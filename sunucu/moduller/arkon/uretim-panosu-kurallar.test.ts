@@ -6,7 +6,7 @@ import type { MakineBolumu, SapmaBolumu } from '#paylasilan/sozlesme/uretim-pano
 import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { panoOzeti } from '#paylasilan/uretim-hedefi.ts';
 import {
-  acikCagrilar, bakimBolumuKur, bolumAcikMi, hazirlikSay, isDikkati, isSirasi, kaydinYeri, makineDikkati, makineDurumu, sapmaBolumuKur, siradakiPlanliDurus,
+  acikCagrilar, bakimBolumuKur, bolumAcikMi, hazirlikSay, isDikkati, isSirasi, istasyonDikkati, kaydinYeri, makineDikkati, makineDurumu, plansizDurusTopla, sapmaBolumuKur, siradakiPlanliDurus,
   type DurumGirdisi, type PanoYerleri,
 } from './uretim-panosu-kurallar.ts';
 
@@ -20,7 +20,7 @@ const yerler: PanoYerleri = {
 const durumlar = (ek: Partial<MakineBolumu['durumlar'][number]>[]): MakineBolumu['durumlar'] =>
   ek.map((x, i) => ({ makineId: i + 1, durum: 'is-yok', isEmriId: null, neden: null, beri: null, hal: 'calisir', planliDurus: null, bugunHatali: 0, ...x }));
 const oran = { oee: null, kullanilabilirlik: null, performans: null, kalite: null };
-const makine = (d: Partial<MakineBolumu['durumlar'][number]>[], cagrilar: MakineBolumu['cagrilar'] = []): MakineBolumu => ({ durumlar: durumlar(d), oee: { tesis: oran, vardiyasiz: 0, makineler: [] }, cagrilar });
+const makine = (d: Partial<MakineBolumu['durumlar'][number]>[], cagrilar: MakineBolumu['cagrilar'] = []): MakineBolumu => ({ durumlar: durumlar(d), oee: { tesis: oran, vardiyasiz: 0, makineler: [] }, cagrilar, plansizDuruslar: [] });
 const olay = (ek: Partial<SapmaBolumu['olaylar'][number]>): SapmaBolumu['olaylar'][number] => ({
   id: 1, tur: 'gec-giris', isEmriId: 5, uretimEmriId: 1, emirNo: 'ORN-1', opNo: 10, istasyon: null, kaynak: null, planAni: null, tabanAni: null, tabanDakika: null, gercekAni: null,
   dakika: 10, kokOlayId: null, acilis: an(-60), kapanis: null, ...ek,
@@ -48,6 +48,7 @@ describe('üretim panosu: bölüm kapıları', () => {
     assert.deepEqual(bolumler('arkon.kalite'), ['pano']);
     assert.deepEqual(bolumler('arkon.yonetici'), ['pano', 'sapma', 'hazirlik', 'bakim']);
     assert.deepEqual(bolumler('arkon.operator'), []);
+    assert.deepEqual(bolumler('uretim-emirleri.hazirlik-muaf'), ['hazirlik']);
     assert.deepEqual(bolumler('sayfa.kuyruk'), []);
   });
   test('ucun kapısını geçen her işlem Pano bölümünü açar', () => {
@@ -153,7 +154,7 @@ describe('üretim panosu: sıra, dikkat ve özet', () => {
     assert.equal(isDikkati(5, { sapma: null, hazirlik: null }), null);
   });
   test('makine dikkati en ağırdan: arıza, sapma, çağrı, bakım; kapalı bölüm iz bırakmaz', () => {
-    const cagri = { id: 'c', ekip: 'kalite', istasyonId: 1, makineId: 1, acilis: an(-5), ustlenildi: false, yukseltildi: false, acan: null, not: null };
+    const cagri = { id: 'c', ekip: 'kalite', istasyonId: 1, makineId: 1, acilis: an(-5), ustlenildi: false, yukseltildi: false, acan: null, ustlenen: null, not: null };
     const m = { id: 1, isler: [5] };
     const bakim = { arizalar: [], planlar: [{ id: 'p', makineId: 1, baslik: 'ORN', sonraki: null, kalanGun: null, durum: 'gecikti' as const }] };
     assert.equal(makineDikkati(m, { makine: makine([{ hal: 'ariza' }], [cagri]), sapma, bakim }), 'ariza');
@@ -161,6 +162,17 @@ describe('üretim panosu: sıra, dikkat ve özet', () => {
     assert.equal(makineDikkati(m, { makine: makine([{}], [cagri]), sapma: null, bakim }), 'cagri');
     assert.equal(makineDikkati(m, { makine: makine([{}]), sapma: null, bakim }), 'bakim');
     assert.equal(makineDikkati(m, { makine: makine([{}]), sapma: null, bakim: null }), null);
+  });
+  test('makinesiz istasyonun dikkati yalnız istasyona yazılan kayıttan gelir; makineye yazılan sayılmaz', () => {
+    const cagri = { id: 'c', ekip: 'kalite', istasyonId: 3, makineId: null, acilis: an(-5), ustlenildi: false, yukseltildi: false, acan: null, ustlenen: null, not: null };
+    const ariza = { id: 'a', istasyonId: 3, makineId: null, baslik: 'ORN', acilis: null, acan: null, ustlenen: null };
+    const i = { id: 3, isler: [5] };
+    const bakim = { arizalar: [ariza], planlar: [] };
+    assert.equal(istasyonDikkati(i, { makine: makine([], [cagri]), sapma, bakim }), 'ariza');
+    assert.equal(istasyonDikkati(i, { makine: makine([], [cagri]), sapma, bakim: null }), 'sapma');
+    assert.equal(istasyonDikkati(i, { makine: makine([], [cagri]), sapma: null, bakim: null }), 'cagri');
+    assert.equal(istasyonDikkati(i, { makine: makine([], [{ ...cagri, makineId: 9 }]), sapma: null, bakim: null }), null);
+    assert.equal(istasyonDikkati(i, { makine: null, sapma: null, bakim: null }), null);
   });
   test('özet: kapalı bölümün kutusu null; hedef yalnız makinelerden, hedefi olmayan makine sıfır sayılmaz', () => {
     assert.deepEqual(panoOzeti({ makine: null, hedef: null, sapma: null, hazirlik: null, bakim: null }), { makine: null, hedef: null, sapma: null, hazirlik: null, bakim: null });
@@ -175,5 +187,15 @@ describe('üretim panosu: sıra, dikkat ve özet', () => {
   test('günün neti eksiye düşse de özet cevap şemasından geçer', () => {
     const o = panoOzeti({ makine: null, sapma: null, bakim: null, hazirlik: null, hedef: { kaynaklar: [kaynak({ isler: [pay(5, 10, 1)] }), kaynak({ id: 2, isler: [pay(6, 10, -3)] })] } });
     assert.equal(uretimPanosuCevabi.shape.ozet.parse(o).hedef?.yapilan, -2);
+  });
+});
+
+describe('üretim panosu: plansız duruş süresi', () => {
+  const m = (bas: number, bit: number) => ({ bas: SIMDI + bas * 60_000, bit: SIMDI + bit * 60_000 });
+  const d = (istasyonId: number, bas: number, bit: number) => ({ istasyonId, ...m(bas, bit) });
+  test('yalnız vardiya içi sayılır, üst üste binen duruş bir kez; vardiyası bilinmeyen ya da duruşu vardiya dışında kalan istasyon listede yok', () => {
+    const calisma = new Map([[1, [m(0, 60), m(90, 120)]], [2, null], [3, [m(0, 60)]], [4, [m(0, 60)]]]);
+    assert.deepEqual(plansizDurusTopla([d(1, -30, 10), d(1, 5, 20), d(1, 50, 100), d(2, 0, 30), d(3, 70, 80), d(5, 0, 30)], calisma), [{ istasyonId: 1, dakika: 40 }]);
+    assert.deepEqual(plansizDurusTopla([], calisma), []);
   });
 });

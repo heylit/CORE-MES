@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { HATA_KODLARI } from '../hata.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
-import { PLAN_KURALLARI, canliyaAlOnizlemesiCevabi, itilenPay, planCanliOzeti, senaryolarCevabi } from './plan.ts';
+import { PLAN_KURALLARI, canliyaAlOnizlemesiCevabi, itilenPay, kapaliSaatKabul, planCanliOzeti, senaryolarCevabi } from './plan.ts';
 import { PLANLAMA_ANAHTARI_BICIMI, receteRotaDurumCevabi, yazGovdesi } from './recete-rota.ts';
 import { isTasiGovdesi, planaAlGovdesi } from './planlama-atolye.ts';
 import { sonDurumSemasi } from './uretim-emirleri.ts';
@@ -58,7 +58,7 @@ export const planlamaSilGovdesi = z.object({ anahtar: planlamaAnahtari, beklenen
 // üst alanıdır; ariza makine durumundan kurulan arızadır, ekAdimlar emre sonradan eklenen adımlardır (rework, tamir, ek), receteRotaKaydi Reçete ve Rota'nın ana kaydıdır. Farklar en çok 50 (yol, eski, yeni);
 // kesik, sınırda kesildiyse true. Kişi ve zaman yoktur: birleşme yalnız farkı bilir, kimi değişiklik defteri verir (1975).
 export const KAYNAK_DEGISIKLIK_ALANLARI = [
-  'tezgahlar', 'personel', 'vardiyalar', 'calismaGunleri', 'tatiller', 'urunler', 'malzemeler', 'siparisler', 'fasoncular', 'opAdet',
+  'tezgahlar', 'personel', 'vardiyalar', 'calismaGunleri', 'donemler', 'dunkuDuzen', 'tatiller', 'urunler', 'malzemeler', 'siparisler', 'fasoncular', 'opAdet',
   'devamsizlik', 'satinalma', 'ariza', 'ekAdimlar', 'receteRotaKaydi',
 ] as const;
 export const KAYNAK_FARKI_EN_COK = 50;
@@ -159,6 +159,7 @@ export const calismaGonderGovdesi = gonderAlanlari.refine(taslaklaSurumGerekir, 
 export const calismaCanliyaAlGovdesi = gonderAlanlari.extend({
   baslayanlar: z.enum(['sabitle']).optional(),
   dortSaatGerekcesi: z.string().max(500).nullable().prefault(null),
+  kapaliSaatKabul: kapaliSaatKabul.optional(),
 }).refine(taslaklaSurumGerekir, SURUM_GEREKLI);
 export const calismaGonderCevabi = calismaTaslagiCevabi.extend({
   senaryolar: senaryolarCevabi,

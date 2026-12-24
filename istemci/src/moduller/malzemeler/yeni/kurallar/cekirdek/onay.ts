@@ -1,5 +1,5 @@
 import type { KatalogOnayDurumu } from '#paylasilan/sozlesme/malzemeler.ts';
-import type { Kisi, OnayBilgisi } from '../../tipler.ts';
+import type { Kisi, Nesne, OnayBilgisi } from '../../tipler.ts';
 import { AYAR, AYAR_SUNUCU, AYAR_VARSAYILAN, CAKISMA_OZEL, D, FAMS, FORMS, LVL, MTIP, MUADIL, ONAY, PROPS, myUid } from './durum.ts';
 import { finalAc, turAlanlari, turKurali } from './kod-yapisi.ts';
 import { Host } from './ortam.ts';
@@ -187,6 +187,10 @@ export function cakismaBosAlanlari(x: Taslak): string[] {
     const tur = x.tur || 'hammadde';
     return cakismaAlanlariOku(tur).filter(k => !_cNorm(k, cakismaDegeri(x, k))).map(k => cakismaAlanAdi(tur, k));
 }
+// Aynı adlı iki ürünü ayıran bilgi: ikisinde de yazılı ve farklı teknik resim ya da müşteri parça numarası, ya da farklı revizyon. Hiçbiri
+// yoksa iki kart aynı ürün sayılır; kaydeden gerekçe yazar, onaylayan kartta görür (4927).
+const _urunAyrilir = (g: Nesne, h: Nesne): boolean => _nm(g['rev']) !== _nm(h['rev'])
+    || ['resim', 'musteri'].some(k => _dolu(g[k]) && _dolu(h[k]) && _nm(g[k]) !== _nm(h[k]));
 export function benzerKartlar(d: Taslak = D, liste?: readonly Taslak[] | null): BenzerKart[] {
     liste = liste || _katalog();
     const out: BenzerKart[] = [];
@@ -238,10 +242,8 @@ export function benzerKartlar(d: Taslak = D, liste?: readonly Taslak[] | null): 
                 ekle(x, 'ayni', 'Aynı müşteri parça no');
                 continue;
             }
-            if (adN && _nm(x.com && x.com.ad) === adN) {
-                ekle(x, 'benzer', 'Aynı ad');
-                continue;
-            }
+            if (adN && _nm(x.com && x.com.ad) === adN)
+                ekle(x, _urunAyrilir(g, h) ? 'benzer' : 'ayni', 'Aynı ad');
             continue;
         }
         if (tur === 'sarf') {

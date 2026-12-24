@@ -14,14 +14,6 @@ export const yerel = {
   },
 };
 
-// Ekran modülleri (Ayarlar'dan açılıp kapanır, bu cihazda saklanır).
-export interface EkranOzellikleri { spindle: boolean; autoCount: boolean }
-const VARSAYILAN_OZELLIKLER: EkranOzellikleri = { spindle: false, autoCount: false };
-export const ozellikler = {
-  oku(): EkranOzellikleri { return { ...VARSAYILAN_OZELLIKLER, ...(yerel.oku<Partial<EkranOzellikleri>>('feat') ?? {}) }; },
-  yaz<K extends keyof EkranOzellikleri>(k: K, v: EkranOzellikleri[K]): void { yerel.yaz('feat', { ...ozellikler.oku(), [k]: v }); },
-};
-
 // Performans kipi: düğmesi kabuğun üst çubuğundadır, aynı 'arkon:lite' anahtarını yazar. Elle seçim yoksa zayıf cihaz kendiliğinden açar.
 export function hafifKip(): boolean {
   const v = yerel.oku<boolean>('lite');

@@ -31,7 +31,8 @@ export function ornekCevap(kapali: readonly (keyof PanoBolumleri)[] = []): Ureti
     makine: {
       durumlar: [durum(1, 'calisiyor', { isEmriId: 11, beri: '2026-12-21T05:30:00.000Z', bugunHatali: 3 }), durum(2, 'durdu', { neden: 'Takım kırıldı', hal: 'ariza' }), durum(3, 'is-yok')],
       oee: { tesis: { oee: 0.5, kullanilabilirlik: 0.6, performans: 0.9, kalite: 1 }, vardiyasiz: 0, makineler: [{ makineId: 1, kararBekleyen: 0, oee: 0.525, kullanilabilirlik: 0.6, performans: 0.9, kalite: 0.97 }] },
-      cagrilar: [{ id: 'c1', ekip: 'bakim', istasyonId: 1, makineId: 2, acilis: '2026-12-21T06:40:00.000Z', ustlenildi: false, yukseltildi: true, acan: null, not: null }],
+      cagrilar: [{ id: 'c1', ekip: 'bakim', istasyonId: 1, makineId: 2, acilis: '2026-12-21T06:40:00.000Z', ustlenildi: false, yukseltildi: true, acan: 'ORN Kişi A', ustlenen: null, not: 'ORN takım değişsin' }],
+      plansizDuruslar: [{ istasyonId: 1, dakika: 95 }],
     },
     hedef: {
       kaynaklar: [
@@ -58,6 +59,7 @@ export function ornekCevap(kapali: readonly (keyof PanoBolumleri)[] = []): Ureti
     makineler: [
       makine(1, { isler: [11, 12, 13], kisiler: [{ id: 7, ad: 'ORN Kişi A' }], dikkat: 'sapma' }), makine(2, { isler: [13], dikkat: 'ariza' }), makine(3, { dikkat: 'bakim' }),
     ],
+    istasyonlar: [{ id: 3, kod: 'ORN-S3', ad: 'ORN Montaj', isler: [], dikkat: null, planliDurus: null }],
     isler: [
       is(11, { durum: 'calisiyor', biten: 12, dikkat: 'sapma' }), is(12, { emirId: 2, emirNo: 'ORN-UE-2', parcaAd: 'ORN Mil', kisiler: [], dikkat: 'eksik', gecikecek: true }),
       is(13, { opNo: 20, opAd: 'Torna', makineler: [1, 2], dikkat: 'uyari' }), is(14, { emirId: 3, emirNo: 'ORN-UE-3', istasyonId: 2, istasyon: 'ORN-S2', makineler: [], kisiler: [], dikkat: 'ilk-parca' }),

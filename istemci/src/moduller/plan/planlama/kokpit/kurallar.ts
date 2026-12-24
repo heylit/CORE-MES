@@ -1,7 +1,9 @@
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
+import { donemSecici, gununDuzeni, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
 import type { EmirNo } from '../ortak/emir-no.ts';
 import { acikSaat, saatOku, zamanTanisiYazisi, type Bitenler, type BolmeNedenleri, type Derleme, type OkunanPlan, type PlanPayi } from '../motor/kurallar.ts';
-import { adimAdi, type PlanlamaCalismasi } from '../tipler.ts';
+import { gununVardiyalari, vardiyaTanimi } from '../tezgah-takvimi.ts';
+import { adimAdi, type Personel, type PlanlamaCalismasi } from '../tipler.ts';
 import type { BagTuru } from '../../../../ortak/gantt/ok-yolu.ts';
 import type { GanttOlcegi } from '../../../../ortak/gantt/olcek.ts';
 
@@ -214,7 +216,7 @@ export function modelKur(c: PlanlamaCalismasi, p: OkunanPlan | null, cx: Derleme
     (durus[d.m] ??= []).push(plan ? { a: d.from, b: d.to, ariza: false, ...durusNedeni(plan) } : { a: d.from, b: d.to, ariza: true });
   }
   const mesai: Record<string, (KokpitEkMesaisi & { vardiyaAd: string })[]> = {};
-  for (const e of kokpitEkMesaileri(c)) if (e.gun * 24 >= bugun) (mesai[e.m] ??= []).push({ ...e, vardiyaAd: vardiyaAdi(c, e.vardiya) });
+  for (const e of kokpitEkMesaileri(c)) if (e.gun * 24 >= bugun) (mesai[e.m] ??= []).push({ ...e, vardiyaAd: vardiyaAdi(c, e.vardiya, e.gun) });
   for (const l of Object.values(mesai)) l.sort((x, y) => x.gun - y.gun);
   return { simdi, durusSonu: typeof c.durusOkumaSonu === 'string' ? saatOku(c.D, c.durusOkumaSonu) : null, tezgahlar, isler, emirler, ...(p?.bolme && Object.keys(p.bolme).length ? { bolme: p.bolme } : {}), bas, bugun, son: Math.max(bugun + 14 * 24, Math.ceil(enSon / 24) * 24 + 24), acik, durus, mesai };
 }
@@ -708,8 +710,8 @@ export function agacNotlari(m: Pick<KokpitModeli, 'durusSonu' | 'isler' | 'emirl
 }
 
 // Vardiyanın adı yoksa saatleri ("16:00–24:00"); çalışmada yoksa kimliği.
-export function vardiyaAdi(c: PlanlamaCalismasi, id: string): string {
-  const v = (c.D.vardiyalar ?? []).find((x) => String(x['id']) === id);
+export function vardiyaAdi(c: PlanlamaCalismasi, id: string, gun?: number): string {
+  const v = vardiyaTanimi(c.D, id, gun);
   if (!v) return id;
   return typeof v['ad'] === 'string' && v['ad'] !== '' ? v['ad'] : `${String(v['bas'] ?? '')}–${String(v['bit'] ?? '')}`;
 }
@@ -720,24 +722,25 @@ export function mesaiTakvimi(c: PlanlamaCalismasi) {
   const gunOf = (x: unknown): number | null =>
     typeof x === 'number' ? Math.floor(x / 24) : typeof x === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x) ? Math.floor((tarihMs(x.slice(0, 10)) - taban) / 86_400_000) : null;
   const tatil = new Set((Array.isArray(D['tatiller']) ? D['tatiller'] : []).map(gunOf));
-  const cg = nesneMi(D['calismaGunleri']) ? D['calismaGunleri'] : {};
+  const donem = donemSecici(D);
   const vardiyalari = (d: number): string[] => {
     if (tatil.has(d)) return [];
+    const { calismaGunleri } = gununDuzeni(D, donem(d));
+    const cg = nesneMi(calismaGunleri) ? calismaGunleri : {};
     const l = cg[HAFTA_GUNLERI[(new Date(taban + d * 86_400_000).getUTCDay() + 6) % 7]!];
     return Array.isArray(l) ? l.map(String) : [];
   };
-  const vl = (Array.isArray(D['vardiyalar']) ? D['vardiyalar'] : []).filter(nesneMi);
-  const vardiya = (id: string): Nesne | null => vl.find((v) => String(v['id']) === id) ?? null;
+  const vardiya = (d: number, id: string): Nesne | null => gununVardiyalari(c.D, d).find((v) => String(v['id']) === id) ?? null;
   const pencere = (d: number, id: string): [number, number] | null => {
-    const v = vardiya(id);
+    const v = vardiya(d, id);
     if (v === null) return null;
     const a = d * 24 + saatDegeri(v['bas']);
     let z = d * 24 + saatDegeri(v['bit']);
     if (z <= a) z += 24;
     return [a, z];
   };
-  const netSaat = (id: string): number => {
-    const v = vardiya(id);
+  const netSaat = (d: number, id: string): number => {
+    const v = vardiya(d, id);
     if (v === null) return 0;
     const a = saatDegeri(v['bas']);
     let z = saatDegeri(v['bit']);
@@ -754,7 +757,7 @@ export function mesaiTakvimi(c: PlanlamaCalismasi) {
   };
   const haftaNo = (gun: number): number => Math.floor((gun + (new Date(taban).getUTCDay() + 6) % 7) / 7);
   const devamsiz = new Set((Array.isArray(D['devamsizlik']) ? D['devamsizlik'] : []).flatMap((x) => (nesneMi(x) ? [`${String(x['personel'])}@${String(gunOf(x['gun']))}`] : [])));
-  return { vardiyalar: vl.map((v) => String(v['id'])), vardiyalari, pencere, netSaat, haftaNo, devamsiz };
+  return { vardiyalari, pencere, netSaat, haftaNo, devamsiz, kisiVardiyasi: (d: number, p: Personel): string => kisiVardiyasi(donem(d), p) };
 }
 
 export function operatorSorunu(c: PlanlamaCalismasi, e: { tezgah: string; gun: number; vardiya: string; personel: string }): string | null {
@@ -766,10 +769,10 @@ export function operatorSorunu(c: PlanlamaCalismasi, e: { tezgah: string; gun: n
   const k = mesaiTakvimi(c);
   if (k.devamsiz.has(`${e.personel}@${String(e.gun)}`)) return 'Operatör o gün devamsız.';
   const w = k.pencere(e.gun, e.vardiya);
-  const kendi = p.vardiya == null ? '' : String(p.vardiya);
-  if (w !== null && kendi !== '') {
+  if (w !== null) {
     for (const d of [e.gun - 1, e.gun]) {
-      if (!k.vardiyalari(d).includes(kendi) || k.devamsiz.has(`${e.personel}@${String(d)}`)) continue;
+      const kendi = k.kisiVardiyasi(d, p);
+      if (kendi === '' || !k.vardiyalari(d).includes(kendi) || k.devamsiz.has(`${e.personel}@${String(d)}`)) continue;
       const o = k.pencere(d, kendi);
       if (o !== null && o[0] < w[1] && w[0] < o[1]) return 'Ek vardiya operatörün kendi vardiyasıyla çakışıyor.';
     }
@@ -796,8 +799,8 @@ export function mesaiButcesi(c: PlanlamaCalismasi, gun: number): { kullanilan: n
   const ham = c.param['mesaiHafta'];
   const s = ham === undefined || ham === null ? MESAI_HAFTA_VARSAYILAN : Number(ham);
   const h = t.haftaNo(gun);
-  const kullanilan = kokpitEkMesaileri(c).filter((x) => t.haftaNo(x.gun) === h).reduce((a, x) => a + t.netSaat(x.vardiya), 0);
-  return { kullanilan, sinir: Number.isFinite(s) && s > 0 ? s : null, vardiyaSaati: t.netSaat };
+  const kullanilan = kokpitEkMesaileri(c).filter((x) => t.haftaNo(x.gun) === h).reduce((a, x) => a + t.netSaat(x.gun, x.vardiya), 0);
+  return { kullanilan, sinir: Number.isFinite(s) && s > 0 ? s : null, vardiyaSaati: (v) => t.netSaat(gun, v) };
 }
 
 // 3330 a: bitmemiş fason adımın açık satın alma siparişindeki firma tarihi satırda yazar. Kök emrin adımında tarih ve sipariş numarası

@@ -1,6 +1,7 @@
 import { bitenler, planOku, plandanBitenler, simdiSaati as motorSimdiSaati } from '../motor/kurallar.ts';
 import type { PlanlamaCalismasi, PlanVerisi, Siparis, Tezgah } from '../tipler.ts';
-import { atolyeTakvimi, kapanisVeMesailer, type Pencere } from '../tezgah-takvimi.ts';
+import { donemSecici, gununDuzeni, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
+import { atolyeTakvimi, gununVardiyalari, kapanisVeMesailer, vardiyaSaati, type Pencere } from '../tezgah-takvimi.ts';
 import { fasonAdimGunu, guncelGecikme, planDisi, siparisRotasi } from '../tipler.ts';
 
 // P3'ün saf hesapları (205 a): maliyet, genel gider, ek mesai ve fason. Bugünkü sayfanın hesaplarının aynısıdır (cerceve/planlama/parca
@@ -232,17 +233,10 @@ export function calisilir(W: readonly Aralik[], a: number, b: number): number {
   return s;
 }
 export interface Vardiya { id: string; bas: string; bit: string; molalar: { bas: string; bit: string }[] }
-export function vardiyalar(D: PlanVerisi): Vardiya[] {
-  return diziOku(D.vardiyalar).map((v) => ({ id: metin(v.id), bas: metin(v.bas), bit: metin(v.bit), molalar: diziOku(v.molalar).map((m) => ({ bas: metin(m.bas), bit: metin(m.bit) })) }));
+export function vardiyalar(D: PlanVerisi, gun: number): Vardiya[] {
+  return gununVardiyalari(D, gun).map((v) => ({ id: metin(v.id), bas: metin(v.bas), bit: metin(v.bit), molalar: diziOku(v.molalar).map((m) => ({ bas: metin(m.bas), bit: metin(m.bit) })) }));
 }
-// Vardiyanın saati (gece vardiyası ertesi güne taşar).
-export function vardiyaSaati(D: PlanVerisi, id: string): number {
-  const v = vardiyalar(D).find((x) => x.id === id);
-  if (!v) return 0;
-  let h = hm(v.bit) - hm(v.bas);
-  if (h <= 0) h += 24;
-  return h;
-}
+export { vardiyaSaati };
 export interface EkMesai { m: string; gun: number; vardiya: string }
 export function ekMesailer(c: Pick<PlanlamaCalismasi, 'ekMesai'>): EkMesai[] {
   return c.ekMesai.map((e) => ({ m: metin(e.m), gun: sayiOku(e.gun) ?? Number.NaN, vardiya: metin(e.vardiya) })).filter((e) => Number.isFinite(e.gun));
@@ -250,6 +244,7 @@ export function ekMesailer(c: Pick<PlanlamaCalismasi, 'ekMesai'>): EkMesai[] {
 // 3921-10: ek mesai makine tezgâhına açılır. Kişinin el tezgâhı (kisi-) plan taslağına yazılamaz (sunucu planlama-kurallar.ts
 // calismaEkMesaisi sayı olmayan kimliği atlar); kişinin fazla mesaisi vardiya ve devamdan gelir.
 export const ekMesaiTezgahiMi = (id: string): boolean => !id.startsWith('kisi-');
+export const O_GUN_VARDIYA_YOK = 'Bu vardiya o gün yok; vardiya düzeni o tarihte değişiyor.';
 export const EK_MESAI_KISIYE_YOK = 'Ek mesai makine tezgâhına açılır; kişinin fazla mesaisi Vardiya\'dan girilir.';
 
 // 3920: tezgâh o gün o vardiyada zaten çalışıyorsa ek mesai normal vardiyaya yazılmış olur (sunucu atolye-komutlari-kurallar.ts
@@ -491,7 +486,7 @@ export function mesaiBedeli(c: PlanlamaCalismasi, T: Takvim, e: EkMesai): number
   const m = mesaiSistemi(D);
   const t = D.tezgahlar.find((x) => x.id === e.m);
   return mesaiTutari({
-    h: vardiyaSaati(D, e.vardiya), kisiBazli: m.kisiBazli, op: t?.opOran, saatDegeri: m.kisiBazli ? grupSaati(D, t?.grup ?? '') : null,
+    h: vardiyaSaati(D, e.vardiya, e.gun), kisiBazli: m.kisiBazli, op: t?.opOran, saatDegeri: m.kisiBazli ? grupSaati(D, t?.grup ?? '') : null,
     carpan: m.carp[gunTuru(D, e.gun)], kisiEk: m.kisiEk, ucret: mesaiUcreti(D), mesaiCarpan: ymAyar(D).mesaiCarpan,
   });
 }
@@ -501,9 +496,9 @@ export function mesaiPaylari(c: PlanlamaCalismasi, T: Takvim): Record<string, nu
   const D = c.D;
   const ops = planIsleri(c);
   for (const e of ekMesailer(c)) {
-    const v = vardiyalar(D).find((x) => x.id === e.vardiya);
+    const v = vardiyalar(D, e.gun).find((x) => x.id === e.vardiya);
     if (!v) continue;
-    const a = e.gun * 24 + hm(v.bas), b = a + vardiyaSaati(D, e.vardiya);
+    const a = e.gun * 24 + hm(v.bas), b = a + vardiyaSaati(D, e.vardiya, e.gun);
     const pay: Record<string, number> = {};
     let t = 0;
     for (const r of ops) { if (r.m !== e.m) continue; const h = Math.min(b, r.C) - Math.max(a, r.S); if (h > 0) { pay[r.job] = (pay[r.job] ?? 0) + h; t += h; } }
@@ -531,30 +526,31 @@ export function mesaiAtamasi(c: PlanlamaCalismasi): { liste: MesaiAtamasi[]; pla
   const kumeler = new Map<string, { e: EkMesai; i: number; t: Tezgah; v: Vardiya }[]>();
   for (const { e, i } of ekMesailer(c).map((e, i) => ({ e, i })).sort((a, b) => a.e.gun - b.e.gun)) {
     const t = D.tezgahlar.find((x) => x.id === e.m);
-    const v = vardiyalar(D).find((x) => x.id === e.vardiya);
+    const v = vardiyalar(D, e.gun).find((x) => x.id === e.vardiya);
     if (!t || !v) continue;
     const k = `${String(e.gun)}|${e.vardiya}|${t.grup ?? ''}`;
     kumeler.set(k, [...(kumeler.get(k) ?? []), { e, i, t, v }]);
   }
   for (const kume of kumeler.values()) {
     const { e, t, v } = kume[0]!;
-    const h = vardiyaSaati(D, e.vardiya);
+    const h = vardiyaSaati(D, e.vardiya, e.gun);
     const tur = gunTuru(D, e.gun);
     const gk = haftaGunu(D, e.gun);
     const iso = isoGun(D, e.gun);
     const oran = kume.reduce((a, x) => a + (x.t.opOran === undefined || x.t.opOran === null ? 1 : x.t.opOran), 0);
     const need = Math.max(1, Math.ceil(oran - 1e-9));
+    const donem = donemSecici(D)(e.gun);
     const normal = (p: (typeof P)[number]): number | null => {
-      const cal = D.calismaGunleri?.[gk] ?? [];
+      const cal = gununDuzeni(D, donem).calismaGunleri?.[gk] ?? [], kendi = kisiVardiyasi(donem, p);
       const izin = devam.some((d) => metin(d.personel ?? d.kisi) === p.id && metin(d.gun) === iso);
       if (izin) return null;
-      return tur !== 'tatil' && cal.map(metin).includes(p.vardiya ?? '') ? vardiyaSaati(D, p.vardiya ?? '') : 0;
+      return tur !== 'tatil' && cal.map(metin).includes(kendi) ? vardiyaSaati(D, kendi, e.gun) : 0;
     };
     const aday = P.filter((p) => (p.gruplar ?? []).includes(t.grup ?? '')).flatMap((p) => {
       const k = kisi.get(p.id);
       const n = normal(p);
       if (!k || n === null) return [];
-      const ayni = n > 0 && p.vardiya === e.vardiya;
+      const ayni = n > 0 && kisiVardiyasi(donem, p) === e.vardiya;
       if (ayni) return [];
       const gunTop = n + (k.gun[e.gun] ?? 0) + h;
       const neden: string[] = [];

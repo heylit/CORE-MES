@@ -25,10 +25,10 @@ test('T4: her kaynağın satırı türü ve bütün alanlarıyla; fiyat ya da tu
     siparisIsi({ ...siparis, id: 8, isEmriId: 5, emirNo: 'ORN-UE-5', beklenenTeslim: null }, '2026-12-14'),
     sevkIsi({ kalemId: 9, is: 'cikis', kaynak: 'urun', uretimEmriId: 1, emirNo: 'ORN-UE-1', isEmriId: null, opNo: null, malzemeId: 1, malzemeAd: 'ORN Parça', adet: '5', kabulAdet: null, firmaId: 2, firmaAd: 'ORN Müşteri', tasima: 'firma', tetiklendi: Z, erken: false, siparisSatirId: null } as never),
     istekIsi(istek),
-    toplamaIsi({ id: 4, no: 'ORN-TL-4', ad: 'ORN liste', durum: 'topluyor', acilis: Z, kapanis: null, kisiAd: null, kapatanKisiAd: null, adimSayisi: 3, toplanan: 1, eksikVar: true, surum: 1 }),
+    toplamaIsi({ id: 4, no: 'ORN-TL-4', ad: 'ORN liste', durum: 'topluyor', acilis: Z, kapanis: null, kisiAd: null, kapatanKisiAd: null, adimSayisi: 3, toplanan: 1, eksikVar: true, surum: 1, malzemeSayisi: 3, malzemeAd: 'ORN Çubuk', istenen: null, birim: null }),
     teslimIsi({ id: 5, no: 'ORN-TS-5', malzemeId: 1, malzemeAd: 'ORN Çubuk', miktar: '1', partiId: null, statuId: null, kaynak: { ...uc, kod: 'ORN-T1', ad: 'ORN Torna', istasyonId: 4 }, hedef: uc, uretimEmriId: null, istekId: null, aciklama: null, durum: 'yolda', alinan: null, redNedeni: null, gonderenAd: 'ORN Kişi', kapatanAd: null, aliciAd: null, gonderim: Z, kapanis: null, surum: 1 }),
     sayimIsi({ konumId: 11, kod: 'ORN-A-01', sonSayim: null }, 30),
-    sayimFarkiIsi({ id: 6, konumId: 11, konumKod: 'ORN-A-01', depoId: 1, malzemeId: 1, malzemeAd: 'ORN Çubuk', partiId: null, partiEtiketi: null, sistemMiktar: '10', sayilanMiktar: '8', fark: '-2', guncelMiktar: '10', sayanKisiId: 1, sayanAd: 'ORN Sayan', sayimZamani: Z, durum: 'bekliyor', kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null, dortGozsuz: false, acikEmirNo: null, baskaDurumda: false }),
+    sayimFarkiIsi({ id: 6, konumId: 11, konumKod: 'ORN-A-01', depoId: 1, malzemeId: 1, malzemeAd: 'ORN Çubuk', partiId: null, partiEtiketi: null, sistemMiktar: '10', sayilanMiktar: '8', fark: '-2', guncelMiktar: '10', sayanKisiId: 1, sayanAd: 'ORN Sayan', sayimZamani: Z, durum: 'bekliyor', kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null, dortGozsuz: false, acikEmirNo: null, baskaDurumda: false, statuId: null, kaliteDurumu: 'serbest', yalnizRet: false, ayiranlar: [], notlar: [] }),
     defterIsi({ malzemeId: 1, malzemeAd: 'ORN Çubuk', konumId: 11, konumKod: 'ORN-A-01', partiId: null, lotNo: null, statuId: null, kaliteDurumu: 'serbest', bakiye: '10', defter: '9' }, Z),
     ...panoIsleri({ eksiBakiye: 1, kritik: 0, logoFarki: 1, logoHatasi: 0, fasondaEksik: 1 }),
     rafaYerlestirIsi(lot, null, 'ORN-A-02'),
@@ -37,6 +37,12 @@ test('T4: her kaynağın satırı türü ve bütün alanlarıyla; fiyat ya da tu
   for (const s of satirlar) assert.deepEqual(Object.keys(s), [...ALANLAR, ...(s.anahtar === 'sevk:9' ? ['urunCikisi'] : [])], s.anahtar);
   assert.deepEqual(satirlar.map((s) => s.tur), ['mal_kabul', 'fason', 'sevk', 'istek', 'transfer', 'teslim', 'sayim', 'sayim', 'uyari', 'fason', 'uyari', 'uyari', 'mal_kabul']);
   assert.equal(new Set(satirlar.map((s) => s.anahtar)).size, satirlar.length, 'anahtar tekil');
+  // 4927: hazırlık işi ne topladığını söyler; miktar yalnız tek malzemede yazılır.
+  const toplama = satirlar.find((s) => s.anahtar === 'toplama:4')!;
+  assert.deepEqual([toplama.malzeme, toplama.miktar, toplama.birim], ['ORN Çubuk +2 malzeme', null, null]);
+  const tek = { id: 4, no: 'ORN-TL-4', ad: 'ORN liste', durum: 'topluyor', acilis: Z, kapanis: null, kisiAd: null, kapatanKisiAd: null, adimSayisi: 2, toplanan: 0, eksikVar: false, surum: 1, malzemeSayisi: 1, malzemeAd: 'ORN Çubuk', istenen: '7.000', birim: 'adet' } as const;
+  assert.deepEqual([toplamaIsi(tek).malzeme, toplamaIsi(tek).miktar, toplamaIsi(tek).birim], ['ORN Çubuk', '7.000', 'adet']);
+  assert.equal(toplamaIsi({ ...tek, malzemeAd: null }).malzeme, null);
   // Beklenen teslim günü geçen sipariş gecikmiştir; teslim tarihi yoksa gecikme uydurulmaz.
   assert.deepEqual([satirlar[0]!.durum, satirlar[0]!.ton, satirlar[1]!.durum], ['Gecikti', 'hata', 'Bekliyor']);
   assert.deepEqual(satirlar[0]!.eylemler, [{ anahtar: 'kabul-et', kayitId: 7 }]);

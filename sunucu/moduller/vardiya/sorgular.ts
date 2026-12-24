@@ -3,11 +3,11 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { PlanliDurusKapsami, PlanliDurusTekrari } from '#paylasilan/sozlesme/vardiya.ts';
-import type { DurusTekrari, MatrisSatiri, SakliDuzen } from './kurallar.ts';
+import { duzeltmeSatiriSemasi } from '#paylasilan/sozlesme/vardiya.ts';
+import type { DuzeltmeSatiri, PlanliDurusKapsami, PlanliDurusTekrari } from '#paylasilan/sozlesme/vardiya.ts';
+import type { DurusTekrari, Duzeltme, IleriDegisiklik, MatrisSatiri, SakliDuzen } from './kurallar.ts';
 
 export interface VardiyaSatiri { id: number; ad: string; baslangic: string; bitis: string; aktif: boolean; surum: number }
-export interface MolaSatiri { vardiyaId: number; baslangic: string; bitis: string }
 export interface TakvimGunuSatiri { tarih: string; tur: 'tatil' | 'kapali'; ad: string | null }
 export interface VardiyaYazimi { ad: string; baslangic: string; bitis: string; aktif: boolean }
 
@@ -17,22 +17,11 @@ const VARDIYA_SUTUNLARI = `id, ad, ${SAAT('baslangic')} AS baslangic, ${SAAT('bi
 export const vardiyalar = (db: Db): Promise<VardiyaSatiri[]> =>
   db.sorgu<VardiyaSatiri>(`SELECT ${VARDIYA_SUTUNLARI} FROM vardiya ORDER BY baslangic, id`);
 
-export const molalar = (db: Db): Promise<MolaSatiri[]> =>
-  db.sorgu<MolaSatiri>(`SELECT vardiya_id AS "vardiyaId", ${SAAT('baslangic')} AS baslangic, ${SAAT('bitis')} AS bitis
-    FROM vardiya_molasi ORDER BY vardiya_id, baslangic, id`);
-
 export const matris = (db: Db): Promise<MatrisSatiri[]> =>
   db.sorgu<MatrisSatiri>('SELECT is_merkezi_id AS "isMerkeziId", gun, vardiya_id AS "vardiyaId" FROM vardiya_matrisi ORDER BY is_merkezi_id, gun, vardiya_id');
 
 export const gunler = (db: Db): Promise<TakvimGunuSatiri[]> =>
   db.sorgu<TakvimGunuSatiri>('SELECT tarih, tur, ad FROM vardiya_takvim_gunu ORDER BY tarih');
-
-export const kisiVardiyalari = (db: Db): Promise<{ kisiId: number; vardiyaId: number }[]> =>
-  db.sorgu('SELECT kisi_id AS "kisiId", vardiya_id AS "vardiyaId" FROM vardiya_kisi ORDER BY kisi_id');
-
-export async function kisininVardiyasi(db: Db, kisiId: number): Promise<number | null> {
-  return (await db.tek<{ vardiyaId: number }>('SELECT vardiya_id AS "vardiyaId" FROM vardiya_kisi WHERE kisi_id = $1', [kisiId]))?.vardiyaId ?? null;
-}
 
 export async function vardiyaEkle(db: Db, v: VardiyaYazimi): Promise<number> {
   const satir = await db.tek<{ id: number }>('INSERT INTO vardiya (ad, baslangic, bitis, aktif) VALUES ($1, $2, $3, $4) RETURNING id',
@@ -301,18 +290,12 @@ export const tekSeferlikDuruslar = (db: Db, baslangic: string, bitis: string): P
   );
 
 // 2452: vardiyanın kendi haftalık günleri, departman varsayılanları ve tesis varsayılanı.
-export const vardiyaGunleri = (db: Db): Promise<{ vardiyaId: number; gun: number }[]> =>
-  db.sorgu('SELECT vardiya_id AS "vardiyaId", gun FROM vardiya_gunu ORDER BY vardiya_id, gun');
-
 export async function vardiyaGunleriniYaz(db: Db, vardiyaId: number, gunler: readonly number[]): Promise<void> {
   await db.sorgu('DELETE FROM vardiya_gunu WHERE vardiya_id = $1 AND NOT (gun = ANY($2::smallint[]))', [vardiyaId, [...gunler]]);
   if (gunler.length) {
     await db.sorgu('INSERT INTO vardiya_gunu (vardiya_id, gun) SELECT $1, g FROM unnest($2::smallint[]) AS g ON CONFLICT DO NOTHING', [vardiyaId, [...gunler]]);
   }
 }
-
-export const departmanVardiyalari = (db: Db): Promise<{ departmanNo: number; vardiyaId: number }[]> =>
-  db.sorgu('SELECT departman_no AS "departmanNo", vardiya_id AS "vardiyaId" FROM vardiya_departman ORDER BY departman_no');
 
 export async function departmanVardiyasiYaz(db: Db, departmanNo: number, vardiyaId: number | null): Promise<void> {
   if (vardiyaId === null) {
@@ -321,10 +304,6 @@ export async function departmanVardiyasiYaz(db: Db, departmanNo: number, vardiya
   }
   await db.sorgu(`INSERT INTO vardiya_departman (departman_no, vardiya_id) VALUES ($1, $2)
     ON CONFLICT (departman_no) DO UPDATE SET vardiya_id = EXCLUDED.vardiya_id WHERE vardiya_departman.vardiya_id <> EXCLUDED.vardiya_id`, [departmanNo, vardiyaId]);
-}
-
-export async function varsayilanVardiya(db: Db): Promise<number | null> {
-  return (await db.tek<{ vardiyaId: number }>('SELECT vardiya_id AS "vardiyaId" FROM vardiya_varsayilani'))?.vardiyaId ?? null;
 }
 
 export async function varsayilanVardiyaYaz(db: Db, vardiyaId: number | null): Promise<void> {
@@ -348,6 +327,142 @@ export async function duzenGecmisiEkle(db: Db, sonGun: string, duzen: SakliDuzen
   await db.sorgu('INSERT INTO vardiya_duzen_gecmisi (son_gun, duzen) VALUES ($1, $2::jsonb)', [sonGun, JSON.stringify(duzen)]);
 }
 
-// Tarihte ve sonrasında geçerliliği biten düzenler, son güne göre artan. Tarih bugün ya da sonrasıysa boştur.
-export const duzenGecmisi = (db: Db, tarih: string): Promise<{ sonGun: string; duzen: SakliDuzen }[]> =>
-  db.sorgu('SELECT to_char(son_gun, \'YYYY-MM-DD\') AS "sonGun", duzen FROM vardiya_duzen_gecmisi WHERE son_gun >= $1::date ORDER BY son_gun', [tarih]);
+interface SaklananGun { sonGun: string; duzen: SakliDuzen }
+// Tarihte ve sonrasında geçerliliği biten düzenler (son güne göre artan), "bundan sonra" düzeltmelerinin önceki değerleri (geri alınanlar
+// dahil) ve o günlere değen, geri alınmamış düzeltmeler; tek sorguda, aynı anlık görüntüden. Tarih bugün ya da sonrasıysa hepsi boştur.
+export async function duzenGecmisi(db: Db, tarih: string): Promise<{ saklananlar: SaklananGun[]; oncekiler: SaklananGun[]; duzeltmeler: Duzeltme[] }> {
+  const r = await db.tek<{ saklananlar: SaklananGun[]; oncekiler: SaklananGun[]; duzeltmeler: HamDuzeltme[] }>(
+    `SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object('sonGun', to_char(son_gun, 'YYYY-MM-DD'), 'duzen', duzen) ORDER BY son_gun)
+                        FROM vardiya_duzen_gecmisi WHERE son_gun >= $1::date), '[]') AS saklananlar,
+            COALESCE((SELECT jsonb_agg(jsonb_build_object('sonGun', to_char(son_gun, 'YYYY-MM-DD'), 'duzen', onceki_duzen) ORDER BY id)
+                        FROM vardiya_duzeltme_islemi WHERE son_gun >= $1::date AND bundan_sonra), '[]') AS oncekiler,
+            COALESCE((SELECT jsonb_agg(jsonb_build_object('id', d.id, 'ilkGun', to_char(d.ilk_gun, 'YYYY-MM-DD'), 'sonGun', to_char(d.son_gun, 'YYYY-MM-DD'), 'satirlar', ${DUZELTME_SATIRLARI}) ORDER BY d.id)
+                        FROM vardiya_duzeltme_islemi d
+                       WHERE d.son_gun >= $1::date AND NOT EXISTS (SELECT 1 FROM vardiya_duzeltme_iptali x WHERE x.islem_id = d.id)), '[]') AS duzeltmeler`, [tarih]);
+  return { saklananlar: r!.saklananlar, oncekiler: r!.oncekiler, duzeltmeler: r!.duzeltmeler.map((d) => ({ ...d, satirlar: satirlariCoz(d.satirlar) })) };
+}
+
+// VR-35 (4931): geçmişe dönük düzeltme. Satır, yazılırken geçtiği şemadan okunurken de geçer.
+const DUZELTME_SATIRLARI = `(SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('tur', s.tur, 'hedefId', s.hedef_id, 'gun', s.gun)) || jsonb_build_object('deger', s.deger) ORDER BY s.id)
+  FROM vardiya_duzeltme_satiri s WHERE s.islem_id = d.id)`;
+type HamDuzeltme = Omit<Duzeltme, 'satirlar'> & { satirlar: unknown[] };
+const satirlariCoz = (l: unknown[]): DuzeltmeSatiri[] => l.map((s) => duzeltmeSatiriSemasi.parse(s));
+
+export async function duzeltmeEkle(db: Db, g: { ilkGun: string; sonGun: string; oncekiDuzen: SakliDuzen | null; gerekce: string; satirlar: readonly DuzeltmeSatiri[] }, yazanId: number): Promise<number> {
+  const { id } = (await db.tek<{ id: number }>(
+    'INSERT INTO vardiya_duzeltme_islemi (ilk_gun, son_gun, bundan_sonra, onceki_duzen, gerekce, yazan_id) VALUES ($1, $2, $3, $4::jsonb, $5, $6) RETURNING id',
+    [g.ilkGun, g.sonGun, g.oncekiDuzen !== null, g.oncekiDuzen === null ? null : JSON.stringify(g.oncekiDuzen), g.gerekce, yazanId]))!;
+  await db.sorgu(
+    `INSERT INTO vardiya_duzeltme_satiri (islem_id, tur, hedef_id, gun, deger)
+     SELECT $1, x->>'tur', (x->>'hedefId')::int, (x->>'gun')::smallint, x->'deger' FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS t (x, sira) ORDER BY sira`,
+    [id, JSON.stringify(g.satirlar)]);
+  return id;
+}
+
+export interface DuzeltmeKaydi extends Duzeltme {
+  bundanSonra: boolean; gerekce: string; yazanId: number; yazildi: string; iptal: { gerekce: string; yazanId: number; yazildi: string } | null;
+}
+const DUZELTME_SUTUNLARI = `d.id, to_char(d.ilk_gun, 'YYYY-MM-DD') AS "ilkGun", to_char(d.son_gun, 'YYYY-MM-DD') AS "sonGun", d.bundan_sonra AS "bundanSonra", d.gerekce,
+  d.yazan_id AS "yazanId", ${zamanMetni('d.yazildi')} AS yazildi, ${DUZELTME_SATIRLARI} AS satirlar,
+  (SELECT jsonb_build_object('gerekce', x.gerekce, 'yazanId', x.yazan_id, 'yazildi', ${zamanMetni('x.yazildi')}) FROM vardiya_duzeltme_iptali x WHERE x.islem_id = d.id) AS iptal`;
+type HamKayit = Omit<DuzeltmeKaydi, 'satirlar'> & { satirlar: unknown[] };
+const kaydiCoz = (d: HamKayit): DuzeltmeKaydi => ({ ...d, satirlar: satirlariCoz(d.satirlar) });
+
+export async function duzeltmeler(db: Db, sinir: number): Promise<DuzeltmeKaydi[]> {
+  return (await db.sorgu<HamKayit>(`SELECT ${DUZELTME_SUTUNLARI} FROM vardiya_duzeltme_islemi d ORDER BY d.id DESC LIMIT $1`, [sinir])).map(kaydiCoz);
+}
+export async function duzeltme(db: Db, id: number): Promise<DuzeltmeKaydi | null> {
+  const d = await db.tek<HamKayit>(`SELECT ${DUZELTME_SUTUNLARI} FROM vardiya_duzeltme_islemi d WHERE d.id = $1`, [id]);
+  return d === null ? null : kaydiCoz(d);
+}
+export async function duzeltmeIptalEkle(db: Db, islemId: number, gerekce: string, yazanId: number): Promise<void> {
+  await db.sorgu('INSERT INTO vardiya_duzeltme_iptali (islem_id, gerekce, yazan_id) VALUES ($1, $2, $3)', [islemId, gerekce, yazanId]);
+}
+
+// İş merkezinin haftanın tek günündeki vardiyaları verilenlerden oluşur.
+export async function matrisGununuYaz(db: Db, isMerkeziId: number, gun: number, vardiyaIdleri: readonly number[]): Promise<void> {
+  await db.sorgu('DELETE FROM vardiya_matrisi WHERE is_merkezi_id = $1 AND gun = $2 AND NOT (vardiya_id = ANY($3::int[]))', [isMerkeziId, gun, vardiyaIdleri]);
+  if (vardiyaIdleri.length) {
+    await db.sorgu('INSERT INTO vardiya_matrisi (is_merkezi_id, gun, vardiya_id) SELECT $1, $2, v FROM unnest($3::int[]) AS v ON CONFLICT DO NOTHING', [isMerkeziId, gun, vardiyaIdleri]);
+  }
+}
+
+export async function vardiyaGunuYaz(db: Db, vardiyaId: number, gun: number, acik: boolean): Promise<void> {
+  await db.sorgu(acik ? 'INSERT INTO vardiya_gunu (vardiya_id, gun) VALUES ($1, $2) ON CONFLICT DO NOTHING' : 'DELETE FROM vardiya_gunu WHERE vardiya_id = $1 AND gun = $2', [vardiyaId, gun]);
+}
+
+// 4931 D2a: ileri tarihli değişiklikler. Satır, düzeltmede olduğu gibi okunurken de şemadan geçer.
+const ILERI_SATIR = `jsonb_build_object('id', x.id, 'ilkGun', to_char(x.ilk_gun, 'YYYY-MM-DD'), 'yazanId', x.yazan_id,
+  'surum', x.surum, 'yazildi', ${zamanMetni('x.yazildi')}, 'satir', jsonb_strip_nulls(jsonb_build_object('tur', x.tur, 'hedefId', x.hedef_id, 'gun', x.gun)) || jsonb_build_object('deger', x.deger))`;
+export interface IleriKayit extends IleriDegisiklik { yazanId: number; surum: number; yazildi: string }
+type HamIleri = Omit<IleriKayit, 'satir'> & { satir: unknown };
+// Biçimi artık okunamayan kayıt (sözleşme sonradan daralmışsa) satırsızdır: hiçbir okumayı durdurmaz, uygulanmaz.
+export type CozulmusIleri = Omit<IleriKayit, 'satir'> & { satir: DuzeltmeSatiri | null };
+const ileriyiCoz = (x: HamIleri): CozulmusIleri => ({ ...x, satir: duzeltmeSatiriSemasi.safeParse(x.satir).data ?? null });
+const okunan = (x: CozulmusIleri): x is IleriKayit => x.satir !== null;
+
+export interface DuzenTablolari {
+  vardiyalar: (VardiyaSatiri & { molalar: { baslangic: string; bitis: string }[] })[];
+  matris: MatrisSatiri[]; kisiler: { kisiId: number; vardiyaId: number }[]; vardiyaGunleri: { vardiyaId: number; gun: number }[];
+  departmanlar: { departmanNo: number; vardiyaId: number }[]; varsayilan: number | null; bugun: string; bekleyenler: IleriKayit[];
+  okunamayanlar: CozulmusIleri[];
+}
+// Düzenin tabloları ve bekleyen değişiklikler tek anlık görüntüden: ayrı okunsa araya giren işleme bir değişikliği iki kez ya da hiç
+// saydırırdı. Bugün, işlemin başladığı gündür.
+export async function duzenTablolari(db: Db): Promise<DuzenTablolari> {
+  const r = (await db.tek<Omit<DuzenTablolari, 'bekleyenler' | 'okunamayanlar'> & { bekleyenler: HamIleri[] }>(
+    `SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object('id', v.id, 'ad', v.ad, 'baslangic', ${SAAT('v.baslangic')}, 'bitis', ${SAAT('v.bitis')}, 'aktif', v.aktif, 'surum', v.surum,
+                        'molalar', COALESCE((SELECT jsonb_agg(jsonb_build_object('baslangic', ${SAAT('m.baslangic')}, 'bitis', ${SAAT('m.bitis')}) ORDER BY m.baslangic, m.id)
+                          FROM vardiya_molasi m WHERE m.vardiya_id = v.id), '[]')) ORDER BY v.baslangic, v.id) FROM vardiya v), '[]') AS vardiyalar,
+            COALESCE((SELECT jsonb_agg(jsonb_build_object('isMerkeziId', is_merkezi_id, 'gun', gun, 'vardiyaId', vardiya_id) ORDER BY is_merkezi_id, gun, vardiya_id) FROM vardiya_matrisi), '[]') AS matris,
+            COALESCE((SELECT jsonb_agg(jsonb_build_object('kisiId', kisi_id, 'vardiyaId', vardiya_id) ORDER BY kisi_id) FROM vardiya_kisi), '[]') AS kisiler,
+            COALESCE((SELECT jsonb_agg(jsonb_build_object('vardiyaId', vardiya_id, 'gun', gun) ORDER BY vardiya_id, gun) FROM vardiya_gunu), '[]') AS "vardiyaGunleri",
+            COALESCE((SELECT jsonb_agg(jsonb_build_object('departmanNo', departman_no, 'vardiyaId', vardiya_id) ORDER BY departman_no) FROM vardiya_departman), '[]') AS departmanlar,
+            (SELECT vardiya_id FROM vardiya_varsayilani) AS varsayilan,
+            to_char(current_date, 'YYYY-MM-DD') AS bugun,
+            COALESCE((SELECT jsonb_agg(${ILERI_SATIR} ORDER BY x.ilk_gun, x.id) FROM vardiya_ileri_degisiklik x WHERE x.durum = 'bekliyor'), '[]') AS bekleyenler`))!;
+  const kayitlar = r.bekleyenler.map(ileriyiCoz);
+  return { ...r, bekleyenler: kayitlar.filter(okunan), okunamayanlar: kayitlar.filter((x) => !okunan(x)) };
+}
+
+export async function oturumKisisi(db: Db): Promise<number | null> {
+  return (await db.tek<{ id: number | null }>("SELECT NULLIF(current_setting('tmiv2.kisi_id', true), '')::int AS id"))!.id;
+}
+
+// Kayıt, yazanın adıyla değişiklik defterine düşer: düzeni değiştiren, günü gelince rastlantıyla yazan kişi değildir.
+export async function yazanAdina(db: Db, kisiId: number, is: () => Promise<void>): Promise<void> {
+  const { onceki } = (await db.tek<{ onceki: string | null }>("SELECT current_setting('tmiv2.kisi_id', true) AS onceki"))!;
+  await db.sorgu("SELECT set_config('tmiv2.kisi_id', $1, true)", [String(kisiId)]);
+  await is();
+  await db.sorgu("SELECT set_config('tmiv2.kisi_id', $1, true)", [onceki ?? '']);
+}
+
+export async function ileriEkle(db: Db, ilkGun: string, satirlar: readonly DuzeltmeSatiri[], yazanId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO vardiya_ileri_degisiklik (ilk_gun, tur, hedef_id, gun, deger, yazan_id)
+     SELECT $1, x->>'tur', (x->>'hedefId')::int, (x->>'gun')::smallint, x->'deger', $3 FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS t (x, sira) ORDER BY sira`,
+    [ilkGun, JSON.stringify(satirlar), yazanId]);
+}
+
+export async function ileriKapat(db: Db, idler: readonly number[], durum: 'islendi' | 'islenemedi' | 'iptal', kapatanId: number | null): Promise<void> {
+  await db.sorgu(`UPDATE vardiya_ileri_degisiklik SET durum = $2, kapatan_id = $3, kapandi = clock_timestamp(), surum = surum + 1 WHERE id = ANY($1::int[]) AND durum = 'bekliyor'`, [idler, durum, kapatanId]);
+}
+
+export type IleriDurumu = CozulmusIleri & { durum: 'bekliyor' | 'islendi' | 'islenemedi' | 'iptal' };
+export async function ileriDegisiklikler(db: Db, idler: readonly number[]): Promise<IleriDurumu[]> {
+  const l = await db.sorgu<{ kayit: HamIleri; durum: IleriDurumu['durum'] }>(
+    `SELECT ${ILERI_SATIR} AS kayit, x.durum FROM vardiya_ileri_degisiklik x WHERE x.id = ANY($1::int[]) ORDER BY x.id`, [idler]);
+  return l.map((r) => ({ ...ileriyiCoz(r.kayit), durum: r.durum }));
+}
+
+// Son günlerde günü gelip uygulanamayan kayıtlar, yeniden eskiye.
+export async function islenemeyenler(db: Db, gun: number, sinir: number): Promise<CozulmusIleri[]> {
+  const l = await db.sorgu<{ kayit: HamIleri }>(
+    `SELECT ${ILERI_SATIR} AS kayit FROM vardiya_ileri_degisiklik x WHERE x.durum = 'islenemedi' AND x.kapandi > now() - make_interval(days => $1) ORDER BY x.ilk_gun DESC, x.id LIMIT $2`, [gun, sinir]);
+  return l.map((r) => ileriyiCoz(r.kayit));
+}
+
+// Sürüm istenmez ve artmaz: kayıt kendiliğinden işlenirken vardiyayı düzenleyen kişinin okuduğu sürüm bayatlamaz.
+export async function vardiyaSaatiniYaz(db: Db, id: number, v: { baslangic: string; bitis: string; aktif: boolean }): Promise<void> {
+  await db.sorgu('UPDATE vardiya SET baslangic = $2, bitis = $3, aktif = $4 WHERE id = $1', [id, v.baslangic, v.bitis, v.aktif]);
+}

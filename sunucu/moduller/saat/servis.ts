@@ -10,7 +10,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { yayindakiOnizleme, yayindakiOnizlemeKaresi } from '../belge-merkezi/disari.ts';
 import { aletlerVeKayitlari } from '../kalibrasyon/disari.ts';
 import { aktifIstasyonlar, aktifMakineler, istasyonGetir, kisininIzinliIsMerkezleri, makineDurumlari } from '../istasyonlar/disari.ts';
-import { stokMiktarlari, emirlerinNetSarfi } from '../stok/disari.ts';
+import { ihtiyacaVerilen, stokMiktarlari } from '../stok/disari.ts';
 import { durusNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { istasyonHazirlikSirasi } from '../arkon/disari.ts';
@@ -70,7 +70,7 @@ export async function istasyonlar(db: Db, kullanici: Kullanici): Promise<SaatIst
   return { zaman, pencere: { baslangic }, istasyonlar: istasyonlariKur(k.istasyonlar, k.emirler, k.makineler.durumlar, k.makineler.tezgahlar, durus, bugun) };
 }
 
-// Başlamamış açık emirlerin malzeme durumu: ihtiyaç, emre verilmiş net sarf ve kullanılabilir stok toplu okunur.
+// Başlamamış açık emirlerin malzeme durumu: ihtiyaç, emre verilmiş malzeme ve kullanılabilir stok toplu okunur.
 async function malzemeDurumlari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, boolean | null>> {
   const sonuc = new Map<number, boolean | null>();
   if (emirIdleri.length === 0) return sonuc;
@@ -78,7 +78,7 @@ async function malzemeDurumlari(db: Db, emirIdleri: readonly number[]): Promise<
   const malzemeler = [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((m) => m.malzemeNo)))];
   const stok = await stokMiktarlari(db, malzemeler);
   const kullanilabilir = new Map([...stok].map(([id, m]) => [id, m.kullanilabilir]));
-  const sarflar = await emirlerinNetSarfi(db, emirIdleri);
+  const sarflar = await ihtiyacaVerilen(db, emirIdleri);
   for (const id of emirIdleri) {
     const verilen = new Map(sarflar.filter((v) => v.emirId === id).map((v) => [v.malzemeId, v.miktar]));
     sonuc.set(id, malzemeHazirMi(ihtiyaclar.get(id) ?? null, verilen, kullanilabilir));

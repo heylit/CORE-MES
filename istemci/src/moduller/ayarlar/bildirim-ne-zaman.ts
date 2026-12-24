@@ -69,6 +69,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'stok.teslim-reddedildi': 'Gönderdiğin teslim reddedilince',
   'stok.istek-hazir': 'Malzeme isteğin hazırlanmaya başlayınca',
   'stok.istek-teslim-edildi': 'Malzeme isteğin doğrudan teslim edilip kapanınca',
+  'stok.araba-devralindi': 'Arabandaki istekli malzemeyi başka depocu alınca',
   'stok.mal-kabul-yapildi': 'Satın alma mal kabulü yapılınca, belge başına',
   'uretim-emirleri.fason-gidis-duzeltildi': 'Fason gidişi düzeltilince, gidişin sevkiyat kalemi çıkmışsa',
   'uretim-emirleri.kaynakta-muayene-bekliyor': 'Kaynağında muayene seçili fason adımın parçası firmaya gidince; Kalite Merkezi onaylayınca kapanır',

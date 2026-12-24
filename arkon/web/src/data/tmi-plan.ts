@@ -211,14 +211,14 @@ export function planReferanslari<T extends PlanliPaket>(serit: readonly T[]): Ma
   return sonuc;
 }
 
-// Şerit başındaki fark özeti: kaç iş planla farklı sırada, kaçı plan dışı, kaçı plana yeni girdi. Fark yoksa "Kuyruk planla aynı sırada";
+// Şerit başındaki fark özeti: kaç iş planla farklı sırada, kaçı plan dışı, kaçı plana yeni girdi. Fark yoksa "Sıra planla aynı";
 // şeritte plan işi yoksa null.
 export function planFarkOzeti(referanslar: Iterable<PlanReferansi>): { tur: PlanReferansTuru; metin: string } | null {
   const say = { ayni: 0, farkli: 0, disi: 0, yeni: 0 };
   for (const r of referanslar) say[r.tur] += 1;
   const fark = say.farkli + say.disi + say.yeni;
   if (fark + say.ayni === 0) return null;
-  if (fark === 0) return { tur: 'ayni', metin: 'Kuyruk planla aynı sırada' };
+  if (fark === 0) return { tur: 'ayni', metin: 'Sıra planla aynı' };
   const parca = [say.farkli && `${say.farkli} iş sırası farklı`, say.disi && `${say.disi} iş plan dışı`, say.yeni && `${say.yeni} iş plana yeni girdi`].filter(Boolean);
   return { tur: say.farkli ? 'farkli' : say.disi ? 'disi' : 'yeni', metin: `Planla ${fark} fark: ${parca.join(' · ')}` };
 }

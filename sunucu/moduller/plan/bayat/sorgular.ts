@@ -57,3 +57,12 @@ export async function bitmemisIsEmirleri(db: Db, an: string): Promise<number[]> 
   );
   return satirlar.map((s) => s.isEmriId);
 }
+
+// 4931: canlıda an'dan sonra biten işler ve yerleri; bölünmüş işin her parçası kendi yeriyle.
+export const bitmemisIsYerleri = (db: Db, an: string): Promise<{ isEmriId: number; makineId: number | null; kisiId: number | null }[]> =>
+  db.sorgu(
+    `SELECT y.is_emri_id AS "isEmriId", y.makine_id AS "makineId", y.kisi_id AS "kisiId" FROM plan_yerlesimi y
+      WHERE y.is_emri_id > 0 AND y.bitis > $1::timestamptz
+      UNION SELECT is_emri_id, makine_id, kisi_id FROM plan_yerlesim_parcasi WHERE is_emri_id > 0 AND bitis > $1::timestamptz`,
+    [an],
+  );

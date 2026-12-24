@@ -26,6 +26,8 @@ const CANLI_DEGISTI = new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Canlı plan d
 const ESKI = new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Kayıt değişti.', ayrinti: { neden: 'eski-surum' } });
 const BASLAYAN = new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'ORN-E-1 OP 10 başladı.', ayrinti: { neden: 'sonradan-baslayan' } });
 
+const KAPALI_SAATTE = new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Kapalı saate düşen iş var.', ayrinti: { neden: 'kapali-saat', isler: [{ isEmriId: 41, emirNo: 'ORN-E-1', opNo: 10, kaynak: 'ORN-T1', baslangic: '2026-10-26T14:00:00Z', bitis: '2026-10-26T15:30:00Z' }] } });
+
 const yer = (id: number, baslangic: string) => ({ kaynak: { tur: 'makine', id }, baslangic, bitis: baslangic });
 const IS = { anahtar: 'ORN-E-1|10', k: null as string | null, tur: 'tezgah', eski: yer(1, '2026-10-21T05:00:00Z'), yeni: yer(2, '2026-10-21T07:30:00Z') };
 const GONDERME = { calismaSurumu: 4, taslakSurumu: null as number | null, komut: 0, bozuk: [] as unknown[], secim: false };
@@ -201,6 +203,45 @@ describe('canlıya alma şeridi: kişinin planı', () => {
     fireEvent.click(await acikDugme());
     await waitFor(() => { expect(govdeler(post)).toHaveLength(3); });
     expect(govdeler(post)[2]).toMatchObject({ dortSaatGerekcesi: null, not: null });
+  });
+
+  it('4931: düzen değiştiği için kapalı saate düşen işler listelenir; önerilen planı yeniden kurmaktır, yine de canlıya alınırsa görülen işler istekle gider', async () => {
+    const isler = Array.from({ length: 10 }, (_, i) => ({ isEmriId: 40 + i, emirNo: `ORN-E-${String(i + 1)}`, opNo: 10, kaynak: 'ORN-T1', baslangic: '2026-10-26T14:00:00Z', bitis: '2026-10-26T15:30:00Z' }));
+    const komutlar: unknown[] = [];
+    const { post } = sunucu({
+      taslak: () => ({ taslak: null, calisma: guncelCalisma(), surum: 4 }), onizleme: () => ({ ...DENETIM, kapaliSaat: isler }),
+      ek: { '/plan/taslagim/komut': (g) => { komutlar.push((g as { komut: unknown }).komut); throw ESKI; } },
+    });
+    ac(); seritAc();
+    const u = within(await within(serit()).findByRole('alert', { name: 'Kapalı saate düşen işler' }, { timeout: 5000 }));
+    expect(u.getByRole('button', { name: 'Planı yeniden kur' }).className).toContain('tc-dugme-birincil');
+    expect(u.getByRole('heading').textContent).toBe('Kapalı saate düşen iş 10');
+    expect(u.getAllByRole('listitem')).toHaveLength(4);
+    expect(u.getAllByRole('listitem')[0]!.textContent).toBe('ORN-E-1OP 10ORN-T126.10 Pzt 17:00 → 18:30');
+    // Önerilen yol ana düğmedir; karar düğmesinin üstünde sayı yazar.
+    expect((await acikDugme('Yine de canlıya al')).className).not.toContain('tc-dugme-birincil');
+    expect(within(serit()).getByText('10 iş kapalı saate düşüyor; liste yukarıda.')).toBeTruthy();
+    fireEvent.click(u.getByRole('button', { name: '6 tane daha' }));
+    expect(u.getAllByRole('listitem')).toHaveLength(10);
+    fireEvent.click(await acikDugme('Yine de canlıya al'));
+    await waitFor(() => { expect(govdeler(post)).toEqual([expect.objectContaining({ kapaliSaatKabul: isler.map((x) => x.isEmriId) })]); });
+    cleanup(); ac(); seritAc();
+    fireEvent.click(await within(serit()).findByRole('button', { name: 'Planı yeniden kur' }, { timeout: 5000 }));
+    await waitFor(() => { expect(komutlar[0]).toEqual({ tur: 'yeniden-planla', isler: ['*'] }); });
+  });
+
+  it('4931: kapalı saat ilk kez canlıya alırken çıkarsa (409) hiçbir şey yazılmaz, işler şeritte listelenir, ikinci basış onları kabul eder; önizleme boşsa uyarı yoktur', async () => {
+    const { post } = sunucu({ ret: [KAPALI_SAATTE] });
+    ac(); seritAc();
+    fireEvent.click(await acikDugme());
+    const u = within(await within(serit()).findByRole('alert', { name: 'Kapalı saate düşen işler' }, { timeout: 5000 }));
+    expect(u.getAllByRole('listitem')).toHaveLength(1);
+    // Ret gelince odak listededir: ikinci basış görülmeden yapılmaz.
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Kapalı saate düşen işler');
+    expect(govdeler(post)[0]).not.toHaveProperty('kapaliSaatKabul');
+    fireEvent.click(await acikDugme('Yine de canlıya al'));
+    await waitFor(() => { expect(govdeler(post)).toHaveLength(2); });
+    expect(govdeler(post)[1]).toMatchObject({ kapaliSaatKabul: [41] });
   });
 
   it('canlı bu arada değiştiyse şerit söyler ve listeyi yeni sürüme göre yeniler; ikinci basış o sürümle gider', async () => {
@@ -417,6 +458,21 @@ describe('canlıya alma şeridi: onay bekleyen plan ve geçmiş', () => {
     await waitFor(() => { expect(govdeler(post, '/plan/senaryolar/12/canliya-al')).toHaveLength(4); });
     expect(govdeler(post, '/plan/senaryolar/12/canliya-al')[3]).toEqual({ surum: 1, cakismalariKabul: true, baslayanlar: 'sabitle', dortSaatGerekcesi: 'Acil' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('4931: onaydaki planda kapalı saate düşen iş varsa onaylayan listeyi görür; ikinci basış işleri kabul ederek gider', async () => {
+    const ret = [KAPALI_SAATTE];
+    const { post } = sunucu({ planlar: { 12: ONAY_PLANI }, ek: { '/plan/senaryolar/12/canliya-al': () => { const r = ret.shift(); if (r) throw r; return liste(5); } } });
+    ac({ senaryolar: liste(3, [senaryo({ yapabilir: ONAYLAYAN })]) }); const s = seritAc();
+    fireEvent.click(s.getByRole('button', { name: /onay bekliyor/ }));
+    fireEvent.click(s.getByRole('button', { name: 'Onayla ve canlıya al' }));
+    const u = await s.findByRole('alert', { name: 'Kapalı saate düşen işler' });
+    expect(u.textContent).toContain('Önerilen: Çalışmaya aç ile planı yeniden kurun.');
+    expect(within(u).getAllByRole('listitem')).toHaveLength(1);
+    expect(document.activeElement).toBe(u);
+    expect(s.getByText('1 iş kapalı saate düşüyor; liste yukarıda.')).toBeTruthy();
+    fireEvent.click(s.getByRole('button', { name: 'Yine de canlıya al' }));
+    await waitFor(() => { expect(govdeler(post, '/plan/senaryolar/12/canliya-al')).toEqual([{ surum: 1 }, { surum: 1, kapaliSaatKabul: [41] }]); });
   });
 
   it('Geri gönder neden ister; Esc önce kişinin planına döner, sonra şeridi kapatır', async () => {

@@ -12,6 +12,7 @@ import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 
 export { KOK, SEKMEDEKI_SAYFA, sayfaAdresi } from './adresler.ts';
 import { KOK } from './adresler.ts';
+import { KUYRUK_ISLEMI, planKuyruguSaltMi } from './cekirdek/yetki.ts';
 
 export type ArkonSayfasi =
   | 'operator' | 'onizle' | 'pano' | 'planlama' | 'kuyruk' | 'hazirlik' | 'anomali' | 'cizim' | 'bakim' | 'raporlar' | 'ayarlar' | 'uretim';
@@ -48,16 +49,17 @@ export interface SayfaTanimi {
 export const SAYFALAR = {
   operator: { ekran: parca(operator, 'Operator'), baslik: 'Üretim Terminali', simge: 'gauge', islem: 'sayfa.uretim-terminali', ayri: true },
   onizle: { ekran: parca(operator, 'Onizleme'), ust: 'hazirlik' },
-  // 4487: Pano, Plan Kuyruğu, Anomali ve Bakım Üretim'in sekmesidir (SEKMEDEKI_SAYFA). Kayıt kalır:
+  // 4487, 4714: Tablo (pano), Sıra ve iş panosu (planlama) Üretim'in, Sapmalar (anomali) ve Makine güvenilirliği (bakim)
+  // Raporlar'ın sekmesidir (SEKMEDEKI_SAYFA). Kayıt kalır:
   // sayfa yetkisi ve açılabilirlik bu anahtarlarla sorulur.
   pano: { ust: 'uretim' },
   planlama: { ust: 'uretim' },
   kuyruk: { ekran: parca(pano, 'Kuyruk'), baslik: 'Kuyruk', simge: 'layers', islem: 'sayfa.kuyruk', ayri: true },
   hazirlik: { ekran: parca(merkez, 'HazirlikMerkezi') },
-  anomali: { ust: 'uretim' },
+  anomali: { ust: 'raporlar' },
   // Menüde yoktur; Ayarlar'daki "PDF ve 3B okuma" kartından açılır, sekmesi Ayarlar'dır.
   cizim: { ekran: parca(cizim, 'Cizim'), ust: 'ayarlar' },
-  bakim: { ust: 'uretim' },
+  bakim: { ust: 'raporlar' },
   raporlar: { ekran: parca(merkez, 'Raporlar') },
   uretim: { ekran: parca(merkez, 'Uretim') },
   ayarlar: { ekran: parca(ayarlar, 'Ayarlar') },
@@ -75,20 +77,16 @@ export function sekmeMaddeleri(): SekmeMaddesi[] {
 
 // 4082: Üretim Hazırlık içinde geçerli işlemler. Kökü yalnız Kuyruk yetkisiyle (sayfa.kuyruk) gören (operatör; Telefon ya da İstasyon
 // profilli cihazda sayfa.arkon'u düşen kişi) yalnız Kuyruk'u, operatörün iş panosunu görür (4705).
-export const KUYRUK_ISLEMI = 'sayfa.kuyruk';
+export { KUYRUK_ISLEMI };
 export const arkonIslemleri = (islemler: readonly string[]): readonly string[] => menuIslemleri(KOK, islemler);
 
-// 4082: Plan Kuyruğu'nu Kuyruk yetkisiyle gören, Üretim Hazırlık sayfası (sayfa.arkon) ya da Arkon'da Plan Kuyruğu sayfa yetkisi
-// (page.plan) yoksa onun yerine iş panosunu görür (4705). Sıra ve istasyon yazımını yine sunucu arkon.kuyruk-sirala ve arkon.kuyruk-ata ile denetler.
-export function planKuyruguSaltMi(islemler: readonly string[], planSayfasiGorur: boolean): boolean {
-  return islemler.includes(KUYRUK_ISLEMI) && (!planSayfasiGorur || !islemler.includes('sayfa.arkon'));
-}
+export { planKuyruguSaltMi };
 
 // 4487: sekmeli sayfa (Hazırlık, Üretim, Raporlar) -> sekmeleri. Sekme anahtarı Arkon sayfa yetkisi (cekirdek/yetki.ts SAYFA_YETKISI)
 // ve TMI işlem kapısıyla sorulur; `aktarim` TMI ekranıdır, yalnız işlemiyle.
 export const SEKMELI_SAYFALAR: Readonly<Partial<Record<string, readonly string[]>>> = ARKON_SEKMELI_SAYFALAR;
 
-// 4487: sekme TMI işlem kapısı (eski menü maddesinin) ve kendi Arkon sayfa yetkisiyle açıktır. Plan Kuyruğu'nu Kuyruk yetkisiyle
+// 4487: sekme TMI işlem kapısı (eski menü maddesinin) ve kendi Arkon sayfa yetkisiyle açıktır. Sıra'yı Kuyruk yetkisiyle
 // gören sayfa yetkisi olmadan da açar, iş panosunu görür (4082, 4705). `aktarim` TMI ekranıdır, yalnız işlemine bakar.
 export function sekmeAcikMi(sekme: string, islemler: readonly string[], arkonGorur: (s: string) => boolean): boolean {
   const kapi = (ARKON_SEKME_KAPILARI as Readonly<Record<string, { islem: string; veya?: readonly string[] }>>)[sekme];
@@ -99,7 +97,7 @@ export function sekmeAcikMi(sekme: string, islemler: readonly string[], arkonGor
 
 // Rolün giriş sayfası kişinin Arkon rolündendir (sunucu rolü kişinin TMI rolünden çözer; ek Arkon işlemi değiştirmez, soru 38/49 A):
 // operatör operatör ekranından, Pano'yu görebilen öteki roller Pano'dan girer.
-// Üretim Hazırlık'ı yalnız Kuyruk yetkisiyle gören Plan Kuyruğu'ndan girer (4082): operatör terminale yönlenmez.
+// Üretim Hazırlık'ı yalnız Kuyruk yetkisiyle gören İş panosu'ndan girer (4082): operatör terminale yönlenmez.
 export function arkonGirisSayfasi(rol: ArkonRolu, islemler: readonly string[]): ArkonSayfasi {
   if (!islemler.includes('sayfa.arkon') && islemler.includes(KUYRUK_ISLEMI)) return 'uretim';
   if (rol === 'operator') return 'operator';

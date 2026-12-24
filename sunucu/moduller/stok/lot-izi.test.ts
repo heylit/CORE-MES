@@ -161,7 +161,7 @@ describe('stok: lot izi (gerçek PostgreSQL)', () => {
     const l = await iz(lot.id);
     assert.deepEqual(l.kartlar.map((k) => k.id), [r.id, istisna.id, r2.id].sort((x, y) => x - y), 'lotu taşıyan kartlar ve onlara birleşen istisna kartı');
     assert.deepEqual(l.ciktilar.map((c) => [c.partiId, c.refakatPartisiId, c.eldeki]), [[urun.id, r.id, '1']], 'kartla sayılan parça lotun çıktısıdır');
-    assert.deepEqual(l.sevkCikislari.map((x) => [x.partiId, x.lotNo, x.miktar, x.malzemeId]), [[urun.id, urun.lot_no, '2', mm]]);
+    assert.deepEqual(l.sevkCikislari.map((x) => [x.partiId, x.lotNo, x.miktar, x.malzemeId, x.emirId]), [[urun.id, urun.lot_no, '2', mm, e]]);
     assert.ok([e, e2].every((x) => l.emirler.includes(x)), 'kartların emirleri lotun emirlerindedir');
 
     // Üretim partisinin izi onu üreten kartı ve kartın çıktısını verir.

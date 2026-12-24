@@ -1,5 +1,5 @@
 import { Suspense, lazy, useMemo, type ComponentType } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Dugme, DurumKutusu, Sekmeler, panelKimligi, sekmeKimligi } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
@@ -7,6 +7,7 @@ import { useTema } from '../../../../ortak/veri/tema.ts';
 import { MerkezSeridiBaglami } from '../ortak/merkezSeridi.ts';
 import { SaatSeridi } from '../ortak/SaatSeridi.tsx';
 import { IsMerkeziSuzgeci, useYerelSecim } from '../pano/ortak.tsx';
+import { TASINAN_BOLUMLER } from '../adresler.ts';
 import type { ArkonEkranOzellikleri } from '../sayfalar.ts';
 import { planKuyruguSaltMi, sekmeAcikMi } from '../sayfalar.ts';
 import { useArkon } from '../veri/baglam.ts';
@@ -31,7 +32,6 @@ export interface Bolum {
 const yukle = <M extends Record<string, unknown>>(f: () => Promise<M>, ad: keyof M & string) =>
   lazy(async () => ({ default: (await f())[ad] as ComponentType<ArkonEkranOzellikleri> }));
 const tablo = () => import('../uretim-panosu/UretimPanosu.tsx');
-const pano = () => import('../pano/PanoSayfasi.tsx');
 const kuyruk = () => import('../pano/PlanKuyrugu.tsx');
 const anomali = () => import('../pano/AnomaliSayfasi.tsx');
 const bakim = () => import('../kalite/BakimSayfasi.tsx');
@@ -40,28 +40,32 @@ const raporlar = () => import('../kalite/RaporlarSayfasi.tsx');
 const yansima = () => import('../../TmiYansimalari.tsx');
 
 const PlanKuyruguEkrani = yukle(kuyruk, 'PlanKuyruguSayfasi');
+const IsPanosuEkrani = yukle(kuyruk, 'IsPanosuSayfasi');
 const KuyrukEkrani = yukle(kuyruk, 'KuyrukSayfasi');
 
+const IS_PANOSU = 'is-panosu';
+const SIRA = 'kuyruk';
 export const URETIM_BOLUMLERI: readonly Bolum[] = [
   { anahtar: 'tablo', baslik: 'Tablo', simge: 'grid', ekran: yukle(tablo, 'UretimPanosu'), sayfa: 'pano', tesis: true },
-  { anahtar: 'pano', baslik: 'Pano', simge: 'gauge', ekran: yukle(pano, 'PanoSayfasi'), sayfa: 'pano', tesis: true },
-  { anahtar: 'hedef', baslik: 'Günlük hedef', simge: 'target', ekran: yukle(hedef, 'GunlukHedef'), sayfa: 'pano', tesis: true },
-  { anahtar: 'kuyruk', baslik: 'Kuyruk', simge: 'list', ekran: PlanKuyruguEkrani, sayfa: 'planlama', tesis: true },
-  { anahtar: 'sapmalar', baslik: 'Sapmalar', simge: 'alert', ekran: yukle(anomali, 'AnomaliSayfasi'), sayfa: 'anomali' },
-  { anahtar: 'bakim', baslik: 'Bakım', simge: 'wrench', ekran: yukle(bakim, 'BakimSayfasi'), sayfa: 'bakim' },
+  { anahtar: IS_PANOSU, baslik: 'İş panosu', simge: 'layers', ekran: IsPanosuEkrani, sayfa: 'planlama', tesis: true },
+  { anahtar: SIRA, baslik: 'Sıra', simge: 'list', ekran: PlanKuyruguEkrani, sayfa: 'planlama', tesis: true },
 ];
 export const RAPOR_BOLUMLERI: readonly Bolum[] = [
-  { anahtar: 'raporlar', baslik: 'Raporlar', simge: 'chart', ekran: yukle(raporlar, 'RaporlarSayfasi'), sayfa: 'raporlar' },
+  { anahtar: 'raporlar', baslik: 'Özet', simge: 'chart', ekran: yukle(raporlar, 'RaporlarSayfasi'), sayfa: 'raporlar' },
+  { anahtar: 'hedef', baslik: 'Günlük hedef', simge: 'target', ekran: yukle(hedef, 'GunlukHedef'), sayfa: 'pano', tesis: true },
+  { anahtar: 'sapmalar', baslik: 'Sapmalar', simge: 'alert', ekran: yukle(anomali, 'AnomaliSayfasi'), sayfa: 'anomali' },
+  { anahtar: 'guvenilirlik', baslik: 'Makine güvenilirliği', simge: 'wrench', ekran: yukle(bakim, 'GuvenilirlikSayfasi'), sayfa: 'bakim' },
   { anahtar: 'aktarim', baslik: "CORE'a yazılamayanlar", simge: 'alert', ekran: yukle(yansima, 'TmiYansimalari'), sayfa: 'aktarim' },
 ];
 
 export function useGorunenBolumler(bolumler: readonly Bolum[]): Bolum[] {
   const { sayfaGorunur } = useArkon();
   const islemler = useOturum().data?.islemler ?? [];
-  // Yalnız Kuyruk yetkisiyle gören (4082) operatörün iş panosunu görür (4705).
+  // Yalnız Kuyruk yetkisiyle gören (4082) Sıra'yı görmez, iş panosu kendi işleriyle açılır (4705).
   const kuyrukSalt = planKuyruguSaltMi(islemler, sayfaGorunur('planlama'));
   return bolumler.flatMap((b) => {
-    if (b.anahtar === 'kuyruk' && kuyrukSalt) return [{ ...b, ekran: KuyrukEkrani, tesis: false }];
+    if (kuyrukSalt && b.anahtar === SIRA) return [];
+    if (kuyrukSalt && b.anahtar === IS_PANOSU) return [{ ...b, ekran: KuyrukEkrani, tesis: false }];
     return sekmeAcikMi(b.sayfa, islemler, sayfaGorunur) ? [b] : [];
   });
 }
@@ -90,7 +94,8 @@ export function BolumluSayfa({ etiket, bolumler, ozellikler, serit }: { etiket: 
   const gorunen = useGorunenBolumler(bolumler);
   const [arama, aramaYaz] = useSearchParams();
   const istenen = arama.get(BOLUM);
-  const secili = gorunen.find((b) => b.anahtar === istenen) ?? gorunen[0];
+  // Sıra'nın adresi (/kuyruk yer imi) Sıra'yı görmeyen kişide iş panosunu açar.
+  const secili = gorunen.find((b) => b.anahtar === istenen) ?? (istenen === SIRA ? gorunen.find((b) => b.anahtar === IS_PANOSU) : undefined) ?? gorunen[0];
   if (secili === undefined) return <DurumKutusu durum="bos" mesaj="Bu sayfada size açık bölüm yok." />;
   const sec = (a: string) => aramaYaz((x) => { const y = new URLSearchParams(x); y.set(BOLUM, a); return y; });
   const Ekran = secili.ekran;
@@ -119,5 +124,17 @@ export const HAZIRLIK_BOLUMLERI: readonly Bolum[] = [
 ];
 
 export function HazirlikMerkezi(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Hazırlık" bolumler={HAZIRLIK_BOLUMLERI} ozellikler={o} serit="sade" />; }
-export function Uretim(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Üretim" bolumler={URETIM_BOLUMLERI} ozellikler={o} serit="tam" />; }
+export function Uretim(o: ArkonEkranOzellikleri) {
+  const { search, hash } = useLocation();
+  const raporlar = useGorunenBolumler(RAPOR_BOLUMLERI);
+  const eski = new URLSearchParams(search).get(BOLUM) ?? '';
+  const [yol, yeni] = (TASINAN_BOLUMLER[eski] ?? '').split('?') as [string, string?];
+  // Yeni yeri de açılamayan kişi yönlenmez, Üretim'in ilk açık sekmesinde kalır.
+  if (yeni !== undefined && (eski === 'bakim' || raporlar.some((b) => b.anahtar === eski))) {
+    const sorgu = new URLSearchParams(search);
+    for (const [a, d] of new URLSearchParams(yeni)) sorgu.set(a, d);
+    return <Navigate replace to={{ pathname: yol, search: sorgu.toString(), hash }} />;
+  }
+  return <BolumluSayfa etiket="Üretim" bolumler={URETIM_BOLUMLERI} ozellikler={o} serit="tam" />;
+}
 export function Raporlar(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Raporlar" bolumler={RAPOR_BOLUMLERI} ozellikler={o} serit="tam" />; }

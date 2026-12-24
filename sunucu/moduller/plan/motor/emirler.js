@@ -362,7 +362,6 @@ function kisiTezgahlariniEkle(k, D, istek, opOf, emirler) {
   if (!kuyruk.length && !(istek.kisiSabitleri || []).length) return kisiYeri;
   const adaylar = new Map((istek.kisiAdaylari || []).map(x => [x.anahtar, x.kisiIdler]));
   const kisitli = (D.tezgahlar || []).some(m => +m.opOran > 0);
-  const vardiyalar = (D.vardiyalar || []).map(v => v.id);
   const personel = new Map((D.personel || []).map(p => [String(p.id), p]));
   D.tezgahlar = (D.tezgahlar || []).slice();
   const emir = new Map(((k && k.orders) || []).map(o => [String(o.id), o]));
@@ -389,10 +388,12 @@ function kisiTezgahlariniEkle(k, D, istek, opOf, emirler) {
     }
     const m = ist === null ? on : on + '-' + ist;
     if (var_(m)) return m;
-    const p = personel.get(String(kisiId)), bagli = kisitli && !!p && !!p.vardiya;
+    const p = personel.get(String(kisiId)), vardiyasi = y => (p ? kisiVardiyasi(y === D ? null : y, p) : ''), vardiyali = duzenleri(D).some(y => !!vardiyasi(y)), bagli = kisitli && vardiyali;
+    const kendi = y => (!vardiyali ? (y.vardiyalar || []).map(v => v.id) : vardiyasi(y) ? [vardiyasi(y)] : []);
     const ayni = ist === null ? null : D.tezgahlar.find(t => String(t.grup) === ist && t.hafta);
-    D.tezgahlar.push({ id: m, ad: (p && p.ad) || m, grup: m, vardiyalar: p && p.vardiya ? [p.vardiya] : vardiyalar.slice(), opOran: bagli ? 1 : 0, verim: 1, ucret: null, ucretIst: null,
+    D.tezgahlar.push({ id: m, ad: (p && p.ad) || m, grup: m, vardiyalar: kendi(D), opOran: bagli ? 1 : 0, verim: 1, ucret: null, ucretIst: null,
       ...(ayni ? { hafta: ayni.hafta } : {}) });
+    for (const y of duzenleri(D)) if (y !== D && y.tezgahlar) { const h = ayni && tezgahDuzeni(y, ayni).hafta; y.tezgahlar[m] = { ...(h ? { hafta: h } : {}), vardiyalar: kendi(y) }; }
     if (bagli) p.makineler = [...(p.makineler || []), m];
     return m;
   };

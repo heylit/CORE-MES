@@ -8,7 +8,8 @@
 :is(.tc-it, .tc-it-ayrinti) small[data-ton='uyari'] { color: var(--hold); }
 :is(.tc-it, .tc-it-ayrinti) [data-ton='tamam']:is(small, span) { color: var(--run); }
 .tc-it-ara { display: flex; align-items: center; gap: var(--b-2); min-width: 0; }
-.tc-it-mono { font-family: var(--font-mono); white-space: nowrap; }
+/* Kartın genişliğini aşan kod alt satıra bölünür: emri ayırt eden son haneler hep görünür. */
+.tc-it-mono { min-width: 0; font-family: var(--font-mono); overflow-wrap: anywhere; }
 .tc-it-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-1) var(--b-2); }
 .tc-it-bas > :last-child { margin-inline-start: auto; }
 .tc-it-is { display: grid; gap: var(--pay-ince); justify-items: start; min-width: 0; }

@@ -145,22 +145,24 @@ async function girdiSatirlari(db: Db, g: Istek): Promise<Girdi[]> {
   return sonuc;
 }
 
-// Emrin statüsüz stoktan net çektiği (sarf ve statüye çevirme) ve bunun elle verileni.
-async function statusuzCekilen(db: Db, uretimEmriId: number, malzemeId: number): Promise<{ net: bigint; elle: bigint }> {
+// Emrin statüsüz stoktan net çektiği (sarf ve statüye çevirme) ve bunun elle verileni. cekilen yalnız hareketlerdir, bölmede geçen pay girmez.
+async function statusuzCekilen(db: Db, uretimEmriId: number, malzemeId: number): Promise<{ cekilen: bigint; net: bigint; elle: bigint }> {
   let net = 0n;
   let elle = 0n;
-  for (const a of await sorgular.emrinHavuzAkisi(db, uretimEmriId, malzemeId)) {
+  for (const a of await sorgular.emrinHavuzAkisi(db, [uretimEmriId], malzemeId)) {
     if (a.kaynakStatuId === null) net += binde(a.miktar);
     if (a.tur === 'transfer' && a.hedefStatuId === null) net -= binde(a.miktar);
     if (a.elle) elle += binde(a.miktar);
   }
-  return { net, elle };
+  // 5010: bölmede geçen pay da emre verilmiştir (gelen artı, giden eksi).
+  const pay = binde((await sorgular.emirlerinEllePayi(db, [uretimEmriId])).find((p) => p.malzemeId === malzemeId)?.miktar ?? '0');
+  return { cekilen: net, net: net + pay, elle: elle + pay };
 }
 // Bağı koparılıp baştan alınan işin eski emirlerinde düşülmüş hammadde: yeni emir aynı parçalar için yeniden düşmez. Hareketten okunur: eski
 // emrin sarfı geri alınırsa o kadarı yeniden önerilir. kararli: yeni emirde karara bağlanmış ihtiyaç, havuzu önce o kullanmıştır.
 async function oncekilerinCektigi(db: Db, oncekiEmirler: readonly number[], malzemeId: number, kararli: bigint): Promise<{ kalan: bigint; toplam: bigint }> {
   let toplam = 0n;
-  for (const id of oncekiEmirler) toplam += (await statusuzCekilen(db, id, malzemeId)).net;
+  for (const id of oncekiEmirler) toplam += (await statusuzCekilen(db, id, malzemeId)).cekilen;
   return { toplam, kalan: toplam > kararli ? toplam - kararli : 0n };
 }
 
