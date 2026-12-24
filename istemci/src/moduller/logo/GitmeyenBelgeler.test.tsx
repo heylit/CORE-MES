@@ -57,6 +57,13 @@ describe('Logo\'ya gitmeyen kendi belgeleri (4947 madde 23 a)', () => {
     expect(istekler).toEqual(['GET /api/logo/gitmeyen-belgeler']);
   });
 
+  it('aynı kaydın iki belgesini CORE no ayırır; başlıktaki sayı sırada olanı katmaz', async () => {
+    ac(liste(belge(), belge({ no: 42 }), belge({ no: 43, durum: 'sirada', neden: null, kayit: { no: 'ORN-SP-43', tarih: null, firma: null, yol: null } })));
+    const tablo = within(await screen.findByRole('table', { name: 'Logo\'ya gitmeyen belgeler' }));
+    expect(tablo.getAllByText(/CORE no/).map((e) => e.textContent)).toEqual(['41', '42'].map((no) => `Satın alma siparişi · ORN Tedarik · 03.12.2026 · CORE no ${no}`));
+    expect(screen.getByRole('heading', { name: /gitmeyen belgeler/ }).parentElement?.textContent).toMatch(/belgeler2$/);
+  });
+
   it('boş, kesilmiş ve okunamayan liste; hata yeniden denenir', async () => {
     ac(liste());
     expect(await screen.findByText('Gitmeyen belge yok')).toBeTruthy();

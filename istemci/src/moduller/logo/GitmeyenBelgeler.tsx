@@ -4,19 +4,19 @@ import type { GitmeyenBelgelerCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { DurumKutusu, Kart, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import { altMetni, neYapmali, sirala, type GitmeyenBelge } from './gitmeyen.ts';
+import { altMetni, gitmeyenSayisi, neYapmali, sirala, type GitmeyenBelge } from './gitmeyen.ts';
 import './logo.css';
 
 const YENILEME_MS = 60_000;
-const SUTUNLAR: readonly Sutun<GitmeyenBelge>[] = [
+const sutunlar = (hepsi: readonly GitmeyenBelge[]): readonly Sutun<GitmeyenBelge>[] => [
   { anahtar: 'belge', baslik: 'Belge', hucre: (b) => (
     <span className="tc-logo-gitmeyen">
       {b.kayit === null ? <strong>{b.belgeAdi}</strong> : b.kayit.yol === null ? <strong>{b.kayit.no}</strong> : <Link to={b.kayit.yol}><strong>{b.kayit.no}</strong></Link>}
-      <span className="tc-logo-tek-not">{altMetni(b)}</span>
+      <span className="tc-logo-tek-not">{altMetni(b, hepsi)}</span>
     </span>
   ) },
   { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, hucre: (b) => <Rozet ton={LOGO_DURUM_TONU[b.durum]}>{LOGO_DURUM_ADI[b.durum]}</Rozet> },
-  { anahtar: 'ne', baslik: 'Ne yapmalı', hucre: (b) => (
+  { anahtar: 'ne', baslik: 'Ne yapmalı', kartTamSatir: true, hucre: (b) => (
     <span className="tc-logo-gitmeyen">
       <span>{neYapmali(b)}</span>
       {b.eksikKartlar.length > 0 && (
@@ -33,11 +33,12 @@ export function GitmeyenBelgeler() {
   if (!okur) return <DurumKutusu durum="hata" mesaj="Bu listeyi görme yetkiniz yok." />;
   if (q.isError && q.data === undefined) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Logo\'ya gitmeyen belgeler okunamadı.')} yenile={() => { void q.refetch(); }} />;
   if (q.data === undefined) return <DurumKutusu durum="yukleniyor" />;
+  const sayi = gitmeyenSayisi(q.data.belgeler);
   return (
-    <Kart baslik="Logo'ya gitmeyen belgeler" {...(q.data.belgeler.length === 0 ? {} : { baslikEki: <Rozet ton="uyari">{q.data.belgeler.length}</Rozet> })}>
+    <Kart baslik="Logo'ya gitmeyen belgeler" {...(sayi === 0 ? {} : { baslikEki: <Rozet ton="uyari">{sayi}</Rozet> })}>
       <div className="tc-logo-bolum">
         {q.data.kesildi && <p className="tc-logo-tek-not">Liste uzun; en eski 500 belge gösteriliyor.</p>}
-        <Tablo etiket="Logo'ya gitmeyen belgeler" sutunlar={SUTUNLAR} satirlar={sirala(q.data.belgeler)} satirAnahtari={(b) => `${b.belge}:${String(b.no)}:${b.islem}`}
+        <Tablo etiket="Logo'ya gitmeyen belgeler" sutunlar={sutunlar(q.data.belgeler)} satirlar={sirala(q.data.belgeler)} satirAnahtari={(b) => `${b.belge}:${String(b.no)}:${b.islem}`}
           bosMesaj="Gitmeyen belge yok" />
       </div>
     </Kart>
