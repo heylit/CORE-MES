@@ -41,7 +41,7 @@ describe('4843 kontrol kutusu', () => {
     await onayla('Al');
     await kapandi();
     expect(yaz).toHaveBeenCalledTimes(1);
-    expect(bitti).toHaveBeenCalledWith(1);
+    expect(bitti).toHaveBeenCalledWith(1, 0);
   });
 
   it('Vazgeç ve Esc yazmaz', async () => {

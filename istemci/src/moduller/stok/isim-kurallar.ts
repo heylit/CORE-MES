@@ -1,4 +1,4 @@
-import type { GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, Teslim } from '#paylasilan/sozlesme/stok.ts';
+import type { GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, OkutCozCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import { acikIstek, eldekiMalzeme, isteMiktari, malzemeYetiyor, yerdenAlinacak } from './is-malzeme-durumu.ts';
 import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
@@ -125,4 +125,15 @@ export function siradakiMalzeme(g: Pick<IsimGorunumu, 'girdiler' | 'girdisiz' | 
   const l = [...g.girdiler.flatMap((x) => x.parcalar), ...g.girdisiz, ...g.gonder];
   for (const eylem of SIRA) { const parca = l.find((p) => p.eylem === eylem); if (parca) return { hal: 'is', eylem, parca }; }
   return { hal: 'yok' };
+}
+
+// Okutulan etiketin gösterdiği satırlar: malzeme (partisi yazıyorsa o parti) ya da teslimin kendisi.
+export function okutulanParcalar(c: OkutCozCevabi, parcalar: readonly Parca[]): Parca[] {
+  if (c.tur === 'teslim') return parcalar.filter((p) => p.kaynak.tur === 'teslim' && p.kaynak.t.id === c.teslim.id);
+  if (c.tur !== 'malzeme') return [];
+  return parcalar.filter(({ kaynak: k }) => {
+    if (k.tur === 'girdi' || k.tur === 'kabul') return k.m.malzemeId === c.malzeme.id;
+    const x = k.tur === 'teslim' ? k.t : k.x;
+    return x.malzemeId === c.malzeme.id && (c.parti === null || x.partiId === c.parti.id);
+  });
 }

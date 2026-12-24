@@ -38,7 +38,7 @@ export function topluIstasyon({ konu, satir, kisiler, istasyonlar, makineler, ye
     ...metinler(konu, ne, yetkin),
     kimler: (satir ? ciftler.map(({ i }) => `${i.kod} ${i.ad}`) : ciftler.map(({ k }) => k.ad)).join(', '),
     etkisi: yetkin
-      ? ['Yetkin kişi istasyonda iş başlatabilir, plan onu orada sayar. Geçerlilik bitişi ve dayanak boş kalır; kişi kartından girilir.']
+      ? ['Yetkin kişi istasyonda iş başlatabilir, plan onu orada sayar. Düzey, geçerlilik bitişi ve dayanak boş kalır; düzey tabloda, ötekiler kişi kartında girilir.']
       : [
         'Yetkinliği kalkan kişi istasyonda iş başlatamaz, plan onu orada saymaz.',
         ...(makineleri.length > 0 ? [`Buna bağlı ${String(makineleri.length)} makine yetkinliği de kalkar.`] : []),
@@ -47,7 +47,7 @@ export function topluIstasyon({ konu, satir, kisiler, istasyonlar, makineler, ye
     geri: {
       degisiklikler: ciftler.map(({ k, i }) => {
         const a = yetkinlikler.get(k.id)?.ayrintilar.find((x) => x.istasyonId === i.id);
-        return { kisiId: k.id, istasyonId: i.id, yetkin: !yetkin, ...(a ? { gecerlilikBitis: a.gecerlilikBitis, dayanak: a.dayanak } : {}) };
+        return { kisiId: k.id, istasyonId: i.id, yetkin: !yetkin, ...(a ? { gecerlilikBitis: a.gecerlilikBitis, dayanak: a.dayanak, duzey: a.duzey } : {}) };
       }),
       makineler: makineleri.filter(({ m }) => m.aktif).map(({ k, m }) => ({ kisiId: k.id, makineId: m.id, yetkin: true })),
     },

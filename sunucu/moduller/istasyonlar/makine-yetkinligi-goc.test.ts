@@ -49,7 +49,14 @@ describe('makine yetkinliği göçü (gerçek PostgreSQL)', () => {
     };
 
     assert.deepEqual(await gocleriUygula(ayar, GERCEK_KLASOR, { sema }), hepsi.slice(sira));
-    assert.deepEqual(await sahip.sorgu('SELECT * FROM istasyonlar_yetkinlik ORDER BY kisi_id, istasyon_id'), once.yetkinlik);
+    const yetkinlik = await sahip.sorgu<Record<string, unknown>>('SELECT * FROM istasyonlar_yetkinlik ORDER BY kisi_id, istasyon_id');
+    assert.deepEqual(
+      yetkinlik.map(({ duzey, ...eski }) => {
+        assert.equal(duzey, null, '4967 IS-5: var olan yetkinliğin düzeyi boş kalır');
+        return eski;
+      }),
+      once.yetkinlik,
+    );
     const sonra = await sahip.sorgu<Record<string, unknown>>('SELECT * FROM makine ORDER BY id');
     assert.deepEqual(
       sonra.map(({ uretim_kaynagi, uretim_kaynagi_gecerlilik, elle_giris, ...eski }) => {

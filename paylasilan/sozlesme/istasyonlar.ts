@@ -353,14 +353,18 @@ export const panoOzetiCevabi = z.object({
 // Yetkinlik: kişinin çalışabildiği istasyonlar. Liste tümden yazılır (kişi iş merkezi kısıtıyla aynı kalıp).
 // Karar 146 a: her yetkinlik kimin ne zaman verdiğini, geçerlilik bitişini ve dayanağını taşır; süresi dolan yetkinlik (`gecerli: false`)
 // listede kalır ama iş başlatmaz. Veren ve verilme karardan önceki satırlarda boştur.
+// 4967 IS-5: düzey 1 (hiç bilmez) ile 5 (çok iyi bilir) arasıdır; boş "düzey girilmemiş" demektir, sayı uydurulmaz. İş başlatmayı engellemez.
+export const YETKINLIK_DUZEYI_EN_COK = 5;
+const yetkinlikDuzeyi = z.number().int().min(1).max(YETKINLIK_DUZEYI_EN_COK);
 export const yetkinlikGovdesi = z.object({ istasyonIdleri: z.array(kimlik).max(500) });
 // 565 a: yetkinlik matrisinde toplu aç ve kapat (satır ya da sütun); her kişinin listesi tek uçtaki gibi fark olarak yazılır, hepsi ya da hiçbiri.
 // 563 c: makine sütunları da aynı uçtan gider; istasyon değişiklikleri önce uygulanır (istasyonu ve makinesi birlikte açılabilsin).
-// 4964: bitiş ve dayanak yalnız yeni verilen yetkinliğe yazılır (toplu kaldırma geri alınınca kaybolmasın); zaten var olanın ayrıntısı değişmez.
+// 4964: bitiş, dayanak ve düzey yalnız yeni verilen yetkinliğe yazılır (toplu kaldırma geri alınınca kaybolmasın); zaten var olanın ayrıntısı değişmez.
 export const yetkinlikTopluGovdesi = z.object({
   degisiklikler: z.array(z.object({
     kisiId: kimlik, istasyonId: kimlik, yetkin: z.boolean(),
     gecerlilikBitis: tarihSemasi.nullable().optional(), dayanak: z.string().trim().max(300).nullable().optional(),
+    duzey: yetkinlikDuzeyi.nullable().optional(),
   })).max(2000).prefault([]),
   makineler: z.array(z.object({ kisiId: kimlik, makineId: kimlik, yetkin: z.boolean() })).max(2000).prefault([]),
 }).refine((g) => g.degisiklikler.length + g.makineler.length > 0, 'En az bir değişiklik gerekli.');
@@ -376,10 +380,13 @@ export const yetkinlikAyrintisiSemasi = z.object({
   gecerlilikBitis: tarihSemasi.nullable(),
   dayanak: z.string().nullable(),
   gecerli: z.boolean(),
+  duzey: yetkinlikDuzeyi.nullable(),
+  // Düzeyi 3 ve altında olan kişi gözetimle çalışır; düzey girilmemişse bilinmez, false gelir.
+  gozetimle: z.boolean(),
   surum: surumSemasi,
 });
 // 1303 a: ayar yetkinliği (kişi x makine), çalışma yetkinliğinden ayrı; geçerlilik ve dayanakla.
-export const ayarYetkinligiAyrintisiSemasi = yetkinlikAyrintisiSemasi.omit({ istasyonId: true, verenKisiId: true, verilme: true })
+export const ayarYetkinligiAyrintisiSemasi = yetkinlikAyrintisiSemasi.omit({ istasyonId: true, verenKisiId: true, verilme: true, duzey: true, gozetimle: true })
   .extend({ makineId: z.number().int(), verenKisiId: z.number().int(), verilme: zamanSemasi });
 const kisiYetkinligiAlanlari = {
   istasyonIdleri: z.array(z.number().int()),
@@ -403,6 +410,8 @@ export const yetkinlikAyrintiGovdesi = z.object({
   gecerlilikBitis: tarihSemasi.nullable(),
   dayanak: z.string().trim().max(300).nullish().transform((m) => (m ? m : null)),
 });
+// Düzey gönderilmezse değişmez; null düzeyi siler.
+export const istasyonYetkinlikAyrintiGovdesi = yetkinlikAyrintiGovdesi.extend({ duzey: yetkinlikDuzeyi.nullable().optional() });
 export const yetkinlikGecmisiCevabi = z.object({
   gecmis: z.array(z.object({
     istasyonId: z.number().int(),
@@ -410,6 +419,7 @@ export const yetkinlikGecmisiCevabi = z.object({
     islem: z.enum(['ver', 'degistir', 'kaldir']),
     gecerlilikBitis: tarihSemasi.nullable(),
     dayanak: z.string().nullable(),
+    duzey: yetkinlikDuzeyi.nullable(),
     degistirenKisiId: z.number().int(),
     zaman: zamanSemasi,
   })),
@@ -580,6 +590,7 @@ export type TezgahSiniriGovdesi = z.input<typeof tezgahSiniriGovdesi>;
 export type YetkinliklerCevabi = z.output<typeof yetkinliklerCevabi>;
 export type YetkinlikAyrintisi = z.output<typeof yetkinlikAyrintisiSemasi>;
 export type YetkinlikAyrintiGovdesi = z.input<typeof yetkinlikAyrintiGovdesi>;
+export type IstasyonYetkinlikAyrintiGovdesi = z.input<typeof istasyonYetkinlikAyrintiGovdesi>;
 export type YetkinlikGecmisiCevabi = z.output<typeof yetkinlikGecmisiCevabi>;
 export type AyarYetkinligiAyrintisi = z.output<typeof ayarYetkinligiAyrintisiSemasi>;
 export type AyarYetkinligiBelirleGovdesi = z.input<typeof ayarYetkinligiBelirleGovdesi>;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Istasyon, Makine, YetkinlikTopluGovdesi } from '#paylasilan/sozlesme/istasyonlar.ts';
+import type { Istasyon, IstasyonYetkinlikAyrintiGovdesi, Makine, YetkinlikAyrintisi, YetkinlikTopluGovdesi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { Bant, Dugme, DurumKutusu, Girdi, OnayPenceresi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ExcelMenusu } from './ExcelGirisi.tsx';
 import { SecimHucresi } from './Hucreler.tsx';
@@ -7,13 +7,14 @@ import { aramayaUyar } from './ListeAraclari.tsx';
 import { kisileriBirlestir, type KisiAtamasi, type KisiOzeti } from './tesis.ts';
 import { useTopluYaz, type TesisVerisi } from './tesisVerisi.ts';
 import { SecimKutusu } from './TopluCubuk.tsx';
+import { DUZEY_SECENEKLERI, duzeyMetni } from './duzey.ts';
 import { topluIstasyon, topluMakine, type TopluDegisiklik } from './topluYetkinlik.ts';
 
-type Duzey = 'istasyon' | 'makine';
-const DUZEYLER = [{ deger: 'istasyon', baslik: 'İstasyon' }, { deger: 'makine', baslik: 'Makine' }];
+type Sutunlar = 'istasyon' | 'makine';
+const SUTUN_SECENEKLERI = [{ deger: 'istasyon', baslik: 'İstasyon' }, { deger: 'makine', baslik: 'Makine' }];
 
 // 565 a: kişi ve istasyon yetkinliği tek tabloda; hücre, satır (kişi) ve sütun (istasyon) aç ve kapat. Hepsi tek toplu uçtan geçer: kişi
-// kartındaki uçla aynı kural ve defter. Geçerlilik bitişi ve dayanak kişi kartında kalır; süresi dolan yetkinlik burada işaretlidir.
+// kartındaki uçla aynı kural ve defter. Düzey (4967 IS-5) hücrede seçilir, okunan sürümle yazılır. Geçerlilik bitişi ve dayanak kişi kartında kalır; süresi dolan yetkinlik burada işaretlidir.
 // 4964: başlık kutusu önce kaç kişiyi değiştireceğini söyler ve onay ister; son toplu değişiklik tek dokunuşla eski haline döner.
 // 563 c: makine düzeyinde sütunlar istasyonun aktif makineleridir; makine hücresi yalnız kişi o istasyonda yetkinse açılır.
 // 2692: sütun başlığı adı yazar, kod küçük ikinci satırdadır (yalnız kod okunmuyordu). Uzun ad kesilmez, satıra bölünür; tam metin title'da.
@@ -29,7 +30,7 @@ function SutunAdi({ kod, ad }: { kod: string; ad: string }) {
 export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: boolean }) {
   const [ara, araYaz] = useState('');
   const [merkez, merkezYaz] = useState('');
-  const [duzey, duzeyYaz] = useState<Duzey>('istasyon');
+  const [sutunTuru, sutunTuruYaz] = useState<Sutunlar>('istasyon');
   const [sorulan, sorulanYaz] = useState<TopluDegisiklik | null>(null);
   // Son toplu değişiklik; sonraki değişiklikte (Excel girişi de) unutulur ki geri alma arada yapılanı ezmesin.
   const [son, sonYaz] = useState<TopluDegisiklik | null>(null);
@@ -57,9 +58,14 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
   const Y = new Map(v.yetkinlikler.map((y) => [y.kisiId, y]));
   const makineYetkin = (kisiId: number, makineId: number) => Y.get(kisiId)?.makineIdleri.includes(makineId) ?? false;
   const yetkin = (kisiId: number, istasyonId: number) => Y.get(kisiId)?.istasyonIdleri.includes(istasyonId) ?? false;
-  const dolmus = (kisiId: number, istasyonId: number) => Y.get(kisiId)?.ayrintilar.find((a) => a.istasyonId === istasyonId)?.gecerli === false;
+  const ayrinti = (kisiId: number, istasyonId: number) => Y.get(kisiId)?.ayrintilar.find((a) => a.istasyonId === istasyonId);
   const gonder = (govde: YetkinlikTopluGovdesi, tamam?: () => void) => {
     if (!t.mesgul) t.gonder({ yol: '/kisi-yetkinlikleri/toplu', govde, tamam: () => { sonYaz(null); tamam?.(); } });
+  };
+  const duzeyKaydet = (kisiId: number, a: YetkinlikAyrintisi, duzey: number | null) => {
+    if (t.mesgul) return;
+    const govde: IstasyonYetkinlikAyrintiGovdesi = { gecerlilikBitis: a.gecerlilikBitis, dayanak: a.dayanak, duzey, surum: a.surum };
+    t.gonder({ yol: `/kisi-yetkinlikleri/${String(kisiId)}/istasyonlar/${String(a.istasyonId)}/ayrinti`, govde, tamam: () => { sonYaz(null); } });
   };
   const topluKutu = (etiket: string, hedefler: number, acik: number, kur: (yetkin: boolean) => TopluDegisiklik) => (
     <SecimKutusu etiket={etiket} secili={hedefler > 0 && acik === hedefler} kismen={acik > 0 && acik < hedefler}
@@ -81,14 +87,14 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
         <label className="tc-alan"><span className="tc-alan-etiket">İş merkezi</span>
           <SecimHucresi etiket="İş merkezi süzgeci" deger={merkez} bos="Hepsi" secenekler={merkezSecenekleri} kaydet={merkezYaz} />
         </label>
-        <label className="tc-alan"><span className="tc-alan-etiket">Düzey</span>
-          <SecimHucresi etiket="Yetkinlik düzeyi" deger={duzey} secenekler={DUZEYLER} kaydet={(d) => duzeyYaz(d === 'makine' ? 'makine' : 'istasyon')} />
+        <label className="tc-alan"><span className="tc-alan-etiket">Sütunlar</span>
+          <SecimHucresi etiket="Yetkinlik sütunları" deger={sutunTuru} secenekler={SUTUN_SECENEKLERI} kaydet={(d) => sutunTuruYaz(d === 'makine' ? 'makine' : 'istasyon')} />
         </label>
         {yazabilir && <div className="tc-ist-arac-sag"><ExcelMenusu tur="yetkinlik" v={v} bolum="Yetkinlik" yazilirken={() => { sonYaz(null); }} /></div>}
       </div>
       <p className="tc-ist-ipucu">
         Yetkinlik kişinin çalışabildiği istasyonlardır; plan yetkin olmadığı istasyondaki işi uyarır. Satır ve sütun başındaki kutu o kişiyi ya da istasyonu
-        topluca açar ve kapatır; önce kaç kişinin değişeceği sorulur. Makine düzeyinde kişinin baktığı makineler seçilir; makinesi seçilmeyen istasyonda plan istasyon yetkinliğine bakar.
+        topluca açar ve kapatır; önce kaç kişinin değişeceği sorulur. Düzey 1 (hiç bilmez) ile 5 (çok iyi bilir) arasıdır; 3 ve altı gözetimle çalışır, işi engellenmez; "–" düzeyi girilmemiş demektir. Makine sütunlarında kişinin baktığı makineler seçilir; makinesi seçilmeyen istasyonda plan istasyon yetkinliğine bakar.
         Geçerlilik bitişi, dayanak ve aynı anda en çok tezgâh Personel'deki kişi kartında girilir.
       </p>
       {t.ret && <p role="alert" className="tc-ist-hata">{t.ret.ileti}</p>}
@@ -109,7 +115,7 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
       </OnayPenceresi>
       {kisiler.length === 0 || sutunlar.length === 0 ? (
         <DurumKutusu durum="bos" mesaj={kisiler.length === 0 ? (ara.trim() === '' ? 'Kişi yok.' : 'Aramaya uyan kişi yok.') : 'Aktif istasyon yok.'} />
-      ) : duzey === 'makine' ? (
+      ) : sutunTuru === 'makine' ? (
         makineSutunlari.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu istasyonlarda aktif makine yok." /> : (
           <div className="tc-ist-matris-kap">
             <table className="tc-ist-matris tc-ist-yetkinlik" aria-label="Makine yetkinliği matrisi" aria-busy={t.mesgul}>
@@ -152,7 +158,7 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
         )
       ) : (
         <div className="tc-ist-matris-kap">
-          <table className="tc-ist-matris tc-ist-yetkinlik" aria-label="Yetkinlik matrisi" aria-busy={t.mesgul}>
+          <table className="tc-ist-matris tc-ist-yetkinlik tc-ist-duzeyli" aria-label="Yetkinlik matrisi" aria-busy={t.mesgul}>
             <thead>
               <tr>
                 <th scope="col" rowSpan={2}>Kişi</th>
@@ -176,12 +182,18 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
                   </th>
                   {sutunlar.map((i) => {
                     const acik = yetkin(k.id, i.id);
-                    const eski = acik && dolmus(k.id, i.id);
+                    const a = acik ? ayrinti(k.id, i.id) : undefined;
+                    const eski = a?.gecerli === false;
                     return (
                       <td key={i.id} className={eski ? 'tc-ist-yetkinlik-dolmus' : undefined} title={eski ? 'Süresi dolmuş: iş başlatmaz' : undefined}>
                         {yazabilir
                           ? <SecimKutusu etiket={`${k.ad} ${i.kod} yetkinliği`} secili={acik} degistir={(d) => gonder({ degisiklikler: [{ kisiId: k.id, istasyonId: i.id, yetkin: d }] })} />
-                          : acik ? <span aria-label={`${k.ad} ${i.kod} yetkin${eski ? ', süresi dolmuş' : ''}`}><Simge ad={eski ? 'alert' : 'check'} boyut="k" /></span> : null}
+                          : acik ? <span role="img" aria-label={`${k.ad} ${i.kod} yetkin${eski ? ', süresi dolmuş' : ''}`}><Simge ad={eski ? 'alert' : 'check'} boyut="k" /></span> : null}
+                        {a && (yazabilir
+                          ? <SecimHucresi etiket={`${k.ad} ${i.kod} düzeyi`} deger={a.duzey === null ? '' : String(a.duzey)} bos="–" secenekler={DUZEY_SECENEKLERI} disabled={t.mesgul}
+                              kaydet={(d) => duzeyKaydet(k.id, a, d === '' ? null : Number(d))} />
+                          : <span className="tc-ist-duzey" title={duzeyMetni(a)}>{a.duzey ?? '–'}</span>)}
+                        {a?.gozetimle && <small className="tc-ist-gozetim">gözetimle</small>}
                       </td>
                     );
                   })}

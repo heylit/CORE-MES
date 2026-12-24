@@ -185,6 +185,10 @@ export const gecmisTarihliMi = (baslangic: string, bugun: string): boolean => ba
 // yetkinlik listede kalır, iş başlatmaz, plan kapasitesine ve iş merkezi kapsamına girmez.
 export const yetkinlikGecerliMi = (gecerlilikBitis: string | null, gun: string): boolean => gecerlilikBitis === null || gecerlilikBitis >= gun;
 
+// 4967 IS-5: düzeyi 3 ve altında olan kişi gözetimle çalışır; düzey girilmemişse bilinmez, işaretlenmez. Yalnız gösterilir, iş engellenmez.
+const GOZETIM_DUZEYI_EN_COK = 3;
+export const gozetimleCalisirMi = (duzey: number | null): boolean => duzey !== null && duzey <= GOZETIM_DUZEYI_EN_COK;
+
 // 3616: istasyon ve makine ataması atamanın başlangıç gününde geçerli yetkinlik ister (ekip ataması hariç). Makine kuralı plan ve terminalle aynıdır
 // (563 c, 2046 a): makinenin istasyonunda geçerli yetkinlik şarttır; makinede geçerli yetkinlik kaydı olan kişi varsa yalnız kaydı olan kişi atanır,
 // kayıtsız makine istasyon yetkinliğiyle açıktır.

@@ -648,10 +648,11 @@ export interface YetkinlikAyrintiSatiri {
   verilme: string | null;
   gecerlilikBitis: string | null;
   dayanak: string | null;
+  duzey: number | null;
   surum: number;
 }
 const YETKINLIK_AYRINTI = `kisi_id AS "kisiId", istasyon_id AS "istasyonId", veren_kisi_id AS "verenKisiId", ${zamanMetni('verilme')} AS verilme,
-  gecerlilik_bitis::text AS "gecerlilikBitis", dayanak, surum`;
+  gecerlilik_bitis::text AS "gecerlilikBitis", dayanak, duzey, surum`;
 
 // Süresi dolmuşlar dahil bütün yetkinlikler (ekran listesi ve yazma).
 export function yetkinlikAyrintilari(db: Db, kisiId: number | null): Promise<YetkinlikAyrintiSatiri[]> {
@@ -670,11 +671,11 @@ export function kisiYetkinlikleriniKilitle(db: Db, kisiId: number): Promise<Yetk
 }
 
 export async function yetkinlikEkle(
-  db: Db, kisiId: number, istasyonId: number, verenKisiId: number, a: { gecerlilikBitis: string | null; dayanak: string | null },
+  db: Db, kisiId: number, istasyonId: number, verenKisiId: number, a: { gecerlilikBitis: string | null; dayanak: string | null; duzey: number | null },
 ): Promise<void> {
   await db.sorgu(
-    'INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id, veren_kisi_id, verilme, gecerlilik_bitis, dayanak) VALUES ($1, $2, $3, now(), $4, $5)',
-    [kisiId, istasyonId, verenKisiId, a.gecerlilikBitis, a.dayanak],
+    'INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id, veren_kisi_id, verilme, gecerlilik_bitis, dayanak, duzey) VALUES ($1, $2, $3, now(), $4, $5, $6)',
+    [kisiId, istasyonId, verenKisiId, a.gecerlilikBitis, a.dayanak, a.duzey],
   );
 }
 
@@ -682,14 +683,14 @@ export async function yetkinlikKaldir(db: Db, kisiId: number, istasyonId: number
   await db.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1 AND istasyon_id = $2', [kisiId, istasyonId]);
 }
 
-// Sürüm tutmazsa null döner.
+// Sürüm tutmazsa null döner. duzey verilmezse (undefined) satırdaki kalır.
 export function yetkinlikAyrintisiYaz(
-  db: Db, kisiId: number, istasyonId: number, g: { gecerlilikBitis: string | null; dayanak: string | null; surum: number },
+  db: Db, kisiId: number, istasyonId: number, g: { gecerlilikBitis: string | null; dayanak: string | null; duzey: number | null | undefined; surum: number },
 ): Promise<YetkinlikAyrintiSatiri | null> {
   return db.tek<YetkinlikAyrintiSatiri>(
-    `UPDATE istasyonlar_yetkinlik SET gecerlilik_bitis = $3, dayanak = $4, surum = surum + 1
+    `UPDATE istasyonlar_yetkinlik SET gecerlilik_bitis = $3, dayanak = $4, duzey = CASE WHEN $6 THEN $7::smallint ELSE duzey END, surum = surum + 1
       WHERE kisi_id = $1 AND istasyon_id = $2 AND surum = $5 RETURNING ${YETKINLIK_AYRINTI}`,
-    [kisiId, istasyonId, g.gecerlilikBitis, g.dayanak, g.surum],
+    [kisiId, istasyonId, g.gecerlilikBitis, g.dayanak, g.surum, g.duzey !== undefined, g.duzey ?? null],
   );
 }
 
@@ -699,23 +700,24 @@ export interface YetkinlikGecmisSatiri {
   islem: 'ver' | 'degistir' | 'kaldir';
   gecerlilikBitis: string | null;
   dayanak: string | null;
+  duzey: number | null;
   degistirenKisiId: number;
   zaman: string;
 }
 
 export async function yetkinlikGecmisiYaz(
-  db: Db, g: { kisiId: number; istasyonId: number; islem: YetkinlikGecmisSatiri['islem']; gecerlilikBitis: string | null; dayanak: string | null; degistirenKisiId: number },
+  db: Db, g: { kisiId: number; istasyonId: number; islem: YetkinlikGecmisSatiri['islem']; gecerlilikBitis: string | null; dayanak: string | null; duzey: number | null; degistirenKisiId: number },
 ): Promise<void> {
   await db.sorgu(
-    `INSERT INTO istasyonlar_yetkinlik_gecmisi (kisi_id, istasyon_id, istasyon_kod, islem, gecerlilik_bitis, dayanak, degistiren_kisi_id)
-       SELECT $1, $2, i.kod, $3, $4, $5, $6 FROM istasyon i WHERE i.id = $2`,
-    [g.kisiId, g.istasyonId, g.islem, g.gecerlilikBitis, g.dayanak, g.degistirenKisiId],
+    `INSERT INTO istasyonlar_yetkinlik_gecmisi (kisi_id, istasyon_id, istasyon_kod, islem, gecerlilik_bitis, dayanak, degistiren_kisi_id, duzey)
+       SELECT $1, $2, i.kod, $3, $4, $5, $6, $7 FROM istasyon i WHERE i.id = $2`,
+    [g.kisiId, g.istasyonId, g.islem, g.gecerlilikBitis, g.dayanak, g.degistirenKisiId, g.duzey],
   );
 }
 
 export function yetkinlikGecmisi(db: Db, kisiId: number): Promise<YetkinlikGecmisSatiri[]> {
   return db.sorgu<YetkinlikGecmisSatiri>(
-    `SELECT istasyon_id AS "istasyonId", istasyon_kod AS "istasyonKod", islem, gecerlilik_bitis::text AS "gecerlilikBitis", dayanak, degistiren_kisi_id AS "degistirenKisiId",
+    `SELECT istasyon_id AS "istasyonId", istasyon_kod AS "istasyonKod", islem, gecerlilik_bitis::text AS "gecerlilikBitis", dayanak, duzey, degistiren_kisi_id AS "degistirenKisiId",
             ${zamanMetni('zaman')} AS zaman
        FROM istasyonlar_yetkinlik_gecmisi WHERE kisi_id = $1 ORDER BY zaman DESC, id DESC LIMIT 500`,
     [kisiId],
