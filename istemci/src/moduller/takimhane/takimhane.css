@@ -6,7 +6,7 @@
 
 .tc-tkm-kategoriler { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--b-3); }
 .tc-tkm-kategori {
-  display: grid; grid-template-columns: 1fr auto; gap: var(--b-1) var(--b-2); width: 100%; text-align: left; cursor: pointer; flex-wrap: wrap;
+  display: grid; grid-template-columns: 1fr auto; gap: var(--b-1) var(--b-2); width: 100%; text-align: left; cursor: pointer;
   padding: var(--b-3); min-height: var(--dugme-boy); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--yari-2);
 }
 .tc-tkm-kategori:hover { background: var(--panel2); }
@@ -17,7 +17,7 @@
 
 .tc-tkm-kritik { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .tc-tkm-kritik-satir {
-  display: flex; justify-content: space-between; align-items: center; gap: var(--b-3); width: 100%; text-align: left; cursor: pointer;
+  display: flex; justify-content: space-between; align-items: center; gap: var(--b-3); width: 100%; text-align: left; cursor: pointer; flex-wrap: wrap;
   min-height: var(--dugme-boy); padding: var(--b-2) 0; background: none; border: 0; border-bottom: 1px solid var(--edge);
 }
 .tc-tkm-kritik li:last-child .tc-tkm-kritik-satir { border-bottom: 0; }
