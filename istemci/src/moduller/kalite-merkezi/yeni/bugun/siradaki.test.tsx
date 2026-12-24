@@ -252,6 +252,15 @@ describe('4877 D2b: hatalı partinin bir kısmına karar', () => {
     expect(s.yazmalar[1]!.govde).not.toHaveProperty('adet');
   });
 
+  it('4871: bir kısmı kabul edilince iki parça da yeni etiket alır; "etiketini sökün" yazmaz', async () => {
+    const { p } = await acik({ hatalilar: [hatali(1, 5)], kararOncesi: (v) => bol(v, 2, 'ORN-UL-0001-H02') });
+    bas(p, /^Kabul/);
+    adetYaz(p, '2');
+    bas(p, 'Kabul: 2 adet');
+    expect((await screen.findByText(/2 adet kabul edildi, NCR-2026-0099 açıldı; 3 adet karar bekliyor$/)).textContent).not.toContain('sökün');
+    expect(screen.getByText(/Etiketler Basılacaklar'da/)).toBeTruthy();
+  });
+
   it('bu arada başkası bir kısmına karar verdiyse not ve seçim durur, ekran kalan adede döner', async () => {
     const { s, p } = await acik({
       hatalilar: [hatali(1, 5)], kararOncesi: (v) => { if (v.hatalilar![0]!.adet === 3) return null; v.hatalilar![0] = hatali(1, 3); return json(409, { kod: 'CAKISMA', mesaj: '3 adet kaldı; ekran yenilendi, kararı kalan adede göre yazın.' }); },

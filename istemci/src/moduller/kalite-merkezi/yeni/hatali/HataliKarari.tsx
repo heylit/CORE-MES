@@ -39,7 +39,8 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
       void istemci.invalidateQueries({ queryKey: hataliKayitAnahtari(k.id), refetchType: 'none' });
       void istemci.invalidateQueries({ queryKey: HATALI_KARARLI_ANAHTARI });
       const ileti = `${k.uretimEmri.emirNo}: ${String(c.kayit.adet)} adet ${KARAR_SONUCU[g.karar]}, ${c.ncrNo} açıldı`;
-      const uyari = [sokmeUyarisi(g.karar), c.uyari].map((m) => (m ? `. ${m}` : '')).join('');
+      // Bölünen partinin kabul edilen parçası da yeni etiket alır; sökme uyarısı yalnız kaydın tamamı kabul edilince yazar.
+      const uyari = [c.kalan ? null : sokmeUyarisi(g.karar), c.uyari].map((m) => (m ? `. ${m}` : '')).join('');
       if (c.kalan) {
         const { kayitId, adet: kalan } = c.kalan;
         istemci.setQueryData<KmHataliIncelemeCevabi>(hataliKayitAnahtari(kayitId), (e) => e && { ...e, kayit: { ...e.kayit, adet: kalan } });
