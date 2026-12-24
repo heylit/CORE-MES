@@ -21,22 +21,22 @@ const SUTUNLAR: Sutun<Proje>[] = [
   { anahtar: 'kod', baslik: 'Proje no', sirala: true, mono: true, kirilmaz: true, hucre: (p) => p.kod },
   // 4613 a: kategori kodu (kod önekiyle aynı), adı ipucunda.
   {
-    anahtar: 'kategori', baslik: 'Kategori', kirilmaz: true,
+    anahtar: 'kategori', baslik: 'Kategori', sirala: true, kirilmaz: true,
     hucre: (p) => (p.kategori === undefined ? '—' : <span className="tc-prj-kategori" title={kategoriAdi(p.kategori)}>{p.kategori}</span>),
     csv: (p) => (p.kategori === undefined ? '' : `${p.kategori} ${kategoriAdi(p.kategori)}`),
   },
   { anahtar: 'ad', baslik: 'Ad', sirala: true, hucre: (p) => p.ad },
-  { anahtar: 'firma', baslik: 'Müşteri', hucre: (p) => p.firmaAd ?? '—' },
-  { anahtar: 'firmaKodu', baslik: 'Firma kodu', hucre: (p) => p.firmaKodu ?? '—' },
+  { anahtar: 'firma', baslik: 'Müşteri', sirala: true, hucre: (p) => p.firmaAd ?? '—' },
+  { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, hucre: (p) => p.firmaKodu ?? '—' },
   { anahtar: 'baslangic', baslik: 'Başlangıç', sirala: true, mono: true, kirilmaz: true, hucre: (p) => tarihMetni(p.baslangic) },
   {
     // 3588: bitişi yaklaşan ya da geçen proje, bildirimle aynı rozeti taşır (ortak parça).
-    anahtar: 'bitis', baslik: 'Bitiş', mono: true, kirilmaz: true, csv: (p) => p.bitis ?? '',
+    anahtar: 'bitis', baslik: 'Bitiş', sirala: true, mono: true, kirilmaz: true, csv: (p) => p.bitis ?? '',
     hucre: (p) => (p.kademe == null ? tarihMetni(p.bitis) : <span className="tc-prj-bitis-hucre">{tarihMetni(p.bitis)}<KademeRozeti kademe={p.kademe} /></span>),
   },
   { anahtar: 'statu', baslik: 'Statü', hucre: (p) => <StatuCipi statu={p.statu} />, csv: (p) => p.statu?.ad ?? '' },
   { anahtar: 'ilerleme', baslik: 'Görev ilerlemesi', hucre: (p) => <Ilerleme deger={p.ilerleme} />, csv: (p) => p.ilerleme },
-  { anahtar: 'durum', baslik: 'Durum', hucre: (p) => <Rozet ton={DURUM_TONU[p.durum]}>{DURUM_METNI[p.durum]}</Rozet> },
+  { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (p) => <Rozet ton={DURUM_TONU[p.durum]}>{DURUM_METNI[p.durum]}</Rozet> },
   // 4612 a: proje iptal edilmez; teklifin sonucu (verildi, red, siparişe döndü, teklif iptal) burada okunur.
   {
     anahtar: 'sonuc', baslik: 'Sonuç', csv: (p) => (p.sonuc === null || p.sonuc === undefined ? '' : `${p.sonuc.metin} · ${p.sonuc.teklifNo}`),
@@ -61,7 +61,7 @@ export function Projeler() {
     suzgecler: { ara: '', durum: 'aktif' as ProjeDurumu | '', statuId: '' as number | '', kategori: '' as ProjeKategorisi | '', arsiv: '' as '1' | '' },
     suzgecTurleri: { statuId: 'sayi' },
     suzgecDegerleri: { durum: DURUMLAR, kategori: PROJE_KATEGORI_KODLARI, arsiv: ['1'] },
-    siralamaAlanlari: ['kod', 'ad', 'baslangic'],
+    siralamaAlanlari: ['kod', 'kategori', 'ad', 'firma', 'firmaKodu', 'baslangic', 'bitis', 'durum'],
     sayfaBoyu: 50,
     adres: true,
   });

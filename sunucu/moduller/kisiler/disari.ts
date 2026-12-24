@@ -9,6 +9,8 @@ import {
 import { etkinVekaletSatirlari, etkinVekilNolari, vekaletVerenSatirlari } from './vekalet/sorgular.ts';
 import type { EtkinVekaletSatiri } from './vekalet/sorgular.ts';
 
+// 4814: kişi adı gösteren listelerin sunucuda sıralanması için bütün kişi kimlikleri, ada göre.
+export { kisiAdSirasi } from './sorgular.ts';
 export { girisAdiniDuzelt, kullaniciAdiniDuzelt } from './kurallar.ts';
 export {
   girisDogrula, ilkPiniYaz, kartGirisDurumu, kendiParolasiniDegistir, kendiPininiDegistir, kisiBayrakliMi, kisileriListele, kisiKullaniciAdi, kisiVarMi, kullaniciYukle, yoneticiOlustur, yeniPinHatasi,
