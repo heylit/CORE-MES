@@ -32,6 +32,8 @@ export function SistemYetkileri() {
   const [modul, modulYaz] = useState('');
   const [tur, turYaz] = useState<IsTuru | ''>('');
   const [bosIsler, bosIslerYaz] = useState(false);
+  // Uyarıdaki işler: onaylayanı olmayanlar bütün rol sütunlarıyla gelir, rol buradan seçilir.
+  const [eksikler, eksiklerYaz] = useState(false);
   // Bu oturumda değişen iş ve rol, son yetki alınsa da görünür kalır; yoksa satır kaybolur ve geri vermek için süzgeç gerekir.
   const [dokunulan, dokunulanYaz] = useState<{ isler: ReadonlySet<string>; roller: ReadonlySet<number> }>({ isler: new Set(), roller: new Set() });
   const veri = useQuery({ queryKey: anahtarlar.rolIslemleri, queryFn: () => api.get<RolIslemleriCevabi>('/rol-islemleri') });
@@ -54,8 +56,8 @@ export function SistemYetkileri() {
     if (veri.isPending) return <DurumKutusu durum="yukleniyor" />;
     if (veri.isError) return <DurumKutusu durum="hata" yenile={() => void veri.refetch()} />;
     const sahipli = (i: SistemIsi) => roller.some((r) => yetki.get(r.id)?.has(i.islem));
-    const isler = SISTEM_ISLERI.filter((i) => (modul === '' || i.modul === modul) && (tur === '' || i.tur === tur) && (bosIsler || sahipli(i) || dokunulan.isler.has(i.islem)));
-    const sutunlar = roller.filter((r) => dokunulan.roller.has(r.id) || isler.some((i) => yetki.get(r.id)?.has(i.islem)));
+    const isler = SISTEM_ISLERI.filter((i) => (eksikler ? (modul === '' || i.modul === modul) && i.tur === 'onay' && (!sahipli(i) || dokunulan.isler.has(i.islem)) : (modul === '' || i.modul === modul) && (tur === '' || i.tur === tur) && (bosIsler || sahipli(i) || dokunulan.isler.has(i.islem))));
+    const sutunlar = roller.filter((r) => eksikler || dokunulan.roller.has(r.id) || isler.some((i) => yetki.get(r.id)?.has(i.islem)));
     const moduller = [...new Map(isler.map((i) => [i.modul, i.modulAdi]))];
     const eksik = onaylayaniYok(SISTEM_ISLERI.filter((i) => modul === '' || i.modul === modul), roller);
     return (
@@ -67,6 +69,13 @@ export function SistemYetkileri() {
               <span className="tc-sy-uyari-ad">: {eksik.slice(0, EKSIK_GOSTER).map((i) => i.ad).join(', ')}
                 {eksik.length > EKSIK_GOSTER ? ` ve ${String(eksik.length - EKSIK_GOSTER)} iş daha` : ''}</span>.
             </span>
+            {!eksikler && <Dugme onClick={() => { eksiklerYaz(true); turYaz(''); }}>{duzenler ? 'Bu işlere rol seç' : 'Bu işleri göster'}</Dugme>}
+          </p>
+        )}
+        {eksikler && (
+          <p className="tc-sy-not tc-sy-suzulu" role="note">
+            <span>Yalnız onaylayanı olmayan işler görünüyor.{duzenler ? ' İşin satırında rolün altındaki noktaya basınca o rol onaylayabilir.' : ''}</span>
+            <Dugme onClick={() => eksiklerYaz(false)}>Bütün işlere dön</Dugme>
           </p>
         )}
         {isler.length === 0 || sutunlar.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu süzgeçte yetkisi verilmiş iş yok." /> : (
@@ -119,9 +128,9 @@ export function SistemYetkileri() {
         </p>
         <div className="tc-sy-arac">
           <Secim etiket="Modül" value={modul} bosSecenek="Hepsi" secenekler={modulSecenekleri} onChange={(o) => modulYaz(o.target.value)} />
-          <Secim etiket="Tür" value={tur} bosSecenek="Hepsi" secenekler={[{ deger: 'onay', baslik: 'Onaylama' }, { deger: 'uygulama', baslik: 'Uygulama' }]}
+          <Secim etiket="Tür" value={tur} disabled={eksikler} bosSecenek="Hepsi" secenekler={[{ deger: 'onay', baslik: 'Onaylama' }, { deger: 'uygulama', baslik: 'Uygulama' }]}
             onChange={(o) => turYaz(o.target.value as IsTuru | '')} />
-          <IsaretKutusu etiket="Kimsede olmayan işler" checked={bosIsler} onChange={(o) => bosIslerYaz(o.target.checked)} />
+          <IsaretKutusu etiket="Kimsede olmayan işler" checked={bosIsler} disabled={eksikler} onChange={(o) => bosIslerYaz(o.target.checked)} />
           <span className="tc-sy-duzenle">
             <GecmisDugmesi kayitlar={roller.map((r) => ({ tablo: 'rol_islemi', anahtar: { rol_id: r.id } }))} />
             <Link to="/ayarlar/yetkiler"><Dugme simge="lock">Tüm yetkiler</Dugme></Link>

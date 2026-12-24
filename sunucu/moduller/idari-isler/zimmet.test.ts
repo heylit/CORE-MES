@@ -23,6 +23,7 @@ describe('idari-isler demirbaş ve zimmet (gerçek PostgreSQL, gerçek giriş)',
   let okuyan = { cerez: '', id: 0 };
   let calisan = { cerez: '', id: 0 };
   let alan = { cerez: '', id: 0 };
+  let kisiYazan = { cerez: '', id: 0 };
   let bugun = '';
 
   const o = (): TestVeritabani => {
@@ -86,6 +87,7 @@ describe('idari-isler demirbaş ve zimmet (gerçek PostgreSQL, gerçek giriş)',
     okuyan = await girisYap(['idari-isler.oku']);
     calisan = await girisYap(['idari-isler.talep-ac']);
     alan = await girisYap([]);
+    kisiYazan = await girisYap(['kisiler.yaz']);
     bugun = (await o().sahip.tek<{ bugun: string }>('SELECT current_date AS bugun'))!.bugun;
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
@@ -102,6 +104,13 @@ describe('idari-isler demirbaş ve zimmet (gerçek PostgreSQL, gerçek giriş)',
     const acik = (await o().vt.tx((db) => kisilerinAcikZimmetleri(db, [alan.id, calisan.id])));
     assert.equal(acik.get(alan.id)?.some((a) => a.demirbasId === d.id && a.tur === 'dizustu'), true);
     assert.equal(acik.has(calisan.id), false);
+    // KIS-1: pasife alma sorusunun okuması uygulamanın gerçek bağıyla gelir (kablolama/kisiler.ts).
+    const soru = await oku(kisiYazan.cerez, `/kisiler/${alan.id}/zimmetler`);
+    assert.deepEqual([soru.statusCode, soru.json()], [200, { zimmetler: [{ demirbasNo: d.no, tur: 'dizustu', markaModel: 'Deneme dizüstü' }] }]);
+    assert.equal(zd.acikZimmet?.kisiPasif, false);
+    await o().sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [alan.id]);
+    assert.equal((await listeOku(d.id))?.acikZimmet?.kisiPasif, true, 'IDR-2: pasif kişinin zimmeti işaretlidir');
+    await o().sahip.sorgu('UPDATE kisi SET aktif = true WHERE id = $1', [alan.id]);
     const i = await iade(idari.cerez, zd.acikZimmet!);
     assert.equal(i.statusCode, 200, i.body);
     assert.equal(i.json<ZimmetCevabi>().zimmet.iadeAlanAd, 'Deneme idari-z-2');

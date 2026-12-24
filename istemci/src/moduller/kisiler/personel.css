@@ -25,3 +25,6 @@
 /* Yalnız okuyan kişide satırın işlemi yoktur; kart kipinde boş "İşlem" satırı çizilmez. */
 [data-kip="kart"] td:has(> .tc-personel-satir-islem:empty) { display: none; }
 .tc-personel-pin { font-family: var(--font-mono); font-size: var(--yazi-xl); letter-spacing: var(--harf-aralik-14); }
+.tc-personel-zimmet { margin: 0; padding-inline-start: var(--b-4); max-block-size: var(--acilir-enaz); overflow-y: auto; overflow-wrap: anywhere; }
+.tc-personel-zimmet-kutu { margin-block-start: var(--b-3); }
+.tc-personel-baglanti { color: var(--done); text-decoration: underline; }

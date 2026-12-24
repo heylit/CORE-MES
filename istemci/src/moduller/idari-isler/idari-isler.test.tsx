@@ -422,6 +422,24 @@ describe('Filo', () => {
     expect(yazma?.baslik[ISTEK_KIMLIGI_BASLIGI]).toBeTruthy();
   });
 
+  it('IDR-8: plaka ve km birlikte yanlışken ikisi de formda söylenir', async () => {
+    sunucuKur(FILOCU);
+    ac('/idari-isler/filo');
+    fireEvent.click(await screen.findByRole('button', { name: 'Araç ekle' }));
+    const plaka = screen.getByLabelText(/Plaka/);
+    fireEvent.change(plaka, { target: { value: '99 X' } });
+    expect(screen.queryByText('Plaka "34 ABC 123" biçiminde olmalı.')).toBeNull();
+    fireEvent.blur(plaka);
+    fireEvent.change(screen.getByLabelText('Km'), { target: { value: 'on bin' } });
+    // Biri alanın altında, öteki kaydırılınca da görünen düğme üstü satırda.
+    expect(screen.getAllByText('Plaka "34 ABC 123" biçiminde olmalı.')).toHaveLength(2);
+    expect(screen.getByText(/Okunamadı: km/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Km'), { target: { value: '1200' } });
+    expect((screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(plaka, { target: { value: '34abc12' } });
+    expect((screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('düzenleme sürümle gider', async () => {
     const istekler = sunucuKur(FILOCU, (yontem, yol) => (yontem === 'POST' && yol === '/idari-isler/araclar/21/guncelle'
       ? json(200, { arac: { ...KAMYON, km: 89_500, surum: 3 } })
@@ -514,10 +532,10 @@ describe('Araç masrafları', () => {
 });
 
 const ACIK = {
-  id: 61, demirbasId: 51, kisiId: 7, kisiAd: 'Deneme Operator', personelAdi: null, verilis: '2026-09-01', iade: null, iadeDurumu: null, iadeNotu: null,
+  id: 61, demirbasId: 51, kisiId: 7, kisiAd: 'Deneme Operator', kisiPasif: false, personelAdi: null, verilis: '2026-09-01', iade: null, iadeDurumu: null, iadeNotu: null,
   aciklama: null, verenAd: 'Deneme Idari', iadeAlanAd: null, ikdenTasindi: false, surum: 1,
 } satisfies Zimmet;
-const KISISIZ = { ...ACIK, id: 62, demirbasId: 52, kisiId: null, kisiAd: null, personelAdi: 'Deneme Eski Personel', verilis: null, ikdenTasindi: true } satisfies Zimmet;
+const KISISIZ = { ...ACIK, id: 62, demirbasId: 52, kisiId: null, kisiAd: null, kisiPasif: false, personelAdi: 'Deneme Eski Personel', verilis: null, ikdenTasindi: true } satisfies Zimmet;
 const ESKI = { ...ACIK, id: 60, kisiAd: 'Deneme Planlama', verilis: '2026-01-10', iade: '2026-08-30', iadeDurumu: 'saglam', iadeAlanAd: 'Deneme Idari' } satisfies Zimmet;
 const LAPTOP = {
   id: 51, no: 'DB-00051', tur: 'dizustu', markaModel: 'Deneme dizüstü', seriNo: 'DNM-SN-1', deger: '30000.00', durum: 'zimmetli', aciklama: null,
@@ -542,6 +560,17 @@ describe('Demirbaş ve zimmet', () => {
     const pencere = await screen.findByRole('dialog', { name: /DB-00053/ });
     expect(await within(pencere).findByText('Deneme Planlama')).toBeTruthy();
     expect(within(pencere).queryByRole('button', { name: 'Zimmetle' })).toBeNull();
+  });
+
+  it('IDR-2: pasif kişinin zimmeti listede işaretlidir ve sayılır; ?ara= kişinin adıyla süzer', async () => {
+    sunucuKur(MUDUR, (_yontem, yol) => (yol === '/idari-isler/demirbaslar'
+      ? json(200, { demirbaslar: [{ ...LAPTOP, acikZimmet: { ...ACIK, kisiPasif: true } }, MONITOR] }) : undefined));
+    ac('/idari-isler/zimmet?ara=Deneme%20Operator');
+    expect((await screen.findByText('Pasif kişi')).closest('tr')?.textContent).toContain('Deneme Operator');
+    expect(screen.getByText('1 demirbaş pasif kişinin üzerinde: Deneme Operator. Geri alın ya da devredin.')).toBeTruthy();
+    expect(screen.queryByText('DB-00053')).toBeNull();
+    fireEvent.click(screen.getByText('Pasif kişi').closest('tr')!);
+    expect(await within(await screen.findByRole('dialog')).findByText('Pasif kişi')).toBeTruthy();
   });
 
   it('boştaki demirbaş kişi ve verilişle, sürümüyle zimmetlenir', async () => {
