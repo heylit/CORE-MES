@@ -1013,6 +1013,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const stApi: PanelArayuzu = {
     is: o, paket: (o.pkg || {}) as Pkg, ayar: istasyonAyari(o.pkg), kayit: (o.sr || {}) as IstasyonKaydi,
     yap: (etiket, simge, ton, f) => undoable(etiket, simge, ton, () => stUpd(f)), sessiz: (f) => stUpd(f),
+    sunucuSaydi: (f) => { autoRef.current.cnt = true; stUpd(f); },
     soyle: (m, ton) => say(m, 'alert', ton), okut: (x) => scanYaz(x),
   };
   // 3703: mal kabul modundaki depo adımı: Bitir doğrudan bitirmez, "Kabulü yaz" penceresini açar (kayıt Stok'undur).

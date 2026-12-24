@@ -5,6 +5,7 @@ import { HUCRE_TURLERI, TOPLAM_TURLERI, type HucreTuru, type TelafiKipi, type To
 import type { UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { elleAsimIletisi, ELLE_HURDA_NEDENI, elleDuzeltmeIhlali } from './elle-hareket-kurallar.ts';
 import { duzeltmeHazirla, duzeltmeUygula, duzeltmeYaz, elleGirdiDenetle, elleHareketYaz, girenAsimlari, ilkParcaBekliyor, netDenetle } from './elle-hareket.ts';
+import { hurdaTabaniniKoru } from './hurda-tabani.ts';
 import { adimaGiren, dogrudanAltPartiler, emirdenGiren, fasonaGidenleKoru, fasonOzeti, oncekiAdim } from './is-emri-servis.ts';
 import { adimTuketimi, fasonMu, IS_EMRI_YOK, KAPANIS_KILITLI, karantinaGkkFasonu, kontrolAdimiMi, UST_KAYIT_ISLEM } from './kurallar.ts';
 import * as servis from './servis.ts';
@@ -129,7 +130,7 @@ async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: re
   const once = await girenAsimlari(db, emirId, await s.isEmirleriGetir(db, [emirId]));
   // SmartES'e göre fark, sayım yazılmadan önceki toplamdan hesaplanır.
   for (const d of degisen) if (d.telafi !== null) await adiyla(d.adim, () => bag.telafiYaz({ isEmriId: d.adim.id, fark: d.fark, kip: d.telafi!.kip, neden: g.neden!, kisiId: kullanici.id, emirBitti: d.telafi!.emirBitti }));
-  await fasonaGidenleKoru(db, emirId, async () => {
+  await hurdaTabaniniKoru(db, emirId, () => fasonaGidenleKoru(db, emirId, async () => {
     const dusen: DusulenKayit[] = [];
     for (const d of [...degisen].reverse()) {
       const f = d.fason;
@@ -167,7 +168,7 @@ async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: re
       }
       if (artan.saglam + artan.hurda > 0) await adiyla(d.adim, () => (d.telafi !== null ? telafiEkle : ekle)(db, kullanici, emirId, d, artan, g, sonuc));
     }
-  });
+  }));
   await netDenetle(db, emirId, degisen.map((d) => d.adim.id), once);
   sonuc.yazilan += degisen.reduce((n, d) => n + degisenHucreler(d), 0);
 }

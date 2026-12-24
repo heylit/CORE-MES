@@ -17,6 +17,8 @@ Testler: `kurallar.test.ts` (saf), `markalama.test.ts` (gerçek PostgreSQL), `is
 | MRK-15 Emre özel tanım açık, aynı malzemenin emrine açılır; revizyonu emrin sabitlenmiş revizyonudur | `MRK-15`; `MRK-U17` (400, alan yolu) |
 | MRK-16 Seri yalnız emrin o operasyonu için seçilen tanımdan verilir (emre özel ya da revizyonlu varken genel 422); emre özel tanım yalnız kendi emrinde, revizyonlu tanım yalnız o revizyonda | `MRK-U17` (422) |
 | Emir araması (emir no, parça no; tam eşleşme önde) ve emrin adımları (markalama istasyonundaki adım işaretli) | `MRK-U17` |
+| MRK-17 (4959) Emir özeti operasyona gelen parçayı, emrin adedini, verilen ve kalan numarayı döner; hatalı da gelen parçayı tüketir, eksi kalan fazla verilendir. Numara vermeyi engellemez. Sayım emir ve operasyon başınadır | `MRK-17`; `MRK-U19`-`MRK-U23`, `MRK-U31`, `MRK-U34` |
+| MRK-18 (4959) Hatalı markalama hurda nedeni ister ve emrin hurda sayımını aynı işlemde yazar (üretim emirleri `markalamaHurdasi`); sayım reddedilirse numara verilmez. Bu hurda sayım düzeltmesiyle düşürülemez | `MRK-18`; `MRK-U26`-`MRK-U30`, `MRK-U32`-`MRK-U34`; üretim emirleri `kurallar.test.ts` 4959; terminal ikinci kez göndermez: `markalama-sayimi.ekran.test.tsx` |
 | MRK-09 Başlangıç sırası değişince: malzeme ve yıl kapsamında başlamış sayaç ileri alınır, geri alma reddedilir; emir kapsamında yeni emirde geçer | `MRK-09`; `MRK-U10` |
 | MRK-10 Ölçü, sabit ondalığa yuvarlanınca 0'a ya da sınır dışına düşmez (yükseklik, derinlik, en, boy, açı, merkez) | `MRK-10`; `MRK-U9` (400, alan yolu) |
 | MRK-11 Seri no en çok 80 karakter: kayıtta en uzun açık emirle, markalamada gerçek numarayla | `MRK-11`; `MRK-U9` (kayıtta 400, markalamada 422) |

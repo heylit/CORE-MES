@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { AlanGovdesi } from '#paylasilan/sozlesme/markalama.ts';
 import {
   alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, hurdaNedeniHatasi, revizyonAnahtari, isoHafta, kapsamAnahtari, normalHatasi, olcuHatasi, sablonHatasi, sablonCakismasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec,
-  adetMetni, aralikKesintiliMi, sevkSuzgecindenGecer,
+  adetMetni, aralikKesintiliMi, sevkSuzgecindenGecer, hataliNedeniHatasi, HATALI_NEDEN_GEREKLI, seriSiniri,
 } from './kurallar.ts';
 import type { SablonAdayi, TanimAdayi } from './kurallar.ts';
 
@@ -12,6 +12,28 @@ const alan = (a: Partial<AlanGovdesi> = {}): AlanGovdesi => ({
 });
 
 describe('markalama kuralları', () => {
+  test('MRK-17: kalan, gelen parçaya ve emrin adedine göre hesaplanır; hatalı da gelen parçayı tüketir', () => {
+    const d = (g: Partial<Parameters<typeof seriSiniri>[0]>) => seriSiniri({ hedef: 10, giren: 10, ilkAdim: true, onayBekleyen: 0, verilen: 0, iyi: 0, ...g });
+    const tablo: [string, Partial<Parameters<typeof seriSiniri>[0]>, kalan: number][] = [
+      ['ilk adım, son parça', { verilen: 9, iyi: 9 }, 1],
+      ['hatalı da parça tüketir', { verilen: 10, iyi: 9 }, 0],
+      ['önceki adım hiç saymadı', { ilkAdim: false, giren: 0 }, 0],
+      ['önceki adım fazla üretti', { ilkAdim: false, giren: 12, verilen: 10, iyi: 10 }, 0],
+      ['dal adımının hedefi çarpanlı', { ilkAdim: false, hedef: 20, giren: 20, verilen: 10, iyi: 10 }, 10],
+      ['gelen sonradan düştü', { ilkAdim: false, giren: 4, verilen: 5, iyi: 5 }, -1],
+      ['emirde operasyon yok: gelen bilinmez', { giren: null, verilen: 9, iyi: 9 }, 1],
+      ['emirde operasyon yok, adet doldu', { giren: null, verilen: 10, iyi: 10 }, 0],
+    ];
+    for (const [ad, g, kalan] of tablo) assert.equal(d(g).kalan, kalan, ad);
+  });
+
+  test('MRK-18: hatalı markalama hurda nedeni ister, sağlam numara neden taşımaz', () => {
+    assert.equal(hataliNedeniHatasi('hatali', null), HATALI_NEDEN_GEREKLI);
+    assert.equal(hataliNedeniHatasi('hatali', 9), null);
+    assert.equal(hataliNedeniHatasi('iyi', null), null);
+    assert.match(hataliNedeniHatasi('iyi', 9) ?? '', /nedeni verilmez/);
+  });
+
   test('MRK-01: geçerli şablon kabul edilir; parça kodu, tek sıra ve kapsam parçası zorunlu', () => {
     assert.equal(sablonHatasi('{PARCA}-{YY}{WW}-{SEQ:5}', 'malzeme'), null);
     assert.equal(sablonHatasi('{PARCA}-{EMIR}-{SEQ}', 'emir'), null);

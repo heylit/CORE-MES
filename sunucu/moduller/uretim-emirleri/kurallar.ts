@@ -3374,3 +3374,19 @@ export function grupla<A, T>(satirlar: Iterable<T>, anahtar: (x: T) => A): Map<A
 // 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda hurda -K lotu ve kalite kararıyla ayrılır; operatörün hurda sayımı kural geçişidir.
 export const LOTTA_HURDA = 'Üretim lotunda hurda sayılmaz: hatalı parçayı Hatalı ile ayırın (-H lotu), kalite karar verir.';
 export const LOTTA_HURDA_UYARISI = 'Üretim lotunda hurda yazıldı; hatalı parça normalde Hatalı ile -H lotuna ayrılır. Geçiş iş geçmişine yazıldı.';
+
+// Hatalı markalamadan gelen hurda (operasyon başına adet ve seriler) sayım düzeltmesiyle düşürülemez. Zaten altındaysa (eski kayıt) düşürmeyen
+// yazma geçer.
+export interface HurdaTabani { opNo: number; adet: number; seriler: readonly string[] }
+export function hurdaTabaniIhlali(
+  taban: readonly HurdaTabani[], once: readonly { opNo: number; hurda: number }[], sonra: readonly { opNo: number; hurda: number }[],
+): string | null {
+  for (const t of taban) {
+    const o = once.find((x) => x.opNo === t.opNo)?.hurda ?? 0;
+    const y = sonra.find((x) => x.opNo === t.opNo)?.hurda ?? 0;
+    if (y >= t.adet || y >= o) continue;
+    const seriler = t.seriler.slice(0, 5).join(', ') + (t.seriler.length > 5 ? ` ve ${String(t.seriler.length - 5)} seri daha` : '');
+    return `OP ${String(t.opNo)}: ${String(t.adet)} parça hatalı markalamadan hurdada (${seriler}); hurda bunun altına düşürülmez.`;
+  }
+  return null;
+}

@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { IstasyonSecimiCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type {
-  BirimlerCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi, MarkalaGovdesi, MarkalamaBirimi, MarkalamaTanimi, OnizlemeCevabi,
+  BirimlerCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi, MarkalaCevabi, MarkalaGovdesi, MarkalamaBirimi, MarkalamaTanimi, OnizlemeCevabi,
   OperasyonlarCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import {
-  Dugme, DurumKutusu, Kart, KodOkuyucu, OnayPenceresi, Qr, Rozet, Secim, Tablo, useBildirim, type Sutun,
+  Dugme, DurumKutusu, Kart, KodOkuyucu, Qr, Rozet, Secim, Tablo, useBildirim, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
@@ -17,6 +17,7 @@ import { BIRIM_DURUMLARI, DURUM_ADLARI, DURUM_TONLARI, YONTEM_ADLARI } from './a
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirArama, OperasyonListesi } from './IsSecimi.tsx';
 import { IS_TANIMI_YOK_ILETISI } from './TerminalMarkalama.ts';
+import { SeriSiniriSeridi, useMarkalamaSorulari, type MarkalamaIstegi } from './MarkalamaSorulari.tsx';
 import { ModelPaneli } from './ModelPaneli.tsx';
 import { yaziOlculeri } from './taslak.ts';
 import './markalama.css';
@@ -35,10 +36,10 @@ function Calisma({ tanim, emirId, istasyonId, yazabilir }: {
   tanim: MarkalamaTanimi; emirId: number; istasyonId: number | null; yazabilir: boolean;
 }) {
   const istemci = useQueryClient();
-  const { bildir } = useBildirim();
+  const { bildir, kaldir } = useBildirim();
+  // Art arda markalamada eski bildirimler birikip soruyu ve düğmeleri örtmesin: yalnız son numaranınki durur.
+  const sonBildirim = useRef<number | null>(null);
   const [son, sonYaz] = useState<MarkalamaBirimi | null>(null);
-  // Hatalı markalama numarayı geri dönüşsüz yakar; tek dokunuşla gitmesin diye onay sorulur.
-  const [hataliOnayi, hataliOnayiYaz] = useState(false);
   const onizleme = useQuery({
     queryKey: anahtarlar.onizleme(tanim.id, emirId),
     queryFn: () => api.get<OnizlemeCevabi>(`/markalama/tanimlar/${tanim.id}/onizleme?emirId=${emirId}`),
@@ -56,17 +57,13 @@ function Calisma({ tanim, emirId, istasyonId, yazabilir }: {
 
   // Seri sunucuda sayaçtan doğar; ağ koparsa aynı istek kimliğiyle yeniden gönderilir, çift dokunuş tek istek gönderir:
   // ikinci numara yanmaz.
-  const markala = useKorumaliKomut<MarkalaGovdesi['sonuc'], MarkalamaBirimi>({
-    gonder: (sonuc, deneme) => {
-      const govde: MarkalaGovdesi = { tanimId: tanim.id, uretimEmriId: emirId, istasyonId, sonuc };
-      return api.post<MarkalamaBirimi>('/markalama/birimler/markala', govde, deneme);
+  const markala = useKorumaliKomut<MarkalamaIstegi, MarkalaCevabi>({
+    gonder: (istek, deneme) => {
+      const govde: MarkalaGovdesi = { tanimId: tanim.id, uretimEmriId: emirId, istasyonId, refakatPartisiId: null, ...istek };
+      return api.post<MarkalaCevabi>('/markalama/birimler/markala', govde, deneme);
     },
-    onSettled: () => hataliOnayiYaz(false),
-    onSuccess: async (b) => {
-      sonYaz(b);
-      bildir(b.durum === 'hurda' ? 'bilgi' : 'tamam', b.durum === 'hurda' ? `${b.seriNo} hatalı, hurdaya ayrıldı` : `${b.seriNo} markalandı`);
-      await yenile();
-    },
+    // Ret çoğu kez sayıların değiştiğini söyler (başka istasyon, yeni sayım): ekran da yenilenir.
+    onSettled: () => yenile(),
   });
   const dogrula = useMutation({
     mutationFn: (seriNo: string) => api.post<MarkalamaBirimi>('/markalama/birimler/dogrula', { tanimId: tanim.id, seriNo }),
@@ -77,7 +74,22 @@ function Calisma({ tanim, emirId, istasyonId, yazabilir }: {
     },
   });
 
+  const [hata, hataYaz] = useState<unknown>(null);
   const siradaki = onizleme.data?.numaralar[0] ?? null;
+  const sorular = useMarkalamaSorulari({
+    gonder: (istek) => {
+      hataYaz(null);
+      if (sonBildirim.current !== null) kaldir(sonBildirim.current);
+      return markala.mutateAsync(istek);
+    },
+    siradaki,
+    basarili: (b) => {
+      sonYaz(b);
+      sonBildirim.current = bildir(b.durum === 'hurda' ? 'bilgi' : 'tamam', b.durum === 'hurda' ? `${b.seriNo} hatalı, emrin hurdasına yazıldı` : `${b.seriNo} markalandı`);
+      if (b.uyari !== null) bildir('uyari', b.uyari);
+    },
+    hata: hataYaz,
+  });
   const istasyonBekliyor = istasyonId === null;
   const kodVar = tanim.alanlar.some((a) => a.kodTuru !== 'yok');
   const beklenen = tanim.dogrulama && son !== null && son.durum !== 'hurda' && son.dogrulamaZamani === null ? son : null;
@@ -95,6 +107,7 @@ function Calisma({ tanim, emirId, istasyonId, yazabilir }: {
             <span className="tc-mrk-ipucu">Numara, Markalandı'ya basınca sunucuda verilir; ekranda görünen öngörüdür.</span>
           </div>
         </div>
+        {ozet.data?.sinir && <SeriSiniriSeridi sinir={ozet.data.sinir} />}
         <ol className="tc-mrk-markalar">
           {tanim.alanlar.map((a, i) => (
             <li key={i} className="tc-mrk-marka">
@@ -106,23 +119,17 @@ function Calisma({ tanim, emirId, istasyonId, yazabilir }: {
         </ol>
         {yazabilir ? (
           <div className="tc-mrk-eylemler">
-            <Dugme tur="birincil" boyut="ana" simge="check" yukleniyor={markala.isPending && markala.variables === 'iyi'} disabled={markala.isPending || istasyonBekliyor} onClick={() => markala.mutate('iyi')}>
+            <Dugme tur="birincil" boyut="ana" simge="check" yukleniyor={markala.isPending && markala.variables?.sonuc === 'iyi'} disabled={markala.isPending || istasyonBekliyor} onClick={() => sorular.markala('iyi')}>
               Markalandı
             </Dugme>
-            <Dugme tur="tehlike" boyut="ana" simge="alert" yukleniyor={markala.isPending && markala.variables === 'hatali'} disabled={markala.isPending || istasyonBekliyor} onClick={() => hataliOnayiYaz(true)}>
+            <Dugme tur="tehlike" boyut="ana" simge="alert" yukleniyor={markala.isPending && markala.variables?.sonuc === 'hatali'} disabled={markala.isPending || istasyonBekliyor} onClick={() => sorular.markala('hatali')}>
               Hatalı markalama
             </Dugme>
           </div>
         ) : <p className="tc-mrk-ipucu">Seri vermek için markalama yetkisi gerekir.</p>}
         {yazabilir && istasyonBekliyor && <p className="tc-mrk-ipucu">Seri vermek için markalama istasyonunu seçin.</p>}
-        <OnayPenceresi
-          acik={hataliOnayi} baslik="Hatalı markalama" onayMetni="Numarayı yak" tehlikeli
-          yukleniyor={markala.isPending && markala.variables === 'hatali'}
-          onayla={() => markala.mutate('hatali')} vazgec={() => hataliOnayiYaz(false)}
-        >
-          <p>Sıradaki numara yanar ve birim hurdaya ayrılır. Bu numara yeniden verilmez.</p>
-        </OnayPenceresi>
-        {markala.isError && <p className="tc-mrk-hata" role="alert">{hataIletisi(markala.error, 'Seri verilemedi')}</p>}
+        {sorular.pencere}
+        {hata !== null && <p className="tc-mrk-hata" role="alert">{hataIletisi(hata, 'Seri verilemedi')}</p>}
         {yazabilir && tanim.dogrulama && (
           <div className="tc-mrk-dogrula">
             <h3 className="tc-mrk-bolum">{beklenen ? <>Doğrula: <span className="mono">{beklenen.seriNo}</span></> : 'Markayı okutup doğrula'}</h3>

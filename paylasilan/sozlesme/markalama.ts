@@ -180,6 +180,17 @@ export const markalaGovdesi = z.object({
   istasyonId: id.nullable().prefault(null),
   // 'hatali': numara yanar, birim hurdaya düşer.
   sonuc: z.enum(['iyi', 'hatali']),
+  // Yalnız hatalıda ve orada zorunlu: parça emrin hurdasına bu nedenle yazılır.
+  hurdaNedeniId: id.nullable().prefault(null),
+  // Okutulmuş malzeme kartı varsa hurda onun lotuna yazılır; yoksa lotu sayımın kendi kuralı seçer.
+  refakatPartisiId: id.nullable().prefault(null),
+});
+
+// Operasyonun seri durumu. giren: önceki adımın sağlamı, ilk adımda emirden giren. onayBekleyen: önceki adımda ilk parça kararı bekleyen.
+// verilen: bu operasyonda numara verilmiş bütün birimler; iyi: hurda dışındakiler. kalan eksiyse o kadar fazla verilmiştir.
+export const seriSiniriSemasi = z.object({
+  emirAdedi: z.number().int(), giren: z.number().int().nullable(), ilkAdim: z.boolean(), onayBekleyen: z.number().int(),
+  verilen: z.number().int(), iyi: z.number().int(), kalan: z.number().int(),
 });
 
 export const dogrulaGovdesi = z.object({ tanimId: id, seriNo: metin(80) });
@@ -219,6 +230,10 @@ export const olaySemasi = z.object({
 // Emir no okunur ad içindir; emir silinmişse boş.
 export const birimAyrintisiCevabi = birimSemasi.extend({ emirNo: z.string().nullable(), olaylar: z.array(olaySemasi) });
 
+// uyari: hurda sayımının uyarısı (örneğin lotu kendiliğinden seçildi).
+export const markalaCevabi = birimSemasi.extend({ uyari: z.string().nullable() });
+export type MarkalaCevabi = z.output<typeof markalaCevabi>;
+
 // Seri no parçası: numaranın herhangi bir yerinde geçen birimler, tam eşleşen önde.
 export const birimSorgusu = z.object({
   seriNo: z.string().trim().min(1).max(80).optional(),
@@ -235,7 +250,10 @@ export const emirOzetiCevabi = z.object({
   uretimEmriId: z.number().int(),
   sayilar: z.object({ saglam: z.number().int(), red: z.number().int(), rework: z.number().int(), hurda: z.number().int() }),
   dogrulanan: z.number().int(),
+  // Yalnız tanım verilince.
+  sinir: seriSiniriSemasi.nullable(),
 });
+export type SeriSiniri = z.output<typeof seriSiniriSemasi>;
 
 export type Yontem = (typeof YONTEMLER)[number];
 export type YaziTipi = (typeof YAZI_TIPLERI)[number];
