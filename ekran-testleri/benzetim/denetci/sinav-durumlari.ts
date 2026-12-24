@@ -93,6 +93,42 @@ function cevapYaz(c: OrnekCevaplar, yol: string, alan: string, sira: number, yen
   if (s === undefined) throw new Error(`örnek cevapta ${yol} ${alan} ${String(sira)} yok`);
   Object.assign(s, yeni);
 }
+// 4 adetlik yeni emir: OP 10'da sayılan parçadan OP 20'nin fasonuna giden yazılır, giden adedin tasinan kadarı firmaya geçer.
+const ONCE = '2026-01-05T11:00:00Z', GIDIS_ANI = '2026-01-05T12:00:00Z', SONRA = '2026-01-05T13:00:00Z';
+function fasonaGiden(v: OrnekVeri, sayilan: number, giden: number, tasinan: number, sayimAni = ONCE): void {
+  ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-3', malzeme_no: 2, adet: 4, durum: 'basladi' });
+  ekle(v, 'uretim_emirleri_is_emri', { id: 51, uretim_emri_id: 5, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'calisiyor', fason_firmasiz: false, kontrol_disi: false },
+    { id: 52, uretim_emri_id: 5, sira: 2, op_no: 20, operasyon_id: 202, tur: 'rota', durum: 'calisiyor', fason_firma_id: 1, fason_firmasiz: false, kontrol_disi: false });
+  ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 3, is_emri_id: 51, malzeme_no: 1, miktar: 2.5 });
+  ekle(v, 'uretim_sayimi', { id: 21, emir_id: 5, is_emri_id: 51, tur: 'saglam', adet: sayilan, duzeltme: false, kaynak: 'terminal' });
+  ekle(v, 'uretim_emirleri_fason_hareketi', { id: 3, is_emri_id: 52, yon: 'gidis', adet: giden, zaman: GIDIS_ANI });
+  const ortak = { tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_kalite_durumu: S, hedef_kalite_durumu: S, onayli_eksi: false, uretim_emri_id: 5 };
+  ekle(v, 'stok_hareketi', { ...ortak, id: 101, kaynak_konum_id: 2, hedef_konum_id: 3, hedef_statu_id: 3, miktar: sayilan * 2.5, zaman: sayimAni });
+  if (tasinan > 0) ekle(v, 'stok_hareketi', { ...ortak, id: 102, kaynak_konum_id: 3, hedef_konum_id: 6, kaynak_statu_id: 3, hedef_statu_id: 3, miktar: tasinan * 2.5, zaman: GIDIS_ANI });
+  yaz(v, 'stok_bakiye', 1, { miktar: 10 - sayilan * 2.5 });
+  if (sayilan === 4) sil(v, 'stok_bakiye', 1);
+  if (sayilan > tasinan) ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 3, parti_id: 1, statu_id: 3, kalite_durumu: S, miktar: (sayilan - tasinan) * 2.5 });
+  yaz(v, 'stok_bakiye', 3, { miktar: 2.5 + tasinan * 2.5 });
+}
+// Frezede lotsuz şartlı duran parça lotuna kavuşur: lotsuz tornanın eksisine döner, aynı miktar L1'den aynı yere yazılır. donen: dönen hareketin farkı.
+function lotunaKavusan(v: OrnekVeri, donen: OrnekSatir = {}): void {
+  const ortak = { tur: 'transfer', malzeme_id: 1, miktar: 2.5, onayli_eksi: false };
+  ekle(v, 'stok_hareketi', { ...ortak, id: 101, onayli_eksi: true, kaynak_konum_id: 3, hedef_konum_id: 4, hedef_statu_id: 1, kaynak_kalite_durumu: S, hedef_kalite_durumu: 'sartli', zaman: ONCE },
+    { ...ortak, id: 102, parti_id: 1, kaynak_konum_id: 2, hedef_konum_id: 3, kaynak_kalite_durumu: S, hedef_kalite_durumu: S, zaman: SONRA },
+    { ...ortak, id: 103, kaynak_konum_id: 4, hedef_konum_id: 3, kaynak_statu_id: 1, kaynak_kalite_durumu: 'sartli', hedef_kalite_durumu: S, zaman: SONRA },
+    { ...ortak, id: 104, parti_id: 1, kaynak_konum_id: 3, hedef_konum_id: 4, hedef_statu_id: 1, kaynak_kalite_durumu: S, hedef_kalite_durumu: 'sartli', zaman: SONRA, ...donen });
+  yaz(v, 'stok_bakiye', 1, { miktar: 7.5 });
+  ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 4, parti_id: 1, statu_id: 1, kalite_durumu: donen['hedef_kalite_durumu'] ?? 'sartli', miktar: 2.5 });
+}
+// Fasondan dönen 8 parça iki harekette karantinaya girdi (5 + 15 kg); kabul satırı sonuncusuna bağlıdır.
+function ikiHareketleDonen(v: OrnekVeri, sayilan: number, ilk: OrnekSatir = {}): void {
+  const aciklama = 'Fason dönüşü · emir BNZ-2 · OP 20';
+  yaz(v, 'stok_hareketi', 18, { miktar: 5, aciklama, zaman: SONRA, ...ilk });
+  ekle(v, 'stok_hareketi', { id: 101, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 6, hedef_konum_id: 8, kaynak_statu_id: 3, hedef_statu_id: 4, kaynak_kalite_durumu: S, hedef_kalite_durumu: 'karar_bekliyor',
+    miktar: 15, onayli_eksi: false, uretim_emri_id: 4, is_emri_id: 42, aciklama, zaman: SONRA });
+  ekle(v, 'stok_mal_kabul', { id: 3, no: 'MK-3', tur: 'fason', zaman: SONRA });
+  ekle(v, 'stok_mal_kabul_satiri', { id: 3, mal_kabul_id: 3, sira: 1, malzeme_id: 1, sayilan_miktar: sayilan, hareket_id: 101, fason_is_emri_id: 42 });
+}
 const b = (yer: string, beklenen: string, gelen: string): Bulgu => ({ yer, beklenen, gelen });
 
 export const DURUMLAR: readonly SinavDurumu[] = [
@@ -434,6 +470,59 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {},
   },
   {
+    ad: 'K7: gidişte yerinde 1 parça vardı, 3 yazıldı 1 gitti; ürün olanı taşır',
+    boz(v) { fasonaGiden(v, 1, 3, 1); },
+    yanan: {},
+  },
+  {
+    ad: 'K7: parça gidişten sonra sayıldı; gidişte yerinde yoktu',
+    boz(v) { fasonaGiden(v, 3, 3, 0, SONRA); },
+    yanan: {},
+  },
+  {
+    ad: 'K7: 3 parça yerindeydi, 3 yazıldı 1 gitti (4757)',
+    boz(v) { fasonaGiden(v, 3, 3, 1); },
+    yanan: { K7: [b('emir BNZ-3, OP 20', 'firmada 3 adet (gönderilen 3, dönen 0, hurda 0)', '1 adet')] },
+  },
+  {
+    ad: 'K7: yerinde 2 parça vardı, 3 yazıldı 1 gitti; eksik 1 adet hoş görülür, 2 görülmez',
+    boz(v) { fasonaGiden(v, 2, 3, 1); },
+    yanan: { K7: [b('emir BNZ-3, OP 20', 'firmada 3 adet (gönderilen 3, dönen 0, hurda 0)', '1 adet')] },
+  },
+  {
+    ad: 'K7: 3 yazıldı, firmaya 4 parça gitti',
+    boz(v) { fasonaGiden(v, 4, 3, 4); },
+    yanan: { K7: [b('emir BNZ-3, OP 20', 'firmada 3 adet (gönderilen 3, dönen 0, hurda 0)', '4 adet')] },
+  },
+  {
+    ad: 'K7: kalan 2 parça gidiş anında yoldaki teslime ayrılmıştı',
+    boz(v) { fasonaGiden(v, 3, 3, 1); ekle(v, 'stok_teslim', { id: 3, no: 'TS-3', malzeme_id: 1, miktar: 5, statu_id: 3, uretim_emri_id: 5, durum: 'teslim', gonderim: ONCE, kapanis: SONRA }); },
+    yanan: {},
+  },
+  {
+    ad: 'K7: teslim gidişten önce kapanmıştı; parça yerindeydi',
+    boz(v) { fasonaGiden(v, 3, 3, 1); ekle(v, 'stok_teslim', { id: 3, no: 'TS-3', malzeme_id: 1, miktar: 5, statu_id: 3, uretim_emri_id: 5, durum: 'teslim', gonderim: '2026-01-05T10:00:00Z', kapanis: ONCE }); },
+    yanan: { K7: [b('emir BNZ-3, OP 20', 'firmada 3 adet (gönderilen 3, dönen 0, hurda 0)', '1 adet')] },
+  },
+  {
+    ad: 'K7: kalan 2 parça başka kola ayrılmıştı',
+    boz(v) {
+      fasonaGiden(v, 3, 3, 1);
+      ekle(v, 'uretim_emri', { id: 6, emir_no: 'BNZ-3/1', malzeme_no: 2, adet: 2, durum: 'planli', ust_emir_id: 5 });
+      ekle(v, 'stok_rezerve_kaydi', { id: 1, malzeme_id: 1, statu_id: 3, uretim_emri_id: 6, tur: 'ayir', miktar: 5, zaman: ONCE });
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K7: kola ayrılan 2 parçanın 1\'i geri verilmişti; o parça yerindeydi',
+    boz(v) {
+      fasonaGiden(v, 3, 3, 1);
+      ekle(v, 'uretim_emri', { id: 6, emir_no: 'BNZ-3/1', malzeme_no: 2, adet: 2, durum: 'planli', ust_emir_id: 5 });
+      ekle(v, 'stok_rezerve_kaydi', { id: 1, malzeme_id: 1, statu_id: 3, uretim_emri_id: 6, tur: 'ayir', miktar: 5, zaman: ONCE }, { id: 2, malzeme_id: 1, statu_id: 3, uretim_emri_id: 6, tur: 'kaldir', miktar: 2.5, zaman: ONCE });
+    },
+    yanan: { K7: [b('emir BNZ-3, OP 20', 'firmada 3 adet (gönderilen 3, dönen 0, hurda 0)', '1 adet')] },
+  },
+  {
     ad: 'K8: 5 adetlik siparişe onaysız 6 adet sevk (T16)',
     boz(v) { sil(v, 'sevkiyat_fazla_onayi', 1); },
     yanan: { K8: [b('sipariş SIP-1 satır 2', 'en çok 5', '6, fazla onayı yok')] },
@@ -629,6 +718,26 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K13: [b('mal kabul MK-1 satır 1, BNZ-HAM', '60 kg (24 boy x 2.5)', '24 boy, stok karşılığı yazılmamış')] },
   },
   {
+    ad: 'K13: fason dönüşü iki harekette girdi, satır sonuncusuna bağlı; toplam tutuyor',
+    boz(v) { ikiHareketleDonen(v, 20); },
+    yanan: {},
+  },
+  {
+    ad: 'K13: iki harekette giren fason dönüşünden 1 parça fazla sayıldı',
+    boz(v) { ikiHareketleDonen(v, 22.5); },
+    yanan: { K13: [b('mal kabul MK-3 satır 1', 'stok hareketi 22.5', '20')] },
+  },
+  {
+    ad: 'K13: aynı işlemdeki eksi kapanışı dönüşün hareketi değildir',
+    boz(v) { ikiHareketleDonen(v, 20, { aciklama: 'Fason dönüşü · emir BNZ-2 · OP 20 · İlerleyen parça eksiyi kapattı' }); },
+    yanan: { K13: [b('mal kabul MK-3 satır 1', 'stok hareketi 20', '15')] },
+  },
+  {
+    ad: 'K13: önceki dönüşün hareketi bu dönüşe sayılmaz',
+    boz(v) { ikiHareketleDonen(v, 20, { zaman: GIDIS_ANI }); },
+    yanan: { K13: [b('mal kabul MK-3 satır 1', 'stok hareketi 20', '15')] },
+  },
+  {
     ad: 'K14: bütün adımları tamam emir açık',
     boz(v) { yaz(v, 'uretim_emirleri_is_emri', 42, { durum: 'tamam' }); yaz(v, 'uretim_emirleri_is_emri', 43, { durum: 'tamam' }); },
     yanan: { K14: [b('emir BNZ-2', 'bitti (bütün adımları tamam)', 'basladi')] },
@@ -644,6 +753,21 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       K14: [b('emir BNZ-1, hatalı kaydı 1', 'kalite adımı kapalı (karar hurda)', 'bekliyor'), b('malzeme isteği MI-1, emir BNZ-1', 'kapalı (emir bitti)', 'acik'),
         b('teslim TS-2, emir BNZ-1', 'kapalı (emir bitti)', 'yolda')],
     },
+  },
+  {
+    ad: 'K14: emir kapanırken yoldaki teslime uyarı yazıldı; alınana ya da iptal edilene kadar açık kalır',
+    boz(v) { yaz(v, 'stok_teslim', 2, { durum: 'yolda', aciklama: 'Emir kapandı: teslimi alın ya da iptal edin · acele' }); },
+    yanan: {},
+  },
+  {
+    ad: 'K14: kapanan emrin kalan parçası sonradan depoya gönderildi',
+    boz(v) { yaz(v, 'uretim_emri', 1, { bitis: ONCE }); yaz(v, 'stok_teslim', 2, { durum: 'yolda', gonderim: SONRA }); },
+    yanan: {},
+  },
+  {
+    ad: 'K14: emir kapanmadan gönderilen teslim uyarısız yolda kaldı',
+    boz(v) { yaz(v, 'uretim_emri', 1, { bitis: SONRA }); yaz(v, 'stok_teslim', 2, { durum: 'yolda', gonderim: ONCE }); },
+    yanan: { K14: [b('teslim TS-2, emir BNZ-1', 'kapalı (emir bitti)', 'yolda')] },
   },
   {
     ad: 'K14: firmada kalan parça hurda, 10 = 8 + 2; dönüş satırı yine de bekliyor (4731, T15)',
@@ -725,6 +849,31 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 2, parti_id: 1, kalite_durumu: 'karar_bekliyor', miktar: 1 });
     },
     yanan: { K15: [b('BNZ-HAM, KABUL, lot L1 -> RAF, 1', 'red', 'karar_bekliyor')] },
+  },
+  {
+    ad: 'K15: lotsuz şartlı parça lotuna kavuştu, şartlı döndü',
+    boz(v) { lotunaKavusan(v); },
+    yanan: {},
+  },
+  {
+    ad: 'K15: şartlı parça lotuna kavuşurken serbest döndü',
+    boz(v) { lotunaKavusan(v, { hedef_kalite_durumu: S }); },
+    yanan: { K15: [b('BNZ-HAM, FREZE, statü 1 -> TORNA, 2.5', 'sartli', 'serbest')] },
+  },
+  {
+    ad: 'K15: şartlı parça serbest taşındı, lotlu hareket başka işlemin',
+    boz(v) { lotunaKavusan(v, { zaman: '2026-01-05T14:00:00Z' }); },
+    yanan: { K15: [b('BNZ-HAM, FREZE, statü 1 -> TORNA, 2.5', 'sartli', 'serbest')] },
+  },
+  {
+    ad: 'K15: iki şartlı parça serbest çıktı, biri lotuyla döndü',
+    boz(v) {
+      lotunaKavusan(v, { id: 107 });
+      const ortak = { tur: 'transfer', malzeme_id: 1, miktar: 2.5, onayli_eksi: false };
+      ekle(v, 'stok_hareketi', { ...ortak, id: 105, onayli_eksi: true, kaynak_konum_id: 3, hedef_konum_id: 4, hedef_statu_id: 1, kaynak_kalite_durumu: S, hedef_kalite_durumu: 'sartli', zaman: ONCE },
+        { ...ortak, id: 106, kaynak_konum_id: 4, hedef_konum_id: 3, kaynak_statu_id: 1, kaynak_kalite_durumu: 'sartli', hedef_kalite_durumu: S, zaman: SONRA });
+    },
+    yanan: { K15: [b('BNZ-HAM, FREZE, statü 1 -> TORNA, 2.5', 'sartli', 'serbest')] },
   },
   {
     ad: 'K16: taşıma geri alınırken malzeme yarı mamule döndü',

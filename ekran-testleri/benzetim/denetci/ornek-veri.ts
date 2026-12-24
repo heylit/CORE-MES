@@ -25,7 +25,9 @@ const HAM = 1, URUN = 2, STOK = 3;
 const KABUL = 1, RAF = 2, TORNA = 3, FREZE = 4, TASLAMA = 5, FIRMA = 6, SEVK = 7, KARANTINA = 8, YOLDA = 9;
 const IST_T = 1, IST_F = 2, IST_S = 3, IST_D = 4, IST_K = 5;
 const S = 'serbest', B = 'karar_bekliyor';
-const AN = '2026-01-05T08:00:00Z', SAYIM = '2026-01-05T11:00:00Z';
+const AN = '2026-01-05T08:00:00Z', SAYIM = '2026-01-05T11:00:00Z', GIDIS = '2026-01-05T12:00:00Z', DONUS = '2026-01-06T08:00:00Z';
+// Fasona gidiş hareket 17'dir; öncekiler o an yazılmıştır, sonrakiler değil.
+const hareketAni = (id: Deger | undefined): string => (Number(id) < 17 ? SAYIM : Number(id) === 17 ? GIDIS : DONUS);
 const TALEP = '00000000-0000-4000-8000-000000000001', TEKLIF = '00000000-0000-4000-8000-000000000002';
 const KALEM1 = '00000000-0000-4000-8000-000000000011', KALEM2 = '00000000-0000-4000-8000-000000000012';
 
@@ -51,7 +53,7 @@ export const ornekVeri = (): OrnekVeri => ({
     [8, 4, 41, 'saglam', 10, false, 'terminal', IST_T, SAYIM]),
   uretim_emirleri_hatali_kaydi: tablo('id uretim_emri_id is_emri_id hedef_emir_id kalite_is_emri_id rework_is_emri_id adet karar makine_id zaman iptal_zamani',
     [1, 1, 12, 2, 21, null, 1, 'hurda', 2, SAYIM], [2, 1, 12, 3, 31, 32, 2, 'rework', 2, SAYIM]),
-  uretim_emirleri_fason_hareketi: tablo('id is_emri_id yon adet hurda_adet', [1, 42, 'gidis', 10, null], [2, 42, 'donus', 8, 1]),
+  uretim_emirleri_fason_hareketi: tablo('id is_emri_id yon adet hurda_adet zaman', [1, 42, 'gidis', 10, null, GIDIS], [2, 42, 'donus', 8, 1, DONUS]),
   uretim_emirleri_fason_aktarimi: tablo('id is_emri_id hedef_firma_id saglam_adet hurda_adet'),
   stok_hareketi: tablo('id tur malzeme_id parti_id kaynak_konum_id hedef_konum_id kaynak_statu_id hedef_statu_id kaynak_kalite_durumu hedef_kalite_durumu miktar onayli_eksi giris_kaynagi cikis_nedeni uretim_emri_id is_emri_id geri_alinan_id aciklama',
     [1, 'giris', HAM, 1, null, KABUL, null, null, null, B, 60, false, 'mal_kabul'],
@@ -77,7 +79,7 @@ export const ornekVeri = (): OrnekVeri => ({
     [21, 'transfer', HAM, 1, RAF, TORNA, null, null, S, S, 5, false],
     [22, 'geri_alma', HAM, 1, TORNA, RAF, null, null, S, S, 5, false, null, null, null, null, 21],
     [23, 'giris', STOK, null, null, SEVK, null, null, null, S, 6, false, 'mal_kabul'],
-    [24, 'cikis', STOK, null, SEVK, null, null, null, S, null, 6, false, null, 'sevk']),
+    [24, 'cikis', STOK, null, SEVK, null, null, null, S, null, 6, false, null, 'sevk']).map((h) => ({ ...h, zaman: hareketAni(h['id']) })),
   stok_bakiye: tablo('id malzeme_id konum_id parti_id statu_id kalite_durumu miktar', [1, HAM, RAF, 1, null, S, 10], [2, HAM, RAF, 1, 4, S, 20], [3, HAM, FIRMA, 1, 3, S, 2.5]),
   finans_belge: tablo('id belge_no yon tur durum siparis_id sevkiyat_isi_id iade_belge_id para_birimi tutar kdv_orani toplam',
     [1, 'FTR-1', 'gelir', 'fatura', 'acik', 1, 1, null, 'TRY', 960.3, 20, 1152.36], [2, 'GDR-1', 'gider', 'fatura', 'kapandi', null, null, null, 'TRY', 100, 10, 110],
@@ -109,6 +111,7 @@ export const ornekVeri = (): OrnekVeri => ({
   sevkiyat_fazla_onayi: tablo('id bekleyen_id satis_siparis_satiri_id siparis_adedi onceki_adet simdiki_adet fazla_adet', [1, 2, 2, 5, 0, 6, 1]),
   stok_malzeme_istegi: tablo('id no malzeme_id miktar uretim_emri_id durum karsilanan', [1, 'MI-1', HAM, 25, 1, 'teslim', 25], [2, 'MI-2', HAM, 25, 4, 'teslim', 25]),
   stok_teslim: tablo('id no malzeme_id miktar statu_id uretim_emri_id durum', [1, 'TS-1', HAM, 25, 1, 1, 'teslim'], [2, 'TS-2', HAM, 22.5, 2, 1, 'teslim']),
+  stok_rezerve_kaydi: tablo('id malzeme_id statu_id uretim_emri_id tur miktar zaman'),
 });
 
 // Aynı atölyede sunucunun doğru cevapları; yalnız kuralın okuduğu alanlar.
