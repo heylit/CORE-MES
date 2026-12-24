@@ -2,6 +2,7 @@ import type {
   EmirSecCevabi, EmirlerCevabi, HamAnaliziCevabi, HazirlikCevabi, KayitlarCevabi, KurulumTamamCevabi, SilCevabi, StokDusCevabi, StokDusGovdesi, StokKartiBaglaCevabi,
   StokKartlariCevabi, TakimOlaylariCevabi, TakimOlaylariGovdesi, TezgahAyarCevabi, TezgahlarCevabi, YazCevabi,
 } from '#paylasilan/sozlesme/cnc-kurulum.ts';
+import { alanYaz, type Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
 import { api, ApiHatasi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { stepOkuyucuYukle } from './prototip.ts';
@@ -121,6 +122,10 @@ export function stokDususleriniBul(onceki: unknown, yeni: unknown): StokDusGovde
   return dusus;
 }
 
+// Stok düşümü ve takım olayı bu alanların farkından türetilir: ekrandaki değer köprünün tabanından başkasının yazdığıyla ayrışırsa
+// onun işlemi bu kişininmiş gibi ikinci kez yazılırdı. Bu yüzden başkasının yazdığı bu alanlarda her zaman ekrana geçer.
+export const farktanTureyenMi = ([ust]: Alan): boolean => ust === 'inv' || ust === 'wear';
+
 // Yazma işlemi olmayan hazırlık onaylayıcısının kaydı onay ucuna gider; sunucu yalnız onay alanlarını alır. Genel kayıt ucu
 // onayları değiştiren durumu reddeder (kart #1583): yazabilen kişinin onayı önce kendi onay ucuna, sonra bütün durum kayıt
 // ucuna gider. ilkDurum, açılışta okunan durum kaydıdır (onayların değişip değişmediği ona göre anlaşılır). Emir seçilince
@@ -207,8 +212,9 @@ export function kopruKur(
         const dusus = stokDusebilir && !yalnizHazirlik && v['anahtar'] === DURUM_ANAHTARI && v['bicim'] !== 'metin' ? stokDususleriniBul(sonStok, v['deger']) : null;
         const cevap = await durumuYaz(v);
         const emir = v['isEmriId'] === undefined ? {} : { isEmriId: surum(v['isEmriId']) };
-        if (olaylar !== null) await takimOlaylariniYaz(olaylar, v['deger'], emir);
-        if (dusus !== null) await stokDususleriniYaz(dusus, v['deger'], emir);
+        const taban = (cevap.baskasi ?? []).reduce((d, b) => alanYaz(d, b.alan as Alan, b.deger), nesne(v['deger']));
+        if (olaylar !== null) await takimOlaylariniYaz(olaylar, taban, emir);
+        if (dusus !== null) await stokDususleriniYaz(dusus, taban, emir);
         return cevap;
       }
       case 'stok-kartlari': {
@@ -251,8 +257,12 @@ export function kopruKur(
         // Çerçeve STEP açılınca ister (açılışta değil); yükleme hatası anlaşılır iletiyle çerçeveye döner.
         try { return await stepOkuyucuYukle(); } catch { throw new Error(STEP_HATASI); }
       // Aynı alanı başkası da değiştirdiyse yazma katmanı güncel kaydı buradan okur.
-      case 'kayitlar':
-        return api.get<KayitlarCevabi>('/cnc-kurulum/kayitlar');
+      case 'kayitlar': {
+        const cevap = await api.get<KayitlarCevabi>('/cnc-kurulum/kayitlar');
+        const guncel = cevap.kayitlar.find((k) => k.anahtar === DURUM_ANAHTARI);
+        if (guncel !== undefined) { sonAsinma = guncel.deger; sonStok = guncel.deger; }
+        return cevap;
+      }
       case 'emirler':
         return api.get<EmirlerCevabi>('/cnc-kurulum/emirler');
       case 'hazirlik':
