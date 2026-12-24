@@ -17,7 +17,7 @@ const sutunlar = (hepsi: readonly GitmeyenBelge[]): readonly Sutun<GitmeyenBelge
   ) },
   { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, hucre: (b) => <Rozet ton={LOGO_DURUM_TONU[b.durum]}>{LOGO_DURUM_ADI[b.durum]}</Rozet> },
   { anahtar: 'ne', baslik: 'Ne yapmalı', kartTamSatir: true, hucre: (b) => (
-    <span className="tc-logo-gitmeyen">
+    <span className="tc-logo-gitmeyen tc-logo-gitmeyen-adim">
       <span>{neYapmali(b)}</span>
       {b.eksikKartlar.length > 0 && (
         <span>Eksik kart: {b.eksikKartlar.map((k, i) => <span key={k.kod}>{i > 0 && ', '}{k.yol === null ? k.kod : <Link to={k.yol}>{k.kod}</Link>}</span>)}</span>
