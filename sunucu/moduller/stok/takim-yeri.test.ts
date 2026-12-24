@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { bakiyeDegistir } from './servis/ortak.ts';
@@ -9,14 +10,19 @@ import * as sorgular from './sorgular.ts';
 // yeni türü kendiliğinden içeri alırdı; her biri burada denenir.
 describe('takım bileme yerleri Stok\'un hesaplarına girmez (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
-  let malzeme = 0; let emir = 0; let istasyonKonumu = 0;
+  let kisi = 0; let malzeme = 0; let emir = 0; let istasyonKonumu = 0;
   const yerler: Record<string, number> = {};
   const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
+
+  const girisYaz = (db: Db, konum: number, miktar: number, parti: number | null): Promise<unknown> => db.sorgu(
+    `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $4) RETURNING id),
+       h AS (INSERT INTO stok_hareketi (tur, malzeme_id, hedef_konum_id, miktar, kisi_id, giris_kaynagi, parti_id, parti_secimi) VALUES ('giris', $1, $2, $3, $4, 'mal_kabul', $5, $6) RETURNING id)
+     INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f RETURNING hareket_id`, [malzeme, konum, String(miktar), kisi, parti, parti === null ? null : 'giris']);
 
   before(async () => {
     ortam = await testVeritabaniKur('takim_yeri');
     const { sahip, vt } = ortam;
-    const kisi = await vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme kişi', kullaniciAdi: 'takim-yeri', parola: 'dogru-parola-1' }));
+    kisi = await vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme kişi', kullaniciAdi: 'takim-yeri', parola: 'dogru-parola-1' }));
     await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('TKM-', 0) ON CONFLICT (onek) DO NOTHING");
     malzeme = (await sahip.tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
@@ -32,10 +38,7 @@ describe('takım bileme yerleri Stok\'un hesaplarına girmez (gerçek PostgreSQL
     emir = (await sahip.tek<{ id: number }>("INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('P-ORN-TYR', 'Deneme parça', 5, $1, $2) RETURNING id", [ist, kisi]))!.id;
     for (const [tur, miktar] of [['raf_gozu', 1], ['bileme_bekler', 3], ['bilemede', 2]] as const) {
       await vt.tx(async (db) => {
-        await db.sorgu(
-          `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $4) RETURNING id),
-             h AS (INSERT INTO stok_hareketi (tur, malzeme_id, hedef_konum_id, miktar, kisi_id, giris_kaynagi) VALUES ('giris', $1, $2, $3, $4, 'mal_kabul') RETURNING id)
-           INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f RETURNING hareket_id`, [malzeme, yerler[tur], String(miktar), kisi]);
+        await girisYaz(db, yerler[tur]!, miktar, null);
         await bakiyeDegistir(db, { malzemeId: malzeme, konumId: yerler[tur]!, partiId: null, kaliteDurumu: 'serbest', fark: BigInt(miktar) * 1000n, ilkGiris: '2026-12-01T08:00:00Z' });
       });
     }
@@ -60,5 +63,19 @@ describe('takım bileme yerleri Stok\'un hesaplarına girmez (gerçek PostgreSQL
   test('stok değerinde fason değil, diğer grubunda görünür', async () => {
     const gruplar = (await sorgular.degerGrubuMalzemeToplamlari(o().vt, [malzeme])).map((g) => [g.grup, Number(g.toplam)]);
     assert.deepEqual(gruplar, [['diger', 5], ['kullanilabilir', 1]]);
+  });
+
+  test('emrin lotu bu yerlerdeyse emrin parça yerlerinde ve sevkinde görünmez', async () => {
+    const { sahip, vt } = o();
+    const parti = (await sahip.tek<{ id: number }>("INSERT INTO stok_parti (malzeme_id, lot_no, uretim_emri_id, acan_kisi_id) VALUES ($1, 'ORN-TYR-LOT', $2, $3) RETURNING id", [malzeme, emir, kisi]))!.id;
+    for (const tur of ['raf_gozu', 'bileme_bekler', 'bilemede']) {
+      await vt.tx(async (db) => {
+        await girisYaz(db, yerler[tur]!, 1, parti);
+        await bakiyeDegistir(db, { malzemeId: malzeme, konumId: yerler[tur]!, partiId: parti, kaliteDurumu: 'serbest', fark: 1000n, ilkGiris: '2026-12-01T08:00:00Z' });
+      });
+    }
+    const raf = [yerler['raf_gozu']];
+    assert.deepEqual((await sorgular.emirlerinParcaYerleri(vt, [emir])).map((x) => x.konumId), raf);
+    assert.deepEqual((await sorgular.emrinSevkBakiyeleri(vt, malzeme, emir)).map((x) => x.konumId), raf);
   });
 });
