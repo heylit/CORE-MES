@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { depoBekleyenleri } from '../../sevkiyat/disari.ts';
 import { emirMalzemeleri, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { bindenMetin, YERI_BILINMIYOR, gidecekYerleri, parcaYerleri, yerMetni } from '../kurallar.ts';
+import { bindenMetin, birimSayisi, YERI_BILINMIYOR, gidecekYerleri, parcaYerleri, yerMetni } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { EmirParcaYeri } from '../sorgular.ts';
 import { fasonYariParcasi } from './dis-akis.ts';
@@ -53,7 +53,7 @@ export async function fasonaGidecekYerMetinleri(db: Db, l: readonly { uretimEmri
     const urun = urunler.get(x.uretimEmriId)?.malzemeNo ?? null;
     const p = urun === null ? null : await fasonYariParcasi(db, x.uretimEmriId, urun, x.isEmriId) ?? { malzemeId: urun, statuId: null, emirPartisi: true, birim: '1' };
     if (p === null || (!p.emirPartisi && p.statuId === null)) { sonuc.set(x.isEmriId, YERI_BILINMIYOR); continue; }
-    const birAdet = parcaBirimi(p, birimler.get(x.uretimEmriId) ?? []) ?? Number(p.birim);
+    const birAdet = parcaBirimi(p, birimler.get(x.uretimEmriId) ?? []) ?? birimSayisi(p.birim);
     sonuc.set(x.isEmriId, yerMetni(gidecekYerleri((yerler.get(x.uretimEmriId) ?? [])
       .filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId && y.firmaId === null).map((y) => ({ ...y, birAdet })), x.gidecek)));
   }
