@@ -3422,6 +3422,26 @@ export function eksiOnceGeriAlimi<T extends { miktar: string; konumId: number; p
   return adimlar;
 }
 
+// 5055: azalan sayımdan sonra adımda kalan adedin bu kalemden gerektirdiği miktar (yukarı yuvarlı); miktar azalan adedin payıdır.
+export const kalanSarfi = (miktar: bigint, sayim: { onceki: bigint; adet: bigint }): bigint =>
+  sayim.adet <= 0n || sayim.onceki <= 0n ? 0n : (miktar * sayim.onceki + sayim.adet - 1n) / sayim.adet;
+// Çıkışların hâl hâl, kalan sayımın gerektirdiğini aşan payı; toplamı en çok istenen kadar.
+export function fazlaCikislar(
+  cikislar: readonly { statuId: number | null; miktar: string }[], kalemler: readonly { statuId: number | null; gereken: bigint }[], istenen: bigint,
+): { statuId: number | null; miktar: bigint }[] {
+  const fazlalar: { statuId: number | null; miktar: bigint }[] = [];
+  let kalan = istenen;
+  for (const statuId of new Set(cikislar.map((h) => h.statuId))) {
+    const duran = cikislar.filter((h) => h.statuId === statuId).reduce((t, h) => t + binde(h.miktar), 0n);
+    const gereken = kalemler.filter((k) => k.statuId === statuId).reduce((t, k) => t + k.gereken, 0n);
+    const miktar = enAzi(kalan, duran - gereken);
+    if (miktar <= 0n) continue;
+    fazlalar.push({ statuId, miktar });
+    kalan -= miktar;
+  }
+  return fazlalar;
+}
+
 // 4748: açık eksinin bu teslimden kapanacak payı. Eksi teslim gönderilmeden önce yazıldıysa sayılan parça teslimin içinde değildir, defterde
 // kaynakta durur: önce kaynakta kalandan kapanır. Alınandan kapansaydı eldeki parça sonraki sayımda eksik çıkardı. Yolda iken sayılan parça ise
 // teslimin kendisidir.
