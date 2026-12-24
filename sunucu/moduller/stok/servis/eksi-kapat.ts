@@ -145,7 +145,9 @@ export const eksiKapanisiKilitleri = (t: Gelen, k: EksiKapanisi | null): Anahtar
 ]);
 
 export async function eksiyiKapat(db: Db, kisiId: number, t: Gelen, alinan: bigint, kapanis: EksiKapanisi): Promise<void> {
-  const kalan = { alinan, kaynakta: await kaynaktaKalan(db, t) };
+  // 5000: kapanmış emrin parçası yalnız eksisi için gelir ve bir daha sayılmaz: eksiyi gelenin kendisi kapatır, kaynakta artan yerinde kalır.
+  const bitmis = alinan > 0n && !(ACIK_EMIR_DURUMLARI as readonly string[]).includes((await emirDurumlari(db, [t.uretimEmriId!])).get(t.uretimEmriId!) ?? '');
+  const kalan = { alinan, kaynakta: bitmis ? 0n : await kaynaktaKalan(db, t) };
   const aciklar = new Map<number, bigint>();
   const otekiEksiler = new Map<string, bigint>();
   const dallar: Dallar = new Map();
