@@ -217,13 +217,22 @@ export const PFMEA_AKSIYON_DURUMLARI = ['acik', 'tamam', 'iptal'] as const;
 export const pfmeaAksiyonu = z.object({
   tur: z.enum(PFMEA_AKSIYON_TURLERI),
   metin: z.string().trim().min(1, 'Aksiyon yazılmalı.').max(300),
+  // sorumlu: kişi seçiliyse adını sunucu yazar; kişisiz (eski) aksiyonda yazılmış metin kalır.
   sorumlu: metin(80),
+  // 4967: varsayılan yok, alanı göndermeyen eski istemci sorumluyu ve görev bağını sessizce silmesin (400 alır).
+  sorumluKisiId: kimlik.nullable(),
+  // Aksiyonun açtığı görev; yeni aksiyonda null (sunucu verir), var olanda okunan değer geri gönderilir.
+  gorevId: kimlik.nullable(),
   sonGun: tarihSemasi.nullable(),
   durum: z.enum(PFMEA_AKSIYON_DURUMLARI),
   // Yalnız tamamlanmış aksiyonda; kanıt yapılan işin kaydıdır (belge no, ölçüm, talimat revizyonu).
   tamamlanma: tarihSemasi.nullable(),
   kanit: metin(300),
 });
+
+// Okunan aksiyonda görevin bugünkü durumu; görevi olmayanda ve yayında donmuş içerikte null. geri-cevrildi: sorumlu görevi geri çevirdi.
+export const PFMEA_GOREV_DURUMLARI = ['yapilacak', 'suruyor', 'bekliyor', 'kontrolde', 'bitti', 'iptal', 'geri-cevrildi'] as const;
+export const pfmeaAksiyonKaydi = pfmeaAksiyonu.extend({ gorevDurumu: z.enum(PFMEA_GOREV_DURUMLARI).nullable() });
 
 export const pfmeaSatirGirdisi = z.object({
   // 3966: kararlı zincir kimliği; yeni zincirde null (sunucu verir), var olanda okunan değer geri gönderilir. Varsayılan yok: alanı
@@ -254,6 +263,7 @@ export const pfmeaSatirGirdisi = z.object({
 export const pfmeaSatiri = pfmeaSatirGirdisi.extend({
   zincirNo: z.number().int(),
   sira: z.number().int(),
+  aksiyonlar: z.array(pfmeaAksiyonKaydi),
   oncelik: z.enum(PFMEA_ONCELIKLERI).nullable(),
   sonraOncelik: z.enum(PFMEA_ONCELIKLERI).nullable(),
 });
@@ -327,6 +337,8 @@ export type PfmeaKaydetGovdesi = z.input<typeof pfmeaKaydetGovdesi>;
 export type PfmeaApGovdesi = z.input<typeof pfmeaApGovdesi>;
 export type PfmeaIsOgesi = z.output<typeof pfmeaIsOgesi>;
 export type PfmeaAksiyonu = z.output<typeof pfmeaAksiyonu>;
+export type PfmeaAksiyonKaydi = z.output<typeof pfmeaAksiyonKaydi>;
+export type PfmeaGorevDurumu = (typeof PFMEA_GOREV_DURUMLARI)[number];
 export type PfmeaYayinCevabi = z.output<typeof pfmeaYayinCevabi>;
 export type PfmeaYayinlaGovdesi = z.input<typeof pfmeaYayinlaGovdesi>;
 export type PfmeaIcerigi = z.output<typeof pfmeaIcerigi>;

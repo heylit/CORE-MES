@@ -10,7 +10,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { sinifTonu } from './kontrol-plani.ts';
 import { pfmeaYaz } from './PfmeaFormu.tsx';
 import {
-  aksiyonGecikti, AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, MATRIS_GRUPLARI, PUAN_ALANLARI, UYARI_METNI, grupDegistir, hucreYaz, listeKur, pfmeaSuz, pfmeaUyarilari,
+  aksiyonGecikti, AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, MATRIS_GRUPLARI, PUAN_ALANLARI, UYARI_METNI, gorevMetni, grupDegistir, hucreYaz, listeKur, pfmeaSuz, pfmeaUyarilari,
   rotaAdimlari, sayac, type HucreAlani, type MatrisGrubu, type PfmeaSuzgeci, type RotaAdimi,
 } from './pfmea.ts';
 
@@ -199,7 +199,7 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
           return (
             <li key={i} data-durum={a.durum} data-gecikti={gecikti || undefined}>
               <Simge ad={a.durum === 'tamam' ? 'check' : a.durum === 'iptal' ? 'x' : gecikti ? 'alert' : 'clock'} />
-              <span>{a.metin}<small className="tc-proses-pf-ikincil">{[a.sorumlu, gecikti ? 'Gecikti' : AKSIYON_DURUMU[a.durum].metin, a.sonGun === null ? null : tarihMetni(a.sonGun)].filter(Boolean).join(' · ')}</small></span>
+              <span>{a.metin}<small className="tc-proses-pf-ikincil">{[a.sorumlu, gecikti ? 'Gecikti' : AKSIYON_DURUMU[a.durum].metin, a.sonGun === null ? null : tarihMetni(a.sonGun), gorevMetni(a)].filter(Boolean).join(' · ')}</small></span>
             </li>
           );
         })}
