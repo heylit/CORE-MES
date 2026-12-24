@@ -38,7 +38,7 @@ export function kaynaktanSec<T extends KaynakAdayi>(adaylar: readonly T[], isten
 }
 
 // Bitmiş parça bu yerlere girmez: karar bekleyen, hurdaya ayrılan, firmada ya da yolda olan parça depoda kullanılır görünmesin.
-export const BITMIS_KONUMU_OLMAYAN: readonly KonumTuru[] = ['karantina', 'hurda', 'yolda', 'fason', 'kabul', 'kisi'];
+export const BITMIS_KONUMU_OLMAYAN: readonly KonumTuru[] = ['karantina', 'hurda', 'yolda', 'fason', 'kabul', 'kisi', 'bileme_bekler', 'bilemede'];
 export const BITMIS_KONUMU_OLMAZ = 'Bitmiş parça bu konuma girmez; raf, depo alanı ya da istasyon seçin.';
 
 // Geri almayı durduran nedenler: kişi neyi geri alması gerektiğini iletiden okur.

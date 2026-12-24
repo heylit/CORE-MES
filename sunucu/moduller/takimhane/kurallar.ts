@@ -4,34 +4,39 @@ import { kutuphaneKalemiSemasi, type EmirTakimDurumu, type KonumDagilimi, type K
 export type StokDurumu = 'sifir' | 'kritik' | 'yeterli' | 'esiksiz';
 
 // Sipariş noktası girilmemişse (null) durum uydurulmaz: yalnız sıfır bilinir, gerisi "esiksiz" (tanımsız) sayılır.
-export function stokDurumu(toplam: number, kritikSeviye: number | null): StokDurumu {
-  if (toplam <= 0) return 'sifir';
-  if (kritikSeviye === null) return 'esiksiz';
-  return toplam <= kritikSeviye ? 'kritik' : 'yeterli';
+// Eşik raftan hemen alınabilecek adetle karşılaştırılır (4872 madde 14): tezgâhtaki takım başka işe verilemez.
+export function stokDurumu(t: Pick<TakimSatiri, 'saglam' | 'kullanilabilir' | 'kritikSeviye'>): StokDurumu {
+  if (t.saglam <= 0) return 'sifir';
+  if (t.kritikSeviye === null) return 'esiksiz';
+  return t.kullanilabilir <= t.kritikSeviye ? 'kritik' : 'yeterli';
 }
 
-// Stok konum türü -> takımhane konum grubu (bilemede/onarımda = fason). Başka türler (yolda, hurda...) gruba girmez.
+// Stok konum türü -> takımhane konum grubu (eski kayıtta bilemede = fason). Başka türler (yolda, hurda...) gruba girmez.
 export function konumGrubu(tur: string): keyof KonumDagilimi | null {
   switch (tur) {
     case 'raf_gozu': return 'raf';
     case 'istasyon': return 'tezgah';
     case 'kisi': return 'kisi';
-    case 'fason': return 'bileme';
+    case 'bileme_bekler': return 'bekler';
+    case 'bilemede': case 'fason': return 'bileme';
     case 'ara_alan': return 'ara';
     default: return null;
   }
 }
 
-export const bosDagilim = (): KonumDagilimi => ({ raf: null, tezgah: null, kisi: null, bileme: null, ara: null });
+export const bosDagilim = (): KonumDagilimi => ({ raf: null, tezgah: null, kisi: null, bekler: null, bileme: null, ara: null });
 
 export function dagilimaEkle(d: KonumDagilimi, grup: keyof KonumDagilimi, adet: number): void {
   d[grup] = (d[grup] ?? 0) + adet;
 }
 
 // Toplam, konumların toplamıdır; hurda dahil değildir (hurda konum grubu yok).
-export const dagilimToplami = (d: KonumDagilimi): number => (d.raf ?? 0) + (d.tezgah ?? 0) + (d.kisi ?? 0) + (d.bileme ?? 0) + (d.ara ?? 0);
+export const dagilimToplami = (d: KonumDagilimi): number => (d.raf ?? 0) + (d.tezgah ?? 0) + (d.kisi ?? 0) + (d.bekler ?? 0) + (d.bileme ?? 0) + (d.ara ?? 0);
 
-export const kritikMi = (t: Pick<TakimSatiri, 'toplam' | 'kritikSeviye'>): boolean => stokDurumu(t.toplam, t.kritikSeviye) === 'kritik';
+export const kritikMi = (t: Parameters<typeof stokDurumu>[0]): boolean => stokDurumu(t) === 'kritik';
+
+// Taşıma yerinin Stok'taki konum türü (iki yönlü).
+export const TASIMA_KONUMU = { bekler: 'bileme_bekler', bileme: 'bilemede', raf: 'raf_gozu', hurda: 'hurda' } as const;
 
 // Takım kartı: katalog kartının stok kodu TKM ile başlar (varsayım; kategori bu işte tanımlanmaz).
 export const takimKoduMu = (kod: string): boolean => /^TKM/i.test(kod.trim());

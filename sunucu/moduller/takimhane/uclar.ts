@@ -3,7 +3,7 @@ import { teslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import {
   acikTeslimlerCevabi, cikisGovdesi, emirGonderimGovdesi, emirParametresi, hazirlanacaklarCevabi, emirTakimListesiSemasi, emirTakimOzetleriCevabi, emirTakimiGovdesi, girisCevabi, girisGovdesi, kartAcCevabi, kartAcGovdesi, kutuphaneBagGovdesi, kutuphaneCevabi,
   rafGozleriCevabi, rafGozuSorgusu, topluGirisCevabi, topluGirisGovdesi,
-  aparatCevabi as aparatCevapSemasi, emirAparatCevabi as emirAparatCevapSemasi, iadeGovdesi, kartParametresi, takimGecmisiCevabi, ozellikGovdesi, seceneklerCevabi, takimSorgusu, takimhaneOzetiSemasi, takimlarCevabi,
+  aparatCevabi as aparatCevapSemasi, emirAparatCevabi as emirAparatCevapSemasi, iadeGovdesi, kartParametresi, takimGecmisiCevabi, tasimaGovdesi, ozellikGovdesi, seceneklerCevabi, takimSorgusu, takimhaneOzetiSemasi, takimlarCevabi,
 } from '#paylasilan/sozlesme/takimhane.ts';
 import { z } from 'zod';
 import * as ap from './aparat.ts';
@@ -39,6 +39,10 @@ export const uclar = [
   uc({
     yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/takimhane/iade', yetki: 'takimhane.cikis-iade', govde: iadeGovdesi, cevap: teslimCevabi,
     isle: ({ db, kullanici, govde }) => s.iade(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/takimhane/tasima', yetki: 'takimhane.cikis-iade', govde: tasimaGovdesi, cevap: teslimCevabi,
+    isle: ({ db, kullanici, govde }) => s.tasi(db, kullanici, govde),
   }),
   uc({ yontem: 'GET', yol: '/takimhane/emirler', yetki: OKUMA, cevap: emirTakimOzetleriCevabi, isle: ({ db }) => s.emirTakimOzetleri(db) }),
   uc({

@@ -97,7 +97,7 @@ export const firmaKonumuMu = (tur: KonumTuru): boolean => tur === 'fason' || tur
 // 4604 D4 (kart S3 a): mal kabul yalnız Fabrika Haritası'ndaki mal kabul alanına yazılır; alan yoksa durur (lot kimliksiz yerde kalmasın).
 export const MAL_KABUL_ALANI_YOK = 'Mal kabul alanı tanımlanmamış; Fabrika Haritası\'nda mal kabul alanı çizin.';
 export const HARITADA_KABUL_YOK_UYARISI = 'Fabrika Haritası\'nda mal kabul alanı yok; mal kabul duracak.';
-export const MAL_KABUL_DISI_KONUMLAR = ['uretim_cikisi', 'hurda', 'yolda', 'sevkiyat'] as const satisfies readonly KonumTuru[];
+export const MAL_KABUL_DISI_KONUMLAR = ['uretim_cikisi', 'hurda', 'yolda', 'sevkiyat', 'bileme_bekler', 'bilemede'] as const satisfies readonly KonumTuru[];
 export function malKabulKonumuEngeli(tur: KonumTuru): string | null {
   return (MAL_KABUL_DISI_KONUMLAR as readonly string[]).includes(tur) ? 'Mal kabul bu konuma yazılmaz; üretim çıkışı, hurda, yolda ve sevkiyat konumları kendi akışlarıyla dolar.' : null;
 }
@@ -139,7 +139,10 @@ export interface OneriSatiri {
 // 4852: emrin parçası üretim akışından gönderilmeden buraya gelmişse işlenmemiş malzeme iadesi ya da ayrılmış parçadır.
 export const MALZEME_YERI_TURLERI: readonly KonumTuru[] = ['raf_gozu', 'kabul', 'depo_zemini', 'palet', 'oda', 'cam_oda', 'bolge', 'hurda', 'karantina'];
 // Ayrılmış yer: hurda, karantina ve sevkiyat kutusundaki stok kimseye ayrılmaz, üretime ve çıkışa önerilmez (karar 108 a).
-export const AYRILMIS_KONUM_TURLERI = ['hurda', 'karantina', 'sevkiyat'] as const satisfies readonly KonumTuru[];
+// Bileme bekleyen ve bilemedeki takım (4968): yalnız Takımhane yazar, hiçbir üretim ya da sevk hesabı kullanılabilir saymaz.
+export const TAKIM_YERI_TURLERI = ['bileme_bekler', 'bilemede'] as const satisfies readonly KonumTuru[];
+export const takimYeriMi = (tur: string): boolean => (TAKIM_YERI_TURLERI as readonly string[]).includes(tur);
+export const AYRILMIS_KONUM_TURLERI = ['hurda', 'karantina', 'sevkiyat', ...TAKIM_YERI_TURLERI] as const satisfies readonly KonumTuru[];
 // Kullanılabilir stok (rezerve, öneri, kritik seviye) yalnız serbest ve şartlı kalitedir; karar bekleyen ve red parça üretimde uyarıyla
 // ilerler ama rezerveye girmez (134 a, 135).
 export const KULLANILABILIR_KALITE = ['serbest', 'sartli'] as const satisfies readonly KaliteDurumu[];
@@ -2258,7 +2261,7 @@ export function refakatTeslimEngeli(
 }
 // 4703: numarasız kartla lotun hangi miktarı okunur. Üretim yerindeki ya da statülü satır emirlere verilmiştir: kart yalnız kendi emrinin
 // payını görür. Depodaki statüsüz satır serbest stoktur; oradan verilecek miktarı kartın kalanı söyler.
-const KARTA_VERILMIS_YERLER: ReadonlySet<string> = new Set<KonumTuru>(['istasyon', 'uretim_cikisi', 'ara_alan', 'fason', 'yolda']);
+const KARTA_VERILMIS_YERLER: ReadonlySet<string> = new Set<KonumTuru>(['istasyon', 'uretim_cikisi', 'ara_alan', 'fason', 'yolda', ...TAKIM_YERI_TURLERI]);
 export const kartPayliSatir = (konumTur: string, statuId: number | null): boolean => statuId !== null || KARTA_VERILMIS_YERLER.has(konumTur);
 // Emrin neti hareketlerinden gelir (yoldaki düşülmüş). Hareketi emirsiz miktar kimsenin değildir, her karta görünür; başka emrin artı neti
 // görünmez. serbest: satırın bakiyesi eksi yoldakiler.
@@ -2837,14 +2840,25 @@ export function sifirlamaKartEngeli(rezerveler: readonly { statuId: number | nul
   return null;
 }
 
-// 3613: iade durumuna göre hedef konum türü. Sağlam takım rafa döner, aşınmış ara alanda karar bekler (bile, kullan, hurda), kırık hurdaya gider.
-// Durumu iade eden bildirir; depo alırken görür, uymuyorsa teslim reddedilir. CHECK ile yazılamaz (konumun türü başka satırda).
+// 3613, 4968: sağlam takım rafa döner; aşınmış ve kırıkta yeri iade edenin seçtiği sonuç belirler (bilenecek ya da hurda).
+// CHECK ile yazılamaz (konumun türü başka satırda).
 export type IadeDurumu = 'saglam' | 'asinmis' | 'kirik';
 export const IADE_DURUMLARI: readonly IadeDurumu[] = ['saglam', 'asinmis', 'kirik'];
-export const iadeHedefTuru = (durum: IadeDurumu): KonumTuru => (durum === 'saglam' ? 'raf_gozu' : durum === 'asinmis' ? 'ara_alan' : 'hurda');
-// Kırık iade nedensiz olmaz (CHECK stok_teslim_kirik_nedeni ile aynı kural; ileti kullanıcıya erken gider).
-export const iadeEngeli = (durum: IadeDurumu, neden: string | null): string | null =>
-  durum === 'kirik' && (neden === null || neden.trim() === '') ? 'Kırık iade için neden yazılır.' : null;
+export type IadeSonucu = 'bileme' | 'hurda';
+export const iadeHedefTuru = (sonuc: IadeSonucu | null): 'raf_gozu' | 'bileme_bekler' | 'hurda' => (sonuc === null ? 'raf_gozu' : sonuc === 'bileme' ? 'bileme_bekler' : 'hurda');
+export function iadeEngeli(durum: IadeDurumu, neden: string | null, sonuc: IadeSonucu | null): { alan: 'neden' | 'sonuc'; ileti: string } | null {
+  if (durum === 'saglam') return sonuc === null ? null : { alan: 'sonuc', ileti: 'Sağlam takım rafa döner; sonuç seçilmez.' };
+  if (neden === null || neden.trim() === '') return { alan: 'neden', ileti: 'Aşınmış ya da kırık iade için neden yazılır.' };
+  return sonuc === null ? { alan: 'sonuc', ileti: 'Takım bilenecek mi, hurda mı seçilir.' } : null;
+}
+// Takımhane'nin elden taşıması (4968): eski aşınmış iadeler ara alanda durur, oradan da çıkarılır; ara alana yeniden yazılmaz.
+export const TAKIM_TASIMA_KAYNAKLARI = ['bileme_bekler', 'bilemede', 'ara_alan', 'hurda'] as const satisfies readonly KonumTuru[];
+export const TAKIM_TASIMA_HEDEFLERI = ['bileme_bekler', 'bilemede', 'raf_gozu', 'hurda'] as const satisfies readonly KonumTuru[];
+export type TakimTasimaKaynagi = (typeof TAKIM_TASIMA_KAYNAKLARI)[number];
+export type TakimTasimaHedefi = (typeof TAKIM_TASIMA_HEDEFLERI)[number];
+// Hurdadan yalnız Takımhane'nin oraya gönderdiği ve dönmemiş adet geri alınır; Stok'un kendi hurdası bu yoldan çıkmaz.
+export const takimTasinabilir = (kaynak: TakimTasimaKaynagi, serbest: number, hurdayaGiden: number): number =>
+  Math.max(0, kaynak === 'hurda' ? Math.min(serbest, hurdayaGiden) : serbest);
 // İade edilen adet teslimdeki adedi aşamaz ve sıfırdan büyük olmalı.
 export const iadeAdediEngeli = (adet: number, eldeki: number): string | null =>
   !Number.isInteger(adet) || adet < 1 ? 'İade adedi en az 1 olmalı.' : adet > eldeki ? `Elde ${String(eldeki)} adet var; fazlası iade edilemez.` : null;
@@ -3614,7 +3628,7 @@ export function acilisLogoFarki(
 // (ve sayılan paletler, kendi yeni lotlarıyla) korunur. Eksi ya da sıfır olan anahtar dokunulmaz. Akıştaki gözde, emre ayrılmış (statülü), kalitede bekleyen
 // ya da serbest stoğu emre ayrılmış/ayırma isteği olan kartın satırı sıfırlanmaz: ayrılan ve karar bekleyen stok kaybolurdu (Uyarıyla geç).
 // Akıştaki gözdeki stok (makinede, fasonda, yolda, kişide, sevkte) depo sayımında sayılmaz; sıfırlanırsa üretimdeki malzeme kaybolurdu.
-export const ACILIS_SAYIM_DISI_KONUMLAR: readonly KonumTuru[] = ['istasyon', 'uretim_cikisi', 'fason', 'yolda', 'kisi', 'sevkiyat', 'hurda'];
+export const ACILIS_SAYIM_DISI_KONUMLAR: readonly KonumTuru[] = ['istasyon', 'uretim_cikisi', 'fason', 'yolda', 'kisi', 'sevkiyat', 'hurda', ...TAKIM_YERI_TURLERI];
 // 4614: tek göz sayım yeri olmayan konumlar: akıştakiler ve başlangıç stoğu almayan karantina (sayılan palet oraya yazılamaz).
 export const ACILIS_YERI_OLMAYAN_KONUMLAR: readonly KonumTuru[] = [...ACILIS_SAYIM_DISI_KONUMLAR, 'karantina'];
 export type AcilisSifirEngeli = 'akista' | 'statude' | 'kalite' | 'ayrilmis';

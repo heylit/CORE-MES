@@ -68,7 +68,7 @@ export function teslimOkutIletisi(c: TeslimOkutmasi): string {
 
 // 4703: numarasız kart depodaki lottan kalanı kadar alır. Kalan yoksa (malzemesi verilmiş) ihtiyacı kadar önerilir ve okutan seçer.
 // Üretim yerindeki malzeme emre verilmiştir, sunucu orada kartın payını verir; tür eklenince burası derlenmez.
-const DEPO_YERI: Record<KonumTuru, boolean> = { raf_gozu: true, kabul: true, uretim_cikisi: false, depo_zemini: true, fason: false, istasyon: false, ara_alan: false, hurda: true, yolda: false, oda: true, cam_oda: true, bolge: true, karantina: true, sevkiyat: true, palet: true, kisi: true };
+const DEPO_YERI: Record<KonumTuru, boolean> = { raf_gozu: true, kabul: true, uretim_cikisi: false, depo_zemini: true, fason: false, istasyon: false, ara_alan: false, hurda: true, yolda: false, oda: true, cam_oda: true, bolge: true, karantina: true, sevkiyat: true, palet: true, kisi: true, bileme_bekler: false, bilemede: false };
 export const kartinKaynakMiktari = (tur: KonumTuru, statuId: number | null, serbest: string, k: KartKalani | undefined): string => {
   if (!k || statuId !== null || !DEPO_YERI[tur]) return serbest;
   const kartin = Number(k.kalan) > 0 ? k.kalan : k.ihtiyac;

@@ -10,7 +10,7 @@ import { TopluGiris } from './Toplu.tsx';
 
 const takim: TakimSatiri = {
   kartKimlik: 1, kod: 'SF-TKM-00001', ad: 'ORN Freze 10', kategori: 'Kütüphane', sinif: 'freze', capMm: null, kesiciSayisi: null, isoKodu: null, malzemeGruplari: [],
-  yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { raf: 6, tezgah: null, kisi: null, bileme: null, ara: null }, toplam: 6, kritikSeviye: null,
+  yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { raf: 6, tezgah: null, kisi: null, bekler: null, bileme: null, ara: null }, toplam: 6, saglam: 6, kullanilabilir: 6, tasinabilir: [], kritikSeviye: null,
   kutuphaneKimligi: 'orn-pf-10', kartDurumu: 'aktif', gozler: [], omurYuzde: null,
 };
 async function dosya(): Promise<File> {

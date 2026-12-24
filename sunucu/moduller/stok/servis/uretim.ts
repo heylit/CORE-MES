@@ -929,16 +929,16 @@ export async function kartsizAlmaEngeli(db: Db, t: { uretimEmriId: number | null
 }
 // Teslim et: stok yazılmaz, kayıt "yolda" açılır; parça olduğu statü ve partiyle gider. Aynı kaynak kimliği ikinci teslim açmaz.
 // bolunenParca: bölünen teslimin ilkinden sonraki parçası; isteğin yoldaki teslimi o bölmenin önceki parçasıdır, yeni teslimi engellemez.
-// kartAcilmaz: refakat kartı emirdeki parçanın malzemesini izler; takımhane takımı emre bağlı gitse de parça malzemesi değildir, kart açmaz.
-export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi, bolunenParca = false, kartAcilmaz = false): Promise<TeslimCevabi> {
+// takimhane: Takımhane'nin kendi komutudur; refakat kartı emirdeki parçanın malzemesini izler; takımhane takımı emre bağlı gitse de parça malzemesi değildir, kart açmaz.
+export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi, bolunenParca = false, takimhane = false): Promise<TeslimCevabi> {
   const kaynakKimligi = `kisi:${k.id}:${g.kaynakKimligi}`.slice(0, 120);
   const onceki = await sorgular.teslimKaynaktan(db, kaynakKimligi);
   if (onceki) return teslimOku(db, onceki.id);
   const malzemeId = Number(g.malzemeId);
   await istenebilirKart(db, malzemeId);
   const kapsam = await kapsamOku(db, k.id);
-  const kaynak = await yerCoz(db, k, g.kaynak, 'kaynak', true, kapsam);
-  let hedef = await yerCoz(db, k, g.hedef, 'hedef', false, kapsam);
+  const kaynak = await yerCoz(db, k, g.kaynak, 'kaynak', true, kapsam, takimhane);
+  let hedef = await yerCoz(db, k, g.hedef, 'hedef', false, kapsam, takimhane);
   const istenenHedef = hedef;
   if (kaynak === hedef) throw dogrulama('Kaynak ve hedef aynı.', 'hedef');
   // Bırakınca teslim (Soru 133): depo rafına yalnız depo bırakır; başkasının depoya bıraktığı mal kabul alanına düşer.
@@ -958,7 +958,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   const kalite = g.kaliteDurumu ?? 'serbest';
   // Refakat kartıyla teslim (kart #123): lot ve emir karttan gelir; gövdedeki farklıysa yanlış kart okutulmuştur.
   // Kart okutulmadan üretim lotunun partisi seçildiyse kart odur (4706): lot bütün gider ya da bölünür, kartsız dağılmaz.
-  const kartId = g.refakatPartisiId != null ? Number(g.refakatPartisiId) : kartAcilmaz ? null
+  const kartId = g.refakatPartisiId != null ? Number(g.refakatPartisiId) : takimhane ? null
     : await hammaddeLotuKarti(db, { malzemeId, partiId: g.partiId == null ? null : Number(g.partiId), statuId });
   const refakat = kartId === null ? null : await sorgular.etkinRefakatPartisiBul(db, kartId);
   // 4620 D4: üretim lotunun kartıyla parti lotun kendi partisidir; lot satırı kilitlenir, yoldaki lot ikinci kez gitmez.
@@ -983,7 +983,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     if (p.tur === 'secim-gerekli') {
       // 1229 a: miktar partilere en eskiden bölünür (eksiden çevrilen lotsuz parça lotlu parçayla birlikte gider).
       const istekEmri = g.uretimEmriId != null || g.istekId == null ? null : (await sorgular.istekBul(db, Number(g.istekId)))?.uretimEmriId ?? null;
-      return bolunmusTeslim(db, k, istekEmri === null ? g : { ...g, uretimEmriId: istekEmri }, kaynak, statuId, kalite, kartAcilmaz);
+      return bolunmusTeslim(db, k, istekEmri === null ? g : { ...g, uretimEmriId: istekEmri }, kaynak, statuId, kalite, takimhane);
     }
     partiId = p.partiId;
   }
@@ -1038,7 +1038,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     emirDurumu: uretimEmriId === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.durum ?? null,
     lot: partiId === null ? null : await sorgular.partiBul(db, partiId),
   }) : null;
-  if (kartKarari?.zorunlu === true && (kartAcilmaz || kartKarari.tur === null)) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
+  if (kartKarari?.zorunlu === true && (takimhane || kartKarari.tur === null)) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
   // 4703: kilitten önceki okuma doğru kartı söyler (rezerve reddi "müdür kaldırır" derdi); kesin denetim kilitler alındıktan sonradır.
   const kartPayiDenetimi = refakat !== null && numarasizLotluKart(refakat)
     ? () => kartPayiniDenetle(db, refakat, { konumId: kaynak, statuId, kaliteDurumu: kalite }, binde(g.miktar)) : null;
@@ -1049,7 +1049,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   let dogdu = false;
   const id = await korumali(async () => {
     const veris = { uretimEmriId, malzemeId, partiId, statuId, kalite, konumId: kaynak, miktar: binde(g.miktar) };
-    const dogacak = refakat === null && !kartAcilmaz && await verisLotDogurur(db, k.id, veris);
+    const dogacak = refakat === null && !takimhane && await verisLotDogurur(db, k.id, veris);
     // Emir kilidini bekleyen ikinci aynı gönderim birincinin teslimini burada görür; ikinci lot doğmaz.
     if (dogacak && await sorgular.teslimKaynaktan(db, kaynakKimligi)) return null;
     await serbestDenetle(db, malzemeId, kaynak, partiId, statuId, bindenMetin(binde(g.miktar)), 'gönderilemez', kalite);
@@ -1068,7 +1068,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
       partiId = d.partiId;
       acilan = d.kart;
       dogdu = true;
-    } else if (!refakat && !kartAcilmaz) acilan = await emreKartiSagla(db, k.id, { uretimEmriId, partiId, malzemeId });
+    } else if (!refakat && !takimhane) acilan = await emreKartiSagla(db, k.id, { uretimEmriId, partiId, malzemeId });
     // Risk 4595 not 1: null "kart zaten açık" da olabilir; zorunlu kart gerçekten yoksa teslim geri döner.
     if (kartKarari?.zorunlu === true && acilan === null && await sorgular.acikRefakatPartisi(db, uretimEmriId!, partiId!) === null) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
     return teslimYaz(db, {
@@ -1142,7 +1142,7 @@ export const yoldaGoreviniKapat = (db: Db, t: TeslimHam): Promise<number> => bil
 const kartliCevap = (c: TeslimCevabi, acilan: AcilanKart | null): TeslimCevabi => (acilan === null ? c : { ...c, acilanKartlar: [acilan] });
 // Bölünen teslimin her parçası kendi partisiyle ayrı kayıttır; kaynak kimliği parça sırasıyla türetilir, aynı istek ikinci kez gelirse
 // ilk parçadan tanınır ve aynı kayıtlar döner.
-async function bolunmusTeslim(db: Db, k: Kullanici, g: TeslimGonderGovdesi, kaynak: number, statuId: number | null, kalite: KaliteDurumu, kartAcilmaz: boolean): Promise<TeslimCevabi> {
+async function bolunmusTeslim(db: Db, k: Kullanici, g: TeslimGonderGovdesi, kaynak: number, statuId: number | null, kalite: KaliteDurumu, takimhane: boolean): Promise<TeslimCevabi> {
   const parcaKimligi = (i: number) => `${g.kaynakKimligi}:${String(i + 1)}`;
   const teslimler: TeslimCevabi['teslim'][] = [];
   for (let i = 0, t = await sorgular.teslimKaynaktan(db, `kisi:${k.id}:${parcaKimligi(0)}`.slice(0, 120)); t; i += 1, t = await sorgular.teslimKaynaktan(db, `kisi:${k.id}:${parcaKimligi(i)}`.slice(0, 120))) {
@@ -1163,7 +1163,7 @@ async function bolunmusTeslim(db: Db, k: Kullanici, g: TeslimGonderGovdesi, kayn
   }
   const acilanKartlar: AcilanKart[] = [];
   for (const [i, p] of bolme.entries()) {
-    const c = await teslimGonder(db, k, { ...g, kaynakKimligi: parcaKimligi(i), partiId: p.partiId, miktar: bindenMetin(p.miktar) }, i > 0, kartAcilmaz);
+    const c = await teslimGonder(db, k, { ...g, kaynakKimligi: parcaKimligi(i), partiId: p.partiId, miktar: bindenMetin(p.miktar) }, i > 0, takimhane);
     teslimler.push(c.teslim);
     acilanKartlar.push(...(c.acilanKartlar ?? []));
   }

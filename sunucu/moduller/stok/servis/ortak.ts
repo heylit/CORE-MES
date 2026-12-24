@@ -9,7 +9,7 @@ import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirNolari, emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, teslimAdimiBul } from '../kurallar.ts';
+import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, takimYeriMi, teslimAdimiBul } from '../kurallar.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam, BelgeTablosu, HareketHam, HareketYeni } from '../sorgular.ts';
@@ -114,10 +114,12 @@ export async function hareketleriCevir(db: Db, satirlar: HareketHam[]): Promise<
     is: h.is, birim: kartlar.get(h.malzemeId)?.birim ?? null, malKabulId: h.malKabulId, malKabulNo: h.malKabulNo,
   }));
 }
-export async function aktifKonum(db: Db, id: number, alan: string) {
+// takimYeri: bileme yerleri yalnız Takımhane'nin komutuna ve sayıma açıktır (4968).
+export async function aktifKonum(db: Db, id: number, alan: string, takimYeri = false) {
   const k = await sorgular.konumBul(db, id);
   if (!k) throw dogrulama('Konum bulunamadı.', alan);
   if (!k.aktif) throw gecersiz('Konum pasif; stok yazılamaz.');
+  if (!takimYeri && takimYeriMi(k.tur)) throw gecersiz('Bu yerdeki takım yalnız Takımhane ekranından taşınır.');
   return k;
 }
 // 4684: konuma açık iş bağlanmadan önce; aynı anda pasife alınan konuma teslim, sayım farkı ya da toplama hedefi yazılmaz.

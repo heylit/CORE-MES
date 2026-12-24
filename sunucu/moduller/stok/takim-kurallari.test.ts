@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { cikisOnerisi, iadeAdediEngeli, iadeEngeli, iadeHedefTuru, teslimAlmaEngeli, type OneriSatiri } from './kurallar.ts';
+import { cikisOnerisi, iadeAdediEngeli, iadeEngeli, iadeHedefTuru, malKabulKonumuEngeli, takimTasinabilir, takimYeriMi, teslimAlmaEngeli, ACILIS_SAYIM_DISI_KONUMLAR, AYRILMIS_KONUM_TURLERI, type OneriSatiri } from './kurallar.ts';
 
 // 3613 Takımhane: kişi konumu ve iade durumu kuralları (Risk K1, K3).
 describe('takım kuralları (saf)', () => {
@@ -18,17 +18,38 @@ describe('takım kuralları (saf)', () => {
     assert.match(teslimAlmaEngeli(true, { tur: 'kisi', benimMi: true }) ?? '', /Kendi gönderdiğiniz/);
   });
 
-  test('iade durumu hedef konum türünü belirler', () => {
-    assert.equal(iadeHedefTuru('saglam'), 'raf_gozu');
-    assert.equal(iadeHedefTuru('asinmis'), 'ara_alan');
-    assert.equal(iadeHedefTuru('kirik'), 'hurda');
+  test('iadenin yerini sonuç belirler: sağlam rafa, bilenecek bileme bekleyene, hurda hurdaya', () => {
+    assert.deepEqual([iadeHedefTuru(null), iadeHedefTuru('bileme'), iadeHedefTuru('hurda')], ['raf_gozu', 'bileme_bekler', 'hurda']);
   });
 
-  test('kırık iade nedensiz olmaz, adet pozitif ve eldekinden fazla olmaz', () => {
-    assert.notEqual(iadeEngeli('kirik', null), null);
-    assert.notEqual(iadeEngeli('kirik', '  '), null);
-    assert.equal(iadeEngeli('kirik', 'Mandren çarpması'), null);
-    assert.equal(iadeEngeli('saglam', null), null);
+  test('aşınmış ve kırık iade nedensiz ya da sonuçsuz olmaz, sağlamda sonuç seçilmez', () => {
+    for (const durum of ['asinmis', 'kirik'] as const) {
+      assert.equal(iadeEngeli(durum, null, 'bileme')?.alan, 'neden');
+      assert.equal(iadeEngeli(durum, '  ', 'hurda')?.alan, 'neden');
+      assert.equal(iadeEngeli(durum, 'Çarpma', null)?.alan, 'sonuc');
+      assert.equal(iadeEngeli(durum, 'Çarpma', 'bileme'), null);
+      assert.equal(iadeEngeli(durum, 'Çarpma', 'hurda'), null);
+    }
+    assert.equal(iadeEngeli('saglam', null, null), null);
+    assert.equal(iadeEngeli('saglam', null, 'hurda')?.alan, 'sonuc');
+  });
+
+  test('hurdadan yalnız Takımhane\'nin gönderip almadığı adet ile bakiyenin küçüğü döner; öteki yerlerde serbest adet taşınır', () => {
+    assert.deepEqual([takimTasinabilir('hurda', 5, 2), takimTasinabilir('hurda', 1, 4), takimTasinabilir('hurda', 3, 0), takimTasinabilir('hurda', 3, -1)], [2, 1, 0, 0]);
+    assert.deepEqual([takimTasinabilir('bileme_bekler', 3, 0), takimTasinabilir('ara_alan', -1, 0)], [3, 0]);
+  });
+
+  test('takım yerlerine Stok, mal kabul ve açılış sayımı yazmaz; stokları kimseye ayrılmaz', () => {
+    for (const tur of ['bileme_bekler', 'bilemede'] as const) {
+      assert.equal(takimYeriMi(tur), true);
+      assert.notEqual(malKabulKonumuEngeli(tur), null);
+      assert.ok(ACILIS_SAYIM_DISI_KONUMLAR.includes(tur));
+      assert.ok((AYRILMIS_KONUM_TURLERI as readonly string[]).includes(tur));
+    }
+    assert.equal(takimYeriMi('ara_alan'), false);
+  });
+
+  test('iade adedi pozitif ve eldekinden fazla olmaz', () => {
     assert.notEqual(iadeAdediEngeli(0, 5), null);
     assert.notEqual(iadeAdediEngeli(6, 5), null);
     assert.equal(iadeAdediEngeli(5, 5), null);
