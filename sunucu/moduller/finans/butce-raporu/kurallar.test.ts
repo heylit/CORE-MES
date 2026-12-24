@@ -56,6 +56,9 @@ test('gerceklesmeRaporu: ay ve yılbaşından beri; tahmin geçen ayın gerçekl
   const gelirAsimi = (bugun: string) => kalem(gerceklesmeRaporu({ ...g, bugun }), 'gelir')!.birikimli.sinirAsildi;
   assert.deepEqual([gelirAsimi('2027-03-31'), gelirAsimi('2027-04-01'), gelirAsimi('2026-12-24'), gelirAsimi('2028-01-01')], [false, true, false, true], 'gelirin eksiği ay bitince işaretlenir');
   assert.equal(r.giderToplami.birikimli.gerceklesen, 1900 + 8000 + 30);
+  assert.deepEqual([r.giderToplami.birikimli.butce, r.giderToplami.yillikButce, r.giderToplami.baglanan], [3000 + 9000, 12_000 + 9000, 605], 'gelirin bütçesi gider toplamına girmez');
+  const yalnizBaglanan = gerceklesmeRaporu({ ...g, giderler: [] });
+  assert.deepEqual([kalem(yalnizBaglanan, null)?.baglanan, kalem(gerceklesmeRaporu({ ...g, giderler: [], baglananlar: [] }), null)], [5, undefined], 'eşlenmemiş kalemin satırı yalnız bağlananı varken de çizilir');
   assert.equal(r.giderToplami.tahmin, r.satirlar.filter((x) => x.kalem !== 'gelir').reduce((t, x) => t + x.tahmin, 0));
   // Bu ay üretim bütçesinin altında, bütçesiz eğitim gideri var: aşım öteki kalemin boşluğunda kaybolmaz.
   const e = gerceklesmeRaporu({ ...g, giderler: [...g.giderler, { birimNo: 1, kalem: 'egitim', ay: 3, kurus: 900 }] });

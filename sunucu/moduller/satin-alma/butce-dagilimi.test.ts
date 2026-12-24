@@ -165,11 +165,11 @@ describe('4947 alımın bütçe dağılımı ve gerçekleşme raporu (gerçek Po
   }
   const teslim = (satirId: number, miktar: number, gun: string) => s(
     "INSERT INTO satin_alma_teslim (siparis_satiri_id, mal_kabul_satiri_id, miktar, zaman, kisi_id) VALUES ($1, 1, $2, ($3 || 'T09:00:00Z')::timestamptz, $4)", [satirId, miktar, gun, yoneticiId]);
-  interface Belge { a?: Alim; tutar: number; tarih?: string; pb?: string; kur?: number; kategori?: string; birimNo?: number; kalem?: string; iade?: number; yon?: string; firma?: number }
+  interface Belge { a?: Alim; tutar: number; tarih?: string; pb?: string; kur?: number; kategori?: string; birimNo?: number; kalem?: string; iade?: number; yon?: string; firma?: number; tur?: string }
   const belge = async (b: Belge): Promise<number> => (await ortam!.sahip.tek<{ id: number }>(
     `INSERT INTO finans_belge (yon, tur, kategori, firma_id, belge_tarihi, vade, para_birimi, kur, tutar, kdv_orani, satin_alma_talep_id, satin_alma_teklif_id, olusturan_id, butce_birim_no, butce_kalemi, iade_belge_id)
      VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, 20, $9, $10, $11, $12, $13, $14) RETURNING id`,
-    [b.yon ?? 'gider', b.iade === undefined ? 'fatura' : 'iade', b.kategori ?? 'mal_alimi', b.firma ?? firmaA, b.tarih ?? `${YIL}-03-10`, b.pb ?? 'TRY', b.kur ?? 1, b.tutar, b.a?.talepId ?? null, b.a?.teklifId ?? null, yoneticiId, b.birimNo ?? null, b.kalem ?? null, b.iade ?? null]))!.id;
+    [b.yon ?? 'gider', b.tur ?? (b.iade === undefined ? 'fatura' : 'iade'), b.kategori ?? 'mal_alimi', b.firma ?? firmaA, b.tarih ?? `${YIL}-03-10`, b.pb ?? 'TRY', b.kur ?? 1, b.tutar, b.a?.talepId ?? null, b.a?.teklifId ?? null, yoneticiId, b.birimNo ?? null, b.kalem ?? null, b.iade ?? null]))!.id;
   const esle = (belgeId: number, satirId: number, tutar: number) => s('INSERT INTO satin_alma_fatura_eslemesi (belge_id, siparis_satiri_id, tutar, ekleyen_kisi_id) VALUES ($1, $2, $3, $4)', [belgeId, satirId, tutar, yoneticiId]);
   const belgeleri = (): Promise<SiparisliBelge[]> => ortam!.sahip.sorgu<SiparisliBelge>(
     `SELECT b.id AS "belgeId", b.satin_alma_talep_id AS "talepId", b.satin_alma_teklif_id AS "teklifId", b.tutar::text AS "kdvHaricTutar", rtrim(b.para_birimi) AS "paraBirimi", b.kur::text AS kur, b.belge_tarihi::text AS tarih
@@ -293,6 +293,39 @@ describe('4947 alımın bütçe dağılımı ve gerçekleşme raporu (gerçek Po
     assert.deepEqual(x.map((y) => [y.kalem, y.tl, y.yaklasik]), [[URETIM, 120_000, true], ['bakim_kalibrasyon', 80_000, false]]);
     await s("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [a.talepId]);
     assert.deepEqual(await baglanan(a), []);
+  });
+
+  test('bağlanan: birleşen talepte satır kaynağının birimi ve kategorisinde; masraf satırlara bölünür; sabit kur teklifin kurundan önce gelir', async () => {
+    const satirlar = async (x: Alim) => (await dagilim()).baglananlar.filter((y) => y.siparisNo === x.no).map((y) => [y.birimNo, y.kalem, y.tl]);
+    const kaynak = await alim('Deneme Ofis'), a = await alim('Deneme Üretim', null);
+    await s('UPDATE satin_alma_talep_kalemi SET kaynak_talep_id = $2, kaynak_sira = 1, kaynak_birim = $3 WHERE (talep_id, id) = (SELECT talep_id, kalem_id FROM satin_alma_siparis_satiri WHERE id = $1)', [a.satirlar[1], kaynak.talepId, 'Deneme Ofis']);
+    assert.deepEqual(await satirlar(a), [[departman.dept_a, URETIM, 10_000], [departman.dept_b, 'bakim_kalibrasyon', 2000]]);
+
+    const m = await alim('Deneme Üretim');
+    await s('UPDATE satin_alma_teklif SET diger_masraf = 12 WHERE talep_id = $1 AND id = $2', [m.talepId, m.teklifId]);
+    assert.deepEqual((await satirlar(m)).map((x) => x[2]), [11_000, 2200]);
+    const f = await belge({ a: m, tutar: 135 });
+    await esle(f, m.satirlar[0], 110);
+    const d = await dagilim();
+    assert.deepEqual([d.paylar.get(f)!.paylar.map((x) => x.kurus), d.paylar.get(f)!.belgeyeKalan, await satirlar(m)], [[11_000, 2200], 300, []]);
+
+    await s("INSERT INTO satin_alma_kur (para_birimi, sira) VALUES ('USD', 1) ON CONFLICT DO NOTHING");
+    const k = await alim('Deneme Üretim');
+    await s("UPDATE satin_alma_teklif SET para_birimi = 'USD', kur = 40 WHERE talep_id = $1 AND id = $2", [k.talepId, k.teklifId]);
+    await s("INSERT INTO satin_alma_sabit_kur (talep_id, para_birimi, kur) VALUES ($1, 'USD', 50)", [k.talepId]);
+    assert.deepEqual((await satirlar(k)).map((x) => x[2]), [500_000, 100_000]);
+    // TL eşleme sipariş kuruyla dolara çevrilir: 500 TL 10 dolardır, eşlenmemiş dolar fatura kalan 90 ve 20'ye bölünür.
+    await esle(await belge({ a: k, tutar: 500 }), k.satirlar[0], 500);
+    const g = await belge({ a: k, tutar: 55, pb: 'USD', kur: 50 });
+    assert.deepEqual((await dagilim()).paylar.get(g)!.paylar.map((x) => x.kurus), [4500, 1000]);
+  });
+
+  test('bağlanan: son fatura ve son teslim tarihi kayıt sırasından değil tarihten gelir; depoya geri alınan giriş teslim sayılmaz', async () => {
+    const a = await alim('Deneme Üretim');
+    await teslim(a.satirlar[0], 11, `${YIL}-03-12`);
+    await teslim(a.satirlar[0], -1, `${YIL}-03-25`);
+    for (const [tutar, gun] of [[40, '03-01'], [50, '03-20'], [1, '03-02']] as const) await esle(await belge({ a, tutar, tarih: `${YIL}-${gun}` }), a.satirlar[0], tutar);
+    assert.deepEqual(await baglanan(a), [['bakim_kalibrasyon', 2000, 'acik']]);
   });
 
   test('rapor: bütçe, gerçekleşen ve bağlanan aynı birim ve kalemde; iade düşer, bütçe dışı gider ve taslak yıl girmez', async () => {
@@ -438,6 +471,70 @@ describe('4947 alımın bütçe dağılımı ve gerçekleşme raporu (gerçek Po
     const mayis = tamam<ButceRaporuCevabi>(await istek(c.mudur, 'GET', `/finans/butce-raporu?yil=${YIL}&ay=5&birim=${kendi}`));
     assert.deepEqual([mayis.satirlar.find((x) => x.kalem === 'egitim')!.sapmaNotu!.ay, mayis.nedenBekleyen.length], [4, 1], 'önceki ayın notu görünür, bu ay neden bekler');
     for (const komut of ["UPDATE finans_butce_sapma_notu SET neden = 'ORN başka'", 'DELETE FROM finans_butce_sapma_notu', 'TRUNCATE finans_butce_sapma_notu']) await assert.rejects(s(komut), /ekleme|değiş/i, komut);
+  });
+
+  test('rapor: bağlananın notları birimine ve değerine göre yazar; eski faturasız teslim bağlanana girmez', async (t) => {
+    // Teslimi bitmiş siparişin bağlananı içinde bulunulan yılındır: rapor, bütçesi onaylı yılın içinden okunur.
+    const rapor = async (birim: string) => {
+      t.mock.timers.enable({ apis: ['Date'], now: Date.parse(`${BUGUN}T09:00:00Z`) });
+      try { return tamam<ButceRaporuCevabi>(await istek(c.muhasebe, 'GET', `/finans/butce-raporu?yil=${YIL}&ay=4&birim=${birim}`)); } finally { t.mock.timers.reset(); }
+    };
+    const a = String(departman.dept_a), b = String(departman.dept_b);
+    const satiri = async (birim: string) => {
+      const r = await rapor(birim), n = r.notlar!;
+      return [r.giderToplami!.baglanan, n.faturasiBaglanmamis.adet, n.faturasiBaglanmamis.tutar, n.faturasiEksik.adet, n.faturasiEksik.tutar, n.yaklasik, n.sonrakiYil.adet].map(Number);
+    };
+    const oku = async () => [await satiri(a), await satiri(b)];
+    const once = await oku();
+    const eski = await alim('Deneme Ofis'), eksik = await alim('Deneme Ofis'), dovizli = await alim('Deneme Ofis'), sonraki = await alim('Deneme Ofis');
+    await s('UPDATE satin_alma_siparis SET beklenen_teslim = $2 WHERE talep_id = $1', [sonraki.talepId, `${YIL + 1}-01-05`]);
+    await teslim(eski.satirlar[0], 10, `${YIL}-01-05`);
+    await teslim(eksik.satirlar[0], 10, `${YIL}-06-01`);
+    await esle(await belge({ a: eksik, tutar: 40, tarih: `${YIL}-06-02` }), eksik.satirlar[0], 40);
+    await s("INSERT INTO satin_alma_kur (para_birimi, sira) VALUES ('USD', 1) ON CONFLICT DO NOTHING");
+    await s("UPDATE satin_alma_teklif SET para_birimi = 'USD', kur = 40 WHERE talep_id = $1", [dovizli.talepId]);
+    await esle(await belge({ a: dovizli, tutar: 400 }), dovizli.satirlar[0], 400);
+    const fark = (await oku()).map((x, i) => x.map((v, k) => Math.round((v - once[i]![k]!) * 100) / 100));
+    // Bağlanan: eski siparişin 20'si, eksiğin 60 + 20'si, dövizlinin 90 x 40 + 20 x 40'ı; eskinin faturasız 100'ü girmez.
+    assert.deepEqual(fark, [[0, 0, 0, 0, 0, 0, 0], [20 + 80 + 4400, 1, 100, 1, 60, 1, 2]]);
+
+    const birimsiz = async () => Promise.all(['hepsi', 'genel', b].map(async (x) => tamam<ButceRaporuCevabi>(await istek(c.muhasebe, 'GET', `/finans/butce-raporu?yil=${YIL}&ay=4&birim=${x}`)).notlar!.eslenmemisBirim));
+    const birimsizOnce = await birimsiz();
+    await s("INSERT INTO satin_alma_birim (ad, yillik_butce, sira) VALUES ('Deneme Departmansız', 0, 9)");
+    assert.deepEqual([birimsizOnce, await birimsiz()], [[0, 0, 0], [1, 1, 0]]);
+    await s("DELETE FROM satin_alma_birim WHERE ad = 'Deneme Departmansız'");
+  });
+
+  test('rapor: yılın yürürlükteki belgeleri girer; iade asıl belgenin birimine yazılır, gelir yalnız satıştır', async () => {
+    const oku = async (birim: string) => {
+      const r = tamam<ButceRaporuCevabi>(await istek(c.muhasebe, 'GET', `/finans/butce-raporu?yil=${YIL}&ay=12&birim=${birim}`));
+      const g = r.satirlar.find((x) => x.kalem === 'gelir');
+      return [r.giderToplami!.birikimli.gerceklesen, g?.birikimli.gerceklesen ?? '0', r.notlar!.siparisiBagsiz.adet, r.notlar!.siparistenDagitilan, r.giderToplami!.baglanan].map(Number);
+    };
+    const b = String(departman.dept_b), once = [await oku('hepsi'), await oku(b)];
+    const birimNo = departman.dept_b!, kalem = 'yatirim', kategori = 'diger_gider';
+    const iptalEt = (id: number) => s("UPDATE finans_belge SET durum = 'iptal', iptal_nedeni = 'Deneme', iptal_eden_id = $2, iptal_zamani = now() WHERE id = $1", [id, yoneticiId]);
+    const asil = await belge({ tutar: 1000, birimNo, kalem, kategori, tarih: `${YIL}-12-31` });
+    await belge({ yon: 'gelir', kategori: 'alis_iadesi', tutar: 300, iade: asil, tarih: `${YIL}-12-31` });
+    await belge({ tutar: 5000, birimNo, kalem, kategori, tarih: `${YIL - 1}-12-31` });
+    await belge({ tutar: 6000, birimNo, kalem, kategori, tarih: `${YIL + 1}-01-01` });
+    await iptalEt(await belge({ tutar: 7000, birimNo, kalem, kategori }));
+    await belge({ tutar: 8000, birimNo, kalem, kategori, tur: 'acilis' });
+    const satis = await belge({ yon: 'gelir', kategori: 'urun_satisi', tutar: 900 });
+    await belge({ yon: 'gider', kategori: 'satis_iadesi', tutar: 100, iade: satis });
+    await belge({ yon: 'gelir', kategori: 'diger_gelir', tutar: 4000 });
+    const fark = (x: number[], y: number[]) => y.map((v, i) => Math.round((v - x[i]!) * 100) / 100);
+    assert.deepEqual([fark(once[0]!, await oku('hepsi')), fark(once[1]!, await oku(b))], [[700, 800, 0, 0, 0], [700, 0, 0, 0, 0]]);
+    // Açık siparişi olan firmanın mal alımı: siparişine bağlı fatura ve iade "bağlanmamış" sayılmaz.
+    const a = await alim('Deneme Ofis');
+    await s('UPDATE satin_alma_siparis SET beklenen_teslim = $2 WHERE talep_id = $1', [a.talepId, `${YIL}-04-20`]);
+    const bagsizOnce = (await oku('hepsi'))[2]!;
+    await belge({ a, tutar: 10, tarih: `${YIL}-12-01` });
+    await belge({ yon: 'gelir', kategori: 'alis_iadesi', tutar: 5, iade: await belge({ tutar: 20 }) });
+    const sonra = await oku('hepsi');
+    assert.equal(sonra[2]! - bagsizOnce, 1);
+    await iptalEt(await belge({ a, tutar: 50, tarih: `${YIL}-12-01` }));
+    assert.deepEqual(await oku('hepsi'), sonra, 'iptal fatura bağlananı düşürmez');
   });
 
   test('alım onayı kararın yılındaki onaylı bütçeyi okur: birimi eşli talepte yıl bütçesi, eşsiz birimde boş', async () => {
