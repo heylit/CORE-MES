@@ -110,3 +110,5 @@ export function gorevlerimCsvSatiri(g: Gorev & { projeKod: string | null }): str
     g.ad, g.projeKod ?? 'Toplantı', atamaMetni(g.sorumluAd, g.yapanRolAd), atamaMetni(g.kontrolKisiAd, g.kontrolRolAd, ''), g.planBitis, String(g.ilerleme), gorevDurumMetni(g),
   ];
 }
+// Projesiz görev ya toplantı aksiyonundan ya da PFMEA aksiyonundan açılır.
+export const projesizKaynak = (g: Pick<Gorev, 'pfmeaMalzemeNo'>): string => (g.pfmeaMalzemeNo === null ? 'Toplantı' : 'PFMEA');
