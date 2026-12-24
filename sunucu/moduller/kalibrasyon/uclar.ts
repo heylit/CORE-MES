@@ -5,7 +5,7 @@ import {
 } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import {
   aletAyrintisi, aletDuzenle, aletOlustur, aletOzeti, aletiSil, aletleriListele, kalibrasyonKaydet, kayitIptalEt, kullanimDisiBirak, turDuzenle,
-  turOlustur, turleriListele,
+  turOlustur, turleriListele, yenidenKullanimaAl,
 } from './servis.ts';
 
 // Sayfası olan rol okur; `kalibrasyon.oku` sayfasız okuma için ayrı verilebilir (ADR 0007 madde 5).
@@ -91,6 +91,14 @@ export const uclar = [
     govde: kullanimDisiGovdesi,
     cevap: aletAyrintiCevabi,
     isle: ({ db, parametre, govde }) => kullanimDisiBirak(db, parametre.id, govde.neden),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/olcu-aletleri/:id/yeniden-kullanima-al',
+    yetki: 'kalibrasyon.yaz',
+    parametre: idParametresi,
+    cevap: aletAyrintiCevabi,
+    isle: ({ db, parametre }) => yenidenKullanimaAl(db, parametre.id),
   }),
   uc({
     yontem: 'GET',

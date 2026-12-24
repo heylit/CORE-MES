@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useHataOdagi, type FormDurumu } from '../veri/form.ts';
+import { useAyrilmaUyarisi } from '../rota/ayrilma-uyarisi.tsx';
 import { Dugme } from './Dugme.tsx';
 import { OnayPenceresi } from './OnayPenceresi.tsx';
 import { Pencere } from './Pencere.tsx';
@@ -40,6 +41,7 @@ export function FormPenceresi<D extends object>({
   }, [acik]);
 
   const degisti = kirli ?? (acilis !== null && !ayni(acilis, form.degerler));
+  useAyrilmaUyarisi(baslik, acik && degisti);
   const kapatmayiIste = () => {
     if (form.gonderiliyor) return;
     if (degisti) soruyorYaz(true);

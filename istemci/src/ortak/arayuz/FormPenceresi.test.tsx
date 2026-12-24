@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI, type HataGovdesi } from '#paylasilan/hata.ts';
+import { kirliAdlar } from '../rota/ayrilma-uyarisi.tsx';
 import { ApiHatasi } from '../veri/api.ts';
 import { useForm } from '../veri/form.ts';
 import { Girdi } from './Alan.tsx';
@@ -47,7 +48,9 @@ describe('FormPenceresi', () => {
   it('kaydedilmemiş değişiklik varken kapatmadan önce sorar; vazgeçilirse form kalır, onaylanırsa kapanır', () => {
     const kapat = vi.fn();
     render(<Sonda kaydet={vi.fn()} kapat={kapat} />);
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.change(ad(), { target: { value: 'Elektrik' } });
+    expect(kirliAdlar()).toEqual(['Gider']);
     fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
     expect(kapat).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' })).toBeTruthy();

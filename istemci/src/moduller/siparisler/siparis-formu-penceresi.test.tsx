@@ -8,6 +8,7 @@ import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { SiparisAyrintisi, SiparisFormuMetniCevabi, TeklifFormuCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import type * as PdfModulu from '../../ortak/pdf/index.ts';
+import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { SiparisFormuPenceresi } from './SiparisFormuPenceresi.tsx';
 import { kayittanKagit } from './pdf-sutunu.tsx';
 import { siparisPdf } from './siparis-pdf.ts';
@@ -106,8 +107,10 @@ describe('Sipariş formu penceresi (4516 M2)', () => {
     expect((kaydet as HTMLButtonElement).disabled).toBe(true);
     expect(within(pencere).queryByLabelText(/^Form başlığı/)).toBeNull();
     fireEvent.click(await within(pencere).findByRole('button', { name: 'Formu düzenle' }));
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.change(await within(pencere).findByLabelText(/^Form başlığı/), { target: { value: 'Özel sipariş onayı' } });
     expect(within(pencere).getByText('Kaydedilmedi')).toBeTruthy();
+    expect(kirliAdlar()).toEqual(['Sipariş formu']);
     expect(within(within(pencere).getByRole('document', { name: ONIZLEME })).getByText('ÖZEL SİPARİŞ ONAYI')).toBeTruthy();
     // Alan çipleri siparişin alanlarıdır; teklif no ve geçerlilik yoktur.
     const cipler = within(within(pencere).getByRole('group', { name: 'Alan ekle' })).getAllByRole('button').map((b) => b.textContent);
@@ -118,6 +121,7 @@ describe('Sipariş formu penceresi (4516 M2)', () => {
       yol: '/siparisler/5/form-metni-kaydet', govde: { surum: 3, metin: { dil: 'tr', icerik: { ...ICERIK, baslik: 'Özel sipariş onayı' } } },
     });
     expect(await within(pencere).findByText('Bu siparişe özel metin kayıtlı')).toBeTruthy();
+    expect(kirliAdlar()).toEqual([]);
   });
 
   it('iptal edilen siparişte düzenleme yok, not yazılı; kayıtlı metinle basılır', async () => {

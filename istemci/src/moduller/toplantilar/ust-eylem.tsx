@@ -1,11 +1,8 @@
-import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import type { UstEylem, UstEylemOzellikleri } from '../../ortak/rota/ust-eylemler.ts';
+import { useHesaptanSayfayaGit, type UstEylem, type UstEylemOzellikleri } from '../../ortak/rota/ust-eylemler.ts';
 
 // Hesap menüsündeki madde Toplantılarım ekranını (Profilim altı, sayfa.profil her roldedir) açar; çubukta düğme yoktur (yer 'hesap').
 function ToplantilarimMaddesi({ acmaIstegi = 0 }: UstEylemOzellikleri) {
-  const git = useNavigate();
-  useEffect(() => { if (acmaIstegi > 0) void git('/profil/toplantilarim'); }, [acmaIstegi, git]);
+  useHesaptanSayfayaGit('/profil/toplantilarim', acmaIstegi);
   return null;
 }
 

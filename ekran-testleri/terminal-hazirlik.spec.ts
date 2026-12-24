@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, panelKapali, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 2079-1 b ve 3338-4 a: terminalde planlama hazırlık matrisi liste olarak durmaz; işi durduran eksik maddeler tek uyarı satırıdır,
@@ -56,6 +56,7 @@ test.describe('terminal talimat sekmesi uzun listede', () => {
     await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
     await page.route('**/api/adimli-emirler/9901/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
     await page.route('**/api/uretim-emirleri/9901', (r) => r.fulfill({ json: { adimlar: uzun } }));
+    await panelKapali(page);
     await ac('/uretim-terminali');
     const sekmeler = page.getByRole('tablist', { name: 'İş ayrıntısı' });
     const tl = sekmeler.getByRole('tab', { name: /^Talimatlar/ });

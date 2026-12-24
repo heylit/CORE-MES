@@ -616,19 +616,6 @@ export async function calisirMakineIdleri(db: Db, istasyonId: number): Promise<n
   return satirlar.map((s) => s.id);
 }
 
-// Kullanımdaki makineler; durum satırı olmayan makine çalışır sayılır (calisirMakineIdleri ile aynı kural).
-export async function makineSayilari(db: Db): Promise<{ toplam: number; calisir: number; ariza: number; bakim: number }> {
-  const satir = await db.tek<{ toplam: number; calisir: number; ariza: number; bakim: number }>(
-    `SELECT count(*)::int AS toplam,
-            count(*) FILTER (WHERE d.durum = 'calisir')::int AS calisir,
-            count(*) FILTER (WHERE d.durum = 'ariza')::int AS ariza,
-            count(*) FILTER (WHERE d.durum = 'bakim')::int AS bakim
-       FROM makine m LEFT JOIN istasyonlar_makine_durumu d ON d.makine_id = m.id
-      WHERE m.aktif`,
-  );
-  return satir ?? { toplam: 0, calisir: 0, ariza: 0, bakim: 0 };
-}
-
 // Geçerlilik bitişi boşsa süresizdir; bitiş günü dahil geçerlidir ($2: tesis günü).
 const GECERLI_YETKINLIK = '(y.gecerlilik_bitis IS NULL OR y.gecerlilik_bitis >= $2::date)';
 

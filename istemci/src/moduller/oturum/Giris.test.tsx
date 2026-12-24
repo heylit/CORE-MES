@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { GirisCevabi, OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
+import { OTURUM_BITTI } from '../../ortak/veri/api.ts';
+import { oturumKapandiMi, useCikis, useOturum } from '../../ortak/veri/oturum.ts';
 import { Giris, MODULLER, SLOGAN } from './Giris.tsx';
 
 const OPERATOR: Kullanici = { id: 7, ad: 'Deneme Operatör', islemler: ['sayfa.kuyruk'] };
@@ -124,6 +126,59 @@ describe('Giris', () => {
     kur();
     fireEvent.click(screen.getByRole('button', { name: 'Parola ile gir' }));
     expect(screen.queryByRole('button', { name: /^Tuş takımını/ })).toBeNull();
+  });
+
+  it('4970 OTR-1: bos formda her uyari kendi alaninin altinda, istek gitmez; yazilan alanin uyarisi kalkar', async () => {
+    const cagrilar = sunucuKur();
+    kur();
+    fireEvent.click(screen.getByRole('button', { name: 'Parola ile gir' }));
+    fireEvent.click(girisDugmesi());
+    const uyari = (etiket: RegExp) => document.getElementById(screen.getByLabelText(etiket).getAttribute('aria-describedby') ?? '')?.textContent ?? null;
+    expect(uyari(/Kullanıcı adı/)).toContain('Kullanıcı adınızı yazın.');
+    expect(uyari(/^Parola/)).toContain('Parolanızı yazın.');
+    kullaniciAdiYaz();
+    expect(screen.queryByText('Kullanıcı adınızı yazın.')).toBeNull();
+    expect(screen.getByText('Parolanızı yazın.')).toBeTruthy();
+    expect(cagrilar).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'PIN ile gir' }));
+    fireEvent.change(screen.getByLabelText(/Kullanıcı adı/), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(/^PIN/), { target: { value: '730514' } });
+    expect(screen.queryByText('Kullanıcı adınızı yazın.')).toBeNull();
+    fireEvent.click(girisDugmesi());
+    expect(await screen.findByText('Kullanıcı adınızı yazın.')).toBeTruthy();
+    expect(cagrilar).toEqual([]);
+  });
+
+  it('4970 OTR-2: oturumu kapanan kisi nedenini gorur; ilk acilista ve yeni giristen sonra yazi yok', async () => {
+    let acik = true;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => new Response(JSON.stringify(
+      adres.endsWith('/oturum') ? { kullanici: acik ? OPERATOR : null } : { kullanici: OPERATOR },
+    ), { status: 200 })));
+    function Kabuk() {
+      const o = useOturum();
+      const cikis = useCikis();
+      if (o.isPending) return null;
+      return o.data ? <><p>Kabuk açık</p><button type="button" onClick={() => { cikis.mutate(); }}>Çık</button></> : <Giris />;
+    }
+    const YAZI = 'Oturumunuz kapatıldı, yeniden girin.';
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    acik = false;
+    render(<QueryClientProvider client={istemci}><Kabuk /></QueryClientProvider>);
+    await screen.findByRole('button', { name: 'Giriş yap' });
+    expect(screen.queryByText(YAZI)).toBeNull();
+    istemci.setQueryData(anahtarlar.oturum, OPERATOR);
+    await screen.findByText('Kabuk açık');
+    window.dispatchEvent(new CustomEvent(OTURUM_BITTI));
+    expect(await screen.findByText(YAZI)).toBeTruthy();
+    kullaniciAdiYaz();
+    fireEvent.change(screen.getByLabelText(/^PIN/), { target: { value: '730514' } });
+    fireEvent.click(girisDugmesi());
+    await screen.findByText('Kabuk açık');
+    expect(oturumKapandiMi()).toBe(false);
+    // Kendi isteğiyle çıkana yazılmaz.
+    fireEvent.click(screen.getByRole('button', { name: 'Çık' }));
+    await screen.findByRole('button', { name: 'Giriş yap' });
+    expect(screen.queryByText(YAZI)).toBeNull();
   });
 
   it('klavyeden rakam disi karakter PIN alanina girmez', () => {

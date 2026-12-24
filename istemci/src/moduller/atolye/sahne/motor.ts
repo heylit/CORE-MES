@@ -17,6 +17,8 @@ import { DIS, GECIS_TURU_ADI, acikliklar, bolumYolu, disYolu, distaSerbestMi, ge
 import type { Aciklik, GecisliBolum, Kapi } from '../gecis.ts';
 import { govdeGorunumu, hazirMakineModeli, hucreAnahtari, sahneModelTurleri, sayi } from '../kurallar.ts';
 import type { IstasyonCanli, ParcaModeli, RafYuku } from '../kurallar.ts';
+import { etiketKalir, etiketOnceligi, etiketYeri, iceriCek, istasyonKumeleri, kumeEtiketi, kumeSirala } from '../etiket-kumeleri.ts';
+import type { Dikdortgen as EtiketAlani, KumeEtiketi } from '../etiket-kumeleri.ts';
 import { modelDizisi, modelHareketleri, modelSahnesi, modelYerlestir, parcaOnizlemesi, vekilMi } from './model.ts';
 import type { ModelDizisi, ModelYerlesimi } from './model.ts';
 import { alanKutusu, duvarParcasi as duvarOlcusu, icindeMi, kapiKonumu, katilar, sahneNesneleri, odaParcalari, parcayaUzaklik, rafKutusu } from './geometri.ts';
@@ -182,9 +184,16 @@ interface Etiket {
   boyut: { g: number; y: number } | null;
   kisaBoyut?: { g: number; y: number } | null;
   kisa?: boolean;
+  // Seçim olmasaydı kısa biçimde mi yazılırdı; kümeleme bununla yapılır, seçmek grupları değiştirmez.
+  uzakta?: boolean;
   // Son tam yerleşimde çakıştığı için gizlendi; kamera oynarken bu karar korunur.
   carpisti?: boolean;
 }
+
+interface EtiketKumesi { uyeler: readonly Etiket[]; etiket: KumeEtiketi; boyut: { g: number; y: number } }
+
+// Tezgâhı gösteren etiketler: istasyon ya da yerleştirilmiş makinesi.
+const nesneMi = (tur: string): boolean => tur === 'istasyon' || tur === 'makine';
 
 const GOZ_YUKSEKLIGI = 1.65;
 const GOVDE_YARICAPI = 0.3;
@@ -195,8 +204,8 @@ const YURUYUS_GORUSU = 62;
 const ODAK_GORUSU = 14;
 const YURUYUS_ETIKET_UZAKLIGI = 14;
 // Yazı kalabalığı: kameradan bu uzaklıktan (metre) sonra istasyon ve raf etiketi kısalır (yalnız kod), raf etiketi
-// daha ötede hiç gösterilmez; üst üste binen düşük öncelikli etiket gizlenir (seçili ve bölüm adı önce kaydırılır;
-// bölüm adı yine çakışırsa o da gizlenir).
+// daha ötede hiç gösterilmez. Üst üste binen istasyon etiketleri tek etikette birleşir (etiket-kumeleri.ts); raf ve geçiş etiketi
+// gizlenir; bölüm adı önce kaydırılır, yine çakışırsa o da gizlenir.
 const ETIKET_KISA_UZAKLIGI = 32;
 const ETIKET_RAF_UZAKLIGI = 55;
 const ANDON_DURUMLARI = ['calisiyor', 'durakli', 'durdu'] as const;
@@ -346,6 +355,8 @@ export class SahneMotoru {
   private istasyonlar = new Map<string, IstasyonNesnesi>();
   private secimKutulari: Mesh[] = [];
   private etiketler: Etiket[] = [];
+  // Üst üste binen istasyon etiketlerinin birleşik etiketleri; anahtar, üye anahtarlarının sıralı listesidir.
+  private kumeler = new Map<string, EtiketKumesi>();
   private bolumler: BolumNesnesi[] = [];
   private kurulacak: BolumYerlesimi[] = [];
   // Bölümlerin geçişleri ve aralarındaki kapılar (fabrika metresi); duvar açıklıkları, yürüyüş ve rota buradan.
@@ -642,6 +653,7 @@ export class SahneMotoru {
     this.temizle(this.yapi, true);
     this.etiketKatmani.replaceChildren();
     this.etiketler = [];
+    this.kumeler.clear();
     this.istasyonlar.clear();
     // Raf yükleri (gözlerdeki kutular ve parça modeli dizileri) aynı raf, aynı ölçü ve aynı yükle yeniden kurulmaz.
     this.eskiYukler.clear();
@@ -1216,7 +1228,7 @@ export class SahneMotoru {
     for (const e of this.etiketler) {
       const n = this.istasyonlar.get(e.anahtar);
       if (!n) continue;
-      e.el.dataset.durum = n.canli.durum;
+      if (e.el.dataset.durum !== n.canli.durum) { e.el.dataset.durum = n.canli.durum; this.etiketlerKirli = true; }
       const metin = n.canli.durum === 'calisiyor' && n.canli.sayac ? n.canli.sayac : n.canli.metin;
       if (e.ek && e.ek.textContent !== metin) { e.ek.textContent = metin; e.boyut = null; e.kisaBoyut = null; this.etiketlerKirli = true; }
     }
@@ -1527,6 +1539,7 @@ export class SahneMotoru {
     this.rotaGrubu.visible = !gizli;
     this.yuruyusIzi.visible = !gizli;
     for (const e of this.etiketler) e.el.classList.toggle('tc-atolye-etiket-odakta', gizli);
+    for (const k of this.kumeler.values()) k.etiket.el.classList.toggle('tc-atolye-etiket-odakta', gizli);
   }
 
   private odakKapat(): void {
@@ -1953,7 +1966,11 @@ export class SahneMotoru {
     });
     // Haritaya (sahne, araç çubuğu, liste) dokunulunca klavye etkinleşir, haritanın dışına dokunulunca bırakılır.
     const kok = this.kap.closest('.tc-atolye') ?? this.kap.parentElement ?? this.kap;
-    const belgeDokunus = (o: PointerEvent) => { this.sahneEtkin = kok.contains(o.target as Node); };
+    const belgeDokunus = (o: PointerEvent) => {
+      this.sahneEtkin = kok.contains(o.target as Node);
+      // Açık küme listesi dışına dokununca kapanır.
+      for (const k of this.kumeler.values()) if (!k.etiket.el.contains(o.target as Node)) k.etiket.kapat();
+    };
     document.addEventListener('pointerdown', belgeDokunus, true);
     this.olaySokuculer.push(() => document.removeEventListener('pointerdown', belgeDokunus, true));
     // Yazı tipi geç yüklenince etiketler genişler: ölçüler baştan alınır, yoksa eski dar ölçüyle üst üste binerler.
@@ -2364,7 +2381,7 @@ export class SahneMotoru {
 
   private readonly geciciMatris = new Matrix4();
   private readonly gecici = new Vector3();
-  // Etiketler ekrana izdüşürülür; çakışan etiket yukarı kaydırılır (seçili, sonra istasyon önceliklidir).
+  // Etiketler ekrana izdüşürülür; binişen istasyon etiketleri birleşir, kalan çakışmada etiket yukarı kaydırılır.
   private etiketleriYerlestir(): void {
     this.kamera.updateMatrixWorld();
     const imza = this.geciciMatris.multiplyMatrices(this.kamera.projectionMatrix, this.kamera.matrixWorldInverse);
@@ -2404,41 +2421,76 @@ export class SahneMotoru {
       const kapali = !this.etiketAcik && !secili && tur !== 'bolum';
       const gorunur = !uzak && !kapali && this.gecici.z < 1 && Math.abs(this.gecici.x) < 1.1 && Math.abs(this.gecici.y) < 1.1;
       if (!gorunur) { e.el.classList.add('tc-atolye-etiket-gizli'); continue; }
-      const kisa = !secili && (tur === 'istasyon' || tur === 'raf') && uzaklik > ETIKET_KISA_UZAKLIGI;
+      const uzakta = (nesneMi(tur) || tur === 'raf') && uzaklik > ETIKET_KISA_UZAKLIGI;
+      const kisa = !secili && uzakta;
+      e.uzakta = uzakta;
       if (e.kisa !== kisa) { e.el.classList.toggle('tc-atolye-etiket-kisa', kisa); e.kisa = kisa; }
-      const oncelik = secili ? 0 : tur === 'bolum' ? 1 : tur === 'istasyon' ? 2 : tur === 'gecis' ? 3 : 4;
-      yerlesecek.push({ e, x: ((this.gecici.x + 1) / 2) * en, y: ((1 - this.gecici.y) / 2) * boy, oncelik });
+      yerlesecek.push({ e, x: ((this.gecici.x + 1) / 2) * en, y: ((1 - this.gecici.y) / 2) * boy, oncelik: etiketOnceligi(tur, secili) });
     }
     // Ölçü görünür hâlde okunur (gizli etiketin genişliği yine doğrudur: görünürlük gizli, yerleşim var).
     // Sıfır ölçü saklanmaz: katman gizliyken (başka sekme) ölçülen etiket sonra hiçbir şeyle çakışmıyor sayılırdı.
     for (const y of yerlesecek) {
       const olc = () => ({ g: y.e.el.offsetWidth, y: y.e.el.offsetHeight });
       if (y.e.kisa) { if (!y.e.kisaBoyut?.g) y.e.kisaBoyut = olc(); } else if (!y.e.boyut?.g) y.e.boyut = olc();
+      // Kümenin genişliği üyelerin kısa biçiminden hesaplanır; yakında ya da seçiliyken de gerekir.
+      if (!y.e.kisa && !y.e.kisaBoyut?.g && nesneMi(y.e.anahtar.slice(0, y.e.anahtar.indexOf(':')))) {
+        y.e.el.classList.add('tc-atolye-etiket-kisa');
+        y.e.kisaBoyut = olc();
+        y.e.el.classList.remove('tc-atolye-etiket-kisa');
+      }
     }
     yerlesecek.sort((a, b) => a.oncelik - b.oncelik || b.y - a.y);
-    const dolu: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    // Kamera oynarken kümeler değişmez, yalnız ilk görünen üyeyle taşınır.
+    if (!hareketli) this.kumeleriKur(yerlesecek.filter((y) => nesneMi(y.e.anahtar.slice(0, y.e.anahtar.indexOf(':')))));
+    const kumesi = new Map([...this.kumeler.values()].flatMap((k) => k.uyeler.map((u) => [u, k] as const)));
+    const cizilen = new Set<EtiketKumesi>();
+    const dolu: EtiketAlani[] = [];
     for (const y of yerlesecek) {
-      const { g, y: h } = (y.e.kisa ? y.e.kisaBoyut : y.e.boyut) ?? { g: 0, y: 0 };
-      let alt = y.y;
-      const carpan = (a: number) => dolu.find((k) => y.x - g / 2 < k.x1 && y.x + g / 2 > k.x0 && a - h < k.y1 && a > k.y0);
-      // Seçili öğe ve bölüm adı çakışınca yukarı kayar; öbürleri üst üste yığılmaz, gizlenir (yaklaşınca açılır).
-      // Seçili öğe kayamasa da gösterilir.
-      // Kamera oynarken son tam kararın gizlediği etiket gizli kalır, gösterdiği görünür kalır.
-      if (hareketli && y.e.carpisti && y.oncelik > 0) { y.e.el.classList.add('tc-atolye-etiket-gizli'); continue; }
-      let carp = carpan(alt);
-      for (let tur = 0; carp && y.oncelik <= 1 && tur < 4; tur++) {
-        alt = carp.y0 - 2;
-        carp = carpan(alt);
+      const kume = kumesi.get(y.e);
+      if (kume) {
+        y.e.el.classList.add('tc-atolye-etiket-gizli');
+        if (cizilen.has(kume)) continue;
+        cizilen.add(kume);
       }
-      // Bölüm adı dört kez kaydırılınca da çakışıyorsa gizlenir (seçili öğe her zaman kalır).
-      if (!hareketli) y.e.carpisti = Boolean(carp && y.oncelik > 0);
-      if (carp && y.oncelik > 0 && !hareketli) { y.e.el.classList.add('tc-atolye-etiket-gizli'); continue; }
-      y.e.el.classList.remove('tc-atolye-etiket-gizli');
-      dolu.push({ x0: y.x - g / 2, x1: y.x + g / 2, y0: alt - h, y1: alt });
+      const el = kume?.etiket.el ?? y.e.el;
+      const { g, y: h } = kume?.boyut ?? (y.e.kisa ? y.e.kisaBoyut : y.e.boyut) ?? { g: 0, y: 0 };
+      const acik = kume?.etiket.acik() === true;
+      const x = kume ? iceriCek(y.x, g, en) : y.x;
+      // Kamera oynarken son tam kararın gizlediği etiket gizli kalır, gösterdiği görünür kalır.
+      if (hareketli && y.e.carpisti && !etiketKalir(y.oncelik)) { y.e.el.classList.add('tc-atolye-etiket-gizli'); continue; }
+      const { alt, gizle } = etiketYeri({ x, y: acik ? Math.max(y.y, h) : y.y, g, h }, dolu, y.oncelik, acik);
+      if (!hareketli) y.e.carpisti = gizle;
+      if (gizle && !hareketli) { y.e.el.classList.add('tc-atolye-etiket-gizli'); continue; }
+      el.classList.remove('tc-atolye-etiket-gizli');
+      dolu.push({ x0: x - g / 2, x1: x + g / 2, y0: alt - h, y1: alt });
       // Konum CSS değişkeniyle verilir; satır içi stil yazılmaz, sınıf yerleştirir.
-      y.e.el.style.setProperty('--x', `${y.x.toFixed(1)}px`);
-      y.e.el.style.setProperty('--y', `${alt.toFixed(1)}px`);
+      el.style.setProperty('--x', `${x.toFixed(1)}px`);
+      el.style.setProperty('--y', `${alt.toFixed(1)}px`);
     }
+    for (const k of this.kumeler.values()) if (!cizilen.has(k)) k.etiket.el.classList.add('tc-atolye-etiket-gizli');
+  }
+
+  // Ekranda birbirine binen istasyon ve makine etiketleri tek etikette toplanır. Aynı üyeli küme (açık listesi, odağı) korunur.
+  // Gruplar seçimden bağımsızdır: seçili istasyonun uzun etiketi ve öne alınması hesaba girmez.
+  private kumeleriKur(yerlesecek: readonly { e: Etiket; x: number; y: number }[]): void {
+    const eski = this.kumeler;
+    this.kumeler = new Map();
+    const gruplar = istasyonKumeleri(yerlesecek.map(({ e, x, y }) => ({
+      e, anahtar: e.anahtar, x, y, uzakta: e.uzakta === true, uzun: e.boyut, kisa: e.kisaBoyut ?? null,
+    })), this.boyut.en);
+    for (const grup of gruplar) {
+      if (grup.length < 2) continue;
+      const imza = grup.map((u) => u.e.anahtar).sort().join('|');
+      const etiket = eski.get(imza)?.etiket
+        ?? kumeEtiketi({ sec: (a) => this.dokunus(a), degisti: () => { this.etiketlerKirli = true; this.kirli = true; } });
+      if (!etiket.el.isConnected) this.etiketKatmani.appendChild(etiket.el);
+      etiket.yaz(kumeSirala(grup.map(({ e }) => {
+        const n = this.istasyonlar.get(e.anahtar);
+        return { anahtar: e.anahtar, kod: n?.kod ?? '', durum: n?.canli.durum ?? BEKLIYOR.durum, metin: e.ek?.textContent ?? '' };
+      }), this.secili), this.secili);
+      this.kumeler.set(imza, { uyeler: grup.map((u) => u.e), etiket, boyut: { g: etiket.el.offsetWidth, y: etiket.el.offsetHeight } });
+    }
+    for (const [imza, k] of eski) if (!this.kumeler.has(imza)) k.etiket.el.remove();
   }
 
   yokEt(): void {

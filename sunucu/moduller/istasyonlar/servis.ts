@@ -20,6 +20,7 @@ import {
   AKTIF_ISTASYONU_VAR, KULLANIMDA_ILETISI, PASIF_IS_MERKEZI, PASIF_ISTASYON, YUZDE_TAVANI_SENT, pasifeAliniyorMu, ustDenetlenirMi, arizayaGectiMi, atamaReddi, ekipCakismasi, gecerliAtamalar, gecmisTarihliMi, gunBicimi, kalanYuk, eksikKayitIslemi, kendiKisitiniYazabilirMi, kisiteEklenemeyenler, kisitiOkuyabilirMi,
   atamaYetkinlikReddi, ayarListesi, gozetimleCalisirMi, ayarYetkinligiReddi, gelenAlanlar, topluSirasi, sablonPlani, istasyonuKalkanMakineler, kisiBasinaDegisiklik, makineYetkinligiReddi, secimGruplari, sentBicimi, tekrarsiz, yetkinlikDegisiklikleri, yetkinlikFarki, yetkinlikGecerliMi, yetkinlikUygula, yuzdeSente,
 } from './kurallar.ts';
+import { makineSayilari } from './canli-durum.ts';
 import * as sorgular from './sorgular.ts';
 import type { AyarYetkinligiSatiri, YetkinlikAyrintiSatiri } from './sorgular.ts';
 
@@ -938,12 +939,12 @@ export async function isMerkeziPersonelSayilari(db: Db): Promise<{ isMerkeziId: 
 }
 
 // Kart Vardiya > Personel listesine götürür; sayı o listeyle aynı kaynaktan: bugün bir istasyona atanmış kişi, birden çok
-// istasyonda olan bir kez sayılır. Çalışan makine yalnız durumu "çalışır" girilmiş makinedir; durumu girilmemiş sayılmaz.
+// istasyonda olan bir kez sayılır. Makine sayıları canlı durumdandır (makineCanliDurumlari).
 export async function panoOzeti(db: Db): Promise<PanoOzetiCevabi> {
   const atamalar = await sorgular.gecerliAtamalar(db, 'istasyon', { hedefId: null, kisiId: null, tarih: await sorgular.bugun(db) });
   const merkezi = new Map((await sorgular.istasyonlariListele(db, true)).map((i) => [i.id, i.isMerkeziId]));
   return {
-    makine: await sorgular.makineSayilari(db),
+    makine: await makineSayilari(db),
     personel: {
       kisi: new Set(atamalar.map((a) => a.kisiId)).size,
       isMerkezi: new Set(atamalar.map((a) => merkezi.get(a.hedefId))).size,

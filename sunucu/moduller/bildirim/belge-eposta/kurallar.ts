@@ -28,9 +28,9 @@ export const sablonEkKaydi = (tur: BelgeTuru): string => `belge-sablonu:${tur}`;
 
 // BEP-02: özellik ancak ayar açık, hesap şifreleme anahtarı geçerli ve seçili kipin posta adresi tanımlıyken açıktır.
 export function ozellikDurumu(g: { ayarAcik: boolean; anahtar: 'tamam' | 'yok' | 'gecersiz'; postaVar: boolean }): { acik: boolean; neden: string | null } {
-  if (g.anahtar === 'yok') return { acik: false, neden: 'Hesap şifreleme anahtarı sunucunun ortam ayarında yok (TMIV2_POSTA_HESAP_ANAHTARI).' };
-  if (g.anahtar === 'gecersiz') return { acik: false, neden: 'TMIV2_POSTA_HESAP_ANAHTARI 32 baytlık base64 değil.' };
-  if (!g.postaVar) return { acik: false, neden: 'Posta sunucusu adresi ortam ayarında tanımlı değil.' };
+  if (g.anahtar === 'yok') return { acik: false, neden: 'Posta hesabı şifreleme anahtarı sunucuda tanımlı değil; bilgi işlem tanımlar.' };
+  if (g.anahtar === 'gecersiz') return { acik: false, neden: 'Posta hesabı şifreleme anahtarı geçersiz; bilgi işlem düzeltir.' };
+  if (!g.postaVar) return { acik: false, neden: 'Posta sunucusu adresi sunucuda tanımlı değil; bilgi işlem tanımlar.' };
   if (!g.ayarAcik) return { acik: false, neden: 'Belge e-postası kapalı (Bildirim ayarları > E-posta > Belge e-postası).' };
   return { acik: true, neden: null };
 }
@@ -95,6 +95,6 @@ export const SABLON_EK_TOPLAM_EN_COK = 10 * 1024 * 1024;
 export const SABLON_EK_TURLERI = ['pdf', 'png', 'jpeg', 'docx', 'xlsx', 'pptx'] as const;
 export function sablonCcKurali(cc: readonly string[], alanAdlari: readonly string[]): string | null {
   if (cc.length === 0) return null;
-  if (alanAdlari.length === 0) return 'Şirket alan adları ortam ayarında tanımlı değil; varsayılan CC yazılamaz.';
+  if (alanAdlari.length === 0) return 'Şirket alan adları sunucuda tanımlı değil, bilgi işlem tanımlar; o zamana dek varsayılan CC yazılamaz.';
   return cc.every((a) => alanAdlari.includes(a.slice(a.lastIndexOf('@') + 1))) ? null : 'Varsayılan CC yalnız şirket adresleri olabilir.';
 }

@@ -102,6 +102,8 @@ export const listeCevabi = z.object({
 export const aletAyrintiCevabi = aletSemasi.extend({
   sonKayitlar: z.array(kayitSemasi),
   kayitSayisi: z.number().int(),
+  // 4977: yanlış uygunsuz kaydı iptal edilmiş, altta geçerli uygun kayıt var; alet düğmeyle açılabilir.
+  yenidenKullanilabilir: z.boolean(),
 });
 
 export const turSemasi = z.object({

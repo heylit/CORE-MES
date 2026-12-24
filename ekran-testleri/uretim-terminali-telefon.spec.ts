@@ -913,6 +913,7 @@ for (const [en, boy] of [[1024, 768], [1280, 800], [1440, 900]] as const) test(`
   await page.locator('.tc-ay1-kabukta').getByRole('button', { name: 'Çağır' }).click({ timeout: 20_000 });
   await page.getByRole('dialog').getByRole('button', { name: /Bakım/ }).click();
   await expect(page.locator('.tc-ay1-kabukta .tc-ay1-cagri-cip')).toBeVisible();
+  if (en >= 1280) expect(await page.locator('.tc-ay1-kabukta .tc-ay1-yer-kod').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)), 'kod kısalmaz').toEqual([]);
   const o = await page.locator('.tc-kabuk-ust').evaluate((e) => {
     const k = [...e.querySelectorAll('.tc-ay1-ust > *, .tc-kabuk-tema, .tc-kabuk-kisi-avatar')].map((x) => ({ ad: x.className, r: x.getBoundingClientRect() })).filter((x) => x.r.width > 0).sort((a, b) => a.r.left - b.r.left);
     return { binen: k.flatMap((x, i) => (i > 0 && k[i - 1]!.r.right > x.r.left + 1 ? [`${k[i - 1]!.ad} / ${x.ad}`] : [])), tasma: document.documentElement.scrollWidth - window.innerWidth };

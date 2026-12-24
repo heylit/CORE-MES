@@ -21,6 +21,7 @@ import type {
 } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BirlesikSiparisCevabi, BirlesikTeklifCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { komutlar } from './komutlar.ts';
 import { rotalar } from './rotalar.tsx';
@@ -1252,7 +1253,10 @@ describe('4423 yeni kayıt listenin sayfasında', () => {
   it('yazılmış siparişte kapatma sorar; Vazgeç formda bırakır, "Kaydetmeden çık" listeye döner', async () => {
     sunucuKur(FIYATCI);
     ac('/siparisler?yeni=1');
+    await screen.findByRole('region', { name: 'Yeni satış siparişi' });
+    expect(kirliAdlar()).toEqual([]);
     await musteriSec();
+    expect(kirliAdlar()).toEqual(['Yeni satış siparişi']);
     fireEvent.click(screen.getByRole('button', { name: 'Yeni satış siparişi: kapat' }));
     const soru = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' });
     fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));

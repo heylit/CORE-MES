@@ -21,6 +21,7 @@ import {
 } from './kurallar.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
 import { bekleyenIsEmriIceriginiYaz } from './sorgular.ts';
+import { oturumlariTazele } from '../../test-ortak.ts';
 
 // 4549 D4: başlamamış iş emrinin adı, türü ve süreleri; emrin başlangıç, teslim ve açıklaması. Veriler uydurmadır (ORN-).
 const PAROLA = 'dogru-parola-1';
@@ -335,6 +336,7 @@ describe('4549 D4 iş emri ve üretim emri düzenleme (gerçek PostgreSQL)', () 
       const yol = `/adimli-emirler/${id}`;
       await istek('planlama_proje', 'GET', yol);
       const sorgu = () => istekBoyutlari().filter((b) => b.yol === '/api/adimli-emirler/:id' && b.yontem === 'GET').reduce((t, b) => t + b.toplamSorgu, 0);
+      await oturumlariTazele(o().vt);
       const once = sorgu();
       const c = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', yol);
       assert.equal(c.govde.emir.kilitler?.isEmirleri.length, adimSayisi);
