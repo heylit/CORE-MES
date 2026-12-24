@@ -3,12 +3,12 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KmIlkParcaOlculeriCevabi, KmIsOlcusu, KmOlcumIsi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { kmAc, MUAYENECI, MUHENDIS, OKUYAN, type TestKullanicisi } from '../test-ortak.tsx';
-import { beklemeMetni, gosterilenOlcumIsleri, numuneKararlari, olculenMetni, olcuSiniri } from './olcum-kurallari.ts';
+import { beklemeMetni, gosterilenOlcumIsleri, numuneKararlari, olculenMetni, olcumSatiri, olcuSiniri, sonrakiEksik } from './olcum-kurallari.ts';
 
 // 4877 D1. Saat sabit (4155); kayıtlar ve adlar sentetiktir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const IS: KmOlcumIsi = {
@@ -24,10 +24,15 @@ const EMIR: KmIlkParcaBekleyenCevabi['emirler'][number] = {
   olcu: { durum: 'tam', beklenen: 2, girilen: 2, sinirDisi: 0, gerekceGerekli: false, olcen: 'Deneme Operatör', sonOlcumId: 90 },
 };
 
-interface Sunucu { isler?: KmOlcumIsi[]; olculer?: KmIsOlcusu[]; bitti?: boolean; emirler?: typeof EMIR[]; ilk?: KmIlkParcaOlculeriCevabi; karar?: () => Response }
+// Ortak ölçü girişi çift basışı 400 ms'lik aralıkla eler; testte her okuma ilerler.
+let gecen = 0;
+const basisiAyir = () => { vi.spyOn(performance, 'now').mockImplementation(() => (gecen += 10_000)); };
+
+interface Sunucu { yaz?: () => Response; isler?: KmOlcumIsi[]; olculer?: KmIsOlcusu[]; bitti?: boolean; emirler?: typeof EMIR[]; ilk?: KmIlkParcaOlculeriCevabi; karar?: () => Response }
 function ac(k: TestKullanicisi, v: Sunucu) {
   return kmAc('', k, {}, {
     uc: (yontem, yol) => {
+      if (yontem === 'POST' && v.yaz !== undefined && /\/olcumler\/yaz$/.test(yol)) return v.yaz();
       if (yontem === 'POST') return v.karar !== undefined && /\/karar$/.test(yol) ? v.karar() : null;
       if (yol === '/kalite-merkezi/olcum-isleri') return json(200, { isler: v.isler ?? [] });
       if (yol === '/kalite-merkezi/olcum-isleri/41') {
@@ -57,6 +62,14 @@ describe('ölçüm işi kuralları', () => {
     const isler = [{ ...IS, numuneId: 1, ilkParca: true }, { ...IS, numuneId: 2, ilkParca: true, opNo: 30 }, { ...IS, numuneId: 3 }];
     expect(gosterilenOlcumIsleri(isler, [EMIR]).map((i) => i.numuneId)).toEqual([2, 3]);
     expect(gosterilenOlcumIsleri(isler, [])).toHaveLength(3);
+  });
+
+  it('sıradaki eksik ölçü: ölçülenden sonra, sonra baştan; kaydı süren ölçü atlanır; mastar nitel yazılır', () => {
+    const l = [olcu(1, null), olcu(2, '10'), olcu(3, null), olcu(4, null)];
+    expect([sonrakiEksik(l, null, new Set()), sonrakiEksik(l, 101, new Set()), sonrakiEksik(l, 104, new Set()), sonrakiEksik(l, 101, new Set([103])), sonrakiEksik([olcu(1, null)], 101, new Set())])
+      .toEqual([101, 103, 101, 104, null]);
+    expect(olcumSatiri(olcu(1, null), { v: 10.01, ok: true })).toEqual({ balonId: 101, deger: '10.01' });
+    expect(olcumSatiri({ ...olcu(1, null), alt: null, ust: null }, { v: 'NOK', ok: false })).toEqual({ balonId: 101, nitel: 'gecmez' });
   });
 
   it('metinler: sınır, ölçülen, bekleme', () => {
@@ -117,6 +130,46 @@ describe('bekleyen ölçüm satırı', () => {
     const q = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
     expect(await q.findByText('Ölçülmedi')).toBeTruthy();
     expect(q.queryByRole('button', { name: 'Ölç' })).toBeNull();
+  });
+});
+
+describe('ölçü satırından giriş', () => {
+  it('"Ölç" ilk eksik ölçüyü açar; kayıt numuneyle gider, sıradaki eksik açılır; kaydı dönmeden karar verilmez', async () => {
+    basisiAyir();
+    const v: Sunucu = { isler: [{ ...IS, girilen: 0 }], olculer: [olcu(1, null), olcu(2, null)] };
+    v.yaz = () => { v.isler = [{ ...IS, girilen: 1 }]; v.olculer = [olcu(1, '10.01'), olcu(2, null)]; return json(200, { olcumler: [] }); };
+    const s = ac(MUHENDIS, v);
+    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Ölç' }));
+    const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
+    fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
+    fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,01' } });
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    expect(p.getByRole('button', { name: /Ø20/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(await p.findByText(/Deneme Operatör \(operatör\)/)).toBeTruthy();
+    const istek = s.fetch.mock.calls.find(([a]) => String(a).endsWith('/olcumler/yaz'))![1] as RequestInit;
+    expect(JSON.parse(String(istek.body))).toEqual({ uretimEmriId: 7, numuneId: 41, olcumler: [{ balonId: 101, deger: '10.01' }] });
+    await waitFor(() => { expect((p.getByRole('button', { name: 'Reddet' }) as HTMLButtonElement).disabled).toBe(false); });
+  });
+
+  it('sınır dışı değer sorulmadan gitmez; kaydedilemeyen değer satırda kalır, karar kapanır ve yeniden gönderilir', async () => {
+    basisiAyir();
+    const v: Sunucu = { isler: [IS], yaz: () => json(409, { kod: 'CAKISMA', mesaj: 'Deneme reddi.' }) };
+    const s = ac(MUHENDIS, v);
+    const yazilan = () => s.fetch.mock.calls.filter(([a]) => String(a).endsWith('/olcumler/yaz')).length;
+    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Aç' }));
+    const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
+    fireEvent.click(await p.findByRole('button', { name: /Ø20/ }));
+    fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,2' } });
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    expect(yazilan()).toBe(0);
+    fireEvent.click(p.getByRole('button', { name: 'Doğru, kaydet' }));
+    expect(await p.findByText('Kaydedilmedi. Deneme reddi.')).toBeTruthy();
+    expect(p.getByText('10,2')).toBeTruthy();
+    expect((p.getByRole('button', { name: 'Onayla' }) as HTMLButtonElement).disabled).toBe(true);
+    v.yaz = () => { v.isler = [{ ...IS, sinirDisi: 1 }]; v.olculer = [olcu(1, '10.01'), olcu(2, '10.2', false)]; return json(200, { olcumler: [] }); };
+    fireEvent.click(p.getByRole('button', { name: 'Yeniden kaydet' }));
+    expect(((await p.findByRole('button', { name: 'Sapmayla onayla' })) as HTMLButtonElement).disabled).toBe(false);
+    expect(p.queryByText(/Kaydedilmedi/)).toBeNull();
   });
 });
 

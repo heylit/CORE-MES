@@ -1,30 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { KmIsOlcusu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
-import { CokSatir, DurumKutusu, Dugme, Pencere, Rozet } from '../../../../ortak/arayuz/index.ts';
-import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
+import { CokSatir, DurumKutusu, Dugme, Pencere } from '../../../../ortak/arayuz/index.ts';
 import type { KmOlcumGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { KaliteFormu } from '../../studyo/KaliteFormu.tsx';
-import { olculenMetni, olculenTonu, olcuSiniri, type IsKarari, type KararDurumu } from './olcum-kurallari.ts';
-
-const KAYNAK_ADI = { operator: 'operatör', kalite: 'kalite', cmm: 'CMM' } as const;
-
-function OlcuListesi({ olculer, bosMesaj }: { olculer: readonly KmIsOlcusu[]; bosMesaj: string }) {
-  if (olculer.length === 0) return <p className="tc-km1-panel-not">{bosMesaj}</p>;
-  return (
-    <ul className="tc-km1-olculer" aria-label="Ölçüler">
-      {olculer.map((o) => (
-        <li key={o.balonId} data-disi={o.son?.uygun === false ? '' : undefined}>
-          <span className="tc-km1-balon"><span className="tc-gizli-etiket">Balon </span>{o.no}</span>
-          <div className="tc-km1-gorev-metin">
-            <span className="tc-km1-olcu-ad"><b>{o.nominal}</b>{o.kritik && <Rozet ton="uyari">Kritik</Rozet>}</span>
-            <small>{olcuSiniri(o)}{o.son !== null && ` · ${o.son.kisi ?? '—'} (${KAYNAK_ADI[o.son.kaynak]}), ${tarihSaatMetni(o.son.zaman)}`}</small>
-          </div>
-          <Rozet ton={olculenTonu(o.son)}>{olculenMetni(o.son)}</Rozet>
-        </li>
-      ))}
-    </ul>
-  );
-}
+import { OlcuSatirlari, useOlcuYazimi } from './OlcuSatirlari.tsx';
+import type { IsKarari, KararDurumu } from './olcum-kurallari.ts';
 
 export interface OlcuPaneliOzellikleri {
   baslik: string;
@@ -38,7 +18,7 @@ export interface OlcuPaneliOzellikleri {
   etki: ReactNode;
   karar: (karar: IsKarari, gerekce: string) => void;
   yaziliyor: IsKarari | null;
-  // Ölçü girişi ortak kalite formudur; yetkisi ya da parça bağı yoksa verilmez.
+  // Ölçü satırından ya da teknik resimden girilir; yetkisi ya da parça bağı yoksa verilmez.
   olc: { malzemeNo: number; uretimEmriId: number; numuneId: number | undefined; yaz: (g: KmOlcumGovdesi) => Promise<unknown> } | null;
   kapat: () => void;
 }
@@ -48,6 +28,7 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
   const [gerekce, gerekceYaz] = useState('');
   const [eksik, eksikYaz] = useState(0);
   const [olcuyor, olcuyorYaz] = useState(false);
+  const giris = useOlcuYazimi(olculer, olc && ((satir) => olc.yaz({ uretimEmriId: olc.uretimEmriId, ...(olc.numuneId === undefined ? {} : { numuneId: olc.numuneId }), olcumler: [satir] })), yenile);
   const govde = useRef<HTMLDivElement>(null);
   const hazir = olculer !== undefined;
   // Alan dar ekranda düğmelerin altında kalır: gerekçesiz basışta görünür yere gelmezse düğme çalışmamış sanılır.
@@ -69,9 +50,9 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
         acik tur="yan" baslik={baslik} kapat={() => { if (yaziliyor === null) kapat(); }}
         alt={hazir && (olc !== null || kararlar.dugmeler.length > 0) && (
           <>
-            {olc !== null && <Dugme tur={olcBirincil ? 'birincil' : 'ikincil'} simge="ruler" disabled={yaziliyor !== null} onClick={() => { olcuyorYaz(true); }}>Ölç</Dugme>}
+            {olc !== null && <Dugme tur={olcBirincil ? 'birincil' : 'ikincil'} simge="ruler" disabled={yaziliyor !== null} onClick={giris.baslat}>Ölç</Dugme>}
             {kararlar.dugmeler.map((k) => (
-              <Dugme key={k.karar} tur={k.karar === 'ret' ? 'tehlike' : olcBirincil ? 'ikincil' : 'birincil'} yukleniyor={yaziliyor === k.karar} disabled={yaziliyor !== null}
+              <Dugme key={k.karar} tur={k.karar === 'ret' ? 'tehlike' : olcBirincil ? 'ikincil' : 'birincil'} yukleniyor={yaziliyor === k.karar} disabled={yaziliyor !== null || giris.bekliyor || giris.hatali}
                 onClick={() => { ver(k); }}>{k.etiket}</Dugme>
             ))}
           </>
@@ -81,7 +62,12 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
           {bilgi}
           {hazir && kararlar.not !== null && <p className="tc-km1-panel-not" role="status">{kararlar.not}</p>}
           {hazir
-            ? <OlcuListesi olculer={olculer} bosMesaj={bosMesaj} />
+            ? (
+              <>
+                <OlcuSatirlari olculer={olculer} bosMesaj={bosMesaj} y={giris} />
+                {olc !== null && olculer.length > 0 && <span><Dugme simge="file" onClick={() => { olcuyorYaz(true); }}>Teknik resimde ölç</Dugme></span>}
+              </>
+            )
             : hata !== null && hata !== undefined ? <DurumKutusu durum="hata" hata={hata} yenile={yenile} /> : <DurumKutusu durum="yukleniyor" />}
           {hazir && kararlar.dugmeler.length > 0 && (
             <>
