@@ -161,7 +161,10 @@ describe('4687: verilmiş teklifi düzenleme formu', () => {
     tanimYaz('ORN baska mil');
     await waitFor(() => expect(aranan()).toEqual(['ORN Burc', 'ORN baska mil']));
     tanimYaz('ORN ozel mil');
-    fireEvent.click(screen.getByRole('button', { name: 'Kalem 1 kartını kaldır' }));
+    const kod = screen.getByRole('combobox', { name: /^Kalem 1 malzeme kodu/ });
+    fireEvent.change(kod, { target: { value: '' } });
+    fireEvent.blur(kod);
+    fireEvent.focus(screen.getByRole('combobox', { name: /^Kalem 1 tanım/ }));
     await waitFor(() => expect(aranan()).toEqual(['ORN Burc', 'ORN baska mil', 'ORN ozel mil']));
   });
 

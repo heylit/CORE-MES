@@ -10,9 +10,12 @@ import { girilenFiyat, satisBirimiKisa } from './satis-birimi.ts';
 import { fiyatGirdisi, sonSurumKosullari } from './surum-kosullari.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { CubukHatasi, GonderimHatasi } from './GonderimHatasi.tsx';
-import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, paraMetni, sayiGirdisi } from './gorunum.ts';
+import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, paraMetni, sayiGirdisi, tutarMetni } from './gorunum.ts';
+import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
+import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
-import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
+import { KartAciklamasi } from './KartAciklamasi.tsx';
+import { type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { odemeSecimi, type OdemeListeleri } from './odeme-kosulu.ts';
 import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
@@ -22,6 +25,8 @@ interface SatirDegeri {
   anahtar: number;
   // Kalem katalogdan seçilir; kartı henüz açılmamış parça tanımla girilir ve siparişe dönüşmeden kart seçilir.
   kart: SecilenKart | null;
+  // Kod kutusuna yazılıp henüz karta çözülmemiş kod; null: kutu kartın kodunu gösterir.
+  kod: string | null;
   tanim: string;
   miktar: string;
   // 3400-2: kartsız kalemin birimi; karta bağlı kalemde kartın birimi geçerlidir.
@@ -51,7 +56,7 @@ interface Degerler extends KosulDegerleri {
 
 let satirSayaci = 0;
 const VARSAYILAN_BIRIM = 'adet';
-const bosSatir = (): SatirDegeri => ({ anahtar: ++satirSayaci, kart: null, tanim: '', miktar: '', birim: VARSAYILAN_BIRIM, yerlilik: '', siparisBirimiId: null, birimFiyat: '', proje: '' });
+const bosSatir = (): SatirDegeri => ({ anahtar: ++satirSayaci, kart: null, kod: null, tanim: '', miktar: '', birim: VARSAYILAN_BIRIM, yerlilik: '', siparisBirimiId: null, birimFiyat: '', proje: '' });
 // Yeni teklifte KDV finansın oran listesi gelmeden yazılır (sipariş formundaki gibi); sürüm bu oranla verilir.
 const VARSAYILAN_KDV = '20';
 
@@ -76,6 +81,7 @@ function ilkDegerler(t: TeklifAyrintiCevabi | null, odemeListeleri: OdemeListele
     satirlar: t.satirlar.map((s) => ({
       anahtar: ++satirSayaci,
       kart: s.malzemeNo === null ? null : { no: s.malzemeNo, kod: s.malzemeKodu, ad: s.malzemeAdi ?? s.tanim, birim: s.birim, aciklamalar: s.aciklamalar, yerlilikOrani: null },
+      kod: null,
       tanim: s.tanim,
       miktar: girdiMetni(s.siparisBirimi?.miktar ?? s.miktar),
       birim: s.malzemeNo === null ? (s.birim ?? '') : '',
@@ -132,6 +138,7 @@ function dogrula(d: Degerler, fiyatli: boolean, odemeListeleri: OdemeListeleri |
   if (d.baslik.trim() === '') hata['baslik'] = 'Başlık zorunlu.';
   if (d.paraBirimi.trim() === '') hata['paraBirimi'] = 'Para birimi zorunlu.';
   d.satirlar.forEach((s, i) => {
+    if (s.kod !== null && s.kod.trim() !== '') hata[`satirlar.${i}.kart`] = KOD_BAGLANMADI;
     // Malzemeden seçilen kalemde tanım isteğe bağlıdır: boşsa kartın adı gider.
     if (s.kart === null && s.tanim.trim() === '') hata[`satirlar.${i}.tanim`] = 'Malzeme seçin ya da tanımı yazın.';
     if (s.miktar.trim() === '') hata[`satirlar.${i}.miktar`] = 'Miktar zorunlu.';
@@ -319,11 +326,20 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
   const kirli = teklif !== null && JSON.stringify(govdeKur(d)) !== JSON.stringify(govdeKur(ilk));
   useEffect(() => { kirliYaz(kirli); }, [kirli]);
 
-  const satirDegistir = (i: number, yama: Partial<SatirDegeri>) =>
-    form.degistir({ satirlar: d.satirlar.map((s, j) => (j === i ? { ...s, ...yama } : s)) });
+  const satirDegistir = useSatirYamasi(d.satirlar, (satirlar) => form.degistir({ satirlar }));
   // Tanımdan aranıp seçilince yazılan metin arama metnidir: kartın adı yazılır.
   // Kart değişince kalemin birimi de değişir; seçili satış birimi yeni birime uymayabilir, yeniden seçilir.
-  const kartSec = (i: number, kart: SecilenKart) => satirDegistir(i, { kart, tanim: kart.ad, siparisBirimiId: null });
+  // Koddan seçilince kişinin yazdığı tanım kalır; boşsa ya da önceki kartın adıysa yeni kartın adı yazılır.
+  const kartSec = (i: number, kart: SecilenKart, koddan: boolean) => {
+    const s = d.satirlar[i];
+    const tanimKalir = koddan && s !== undefined && s.tanim.trim() !== '' && s.tanim.trim() !== s.kart?.ad;
+    klavye.secildi(i);
+    satirDegistir(i, { kart, kod: null, siparisBirimiId: null, ...(tanimKalir ? {} : { tanim: kart.ad }) });
+  };
+  const klavye = useKalemKlavyesi({
+    adet: d.satirlar.length, kalemEkle: () => form.degistir({ satirlar: [...d.satirlar, bosSatir()] }),
+    bosMu: (i) => { const s = d.satirlar[i]; return s === undefined || (s.kart === null && (s.kod ?? '').trim() === '' && s.tanim.trim() === '' && s.miktar.trim() === ''); },
+  });
   // Yeni teklif yoğun çizilir: girilecekler 1280 genişlikte tek ekranda.
   const yogun = teklif === null || verilmis;
   const birincil = verilmis ? `Sürüm ${String((teklif.sonSurumNo ?? 0) + 1)} olarak ver` : teklif !== null ? 'Talebi kaydet' : fiyatli ? 'Teklifi kaydet' : 'Talebi aç';
@@ -371,51 +387,57 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
 
       <section id="teklif-kalemler" className="tc-sp-bolum" aria-label="Kalemler">
         <FormBolumu baslik={`Kalemler · ${String(d.satirlar.length)} kalem`}>
+          <div ref={klavye.kap} className="tc-spk tc-spk-tek" onKeyDown={klavye.tusa}>
           <KalemTablosu
             etiket="Kalem"
             sutunlar={[
-              { anahtar: 'tanim', baslik: 'Tanım ya da malzeme kartı', genislik: 'genis', zorunlu: true },
+              { anahtar: 'kod', baslik: 'Malzeme kodu', genislik: 'orta' },
+              { anahtar: 'tanim', baslik: 'Ad ya da tanım', genislik: 'genis', zorunlu: true },
+              { anahtar: 'aciklama', baslik: 'Açıklama', genislik: 'orta' },
               { anahtar: 'miktar', baslik: 'Miktar', genislik: 'kisa', zorunlu: true },
               { anahtar: 'birim', baslik: 'Birim', genislik: 'kisa' },
               ...(d.satirlar.some((s) => uyanSatisBirimleri(satisBirimiListesi, s).length > 0) ? [{ anahtar: 'satisBirimi', baslik: 'Satış birimi', genislik: 'kisa' as const }] : []),
               { anahtar: 'yerlilik', baslik: 'Yerlilik (%)', genislik: 'dar' },
-              ...(fiyatli ? [{ anahtar: 'fiyat', baslik: `Birim fiyat (${pb})`, genislik: 'kisa' as const }, { anahtar: 'tutar', baslik: 'Tutar', genislik: 'kisa' as const }] : []),
+              ...(fiyatli ? [{ anahtar: 'fiyat', baslik: `Birim fiyat (${pb})`, genislik: 'kisa' as const }] : []),
+              { anahtar: 'proje', baslik: 'Proje', genislik: 'dar' },
+              ...(fiyatli ? [{ anahtar: 'tutar', baslik: `Tutar (${pb})`, genislik: 'kisa' as const }] : []),
             ]}
             satirlar={d.satirlar}
             satirAnahtari={(s) => s.anahtar}
-            ekle={{ metin: 'Kalem ekle', yap: () => form.degistir({ satirlar: [...d.satirlar, bosSatir()] }) }}
+            ekle={{ metin: 'Kalem ekle', yap: klavye.ekle }}
             sil={(i) => form.degistir({ satirlar: d.satirlar.filter((_, j) => j !== i) })}
             silinir={() => d.satirlar.length > 1}
             hucre={(s, i, sutun) => {
               switch (sutun) {
+                case 'kod': return (
+                  <KalemKodu
+                    etiket={`Kalem ${i + 1} malzeme kodu`}
+                    kart={s.kart} yazilan={s.kod} yaz={(kod) => satirDegistir(i, { kod })} sec={(kart) => kartSec(i, kart, true)} ilerle={() => klavye.miktaraGec(i)}
+                    birak={() => satirDegistir(i, { kart: null, kod: null, siparisBirimiId: null, birim: s.kart?.birim ?? s.birim })}
+                    {...(form.hata(`satirlar.${i}.kart`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.kart`) })}
+                  />
+                );
                 case 'tanim': return (
-                  <div className="tc-sp-kalem-tanim">
-                    <KalemTanimi
-                      etiket={s.kart === null ? `Kalem ${i + 1} tanım` : `Kalem ${i + 1} tanım (isteğe bağlı)`}
-                      tanim={s.tanim}
-                      tanimYaz={(t) => satirDegistir(i, { tanim: t })}
-                      kartAdi={s.kart?.ad ?? null}
-                      sec={(kart) => kartSec(i, kart)}
-                      {...(form.hata(`satirlar.${i}.tanim`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.tanim`) })}
-                    />
-                    <div className="tc-sp-kart-sec">
-                      {s.kart !== null && <Dugme aria-label={`Kalem ${i + 1} kartını kaldır`} simge="x" onClick={() => satirDegistir(i, { kart: null, siparisBirimiId: null })} />}
-                      <span className={form.hata(`satirlar.${i}.kart`) === undefined ? 'tc-sp-secili' : 'tc-sp-secili tc-sp-hata'} role={form.hata(`satirlar.${i}.kart`) === undefined ? undefined : 'alert'}>
-                        {form.hata(`satirlar.${i}.kart`) ?? (s.kart === null ? 'Kartsız kalem: siparişe dönüşmeden malzeme seçilir.' : secilenKartMetni(s.kart))}
-                      </span>
-                    </div>
-                    {/* 4612 a: kalemin projesi tanımın altında ikinci satır; ayrı sütunda 1280'de seçili değer okunmuyordu. */}
-                    <div className="tc-sp-kalem-proje">
-                      <span className="tc-sp-ipucu" aria-hidden="true">Proje</span>
-                      <Secim
-                        etiket={`Kalem ${i + 1} proje`} bosSecenek="Teklifin projesi" disabled={d.firma === null}
-                        secenekler={[{ deger: 'yeni', baslik: 'Ayrı yeni proje' }, ...projeler]}
-                        value={s.proje}
-                        onChange={(o) => satirDegistir(i, { proje: o.target.value })}
-                        {...(form.hata(`satirlar.${i}.projeId`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.projeId`) })}
-                      />
-                    </div>
-                  </div>
+                  <KalemTanimi
+                    etiket={s.kart === null ? `Kalem ${i + 1} tanım` : `Kalem ${i + 1} tanım (isteğe bağlı)`}
+                    tanim={s.tanim}
+                    tanimYaz={(t) => satirDegistir(i, { tanim: t })}
+                    kart={s.kart}
+                    sec={(kart) => kartSec(i, kart, false)}
+                    ilerle={() => klavye.miktaraGec(i)}
+                    {...(form.hata(`satirlar.${i}.tanim`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.tanim`) })}
+                  />
+                );
+                case 'aciklama': return <KartAciklamasi kart={s.kart} kartsiz="Kartsız kalem: siparişe dönüşmeden malzeme seçilir." />;
+                case 'proje': return (
+                  <Secim
+                    etiket={`Kalem ${i + 1} proje`} bosSecenek="Aynı" disabled={d.firma === null}
+                    title={projeler.find((p) => p.deger === s.proje)?.baslik ?? (s.proje === 'yeni' ? 'Ayrı yeni proje' : 'Teklifin projesi')}
+                    secenekler={[{ deger: 'yeni', baslik: 'Ayrı yeni proje' }, ...projeler]}
+                    value={s.proje}
+                    onChange={(o) => satirDegistir(i, { proje: o.target.value })}
+                    {...(form.hata(`satirlar.${i}.projeId`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.projeId`) })}
+                  />
                 );
                 case 'miktar': {
                   const karsilik = s.siparisBirimiId === null ? undefined : karsilikMetni(s, satisBirimiListesi.find((b) => b.id === s.siparisBirimiId));
@@ -471,11 +493,12 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
                     {...(form.hata(`satirlar.${i}.birimFiyat`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.birimFiyat`) })}
                   />
                 );
-                case 'tutar': return <span className="tc-sp-kalem-tutar">{tutarlar[i] === null || tutarlar[i] === undefined ? '—' : paraMetni(tutarlar[i].toFixed(2), pb)}</span>;
+                case 'tutar': return <span className="tc-sp-kalem-tutar">{tutarMetni(tutarlar[i]?.toFixed(2))}</span>;
                 default: return null;
               }
             }}
           />
+          </div>
         </FormBolumu>
       </section>
 

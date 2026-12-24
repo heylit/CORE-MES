@@ -251,7 +251,7 @@ describe('4423 D4 RFQ formu düzeni', () => {
     expect(izgara).not.toBeNull();
     for (const ad of [/^Müşteri RFQ no/, /^Para birimi/, /^İlgili kişi/, /^Teklif son tarihi/]) expect(screen.getByLabelText(ad).closest('.tc-fizgara')).toBe(izgara);
     const kalemler = screen.getByRole('group', { name: 'Kalem' });
-    for (const b of ['Tanım ya da malzeme kartı', 'Miktar', 'Yıllık adet', 'Parti miktarı', 'Birim']) expect(within(kalemler).getAllByText(b)).toHaveLength(1);
+    for (const b of ['Malzeme kodu', 'Ad ya da tanım', 'Miktar', 'Yıllık adet', 'Parti miktarı', 'Birim']) expect(within(kalemler).getAllByText(b)).toHaveLength(1);
     fireEvent.click(within(kalemler).getByRole('button', { name: 'Kalem ekle' }));
     expect(within(kalemler).getAllByText('Yıllık adet')).toHaveLength(1);
     expect(screen.getByLabelText(/^Kalem 2 yıllık adet/)).toBeTruthy();
