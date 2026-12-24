@@ -69,7 +69,7 @@ function SecimCarki({ st, S, kapali, onayla }: { st: HazirlikAdimi; S: AdimSecim
       e.preventDefault(); e.stopPropagation(); if (kapali) return;
       let d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (e.deltaMode === 1) d *= 33;
       accX += d; const now = performance.now(); if (now - last < 70) return;
-      if (Math.abs(accX) >= 40) { prMove(accX > 0 ? 1 : -1); accX = 0; last = now; }
+      if (Math.abs(accX) >= 40) { prMove(accX > 0 ? 1 : -1); accX = 0; last = now; kisiEylemi(); }
     };
     el.addEventListener('wheel', tekerlek, { passive: false });
     return () => { g.disconnect(); el.removeEventListener('wheel', tekerlek); };
