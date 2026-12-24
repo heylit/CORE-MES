@@ -493,7 +493,6 @@ jobs:
   # Ana dalda koşmaz: daraltılacak fark yoktur; düz sıradaki tam küme ana dal koşusundadır.
   # İki tohumlu koşu ayrı makinede, aynı anda (4243-4): sırayla ikisi büyük trende 30 dk sınırını aşıyordu (#3031).
   sira:
-    if: false
     needs: kapsam
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -559,7 +558,8 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          degisenler=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          git fetch -q --depth=1 origin c5305325bcf7db5b336998a848576ffb8efd1b77 8e4208a5a422cc76c0551e3b4909ec37129c3d3a
+          degisenler=$(git diff --name-only --no-renames c5305325bcf7db5b336998a848576ffb8efd1b77 8e4208a5a422cc76c0551e3b4909ec37129c3d3a)
           printf '%s\n' "$degisenler" > "$RUNNER_TEMP/degisenler.txt"
           psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
             -c "DROP DATABASE IF EXISTS $TMIV2_PG_TEST_DATABASE WITH (FORCE)" -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
@@ -765,7 +765,7 @@ jobs:
           "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
             -c "DROP DATABASE $TMIV2_PG_DATABASE WITH (FORCE)"
       - name: İşletme betiklerinin ve test robotunun testleri
-        if: false
+        if: matrix.parca == 1
         run: |
           # Karantinadaki testler (araclar/karantina.ts, 3849 a) ad deseniyle atlanır; node atladığını saymaz, '# skipped 0' denetimi kalır.
           karantina_argv=$(node araclar/karantina.ts --dugum-argv)
