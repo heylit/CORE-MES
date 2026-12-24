@@ -59,6 +59,7 @@ import { istisnayiTekLotaBagla, kartAdedi, receteDenetimi, receteDisiIzi, refaka
 import { hamKullanilir, hamPaylariniOku } from './ham-payi.ts';
 import { geriCevirmePaylari } from './geri-cevirme-payi.ts';
 import { kapaliIseHamGider, kapaliIsFazlaAlmaz, kapaliIsSiniri, type KaynakSatiri } from './kapali-is.ts';
+import { bekleyenArtanlar, isinArtanIstekleriniKapat, type ArtanBeklentisi } from './artan-istegi.ts';
 import { artandanAyrilmasin, artaniAsmasin, buradakiArtanNotu } from './artan-kapisi.ts';
 import { emirSecimiIste, emrinDuranEksisi, emrinSatirPayi, emrinStatuPayi, kaynakPaylari, kullanilabilirRezervler, sartliPayiniDenetle, teslimEmriCoz, yerdekiPayiniAsmasin } from './rezerv-emri.ts';
 import {
@@ -692,6 +693,7 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
   ]));
   const islenmis = await yerindeIslenenler(db, satirlar.map(({ e, i, istasyonId, adim }) => ({ isEmriId: i.id, uretimEmriId: e.id, konumId: konumlar.get(istasyonId) ?? 0, adim })), bilgiler);
   const isler: IstasyonIsMalzemesi[] = [];
+  const parcaBekleyen: (ArtanBeklentisi & { bekleniyor: boolean; m: IsMalzemeleriCevabi['isler'][number]['malzemeler'][number] })[] = [];
   for (const satir of satirlar) {
     const { e, i, istasyonId, adim, birim, tasinanlar } = satir;
     const kalan = BigInt(adim.kalan), konumId = konumlar.get(istasyonId) ?? 0;
@@ -727,10 +729,14 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
         malzemeId: t.malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null, birAdet: bindenMetin(t.birAdet), gereken: bindenMetin(t.birAdet * kalan),
         istasyonda: bindenMetin(mevcut), ...emreVerilen(t.birAdet * kalan, v), ...yoldaki(istasyonId, t.malzemeId, t.statuId, [...emirler, ...ustler], kolda ? gerekli - mevcut : null), eksik: kalan > 0n && mevcut < istasyondanBeklenen(t.birAdet, v), yerler: yerler.get(anahtar)!, istek: null, tasinan: true,
       });
+      // Önceki adım eksik üretip bittiyse adımın kalanı o kadara iner; artan parça işin bütün adedine kadar istenebilir.
+      const butun = adim.emirler.length > 1 ? 0 : e.adet - (adim.islenen?.adet ?? 0);
+      if (t.statuId !== null) parcaBekleyen.push({ uretimEmriId: e.id, malzemeId: t.malzemeId, statuId: t.statuId, bekleniyor: mevcut < istasyondanBeklenen(t.birAdet * BigInt(Math.max(adim.kalan, butun)), v), m: malzemeler.at(-1)! });
     }
     const urunAd = e.malzemeNo === null ? null : kartlar.get(e.malzemeNo)?.ad ?? null;
     if (malzemeler.length > 0) isler.push({ istasyonId, uretimEmriId: e.id, emirNo: e.emirNo, ...(urunAd === null ? {} : { urunAd }), ...(siradakiIsEmri(e.isEmirleri)?.id === i.id ? { siradaki: true as const } : {}), opNo: i.opNo, adimAd: i.ad, calisiyor: i.durum === 'calisiyor', kalanAdet: Number(kalan), malzemeler });
   }
+  for (const [n, artan] of (await bekleyenArtanlar(db, parcaBekleyen)).entries()) if (artan !== null) parcaBekleyen[n]!.m.artan = artan;
   // Depo isteği "Yolda" gösterirken operatör de aynı isteği yolda görür (Akış A provası 2. tur Y2).
   const acikIstekler = isler.flatMap((x) => x.malzemeler.flatMap((m) => (m.istek === null ? [] : [m.istek])));
   const yolda = new Map((await sorgular.yoldaTeslimleri(db, acikIstekler.map((x) => x.id))).map((t) => [t.istekId, { id: t.id, no: t.no }]));
@@ -3070,6 +3076,7 @@ async function emirKapandi(db: Db, uretimEmriId: number, kisiId: number, neden: 
     await sorgular.rezerveKaydiYaz(db, { malzemeId: r.malzemeId, statuId: r.statuId, uretimEmriId, tur: 'kaldir', miktar: r.miktar, neden, kisiId });
   }
   await emrinIstekleriniKapat(db, uretimEmriId, kisiId);
+  await isinArtanIstekleriniKapat(db, uretimEmriId);
 }
 async function emrinIstekleriniKapat(db: Db, uretimEmriId: number, kisiId: number): Promise<void> {
   // Kilitten sonra yeniden okunur: o arada kapanan listenin isteği artık listede değildir, açık kalmasın (4927).

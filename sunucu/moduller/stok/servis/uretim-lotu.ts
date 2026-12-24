@@ -14,6 +14,7 @@ import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
   BIRLESMIS_LOT, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
 } from '../uretim-lotu-kurallar.ts';
+import { artanIstekleriniUzlastir } from './artan-istegi.ts';
 import { dusumDenetle } from './hareket.ts';
 import { katildigiEmir, lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
 import { ayrilanAdet } from './lot-adedi.ts';
@@ -1078,6 +1079,7 @@ export async function lotuEmreBagla(db: Db, kisiId: number, lotId: number, hedef
   await sorgular.soyYaz(db, { ustId: d.ham.id, altId: id, tur: 'devir', miktar: bindenMetin(birlesmeSoyMiktari(d.ham)), kisiId });
   if (await sorgular.refakatBirlestir(db, d.ham.id, id) === null) throw cakisma(`${d.ham.lotNo}: lot az önce değişti; yeniden deneyin.`);
   if (!(await sorgular.emirLotAkisinda(db, hedefId))) await sorgular.emirAkisiYaz(db, hedefId, kisiId);
+  await artanIstekleriniUzlastir(db, [...new Set(kaynaklar.map((k) => k.malzemeId))], hedefId);
   const ad = await adlar(db, eksikPay.map((e) => e.malzemeId));
   const emirLotAdedi = (await sorgular.emrinLotAdedi(db, hedefId)) - (d.adet ?? 0);
   return {

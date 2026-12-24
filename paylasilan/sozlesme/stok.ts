@@ -2138,6 +2138,9 @@ export const isMalzemeleriCevabi = z.object({
       istek: uretimHazirligiCevabi.shape.eksikler.element.shape.istek,
       // Önceki adımın parçası: depodan istenmez, yalnız bulunduğu istasyondan alınır.
       tasinan: z.boolean(),
+      // 4985: eksik taşınan parçayı karşılayabilecek, bitmiş işten artan miktar; bu işe Planlama onayıyla verilir. bildirildi: açık onay isteğinin
+      // zamanı. Artan yoksa alan gelmez.
+      artan: z.object({ miktar: ondalikMetinSemasi, statuId: z.number().int(), bildirildi: zamanSemasi.nullable() }).optional(),
     })),
   })),
   acilanKartlar: z.array(acilanKart).optional(),
@@ -2155,6 +2158,8 @@ export const isMalzemesiIsteGovdesi = z.object({
   kartOnayi: z.boolean().optional(),
 });
 export type IsMalzemesiIsteGovdesi = z.input<typeof isMalzemesiIsteGovdesi>;
+export const artanOnayiIsteGovdesi = z.object({ istasyonId: kimlik, uretimEmriId: kimlik, opNo: z.number().int(), malzemeId: kimlik });
+export type ArtanOnayiIsteGovdesi = z.input<typeof artanOnayiIsteGovdesi>;
 
 // ---- Depo yerleşimi (2B düzenleyici; önizlemedeki eksen: rafın bölmeleri -z yönünde, derinlik x'te, açı saat yönünün tersine) ----
 const metre = (en: number, boy: number) => z.number().min(en).max(boy);

@@ -8,11 +8,11 @@ import { sonrakiYokIletisi } from './sepet-satirlari.tsx';
 // İşim satırının yazıları. Düğmesi olmayan her satır nedenini söyler.
 export function parcaAdi({ kaynak: k }: Parca): string {
   if (k.tur === 'teslim') return k.t.malzemeAd ?? k.t.no;
-  return k.tur === 'girdi' || k.tur === 'kabul' ? k.m.ad ?? k.m.kod ?? `Malzeme #${String(k.m.malzemeId)}` : [k.x.ad ?? k.x.kod ?? `Malzeme #${String(k.x.malzemeId)}`, k.x.kaliteDurumu === 'sartli' ? kaliteAdi('sartli') : null].filter(Boolean).join(' · ');
+  return k.tur === 'girdi' || k.tur === 'kabul' || k.tur === 'artan' ? k.m.ad ?? k.m.kod ?? `Malzeme #${String(k.m.malzemeId)}` : [k.x.ad ?? k.x.kod ?? `Malzeme #${String(k.x.malzemeId)}`, k.x.kaliteDurumu === 'sartli' ? kaliteAdi('sartli') : null].filter(Boolean).join(' · ');
 }
 // Adetle izlenen satırın birimi kaydında gelmez; burada her satır birimiyle yazılır.
 export function parcaMiktari({ kaynak: k, miktar }: Parca): string {
-  if (k.tur === 'girdi' || k.tur === 'kabul') return birimliMiktar(miktar, k.m.birim);
+  if (k.tur === 'girdi' || k.tur === 'kabul' || k.tur === 'artan') return birimliMiktar(miktar, k.m.birim);
   const x = k.tur === 'teslim' ? k.t : k.x;
   return adetMetni(miktar, { ...x, birim: x.birim ?? 'adet' });
 }
@@ -24,11 +24,12 @@ export function malzemeIsiMetni({ eylem, parcalar }: MalzemeIsi): string {
   return `${parcaAdi(p)}, ${parcaMiktari(p)}${hedef === null ? '' : ` · ${hedef}`}`;
 }
 export function parcaIsi({ kaynak: k }: Parca, baslik: string | null): string | null {
-  const x = k.tur === 'teslim' ? k.t : k.tur === 'girdi' || k.tur === 'kabul' ? k.is : k.x;
+  const x = k.tur === 'teslim' ? k.t : k.tur === 'girdi' || k.tur === 'kabul' || k.tur === 'artan' ? k.is : k.x;
   return isMetni({ urunAd: x.urunAd === baslik ? null : x.urunAd, emirNo: x.emirNo });
 }
 export function parcaNotu(p: Parca): string {
   const k = p.kaynak;
+  if (k.tur === 'artan') return k.bildirildi ? 'Bitmiş işten arttı; onaylanınca bu işe geçer' : 'Bitmiş işten arttı; kullanmak için Planlama onayı gerekir';
   if (k.tur === 'kabul') return `Fasondan döndü, ${k.konum}`;
   if (k.tur === 'onceki') return `${k.x.kaynak.ad} bitirdi, orada duruyor`;
   if (k.tur === 'teslim') {

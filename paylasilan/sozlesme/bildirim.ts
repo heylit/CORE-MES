@@ -174,6 +174,10 @@ const ELLE_TANIMLI_TURLER = {
   },
   'stok.sayim-farki-onaylandi': { baslik: 'Sayım farkın onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/stok/sayim-duzeltme', varsayilan: { mesaj: false, eposta: true } },
   'stok.sayim-farki-reddedildi': { baslik: 'Sayım farkın reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/stok/sayim-duzeltme', varsayilan: { mesaj: false, eposta: true } },
+  // 4985: bitmiş işten artan parçayı bekleyen iş; iş ve operasyon başına tek, parça verilince ya da iş kapanınca kapanır.
+  'stok.artan-onayi-istendi': {
+    baslik: 'Artan parça için onay istendi', onem: 'uyari', sinif: 'gorev', alanIslemler: ['stok.artan-ver'], yol: '/stok/malzemeler', varsayilan: { mesaj: false, eposta: false },
+  },
   // 4289 D4: eşlenmiş tezgâh üretim sayıyor ama makinede açık iş yok; olay başına tek, iş açılınca kapanır.
   'tezgah-baglantisi.is-acilmadan-calisiyor': {
     baslik: 'Tezgâh iş açılmadan çalışıyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['sayfa.tezgah-baglantisi'], yol: '/tezgah-baglantisi/terminal', varsayilan: { mesaj: false, eposta: false },

@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { adimliEmirAyrintisi, emirlerinParcaRevizyonlari, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { artanSatirlari } from './artan-kapisi.ts';
-import { satirEngeli } from './artan-devri.ts';
+import { satirEngeli } from './artan-istegi.ts';
 import { emirBrutu } from './refakat.ts';
 import { adimStatusu } from './uretim.ts';
 

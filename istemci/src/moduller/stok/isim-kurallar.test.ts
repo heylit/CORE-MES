@@ -47,6 +47,15 @@ describe('4868 İşim: malzemenin parçaları', () => {
     const eksik = kur({ isler: [is([m()])], gelecek: [onceki] }).girdiler[0]!.parcalar[1]!;
     expect(parcaNotu(eksik)).toBe('Önce önceki istasyondakini al; kalanı sonra istenir');
   });
+  it('bitmiş işten artan parça ayrı satırdır: bir kez bildirilir, gereken toplamına ve sıradaki işe girmez (4985)', () => {
+    const artan = (bildirildi: string | null) => m({ tasinan: true, artan: { miktar: '3.000', statuId: 1, bildirildi } });
+    expect(parcalar(artan(null))).toEqual([['Önceki adımda', 30, null], ['Onay gerekir', 3, 'bildir']]);
+    expect(parcalar(artan('2026-12-24T09:00:00Z'))).toEqual([['Önceki adımda', 30, null], ['Planlamaya bildirildi', 3, null]]);
+    expect(parcalar(m({ tasinan: true, istasyonda: '40.000', artan: { miktar: '3.000', statuId: 1, bildirildi: null } })), 'hepsini saymış, eksiye düşmüş iş').toEqual([['Onay gerekir', 3, 'bildir']]);
+    const g = kur({ isler: [is([artan(null)])] });
+    expect(malzemeIsleri(g)).toEqual([]);
+    expect(parcaNotu(g.girdiler[0]!.parcalar[1]!)).toBe('Bitmiş işten arttı; kullanmak için Planlama onayı gerekir');
+  });
   it('fasondan dönen parça mal kabulden alınır; oradaki, kalan sayıdan düşer', () => {
     const kabulde = (miktar: string) => m({ tasinan: true, yerler: [{ konum: 'Mal kabul', miktar, konumId: 70, istasyonId: null, tur: 'kabul', buEmrin: true }] });
     expect(parcalar(kabulde('10.000'))).toEqual([['Mal kabulde', 10, 'cek'], ['Önceki adımda', 20, null]]);
