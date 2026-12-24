@@ -34,7 +34,7 @@ export async function teslimPerformansi(db: Db, q: TeslimPerformansiSorgusu, sim
       firma: { id: s.firmaId, ad: (s.firmaId === null ? undefined : firmalar.get(s.firmaId)) ?? s.tedarikciAdi },
       malzeme: { no: s.malzemeNo, kod: kart?.kod ?? null, ad: kart?.ad ?? s.kalemAdi },
       miktar: s.miktar.includes('.') ? s.miktar.replace(/\.?0+$/, '') : s.miktar, termin: s.termin, fiiliGun: r.fiiliGun, teslimEdilen: r.teslimEdilen, sapmaGun: r.sapmaGun,
-      otd: r.otd, inFull: r.inFull, otif: r.otif,
+      otd: r.otd, inFull: r.inFull, otif: r.otif, suruyor: r.suruyor,
       kokNeden: kok === undefined ? null : { kod: kok.kod as GecikmeNedeni, aciklama: kok.aciklama, terminDegisti: kok.termin !== s.termin },
     };
   });

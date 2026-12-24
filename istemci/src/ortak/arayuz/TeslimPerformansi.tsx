@@ -31,8 +31,10 @@ const SONUC: Record<Sonuc, { ad: string; ton: RozetTonu }> = {
   hayir: { ad: 'Hayır', ton: 'hata' },
   beklemede: { ad: 'Beklemede', ton: 'pasif' },
 };
-const rozet = (x: Sonuc, olcu?: string) => (
-  <Rozet ton={SONUC[x].ton} gorunum="cizgi">{olcu === undefined ? SONUC[x].ad : `${olcu}: ${SONUC[x].ad}`}</Rozet>
+type Olcu = 'otd' | 'inFull' | 'otif';
+const sonucAdi = (s: TeslimPerformansiSatiri, k: Olcu) => (s.suruyor ? 'Sürüyor' : SONUC[s[k]].ad);
+const rozet = (s: TeslimPerformansiSatiri, k: Olcu, olcu?: string) => (
+  <Rozet ton={SONUC[s[k]].ton} gorunum="cizgi">{olcu === undefined ? sonucAdi(s, k) : `${olcu}: ${sonucAdi(s, k)}`}</Rozet>
 );
 
 const miktarMetni = (m: string) => Number(m).toLocaleString('tr-TR', { maximumFractionDigits: 4 });
@@ -114,10 +116,10 @@ function sutunlar(firmaBasligi: string, kokNedenAc?: (s: TeslimPerformansiSatiri
       csv: (s) => `${s.termin ?? ''}/${s.fiiliGun ?? ''}`,
     },
     { anahtar: 'sapma', baslik: 'Sapma', hizala: 'sag', kartta: true, kirilmaz: true, hucre: (s) => sapmaMetni(s.sapmaGun), csv: (s) => s.sapmaGun ?? '' },
-    { anahtar: 'otd', baslik: 'OTD', hucre: (s) => rozet(s.otd), csv: (s) => SONUC[s.otd].ad },
-    { anahtar: 'inFull', baslik: 'In-Full', hucre: (s) => rozet(s.inFull), csv: (s) => SONUC[s.inFull].ad },
+    { anahtar: 'otd', baslik: 'OTD', hucre: (s) => rozet(s, 'otd'), csv: (s) => sonucAdi(s, 'otd') },
+    { anahtar: 'inFull', baslik: 'In-Full', hucre: (s) => rozet(s, 'inFull'), csv: (s) => sonucAdi(s, 'inFull') },
     // Telefonda kartta yalnız OTIF kalır; rozet hangi ölçü olduğunu kendisi söyler (Arayüz 4324 tur 1).
-    { anahtar: 'otif', baslik: 'OTIF', kartta: true, kartTamSatir: true, hucre: (s) => rozet(s.otif, 'OTIF'), csv: (s) => SONUC[s.otif].ad },
+    { anahtar: 'otif', baslik: 'OTIF', kartta: true, kartTamSatir: true, hucre: (s) => rozet(s, 'otif', 'OTIF'), csv: (s) => sonucAdi(s, 'otif') },
     {
       anahtar: 'kokNeden', baslik: 'Kök neden', kartta: true, kartTamSatir: true, hucre: (s) => kokNedenHucresi(s, kokNedenAc),
       csv: (s) => (s.kokNeden === null ? '' : [kokNedenMetni(s), s.kokNeden.aciklama ?? ''].filter((x) => x !== '').join(': ')),

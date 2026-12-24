@@ -136,6 +136,18 @@ describe('siparisler teslim performansı (4324 D1, gerçek PostgreSQL)', () => {
     assert.deepEqual([c.ozet.degerlendirilen, c.ozet.beklemede, c.ozet.otd.oran], [1, 1, 0]);
   });
 
+  test('4935 (SIP-9 a): termini gelmemiş kısmi sevk "sürüyor"dur ve orana girmez; ertesi gün 4324 tarifiyle ölçülür', async () => {
+    const f = await firma('ORN-Musteri TP-2b');
+    const s = await siparis(f, '2027-02-20');
+    await kalemCikisi(await kalem(s, 1, '10'), f, null, '4', '2027-02-10T10:00:00+03:00');
+    const oku = async (rapor: string) => {
+      const c = await performans(`baslangic=2027-02-01&bitis=2027-02-28&rapor=${rapor}&firmaId=${String(f)}`);
+      return [c.satirlar.map((x) => [x.fiiliGun, x.teslimEdilen, x.sapmaGun, x.otd, x.inFull, x.otif, x.suruyor]), c.ozet.degerlendirilen, c.ozet.beklemede, c.ozet.otif.oran];
+    };
+    assert.deepEqual(await oku('2027-02-20'), [[['2027-02-10', '4', null, 'beklemede', 'beklemede', 'beklemede', true]], 0, 1, null]);
+    assert.deepEqual(await oku('2027-02-21'), [[['2027-02-10', '4', -10, 'evet', 'hayir', 'hayir', false]], 1, 0, 0]);
+  });
+
   test('dönem, firma ve durum süzgeci: taslak ve iptal sipariş, dönem dışı termin ve başka firma gelmez; satır yoksa oran null (0 değil)', async () => {
     const f = await firma('ORN-Musteri TP-3');
     const baska = await firma('ORN-Musteri TP-4');
