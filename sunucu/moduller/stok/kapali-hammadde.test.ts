@@ -3,11 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { kapaliEmirOrtami } from './kapali-emir-ortak.test.ts';
 import type { Emir, Teslim, Yer } from './karar-eksisi-ortak.test.ts';
+import { teslimAl, teslimGonder } from './servis/uretim.ts';
 
 // 5060: hammaddesi istasyona alınmadan sayılıp biten (iptal edilen) işin eksisini depo o iş adına göndererek kapatır; en çok eksisi kadar.
 // Veriler uydurmadır (ORN-).
 describe('stok: kapanmış işin hammadde eksisi (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, ayir, bakiye, basla, bitir, denge, durumYaz, emirAc, istasyon, istek, karar, makineEkle, o, olur, say, yeniFreze } = kapaliEmirOrtami('stokkapaliham');
+  const { yer, alindi, ayir, bakiye, basla, bitir, denge, durumYaz, emirAc, istasyon, istek, karar, kisi, makineEkle, o, olur, say, tx, yeniFreze } = kapaliEmirOrtami('stokkapaliham');
   type Hedef = { emir: number | null; hedef: Yer; parti?: number | null };
 
   const isAc = async (adet: number, ist: Yer, parti?: number): Promise<Emir> => {
@@ -23,9 +24,10 @@ describe('stok: kapanmış işin hammadde eksisi (gerçek PostgreSQL)', { timeou
     await durumYaz(e.id, durum);
     return e;
   };
-  const yolla = (e: Emir, miktar: number | string, g: Partial<Hedef> = {}) => istek<{ teslim: Teslim; mesaj?: string }>('yonetici', 'POST', '/stok/teslimler/gonder', {
+  const govde = (e: Emir, miktar: number | string, g: Partial<Hedef> = {}) => ({
     malzemeId: yer.hm, miktar: String(miktar), statuId: null, partiId: g.parti === undefined ? e.parti : g.parti, kaynak: { istasyonId: yer.depo.id }, hedef: { istasyonId: (g.hedef ?? e.ist).id },
     uretimEmriId: g.emir === undefined ? e.id : g.emir, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+  const yolla = (...g: Parameters<typeof govde>) => istek<{ teslim: Teslim; mesaj?: string }>('yonetici', 'POST', '/stok/teslimler/gonder', govde(...g));
   const gecti = async (c: ReturnType<typeof yolla>): Promise<Teslim> => (await olur(c)).teslim;
   const ret = async (c: ReturnType<typeof yolla>, ileti: RegExp): Promise<void> => {
     const r = await c;
@@ -124,6 +126,43 @@ describe('stok: kapanmış işin hammadde eksisi (gerçek PostgreSQL)', { timeou
     const e = await kapanan(3);
     const r = await Promise.all([yolla(e, 3), yolla(e, 3)]);
     assert.deepEqual(r.map((x) => x.durum).sort(), [200, 400], JSON.stringify(r.map((x) => x.govde)));
+  });
+  test('Risk B2: kilidi beklerken eksi başka teslimle tamamen kapandıysa hammadde gönderilmez', async () => {
+    const e = await kapanan(3);
+    const yonetici = await kisi('yonetici');
+    let bekleyen: ReturnType<typeof yolla> | undefined;
+    await tx(async (db) => {
+      await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [e.id]);
+      bekleyen = yolla(e, 3);
+      for (let i = 0; ; i += 1) {
+        const n = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE a.datname = current_database() AND NOT l.granted");
+        if (n!.n > 0) break;
+        assert.ok(i < 200, 'gönderim emir kilidini beklemedi');
+        await new Promise((r) => { setTimeout(r, 50); });
+      }
+      const { teslim } = await teslimGonder(db, yonetici, govde(e, 3) as never);
+      await teslimAl(db, yonetici, teslim.id, { surum: teslim.surum, alinan: '3' } as never);
+    });
+    await ret(bekleyen!, /emir kapalı/);
+    assert.deepEqual(await ham(e.ist), [0, 0]);
+    await denge();
+  });
+  for (const acik of [true, false]) test(`Risk B1: ${acik ? 'açık' : 'bitmiş'} iş başka istasyonda eksideyken hammaddesini kartıyla depoya iade eder`, async () => {
+    const e = await isAc(8, await istasyon('talasli'));
+    const onceki = await ham(yer.freze);
+    await alindi(await gecti(yolla(e, 5, { hedef: yer.freze })), 5);
+    await basla(e.id);
+    await say(e.id, 3);
+    if (!acik) await durumYaz(e.id, 'bitti');
+    assert.deepEqual([await ham(yer.freze), await ham(e.ist)], [[onceki[0] + 5, onceki[1]], [0, -3]]);
+    const [depoda] = await ham(yer.depo);
+    const kart = await o().vt.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = $1', [e.id]);
+    const { partiId: _p, uretimEmriId: _e, ...g } = govde(e, 5);
+    const { teslim } = await olur(istek<{ teslim: Teslim }>('yonetici', 'POST', '/stok/teslimler/gonder', { ...g, refakatPartisiId: kart!.id, kaynak: { istasyonId: yer.freze.id }, hedef: { istasyonId: yer.depo.id } }));
+    await alindi(teslim, 5);
+    const [depoda2] = await ham(yer.depo);
+    assert.deepEqual([await ham(yer.freze), await ham(e.ist), depoda2 - depoda], [onceki, [0, 0], 2], 'depo malı alınca işin eksisi de aynı lottan kapanır');
+    await denge();
   });
   test('K9: mal yoldayken yeniden açılan işin eksisi alımla kapanır; açık iş eksisinden çoğunu da alır', async () => {
     const e = await kapanan(3);

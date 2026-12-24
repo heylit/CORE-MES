@@ -2,11 +2,12 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
-import { binde, kapaliIsFazlaIletisi, kapaliIsHamIletisi } from '../kurallar.ts';
+import { binde, kapaliIsFazlaIletisi, kapaliIsHamIletisi, kartPayliSatir } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
 import { emirAilesi } from './kol-emri.ts';
 import { lotsuzEksiler } from './lotsuz-eksi.ts';
+import { depoIstasyonlari } from './rafa.ts';
 import { eksiToplamlari, emirNetleri, emirsizSatirlariBol, konumdakiSerbest, ortulenleriyle, ucHane, type PaySatiri, type RezervPayi } from './rezerv-emri.ts';
 
 // 4979: kapanmış (bitmiş, iptal) emir açık emirlerin paylaşımına girmez; yalnız statüde duran eksisini kapatacak kendi parçasını taşıyabilir. Sınır
@@ -145,20 +146,30 @@ async function kapaliIsinHamEksisi(db: Db, malzemeId: number, uretimEmriId: numb
   const eksi = eksiler.find((x) => x.konumId === konumId)?.eksiler.get(uretimEmriId) ?? 0n;
   return art(eksi - binde((await sorgular.emrinGelecekHammaddesi(db, { malzemeId, konumId, uretimEmriId })).yolda));
 }
-// Depo kapanmış işe hammaddeyi yalnız istasyondaki eksisi kadar gönderir. true: iş kapalı, gönderim eksisini kapatır; false: iş açık ya da eksisi yok,
-// bugünkü kural geçerlidir. Rezerve kilidi altında yeniden çağrılır: aynı anda gönderen iki kişi aynı eksiye iki kez göndermez.
-export async function kapaliIseHamGider(db: Db, t: { malzemeId: number; uretimEmriId: number; hedefKonumId: number; miktar: bigint }): Promise<boolean> {
+// Sınır yalnız depodan üretime giden hammaddededir: depoya iade ve istasyonlar arası taşıma eksi kapatmak için olmayabilir, orada bugünkü kural kalır.
+async function depodanUretime(db: Db, t: { kaynakKonumId: number; hedefKonumId: number }): Promise<boolean> {
+  const depolar = await depoIstasyonlari(db);
+  const uretimde = async (id: number): Promise<boolean> => {
+    const istasyon = await sorgular.konumIstasyonu(db, id);
+    return kartPayliSatir((await sorgular.konumBul(db, id))!.tur, null) && (istasyon === null || !depolar.includes(istasyon));
+  };
+  return !await uretimde(t.kaynakKonumId) && await uretimde(t.hedefKonumId);
+}
+// Depo kapanmış işe hammaddeyi yalnız istasyondaki eksisi kadar gönderir. kapatir: gönderim kapanmış işin eksisini kapatır; kapatmaz: iş kapalı, bugünkü
+// kural geçerli; acik: iş açık. Rezerve kilidi altında yeniden çağrılır: aynı anda gönderen iki kişi aynı eksiye iki kez göndermez.
+export async function kapaliIseHamGider(db: Db, t: { malzemeId: number; uretimEmriId: number; kaynakKonumId: number; hedefKonumId: number; miktar: bigint }): Promise<'kapatir' | 'kapatmaz' | 'acik'> {
   const durum = (await emirDurumlari(db, [t.uretimEmriId])).get(t.uretimEmriId);
-  if (durum !== 'bitti' && durum !== 'iptal') return false;
+  if (durum !== 'bitti' && durum !== 'iptal') return 'acik';
   const eksik = await kapaliIsinHamEksisi(db, t.malzemeId, t.uretimEmriId, t.hedefKonumId);
-  if (eksik === null) return false;
-  if (t.miktar > eksik) throw dogrulama(kapaliIsHamIletisi(durum, eksik), 'miktar');
-  return true;
+  if (eksik === null) return 'kapatmaz';
+  if (t.miktar <= eksik) return 'kapatir';
+  if (await depodanUretime(db, t)) throw dogrulama(kapaliIsHamIletisi(durum, eksik), 'miktar');
+  return 'kapatmaz';
 }
 // Teslim alırken onaylanan fazla da eksiyi aşmaz; aşarsa istasyonda sahipsiz hammadde kalırdı. Teslimin kendisi yoldakilerin içindedir.
-export async function kapaliIsFazlaAlmaz(db: Db, t: { malzemeId: number; uretimEmriId: number | null; hedefKonumId: number; miktar: string }, alinan: bigint): Promise<void> {
+export async function kapaliIsFazlaAlmaz(db: Db, t: { malzemeId: number; uretimEmriId: number | null; kaynakKonumId: number; hedefKonumId: number; miktar: string }, alinan: bigint): Promise<void> {
   const durum = t.uretimEmriId === null ? undefined : (await emirDurumlari(db, [t.uretimEmriId])).get(t.uretimEmriId);
-  if (t.uretimEmriId === null || (durum !== 'bitti' && durum !== 'iptal')) return;
+  if (t.uretimEmriId === null || (durum !== 'bitti' && durum !== 'iptal') || !await depodanUretime(db, t)) return;
   const kalan = await kapaliIsinHamEksisi(db, t.malzemeId, t.uretimEmriId, t.hedefKonumId) ?? 0n;
   if (alinan > binde(t.miktar) + kalan) throw dogrulama(kapaliIsFazlaIletisi(durum, binde(t.miktar) + kalan), 'miktar');
 }
