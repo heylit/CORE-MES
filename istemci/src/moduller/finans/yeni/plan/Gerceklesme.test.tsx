@@ -191,6 +191,8 @@ describe('gerçekleşme raporunun hesapları', () => {
     }));
     expect(n.map((x) => /\d+/.exec(x)?.[0] ?? '')).toEqual(['1', '2', '4', '3', '8', '6', '5', '7', '', '']);
     expect(n.at(-1)).toMatch(/Eğitim/);
+    // Teslimi bu yıl olup faturası gelmeyen mal da burada sayılır: metin teslim tarihi söylemez.
+    expect(n[4]).toBe('8 sipariş satırı 2027 bağlananında değil, sonraki yılda sayılıyor (₺80).');
   });
 
   it('neden bekleyen: seçilen birimin satırları ile öteki birimler ayrıdır; önceki ayın notu görünür ama beklemeyi bitirmez', () => {

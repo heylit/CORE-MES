@@ -67,7 +67,7 @@ export const notYazani = (n: SapmaNotu, ay: number): string => [
 // Sırası not sırasıdır (`raporNotlari`).
 export const NOT_KAYDI_ADLARI: Record<ButceRaporuCevabi['notKayitlari'][number]['not'], string> = {
   siparistenDagitilan: 'Satırları tam eşlenmemiş fatura', siparisiBagsiz: 'Siparişe bağlanmamış fatura', faturasiEksik: 'Faturası eksik olabilecek sipariş',
-  faturasiBaglanmamis: 'Teslim alınmış, faturası bağlanmamış sipariş', sonrakiYil: 'Teslimi sonraki yıla kalan sipariş', hesaplanamayan: 'Kuru olmayan sipariş',
+  faturasiBaglanmamis: 'Teslim alınmış, faturası bağlanmamış sipariş', sonrakiYil: 'Sonraki yılda sayılan sipariş', hesaplanamayan: 'Kuru olmayan sipariş',
 };
 // Rapordaki sayının neyi içerip içermediği: yalnız sıfırdan büyük olan yazılır.
 export function raporNotlari(r: ButceRaporuCevabi): string[] {
@@ -79,7 +79,7 @@ export function raporNotlari(r: ButceRaporuCevabi): string[] {
     ...(n.siparisiBagsiz.adet > 0 ? [`Açık siparişi olan firmaların siparişe bağlanmamış ${n.siparisiBagsiz.adet} faturası var (${tl(Number(n.siparisiBagsiz.tutar))}). Aynı alım bağlananda da görünüyor olabilir; faturayı siparişine bağlayın.`] : []),
     ...(n.faturasiEksik.adet > 0 ? [`${n.faturasiEksik.adet} sipariş satırının bir faturası eksik olabilir (${tl(Number(n.faturasiEksik.tutar))}); bağlananda duruyor.`] : []),
     ...(n.faturasiBaglanmamis.adet > 0 ? [`${n.faturasiBaglanmamis.adet} sipariş satırı 90 günden önce teslim alındı, faturası bağlanmamış (${tl(Number(n.faturasiBaglanmamis.tutar))}); bağlanana girmedi.`] : []),
-    ...(n.sonrakiYil.adet > 0 ? [`${n.sonrakiYil.adet} sipariş satırının teslimi ${r.yil} sonrasında (${tl(Number(n.sonrakiYil.tutar))}); bu yılın bağlananına girmedi.`] : []),
+    ...(n.sonrakiYil.adet > 0 ? [`${n.sonrakiYil.adet} sipariş satırı ${r.yil} bağlananında değil, sonraki yılda sayılıyor (${tl(Number(n.sonrakiYil.tutar))}).`] : []),
     ...(n.yaklasik > 0 ? [`${n.yaklasik} sipariş satırının faturası başka para biriminde; kalanı siparişin kuruyla yaklaşık hesaplandı.`] : []),
     ...(n.hesaplanamayan > 0 ? [`${n.hesaplanamayan} sipariş satırının kuru yok; bağlanana girmedi.`] : []),
     ...(n.eslenmemisBirim > 0 ? [`${n.eslenmemisBirim} satın alma biriminin departmanı eşlenmemiş; alımları Şirket geneli'nde görünür.`] : []),
