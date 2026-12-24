@@ -105,6 +105,9 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
   const [kod, kodYaz] = useState<string | null>(() => ilk?.kod ?? (olcu === null && L.some((r) => r.code === son) ? son : null));
   const [adetMetni, adetYaz] = useState(String(ilk?.adet ?? 1));
   const [not, notYaz] = useState(ilk?.aciklama ?? olcu ?? '');
+  // Pencere açıkken ölçüm geri alınırsa ölçüden gelen not da kalkar; kişinin yazdığı not kalır.
+  const [notOlcusu, notOlcusuYaz] = useState(olcu);
+  if (notOlcusu !== olcu) { notOlcusuYaz(olcu); if (not === notOlcusu) notYaz(olcu ?? ''); }
   const [lotId, lotYaz] = useState<number | null>(null);
   // Neden listesi uzun: lot sorusu altında, ekran dışında kalıyordu.
   const lotSorusu = useRef<HTMLDivElement>(null);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gorevSec, siradakiGorev } from './kurallar.ts';
-import { simdiGorevleri, type SimdiEki } from './simdi.ts';
+import { acikSinirDisiOlculer, ayrilanParcaninOlculeri, simdiGorevleri, type SimdiEki } from './simdi.ts';
 import type { IlkParcaDurumu, Is, KontrolTakvimi, PlanItem } from './tipler.ts';
 
 const is = (ek: Partial<Is> = {}): Is => ({ no: 'IE-1', part: 'Deneme', op: 'Op 10', due: '—', urgent: false, target: 100, cycle: 30, state: 'running', good: 0, scrap: 0, meas: {}, pins: [], ...ek } as Is);
@@ -60,5 +60,32 @@ describe('Şimdi satırı (4870 T2)', () => {
     const boya = is({ pkg: { rev: 'A', opType: 'boya', st: { cureMin: 1 }, samp: [], plan: [] } as never, sr: { rack: { stage: 'oven', t0: -120000, n: 4 } } as never });
     expect(gorevSec(boya, takvim(), null, undefined, 0, new Set())?.[0]).toBe('firin');
     expect(turler(boya)).toEqual(['firin']);
+  });
+});
+
+describe('sınır dışı ölçünün kapanması (4870 T2)', () => {
+  const plan = [{ id: 1, nom: 'Ø20', min: 19.95, max: 20.05 }, { id: 2, nom: 'Ø8', min: 7.9, max: 8.1 }];
+  const olcum = (v: number, ek: object = {}) => ({ v, ok: false, who: 'op', cnt: 3, at: 100, ...ek });
+  const acik = (ek: object) => acikSinirDisiOlculer({ pkg: { plan }, meas: { 1: olcum(20.3) }, ...ek } as never).map((x) => x.id);
+  it('açıkta durur; kalitenin ölçtüğü ve sapma izinli ölçü sayılmaz', () => {
+    expect(acik({})).toEqual([1]);
+    expect(acik({ meas: { 1: olcum(20.3, { who: 'qc' }), 2: olcum(8.4, { dev: true }) } })).toEqual([]);
+  });
+  it('parçası ayrılınca kapanır; sonraki sınır dışı ölçüm yeniden açar', () => {
+    const olcuIzleri = { a: { olcu: 1, neden: 'ayrildi', at: 150 } };
+    expect(acik({ olcuIzleri })).toEqual([]);
+    expect(acik({ olcuIzleri, meas: { 1: olcum(20.4, { at: 200 }) } })).toEqual([1]);
+    expect(acik({ olcuIzleri: { a: { olcu: 1, neden: 'yanlis-yazim', at: 150 } } })).toEqual([1]);
+  });
+  it('uygun yeniden ölçümde kapanır', () => { expect(acik({ meas: { 1: olcum(20.01, { ok: true }) } })).toEqual([]); });
+  it('sonradan gelen kalite kararında kapanır; ölçümden önceki karar kapatmaz', () => {
+    expect(acik({ lastDecision: { at: 150 } })).toEqual([]);
+    expect(acik({ lastDecision: { at: 50 } })).toEqual([1]);
+  });
+  it('ayrılan parçanın bütün ölçüleri birlikte kapanır, başka parçanınki açık kalır', () => {
+    const l = acikSinirDisiOlculer({ pkg: { plan: [...plan, { id: 3, nom: 'Ø5' }] }, meas: { 1: olcum(20.3), 2: olcum(8.4), 3: olcum(5.4, { cnt: 2, at: 50 }) } } as never);
+    expect(ayrilanParcaninOlculeri(l, 2).map((x) => x.id)).toEqual([1, 2]);
+    expect(ayrilanParcaninOlculeri(l, 3).map((x) => x.id)).toEqual([3]);
+    expect(ayrilanParcaninOlculeri(l, null).map((x) => x.id)).toEqual([1, 2]);
   });
 });

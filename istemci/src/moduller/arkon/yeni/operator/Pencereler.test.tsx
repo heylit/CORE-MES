@@ -150,6 +150,19 @@ describe('Hatalı parça (1034)', () => {
     expect(giden).toEqual([{ kod: 'OL', adet: 1, aciklama: 'Ø20: 20,3 (19,95 – 20,05)' }]);
   });
 
+  it('4870 T2: ölçüm pencere açıkken geri alınınca ölçüden gelen satır ve not kalkar; kişinin değiştirdiği not kalır', () => {
+    const pencere = (olcu: string | null) => <HataliPenceresi nedenler={nedenler} olcu={olcu} yukleniyor={false} kapat={() => {}} kaydet={() => {}} />;
+    const not = () => (screen.getByRole('textbox', { name: 'Not' }) as HTMLTextAreaElement).value;
+    const { rerender } = render(pencere('Ø20: 20,3'));
+    expect(not()).toBe('Ø20: 20,3');
+    rerender(pencere(null));
+    expect([not(), screen.queryByText(/Ø20/)]).toEqual(['', null]);
+    rerender(pencere('Ø8: 8,4'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Not' }), { target: { value: 'ORN not' } });
+    rerender(pencere(null));
+    expect(not()).toBe('ORN not');
+  });
+
   it('4694: lot belli değilse sorulur; seçilmeden ya da adedi yetmeyen lotla gönderilmez, seçilen lot girdiyle gider', () => {
     const giden: HataliGirdisi[] = [];
     const lotlar = [{ id: 5, lotNo: 'UL-2600001', kalan: 1 }, { id: 6, lotNo: 'UL-2600002', kalan: 8 }, { id: 7, lotNo: 'UL-2600003', kalan: null }];

@@ -949,7 +949,7 @@ export function yuzenBildirimVarMi(g: { onizleme: boolean; depo: boolean; uzak: 
   return !g.onizleme && !g.depo && !g.uzak;
 }
 export const YUZEN_BILDIRIM_MS = 8000;
-interface YuzenAday { anahtar: string; ton: string; eylem?: { etiket: string }; kapat?: () => void; acilir?: boolean }
+interface YuzenAday { anahtar: string; ton: string; eylem?: { etiket: string }; kapat?: () => void; acilir?: boolean; satirda?: boolean }
 // Kimlikte metin yoktur: içindeki sayı değişen uyarı (bekleyen işlem, kalan süre) kapatıldıktan sonra yeniden açılmaz; tonu ağırlaşınca açılır.
 export const yuzenKimligi = (is: string, u: YuzenAday): string => `${is}|${u.anahtar}|${u.ton}`;
 const GERI_AL = 'Geri al';
@@ -957,7 +957,7 @@ const GERI_AL = 'Geri al';
 // bilgi onu örtmez. Süresi olan iletiler, kapatılana kadar duran engelden, engel de uyarıdan öncedir.
 // Bilgi (numune sırası gibi) yalnız sayıda ve listededir. geriAlTusta: Geri al tuş sütununda yazıyorsa aynı ileti ayrıca açılmaz.
 export function yuzenler<T extends YuzenAday>(liste: readonly T[], g: { is: string; kapatilan: ReadonlySet<string>; geriAlTusta: boolean }): T[] {
-  const acik = liste.filter((u) => (u.kapat ? !(g.geriAlTusta && u.eylem?.etiket === GERI_AL) : u.ton !== 'sirada' || u.acilir === true) && !g.kapatilan.has(yuzenKimligi(g.is, u)));
+  const acik = liste.filter((u) => u.satirda !== true && (u.kapat ? !(g.geriAlTusta && u.eylem?.etiket === GERI_AL) : u.ton !== 'sirada' || u.acilir === true) && !g.kapatilan.has(yuzenKimligi(g.is, u)));
   const oncelik = (u: T): number => (u.kapat && u.ton !== 'sirada' ? 0 : u.kapat ? 1 : u.ton === 'durdu' ? 2 : 3);
   return acik.toSorted((a, b) => oncelik(a) - oncelik(b));
 }

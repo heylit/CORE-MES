@@ -661,4 +661,6 @@ export interface TerminalUyarisi {
   eylem?: { etiket: string; yap: () => void }; kapat?: () => void;
   // 4696: tonu bilgi olsa da yüzen pencerede açılır (tuşların neden kapalı olduğunu söyleyen ileti gibi).
   acilir?: boolean;
+  // Şimdi satırı aynı şeyi yazıyor: listede durur, yüzmez.
+  satirda?: boolean;
 }
