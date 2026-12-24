@@ -6,7 +6,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import type { DevreyeFisiTuru, KaliteDurumu, KonumTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import { hareketFisiTuru } from '../../kurallar.ts';
-import { HAREKET_BAGLARI, HAREKET_SECIMI, S, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
+import { HAREKET_BAGLARI, HAREKET_SECIMI, S, TAKIM_YERI_SQL, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
 import type { BakiyeHam, HareketHam, PartiHam } from '../depo/sorgular.ts';
 
 // ---- Bakiye ------------------------------------------------------------------------------------------------------------
@@ -51,7 +51,7 @@ export const karantinaOncesiKonumu = (db: Db, partiId: number, konumId: number):
       ORDER BY h.id DESC LIMIT 1`, [partiId, konumId]);
 // Serbest bırakılan parçanın gidebileceği konumlar: karantina, hurda ve firma (fason, yolda) konumları dışındaki aktif konumlar.
 export const karantinaDisiKonumlar = (db: Db): Promise<{ id: number; kod: string; ad: string | null; tur: KonumTuru }[]> =>
-  db.sorgu("SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur NOT IN ('karantina', 'hurda', 'fason', 'yolda') ORDER BY kod, id");
+  db.sorgu(`SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur NOT IN ('karantina', 'hurda', 'fason', 'yolda', ${TAKIM_YERI_SQL}) ORDER BY kod, id`);
 // Partinin şu anki red bakiyesini oluşturan redde giriş hareketleri: red bakiyesinin (hareket sırasıyla) en son sıfıra indiği andan
 // sonra parçayı red durumuna sokan, geri alınmamış hareketler. Red parçanın konum değiştirmesi giriş sayılmaz; boş kalite serbesttir.
 export async function partilerinRedGirisleri(db: Db, partiIdler: readonly number[]): Promise<Map<number, number[]>> {

@@ -15,6 +15,10 @@ export const teslimEdilir = (t: TakimSatiri | null): boolean => t !== null && t.
 
 export const teslimAlinir = (t: TakimSatiri | null): boolean => t !== null && (t.konumlar.kisi ?? 0) + (t.konumlar.tezgah ?? 0) > 0;
 
+// Bileme bekleyen ve bilemedeki adet birlikte; ikisi de yoksa null (sıfır uydurulmaz).
+export const bilemede = (t: Pick<TakimSatiri, 'konumlar'>): number | null =>
+  t.konumlar.bekler === null && t.konumlar.bileme === null ? null : (t.konumlar.bekler ?? 0) + (t.konumlar.bileme ?? 0);
+
 // Kartın açık teslimleri; en eski önce (en uzun süredir dışarıda olan önce geri istenir).
 export function kartTeslimleri(teslimler: readonly AcikTeslim[], kartKimlik: number): AcikTeslim[] {
   return teslimler.filter((t) => t.kartKimlik === kartKimlik)

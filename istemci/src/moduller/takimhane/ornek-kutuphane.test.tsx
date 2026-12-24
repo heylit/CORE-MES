@@ -13,7 +13,7 @@ import { TakimAyrinti } from './TakimAyrinti.tsx';
 
 const takim = (t: Partial<TakimSatiri> = {}): TakimSatiri => ({
   kartKimlik: 1, kod: 'SF-TKM-00001', ad: 'ORN Freze 10', kategori: 'Kütüphane', sinif: 'freze', capMm: null, kesiciSayisi: null, isoKodu: null, malzemeGruplari: [],
-  yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { raf: 6, tezgah: 2, kisi: null, bileme: null, ara: null }, toplam: 8, kritikSeviye: null,
+  yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { raf: 6, tezgah: 2, kisi: null, bekler: null, bileme: null, ara: null }, toplam: 8, kritikSeviye: null, kullanilabilir: 6, saglam: 8, tasinabilir: [],
   kutuphaneKimligi: 'orn-pf-10', kartDurumu: 'aktif', gozler: [], omurYuzde: null, ...t,
 });
 const raflar = [{ anahtar: 'tm_end', baslik: 'Freze · Parmak frezeler', kalemler: [

@@ -2,7 +2,7 @@
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { KutuphaneRafi } from '../cnc-kurulum/disari.ts';
 import type { TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
-import { aparatMi } from './envanter.ts';
+import { aparatMi, bilemede } from './envanter.ts';
 import { STOK_DURUMU_ADI, STOK_DURUMU_TONU, stokDurumu } from './gosterim.ts';
 
 export const BAGSIZ_RAF = 'Kütüphaneye bağlı değil';
@@ -103,6 +103,7 @@ export const LISTE_SUZGECLERI = [
   { deger: 'kartli', baslik: 'Kartlı' },
   { deger: 'hepsi', baslik: 'Tümü' },
   { deger: 'kritik', baslik: 'Kritik ve biten' },
+  { deger: 'bileme', baslik: 'Bileme' },
   { deger: 'kart-yok', baslik: 'Kart yok' },
   { deger: 'baglanacak', baslik: 'Bağlanacak' },
 ] as const;
@@ -113,7 +114,7 @@ export function suz(satirlar: readonly KutuphaneSatiri[], f: { suzgec: ListeSuzg
   return satirlar.filter((s) => {
     const d = satirDurumu(s);
     const uygun = f.suzgec === 'hepsi' || (f.suzgec === 'kartli' ? s.takim !== null
-      : f.suzgec === 'kritik' ? d === 'kritik' || d === 'sifir' : d === f.suzgec);
+      : f.suzgec === 'kritik' ? d === 'kritik' || d === 'sifir' : f.suzgec === 'bileme' ? s.takim !== null && (bilemede(s.takim) ?? 0) > 0 : d === f.suzgec);
     return uygun && (f.raf === '' || s.raf === f.raf)
       && (aranan === '' || `${s.kod ?? ''} ${s.ad} ${s.takim?.kod ?? ''}`.toLocaleLowerCase('tr').includes(aranan));
   });

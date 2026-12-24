@@ -2,13 +2,13 @@ import { DurumKutusu, Dugme, Girdi, Rozet, SayiKarti, Simge, Tablo, type Sutun, 
 import { IkiGorunum, KompaktListe } from './KompaktListe.tsx';
 import type { KategoriOzeti, TakimhaneOzeti, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import {
-  KONUM_ADI, KONUM_SIMGESI, SINIF_ADI, STOK_DURUMU_ADI, STOK_DURUMU_TONU, adetMetni, stokDurumu, type Konum,
+  KONUM_ADI, KONUM_SIMGESI, SINIF_ADI, STOK_DURUMU_ADI, STOK_DURUMU_TONU, adetMetni, esikMetni, konumAdi, stokDurumu, type Konum,
 } from './gosterim.ts';
 import './takimhane.css';
 
-const SERIT_KONUMLARI = ['raf', 'tezgah', 'kisi', 'bileme'] as const satisfies readonly Konum[];
+const SERIT_KONUMLARI = ['raf', 'tezgah', 'kisi', 'bekler', 'bileme'] as const satisfies readonly Konum[];
 
-// Takım nerede? Dört yer yan yana: veri yoksa "Veri yok" görünür, sıfır uydurulmaz.
+// Takım nerede? Yerler yan yana: veri yoksa "Veri yok" görünür, sıfır uydurulmaz.
 export function KonumSeridi({ konumlar }: { konumlar: TakimhaneOzeti['konumlar'] }) {
   return (
     <div className="tc-tkm-serit">
@@ -19,7 +19,7 @@ export function KonumSeridi({ konumlar }: { konumlar: TakimhaneOzeti['konumlar']
   );
 }
 
-// Beş yer yan yana: rafta, tezgâhta, kişide, bilemede, ara alan. Toplam kalem adedine eşit olmalı; görünmeyen adet "kayıp" gibi okunur.
+// Bütün yerler yan yana. Toplam kalem adedine eşit olmalı; görünmeyen adet "kayıp" gibi okunur.
 export function KonumOzeti({ konumlar }: { konumlar: TakimhaneOzeti['konumlar'] }) {
   return (
     <dl className="tc-tkm-konum">
@@ -108,7 +108,7 @@ export function KritikListe({ takimlar, ac, en = 3, toplam, tumu }: {
   tumu?: () => void;
 }) {
   const hepsi = takimlar.filter((t) => ['sifir', 'kritik'].includes(stokDurumu(t)))
-    .sort((a, b) => a.toplam - b.toplam || a.kod.localeCompare(b.kod, 'tr'));
+    .sort((a, b) => a.kullanilabilir - b.kullanilabilir || a.kod.localeCompare(b.kod, 'tr'));
   const liste = hepsi.slice(0, en);
   const say = toplam ?? hepsi.length;
   if (liste.length === 0) return <DurumKutusu durum="bos" mesaj="Eşiğin altında kalem yok." />;
@@ -122,7 +122,7 @@ export function KritikListe({ takimlar, ac, en = 3, toplam, tumu }: {
             <button type="button" className="tc-tkm-kritik-satir" onClick={() => { ac(t); }}>
               <span className="tc-tkm-kritik-ad"><span className="mono">{t.kod}</span><span>{t.ad}</span></span>
               <span className="tc-tkm-kritik-adet">
-                <span className="mono">{t.toplam}{t.kritikSeviye !== null && <span className="tc-tkm-soluk"> / {t.kritikSeviye}</span>}</span>
+                <span>{esikMetni(t)}{t.saglam > t.kullanilabilir && <span className="tc-tkm-soluk"> · dışarıda {t.saglam - t.kullanilabilir}</span>}</span>
                 <Rozet ton={STOK_DURUMU_TONU[d]}>{STOK_DURUMU_ADI[d]}</Rozet>
               </span>
             </button>
@@ -148,7 +148,7 @@ const SUTUNLAR: readonly Sutun<TakimSatiri>[] = [
   },
   { anahtar: 'kategori', baslik: 'Kategori', hucre: (t) => t.kategori },
   { anahtar: 'raf', baslik: 'Raf', mono: true, kirilmaz: true, hucre: (t) => t.rafKodu },
-  { anahtar: 'toplam', baslik: 'Stok', hizala: 'sag', mono: true, hucre: (t) => t.toplam },
+  { anahtar: 'kullanilabilir', baslik: 'Rafta', hizala: 'sag', mono: true, hucre: (t) => t.kullanilabilir },
   { anahtar: 'kritik', baslik: 'Eşik', hizala: 'sag', mono: true, hucre: (t) => t.kritikSeviye },
   {
     anahtar: 'durum', baslik: 'Durum', kartTamSatir: true,
@@ -187,7 +187,7 @@ export function TakimTablosu({ takimlar, satirSec, arac, bosMesaj = 'Takım yok'
           <KompaktListe
             etiket="Takımlar" satirlar={takimlar} satirAnahtari={(t) => t.kartKimlik}
             baslik={(t) => <button type="button" className="tc-tkm-kompakt-dugme" onClick={() => { satirSec(t); }}>{t.ad}</button>}
-            sag={(t) => (t.kritikSeviye === null ? String(t.toplam) : `${String(t.toplam)} / ${String(t.kritikSeviye)}`)}
+            sag={esikMetni}
             alt={(t) => [t.kod, t.rafKodu].filter(Boolean).join(' · ')}
             ek={(t) => { const d = stokDurumu(t); return <Rozet ton={STOK_DURUMU_TONU[d]}>{STOK_DURUMU_ADI[d]}</Rozet>; }}
           />
@@ -197,16 +197,15 @@ export function TakimTablosu({ takimlar, satirSec, arac, bosMesaj = 'Takım yok'
   );
 }
 
-export function KonumDagilimi({ konumlar }: { konumlar: TakimSatiri['konumlar'] }) {
+export function KonumDagilimi({ konumlar, aparat = false }: { konumlar: TakimSatiri['konumlar']; aparat?: boolean }) {
   return (
     <dl className="tc-tkm-dagilim">
-      {SERIT_KONUMLARI.map((k) => (
+      {([...SERIT_KONUMLARI, 'ara'] as const).map((k) => (
         <div key={k}>
-          <dt><Simge ad={KONUM_SIMGESI[k]} boyut="k" />{KONUM_ADI[k]}</dt>
+          <dt><Simge ad={KONUM_SIMGESI[k]} boyut="k" />{konumAdi(k, aparat)}</dt>
           <dd className="mono">{adetMetni(konumlar[k])}</dd>
         </div>
       ))}
-      <div><dt><Simge ad={KONUM_SIMGESI.ara} boyut="k" />{KONUM_ADI.ara}</dt><dd className="mono">{adetMetni(konumlar.ara)}</dd></div>
     </dl>
   );
 }

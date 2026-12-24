@@ -374,7 +374,7 @@ export async function emirMalzemeFisleri(db: Db, emirIdler: readonly number[]): 
 // onaya gider (stok_sayim_farki); aynı gözde bekleyen fark varsa yeni sayım reddedilir. Eşik içi fark eskisi gibi hemen yazılır.
 export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu, gunluk?: Gunluk): Promise<SayimCevabi> {
   const konumId = Number(g.konumId);
-  await aktifKonum(db, konumId, 'konumId');
+  await aktifKonum(db, konumId, 'konumId', true);
   const esik = await sorgular.konumunSayimEsigi(db, konumId);
   const hareketIdler: number[] = [];
   let onayaGiden = 0;
@@ -461,7 +461,7 @@ export async function sayimFarkiOnayYaz(db: Db, kisiId: number, id: number, g: {
     const on = await sorgular.sayimFarkiBul(db, id, false);
     if (on?.kaynak === 'sifirlama') await sorgular.rezerveKilidi(db, on.malzemeId);
     const f = await bekleyenSayimFarki(db, kisiId, id);
-    await aktifKonum(db, f.konumId, 'id');
+    await aktifKonum(db, f.konumId, 'id', true);
     if (f.kaynak === 'sifirlama') {
       const r = await sorgular.rezerveler(db, [f.malzemeId]);
       const nolar = await emirNoHaritasi(db, r.map((x) => x.uretimEmriId));

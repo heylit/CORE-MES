@@ -1,8 +1,10 @@
 import type { TakimHareketi } from '#paylasilan/sozlesme/takimhane.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
+import { IADE_ADI, iadeSonucuAdi } from './gosterim.ts';
 
 // 4090 Geçmiş: Stok hareketi takımhanenin diliyle okunur. Teslim gönderilince stok yazılmaz; alan kabul edince raftan kişiye ya da tezgâha
-// geçer (teslim). İade kişiden ya da tezgâhtan rafa (sağlam), ara alana (aşınmış) ya da hurdaya (kırık) döner.
+// geçer (teslim). İade kişiden ya da tezgâhtan rafa döner;
+// aşınmış ve kırıkta iade edenin seçtiği sonuca göre bileme bekleyene ya da hurdaya gider.
 export type Olay = 'giris' | 'teslim' | 'iade' | 'sayim' | 'kullanildi' | 'geri-alma' | 'tasima';
 export const OLAY_ADI: Record<Olay, string> = {
   giris: 'Giriş', teslim: 'Teslim', iade: 'İade', sayim: 'Sayım', kullanildi: 'Kullanıldı', 'geri-alma': 'Geri alma', tasima: 'Taşıma',
@@ -22,6 +24,10 @@ export function hareketOlayi(h: TakimHareketi): Olay {
   if (alanda(h.hedef)) return 'teslim';
   return 'tasima';
 }
+
+// İade edenin o günkü seçimi; takım sonradan taşınsa da değişmez. Eski iadede sonuç yoktur, yazılmaz.
+export const iadeMetni = (i: NonNullable<TakimHareketi['iade']>, aparat: boolean): string =>
+  [IADE_ADI[i.durum], i.neden, i.sonuc === null ? null : iadeSonucuAdi(i.sonuc, aparat)].filter((x) => x !== null).join(' · ');
 
 // Uç adı: kişi ve tezgâh adıyla, raf gözü koduyla okunur.
 export const ucMetni = (u: TakimHareketi['kaynak']): string => (u === null ? '—' : u.tur === 'raf_gozu' ? u.kod : (u.ad ?? u.kod));

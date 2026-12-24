@@ -86,7 +86,7 @@ export const onNotlari = (a: DevreyeAraParca): string[] => [
 ];
 
 // Sunucunun bitmiş parçada reddettiği konum türleri seçicide çıkmaz; seçili yer aramada bulunmasa da listede kalır.
-const BITMIS_KONUMU_OLMAYAN: readonly KonumTuru[] = ['karantina', 'hurda', 'yolda', 'fason', 'kabul', 'kisi'];
+const BITMIS_KONUMU_OLMAYAN: readonly KonumTuru[] = ['karantina', 'hurda', 'yolda', 'fason', 'kabul', 'kisi', 'bileme_bekler', 'bilemede'];
 export function bitmisYerleri(satirlar: readonly { id: number; kod: string; ad: string | null; tur: KonumTuru }[], secili: BitmisSecimi['konum']): { deger: string; baslik: string }[] {
   const l = satirlar.filter((k) => !BITMIS_KONUMU_OLMAYAN.includes(k.tur)).map((k) => ({ deger: String(k.id), baslik: k.ad === null ? k.kod : `${k.kod} · ${k.ad}` }));
   return secili === null || l.some((x) => x.deger === String(secili.id)) ? l : [{ deger: String(secili.id), baslik: secili.etiket }, ...l];

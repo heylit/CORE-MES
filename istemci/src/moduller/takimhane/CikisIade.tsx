@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { CokSatir, Dugme, Girdi, GrupluSecim, KodOkuyucu, Pencere, Secim, Simge, Tablo, type Secenek, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, GrupluSecim, KodOkuyucu, Pencere, Secim, Simge, Tablo, type Secenek, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { AcikTeslim, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
-import { IADE_ACIKLAMASI, IADE_ADI, IADE_SIRASI, type IadeDurumu } from './gosterim.ts';
+import {
+  IADE_ACIKLAMASI, IADE_ADI, IADE_NEDENLERI, IADE_SIRASI, ILK_SONUC, iadeSonucuAciklamasi, iadeSonucuAdi, type IadeDurumu, type IadeSonucu,
+} from './gosterim.ts';
 import { IkiGorunum, KompaktListe } from './KompaktListe.tsx';
 import './takimhane.css';
 
@@ -128,34 +130,56 @@ export function AcikTeslimler({ teslimler, iade }: { teslimler: readonly AcikTes
   );
 }
 
-export function IadePenceresi({ teslim, kapat, onayla, ilkDurum = 'saglam' }: {
+export interface IadeKaydi { adet: number; durum: IadeDurumu; neden: string | null; sonuc: IadeSonucu | null }
+
+// Aşınmış ve kırıkta neden ve sonuç sorulur, onay istenmez; sonuç takımın gideceği yeri belirler (4968).
+export function IadePenceresi({ teslim, kapat, onayla, ilkDurum = 'saglam', aparat = false, yenidenBilenir = true }: {
   teslim: AcikTeslim | null;
   kapat: () => void;
-  onayla: (g: { adet: number; durum: IadeDurumu; neden: string }) => void;
+  onayla: (g: IadeKaydi) => void;
   ilkDurum?: IadeDurumu;
+  aparat?: boolean;
+  yenidenBilenir?: boolean;
 }) {
   const [durum, durumYaz] = useState<IadeDurumu>(ilkDurum);
+  const [sonuc, sonucYaz] = useState<IadeSonucu | null>(ILK_SONUC[ilkDurum]);
   const [adet, adetYaz] = useState('');
   const [neden, nedenYaz] = useState('');
-  const kirik = durum === 'kirik';
   const sayi = adet === '' ? (teslim?.adet ?? 0) : Number(adet);
-  const nedenYok = kirik && neden.trim() === '';
-  const gecersiz = sayi < 1 || (teslim !== null && sayi > teslim.adet);
+  const gecersiz = !Number.isInteger(sayi) || sayi < 1 || (teslim !== null && sayi > teslim.adet);
+  const sebep = teslim !== null && gecersiz ? `Adet 1 ile ${String(teslim.adet)} arasında olmalı.` : sonuc !== null && neden.trim() === '' ? 'Nedeni seçin ya da yazın.' : null;
   return (
     <Pencere acik={teslim !== null} kapat={kapat} baslik={teslim ? `İade al · ${teslim.kod}` : 'İade al'} tur="orta">
       {teslim && (
         <div className="tc-tkm-form">
           <p>{teslim.ad}: {teslim.alan} üzerinde {teslim.adet} adet.</p>
           <GrupluSecim
-            etiket="İade durumu" secili={durum} sec={durumYaz}
+            etiket="İade durumu" secili={durum} sec={(d) => { durumYaz(d); sonucYaz(ILK_SONUC[d]); }}
             gruplar={[{ anahtar: 'd', baslik: 'Durum', secenekler: IADE_SIRASI.map((d) => ({ deger: d, baslik: IADE_ADI[d], alt: IADE_ACIKLAMASI[d], simge: d === 'saglam' ? 'check' : d === 'asinmis' ? 'alert' : 'x' as const })) }]}
           />
           <Girdi etiket="İade edilen adet" type="number" inputMode="numeric" min={1} max={teslim.adet} value={adet} placeholder={`Tamamı (${String(teslim.adet)})`} onChange={(e) => { adetYaz(e.target.value); }} />
-          {kirik && <CokSatir etiket="Kırılma nedeni" required value={neden} onChange={(e) => { nedenYaz(e.target.value); }} ipucu="Kırık iade için neden yazılır." />}
+          {sonuc !== null && (
+            <>
+              <div className="tc-tkm-cipler" role="group" aria-label="Hazır nedenler">
+                {IADE_NEDENLERI.map((n) => <button key={n} type="button" aria-pressed={neden === n} onClick={() => { nedenYaz(n); }}>{n}</button>)}
+              </div>
+              <Girdi etiket="Neden" required maxLength={200} value={neden} placeholder="Yukarıdan seçin ya da yazın" onChange={(e) => { nedenYaz(e.target.value); }} />
+              <GrupluSecim
+                etiket="Sonuç" secili={sonuc} sec={sonucYaz}
+                gruplar={[{ anahtar: 's', baslik: 'Sonuç', secenekler: (['bileme', 'hurda'] as const).map((s) => ({ deger: s, baslik: iadeSonucuAdi(s, aparat), alt: iadeSonucuAciklamasi(s, aparat), simge: s === 'bileme' ? 'rotate' : 'trash' as const })) }]}
+              />
+              {sonuc === 'bileme' && !aparat && !yenidenBilenir && <p role="status" className="tc-tkm-bilenmez">Bu takım yeniden bilenir diye işaretli değil; yine de bilemeye ayrılabilir.</p>}
+            </>
+          )}
           <div className="tc-tkm-eylemler tc-tkm-eylem-sebepli">
-            {(nedenYok || gecersiz) && <p id="tkm-iade-sebep" className="tc-tkm-soluk">{gecersiz ? `Adet 1 ile ${String(teslim.adet)} arasında olmalı.` : 'Kırılma nedenini yazın.'}</p>}
+            {sebep !== null && <p id="tkm-iade-sebep" className="tc-tkm-soluk">{sebep}</p>}
             <Dugme onClick={kapat}>Vazgeç</Dugme>
-            <Dugme tur="birincil" simge="check" disabled={gecersiz || nedenYok} aria-describedby={gecersiz || nedenYok ? 'tkm-iade-sebep' : undefined} onClick={() => { onayla({ adet: sayi, durum, neden: neden.trim() }); }}>İade al</Dugme>
+            <Dugme
+              tur="birincil" simge="check" disabled={sebep !== null} aria-describedby={sebep === null ? undefined : 'tkm-iade-sebep'}
+              onClick={() => { onayla({ adet: sayi, durum, neden: sonuc === null ? null : neden.trim(), sonuc }); }}
+            >
+              İade al
+            </Dugme>
           </div>
         </div>
       )}

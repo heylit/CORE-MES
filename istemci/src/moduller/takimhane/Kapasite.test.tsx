@@ -27,8 +27,8 @@ const CEVAPLAR: Record<string, unknown> = {
   'GET /plan/takim-omurleri': { takimlar: [{ kapasiteId: 8, kalan: 120 }] },
   'GET /takimhane/takimlar': { takimlar: [] },
   'GET /takimhane/aparat': {
-    konumlar: { raf: 2, tezgah: null, kisi: null, bileme: null, ara: null }, bekleyenIade: 0, karsilastirma: [],
-    satirlar: [{ kartKimlik: 11, kod: 'ORN-APR-011', ad: 'ORN Fikstür', konumlar: { raf: 2, tezgah: null, kisi: null, bileme: null, ara: null }, toplam: 2, ayrilan: 0, serbest: 2, bekleyenIade: 0, rafKodu: null }],
+    konumlar: { raf: 2, tezgah: null, kisi: null, bekler: null, bileme: null, ara: null }, bekleyenIade: 0, karsilastirma: [],
+    satirlar: [{ kartKimlik: 11, kod: 'ORN-APR-011', ad: 'ORN Fikstür', konumlar: { raf: 2, tezgah: null, kisi: null, bekler: null, bileme: null, ara: null }, toplam: 2, ayrilan: 0, serbest: 2, bekleyenIade: 0, rafKodu: null }],
   },
   'POST /istasyonlar/aparat-kapasiteleri/7/guncelle': KAYNAK,
 };
