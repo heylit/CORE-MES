@@ -1,0 +1,204 @@
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AyrilmaKorumasi, kirliAdlar, useAyrilmaUyarisi } from './ayrilma-uyarisi.tsx';
+
+function Form({ ad }: { ad: string }) {
+  const [deger, degerYaz] = useState('');
+  const [kayitli, kayitliYaz] = useState('');
+  const gezin = useNavigate();
+  useAyrilmaUyarisi(ad, deger !== kayitli);
+  return (
+    <>
+      <input aria-label={ad} value={deger} onChange={(o) => { degerYaz(o.target.value); }} />
+      <button type="button" onClick={() => { kayitliYaz(deger); void gezin(-1); }}>{`${ad}: kaydet ve dön`}</button>
+      <button type="button" onClick={() => { void gezin(-1); }}>{`${ad}: geri`}</button>
+    </>
+  );
+}
+function Yer() { return <p data-testid="yer">{useLocation().pathname}</p>; }
+
+function ac() {
+  render(
+    <BrowserRouter>
+      <AyrilmaKorumasi />
+      <Yer />
+      <Link to="/liste">Liste</Link>
+      <Link to="/form">Form</Link>
+      <Link to="/son">Son</Link>
+      <Routes>
+        <Route path="/form" element={<><Form ad="Fiyat" /><Form ad="Not" /></>} />
+        <Route path="*" element={null} />
+      </Routes>
+    </BrowserRouter>,
+  );
+}
+const yer = () => screen.getByTestId('yer').textContent;
+const soru = () => screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' });
+const tikla = (ad: string) => { fireEvent.click(screen.getByRole(ad === 'Liste' || ad === 'Form' || ad === 'Son' ? 'link' : 'button', { name: ad })); };
+const yaz = (ad: string, deger: string) => { fireEvent.change(screen.getByRole('textbox', { name: ad }), { target: { value: deger } }); };
+// Geçmişte adım atmak eşzamansızdır; geri alınan adım da ayrı bir olaydır.
+const bekle = () => act(async () => { await new Promise((coz) => { setTimeout(coz, 60); }); });
+const adim = async (n: number) => { window.history.go(n); await bekle(); };
+
+beforeEach(() => { window.history.pushState(null, '', '/'); ac(); tikla('Liste'); tikla('Form'); });
+afterEach(cleanup);
+
+describe('kaydedilmemiş değişiklikte tarayıcının Geri düğmesi', () => {
+  it('sayfadan çıkmadan sorar; "Burada kal" yazılanı ve adresi yerinde tutar', async () => {
+    yaz('Fiyat', '41');
+    await adim(-1);
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Fiyat. Geçerseniz yazdıklarınız silinir.');
+    expect(yer()).toBe('/form');
+    expect(window.location.pathname).toBe('/form');
+    tikla('Burada kal');
+    expect(soru()).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Fiyat' }).value).toBe('41');
+
+    await adim(-1);
+    expect(soru()).not.toBeNull();
+    expect(window.location.pathname).toBe('/form');
+  });
+
+  it('"Kaydetmeden geç" aynı adımı atar, sonraki adımları sormaz', async () => {
+    yaz('Fiyat', '41');
+    await adim(-1);
+    tikla('Kaydetmeden geç');
+    await waitFor(() => { expect(yer()).toBe('/liste'); });
+    expect(window.location.pathname).toBe('/liste');
+    await adim(1);
+    expect(soru()).toBeNull();
+    expect(yer()).toBe('/form');
+  });
+
+  it('birden çok adım geri gidiş de sorulur ve onaylanınca aynı yere varır', async () => {
+    tikla('Liste');
+    tikla('Form');
+    yaz('Not', 'a');
+    await adim(-3);
+    expect(soru()).not.toBeNull();
+    expect(yer()).toBe('/form');
+    tikla('Kaydetmeden geç');
+    await waitFor(() => { expect(yer()).toBe('/liste'); });
+    await adim(1);
+    expect(yer()).toBe('/form');
+    await adim(1);
+    expect(yer()).toBe('/liste');
+  });
+
+  it('İleri düğmesi de sorar', async () => {
+    tikla('Son');
+    await adim(-1);
+    yaz('Fiyat', '41');
+    await adim(1);
+    expect(soru()).not.toBeNull();
+    expect(yer()).toBe('/form');
+    tikla('Kaydetmeden geç');
+    await waitFor(() => { expect(yer()).toBe('/son'); });
+  });
+
+  it('soru açıkken yeniden geri basılınca yerinde kalır, tek soru durur', async () => {
+    yaz('Fiyat', '41');
+    await adim(-1);
+    await adim(-1);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(window.location.pathname).toBe('/form');
+    tikla('Kaydetmeden geç');
+    await waitFor(() => { expect(yer()).toBe('/liste'); });
+  });
+
+  it.each([2, 3])('beklemeden %s kez geri basılınca da yerinde kalır ve tek soru açılır', async (kez) => {
+    tikla('Liste');
+    tikla('Form');
+    tikla('Son');
+    await adim(-1);
+    yaz('Fiyat', '41');
+    for (let i = 0; i < kez; i += 1) window.history.back();
+    await waitFor(() => { expect(screen.getAllByRole('dialog')).toHaveLength(1); });
+    await bekle();
+    expect(window.location.pathname).toBe('/form');
+    expect(yer()).toBe('/form');
+    tikla('Burada kal');
+    await adim(1);
+    tikla('Kaydetmeden geç');
+    await waitFor(() => { expect(yer()).toBe('/son'); });
+  });
+
+  it('uygulamanın kendi Geri düğmesi de bir kez sorar', async () => {
+    yaz('Fiyat', '41');
+    tikla('Fiyat: geri');
+    await bekle();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    tikla('Kaydetmeden geç');
+    await waitFor(() => { expect(yer()).toBe('/liste'); });
+    expect(soru()).toBeNull();
+  });
+
+  it('kaydedilmemiş her alanın adını yazar; biri geri alınınca adı düşer', async () => {
+    yaz('Fiyat', '41');
+    yaz('Not', 'a');
+    await adim(-1);
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Fiyat, Not.');
+    tikla('Burada kal');
+    yaz('Fiyat', '');
+    await adim(-1);
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Not.');
+  });
+
+  it('değişiklik yokken ve kaydedip dönerken sormaz', async () => {
+    await adim(-1);
+    expect(yer()).toBe('/liste');
+    await adim(1);
+    yaz('Fiyat', '41');
+    tikla('Fiyat: kaydet ve dön');
+    await waitFor(() => { expect(yer()).toBe('/liste'); });
+    expect(soru()).toBeNull();
+    expect(kirliAdlar()).toEqual([]);
+  });
+
+  // Kartla kişi değişince uygulama ana sayfaya kendi adımıyla döner: önceki kişinin yarım işi yeni kişiyi durdurmaz (1898 a).
+  it('kartla kişi değişimindeki dönüşü engellemez', async () => {
+    yaz('Fiyat', '41');
+    act(() => { window.history.pushState(null, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await waitFor(() => { expect(yer()).toBe('/'); });
+    expect(soru()).toBeNull();
+  });
+});
+
+it('sayfa yenilenirken ya da kapanırken tarayıcı yalnız kaydedilmemiş değişiklik varken sorar', () => {
+  const kapat = () => { const olay = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(olay); return olay.defaultPrevented; };
+  expect(kapat()).toBe(false);
+  yaz('Fiyat', '41');
+  expect(kapat()).toBe(true);
+  yaz('Fiyat', '');
+  expect(kapat()).toBe(false);
+});
+
+describe('geri alma sürerken ikinci adım gelirse', () => {
+  // Kişinin ikinci basışı geri almanın önüne geçer: ilk geri alma yerine bir adım daha geri gidilir.
+  const ikinciBasisOneGecer = () => vi.spyOn(window.history, 'go').mockImplementationOnce(() => { window.history.back(); });
+  const sure = (ms: number) => act(async () => { await new Promise((coz) => { setTimeout(coz, ms); }); });
+
+  it('yer sonunda düzelir ve soru bir kez açılır', async () => {
+    yaz('Fiyat', '41');
+    const git = ikinciBasisOneGecer();
+    window.history.back();
+    await waitFor(() => { expect(soru()).not.toBeNull(); });
+    expect(window.location.pathname).toBe('/form');
+    expect(yer()).toBe('/form');
+    git.mockRestore();
+  });
+
+  it('yerine dönülmüşse sıfır adım atılmaz (tarayıcıda sayfayı yeniler)', async () => {
+    yaz('Fiyat', '41');
+    const formSirasi = (window.history.state as { idx: number }).idx;
+    const git = ikinciBasisOneGecer();
+    window.history.back();
+    await sure(50);
+    window.history.replaceState({ idx: formSirasi }, '');
+    await sure(150);
+    expect(git).toHaveBeenCalledTimes(1);
+    git.mockRestore();
+  });
+});

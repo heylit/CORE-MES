@@ -11,6 +11,7 @@ import type { KademeAyarlariCevabi, KademeAyarSatiri } from '#paylasilan/sozlesm
 import type { BildirimKurallariCevabi } from '#paylasilan/sozlesme/bildirim-kural.ts';
 import type { EpostaSablonlariCevabi, EpostaTetikleyicileriCevabi } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { IKINCI_MENULER, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import { BildirimYonetimi } from './BildirimYonetimi.tsx';
@@ -643,6 +644,7 @@ describe('bildirim alıcı seçimi (3594)', () => {
     fireEvent.change(ara, { target: { value: 'plan' } });
     fireEvent.keyDown(ara, { key: 'Enter' });
     expect(within(panel).getByRole('button', { name: 'Deneme Planlama çıkar' })).toBeTruthy();
+    expect(kirliAdlar()).toEqual(['Satın alma talebi onay bekliyor']);
     fireEvent.keyDown(panel, { key: 'Escape' });
     const sor = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' });
     fireEvent.click(within(sor).getByRole('button', { name: 'Kaydetmeden kapat' }));

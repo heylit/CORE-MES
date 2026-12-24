@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { kirliAdlar } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { kayitYazmalari, kmAc, kmAdresi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
 import { formListesi, terminalFormlari } from './sablonlar.ts';
 
@@ -217,6 +218,7 @@ describe('Ürün durum etiketi Etiket Merkezi\'nden (1288, 1548)', () => {
     const kutu = await screen.findByLabelText('Terminalde doldurulur');
     expect((kutu as HTMLInputElement).checked).toBe(false);
     fireEvent.click(kutu);
+    expect(kirliAdlar()).toEqual(['Form tasarımı']);
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(kayitYazmalari(yazmalar, 'tpl')).toHaveLength(1));
     expect(govde(kayitYazmalari(yazmalar, 'tpl')[0]!)).toContain('"terminal":true');
