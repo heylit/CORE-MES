@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { kapaliyiCikar, urundenAdimlar, type AcikKaynaklar } from './sablonSecimi.ts';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
+import { haritalarKur } from './useRotaDuzeni.ts';
 
 // 4878: başka ürünün rotasından adım alma. Veriler uydurmadır.
 const sessiz = (ms: number) => act(async () => { await new Promise((r) => { setTimeout(r, ms); }); });
@@ -180,6 +181,13 @@ describe('4878 başka üründen adım al', () => {
     fireEvent.click(within(kart).getByRole('button', { name: 'Kopyala' }));
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
     expect(ozet(kayitlar[0])).toEqual([[null, 41, 5, [12]]]);
+    expect(document.body.textContent).toContain('1 kapalı malzeme kartı gelmedi; tamamla ve onayla.');
+  });
+
+  it('kesik malzeme listesinde olmayan kart kapalı sayılmaz', () => {
+    const d = { ...rotaDurumu([]), planYerlesim: null, planMotoru: null };
+    expect(haritalarKur({ ...d, malzemeKesildi: true }).acik.malzeme).toBeNull();
+    expect(haritalarKur(d).acik.malzeme?.has('99')).toBe(false);
   });
 
   it('hedef ürün yan çıktı olarak da taşınmaz', () => {
