@@ -12,7 +12,7 @@ import {
 } from './kurallar.ts';
 import { alimYansit, fasonGidisDurumlari } from '../sevkiyat/disari.ts';
 import { emirlerinMalzemeFisleri, malzemeFisiDegisiklikleri } from './disari.ts';
-import { kilitteBekleyenler } from '../../test-ortak.ts';
+import { kilitteBekleyenler, oturumlariTazele } from '../../test-ortak.ts';
 import { fasonIkiAdimOrtami } from './fason-iki-adim-ortak.test.ts';
 
 // Fason dönüşünün kabulü ve gidiş ile dönüşün depo, sevkiyat ve sipariş listelerindeki görünüşü.
@@ -849,6 +849,7 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     const acilisSorgusu = async (): Promise<number> => {
       const toplam = () => istekBoyutlari().find((b) => b.yontem === 'GET' && b.yol === '/api/satin-alma-acilis')?.toplamSorgu ?? 0;
       await acilisFasonlari();
+      await oturumlariTazele(o().vt);
       const once = toplam();
       await acilisFasonlari();
       return toplam() - once;

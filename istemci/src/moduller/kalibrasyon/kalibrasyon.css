@@ -2,6 +2,9 @@
 .tc-kal-ozet { display: flex; flex-wrap: wrap; gap: var(--b-3); margin: 0; }
 .tc-kal-arac { display: flex; justify-content: flex-end; }
 .tc-kal-hata { color: var(--stop); font-weight: 700; }
+.tc-kal-uyari { color: var(--uyari-ink); font-weight: 700; }
+.tc-kal-uyari, .tc-kal-hata { scroll-margin-block-end: var(--b-4); }
+.tc-kal-uyari p { margin: 0; }
 .tc-kal-ipucu { margin-top: var(--b-3); font-size: var(--yazi-xs); color: var(--muted); }
 .tc-kal-alt-baslik { margin: var(--b-5) 0 var(--b-3); font-size: var(--yazi-m); font-weight: 700; }
 

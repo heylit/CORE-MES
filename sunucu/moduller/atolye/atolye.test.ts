@@ -474,6 +474,37 @@ describe('atolye (gerçek PostgreSQL)', () => {
     assert.deepEqual(atolyeUyarilari(ust.govde.uyarilar).map((u) => u.kural), ['ATL-45']);
   });
 
+  test('ATL-46 tam üst üste konan istasyon 422 alır, bölüm ve fabrika kaydında; önceden üst üste kayıtlı çift uyarıyla kaydedilir', async () => {
+    const s = await salonKur();
+    const [a, b] = [await istasyonKur(), await istasyonKur()];
+    const yer = (istasyonId: number, x: number) => ({ istasyonId, x, z: 5, donus: 0, genislik: 3, derinlik: 2 });
+    const tam = [yer(a.id, 5), yer(b.id, 5)];
+    const red = await kaydet(s.id, bosYerlesim(s, { istasyonYerleri: tam }));
+    assert.equal(red.durum, 422, JSON.stringify(red.govde));
+    assert.deepEqual(ihlalKurallari(red), ['ATL-46']);
+    const fabrikaKaydet = async (istasyonYerleri: ReturnType<typeof yer>[]) => {
+      const bolum = (await oku<FabrikaCevabi>('/atolye/fabrika')).govde.bolumler.find((x) => x.salon.id === s.id);
+      if (!bolum) throw new Error('bölüm yok');
+      const f = bolum.salon.fabrika;
+      return yaz<FabrikaKayitCevabi & HataGovdesi>('/atolye/fabrika/kaydet', { bolumler: [{
+        salonId: s.id, fabrika: { x: Number(f.x), z: Number(f.z), donus: Number(f.donus) }, yerlesim: bosYerlesim({ ...s, surum: bolum.salon.surum }, { istasyonYerleri }),
+      }] });
+    };
+    const fabrikaRed = await fabrikaKaydet(tam);
+    assert.equal(fabrikaRed.durum, 422, JSON.stringify(fabrikaRed.govde));
+    assert.deepEqual((fabrikaRed.govde.ayrinti as IhlalAyrintisi).ihlaller.map((i) => [i.kural, i.ogeler]), [['ATL-46', [`salon:${s.id}/istasyon:${a.id}`, `salon:${s.id}/istasyon:${b.id}`]]]);
+    const ayri = await kaydet(s.id, bosYerlesim(s, { istasyonYerleri: [yer(a.id, 5), yer(b.id, 12)] }));
+    assert.equal(ayri.durum, 200, JSON.stringify(ayri.govde));
+    // Kuraldan önce kaydedilmiş yerleşim.
+    await vt().tx((db) => db.sorgu('UPDATE atolye_istasyon_yeri SET x = 5 WHERE istasyon_id = $1', [b.id]));
+    const eski = await kaydet(s.id, bosYerlesim({ ...s, surum: ayri.govde.salon.surum }, { istasyonYerleri: tam }));
+    assert.equal(eski.durum, 200, JSON.stringify(eski.govde));
+    assert.deepEqual(atolyeUyarilari(eski.govde.uyarilar).map((u) => u.kural), ['ATL-45']);
+    const eskiFabrika = await fabrikaKaydet(tam);
+    assert.equal(eskiFabrika.durum, 200, JSON.stringify(eskiFabrika.govde));
+    assert.deepEqual(atolyeUyarilari(eskiFabrika.govde.uyarilar).map((u) => u.kural), ['ATL-45']);
+  });
+
   test('ATL-06 salonun dışına taşan öğe reddedilir; veritabanı da (işlem sonunda) reddeder', async () => {
     const s = await salonKur({ genislik: 20, derinlik: 10 });
     const ist = await istasyonKur();

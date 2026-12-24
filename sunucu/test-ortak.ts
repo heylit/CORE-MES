@@ -16,6 +16,12 @@ export async function malKabulAlaniCiz(db: Db, kod = 'TEST-KABUL'): Promise<{ sa
   return { salonId: salon.id, alanId: alan.id };
 }
 
+// Oturumun son görülmesi dakikada bir yazılır (GORULME_ARALIGI_SN); o dakika sorgu sayan testin ölçtüğü isteğe düşerse sayı bir artar.
+// Ölçülen istekten hemen önce çağrılır.
+export async function oturumlariTazele(db: Pick<Db, 'sorgu'>): Promise<void> {
+  await db.sorgu('UPDATE oturum SET son_gorulme = now()');
+}
+
 // Verilen bağlantının kilidini (doğrudan ya da öndeki bekleyen üzerinden) bekleyen bağlantı sayısı `adet` olana kadar bekler. Kümedeki bütün
 // bekleyenler sayılmaz: aynı anda koşan öteki testlerin beklemesi kilidi erken bıraktırır ve yarış hiç kurulmazdı.
 export async function kilitteBekleyenler(db: Pick<Db, 'tek'>, pid: number, adet: number): Promise<void> {
