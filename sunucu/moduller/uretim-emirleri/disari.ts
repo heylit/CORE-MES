@@ -981,7 +981,8 @@ export { hurdaSayimDinle, kaliteKarariDinle, saglamSayimDinle, stokYansimasiDinl
 export { hataliLotlariCozucusuKaydet, type HataliLotlariCozucusu } from './hatali-parca.ts';
 export { fasonGkkReddiCozucusuKaydet, type FasonGkkReddiCozucusu } from './telafi.ts';
 export { karantinaCozucusuKaydet, karantinaIptalCozucusuKaydet, karantinaKarariCozucusuKaydet, type KarantinaCozucusu, type KarantinaIstegi, type KarantinaKarariCozucusu, type KarantinaKarariIstegi } from './hatali-parca.ts';
-export { lotluSayimCozucusuKaydet, sayimEmriCozucusuKaydet, sayimLotuCozucusuKaydet, type LotluSayimCozucusu, type SayimEmriCozucusu, type SayimLotuCozucusu } from './sayim-olayi.ts';
+export type { LotSoyuBagi } from './lot-siniri-kurallar.ts';
+export { lotSoyuCozucusuKaydet, lotluSayimCozucusuKaydet, sayimEmriCozucusuKaydet, sayimLotuCozucusuKaydet, type LotluSayimCozucusu, type SayimEmriCozucusu, type SayimLotuCozucusu } from './sayim-olayi.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
 export { stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
 // Başlatma denetimi (kart #1289, karar 110 b): stok, adımın girdisi istasyonda yoksa eksiği istek olarak açar ve uyarı döner; denetçisini
