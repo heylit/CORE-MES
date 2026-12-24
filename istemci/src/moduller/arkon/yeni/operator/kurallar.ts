@@ -50,7 +50,7 @@ export const sekmeKarari = (onceki: { bos: boolean } | null): SekmeKarari => (on
 
 export const geriAlmaAni = (r: Result): number | null => (typeof r['geriAlma'] === 'number' ? r['geriAlma'] : null);
 export const sonucAlanlari = (r: Result) => ({
-  state: r.state || 'queued', good: r.good || 0, scrap: r.scrap || 0, meas: r.meas || {}, pins: r.pins || [], baseGood: r.baseGood ?? 0,
+  state: r.state || 'queued', good: r.good || 0, scrap: r.scrap || 0, meas: r.meas || {}, olcuIzleri: r.olcuIzleri || {}, pins: r.pins || [], baseGood: r.baseGood ?? 0,
   acks: r.acks || {}, toolsAt: r.toolsAt || {}, sr: r.sr || {}, kart: (r['kart'] as number | null | undefined) ?? null,
   geriAlma: geriAlmaAni(r),
 });
@@ -757,7 +757,7 @@ export function hataliUstSiniri(o: Pick<Is, 'target' | 'good'>, hedefteHatali: n
 // Sonuç belgesi (saveResult): işin tabletteki son durumu paket başına yazılır.
 export const sonucBelgesi = (x: Is): Result & { kart: number | null } => ({
   id: x.pkg!.id, no: x.no, rev: x.pkg!.rev, version: x.pkg!.version, state: x.state, good: x.good, scrap: x.scrap, baseGood: x.baseGood ?? 0,
-  meas: x.meas || {}, pins: x.pins || [], acks: x.acks || {}, toolsAt: x.toolsAt || {}, sr: x.sr || {}, kart: x.kart ?? null, at: Date.now(),
+  meas: x.meas || {}, olcuIzleri: x.olcuIzleri || {}, pins: x.pins || [], acks: x.acks || {}, toolsAt: x.toolsAt || {}, sr: x.sr || {}, kart: x.kart ?? null, at: Date.now(),
 });
 
 // Toplu ve tek sayımda dokunulmayan iyi parça oranı (DoneOv).

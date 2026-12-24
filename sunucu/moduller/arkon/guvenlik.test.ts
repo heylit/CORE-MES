@@ -1708,6 +1708,22 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
         assert.deepEqual((await okuD('results', 'km-r'))['pins'].map((p: { id: string; by: string }) => [p.id, p.by]), [['b', 'Deneme k_operator · M1']]);
       });
 
+      test('4870: ölçü düzeltme izini yazan oturumdan gelir; iz silinmez, değişmez, ölçüm yerine geçmez; iki cihazın izi de kalır', async () => {
+        const iz = (v: number, ek: object = {}) => ({ olcu: 1, ad: 'Ø20', v, neden: 'yanlis-yazim', at: 1, ...ek });
+        assert.equal((await yazD('operator', 'results', 'iz-r', { meas: {}, olcuIzleri: { a: iz(2002, { by: 'Sahte' }), c: iz(7) } })).govde.sonuc, 'yazildi');
+        const r1 = await okuD('results', 'iz-r');
+        assert.deepEqual([r1['olcuIzleri'].a.by, r1['olcuIzleri'].c.by, r1['meas']], ['Deneme k_operator', 'Deneme k_operator', {}]);
+        // Öteki cihaz: ilk izi bilmiyor, birini değiştiriyor, kendi izini ekliyor.
+        assert.equal((await yazD('lead', 'results', 'iz-r', { meas: {}, olcuIzleri: { a: iz(1), b: iz(203) } })).govde.sonuc, 'yazildi');
+        const r2 = await okuD('results', 'iz-r');
+        assert.deepEqual(r2['olcuIzleri'].a, r1['olcuIzleri'].a);
+        assert.deepEqual([r2['olcuIzleri'].c.v, r2['olcuIzleri'].b.v, r2['olcuIzleri'].b.by], [7, 203, 'Deneme k_lead']);
+        // İzi bilmeyen ekranın yazdığı belge izleri düşürmez.
+        assert.equal((await yazD('operator', 'results', 'iz-r', { meas: {} })).govde.sonuc, 'yazildi');
+        assert.deepEqual((await okuD('results', 'iz-r'))['olcuIzleri'], r2['olcuIzleri']);
+        assert.equal((await yazD('operator', 'results', 'iz-r', { meas: {}, olcuIzleri: { d: 'x' } })).durum, 400);
+      });
+
       test('4713: geçmiş girdisinin onaylayan adı (ap) istemciden alınmaz; eski gönderimde kayıtlı olan aynen kalır', async () => {
         assert.equal((await yazD('prep', 'pkgs', 'ka-p', { machine: 'X', history: [{ v: 1, at: 5, rev: 'A', ap: 'sahte kişi' }, { v: 2, at: 6, rev: 'A' }] })).govde.sonuc, 'yazildi');
         assert.deepEqual((await okuD('pkgs', 'ka-p'))['history'].map((g: object) => 'ap' in g), [false, false]);

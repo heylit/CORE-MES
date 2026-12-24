@@ -1089,6 +1089,8 @@ function kisiAlaniTuruHatasi(depo: ArkonDeposu, govde: unknown, kimlik: string):
       if (!nesneListesi(govde['pins'])) return hata('pins', 'Notlar nesne listesi olmalı.');
       const meas = govde['meas'];
       const acks = govde['acks'];
+      const izler = govde['olcuIzleri'];
+      if (izler !== undefined && !(kayitMi(izler) && Object.values(izler).every(kayitMi))) return hata('olcuIzleri', 'Ölçü düzeltme izleri nesne olmalı.');
       if (acks !== undefined && !(kayitMi(acks) && Object.values(acks).every(kayitMi))) return hata('acks', 'Okundu kayıtları nesne olmalı.');
       return meas === undefined || (kayitMi(meas) && Object.values(meas).every(kayitMi)) ? null : hata('meas', 'Ölçümler nesne olmalı.');
     }
@@ -1420,7 +1422,7 @@ export const ARIZA_ACIKLAMASI = (baslik: string): string => (baslik === '' ? 'Ba
 // kendi zaman/durum alanına bağlıdır (model.ts: handledBy/handledAt, doneBy/doneAt, ackBy/ackAt, closedBy/closedAt, decidedBy/status).
 const KISI_YOLLARI: Readonly<Partial<Record<ArkonDeposu, readonly string[]>>> = {
   pkgs: ['by', 'history[v,at].by@*', 'fpRe.by@*'],
-  results: ['pins[id].by@id,text,at', 'meas.*.by@*', 'acks.*.by@*'],
+  results: ['pins[id].by@id,text,at', 'meas.*.by@*', 'olcuIzleri.*.by@*', 'acks.*.by@*'],
   requests: ['by', 'decidedBy@status,decidedAt', 'results.*.by@*'],
   downs: ['by'],
   maint: ['by', 'openedBy', 'ackBy@ackAt', 'closedBy@closedAt'],
@@ -1618,6 +1620,14 @@ export function iptalKapanisi(govde: unknown): Record<string, unknown> | null {
 // Kapanmış sonuç belgesine sonradan gelen yazım (çevrimdışı tabletin eski "running" hâli) kapanışı açamaz; öteki alanlar yazılır.
 export function iptalKapanisiniKoru(yeni: unknown, onceki: unknown): unknown {
   return alanOku(onceki, 'iptal') === true && kayitMi(yeni) ? { ...yeni, state: 'stopped', iptal: true } : yeni;
+}
+
+// 4870: ölçü düzeltme izi silinmez ve değişmez; izi bilmeyen ya da eski kalmış ekranın yazdığı belgeye kayıtlı izler geri eklenir.
+export function olcuIzleriniKoru(yeni: unknown, onceki: unknown): unknown {
+  const kayitli = alanOku(onceki, 'olcuIzleri');
+  if (!kayitMi(yeni) || !kayitMi(kayitli)) return yeni;
+  const gelen = yeni['olcuIzleri'];
+  return { ...yeni, olcuIzleri: { ...(kayitMi(gelen) ? gelen : {}), ...kayitli } };
 }
 
 // 4695: eksik bitirilmiş adım CORE'da yeniden açılınca terminalin "bitti" sonucu duraklamışa döner; sayımlar ve işaretler aynen kalır.

@@ -141,7 +141,7 @@ import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/
 import { TezgahSeridi, ikiliOku, useTerminalStokunuYenile, type SmartesBaska, type SmartesEmirsiz, baslatmaMalzemesiMetni, isMalzemesiniAc, useBaslatmaMalzemesi } from '../../baglanti.ts';
 import { SayiPaneli } from './SayiPaneli.tsx';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
-import type { Cagri, CagriIletisiHali, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
+import type { Cagri, CagriIletisiHali, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, OlcuIzi, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
 import './operator.css';
 
 // 4703: teslim etiketiyle açılan işin kartı bilinmiyorsa id boştur; işin kartı o zaman değişmez.
@@ -628,13 +628,16 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const yazilanSonuc = useRef(new Set<string>());
   const kayitIzi = useRef(new Map<string, string>());
   const izOf = (x: Is) => JSON.stringify([x.state, x.good, x.scrap, x.acks || {}, x.toolsAt || {}, x.sr || {}, x.kart ?? null]);
+  // İz, ölçümle aynı anda yazılabilir ve ikisi de kendi sonuç belgesini kurar; izler burada durur ki sonraki yazım öncekini düşürmesin.
+  const olcuIzleri = useRef(new Map<string, Record<string, OlcuIzi>>());
   const saveResult = (x: Is | undefined, ping?: string) => {
     if (pv || !x || !x.pkg || !istasyonTableti()) return;
     kayitIzi.current.set(x.pkg.id, izOf(x));
     const pkg = x.pkg;
+    const izli: Is = { ...x, olcuIzleri: { ...x.olcuIzleri, ...olcuIzleri.current.get(pkg.id) } };
     saveT.current(pkg.id, () => {
       yazilanSonuc.current.add(pkg.id);
-      void depo.DB.put('results', sonucBelgesi(x)).then(() => depo.Bus.send({ type: ping || 'progress', id: pkg.id, no: x.no }))
+      void depo.DB.put('results', sonucBelgesi(izli)).then(() => depo.Bus.send({ type: ping || 'progress', id: pkg.id, no: x.no }))
         .finally(() => { yazilanSonuc.current.delete(pkg.id); });
     }, ping ? 50 : 1500);
   };
@@ -1076,6 +1079,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   }, [o.pkg, dueKey]);
   // Eski ekranda olduğu gibi tek bildirim: görüntüleyicinin ölçüm iletisi "Geri al" ile birlikte verilir.
   const olcumGeri = useRef<(() => void) | null>(null);
+  const olcuIziEkle = (id: number, v: number | string, neden: OlcuIzi['neden']) => {
+    const pkg = o.pkg;
+    if (!pkg || pv) return;
+    const iz: OlcuIzi = { olcu: id, ad: pkg.plan.find((p) => p.id === id)?.nom ?? '', v, neden, surum: pkg.version, by: ME, at: Date.now() };
+    olcuIzleri.current.set(pkg.id, { ...olcuIzleri.current.get(pkg.id), [`iz-${iz.at.toString(36)}-${Math.random().toString(36).slice(2, 9)}`]: iz });
+  };
+  const olcuDuzeltildi = (id: number, ilk: number | string) => { olcuIziEkle(id, ilk, 'yanlis-yazim'); saveResult(o, 'result'); };
   const olcumYaz = (m: Record<number, Meas>) => {
     const pkg = o.pkg;
     if (!pkg) return;
@@ -1096,8 +1106,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       islerYaz((l) => l.map((x, i) => (i === aiRef.current ? { ...x, meas } : x)));
       saveResult({ ...o, meas }, 'result');
     };
+    // Listeyi sıfırlamak da kaydedilmiş ölçüyü geri almaktır.
+    for (const [k, x] of Object.entries(once)) if (!(k in nm)) olcuIziEkle(Number(k), x.v, 'geri-alindi');
     yaz(nm);
-    olcumGeri.current = () => { yaz(once); say('Ölçüm geri alındı', 'rotate', 'idle'); };
+    const yazilan = Object.entries(nm).filter(([k, x]) => x !== once[k]);
+    olcumGeri.current = () => { for (const [k, x] of yazilan) olcuIziEkle(Number(k), x.v, 'geri-alindi'); yaz(once); say('Ölçüm geri alındı', 'rotate', 'idle'); };
   };
   const olcumBildir = (mesaj: string, uygun: boolean) => {
     const geri = olcumGeri.current;
@@ -1134,7 +1147,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     operatorOlcer: opIds, odakKipi: odakKipiYaz, olcumler: (o.meas || {}) as unknown as TeknikResimKontrolu['olcumler'],
     retGerekcesi: retGerekcesiMetni(o.lastDecision), odak, siradaki: D.due.map((b) => b.id), notlar: (o.pins || []) as unknown as ResimNotu[],
     olcumlerYaz: (m) => olcumYaz(m as unknown as Record<number, Meas>), olcumBildir, notBirak: pv ? undefined : notBirak, hazirGoruntu, modeldenResimYok: true,
-    parcayiAyir: parcaAyrilir ? olculeniAyir : undefined,
+    parcayiAyir: parcaAyrilir ? olculeniAyir : undefined, olcuDuzeltildi,
   } : {
     anahtar: 'bos:' + o.no, dosyalar: [], anaResim: null, balonlar: [], balonlarYaz: () => undefined, olcumler: {}, olcumlerYaz: () => undefined, saltOkunur: true,
   }), [o.pkg?.id, o.pkg?.version, acikDosyalar, o.meas, o.lastDecision, o.pins, o.no, odak, dueKey, RL, opIds.join(','), cizimEski, aletler, parcaAyrilir]);
@@ -2048,7 +2061,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     : b
       ? <OlcuListesi plan={b.pkg ? b.pkg.plan : []} operatorOlcer={b.pkg ? b.pkg.plan.map((x) => x.id) : []} siradaki={[]} olcumler={{}} aletler={aletler} odak={null} saltOkunur yaz={() => undefined} bildir={olcumBildir} />
       : <OlcuListesi plan={o.pkg ? o.pkg.plan : []} operatorOlcer={opIds} siradaki={D.due.map((x) => x.id)} olcumler={o.meas || {}} aletler={aletler} odak={odak}
-        saltOkunur={pv} yaz={olcumYaz} bildir={olcumBildir} parcayiAyir={parcaAyrilir ? olculeniAyir : undefined} />;
+        saltOkunur={pv} yaz={olcumYaz} bildir={olcumBildir} parcayiAyir={parcaAyrilir ? olculeniAyir : undefined} duzeltildi={olcuDuzeltildi} />;
   const panel = Panel ? <Panel key={siraAnahtari(o)} api={stApi} kurallar={RL} /> : null;
   // 3338-2 a: Adımlar yalnız rota adımlarıdır (statü ve yüzde); talimatlar kendi sekmesindedir.
   const adimlar = b
