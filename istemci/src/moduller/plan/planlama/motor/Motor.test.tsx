@@ -257,6 +257,21 @@ describe('PlanlamaMotoru', () => {
     expect(git.mock.calls).toEqual([['siparisler']]);
   });
 
+  it('plan şeridi: plan dışı sipariş yokken düğme yoktur; yakın termin gerçek saate göredir (4948)', () => {
+    const c = ornekCalisma();
+    const ciz = (siparisler: typeof c.D.siparisler) => render(
+      <BildirimSaglayici>
+        <PlanSeridi depo={DEPO} calisma={{ ...c, simdi: 9000, D: { ...c.D, siparisler: [...c.D.siparisler, ...siparisler] } }} komut={null} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+          olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()} gorunum="ysiparis" />
+      </BildirimSaglayici>,
+    );
+    ciz([]);
+    expect(screen.queryByRole('button', { name: /planda değil/ })).toBeNull();
+    cleanup();
+    ciz([{ id: '901', urun: 'U1', adet: 5, termin: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), havuz: true }]);
+    expect(screen.getByRole('button', { name: /1\s*planda değil · 1 yakın termin/ })).toBeTruthy();
+  });
+
   it('dönem değişince nabız ve Özet o dönemi ölçer', () => {
     ac();
     fireEvent.click(screen.getByRole('button', { name: 'Gün' }));
