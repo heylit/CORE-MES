@@ -22,7 +22,7 @@ import { kayitAramaKaynaklari as siparisKaynaklari, siparisAyrintisi, rfqAra, rf
 import { acikEmirler, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { girdileriOku, rfqBloklariniCanliOku } from './girdiler.ts';
 import {
-  aksiyonDurumuReddi, EMIR_DURUM_ADI, PROJE_DURUM_ADI, BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
+  aksiyonDurumuReddi, kendiAksiyonuMu, sorumluBitirmeReddi, EMIR_DURUM_ADI, PROJE_DURUM_ADI, BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
   goruntulerMi, goruntuyuSuz, hazirlikKaynaklari, hazirlikSatirlariniSuz, gorenKisi, oncekiKaynaklari, oncekiSatirlariniSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, ilgiliListesi, katilimciFarki, konuSutunlari, notDegistirirMi, yeniIlgililer, RFQ_DURUM_ADI,
   notYazilirMi, oncekiGun, planlandiMi, tekGunMu, zamanAraligi, gundemRfqReddi, yeniRfqMaddeleri, rfqDegisirMi, rfqYazabilirMi, rfqTutanakNotu,
   RFQ_MADDESI_BAGSIZ, RFQ_MADDESI_DEGISTI, RFQ_MADDESI_YAZILMAZ, RFQ_MADDESI_YOK,
@@ -182,10 +182,16 @@ async function ayrintiKur(db: Db, k: Kullanici, t: ToplantiSatiri): Promise<Topl
       id: x.id, metin: x.metin, gundemSira: x.gundemSira, yazan: { id: x.yazanKisiId, ad: ad(x.yazanKisiId) }, yazildi: x.yazildi,
       degistirebilir: yazarMi(k) && notDegistirirMi(t.durum, x.yazanKisiId, k.id), surum: x.surum,
     })),
-    aksiyonlar: aksiyonlar.map((x) => ({
-      id: x.id, metin: x.metin, sorumlu: { id: x.sorumluKisiId, ad: ad(x.sorumluKisiId) }, sonTarih: x.sonTarih, gundemSira: x.gundemSira, durum: x.durum,
-      gorev: gorevler.get(x.id) ?? null, surum: x.surum,
-    })),
+    aksiyonlar: aksiyonlar.map((x) => {
+      const gorev = gorevler.get(x.id) ?? null;
+      return {
+        id: x.id, metin: x.metin, sorumlu: { id: x.sorumluKisiId, ad: ad(x.sorumluKisiId) }, sonTarih: x.sonTarih, gundemSira: x.gundemSira, durum: x.durum,
+        gorev: gorev === null ? null : { id: gorev.id, durum: gorev.durum, toplantidanAcilir: gorev.toplantidanAcilir },
+        bitirebilir: yazarMi(k) ? t.durum !== 'iptal' && x.durum === 'acik'
+          : kendiAksiyonuMu(k.id, x.sorumluKisiId, 'bitti') && sorumluBitirmeReddi(k.id, { toplantiDurumu: t.durum, aksiyonDurumu: x.durum, gorev }) === null,
+        surum: x.surum,
+      };
+    }),
     izinler: { yaz: yazarMi(k), gorevAc: gorevAcarMi(k) },
     surum: t.surum,
   };
@@ -486,8 +492,9 @@ async function aksiyonKilitli(db: Db, toplantiId: number, aksiyonId: number): Pr
 export async function aksiyonDurumuYaz(db: Db, k: Kullanici, id: number, aksiyonId: number, g: { durum: AksiyonDurumu; surum: number }): Promise<Toplanti> {
   const t = await kilitli(db, k, id);
   const gorev = await toplantiGoreviKilitle(db, aksiyonId);
-  await aksiyonKilitli(db, id, aksiyonId);
-  const ret = aksiyonDurumuReddi(g.durum, gorev);
+  const a = await aksiyonKilitli(db, id, aksiyonId);
+  if (!yazarMi(k) && !kendiAksiyonuMu(k.id, a.sorumluKisiId, g.durum)) throw yetkiYok();
+  const ret = (yazarMi(k) ? null : sorumluBitirmeReddi(k.id, { toplantiDurumu: t.durum, aksiyonDurumu: a.durum, gorev })) ?? aksiyonDurumuReddi(g.durum, gorev);
   if (ret !== null) throw cakisma(ret);
   await surumluGuncelle({
     guncelle: () => s.aksiyonDurumYaz(db, aksiyonId, g.durum, g.surum),

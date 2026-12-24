@@ -972,6 +972,46 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.equal((await gorevSatiri(x.gorevId)).durum, 'bitti');
   });
 
+  test('TOP-33 sorumlu kendi aksiyonunu düzenleme yetkisi olmadan bitirir; iptal, yeniden açma, başkasının aksiyonu ve göremediği toplantı 403', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde());
+    const yol = `/toplantilar/${String(t.id)}`;
+    const ekle = async (sorumluKisiId: number) =>
+      (await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/aksiyonlar`, { metin: 'ORN sorumlu', sorumluKisiId, sonTarih: gun(3) })).aksiyonlar.at(-1)!.id;
+    const [kendi, baskasi, disarida] = [await ekle(kisi.katilimci), await ekle(kisi.yonetici), await ekle(kisi.yabanci)];
+    const aksiyonlar = async (cerez: string) => (await tamam<Toplanti>(cerez, 'GET', yol)).aksiyonlar;
+    const yaz = async (cerez: string, id: number, durum: string) =>
+      (await istek(cerez, 'POST', `${yol}/aksiyonlar/${String(id)}/durum`, { durum, surum: (await aksiyonlar(c.yonetici)).find((a) => a.id === id)!.surum })).durum;
+    assert.deepEqual((await aksiyonlar(c.katilimci)).map((a) => a.bitirebilir), [true, false, false]);
+    assert.deepEqual((await aksiyonlar(c.yonetici)).map((a) => a.bitirebilir), [true, true, true]);
+    assert.deepEqual([await yaz(c.katilimci, kendi, 'iptal'), await yaz(c.katilimci, baskasi, 'bitti'), await yaz(c.yabanci, disarida, 'bitti')], [403, 403, 403]);
+    assert.deepEqual((await aksiyonlar(c.yonetici)).map((a) => a.durum), ['acik', 'acik', 'acik']);
+    assert.equal(await acikBildirim(`toplantilar.aksiyon:${String(kendi)}`), 1);
+    assert.equal(await yaz(c.katilimci, kendi, 'bitti'), 200);
+    assert.deepEqual([(await aksiyonlar(c.katilimci))[0]!.durum, (await aksiyonlar(c.katilimci))[0]!.bitirebilir, await acikBildirim(`toplantilar.aksiyon:${String(kendi)}`)], ['bitti', false, 0]);
+    assert.equal(await yaz(c.katilimci, kendi, 'acik'), 403, 'yeniden açmak düzenleyendedir');
+    // İptal edilen aksiyonu sorumlu "Bitti"ye çeviremez.
+    const iptalli = await ekle(kisi.katilimci);
+    assert.equal(await yaz(c.yonetici, iptalli, 'iptal'), 200);
+    assert.equal(await yaz(c.katilimci, iptalli, 'bitti'), 409);
+  });
+
+  test('TOP-33 sorumlunun bitirdiği aksiyonun kendi görevi de biter; görev başkasına devredildiyse 409 ve ikisi de açık kalır; iptal edilen toplantıda 409', async () => {
+    const bitir = async (x: Awaited<ReturnType<typeof gorevliAksiyon>>) =>
+      istek<{ mesaj: string }>(c.katilimci, 'POST', `${x.yol}/aksiyonlar/${String(x.aksiyonId)}/durum`, { durum: 'bitti', surum: (await x.oku()).surum });
+    const x = await gorevliAksiyon(false, kisi.katilimci);
+    assert.equal((await bitir(x)).durum, 200);
+    assert.deepEqual([(await x.oku()).durum, (await gorevSatiri(x.gorevId)).durum], ['bitti', 'bitti']);
+    const y = await gorevliAksiyon(false, kisi.katilimci);
+    await ortam.vt.tx((db) => db.sorgu('UPDATE projeler_gorev SET sorumlu_kisi_id = $2 WHERE id = $1', [y.gorevId, kisi.yabanci]));
+    const ret = await bitir(y);
+    assert.deepEqual([ret.durum, ret.govde.mesaj], [409, 'Bu aksiyonun görevi başka kişide; görev bitince aksiyon da biter.']);
+    assert.deepEqual([(await y.oku()).durum, (await gorevSatiri(y.gorevId)).durum], ['acik', 'yapilacak']);
+    assert.equal((await tamam<Toplanti>(c.katilimci, 'GET', y.yol)).aksiyonlar[0]!.bitirebilir, false);
+    const z = await gorevliAksiyon(false, kisi.katilimci);
+    await tamam(c.yonetici, 'POST', `${z.yol}/iptal`, { neden: 'ORN ertelendi', surum: z.t.surum });
+    assert.equal((await bitir(z)).durum, 409);
+  });
+
   test('TOP-29 projesiz görevde yanlış "Bitti" toplantıdan geri alınır: görev sürüyor olur, sorumluya yeniden haber gider, geçmişe yazılır', async () => {
     const x = await gorevliAksiyon(false, kisi.katilimci);
     const atandi = `projeler.gorev-atandi:gorev-${String(x.gorevId)}`;

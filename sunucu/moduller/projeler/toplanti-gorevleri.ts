@@ -21,17 +21,17 @@ export async function toplantiAksiyonundanGorevAc(db: Db, kisiId: number, g: Top
 }
 
 // Aksiyon kimliğinden açık (iptal edilmemiş) görevi; görevi olmayan aksiyon haritada yoktur.
-export async function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]): Promise<Map<number, { id: number; durum: string; toplantidanAcilir: boolean }>> {
+export async function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]): Promise<Map<number, { id: number; durum: string; sorumluKisiId: number | null; toplantidanAcilir: boolean }>> {
   const tekil = [...new Set(aksiyonIdler)];
   if (tekil.length === 0) return new Map();
-  return new Map((await sorgular.toplantiAksiyonGorevleri(db, tekil)).map((r) => [r.aksiyonId, { id: r.id, durum: r.durum, toplantidanAcilir: toplantidanAcilirMi(r) }]));
+  return new Map((await sorgular.toplantiAksiyonGorevleri(db, tekil)).map((r) => [r.aksiyonId, { id: r.id, durum: r.durum, sorumluKisiId: r.sorumluKisiId, toplantidanAcilir: toplantidanAcilirMi(r) }]));
 }
 
 // Aksiyon yazmasından önce çağrılır: görev tarafı önce görevi, sonra aksiyonu kilitler; ters sıra karşılıklı beklemeye düşerdi.
 const acilir = (g: sorgular.GorevSatiri): boolean => toplantidanAcilirMi({ projeId: g.proje_id, kontrolKisiId: g.kontrol_kisi_id, kontrolRolId: g.kontrol_rol_id });
-export async function toplantiGoreviKilitle(db: Db, aksiyonId: number): Promise<{ durum: string; toplantidanAcilir: boolean } | null> {
+export async function toplantiGoreviKilitle(db: Db, aksiyonId: number): Promise<{ durum: string; sorumluKisiId: number | null; toplantidanAcilir: boolean } | null> {
   const g = await sorgular.toplantiGoreviKilitli(db, aksiyonId);
-  return g === null ? null : { durum: g.durum, toplantidanAcilir: acilir(g) };
+  return g === null ? null : { durum: g.durum, sorumluKisiId: g.sorumlu_kisi_id, toplantidanAcilir: acilir(g) };
 }
 
 export const AKSIYON_IPTAL_GEREKCESI = 'Toplantıdaki aksiyon iptal edildi.';
