@@ -7,7 +7,7 @@ import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
-  Adres, Firma, FirmaAyrintiCevabi, FirmaListesiCevabi, FirmaSatiri, SiniflandirmaCevabi, SiniflandirmaSecenekleriCevabi,
+  Adres, BenzerFirma, Firma, FirmaAyrintiCevabi, FirmaEkleGovdesi, FirmaListesiCevabi, FirmaSatiri, SiniflandirmaCevabi, SiniflandirmaSecenekleriCevabi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -45,7 +45,7 @@ const ADRES_1 = {
 const AYRINTI = { firma: FIRMA_A, adresler: [ADRES_1] } satisfies FirmaAyrintiCevabi;
 // Bağlı olmayan firma: cari kodu elle yazılmış olsa da Logo kaydı yoktur; listede "Bağlı" görünmez (3065).
 const AYRINTI_B = {
-  firma: { ...FIRMA_A, id: 11, kod: null, ad: 'Ornek Fason Atolye', tur: 'tedarikci', fason: true, logoCariKodu: 'ORN-CARI-9', logoKayitNo: null, logoGonderimDurumu: null, surum: 7 },
+  firma: { ...FIRMA_A, id: 11, kod: null, ad: 'Ornek Fason Atolye', tur: 'tedarikci', fason: true, logoCariKodu: 'ORN-CARI-9', logoKayitNo: null, logoGonderimDurumu: null, enlem: null, boylam: null, surum: 7 },
   adresler: [],
 } satisfies FirmaAyrintiCevabi;
 
@@ -216,7 +216,7 @@ describe('Yazma yetkisi', () => {
     expect(within(panel).getByText('LOGO-1')).toBeTruthy();
     expect(within(panel).getByText('40.500000, 28.500000')).toBeTruthy();
     expect(within(panel).queryByRole('button', { name: 'Düzenle' })).toBeNull();
-    expect(within(panel).queryByRole('button', { name: 'Pasife al' })).toBeNull();
+    expect(within(panel).queryByRole('button', { name: 'Diğer işlemler' })).toBeNull();
     expect(within(panel).queryByRole('button', { name: 'Adres ekle' })).toBeNull();
     expect(within(panel).queryByRole('button', { name: /adresini düzenle/ })).toBeNull();
     expect(within(panel).queryByRole('button', { name: /adresini kaldır/ })).toBeNull();
@@ -232,7 +232,9 @@ describe('Yazma yetkisi', () => {
     const panel = await screen.findByRole('dialog', { name: 'Ornek Musteri Ltd' });
     await within(panel).findByText('Ornek Depo');
     expect(within(panel).getByRole('button', { name: 'Düzenle' })).toBeTruthy();
-    expect(within(panel).getByRole('button', { name: 'Pasife al' })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Diğer işlemler' }));
+    // Logo'ya bağlı kartta yeniden bağlama yoktur; Geçmiş yalnız denetim.oku ile gelir.
+    expect((await within(panel).findAllByRole('menuitem')).map((o) => o.textContent)).toEqual(['Pasife al']);
     expect(within(panel).getByRole('button', { name: 'Adres ekle' })).toBeTruthy();
     expect(within(panel).getByRole('button', { name: 'Ornek Depo adresini düzenle' })).toBeTruthy();
     expect(within(panel).getByRole('button', { name: 'Ornek Depo adresini kaldır' })).toBeTruthy();
@@ -320,6 +322,43 @@ describe('Yazma akışları', () => {
     expect(listeIstekleri(istekler).some((i) => i.yol.includes('ara=ORNEK'))).toBe(true);
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
+  });
+
+  const BENZER = { id: 10, kod: 'M-001', ad: 'Ornek Musteri Ltd', tur: 'musteri', vergiNo: null, il: 'Ornek Il', aktif: true } satisfies BenzerFirma;
+  const benzerRet = () => json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Bu adla kayıtlı firma var: M-001 Ornek Musteri Ltd.', ayrinti: { benzerFirmalar: [BENZER] } } satisfies HataGovdesi);
+  const benzerliForm = async (kullanici: Kullanici = YAZAR) => {
+    const istekler = sunucuKur(kullanici, (_, g) => ((g as FirmaEkleGovdesi).benzerOnayi ? json(200, { firma: { ...AYRINTI_B.firma, tur: 'musteri', enlem: null, boylam: null } }) : benzerRet()));
+    ac('/musteri-tedarikci?yeni=1');
+    const form = await screen.findByRole('dialog', { name: 'Yeni firma' });
+    fireEvent.change(within(form).getByLabelText(/^Ad( \*)?$/), { target: { value: 'Ornek Musteri' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    return { istekler: () => istekler.filter((i) => i.yontem === 'POST'), form, soru: await screen.findByRole('dialog', { name: 'Bu adla kayıtlı firma var' }) };
+  };
+
+  it('4935 MUS-1: sunucu benzer firma bildirince kart gösterilir; Yine de ekle görülen kayıtla yeniden gönderir, konumsuz yeni kart sevk noktasını söyler', async () => {
+    const { istekler, soru } = await benzerliForm({ ...YAZAR, islemler: [...YAZAR.islemler, 'sevkiyat.tanim-yaz'] });
+    expect(within(soru).getByText('M-001 · Müşteri · Ornek Il')).toBeTruthy();
+    expect(istekler()).toHaveLength(1);
+    fireEvent.click(within(soru).getByRole('button', { name: 'Yine de ekle' }));
+    const panel = await screen.findByRole('dialog', { name: 'Ornek Fason Atolye' });
+    expect(istekler().map((i) => (i.govde as FirmaEkleGovdesi).benzerOnayi)).toEqual([undefined, [10]]);
+    expect(istekler()[1]!.baslik[ISTEK_KIMLIGI_BASLIGI]).not.toBe(istekler()[0]!.baslik[ISTEK_KIMLIGI_BASLIGI]);
+    expect((await within(panel).findByRole('link', { name: 'Sevk noktası ekle' })).getAttribute('href')).toBe('/sevkiyat/noktalar?yeni=1&firma=11');
+  });
+
+  it('4935 MUS-1: Vazgeç hiçbir şey göndermez, form yazılanlarla ve sunucunun iletisiyle açık kalır; Kartı aç var olan karta götürür', async () => {
+    const { istekler, form, soru } = await benzerliForm();
+    fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
+    expect((await within(form).findByRole('alert')).textContent).toBe('Bu adla kayıtlı firma var: M-001 Ornek Musteri Ltd.');
+    expect((within(form).getByLabelText(/^Ad( \*)?$/) as HTMLInputElement).value).toBe('Ornek Musteri');
+    expect(istekler()).toHaveLength(1);
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ornek Musteri Ltd: Kartı aç' }));
+    const panel = await screen.findByRole('dialog', { name: 'Ornek Musteri Ltd' });
+    await within(panel).findByText('Ornek Depo');
+    expect(screen.queryByRole('dialog', { name: 'Yeni firma' })).toBeNull();
+    expect(istekler().every((i) => (i.govde as FirmaEkleGovdesi).benzerOnayi === undefined)).toBe(true);
+    expect(within(panel).queryByText(/sevk noktası yok/)).toBeNull();
   });
 
   it('aynı ad uyarısı: düzeltilen kartın kendi adı uyarı vermez; benzeyen ama farklı ad da vermez', async () => {
@@ -458,7 +497,8 @@ describe('Yazma akışları', () => {
     fireEvent.click(await screen.findByText('Ornek Musteri Ltd'));
     const panel = await screen.findByRole('dialog', { name: 'Ornek Musteri Ltd' });
     await within(panel).findByText('Ornek Depo');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Pasife al' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Diğer işlemler' }));
+    fireEvent.click(await within(panel).findByRole('menuitem', { name: 'Pasife al' }));
     const onay = await screen.findByRole('dialog', { name: 'Firma pasife alınsın mı?' });
     fireEvent.click(within(onay).getByRole('button', { name: 'Pasife al' }));
     expect(await screen.findByText('Firmanın açık finans kaydı var.')).toBeTruthy();

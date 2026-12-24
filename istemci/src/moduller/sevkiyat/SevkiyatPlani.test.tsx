@@ -299,25 +299,30 @@ describe('SevkiyatPlani', () => {
     expect((screen.getByRole('button', { name: 'Planı onayla' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('fabrika noktası yokken sıradaki adım fabrikayı ister ve Noktalar’a götürür; harita paketi eksik denmez', async () => {
+  it('fabrika noktası yokken sıradaki adım firma konumunu ister; ayarı yazabilen Sistem Ayarları’na gider, yazamayan yöneticiden ister; harita paketi eksik denmez', async () => {
     const fabrikasiz: GunPlaniCevabi = {
       ...GUN_PLANI, fabrika: null, haritaVar: false, toplam: null,
       onayEngelleri: ['Aktif fabrika noktası tanımlı değil.', 'Harita paketi yüklü değil; varış saatleri hesaplanamıyor, plan onaylanamaz.'],
     };
-    sunucuKur(PLANCI, undefined, fabrikasiz);
+    sunucuKur({ ...PLANCI, islemler: [...PLANCI.islemler, 'ayarlar.yaz'] }, undefined, fabrikasiz);
     ac();
-    const adim = await screen.findByText(/^Fabrika noktası tanımlı değil/);
+    const adim = await screen.findByText(/^Fabrikanın konumu girilmemiş/);
     expect(adim.closest('p')!.getAttribute('data-ton')).toBe('uyari');
-    expect(screen.getByRole('link', { name: 'Noktalar’dan fabrikayı ekle' }).getAttribute('href')).toBe('/sevkiyat/noktalar');
+    expect(screen.getByRole('link', { name: 'Sistem Ayarları’nda firma konumunu gir' }).getAttribute('href')).toBe('/ayarlar?sekme=genel');
     expect(screen.queryByText(/Harita paketi yüklü değil/)).toBeNull();
     expect(screen.getByText('Aktif fabrika noktası tanımlı değil.')).toBeTruthy();
+    cleanup();
+    sunucuKur(PLANCI, undefined, fabrikasiz);
+    ac();
+    expect((await screen.findByText(/^Fabrikanın konumu girilmemiş/)).textContent).toMatch(/yönetici/);
+    expect(screen.queryByRole('link', { name: /firma konumunu gir/ })).toBeNull();
   });
 
   it('fabrika varken harita paketi yoksa iletisi değişmez', async () => {
     sunucuKur(PLANCI, undefined, { ...GUN_PLANI, haritaVar: false, toplam: null });
     ac();
     expect(await screen.findByText(/^Harita paketi yüklü değil: işleri araçlara elle verebilirsiniz/)).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Noktalar’dan fabrikayı ekle' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /firma konumunu gir/ })).toBeNull();
   });
 });
 

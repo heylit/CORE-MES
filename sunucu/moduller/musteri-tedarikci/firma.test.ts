@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { PARA_BIRIMI_KODLARI } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import { PARA_BIRIMI_KODLARI, benzerFirmaAyrintisi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { Firma, FirmaAyrintiCevabi, FirmaCevabi, FirmaEkleGovdesi, FirmaListesiCevabi, FirmaSecimCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -239,6 +239,37 @@ describe('müşteri ve tedarikçi firma kartı (gerçek PostgreSQL)', () => {
       "SELECT olusturan_id, olusturma > now() - interval '1 minute' AS yeni, logo_kayit_no, logo_gonderim_durumu, aktif FROM musteri_tedarikci_firma WHERE id = $1", [c.govde.firma.id]);
     assert.deepEqual(satir, { olusturan_id: yazanId, yeni: true, logo_kayit_no: null, logo_gonderim_durumu: null, aktif: true });
     assert.equal(await kisitAdi('UPDATE musteri_tedarikci_firma SET olusturan_id = $2 WHERE id = $1', [c.govde.firma.id, yoneticiId]), 'musteri_tedarikci_firma_acilis_degismez');
+  });
+
+  test('4935 MUS-1: aynı adlı firma onaysız açılmaz; cevap var olanı söyler, onay yalnız görülen kayıtları kapsar', async () => {
+    const ilk = await firmaKur({ ad: 'ORN Benzer A.Ş.', il: 'Ankara' });
+    const once = await firmaSayisi();
+    const ret = await ekle('yazan', yeniFirma({ ad: 'orn benzer' }));
+    assert.deepEqual([ret.durum, kodu(ret)], [409, 'ONAY_GEREKLI']);
+    const g = ret.govde as unknown as { mesaj: string; ayrinti: unknown };
+    assert.deepEqual(benzerFirmaAyrintisi.parse(g.ayrinti).benzerFirmalar, [{ id: ilk.id, kod: ilk.kod, ad: 'ORN Benzer A.Ş.', tur: 'musteri', vergiNo: null, il: 'Ankara', aktif: true }]);
+    assert.equal(await firmaSayisi(), once);
+
+    // Kişi "yine de ekle" derken istek kimliği aynı kalabilir: ret hiçbir şey yazmadığı için kimlik tüketilmez.
+    const kimlik = randomUUID();
+    assert.equal((await ekle('yazan', yeniFirma({ ad: 'orn benzer' }), kimlik)).durum, 409);
+    const ikinci = await ekle('yazan', yeniFirma({ ad: 'orn benzer', benzerOnayi: [ilk.id] }), kimlik);
+    assert.equal(ikinci.durum, 200, JSON.stringify(ikinci.govde));
+    assert.equal(await firmaSayisi(), once + 1);
+
+    const eskiOnay = await ekle('yazan', yeniFirma({ ad: 'ORN BENZER Ltd. Şti.', benzerOnayi: [ilk.id] }));
+    assert.equal(eskiOnay.durum, 409, 'onaydan sonra açılan benzer yeniden sorulur');
+    assert.deepEqual(benzerFirmaAyrintisi.parse((eskiOnay.govde as unknown as { ayrinti: unknown }).ayrinti).benzerFirmalar.map((f) => f.id), [ilk.id, ikinci.govde.firma.id]);
+  });
+
+  test('4935 MUS-1: aynı anda aynı adla açılan iki firmadan yalnız biri sorusuz yazılır; pasif firma da sorulur', async () => {
+    const cevaplar = await Promise.all([1, 2].map(() => ekle('yazan', yeniFirma({ ad: 'ORN Yarışan' }))));
+    assert.deepEqual(cevaplar.map((c) => c.durum).sort(), [200, 409], JSON.stringify(cevaplar.map((c) => c.govde)));
+    const acilan = cevaplar.find((c) => c.durum === 200)!.govde.firma;
+    assert.equal((await istek('yazan', 'POST', `/finans/firmalar/${acilan.id}/pasif`, { surum: acilan.surum })).durum, 200);
+    const ret = await ekle('yazan', yeniFirma({ ad: 'ORN Yarışan' }));
+    assert.equal(ret.durum, 409);
+    assert.equal(benzerFirmaAyrintisi.parse((ret.govde as unknown as { ayrinti: unknown }).ayrinti).benzerFirmalar[0]?.aktif, false);
   });
 
   test('FNS-40: aynı istek kimliğiyle yinelenen ekleme ikinci firma açmaz; kimliksiz ekleme 400', async () => {

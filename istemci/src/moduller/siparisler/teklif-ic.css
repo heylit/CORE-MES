@@ -3,6 +3,7 @@
 .tc-tk-rozetler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
 .tc-tk-bilgi { display: grid; gap: var(--b-2) var(--b-6); grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--acilir-encok)), 1fr)); }
 .tc-tk-not { margin: 0; }
+.tc-tk-gerekce { white-space: pre-line; overflow-wrap: anywhere; }
 .tc-tk-kart { display: flex; align-items: center; gap: var(--b-2); min-inline-size: 0; }
 .tc-tk-kart-ad { display: flex; align-items: baseline; gap: var(--b-2); min-inline-size: 0; overflow: hidden; white-space: nowrap; }
 .tc-tk-kart-ad > * { overflow: hidden; text-overflow: ellipsis; }

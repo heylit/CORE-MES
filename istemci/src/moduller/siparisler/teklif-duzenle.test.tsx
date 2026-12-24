@@ -22,7 +22,7 @@ const SATIR = {
 const SATIR_2 = { ...SATIR, id: 12, sira: 2, malzemeNo: null, malzemeKodu: null, malzemeAdi: null, tanim: 'ORN Burc', miktar: '5.000', proje: { id: 32, kod: '26-ORN-002', ad: 'ORN ayri is' } };
 const fiyat = (satirId: number, f: string, tutar: string) => ({ satirId, birimFiyat: f, iskontoluFiyat: f, tutar, birimFiyati: null });
 const SURUM_1 = {
-  surumNo: 1, iskontoOrani: '10.00', teslimGun: 30, terminTarihi: '2027-01-15', odemeKosulu: null, gecerlilik: '2027-01-01', aciklama: 'ORN not', olusturma: '2026-12-01T09:00:00+03:00',
+  surumNo: 1, iskontoOrani: '10.00', teslimGun: 30, terminTarihi: '2027-01-15', odemeKosulu: null, gecerlilik: '2099-01-01', aciklama: 'ORN not', olusturma: '2026-12-01T09:00:00+03:00',
   fiyatlar: [fiyat(11, '10.0000', '400.00'), fiyat(12, '20.0000', '100.00')], toplam: '500.00', kdvOrani: '20.00', kdvTutari: '100.00', genelToplam: '600.00', iskontoOnaylayan: null, iskontoOnayAni: null,
 } satisfies TeklifAyrintisi['surumler'][number];
 const TEKLIF = {
@@ -98,7 +98,7 @@ describe('4687: verilmiş teklifi düzenleme formu', () => {
         { malzemeNo: 51, tanim: 'ORN Mil', miktar: '40', birim: null, yerlilikOrani: null, siparisBirimiId: null, birimFiyat: '10' },
         { malzemeNo: null, tanim: 'ORN Burc', miktar: '5', birim: 'adet', yerlilikOrani: null, siparisBirimiId: null, projeId: 32, birimFiyat: '20' },
       ],
-      kosullar: { iskontoOrani: '10', kdvOrani: '20.00', teslimGun: 30, odemeKosulu: null, gecerlilik: '2027-01-01', aciklama: 'ORN not', terminTarihi: '2027-01-15' },
+      kosullar: { iskontoOrani: '10', kdvOrani: '20.00', teslimGun: 30, odemeKosulu: null, gecerlilik: '2099-01-01', aciklama: 'ORN not', terminTarihi: '2027-01-15' },
     });
     // Uç tekrar korumalıdır: kimliksiz istek reddedilir.
     expect(yazmalar(istekler)[0]?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
@@ -116,6 +116,26 @@ describe('4687: verilmiş teklifi düzenleme formu', () => {
     fireEvent.click(await verDugmesi());
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ satirlar: [{ siparisBirimiId: 4, miktar: '4', birimFiyat: '100' }, { siparisBirimiId: null, birimFiyat: '20' }] });
+  });
+
+  it('4935 SIP-2: sıfır fiyat ya da geçmiş geçerlilikte uyarı çıkar, gerekçe yazılmadan gönderilmez; düzeltilince alan kapanır', async () => {
+    const istekler = sunucuKur(FIYATCI, () => TEKLIF);
+    ac(DUZENLE);
+    await verDugmesi();
+    expect(screen.queryByLabelText(/^Devam gerekçesi/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 birim fiyat/), { target: { value: '0,00' } });
+    expect(screen.getByText(/1 kalemin birim fiyatı 0\./)).toBeTruthy();
+    fireEvent.click(await verDugmesi());
+    expect((await screen.findAllByText('Devam etmek için gerekçe yazın.')).length).toBeGreaterThan(0);
+    expect(yazmalar(istekler)).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 birim fiyat/), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Geçerlilik tarihi'), { target: { value: '2020-01-31' } });
+    expect(screen.queryByText(/birim fiyatı 0\./)).toBeNull();
+    expect(screen.getByText(/Geçerlilik tarihi geçmiş\./)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Devam gerekçesi/), { target: { value: ' ORN gerekçe ' } });
+    fireEvent.click(await verDugmesi());
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ kosullar: { gecerlilik: '2020-01-31', gerekce: 'ORN gerekçe' } });
   });
 
   it('çıkan kalem, değişen kalem bilgisi ve istenen tarih çubukta yazar; onay bekleyen sürüm "verildi" denmez', async () => {

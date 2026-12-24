@@ -3,6 +3,7 @@ import { secilenFirmaKodu } from './ayarlar.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
+import { TEKLIF_GEREKCESI_EN_COK } from '../teklif-uyarisi.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { PARA_BIRIMLERI } from './satin-alma.ts';
@@ -418,6 +419,8 @@ const surumKosullari = {
   aciklama: istege(1000),
   // 59-60 a: teklifteki termin günü. Plan taslağıyla verilen sürümde sunucu denemeden yazar; elle (plansız) sürümde buradan gelir.
   terminTarihi: tarihSemasi.nullish().transform((t) => t ?? null),
+  // Sıfır fiyat ya da geçmiş geçerlilikle verilen sürümde zorunlu (paylasilan/teklif-uyarisi.ts); gerekmeyen sürümde yazılmaz.
+  gerekce: istege(TEKLIF_GEREKCESI_EN_COK),
 };
 export const teklifSurumuGovdesi = z.object({
   ...beklenenSurum,
@@ -442,7 +445,7 @@ export const teklifNotGovdesi = z.object({
   ...beklenenSurum,
   not: z.string().trim().min(1, 'Not zorunlu.').max(500, 'En çok 500 karakter.'),
 });
-export const teklifKabulGovdesi = z.object({ ...beklenenSurum, surumNo: z.number().int().min(1).max(99) });
+export const teklifKabulGovdesi = z.object({ ...beklenenSurum, surumNo: z.number().int().min(1).max(99), gerekce: istege(TEKLIF_GEREKCESI_EN_COK) });
 // 3637: kabul edilen teklif sürümünün fiyatlarını siparişe uygular (onaylı siparişin yeni sürümü). `surum` teklifin, `siparisSurum` siparişin
 // okunan sürümüdür; ikisinden biri eskidiyse sunucu çakışma verir. Gerekçe siparişin sürüm gerekçesine teklif no ve sürümle birlikte yazılır.
 export const TEKLIF_UYGULAMA_GEREKCESI_EN_COK = 400;
@@ -600,6 +603,7 @@ export type TeklifEkleGovdesi = z.input<typeof teklifEkleGovdesi>;
 export type TeklifEkleVerisi = z.output<typeof teklifEkleGovdesi>;
 export type TeklifGuncelleVerisi = z.output<typeof teklifGuncelleGovdesi>;
 export type TeklifSurumuVerisi = z.output<typeof teklifSurumuGovdesi>;
+export type TeklifDuzenleGovdesi = z.input<typeof teklifDuzenleGovdesi>;
 export type TeklifDuzenleVerisi = z.output<typeof teklifDuzenleGovdesi>;
 export type SiparisDonusumVerisi = z.output<typeof siparisDonusumGovdesi>;
 export type TeklifSiparisUygulaVerisi = z.output<typeof teklifSiparisUygulaGovdesi>;

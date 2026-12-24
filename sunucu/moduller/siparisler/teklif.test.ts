@@ -310,6 +310,45 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
     await komut(sonuc.teklif, `satirlar/${bos.id}/kart-bagla`, { malzemeNo: mamulNo }, 422);
   });
 
+  test('4935 SIP-2: sıfır fiyat ve geçmiş geçerlilik gerekçesiz geçmez; gerekçe teklifin notuna sürüm numarasıyla yazılır', async () => {
+    const GECMIS = '2020-01-31';
+    let t = await teklifAc();
+    const alan = async (yol: string, govde: Record<string, unknown>) => {
+      const c = await gonder(yonetici, `/siparisler/teklifler/${t.id}/${yol}`, { surum: t.surum, ...govde });
+      assert.equal(c.statusCode, 400, c.body);
+      return c.body;
+    };
+    assert.match(await alan('surum-ver', { fiyatlar: fiyatlar(t, '0', '5') }), /1 kalemin birim fiyatı 0\..*"gerekce"|"gerekce".*1 kalemin birim fiyatı 0\./);
+    assert.match(await alan('surum-ver', { fiyatlar: fiyatlar(t, '4', '5'), gecerlilik: GECMIS }), /Geçerlilik tarihi geçmiş\./);
+    await alan('surum-ver', { fiyatlar: fiyatlar(t, '0.0000', '5'), gerekce: '   ' });
+    assert.equal((await oku(yonetici, `/siparisler/teklifler/${t.id}`)).json<TeklifAyrintisi>().sonSurumNo, null);
+
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '0', '5'), gecerlilik: GECMIS, gerekce: 'Bedelsiz numune' });
+    assert.deepEqual([t.durum, t.not], ['verildi', 'Sürüm 1 uyarıyla verildi. Gerekçe: Bedelsiz numune']);
+
+    assert.match(await alan('kabul', { surumNo: 1 }), /Geçerlilik tarihi geçmiş\./);
+    t = await komut(t, 'kabul', { surumNo: 1, gerekce: 'Müşteri süresinde onayladı' });
+    assert.deepEqual([t.durum, t.not], ['kabul', 'Sürüm 1 uyarıyla verildi. Gerekçe: Bedelsiz numune\nSürüm 1 uyarıyla kabul edildi. Gerekçe: Müşteri süresinde onayladı']);
+  });
+
+  test('4935 SIP-2: düzenleme de sorar; bugün biten geçerlilik geçmiş sayılmaz; uyarısız sürümün gerekçesi yazılmaz, sıfır fiyat kabulde yeniden sorulmaz', async () => {
+    let t = await teklifAc();
+    const bugun = (await o().sahip.tek<{ g: string }>('SELECT current_date::text AS g'))!.g;
+    t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '3', '5'), gecerlilik: bugun, gerekce: 'Gereksiz' });
+    assert.equal(t.not, null);
+    const duzenle = (birim: string, kosul: Record<string, unknown>) => ({
+      istenenTarih: t.istenenTarih, aciklama: null, kosullar: { iskontoOrani: '0', ...kosul },
+      satirlar: t.satirlar.map((s) => ({ malzemeNo: s.malzemeNo, tanim: s.tanim, miktar: '10', birimFiyat: birim })),
+    });
+    const ret = await gonder(yonetici, `/siparisler/teklifler/${t.id}/duzenle`, { surum: t.surum, ...duzenle('0', {}) });
+    assert.equal(ret.statusCode, 400, ret.body);
+    assert.match(ret.body, /kosullar\.gerekce/);
+    t = await komut(t, 'duzenle', duzenle('0', { gerekce: 'Garanti işi' }));
+    assert.deepEqual([t.sonSurumNo, t.not], [2, 'Sürüm 2 uyarıyla verildi. Gerekçe: Garanti işi']);
+    t = await komut(t, 'kabul', { surumNo: 2 });
+    assert.deepEqual([t.durum, t.not], ['kabul', 'Sürüm 2 uyarıyla verildi. Gerekçe: Garanti işi']);
+  });
+
   test('red notla olur, notsuz reddedilir; reddedilen teklife sürüm verilmez', async () => {
     let t = await teklifAc();
     await komut(t, 'reddet', {}, 400);

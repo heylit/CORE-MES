@@ -7,6 +7,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
+import { TEKLIF_GEREKCESI_GEREKIR, gerekceNotu, teklifUyarilari } from '#paylasilan/teklif-uyarisi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { PARA_BIRIMI_LISTEDE_YOK, paraBirimiSemasi } from '#paylasilan/sozlesme/siparisler.ts';
 import type {
@@ -310,7 +311,16 @@ async function teklifVerildiBildir(db: Db, kullanici: Kullanici, t: TeklifAyrint
   });
 }
 
-export async function surumVer(db: Db, kullanici: Kullanici, id: number, g: TeklifSurumuVerisi): Promise<TeklifAyrintisi> {
+// Sıfır fiyat ve geçmiş geçerlilik gerekçesiz geçmez; uyarı yoksa gelen gerekçe yazılmaz.
+async function gerekceDenetle(db: Db, g: { gecerlilik: string | null; gerekce: string | null }, fiyatlar: readonly string[], alan: string): Promise<string | null> {
+  const uyarilar = teklifUyarilari({ fiyatlar, gecerlilik: g.gecerlilik, bugun: await sorgular.bugun(db) });
+  if (uyarilar.length === 0) return null;
+  if (g.gerekce === null) throw dogrulama(`${uyarilar.join(' ')} ${TEKLIF_GEREKCESI_GEREKIR}`, alan);
+  return g.gerekce;
+}
+
+// Logo'dan alınan teklifin fiyatı ve tarihi Logo'da verilmiştir; gerekçe yalnız kişinin verdiği sürümde sorulur.
+export async function surumVer(db: Db, kullanici: Kullanici, id: number, g: TeklifSurumuVerisi, logodan = false): Promise<TeklifAyrintisi> {
   const mevcut = await kilitle(db, id);
   gecisDenetle(mevcut.durum, 'surum');
   // 3637: kabul edilmiş teklifin plandaki yeri değişmez; plan taslaklı sürüm de, yeri kaldıran elle sürüm de bu durumda yoktur.
@@ -320,9 +330,10 @@ export async function surumVer(db: Db, kullanici: Kullanici, id: number, g: Tekl
   const ret = fiyatReddi(talep.map((t) => t.id), g.fiyatlar.map((f) => f.satirId));
   if (ret !== null) throw dogrulama(ret, 'fiyatlar');
   const fiyatlar = teklifFiyatBirimleri(talep, g.fiyatlar);
+  const gerekce = logodan ? null : await gerekceDenetle(db, g, g.fiyatlar.map((f) => f.birimFiyat), 'gerekce');
   // 49, 59-60 a: plan taslağıyla verilen sürümün termini denemeden gelir; sürüm yazılmadan önce denenir.
   const plan = g.planTaslagi !== null && g.gecerlilik !== null ? await satisTaslagiHazirla(db, kullanici, id, g.gecerlilik, g.planTaslagi) : null;
-  return surumuYaz(db, kullanici, id, mevcut, g, { kume: talep[0]?.kalem_kumesi ?? 1, fiyatlar }, plan);
+  return surumuYaz(db, kullanici, id, mevcut, { ...g, gerekce }, { kume: talep[0]?.kalem_kumesi ?? 1, fiyatlar }, plan);
 }
 
 // Sürüm vermenin ve verilmiş teklifi düzenlemenin ortak yazımı: durum, sürüm, Logo sırası, plandaki yer, RFQ belge izi ve onay bildirimleri.
@@ -337,6 +348,7 @@ async function surumuYaz(
     hedef: surumDurumu(mevcut.durum, hedef), surum: g.surum, kisiId: kullanici.id, not: null, kabulSurumu: null, siparisId: null,
   }));
   const surum = await sorgular.surumEkle(db, id, { ...g, terminTarihi: plan === null ? g.terminTarihi : plan.termin }, kalem.fiyatlar, kalem.kume, kullanici.id);
+  if (g.gerekce !== null) await sorgular.teklifNotuYaz(db, id, gerekceNotu(surum.surumNo, 'verildi', g.gerekce, null));
   if (hedef === 'verildi') await sorgular.logoTeklifSirasinaEkle(db, id, null);
   if (plan !== null && g.planTaslagi !== null && g.gecerlilik !== null) {
     await satisTaslagiYaz(db, kullanici, id, surum.id, g.gecerlilik, g.planTaslagi, plan.hazirlik);
@@ -370,6 +382,7 @@ export async function teklifDuzenle(db: Db, kullanici: Kullanici, id: number, g:
   const mevcut = await kilitle(db, id);
   gecisDenetle(mevcut.durum, 'duzenle');
   if (mevcut.surum !== g.surum) throw eskiSurum();
+  const gerekce = await gerekceDenetle(db, g.kosullar, g.satirlar.map((s) => s.birimFiyat), 'kosullar.gerekce');
   const onceki = await sorgular.talepSatirlari(db, id);
   const kalemler = await talepKalemleri(db, g.satirlar, new Set(onceki.flatMap((t) => (t.siparis_birimi_id === null ? [] : [t.siparis_birimi_id]))));
   const projeler = await satisProjeleriniKur(db, kullanici.id, { firmaId: mevcut.firma_id, belgeAdi: mevcut.baslik, satirlar: g.satirlar }, {
@@ -400,7 +413,7 @@ export async function teklifDuzenle(db: Db, kullanici: Kullanici, id: number, g:
     kimlikli.map(({ satirId, birimFiyat }) => ({ satirId, birimFiyat })), (i) => `satirlar.${i}.birimFiyat`,
   );
   await sorgular.teklifTarihVeAciklamaYaz(db, id, { istenenTarih: g.istenenTarih, aciklama: g.aciklama });
-  return surumuYaz(db, kullanici, id, mevcut, { ...g.kosullar, surum: g.surum, planTaslagi: null }, { kume, fiyatlar }, null);
+  return surumuYaz(db, kullanici, id, mevcut, { ...g.kosullar, gerekce, surum: g.surum, planTaslagi: null }, { kume, fiyatlar }, null);
 }
 
 async function bekleyenOnaylar(db: Db, id: number): Promise<{ iskonto: boolean; termin: boolean }> {
@@ -493,7 +506,7 @@ export async function formMetniKaydet(db: Db, kullanici: Kullanici, id: number, 
   return teklifAyrintisi(db, id);
 }
 
-export async function kabulEt(db: Db, kullanici: Kullanici, id: number, g: { surum: number; surumNo: number }): Promise<TeklifAyrintisi> {
+export async function kabulEt(db: Db, kullanici: Kullanici, id: number, g: { surum: number; surumNo: number; gerekce: string | null }): Promise<TeklifAyrintisi> {
   const mevcut = await kilitle(db, id);
   gecisDenetle(mevcut.durum, 'kabul');
   const surumler = await sorgular.teklifSurumleri(db, id);
@@ -504,8 +517,10 @@ export async function kabulEt(db: Db, kullanici: Kullanici, id: number, g: { sur
   if (yeniden !== null) throw gecersiz(yeniden);
   const kalemRet = kabulKalemReddi(mevcut.durum, surumler.find((v) => v.surum_no === mevcut.kabul_surumu)?.kalem_kumesi ?? null, kabulEdilen.kalem_kumesi);
   if (kalemRet !== null) throw gecersiz(kalemRet);
+  // Sıfır fiyat sürüm verilirken sorulmuştur; kabulde yalnız geçerlilik sorulur.
+  const gerekce = await gerekceDenetle(db, { gecerlilik: kabulEdilen.gecerlilik, gerekce: g.gerekce }, [], 'gerekce');
   await surumluYaz(db, id, () => sorgular.teklifDurumYaz(db, id, {
-    hedef: surumDurumu(mevcut.durum, teklifHedefi('kabul')), surum: g.surum, kisiId: kullanici.id, not: null, kabulSurumu: g.surumNo, siparisId: null,
+    hedef: surumDurumu(mevcut.durum, teklifHedefi('kabul')), surum: g.surum, kisiId: kullanici.id, not: gerekce === null ? null : gerekceNotu(g.surumNo, 'kabul edildi', gerekce, mevcut.not_metni), kabulSurumu: g.surumNo, siparisId: null,
   }));
   return teklifAyrintisi(db, id);
 }
