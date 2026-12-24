@@ -1,4 +1,4 @@
-import { dolayliPersonelCozucusu, emilmeyenDogrudanCozucusu, firmaSevkiOzetiCozucusu, genelGiderOraniCozucusu, malzemeKartlariCozucusu, projeMasrafiCozucusu, satisSevkleriCozucusu, satisSiparisleriCozucusu, sevkIsiOzetiCozucusu, siparisOzetiCozucusu, stokCikisiCozucusu } from '../moduller/finans/disari.ts';
+import { butceBirimCozucusu, dolayliPersonelCozucusu, emilmeyenDogrudanCozucusu, firmaSevkiOzetiCozucusu, genelGiderOraniCozucusu, malzemeKartlariCozucusu, projeMasrafiCozucusu, satisSevkleriCozucusu, satisSiparisleriCozucusu, sevkIsiOzetiCozucusu, siparisOzetiCozucusu, stokCikisiCozucusu } from '../moduller/finans/disari.ts';
 import type { MalzemeKarti } from '../moduller/finans/disari.ts';
 import * as ik from '../moduller/ik/disari.ts';
 import * as malzemeler from '../moduller/malzemeler/disari.ts';
@@ -55,6 +55,7 @@ export function finansBaglari(): Bag[] {
     bag('İK emilmeyen doğrudan işçilik -> finans genel gider', emilmeyenDogrudanCozucusu,
       [ik.dogrudanEmilmeyenToplamiYalnizHesapIcin, uretimEmirleri.katilimSureleri].every((f) => typeof f === 'function')
         ? (db: Db, ay: string) => ik.dogrudanEmilmeyenToplamiYalnizHesapIcin(db, ay, uretimEmirleri.katilimSureleri) : undefined),
+    bag('İK departmanları -> finans yıllık bütçe', butceBirimCozucusu, ik.departmanListesi),
     // 4106 (a): Malzeme maliyetleri listesi Reçete ve Rota'nın malzeme sınırıyla (2000 aktif kart); rotalı kart listeden düşer.
     bag('malzeme kartları ve rotalı kartlar -> finans malzeme maliyetleri', malzemeKartlariCozucusu,
       [malzemeler.aktifMalzemelerSinirli, malzemeler.malzemeOzetleri, rota.yururluktekiRevizyonIdleri, malzemeBirimFiyatlari].every((f) => typeof f === 'function')

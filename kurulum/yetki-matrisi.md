@@ -200,13 +200,13 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
 | `mudur` | Müdür | `sayfa.finans` | `finans.oku` `finans.maliyet-oku` `finans.onay` |
-| `genel_mudur` | Genel Müdür | `sayfa.finans` | `finans.maliyet-oku` `finans.oku` `finans.onay` |
+| `genel_mudur` | Genel Müdür | `sayfa.finans` | `finans.maliyet-oku` `finans.oku` `finans.onay` `finans.butce-onayla` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.finans` | `finans.maliyet-oku` `finans.oku` |
 | `planlama_muduru` | Planlama Müdürü | `sayfa.finans` | - |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.finans` | `finans.kur-yaz` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.finans` | - |
 | `satin_alma` | Satın Alma | `sayfa.finans` | `finans.kur-yaz` |
-| `muhasebe_finans` | Muhasebe ve Finans | `sayfa.finans` | `finans.oku` `finans.yaz` `finans.yonet` `finans.iptal` `finans.cek-yonet` `finans.hesap-yonet` `finans.oran-yaz` `finans.sabit-kiymet` `finans.maliyet-yaz` `finans.duzenli-odeme` `finans.kur-yaz` `finans.maliyet-oku` `finans.beyan-yaz` |
+| `muhasebe_finans` | Muhasebe ve Finans | `sayfa.finans` | `finans.oku` `finans.yaz` `finans.yonet` `finans.iptal` `finans.cek-yonet` `finans.hesap-yonet` `finans.oran-yaz` `finans.sabit-kiymet` `finans.maliyet-yaz` `finans.duzenli-odeme` `finans.kur-yaz` `finans.maliyet-oku` `finans.beyan-yaz` `finans.butce-yaz` |
 
 ### Formlar (`formlar`)
 
