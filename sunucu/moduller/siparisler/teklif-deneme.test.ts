@@ -14,6 +14,7 @@ import { satisTaslagiKilitleri, teklifDenemeCozucusu } from './disari.ts';
 import type { TeklifDenemeGirdisi, TeklifDenemeSonucu } from './disari.ts';
 import { DENENECEK_KALEM_YOK, ONAYLANACAK_ISKONTO_YOK, TERMIN_DENEMESI_YOK } from './kurallar.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 const GECERLILIK = '2099-06-30';
@@ -369,6 +370,7 @@ describe('siparisler teklif termin ve fiyat denemesi (gerçek PostgreSQL, gerçe
     const bildirim = (tur: string) => o().sahip.sorgu<{ kisi_id: number; acik: boolean }>(
       'SELECT kisi_id, okundu IS NULL AS acik FROM bildirim_kaydi WHERE NOT kendi_gonderdi AND tur = $1 AND yol = $2 ORDER BY kisi_id', [tur, yol]);
     assert.deepEqual(await bildirim('siparisler.iskonto-onay-bekliyor'), [{ kisi_id: planlama.id, acik: false }], 'iskonto onay işi kapandı');
+    assert.deepEqual([(await onayKarari(o().sahip, 'siparisler.iskonto-onay-bekliyor', t.id))?.[0], await onayKarari(o().sahip, 'siparisler.termin-onay-bekliyor', t.id)], ['onaylandi', ['onaylandi', planlama.id, null]]);
     assert.deepEqual(await bildirim('siparisler.iskonto-onaylandi'), [], 'kararı veren sürümü verdiyse sonuç gitmez');
     assert.deepEqual((await bildirim('siparisler.termin-onaylandi')).map((b) => b.kisi_id), [veren]);
     await o().sahip.sorgu("DELETE FROM kisi_islemi WHERE kisi_id = $1 AND islem = 'siparisler.iskonto-onayla'", [planlama.id]);
@@ -630,6 +632,7 @@ describe('siparisler teklif termin ve fiyat denemesi (gerçek PostgreSQL, gerçe
     assert.equal(await acik(), 1);
     t = await komut(t, 'arsivle', { neden: 'diger' });
     assert.equal(await acik(), 0);
+    assert.equal((await onayKarari(o().sahip, 'siparisler.termin-onay-bekliyor', t.id))?.[0], 'geri-cekildi');
     await komut(t, 'termin-onayla', {}, 422, planlama.cerez);
   });
 });

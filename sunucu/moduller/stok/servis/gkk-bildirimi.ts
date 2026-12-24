@@ -61,18 +61,19 @@ export async function gkkBekliyorBildir(db: Db, belge: Belge, girenler: readonly
   }
 }
 
-export const gkkGoreviniKapat = async (db: Db, malKabulSatirId: number): Promise<void> => {
-  await bildirimKapat(db, { tur: 'stok.gkk-bekliyor', kaynakKimlik: gkkKaynagi(malKabulSatirId) });
+// Giriş kontrolü lotu bölebilir (kabul ve hatalı birlikte): sonuç tek söz değildir, "Kapandı" ve kontrolü yapan yazılır.
+export const gkkGoreviniKapat = async (db: Db, malKabulSatirId: number, kisiId: number, sonuc: 'kapandi' | 'geri-cekildi'): Promise<void> => {
+  await bildirimKapat(db, { tur: 'stok.gkk-bekliyor', kaynakKimlik: gkkKaynagi(malKabulSatirId), karar: { sonuc, kisiId } });
 };
 
 // Lotun giriş kontrolü verildi: belgede kontrol bekleyen başka lot varsa gitmemiş e-posta (tekrar, üst kademe) ona geçer ve yalnız kalanları yazar, son lotta düşer.
-export async function gkkLotuBitti(db: Db, malKabulSatirId: number): Promise<void> {
+export async function gkkLotuBitti(db: Db, malKabulSatirId: number, kisiId: number): Promise<void> {
   const b = await gkkBelgesi(db, malKabulSatirId);
   const kalan = b === null ? [] : (await sorgular.girisKontroluSatirlari(db, b.satirIdler)).filter((x) => x.id !== malKabulSatirId && binde(x.bekleyen) > 0n).map((x) => x.id);
   if (b !== null && kalan[0] !== undefined) {
     await epostaDevret(db, { tur: 'stok.gkk-bekliyor', grup: b.satirIdler.map(gkkKaynagi), yerine: gkkKaynagi(kalan[0]), ayrinti: await bekleyenAyrintisi(db, b, kalan) });
   }
-  await gkkGoreviniKapat(db, malKabulSatirId);
+  await gkkGoreviniKapat(db, malKabulSatirId, kisiId, 'kapandi');
 }
 
 // Kontrol satırının mal kabul belgesi ve belgenin bütün kontrol satırları. Belge satırı kilitlenir: aynı belgenin lotlarına eşzamanlı verilen

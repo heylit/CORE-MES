@@ -21,6 +21,7 @@ import { satisSevkleriCozucusu } from '../finans/disari.ts';
 import { siparisinSevkleri } from '../sevkiyat/disari.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { kaydir } from './test-tarihi.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -256,6 +257,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok((await o().vt.tx((db) => onayBekleyenSiparisler(db))).some((x) => x.id === s.id), 'taslak sipariş kademeli onay takibindedir');
     assert.equal((await gonder(onaylayan.cerez, `/siparisler/${s.id}/onayla`, { surum: s.surum })).statusCode, 200);
     assert.equal(await acik(), 0, 'onaylanan siparişin onay bildirimi kapandı');
+    assert.deepEqual(await onayKarari(o().sahip, 'siparisler.onay-bekliyor', s.id), ['onaylandi', onaylayan.id, null]);
     assert.ok(!(await o().vt.tx((db) => onayBekleyenSiparisler(db))).some((x) => x.id === s.id), 'onaylanan sipariş kademeli onay takibinden düşer');
     const sonuc = (tur: string, kisiId: number, id: number) => o().sahip.sorgu<{ baslik: string }>(
       'SELECT baslik FROM bildirim_kaydi WHERE tur = $1 AND kisi_id = $2 AND yol = $3', [tur, kisiId, `/siparisler/${id}`]);
@@ -275,6 +277,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const ip = await gonder(onaylayan.cerez, `/siparisler/${iptalEdilen.id}/iptal`, { surum: iptalEdilen.surum, neden: 'Deneme iptali' });
     assert.equal(ip.statusCode, 200, ip.body);
     assert.equal(await acikIptal(), 0, 'iptal edilen siparişin onay bildirimi kapandı');
+    assert.deepEqual(await onayKarari(o().sahip, 'siparisler.onay-bekliyor', iptalEdilen.id), ['geri-cekildi', onaylayan.id, null]);
     assert.deepEqual(await sonuc('siparisler.siparis-iptal-edildi', acan.id, iptalEdilen.id), [{ baslik: `İptal edilen sipariş: ${iptalEdilen.no}` }]);
   });
 

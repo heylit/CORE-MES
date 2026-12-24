@@ -424,7 +424,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   test('221 a: talep onaya düşünce onaylayana bildirim gider; kaydeden almaz; onaydayken yeniden kaydetmek yeni bildirim açmaz', async () => {
     const t = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
     const bildirimler = async (cerez: string) => tamam<BildirimListeCevabi>(await istek(cerez, 'GET', '/bildirimler?sayfaBoyu=100')).satirlar
-      .filter((b) => b.tur === 'satin-alma.talep-onay-bekliyor' && b.baslik === `Onay bekleyen talep: ${t.no}`);
+      .filter((b) => b.tur === 'satin-alma.talep-onay-bekliyor' && b.baslik === `Onay bekleyen tedarikçi kararı: ${t.no}`);
     const ara = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'degerlendirme' }));
     assert.equal((await bildirimler(c.mudur)).length, 0);
     const onayda = tamam<Talep>(await kaydet(c.sa, { ...govde(ara), durum: 'onayda' }));

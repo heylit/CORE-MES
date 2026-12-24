@@ -162,6 +162,9 @@ describe('stok: gerçekleşen iş olayları bildirimi (gerçek PostgreSQL)', () 
     assert.equal(d.durum, 200, JSON.stringify(d.govde));
     const l = await acik();
     assert.equal(l.length, 1, 'eski görev kapandı, yenisi açıldı');
+    const eski = await o().sahip.sorgu<{ sonuc: string | null; kisi: number | null }>(
+      "SELECT karar_sonucu AS sonuc, karar_veren_kisi_id AS kisi FROM bildirim_kaydi WHERE tur = 'stok.gkk-bekliyor' AND kisi_id = $1 AND yapildi IS NOT NULL ORDER BY yapildi DESC, id DESC LIMIT 1", [kalite]);
+    assert.deepEqual(eski, [{ sonuc: 'geri-cekildi', kisi: kisiler.get('depo') }]);
     assert.match(l[0]!.metin ?? '', new RegExp(`^5 adet karantinada, ${d.govde.belge.no}`));
   });
 

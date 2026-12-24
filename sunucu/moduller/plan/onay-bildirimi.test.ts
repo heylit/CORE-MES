@@ -2,6 +2,7 @@ import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 // 4445 D2: plan taslağının onay bildirimi. Bekliyor canlıya alabilenlere görevdir (gönderen hariç), karar, onaydan çekme ve kardeşin
 // canlıya alınmasıyla herkeste kapanır; sonuç gönderene gider. Geri gönderme nedeni bildirime ve e-postaya girmez. Veriler uydurmadır.
@@ -58,6 +59,7 @@ describe('plan (gerçek PostgreSQL): taslak onay bildirimi (4445)', () => {
 
     await gecis(c.mudur, t.id, 'geri-gonder', { neden: NEDEN });
     assert.ok((await bildirimler(BEKLIYOR, t.id)).every((b) => b.yapildi), 'karar verilince bekliyor herkeste kapanır');
+    assert.deepEqual(await onayKarari(ortamAl().sahip, BEKLIYOR, t.id), ['reddedildi', k.mudur, null]);
     const geri = await bildirimler('plan.taslak-geri-gonderildi', t.id);
     assert.deepEqual(geri.map((b) => b.kisiId), [k.planlama]);
     assert.ok(geri.every((b) => !(b.metin ?? '').includes(NEDEN) && !b.baslik.includes(NEDEN)));
@@ -68,6 +70,7 @@ describe('plan (gerçek PostgreSQL): taslak onay bildirimi (4445)', () => {
     assert.ok(acikGorev.length >= 4, 'ikinci gönderimde görev yeniden açılır');
     await gecis(c.mudur, t.id, 'canliya-al', { cakismalariKabul: true });
     assert.ok((await bildirimler(BEKLIYOR, t.id)).every((b) => b.yapildi));
+    assert.deepEqual(await onayKarari(ortamAl().sahip, BEKLIYOR, t.id), ['onaylandi', k.mudur, null]);
     const onay = await bildirimler('plan.taslak-onaylandi', t.id);
     assert.deepEqual(onay.map((b) => b.kisiId), [k.planlama], 'tek onaylandı, yalnız gönderene; canlıya alan almaz');
   });
@@ -77,6 +80,7 @@ describe('plan (gerçek PostgreSQL): taslak onay bildirimi (4445)', () => {
     await gecis(c.planlama, a.id, 'onaya-gonder');
     await gecis(c.planlama, a.id, 'onaydan-cek');
     assert.ok((await bildirimler(BEKLIYOR, a.id)).every((b) => b.yapildi));
+    assert.deepEqual(await onayKarari(ortamAl().sahip, BEKLIYOR, a.id), ['geri-cekildi', k.planlama, null]);
     assert.equal((await bildirimler('plan.taslak-onaylandi', a.id)).length + (await bildirimler('plan.taslak-geri-gonderildi', a.id)).length, 0);
 
     await gecis(c.planlama, a.id, 'onaya-gonder');
@@ -86,6 +90,7 @@ describe('plan (gerçek PostgreSQL): taslak onay bildirimi (4445)', () => {
     const satir = await vt().tx((db) => db.tek<{ durum: string }>('SELECT durum FROM plan_senaryosu WHERE id = $1', [a.id]));
     assert.equal(satir?.durum, 'vazgecildi');
     assert.ok((await bildirimler(BEKLIYOR, a.id)).every((x) => x.yapildi), 'kardeş kapanınca görevi de kapanır');
+    assert.deepEqual(await onayKarari(ortamAl().sahip, BEKLIYOR, a.id), ['geri-cekildi', k.mudur, null]);
     assert.equal((await bildirimler('plan.taslak-onaylandi', a.id)).length, 0);
   });
 

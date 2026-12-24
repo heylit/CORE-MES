@@ -29,3 +29,13 @@ export async function kilitteBekleyenler(db: Pick<Db, 'tek'>, pid: number, adet:
   }
   throw new Error(`${String(adet)} iş kilitte buluşmadı`);
 }
+
+// Görevi kapatan kararı onay geçmişi okur (4455): [sonuç, karar veren, vekâleti veren]. Kaynağın son kapanan görevinin bütün alıcılarında
+// aynı olmalıdır; alıcılar ayrışırsa hata verir. Yapıldıya geçmiş görev yoksa null.
+export async function onayKarari(db: Pick<Db, 'sorgu'>, tur: string, kaynakKimlik: string | number): Promise<[string | null, number | null, number | null] | null> {
+  const l = await db.sorgu<{ sonuc: string | null; kisi: number | null; vekaleten: number | null }>(
+    `SELECT DISTINCT karar_sonucu AS sonuc, karar_veren_kisi_id AS kisi, karar_vekaleten_kisi_id AS vekaleten FROM bildirim_kaydi
+      WHERE tekil_anahtar = $1 AND sinif = 'gorev' AND yapildi = (SELECT max(yapildi) FROM bildirim_kaydi WHERE tekil_anahtar = $1 AND sinif = 'gorev')`, [`${tur}:${String(kaynakKimlik)}`]);
+  if (l.length > 1) throw new Error(`onayKarari: ${tur} alıcılarında karar ayrışıyor`);
+  return l[0] ? [l[0].sonuc, l[0].kisi, l[0].vekaleten] : null;
+}

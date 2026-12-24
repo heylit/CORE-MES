@@ -22,7 +22,7 @@ export async function onayBekliyorBildir(db: Db, r: RevizyonSatiri, gonderenId: 
 
 // r komuttan önce okunmuş satırdır: gönderen ve gönderme anı geri göndermede silinse de elde kalır.
 export async function onaySonucuBildir(db: Db, r: RevizyonSatiri, sonuc: 'onaylandi' | 'geri-gonderildi', kararVeren: number): Promise<void> {
-  await bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: String(r.id) });
+  await bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: String(r.id), karar: { sonuc: sonuc === 'onaylandi' ? 'onaylandi' : 'reddedildi', kisiId: kararVeren } });
   if (r.gonderenKisiId === null || r.gonderenKisiId === kararVeren) return;
   await bildirimGonder(db, {
     tur: sonuc === 'onaylandi' ? 'rota.revizyon-onaylandi' : 'rota.revizyon-geri-gonderildi',

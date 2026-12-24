@@ -1,3 +1,4 @@
+import type { OnaySonucu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 import type { KmIadeKarari, KmIadeKararSatiri, KmGirisKarari } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { UYGUNSUZLUK_KAPALI } from './kurallar.ts';
 
@@ -65,6 +66,13 @@ export function iadeKararOzeti(satirlar: readonly IadeKararSatiri[]): { karar: K
     if (l.length > 0) return { karar, miktar: miktarYaz(topla(l.map((x) => x.miktar))), not: notu(kapsam) };
   }
   return null;
+}
+
+// Onay geçmişinin sonucu (4455). Yeniden işlenip sağlam çıkan adet depoda kalır, kabuldür; kabul ve ret birlikteyse tek söz yoktur.
+export function iadeOnaySonucu(satirlar: readonly IadeKararSatiri[]): OnaySonucu {
+  const redler = iadeKararToplamlari(satirlar).map((x) => x.karar === 'hurda' || x.karar === 'geri_gonder');
+  if (redler.length === 0 || new Set(redler).size > 1) return 'kapandi';
+  return redler[0] ? 'reddedildi' : 'onaylandi';
 }
 
 const metin = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');

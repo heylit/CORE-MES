@@ -15,6 +15,7 @@ import { teklifDurumlari } from './disari.ts';
 import * as sorgular from './sorgular.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { kaydir } from './test-tarihi.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -594,6 +595,7 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await acik())?.n, 1);
     t = await komut(t, 'arsivle', { neden: 'diger' });
     assert.equal((await acik())?.n, 0);
+    assert.equal((await onayKarari(o().sahip, 'siparisler.iskonto-onay-bekliyor', t.id))?.[0], 'geri-cekildi');
     assert.equal((await gonder(mudur.cerez, `/siparisler/teklifler/${t.id}/iskonto-onayla`, { surum: t.surum })).statusCode, 422);
   });
 

@@ -14,6 +14,7 @@ import { kablola } from '../../kablolama.ts';
 import { ILETILER } from './kurallar.ts';
 import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 // 4420 E1 (4416 a): tek adımlı talep onayı. Vekalet aralığı gerçek güne bağlı olmasın diye geniş yazılır (2020-2099).
 const PAROLA = 'dogru-parola-1';
@@ -480,6 +481,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     const r = tamam<Talep>(await karar('mudur', { id: h.id, surum: t.surum } as Talep, 'ret', 'ORN miktar fazla'));
     assert.equal(r.statu, 'onay_bekliyor');
     assert.equal((await acikGorev(h.id)).size, 0);
+    assert.deepEqual(await onayKarari(vt(), 'satin-alma.talep-onay-bekliyor', `${h.id}:talep-onayi`), ['reddedildi', kisi.mudur, null]);
     assert.equal(await onaySayaci(), once);
     assert.deepEqual((await sahibine('satin-alma.talep-reddedildi', h.id)).map((x) => [x.kisi_id, x.metin?.includes('ORN miktar fazla')]), [[kisi.talep, true]]);
     const bende = await talebim(h.id);
@@ -499,6 +501,7 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     const o = tamam<Talep>(await karar('mudur3', { id: h.id, surum: g.surum } as Talep, 'onay'));
     assert.equal(o.statu, 'satin_almada');
     assert.equal((await acikGorev(h.id)).size, 0);
+    assert.deepEqual(await onayKarari(vt(), 'satin-alma.talep-onay-bekliyor', `${h.id}:talep-onayi`), ['onaylandi', kisi.mudur3, null]);
     assert.deepEqual((await sahibine('satin-alma.talep-onaylandi', h.id)).map((x) => x.kisi_id), [kisi.talep]);
     assert.equal((await talebim(h.id)).statu, 'satin_almada');
   });
@@ -512,5 +515,6 @@ describe('satin-alma talep onayı 4420 E1 (gerçek PostgreSQL)', () => {
     assert.ok(await acik() > 0);
     tamam<Talep>(await kaydet(c.satinalma!, { ...govde(t), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
     assert.equal(await acik(), 0);
+    assert.deepEqual(await onayKarari(vt(), 'satin-alma.talep-onay-bekliyor', `${t.id}:talep-onayi`), ['geri-cekildi', kisi.satinalma, null]);
   });
 });

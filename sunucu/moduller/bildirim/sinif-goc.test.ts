@@ -49,7 +49,10 @@ describe('bildirim sınıfı göçü (gerçek PostgreSQL)', () => {
     assert.deepEqual(sonra.map((r) => [r['sinif'], r['yapildi']]), [['bilgi', null], ['bilgi', null]]);
     // 4663: sonraki göçün sütunu var olan satırda false (kimse kendi gönderdiği satıra dönmez).
     assert.deepEqual(sonra.map((r) => r['kendi_gonderdi']), [false, false]);
-    assert.deepEqual(sonra.map(({ sinif: _s, yapildi: _y, kendi_gonderdi: _k, ...r }) => r), once);
+    // 4455: eski satırın kararı bilinmez; sonraki göçün karar sütunları boş kalır.
+    assert.deepEqual(sonra.map((r) => [r['karar_sonucu'], r['karar_veren_kisi_id'], r['karar_vekaleten_kisi_id']]), [[null, null, null], [null, null, null]]);
+    const eskiSutunlar = Object.keys(once[0] as object);
+    assert.deepEqual(sonra.map((r) => Object.fromEntries(eskiSutunlar.map((ad) => [ad, r[ad]]))), once.map((r) => ({ ...(r as object) })));
 
     await assert.rejects(sahip.sorgu("UPDATE bildirim_kaydi SET sinif = 'duyuru'"));
     await assert.rejects(sahip.sorgu('UPDATE bildirim_kaydi SET yapildi = now()'));

@@ -437,7 +437,9 @@ export async function durumDegistir(
     bulunamadiIletisi: SIPARIS_YOK,
   }));
   // 3478: onay ya da iptalden sonra "onay bekleyen sipariş" işi Gelenler'de ve zilde kalmaz.
-  if (komut === 'onayla' || komut === 'iptal') await bildirimKapat(db, { tur: 'siparisler.onay-bekliyor', kaynakKimlik: String(id) });
+  if (komut === 'onayla' || komut === 'iptal') await bildirimKapat(db, {
+    tur: 'siparisler.onay-bekliyor', kaynakKimlik: String(id), karar: { sonuc: komut === 'onayla' ? 'onaylandi' : 'geri-cekildi', kisiId: kullanici.id },
+  });
   // 4612 a: onayda siparişin ve kalemlerinin projeleri siparişi ana sipariş alır (projesi siparişsizse); emir açılışı bu bağı görür.
   if (komut === 'onayla') await siparisProjeleriniBagla(db, id, await sorgular.siparisProjeIdleri(db, id), kullanici.id);
   if (komut === 'onayla') await siparisOnaylandiBildir(db, { siparisId: id, kullanici, projeKodu: g.projeKodu, projeId: g.projeId });

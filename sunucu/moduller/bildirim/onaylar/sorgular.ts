@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { OnaySonucu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 
 // 4455: kişinin onay görevleri bildirim modülünün kendi tablosundan. Arşivlenmiş ama açık görev bekleyendir (kişi zilden kaldırdı,
 // karar verilmedi).
@@ -12,9 +13,13 @@ export interface OnayGorevSatiri {
   geldi: string;
   kapandi: string | null;
   kendi: boolean;
+  sonuc: OnaySonucu | null;
+  kararVerenId: number | null;
+  vekaletenId: number | null;
 }
 
-const SECIM = `id, tur, baslik, metin, yol, ${zamanMetni('olusturuldu')} AS geldi, ${zamanMetni('yapildi')} AS kapandi, kendi_gonderdi AS kendi`;
+const SECIM = `id, tur, baslik, metin, yol, ${zamanMetni('olusturuldu')} AS geldi, ${zamanMetni('yapildi')} AS kapandi, kendi_gonderdi AS kendi,
+  karar_sonucu AS sonuc, karar_veren_kisi_id AS "kararVerenId", karar_vekaleten_kisi_id AS "vekaletenId"`;
 const GECMIS_EN_COK = 500;
 
 export function bekleyenGorevler(db: Db, kisiId: number, turler: readonly string[]): Promise<OnayGorevSatiri[]> {

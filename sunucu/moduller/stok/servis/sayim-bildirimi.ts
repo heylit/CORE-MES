@@ -38,7 +38,10 @@ export function sayimSonucuBildir(
     const sayana = new Map<number, number[]>();
     for (const k of kararlar) sayana.set(k.sayan, [...(sayana.get(k.sayan) ?? []), k.id]);
     for (const [sayan, idler] of sayana) {
-      if ((await sorgular.kisininBekleyenSayimFarkiSayisi(db, sayan)) === 0) await bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: kaynak(sayan) });
+      // Görev sayanın bütün farklarınındır, farkların kararı ayrı olabilir: sonuç tek söz değildir, yalnız son kararı veren yazılır.
+      if ((await sorgular.kisininBekleyenSayimFarkiSayisi(db, sayan)) === 0) {
+        await bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: kaynak(sayan), karar: { sonuc: 'kapandi', kisiId: kararVeren } });
+      }
       if (sayan === kararVeren) continue;
       await bildirimGonder(db, {
         tur: sonuc === 'onaylandi' ? 'stok.sayim-farki-onaylandi' : 'stok.sayim-farki-reddedildi',

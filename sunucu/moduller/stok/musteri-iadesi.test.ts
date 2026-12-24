@@ -12,7 +12,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { sevkIzleri } from '../sevkiyat/disari.ts';
-import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { malKabulAlaniCiz, onayKarari } from '../../test-ortak.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 // 4892 (kullanıcı 23.12 a): müşteriden dönen parça kartın ayarına bakmadan karantinaya karar bekliyor girer; kalite kararı olmadan sevke ve
@@ -631,6 +631,18 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.equal(await bildirimler(), 0, 'ara kararda gitmez');
     assert.equal((await kararVer(i.satir, [['kabul', '1']])).durum, 200);
     assert.equal(await bildirimler(), 1);
+  });
+
+  test('4455 onay geçmişi iadenin bütün kararlarını okur: hepsi ret, hepsi kabul, karışık', async () => {
+    await o().vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    for (const [kararlar, sonuc] of [
+      [[['hurda', '1'], ['geri_gonder', '1']], 'reddedildi'], [[['sartli_kabul', '1'], ['kabul', '1']], 'onaylandi'], [[['hurda', '1'], ['kabul', '1']], 'kapandi'],
+    ] as const) {
+      const i = await iadeEt(await malzeme(), '2');
+      assert.equal((await gkk(i.satir, '0', '2')).durum, 200);
+      for (const k of kararlar) assert.equal((await kararVer(i.satir, [k])).durum, 200);
+      assert.deepEqual(await onayKarari(o().sahip, 'kalite-merkezi.gkk-karar-bekliyor', `mal-kabul-satiri:${String(i.satir)}:karar`), [sonuc, yoneticiId, null]);
+    }
   });
 
   test('uygunsuzluğa iadenin lotu yazılırsa bekleyen adet redde dönmez, karar bitince kayıt açık kalır ve kaliteci kapatır', async () => {

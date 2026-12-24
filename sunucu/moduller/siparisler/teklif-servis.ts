@@ -407,7 +407,9 @@ export async function terminOnayla(db: Db, kullanici: Kullanici, id: number, g: 
 
 // 3478: onaylanan iskonto ya da termin için bekleyen onay işi kapanır, sürümü veren haber alır (olay varsayılan kapalı).
 async function onaySonucunuBildir(db: Db, kullanici: Kullanici, id: number, ne: 'iskonto' | 'termin', veren: number | null): Promise<TeklifAyrintisi> {
-  await bildirimKapat(db, { tur: ne === 'iskonto' ? 'siparisler.iskonto-onay-bekliyor' : 'siparisler.termin-onay-bekliyor', kaynakKimlik: String(id) });
+  await bildirimKapat(db, {
+    tur: ne === 'iskonto' ? 'siparisler.iskonto-onay-bekliyor' : 'siparisler.termin-onay-bekliyor', kaynakKimlik: String(id), karar: { sonuc: 'onaylandi', kisiId: kullanici.id },
+  });
   const t = await teklifAyrintisi(db, id);
   if (veren !== null) {
     await bildirimGonder(db, {
@@ -617,8 +619,8 @@ export async function teklifArsivle(db: Db, kullanici: Kullanici, id: number, g:
   if (ret !== null) throw gecersiz(ret);
   await surumluYaz(db, id, () => sorgular.teklifArsivle(db, id, { surum: g.surum, kisiId: kullanici.id, neden: g.neden, not: g.not }));
   await yerTutaniKaldir(db, id);
-  await bildirimKapat(db, { tur: 'siparisler.iskonto-onay-bekliyor', kaynakKimlik: String(id) });
-  await bildirimKapat(db, { tur: 'siparisler.termin-onay-bekliyor', kaynakKimlik: String(id) });
+  await bildirimKapat(db, { tur: 'siparisler.iskonto-onay-bekliyor', kaynakKimlik: String(id), karar: { sonuc: 'geri-cekildi', kisiId: kullanici.id } });
+  await bildirimKapat(db, { tur: 'siparisler.termin-onay-bekliyor', kaynakKimlik: String(id), karar: { sonuc: 'geri-cekildi', kisiId: kullanici.id } });
   return teklifAyrintisi(db, id);
 }
 

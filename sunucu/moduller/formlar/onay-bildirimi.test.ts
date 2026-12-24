@@ -10,6 +10,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 // 4445 D4: form kaydının onay bildirimi. Bekliyor, şablonun onaylayan rolünde OLAN ve formlar.onayla işlemini TAŞIYANA gider (T17);
 // liste boşsa işlemi taşıyan herkese. Hazırlayan almaz. Onay ya da geri göndermeyle herkeste kapanır; sonuç hazırlayana gider. Başlıkta
@@ -120,6 +121,7 @@ describe('formlar (gerçek PostgreSQL): kayıt onay bildirimi (4445)', () => {
 
     const geri = await tamam<{ surum: number }>(c.onayci, 'POST', `/formlar/kayitlar/${r.id}/geri-gonder`, { surum: r.surum, neden: NEDEN });
     assert.ok((await bildirimler(BEKLIYOR, r.id)).every((b) => b.yapildi), 'karar verilince bekliyor herkeste kapanır');
+    assert.deepEqual(await onayKarari(o().sahip, BEKLIYOR, r.id), ['reddedildi', k.onayci, null]);
     const sonuc = await bildirimler(GERI, r.id);
     assert.deepEqual(sonuc.map((b) => b.kisiId), [k.hazirlayan]);
     assert.ok(sonuc.every((b) => !(b.metin ?? '').includes(NEDEN) && !b.baslik.includes(NEDEN)));
@@ -129,6 +131,7 @@ describe('formlar (gerçek PostgreSQL): kayıt onay bildirimi (4445)', () => {
     assert.ok((await bildirimler(BEKLIYOR, r.id)).filter((b) => !b.yapildi).length >= 2, 'ikinci gönderimde görev yeniden açılır');
     await tamam(c.onayci, 'POST', `/formlar/kayitlar/${r.id}/onayla`, { surum: ikinci.surum });
     assert.ok((await bildirimler(BEKLIYOR, r.id)).every((b) => b.yapildi));
+    assert.deepEqual(await onayKarari(o().sahip, BEKLIYOR, r.id), ['onaylandi', k.onayci, null]);
     assert.deepEqual((await bildirimler(ONAYLANDI, r.id)).map((b) => b.kisiId), [k.hazirlayan], 'tek onaylandı, yalnız hazırlayana');
   });
 

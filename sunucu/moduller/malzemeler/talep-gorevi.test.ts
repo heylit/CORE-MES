@@ -10,6 +10,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { tamGovde } from './test-kart.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 const TUR = 'malzemeler.degisiklik-talebi-bekliyor';
@@ -107,6 +108,7 @@ describe('Değişiklik talebi Onaylar görevi (gerçek PostgreSQL, gerçek giri�
     assert.equal(c.statusCode, 200, c.body);
     return c.json() as OnaylarCevabi;
   }
+  const adi = async (id: number) => (await vt().tek<{ ad: string }>('SELECT ad FROM kisi WHERE id = $1', [id]))!.ad;
   const talepGorevleri = async (o: Oturum, durum: 'bekleyen' | 'gecmis', k: Kart) =>
     (await onaylar(o, durum)).kayitlar.filter((s) => s.tur === TUR && s.yol === `/malzemeler?kart=${encodeURIComponent(k.kimlik)}`);
 
@@ -127,7 +129,8 @@ describe('Değişiklik talebi Onaylar görevi (gerçek PostgreSQL, gerçek giri�
     await kaydet(yazar, k, 'aktif', talepGovdesi(k, yeni, 7));
     await kaydet(onayci, k, 'aktif', talepsiz(k, yeni));
     assert.deepEqual([(await talepGorevleri(onayci, 'bekleyen', k)).length, (await talepGorevleri(onayci2, 'bekleyen', k)).length], [0, 0]);
-    assert.equal((await talepGorevleri(onayci2, 'gecmis', k)).length, 1);
+    const gecmis = await talepGorevleri(onayci2, 'gecmis', k);
+    assert.deepEqual(gecmis.map((s) => [s.sonuc, s.kararVerenAdi]), [['onaylandi', await adi(onayci.id)]], 'kararı veren öteki onaycı da olsa adı görünür (4455)');
   });
 
   test('talep reddedilince ya da geri çekilince görev kapanır', async () => {
@@ -135,10 +138,12 @@ describe('Değişiklik talebi Onaylar görevi (gerçek PostgreSQL, gerçek giri�
     await kaydet(yazar, k, 'aktif', talepGovdesi(k, { ...k.icerik, fam: 'plastik' }, 7));
     await kaydet(onayci, k, 'aktif', talepsiz(k, null));
     assert.deepEqual(await talepGorevleri(onayci2, 'bekleyen', k), []);
+    assert.deepEqual(await onayKarari(vt(), TUR, `${k.kimlik}:talep`), ['reddedildi', onayci.id, null]);
     await kaydet(yazar, k, 'aktif', talepGovdesi(k, { ...k.icerik, fam: 'kompozit' }, 8));
     assert.equal((await talepGorevleri(onayci2, 'bekleyen', k)).length, 1);
     await kaydet(yazar, k, 'aktif', talepsiz(k, null));
     assert.deepEqual(await talepGorevleri(onayci2, 'bekleyen', k), []);
+    assert.deepEqual(await onayKarari(vt(), TUR, `${k.kimlik}:talep`), ['geri-cekildi', yazar.id, null]);
   });
 
   test('talep değişince tek açık görev kalır; değişmeden yeniden kaydetmek yeni görev açmaz', async () => {
@@ -149,7 +154,7 @@ describe('Değişiklik talebi Onaylar görevi (gerçek PostgreSQL, gerçek giri�
     assert.equal((await talepGorevleri(onayci, 'bekleyen', k)).length, 1);
     await kaydet(yazar, k, 'aktif', talepGovdesi(k, { ...k.icerik, fam: 'kompozit' }, 8));
     assert.equal((await talepGorevleri(onayci, 'bekleyen', k)).length, 1);
-    assert.equal((await talepGorevleri(onayci, 'gecmis', k)).length, 1);
+    assert.deepEqual((await talepGorevleri(onayci, 'gecmis', k)).map((s) => [s.sonuc, s.kararVerenAdi]), [[null, null]], 'yerine yenisi açılan talebe karar verilmedi');
   });
 
   test('kart silinince açık talep görevi ve açık kart onayı görevi Onaylar\'dan kalkar', async () => {
@@ -171,5 +176,6 @@ describe('Değişiklik talebi Onaylar görevi (gerçek PostgreSQL, gerçek giri�
       assert.equal(c.statusCode, 200, c.body);
     }
     assert.deepEqual([(await talepGorevleri(onayci2, 'bekleyen', k)).length, await kartOnayi()], [0, 0]);
+    assert.deepEqual([await onayKarari(vt(), TUR, `${k.kimlik}:talep`), await onayKarari(vt(), 'malzemeler.kart-onay-bekliyor', kimlik)], [['geri-cekildi', onayci.id, null], ['geri-cekildi', onayci.id, null]]);
   });
 });

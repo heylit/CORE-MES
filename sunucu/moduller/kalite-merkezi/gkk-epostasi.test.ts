@@ -197,11 +197,11 @@ describe('KM-EP-2 (4686): GKK yapıldı ve karar bekliyor e-postası (gerçek Po
       await gkk(id, '6', '4');
       const bekleyen = (await mailler(KARAR)).filter((m) => m.kisi !== '?');
       assert.deepEqual(bekleyen.map((m) => [m.kisi, m.baslik, m.kayitNo, m.yol]), [['kalite2', 'GKK hatalı, kalite kararı bekliyor', await gkkNo(id), '/kalite-merkezi/giris-kontrolu']]);
-      const gorev = () => o().sahip.sorgu<{ acik: boolean }>('SELECT yapildi IS NULL AS acik FROM bildirim_kaydi WHERE tur = $1 AND id > $2 AND kisi_id = $3', [KARAR, taban, kim('kalite2')]);
-      assert.deepEqual(await gorev(), [{ acik: true }]);
+      const gorev = () => o().sahip.sorgu<{ acik: boolean; sonuc: string | null; kisi: number | null }>('SELECT yapildi IS NULL AS acik, karar_sonucu AS sonuc, karar_veren_kisi_id AS kisi FROM bildirim_kaydi WHERE tur = $1 AND id > $2 AND kisi_id = $3', [KARAR, taban, kim('kalite2')]);
+      assert.deepEqual(await gorev(), [{ acik: true, sonuc: null, kisi: null }]);
       const c = await istek('kalite2', 'POST', `/kalite-merkezi/giris/${String(id)}/karar`, karar(id, k));
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
-      assert.deepEqual(await gorev(), [{ acik: false }]);
+      assert.deepEqual(await gorev(), [{ acik: false, sonuc: k === 'red' ? 'reddedildi' : 'onaylandi', kisi: kim('kalite2') }]);
       const l = await alanin('talep_eden');
       assert.deepEqual(l.map((m) => [m.baslik, m.kayitNo]), [['GKK yapıldı: hatalı miktar var', await gkkNo(id)], [`GKK kararı: ${ad}`, await gkkNo(id)]]);
       assert.equal(l[1]!.ayrinti.sonuc, ad);

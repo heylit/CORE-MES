@@ -12,6 +12,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { onayKarari } from '../../test-ortak.ts';
 import { DEGISIKLIK_ILETILERI } from './siparis-kurallar.ts';
 import { ILETILER, logodanAlinanSiparisReddi } from './kurallar.ts';
 
@@ -306,6 +307,7 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     assert.equal(baskasi.statusCode, 403, baskasi.body);
     const geri = tamam<Talep>(await istek(c.mudur, 'POST', `/satin-alma-talepleri/${t.id}/siparis-onerisi-geri-al`, { surum: o.surum }));
     assert.equal(geri.siparisOnerisi ?? null, null);
+    assert.deepEqual(await onayKarari(vt(), 'satin-alma.talep-onay-bekliyor', `${t.id}:siparis-degisikligi`), ['geri-cekildi', kisi.mudur, null]);
     const [g] = sip(geri, a).degisiklikler!;
     assert.deepEqual([g!.sonuc, g!.degisiklikNo], ['geri-alindi', null]);
     assert.equal(sip(geri, a).degisiklikNo, 0);

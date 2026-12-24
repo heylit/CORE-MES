@@ -11,7 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { onayKarari, malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4445 D6 (KURGU T19, R1): onaya giden sayım farkı stok.sayim-onayla taşıyanlara sayan başına tek görevdir; sayanın bekleyen farkı
 // kalmayınca kapanır. Toplu onayda sayana tek bildirim ve tek e-posta gider. Red nedeni girmez. Bildirim yazılamazsa sayım ve onay
@@ -119,6 +119,7 @@ describe('stok (gerçek PostgreSQL): sayım farkı onay bildirimi (4445)', () =>
 
     await tamam(istek('mudur', 'POST', '/stok/sayim-farklari/toplu-onayla', { farklar: [b, c] }));
     assert.ok((await bildirimler(BEKLIYOR)).every((g) => g.yapildi), 'son fark karara bağlanınca görev herkeste kapanır');
+    assert.deepEqual(await onayKarari(o().sahip, BEKLIYOR, `sayan-${String(kim('sayici'))}`), ['kapandi', kim('mudur'), null], 'farkların kararı ayrı olabilir: yalnız son karar veren (4455)');
     const sonuc = await bildirimler(ONAYLANDI);
     assert.deepEqual(sonuc.map((x) => [x.kisiId, x.metin]), [[kim('sayici'), '1 fark'], [kim('sayici'), '2 fark']], 'toplu onay sayana tek bildirim');
     assert.equal((await kuyruk(ONAYLANDI)).filter((x) => x.kisiId === kim('sayici')).length, 2, 'tek onay ve toplu onay: iki e-posta, toplu için tek');
