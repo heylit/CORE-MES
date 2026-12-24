@@ -15,7 +15,8 @@ export type { HazirKayitSonucu, HazirSaglayici } from './hazir-listeler.ts';
 // Kart 3443: müşteri ve proje adları ile seçici listesi, kalıcı silmenin dört göz ayarı; ikisi de kablolama.ts'te bağlanır.
 export { musteriProjeKaynagiKaydet } from './musteri-proje.ts';
 export type { MusteriProjeKaynagi } from './musteri-proje.ts';
-export { silmeDortGozOkuyucuKaydet } from './kalici-silme.ts';
+export { silmeDortGozOkuyucuKaydet, silmeSonucuDinleyiciKaydet } from './kalici-silme.ts';
+export type { SilmeSonucu } from './kalici-silme.ts';
 // 3468-1: aynı dosya uyarısı; kablolama Çizim Merkezi ile iki yönde bağlar.
 export { ayniDosyaKaynagiKaydet, klasordekiYerler } from './ayni-dosya.ts';
 export type { AyniDosyaKaynagi } from './ayni-dosya.ts';

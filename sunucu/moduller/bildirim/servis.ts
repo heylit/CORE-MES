@@ -73,7 +73,9 @@ export async function bildirimGonder(db: Db, olay: BildirimOlayi): Promise<numbe
   if (yazim === 'yok') return 0;
   const { baslik, metin } = metniHazirla(olay.baslik, olay.metin);
   const islemler = await kisilerinIslemleri(db);
-  const ayarli = await ayarliAlicilar(db, olay.tur);
+  // 5046: kapalı olayın onay sonucu yalnız kayıttaki kişiye yazılır; ayardaki alıcılar olay açılınca alır (neden başkasına görünmesin).
+  const yalnizKayittaki = yazim === 'yalniz-gelenler' && (tanim as BildirimTuruTanimi).onaySonucu === true;
+  const ayarli = yalnizKayittaki ? null : await ayarliAlicilar(db, olay.tur);
   const tur = olay.tur;
   const gorme = ekAliciTuruMu(tur) ? EK_ALICI_GORME_ISLEMLERI[tur] : null;
   const asil = alicilariSec(olay.tur, islemler, {

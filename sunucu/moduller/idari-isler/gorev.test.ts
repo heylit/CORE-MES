@@ -129,6 +129,20 @@ describe('idari-isler araç görevi (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.equal(son?.km, 5130);
   });
 
+  test('5046: araç talebinin onayı ve nedenli reddi isteyene düşer; kendi talebini onaylayan ve 409 alan istek haber bırakmaz', async () => {
+    const haberler = (g: AracGorevi) => o().vt.sorgu<{ kisi_id: number; tur: string; metin: string; yol: string }>(
+      "SELECT kisi_id, tur, metin, yol FROM bildirim_kaydi WHERE tur LIKE 'idari-isler.arac-talebi-%' AND tekil_anahtar LIKE '%' || $1", [`:${g.id}`]);
+    const arac = await aracEkle();
+    const g = await ac();
+    assert.equal((await komut(idari.cerez, { ...g, surum: g.surum + 1 }, 'onayla', { aracId: arac.id })).statusCode, 409);
+    assert.deepEqual(await haberler(g), []);
+    assert.equal((await komut(idari.cerez, g, 'onayla', { aracId: arac.id })).statusCode, 200);
+    assert.deepEqual(await haberler(g), [{ kisi_id: calisan.id, tur: 'idari-isler.arac-talebi-onaylandi', metin: `Deneme OSB · ${arac.plaka}`, yol: '/idari-isler/arac-taleplerim' }]);
+    const r = await ac();
+    assert.equal((await komut(idari.cerez, r, 'reddet', { neden: 'Araç bakımda' })).statusCode, 200);
+    assert.deepEqual(await haberler(r), [{ kisi_id: calisan.id, tur: 'idari-isler.arac-talebi-reddedildi', metin: 'Deneme OSB · Neden: Araç bakımda', yol: '/idari-isler/arac-taleplerim' }]);
+  });
+
   test('IDR-33: görevde durumu elle girilmez', async () => {
     const c = await gonder(idari.cerez, '/idari-isler/araclar/ekle', { plaka: yeniPlaka(), tur: 'binek', sahiplik: 'sirket', durum: 'gorevde' });
     assert.equal(c.statusCode, 400);

@@ -72,6 +72,10 @@ describe('Tedarikçi muafiyeti ve elle durum (gerçek PostgreSQL, gerçek giriş
   }
   const karar = (id: number) => `/kalite-merkezi/tedarikci-degerlendirmeleri/muafiyetler/${String(id)}/karar`;
 
+  const haberler = (tur: string, id: number) => vt().sorgu<{ kullanici_adi: string; metin: string; yol: string }>(
+    `SELECT k.kullanici_adi, b.metin, b.yol FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id
+     WHERE b.tur = $1 AND b.tekil_anahtar LIKE '%' || $2 ORDER BY b.id`, [`kalite-merkezi.${tur}`, `:${String(id)}`]);
+
   before(async () => {
     ortam = await testVeritabaniKur('km_td_muaf');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz });
@@ -104,6 +108,8 @@ describe('Tedarikçi muafiyeti ve elle durum (gerçek PostgreSQL, gerçek giriş
     assert.equal((await istek('kalite', 'POST', karar(id), { surum: surum + 5, karar: 'onayla' })).statusCode, 409);
     const k = await istek('kalite', 'POST', karar(id), { surum, karar: 'onayla' });
     assert.equal(k.statusCode, 200, k.body);
+    assert.deepEqual(await haberler('muafiyet-onaylandi', id), [{ kullanici_adi: 'tdm-satin-alma', metin: 'Deneme Muaf EYDEP', yol: '/kalite-merkezi/tedarikciler' }]);
+    assert.deepEqual(await haberler('muafiyet-onaylandi', yo.id), [], '403 haber bırakmaz');
     assert.equal((await istek('kalite', 'POST', karar(id), { surum: surum + 1, karar: 'reddet' })).statusCode, 409);
     const a = await ayrinti(firma);
     assert.equal(a.durum, 'onayli');
@@ -130,6 +136,7 @@ describe('Tedarikçi muafiyeti ve elle durum (gerçek PostgreSQL, gerçek giriş
     const kanit = await kanitYukle(firma);
     const r = (await istek('satin_alma', 'POST', firmaYolu(firma, 'muafiyet'), { tur: 'kurum', kanitOzeti: kanit, bitis: null })).json() as { id: number; surum: number };
     assert.equal((await istek('kalite', 'POST', karar(r.id), { surum: r.surum, karar: 'reddet' })).statusCode, 200);
+    assert.deepEqual(await haberler('muafiyet-reddedildi', r.id), [{ kullanici_adi: 'tdm-satin-alma', metin: 'Deneme Muaf Kurum', yol: '/kalite-merkezi/tedarikciler' }]);
     assert.equal((await ayrinti(firma)).durum, null);
     const o = (await istek('satin_alma', 'POST', firmaYolu(firma, 'muafiyet'), { tur: 'kurum', kanitOzeti: kanit, bitis: null })).json() as { id: number; surum: number };
     assert.equal((await istek('kalite', 'POST', karar(o.id), { surum: o.surum, karar: 'onayla' })).statusCode, 200);
