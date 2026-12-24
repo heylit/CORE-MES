@@ -1883,15 +1883,14 @@ export async function fasonGidisiKaydet(
   }
   const hareketId = await s.fasonHareketiEkle(db, { isEmriId, yon: 'gidis', adet, hurdaAdet: null, kisiId, an });
   const statuFasonu = rotaKontrollu(e.kontrolModeli) ? disKontrolunFasonu(hepsi, isEmri) : undefined;
-  const birlestirir = (isEmri.onculler?.length ?? 0) > 1;
   const olay: FasonHareketiOlayi = {
     hareketId, oncekiIsEmriId, kisiId, sevkKalemiId, ...(dogrudanSevk === undefined ? {} : { dogrudanSevk }), ...(statuFasonu === undefined ? {} : { statuOpNo: statuFasonu.opNo }),
-    ...(asim > 0 && !birlestirir ? { asimEksi: asim } : {}), ...(gecmis.geriyeDonuk === true ? { geriyeDonuk: true } : {}),
+    ...(asim > 0 ? { asimEksi: asim } : {}), ...(gecmis.geriyeDonuk === true ? { geriyeDonuk: true } : {}),
   };
   await fasonHareketiBildir(db, olay);
-  // 5057: birleştirmenin girdisi dalların ayrı parçalarıdır, stok bunları firmaya geçiremez. Yazılan gidiş ne dönebilir ne ekrandan geri
-  // alınabilir; bu yüzden 4000'deki gibi uyarıyla geçilmez.
-  if (birlestirir && (olay.tasinamayan ?? 0) > 0) throw cakisma(FASON_BIRLESTIRME_TASINMAZ);
+  // 5057: dalların parçası bilinmiyorsa birleştirmenin gidişi stoksuz kalır. Yazılsaydı ne dönebilir ne ekrandan geri alınabilirdi; bu
+  // yüzden 4000'deki gibi uyarıyla geçilmez.
+  if ((isEmri.onculler?.length ?? 0) > 1 && (olay.tasinamayan ?? 0) > 0) throw cakisma(FASON_BIRLESTIRME_TASINMAZ);
   for (const g of engeller) {
     await s.kuralGecisiEkle(db, { uretimEmriId: emirId, isEmriId, kisiId, kural: g.kod, kip: 'elle', eylem: 'sayim', gerekce: null, ayrinti: g.metin.slice(0, 1000), makineIdleri: [] });
   }

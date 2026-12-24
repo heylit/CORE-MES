@@ -12,7 +12,7 @@ export {
 } from './sorgular/depo/sorgular.ts';
 export {
   bakiyeKilitle, dogrudanSevkMi, partileriBul, partininBakiyeleri, partininKarantinaBakiyeleri, partilerinRedBakiyeleri, karantinaOncesiKonumu, karantinaDisiKonumlar,
-  partilerinRedGirisleri, partilerinSayimdaBulunanRedi, hareketPartileri, type BakiyeAnahtari, bakiyeleriKilitle, bakiyeOku, konumBakiyeleri, malzemeBakiyeleri, lotsuzHalliMalzemeler, serbestBakiyeler, serbestBakiyelerToplu, gozdenAyrilanlar,
+  partilerinRedGirisleri, partilerinSayimdaBulunanRedi, hareketPartileri, type BakiyeAnahtari, bakiyeleriKilitle, parcaSatirlariniKilitle, bakiyeOku, konumBakiyeleri, malzemeBakiyeleri, lotsuzHalliMalzemeler, serbestBakiyeler, serbestBakiyelerToplu, gozdenAyrilanlar,
   gozdekiPartiler, type BakiyeYeni, bakiyeEkle, bakiyeGuncelle, bakiyeSil, konumaGelisYenile, partiBul, lotNoylaParti, lotBakiyeleri, type LotEtiketiHam, malKabulLotEtiketleri,
   partiLotEtiketi, type MalzemeEtiketiHam, type MalzemeEtiketiKaynagi, malzemeEtiketleri, type PartiAnahtari, emirPartisiBul, partiAc, refakatCiktiPartisiBul, refakatCiktiPartisiAc, refakatStokPartileri, lotlarinKendiPartileri, partiKaynagi,
   refakatUretimiVar, lotNoVarMi, type PartiSuzgeci, PARTI_SIRALAMASI, partiSay, partiler, type HareketYeni, hareketYaz, akisAyarla, hareketBul,
