@@ -2396,10 +2396,11 @@ async function tezgahOlcumunuKmyeYaz(db: Db, kullanici: Kullanici, rol: ArkonRol
   const emirId = gruplar.length === 0 ? null : await paketinUretimEmri(db, kimlik);
   if (gruplar.length > 0 && emirId === null) return kmUyarisiniYaz(govde, onceki, KM_UYARILARI.olcumYazilmadi('üretim emri yok'));
   const kaynak = olcumKaynagi(rol);
+  const makineId = gruplar.length === 0 ? null : await paketinMakinesi(db, kimlik);
   for (const grup of gruplar) {
     const yazilan = await kayitNoktasi(db, () => olcumYaz(db, kullanici.id, kaynak, {
-      uretimEmriId: emirId!, olcumler: grup.olcumler, ...(grup.parcaSayisi === null ? {} : { parcaSayisi: grup.parcaSayisi }),
-    }));
+      uretimEmriId: emirId!, ...paketAdimi(kimlik), olcumler: grup.olcumler, ...(grup.parcaSayisi === null ? {} : { parcaSayisi: grup.parcaSayisi }),
+    }, makineId));
     if (!yazilan.tamam) return kmUyarisiniYaz(govde, onceki, KM_UYARILARI.olcumYazilmadi(yazilan.hata.message));
   }
   return kmUyarisiniYaz(govde, onceki, bagsiz > 0 ? KM_UYARILARI.bagsizOlcu(bagsiz) : null);
@@ -2420,11 +2421,12 @@ export async function numuneOlcumuYaz(
   await kapsaminda(db, kullanici, 'requests', kimlik, undefined);
   const kmNumune = alanOku(guncel.govde, 'kmNumune');
   if (typeof kmNumune !== 'number') throw dogrulama(ILETILER.kmNumuneYok, 'kimlik');
-  const emirId = await paketinUretimEmri(db, alanOku(guncel.govde, 'pkgId'));
+  const paketId = alanOku(guncel.govde, 'pkgId');
+  const emirId = await paketinUretimEmri(db, paketId);
   if (emirId === null) throw dogrulama(ILETILER.kmNumuneYok, 'kimlik');
   await olcumYaz(db, kullanici.id, olcumKaynagi(rol), {
-    uretimEmriId: emirId, numuneId: kmNumune, olcumler: g.olcumler, ...(g.parcaSayisi === undefined ? {} : { parcaSayisi: g.parcaSayisi }),
-  });
+    uretimEmriId: emirId, numuneId: kmNumune, ...paketAdimi(paketId), olcumler: g.olcumler, ...(g.parcaSayisi === undefined ? {} : { parcaSayisi: g.parcaSayisi }),
+  }, await paketinMakinesi(db, paketId));
   const numune = await numuneOku(db, kmNumune);
   const govde = kmKarariniAynala(guncel.govde, { numune: { karar: null, olculen: new Set(numune.olcumler.map((o) => o.balonId)).size }, ilkParcaKarari: null });
   if (govde === null) return { tamam: true };
@@ -2470,6 +2472,22 @@ export async function kmKararlariniAynala(db: Db): Promise<void> {
       await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, { type: 'sample-result', reqId: aday.kimlik, id: paketId, no: govde['no'], status: govde['status'], machine: govde['machine'] });
     }
   }
+}
+
+const paketAdimi = (paketId: unknown): { isEmriId?: number } => {
+  const isEmriId = paketIsEmri(paketId);
+  return isEmriId === null ? {} : { isEmriId };
+};
+
+// Paketin makinesi; paket yalnız istasyonu söylüyorsa istasyonun tek makinesi, yoksa boş.
+async function paketinMakinesi(db: Db, paketId: unknown): Promise<number | null> {
+  const konum = typeof paketId === 'string' ? await sorgular.paketKonumu(db, paketId) : null;
+  if (konum === null) return null;
+  const makineler = await aktifMakineler(db);
+  if (konum.mc !== null && konum.mc !== '') return makineler.find((m) => m.kod === konum.mc)?.id ?? null;
+  const istasyon = (await istasyonlar(db, { pasiflerDahil: true })).find((i) => i.kod === konum.machine);
+  const adaylar = istasyon === undefined ? [] : makineler.filter((m) => m.istasyonId === istasyon.id);
+  return adaylar.length === 1 ? adaylar[0]!.id : null;
 }
 
 async function paketinUretimEmri(db: Db, paketId: unknown): Promise<number | null> {

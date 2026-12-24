@@ -4391,6 +4391,13 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal(yanlis.durum, 400, JSON.stringify(yanlis.govde));
     assert.deepEqual(await sahip.sorgu('SELECT balon_id AS b, kaynak, uygun FROM kalite_merkezi_olcum WHERE numune_id = $1 ORDER BY id', [kmNumune]),
       [{ b: olcu, kaynak: 'operator', uygun: true }, { b: mastar, kaynak: 'kalite', uygun: true }]);
+    // 4877 D3a: ölçüm paketin iş emrini ve makinesini, gönderildiyse aleti taşır.
+    const makineId = (await sahip.tek<{ id: number }>('SELECT id FROM makine WHERE kod = $1', [r.makineKodlari[0]]))!.id;
+    const alet = (await sahip.tek<{ id: number }>("INSERT INTO olcu_aleti (no, tur_id, periyot_gun) SELECT 'ORN-YNS-' || $1::int, min(id), 365 FROM olcu_aleti_turu RETURNING id", [r.emirId]))!.id;
+    await sahip.sorgu("INSERT INTO kalibrasyon_kaydi (alet_id, tarih, kisi_id, sonuc) VALUES ($1, current_date, $2, 'uygun')", [alet, yoneticiId]);
+    const izler = (sart: string, p: unknown[]) => sahip.sorgu(`SELECT is_emri_id AS ie, makine_id AS m, olcu_aleti_id AS a FROM kalite_merkezi_olcum WHERE ${sart} ORDER BY id`, p);
+    assert.equal((await olc(operator, k1, [{ balonId: olcu, deger: '10.01', aletId: alet }])).durum, 200);
+    assert.deepEqual(await izler('numune_id = $1', [kmNumune]), [{ ie: ie1, m: makineId, a: null }, { ie: ie1, m: makineId, a: null }, { ie: ie1, m: makineId, a: alet }]);
     const b2 = (await istegiOku(k1))!;
     assert.deepEqual([b2.govde['status'], b2.govde['kmOlculen']], ['measuring', 2]);
 
@@ -4421,10 +4428,11 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     // Tezgah ölçümü (sonuç belgesi) Kalite Merkezi'ne operatörün ölçümü olarak gider; bağsız ve reddedilen ölçü sonucu durdurmaz.
     const sonuc = (taban: number, meas: Record<string, unknown>) =>
       istek<{ surum: number }>(operator, 'POST', `/arkon/belgeler/results/${pkgId}/yaz`, { taban, govde: { id: pkgId, no: 'E', meas, pins: [] }, kaynak: 'y1' });
-    const s1 = await sonuc(0, { 2: { v: 10.3, ok: false, cnt: 7 }, 3: { v: 5, ok: true } });
+    const s1 = await sonuc(0, { 2: { v: 10.3, ok: false, cnt: 7, gid: `tmi-alet-${String(alet)}` }, 3: { v: 5, ok: true } });
     assert.equal(s1.durum, 200, JSON.stringify(s1.govde));
     assert.deepEqual(await sahip.tek('SELECT deger::text, uygun, kaynak, parca_sayisi AS p, numune_id AS n FROM kalite_merkezi_olcum WHERE uretim_emri_id = $1 AND numune_id IS NULL', [r.emirId]),
       { deger: '10.3', uygun: false, kaynak: 'operator', p: 7, n: null });
+    assert.deepEqual(await izler('uretim_emri_id = $1 AND numune_id IS NULL', [r.emirId]), [{ ie: ie1, m: makineId, a: alet }]);
     const sonucOku = async () => (await istek<{ belge: { surum: number; govde: Record<string, unknown> } }>(yonetici, 'GET', `/arkon/belgeler/results/${pkgId}`)).govde.belge!;
     const r1 = await sonucOku();
     assert.equal(r1.govde['kmUyari'], '1 ölçünün Kalite Merkezi balonu yok: Üretim\'de kaldı.');
