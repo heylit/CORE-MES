@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -1429,6 +1429,112 @@ describe('fason gidişinde taşınan adet (4000 R1)', () => {
     assert.equal(tasinanAdet(0n, 3, '1'), 0);
     assert.equal(tasinanAdet(adetMiktari(1000n, '0.3333'), 3, '0.3333'), 1);
     assert.equal(tasinanAdet(adetMiktari(1000n, '0.3333') - 1n, 3, '0.3333'), 0);
+  });
+});
+
+describe('5027: kesirli birimde parça parça fason (saf)', () => {
+  const B = '0.3333';
+  const adet = (n: number): bigint => BigInt(n) * 1000n;
+
+  test('yuvarlama payı: hareket başına bir binde, en çok yarım parça; üç haneli birimde ve hareketsiz sıfır', () => {
+    assert.equal(yuvarlamaPayi(B, 3), 3n);
+    assert.equal(yuvarlamaPayi('0.0127', 50), 6n);
+    for (const birim of ['0.333', '1', '5', '0']) assert.equal(yuvarlamaPayi(birim, 9), 0n, birim);
+    assert.equal(yuvarlamaPayi(B, 0), 0n);
+  });
+
+  test('tam adet: pay içindeki eksik parçayı düşürmez, bir gram fazlası ve gerçekten eksik parça düşürür', () => {
+    assert.equal(tamAdetSayisi(1666n, B), 4n);
+    assert.equal(tamAdetSayisi(1666n, B, 3), 5n);
+    assert.equal(tamAdetSayisi(1663n, B, 3), 4n);
+    assert.equal(tamAdetSayisi(2667n, B, 20), 8n);
+    assert.equal(tamAdetSayisi(4999n, '5', 20), 0n);
+    assert.equal(tamAdetSayisi(0n, B, 20), 0n);
+  });
+
+  test('taşınan adet: ikinci gidişin miktarı toplamın farkıdır, taşınmayan parça çıkmaz; hiç taşınmayan sıfırdır', () => {
+    assert.equal(tasinanAdet(1666n, 5, B), 4);
+    assert.equal(tasinanAdet(1666n, 5, B, adet(4)), 5);
+    assert.equal(tasinanAdet(1665n, 5, B, adet(4)), 4);
+    assert.equal(tasinanAdet(1665n, 5, B, adet(4), 1), 5);
+    assert.equal(tasinanAdet(1333n, 5, B, adet(4), 3), 4);
+    assert.equal(tasinanAdet(0n, 5, '0.0005', 0n, 9), 0);
+  });
+
+  test('kayıp aşağı yuvarlanır; toplamı tek seferdekine eşittir ve sağlama yetecek miktarı bırakır', () => {
+    assert.equal(kayipMiktari(adet(1), B), 333n);
+    assert.equal(kayipMiktari(adet(1), B, adet(3)), 334n);
+    for (const birim of [B, '0.0333', '2.3456', '1']) {
+      const tekTek = [0, 1, 2, 3].reduce((t, i) => t + kayipMiktari(adet(1), birim, adet(i)), 0n);
+      assert.equal(tekTek, kayipMiktari(adet(4), birim), birim);
+      for (let n = 0; n <= 9; n += 1) assert.ok(adetMiktari(adet(9), birim) - kayipMiktari(adet(n), birim) >= adetMiktari(adet(9 - n), birim), `${birim} ${String(n)}`);
+    }
+  });
+
+  test('firmadan çıkan: gereken yoksa olan; son parçada yalnız pay kadar artan da çıkar', () => {
+    const g = { gereken: 1666n, birim: B, hareket: 2, sonu: true };
+    assert.equal(firmadanCikan({ ...g, firmada: 1665n }), 1665n);
+    assert.equal(firmadanCikan({ ...g, firmada: 1668n }), 1668n);
+    assert.equal(firmadanCikan({ ...g, firmada: 1669n }), 1666n);
+    assert.equal(firmadanCikan({ ...g, firmada: 1668n, sonu: false }), 1666n);
+    assert.equal(firmadanCikan({ ...g, firmada: -5n }), 0n);
+  });
+
+  test('fason adedi: tek dönüşte ve ayrı ayrı yuvarlanmış kararlarda parça düşmez; eksik parça sayılmaz; küsurat parça değildir', () => {
+    const olcek = adetMiktari(FASON_OLCEK, B);
+    assert.equal(fasonAdedi(3000n, olcek), 9);
+    assert.equal(fasonAdedi(333_300n, olcek), 1000);
+    assert.equal(fasonAdedi(2998n, olcek), 9);
+    assert.equal(fasonAdedi(2900n, olcek), 8);
+    assert.equal(fasonAdedi(0n, olcek), 0);
+    assert.equal(fasonAdedi(3000n, null), null);
+    assert.equal(fasonAdedi(4999n, adetMiktari(FASON_OLCEK, '5')), 0);
+    assert.equal(fasonKusurati(1n, olcek), true);
+    assert.equal(fasonKusurati(333n, olcek), false);
+    assert.equal(fasonKusurati(0n, olcek), false);
+    assert.equal(fasonKusurati(1n, adetMiktari(FASON_OLCEK, '5')), false);
+  });
+
+  test('GKK kararı: hangi dönüş ve karar sırası olursa olsun kabul edilen adet sonraki adımın istediğinden eksik gelmez', () => {
+    for (const birim of [B, '0.0333', '2.3456', '0.0127', '5']) for (const ilk of [2, 4, 7]) for (const redIlk of [0, 1, 2]) for (const redSon of [0, 1, 2]) {
+      const olcekli = adetMiktari(FASON_OLCEK, birim);
+      const d = { bekleyen: 0n, kabul: 0n, bekleyenAdet: 0, kabulAdet: 0 };
+      const karar = (red: boolean, n: number, gelecekVar: boolean): void => {
+        if (n === 0) return;
+        assert.equal(fasonAdedi(d.bekleyen, olcekli), d.bekleyenAdet, `${birim} bekleyen`);
+        const m = gkkKararMiktari({ red, adet: n, bekleyenAdet: d.bekleyenAdet, bekleyen: d.bekleyen, kabul: d.kabul, olcekli, gelecekVar });
+        d.bekleyen -= m;
+        d.bekleyenAdet -= n;
+        if (!red) { d.kabul += m; d.kabulAdet += n; }
+      };
+      const gelen = (n: number, once: number): void => { d.bekleyen += adetMiktari(adet(n), birim, 1, adet(once)); d.bekleyenAdet += n; };
+      gelen(ilk, 0);
+      karar(true, redIlk, true);
+      karar(false, ilk - redIlk, true);
+      gelen(9 - ilk, ilk);
+      karar(false, 9 - ilk - redSon, false);
+      karar(true, redSon, false);
+      const ad = `${birim} ${String(ilk)}/${String(redIlk)}/${String(redSon)}`;
+      assert.equal(d.bekleyen, 0n, ad);
+      assert.equal(d.kabulAdet, 9 - redIlk - redSon, ad);
+      const fark = d.kabul - adetMiktari(adet(d.kabulAdet), birim);
+      assert.ok(fark >= 0n && fark <= 1n, `${ad}: ${String(fark)}`);
+    }
+  });
+
+  test('GKK kabulü önceki kabulün yuvarlama fazlasını ya da eksiğini kapatır; bir parçalık farkı kendine saymaz', () => {
+    const g = { red: false, adet: 2, bekleyenAdet: 5, bekleyen: 1667n, olcekli: adetMiktari(FASON_OLCEK, B), gelecekVar: false };
+    assert.equal(gkkKararMiktari({ ...g, kabul: 1000n }), 667n);
+    assert.equal(gkkKararMiktari({ ...g, kabul: 1001n }), 666n);
+    assert.equal(gkkKararMiktari({ ...g, kabul: 999n }), 668n);
+    assert.equal(gkkKararMiktari({ ...g, kabul: 1200n }), 667n);
+  });
+
+  test('gidiş düzeltmesi: pay içinde eksik taşınmış gidiş tam sayılır, taşınandan fazlası geri gelmez', () => {
+    const g = { oncekiKayit: 1667n, yeniKayit: 0n, duzeltilen: 1667n };
+    assert.equal(gidisGeriMiktari({ ...g, tasinan: 1666n, pay: 2n }), 1666n);
+    assert.equal(gidisGeriMiktari({ oncekiKayit: 1667n, yeniKayit: 1000n, duzeltilen: 667n, tasinan: 1666n, pay: 2n }), 667n);
+    assert.equal(gidisGeriMiktari({ oncekiKayit: 1667n, yeniKayit: 1000n, duzeltilen: 667n, tasinan: 1333n, pay: 2n }), 333n);
   });
 });
 
