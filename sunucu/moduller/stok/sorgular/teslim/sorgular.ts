@@ -198,6 +198,21 @@ export const rafKoduyla = async (db: Db, kod: string): Promise<{ id: number; kod
   const r = await db.sorgu<{ id: number; kod: string }>('SELECT id, kod FROM stok_raf WHERE aktif AND kod = upper($1) ORDER BY id LIMIT 2', [kod]);
   return r.length === 1 ? r[0]! : null;
 };
+export const hareketinTeslimi = (db: Db, hareketId: number): Promise<{ id: number; no: string } | null> =>
+  db.tek("SELECT id, no FROM stok_teslim WHERE hareket_id = $1 AND durum = 'teslim'", [hareketId]);
+// 5007: satırdaki parçayı üretimde kullanan emirler (statüsü değişen ya da çıkan, geri dönen düşülmüş), son kullanan önce. Başka yere taşınan sayılmaz.
+export const satirdanSayanlar = (
+  db: Db, a: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string; emirler: readonly number[] },
+): Promise<{ uretimEmriId: number; miktar: string }[]> => db.sorgu(
+  `SELECT x.emir AS "uretimEmriId", sum(x.miktar)::text AS miktar FROM (
+     SELECT h.uretim_emri_id AS emir, h.id, h.miktar FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($6::int[]) AND h.malzeme_id = $1 AND h.kaynak_konum_id = $2 AND h.parti_id IS NOT DISTINCT FROM $3::int AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int
+        AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $5 AND (h.hedef_konum_id IS NULL OR h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id)
+     UNION ALL
+     SELECT h.uretim_emri_id, h.id, -h.miktar FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($6::int[]) AND h.malzeme_id = $1 AND h.hedef_konum_id = $2 AND h.parti_id IS NOT DISTINCT FROM $3::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int
+        AND COALESCE(h.hedef_kalite_durumu, 'serbest') = $5 AND (h.kaynak_konum_id IS NULL OR h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id)) x
+    GROUP BY x.emir HAVING sum(x.miktar) > 0 ORDER BY max(x.id) DESC`, [a.malzemeId, a.konumId, a.partiId, a.statuId, a.kaliteDurumu, [...a.emirler]]);
 // Teslimin stok hareketi geri alınınca teslim iptal sayılır (kart #1410): hareket bağı iz için kalır, alınan boşalır.
 export const teslimGeriAlindi = (db: Db, hareketId: number, kisiId: number): Promise<{ id: number; istekId: number | null } | null> =>
   db.tek(`UPDATE stok_teslim SET durum = 'iptal', alinan = NULL, kapatan_kisi_id = $2, kapanis = now(), surum = surum + 1
