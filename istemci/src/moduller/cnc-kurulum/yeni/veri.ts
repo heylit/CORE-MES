@@ -4,8 +4,10 @@ import type {
   StokKartiBaglaCevabi, StokKartlariCevabi, Tezgah, TezgahAyari, TezgahAyarCevabi,
 } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type { KopruIsleyici } from '../kopru.ts';
+import { save, state } from './depo.ts';
 import { DURUM_ANAHTARI } from './durum.ts';
 import type { KayitYazici } from './kayit.ts';
+import { machine, tools } from './secici.ts';
 
 // Sunucu uçları. Bütün yazmalar kopru.ts'teki işleyiciden geçer (eski ekranla aynı yol ve kurallar); ekran yalnız gizler,
 // asıl denetim sunucudadır.
@@ -106,6 +108,10 @@ export const KAYDEDILMEDI_ILETISI = 'Kurulum henüz kaydedilmedi; bir seçim yap
 // "Kurulum tamam": kişi kendi gördüğü durumu tamamlar (sunucu sürümü denetler).
 export async function kurulumTamam(): Promise<KurulumDurumu> {
   const b = bag();
+  // Ekranda görünen tezgâh ve magazin dokunulmadıysa kayıtta yoktur; sunucu takım yükünü kayıttan okur.
+  state.machine = machine().id;
+  tools();
+  save();
   await b.yazici.bosalt();
   const surum = b.yazici.surum(DURUM_ANAHTARI);
   if (surum === null) throw Object.assign(new Error(KAYDEDILMEDI_ILETISI), { durum: 400 });

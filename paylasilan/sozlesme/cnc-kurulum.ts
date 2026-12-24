@@ -103,7 +103,10 @@ export const hazirlikOnayiSemasi = z.object({
 });
 // "Kurulum tamam": seçili emirde kurulumu kimin ne zaman tamamladığı. gecerli, tamamlandıktan sonra seçimler değiştiyse yanlıştır.
 export const kurulumDurumuSemasi = z.object({ kisi: kisiSemasi, zaman: z.string(), gecerli: z.boolean() });
-export const hazirlikCevabi = z.object({ onaylar: z.array(hazirlikOnayiSemasi), kurulum: kurulumDurumuSemasi.nullable() });
+// istasyon: seçili iş emrinin o anki istasyonu (seçimden sonra değişmiş olabilir); iş emri yoksa ya da artık açık değilse null.
+export const hazirlikCevabi = z.object({
+  onaylar: z.array(hazirlikOnayiSemasi), kurulum: kurulumDurumuSemasi.nullable(), istasyon: z.object({ id: z.number().int(), ad: z.string() }).nullable(),
+});
 // Kişi kendi gördüğü durumu tamamlar: durum bu sürümde değilse kayıt olmaz.
 export const kurulumTamamGovdesi = z.object({ beklenenSurum: z.number().int() });
 export const kurulumTamamCevabi = z.object({ kurulum: kurulumDurumuSemasi });
