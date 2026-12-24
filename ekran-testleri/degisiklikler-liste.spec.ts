@@ -50,6 +50,7 @@ const EMIR = {
   id: 41, no: 'ECO-0041', baslik: 'Ø12 h7 tolerans daraltma', sinif: 'D2', durum: 'karar', talep: { id: 40, no: 'ECR-0040' }, musteriReferansi: 'ORN-MO-77',
   kalemler: [], gecerlilik: { tur: 'seri', sonUrun: malzeme(9, 'ORN-9000'), ilkSeri: 120 },
   kararlar: [karar(1, 'emir', null), karar(2, 'emir', 'beklet'), karar(3, 'emir', null), karar(4, 'stok', null), karar(5, 'stok', null), karar(6, 'siparis_satiri', 'beklet')],
+  yayinBekleyen: [],
   fai: [{ id: 1, kalemId: 1, tur: 'kismi', durum: 'bekliyor', kanitVar: null, onaylayan: null }],
   kapanisKosullari: [], ecn: null, ecnOnerisi: [], ecnAsilabilir: false, hurdaMaliyeti: null, reworkMaliyeti: null,
   koordinator: kisi('ORNEK Proses'), kapanis: null, gecmis: [], surum: 3,
@@ -155,5 +156,24 @@ test('ECO "Ne değişiyor" markalama tanımı satırı sürüm seçtirir; dar ek
     expect(ad130?.width ?? 0, 'ad sütunu %130 yazıda da en az iki kelime genişliğinde').toBeGreaterThanOrEqual(120);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa %130 yazıda yatay taşmaz').toBeLessThanOrEqual(0);
   }
+  expect(ag.yazmalar).toEqual([]);
+});
+
+// 4952: gönder düğmesi formun altındadır; eksik alanın iletisi görünen alana gelir.
+test('yeni talepte eksik alanın iletisi düğmeye alttan basınca da ekrandadır', async ({ page, ac, ag }) => {
+  await besle(page);
+  await page.route('**/api/degisiklik-yonetimi/parca-adaylari*', (r) => r.fulfill({ json: { parcalar: Array.from({ length: 12 }, (_, i) => malzeme(i + 1, `ORN-${String(3000 + i)}`)) } }));
+  await ac('/degisiklik-yonetimi');
+  await page.getByRole('button', { name: 'Yeni değişiklik talebi' }).filter({ visible: true }).first().click();
+  const pencere = page.getByRole('dialog', { name: 'Yeni değişiklik talebi' });
+  await expect(pencere.getByLabel('ORN-3011')).toBeAttached();
+  const gonder = pencere.getByRole('button', { name: 'Talebi gönder' });
+  await pencere.getByLabel('Açıklama').scrollIntoViewIfNeeded();
+  await gonder.click();
+  await expect(pencere.getByText('Başlık yazın.')).toBeInViewport();
+  await pencere.getByLabel(/Başlık/).fill('Pah ekle');
+  await pencere.getByLabel('Açıklama').scrollIntoViewIfNeeded();
+  await gonder.click();
+  await expect(pencere.getByText('En az bir parça seçin.')).toBeInViewport();
   expect(ag.yazmalar).toEqual([]);
 });

@@ -8,6 +8,8 @@
 .tc-dy-iz a { color: inherit; }
 
 .tc-dy-sayilar { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--b-3); }
+@media (min-width: 768px) { .tc-dy-etki-sayilar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tc-dy-dl.tc-dy-etki-dl { margin-block: var(--b-3); }
 
 /* Prototipteki iki-bir sütun; dar ekranda alt alta. */
 .tc-dy-iki-bir { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--b-4); align-items: start; }

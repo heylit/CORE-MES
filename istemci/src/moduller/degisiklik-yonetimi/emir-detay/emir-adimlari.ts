@@ -8,7 +8,8 @@ import {
 export const SEKMELER = ['rev', 'karar', 'fai', 'ecn', 'kayit'] as const;
 export type EmirSekmesi = (typeof SEKMELER)[number];
 
-export const ASAMALAR = ['Açıldı', 'Revizyon hazırlığı', 'Yayın onayı', 'Etki kararları', 'Uygulama ve ilk parça', 'Doğrulama', 'Kapandı'] as const;
+// Şeritte ad tek satırdır; uzun ad dar sütunda kesilir.
+export const ASAMALAR = ['Açıldı', 'Revizyon', 'Yayın onayı', 'Etki kararları', 'İlk parça', 'Doğrulama', 'Kapandı'] as const;
 
 // Kapandı aşamasının kendisi de biter: sıra aşama sayısını geçer, hepsi yeşil görünür.
 const ASAMA_SIRASI: Readonly<Record<EmirDurumu, number>> = {

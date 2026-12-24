@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ACILIYETLER, ACILIYET_ADLARI, SINIFLAR, SINIF_ADLARI, type Aciliyet, type Sinif } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
@@ -30,6 +30,7 @@ export function YeniTalep({ kapat, parca }: { kapat: () => void; parca?: OnSecil
   const [aciklama, aciklamaYaz] = useState('');
   const [yerelHata, yerelHataYaz] = useState<string | null>(null);
   const [denendi, denendiYaz] = useState(false);
+  const form = useRef<HTMLDivElement>(null);
   const q = ara.trim();
   const adaylar = useQuery({
     queryKey: anahtarlar.parcaAdaylari(q),
@@ -49,7 +50,11 @@ export function YeniTalep({ kapat, parca }: { kapat: () => void; parca?: OnSecil
     }
     yerelHataYaz(null);
     denendiYaz(true);
-    if (baslik.trim() === '' || secili.length === 0) return;
+    if (baslik.trim() === '' || secili.length === 0) {
+      // Düğme formun altındadır: eksik alan ekran dışında kalırsa gönderim sessizce olmamış görünür.
+      form.current?.querySelector<HTMLInputElement>(baslik.trim() === '' ? 'input[required]' : 'input[type="search"]')?.focus();
+      return;
+    }
     const govde: TalepAcGovdesi = { baslik, onSinif: onTip === '' ? null : onTip, aciliyet, malzemeIdleri: [...secili], aciklama };
     komut.gonder(govde);
   };
@@ -65,12 +70,12 @@ export function YeniTalep({ kapat, parca }: { kapat: () => void; parca?: OnSecil
         </>
       )}
     >
-      <div className="tc-dy-form">
+      <div className="tc-dy-form" ref={form}>
         <p className="tc-dy-soluk">Talebi yetkisi olan açar. Sınıflandırmayı proses mühendisi yapar.</p>
         <Girdi etiket="Başlık" value={baslik} onChange={(e) => { baslikYaz(e.target.value); }} maxLength={160} required hata={denendi && baslik.trim() === '' ? 'Başlık yazın.' : undefined} />
         <fieldset className="tc-dy-parcalar">
           <legend>Etkilenen parçalar</legend>
-          <Girdi etiket="Parça ara" type="search" value={ara} onChange={(e) => { araYaz(e.target.value); }} placeholder="Stok kodu ya da ad" autoComplete="off" />
+          <Girdi etiket="Parça ara" type="search" value={ara} onChange={(e) => { araYaz(e.target.value); }} placeholder="Stok kodu ya da ad" autoComplete="off" hata={denendi && secili.length === 0 ? 'En az bir parça seçin.' : undefined} />
           {adaylar.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(adaylar.error, 'Parçalar alınamadı')} yenile={() => { void adaylar.refetch(); }} />}
           {adaylar.isPending && <DurumKutusu durum="yukleniyor" />}
           {adaylar.data?.parcalar.length === 0 && <DurumKutusu durum="bos" mesaj="Parça bulunamadı." />}
@@ -90,7 +95,6 @@ export function YeniTalep({ kapat, parca }: { kapat: () => void; parca?: OnSecil
             ))}
           </ul>
           {secili.length > 0 && <p className="tc-dy-kucuk">{secili.length} parça seçildi.</p>}
-          {denendi && secili.length === 0 && <p className="tc-dy-hata" role="alert">En az bir parça seçin.</p>}
         </fieldset>
         <div className="tc-dy-satir">
           <Secim

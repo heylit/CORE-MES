@@ -141,8 +141,11 @@ describe('Yeni değişiklik talebi', () => {
     fireEvent.click(gonder);
     expect(within(pencere).getByText('Başlık yazın.')).toBeTruthy();
     expect(within(pencere).getByText('En az bir parça seçin.')).toBeTruthy();
+    expect(document.activeElement, 'ilk eksik alan').toBe(within(pencere).getByLabelText(/Başlık/));
     expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
     fireEvent.change(within(pencere).getByLabelText(/Başlık/), { target: { value: 'Pah ekle' } });
+    fireEvent.click(gonder);
+    expect(document.activeElement).toBe(within(pencere).getByLabelText('Parça ara'));
     fireEvent.click(await within(pencere).findByLabelText('DNM-11 · Deneme flanş'));
     expect((within(pencere).getByLabelText('Ön tip') as HTMLSelectElement).selectedOptions[0]?.textContent).toBe('Bilmiyorum');
     fireEvent.click(gonder);

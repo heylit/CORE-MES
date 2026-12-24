@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { ETKI_DEGERI_ADLARI, KARAR_KODU_ADLARI, KARAR_MODU_ADLARI, type EtkiDegeri, type Sinif } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { EtkiAnalizi as Etki } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import { miktarMetni } from '#paylasilan/sevkiyat-is.ts';
+import { miktarMetni, sayiMetni } from '#paylasilan/sevkiyat-is.ts';
 import { Kart, Rozet, SayiKarti, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { tarihMetni, tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { ModRozeti, malzemeMetni } from '../gosterim.tsx';
@@ -27,7 +27,7 @@ function musteriOnayi(etki: Etki, sinif: Sinif | null) {
 const SUTUNLAR: readonly Sutun<EtkiEmri>[] = [
   { anahtar: 'emir', baslik: 'Emir', hucre: (e) => e.emirNo, mono: true, kirilmaz: true },
   { anahtar: 'parca', baslik: 'Parça', hucre: (e) => parcaMetni(e.malzeme, e.revizyon), mono: true, kirilmaz: true },
-  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => e.adet, mono: true },
+  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (e) => sayiMetni(e.adet), mono: true, csv: (e) => e.adet },
   {
     anahtar: 'durum', baslik: 'Durum',
     hucre: (e) => <span className="tc-dy-satir-ic">{e.durum}{e.donmus === true && <Rozet ton="uyari" gorunum="cizgi">Donmuş plan</Rozet>}</span>,
@@ -46,13 +46,13 @@ export function EtkiAnalizi({ etki, sinif }: { etki: Etki; sinif: Sinif | null }
   const gezin = useNavigate();
   return (
     <Kart baslik="Etki analizi" baslikEki={<span className="tc-dy-kucuk tc-dy-soluk">{tarihSaatMetni(etki.zaman)} itibarıyla</span>}>
-      <div className="tc-dy-sayilar">
+      <div className="tc-dy-sayilar tc-dy-etki-sayilar">
         <SayiKarti baslik="Açık emir" simge="list" sayi={etki.emirler?.length ?? null} />
-        <SayiKarti baslik="Uygunsuzluk kararı bekleyecek" simge="alert" sayi={etki.mrbAdayi} ton="hata" />
+        <SayiKarti baslik="Uygunsuzluk kararı bekleyecek" simge="alert" sayi={etki.mrbAdayi} altMetin="Emir, stok ve yoldaki satır" ton="hata" />
         <SayiKarti baslik="Stoktaki adet" simge="box" sayi={etki.stok === null ? null : toplam(etki.stok.map((s) => s.miktar))} />
         <SayiKarti baslik="Yoldaki satın alma satırı" simge="truck" sayi={etki.siparisler?.length ?? null} />
       </div>
-      <dl className="tc-dy-dl">
+      <dl className="tc-dy-dl tc-dy-etki-dl">
         <dt>Maliyet etkisi</dt>
         <dd><EtkiDegeriRozeti deger={etki.maliyetEtkisi} /></dd>
         <dt>Teslimat etkisi</dt>

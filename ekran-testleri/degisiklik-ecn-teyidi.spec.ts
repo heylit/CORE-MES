@@ -13,7 +13,7 @@ const EMIR = {
     eskiRotaRevizyonu: null, yeniRotaRevizyonu: null, eskiYeniyeUyar: 'evet', yeniEskiyeUyar: 'evet', yeniParcaNoGerekir: false, yeniParcaNo: null,
     yeniParcaAdi: null, yeniParcaRevizyonu: 'C', ogeler: ['cizim'], ozet: 'Pah eklendi.',
   }],
-  gecerlilik: { tur: 'tum' }, kararlar: [], fai: [],
+  gecerlilik: { tur: 'tum' }, kararlar: [], yayinBekleyen: [], fai: [],
   kapanisKosullari: [{ kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uygulamayı teyit etmedi.' }],
   ecn: { no: 'ORN-ECN-9042', teyitler: [
     { bolum: 'uretim', hal: 'bekliyor', okuyan: null, uygulayan: null, aciklama: null },
