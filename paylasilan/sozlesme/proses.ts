@@ -52,6 +52,8 @@ export const prosesOperasyonu = z.object({
 export const NC_KONTROLLERI = ['heidenhain', 'iso'] as const;
 // taslak: yazılıyor; dogrulandi: ilk parçada denendi; onayli: üretimde kullanılır; eski: artık kullanılmaz (silinmez).
 export const NC_DURUMLARI = ['taslak', 'dogrulandi', 'onayli', 'eski'] as const;
+// 4996: rotada, rotadan kalkmış ya da (eski kayıtta) hangi operasyona ait olduğu bilinmiyor.
+export const NC_OPERASYON_DURUMLARI = ['rotada', 'kalkan', 'belirsiz'] as const;
 
 const kayitKimligi = z.number().int().positive().max(2147483647);
 const istegeBagliMetin = (azami: number) => z.string().trim().max(azami).nullable().transform((x) => (x === '' ? null : x));
@@ -86,9 +88,10 @@ const ncProgramAlanlari = {
 
 // Ön rota (eBOM) operasyonu bağı (4077 a): program ön rotanın serbest operasyon dizisindeki bir OP'ye bağlanır.
 const onRotaBagi = z.object({ onRotaId: kayitKimligi, opNo: z.number().int().min(1).max(9999) });
-// Parça kartı ya da ön rota bağından biri gerekir; rota operasyonu (opNo) parça kartıyla verilir.
+// Parça kartı ya da ön rota bağından biri gerekir; rota operasyonu parça kartıyla verilir.
 export const ncProgramEkleGovdesi = z.object({
-  malzemeNo: kayitKimligi.nullable(), opNo: z.number().int().positive().max(2147483647).nullable(), onRota: onRotaBagi.nullable(), ...ncProgramAlanlari,
+  // Rota operasyonu kimliğiyle gelir (4996); alanın hiç gelmemesi eski sayfadır ve reddedilir.
+  malzemeNo: kayitKimligi.nullable(), operasyonId: kayitKimligi.nullable(), onRota: onRotaBagi.nullable(), ...ncProgramAlanlari,
 });
 export const ncProgramKaydetGovdesi = z.object({ surum: surumSemasi, ...ncProgramAlanlari });
 export const ncProgramParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
@@ -98,10 +101,18 @@ export const ncProgramOnaylaGovdesi = z.object({ surum: surumSemasi });
 // Ön rota operasyonuna bağla ya da bağı kaldır (null); programın içeriği ve onayı değişmez.
 export const ncProgramOnRotaBaglaGovdesi = z.object({ surum: surumSemasi, onRota: onRotaBagi.nullable() });
 
+// Operasyonu belirsiz, rotadan kalkmış ya da seçilmemiş programı yürürlükteki rotanın operasyonuna bağlar; onay düşer.
+export const ncProgramOperasyonGovdesi = z.object({ surum: surumSemasi, operasyonId: kayitKimligi });
+
 const kartOzeti = z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() });
 
 export const prosesNcProgrami = z.object({
   id: z.number().int(),
+  // Belirsizse null; opNo o zaman kayıtta kalan eski numaradır.
+  operasyonId: z.number().int().nullable(),
+  operasyonDurumu: z.enum(NC_OPERASYON_DURUMLARI),
+  // Yalnız rotadan kalkmış operasyonda: en son geçtiği revizyondaki adı.
+  kalkanAdi: z.string().nullable(),
   opNo: z.number().int(),
   programKimligi: z.string().nullable(),
   // null: tüm revizyonlar.
@@ -129,8 +140,8 @@ export const prosesNcProgrami = z.object({
 });
 // Tek program (4077 a): ön rota görünümünde düzenleme için; parçası ya da rota operasyonu olmayabilir.
 export const ncProgramCevabi = z.object({
-  program: prosesNcProgrami.omit({ genelYerine: true, opNo: true }).extend({
-    opNo: z.number().int().nullable(),
+  program: prosesNcProgrami.omit({ genelYerine: true, opNo: true, operasyonDurumu: true, kalkanAdi: true }).extend({
+    opNo: z.number().int().nullable(), operasyonDurumu: z.enum(NC_OPERASYON_DURUMLARI).nullable(),
     malzemeNo: z.number().int().nullable(),
     onRota: onRotaBagi.nullable(),
   }),
@@ -143,7 +154,7 @@ export const ncKutuphaneCevabi = z.object({
     // Kartı olmayan eBOM parçasının programında null (parça ön rotadan bilinir).
     malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string().nullable() }).nullable(),
     // Rota operasyonu bağı yoksa null.
-    opNo: z.number().int().nullable(),
+    opNo: z.number().int().nullable(), operasyonDurumu: z.enum(NC_OPERASYON_DURUMLARI).nullable(),
     onRota: z.object({ id: z.number().int(), tanim: z.string(), opNo: z.number().int() }).nullable(),
     revizyonKodu: z.string().nullable(), ad: z.string(), kontrol: z.enum(NC_KONTROLLERI).nullable(),
     makine: z.object({ id: z.number().int(), kod: z.string() }).nullable(), durum: z.enum(NC_DURUMLARI), guncelleme: zamanSemasi,
@@ -152,6 +163,7 @@ export const ncKutuphaneCevabi = z.object({
 });
 export type NcKutuphaneCevabi = z.output<typeof ncKutuphaneCevabi>;
 export type NcProgramOnRotaBaglaGovdesi = z.input<typeof ncProgramOnRotaBaglaGovdesi>;
+export type NcProgramOperasyonGovdesi = z.input<typeof ncProgramOperasyonGovdesi>;
 export type NcProgramOnaylaGovdesi = z.input<typeof ncProgramOnaylaGovdesi>;
 
 
@@ -384,6 +396,7 @@ export type ProsesParcaCevabi = z.output<typeof prosesParcaCevabi>;
 export type ProsesNcProgrami = z.output<typeof prosesNcProgrami>;
 export type ProsesRevizyonu = z.output<typeof prosesRevizyonu>;
 export type NcDurumu = (typeof NC_DURUMLARI)[number];
+export type NcOperasyonDurumu = (typeof NC_OPERASYON_DURUMLARI)[number];
 export type NcKontrolu = (typeof NC_KONTROLLERI)[number];
 export type NcProgramEkleGovdesi = z.input<typeof ncProgramEkleGovdesi>;
 export type NcProgramKaydetGovdesi = z.input<typeof ncProgramKaydetGovdesi>;

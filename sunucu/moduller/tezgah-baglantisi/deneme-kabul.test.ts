@@ -37,7 +37,7 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
       satir(t('09:34:00'), 53, 0), satir(t('09:35:00'), 0, 1), satir(t('09:36:00'), 1, 2, { kip: 'MANUAL' }),
     ], []);
     assert.deepEqual(a.map((x) => [x.adet, x.uretim, x.geriGitti]), [[1, true, false], [1, false, false], [1, true, false], [0, true, true], [1, true, false], [1, false, false]]);
-    const [is] = isSayimlari([{ bas: t('09:30:00'), bit: t('10:30:00'), isEmriNo: 'ORN-UE-1', op: '10', parcaNo: 'ORN-P100', ilkParcaOnayi: t('09:33:30') }], a,
+    const [is] = isSayimlari([{ bas: t('09:30:00'), bit: t('10:30:00'), isEmriNo: 'ORN-UE-1', op: '10', operasyonId: null, parcaNo: 'ORN-P100', ilkParcaOnayi: t('09:33:30') }], a,
       [{ zaman: t('10:00:00'), saglam: 10, hurda: 1, red: 0, standartSaniye: 0, suresizSaglam: 10 }], 4, { bas: t('00:00:00'), bit: t('23:59:59') }, null);
     assert.deepEqual([is?.tezgahAdedi, is?.denemeAyarAdedi, is?.ayarAdedi, is?.sayacFarki, is?.saglam, is?.hurda, is?.farkAdet, is?.sayacGeriGitti, is?.golgeOneri],
       [12, 8, 8, 5, 10, 1, 1, true, 1]);
@@ -45,7 +45,7 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
 
   test('3814 a: çevrimde parça işin emir adımından gelir; OP adımsız işte tezgâh eşlemesindeki değere düşer', () => {
     const a = artislar([satir(t('09:30:00'), null, 50), satir(t('09:31:00'), 50, 51), satir(t('09:32:00'), 51, 52), satir(t('10:31:00'), 52, 53)], []);
-    const is = (bas: string, bit: string, k: number | null) => ({ bas: t(bas), bit: t(bit), isEmriNo: 'ORN-UE-1', op: '20', parcaNo: 'ORN-P100', ilkParcaOnayi: null, cevrimdeParca: k });
+    const is = (bas: string, bit: string, k: number | null) => ({ bas: t(bas), bit: t(bit), isEmriNo: 'ORN-UE-1', op: '20', operasyonId: null, parcaNo: 'ORN-P100', ilkParcaOnayi: null, cevrimdeParca: k });
     const [emirden, tezgahtan, emirdeBir] = isSayimlari([is('09:30:00', '10:00:00', 4), is('10:30:00', '11:00:00', null)], a, [], 2, { bas: t('00:00:00'), bit: t('23:59:59') }, null)
       .concat(isSayimlari([is('09:30:00', '10:00:00', 1)], a, [], 2, { bas: t('00:00:00'), bit: t('23:59:59') }, null));
     assert.deepEqual([emirden?.tezgahAdedi, emirden?.cevrimdeParca, emirden?.cevrimdeParcaKaynagi], [8, 4, 'emir']);
@@ -88,7 +88,7 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
       { zaman: t('07:00:00'), durum: 'calisiyor' }, { zaman: t('08:17:00'), durum: 'alarm' }, { zaman: t('08:29:00'), durum: 'calisiyor' },
       { zaman: t('08:40:00'), durum: 'bekliyor' }, { zaman: t('08:42:00'), durum: 'calisiyor' },
     ], pencere, null);
-    const d = duruslar(cizgi, 5, [{ bas: t('07:30:00'), bit: null, isEmriNo: 'ORN-UE-1', op: '10', parcaNo: 'ORN-P100', ilkParcaOnayi: t('07:45:00') }],
+    const d = duruslar(cizgi, 5, [{ bas: t('07:30:00'), bit: null, isEmriNo: 'ORN-UE-1', op: '10', operasyonId: null, parcaNo: 'ORN-P100', ilkParcaOnayi: t('07:45:00') }],
       [{ bas: t('08:17:00'), bit: t('08:29:00'), kod: null, metin: 'ORN eksen hatası' }], pencere.bit);
     assert.deepEqual(d.adaylar.map((x) => [x.saniye, x.sinif, x.metin, x.isEmriNo]), [[720, 'ariza', 'ORN eksen hatası', 'ORN-UE-1']]);
     assert.deepEqual([d.kisa, d.toplamSaniye, d.kayitsizSaniye], [{ adet: 1, saniye: 120 }, 840, 840]);
@@ -100,7 +100,7 @@ describe('Deneme kuralları (kart 3811, 3811-2)', () => {
       { zaman: t('11:10:00'), adet: 1, uretim: true, program: 'B.H', geriGitti: false, sayilmayan: false, deger: 0 },
       { zaman: t('08:20:00'), adet: 2, uretim: false, program: 'A.H', geriGitti: false, sayilmayan: false, deger: 0 },
     ];
-    const k = programKullanimi([{ bas: t('08:00:00'), bit: t('09:00:00'), isEmriNo: 'ORN-UE-1', op: '10', parcaNo: 'ORN-P', ilkParcaOnayi: null }], a, t('12:00:00'));
+    const k = programKullanimi([{ bas: t('08:00:00'), bit: t('09:00:00'), isEmriNo: 'ORN-UE-1', op: '10', operasyonId: null, parcaNo: 'ORN-P', ilkParcaOnayi: null }], a, t('12:00:00'));
     assert.deepEqual(k.map((x) => [x.program, x.uretimArtisi, x.denemeArtisi, x.isEmirleri]), [['A.H', 1, 2, ['ORN-UE-1']], ['B.H', 1, 0, []]]);
   });
 
@@ -174,7 +174,7 @@ describe('Sayaç sağlığı işaretleri ve sayılmayan programlar (kart 4347 D4
 describe('Durum çizgisi, duruş sınıfı ve geçiş ölçütü sınırları (kart 3811)', () => {
   const pencere = { bas: t('06:00:00'), bit: t('12:00:00') };
   const is = (ek: Partial<IsAraligi> = {}): IsAraligi =>
-    ({ bas: t('06:00:00'), bit: t('12:00:00'), isEmriNo: 'ORN-UE-9', op: '10', parcaNo: 'ORN-P900', ilkParcaOnayi: null, ...ek });
+    ({ bas: t('06:00:00'), bit: t('12:00:00'), isEmriNo: 'ORN-UE-9', op: '10', operasyonId: null, parcaNo: 'ORN-P900', ilkParcaOnayi: null, ...ek });
 
   test('tanımlı vardiyada plan dışı süre vardiya dışıdır; çalışma plan dışında da çalışmadır', () => {
     const ornekler = [{ zaman: t('06:00:00'), durum: 'bekliyor' }, { zaman: t('09:00:00'), durum: 'calisiyor' }, { zaman: t('11:00:00'), durum: 'bekliyor' }];
@@ -274,10 +274,12 @@ describe('Deneme sayfası kabul senaryosu (kart 3811, gerçek PostgreSQL)', () =
     ilkIsEmri = i1!;
     parcaNo = emir.parca;
     // Proses'te OP 10 için NC programı (küçük harfle: ad karşılaştırması büyük-küçük harfe bakmaz); OP 20 kayıtsız.
-    await ortam.sahip.sorgu('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, 10, $2) ON CONFLICT DO NOTHING', [urunNo, revId]);
+    // Kayıtlı numara (990) bugünkü numaradan başkadır: eşleşme numaraya değil operasyon kimliğine bakar (4996).
+    const operasyonId = (await ortam.sahip.tek<{ id: number }>('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, 990, $2) RETURNING id', [urunNo, revId]))!.id;
+    await ortam.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_id = $2 WHERE id = $1', [i1, operasyonId]);
     await ortam.sahip.sorgu(
-      `INSERT INTO proses_nc_programi (malzeme_id, op_no, ad, durum, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ($1, 10, $2, 'onayli', $3, $3)`,
-      [urunNo, `${parcaNo.toLowerCase()}-op10.h`, yoneticiId]);
+      `INSERT INTO proses_nc_programi (malzeme_id, op_no, operasyon_id, ad, durum, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ($1, 990, $4, $2, 'onayli', $3, $3)`,
+      [urunNo, `${parcaNo.toLowerCase()}-op10.h`, yoneticiId, operasyonId]);
     const kullanim = (isEmriId: number, bas: string, bit: string) => ortam!.sahip.sorgu(
       `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, bitis, kapatan_id)
        VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $5)`, [e, isEmriId, istasyonId, makineId, yoneticiId, bas, bit]);

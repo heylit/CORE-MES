@@ -82,7 +82,7 @@ describe('proses: NC programı kimliği ve ön rota bağı (gerçek PostgreSQL)'
     teminTipi: 'uretim', sertifikalar: [], notlar: null, operasyonlar: DIZI, ...ek,
   });
   const program = (ek: Partial<NcProgramEkleGovdesi>): NcProgramEkleGovdesi => ({
-    programKimligi: 'O4130', malzemeNo: null, opNo: null, onRota: null, revizyonKodu: null, ad: 'ORN_MIL_OP10.H', kontrol: 'heidenhain', makineId: null,
+    programKimligi: 'O4130', malzemeNo: null, operasyonId: null, onRota: null, revizyonKodu: null, ad: 'ORN_MIL_OP10.H', kontrol: 'heidenhain', makineId: null,
     camYazilimi: null, camDosyasi: null, sifirNoktasi: null, cevrimSuresiDk: null, durum: 'taslak', aciklama: null, takimlar: [], aparatlar: [], ...ek,
   });
   const kutuphane = async () => ncKutuphaneCevabi.parse(await tamam('proses', 'GET', '/proses/nc-programlari')).programlar;
@@ -105,7 +105,7 @@ describe('proses: NC programı kimliği ve ön rota bağı (gerçek PostgreSQL)'
   test('kimlik zorunlu ve harf yazımından bağımsız tekil; eski program kimliği bırakır', async () => {
     await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: null, malzemeNo: parca }), 400, 'Program kimliği boş olamaz');
     await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: 'O1', malzemeNo: null, onRota: null }), 400, 'Parça ya da ön rota');
-    await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: 'O1', malzemeNo: null, opNo: 10, onRota: { onRotaId: 1, opNo: 10 } }), 400, 'parça kartıyla');
+    await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: 'O1', malzemeNo: null, operasyonId: 1, onRota: { onRotaId: 1, opNo: 10 } }), 400, 'parça kartıyla');
     const a = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/nc-programlari/ekle', program({ programKimligi: 'ORN-Iİ-1', malzemeNo: parca }));
     await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: 'orn-ıi-1', malzemeNo: baskaParca }), 409, 'başka bir programda');
     const g = ncProgramCevabi.parse(await tamam('proses', 'GET', `/proses/nc-programlari/${String(a.id)}`)).program;
