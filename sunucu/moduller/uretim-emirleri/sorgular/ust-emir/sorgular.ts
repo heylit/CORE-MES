@@ -322,11 +322,12 @@ export interface AltPartiSatiri {
 }
 
 // Verilen emirlerin bütün alt partileri (torunlar dahil); bölme ağacı derinlik sınırsızdır.
+// UNION: birden çok kökten okunan ağaçta torun bir kez gelir.
 export function altPartilerGetir(db: Db, idler: readonly number[]): Promise<AltPartiSatiri[]> {
   return db.sorgu<AltPartiSatiri>(
     `WITH RECURSIVE agac AS (
        SELECT id, ust_emir_id, bolunme_sira, adet, durum, birlesme_op_no FROM uretim_emri WHERE ust_emir_id = ANY($1::int[])
-       UNION ALL
+       UNION
        SELECT e.id, e.ust_emir_id, e.bolunme_sira, e.adet, e.durum, e.birlesme_op_no FROM uretim_emri e JOIN agac a ON e.ust_emir_id = a.id
      )
      SELECT id, ust_emir_id AS "ustEmirId", bolunme_sira AS "bolunmeSira", adet, durum, birlesme_op_no AS "birlesmeOpNo" FROM agac ORDER BY id`,
