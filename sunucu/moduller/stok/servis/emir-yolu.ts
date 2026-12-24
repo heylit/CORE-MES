@@ -143,7 +143,7 @@ function malzemeOzeti(ilk: IlkAdim, islemler: readonly string[]): { bekliyor: bo
     eylem: e === undefined || e.kayitId === null ? null : { anahtar: e.anahtar as 'malzeme-hazirla' | 'teslim-et', kayitId: e.kayitId },
     ozet: {
       opNo: g.opNo, istasyon: g.istasyonAd, durum, ton,
-      kalemler: g.malzemeler.map((m) => ({ ad: m.ad, birim: m.birim, ihtiyac: bindenMetin(m.ihtiyac), verilen: bindenMetin(m.verilen), rezerve: bindenMetin(m.rezerve) })),
+      kalemler: g.malzemeler.map((m) => ({ ad: m.ad, birim: m.birim, ihtiyac: bindenMetin(m.ihtiyac), verilen: bindenMetin(m.verilen - (m.kapanan ?? 0n)), rezerve: bindenMetin(m.rezerve) })),
       rezerveFisNo: g.rezerveFisNo, istek,
       siparis: t === undefined ? null : { no: t.siparisNo ?? t.talepNo, durum: t.asama === 'siparis' ? 'Sipariş verildi' : 'Talep', termin: t.termin },
     },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { agactaVerilen, kapananIhtiyac, type AgacUyesi } from './verilen-kurallar.ts';
+import { acikAdimIhtiyaci, agactaVerilen, kapananIhtiyac, type AgacUyesi } from './verilen-kurallar.ts';
 
 // 5023: verilenin bölünme ağacında dağılımı (saf). Miktarlar binde yerine tam sayı yazılır.
 const uye = (id: number, ustId: number | null, cekilen: number, elde: number, ihtiyac = 0, birakilan = 0): AgacUyesi => ({ id, ustId, cekilen: BigInt(cekilen), elde: BigInt(elde), ihtiyac: BigInt(ihtiyac), birakilan: BigInt(birakilan) });
@@ -40,5 +40,14 @@ describe('5023 emre verilen: ağaçtaki dağılım', () => {
     assert.deepEqual(dagilim(uye(1, null, 30, 30, 45), uye(2, 1, 0, 0), uye(3, 2, 0, 10)), { 1: 40, 2: 0, 3: 0 });
     assert.deepEqual(dagilim(uye(1, null, 45, 45, 45), uye(2, 1, 0, 7)), { 1: 45, 2: 7 });
     assert.deepEqual(dagilim(uye(1, null, 0, 0, 45), uye(2, 1, 0, 25, 10)), { 1: 15, 2: 10 });
+  });
+  test('5028 açık adımların çekmediği: biten adımın eksiği girmez; elle verilen önce biten adımın açığını kapatır', () => {
+    const acik = (ihtiyac: bigint, biten: bigint, cekilen: bigint, bitende: bigint, elle: bigint): bigint => acikAdimIhtiyaci({ ihtiyac, biten, cekilen, bitende, elle });
+    assert.equal(acik(45n, 0n, 20n, 0n, 0n), 25n, 'süren adım');
+    assert.equal(acik(45n, 45n, 35n, 35n, 0n), 0n, 'kısa biten adım');
+    assert.equal(acik(63n, 45n, 45n, 45n, 0n), 18n, 'sonraki adım başlamadı');
+    assert.equal(acik(63n, 45n, 45n, 35n, 10n), 18n, 'elle verilen biten adımda harcandı');
+    assert.equal(acik(63n, 45n, 55n, 45n, 10n), 8n, 'elle verilen sonraki adıma kaldı');
+    assert.equal(acik(45n, 0n, 60n, 0n, 0n), 0n, 'fazla çekilen eksiye düşmez');
   });
 });

@@ -8,10 +8,10 @@ import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
 import { acikEmirKimlikleri, bolunmeAileleri, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, hataliKolTekrarlari, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
 import { ADIMA_VERILEN_TURLER, adimaVerilen, binde, bindenMetin, bolunenVerilenler, emreVerilen, ilkAdimaGiren, ilkHmAdimi, istegeKalan, istegiAdiminMi, istekAcilisDurumu, malzemeAdimlari, malzemeEngeli, type EmirIsiGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { emirlereVerilen } from './elle-payi.ts';
 import { belgeNo } from './ortak.ts';
 import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
 import { emirlerinParcaBirimleri, type ParcaBirimi } from './uretim.ts';
+import { ihtiyacaVerilen } from './verilen.ts';
 
 // 4638 D3: emrin ilk hammadde adımının malzemesi; malzeme adıma verilince (V2: teslim alınan ile net sarfın büyüğü ihtiyacı karşılayınca)
 // verilmiş sayılır. Üst kayıt (partilere dağıtılmış ana emir) okunmaz; kolları kendi emridir. 4655 D5: emir satırı yalnız Üretim emri
@@ -40,7 +40,8 @@ async function malzemeAdimiOku(db: Db, emirler: readonly AcikEmirKimligi[], teda
   const kartlar = await malzemeOzetleri(db, [...new Set([...ihtiyaclar.values()].flatMap((l) => l.map((x) => x.malzemeNo)))]);
   const adimlar = await emirlerinAdimIstasyonlari(db, ids);
   const teslimler = await sorgular.emirlerinTeslimAlinani(db, okunan);
-  const sarflar = await emirlereVerilen(db, okunan);
+  // 5028: istasyondan çekilen de verilendir; ağaçta paylaştırılmış gelir, burada yeniden dağıtılmaz.
+  const cekilenler = new Map((await ihtiyacaVerilen(db, okunan)).map((v) => [`${String(v.emirId)}|${String(v.malzemeId)}`, v]));
   const istekler = (await sorgular.emirIstekleri(db, okunan)).filter((i) => ACIK_ISTEK.includes(i.durum));
   const yoldaki = new Map((await sorgular.yoldaTeslimleri(db, istekler.map((i) => i.istekId))).map((t) => [t.istekId, t]));
   const fisler = new Map((await sorgular.emirlerinSonRezerveFisi(db, ids)).map((f) => [f.emirId, f.belgeNo]));
@@ -61,12 +62,15 @@ async function malzemeAdimiOku(db: Db, emirler: readonly AcikEmirKimligi[], teda
     const y = yoldaki.get(i.istekId);
     return { no: y?.no ?? null, yolda: binde(y?.yolda ?? '0'), kalan: y === undefined ? binde(i.miktar) : istegeKalan(i.miktar, y) };
   };
-  const verileni = (emirId: number, malzemeId: number): bigint =>
-    emreVerilen(...([teslimler, sarflar] as const).map((l) => binde(l.find((t) => t.emirId === emirId && t.malzemeId === malzemeId)?.miktar ?? '0')) as [bigint, bigint]);
+  const teslimi = (emirId: number, malzemeId: number): bigint => binde(teslimler.find((t) => t.emirId === emirId && t.malzemeId === malzemeId)?.miktar ?? '0');
+  const cekileni = (emirId: number, malzemeId: number): { miktar: bigint; gercek: bigint } => {
+    const v = cekilenler.get(`${String(emirId)}|${String(malzemeId)}`);
+    return { miktar: binde(v?.miktar ?? '0'), gercek: binde(v?.miktar ?? '0') - binde(v?.kapanan ?? '0') };
+  };
   const istenen = (emirId: number, malzemeId: number): bigint =>
     istekler.filter((i) => i.uretimEmriId === emirId && i.malzemeId === malzemeId).reduce((t, i) => { const m = acikMiktar(i); return t + m.yolda + m.kalan; }, 0n);
   const aileler = new Map([...new Set(ilkler.flatMap((x) => [...x.ilk.ihtiyac.keys()]))].map((m) => {
-    const uyeler = aile.map((x) => ({ ...x, ihtiyac: malzemeAdimlari(hamIhtiyaclar.get(x.id) ?? [], (n) => n === m).reduce((t, a) => t + a.ihtiyac.get(m)!, 0n), verilen: verileni(x.id, m) }));
+    const uyeler = aile.map((x) => ({ ...x, ihtiyac: malzemeAdimlari(hamIhtiyaclar.get(x.id) ?? [], (n) => n === m).reduce((t, a) => t + a.ihtiyac.get(m)!, 0n), verilen: teslimi(x.id, m), cekilen: cekileni(x.id, m).gercek }));
     return [m, { verilen: bolunenVerilenler(uyeler), istenen: bolunenVerilenler(uyeler.map((x) => ({ ...x, verilen: x.verilen + istenen(x.id, m) }))) }] as const;
   }));
   const gereken = [...new Set(ilkler.flatMap((x) => [...x.ilk.ihtiyac.keys()]))];
@@ -79,15 +83,18 @@ async function malzemeAdimiOku(db: Db, emirler: readonly AcikEmirKimligi[], teda
       const rezerve = rezerveler.filter((r) => r.uretimEmriId === e.id && r.malzemeId === malzemeId).reduce((a, r) => a + binde(r.miktar), 0n);
       const k = kartlar.get(malzemeId);
       const a = aileler.get(malzemeId);
-      const toplam = a?.verilen.get(e.id) ?? verileni(e.id, malzemeId);
+      const teslim = a?.verilen.get(e.id) ?? teslimi(e.id, malzemeId);
+      const cekilen = cekileni(e.id, malzemeId);
+      const toplam = emreVerilen(teslim, cekilen.miktar);
       const verilen = adimaVerilen(toplam, tum, ilk.opNo, malzemeId);
-      const ustteIstenen = (a?.istenen.get(e.id) ?? 0n) - toplam - istenen(e.id, malzemeId);
+      const kapanan = tum.find((t) => t.ihtiyac.has(malzemeId))?.opNo === ilk.opNo ? toplam - emreVerilen(teslim, cekilen.gercek) : 0n;
+      const ustteIstenen = (a?.istenen.get(e.id) ?? 0n) - teslim - istenen(e.id, malzemeId);
       const siparis = tedarikler.find((t) => t.uretimEmriId === e.id && t.malzemeNo === malzemeId && t.asama === 'siparis');
       const engel = malzemeEngeli({
         serbest: serbestler.get(malzemeId) ?? 0n, karantinada: karantinalar.get(malzemeId) ?? 0n, birim: k?.birim ?? null,
         siparis: siparis === undefined ? null : { no: siparis.siparisNo, termin: siparis.termin },
       });
-      return { malzemeId, ad: k?.ad ?? k?.kod ?? null, birim: k?.birim ?? null, ihtiyac, verilen, rezerve, ustteIstenen: ustteIstenen > 0n ? ustteIstenen : 0n, engel };
+      return { malzemeId, ad: k?.ad ?? k?.kod ?? null, birim: k?.birim ?? null, ihtiyac, verilen, kapanan, rezerve, ustteIstenen: ustteIstenen > 0n ? ustteIstenen : 0n, engel };
     });
     const acik = istekler.filter((i) => i.uretimEmriId === e.id && ilk.ihtiyac.has(i.malzemeId) && istegiAdiminMi(i, tum, ilk.opNo)).map((i): AcikIstek => {
       const y = acikMiktar(i);
