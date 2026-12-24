@@ -117,7 +117,7 @@ describe('4421, 4436: Onaylar tablosu', () => {
     };
     expect(ac(false)).toEqual([true, false]);
     expect(screen.getByRole('note').textContent).toBe('Bütçe aşımı: Genel Müdür onaylar.');
-    expect(ozetOku()['Bütçe']).toMatch(/Bakım, Üretim maliyeti \(2030\).*100,00.*kalan.*40,00.*bu alım.*100,00/);
+    expect(ozetOku()['Bütçe']).toMatch(/Bakım, Üretim maliyeti \(2030\).*100,00 TL.*kalan.*40,00 TL.*bu alım.*100,00 TL/);
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     expect(tablo().getByText('Bütçe aşımı')).toBeTruthy();
