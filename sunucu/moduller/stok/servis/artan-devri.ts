@@ -1,15 +1,15 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { ArtanHedefleriCevabi, ArtanParcalarCevabi, ArtanVerCevabi, ArtanVerKomutu } from '#paylasilan/sozlesme/stok.ts';
-import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  acikEmirKimlikleri, adimliEmirAyrintisi, emirlerinBaskiRevizyonlari, emirlerinParcaRevizyonlari, lotBirlesmesiIcinEmirleriKilitle, uretimEmriOzeti, uretimEmriOzetleri, ustleriyleStoktanOnceKilitle,
+  acikEmirKimlikleri, adimliEmirAyrintisi, lotBirlesmesiIcinEmirleriKilitle, uretimEmriOzeti, uretimEmriOzetleri, ustleriyleStoktanOnceKilitle,
 } from '../../uretim-emirleri/disari.ts';
-import { artanDevirEngeli, artanYeriEngeli, CIZIMSIZ, devirdeAyrilacak, type DevirIsi } from '../artan-kurallar.ts';
+import { artanDevirEngeli, devirdeAyrilacak } from '../artan-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { artanIstekleriniUzlastir, devirIsleri, satirEngeli } from './artan-istegi.ts';
 import { artanSatirlari } from './artan-kapisi.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { paylaraBol } from './kol-emri.ts';
@@ -38,19 +38,6 @@ export async function artanParcalar(db: Db): Promise<ArtanParcalarCevabi> {
       eskiEmirNo: emirNoDe(nolar, d.eskiEmirId), yeniEmirNo: emirNoDe(nolar, d.yeniEmirId), kisiAd: kisiler.get(d.kisiId) ?? null, zaman: d.zaman,
     })),
   };
-}
-// İşin kendi adına açılmış numarasız kartı başka işe geçemez: lot bağlama yalnız numaralı lotu taşır.
-export const satirEngeli = (x: { konumTuru: string; partiEmriId: number | null; uretimLotuId: number | null }): string | null =>
-  artanYeriEngeli(x.konumTuru) ?? (x.partiEmriId !== null && x.uretimLotuId === null ? 'Parça, eski işin numarasız malzeme kartında; başka işe verilemez.' : null);
-
-async function devirIsleri(db: Db, emirler: readonly number[]): Promise<Map<number, DevirIsi>> {
-  const ozetler = await uretimEmriOzetleri(db, emirler);
-  const secilen = await emirlerinParcaRevizyonlari(db, emirler);
-  const baskidaki = await emirlerinBaskiRevizyonlari(db, emirler);
-  return new Map([...ozetler].map(([id, e]) => [id, {
-    emirNo: e.emirNo, acik: (ACIK_EMIR_DURUMLARI as readonly string[]).includes(e.durum), ustKayit: e.ustKayit, malzemeNo: e.malzemeNo, rotaRevizyonuId: e.kaynakRotaRevizyonId,
-    revizyon: secilen.get(id)?.kod ?? (secilen.get(id) == null && baskidaki.get(id) == null ? CIZIMSIZ : null),
-  }]));
 }
 export async function artanHedefleri(db: Db, eskiEmirId: number): Promise<ArtanHedefleriCevabi> {
   const eski = (await uretimEmriOzetleri(db, [eskiEmirId])).get(eskiEmirId);
@@ -118,6 +105,7 @@ export async function artaniVer(db: Db, kisiId: number, g: ArtanVerKomutu): Prom
       await sorgular.rezerveKaydiYaz(db, { ...r, tur: 'ayir', neden: `${eski.emirNo} işinden artan parça`, kisiId });
     }
     await ilerleyinceEksiyiKapat(db, kisiId, uretimEmriId, yer.malzemeId);
+    await artanIstekleriniUzlastir(db, [yer.malzemeId], uretimEmriId);
     return { devirId, eksiKalan: (await emrinStatuPayi(db, yer.malzemeId, yer.statuId, uretimEmriId)).eksi > 0n };
   });
 }

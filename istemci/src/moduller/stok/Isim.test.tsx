@@ -161,6 +161,17 @@ describe('4868 İşim ekranı', () => {
     ]);
   });
 
+  it('artan parça Planlamaya bir kez bildirilir; kutu açmaz, bildirilince düğme gider (4985)', async () => {
+    const artan = (bildirildi: string | null) => [is([m({ tasinan: true, artan: { miktar: '3.000', statuId: 1, bildirildi } })])];
+    isler = artan(null);
+    const i = await kur({ 'POST /stok/artan-parcalar/onay-iste': () => { isler = artan('2026-12-24T09:00:00Z'); return json(200, { isler }); } });
+    bas('Planlamaya bildir: Örnek çubuk, 3 adet', 'Malzeme');
+    await screen.findByText('Planlamaya bildirildi.');
+    await screen.findByText('Bitmiş işten arttı; onaylanınca bu işe geçer');
+    expect(screen.queryByRole('button', { name: /Planlamaya bildir/u })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Kontrol et' })).toBeNull();
+    expect(yazilan(i)).toEqual([['/stok/artan-parcalar/onay-iste', { istasyonId: 3, uretimEmriId: 1, opNo: 20, malzemeId: 7 }]]);
+  });
   it('önceki istasyonda olandan fazlası çekilemez', async () => {
     isler = [is([m({ tasinan: true })])]; gelecek = [ONCEKI];
     const i = await kur();

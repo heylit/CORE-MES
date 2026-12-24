@@ -62,3 +62,18 @@ export const artanDevriBul = (db: Db, id: number): Promise<DevirHam | null> => d
 // Geri alınmamış devirler, en yenisi önce.
 export const sonArtanDevirleri = (db: Db, adet: number): Promise<DevirHam[]> => db.sorgu(
   `${DEVIR_SECIMI} WHERE v.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_artan_devri g WHERE g.geri_alinan_id = v.id) ORDER BY v.id DESC LIMIT $1`, [adet]);
+
+// Onay isteği iş, malzeme ve operasyon başına bir kez açıktır; açık olan varsa null döner.
+export interface ArtanIstegiHam { id: number; uretimEmriId: number; malzemeId: number; statuId: number; zaman: string }
+export const artanIstegiAc = async (db: Db, x: { uretimEmriId: number; malzemeId: number; statuId: number; kisiId: number }): Promise<number | null> =>
+  (await db.tek<{ id: number }>(
+    `INSERT INTO stok_artan_istegi (uretim_emri_id, malzeme_id, statu_id, kisi_id) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (uretim_emri_id, malzeme_id, statu_id) WHERE kapandi IS NULL DO NOTHING RETURNING id`, [x.uretimEmriId, x.malzemeId, x.statuId, x.kisiId]))?.id ?? null;
+const ISTEK_SECIMI = `SELECT id, uretim_emri_id AS "uretimEmriId", malzeme_id AS "malzemeId", statu_id AS "statuId", ${zamanMetni('zaman')} AS zaman FROM stok_artan_istegi WHERE kapandi IS NULL`;
+export const emirlerinAcikArtanIstekleri = (db: Db, emirler: readonly number[]): Promise<ArtanIstegiHam[]> =>
+  db.sorgu(`${ISTEK_SECIMI} AND uretim_emri_id = ANY($1::int[]) ORDER BY id`, [[...emirler]]);
+export const malzemelerinAcikArtanIstekleri = (db: Db, malzemeler: readonly number[]): Promise<ArtanIstegiHam[]> =>
+  db.sorgu(`${ISTEK_SECIMI} AND malzeme_id = ANY($1::int[]) ORDER BY id`, [[...malzemeler]]);
+export const artanIstegiKapat = async (db: Db, idler: readonly number[]): Promise<void> => {
+  await db.sorgu('UPDATE stok_artan_istegi SET kapandi = now() WHERE id = ANY($1::int[]) AND kapandi IS NULL', [[...idler]]);
+};

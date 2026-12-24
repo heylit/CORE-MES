@@ -23,6 +23,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   'satin-alma.emir-iptal',
   // 4761: yazılamayan sayımın nedenini gidermek iş görevidir, onay değil; sayım yazılınca kapanır.
   'smartes.sayim-yazilamadi',
+  // 4985: bitmiş işten artan parça isteği bir kayda onay beklemez; Planlama parçayı Sahipsiz statülü listesinden verir ya da vermez.
+  'stok.artan-onayi-istendi',
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).
