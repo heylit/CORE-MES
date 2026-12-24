@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
 import { adimAdi, adimCarpani, adimDali, adimSuresi, dalBilgileri, fasonMu, sirali, sureSayisi, type Adim, type Dugum } from './kurallar.ts';
-import { renkSinifi, type RotaEkrani } from './ortak.tsx';
+import { renkSinifi, tercihOku, tercihYaz, type RotaEkrani } from './ortak.tsx';
 import { ANA_HAT, hatSeritleri, zamanCizelgesi, type SureGirdisi, type ZamanCizelgesi } from './yatayHat.ts';
 
 // 3248-2: hatta açılan yarı mamul akışı süre şeridinde kendi satırıdır; tükettiği adımın başlangıcından sonra hazır oluyorsa onu bekletir.
@@ -30,9 +30,11 @@ const seritAdi = (s: string, carpan: number | null, bagimsiz: boolean) => (s ===
   : `Dal ${s}${bagimsiz ? ' (bağımsız)' : ''}${carpan !== null && carpan > 1 ? ` ×${String(carpan)}` : ''}`);
 
 // 3248: süre şeridi. Her şerit ana hattın ya da bir dalın adımlarını zamana göre dizer; çakışan adım alt satıra iner (çubuklar tam boy kalır).
+// 4878: açılışta tek satır özettir; çizim dokununca açılır ve bu tarayıcıda açık kalır.
 // Konum ve genişlik ölçüdür, bütün rotanın bitişine oranla yüzde olarak çizimde yazılır.
 export function SureSeridi({ r, d, z, miktar, ymler = [] }: { r: RotaEkrani; d: Dugum; z: ZamanCizelgesi; miktar: number; ymler?: readonly YmSatiri[] }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [acik, setAcik] = useState(() => tercihOku('sure-seridi', '') === '1');
   const liste = sirali(r.duzen.adimlar(d.id));
   const seritler = hatSeritleri(liste);
   const sure = sureGirdisi(r, d);
@@ -47,6 +49,7 @@ export function SureSeridi({ r, d, z, miktar, ymler = [] }: { r: RotaEkrani; d: 
   });
   const fasonGun = liste.filter((a) => fasonMu(a) && z.zaman.get(a.id)?.kritik === true).reduce((t, a) => t + (a.terminGun ?? 0), 0);
   const sureYok = liste.filter((a) => z.zaman.get(a.id)?.sureYok === true).length;
+  const toplamDk = liste.reduce((t, a) => t + (z.zaman.get(a.id)?.fason ? 0 : sure(a).dk ?? 0), 0);
   const kritikDal = seritler.find((s) => s !== ANA_HAT && liste.some((a) => adimDali(a) === s && z.zaman.get(a.id)?.kritik === true));
   const bagimsizDallar = new Set(dalBilgileri(liste).filter((b) => b.bagimsiz).map((b) => b.dal));
   // Yarı mamul akışı sıfırdan başlar (kendi emri); şeridin ölçeği en geç biteni kapsar.
@@ -69,22 +72,25 @@ export function SureSeridi({ r, d, z, miktar, ymler = [] }: { r: RotaEkrani; d: 
   return (
     <section className="tc-rr1-ss" aria-label="Süre şeridi" ref={ref}>
       <div className="tc-rr1-ss-bas">
-        <span className="tc-rr1-ss-baslik"><Simge ad="clock" boyut="k" /> Süre şeridi</span>
+        <button type="button" className="tc-rr1-ss-baslik" aria-expanded={acik} title={acik ? 'Şeridi kapat' : 'Adımları zaman çizgisinde göster'}
+          onClick={() => { setAcik(!acik); tercihYaz('sure-seridi', acik ? '' : '1'); }}>
+          <Simge ad="chev-right" boyut="k" /><Simge ad="clock" boyut="k" /> Süre şeridi
+        </button>
         <span className="tc-rr1-ss-ozet">
-          {sayi(miktar)} adet · kritik yol <b>{saat(z.kritikDk)} sa</b>
+          {sayi(miktar)} adet · toplam <b>{saat(toplamDk)} sa</b> · kritik yol <b>{saat(z.kritikDk)} sa</b>
           {fasonGun > 0 && <> + fason <b>{String(fasonGun)} gün</b></>}
           {kritikDal !== undefined ? ` · Dal ${kritikDal} birleşmeyi bekletiyor` : seritler.length > 1 ? ' · dallar ana hattı bekletmiyor' : ''}
           {sureYok > 0 && ` · ${String(sureYok)} adımın süresi yok`}
           {ym.filter((y) => y.bekletir > 0).map((y) => ` · ${y.kod} (yarı mamul) ${adimAdi(y.hedef)} adımını ${saat(y.bekletir)} sa bekletiyor`).join('')}
         </span>
-        <span className="tc-rr1-ss-lejant" aria-hidden="true">
+        {acik && <span className="tc-rr1-ss-lejant" aria-hidden="true">
           <span><i className="tc-rr1-ss-lj tc-rr1-ss-lj-hz" />hazırlık</span>
           <span><i className="tc-rr1-ss-lj tc-rr1-ss-lj-kr" />kritik yol</span>
           <span><i className="tc-rr1-ss-lj tc-rr1-ss-lj-fs" />fason (gün, ölçek dışı)</span>
           <span>renk: istasyon</span>
-        </span>
+        </span>}
       </div>
-      <div className="tc-rr1-ss-izler">
+      {acik && <div className="tc-rr1-ss-izler">
         {ym.map((y) => [
           <span key={`ya${y.dugum.nid}`} className="tc-rr1-ss-ad">{y.kod} (YM)</span>,
           <div key={`yi${y.dugum.nid}`} className="tc-rr1-ss-iz" data-satir={String(y.c.altSatir.get(ANA_HAT) ?? 1)} role="group" aria-label={`${y.kod} yarı mamul akışı`}>
@@ -135,8 +141,8 @@ export function SureSeridi({ r, d, z, miktar, ymler = [] }: { r: RotaEkrani; d: 
             </div>,
           ];
         })}
-      </div>
-      {kisalar.length > 0 && (
+      </div>}
+      {acik && kisalar.length > 0 && (
         <div className="tc-rr1-ss-liste" aria-label="Kısa adımların süresi">
           {kisalar.map((k) => <span key={k.id}><b>{k.kod}</b> {k.metin}</span>)}
         </div>

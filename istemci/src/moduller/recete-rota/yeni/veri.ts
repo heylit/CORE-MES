@@ -82,7 +82,7 @@ export function useRrVerisi(etkin = true) {
 export interface KomutSonucu { sonuc: unknown; durum: RrDurumu | null }
 
 // Komut köprünün sırasıyla gider; sonrasında köprünün okuduğu durum önbelleğe yazılır. Durum okunamadıysa veri yeniden istenir.
-// Eski sürümde (başkası değiştirdi) veri yeniden okunur; hata çağırana döner, ileti ekranın işidir.
+// Eski sürümde ya da çakışmada (başkası değiştirdi, onaya gönderdi, taslak açtı) veri yeniden okunur; hata çağırana döner, ileti ekranın işidir.
 export function useRrKomutu() {
   const { kopru } = useRrBaglami();
   const istemci = useQueryClient();
@@ -102,7 +102,7 @@ export function useRrKomutu() {
       return { sonuc: c.sonuc, durum: c.durum };
     },
     onError: (h) => {
-      if (h instanceof RrHatasi && h.eskiSurum) void istemci.invalidateQueries({ queryKey: anahtarlar.veri });
+      if (h instanceof RrHatasi && (h.eskiSurum || h.durum === 409)) void istemci.invalidateQueries({ queryKey: anahtarlar.veri });
     },
   });
 }

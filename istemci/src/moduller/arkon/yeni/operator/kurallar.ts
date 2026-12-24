@@ -50,7 +50,7 @@ export const sekmeKarari = (onceki: { bos: boolean } | null): SekmeKarari => (on
 
 export const geriAlmaAni = (r: Result): number | null => (typeof r['geriAlma'] === 'number' ? r['geriAlma'] : null);
 export const sonucAlanlari = (r: Result) => ({
-  state: r.state || 'queued', good: r.good || 0, scrap: r.scrap || 0, meas: r.meas || {}, pins: r.pins || [], baseGood: r.baseGood ?? 0,
+  state: r.state || 'queued', good: r.good || 0, scrap: r.scrap || 0, meas: r.meas || {}, olcuIzleri: r.olcuIzleri || {}, pins: r.pins || [], baseGood: r.baseGood ?? 0,
   acks: r.acks || {}, toolsAt: r.toolsAt || {}, sr: r.sr || {}, kart: (r['kart'] as number | null | undefined) ?? null,
   geriAlma: geriAlmaAni(r),
 });
@@ -757,7 +757,7 @@ export function hataliUstSiniri(o: Pick<Is, 'target' | 'good'>, hedefteHatali: n
 // Sonuç belgesi (saveResult): işin tabletteki son durumu paket başına yazılır.
 export const sonucBelgesi = (x: Is): Result & { kart: number | null } => ({
   id: x.pkg!.id, no: x.no, rev: x.pkg!.rev, version: x.pkg!.version, state: x.state, good: x.good, scrap: x.scrap, baseGood: x.baseGood ?? 0,
-  meas: x.meas || {}, pins: x.pins || [], acks: x.acks || {}, toolsAt: x.toolsAt || {}, sr: x.sr || {}, kart: x.kart ?? null, at: Date.now(),
+  meas: x.meas || {}, olcuIzleri: x.olcuIzleri || {}, pins: x.pins || [], acks: x.acks || {}, toolsAt: x.toolsAt || {}, sr: x.sr || {}, kart: x.kart ?? null, at: Date.now(),
 });
 
 // Toplu ve tek sayımda dokunulmayan iyi parça oranı (DoneOv).
@@ -812,11 +812,11 @@ export const yuzde = yuzdeMetni;
 // 1190: TMI işinde Hatalı girişi hurda sayımına yazılmaz (1188), bu yüzden hatalı adedi ayrı gelir; TMI dışı işte alan yoktur.
 export interface VardiyaOzetGirdisi {
   kisi: string; istasyon: string; cevrim: number; olcumUygun: number; olcumRed: number;
-  cagriSureleri: readonly number[]; cagriAcik: boolean; nedenAdi: (kod: string) => string; hatali?: number;
+  cagriSureleri: readonly number[]; cagriAcik: boolean; nedenAdi: (kod: string) => string; hatali?: number | null;
 }
 export interface VardiyaOzeti {
   title: string; machine: string; good: number; scrap: number; best: number | string; std: number | string; mOk: number; mNok: number;
-  stopMin: number; stops: number; topReason: string | null; calls: number; callAvg: string; goal: number; headline: string; hatali?: number;
+  stopMin: number; stops: number; topReason: string | null; calls: number; callAvg: string; goal: number; headline: string; hatali?: number | null;
 }
 export function vardiyaOzeti(c: VardiyaHesabi, g: VardiyaOzetGirdisi): VardiyaOzeti {
   const good = c.good;
@@ -975,10 +975,40 @@ export const rozetYazisi = (n: number): string => (n > 99 ? '99+' : String(n));
 // 4637 (08:28Z kararı): vardiya hedefi yeni alan değildir; terminal iş başlayınca kalan vardiyadan ve çevrimden hesaplar. Hesap Üretim >
 // Günlük hedef ile aynı ortak işlevdir (paylasilan/uretim-hedefi.ts); çevrim dönüşümü yalnız cevrimSuresiSn'de. Paketin cycle'ı parça
 // başına saniyedir (birim süre x 60); çok gözlü bağlama pakette yoktur, çevrimde 1 parça sayılır. Başlamamış, boş ya da işlenecek parçası olmayan işte hedef yoktur.
+// Sunucuda adımı olmayan işte (bölünmüş işin parçası, emir paketi, yerel iş) ve başlatması daha kuyrukta olanda baş terminalin durum ve
+// sayım kaydından çıkar: iş vardiyadan önce başladıysa vardiya başı, değilse vardiyadaki ilk başlama.
+interface KayitliIs { at: number; orderNo?: string | null; pkgId?: string | null }
+export function vardiyaBasiKayittan(
+  k: { ev: readonly (KayitliIs & { state: string })[]; cn: readonly (KayitliIs & { kind: string; delta: number })[] },
+  is: { no: string; pkgId: string | null; good: number }, vardiyaBasi: number,
+): { at: number; good: number } | null {
+  const bunun = (r: KayitliIs) => r.orderNo === is.no && (r.pkgId ?? null) === is.pkgId;
+  const ilk = k.ev.reduce<number | null>((a, e) => (bunun(e) && isBasladiMi(e.state) && (a === null || e.at < a) ? e.at : a), null);
+  if (ilk === null) return null;
+  const at = Math.max(vardiyaBasi, ilk);
+  return { at, good: is.good - k.cn.reduce((a, c) => (bunun(c) && c.kind === 'good' && c.at >= at ? a + c.delta : a), 0) };
+}
+export const sunucuIsEmriId = (pkg: { id: string } | null | undefined): number | null => {
+  const m = /^tmi-ie-(\d+)$/.exec(pkg?.id ?? '');
+  return m ? Number(m[1]) : null;
+};
+
+// Devir notu istasyonundur; istasyonsuz eski not süresi dolana kadar her terminalde, yeri bilinmediği söylenerek görünür.
+export interface DevirNotu { note: string; by: string; at: number }
+export const devirNotuAnahtari = (istasyon: string): string => `handover:${istasyon}`;
+export const ESKI_DEVIR_NOTU = 'handover';
+export const DEVIR_NOTU_OMRU_MS = 12 * 3600e3;
+export function gosterilecekDevir(kendi: DevirNotu | null | undefined, eski: DevirNotu | null | undefined, simdi: number): (DevirNotu & { yersiz: boolean }) | null {
+  const taze = (n: DevirNotu | null | undefined): n is DevirNotu => !!n && simdi - n.at < DEVIR_NOTU_OMRU_MS;
+  if (taze(kendi)) return { ...kendi, yersiz: false };
+  return taze(eski) ? { ...eski, yersiz: true } : null;
+}
+export const devirBasligi = (n: { yersiz: boolean }): string => `Önceki vardiyadan not${n.yersiz ? ' (istasyonu bilinmiyor)' : ''}`;
+
 export interface VardiyaHedefiGirdisi {
   vardiya: Pick<AnlikVardiya, 's' | 'e' | 'breaks' | 'tanimsiz' | 'name'>;
   is: Pick<Is, 'state' | 'cycle' | 'target' | 'good' | 'empty'> & { pkg?: Is['pkg'] | undefined; setup?: number | null };
-  // Bu işin bu vardiyada başladığı an ve o andaki iyi sayı (yerelde saklanır); bilinmiyorsa null: şimdi sayılır.
+  // Bu işin bu vardiyada başladığı an ve o andaki iyi sayı; kayıttan okunur, bilinmiyorsa null: hedef yazılmaz.
   baslangic: { at: number; good: number } | null;
   an: number;
 }
@@ -986,6 +1016,8 @@ export function vardiyaHedefi(g: VardiyaHedefiGirdisi): UretimHedefi | null {
   if (g.is.empty || !isBasladiMi(g.is.state) || hedefiSifirMi(g.is)) return null;
   const v = g.vardiya;
   const pencereler = v.tanimsiz || v.name === '—' ? [] : [{ baslangic: v.s, bitis: v.e }];
+  // Hesaplanabilecek hedefin başı bilinmiyorsa satır yoktur; hesaplanamayanın nedeni (vardiya dışı, çevrim yok) yazılır.
+  if (g.baslangic === null && pencereler.length > 0 && g.is.cycle > 0) return null;
   const basAn = g.baslangic === null ? g.an : Math.max(v.s, g.baslangic.at);
   const yapilan = g.baslangic === null ? 0 : Math.max(0, g.is.good - g.baslangic.good);
   const hazirlikta = g.is.state === 'setup';

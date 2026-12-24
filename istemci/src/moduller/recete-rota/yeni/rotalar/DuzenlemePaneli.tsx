@@ -5,18 +5,18 @@ import { Dugme, IsaretKutusu, Menu, Simge, useBildirim, type MenuOgesi } from '.
 import { miktar as miktarMetni, sayi, YOK } from '../bicim.ts';
 import {
   operasyonKodu, adimYeriBasligi, adimYeriYaz, girisVarsayilani,
-  seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSil, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
+  seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
   adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalYaz, kollariBirlestir, serbestDal, fasonaCevir, fasonMu,
   girenTekrarIletisi, girenTekrari, hazirlikBolumu, hazirlikYaz, istasyonYaz, kartBasligi, katalogaDon, katalogdanFarkli, kucuk, malzemeMaliyetiSonucu, operasyonYaz, rotaEksikleri,
   beklemeYaz, birimliSure, ikiKezKontrolUyarisi, disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
-  type Adim, type Malzeme,
+  type Adim, type Malzeme, type EksikAlani,
 } from './kurallar.ts';
 import { AdimSartnameleri } from './AdimSartnameleri.tsx';
 import { AdimEkipmani, useAdimEkipmanSayisi } from './AdimEkipmani.tsx';
 import { AdimTalimati } from './AdimTalimati.tsx';
 import { IlkParcaSatiri, ilkParcaOzeti, useAqlKurali, useIlkParcaDurumu } from './IlkParcaKaynagi.tsx';
 import { HamOnerisi } from './HamOnerisi.tsx';
-import { AdimSekmeleri, BAG_ADI, Bolme, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, SureAlani, type RotaEkrani, type Secim, SURE_EN_COK, useAdimSekmesi } from './ortak.tsx';
+import { AdimSekmeleri, BAG_ADI, Bolme, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, SureAlani, type RotaEkrani, type Secim, SURE_EN_COK, TERMIN_EN_COK_GUN, useAdimSekmesi, type KatAnahtari } from './ortak.tsx';
 import { useRevizyonSartnameleri, useTalimatlar } from '../sartnameler/veri.ts';
 import { HizliEkle, MalzemeListesi } from './MalzemeSecici.tsx';
 import { AdimCiktisi } from './AdimCiktisi.tsx';
@@ -30,6 +30,13 @@ const MALZEME_GIT_NOT = 'Listede olmayan malzeme Malzeme Kataloğu\'nda açılı
 const sahipEtiketi = (sahip: { code: string; type: string }, ek = ''): string | undefined => {
   const kod = sahip.type === 'mamul' ? '' : sahip.code;
   return [kod, ek.trim()].filter((x) => x !== '').join(' / ') || undefined;
+};
+
+// Eksiğin düzeltildiği bölüm ve alan.
+const ALAN_YERI: Readonly<Record<EksikAlani, readonly [KatAnahtari, string | null]>> = {
+  giren: ['mz', 'input[aria-label="Giren malzeme"]'], dal: ['ak', 'select[aria-label="Bu adımın dalı"]'], ayar: ['op', 'input[aria-label="Ayar / parti"]'],
+  sure: ['op', 'input[aria-label^="İşlem / "]'], istasyon: ['op', 'select[aria-label="İstasyon"]'], firma: ['op', 'select[aria-label="Fason firma"]'],
+  termin: ['op', 'input[aria-label="Termin (gün)"]'], talimat: ['bg', null],
 };
 
 function Baslik({ baslik, etiket, ek, kapat }: { baslik: string; etiket?: string; ek?: ReactNode; kapat: () => void }) {
@@ -161,7 +168,7 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
             secenekler={[...(bilinmeyen ? [{ deger: a.fasonId ?? '', baslik: `Fason firma #${a.fasonId ?? ''} (listede yok)` }] : []),
               ...firmalar.map((f) => ({ deger: f.id, baslik: `${f.code ? `${f.code} ` : ''}${f.name}` }))]}
             yaz={(v) => { yaz((x) => fasonaCevir(x, v || null, op, true), v ? 'Fason firma seçildi' : 'Fason firma kaldırıldı'); }} />
-          <SayiAlani etiket="Termin (gün)" deger={a.terminGun} kapali={!duzen} yerTutucu="gün"
+          <SayiAlani etiket="Termin (gün)" enCok={TERMIN_EN_COK_GUN} deger={a.terminGun} kapali={!duzen} yerTutucu="gün"
             yaz={(v) => { yaz((x) => ({ ...x, terminGun: v === null || v <= 0 ? null : Math.round(v) }), 'Termin değişti'); }} />
           <SecimAlani etiket="Dönüşte kontrol" deger={donus} kapali={!duzen}
             secenekler={DONUS_KONTROLLERI.map((d) => ({ deger: d, baslik: DONUS_KONTROLU_ADLARI[d] }))}
@@ -197,7 +204,7 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
       )}
       {disKontrol && (
         <div className="tc-rr1-ig">
-          <SayiAlani etiket="Bekleme (gün)" deger={a.terminGun} kapali={!duzen} yerTutucu="gün"
+          <SayiAlani etiket="Bekleme (gün)" enCok={TERMIN_EN_COK_GUN} deger={a.terminGun} kapali={!duzen} yerTutucu="gün"
             yaz={(v) => { yaz((x) => ({ ...x, terminGun: v === null || v <= 0 ? null : Math.round(v) }), 'Bekleme değişti'); }} />
           <p className="tc-rr1-ipucu tc-rr1-genis">
             Kontrol atölye dışında ya da tedarikçide yapılır: istasyon, makine ve süre girilmez. Plan bu adımı gün beklemesi sayar; boşsa
@@ -241,6 +248,23 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
     if (serit && typeof serit.scrollIntoView === 'function') { serit.scrollIntoView({ block: 'start' }); return; }
     el.scrollIntoView({ block: k.height < window.innerHeight ? 'end' : 'start' });
   }, [hatli]);
+  const istek = r.alanIstegi !== null && r.alanIstegi.adimId === a?.id ? r.alanIstegi.alan : null;
+  const sekmeSec = sekme.sec;
+  const gidildi = r.alanaGidildi;
+  useEffect(() => {
+    if (istek === null) return;
+    const [kat, secici] = ALAN_YERI[istek];
+    sekmeSec(kat);
+    gidildi();
+    // Bölüm bir sonraki çizimde açılır; alan yoksa ya da kapalıysa (yetki yok) imleç bölümün başlığındadır.
+    window.requestAnimationFrame(() => {
+      const panel = document.getElementById('tc-rr1-duzen');
+      const alan = secici === null ? null : panel?.querySelector<HTMLElement>(secici);
+      const hedef = alan && !(alan as HTMLInputElement).disabled ? alan : document.getElementById(`tc-rr1-sekme-${kat}`);
+      hedef?.focus();
+      hedef?.scrollIntoView?.({ block: 'center' });
+    });
+  }, [istek, sekmeSec, gidildi]);
   if (!a || !sahip) return <BosPanel r={r} />;
   const kDegisti = kDegisenAdim === a.id;
   const kDegistiYaz = (v: boolean) => { kDegisenAdimYaz(v ? a.id : null); };
@@ -374,7 +398,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
               ] satisfies MenuOgesi[]),
               { anahtar: 'ekle', baslik: 'Sonrasına adım', simge: 'plus', sec: () => { r.sec({ tur: 'adimEkle', urunId: s.urunId, sonraId: a.id }); r.paletAc(); } },
               { anahtar: 'sil', baslik: 'Adımı sil', simge: 'trash', ton: 'tehlike',
-                sec: () => { if (dz.degistir(s.urunId, (l) => adimSil(l, a.id), `OP ${String(statuNo(a))} silindi`)) r.sec(null); } },
+                sec: () => { if (dz.adimiSil(s.urunId, a)) r.sec(null); } },
             ] satisfies MenuOgesi[]} />}
           </span>
         )} />
@@ -391,8 +415,8 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
             <SecimAlani etiket="İstasyon" deger={a.stationId ?? ''} kapali={!duzen} bos="Seç…"
               secenekler={istasyonlar.map((x) => ({ deger: x.id, baslik: `${x.code} ${x.name}` }))}
               yaz={(v) => { yaz((x) => istasyonYaz(x, v || null), 'İstasyon değişti'); }} />
-            <SureAlani key={`haz${a.id}`} etiket="Hazırlık / parti" dk={hb.hazirlik} kapali={!duzen} yaz={(v) => { yaz((x) => hazirlikYaz(x, { hazirlik: v }), 'Hazırlık süresi değişti'); }} />
-            <SureAlani key={`isl${a.id}`} etiket={`İşlem / ${birim || 'adet'}`} dk={a.proc} kapali={!duzen} yaz={(v) => { yaz((x) => sureYaz(x, 'proc', v), 'İşlem süresi değişti'); }} />
+            <SureAlani etiket="Hazırlık / parti" dk={hb.hazirlik} kapali={!duzen} yaz={(v) => { yaz((x) => hazirlikYaz(x, { hazirlik: v }), 'Hazırlık süresi değişti'); }} />
+            <SureAlani etiket={`İşlem / ${birim || 'adet'}`} dk={a.proc} kapali={!duzen} yaz={(v) => { yaz((x) => sureYaz(x, 'proc', v), 'İşlem süresi değişti'); }} />
           </>
         )}
       </div>
@@ -413,7 +437,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
           </span>
         )}
       </p>
-      {!duzen && r.yetki.rotaYaz && <p className="tc-rr1-ipucu">Bu revizyon salt gösteriliyor; değiştirmek için açık taslağı seç.</p>}
+      {!duzen && r.yetki.rotaYaz && <p className="tc-rr1-ipucu">{dz.kilitNedeni(s.urunId)}</p>}
       {eksik && <div className="tc-rr1-warnbox" role="alert">{eksik.metin}. Eksik rota onaya gönderilemez ve emri plana alınmaz.</div>}
       <AdimSekmeleri secili={sekme.sekme} sec={sekme.sec} sekmeler={[
         { k: 'op', baslik: fason ? 'Firma ve termin' : 'Ayrıntı', kisa: 'Ayrıntı', simge: 'gear', ozet: ozetOp, uyari: eksikSekmede('op'), icerik: (<>
@@ -471,7 +495,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
               )}
             </p>
             {aqlKurali && op?.group === 'KAL' && <small className="tc-rr1-ipucu" data-aql-bilgi>Numune başına sayılır (Kalite Merkezi AQL).</small>}
-            <details key={`fazla${a.id}`} className="tc-rr1-yer-ayrinti tc-rr1-fazla" open={dahaFazlaDolu}>
+            <details className="tc-rr1-yer-ayrinti tc-rr1-fazla" open={dahaFazlaDolu}>
               <summary>Daha fazla <small className="tc-rr1-ipucu">{dahaFazlaOzet}</small></summary>
               <div className="tc-rr1-ayr">
                 <SureAlani etiket={`Değişim / ${birim || 'adet'}`} dk={a.chg} kapali={!duzen} yaz={(v) => { yaz((x) => sureYaz(x, 'chg', v), 'Değişim süresi değişti'); }} />
@@ -934,7 +958,8 @@ export function DuzenlemePaneli({ r, acik, kapat: paneliKapat }: { r: RotaEkrani
     switch (s?.tur) {
       case undefined: return <BosPanel r={r} />;
       case 'urun': return <UrunPaneli r={r} s={s} kapat={kapat} />;
-      case 'adim': return <AdimDuzeni key={`${s.urunId}|${s.adimId}`} r={r} s={s} kapat={kapat} />;
+      // Kayıt adım kimliğini değiştirse de panel yeniden kurulmaz: yazılan yarım değer ve imleç kalır.
+      case 'adim': return <AdimDuzeni key={`${s.urunId}|${r.duzen.satirKimligi(s.urunId, s.adimId)}`} r={r} s={s} kapat={kapat} />;
       case 'giren': case 'yan': return <KalemPaneli r={r} s={s} kapat={kapat} />;
       case 'girenEkle': case 'yanEkle': return <SecmeliPanel r={r} s={s} kapat={kapat} />;
       case 'adimEkle': return <AdimEklePaneli r={r} s={s} kapat={kapat} />;

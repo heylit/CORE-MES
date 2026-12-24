@@ -5,6 +5,7 @@ import type { ScrapReason } from '../cekirdek/tipler.ts';
 import { TopluGiris } from './Parcalar.tsx';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { DurusPenceresi, HataliPenceresi, VardiyaPenceresi, hataliIstegi, hataliLotSecimi, type HataliGirdisi } from './Pencereler.tsx';
+import { yerel } from '../cekirdek/yerel.ts';
 import type { VardiyaOzeti } from './kurallar.ts';
 
 // 4166: HataliPenceresi son nedeni (lastScrap) yerel depodan önseçer; bir testin seçimi ötekine taşınmasın.
@@ -44,6 +45,10 @@ describe('Vardiya özeti', () => {
     expect(ikisi).toContain('%80.0');
     cleanup();
     expect(ac(ozet({ good: 5, hatali: 0 })).baseElement.textContent).toContain('0 hatalı');
+    cleanup();
+    // 4876: sayı sunucudan okunamadıysa sıfır ve oran uydurulmaz.
+    const okunmadi = ac(ozet({ good: 5, hatali: null })).baseElement.textContent ?? '';
+    expect(okunmadi).toContain('Kalite—— hatalı');
   });
 });
 
@@ -94,6 +99,55 @@ describe('Hatalı parça (1034)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.change(screen.getByLabelText('Hatalı adet'), { target: { value: '500' } });
     expect((screen.getByRole('button', { name: /Kaliteye ayır/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('4870: sayılmış parça seçilince sınır iyi sayısıdır ve istek sayıdan düşmeyi ister; seçim yokken sayılmamış sayılır', () => {
+    const giden: HataliGirdisi[] = [];
+    render(<HataliPenceresi nedenler={nedenler} enCok={2} sayilmis={{ iyi: 4, engel: null }} yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />);
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
+    const ayir = screen.getByRole('button', { name: /Kaliteye ayır/ }) as HTMLButtonElement;
+    fireEvent.click(ayir);
+    fireEvent.change(screen.getByLabelText('Hatalı adet'), { target: { value: '4' } });
+    expect(ayir.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /İyi sayılmıştı/ }));
+    fireEvent.click(ayir);
+    expect(giden).toEqual([{ kod: 'TK', adet: 1, aciklama: null }, { kod: 'TK', adet: 4, aciklama: null, saglamdan: true }]);
+    fireEvent.change(screen.getByLabelText('Hatalı adet'), { target: { value: '5' } });
+    expect(ayir.disabled).toBe(true);
+    expect(screen.getByText(/İyi sayılmış 4 adet var/)).toBeTruthy();
+    expect(hataliIstegi({ id: 'tmi-ie-70', tmi: { emirId: 7 } } as Parameters<typeof hataliIstegi>[0], giden[1]!)?.govde).toMatchObject({ saglamdan: true });
+  });
+
+  it('4870: lot sorusu pencere yeniden açılınca sorulsa da "İyi sayılmıştı" seçimi taşınır', () => {
+    const giden: HataliGirdisi[] = [];
+    render(<HataliPenceresi nedenler={nedenler} enCok={2} sayilmis={{ iyi: 4, engel: null }} lotlar={[{ id: 5, lotNo: 'UL-2600001', kalan: 3 }]} ilk={{ kod: 'TK', adet: 1, aciklama: null, saglamdan: true }}
+      yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />);
+    fireEvent.click(screen.getByRole('radio', { name: /UL-2600001/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
+    expect(giden).toEqual([{ kod: 'TK', adet: 1, aciklama: null, lotId: 5, saglamdan: true }]);
+  });
+
+  it('4870: sayılmış seçeneği engelliyse kapalıdır ve nedeni yazar; hiç iyi sayılmamışsa soru yoktur', () => {
+    const giden: HataliGirdisi[] = [];
+    const pencere = (iyi: number) => <HataliPenceresi nedenler={nedenler} enCok={0} sayilmis={{ iyi, engel: 'Bekleyen sayım gidince açılır' }} yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />;
+    const { rerender } = render(pencere(4));
+    expect((screen.getByRole('radio', { name: /İyi sayılmıştı.*Bekleyen sayım gidince açılır/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
+    expect(giden).toEqual([]);
+    rerender(pencere(0));
+    expect(screen.queryByRole('radiogroup', { name: 'Parça sayıldı mı?' })).toBeNull();
+  });
+
+  it('4870: sınır dışı ölçüyle açılınca ölçü notta hazırdır, son seçilen neden önseçilmez', () => {
+    yerel.yaz('lastScrap', 'TK');
+    const giden: HataliGirdisi[] = [];
+    render(<HataliPenceresi nedenler={nedenler} olcu="Ø20: 20,3 (19,95 – 20,05)" yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />);
+    const ayir = screen.getByRole('button', { name: /Kaliteye ayır/ }) as HTMLButtonElement;
+    expect(ayir.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /Ölçü dışı/ }));
+    fireEvent.click(ayir);
+    expect(giden).toEqual([{ kod: 'OL', adet: 1, aciklama: 'Ø20: 20,3 (19,95 – 20,05)' }]);
   });
 
   it('4694: lot belli değilse sorulur; seçilmeden ya da adedi yetmeyen lotla gönderilmez, seçilen lot girdiyle gider', () => {

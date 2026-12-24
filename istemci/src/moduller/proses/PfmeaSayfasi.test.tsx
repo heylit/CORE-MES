@@ -42,7 +42,7 @@ const dolu: PfmeaCevabi = {
 const panoSatiri = (no: number, kod: string, ek: Partial<ProsesPanoSatiri> = {}): ProsesPanoSatiri => ({
   malzeme: { no, kod, ad: `ORN parça ${String(no)}` }, rotaRevizyonu: 'B', acikEmir: 0, pfmea: null, nc: null, ...ek,
 });
-const ozet = (ek: Partial<NonNullable<ProsesPanoSatiri['pfmea']>> = {}) => ({ zincir: 3, yuksek: 1, orta: 1, dusuk: 1, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, ...ek });
+const ozet = (ek: Partial<NonNullable<ProsesPanoSatiri['pfmea']>> = {}) => ({ zincir: 3, yuksek: 1, orta: 1, dusuk: 1, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, gecikenAksiyon: 0, ...ek });
 const pano: ProsesPanoCevabi = {
   apVarsayilan: false,
   satirlar: [

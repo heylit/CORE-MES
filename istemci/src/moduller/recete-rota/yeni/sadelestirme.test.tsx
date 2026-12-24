@@ -30,10 +30,10 @@ function ac(adres: string) {
 
 describe('4101-2 Reçete ve Rota menüsü sadeleşir', () => {
   it('menüde yalnız Ürün ve rotalar, Süreler, Rota şablonları kalır (4287 a: emirler Üretim Emirleri\'nde); Şartname ve talimatlar Proses menüsündedir (4099)', () => {
-    type Madde = { anahtar: string; baslik: string; yol: string };
+    type Madde = { anahtar: string; baslik: string; yol: string; bolumler?: readonly unknown[] };
     const maddeler = (kok: string): readonly Madde[] => (IKINCI_MENULER.find((m) => m.kok === kok)?.gruplar ?? []).flatMap((g): readonly Madde[] => g.maddeler);
     expect(maddeler('/recete-rota').map((m) => m.anahtar)).toEqual(['schema', 'sureler', 'rota-sablonlari']);
-    expect(maddeler('/proses').find((m) => m.anahtar === 'sartnameler')).toMatchObject({ baslik: 'Şartname ve talimatlar', yol: '/proses/sartnameler' });
+    expect(maddeler('/proses').find((m) => m.anahtar === 'tanimlar')?.bolumler).toContainEqual(expect.objectContaining({ baslik: 'Şartname ve talimatlar', yol: '/proses/tanimlar/sartnameler' }));
   });
 
   it('menüden kalkan ve işlevi taşınmayan dört bölüm adresle açılır', () => {

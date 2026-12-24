@@ -68,7 +68,7 @@ describe('Kurallardan öner penceresi (4406 D5)', () => {
     ac({ sekil: 'tamam', kuralSayisi: 0, degerlendirilmeyen: 0, oneriler: [] });
     const p = within(await pencere());
     expect(await p.findByText(/Henüz operasyon kuralı yok/)).toBeTruthy();
-    expect(p.getByRole('link', { name: 'Operasyon kurallarına git' }).getAttribute('href')).toBe('/proses/operasyon-kurallari');
+    expect(p.getByRole('link', { name: 'Operasyon kurallarına git' }).getAttribute('href')).toBe('/proses/tanimlar');
     expect((p.getByRole('button', { name: 'Seçilenleri ekle' }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     ac({ sekil: 'tamam', kuralSayisi: 3, degerlendirilmeyen: 0, oneriler: [] });

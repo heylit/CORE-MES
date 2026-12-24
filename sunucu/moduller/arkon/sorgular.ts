@@ -628,6 +628,13 @@ export async function parcaSaglami(db: Db, paketId: string, haricCid: string | n
   return satir?.adet ?? 0;
 }
 
+// Paketin son sağlam sayımı: sunucunun yazdığı düzeltme satırı aynı istasyona ve iş merkezine düşer. Sayımı olmayan pakette null.
+export async function sonSaglamKaydi(db: Db, paketId: string): Promise<(KonumKimlikleri & { govde: Record<string, unknown> }) | null> {
+  return db.tek(
+    `SELECT istasyon_id AS "istasyonId", is_merkezi_id AS "isMerkeziId", govde FROM arkon_kayit
+      WHERE tur = 'counts' AND paket_id = $1 AND govde->>'kind' = 'good' ORDER BY zaman DESC, id DESC LIMIT 1`, [paketId]);
+}
+
 // 4823: paketin terminalde sayılan sağlam ve hurdası (düzeltmeler dahil).
 export async function paketSayilani(db: Db, paketId: string): Promise<{ saglam: number; hurda: number }> {
   const satir = await db.tek<{ saglam: number; hurda: number }>(

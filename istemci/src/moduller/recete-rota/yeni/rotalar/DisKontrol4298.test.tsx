@@ -60,8 +60,6 @@ const panelAc = async (adimlar: Parameters<typeof adimOrnegi>[0][], ad = 'OP 10 
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
-  const duzenle = within(bolge).queryByRole('button', { name: 'Düzenle' });
-  if (duzenle) fireEvent.click(duzenle);
   fireEvent.click(await within(bolge).findByRole('button', { name: ad }));
   fireEvent.click(within(bolge).getByRole('button', { name: `Düzenleme panelini aç: ${ad}` }));
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });

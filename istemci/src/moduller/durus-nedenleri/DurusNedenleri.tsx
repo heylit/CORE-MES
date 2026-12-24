@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import type { DurusNedeni, DurusNedenleriCevabi, HurdaNedeni, HurdaNedenleriCevabi } from '#paylasilan/sozlesme/durus-nedenleri.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Simge, Tablo, type Sutun, type TabloAraci, type TabloSuzgeci } from '../../ortak/arayuz/index.ts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { NEDEN_KULLANIM_GUNU } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
+import type {
+  DurusNedeni, DurusNedenleriCevabi, HurdaNedeni, HurdaNedenleriCevabi, NedenKullanimiCevabi, NedenTasiGovdesi,
+} from '#paylasilan/sozlesme/durus-nedenleri.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Simge, Tablo, type Sutun, type TabloAraci, type TabloSuzgeci, useBildirim } from '../../ortak/arayuz/index.ts';
 import { SIMGELER, type SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DurusNedeniFormu, EKIP_ADLARI, HurdaNedeniFormu, KATEGORI_ADLARI } from './NedenFormlari.tsx';
@@ -34,6 +37,50 @@ const HURDA_SUTUNLARI: readonly Sutun<HurdaNedeni>[] = [
   { anahtar: 'durum', baslik: 'Durum', hucre: (n) => durumRozeti(n.aktif) },
 ];
 
+interface Neden { id: number; ad: string; aktif: boolean }
+
+// Sayı okunamazsa ya da daha gelmediyse hücre boş kalır; "kullanılmadı" yalnız okunan listede olmayan nedene yazılır.
+function useKullanimSutunu<N extends Neden>(bolum: Bolum): Sutun<N> {
+  const kullanim = useQuery({ queryKey: anahtarlar.kullanim, queryFn: () => api.get<NedenKullanimiCevabi>('/neden-kullanimi') });
+  const adetler = kullanim.data === undefined ? null : new Map(kullanim.data[bolum].map((k) => [k.nedenId, k.adet]));
+  const birim = bolum === 'durus' ? 'kez' : 'parça';
+  return {
+    anahtar: 'kullanim', baslik: `Son ${NEDEN_KULLANIM_GUNU} gün`, kirilmaz: true, csv: (n) => adetler?.get(n.id) ?? (adetler === null ? null : 0),
+    hucre: (n) => {
+      if (adetler === null) return null;
+      const adet = adetler.get(n.id);
+      return adet === undefined ? <span className="tc-neden-yok">Kullanılmadı</span> : `${adet.toLocaleString('tr-TR')} ${birim}`;
+    },
+  };
+}
+
+// Komşu ekranda görünen satırdır: ok yalnız arama boşken ve tek etkinlik süzülmüşken çıkar.
+function useSiraSutunu<N extends Neden>(bolum: Bolum, satirlar: readonly N[], gorunur: boolean): readonly Sutun<N>[] {
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const tasi = useMutation({
+    mutationFn: ({ id, yon }: { id: number } & NedenTasiGovdesi) =>
+      api.post<DurusNedenleriCevabi | HurdaNedenleriCevabi>(`/${bolum}-nedenleri/${id}/tasi`, { yon } satisfies NedenTasiGovdesi),
+    onSuccess: (cevap) => { istemci.setQueryData(anahtarlar[bolum], cevap); },
+    onError: (hata) => { bildir('hata', hataIletisi(hata, 'Sıra değişmedi.')); },
+  });
+  if (!gorunur) return [];
+  return [{
+    anahtar: 'sira', baslik: 'Sıra', csv: false, eylem: true,
+    hucre: (n) => {
+      const yer = satirlar.findIndex((s) => s.id === n.id);
+      return (
+        <span className="tc-neden-sira">
+          <Dugme simge="up" aria-label={`${n.ad} yukarı`} title="Yukarı taşı" disabled={tasi.isPending || yer <= 0}
+            onClick={(o) => { o.stopPropagation(); tasi.mutate({ id: n.id, yon: 'yukari' }); }} />
+          <Dugme simge="down" aria-label={`${n.ad} aşağı`} title="Aşağı taşı" disabled={tasi.isPending || yer === satirlar.length - 1}
+            onClick={(o) => { o.stopPropagation(); tasi.mutate({ id: n.id, yon: 'asagi' }); }} />
+        </span>
+      );
+    },
+  }];
+}
+
 type DurumSuzgeci = 'hepsi' | 'aktif' | 'pasif';
 const DURUM_SUZGECLERI: readonly TabloSuzgeci[] = [
   { deger: 'hepsi', baslik: 'Tümü' },
@@ -46,7 +93,7 @@ const kucuk = (metin: string) => metin.toLocaleLowerCase('tr');
 // Liste küçüktür ve tamamı gelir; arama (kod ya da ad) ve durum süzgeci istemcide uygulanır.
 function useSuzulmus<N extends { kod: string; ad: string; aktif: boolean }>(nedenler: readonly N[] | undefined, aramaEtiketi: string) {
   const [ara, araYaz] = useState('');
-  const [durum, durumYaz] = useState<DurumSuzgeci>('hepsi');
+  const [durum, durumYaz] = useState<DurumSuzgeci>('aktif');
   const aranan = kucuk(ara.trim());
   const satirlar = (nedenler ?? []).filter((n) =>
     (durum === 'hepsi' || n.aktif === (durum === 'aktif'))
@@ -56,7 +103,7 @@ function useSuzulmus<N extends { kod: string; ad: string; aktif: boolean }>(nede
     suzgec: { etiket: 'Durum', secenekler: DURUM_SUZGECLERI, secili: durum, sec: (d) => durumYaz(d as DurumSuzgeci) },
   };
   const bos = ara.trim() !== '' || durum !== 'hepsi';
-  return { satirlar, arac, bos };
+  return { satirlar, arac, bos, siralanir: aranan === '' && durum !== 'hepsi' };
 }
 
 // null: pencere kapalı; { neden: null }: yeni kayıt.
@@ -66,6 +113,8 @@ function DurusBolumu({ yazabilir }: { yazabilir: boolean }) {
   const [duzenlenen, duzenlenenYaz] = useState<Duzenlenen<DurusNedeni>>(null);
   const liste = useQuery({ queryKey: anahtarlar.durus, queryFn: () => api.get<DurusNedenleriCevabi>('/durus-nedenleri') });
   const suzulmus = useSuzulmus(liste.data?.nedenler, 'Duruş nedeni ara');
+  const kullanim = useKullanimSutunu<DurusNedeni>('durus');
+  const sira = useSiraSutunu('durus', suzulmus.satirlar, yazabilir && suzulmus.siralanir);
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" yenile={() => { void liste.refetch(); }} />;
   return (
@@ -73,11 +122,11 @@ function DurusBolumu({ yazabilir }: { yazabilir: boolean }) {
       {yazabilir && <div><Dugme tur="birincil" simge="plus" onClick={() => duzenlenenYaz({ neden: null })}>Yeni duruş nedeni</Dugme></div>}
       <Tablo
         etiket="Duruş nedenleri"
-        sutunlar={DURUS_SUTUNLARI}
+        sutunlar={[...DURUS_SUTUNLARI, kullanim, ...sira]}
         satirlar={suzulmus.satirlar}
         satirAnahtari={(n) => n.id}
         satirSec={yazabilir ? (n) => duzenlenenYaz({ neden: n }) : undefined}
-        bosMesaj={suzulmus.bos ? 'Aramaya uyan duruş nedeni yok' : 'Duruş nedeni yok'}
+        bosMesaj={suzulmus.bos ? 'Süzgece uyan duruş nedeni yok' : 'Duruş nedeni yok'}
         arac={suzulmus.arac}
       />
       {duzenlenen && (
@@ -91,6 +140,8 @@ function HurdaBolumu({ yazabilir }: { yazabilir: boolean }) {
   const [duzenlenen, duzenlenenYaz] = useState<Duzenlenen<HurdaNedeni>>(null);
   const liste = useQuery({ queryKey: anahtarlar.hurda, queryFn: () => api.get<HurdaNedenleriCevabi>('/hurda-nedenleri') });
   const suzulmus = useSuzulmus(liste.data?.nedenler, 'Hurda nedeni ara');
+  const kullanim = useKullanimSutunu<HurdaNedeni>('hurda');
+  const sira = useSiraSutunu('hurda', suzulmus.satirlar, yazabilir && suzulmus.siralanir);
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" yenile={() => { void liste.refetch(); }} />;
   return (
@@ -98,11 +149,11 @@ function HurdaBolumu({ yazabilir }: { yazabilir: boolean }) {
       {yazabilir && <div><Dugme tur="birincil" simge="plus" onClick={() => duzenlenenYaz({ neden: null })}>Yeni hurda nedeni</Dugme></div>}
       <Tablo
         etiket="Hurda nedenleri"
-        sutunlar={HURDA_SUTUNLARI}
+        sutunlar={[...HURDA_SUTUNLARI, kullanim, ...sira]}
         satirlar={suzulmus.satirlar}
         satirAnahtari={(n) => n.id}
         satirSec={yazabilir ? (n) => duzenlenenYaz({ neden: n }) : undefined}
-        bosMesaj={suzulmus.bos ? 'Aramaya uyan hurda nedeni yok' : 'Hurda nedeni yok'}
+        bosMesaj={suzulmus.bos ? 'Süzgece uyan hurda nedeni yok' : 'Hurda nedeni yok'}
         arac={suzulmus.arac}
       />
       {duzenlenen && (

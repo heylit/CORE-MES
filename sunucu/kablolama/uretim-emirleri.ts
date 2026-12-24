@@ -142,6 +142,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('adım bitti -> plan bayat işareti', uretimEmirleri.adimBittiDinle, bayatAdimBittiYansit),
     // 4695: eksik bitirilmiş adım yeniden açıldı.
     bag('adım yeniden açıldı -> arkon sonuç belgesi açılır', uretimEmirleri.adimYenidenAcildiDinle, arkon.adimYenidenAcildiSonucunuAc),
+    bag('sayılmış parça hatalıya ayrıldı -> terminal sayımı düşer', uretimEmirleri.sayilmisAyrildiDinle, arkon.sayilmisAyrildiSayimdanDus),
     bag('adım yeniden açıldı -> plan bayat işareti', uretimEmirleri.adimYenidenAcildiDinle, bayatIsEmirleriDegistiYansit),
     bag('adım yeniden açıldı -> SmartES gönderim tetiği', uretimEmirleri.adimYenidenAcildiDinle, smartesGonderimTetigi),
     bag('iş emirleri değişti -> plan bayat işareti', uretimEmirleri.isEmirleriDegistiDinle, bayatIsEmirleriDegistiYansit),

@@ -28,7 +28,7 @@ import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, ma
 import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
-  istekKalani, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, hammaddeninSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
+  istekKalani, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
   kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi,
 } from '../kurallar.ts';
@@ -42,7 +42,7 @@ import * as malzemeFisi from '../malzeme-fisi.ts';
 import type { BakiyeHam, IstekHam, RefakatPartisiHam, TeslimHam } from '../sorgular.ts';
 import { zeminDurumu, say, anaDepo } from './depo.ts';
 import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, tersCevir } from './hareket.ts';
-import { katildigiEmir, kollarinLotlari, lotuEmriyle } from './kol-emri.ts';
+import { emirleriyle, katildigiEmir, kollarinLotlari, lotuEmriyle } from './kol-emri.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
@@ -1240,7 +1240,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
   const emirler = await istasyonEmirleri(db, ist.id, bellek);
   if (konumId === null) return { cevap: { istasyon, emirler, satirlar: [] }, sonuclar: [], islenmemisler: [], konumId };
   const b = await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId));
-  const etiketler = await sorgular.konumunAcikEtiketPaylari(db, konumId);
+  const etiketler = await emirleriyle(db, await sorgular.konumunAcikEtiketPaylari(db, konumId));
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
   const sepettekiEmirler = [...new Set(b.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
   await bellektenEmirAdimlari(db, sepettekiEmirler, bellek);
@@ -1251,12 +1251,14 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
   const giris = (x: BakiyeHam) => girisler.find((g) => g.malzemeId === x.malzemeId && g.partiId === x.partiId && g.statuId === x.statuId && g.kaliteDurumu === x.kaliteDurumu);
   const kisiler = await kisiAdlari(db, [...new Set(girisler.map((g) => g.kisiId))]);
   const adimlar = new Map<number, SepetAdimi[]>();
+  const birlesmeler = new Map<number, SepetAdimi>();
   const adlar = new Map<number, { kod: string | null; ad: string }>();
   for (const emirId of sepettekiEmirler) {
     const e = bellek.adimlar.get(emirId) ?? null;
     if (e === null) continue;
     const malzemeNo = e.urunId;
-    for (const i of e.adimlar) if (i.istasyon) adlar.set(i.istasyon.id, i.istasyon);
+    for (const i of e.birlesme === null ? e.adimlar : [...e.adimlar, e.birlesme]) if (i.istasyon) adlar.set(i.istasyon.id, i.istasyon);
+    if (e.birlesme !== null) birlesmeler.set(emirId, { sira: e.birlesme.sira, opNo: e.birlesme.opNo, ad: e.birlesme.ad, istasyonId: e.birlesme.istasyon?.id ?? null, statuId: null });
     const rota: SepetAdimi[] = [];
     for (const i of e.adimlar) {
       rota.push({ sira: i.sira, opNo: i.opNo, ad: i.ad, istasyonId: i.istasyon?.id ?? null, statuId: adimStatusu === null ? null : await adimStatusu(db, { malzemeNo, opNo: i.opNo, uretimEmriId: emirId }), ugramaz: i.ugramaz });
@@ -1270,7 +1272,8 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
       const m = kartlar.get(x.malzemeId);
       const g = giris(x);
       const rota = x.uretimEmriId === null ? undefined : adimlar.get(x.uretimEmriId);
-      const s: SonrakiIstasyon = rota === undefined ? { yok: 'rota-disi' } : sonrakiIstasyon(rota, ist.id, x.statuId);
+      const s: SonrakiIstasyon = rota === undefined ? { yok: 'rota-disi' }
+        : kolunSonrakiYeri(sonrakiIstasyon(rota, ist.id, x.statuId), rota, birlesmeler.get(x.uretimEmriId!) ?? null, ist.id);
       sonuclar.push(s);
       // Ara adımdaki parça ham malzeme kartında durur; operatör onu emrin ürünüyle tanır. Satır zaten ürün kartındaysa ad tekrar edilmez.
       const urunId = x.uretimEmriId === null ? null : bellek.adimlar.get(x.uretimEmriId)?.urunId ?? null;
@@ -1296,7 +1299,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
     if (!islenmemisler[i]! || rota === undefined || rota.filter((a) => a.istasyonId === ist.id && a.ugramaz !== true).length < 2) continue;
     const girdiler = await emrinAdimGirdileri(db, x.uretimEmriId!);
     const s = hammaddeninSonrakiYeri(rota, ist.id, new Set(girdiler.filter((g) => g.malzemeler.includes(x.malzemeId)).map((g) => g.opNo)));
-    Object.assign(x, sonrakiAlanlari(s, adlar));
+    Object.assign(x, sonrakiAlanlari(kolunSonrakiYeri(s, rota, birlesmeler.get(x.uretimEmriId!) ?? null, ist.id), adlar));
   }
   return { cevap, sonuclar, islenmemisler, konumId };
 }

@@ -258,8 +258,9 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-nedenler-kucuk .tc-ay1-neden { display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); padding: var(--b-2); }
 .tc-ay1-neden[aria-checked="true"], .tc-ay1-neden[data-onerilen] { border-color: var(--sig); background: color-mix(in srgb, var(--sig) 14%, var(--panel2)); }
 .tc-ay1-neden b { overflow-wrap: anywhere; }
-.tc-ay1-lotlar { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--dokunma-x24) + var(--dokunma-x14)), 1fr)); }
+.tc-ay1-lotlar { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--dokunma-x24) + var(--dokunma-x14)), 1fr)); margin-block: var(--b-3) var(--b-4); }
 .tc-ay1-lotlar b { white-space: nowrap; }
+.tc-ay1-sinir-disi { margin-block-start: var(--b-3); }
 .tc-ay1-neden:disabled { border-style: dashed; color: var(--muted); }
 .tc-ay1-neden code { font-family: var(--font-mono); font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ay1-neden-simge { display: inline-grid; place-items: center; inline-size: var(--dokunma); block-size: var(--dokunma); border-radius: var(--yari-2); background: color-mix(in srgb, var(--sig) 18%, transparent); color: var(--sig-yazi); }
@@ -1974,7 +1975,8 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   flex: 1 1 0; min-block-size: 0; display: grid; gap: var(--b-3);
   grid-template-columns: minmax(0, 1fr) clamp(calc(var(--dokunma-x20) * 3), 34%, calc(var(--dokunma-x24) * 3.6));
 }
-.tc-ay1-genis > .tc-ay1-f[data-kalite] { grid-template-columns: minmax(0, 1fr) auto; }
+/* Yüzen ileti sağ sütunun içindedir: sütun içerik kadar büyüse uzun ileti kalite panelini şeride indirir. */
+.tc-ay1-genis > .tc-ay1-f[data-kalite] { grid-template-columns: minmax(0, 1fr) fit-content(34%); }
 .tc-ay1-genis .tc-ay1-f-sol { min-block-size: 0; overflow-y: auto; scrollbar-width: thin; justify-content: flex-start; }
 .tc-ay1-genis .tc-ay1-f-sol > .tc-sp-alan { flex: 1 1 auto; }
 .tc-ay1-genis .tc-ay1-f-sag { display: flex; flex-direction: column; gap: var(--b-4); min-block-size: 0; min-inline-size: 0; }
@@ -2154,7 +2156,11 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 .tc-ay1-vardiya-hedefi[data-geride] { color: var(--hazard); }
 
 /* 4637 D6b: Hatalı −1 tuşunun altındaki kısa satır (geri alınacak kaydın nedeni ya da "Kaliteden düzeltilir"); tuş tek satırlıksa yanda. */
-.tc-ay1-tus-alt { overflow: hidden; max-inline-size: 100%; color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* Uzun neden iki satıra iner: tek satırda ilk sözcükte kesiliyor, hangi kaydın silineceği okunmuyordu. */
+.tc-ay1-tus-alt {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-inline-size: 100%; overflow-wrap: anywhere; white-space: normal;
+  color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; line-height: 1.2;
+}
 .tc-ay1-tus:has(.tc-ay1-tus-alt) { flex-wrap: wrap; row-gap: 0; }
 .tc-ay1-tus:has(.tc-ay1-tus-alt) .tc-ay1-tus-alt { flex-basis: 100%; text-align: center; }
 /* 4637 D6b Arayüz: Düzelt tuşları eşit sütun; yazı tek satır, kısa alt satır ortak hizada (alt satırsız tuş da ortalanır). */

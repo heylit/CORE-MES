@@ -157,13 +157,18 @@ const DEPO_SILICILERI: Readonly<Record<DepoAdi, readonly ArkonRolu[]>> = {
   logi: ['admin'],
 };
 
+// Vardiya devir notu istasyonundur: `handover:<istasyon kodu>`. Yalın `handover` istasyonsuz eski nottur; terminal onu süresi dolana kadar okur.
+const DEVIR_NOTU = 'handover';
+export const devirNotuIstasyonu = (kimlik: string): string | null => (kimlik.startsWith(`${DEVIR_NOTU}:`) ? kimlik.slice(DEVIR_NOTU.length + 1) : null);
+const kvKurali = (kimlik: string): string => (devirNotuIstasyonu(kimlik) === null ? kimlik : DEVIR_NOTU);
+
 // kv: anahtar başına yazarlar. Yönetim ayarları yalnız yöneticidedir; vardiyalar TMI Vardiya modülündedir (TMI_AYARLARI).
 // handover operatör vardiya devridir (page.op: hepsi); ruleTpls ve seed* Hazırlık'ın (pkg.edit) kayıtlarıdır.
 // Tabloda olmayan anahtar için matriste karşılık yoktur: en dar rol (yönetici).
 const KV_YAZARLARI: ReadonlyMap<string, readonly ArkonRolu[]> = new Map<string, readonly ArkonRolu[]>([
   ['mode', ['admin']],
   ['policy', ['admin']],
-  ['handover', TUM_ROLLER],
+  [DEVIR_NOTU, TUM_ROLLER],
   ['ruleTpls', ['admin', 'plan', 'prep']],
   ['seedRules', ['admin', 'plan', 'prep']],
   ['seedV11', ['admin', 'plan', 'prep']],
@@ -191,7 +196,7 @@ export function yazmaReddi(depo: ArkonDeposu, kimlik: string, rol: ArkonRolu, ey
     return (eylem === 'yaz' ? DEPO_YAZARLARI : DEPO_SILICILERI)[depo].includes(rol) ? null : 'rolYetmez';
   }
   if (tmiAyariMi(kimlik)) return 'tmiYonetir';
-  const izinli = (eylem === 'yaz' ? KV_YAZARLARI.get(kimlik) : undefined) ?? YALNIZ_YONETICI;
+  const izinli = (eylem === 'yaz' ? KV_YAZARLARI.get(kvKurali(kimlik)) : undefined) ?? YALNIZ_YONETICI;
   if (izinli.includes(rol)) return null;
   return izinli.every((r) => r === 'admin') ? 'yalnizYonetici' : 'rolYetmez';
 }
@@ -1076,7 +1081,7 @@ function kisiAlaniTuruHatasi(depo: ArkonDeposu, govde: unknown, kimlik: string):
   const hata = (alan: string, ileti: string): BicimHatasi => ({ ileti, alan: `govde.${alan}` });
   const nesneListesi = (d: unknown): boolean => d === undefined || (Array.isArray(d) && d.every(kayitMi));
   if (depo === 'kv') {
-    return kimlik === 'handover' && kayitMi(govde) && !kayitMi(govde['v']) ? hata('v', 'Vardiya devri nesne olmalı.') : null;
+    return kvKurali(kimlik) === DEVIR_NOTU && kayitMi(govde) && !kayitMi(govde['v']) ? hata('v', 'Vardiya devri nesne olmalı.') : null;
   }
   if (!kayitMi(govde)) return null;
   switch (depo) {
@@ -1086,6 +1091,8 @@ function kisiAlaniTuruHatasi(depo: ArkonDeposu, govde: unknown, kimlik: string):
       if (!nesneListesi(govde['pins'])) return hata('pins', 'Notlar nesne listesi olmalı.');
       const meas = govde['meas'];
       const acks = govde['acks'];
+      const izler = govde['olcuIzleri'];
+      if (izler !== undefined && !(kayitMi(izler) && Object.values(izler).every(kayitMi))) return hata('olcuIzleri', 'Ölçü düzeltme izleri nesne olmalı.');
       if (acks !== undefined && !(kayitMi(acks) && Object.values(acks).every(kayitMi))) return hata('acks', 'Okundu kayıtları nesne olmalı.');
       return meas === undefined || (kayitMi(meas) && Object.values(meas).every(kayitMi)) ? null : hata('meas', 'Ölçümler nesne olmalı.');
     }
@@ -1417,14 +1424,14 @@ export const ARIZA_ACIKLAMASI = (baslik: string): string => (baslik === '' ? 'Ba
 // kendi zaman/durum alanına bağlıdır (model.ts: handledBy/handledAt, doneBy/doneAt, ackBy/ackAt, closedBy/closedAt, decidedBy/status).
 const KISI_YOLLARI: Readonly<Partial<Record<ArkonDeposu, readonly string[]>>> = {
   pkgs: ['by', 'history[v,at].by@*', 'fpRe.by@*'],
-  results: ['pins[id].by@id,text,at', 'meas.*.by@*', 'acks.*.by@*'],
+  results: ['pins[id].by@id,text,at', 'meas.*.by@*', 'olcuIzleri.*.by@*', 'acks.*.by@*'],
   requests: ['by', 'decidedBy@status,decidedAt', 'results.*.by@*'],
   downs: ['by'],
   maint: ['by', 'openedBy', 'ackBy@ackAt', 'closedBy@closedAt'],
   logi: ['by', 'handledBy@handledAt', 'doneBy@doneAt'],
 };
 // kv belgeleri {v: değer} biçimindedir; vardiya devri (operator.ts: { note, by, at }) kişi taşır.
-const KV_KISI_YOLLARI: ReadonlyMap<string, readonly string[]> = new Map([['handover', ['v.by@*']]]);
+const KV_KISI_YOLLARI: ReadonlyMap<string, readonly string[]> = new Map([[DEVIR_NOTU, ['v.by@*']]]);
 
 // Operatör ekranı kişi alanına makineyi de ekler ("Ad · TZG-04"): ek kalır; 'CMM' kişi değildir.
 function kisiDegeri(deger: unknown, ad: string): unknown {
@@ -1495,7 +1502,7 @@ function gecmisOnayi(onceki: unknown, yeni: unknown): unknown {
 
 export function kisiAlanlariniDoldur(depo: ArkonDeposu, kimlik: string, onceki: unknown, yeni: unknown, ad: string): unknown {
   let sonuc = yeni;
-  const yollar = depo === 'kv' ? (KV_KISI_YOLLARI.get(kimlik) ?? []) : (KISI_YOLLARI[depo] ?? []);
+  const yollar = depo === 'kv' ? (KV_KISI_YOLLARI.get(kvKurali(kimlik)) ?? []) : (KISI_YOLLARI[depo] ?? []);
   for (const spec of yollar) {
     const [yol, tetik] = spec.split('@');
     sonuc = kisiUygula(sonuc, onceki, (yol ?? '').split('.'), tetik, ad);
@@ -1617,11 +1624,25 @@ export function iptalKapanisiniKoru(yeni: unknown, onceki: unknown): unknown {
   return alanOku(onceki, 'iptal') === true && kayitMi(yeni) ? { ...yeni, state: 'stopped', iptal: true } : yeni;
 }
 
+// 4870: ölçü düzeltme izi silinmez ve değişmez; izi bilmeyen ya da eski kalmış ekranın yazdığı belgeye kayıtlı izler geri eklenir.
+export function olcuIzleriniKoru(yeni: unknown, onceki: unknown): unknown {
+  const kayitli = alanOku(onceki, 'olcuIzleri');
+  if (!kayitMi(yeni) || !kayitMi(kayitli)) return yeni;
+  const gelen = yeni['olcuIzleri'];
+  return { ...yeni, olcuIzleri: { ...(kayitMi(gelen) ? gelen : {}), ...kayitli } };
+}
+
 // 4695: eksik bitirilmiş adım CORE'da yeniden açılınca terminalin "bitti" sonucu duraklamışa döner; sayımlar ve işaretler aynen kalır.
 // `geriAlma` (an) işi bitmiş gösteren açık terminallere bitişin geri alındığını söyler. Bitmemiş ya da emir iptaliyle kapanmış belge değişmez.
 export const GERI_ALMA_NEDENI = 'Bitiş geri alındı';
 export function yenidenAcilanSonuc(govde: unknown, an: number): Record<string, unknown> | null {
   return kayitMi(govde) && govde['state'] === 'done' && govde['iptal'] !== true ? { ...govde, state: 'paused', geriAlma: an } : null;
+}
+
+// 4870: hatalıya ayrılan sayılmış parça terminalin sonuç belgesinden de düşer; belge sunucunun sayısından gerideyse sıfırın altına inmez.
+export function sayimiDusenSonuc(govde: unknown, adet: number): Record<string, unknown> | null {
+  if (!kayitMi(govde) || typeof govde['good'] !== 'number' || govde['good'] <= 0) return null;
+  return { ...govde, good: Math.max(0, govde['good'] - adet) };
 }
 
 // `$` ile başlayan ileti türlerini (belge ve kayıt değişikliği, cihazı yeniden yükleme) Arkon cihazları sunucudan gelmiş sayar
