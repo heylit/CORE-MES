@@ -30,8 +30,8 @@ export const IADE_ACIKLAMASI: Record<IadeDurumu, string> = {
 export type IadeSonucu = (typeof IADE_SONUCLARI)[number];
 export const iadeSonucuAdi = (s: IadeSonucu, aparat = false): string => (s === 'hurda' ? 'Hurda' : aparat ? 'Bakıma ayrılacak' : 'Bilenecek');
 export const iadeSonucuAciklamasi = (s: IadeSonucu, aparat = false): string => (s === 'hurda' ? 'Hurdaya gider' : `${konumAdi('bekler', aparat)} yerine gider`);
-// İlk seçili sonuç; iade eden değiştirebilir.
-export const ILK_SONUC: Record<IadeDurumu, IadeSonucu | null> = { saglam: null, asinmis: 'bileme', kirik: 'hurda' };
+// İlk seçili sonuç; iade eden değiştirebilir. Yeniden bilenmez takımda aşınmışın sonucu kişiye sorulur.
+export const ilkSonuc = (d: IadeDurumu, bilenir: boolean): IadeSonucu | null => (d === 'kirik' ? 'hurda' : d === 'asinmis' && bilenir ? 'bileme' : null);
 export const IADE_NEDENLERI = ['Normal aşınma', 'Çarpma', 'Yanlış kesme değeri', 'Malzeme sertliği'] as const;
 export const LISTE_DURUMU_ADI: Record<(typeof LISTE_DURUMLARI)[number], string> = {
   rafta: 'Rafta', ayrildi: 'Ayrıldı', yolda: 'Yolda', tezgahta: 'Tezgâhta', eksik: 'Eksik',
