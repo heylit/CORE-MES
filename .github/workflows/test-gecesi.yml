@@ -2,13 +2,22 @@ name: test-gecesi
 
 # Test robotu (ADR 0019, kart 4861) her gece ana dalda, boş veritabanı ve örnek veriyle bütün rollerin işini baştan sona yapar.
 # Turlar ayrı makinede, ayrı veritabanında yan yana koşar: robot, tarayıcıda tıklayan operatör, hata yapan insan, sayfa yerleşimi, telefon ve tablet, zorlama.
+# Main'e giren her paketten sonra yalnız kısa tur (altı tıklama senaryosu) koşar; ikisi de elle, tur seçilerek başlatılabilir.
 # Birleştirmeyi durdurmaz; sonuç koşunun özet sayfasındadır. Düşen ya da denenmeyen adım varsa iş kırmızı olur. İstenince elle de başlar.
 on:
   schedule:
     # 19:17 UTC (tesis saatiyle 22:17) istenir. GitHub bu depoda saatli işi 6-7,5 saat geç başlatıyor; koşu gece yarısından sonraya, sonuç iş gününden önceye düşer.
     - cron: '17 19 * * *'
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'belgeler/**']
   workflow_dispatch:
     inputs:
+      tur:
+        description: 'Hangi tur koşsun'
+        type: choice
+        default: hepsi
+        options: [hepsi, kisa, robot, tiklama, hata-yapan-insan, yerlesim, telefon, zorlama, zorlama-sinavi]
       gun:
         description: 'Kaç iş günü koşsun (1-22)'
         default: '5'
@@ -38,40 +47,43 @@ env:
   TMIV2_PG_BOS_TX_SURE_MS: 30000
 
 jobs:
+  # Tek liste buradadır. Kısa tur tıklayan operatörün altı senaryosudur; ötekiler geceyi bekler ki sıradaki paketin koşucularını tutmasın.
+  secim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      turlar: ${{ steps.sec.outputs.turlar }}
+    steps:
+      - id: sec
+        env:
+          TUR: ${{ github.event_name == 'push' && 'kisa' || inputs.tur || 'hepsi' }}
+          # Dar tur denetçinin her kuralına veri üretmez; boş kalan kuralı yalnız robot turunda kırmızı sayarız.
+          # Yerleşim bütün sayfaları altı pencereyle gezer; yanındaki senaryoyu yavaşlatmasın diye kendi makinesindedir.
+          # Zorlama rastgele iş dizileri ve kesintilerdir; sınavı, bilerek bozulan sürümde denetçinin neyi gördüğünü ölçer. Her dizi veritabanının kopyasında koşar.
+          # haber: yeni tur önce yalnız haber verir: düşerse kendi satırı kırmızı olur, koşu olmaz.
+          TURLAR: |
+            [
+              {"ad": "robot", "komut": "npm run robot"},
+              {"ad": "tiklama", "komut": "npx playwright test -c ekran-testleri/benzetim/tiklama kosu.tiklama --trace off", "rapor": "--bos-kural-serbest"},
+              {"ad": "hata-yapan-insan", "komut": "npx playwright test -c ekran-testleri/benzetim/tiklama kosu.hata --trace off", "rapor": "--bos-kural-serbest"},
+              {"ad": "yerlesim", "komut": "npx playwright test -c ekran-testleri/benzetim/tiklama kosu.yerlesim --trace off", "rapor": "--bos-kural-serbest", "haber": true},
+              {"ad": "telefon", "komut": "npx playwright test -c ekran-testleri/benzetim/telefon --grep uzun --trace off", "rapor": "--bos-kural-serbest", "haber": true},
+              {"ad": "zorlama", "komut": "node ekran-testleri/benzetim/zorlama/zorla.ts", "rapor": "--bos-kural-serbest", "haber": true},
+              {"ad": "zorlama-sinavi", "komut": "node ekran-testleri/benzetim/zorlama/zorla.ts sinav", "rapor": "--bos-kural-serbest", "haber": true}
+            ]
+        run: |
+          [ "$TUR" = kisa ] && TUR=tiklama
+          turlar=$(jq -c --arg tur "$TUR" 'map(select($tur == "hepsi" or .ad == $tur))' <<< "$TURLAR")
+          [ "$turlar" != '[]' ] || { echo "Bilinmeyen tur: $TUR"; exit 1; }
+          echo "turlar=$turlar" | tee -a "$GITHUB_OUTPUT"
+
   tur:
     name: ${{ matrix.ad }}
-    # Dar tur denetçinin her kuralına veri üretmez; boş kalan kuralı yalnız robot turunda kırmızı sayarız.
+    needs: secim
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - ad: robot
-            komut: npm run robot
-          - ad: tiklama
-            komut: npx playwright test -c ekran-testleri/benzetim/tiklama kosu.tiklama --trace off
-            rapor: --bos-kural-serbest
-          - ad: hata-yapan-insan
-            komut: npx playwright test -c ekran-testleri/benzetim/tiklama kosu.hata --trace off
-            rapor: --bos-kural-serbest
-          # Bütün sayfaları altı pencereyle gezer; yanındaki senaryoyu yavaşlatmasın diye kendi makinesinde koşar.
-          - ad: yerlesim
-            komut: npx playwright test -c ekran-testleri/benzetim/tiklama kosu.yerlesim --trace off
-            rapor: --bos-kural-serbest
-            haber: true
-          # Yeni tur önce yalnız haber verir: düşerse kendi satırı kırmızı olur, koşu olmaz.
-          - ad: telefon
-            komut: npx playwright test -c ekran-testleri/benzetim/telefon --grep uzun --trace off
-            rapor: --bos-kural-serbest
-            haber: true
-          # Rastgele iş dizileri ve kesintiler; sınavı, bilerek bozulan sürümde denetçinin neyi gördüğünü ölçer. Her dizi veritabanının kopyasında koşar.
-          - ad: zorlama
-            komut: node ekran-testleri/benzetim/zorlama/zorla.ts
-            rapor: --bos-kural-serbest
-            haber: true
-          - ad: zorlama-sinavi
-            komut: node ekran-testleri/benzetim/zorlama/zorla.ts sinav
-            rapor: --bos-kural-serbest
-            haber: true
+        include: ${{ fromJSON(needs.secim.outputs.turlar) }}
     continue-on-error: ${{ matrix.haber == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 60

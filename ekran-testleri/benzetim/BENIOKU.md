@@ -8,7 +8,8 @@ ADR 0019. Rol senaryolarını gün döngüsüyle, aynı anda koşturur; sonucu d
 3. `npm run robot`. Koşu klasörü ekrana yazılır.
 4. `node ekran-testleri/benzetim/rapor.ts <sonuç kökü ya da koşu klasörü>`: her türün son koşusunun tablosu. Biri yeşil değilse çıkış kodu 1.
 
-Her gece ana dalda kendiliğinden koşar (`.github/workflows/test-gecesi.yml`); GitHub'da "Run workflow" ile elle de başlar.
+Her gece ana dalda bütün turlar, ana dala giren her paketten sonra kısa tur (tıklayan operatörün altı senaryosu) kendiliğinden koşar
+(`.github/workflows/test-gecesi.yml`); GitHub'da "Run workflow" ile tur seçilerek elle de başlar. Hiçbiri birleştirmeyi durdurmaz.
 Turlar ayrı veritabanında yan yana koşar: robot, tıklayan operatör (`tiklama/`), hata yapan insan ve sayfa yerleşimi
 (`tiklama-hata/`), telefon ve tablet (`telefon/`), zorlama ve denetçinin sınavı (`zorlama/`). Yerleşim ölçüsü şunları görmez: kabında kesilen düğme, ortası açık yarı örtülü
 düğme, yazı üstüne yazı, açık pencerenin kendi taşması.
