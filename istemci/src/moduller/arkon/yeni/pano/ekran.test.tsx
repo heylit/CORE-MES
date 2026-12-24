@@ -462,7 +462,9 @@ describe('A3 sayfaları', () => {
     const anomali = {
       tarih: '2026-11-09', hesaplama: '2026-11-09T09:00:00.000Z', esikler: { girisYokDk: 60, adetToleransYuzde: 0 },
       toplam: { beklenen: 0, uretilen: 0, oran: null, hurda: 0, performans: null, planDisi: 0 }, istasyonlar: [], atlanan: 0,
-      makineler: [{ makineId: 3, kod: 'ORN-T1', ad: 'Tezgah', istasyonId: 2, beklenen: 60, uretilen: 15, hurda: 0, planDisi: 70, fark: -45, durum: 'isaret' }],
+      makineler: [{ makineId: 3, kod: 'ORN-T1', ad: 'Tezgah', istasyonId: 2, beklenen: 60, uretilen: 15, hurda: 0, planDisi: 70, fark: -45, durum: 'isaret' },
+        { makineId: 4, kod: 'ORN-T2', ad: 'Tezgah 2', istasyonId: 2, beklenen: 0, uretilen: 0, hurda: 0, planDisi: 0, fark: 0, durum: 'normal' },
+        { makineId: 5, kod: 'ORN-T3', ad: 'Tezgah 3', istasyonId: 2, beklenen: 5, uretilen: 5, hurda: 0, planDisi: 0, fark: 0, durum: 'normal' }],
       kisiler: [{ kisiId: 9, ad: 'Deneme Kişi', beklenen: 60, uretilen: 15, hurda: 0, planDisi: 71, fark: -45, durum: 'isaret', performans: null, emekVerimi: null }],
     } satisfies AnomaliCevabi;
     const eksik = {
@@ -485,6 +487,11 @@ describe('A3 sayfaları', () => {
     const b = await bolum('Eksik işler');
     await waitFor(() => { expect(within(b).getByText('E-1 · OP 10')).toBeTruthy(); }, { timeout: 10000 });
     expect(b.textContent).toContain('Plan gerisi');
+    // 4965: beklentisi ve üretimi olmayan makine yeşil "Normal" değildir.
+    const makineBolumu = within(screen.getByRole('region', { name: 'Makine' }));
+    expect(['ORN-T2', 'ORN-T3'].map((k) => /Veri yok|Normal/.exec(makineBolumu.getByText(k).closest('.tc-ay3-anom-satir')!.textContent)?.[0])).toEqual(['Veri yok', 'Normal']);
+    // Üst rozet de veri yokken iyi durum söylemez.
+    expect(screen.queryByText('Eksik yok')).toBeNull();
     expect(b.textContent).toContain('1 sa 30 dk');
     expect(b.textContent).toContain('4 adet kaldı');
     expect(b.textContent).toContain('3 gün');

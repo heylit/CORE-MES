@@ -64,11 +64,11 @@ describe('günlük hedef satırları (4640)', () => {
     const m = makine(gunlukHedefler(girdi({
       adimlar: new Map([[11, adim({ durum: 'calisiyor', baslama: s('09:00') })]]), gunIyi: new Map([[11, 2]]), an: s('10:00'),
     })), 1);
-    // 09:00-17:00 net 450 dk - 30 hazırlık = 420 / 5 = 84; 09:00-10:00 = 60 - 30 = 30 dk -> 6 beklenir, 2 yapıldı.
+    // 09:00-17:00 net 450 dk - 30 hazırlık = 420 / 5 = 84; Plana göre plandaki 08:00'den: 120 - 30 = 90 dk -> 18 beklenir, 2 yapıldı.
     assert.equal(m.kesin, 84);
     assert.equal(m.yapilan, 2);
-    assert.equal(m.planaGore, -4);
-    assert.deepEqual(m.isler.map((i) => [i.isEmriId, i.planaGore]), [[11, -4]]);
+    assert.equal(m.planaGore, -16);
+    assert.deepEqual(m.isler.map((i) => [i.isEmriId, i.planaGore]), [[11, -16]]);
   });
 
   test('dünden süren işin kesin hedefi gün başından, hazırlıksız', () => {
@@ -174,6 +174,30 @@ describe('günlük hedef kaydı (4640 D5)', () => {
     assert.equal(makine(r, 2).planlanan, null);
     assert.equal(makine(r, 2).isler[0]?.neden, NEDEN.gunBasindaYok);
     assert.equal(r.filter((x) => x.tur === 'makine').reduce((t, x) => t + (x.planlanan ?? 0), 0), 96);
+  });
+
+  test('4965: plana göre plandaki saate bakar: saati geçip başlamayan iş geridedir, saati gelmeyen iş sayılmaz', () => {
+    const m1 = { tur: 'makine' as const, id: 1 };
+    const planYerleri = [{ isEmriId: 11, kaynak: m1, baslangic: s('08:00'), bitis: s('09:20'), adet: 10 }, { isEmriId: 12, kaynak: m1, baslangic: s('09:20'), bitis: s('17:00'), adet: 125 }];
+    const olc = (an: string, ie11: Partial<Adim> = {}, iyi = 0) => makine(gunlukHedefler(girdi({
+      planYerleri, adimlar: new Map([[11, adim({ adet: 10, ...ie11 })], [12, adim({ adet: 125 })]]), gunIyi: new Map([[11, iyi]]), an: s(an),
+    })), 1);
+    // 09:00: 60 - 30 hazırlık = 30 dk -> 6 beklenir; ikinci işin saati gelmedi.
+    assert.deepEqual(olc('09:00').isler.map((i) => i.planaGore), [-6, null]);
+    // 10:50'de iş yeni başladı, 3 yapıldı: başlamasına göre önde, plana göre 7 geride; ikinci iş 90 - 30 = 60 dk -> 12 geride.
+    const gec = olc('10:50', { durum: 'calisiyor', baslama: s('10:40') }, 3);
+    assert.deepEqual(gec.isler.map((i) => i.planaGore), [-7, -12]);
+    assert.equal(gec.planaGore, -19);
+    // Biten iş hüküm taşımaz.
+    assert.equal(olc('09:00', { durum: 'tamam', baslama: s('08:00') }, 10).isler[0]?.planaGore, null);
+  });
+
+  test('4965: plan yerinden başka makinede çalışan iş plandaki makineyi geride göstermez', () => {
+    const r = gunlukHedefler(girdi({
+      takvimler: new Map([[kaynakAnahtari({ tur: 'makine', id: 1 }), VARDIYA], [kaynakAnahtari({ tur: 'makine', id: 2 }), VARDIYA]]),
+      adimlar: new Map([[11, adim({ durum: 'calisiyor', baslama: s('09:00'), kaynak: { tur: 'makine', id: 2 } })]]),
+    }));
+    assert.deepEqual([makine(r, 1).planaGore, makine(r, 2).planaGore], [null, -6]);
   });
 
   test('4953: geçmiş günde planda olup hedefi hesaplanamayan ve plandan kalkan iş plan dışı değildir', () => {
