@@ -5,7 +5,7 @@ import { genelGiderHesabi, normalVardiyadaMi, takvimKur } from './maliyet/kurall
 import { ornekCalisma } from './maliyet/test-verisi.ts';
 import { acikSaat, derle, girdiKur, veriDenetimi } from './motor/kurallar.ts';
 import type { PlanlamaCalismasi } from './tipler.ts';
-import { tezgahPencereleri, ufukVerisi, zamanKur } from './ufuk/kurallar.ts';
+import { tezgahPencereleri, ufukTakvimi, ufukVerisi, zamanKur } from './ufuk/kurallar.ts';
 
 // ORN atölyesi, plan başlangıcı 5 Ocak 2026 pazartesi: torna merkezi hafta içi 08-18 (tek vardiya), freze merkezi 08-18, 18-24 ve 00-08.
 const VARDIYALAR = [
@@ -49,6 +49,19 @@ describe('tezgâhın açık saatleri (4938)', () => {
     const pazarli = { ...geceli({ hafta: { ...hafta(['4']), paz: ['4'] } }) };
     expect(kokpit(calisma(pazarli), 'T1').slice(0, 3)).toEqual([[0, 2], [2.5, 6], [22, 26]]);
   });
+  // Elle hesap: 13 Şubat cuma gününe biten 4 iş günlük iş. Tornanın gece vardiyası 22-06 (32 saat / 8), gündüz vardiyası 08-18 (40 saat / 10).
+  it.each<[string, Record<string, unknown>, number, number[]]>([
+    ['gece vardiyası cumartesi sabahına taşınca', { id: '4', bas: '22:00', bit: '06:00', molalar: [] }, 8, []],
+    ['cumartesi ek mesaisi olunca', { id: '4', bas: '08:00', bit: '18:00', molalar: [] }, 10, [5, 12, 19, 26, 33]],
+  ])('geriye zamanlamada günlük saat %s değişmez', (_ad, v, adet, cumartesiler) => {
+    const c = calisma({
+      vardiyalar: [v], calismaGunleri: hafta(['4']), tatiller: [], tezgahlar: [{ ...torna, vardiyalar: ['4'], hafta: hafta(['4']) }],
+      urunler: [{ id: 'U1', rota: [{ k: '10', tezgahlar: [{ id: 'T1', cevrim: 240, ayar: 0 }] }] }], siparisler: [{ id: 'S9', urun: 'U1', adet, termin: '2026-02-13 23:59' }],
+    }, { plan: { dataVer: 1, ops: {}, J: {} }, ekMesai: cumartesiler.map((gun) => ({ m: 'T1', gun, vardiya: '4' })) });
+    const x = ufukVerisi(c, zamanKur(c.D)!, false)!.kaba.find((k) => k.s.id === 'S9')!.r.adim[0]!;
+    expect(x.h).toBeCloseTo(4 * adet);
+    expect((x.b - x.a) / 24).toBeCloseTo(4);
+  });
   it('ışıksız tezgâh yalnız kendi iş merkezinin açık olduğu günlerde bütün gün çalışır', () => {
     const c = calisma({ tezgahlar: [{ ...torna, isiksiz: true, hafta: { pzt: ['1'] } }, freze] });
     expect(kokpit(c, 'T1').slice(0, 2)).toEqual([[0, 24], [168, 192]]);
@@ -80,6 +93,23 @@ describe('tezgâhın açık saatleri (4938)', () => {
     // Pzt 08-24 eksi 2, sal 10 eksi 2, çar 10 eksi 3, per ve cum 10, cmt 10 (ek mesai).
     expect([0, 1, 2, 3, 4, 5, 6].map((g) => acikSaat(kokpit(olayli, 'T1'), g * 24, g * 24 + 24))).toEqual([14, 8, 7, 10, 10, 10, 0]);
     expect([0, 1].map((g) => acikSaat(kokpit(DURUMLAR[6]![1](), 'T1'), g * 24, g * 24 + 24))).toEqual([10, 8]);
+  });
+
+  it('başlangıcı ve süresi yazılmamış arıza şimdiden 8 saattir; duruş kişinin çalıştığı saatten de düşer', () => {
+    const c = calisma({}, { olaylar: [{ tip: 'ariza', m: 'T1' }] }), T1 = derle(girdiKur(c)).M.T1!;
+    expect(T1.rw[0]).toEqual([16, 18]);
+    expect(T1.sw).toEqual(T1.rw);
+    expect([takvimKur(c).M.T1!.rw[0], tezgahPencereleri(c).T1![0]]).toEqual([[16, 18], [16, 18]]);
+  });
+  it('yük haritası son haftaya kadar kendi takvimini sayar; tatil haftası düşer', () => {
+    const is = { id: 'S1.10', job: 'S1', m: 'T1', S: 8, C: 10, su: 0, run: 2 };
+    const c = calisma({ tatiller: ['2026-01-14'], maliyetSis: { verim: 100 } }, { plan: { dataVer: 1, ops: { 'S1.10': is }, J: { S1: { C: 10, T: 0 } } } });
+    const w = ufukVerisi(c, zamanKur(c.D)!, false)!.sat.find((x) => x.g === 'TORNA')!.w.map((x) => x.kap);
+    expect(w.slice(0, 3)).toEqual([50, 40, 50]);
+    expect(w.at(-1)).toBe(50);
+  });
+  it('geriye zamanlamanın iş günü çalışma günü kısıtını izler', () => {
+    expect([ufukTakvimi(calisma({ tatiller: ['2026-01-06'] })).isGunu(1), ufukTakvimi(calisma({ tatiller: ['2026-01-06'] }, { kapali: ['tatil'] })).isGunu(1), ufukTakvimi(calisma()).isGunu(5)]).toEqual([false, true, false]);
   });
 
   it('çalışma günü kısıtı kapalıyken haftası olmayan tezgâh hafta sonu da açıktır; haftası olan kendi gününde kalır', () => {

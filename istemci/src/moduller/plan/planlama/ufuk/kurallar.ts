@@ -658,14 +658,19 @@ export function ufukVerisi(c: PlanlamaCalismasi, z: Zaman, ongoruGoster: boolean
   const gunH: Record<string, number> = {};
   const gruplar = [...new Set(D.tezgahlar.map((t) => t.grup || t.id))];
   const kap: Record<string, number[]> = Object.fromEntries(gruplar.map((g) => [g, H.map(() => 0)]));
-  const pencere = tezgahPencereleri(c, son / 24);
+  const pencere = tezgahPencereleri(c, son / 24), takvim = atolyeTakvimi(D, new Set(c.kapali)), { ekMesai } = kapanisVeMesailer(c, now);
   for (const m of D.tezgahlar) {
+    const acilan = new Set(ekMesai.filter((e) => e.m === m.id).map((e) => e.gun));
     let top = 0; let say = 0; const l = kap[m.grup || m.id], saat = gunlukSaatler(pencere[m.id] ?? [], son / 24);
     for (const w of H) for (let d = w.a / 24; d < w.b / 24; d++) {
       if (d < g0) continue;
       const s = saat[d] ?? 0;
       if (l) l[w.k] = (l[w.k] ?? 0) + s * verim;
-      if (s > 0) { top += s; say++; }
+      if (s > 0) {
+        top += s;
+        // Önceki günün gece vardiyasından taşan saat ayrı bir çalışma günü değildir.
+        if (acilan.has(d) || takvim.tezgahGunu(m, d).length > 0 || takvim.tezgahGunu(m, d - 1).length === 0) say++;
+      }
     }
     gunH[m.id] = say ? top / say : 0;
   }
