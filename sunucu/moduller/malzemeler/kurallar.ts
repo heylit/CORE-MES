@@ -902,12 +902,17 @@ export function katalogTalepGorevi(kayitli: Nesne | null, yeni: Nesne, kim: Kata
 }
 
 // 5046: karardan talebi açana haber. Kalkan talep: kart talepteki içerikle yazıldıysa onaylandı, yazılmadıysa reddedildi; nedeni ekran bu
-// yazımın geçmiş kaydına (`rev` sonu, `not`) yazar. Talebi açanın kendi çekmesini çağıran ayıklar (`haric`). Değişen talep karar değildir.
+// yazımın geçmiş kaydına (`rev` sonu, `not`) yazar. Kart bu arada elle önerilen hâle getirildiyse onay da içeriği değiştirmez: o zaman
+// kararı geçmiş kaydı ayırır, ekran reddi ve geri çekmeyi "Değişiklik talebi" satırıyla yazar, onayı yazmaz.
+// Talebi açanın kendi çekmesini çağıran ayıklar (`haric`). Değişen talep karar değildir.
 export function katalogTalepSonucu(kayitli: Nesne | null, yeni: Nesne, onaylandi: boolean): { sonuc: 'onaylandi' | 'reddedildi'; acanKisiId: number; neden: string | null } | null {
   const eski = kayitli?.['talep'];
   if (!nesneMi(eski) || typeof eski['by'] !== 'number' || !katalogTalepYokMu(yeni)) return null;
-  if (onaylandi) return { sonuc: 'onaylandi', acanKisiId: eski['by'], neden: null };
   const son: unknown = Array.isArray(yeni['rev']) ? yeni['rev'].at(-1) : null;
+  const oneriKartla = nesneMi(eski['yeni']) && tamFark(yeni, eski['yeni']).length === 0;
+  const satirlar: unknown[] = nesneMi(son) && Array.isArray(son['ch']) ? son['ch'] : [];
+  const kaldirildi = satirlar.some((x) => nesneMi(x) && x['f'] === 'Değişiklik talebi');
+  if (onaylandi || (oneriKartla && !kaldirildi)) return { sonuc: 'onaylandi', acanKisiId: eski['by'], neden: null };
   const not = nesneMi(son) && typeof son['not'] === 'string' ? son['not'].trim() : '';
   return { sonuc: 'reddedildi', acanKisiId: eski['by'], neden: not === '' ? null : not };
 }
