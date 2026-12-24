@@ -9,7 +9,7 @@ const statuler: SurecKaynagi['statuler'] = [
 ];
 const stok = (statuId: number, miktar: bigint, kaliteDurumu = 'serbest', malzemeId = 12) => ({ malzemeId, statuId, kaliteDurumu, miktar }) as unknown as Girdi['stoklar'][number];
 const sahipsiz = (statuId: number, s: bigint, kaliteDurumu = 'serbest', malzemeId = 12) => ({ malzemeId, statuId, kaliteDurumu, sahipsiz: s }) as unknown as Girdi['sahipsizler'][number];
-const emirSatiri = (id: number, miktar: number, malzemeNo: number, birim: string, tuketilen: number[] = [], kok = { id, emirSayisi: 1 }) => ({
+const emirSatiri = (id: number, miktar: number, malzemeNo: number, birim: string, tuketilen: number[] = [], kok = { id, emirler: [id] }) => ({
   id, no: `ORN-${String(id)}`, miktar, uretilen: [miktar], tuketilen, tasinan: { malzemeNo, miktar: birim }, kok,
 });
 const surec = (satirlar: { malzemeNo: number; opNo: number; miktar: number }[], bilinmeyen: [string, 'dal' | 'alt-parca'][] = []): SurecKaynagi['surec'] => ({
@@ -61,7 +61,7 @@ describe('4967 karşılaştırma satırları', () => {
       return [x?.emirlere, x?.fark];
     };
     assert.deepEqual(tek(1666n, [emirSatiri(1, 9, 12, '0.3333', [4])]), [1666n, 0n], '9 adet 3,000, 4 adet 1,334');
-    const partiler = [4, 4, 1].map((n, i) => emirSatiri(i + 2, n, 12, '0.3334', [], { id: 1, emirSayisi: 4 }));
+    const partiler = [4, 4, 1].map((n, i) => emirSatiri(i + 2, n, 12, '0.3334', [], { id: 1, emirler: [1, 2, 3, 4] }));
     assert.deepEqual(tek(3001n, partiler), [3002n, 0n]);
     assert.deepEqual(tek(2997n, partiler), [3002n, -5n]);
     assert.deepEqual(tek(3001n, [emirSatiri(1, 3002, 12, '0.001')]), [3002n, -1n], 'üç ondalıklı miktar yuvarlanmaz, payı yoktur');
@@ -75,6 +75,29 @@ describe('4967 karşılaştırma satırları', () => {
     }
     const bilinmez = hesapla({ stoklar, surec: surec([], [['11|10', 'dal']]) });
     assert.deepEqual(bilinmez.map((x) => [x.emirlere, x.fark, x.neden]), [[null, null, 'dal'], [null, null, 'dal']], 'neden adımın bütün satırlarına yazılır');
+  });
+
+  test('elle verilen, emrin statüye koymadığı kadar düşülür; hurdaya gideni ve sonradan eksileni gizlemez, başka malzemeye geçmez', () => {
+    const kok = { id: 1, emirler: [1, 2] };
+    const kayit = (elle: bigint, ...s: [number, bigint][]) => ({ elle, statude: new Map(s) });
+    // Bölünen emir (2): statüye ana emir (1) koydu.
+    const oku = (depo: bigint, elle: [string, ReturnType<typeof kayit>][]) => hesapla({
+      stoklar: [stok(7, depo)], elleVerilenler: new Map(elle),
+      surec: { satirlar: [{ malzemeNo: 11, opNo: 10, miktar: 9, emirler: [emirSatiri(2, 9, 12, '5', [], kok)] }], bilinmeyen: new Map() },
+    }).map((x) => [x.fark, x.elleVerilen]);
+    assert.deepEqual(oku(35000n, [['1:12', kayit(10000n, [7, 35000n])]]), [[0n, 10000n]]);
+    assert.deepEqual(oku(35000n, [['1:12', kayit(10000n, [7, 30000n], [8, 5000n])]]), [[0n, 10000n]], 'adımın iki statüsü birlikte');
+    assert.deepEqual(oku(30000n, [['1:12', kayit(10000n, [7, 35000n])]]), [[-5000n, 10000n]], 'gerçek eksik kalır');
+    assert.deepEqual(oku(43000n, [['1:12', kayit(10000n, [7, 45000n])]]), [[-2000n, null]], 'elle verilen hurdaya gitti');
+    assert.deepEqual(oku(35000n, [['1:12', kayit(4000n, [7, 35000n])]]), [[-6000n, 4000n]], 'en çok verildiği kadar');
+    assert.deepEqual(oku(50000n, [['1:12', kayit(10000n, [7, 35000n])]]), [[5000n, null]]);
+    assert.deepEqual(oku(35000n, [['1:13', kayit(10000n)], ['3:12', kayit(10000n)]]), [[-10000n, null]]);
+    const iki = karsilastirmaHesapla({
+      stoklar: [stok(7, 0n), stok(20, 0n)], sahipsizler: [], izler: [], elleVerilenler: new Map([['1:12', kayit(6000n)]]),
+      kaynak: { statuler: [...statuler, { id: 20, ad: 'OP 20', adim: { malzemeNo: 11, opNo: 20 } }], surec: { bilinmeyen: new Map(),
+        satirlar: [20, 10].map((opNo) => ({ malzemeNo: 11, opNo, miktar: 1, emirler: [emirSatiri(1, 1, 12, '5')] })) } },
+    });
+    assert.deepEqual(iki.map((x) => [x.opNo, x.fark, x.elleVerilen]), [[10, 0n, 5000n], [20, -4000n, 1000n]], 'bir miktar bir kez');
   });
 
   test('kaynak emir ve son hareket en yeni harekettendir; stoğu kalmayan statünün izi satır açmaz', () => {

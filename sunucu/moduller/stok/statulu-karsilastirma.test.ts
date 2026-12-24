@@ -252,8 +252,7 @@ describe('4967 statülü stok ile emirlerin karşılaştırması (gerçek Postgr
     assert.deepEqual([await malzemeSatiri(ham, 10), await malzemeSatiri(ham, 20)], [['40', '40', '0'], ['5', '5', '0']]);
   });
 
-  // Elle verilen girdi stokta statü zincirine girmez (kurallar.ts elleSarfMahsubu); parça ise adımda bekler. Fark, elle verilen miktardır.
-  test('emre elle sarf edilen girdi kadar eksik görünür; sonraki adıma geçen parçada fark kalmaz', async () => {
+  test('emre elle verilen girdi eksik sayılmaz, miktarı satırda yazar; gerçek eksik görünür', async () => {
     await urunKur();
     await statuEkle(10); await statuEkle(20);
     const id = await ac(9), ham = await hamAc();
@@ -261,10 +260,90 @@ describe('4967 statülü stok ile emirlerin karşılaştırması (gerçek Postgr
     const konum = (await o().sahip.tek<{ id: number }>('SELECT konum_id AS id FROM stok_bakiye WHERE malzeme_id = $1', [ham]))!.id;
     const c = await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: ham, konumId: konum, miktar: '10', cikisNedeni: 'uretime_sarf', uretimEmriId: id });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const oku2 = async (op: number) => {
+      const s = (await oku()).satirlar.find((x) => x.malzemeId === ham && x.opNo === op);
+      return [s?.depoda, s?.emirlere, s?.fark, s?.elleVerilen];
+    };
+    const eksilt = (miktar: string) => o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - $2 WHERE malzeme_id = $1 AND statu_id IS NOT NULL', [ham, miktar]);
+    await tx((db) => emirBaslat(db, kim('operator'), id));
+    await tx((db) => emirSayim(db, kim('operator'), id, { tur: 'saglam', adet: 5 }));
+    assert.deepEqual(await oku2(10), ['25', '25', '0', null], 'elle verilen henüz sayıma girmedi');
+    await eksilt('2');
+    assert.deepEqual(await oku2(10), ['23', '25', '-2', null], 'gerçek eksik elle verilene yazılmaz');
+    await eksilt('-2');
+    await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, id, 'onay'));
+    await tx((db) => emirSayim(db, kim('operator'), id, { tur: 'saglam', adet: 3 }));
+    await eksilt('2');
+    assert.deepEqual(await oku2(10), ['33', '40', '-2', '5'], 'yalnız sayıma giren kısım düşülür');
+    await eksilt('-2');
+    await tx((db) => emirSayim(db, kim('operator'), id, { tur: 'saglam', adet: 1 }));
+    await tx((db) => emirBitir(db, kim('operator'), id));
+    assert.deepEqual(await oku2(10), ['35', '45', '0', '10']);
+    await eksilt('2');
+    assert.deepEqual(await oku2(10), ['33', '45', '-2', '10']);
+    await eksilt('-2');
+    await dagit(id, [5, 4]);
+    assert.deepEqual(await oku2(10), ['35', '45', '0', '10'], 'partiye bölününce elle verilen ana emirde kalır');
+  });
+
+  test('elle verilen girdi, parça sonraki adıma geçerken de eksik sayılmaz', async () => {
+    await urunKur();
+    await statuEkle(10); await statuEkle(20);
+    const id = await ac(9), ham = await hamAc();
+    await girdiKoy(id, ham, '5', '45');
+    const konum = (await o().sahip.tek<{ id: number }>('SELECT konum_id AS id FROM stok_bakiye WHERE malzeme_id = $1', [ham]))!.id;
+    assert.equal((await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: ham, konumId: konum, miktar: '10', cikisNedeni: 'uretime_sarf', uretimEmriId: id })).durum, 200);
     await isle(id, 9);
-    assert.deepEqual(await malzemeSatiri(ham, 10), ['35', '45', '-10']);
     await isle(id, 4, { bitir: false });
-    assert.deepEqual([await malzemeSatiri(ham, 10), await malzemeSatiri(ham, 20)], [['15', '25', '-10'], ['20', '20', '0']]);
+    assert.deepEqual([await malzemeSatiri(ham, 10), await malzemeSatiri(ham, 20)], [['15', '25', '0'], ['20', '20', '0']]);
+    await tx((db) => emirSayim(db, kim('operator'), id, { tur: 'saglam', adet: 5 }));
+    assert.deepEqual([(await malzemeSatiri(ham, 10))[2], (await malzemeSatiri(ham, 20))[2]], [undefined, '0']);
+    await tx((db) => emirBitir(db, kim('operator'), id));
+    assert.equal((await malzemeSatiri(ham, 20))[2], '0');
+  });
+
+  // Hurda sağlamdan sonra sayılırsa elle verilen hurdaya gider (bekleyen parça yok), önce sayılırsa sağlama; iki sırada da gerçek eksik görünür.
+  test('elle verilen hurdaya giderse de gerçek eksik görünür: iki sayım sırası, sonraki adımın hurdası', async () => {
+    const kur = async (): Promise<{ id: number; ham: number }> => {
+      await urunKur();
+      await statuEkle(10); await statuEkle(20);
+      const id = await ac(9), ham = await hamAc();
+      await girdiKoy(id, ham, '5', '45');
+      const konum = (await o().sahip.tek<{ id: number }>('SELECT konum_id AS id FROM stok_bakiye WHERE malzeme_id = $1', [ham]))!.id;
+      assert.equal((await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: ham, konumId: konum, miktar: '10', cikisNedeni: 'uretime_sarf', uretimEmriId: id })).durum, 200);
+      return { id, ham };
+    };
+    const say = (id: number, tur: 'saglam' | 'hurda', adet: number) =>
+      tx((db) => emirSayim(db, kim('operator'), id, tur === 'saglam' ? { tur, adet } : { tur, adet, hurdaNedeniId: hurdaNedeni }));
+    const farklar = async (ham: number) => (await oku()).satirlar.filter((x) => x.malzemeId === ham).map((x) => [x.opNo, x.fark, x.elleVerilen]);
+    // Statülerin birinden 2 kg gerçekten eksilir; sonra yerine konur.
+    const eksikken = async (ham: number) => {
+      const b = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NOT NULL AND miktar > 2 ORDER BY statu_id LIMIT 1', [ham]))!.id;
+      await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 2 WHERE id = $1', [b]);
+      const f = await farklar(ham);
+      await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar + 2 WHERE id = $1', [b]);
+      return f;
+    };
+
+    const a = await kur();
+    await isle(a.id, 7, { hurda: 2 });
+    assert.deepEqual([await farklar(a.ham), await eksikken(a.ham)], [[[10, '0', null]], [[10, '-2', null]]], 'önce sağlam, sonra hurda');
+
+    const b = await kur();
+    await tx((db) => emirBaslat(db, kim('operator'), b.id));
+    await say(b.id, 'hurda', 2);
+    await say(b.id, 'saglam', 1);
+    await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, b.id, 'onay'));
+    await say(b.id, 'saglam', 6);
+    await tx((db) => emirBitir(db, kim('operator'), b.id));
+    assert.deepEqual([await farklar(b.ham), await eksikken(b.ham)], [[[10, '0', '10']], [[10, '-2', '10']]], 'önce hurda, sonra sağlam');
+
+    const c = await kur();
+    await isle(c.id, 9);
+    await isle(c.id, 7, { bitir: false });
+    assert.deepEqual(await farklar(c.ham), [[10, '0', '10'], [20, '0', null]]);
+    await say(c.id, 'hurda', 2);
+    assert.deepEqual([await farklar(c.ham), await eksikken(c.ham)], [[[20, '0', null]], [[20, '-2', null]]], 'sonraki adımın hurdası elle verileni tüketti');
   });
 
   test('yeniden işleme adımı açıkken ve bitince parça önceki adımın çıktısı sayılır', async () => {

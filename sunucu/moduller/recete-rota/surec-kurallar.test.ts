@@ -26,7 +26,7 @@ describe('4967 süreçteki malzeme', () => {
     const s = hesapla([e], revizyon([adim(10), adim(20), adim(30)]), { 'ORN-1|20': 9 });
     assert.deepEqual(emirleri(s), [[10, 5, 'ORN-1: 5'], [20, 3, 'ORN-1: 3']]);
     // Çeviren, stok gibi üretimi ve tüketimi ayrı yuvarlar.
-    assert.deepEqual(s.satirlar[0]?.emirler[0], { id: 1, no: 'ORN-1', miktar: 5, uretilen: [9], tuketilen: [4], tasinan: { malzemeNo: 11, miktar: '1' }, kok: { id: 1, emirSayisi: 1 } });
+    assert.deepEqual(s.satirlar[0]?.emirler[0], { id: 1, no: 'ORN-1', miktar: 5, uretilen: [9], tuketilen: [4], tasinan: { malzemeNo: 11, miktar: '1' }, kok: { id: 1, emirler: [1] } });
     assert.equal(s.bilinmeyen.size, 0);
   });
 
