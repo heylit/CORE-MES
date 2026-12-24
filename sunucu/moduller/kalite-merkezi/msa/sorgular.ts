@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { KayitIziHam } from '../../kisiler/disari.ts';
 
 export interface CalismaSatiri {
   id: number; resimId: number; balonNo: number; alet: string | null; parcaSayisi: number; tekrarSayisi: number;
@@ -10,6 +11,13 @@ const SECIM = `id, resim_id AS "resimId", balon_no AS "balonNo", alet, parca_say
 
 export function resimCalismalari(db: Db, resimId: number): Promise<CalismaSatiri[]> {
   return db.sorgu(`SELECT ${SECIM} FROM kalite_merkezi_msa_calismasi WHERE resim_id = $1 AND aktif ORDER BY balon_no, id`, [resimId]);
+}
+
+// Listenin "Açan / düzenleyen" sütunu (5047).
+export function calismaIzleri(db: Db, resimId: number): Promise<(KayitIziHam & { id: number })[]> {
+  return db.sorgu(
+    `SELECT id, ekleyen_id AS "acanId", ${zamanMetni('eklendi')} AS acilis, guncelleyen_id AS "duzenleyenId", ${zamanMetni('guncellendi')} AS duzenleme
+       FROM kalite_merkezi_msa_calismasi WHERE resim_id = $1 AND aktif`, [resimId]);
 }
 
 export function calisma(db: Db, id: number): Promise<CalismaSatiri | null> {

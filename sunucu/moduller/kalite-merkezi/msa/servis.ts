@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { KmMsaCalismasi, KmMsaCevabi, KmMsaEsikleri, KmMsaGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
+import { izleriEkle } from '../../kisiler/disari.ts';
 import { STUDYO_ILETILER } from '../kurallar.ts';
 import * as studyoSorgulari from '../sorgular.ts';
 import { parcaninEskiResimleri } from '../studyo.ts';
@@ -31,7 +32,8 @@ export async function resimCalismalari(db: Db, resimId: number): Promise<KmMsaCe
   const r = await studyoSorgulari.resim(db, resimId);
   if (r === null || !r.aktif) throw bulunamadi(MSA_ILETILER.resimYok);
   const [satirlar, balonlar, e] = [await sorgular.resimCalismalari(db, resimId), await studyoSorgulari.resimBalonlari(db, [resimId]), await esikler(db)];
-  return { calismalar: satirlar.map((c) => cevap(c, balonlar, e)), esikler: e };
+  const calismalar = await izleriEkle(db, satirlar.map((c) => cevap(c, balonlar, e)), await sorgular.calismaIzleri(db, resimId));
+  return { calismalar, esikler: e };
 }
 
 async function calismaOku(db: Db, id: number): Promise<KmMsaCalismasi> {

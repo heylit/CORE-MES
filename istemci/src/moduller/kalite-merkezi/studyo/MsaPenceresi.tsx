@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { KmMsaCalismasi } from '#paylasilan/sozlesme/kalite-merkezi-msa.ts';
 import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { DurumKutusu, Dugme, Girdi, OnayPenceresi, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Girdi, OnayPenceresi, Rozet, Secim, Sekmeler, Tablo, kayitIziSutunu, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import {
@@ -127,6 +127,7 @@ export function MsaPenceresi({ acik, kapat, gomulu = false, resim, duzenler }: {
     { anahtar: 'ndc', baslik: 'ndc', kartta: true, hucre: (c) => (c.sonuc?.ndc == null ? '—' : String(c.sonuc.ndc)) },
     { anahtar: 'boyut', baslik: 'Parça × operatör × tekrar', kartta: true, hucre: (c) => `${String(c.parcaSayisi)} × ${String(c.operatorler.length)} × ${String(c.tekrarSayisi)}` },
     { anahtar: 'alet', baslik: 'Ölçü aleti', kartta: true, hucre: (c) => c.alet ?? '—' },
+    kayitIziSutunu<KmMsaCalismasi>((c) => c.iz),
     { anahtar: 'ac', baslik: '', sabit: 'sag', csv: false, hucre: (c) => <Dugme tur="ikincil" simge="chev-right" onClick={() => { seciliYaz(c.id); }}>Aç</Dugme> },
   ];
 

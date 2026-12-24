@@ -42,6 +42,14 @@ describe('MSA / GRR penceresi (3848-4)', () => {
     expect(within(p).queryByRole('button', { name: 'Ölçümleri düzenle' })).toBeNull();
   });
 
+  it('5047: listede çalışmayı açan ve son düzenleyen görünür', async () => {
+    const iz = { acan: { ad: 'Örnek Açan', zaman: '2026-11-28T10:00:00.000Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-11-29T10:00:00.000Z' } };
+    kmAc('resimler?parca=7', MUAYENECI, {}, secenek(resim(), [{ ...tam, iz }]));
+    const p = await ac();
+    expect((await within(p).findAllByText('Örnek Açan')).length).toBeGreaterThan(0);
+    expect(within(p).getAllByText('Örnek Düzenleyen').length).toBeGreaterThan(0);
+  });
+
   it('kalite onaylı kullanıcı yeni çalışma açar; tablo seçilen boyutta, virgüllü değerle gider', async () => {
     const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
     const p = await ac();

@@ -130,3 +130,4 @@
 | 4877 D4b: ölçüm analizi emirlerde girilen ölçümlerdendir ve Resim ve modeller'deki Cp / Cpk tablosuyla aynı değeri verir; muayene formundan ve elle girilmiş seri salt okunur eski kayıttır, hesaba girmez | istemci `spc/OlcumAnalizi.test.tsx` "G1, G2", "değer yazılmaz" |
 | 4877 D4b: eşiğin altında endeks ve grafik yerine kaç ölçüm olduğu yazar; olmayan sınır sıfır sayılmaz | istemci `spc/OlcumAnalizi.test.tsx` "G3", "tek taraflı"; `spc/hesap.test.ts` |
 | PPAP listesi (5047) dosyayı açanı ve son düzenleyeni verir; dokunulmamış dosyada düzenleyen boştur | `ppap/ppap.test.ts` "PPAP-7"; ekran `Ppap.test.tsx` "5047" |
+| MSA listesi (5047) çalışmayı açanı ve son düzenleyeni verir; dokunulmamış çalışmada düzenleyen boştur | `msa/msa.test.ts` "KM-MSA-4"; ekran `msa-penceresi.test.tsx` "5047" |
