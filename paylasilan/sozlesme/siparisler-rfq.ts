@@ -55,7 +55,7 @@ export const rfqIptalGovdesi = z.object({
 });
 
 export const rfqListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['no', 'olusturma']),
+  ...listeSorguAlanlari(['no', 'durum', 'firma', 'musteriRfqNo', 'kalem', 'son', 'olusturma']),
   ara: z.string().trim().max(80).optional(),
   durum: rfqDurumuSemasi.optional(),
 });
