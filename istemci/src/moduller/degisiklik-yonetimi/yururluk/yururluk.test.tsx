@@ -117,6 +117,13 @@ describe('4952 emirsiz yürürlük kaydı', () => {
     expect(screen.getByRole('link', { name: 'ECR-0008' }).getAttribute('href')).toBe('/degisiklik-yonetimi/degisiklikler/talepler/8');
   });
 
+  it('yetkisi olmayan okur reddedilen kayıtta işin kimde olduğunu görür', async () => {
+    kur(() => kayit({ hal: 'reddedildi' }), OKUR);
+    ac(YOL);
+    expect(await screen.findByText(/Düzeltmek ya da gerekçeyle kabul etmek Planlama Müdürü'ne düşer\./)).toBeTruthy();
+    expect(screen.queryByText(/gerekçe yazarak kabul edin/)).toBeNull();
+  });
+
   it('Geçer kaydında kurul kutusu yoktur; kesilen farkın toplamı yazar', async () => {
     kur(() => kayit({ hal: 'onay_istenmedi', kip: 'gec', kurul: null, degisenler: { toplam: 63, satirlar: kayit().degisenler.satirlar } }), OKUR);
     ac(YOL);

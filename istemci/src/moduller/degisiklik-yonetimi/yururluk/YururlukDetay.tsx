@@ -64,7 +64,7 @@ function Adim({ kayit, ad }: { kayit: YururlukKaydiCevabi; ad: string }) {
         <>
           <SiradakiAdim
             tur="durdu" baslik={ret === undefined ? 'Reddedildi, revizyon yürürlükte' : `${KURUL_BIRIM_ADLARI[ret.birim]} reddetti, revizyon yürürlükte`}
-            aciklama={<>{ret?.imza?.aciklama && <>{`Gerekçe: ${ret.imza.aciklama}`}<br /></>}{kayit.kabulEngeli ?? 'Yeni bir revizyonla düzeltin ya da gerekçe yazarak kabul edin.'}</>}
+            aciklama={<>{ret?.imza?.aciklama && <>{`Gerekçe: ${ret.imza.aciklama}`}<br /></>}{kayit.kabulEngeli ?? (kayit.kabulEdebilir ? 'Yeni bir revizyonla düzeltin ya da gerekçe yazarak kabul edin.' : 'Düzeltmek ya da gerekçeyle kabul etmek Planlama Müdürü\'ne düşer.')}</>}
           >
             {kayit.kabulEdebilir && <Dugme tur="birincil" simge="check" onClick={() => { kabulYaz(true); }}>Gerekçeyle kabul et</Dugme>}
           </SiradakiAdim>
