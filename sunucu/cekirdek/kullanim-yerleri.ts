@@ -49,6 +49,7 @@ const YER_ADLARI: Readonly<Record<string, string>> = {
   stok_mal_kabul_satiri: 'Mal kabul satırları', stok_malzeme_ayari: 'Stok ayarı', stok_sayim_farki: 'Sayım farkları', stok_sepet_satiri: 'Depo sepeti',
   stok_teslim: 'Depo teslimleri', stok_toplama_kalemi: 'Hazırlık listeleri', stok_uretim_etiketi: 'Üretim etiketleri', stok_artik_parca: 'Artık parçalar',
   stok_ayirma_istegi: 'Ayırma istekleri', stok_acilis_goruntusu: 'Açılış sayımı', stok_acilis_satiri: 'Açılış sayımı',
+  stok_elle_payi: 'Bölünen işin malzeme payı',
   uretim_emirleri_is_emri_bileseni: 'İş emri bileşenleri', uretim_emirleri_bilesen_ikamesi: 'Bileşen ikameleri', uretim_emirleri_dis_islem_emri: 'Dış işlem emirleri',
   rota_bileseni: 'Rota bileşenleri', rota_yan_urunu: 'Rota yan ürünleri', rota_adim_ciktisi: 'Rota adımı çıktıları', rota_adim_ekipmani: 'Rota ekipmanları',
   rota_is_emri_ekipmani: 'İş emri ekipmanları', rota_op_numarasi: 'Rota operasyonları', rota_patlamis_rota: 'Çok seviyeli rotalar', rota_patlatma: 'Çok seviyeli rotalar',
