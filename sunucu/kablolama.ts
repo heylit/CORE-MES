@@ -4,6 +4,7 @@ import { sevkiyatBaglari } from './kablolama/sevkiyat.ts';
 import { stokBaglari } from './kablolama/stok.ts';
 import { atolyeBaglari } from './kablolama/atolye.ts';
 import { istasyonlarBaglari } from './kablolama/istasyonlar.ts';
+import { durusNedenleriBaglari } from './kablolama/durus-nedenleri.ts';
 import { rotaBaglari } from './kablolama/rota.ts';
 import { belgeMerkeziBaglari } from './kablolama/belge-merkezi.ts';
 import { satinAlmaBaglari } from './kablolama/satin-alma.ts';
@@ -32,6 +33,7 @@ import { tezgahBaglantisiBaglari } from './kablolama/tezgah-baglantisi.ts';
 import { akisBaglari } from './kablolama/akis.ts';
 import { oeeBaglari } from './kablolama/oee.ts';
 import { kisilerBaglari } from './kablolama/kisiler.ts';
+import { nizamiyeBaglari } from './kablolama/nizamiye.ts';
 
 export { bag } from './kablolama/bag.ts';
 export type { Bag } from './kablolama/bag.ts';
@@ -51,6 +53,7 @@ export function sunucununBaglari(): Bag[] {
     ...stokBaglari(),
     ...atolyeBaglari(),
     ...istasyonlarBaglari(),
+    ...durusNedenleriBaglari(),
     ...rotaBaglari(),
     ...belgeMerkeziBaglari(),
     ...satinAlmaBaglari(),
@@ -79,6 +82,7 @@ export function sunucununBaglari(): Bag[] {
     ...akisBaglari(),
     ...oeeBaglari(),
     ...kisilerBaglari(),
+    ...nizamiyeBaglari(),
   ];
 }
 

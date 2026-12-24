@@ -9,8 +9,9 @@ export const KONTROL_PLANI_YOLU = '/proses/kontrol-plani';
 export const NC_YOLU = '/proses/nc';
 export const ON_ROTA_YOLU = '/proses/on-rota';
 // Özellikten operasyon önerisinin kural tablosu (4406, CAPP K2).
-export const OPERASYON_KURALLARI_YOLU = '/proses/operasyon-kurallari';
-export const KESME_DEGERLERI_YOLU = '/proses/kesme-degerleri';
+export const OPERASYON_KURALLARI_YOLU = '/proses/tanimlar';
+export const KESME_DEGERLERI_YOLU = '/proses/tanimlar/kesme-degerleri';
+export const SARTNAMELER_YOLU = '/proses/tanimlar/sartnameler';
 // Parça SOP'si (3957): operasyonlar ve talimatları; malzeme kartının Üretim sekmesinden de açılır.
 export const SOP_YOLU = '/proses/sop';
 

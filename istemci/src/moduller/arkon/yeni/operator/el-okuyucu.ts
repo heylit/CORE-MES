@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { KOD_ONEKI, kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
+import { OLCU_OKUTMASI_GERI } from '../../../../ortak/cizim/OlcuGirisi.tsx';
 import { cm1Coz } from '#paylasilan/etiket-kodu.ts';
 
 // 1337 a: el okuyucu klavye gibi yazar ve Enter ile bitirir. Terminal kod alanı odakta olmasa da onu dinler; dokunmatik ekranda
@@ -66,6 +67,8 @@ const yaziAlani = (h: EventTarget | null): boolean =>
 
 // Yazı alanındaki tuşlar alanındır (pencere içi kod alanı kendi okuyucusudur). Yakalama aşamasında dinlenir: odaktaki düğme
 // okutmanın Enter'ıyla tıklanmasın. `okundu` false dönerse okutma terminalin değildir (kişi kartı, 1898) ve Enter kabuğa geçer.
+// Ölçü kutusu ayrıdır (4870): okuyucu oradayken okutulan kart ölçü sanılmasın. Terminalin tanıdığı kod işlenir, kutu okutmadan önceki
+// değerine döner; tanınmayan (elle yazılan ya da ölçü aletinden gelen değer) kutunundur.
 export function useElOkuyucu(etkin: boolean, okundu: (kod: string) => boolean | void): void {
   const durum = useRef(OKUYUCU_BASI);
   const okunduRef = useRef(okundu);
@@ -73,11 +76,14 @@ export function useElOkuyucu(etkin: boolean, okundu: (kod: string) => boolean | 
   useEffect(() => {
     if (!etkin) return undefined;
     const f = (o: KeyboardEvent) => {
-      if (o.ctrlKey || o.altKey || o.metaKey || yaziAlani(o.target)) { durum.current = OKUYUCU_BASI; return; }
+      const olcuKutusu = o.target instanceof HTMLInputElement && o.target.closest('[data-olcu-girisi]') !== null;
+      if (o.ctrlKey || o.altKey || o.metaKey || (yaziAlani(o.target) && !olcuKutusu)) { durum.current = OKUYUCU_BASI; return; }
       const r = tusEkle(durum.current, o.key, o.timeStamp);
       durum.current = r.durum;
       if (r.kod === null) return;
+      if (olcuKutusu && terminalOkutmasi(okutmaDuzelt(r.kod)).tur === 'baska') return;
       if (okunduRef.current(okutmaDuzelt(r.kod)) === false) return;
+      if (olcuKutusu) o.target?.dispatchEvent(new CustomEvent(OLCU_OKUTMASI_GERI, { detail: r.kod, bubbles: true }));
       o.preventDefault();
       o.stopPropagation();
     };

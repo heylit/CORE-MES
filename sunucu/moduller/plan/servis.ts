@@ -33,7 +33,7 @@ import { fasonSiparisTarihleri, fasonSuresiTahminleri } from '../satin-alma/disa
 import { siparisKilitliAyrinti, siparisSatiriOzetleri, taslakSiparisAc } from '../siparisler/disari.ts';
 import { dusukStokSayisi } from '../stok/disari.ts';
 import {
-  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirlerinDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, smartesKaynakliEmirler, isEmriVarliklari, makineYetkinlikIhlali,
+  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirlerinDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, smartesYonetilenEmirler, isEmriVarliklari, makineYetkinlikIhlali,
   planlanacakIsEmirleri, rotadanAdimAdetleri,
 } from '../uretim-emirleri/disari.ts';
 import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari, kisiVardiyalari, takvimAnahtari, takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
@@ -3767,9 +3767,9 @@ export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: nu
     throw cakisma(`Canlıya geçecek planda ${kaynakMetni(b, ust[0].kaynak)} üzerinde ${isMetni(b, ust[0].isEmriId)} ile ${isMetni(b, ust[1].isEmriId)} üst üste biniyor; taslağı düzeltmeden canlıya alınmaz.`);
   }
   await s.canliyaYaz(db, id, idler, k.id);
-  // 4531 D3: SmartES'ten gelen emir salt okunurdur (kaynağı ve önceliği SmartES'te); plan yerini tutar, emre yazmaz.
+  // 4531 D3: SmartES'in yönettiği emir salt okunurdur (kaynağı ve önceliği SmartES'te); plan yerini tutar, emre yazmaz.
   const oncelikler = defter.filter((x) => x.tur === 'oncelik').map((d) => d.veri as unknown as { emirId: number; oncelik: number });
-  const smartesten = await smartesKaynakliEmirler(db, [
+  const smartesten = await smartesYonetilenEmirler(db, [
     ...new Set([...taslak.flatMap((y) => { const is = b.isler.get(y.isEmriId); return is ? [is.uretimEmriId] : []; }), ...oncelikler.map((v) => v.emirId)]),
   ]);
   for (const y of taslak) {

@@ -58,13 +58,15 @@ describe('durus-nedenleri (gerçek PostgreSQL)', () => {
     (await istek(yonetici, 'GET', `/hurda-nedenleri${sorgu}`)).json();
 
   async function durusAc(alanlar: Record<string, unknown> = {}): Promise<Durus> {
-    const cevap = await durusYaz({ kod: yeniKod(), ad: 'Deneme duruş', kategori: 'planli', ...alanlar });
+    const kod = yeniKod();
+    const cevap = await durusYaz({ kod, ad: `Deneme duruş ${kod}`, kategori: 'planli', ...alanlar });
     assert.equal(cevap.statusCode, 200, cevap.body);
     return cevap.json();
   }
 
   async function hurdaAc(): Promise<Hurda> {
-    const cevap = await hurdaYaz({ kod: yeniKod(), ad: 'Deneme hurda' });
+    const kod = yeniKod();
+    const cevap = await hurdaYaz({ kod, ad: `Deneme hurda ${kod}` });
     assert.equal(cevap.statusCode, 200, cevap.body);
     return cevap.json();
   }
@@ -153,7 +155,7 @@ describe('durus-nedenleri (gerçek PostgreSQL)', () => {
       /durus_nedeni_kategori/,
     );
     assert.equal((await durusYaz({ kod, ad: 'Kategori', kategori: 'planli' })).statusCode, 200);
-    assert.equal((await durusYaz({ kod: yeniKod(), ad: 'Kategori', kategori: 'plansiz' })).statusCode, 200);
+    assert.equal((await durusYaz({ kod: yeniKod(), ad: 'Kategori plansız', kategori: 'plansiz' })).statusCode, 200);
   });
 
   test('DN-03: duruş nedeninin kodu ve adı boş olamaz, kod benzersizdir', async () => {
@@ -363,9 +365,9 @@ describe('durus-nedenleri (gerçek PostgreSQL)', () => {
     assert.equal(yazamayanlar.length > 0 && yazamayanlar.length < roller.length, true);
 
     const dene = async (cerez: string, d: Durus = durus, h: Hurda = hurda) => [
-      (await durusYaz({ kod: yeniKod(), ad: 'Rol denemesi', kategori: 'planli' }, cerez)).statusCode,
+      (await durusYaz({ kod: yeniKod(), ad: `Rol denemesi ${d.kod}`, kategori: 'planli' }, cerez)).statusCode,
       (await durusGuncelle(d, {}, cerez)).statusCode,
-      (await hurdaYaz({ kod: yeniKod(), ad: 'Rol denemesi' }, cerez)).statusCode,
+      (await hurdaYaz({ kod: yeniKod(), ad: `Rol denemesi ${h.kod}` }, cerez)).statusCode,
       (await hurdaGuncelle(h, {}, cerez)).statusCode,
     ];
     for (const rol of yazamayanlar) {
@@ -414,12 +416,62 @@ describe('durus-nedenleri (gerçek PostgreSQL)', () => {
   });
 
   test('aynı anda açılan nedenler ayrı sıra alır (duruş ve hurda)', async () => {
-    const durus = await Promise.all(Array.from({ length: 6 }, () => durusYaz({ kod: yeniKod(), ad: 'Eşzamanlı duruş', kategori: 'plansiz' })));
-    const hurda = await Promise.all(Array.from({ length: 6 }, () => hurdaYaz({ kod: yeniKod(), ad: 'Eşzamanlı hurda' })));
+    const durus = await Promise.all(Array.from({ length: 6 }, (_, i) => durusYaz({ kod: yeniKod(), ad: `Eşzamanlı duruş ${String(i)}`, kategori: 'plansiz' })));
+    const hurda = await Promise.all(Array.from({ length: 6 }, (_, i) => hurdaYaz({ kod: yeniKod(), ad: `Eşzamanlı hurda ${String(i)}` })));
     for (const c of [...durus, ...hurda]) assert.equal(c.statusCode, 200, c.body);
     const siralar = (cevaplar: typeof durus) => new Set(cevaplar.map((c) => (c.json() as { sira: number }).sira)).size;
     assert.equal(siralar(durus), 6);
     assert.equal(siralar(hurda), 6);
+  });
+
+  test('4967: aynı adlı aktif neden ikinci kez açılmaz, var olanın kodu söylenir; aynı anda iki istekten biri yazar', async () => {
+    const [ilk, ikinci] = [yeniKod(), yeniKod()];
+    assert.equal((await durusYaz({ kod: ilk, ad: 'ORN İş bekleme', kategori: 'planli' })).statusCode, 200);
+    const red = await durusYaz({ kod: ikinci, ad: ' orn  iş BEKLEME ', kategori: 'plansiz' });
+    assert.equal(red.statusCode, 409, red.body);
+    assert.match(red.json().mesaj as string, new RegExp(`Bu ad ${ilk} kodlu aktif nedende var`));
+    assert.equal((await durusListesi()).nedenler.some((n) => n.kod === ikinci), false);
+
+    const iki = await Promise.all([0, 1].map(() => durusYaz({ kod: yeniKod(), ad: 'ORN aynı anda', kategori: 'planli' })));
+    assert.deepEqual(iki.map((c) => c.statusCode).sort(), [200, 409]);
+    const ikiHurda = await Promise.all([0, 1].map(() => hurdaYaz({ kod: yeniKod(), ad: 'ORN çapak' })));
+    assert.deepEqual(ikiHurda.map((c) => c.statusCode).sort(), [200, 409]);
+  });
+
+  test('4967: pasif nedenin adı yeniden kullanılır; pasif neden aynı adlı aktif varken açılamaz, ad değişince de denetlenir', async () => {
+    const [durus, hurda] = [await durusAc({ ad: 'ORN eski ad' }), await hurdaAc()];
+    assert.equal((await durusGuncelle(durus, { aktif: false })).statusCode, 200);
+    const yeni = await durusAc({ ad: 'ORN eski ad' });
+    assert.equal((await durusGuncelle({ ...durus, surum: 2 }, { aktif: true })).statusCode, 409);
+    const baska = await durusAc();
+    assert.equal((await durusGuncelle(baska, { ad: 'orn eski AD' })).statusCode, 409);
+    assert.equal((await durusGuncelle(yeni, { kategori: 'plansiz' })).statusCode, 200, 'kendi adı engel değildir');
+    const baskaHurda = await hurdaAc();
+    assert.equal((await hurdaGuncelle(baskaHurda, { ad: hurda.ad })).statusCode, 409);
+  });
+
+  test('4967: eskiden kalma aynı adlı iki aktif nedende ada dokunmayan düzenleme geçer', async () => {
+    const bir = await durusAc();
+    const kod = yeniKod();
+    await vt().sorgu("INSERT INTO durus_nedeni (kod, ad, kategori, sira) VALUES ($1, $2, 'planli', 999)", [kod, bir.ad]);
+    assert.equal((await durusGuncelle(bir, { kategori: 'plansiz', cagriEkibi: 'bakim', cagriGecikmeDk: 5 })).statusCode, 200);
+  });
+
+  test('4967: sıra bir basamak değişir, uçta aynı kalır; kayıt sürümü değişmez, yazma yetkisi ister', async () => {
+    for (const tur of ['durus', 'hurda'] as const) {
+      const ac = tur === 'durus' ? () => durusAc() : () => hurdaAc();
+      const [a, pasif, b] = [await ac(), await ac(), await ac()];
+      if (tur === 'durus') await durusGuncelle(pasif as Durus, { aktif: false }); else await hurdaGuncelle(pasif, { aktif: false });
+      const tasi = (id: number, yon: string, cerez = yonetici) => istek(cerez, 'POST', `/${tur}-nedenleri/${String(id)}/tasi`, { yon });
+      const aktifler = async () => (tur === 'durus' ? await durusListesi('?yalnizAktif=true') : await hurdaListesi('?yalnizAktif=true')).nedenler;
+      assert.equal((await tasi(b.id, 'yukari')).statusCode, 200);
+      assert.deepEqual((await aktifler()).slice(-2).map((n) => [n.id, n.surum]), [[b.id, 1], [a.id, 1]], 'arada kalan pasif satır basamak sayılmaz');
+      assert.equal((await tasi(a.id, 'asagi')).statusCode, 200);
+      assert.deepEqual((await aktifler()).slice(-2).map((n) => n.id), [b.id, a.id]);
+      assert.equal((await tasi(a.id, 'yukari', yetkisiz)).statusCode, 403);
+      assert.equal((await tasi(OLMAYAN_ID, 'yukari')).statusCode, 404);
+      assert.equal((await tasi(a.id, 'sola')).statusCode, 400);
+    }
   });
 
   test('DN-S6: düzenleme okunan sürümü ister; eski sürümle yazan 409 alır ve kayıt değişmez, sürümsüz gövde 400', async () => {

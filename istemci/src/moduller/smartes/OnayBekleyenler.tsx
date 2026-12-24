@@ -6,7 +6,9 @@ import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Tablo, useBildir
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { useGenis } from './genis.ts';
 import { YOK, zamanMetni } from './gosterim.ts';
+import { SurenIsler } from './SurenIsler.tsx';
 import './smartes.css';
 
 type OnaySatiri = AdetOnaylariCevabi['satirlar'][number];
@@ -43,9 +45,18 @@ const SUZGEC = [
 const BEKLEME_NOTU: Record<NonNullable<OnaySatiri['bekleme']>, string> = {
   'fire-eslenmedi': 'Fire adı eşlenmedi; Eşlemeler > Fire’de eşlenince kendiliğinden yazılır.',
   'eksi-fark': 'SmartES sayacı düştü; onaylanırsa sağlamdan düşer.',
+  'terminal-isi': 'Bu sırada tezgâhta terminalden başlatılan iş çalışıyordu; aynı parça iki işe yazılmasın diye kararınızı bekliyor.',
   'kisi-eslenmedi': 'SmartES kullanıcısı CORE kişisine eşlenmedi; Eşlemeler > Kullanıcı’da eşleyin.',
 };
-const yazilamamaNedeni = (s: OnaySatiri): string => s.hata ?? (s.bekleme === null ? YOK : BEKLEME_NOTU[s.bekleme]);
+// 4851: iki iş de satırda okunur; karar hangi işte sayıldığıdır.
+// 4874: terminal işi satırın kendi adımıysa adet, aktarım kapalıyken o adıma terminalden de girilmiştir.
+const kendiAdimi = (s: OnaySatiri): boolean => s.terminalIsi !== null && s.terminalIsi.emirNo === s.emirNo && s.terminalIsi.opNo === s.opNo;
+const beklemeNotu = (s: OnaySatiri): string | null => (s.bekleme === null ? null : s.bekleme === 'terminal-isi' && s.terminalIsi !== null
+  ? kendiAdimi(s) ? 'SmartES sayım aktarımı kapalıyken bu adıma CORE’da da adet girildi. Aynı parçalarsa yazmayın.' : `Bu sırada tezgâhta terminalden başlatılan ${emirMetni({ ...s.terminalIsi, isEmriNo: null })} çalışıyordu. Parçalar hangi işin?` : BEKLEME_NOTU[s.bekleme]);
+// Bilgisayarda tablo kalır, telefonda kart bütün sütunları gösterir.
+const kartta = (s: readonly Sutun<OnaySatiri>[]): readonly Sutun<OnaySatiri>[] => s.map((x) => ({ kartta: true, ...x }));
+const TERMINALDE_SAYILDI = 'Terminalde sayıldı';
+const yazilamamaNedeni = (s: OnaySatiri): string => s.hata ?? beklemeNotu(s) ?? YOK;
 
 function sonucIletisi(c: AdetKarariCevabi, fiil: string): string {
   const ilk = c.hatalar[0];
@@ -55,12 +66,14 @@ function sonucIletisi(c: AdetKarariCevabi, fiil: string): string {
 export function OnayBekleyenler() {
   const oturum = useOturum();
   const onaylayabilir = oturum.data?.islemler.includes('smartes.adet-onayla') === true;
+  // Tablette sabit karar sütunu satırla birlikte ekran dışına kayardı; orada da kart kullanılır.
+  const kip = useGenis() ? 'kayit' : 'uyarlanir';
   const { bildir } = useBildirim();
   const qc = useQueryClient();
   const [suzgec, suzgecYaz] = useState<string>('hepsi');
   const [red, redYaz] = useState<readonly OnaySatiri[] | null>(null);
   const [neden, nedenYaz] = useState('');
-  // Toplu onayda sağlamdan düşen satır gözden kaçmasın: seçimde sayım düzeltmesi varsa önce sorulur.
+  // Toplu onayda sağlamdan düşen ya da terminalde de sayılmış olabilecek satır gözden kaçmasın: seçimde varsa önce sorulur.
   const [topluOnay, topluOnayYaz] = useState<readonly OnaySatiri[] | null>(null);
   const liste = useQuery({
     queryKey: anahtarlar.onay('bekliyor'),
@@ -123,22 +136,27 @@ export function OnayBekleyenler() {
           <span className="tc-ob-ozet">
             <span className="tc-ob-eylem">{s.duzeltme && <Rozet ton="uyari">Düzeltme</Rozet>}<strong>{ozet(s)}</strong>{f !== null && <Rozet ton="uyari">{f}</Rozet>}</span>
             {s.fireAdi !== null && <span className="tc-sm-not">{`SmartES fire adı: ${s.fireAdi}`}</span>}
-            {s.bekleme !== null && <span className="tc-sm-not">{BEKLEME_NOTU[s.bekleme]}</span>}
+            {s.bekleme !== null && <span className="tc-sm-not">{beklemeNotu(s)}</span>}
             {s.emirId === null && <span className="tc-sm-not">CORE iş emriyle eşleşmedi; onaylanamaz.</span>}
             <span className="tc-sm-not">{s.istasyonKodu ?? YOK} · {s.makineKodu ?? YOK}</span>
+            <span className="tc-sm-not">{`Geldi: ${zamanMetni(s.olusma)}`}</span>
           </span>
         );
       },
     },
-    { anahtar: 'geldi', baslik: 'Geldi', hucre: (s) => zamanMetni(s.olusma), kirilmaz: true },
     ...(onaylayabilir ? [{
-      anahtar: 'eylem', baslik: 'Karar', csv: false as const,
-      hucre: (s: OnaySatiri) => (
+      anahtar: 'eylem', baslik: 'Karar', csv: false as const, sabit: 'sag' as const,
+      hucre: (s: OnaySatiri) => (s.bekleme === 'terminal-isi' ? (
+        <span className="tc-ob-eylem" data-metinli>
+          <Dugme simge="check" aria-label={`${emirMetni(s)} ${ozet(s)}: SmartES'teki işe yaz`} onClick={() => { onayla.mutate([s]); }} disabled={onayla.isPending || reddet.isPending || s.emirId === null || s.tur === 'red'}>SmartES’teki işe yaz</Dugme>
+          <Dugme simge="x" aria-label={`${emirMetni(s)} ${ozet(s)}: yazma, terminalde sayıldı`} onClick={() => { reddet.mutate({ idler: [s.id], neden: TERMINALDE_SAYILDI }); }} disabled={onayla.isPending || reddet.isPending}>Yazma, terminalde sayıldı</Dugme>
+        </span>
+      ) : (
         <span className="tc-ob-eylem">
           <Dugme simge="check" onClick={() => { onayla.mutate([s]); }} disabled={onayla.isPending || s.emirId === null || s.tur === 'red'}>Onayla</Dugme>
           <Dugme simge="x" aria-label={`${emirMetni(s)} ${ozet(s)} kaydını reddet`} onClick={() => { redYaz([s]); }} />
         </span>
-      ),
+      )),
     }] : []),
   ];
   const yazilamayanSutunlar: readonly Sutun<OnaySatiri>[] = [
@@ -150,14 +168,14 @@ export function OnayBekleyenler() {
         <span className="tc-ob-ozet">
           <strong>{ozet(s)}</strong>
           <span className="tc-sm-not">{s.istasyonKodu ?? YOK} · {s.makineKodu ?? YOK}</span>
+          <span className="tc-sm-not">{`Geldi: ${zamanMetni(s.olusma)}`}</span>
         </span>
       ),
     },
     { anahtar: 'neden', baslik: 'Neden', hucre: (s) => yazilamamaNedeni(s), csv: (s) => yazilamamaNedeni(s) },
-    { anahtar: 'kullanici', baslik: 'SmartES kullanıcısı', hucre: (s) => s.smartesKullanici ?? YOK },
-    { anahtar: 'geldi', baslik: 'Geldi', hucre: (s) => zamanMetni(s.olusma), kirilmaz: true },
+    { anahtar: 'kullanici', baslik: 'Kullanıcı', hucre: (s) => s.smartesKullanici ?? YOK },
     ...(onaylayabilir ? [{
-      anahtar: 'eylem', baslik: 'Karar', csv: false as const,
+      anahtar: 'eylem', baslik: 'Karar', csv: false as const, sabit: 'sag' as const,
       hucre: (s: OnaySatiri) => <Dugme simge="x" aria-label={`${emirMetni(s)} ${ozet(s)} kaydını reddet`} onClick={() => { redYaz([s]); }} />,
     }] : []),
   ];
@@ -190,8 +208,8 @@ export function OnayBekleyenler() {
         {yazilamayan.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(yazilamayan.error, 'Liste alınamadı')} yenile={() => { void yazilamayan.refetch(); }} />}
         {yazilamayan.data && (
           <Tablo
-            etiket="Yazılamayan SmartES sayımları"
-            sutunlar={yazilamayanSutunlar}
+            etiket="Yazılamayan SmartES sayımları" kip={kip}
+            sutunlar={kartta(yazilamayanSutunlar)}
             satirlar={yazilamayanlar}
             satirAnahtari={(s) => s.id}
             bosMesaj={emir === null ? 'Yazılamayan sayım yok.' : 'Bu emirde yazılamayan sayım yok.'}
@@ -207,23 +225,24 @@ export function OnayBekleyenler() {
       <Kart baslik="Onay bekliyor">
         <div className="tc-smartes tc-ob">
           <p className="tc-smartes-aciklama">
+            {liste.data?.sayimIslenisi !== undefined && `${liste.data.sayimIslenisi} `}
             {dogrudan
-              ? 'SmartES sayımları onaysız, okunduğu turda üretim emrine ve stoğa yazılıyor. Burada yalnız onaylı kipte gelmiş eski kayıtlar, fire adı eşlenmemiş fireler ve sayaç düşüşleri bekler; reddedilen kayıt CORE’a işlenmez, SmartES’te değişmez.'
-              : 'SmartES’ten gelen adet, fire ve duruş kayıtları burada bekler. Onaylanınca üretim emrine ve stoğa işlenir; reddedilen kayıt CORE’a işlenmez, SmartES’te değişmez.'}
+              ? 'Burada yalnız onaylı kipte gelmiş eski kayıtlar, fire adı eşlenmemiş fireler, sayaç düşüşleri ve tezgâhta terminal işi çalışırken gelen adetler bekler; reddedilen kayıt CORE’a işlenmez, SmartES’te değişmez.'
+              : 'Reddedilen kayıt CORE’a işlenmez, SmartES’te değişmez.'}
             {!onaylayabilir && ' Onaylamak için “SmartES adetlerini onaylama” yetkisi gerekir.'}
           </p>
           {liste.isPending && <DurumKutusu durum="yukleniyor" />}
           {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Liste alınamadı')} yenile={() => { void liste.refetch(); }} />}
           {liste.data && (
             <Tablo
-              etiket="Onay bekleyen SmartES kayıtları"
-              sutunlar={sutunlar}
+              etiket="Onay bekleyen SmartES kayıtları" kip={kip}
+              sutunlar={kartta(sutunlar)}
               satirlar={satirlar}
               satirAnahtari={(s) => s.id}
               bosMesaj={suzgec === 'hepsi' ? 'Onay bekleyen kayıt yok.' : 'Bu süzgeçte bekleyen kayıt yok.'}
               arac={{ suzgec: { etiket: 'Tür', secenekler: SUZGEC, secili: suzgec, sec: suzgecYaz } }}
               {...(onaylayabilir ? { toplu: { buyukSecim: true, eylemler: [
-                { anahtar: 'onayla', baslik: 'Seçilenleri onayla', simge: 'check' as const, ton: 'birincil' as const, yap: (s: readonly OnaySatiri[]) => { if (s.some((x) => x.tur === 'sayim-duzeltme')) topluOnayYaz(s); else onayla.mutate(s); } },
+                { anahtar: 'onayla', baslik: 'Seçilenleri onayla', simge: 'check' as const, ton: 'birincil' as const, yap: (s: readonly OnaySatiri[]) => { if (s.some((x) => x.tur === 'sayim-duzeltme' || x.bekleme === 'terminal-isi')) topluOnayYaz(s); else onayla.mutate(s); } },
                 { anahtar: 'reddet', baslik: 'Seçilenleri reddet', simge: 'x' as const, yap: (s: readonly OnaySatiri[]) => { redYaz(s); } },
               ] } } : {})}
             />
@@ -231,6 +250,7 @@ export function OnayBekleyenler() {
         </div>
       </Kart>
       {emir === null && yazilamayanKarti}
+      {emir === null && <SurenIsler />}
       {(cakisanlar.length > 0 || cakisan.isError) && (
         <Kart baslik="Elle girişle çakışabilecek sayımlar">
           <div className="tc-smartes tc-ob">
@@ -239,7 +259,7 @@ export function OnayBekleyenler() {
             </p>
             {cakisan.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(cakisan.error, 'Liste alınamadı')} yenile={() => { void cakisan.refetch(); }} />}
             {cakisan.data && (
-              <Tablo etiket="Elle girişle çakışabilecek SmartES sayımları" sutunlar={cakisanSutunlar} satirlar={cakisanlar} satirAnahtari={(s) => s.id} bosMesaj="Çakışan sayım yok." />
+              <Tablo etiket="Elle girişle çakışabilecek SmartES sayımları" kip={kip} sutunlar={kartta(cakisanSutunlar)} satirlar={cakisanlar} satirAnahtari={(s) => s.id} bosMesaj="Çakışan sayım yok." />
             )}
           </div>
         </Kart>
@@ -260,13 +280,15 @@ export function OnayBekleyenler() {
       )}
       {topluOnay !== null && (() => {
         const duzeltmeler = topluOnay.filter((x) => x.tur === 'sayim-duzeltme');
+        const terminalli = topluOnay.filter((x) => x.bekleme === 'terminal-isi').length;
         const toplam = duzeltmeler.reduce((t, x) => t + x.adet, 0);
         return (
           <OnayPenceresi
             acik baslik={`${topluOnay.length} kayıt onaylansın mı?`} onayMetni="Onayla" yukleniyor={onayla.isPending}
             onayla={() => { onayla.mutate(topluOnay); }} vazgec={() => { topluOnayYaz(null); }}
           >
-            <p className="tc-smartes-aciklama">{`${duzeltmeler.length} satır sağlamdan düşer, toplam −${toplam} adet. Sağlam sayım ve stok bu kadar azalır.`}</p>
+            {duzeltmeler.length > 0 && <p className="tc-smartes-aciklama">{`${duzeltmeler.length} satır sağlamdan düşer, toplam −${toplam} adet. Sağlam sayım ve stok bu kadar azalır.`}</p>}
+            {terminalli > 0 && <p className="tc-smartes-aciklama">{`${terminalli} satırın adedi terminalde de sayılmış olabilir. Onaylarsanız adet SmartES’teki işe yazılır; terminalde de sayıldıysa iki kez sayılmış olur.`}</p>}
           </OnayPenceresi>
         );
       })()}

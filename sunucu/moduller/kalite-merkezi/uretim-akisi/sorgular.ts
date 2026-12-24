@@ -38,7 +38,7 @@ export function uretimAkisiKaliteKayitlari(db: Db, p: UretimAkisiPenceresi): Pro
             b.kritik, b.gerekce, ${zamanMetni('b.an')} AS zaman, ${AKIS_IMLEC_ANI('b.an')} AS "imlecAni", b.id AS "imlecId"
        FROM (
          (SELECT 'ip' || k.id AS id, 'ilk_parca_' || k.karar AS tur, k.uretim_emri_id AS emir_id, k.is_emri_id, NULL::int AS op_no,
-                 k.kisi_id, k.adet, NULL::int AS balon, false AS kritik, NULL::text AS gerekce, k.zaman AS an
+                 k.kisi_id, k.adet, NULL::int AS balon, false AS kritik, k.gerekce, k.zaman AS an
             FROM kalite_merkezi_ilk_parca_karari k WHERE ${AKIS_KOLU('k.zaman', "'ip' || k.id")})
          UNION ALL
          (SELECT 'ni' || n.id, 'numune_istendi', n.uretim_emri_id, NULL, n.op_no, n.isteyen_id, NULL, cardinality(n.balonlar),

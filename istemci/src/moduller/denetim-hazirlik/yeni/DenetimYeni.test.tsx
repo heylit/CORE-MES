@@ -7,7 +7,7 @@ import { useDenetim } from './baglam.tsx';
 import { depoOku, yeniDenetim } from './normalize.ts';
 import { bugunTarihi, gunEkle } from './tarih.ts';
 import { baglamlaAc, ekraniAc, ornekDepo, sahteSunucu, YONETICI } from './test-ortak.tsx';
-import { BUYUK_ILETISI, CATISMA_ILETISI, YAZMA_GECIKMESI_MS } from './veri.ts';
+import { BUYUK_ILETISI, YAZMA_GECIKMESI_MS } from './veri.ts';
 import { yikiciIzinli } from './yonetim.ts';
 
 // Kabuk testi parçaların içeriğinden bağımsızdır: parça ekranları kendi adını yazan sahte bileşenle değiştirilir; parça dosyasını
@@ -155,21 +155,6 @@ describe('veri katmanı', () => {
     const yazilan = depoOku(sunucu.yazilanlar[0]?.deger ?? null).data[depo.active];
     expect(yazilan?.profile.tesis).toBe('Yeni Ad');
     expect(yazilan?.pw[profil?.prog ?? 'iso9001'].wkAnchor.ad).toBe(tarih);
-  });
-
-  it('başkası yazdıysa yazma durur ve kişiye söylenir', async () => {
-    const sunucu = sahteSunucu({ depo: ornekDepo() });
-    await baglamlaAc(<Yazici etiket={null} />);
-    await screen.findByText('adsız');
-    sunucu.disaridanYaz(ornekDepo());
-    vi.useFakeTimers();
-    fireEvent.click(screen.getByText('yaz'));
-    await act(async () => { await vi.advanceTimersByTimeAsync(YAZMA_GECIKMESI_MS + 10); });
-    expect(screen.getByText('catisma')).toBeTruthy();
-    expect(screen.getByText(CATISMA_ILETISI)).toBeTruthy();
-    fireEvent.click(screen.getByText('yaz'));
-    await act(async () => { await vi.advanceTimersByTimeAsync(YAZMA_GECIKMESI_MS * 3); });
-    expect(sunucu.yazilanlar).toHaveLength(1);
   });
 
   it('sunucu yetkiyi reddederse değişiklik kaydedilmedi denir, döngüye girmez', async () => {

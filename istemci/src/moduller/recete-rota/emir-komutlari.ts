@@ -191,7 +191,9 @@ export const EMIR_KOMUTLARI: Readonly<Record<string, EmirKomutu>> = {
       // 3576: alt emirleriyle iptal; pencerenin gördüğü alt emirler gider, sunucudaki ağaç farklıysa iptal olmaz.
       const alt = girdi['altlariyla'] === true;
       const idler = alt && Array.isArray(girdi['altEmirIdleri']) ? (girdi['altEmirIdleri'] as unknown[]).map((x) => kimlik(x, 'alt emir')) : [];
-      return { yol: `/adimli-emirler/${String(id)}/iptal`, govde: { surum: ekranSurumu(girdi), ...(alt ? { altlariyla: true, altEmirIdleri: idler } : {}) } };
+      // 4898: pencerede işaretlenen satın alma talepleri görülen sürümleriyle gider; işaretlenmeyen talep açık kalır.
+      const talepler = Array.isArray(girdi['kapatilacakTalepler']) ? girdi['kapatilacakTalepler'] as unknown[] : [];
+      return { yol: `/adimli-emirler/${String(id)}/iptal`, govde: { surum: ekranSurumu(girdi), ...(alt ? { altlariyla: true, altEmirIdleri: idler } : {}), ...(talepler.length > 0 ? { kapatilacakTalepler: talepler } : {}) } };
     },
   },
   // 2721: başlamış emir silinmez; sahibi durdurur, iptal durumuna alır ve kapanışı açık bırakır. Onay ekrandaki uyarı penceresindedir.

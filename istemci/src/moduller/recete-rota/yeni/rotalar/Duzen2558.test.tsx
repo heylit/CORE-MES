@@ -16,10 +16,7 @@ const bolumAc = async () => {
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await within(bolge).findByRole('button', { name: 'OP 30 Tornalama' });
-  // 2558 b/5: sayfa görüntüleme kipinde açılır; yazma yetkisi olan test "Düzenle" ile düzenleme kipine geçer.
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
-  const duzenle = within(bolge).queryByRole('button', { name: 'Düzenle' });
-  if (duzenle) fireEvent.click(duzenle);
   return bolge;
 };
 const govde = (bolge: HTMLElement) => bolge.querySelector('.tc-rr1-body') as HTMLElement;
@@ -106,40 +103,29 @@ describe('Ürün ve rotalar düzeni: çekmeceler ve odak (2558 b)', () => {
   });
 });
 
-describe('Ürün ve rotalar düzeni: tek satır, görüntüleme kipi, rozet, sorunlar (2558-2)', () => {
+describe('Ürün ve rotalar düzeni: tek satır, rozet, sorunlar (2558-2)', () => {
   const ac = async (durum = ucAdim()) => {
     sunucuKur(YONETICI, { durum: () => json(200, durum) });
     rrAc('/recete-rota/schema');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-    await within(bolge).findByRole('button', { name: /^OP 10 / });
+    await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' });
     return bolge;
   };
 
-  it('görüntüleme kipinde açılır: ekleme düğmesi ve palet yok; "Düzenle" düzenleme çubuğunu açar; aynı anda tek birincil düğme (3295 a)', async () => {
+  it('alanlar açılışta açıktır: ekleme düğmesi görünür, Düzenle ve Bitir yok, palet kapalı; tek birincil düğme (3295 a, 4878 a)', async () => {
     const bolge = await ac();
     // 4521: üst alan revizyon satırıyla tek satırdır (rota satırı).
     const ust = within(bolge).getByRole('toolbar', { name: 'Rota' });
-    expect(ust.querySelectorAll('.tc-dugme-birincil')).toHaveLength(1);
-    expect(within(ust).getByRole('button', { name: 'Üretim emri oluştur' })).toBeTruthy();
-    expect(within(bolge).queryByRole('button', { name: 'Adım ekle' })).toBeNull();
-    expect(within(bolge).queryByRole('button', { name: 'Operasyon paleti' })).toBeNull();
-    expect(within(bolge).queryByRole('button', { name: 'OP 10 sil' })).toBeNull();
-    expect(within(bolge).queryByRole('toolbar', { name: 'Rota düzenleme' })).toBeNull();
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Düzenle' }));
-    const cubuk = within(bolge).getByRole('toolbar', { name: 'Rota düzenleme' });
-    expect(within(cubuk).getByText('Taslak düzenleniyor')).toBeTruthy();
-    expect(within(bolge).getByRole('button', { name: 'Adım ekle' })).toBeTruthy();
-    expect(within(bolge).queryByRole('button', { name: 'Operasyon paleti' })).toBeNull();
-    // Düzenlerken tek sarı düğme Bitir'dir (Bitir, Onaya gönder ve Onayla aynı yer, 4521); Üretim emri oluştur düzenlerken gizlidir.
-    expect(within(cubuk).queryByRole('button', { name: 'Üretim emri oluştur' })).toBeNull();
+    expect(within(ust).getByRole('button', { name: 'Üretim emri oluştur' }).className).toContain('tc-dugme-birincil');
     expect(bolge.querySelectorAll('.tc-dugme-birincil')).toHaveLength(1);
-    expect(within(cubuk).getByRole('button', { name: 'Bitir' }).className).toContain('tc-dugme-birincil');
-    fireEvent.click(within(cubuk).getByRole('button', { name: 'Bitir' }));
-    expect(within(bolge).queryByRole('toolbar', { name: 'Rota düzenleme' })).toBeNull();
-    expect(within(bolge).queryByRole('button', { name: 'Adım ekle' })).toBeNull();
+    expect(within(bolge).getByRole('button', { name: 'Adım ekle' })).toBeTruthy();
+    expect(within(bolge).queryByRole('button', { name: /^(Düzenle|Bitir)$/ })).toBeNull();
+    expect(within(bolge).queryByRole('button', { name: 'Operasyon paleti' })).toBeNull();
+    // Yapılmış değişiklik yokken geri alma düğmesi yer kaplamaz.
+    expect(within(bolge).queryByRole('button', { name: 'Geri al' })).toBeNull();
   });
 
-  it('açık taslak görüntüleme kipinde durum satırında yazıyla belli olur; revizyon tek seçim kutusundadır (3295 a)', async () => {
+  it('açık taslak durum satırında yazıyla belli olur; revizyon tek seçim kutusundadır (3295 a)', async () => {
     const bolge = await ac(rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'taslak', 1)]));
     const rev = bolge.querySelector('.tc-rr1-revbar') as HTMLElement;
     const secim = within(rev).getByRole('combobox', { name: /gösterilen revizyon/ });
@@ -159,13 +145,13 @@ describe('Ürün ve rotalar düzeni: tek satır, görüntüleme kipi, rozet, sor
     expect(bolge.querySelectorAll('.tc-rr1-cip-arahal').length).toBeGreaterThan(0);
   });
 
-  it('"Sorunlar (n)": istasyonsuz ve süresiz adımı sayar; seçilince adım seçilir; sorun yoksa nötr', async () => {
+  it('"Eksikler: n": istasyonu ve süresi olmayan adımın eksiklerini sayar; seçilince adım seçilir; eksik yoksa nötr', async () => {
     const bolge = await ac(rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, [
       adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, ins: [], stationId: null, proc: null }),
     ])]));
     const ozet = within(bolge).getByRole('group', { name: 'Rota özeti' });
-    fireEvent.click(within(ozet).getByRole('button', { name: 'Sorunlar: 1' }));
-    const oge = screen.getByRole('menuitem', { name: 'OP 20 Tornalama: işlem süresi yok, istasyon yok' });
+    fireEvent.click(within(ozet).getByRole('button', { name: 'Eksikler: 2' }));
+    const oge = screen.getByRole('menuitem', { name: 'OP 20 Tornalama: işlem süresi yok' });
     fireEvent.click(oge);
     expect(kutu(bolge, 20).classList.contains('tc-rr1-secili')).toBe(true);
   });

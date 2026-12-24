@@ -1,0 +1,8 @@
+.tc-olcu-giris { display: grid; gap: var(--b-2); min-inline-size: 0; }
+.tc-olcu-alan { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2); }
+.tc-olcu-alan > :first-child { flex: 1; min-inline-size: 0; }
+.tc-olcu-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-olcu-dugmeler > * { flex: 1 1 auto; }
+.tc-olcu-soru { display: grid; gap: var(--b-2); padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--hazard); border-radius: var(--yari-2); background: var(--panel2); }
+.tc-olcu-soru p { display: flex; gap: var(--b-2); margin: 0; font-size: var(--yazi-s); }
+.tc-olcu-hata { margin: 0; color: var(--stop); font-size: var(--yazi-s); }

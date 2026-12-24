@@ -90,6 +90,16 @@ test('4507 (madde 2): başkasının talebinde kart ayrıntısını satın almay�
   assert.deepEqual(baskasininTalebi(tam, ['satin-alma.oku']).kalemler[0]!.malzeme, undefined);
 });
 
+test('4918: başkasının talebinde sürüm yalnız onay yetkisi olana ve talep kararını beklerken gelir', () => {
+  const surumu = (ek: Partial<Talebim>, islemler: string[]) => baskasininTalebi({ ...ornekTam(), surum: 7, talepOnayiReddi: null, ...ek }, islemler).surum;
+  const DURUMLAR = ['taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda', 'siparis_verildi', 'teslim_alindi', 'iptal'] as const;
+  assert.deepEqual(DURUMLAR.filter((durum) => surumu({ durum }, ['satin-alma.onayla']) !== undefined), ['talep_onayda', 'onayda']);
+  assert.equal(surumu({ durum: 'talep_onayda' }, ['satin-alma.onayla']), 7);
+  assert.equal(surumu({ durum: 'talep_onayda', talepOnayiReddi: 'ORN' }, ['satin-alma.onayla']), undefined);
+  assert.equal(surumu({ durum: 'onayda', kararOnayli: true }, ['satin-alma.onayla']), undefined);
+  assert.equal(surumu({ durum: 'talep_onayda' }, ['satin-alma.talep-ac', 'satin-alma.oku', 'satin-alma.yaz']), undefined);
+});
+
 test('4450 (T9): geçmişte "teklif istendi" yalnız gönderimi dolu firmalardan sayılır; hepsi boşsa olay yok', () => {
   const t: OlayKaynagi = {
     olusturma: '2026-12-01T08:00:00Z', talepEdenAdi: null, durum: 'teklif_isteniyor', iptalNedeni: '', acanKisiId: 5, talepEdenKisiId: 5,

@@ -492,12 +492,15 @@ export function bekleyeniIseBagla(db: Db, id: number, isId: number): Promise<unk
 }
 // Bölünen ya da işi iptal edilip yeniden açılan kalem serbest bırakılışını ve erken çıkışını taşır.
 const SERBEST_SUTUNLARI = 'serbest_zamani, tasima, son_yazan_kisi_id, son_yazan_yer, son_yazan_zamani, erken_zamani, erken_kisi_id, erken_gerekce';
-// Kısmi sevk (261 a): parça yeni kayda geçer, kalan eski kayıtta durur; parça kök kaydı ve listeye düştüğü anı taşır.
+// Kısmi sevk (261 a): parça yeni kayda geçer, kalan eski kayıtta durur; parça kök kaydı ve listeye düştüğü anı taşır. 4935: sipariş
+// parçası satırına, teslim satırına ve müşterisine bağlı kalır; kök kayıt yalnız ürün içindir.
 export async function bekleyeniBol(db: Db, id: number, parca: string): Promise<number> {
   return (await db.tek<{ id: number }>(
     `WITH kalan AS (UPDATE sevkiyat_bekleyen SET adet = adet - $2::numeric WHERE id = $1 RETURNING *)
-     INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, malzeme_no, adet, istenen_tarih, hazir_zamani, ust_bekleyen_id, ${SERBEST_SUTUNLARI})
-     SELECT kaynak, yon, uretim_emri_id, malzeme_no, $2::numeric, istenen_tarih, hazir_zamani, COALESCE(ust_bekleyen_id, id), ${SERBEST_SUTUNLARI} FROM kalan RETURNING id`,
+     INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, malzeme_no, adet, istenen_tarih, hazir_zamani, ust_bekleyen_id, firma_id,
+       satis_siparis_satiri_id, satis_takvim_id, ${SERBEST_SUTUNLARI})
+     SELECT kaynak, yon, uretim_emri_id, malzeme_no, $2::numeric, istenen_tarih, hazir_zamani, CASE WHEN kaynak = 'urun' THEN COALESCE(ust_bekleyen_id, id) END,
+       CASE WHEN kaynak = 'siparis' THEN firma_id END, satis_siparis_satiri_id, satis_takvim_id, ${SERBEST_SUTUNLARI} FROM kalan RETURNING id`,
     [id, parca],
   ))!.id;
 }
@@ -1177,6 +1180,20 @@ export function koliKalemleri(db: Db, kalemIdler: readonly number[]): Promise<Ko
         AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)`,
     [kalemIdler],
   );
+}
+
+// 4892: müşteri iadesi sevkin izini sorar; yapılmış sevk sorulduğundan kaldırılmış ve iptal edilmiş kayıt da okunur.
+export interface SevkIziSatiri { kalemId: number | null; isId: number | null; belgeNo: string | null; kalemFirmaId: number | null; noktaFirmaId: number | null; uretimEmriId: number | null; satisSatirId: number | null }
+export function sevkKalemiIzleri(db: Db, kalemIdler: readonly number[]): Promise<SevkIziSatiri[]> {
+  return db.sorgu<SevkIziSatiri>(
+    `SELECT b.id AS "kalemId", b.is_id AS "isId", i.belge_no AS "belgeNo", b.firma_id AS "kalemFirmaId", n.firma_id AS "noktaFirmaId", b.uretim_emri_id AS "uretimEmriId",
+            b.satis_siparis_satiri_id AS "satisSatirId"
+       FROM ${KALEM_KAYNAKLARI} WHERE b.id = ANY($1::int[])`, [kalemIdler]);
+}
+export function sevkIsiIzleri(db: Db, isIdler: readonly number[]): Promise<SevkIziSatiri[]> {
+  return db.sorgu<SevkIziSatiri>(
+    `SELECT NULL::int AS "kalemId", i.id AS "isId", i.belge_no AS "belgeNo", NULL::int AS "kalemFirmaId", n.firma_id AS "noktaFirmaId", NULL::int AS "uretimEmriId", NULL::int AS "satisSatirId"
+       FROM sevkiyat_isi i LEFT JOIN sevkiyat_noktasi n ON n.id = i.birakis_noktasi_id WHERE i.id = ANY($1::int[])`, [isIdler]);
 }
 
 // Arşivdeki silinmiş malzeme kartlarının bu modüldeki izi (2114c); malzemeler kablolamadan okur.

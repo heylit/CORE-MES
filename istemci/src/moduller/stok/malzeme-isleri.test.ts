@@ -90,6 +90,8 @@ describe('4843 işin girdisinin hâli', () => {
     expect(girdiHali(m(), 1, [yolda('8.000')], [])).toEqual({ hal: 'gelende', yolda: 8 });
     expect(girdiHali(m(), 1, [yolda('4.000')], [bekleyen('4.000')])).toEqual({ hal: 'gelende', yolda: 8 });
     expect(girdiHali(m(), 1, [yolda('4.000')], [])).toEqual({ hal: 'eksik', yolda: 4 });
+    // Satırın kendi `yolda`sı aynı teslimdir; eksiğe ikinci kez sayılmaz (4868).
+    expect(girdiHali(m({ yolda: '4.000' }), 1, [yolda('4.000')], []).hal).toBe('eksik');
   });
   it('başka işin ya da başka malzemenin teslimi sayılmaz', () => {
     expect(girdiHali(m(), 1, [yolda('8.000', 2), yolda('8.000', 1, 9)], [])).toEqual({ hal: 'eksik', yolda: 0 });

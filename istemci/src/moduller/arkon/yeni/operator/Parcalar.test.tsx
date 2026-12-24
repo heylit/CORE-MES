@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SIMGELER } from '../../../../ortak/tasarim/simgeler.ts';
 import { bosIs } from './kurallar.ts';
 import { DurumDugmeleri, GorevKarti, IsKuyrugu, IsAlanlari, IsOzeti, Konfeti, NumuneSeridi, SayacKadrani, type CevrimOlcer } from './Parcalar.tsx';
 import { YerelAdimlar } from './Adimlar.tsx';
+import type { Gorev } from './tipler.ts';
 
 // Eski kadranın dönen çevrim ışığı ve iş bitince konfeti (283.19 geri getirme).
 
@@ -238,6 +239,21 @@ describe('702: Şimdi şeridi', () => {
 });
 
 describe('3718 a: numune yolu Şimdi kartında', () => {
+  it('basış başladıktan sonra görev değişirse eski düğmeye bırakılan basış hiçbir görevi çalıştırmaz (4870 T2)', () => {
+    const yap = vi.fn();
+    const kart = (g: Gorev) => <GorevKarti gorev={g} eylem={yap} ertele={() => {}} izinli={() => true} />;
+    const olc: Gorev = { tone: 'run', icon: 'ruler', t: 'Ölçüm sırası sende', d: '', act: 'measure', btn: 'Ölç' };
+    const { getByRole, rerender } = render(kart(olc));
+    const eski = getByRole('button', { name: 'Ölç' });
+    fireEvent.pointerDown(eski);
+    rerender(kart({ ...olc, tone: 'done', icon: 'flag', t: 'Hedef doldu', act: 'finish', btn: 'Bitir' }));
+    expect(eski.isConnected).toBe(false);
+    fireEvent.click(eski);
+    expect(yap).not.toHaveBeenCalled();
+    fireEvent.click(getByRole('button', { name: 'Bitir' }));
+    expect(yap).toHaveBeenCalledTimes(1);
+  });
+
   it('tamamlanan adım tikli, geçerli adım vurgulu (aria-current), bekleyen soluk', () => {
     const gorev = { tone: 'done' as const, icon: 'cube' as const, t: 'Numune kalitede · teslim 14:12', d: 'Bekleme 02:00', adimlar: [
       { ad: 'Yolda', durum: 'bitti' as const }, { ad: 'Kalitede', durum: 'simdi' as const }, { ad: 'Karar', durum: 'bekliyor' as const }] };

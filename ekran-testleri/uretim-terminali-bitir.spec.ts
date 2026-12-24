@@ -1,6 +1,7 @@
 import { expect, test, yazi130 } from './ortak.ts';
 
-// 4160: telefonda Bitir alttaki sabit eylem çubuğundadır; iş sürerken kaydırmadan görünür, üstünü başka öğe örtmez.
+// 4870: darda hedef dolmadan Bitir seyrektir, İşim'in sonundaki Diğer satırındadır; hedef dolunca çubuğun geniş tuşu olur (tek tuş testleri).
+// Kaydırınca alttaki çubuk onu örtmez.
 // Bitir basılı tutulur; dokunuş işi bitirmez. Sayfada ikinci Bitir yoktur. Paket ORN- sentetik.
 const paket = {
   id: 'ekran-4160', no: 'UE-ORN-4160', opType: 'cnc', st: {}, partNo: 'ORN-PRC-2', part: 'ORN flanş', rev: 'A', op: 'Op 30 · Freze (CNC)',
@@ -8,10 +9,10 @@ const paket = {
   primary: null, plan: [], steps: [], seq: 1, status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
 };
 
-test.describe('dar ekranda Bitir alt çubukta (4160)', () => {
+test.describe('dar ekranda erken Bitir Diğer satırında (4160, 4870)', () => {
   test.use({ hesap: 'ornek.operator1' });
   for (const [en, boy, buyuk] of [[640, 1024, false], [360, 780, false], [360, 780, true]] as const) {
-    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: iş sürerken Bitir kaydırmadan görünür`, async ({ page, ac }, bilgi) => {
+    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: erken Bitir çubukta değil, Diğer satırında; kaydırınca açık, dokunuş bitirmez`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
@@ -23,13 +24,14 @@ test.describe('dar ekranda Bitir alt çubukta (4160)', () => {
       await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: p.id, surum: 1, govde: p }] } }));
       await ac('/uretim-terminali');
       const cubuk = page.getByRole('group', { name: 'İş eylemleri' });
-      // 4294 D3 (M14): bekleyen işte Bitir yoktur; iş başlayınca alt satırda basılı tutulur.
+      // 4294 D3 (M14): bekleyen işte Bitir yoktur; iş başlayınca Diğer satırında basılı tutulur.
       await expect(cubuk.getByRole('button', { name: /Bitir/ })).toHaveCount(0);
       await cubuk.getByRole('button', { name: /İşi Başlat/ }).click();
       await expect(cubuk.getByRole('button', { name: /Durdur/ })).toBeVisible();
-      const bitir = cubuk.getByRole('button', { name: 'Bitir, basılı tutun' });
+      await expect(cubuk.getByRole('button', { name: /Bitir/ })).toHaveCount(0);
+      const bitir = page.getByRole('group', { name: 'Diğer' }).getByRole('button', { name: 'Bitir, basılı tutun' });
       await expect(bitir).toBeEnabled();
-      await expect(bitir).toBeInViewport({ ratio: 1 });
+      await bitir.scrollIntoViewIfNeeded();
       // Düğmenin ortasında üstte duran öğe düğmenin kendisidir (çubuk ya da bildirim örtmez).
       expect(await bitir.evaluate((d) => {
         const r = d.getBoundingClientRect();

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { gidenBelgeKaydi } from './giden-belge-kaydi.ts';
 import { DEVREYE_DURUMLARI } from './smartes-devreye-alma.ts';
 import { SMARTES_URETIM_KAYNAKLARI } from './uretim-kaynagi-sabitleri.ts';
 
@@ -112,12 +113,14 @@ export const isEmriDurumlariCevabi = listeCevapSemasi(z.object({
   sonOkuma: zamanSemasi,
   // Satırın adet onayı (3173 b): bekleyeni varsa bekliyor, yoksa son kararı. Onaya hiç girmemiş satırda (istasyon terminalden sayılıyor
   // ya da satır SmartES'e geçilmeden önce başlamış) null.
-  onay: z.enum(['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata']).nullable().optional(),
+  onay: z.enum(['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata', 'kapandi']).nullable().optional(),
   // 4622 D2: SmartES'ten alınmış emrin satırı adıma bağlanamadıysa nedeni (CORE'a yazılmaz); bağlandıysa ya da emir alınmamışsa null.
   baglanamadi: z.enum(SMARTES_BAGLANAMAMA_NEDENLERI).nullable().optional(),
 })).extend({
   // Bütün listede adıma bağlanamayan satır sayısı (sayfadan bağımsız).
   baglanamayan: z.number().int().nonnegative().optional(),
+  // Sayımın CORE'a nasıl yazıldığı, bugünkü ayarla tek cümle; anlatan her ekran bunu gösterir.
+  sayimIslenisi: z.string().optional(),
 });
 
 export const duruslarCevabi = listeCevapSemasi(z.object({
@@ -158,6 +161,8 @@ export const smartesGidenIzlemeCevabi = z.object({
     neden: z.string().nullable(),
     sonrakiDeneme: zamanSemasi.nullable(),
     durdu: z.boolean(),
+    // 4947: CORE'daki emir; yol yalnız emri görebilene gelir.
+    kayit: gidenBelgeKaydi.nullable(),
   }).strict()),
   kesildi: z.boolean(),
 });
@@ -218,6 +223,8 @@ export const smartesHazirlikCevabi = z.object({
     yon: z.enum(SMARTES_AKIS_YONLERI),
     baslik: z.string(),
     aciklama: z.string(),
+    // Servisteki komut adları; ekranda "Ayrıntı" altında durur.
+    teknik: z.string().nullable().optional(),
     durum: z.enum(SMARTES_AKIS_DURUMLARI),
     // Akışın kendi Sistem Ayarları anahtarı; yoksa yalnız ana bağlantı anahtarına bağlıdır. Alan sonradan eklendi, eski istemci görmezden gelir.
     ayar: z.string().nullable().optional(),
@@ -501,7 +508,8 @@ export type GelenAdOnerileriOnaylaGovdesi = z.input<typeof gelenAdOnerileriOnayl
 
 // Adet onayı (3173 b, 3193 a; ADR 0013 eki): SmartES'ten okunan adet onaylanınca üretim emrine yazılır; red CORE'a yazmaz, SmartES'e dokunmaz.
 // 4277: doğrudan kipte satır kendiliğinden yazılır (yazildi) ya da CORE reddiyle yeniden denenir (hata).
-export const SMARTES_ADET_ONAY_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata'] as const;
+// 4850: kapandi, CORE'a devralınan emirde yazılmayacak adet; hiçbir listede ve sayaçta çıkmaz.
+export const SMARTES_ADET_ONAY_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata', 'kapandi'] as const;
 export type SmartesAdetOnayDurumu = (typeof SMARTES_ADET_ONAY_DURUMLARI)[number];
 
 // 3760: tür onaylanınca yazılacak kaydı söyler. Hurda türleri SmartES red kaydından gelir; fireAdi o kaydın SmartES fire adıdır.
@@ -515,7 +523,29 @@ export const SMARTES_ONAY_GORUNUMLERI = ['bekliyor', 'karar', 'yazilamayan', 'ca
 export const adetOnaySorgusu = z.object({
   ...sayfaSorguAlanlari, gorunum: z.enum(SMARTES_ONAY_GORUNUMLERI).prefault('bekliyor'), emir: z.coerce.number().int().positive().max(2_147_483_647).optional(),
 });
-export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark'] as const;
+export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark', 'terminal-isi'] as const;
+
+// 4894: sayım aktarımı açılmadan (ya da istasyon SmartES'e geçmeden) önce başlamış, sonrasında da çalışmış işler; adetleri CORE'a girmez.
+export const surenIslerCevabi = z.object({
+  // Bütün satırlar; liste en yeni başlayan 200 satırla sınırlıdır.
+  toplam: z.number().int().nonnegative(),
+  satirlar: z.array(z.object({
+    smartesId: z.number().int(),
+    isEmriNo: z.string(),
+    emirId: z.number().int().nullable(),
+    emirNo: z.string().nullable(),
+    opNo: z.number().int().nullable(),
+    istasyonKodu: z.string().nullable(),
+    makineKodu: z.string().nullable(),
+    baslangic: zamanSemasi,
+    // Sürüyorsa null.
+    bitis: zamanSemasi.nullable(),
+    smartesSaglam: z.number().int().nullable(),
+    // Sınırdan sonra terminalden, elle ya da geçmiş girişle yazılan sağlam; giriş yoksa ya da iş emri eşleşmediyse null.
+    coredaGirilen: z.number().int().nullable(),
+  })),
+});
+export type SurenIslerCevabi = z.output<typeof surenIslerCevabi>;
 
 export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   id: z.number().int(),
@@ -535,6 +565,8 @@ export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   emirId: z.number().int().nullable(),
   emirNo: z.string().nullable(),
   opNo: z.number().int().nullable(),
+  // 4851: adet üretilmiş olabilirken tezgâhta çalışan terminal işi; çakışma yoksa null.
+  terminalIsi: z.object({ emirNo: z.string(), opNo: z.number().int() }).nullable(),
   // SmartES satırının şimdiki operatör sağlamı ve makine sayacı: tutmuyorsa onaylayan görsün diye. Gelmediyse null.
   smartesSaglam: z.number().int().nullable(),
   makineSaglam: z.number().int().nullable(),
@@ -550,6 +582,7 @@ export const adetOnaylariCevabi = listeCevapSemasi(z.object({
 })).extend({
   // 4277 D5: ekran metni ve "Yazılamayan sayımlar" kartı kipe göredir ("SmartES: sayım yazımı").
   kip: z.enum(['dogrudan', 'onayla']),
+  sayimIslenisi: z.string().optional(),
 });
 
 const onayKimlikleri = z.array(z.number().int().positive()).min(1).max(200);
@@ -570,7 +603,8 @@ export type AdetKarariCevabi = z.output<typeof adetKarariCevabi>;
 // 3346: üretim emrinde SmartES gönderim rozeti. Yalnız CORE'daki iz okunur; emir başına adımların toplamı ve adım başına rozet.
 // 4619: SmartES'ten alınan emir SmartES'e gitmez; adımı SmartES satırına bağlıysa 'smartesten' (emir toplamı da), bağsızsa gönderilmez
 // nedeni 'core-adimi' (CORE'da sayılır).
-export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'smartesten'] as const;
+// 4850: CORE'a devralınan emrin toplamı 'core-yonetir' (SmartES sayımı durmuş) ya da 'core-yonetir-al'; adımları 'smartesten' kalır.
+export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'smartesten', 'core-yonetir', 'core-yonetir-al'] as const;
 export type SmartesRozetDurumu = (typeof SMARTES_ROZET_DURUMLARI)[number];
 export const SMARTES_GONDERILMEZ_NEDENLERI = ['esleme-yok', 'adim-disi', 'baglanti-kapali', 'core-adimi'] as const;
 export const SMARTES_EMIR_DURUMU_AZAMI = 200;

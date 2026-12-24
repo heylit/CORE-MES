@@ -119,8 +119,6 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
     assert.deepEqual(await istekler(s.satir), [{ miktar: '4.0000', durum: 'bekliyor' }], 'F2: onayda istek açılır');
     const kalemId = await depoya(s.satir);
 
-    assert.equal((await cikis(kalemId, 3)).durum, 409, '4746: satış kalemi bölünmez, yazılan adet yok sayılmaz');
-    assert.deepEqual([await stok(m), await sevkCikisi(m)], [10, 0]);
     const c = await cikis(kalemId, 4);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.equal(c.govde.hareketIdler.length, 1);
@@ -244,7 +242,7 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
     assert.equal(c4.durum, 200, JSON.stringify(c4.govde));
     assert.deepEqual(c4.govde.hareketIdler, []);
 
-    // T4: çıkıştan sonra satıra yeni açık istek açıldıysa geri alma teslimi geri döndürmez (satırda tek açık istek).
+    // T4: çıkıştan sonra satıra yeni açık istek açıldıysa geri alma onu büyütür (satırda tek açık istek), satırın çıkmamış miktarını aşmaz.
     const m5 = await malzeme();
     await giris(m5, '10');
     const s5 = await siparis(m5, 2);
@@ -255,7 +253,7 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
        VALUES ('siparis', $1, $2, 'ORN', 'ORN kalem', $3, 1, 'adet', $5::jsonb, $4)`,
       [s5.id, s5.satir, m5, yoneticiId, JSON.stringify([{ malzemeNo: m5, artikId: null, stokMiktari: 1, karsilanan: 1, konumlar: [] }])]);
     assert.equal((await istek<Hata>('POST', `/stok/depo-sevk/${k5}/geri-al`)).durum, 200);
-    assert.deepEqual(await istekler(s5.satir), [{ miktar: '2.0000', durum: 'teslim' }, { miktar: '1.0000', durum: 'bekliyor' }]);
+    assert.deepEqual(await istekler(s5.satir), [{ miktar: '2.0000', durum: 'iptal' }, { miktar: '2.0000', durum: 'bekliyor' }]);
     assert.equal(await stok(m5), 10);
   });
 

@@ -3,3 +3,4 @@ export type { TopluDurusGirdisi, TopluHataGirdisi } from './kurallar.ts';
 export {
   durusNedeniGetir, durusNedenleriEkle, hataNedenleriEkle, durusNedenleriniListele, hurdaNedeniGetir, hurdaNedenleriniListele,
 } from './servis.ts';
+export { nedenKullanimOkuyucusuKaydet, type NedenKullanimOkuyucusu } from './kullanim.ts';

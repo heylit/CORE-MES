@@ -6,7 +6,7 @@ import type { SartlarimCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { DurumKutusu, Dugme, KademeRozeti, Kart, Rozet, SayiKarti, Sekmeler, Tablo, kademeMetni, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { GOREV_DURUM_TONU, atamaMetni, bugun, gorevDurumMetni, hazirlikEmriNo, tarihMetni } from './gosterim.ts';
+import { GOREV_DURUM_TONU, atamaMetni, bugun, gorevDurumMetni, hazirlikEmriNo, projesizKaynak, tarihMetni } from './gosterim.ts';
 import { useTopluIptal } from './GorevIptalPenceresi.tsx';
 import { GorevIlerlemesi, YapanMetni, gorevGecikiyor } from './ProjeGorevleri.tsx';
 import { useIslemVar } from './komut.ts';
@@ -96,10 +96,10 @@ export function ProjeGorevlerim() {
   const sade = grupluMu && hepsi.some((g) => hazirlikEmriNo(g) !== null);
   const sutunlar: Sutun<GorevlerimSatiri>[] = [
     { anahtar: 'ad', baslik: 'Görev', hucre: (g) => (
-      <span>{g.ad}{sade && hazirlikEmriNo(g) === null && <span className="tc-prj-soluk"> · {g.projeKod ?? 'Toplantı'}</span>}<span className="tc-prj-soluk"> · {TUR_METNI[g.tur]}</span>{g.kabulSon !== null && g.durum === 'yapilacak' && <> <Rozet ton="uyari">Kabul için son gün {tarihMetni(g.kabulSon)}</Rozet></>}{apqpRiski(g) && <> <Rozet ton="uyari">APQP riski</Rozet><span className="tc-prj-soluk"> {g.riskNotu}</span></>}</span>
+      <span>{g.ad}{sade && hazirlikEmriNo(g) === null && <span className="tc-prj-soluk"> · {g.projeKod ?? projesizKaynak(g)}</span>}<span className="tc-prj-soluk"> · {TUR_METNI[g.tur]}</span>{g.kabulSon !== null && g.durum === 'yapilacak' && <> <Rozet ton="uyari">Kabul için son gün {tarihMetni(g.kabulSon)}</Rozet></>}{apqpRiski(g) && <> <Rozet ton="uyari">APQP riski</Rozet><span className="tc-prj-soluk"> {g.riskNotu}</span></>}</span>
     ), csv: (g) => g.ad },
     // Emre göre gruplu hazırlık listesinde proje başlıkta, yapan ve kontrol tek sütundadır: dar ekranda kart kısalır.
-    ...(sade ? [] : [{ anahtar: 'proje', baslik: 'Proje', mono: true, kirilmaz: true, hucre: (g: GorevlerimSatiri) => (g.projeId === null ? <span className="tc-prj-soluk">Toplantı</span> : <Link to={`/projeler/${String(g.projeId)}`}>{g.projeKod}</Link>), csv: (g: GorevlerimSatiri) => g.projeKod ?? 'Toplantı' } satisfies Sutun<GorevlerimSatiri>]),
+    ...(sade ? [] : [{ anahtar: 'proje', baslik: 'Proje', mono: true, kirilmaz: true, hucre: (g: GorevlerimSatiri) => (g.projeId === null ? <span className="tc-prj-soluk">{projesizKaynak(g)}</span> : <Link to={`/projeler/${String(g.projeId)}`}>{g.projeKod}</Link>), csv: (g: GorevlerimSatiri) => g.projeKod ?? projesizKaynak(g) } satisfies Sutun<GorevlerimSatiri>]),
     ...(sade
       ? [{ anahtar: 'yapan', baslik: 'Yapan · kontrol', hucre: (g: GorevlerimSatiri) => (
         <span><YapanMetni g={g} />{(g.kontrolKisiAd !== null || g.kontrolRolAd !== null) && <span className="tc-prj-soluk"> · kontrol {atamaMetni(g.kontrolKisiAd, g.kontrolRolAd)}</span>}</span>

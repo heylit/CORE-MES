@@ -4,7 +4,7 @@ import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
   AZAMI_FREZE_ONERISI, kesmeKapsamReddi, takimGereksinimleri, takimKesmeDegerleri, type KesmeKapsami, type OnerilecekTakim,
   onRotaKritiklikReddi, onRotaMaddeReddi, kuralParametreReddi, kuralTipReddi, kuralEslesmesi,
-  akisSayilari, ayniRevizyon, sureOnerileriEsle, sureOrtancasi, SURE_AZ_OLCUM, type SureAdayAdimi, type SureAdayi, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
+  akisSayilari, ayniRevizyon, sureOnerileriEsle, sureOrtancasi, SURE_AZ_OLCUM, type SureAdayAdimi, type SureAdayi, cakisanKesmeSatiri, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, ncOnayYeriReddi, ncOperasyonBagiReddi, ncSayilanDurum, ncYeri, operasyonlar, planKarakteristigi, plansizOperasyonlar,
   ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaNcGerekir, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
 } from './kurallar.ts';
 
@@ -39,10 +39,13 @@ describe('proses: halka durumları (3290)', () => {
   });
 
   test('ilk parça: açık emir yoksa henüz gerekmez; ret ya da kararsız emir eksik; hepsi onaylıysa tamam', () => {
-    assert.equal(ilkParcaHalkasi({ acikEmir: 0, onay: 0, ret: 0 }).durum, 'gerekmez');
-    assert.equal(ilkParcaHalkasi({ acikEmir: 2, onay: 1, ret: 1 }).ozet, '1 emirde ret');
-    assert.equal(ilkParcaHalkasi({ acikEmir: 3, onay: 1, ret: 0 }).ozet, '2/3 açık emirde karar yok');
-    assert.equal(ilkParcaHalkasi({ acikEmir: 2, onay: 2, ret: 0 }).durum, 'tamam');
+    assert.equal(ilkParcaHalkasi({ acikEmir: 0, taslak: 0, onay: 0, ret: 0 }).durum, 'gerekmez');
+    assert.equal(ilkParcaHalkasi({ acikEmir: 2, taslak: 0, onay: 1, ret: 1 }).ozet, '1 emirde ret');
+    assert.equal(ilkParcaHalkasi({ acikEmir: 3, taslak: 0, onay: 1, ret: 0 }).ozet, '2/3 açık emirde karar yok');
+    assert.equal(ilkParcaHalkasi({ acikEmir: 2, taslak: 0, onay: 2, ret: 0 }).durum, 'tamam');
+    // Taslak karar beklemez, yalnız ayrı yazılır.
+    assert.deepEqual([0, 1].map((onay) => ilkParcaHalkasi({ acikEmir: onay, taslak: 2, onay, ret: 0 })).map((h) => [h.durum, h.ozet]),
+      [['gerekmez', 'Açık emir yok · 2 taslak'], ['tamam', '1 açık emirde onay · 2 taslak']]);
   });
 
   test('zincir Atölye sırasıyla bütün halkaları verir; NC kaydı yoksa NC, takım, bağlama yok, yalnız kurulum kaynak-yok', () => {
@@ -51,7 +54,7 @@ describe('proses: halka durumları (3290)', () => {
       rota: rotaHalkasi({ yururlukte: null, acikTaslak: false }),
       ...ncHalkalari([]),
       kontrol: kontrolHalkasi({ karakteristik: 0, plansizOplar: [] }),
-      ilkParca: ilkParcaHalkasi({ acikEmir: 0, onay: 0, ret: 0 }),
+      ilkParca: ilkParcaHalkasi({ acikEmir: 0, taslak: 0, onay: 0, ret: 0 }),
     });
     assert.deepEqual(z.map((h) => h.anahtar), [...PROSES_HALKALARI]);
     assert.deepEqual(z.filter((h) => h.durum === 'kaynak-yok').map((h) => h.anahtar), ['kurulum']);
@@ -91,17 +94,30 @@ describe('proses: NC/CAM programı ve teknik resim revizyonu (3800)', () => {
 
   test('geçerli programlar: revizyona özel program varsa genel gizlenir; yoksa genel "genel yerine"; başka revizyon görünmez; eski sonda', () => {
     const p = [
-      { id: 1, opNo: 20, revizyonKodu: null, durum: 'onayli' },
-      { id: 2, opNo: 30, revizyonKodu: null, durum: 'onayli' },
-      { id: 3, opNo: 30, revizyonKodu: 'C', durum: 'eski' },
-      { id: 4, opNo: 30, revizyonKodu: 'c', durum: 'taslak' },
-      { id: 5, opNo: 30, revizyonKodu: 'B', durum: 'onayli' },
+      { id: 1, operasyonId: 2, opNo: 20, revizyonKodu: null, durum: 'onayli' },
+      { id: 2, operasyonId: 3, opNo: 30, revizyonKodu: null, durum: 'onayli' },
+      { id: 3, operasyonId: 3, opNo: 30, revizyonKodu: 'C', durum: 'eski' },
+      { id: 4, operasyonId: 3, opNo: 30, revizyonKodu: 'c', durum: 'taslak' },
+      { id: 5, operasyonId: 3, opNo: 30, revizyonKodu: 'B', durum: 'onayli' },
     ] as const;
     assert.deepEqual(gecerliProgramlar(p, 'C').map((x) => [x.id, x.genelYerine]), [[1, false], [4, false], [3, false]]);
     assert.deepEqual(gecerliProgramlar(p, 'A').map((x) => [x.id, x.genelYerine]), [[1, false], [2, true]]);
     assert.deepEqual(gecerliProgramlar(p, null).map((x) => x.id), [1, 2]);
     // Yalnız eski özel program genel olanı gizlemez.
-    assert.deepEqual(gecerliProgramlar([{ id: 1, opNo: 30, revizyonKodu: null, durum: 'onayli' }, { id: 2, opNo: 30, revizyonKodu: 'C', durum: 'eski' }], 'C').map((x) => x.id), [1, 2]);
+    assert.deepEqual(gecerliProgramlar([{ id: 1, operasyonId: 3, opNo: 30, revizyonKodu: null, durum: 'onayli' }, { id: 2, operasyonId: 3, opNo: 30, revizyonKodu: 'C', durum: 'eski' }], 'C').map((x) => x.id), [1, 2]);
+    // 4996: numarası aynı olsa da belirsiz ya da başka operasyonun özel programı ötekinin genel programını gizlemez.
+    const ayni = [{ id: 1, operasyonId: 3, opNo: 30, revizyonKodu: null, durum: 'onayli' }, { id: 2, operasyonId: null, opNo: 30, revizyonKodu: 'C', durum: 'onayli' }, { id: 3, operasyonId: 4, opNo: 30, revizyonKodu: 'C', durum: 'taslak' }] as const;
+    assert.deepEqual(gecerliProgramlar(ayni, 'C').map((x) => [x.id, x.genelYerine]), [[1, false], [2, false], [3, false]]);
+  });
+  test('NC programının yeri (4996): numara bugünkü rotadan; belirsiz ve kalkan ayrı; belirsizin onayı sayılmaz ve verilmez; rotadaki program taşınmaz', () => {
+    const bugun = new Map([[7, 20]]);
+    assert.deepEqual([{ operasyonId: 7, opNo: 10 }, { operasyonId: 8, opNo: 10 }, { operasyonId: null, opNo: 10 }, { operasyonId: null, opNo: null }].map((p) => ncYeri(p, bugun)), [
+      { opNo: 20, operasyonDurumu: 'rotada' }, { opNo: 10, operasyonDurumu: 'kalkan' }, { opNo: 10, operasyonDurumu: 'belirsiz' }, { opNo: null, operasyonDurumu: null },
+    ]);
+    assert.deepEqual((['rotada', 'kalkan', 'belirsiz', null] as const).map((y) => ncSayilanDurum('onayli', y)), ['onayli', 'onayli', 'dogrulandi', 'onayli']);
+    assert.deepEqual((['rotada', 'kalkan', 'belirsiz', null] as const).map((y) => ncOnayYeriReddi({ malzemeId: 1 }, y) === null), [true, false, false, false]);
+    const red = (durum: 'onayli' | 'eski', malzemeId: number | null = 1) => (['rotada', 'kalkan', 'belirsiz', null] as const).map((y) => ncOperasyonBagiReddi({ malzemeId, durum }, y) === null);
+    assert.deepEqual([red('onayli'), red('eski'), red('onayli', null)], [[false, true, true, true], [false, false, false, false], [false, false, false, false]]);
   });
 
   test('NC halkaları: program yoksa yok; onaysız program NC eksik; takımsız ya da aparatsız program kendi halkasını eksik yapar; eski sayılmaz', () => {
@@ -498,5 +514,21 @@ describe('proses: takım önerisi (4409, PRS-K5-2..5)', () => {
     assert.deepEqual(hesap(freze('f', 10), f), [[3183, 1273]]);
     assert.deepEqual(hesap(freze('f', 10, { kesiciSayisi: null }), f), [[3183, null]]);
     assert.deepEqual(hesap(takim('m', 10, { kesiciSayisi: 2 }), [deger()]), [[3183, 637]]);
+  });
+});
+
+describe('kesme değeri aralığı (4967)', () => {
+  const g = (capAlt: number | null, capUst: number | null, x: Record<string, unknown> = {}) =>
+    ({ id: 1, aktif: true, malzemeGrubu: 'P' as const, takimSinifi: 'matkap' as const, takimMalzemesi: 'hss', isleme: 'kaba', capAlt, capUst, ...x });
+  test('uçlar dahildir: 5-10 ile 10-12 kesişir, 10,001-12 kesişmez; içeren ve içerilen aralık da kesişir', () => {
+    const satirlar = [g(5, 10)];
+    for (const [alt, ust, var_] of [[10, 12, true], [10.001, 12, false], [1, 20, true], [6, 7, true], [1, 4.999, false]] as const) {
+      assert.equal(cakisanKesmeSatiri(g(alt, ust), null, satirlar) !== null, var_, `${String(alt)}-${String(ust)}`);
+    }
+  });
+  test('pasif satır, kendisi ve başka kapsam engel değildir', () => {
+    assert.equal(cakisanKesmeSatiri(g(5, 10), null, [g(5, 10, { aktif: false })]), null);
+    assert.equal(cakisanKesmeSatiri(g(5, 10), 1, [g(5, 10)]), null);
+    for (const x of [{ malzemeGrubu: 'M' }, { takimSinifi: 'freze' }, { takimMalzemesi: 'karbur' }, { isleme: 'finis' }]) assert.equal(cakisanKesmeSatiri(g(5, 10), null, [g(5, 10, x)]), null);
   });
 });

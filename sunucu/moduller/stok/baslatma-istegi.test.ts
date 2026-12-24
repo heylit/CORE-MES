@@ -210,6 +210,25 @@ describe('stok: adım başı depo isteğinin miktarı (gerçek PostgreSQL)', () 
     assert.equal(await istekMiktari(ikinci, hm), 62, 'verilen sarf düşülür');
   });
 
+  test('4876: başlatmadan önce okunan eksik, Başlat cevabıyla aynı girdileri sayar; okuma istek açmaz; sırası gelmemiş adımda ikisi de eksik söylemez', async () => {
+    const [ym, hm, op20] = [await kart('yarimamul'), await kart('hammadde'), await kart('hammadde')];
+    const [a, b] = [await istasyon(), await istasyon()];
+    const e = await emir(ym, hm, a.makine, b.makine, 10, '0', { op20 });
+    const onceden = async (istasyonId: number) => {
+      const c = await istek('operator', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(istasyonId)}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return isMalzemeleriCevabi.parse(c.govde).isler.filter((x) => x.uretimEmriId === e && x.siradaki === true)
+        .flatMap((x) => x.malzemeler).filter((m) => m.eksik && !(m.tasinan && m.yerler.length === 0)).map((m) => m.malzemeId);
+    };
+    assert.deepEqual([await onceden(a.id), await onceden(b.id)], [[hm], []]);
+    assert.equal(await istekMiktari(e, hm), null, 'okuma istek açmaz');
+    assert.deepEqual([(await hazirlik(e, a.id)).eksikler.map((x) => x.malzemeId), (await hazirlik(e, b.id)).eksikler], [[hm], []]);
+    assert.deepEqual(await onceden(a.id), [hm], 'istek açıldı, malzeme gelmedi');
+    await malKabul(hm, '1');
+    await istasyonaTasi(hm, a.id, '1');
+    assert.deepEqual([await onceden(a.id), (await hazirlik(e, a.id)).eksikler], [[], []], 'bir adetlik geldi');
+  });
+
   test('4706 D2: üretim lotu akışında işin malzemesi başka istasyondan alınınca lot doğar ve onunla gelir', async () => {
     const ayar = (acik: boolean) => o().sahip.sorgu(
       `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.uretim-lotu-akisi', $1::jsonb, $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`,

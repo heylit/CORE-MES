@@ -11,24 +11,16 @@ export const SMARTES_IKINCI_MENU = {
   baslik: 'SmartES',
   simge: 'laptop',
   sayacUcu: '/smartes/menu-sayaclari',
+  // Günlük iş başta, seyrek kurulum sonda: şerit dar ekranda yalnız ilk maddeleri gösterir.
   gruplar: [
     { maddeler: [
       { anahtar: 'durum', baslik: 'Bağlantı durumu', yol: '/smartes', simge: 'gauge', islem: 'sayfa.smartes' },
-      // 3737 a: hazırlık, gitmeyen iş emirleri ve bütün ayarlar burada da açılır (Sistem Ayarları ve Güvenlik'teki ekranların aynısı).
-      { anahtar: 'hazirlik', baslik: 'Hazırlık', yol: '/smartes/hazirlik', simge: 'gauge', islem: 'saglik.ayrinti-oku' },
-      { anahtar: 'gitmeyen', baslik: 'Gitmeyen iş emirleri', yol: '/smartes/gitmeyen', simge: 'alert', islem: 'saglik.ayrinti-oku' },
-      { anahtar: 'ayarlar', baslik: 'Tüm ayarlar', yol: '/smartes/ayarlar', simge: 'list', islem: 'ayarlar.yaz' },
-      { anahtar: 'eslemeler', baslik: 'Kod eşlemeleri', yol: '/smartes/eslemeler', simge: 'layers', islem: 'sayfa.smartes' },
-      // 3760: üretim kaynağı (makine başına) ve aktarım izlemesi; kaynağı değiştirmek ayarlar.yaz ister.
-      { anahtar: 'gecis', baslik: 'Geçiş', yol: '/smartes/gecis', simge: 'route', islem: 'sayfa.smartes' },
-      // 4760: yazma yetkisi sunucuda ayrıca yönetici rolü ister.
-      { anahtar: 'devreye-alma', baslik: 'Devreye alma', yol: '/smartes/devreye-alma', simge: 'upload', islem: 'ayarlar.yaz' },
+      { anahtar: 'onay-bekliyor', baslik: 'Onay bekliyor', yol: '/smartes/onay-bekleyenler', simge: 'check', islem: 'sayfa.smartes' },
+      { anahtar: 'is-emri-durumlari', baslik: 'Üretim sayıları', yol: '/smartes/is-emri-durumlari', simge: 'chart', islem: 'sayfa.smartes' },
     ] },
     { baslik: 'Gelen', maddeler: [
-      { anahtar: 'onay-bekliyor', baslik: 'Onay bekliyor', yol: '/smartes/onay-bekleyenler', simge: 'check', islem: 'sayfa.smartes' },
       { anahtar: 'makineler', baslik: 'Makineler canlı', yol: '/smartes/makineler', simge: 'cpu', islem: 'sayfa.smartes' },
       { anahtar: 'makine-bulgulari', baslik: 'Makine bulguları', yol: '/smartes/makine-bulgulari', simge: 'gauge', islem: 'sayfa.smartes' },
-      { anahtar: 'is-emri-durumlari', baslik: 'Üretim sayıları', yol: '/smartes/is-emri-durumlari', simge: 'chart', islem: 'sayfa.smartes' },
       { anahtar: 'duruslar', baslik: 'Duruşlar', yol: '/smartes/duruslar', simge: 'pause', islem: 'sayfa.smartes' },
       { anahtar: 'alarmlar', baslik: 'Alarmlar', yol: '/smartes/alarmlar', simge: 'alert', islem: 'sayfa.smartes' },
       { anahtar: 'fire', baslik: 'Fire', yol: '/smartes/fire', simge: 'trash', islem: 'sayfa.smartes' },
@@ -38,6 +30,17 @@ export const SMARTES_IKINCI_MENU = {
     ] },
     { baslik: 'Giden', maddeler: [
       { anahtar: 'giden', baslik: 'İş emri gönderimi', yol: '/smartes/giden', simge: 'upload', islem: 'sayfa.smartes' },
+      // 3737 a: gitmeyen iş emirleri, hazırlık ve bütün ayarlar burada da açılır (Sistem Ayarları ve Güvenlik'teki ekranların aynısı).
+      { anahtar: 'gitmeyen', baslik: 'Gitmeyen iş emirleri', yol: '/smartes/gitmeyen', simge: 'alert', islem: 'saglik.ayrinti-oku' },
+    ] },
+    { baslik: 'Kurulum', maddeler: [
+      { anahtar: 'hazirlik', baslik: 'Hazırlık', yol: '/smartes/hazirlik', simge: 'gauge', islem: 'saglik.ayrinti-oku' },
+      { anahtar: 'eslemeler', baslik: 'Kod eşlemeleri', yol: '/smartes/eslemeler', simge: 'layers', islem: 'sayfa.smartes' },
+      // 3760: üretim kaynağı (makine başına) ve aktarım izlemesi; kaynağı değiştirmek ayarlar.yaz ister.
+      { anahtar: 'gecis', baslik: 'Geçiş', yol: '/smartes/gecis', simge: 'route', islem: 'sayfa.smartes' },
+      // 4760: yazma yetkisi sunucuda ayrıca yönetici rolü ister.
+      { anahtar: 'devreye-alma', baslik: 'Devreye alma', yol: '/smartes/devreye-alma', simge: 'upload', islem: 'ayarlar.yaz' },
+      { anahtar: 'ayarlar', baslik: 'Tüm ayarlar', yol: '/smartes/ayarlar', simge: 'list', islem: 'ayarlar.yaz' },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;

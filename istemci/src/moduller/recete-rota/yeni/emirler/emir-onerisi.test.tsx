@@ -10,31 +10,31 @@ const secenek = (satirlar: ReturnType<typeof satir>[]) => ({ projeZorunlu: true,
 
 async function formAc(cevap: unknown) {
   sunucuKur(YONETICI, { yazmalar: { 'GET /adimli-emirler/acilis-secenekleri': () => json(200, cevap) } });
-  yeniEmirAc();
+  yeniEmirAc('11', undefined, null);
   return screen.findByRole('dialog', { name: 'Yeni üretim emri' });
 }
 
 describe('emir önerisi (3657)', () => {
   it('tek aday satırda miktar kalan adet, teslim satır termini gelir; elle değişince öneri ezmez', async () => {
     const form = await formAc(secenek([satir(1, 1, '500', '180', '2030-12-18')]));
-    await waitFor(() => { expect((within(form).getByLabelText('Miktar') as HTMLInputElement).value).toBe('320'); });
+    await waitFor(() => { expect((within(form).getByLabelText('Miktar *') as HTMLInputElement).value).toBe('320'); });
     expect((within(form).getByLabelText('Teslim') as HTMLInputElement).value).toBe('2030-12-18');
     expect(within(form).getByText(/kalan 320 \(satır 500, açık emirlerde 180\)/)).toBeTruthy();
     fireEvent.change(within(form).getByLabelText('Teslim'), { target: { value: '2030-12-30' } });
     expect(within(form).getByText(/bağsız açılır/)).toBeTruthy();
-    expect((within(form).getByLabelText('Miktar') as HTMLInputElement).value).toBe('320');
+    expect((within(form).getByLabelText('Miktar *') as HTMLInputElement).value).toBe('320');
   });
 
   // 4283: öneri kartları ve "Seçmeden devam" kalktı; proje ve satır formda seçilir, öneri seçilen satırdan gelir.
   it('birden çok satırda satır seçilene kadar öneri yok; satır seçilince dolar; öneri kartları yok', async () => {
     const form = await formAc(secenek([satir(1, 1, '500', '180', '2030-12-18'), satir(2, 2, '200', '0', '2031-01-08')]));
-    const miktar = () => (within(form).getByLabelText('Miktar') as HTMLInputElement).value;
+    const miktar = () => (within(form).getByLabelText('Miktar *') as HTMLInputElement).value;
     await within(form).findByRole('button', { name: 'Sipariş satırı' });
     expect(within(form).queryByText('Seçmeden devam')).toBeNull();
     expect(within(form).queryByText(/Öneri kaynağı/)).toBeNull();
     expect(within(form).queryAllByRole('radio')).toEqual([]);
     expect(within(form).getByRole('button', { name: 'Proje' }).textContent).toContain('ORN-P-0007');
-    expect(miktar()).toBe('100');
+    expect(miktar()).toBe('');
     await aramaliSec(form, 'Sipariş satırı', 'Satır 1 · kalan 320 · 18.12.2030');
     await waitFor(() => { expect(miktar()).toBe('320'); });
     await aramaliSec(form, 'Sipariş satırı', 'Satır 2');
@@ -62,9 +62,9 @@ describe('emir önerisi (3657)', () => {
     expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
   });
 
-  it('aday yoksa bugünkü varsayılanlar kalır', async () => {
+  it('aday yoksa miktar boş kalır (4924)', async () => {
     const form = await formAc({ projeZorunlu: false, rotasizAcik: true, projeler: [] });
-    await waitFor(() => { expect(within(form).getByLabelText('Miktar')).toBeTruthy(); });
-    expect((within(form).getByLabelText('Miktar') as HTMLInputElement).value).toBe('100');
+    await waitFor(() => { expect(within(form).getByLabelText('Miktar *')).toBeTruthy(); });
+    expect((within(form).getByLabelText('Miktar *') as HTMLInputElement).value).toBe('');
   });
 });

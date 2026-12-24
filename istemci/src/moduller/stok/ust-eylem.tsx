@@ -7,7 +7,7 @@ import { AcilirBolum, DurumKutusu, Dugme, Girdi, KodOkuyucu, Pencere, Rozet, Sim
 import type { UstEylem } from '../../ortak/rota/ust-eylemler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { acikIstek, durumMetni, eldekiMalzeme, isMalzemeDurumu, isMalzemeleriAnahtari, isteMiktari, malzemeYetiyor, TESLIM_KUTUSU, yerdenAlinacak } from './is-malzeme-durumu.ts';
+import { acikIstek, durumMetni, eldekiMalzeme, isMalzemeDurumu, isMalzemeleriAnahtari, isteMiktari, TESLIM_KUTUSU, yerdenAlinacak } from './is-malzeme-durumu.ts';
 import { teslimAlIstasyonu, terminalIstasyonKodu } from './teslim-yeri.ts';
 import { BilgiOkut, OkutAlani } from './OkutPaneli.tsx';
 import { OkutarakSayim } from './OkutarakSayim.tsx';
@@ -567,9 +567,10 @@ function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; 
         {is.calisiyor && <span className="tc-stok-calisiyor" role="img" aria-label="Çalışıyor" title="Çalışıyor"><Simge ad="play" boyut="k" /></span>}
       </span>
       {m.tasinan && yer === '' && <span className="tc-stok-kart-durum">Önceki adımdan gelir; önceki istasyon bitirince Bana gelen'de görünür</span>}
-      {(yer !== '' || m.istek) && (
+      {(yer !== '' || m.istek || m.yolda !== undefined) && (
         <span className="tc-stok-kart-durum">
           {yer !== '' && <span><Simge ad="pin" boyut="k" /> {yer}</span>}
+          {m.yolda !== undefined && <span>Yolda {birimliMiktar(m.yolda, m.birim)}</span>}
           {m.istek && <span>İstek {m.istek.no} · {istekDurumu(m.istek).etiket}</span>}
         </span>
       )}
@@ -605,7 +606,8 @@ function IsMalzemesiIste({ istasyonId, is, m }: { istasyonId: number; is: IsMalz
   };
   const iste = useStokKomutu(yolla, 'Malzeme istendi.');
   const al = useStokKomutu(yolla, 'Malzeme teslim alındı.');
-  const yeter = malzemeYetiyor(m);
+  // Yolda gelen eksiği kapatıyorsa istenecek ya da başka yerden alınacak bir şey yoktur (sunucu da reddeder).
+  const yeter = Number(isteMiktari(m)) === 0;
   const istekAcik = m.istek !== null && acikIstek(m.istek.durum);
   // 3941: önceki adımın parçası depo tarafında yalnız mal kabulden (fason dönüşü) alınır; raf ya da üretim çıkışı sunucuda reddedilir.
   const kabul = m.yerler.find((y) => y.tur === 'kabul') ?? null;
@@ -687,13 +689,13 @@ const isBilgisi = (id: number | null, x: { urunAd?: string | null | undefined; e
 // İşlerin girdileri (kart #1289): bitmemiş her adımın girdisi adım bitene kadar durur. Gelen teslimin karşıladığı girdi ayrıca çizilmez.
 function girdiKartlari(isler: IsMalzemeleriCevabi['isler'], istasyonId: number, buradaki: string, gelenler: readonly Teslim[], bekleyenler: GelecekSepetCevabi['satirlar']): MalzemeKartiCizimi[] {
   return isler.flatMap((is) => is.malzemeler.flatMap((m): MalzemeKartiCizimi[] => {
-    const { hal, yolda } = girdiHali(m, is.uretimEmriId, gelenler, bekleyenler);
+    const { hal } = girdiHali(m, is.uretimEmriId, gelenler, bekleyenler);
     if (hal === 'gelende') return [];
     const isi = hal === 'eksik' && !m.tasinan ? depodanIsteIsi(istasyonId, buradaki, is, m) : null;
     return [{
       anahtar: `g${is.uretimEmriId}-${is.opNo}-${m.malzemeId}`, ...isBilgisi(is.uretimEmriId, is), yer: m.yerler[0]?.konum ?? '', ad: m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`,
       miktar: birimliMiktar(m.gereken, m.birim), durum: hal === 'tamam' ? BURADA : hal === 'istendi' ? ISTENDI : EKSIK, ton: hal === 'tamam' ? 'tamam' : hal === 'istendi' ? 'uyari' : 'hata',
-      eylem: isi === null ? null : 'iste', isi: isi === null || yolda === 0 ? isi : { ...isi, not: `Yolda ${birimliMiktar(yolda.toFixed(3), m.birim)} var; bu sayı onu düşmez` },
+      eylem: isi === null ? null : 'iste', isi: isi === null || m.yolda === undefined ? isi : { ...isi, not: `Yolda ${birimliMiktar(m.yolda, m.birim)} daha var; bu sayıya katılmadı` },
       ciz: () => <IsMalzemesiSatiri istasyonId={istasyonId} is={is} m={m} secili={false} />,
     }];
   }));

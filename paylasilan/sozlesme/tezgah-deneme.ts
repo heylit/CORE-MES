@@ -16,6 +16,10 @@ const makineSemasi = z.object({ id: z.number().int(), kod: z.string(), ad: z.str
 const eksiklerSemasi = z.array(z.string());
 
 /* ---------------- Eşleme ---------------- */
+// 4289: örnek terminalin sayım yazım kipi; hesap sayfaları tezgâh adedinin üretim emrine geçip geçmediğini buna göre söyler.
+export const tezgahSayimYazimiCevabi = z.object({ kip: z.enum(['kapali', 'onayla', 'dogrudan']) });
+export type TezgahSayimYazimiCevabi = z.output<typeof tezgahSayimYazimiCevabi>;
+
 export const tezgahEslemeCevabi = z.object({
   makineler: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })),
   cihazlar: z.array(z.object({
@@ -251,5 +255,7 @@ export const makineSeridiCevabi = z.object({
   durus: z.object({ sn: z.number().int().nonnegative(), alarmli: z.boolean(), basladi: z.string() }).nullable(),
   // 4623 B4b: makinede SmartES'te çalışan ama CORE'da emri olmayan iş (no'su giden kutusunda ve aynada yok); taze okuma, en yeni başlayan.
   smartesEmirsiz: z.object({ isEmriNo: z.string(), baslangic: zamanSemasi.nullable() }).nullable().optional(),
+  // 4851: makinede terminal işi çalışırken SmartES'in gösterdiği başka iş; emri CORE'da yoksa emirNo ve opNo null.
+  smartesBaska: z.object({ isEmriNo: z.string(), emirNo: z.string().nullable(), opNo: z.number().int().nullable() }).nullable().optional(),
 });
 export type MakineSeridiCevabi = z.output<typeof makineSeridiCevabi>;

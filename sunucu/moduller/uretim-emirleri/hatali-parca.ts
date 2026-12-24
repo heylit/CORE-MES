@@ -11,18 +11,18 @@ import { SABIT_HURDA_KODLARI, hurdaNedenleriniListele } from '../durus-nedenleri
 import { aktifIstasyonlar, makineler, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
-import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir } from './emir-olaylari.ts';
+import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir, sayilmisAyrildiBildir } from './emir-olaylari.ts';
 import {
   adimlariKoy, bekleyeniSil, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, kilitliEmriBol, kolSonuysaKatil, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
 import type { EklenenAdim } from './is-emri-servis.ts';
 import {
   ADIM_ACIK_DEGIL, ADIM_SECILMELI, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_INCELEME_KARARLI, HATALI_KAYIT_YOK,
-  HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliDurduMu, hataliIhlali,
+  HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_SAYILMAMIS, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliDurduMu, hataliIhlali,
   hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
-import { emirBitir, hataliYeri, smartesDenetimsiz } from './servis.ts';
+import { emirBitir, emirSayim, hataliYeri, sayiminLotu, sayimKanaliyla, smartesDenetimsiz } from './servis.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import { HATALI_LISTE_SINIRI, hataliAdimAdetleri, hataliKayitSayilari } from './sorgular/kapanis/sorgular.ts';
@@ -93,21 +93,66 @@ function hataliAdim(hepsi: readonly IsEmriSatiri[], isEmriId: number | undefined
   return calisan[0];
 }
 
+// 4870: sayılmış parça hatalı çıktı. Düşme terminalin İyi −1'iyle aynı komuttur (stok, lot ve yetki kuralı aynı) ve hatalı kaydıyla aynı
+// işlemdedir: hatalı bölümü reddedilirse sayı da değişmez. İlk parça kararı beklenirken sayılan parça karar bekleyendedir: önce o lotun
+// bekleyeninden, yetmeyeni sağlamdan düşer. Hatalı kaydının makinesi planlanandır, açık olmayabilir; eksi sayım makinesini sayım kuralı seçer, yalnız
+// verilen payın makinesi adımda açıksa o yazılır.
+async function sayimdanDus(
+  db: Db, kisiId: number, emirId: number, adim: IsEmriSatiri & { istasyonId: number }, g: HataliKaydi, makineId: number | null, duzeltebilir: boolean,
+): Promise<string | null> {
+  const lot = await sayimKanaliyla(db, 'terminal', () => sayiminLotu(db, emirId, adim.istasyonId, kisiId, g.refakatPartisiId ?? null));
+  const [sayac] = await s.adimSayaclariGetir(db, [adim.id]);
+  const { lotun, lotsuz } = await bekleyenLotAdetleri(db, kisiId, emirId, adim, lot.refakatPartisiId);
+  // Başka lotun karar bekleyeni düşülmez: kalite onu reddederse ayrılan parça kendi lotunda sağlam kalırdı. Lotu yazılmamış bekleyen en son düşer.
+  const lottan = Math.min(lotun, g.adet);
+  const saglamdan = Math.min(Math.max(sayac?.saglam ?? 0, 0), g.adet - lottan);
+  const bekleyenden = g.adet - saglamdan;
+  if (bekleyenden > lotun + lotsuz) throw dogrulama(HATALI_SAYILMAMIS, 'adet');
+  const acik = g.payNo !== undefined && makineId !== null && (await s.adiminAcikMakineleri(db, adim.id)).some((m) => m.makineId === makineId);
+  const uyarilar = lot.uyari === null ? [] : [lot.uyari];
+  for (const [adet, kararBekliyor] of [[bekleyenden, true], [saglamdan, false]] as const) {
+    if (adet === 0) continue;
+    const { uyari } = await sayimKanaliyla(db, 'terminal', () => emirSayim(db, kisiId, emirId, {
+      tur: 'saglam', adet: -adet, ...(acik ? { makineId } : {}), ...(lot.refakatPartisiId === null ? {} : { refakatPartisiId: lot.refakatPartisiId }),
+    }, { isEmriId: adim.id, kararBekliyor, ilkParca: 'gerekmez', duzeltebilir }));
+    if (uyari !== null) uyarilar.push(uyari);
+  }
+  return [...new Set(uyarilar)].join(' ') || null;
+}
+
+// Adımın karar bekleyeni: verilen lotunki ve lotu yazılmamış olan. Devredilen lotun eski kartındaki sayım bugünkü lotun sayılır; lotsuz işte
+// bekleyenin tamamı düşülebilir.
+async function bekleyenLotAdetleri(
+  db: Db, kisiId: number, emirId: number, adim: { id: number; istasyonId: number }, lotId: number | null,
+): Promise<{ lotun: number; lotsuz: number }> {
+  const adetler = new Map<number | null, number>();
+  for (const x of await s.kararBekleyenSatirlari(db, emirId, adim.id)) adetler.set(x.refakatPartisiId, (adetler.get(x.refakatPartisiId) ?? 0) + x.adet);
+  if (lotId === null) return { lotun: Math.max([...adetler.values()].reduce((a, b) => a + b, 0), 0), lotsuz: 0 };
+  let lotun = 0;
+  for (const [id, adet] of adetler) {
+    if (id === null) continue;
+    const bugunku: number | null = id === lotId ? id : (await sayimKanaliyla(db, 'terminal', () => sayiminLotu(db, emirId, adim.istasyonId, kisiId, id))).refakatPartisiId;
+    if (bugunku === lotId) lotun += adet;
+  }
+  return { lotun: Math.max(lotun, 0), lotsuz: Math.max(adetler.get(null) ?? 0, 0) };
+}
+
 // 1034, 1036 a, 4 a: operatör hatalı nedeni ve adedi verir. Adet çalışan adımdan kola ayrılır (kalite kararı, rework, adımın tekrarı;
 // kol sonraki adımda ana partiye katılır). Adımdaki bütün parça hatalıysa emir bölünemez: aynı adımlar ve tekrar hatalı adımın arkasına
 // girer, hatalı adım sağlamsız biter. 1188: hatalı giriş adımda üretimdir ve adımın girdisini tüketir (adimTuketimi); sağlam sayılmaz,
 // kaydı hatalı parça kaydındadır. 1207 c: Firmada hurda ve Firmadan gelmedi yalnız GKK adımında, dönmeyen adet kadar girer.
 // 4657 (Risk k1): hatalı parça kaydı öncülün sağlamını fasona gidenin altına indiremez; ölçüm emir kilidi altında.
-export async function hataliKaydet(db: Db, kisiId: number, emirId: number, g: HataliKaydi): Promise<HataliCevabi> {
+// duzeltebilir: kişide sayım düzeltme işlemi var; saglamdan verilmişse eksi sayımın yetki kuralı (185 a) aynen aranır.
+export async function hataliKaydet(db: Db, kisiId: number, emirId: number, g: HataliKaydi, duzeltebilir = false): Promise<HataliCevabi> {
   await ustuOnceKilitle(db, emirId);
   if ((await s.ustEmirBul(db, emirId, true)) === null) throw bulunamadi(EMIR_YOK);
-  return fasonaGidenleKoru(db, emirId, () => hataliKaydetYaz(db, kisiId, emirId, g));
+  return fasonaGidenleKoru(db, emirId, () => hataliKaydetYaz(db, kisiId, emirId, g, duzeltebilir));
 }
-async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: HataliKaydi): Promise<HataliCevabi> {
+async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: HataliKaydi, duzeltebilir: boolean): Promise<HataliCevabi> {
   await ustuOnceKilitle(db, emirId);
   const e = await s.ustEmirBul(db, emirId, true);
   if (e === null) throw bulunamadi(EMIR_YOK);
-  await hataliKaydiEngeli(db, emirId, e.acilisKaynagi === 'smartes');
+  await hataliKaydiEngeli(db, emirId, e.smartesYonetiyor);
   if (e.malzemeNo === null) throw cakisma(HATALI_ADIMSIZ);
   // 4282 Risk p2: üst kayıtta hatalı parça (hurda) yazılmaz; partide yazılır.
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
@@ -125,6 +170,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     if (firma === FIRMA_HATALISI_GKK_DISI) throw dogrulama(firma, 'hurdaNedeniKodu');
     if (firma !== null) throw cakisma(firma);
   }
+  const dususUyarisi = g.saglamdan === true ? await sayimdanDus(db, kisiId, emirId, { ...adim, istasyonId: adim.istasyonId }, g, makineId, duzeltebilir) : null;
   const durum = await bolmeDurumu(db, e, hepsi, adim.sira);
   const ihlal = hataliIhlali(durum, adim.sira, g.adet, e.kaynakRotaRevizyonId !== null);
   if (ihlal === HATALI_ADET) throw dogrulama(ihlal, 'adet');
@@ -171,6 +217,9 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     uretimEmriId: emirId, isEmriId: adim.id, hedefEmirId, kaliteIsEmriId: kaliteId, reworkIsEmriId: reworkId, tekrarIsEmriId: tekrarId ?? null,
     hurdaNedeniId: neden.id, adet: g.adet, aciklama: g.aciklama, kisiId, makineId, an: await s.anAl(db),
   });
+  if (g.saglamdan === true) {
+    await sayilmisAyrildiBildir(db, { isEmriId: adim.id, uretimEmriId: emirId, payNo: g.payNo ?? null, adet: g.adet, hataliKaydiId: kayitId, kisiId });
+  }
   const karantina = karantinaCozucusu === null ? { lot: null, saglam: null, uyari: null } : await karantinaCozucusu(db, {
     uretimEmriId: emirId, ustEmirId: e.ustEmirId, isEmriId: adim.id, istasyonId: adim.istasyonId, kisiId, adet: g.adet, refakatPartisiId: g.refakatPartisiId ?? null,
     adimKartlari: await s.adimSayimKartlari(db, adim.id), hataliKaydiId: kayitId, lotSorulur: g.lotSorulur === true,
@@ -178,7 +227,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
   const hedef = await s.ustEmirBul(db, hedefEmirId);
   return {
     kayitId, hedefEmir: { id: hedefEmirId, emirNo: hedef?.emirNo ?? e.emirNo }, kolAcildi: yol === 'kol',
-    uyari: [uyari, karantina.uyari].filter((u) => u !== null).join(' ') || null, karantinaLotu: karantina.lot, saglamLotu: karantina.saglam,
+    uyari: [dususUyarisi, uyari, karantina.uyari].filter((u) => u !== null).join(' ') || null, karantinaLotu: karantina.lot, saglamLotu: karantina.saglam,
   };
 }
 

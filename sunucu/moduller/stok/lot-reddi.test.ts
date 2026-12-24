@@ -3,16 +3,18 @@ import { describe, test } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim, isEmriKaynagiYaz } from '../uretim-emirleri/disari.ts';
 import { emirBirlestiYansit } from './servis.ts';
-import { tedarikciyeIade } from './servis/giris.ts';
+import { redCikisi } from './servis/giris.ts';
 import { kaliteDegistir, partiKaliteDurumuYap } from './servis/hareket.ts';
 import { kullanilabilirRezervler } from './servis/rezerv-emri.ts';
 import { LOT_REDDI_KALKTI } from './sorgular.ts';
 import { lotReddiOrtami } from './lot-reddi-ortak.test.ts';
 
 // 4823: üretim lotu akışı kapalıyken parça satın alma lotundadır (partinin emri yok); emrin payı hareketlerindendir. Veriler uydurmadır (ORN-).
-describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { hm, basla, depo, ekle, emir, gider, gonder, hatali, ikiEmir, istek, karar, kart, kilitteBulustur, kisi, kisiler, malKabul, o, op20, ret, satirlar, say, statu, tasi, yeniHm } = lotReddiOrtami('stok_lot_reddi');
+// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
+for (const paket of ['emir', 'lot'] as const) describe(`stok: kalite istasyonunun lot reddi, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  const { hm, basla, depo, ekle, emir, gider, gonder, hatali, ikiEmir, istek, karar, kart, kilitteBulustur, kisi, kisiler, malKabul, o, op20, ret, satirlar, say, statu, tasi, yeniHm } = lotReddiOrtami(`stok_lot_reddi_${paket}`);
 
+  if (paket === 'emir') {
   test('redde geçen parça ilerlemez: ara ve son adımda, emirsiz ve emre bağlı partide', async () => {
     for (const son of [undefined, true] as const) for (const partiVar of [undefined, true] as const) {
       await yeniHm();
@@ -54,7 +56,7 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
     assert.equal(await ret(a, 5), '5');
     const karantina = await ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-KRN', 'karantina' FROM stok_depo WHERE kod = 'ANA' RETURNING id");
     await o().sahip.sorgu('UPDATE stok_bakiye SET konum_id = $1 WHERE parti_id = $2 AND statu_id = $3', [karantina, a.parti, statu.get(10)]);
-    await o().vt.tx((db) => tedarikciyeIade(db, y, { partiId: a.parti, miktar: '5', aciklama: 'ORN iade' }));
+    await o().vt.tx((db) => redCikisi(db, y, { partiId: a.parti, miktar: '5', aciklama: 'ORN iade', neden: 'tedarikci_iade' }));
     assert.equal(await satirlar(a.kal), 'hm/10/serbest=3');
     await gider(b, 3);
     // Uygunsuzluk (NCR) partiyi emirsiz hareketle red yapar.
@@ -120,7 +122,9 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
     assert.equal(await ret(e, 6), '6');
     assert.equal(await satirlar(e.kal), 'hm/10/red=3 hm/10/serbest=2');
   });
+  }
 
+  if (paket === 'lot') {
   test('ortak lottan emirsiz çıkış olmuşsa bakiyeyi aşmaz; karar bekleyen, şartlı ve zaten red parça değişmez', async () => {
     const y = kisiler.get('yonetici')!;
     const [a] = await ikiEmir(true, [10, 10]);
@@ -231,4 +235,5 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
     await karar(await hatali(c, 10), 'rework');
     assert.equal(await satirlar(c.kal), 'hm/10/red=5 hm/10/serbest=10');
   });
+  }
 });

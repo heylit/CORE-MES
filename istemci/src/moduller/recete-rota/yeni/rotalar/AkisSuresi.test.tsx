@@ -30,7 +30,7 @@ describe('1527 adım süresi dal çarpanıyla', () => {
 
     fireEvent.click(await within(bolge).findByRole('button', { name: /Akış tablosu/ }));
     const tablo = await within(bolge).findByRole('region', { name: 'MM-0001 rotası' });
-    const satir = (op: number) => within(tablo).getByRole('button', { name: `OP ${String(op)} Tornalama` }).parentElement?.querySelector('.tc-rr1-fst')?.textContent;
+    const satir = (op: number) => within(tablo).getByRole('button', { name: `OP ${String(op)} Tornalama` }).closest('tr')?.querySelector('.tc-rr1-at-sure')?.textContent;
     const [ta, tb, tm] = [saat(satir(10)), saat(satir(20)), saat(satir(30))];
     expect(tb).toBeGreaterThan(0);
     expect([ta, tm]).toEqual([3 * tb, tb]);

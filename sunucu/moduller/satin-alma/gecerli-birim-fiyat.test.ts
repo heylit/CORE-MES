@@ -19,4 +19,13 @@ describe('4675: geçerli birim fiyat (saf)', () => {
     assert.deepEqual(gecerliBirimFiyat({ birimMaliyet: '2.0000', paraBirimi: 'USD' }, KUR, '100'), { tryBirimFiyati: '100', kaynak: 'satin-alma' });
     assert.deepEqual(gecerliBirimFiyat({ birimMaliyet: '2.0000', paraBirimi: 'USD' }, KUR, null), { tryBirimFiyati: null, kaynak: null });
   });
+  test('4897: son alış üçüncü basamaktır, günüyle döner; Finans (sıfır dahil) ve kg fiyatı öne geçer; TL karşılığı yoksa bilinmez', () => {
+    const alis = { tryBirimFiyat: '40', gun: '2026-10-05' };
+    const son = { tryBirimFiyati: '40', kaynak: 'son-alis', alisGunu: '2026-10-05' };
+    assert.deepEqual(gecerliBirimFiyat(undefined, KUR, null, alis), son);
+    assert.deepEqual(gecerliBirimFiyat({ birimMaliyet: '2.0000', paraBirimi: 'USD' }, KUR, null, alis), son);
+    assert.deepEqual(gecerliBirimFiyat(undefined, KUR, '45', alis), { tryBirimFiyati: '45', kaynak: 'satin-alma' });
+    assert.deepEqual(gecerliBirimFiyat({ birimMaliyet: '0.0000', paraBirimi: 'TRY' }, KUR, null, alis), { tryBirimFiyati: '0.0000', kaynak: 'finans' });
+    assert.deepEqual(gecerliBirimFiyat(undefined, KUR, null, { ...alis, tryBirimFiyat: null }), { tryBirimFiyati: null, kaynak: null });
+  });
 });

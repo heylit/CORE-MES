@@ -14,17 +14,23 @@ const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1'
 const ID = 'tmi-ie-72';
 const KART = { id: 4, uretimEmriId: 72, etiket: 'UE-DENEME-72-P4', lotNo: 'LT-4', malzemeKod: null, malzemeAd: null, birim: null, verilen: '10', istasyondaSatirVar: true, sayilan: null, sinir: null };
 const TESLIM = { id: 70, no: 'TS-000070', malzemeId: 1, miktar: '5', surum: 1, hedef: { konumId: 1, kod: 'IST-1', ad: null, istasyonId: 4 } };
+const yer = (konumId: number, kod: string, istasyonId: number) => ({ konumId, kod, ad: null, istasyonId });
+const YOLDAKI = { id: 71, no: 'TS-000071', malzemeId: 9, malzemeAd: 'Deneme yarı mamul', miktar: '3', partiId: null, statuId: null, kaynak: yer(2, 'IST-0', 3), hedef: yer(1, 'IST-1', 4),
+  uretimEmriId: 72, istekId: null, aciklama: null, durum: 'yolda', alinan: null, redNedeni: null, gonderenAd: 'Deneme Kişi', kapatanAd: null, aliciAd: null, gonderim: '2026-12-22T08:00:00.000Z', kapanis: null, surum: 1 };
 type Satir = { state?: string; delta?: number; kind?: string };
 
 function kur(tmiEk: Record<string, unknown> = {}) {
-  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], sonucBeklet: null as Promise<void> | null, yazimBeklet: null as Promise<void> | null, hal: null as string | null, kopuk: false, sayimReddi: false, reddedilen: 0, coresuz: false };
+  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], yolda: [] as (typeof YOLDAKI)[], sonraki: false, kalkti: false, isEmriId: null as number | null, sonucBeklet: null as Promise<void> | null, yazimBeklet: null as Promise<void> | null, hal: null as string | null, kopuk: false, sayimReddi: false, reddedilen: 0, coresuz: false };
   const paket = () => ({
     id: ID, no: 'UE-DENEME-72', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
     target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
-    status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: h.coresuz ? undefined : { emirId: 72, oncullu: true, saglam: h.saglam, ...(h.hal === null ? {} : { hal: h.hal }), ...tmiEk },
+    status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: h.coresuz ? undefined : { emirId: 72, oncullu: true, saglam: h.saglam, ...(h.hal === null ? {} : { hal: h.hal }), ...(h.isEmriId === null ? {} : { isEmriId: h.isEmriId }), ...tmiEk },
   });
   const belgeler = {
-    get pkgs() { return [{ kimlik: ID, surum: h.surum, govde: paket() }]; },
+    get pkgs() {
+      const ek = { ...paket(), id: 'tmi-ie-73', no: 'UE-DENEME-73', tmi: { emirId: 73, oncullu: true, saglam: 0 } };
+      return [...(h.kalkti ? [] : [{ kimlik: ID, surum: h.surum, govde: paket() }]), ...(h.sonraki ? [{ kimlik: ek.id, surum: h.surum, govde: ek }] : [])];
+    },
     get results() { return h.sonuc === null ? [] : [{ kimlik: ID, surum: h.surum, govde: h.sonuc }]; },
     kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
   };
@@ -47,7 +53,7 @@ function kur(tmiEk: Record<string, unknown> = {}) {
     if (yol === '/stok/teslim-kutusu/istasyon-sepetleri') {
       istekler.push({ yontem: 'GET', yol, govde: null });
       const parca = { malzemeId: 9, kod: 'DN-1', ad: 'Deneme parça', birim: 'adet', partiId: null, statuId: null, miktar: String(h.saglam), koken: 'uretim', sonraki: null };
-      return cevap({ istasyon: { id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }, gelen: { bekleyen: [], yolda: [] }, cikan: h.saglam > 0 ? [parca] : [], edilen: [] });
+      return cevap({ istasyon: { id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }, gelen: { bekleyen: [], yolda: h.yolda.filter((t) => String(t.uretimEmriId) === new URL(adres, 'http://tmi.yerel').searchParams.get('uretimEmriId')) }, cikan: h.saglam > 0 ? [parca] : [], edilen: [] });
     }
     if (h.kopuk && yol === '/arkon/kayitlar/counts/ekle') throw new TypeError('Failed to fetch');
     if (h.sayimReddi && yol === '/arkon/kayitlar/counts/ekle') { h.reddedilen++; return new Response(JSON.stringify({ kod: 'GECERSIZ', mesaj: 'Deneme reddi' }), { status: 422 }); }
@@ -424,5 +430,51 @@ describe('4721 teslim alınan malzeme', () => {
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/stok/teslimler/70/teslim-al')).toBe(true); }, ARA);
     const alindi = istekler.findIndex((i) => i.yol === '/stok/teslimler/70/teslim-al');
     await waitFor(() => { expect(istekler.slice(alindi).filter((i) => i.yol === '/arkon/refakat-kartlari')).toHaveLength(1); }, ARA);
+  }, 40000);
+});
+
+const bitir = async () => {
+  const b = await waitFor(() => durum().getByRole('button', { name: /Bitir/ }), ARA);
+  fireEvent.click(b);
+  fireEvent.click(b);
+};
+// 4808: iş bitince o emrin bu istasyona yoldaki, alınmamış teslimi bitiş özetinde de görünür ve oradan alınır.
+describe('4808 biten işin alınmamış teslimi', () => {
+  const ozetKutusu = async () => within((await screen.findByText('İş emri tamamlandı', undefined, ARA)).closest('[role="dialog"]') as HTMLElement);
+  const calisan = (h: ReturnType<typeof kur>['h'], good: number) => {
+    h.yolda = [YOLDAKI];
+    h.saglam = good;
+    h.sonuc = { id: ID, no: 'UE-DENEME-72', good, scrap: 0, state: 'running', meas: {}, pins: [], at: Date.now() };
+  };
+
+  it('iş bitince özet alınmamış teslimi ve Teslim al düğmesini gösterir', async () => {
+    const { h, istekler } = kur();
+    calisan(h, 20);
+    await ac(istekler);
+    await bitir();
+    const ozet = await ozetKutusu();
+    const b = within(await ozet.findByRole('region', { name: 'Alınmamış teslim' }, ARA));
+    expect(b.getByRole('listitem').textContent).toContain('TS-000071');
+    expect(b.getByRole('button', { name: /Teslim al/ })).toBeTruthy();
+    expect(ozet.getByRole('region', { name: 'Çıkan sepet' })).toBeTruthy();
+  }, 40000);
+
+  it('eksik bitirmede Devam et ile birlikte durur; terminal arkada öteki işe geçince de biten emrin teslimidir', async () => {
+    const { h, istekler } = kur();
+    calisan(h, 10);
+    h.sonraki = true;
+    h.isEmriId = 720;
+    await ac(istekler);
+    await bitir();
+    const soru = within(await screen.findByRole('dialog', { name: 'Hedefe ulaşılmadı' }, ARA));
+    fireEvent.click(soru.getByRole('button', { name: /[Bb]itir/ }));
+    const ozet = await ozetKutusu();
+    expect(await ozet.findByRole('region', { name: 'Alınmamış teslim' }, ARA)).toBeTruthy();
+    expect(ozet.getByRole('button', { name: /Devam et/ })).toBeTruthy();
+    h.kalkti = true;
+    h.surum++;
+    h.iletiler.push({ type: '$db', store: 'pkgs', id: ID });
+    await waitFor(() => { expect(screen.queryByRole('heading', { name: /UE-DENEME-73/ })).toBeTruthy(); }, ARA);
+    expect(ozet.getByRole('region', { name: 'Alınmamış teslim' }).textContent).toContain('TS-000071');
   }, 40000);
 });

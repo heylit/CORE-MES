@@ -71,6 +71,17 @@ describe('Kapanış onayları', () => {
     expect(screen.queryByRole('button', { name: 'Müdür olarak onayla' })).toBeNull();
   });
 
+  it('4924: satır yokken satıra tıklama ipucu yazılmaz', async () => {
+    sunucuKur(kullanici(), {
+      'GET /kapanislar?sayfa=1': () => json(200, liste([])), 'GET /kapanislar?sayfa=1&asama=tamam': () => json(200, liste([SATIR])),
+    });
+    ac(ev, '/uretim-emirleri/kapanis');
+    expect(await screen.findByText('Kapanış yok.')).toBeTruthy();
+    expect(screen.queryByText(/Satıra tıklayınca/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Tamamlananlar/ }));
+    expect(await screen.findByText(/Satıra tıklayınca/)).toBeTruthy();
+  });
+
   it('geri gönderme gerekçe ister; boşken istek gitmez', async () => {
     const istekler = sunucuKur(kullanici('uretim-emirleri.kapanis-kalite'), {
       'GET /kapanislar': () => json(200, liste([SATIR])),

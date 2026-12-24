@@ -8,13 +8,14 @@ test.use({ hesap: 'ornek.yonetici' });
 const AN = '2026-12-08T08:00:00.000Z';
 const satir = (ek: Record<string, unknown>) => ({
   id: 1, smartesId: 11, tur: 'saglam', adet: 40, duzeltme: false, durum: 'bekliyor', dogrudan: true, bekleme: null, hata: null, olusma: AN,
-  isEmriNo: 'ORN-IE-1', emirId: 7, emirNo: 'ORN-UE-1', opNo: 20, smartesSaglam: 40, makineSaglam: 40,
+  isEmriNo: 'ORN-IE-1', emirId: 7, emirNo: 'ORN-UE-1', opNo: 20, terminalIsi: null, smartesSaglam: 40, makineSaglam: 40,
   istasyonKodu: 'ORN-IST-1', makineKodu: 'ORN-M01', baslangic: AN, kararVeren: null, kararZamani: null, redNedeni: null, fireAdi: null, smartesKullanici: 'ORN Usta', ...ek,
 });
-const liste = (satirlar: unknown[]) => ({ satirlar, toplam: satirlar.length, sayfa: 1, kip: 'dogrudan' });
+const liste = (satirlar: unknown[]) => ({ satirlar, toplam: satirlar.length, sayfa: 1, kip: 'dogrudan', sayimIslenisi: 'Sayım kaynağı SmartES olan istasyonun adedi okunduğu turda, onay beklemeden üretim emrine ve stoğa yazılır.' });
 const BEKLEYEN = liste([
   satir({ id: 4, tur: 'hurda', adet: 2, bekleme: 'fire-eslenmedi', fireAdi: 'ORN Kırık uç', emirNo: 'ORN-UE-4' }),
   satir({ id: 5, adet: -11, duzeltme: true, bekleme: 'eksi-fark', emirNo: 'ORN-UE-5' }),
+  satir({ id: 9, adet: 5, bekleme: 'terminal-isi', emirNo: 'ORN-UE-9', terminalIsi: { emirNo: 'ORN-UE-90', opNo: 10 } }),
   satir({ id: 3, adet: 6, dogrudan: false, emirNo: 'ORN-UE-3' }),
 ]);
 const YAZILAMAYAN = liste([
@@ -35,9 +36,11 @@ test('Doğrudan kip: açıklama kipe göre, bekleme nedenleri, yazılamayan say�
   await page.route(/\/api\/smartes\/adet-onaylari\?gorunum=cakisan/, (r) => { void r.fulfill({ json: CAKISAN }); });
   await page.route(/\/api\/smartes\/adet-onaylari\/yeniden-dene/, (r) => { yeniden += 1; void r.fulfill({ json: { yazilan: 1, bekleyen: 1, hatali: 1 } }); });
   await ac('/smartes/onay-bekleyenler');
-  await expect(page.getByText(/SmartES sayımları onaysız, okunduğu turda/)).toBeVisible();
+  await expect(page.getByText(/okunduğu turda, onay beklemeden üretim emrine ve stoğa yazılır/)).toBeVisible();
   await expect(page.getByText(/Fire adı eşlenmedi; Eşlemeler > Fire’de eşlenince kendiliğinden yazılır/)).toBeVisible();
   await expect(page.getByText(/SmartES sayacı düştü; onaylanırsa sağlamdan düşer/)).toBeVisible();
+  await expect(page.getByText(/terminalden başlatılan ORN-UE-90 · Op 10 çalışıyordu/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /yazma, terminalde sayıldı/ })).toBeVisible();
   const tablo = page.getByRole('table', { name: 'Yazılamayan SmartES sayımları' });
   await expect(tablo.getByText('Bu adım çalışmıyor; önce başlatın.')).toBeVisible();
   await expect(tablo.getByText(/SmartES kullanıcısı CORE kişisine eşlenmedi/)).toBeVisible();

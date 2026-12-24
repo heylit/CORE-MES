@@ -196,6 +196,15 @@ export const teklifProjesiLogoSonucu = (
 export const logoSiralari = (db: Db, tur: 'teklif' | 'siparis', belgeIdler: readonly number[]) => sorgular.logoSiraEslemesi(db, tur, 'belge', belgeIdler);
 export const logoSiraBelgeleri = (db: Db, tur: 'teklif' | 'siparis', siraIdler: readonly number[]) => sorgular.logoSiraEslemesi(db, tur, 'sira', siraIdler);
 
+// 4947: sıranın belgesi numarasıyla (teklifte sürümlü). Yetki denetlemez.
+export interface LogoSiraBasligi { belgeId: number; no: string; firmaId: number | null; tarih: string | null }
+export async function logoSiraBasliklari(db: Db, tur: 'teklif' | 'siparis', siraIdler: readonly number[]): Promise<Map<number, LogoSiraBasligi>> {
+  if (siraIdler.length === 0) return new Map();
+  return new Map((await sorgular.logoSiraBasliklari(db, tur, siraIdler)).map((x) => [
+    x.siraId, { belgeId: x.belgeId, no: x.surumNo === null ? x.no : surumluNo(x.no, x.surumNo), firmaId: x.firmaId, tarih: x.tarih },
+  ]));
+}
+
 export const logoSiparisTeklifSiralari = (db: Db, siparisIdler: readonly number[]) => sorgular.logoSiparisTeklifSiralari(db, siparisIdler);
 export type { LogoSiparisTeklifSirasi } from './sorgular.ts';
 

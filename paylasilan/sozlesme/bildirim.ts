@@ -90,6 +90,11 @@ const ELLE_TANIMLI_TURLER = {
   'satin-alma.talep-ihtiyaci-kaydi': {
     baslik: 'Talebindeki malzemenin ihtiyaç tarihi kaydı', onem: 'bilgi', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: false },
   },
+  // 4898: talebe bağlı üretim emri iptal edildi, talep açık. Görevdir: satın alma talebi kapatır ya da sürdürür. Talep başına tek satır;
+  // talep kapanınca, teslimi tamamlanınca ya da kalemin emri değişince kapanır.
+  'satin-alma.emir-iptal': {
+    baslik: 'Talebin üretim emri iptal edildi', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false },
+  },
   // 2432: satın alma hatırlatmaları. Satın almanın periyodik işi açar, koşul kalkınca kapatır (tek kayıt tek hatırlatma).
   'satin-alma.hatirlatma-ihtiyac-yaklasiyor': { baslik: 'Talebin ihtiyaç tarihi yaklaşıyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   // 4665: anahtar aynı (kişi tercihleri korunur); anlamı talep onayının süreyi aşması, alıcı onay yetkisi olanlar ve vekilleri.
@@ -176,6 +181,10 @@ const ELLE_TANIMLI_TURLER = {
   // 4770 D4: "SmartES'e girilmeyecek" denen adet SmartES'ten geldi ve gelen adedi aştığı için ikinci kez yazılmadı; her sayımda bir kez.
   'smartes.telafi-fazla': {
     baslik: 'SmartES girilmeyecek denen adedi saydı', onem: 'uyari', alanIslemler: ['smartes.adet-onayla'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4915: SmartES, CORE'da bitmiş emrin ya da açık telafisi olan emrin biten adımında yeni satır açtı; satır başına bir kez.
+  'smartes.adim-yeniden-acildi': {
+    baslik: 'SmartES biten işi yeniden açtı', onem: 'uyari', alanIslemler: ['smartes.adet-onayla'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
   },
   'istasyonlar.makine-durdu': {
     baslik: 'Makine durdu', onem: 'acil', alanIslemler: ['arkon.bakim', 'arkon.amir'], yol: '/istasyonlar', varsayilan: { mesaj: false, eposta: false },

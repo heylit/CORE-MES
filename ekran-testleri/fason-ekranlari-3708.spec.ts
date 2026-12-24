@@ -47,11 +47,13 @@ test.describe('3708 fason ekranları', () => {
     const hasar = page.getByLabel(/Hasarlı adet/);
     await expect(hasar).toBeVisible({ timeout: 15_000 });
     await expect(page.getByLabel('Karantina konumu')).toHaveCount(0);
+    // Arkadaki depo işleri listesinde başka siparişin "Kabul et"i olabilir; penceredeki aranır.
+    const kabulEt = page.getByLabel('Mal kabul', { exact: true }).getByRole('button', { name: 'Kabul et' });
     await hasar.fill('99');
     await expect(page.getByText('Hasarlı adet kabul edilen adetten büyük olamaz.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Kabul et' })).toBeDisabled();
+    await expect(kabulEt).toBeDisabled();
     await hasar.fill('2');
-    await expect(page.getByRole('button', { name: 'Kabul et' })).toBeEnabled();
+    await expect(kabulEt).toBeEnabled();
     await hasar.evaluate((el) => { el.scrollIntoView({ block: 'center' }); });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await cek(page, 'mal-kabul-fason-hasar', bilgi);

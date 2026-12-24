@@ -12,7 +12,7 @@ import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
-  devreyeEmirleri, devreyeEmriKilitle, devreyeFarkGeriAl, devreyeFarkGeriAlmaHesabi, devreyeFarkYaz, devreyeStogu, devreyeStogunuGeriAl, devreyeStoguYaz, devreyeStokGeriAlmaHesabi, isEmriPlanBilgileri, type DevreyeEmriKaydi, type DevreyeSatirSecimi,
+  devreyeEmirleri, devreyeEmriKilitle, devreyeFarkGeriAl, devreyeFarkGeriAlmaHesabi, devreyeFarkYaz, devreyeStogu, devreyeStogunuGeriAl, devreyeStoguYaz, devreyeStokGeriAlmaHesabi, isEmriPlanBilgileri, kopmaZinciri, type DevreyeEmriKaydi, type DevreyeSatirSecimi,
 } from '../uretim-emirleri/disari.ts';
 import { type EmirFarklari, emirFarklari, esitlenecekler, gecmisToplami, yazilabilir } from './devreye-alma-farklari.ts';
 import { bitmisSecimi, CORE_FAZLA, farkSecimi, girdiSecimi, onSecimi, satirMetni, TABAN_YOK, yetmeyenIletisi } from './devreye-alma-kurallar.ts';
@@ -20,7 +20,7 @@ import { sayimlariYaz } from './servis.ts';
 import { dogrudanKaynaklari } from './sorgular.ts';
 import {
   acikSayimlar, type BekleyenIstek, bekleyenIstek, devreyeAlmaYaz, devreyeGeriAlmaYaz, devreyeIstegiKapat, devreyeIstegiYaz, type DevreyeKaydiHam, devreyeKayitlari, type DevreyeSatiri,
-  emrinDurumSatirlari, kapananBitmis, kapananGirdiler, sonRet,
+  dusulmeyenGirdiler, emrinDurumSatirlari, girmeyenBitmisler, kapananBitmis, kapananGirdiler, sonRet,
 } from './sorgular/devreye-alma/sorgular.ts';
 
 // 4760: SmartES'te ilerlemiş emrin CORE'a eşitlenmesi: önizleme, onaylanan satırların yazımı ve takılı sayımların yeniden denenmesi. SmartES'e
@@ -95,8 +95,15 @@ async function hesapla(db: Db, kayit: DevreyeEmriKaydi, secim: DevreyeSecimi): P
   let stok: StokHesabi | null = null;
   if (!f.tabansiz) {
     const kapanan = new Map((await kapananGirdiler(db, kayit.adimlar.map((a) => a.id))).map((x) => [`${String(x.isEmriId)}:${String(x.malzemeId)}`, x.adet]));
+    const zincir = await kopmaZinciri(db, kayit.emir.id);
+    const oncekiDusulmeyen = new Map<string, number>();
+    for (const x of await dusulmeyenGirdiler(db, [...zincir.adimlar.keys()])) {
+      const anahtar = `${String(zincir.adimlar.get(x.isEmriId)!)}:${String(x.malzemeId)}`;
+      oncekiDusulmeyen.set(anahtar, (oncekiDusulmeyen.get(anahtar) ?? 0) + x.adet);
+    }
+    const oncekiGirmeyen = [...(await girmeyenBitmisler(db, zincir.emirler)).values()].reduce((n, x) => n + x, 0);
     stok = await devreyeStogu(db, kayit, {
-      farklar, kapanan, girdiler, onler, kapananBitmis: await kapananBitmis(db, kayit.emir.id), bitmis: bitmisSecimi(secim.bitmis ?? ''),
+      farklar, kapanan, oncekiDusulmeyen, girdiler, onler, kapananBitmis: await kapananBitmis(db, kayit.emir.id) + oncekiGirmeyen, bitmis: bitmisSecimi(secim.bitmis ?? ''),
     } satisfies DevreyeSatirSecimi & { farklar: Map<number, number> });
   }
   const ortak = { adimlar, engel: f.tabansiz ? TABAN_YOK : stok?.neden ?? null, stok };
@@ -291,6 +298,7 @@ export async function devreyeGeriAl(db: Db, k: Kullanici, uretimEmriId: number, 
 
 const BEKLEME_METNI: Record<string, string> = {
   'kisi-eslenmedi': 'SmartES kullanıcısı CORE kişisine eşlenmedi.', 'fire-eslenmedi': 'Fire adı eşlenmedi.', 'eksi-fark': 'SmartES sayacı düştü; onay bekliyor.',
+  'terminal-isi': 'Aynı parçalar terminalde de sayılmış olabilir; onay bekliyor.',
 };
 const NEDENSIZ = 'Sırada; kendiliğinden yeniden denenecek.';
 

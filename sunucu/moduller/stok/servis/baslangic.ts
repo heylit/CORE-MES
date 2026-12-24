@@ -114,7 +114,7 @@ export async function baslangicDenetle(db: Db, g: DenetleKomutu): Promise<Baslan
 }
 
 async function belgeOzeti(db: Db, id: number): Promise<MalKabulCevabi['belge']> {
-  const { kisiId, ...b } = (await sorgular.malKabulBul(db, id))!;
+  const { kisiId, musteriFirmaId: _musteri, ...b } = (await sorgular.malKabulBul(db, id))!;
   return { ...b, kisiAd: (await kisiAdlari(db, [kisiId])).get(kisiId) ?? null };
 }
 

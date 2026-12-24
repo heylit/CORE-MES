@@ -371,14 +371,18 @@ export function cekDurumKomutu(V: HazirVeri, motor: FinansMotoru, c: SunucuCeki,
 }
 
 /* ---------- Düzenli ödeme "Ödendi" ---------- */
-export function duzenliOdendiKomutu(V: HazirVeri, motor: FinansMotoru, duzenliId: number): KomutSonucu {
+// `gun`: basılan kalemin günü; verilmezse gecikmiş dönem, o da yoksa bu ay.
+export function duzenliOdendiKomutu(V: HazirVeri, motor: FinansMotoru, duzenliId: number, gun?: string): KomutSonucu {
   const dz = V.duzenliById.get(duzenliId);
   if (!dz) return hata('Düzenli ödeme bulunamadı.');
   const h = (dz.hesapId ? V.hesapById.get(dz.hesapId) : undefined) ?? aktifHesaplar(V, ['banka', 'kasa']).find((x) => x.paraBirimi === dz.paraBirimi);
   if (!h) return hata("Önce Ayarlar > Hesaplar'dan bir hesap açın.");
+  const r = motor.durum.recurring.find((x) => x._duzenliId === duzenliId), gecikme = r ? motor.duzenliGecikmesi(r) : null;
+  // Belge bugünün tarihini taşır; yalnız başka bir dönem ödeniyorsa o dönemin gününü.
+  const donemGunu = gun === undefined ? gecikme : gun < motor.bugun || gun.slice(0, 7) !== motor.bugun.slice(0, 7) || gecikme !== null ? gun : null;
   return tek({
     uc: 'POST /finans/duzenli-odemeler/:id/odendi', parametre: { id: dz.id }, tekrar: true, basari: `${dz.ad} ödendi (${h.ad}).`,
-    govde: { tarih: motor.bugun, hesapId: h.id, yontem: NAKIT_YONTEMI[h.tur] },
+    govde: { tarih: motor.bugun, ...(donemGunu === null ? {} : { donemGunu }), hesapId: h.id, yontem: NAKIT_YONTEMI[h.tur] },
   });
 }
 

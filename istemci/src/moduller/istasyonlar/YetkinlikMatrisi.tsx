@@ -1,19 +1,20 @@
-import { useState } from 'react';
-import { DurumKutusu, Girdi, Simge } from '../../ortak/arayuz/index.ts';
+import { useEffect, useRef, useState } from 'react';
+import type { Istasyon, Makine, YetkinlikTopluGovdesi } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { Bant, Dugme, DurumKutusu, Girdi, OnayPenceresi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ExcelMenusu } from './ExcelGirisi.tsx';
 import { SecimHucresi } from './Hucreler.tsx';
 import { aramayaUyar } from './ListeAraclari.tsx';
 import { kisileriBirlestir, type KisiAtamasi, type KisiOzeti } from './tesis.ts';
 import { useTopluYaz, type TesisVerisi } from './tesisVerisi.ts';
 import { SecimKutusu } from './TopluCubuk.tsx';
+import { topluIstasyon, topluMakine, type TopluDegisiklik } from './topluYetkinlik.ts';
 
-type Degisiklik = { kisiId: number; istasyonId: number; yetkin: boolean };
-type MakineDegisikligi = { kisiId: number; makineId: number; yetkin: boolean };
 type Duzey = 'istasyon' | 'makine';
 const DUZEYLER = [{ deger: 'istasyon', baslik: 'İstasyon' }, { deger: 'makine', baslik: 'Makine' }];
 
 // 565 a: kişi ve istasyon yetkinliği tek tabloda; hücre, satır (kişi) ve sütun (istasyon) aç ve kapat. Hepsi tek toplu uçtan geçer: kişi
 // kartındaki uçla aynı kural ve defter. Geçerlilik bitişi ve dayanak kişi kartında kalır; süresi dolan yetkinlik burada işaretlidir.
+// 4964: başlık kutusu önce kaç kişiyi değiştireceğini söyler ve onay ister; son toplu değişiklik tek dokunuşla eski haline döner.
 // 563 c: makine düzeyinde sütunlar istasyonun aktif makineleridir; makine hücresi yalnız kişi o istasyonda yetkinse açılır.
 // 2692: sütun başlığı adı yazar, kod küçük ikinci satırdadır (yalnız kod okunmuyordu). Uzun ad kesilmez, satıra bölünür; tam metin title'da.
 function SutunAdi({ kod, ad }: { kod: string; ad: string }) {
@@ -29,7 +30,14 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
   const [ara, araYaz] = useState('');
   const [merkez, merkezYaz] = useState('');
   const [duzey, duzeyYaz] = useState<Duzey>('istasyon');
+  const [sorulan, sorulanYaz] = useState<TopluDegisiklik | null>(null);
+  // Son toplu değişiklik; sonraki değişiklikte (Excel girişi de) unutulur ki geri alma arada yapılanı ezmesin.
+  const [son, sonYaz] = useState<TopluDegisiklik | null>(null);
   const t = useTopluYaz();
+  const { bildir } = useBildirim();
+  // Değişiklik uzun tablonun altındaki satırdan yapılmış olabilir: sonuç ve geri alma görünür alana gelir.
+  const bant = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (son) bant.current?.scrollIntoView?.({ block: 'center' }); }, [son]);
   if (v.yukleniyor || v.yetkinlikler === undefined) return <DurumKutusu durum="yukleniyor" />;
   if (v.hata) return <DurumKutusu durum="hata" yenile={v.yenile} />;
   if (v.yetkinlikler === null) return <DurumKutusu durum="hata" mesaj="Yetkinlikler alınamadı." yenile={v.yenile} />;
@@ -48,24 +56,23 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
   const makineSutunlari = sutunlar.map((i) => ({ i, makineler: v.makineler.filter((m) => m.aktif && m.istasyonId === i.id) })).filter((x) => x.makineler.length > 0);
   const Y = new Map(v.yetkinlikler.map((y) => [y.kisiId, y]));
   const makineYetkin = (kisiId: number, makineId: number) => Y.get(kisiId)?.makineIdleri.includes(makineId) ?? false;
-  const makineGonder = (l: MakineDegisikligi[]) => { if (l.length > 0 && !t.mesgul) t.gonder({ yol: '/kisi-yetkinlikleri/toplu', govde: { makineler: l } }); };
-  const makineKutusu = (etiket: string, ciftler: readonly [KisiOzeti, number][]) => {
-    const acik = ciftler.filter(([k, m]) => makineYetkin(k.id, m)).length;
-    return (
-      <SecimKutusu etiket={etiket} secili={ciftler.length > 0 && acik === ciftler.length} kismen={acik > 0 && acik < ciftler.length}
-        degistir={(d) => makineGonder(ciftler.filter(([k, m]) => makineYetkin(k.id, m) !== d).map(([k, m]) => ({ kisiId: k.id, makineId: m, yetkin: d })))} />
-    );
-  };
   const yetkin = (kisiId: number, istasyonId: number) => Y.get(kisiId)?.istasyonIdleri.includes(istasyonId) ?? false;
   const dolmus = (kisiId: number, istasyonId: number) => Y.get(kisiId)?.ayrintilar.find((a) => a.istasyonId === istasyonId)?.gecerli === false;
-  const gonder = (l: Degisiklik[]) => { if (l.length > 0 && !t.mesgul) t.gonder({ yol: '/kisi-yetkinlikleri/toplu', govde: { degisiklikler: l } }); };
-  const topluKutu = (etiket: string, ciftler: readonly [KisiOzeti, number][]) => {
-    const acik = ciftler.filter(([k, i]) => yetkin(k.id, i)).length;
-    return (
-      <SecimKutusu etiket={etiket} secili={ciftler.length > 0 && acik === ciftler.length} kismen={acik > 0 && acik < ciftler.length}
-        degistir={(d) => gonder(ciftler.filter(([k, i]) => yetkin(k.id, i) !== d).map(([k, i]) => ({ kisiId: k.id, istasyonId: i, yetkin: d })))} />
-    );
+  const gonder = (govde: YetkinlikTopluGovdesi, tamam?: () => void) => {
+    if (!t.mesgul) t.gonder({ yol: '/kisi-yetkinlikleri/toplu', govde, tamam: () => { sonYaz(null); tamam?.(); } });
   };
+  const topluKutu = (etiket: string, hedefler: number, acik: number, kur: (yetkin: boolean) => TopluDegisiklik) => (
+    <SecimKutusu etiket={etiket} secili={hedefler > 0 && acik === hedefler} kismen={acik > 0 && acik < hedefler}
+      degistir={(d) => { if (hedefler > 0 && !t.mesgul) sorulanYaz(kur(d)); }} />
+  );
+  const istasyonKutusu = (etiket: string, konu: string, satir: boolean, kisilerde: readonly KisiOzeti[], istasyonlar: readonly Istasyon[]) => topluKutu(
+    etiket, kisilerde.length * istasyonlar.length, kisilerde.reduce((n, k) => n + istasyonlar.filter((i) => yetkin(k.id, i.id)).length, 0),
+    (d) => topluIstasyon({ konu, satir, kisiler: kisilerde, istasyonlar, makineler: v.makineler, yetkinlikler: Y, yetkin: d }),
+  );
+  const makineKutusu = (m: Makine, kisilerde: readonly KisiOzeti[]) => topluKutu(
+    `${m.kod} sütununun hepsi`, kisilerde.length, kisilerde.filter((k) => makineYetkin(k.id, m.id)).length,
+    (d) => topluMakine({ makine: m, kisiler: kisilerde, yetkinlikler: Y, yetkin: d }),
+  );
 
   return (
     <div className="tc-ist-bolum">
@@ -77,14 +84,29 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
         <label className="tc-alan"><span className="tc-alan-etiket">Düzey</span>
           <SecimHucresi etiket="Yetkinlik düzeyi" deger={duzey} secenekler={DUZEYLER} kaydet={(d) => duzeyYaz(d === 'makine' ? 'makine' : 'istasyon')} />
         </label>
-        {yazabilir && <div className="tc-ist-arac-sag"><ExcelMenusu tur="yetkinlik" v={v} bolum="Yetkinlik" /></div>}
+        {yazabilir && <div className="tc-ist-arac-sag"><ExcelMenusu tur="yetkinlik" v={v} bolum="Yetkinlik" yazilirken={() => { sonYaz(null); }} /></div>}
       </div>
       <p className="tc-ist-ipucu">
         Yetkinlik kişinin çalışabildiği istasyonlardır; plan yetkin olmadığı istasyondaki işi uyarır. Satır ve sütun başındaki kutu o kişiyi ya da istasyonu
-        topluca açar ve kapatır. Makine düzeyinde kişinin baktığı makineler seçilir; makinesi seçilmeyen istasyonda plan istasyon yetkinliğine bakar.
+        topluca açar ve kapatır; önce kaç kişinin değişeceği sorulur. Makine düzeyinde kişinin baktığı makineler seçilir; makinesi seçilmeyen istasyonda plan istasyon yetkinliğine bakar.
         Geçerlilik bitişi, dayanak ve aynı anda en çok tezgâh Personel'deki kişi kartında girilir.
       </p>
       {t.ret && <p role="alert" className="tc-ist-hata">{t.ret.ileti}</p>}
+      {son && (
+        <div ref={bant}>
+          <Bant ton="tamam" eylem={<Dugme simge="back" yukleniyor={t.mesgul} onClick={() => { gonder(son.geri, () => { bildir('tamam', 'Geri alındı.'); }); }}>Geri al</Dugme>}>{son.sonuc}</Bant>
+        </div>
+      )}
+      <OnayPenceresi
+        acik={sorulan !== null} baslik={sorulan?.soru ?? ''} onayMetni={sorulan?.onay ?? ''} yukleniyor={t.mesgul}
+        vazgec={() => { sorulanYaz(null); }}
+        onayla={() => { const s = sorulan; if (s) { gonder(s.govde, () => { sonYaz(s); }); sorulanYaz(null); } }}
+      >
+        <div className="tc-ist-bolum">
+          <p>{sorulan?.kimler}</p>
+          {sorulan?.etkisi.map((e) => <p key={e}>{e}</p>)}
+        </div>
+      </OnayPenceresi>
       {kisiler.length === 0 || sutunlar.length === 0 ? (
         <DurumKutusu durum="bos" mesaj={kisiler.length === 0 ? (ara.trim() === '' ? 'Kişi yok.' : 'Aramaya uyan kişi yok.') : 'Aktif istasyon yok.'} />
       ) : duzey === 'makine' ? (
@@ -101,7 +123,7 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
                   {makineSutunlari.flatMap(({ i, makineler }) => makineler.map((m) => (
                     <th key={m.id} scope="col" title={`${m.kod} ${m.ad}`}>
                       <SutunAdi kod={m.kod} ad={m.ad} />
-                      {yazabilir && <>{' '}{makineKutusu(`${m.kod} sütununun hepsi`, kisiler.filter((k) => yetkin(k.id, i.id)).map((k) => [k, m.id] as [KisiOzeti, number]))}</>}
+                      {yazabilir && <>{' '}{makineKutusu(m, kisiler.filter((k) => yetkin(k.id, i.id)))}</>}
                     </th>
                   )))}
                 </tr>
@@ -116,7 +138,7 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
                       return (
                         <td key={m.id} title={istasyonda ? undefined : `Önce ${i.kod} istasyonunda yetkinlik verilmeli`}>
                           {yazabilir && (istasyonda || acik)
-                            ? <SecimKutusu etiket={`${k.ad} ${m.kod} makine yetkinliği`} secili={acik} degistir={(d) => makineGonder([{ kisiId: k.id, makineId: m.id, yetkin: d }])} />
+                            ? <SecimKutusu etiket={`${k.ad} ${m.kod} makine yetkinliği`} secili={acik} degistir={(d) => gonder({ makineler: [{ kisiId: k.id, makineId: m.id, yetkin: d }] })} />
                             : acik ? <span aria-label={`${k.ad} ${m.kod} bakar`}><Simge ad="check" boyut="k" /></span> : null}
                         </td>
                       );
@@ -140,7 +162,7 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
                 {sutunlar.map((i) => (
                   <th key={i.id} scope="col" title={`${i.kod} ${i.ad}`}>
                     <SutunAdi kod={i.kod} ad={i.ad} />
-                    {yazabilir && <>{' '}{topluKutu(`${i.kod} sütununun hepsi`, kisiler.map((k) => [k, i.id] as [KisiOzeti, number]))}</>}
+                    {yazabilir && <>{' '}{istasyonKutusu(`${i.kod} sütununun hepsi`, `${i.kod} ${i.ad}`, false, kisiler, [i])}</>}
                   </th>
                 ))}
               </tr>
@@ -149,7 +171,7 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
               {kisiler.map((k) => (
                 <tr key={k.id}>
                   <th scope="row">
-                    {yazabilir && <>{topluKutu(`${k.ad} satırının hepsi`, sutunlar.map((i) => [k, i.id] as [KisiOzeti, number]))}{' '}</>}
+                    {yazabilir && <>{istasyonKutusu(`${k.ad} satırının hepsi`, k.ad, true, [k], sutunlar)}{' '}</>}
                     {k.ad}
                   </th>
                   {sutunlar.map((i) => {
@@ -158,7 +180,7 @@ export function YetkinlikMatrisi({ v, yazabilir }: { v: TesisVerisi; yazabilir: 
                     return (
                       <td key={i.id} className={eski ? 'tc-ist-yetkinlik-dolmus' : undefined} title={eski ? 'Süresi dolmuş: iş başlatmaz' : undefined}>
                         {yazabilir
-                          ? <SecimKutusu etiket={`${k.ad} ${i.kod} yetkinliği`} secili={acik} degistir={(d) => gonder([{ kisiId: k.id, istasyonId: i.id, yetkin: d }])} />
+                          ? <SecimKutusu etiket={`${k.ad} ${i.kod} yetkinliği`} secili={acik} degistir={(d) => gonder({ degisiklikler: [{ kisiId: k.id, istasyonId: i.id, yetkin: d }] })} />
                           : acik ? <span aria-label={`${k.ad} ${i.kod} yetkin${eski ? ', süresi dolmuş' : ''}`}><Simge ad={eski ? 'alert' : 'check'} boyut="k" /></span> : null}
                       </td>
                     );

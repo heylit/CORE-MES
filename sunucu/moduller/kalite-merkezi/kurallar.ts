@@ -84,6 +84,8 @@ export const ILETILER = {
   formYok: 'Form bulunamadı.',
   gecersizCihaz: 'Kalibrasyonu geçersiz cihazla ölçüm kaydedilemez.',
   kapanmisKayit: 'Kapanmış uygunsuzluk, DÖF ve VIR, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez ve silinemez; düzeltme yeni kayıtla yapılır.',
+  iadeAdetliKarar: 'Müşteri iadesinin kararı adet adet verilir; Giriş kontrolünde kaydı yeniden açın.',
+  iadeKarariBekliyor: 'Bu uygunsuzluğa bağlı müşteri iadesinin giriş kontrolü ve kararı bitmedi; kayıt kapatılamaz ve silinemez. Önce Giriş kontrolünde kararı verin.',
   karantinadaNcrDisiRed: 'Parti karantinada kaldı: NCR dışı red var.',
   fasonKontrolYerine: 'Fason işinin giriş kontrolü (GKK) yapılmamıştı; bu karar onun yerine geçer, parça mal kabul alanına serbest çıktı.',
   serbestMiktarParti: 'Serbest bırakılan miktar bu NCR\'nin bırakabileceği bir partiye ait değil.',
@@ -873,6 +875,8 @@ export interface LotKarariIstegi {
   ayar: MuayeneAqlAyari | null; bulunan: LotBulunani; not: string | null;
   // 4367: lotun parçası ve opu; ayar verilmezse opun AQL lot kuralı geçerlidir (terminal planı gösterirken aynı kuralı okur).
   op?: { malzemeNo: number; opNo: number };
+  // 4816: reddedilmiş lotun ayıklanıp yeniden sunulan kalanı; sıkılık geçişine sayılmaz (`lotSikiligi`) ve durdurulmuş muayenede de karara girer.
+  yenidenSunum?: true;
 }
 export const lotKimligi = (kaynak: string, kaynakAnahtari: string): string =>
   `lot-${createHash('sha256').update(`${kaynak}\n${kaynakAnahtari}`).digest('hex').slice(0, 40)}`;
@@ -1215,7 +1219,7 @@ export function lotGovdesi(
 ): Record<string, unknown> {
   return {
     no: d.no, tarih: d.gun, parcaNo: metin(i.parcaNo), parcaAdi: metin(i.parcaAdi), tedarikci: '', lotNo: '', emir: d.emirNo ?? '', N: d.plan.N,
-    seviye: d.plan.ayar.seviye, kr: d.plan.ayar.kr, mj: d.plan.ayar.mj, mn: d.plan.ayar.mn, muayeneci: d.muayeneci, yenidenSunum: false,
+    seviye: d.plan.ayar.seviye, kr: d.plan.ayar.kr, mj: d.plan.ayar.mj, mn: d.plan.ayar.mn, muayeneci: d.muayeneci, yenidenSunum: i.yenidenSunum === true,
     bKr: i.bulunan.Kritik, bMj: i.bulunan.Majör, bMn: i.bulunan.Minör, not: metin(i.not), anahtar: lotAnahtari(i.parcaNo, ''), siddet: d.plan.siddet,
     plan: Object.fromEntries(d.plan.siniflar.map((s) => [s.sinif, { kod: s.kod, n: s.n, ac: s.ac, re: s.re, aql: s.aql }])),
     karar: d.karar, kaynak: i.kaynak, kaynakAnahtari: i.kaynakAnahtari, uretimEmriId: i.uretimEmriId,
@@ -1538,6 +1542,32 @@ export function girisNcrGovdesi(
     tanim: `${s.iade ? 'Müşteri iadesi' : 'Hatalı giriş'}: ${s.malKabulNo}, lot ${s.partiEtiketi ?? '-'}, ${s.hataliMiktar} hatalı${tedarikci}.${not}`,
     mrb: g.karar === 'red' ? girisRedAdi(s) : GIRIS_MRB[g.karar], mrbGerekce: g.not ?? '',
   };
+}
+
+// 4892: hatalı dönen müşteri iadesinin uygunsuzluğu kabulle birlikte, karardan önce açılır. Lot ve emir alanı burada da boştur: dolu
+// olsaydı asıl lotun depodaki parçası da karantinaya alınırdı. Metni sunucu kurar; ciddiyeti kaliteci değiştirir.
+export interface IadeNcrGirdisi {
+  malKabulNo: string; musteriAdi: string | null; nedenAdi: string; aciklama: string | null; miktar: string; birim: string | null; lotNo: string | null; malzemeKod: string | null; malzemeAd: string | null;
+  sevk: { gun: string; asilLot: string | null; siparisNo: string | null; irsaliyeNo: string | null; emirNo: string | null } | null;
+}
+export const iadeNcrKimligi = (malKabulSatirId: number): string => `ncr-iade-${String(malKabulSatirId)}`;
+export function iadeKunyesi(g: IadeNcrGirdisi): string {
+  const s = g.sevk;
+  const izler = s === null ? ['geldiği sevk bulunamadı']
+    : [`sevk ${s.gun}`, ...(s.siparisNo === null ? [] : [`sipariş ${s.siparisNo}`]), ...(s.irsaliyeNo === null ? [] : [`irsaliye ${s.irsaliyeNo}`]), ...(s.emirNo === null ? [] : [`emir ${s.emirNo}`]), `asıl lot ${s.asilLot ?? '-'}`];
+  return `${g.malKabulNo}, müşteri ${g.musteriAdi ?? '-'}, neden ${g.nedenAdi}, ${g.miktar} ${g.birim ?? 'adet'}, iade lotu ${g.lotNo ?? '-'}; ${izler.join(', ')}.${g.aciklama === null ? '' : ` Not: ${g.aciklama}`}`;
+}
+export function iadeNcrGovdesi(g: IadeNcrGirdisi, ncrNo: string, sorumlu: string, gun: string): Record<string, unknown> {
+  return {
+    no: ncrNo, tarih: gun, kaynak: MUSTERI_NCR_KAYNAGI, ciddiyet: 'Majör', parcaNo: g.malzemeKod ?? '', parcaAdi: g.malzemeAd ?? '', rev: '', lot: '', proje: '', emir: '', miktar: Number(g.miktar), hataTipi: '', sorumlu, durum: 'Açık',
+    tanim: `Müşteri iadesi (mal kabulde sistem açtı): ${iadeKunyesi(g)}`, mrb: 'Karar bekliyor', mrbGerekce: '',
+  };
+}
+export const tanimaEkle = (g: Record<string, unknown>, ek: string): string => [metin(g.tanim), ek].filter((x) => x !== '').join(' ');
+// Düzeltilen iade belgesinin kaydı kapanır, silinmez. Kişi kayda lot ya da emir yazdıysa kayıt o parçayı da tutuyordur: yalnız not eklenir.
+export function iadeNcrDuzeltmeGovdesi(onceki: Record<string, unknown>, d: { eskiNo: string; yeniNo: string }): Record<string, unknown> {
+  const tanim = tanimaEkle(onceki, `İade belgesi düzeltildi: ${d.eskiNo}, yeni belge ${d.yeniNo}.`);
+  return metin(onceki.lot) !== '' || metin(onceki.emir) !== '' ? { ...onceki, tanim } : { ...onceki, tanim, durum: UYGUNSUZLUK_KAPALI, mrb: '', mrbGerekce: 'İade belgesi düzeltildi.' };
 }
 
 /* ---------------- kayıt içeriği denetimi (K2 a; KM-1..4, kart 1779e) ---------------- */

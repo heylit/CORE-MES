@@ -365,7 +365,7 @@ const gorevCevir = (g: GorevSatiri, a: Adlar): Gorev => ({
   yedekKontrolKisiId: g.yedek_kontrol_kisi_id, yedekKontrolKisiAd: ad(a.kisiler, g.yedek_kontrol_kisi_id),
   yedekKontrolRolId: g.yedek_kontrol_rol_id, yedekKontrolRolAd: ad(a.roller, g.yedek_kontrol_rol_id),
   onaylandi: g.onaylandi, hazirlikMaddesi: g.hazirlik_maddesi, kanitZorunlu: g.kanit_zorunlu, kabulSon: g.kabul_son,
-  apqpTeslimat: g.apqp_teslimat, kanitNo: g.kanit_no, kanitRev: g.kanit_rev, riskNotu: g.risk_notu,
+  apqpTeslimat: g.apqp_teslimat, kanitNo: g.kanit_no, kanitRev: g.kanit_rev, riskNotu: g.risk_notu, pfmeaMalzemeNo: g.pfmea_malzeme_no,
   adimToplam: a.adimlar.get(g.id)?.toplam ?? 0, adimYapilan: a.adimlar.get(g.id)?.yapilan ?? 0, surum: g.surum,
 });
 const gorevKisileri = (g: GorevSatiri): number[] =>
@@ -511,7 +511,7 @@ export async function gorevDuzenle(db: Db, kullanici: Kullanici, id: number, g: 
   const kisiId = kullanici.id;
   const kilitli = await sorgular.gorevKilitli(db, id);
   if (kilitli === null || !(await gorunenler(db, kullanici, [kilitli])).has(id)) throw bulunamadi(GOREV_YOK);
-  // Projesiz toplantı görevi proje yönetiminde düzenlenmez; toplantıdaki aksiyondan izlenir (3842-1 b).
+  // Projesiz görev proje yönetiminde düzenlenmez; doğduğu aksiyondan izlenir (3842-1 b, 4967).
   if (kilitli.proje_id === null) throw cakisma(PROJESIZ_DUZENLENMEZ);
   const mevcut = { ...kilitli, proje_id: kilitli.proje_id };
   await projeKilitle(db, mevcut.proje_id, true);
@@ -919,7 +919,7 @@ export async function gorevlerim(db: Db, kullanici: Kullanici): Promise<Gorevler
 
 // 3842-1 b: projesiz toplantı görevinin projesi yoktur; bildirim metni ve ayrıntı projesiz kurulur.
 const projesi = (db: Db, id: number | null) => (id === null ? Promise.resolve(null) : sorgular.projeGetir(db, id));
-export const PROJESIZ_DUZENLENMEZ = 'Toplantı görevi proje yönetiminde düzenlenmez; toplantıdaki aksiyondan izlenir.';
+export const PROJESIZ_DUZENLENMEZ = 'Toplantı ve PFMEA görevi proje yönetiminde düzenlenmez; doğduğu aksiyondan izlenir.';
 
 // Atama bildirimi: kişiye atanan görevde kişi, role açılan görevde roldeki kişiler. Metinde görev adı yoktur (3269 V10).
 // 3478: tek görevin ataması görevin kaynağıyla yazılır (iptalde kapanır, ikinci görev öncekinin altında kaybolmaz); toplu açılış
@@ -1187,6 +1187,11 @@ export async function projeKodAdlari(db: Db, idler: number[]): Promise<Map<numbe
   const tekil = [...new Set(idler)];
   if (tekil.length === 0) return new Map();
   return new Map((await sorgular.projeKodAdlari(db, tekil)).map((s) => [s.id, { kod: s.kod, ad: s.ad }]));
+}
+
+export async function projeKodFirmalari(db: Db, idler: readonly number[]): Promise<Map<number, { kod: string; firmaId: number | null }>> {
+  if (idler.length === 0) return new Map();
+  return new Map((await sorgular.projeKodFirmalari(db, idler)).map((s) => [s.id, { kod: s.kod, firmaId: s.firmaId }]));
 }
 
 // 4611: kod -> proje (kod CORE biçiminde saklanır); Logo'daki projelerin CORE karşılığı için.

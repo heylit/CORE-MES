@@ -115,7 +115,7 @@ function NakitSekmesi({ finans, yetki, kayitGir }: SekmeOzellikleri) {
   const a = V.ayar, kaydet = useAyarKaydi(finans);
   const { gonder, mesgul } = useAyarGonder();
   const [kaldirilan, kaldirilanYaz] = useState<DuzenliKayit | null>(null);
-  const aylikSabit = sum(motor.durum.recurring, (r) => Number(r.amount) || 0);
+  const aylikSabit = sum(motor.durum.recurring, (r) => Number(r.amount) || 0), kursuz = motor.durum.recurring.filter((r) => r.kursuz).length;
   const duzenliler = V.duzenliOdemeler.filter((d) => d.aktif);
   const yonet = yetki.ayar;
   const duzenliYazar = yetki.duzenliOdeme;
@@ -139,6 +139,7 @@ function NakitSekmesi({ finans, yetki, kayitGir }: SekmeOzellikleri) {
           <span className="tc-fa-soluk">Hesaplanan bugünkü nakit: <b>{tl(motor.cashToday())}</b>.</span>
           {yetki.yaz && <Dugme onClick={() => kayitGir('banka')}>Gerçek bakiyeyle eşitle</Dugme>}
           {yonet && aylikSabit > 0 && <Dugme onClick={() => kaydet({ nakitEsigi: onerilenEsik(aylikSabit) })}>Eşiği 1 aylık sabit gidere ({fmtK(aylikSabit)}) ayarla</Dugme>}
+          {yonet && aylikSabit > 0 && kursuz > 0 && <span className="tc-fa-soluk">Kuru girilmeyen {kursuz} düzenli ödeme bu tutarda yok.</span>}
         </div>
       </Kart>
 

@@ -26,7 +26,7 @@ export const kullanilabilirRafAdetleri = (db: Db, malzemeIdler: readonly number[
   malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
     `SELECT b.malzeme_id AS "malzemeId", sum(b.miktar)::text AS miktar
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
-      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'raf_gozu' AND b.miktar > 0 AND ${SERBEST_BAKIYE_SQL('b')} GROUP BY b.malzeme_id`, [[...malzemeIdler]]);
+      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'raf_gozu' AND b.miktar > 0 AND ${SERBEST_BAKIYE_SQL('b', 'k')} GROUP BY b.malzeme_id`, [[...malzemeIdler]]);
 
 export interface AlandakiTakim { malzemeId: number; konumId: number; konumTur: string; konumAd: string | null; kisiId: number | null; istasyonId: number | null; miktar: string; gelis: string | null }
 // Kişide ve istasyonda duran takım bakiyesi (teslimdekiler).

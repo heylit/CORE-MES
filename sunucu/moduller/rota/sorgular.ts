@@ -261,6 +261,10 @@ export function revizyonKunyeleri(db: Db, idler: readonly number[]): Promise<{ i
   );
 }
 
+// 4944: revizyonun rotası; aynı parçanın Standart ve öteki rotaları ayrılır.
+export const revizyonRotalari = (db: Db, idler: readonly number[]): Promise<{ id: number; rotaId: number }[]> =>
+  db.sorgu('SELECT id, rota_id AS "rotaId" FROM rota_revizyonu WHERE id = ANY($1::int[])', [idler]);
+
 // Üretim emrinin "Rota" bilgisi (4484): kaynak revizyonun rotası (ad, Standart mı), harfi, yürürlüğe alındığı an ve aynı rotanın şimdi
 // yürürlükteki revizyonunun harfi (yoksa null).
 export interface EmirRotaKunyesi { id: number; rotaAd: string; standart: boolean; harf: string; yururlugeAlma: string | null; yururlukteHarf: string | null }
@@ -846,6 +850,17 @@ export function yururlukteOperasyonlar(db: Db, malzemeIdleri: readonly number[])
        FROM rota_adimi a JOIN rota_revizyonu r ON r.id = a.revizyon_id JOIN rota_op_numarasi o ON o.id = a.operasyon_id
       WHERE r.malzeme_id = ANY($1::int[]) AND r.durum = 'yururlukte' ORDER BY r.malzeme_id, a.sira`,
     [malzemeIdleri],
+  );
+}
+
+// Parçanın numara verilmiş bütün operasyonları; ad, operasyonun geçtiği en yeni iptal edilmemiş revizyondandır (hiçbirinde yoksa null).
+export function operasyonDefteri(db: Db, malzemeId: number): Promise<{ operasyonId: OperasyonKimligi; kayitliOpNo: number; ad: string | null }[]> {
+  return db.sorgu(
+    `SELECT o.id AS "operasyonId", o.op_no AS "kayitliOpNo",
+            (SELECT a.ad FROM rota_adimi a JOIN rota_revizyonu r ON r.id = a.revizyon_id
+              WHERE a.operasyon_id = o.id AND r.durum <> 'iptal' ORDER BY r.id DESC LIMIT 1) AS ad
+       FROM rota_op_numarasi o WHERE o.malzeme_id = $1 ORDER BY o.op_no`,
+    [malzemeId],
   );
 }
 

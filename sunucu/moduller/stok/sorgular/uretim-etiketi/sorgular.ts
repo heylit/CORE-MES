@@ -13,8 +13,9 @@ export interface AcikEtiketPayi extends UretimEtiketiAnahtari { etiketId: number
 const SECIM = `SELECT e.id, e.no, e.konum_id AS "konumId", e.malzeme_id AS "malzemeId", e.parti_id::int AS "partiId", e.statu_id AS "statuId",
   e.uretim_emri_id AS "uretimEmriId", e.cikis_op_no AS "cikisOpNo", e.hedef_op_no AS "hedefOpNo", e.hedef_ad AS "hedefAd", e.fason,
   e.miktar::text AS miktar, e.kisi_id AS "kisiId", ${zamanMetni('e.zaman')} AS zaman FROM stok_uretim_etiketi e`;
-const ANAHTAR = `e.konum_id = $1 AND e.malzeme_id = $2 AND e.parti_id IS NOT DISTINCT FROM $3::bigint AND e.statu_id IS NOT DISTINCT FROM $4::int AND e.uretim_emri_id = $5`;
-const anahtarDegerleri = (a: UretimEtiketiAnahtari): unknown[] => [a.konumId, a.malzemeId, a.partiId, a.statuId, a.uretimEmriId];
+const ANAHTAR = `e.konum_id = $1 AND e.malzeme_id = $2 AND e.parti_id IS NOT DISTINCT FROM $3::bigint AND e.statu_id IS NOT DISTINCT FROM $4::int AND e.uretim_emri_id = ANY($5::int[])`;
+// kollar: emre katılmış kollar. Kol katılmadan basılan etiket kolun emrinde kalır, parçası katıldığı emrin satırındadır.
+const anahtarDegerleri = (a: UretimEtiketiAnahtari, kollar: readonly number[]): unknown[] => [a.konumId, a.malzemeId, a.partiId, a.statuId, [a.uretimEmriId, ...kollar]];
 
 // Aynı satıra eşzamanlı iki basım ya da basımla teslim aynı payı iki kez saymasın: işlem sonuna kadar satır anahtarı kilitlenir.
 export const uretimEtiketiSatiriniKilitle = async (db: Db, a: UretimEtiketiAnahtari): Promise<void> => {
@@ -31,8 +32,8 @@ export const uretimEtiketiKaynaktan = (db: Db, kaynakKimligi: string): Promise<U
 export const uretimEtiketleriBul = (db: Db, idler: readonly number[]): Promise<UretimEtiketiHam[]> =>
   idler.length === 0 ? Promise.resolve([]) : db.sorgu(`${SECIM} WHERE e.id = ANY($1::int[]) ORDER BY e.id`, [[...idler]]);
 
-export const sonUretimEtiketi = (db: Db, a: UretimEtiketiAnahtari): Promise<UretimEtiketiHam | null> =>
-  db.tek(`${SECIM} WHERE ${ANAHTAR} ORDER BY e.id DESC LIMIT 1`, anahtarDegerleri(a));
+export const sonUretimEtiketi = (db: Db, a: UretimEtiketiAnahtari, kollar: readonly number[]): Promise<UretimEtiketiHam | null> =>
+  db.tek(`${SECIM} WHERE ${ANAHTAR} ORDER BY e.id DESC LIMIT 1`, anahtarDegerleri(a, kollar));
 
 // 4580: itiraz iadesi teslim alınınca parça etiketiyle geri gelmiştir; itiraz edilen teslimin bağlı payı iade adedi kadar yeniden açılır.
 // Teslim etiketleri eskiden yeniye tükettiği için iade yeniden eskiye geri açar; bağ satırı silinmez, sayım okumada düzelir.
@@ -57,8 +58,8 @@ export const konumEmirUretimEtiketleri = (db: Db, konumId: number, uretimEmriId:
        FROM stok_uretim_etiketi e JOIN a ON a."etiketId" = e.id
       ORDER BY e.id DESC LIMIT $3`, [konumId, uretimEmriId, sinir]);
 // Satırın etiketleri açık paylarıyla (eski önce); payı biten etiket de döner (sıfır), dağıtım onu atlar.
-export const satirinAcikEtiketPaylari = (db: Db, a: UretimEtiketiAnahtari): Promise<AcikEtiketPayi[]> =>
-  db.sorgu(`${ACIK} WHERE ${ANAHTAR} ORDER BY e.id`, anahtarDegerleri(a));
+export const satirinAcikEtiketPaylari = (db: Db, a: UretimEtiketiAnahtari, kollar: readonly number[]): Promise<AcikEtiketPayi[]> =>
+  db.sorgu(`${ACIK} WHERE ${ANAHTAR} ORDER BY e.id`, anahtarDegerleri(a, kollar));
 // 4862: partisiz satırda birden çok emrin (birbirine katılmış) etiketleri birlikte.
 export const lotsuzSatirinAcikEtiketleri = (db: Db, a: { konumId: number; malzemeId: number; statuId: number; emirler: readonly number[] }): Promise<AcikEtiketPayi[]> =>
   db.sorgu(`${ACIK} WHERE e.konum_id = $1 AND e.malzeme_id = $2 AND e.parti_id IS NULL AND e.statu_id = $3 AND e.uretim_emri_id = ANY($4::int[]) ORDER BY e.id`,

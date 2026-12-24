@@ -150,6 +150,8 @@ export const ILETILER = {
   birlestirmeTalepOnayinda: (no: string): string => `${no} onay bekliyor; birleştirilemez, önce onaylanmalı.`,
   grupSipariste: (uyeler: readonly { no: string; durum: string }[]): string =>
     `Uyarı: güncelleme grubunda ${uyeler.map((x) => `${x.no} (${x.durum === 'teslim_alindi' ? 'teslim alındı' : 'sipariş verildi'})`).join(', ')}; aynı ihtiyaç için ikinci alım olabilir.`,
+  emirleKapandi: (emirNo: string): string => `${emirNo} iptal edildi.`,
+  emirleKapanmaz: 'Seçilen satın alma talebi bu arada değişti ya da artık bu emirle kapatılamıyor. Talebi işaretlemeden devam edebilirsiniz.',
   guncellemeIptali: (no: string): string => `Güncellemeyle karşılandı: ${no} siparişe geçti.`,
   talebimKalemYok: 'Düzenlenen kalem bu talepte yok.',
   talebimBagliKalem: 'Fason adıma ya da parçaya bağlı kalem buradan değişmez; değişikliği satın almaya iletin.',
@@ -1608,7 +1610,26 @@ export function fasonTerminUyumu(gecmis: readonly FasonGecmisiSatiri[]): FasonTe
 
 // 898 a: kalemin bağları (uygulanan parça ve fason adım) ayrı okunur; tam talep görünümüne girmez. Bağı olmayan kalemde ikisi de null.
 // kendi: 3462 a kalemin talepten farklı termini ve emri (yalnız farklı olanda gelir). rezerveEdilmez: 4680 "Emre rezerve et" kaldırılmış.
-export interface KalemBagi { uygulanan: string | null; uygulananRevizyon?: string | null; uygulananKod?: string | null; uygulananAd?: string | null; fasonAdim: string | null; kendi?: { ihtiyacTarihi: string | null; uretimEmriId: number | null; uretimEmriNo: string | null }; satis?: boolean; musteriTermini?: string; rezerveEdilmez?: boolean }
+// 4898: kalemin geçerli emri ve o emrin iptaliyle ihtiyacın bitip bitmediği.
+export interface KalemEmirHali { id: number; no: string; iptal: boolean }
+// 4898: işaret yalnız süren taleptedir; iptal edilmiş ya da teslimi tamamlanmış talepte yapılacak iş kalmamıştır.
+export const emirIptaliGosterilirMi = (d: TalepDurumu): boolean => d !== 'iptal' && d !== 'teslim_alindi';
+// Emirsiz kalem sayıya girmez; iptal emirli kalem yoksa undefined.
+export function emirIptaliOzeti(durum: TalepDurumu, haller: readonly (KalemEmirHali | undefined)[]): { iptal: number; emirli: number } | undefined {
+  const emirli = haller.filter((h) => h !== undefined);
+  const iptal = emirli.filter((h) => h.iptal).length;
+  return iptal === 0 || !emirIptaliGosterilirMi(durum) ? undefined : { iptal, emirli: emirli.length };
+}
+// 4898: talep, emri iptal edilirken birlikte kapatılabilir mi: teklif istenmemiş ve bütün kalemleri kapanan ya da ihtiyacı zaten bitmiş
+// emirlere bağlı. Biten emrin kalemi hâlâ gerekli olabilir; o talebe satın alma karar verir.
+export function emirleKapatilirMi(
+  t: { durum: TalepDurumu; birlesme?: unknown; teklifler: readonly unknown[]; teklifIstekleri: readonly unknown[] },
+  haller: readonly (KalemEmirHali | undefined)[], kapananEmirler: ReadonlySet<number>,
+): boolean {
+  return (t.durum === 'taslak' || t.durum === 'talep_onayda') && t.birlesme == null && t.teklifler.length === 0 && t.teklifIstekleri.length === 0
+    && haller.length > 0 && haller.every((h) => h !== undefined && (h.iptal || kapananEmirler.has(h.id)));
+}
+export interface KalemBagi { uygulanan: string | null; uygulananRevizyon?: string | null; uygulananKod?: string | null; uygulananAd?: string | null; fasonAdim: string | null; kendi?: { ihtiyacTarihi: string | null; uretimEmriId: number | null; uretimEmriNo: string | null }; satis?: boolean; musteriTermini?: string; rezerveEdilmez?: boolean; emir?: KalemEmirHali }
 // 3121: kalemin kartından kalite, durum, işlem ve ölçü; kartsız kalemde null.
 // 3133: kalem satırında kartın dört sütunu (kalite, durum, işlem, ölçü), açıklaması ve kart föyündeki ayrıntı listesi.
 export interface KalemOzelligi {
@@ -1678,7 +1699,9 @@ export function talebim(
   gelenler: ReadonlyMap<string, string | null> = new Map(),
 ): Talebim {
   const bag = (id: string): KalemBagi => baglar.get(id) ?? { uygulanan: null, fasonAdim: null };
+  const emirIptali = emirIptaliOzeti(t.birlesme?.durum ?? t.durum, t.kalemler.map((k) => bag(k.id).emir));
   return {
+    ...(emirIptali === undefined ? {} : { emirIptali }),
     id: t.id, no: t.no, baslik: t.baslik, durum: t.durum, statu: talepStatusu(t), talepOnayiReddi: talepOnayiReddi(t.talepOnaylari ?? []),
     ihtiyacTarihi: t.ihtiyacTarihi, olusturma: t.olusturma, uretimEmriNo: t.uretimEmriNo, birlesme: t.birlesme ?? null, kategori: t.kategori ?? null,
     surum: t.surum, aciklama: t.notlar, duzenlenebilir: talebimDuzenlenirMi(t),
@@ -1689,6 +1712,7 @@ export function talebim(
       uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
       ...(bag(k.id).musteriTermini === undefined ? {} : { musteriTermini: bag(k.id).musteriTermini }),
       ...(bag(k.id).rezerveEdilmez === true ? { emreRezerve: false } : {}),
+      ...(emirIptali !== undefined && bag(k.id).emir?.iptal === true ? { iptalEmirNo: bag(k.id).emir!.no } : {}),
       ...(sartli.has(k.id) ? { sartliAlternatifler: sartli.get(k.id)! } : {}) })),
   };
 }
@@ -1769,7 +1793,7 @@ export function kalanMiktar(miktar: string, gelen: string | null): string {
 
 // 4414 (6, 6a): başkasının talebi listede ve süreçte izin listesinden kurulur; tam talepten ya da talep eden görünümünden yayılmaz.
 // Gelen alanlar: numara, başlık, durum, öncelik, tarih, emir, sebep, talep eden, birleşme (kimlik, no, durum), kalemlerin adı, miktarı, birimi,
-// terminleri ve geleni, teklif sayıları, RFQ ve sipariş numarası ile teslim durumu, kararın onaylı olduğu (4417). Açıklama, sürüm, şartlı alternatif ve izin notu,
+// terminleri ve geleni, teklif sayıları, RFQ ve sipariş numarası ile teslim durumu, kararın onaylı olduğu (4417). Açıklama, sürüm (4918: kararını verecek onaycı dışında), şartlı alternatif ve izin notu,
 // kart ayrıntısı, kabul, uygulanan parça ve fason adımı gelmez.
 export function herkesGorunumu(b: Talebim): Talebim {
   return {
@@ -1782,20 +1806,25 @@ export function herkesGorunumu(b: Talebim): Talebim {
     // 4507 (madde 1): talebin projesi listede herkese görünür (kod ve ad; bedel ve müşteri yok).
     ...(b.proje === undefined ? {} : { proje: b.proje }),
     ...(b.inceleme === undefined ? {} : { inceleme: b.inceleme }),
+    ...(b.emirIptali === undefined ? {} : { emirIptali: { iptal: b.emirIptali.iptal, emirli: b.emirIptali.emirli } }),
     teklifOzeti: b.teklifOzeti == null ? null : { soruldu: b.teklifOzeti.soruldu, fiyatVeren: b.teklifOzeti.fiyatVeren },
     rfqNo: b.rfqNo ?? null, ...(b.kararOnayli === undefined ? {} : { kararOnayli: b.kararOnayli }), siparisler: (b.siparisler ?? []).map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu })),
     kalemler: b.kalemler.map((k) => ({
       ...(k.id === undefined ? {} : { id: k.id }), ad: k.ad, miktar: k.miktar, birim: k.birim, kartBekliyor: k.kartBekliyor, uygulanan: null, fasonAdim: null,
       ihtiyacTarihi: k.ihtiyacTarihi ?? null, uretimEmriNo: k.uretimEmriNo ?? null, siparisTermini: k.siparisTermini ?? null, gelenMiktar: k.gelenMiktar ?? null,
       ...(k.siparisPayAdedi === undefined ? {} : { siparisPayAdedi: k.siparisPayAdedi }),
+      ...(k.iptalEmirNo === undefined ? {} : { iptalEmirNo: k.iptalEmirNo }),
     })),
   };
 }
 
+// 4918: karar, görülen sürüme verilir. Onay yetkisi olan, kararını bekleyen talebin sürümünü de alır; karar beklemeyen talepte sürüm gelmez.
+const kararBekler = (b: Pick<Talebim, 'durum' | 'talepOnayiReddi' | 'kararOnayli'>): boolean =>
+  (b.durum === 'talep_onayda' && b.talepOnayiReddi == null) || (b.durum === 'onayda' && b.kararOnayli !== true);
 // 4507 (madde 2): başkasının talebi izin listesinden kurulur (herkesGorunumu); satın almayı okuyan (tamGorurMu) kalemin kart ayrıntısını
 // ve müşteri terminini de görür, teklif ve sipariş için bilmesi gerekir. Talep açan başkasının kartını görmez.
 export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Talebim {
-  const h = herkesGorunumu(b);
+  const h = { ...herkesGorunumu(b), ...(b.surum !== undefined && islemler.includes(ISLEM.onayla) && kararBekler(b) ? { surum: b.surum } : {}) };
   if (!tamGorurMu(islemler)) return h;
   // 4540 (6): sayı kimliği Logo rozeti içindir; rozeti yalnız satın almayı gören sorar.
   return { ...h, ...(b.sayi === undefined ? {} : { sayi: b.sayi }), kalemler: h.kalemler.map((k, i) => {
@@ -2255,17 +2284,21 @@ export function birimFiyati(kgFiyati: string | null, stokBirimi: string | null, 
   return kgBasina === null ? null : ondalikCarp(kgFiyati, kgBasina.toFixed(OLCEK));
 }
 
-// Malzemenin geçerli birim fiyatı (4675): Finans'ta girilen birim maliyet, yoksa kg fiyatından birim fiyat, o da yoksa bilinmiyor (null).
-// İkisi de stok birimi başınadır; Finans maliyeti kartın birimiyle girilir, kg fiyatını birimFiyati çevirir.
+// Malzemenin geçerli birim fiyatı (4675, 4897): Finans'ta girilen birim maliyet, yoksa kg fiyatından birim fiyat, yoksa Satın Alma'daki son
+// teslimin fiyatı, o da yoksa bilinmiyor (null). Hepsi stok birimi başınadır; Finans maliyeti kartın birimiyle girilir, kg fiyatını birimFiyati çevirir.
 // Finans maliyeti TL değilse bugünün kuruyla çevrilir; kuru yoksa kullanılamaz sayılır. Sıfır maliyet girilmiş fiyattır ("bedava").
-export interface GecerliBirimFiyat { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | null }
+// Son alış siparişin kendi kuruyla TL'dir (ödenen bedel); eski olabileceği için teslim günü yanında döner.
+export interface GecerliBirimFiyat { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | 'son-alis' | null; alisGunu?: string }
 export function gecerliBirimFiyat(
   finans: { birimMaliyet: string; paraBirimi: string } | undefined, kurlar: ReadonlyMap<string, string>, kgBirimFiyati: string | null,
+  sonAlis?: { tryBirimFiyat: string | null; gun: string },
 ): GecerliBirimFiyat {
   const kur = finans === undefined ? undefined : kurlar.get(finans.paraBirimi);
   if (finans !== undefined && finans.paraBirimi === 'TRY') return { tryBirimFiyati: finans.birimMaliyet, kaynak: 'finans' };
   if (finans !== undefined && kur !== undefined) return { tryBirimFiyati: ondalikCarp(finans.birimMaliyet, kur), kaynak: 'finans' };
-  return kgBirimFiyati === null ? { tryBirimFiyati: null, kaynak: null } : { tryBirimFiyati: kgBirimFiyati, kaynak: 'satin-alma' };
+  if (kgBirimFiyati !== null) return { tryBirimFiyati: kgBirimFiyati, kaynak: 'satin-alma' };
+  if (sonAlis !== undefined && sonAlis.tryBirimFiyat !== null) return { tryBirimFiyati: sonAlis.tryBirimFiyat, kaynak: 'son-alis', alisGunu: sonAlis.gun };
+  return { tryBirimFiyati: null, kaynak: null };
 }
 
 // 2455-A: kg fiyatı girişinin denetimi ve izlenmesi. Bölme yarım yukarı yuvarlanır; bölen sıfırsa boş.

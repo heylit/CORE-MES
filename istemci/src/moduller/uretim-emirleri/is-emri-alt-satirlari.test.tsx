@@ -62,7 +62,7 @@ describe('4549/4659 liste satırının altında iş emirleri', () => {
     const [ilk, ikinci] = await isSatirlari();
     // "+" içeren başlık seçicide sorun çıkarır; hücre başlığıyla aranır.
     const hucre = (r: HTMLElement | undefined, b: string) => [...(r?.querySelectorAll('td') ?? [])].find((t) => t.dataset['baslik'] === b)?.textContent;
-    const basliklar = ['Sağlam', 'Hurda', 'Hatalı', 'Bekleyen', 'Süre (ayar + adet)'];
+    const basliklar = ['Biten adet', 'Hurda', 'Hatalı', 'Bekleyen', 'Süre (ayar + adet)'];
     expect(basliklar.map((b) => hucre(ilk, b))).toEqual(['6+2 karar', '1', '32 kalitede', '3', '30 dk + 4,5 dk/adet']);
     expect(hucre(ilk, 'Üretim başlangıcı')).not.toBe('—');
     expect(hucre(ilk, 'Üretim bitişi')).toBe('—');

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { GidenEmirleriCevabi, SmartesYenidenGonderCevabi } from '#paylasilan/sozlesme/smartes.ts';
@@ -9,23 +9,11 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { NumaraDuzeltme } from './NumaraDuzeltme.tsx';
 import { YOK, sayiMetni, zamanMetni } from './gosterim.ts';
+import { useGenis } from './genis.ts';
 import './smartes.css';
 
 type Emir = GidenEmirleriCevabi['emirler'][number];
 type Adim = Emir['adimlar'][number];
-
-// Geniş ekranda adımlar tablo kalır (çok sütunlu izleme listesi; sığmazsa kendi kabında kayar), dar ekranda her adım kart olur.
-const useGenis = (): boolean => {
-  const sorgu = typeof window === 'undefined' || typeof window.matchMedia !== 'function' ? null : window.matchMedia('(min-width: 1024px)');
-  const [genis, genisYaz] = useState(sorgu?.matches ?? false);
-  useEffect(() => {
-    if (sorgu === null) return undefined;
-    const dinle = () => { genisYaz(sorgu.matches); };
-    sorgu.addEventListener('change', dinle);
-    return () => { sorgu.removeEventListener('change', dinle); };
-  }, [sorgu]);
-  return genis;
-};
 
 const GONDERILMEZ = { 'esleme-yok': 'İstasyon eşli değil', 'adim-disi': 'Gönderilmez', 'baglanti-kapali': 'Bağlantı kapalı', 'core-adimi': 'CORE\'da sayılır' } as const;
 

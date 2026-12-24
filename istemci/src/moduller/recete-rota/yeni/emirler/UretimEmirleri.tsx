@@ -270,12 +270,13 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
   // (uretim-emirleri.rotasiz-ac). İşlemi olmayan yolun ürünü listede yoktur.
   const urunler = useMemo(() => (d.items ?? [])
     .filter((i) => uretilirMi(d, i.id) ? yetki.rotaEmreKopyala : (i.type === 'mamul' || i.type === 'yari') && yetki.emirRotasizAc)
-    // Rotalı ürün önce gelir: formun ilk seçimi emri açılabilen üründür (B-2500-6).
+    // Rotalı ürün önce gelir: seçim listesinin başı emri açılabilen üründür (B-2500-6).
     .sort((a, b) => Number(uretilirMi(d, b.id)) - Number(uretilirMi(d, a.id)) || Number(b.type === 'mamul') - Number(a.type === 'mamul')), [d, yetki]);
   const tatiller = d.cal.holidays;
   const ilk = isGunuEkle(bugun(), 0, tatiller);
+  // 4924: ürün ve miktar yalnız çağıran verdiyse (sipariş, öneri) dolu gelir; kendiliğinden dolu gelen ürünle yanlış emir açılıyordu.
   const [f, setF] = useState<YeniFormDurumu>({
-    urun: (ilkUrun !== null && urunler.some((u) => u.id === ilkUrun) ? ilkUrun : urunler[0]?.id) ?? '', miktar: ilkAdet !== null && /^\d+$/.test(ilkAdet) ? ilkAdet : '100', baslangic: ilk, teslim: isGunuEkle(ilk, 9, tatiller), oncelik: '3', durum: 'serbest',
+    urun: ilkUrun !== null && urunler.some((u) => u.id === ilkUrun) ? ilkUrun : '', miktar: ilkAdet !== null && /^\d+$/.test(ilkAdet) ? ilkAdet : '', baslangic: ilk, teslim: isGunuEkle(ilk, 9, tatiller), oncelik: '3', durum: 'serbest',
     tur: ilkTur !== null && ilkTur in EMIR_TURU_ADLARI ? ilkTur : 'seri', not: '', rezerve: true, rota: ilkRota !== null && /^\d+$/.test(ilkRota) ? ilkRota : '', revizyonGerekcesi: '', parcaRev: '',
   });
   // 3657: miktar ve teslim önerisi; elle değiştirilen alan öneriyle ezilmez. Birden çok aday satırda kullanıcı seçene kadar öneri yoktur.
@@ -342,7 +343,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     const deger = oneri === null ? null : oneriDegerleri(oneri);
     setF((g) => ({
       ...g,
-      ...(elle.miktar ? {} : { miktar: deger?.miktar ?? '100' }),
+      ...(elle.miktar ? {} : { miktar: deger?.miktar ?? '' }),
       ...(elle.teslim ? {} : { teslim: deger?.teslim ?? varsayilanTeslim }),
     }));
   // Yalnız önerinin kaynağı (satır) ya da elle bayrakları değişince çalışır; kullanıcının yazdığı değer her çizimde ezilmez.
@@ -375,12 +376,15 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
 
   const gecmis = gecmisTeslimMi(f.teslim, bugun());
   const olustur = async (gecmisOnayli = false) => {
+    // Eksikler formdaki sırayla söylenir: ürün ve rota, proje, miktar ve tarih.
+    if (f.urun === '') { setHata('Ürün seçin.'); return; }
+    if (rotali && rotaSecimi?.uyari) { setHata(rotaSecimi.uyari); return; }
+    if (projeEksik) { setHata(proje === undefined ? 'Proje seçin.' : 'Sipariş satırını seçin.'); return; }
+    if (f.miktar.trim() === '') { setHata('Miktarı girin.'); return; }
     if (!adet.tamam || adet.deger === null || !(adet.deger > 0)) { setHata('Miktar sıfırdan büyük olmalı.'); return; }
     // Emir adedi parça sayısıdır (2565): kesirli adet gönderilmez.
     if (!Number.isInteger(adet.deger)) { setHata('Miktar tam sayı olmalı.'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.baslangic) || !/^\d{4}-\d{2}-\d{2}$/.test(f.teslim)) { setHata('Başlangıç ve teslim tarihini girin.'); return; }
-    if (rotali && rotaSecimi?.uyari) { setHata(rotaSecimi.uyari); return; }
-    if (projeEksik) { setHata(proje === undefined ? 'Proje seçin.' : 'Sipariş satırını seçin.'); return; }
     // K19 a: geçmiş teslim engel değildir; emir kullanıcı onaylayınca açılır.
     if (gecmis && !gecmisOnayli) { setGecmisSorusu(true); return; }
     // Çok katmanlı emir açılırken bölünmez (sunucu bölmeyi reddeder); taslak koşulu 1476-C ile kalktı.
@@ -450,7 +454,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
         <div className="tc-rr3-form">
           <div data-genis="">
             <AramaliAlan
-              etiket="Ürün" deger={f.urun} sec={(v) => { yaz({ urun: v, rota: '', parcaRev: '' }); setElle({ miktar: false, teslim: false }); setBolme(bosBolme(true)); setCok(bosCokKatman()); }}
+              etiket="Ürün" zorunlu yerTutucu="Ürün seçin" deger={f.urun} sec={(v) => { yaz({ urun: v, rota: '', parcaRev: '' }); if (f.urun !== '') setElle({ miktar: false, teslim: false }); setBolme(bosBolme(true)); setCok(bosCokKatman()); }}
               secenekler={urunler.map((u) => ({ deger: u.id, baslik: `${u.code} ${u.name}${uretilirMi(d, u.id) ? '' : ' (rotasız)'}` }))}
             />
           </div>
@@ -531,7 +535,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
       <section className="tc-rr3-bolum" aria-labelledby="yeni-emir-miktar">
         <h3 id="yeni-emir-miktar"><Simge ad="calendar" boyut="k" />Miktar ve tarih</h3>
         <div className="tc-rr3-form">
-          <Girdi etiket="Miktar" inputMode="numeric" value={f.miktar} onFocus={() => { setOdaktakiMiktar(f.miktar); }} onBlur={() => { setOdaktakiMiktar(null); }} onChange={(o) => { setElle({ ...elle, miktar: true }); yaz({ miktar: o.target.value }); }}
+          <Girdi etiket="Miktar" required inputMode="numeric" value={f.miktar} onFocus={() => { setOdaktakiMiktar(f.miktar); }} onBlur={() => { setOdaktakiMiktar(null); }} onChange={(o) => { setElle({ ...elle, miktar: true }); yaz({ miktar: o.target.value }); }}
             ipucu={oneri === null ? undefined : oneri.kalan > 0
               ? `Siparişten: kalan ${String(oneri.kalan)} (satır ${String(oneri.adet)}, açık emirlerde ${String(oneri.acik)})`
               : `Satırın ${String(oneri.adet)} adedi için emir açılmış; miktar elle girilir`} />

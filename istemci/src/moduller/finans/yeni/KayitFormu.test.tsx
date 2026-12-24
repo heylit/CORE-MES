@@ -11,16 +11,16 @@ import { finansiKur } from './veri.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const finans = finansiKur(ornekHamVeri(), '2026-10-15');
+const ORNEK = finansiKur(ornekHamVeri(), '2026-10-15');
 
-function Cekmece({ ilkTur = null }: { ilkTur?: OlayTuru | null }) {
+function Cekmece({ ilkTur = null, finans }: { ilkTur?: OlayTuru | null; finans: ReturnType<typeof finansiKur> }) {
   const [tur, turYaz] = useState<OlayTuru | null>(ilkTur);
   const [acik, acikYaz] = useState(true);
   return <KayitCekmecesi acik={acik} tur={tur} finans={finans} kapat={() => acikYaz(false)} sec={turYaz} />;
 }
-function ac(ilkTur: OlayTuru | null = null) {
+function ac(ilkTur: OlayTuru | null = null, finans = ORNEK) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><Cekmece ilkTur={ilkTur} /></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><Cekmece ilkTur={ilkTur} finans={finans} /></BildirimSaglayici></QueryClientProvider>);
   return screen.getByRole('dialog');
 }
 
@@ -47,6 +47,22 @@ describe('KayitCekmecesi', () => {
       { yontem: 'POST', yol: '/finans/hesaplar/1/esitle', govde: { tarih: '2026-10-15', gercekBakiye: 150100, neden: 'Ay sonu sayımı' } },
     ]));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('4937: geç ödenen düzenli ödeme asıl gününü söyler ve o güne yazılır; dövizlide düğme yok', async () => {
+    const istekler = sunucuKur(YAZAN, { 'POST /finans/duzenli-odemeler/1/odendi': () => json(200, {}) });
+    const p = ac('sabit');
+    expect(within(p).getByText(/vadesi 5 Eki.* geçti/)).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Ödendi' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([
+      { yontem: 'POST', yol: '/finans/duzenli-odemeler/1/odendi', govde: { tarih: '2026-10-15', donemGunu: '2026-10-05', hesapId: 1, yontem: 'banka' } },
+    ]));
+    cleanup();
+    const ham = ornekHamVeri();
+    ham.duzenliOdemeler = [{ ...ham.duzenliOdemeler[0]!, paraBirimi: 'EUR' }];
+    const q = ac('sabit', finansiKur(ham, '2026-10-15'));
+    expect(within(q).getByText('Dövizli, faturasını girin')).toBeTruthy();
+    expect(within(q).queryByRole('button', { name: 'Ödendi' })).toBeNull();
   });
 
   it('sunucunun alan hatası ilgili alanın altına düşer, pencere açık kalır', async () => {
@@ -100,7 +116,7 @@ describe('KayitCekmecesi', () => {
 
   // 2132-3 teyit: vade varsayılanı firmanın vadesidir; vadesi yoksa peşin. Kullanıcının seçimi korunur.
   const firmaCevabi = (vadeGunu: number | null) => () => json(200, { firma: { id: 1, vadeGunu }, adresler: [] });
-  const firmaSec = (p: HTMLElement) => fireEvent.change(within(p).getByLabelText(/^Müşteri/), { target: { value: finans.V.etiket.get(1) } });
+  const firmaSec = (p: HTMLElement) => fireEvent.change(within(p).getByLabelText(/^Müşteri/), { target: { value: ORNEK.V.etiket.get(1) } });
   const secili = (p: HTMLElement) => within(within(p).getByRole('group', { name: 'Para ne zaman geliyor?' })).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent;
 
   it('2132-3: satışta firma seçilince vade firmanın vade günüyle dolar; fatura tarihi değişince kayar', async () => {

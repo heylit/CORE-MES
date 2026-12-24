@@ -39,7 +39,7 @@
 .tc-ih-grup small, .tc-ih-kartlar h3 small { margin-inline-start: var(--b-2); }
 .tc-ih-is { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--b-2); }
 .tc-ih-kimlik { display: grid; gap: var(--pay-ince); min-inline-size: 0; line-height: 1.25; }
-.tc-ih-no { padding: 0; border: 0; background: none; color: var(--hazard-ink); font: inherit; font-weight: 800; cursor: pointer; text-decoration: underline; white-space: nowrap; }
+.tc-ih-no { padding: 0; border: 0; background: none; color: var(--hazard-ink); font: inherit; font-weight: 800; cursor: pointer; text-decoration: underline; text-align: start; overflow-wrap: anywhere; }
 .tc-ih-tablo .tc-ih-no { display: block; }
 .tc-ih-op { white-space: nowrap; }
 .tc-ih-dar { display: none; }
@@ -71,7 +71,8 @@
 .tc-ih-eksikler li { display: inline-flex; align-items: center; gap: var(--b-1); padding: var(--pay-ince) var(--b-2); border: var(--cizgi-ince) solid var(--hal); border-radius: var(--yari-tam); color: var(--hal); font-size: var(--yazi-s); font-weight: 700; }
 .tc-ih-kart-alt .tc-dugme { inline-size: 100%; }
 
-.tc-ih-kart .tc-ih-kimlik > b { white-space: nowrap; }
+/* Emir numarası proje ve parça koduyla uzar; bölünmezse kart telefonda sayfayı yana taşırır. */
+.tc-ih-kart .tc-ih-kimlik > b { overflow-wrap: anywhere; }
 .tc-ih-ayrinti { container: tc-ih-ay / inline-size; display: grid; gap: var(--b-4); }
 .tc-ih-bas { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-3); align-items: center; }
 .tc-ih-bas .tc-ih-halka { inline-size: calc(var(--dokunma) * 1.5); block-size: calc(var(--dokunma) * 1.5); }
@@ -132,7 +133,7 @@
   .tc-ih-bolum ul > li > :is(.tc-dugme, .tc-ih-elle-dugmeler, .tc-ih-bekle) { grid-column: 2 / -1; }
   .tc-ih-bolum ul > li > .tc-dugme { min-block-size: var(--dokunma); }
 }
-@container tc-ih (max-width: 20em) {
+@container tc-ih (max-width: 24em) {
   .tc-ih-kart-ac:has(.tc-ih-zaman) { grid-template-columns: auto minmax(0, 1fr); }
   .tc-ih-kart-ac .tc-ih-zaman { grid-column: 2; justify-items: start; }
 }

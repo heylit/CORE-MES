@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { ALIM_EKSIK_METINLERI } from '#paylasilan/smartes-alim-eksikleri.ts';
 import type { EksikEmirAlCevabi, EksikEmirlerCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { CokSatir, DurumKutusu, Dugme, Girdi, IsaretKutusu, MalzemeSecici, Pencere, Rozet, Secim, Tablo, tabloCsvSatirlari, useBildirim, useIzgaraListesi, type SeciliKayit, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -27,27 +28,27 @@ const CSV_SAYFA_SINIRI = 50;
 
 // Eksik kodu sunucunun alım kuralındandır (ALIM_EKSIKLERI); metin, yapılacak iş ve gidilecek yer burada. ":" sonrası sunucunun iletisi.
 type Yapilacak = { metin: string; yol?: string; eylem?: 'karta-bagla' | 'elle-bagla' };
-const EKSIK: Record<string, { metin: string; yap: Yapilacak }> = {
-  'stok-yok': { metin: 'SmartES stok kodu çözülemedi', yap: { metin: 'SmartES’te iş emrinin stok kartına bakın' } },
-  'kart-yok': { metin: 'Kart bağlı değil', yap: { metin: 'Karta bağla', eylem: 'karta-bagla' } },
-  'kart-ad': { metin: 'Kart adı SmartES’teki adla tutmuyor', yap: { metin: 'Karta bağla', eylem: 'karta-bagla' } },
-  'kart-farkli': { metin: 'Satırlar farklı kartlara düşüyor', yap: { metin: 'SmartES’te stok kodlarını birleştirin' } },
-  'operasyon-kodu': { metin: 'Operasyon kodu okunamadı', yap: { metin: 'Elle bağla', eylem: 'elle-bagla' } },
-  'operasyon-tipi': { metin: 'Operasyon eşlemesi yok', yap: { metin: 'Operasyon eşlemesine git', yol: '/smartes/eslemeler?tur=operasyon-tipi' } },
-  'rota-yok': { metin: 'Kartın yürürlükte rotası yok', yap: { metin: 'Rota aç', yol: '/recete-rota' } },
-  'rota-adimi': { metin: 'Rota adımı yok', yap: { metin: 'Elle bağla', eylem: 'elle-bagla' } },
-  adet: { metin: 'Adet yok', yap: { metin: 'SmartES’te adedi girin' } },
-  'core-acik-emir': { metin: 'Aynı parçanın CORE emri açık; çift sayım olmasın', yap: { metin: 'Emri aç', yol: '/uretim-emirleri' } },
-  'core-grubu': { metin: 'Grubun bir kısmı CORE’un gönderdiği emirden', yap: { metin: 'Üretim emrine bakın', yol: '/uretim-emirleri' } },
-  'emir-acik': { metin: 'Grubun emri açık; yeni satır bekliyor', yap: { metin: 'Üretim emrine bakın', yol: '/uretim-emirleri' } },
-  kisi: { metin: 'Senkronu açan kişi yok', yap: { metin: 'CORE’a al ile açın' } },
-  acilamadi: { metin: 'Emir açılamadı', yap: { metin: 'Nedeni giderip CORE’a al' } },
-  'bag-koptu': { metin: 'CORE emri silinmiş', yap: { metin: 'Bilgi' } },
-  'devir-yok': { metin: 'Önceki adımın açılış tabanı yok', yap: { metin: 'Bilgi' } },
-  taban: { metin: 'Açılış öncesi üretim yazılamadı', yap: { metin: 'Bilgi' } },
-  'parca-is-emri': { metin: 'İş emri rotanın yalnız bir kısmını taşıyor', yap: { metin: 'Elle bağla', eylem: 'elle-bagla' } },
+const YAPILACAK: Record<string, Yapilacak> = {
+  'stok-yok': { metin: 'SmartES’te iş emrinin stok kartına bakın' },
+  'kart-yok': { metin: 'Karta bağla', eylem: 'karta-bagla' },
+  'kart-ad': { metin: 'Karta bağla', eylem: 'karta-bagla' },
+  'kart-farkli': { metin: 'SmartES’te stok kodlarını birleştirin' },
+  'operasyon-kodu': { metin: 'Elle bağla', eylem: 'elle-bagla' },
+  'operasyon-tipi': { metin: 'Operasyon eşlemesine git', yol: '/smartes/eslemeler?tur=operasyon-tipi' },
+  'rota-yok': { metin: 'Rota aç', yol: '/recete-rota' },
+  'rota-adimi': { metin: 'Elle bağla', eylem: 'elle-bagla' },
+  adet: { metin: 'SmartES’te adedi girin' },
+  'core-acik-emir': { metin: 'Emri aç', yol: '/uretim-emirleri' },
+  'core-grubu': { metin: 'Üretim emrine bakın', yol: '/uretim-emirleri' },
+  'emir-acik': { metin: 'Üretim emrine bakın', yol: '/uretim-emirleri' },
+  kisi: { metin: 'CORE’a al ile açın' },
+  acilamadi: { metin: 'Nedeni giderip CORE’a al' },
+  'bag-koptu': { metin: 'Bilgi' },
+  'devir-yok': { metin: 'Bilgi' },
+  taban: { metin: 'Bilgi' },
+  'parca-is-emri': { metin: 'Elle bağla', eylem: 'elle-bagla' },
   // 4619: alınmış emirde geçmiş sayım; ":" sonrası sunucunun iletisidir ("Sayım farkı: ..." ya da okuma hatası), metin onun kendisi.
-  'gecmis-sayim': { metin: 'Geçmiş sayım', yap: { metin: 'Emirde elle geçmiş giriş' } },
+  'gecmis-sayim': { metin: 'Emirde elle geçmiş giriş' },
 };
 // 4598: CORE açılış engeli kişiye neyi kapatacağını söyler; gerekçe ve elle geçiş CORE'a al penceresinde.
 const AYRI_IS_GEREKCE_EN_AZ = 10;
@@ -59,7 +60,7 @@ export function eksikBilgisi(kod: string): { metin: string; yap: Yapilacak } {
   if (ana === 'core-acik-emir' && ek.length > 0) {
     return { metin: `Aynı parçanın CORE emri açık: ${ek.join(':').trim()}; çift sayım olmasın`, yap: { metin: 'Engelleyen emri gör', eylem: 'elle-bagla' } };
   }
-  const e = EKSIK[ana] ?? { metin: ana, yap: { metin: '' } };
+  const e = { metin: ALIM_EKSIK_METINLERI[ana] ?? ana, yap: YAPILACAK[ana] ?? { metin: '' } };
   if (ana === 'gecmis-sayim' && ek.length > 0) return { ...e, metin: ek.join(':').trim() };
   return ek.length === 0 ? e : { ...e, metin: `${e.metin}: ${ek.join(':').trim()}` };
 }

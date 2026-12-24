@@ -35,8 +35,8 @@ const PROSES_PFMEA = {
   pfmea: {
     surum: 4, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses', satirlar: [], yayinlar: [], kapsam: null, baslangic: null, hedefTarih: null, ekip: [], islevler: [],
     isOgeleri: [
-      { sira: 1, opNo: 10, tur: 'makine', ad: 'ORN-TZG-03' }, { sira: 2, opNo: 10, tur: 'insan', ad: 'ORN operatör' },
-      { sira: 3, opNo: 20, tur: 'makine', ad: 'ORN-TZG-05' }, { sira: 4, opNo: 20, tur: 'makine', ad: 'ORN-APR-11' },
+      { sira: 1, operasyonId: 101, opNo: 10, tur: 'makine', ad: 'ORN-TZG-03' }, { sira: 2, operasyonId: 101, opNo: 10, tur: 'insan', ad: 'ORN operatör' },
+      { sira: 3, operasyonId: 102, opNo: 20, tur: 'makine', ad: 'ORN-TZG-05' }, { sira: 4, operasyonId: 102, opNo: 20, tur: 'makine', ad: 'ORN-APR-11' },
     ],
   },
   apKurallari: [], apVarsayilan: true, balonlar: [],

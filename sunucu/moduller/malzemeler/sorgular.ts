@@ -1081,6 +1081,10 @@ export function logoKartDurumlari(db: Db, kodlar: readonly string[]): Promise<{ 
   );
 }
 
+export function koddanKartKimlikleri(db: Db, kodlar: readonly string[]): Promise<{ kod: string; kimlik: string }[]> {
+  return db.sorgu('SELECT stok_kodu AS kod, kimlik FROM malzeme_katalog_karti WHERE stok_kodu = ANY($1::text[])', [kodlar]);
+}
+
 // 3344: kartın Logo kayıt numarası (gönderilmiş ya da Logo'da bulunup bağlanmış); rozet için.
 export function logoKayitNolari(db: Db, nolar: readonly number[]): Promise<{ no: number; logoKayitNo: string }[]> {
   return db.sorgu(

@@ -12,7 +12,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { TELAFI_IPTAL, TUR_TELAFI, telafiFazlaIletisi } from './kurallar.ts';
+import { TELAFI_IPTAL, TELAFI_KAYNAK_DEGISTI, TELAFI_SMARTES, TUR_TELAFI, telafiFazlaIletisi } from './kurallar.ts';
+import { yonetimiYaz } from './sorgular.ts';
 
 // 4322 a (D1): telafi emri açılışı uçtan (UE-TF-1..4). Tarihler sabittir (now() yok); veriler uydurmadır (ORN- kodlu).
 const PAROLA = 'dogru-parola-1';
@@ -67,7 +68,8 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
       { adet: 20, teslim: '2027-03-10', oncelik, emirTuru: 'stok', projeId: null });
     return e.uretimEmriId;
   }
-  // Hatalı parça kaydı doğrudan yazılır (kararlı ya da kararsız); kalite adımı olarak emrin adımları kullanılır (tekil bağ).
+  // Hatalı parça kaydı doğrudan yazılır (kararlı ya da kararsız); kalite adımı olarak emrin adımları kullanılır (tekil bağ). Hurda ve red kararı
+  // üründeki gibi sayımı da yazar (hataliKarariVer).
   async function hatali(emirId: number, adet: number, karar: 'hurda' | 'red' | 'rework' | null): Promise<void> {
     const adimlar = await o().sahip.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [emirId]);
     const bos = await o().sahip.tek<{ id: number }>(
@@ -79,7 +81,12 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
          karar, karar_kisi_id, karar_zamani)
        VALUES ($1, $2, $1, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [emirId, adimlar[0]!.id, bos!.id, karar === 'rework' ? bos!.id : null, neden, adet, yoneticiId, karar, kararli ? yoneticiId : null, kararli ? '2026-12-01T08:00:00Z' : null]);
+    if (karar === 'hurda' || karar === 'red') await sayim(emirId, karar, adet);
   }
+  const sayim = (emirId: number, tur: 'hurda' | 'red', adet: number) => o().sahip.sorgu(
+    `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, zaman, is_emri_id)
+     SELECT $1, $2, coalesce(i.istasyon_id, (SELECT min(id) FROM istasyon)), $3, $4, $5, $4 < 0, '2026-12-01T08:00:00Z', i.id FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 ORDER BY i.sira LIMIT 1`,
+    [emirId, yoneticiId, tur, adet, tur === 'hurda' ? neden : null]);
   const emir = async (id: number): Promise<Emir> => (await o().sahip.tek<Emir>(
     `SELECT id, emir_turu AS tur, telafi_kaynak_emir_id AS kaynak, adet, to_char(teslim, 'YYYY-MM-DD') AS teslim, oncelik::int AS oncelik,
             kaynak_rota_revizyonu_id AS revizyon, proje_id AS proje, ust_emir_id AS ust FROM uretim_emri WHERE id = $1`, [id]))!;
@@ -109,7 +116,7 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
     const tipler = (await tamam<SeceneklerCevabi>(c.yazan, 'GET', '/rota/secenekler')).operasyonTipleri;
     tipId = (tipler.find((t) => t.kod === 'TRN') ?? tipler[0])!.id;
     hammadde = await kart('hammadde');
-    neden = (await ortam.sahip.tek<{ id: number }>('SELECT id FROM hurda_nedeni ORDER BY id LIMIT 1'))!.id;
+    neden = (await ortam.sahip.tek<{ id: number }>('SELECT id FROM hurda_nedeni WHERE aktif ORDER BY id LIMIT 1'))!.id;
   });
   after(async () => { await ortam?.kaldir(); });
 
@@ -160,6 +167,46 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
     assert.deepEqual([t.length, t.reduce((x, y) => x + y.adet, 0)], [1, 5]);
   });
 
+  test('4923: ofisten girilen hurda telafi açtırır; hurda düzeltilince telafi kalır, önerilen eksiye inmez; yeni hurda yeniden önerilir', async () => {
+    const k = await kaynakEmir();
+    const isEmriId = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira LIMIT 1', [k]))!.id;
+    await tamam(c.yazan, 'POST', `/adimli-emirler/${k}/elle-hareket`, {
+      isEmriId, baslangic: '2026-12-01T06:00:00.000Z', bitis: '2026-12-01T07:00:00.000Z', saglam: 19, hurda: 1, hurdaNedeniId: neden, operatorId: yoneticiId,
+      makineId: makine, not: null, engelOnayi: true,
+    });
+    const d = await durum(c.okur, k);
+    assert.deepEqual([d.hurda, d.red, d.onceki, d.onerilen, d.engel], [1, 0, 0, 1, null]);
+    await tamam(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 1, teslim: null });
+    assert.equal((await durum(c.okur, k)).onerilen, 0);
+    const ikinci = await istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 1, teslim: null });
+    assert.deepEqual([ikinci.statusCode, ikinci.json<{ alan: string }>().alan], [409, 'fazlaOnay']);
+    await sayim(k, 'hurda', -1);
+    const sonra = await durum(c.okur, k);
+    assert.deepEqual([sonra.hurda, sonra.onceki, sonra.onerilen, sonra.telafiler.length], [0, 1, 0, 1]);
+    await sayim(k, 'hurda', 3);
+    assert.equal((await durum(c.okur, k)).onerilen, 2);
+  });
+
+  test('4923 (Risk koşul 1): kilit beklerken parti başka emirle birleşirse eski köke göre açılmaz (409); yeni kaynaktan yeniden hesaplanır', async () => {
+    const [k, hedef] = [await kaynakEmir(), await kaynakEmir()];
+    await sayim(k, 'hurda', 2);
+    let bekleyen: ReturnType<typeof istek> | undefined;
+    await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [k]);
+      bekleyen = istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 2, teslim: null });
+      const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!;
+      for (let n = 0; (await o().sahip.sorgu('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid])).length === 0; n += 1) {
+        assert.ok(n < 500, 'telafi açma kilidi beklemedi');
+        await new Promise((r) => { setTimeout(r, 10); });
+      }
+      await db.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [k, hedef]);
+    });
+    const r = await bekleyen!;
+    assert.deepEqual([r.statusCode, r.json<{ mesaj: string }>().mesaj], [409, TELAFI_KAYNAK_DEGISTI]);
+    const d = await durum(c.okur, k);
+    assert.deepEqual([d.kaynak.id, d.onerilen, d.telafiler.length], [hedef, 2, 0]);
+  });
+
   test('UE-TF-9 (Test 2, Risk x5): telafi emrinin türü uçtan başka türe çevrilemez (409), tür telafi kalır', async () => {
     const k = await kaynakEmir();
     await hatali(k, 2, 'hurda');
@@ -193,6 +240,23 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
     const r = await istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 1, teslim: null });
     assert.equal(r.statusCode, 409, r.body);
     assert.equal(r.json<{ mesaj: string }>().mesaj, TELAFI_IPTAL);
+  });
+
+  test('4850, UE-TF-4: SmartES\'in yönettiği emre telafi açılmaz; CORE\'a devralınınca açılır', async () => {
+    const k = await kaynakEmir();
+    await hatali(k, 2, 'hurda');
+    // Kaynak yalnız açılışta yazılır; emir burada CORE'da açıldığından tetikleyiciler bu yazım için kapatılır.
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+      await db.sorgu("UPDATE uretim_emri SET acilis_kaynagi = 'smartes', smartes_no = 'ORN-TF' WHERE id = $1", [k]);
+      await db.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    });
+    assert.equal((await durum(c.yazan, k)).engel, TELAFI_SMARTES);
+    await o().sahip.tx((db) => yonetimiYaz(db, { emirId: k, sayim: 'al', sinir: null, esitlemeAni: new Date('2026-12-01T08:00:00Z') }));
+    const d = await durum(c.yazan, k);
+    assert.deepEqual([d.engel, d.onerilen], [null, 2]);
+    const a = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 2, teslim: null });
+    assert.deepEqual([(await emir(a.uretimEmriId)).kaynak, (await emir(a.uretimEmriId)).adet], [k, 2]);
   });
 
   test('Risk x2: siparişe bağlı kaynağın telafisi aynı kalemin emri olur; kalem miktarı ve parti listesi değişmez', async () => {

@@ -20,9 +20,7 @@ test.describe('4360 fason türü', () => {
     await sema.getByRole('button', { name: 'Akış şeması' }).click();
     const kutu = sema.locator('.tc-rr1-opbox').first();
     await expect(kutu).toBeVisible({ timeout: 15_000 });
-    // Yürürlükteki revizyon salt okunurdur; Düzenle taslak açar (bu testte değişiklik kaydedilmez).
-    const duzenle = sema.getByRole('button', { name: 'Düzenle', exact: true });
-    if (await duzenle.count()) await duzenle.click();
+    // İlk değişiklik taslak açar; bu testte sayfa saati durur, değişiklik kaydedilmez.
     await kutu.click();
     await sema.getByRole('button', { name: 'Düzenleme paneli', exact: true }).click();
     const panel = sema.getByRole('complementary', { name: 'Düzenleme paneli' });

@@ -8,6 +8,7 @@ import {
   onerileriOnaylaCevabi, onerileriOnaylaGovdesi, ambarHareketleriCevabi, fireHareketleriCevabi, gelenlerCevabi, hamKayitCevabi, hamKayitParametresi,
   kaliteOlcumleriCevabi, hesaplarCevabi, adetKarariCevabi, adetOnaylaGovdesi, adetOnaylariCevabi, adetOnaySorgusu, adetReddetGovdesi,
   gecisCevabi, gecisDegistirCevabi, gecisDegistirGovdesi, hareketYenidenDeneCevabi, sayimYenidenDeneCevabi,
+  surenIslerCevabi,
 } from '#paylasilan/sozlesme/smartes.ts';
 import { ortamIstemcisi, ortamOzeti } from './baglanti.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -15,8 +16,12 @@ import {
   devreyeGeriAlGovdesi, devreyeGeriAlmaOnizlemesi, devreyeIstekParametresi, devreyeKayitlariCevabi, devreyeListeCevabi, devreyeListeSorgusu, devreyeOnayGovdesi, devreyeOnizlemesi as devreyeOnizlemesiCevabi, devreyeParametresi, devreyeRetGovdesi, devreyeSayimCevabi, devreyeSorgusu, devreyeYazCevabi, devreyeYazGovdesi,
 } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import { devreyeGeriAl, devreyeGeriAlmaOnizle, devreyeIstegiBirak, devreyeIstegiGonder, devreyeIstegiOnayla, devreyeIzi, devreyeListesi, devreyeOnizlemesi, devreyeSayimlariDene, devreyeYaz } from './devreye-alma.ts';
+import { devral, devralmaOnizle, sayimiDegistir, yonetimKayitlari } from './devralma.ts';
+import { kopar, kopmaOnizle } from './kopma.ts';
+import { koparCevabi, koparGovdesi, kopmaOnizlemesi, devralGovdesi, devralmaCevabi, devralmaOnizlemesi, devralmaParametresi, sayimDegistirGovdesi, yonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 import * as servis from './servis.ts';
 import { gonderimiTetikle } from './isler.ts';
+import { surenIsler } from './suren-isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { aynayiBastanOku, baglantiTesti, gunlukListesi, simdiOku, yonetimOzeti } from './yonetim.ts';
 
@@ -184,6 +189,13 @@ export const uclar = [
     isle: ({ db, sorgu }) => servis.adetOnaylari(db, sorgu),
   }),
   uc({
+    yontem: 'GET',
+    yol: '/smartes/suren-isler',
+    yetki: { biri: ['sayfa.smartes'] },
+    cevap: surenIslerCevabi,
+    isle: ({ db }) => surenIsler(db, new Date()),
+  }),
+  uc({
     yontem: 'POST',
     yol: '/smartes/adet-onaylari/onayla',
     yetki: 'smartes.adet-onayla',
@@ -315,7 +327,7 @@ export const uclar = [
     yol: '/smartes/giden/sorunlar',
     yetki: 'saglik.ayrinti-oku',
     cevap: smartesGidenIzlemeCevabi,
-    isle: ({ db }) => servis.gidenIzleme(db),
+    isle: ({ db, kullanici }) => servis.gidenIzleme(db, kullanici.islemler),
   }),
   // Duran ya da yeniden denenecek iş emrini yeniden gönderme (4651); Logo'daki gibi Sistem Ayarları'nın yazma yetkisiyle (yeni yetki yok), denetim kaydında.
   uc({
@@ -486,6 +498,76 @@ export const uclar = [
     parametre: devreyeParametresi,
     cevap: devreyeKayitlariCevabi,
     isle: ({ db, parametre }) => devreyeIzi(db, parametre.uretimEmriId),
+  }),
+  // 4850: SmartES emrini CORE'a devralma; yalnız yönetici. İzini emri okuyan görür.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/devralma/:uretimEmriId',
+    yetki: 'ayarlar.yaz',
+    parametre: devralmaParametresi,
+    cevap: devralmaOnizlemesi,
+    isle: ({ db, kullanici, parametre }) => devralmaOnizle(db, kullanici, parametre.uretimEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devralma/:uretimEmriId/devral',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: devralmaParametresi,
+    govde: devralGovdesi,
+    cevap: devralmaCevabi,
+    isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
+      const r = await devral(db, kullanici, parametre.uretimEmriId, govde);
+      denetimEki([{ olay: "SmartES emri CORE'a devralındı", uretimEmriId: parametre.uretimEmriId, emirNo: r.emirNo, sayim: govde.sayim, adet: govde.adet }]);
+      return { uretimEmriId: parametre.uretimEmriId };
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devralma/:uretimEmriId/sayim',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: devralmaParametresi,
+    govde: sayimDegistirGovdesi,
+    cevap: devralmaCevabi,
+    isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
+      const r = await sayimiDegistir(db, kullanici, parametre.uretimEmriId, govde);
+      denetimEki([{ olay: 'Devralınan emirde SmartES sayımı değişti', uretimEmriId: parametre.uretimEmriId, emirNo: r.emirNo, sayim: govde.sayim }]);
+      return { uretimEmriId: parametre.uretimEmriId };
+    },
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/devralma/:uretimEmriId/kopar',
+    yetki: 'ayarlar.yaz',
+    parametre: devralmaParametresi,
+    cevap: kopmaOnizlemesi,
+    isle: ({ db, kullanici, parametre }) => kopmaOnizle(db, kullanici, parametre.uretimEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devralma/:uretimEmriId/kopar',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: devralmaParametresi,
+    govde: koparGovdesi,
+    cevap: koparCevabi,
+    isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
+      const { emirNo, ...yeni } = await kopar(db, kullanici, parametre.uretimEmriId, govde);
+      denetimEki([{ olay: 'SmartES bağı koparıldı, iş baştan alındı', uretimEmriId: parametre.uretimEmriId, emirNo, ...yeni }]);
+      return yeni;
+    },
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/devralma/:uretimEmriId/kayitlar',
+    yetki: { biri: ADIMLI_OKUMA_ISLEMLERI },
+    parametre: devralmaParametresi,
+    cevap: yonetimKayitlariCevabi,
+    isle: ({ db, parametre }) => yonetimKayitlari(db, parametre.uretimEmriId),
   }),
   // 3346: üretim emrinde SmartES gönderim rozeti; emri okuyan görür (emir listesi ve ayrıntısıyla aynı yetki). SmartES'e istek atmaz.
   uc({

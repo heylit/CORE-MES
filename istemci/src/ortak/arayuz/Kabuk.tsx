@@ -25,7 +25,7 @@ import { useCihazTercihi } from '../veri/cihaz-tercihi.ts';
 import { YENI_EKRAN_GRUBU, yeniEkranAdresiMi, yeniEkranBaglantilari, yeniEkranEslesmesi } from '../rota/yeni-ekran-menusu.ts';
 import { performansOturumdaAc, usePerformans } from '../veri/gorunum.ts';
 import { hareketliEtki } from '../veri/etki.ts';
-import { takilmaIzle } from '../veri/takilma.ts';
+import { ilkKezSoyle, takilmaIzle } from '../veri/takilma.ts';
 import { DERLEME, derlemeTarihi } from '../veri/surum.ts';
 import { useKurumAdi } from '../veri/kurum.ts';
 import { useMenuTercihi } from '../veri/menu-tercihi.ts';
@@ -48,6 +48,7 @@ import { RehberPenceresi } from './Rehber.tsx';
 import { Simge } from './Simge.tsx';
 import { TanitimDaveti, TanitimPenceresi } from './Tanitim.tsx';
 import { useKatman } from './katman.ts';
+import { useTelefon } from './telefon.ts';
 import './kabuk.css';
 import './hareket.css';
 
@@ -161,21 +162,29 @@ export const rozetMetni = (sayi: number): string => (sayi > 99 ? '99+' : String(
 /* Üst çubuk yuvası (2052-1 a): sayfa kendi şeridini kabuğun üst çubuğuna koyar, üç şerit (başlık, tek maddelik ikinci menü, sayfa
    şeridi) tek satıra iner. Yuva doluyken arama, iş paneli ve üst eylemler gizlenir ama bağlı kalır (Ctrl+K, bildirim sayımı sürer);
    geri/ileri, başlık ve hesap menüsü (çıkış) kalır. Kabuk dışında (test, önizleme) içerik yerinde çizilir. */
-interface UstYuva { yer: HTMLElement | null; doldur: (dolu: boolean) => void }
+interface UstYuva { yer: HTMLElement | null; doldur: (dolu: boolean, altMenusuz: boolean) => void; hesapNotuYaz: (not: string | null) => void }
 const UstYuvaBaglami = createContext<UstYuva | null>(null);
 
 // Kalıcı ekran (Üretim Terminali) başka sayfada gizlenir ama kurulu kalır; şeridi o sürede üst çubukta kalırsa başka sayfanın
 // başlığını kaplar ve arama, iş paneli, üst eylemler gizli kalır. Gizliyken yuva boşaltılır, şerit çizilmez.
-export function KabukUstYuvasi({ children }: { children: ReactNode }) {
+// `altMenusuz`: sayfanın telefonda kendi alt sekmeleri vardır; genel alt menü yalnız o sayfa görünürken çizilmez, "Tüm sayfalar" Hesap
+// menüsünden açılır. `hesapNotu`: Hesap menüsünün başında kişinin adının altına yazılır (ör. vardiya); ipucu dokunmatikte açılmaz.
+export function KabukUstYuvasi({ children, altMenusuz = false, hesapNotu = null }: { children: ReactNode; altMenusuz?: boolean; hesapNotu?: string | null }) {
   const yuva = useContext(UstYuvaBaglami);
   const gorunur = useEkranGorunur();
   const doldur = yuva?.doldur;
   const yer = yuva?.yer ?? null;
   useEffect(() => {
     if (!doldur || yer === null || !gorunur) return undefined;
-    doldur(true);
-    return () => { doldur(false); };
-  }, [doldur, yer, gorunur]);
+    doldur(true, altMenusuz);
+    return () => { doldur(false, altMenusuz); };
+  }, [doldur, yer, gorunur, altMenusuz]);
+  const hesapNotuYaz = yuva?.hesapNotuYaz;
+  useEffect(() => {
+    if (!hesapNotuYaz || !gorunur || hesapNotu === null) return undefined;
+    hesapNotuYaz(hesapNotu);
+    return () => { hesapNotuYaz(null); };
+  }, [hesapNotuYaz, gorunur, hesapNotu]);
   if (!gorunur) return null;
   if (yer === null) return <>{children}</>;
   return createPortal(children, yer);
@@ -261,8 +270,14 @@ export function Kabuk({
   const [menuDuzenleAcik, menuDuzenleYaz] = useState(false);
   const [ustYuvaYeri, ustYuvaYeriYaz] = useState<HTMLDivElement | null>(null);
   const [ustYuvaSayisi, ustYuvaSayisiYaz] = useState(0);
-  const ustYuvaDoldur = useCallback((dolu: boolean) => { ustYuvaSayisiYaz((n) => Math.max(0, n + (dolu ? 1 : -1))); }, []);
-  const ustYuva = useMemo<UstYuva>(() => ({ yer: ustYuvaYeri, doldur: ustYuvaDoldur }), [ustYuvaYeri, ustYuvaDoldur]);
+  const [altMenusuzSayisi, altMenusuzSayisiYaz] = useState(0);
+  const [hesapNotu, hesapNotuYaz] = useState<string | null>(null);
+  const ustYuvaDoldur = useCallback((dolu: boolean, altMenusuz: boolean) => {
+    const f = (n: number) => Math.max(0, n + (dolu ? 1 : -1));
+    ustYuvaSayisiYaz(f);
+    if (altMenusuz) altMenusuzSayisiYaz(f);
+  }, []);
+  const ustYuva = useMemo<UstYuva>(() => ({ yer: ustYuvaYeri, doldur: ustYuvaDoldur, hesapNotuYaz }), [ustYuvaYeri, ustYuvaDoldur]);
   const anaBaglanti = useMemo<BaglantiSayfasi>(() => ({ yol: anaSayfa, baslik: ANA_SAYFA_BASLIGI, simge: 'home' }), [anaSayfa]);
   const sayfalar = useMemo(() => tumSayfalar.filter((s) => !yolKapaliMi(s.yol, kapali)), [tumSayfalar, kapali]);
   const ikinciMenuler = useMemo(() => kapaliMaddeleriSuz(tumMenuler, kapali), [tumMenuler, kapali]);
@@ -397,12 +412,12 @@ export function Kabuk({
   useEffect(() => { tumuYaz(false); }, [konum.pathname]);
   useEffect(() => { if (!tumuAcik) tumAramasiYaz(''); }, [tumuAcik]);
 
-  // Takılma koruması (kart 2092, karar 2081-29): kare hızı düşünce bu oturumda sade kipe geçilir ve bir kez söylenir.
+  // Takılma koruması (kart 2092, karar 2081-29): geçişler takılınca bu oturumda sade kipe geçilir ve bir kez söylenir.
   const [sadelesti, sadelestiYaz] = useState(false);
   useEffect(() => {
     // Hareket yoksa (kapalı, azaltılmış, ölçülemeyen ortam) koruyacak bir şey de yoktur.
     if (performans || !hareketliEtki('takilma-korumasi')) return undefined;
-    return takilmaIzle(() => { performansOturumdaAc(); sadelestiYaz(true); });
+    return takilmaIzle(() => { performansOturumdaAc(); if (ilkKezSoyle()) sadelestiYaz(true); });
   }, [performans]);
 
   // Sayfa değişince içerik bir kez girer: öznitelik kaldırılıp yeniden konunca CSS animasyonu baştan oynar (hareket.css).
@@ -454,6 +469,7 @@ export function Kabuk({
   const cerceveli = ikinci?.cerceveli === true;
   const kapaliAdres = yolKapaliMi(konum.pathname, kapali);
   const tamEkranAcik = tamEkran && cerceveli;
+  const telefon = useTelefon();
   useEffect(() => { tamEkranYaz(false); }, [sayfaYolu]);
   // Esc kabuktaki odakta çalışır; çerçevenin içindeki tuşlar modülündür (kendi pencerelerini Esc ile kapatır).
   // Kabuğun pencere ve menüleri Esc'yi kendi katmanında durdurur, buraya ulaşmaz.
@@ -510,6 +526,7 @@ export function Kabuk({
         data-ikinci={ikinci ? '' : undefined}
         data-ikinci-tek={ikinci && TELEFONDA_SERITSIZ.has(ikinci.kok) && menuMaddeleri(ikinci).length === 1 ? '' : undefined}
         data-ust-yuva={ustYuvaSayisi > 0 ? '' : undefined}
+        data-alt-menusuz={altMenusuzSayisi > 0 ? '' : undefined}
         data-cerceveli={cerceveli ? '' : undefined}
         data-tam-ekran={tamEkranAcik ? '' : undefined}
         data-menu-dar={menuDar ? '' : undefined}
@@ -609,7 +626,8 @@ export function Kabuk({
                 <e.dugme acmaIstegi={acmaIstekleri[e.anahtar] ?? 0} />
               </span>
             )))}
-          {cerceveli && (
+          {/* Telefonda açma Hesap menüsündedir: altıncı simge başlığı ikinci satıra itiyordu. Çıkış her genişlikte üst çubukta görünür. */}
+          {cerceveli && (!telefon || tamEkranAcik) && (
             <button
               type="button"
               className="tc-kabuk-tema"
@@ -628,6 +646,7 @@ export function Kabuk({
             <Menu
               etiket="Hesap"
               ipucu={`Hesap: ${kullaniciAdi}`}
+              bilgi={<><b>{kullaniciAdi}</b>{hesapNotu ? <small>{hesapNotu}</small> : null}</>}
               simge={null}
               metin={(
                 <>
@@ -640,10 +659,13 @@ export function Kabuk({
               )}
               ogeler={[
                 { anahtar: 'profil', baslik: 'Profilim', simge: 'user', sec: () => { void gezin(PROFIL_YOLU); } },
+                ...(altMenusuzSayisi > 0 ? [{ anahtar: 'tum-sayfalar', baslik: 'Tüm sayfalar', simge: 'dash' as const, sec: () => { tumuYaz(true); } }] : []),
                 ...hesapMaddeleri.map(({ anahtar, hesapMaddesi }) => ({
                   anahtar: `eylem-${anahtar}`, baslik: hesapMaddesi.baslik, simge: hesapMaddesi.simge,
                   sec: () => { acmaIstekleriYaz((o) => ({ ...o, [anahtar]: (o[anahtar] ?? 0) + 1 })); },
                 })),
+                ...(cerceveli && telefon && !tamEkranAcik
+                  ? [{ anahtar: 'tam-ekran', baslik: 'Tam ekran', simge: 'expand' as const, sec: () => { tamEkranYaz(true); } }] : []),
                 { anahtar: 'yardim', baslik: 'Yardım ve rehber', simge: 'help', sec: () => { yardimYaz(true); } },
                 { anahtar: 'tema', baslik: tema === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç', simge: tema === 'dark' ? 'sun' : 'moon', sec: degistir },
                 { anahtar: 'performans', baslik: performansEtiketi, simge: 'gauge', sec: performansDegistir },

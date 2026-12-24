@@ -14,7 +14,7 @@ const gorev = (ek: Partial<Gorev>): Gorev => ({
   id: 7, kilometreTasiId: null, ad: 'Fikstür hazırlığı', aciklama: 'Deneme açıklaması', sorumluKisiId: 9, sorumluAd: 'Deneme Yapan',
   planBaslangic: '2026-12-01', planBitis: '2099-12-03', gercekBaslangic: '2026-12-01', gercekBitis: null, ilerleme: 50, durum: 'suruyor',
   oncekiGorevId: null, asama: null, yapanRolId: null, yapanRolAd: null, kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: 2,
-  kontrolRolAd: 'Kalite', yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null,
+  kontrolRolAd: 'Kalite', yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null, pfmeaMalzemeNo: null,
   kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null, riskNotu: null, adimToplam: 2, adimYapilan: 1, surum: 4, ...ek,
 });
 const ayrinti = (g: Gorev, ek: Partial<GorevAyrintisiCevabi> = {}): GorevAyrintisiCevabi => ({
@@ -34,13 +34,13 @@ const ayrinti = (g: Gorev, ek: Partial<GorevAyrintisiCevabi> = {}): GorevAyrinti
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yontem: string; yol: string; govde: unknown }
 
-function sunucuKur(ilk: GorevAyrintisiCevabi) {
+function sunucuKur(ilk: GorevAyrintisiCevabi, kullanici = YAPAN) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
     const yontem = ayar?.method ?? 'GET';
     cagrilar.push({ yontem, yol, govde: typeof ayar?.body === 'string' ? JSON.parse(ayar.body) : undefined });
-    if (yol === '/oturum') return json(200, { kullanici: YAPAN } satisfies OturumCevabi);
+    if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yontem === 'GET' && yol === '/projeler/gorevler/7/ayrinti') return json(200, ilk);
     if (yontem === 'POST' && yol.startsWith('/projeler/gorevler/7/')) return json(200, ilk);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -76,6 +76,18 @@ describe('3458 görev sayfası', () => {
     expect(await screen.findByText('Görev bulunamadı ya da sana görünmüyor.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Yeniden dene' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Görevlerime dön' })).toBeTruthy();
+  });
+
+  it('PFMEA aksiyonundan açılan görev kaynağını yazar; PFMEA bağlantısı yalnız prosesi okuyana görünür (4967)', async () => {
+    const pfmea = ayrinti(gorev({ pfmeaMalzemeNo: 12 }), { proje: null });
+    sunucuKur(pfmea);
+    ac();
+    expect(await screen.findAllByText('PFMEA görevi')).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: "PFMEA'yı aç" })).toBeNull();
+    cleanup();
+    sunucuKur(pfmea, { ...YAPAN, islemler: [...YAPAN.islemler, 'proses.oku'] });
+    ac();
+    expect((await screen.findByRole('link', { name: "PFMEA'yı aç" })).getAttribute('href')).toBe('/proses/pfmea?malzemeNo=12');
   });
 
   it('adım işaretlenir ve eklenir; işaretli adımda kim ve ne zaman görünür, silme yalnız açık adımda', async () => {

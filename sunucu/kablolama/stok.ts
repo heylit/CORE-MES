@@ -14,6 +14,10 @@ export function stokBaglari(): Bag[] {
   return [
     bag('depo çıkışı fason gidişi -> üretim emirleri', stok.fasonGidisYaziciKaydet, uretimEmirleri.fasonGidisYaz),
     bag('açık NCR partileri -> stok sevki', stok.acikNcrPartiCozucusu, kaliteMerkezi.acikNcrPartileri),
+    bag('müşteri iadesi -> kalite uygunsuzluğu (4892)', stok.musteriIadesiDinle, kaliteMerkezi.musteriIadesiYansit),
+    bag('açık müşteri şikâyetleri -> stok iade kabulü (4892)', stok.acikSikayetCozucusu, kaliteMerkezi.acikSikayetler),
+    bag('iadenin bağlandığı şikâyet -> stok mal kabul ayrıntısı (4892)', stok.iadeSikayetBagiCozucusu, kaliteMerkezi.sikayetBaglari),
+    bag('kararı bekleyen müşteri iadesi -> karantinadan elle çıkış (4892)', stok.iadeKarariBekleyenCozucusu, kaliteMerkezi.iadeKarariBekleyenPartiler),
     bag('GKK özeti -> stok rafa yerleştir işi', stok.rafaGkkOzetiCozucusu, kaliteMerkezi.girisOzetleri),
     bag('adım statüsü çözücüsü -> stok', stok.adimStatusuCozucusu, receteRota.adimStatusu),
     bag('adım çıktısı çözücüsü -> stok', stok.adimCiktisiCozucusu, receteRota.adimCiktisi),

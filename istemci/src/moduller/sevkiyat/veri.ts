@@ -208,11 +208,16 @@ export function useKalemKomutu() {
 // Kabul stoktaki mal kabul ekranında kalemle açılır. 4819: çıkan adet siparişi aşıyorsa önce sorulur; çağıran `pencere`yi çizer, vazgeçilen
 // çıkışın sonucu null'dır.
 export const kabulYolu = (kalemId: number): string => `/stok/mal-kabul?sevkKalemi=${kalemId}`;
+// 4935: kalemdekinden az çıkacaksa miktar da verilir; verilmezse kalemin hepsi çıkar.
+export type CikisIstegi = number | { kalemId: number; adet?: number };
 export function useDepoCikisi() {
   const istemci = useQueryClient();
   const { sor, pencere } = useFazlaSevkOnayi('Vazgeçerseniz çıkış yapılmaz.');
   const komut = useMutation({
-    mutationFn: (kalemId: number) => sor((fazlaOnayi) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`, fazlaOnayi ? { fazlaOnayi } : {})),
+    mutationFn: (istek: CikisIstegi) => {
+      const { kalemId, ...govde } = typeof istek === 'number' ? { kalemId: istek } : istek;
+      return sor((fazlaOnayi) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`, { ...govde, ...(fazlaOnayi ? { fazlaOnayi } : {}) }));
+    },
     onSuccess: () => {
       for (const anahtar of [['sevkiyat', 'tum-isler'], ['stok']]) void istemci.invalidateQueries({ queryKey: anahtar });
     },

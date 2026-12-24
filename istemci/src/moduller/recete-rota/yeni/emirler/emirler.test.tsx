@@ -44,6 +44,8 @@ describe('R3 emir durumu adı (1082 a)', () => {
 
   it('1389 a: adlar üretim emrinin tek sözlüğündendir; prototipin "Serbest" ve "Üretimde" adları kalmaz', () => {
     expect(['taslak', 'serbest', 'uretimde', 'iptal'].map((status) => durumAdi({ status: status as 'taslak' }))).toEqual(['Taslak', 'Planlı', 'Başladı', 'İptal']);
+    expect(durumAdi({ status: 'iptal', birlestigiId: '61' })).toBe('Birleşti');
+    expect(durumAdi({ status: 'iptal', birlestigiId: null })).toBe('İptal');
   });
 });
 
@@ -124,6 +126,24 @@ describe('R3 Üretim emirleri: okuma', () => {
     rrAc(EMIR_LISTESI);
     const b = await emirAc();
     expect(within(within(b).getByLabelText('UE-0001 ayrıntısı')).getByText(/Taslak emirler plana girmez/)).toBeTruthy();
+  });
+
+  it('4899: birleşen emir hangi emirle birleştiğini yazar, iptal demez; gerçekten iptal edilen emir iptal der', async () => {
+    const d = ornekDurum();
+    const ana = d.emirler!.orders[0]!;
+    d.emirler = { ...d.emirler!, orders: [{ ...ana, status: 'iptal', birlestigiId: '62' }, { ...ana, id: '62', kayitNo: 62, no: 'UE-0002', status: 'serbest' }] };
+    sunucuKur(OKUYAN, { durum: d });
+    const ac = async () => {
+      rrAc(EMIR_LISTESI);
+      fireEvent.click(await within(await bolum('Üretim emirleri')).findByRole('button', { name: /^Tümü/ }));
+      return emirAc();
+    };
+    const b = await ac();
+    expect(within(b).getByText('Bu emir UE-0002 emriyle birleşti; adedi o emre geçti.')).toBeTruthy();
+    expect(within(b).queryByText(/iptal edildi/)).toBeNull();
+    cleanup();
+    sunucuKur(OKUYAN, { durum: { ...d, emirler: { ...d.emirler, orders: [{ ...ana, status: 'iptal' }] } } });
+    expect(within(await ac()).getByText('Bu emir iptal edildi.')).toBeTruthy();
   });
 });
 
@@ -290,6 +310,12 @@ describe('R3 Üretim emirleri: adım sağlamı (B18)', () => {
     kur((k) => ({ opStatus: { [k(1)]: 'tamam', [k(2)]: 'tamam' }, opProg: { [k(1)]: 5 } }));
     expect(await saglamlar()).toEqual(['—', '—', '—']);
   });
+
+  it('5006: bölünen partide durum ve sağlam, adımın rotadaki yerinden okunur', async () => {
+    const orders = ornekDurum().emirler!.orders.map((x) => ({ ...x, status: 'uretimde' as const, kol: { n: 1, m: 4 } }));
+    kur((k) => ({ orders, opStatus: { [k(2)]: 'tamam', [k(3)]: 'calisiyor' }, opProg: { [k(3)]: 4 }, opSaglam: { [k(2)]: 9 } }));
+    expect(await saglamlar()).toEqual(['9', '4']);
+  });
 });
 
 describe('R3 Üretim emirleri: komutlar', () => {
@@ -366,7 +392,7 @@ describe('R3 Üretim emirleri: komutlar', () => {
     expect(within(kutu).getByText('Kol (OP 20→40)')).toBeTruthy();
     expect(within(kutu).getByText(/UE-0001-1 altında/)).toBeTruthy();
     expect(within(kutu).getByText('Bu emirlerin 2 hazırlık görevi kapanır.')).toBeTruthy();
-    expect(within(kutu).getByText(/4 açık satın alma talebi var/)).toBeTruthy();
+    expect(within(kutu).getByText(/4 açık satın alma talebi emirle kapatılamaz/)).toBeTruthy();
     expect(within(kutu).getByRole('link', { name: 'ST-0002' }).getAttribute('href')).toBe('/satin-alma/talepler?talep=kimlik-1');
     expect(within(kutu).getByRole('link', { name: 'ST-0002' }).getAttribute('target')).toBe('_blank');
     expect(document.activeElement).toBe(within(kutu).getByRole('button', { name: 'Vazgeç' }));
@@ -401,6 +427,39 @@ describe('R3 Üretim emirleri: komutlar', () => {
     expect(screen.getByRole('dialog', { name: 'UE-0001 iptal edilsin mi?' })).toBeTruthy();
     await within(kutu).findByRole('button', { name: 'Alt emirleriyle iptal et (3 emir)' });
     expect(istekler.filter((i) => i.yol.endsWith('/iptal-onizleme')).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('4898: kapatılabilen talep işaretlenirse görülen sürümüyle gider; işaretlenmeyen açık kalır, kapatılamayan uyarıda durur', async () => {
+    const { istekler, kutu } = await iptalPenceresiAc(
+      { ...ONIZLEME_BOS, satinAlmaTalepleri: [{ id: 'kimlik-1', no: 'ST-0001', kapatmaSurumu: 4 }, { id: 'kimlik-2', no: 'ST-0002', kapatmaSurumu: 1 }, { id: 'kimlik-3', no: 'ST-0003' }] },
+      { 'POST /adimli-emirler/61/iptal': () => json(200, {}) },
+    );
+    const secim = await within(kutu).findByRole('group', { name: 'Kapatılacak satın alma talepleri' });
+    const kutular = within(secim).getAllByRole<HTMLInputElement>('checkbox');
+    expect(kutular.map((x) => x.checked)).toEqual([false, false]);
+    expect(within(secim).getByRole('link', { name: 'ST-0001 talebini aç' }).getAttribute('href')).toBe('/satin-alma/talepler?talep=kimlik-1');
+    expect(within(kutu).getByText(/1 açık satın alma talebi emirle kapatılamaz/).textContent).toContain('ST-0003');
+    fireEvent.click(within(secim).getByRole('checkbox', { name: 'ST-0001 talebini de kapat' }));
+    fireEvent.click(within(kutu).getByRole('button', { name: 'İptal et' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/adimli-emirler/61/iptal')?.govde).toEqual({ surum: 1, kapatilacakTalepler: [{ id: 'kimlik-1', surum: 4 }] }));
+    await screen.findByText('Emir iptal edildi. Kapatılan satın alma talebi: ST-0001.');
+  });
+
+  it('4898: engel varken talep sorulmaz; sunucu reddederse seçim boşalır ve yenilenen listede yeniden sorulur', async () => {
+    const talep = { id: 'kimlik-1', no: 'ST-0001', kapatmaSurumu: 1 };
+    let okuma = 0;
+    const { istekler, kutu } = await iptalPenceresiAc({}, {
+      'POST /adimli-emirler/61/iptal': () => json(409, { kod: 'CAKISMA', mesaj: 'Seçilen satın alma talebi bu arada değişti.' }),
+      'GET /adimli-emirler/61/iptal-onizleme': () => { okuma += 1; return json(200, { ...ONIZLEME_BOS, satinAlmaTalepleri: [{ ...talep, kapatmaSurumu: okuma }], engel: okuma < 3 ? null : 'Emir başlamış.' }); },
+    });
+    fireEvent.click(await within(kutu).findByRole('checkbox', { name: 'ST-0001 talebini de kapat' }));
+    fireEvent.click(within(kutu).getByRole('button', { name: 'İptal et' }));
+    expect((await within(kutu).findByRole('alert')).textContent).toContain('Seçilen satın alma talebi bu arada değişti.');
+    expect((await within(kutu).findByRole<HTMLInputElement>('checkbox', { name: 'ST-0001 talebini de kapat' })).checked).toBe(false);
+    fireEvent.click(within(kutu).getByRole('button', { name: 'İptal et' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yol === '/adimli-emirler/61/iptal').at(-1)?.govde).toEqual({ surum: 1 }));
+    await within(kutu).findByText('Emir başlamış.');
+    expect(within(kutu).queryByRole('checkbox')).toBeNull();
   });
 
   it('3576: alt emirler okunamazsa iptal verilemez', async () => {
@@ -473,7 +532,7 @@ describe('R3 Üretim emirleri: komutlar', () => {
     });
     const form = await pencere();
     expect(within(form).getByRole('button', { name: 'Ürün' }).textContent).toContain('(rotasız)');
-    fireEvent.change(within(form).getByLabelText('Miktar'), { target: { value: '25' } });
+    fireEvent.change(within(form).getByLabelText('Miktar *'), { target: { value: '25' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/adimli-emirler/rotasiz')).toBe(true));
     expect(istekler.find((i) => i.yol === '/adimli-emirler/rotasiz')?.govde).toMatchObject({ malzemeNo: 11, adet: 25, emirTuru: 'seri' });
@@ -487,7 +546,7 @@ describe('R3 Üretim emirleri: komutlar', () => {
       },
     });
     const form = await pencere();
-    fireEvent.change(within(form).getByLabelText('Miktar'), { target: { value: '4' } });
+    fireEvent.change(within(form).getByLabelText('Miktar *'), { target: { value: '4' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     await screen.findByText('Rotasız emir açıldı: adımlarını emrin içinden ekleyin. Kalem 10, açık emirler 8; 2 adet fazla açılıyor.');
   });

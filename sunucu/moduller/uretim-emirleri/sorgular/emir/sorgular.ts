@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import type { EmirDurumu, EmirKaydi, KayitOlayi, SayimTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
-import { ARAMA, ISO, KAPALI, KARAR_SATIRI, NULLU_ISO, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
+import { ARAMA, CALISMA_SAHIBI, ISO, KAPALI, KARAR_SATIRI, NULLU_ISO, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
 
 // Paralel adım (639): yazan komut adımı biliyorsa satır o adıma bağlanır; bilmiyorsa (eski çağrı) terminal iş emrine.
 const ADIM_IS_EMRI = (emir: string, adim: string) => `COALESCE(${adim}::int, ${TERMINAL_IS_EMRI(emir)})`;
@@ -50,10 +50,12 @@ const EMIR = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad A
   ${NULLU_ISO('e.baslama')} AS baslama, ${NULLU_ISO('e.bitis')} AS bitis, ${NULLU_ISO('e.iptal')} AS iptal,
   e.saglam_adet AS "saglamAdet", e.malzeme_no AS "malzemeNo", e.surum, e.rota_bekliyor AS "rotaBekliyor", e.ust_kayit AS "ustKayit"`;
 
-// Birleşmiş partilerin hedef emri (kart #262); birleşmemiş emir listede yoktur.
-export function birlesmeHedefleri(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; hedefId: number; hedefNo: string }[]> {
+// Birleşmiş partilerin hedef emri (kart #262) ve kendi adımlarında sayılan net hurdasıyla reddi; birleşmemiş emir listede yoktur.
+export function birlesmeHedefleri(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; adet: number; hedefId: number; hedefNo: string; hurda: number; red: number }[]> {
   return db.sorgu(
-    `SELECT e.id, h.id AS "hedefId", h.emir_no AS "hedefNo"
+    `SELECT e.id, e.adet, h.id AS "hedefId", h.emir_no AS "hedefNo",
+            (SELECT COALESCE(sum(s.adet), 0)::int FROM uretim_sayimi s WHERE s.emir_id = e.id AND s.tur = 'hurda') AS hurda,
+            (SELECT COALESCE(sum(s.adet), 0)::int FROM uretim_sayimi s WHERE s.emir_id = e.id AND s.tur = 'red') AS red
        FROM uretim_emri e JOIN uretim_emri h ON h.id = e.birlestigi_emir_id WHERE e.id = ANY($1::int[])`,
     [[...emirIdleri]],
   );
@@ -102,11 +104,11 @@ export function emirBul(db: Db, id: number): Promise<EmirSatiri | null> {
   return db.tek<EmirSatiri>(`SELECT ${EMIR} FROM uretim_emri e WHERE e.id = $1`, [id]);
 }
 
-// 4531 D3a: SmartES kaynaklı emir ve bu transaction'da SmartES senkronu yazmıyor (tetikleyicinin işaretiyle aynı). 4607 a: komut bu emrin
+// 4531 D3a: SmartES'in yönettiği emir ve bu transaction'da SmartES senkronu yazmıyor (tetikleyicinin işaretiyle aynı). 4607 a: komut bu emrin
 // SmartES bağı olmayan adımına ise kilit yoktur (adım CORE'da sayılır; tetikleyici kapısıyla aynı kural).
 export async function smartesKilitliMi(db: Db, id: number, isEmriId: number | null = null): Promise<boolean> {
   return (await db.tek<{ kilitli: boolean }>(
-    `SELECT acilis_kaynagi = 'smartes' AND NOT uretim_emri_smartes_yazari_mi()
+    `SELECT uretim_emri_smartes_yonetir_mi(e.acilis_kaynagi, e.smartes_yonetim) AND NOT uretim_emri_smartes_yazari_mi()
        AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.id = $2 AND i.uretim_emri_id = e.id AND i.smartes_id IS NULL) AS kilitli
      FROM uretim_emri e WHERE e.id = $1`, [id, isEmriId],
   ))?.kilitli === true;
@@ -145,13 +147,23 @@ export function smartesBagliAdimlar(db: Db, smartesIdleri: readonly number[]): P
 }
 
 export async function smartesKaynakliEmirIdleri(db: Db, emirIdleri: readonly number[]): Promise<number[]> {
-  return (await db.sorgu<{ id: number }>("SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) AND acilis_kaynagi = 'smartes'", [emirIdleri])).map((r) => r.id);
+  return (await db.sorgu<{ id: number }>(
+    `WITH RECURSIVE ata AS (
+       SELECT id AS emir, id FROM uretim_emri WHERE id = ANY($1::int[])
+       UNION ALL SELECT a.emir, u.ust_emir_id FROM ata a JOIN uretim_emri u ON u.id = a.id WHERE u.ust_emir_id IS NOT NULL)
+     SELECT DISTINCT a.emir AS id FROM ata a JOIN uretim_emri u ON u.id = a.id WHERE u.acilis_kaynagi = 'smartes'`, [emirIdleri])).map((r) => r.id);
+}
+
+// 4850: verilenlerden SmartES'in yönettikleri (CORE'a devralınan SmartES emri bunlardan değildir).
+export async function smartesYonetilenEmirIdleri(db: Db, emirIdleri: readonly number[]): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    'SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) AND uretim_emri_smartes_yonetir_mi(acilis_kaynagi, smartes_yonetim)', [emirIdleri])).map((r) => r.id);
 }
 
 // 4619: SmartES sayfası, "Üretim sayıları" elle iken açık SmartES emri varsa uyarır (adetler kendiliğinden gelmez).
 export async function acikSmartesEmriVarMi(db: Db): Promise<boolean> {
   const r = await db.sorgu<{ var: boolean }>(
-    "SELECT EXISTS (SELECT 1 FROM uretim_emri WHERE acilis_kaynagi = 'smartes' AND durum IN ('planli', 'basladi')) AS var", []);
+    "SELECT EXISTS (SELECT 1 FROM uretim_emri WHERE acilis_kaynagi = 'smartes' AND smartes_sayimi IS DISTINCT FROM 'durdur' AND durum IN ('planli', 'basladi')) AS var", []);
   return r[0]?.var === true;
 }
 
@@ -169,7 +181,15 @@ export async function uretimIziVarMi(db: Db, emirId: number): Promise<boolean> {
   return r?.var === true;
 }
 
-// Açık SmartES emirlerinin adımları (emirId verilirse yalnız o emir): smartesId boşsa adım CORE'da sayılır (4607 a).
+// 4850: CORE yönetiminde açılmış ama kimsenin dokunmadığı emir: kişi devralmamış, bağını koparmamış, CORE'da başlatılmamış ve sayılmamış.
+const DOKUNULMAMIS = (emir: string) => `(${emir}.smartes_yonetim = 'core' AND ${emir}.acilis_kaynagi = 'smartes'
+    AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_smartes_yonetim_kaydi y WHERE y.uretim_emri_id = ${emir}.id)
+    AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_smartes_kopma x WHERE x.yeni_emir_id = ${emir}.id)
+    AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.emir_id = ${emir}.id AND b.baslatan_kaynak IN ('terminal', 'elle'))
+    AND NOT EXISTS (SELECT 1 FROM uretim_sayimi c WHERE c.emir_id = ${emir}.id AND c.kaynak IN ('terminal', 'elle')))`;
+
+// Kapanışı SmartES'ten gelen açık emirlerin adımları (emirId verilirse yalnız o emir): SmartES'in yönettiği emir ve CORE'da açılıp dokunulmamış
+// emir. smartesId boşsa adım CORE'da sayılır (4607 a).
 export interface AcikSmartesAdimi {
   emirId: number; emirNo: string; surum: number; isEmriId: number; smartesId: number | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; sayimVar: boolean;
 }
@@ -178,7 +198,7 @@ export function acikSmartesAdimlari(db: Db, emirId: number | null = null): Promi
     `SELECT e.id AS "emirId", e.emir_no AS "emirNo", e.surum, i.id AS "isEmriId", i.smartes_id::float8 AS "smartesId", i.durum,
             EXISTS (SELECT 1 FROM uretim_sayimi u WHERE u.is_emri_id = i.id) AS "sayimVar"
        FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id
-      WHERE e.acilis_kaynagi = 'smartes' AND e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AND ($1::int IS NULL OR e.id = $1)
+      WHERE (uretim_emri_smartes_yonetir_mi(e.acilis_kaynagi, e.smartes_yonetim) OR ${DOKUNULMAMIS('e')}) AND e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AND ($1::int IS NULL OR e.id = $1)
       ORDER BY e.id, i.sira`, [emirId]);
 }
 
@@ -196,10 +216,12 @@ export async function smartesYazarIsareti(db: Db, isaret: 'evet' | 'telafi' | nu
 }
 
 // Geçiş yarışlarında ikinci istek kilidi bekler, sonra güncel durumu görür.
-// 4531 D3a: kaynak aynı satırdan okunur (SmartES kapısı CORE emrinde ek sorgu yapmaz).
-export function emirKilitle(db: Db, id: number): Promise<(EmirSatiri & { smartesKaynakli: boolean }) | null> {
-  return db.tek<EmirSatiri & { smartesKaynakli: boolean }>(
-    `SELECT ${EMIR}, e.acilis_kaynagi IS NOT DISTINCT FROM 'smartes' AS "smartesKaynakli" FROM uretim_emri e WHERE e.id = $1 FOR UPDATE`, [id]);
+// 4531 D3a: yöneten aynı satırdan okunur (SmartES kapısı CORE emrinde ek sorgu yapmaz). smartesDevri (4850): SmartES'ten gelip CORE'a devralınmış.
+export interface EmirSahipligi { smartesYonetiyor: boolean; smartesDevri: boolean }
+export function emirKilitle(db: Db, id: number): Promise<(EmirSatiri & EmirSahipligi) | null> {
+  return db.tek<EmirSatiri & EmirSahipligi>(
+    `SELECT ${EMIR}, uretim_emri_smartes_yonetir_mi(e.acilis_kaynagi, e.smartes_yonetim) AS "smartesYonetiyor", e.smartes_yonetim IS NOT DISTINCT FROM 'core' AS "smartesDevri"
+       FROM uretim_emri e WHERE e.id = $1 FOR UPDATE`, [id]);
 }
 
 export async function emirEkle(db: Db, g: Omit<EmirKaydi, 'projeId'> & { projeId?: number }, acanId: number): Promise<number> {
@@ -254,6 +276,17 @@ export async function elleSayimVar(db: Db, isEmriId: number, tur: 'saglam' | 'hu
   return r?.var ?? false;
 }
 
+// 4894: adıma verilen andan sonra CORE'da girilen sağlam adet (düzeltmeleriyle); hiç giriş yoksa null; sıra istenendir. Kaynaklar elleSayimVar ile aynıdır.
+export async function elleSaglamToplamlari(db: Db, adimlar: readonly { isEmriId: number; an: Date }[]): Promise<(number | null)[]> {
+  if (adimlar.length === 0) return [];
+  const r = await db.sorgu<{ adet: number | null }>(
+    `SELECT (SELECT sum(s.adet) FROM uretim_sayimi s WHERE s.is_emri_id = x.id AND s.zaman >= x.an
+               AND s.kaynak IN ('terminal', 'elle', 'gecmis') AND s.tur IN ('saglam', 'karar_bekliyor'))::int AS adet
+       FROM unnest($1::int[], $2::timestamptz[]) WITH ORDINALITY AS x (id, an, sira) ORDER BY x.sira`,
+    [adimlar.map((a) => a.isEmriId), adimlar.map((a) => a.an)]);
+  return r.map((x) => x.adet);
+}
+
 // Emrin bugüne kadarki en geç zaman damgası (kayıt, olay, sayım, makine, katılım, iş emri); çevrimdışı kayıt bundan önceye yazılmaz.
 export async function emrinSonAni(db: Db, emirId: number): Promise<string | null> {
   const satir = await db.tek<{ an: string | null }>(
@@ -303,18 +336,35 @@ export function kayitEkle(
   );
 }
 
-// 4248 K2: adımın süren çalışmasının sahibi: son başlatmadan sonra (geri alınmamış) bitiş yoksa o başlatmanın kaynağı. Eski başlatmada boş.
-export async function adimCalismaSahibi(db: Db, isEmriId: number): Promise<'terminal' | 'smartes' | 'elle' | null> {
-  const r = await db.tek<{ kaynak: 'terminal' | 'smartes' | 'elle' | null }>(
-    `SELECT k.baslatan_kaynak AS kaynak FROM uretim_kaydi k
-      WHERE k.is_emri_id = $1 AND k.olay = 'baslat'
-        AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.is_emri_id = $1 AND b.olay = 'bitir' AND (b.zaman, b.id) > (k.zaman, k.id)
-                          AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_bitis_geri_alma g WHERE g.bitir_kaydi_id = b.id))
-      ORDER BY k.zaman DESC, k.id DESC LIMIT 1`,
-    [isEmriId],
+// 4248 K2: adımın süren çalışmasının sahibi (4850: devralmada durdurulan SmartES çalışmasının sahibi, sonra ilk yazan kanaldır): son başlatmadan sonra (geri alınmamış) bitiş yoksa o başlatmanın kaynağı. Eski başlatmada boş.
+// 4851 D7: adımların emrinde biten adım, sayım ya da kalite kararı eklendikçe değişen iz; aynı kaldıkça emir üretimde değişmemiştir.
+export async function emirUretimIzleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ id: number; iz: string }>(
+    `SELECT i.id, concat_ws(':', (SELECT max(k.id) FILTER (WHERE k.olay = 'bitir') FROM uretim_kaydi k WHERE k.is_emri_id = ANY (e.adimlar)),
+                             (SELECT concat(max(s.id), '/', count(s.karar_zamani)) FROM uretim_sayimi s WHERE s.is_emri_id = ANY (e.adimlar))) AS iz
+       FROM uretim_emirleri_is_emri i
+       JOIN LATERAL (SELECT array_agg(x.id) AS adimlar FROM uretim_emirleri_is_emri x WHERE x.uretim_emri_id = i.uretim_emri_id) e ON true
+      WHERE i.id = ANY ($1::int[])`,
+    [[...new Set(isEmriIdleri)]],
   );
-  return r?.kaynak ?? null;
+  return new Map(r.map((x) => [x.id, x.iz]));
 }
+
+export type CalismaSahibi = 'terminal' | 'smartes' | 'elle';
+export async function adimCalismaSahipleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, CalismaSahibi | null>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ id: number; kaynak: CalismaSahibi | null }>(
+    `SELECT DISTINCT ON (k.is_emri_id) k.is_emri_id AS id, NULLIF(${CALISMA_SAHIBI('k')}, 'acik') AS kaynak FROM uretim_kaydi k
+      WHERE k.is_emri_id = ANY($1::int[]) AND k.olay = 'baslat'
+        AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.is_emri_id = k.is_emri_id AND b.olay = 'bitir' AND (b.zaman, b.id) > (k.zaman, k.id)
+                          AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_bitis_geri_alma g WHERE g.bitir_kaydi_id = b.id))
+      ORDER BY k.is_emri_id, k.zaman DESC, k.id DESC`,
+    [isEmriIdleri],
+  );
+  return new Map(r.map((x) => [x.id, x.kaynak]));
+}
+export const adimCalismaSahibi = async (db: Db, isEmriId: number): Promise<CalismaSahibi | null> => (await adimCalismaSahipleri(db, [isEmriId])).get(isEmriId) ?? null;
 
 export interface SayimYazisi {
   emirId: number;

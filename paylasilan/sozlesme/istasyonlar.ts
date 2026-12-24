@@ -125,6 +125,10 @@ export const iptalOnizlemeSorgusu = z.object({
   kisiId: z.coerce.number<number>().int().positive(),
   baslangic: tarihMetni.optional(),
 });
+// Kapatılacak istasyonlar, virgülle: toplu seçimde de tek okuma.
+export const istasyonAcikIsSorgusu = z.object({
+  idler: z.string().regex(/^\d{1,9}(,\d{1,9}){0,199}$/, 'En çok 200 istasyon kimliği, virgülle.').transform((m) => m.split(',').map(Number)),
+});
 export const ekipGovdesi = z.object({
   kod: kodSemasi,
   ad: adSemasi,
@@ -289,6 +293,13 @@ export const ekipUyeleriCevabi = z.object({ kisiler: z.array(ekipUyeSemasi) });
 export const iptalOnizlemesiCevabi = z.object({
   satirlar: z.array(z.object({ baslangic: z.string(), yuzde: ondalikMetinSemasi.nullable() })),
 });
+// `isler` ilk 50 iştir; sayı `toplam`dadır. Adımsız emirde opNo ve ad null.
+export const istasyonAcikIsleriCevabi = z.object({
+  toplam: z.number().int(),
+  isler: z.array(z.object({
+    istasyonId: z.number().int(), emirNo: z.string(), opNo: z.number().int().nullable(), ad: z.string().nullable(), suruyor: z.boolean(),
+  })),
+});
 export const kisiSecenegiSemasi = z.object({ id: z.number().int(), ad: z.string(), aktif: z.boolean() });
 export const kisiSecenekleriCevabi = z.object({ kisiler: z.array(kisiSecenegiSemasi) });
 
@@ -345,8 +356,12 @@ export const panoOzetiCevabi = z.object({
 export const yetkinlikGovdesi = z.object({ istasyonIdleri: z.array(kimlik).max(500) });
 // 565 a: yetkinlik matrisinde toplu aç ve kapat (satır ya da sütun); her kişinin listesi tek uçtaki gibi fark olarak yazılır, hepsi ya da hiçbiri.
 // 563 c: makine sütunları da aynı uçtan gider; istasyon değişiklikleri önce uygulanır (istasyonu ve makinesi birlikte açılabilsin).
+// 4964: bitiş ve dayanak yalnız yeni verilen yetkinliğe yazılır (toplu kaldırma geri alınınca kaybolmasın); zaten var olanın ayrıntısı değişmez.
 export const yetkinlikTopluGovdesi = z.object({
-  degisiklikler: z.array(z.object({ kisiId: kimlik, istasyonId: kimlik, yetkin: z.boolean() })).max(2000).prefault([]),
+  degisiklikler: z.array(z.object({
+    kisiId: kimlik, istasyonId: kimlik, yetkin: z.boolean(),
+    gecerlilikBitis: tarihSemasi.nullable().optional(), dayanak: z.string().trim().max(300).nullable().optional(),
+  })).max(2000).prefault([]),
   makineler: z.array(z.object({ kisiId: kimlik, makineId: kimlik, yetkin: z.boolean() })).max(2000).prefault([]),
 }).refine((g) => g.degisiklikler.length + g.makineler.length > 0, 'En az bir değişiklik gerekli.');
 // 563 c: kişinin bakabildiği makineler; yalnız yetkin olduğu istasyonun makineleri. Liste tümden yazılır, fark deftere girer.
@@ -546,6 +561,7 @@ export type EkiplerCevabi = z.output<typeof ekiplerCevabi>;
 export type EkipUyesi = z.output<typeof ekipUyeSemasi>;
 export type EkipUyeleriCevabi = z.output<typeof ekipUyeleriCevabi>;
 export type AtamaTuru = (typeof ATAMA_TURLERI)[number];
+export type IstasyonAcikIsleriCevabi = z.output<typeof istasyonAcikIsleriCevabi>;
 export type IptalOnizlemesiCevabi = z.output<typeof iptalOnizlemesiCevabi>;
 export type KisiSecenegi = z.output<typeof kisiSecenegiSemasi>;
 export type KisiSecenekleriCevabi = z.output<typeof kisiSecenekleriCevabi>;

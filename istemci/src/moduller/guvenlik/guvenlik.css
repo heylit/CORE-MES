@@ -123,5 +123,7 @@
 }
 .tc-izleme-kart > div { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .tc-izleme-belge { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 768px) { .tc-izleme-no { white-space: nowrap; } }
+.tc-izleme-eylem { display: flex; align-items: center; gap: var(--b-2); }
 .tc-izleme-gruplar { display: flex; flex-direction: column; gap: var(--b-2); }
 .tc-guvenlik-adres { white-space: nowrap; }

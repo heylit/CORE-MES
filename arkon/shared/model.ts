@@ -77,15 +77,17 @@ export interface Pkg {
 /* ── operatör sonuçları (paket başına) ── */
 export type OrderState = 'queued' | 'setup' | 'running' | 'paused' | 'stopped' | 'done';
 export interface Meas { v: number | string; ok: boolean; cnt?: number; who?: 'op' | 'q'; by?: string; at?: Ms; dev?: boolean; [k: string]: unknown }
+/** ölçüm sayılmayan iz: yanlış yazılan ilk değer, geri alınan ölçüm, sınır dışı ölçüsüyle ayrılan parça */
+export interface OlcuIzi { olcu: number; ad: string; v: number | string; neden: 'yanlis-yazim' | 'geri-alindi' | 'ayrildi'; surum?: number; by?: string; at: Ms }
 export interface Pin { id: string; by: string; at: Ms; status: 'open' | 'done'; text?: string; reply?: string; [k: string]: unknown }
 export interface Result {
   id: Id; no: string; rev?: string; version?: number; state: OrderState; good: number; scrap: number; baseGood?: number;
-  meas: Record<string, Meas>; pins: Pin[]; acks?: Record<string, any>; toolsAt?: Record<string, number>; sr?: Record<string, any>; at: Ms; [k: string]: unknown;
+  meas: Record<string, Meas>; olcuIzleri?: Record<string, OlcuIzi>; pins: Pin[]; acks?: Record<string, any>; toolsAt?: Record<string, number>; sr?: Record<string, any>; at: Ms; [k: string]: unknown;
 }
 /** operatör ekranındaki iş emri (paket + sonuç + ekran durumu) */
 export interface Order {
   no: string; part: string; op: string; due: string; state: OrderState; target: number; good: number; scrap: number; cycle: number;
-  urgent?: boolean; baseGood?: number; meas?: Record<string, Meas>; pins?: Pin[]; acks?: Record<string, any>; toolsAt?: Record<string, number>; sr?: Record<string, any>;
+  urgent?: boolean; baseGood?: number; meas?: Record<string, Meas>; olcuIzleri?: Record<string, OlcuIzi>; pins?: Pin[]; acks?: Record<string, any>; toolsAt?: Record<string, number>; sr?: Record<string, any>;
   pkg?: Pkg; fresh?: boolean; empty?: boolean; startedAt?: Ms; pendingReq?: string | null; pendingItems?: number[] | null; pendingAt?: Ms;
   lastDecision?: { status: string; bad?: string; note?: string; at: Ms; ack?: boolean } | null; toolEvt?: any; ready?: any;
   /** "Aç" ile seçilen refakat kartı (kart #156); sayım satırına refakatPartisiId olarak gider */

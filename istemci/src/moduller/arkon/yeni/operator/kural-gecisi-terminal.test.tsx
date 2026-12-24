@@ -108,6 +108,14 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     expect(await screen.findByText('Başlatılamaz · eksik: Talimat okundu', undefined, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 
+  it('4960: elle "hazır değil" NC program, madde Uyarır iken de "Başlatılamaz" der; etki terminal kurallarından değil iş emrinin cevabından okunur', async () => {
+    const v = hazirlik([{ madde: 'cnc', durum: 'eksik' }]);
+    const govde = { ...v, isEmirleri: v.isEmirleri.map((i) => ({ ...i, maddeler: [{ madde: 'cnc', durum: 'eksik', etki: 'durdur' }] })) };
+    kur({ [CNC]: 'gec' }, (a) => (a.includes('/adimli-emirler/77/hazirlik') ? new Response(JSON.stringify(govde), { status: 200 }) : null));
+    arkonAc('/uretim-terminali');
+    expect(await screen.findByText('Başlatılamaz · eksik: NC program', undefined, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+
   // Ret -> pencere -> onay: CORE'un "Sorarak geç" reddi pencereyi açar; onay gövdesi reddedilen kaydın kimliği, engellerin kuralları ve
   // kırpılmış gerekçedir. Vazgeç'te işin başlatılmadığı söylenir.
   const RET_METNI = 'Üretim bu işi ORN-TEZGAH-5 için verdi; iş yalnız orada başlar ve sürer.';

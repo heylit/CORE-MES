@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
-import { kayitNoktasi, vtHataIzi, vtSureDoldu, vtUlasilamadi } from '#cekirdek/db.ts';
+import { kayitNoktasi, vtBaglantiDoldu, vtHataIzi, vtSureDoldu, vtUlasilamadi } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI, BEKLEME_NEDENI_ADLARI, kuralGecisiAyrintisi, makineDoluAyrintisi, sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { UygulamaHatasi, bulunamadi, cakisma, cokIstek, dogrulama, eskiSurum, gecersiz, kapsamDisi, mesgul, yetkiYok } from '#cekirdek/hata.ts';
 import { kapsamSuzgeci, kapsamdaMi, kisininKapsami } from '#cekirdek/kapsam.ts';
@@ -35,8 +35,8 @@ import {
 import { projeAdlari } from '../projeler/disari.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisilerinIslemleri, kisilerinRolIslemleri, kullaniciYukle } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, uretimGirdiUyarisi } from '../stok/disari.ts';
-import { bekleyenSiralar, canliSira, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
+import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, uretimGirdiUyarisi, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
+import { bekleyenSiralar, canliSira, canliYerlerAraligi, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonGetir, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
 import { genelIzinTuru, izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
@@ -48,9 +48,9 @@ import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
 import { isEmriHazirlikDurumlari } from '../cnc-kurulum/disari.ts';
 import {
   acikEmir, acikEmirler, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
-  bitmisAdimHedefleri, calismaDevral, payinKolaAyrilani, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, aralikAdetleri, katilimSureleri, sonGirisler,
+  bitmisAdimHedefleri, calismaDevral, payinKolaAyrilani, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
-  makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararliSayimiSonuclandir, isEmriZamanlari,
+  makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, adimOnculBilgileri, emirAdimlari, adimUretimBilgileri, adimSaglamlari,
   elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, isEmriAdayMakineleri, adimlarinCalisilanMakineleri, gondermeEtkileri, gondermeSablonlari, isEmriTalimatSayilari, yayinIcinUstEmriKilitle,
 } from '../uretim-emirleri/disari.ts';
@@ -61,12 +61,12 @@ import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../v
 import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
 import {
   ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, cagriIletisi, cagriIletisiMi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir,
-  GERI_ALMA_NEDENI, yenidenAcilanSonuc,
+  GERI_ALMA_NEDENI, yenidenAcilanSonuc, sayimiDusenSonuc,
   adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, parcaOlayKarari, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
   ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, halAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
-  plansizKaynak, rotaAnahtari, sablonPaket, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
-  icerikSurumu, planYokDamgala, eksikleReddi, gondermeDenetimi, yeniYayinMi, gondermeDurdurIletisi, gondermeIziniKoru, gondermeUyarisiDamgala, uyariBirlestir, baslatmaKaydiKarti, kayittakiKuralGecisi, KURAL_GECISI_ALANI, KURAL_GECISI_KAYDI_YOK, KURAL_GECISI_BASKASININ, KURAL_GECISI_COZULDU, guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hazirVeriyiBol, hazirVeriyiDoldur, hazirIsaretKaynagi, gelenIsaretiAt, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, baskasininKaydi, kayitGovdesi, kayitReddi, gunlukSatirlari, iptalKapanisi, iptalKapanisiniKoru, IPTAL_KAPANIS_NEDENI, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
+  plansizKaynak, rotaAnahtari, sablonPaket, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, oncekiLotKararlari, yenidenSunumNotu, yenidenSunumAlaniniEkle, type YenidenSunum, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
+  icerikSurumu, devirNotuIstasyonu, planYokDamgala, eksikleReddi, gondermeDenetimi, yeniYayinMi, gondermeDurdurIletisi, gondermeIziniKoru, gondermeUyarisiDamgala, uyariBirlestir, baslatmaKaydiKarti, kayittakiKuralGecisi, KURAL_GECISI_ALANI, KURAL_GECISI_KAYDI_YOK, KURAL_GECISI_BASKASININ, KURAL_GECISI_COZULDU, guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hazirVeriyiBol, hazirVeriyiDoldur, hazirIsaretKaynagi, gelenIsaretiAt, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, baskasininKaydi, kayitGovdesi, kayitReddi, gunlukSatirlari, iptalKapanisi, iptalKapanisiniKoru, olcuIzleriniKoru, IPTAL_KAPANIS_NEDENI, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
   BITMIS_BITIR, DOSYA_KOTASI, olcumAletleri, operatorAleti, islemImzasi, yoklamaDenetimiGecerli, katilimYolu, tmidekiDurum, ZATEN_CALISIYOR, GIZLI_YANSIMA_TURLERI, SAYIM_BEKLIYOR_UYARISI, ILETI_HIZI, ISTEK_KILIT_BUTCESI_MS, KILIT_BEKLEME_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, arizaCagrisi, SAYIM_ERTELEME, yansimaNedeni, yansimaSirasi, YANSIYAN_KAYITLAR, yansimaKarari, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, alanYetkisiReddi, belgeRoluReddi, eskiOnayiKoru, bekletmeAlaniniEkle, sayimKaynagiAlaniniEkle, smartesCalismaAlaniniEkle, type SmartesCalismaAlani, adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari, calisilanMakineKodlari, calisilanMakinelerAlaniniEkle, bitisYazilmadiAlaniniEkle, TEK_MAKINE, bitenEmirIsareti, bitmisIsReddi, hizSiniriAsildi, iletiReddi, kayitRoluReddi, kisiAlanlariniDoldur, yazmaReddi, yayinEksigi, yerelPaketReddi, yeniSurum, yetkiMatrisi, yuklemeKotasiHatasi,
   cizimRevizyonuReddi, malzemeCizimleri, merkezDosyaAdi, merkezDosyaTipi, merkezDurumu, paketMerkezDosyalari, merkezTuruMu, merkezdenAlabilirMi, merkezDurumunuOkuyabilirMi,
   HAZIRLIK_MADDESI_ILETILERI, hazirlikMaddesiOlayReddi, cihazBaglayabilir,
@@ -469,6 +469,17 @@ async function isEmriTaslaklari(
   const adayKodlari = (g: IsEmriPaketGirdisi): string[] =>
     (g.parca ? [] : ayniIstasyonAdayKodlari(adaylar.get(g.isEmri.id) ?? [], makineler, g.istasyon?.id ?? null, g.makineKodu));
   const paketKimligi = (g: IsEmriPaketGirdisi): string => (g.parca ? parcaPaketKimligi(g.isEmri.id, g.parca.no) : isEmriPaketKimligi(g.isEmri.id));
+  // 4816: yalnız reddedilmiş lotlar; çoğu listede hiç yoktur.
+  const yenidenSunumlar = new Map<string, YenidenSunum>();
+  const retler = await sorgular.sonLotRetleri(db, kaliteGirdileri.map(paketKimligi));
+  for (const g of kaliteGirdileri) {
+    const kimlik = paketKimligi(g), onceki = retler.get(kimlik);
+    if (onceki === undefined) continue;
+    const hedef = g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet, payNo = g.parca?.no ?? null;
+    const N = await sunulanAdet(db, kimlik, g.isEmri.uretimEmriId, g.isEmri.id, payNo, payNo === null ? hedef : Math.max(0, hedef - await payinKolaAyrilani(db, g.isEmri.id, payNo)));
+    const plan = await muayenePlaniOner(db, { parcaNo: g.emir.parcaNo, N, ayar: null, aqlKurali: aqlKuraliBul(g), yenidenSunum: true });
+    yenidenSunumlar.set(kimlik, { onceki, N, aql: tmiAqlPlani(plan) });
+  }
   const bitisiYazilmamis = await sorgular.bitisiYazilmamisPaketler(db, girdiler.flatMap((g) => (acikAdimi(g.isEmri) ? [paketKimligi(g)] : [])));
   const calisilanlar = await adimlarinCalisilanMakineleri(db, girdiler.flatMap((g) => (g.parca ? [] : [g.isEmri.id])));
   const yeriDegisen = await sorgular.sahaOlayliIsler(db, calisilanlar.flatMap((c) => (c.acik ? [] : [c.isEmriId])));
@@ -526,7 +537,8 @@ async function isEmriTaslaklari(
     const bekletme = bekleyen ? BEKLEME_NEDENI_ADLARI[bekleyen.neden] : null;
     const paket = halAlaniniEkle(smartesCalismaAlaniniEkle(calisilanMakinelerAlaniniEkle(adayMakineleriAlaniniEkle(sayimKaynagiAlaniniEkle(bekletmeAlaniniEkle(saglamAlaniniEkle(hataliAlaniniEkle(eksiAlaniniEkle(kuyrukAlanlariniEkle(govde, { kuyruk: kuyrukSirasi, planSaati: saatler.get(kimlik) ?? null }), adim?.eksik),
       adim?.hataliAdet ?? hatali(g.isEmri.uretimEmriId, g.isEmri.id)), g.parca ? null : saglamlar.get(g.isEmri.id)), bekletme), smartes.smartes, smartes.makineler), adayKodlari(g)), calisilanKodlari(g)), smartesCalismasi(g.isEmri.id)), g.parca ? null : adim ?? (emirler.get(g.isEmri.uretimEmriId)?.acikAdimlar === undefined ? null : BASLAMAMIS_ADIM));
-    sonuc.set(kimlik, bitisiYazilmamis.has(kimlik) ? bitisYazilmadiAlaniniEkle(paket, adim?.calisma) : paket);
+    const sonHali = yenidenSunumAlaniniEkle(paket, yenidenSunumlar.get(kimlik));
+    sonuc.set(kimlik, bitisiYazilmamis.has(kimlik) ? bitisYazilmadiAlaniniEkle(sonHali, adim?.calisma) : sonHali);
   }
   return sonuc;
 }
@@ -976,6 +988,13 @@ async function kapsaminda(db: Db, kullanici: Kullanici, depo: ArkonDeposu, kimli
   if (yeniGovde !== undefined) await sinir.reddet(belgeKonumu(depo, kimlik, yeniGovde));
 }
 
+async function istasyonKapsamda(db: Db, kullanici: Kullanici, kod: string) {
+  const istasyon = (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === kod);
+  if (istasyon === undefined) throw bulunamadi('İstasyon bulunamadı.');
+  if (!kapsamdaMi(await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri), istasyon.isMerkeziId)) throw kapsamDisi();
+  return istasyon;
+}
+
 export async function belgeYaz(
   db: Db, kullanici: Kullanici, depo: ArkonDeposu, kimlik: string,
   g: { taban: number | null; govde?: unknown; kaynak: string }, denetimEki?: (satirlar: readonly DenetimSecimi[]) => void,
@@ -986,6 +1005,8 @@ export async function belgeYaz(
   if (g.govde === undefined || g.govde === null) throw dogrulama('Belge gövdesi yok.', 'govde');
   const bicim = belgeBicimiHatasi(depo, g.govde, kimlik);
   if (bicim !== null) throw dogrulama(bicim.ileti, bicim.alan);
+  const devirIstasyonu = depo === 'kv' ? devirNotuIstasyonu(kimlik) : null;
+  if (devirIstasyonu !== null) await istasyonKapsamda(db, kullanici, devirIstasyonu);
   if (depo === 'downs') return durusBelgesiYaz(db, kullanici, kimlik, { ...g, govde: g.govde });
   // 4474 D3: yayına geçen iş emri paketi, belge kilidinden ÖNCE üst emri paylaşımlı kilitler (emir -> belge sırası, emri tutup paket yazan
   // yollarla aynı); adedi değişen emirle yayın sıraya girer. Geçiş kilitsiz okumayla bulunur, yarışan yazım sürüm denetiminde çakışır.
@@ -1055,7 +1076,7 @@ export async function belgeYaz(
     if (teslim.kaliteIstasyonu !== null) govde = { ...(govde as object), kaliteIstasyonu: teslim.kaliteIstasyonu };
     if (teslim.teslim !== null) govde = { ...(govde as object), numuneTeslim: teslim.teslim };
   }
-  if (depo === 'results') govde = iptalKapanisiniKoru(govde, guncel?.govde);
+  if (depo === 'results') govde = olcuIzleriniKoru(iptalKapanisiniKoru(govde, guncel?.govde), guncel?.govde);
   if (depo === 'results') govde = await lotKarariniYaz(db, kullanici, rol, kimlik, govde, guncel?.govde);
   if (depo === 'results') govde = await tezgahOlcumunuKmyeYaz(db, kullanici, rol, kimlik, govde, guncel?.govde);
   if (depo === 'requests') govde = await istegiKmyeBagla(db, kullanici, kimlik, govde, guncel?.govde);
@@ -1121,6 +1142,36 @@ export async function adimYenidenAcildiSonucunuAc(db: Db, olay: { isEmriId: numb
     const sutunlar = kayitSutunlari(satir, simdi);
     if (sutunlar !== null) await sorgular.kayitEkle(db, 'events', sutunlar, satir, olay.kisiId, { istasyonId: null, isMerkeziId: null });
   }
+}
+
+// 4870: sayılmış parça hatalıya ayrılınca sağlam CORE'da düştü; terminalin sayım defteri ve sonuç belgesi de düşer. Satır CORE'a yansımaz:
+// düşme zaten yazıldı. Terminalde sayılmamış adet (elle giriş) defterden düşülmez.
+export async function sayilmisAyrildiSayimdanDus(
+  db: Db, olay: { isEmriId: number; uretimEmriId: number; payNo: number | null; adet: number; hataliKaydiId: number; kisiId: number },
+): Promise<void> {
+  const simdi = Date.now();
+  const adimPaketi = olay.payNo === null ? isEmriPaketKimligi(olay.isEmriId) : parcaPaketKimligi(olay.isEmriId, olay.payNo);
+  const emirPaketi = emirPaketKimligi(olay.uretimEmriId);
+  const belgeler = await sorgular.paketSonuclariKilitle(db, [adimPaketi, emirPaketi]);
+  // İş terminalde emir paketiyle yürüyorsa sayımı da onundur.
+  const adimSayilani = await sorgular.parcaSaglami(db, adimPaketi, null);
+  const emirSayilani = adimSayilani > 0 ? 0 : await sorgular.parcaSaglami(db, emirPaketi, null);
+  const paketId = adimSayilani > 0 ? adimPaketi : emirSayilani > 0 ? emirPaketi
+    : [adimPaketi, emirPaketi].find((p) => belgeler.some((b) => b.kimlik === p)) ?? adimPaketi;
+  const adet = Math.min(olay.adet, Math.max(adimSayilani, emirSayilani));
+  const son = adet > 0 ? await sorgular.sonSaglamKaydi(db, paketId) : null;
+  if (son !== null) {
+    const { machine = null, wc = null, mc = null, orderNo = null } = son.govde;
+    const satir = { cid: `hatali-${String(olay.hataliKaydiId)}`, at: simdi, machine, wc, mc, orderNo, pkgId: paketId, kind: 'good', delta: -adet, cycleMs: null, hataliKaydiId: olay.hataliKaydiId };
+    const sutunlar = kayitSutunlari(satir, simdi);
+    if (sutunlar !== null) await sorgular.kayitEkle(db, 'counts', sutunlar, satir, olay.kisiId, { istasyonId: son.istasyonId, isMerkeziId: son.isMerkeziId });
+    await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, { type: '$log', kind: 'counts', ...(typeof machine === 'string' ? { machines: [machine] } : {}) });
+  }
+  const b = belgeler.find((x) => x.kimlik === paketId);
+  const dusen = b === undefined ? null : sayimiDusenSonuc(b.govde, olay.adet);
+  if (b === undefined || dusen === null) return;
+  await sorgular.belgeYaz(db, 'results', b.kimlik, dusen, yeniSurum(b.surum, simdi), olay.kisiId);
+  await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, { type: '$db', store: 'results', id: b.kimlik });
 }
 
 // AR-15: arıza açılınca makine TMI'de arızalı, kapanınca çalışır olur (istasyonlar makine durumu; plan, Saat ve başlatma denetimi oradan okur).
@@ -1234,20 +1285,49 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
   const istasyon = lot === null ? undefined : (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === lot.istasyonKodu);
   if (lot === null || emirId === null || istasyon === undefined || istasyon.tip !== 'kalite') throw dogrulama(ILETILER.lotPaketi, 'lotKarari');
   const { N } = lot;
-  const kayit = await lotKarariYaz(db, kullanici, {
-    kaynak: 'arkon', kaynakAnahtari: `${kimlik}:${girdi.anahtar}`, uretimEmriId: emirId, parcaNo: lot.parcaNo, parcaAdi: lot.parcaAdi, N,
-    ayar: null, bulunan: girdi.bulunan, not: girdi.not, ...(lot.op === null ? {} : { op: lot.op }),
-  });
-  if (kayit.karar !== girdi.istenen) throw dogrulama(ILETILER.lotKarariTutmadi, 'lotKarari');
+  const { yeniden } = girdi;
   // Bölünmüş işin parçaları aynı adımın ayrı lotlarıdır: sayılan adımdan değil lotun kendi paketinden okunur (4823).
   const payNo = paketParcasi(kimlik)?.no ?? null;
-  const stoga = kayit.karar === 'Ret' && kayit.yeni
-    ? await istasyonLotKarari(db, {
-      uretimEmriId: emirId, isEmriId, istasyonId: istasyon.id, kisiId: kullanici.id, karar: 'ret', adet: String(await lottakiAdet(db, kimlik, belge, isEmriId, payNo, N)), lotNo: kayit.no,
-      ...(payNo !== null ? { sayilan: await sorgular.paketSayilani(db, kimlik) } : {}),
-    })
-    : null;
-  return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: kayit.karar, ...(stoga === null ? {} : { redde: stoga }) });
+  const lottaki = () => lottakiAdet(db, kimlik, belge, isEmriId, payNo, N);
+  // Karar paketin yeniden sunum alanını değiştirir; terminal paketi yeniden okur.
+  await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, paketKayitIletisi(kimlik, [istasyon.kod]));
+  const kayit = await lotKarariYaz(db, kullanici, {
+    kaynak: 'arkon', kaynakAnahtari: `${kimlik}:${girdi.anahtar}`, uretimEmriId: emirId, parcaNo: lot.parcaNo, parcaAdi: lot.parcaAdi, N,
+    ayar: null, bulunan: girdi.bulunan, not: yeniden === undefined ? girdi.not : yenidenSunumNotu(girdi.not, yeniden), ...(lot.op === null ? {} : { op: lot.op }),
+    ...(yeniden === undefined ? {} : { yenidenSunum: true }),
+  }, yeniden === undefined ? undefined : async () => {
+    // Kişinin baktığı numune o adedin planındandır: araya hatalı ayrılırsa ya da sayım girerse karar yeni adede yazılmaz.
+    await emriStoktanOnceKilitle(db, emirId);
+    if (isEmriId !== null && (await isEmriOzeti(db, isEmriId))?.durum === 'tamam') throw cakisma(ILETILER.isEmriYok);
+    if ((await sunulanAdet(db, kimlik, emirId, isEmriId, payNo, await lottaki())) !== yeniden.N) throw cakisma(ILETILER.yenidenLotAdedi);
+    return yeniden.N;
+  });
+  if (kayit.karar !== girdi.istenen) throw dogrulama(ILETILER.lotKarariTutmadi, 'lotKarari');
+  if (!kayit.yeni || (kayit.karar === 'Kabul' && yeniden === undefined)) return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: kayit.karar }, onceki);
+  const adet = await lottaki();
+  const stok = {
+    uretimEmriId: emirId, isEmriId, istasyonId: istasyon.id, kisiId: kullanici.id, adet: String(adet), lotNo: kayit.no,
+    ...(payNo !== null ? { sayilan: await sorgular.paketSayilani(db, kimlik) } : {}),
+  };
+  if (kayit.karar === 'Ret') {
+    const redde = await istasyonLotKarari(db, { ...stok, karar: 'ret' });
+    return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Ret', redde, adet: await sunulanAdet(db, kimlik, emirId, isEmriId, payNo, adet) }, onceki);
+  }
+  const redler = [...oncekiLotKararlari(onceki), alanOku(onceki, 'lotKarari')].map((k) => alanOku(alanOku(k, 'kayit'), 'no')).filter((no) => typeof no === 'string');
+  const { serbest, uyari } = await yenidenSunulanLotuKabulEt(db, { ...stok, redler });
+  return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Kabul', serbest, ...(uyari === null ? {} : { uyari }) }, onceki);
+}
+// 4816: lotun yeniden sunulan adedi: bugün lotta duran parça, hurdası ve ilk parça kararı ret çıkan ya da bekleyen parçası dışında. Sayılmış
+// sağlam lotun içindedir (ret onu da redde geçirir).
+async function sunulanAdet(db: Db, kimlik: string, emirId: number, isEmriId: number | null, payNo: number | null, lottaki: number): Promise<number> {
+  if (payNo !== null) return Math.max(0, lottaki - (await sorgular.paketSayilani(db, kimlik)).hurda);
+  if (isEmriId === null) return lottaki;
+  const hurda = (await aralikAdetleri(db, 'is_emri', [isEmriId], '-infinity', 'infinity')).get(isEmriId)?.hurda ?? 0;
+  return Math.max(0, lottaki - hurda - ((await ilkParcaDisi(db, [emirId])).get(isEmriId) ?? 0));
+}
+async function ilkParcaDisi(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> {
+  const sayaclar = [...(await adimKararSayaclari(db, [...new Set(emirIdleri)])).values()].flat();
+  return new Map(sayaclar.flatMap((x) => (x.isEmriId === null ? [] : [[x.isEmriId, x.kararBekliyor + x.red] as const])));
 }
 
 // 4823: reddedilen adet, lotta bugün duran parçadır. Kayıtlı paketin hedefi yayının anındaki adettir; hatalı ayrılınca düşen adet terminalin
@@ -1736,9 +1816,7 @@ export async function planSiraSurumu(db: Db, kullanici: Kullanici): Promise<{ pl
 // Refakat kartları (kart #156): istasyon kişinin kapsamında olmalı; kart emir başına stoktan okunur, istasyonda satırı olup olmadığıyla.
 export async function refakatKartlari(db: Db, kullanici: Kullanici, istasyonKodu: string, emirIdler: readonly number[]): Promise<{ kartlar: ArkonRefakatKarti[] }> {
   await rolGerekli(db, kullanici);
-  const istasyon = (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === istasyonKodu);
-  if (istasyon === undefined) throw bulunamadi('İstasyon bulunamadı.');
-  if (!kapsamdaMi(await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri), istasyon.isMerkeziId)) throw kapsamDisi();
+  const istasyon = await istasyonKapsamda(db, kullanici, istasyonKodu);
   const kartlar: ArkonRefakatKarti[] = [];
   for (const emirId of emirIdler) {
     for (const k of await emrinRefakatKartlari(db, emirId, istasyon.id)) {
@@ -2041,13 +2119,13 @@ async function tmiyeKuyrugaAl(
 }
 
 // Geçici hata: kilit ya da süre aşımı, kilitlenme, serileştirme, bağlantı, sunucu hatası sınıfı. Çekirdekte süre aşımı ve bağlantı için yardımcı
-// vardır (vtSureDoldu, vtUlasilamadi); kilitlenme ve serileştirme SQLSTATE'i (40P01, 40001) için yoktur ve burada listelenir. Satır bekliyor kalır,
+// vardır (vtSureDoldu, vtUlasilamadi, vtBaglantiDoldu); kilitlenme ve serileştirme SQLSTATE'i (40P01, 40001) için yoktur ve burada listelenir. Satır bekliyor kalır,
 // sınırsız yeniden denenir. Başka her hata (P0001, sınıf 22 ve 42, TypeError) beklemekle geçmez: HATALI_DENEME denemeden sonra "hatali" olur.
 const GECICI_SQLSTATE: ReadonlySet<string> = new Set(['40001', '40P01']);
 const HATALI_DENEME = 5;
 
 export function geciciHataMi(hata: unknown): boolean {
-  if (vtSureDoldu(hata) || vtUlasilamadi(hata)) return true;
+  if (vtSureDoldu(hata) || vtUlasilamadi(hata) || vtBaglantiDoldu(hata)) return true;
   if (hata instanceof UygulamaHatasi) return hata.durum >= 500;
   const kod = vtHataIzi(hata)?.code;
   return kod !== undefined && GECICI_SQLSTATE.has(kod);
@@ -2257,19 +2335,45 @@ async function istegiKmyeBagla(db: Db, kullanici: Kullanici, kimlik: string, ist
   if (typeof kmNumune !== 'number') return istek;
   const not = alanOku(istek, 'note');
   await numuneKarariVer(db, kullanici, kmNumune, karar, typeof not === 'string' && not.trim() !== '' ? not.trim() : null);
-  await numuneKarariniYansit(db, kullanici.id, kimlik, alanOku(onceki, 'pkgId'), karar, kmNumune);
-  return istek;
+  const uyari = await numuneKarariniYansit(db, kullanici.id, kimlik, alanOku(onceki, 'pkgId'), karar, kmNumune);
+  return uyari === null ? istek : kmUyarisiniYaz(istek, onceki, uyari);
 }
 
 // 2131-3 a: kararı verilen fiziksel numune stokta hatta döner ya da redde geçer; teslimi olmayan numunede stok neden döner, karar durmaz.
 // 2131-2 a: periyodik ret kapısı açıksa (bu numuneden önceki son periyodik karar ret) bu karar karar bekleyen sayımı kapatır. İlk parça
 // numunesinin (kmNumune null) sayımı ilk parça kararınındır. Kapanmış emirde sayım yazılamaz; karar yine yazılır (kayıt noktası).
-async function numuneKarariniYansit(db: Db, kisiId: number, kimlik: string, paketId: unknown, karar: 'onay' | 'ret' | 'sapma', kmNumune: number | null): Promise<void> {
+async function numuneKarariniYansit(db: Db, kisiId: number, kimlik: string, paketId: unknown, karar: 'onay' | 'ret' | 'sapma', kmNumune: number | null): Promise<string | null> {
   await kayitNoktasi(db, () => numuneKarariYansit(db, { kaynakKimligi: numuneTeslimKaynagi(kimlik), karar, kisiId }));
-  if (kmNumune === null || typeof paketId !== 'string' || paketId === '') return;
+  if (kmNumune === null || typeof paketId !== 'string' || paketId === '') return null;
   const emirId = await periyodikRetKapisi(db, paketId, kmNumune);
-  if (emirId === null) return;
-  await kayitNoktasi(db, () => kararliSayimiSonuclandir(db, kisiId, emirId, karar === 'ret' ? 'ret' : 'onay', paketIsEmri(paketId)));
+  if (emirId === null) return null;
+  const isEmriId = paketIsEmri(paketId);
+  const s = await kayitNoktasi(db, async () => {
+    // 4901: ilk parça kapısı da açıksa bekleyen, ilk parça kararınındır. Kapı emir kilidinden sonra okunur: aynı anda verilen ilk parça
+    // kararıyla ikisi de ötekini bekleyip parçayı ortada bırakmaz.
+    const bekleyen = await kararBekleyenAdimlariKilitle(db, emirId, isEmriId);
+    if (karar !== 'ret' && bekleyen.length > 0 && (await acikIlkParcaKapisi(db, paketId, okumaOnbellegiKur())) !== null) return KM_UYARILARI.ilkParcaBekliyor;
+    await kararliSayimiSonuclandir(db, kisiId, emirId, karar === 'ret' ? 'ret' : 'onay', isEmriId);
+    return null;
+  });
+  return s.tamam ? s.deger : null;
+}
+
+// Karar bekleyen adımların kapıları (Kalite Merkezi ilk parça kararı ve bekleyenler listesi). İlk parça kapısı yalnız periyodik ret açıkken
+// okunur; değilse bekleyen zaten ilk parça kararınındır.
+export async function adimKapilari(db: Db, adimlar: readonly { uretimEmriId: number; isEmriId: number | null }[]): Promise<{ periyodikRet: boolean; ilkParca: boolean }[]> {
+  const kimlik = (a: { uretimEmriId: number; isEmriId: number | null }) => (a.isEmriId === null ? emirPaketKimligi(a.uretimEmriId) : isEmriPaketKimligi(a.isEmriId));
+  const paketler = await sorgular.numuneliAdimPaketleri(db, [...new Set(adimlar.map(kimlik))]);
+  const onbellek = okumaOnbellegiKur();
+  const sonuc: { periyodikRet: boolean; ilkParca: boolean }[] = [];
+  for (const a of adimlar) {
+    const retli: string[] = [];
+    for (const p of paketler) if (p.adimPaketi === kimlik(a) && (await periyodikRetKapisi(db, p.paketId, null)) !== null) retli.push(p.paketId);
+    let ilkParca = retli.length === 0;
+    for (const p of retli) ilkParca ||= (await acikIlkParcaKapisi(db, p, onbellek)) !== null;
+    sonuc.push({ periyodikRet: retli.length > 0, ilkParca });
+  }
+  return sonuc;
 }
 
 // Kapı açıksa paketin emri döner. Kalite Merkezi emrin son numunelerini verir (sınırlı); son periyodik karar onların içindedir.
@@ -2348,13 +2452,16 @@ export async function kmKararlariniAynala(db: Db): Promise<void> {
     const isEmriId = paketIsEmri(paketId);
     const emirId = paketEmri(paketId);
     const fai = isEmriId !== null ? adimKararlari.get(isEmriId) : emirId !== null ? emirKararlari.get(emirId) : undefined;
-    const govde = kmKarariniAynala(guncel.govde, {
+    let govde = kmKarariniAynala(guncel.govde, {
       numune: numune === null ? null : { karar: numune.karar, olculen: new Set(numune.olcumler.map((o) => o.balonId)).size },
       ilkParcaKarari: fai === undefined || (fai.karar !== 'onay' && fai.karar !== 'ret') ? null : { karar: fai.karar, zaman: fai.zaman },
     });
     if (govde === null) continue;
     const karar = istekKarari(govde, guncel.govde);
-    if (karar !== null) await numuneKarariniYansit(db, aday.degistirenId, aday.kimlik, paketId, karar, alanOku(guncel.govde, 'ilkParca') === true || typeof kmNumune !== 'number' ? null : kmNumune);
+    if (karar !== null) {
+      const uyari = await numuneKarariniYansit(db, aday.degistirenId, aday.kimlik, paketId, karar, alanOku(guncel.govde, 'ilkParca') === true || typeof kmNumune !== 'number' ? null : kmNumune);
+      if (uyari !== null) govde = kmUyarisiniYaz(govde, guncel.govde, uyari) as typeof govde;
+    }
     await sorgular.belgeYaz(db, 'requests', aday.kimlik, govde, yeniSurum(aday.surum, Date.now()), aday.degistirenId);
     await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, { type: '$db', store: 'requests', id: aday.kimlik });
     if (!acikIstekMi(govde)) {
@@ -2385,22 +2492,34 @@ async function periyodikNumuneKapisi(db: Db, satir: Readonly<Record<string, unkn
   return (await onbellek.oku(`periyodik-ret:${paketId}`, () => periyodikRetKapisi(db, paketId, null))) === null ? 0 : delta;
 }
 
-async function ilkParcaKapisi(db: Db, satir: Readonly<Record<string, unknown>>, onbellek: OkumaOnbellegi): Promise<number> {
-  const paketId = satir['pkgId'];
-  if (typeof paketId !== 'string' || paketId === '' || !ilkParcaSayimiAsildi(satir, ILK_PARCA_ADEDI)) return 0;
+// Paketin ilk parça kapısı ve son kararı; kapısı olmayan pakette null.
+async function paketinIlkParcaKapisi(db: Db, paketId: string, onbellek: OkumaOnbellegi) {
   // Yalnız kayıtlı paket: tablet taslak paketi göstermez (arkon/web/src/data/tmi-plan.ts operatoreAcik), TMI'den taslak kurmak emri okurdu.
   const paket = await onbellek.oku(`belge:pkgs:${paketId}`, () => sorgular.belge(db, 'pkgs', paketId));
   const olculer = ilkParcaOlculeri(paket?.govde, await paketIlkParcaKaynagi(db, onbellek, paketId));
-  if (olculer.length === 0) return 0;
-  const cid = typeof satir['cid'] === 'string' ? satir['cid'] : null;
-  const sayilan = await sorgular.parcaSaglami(db, paketId, cid);
+  if (olculer.length === 0) return null;
   const emirId = await paketinUretimEmri(db, paketId);
   // Emri olmayan paketin sayımı TMI'ye yansımaz ve Kalite Merkezi kararı olamaz: iki kapı da yoktur.
-  if (emirId === null) return 0;
+  if (emirId === null) return null;
   // 744 a: iş emri paketinde karar ve seçim adımındır (rotada "yok" ise kapı yoktur); emir paketinde emrin kararıdır.
   const isEmriId = paketIsEmri(paketId);
-  if (isEmriId !== null && (await adimIlkParcaSecimi(db, onbellek, isEmriId)) === 'yok') return 0;
+  if (isEmriId !== null && (await adimIlkParcaSecimi(db, onbellek, isEmriId)) === 'yok') return null;
   const karar = isEmriId === null ? (await ilkParcaKararlari(db, [emirId])).get(emirId) : (await adimIlkParcaKararlari(db, [isEmriId])).get(isEmriId);
+  return { paket, karar };
+}
+async function acikIlkParcaKapisi(db: Db, paketId: string, onbellek: OkumaOnbellegi) {
+  const kapi = await paketinIlkParcaKapisi(db, paketId, onbellek);
+  return kapi !== null && kapi.karar?.karar !== 'onay' ? kapi : null;
+}
+
+async function ilkParcaKapisi(db: Db, satir: Readonly<Record<string, unknown>>, onbellek: OkumaOnbellegi): Promise<number> {
+  const paketId = satir['pkgId'];
+  if (typeof paketId !== 'string' || paketId === '' || !ilkParcaSayimiAsildi(satir, ILK_PARCA_ADEDI)) return 0;
+  const kapi = await paketinIlkParcaKapisi(db, paketId, onbellek);
+  if (kapi === null) return 0;
+  const { paket, karar } = kapi;
+  const cid = typeof satir['cid'] === 'string' ? satir['cid'] : null;
+  const sayilan = await sorgular.parcaSaglami(db, paketId, cid);
   if (karar?.karar !== 'onay') return kararBekleyenAdet(satir, sayilan);
   const sorulur = ilkParcaYenidenSorulur((await onbellek.oku('belge:kv:policy', () => sorgular.belge(db, 'kv', 'policy')))?.govde);
   if (sorulur && yenidenIlkParcaAcik(paket?.govde, karar) && ilkParcaSayimiAsildi(satir, sayilan - yenidenIlkParcaTabani(paket?.govde))) {
@@ -2482,7 +2601,8 @@ async function cagriIletisiGonder(
   db: Db, kullanici: Kullanici, govde: Record<string, unknown>, sinir: KapsamSiniri | null, kaynak: string, alan: string,
 ): Promise<void> {
   const cagriNo = govde['callId'];
-  const c = cagriIletisi(govde, typeof cagriNo === 'string' ? await sorgular.cagriAsamalari(db, cagriNo) : [], Date.now());
+  const simdi = Date.now();
+  const c = cagriIletisi(govde, typeof cagriNo === 'string' ? await sorgular.cagriAsamalari(db, cagriNo) : [], simdi);
   if ('ret' in c) {
     // Kapanışın notu gönderilemese de çağrı kapanır.
     if (govde['phase'] === 'done') return;
@@ -2496,8 +2616,9 @@ async function cagriIletisiGonder(
   const ustleneneGitti = c.ustlenenler.length > 0 && await bildir(c.ustlenenler) > 0;
   if (!ustleneneGitti && c.bildirilir && await bildir() === 0 && !c.kapandi) throw cakisma(ILETILER.cagriAlicisiYok);
   const { machine = null, mc = null, wc = null } = c.acilis;
+  // Bağlantı gelince giden ileti yazıldığı saatle görünür; ileri saatli cihazın iletisi şimdidir.
   await sorgular.iletiEkle(db, kaynak, {
-    type: 'call-msg', t0: Number(c.cagri.cagriKimligi), k: c.cagri.ekip, machine, mc, wc, by: kullanici.ad, text: c.metin, at: Date.now(),
+    type: 'call-msg', t0: Number(c.cagri.cagriKimligi), k: c.cagri.ekip, machine, mc, wc, by: kullanici.ad, text: c.metin, at: typeof govde['at'] === 'number' ? Math.min(simdi, govde['at']) : simdi,
     alici: ustleneneGitti ? c.ustlenenler.map(String) : [], ...(c.kapandi ? { kapandi: true } : {}),
   });
 }
@@ -3153,6 +3274,7 @@ interface IsEmriAnomalisi {
 
 interface AnomaliHesabi {
   cevap: AnomaliCevabi & { kisiler: AnomaliKisiSatiri[] };
+  // Yalnız günün planındaki işler; gün kaydına yazılır.
   isEmirleri: IsEmriAnomalisi[];
   kisiIstasyonlari: Map<number, number | null>;
   kisiOlcumleri: Map<number, { standartSn: number | null; calisilanSn: number | null }>;
@@ -3188,7 +3310,7 @@ async function anomaliHesapla(
   const kaynakIlgili = (tur: string, id: number): boolean => darMakineler === null || dar === undefined || (tur === 'kisi' ? dar.has(id) : tur === 'makine' && darMakineler.has(id));
   const ilgiliIsler = darMakineler === null ? isEmirleri : isEmirleri.filter((i) => i.kaynak !== null && kaynakIlgili(i.kaynak.tur, i.kaynak.id));
 
-  const canli = new Map((await canliSira(db, ilgiliIsler.map((i) => i.id))).yerlesimler.map((y) => [y.isEmriId, y]));
+  const canli = new Map((await canliSira(db, isEmirleri.map((i) => i.id))).yerlesimler.map((y) => [y.isEmriId, y]));
 
   const araliklar = (tur: 'makine' | 'kisi', id: number): Promise<NetAralik[] | null> => gt.araliklar({ tur, id }, tarih);
   // Etkin süreler bütün işler için tek turda okunur: iş başına okuma istasyon sayısıyla büyüyordu (yük raporu).
@@ -3245,7 +3367,18 @@ async function anomaliHesapla(
     });
   }
   // Gün kaydındaki iş emri bugünkü hesapta yoksa (gün içinde bitti ya da plandan çıktı) kaydedilen beklenen kalır.
-  const kayitli = (await sorgular.anomaliSatirlari(db, tarih, tarih, ['is_emri']))
+  const gunKaydi = await sorgular.anomaliSatirlari(db, tarih, tarih, ['is_emri']);
+  // Günün planındaki bütün iş emirleri, Günlük hedef'in kuralıyla (4978): o gün plan yeri olan ya da gün başı planında veya gün kaydında olan.
+  // Başka güne planlı iş bugün üretilirse bugünün açığını kapatmaz. Gün, gece vardiyası sürdükçe uzar. Kapsamdan ve `dar`dan bağımsızdır, yoksa
+  // başka istasyonda planlı iş kişide plan dışı görünürdü (4962).
+  const planSonu = Math.max(tesisGunBasi(gunEkle(tarih, 1)), Date.parse(gunSonu));
+  const plandakiler = [...new Set([
+    ...(await canliYerlerAraligi(db, new Date(gunBasi), new Date(planSonu))).map((y) => y.isEmriId),
+    ...(await sorgular.gunlukHedefKayitlari(db, tarih)).filter((k) => k.tur === 'planlanan').map((k) => k.isEmriId),
+    ...gunKaydi.map((r) => r.kimlik),
+  ])];
+  const planda = new Set(plandakiler);
+  const kayitli = gunKaydi
     .filter((r) => r.kaynakTur !== null && r.kaynakId !== null && r.istasyonId !== null && istasyonById.has(r.istasyonId) && kaynakIlgili(r.kaynakTur, r.kaynakId));
   const kayitliById = new Map(kayitli.map((r) => [r.kimlik, r]));
   const birlesik = isEmriBeklenenBirlestir(new Map(hesaplanan.map((h) => [h.isEmriId, h.beklenen])), new Map(kayitli.map((r) => [r.kimlik, r.beklenen])));
@@ -3291,23 +3424,26 @@ async function anomaliHesapla(
   const makineHamlari = new Map([...makineIsleri].map(([id, isler]) => [id, toplamlar(isler)]));
   const kisiHamlari = new Map([...kisiIsleri].map(([id, isler]) => [id, toplamlar(isler)]));
   const makineUretimi = dar === undefined ? await aralikAdetleri(db, 'makine', [...makineHamlari.keys()], gunBasiMetni, gunSonu) : new Map<number, { saglam: number; hurda: number }>();
+  const makinePlanli = dar === undefined ? await aralikAdetleri(db, 'makine', [...makineHamlari.keys()], gunBasiMetni, gunSonu, plandakiler) : new Map<number, { saglam: number }>();
   const makineler: AnomaliMakineSatiri[] = [...(dar === undefined ? makineHamlari : [])].flatMap(([makineId, ham]) => {
     const makine = makineById.get(makineId);
     const istasyonId = makineIstasyonu(makineId);
     if (istasyonId === null) return [];
+    const { uretilen, planDisi } = planliUretim(makineUretimi.get(makineId)?.saglam ?? 0, makinePlanli.get(makineId)?.saglam ?? 0);
     const k = kaynakKarsilastir({
-      beklenen: ham.beklenen, uretilen: makineUretimi.get(makineId)?.saglam ?? 0,
+      beklenen: ham.beklenen, uretilen,
       izinli: makineIzinliMi(makinedekiler.get(makineId) ?? [], izinli), toleransYuzde: esikler.adetToleransYuzde,
     });
     return [{
       makineId, kod: makine?.kod ?? `#${makineId}`, ad: makine?.ad ?? '', istasyonId, beklenen: yuvarlaVeyaBos(k.beklenen), uretilen: k.uretilen,
-      hurda: makineUretimi.get(makineId)?.hurda ?? 0, fark: yuvarlaVeyaBos(k.fark), durum: k.durum,
+      hurda: makineUretimi.get(makineId)?.hurda ?? 0, planDisi, fark: yuvarlaVeyaBos(k.fark), durum: k.durum,
     }];
   }).sort((a, b) => a.kod.localeCompare(b.kod));
 
   const kisiKimlikleri = new Set([...kisiHamlari.keys(), ...kisininMakineleri.keys()]);
   const adlar = dar === undefined ? await kisiAdlari(db, [...kisiKimlikleri]) : new Map<number, string>();
   const kisiUretimi = await aralikAdetleri(db, 'kisi', [...kisiKimlikleri], gunBasiMetni, gunSonu);
+  const kisiPlanli = await aralikAdetleri(db, 'kisi', [...kisiKimlikleri], gunBasiMetni, gunSonu, plandakiler);
   const standart = dar === undefined ? await standartSureler(db, [...kisiKimlikleri], gunBasiMetni, gunSonu) : new Map<number, { standartSaniye: number }>();
   const katilim = dar === undefined ? await katilimSureleri(db, [...kisiKimlikleri], gunBasiMetni, gunSonu) : new Map<number, number>();
   const kisiOlcumleri = new Map([...kisiKimlikleri].map((k) => [k, {
@@ -3329,11 +3465,11 @@ async function anomaliHesapla(
       makineSirasi.map((m) => ({ beklenen: makineHamlari.get(m.makineId)?.beklenen ?? null, yuzde: m.yuzde, makineToplamYuzde: makineYuzdesi.get(m.makineId) ?? 0 })),
       kendi ? [kendi.beklenen] : [],
     );
-    const uretilen = kisiUretimi.get(kisiId)?.saglam ?? 0;
+    const { uretilen, planDisi } = planliUretim(kisiUretimi.get(kisiId)?.saglam ?? 0, kisiPlanli.get(kisiId)?.saglam ?? 0);
     const k = kaynakKarsilastir({ beklenen, uretilen, izinli: izinli.has(kisiId), toleransYuzde: esikler.adetToleransYuzde });
     const olcum = kisiOlcumleri.get(kisiId);
     return {
-      kisiId, ad: adlar.get(kisiId) ?? `Kişi ${kisiId}`, beklenen: yuvarlaVeyaBos(k.beklenen), uretilen: k.uretilen, hurda: kisiUretimi.get(kisiId)?.hurda ?? 0,
+      kisiId, ad: adlar.get(kisiId) ?? `Kişi ${kisiId}`, beklenen: yuvarlaVeyaBos(k.beklenen), uretilen: k.uretilen, hurda: kisiUretimi.get(kisiId)?.hurda ?? 0, planDisi,
       fark: yuvarlaVeyaBos(k.fark), durum: k.durum, performans: yuvarlaVeyaBos(performansOrani(olcum?.standartSn ?? null, olcum?.calisilanSn ?? null)),
       emekVerimi: yuvarlaVeyaBos(emek.get(kisiId)?.oran ?? null),
     };
@@ -3357,7 +3493,7 @@ async function anomaliHesapla(
     // AR-AN-10: üretilen plandaki iş emirlerinin (izinli kaynaktakiler dahil) sayımıdır; geri kalan sayım plan dışıdır.
     const istasyonToplami = istasyonUretimi.get(istasyonId)?.saglam ?? 0;
     istasyonToplamlari.set(istasyonId, istasyonToplami);
-    const { uretilen, planDisi } = planliUretim(istasyonToplami, (istasyonIsleri.get(istasyonId) ?? []).reduce((t, s) => t + (islenenIsEmirleri.get(s.isEmriId)?.saglam ?? 0), 0));
+    const { uretilen, planDisi } = planliUretim(istasyonToplami, (istasyonIsleri.get(istasyonId) ?? []).filter((s) => planda.has(s.isEmriId)).reduce((t, s) => t + (islenenIsEmirleri.get(s.isEmriId)?.saglam ?? 0), 0));
     // AR-AN-1: son girişten (yoksa gün başından) beri yalnız planlı pencerelerin net aktif dakikası; kaynaklardan birinin vardiyası bilinmiyorsa süre bilinmez.
     const planli = katkilar.map((x) => x.planli);
     const sonGirisMetni = sonGirisMetinleri.get(istasyonId);
@@ -3389,7 +3525,7 @@ async function anomaliHesapla(
       },
       istasyonlar: istasyonlarSatiri, makineler, kisiler, atlanan,
     },
-    isEmirleri: tumIsler,
+    isEmirleri: tumIsler.filter((s) => planda.has(s.isEmriId)),
     kisiIstasyonlari: new Map([...kisiKimlikleri].map((k) => [k, kisiKaynakIstasyonu.get(k) ?? kisiIstasyonu.get(k) ?? null])),
     kisiOlcumleri,
     istasyonIsaretleri,
@@ -3702,7 +3838,9 @@ export async function operatorOzeti(
     gunler.push({ tarih: t, saglam: g?.saglam ?? null, hurda: g?.hurda ?? null, ...plan });
   }
   const yediGun = tarihEkle(bugun, -6);
-  const basari = donemBasarisi(gunler.filter((g) => g.tarih >= baslangic));
+  // Bugünün beklenen adedi plandan geldiği için üretileni de plandaki işlerdendir (4962); geçmiş günün beklenen adedi zaten çalıştığı işlerdendir.
+  const basari = donemBasarisi(gunler.filter((g) => g.tarih >= baslangic)
+    .map((g) => (g.tarih === bugun && g.saglam !== null && kendi ? { ...g, saglam: kendi.uretilen } : g)));
 
   const standart = (await standartSureler(db, [kisiId], bas, bit)).get(kisiId);
   const isler = (await kisininIsEmirleri(db, kisiId, bas, bit)).map((i) => ({

@@ -5,10 +5,9 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // sekmesini çizmez (553 1 a). Parça yazarları (R1-R3) kendi describe bloğunu ekler.
 // Bölümler parçalarca doldurulur: iskelet testi yer tutucu metnine değil, bölgeye ve parçanın işaretine bakar.
 const BOLUMLER = [{ sekme: 'Ürün ve rotalar', parca: 'R1' }, { sekme: 'Süreler', parca: 'R2' }] as const;
-// 4101-2: menüden kalkan bölümler. İşlevi taşınmayanlar adresle açılır; Operasyonlar, Kapanış onayları, Planlanabilirlik ve Ayarlar
-// içeriklerinin yerine yönlenir.
+// 4101-2: menüden kalkan bölümler. İşlevi taşınmayan adresle açılır; ötekiler içeriklerinin yerine yönlenir.
 const GIZLI = [
-  { yol: 'stock', sekme: 'Stok', parca: 'R3' }, { yol: 'items', sekme: 'Malzemeler', parca: 'R2' }, { yol: 'res', sekme: 'Kaynaklar', parca: 'R2' },
+  { yol: 'stock', sekme: 'Stok', parca: 'R3' },
 ] as const;
 const KALKAN = ['Üretim emirleri', 'Stok', 'Operasyonlar', 'Malzemeler', 'Kaynaklar', 'Planlanabilirlik', 'Kapanış onayları', 'Ayarlar'];
 
@@ -165,7 +164,7 @@ test.describe('R2 kaynaklar', () => {
   // Açılış yazmaz: rota yazabilen yöneticide yalnız kart taslaklarının açılışı gider (iskeletin işi).
   const yazmalar = (y: readonly string[]) => y.filter((x) => x !== 'POST /api/rota/karttan-taslaklar');
 
-  test('Süreler, Malzemeler ve Kaynaklar açılır; Kaynaklar alt sekmeleri gezilir; yatay taşma ve yazma yok', async ({ page, ag, ac }) => {
+  test('Süreler açılır; Malzemeler ve Kaynaklar asıl sayfalarına yönlenir; yatay taşma ve yazma yok', async ({ page, ag, ac }) => {
     await ac('/recete-rota/sureler');
     const sureler = page.getByRole('region', { name: 'Süreler' });
     await expect(sureler.locator('[data-parca="R2"]')).toBeVisible({ timeout: 15_000 });
@@ -173,41 +172,14 @@ test.describe('R2 kaynaklar', () => {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
     await ac('/recete-rota/items');
-    const malzemeler = page.getByRole('region', { name: 'Malzemeler' });
-    await expect(malzemeler.getByRole('searchbox', { name: 'Malzeme ara' })).toBeVisible({ timeout: 15_000 });
-    await expect(malzemeler.getByRole('group', { name: 'Tür' })).toBeVisible();
-    await expect(malzemeler.getByRole('region', { name: 'Statüler' })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/malzemeler$/);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
     await ac('/recete-rota/res');
-    const kaynaklar = page.getByRole('region', { name: 'Kaynaklar' });
-    const alt = kaynaklar.getByRole('tablist', { name: 'Kaynak türü' });
-    await expect(alt.getByRole('tab')).toHaveCount(6, { timeout: 15_000 });
-    for (const ad of ['Genel bakış', 'Vardiyalar', 'İş merkezleri ve istasyonlar', /^Makineler/, /^Personel/, 'Fason ve aparat']) {
-      await alt.getByRole('tab', { name: ad }).click();
-      await expect(alt.getByRole('tab', { name: ad, selected: true })).toBeVisible();
-      await expect(kaynaklar.locator('.tc-rr2-govde')).toBeVisible();
-      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    }
-    expect(yazmalar(ag.yazmalar)).toEqual([]);
-    expect(ag.hatalar).toEqual([]);
-  });
-
-  // 1927 a: kaynaklar burada yalnız okunur; ekleme penceresi yoktur, düzenleme sahibinin sayfasını açar.
-  test('Kaynaklar salt okunur: ekleme düğmesi yok; "İstasyonlar\'da düzenle" İstasyonlar\'ı, vardiya düzenleme Vardiya sayfasını açar', async ({ page, ag, ac }) => {
-    await ac('/recete-rota/res');
-    const kaynaklar = page.getByRole('region', { name: 'Kaynaklar' });
-    const alt = kaynaklar.getByRole('tablist', { name: 'Kaynak türü' });
-    await alt.getByRole('tab', { name: 'İş merkezleri ve istasyonlar' }).click({ timeout: 15_000 });
-    await expect(kaynaklar.getByRole('button', { name: "İstasyonlar'da düzenle" }).first()).toBeVisible();
-    await expect(kaynaklar.getByRole('button', { name: 'İş merkezi', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await kaynaklar.getByRole('button', { name: "İstasyonlar'da düzenle" }).first().click();
-    await expect(page).toHaveURL(/\/istasyonlar\/is-merkezleri$/);
-    await ac('/recete-rota/res');
-    await alt.getByRole('tab', { name: 'Vardiyalar' }).click({ timeout: 15_000 });
-    await kaynaklar.getByRole('button', { name: 'Bu düzeni diğerlerine kopyala' }).first().click();
-    await expect(page).toHaveURL(/\/vardiya$/);
+    await expect(page).toHaveURL(/\/istasyonlar$/);
+    await page.getByText('Planlayıcı bir operasyonu nasıl yerleştirir').click();
+    await expect(page.getByText('İşi en erken bitirecek makineyi seçer.', { exact: false })).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(yazmalar(ag.yazmalar)).toEqual([]);
     expect(ag.hatalar).toEqual([]);
   });
@@ -216,16 +188,16 @@ test.describe('R2 kaynaklar', () => {
 // 3273 a (D): boş rotada hazır şablon seçici ve Rota şablonları sayfası. Yazan rol (planlama) seçiciyi ve düzenlemeyi görür;
 // rota yazamayan rol (müdür) sayfayı salt okur, boş rotada seçici görmez. Pencere vazgeçilerek kapanır: yazma gitmez.
 const bosRotaAc = async (page: Page): Promise<boolean> => {
-  // 4358: ürün seçici aranabilir listedir (AramaliSecim); seçenekler sırayla açılıp seçilir.
+  // 4878: son kullanılanlar üste geçtiği için sıra değişir; seçenekler sırayla değil koduyla seçilir.
   const sec = page.getByRole('button', { name: 'Şemadaki ürün' });
   await sec.waitFor({ timeout: 15_000 });
   const secenekler = page.getByRole('listbox', { name: 'Şemadaki ürün' }).getByRole('option');
   await sec.click();
-  const adet = await secenekler.count();
+  const kodlar = await secenekler.locator('b').allInnerTexts();
   await page.keyboard.press('Escape');
-  for (let i = 0; i < adet; i += 1) {
+  for (const kod of kodlar) {
     await sec.click();
-    await secenekler.nth(i).click();
+    await secenekler.filter({ has: page.getByText(kod, { exact: true }) }).click();
     if (await page.getByRole('region', { name: 'Rotaya başla' }).isVisible().catch(() => false)) return true;
     if (await page.getByText('Rota yok.', { exact: true }).first().isVisible().catch(() => false)) return true;
   }

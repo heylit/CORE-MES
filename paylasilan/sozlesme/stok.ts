@@ -28,7 +28,10 @@ export const ELLE_KONUM_TURLERI = ['kabul', 'depo_zemini', 'fason', 'ara_alan', 
 // Elle mal kabulün türleri (form ve taslak). Başlangıç stoğu (3129) yalnız toplu yüklemeyle açılır; belge ve liste türleri geniş listedir.
 export const MAL_KABUL_TURLERI = ['satin_alma', 'iade', 'diger'] as const;
 export const MAL_KABUL_BELGE_TURLERI = [...MAL_KABUL_TURLERI, 'baslangic'] as const;
-export const CIKIS_NEDENLERI = ['uretime_sarf', 'sevk', 'fire', 'numune', 'diger', 'tedarikci_iade'] as const;
+// 4892: müşteri iadesinin nedeni. Yanlış ya da fazla gönderim dışındakilerde uygunsuzluk kaydı kabulle birlikte açılır.
+export const IADE_NEDENLERI = ['hatali', 'nakliye_hasari', 'yanlis_fazla', 'diger'] as const;
+export type IadeNedeni = (typeof IADE_NEDENLERI)[number];
+export const CIKIS_NEDENLERI = ['uretime_sarf', 'sevk', 'fire', 'numune', 'diger', 'tedarikci_iade', 'musteriye_iade'] as const;
 // 1253 a: tedarikçiye iade yalnız giriş kontrolünde kalitenin red kararıyla yazılır; elle çıkışta seçilmez.
 export const ELLE_CIKIS_NEDENLERI = ['uretime_sarf', 'sevk', 'fire', 'numune', 'diger'] as const;
 export const AMBALAJ_TURLERI = ['kasa', 'koli', 'palet', 'bidon', 'makara'] as const;
@@ -674,6 +677,10 @@ const malKabulSatirGirdisi = z.object({
   sevkKalemiId: kimlik.optional(),
   // 2099-3 b: lotun son kullanma tarihi; kart SKT takipliyse zorunludur, lot başına tek tarih.
   sonKullanma: tarihSemasi.optional(),
+  // 4892: yalnız müşteri iadesinde ve orada zorunlu. sevkHareketId: parçanın geldiği sevk çıkışı (`GET /stok/iade-sevkleri`); null: sevk bulunamadı,
+  // açıklama ister. "Diğer" nedeni de açıklama ister.
+  // sikayetKimligi: müşterinin parçadan önce açılmış şikâyeti (`GET /stok/iade-sikayetleri`); verilirse yeni uygunsuzluk açılmaz.
+  iade: z.object({ neden: z.enum(IADE_NEDENLERI), sevkHareketId: buyukKimlik.nullable(), aciklama: bosOlabilir(500), sikayetKimligi: z.string().trim().min(1).max(200).nullable().optional() }).strict().optional(),
 });
 export type MalKabulSatirGirdisi = z.input<typeof malKabulSatirGirdisi>;
 // Mal kabulün fason kutusundaki açık fason işleri (kart #1289): rotaya göre dönecek kart; statülüyse yarı parça adımın statüsüne geçer.
@@ -749,6 +756,8 @@ export const malKabulGovdesi = z.object({
   // 3142: irsaliyenin üstündeki tarih; mal kabul zamanından ayrıdır, boş olabilir.
   irsaliyeTarihi: tarihSemasi.nullable().optional(),
   satirlar: z.array(malKabulSatirGirdisi).min(1, 'En az bir satır girin.').max(50),
+  // 4892: iadeyi gönderen müşteri; yalnız müşteri iadesinde ve orada zorunlu.
+  musteriFirmaId: kimlik.optional(),
   // Fason konumunda giden yetmezse onayla eksiye düşülür (çıkıştaki gibi).
   eksiOnay: z.boolean().optional(),
   // 3091 a: form taslaktan devam ettiyse ya da taslağı kendisi yazdıysa kişinin taslağı aynı işlemde silinir.
@@ -770,6 +779,8 @@ export const depoSevkSatiri = z.object({
   tetiklendi: zamanSemasi, erken: z.boolean(),
   // Sipariş satırı (alım) ya da fason işi: mal kabul satırını önceden doldurmak için.
   siparisSatirId: z.number().int().nullable(),
+  // Miktarın birimi (kart birimi); kartı ya da birimi yoksa null. 4935: çıkışta yazılan miktarın kuralı buna bağlıdır.
+  birim: z.string().nullable().optional(),
   // 4708: gidişi zaten yazılmış fason kalemi (çıkışı geri alınmış); adedi kayıttadır, çıkışta değişmez.
   adetSabit: z.boolean().optional(),
 });
@@ -777,8 +788,12 @@ export type DepoSevkSatiri = z.output<typeof depoSevkSatiri>;
 export const depoSevkCevabi = z.object({ satirlar: z.array(depoSevkSatiri) });
 export type DepoSevkCevabi = z.output<typeof depoSevkCevabi>;
 // 4699, 4708, 4746: fason gidişinde ve ürün çıkışında çıkacak adet (gidecekten az olabilir, kalan sonraki çıkıştır); verilmezse o an
-// gidecek adet yazılır. Öteki kalemler bölünmez; farklı adet reddedilir. fazlaOnayi: çıkan adet satış siparişini aşıyorsa görülen fazla (4819).
-export const depoCikisGovdesi = z.object({ adet: z.number().int().positive().optional(), fazlaOnayi: fazlaSevkOnayi }).strict().optional();
+// gidecek adet yazılır. 4935: stoktan giden sipariş kaleminde de az yazılabilir; birimi adet değilse en çok üç ondalıkla (stoğun duyarlığı).
+// Öteki kalemler bölünmez; farklı adet reddedilir. fazlaOnayi: çıkan adet satış siparişini aşıyorsa görülen fazla (4819).
+export const depoCikisGovdesi = z.object({
+  adet: z.number().positive().max(99_999_999_999).refine((x) => Math.abs(x * 1000 - Math.round(x * 1000)) < 1e-4 && Math.round(x * 1000) > 0, 'Miktar en çok üç ondalık olabilir.').optional(),
+  fazlaOnayi: fazlaSevkOnayi,
+}).strict().optional();
 export type DepoCikisGovdesi = z.input<typeof depoCikisGovdesi>;
 // Erken çıkışta (945 a) stok yetmezse çıkış durmaz: eldeki kadar çıkar, eksik uyarıyla döner. Erken olmayanda eksik reddedilir.
 export const depoCikisCevabi = z.object({ kalemId: z.number().int(), hareketIdler: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
@@ -786,11 +801,39 @@ export type DepoCikisCevabi = z.output<typeof depoCikisCevabi>;
 // Düzeltmede sıfır miktar o kalemin gelmediğidir; satırsız ya da hepsi sıfır düzeltme belgeyi tamamen iptal eder.
 export const malKabulDuzeltGovdesi = z.object({
   satirlar: z.array(malKabulSatirGirdisi.extend({ miktar: sifirOlabilirMiktar })).max(50),
+  // 4892: verilmezse düzeltilen belgenin müşterisi kalır; müşterisi yazılmamış eski iadede zorunludur.
+  musteriFirmaId: kimlik.optional(),
   eksiOnay: z.boolean().optional(),
   asimOnayi: asimOnaylari,
 });
 export type MalKabulDuzeltGovdesi = z.input<typeof malKabulDuzeltGovdesi>;
 
+// 4892: müşteri iadesinin geldiği sevk çıkışı. Lot başına tek harekettir; iki lottan çıkan sevk iki satırdır. iadeEdilen: geri alınmamış
+// önceki iadeler, kalan: en çok iade alınabilecek miktar. musteriBelli false: sevk kişi eliyle yazılmış, müşterisi kayıtta yok.
+export const iadeSevki = z.object({
+  hareketId: z.number().int(), zaman: zamanSemasi, miktar: ondalikMetinSemasi, iadeEdilen: ondalikMetinSemasi, kalan: ondalikMetinSemasi,
+  partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(), parcaRevizyonu: z.string().nullable(), sonKullanma: z.string().nullable(),
+  uretimEmriId: z.number().int().nullable(), emirNo: z.string().nullable(), siparisNo: z.string().nullable(), irsaliyeNo: z.string().nullable(), musteriBelli: z.boolean(),
+});
+export type IadeSevki = z.output<typeof iadeSevki>;
+// duzeltilenId: düzeltilen iade belgesi; kendi miktarı kalandan düşülmez. sinirda: daha eski sevkler listeye sığmadı.
+export const iadeSevkleriSorgusu = z.object({ malzemeId: kimlik, firmaId: kimlik, duzeltilenId: kimlik.optional() });
+export const iadeSevkleriCevabi = z.object({ satirlar: z.array(iadeSevki), sinirda: z.boolean() });
+export type IadeSevkleriCevabi = z.output<typeof iadeSevkleriCevabi>;
+// 4892: müşterinin açık şikâyeti (Kalite Merkezi uygunsuzluğu). musteriBelli false: kayıtta müşteri yazmaz, kişi tanımından tanır.
+export const iadeSikayeti = z.object({
+  kimlik: z.string(), no: z.string(), tarih: z.string().nullable(), parcaNo: z.string().nullable(), miktar: z.number().nullable(), tanim: z.string(), musteriBelli: z.boolean(),
+});
+export type IadeSikayeti = z.output<typeof iadeSikayeti>;
+export const iadeSikayetleriSorgusu = iadeSevkleriSorgusu;
+export const iadeSikayetleriCevabi = z.object({ satirlar: z.array(iadeSikayeti) });
+export type IadeSikayetleriCevabi = z.output<typeof iadeSikayetleriCevabi>;
+export const iadeBilgisi = z.object({
+  neden: z.enum(IADE_NEDENLERI), aciklama: z.string().nullable(), sevk: iadeSevki.nullable(),
+  // Seçilmiş şikâyet; kabulün kendi açtığı uygunsuzluk burada yazmaz.
+  sikayet: z.object({ kimlik: z.string(), no: z.string() }).nullable().optional(),
+});
+export type IadeBilgisi = z.output<typeof iadeBilgisi>;
 export const malKabulOzeti = z.object({
   id: z.number().int(),
   no: z.string(),
@@ -805,6 +848,8 @@ export const malKabulOzeti = z.object({
   duzeltenId: z.number().int().nullable(),
   // 3129: belgedeki ayrı malzeme sayısı (başlangıç stoğu listesi). Başka modülün fikstürleri alanı bilmez.
   malzemeSayisi: z.number().int().optional(),
+  // 4892: iadeyi gönderen müşteri; öteki türlerde ve önceki iadelerde null. Yalnız belge ayrıntısı ve yazma cevabı doldurur.
+  musteri: z.object({ id: z.number().int(), ad: z.string() }).nullable().optional(),
 });
 export type MalKabulOzeti = z.output<typeof malKabulOzeti>;
 export const malKabulSatiri = z.object({
@@ -828,6 +873,8 @@ export const malKabulSatiri = z.object({
   gkk: z.boolean(),
   // 4682 b: onaydan sonra konacağı raf (yalnız GKK satırında seçilebilir).
   hedefKonum: z.object({ konumId: z.number().int(), kod: z.string() }).nullable(),
+  // 4892: yalnız müşteri iadesinde dolu; önceki iade belgelerinde null.
+  iade: iadeBilgisi.nullable().optional(),
 });
 // Başlangıç stoğu belgesinde dosya adı ve tabloda yapılan düzeltmeler (3129); öbür türlerde null.
 export const malKabulAyrintiCevabi = z.object({ belge: malKabulOzeti, satirlar: z.array(malKabulSatiri), baslangic: z.lazy(() => baslangicBilgisi).nullable().optional() });
@@ -1039,7 +1086,7 @@ export const malKabulCevabi = z.object({
   belge: malKabulOzeti, hareketIdler: z.array(z.number().int()), rezerveFisi: rezerveFisiOzeti.nullable().optional(), uyarilar: z.array(z.string()).optional(),
 });
 export type MalKabulCevabi = z.output<typeof malKabulCevabi>;
-// farkSayisi: stoğa yazılan fark; onayaGiden: deponun eşiğini aştığı için onay bekleyen fark (1279 a).
+// farkSayisi: stoğa yazılan fark; onayaGiden: onay bekleyen fark (deponun eşiğini aşan, 1279 a; dört göz açıkken onay yetkilisinin kendi sayımı, 4815).
 export const sayimCevabi = z.object({ hareketIdler: z.array(z.number().int()), farkSayisi: z.number().int(), onayaGiden: z.number().int() });
 export type SayimCevabi = z.output<typeof sayimCevabi>;
 export const SAYIM_FARKI_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi'] as const;
@@ -1059,6 +1106,8 @@ export const sayimFarki = z.object({
   dortGozsuz: z.boolean(),
   // Bekleyen farkın lotu açık bir üretim emrininse emrin numarası; emirsiz lotta, kapalı emirde ve karara bağlananda null.
   acikEmirNo: z.string().nullable(),
+  // 5003: malzeme aynı gözde işlem görmüş ya da kalitesi serbest olmayan durumda da duruyor (yalnız bekleyen farkta); fazla onaylanmaz.
+  baskaDurumda: z.boolean(),
 });
 export type SayimFarki = z.output<typeof sayimFarki>;
 export const sayimFarklariCevabi = z.object({
@@ -1317,9 +1366,15 @@ export const refakatIziCevabi = z.object({
 export type RefakatIziCevabi = z.output<typeof refakatIziCevabi>;
 // Lot izi (Dal 9): partinin hareketleri, emirleri ve sevk işleri; lotun kartları (lotu taşıyan, üreten, kol ve birleşen kartlar),
 // bu kartlarla sayılan üretim partileri ve eldekileri, bu partilerden yapılmış sevk çıkışları.
+export const iadeLotu = z.object({
+  partiId: z.number().int(), lotNo: z.string().nullable(), malKabulId: z.number().int(), malKabulNo: z.string(), zaman: zamanSemasi, miktar: ondalikMetinSemasi,
+});
+export type IadeLotu = z.output<typeof iadeLotu>;
 export const partiIziCevabi = z.object({
   parti, hareketler: z.array(hareket), emirler: z.array(z.number().int()), sevkler: z.array(partiSevki),
   kartlar: z.array(refakatPartisi), ciktilar: z.array(refakatCiktisi), sevkCikislari: z.array(refakatSevki),
+  // 4892: lot müşteri iadesiyle açıldıysa geldiği sevkin lotu; bu lottan sevk edilip geri dönen lotlar.
+  iadeninLotu: iadeLotu.nullable().optional(), iadeler: z.array(iadeLotu).optional(),
 });
 export type PartiIziCevabi = z.output<typeof partiIziCevabi>;
 // Lot iki yoldan gelir (Soru 116 b): okutulan lot etiketi (`LOT:<lot no>`) ya da lot okutularak eklenmiş depo sepeti satırı. Kart
@@ -1987,6 +2042,8 @@ export const isMalzemeleriCevabi = z.object({
     uretimEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adimAd: z.string(), calisiyor: z.boolean(), kalanAdet: z.number().int(),
     // 4843: emrin ürününün adı; bilinmiyorsa gelmez.
     urunAd: z.string().optional(),
+    // 4876: emrin sıradaki adımı mı; başlatma denetimi eksiği yalnız bu adımda arar. Değilse alan gelmez.
+    siradaki: z.literal(true).optional(),
     malzemeler: z.array(z.object({
       malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
       // Miktarların birimi (kartın birimi); bilinmiyorsa null.
@@ -1995,6 +2052,8 @@ export const isMalzemeleriCevabi = z.object({
       birAdet: ondalikMetinSemasi, gereken: ondalikMetinSemasi, istasyonda: ondalikMetinSemasi, eksik: z.boolean(),
       // Gerekenin emre elle verilenden (üretime sarf) karşılanan payı; istasyon bakiyesinde değildir. Yoksa alan gelmez.
       emreVerilen: ondalikMetinSemasi.optional(),
+      // Bu emir için bu istasyona yolda, alınmamış miktar; istek onu düşer (4868). Yoksa alan gelmez.
+      yolda: ondalikMetinSemasi.optional(),
       yerler: uretimHazirligiCevabi.shape.eksikler.element.shape.yerler,
       istek: uretimHazirligiCevabi.shape.eksikler.element.shape.istek,
       // Önceki adımın parçası: depodan istenmez, yalnız bulunduğu istasyondan alınır.
@@ -2591,7 +2650,8 @@ export const gozOzetleriCevabi = z.object({
   gozler: z.array(z.object({
     gozId: z.number().int(), konumId: z.number().int(),
     malzemeler: z.array(z.object({
-      malzemeId: z.number().int(), ad: z.string().nullable(), birim: z.string().nullable(), miktar: ondalikMetinSemasi, ambalaj: z.enum(AMBALAJ_TURLERI).nullable(),
+      malzemeId: z.number().int(), stokKodu: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable(), miktar: ondalikMetinSemasi,
+      ambalaj: z.enum(AMBALAJ_TURLERI).nullable(),
     })),
   })),
 });

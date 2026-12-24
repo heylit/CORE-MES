@@ -12,7 +12,7 @@ import {
   aktarimKodlari, eksikMiktar, miktarDegistir, okutmaUygula, okutulmayanlar, SAYIM_BASI, sayimGovdesi,
   type OkutmaSonucu, type SayimDurumu, type SonucTonu,
 } from './okutarak-sayim.ts';
-import { useSayimOnaylayani } from './SayimOnaylari.tsx';
+import { useOnayaGidenFark, useSayimOnaylayani } from './SayimOnaylari.tsx';
 import { okutmaSesi } from './okutma-sesi.ts';
 import './stok.css';
 
@@ -22,13 +22,14 @@ const SONUC_SINIFI: Record<SonucTonu, string> = { tamam: 'tc-stok-is-tamam', uya
 const SONUC_SIMGESI = { tamam: 'check', uyari: 'alert', hata: 'x' } as const;
 
 // Okutarak sayım (1905): göz, sonra o gözün etiketleri; okuyucunun hafızasından aktarılan okutmalar da aynı yoldan geçer.
-// Kayıt göz başına mevcut kör sayım ucudur (POST /stok/sayim); eşiği aşan fark Sayım onaylarına düşer.
+// Kayıt göz başına mevcut kör sayım ucudur (POST /stok/sayim); onaya giden fark Sayım onaylarına düşer.
 // Komut barkodları (1909): Kaydet, Geri al; Artı, Eksi ve Miktar son okutulan satıra yazılır; onay penceresinde Evet ve Vazgeç.
 // `gomulu` (1912, Okut panelinin Say modu): sayfa başlığı yerine düğme satırı; bu ekranın bilmediği komut `ustKomut`a gider.
 interface SonSatir { konumId: number; malzemeId: number; partiId: number | null | undefined }
 export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; ustKomut?: KomutIsleyici } = {}) {
   const sayabilir = useIslem('stok.sayim');
   const onaylayan = useSayimOnaylayani(sayabilir);
+  const onayaGidenFark = useOnayaGidenFark(sayabilir);
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [durum, setDurumu] = useState<SayimDurumu>(SAYIM_BASI);
@@ -108,7 +109,7 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
         kalan.shift();
       }
       bildir('tamam', `Sayım kaydedildi: ${durum.gozler.length} göz.`);
-      if (onayaGiden > 0) bildir('bilgi', `${onayaGiden} fark eşiği aştı; ${onaylayan} onaylayınca stoğa yazılır.`);
+      if (onayaGiden > 0) bildir('bilgi', `${onayaGiden} fark onaya gitti; ${onaylayan} onaylayınca stoğa yazılır.`);
       vazgec();
     } catch (hata) {
       // Kaydedilen gözler listeden çıkar; hata veren göz ve sonrası yeniden gönderilebilir.
@@ -228,7 +229,7 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
         <CokSatir etiket="Aktarılan kodlar" rows={8} spellCheck={false} value={aktarim ?? ''} onChange={(o) => setAktarim(o.target.value)} data-ilk-odak />
       </Pencere>
       <OnayPenceresi acik={kayitOnayi} baslik="Okutulmayan satırlar" onayMetni="Kaydet" onayla={() => void kaydet()} vazgec={() => setKayitOnayi(false)}>
-        <p>Sayılan gözlerde sistemde olup okutulmayan {okutulmayan} satır var. Kaydedince bunlar 0 sayılır; eşiği aşan fark onaya gider.</p>
+        <p>Sayılan gözlerde sistemde olup okutulmayan {okutulmayan} satır var. Kaydedince bunlar 0 sayılır; {onayaGidenFark} onaya gider.</p>
         <p className="tc-stok-not">Komut kartından Evet ya da Vazgeç de okutulabilir.</p>
       </OnayPenceresi>
     </section>

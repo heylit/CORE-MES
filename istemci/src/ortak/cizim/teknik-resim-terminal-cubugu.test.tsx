@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BildirimSaglayici } from '../arayuz/index.ts';
-import { TeknikResim, type TeknikResimKontrolu } from './TeknikResim.tsx';
+import { TeknikResim, type NotTaslagi, type TeknikResimKontrolu } from './TeknikResim.tsx';
 
 // 4478: Üretim Terminali'nin (besliCubuk) yan araç çubuğunda yalnız Ölçümler, Yakınlaştır, Uzaklaştır, Sığdır ve Odak modu durur; "Diğer"
 // menüsü ve Dokümanlar yoktur. Öteki ekranların çubuğu değişmez (Dokümanlar durur).
@@ -34,5 +34,29 @@ describe('terminal teknik resim çubuğu (4478)', () => {
     render(<BildirimSaglayici><TeknikResim kontrol={kontrol} /></BildirimSaglayici>);
     expect(screen.getByRole('button', { name: 'Dokümanlar' })).toBeTruthy();
     expect(adlar()).not.toContain('Diğer araçlar');
+  });
+});
+
+describe('yarım not (4870 C5, C21)', () => {
+  it('görüntüleyici yeniden kurulunca not durur; başka işe ya da kişiye geçince o anahtarın notu gelir', () => {
+    const notlar = new Map<string, NotTaslagi | null>();
+    const ciz = (anahtar: string) => (
+      <BildirimSaglayici><TeknikResim besliCubuk kontrol={{ ...kontrol, saltOkunur: false, notBirak: () => {},
+        taslak: { anahtar, olcu: () => ({ oku: () => '', yaz: () => {} }), notOku: () => notlar.get(anahtar) ?? null, notYaz: (n) => { notlar.set(anahtar, n); } } }} /></BildirimSaglayici>
+    );
+    notlar.set('3|is-1', { x: 5, y: 5, text: '', tags: [] });
+    const { rerender, unmount } = render(ciz('3|is-1'));
+    const alan = () => screen.queryByLabelText('Açıklama (isteğe bağlı)') as HTMLInputElement | null;
+    fireEvent.change(alan()!, { target: { value: 'Deneme not' } });
+    rerender(ciz('3|is-2'));
+    expect(alan()).toBeNull();
+    rerender(ciz('3|is-1'));
+    expect(alan()?.value).toBe('Deneme not');
+    rerender(ciz('4|is-1'));
+    expect(alan()).toBeNull();
+    unmount();
+    expect([notlar.get('3|is-1')?.text, notlar.get('3|is-2') ?? null, notlar.get('4|is-1') ?? null]).toEqual(['Deneme not', null, null]);
+    render(ciz('3|is-1'));
+    expect(alan()?.value).toBe('Deneme not');
   });
 });

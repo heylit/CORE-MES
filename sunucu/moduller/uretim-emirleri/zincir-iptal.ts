@@ -10,6 +10,8 @@ import { EMIR_YOK, ZINCIR_LISTE_DEGISTI, acikEmirIhlali, zincirIptalIhlali, zinc
 import type { ZincirDugumu } from './kurallar.ts';
 import { adimliIptal } from './is-emri-servis.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
+import { kapatilabilirTalepler, talepleriKapat, talepleriOnceKilitle } from './talep-kapatma.ts';
+import type { KapatilacakTalep } from './talep-kapatma.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
 import type { UstEmirSatiri } from './sorgular.ts';
@@ -41,6 +43,8 @@ export async function iptalOnizleme(db: Db, id: number): Promise<IptalOnizlemeCe
   const baslamis = await baslamisEmirler(db, [id, ...altIdleri]);
   const altlar = altIdleri.flatMap((a) => { const e = emirler.get(a); return e === undefined ? [] : [e]; });
   const ihlal = zincirIptalIhlali(dugum(kok, baslamis), altlar.map((e) => dugum(e, baslamis)));
+  const talepler = await acikTalepler(db, [id, ...altIdleri], isEmirleri.map((i) => i.id));
+  const kapatilabilir = await kapatilabilirTalepler(db, talepler.flatMap((t) => (t.id === null ? [] : [t.id])), [id, ...altIdleri]);
   const ilkOp = (emirId: number): number | null => isEmirleri.filter((i) => i.uretimEmriId === emirId).sort((x, y) => x.sira - y.sira)[0]?.opNo ?? null;
   return {
     surum: kok.surum,
@@ -51,7 +55,10 @@ export async function iptalOnizleme(db: Db, id: number): Promise<IptalOnizlemeCe
       durum: e.durum === 'taslak' || e.durum === 'planli' ? e.durum : 'basladi', baslamis: baslamis.has(e.id),
     })),
     hazirlikGorevi: await emirlerinAcikHazirlikSayisi(db, [id, ...altIdleri]),
-    satinAlmaTalepleri: await acikTalepler(db, [id, ...altIdleri], isEmirleri.map((i) => i.id)),
+    satinAlmaTalepleri: talepler.map((t) => {
+      const surum = t.id === null ? undefined : kapatilabilir.get(t.id);
+      return { ...t, ...(surum === undefined ? {} : { kapatmaSurumu: surum }) };
+    }),
     engel: await smartesKapanisEngeli(db, kok, false) ?? ihlal,
   };
 }
@@ -59,16 +66,18 @@ export async function iptalOnizleme(db: Db, id: number): Promise<IptalOnizlemeCe
 // Tek işlem (uç): kök ve açık alt ağaç kilitlenir (kök, sonra kimlik sırasıyla), ağaç yeniden okunur; araya alt emir girdiyse ya da pencerenin
 // gördüğünden farklıysa 409 ve hiçbiri iptal olmaz. Önce yapraklar, sonra kök iptal yazılır; her biri iptal olayını yayar (stok rezerve ve depo
 // istekleri, plan bayat işareti, hazırlık görevleri). Dinleyici hatası bütün iptali geri alır.
-export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, g: { surum: number; altEmirIdleri: readonly number[] }): Promise<void> {
+export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, g: { surum: number; altEmirIdleri: readonly number[]; talepler?: readonly KapatilacakTalep[] }): Promise<void> {
   if (!islemVarMi(kullanici, YETKI)) throw yetkiYok();
+  const talepler = g.talepler ?? [];
+  await talepleriOnceKilitle(db, talepler);
   const once = await acikAltlar(db, id);
   const kok = await s.ustEmirBul(db, id, true);
   if (kok === null || kok.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   if (kok.surum !== g.surum) throw eskiSurum();
-  // 4677: SmartES emri bölünmez, altı yoktur; tek emrin iptaliyle (SmartES kapısı ve işareti) kapanır.
-  if (kok.acilisKaynagi === 'smartes') {
+  // 4677: SmartES'in yönettiği emir bölünmez, altı yoktur; tek emrin iptaliyle (SmartES kapısı ve işareti) kapanır.
+  if (kok.smartesYonetiyor) {
     if (g.altEmirIdleri.length > 0) throw cakisma(ZINCIR_LISTE_DEGISTI);
-    return adimliIptal(db, kullanici, id, g.surum);
+    return adimliIptal(db, kullanici, id, g.surum, talepler);
   }
   const kilitli = new Map<number, UstEmirSatiri>([[id, kok]]);
   for (const a of once) {
@@ -81,9 +90,12 @@ export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, 
   const altlar = simdi.flatMap((a) => { const e = kilitli.get(a); return e === undefined ? [] : [e]; });
   const ihlal = zincirIptalIhlali(dugum(kok, baslamis), altlar.map((e) => dugum(e, baslamis)));
   if (ihlal !== null) throw cakisma(ihlal);
+  await talepleriKapat(db, kullanici, { emirNo: kok.emirNo, kapananEmirler: [id, ...simdi], talepler });
   for (const e of [...[...altlar].reverse(), kok]) {
     if ((await s.ustIptalYaz(db, e.id, e.surum)) === null) throw eskiSurum();
     await emirIptalBildir(db, { uretimEmriId: e.id, kisiId: kullanici.id });
+    // CORE'a devralınan SmartES emrinde açılış tabanı adımı başlatmadan sayım yazmıştır: tek emrin iptalindeki gibi arşive düşer.
+    if (e.acilisKaynagi === 'smartes' && await s.uretimIziVarMi(db, e.id)) await s.kapanisAc(db, e.id);
   }
   // Zincirin altları kökle birlikte iptal edildi; yalnız kökün üstü (üst kayıtsa) kapanabilir.
   await ustKaydiKapat(db, kok.id);

@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { aletSecimAnahtari } from '../../../../ortak/cizim/cekirdek/olcum-aleti.ts';
 import { yerel } from '../cekirdek/yerel.ts';
-import { isSekmeleri, mobilGorunumler, olcuSatirlari } from './kurallar.ts';
+import { isSekmeleri, olcuSatirlari } from './kurallar.ts';
 import { OlcuListesi, type OlcuListesiOzellikleri } from './OlcuListesi.tsx';
 import type { Is, KontrolTakvimi, PlanItem } from './tipler.ts';
 
@@ -18,7 +18,10 @@ const is = (ek: Partial<Is> = {}): Is => ({ no: 'IE-1', part: 'Deneme', op: 'Op 
 const paketli = (files: unknown[]) => is({ pkg: { plan: PLAN, files, steps: [] } as unknown as Is['pkg'] });
 const ALET = { id: 'g1', no: 'K-01', type: 'Kumpas', last: Date.now(), interval: 365 };
 
-afterEach(() => { cleanup(); window.localStorage.clear(); });
+// Çift basış aralığı ekranda ortaktır ve testler arasında da yaşar: saat hiç geri gitmez, her test öncekinden uzakta başlar.
+let saat = 1_000_000;
+beforeEach(() => { saat += 10_000; vi.spyOn(performance, 'now').mockImplementation(() => saat); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); window.localStorage.clear(); });
 
 describe('telefonda Resim sekmesi', () => {
   it('dosyasız ama planlı işte panelli istasyonda da açılır ve adı Ölçüler olur', () => {
@@ -26,7 +29,6 @@ describe('telefonda Resim sekmesi', () => {
     expect(isSekmeleri(o, true, 'Panel', 'gauge', BOS).some((s) => s.id === 'draw')).toBe(false);
     const t = isSekmeleri(o, true, 'Panel', 'gauge', BOS, true).find((s) => s.id === 'draw');
     expect(t?.l).toBe('Ölçüler');
-    expect(mobilGorunumler(o, false, true, 'P', 'gauge', BOS, 0, true).find((s) => s.id === 'draw')?.l).toBe('Ölçüler');
   });
 
   it('planı boş işte telefonda sekme yoktur; telefon dışında eski kural sürer', () => {
@@ -74,9 +76,21 @@ describe('OlcuListesi', () => {
     fireEvent.change(screen.getByLabelText('Ölçülen değer'), { target: { value: '4001' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(p.yaz).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: /40.01 kaydet/ }));
+    saat += 500;
+    fireEvent.click(screen.getByRole('button', { name: '40,01 yaz' }));
     expect(p.yaz).toHaveBeenCalledWith(expect.objectContaining({ 1: expect.objectContaining({ v: 40.01, ok: true, gid: 'g1', gno: 'K-01' }) }));
-    expect(p.bildir).toHaveBeenCalledWith('Uygun · Ø40 = 40.01', true);
+    expect(p.bildir).toHaveBeenCalledWith('Uygun · Ø40 = 40,01', true);
+  });
+
+  it('uygun ölçüden sonra ölçülmemiş sıradaki nokta açılır', () => {
+    yerel.yaz(aletSecimAnahtari('Kumpas'), 'g1');
+    const p = ozellik();
+    render(<OlcuListesi {...p} />);
+    fireEvent.click(screen.getByRole('button', { name: /Ø40/ }));
+    fireEvent.change(screen.getByLabelText('Ölçülen değer'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(p.yaz).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /±0.1/ }).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('kalitenin ölçtüğü nokta girilemez; salt okunurda giriş yoktur', () => {

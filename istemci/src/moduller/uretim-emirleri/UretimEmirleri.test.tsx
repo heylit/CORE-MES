@@ -19,15 +19,15 @@ const TEMEL = {
 const PLANLI = { ...TEMEL, id: 1, emirNo: 'EM-1', durum: 'planli' } satisfies Emir;
 const BASLAMIS = { ...TEMEL, id: 2, emirNo: 'EM-2', durum: 'basladi', baslama: '2026-10-06T09:00:00+00:00' } satisfies Emir;
 const BITMIS = {
-  ...TEMEL, id: 3, emirNo: 'EM-3', durum: 'bitti', baslama: '2026-10-06T09:00:00+00:00', bitis: '2026-10-06T11:00:00+00:00', saglamAdet: 8,
-} satisfies Emir;
+  ...TEMEL, id: 3, emirNo: 'EM-3', durum: 'bitti', baslama: '2026-10-06T09:00:00+00:00', bitis: '2026-10-06T11:00:00+00:00', saglamAdet: 8, bitenUrun: { adet: 8, opNo: null },
+} satisfies IzlemeEmri;
 
 const liste = (emirler: Emir[]) => ({ emirler }) satisfies EmirlerCevabi;
 const ekran = [{ yol: '/uretim-emirleri', ekran: UretimEmirleri }, { yol: '/uretim-emirleri/:id', ekran: EmirAyrintisi }];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('UretimEmirleri liste', () => {
-  it('emirleri gosterir; bitmemis emirde saglam adet "yok", bitmiste sayi', async () => {
+  it('emirleri gosterir; biten adet sunucunun hesabıdır; bilinmeyende çizgi', async () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI, BITMIS])) });
     ac(ekran, '/uretim-emirleri');
     expect(await screen.findByText('EM-1')).toBeTruthy();
@@ -36,8 +36,8 @@ describe('UretimEmirleri liste', () => {
     const bitmis = satirlar.find((s) => within(s).queryByText('EM-3'))!;
     // 4070: emir adedi, sağlam ve hurda ayrı sütunlardır (3039'daki birleşik "Sağlam / adet" yerine).
     const hucre = (r: HTMLElement, b: string) => r.querySelector(`td[data-baslik="${b}"]`)?.textContent;
-    expect([hucre(planli, 'Emir adedi'), hucre(planli, 'Sağlam'), hucre(planli, 'Hurda')]).toEqual(['10', '—', '—']);
-    expect([hucre(bitmis, 'Emir adedi'), hucre(bitmis, 'Sağlam')]).toEqual(['10', '8']);
+    expect([hucre(planli, 'Emir adedi'), hucre(planli, 'Biten adet'), hucre(planli, 'Hurda')]).toEqual(['10', '—', '—']);
+    expect([hucre(bitmis, 'Emir adedi'), hucre(bitmis, 'Biten adet')]).toEqual(['10', '8']);
     expect(within(bitmis).getByText('Üretimi bitti')).toBeTruthy();
     expect(within(planli).getByText('DNM-001')).toBeTruthy();
   });
@@ -54,7 +54,7 @@ describe('UretimEmirleri liste', () => {
   });
 
   it('3039: durum çipleri sayılarıyla listeyi süzer; liste tek okumadır; "Şu an" çalışan ya da sıradaki adımı yazar', async () => {
-    const CALISAN = { ...BASLAMIS, canli: { calisma: 'calisiyor', saglam: 2, hurda: 0, durusNedeni: null, durusBaslangic: null, isEmri: { id: 70, opNo: 20, ad: 'Frezeleme', makineId: null } } } satisfies Emir;
+    const CALISAN = { ...BASLAMIS, bitenUrun: { adet: 0, opNo: 30 }, canli: { calisma: 'calisiyor', saglam: 2, hurda: 0, durusNedeni: null, durusBaslangic: null, isEmri: { id: 70, opNo: 20, ad: 'Frezeleme', makineId: null } } } satisfies IzlemeEmri;
     const DURAN = { ...BASLAMIS, id: 5, emirNo: 'EM-5', canli: { calisma: 'durdu', saglam: 1, hurda: 0, durusNedeni: { id: 1, ad: 'Arıza' }, durusBaslangic: '2026-10-06T10:00:00+00:00', isEmri: { id: 71, opNo: 10, ad: 'Tornalama', makineId: null } } } satisfies Emir;
     const SIRADA = { ...PLANLI, acikAdimlar: [{ isEmriId: 72, opNo: 10, ad: 'Tornalama', istasyon: null, durum: 'bekliyor', calisma: null }] } as Emir;
     const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([SIRADA, CALISAN, DURAN])) });
@@ -64,8 +64,10 @@ describe('UretimEmirleri liste', () => {
     expect(within(cipler).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tümü 3', 'Taslak 0', 'Planlı 1', 'Üretimde 2', 'Duran 1', 'Beklemede 0']);
     const suAn = (no: string) => screen.getByText(no).closest('tr')!.querySelector('td[data-baslik="Şu an"]')?.textContent;
     expect(suAn('EM-1')).toBe('Sırada: OP 10 Tornalama');
-    expect(suAn('EM-2')).toBe('OP 20 FrezelemeDeneme Tezgah 1');
-    expect(suAn('EM-5')).toBe('OP 10 Tornalama · Durdu: ArızaDeneme Tezgah 1');
+    // 4922: o anki adımın adedi "Şu an"da durur, Biten adet son adımın çıkışıdır (satırda 0).
+    expect(suAn('EM-2')).toBe('OP 20 Frezeleme2 sağlam · Deneme Tezgah 1');
+    expect(screen.getByText('EM-2').closest('tr')!.querySelector('td[data-baslik="Biten adet"]')?.textContent).toBe('0');
+    expect(suAn('EM-5')).toBe('OP 10 Tornalama · Durdu: Arıza1 sağlam · Deneme Tezgah 1');
     fireEvent.click(within(cipler).getByRole('button', { name: 'Duran 1' }));
     expect(within(cipler).getByRole('button', { name: 'Duran 1' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('EM-5')).toBeTruthy();
@@ -203,7 +205,7 @@ describe('UretimEmirleri bitenler (kart #1323)', () => {
 });
 
 describe('EmirAyrintisi', () => {
-  const ayrinti = (emir: Emir, kayitlar: EmirAyrintiCevabi['kayitlar'] = []) => json(200, { emir, kayitlar } satisfies EmirAyrintiCevabi);
+  const ayrinti = (emir: EmirAyrintiCevabi['emir'], kayitlar: EmirAyrintiCevabi['kayitlar'] = []) => json(200, { emir, kayitlar } satisfies EmirAyrintiCevabi);
 
   it('bitmis emirde fark, ham zamanlar ve kayit defteri gorunur', async () => {
     sunucuKur(OKUYUCU, {
@@ -235,6 +237,24 @@ describe('EmirAyrintisi', () => {
     expect(screen.queryByText(/Emir adedinden/)).toBeNull();
     expect(screen.getByText('Henüz kayıt yok')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'İş emirleri' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('4899: birleşen emir şeritte ve özette iptal görünmez, birleştiği emri yazar; gerçekten iptal edilen emir iptal kalır', async () => {
+    const IPTAL: Emir = { ...PLANLI, durum: 'iptal', iptal: '2026-10-06T09:00:00+00:00' };
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/1': () => ayrinti({ ...IPTAL, birlestigiEmir: { id: 3, emirNo: 'EM-3' } }) });
+    ac(ekran, '/uretim-emirleri/1');
+    const son = within(await screen.findByRole('list', { name: 'Emrin yaşam döngüsü' })).getAllByRole('listitem').at(-1)!;
+    expect(son.getAttribute('data-hal')).toBe('gecti');
+    expect(within(son).getByText('Birleşti')).toBeTruthy();
+    expect(screen.getByText('EM-3 emriyle birleşti')).toBeTruthy();
+    expect(screen.getByText('Adedi o emre geçti')).toBeTruthy();
+    expect(screen.queryByText(/İptal/)).toBeNull();
+    cleanup();
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/1': () => ayrinti({ ...IPTAL, birlestigiEmir: null }) });
+    ac(ekran, '/uretim-emirleri/1');
+    const iptal = within(await screen.findByRole('list', { name: 'Emrin yaşam döngüsü' })).getAllByRole('listitem').at(-1)!;
+    expect(iptal.getAttribute('data-hal')).toBe('iptal');
+    expect(screen.getByText('İptal edildi')).toBeTruthy();
   });
 
   it('4484: Emir bilgileri formu rota ve parça revizyonunu yazar; tablo emirdekini şu an geçerliyle karşılaştırır', async () => {
@@ -435,8 +455,8 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     await waitFor(() => { expect(hucre('EM-1').textContent).toBe("SmartES'te2/2 adım"); });
     expect(hucre('EM-2').textContent).toBe('Yeniden denenecekOP 20 Freze · SmartES yanıt vermedi');
     expect(hucre('EM-4').textContent).toBe('—');
-    expect(hucre('EM-5').textContent).toBe(`SmartES'tenOP 10 Torna · ${fark}`);
-    expect(hucre('EM-6').textContent).toBe("SmartES'ten");
+    expect(hucre('EM-5').textContent).toBe(`SmartES yönetiyorOP 10 Torna · ${fark}`);
+    expect(hucre('EM-6').textContent).toBe('SmartES yönetiyor');
     // 4651: projesi SmartES'te açılmamış emir hata değil, "Proje açılıyor" ve öne çıkan adımla.
     expect(hucre('EM-7').textContent).toBe('Proje açılıyorOP 10 Torna · SmartES’te ORN projesinin açılması bekleniyor');
     // 4664: gönderilmiş iş emrinin son değişikliği gitmedi.
@@ -458,8 +478,8 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     };
     const hucre = (no: string) => screen.getAllByRole('row').find((r) => within(r).queryByText(no))!.querySelector<HTMLElement>('td[data-baslik="SmartES"]')!;
     kur(OKUYUCU);
-    await waitFor(() => { expect(hucre('EM-5').textContent).toBe("SmartES'tenDevreye alma bekliyor"); });
-    expect([hucre('EM-6').textContent, hucre('EM-7').textContent]).toEqual(["SmartES'tenDevreye alma onay bekliyor", "SmartES'ten"]);
+    await waitFor(() => { expect(hucre('EM-5').textContent).toBe('SmartES yönetiyorDevreye alma bekliyor'); });
+    expect([hucre('EM-6').textContent, hucre('EM-7').textContent]).toEqual(['SmartES yönetiyorDevreye alma onay bekliyor', 'SmartES yönetiyor']);
     expect(within(hucre('EM-5')).queryByRole('link')).toBeNull();
     cleanup();
     vi.unstubAllGlobals();
@@ -521,7 +541,7 @@ describe('UretimEmirleri "Yazılamayan sayım" sütunu (4761)', () => {
     const istekler = sunucuKur(GOREN, yollar([{ emirId: 1, devreye: null, toplam, adimlar: [adim(10, null)] }]));
     ac(ekran, '/uretim-emirleri');
     await waitFor(() => { expect(istekler.some((i) => i.yol.startsWith('/smartes/emir-durumlari'))).toBe(true); });
-    await screen.findAllByText("SmartES'ten");
+    await screen.findAllByText('SmartES yönetiyor');
     expect(screen.queryByRole('columnheader', { name: 'Yazılamayan sayım' })).toBeNull();
   });
 

@@ -7,13 +7,13 @@ import {
   adimKaynagiGovdesi, adimAdaylariGovdesi, isEmriDuzenleGovdesi, emirDuzenleGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, fasonFirmalariSorgusu, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, kismiFasonGovdesi, kismiFasonCevabi, fasonGidisDuzeltCevabi, fasonGidisDuzeltGovdesi, fasonGidisDuzeltParametresi, siradakiFasonCevabi,
   asimlarCevabi, emirTuruGovdesi, teslimBaglaGovdesi, terminOnerisiCevabi, terminOnerileriSorgusu, terminOnerileriCevabi, terminKarariGovdesi, fasonHareketiCevabi, isEmriParametresi, oncelikGovdesi, adetGovdesi, adetOnizlemeSorgusu, adetOnizlemeCevabi, ozetCevabi, partiBirlestirGovdesi, partiBolCevabi, partiBolGovdesi, partilereDagitCevabi, partilereDagitGovdesi, takvimPartileriCevabi, planaAlGovdesi,
   birlesmePlaniGovdesi, ekAdimGovdesi, ekAdimKaldirGovdesi, hazirlikCevabi, hazirlikMaddeleriCevabi, hazirlikMaddeParametresi, hazirlikMaddesiDegistirGovdesi, hazirlikMaddesiEkleGovdesi, hazirlikProjesiCevabi, hazirlikProjesiGovdesi, hazirlikProjesiSecenekleri, hazirlikMatrisiSorgusu, hazirlikMatrisiCevabi, talimatOkunduCevabi, talimatOkunduGovdesi, terminalSartnameleriCevabi, hazirlikDagitGovdesi, hazirlikDagitCevabi, hazirlikMuafiyetiGovdesi, hazirlikGerekmezCevabi, hazirlikGerekmezGovdesi, hazirlikGerekmezKaldirGovdesi, hazirlikOzetiCevabi, hazirlikOzetiSorgusu, refakatKartiCevabi, katilimCevabi, rotasizAdimDuzenleGovdesi, rotasizAdimEkleGovdesi, rotasizAdimSilGovdesi, rotasizEmirCevabi, rotasizEmirGovdesi, acilisSecenekleriCevabi, acilisSecenekleriSorgusu, makineDevralGovdesi, makineEkleGovdesi, adimPaylariCevabi, durusDagilimiCevabi, sonOlaylarCevabi, sonOlaylarSorgusu, gunlukUretimCevabi, panelSorgusu, sureOzetiCevabi,
-  hataliCevabi, hataliGovdesi, hataliIptalAdayiCevabi, hataliIptalAdayiSorgusu, hataliIptalCevabi, hataliIptalParametresi, hataliListeCevabi, hataliListeSorgusu, reworkAdimiGovdesi,
+  hataliCevabi, hataliGovdesi, hataliIptalAdayiCevabi, hataliIptalAdayiSorgusu, hataliIptalCevabi, hataliIptalParametresi, hataliListeCevabi, hataliListeSorgusu, terminalVardiyaCevabi, terminalVardiyaSorgusu, sikNedenlerCevabi, sikNedenlerSorgusu, reworkAdimiGovdesi,
   disIslemEmriAcGovdesi, disIslemEmriCevabi, disIslemEmriIptalGovdesi, disIslemEmriParametresi,
   adimDurumuCevabi, adimDurumuTerminalCevabi, adimMatrisiCevabi, adimMatrisiSorgusu, sonDurumGecmisiCevabi, sonDurumGovdesi, statuTopluCevabi, statuTopluGovdesi, elleStatuGovdesi, elleStatuKaldirGovdesi, hazirlikElleEksikGovdesi, hazirlikOnayiGovdesi, hazirlikOnayiKaldirGovdesi, hazirlikTopluGovdesi, listeEkleGovdesi, listeKaldirGovdesi, opSablonFarkiGovdesi, opSablonFarkiKaldirGovdesi, opSablonFarklariCevabi, listeFotografiParametresi, listeIsaretleGovdesi,
   arsivOnizlemeCevabi, arsiveAlCevabi, arsiveAlGovdesi, emirKapatGovdesi, kapanisCevabi, kapanisGeriAcGovdesi, kapanisListeCevabi, kapanislarSorgusu, kapanisMuafGovdesi, kapanisOnayGovdesi, kapanisRetGovdesi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hazirlikOneriUygulaCevabi, hazirlikOneriUygulaGovdesi, hazirlikSablonTuruParametresi, hazirlikSablonuCevabi, hazirlikSablonuOzelCevabi, hazirlikSablonuOzelParametresi, hazirlikSablonuOzelYazGovdesi, hazirlikSablonuYazCevabi, hazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { ADIM_DURUMU_OKUMA_ISLEMLERI, KAPANIS_OKUMA_ISLEMLERI, TERMINAL_KURALI_ISLEMI } from './kurallar.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, KAPANIS_OKUMA_ISLEMLERI, SAYIM_DUZELTME_ISLEMI, TERMINAL_KURALI_ISLEMI } from './kurallar.ts';
 import { emrinTerminOnerisi, siparisinTerminOnerileri, terminKarariVer } from './termin-onerisi.ts';
 import { adimDurumu, adimDurumuTerminal, adimMatrisi, sonDurumGecmisiOku, sonDurumYaz, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
 import { aramaUclari } from './arama/uclar.ts';
@@ -50,6 +50,7 @@ import { altlariylaIptal, iptalOnizleme } from './zincir-iptal.ts';
 import { adetDegistir, adetOnizlemesi } from './adet-degisimi.ts';
 import { dieAc, dieIptal, dieOku } from './dis-islem-emri.ts';
 import { hataliIptalAdayi, hataliKaydet, hataliKaydiIptal, hataliKayitlari } from './hatali-parca.ts';
+import { sikNedenler, terminalVardiyasi } from './terminal-vardiya.ts';
 import { hazirlik, hazirliklar, muafiyetVer } from './hazirlik.ts';
 import { GEREKMEZ_YETKISI, gerekmezIsaretle, gerekmezKaldir } from './hazirlik-gerekmez.ts';
 import { hazirlikMaddeleri, hazirlikMaddesiDegistir, ozelHazirlikMaddesiEkle } from './hazirlik-maddeleri.ts';
@@ -747,14 +748,15 @@ const adimliUclar = [
   }),
   uc({
     yontem: 'POST',
+    kilitlenmedeYinele: true,
     yol: '/adimli-emirler/:id/iptal',
     yetki: 'uretim-emirleri.iptal',
     parametre: emirParametresi,
     govde: adimliIptalGovdesi,
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
-      if (govde.altlariyla === true) await altlariylaIptal(db, kullanici, parametre.id, { surum: govde.surum, altEmirIdleri: govde.altEmirIdleri ?? [] });
-      else await isEmri.adimliIptal(db, kullanici, parametre.id, govde.surum);
+      if (govde.altlariyla === true) await altlariylaIptal(db, kullanici, parametre.id, { surum: govde.surum, altEmirIdleri: govde.altEmirIdleri ?? [], talepler: govde.kapatilacakTalepler ?? [] });
+      else await isEmri.adimliIptal(db, kullanici, parametre.id, govde.surum, govde.kapatilacakTalepler ?? []);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
@@ -1094,6 +1096,7 @@ const adimliUclar = [
     yol: '/adimli-emirler/:id/elle-duzeltme',
     yetki: 'uretim-emirleri.uretim-ekle',
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: emirParametresi,
     govde: elleDuzeltmeGovdesi,
     cevap: elleHareketCevabi,
@@ -1105,6 +1108,7 @@ const adimliUclar = [
     yol: '/adimli-emirler/:id/elle-yeniden-yaz',
     yetki: 'uretim-emirleri.uretim-ekle',
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: emirParametresi,
     govde: elleYenidenYazGovdesi,
     cevap: elleHareketCevabi,
@@ -1115,6 +1119,7 @@ const adimliUclar = [
     yol: '/adimli-emirler/:id/gecmis-giris/geri-al',
     yetki: 'uretim-emirleri.gecmis-giris',
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: emirParametresi,
     govde: gecmisGeriAlGovdesi,
     cevap: gecmisGirisCevabi,
@@ -1433,9 +1438,25 @@ const hataliUclari = [
     parametre: emirParametresi,
     govde: hataliGovdesi,
     cevap: hataliCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => hataliKaydet(db, kullanici.id, parametre.id, govde),
+    isle: ({ db, kullanici, parametre, govde }) => hataliKaydet(db, kullanici.id, parametre.id, govde, islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI)),
   }),
   // 4637 D6 (Hatalı −1): operatörün kendi son kaydı; tuş adaydan açılır, komut aynı koşulları kilit altında yeniden okur.
+  uc({
+    yontem: 'GET',
+    yol: '/uretim-emirleri/terminal-vardiyasi',
+    yetki: KATILIM_OKUMA,
+    sorgu: terminalVardiyaSorgusu,
+    cevap: terminalVardiyaCevabi,
+    isle: ({ db, kullanici, sorgu }) => terminalVardiyasi(db, kullanici.id, sorgu),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/uretim-emirleri/sik-nedenler',
+    yetki: KATILIM_OKUMA,
+    sorgu: sikNedenlerSorgusu,
+    cevap: sikNedenlerCevabi,
+    isle: ({ db, kullanici, sorgu }) => sikNedenler(db, kullanici.id, sorgu.istasyon),
+  }),
   uc({
     yontem: 'GET',
     yol: '/uretim-emirleri/:id/hatali-kayitlari/iptal-adayi',

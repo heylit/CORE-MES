@@ -1,7 +1,7 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
   atamaGovdesi, atamaKaldirGovdesi, bosCevap, ekipGovdesi, ekipGuncellemeGovdesi, ekipKaydiSemasi, ekipUyeSorgusu, ekipUyeleriCevabi,
-  ekiplerCevabi, iptalOnizlemeSorgusu, iptalOnizlemesiCevabi, idKisiParametresi, isMerkeziGovdesi, isMerkeziGuncellemeGovdesi, isMerkeziKaydiSemasi, isMerkezleriCevabi, istasyonGovdesi,
+  ekiplerCevabi, iptalOnizlemeSorgusu, iptalOnizlemesiCevabi, idKisiParametresi, isMerkeziGovdesi, isMerkeziGuncellemeGovdesi, isMerkeziKaydiSemasi, isMerkezleriCevabi, istasyonAcikIsleriCevabi, istasyonAcikIsSorgusu, istasyonGovdesi,
   istasyonGuncellemeGovdesi, istasyonKaydiSemasi, istasyonKisiSorgusu, istasyonKisileriCevabi, istasyonSecimiCevabi, istasyonlarCevabi, kimlikParametresi,
   kisiIsMerkezleriCevabi, kisiIsMerkezleriGovdesi, kisiParametresi, kisiSecenekleriCevabi, makineGovdesi, makineGuncellemeGovdesi,
   makineKaydiSemasi, makineKisiSorgusu, makineKisileriCevabi, makineSorgusu, makinelerCevabi, operasyonTipiGovdesi, operasyonTipiGuncellemeGovdesi, operasyonTipiKaydiSemasi,
@@ -11,6 +11,7 @@ import {
   aparatKapasiteleriCevabi, aparatKapasitesi, tesisSablonuSonucu, aparatKapasitesiGovdesi, aparatKapasitesiGuncellemeGovdesi, aparatKapasitesiSilmeGovdesi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { aramaUclari } from './arama/uclar.ts';
+import { istasyonAcikIsleri } from './acik-isler.ts';
 import * as servis from './servis.ts';
 import { ISTASYON_KISI_SECEN_ISLEMLER, ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { MAKINE_DURUMU_ISLEMLERI } from './kurallar.ts';
@@ -56,6 +57,15 @@ export const uclar = [
     yetki: 'oturum', sahiplik: 'yok',
     cevap: istasyonSecimiCevabi,
     isle: async ({ db, kullanici }) => ({ gruplar: await servis.istasyonSecimi(db, kullanici) }),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/istasyonlar/acik-isler',
+    // Kapatma onayından önce gösterilir; yalnız kapatabilen okur.
+    yetki: 'istasyonlar.istasyon-yaz',
+    sorgu: istasyonAcikIsSorgusu,
+    cevap: istasyonAcikIsleriCevabi,
+    isle: ({ db, sorgu }) => istasyonAcikIsleri(db, sorgu.idler),
   }),
   uc({
     yontem: 'GET',

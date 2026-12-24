@@ -5,6 +5,8 @@ import type { SonrakiSayim } from '../../devreye-alma-kurallar.ts';
 import { DOGRUDAN_ACIK, TEK_GIDEN } from '../../sorgular.ts';
 
 // 4760: devreye almanın SmartES okumaları ve kendi kaydı; SmartES'e istek atılmaz.
+// Bağı koparılıp baştan alınan işte kopmaya kadar gelen kayıt eski emrindir; yeni emrin açılış adedindedir (o: smartes_adet_onayi, g: adımı).
+const TABANDAN_SONRA = 'NOT EXISTS (SELECT 1 FROM smartes_is_emri b WHERE b.adim_id = g.is_emri_id AND b.taban_ani >= o.olusma)';
 export interface DevreyeAynaSatiri {
   isEmriId: number; uretilen: number | null;
   // Tabanı (açılıştan önceki adet) yazılmış, açılıştan sonraki geçmişi okunmuş ve son üretim sayımları aynadan sonra okunmuş mu.
@@ -15,35 +17,39 @@ export interface DevreyeAynaSatiri {
 export async function devreyeAynasi(db: Db, isEmriIdleri: readonly number[]): Promise<DevreyeAynaSatiri[]> {
   if (isEmriIdleri.length === 0) return [];
   const r = await db.sorgu<Omit<DevreyeAynaSatiri, 'uretilen'> & { uretilen: string | null }>(
-    `SELECT e.adim_id AS "isEmriId", sum(e.uretilen)::text AS uretilen, bool_and(e.taban_yazilan IS NOT NULL) AS tabanli, bool_and(e.gecmis_sayim_bitti IS NOT NULL) AS "gecmisBitti",
+    `SELECT e.adim_id AS "isEmriId", sum(CASE WHEN e.taban_ani >= e.son_okuma THEN GREATEST(e.uretilen, e.taban_uretilen) ELSE e.uretilen END)::text AS uretilen, bool_and(e.taban_yazilan IS NOT NULL) AS tabanli, bool_and(e.gecmis_sayim_bitti IS NOT NULL) AS "gecmisBitti",
             max(e.gecmis_sayim_hata) AS "gecmisHata", COALESCE((SELECT o.son_bitis FROM smartes_okuma o WHERE o.kaynak = 'is-emri-durumu') >= max(e.son_okuma), false) AS "sayimGuncel"
        FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[]) AND e.durum = 'alindi' GROUP BY e.adim_id`, [[...isEmriIdleri]]);
   return r.map((x) => ({ ...x, uretilen: x.uretilen === null ? null : Number(x.uretilen) }));
 }
 
-// Adım başına yazılmayı bekleyen (karar ya da hata) ve reddedilmiş sağlam adet.
-export async function devreyeBekleyenleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { bekleyen: number; reddedilen: number }>> {
+// Adım başına yazılmayı bekleyen (karar ya da hata), reddedilmiş ve terminalde sayıldığı için yazılmamış sağlam adet.
+// Terminal işi adımın kendisiyse reddedilen adet CORE'un adedindedir (4874): ne reddedilen ne terminalde sayılır.
+export async function devreyeBekleyenleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { bekleyen: number; reddedilen: number; terminalde: number }>> {
   if (isEmriIdleri.length === 0) return new Map();
-  const r = await db.sorgu<{ id: number; bekleyen: number; reddedilen: number }>(
+  const r = await db.sorgu<{ id: number; bekleyen: number; reddedilen: number; terminalde: number }>(
     `SELECT g.is_emri_id AS id, COALESCE(sum(o.adet) FILTER (WHERE o.durum IN ('bekliyor', 'hata')), 0)::int AS bekleyen,
-            COALESCE(sum(o.adet) FILTER (WHERE o.durum = 'reddedildi'), 0)::int AS reddedilen
-       FROM smartes_is_emri_durumu d JOIN smartes_adet_onayi o ON o.smartes_id = d.smartes_id AND o.tur = 'saglam' AND o.durum <> 'onaylandi'
+            COALESCE(sum(o.adet) FILTER (WHERE o.durum = 'reddedildi' AND o.terminal_is_emri_id IS NULL), 0)::int AS reddedilen,
+            COALESCE(sum(o.adet) FILTER (WHERE o.durum = 'reddedildi' AND o.terminal_is_emri_id <> g.is_emri_id), 0)::int AS terminalde
+       FROM smartes_is_emri_durumu d JOIN smartes_adet_onayi o ON o.smartes_id = d.smartes_id AND o.tur = 'saglam' AND o.durum NOT IN ('onaylandi', 'kapandi')
        ${TEK_GIDEN}
-      WHERE d.is_emri_no IN (SELECT e.smartes_no FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[])) AND g.is_emri_id = ANY($1::int[])
+      WHERE d.is_emri_no IN (SELECT e.smartes_no FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[])) AND g.is_emri_id = ANY($1::int[]) AND ${TABANDAN_SONRA}
       GROUP BY g.is_emri_id`, [[...isEmriIdleri]]);
-  return new Map(r.map((x) => [x.id, { bekleyen: x.bekleyen, reddedilen: x.reddedilen }]));
+  return new Map(r.map((x) => [x.id, { bekleyen: x.bekleyen, reddedilen: x.reddedilen, terminalde: x.terminalde }]));
 }
 
-// SmartES iş emrinin aynası okunduktan sonra gelen sağlam sayımlar, geliş sırasıyla; reddedilen CORE'un adedinde olmadığından gelmez.
+// SmartES iş emrinin aynası okunduktan sonra gelen sağlam sayımlar, geliş sırasıyla. Reddedilen ve yazılmadan kapanan CORE'un adedinde olmadığından
+// gelmez; başka adımın terminal işinde sayıldığı için yazılmayan ise farktan düşüldüğü için gelir (4851).
 export async function aynadanSonrakiSayimlar(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, SonrakiSayim[]>> {
   const m = new Map<number, SonrakiSayim[]>();
   if (isEmriIdleri.length === 0) return m;
   const r = await db.sorgu<SonrakiSayim & { id: number }>(
     `SELECT g.is_emri_id AS id, d.is_emri_no AS no, o.adet
        FROM smartes_is_emri e JOIN smartes_is_emri_durumu d ON d.is_emri_no = e.smartes_no
-       JOIN smartes_adet_onayi o ON o.smartes_id = d.smartes_id AND o.tur = 'saglam' AND o.durum <> 'reddedildi' AND o.olusma > e.son_okuma
+       JOIN smartes_adet_onayi o ON o.smartes_id = d.smartes_id AND o.tur = 'saglam' AND o.olusma > e.son_okuma
+        AND o.durum <> 'kapandi' AND (o.durum <> 'reddedildi' OR o.terminal_is_emri_id <> e.adim_id)
        ${TEK_GIDEN}
-      WHERE e.adim_id = ANY($1::int[]) AND e.durum = 'alindi' AND g.is_emri_id = e.adim_id
+      WHERE e.adim_id = ANY($1::int[]) AND e.durum = 'alindi' AND g.is_emri_id = e.adim_id AND ${TABANDAN_SONRA}
       ORDER BY o.olusma, o.id`, [[...isEmriIdleri]]);
   for (const { id, ...x } of r) m.set(id, [...(m.get(id) ?? []), x]);
   return m;
@@ -57,7 +63,7 @@ export async function yazilanSayimDuzeltmeleri(db: Db, isEmriIdleri: readonly nu
        FROM smartes_red r JOIN smartes_adet_onayi o ON o.red_id = r.smartes_id AND o.tur = 'sayim-duzeltme' AND o.durum IN ('yazildi', 'onaylandi')
        CROSS JOIN LATERAL (SELECT r.is_emri_no, NULL::text AS operasyon_kodu) d
        ${TEK_GIDEN}
-      WHERE r.is_emri_no IN (SELECT e.smartes_no FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[])) AND g.is_emri_id = ANY($1::int[])
+      WHERE r.is_emri_no IN (SELECT e.smartes_no FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[])) AND g.is_emri_id = ANY($1::int[]) AND ${TABANDAN_SONRA}
       GROUP BY g.is_emri_id`, [[...isEmriIdleri]]);
   return new Map(r.map((x) => [x.id, x.adet]));
 }
@@ -89,6 +95,14 @@ export async function kapananGirdiler(db: Db, isEmriIdleri: readonly number[]): 
   return db.sorgu(
     `SELECT is_emri_id AS "isEmriId", malzeme_id AS "malzemeId", sum(LEAST(adet, COALESCE(onerilen, adet)))::int AS adet
        FROM smartes_devreye_alma_satiri s WHERE tur = 'girdi' AND is_emri_id = ANY($1::int[]) AND ${GERI_ALINMAMIS('s.devreye_alma_id')} GROUP BY 1, 2`, [[...isEmriIdleri]]);
+}
+// "düşme" denen hammadde adedi: stokta hareketi yoktur.
+export async function dusulmeyenGirdiler(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; malzemeId: number; adet: number }[]> {
+  if (isEmriIdleri.length === 0) return [];
+  return db.sorgu(
+    `SELECT s.is_emri_id AS "isEmriId", s.malzeme_id AS "malzemeId", sum(LEAST(s.adet, COALESCE(s.onerilen, s.adet)))::int AS adet
+       FROM smartes_devreye_alma_satiri s JOIN smartes_devreye_alma a ON a.id = s.devreye_alma_id
+      WHERE s.tur = 'girdi' AND a.hammadde = 'dusme' AND s.is_emri_id = ANY($1::int[]) AND ${GERI_ALINMAMIS('a.id')} GROUP BY 1, 2`, [[...isEmriIdleri]]);
 }
 // Emrin karara bağlanmış bitmiş parçası: depoya giren de "girme" denen de.
 export const kapananBitmis = async (db: Db, uretimEmriId: number): Promise<number> => (await db.tek<{ adet: number }>(

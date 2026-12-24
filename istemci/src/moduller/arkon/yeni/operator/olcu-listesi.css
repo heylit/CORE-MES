@@ -13,6 +13,3 @@
 .tc-ay1-olculer-metin b { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .tc-ay1-olculer-metin small { font-size: var(--yazi-xs); color: var(--muted); overflow-wrap: anywhere; }
 .tc-ay1-olculer-govde { display: grid; gap: var(--b-2); margin: 0; padding: 0 var(--b-2) var(--b-2); font-size: var(--yazi-s); }
-.tc-ay1-olculer-dugmeler { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2); }
-.tc-ay1-olculer-dugmeler > :first-child { flex: 1 1 auto; min-width: 0; }
-.tc-ay1-olculer-hata { color: var(--stop); font-size: var(--yazi-s); margin: 0; }

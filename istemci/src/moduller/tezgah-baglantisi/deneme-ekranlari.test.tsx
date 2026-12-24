@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { GOLGE_NOTU } from './deneme-ortak.tsx';
+import { HESAP_NOTU, YAZIM_NOTU } from './deneme-ortak.tsx';
 import { Durus } from './Durus.tsx';
 import { Esleme } from './Esleme.tsx';
 import { GecisHazirligi } from './GecisHazirligi.tsx';
@@ -16,16 +16,17 @@ import { Sayim } from './Sayim.tsx';
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const CEVAP: Record<string, () => unknown> = { esleme: ORNEK_ESLEME, sayim: ORNEK_SAYIM, durus: ORNEK_DURUS, oee: ORNEK_OEE, gecis: ORNEK_GECIS };
 
-function sunucuKur() {
+function sunucuKur(kip: keyof typeof YAZIM_NOTU = 'dogrudan') {
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+    if (adres.endsWith('/deneme/sayim-yazimi')) return json(200, { kip });
     const bolum = /\/deneme\/([a-z]+)/.exec(adres)?.[1];
     const cevap = bolum === undefined ? undefined : CEVAP[bolum];
     return cevap ? json(200, cevap()) : json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
 }
 
-function ac(ekran: ReactNode) {
-  sunucuKur();
+function ac(ekran: ReactNode, kip?: keyof typeof YAZIM_NOTU) {
+  sunucuKur(kip);
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici>{ekran}</BildirimSaglayici></QueryClientProvider></MemoryRouter>);
 }
@@ -42,12 +43,18 @@ describe('Tezgâh bağlantısı deneme ekranları (kart 3811)', () => {
     ['OEE', 'ORN-M-001 · ORN-T01', () => <Oee />],
     ['Geçiş hazırlığı', 'ORN-M-001 · ORN-T01', () => <GecisHazirligi />],
   ];
-  it.each(EKRANLAR)('%s fikstürle açılır, başlık tek kalıptadır ve gölge notu görünür', async (baslik, ornek, ekran) => {
+  it.each(EKRANLAR)('%s fikstürle açılır, başlık tek kalıptadır ve kaydın nerede yazıldığı söylenir', async (baslik, ornek, ekran) => {
     ac(ekran());
     expect((await screen.findAllByText(new RegExp(kacis(ornek)))).length).toBeGreaterThan(0);
-    expect(screen.getByText(GOLGE_NOTU)).toBeTruthy();
+    expect(await screen.findByText(`${HESAP_NOTU} ${YAZIM_NOTU.dogrudan}`)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/hiçbir şey yazılmaz|Veri yok:/);
     expect(screen.getAllByText(baslik).length).toBeGreaterThan(0);
     expect(screen.queryByText(/\(deneme\)|denemesi/)).toBeNull();
+  });
+
+  it.each(['kapali', 'onayla', 'dogrudan'] as const)('not sayım yazımı ayarına göre değişir: %s (4969)', async (kip) => {
+    ac(<Sayim />, kip);
+    expect(await screen.findByText(`${HESAP_NOTU} ${YAZIM_NOTU[kip]}`)).toBeTruthy();
   });
 
   it('Eşleme: Kaydet değişiklik olmadan pasif, öneri olan onaysız satırda "Öneriyi onayla" etkin; değer değişince Kaydet açılır', async () => {

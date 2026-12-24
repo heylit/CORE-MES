@@ -51,6 +51,7 @@ export const ILETILER = {
   iletiHizi: 'Dakikada gönderilebilecek ileti sayısı aşıldı.',
   lotKarariGecersiz: 'Lot kararı eksik: Kabul için bulunan kusurlu sayıları, Red için en az bir kusurlu sayısı ve gerekçe gerekir.',
   lotKarariVar: 'Bu lotun kararı verildi; değiştirmek Kalite Merkezi\'ndedir.',
+  yenidenLotAdedi: 'Lottaki parça sayısı değişti; numuneye yeni adetle bakıp kararı yeniden verin.',
   lotKarariTutmadi: 'Bulunan kusurlu sayıları AQL planına göre başka karar veriyor; sayıları ya da kararı düzeltin.',
   lotPaketi: 'Lot kararı yalnız kalite istasyonundaki CORE iş emri paketinde verilir.',
   kaliteKarari: 'Bu kayıt karara bağlanmış ya da kapanmış: değiştirmek yalnız kararı veren ya da kapatan role ve yöneticiye açıktır.',
@@ -157,13 +158,18 @@ const DEPO_SILICILERI: Readonly<Record<DepoAdi, readonly ArkonRolu[]>> = {
   logi: ['admin'],
 };
 
+// Vardiya devir notu istasyonundur: `handover:<istasyon kodu>`. Yalın `handover` istasyonsuz eski nottur; terminal onu süresi dolana kadar okur.
+const DEVIR_NOTU = 'handover';
+export const devirNotuIstasyonu = (kimlik: string): string | null => (kimlik.startsWith(`${DEVIR_NOTU}:`) ? kimlik.slice(DEVIR_NOTU.length + 1) : null);
+const kvKurali = (kimlik: string): string => (devirNotuIstasyonu(kimlik) === null ? kimlik : DEVIR_NOTU);
+
 // kv: anahtar başına yazarlar. Yönetim ayarları yalnız yöneticidedir; vardiyalar TMI Vardiya modülündedir (TMI_AYARLARI).
 // handover operatör vardiya devridir (page.op: hepsi); ruleTpls ve seed* Hazırlık'ın (pkg.edit) kayıtlarıdır.
 // Tabloda olmayan anahtar için matriste karşılık yoktur: en dar rol (yönetici).
 const KV_YAZARLARI: ReadonlyMap<string, readonly ArkonRolu[]> = new Map<string, readonly ArkonRolu[]>([
   ['mode', ['admin']],
   ['policy', ['admin']],
-  ['handover', TUM_ROLLER],
+  [DEVIR_NOTU, TUM_ROLLER],
   ['ruleTpls', ['admin', 'plan', 'prep']],
   ['seedRules', ['admin', 'plan', 'prep']],
   ['seedV11', ['admin', 'plan', 'prep']],
@@ -191,7 +197,7 @@ export function yazmaReddi(depo: ArkonDeposu, kimlik: string, rol: ArkonRolu, ey
     return (eylem === 'yaz' ? DEPO_YAZARLARI : DEPO_SILICILERI)[depo].includes(rol) ? null : 'rolYetmez';
   }
   if (tmiAyariMi(kimlik)) return 'tmiYonetir';
-  const izinli = (eylem === 'yaz' ? KV_YAZARLARI.get(kimlik) : undefined) ?? YALNIZ_YONETICI;
+  const izinli = (eylem === 'yaz' ? KV_YAZARLARI.get(kvKurali(kimlik)) : undefined) ?? YALNIZ_YONETICI;
   if (izinli.includes(rol)) return null;
   return izinli.every((r) => r === 'admin') ? 'yalnizYonetici' : 'rolYetmez';
 }
@@ -1074,7 +1080,7 @@ function kisiAlaniTuruHatasi(depo: ArkonDeposu, govde: unknown, kimlik: string):
   const hata = (alan: string, ileti: string): BicimHatasi => ({ ileti, alan: `govde.${alan}` });
   const nesneListesi = (d: unknown): boolean => d === undefined || (Array.isArray(d) && d.every(kayitMi));
   if (depo === 'kv') {
-    return kimlik === 'handover' && kayitMi(govde) && !kayitMi(govde['v']) ? hata('v', 'Vardiya devri nesne olmalı.') : null;
+    return kvKurali(kimlik) === DEVIR_NOTU && kayitMi(govde) && !kayitMi(govde['v']) ? hata('v', 'Vardiya devri nesne olmalı.') : null;
   }
   if (!kayitMi(govde)) return null;
   switch (depo) {
@@ -1084,6 +1090,8 @@ function kisiAlaniTuruHatasi(depo: ArkonDeposu, govde: unknown, kimlik: string):
       if (!nesneListesi(govde['pins'])) return hata('pins', 'Notlar nesne listesi olmalı.');
       const meas = govde['meas'];
       const acks = govde['acks'];
+      const izler = govde['olcuIzleri'];
+      if (izler !== undefined && !(kayitMi(izler) && Object.values(izler).every(kayitMi))) return hata('olcuIzleri', 'Ölçü düzeltme izleri nesne olmalı.');
       if (acks !== undefined && !(kayitMi(acks) && Object.values(acks).every(kayitMi))) return hata('acks', 'Okundu kayıtları nesne olmalı.');
       return meas === undefined || (kayitMi(meas) && Object.values(meas).every(kayitMi)) ? null : hata('meas', 'Ölçümler nesne olmalı.');
     }
@@ -1415,14 +1423,14 @@ export const ARIZA_ACIKLAMASI = (baslik: string): string => (baslik === '' ? 'Ba
 // kendi zaman/durum alanına bağlıdır (model.ts: handledBy/handledAt, doneBy/doneAt, ackBy/ackAt, closedBy/closedAt, decidedBy/status).
 const KISI_YOLLARI: Readonly<Partial<Record<ArkonDeposu, readonly string[]>>> = {
   pkgs: ['by', 'history[v,at].by@*', 'fpRe.by@*'],
-  results: ['pins[id].by@id,text,at', 'meas.*.by@*', 'acks.*.by@*'],
+  results: ['pins[id].by@id,text,at', 'meas.*.by@*', 'olcuIzleri.*.by@*', 'acks.*.by@*'],
   requests: ['by', 'decidedBy@status,decidedAt', 'results.*.by@*'],
   downs: ['by'],
   maint: ['by', 'openedBy', 'ackBy@ackAt', 'closedBy@closedAt'],
   logi: ['by', 'handledBy@handledAt', 'doneBy@doneAt'],
 };
 // kv belgeleri {v: değer} biçimindedir; vardiya devri (operator.ts: { note, by, at }) kişi taşır.
-const KV_KISI_YOLLARI: ReadonlyMap<string, readonly string[]> = new Map([['handover', ['v.by@*']]]);
+const KV_KISI_YOLLARI: ReadonlyMap<string, readonly string[]> = new Map([[DEVIR_NOTU, ['v.by@*']]]);
 
 // Operatör ekranı kişi alanına makineyi de ekler ("Ad · TZG-04"): ek kalır; 'CMM' kişi değildir.
 function kisiDegeri(deger: unknown, ad: string): unknown {
@@ -1493,7 +1501,7 @@ function gecmisOnayi(onceki: unknown, yeni: unknown): unknown {
 
 export function kisiAlanlariniDoldur(depo: ArkonDeposu, kimlik: string, onceki: unknown, yeni: unknown, ad: string): unknown {
   let sonuc = yeni;
-  const yollar = depo === 'kv' ? (KV_KISI_YOLLARI.get(kimlik) ?? []) : (KISI_YOLLARI[depo] ?? []);
+  const yollar = depo === 'kv' ? (KV_KISI_YOLLARI.get(kvKurali(kimlik)) ?? []) : (KISI_YOLLARI[depo] ?? []);
   for (const spec of yollar) {
     const [yol, tetik] = spec.split('@');
     sonuc = kisiUygula(sonuc, onceki, (yol ?? '').split('.'), tetik, ad);
@@ -1615,11 +1623,25 @@ export function iptalKapanisiniKoru(yeni: unknown, onceki: unknown): unknown {
   return alanOku(onceki, 'iptal') === true && kayitMi(yeni) ? { ...yeni, state: 'stopped', iptal: true } : yeni;
 }
 
+// 4870: ölçü düzeltme izi silinmez ve değişmez; izi bilmeyen ya da eski kalmış ekranın yazdığı belgeye kayıtlı izler geri eklenir.
+export function olcuIzleriniKoru(yeni: unknown, onceki: unknown): unknown {
+  const kayitli = alanOku(onceki, 'olcuIzleri');
+  if (!kayitMi(yeni) || !kayitMi(kayitli)) return yeni;
+  const gelen = yeni['olcuIzleri'];
+  return { ...yeni, olcuIzleri: { ...(kayitMi(gelen) ? gelen : {}), ...kayitli } };
+}
+
 // 4695: eksik bitirilmiş adım CORE'da yeniden açılınca terminalin "bitti" sonucu duraklamışa döner; sayımlar ve işaretler aynen kalır.
 // `geriAlma` (an) işi bitmiş gösteren açık terminallere bitişin geri alındığını söyler. Bitmemiş ya da emir iptaliyle kapanmış belge değişmez.
 export const GERI_ALMA_NEDENI = 'Bitiş geri alındı';
 export function yenidenAcilanSonuc(govde: unknown, an: number): Record<string, unknown> | null {
   return kayitMi(govde) && govde['state'] === 'done' && govde['iptal'] !== true ? { ...govde, state: 'paused', geriAlma: an } : null;
+}
+
+// 4870: hatalıya ayrılan sayılmış parça terminalin sonuç belgesinden de düşer; belge sunucunun sayısından gerideyse sıfırın altına inmez.
+export function sayimiDusenSonuc(govde: unknown, adet: number): Record<string, unknown> | null {
+  if (!kayitMi(govde) || typeof govde['good'] !== 'number' || govde['good'] <= 0) return null;
+  return { ...govde, good: Math.max(0, govde['good'] - adet) };
 }
 
 // `$` ile başlayan ileti türlerini (belge ve kayıt değişikliği, cihazı yeniden yükleme) Arkon cihazları sunucudan gelmiş sayar
@@ -2373,6 +2395,7 @@ export const KM_UYARILARI = {
   bagsizPlanIlkParca: 'Ölçüler Kalite Merkezi\'ne bağlı değil: numune Kalite Merkezi\'ne açılmadı ve ilk parça numunesi karara bağlanamaz; Üretim\'de resmi Kalite Merkezi\'nden alın.',
   bagsizPlan: 'Ölçüler Kalite Merkezi\'ne bağlı değil: numune Kalite Merkezi\'ne açılmadı; Üretim\'de resmi Kalite Merkezi\'nden alın.',
   numuneAcilmadi: 'Numune Kalite Merkezi\'ne açılamadı: ölçüler Üretim\'de kaldı.',
+  ilkParcaBekliyor: 'Periyodik numune kararı yazıldı; bekleyen parçalar ilk parça kararına kadar bekler.',
   bagsizOlcu: (n: number) => `${String(n)} ölçünün Kalite Merkezi balonu yok: Üretim'de kaldı.`,
   olcumYazilmadi: (neden: string) => `Ölçüm Kalite Merkezi'ne yazılamadı (${neden}): Üretim'de kaldı.`,
 } as const;
@@ -2664,8 +2687,18 @@ export function tekKaliteIstasyonu(aktifler: readonly { kod: string; tip: string
 // ölçü (bulunan kusurlu) ve gerekçe ister; karar verildikten sonra değişmez. Sayı verilmeyen sınıf null'dır, sıfır sayılmaz.
 export type LotSinifi = 'Kritik' | 'Majör' | 'Minör';
 // Kayıtlı karar istemciden ezilmez; paketten lot bilgisi (TMI alanları) okunur; karar sunucudan damgalanır.
-export const lotKarariKoru = (govde: unknown, onceki: unknown): unknown =>
-  (kayitMi(govde) && kayitMi(alanOku(onceki, 'lotKarari')) ? { ...govde, lotKarari: alanOku(onceki, 'lotKarari') } : govde);
+// Reddedilmiş lotun önceki kararları (`oncekiLotKararlari`, 4816) da yalnız sunucuda büyür.
+export function lotKarariKoru(govde: unknown, onceki: unknown): unknown {
+  if (!kayitMi(govde)) return govde;
+  const kalan = oncekiKararlarla(govde, oncekiLotKararlari(onceki));
+  return kayitMi(alanOku(onceki, 'lotKarari')) ? { ...kalan, lotKarari: alanOku(onceki, 'lotKarari') } : kalan;
+}
+export const oncekiLotKararlari = (belge: unknown): Record<string, unknown>[] => {
+  const l = alanOku(belge, 'oncekiLotKararlari');
+  return Array.isArray(l) ? l.filter(kayitMi) : [];
+};
+const oncekiKararlarla = (govde: object, liste: readonly Record<string, unknown>[]): Record<string, unknown> =>
+  ({ ...(disindaKalanlar(govde, ['oncekiLotKararlari']) as object), ...(liste.length > 0 ? { oncekiLotKararlari: liste } : {}) });
 // 4367: `op` paketin malzemesi ve adımın OP numarasıdır (TMI alanları); terminalin lot planı aynı anahtarla opun AQL kuralını okur. Rotasız
 // eski pakette yoktur (genel AQL ayarı geçerlidir).
 export function lotPaketi(paket: unknown): { N: number; parcaNo: string; parcaAdi: string | null; istasyonKodu: string; op: { malzemeNo: number; opNo: number } | null } | null {
@@ -2675,17 +2708,34 @@ export function lotPaketi(paket: unknown): { N: number; parcaNo: string; parcaAd
   const op = Number.isSafeInteger(malzemeNo) && Number.isSafeInteger(opNo) ? { malzemeNo: malzemeNo as number, opNo: opNo as number } : null;
   return { N, parcaNo, parcaAdi: typeof parcaAdi === 'string' ? parcaAdi : null, istasyonKodu: istasyon, op };
 }
-export const lotKarariDamgala = (govde: unknown, by: string, kayit: { no: string; karar: 'Kabul' | 'Ret'; redde?: string }): unknown =>
-  ({ ...(govde as object), lotKarari: { ...(alanOku(govde, 'lotKarari') as object), by, kayit } });
-export interface LotKarariGirdisi { istenen: 'Kabul' | 'Ret'; bulunan: Record<LotSinifi, number | null>; not: string | null; anahtar: string }
+// adet: reddedilen lottaki parça (ayıklama sonradan bununla karşılaştırılır). serbest, uyari: yeniden sunulan lotun kabulünde stoğun sonucu.
+export interface LotKaydi { no: string; karar: 'Kabul' | 'Ret'; redde?: string; adet?: number; serbest?: string; uyari?: string }
+export const lotKarariDamgala = (govde: unknown, by: string, kayit: LotKaydi, onceki?: unknown): unknown => {
+  const eski = alanOku(onceki, 'lotKarari');
+  return { ...oncekiKararlarla(govde as object, [...oncekiLotKararlari(onceki), ...(kayitMi(eski) ? [eski] : [])]), lotKarari: { ...(alanOku(govde, 'lotKarari') as object), by, kayit } };
+};
+// yeniden (4816): reddedilen lot ayıklanıp yeniden sunuluyor. onceki, kişinin gördüğü ret kaydıdır; N, baktığı lot adedi.
+export interface LotKarariGirdisi {
+  istenen: 'Kabul' | 'Ret'; bulunan: Record<LotSinifi, number | null>; not: string | null; anahtar: string; yeniden?: { onceki: string; oncekiAdet: number | null; N: number };
+}
 export function lotKarariGirdisi(govde: unknown, onceki: unknown): LotKarariGirdisi | 'lotKarariGecersiz' | 'lotKarariVar' | null {
   const lk = alanOku(govde, 'lotKarari');
   const eski = alanOku(onceki, 'lotKarari');
   if (kayitMi(eski) && kayitMi(alanOku(eski, 'kayit'))) {
-    return lk === undefined || kanonik(disindaKalanlar(lk, ['kayit'])) === kanonik(disindaKalanlar(eski, ['kayit'])) ? null : 'lotKarariVar';
+    if (lk === undefined || kanonik(disindaKalanlar(lk, KAYIT_ALANLARI)) === kanonik(disindaKalanlar(eski, KAYIT_ALANLARI))) return null;
+    // Yalnız kişinin gördüğü ret yeniden karara açılır: araya başka karar girdiyse numara tutmaz.
+    const ret = alanOku(eski, 'kayit');
+    if (alanOku(ret, 'karar') !== 'Ret' || !kayitMi(lk) || lk['yeniden'] !== alanOku(ret, 'no')) return 'lotKarariVar';
+    const adet = alanOku(ret, 'adet'), N = lk['N'];
+    if (!Number.isSafeInteger(N) || (N as number) < 2) return 'lotKarariGecersiz';
+    const girdi = yeniLotKarari(lk);
+    return typeof girdi === 'string' ? girdi : { ...girdi, yeniden: { onceki: lk['yeniden'] as string, oncekiAdet: typeof adet === 'number' ? adet : null, N: N as number } };
   }
   if (lk === undefined || lk === null) return null;
-  if (!kayitMi(lk)) return 'lotKarariGecersiz';
+  return !kayitMi(lk) || lk['yeniden'] !== undefined ? 'lotKarariGecersiz' : yeniLotKarari(lk);
+}
+const KAYIT_ALANLARI = ['kayit', 'by'];
+function yeniLotKarari(lk: Record<string, unknown>): LotKarariGirdisi | 'lotKarariGecersiz' {
   const karar = lk['karar'];
   const b = lk['bulunan'];
   const sayi = (v: unknown): number | null | 'hata' => (v === null || v === undefined ? null : Number.isSafeInteger(v) && (v as number) >= 0 ? v as number : 'hata');
@@ -2698,6 +2748,9 @@ export function lotKarariGirdisi(govde: unknown, onceki: unknown): LotKarariGird
   if (karar === 'ret' && (not === null || !Object.values(sayilar).some((x) => x !== null && x > 0))) return 'lotKarariGecersiz';
   return { istenen: karar === 'kabul' ? 'Kabul' : 'Ret', bulunan: sayilar, not, anahtar: String(at) };
 }
+// Yeniden sunulan lotun kaydına düşen iz: önceki kayıt ve ayıklamada kusurlu ayrılmadıysa bu.
+export const yenidenSunumNotu = (not: string | null, y: NonNullable<LotKarariGirdisi['yeniden']>): string =>
+  [not, `Yeniden sunulan lot; önceki karar ${y.onceki} (Ret).`, y.oncekiAdet !== null && y.N >= y.oncekiAdet ? 'Retten sonra kusurlu parça ayrılmadı.' : null].filter((x) => x !== null).join(' ');
 
 // Stok durumu Arkon'un istek durumlarına: teslim edilen istek Arkon'da tamamdır (operatörün "Aldım"ı stokta yoktur).
 const STOK_ARKON_DURUMU = { acik: 'open', hazirlaniyor: 'prep', teslim: 'done', iptal: 'cancel' } as const;
@@ -3579,6 +3632,12 @@ export function hataliAlaniniEkle(govde: Record<string, unknown>, hataliAdet: nu
   const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
   return { ...govde, tmi: { ...tmi, hatali: hataliAdet } };
 }
+
+// 4816: son lot kararı ret olan pakette lotun yeniden sunulacak adedi ve o adedin planı. onceki, adedin hesaplandığı ret kaydıdır: terminal
+// yeniden kararı yalnız gördüğü ret bu ise verir. Adet sunucunundur; bölünmüş işte ve ilk parça kararında terminal onu bilemez.
+export interface YenidenSunum { onceki: string; N: number; aql: TmiAqlPlani | null }
+export const yenidenSunumAlaniniEkle = (govde: Record<string, unknown>, y: YenidenSunum | undefined): Record<string, unknown> =>
+  (y === undefined ? govde : { ...govde, tmi: { ...(kayitMi(govde['tmi']) ? govde['tmi'] : {}), yenidenSunum: y } });
 
 // 2319 (S10): Bakım ekranının periyodik bakım planları (maint `type: 'plan'`; bakim-raporlar.ts:65), plan girdisi için. mc makine kodudur
 // (arıza yansımasıyla aynı eşleşme). Gün sayısı 1'den küçük ya da makinesi boş plan atlanır; süre ya da son yapılış yoksa null (uydurulmaz).

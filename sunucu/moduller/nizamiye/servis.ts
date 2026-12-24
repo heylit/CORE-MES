@@ -1,13 +1,16 @@
 import type { Db } from '#cekirdek/db.ts';
+import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { UygulamaHatasi, bulunamadi, cokIstek, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { agAraliklariniCoz } from '#paylasilan/ag-araligi.ts';
 import type {
-  AcilDurumCevabi, BenimZiyaretcim, EvSahipleriCevabi, GecmisCevabi, KapiCevabi, Kart, KartlarCevabi, OnerilerCevabi, PdksAktarCevabi, PdksCihaz, PdksCihazAnahtarCevabi,
+  AcilDurumCevabi, BelirsizPersonel, BenimZiyaretcim, CikanPersonel, EvSahipleriCevabi, GecmisCevabi, KapiCevabi, Kart, KartlarCevabi, OnerilerCevabi, PdksAktarCevabi, PdksCihaz, PdksCihazAnahtarCevabi,
   PdksCihazHareketiCevabi, PdksCihazlarCevabi, PdksPersonel,
   Ziyaret, ZiyaretcilerimCevabi,
 } from '#paylasilan/sozlesme/nizamiye.ts';
+import { YOKLAMA_PLANLARI } from '#paylasilan/sozlesme/nizamiye.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { z } from 'zod';
 import type {
   cikisGovdesi, girisGovdesi, habersizGovdesi, kartBildirGovdesi, kartEkleGovdesi, onKayitGovdesi, pdksAktarGovdesi, pdksCihazDurumGovdesi,
@@ -16,8 +19,8 @@ import type {
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import {
-  KAPIDA_GECIKEN_EN_COK_SAAT, cikisHatasi, geriAlma, girisHatasi, iptalHatasi, kartBildirHatasi, kartVerilemezse, kapidanGec, kimlikDogru, kimlikHatasi, onKayitZamaniHatasi, pdksCihazGovdesiniCoz,
-  pdksDosyasiniCoz, pdksIcerideMi, personelKartNoDuzelt, personelKartOzeti, rafaAlmaHatasi, type KapiDurumu, type PdksSatiri,
+  KAPIDA_GECIKEN_EN_COK_SAAT, YOKLAMA_GERI_GUN, cikisHatasi, geriAlma, girisHatasi, iptalHatasi, kartBildirHatasi, kartVerilemezse, kapidanGec, kimlikDogru, kimlikHatasi, onKayitZamaniHatasi, pdksCihazGovdesiniCoz,
+  pdksDosyasiniCoz, personelKartNoDuzelt, personelKartOzeti, rafaAlmaHatasi, yoklamaGrubu, yoklamaPlani, yoklanacaklar, type KapiDurumu, type KisiPlani, type PdksSatiri,
 } from './kurallar.ts';
 import { anahtarDogruMu, anahtarOzeti, anahtarUret } from './anahtar.ts';
 import { adresiSadelestir, cihazAgiOku, cihazAginda, hamSaklamaGunuOku, kurumIciAralikMi } from './ag.ts';
@@ -96,22 +99,88 @@ export async function gecmis(db: Db, istek: { gun?: string | undefined; ara?: st
   return { gun, ziyaretler: await adlarlaDoldur(db, await sorgu.gunKayitlariniOku(db, gun, ara)) };
 }
 
-export async function acilDurum(db: Db, kullanici: Kullanici): Promise<AcilDurumCevabi> {
-  const zaman = await sorgu.simdi(db);
-  return {
-    zaman, yazdiran: kullanici.ad, ziyaretler: await adlarlaDoldur(db, await sorgu.icerdekileriOku(db)),
-    personel: await icerdekiPersonel(db, Date.parse(zaman)), pdksSonAktarim: await sorgu.pdksSonAktarim(db),
-  };
+// Vardiya nizamiyeden üst katmandadır (ADR 0006): kişinin vardiya saatleri ve iş günleri sunucu/kablolama/nizamiye.ts'nin bağladığı
+// çözücülerden gelir. Bağ kurulmadıysa plan bilinmez.
+interface PlanAraligi { baslangic: string; bitis: string }
+export type YoklamaVardiyaCozucusu = (db: Db, kisiler: readonly { tur: 'kisi'; id: number }[], aralik: PlanAraligi) => Promise<ReadonlyMap<string,
+  ReadonlyMap<string, { araliklar: readonly { baslangic: string; bitis: string }[] }> | null>>;
+export type YoklamaIsGunuCozucusu = (db: Db, kisiIdleri: readonly number[], aralik: PlanAraligi) => Promise<ReadonlyMap<number, {
+  gunler: readonly string[]; izinliGunler: readonly string[]; kaynak: string; vardiyaId: number | null;
+}>>;
+let vardiyaCozucu: YoklamaVardiyaCozucusu | null = null;
+let isGunuCozucu: YoklamaIsGunuCozucusu | null = null;
+export function yoklamaVardiyaCozucusu(c: YoklamaVardiyaCozucusu): void { vardiyaCozucu = c; }
+export function yoklamaIsGunuCozucusu(c: YoklamaIsGunuCozucusu): void { isGunuCozucu = c; }
+// İK'da çalışan personel, hesabı olmasa da (İK üst katmandadır, aynı ters bağ).
+export type YoklamaPersonelCozucusu = (db: Db) => Promise<readonly { no: number; kisiId: number | null; ad: string; sicilNo: string | null }[]>;
+let personelCozucu: YoklamaPersonelCozucusu | null = null;
+export function yoklamaPersonelCozucusu(c: YoklamaPersonelCozucusu): void { personelCozucu = c; }
+
+async function yoklamaPlanlari(db: Db, kisiIdleri: readonly number[], simdi: number): Promise<Map<number, KisiPlani>> {
+  const planlar = new Map<number, KisiPlani>();
+  if (vardiyaCozucu === null || isGunuCozucu === null || kisiIdleri.length === 0) return planlar;
+  const aralik = { baslangic: tesisGunu(simdi - YOKLAMA_GERI_GUN * 86_400_000), bitis: tesisGunu(simdi) };
+  const vardiyalar = await vardiyaCozucu(db, kisiIdleri.map((id) => ({ tur: 'kisi', id })), aralik);
+  for (const [id, g] of await isGunuCozucu(db, kisiIdleri, aralik)) {
+    // Hiçbir vardiya düzenine bağlı olmayan kişide tesisin genel iş günleri kişinin planı sayılmaz.
+    if (g.kaynak === 'ik-ayari') continue;
+    // Vardiyası seçilmemiş kişide takvim, iş merkezinin bütün vardiyalarını verir: kişinin saati bilinmez, yalnız günü bilinir.
+    const takvim = vardiyalar.get(`kisi:${String(id)}`) ?? null;
+    const saatler = [...(takvim?.values() ?? [])].filter((v) => v.araliklar.length > 0)
+      .map((v) => ({ baslangic: Date.parse(v.araliklar[0]!.baslangic), bitis: Date.parse(v.araliklar.at(-1)!.bitis) }));
+    planlar.set(id, { isGunleri: g.gunler, izinliGunler: g.izinliGunler, vardiyalar: g.vardiyaId === null || takvim === null ? null : saatler, olasiVardiyalar: saatler });
+  }
+  return planlar;
 }
 
-// Pasif kişi listeye girmez: işten ayrılanın son girişi onu içeride göstermemeli.
-async function icerdekiPersonel(db: Db, simdi: number): Promise<PdksPersonel[]> {
-  const icerde = (await sorgu.pdksSonHareketler(db)).filter((h) => pdksIcerideMi({ yon: h.yon, zaman: Date.parse(h.zaman) }, simdi));
-  const kisiler = new Map((await kisiSecenekleri(db)).map((k) => [k.id, k]));
-  return icerde.flatMap((h) => {
-    const k = kisiler.get(h.kisiId);
-    return k ? [{ kisiId: k.id, ad: k.ad, sicilNo: k.sicilNo, giris: h.zaman }] : [];
-  }).sort((a, b) => a.ad.localeCompare(b.ad, 'tr') || a.kisiId - b.kisiId);
+export async function acilDurum(db: Db, kullanici: Kullanici, gunluk: Pick<Gunluk, 'uyar'>): Promise<AcilDurumCevabi> {
+  const zaman = await sorgu.simdi(db);
+  const ziyaretler = await adlarlaDoldur(db, await sorgu.icerdekileriOku(db));
+  const pdksSonAktarim = await sorgu.pdksSonAktarim(db);
+  const eslesmeyenKayit = await sorgu.sonGunEslesmeyen(db);
+  return { zaman, yazdiran: kullanici.ad, ziyaretler, pdksSonAktarim, eslesmeyenKayit, ...(await personelYoklamasi(db, Date.parse(zaman), gunluk)) };
+}
+
+// İpucu okumaları listeyi bekletmez: bozulan ya da bu sürede bitmeyen okuma olmadan liste gelir. Uç transaction dışıdır; içeride olsaydı
+// tek veritabanı hatası sonraki bütün sorguları da düşürürdü.
+const YOKLAMA_EK_OKUMA_MS = 2000;
+async function sureli<T>(is: Promise<T>): Promise<T> {
+  let sayac: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([is, new Promise<never>((_, red) => { sayac = setTimeout(() => { red(new Error('Okuma süresinde bitmedi')); }, YOKLAMA_EK_OKUMA_MS); })]);
+  } finally {
+    clearTimeout(sayac);
+  }
+}
+
+// Her çalışan üç gruptan tam birine girer. Ne etkin hesabı ne çalışan İK kartı olan girmez: işten ayrılanın son girişi onu içeride göstermemeli.
+async function personelYoklamasi(
+  db: Db, simdi: number, gunluk: Pick<Gunluk, 'uyar'>,
+): Promise<Pick<AcilDurumCevabi, 'personel' | 'belirsiz' | 'cikan' | 'planOkunamadi' | 'ikOkunamadi'>> {
+  const sonlar = new Map((await sorgu.pdksSonHareketler(db)).map((h) => [h.kisiId, h]));
+  const hesaplar = await kisiSecenekleri(db);
+  const [calisanlar, ikOkunamadi] = await sureli(personelCozucu?.(db) ?? Promise.resolve([])).then((c) => [c, false] as const, (hata: unknown) => {
+    gunluk.uyar('Acil durum listesi İK personeli olmadan verildi', hata);
+    return [[], true] as const;
+  });
+  const kisiler = yoklanacaklar(hesaplar, calisanlar);
+  const [planlar, planOkunamadi] = await sureli(yoklamaPlanlari(db, kisiler.flatMap((k) => k.kisiId ?? []), simdi)).then((p) => [p, false] as const, (hata: unknown) => {
+    gunluk.uyar('Acil durum listesi vardiya planı olmadan verildi', hata);
+    return [new Map<number, KisiPlani>(), true] as const;
+  });
+  const personel: PdksPersonel[] = [];
+  const belirsiz: BelirsizPersonel[] = [];
+  const cikan: CikanPersonel[] = [];
+  for (const k of kisiler) {
+    const son = k.kisiId === null ? null : sonlar.get(k.kisiId) ?? null;
+    const plan = k.kisiId === null ? null : planlar.get(k.kisiId) ?? null;
+    const grup = yoklamaGrubu(son === null ? null : { yon: son.yon, zaman: Date.parse(son.zaman) }, plan, simdi);
+    if (grup === 'iceride') personel.push({ ...k, giris: son!.zaman });
+    else if (grup === 'cikan') cikan.push({ ...k, cikis: son!.zaman });
+    else belirsiz.push({ ...k, sonHareket: son === null ? null : { yon: son.yon, zaman: son.zaman }, plan: yoklamaPlani(plan, simdi) });
+  }
+  const sira = (b: BelirsizPersonel) => YOKLAMA_PLANLARI.indexOf(b.plan.durum);
+  return { personel, belirsiz: belirsiz.sort((a, b) => sira(a) - sira(b)), cikan, planOkunamadi, ikOkunamadi };
 }
 
 // 243 a: sicil no etkin kişiyle eşleşir; eşleşmeyen ve okunamayan satır raporlanır, kalan satırlar yine alınır.

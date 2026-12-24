@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
+import { setTimeout as bekle } from 'node:timers/promises';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -8,6 +9,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { DevreyeOnizlemesi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import type { TelafiKipi } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
+import type { DevralmaOnizlemesi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 import type { UretimGirisiCevabi, UretimGirisiKayitlariCevabi, UretimGirisiKontrolCevabi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { smartesBaglari } from '../../kablolama/smartes.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -20,8 +22,11 @@ import { CORE_FAZLA } from './devreye-alma-kurallar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { listeKayitlari } from './kurallar.ts';
 import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc, type SahteCevap, type SahteSmartes } from './sahte-smartes.ts';
-import { kaliteAmbarTuru, okumaTuru, rotaAdimCozucusuKaydet, sayimlariYaz, smartesEmriAciciKaydet, yeniBekleyenBellegi, yeniOkumaBellegi, type TurOrtami } from './servis.ts';
-import { listeYaz } from './sorgular.ts';
+import {
+  acikIsMakineleri, acikIsTuru, adetOnayla, adetReddet, gecmisSayimOku, hareketleriYaz, kaliteAmbarTuru, okumaTuru, rotaAdimCozucusuKaydet, sayimlariYaz, smartesEmriAciciKaydet,
+  yeniBekleyenBellegi, yeniOkumaBellegi, type TurOrtami,
+} from './servis.ts';
+import { aktarimSirasiAl, hareketleriEkle, listeYaz } from './sorgular.ts';
 import { TELAFI_KIP_SEC } from './telafi-kurallar.ts';
 
 // 4770 D4: SmartES'in saydığı operasyonda tablodan yazılan toplam ve SmartES'in sonraki sayımından düşülmesi. Sayımlar sahte SmartES'ten
@@ -122,8 +127,9 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     return k;
   }
   const an = (dk: number): string => new Date(simdi + dk * 60_000).toISOString().slice(0, 19);
+  let acan = 'ORN-OP1';
   const durumSatirlari = (k: Kurulum) => k.ie.flatMap((_, i) => (k.saydi[i] === TABAN ? [] : [{
-    WORKORDER_STATUS_ID: String(k.durumId[i]), WORKORDER_NO: k.no[i]!, MACHINE_CODE: k.makine[i]!, OK: String(k.saydi[i]! - TABAN), START_DATETIME: '2026-11-02T07:30:00', ...acanAlanlari('ORN-OP1'),
+    WORKORDER_STATUS_ID: String(k.durumId[i]), WORKORDER_NO: k.no[i]!, MACHINE_CODE: k.makine[i]!, OK: String(k.saydi[i]! - TABAN), START_DATETIME: '2026-11-02T07:30:00', ...acanAlanlari(acan),
   }]));
   // Kullanıcı aynası satırlardaki numaraların kodlarını taşır.
   const durumuKur = async (k: Kurulum): Promise<void> => {
@@ -338,7 +344,7 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     // Açılış adedi yazılmadı: SmartES'in saydığı 49 adedin tamamı ilk parça kararı bekler.
     await o().sahip.sorgu('UPDATE smartes_is_emri SET uretilen = 49, taban_uretilen = 0, taban_yazilan = 0 WHERE adim_id = $1', [k.ie[0]]);
     await yaz(k, { saglam: [0, 10], telafi: 'gelecek' });
-    await tamam('POST', `/kalite-merkezi/ilk-parca/${String(k.emirId)}/karar`, { karar: 'ret', not: 'ORN' });
+    await tamam('POST', `/kalite-merkezi/ilk-parca/${String(k.emirId)}/karar`, { karar: 'ret', gerekce: 'ORN: çap sınır dışı' });
     const x = await op(k);
     assert.deepEqual([x.saglam, x.sorun, await acik(k)], [10, null, [10]]);
   });
@@ -433,6 +439,69 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     });
     await sayim;
     assert.deepEqual([await acik(k), (await sayimlar(k)).length], [[5], 2], 'gelen 5 adet yazılmaz, telafi 5 kapanır');
+  });
+
+  // 4916: sıra kuyruk ya da durum satırı kilitliyken beklenirse, sırayı tutup o satırı bekleyen işlemle kilitlenir. Sıra burada tutulur;
+  // bekleyen her işlemin o anda hiçbir satır kilidi tutmadığı, satırların tutan işlemden beklemeden kilitlenebilmesiyle ölçülür.
+  test('4916: SmartES okuma ve yazımları sırayı satır kilidi almadan bekler; terminal başlatmasının açık iş bakışı sırayı hiç beklemez', async () => {
+    const k = await kur([50]);
+    await ayar('smartes.sayim-yazimi', 'onayla');
+    await say(k, 55);
+    const onaylik = (await kuyruk(k)).at(-1)!.id;
+    await say(k, 58);
+    const retlik = (await kuyruk(k)).at(-1)!.id;
+    await fire(k, yeniId(), 2);
+    await ayar('smartes.sayim-yazimi', 'dogrudan');
+    const { sahip, vt } = o();
+    // Yazılmamış sayım ve hareket: yazım satırlarını kilitler.
+    await sahip.sorgu("CREATE FUNCTION orn_red() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ORN' USING ERRCODE = 'TM001'; END $$");
+    await sahip.sorgu(`CREATE TRIGGER orn_red BEFORE INSERT ON uretim_sayimi FOR EACH ROW WHEN (NEW.emir_id = ${String(k.emirId)}) EXECUTE FUNCTION orn_red()`);
+    await say(k, 60).catch(() => undefined);
+    await sahip.sorgu('DROP TRIGGER orn_red ON uretim_sayimi');
+    await sahip.sorgu('DROP FUNCTION orn_red');
+    assert.equal((await kuyruk(k)).at(-1)!.durum, 'bekliyor');
+    await vt.tx((db) => hareketleriEkle(db, k.durumId[0]!, 1, [{ tur: 'baslat', an: new Date(simdi), aktiviteAdi: null }], { aktivite: null, kullanici: { kod: 'ORN-OP1', ad: null }, zaman: new Date(simdi) }));
+    k.saydi[0] = 61;
+    await durumuKur(k);
+
+    const an = new Date(simdi);
+    const bekleyenler: Record<string, () => Promise<unknown>> = {
+      'ana okuma': () => okumaTuru(vt, 'is-emri-durumu', turOrtami()),
+      'açık iş okuması': () => acikIsTuru(vt, turOrtami()),
+      'geçmiş okuması': async () => {
+        await sahip.sorgu('UPDATE smartes_is_emri SET gecmis_sayim_bitti = NULL WHERE adim_id = $1', [k.ie[0]]);
+        return gecmisSayimOku(vt, turOrtami(), turOrtami().istemci!);
+      },
+      'fire okuması': () => kaliteAmbarTuru(vt, 'red', turOrtami()),
+      'sayım yazımı': () => vt.tx((db) => sayimlariYaz(db, an, { yeniden: true })),
+      'hareket yazımı': () => vt.tx((db) => hareketleriYaz(db, an, { yeniden: true })),
+      'onay': () => vt.tx((db) => adetOnayla(db, yoneticiId, [onaylik])),
+      'ret': () => vt.tx((db) => adetReddet(db, yoneticiId, [retlik], 'ORN')),
+    };
+    for (const [ad, is] of Object.entries(bekleyenler)) {
+      let sonuc: Promise<unknown> = Promise.resolve();
+      await sahip.tx(async (db) => {
+        const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!;
+        await aktarimSirasiAl(db);
+        sonuc = is();
+        sonuc.catch(() => undefined);
+        const son = Date.now() + 4000;
+        while ((await sahip.sorgu('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid])).length === 0) {
+          assert.ok(Date.now() < son, `${ad} sırayı beklemedi`);
+          await bekle(15);
+        }
+        for (const tablo of ['smartes_is_emri_durumu', 'smartes_red', 'smartes_adet_onayi', 'smartes_hareket', 'uretim_emri']) {
+          await assert.doesNotReject(db.sorgu(`SELECT 1 FROM ${tablo} FOR UPDATE NOWAIT`), `${ad}: ${tablo} satırı kilitliyken sıra bekleniyor`);
+        }
+      });
+      await sonuc;
+    }
+    assert.equal(await saglam(k), 58, 'reddedilen 3 adet dışında SmartES toplamı');
+
+    await sahip.tx(async (db) => {
+      await aktarimSirasiAl(db);
+      assert.equal((await vt.tx((d) => acikIsMakineleri(d, k.ie[0]!, an.toISOString()))).length, 1);
+    });
   });
 
   test('T18, K32a: satır yazılamazsa telafi de kapanmaz; yeniden denemede bir kez kapanır', async () => {
@@ -560,5 +629,28 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     ] as const) await assert.rejects(o().sahip.sorgu(sql, [id]), (h: { constraint?: string }) => h.constraint === kisit, kisit);
     await assert.rejects(o().sahip.sorgu('UPDATE smartes_telafi_kapanisi SET adet = 1 WHERE telafi_id = $1', [id]));
     await assert.rejects(o().sahip.sorgu('DELETE FROM smartes_telafi_kapanisi WHERE telafi_id = $1', [id]));
+  });
+
+  test('4850: "sonra girilecek" denen adet kapanan sayımla gelmişse devralınca telafi de kapanır; farkta iki kez sayılmaz, Durdur\'da telafi sorulmaz, Al\'da sorulur', async () => {
+    await ayar('smartes.is-emri-senkronu', true);
+    const devral = async (k: Kurulum, sayim: 'durdur' | 'al') => {
+      const d = await tamam<DevralmaOnizlemesi>('GET', `/smartes/devralma/${String(k.emirId)}`);
+      await tamam('POST', `/smartes/devralma/${String(k.emirId)}/devral`, { sayim, adet: 'getir', gerekce: 'ORN gerekçe', ozet: d.ozetler.getir });
+      return d.adimlar.map((a) => [a.smartes, a.core, a.bekleyen, a.eklenecek]);
+    };
+    for (const sayim of ['durdur', 'al'] as const) {
+      const k = await kur([50]);
+      await o().sahip.sorgu("UPDATE istasyon SET sayim_kaynagi = 'ikisi' WHERE id = (SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE id = $1)", [k.ie[0]]);
+      await yaz(k, { saglam: [50, 60], telafi: 'gelecek' });
+      // Kişisi eşlenmemiş kullanıcının saydığı 7 kuyrukta bekler; 7'si CORE'a telafiyle girilmiştir.
+      acan = 'ORN-YOK';
+      await say(k, 57);
+      acan = 'ORN-OP1';
+      assert.equal((await kuyruk(k)).at(-1)?.durum, 'bekliyor');
+      assert.deepEqual(await devral(k, sayim), [[57, 60, 7, 0]], sayim);
+      assert.deepEqual([await acik(k), await saglam(k)], [[3], 60]);
+      const r = await kaydet(govde(k, { saglam: [60, 65] }));
+      assert.equal(r.durum, sayim === 'durdur' ? 200 : 400, r.ham);
+    }
   });
 });

@@ -37,6 +37,13 @@ export const sayimDisiUrunGirisi = async (db: Db, g: { uretimEmriId: number; mal
       WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.hedef_statu_id IS NULL AND ${GERI_ALINMAMIS}
         AND (h.aciklama IS NULL OR h.aciklama NOT LIKE '${URETIM_SAYIMI}%') AND NOT ${devreyeFisiSql('h')}`, [g.uretimEmriId, g.malzemeId]))!.m;
 
+// Emirlerin ürününün depoya girmiş, geri alınmamış miktarı; sayımla, elle ya da devreye almayla.
+export const emirlerinUrunGirisi = async (db: Db, emirIdleri: readonly number[], malzemeId: number): Promise<string> =>
+  (emirIdleri.length === 0 ? '0' : (await db.tek<{ m: string }>(
+    `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.hedef_statu_id IS NULL AND ${GERI_ALINMAMIS}`,
+    [[...emirIdleri], malzemeId]))!.m);
+
 // ---- Geri alma ---------------------------------------------------------------------------------------------------------------------
 export const devreyeRezerveDususuYaz = (db: Db, hareketId: number, miktar: string): Promise<unknown> =>
   db.sorgu('INSERT INTO stok_devreye_rezerve_dususu (hareket_id, miktar) VALUES ($1, $2)', [hareketId, miktar]);

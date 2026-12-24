@@ -125,7 +125,7 @@ export function programEslesmesi(programlar: readonly string[], ncAdlari: readon
 
 /* ---------------- sayım ---------------- */
 // cevrimdeParca: iş emri adımının değeri (3814 a); OP adımsız kullanımda null, sayım tezgâh eşlemesindeki değere düşer.
-export interface IsAraligi { bas: number; bit: number | null; isEmriNo: string; op: string | null; parcaNo: string; ilkParcaOnayi: number | null; cevrimdeParca?: number | null }
+export interface IsAraligi { bas: number; bit: number | null; isEmriNo: string; op: string | null; operasyonId: number | null; parcaNo: string; ilkParcaOnayi: number | null; cevrimdeParca?: number | null }
 export interface SayimAni { zaman: number; saglam: number; hurda: number; red: number; standartSaniye: number; suresizSaglam: number }
 export interface ProgramSurumu { ad: string; boyut: number; tarih: string | null; ilkGoruldu: number }
 

@@ -4,14 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { GorevlerimCevabi, GorevlerimSatiri } from '#paylasilan/sozlesme/projeler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { GOREVLERIM_CSV_BASLIKLARI, gorevlerimCsvSatiri, hazirlikEmriNo } from './gosterim.ts';
+import { hazirlikEmriNo } from './gosterim.ts';
 import { ProjeGorevlerim } from './ProjeGorevlerim.tsx';
 
 const satir = (id: number, ad: string, ek: Partial<GorevlerimSatiri> = {}): GorevlerimSatiri => ({
   id, kilometreTasiId: null, ad, aciklama: null, sorumluKisiId: null, sorumluAd: null, planBaslangic: '2026-11-01', planBitis: '2099-12-31',
   gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak', oncekiGorevId: null, asama: null, yapanRolId: 1, yapanRolAd: 'ORN-Rol-Depo',
   kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: null, kontrolRolAd: null, yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null,
-  yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: 'malzeme', kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null, riskNotu: null, adimToplam: 5, adimYapilan: 0, surum: 1,
+  yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: 'malzeme', pfmeaMalzemeNo: null, kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null, riskNotu: null, adimToplam: 5, adimYapilan: 0, surum: 1,
   tur: 'rolume', projeId: 1, projeKod: 'ORN-PRJ-1', projeAd: 'ORN', izinler: { gorevi: false, kontrol: false } as unknown as GorevlerimSatiri['izinler'], kademe: null, ...ek,
 });
 
@@ -37,13 +37,13 @@ describe('hazirlikEmriNo (3611)', () => {
   });
 });
 
-describe('Görevlerim dışa aktarım (3611)', () => {
-  it('ekrandaki sade düzenden bağımsız tam sütun: proje, yapan ve kontrol eden ayrı', () => {
-    const s = satir(1, 'Malzeme · ORN-EMIR-001', { kontrolRolAd: 'ORN-Rol-Kalite' });
-    const v = gorevlerimCsvSatiri(s);
-    expect(v).toHaveLength(GOREVLERIM_CSV_BASLIKLARI.length);
-    expect([v[1], v[2], v[3]]).toEqual(['ORN-PRJ-1', 'Rol: ORN-Rol-Depo', 'Rol: ORN-Rol-Kalite']);
-    expect(gorevlerimCsvSatiri(satir(2, 'X · ORN-EMIR-001'))[3]).toBe('');
+describe('Görevlerim projesiz görev', () => {
+  it('görev kaynağıyla yazar: PFMEA ve toplantı ayrı (4967)', async () => {
+    const projesiz = { hazirlikMaddesi: null, projeId: null, projeKod: null, projeAd: null };
+    ac([satir(1, 'ORN fikstür', { ...projesiz, pfmeaMalzemeNo: 12 }), satir(2, 'ORN karar', projesiz)]);
+    const satiri = async (ad: string) => (await screen.findByText(ad)).closest('tr')?.textContent;
+    expect(await satiri('ORN fikstür')).toContain('PFMEA');
+    expect(await satiri('ORN karar')).toContain('Toplantı');
   });
 });
 

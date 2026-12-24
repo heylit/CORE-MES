@@ -10,10 +10,10 @@ export function ornekDurum(m: FinansMotoru): MotorDurumu {
   s.company.openingCash = 100000; s.company.openingDate = '2026-01-01'; s.company.threshold = 20000;
   s.scen.newBiz = false;
   s.tx.push(
-    { id: 's1', type: 'gelir', cat: 'Satış', party: 'Deneme Musteri', date: '2026-10-01', due: '2026-10-29', amount: 50000, kdv: 20, status: 'acik' },
+    { id: 's1', type: 'gelir', cat: 'Ürün satışı', party: 'Deneme Musteri', date: '2026-10-01', due: '2026-10-29', amount: 50000, kdv: 20, status: 'acik' },
     { id: 'a1', type: 'gider', cat: 'Mal / hammadde', party: 'Deneme Tedarik', date: '2026-10-05', due: '2026-10-20', amount: 10000, kdv: 20, status: 'acik' },
     { id: 'a2', type: 'gider', cat: 'Mal / hammadde', party: 'Deneme Tedarik', date: '2026-09-01', due: '2026-10-01', amount: 2000, kdv: 20, status: 'acik' },
-    { id: 's0', type: 'gelir', cat: 'Satış', party: 'Deneme Musteri', date: '2026-08-01', due: '2026-08-15', amount: 30000, kdv: 20, status: 'odendi', paidDate: '2026-08-15' },
+    { id: 's0', type: 'gelir', cat: 'Ürün satışı', party: 'Deneme Musteri', date: '2026-08-01', due: '2026-08-15', amount: 30000, kdv: 20, status: 'odendi', paidDate: '2026-08-15' },
   );
   s.cheques.push({ id: 'c1', dir: 'alinan', kind: 'Çek', party: 'Deneme Musteri', bank: 'B', no: '1', due: '2026-11-14', amount: 5000, status: 'portfoy' });
   s.recurring.push({ id: 'r1', name: 'Kira', cat: 'Kira', amount: 8000, day: 5 });
@@ -24,7 +24,7 @@ export function ornekDurum(m: FinansMotoru): MotorDurumu {
 export function zenginlestir(s: MotorDurumu): void {
   for (let i = 1; i <= 12; i++) {
     const ay = addDays(ORNEK_BUGUN, -30 * i);
-    s.tx.push({ id: 'zs' + i, type: 'gelir', cat: 'Satış', party: 'Deneme Musteri', date: ay, due: addDays(ay, 30), amount: 40000, kdv: 20, status: 'odendi', paidDate: addDays(ay, 30) });
+    s.tx.push({ id: 'zs' + i, type: 'gelir', cat: 'Ürün satışı', party: 'Deneme Musteri', date: ay, due: addDays(ay, 30), amount: 40000, kdv: 20, status: 'odendi', paidDate: addDays(ay, 30) });
     s.tx.push({ id: 'za' + i, type: 'gider', cat: 'Mal / hammadde', party: 'Deneme Tedarik', date: ay, due: addDays(ay, 20), amount: 25000, kdv: 20, status: 'odendi', paidDate: addDays(ay, 20) });
   }
 }

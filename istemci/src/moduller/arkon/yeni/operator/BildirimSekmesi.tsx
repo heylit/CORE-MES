@@ -36,7 +36,7 @@ export function BildirimSekmesi({ bilgi, kapat }: { bilgi: BildirimSekmesiBilgis
     { anahtar: 'bildirim', baslik: 'Bildirim', kartTamSatir: true, hucre: (u) => <span className="tc-ay1-bs-metin">{u.metin}</span> },
     {
       anahtar: 'eylem', baslik: 'Eylem', hizala: 'sag', kirilmaz: true, hucre: (u) => (u.eylem
-        ? <Dugme tur="ikincil" simge="back" onClick={() => { u.kapat?.(); u.eylem!.yap(); }}>{u.eylem.etiket}</Dugme>
+        ? <Dugme tur="ikincil" {...(u.eylem.etiket === 'Geri al' ? { simge: 'back' as const } : {})} onClick={() => { u.kapat?.(); u.eylem!.yap(); }}>{u.eylem.etiket}</Dugme>
         : u.ac
         ? <Dugme tur="ikincil" simge="chev-right" aria-label={`${u.aria ?? u.metin} · aç`} onClick={() => { kapat(); u.ac!(); }}>Aç</Dugme>
         : <span className="tc-ay1-ia-yok" aria-label="Eylem yok">—</span>),

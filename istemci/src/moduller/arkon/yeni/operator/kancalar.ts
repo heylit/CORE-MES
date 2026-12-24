@@ -1,5 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react';
+import { api } from '../../../../ortak/veri/api.ts';
 import { merkezKontrolIstegi, merkezUyarilari, type MerkezDosyasi } from '../../../../ortak/cizim/cekirdek/cizim-merkezi.ts';
+import type { SikNedenlerCevabi, TerminalVardiyaCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kayitIlgili, seyrelt } from '../../../../../../arkon/web/src/data/log-tepki.ts';
 import type { DurumOlayi, SayimKaydi } from '../cekirdek/oee.ts';
 import { anlikVardiya, type AnlikVardiya } from '../cekirdek/vardiya.ts';
@@ -7,7 +9,8 @@ import { ArkonDarAlanKaynagi, useArkon } from '../veri/baglam.ts';
 
 // Operatör ekranının veri kancaları (operator-parcalar.ts useShiftLog, cizim-merkezi.ts useMerkezUyarilari, baslat.ts useFit).
 
-export interface VardiyaKaydi { ev: DurumOlayi[]; cn: SayimKaydi[]; sh: AnlikVardiya; ok: boolean }
+type YerliSayim = SayimKaydi & { at: number; orderNo?: string | null; pkgId?: string | null };
+export interface VardiyaKaydi { ev: DurumOlayi[]; cn: YerliSayim[]; sh: AnlikVardiya; ok: boolean }
 
 // Bu vardiyanın durum ve sayım kayıtları: kayıt eklenince çeyrek saniye içinde, yoksa yarım dakikada bir tazelenir.
 // Durum kayıtları yedi gün geriden okunur: vardiya başındaki durumu vardiyadan önceki son kayıt söyler.
@@ -23,7 +26,7 @@ export function useVardiyaKaydi(istasyon: string, kapali: boolean): VardiyaKaydi
         depo.Log.query('events', { machine: istasyon, from: sh.s - 7 * 864e5, to: sh.e }),
         depo.Log.query('counts', { machine: istasyon, from: sh.s, to: sh.e }),
       ]);
-      dYaz({ ev: ev as unknown as DurumOlayi[], cn: cn as unknown as SayimKaydi[], sh, ok: true });
+      dYaz({ ev: ev as unknown as DurumOlayi[], cn: cn as unknown as YerliSayim[], sh, ok: true });
     } catch { /* okunamadı: önceki okuma kalır */ }
   }, [depo, istasyon, kapali, vardiyalar, tatiller]);
   useEffect(() => {
@@ -34,6 +37,50 @@ export function useVardiyaKaydi(istasyon: string, kapali: boolean): VardiyaKaydi
     return () => { birak(); s.birak(); clearInterval(t); };
   }, [oku, depo, istasyon]);
   return d;
+}
+
+// Vardiyanın sunucudaki sayıları: `hatali` okunamadıysa ya da daha okunmadıysa null; `is` okunmadıysa undefined, adım kayıtta başlamadıysa null.
+// Vardiya kaydı her tazelendiğinde (`tazele`) yeniden okunur. Geç gelen eski cevap yenisini ezmez.
+export interface TerminalVardiyasi { hatali: number | null; is: TerminalVardiyaCevabi['is'] | undefined; oku: () => void }
+export function useTerminalVardiyasi(istasyon: string, baslangic: number | null, isEmriId: number | null, tazele: unknown): TerminalVardiyasi {
+  const yer = `${istasyon}|${String(baslangic)}`;
+  const isYeri = `${yer}|${String(isEmriId)}`;
+  const [hatali, hataliYaz] = useState<{ yer: string; adet: number | null }>({ yer: '', adet: null });
+  const [is, isYaz] = useState<{ yer: string; bas: TerminalVardiyaCevabi['is'] } | null>(null);
+  const sira = useRef(0);
+  const oku = useCallback(() => {
+    const no = ++sira.current;
+    // İstasyon seçilmemiş terminalde sorulacak vardiya yoktur.
+    if (istasyon === '' || baslangic === null) return;
+    api.get<TerminalVardiyaCevabi>(`/uretim-emirleri/terminal-vardiyasi?istasyon=${encodeURIComponent(istasyon)}&baslangic=${encodeURIComponent(new Date(baslangic).toISOString())}${isEmriId === null ? '' : `&isEmriId=${String(isEmriId)}`}`)
+      .then((c) => {
+        if (no !== sira.current) return;
+        hataliYaz({ yer, adet: c.hatali });
+        isYaz({ yer: isYeri, bas: c.is });
+      }, () => { if (no === sira.current) hataliYaz({ yer, adet: null }); });
+  }, [istasyon, baslangic, isEmriId, yer, isYeri]);
+  useEffect(() => { oku(); }, [oku, tazele]);
+  useEffect(() => () => { sira.current++; }, []);
+  return { hatali: hatali.yer === yer ? hatali.adet : null, is: is?.yer === isYeri ? is.bas : undefined, oku };
+}
+
+const SIK_NEDEN_YENILEME_MS = 30 * 60000;
+
+// İstasyonda sık seçilen nedenler. Okunana kadar ve okuma hatasında null: pencereler beklemeden bütün nedenleri gösterir.
+export function useSikNedenler(istasyon: string, sorulur: boolean): SikNedenlerCevabi | null {
+  const [d, dYaz] = useState<{ istasyon: string; c: SikNedenlerCevabi } | null>(null);
+  useEffect(() => {
+    if (!sorulur || istasyon === '') return undefined;
+    let bitti = false;
+    const oku = () => {
+      api.get<SikNedenlerCevabi>(`/uretim-emirleri/sik-nedenler?istasyon=${encodeURIComponent(istasyon)}`)
+        .then((c) => { if (!bitti) dYaz({ istasyon, c }); }, () => { if (!bitti) dYaz(null); });
+    };
+    oku();
+    const t = setInterval(oku, SIK_NEDEN_YENILEME_MS);
+    return () => { bitti = true; clearInterval(t); };
+  }, [istasyon, sorulur]);
+  return d?.istasyon === istasyon ? d.c : null;
 }
 
 const MERKEZ_YENILEME_MS = 60000;
@@ -56,10 +103,10 @@ export function useMerkezUyarilari(dosyalar: readonly MerkezDosyasi[] | null | u
   return uyari;
 }
 
-// Dar ekran telefondur: 700 pikselden dar, ya da yan tutulan telefon (900'den dar ve iki sütuna yetmeyecek kadar alçak). Alt gezinme
-// çubuklu görünüm açılır; tablet dik tutulunca da geniş düzenin iki sütununu kullanır.
+// Dar ekran telefon ve dik tutulan tablettir (4870): dört sekmeli tek sütun. Yalnız genişliğe bakılır; tablette klavye açılınca yükseklik
+// değişir, düzen değişmesin.
 // Kök sayfa alanını ölçer (eskide iframe kendi genişliğini görürdü); kökün dışında, ölçüm yokken pencereye bakılır.
-const darMi = (): boolean => { const W = window.innerWidth; const H = window.innerHeight; return W < 700 || (W < 900 && H < 480); };
+const darMi = (): boolean => window.innerWidth < 900;
 export function useDarEkran(): boolean {
   const alan = useContext(ArkonDarAlanKaynagi);
   const [dar, darYaz] = useState(darMi);

@@ -71,13 +71,48 @@ describe('terminalde yükleme (3389 a)', () => {
     const istekler = kur({ cikis: () => new Promise((r) => { yanit = r; }) });
     const yazildi = vi.fn();
     sar(<CikisOnayi kalem={kalem({})} vazgec={() => undefined} yazildi={yazildi} />);
-    expect(screen.getByRole('group', { name: 'Çıkış onayı' }).textContent).toContain('ORN mamul 25 adet çıkış yazılsın mı?');
+    expect(screen.getByRole('group', { name: 'Çıkış onayı' }).textContent).toContain('ORN mamul çıkışı yazılsın mı?Kalemde 25 adet');
     const yaz = screen.getByRole('button', { name: /Çıkışı yaz/ });
     fireEvent.click(yaz);
     fireEvent.click(yaz);
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual(['/stok/depo-sevk/31/cikis']));
     yanit(json(200, { uyarilar: [] }));
     await waitFor(() => expect(yazildi).toHaveBeenCalledWith('ORN mamul çıkış yazıldı.'));
+  });
+
+  it('4935: sipariş kaleminde miktar dolu gelir, tuşla azaltılır; kalan söylenir, yalnız azaltılan miktar gönderilir', async () => {
+    const istekler = kur();
+    const yazildi = vi.fn();
+    sar(<CikisOnayi kalem={kalem({ kaynak: 'siparis', adet: '10.0000', birim: 'adet', emirNo: null })} vazgec={() => undefined} yazildi={yazildi} />);
+    const alan = screen.getByLabelText<HTMLInputElement>('Çıkacak miktar');
+    expect(alan.value).toBe('10');
+    expect(screen.queryByRole('status')).toBeNull();
+    // Rakam tuşları ekranda; cihazın klavyesi açılmaz. Adette virgül tuşu yoktur.
+    expect(alan.inputMode).toBe('none');
+    fireEvent.focus(alan);
+    expect(within(screen.getByRole('group', { name: 'Rakamlar' })).queryByRole('button', { name: ',' })).toBeNull();
+    const tus = (ad: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Rakamlar' })).getByRole('button', { name: ad }));
+    tus('1'); tus('4');
+    expect([alan.value, screen.getByRole('alert').textContent, screen.getByRole('button', { name: /Çıkışı yaz/ }).hasAttribute('disabled')]).toEqual(['14', '1 ile 10 arasında tam sayı yazın.', true]);
+    fireEvent.keyDown(alan, { key: 'Enter' });
+    tus('Sil'); tus('Sil'); tus('4');
+    expect(screen.getByRole('status').textContent).toBe('Kalan 6 adet bu araca yüklenmez; yeniden sevk talebi olur.');
+    fireEvent.click(screen.getByRole('button', { name: /Çıkışı yaz/ }));
+    await waitFor(() => expect(yazildi).toHaveBeenCalledWith('ORN mamul çıkış yazıldı. 4 adet çıktı, 6 adet kaldı.'));
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ adet: 4 }]);
+  });
+  it('4935: kg kaleminde virgüllü miktar yazılır; elle kalemde miktar alanı yoktur', async () => {
+    const istekler = kur();
+    const yazildi = vi.fn();
+    const { unmount } = sar(<CikisOnayi kalem={kalem({ kaynak: 'siparis', adet: '100.0000', birim: 'kg' })} vazgec={() => undefined} yazildi={yazildi} />);
+    fireEvent.focus(screen.getByLabelText('Çıkacak miktar (kg)'));
+    expect(within(screen.getByRole('group', { name: 'Rakamlar' })).getByRole('button', { name: ',' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Çıkacak miktar (kg)'), { target: { value: '33,333' } });
+    fireEvent.click(screen.getByRole('button', { name: /Çıkışı yaz/ }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ adet: 33.333 }]));
+    unmount();
+    sar(<CikisOnayi kalem={kalem({ kaynak: 'elle' })} vazgec={() => undefined} yazildi={yazildi} />);
+    expect(screen.queryByLabelText(/Çıkacak miktar/)).toBeNull();
   });
 
   it('4819: çıkan adet siparişi aşarsa önce sorulur; vazgeçilince çıkış yazılmış sayılmaz ve yeniden denenebilir, onaylanınca yazılır', async () => {
@@ -93,7 +128,7 @@ describe('terminalde yükleme (3389 a)', () => {
     fireEvent.click(yaz);
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));
     await waitFor(() => expect(yazildi).toHaveBeenCalledWith('ORN mamul çıkış yazıldı.'));
-    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{}, {}, { fazlaOnayi: [{ satirId: 31, takvimId: null, fazla: 3 }] }]);
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ adet: 25 }, { adet: 25 }, { adet: 25, fazlaOnayi: [{ satirId: 31, takvimId: null, fazla: 3 }] }]);
   });
 
   it('Bitir: irsaliye no ekran klavyesiyle girilir, işin sürümüyle yazılır, sonra durak biter', async () => {

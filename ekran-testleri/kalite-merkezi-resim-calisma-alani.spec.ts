@@ -195,7 +195,7 @@ test('tek taraflı sınır: yalnız üstü olan balon sayısal, alt uç boş; ik
   await balon3.click();
   const panel = page.locator('.tc-ay5-tolcubugu');
   await expect(panel).toBeVisible();
-  await expect(panel.locator('.tc-ay5-ust-sinir')).toHaveText('1.6');
+  await expect(panel.locator('.tc-ay5-ust-sinir')).toHaveText('1,6');
   await expect(panel.locator('.tc-ay5-alt-sinir')).toHaveText('');
   await expect(panel).toHaveAttribute('data-tek', 'ust');
   await expect(page.getByRole('button', { name: 'Geçmez' })).toHaveCount(0);

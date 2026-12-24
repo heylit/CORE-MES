@@ -32,8 +32,8 @@ describe('useDarEkran', () => {
     expect(renderHook(() => useDarEkran()).result.current).toBe(true);
   });
 
-  it('dik tablet geniş düzeni, yan tutulan telefon telefon düzenini kullanır (4696)', () => {
-    for (const [w, h, dar] of [[768, 1024, false], [820, 1180, false], [1024, 1366, false], [700, 480, false], [844, 390, true], [360, 780, true]] as const) {
+  it('telefon ve dik tablet dört sekmeli düzeni, yan tutulan tablet geniş düzeni kullanır; tablette klavye açılınca düzen değişmez (4870)', () => {
+    for (const [w, h, dar] of [[768, 1024, true], [768, 480, true], [820, 1180, true], [1024, 1366, false], [1024, 768, false], [1024, 400, false], [844, 390, true], [360, 780, true]] as const) {
       pencere(w, h);
       expect([w, h, renderHook(() => useDarEkran()).result.current]).toEqual([w, h, dar]);
     }

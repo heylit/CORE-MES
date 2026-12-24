@@ -32,11 +32,22 @@
 }
 .tc-fy-fatura { cursor: pointer; }
 .tc-fy-satir > :first-child, .tc-fy-fatura > span { min-width: 0; overflow-wrap: anywhere; }
-.tc-fy-fatura > span > small { display: block; }
+.tc-fy-fatura > span > small, .tc-fy-satir > span > small { display: block; }
+/* Tutarlar satırdan satıra aynı hizada; ada yer kalmayınca tutar ve düğme alt satıra iner. */
+.tc-fy-odeme { flex-wrap: wrap; }
+.tc-fy-odeme > :first-child { flex: 1 1 calc(var(--dokunma) * 5); }
+.tc-fy-odeme-sag { display: grid; grid-template-columns: 1fr calc(var(--dokunma) * 3.2); align-items: center; justify-items: start; gap: var(--b-3); margin-inline-start: auto; }
+.tc-fy-odeme-sag > .tc-fy-tutar { justify-self: end; }
 .tc-fy-tutar { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tc-fy-cek { display: flex; flex-direction: column; gap: var(--b-2); }
 
 .tc-fy-gizli-etiket { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Üst satır grubu seçer, altındaki sekmeler yalnız seçili grubundur: iki satır karışmasın diye üstteki bitişik düğmedir. */
+.tc-fy-gruplar { display: flex; align-self: flex-start; max-width: 100%; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); overflow: hidden; }
+.tc-fy-gruplar .tc-dugme { border: 0; border-radius: 0; background: transparent; color: var(--muted); }
+.tc-fy-gruplar .tc-dugme + .tc-dugme { border-left: var(--cizgi-ince) solid var(--edge); }
+.tc-fy-gruplar .tc-dugme[aria-pressed="true"] { background: var(--panel-solid); color: var(--ink); box-shadow: inset 0 calc(-1 * var(--kayma)) 0 var(--hazard); }
 
 /* Başlığın altındaki sağlık skoru: bağ rozetin kendisidir, altı çizilmez. */
 .tc-fy-skor { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
@@ -49,4 +60,6 @@
 
 @media (max-width: 479px) {
   .tc-fy { padding: var(--b-3); }
+  .tc-fy-gruplar { align-self: stretch; }
+  .tc-fy-gruplar .tc-dugme { flex: 1 1 auto; min-width: 0; padding-inline: var(--b-2); white-space: normal; }
 }

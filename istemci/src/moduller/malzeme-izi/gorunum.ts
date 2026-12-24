@@ -3,7 +3,7 @@ import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
 // Stok'un değer grupları (228 a); ad ve ton ekranda tek yerde.
 export const GRUP: Record<StokGrubu, { ad: string; ton: RozetTonu }> = {
-  kullanilabilir: { ad: 'Kullanılabilir', ton: 'tamam' },
+  kullanilabilir: { ad: 'Depoda', ton: 'tamam' },
   kalite: { ad: 'Kalite bekleyen / red', ton: 'uyari' },
   fason: { ad: 'Fasonda', ton: 'bilgi' },
   yolda: { ad: 'Yolda', ton: 'bilgi' },

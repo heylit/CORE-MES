@@ -47,7 +47,7 @@ export async function gkkFormuGirdisi(db: Db, c: KmGirisCevabi, bos: boolean): P
     bolumler: iskelet.map((b) => ({ baslik: b.baslik, maddeler: b.liste, alanlar: b.alanlar.map((x) => x.etiket) })),
     kontrol,
     olcu: sablon?.gkk.olcu ?? false, islem: sablon?.gkk.islem ?? false, seri: sablon?.gkk.seri ?? false,
-    sonuc: verildi ? { kabul: k.kabulMiktar, hatali: k.hataliMiktar, birim, karar: k.karar === null ? null : KARAR_ADI[k.karar], ncrNo: k.ncrNo, not: k.not } : null,
+    sonuc: verildi ? { kabul: k.kabulMiktar, hatali: k.hataliMiktar, birim, karar: k.karar === null ? null : k.iadeKarari?.ozet ?? KARAR_ADI[k.karar], ncrNo: k.ncrNo, not: k.not } : null,
     imza: verildi
       ? { gkkKisi: k.gkkKisiAd, gkkZaman: k.gkkZaman, kararKisi: k.kararKisiAd, kararZaman: k.kararZaman }
       : { gkkKisi: null, gkkZaman: null, kararKisi: null, kararZaman: null },

@@ -50,6 +50,45 @@ describe('4283 yeni emir formu', () => {
     expect(istekler.find((i) => i.yol === KOPYA)?.govde).toMatchObject({ projeId: 5 });
   });
 
+  // 4924: kendiliğinden dolu gelen ürün ve 100 adetle yanlış emir açılabiliyordu.
+  it('boş pencerede ürün ve miktar boş, ikisi de zorunlu; proje bölümü ürün seçilince gelir', async () => {
+    const istekler = sunucu(() => json(200, { projeZorunlu: false, rotasizAcik: false, projeler: [] }));
+    yeniEmirAc(null, undefined, null);
+    const form = await formAc();
+    const miktar = () => within(form).getByLabelText('Miktar *') as HTMLInputElement;
+    expect((await within(form).findByRole('button', { name: 'Ürün' })).textContent).toBe('Ürün seçin');
+    expect([miktar().value, miktar().required]).toEqual(['', true]);
+    expect(istekler.some((i) => i.yol.startsWith('/adimli-emirler/acilis-secenekleri'))).toBe(false);
+    expect(within(form).queryByText(/rotası yok/)).toBeNull();
+    const olustur = within(form).getByRole('button', { name: 'Emri oluştur' });
+    fireEvent.click(olustur);
+    expect(within(form).getByRole('alert').textContent).toBe('Ürün seçin.');
+    await aramaliSec(form, 'Ürün', 'MM-0001');
+    fireEvent.click(olustur);
+    expect(within(form).getByRole('alert').textContent).toBe('Miktarı girin.');
+    fireEvent.change(miktar(), { target: { value: '7' } });
+    fireEvent.click(olustur);
+    await waitFor(() => expect(istekler.find((i) => i.yol === KOPYA)?.govde).toMatchObject({ adet: 7 }));
+  });
+
+  it('miktar üründen önce yazıldıysa ürün seçilince silinmez; ürün değişince boşalır', async () => {
+    const d = rotaDurumu();
+    const ikinci = { ...d.items![0]!, id: '13', kayitNo: 13, code: 'MM-0002', name: 'Örnek kapak' };
+    sunucuKur({ ...kisi, islemler: [...kisi.islemler, 'uretim-emirleri.rotasiz-ac'] }, {
+      durum: { ...d, items: [...d.items!, ikinci] },
+      yazmalar: { 'GET /adimli-emirler/acilis-secenekleri': () => json(200, { projeZorunlu: false, rotasizAcik: true, projeler: [] }) },
+    });
+    yeniEmirAc(null, undefined, null);
+    const form = await formAc();
+    await within(form).findByRole('button', { name: 'Ürün' });
+    const miktar = () => within(form).getByLabelText('Miktar *') as HTMLInputElement;
+    fireEvent.change(miktar(), { target: { value: '25' } });
+    await aramaliSec(form, 'Ürün', 'MM-0001');
+    expect(miktar().value).toBe('25');
+    await aramaliSec(form, 'Ürün', 'MM-0002');
+    await waitFor(() => expect(miktar().value).toBe(''));
+  });
+
   it('çok satırlı projede formda seçilen satır gövdeye girer; pencere açılmadan emir o satıra bağlı açılır', async () => {
     const istekler = sunucu(() => json(200, COK_SATIR));
     yeniEmirAc();

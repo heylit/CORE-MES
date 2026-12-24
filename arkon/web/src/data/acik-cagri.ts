@@ -10,8 +10,8 @@ export const CAGRI_GERIYE_MS = 12 * 3600e3;
 
 const metin = (d: unknown): string | null => (typeof d === 'string' && d !== '' ? d : null);
 
-// Bu makinenin kapanmamış en yeni çağrısı; yoksa null. Çağrı kimliği açılış anıdır (operator.ts startCall: callId = String(t0)).
-export function acikCagri(satirlar: readonly CagriSatiri[], makine: string, simdi: number): AcikCagri | null {
+// Bu makinenin kapanmamış çağrıları, en yenisi önde; her birimin en yenisi. Çağrı kimliği açılış anıdır (operator.ts startCall: callId = String(t0)).
+export function acikCagrilar(satirlar: readonly CagriSatiri[], makine: string, simdi: number): AcikCagri[] {
   const cagrilar = new Map<string, { t0: number | null; ekip: string | null; ack: number | null; ustlenen: string | null; esc: boolean; bitti: boolean; not: string | null; iletiler: CagriMesaji[] }>();
   for (const s of satirlar) {
     const id = metin(s.callId);
@@ -25,13 +25,16 @@ export function acikCagri(satirlar: readonly CagriSatiri[], makine: string, simd
     else if (s.phase === 'msg') { const cid = metin(s.cid), yazi = metin(s.note); if (cid !== null && yazi !== null && at !== null) c.iletiler.push({ cid, metin: yazi, at }); }
     cagrilar.set(id, c);
   }
-  let en: AcikCagri | null = null;
+  const acik: AcikCagri[] = [];
   for (const c of cagrilar.values()) {
     if (c.bitti || c.t0 === null || c.ekip === null || simdi - c.t0 > CAGRI_GERIYE_MS) continue;
-    if (en === null || c.t0 > en.t0) en = { t0: c.t0, ekip: c.ekip, ack: c.ack, ustlenen: c.ustlenen, esc: c.esc, not: c.not, iletiler: c.iletiler };
+    acik.push({ t0: c.t0, ekip: c.ekip, ack: c.ack, ustlenen: c.ustlenen, esc: c.esc, not: c.not, iletiler: c.iletiler });
   }
-  return en;
+  acik.sort((a, b) => b.t0 - a.t0);
+  return acik.filter((c, i) => acik.findIndex((x) => x.ekip === c.ekip) === i);
 }
+
+export const acikCagri = (satirlar: readonly CagriSatiri[], makine: string, simdi: number): AcikCagri | null => acikCagrilar(satirlar, makine, simdi)[0] ?? null;
 
 // Üst çubuktaki çağrı takibinin beklediği biçim (operator.ts startCall ile aynı alanlar).
 export function cagriyiKur<T extends { k: string; l: string }>(ekip: T, a: AcikCagri) {

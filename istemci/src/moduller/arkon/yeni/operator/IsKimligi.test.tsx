@@ -45,12 +45,14 @@ describe('iş kartı (4696)', () => {
     expect(ciz({ is: { ...IS, target: 0 } }).kart.textContent).toMatch(/Hedef—/);
   });
 
-  it('telefonda adım sırası operasyonun yanında; hedef, işler ve rota tekrarlanmaz, sayaç kartın içinde', () => {
-    const { kart } = ciz({ telefon: true, children: <p>sayaç</p> });
+  it('telefonda adım sırası operasyonun yanında; hedef ve işler tekrarlanmaz, sayaç kartın içinde, operasyona dokununca rota açılır', () => {
+    const { kart, rotaAc } = ciz({ telefon: true, children: <p>sayaç</p> });
     expect(within(kart).getByText('Operasyon · adım 3/5')).toBeTruthy();
     expect(within(kart).getByText('sayaç')).toBeTruthy();
     expect(kart.textContent).not.toContain('Hedef');
-    expect(within(kart).getAllByRole('button')).toHaveLength(1);
+    expect(within(kart).getAllByRole('button')).toHaveLength(2);
+    fireEvent.click(within(kart).getByRole('button', { name: /^Operasyon .* · rotayı aç$/ }));
+    expect(rotaAc).toHaveBeenCalledTimes(1);
   });
 
   it('acil iş yazıyla belirtilir, durma nedeni durumun yanındadır; ikisi de yoksa yazmaz', () => {

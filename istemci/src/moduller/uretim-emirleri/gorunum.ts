@@ -1,6 +1,6 @@
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import type {
-  ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, Emir, EmirDurumu, EmirIlerlemesi, IlerlemeEsasi, IzlemeEmri, KayitOlayi, UretimKaydi,
+  ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, Emir, EmirDurumu, IlerlemeEsasi, IzlemeEmri, KayitOlayi, UretimKaydi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { EmirTamamlamaCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { EMIR_DURUMU, emirDurumuGosterimi, type DurumGosterimi, type KapanisSonucu } from '#paylasilan/sozlesme/emir-durumu.ts';
@@ -38,9 +38,11 @@ export type KapanisSonucuAlani = { kapanisSonucu?: KapanisSonucu | null };
 
 // Başlamış emirde canlı çalışma durumu adın ikinci parçasıdır ("Başladı · Duraklı"); canlı bilgi yoksa yalnız "Başladı".
 // Birleşen parti iptal değildir: adedi birleştiği emre geçmiştir (sunucu onu iptal kapanışıyla yazar).
-export type BirlesmeAlani = { birlestigiEmir?: { id: number; emirNo: string } | null };
+// Bütün adedi ayrılan kolda dönen parça yoktur: kararın adı yazılır (4924).
+export type BirlesmeAlani = { birlestigiEmir?: IzlemeEmri['birlestigiEmir'] };
+const AYRILAN_KOL = { hurda: { etiket: 'Hurda', ton: 'hata' }, red: { etiket: 'Reddedildi', ton: 'hata' } } as const;
 export const durumGosterimi = (emir: Pick<Emir, 'durum' | 'canli'> & KapanisSonucuAlani & BirlesmeAlani): DurumGosterimi =>
-  (emir.birlestigiEmir
+  (emir.birlestigiEmir?.ayrilan ? AYRILAN_KOL[emir.birlestigiEmir.ayrilan] : emir.birlestigiEmir
     ? { etiket: `Birleşti: ${emir.birlestigiEmir.emirNo}`, ton: 'pasif' }
     : emirDurumuGosterimi({ durum: emir.durum, kapanisSonucu: emir.kapanisSonucu ?? null, calisma: emir.canli?.calisma ?? null }));
 
@@ -58,12 +60,10 @@ export function saglamSayisi(emir: Pick<Emir, 'durum' | 'canli' | 'saglamAdet'>)
   return emir.durum === 'basladi' && emir.canli ? emir.canli.saglam : null;
 }
 
-// 4710: biten ürün, emrin kendi (dalsız) son adımından çıkan sağlam adettir; o anki adımın sayacı biten ürün değildir. Biten emirde kapanış
-// adedi, iş emri olmayan emirde sayaçtır.
-export function bitenUrun(emir: Pick<Emir, 'durum' | 'canli' | 'saglamAdet'>, ilerleme: EmirIlerlemesi | null): { adet: number | null; opNo: number | null } {
-  const son = emir.durum === 'bitti' ? undefined : ilerleme?.adimlar.filter((a) => a.dal === null && a.durum !== 'iptal').at(-1);
-  return son === undefined ? { adet: saglamSayisi(emir), opNo: null } : { adet: son.yapilan, opNo: son.opNo };
-}
+// 4710, 4922: biten ürünü sunucu hesaplar (emrin kendi son adımından çıkan sağlam); liste ve emir sayfası aynı alanı gösterir, o anki adımın
+// sayacı burada gösterilmez.
+type BitenUrun = NonNullable<IzlemeEmri['bitenUrun']>;
+export const bitenUrun = (emir: Pick<IzlemeEmri, 'bitenUrun'>): BitenUrun => emir.bitenUrun ?? { adet: null, opNo: null };
 
 // Defterde tek "Adet" sütunu: bitişte kapanış adedi, hurdada +N, düzeltmede işaretli fark.
 export function kayitAdedi(k: Pick<UretimKaydi, 'olay' | 'saglamAdet' | 'adet'>): string | number | null {

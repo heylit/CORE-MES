@@ -158,7 +158,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `genel_mudur` | Genel Müdür | `sayfa.denetim` | `denetim.oku` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.denetim` | `denetim.oku` |
 
-### Denetim hazırlığı (`denetim-hazirlik`)
+### Denetim (`denetim-hazirlik`)
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|

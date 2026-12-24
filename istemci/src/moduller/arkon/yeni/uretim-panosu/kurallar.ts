@@ -1,12 +1,14 @@
 import type { HazirlikBolumu, PanoIsi, PanoMakinesi, SapmaBolumu, UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
-import { panoOzeti } from '#paylasilan/uretim-hedefi.ts';
+import { hedefSayaci, panoOzeti, type HedefToplami } from '#paylasilan/uretim-hedefi.ts';
 import { ANOMALI_OLAY_ETIKETI, EKSIK_IS_ETIKETI, sureMetni } from '../../../../../../arkon/web/src/data/anomali.ts';
 
 // 4714: Üretim tablosunun saf kuralları. Sayılar sunucudan gelir; burada yalnız satıra dizilir, süzülür ve yazıya çevrilir.
 export const BAKISLAR = ['makine', 'emir', 'kisi'] as const;
 export type Bakis = (typeof BAKISLAR)[number];
 
-export interface HedefSayisi { planlanan: number | null; yapilan: number; fark: number | null }
+// yapilan yalnız hedefle karşılaştırılan adettir; plan dışı ve hedefi çıkmayan ayrı yazılır (paylasilan/uretim-hedefi.ts).
+export interface HedefSayisi { planlanan: number | null; yapilan: number; planDisi: number; hedefsiz: number; fark: number | null }
+const sayi = (n: number): string => n.toLocaleString('tr-TR');
 type HazirlikIsi = HazirlikBolumu['isler'][number];
 type IsSapmasi = SapmaBolumu['isler'][number];
 type MakineDurumu = NonNullable<UretimPanosuCevabi['makine']>['durumlar'][number];
@@ -59,15 +61,23 @@ const BOS_ORAN = { oee: null, kullanilabilirlik: null, performans: null, kalite:
 
 /* ---------------- Dallar ve satırlar ---------------- */
 type Kaynak = NonNullable<UretimPanosuCevabi['hedef']>['kaynaklar'][number];
-const topla = (l: readonly (number | null)[]): number | null => {
-  const v = l.filter((x): x is number => x !== null);
-  return v.length === 0 ? null : v.reduce((a, b) => a + b, 0);
-};
-const kaynakHedefi = (k: Kaynak | undefined): HedefSayisi | null => (k === undefined ? null : { planlanan: k.planlanan, yapilan: k.yapilan, fark: k.planaGore });
+type Sayac = ReturnType<typeof hedefSayaci>;
+const sayiya = ({ planlanan, yapilan, planDisi, hedefsiz, planaGore }: HedefToplami): HedefSayisi => ({ planlanan, yapilan, planDisi, hedefsiz, fark: planaGore });
+const kaynakHedefi = (say: Sayac, k: Kaynak | undefined): HedefSayisi | null => (k === undefined ? null : sayiya(say(k.isler)));
 // İşin hedefi, verilen kaynaklardaki paylarının toplamıdır (bölünmüş iş her makinede kendi payını taşır).
-function isHedefi(kaynaklar: readonly Kaynak[], isEmriId: number): HedefSayisi | null {
+function isHedefi(say: Sayac, kaynaklar: readonly Kaynak[], isEmriId: number): HedefSayisi | null {
   const l = kaynaklar.flatMap((k) => k.isler.filter((i) => i.isEmriId === isEmriId));
-  return l.length === 0 ? null : { planlanan: topla(l.map((i) => i.planlanan)), yapilan: l.reduce((t, i) => t + i.yapilan, 0), fark: topla(l.map((i) => i.planaGore)) };
+  return l.length === 0 ? null : sayiya(say(l));
+}
+// Orana girmeyen adetler, adıyla: "90 plan dışı", "5 adet hedefsiz".
+export const oranDisi = (h: Pick<HedefToplami, 'planDisi' | 'hedefsiz'>): string[] =>
+  [...(h.planDisi === 0 ? [] : [`${sayi(h.planDisi)} plan dışı`]), ...(h.hedefsiz === 0 ? [] : [`${sayi(h.hedefsiz)} adet hedefsiz`])];
+// Yalnız plan dışı üretimi olan satırda karşılaştırılacak yapılan yoktur; sıfır yazılmaz.
+export const yapilanYok = (h: Pick<HedefToplami, 'planlanan' | 'yapilan' | 'planDisi' | 'hedefsiz'>): boolean => h.planlanan === null && h.yapilan === 0 && oranDisi(h).length > 0;
+// Süzgeç ve CSV: orana girmeyen adet yoksa düz sayı.
+export function yapilanDegeri(h: Pick<HedefToplami, 'planlanan' | 'yapilan' | 'planDisi' | 'hedefsiz'>): number | string {
+  const ek = oranDisi(h);
+  return ek.length === 0 ? h.yapilan : [...(yapilanYok(h) ? [] : [sayi(h.yapilan)]), ...ek].join(' · ');
 }
 
 export function dallar(c: UretimPanosuCevabi, bakis: Bakis): Ust[] {
@@ -78,7 +88,7 @@ export function dallar(c: UretimPanosuCevabi, bakis: Bakis): Ust[] {
     const durum = new Map((c.makine?.durumlar ?? []).map((d) => [d.makineId, d]));
     const makineler = c.makineler.map((m): Ust => ({
       anahtar: `m${String(m.id)}`, tur: 'makine', kod: m.kod, ad: m.ad, makine: m, durum: durum.get(m.id) ?? null,
-      hedef: kaynakHedefi(kaynaklar.find((k) => k.tur === 'makine' && k.id === m.id)), isler: m.isler.flatMap((id) => isById.get(id) ?? []),
+      hedef: kaynakHedefi(hedefSayaci(kaynaklar, 'makine'), kaynaklar.find((k) => k.tur === 'makine' && k.id === m.id)), isler: m.isler.flatMap((id) => isById.get(id) ?? []),
     }));
     return [...makineler, ...grupla(c.isler.filter((i) => i.makineler.length === 0), (i) => [{ k: `s${String(i.istasyonId)}`, kod: i.istasyon, ad: 'Makinesi belli değil' }], 'istasyon')];
   }
@@ -89,10 +99,11 @@ export function dallar(c: UretimPanosuCevabi, bakis: Bakis): Ust[] {
   // Emir satırında adet toplanmaz (adımlar aynı parçayı sayar); kişinin toplamı sunucunun kişi satırıdır.
   const kisiler = grupla(c.isler, (i) => i.kisiler.map((k) => ({ k: `k${String(k.id)}`, kod: k.ad, ad: '' })), 'kisi');
   const hedefli = kaynaklar.filter((k) => k.tur === 'kisi');
+  const say = hedefSayaci(kaynaklar, 'kisi');
   const isi = new Set(kisiler.map((u) => u.anahtar));
   return [
-    ...kisiler.map((u) => ({ ...u, ad: `${String(u.isler.length)} iş`, hedef: kaynakHedefi(hedefli.find((k) => `k${String(k.id)}` === u.anahtar)) })),
-    ...hedefli.filter((k) => !isi.has(`k${String(k.id)}`)).map((k): Ust => ({ ...bos, anahtar: `k${String(k.id)}`, tur: 'kisi', kod: k.ad, ad: 'İş yok', isler: [], hedef: kaynakHedefi(k) })),
+    ...kisiler.map((u) => ({ ...u, ad: `${String(u.isler.length)} iş`, hedef: kaynakHedefi(say, hedefli.find((k) => `k${String(k.id)}` === u.anahtar)) })),
+    ...hedefli.filter((k) => !isi.has(`k${String(k.id)}`)).map((k): Ust => ({ ...bos, anahtar: `k${String(k.id)}`, tur: 'kisi', kod: k.ad, ad: 'İş yok', isler: [], hedef: kaynakHedefi(say, k) })),
   ].sort((a, b) => a.kod.localeCompare(b.kod, 'tr'))
     .concat(grupla(c.isler.filter((i) => i.kisiler.length === 0), () => [{ k: 'k0', kod: 'Atanmadı', ad: '' }], 'kisi').map((u) => ({ ...u, ad: `${String(u.isler.length)} iş` })));
 }
@@ -112,13 +123,14 @@ function grupla(isler: readonly PanoIsi[], dal: (i: PanoIsi) => { k: string; kod
 export function satirlar(c: UretimPanosuCevabi, l: readonly Ust[]): Satir[] {
   const kaynaklar = c.hedef?.kaynaklar ?? [];
   const makineKaynaklari = kaynaklar.filter((k) => k.tur === 'makine');
+  const say = { makine: hedefSayaci(kaynaklar, 'makine'), kisi: hedefSayaci(kaynaklar, 'kisi') };
   const hazirlik = new Map((c.hazirlik?.isler ?? []).map((h) => [h.isEmriId, h]));
   const sapma = new Map((c.sapma?.isler ?? []).map((s) => [s.isEmriId, s]));
   return l.flatMap((ust): Satir[] => {
     if (ust.isler.length === 0) return [baslikSatiri(ust)];
     const kendi = ust.tur === 'makine' || ust.tur === 'kisi' ? kaynaklar.filter((k) => `${k.tur === 'makine' ? 'm' : 'k'}${String(k.id)}` === ust.anahtar) : makineKaynaklari;
     return ust.isler.map((is, n) => ({
-      anahtar: `${ust.anahtar}-${String(is.isEmriId)}`, ust, is, no: n + 1, hedef: isHedefi(kendi, is.isEmriId), hazirlik: hazirlik.get(is.isEmriId) ?? null, sapma: sapma.get(is.isEmriId) ?? null,
+      anahtar: `${ust.anahtar}-${String(is.isEmriId)}`, ust, is, no: n + 1, hedef: isHedefi(ust.tur === 'kisi' ? say.kisi : say.makine, kendi, is.isEmriId), hazirlik: hazirlik.get(is.isEmriId) ?? null, sapma: sapma.get(is.isEmriId) ?? null,
     }));
   });
 }
@@ -160,8 +172,8 @@ export function kutudaMi(c: UretimPanosuCevabi, kutu: Kutu, gun: Gun = 'bugun'):
   return makine((m) => arizasi(c, m).length > 0 || (c.bakim?.planlar ?? []).some((p) => p.makineId === m.id && p.durum === 'gecikti'));
 }
 
+// alt: her satırı ayrı yazılır.
 export interface KutuGorunumu { kutu: Kutu; ad: string; deger: string; alt: string; ton: 'run' | 'stop' | 'hold' | null }
-const sayi = (n: number): string => n.toLocaleString('tr-TR');
 export const yuzde = (o: number | null | undefined): string | null => (o == null ? null : `%${String(Math.round(o * 100))}`);
 // Kapalı bölümün kutusu çizilmez.
 export function kutuGorunumleri(c: UretimPanosuCevabi, gun: Gun = 'bugun'): KutuGorunumu[] {
@@ -172,7 +184,7 @@ export function kutuGorunumleri(c: UretimPanosuCevabi, gun: Gun = 'bugun'): Kutu
     ...(o.makine === null ? [] : [
       { kutu: 'calisan' as const, ad: 'Çalışan makine', deger: `${sayi(o.makine.calisiyor)} / ${sayi(o.makine.toplam)}`, alt: `OEE ${yuzde(c.makine?.oee.tesis.oee) ?? '—'}`, ton: o.makine.calisiyor > 0 ? 'run' as const : null },
     ]),
-    ...(o.hedef === null ? [] : gun === 'yarin' ? [{ kutu: 'geride' as const, ad: 'Yarının hedefi', deger: o.hedef.planlanan === null ? '—' : sayi(o.hedef.planlanan), alt: `${sayi(hedefsiz(c).size)} makine hedefsiz`, ton: null }] : [{ kutu: 'geride' as const, ad: 'Bugün yapılan', deger: `${sayi(o.hedef.yapilan)} / ${o.hedef.planlanan === null ? '—' : sayi(o.hedef.planlanan)}`, alt: `${sayi(geride)} makine geride`, ton: uyari(geride, 'stop') }]),
+    ...(o.hedef === null ? [] : gun === 'yarin' ? [{ kutu: 'geride' as const, ad: 'Yarının hedefi', deger: o.hedef.planlanan === null ? '—' : sayi(o.hedef.planlanan), alt: `${sayi(hedefsiz(c).size)} makine hedefsiz`, ton: null }] : [{ kutu: 'geride' as const, ad: 'Bugün yapılan', deger: `${sayi(o.hedef.yapilan)} / ${o.hedef.planlanan === null ? '—' : sayi(o.hedef.planlanan)}`, alt: [...oranDisi(o.hedef), `${sayi(geride)} makine geride`].join('\n'), ton: uyari(geride, 'stop') }]),
     ...(o.makine === null ? [] : [
       { kutu: 'duran' as const, ad: 'Plansız duruş', deger: sayi(o.makine.plansizDurus), alt: `${sayi(o.makine.planliDurus)} planlı duruş`, ton: uyari(o.makine.plansizDurus, 'stop') },
     ]),

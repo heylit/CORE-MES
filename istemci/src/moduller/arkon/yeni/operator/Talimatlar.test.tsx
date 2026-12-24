@@ -14,7 +14,7 @@ const L: TmiAdim[] = [
   madde(6, 'Aparatı sök', 'bitis', { zorunlu: true }),
   madde(7, 'Eski madde', undefined),
 ];
-const t = (isaretle: Talimatlar['isaretle'] = () => undefined, liste: TmiAdim[] = L): Talimatlar => ({ liste, hata: null, isaretle });
+const t = (isaretle: Talimatlar['isaretle'] = () => undefined, liste: TmiAdim[] = L): Talimatlar => ({ liste, hata: null, isaretle, geriAl: () => undefined });
 afterEach(cleanup);
 
 describe('operatör talimatları (3338-4 a)', () => {
@@ -77,10 +77,10 @@ describe('operatör talimatları (3338-4 a)', () => {
   });
 
   it('talimatı olmayan iş bunu söyler; okuma hatası görünür', () => {
-    render(<TalimatListesi t={{ liste: [], hata: null, isaretle: () => undefined }} durum="queued" kapali={false} adimlar={undefined} isEmriId={null} />);
+    render(<TalimatListesi t={{ liste: [], hata: null, isaretle: () => undefined, geriAl: () => undefined }} durum="queued" kapali={false} adimlar={undefined} isEmriId={null} />);
     expect(screen.getByText('Bu işin talimatı yok')).toBeTruthy();
     cleanup();
-    render(<TalimatListesi t={{ liste: [], hata: 'Talimatlar alınamadı', isaretle: () => undefined }} durum="queued" kapali={false} adimlar={undefined} isEmriId={null} />);
+    render(<TalimatListesi t={{ liste: [], hata: 'Talimatlar alınamadı', isaretle: () => undefined, geriAl: () => undefined }} durum="queued" kapali={false} adimlar={undefined} isEmriId={null} />);
     expect(screen.getByRole('alert').textContent).toBe('Talimatlar alınamadı');
   });
 });

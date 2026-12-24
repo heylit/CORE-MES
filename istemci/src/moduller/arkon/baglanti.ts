@@ -18,13 +18,13 @@ import { hazirlikMetni } from './kurallar.ts';
 // Malzeme · Teslim panelini o malzemeyle açtıran olay; panel stok modülündedir (stok/ust-eylem.tsx dinler).
 export { MALZEME_TESLIM_AC } from '../stok/disari.ts';
 // Terminalin malzeme çipi (618): işin malzeme durumu ve paneli işle açma stok modülündedir.
-export { durumMetni, isMalzemesiniAc, useIsMalzemeDurumu } from '../stok/disari.ts';
+export { baslatmaMalzemesiMetni, durumMetni, isMalzemesiniAc, useBaslatmaMalzemesi, useIsMalzemeDurumu } from '../stok/disari.ts';
 // Terminalin iki sepeti (745, 758 a): gelen ve çıkan, seçili emir için; okuma ve düğmeler stok modülündedir.
 // 4646 D2: rotadaki adımdan Malzeme iste (panel stok modülünde).
 export { adetMetni, adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, KaliteRozeti, satirAnahtari, teslimeUygun, useAdimMalzemeSayilari, useIsMalzemeleri, useIstasyonSepetiSayilari, useIstasyonSepetleri, useTerminalStokunuYenile } from '../stok/disari.ts';
 
 // Terminalin tezgâh şeridi (4399): okuma ve çizim tezgâh bağlantısı modülündedir.
-export { TezgahSeridi, type SmartesEmirsiz } from '../tezgah-baglantisi/disari.ts';
+export { TezgahSeridi, type SmartesBaska, type SmartesEmirsiz } from '../tezgah-baglantisi/disari.ts';
 
 // Arkon'un "sunucu adresi"; gerçek bir yol değildir, yalnız bu katman tanır.
 export const SANAL_SUNUCU = '/arkon-tmi';
@@ -388,7 +388,10 @@ export async function cevapla(istemci: Istemci, g: IstekGirdisi, cikis?: () => v
 const SESSIZ_DURUMLAR: ReadonlySet<number> = new Set([401, 404, 409]);
 const NE_YAZILDI: Record<string, string> = { doc: 'Belge', log: 'Kayıt', bus: 'İleti', blob: 'Dosya' };
 
-export function reddiBildirimi(yontem: string, yol: string, cevap: Cevap): string | null {
+// Çağrı kaydının gönderilen aşaması: mesajın reddi çağrının reddi gibi söylenmez.
+const cagriMesajiMi = (govde: unknown): boolean => typeof govde === 'string' && /"phase":"msg"/.test(govde);
+
+export function reddiBildirimi(yontem: string, yol: string, cevap: Cevap, gonderilen?: unknown): string | null {
   if (yontem === 'GET' || cevap.durum < 400) return null;
   const [ilk, ikinci] = yol.split('/').filter(Boolean).map(decodeURIComponent);
   if (SESSIZ_DURUMLAR.has(cevap.durum) && !(cevap.durum === 409 && ilk === 'log')) return null;
@@ -399,7 +402,7 @@ export function reddiBildirimi(yontem: string, yol: string, cevap: Cevap): strin
   if (ilk === 'blob' && ikinci === 'missing') return null;
   const hata = (cevap.govde as { error?: unknown } | undefined)?.error;
   const neden = typeof hata === 'string' && hata !== '' ? hata : `HTTP ${cevap.durum}`;
-  if (ilk === 'log' && ikinci === 'calls') return `Çağrı iletilemedi: ${neden}`;
+  if (ilk === 'log' && ikinci === 'calls') return `${cagriMesajiMi(gonderilen) ? 'Mesaj gönderilemedi' : 'Çağrı iletilemedi'}: ${neden}`;
   return `${NE_YAZILDI[ilk]} kaydedilmedi${ikinci === undefined ? '' : ` (${ikinci})`}: ${neden}`;
 }
 
@@ -596,7 +599,7 @@ export const ONIZLEME_SALT_OKUR = 'Önizlemede kayıt yapılmaz; istek CORE\'a g
 // Arkon'un TMI'de açtırabileceği sayfalar (A5, kart #541): yalnız bu listedeki hedef açılır, çerçeve TMI'de yol seçemez.
 // 4472: talimatı olmayan işte Hazırlık, Şartname ve talimatlar sayfasının Talimat şablonları sekmesini açar.
 export const TMI_HEDEFLERI: Readonly<Record<string, string>> = {
-  'emir-ac': '/uretim-emirleri?yeni=1', 'recete-rota': '/recete-rota', plan: '/recete-rota/plan', istasyonlar: '/istasyonlar', 'talimat-sablonlari': '/proses/sartnameler?sekme=talimat',
+  'emir-ac': '/uretim-emirleri?yeni=1', 'recete-rota': '/recete-rota', plan: '/recete-rota/plan', istasyonlar: '/istasyonlar', 'talimat-sablonlari': '/proses/tanimlar/sartnameler?sekme=talimat',
 };
 
 export const BASKA_SUNUCU = "CORE yalnız kendi sunucusuna bağlanır; başka sunucuya istek gönderilmedi.";

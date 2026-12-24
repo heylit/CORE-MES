@@ -11,7 +11,9 @@ import { gocleriUygula } from './goc.ts';
 const GOC_KLASORU = fileURLToPath(new URL('../gocler/', import.meta.url));
 
 // Bu yaştan genç şema başka bir koşunun (öteki worktree, paralel test dosyası) canlı şeması olabilir; silinmez.
-export const ARTIK_SEMA_YASI_SN = 600;
+// Sınır, bir test dosyasının sürebileceği en uzun süreden (CI işinin süre sınırı) büyüktür: küçük olursa yeni açılan dosya,
+// süren uzun dosyanın tablolarını altından siler; iki taraf kilitlenir (40P01) ya da tablo yok (42P01) hatası alır.
+export const ARTIK_SEMA_YASI_SN = 3600;
 
 // Aynı anda açılan test dosyaları aynı artığı silmeye kalkmasın diye temizlik sıraya girer. Kapanıştaki silme de
 // aynı sıraya girer: tam şemayı silen transaction yüzlerce kilit tutar; eşzamanlı dosyaların kapanışları üst üste

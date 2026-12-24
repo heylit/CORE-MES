@@ -1,10 +1,12 @@
 import type { AyarTanimi } from '../ayar-tanimi.ts';
 
+const GECIS_KIPLERI = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'sor', etiket: 'Gerekçeyle geç' }, { deger: 'gec', etiket: 'Uyarır' }];
+
 export const KALITE_MERKEZI_AYARLARI = {
   // Varsayılan kalıp uygulamanın kendi DÖF numarasıyla aynıdır; dolu numara atlandığı için sunucunun açtığı DÖF sondakinin ardından gelir.
   'kalite-merkezi.dof-no': {
     modul: 'kalite-merkezi', tur: 'numara', varsayilan: 'DOF-{YYYY}-{SAYAC:4}', alanlar: [], baslik: 'DÖF numarası',
-    aciklama: 'Başka modülün (denetim hazırlığı) açtığı DÖF\'ün numarası; var olan numaralar değişmez. Sayaç ay ya da yıl kalıpta varsa o dönemde sıfırlanır.',
+    aciklama: 'Başka modülün (Denetim) açtığı DÖF\'ün numarası; var olan numaralar değişmez. Sayaç ay ya da yıl kalıpta varsa o dönemde sıfırlanır.',
   },
   // 2131-2 a: sunucunun açtığı NCR'nin numarası (numune reddi, hatalı parça ve giriş kontrolü kararı). Varsayılan ekranın kendi NCR numarasıyla aynı biçimdedir; dolu numara atlanır.
   'kalite-merkezi.ncr-no': {
@@ -79,5 +81,10 @@ export const KALITE_MERKEZI_AYARLARI = {
   'kalite-merkezi.msa-ndc-en-az': {
     modul: 'kalite-merkezi', tur: 'sayi', varsayilan: 5, enAz: 1, enCok: 100, ondalik: 0, baslik: 'MSA: en az ayırt edilebilen kategori (ndc)',
     aciklama: 'Ayırt edilebilen kategori sayısı (ndc) bundan azsa ölçüm sistemi yetersizdir. Boş bırakılırsa ndc değerlendirilmez.',
+  },
+  // 4901: ölçüsü eksik ya da sınır dışı ilk parçanın onayı (kullanıcı 23.12: yalnız gerekçeyle).
+  'kalite-merkezi.ilk-parca-olcusuz': {
+    modul: 'kalite-merkezi', tur: 'secim', varsayilan: 'sor', secenekler: GECIS_KIPLERI, baslik: 'Ölçüsü tam olmayan ilk parçanın onayı',
+    aciklama: 'İlk parçanın ölçüleri eksik ya da sınır dışıyken onay. Durdurur: onay verilmez, ret verilebilir. Gerekçeyle geç: onaylayan gerekçe yazar. Uyarır: onay geçer, ölçü durumu karara yazılır. Kontrol planında ilk parça ölçüsü olmayan iş durdurulmaz.',
   },
 } as const satisfies Record<string, AyarTanimi>;
