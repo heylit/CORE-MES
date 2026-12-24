@@ -830,6 +830,20 @@ describe('4988 önceki operasyonda sayılmamış hatalı', () => {
     expect(hatali).toHaveLength(1);
   }, 60000);
 
+  it('K27: sağlam gönderilemediyse hatalı da gönderilmez ve söylenir', async () => {
+    const { istekler } = kur({ [HEDEF]: 'sor' }, 20);
+    const { hatali } = soranUc(istekler, { soru: { adet: 1 } });
+    await baslat(istekler);
+    const tut = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (String(adres).endsWith('/arkon/kayitlar/counts/ekle')) throw new TypeError('ORN bağlantı yok');
+      return tut(adres, istek);
+    });
+    await topluYaz('2', '1');
+    expect(await screen.findByText(/Sağlam gönderilmeyi bekliyor, hatalı yazılmadı/, undefined, { timeout: 15000 })).toBeTruthy();
+    expect(hatali).toEqual([]);
+  }, 60000);
+
   it('başka işe geçildiyse soru o işte açılmaz; ret söylenir', async () => {
     const baska = { ...paket(20), id: 'tmi-ie-810', no: 'UE-DENEME-81', publishedAt: 1, tmi: { emirId: 81, isEmriId: 810 } };
     const { istekler } = kur({ [HEDEF]: 'sor' }, 20, [], false, [baska]);
