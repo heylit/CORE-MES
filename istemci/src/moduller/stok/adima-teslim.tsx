@@ -14,6 +14,9 @@ const DURUM: Record<Adim['durum'], { etiket: string; ton: 'pasif' | 'bilgi' | 't
 
 // Önerilen adım: bitmemiş ilk adım.
 export const varsayilanAdim = (adimlar: readonly Adim[]): Adim | null => adimlar.find((a) => a.durum !== 'tamam') ?? null;
+// 5000: kapanmış işin parçası rotadaki sonraki adımda beklenir; o adım bitmiş sayılır, bitmemiş ilk adım aranmaz.
+export const onerilenAdim = (adimlar: readonly Adim[], sonrakiOpNo: number | null): Adim | null =>
+  (sonrakiOpNo === null ? undefined : adimlar.find((a) => a.opNo === sonrakiOpNo)) ?? varsayilanAdim(adimlar);
 
 export function useEmrinAdimlari(emirId: number | null) {
   return useQuery({
@@ -28,17 +31,16 @@ export function useEmrinAdimlari(emirId: number | null) {
 }
 
 // Adım seçici: kart listesi; her adımda OP, ad, istasyon ve durum; önerilen adım işaretli.
-export function AdimSecici({ emirId, deger, degistir }: { emirId: number; deger: number | null; degistir: (a: Adim) => void }) {
+export function AdimSecici({ emirId, deger, degistir, sonrakiOpNo = null }: { emirId: number; deger: number | null; degistir: (a: Adim) => void; sonrakiOpNo?: number | null }) {
   const q = useEmrinAdimlari(emirId);
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj="Emrin adımları alınamadı." />;
   const adimlar = q.data.adimlar;
   if (adimlar.length === 0) return <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">Emrin rotası yok; teslim yerini aşağıdan seçin.</p>;
-  return <AdimListesi ad={`adim-${String(emirId)}`} adimlar={adimlar} deger={deger} degistir={degistir} />;
+  return <AdimListesi ad={`adim-${String(emirId)}`} adimlar={adimlar} deger={deger} degistir={degistir} oneri={onerilenAdim(adimlar, sonrakiOpNo)} />;
 }
 
-function AdimListesi({ ad, adimlar, deger, degistir }: { ad: string; adimlar: readonly Adim[]; deger: number | null; degistir: (a: Adim) => void }) {
-  const oneri = varsayilanAdim(adimlar);
+function AdimListesi({ ad, adimlar, deger, degistir, oneri = varsayilanAdim(adimlar) }: { ad: string; adimlar: readonly Adim[]; deger: number | null; degistir: (a: Adim) => void; oneri?: Adim | null }) {
   return (
     <fieldset className="tc-stok-adim-liste">
       <legend>Hangi adıma</legend>

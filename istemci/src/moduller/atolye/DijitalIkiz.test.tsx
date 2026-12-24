@@ -79,7 +79,10 @@ beforeEach(() => {
   yazilanlar = [];
   sunucuKur();
   // jsdom'da PointerEvent yok; imleç konumu fare olayının alanlarıyla taşınır.
-  if (typeof PointerEvent === 'undefined') vi.stubGlobal('PointerEvent', class extends MouseEvent {});
+  if (typeof PointerEvent === 'undefined') vi.stubGlobal('PointerEvent', class extends MouseEvent {
+    pointerType: string;
+    constructor(tur: string, o: PointerEventInit = {}) { super(tur, o); this.pointerType = o.pointerType ?? ''; }
+  });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(SIMDI);
   const baglam = new Proxy({}, {
@@ -164,6 +167,26 @@ describe('dijital ikiz görünümü', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Canlı' }));
     await waitFor(() => expect(within(screen.getByRole('tooltip')).getByText('Durdu')).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Canlı' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('ATL-47 binişen istasyonlar tek adda yazılır, ipucu aynı yerdekileri sayar', async () => {
+    sunucuKur([{ ...YERLESIM, istasyonYerleri: [
+      ...YERLESIM.istasyonYerleri, istasyon(7, 'CNC-03', 'Üçüncü Tezgah', '26.00', 'G2'), istasyon(8, 'CNC-04', 'Dördüncü Tezgah', '27.00', 'G2'),
+    ] }]);
+    const tuval = await ikizeGec();
+    await waitFor(() => expect(yazilanlar).toEqual(expect.arrayContaining(['CNC-01', 'CNC-02 · CNC-03 +1'])));
+    const iki = merkez('CNC-02');
+    fireEvent.pointerMove(tuval, { clientX: iki.x - 1, clientY: iki.y });
+    expect((await screen.findByRole('tooltip')).textContent).toMatch(/Aynı yerde: CNC-0\d, CNC-0\d/);
+    fireEvent.pointerLeave(tuval);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    // Telefonda üstüne gelme yok: dokununca açılır, parmak kalkınca kalır.
+    fireEvent.pointerDown(tuval, { clientX: iki.x - 1, clientY: iki.y, pointerType: 'touch' });
+    fireEvent.pointerOut(tuval, { pointerType: 'touch', relatedTarget: document.body });
+    expect((await screen.findByRole('tooltip')).textContent).toContain('Aynı yerde');
+    const bir = merkez('CNC-01');
+    fireEvent.pointerMove(tuval, { clientX: bir.x, clientY: bir.y });
+    await waitFor(() => expect(screen.getByRole('tooltip').textContent).not.toContain('Aynı yerde'));
   });
 
   it('veri yokken boş durum gösterilir, tuval çizilmez', async () => {

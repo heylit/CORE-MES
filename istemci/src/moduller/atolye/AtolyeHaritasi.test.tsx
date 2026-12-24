@@ -499,6 +499,18 @@ describe('fabrika haritası', () => {
     expect(await (await ayrintiAc(STOK_OKUYAN, { durum: 200, govde: { gozler: [] } })).findByText('Haritadaki raflarda stoğu yok.')).toBeTruthy();
   });
 
+  it('4963: stok daha okunurken parça için "stoğu yok" denmez', async () => {
+    sunucuKur(STOK_OKUYAN);
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', (...a: Parameters<typeof fetch>) => (String(a[0]).includes('/stok/goz-ozetleri') ? new Promise<Response>(() => undefined) : asil(...a)));
+    goster(<AtolyeHaritasi />, '/atolye/parcalar');
+    const tablo = await screen.findByRole('table', { name: 'Parçalar ve malzemeler' });
+    fireEvent.click((await within(tablo).findAllByText('DENEME-1'))[0] as HTMLElement);
+    const ayrinti = within(await screen.findByRole('region', { name: 'DENEME-1 ayrıntısı' }));
+    expect(ayrinti.getByText('Okunuyor…')).toBeTruthy();
+    expect(ayrinti.queryByText(/stoğu yok/)).toBeNull();
+  });
+
   it('parçalar: kod başına satır, nerede durduğu (Stok) ve hangi makinede üretildiği; "Rafta göster" depoya götürür', async () => {
     sunucuKur(STOK_OKUYAN, { gozOzetleri: { durum: 200, govde: RAFTAKI } });
     goster(<AtolyeHaritasi />, '/atolye/parcalar');
@@ -1007,6 +1019,101 @@ describe('fabrika haritası', () => {
     expect(cagrilar.some((c) => c.yol === '/atolye/arama?metin=R1-02-3-1')).toBe(true);
   });
 
+  it('4963: iş numarası, ürün adı ve makine kodu aranınca bulunur; seçince o tezgâhın kartı açılır', async () => {
+    const cagrilar = sunucuKur(OKUYAN);
+    goster(<AtolyeHaritasi />);
+    await screen.findByRole('img', { name: 'Atölye planı' });
+    // İstasyonsuz emirleri de getiren istek yalnız arama yazılınca atılır.
+    const istasyonsuzIstek = () => cagrilar.some((c) => c.yol === '/uretim-emirleri?istasyonsuz=1');
+    expect(istasyonsuzIstek()).toBe(false);
+    const ara = (metin: string) => { fireEvent.change(screen.getByLabelText('Ara'), { target: { value: metin } }); };
+    ara('ue-000030');
+    expect(await screen.findByRole('option', { name: 'UE-000030 Deneme kapak · Deneme Tezgahı Üretimde · S1 · B2' })).toBeTruthy();
+    expect(screen.getAllByRole('option')[0]?.textContent).toContain('UE-000030');
+    ara('KAPAK');
+    fireEvent.click(await screen.findByRole('option', { name: /^UE-000030/ }));
+    expect(await screen.findByRole('region', { name: 'CNC-01 ayrıntısı' })).toBeTruthy();
+    ara('m-01');
+    await waitFor(() => expect(screen.getAllByRole('option')[0]?.textContent).toContain('R1-02-3-1'));
+    expect(await screen.findByRole('option', { name: 'M-01 Deneme Makine · Deneme Tezgahı S1 · B2' })).toBeTruthy();
+    expect(istasyonsuzIstek()).toBe(true);
+  });
+
+  describe('4963: arama sonucunun halleri', () => {
+    const EMIR = EMIRLER.emirler[0] as EmirlerCevabi['emirler'][number];
+    const aramaCevaplandi = vi.fn();
+    // Aramanın kendi emir isteği ayrı cevaplanır; haritanın istasyonlu listesi değişmez.
+    const aramayla = (emirler: () => Promise<Response>, gozler: unknown[] = [], bolum: Partial<YerlesimCevabi> = {}) => {
+      sunucuKur(OKUYAN, { bolumler: [{ ...YERLESIM, ...bolum }] });
+      const asil = globalThis.fetch;
+      vi.stubGlobal('fetch', (...a: Parameters<typeof fetch>) => {
+        const yol = String(a[0]);
+        if (yol.includes('/uretim-emirleri?istasyonsuz=1')) return emirler();
+        if (yol.includes('/atolye/arama')) {
+          aramaCevaplandi();
+          return Promise.resolve(new Response(JSON.stringify({ sonuclar: gozler })));
+        }
+        return asil(...a);
+      });
+      goster(<AtolyeHaritasi />);
+    };
+    const emirlerle = (emirler: unknown[]) => () => Promise.resolve(new Response(JSON.stringify({ emirler })));
+    const yaz = async (metin: string) => {
+      await screen.findByRole('img', { name: 'Atölye planı' });
+      fireEvent.change(screen.getByLabelText('Ara'), { target: { value: metin } });
+    };
+
+    it('4963: istasyonu olmayan iş ekranda bulunur, seçilemez, "Sonuç yok" yazmaz', async () => {
+      aramayla(emirlerle([{ ...EMIR, id: 31, emirNo: 'UE-000031', istasyon: null, durum: 'planli' }]));
+      await yaz('ue-000031');
+      const satir = await screen.findByRole('option', { name: 'UE-000031 Deneme kapak · İstasyonu belli değil Haritada gösterilemez' });
+      expect((satir as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByText(/Sonuç yok/)).toBeNull();
+    });
+
+    it('4963: emirler okunurken "okunuyor", okunamazsa hata yazar; ikisinde de "Sonuç yok" denmez', async () => {
+      aramayla(() => new Promise<Response>(() => undefined));
+      await yaz('ue-000031');
+      expect(await screen.findByText('İşler okunuyor…')).toBeTruthy();
+      // Göz ve istasyon aramasının boş cevabı da ekrana düşsün: "Sonuç yok" ancak o zaman yazılabilirdi.
+      await waitFor(() => expect(aramaCevaplandi).toHaveBeenCalled());
+      await act(() => new Promise((tamam) => { setTimeout(tamam, 50); }));
+      expect(screen.queryByText(/Sonuç yok/)).toBeNull();
+      cleanup();
+      aramayla(() => Promise.resolve(new Response(JSON.stringify({ kod: 'HATA', mesaj: 'x' }), { status: 500 })));
+      await yaz('ue-000031');
+      expect(await screen.findByText('Üretim emirleri okunamadı; iş ve ürün aranamıyor.')).toBeTruthy();
+      expect(screen.queryByText(/Sonuç yok/)).toBeNull();
+    });
+
+    it('4963: Enter, haritada yeri olan ilk işe gider; yeri olmayanda takılmaz, göz sonucuna kaymaz', async () => {
+      aramayla(emirlerle([{ ...EMIR, id: 29, emirNo: 'UE-000029', parcaAd: 'Kapak', istasyon: null }, EMIR]), ARAMA.sonuclar);
+      await yaz('kapak');
+      const [ilk, ikinci] = await screen.findAllByRole('option');
+      expect([ilk?.textContent, ikinci?.textContent].map((m) => m?.slice(0, 9))).toEqual(['UE-000029', 'UE-000030']);
+      fireEvent.keyDown(screen.getByLabelText('Ara'), { key: 'Enter' });
+      expect(await screen.findByRole('region', { name: 'CNC-01 ayrıntısı' })).toBeTruthy();
+    });
+
+    it('4963: makine sonucu, aynı istasyondaki öteki makineyi değil aranan makineyi seçer', async () => {
+      const makine = (makineId: number, x: string) => ({
+        makineId, kod: `M-${makineId}`, ad: `Deneme Makine ${makineId}`, aktif: true, x, z: '9.00', donus: '0.0', genislik: '2.00', derinlik: '2.00', hucre: 'E2',
+        tur: null, markaModel: null, modelTuru: null, renk: null, model: null, merkezModeli: null, istasyon: { id: 6, kod: 'CNC-02', ad: 'İkinci Tezgah' },
+      });
+      aramayla(emirlerle([]), [], { makineYerleri: [makine(70, '21.00'), makine(71, '25.00')] as unknown as YerlesimCevabi['makineYerleri'] });
+      await yaz('m-71');
+      fireEvent.click(await screen.findByRole('option', { name: /^M-71/ }));
+      expect(await screen.findByRole('region', { name: 'M-71 ayrıntısı' })).toBeTruthy();
+    });
+
+    it('4963: gösterilmeyen sonuçların sayısı yazar', async () => {
+      aramayla(emirlerle(Array.from({ length: 10 }, (_, i) => ({ ...EMIR, id: 40 + i, emirNo: `UE-0000${40 + i}` }))));
+      await yaz('kapak');
+      expect(await screen.findByText('2 sonuç daha var; aramayı daraltın.')).toBeTruthy();
+      expect(screen.getAllByRole('option')).toHaveLength(8);
+    });
+  });
+
   it('3202: /atolye?ara=<kod> aramayı o kodla açar (malzeme kartının "Depoda göster" bağlantısı)', async () => {
     const cagrilar = sunucuKur({ ...OKUYAN, islemler: ['sayfa.atolye', 'sayfa.stok'] });
     goster(<AtolyeHaritasi />, '/atolye?ara=celik');
@@ -1221,6 +1328,45 @@ describe('fabrika haritası', () => {
     fireEvent.keyDown(duzen, { key: 'Escape' });
     expect(within(duzen).queryByRole('status')).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Yerleşimi düzenle' })).toBeTruthy();
+  });
+
+  it('4963: reddedilen kayıt düzeltilip kaydedilince "kural ihlali" bildirimi kalkar', async () => {
+    const ek: Ek = { kayit: { durum: 422, govde: { kod: 'GECERSIZ', mesaj: 'x', ayrinti: { ihlaller: [{ kural: 'ATL-46', mesaj: 'tam üst üste', ogeler: ['istasyon:5', 'istasyon:6'] }] } } } };
+    sunucuKur(YAZAN, ek);
+    goster(<AtolyeHaritasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bölümün yerleşimini düzenle' }));
+    const duzen = await screen.findByRole('dialog', { name: 'Yerleşimi düzenle' });
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Ekle' }));
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Bölge' }));
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('1 kural ihlali; işaretli öğeleri düzeltin.')).toBeTruthy();
+    delete ek.kayit;
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Yerleşim kaydedildi.')).toBeTruthy();
+    expect(screen.queryByText('1 kural ihlali; işaretli öğeleri düzeltin.')).toBeNull();
+  });
+
+  it('4963: binişen istasyon uyarısı kayıttan sonra uyarı renginde görünür ve okunacak kadar kalır', async () => {
+    const mesaj = 'CNC-01 ve CNC-02 istasyon alanları üst üste biniyor.';
+    sunucuKur(YAZAN, { kayit: { durum: 200, govde: {
+      ...YERLESIM, salon: { ...YERLESIM.salon, surum: 4 }, uyarilar: [{ kural: 'ATL-45', mesaj, ogeler: ['istasyon:5', 'istasyon:6'] }], koduDegisenler: [],
+    } satisfies KayitCevabi } });
+    goster(<AtolyeHaritasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bölümün yerleşimini düzenle' }));
+    const duzen = await screen.findByRole('dialog', { name: 'Yerleşimi düzenle' });
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Ekle' }));
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Bölge' }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(within(duzen).getByRole('button', { name: 'Kaydet' }));
+      const uyari = await screen.findByText(new RegExp(mesaj));
+      expect(uyari.closest('.tc-bildirim')?.classList.contains('tc-bildirim-uyari')).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(6000));
+      expect(screen.queryByText('Yerleşim kaydedildi.')).toBeNull();
+      expect(screen.getByText(new RegExp(mesaj))).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('düzenleyici: kural ihlali (422) listelenir ve öğe işaretlenir; sürüm çakışması (409) kimin kaydettiğini söyler', async () => {

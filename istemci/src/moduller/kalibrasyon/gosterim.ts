@@ -1,6 +1,6 @@
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import { formulKoru } from '../../ortak/veri/csv.ts';
-import type { Alet, Durum, Sonuc } from '#paylasilan/sozlesme/kalibrasyon.ts';
+import type { Alet, Durum, Kayit, Sonuc } from '#paylasilan/sozlesme/kalibrasyon.ts';
 
 // GGGG-AA-GG -> GG.AA.GGGG; tarih yoksa null kalır, boş metin üretilmez.
 export function tarihMetni(tarih: string | null): string | null {
@@ -34,6 +34,18 @@ export const DURUM_TONU: Record<Durum, RozetTonu> = {
 };
 
 export const SONUC_METNI: Record<Sonuc, string> = { uygun: 'Uygun', uygunsuz: 'Uygunsuz' };
+
+export interface KalibrasyonDegeri { sonuc: Sonuc | ''; tarih: string; sertifikaNo: string; aciklama: string }
+export const SONUC_SECIN = 'Kalibrasyon sonucunu seçin.';
+
+// Kaydı durdurmayan uyarılar (4977). Boş tarih bugündür; iptal edilmiş kayıt aynı gün sayılmaz.
+export function kalibrasyonUyarilari(d: KalibrasyonDegeri, kayitlar: readonly Pick<Kayit, 'tarih' | 'iptal'>[], bugun: string): string[] {
+  const tarih = d.tarih === '' ? bugun : d.tarih;
+  return [
+    ...(d.sertifikaNo.trim() === '' ? ['Sertifika numarası boş; varsa yazın.'] : []),
+    ...(kayitlar.some((k) => k.iptal === null && k.tarih === tarih) ? [`${tarihMetni(tarih) ?? ''} tarihli bir kayıt zaten var; ikinci kayıt eklenecek.`] : []),
+  ];
+}
 
 // Excel Türkçe ayarı noktalı virgül ayırıcı bekler; BOM'suz UTF-8'de Türkçe harfler bozulur.
 export function aletlerCsv(aletler: readonly Alet[]): string {

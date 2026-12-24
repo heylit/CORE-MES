@@ -111,4 +111,9 @@ describe('planlama çalışması sorgu sayısı (gerçek PostgreSQL)', () => {
     assert.equal(await bayrak(eksik(['siparisler.fiyat-oku'])), true);
     assert.equal(await bayrak(eksik(KAYNAK_OKUMA.emir as readonly string[])), true);
   });
+  test('kaynak okuması malzeme fiyatını göremeyen okuyucuda fiyat listesini null, görende dizi verir (4950 PL-6)', async () => {
+    const liste = async (k: Kullanici) => ((await vt().tx((db) => kaynakOku(db, k))).ek as { malzemeFiyatlari: unknown[] | null }).malzemeFiyatlari;
+    assert.ok(Array.isArray(await liste(yonetici)));
+    assert.equal(await liste({ ...yonetici, islemler: ISLEMLER.filter((i) => i !== 'finans.maliyet-oku') }), null);
+  });
 });

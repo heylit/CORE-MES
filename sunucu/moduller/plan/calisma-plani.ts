@@ -190,7 +190,7 @@ async function taslagiKat<G extends CalismaGonderGovdesi>(db: Db, kullanici: Kul
     await sorgular.planlamaSurumKilitle(db, PLANLAMA_ANAHTARI);
     return { durum: 'hazir', g };
   }
-  const u = await taslagiUygula(db, kullanici, { taslakSurumu: g.taslak.surum, calismaSurumu: g.calismaSurumu, secimler: g.taslak.secimler }, simdi);
+  const u = await taslagiUygula(db, kullanici, { taslakSurumu: g.taslak.surum, calismaSurumu: g.calismaSurumu, secimler: g.taslak.secimler }, simdi, true);
   if (u.durum === 'secim') return u;
   return {
     durum: 'hazir', g: { ...g, calismaSurumu: u.calismaSurumu },

@@ -7,7 +7,9 @@ Koddan okunamayanlar: neden, vazgeçilen yol, tuzak. En çok 30 satır; eskiyen 
 - Son kalibrasyon ve vade saklanmaz: son "uygun" kayıttan türetilir. Kaydı olmayan aletin vadesi `null`,
   durumu "kayıt yok"; `gecerliAletVarMi` bu aleti geçerli saymaz.
 - Elle kullanım dışı: neden zorunlu, aletin kendi satırında durur. Kullanıma dönmenin tek yolu yeni bir
-  "uygun" kayıttır; güncelleme gövdesi kullanım durumunu taşımaz. Uygunsuz kayıt elle yazılmış nedeni ezmez.
+  "uygun" kayıttır (tek ayrıksı 4977); güncelleme gövdesi kullanım durumunu taşımaz. Uygunsuz kayıt elle yazılmış nedeni ezmez.
+- Karar (4977): iptal aleti yine kendiliğinden açmaz; uygunsuz kaydı iptal edilen alet, kalan en yeni kaydı uygun ve vadesi geçmemişse
+  düğmeyle açılır. Sertifika no boşsa ve aynı gün kayıt varsa form uyarır, kaydı engellemez; uyarı yalnız ekrandadır.
 - Karar (06.10.2026, kart #97): kullanım durumunu en yeni kalibrasyon tarihli kayıt belirler, giriş sırası değil;
   gelecek tarihli kayıt reddedilir. Aynı tarihte sonradan girilen belirler; belirleyen
   olmayan kayıt (uygun ya da uygunsuz) deftere girer ama kullanım durumuna dokunmaz, elle kullanım dışını da kaldırmaz.

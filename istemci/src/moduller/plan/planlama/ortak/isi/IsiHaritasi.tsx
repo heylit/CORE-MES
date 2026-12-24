@@ -106,7 +106,7 @@ export function IsiIzgarasi<S extends IsiSatiri>({ etiket, satirAd, genis, sutun
               <div className="tc-isi-sat" data-secili={r.k === secim?.satir ? '' : undefined}>
                 <span className="tc-isi-ad" data-ton={r.ton || undefined}>
                   {r.simge && <Simge ad={r.simge} boyut="k" />}
-                  <span><b className="mono" title={r.ad}><OrtaKirpik metin={r.ad} /></b>{r.alt && <small>{r.alt}</small>}</span>
+                  <span><b className="mono" title={r.ad}><OrtaKirpik metin={r.ad} /></b>{r.alt && <small title={r.alt}>{r.alt}</small>}</span>
                 </span>
                 {sutunlar.map((c) => {
                   const secili = secim?.satir === r.k && secim.sutun === c.k;

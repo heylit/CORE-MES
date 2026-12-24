@@ -37,7 +37,7 @@ import type { YerlestirmeHedefi } from './Yerlestirme.tsx';
 import type { PencereDeposu } from './pencereDeposu.ts';
 import { ADIM_OLCULEN, Ayrac, Bos, FarkRozeti, Halka, olcuAdaylari, sutunlariOlc, type TabloDurumu } from './Tablo.tsx';
 import {
-  ADIM_DURUMU_ADI, SUTUN_ADI, SU_AN_ADI, TEZGAH_SUTUNLARI, adimDurumu, bolmeEni, farkOlustur, ilerleme, olcumBirlestir, olcuSablonu, sablon, suAn, sutunToplamEni, tarihSaat, tezgahToplamEni,
+  ADIM_DURUMU_ADI, SUTUN_ADI, SU_AN_ADI, TEZGAH_SUTUNLARI, adimDurumu, aralikYazisi, bitisYazisi, bolmeEni, farkOlustur, ilerleme, olcumBirlestir, olcuSablonu, sablon, suAn, sutunToplamEni, tarihSaat, tezgahToplamEni,
   type AdimDurumu, type SutunKimligi, type SutunOlcumu,
 } from './tablo.ts';
 
@@ -1228,7 +1228,7 @@ export function Tahta(o: TahtaOzellikleri) {
     const etiket: EtiketYeri = etiketYeri(o.satirBoyu === 'siki' ? 0 : alan.en, kod, ek);
     const hzBilgi = isHazirligi(hazirlik, x), hzYazi = hzBilgi ? ` · Hazırlık: ${rozetYazisi(hzBilgi)}` : '';
     const pgYazi = pg ? ` · ${planGercekYazisi(pg)}${pg.tahmin !== null ? ` · bu hızla bitiş ${zaman(pg.tahmin)}` : ''}` : '';
-    const ad = `${e?.no ?? x.job} · ${x.ad} · ${x.fason ? 'Fason' : tezgahKodu.get(x.m) ?? x.m} · ${zaman(x.S)} – ${zaman(x.C).slice(-5)}${e ? ` · ${durumYazisi(e)}` : ''}${x.basladi && !x.bitti && tasi ? ' · sürüyor, taşınırsa durdurulur' : ''}${x.durdurmaBekliyor ? ` · ${DURDURMA_BEKLIYOR}` : ''}${x.pay ? ` · pay ${payYazisi(x) ?? ''}${payIlerlemeYazisi(x) ? ` · sayılan ${payIlerlemeYazisi(x) ?? ''}` : ''} · ${payNedeni(x) ?? ''}` : ''}${pgYazi}${hzYazi}${gelenler?.length ? ` · ${gelenYazisi(gelenler)}` : ''}`;
+    const ad = `${e?.no ?? x.job} · ${x.ad} · ${x.fason ? 'Fason' : tezgahKodu.get(x.m) ?? x.m} · ${zaman(x.S)} – ${bitisYazisi(zaman, x.S, x.C)}${e ? ` · ${durumYazisi(e)}` : ''}${x.basladi && !x.bitti && tasi ? ' · sürüyor, taşınırsa durdurulur' : ''}${x.durdurmaBekliyor ? ` · ${DURDURMA_BEKLIYOR}` : ''}${x.pay ? ` · pay ${payYazisi(x) ?? ''}${payIlerlemeYazisi(x) ? ` · sayılan ${payIlerlemeYazisi(x) ?? ''}` : ''} · ${payNedeni(x) ?? ''}` : ''}${pgYazi}${hzYazi}${gelenler?.length ? ` · ${gelenYazisi(gelenler)}` : ''}`;
     return (
       <Fragment key={x.id}>
       <button
@@ -1531,7 +1531,7 @@ export function Tahta(o: TahtaOzellikleri) {
     const kok = m.isler[bolOn.isId];
     return bolOn.eski.flatMap((y) => {
       if (goz === 'T' ? !kok || satirKimligi({ ...kok, m: y.m }) !== r.kimlik : !r.isler.some((x) => adimKimligi(x) === bolOn.isId)) return [];
-      const ayrinti = ` · ${tezgahKodu.get(y.m) ?? y.m} ${zaman(y.S).slice(6)}–${zaman(y.C).slice(-5)}`, yazi = `eski yer${ayrinti}`;
+      const ayrinti = ` · ${tezgahKodu.get(y.m) ?? y.m} ${aralikYazisi(zaman, y.S, y.C)}`, yazi = `eski yer${ayrinti}`;
       return [<span className="tc-pyq-hayalet tc-pyq-eski tc-pyq-eski-alt" key={`bol-eski-${y.id}`} data-bol-eski={y.id} title={yazi} ref={(el) => { yerYaz(el, (y.S - m.bas) * px, Math.max((y.C - y.S) * px, OKUNUR_EN)); }}>eski yer<span className="tc-pyq-eski-ayrinti">{ayrinti}</span></span>];
     });
   };
@@ -1640,7 +1640,7 @@ export function Tahta(o: TahtaOzellikleri) {
                 <span className="tc-pyq-hayalet" data-oneri="" ref={(el) => { yerYaz(el, (oneri.baslangic - m.bas) * px, FIS_SAATI * px); }}>{zaman(oneri.baslangic).slice(6)} · planla</span>
               )}
               {!tasinan && yerlestirme?.yerler.filter((b) => b.tezgah === r.kimlik).map((b) => {
-                const ad = `${r.bas} · ${zaman(b.S).slice(6)} → ${zaman(b.C).slice(-5)} · ${b.enErken ? 'en erken biten yer' : 'boş yer'} · ${yerlestirme.fiil === 'tasi' ? 'taşı' : 'yerleştir'}`;
+                const ad = `${r.bas} · ${zaman(b.S).slice(6)} → ${bitisYazisi(zaman, b.S, b.C)} · ${b.enErken ? 'en erken biten yer' : 'boş yer'} · ${yerlestirme.fiil === 'tasi' ? 'taşı' : 'yerleştir'}`;
                 return (
                   <button
                     type="button" key={`bos-${b.adimId}`} className="tc-pyq-hayalet tc-pyq-bosyer" data-bos-yer={b.tezgah} data-ilk={b.enErken ? '' : undefined} title={ad} aria-label={ad}
@@ -1762,7 +1762,7 @@ export function Tahta(o: TahtaOzellikleri) {
         const x = m.isler[tasinan.id], e = x ? emir.get(x.job) : undefined;
         if (!x || !e) return null;
         const tezgah = goz === 'T' ? hedef.satir : x.m;
-        const tahmin = tasimaTahmini(m, e, x, tezgah, hedef.S, (t) => zaman(t).slice(-5));
+        const tahmin = tasimaTahmini(m, e, x, tezgah, hedef.S, zaman);
         const sunucu = etkiNe !== null && etkiNe.gecerli;
         const etki = sunucu ? etkiCumlesi(etkiNe, zaman, m.simdi).replace(/^ · /, '') : tahminCumlesi(tahmin);
         const neden = !hedef.gecerli ? 'Bu tezgâh adımın uygun tezgâhı değil.' : etkiNe?.gecerli === false ? etkiNe.ileti ?? 'Sunucu bu yere bırakmayı kabul etmez.' : null;

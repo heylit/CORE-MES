@@ -270,6 +270,34 @@ describe('atolye kuralları (saf)', () => {
     assert.deepEqual(ust.uyarilar.map((u) => [u.kural, u.ogeler]), [['ATL-45', ['istasyon:1', 'istasyon:2']]]);
   });
 
+  test('ATL-46 bir istasyon başkasının tam üstüne konamaz (eşit, içinde ya da dönük); kısmi binişme uyarı kalır; kayıtlı eski çift kaydı kilitlemez', () => {
+    const denetle = (yerler: ReturnType<typeof yer>[], ek: Partial<DenetimBaglami> = {}) => {
+      const s = yerlesimiDenetle(kayit({ istasyonYerleri: yerler }), { ...baglam(), ...ek });
+      return [s.ihlaller.map((b) => [b.kural, b.ogeler]), s.uyarilar.map((b) => b.kural)];
+    };
+    const engelli = [[['ATL-46', ['istasyon:1', 'istasyon:2']]], []];
+    assert.deepEqual(denetle([yer(1, 5, 5), yer(2, 5, 5)]), engelli);
+    // Küçük istasyon büyüğün içinde kalıyorsa sıra fark etmez; 1 cm pay ölçü yuvarlamasıdır.
+    const buyuk = { genislik: 6, derinlik: 5 };
+    assert.deepEqual(denetle([yer(1, 5, 5, buyuk), yer(2, 6, 5)]), engelli);
+    assert.deepEqual(denetle([yer(1, 6, 5), yer(2, 5, 5, buyuk)]), engelli);
+    assert.deepEqual(denetle([yer(1, 5, 5), yer(2, 5.01, 5)]), engelli);
+    // Aynı dönüşteki iki alan kendi eksenlerinde karşılaştırılır.
+    assert.deepEqual(denetle([yer(1, 6, 6, { ...buyuk, donus: 45 }), yer(2, 6, 6, { donus: 45 })]), engelli);
+    // Kısmi binişme bilerek serbesttir: kayıt durmaz, uyarı verir.
+    assert.deepEqual(denetle([yer(1, 5, 5), yer(2, 5.5, 5)]), [[], ['ATL-45']]);
+    assert.deepEqual(denetle([yer(1, 5, 5), yer(2, 5, 5, { donus: 90 })]), [[], ['ATL-45']]);
+    // Kayıtlı yerleşimde zaten üst üste duran çift, o bölümde başka bir değişikliğin kaydını durdurmaz.
+    const kayitli = (...yerler: ReturnType<typeof yer>[]) => ({ kayitliIstasyonYerleri: new Map(yerler.map((y) => [y.istasyonId, y])) });
+    assert.deepEqual(denetle([yer(1, 5, 5), yer(2, 5, 5)], kayitli(yer(1, 5, 5), yer(2, 5, 5))), [[], ['ATL-45']]);
+    assert.deepEqual(denetle([yer(1, 5, 5), yer(2, 5, 5)], kayitli(yer(1, 5, 5), yer(2, 9, 5))), engelli);
+    assert.deepEqual(denetle([yer(1, 5, 5), yer(2, 5, 5)], kayitli(yer(1, 5, 5))), engelli);
+    // Kayıtta yalnız biraz binişen çift tam üst üste getirilemez.
+    assert.deepEqual(denetle([yer(1, 5, 5), yer(2, 5, 5)], kayitli(yer(1, 5, 5), yer(2, 5.5, 5))), engelli);
+    // İki kez yazılan aynı istasyon kendi üstünde sayılmaz.
+    assert.deepEqual(denetle([yer(1, 5, 5), yer(1, 5, 5)])[0], [['ATL-04', ['istasyon:1']]]);
+  });
+
   test('ATL-44 iş merkezi alanı tek, var olan ve aktif; giriş/çıkış alanı istasyon başına tek; başka bölümdeki alan yazılmaz', () => {
     const im = (isMerkeziId: number, x = 10, z = 6) => ({ isMerkeziId, x, z, genislik: 16, derinlik: 8 });
     const ia = (istasyonId: number, yon: 'giris' | 'cikis', x = 4, z = 4) => ({ istasyonId, yon, x, z, genislik: 4, derinlik: 4 });

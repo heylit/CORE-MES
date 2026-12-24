@@ -3,7 +3,7 @@ import { kayitNoktasi, vtHataIzi, type Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { bolunmeAilesi, emirDurumlari, kollarinDallari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, eksiKapanisPayi, etiketsizKalan, lotsuzSatirAcigi } from '../kurallar.ts';
+import { binde, bindenMetin, eksiKapanisiCikisNotu, eksiKapanisiNotu, eksiKapanisPayi, etiketsizKalan, lotsuzSatirAcigi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { TeslimHam } from '../sorgular.ts';
 import { paylaraBol } from './kol-emri.ts';
@@ -145,7 +145,9 @@ export const eksiKapanisiKilitleri = (t: Gelen, k: EksiKapanisi | null): Anahtar
 ]);
 
 export async function eksiyiKapat(db: Db, kisiId: number, t: Gelen, alinan: bigint, kapanis: EksiKapanisi): Promise<void> {
-  const kalan = { alinan, kaynakta: await kaynaktaKalan(db, t) };
+  // 5000: kapanmış emrin parçası yalnız eksisi için gelir ve bir daha sayılmaz: eksiyi gelenin kendisi kapatır, kaynakta artan yerinde kalır.
+  const bitmis = alinan > 0n && !(ACIK_EMIR_DURUMLARI as readonly string[]).includes((await emirDurumlari(db, [t.uretimEmriId!])).get(t.uretimEmriId!) ?? '');
+  const kalan = { alinan, kaynakta: bitmis ? 0n : await kaynaktaKalan(db, t) };
   const aciklar = new Map<number, bigint>();
   const otekiEksiler = new Map<string, bigint>();
   const dallar: Dallar = new Map();
@@ -208,9 +210,6 @@ async function kaynaktaKalan(db: Db, t: Gelen): Promise<bigint> {
 }
 
 type Yer = { konumId: number; miktar: bigint };
-const notu = (t: Gelen, aciklama: string | null): string => [t.no === null ? `İlerleyen parça ${sorgular.EKSI_KAPANDI}` : `Teslim ${t.no} ${sorgular.EKSI_KAPANDI}`, aciklama].filter((x) => x !== null).join(' · ').slice(0, 200);
-// Çıkışın kendi açıklaması başta kalır: hurda düzeltmesi geri alacağı çıkışı onun başından tanır.
-const cikisNotu = (t: Gelen, aciklama: string | null): string => [aciklama, notu(t, null)].filter((x) => x !== null).join(' · ').slice(0, 200);
 
 // Eksi başka yerdeyse (önceki istasyonda kalan parça ya da istasyondan ayrı giriş yeri) lot önce emrin adıyla oraya taşınır: lotlu düşüm lotun
 // bulunmadığı yerde yazılmaz.
@@ -244,7 +243,7 @@ async function cikisiLotla(
     if (miktar <= 0n) continue;
     const id = await sorgular.hareketYaz(db, hareket({
       tur: 'cikis', malzemeId, miktar: bindenMetin(miktar), kisiId, partiId, partiSecimi: partiId === null ? null : 'kisi', kaynakKonumId: konumId, kaynakStatuId: statuId,
-      kaynakKaliteDurumu: kaliteDurumu, onayliEksi: partiId === null && c.onayliEksi, cikisNedeni: c.neden, uretimEmriId, isEmriId: c.isEmriId, aciklama: partiId === null ? c.aciklama : cikisNotu(t, c.aciklama),
+      kaynakKaliteDurumu: kaliteDurumu, onayliEksi: partiId === null && c.onayliEksi, cikisNedeni: c.neden, uretimEmriId, isEmriId: c.isEmriId, aciklama: eksiKapanisiCikisNotu(t.no, c.aciklama),
     }));
     await bakiyeDegistir(db, { malzemeId, konumId, partiId, statuId, kaliteDurumu, fark: -miktar });
     if (partiId === null) kalanId = id;
@@ -255,7 +254,7 @@ async function cikisiLotla(
 async function cikisiKapat(
   db: Db, kisiId: number, t: EmirliGelen, gelen: Gelen, e: sorgular.AcikEksi, c: NonNullable<sorgular.AcikEksi['cikis']>, yerler: readonly Yer[],
 ): Promise<Map<number, bigint>> {
-  const aciklama = notu(t, c.aciklama);
+  const aciklama = eksiKapanisiNotu(t.no, c.aciklama);
   await cikisiLotla(db, kisiId, t, { ...c, uretimEmriId: e.uretimEmriId, konumId: e.konumId, statuId: t.statuId, kaliteDurumu: 'serbest', miktar: e.miktar, onayliEksi: true }, yerler.reduce((x, y) => x + y.miktar, 0n), aciklama,
     async () => { for (const y of yerler) await lotuGetir(db, kisiId, gelen, y, e.konumId, aciklama); });
   return new Map(yerler.map((y) => [y.konumId, y.miktar]));
@@ -270,7 +269,7 @@ async function cevirmeyiKapat(
   const { malzemeId, partiId, uretimEmriId } = t;
   const kapanan = new Map<number, bigint>();
   const bekleyen = yerler.map((y) => ({ ...y }));
-  const aciklama = notu(t, e.aciklama);
+  const aciklama = eksiKapanisiNotu(t.no, e.aciklama);
   const eksik = (): bigint => bekleyen.reduce((x, y) => x + y.miktar, 0n);
   type UrunYeri = { konumId: number; statuId: number; kaliteDurumu: sorgular.LotsuzUrun['kaliteDurumu'] };
   // Ürünün yerinde duran lotsuz parçanın miktar kadarı eksiye geri çevrilir ve gelen lottan yeniden yazılır. Fason dönüşü
@@ -295,7 +294,7 @@ async function cevirmeyiKapat(
       await lotuGetir(db, kisiId, gelen, { konumId: y.konumId, miktar: m }, e.konumId, aciklama);
       const eksiYeri = { konumId: e.konumId, statuId: t.statuId, kalite: 'serbest' as const };
       const urunYeri = { konumId: u.konumId, statuId: u.statuId, kalite: u.kaliteDurumu };
-      const donusNotu = parcanin.bag === null ? aciklama : cikisNotu(t, parcanin.bag);
+      const donusNotu = parcanin.bag === null ? aciklama : eksiKapanisiCikisNotu(t.no, parcanin.bag);
       if (parcanin.uretimEmriId === uretimEmriId) {
         await tasi(null, urunYeri, eksiYeri, uretimEmriId, donusNotu);
         await tasi(partiId, eksiYeri, urunYeri, uretimEmriId, donusNotu);
@@ -352,7 +351,7 @@ async function cevirmeyiKapat(
       if (acik > 0n) aciklar.set(yer, gelmis > 0n ? 0n : -gelmis);
       if (gelmis <= 0n) continue;
       const lotla = sinir(y, gelmis < eksik() ? gelmis : eksik());
-      const kalanId = await cikisiLotla(db, kisiId, t, c, lotla, notu(t, c.aciklama), () => lotaKavustur(c, lotla, null, { uretimEmriId: kimin(y, c.uretimEmriId), bag: null }));
+      const kalanId = await cikisiLotla(db, kisiId, t, c, lotla, eksiKapanisiNotu(t.no, c.aciklama), () => lotaKavustur(c, lotla, null, { uretimEmriId: kimin(y, c.uretimEmriId), bag: null }));
       dus(y, lotla);
       // Emrin sıradaki eksisi de aynı çıkışın kalanından kapanabilir.
       y.cikislar.splice(y.cikislar.indexOf(c), 1, ...(kalanId === null ? [] : [{ ...c, hareketId: kalanId, miktar: bindenMetin(binde(c.miktar) - lotla) }]));

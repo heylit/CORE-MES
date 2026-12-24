@@ -41,6 +41,23 @@ export function kalibrasyonEtkisi(sonuc: Sonuc): KalibrasyonEtkisi {
   return sonuc === 'uygun' ? { kullanimDisi: false, neden: null } : { kullanimDisi: true, neden: UYGUNSUZ_NEDENI };
 }
 
+export interface YenidenKullanimGirdisi {
+  kullanimDisi: boolean;
+  neden: string | null;
+  iptalEdilenUygunsuzVar: boolean;
+  belirleyenSonuc: Sonuc | null;
+  sonUygunTarih: string | null;
+  periyotGun: number;
+  bugun: string;
+}
+
+// 4977: yanlış girilen uygunsuz kaydı iptal edilince alet kendiliğinden açılmaz; kaliteci düğmeyle açar. Yalnız aleti uygunsuz sonuç
+// kapattıysa ve kalan en yeni kayıt uygun, vadesi de geçmemişse: elle yazılmış nedenle kapatılan alet bu yoldan dönmez.
+export function yenidenKullanilabilirMi(g: YenidenKullanimGirdisi): boolean {
+  if (!g.kullanimDisi || g.neden !== UYGUNSUZ_NEDENI || !g.iptalEdilenUygunsuzVar || g.belirleyenSonuc !== 'uygun') return false;
+  return olcumdeKullanilabilirMi(turet({ kullanimDisi: false, sonUygunTarih: g.sonUygunTarih, periyotGun: g.periyotGun, bugun: g.bugun }).durum);
+}
+
 // Bugünün kaydı kabul edilir; yapılmamış kalibrasyon deftere girmez.
 export const gelecekTarihMi = (tarih: string, bugun: string): boolean => gunFarki(bugun, tarih) > 0;
 

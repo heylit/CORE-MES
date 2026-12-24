@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react';
 import type { MakineDurumu } from '../../ortak/arayuz/index.ts';
 import type { Taslak } from './duzenleyici-durumu.ts';
+import { kumele } from './etiket-kumeleri.ts';
 import { gecisAraligi, kenarNoktasi } from './gecis.ts';
 import { koseler, odaKenarlari } from './sahne/geometri.ts';
 import { makineCinsi } from './kurallar.ts';
@@ -52,6 +53,23 @@ function kisalt(metin: string, genislik: number, boy: number): string {
   return metin.length <= sigan ? metin : `${metin.slice(0, sigan - 1).trimEnd()}…`;
 }
 
+const KOD_BOYU = 0.42;
+const kodYeri = (i: { x: number; z: number; genislik: number; derinlik: number }) => ({ x: i.x - i.genislik / 2 + 0.3, y: i.z - i.derinlik / 2 + 0.6 });
+
+// Binişen istasyonların kodları alt alta yazılır: aynı yere yazılan iki kod okunmaz olurdu.
+function kodYerleri(istasyonlar: Taslak['istasyonlar']): Map<string, { x: number; y: number; tek: boolean }> {
+  const satir = KOD_BOYU * 1.3;
+  const kumeler = kumele(istasyonlar, (uyeler) => {
+    const y = uyeler[0] ? kodYeri(uyeler[0]) : { x: 0, y: 0 };
+    const en = Math.max(...uyeler.map((u) => kisalt(u.kod, u.genislik - 0.6, KOD_BOYU).length * KOD_BOYU * 0.62));
+    return { x0: y.x, x1: y.x + en, y0: y.y - KOD_BOYU, y1: y.y - KOD_BOYU + satir * uyeler.length };
+  });
+  return new Map(kumeler.flatMap((uyeler) => uyeler.map((u, n) => {
+    const y = kodYeri(uyeler[0] ?? u);
+    return [u.anahtar, { x: y.x, y: y.y + n * satir, tek: uyeler.length === 1 }] as const;
+  })));
+}
+
 const nokta = (k: [number, number][]): string => k.map(([x, z]) => `${x.toFixed(3)},${z.toFixed(3)}`).join(' ');
 
 export function PlanCizimi({
@@ -61,6 +79,7 @@ export function PlanCizimi({
   const { genislik: G, derinlik: D, hucreBoyu: H } = t.salon;
   const sinif = (anahtar: string, temel: string) =>
     [temel, anahtar === secili && 'tc-plan-secili', isaretli?.has(anahtar) && 'tc-plan-hatali'].filter(Boolean).join(' ');
+  const kodlar = kodYerleri(t.istasyonlar);
   const bas = (anahtar: string) => (o: ReactPointerEvent) => { o.stopPropagation(); ogeBas?.(anahtar, o); };
   const girisler = t.bolumler
     ? t.bolumler.flatMap((b) => (b.giris ? [{ anahtar: `giris:${b.salonId}`, ...b.giris }] : []))
@@ -190,8 +209,6 @@ export function PlanCizimi({
           return (
             <g key={i.anahtar} className={sinif(i.anahtar, `${i.sinifAdi} tc-plan-cerceve tc-plan-istasyon-alani`)} data-aktif={i.aktif} onPointerDown={bas(i.anahtar)}>
               <polygon points={nokta(koseler(i))} />
-              <text className="tc-plan-kod" x={i.x - i.genislik / 2 + 0.3} y={i.z - i.derinlik / 2 + 0.6} fontSize={0.42} textAnchor="start">{kisalt(i.kod, i.genislik - 0.6, 0.42)}</text>
-              {i.derinlik >= 5 && <text className="tc-plan-ad" x={i.x - i.genislik / 2 + 0.3} y={i.z - i.derinlik / 2 + 1.05} fontSize={0.3} textAnchor="start">{kisalt(i.ad, i.genislik - 0.6, 0.3)}</text>}
             </g>
           );
         }
@@ -228,6 +245,17 @@ export function PlanCizimi({
               </>
             )}
             {adlaBagli && <text className="tc-plan-bag" x={i.x} y={i.z + i.derinlik / 2 + 0.5} fontSize={0.36} textAnchor="middle">↳ {adlaBagli}</text>}
+          </g>
+        );
+      })}
+
+      {/* Istasyon kodlari butun cercevelerin ustunde: binisen komsunun cizgisi yaziyi kesmez. */}
+      {t.istasyonlar.map((i) => {
+        const kod = kodlar.get(i.anahtar) ?? { ...kodYeri(i), tek: true };
+        return (
+          <g key={i.anahtar} className="tc-plan-istasyon-adi" data-aktif={i.aktif} onPointerDown={bas(i.anahtar)}>
+            <text className="tc-plan-kod" x={kod.x} y={kod.y} fontSize={KOD_BOYU} textAnchor="start">{kisalt(i.kod, i.genislik - 0.6, KOD_BOYU)}</text>
+            {kod.tek && i.derinlik >= 5 && <text className="tc-plan-ad" x={i.x - i.genislik / 2 + 0.3} y={i.z - i.derinlik / 2 + 1.05} fontSize={0.3} textAnchor="start">{kisalt(i.ad, i.genislik - 0.6, 0.3)}</text>}
           </g>
         );
       })}

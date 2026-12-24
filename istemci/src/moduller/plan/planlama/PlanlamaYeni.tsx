@@ -91,7 +91,7 @@ function PlanlamaEkrani() {
     yazici?.abone ?? bosAbone,
     () => yazici?.calisma ?? (durum.tur === 'hazir' ? durum.depo.calisma : null),
   );
-  // 1972: başka sayfadaki değişiklik bu açılışın birleşmesinden gelir; açılış başına bir satırdır, yazabilen kişide bekleyene yazılır.
+  // 1972: başka sayfadaki değişiklik bu açılışın birleşmesinden gelir; açılış başına bir satırdır, yazabilen kişide bekleyene girer, kayda onun ilk değişikliğiyle gider.
   const disSatir = useMemo(() => {
     if (durum.tur !== 'hazir' || durum.depo.calisma === null || durum.depo.kaynakDegisikligi === null) return null;
     return kaynakSatiri(durum.depo.kaynakDegisikligi, Date.now(), durum.depo.calisma.dataVer);

@@ -11,6 +11,7 @@ import type { AkisDuzeltBilgisi, AkisDuzeltEylemi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
+import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { dusumDenetle, tersCevir } from './hareket.ts';
 import { bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
 import { istegiYenidenDene, teslimGonder, teslimIptal } from './uretim.ts';
@@ -38,7 +39,7 @@ async function hareketBaglami(db: Db, hareketId: number): Promise<Baglam> {
   const bilgi = akisDuzeltBilgisi({
     hareketId: h.id, teslimId: b.teslimId, teslimDurumu: b.teslimDurumu, hareketTuru: h.tur, cikisNedeni: h.cikisNedeni, girisKaynagi: h.girisKaynagi,
     statuDegisti: h.tur === 'transfer' && h.kaynakKonumId === h.hedefKonumId && h.kaynakStatuId !== h.hedefStatuId,
-    geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi, kaliteKarari,
+    geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi, kaliteKarari, eksiKapanisi: (await geriAlinmazKapanislar(db, [h])).has(h.id),
   });
   if (bilgi === null || bilgi.tur !== 'hareket') throw cakisma(AKIS_DUZELT_EYLEM_YOK);
   return { h, bilgi, teslimId: b.teslimId, isEmriId: b.isEmriId };
@@ -116,7 +117,7 @@ export async function akisHareketiDuzelt(db: Db, k: Kullanici, hareketId: number
   const aciklama = `Akıştan düzeltildi: ${g.neden}`.slice(0, 200);
   const eksiOnay = g.eksiOnay === true;
   if (g.eylem === 'geri_al') {
-    const id = await tersCevir(db, k.id, h.id, eksiOnay, aciklama, false, false);
+    const id = await tersCevir(db, k.id, h.id, eksiOnay, aciklama, false, 'uretim-akisi');
     return { hareketIdler: [id], onayliEksi: (await sorgular.hareketBul(db, id))?.onayliEksi ?? false };
   }
   // 4620 D2: lot devri (aynı konumda parti değişimi) yer ya da miktarla düzeltilmez; yalnız geri alınır.
@@ -131,7 +132,7 @@ export async function akisHareketiDuzelt(db: Db, k: Kullanici, hareketId: number
   // Durum kilitten sonra okunur: aynı hareketi aynı anda düzelten ikinci istek ilkinin ters hareketini görür (U1).
   if ((await sorgular.hareketBul(db, h.id))?.geriAlindi !== false) throw cakisma('Bu hareket bu arada düzeltildi; listeyi yenileyin.');
   return korumali(async () => {
-    const ters = await tersCevir(db, k.id, h.id, eksiOnay, aciklama, false, false);
+    const ters = await tersCevir(db, k.id, h.id, eksiOnay, aciklama, false, 'uretim-akisi');
     if (teslimId === null) {
       const yeni = await dogrusunuYaz(db, k.id, h, isEmriId, y, eksiOnay, aciklama);
       const onayliEksi = (await sorgular.hareketBul(db, ters))?.onayliEksi === true || (await sorgular.hareketBul(db, yeni))?.onayliEksi === true;

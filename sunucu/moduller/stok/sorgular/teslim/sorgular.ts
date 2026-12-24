@@ -198,6 +198,43 @@ export const rafKoduyla = async (db: Db, kod: string): Promise<{ id: number; kod
   const r = await db.sorgu<{ id: number; kod: string }>('SELECT id, kod FROM stok_raf WHERE aktif AND kod = upper($1) ORDER BY id LIMIT 2', [kod]);
   return r.length === 1 ? r[0]! : null;
 };
+export const hareketinTeslimi = (db: Db, hareketId: number): Promise<{ id: number; no: string } | null> =>
+  db.tek("SELECT id, no FROM stok_teslim WHERE hareket_id = $1 AND durum = 'teslim'", [hareketId]);
+// 5007: eksi kapanışı çıkışı geri alıp yeniden yazar; geri alma aynı işlemde, çıkıştan önceki son satırdır. Zincir yazılmış ilk çıkışa iner. Onu sayım
+// yazmadıysa (akışı ve iş emri adımı yoktur) kişi elle yazmıştır.
+const AYNI_ISLEMDE = (hareket: string, tur: string, y: string): string => `stok_hareket_fisi_satiri hs JOIN stok_hareket_fisi hf ON hf.id = hs.fis_id
+  JOIN stok_hareket_fisi yf ON yf.islem_kimligi = hf.islem_kimligi AND yf.tur = '${tur}' JOIN stok_hareket_fisi_satiri ys ON ys.fis_id = yf.id JOIN stok_hareketi ${y} ON ${y}.id = ys.hareket_id
+  WHERE hs.hareket_id = ${hareket}.id AND ${y}.malzeme_id = ${hareket}.malzeme_id`;
+const GERI_ALDIGI = (c: string): string => `(SELECT ga.id, ga.geri_alinan_id FROM ${AYNI_ISLEMDE(c, 'geri_alma', 'ga')} AND ga.id < ${c}.id AND ga.uretim_emri_id IS NOT DISTINCT FROM ${c}.uretim_emri_id
+  AND ga.hedef_konum_id = ${c}.kaynak_konum_id AND ga.hedef_statu_id IS NOT DISTINCT FROM ${c}.kaynak_statu_id
+  AND COALESCE(ga.hedef_kalite_durumu, 'serbest') = COALESCE(${c}.kaynak_kalite_durumu, 'serbest') ORDER BY ga.id DESC LIMIT 1)`;
+const ELLE_CIKIS = (h: string): string => `(${h}.tur = 'cikis' AND ${h}.is_emri_id IS NULL AND (WITH RECURSIVE z (id, derinlik) AS (
+    SELECT ${h}.id, 0 UNION ALL SELECT g.geri_alinan_id, z.derinlik + 1 FROM z JOIN stok_hareketi c ON c.id = z.id CROSS JOIN LATERAL ${GERI_ALDIGI('c')} g)
+  SELECT f.akis IS NULL FROM z JOIN stok_hareket_fisi_satiri s ON s.hareket_id = z.id JOIN stok_hareket_fisi f ON f.id = s.fis_id ORDER BY z.derinlik DESC LIMIT 1))`;
+// Elle yazılmış çıkışın kapanışında yazılan hareketler: çıkışın kendisi ve lotu onun yerine getiren taşıma. duruyor: çıkış geri alınmamış.
+export const elleCikisKapanislari = (db: Db, idler: readonly number[]): Promise<{ id: number; cikisId: number; duruyor: boolean }[]> => (idler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `SELECT h.id::int AS id, c.id::int AS "cikisId", NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = c.id) AS duruyor
+     FROM stok_hareketi h CROSS JOIN LATERAL (
+       SELECT h.id WHERE h.tur = 'cikis'
+       UNION ALL
+       (SELECT y.id FROM ${AYNI_ISLEMDE('h', 'cikis', 'y')} AND h.tur = 'transfer' AND y.id > h.id AND y.parti_id = h.parti_id AND y.kaynak_konum_id = h.hedef_konum_id
+           AND y.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND (SELECT g.id FROM ${GERI_ALDIGI('y')} g) < h.id
+         ORDER BY y.id LIMIT 1)) k JOIN stok_hareketi c ON c.id = k.id
+    WHERE h.id = ANY($1::bigint[]) AND ${ELLE_CIKIS('c')}`, [[...idler]]));
+// 5007: satırdaki parçayı üretimde kullanan emirler (statüsü değişen ya da çıkan, geri dönen düşülmüş), son kullanan önce. Başka yere taşınan
+// sayılmaz; kişinin elle yazdığı çıkış ayrı satırdır (elle).
+export const satirdanSayanlar = (
+  db: Db, a: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string; emirler: readonly number[] },
+): Promise<{ uretimEmriId: number; miktar: string; elle: boolean }[]> => db.sorgu(
+  `SELECT x.emir AS "uretimEmriId", x.elle, sum(x.miktar)::text AS miktar FROM (
+     SELECT h.uretim_emri_id AS emir, h.id, h.miktar, ${ELLE_CIKIS('h')} IS TRUE AS elle FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($6::int[]) AND h.malzeme_id = $1 AND h.kaynak_konum_id = $2 AND h.parti_id IS NOT DISTINCT FROM $3::int AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int
+        AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $5 AND (h.hedef_konum_id IS NULL OR h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id)
+     UNION ALL
+     SELECT h.uretim_emri_id, h.id, -h.miktar, EXISTS (SELECT 1 FROM stok_hareketi e WHERE e.id = h.geri_alinan_id AND ${ELLE_CIKIS('e')}) FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($6::int[]) AND h.malzeme_id = $1 AND h.hedef_konum_id = $2 AND h.parti_id IS NOT DISTINCT FROM $3::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int
+        AND COALESCE(h.hedef_kalite_durumu, 'serbest') = $5 AND (h.kaynak_konum_id IS NULL OR h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id)) x
+    GROUP BY x.emir, x.elle HAVING sum(x.miktar) > 0 ORDER BY max(x.id) DESC`, [a.malzemeId, a.konumId, a.partiId, a.statuId, a.kaliteDurumu, [...a.emirler]]);
 // Teslimin stok hareketi geri alınınca teslim iptal sayılır (kart #1410): hareket bağı iz için kalır, alınan boşalır.
 export const teslimGeriAlindi = (db: Db, hareketId: number, kisiId: number): Promise<{ id: number; istekId: number | null } | null> =>
   db.tek(`UPDATE stok_teslim SET durum = 'iptal', alinan = NULL, kapatan_kisi_id = $2, kapanis = now(), surum = surum + 1

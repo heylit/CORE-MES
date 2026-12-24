@@ -474,6 +474,9 @@
 @media (max-width: 1100px) { .tc-pym-oz[data-sade] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "oz" "ha" "ya" "yu"; } }
 /* Şerit tek satırdır ve sayfayı taşırmaz: orta genişlikte ikincil göstergelerden yalnız olay sayısı kalır, telefonda o da gizlenir. Açık şerit sayfayı örtmez, aşağı iter. */
 .tc-pym-sb-nb { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+/* Dar şeritte sığmayan gösterge kesilmez, alt satıra iner (4948). */
+@container (max-width: 1099px) { .tc-pym-sb-nb { flex-wrap: wrap; } }
+@container (min-width: 600px) and (max-width: 1099px) { .tc-pym-sb-nb-k[data-plan-disi] small { display: none; } }
 @container (min-width: 600px) and (max-width: 1099px) {
   .tc-pym-sb-nb-k[data-olaylar] { display: inline-flex; }
   .tc-pym-sb-sag .tc-rozet { display: inline-flex; }

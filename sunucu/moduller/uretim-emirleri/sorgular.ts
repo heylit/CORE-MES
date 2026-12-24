@@ -109,7 +109,7 @@ export { type AcikEmirCiktisi, acikEmirCiktilariGetir } from './sorgular/ust-emi
 export { projeyeBagliEmirVarMi } from './sorgular/emir/sorgular.ts';
 
 // 4620 D7a: lotun son biten adımı.
-export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular/lot/sorgular.ts';
+export { kararNakliEkle, type LotSonAdimiHam, lotlarinSonAdimi, lotSayimlari } from './sorgular/lot/sorgular.ts';
 // 4695: bitişi geri alma.
 export { bitisGeriAlmaEkle, isEmriniYenidenAc, sonBitirmeKaydi } from './sorgular/is-emri/sorgular.ts';
 export { acikTelafi, ustKaydiYenidenAc, yenidenBaslat } from './sorgular/ust-emir/sorgular.ts';

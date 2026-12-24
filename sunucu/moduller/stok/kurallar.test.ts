@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, kolunSonrakiYeri, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
-  binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
+  binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
@@ -252,6 +252,39 @@ describe('stok kuralları (saf)', () => {
     assert.deepEqual(tersYon(3, null), { kaynak: null, hedef: 3 });
     assert.match(duzeltmeEngeli({ duzeltildi: true }) ?? '', /zaten düzeltildi/);
     assert.equal(duzeltmeEngeli({ duzeltildi: false }), null);
+  });
+  test('5007: eksi kapanışı işaretinden tanınır; uzun açıklama işareti kesmez, kişinin kendi sözü sayılmaz', () => {
+    const uzun = 'ORN açıklama '.repeat(20);
+    for (const no of ['TS-2600001', null]) {
+      for (const a of [null, 'ORN not', uzun]) {
+        for (const n of [eksiKapanisiNotu(no, a), eksiKapanisiCikisNotu(no, a)]) {
+          assert.ok(n.length <= 200, String(n.length));
+          assert.equal(eksiKapanisiMi(n), true, n);
+        }
+      }
+    }
+    assert.match(eksiKapanisiCikisNotu('TS-2600001', 'ORN not'), /^ORN not · Teslim TS-2600001 eksiyi kapattı$/);
+    // Bir kez kapanmış çıkışın kalanı yeniden kapanır.
+    assert.equal(eksiKapanisiMi(eksiKapanisiCikisNotu('TS-2600002', eksiKapanisiCikisNotu('TS-2600001', uzun))), true);
+    for (const n of [null, '', 'eksiyi kapattı', 'sayan kişi eksiyi kapattı', 'Teslim eksiyi kapattı mı bakılacak', 'Ali Teslim TS-1 eksiyi kapattı']) assert.equal(eksiKapanisiMi(n), false, String(n));
+  });
+  test('5007: teslimden eksilen, yerinde duran ve işin olan parçayı düşer', () => {
+    const e = (miktar: bigint, bakiye: bigint, net: bigint | null, oteki = 0n, emirsiz = 0n) => teslimdenEksilen({ miktar, bakiye, net, oteki, emirsiz });
+    assert.deepEqual([e(3n, 3n, 3n), e(3n, 5n, 3n), e(3n, 3n, 0n), e(3n, 1n, 3n), e(3n, 3n, -2n), e(3n, 4n, 1n)], [0n, 0n, 3n, 2n, 3n, 2n]);
+    assert.deepEqual([e(3n, 3n, null), e(3n, 1n, null), e(3n, 0n, null)], [0n, 2n, 3n], 'işsiz teslimde yalnız duran parçaya bakılır');
+    assert.equal(e(3n, 0n, 3n, 3n), 0n, 'öteki işin eksisi duran parçayı gizlemez');
+    assert.deepEqual([e(3n, 8n, 1n, 0n, 7n), e(3n, 3n, 1n, 0n, 1n), e(3n, 2n, 1n, 0n, 9n), e(3n, 5n, 3n, 0n, -4n)], [0n, 1n, 1n, 0n], 'işe bağlı olmayan duran parça örter, duranı aşmaz');
+  });
+  test('5007: ret yazısı işi, operasyonu, sırayı ve yapabileni söyler', () => {
+    const yol = { emirNo: 'ORN-1', opNo: 20, dusurulecekOplar: [30, 20], yer: 'akis' as const, kapanisKilitli: false, roller: ['Üretim müdürü'] };
+    const yazi = (ek: object, parca = true) => sayilmisTeslimEngeli({ miktar: '3', parca, birim: parca ? null : 'kg', yol: { ...yol, ...ek } });
+    assert.equal(yazi({}), 'Bu teslimin 3 parçası ORN-1 OP 20 sayımında. Üretim akışında "Düzelt" ile önce OP 30, sonra OP 20 sayımını düşürün (yapabilenler: Üretim müdürü), sonra teslimi geri alın.');
+    assert.equal(yazi({ yer: 'terminal', dusurulecekOplar: [20], roller: [] }, false), 'Bu teslimden 3 kg ORN-1 OP 20 sayımında. Önce sayımı düşürün: terminalden ya da Üretim akışında "Düzelt" ile, sonra teslimi geri alın.');
+    assert.equal(yazi({ yer: 'smartes', dusurulecekOplar: [20] }), "Bu teslimin 3 parçası ORN-1 OP 20 sayımında. Önce OP 20 sayımı SmartES'te düşürülür, sonra teslimi geri alın.");
+    assert.match(yazi({ yer: 'gecmis' }), /önce o giriş geri alınır, sonra teslimi geri alın/);
+    assert.match(eksiKapanisiEngeli('Teslim TS-1 eksiyi kapattı', yol), /ORN-1 OP 20 sayımı yanlışsa: .*sonra teslimi geri alın\.$/);
+    assert.doesNotMatch(eksiKapanisiEngeli('İlerleyen parça eksiyi kapattı', yol), /teslim/i);
+    assert.match(eksiKapanisiEngeli(null, null), /Sayım yanlışsa sayımı düzeltin/);
   });
 
   test('DEP-39 Logo eşleşme durumu sayılan ve irsaliye miktarından', () => {
@@ -1692,6 +1725,27 @@ describe('4492: sayım düzeltmesinde açık eksi önce kapanır', () => {
       [['partisiz', 300n], ['parti', 900n]], 'pay partisiz satırın bakiyesini aşmaz (Risk U1)');
     assert.deepEqual(eksiOnceGeriCevir([satir('partisiz', null, '1'), satir('parti', 7, '3')], 1500n, 600n).map((x) => [x.ad, x.miktar]),
       [['partisiz', 1000n], ['parti', 500n]], 'aynı satır payla ve sırayla alınınca birleşir');
+  });
+  test('4989: geri çevrilen parça önce emrin, sonra geldiği emrin, sonra kimsenin; öteki emrinkine en son geçilir', () => {
+    // Emir 1, geldiği emir 9, öteki emir 2.
+    const kesin: Record<string, ReadonlyMap<number, bigint>> = {
+      otekinin: new Map([[2, 5000n]]), ustun: new Map([[9, 1000n], [2, 1000n]]), kendi: new Map([[1, 2000n], [2, 1000n]]), sahipsiz: new Map([[2, 1000n]]),
+    };
+    const satir = (ad: string, serbest: string, partiId: number | null = 7) => ({ ad, partiId, serbest });
+    const satirlar = [satir('otekinin', '5'), satir('sahipsiz', '3'), satir('ustun', '2'), satir('kendi', '3')];
+    const sinirlar = geriCevirmeSinirlari<(typeof satirlar)[number]>(1, [9], (k) => ({ serbest: BigInt(k.serbest) * 1000n, kesin: kesin[k.ad]! }));
+    const al = (istenen: bigint, sira = satirlar) => Object.fromEntries(eksiOnceGeriCevir(satirlar, istenen, 0n, { sira, sinirlar }).map((x) => [x.ad, x.miktar]));
+    assert.deepEqual(al(2000n), { kendi: 2000n });
+    assert.deepEqual(al(3000n), { kendi: 2000n, ustun: 1000n });
+    assert.deepEqual(al(5000n), { kendi: 2000n, ustun: 1000n, sahipsiz: 2000n });
+    assert.deepEqual(al(6000n), { kendi: 2000n, ustun: 1000n, sahipsiz: 2000n, otekinin: 1000n });
+    assert.deepEqual(al(13000n), { otekinin: 5000n, sahipsiz: 3000n, ustun: 2000n, kendi: 3000n }, 'toplam bakiyeyi aşmaz');
+    const ikisi = [satir('a', '2'), satir('b', '2')];
+    const benim = geriCevirmeSinirlari<(typeof ikisi)[number]>(1, [], () => ({ serbest: 2000n, kesin: new Map([[1, 2000n]]) }));
+    assert.deepEqual(eksiOnceGeriCevir(ikisi, 2000n, 0n, { sira: [...ikisi].reverse(), sinirlar: benim }).map((x) => x.ad), ['b'], 'kendi payında verilen sıra');
+    const eksili = [satir('partisiz', '1', null), satir('kendi', '3')];
+    const s2 = geriCevirmeSinirlari<(typeof eksili)[number]>(1, [], (k) => ({ serbest: BigInt(k.serbest) * 1000n, kesin: new Map([[1, BigInt(k.serbest) * 1000n]]) }));
+    assert.deepEqual(eksiOnceGeriCevir(eksili, 2500n, 1000n, { sira: eksili, sinirlar: s2 }).map((x) => [x.ad, x.miktar]), [['partisiz', 1000n], ['kendi', 1500n]], 'eksi payı bir kez sayılır');
   });
   test('eksiOnceGeriAlimi: açık eksili yerin onaylı eksi partisiz çıkışı önce, açık eksi kadar; eksi kapalıysa sıra değişmez', () => {
     const cikis = (id: number, miktar: string, partiId: number | null, onayliEksi: boolean, statuId: number | null = 5) =>

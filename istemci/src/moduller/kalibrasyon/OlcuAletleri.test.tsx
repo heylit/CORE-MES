@@ -44,9 +44,9 @@ const TURLER: Tur[] = [
 const AYRINTI_KAYITLI = {
   ...GECMIS,
   sonKayitlar: [{ id: 9, tarih: '2025-01-10', sonuc: 'uygun', sertifikaNo: 'C-1', aciklama: null, kisiAd: 'Deneme Kalite', iptal: null }],
-  kayitSayisi: 1,
+  kayitSayisi: 1, yenidenKullanilabilir: false,
 } satisfies AletAyrintiCevabi;
-const AYRINTI_BOS = { ...KAYITSIZ, sonKayitlar: [], kayitSayisi: 0 } satisfies AletAyrintiCevabi;
+const AYRINTI_BOS = { ...KAYITSIZ, sonKayitlar: [], kayitSayisi: 0, yenidenKullanilabilir: false } satisfies AletAyrintiCevabi;
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -99,7 +99,11 @@ function ac(bolum: 'aletler' | 'turler' = 'aletler', adres = '') {
 }
 const adres = () => screen.getByTestId('adres').textContent;
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// jsdom kaydırmaz; çağrıldığı ölçülür.
+const kaydir = vi.fn();
+beforeEach(() => { kaydir.mockClear(); Element.prototype.scrollIntoView = kaydir; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+const ilerle = () => { const simdi = Date.now(); vi.spyOn(Date, 'now').mockReturnValue(simdi + 1000); };
 
 const satirlar = () => within(screen.getByRole('table', { name: 'Ölçü aletleri' })).getAllByRole('row').slice(1);
 const listeBekle = () => screen.findByRole('table', { name: 'Ölçü aletleri' });
@@ -278,7 +282,12 @@ describe('alet ayrıntısı', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Kalibrasyon kaydet' }));
     const form = await screen.findByRole('dialog', { name: 'Kalibrasyon kaydet: DNM-1' });
+    // Sonuç seçili gelmez: seçilmeden kayıt gitmez (4977).
     fireEvent.change(within(form).getByLabelText(/Sertifika no/), { target: { value: 'C-2' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(within(form).getByRole('alert').textContent).toBe('Kalibrasyon sonucunu seçin.');
+    expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
+    fireEvent.change(within(form).getByLabelText(/Sonuç/), { target: { value: 'uygun' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(cagrilar.find((c) => c.yol === '/olcu-aletleri/1/kalibrasyon-kaydet')?.govde).toEqual({
       sonuc: 'uygun', sertifikaNo: 'C-2', aciklama: '',
@@ -331,6 +340,8 @@ describe('alet ayrıntısı', () => {
     fireEvent.click(satirlar()[0] as HTMLElement);
     fireEvent.click(await screen.findByRole('button', { name: 'Kalibrasyon kaydet' }));
     const form = await screen.findByRole('dialog', { name: 'Kalibrasyon kaydet: DNM-1' });
+    fireEvent.change(within(form).getByLabelText(/Sonuç/), { target: { value: 'uygun' } });
+    fireEvent.change(within(form).getByLabelText(/Sertifika no/), { target: { value: 'C-3' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
     expect((await within(form).findByRole('alert')).textContent).toBe('Deneme reddi.');
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
@@ -339,6 +350,78 @@ describe('alet ayrıntısı', () => {
     expect(kimlikler).toHaveLength(2);
     expect(kimlikler[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(kimlikler[1]).toBe(kimlikler[0]);
+  });
+
+  it('4977: sertifika no boşsa ve aynı gün kayıt varsa uyarır, ikinci basışta kaydeder; alan değişince yeniden uyarır', async () => {
+    const cagrilar = sunucuKur(YAZAR);
+    ac('aletler', '?alet=1&form=kalibrasyon');
+    const form = await screen.findByRole('dialog', { name: 'Kalibrasyon kaydet: DNM-1' });
+    const gonderilen = () => cagrilar.filter((c) => c.yol === '/olcu-aletleri/1/kalibrasyon-kaydet');
+    fireEvent.change(within(form).getByLabelText(/Sonuç/), { target: { value: 'uygun' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş; varsa yazın.');
+    expect(gonderilen()).toHaveLength(0);
+
+    fireEvent.change(within(form).getByLabelText(/Tarih/), { target: { value: '2025-01-10' } });
+    expect(within(form).queryByRole('alert')).toBeNull();
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş; varsa yazın.10.01.2025 tarihli bir kayıt zaten var; ikinci kayıt eklenecek.');
+    // Çift dokunuş uyarı okunmadan kaydetmez.
+    fireEvent.click(within(form).getByRole('button', { name: 'Yine de kaydet' }));
+    // İstek basıştan sonra eşzamansız çıkar; hemen saymak hep sıfır verir.
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(gonderilen()).toHaveLength(0);
+    ilerle();
+    fireEvent.click(within(form).getByRole('button', { name: 'Yine de kaydet' }));
+    await waitFor(() => expect(gonderilen().map((c) => c.govde)).toEqual([{ sonuc: 'uygun', tarih: '2025-01-10', sertifikaNo: '', aciklama: '' }]));
+  });
+
+  it('4977: alet eklerken ilk kalibrasyonun sonucu seçilmeden, sertifikası boşken uyarılmadan kayıt gitmez', async () => {
+    const cagrilar = sunucuKur(YAZAR);
+    ac('aletler', '?yeni=1');
+    const form = await screen.findByRole('dialog', { name: 'Alet ekle' });
+    await within(form).findByRole('option', { name: 'Kumpas' });
+    fireEvent.change(within(form).getByLabelText(/Alet no/), { target: { value: 'DNM-9' } });
+    fireEvent.change(within(form).getByLabelText(/Tür/), { target: { value: '2' } });
+    fireEvent.click(within(form).getByLabelText(/İlk kalibrasyon kaydını da ekle/));
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(within(form).getByRole('alert').textContent).toBe('Kalibrasyon sonucunu seçin.');
+    fireEvent.change(within(form).getByLabelText(/Sonuç/), { target: { value: 'uygun' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş; varsa yazın.');
+    expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
+    expect(kaydir).toHaveBeenCalled();
+    ilerle();
+    fireEvent.click(within(form).getByRole('button', { name: 'Yine de kaydet' }));
+    await waitFor(() => expect(cagrilar.find((c) => c.yontem === 'POST')?.govde).toMatchObject({ no: 'DNM-9', ilkKalibrasyon: { sonuc: 'uygun', sertifikaNo: '' } }));
+  });
+
+  it('4977: yanlış uygunsuz kaydı iptal edilen alet düğme ve onayla açılır; düğme yalnız sunucu izin verince ve yazabilene çıkar', async () => {
+    const kapali = { ...AYRINTI_KAYITLI, kullanimDisi: true, kullanimDisiNedeni: 'Kalibrasyon sonucu uygunsuz.', durum: 'kullanim-disi', vade: '2027-01-10' } satisfies AletAyrintiCevabi;
+    const kur = (kisi: Kullanici, acilabilir: boolean) => {
+      const yazmalar: string[] = [];
+      vi.stubGlobal('fetch', vi.fn(async (yol: string, ayar?: RequestInit) => {
+        if (ayar?.method === 'POST') yazmalar.push(yol);
+        return json(200, yol.endsWith('/oturum') ? { kullanici: kisi } : yol.includes('/olcu-aletleri/1') ? { ...kapali, yenidenKullanilabilir: acilabilir } : yol.endsWith('/olcu-aleti-turleri') ? { turler: TURLER } : LISTE);
+      }));
+      ac('aletler', '?alet=1');
+      return yazmalar;
+    };
+    const DUGME = 'Aleti yeniden kullanıma al';
+    for (const [kisi, acilabilir] of [[YAZAR, false], [OKUR, true]] as const) {
+      kur(kisi, acilabilir);
+      await screen.findByText('Son kalibrasyon kayıtları');
+      if (kisi === YAZAR) await screen.findByRole('button', { name: 'Kalibrasyon kaydet' });
+      expect(screen.queryByRole('button', { name: DUGME })).toBeNull();
+      cleanup();
+    }
+    const yazmalar = kur(YAZAR, true);
+    fireEvent.click(await screen.findByRole('button', { name: DUGME }));
+    const onay = await screen.findByRole('dialog', { name: DUGME });
+    expect(within(onay).getByText(/Son uygun kalibrasyon: 10\.01\.2025, vade: 10\.01\.2027/)).toBeTruthy();
+    expect(yazmalar).toEqual([]);
+    fireEvent.click(within(onay).getByRole('button', { name: 'Kullanıma al' }));
+    await waitFor(() => expect(yazmalar).toEqual(['/api/olcu-aletleri/1/yeniden-kullanima-al']));
   });
 
   it('kaydı olmayan alet silinebilir', async () => {
