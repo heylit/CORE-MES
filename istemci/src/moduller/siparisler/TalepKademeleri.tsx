@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BirimSecenekleriCevabi, SiparisBirimi, SiparisBirimleriCevabi, TeklifAyrintiCevabi, TeklifDuzenleVerisi, TeklifEkleGovdesi, TeklifProjeSecenegi, TeklifProjeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { BirimSecenekleriCevabi, SiparisBirimi, SiparisBirimleriCevabi, TeklifAyrintiCevabi, TeklifDuzenleGovdesi, TeklifEkleGovdesi, TeklifProjeSecenegi, TeklifProjeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, Dugme, FormBolumu, FormHucre, FormIzgara, Girdi, KalemTablosu, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
@@ -9,7 +9,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { girilenFiyat, satisBirimiKisa } from './satis-birimi.ts';
 import { fiyatGirdisi, sonSurumKosullari } from './surum-kosullari.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
-import { GonderimHatasi } from './GonderimHatasi.tsx';
+import { CubukHatasi, GonderimHatasi } from './GonderimHatasi.tsx';
 import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, paraMetni, sayiGirdisi } from './gorunum.ts';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
@@ -58,7 +58,7 @@ const VARSAYILAN_KDV = '20';
 function ilkDegerler(t: TeklifAyrintiCevabi | null, odemeListeleri: OdemeListeleri | undefined): Degerler {
   const son = t?.surumler.at(-1);
   const kosul: KosulDegerleri = t !== null && son !== undefined && odemeListeleri !== undefined ? sonSurumKosullari(t, odemeListeleri) : {
-    iskontoOrani: '0', kdvOrani: VARSAYILAN_KDV, teslimGun: '', terminTarihi: '', gecerlilik: '', musteriNotu: '',
+    iskontoOrani: '0', kdvOrani: VARSAYILAN_KDV, teslimGun: '', terminTarihi: '', gecerlilik: '', musteriNotu: '', gerekce: '',
     odeme: odemeSecimi(null, odemeListeleri ?? { cesitler: [], yontemler: [] }),
   };
   if (t === null) return { firma: null, baslik: '', paraBirimi: 'TRY', istenenTarih: '', aciklama: '', proje: '', projeAdi: '', satirlar: [bosSatir()], ...kosul };
@@ -127,7 +127,7 @@ function projeSecenekleri(liste: readonly TeklifProjeSecenegi[], kayitli: readon
 
 // Talep bilgileri ve kalemler birlikte denetlenir (3829: tek sayfa).
 function dogrula(d: Degerler, fiyatli: boolean, odemeListeleri: OdemeListeleri | undefined): AlanHatalari {
-  const hata: AlanHatalari = fiyatli && odemeListeleri !== undefined ? kosulHatalari(d, odemeListeleri) : {};
+  const hata: AlanHatalari = fiyatli && odemeListeleri !== undefined ? kosulHatalari(d, kalemFiyatlari(d), odemeListeleri) : {};
   if (d.firma === null) hata['firma'] = 'Firma seçin.';
   if (d.baslik.trim() === '') hata['baslik'] = 'Başlık zorunlu.';
   if (d.paraBirimi.trim() === '') hata['paraBirimi'] = 'Para birimi zorunlu.';
@@ -172,6 +172,7 @@ function govdeKur(d: Degerler) {
 }
 
 // Yeni teklifte sürüm yalnız bütün kalemler fiyatlıysa verilir; eksikte talep açılır, fiyat teklifin sayfasında girilir.
+const kalemFiyatlari = (d: Degerler): string[] => d.satirlar.map((s) => s.birimFiyat);
 const fiyatsizSayisi = (d: Degerler): number => d.satirlar.filter((s) => s.birimFiyat.trim() === '').length;
 const kalemTutari = (s: SatirDegeri): number | null => {
   const f = Number(sayiGirdisi(s.birimFiyat)); const m = Number(sayiGirdisi(s.miktar));
@@ -266,7 +267,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
           surum: acilisSurumu, istenenTarih: govde.istenenTarih, aciklama: govde.aciklama,
           satirlar: govde.satirlar.map((s, i) => ({ ...s, birimFiyat: sayiGirdisi(d.satirlar[i]?.birimFiyat ?? '') })),
           kosullar,
-        } satisfies TeklifDuzenleVerisi);
+        } satisfies TeklifDuzenleGovdesi);
         return { teklif: verilen, surum: 'verildi' };
       }
       if (teklif !== null && acilisSurumu !== null) {
@@ -482,14 +483,15 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
         <section id="teklif-kosullar" className="tc-sp-bolum" aria-label="Koşullar">
           <FormBolumu baslik="Koşullar">
             <div className="tc-sp-izgara tc-sp-kosullar">
-              <KosulAlanlari form={form} kdvOranlari={teklif?.kdvSecenekleri.oranlar ?? []} istenenTarih={d.istenenTarih === '' ? null : d.istenenTarih} odemeListeleri={odemeListeleri} />
+              <KosulAlanlari form={form} kdvOranlari={teklif?.kdvSecenekleri.oranlar ?? []} istenenTarih={d.istenenTarih === '' ? null : d.istenenTarih} fiyatlar={kalemFiyatlari(d)} odemeListeleri={odemeListeleri} />
             </div>
           </FormBolumu>
         </section>
       )}
 
+      <GonderimHatasi form={form} cubuklu etiket={kalemAdi} />
       <div className={`tc-sp-kademe-cubuk${altindaFiyat ? ' tc-sp-cubuk-yerinde' : ''}${fiyatli ? ' tc-sp-cubuk-iki' : ''}${verilmis ? ' tc-sp-cubuk-duzenle' : ''}`}>
-        <GonderimHatasi form={form} etiket={kalemAdi} />
+        <CubukHatasi form={form} />
         {verilmis && <p className="tc-sp-ipucu tc-sp-degisen" role="status" title={degisenMetni}>{degisenMetni}</p>}
         {kirli && !verilmis && <p className="tc-sp-ipucu" role="status">Talepte kaydedilmemiş değişiklik var; sürüm kayıtlı talep üstüne verilir.</p>}
         {fiyatsiz > 0 && <p className="tc-sp-ipucu" role="status">{verilmis ? `${String(fiyatsiz)} kalemin birim fiyatı yok; fiyat girilince sürüm verilir.` : `${String(fiyatsiz)} kalem fiyatsız: yalnız talep açılır.`}</p>}

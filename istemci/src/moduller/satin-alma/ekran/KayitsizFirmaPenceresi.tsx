@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AramaliSecim, Dugme, Girdi, Pencere, Rozet, useFirmaLogoSecimi } from '../../../ortak/arayuz/index.ts';
+import { AramaliSecim, Dugme, Girdi, Pencere, Rozet, useBenzerFirmaOnayi, useFirmaLogoSecimi } from '../../../ortak/arayuz/index.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import type { KayitsizFirmaAcilisi } from '../merkez/kayitsiz-firma-kopru.ts';
@@ -56,6 +56,7 @@ function KayitsizSatiri({ talepId, teklifId, ad, bagliAd, baglandi }: {
     calisiyorYaz(false);
     if (ileti === null) { yeniYaz(null); baglandi(firmaAdi); } else hataYaz(ileti);
   };
+  const benzer = useBenzerFirmaOnayi({ etiket: 'Buna bağla', uygun: (f) => f.aktif });
   const logo = useFirmaLogoSecimi(ara, { tur: 'tedarikci', alindiSonra: (f) => { void bagla(f.id, f.ad); } });
   const secenekler = [
     ...(core.data ?? []).map((f) => ({ deger: `c:${f.id}`, baslik: f.ad, alt: f.tedarikci ? 'Tedarikçi' : 'Firma kartı' })),
@@ -70,7 +71,8 @@ function KayitsizSatiri({ talepId, teklifId, ad, bagliAd, baglandi }: {
     if (!yeni || yeni.ad.trim() === '') { hataYaz('Firma adını yazın.'); return; }
     calisiyorYaz(true); hataYaz(null);
     try {
-      const f = await backend.firmaEkle(kimlik, { ...yeni, ad: yeni.ad.trim() });
+      const s = await benzer.sor((benzerOnayi) => backend.firmaEkle(kimlik, { ...yeni, ad: yeni.ad.trim() }, benzerOnayi));
+      const f = 'secilen' in s ? s.secilen : s.yazilan;
       calisiyorYaz(false);
       await bagla(Number(f.id), f.ad);
     } catch (h) {
@@ -109,6 +111,7 @@ function KayitsizSatiri({ talepId, teklifId, ad, bagliAd, baglandi }: {
       )}
       {hata && <p className="sa-kf-hata" role="alert">{hata}</p>}
       {logo.pencere}
+      {benzer.pencere}
     </li>
   );
 }

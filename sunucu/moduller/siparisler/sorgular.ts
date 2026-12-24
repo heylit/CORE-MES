@@ -742,11 +742,11 @@ export async function rfqMusteriNo(db: Db, rfqId: number): Promise<string | null
 
 export interface KilitliTeklif {
   no: string; durum: TeklifDurumu; firma_id: number; firma_kodu: string | null; baslik: string; para_birimi: string; olusturan_id: number; arsivde: boolean; surum: number;
-  kabul_surumu: number | null; siparis_id: number | null; proje_id: number | null;
+  kabul_surumu: number | null; siparis_id: number | null; proje_id: number | null; not_metni: string | null;
 }
 export function teklifKilitle(db: Db, id: number): Promise<KilitliTeklif | null> {
   return db.tek<KilitliTeklif>(
-    `SELECT no, durum, firma_id, firma_kodu, baslik, para_birimi, olusturan_id, arsiv_an IS NOT NULL AS arsivde, surum, kabul_surumu, siparis_id, proje_id
+    `SELECT no, durum, firma_id, firma_kodu, baslik, para_birimi, olusturan_id, arsiv_an IS NOT NULL AS arsivde, surum, kabul_surumu, siparis_id, proje_id, not_metni
        FROM siparisler_teklif WHERE id = $1 FOR UPDATE`, [id],
   );
 }
@@ -1032,6 +1032,11 @@ export function teklifDurumYaz(
       WHERE id = $1 AND surum = $7 RETURNING id`,
     [id, g.hedef, g.not, g.kabulSurumu, g.siparisId, g.kisiId, g.surum],
   );
+}
+
+// Sürümün gerekçesi sürüm numarası belli olunca yazılır; başlığın sürümünü aynı işlemdeki durum yazması artırmıştır.
+export async function teklifNotuYaz(db: Db, id: number, not: string): Promise<void> {
+  await db.sorgu('UPDATE siparisler_teklif SET not_metni = $2 WHERE id = $1', [id, not]);
 }
 
 // Kart bağlama başlığın sürümünü de artırır: satırı değiştiren her yazma ana satırın sürümünü artırır.

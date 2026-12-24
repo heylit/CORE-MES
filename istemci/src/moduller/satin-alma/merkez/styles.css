@@ -77,6 +77,8 @@
 .sa-kok .btn.primary:hover{ opacity:.9; }
 .sa-kok .btn.ghost{ border-color:transparent; background:transparent; color:var(--sa-muted); }
 .sa-kok .btn.ghost:hover{ color:var(--sa-ink); background:var(--sa-line-2); }
+/* Firma adı uzun olabilir: satır kırılır, pencereyi genişletmez. */
+.sa-kok .btn[data-act="pick-firma"]{ white-space:normal; overflow-wrap:anywhere; text-align:start; justify-content:flex-start; max-inline-size:100%; }
 .sa-kok .btn.danger{ color:var(--sa-bad); }
 .sa-kok .btn.good{ background:var(--sa-good); border-color:var(--sa-good); color:white; }
 .sa-kok .btn.bad{ background:var(--sa-bad); border-color:var(--sa-bad); color:white; }

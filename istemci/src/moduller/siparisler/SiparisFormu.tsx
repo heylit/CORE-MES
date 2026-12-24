@@ -6,7 +6,7 @@ import type {
   KarsilamaYolu, SiparisAyrintisi, SiparisBirimi, SiparisBirimleriCevabi, SiparisEkleGovdesi, SiparisGuncelleGovdesi, SiparisRevizyonGovdesi, TeklifProjeSecenegi, TeklifProjeSecenekleriCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  CokSatir, Dugme, DurumKutusu, FormHucre, FormIzgara, Girdi, KalemTablosu, KilitliDeger, OnayPenceresi, Rozet, SayfaIciForm, Secim, YETKI_ADI, useBildirim, useLogoRozetleri,
+  CokSatir, Dugme, DurumKutusu, FormHucre, FormIzgara, GitBaglantisi, Girdi, KalemTablosu, KilitliDeger, OnayPenceresi, Rozet, SayfaIciForm, Secim, YETKI_ADI, useBildirim, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -29,7 +29,7 @@ import { siparisDosyaAdi, siparisPdf, siparisPdfIndir, type KagitVerisi } from '
 import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { OdemeSecici, useOdemeListeleri } from './OdemeSecici.tsx';
 import { odemeHatasi, odemeMetni, odemeSecimi, vadeGunuOnerisi, type OdemeListeleri, type OdemeSecimi } from './odeme-kosulu.ts';
-import { eskiyseYenile, useFiyatGorur, useKorumaliGonderim } from './yazma.ts';
+import { eskiyseYenile, useFiyatGorur, useKorumaliGonderim, useOnaylayabilir } from './yazma.ts';
 import './siparisler.css';
 
 // 3429-4 (3429-2 E b): kalem siparişte partilere bölünmez; onayda tek seri emir açılır, bölme üretim emrinde yapılır. Eski kayıtların
@@ -780,6 +780,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
 // Düzenlemede kayıt önce okunur; form ilk değerlerini yalnız ilk çizimde alır.
 export function SiparisFormu({ duzenle = false, yeniSurum = false, kapat }: { duzenle?: boolean; yeniSurum?: boolean; kapat?: () => void }) {
   const id = Number(useParams()['id']);
+  const onaylayabilir = useOnaylayabilir();
   const siparis = useQuery({
     queryKey: anahtarlar.siparisDuzenle(id),
     queryFn: () => api.get<SiparisAyrintisi>(`/siparisler/${id}`),
@@ -802,7 +803,14 @@ export function SiparisFormu({ duzenle = false, yeniSurum = false, kapat }: { du
     return <Form siparis={siparis.data} yeniSurum odemeListeleri={odeme.listeler} />;
   }
   if (siparis.data.durum !== 'taslak') {
-    return <DurumKutusu durum="bos" mesaj="Yalnız taslak sipariş düzenlenir." />;
+    return (
+      <DurumKutusu durum="bos" mesaj="Yalnız taslak sipariş düzenlenir.">
+        <div className="tc-sp-baglantilar">
+          <GitBaglantisi to={`/siparisler/${String(id)}`}>Siparişe dön</GitBaglantisi>
+          {siparis.data.durum === 'onayli' && siparis.data.arsiv === null && onaylayabilir && <GitBaglantisi to={`/siparisler/${String(id)}/yeni-surum`}>Yeni sürümle düzenle</GitBaglantisi>}
+        </div>
+      </DurumKutusu>
+    );
   }
   return <Form siparis={siparis.data} odemeListeleri={odeme.listeler} />;
 }

@@ -9,6 +9,8 @@ interface Ozellikler {
   onayMetni?: string;
   vazgecMetni?: string;
   tehlikeli?: boolean;
+  // Metin vazgeçmeyi öneriyorsa onay öne çıkmaz.
+  ikincil?: boolean;
   yukleniyor?: boolean;
   onayla: () => void;
   vazgec: () => void;
@@ -16,7 +18,7 @@ interface Ozellikler {
 
 // Odak ilk olarak Vazgeç'e düşer: Enter ile yanlışlıkla onay verilmez.
 export function OnayPenceresi({
-  acik, baslik, children, onayMetni = 'Onayla', vazgecMetni = 'Vazgeç', tehlikeli = false, yukleniyor = false, onayla, vazgec,
+  acik, baslik, children, onayMetni = 'Onayla', vazgecMetni = 'Vazgeç', tehlikeli = false, ikincil = false, yukleniyor = false, onayla, vazgec,
 }: Ozellikler) {
   return (
     <Pencere
@@ -26,7 +28,7 @@ export function OnayPenceresi({
       alt={(
         <>
           <Dugme onClick={vazgec} disabled={yukleniyor} data-ilk-odak>{vazgecMetni}</Dugme>
-          <Dugme tur={tehlikeli ? 'tehlike' : 'birincil'} onClick={onayla} yukleniyor={yukleniyor}>{onayMetni}</Dugme>
+          <Dugme tur={tehlikeli ? 'tehlike' : ikincil ? 'ikincil' : 'birincil'} onClick={onayla} yukleniyor={yukleniyor}>{onayMetni}</Dugme>
         </>
       )}
     >
