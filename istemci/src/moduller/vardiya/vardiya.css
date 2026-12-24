@@ -89,7 +89,8 @@
   .tc-vr-duzen th:first-child { inline-size: 24%; }
 }
 @media (max-width: 1023px) {
-  .tc-vr-duzen tbody th { grid-column: 1 / 6; grid-row: 1; }
+  /* Taslakta hafta toplamı çizilmez: başlık satırı kaplamazsa ilk günler onun yanına çıkar. */
+  .tc-vr-duzen tbody tr:has(.tc-vr-hafta) th { grid-column: 1 / 6; grid-row: 1; }
   .tc-vr-duzen .tc-vr-hafta { grid-column: 6 / -1; grid-row: 1; align-self: center; text-align: right; }
   .tc-vr-duzen .tc-vr-kopya { grid-column: 1 / -1; }
   .tc-vr-duzen .tc-vr-hucre-ac { border-color: var(--edge); }
