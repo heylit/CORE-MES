@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { flushSync } from 'react-dom';
+import { OTURUM_BITTI } from '../../../../ortak/veri/api.ts';
+import { NUMUNE_KART_TESLIMI_OLAYI } from './kurallar.ts';
 import { NumunePenceresi } from './Pencereler.tsx';
 import { vardiyaOzetiAcilabilirMi, vardiyaOzetiniAc } from './vardiya-ozeti-istegi.ts';
 import type * as KartDegistir from '../../../../ortak/veri/kart-degistir.ts';
-import { arkonAc, OPERATOR, sunucuKur, YONETICI, type Deneme, type Istek } from '../test-ortak.tsx';
+import { arkonAc, OPERATOR, sunucuKur, teslimiOnayla, teslimKutusu, YONETICI, type Deneme, type Istek } from '../test-ortak.tsx';
 import type { HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 
 // Üretim Terminali: açılışta yazma yok; üretim yetkisi olan başlatır; yetkisi olmayan yalnız görür; önizleme hiç yazmaz.
@@ -1785,6 +1787,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await new Promise((r) => setTimeout(r, 700));
     expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
     expect(kamera.isConnected).toBe(true);
+    expect(screen.getByText(/Etiket işlenmedi: önce açık pencereyi kapat/)).toBeTruthy();
     fireEvent.click(within(kamera).getByRole('button', { name: 'Kapat' }));
     await waitFor(() => { expect(screen.queryByRole('textbox', { name: 'Kod' })).toBeNull(); });
     okut('RP:4');
@@ -1899,7 +1902,11 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
   const okut = (kod: string) => { for (const c of [...kod, 'Enter']) fireEvent.keyDown(document.body, { key: c }); };
   const STOKLU: Deneme = { ...ISTASYONLU, kullanici: { ...ISTASYONLU.kullanici, islemler: [...ISTASYONLU.kullanici.islemler, 'stok.istek'] } };
   const paket = (id: string, no: string, emirId: number, opNo: number, ek: Record<string, unknown> = {}) => ({ ...PAKET, id, no, tmi: { emirId, opNo }, ...ek });
-  const teslim = (malzemeId: number, id = 70, istasyonId = 4, miktar = '5') => ({ id, no: `TS-0000${id}`, malzemeId, miktar, surum: 1, hedef: { konumId: 1, kod: `IST-${istasyonId}`, ad: null, istasyonId } });
+  const YOLDA = {
+    partiId: null, statuId: null, kaynak: { konumId: 5, kod: 'KABUL', ad: null, istasyonId: null }, uretimEmriId: 8, istekId: null, aciklama: null, durum: 'yolda', alinan: null, redNedeni: null,
+    gonderenAd: 'Deneme Depocu', kapatanAd: null, aliciAd: null, gonderim: '2026-11-11T08:00:00Z', kapanis: null, surum: 1,
+  };
+  const teslim = (malzemeId: number, id = 70, istasyonId = 4, miktar = '5', birim = 'adet') => ({ ...YOLDA, id, no: `TS-0000${id}`, malzemeId, malzemeAd: `Deneme malzeme ${id}`, miktar, birim, hedef: { konumId: 1, kod: `IST-${istasyonId}`, ad: null, istasyonId } });
   const kart = (id: number, emirId: number, etiket: string) => ({ id, qr: `RP:${id}`, etiket, uretimEmriId: emirId });
   const kur = (o: {
     paketler: Record<string, unknown>[]; coz: Record<string, unknown> | (() => Record<string, unknown>); girdiler?: { uretimEmriId: number; opNo: number; malzemeler: { malzemeId: number }[] }[];
@@ -1915,7 +1922,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
       if (yol === '/arkon/refakat-kartlari') return cevap(200, { kartlar: o.kartlar ?? [] });
       if (yol === '/stok/teslim-kutusu/kod-coz' && o.cozDurumu === 'yok') throw new TypeError('Failed to fetch');
       if (yol === '/stok/teslim-kutusu/kod-coz' && o.cozDurumu !== undefined) return cevap(o.cozDurumu as number, { kod: 'DOGRULAMA', mesaj: 'ORN kod süresi doldu.' });
-      if (yol === '/stok/teslim-kutusu') return cevap(200, { gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }], hedefIstasyonlar: [] });
+      if (yol === '/stok/teslim-kutusu') return cevap(200, { gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }], hedefIstasyonlar: [], depoKonumlari: [], araAlanlar: [] });
       if (yol === '/stok/teslim-kutusu/is-malzemeleri') return cevap(200, { isler: (o.girdiler ?? []).map((x) => ({ ...x, emirNo: '', adimAd: '', calisiyor: false, kalanAdet: 1, malzemeler: x.malzemeler.map((m) => ({ ...m, kod: null, ad: null, birim: null, birAdet: '1', gereken: '1', istasyonda: '1', eksik: false, yerler: [], istek: null })) })) });
       if (yol === '/stok/teslim-kutusu/kod-coz') { await asil(adres, istek); return cevap(200, typeof o.coz === 'function' ? o.coz() : o.coz); }
       if (yol === '/stok/teslimler/baslatma-karti') return o.baslatmaKarti ? cevap(200, o.baslatmaKarti) : cevap(400, { kod: 'DOGRULAMA', mesaj: 'Bu emrin açık refakat kartı yok.' });
@@ -1936,22 +1943,190 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/belgeler/pkgs')).toBe(true); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1200));
   };
-  const coz = (k: Record<string, unknown>, malzemeId: number, gelenler = [teslim(malzemeId)], birim = 'adet') => ({ tur: 'malzeme', malzeme: { id: 1, kod: null, ad: null, birim }, parti: null, yerler: [], refakat: k, gelenler, kartSatirlari: [] });
+  const coz = (k: Record<string, unknown>, malzemeId: number, gelenler = [teslim(malzemeId)], birim = 'adet') => ({ tur: 'malzeme', malzeme: { id: malzemeId, kod: null, ad: null, birim }, parti: null, yerler: [], refakat: k, gelenler, kartSatirlari: [] });
 
   it('tek işte kart gelen teslimi alır ve işi o kartla açar, başlatmaz', async () => {
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500) });
     await hazir(istekler);
     okut('RP:4');
+    await teslimiOnayla();
     expect(await screen.findByText(/5 adet alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
     expect(istekler.find((i) => i.yol === '/stok/teslimler/70/teslim-al')?.govde).toEqual({ surum: 1, alinan: '5' });
     await new Promise((r) => setTimeout(r, 500));
     expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
   }, 40000);
 
+  it('okutmak teslim almaz ve iş açmaz; vazgeçilince hiçbir şey yazılmaz (4870 D1)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500) });
+    await hazir(istekler);
+    okut('RP:4');
+    await teslimKutusu();
+    await teslimiOnayla('Vazgeç');
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect([istekler.some((i) => i.yol.endsWith('/teslim-al')), screen.queryByText(/İş emri açıldı/)]).toEqual([false, null]);
+  }, 40000);
+
+  it('başka pencere açıkken okutulan etiket kutu açmaz, nedeni söylenir (4870 G8)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500) });
+    await hazir(istekler);
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /^(Yetkili çağır|Çağır)/ })); });
+    await screen.findByRole('dialog', {}, { timeout: 10000 });
+    okut('RP:4');
+    expect(await screen.findByText(/Etiket işlenmedi: önce açık pencereyi kapat/, {}, { timeout: 10000 })).toBeTruthy();
+    expect([screen.queryByRole('dialog', { name: 'Teslim alıyor musun?' }), istekler.some((i) => i.yol.endsWith('/kod-coz'))]).toEqual([null, false]);
+  }, 40000);
+
+  const YER = (istasyonId: number, ad: string) => ({ tur: 'yer', yer: { konumId: istasyonId, kod: ad, ad, istasyonId, tur: 'istasyon' }, satirlar: null });
+  const alinanlar = (l: Istek[]) => l.filter((i) => i.yol.endsWith('/teslim-al')).map((i) => i.yol);
+
+  it('istasyonun yer etiketi kutuyu onaylar ve işi açar; başka yerin etiketi ve aynı malzeme etiketi onaylamaz (4870 D2)', async () => {
+    const malzeme = coz(kart(4, 8, 'UE-DENEME-8-P4'), 500);
+    let c: Record<string, unknown> = malzeme;
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: () => c });
+    await hazir(istekler);
+    okut('RP:4');
+    await teslimKutusu();
+    okut('RP:4');
+    await waitFor(async () => { expect((await teslimKutusu()).textContent).toContain('zaten listede'); }, { timeout: 10000 });
+    c = YER(5, 'IST-5');
+    okut('LOC:IST-5');
+    await waitFor(async () => { expect((await teslimKutusu()).textContent).toContain('yanlış yer'); }, { timeout: 10000 });
+    expect(alinanlar(istekler)).toEqual([]);
+    c = YER(4, 'IST-4');
+    okut('LOC:IST-4');
+    expect(await screen.findByText(/5 adet alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(alinanlar(istekler)).toEqual(['/stok/teslimler/70/teslim-al']);
+  }, 40000);
+
+  it('kutu açıkken okutulan ikinci etiket aynı kutuya girer; numune haberi yalnız alınanlarla ve bir kez gider (4870 D5, D6)', async () => {
+    let c: Record<string, unknown> = coz(kart(4, 8, 'UE-DENEME-8-P4'), 500);
+    const haberler: unknown[] = [];
+    const dinle = (e: Event) => { haberler.push((e as CustomEvent).detail); };
+    window.addEventListener(NUMUNE_KART_TESLIMI_OLAYI, dinle);
+    try {
+      const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: () => c, tesAlDurumu: (id) => (id === 73 ? 409 : undefined) });
+      await hazir(istekler);
+      okut('RP:4');
+      await teslimiOnayla('Vazgeç');
+      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+      expect(haberler).toEqual([]);
+      okut('RP:4');
+      await teslimKutusu();
+      c = coz(kart(5, 8, 'UE-DENEME-8-P5'), 501, [teslim(501, 73)]);
+      okut('RP:5');
+      await waitFor(async () => { expect(within(await teslimKutusu()).getByText(/listeye eklendi/)).toBeTruthy(); }, { timeout: 10000 });
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      await teslimiOnayla();
+      await waitFor(async () => { expect((await teslimKutusu()).textContent).toContain('Teslim değişti.'); }, { timeout: 10000 });
+      fireEvent.click(within(await teslimKutusu()).getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+      await waitFor(() => { expect(haberler).toEqual([{ teslimIdler: [70] }]); }, { timeout: 10000 });
+      expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
+    } finally { window.removeEventListener(NUMUNE_KART_TESLIMI_OLAYI, dinle); }
+  }, 40000);
+
+  it('kutu açıkken kişi değişirse kayıtsız kapanır (4870 D9, yasak)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500) });
+    await hazir(istekler);
+    okut('RP:4');
+    await teslimKutusu();
+    const ilk = STOKLU.kullanici;
+    STOKLU.kullanici = { ...ilk, id: 33 };
+    try {
+      act(() => { window.dispatchEvent(new Event(OTURUM_BITTI)); });
+      await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Teslim alıyor musun?' })).toBeNull(); }, { timeout: 10000 });
+      expect([alinanlar(istekler), screen.queryByText(/İş emri açıldı/)]).toEqual([[], null]);
+    } finally { STOKLU.kullanici = ilk; }
+  }, 40000);
+
+  it('kutu açıkken dokunulmasa da Uzak mod açılmaz; kutu kapanınca bekleme sürer (4870 D6)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    try {
+      const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500) });
+      await hazir(istekler);
+      okut('RP:4');
+      await teslimKutusu();
+      vi.setSystemTime(Date.now() + 60_000);
+      await act(async () => { await new Promise((r) => setTimeout(r, 2500)); });
+      expect(screen.queryByRole('dialog', { name: 'Uzak mod' })).toBeNull();
+      await teslimiOnayla('Vazgeç');
+      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+      vi.setSystemTime(Date.now() + 60_000);
+      expect(await screen.findByRole('dialog', { name: 'Uzak mod' }, { timeout: 10000 })).toBeTruthy();
+    } finally { vi.useRealTimers(); }
+  }, 40000);
+
+  it('emirsiz malzeme alınır, iş açılmaz ve bu söylenir (4870 D4)', async () => {
+    const istekler = kur({
+      paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)],
+      coz: { tur: 'teslim', kod: 'TS:70', eylem: 'teslim-al', guncel: null, adim: null, teslim: { ...teslim(500), uretimEmriId: null } },
+    });
+    await hazir(istekler);
+    okut('TS:70');
+    await teslimiOnayla();
+    expect(await screen.findByText(/TS-000070: 5 adet alındı; emirsiz malzeme, iş açılmadı/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(alinanlar(istekler)).toEqual(['/stok/teslimler/70/teslim-al']);
+  }, 40000);
+
+  it('bağlantı yokken okutulan kart işi yerel karttan açar ve teslim alınmadığını söyler (4870 D7)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: {}, cozDurumu: 'yok', kartlar: [{ id: 4, uretimEmriId: 8, etiket: 'UL-2600004', lotNo: 'ORN-LT-1', malzemeKod: null, malzemeAd: null, birim: null, verilen: '5', istasyondaSatirVar: true, sayilan: null, sinir: null }] });
+    await hazir(istekler);
+    okut('RP:4');
+    expect(await screen.findByText(/^İş emri açıldı: UE-DENEME-8 · UL-2600004 · okutulduğunda bağlantı yoktu, teslim alınmadı/, {}, { timeout: 10000 })).toBeTruthy();
+    expect([alinanlar(istekler), screen.queryByRole('dialog')]).toEqual([[], null]);
+  }, 40000);
+
+  it('telefonda kamerayla okutulan kart da onay kutusunu açar (4870 D8)', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
+    try {
+      const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500) });
+      arkonAc('/uretim-terminali');
+      expect((await screen.findAllByText(/UE-DENEME-8/, {}, { timeout: 10000 })).length).toBeGreaterThan(0);
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Terminal görünümleri' })).getByRole('button', { name: /^Sıradaki/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Malzeme kartı okut' }));
+      const alan = within(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' })).getByRole('textbox', { name: 'Kod' });
+      fireEvent.change(alan, { target: { value: 'RP:4' } });
+      fireEvent.submit(alan.closest('form')!);
+      await teslimKutusu();
+      expect(alinanlar(istekler)).toEqual([]);
+      await teslimiOnayla();
+      expect(await screen.findByText(/5 adet alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
+    } finally { Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight'); }
+  }, 40000);
+
+  // D13: malzeme istasyona teslim al, önceki istasyondan çekme ve mal kabulden alma yollarıyla girer; okutma üçüne de kendiliğinden yazmaz.
+  it('hiçbir okutma onaysız stok kaydı yazmaz (4870 D13, Risk 1)', async () => {
+    let c: Record<string, unknown> = {};
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: () => c });
+    await hazir(istekler);
+    const ts = (eylem: string, ek: Record<string, unknown> = {}) => ({ tur: 'teslim', kod: 'TS:70', eylem, guncel: null, adim: { opNo: 20, isEmriId: 80 }, teslim: { ...teslim(500), uretimEmriId: 8, ...ek } });
+    const denemeler: [string, Record<string, unknown>][] = [
+      ['RP:4', coz(kart(4, 8, 'UE-DENEME-8-P4'), 500)], ['RP:4', coz(kart(4, 8, 'UE-DENEME-8-P4'), 500, [])], ['TS:70', ts('teslim-al')], ['TS:70', ts('isi-ac', { durum: 'teslim' })],
+      ['MLZ:500', { ...coz(kart(4, 8, 'x'), 500), refakat: null }], ['CM1/TS:70/UE:8/LOT:UL-2600004', ts('teslim-al')], ['LOC:IST-4', YER(4, 'IST-4')], ['CMD:EVET', {}],
+    ];
+    for (const [kod, cevap] of denemeler) {
+      c = cevap;
+      okut(kod);
+      await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+      if (screen.queryByRole('dialog', { name: 'Teslim alıyor musun?' })) await teslimiOnayla('Vazgeç');
+      await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Teslim alıyor musun?' })).toBeNull(); });
+    }
+    expect(yazmalar(istekler).filter((i) => i.yol.startsWith('/stok/')).map((i) => i.yol)).toEqual([]);
+  }, 40000);
+
+  it.each([['LOC:IST-4', YER(4, 'IST-4')], ['CMD:EVET', {}]] as [string, Record<string, unknown>][])('onay kutusu kapalıyken %s okutulunca önce malzeme etiketi istenir, kutu açılmaz (4870)', async (kod, coz) => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz });
+    await hazir(istekler);
+    okut(kod);
+    expect(await screen.findByText(/Önce malzeme etiketini okut/, {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Teslim alıyor musun?' })).toBeNull();
+  }, 40000);
+
   it('emrin burada iki işi varsa sorar; en küçük OP önerilir, seçilen iş açılır', async () => {
     const istekler = kur({ paketler: [paket('tmi-ie-82', 'UE-DENEME-8 OP20', 8, 20), paket('tmi-ie-83', 'UE-DENEME-8 OP10', 8, 10)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500) });
     await hazir(istekler);
     okut('RP:4');
+    await teslimiOnayla();
     const pencere = await screen.findByRole('dialog', { name: 'Hangi iş açılsın?' }, { timeout: 10000 });
     const satirlar = within(pencere).getAllByRole('listitem');
     expect(within(satirlar[0]!).getByText('UE-DENEME-8 OP10')).toBeTruthy();
@@ -1977,6 +2152,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     });
     await hazir(istekler);
     okut('RP:5');
+    await teslimiOnayla();
     const pencere = await screen.findByRole('dialog', { name: 'Montaj işini aç' }, { timeout: 10000 });
     expect(within(pencere).getByText(/5 adet alındı/)).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'UE-MONTAJ-9 işini aç' }));
@@ -1990,6 +2166,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     });
     await hazir(istekler);
     okut('RP:5');
+    await teslimiOnayla();
     expect(await screen.findByText('UE-ALT-99-P1: 5 adet alındı · montaj işi bulunamadı', {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
   }, 40000);
@@ -1998,7 +2175,10 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500), tesAlDurumu: 409 });
     await hazir(istekler);
     okut('RP:4');
-    expect(await screen.findByText(/UE-DENEME-8-P4: hiçbir teslim alınmadı, 1 teslim alınamadı; iş açılmadı\. TS-000070/, {}, { timeout: 10000 })).toBeTruthy();
+    await teslimiOnayla();
+    await waitFor(async () => { expect((await teslimKutusu()).textContent).toContain('Teslim değişti.'); }, { timeout: 10000 });
+    fireEvent.click(within(await teslimKutusu()).getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
 
@@ -2006,6 +2186,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500, [teslim(500, 70, 4), teslim(500, 71, 5)]) });
     await hazir(istekler);
     okut('RP:4');
+    await teslimiOnayla();
     expect(await screen.findByText(/5 adet alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/stok/teslimler/70/teslim-al')).toBe(true);
     expect(istekler.some((i) => i.yol === '/stok/teslimler/71/teslim-al')).toBe(false);
@@ -2020,10 +2201,14 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     });
     await hazir(istekler);
     okut('RP:4');
+    await teslimiOnayla();
+    await waitFor(async () => { expect((await teslimKutusu()).textContent).toContain('Teslim değişti.'); }, { timeout: 10000 });
+    fireEvent.click(within(await teslimKutusu()).getAllByRole('button', { name: 'Kapat' }).at(-1)!);
     expect(await screen.findByText(/UE-DENEME-8-P4: 5 adet alındı, 1 teslim alınamadı; iş açılmadı\. TS-000072/, {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
     ilkOkutma = false;
     okut('RP:4');
+    await teslimiOnayla();
     expect(await screen.findByText(/5 adet alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
     expect(istekler.filter((i) => i.yol === '/stok/teslimler/70/teslim-al')).toHaveLength(1);
     expect(istekler.filter((i) => i.yol === '/stok/teslimler/72/teslim-al')).toHaveLength(2);
@@ -2033,6 +2218,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500, [teslim(500, 70, 4, '10'), teslim(500, 73, 4, '30')]) });
     await hazir(istekler);
     okut('RP:4');
+    await teslimiOnayla();
     expect(await screen.findByText(/40 adet alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
     expect(istekler.filter((i) => /^\/stok\/teslimler\/(70|73)\/teslim-al$/.test(i.yol))).toHaveLength(2);
   }, 40000);
@@ -2047,7 +2233,8 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: etiket('teslim-al'), baslatmaKarti: { refakatPartisiId: 4, etiket: 'UE-DENEME-8-P4', teslimNo: 'TS-000070' } });
     await hazir(istekler);
     okut('TS:70');
-    expect(await screen.findByText(/5 alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
+    await teslimiOnayla();
+    expect(await screen.findByText(/5 adet alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
     expect(istekler.find((i) => i.yol === '/stok/teslimler/70/teslim-al')?.govde).toEqual({ surum: 1, alinan: '5' });
     await new Promise((r) => setTimeout(r, 500));
     expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
@@ -2074,7 +2261,8 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     expect(await screen.findByText(/Bu etiket eski \(TS-000070 kapandı\)/, {}, { timeout: 10000 })).toBeTruthy();
     c = etiket('teslim-al'); durum = 409;
     okut('TS:70');
-    expect(await screen.findByText('TS-000070: teslim alınamadı; iş açılmadı. Teslim değişti.', {}, { timeout: 10000 })).toBeTruthy();
+    await teslimiOnayla();
+    await waitFor(async () => { expect((await teslimKutusu()).textContent).toContain('Teslim değişti.'); }, { timeout: 10000 });
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
 
@@ -2091,6 +2279,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UL-2600004'), 500, [teslim(500, 72)]) });
     await hazir(istekler);
     okut('TS:70');
+    await teslimiOnayla();
     expect(await screen.findByText(/5 adet alındı · İş emri açıldı: UE-DENEME-8 · UL-2600004/, {}, { timeout: 10000 })).toBeTruthy();
     expect(istekler.filter((i) => i.yol.endsWith('/teslim-al')).map((i) => i.yol)).toEqual(['/stok/teslimler/72/teslim-al']);
   }, 40000);
@@ -2099,7 +2288,8 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UL-2600004'), 500, [teslim(500, 72)]), tesAlDurumu: 409 });
     await hazir(istekler);
     okut('TS:70');
-    expect(await screen.findByText(/^UL-2600004: hiçbir teslim alınmadı, 1 teslim alınamadı; iş açılmadı/, {}, { timeout: 10000 })).toBeTruthy();
+    await teslimiOnayla();
+    await waitFor(async () => { expect((await teslimKutusu()).textContent).toContain('Teslim değişti.'); }, { timeout: 10000 });
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
 
@@ -2124,14 +2314,15 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: {}, cozDurumu: 400, kartlar: [elde(4, 'UL-2600004')] });
     await hazir(istekler);
     okut('CM1/TS:70/UE:8/LOT:UL-2600004');
-    expect(await screen.findByText(/ORN kod süresi doldu/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText(/ORN kod süresi doldu\. Malzeme alınmadı; iş Sıradaki'den açılabilir/, {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
 
   it('ondalıklı teslimlerin toplamı artıksız yazılır (0,1 + 0,2 = 0,3)', async () => {
-    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500, [teslim(500, 70, 4, '0.1'), teslim(500, 73, 4, '0.2')], 'kg') });
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: coz(kart(4, 8, 'UE-DENEME-8-P4'), 500, [teslim(500, 70, 4, '0.1', 'kg'), teslim(500, 73, 4, '0.2', 'kg')], 'kg') });
     await hazir(istekler);
     okut('RP:4');
+    await teslimiOnayla();
     expect(await screen.findByText(/0,3 kg alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 
@@ -2142,6 +2333,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     });
     await hazir(istekler);
     okut('RP:4');
+    await teslimiOnayla();
     expect(await screen.findByText(/5 adet alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Montaj işini aç' })).toBeNull();
   }, 40000);

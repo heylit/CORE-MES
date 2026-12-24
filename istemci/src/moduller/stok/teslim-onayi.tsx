@@ -28,8 +28,8 @@ export type OkutmaCevabi =
   | { hal: 'baglanti-yok' }
   | { hal: 'yetki-yok' }
   | { hal: 'benim-degil' }
-  // Sunucu cevap verdi ama okuyamadı; bağlantı yokluğu sayılmaz.
-  | { hal: 'okunamadi'; ileti: string };
+  // Sunucu cevap verdi ama okuyamadı; bağlantı yokluğu sayılmaz. `sunucu`: kodu sunucu reddetti, yeniden okutmak yetmeyebilir.
+  | { hal: 'okunamadi'; ileti: string; sunucu?: true };
 
 type KutuKarari = Extract<OkutmaKarari, { tur: 'kutu' }>;
 // `okumalar`: kutuya giren her okutma. İş, teslimi alınan ilk okutmanındır. `okundu`: teslimin okunduğu an; daha eski liste onu eksik gösterebilir.
@@ -228,7 +228,7 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
       if (karar.tur === 'yolda-yok') return { hal: 'yolda-yok', is: karar.is === null ? null : await kartli(karar.is, karar.anahtar), ileti: karar.ileti };
       flushSync(() => { kutuyuAc({ okumalar: [karar], okundu: okunma(karar, acildi), dokunma: false }); });
       return { hal: 'kutu', ton: 'tamam' };
-    } catch (h) { return h instanceof AgHatasi ? { hal: 'baglanti-yok' } : { hal: 'okunamadi', ileti: hataMetni(h) }; }
+    } catch (h) { return h instanceof AgHatasi ? { hal: 'baglanti-yok' } : { hal: 'okunamadi', ileti: hataMetni(h), sunucu: true }; }
   };
   const okuRef = useRef(oku);
   okuRef.current = oku;

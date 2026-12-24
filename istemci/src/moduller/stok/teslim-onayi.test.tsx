@@ -86,7 +86,7 @@ describe('4868 okutunca onay kutusu', () => {
     cleanup();
     await kur({ 'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A1': () => Promise.reject(new TypeError('ağ')), 'GET /stok/teslim-kutusu/kod-coz?kod=RP%3A12': () => hata(422, 'Kart okunamadı.') });
     expect(await oku('TS:1')).toEqual({ hal: 'baglanti-yok' });
-    expect(await oku('RP:12')).toEqual({ hal: 'okunamadi', ileti: 'Kart okunamadı.' });
+    expect(await oku('RP:12')).toEqual({ hal: 'okunamadi', ileti: 'Kart okunamadı.', sunucu: true });
     cleanup();
     await kur({}, { ...OPERATOR, islemler: [] });
     expect(await oku('TS:1')).toEqual({ hal: 'yetki-yok' });
