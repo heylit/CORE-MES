@@ -2345,8 +2345,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Telefonda fazla sayım tuşu alttaki tek tuş çubuğundadır; Düzelt'te tekrarlanmaz.
   const duzeltTuslari: SayimTusu[] = [...(fazlaTusu && !dar ? [{ ...fazlaTusu, ton: 'duz' as const }] : []), ...tuslar.filter((t) => t.simge === 'minus' || t.simge === 'layers')];
   // 4637 D5c (F2), 4698: telefonda Düzelt (İyi −1, Toplu giriş) sayım kartının altında, ince tüplerin ardında; alttaki eylem çubuğunun arkasında kalmaz.
-  const darDuzelt = dar && uretir && duzeltTuslari.length ? <SayimTuslari tuslar={duzeltTuslari} etiket="Düzelt" /> : null;
-  const sayiPaneli = (
+  const darDuzelt = dar && uretir && !o.empty && duzeltTuslari.length ? <SayimTuslari tuslar={duzeltTuslari} etiket="Düzelt" /> : null;
+  // İş yokken telefonda sayılacak bir şey yoktur; uydurma 0 ve kapalı düzeltme tuşları çizilmez.
+  const sayiPaneli = dar && o.empty ? null : (
       <SayiPaneli is={o} ust={vHedef === null ? null : (
         <p className="tc-ay1-vardiya-hedefi" role="status" data-geride={vHedef.geride ? '' : undefined}>
           <Simge ad="flag" boyut="k" /><span>{vHedef.metin}</span>

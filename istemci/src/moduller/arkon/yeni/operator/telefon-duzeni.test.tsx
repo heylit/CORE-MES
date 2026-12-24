@@ -364,9 +364,13 @@ describe('4294 telefon uygulama düzeni', () => {
     await waitFor(() => { expect(cip()?.querySelector('b')?.textContent).toBe('Kalite'); });
   }, 40000);
 
-  it('iş yokken Çağır üst şeritte', async () => {
+  it('iş yokken Çağır üst şeritte; uydurma sayaç ve kapalı düzeltme tuşları yok', async () => {
     kur([]);
-    fireEvent.click(await screen.findByRole('button', { name: 'Çağır' }, { timeout: 10000 }));
+    const cagir = await screen.findByRole('button', { name: 'Çağır' }, { timeout: 10000 });
+    expect(screen.getAllByText('Bu istasyonda iş yok').length).toBeGreaterThan(0);
+    expect(document.querySelector('.tc-sp')).toBeNull();
+    expect(screen.queryByRole('button', { name: /eksi bir|−1|Toplu giriş/ })).toBeNull();
+    fireEvent.click(cagir);
     expect(await screen.findByRole('dialog', { name: 'Kimi çağıralım?' }, { timeout: 5000 })).toBeTruthy();
   }, 40000);
 
