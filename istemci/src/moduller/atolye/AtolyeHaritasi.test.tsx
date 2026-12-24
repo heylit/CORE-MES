@@ -1330,6 +1330,45 @@ describe('fabrika haritası', () => {
     expect(screen.getByRole('dialog', { name: 'Yerleşimi düzenle' })).toBeTruthy();
   });
 
+  it('4963: reddedilen kayıt düzeltilip kaydedilince "kural ihlali" bildirimi kalkar', async () => {
+    const ek: Ek = { kayit: { durum: 422, govde: { kod: 'GECERSIZ', mesaj: 'x', ayrinti: { ihlaller: [{ kural: 'ATL-46', mesaj: 'tam üst üste', ogeler: ['istasyon:5', 'istasyon:6'] }] } } } };
+    sunucuKur(YAZAN, ek);
+    goster(<AtolyeHaritasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bölümün yerleşimini düzenle' }));
+    const duzen = await screen.findByRole('dialog', { name: 'Yerleşimi düzenle' });
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Ekle' }));
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Bölge' }));
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('1 kural ihlali; işaretli öğeleri düzeltin.')).toBeTruthy();
+    delete ek.kayit;
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Yerleşim kaydedildi.')).toBeTruthy();
+    expect(screen.queryByText('1 kural ihlali; işaretli öğeleri düzeltin.')).toBeNull();
+  });
+
+  it('4963: binişen istasyon uyarısı kayıttan sonra uyarı renginde görünür ve okunacak kadar kalır', async () => {
+    const mesaj = 'CNC-01 ve CNC-02 istasyon alanları üst üste biniyor.';
+    sunucuKur(YAZAN, { kayit: { durum: 200, govde: {
+      ...YERLESIM, salon: { ...YERLESIM.salon, surum: 4 }, uyarilar: [{ kural: 'ATL-45', mesaj, ogeler: ['istasyon:5', 'istasyon:6'] }], koduDegisenler: [],
+    } satisfies KayitCevabi } });
+    goster(<AtolyeHaritasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bölümün yerleşimini düzenle' }));
+    const duzen = await screen.findByRole('dialog', { name: 'Yerleşimi düzenle' });
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Ekle' }));
+    fireEvent.click(within(duzen).getByRole('button', { name: 'Bölge' }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(within(duzen).getByRole('button', { name: 'Kaydet' }));
+      const uyari = await screen.findByText(new RegExp(mesaj));
+      expect(uyari.closest('.tc-bildirim')?.classList.contains('tc-bildirim-uyari')).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(6000));
+      expect(screen.queryByText('Yerleşim kaydedildi.')).toBeNull();
+      expect(screen.getByText(new RegExp(mesaj))).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('düzenleyici: kural ihlali (422) listelenir ve öğe işaretlenir; sürüm çakışması (409) kimin kaydettiğini söyler', async () => {
     sunucuKur(YAZAN, {
       kayit: { durum: 422, govde: { kod: 'GECERSIZ', mesaj: 'Yerleşim kaydedilemedi.', ayrinti: { ihlaller: [{ kural: 'ATL-07', mesaj: 'CNC-01 ile Raf R1 çakışıyor.', ogeler: ['istasyon:5', 'raf:0'] }] } } },

@@ -43,8 +43,9 @@
 }
 /* Yer, miktar ve parti alt satırdadır: parti etiketi uzundur, dar ekranda üç sütun sığmaz. */
 .tc-atolye-sonuc small { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
-/* Haritada yeri olmayan iş seçilemez ama satırı bir cevaptır (Fasonda): soluklaştırılmaz, yalnız düğme zemini kalkar. */
-.tc-dugme.tc-atolye-sonuc:disabled { opacity: 1; background: transparent; color: var(--muted); }
+/* Haritada yeri olmayan iş seçilemez ama satırı bir cevaptır (Fasonda ya da kalitede): soluklaştırılmaz; düğme zemini
+   kalkar, çerçeve satırları ayırır. */
+.tc-dugme.tc-atolye-sonuc:disabled { opacity: 1; background: transparent; border-color: var(--edge); color: var(--muted); }
 
 /* Araç sütunu: sahnenin sağ üstünde, simge düğmeler; sığmazsa ikinci sütun. */
 .tc-atolye-arac {
@@ -716,6 +717,7 @@
 .tc-plan-duzen .tc-plan-ismerkezi > polygon { pointer-events: stroke; }
 .tc-plan-duzen .tc-plan-ismerkezi, .tc-plan-duzen .tc-plan-istalan { cursor: pointer; }
 .tc-plan-istasyon.tc-plan-istasyon-alani > polygon { fill: var(--sahne-oda); fill-opacity: var(--saydam-08); stroke: var(--sahne-oda); stroke-dasharray: none; }
+.tc-plan-istasyon-alani.tc-plan-istasyon.tc-plan-hatali > polygon { stroke: var(--stop); stroke-dasharray: var(--kesik-orta); }
 .tc-plan-istalan > polygon { fill: var(--sahne-sevkiyat); fill-opacity: var(--saydam-14); stroke: var(--sahne-sevkiyat); stroke-width: var(--pay-ince); }
 .tc-plan-istalan[data-yon="cikis"] > polygon { fill: var(--sahne-yol); stroke: var(--sahne-yol); }
 .tc-plan-bag { fill: var(--muted); font-weight: 700; pointer-events: none; }
