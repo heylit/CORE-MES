@@ -535,10 +535,14 @@ export async function hataliIncele(db: Db, kisiId: number, kayitId: number, g: K
   return hataliIncelemeOku(db, kayitId);
 }
 
+// 4877: kısmi kararla ayrılan kayıt, geldiği kaydın incelemesini kendi kararına dek gösterir: o ana dek yazılan bütün parti içindir,
+// sonrası kalan parçanındır ve kararı verilmiş kaydın formunu değiştirmez.
+const incelemeKaynagi = (k: HataliKaydiOzeti): sorgular.IncelemeKaynagi =>
+  k.bolunenKayitId == null ? { kayitId: k.id, kadar: null } : { kayitId: k.bolunenKayitId, kadar: k.kararZamani };
+
 export async function hataliIncelemeOku(db: Db, kayitId: number): Promise<KmHataliIncelemeCevabi> {
   const { kayit, malzemeNo, benzer } = await hataliIncelemeKaydi(db, kayitId);
-  // 4877: kısmi kararla ayrılan kayıt, geldiği kaydın incelemesini gösterir: inceleme bölünmeden önce bütün parti için yazılmıştır.
-  const incelemeler = await sorgular.hataliIncelemeleri(db, kayit.bolunenKayitId ?? kayitId);
+  const incelemeler = await sorgular.hataliIncelemeleri(db, incelemeKaynagi(kayit));
   const adlar = await kisiAdlari(db, [...new Set(incelemeler.map((x) => x.kisiId))]);
   const ncr = kayit.ncrKimlik === null ? null : await sorgular.kayitGovdesi(db, UYGUNSUZLUK_KOLEKSIYONU, kayit.ncrKimlik);
   return {
@@ -606,8 +610,8 @@ export async function hataliKararliListesi(db: Db): Promise<KmHataliBekleyenCeva
 }
 
 async function incelemeIsaretli(db: Db, kayitlar: readonly HataliKaydiOzeti[]): Promise<KmHataliBekleyenCevabi['kayitlar']> {
-  const incelenen = await sorgular.incelenenHatalilar(db, kayitlar.map((k) => k.bolunenKayitId ?? k.id));
-  return kayitlar.map((k) => ({ ...k, inceleniyor: incelenen.has(k.bolunenKayitId ?? k.id) }));
+  const incelenen = await sorgular.incelenenHatalilar(db, kayitlar.map(incelemeKaynagi));
+  return kayitlar.map((k, i) => ({ ...k, inceleniyor: incelenen[i] === true }));
 }
 
 // ---- Giriş kontrolü (1246; 1251 a, 1252, 1253 a) ---------------------------------------------------------------------------------

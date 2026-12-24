@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { KmHataliKararCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmHataliKararCevabi, KmHataliKararGovdesi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { malzemeIstegiCevabi, toplamaAyrintiCevabi, uretimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { HataliKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -166,11 +166,11 @@ describe('kısmi kalite kararı (gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde.kayitId;
   }
-  const kararIste = (kayit: number, karar: HataliKarari, ek: { adet?: number; beklenenAdet?: number } = {}) =>
+  const kararIste = (kayit: number, karar: HataliKarari, ek: Pick<Partial<KmHataliKararGovdesi>, 'adet' | 'beklenenAdet' | 'inceleme'> = {}) =>
     istek<KmHataliKararCevabi & Hata>('kalite', 'POST', `/kalite-merkezi/hatali/${kayit}/karar`, {
       karar, ncrKimlik: randomUUID(), ciddiyet: 'Minör', not: karar === 'sartli_kabul' ? 'ORN sart' : null, ...ek,
     });
-  async function kararVer(kayit: number, karar: HataliKarari, ek: { adet?: number; beklenenAdet?: number } = {}): Promise<KmHataliKararCevabi> {
+  async function kararVer(kayit: number, karar: HataliKarari, ek: Pick<Partial<KmHataliKararGovdesi>, 'adet' | 'beklenenAdet' | 'inceleme'> = {}): Promise<KmHataliKararCevabi> {
     const c = await kararIste(kayit, karar, ek);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde;
@@ -488,10 +488,24 @@ describe('kısmi kalite kararı (gerçek PostgreSQL)', () => {
       const i = okunan.govde;
       assert.deepEqual([i.incelemeler.map((s) => s.bulgu), i.benzer.parcaOperasyon.kayit], [['ORN bulgu'], 0], 'kendi parçası benzer hata değildir');
     }
+    // Kalan parçanın sonraki incelemesi, kararı verilmiş kaydın formunu ve PDF'ini değiştirmez.
+    const sonraki = await istek('kalite', 'POST', `/kalite-merkezi/hatali/${bes}/inceleme`, { kokNeden: null, bulgu: 'ORN kalan bulgusu', olcumler: [], beklenenSira: 1 });
+    assert.equal(sonraki.durum, 200, JSON.stringify(sonraki.govde));
+    const bulgular = async (id: number) => (await istek<Inceleme>('kalite', 'GET', `/kalite-merkezi/hatali/${id}`)).govde.incelemeler.map((s) => s.bulgu);
+    assert.deepEqual([await bulgular(c.kayit.id), await bulgular(bes)], [['ORN bulgu'], ['ORN bulgu', 'ORN kalan bulgusu']]);
     const yeni = await hatali(x, 1);
     assert.equal((await istek<Inceleme>('kalite', 'GET', `/kalite-merkezi/hatali/${yeni}`)).govde.benzer.parcaOperasyon.kayit, 1, 'bölünmüş hata bir kez sayılır');
     const g = await istek<Hata>('operator', 'POST', `/uretim-emirleri/${x.e}/hatali-kayitlari/${bes}/iptal`, {});
     assert.deepEqual([g.durum, g.govde.mesaj], [409, 'Bu hatalı kaydı kaliteden düzeltilir.']);
+  });
+
+  test('KB-10: karardan sonra yazılan inceleme ayrılan kaydı incelenmiş göstermez; kararla birlikte yazılan gösterir', async () => {
+    const x = await calisan('kol');
+    const bes = await hatali(x, 5);
+    const ilk = await kararVer(bes, 'hurda', { adet: 1, beklenenAdet: 5 });
+    const ikinci = await kararVer(bes, 'hurda', { adet: 1, beklenenAdet: 4, inceleme: { kokNeden: null, bulgu: 'ORN karar bulgusu', olcumler: [], beklenenSira: 0 } });
+    const l = (await istek<{ kayitlar: { id: number; inceleniyor?: boolean }[] }>('kalite', 'GET', '/kalite-merkezi/hatali/kararlilar')).govde.kayitlar;
+    assert.deepEqual([ilk, ikinci].map((c) => l.find((k) => k.id === c.kayit.id)?.inceleniyor), [false, true]);
   });
 
   test('KB-6: aynı anda gelen iki karar ya da geri alma: biri yazılır, öteki 409; toplam 5 kalır, kilitlenme yok', async () => {
