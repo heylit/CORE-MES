@@ -279,7 +279,8 @@ export const sonCanliyaAlma = (db: Db): Promise<{ zaman: string; kisiId: number 
   db.tek(`SELECT to_json(kapanma) #>> '{}' AS zaman, kapatan_kisi_id AS "kisiId" FROM plan_senaryosu
            WHERE durum = 'canliya_alindi' ORDER BY kapanma DESC, id DESC LIMIT 1`);
 // Son canlıya alınan taslak, çalışma kaydının son yazımından sonra mı açıldı: taslak kayıtlı çalışmadan kurulduğu için arada yazma yoksa
-// canlıya giden o çalışmadır. Çalışma ya da canlıya alma yoksa false.
+// canlıya giden o çalışmadır. Çalışma ya da canlıya alma yoksa false. Taslağın anı isteğin başlangıcıdır; yazmanınki yazıldığı andır
+// (planlamaKaydiGuncelle): canlıya almadan önce başlayıp sonra biten yazma da sonradır.
 export const calismaSonYayindan = async (db: Db, anahtar: string): Promise<boolean> =>
   (await db.tek<{ v: boolean }>(`SELECT EXISTS (
      SELECT 1 FROM plan_planlama_kaydi k,
@@ -575,13 +576,14 @@ export async function planlamaKaydiEkle(db: Db, g: { anahtar: string; bicim: str
   );
 }
 
-export async function planlamaKaydiGuncelle(db: Db, g: { anahtar: string; bicim: string; deger: unknown; kisiId: number }): Promise<PlanlamaKaydi | null> {
+// gonderim: aynı işlemde açılan plan taslağı bu yazmayı taşır; yazma taslağın anıyla (işlemin başı) damgalanır.
+export async function planlamaKaydiGuncelle(db: Db, g: { anahtar: string; bicim: string; deger: unknown; kisiId: number; gonderim?: boolean }): Promise<PlanlamaKaydi | null> {
   return db.tek<PlanlamaKaydi>(
     `UPDATE plan_planlama_kaydi
-        SET bicim = $2, deger = $3::jsonb, surum = nextval('plan_planlama_surum'), guncelleyen_kisi_id = $4, guncellendi = now()
+        SET bicim = $2, deger = $3::jsonb, surum = nextval('plan_planlama_surum'), guncelleyen_kisi_id = $4, guncellendi = CASE WHEN $5::boolean THEN now() ELSE clock_timestamp() END
       WHERE anahtar = $1
       RETURNING ${PLANLAMA_SUTUNLARI}`,
-    [g.anahtar, g.bicim, JSON.stringify(g.deger), g.kisiId],
+    [g.anahtar, g.bicim, JSON.stringify(g.deger), g.kisiId, g.gonderim === true],
   );
 }
 
