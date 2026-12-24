@@ -31,8 +31,8 @@ test.describe('yönetici', () => {
       else await expect(bolge).toContainText(istasyonlar.some((i) => i.kod === 'ORN-TORNA-1') ? 'ORN-TORNA-1' : istasyonlar[0]?.kod ?? '');
     };
     const ilk = bugunCevabi();
-    await ac('/arkon/uretim?bolum=sapmalar');
-    const f = page.getByRole('region', { name: 'Üretim' });
+    await ac('/arkon/raporlar?bolum=sapmalar');
+    const f = page.getByRole('region', { name: 'Raporlar' });
     await expect(f.getByText('İstasyon', { exact: true }).first()).toBeVisible();
     await bugunPanosu(f, await ilk);
     for (const d of ['Gün', 'Hafta', 'Ay']) {

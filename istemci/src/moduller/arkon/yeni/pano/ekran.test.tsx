@@ -411,13 +411,13 @@ describe('A3 sayfaları', () => {
   it('Üretim Anomalisi açılır, kayıt yazmaz; amir de açar (2421-4 a); kalite rolünde sayfa açılmaz, ilk açık sayfasına geçer (eski firstPage)', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/anomali');
-    await bolum('Üretim');
+    await bolum('Raporlar');
     await bekle();
     expect(yazmalar(istekler)).toEqual([]);
     cleanup();
     sunucuKur(AMIR, { belgeler });
     arkonAc('/arkon/anomali');
-    await bolum('Üretim');
+    await bolum('Raporlar');
     cleanup();
     sunucuKur(KALITECI, { belgeler });
     arkonAc('/arkon/anomali');
@@ -458,7 +458,7 @@ describe('A3 sayfaları', () => {
     const makineBolumu = within(screen.getByRole('region', { name: 'Makine' }));
     expect(['ORN-T2', 'ORN-T3'].map((k) => /Veri yok|Normal/.exec(makineBolumu.getByText(k).closest('.tc-ay3-anom-satir')!.textContent)?.[0])).toEqual(['Veri yok', 'Normal']);
     // Üst rozet de veri yokken iyi durum söylemez.
-    expect(screen.queryByText('Eksik yok')).toBeNull();
+    expect(screen.queryByText('Geride istasyon yok')).toBeNull();
     expect(b.textContent).toContain('1 sa 30 dk');
     expect(b.textContent).toContain('4 adet kaldı');
     expect(b.textContent).toContain('3 gün');

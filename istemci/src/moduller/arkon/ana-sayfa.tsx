@@ -22,7 +22,7 @@ function KaliteBekleyen() {
 }
 function BakimIsleri() {
   const o = useOzet();
-  return <SayiKarti baslik="Bakım işleri" simge="wrench" ton="uyari" sayi={o.data?.bakimAcik} altMetin="Kapanmamış arıza" yol="/arkon/uretim?bolum=bakim" hata={o.isError} />;
+  return <SayiKarti baslik="Bakım işleri" simge="wrench" ton="uyari" sayi={o.data?.bakimAcik} altMetin="Kapanmamış arıza" yol="/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim" hata={o.isError} />;
 }
 
 

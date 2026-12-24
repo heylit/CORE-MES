@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
-// 4640: Üretim > Günlük hedef. Her makine ve kişi için o günkü canlı plana ve kaynak takvimine göre planlanan hedef, iş başlayınca hazırlık
+// 4640: Raporlar > Günlük hedef. Her makine ve kişi için o günkü canlı plana ve kaynak takvimine göre planlanan hedef, iş başlayınca hazırlık
 // dahil kalan vardiyadan kesin hedef (hesap paylasilan/uretim-hedefi.ts). Okumada hesaplanır; veri yoksa null ve neden, sıfır uydurulmaz.
 export const gunlukHedefSorgusu = z.object({ tarih: tarihSemasi.optional() });
 

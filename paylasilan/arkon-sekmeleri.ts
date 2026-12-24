@@ -21,6 +21,6 @@ export const ARKON_SEKME_KAPILARI = {
 export type ArkonSekmesi = keyof typeof ARKON_SEKME_KAPILARI;
 // Sekmeli sayfa -> sekmeleri, sekme şeridindeki sırayla.
 export const ARKON_SEKMELI_SAYFALAR = {
-  hazirlik: ['hazirlik-isler'], uretim: ['pano', 'planlama', 'anomali', 'bakim'], raporlar: ['raporlar', 'aktarim'],
+  hazirlik: ['hazirlik-isler'], uretim: ['pano', 'planlama'], raporlar: ['raporlar', 'anomali', 'bakim', 'aktarim'],
 } as const satisfies Readonly<Record<string, readonly ArkonSekmesi[]>>;
 

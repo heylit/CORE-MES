@@ -5,36 +5,17 @@ import { dakika, dakikaMetni, gunAy, gunAySaat, yerelGirdi } from '../cekirdek/b
 import { aktif, istasyonBul } from '../cekirdek/tesis.ts';
 import { belgeSil, belgeYaz, useArkon, useBelgeler, useSimdi } from '../veri/baglam.ts';
 import {
-  Cip, IstasyonSecimi, SayfaCercevesi, Secmeli, csvIndir, gunlugeYaz, useSoyle, useYerelSecim, useYetkiDenetimi, yeniKimlik, type Soyle,
+  Cip, IstasyonSecimi, SayfaCercevesi, Secmeli, csvIndir, gunlugeYaz, useYetkiDenetimi, yeniKimlik, type Soyle,
 } from '../pano/index.tsx';
 import {
-  ARIZA_SEBEPLERI, arizaMi, guvenilirlik, makineAdi, planKalanGun, planMi, planVadesi, yaklasanBakimSayisi, type Ariza, type BakimPlani, type YapilanBakim,
+  ARIZA_SEBEPLERI, arizaMi, guvenilirlik, makineAdi, planKalanGun, planMi, planVadesi, type Ariza, type BakimPlani, type YapilanBakim,
 } from './kurallar.ts';
 import './kalite.css';
 
-// Bakım (bakim-raporlar.ts MaintApp, FaultView, PmView, RelView): arıza kayıtları, periyodik bakım ve makine güvenilirliği (MTBF, MTTR).
+// Bakım (bakim-raporlar.ts FaultView, PmView, RelView): arıza kayıtları ve periyodik bakım Üretim tablosunun pencerelerinde, makine
+// güvenilirliği (MTBF, MTTR) Raporlar'ın sekmesindedir (4714).
 // Arıza açma ve kapatma 'maint.work', plan 'maint.plan', bakım için planlı duruş 'down.edit' ister; sunucu da denetler.
 const GUN = 864e5;
-type Sekme = 'ariza' | 'plan' | 'mc';
-
-export function BakimSayfasi() {
-  const soyle = useSoyle();
-  const [sekme, sekmeYaz] = useYerelSecim<Sekme>('maintTab', 'ariza');
-  const { liste, yenile } = useBelgeler<Maint>('maint');
-  const simdi = useSimdi(60000);
-  const acik = liste.filter(arizaMi).filter((m) => m.status !== 'done').length;
-  const vade = yaklasanBakimSayisi(liste, simdi);
-  return (
-    <SayfaCercevesi simge="wrench" baslik="Bakım" renk="stop" ek={(
-      <Secmeli etiket="Bakım bölümü" deger={sekme} degistir={sekmeYaz}
-        secenekler={[{ k: 'ariza', etiket: 'Arızalar', sayi: acik || null }, { k: 'plan', etiket: 'Periyodik bakım', sayi: vade || null }, { k: 'mc', etiket: 'Makine güvenilirliği' }]} />
-    )}>
-      {sekme === 'ariza' ? <Arizalar liste={liste} yenile={yenile} soyle={soyle} />
-        : sekme === 'plan' ? <PeriyodikBakim liste={liste} yenile={yenile} soyle={soyle} />
-          : <Guvenilirlik liste={liste} />}
-    </SayfaCercevesi>
-  );
-}
 
 type ArizaTaslagi = Ariza & { isNew?: boolean };
 // Formda seçilen "makine yok"; kayda boş makineyle yazılır.
@@ -292,8 +273,9 @@ export function PeriyodikBakim({ liste, yenile, soyle, makine }: { liste: Maint[
   );
 }
 
-function Guvenilirlik({ liste }: { liste: Maint[] }) {
+export function GuvenilirlikSayfasi() {
   const { depo, ayarlar } = useArkon();
+  const { liste } = useBelgeler<Maint>('maint');
   const [gun, gunYaz] = useState(90);
   const [olaylar, olaylarYaz] = useState<LogEvent[] | null>(null);
   const simdi = useSimdi(300000);
@@ -307,7 +289,7 @@ function Guvenilirlik({ liste }: { liste: Maint[] }) {
     ...satirlar.map((r) => [r.m.id, r.m.name, r.m.st, r.n, r.open, r.run != null ? r.run / 3600e3 : '', r.mtbf != null ? r.mtbf / 3600e3 : '', r.mttr != null ? r.mttr / 60000 : '', r.down / 60000, r.cause ? r.cause[0] : '']),
   ]);
   return (
-    <div className="tc-ay3-sayfa">
+    <SayfaCercevesi simge="wrench" baslik="Makine güvenilirliği" renk="stop">
       <div className="tc-ay3-arac">
         <span className="tc-ay3-ust">MTBF = çalışma süresi ÷ arıza sayısı · MTTR = ortalama onarım süresi (açılıştan kapanışa)</span>
         <span className="tc-ay3-bosluk" />
@@ -333,6 +315,6 @@ function Guvenilirlik({ liste }: { liste: Maint[] }) {
           </tbody>
         </table>
       </div>
-    </div>
+    </SayfaCercevesi>
   );
 }

@@ -182,7 +182,7 @@ function RaporGovdesi({ R }: { R: Rapor }) {
         <Kpi etiket="OEE" deger={verisiz(t) ? 'Veri yok' : yuzdeMetni(t.oee)} alt={`Kullanılabilirlik ${yuzdeMetni(oran(t, t.A))}`} />
         <Kpi etiket="Performans" deger={yuzdeMetni(t.P)} alt={`Kalite ${yuzdeMetni(t.Q)}`} />
         <Kpi etiket="İyi parça" deger={sayi(t.good)} alt={`${sayi(t.scrap)} hurda · %${t.good + t.scrap ? ((t.scrap / (t.good + t.scrap)) * 100).toFixed(1) : '0'}`} />
-        <Kpi etiket="Plansız duruş" deger={dakikaMetni(t.stopMs)} alt={`${t.stops} olay`} renk="stop" />
+        <Kpi etiket="Plansız duruş" deger={dakikaMetni(t.stopMs)} alt={`${t.stops} olay`} renk={t.stopMs > 0 ? 'stop' : undefined} />
         <Kpi etiket="Planlı duruş" deger={dakikaMetni(Math.max(t.stopPMs, t.downMs))} alt="OEE dışı" renk="done" />
         <Kpi etiket="Arıza" deger={R.faults.n} alt={R.faults.mttr != null ? `MTTR ${dakika(R.faults.mttr)} dk` : 'MTTR —'} />
       </div>
@@ -262,7 +262,7 @@ function RaporGovdesi({ R }: { R: Rapor }) {
             <div><dt>MTTR</dt><dd>{R.faults.mttr != null ? `${dakika(R.faults.mttr)} dk` : '—'}</dd></div>
             <div><dt>MTBF</dt><dd>{R.faults.mtbf != null ? `${(R.faults.mtbf / 3600e3).toFixed(1)} sa` : '—'}</dd></div>
           </dl>
-          <small className="tc-ay3-not">Makine bazında ayrıntı: Bakım › Makine güvenilirliği</small>
+          <small className="tc-ay3-not">Makine bazında ayrıntı: Makine güvenilirliği sekmesi</small>
         </Bolum>
       </div>
     </div>
