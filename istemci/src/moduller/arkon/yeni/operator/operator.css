@@ -1078,9 +1078,11 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 @media (max-width: 1439px) {
   .tc-ay1-kabukta > .tc-ay1-ust { gap: var(--b-1); }
 }
+/* 1280 altında çok uzun kod düğmelerin üstüne biner: kutular payı bölüşür, kod üç noktayla biter (tamamı ipucunda ve seçim penceresinde). */
 @media (max-width: 1279px) {
   .tc-ay1-kabukta .tc-ay1-yer b > small { display: none; }
-  .tc-ay1-kabukta .tc-ay1-yer:has(.tc-ay1-yer-kod) { flex: none; }
+  .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-ust > .tc-ay1-yer:has(.tc-ay1-yer-kod) { flex: 0 1 auto; min-inline-size: calc(var(--dokunma) * 2); }
+  .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-yer b:has(> .tc-ay1-yer-kod) { min-inline-size: 0; grid-template-columns: minmax(0, max-content); }
   .tc-ay1-kabukta .tc-ay1-cagri-yazi { display: none; }
   .tc-ay1-kabukta > .tc-ay1-ust { gap: var(--b-1); }
   .tc-ay1-kabukta .tc-ay1-yer { padding-inline: var(--b-2); gap: var(--b-1); }

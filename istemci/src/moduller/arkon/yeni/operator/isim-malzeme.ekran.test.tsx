@@ -1,0 +1,210 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
+
+// 4870 T4b: Malzeme ve Gönder işin içinde (M1-M5, M9). Paket, malzeme ve adlar uydurmadır.
+
+const boy = (w: number, h = 780) => {
+  Object.defineProperty(window, 'innerWidth', { value: w, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: h, configurable: true });
+};
+const cevir = (w: number, h: number) => { act(() => { boy(w, h); window.dispatchEvent(new Event('resize')); }); };
+beforeEach(() => { boy(1280, 800); });
+afterEach(() => {
+  cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear();
+  Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
+});
+
+const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
+const paket = (n: number) => ({
+  id: `tmi-ie-${String(n)}`, no: `UE-DENEME-${String(n)}`, opType: 'cnc', st: {}, partNo: 'DN-1', part: `Deneme parça ${String(n)}`, rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
+  target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], samp: [], steps: [], tmi: { emirId: n, isEmriId: n, opNo: 10, hatali: 0, saglam: 3 }, seq: n,
+  status: 'published', version: 1, dirty: false, createdAt: n, updatedAt: n + 1, publishedAt: n + 1, by: 'Deneme',
+});
+const YERI = { id: 4, kod: 'IST-1', ad: 'Deneme tezgah' };
+const satir = (o: object = {}) => ({
+  malzemeId: 9, kod: 'ORN-MIL', ad: 'Örnek mil', partiId: 5, partiEtiketi: 'ORN-L5', statuId: 2, miktar: '3.000', yolda: '0', uretimEmriId: 61, emirNo: 'UE-DENEME-61', urunAd: 'Deneme parça 61', getiren: null, gelis: null, koken: 'uretim',
+  sonraki: { istasyonId: 7, kod: 'IST-7', ad: 'Örnek taşlama', opNo: 20 }, sonrakiYok: null, sonrakiAdim: null, kaliteDurumu: 'serbest', ...o,
+});
+const girdi = (emirId: number, ad: string) => ({
+  uretimEmriId: emirId, emirNo: `UE-DENEME-${String(emirId)}`, opNo: 10, adimAd: 'Torna', urunAd: null, urunKod: null, calisiyor: emirId === 61, siradaki: true, kalanAdet: 17,
+  malzemeler: [{ malzemeId: 7, kod: 'ORN-HM', ad, birim: 'adet', birAdet: '1', gereken: '17.000', istasyonda: '2.000', emreVerilen: '0', yolda: '0', eksik: true, tasinan: false, yerler: [], istek: null }],
+});
+const STOK: Record<string, unknown> = {
+  '/stok/teslim-kutusu': { gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [YERI], hedefIstasyonlar: [], depoKonumlari: [], araAlanlar: [] },
+  '/stok/teslim-kutusu/is-malzemeleri': { isler: [girdi(61, 'Örnek çubuk'), girdi(62, 'Örnek levha')] },
+  '/stok/teslim-kutusu/sepet': { istasyon: YERI, emirler: [], satirlar: [satir()] },
+  '/stok/teslim-kutusu/sepet/gelecek': { satirlar: [] },
+  '/stok/teslim-kutusu/istasyon-sepetleri': { istasyon: YERI, gelen: { bekleyen: [], yolda: [] }, cikan: [satir()], edilen: [] },
+};
+const ac = (paketler: ReturnType<typeof paket>[], ilk: object = {}, stok: Record<string, unknown> = {}, kisi: Deneme = { ...OPERATOR, istasyon: 'IST-1', kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'stok.istek'] } }, tesis: object = TESIS): Istek[] => {
+  const istekler = sunucuKur(kisi, { belgeler: {
+    pkgs: paketler.map((p) => ({ kimlik: p.id, surum: 1, govde: p })),
+    results: paketler.map((p, i) => ({ kimlik: p.id, surum: 1, govde: { id: p.id, no: p.no, state: i === 0 ? 'running' : 'queued', good: 3, scrap: 0, meas: {}, pins: [], at: Date.now() + (i === 0 ? 1 : 0), ...(i === 0 ? ilk : {}) } })),
+    kv: [{ kimlik: 'plant', surum: 1, govde: { v: tesis } }],
+  } });
+  const asil = globalThis.fetch;
+  vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+    const yol = new URL(String(adres), 'http://x').pathname.replace(/^\/api/, '');
+    const c = { ...STOK, ...stok }[yol];
+    if (c === undefined || (istek?.method ?? 'GET') !== 'GET') return asil(adres, istek);
+    return c === 'bozuk' ? new Response(JSON.stringify({ kod: 'HATA', mesaj: 'x' }), { status: 500 }) : new Response(JSON.stringify(c), { status: 200 });
+  });
+  arkonAc('/uretim-terminali');
+  return istekler;
+};
+const uzun = { timeout: 10000 } as const;
+const panel = (ad: string) => screen.findByRole('complementary', { name: ad }, uzun);
+const ritim = (ad: string) => within(screen.getByRole('navigation', { name: 'Açılır sekmeler' })).getByRole('button', { name: new RegExp(`^${ad}`) });
+const yazmalar = (l: Istek[]) => l.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/stok/'));
+const eskiPencere = () => screen.queryByRole('dialog', { name: /^(Sepetler|Teslim al|Teslim et)$/ });
+const dugmeBas = async (ad: string | RegExp) => { fireEvent.click(await screen.findByRole('button', { name: ad }, uzun)); };
+
+describe('geniş ekranda Malzeme ve Gönder sağdaki paneldedir (M1, M2)', () => {
+  it('Giren Malzeme\'yi, Çıkan Gönder\'i, bekleyen malzemenin satırı kendi yönünü açar; sayaç ve tuşlar yerinde kalır', async () => {
+    ac([paket(61)]);
+    for (const [ad, gorunum, icerik] of [
+      [/^Teslim al: giren/, 'Malzeme', 'Örnek çubuk'], [/^Teslim et: çıkan/, 'Gönder', 'Örnek mil'], [/^Bekleyen malzeme/, 'Malzeme', 'Örnek çubuk'], ['Teslim et', 'Gönder', 'Örnek mil'],
+    ] as const) {
+      await dugmeBas(ad);
+      const p = within(await panel(gorunum));
+      expect((await p.findAllByText(icerik, undefined, uzun)).length, String(ad)).toBeGreaterThan(0);
+      expect(p.getByRole('region', { name: 'Diğer' })).toBeTruthy();
+      expect([eskiPencere(), screen.queryByRole('dialog'), ritim('Malzeme').getAttribute('aria-pressed'), !!screen.getByRole('button', { name: 'İyi +1' })]).toEqual([null, null, 'true', true]);
+    }
+    fireEvent.click(ritim('Sıradaki'));
+    await panel('Sıradaki');
+    fireEvent.click(ritim('Malzeme'));
+    await panel('Malzeme');
+  }, 40000);
+
+  it('Bildirim\'deki Malzeme ve Sepet çipi aynı görünümü açar', async () => {
+    ac([paket(61)]);
+    for (const cip of [/^Malzeme.*eksik/, /^Sepet.*Çıkan 1/]) {
+      await waitFor(() => { expect(ritim('Bildirim')).toBeTruthy(); }, uzun);
+      fireEvent.click(ritim('Bildirim'));
+      const p = within(await panel('Bildirim'));
+      fireEvent.click(await p.findByRole('button', { name: cip }, uzun));
+      await panel('Malzeme');
+      expect(eskiPencere()).toBeNull();
+    }
+  }, 40000);
+
+  it('panel kapalıyken yan pencerede açılır; iş ayrıntısı sekmeleriyle karışmaz', async () => {
+    ac([paket(61)]);
+    fireEvent.click(within(await panel('Sıradaki')).getByRole('button', { name: 'Paneli kapat' }));
+    fireEvent.click(ritim('Malzeme'));
+    const p = await screen.findByRole('dialog', { name: 'Malzeme · UE-DENEME-61' }, uzun);
+    expect(within(p).getByText('Örnek çubuk')).toBeTruthy();
+    expect([screen.getAllByRole('dialog').length, within(p).queryByRole('tab')]).toEqual([1, null]);
+  }, 40000);
+
+  it('kalite istasyonunda alt sırada Malzeme düğmesi yoktur (M13)', async () => {
+    ac([paket(61)], {}, {}, undefined, { ...TESIS, sts: [{ ...TESIS.sts[0], t: 'kalite' }] });
+    const sira = within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, uzun));
+    await waitFor(() => { expect(document.querySelector('.tc-ay1')?.textContent).toContain('Deneme parça 61'); }, uzun);
+    expect(sira.getByRole('button', { name: /^Bildirim/ })).toBeTruthy();
+    expect(sira.queryByRole('button', { name: /^Malzeme/ })).toBeNull();
+  }, 40000);
+
+  it('tablet dikten yataya ve geriye dönünce Malzeme açık kalır (C21)', async () => {
+    boy(820, 1180);
+    ac([paket(61)]);
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'İş adımları' }, uzun)).getByRole('button', { name: /^Malzeme/ }));
+    expect(await screen.findByRole('heading', { name: 'Malzeme' }, uzun)).toBeTruthy();
+    cevir(1280, 800);
+    await panel('Malzeme');
+    cevir(820, 1180);
+    expect(await screen.findByRole('heading', { name: 'Malzeme' }, uzun)).toBeTruthy();
+  }, 40000);
+
+  it('iş değişince panel eski işin Malzeme\'sinde kalmaz; yeniden açılınca yeni işin girdisi yazar (M4)', async () => {
+    ac([paket(61), paket(62)]);
+    const aktif = await screen.findByRole('button', { name: /^Aktif iş: Deneme parça 61/ }, uzun);
+    fireEvent.click(ritim('Malzeme'));
+    expect(await within(await panel('Malzeme')).findByText('Örnek çubuk', undefined, uzun)).toBeTruthy();
+    fireEvent.click(aktif);
+    const pencere = within(await screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, uzun));
+    fireEvent.click(pencere.getByRole('tab', { name: /^İşler/ }));
+    fireEvent.click((await pencere.findAllByText(/UE-DENEME-62/, undefined, uzun))[0]!);
+    fireEvent.click(pencere.getByRole('button', { name: /Bu işe geç/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Devam etsin, geç' }, uzun));
+    await panel('Sıradaki');
+    expect(screen.queryByRole('complementary', { name: 'Malzeme' })).toBeNull();
+    fireEvent.click(ritim('Malzeme'));
+    const p = within(await panel('Malzeme'));
+    expect(await p.findByText('Örnek levha', undefined, uzun)).toBeTruthy();
+    expect(p.queryByText('Örnek çubuk')).toBeNull();
+  }, 40000);
+});
+
+describe('telefonda Malzeme ve Gönder İşim\'in içindedir (M1, M4)', () => {
+  it('adım şeridi görünümü açar, geri düğmesi İşim\'e döner', async () => {
+    boy(360);
+    ac([paket(61)]);
+    const adim = async (ad: string) => within(await screen.findByRole('navigation', { name: 'İş adımları' }, uzun)).getByRole('button', { name: new RegExp(`^${ad}`) });
+    for (const [ad, icerik] of [['Malzeme', 'Örnek çubuk'], ['Gönder', 'Örnek mil']] as const) {
+      fireEvent.click(await adim(ad));
+      expect(await screen.findByRole('heading', { name: ad }, uzun)).toBeTruthy();
+      expect((await screen.findAllByText(icerik, undefined, uzun)).length).toBeGreaterThan(0);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.click(document.querySelector<HTMLElement>('.tc-ay1-geri-basligi button')!);
+    }
+    expect(await adim('Malzeme')).toBeTruthy();
+  }, 40000);
+
+  it('sıradaki işe bakılırken Malzeme çalışan işindir; numarası başlıkta yazar (M4)', async () => {
+    boy(360);
+    ac([paket(61), paket(62)]);
+    const alt = await screen.findByRole('navigation', { name: 'Terminal görünümleri' }, uzun);
+    fireEvent.click(within(alt).getByRole('button', { name: /^Sıradaki/ }));
+    fireEvent.click((await screen.findAllByText(/UE-DENEME-62/, { selector: '.tc-ay1-gorunum *' }, uzun))[0]!);
+    expect(await screen.findByRole('button', { name: /Bu işe geç/ }, uzun)).toBeTruthy();
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'İş adımları' }, uzun)).getByRole('button', { name: /^Malzeme/ }));
+    const bas = (await screen.findByRole('heading', { name: 'Malzeme' }, uzun)).closest('header')!;
+    expect(bas.textContent).toContain('UE-DENEME-61');
+    expect(await screen.findByText('Örnek çubuk', undefined, uzun)).toBeTruthy();
+    expect(screen.queryByText('Örnek levha')).toBeNull();
+  }, 40000);
+
+  it('iş yokken Malzeme yine açılır: "Başlamış iş yok" ve işi belli olmayanlar (M5)', async () => {
+    for (const [w, h] of [[360, 780], [1280, 800]] as const) {
+      boy(w, h);
+      ac([]);
+      fireEvent.click(await screen.findByRole('button', { name: 'Malzeme' }, uzun));
+      expect(await screen.findByText('Başlamış iş yok.', undefined, uzun)).toBeTruthy();
+      expect(within(screen.getByRole('region', { name: 'Diğer' })).getByText('Örnek mil')).toBeTruthy();
+      cleanup(); window.localStorage.clear(); window.sessionStorage.clear();
+    }
+  }, 40000);
+});
+
+describe('"Şimdi" satırındaki malzeme görevi (M6-M9)', () => {
+  it('görevin düğmesi ekran değiştirmeden onay kutusunu açar; vazgeçince kayıt yazılmaz, görev kalır', async () => {
+    const istekler = ac([paket(61)]);
+    await panel('Sıradaki');
+    await dugmeBas('İste');
+    const kutu = await screen.findByRole('dialog', { name: 'Depodan istiyor musun?' }, uzun);
+    expect(within(kutu).getByText('Örnek çubuk')).toBeTruthy();
+    expect(screen.queryByRole('complementary', { name: 'Malzeme' })).toBeNull();
+    fireEvent.click(within(kutu).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect([yazmalar(istekler), document.querySelector('.tc-ay1-simdi')?.textContent]).toEqual([[], expect.stringContaining('Malzeme eksik')]);
+  }, 40000);
+
+  it('bitmiş işte önce biten parça gönderilir, sıradaki iş arkasındadır', async () => {
+    ac([paket(61), paket(62)], { state: 'done', good: 20 });
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')?.textContent).toMatch(/Biten parçayı gönder.*Örnek mil, 3 adet · Örnek taşlama/); }, uzun);
+    await dugmeBas('Gönder');
+    expect(await screen.findByRole('dialog', { name: 'Gönderiyor musun?' }, uzun)).toBeTruthy();
+  }, 40000);
+
+  it('malzeme okunamadıysa görev söylenmez, görünüm nedenini yazar (M5, M11)', async () => {
+    ac([paket(61)], {}, { '/stok/teslim-kutusu/sepet': 'bozuk' });
+    await panel('Sıradaki');
+    fireEvent.click(ritim('Malzeme'));
+    expect((await within(await panel('Malzeme')).findAllByText(/Malzeme okunamadı/, undefined, uzun)).length).toBe(1);
+    expect(document.querySelector('.tc-ay1-simdi')?.textContent ?? '').not.toContain('Malzeme');
+    expect(screen.queryByRole('region', { name: 'Diğer' })).toBeNull();
+  }, 40000);
+});

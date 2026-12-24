@@ -13,7 +13,8 @@ const paket = { id: 'orn-4706', no: 'IE-ORN-4706', opType: 'cnc', st: {}, partNo
   machine: 'ORN-TORNA-1', target: 10, cycle: 90, due: '2026-12-30', priority: 'normal', material: '', note: '', files: [], primary: null,
   plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }], tmi: { emirId: EMIR, isEmriId: 99300, opNo: 10 }, status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'ORN' };
 const kart = { ...LOT, qr: 'RP:4', uretimEmriId: EMIR, lotNo: 'LT-000040', malzemeKod: 'HM-ORN-00901', malzemeAd: 'ORN Çubuk Ø50', birim: 'adet', verilen: '10', adet: 10, istasyondaSatirVar: true, sayilan: null, sinir: null };
-const teslim = { id: 72, no: 'TS-000072', malzemeId: 901, malzemeAd: 'ORN Çubuk Ø50', miktar: '10', surum: 1, durum: 'yolda', hedef: { konumId: 11, kod: 'IST-1', ad: 'Örnek Torna 1', istasyonId: 1 } };
+const teslim = { id: 72, no: 'TS-000072', malzemeId: 901, malzemeAd: 'ORN Çubuk Ø50', birim: 'adet', miktar: '10', surum: 1, durum: 'yolda', partiId: null, statuId: null, uretimEmriId: EMIR, emirNo: 'ORN-UE-009904', istekId: null,
+  aciklama: null, alinan: null, redNedeni: null, gonderenAd: 'Örnek Depocu', kapatanAd: null, aliciAd: null, gonderim: '2026-12-24T08:00:00Z', kapanis: null, kaynak: { konumId: 2, kod: 'ORN-A-01', ad: null, istasyonId: null }, hedef: { konumId: 11, kod: 'IST-1', ad: 'Örnek Torna 1', istasyonId: 1 } };
 const kartCevabi = { tur: 'malzeme', malzeme: { id: 901, kod: 'HM-ORN-00901', ad: 'ORN Çubuk Ø50', birim: 'adet' }, parti: null, yerler: [], refakat: kart, gelenler: [teslim], kartSatirlari: [] };
 
 interface Satir { state?: string; refakatPartisiId?: number }
@@ -53,6 +54,10 @@ test('4706: eski etiketle malzeme alınır, iş kart sormadan başlar ve sayım 
   await expect(basla).toBeVisible({ timeout: 20_000 });
   // El okuyucu tuşları 60 ms'den sık basar; tuş tuş gönderim yüklü makinede bunu aşar, bu yüzden okutma sayfanın içinden tek seferde gelir.
   await page.evaluate(() => { for (const key of [...'TS:70', 'Enter']) document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+  const kutu = page.getByRole('dialog', { name: 'Teslim alıyor musun?' });
+  await expect(kutu).toBeVisible();
+  expect(alinan, 'okutmak teslim almaz').toEqual([]);
+  await kutu.getByRole('button', { name: 'Teslim al', exact: true }).click();
   await expect(page.getByText(/10 adet alındı · İş emri açıldı/).first()).toBeVisible();
   expect(alinan).toEqual([{ surum: 1, alinan: '10' }]);
   expect(olaylar.some((x) => x.state === 'running'), 'okutmak işi başlatmaz').toBe(false);

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SAYIM_YENIDEN_YAZILDI_OLAYI } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import type { HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
+import { arkonAc, OPERATOR, sunucuKur, teslimiOnayla, type Deneme, type Istek } from '../test-ortak.tsx';
 
 // 4721: aynı istasyona iki cihaz bağlıyken öteki cihazın başlatması ve sayımı bu ekrana gelir; bu ekran onları ikinci kez kaydetmez.
 // Paket ve kişi adları uydurmadır.
@@ -13,10 +13,10 @@ const ISTASYONLU: Deneme = { ...OPERATOR, istasyon: 'IST-1', kullanici: { ...OPE
 const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
 const ID = 'tmi-ie-72';
 const KART = { id: 4, uretimEmriId: 72, etiket: 'UE-DENEME-72-P4', lotNo: 'LT-4', malzemeKod: null, malzemeAd: null, birim: null, verilen: '10', istasyondaSatirVar: true, sayilan: null, sinir: null };
-const TESLIM = { id: 70, no: 'TS-000070', malzemeId: 1, miktar: '5', surum: 1, hedef: { konumId: 1, kod: 'IST-1', ad: null, istasyonId: 4 } };
 const yer = (konumId: number, kod: string, istasyonId: number) => ({ konumId, kod, ad: null, istasyonId });
 const YOLDAKI = { id: 71, no: 'TS-000071', malzemeId: 9, malzemeAd: 'Deneme yarı mamul', miktar: '3', partiId: null, statuId: null, kaynak: yer(2, 'IST-0', 3), hedef: yer(1, 'IST-1', 4),
   uretimEmriId: 72, istekId: null, aciklama: null, durum: 'yolda', alinan: null, redNedeni: null, gonderenAd: 'Deneme Kişi', kapatanAd: null, aliciAd: null, gonderim: '2026-12-22T08:00:00.000Z', kapanis: null, surum: 1 };
+const TESLIM = { ...YOLDAKI, id: 70, no: 'TS-000070', malzemeId: 1, miktar: '5' };
 type Satir = { state?: string; delta?: number; kind?: string };
 
 function kur(tmiEk: Record<string, unknown> = {}) {
@@ -48,7 +48,7 @@ function kur(tmiEk: Record<string, unknown> = {}) {
     const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
     if (yol === '/arkon/iletiler' && (istek?.method ?? 'GET') === 'GET') return cevap({ son: h.surum, iletiler: h.iletiler.splice(0) });
     if (yol === '/arkon/refakat-kartlari') { istekler.push({ yontem: 'GET', yol, govde: null }); return h.kartlar === null ? new Response('{"mesaj":"Okunamadı"}', { status: 500 }) : cevap({ kartlar: h.kartlar }); }
-    if (yol === '/stok/teslim-kutusu') return cevap({ gelenler: h.gelenler, gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }], hedefIstasyonlar: [] });
+    if (yol === '/stok/teslim-kutusu') return cevap({ gelenler: h.gelenler, gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }], hedefIstasyonlar: [], depoKonumlari: [], araAlanlar: [] });
     if (yol === '/stok/teslim-kutusu/is-malzemeleri') return cevap({ isler: [] });
     if (yol === '/stok/teslim-kutusu/istasyon-sepetleri') {
       istekler.push({ yontem: 'GET', yol, govde: null });
@@ -427,6 +427,7 @@ describe('4721 teslim alınan malzeme', () => {
     await ac(istekler);
     await bekle(1200);
     for (const c of ['R', 'P', ':', '4', 'Enter']) fireEvent.keyDown(document.body, { key: c });
+    await teslimiOnayla();
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/stok/teslimler/70/teslim-al')).toBe(true); }, ARA);
     const alindi = istekler.findIndex((i) => i.yol === '/stok/teslimler/70/teslim-al');
     await waitFor(() => { expect(istekler.slice(alindi).filter((i) => i.yol === '/arkon/refakat-kartlari')).toHaveLength(1); }, ARA);

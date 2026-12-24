@@ -399,16 +399,79 @@ describe('4868 İşim ekranı', () => {
     gelenler = [t(1)];
     let bozuk = false;
     await kur({ 'GET /stok/teslim-kutusu/sepet?istasyonId=3': () => (bozuk ? json(500, { kod: 'HATA', mesaj: 'x' }) : json(200, { istasyon: { id: 3, kod: 'IST-3', ad: 'Freze 3' }, emirler: [], satirlar: [] })) });
-    expect(ekran!.siradaki.hal).toBe('is');
+    expect(ekran!.siradaki.hal).toBe('var');
     bozuk = true;
     act(() => { document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); });
     await waitFor(() => { expect(ekran!.siradaki).toEqual({ hal: 'okunamadi' }); });
   });
 
-  it('sıradaki iş: önce gelen, sonra eksik; eksik yoksa gönderilecek', async () => {
-    gelenler = [t(1)]; isler = [is([m({ yolda: '15.000' })])]; sepet = [s()];
-    await kur();
-    expect(ekran!.siradaki).toMatchObject({ hal: 'is', eylem: 'al', parca: { miktar: '15.000' } });
+  it('malzeme işleri terminale cümlesi ve sayısıyla gider; görev düğmesi satırın kutusunu açar (4870 M9)', async () => {
+    gelenler = [t(1)]; isler = [is([m({ yolda: '15.000' })])]; sepet = [s(), s({ partiId: 6 })];
+    const i = await kur();
+    expect(ekran!.siradaki).toEqual({ hal: 'var', isler: [
+      { eylem: 'al', n: 1, metin: 'Örnek çubuk, 15 adet' }, { eylem: 'iste', n: 1, metin: 'Örnek çubuk, 15 adet' }, { eylem: 'gonder', n: 2, metin: 'Örnek mil, 12 adet ve 1 satır daha' },
+    ] });
+    act(() => { ekran!.yap('gonder'); });
+    expect(within(await kontrolKutusu()).getAllByRole('listitem')).toHaveLength(2);
+    act(() => { ekran!.yap('iste'); });
+    expect(within(await kontrolKutusu()).getAllByRole('listitem'), 'açık kutunun üstüne ikincisi açılmaz').toHaveLength(2);
+    await onayla(/^Gönder ve etiket bas/);
+    await kapandi();
+    expect(yazilan(i)).toHaveLength(2);
+  });
+
+  it('yazma sürerken iş değişirse kalan satır gönderilmez ve kaçının yazıldığı söylenir; cevabı gelmeyen "yazılmadı" sayılmaz (4870 M4)', async () => {
+    sepet = [s(), s({ malzemeId: 10, ad: 'Örnek kapak', partiId: 6 }), s({ malzemeId: 11, ad: 'Örnek pim', partiId: 7 })];
+    for (const [cevap, soz] of [
+      [() => json(200, { teslim: t(51) }), 'Kutu kapandı: 1 yazıldı, 2 yazılmadı.'], [() => Promise.reject(new TypeError('ağ')), 'Kutu kapandı: 0 yazıldı, 2 yazılmadı, 1 satırın sonucu bilinmiyor.'],
+    ] as const) {
+      let birak: () => void = () => undefined;
+      const bekle = new Promise<void>((r) => { birak = r; });
+      const i = await kur({ 'POST /stok/teslimler/gonder': () => bekle.then(cevap) });
+      act(() => { ekran!.yap('gonder'); });
+      await onayla(/^Gönder ve etiket bas/);
+      await waitFor(() => { expect(yazilan(i)).toHaveLength(1); });
+      act(() => { isSec(2); });
+      await act(async () => { birak(); await Promise.resolve(); });
+      // Bağlantı hatası aynı kimlikle kısa aralarla yeniden denenir; sonucu ondan sonra belli olur.
+      await screen.findByText(soz, undefined, { timeout: 15_000 });
+      await kapandi();
+      expect(new Set(yazilan(i).map((x) => (x[1] as { malzemeId: number }).malzemeId)), 'yalnız ilk satır gitti').toEqual(new Set([9]));
+      cleanup();
+    }
+  }, 40_000);
+
+  it('kayıt listeye yansımadan görev söylenmez, satırın düğmesi basılmaz; yansıyınca kalan miktar sorulur (4870 M10)', async () => {
+    sepet = [s({ miktar: '10.000' })]; gelenler = [t(1)];
+    let gitti = false, birak: () => void = () => undefined;
+    await kur({
+      'POST /stok/teslimler/1/teslim-al': () => { gitti = true; sepet = [s({ miktar: '6.000' })]; return json(200, { teslim: t(1) }); },
+      'GET /stok/teslim-kutusu/sepet?istasyonId=3': async () => {
+        if (gitti) await new Promise<void>((r) => { birak = r; });
+        return json(200, { istasyon: { id: 3, kod: 'IST-3', ad: 'Freze 3' }, emirler: [], satirlar: sepet });
+      },
+    });
+    act(() => { ekran!.yap('al'); });
+    await onayla('Teslim al');
+    await kapandi();
+    expect(ekran!.siradaki).toEqual({ hal: 'bekliyor' });
+    expect((dugme(/^Gönder: Örnek mil, 10 adet/, 'Gönder') as HTMLButtonElement).disabled).toBe(true);
+    act(() => { ekran!.yap('gonder'); });
+    expect(screen.queryByRole('list', { name: 'Kontrol et' })).toBeNull();
+    await act(async () => { birak(); await Promise.resolve(); });
+    await waitFor(() => { expect((dugme(/^Gönder: Örnek mil, 6 adet/, 'Gönder') as HTMLButtonElement).disabled).toBe(false); });
+  });
+
+  it('görevden açılan kutu eski sayıyla göndermez: sayı yeniden okunur, değiştiyse kutu söyler (4698)', async () => {
+    sepet = [s({ miktar: '3.000' })];
+    const i = await kur();
+    sepet = [s({ miktar: '18.000' })];
+    act(() => { ekran!.yap('gonder'); });
+    await screen.findByText(/Sayı değişti: şimdi 18\b/);
+    await onayla('Yeni hâlini göster');
+    await onayla('Gönder ve etiket bas');
+    await kapandi();
+    expect(yazilan(i).map((x) => (x[1] as { miktar: string }).miktar)).toEqual(['18.000']);
   });
 
   it('üç satırın biri kendi yer etiketiyle gidince kalan ikisi öteki etiketle birlikte gider', async () => {
