@@ -10,7 +10,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { yayindakiOnizleme, yayindakiOnizlemeKaresi } from '../belge-merkezi/disari.ts';
 import { aletlerVeKayitlari } from '../kalibrasyon/disari.ts';
 import { aktifIstasyonlar, aktifMakineler, istasyonGetir, kisininIzinliIsMerkezleri, makineDurumlari } from '../istasyonlar/disari.ts';
-import { stokMiktarlari, emirlerinNetSarfi } from '../stok/disari.ts';
+import { stokMiktarlari, emirlereVerilen } from '../stok/disari.ts';
 import { durusNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { istasyonHazirlikSirasi } from '../arkon/disari.ts';
@@ -78,7 +78,7 @@ async function malzemeDurumlari(db: Db, emirIdleri: readonly number[]): Promise<
   const malzemeler = [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((m) => m.malzemeNo)))];
   const stok = await stokMiktarlari(db, malzemeler);
   const kullanilabilir = new Map([...stok].map(([id, m]) => [id, m.kullanilabilir]));
-  const sarflar = await emirlerinNetSarfi(db, emirIdleri);
+  const sarflar = await emirlereVerilen(db, emirIdleri);
   for (const id of emirIdleri) {
     const verilen = new Map(sarflar.filter((v) => v.emirId === id).map((v) => [v.malzemeId, v.miktar]));
     sonuc.set(id, malzemeHazirMi(ihtiyaclar.get(id) ?? null, verilen, kullanilabilir));

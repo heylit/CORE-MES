@@ -129,6 +129,9 @@ export const emrinPartileri = (db: Db, uretimEmriId: number) => sorgular.emrinPa
 export type { EmirFisSatiri } from './servis.ts';
 export const emirMalzemeFisleri = (db: Db, emirIdler: readonly number[]) => servis.emirMalzemeFisleri(db, emirIdler);
 export const emirlerinNetSarfi = (db: Db, emirIdler: readonly number[]) => sorgular.emirlerinNetSarfi(db, emirIdler);
+// 5010: emre verilen, planlama gözüyle: net sarf ve elle verilenin bölmede geçen payı. Maliyet emirlerinNetSarfi okur.
+export const emirlereVerilen = (db: Db, emirIdler: readonly number[]) => servis.emirlereVerilen(db, emirIdler);
+export const emirdeKullanilan = (db: Db, emirId: number, malzemeId: number) => servis.emirdeKullanilan(db, emirId, malzemeId);
 // 2727-1 (2613-3 a): proje maliyetinin siparişsiz sarfı. emirlerinNetSarfi ile aynı çift ve miktar; tutar geri alınmamış her çıkışın
 // miktarı x çıkış anındaki son alış (TL kuruşlu metin, emirsizCikisTutari ile aynı hesap); çiftte son alışı bilinmeyen çıkış varsa null.
 // ilkZaman (2739-2): çiftin geri alınmamış ilk sarf ya da fire çıkışının anı; yoksa null.

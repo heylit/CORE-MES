@@ -94,7 +94,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     }),
     // 4280 D4: emirde elle alternatif seçimi ve geri alma önce emirdeki kullanımı (net sarf + ayrılan) sorar.
     bag('stok emir kart kullanımı -> emirde alternatif seçimi', uretimEmirleri.ikameKullanimCozucusu, async (db: Db, emirId: number, malzemeNo: number) =>
-      Number((await stok.emirlerinNetSarfi(db, [emirId])).find((x) => x.malzemeId === malzemeNo)?.miktar ?? '0') + Number((await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0')),
+      Number(await stok.emirdeKullanilan(db, emirId, malzemeNo)) + Number((await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0')),
     // 4280 D6a: emirde alternatif seçiminde PPAP uyarısı (kalite merkezi) ve koşula uymayan alternatif siparişi (satın alma, Risk r5).
     bag('kalite merkezi PPAP durumu -> emirde alternatif seçimi', uretimEmirleri.ppapDurumuCozucusu, kaliteMerkezi.parcaninOnayliPpapDurumu),
     bag('satın alma alternatif siparişleri -> emirde alternatif seçimi', uretimEmirleri.emirAlternatifSiparisleriCozucusu, emrinAlternatifSiparisleri),
