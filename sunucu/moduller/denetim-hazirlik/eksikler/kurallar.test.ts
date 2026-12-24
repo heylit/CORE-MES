@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { EksikSatiri } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import {
-  ORNEK_PROFIL_ADI, belgeDurumlari, defteriOku, defterSatirlari, faaliyetSatirlari, gorulemeyenler, icDenetimleriEkle, kalibrasyonSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
+  belgeDurumlari, defterKur, defterSatirlari, faaliyetSatirlari, gorulemeyenler, kalibrasyonSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
 } from './kurallar.ts';
+import { ORNEK_PROFIL_ADI, eskiDenetimleriOku } from '../belge-denetimleri/kurallar.ts';
 
 const BUGUN = '2030-01-15';
 const ACIK = { ayrinti: true, sayfa: true };
@@ -84,57 +85,37 @@ describe('denetim eksikleri: denetim defteri', () => {
     profile: { firma: '' }, audits: [], kys: { procs: [{ id: 's1', name: 'Örnek Üretim' }, { id: 's2', name: 'Örnek Satın Alma' }] }, ic: { plan: { rows: [] }, runs: [] }, ...ek,
   });
 
-  test('plan: geçen ay geciken, bu ay yaklaşan, gelecek ay yok; o ay yapılan ve sürmekte olan sayılmaz', () => {
-    const d = defteriOku(kayit({ p: profil({ ic: {
-      plan: { rows: [{ pid: 's1', months: ['2029-12', '2030-01', '2030-02'] }, { pid: 's2', months: ['2029-11'] }, { pid: 'silinen', months: ['2029-10'] }] },
-      runs: [{ pid: 's1', done: true, date: '2029-12-20' }],
-    } }) }), BUGUN);
-    assert.ok(d);
-    assert.deepEqual(ozet(defterSatirlari(d, BUGUN)), [
-      ['ic-denetim-geciken', 'eksik', 'Örnek Satın Alma 11.2029'], ['ic-denetim-bu-ay', 'yaklasan', 'Örnek Üretim 01.2030'],
-    ]);
-  });
+  const eskiden = (veri: Parameters<typeof eskiDenetimleriOku>[0]) => defterKur(eskiDenetimleriOku(veri) ?? [], [], [], BUGUN);
 
-  const icOzet = (aylar: string[], runs: Record<string, unknown>[] = []) => {
-    const d = defteriOku(kayit({ p: profil({ ic: { plan: { rows: [{ pid: 's1', months: aylar }] }, runs } }) }), BUGUN);
-    return d && ozet(defterSatirlari(d, BUGUN));
-  };
-  test('plan bu yıla bakar: geçen yılın planı tamam olsa da bu yıl boşsa "tamam" denmez', () => {
-    const yapilan = [{ pid: 's1', done: true, date: '2029-03-10' }];
-    assert.deepEqual(icOzet(['2029-03'], yapilan), [['ic-denetim-plansiz', 'gorulemiyor', '']]);
-    assert.deepEqual(icOzet(['2031-03']), [['ic-denetim-plansiz', 'gorulemiyor', '']]);
-    assert.deepEqual(icOzet(['2029-03', '2030-05'], yapilan), [['ic-denetim-suresinde', 'tamam', '']]);
-    assert.deepEqual(icOzet(['2029-03']), [['ic-denetim-geciken', 'eksik', 'Örnek Üretim 03.2029'], ['ic-denetim-plansiz', 'gorulemiyor', '']]);
-  });
-
-  test('bitirilmemiş iç denetim "tamam" dedirtmez: 30 güne kadar sürüyor, sonra eksik; plansız ve silinmiş süreçteki de görünür', () => {
-    const acik = (pid: string, date: string) => ({ pid, pname: 'Eski ad', done: false, date });
-    assert.deepEqual(icOzet(['2029-12', '2030-05'], [acik('s1', '2029-12-16')]), [['ic-denetim-suren', 'yaklasan', 'Örnek Üretim 16.12.2029 tarihinde başladı']]);
-    assert.deepEqual(icOzet(['2029-12', '2030-05'], [acik('s1', '2029-12-15')]), [['ic-denetim-acik-kalan', 'eksik', 'Örnek Üretim 15.12.2029 tarihinde başladı']]);
-    assert.deepEqual(icOzet(['2030-05'], [acik('silinen', '2029-05-02'), acik('s2', '2029-04-01')]), [
-      ['ic-denetim-acik-kalan', 'eksik', 'Örnek Satın Alma 01.04.2029 tarihinde başladı; Eski ad 02.05.2029 tarihinde başladı'],
-    ]);
-  });
-
-  test('programda yürütülen denetim eski kaydın yanında sayılır: geçmiş ayın planı eksik, süren görünür, biten yalnız planı kanıtlar', () => {
-    const eski = defteriOku(kayit({}), BUGUN);
-    assert.ok(eski);
+  test('iç denetim: geçmiş ayın planı eksik, süren görünür, 30 günü aşan eksik, biten yalnız planı kanıtlar; geçen yılın planı bu yılı göstermez', () => {
     const d = (id: number, planTarihi: string, durum: 'planli' | 'suruyor' | 'bitti', baslamaGunu: string | null = null) => ({ no: `DNT-2030-00${String(id)}`, bolum: 'Örnek Bölüm', planTarihi, durum, baslamaGunu });
-    const satirlar = (l: ReturnType<typeof d>[]) => ozet(defterSatirlari(icDenetimleriEkle(eski, l, BUGUN), BUGUN));
+    const satirlar = (l: ReturnType<typeof d>[]) => ozet(defterSatirlari(defterKur([], [], l, BUGUN), BUGUN));
     assert.deepEqual(satirlar([]), [['ic-denetim-plansiz', 'gorulemiyor', '']]);
     assert.deepEqual(satirlar([d(1, '2030-01-05', 'bitti', '2030-01-05'), d(2, '2030-02-01', 'planli')]), [['ic-denetim-suresinde', 'tamam', '']]);
     assert.deepEqual(satirlar([d(1, '2029-12-20', 'planli'), d(2, '2030-01-20', 'planli'), d(3, '2030-01-10', 'suruyor', '2030-01-12')]), [
       ['ic-denetim-geciken', 'eksik', 'DNT-2030-001 Örnek Bölüm 12.2029'], ['ic-denetim-bu-ay', 'yaklasan', 'DNT-2030-002 Örnek Bölüm 01.2030'],
       ['ic-denetim-suren', 'yaklasan', 'DNT-2030-003 Örnek Bölüm 12.01.2030 tarihinde başladı'],
     ]);
+    assert.deepEqual(satirlar([d(1, '2029-12-01', 'suruyor', '2029-12-16')]).map((x) => x[0]), ['ic-denetim-suren', 'ic-denetim-plansiz']);
+    assert.deepEqual(satirlar([d(1, '2029-12-01', 'suruyor', '2029-12-15')]).map((x) => x[0]), ['ic-denetim-acik-kalan', 'ic-denetim-plansiz']);
+    assert.deepEqual(satirlar([d(1, '2029-12-01', 'bitti', '2029-12-01')]), [['ic-denetim-plansiz', 'gorulemiyor', '']]);
+  });
+
+  test('yeni belge denetimi: günü geçen teslim işaretlenene dek eksiktir; yapılan ve iptal girmez; eskiyle tarih sırasına girer', () => {
+    const b = (tur: string, tarih: string, ek: object = {}) => ({ belge: 'eydep' as const, tur, sonGun: false, baslangic: tarih, bitis: tarih, durum: 'planli' as const, ...ek });
+    const d = defterKur(eskiDenetimleriOku(kayit({ p: profil({ audits: [denetim({ id: 'e1', prog: 'eydep', date: '2030-03-01' })] }) })) ?? [], [
+      b('Örnek teslim', '2029-06-01', { sonGun: true }), b('Yapılan teslim', '2029-06-02', { sonGun: true, durum: 'yapildi' }), b('Örnek değerlendirme', '2030-02-10'), b('İptal', '2030-01-20', { durum: 'iptal' }),
+    ], [], BUGUN);
+    assert.deepEqual(ozet(defterSatirlari(d, BUGUN)), [['son-gun-teslimsiz', 'eksik', 'EYDEP Örnek teslim 01.06.2029, 228 gün geçti'], ['ic-denetim-plansiz', 'gorulemiyor', '']]);
+    assert.equal(belgeDurumlari(d, BUGUN).find((x) => x.belge === 'eydep')?.denetim?.tur, 'Örnek değerlendirme');
   });
 
   test('takvim: günü geçen plan sonuçsuz sayılır; bitiş günü bugün olan geçmemiştir; son günler ayrı; iptal ve biten girmez', () => {
-    const d = defteriOku(kayit({ p: profil({ audits: [
+    const d = eskiden(kayit({ p: profil({ audits: [
       denetim({ date: '2030-01-10', end: '2030-01-14' }), denetim({ prog: 'iso9001', type: 'Aşama 1', date: '2030-01-14', end: '2030-01-15' }),
       denetim({ kind: 'deadline', prog: 'eydep', type: 'Örnek teslim', date: '2030-01-20' }), denetim({ kind: 'deadline', type: 'Örnek yanıt', date: '2030-01-01' }), denetim({ kind: 'deadline', type: 'Eski yanıt', date: '2029-12-15' }),
       denetim({ status: 'cancel', date: '2029-01-01' }), denetim({ status: 'done', date: '2029-01-01' }),
-    ] }) }), BUGUN);
+    ] }) }));
     assert.ok(d);
     const l = defterSatirlari(d, BUGUN);
     assert.deepEqual(ozet(l), [
@@ -146,17 +127,17 @@ describe('denetim eksikleri: denetim defteri', () => {
   });
 
   test('sıradaki belge denetimi en yakın dış denetimdir; iç denetim ve örnek profil sayılmaz', () => {
-    const d = defteriOku(kayit({
+    const d = eskiden(kayit({
       p: profil({ audits: [denetim({ date: '2030-03-01' }), denetim({ date: '2030-02-01' }), denetim({ type: 'İç denetim / ön denetim', date: '2030-01-20' })] }),
       demo: profil({ profile: { firma: ORNEK_PROFIL_ADI }, audits: [denetim({ date: '2030-01-16' }), denetim({ date: '2029-01-01' })] }),
-    }), BUGUN);
+    }));
     assert.deepEqual(belgeDurumlari(d, BUGUN)[1], { belge: 'as9100', denetim: { tarih: '2030-02-01', tur: '1. gözetim', kalanGun: 17 } });
     assert.equal(d && defterSatirlari(d, BUGUN).some((s) => s.durum === 'eksik'), false);
   });
 
   test('K2: bozuk kayıt null (çağıran "okunamadı" der); kayıt hiç yoksa plan görülemiyor', () => {
-    for (const deger of ['{bozuk', '[]', '{}', 'null']) assert.equal(defteriOku({ deger }, BUGUN), null, deger);
-    const bos = defteriOku(null, BUGUN);
+    for (const deger of ['{bozuk', '[]', '{}', 'null']) assert.equal(eskiDenetimleriOku({ deger }), null, deger);
+    const bos = eskiden(null);
     assert.deepEqual(bos && ozet(defterSatirlari(bos, BUGUN)), [['ic-denetim-plansiz', 'gorulemiyor', '']]);
     const s = okunamadiSatiri('faaliyet');
     assert.deepEqual([s.durum, s.kayitlar.length], ['okunamadi', 0]);

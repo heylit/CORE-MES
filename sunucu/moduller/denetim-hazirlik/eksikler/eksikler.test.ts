@@ -96,10 +96,12 @@ describe('GET /denetim-hazirlik/eksikler (gerçek PostgreSQL)', () => {
        VALUES ($1, 'yerel', 'kalite-denetim-v4', jsonb_build_object('deger', $2::text), nextval('denetim_hazirlik_surum'), $3, $3)
        ON CONFLICT (yol) DO UPDATE SET veri = EXCLUDED.veri`, [ORTAK_KAYIT_YOLU, deger, yoneticiId]);
     await yaz('{bozuk');
-    assert.equal(bul(await satirlar(kaliteci), 'defter-okunamadi')?.durum, 'okunamadi');
-    await yaz(JSON.stringify({ data: { p: { audits: [{ prog: 'iso9001', kind: 'audit', type: '1. gözetim', date: '2099-05-01', end: '', status: 'plan' }] } } }));
+    const bozukken = await satirlar(kaliteci);
+    assert.equal(bul(bozukken, 'eski-okunamadi')?.durum, 'okunamadi');
+    assert.ok(bul(bozukken, 'ic-denetim-plansiz'), 'yeni kayıtlar eski kayıt bozukken de okunur');
+    await yaz(JSON.stringify({ data: { p: { audits: [{ id: 'e1', prog: 'iso9001', kind: 'audit', type: '1. gözetim', date: '2099-05-01', end: '', status: 'plan' }] } } }));
     const c = (await oku(kaliteci)).json() as EksiklerCevabi;
-    assert.equal(bul(c.satirlar, 'defter-okunamadi'), undefined);
+    assert.equal(bul(c.satirlar, 'eski-okunamadi'), undefined);
     assert.equal(c.belgeler.find((b) => b.belge === 'iso9001')?.denetim?.tarih, '2099-05-01');
   });
 

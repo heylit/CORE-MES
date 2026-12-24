@@ -5,12 +5,12 @@ import { EKSIK_DURUMLARI } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import type { EksiklerCevabi, EksikSatiri } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { aletlerVeKayitlari } from '../../kalibrasyon/disari.ts';
+import { aktarilmayanlar, belgeDenetimiKayitlari } from '../belge-denetimleri/servis.ts';
 import { icDenetimOzetleri } from '../ic-denetimler/servis.ts';
-import { ORTAK_KAYIT_YOLU } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { eksikKaynagi } from './kaynaklar.ts';
 import {
-  belgeDurumlari, defteriOku, icDenetimleriEkle, defterSatirlari, faaliyetSatirlari, gorulemeyenler, kalibrasyonSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
+  belgeDurumlari, defterKur, defterSatirlari, faaliyetSatirlari, gorulemeyenler, kalibrasyonSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
 } from './kurallar.ts';
 import type { DenetimDefteri, KaynakAdi, TedarikciGirdisi } from './kurallar.ts';
 
@@ -40,9 +40,9 @@ export async function eksikler(db: Db, kullanici: Kullanici, gunluk: Gunluk, bug
   await kaynak('uygunsuzluk', async () => uygunsuzlukSatirlari(await eksikKaynagi('ncrler')(db), (await eksikKaynagi('tarihsizler')(db)).ncrler, bugun, kalite));
   await kaynak('tedarikci', async () => tedarikciSatirlari(await tedarikciler(db), bugun, { ayrinti: islemVar('kalite-merkezi.tedarikci-gor'), sayfa: kaliteSayfasi }));
   await kaynak('defter', async () => {
-    const eski = defteriOku((await sorgular.belgeGetir(db, ORTAK_KAYIT_YOLU))?.veri ?? null, bugun);
-    defter = eski === null ? null : icDenetimleriEkle(eski, await icDenetimOzetleri(db), bugun);
-    return defter === null ? null : defterSatirlari(defter, bugun);
+    const eskiler = await aktarilmayanlar(db);
+    defter = defterKur(eskiler ?? [], await belgeDenetimiKayitlari(db), await icDenetimOzetleri(db), bugun);
+    return [...defterSatirlari(defter, bugun), ...(eskiler === null ? [okunamadiSatiri('eski')] : [])];
   });
   satirlar.push(...gorulemeyenler());
   const sira = (s: EksikSatiri): number => EKSIK_DURUMLARI.indexOf(s.durum);

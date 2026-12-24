@@ -14,6 +14,7 @@ import {
   yonetimGerekirMi, ORTAK_KAYIT_YOLU, takvimDenetimleri,
 } from './kurallar.ts';
 import type { Veri } from './kurallar.ts';
+import { belgeDenetimiTakvimi, aktarilmayanlar } from './belge-denetimleri/servis.ts';
 import { icDenetimTakvimi } from './ic-denetimler/servis.ts';
 import * as sorgular from './sorgular.ts';
 import type { KilitliBelge } from './sorgular.ts';
@@ -69,6 +70,11 @@ async function anmaDenetle(db: Db, kullanici: Kullanici, eski: Veri | null, yeni
   }
 }
 
+// Eski denetim kaydı (4881 D2c) okunur, yazılmaz. Yazan üç uç da buradan geçer; kişiye özel ekran durumu (`data/users/...`) açıktır.
+function eskiKayitDenetle(yol: string): void {
+  if (yol === ORTAK_KAYIT_YOLU) throw yetkiYok('Eski denetim kaydı artık salt okunur; yeni kayıtlar İç denetim ve Belge denetimleri bölümlerine girilir.');
+}
+
 export async function sorgu(
   db: Db, kullanici: Kullanici, k: { koleksiyon: string; filtreler?: Filtre[] | undefined; sira?: Sira | undefined; sinir?: number | undefined },
 ): Promise<SorguCevabi> {
@@ -89,6 +95,7 @@ export async function belgeOku(db: Db, kullanici: Kullanici, yol: string): Promi
 
 export async function belgeYaz(db: Db, kullanici: Kullanici, g: YazGovdesi): Promise<BelgeCevabi> {
   belgeDenetle(kullanici, g.yol);
+  eskiKayitDenetle(g.yol);
   const mevcut = await sorgular.belgeKilitle(db, g.yol);
   sahiplikDenetle(kullanici, g.yol, mevcut);
   if (g.beklenenSurum !== undefined && (mevcut?.surum ?? null) !== g.beklenenSurum) {
@@ -108,6 +115,7 @@ export async function belgeYaz(db: Db, kullanici: Kullanici, g: YazGovdesi): Pro
 
 export async function belgeSil(db: Db, kullanici: Kullanici, yol: string): Promise<{ silindi: boolean; damga: number }> {
   belgeDenetle(kullanici, yol);
+  eskiKayitDenetle(yol);
   const mevcut = await sorgular.belgeKilitle(db, yol);
   sahiplikDenetle(kullanici, yol, mevcut);
   yonetimDenetle(kullanici, yol, mevcut?.veri ?? null, null);
@@ -118,6 +126,7 @@ export async function belgeSil(db: Db, kullanici: Kullanici, yol: string): Promi
 // Belge yoksa boş gövdeyle açılır; kilit verisi verildiyse belgeye birleşir.
 export async function kilitle(db: Db, kullanici: Kullanici, g: { yol: string; sahip: string; sureMs: number; veri?: Veri | undefined }): Promise<KilitCevabi> {
   belgeDenetle(kullanici, g.yol);
+  eskiKayitDenetle(g.yol);
   const mevcut = await sorgular.belgeKilitle(db, g.yol);
   sahiplikDenetle(kullanici, g.yol, mevcut);
   const simdi = await sorgular.simdiMs(db);
@@ -149,8 +158,9 @@ export async function ben(db: Db, kullanici: Kullanici): Promise<BenCevabi> {
   const kurulumGerekli = KURULUM_ISARETI !== null && (await sorgular.varOlanYollar(db, [KURULUM_ISARETI])).length === 0;
   return {
     kisi: { id: kullanici.id, ad: kullanici.ad },
-    yazabilir: kullanici.islemler.includes(ISLEM_YAZ),
-    yonetici: kullanici.islemler.includes(ISLEM_YONET),
+    yazabilir: false,
+    yonetici: false,
+    denetimYazabilir: kullanici.islemler.includes(ISLEM_YAZ),
     kurulumGerekli,
   };
 }
@@ -199,8 +209,10 @@ export async function ekOku(db: Db, kullanici: Kullanici, id: string): Promise<E
 // Takvim (891): yetkiyi çağıran modül denetler (denetim-hazirlik.oku). Ortak kayıt okunur; kişiye özel alan okunmaz.
 export async function takvimKayitlari(db: Db, baslangic: string, bitis: string, bugun = tesisGunu(new Date())): Promise<TakvimKaydi[]> {
   const belge = await sorgular.belgeGetir(db, ORTAK_KAYIT_YOLU);
-  const eski: TakvimKaydi[] = takvimDenetimleri(belge?.veri ?? null, baslangic, bitis, bugun).map((d) => ({
+  // Yeni yere kopyalanan tarih yalnız oradan okunur.
+  const kalan = new Set((await aktarilmayanlar(db) ?? []).map((d) => d.kimlik));
+  const eski: TakvimKaydi[] = takvimDenetimleri(belge?.veri ?? null, baslangic, bitis, bugun).filter((d) => kalan.has(d.kimlik)).map((d) => ({
     kaynak: 'denetim', kimlik: d.kimlik, tarih: d.tarih, no: null, baslik: d.baslik, ilgili: d.profil, durum: d.durum, bitti: d.bitti,
   }));
-  return [...eski, ...await icDenetimTakvimi(db, baslangic, bitis)].sort((a, b) => (a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : 0));
+  return [...eski, ...await belgeDenetimiTakvimi(db, baslangic, bitis, bugun), ...await icDenetimTakvimi(db, baslangic, bitis)].sort((a, b) => (a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : 0));
 }
