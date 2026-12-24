@@ -327,7 +327,7 @@ export const pfmeaYayinCevabi = pfmeaYayinOzeti.extend({
   // bicim: donmuş içeriğin biçim sürümü; sözleşme değişince eski revizyonlar sunucuda çevrilerek okunur.
   icerik: z.object({
     bicim: z.literal(1), pfmea: pfmeaIcerigi, balonlar: z.array(pfmeaBalonu), operasyonlar: z.array(z.object({ opNo: z.number().int(), ad: z.string() })),
-    bosOperasyonlar: z.array(bosOperasyonGerekcesi.extend({ ad: z.string() })),
+    bosOperasyonlar: z.array(bosOperasyonGerekcesi.extend({ ad: z.string(), operasyonId: z.number().int() })),
   }),
 });
 export const pfmeaYazmaCevabi = z.object({ surum: z.number().int() });
