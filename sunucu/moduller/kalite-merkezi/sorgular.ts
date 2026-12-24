@@ -166,6 +166,15 @@ export function ilkParcaSonKararlari(db: Db, uretimEmriIdler: readonly number[])
   );
 }
 
+// 4877: emrin adım başına son karar anı; adımsız eski kararda adım boştur.
+export function ilkParcaSonKararZamanlari(db: Db, uretimEmriIdler: readonly number[]): Promise<{ uretimEmriId: number; isEmriId: number | null; zaman: string }[]> {
+  return db.sorgu(
+    `SELECT uretim_emri_id AS "uretimEmriId", is_emri_id AS "isEmriId", to_json(max(zaman)) #>> '{}' AS zaman
+     FROM kalite_merkezi_ilk_parca_karari WHERE uretim_emri_id = ANY($1::int[]) GROUP BY uretim_emri_id, is_emri_id`,
+    [[...uretimEmriIdler]],
+  );
+}
+
 export function kayitGovdeleri(db: Db, koleksiyon: string, kimlikler: readonly string[]): Promise<{ kimlik: string; govde: Record<string, unknown> }[]> {
   return db.sorgu(
     'SELECT kimlik, govde FROM kalite_merkezi_belge WHERE koleksiyon = $1 AND govde IS NOT NULL AND kimlik = ANY($2::text[])',
@@ -385,6 +394,10 @@ const NUMUNE_SECIMI = `SELECT n.id::int AS id, n.uretim_emri_id AS "uretimEmriId
 
 export function numune(db: Db, id: number): Promise<NumuneSatiri | null> {
   return db.tek(`${NUMUNE_SECIMI} WHERE n.id = $1`, [id]);
+}
+
+export function numuneler(db: Db, idler: readonly number[]): Promise<NumuneSatiri[]> {
+  return db.sorgu(`${NUMUNE_SECIMI} WHERE n.id = ANY($1::bigint[]) ORDER BY n.istendi, n.id`, [idler]);
 }
 
 // Kararsız numuneler eskiden yeniye; emir verilirse yalnız o emrin (kararlılar dahil) son numuneleri, yeniden eskiye.

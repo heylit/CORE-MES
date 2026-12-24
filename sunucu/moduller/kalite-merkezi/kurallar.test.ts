@@ -251,7 +251,7 @@ describe('Kalite Merkezi kuralları', () => {
       })], []);
       assert.equal(satir?.kimlik, 'kal-3');
       assert.deepEqual(satir?.govde, {
-        kod: 'OC-3', ad: 'Dış çap', tip: 'Mikrometre', lokasyon: 'CNC-2', aralik: '0-25 mm', sonKal: '2026-03-01',
+        aletId: 3, kod: 'OC-3', ad: 'Dış çap', tip: 'Mikrometre', lokasyon: 'CNC-2', aralik: '0-25 mm', sonKal: '2026-03-01',
         periyot: 365 / 30, periyotGun: 365, sertifika: 'S-2', kullanimDisi: false, kalibrasyondan: true,
         kalibrasyonDurumu: 'gecerli', kalibrasyonVadesi: '2027-03-01', kalibrasyonKalanGun: 129,
         gecmis: [

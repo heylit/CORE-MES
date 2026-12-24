@@ -54,6 +54,8 @@ import { hataliAramaSonuclari, ncrAramaSonucu } from './kurallar.ts';
 import { IZ_KOLEKSIYONU, icerikReddi, izGovdesi, izRolu, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, parcaDenetlenirMi } from './kurallar.ts';
 import { PERIYODIK_BEKLIYOR, PERIYODIK_SONRA, RET_GEREKCESI, gerekceGerekliMi, ilkParcaOlculeriBirlesik } from './ilk-parca-olcusu/kurallar.ts';
 import { adimKapilari, emrinSonOlcumu, ilkParcaOlculeri, olcusuzOnayKipi, onayaIzin } from './ilk-parca-olcusu/servis.ts';
+import { ilkParcaNumuneleriniKapat, ilkParcaNumuneleriniKilitle } from './olcum-isleri/servis.ts';
+import { IS_BITTI, OLCUMLER_DEGISTI, goruntuEskiMi } from './olcum-isleri/kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import { eskiTipDurumlar } from './tedarikci-degerlendirmesi/servis.ts';
 
@@ -471,21 +473,29 @@ export async function dosyaSil(db: Db, kimlik: string, denetimEki: DenetimEki): 
 // 744 a: karar adımındır; isEmriId verilince yalnız o adımın karar bekleyeni kapanır ve karar o adıma yazılır. Verilmezse (iş emirsiz
 // emir) emrin bütün bekleyeni kapanır, karar hiçbir adıma sayılmaz. Başka emrin iş emri reddedilir.
 export async function ilkParcaKarari(
-  db: Db, kisiId: number, uretimEmriId: number, karar: KaliteKarari, isEmriId: number | null = null, gerekce: string | null = null,
+  db: Db, kisiId: number, uretimEmriId: number, karar: KaliteKarari, isEmriId: number | null = null, gerekce: string | null = null, gorulenOlcumId?: number | null,
 ): Promise<KmIlkParcaCevabi> {
-  if (isEmriId !== null && (await isEmriOzeti(db, isEmriId))?.uretimEmriId !== uretimEmriId) throw dogrulama(ILETILER.ilkParcaAdimi, 'isEmriId');
+  const adim = isEmriId === null ? null : await isEmriOzeti(db, isEmriId);
+  if (isEmriId !== null && adim?.uretimEmriId !== uretimEmriId) throw dogrulama(ILETILER.ilkParcaAdimi, 'isEmriId');
   if (karar === 'ret' && gerekce === null) throw dogrulama(RET_GEREKCESI, 'gerekce');
+  // Numune, emirden önce kilitlenir: numuneye ölçü yazan işlem de önce numuneyi, sonra emri kilitler.
+  const numuneler = await ilkParcaNumuneleriniKilitle(db, uretimEmriId, adim?.opNo ?? null);
   // 4901: ölçü ve kapılar emir kilidinden sonra okunur. Bekleyen yoksa (karar az önce verildi) ölçü sorulmaz ve dönem başlamaz.
   const bekleyen = await kararBekleyenAdimlariKilitle(db, uretimEmriId, isEmriId);
   if (bekleyen.length === 0) {
+    // Bekleyen parçayı listede görüp karar veren kişiden önce başkası bitirdi; ikinci karar yazılmaz.
+    if (gorulenOlcumId !== undefined) throw cakisma(IS_BITTI);
     const { adet } = await kararliSayimiSonuclandir(db, kisiId, uretimEmriId, karar, isEmriId);
     await sorgular.ilkParcaKarariYaz(db, { uretimEmriId, karar, adet, kisiId, isEmriId, gerekce, olcu: null });
+    await ilkParcaNumuneleriniKapat(db, { numuneler, karar, gerekce, kisiId });
     return { adet };
   }
   const kapilar = await adimKapilari(db, bekleyen.map((a) => ({ uretimEmriId, isEmriId: a.isEmriId })));
   if (kapilar.some((k) => k.periyodikRet && !k.ilkParca)) throw cakisma(PERIYODIK_BEKLIYOR);
   const malzemeNo = (await uretimEmriOzeti(db, uretimEmriId))?.malzemeNo ?? null;
   const olcu = ilkParcaOlculeriBirlesik(await ilkParcaOlculeri(db, bekleyen.map((a) => ({ uretimEmriId, isEmriId: a.isEmriId, opNo: a.opNo, malzemeNo }))));
+  // Ret de geri alınamaz: iki karar da yalnız görülen ölçülerle yazılır.
+  if (goruntuEskiMi(gorulenOlcumId, olcu.sonOlcumId)) throw cakisma(OLCUMLER_DEGISTI);
   if (karar === 'onay') await onayaIzin(db, olcu, gerekce);
   // Periyodik ret, parçaların iyi olmadığını söyler: ilk parça onayı onu geçersiz kılmaz, sayımı periyodik karar kapatır.
   const bekler = karar === 'onay' && kapilar.some((k) => k.periyodikRet);
@@ -494,6 +504,8 @@ export async function ilkParcaKarari(
     uretimEmriId, karar, adet, kisiId, isEmriId, gerekce,
     olcu: { durum: olcu.durum, eksik: olcu.beklenen - olcu.girilen, sinirDisi: olcu.sinirDisi, sonOlcumId: await emrinSonOlcumu(db, uretimEmriId) },
   });
+  // Sınır dışı ölçüyle verilen onay numunede sapmadır; numune kararının kuralı da böyledir.
+  await ilkParcaNumuneleriniKapat(db, { numuneler, karar: karar === 'onay' && olcu.sinirDisi > 0 ? 'sapma' : karar, gerekce, kisiId });
   return bekler ? { adet, uyari: PERIYODIK_SONRA } : { adet };
 }
 
@@ -1001,9 +1013,9 @@ export async function dofAc(
 // numunenin emrine kaynak bağıyla bağlanır, emir kapanışının NCR maddesi onu bekler. Karar tektir (ikinci karar 409), NCR de numune başına
 // tektir. Yetkiyi çağıran korur.
 export async function numuneKarariVer(
-  db: Db, kullanici: Kullanici, numuneId: number, karar: KmNumuneKarari, not: string | null,
+  db: Db, kullanici: Kullanici, numuneId: number, karar: KmNumuneKarari, not: string | null, gorulenOlcumId?: number | null,
 ): Promise<{ numune: KmNumune; ncr: { kimlik: string; no: string } | null }> {
-  const numune = await numuneKarari(db, kullanici.id, numuneId, karar, not);
+  const numune = await numuneKarari(db, kullanici.id, numuneId, karar, not, gorulenOlcumId);
   if (karar !== 'ret') return { numune, ncr: null };
   const kimlik = numuneNcrKimligi(numune.id);
   await sorgular.yazmaKilidi(db);

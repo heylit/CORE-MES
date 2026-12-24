@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -11,8 +12,9 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { adimKararSayaclari, adimliEmirAyrintisi, emirBaslat, emirBitir, emirNolari, emirSayim, kararSayaclari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { adimKararSayaclari, adimliEmirAyrintisi, emirBaslat, emirBitir, emirIptalEt, emirNolari, emirSayim, kararSayaclari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { adimIlkParcaKararlari, ilkParcaKarari, ilkParcaKararlari } from './disari.ts';
+import { olcumIsleri } from './olcum-isleri/servis.ts';
 import { ilkParcaBekleyenListesi } from './servis.ts';
 import { numuneIste, olcumYaz } from './studyo.ts';
 
@@ -50,7 +52,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     return k!;
   }
 
-  async function baslamisEmir(ikinciAdim = false, urun = { no: urunNo, revizyonId }): Promise<number> {
+  async function baslamisEmir(ikinciAdim = false, urun = { no: urunNo, revizyonId }, basla = true): Promise<number> {
     sayac += 1;
     const im = await o().sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`KMF${sayac}`, 'Deneme Merkezi']);
     const ist = await o().sahip.tek<{ id: number }>(
@@ -65,7 +67,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
         terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
       })),
     }));
-    await o().vt.tx((db) => emirBaslat(db, operator, uretimEmriId));
+    if (basla) await o().vt.tx((db) => emirBaslat(db, operator, uretimEmriId));
     return uretimEmriId;
   }
 
@@ -328,14 +330,16 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     const emir = await baslamisEmir(false, urun);
     await kararBekleyen(emir, 4);
     const onayla = (gerekce: string | null = null) => o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'onay', null, gerekce));
-    assert.deepEqual(await listedekiOlcu(emir), { durum: 'eksik', beklenen: 3, girilen: 0, sinirDisi: 0, gerekceGerekli: true, olcen: null });
+    assert.deepEqual(await listedekiOlcu(emir), { durum: 'eksik', beklenen: 3, girilen: 0, sinirDisi: 0, gerekceGerekli: true, olcen: null, sonOlcumId: null });
     await assert.rejects(onayla(), /0\/3 ölçü girildi: onay için gerekçe yazın/);
     await olc(emir, 10, [{ balonId: cap, deger: '10.30' }, { balonId: boy, deger: '5.0' }]);
     await assert.rejects(onayla(), /2\/3 ölçü girildi, 1 ölçü sınır dışı/);
     assert.deepEqual(await sayaclar(emir), { kararBekliyor: 4, red: 0 }, 'reddedilen onay sayımı değiştirmez');
     assert.equal(await sonKarar(emir), null, 'reddedilen onay deftere yazılmaz');
     await olc(emir, 10, [{ balonId: cap, deger: '10.01' }, { balonId: dis, nitel: 'gecer' }]);
-    assert.deepEqual(await listedekiOlcu(emir), { durum: 'tam', beklenen: 3, girilen: 3, sinirDisi: 0, gerekceGerekli: false, olcen: 'Deneme Yönetici' });
+    const { sonOlcumId, ...tamOlcu } = (await listedekiOlcu(emir))!;
+    assert.ok(sonOlcumId! > 0);
+    assert.deepEqual(tamOlcu, { durum: 'tam', beklenen: 3, girilen: 3, sinirDisi: 0, gerekceGerekli: false, olcen: 'Deneme Yönetici' });
     assert.deepEqual(await onayla(), { adet: 4 });
     assert.deepEqual(await sonKarar(emir), { karar: 'onay', adet: 4, gerekce: null, durum: 'tam', eksik: 0, sinirDisi: 0 });
 
@@ -431,5 +435,218 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     await olcen;
     assert.match(String(await karar), /1 ölçü sınır dışı/, 'karar, ölçümü yazan işlemi bekleyip sonucunu görür');
     assert.deepEqual(await sayaclar(yarisan), { kararBekliyor: 2, red: 0 });
+  });
+
+  // 4877: bekleyen ölçüm Kalite işleri listesindedir; karar ekranda görülen ölçüye verilir.
+  const isEmri = async (emir: number, opNo: number): Promise<number> => (await o().vt.tx((db) => adimliEmirAyrintisi(db, emir)))!.isEmirleri.find((i) => i.opNo === opNo)!.id;
+  const girisYap = async (kullaniciAdi: string): Promise<string> => {
+    const r = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: 'dogru-parola-1' } });
+    assert.equal(r.statusCode, 200, r.body);
+    return String(r.headers['set-cookie']).split(';')[0] ?? '';
+  };
+  const istekler = (cerez: string) => ({
+    oku: (url: string) => app.inject({ method: 'GET', url: `/api/kalite-merkezi${url}`, headers: { cookie: cerez } }),
+    yaz: (url: string, govde: object) => app.inject({ method: 'POST', url: `/api/kalite-merkezi${url}`, payload: govde, headers: { cookie: cerez, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } }),
+  });
+
+  test('KM-OI1 ölçüm isteği anında listede; iptal ve kapanmış numune düşer; ayrıntı ölçü ve ölçeni verir', async () => {
+    await kisi('kaliteci4877', 'kalite');
+    const { oku, yaz } = istekler(await girisYap('kaliteci4877'));
+    const urun = await planliUrun();
+    const emir = await baslamisEmir(false, urun);
+    const [b1, b2, b3] = urun.balonlar;
+    const iste = await yaz('/studyo/numuneler/iste', { uretimEmriId: emir, opNo: 10, balonlar: [b1, b2, b3], neden: 'Her 20 parça', parcaSayisi: 40 });
+    assert.equal(iste.statusCode, 200, iste.body);
+    const numuneId = iste.json().numune.id as number;
+    const satir = async () => (await oku('/olcum-isleri')).json().isler.find((i: { numuneId: number }) => i.numuneId === numuneId);
+    const ilk = await satir();
+    assert.deepEqual([ilk.uretimEmriId, ilk.opNo, ilk.neden, ilk.parcaSayisi, ilk.ilkParca, ilk.beklenen, ilk.girilen, ilk.emirBitti], [emir, 10, 'Her 20 parça', 40, false, 3, 0, false]);
+
+    const olcum = await yaz('/studyo/olcumler/yaz', { uretimEmriId: emir, numuneId, olcumler: [{ balonId: b1, deger: '10.01' }, { balonId: b2, deger: '5.2' }] });
+    assert.equal(olcum.statusCode, 200, olcum.body);
+    const ayrinti = (await oku(`/olcum-isleri/${String(numuneId)}`)).json();
+    assert.deepEqual([ayrinti.is.girilen, ayrinti.is.sinirDisi], [2, 1]);
+    assert.deepEqual(ayrinti.olculer.map((x: { no: number; alt: string | null; son: { deger: string; uygun: boolean; kisi: string; kaynak: string } | null }) => [x.no, x.son && Number(x.son.deger), x.son?.uygun ?? null, x.son?.kisi ?? null]),
+      [[1, 10.01, true, 'Deneme kaliteci4877'], [2, 5.2, false, 'Deneme kaliteci4877'], [3, null, null, null]]);
+
+    const eskiGoruntu = ayrinti.sonOlcumId as number;
+    await yaz('/studyo/olcumler/yaz', { uretimEmriId: emir, numuneId, olcumler: [{ balonId: b2, deger: '5.05' }, { balonId: b3, nitel: 'gecer' }] });
+    const eski = await yaz(`/studyo/numuneler/${String(numuneId)}/karar`, { karar: 'ret', not: GEREKCE, sonOlcumId: eskiGoruntu });
+    assert.equal(eski.statusCode, 409, eski.body);
+    assert.match(eski.json().mesaj, /Ölçüler siz açtıktan sonra değişti/);
+    const guncel = (await oku(`/olcum-isleri/${String(numuneId)}`)).json().sonOlcumId as number;
+    assert.equal((await yaz(`/studyo/numuneler/${String(numuneId)}/karar`, { karar: 'onay', sonOlcumId: guncel })).statusCode, 200);
+    assert.equal(await satir(), undefined);
+    const biten = await oku(`/olcum-isleri/${String(numuneId)}`);
+    assert.deepEqual([biten.statusCode, biten.json().mesaj], [404, 'Bu iş bitti: kararı verilmiş ya da emri kapanmış.']);
+  });
+
+  test('KM-OI2 ilk parça: eski görüntüyle onay ve ret 409; karar numuneyi kapatır; ikinci kişi "Bu iş bitti" görür ve ikinci karar yazılmaz', async () => {
+    const { oku, yaz } = istekler(await girisYap('kaliteci4877'));
+    const urun = await planliUrun();
+    const emir = await baslamisEmir(true, urun);
+    await kararBekleyen(emir, 3);
+    const [b1, b2, b3] = urun.balonlar;
+    await olc(emir, 10, [{ balonId: b1, deger: '10' }, { balonId: b2, deger: '5' }, { balonId: b3, nitel: 'gecer' }]);
+    const op20 = (await yaz('/studyo/numuneler/iste', { uretimEmriId: emir, opNo: 20, balonlar: [b1], neden: 'İlk parça' })).json().numune.id as number;
+    const isEmriId = await isEmri(emir, 10);
+    const yol = `/ilk-parca/${String(emir)}/olculer?isEmriId=${String(isEmriId)}`;
+    const acilan = (await oku(yol)).json();
+    assert.equal(acilan.opNo, 10);
+    assert.ok(acilan.numuneId > 0);
+    assert.deepEqual(acilan.olculer.map((x: { no: number; son: { uygun: boolean } | null }) => [x.no, x.son?.uygun]), [[1, true], [2, true], [3, true]]);
+    const numuneler = async () => (await oku('/olcum-isleri')).json().isler.filter((i: { uretimEmriId: number }) => i.uretimEmriId === emir).map((i: { numuneId: number }) => i.numuneId);
+    assert.deepEqual(await numuneler(), [acilan.numuneId, op20]);
+
+    await yaz('/studyo/olcumler/yaz', { uretimEmriId: emir, numuneId: acilan.numuneId, olcumler: [{ balonId: b1, deger: '11' }] });
+    const eskiRet = await yaz(`/ilk-parca/${String(emir)}/karar`, { karar: 'ret', isEmriId, gerekce: GEREKCE, sonOlcumId: acilan.sonOlcumId });
+    assert.equal(eskiRet.statusCode, 409, eskiRet.body);
+    assert.deepEqual(await sayaclar(emir), { kararBekliyor: 3, red: 0 }, 'reddedilen ret sayımı değiştirmez');
+    const eski = await yaz(`/ilk-parca/${String(emir)}/karar`, { karar: 'onay', isEmriId, gerekce: GEREKCE, sonOlcumId: acilan.sonOlcumId });
+    assert.equal(eski.statusCode, 409, eski.body);
+    assert.equal((await sayaclar(emir))?.kararBekliyor, 3, 'eski görüntüyle parça serbest kalmaz');
+
+    const guncel = (await oku(yol)).json().sonOlcumId as number;
+    const govde = { karar: 'onay', isEmriId, gerekce: GEREKCE, sonOlcumId: guncel };
+    const onay = await yaz(`/ilk-parca/${String(emir)}/karar`, govde);
+    assert.deepEqual([onay.statusCode, onay.json()], [200, { adet: 3 }]);
+    assert.deepEqual(await numuneler(), [op20], 'karar yalnız kendi adımının numunesini kapatır');
+    const ikinci = await yaz(`/ilk-parca/${String(emir)}/karar`, govde);
+    assert.equal(ikinci.statusCode, 409, ikinci.body);
+    assert.match(ikinci.json().mesaj, /Bu iş bitti/);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM kalite_merkezi_ilk_parca_karari WHERE uretim_emri_id = $1', [emir]))!.n, 1);
+  });
+
+  test('KM-OI3 ölçüler ve kararlar onay yetkisi ister; iptal emrin ölçümü listeden düşer; başka emrin adımı 404', async () => {
+    const operatorun = istekler(await girisYap('operator'));
+    const { oku, yaz } = istekler(await girisYap('kaliteci4877'));
+    const urun = await planliUrun();
+    const emir = await baslamisEmir(false, urun, false);
+    const baska = await baslamisEmir(false, urun);
+    const isEmriId = await isEmri(emir, 10);
+    const numuneId = (await yaz('/studyo/numuneler/iste', { uretimEmriId: emir, opNo: 10, balonlar: [urun.balonlar[0]], neden: 'Vardiya başı' })).json().numune.id as number;
+    assert.equal((await operatorun.oku(`/ilk-parca/${String(emir)}/olculer?isEmriId=${String(isEmriId)}`)).statusCode, 403);
+    assert.equal((await operatorun.yaz(`/studyo/numuneler/${String(numuneId)}/karar`, { karar: 'onay' })).statusCode, 403);
+    assert.equal((await oku(`/ilk-parca/${String(baska)}/olculer?isEmriId=${String(isEmriId)}`)).statusCode, 404);
+    const var_ = async () => (await oku('/olcum-isleri')).json().isler.some((i: { numuneId: number }) => i.numuneId === numuneId);
+    assert.equal(await var_(), true);
+    const yon = (await o().vt.tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    await o().vt.tx((db) => emirIptalEt(db, yon, emir));
+    assert.equal(await var_(), false);
+    assert.equal((await oku(`/olcum-isleri/${String(numuneId)}`)).statusCode, 404);
+  });
+
+  test('KM-OI4 karar aynı adımın periyodik numunesini kapatmaz; ret ilk parça numunesini gerekçesiyle kapatır; sınır dışı ölçüyle gerekçeli onayda numune sapmadır', async () => {
+    const { oku, yaz } = istekler(await girisYap('kaliteci4877'));
+    const kararlari = (emir: number) => o().vt.sorgu<{ neden: string; karar: string | null; not: string | null }>(
+      `SELECT n.neden, k.karar, k."not" FROM kalite_merkezi_numune n LEFT JOIN kalite_merkezi_numune_karari k ON k.numune_id = n.id WHERE n.uretim_emri_id = $1 ORDER BY n.id`, [emir]);
+    for (const [karar, deger, beklenen] of [['ret', '10', 'ret'], ['onay', '10', 'onay'], ['onay', '11', 'sapma']] as const) {
+      const urun = await planliUrun();
+      const emir = await baslamisEmir(false, urun);
+      await kararBekleyen(emir, 2);
+      const [b1, b2, b3] = urun.balonlar;
+      await olc(emir, 10, [{ balonId: b1, deger }, { balonId: b2, deger: '5' }, { balonId: b3, nitel: 'gecer' }]);
+      const periyodik = (await yaz('/studyo/numuneler/iste', { uretimEmriId: emir, opNo: 10, balonlar: [b1], neden: 'Her 20 parça' })).json().numune.id as number;
+      const isEmriId = await isEmri(emir, 10);
+      const sonOlcumId = (await oku(`/ilk-parca/${String(emir)}/olculer?isEmriId=${String(isEmriId)}`)).json().sonOlcumId as number;
+      const r = await yaz(`/ilk-parca/${String(emir)}/karar`, { karar, isEmriId, gerekce: GEREKCE, sonOlcumId });
+      assert.equal(r.statusCode, 200, r.body);
+      assert.deepEqual((await kararlari(emir)).map((x) => [x.neden, x.karar]), [['İlk parça', beklenen], ['Her 20 parça', null]]);
+      assert.ok((await oku('/olcum-isleri')).json().isler.some((x: { numuneId: number }) => x.numuneId === periyodik));
+    }
+  });
+
+  test('KM-OI5 aynı anda iki onay: biri yazılır, öteki 409; aynı anda girilen ölçü ya karardan önce sayılır ya da numunesi kapandığı için yazılmaz', async () => {
+    const { oku, yaz } = istekler(await girisYap('kaliteci4877'));
+    for (let i = 0; i < 4; i += 1) {
+      const urun = await planliUrun();
+      const emir = await baslamisEmir(false, urun);
+      await kararBekleyen(emir, 2);
+      const [b1, b2, b3] = urun.balonlar;
+      await olc(emir, 10, [{ balonId: b1, deger: '10' }, { balonId: b2, deger: '5' }, { balonId: b3, nitel: 'gecer' }]);
+      const isEmriId = await isEmri(emir, 10);
+      const a = (await oku(`/ilk-parca/${String(emir)}/olculer?isEmriId=${String(isEmriId)}`)).json();
+      const onayla = () => yaz(`/ilk-parca/${String(emir)}/karar`, { karar: 'onay', isEmriId, sonOlcumId: a.sonOlcumId });
+      if (i < 2) {
+        const l = await Promise.all([onayla(), onayla()]);
+        assert.deepEqual(l.map((x) => x.statusCode).sort(), [200, 409], l.map((x) => x.body).join());
+      } else {
+        const olcu = () => yaz('/studyo/olcumler/yaz', { uretimEmriId: emir, numuneId: a.numuneId, olcumler: [{ balonId: b1, deger: '11' }] });
+        const l = i === 2 ? await Promise.all([olcu(), onayla()]) : (await Promise.all([onayla(), olcu()])).reverse();
+        assert.equal(l.filter((x) => x.statusCode === 200).length, 1, l.map((x) => x.body).join());
+      }
+    }
+  });
+
+  test('KM-OI6 listenin sorgu sayısı numune sayısıyla artmaz; yalnız okuyan listeyi görür, ilk parça ölçülerini ve kararı alamaz', async () => {
+    const say = async (): Promise<[number, number]> => {
+      let n = 0;
+      const sayan = new Proxy(o().vt as Db, { get: (h, ad, alici) => {
+        const d = Reflect.get(h, ad, alici) as unknown;
+        return typeof d !== 'function' ? d : (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+      } });
+      const { isler } = await olcumIsleri(sayan);
+      return [n, isler.length];
+    };
+    const urun = await planliUrun();
+    const ilk = await baslamisEmir(false, urun);
+    await o().vt.tx((db) => numuneIste(db, yoneticiId, { uretimEmriId: ilk, opNo: 10, balonlar: [urun.balonlar[0]], neden: 'İlk parça' }));
+    const once = await say();
+    for (let i = 0; i < 6; i += 1) {
+      const u = await planliUrun();
+      const emir = await baslamisEmir(false, u);
+      for (let j = 0; j < 8; j += 1) await o().vt.tx((db) => numuneIste(db, yoneticiId, { uretimEmriId: emir, opNo: 10, balonlar: [u.balonlar[0]], neden: j === 0 ? 'İlk parça' : 'Her 20 parça' }));
+    }
+    const sonra = await say();
+    assert.deepEqual([sonra[0], sonra[1]], [once[0], once[1] + 48]);
+
+    const rol = (await o().sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('km_yalniz_okur', 'ORN okur') RETURNING id"))!.id;
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'kalite-merkezi.oku')", [rol]);
+    await kisi('okur4877', 'km_yalniz_okur');
+    const okur = istekler(await girisYap('okur4877'));
+    assert.equal((await okur.oku('/olcum-isleri')).statusCode, 200);
+    assert.equal((await okur.oku(`/ilk-parca/${String(ilk)}/olculer?isEmriId=${String(await isEmri(ilk, 10))}`)).statusCode, 403);
+    assert.equal((await okur.yaz(`/ilk-parca/${String(ilk)}/karar`, { karar: 'onay' })).statusCode, 403);
+  });
+
+  test('KM-OI7 aynı istek kimliğiyle yinelenen karar tek kayıttır; bekleyeni olmayan karar da numuneyi kapatır; bitmiş emrin işi "emir bitti" der', async () => {
+    const cerez = await girisYap('kaliteci4877');
+    const { oku, yaz } = istekler(cerez);
+    const urun = await planliUrun();
+    const emir = await baslamisEmir(false, urun);
+    await kararBekleyen(emir, 2);
+    const [b1, b2, b3] = urun.balonlar;
+    await olc(emir, 10, [{ balonId: b1, deger: '10' }, { balonId: b2, deger: '5' }, { balonId: b3, nitel: 'gecer' }]);
+    const isEmriId = await isEmri(emir, 10);
+    const { sonOlcumId, numuneId } = (await oku(`/ilk-parca/${String(emir)}/olculer?isEmriId=${String(isEmriId)}`)).json();
+    const kimlik = randomUUID();
+    const karar = () => app.inject({ method: 'POST', url: `/api/kalite-merkezi/ilk-parca/${String(emir)}/karar`, headers: { cookie: cerez, [ISTEK_KIMLIGI_BASLIGI]: kimlik }, payload: { karar: 'onay', isEmriId, sonOlcumId } });
+    const [ilk, yineleme] = [await karar(), await karar()];
+    assert.deepEqual([ilk.statusCode, yineleme.statusCode, yineleme.json()], [200, 200, ilk.json()]);
+    assert.equal((await o().vt.sorgu('SELECT 1 FROM kalite_merkezi_ilk_parca_karari WHERE uretim_emri_id = $1', [emir])).length, 1);
+    assert.equal((await o().vt.sorgu('SELECT 1 FROM kalite_merkezi_numune_karari WHERE numune_id = $1', [numuneId])).length, 1);
+
+    // Eski ekranın kararı: bekleyen parça kalmamış olsa da numune açık kalıp emrin kapanışını tutmaz.
+    const { id } = await o().vt.tx((db) => numuneIste(db, yoneticiId, { uretimEmriId: emir, opNo: 10, balonlar: [b1], neden: 'İlk parça' }));
+    assert.equal((await yaz(`/ilk-parca/${String(emir)}/karar`, { karar: 'onay', isEmriId, gerekce: GEREKCE })).statusCode, 200);
+    assert.equal((await oku(`/olcum-isleri/${String(id)}`)).statusCode, 404);
+
+    const biten = await o().vt.tx((db) => numuneIste(db, yoneticiId, { uretimEmriId: emir, opNo: 10, balonlar: [b1], neden: 'Her 20 parça' }));
+    await o().vt.tx((db) => emirBitir(db, operator, emir));
+    assert.equal((await oku(`/olcum-isleri/${String(biten.id)}`)).json().is.emirBitti, true);
+  });
+
+  test('KM-OI8 ilk parça numunesini terminalin açık isteği belirler, neden yazısı değil; kapanmış istek sayılmaz', async () => {
+    const { oku } = istekler(await girisYap('kaliteci4877'));
+    const urun = await planliUrun();
+    const emir = await baslamisEmir(false, urun);
+    const bekle = [];
+    for (const [neden, ilkParca, status, beklenen] of [['Vardiya başı', true, 'waiting', true], ['İlk parça', false, 'measuring', false], ['Her 20 parça', true, 'done', false]] as const) {
+      const { id } = await o().vt.tx((db) => numuneIste(db, yoneticiId, { uretimEmriId: emir, opNo: 10, balonlar: [urun.balonlar[0]], neden }));
+      await o().sahip.sorgu("INSERT INTO arkon_belge (depo, kimlik, govde, surum, degistiren_id) VALUES ('requests', $1, $2, 1, $3)", [`orn-istek-${String(id)}`, JSON.stringify({ kmNumune: id, ilkParca, status }), yoneticiId]);
+      bekle.push([id, beklenen]);
+    }
+    const { isler } = (await oku('/olcum-isleri')).json() as { isler: { numuneId: number; uretimEmriId: number; ilkParca: boolean }[] };
+    assert.deepEqual(isler.filter((i) => i.uretimEmriId === emir).map((i) => [i.numuneId, i.ilkParca]).sort(), bekle.sort());
   });
 });

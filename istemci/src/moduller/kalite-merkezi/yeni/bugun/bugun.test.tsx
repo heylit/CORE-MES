@@ -20,6 +20,8 @@ const veriKur = (ek: Partial<KmVerisi> = {}): KmVerisi => ({
   ayarlar: {}, kisi: 'Deneme Kişi', ...ek,
 });
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
+const AC = 'UE-0007 Op 20 ilk parça ölçülerini aç';
+const PANEL = 'İlk parça · UE-0007 · Op 20';
 const BEKLEYEN: KmIlkParcaBekleyenCevabi = { emirler: [{ uretimEmriId: 7, isEmriId: 70, opNo: 20, emirNo: 'UE-0007', parcaNo: 'DNM-01', parcaAd: 'Deneme mili', adet: 20, kararBekleyenAdet: 1 }] };
 
 // Ortak sahte sunucunun üstüne ilk parça uçları: bekleyen liste ve karar (geçen adet döner).
@@ -36,6 +38,7 @@ function ac(k: TestKullanicisi, kayitlar: TestKayitlari = {}, bekleyen: KmIlkPar
   s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace(/^\/api/, '');
     if (yol === '/kalite-merkezi/ilk-parca/bekleyenler') return json(200, bekleyen);
+    if (yol === '/kalite-merkezi/ilk-parca/7/olculer?isEmriId=70') return json(200, { malzemeNo: 5, opNo: 20, numuneId: null, olculer: [], sonOlcumId: null });
     if (yol === '/kalite-merkezi/hatali/bekleyenler') return json(200, hatali);
     if (yol === '/kalite-merkezi/ilk-parca/7/karar') {
       s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
@@ -96,6 +99,8 @@ describe('Bugün görev listesi', () => {
     const veri = veriKur({
       dev: [{ _id: 'd1', kod: 'CH-1', ad: 'Kumpas', sonKal: ayEkle(bugun(), -24), periyot: 12 }, { _id: 'd2', kod: 'CH-2', ad: 'Mikrometre', kullanimDisi: true }],
     });
+    // 4877: alet kaydı bilinen cihaz doğrudan kendi kalibrasyon formunu açar.
+    expect(bugunGorevleri({ ...veri, dev: [{ ...veri.dev[0]!, aletId: 12 }] }, false)[0]).toMatchObject({ eylem: { tur: 'yol', yol: '/kalibrasyon?alet=12&form=kalibrasyon' } });
     const g = bugunGorevleri(veri, false);
     expect(g).toHaveLength(1);
     expect(g[0]).toMatchObject({ oncelik: 1, eylemMetni: 'Kalibrasyon kaydet', eylem: { tur: 'yol', yol: KALIBRASYON_YOLU } });
@@ -181,22 +186,21 @@ describe('İlk parça kararı', () => {
     expect(new Headers((karar?.[1] as RequestInit | undefined)?.headers).get('istek-kimligi')).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it('ret, gerekçeyle ve onay penceresinden sonra gönderilir; Vazgeç ve boş gerekçe göndermez', async () => {
+  it('ret panelde gerekçeyle gönderilir; kapatmak ve boş gerekçe göndermez', async () => {
     const s = ac(YONETICI, {}, BEKLEYEN);
     const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
     await within(bolum).findAllByText('UE-0007 · Op 20');
-    fireEvent.click(within(bolum).getByRole('button', { name: 'Reddet' }));
-    expect(screen.getByRole('dialog', { name: 'İlk parça reddi' }).textContent).toContain('UE-0007 emrinin Op 20 adımında karar bekleyen 1 adedi');
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'İlk parça reddi' })).getByRole('button', { name: 'Vazgeç' }));
-    expect(s.yazmalar).toEqual([]);
-    fireEvent.click(within(bolum).getByRole('button', { name: 'Reddet' }));
-    const pencere = within(screen.getByRole('dialog', { name: 'İlk parça reddi' }));
+    expect(within(bolum).queryByRole('button', { name: 'Reddet' })).toBeNull();
+    const panel = () => { fireEvent.click(within(bolum).getByRole('button', { name: AC })); return within(screen.getByRole('dialog', { name: PANEL })); };
+    fireEvent.click(panel().getByRole('button', { name: 'Kapat' }));
+    const pencere = panel();
+    expect(await pencere.findByText(/Ret, bekleyen 1 adedi red olarak ayırır; geri alınamaz/)).toBeTruthy();
     fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
     expect(await screen.findByText('Gerekçe yazın.')).toBeTruthy();
     expect(s.yazmalar).toEqual([]);
     fireEvent.change(pencere.getByRole('textbox', { name: /Gerekçe/ }), { target: { value: ' Çap büyük ' } });
     fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
-    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'ret', isEmriId: 70, gerekce: 'Çap büyük' } }); });
+    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'ret', isEmriId: 70, gerekce: 'Çap büyük', sonOlcumId: null } }); });
   });
 
   const olculu = (olcu: Partial<NonNullable<KmIlkParcaBekleyenCevabi['emirler'][number]['olcu']>>, ek: Partial<KmIlkParcaBekleyenCevabi['emirler'][number]> = {}): KmIlkParcaBekleyenCevabi => ({
@@ -214,9 +218,10 @@ describe('İlk parça kararı', () => {
     const bekleyen = olculu({ durum: 'eksik', girilen: 3, gerekceGerekli: true });
     const s = ac(MUHENDIS, {}, bekleyen, { kayitlar: [] }, () => json(409, { kod: 'CAKISMA', mesaj: 'Ölçü değişti.' }));
     expect(await screen.findByText('3/5 ölçü')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
-    const pencere = within(await screen.findByRole('dialog', { name: 'İlk parça onayı' }));
-    expect(pencere.getByText(/Onayla 6 parça sağlam olur; ölçüler yalnız ilk parçanındır\. İlk parça: 3\/5 ölçü\. Ölçen: Örnek Kaliteci\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: AC }));
+    const pencere = within(await screen.findByRole('dialog', { name: PANEL }));
+    expect(await pencere.findByText(/Onayla 6 parça sağlam olur; ölçüler yalnız ilk parçanındır\. İlk parça: 3\/5 ölçü\. Ölçen: Örnek Kaliteci\./)).toBeTruthy();
     fireEvent.click(pencere.getByRole('button', { name: 'Gerekçeyle onayla' }));
     expect(await screen.findByText('Gerekçe yazın.')).toBeTruthy();
     expect(s.yazmalar).toEqual([]);
@@ -224,8 +229,8 @@ describe('İlk parça kararı', () => {
     const yazi = pencere.getByRole('textbox', { name: /Gerekçe/ }) as HTMLTextAreaElement;
     fireEvent.change(yazi, { target: { value: 'Müşteri onayı var' } });
     fireEvent.click(pencere.getByRole('button', { name: 'Gerekçeyle onayla' }));
-    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'onay', isEmriId: 70, gerekce: 'Müşteri onayı var' } }); });
-    expect(await pencere.findByText(/5\/5 ölçü, 1 sınır dışı/)).toBeTruthy();
+    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'onay', isEmriId: 70, gerekce: 'Müşteri onayı var', sonOlcumId: null } }); });
+    expect((await pencere.findAllByText(/5\/5 ölçü, 1 sınır dışı/)).length).toBeGreaterThan(0);
     expect(yazi.value).toBe('Müşteri onayı var');
   });
 

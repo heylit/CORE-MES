@@ -673,6 +673,14 @@ export function kmAcikIstekler(db: Db, sinir: number): Promise<{ kimlik: string;
   return db.sorgu(KM_ACIK_ISTEKLER_SQL, [sinir]);
 }
 
+// Açık isteklerin Kalite Merkezi numuneleri; koşul KM_ACIK_ISTEKLER_SQL ile aynı dizini kullanır.
+export const ACIK_NUMUNE_ISTEKLERI_SQL = `SELECT (govde->>'kmNumune')::int AS "numuneId", coalesce(govde->>'ilkParca', '') = 'true' AS "ilkParca" FROM arkon_belge
+  WHERE depo = 'requests' AND govde->>'status' IN ('waiting', 'measuring') AND (govde ? 'kmNumune' OR govde->>'ilkParca' = 'true')
+    AND govde->>'kmNumune' ~ '^[0-9]{1,9}$'`;
+export function acikNumuneIstekleri(db: Db): Promise<{ numuneId: number; ilkParca: boolean }[]> {
+  return db.sorgu(ACIK_NUMUNE_ISTEKLERI_SQL);
+}
+
 // Adımın ve bölündüyse parçalarının paketlerinden, Kalite Merkezi numunesi istenmiş olanlar.
 export async function numuneliAdimPaketleri(db: Db, isEmriPaketleri: readonly string[]): Promise<{ adimPaketi: string; paketId: string }[]> {
   return db.sorgu(
