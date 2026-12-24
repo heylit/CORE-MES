@@ -2463,7 +2463,7 @@ export function kmKarariniAynala(istek: unknown, g: KmAynaGirdisi): Record<strin
 // 798, 796 a: tezgah ölçümü (sonuç belgesi `meas`) Kalite Merkezi'nin ölçüm kaydına da yazılır. Yalnız değişen ölçü gider; plan maddesi
 // balona bağlı olmalı (`kmBalon`). Mastar maddesi (`gauge`) geçer/geçmez, öteki sayı gider; sayı olmayan değer bağsız sayılır. Aynı
 // parça sayımındaki ölçüler bir yazımdır.
-export interface KmOlcumGrubu { parcaSayisi: number | null; olcumler: ({ balonId: number; deger: string } | { balonId: number; nitel: 'gecer' | 'gecmez' })[] }
+export interface KmOlcumGrubu { parcaSayisi: number | null; olcumler: ({ aletId?: number } & ({ balonId: number; deger: string } | { balonId: number; nitel: 'gecer' | 'gecmez' }))[] }
 export function kmOlcumGruplari(paket: unknown, olculer: unknown, onceki: unknown): { gruplar: KmOlcumGrubu[]; bagsiz: number } {
   const plan = kayitMi(paket) && Array.isArray(paket['plan']) ? paket['plan'].filter(kayitMi) : [];
   if (!plan.some((b) => pozitifTamSayi(b['kmBalon'])) || !kayitMi(olculer)) return { gruplar: [], bagsiz: 0 };
@@ -2481,7 +2481,8 @@ export function kmOlcumGruplari(paket: unknown, olculer: unknown, onceki: unknow
     if (satir === null) { if (v !== undefined && v !== null && v !== '') bagsiz++; continue; }
     const cnt = typeof m['cnt'] === 'number' && Number.isSafeInteger(m['cnt']) && m['cnt'] >= 0 ? m['cnt'] : null;
     const grup = gruplar.get(cnt) ?? { parcaSayisi: cnt, olcumler: [] };
-    grup.olcumler.push(satir);
+    const aletId = olcumAletKimligi(m['gid']);
+    grup.olcumler.push(aletId === null ? satir : { ...satir, aletId });
     gruplar.set(cnt, grup);
   }
   return { gruplar: [...gruplar.values()], bagsiz };

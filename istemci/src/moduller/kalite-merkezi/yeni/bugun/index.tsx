@@ -16,6 +16,7 @@ import { FasonKarari } from '../giris/FasonKarari.tsx';
 import { GkkFormu } from '../giris/GkkFormu.tsx';
 import { KaynaktaMuayene } from '../giris/KaynaktaMuayene.tsx';
 import { miktarMetni } from '../giris/ortak.ts';
+import { ALET_ETKILERI_ANAHTARI, AletEtkisiPaneli, aletMetni, etkiAraligi, etkiOzeti, useAletEtkileri } from './AletEtkisi.tsx';
 import { FormOnayi } from './FormOnayi.tsx';
 import { GIRIS_ANAHTARI } from './GirisKarari.tsx';
 import { ILK_PARCA_ANAHTARI, ilkParcaAnahtari, useIlkParcaKarari, type IlkParcaEmri } from './IlkParcaKarari.tsx';
@@ -28,7 +29,7 @@ import './bugun.css';
 const YOKLAMA_MS = 15_000;
 // Sıradaki işe geçmeden liste yenilenir ki başkasının bitirdiği iş açılmasın; cevap gelmezse eldeki listeyle geçilir.
 const YENILEME_EN_COK_MS = 4000;
-const IS_KAYNAKLARI = [ILK_PARCA_ANAHTARI, OLCUM_ISLERI_ANAHTARI, HATALI_ANAHTARI, GIRIS_ANAHTARI] as const;
+const IS_KAYNAKLARI = [ILK_PARCA_ANAHTARI, OLCUM_ISLERI_ANAHTARI, HATALI_ANAHTARI, GIRIS_ANAHTARI, ALET_ETKILERI_ANAHTARI] as const;
 
 // Bölüm sayacı uygulamanın "Bugün" rozetidir: acil (öncelik 0-1) iş sayısı.
 export const BugunSayaci: KmSayaci = (veri) => {
@@ -108,6 +109,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   const ozet = bugunOzeti(veri);
   const ilk = useIlkParcaKarari(yetki.onayla, yetki.yaz, (e) => { ac(ilkAnahtari(e)); });
   const olcumler = useOlcumIsleri();
+  const aletler = useAletEtkileri();
   const hatali = useQuery({
     queryKey: HATALI_ANAHTARI, queryFn: () => api.get<KmHataliBekleyenCevabi>('/kalite-merkezi/hatali/bekleyenler'),
     refetchInterval: YOKLAMA_MS, enabled: yetki.onayla,
@@ -190,12 +192,19 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { ac(`kaynakta:${String(m.muayeneIsEmriId)}`); }}>Muayene</Dugme></span>,
       panel: (a) => <KaynaktaMuayene satir={m} {...a} />,
     })),
+    ...(aletler.data?.etkiler ?? []).map((e): BugunSatiri => ({
+      anahtar: `alet:${String(e.kayitId)}`, oncelik: 1, kategori: 'kalibrasyon', altTur: 'Uygunsuz alet', baslik: aletMetni(e),
+      uyari: <Rozet ton="hata">{etkiOzeti(e)}</Rozet>, ayrinti: `Ölçüm aralığı: ${etkiAraligi(e)}`,
+      kayit: e.aletNo, parca: null, lot: null, miktar: null, kisi: null, tarih: trd(e.tarih), gun: gunFarki(e.tarih), gunEtiketi: `${String(gunFarki(e.tarih))} gün bekliyor`,
+      islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { ac(`alet:${String(e.kayitId)}`); }}>Aç</Dugme></span>,
+      panel: (a) => <AletEtkisiPaneli etki={e} kapatabilir={yetki.onayla} {...a} />,
+    })),
     ...gorevler.map((g, i): BugunSatiri => ({
       anahtar: `g:${g.grup}:${String(i)}`, oncelik: g.oncelik, kategori: g.kategori, altTur: g.altTur ?? null, baslik: g.baslik, ayrinti: bos(g.alt),
       kayit: bos(g.kayit), parca: bos(g.parca), lot: bos(g.lot), miktar: bos(g.miktar), kisi: bos(g.kisi), tarih: g.tarih ? trd(g.tarih) : null,
       gun: g.gun ?? null, gunEtiketi: g.gunEtiketi ?? null, islem: gorevIslemi(g),
     })),
-  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, olcumler.data, hatali.data, giris.data, gorevler]);
+  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, olcumler.data, hatali.data, giris.data, aletler.data, gorevler]);
 
   // 4644 (kullanıcı 21.12, 4591 karar B'nin ayrı tablolarının yerine): bütün işler tek tabloda; kategori çipleri süzer, sıra öncelik.
   const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (s: BugunSatiri) => s.islem }], []);

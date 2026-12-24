@@ -13,9 +13,9 @@ import {
 } from './kurallar.ts';
 import {
   aktifTurleriGetir, aletEkle, aletGuncelle, aletSil, aletSurumunuArtir, aletVarMi, aletiKilitle, aletinTuru, aletleriGetir, bugunuGetir,
-  iptalEdilenUygunsuzVarMi, iptalEkle, kayitBul, kayitEkle, kayitSayisi, kayitSiralari, kullanimDisiMi, kullanimDurumuYaz, sonKayitlarHepsi, sonKayitlariGetir, turBul, turEkle, turGuncelle, turleriGetir,
+  iptalEdilenUygunsuzVarMi, iptalEkle, kaydinAletiniKilitle, kayitBul, kayitEkle, kayitSayisi, kayitSiralari, kullanimDisiMi, kullanimDurumuYaz, sonKayitlarHepsi, sonKayitlariGetir, turBul, turEkle, turGuncelle, turleriGetir, uygunsuzKayitlariGetir,
 } from './sorgular.ts';
-import type { AletAlanlari, AletSatiri } from './sorgular.ts';
+import type { AletAlanlari, AletSatiri, UygunsuzKayit } from './sorgular.ts';
 
 const ALET_YOK = 'Ölçü aleti bulunamadı.';
 const GELECEK_TARIH = 'Kalibrasyon tarihi bugünden sonra olamaz.';
@@ -225,6 +225,9 @@ export async function olcumAletiGecerliMi(db: Db, id: number): Promise<boolean> 
   const [satir] = await aletleriGetir(db, { id });
   return satir !== undefined && olcumdeKullanilabilirMi(aleteCevir(satir).durum);
 }
+
+export const uygunsuzKayitlar = (db: Db, kayitId: number | null = null): Promise<UygunsuzKayit[]> => uygunsuzKayitlariGetir(db, kayitId);
+export const uygunsuzKaydiKilitle = (db: Db, kayitId: number): Promise<void> => kaydinAletiniKilitle(db, kayitId);
 
 export interface AletKimligi { id: number; no: string; turId: number; tur: string; vade: string | null; durum: Alet['durum'] }
 

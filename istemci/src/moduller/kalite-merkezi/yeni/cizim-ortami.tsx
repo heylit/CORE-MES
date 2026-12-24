@@ -86,11 +86,13 @@ export function cihazOnbellegi(ac: () => Promise<IDBDatabase | null> = vtAc, sin
 // Ölçü aletleri Kalibrasyon'un listesidir (yalnız okuma). Tarih tesis gününün öğlesine yerleşir (Arkon'un aynı dönüşümü, vade gün
 // hassasiyetindedir). Kimlik Hazırlık'takiyle aynı önekle kurulur ki alet seçimi iki ekranda aynı aleti göstersin.
 const OGLE = 'T12:00';
+const ALET_ONEKI = 'tmi-alet-';
+export const aletKimligi = (id: string): number => Number(id.slice(ALET_ONEKI.length));
 export function kalibrasyonAletleri(c: AletListesi | undefined): OlcumAleti[] {
   return (c?.aletler ?? []).map((a) => {
     const son = a.sonKalibrasyon === null ? NaN : new Date(a.sonKalibrasyon.slice(0, 10) + OGLE).getTime();
     return {
-      id: 'tmi-alet-' + String(a.id), no: a.no, type: a.tur, interval: a.periyotGun,
+      id: ALET_ONEKI + String(a.id), no: a.no, type: a.tur, interval: a.periyotGun,
       status: a.kullanimDisi ? 'out' : 'ok',
       ...(Number.isFinite(son) ? { last: son } : {}),
     };

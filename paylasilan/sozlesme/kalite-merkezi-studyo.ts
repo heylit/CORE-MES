@@ -353,10 +353,13 @@ const olcumGirdisi = z.object({
   balonId: kimlik,
   deger: z.string().trim().regex(/^-?\d{1,9}([.,]\d{1,6})?$/, 'Değer en çok altı ondalıklı bir sayı olmalı.').transform((d) => d.replace(',', '.')).optional(),
   nitel: z.enum(KM_NITEL_SONUCLAR).optional(),
+  // Ölçü aletinin Kalibrasyon kimliği; bilinmiyorsa verilmez.
+  aletId: kimlik.optional(),
 }).refine((o) => (o.deger === undefined) !== (o.nitel === undefined), 'Her ölçüde ya değer ya geçer/geçmez verilir.');
 export const kmOlcumGovdesi = z.object({
   uretimEmriId: kimlik,
   numuneId: kimlik.optional(),
+  isEmriId: kimlik.optional(),
   parcaSayisi: z.number().int().nonnegative().max(2147483647).optional(),
   olcumler: z.array(olcumGirdisi).min(1).max(500),
 });

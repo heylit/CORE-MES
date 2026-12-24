@@ -121,7 +121,7 @@ function IlkParcaPaneli({ emir: e, yazabilir, yenile, kapat, yaziliyor, karar }:
   };
   const yaz = async (g: KmOlcumGovdesi) => {
     const numuneId = await numune();
-    return olcumYaz.mutateAsync({ ...g, ...(numuneId === undefined ? {} : { numuneId }) });
+    return olcumYaz.mutateAsync({ ...g, ...(numuneId === undefined ? {} : { numuneId }), ...(e.isEmriId === null ? {} : { isEmriId: e.isEmriId }) });
   };
   const ozet = ilkParcaOlcuOzeti(e);
   const gerekceli = ilkParcaGerekceIster(e, 'onay');

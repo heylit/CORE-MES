@@ -920,6 +920,8 @@ export const STUDYO_ILETILER = {
   revizyonDegisti: 'Belge merkezinde bu resmin yeni revizyonu yayında; alınan revizyon artık verilemiyor. Yeni revizyonu parçaya alın.',
   emirYok: 'Üretim emri bulunamadı.',
   numuneYok: 'Numune bulunamadı.',
+  isEmriEmirDisi: 'İş emri bu emrin ya da kollarının değil.',
+  aletGecersiz: 'Seçilen ölçü aleti ölçümde kullanılamaz: kalibrasyonu geçersiz ya da kullanım dışı. Başka aletle ölçün.',
   olcumYinelenen: 'Aynı balon bir girişte bir kez ölçülür.',
   balonEmirDisi: 'Balon bu emrin parçasının etkin resminde değil.',
   numuneEmirDisi: 'Numune bu emrin değil.',

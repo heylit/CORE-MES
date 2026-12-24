@@ -363,6 +363,7 @@ test('798, 796 a: tezgah ölçümünün yalnız değişen ve balona bağlı öl�
     gruplar: [{ parcaSayisi: 4, olcumler: [{ balonId: 72, nitel: 'gecmez' }] }], bagsiz: 1,
   });
   assert.deepEqual(kmOlcumGruplari(paket, { 1: { v: 10.0000004, ok: true, cnt: 4 } }, eski).gruplar, [{ parcaSayisi: 4, olcumler: [{ balonId: 71, deger: '10' }] }]);
+  assert.deepEqual(kmOlcumGruplari(paket, { 1: { v: 10.1, ok: true, cnt: 4, gid: 'tmi-alet-9' } }, eski).gruplar.flatMap((g) => g.olcumler).map((x) => x.aletId), [9], 'aletin kimliği ölçümle gider');
   assert.deepEqual(kmOlcumGruplari(paket, { 1: { v: 'abc', ok: true } }, undefined), { gruplar: [], bagsiz: 1 }, 'sayı olmayan değer');
   assert.deepEqual(kmOlcumGruplari({ plan: [{ id: 1 }] }, { 1: { v: 1, ok: true } }, undefined), { gruplar: [], bagsiz: 0 }, 'bağsız plan');
   assert.deepEqual(kmUyarisiniYaz({ meas: {}, kmUyari: 'sahte' }, { kmUyari: 'eski' }, undefined), { meas: {}, kmUyari: 'eski' });

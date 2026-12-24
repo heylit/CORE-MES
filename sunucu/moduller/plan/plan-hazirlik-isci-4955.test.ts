@@ -59,12 +59,19 @@ describe('çözümün girdisi iş parçacığında kurulur (4955)', () => {
 
   test('girdi kurulurken ana iş parçacığı çalışır', async () => {
     const h = cozumHazirligi(istek(ISLER));
-    // Hazırlık bilerek uzatılır; girdi ana iş parçacığında kurulsaydı bu sürede hiçbir sayaç işlemezdi.
-    const uzun: CozumHazirligi = { ...h, kod: `{ const son = Date.now() + 600; while (Date.now() < son); }\n${h.kod}` };
-    let tur = 0;
-    const sayac = setInterval(() => { tur += 1; }, 20);
-    try { assert.ok((await hazirlaVeCoz({ hazirlik: uzun, kip: 'yeni' })).plan); } finally { clearInterval(sayac); }
-    assert.ok(tur >= 10, `hazırlık sürerken sayaç ${String(tur)} kez işledi`);
+    // Hazırlık bilerek uzatılır ve sürdüğü aralığı girdiyle döndürür. Girdi ana iş parçacığında kurulsaydı o aralıkta hiçbir sayaç işlemezdi;
+    // kaç kez işlediği makinenin hızına bağlıdır, bakılmaz.
+    const uzun: CozumHazirligi = { ...h, kod: `const ornBas = Date.now(); while (Date.now() < ornBas + 600); const ornSon = Date.now();
+${h.kod}
+;({ sunucuCozumGirdisi: (...x) => { const g = sunucuCozumGirdisi(...x); g.st.ornAralik = [ornBas, ornSon]; return g; } })` };
+    const anlar: number[] = [];
+    const sayac = setInterval(() => { anlar.push(Date.now()); }, 20);
+    try {
+      const { girdi, plan } = await hazirlaVeCoz({ hazirlik: uzun, kip: 'yeni' });
+      const [bas, son] = girdi!.st['ornAralik'] as [number, number];
+      assert.ok(plan);
+      assert.ok(anlar.some((a) => a > bas && a < son), `hazırlık sürerken (${String(son - bas)} ms) ana iş parçacığı hiç çalışmadı`);
+    } finally { clearInterval(sayac); }
   });
 
   test('çalışma kaydı yoksa girdi de plan da null; dizilecek iş yoksa plan null', async () => {
