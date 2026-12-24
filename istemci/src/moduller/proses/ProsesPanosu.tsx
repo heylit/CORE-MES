@@ -16,6 +16,7 @@ function PfmeaHucresi({ s }: { s: ProsesPanoSatiri }) {
   return (
     <span className="tc-proses-pano-hucre">
       {p.yuksekAcik > 0 && <Rozet ton="hata">{p.yuksekAcik} Yüksek açık</Rozet>}
+      {p.gecikenAksiyon > 0 && <Rozet ton="hata" gorunum="cizgi">{p.gecikenAksiyon} aksiyon gecikti</Rozet>}
       <span>Y {p.yuksek} · O {p.orta} · D {p.dusuk}</span>
       {p.oncelikYok > 0 && <Rozet ton="uyari" gorunum="cizgi">{p.oncelikYok} önceliksiz</Rozet>}
     </span>
@@ -89,6 +90,7 @@ function Pano({ veri }: { veri: ProsesPanoCevabi }) {
     { ad: 'Parça', sayi: veri.satirlar.length, ton: 'bilgi' },
     { ad: 'Açık emirde eksik', sayi: panoSay(veri.satirlar, 'emirde-eksik'), ton: 'uyari' },
     { ad: 'Yüksek AP açık', sayi: panoSay(veri.satirlar, 'yuksek-acik'), ton: 'hata' },
+    { ad: 'Geciken aksiyon', sayi: panoSay(veri.satirlar, 'aksiyon-geciken'), ton: 'hata' },
     { ad: 'NC onaysız ya da yok', sayi: panoSay(veri.satirlar, 'nc-onaysiz'), ton: 'uyari' },
   ] as const;
   return (

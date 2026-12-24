@@ -27,11 +27,12 @@ export interface HizliIsGrubu {
 }
 
 const ANAHTAR_BICIMI = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-export type MenuKaynagi = readonly { gruplar: readonly { maddeler: readonly { yol: string; islem: string; veya?: readonly string[] }[] }[] }[];
+export type MenuKaynagi = readonly { gruplar: readonly { maddeler: readonly { yol: string; islem: string; veya?: readonly string[]; bolumler?: readonly { yol: string }[] }[] }[] }[];
 export type SayfaKaynagi = readonly { yol: string; grup: string }[];
 
+// Sekmenin (bölümün) adresi maddesine düşer: yetkisi maddeninkidir.
 export const maddeyiBul = (menuler: MenuKaynagi, yol: string) =>
-  menuler.flatMap((m) => m.gruplar.flatMap((g) => g.maddeler)).find((md) => md.yol === yol);
+  menuler.flatMap((m) => m.gruplar.flatMap((g) => g.maddeler)).find((md) => md.yol === yol || md.bolumler?.some((b) => b.yol === yol));
 // Yolu kapsayan en uzun sayfa kökü: '/stok/mal-kabul' Stok Merkezi'nindir.
 export const sayfasiniBul = <S extends { yol: string }>(sayfalar: readonly S[], yol: string): S | undefined =>
   sayfalar

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Dugme, Girdi, Pencere, Rozet, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, Pencere, Rozet, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { duzenlemeAcar } from '../yetki.ts';
-import { acikRevizyon, sirali, yururlukteki } from './kurallar.ts';
+import { acikRevizyon, sirali } from './kurallar.ts';
 import { OpCipi, OpSeridi, sablonSeridi } from './OpSeridi.tsx';
 import { renkSinifi, type RotaEkrani } from './ortak.tsx';
 import { benzerUrun, KONUM_ADI, katalogSuresi, onerilenler, sade, type EklemeKonumu, type RotaSablonu } from './sablonSecimi.ts';
@@ -73,23 +73,21 @@ export function SablonSecici({ r, urunId }: { r: RotaEkrani; urunId: string }) {
   const yazabilir = duzenlemeAcar(yetki, acikRevizyon(duzen.revler(urunId)) !== null);
   const sorgu = useRotaSablonlari(yazabilir);
   const [galeri, setGaleri] = useState(false);
-  const [kaynak, setKaynak] = useState<string | null>(null);
-  const [baskaAcik, setBaskaAcik] = useState(false);
   const [bakilan, setBakilan] = useState<number | null>(null);
   const urun = duzen.h.malzeme.get(urunId);
   if (!yazabilir || !urun) return <div className="tc-rr1-noroute">Rota yok.</div>;
   const sablonlar = sorgu.data ?? [];
   const oneri = onerilenler(sablonlar, urun.name);
-  const benzer = benzerUrun(urun, [...duzen.h.malzeme.values()], (id) => duzen.adimlar(id).length);
-  const kopyalanabilir = [...duzen.h.malzeme.values()].filter((m) => m.id !== urunId && duzen.adimlar(m.id).length > 0)
+  const benzer = benzerUrun(urun, [...duzen.h.malzeme.values()], (id) => duzen.kaynakAdimlari(id).length);
+  const kopyalanabilir = [...duzen.h.malzeme.values()].filter((m) => m.id !== urunId && duzen.kaynakAdimlari(m.id).length > 0)
     .sort((a, b) => a.code.localeCompare(b.code, 'tr'));
-  const kaynakId = kaynak !== null && kopyalanabilir.some((m) => m.id === kaynak) ? kaynak : benzer?.urun.id ?? kopyalanabilir[0]?.id ?? '';
+  const kaynakId = benzer?.urun.id ?? kopyalanabilir[0]?.id ?? '';
   const kaynakUrun = duzen.h.malzeme.get(kaynakId) ?? null;
-  const kaynakRev = kaynakUrun ? yururlukteki(duzen.revler(kaynakUrun.id)) : null;
+  const kaynakRev = kaynakUrun ? duzen.kaynakRev(kaynakUrun.id) : null;
   const basla = (s: RotaSablonu) => { void duzen.sablondanBasla(urunId, s).then((ok) => { if (ok) setGaleri(false); }); };
   const aktifSayisi = sablonlar.filter((s) => s.aktif).length;
   const bakilanSablon = oneri.find((x) => x.sablon.id === bakilan)?.sablon ?? null;
-  const urunSeridi = (id: string) => sirali(duzen.adimlar(id)).map((a) => {
+  const urunSeridi = (id: string) => sirali(duzen.kaynakAdimlari(id)).map((a) => {
     const op = duzen.h.op.get(a.opId);
     return { anahtar: a.id, kod: op?.abbr ?? op?.code ?? '?', renk: renkSinifi(a.stationId ?? op?.stationId ?? null) };
   });
@@ -127,14 +125,10 @@ export function SablonSecici({ r, urunId }: { r: RotaEkrani; urunId: string }) {
                 )}
               </span>
               {kaynakUrun && <OpSeridi ogeler={urunSeridi(kaynakUrun.id)} etiket={`${kaynakUrun.code} operasyonları`} />}
-              {kaynakUrun && <small className="tc-rr1-ipucu">{`${kaynakUrun.name} · gösterilen rota, süre ve makineleriyle`}</small>}
-              {baskaAcik && (
-                <Secim etiket="Başka ürün" value={kaynakId} onChange={(e) => { setKaynak(e.target.value); }}
-                  secenekler={kopyalanabilir.map((m) => ({ deger: m.id, baslik: `${m.code} ${m.name}` }))} />
-              )}
+              {kaynakUrun && <small className="tc-rr1-ipucu">{`${kaynakUrun.name} · ${kaynakRev ? 'yürürlükteki' : 'taslak'} rota, süre ve makineleriyle`}</small>}
               <span className="tc-rr1-sb-dugmeler">
-                <Dugme tur="birincil" simge="layers" disabled={kaynakId === ''} onClick={() => { duzen.kopyala(kaynakId, urunId); }}>Kopyala</Dugme>
-                <Dugme tur="ikincil" simge="down" aria-expanded={baskaAcik} onClick={() => { setBaskaAcik(!baskaAcik); }}>Başka ürün</Dugme>
+                <Dugme tur="birincil" simge="layers" disabled={kaynakId === ''} onClick={() => { duzen.kopyala(kaynakId, urunId, sirali(duzen.kaynakAdimlari(kaynakId))); }}>Kopyala</Dugme>
+                <Dugme tur="ikincil" simge="search" onClick={() => { r.urundenAc(urunId); }}>Başka üründen adım al</Dugme>
               </span>
             </div>
           )}

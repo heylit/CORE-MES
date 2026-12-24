@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type {
-  EkiplerCevabi, IptalOnizlemesiCevabi, IstasyonKisileriCevabi, KisiSecenekleriCevabi,
+  EkiplerCevabi, IptalOnizlemesiCevabi, IstasyonAcikIsleriCevabi, IstasyonKisileriCevabi, KisiSecenekleriCevabi,
   IsMerkezleriCevabi, IstasyonSecimiCevabi, IstasyonlarCevabi, KisiIsMerkezleriCevabi, MakineDurumlariCevabi, MakinelerCevabi,
   OperasyonTipleriCevabi, PlanAyarlariCevabi, YetkinliklerCevabi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
@@ -98,6 +98,7 @@ function ortakCevap(kullanici: Kullanici, yol: string, yontem: string): Response
   if (yol === '/kisi-yetkinlikleri') return cevap(YETKINLIKLER);
   if (yol.startsWith('/atama-iptalleri')) return cevap({ satirlar: [] } satisfies IptalOnizlemesiCevabi);
   if (yol.startsWith('/ekipler') && yontem === 'GET') return cevap(EKIPLER);
+  if (yol.startsWith('/istasyonlar/acik-isler')) return cevap({ toplam: 0, isler: [] } satisfies IstasyonAcikIsleriCevabi);
   if (yol.startsWith('/istasyonlar') && yontem === 'GET') return cevap(ISTASYONLAR);
   if (yol.startsWith('/makineler') && yontem === 'GET') return cevap(MAKINELER);
   if (yontem === 'POST') return cevap({});
@@ -827,6 +828,77 @@ describe('toplu işlem, çoklu ekle ve süzgeç (#1296)', () => {
     goster(<Istasyonlar />);
     await screen.findByRole('row', { name: 'T-01' });
     expect(screen.queryByRole('checkbox', { name: 'T-01 seç' })).toBeNull();
+  });
+
+  const ACIK_ISLER = {
+    toplam: 6,
+    isler: [
+      { istasyonId: 10, emirNo: 'ORN-UE-1', opNo: 20, ad: 'Tornalama', suruyor: true },
+      { istasyonId: 10, emirNo: 'ORN-UE-2', opNo: null, ad: null, suruyor: false },
+    ],
+  } satisfies IstasyonAcikIsleriCevabi;
+
+  it('4967: açık işi olan istasyon kapatılırken işler gösterilir; vazgeçince yazılmaz, onaylayınca kapanır', async () => {
+    const cagrilar = sunucuKur(YONETICI, { '/istasyonlar/acik-isler?idler=10': ACIK_ISLER });
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'T-01 düzenle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'T-01 aktif' }));
+    const pencere = await screen.findByRole('dialog', { name: 'T-01 pasife alınsın mı?' });
+    expect(within(pencere).getByText('6 açık iş var.')).toBeTruthy();
+    expect(within(pencere).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['ORN-UE-1OP 20 TornalamaSürüyor', 'ORN-UE-2Tek adım']);
+    expect(within(pencere).getByText('İlk 2 iş gösteriliyor.')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    expect(POSTLAR(cagrilar)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'T-01 aktif' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'T-01 pasife alınsın mı?' })).getByRole('button', { name: 'Pasife al' }));
+    await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
+    expect(POSTLAR(cagrilar)[0]).toMatchObject({ yol: '/istasyonlar/10/guncelle', govde: { aktif: false } });
+  });
+
+  it('4967: açık işler okunamazsa sessizce kapanmaz; toplu kapatmada da sorulur', async () => {
+    const cagrilar = sunucuKur(YONETICI, { '/istasyonlar/acik-isler?idler=10': ACIK_ISLER });
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'T-01 seç' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pasife al' }));
+    expect(await screen.findByRole('dialog', { name: 'T-01 pasife alınsın mı?' })).toBeTruthy();
+    expect(POSTLAR(cagrilar)).toHaveLength(0);
+    cleanup();
+    const asil = sunucuKur(YONETICI);
+    const oku = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((adres: string, secenek: RequestInit = {}) => (adres.includes('/acik-isler')
+      ? Promise.resolve(new Response(JSON.stringify({ kod: 'SUNUCU', mesaj: 'Hata' }), { status: 500 })) : oku(adres, secenek))));
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'T-01 ayrıntı' }));
+    const form = await screen.findByRole('dialog', { name: 'İstasyon düzenle' });
+    fireEvent.click(within(form).getByRole('checkbox', { name: 'Aktif' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText(/Açık işler okunamadı/)).toBeTruthy();
+    expect(POSTLAR(asil)).toHaveLength(0);
+  });
+
+  it('4967: yalnız pasif istasyon seçiliyken "Pasife al" kapalıdır', async () => {
+    const liste = structuredClone(ISTASYONLAR);
+    liste.istasyonlar[0]!.aktif = false;
+    sunucuKur(YONETICI, { '/istasyonlar?pasifler=true': liste });
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Pasifleri göster' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'T-01 seç' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pasife al' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Aktif yap' }).disabled).toBe(false);
+  });
+
+  it('4967: kapatılan istasyon "Pasifleri göster" kapalıyken de Pasif rozetiyle yerinde kalır', async () => {
+    const liste = structuredClone(ISTASYONLAR);
+    const asil = sunucuKur(YONETICI, { '/istasyonlar?pasifler=true': liste });
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'T-01 düzenle' }));
+    liste.istasyonlar[0]!.aktif = false;
+    fireEvent.click(screen.getByRole('button', { name: 'T-01 aktif' }));
+    await waitFor(() => { expect(POSTLAR(asil)).toHaveLength(1); });
+    fireEvent.click(screen.getByRole('button', { name: 'T-01 düzenlemeyi bitir' }));
+    expect(await within(screen.getByRole('row', { name: 'T-01' })).findByText('Pasif')).toBeTruthy();
+    expect((screen.getByLabelText('Pasifleri göster') as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByRole('row', { name: 'K-01' })).toBeNull();
   });
 
   it('çoklu istasyon ekle iş merkezi ve kapasite kaynağıyla tek komut gönderir; kapasite seçilmeden gitmez; sunucu reddi pencerede kalır', async () => {

@@ -7,6 +7,7 @@ import type {
 import { pfmeaYayinCevabi } from '#paylasilan/sozlesme/proses.ts';
 import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnRotaBaglaGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi } from '#paylasilan/sozlesme/proses.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type {
   OnRotaAktarCevabi, OnRotaAktarimCevabi, OnRotaCevabi, OnRotaListeCevabi, OnRotaMaddeleriCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaMaddeleriKaydetGovdesi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
@@ -124,7 +125,9 @@ export async function parcaDosyasi(db: Db, malzemeNo: number, istenenRev: string
   const nc = await ncProgramlari(db, malzemeNo, seciliRevizyon);
   const ncHalka = ncHalkalari(nc.map((p) => ({ ad: p.ad, durum: p.durum, takimSayisi: p.takimlar.length, aparatSayisi: p.aparatlar.length })));
 
-  const emirler = await malzemelerinAcikEmirleri(db, [malzemeNo]);
+  const tumEmirler = await malzemelerinAcikEmirleri(db, [malzemeNo]);
+  // Taslağın ilk parçası olmaz: üretime verilmemiştir.
+  const emirler = tumEmirler.filter((e) => e.durum !== 'taslak');
   const kararlar = await ilkParcaKararlari(db, emirler.map((e) => e.id));
   const kararListesi = [...kararlar.values()];
 
@@ -138,7 +141,7 @@ export async function parcaDosyasi(db: Db, malzemeNo: number, istenenRev: string
       ...ncHalka,
       kontrol: kontrolHalkasi({ karakteristik, plansizOplar: plansizOperasyonlar(adimlar, planli) }),
       ilkParca: ilkParcaHalkasi({
-        acikEmir: emirler.length, onay: kararListesi.filter((k) => k.karar === 'onay').length, ret: kararListesi.filter((k) => k.karar === 'ret').length,
+        acikEmir: emirler.length, taslak: tumEmirler.length - emirler.length, onay: kararListesi.filter((k) => k.karar === 'onay').length, ret: kararListesi.filter((k) => k.karar === 'ret').length,
       }),
     }),
     operasyonlar: operasyonlar(adimlar, talimatli, opKarakteristigi, akisSayilari(studyo.resimler.filter((r) => r.aktif && r.eski !== true)), kimlikler),
@@ -485,7 +488,7 @@ export async function apKurallariKaydet(db: Db, kisiId: number, g: ReturnType<ty
 // Panodaki parçalar: Proses'in kendi kaydı (PFMEA, NC) ve açık emri olan parçalar.
 async function panoParcalari(db: Db) {
   const pfmea = new Map<number, Parameters<typeof pfmeaPanoOzeti>[1][number][]>();
-  for (const r of await sorgular.pfmeaPanoSatirlari(db)) {
+  for (const r of await sorgular.pfmeaPanoSatirlari(db, tesisGunu(Date.now()))) {
     const liste = pfmea.get(r.malzemeId) ?? [];
     if (!r.bos) liste.push(r);
     pfmea.set(r.malzemeId, liste);
