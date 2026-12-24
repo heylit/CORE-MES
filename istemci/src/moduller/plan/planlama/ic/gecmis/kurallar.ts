@@ -1,3 +1,4 @@
+import { TESIS_SAAT_DILIMI } from '#paylasilan/tesis-zamani.ts';
 import type { DefterOlayi } from '#paylasilan/sozlesme/planlama.ts';
 import type { RozetTonu } from '../../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
@@ -22,4 +23,4 @@ export const IZ_GOSTERIM = 200;
 export const izKisileri = (iz: readonly IzSatiri[]): string[] => [...new Set(iz.map((x) => x.kim))];
 export const izSuz = (iz: readonly IzSatiri[], kim: string | null): IzSatiri[] => iz.filter((x) => !kim || x.kim === kim).slice(0, IZ_GOSTERIM);
 export const izZamani = (t: number): string =>
-  new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: TESIS_SAAT_DILIMI });

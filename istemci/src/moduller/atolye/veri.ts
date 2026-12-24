@@ -9,7 +9,7 @@ import type { FirmaHaritasiCevabi } from '#paylasilan/sozlesme/musteri-tedarikci
 import type { DisFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import type { SonOlaylarCevabi as ArkonSonOlaylarCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import type { MakineDurumlariCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import type { Emir, EmirlerCevabi, SonOlaylarCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { Emir, EmirlerCevabi, IzlemeListeCevabi, SonOlaylarCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type * as StokIslemleri from '#paylasilan/islemler/stok.ts';
 import { api, ApiHatasi, OTURUM_BITTI } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -327,6 +327,12 @@ export function useTumEmirler(acik = true) {
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
   });
+}
+
+// Harita aramasının açık emirleri: istasyonu olmayanlar da (fasonda, istasyonu atanmamış) gelir. Haritanın öteki yerleri istasyonlu
+// listeyi okur; bu yüzden ayrı istektir ve yalnız arama yazılınca atılır.
+export function useAramaEmirleri(acik: boolean) {
+  return useQuery({ queryKey: anahtarlar.aramaEmirleri, queryFn: () => api.get<IzlemeListeCevabi>('/uretim-emirleri?istasyonsuz=1'), enabled: acik });
 }
 
 // Kalem görünümü: kod (parça no, malzeme kodu) -> model, ambalaj ve rafta gösterim. Makinede işlenen parçanın

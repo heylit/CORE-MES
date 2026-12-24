@@ -160,7 +160,8 @@ export async function veristeDogur(db: Db, kisiId: number, v: Veris): Promise<{ 
 // Kart okutulmadan lotun kendi hammadde partisi seçilmişse o lotun kartıyla gönderiliyordur; numarasız kartta ve başka partide null.
 export async function hammaddeLotuKarti(db: Db, v: { partiId: number | null; malzemeId: number; statuId: number | null }): Promise<number | null> {
   if (v.partiId === null || v.statuId !== null || !(await lotluMalzemeMi(db, v.malzemeId))) return null;
-  return (await sorgular.partininUretimLotu(db, v.partiId))?.id ?? null;
+  const lot = await sorgular.partininUretimLotu(db, v.partiId);
+  return lot !== null && lot.malzemeId === v.malzemeId ? lot.id : null;
 }
 // Teslim penceresi dışındaki veriş yolları (kişiye teslim, istasyondan alma) aynı kuralı buradan geçirir: lotun partisi bütün gider ya da
 // bölünür, depodaki lot doğar. null: bugünkü numarasız kart yolu. Kilit için stok satırından önce çağrılan `verisHazirla` sonucu verilir.

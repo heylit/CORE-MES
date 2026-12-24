@@ -9,15 +9,17 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { derlemeTarihi } from '../../ortak/veri/surum.ts';
 import { useSaglikAyrintisi } from '../sistem/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { useKaydedilmemis } from './kaydedilmemis.tsx';
+import { KurulumBilgisi } from './KurulumBilgisi.tsx';
 
 const KAPALI_METNI: Readonly<Record<Exclude<YedekDurumu, 'acik'>, string>> = {
-  'dizin-yok': 'Yedek klasörü seçilmedi ya da sunucuda yok (TMIV2_YEDEK_DIZINI de tanımlı değil). Aşağıdan klasör seçin; kurulum: kurulum/yedek.md.',
-  'anahtar-yok': 'Yedek anahtarı yok ya da geçersiz (TMIV2_YEDEK_ANAHTARI). Yedekler şifreli alınır; anahtarı bilgi işlem verir, kurulum: kurulum/yedek.md.',
+  'dizin-yok': 'Yedek alınmıyor: yedek klasörü seçilmedi ya da sunucuda yok. Aşağıdan klasör seçin.',
+  'anahtar-yok': 'Yedek alınmıyor: yedekler şifreli alınır, şifreleme anahtarı yok ya da geçersiz. Anahtarı bilgi işlem tanımlar.',
 };
 
 const KAYNAK_METNI: Readonly<Record<YedekDiziniKaynagi, string>> = {
   ayar: 'Bu ekrandan seçildi.',
-  ortam: 'Sunucu ayarından (TMIV2_YEDEK_DIZINI) geliyor.',
+  ortam: 'Sunucu ayarından geliyor.',
 };
 
 // Süren yedek bitene kadar liste kısa aralıkla yenilenir; sonra durur.
@@ -92,7 +94,7 @@ export function tabanMetni(ad: string): string {
 
 function walMetni(w: WalArsivi | null): string {
   if (w === null) return 'WAL arşivinin durumu okunamadı.';
-  if (!w.acik) return 'WAL arşivi kapalı: gün içi kayıt yalnız gece yedeğiyle korunur. Kurulum: kurulum/yedek.md, Gün içi kayıp.';
+  if (!w.acik) return 'WAL arşivi kapalı: gün içi kayıt yalnız gece yedeğiyle korunur. Arşivi bilgi işlem açar.';
   const son = w.sonArsivZamani === null ? 'Henüz arşivlenmiş WAL yok.' : `Son arşiv ${derlemeTarihi(w.sonArsivZamani, true)}.`;
   const hata = w.hataSayisi === 0 ? 'Arşiv hatası yok.'
     : `Arşiv hatası ${String(w.hataSayisi)}${w.sonHataZamani === null ? '' : `, sonuncusu ${derlemeTarihi(w.sonHataZamani, true)}`}.`;
@@ -191,6 +193,7 @@ function KlasorSecimi({ dizin, kaynak }: { dizin: string | null; kaynak: YedekDi
     onSettled: () => istemci.invalidateQueries({ queryKey: anahtarlar.yedekler }),
   });
   const temiz = metin.trim();
+  useKaydedilmemis('Yedek klasörü', temiz !== (dizin ?? ''));
   const degisti = temiz !== '' && (temiz !== dizin || kaynak !== 'ayar');
   const gonder = (olay: FormEvent) => {
     olay.preventDefault();
@@ -276,6 +279,9 @@ export function Yedekler() {
           <GunIciKoruma />
           <YedekAlaniSatiri alan={veri.alan} depo={veri.dosyaDeposu} />
           <KlasorSecimi dizin={veri.dizin} kaynak={veri.kaynak} />
+          <KurulumBilgisi>
+            Sunucu ayarındaki klasör: TMIV2_YEDEK_DIZINI. Şifreleme anahtarı: TMIV2_YEDEK_ANAHTARI. Yedek, WAL arşivi ve dış kopya kurulumu: <code>kurulum/yedek.md</code>.
+          </KurulumBilgisi>
           <Tablo etiket="Veritabanı yedekleri" sutunlar={SUTUNLAR} satirlar={veri.yedekler} satirAnahtari={(y) => y.ad} bosMesaj="Yedek yok." />
         </>
       )}

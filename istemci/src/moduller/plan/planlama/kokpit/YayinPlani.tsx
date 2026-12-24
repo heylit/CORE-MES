@@ -58,7 +58,7 @@ export function YayinPlani({ o, s, sen, senYaz, plan, onceki, satirlar, gosteril
   const gecmis = s.durum === 'canliya_alindi';
   const y = s.yapabilir;
   const canliSurum = sen.canliSurum;
-  const f = plan ? planFarki(plan, onceki ?? null) : null;
+  const f = plan ? planFarki(plan, onceki ?? null, gecmis ? 0 : Date.now()) : null;
   const K = gecmis ? [] : [...paKontrol(s, sen.canli, canliSurum, [...paPlanKontrol(f, onceki != null), ...ekMesaiKontrol(sunucuEkMesai(plan ?? null))]),
     ...(baslayan === null ? [] : [['uyari', baslayan] as const]), ...(gerekce === null ? [] : [['uyari', gerekce] as const])].map(([d, t]): ['ok' | 'uyari' | 'red', string] => [d, t]);
   const red = paRedVar(K);

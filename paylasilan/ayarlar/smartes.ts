@@ -9,7 +9,7 @@ export const SMARTES_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'SmartES bağlantısı',
-    aciklama: 'Açıkken makine gerçekleşenleri SmartES\'ten okunur ve SmartES karşılığı olan istasyonların iş emirleri SmartES\'e gönderilir; CORE "ERP\'ye aktarıldı" işaretini koymaz. Servis adresi sunucunun ortam değişkeninde yoksa açık olsa da istek çıkmaz.',
+    aciklama: 'Açıkken makine gerçekleşenleri SmartES\'ten okunur ve SmartES karşılığı olan istasyonların iş emirleri SmartES\'e gönderilir; CORE "ERP\'ye aktarıldı" işaretini koymaz. Servis adresi sunucuda tanımlı değilse açık olsa da istek çıkmaz.',
   },
   // 4529 (kullanıcı kararı 16.12), 4664 (21.12, boş süre 0 sayılmaz): CORE süresini kendi hareketlerinden hesaplar; SmartES'e süre yazmak isteğe bağlıdır.
   'smartes.sure-gonderimi': {

@@ -1,4 +1,6 @@
-import { fasonAdimGunu, sureAdedi, type Fasoncu, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
+import { fasonAdimGunu, siparisRotasi, sureAdedi, type Fasoncu, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
+import { atolyeTakvimi, kapanisVeMesailer, type Pencere } from '../tezgah-takvimi.ts';
+import type { IsiKademe } from '../ortak/isi/kurallar.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
 
 // Yıllık plan ve Ufuk'un saf hesapları (205 a). Ölçüt bugünkü sayfadır: cerceve/planlama/parca/zz9-yillik.betik ve zz39-ufuk.betik; hesaplar
@@ -142,90 +144,19 @@ export function yatirimTL(D: PlanVerisi, grup: string): number | null {
 export const bedelsizGruplar = (D: PlanVerisi, gruplar: readonly string[]): string[] => gruplar.filter((g) => yatirimTL(D, g) === null);
 
 // ---------- takvim: motorun açık pencereleri (engine.betik compile, rw) ----------
-type Pencere = [number, number];
-function birlestir(W: Pencere[]): Pencere[] {
-  W.sort((a, b) => a[0] - b[0]);
-  const o: Pencere[] = [];
-  for (const w of W) {
-    if (w[1] <= w[0]) continue;
-    const son = o[o.length - 1];
-    if (son && w[0] <= son[1] + 1e-9) son[1] = Math.max(son[1], w[1]);
-    else o.push([w[0], w[1]]);
-  }
-  return o;
-}
-function cikar(W: Pencere[], C: Pencere[]): Pencere[] {
-  if (!C.length) return W;
-  const o: Pencere[] = [];
-  for (const [a, b] of W) {
-    let par: Pencere[] = [[a, b]];
-    for (const [c, d] of C) {
-      const yeni: Pencere[] = [];
-      for (const [x, y] of par) {
-        if (d <= x || c >= y) { yeni.push([x, y]); continue; }
-        if (c > x) yeni.push([x, c]);
-        if (d < y) yeni.push([d, y]);
-      }
-      par = yeni;
-    }
-    o.push(...par);
-  }
-  return o;
-}
 export const pencereSaati = (W: readonly Pencere[], a: number, b: number): number =>
   toplam(W.map(([x, y]) => Math.max(0, Math.min(b, y) - Math.max(a, x))));
 
-interface Vardiya { bas: number; bit: number; mol: Pencere[] }
-function vardiyalar(D: PlanVerisi): Record<string, Vardiya> {
-  const o: Record<string, Vardiya> = {};
-  for (const v of D.vardiyalar ?? []) {
-    if (typeof v.id !== 'string') continue;
-    o[v.id] = { bas: saatDk(v.bas), bit: saatDk(v.bit), mol: diziOku<Nesne>(v.molalar).map((x) => [saatDk(x.bas), saatDk(x.bit)]) };
-  }
-  return o;
+// Tezgâh başına açık pencereler (plan başından gunSayisi gün).
+export function tezgahPencereleri(c: PlanlamaCalismasi, gunSayisi = ufukGunu()): Record<string, Pencere[]> {
+  const takvim = atolyeTakvimi(c.D, new Set(c.kapali)), ek = kapanisVeMesailer(c, simdiOku(c));
+  return Object.fromEntries(c.D.tezgahlar.map((m) => [m.id, takvim.pencereler(m, { ...ek, gunSayisi }).rw]));
 }
-const tatilGunleri = (D: PlanVerisi, z: Zaman): Set<number> =>
-  new Set((D.tatiller ?? []).map((s) => saatOku(z, s)).filter((t): t is number => t !== null).map((t) => Math.floor(t / 24)));
-const gunVardiyalari = (D: PlanVerisi, gun: string): string[] => diziOku<unknown>(D.calismaGunleri?.[gun]).map(String);
-
-// Tezgâh başına açık pencereler (plan başından ufukGunu() gün): vardiya eksi kendi molası, ek mesai, ışıksız tezgâhta bütün çalışma günü, eksi arıza.
-export function tezgahPencereleri(c: PlanlamaCalismasi, z: Zaman): Record<string, Pencere[]> {
-  const D = c.D;
-  const vs = vardiyalar(D);
-  const tatil = tatilGunleri(D, z);
-  const gunler = Array.from({ length: ufukGunu() }, (_, d) => (tatil.has(d) ? [] : gunVardiyalari(D, haftaGunu(z, d))));
-  const ornek = (d: number, sid: string): Pencere | null => {
-    const v = vs[sid]; if (!v) return null;
-    const a = d * 24 + v.bas; let b = d * 24 + v.bit; if (b <= a) b += 24;
-    return [a, b];
-  };
-  const molalar = (d: number, sid: string): Pencere[] => {
-    const v = vs[sid]; if (!v) return [];
-    return v.mol.map(([x, y]) => { let a = d * 24 + x; if (a < d * 24 + v.bas) a += 24; let b = d * 24 + y; if (b <= a) b += 24; return [a, b]; });
-  };
-  const ek = c.ekMesai as Nesne[];
-  const o: Record<string, Pencere[]> = {};
-  for (const m of D.tezgahlar) {
-    const kendi = m.vardiyalar?.length ? new Set(m.vardiyalar) : null;
-    let sw: Pencere[] = [];
-    for (let d = 0; d < ufukGunu(); d++) for (const sid of gunler[d] ?? []) {
-      if (kendi && !kendi.has(sid)) continue;
-      const w = ornek(d, sid); if (w) sw.push(...cikar([w], molalar(d, sid)));
-    }
-    for (const e of ek) {
-      if (e.m !== m.id) continue;
-      const w = ornek(n(e.gun), String(e.vardiya)); if (w) sw.push(...cikar([w], molalar(n(e.gun), String(e.vardiya))));
-    }
-    let rw = birlestir(sw);
-    if (m.isiksiz) {
-      const tam: Pencere[] = [];
-      for (let d = 0; d < ufukGunu(); d++) if (gunler[d]?.length) tam.push([d * 24, d * 24 + 24]);
-      rw = birlestir(tam.concat(rw));
-    }
-    const ariza = (c.down as Nesne[]).filter((x) => x.m === m.id).map((x): Pencere => [n(x.from), n(x.to)]);
-    o[m.id] = cikar(rw, ariza);
-  }
-  return o;
+// Pencerelerin gün gün saati: [0, gunSayisi) içindeki her gün 00:00-24:00.
+export function gunlukSaatler(W: readonly Pencere[], gunSayisi: number): number[] {
+  const g = Array.from({ length: gunSayisi }, () => 0);
+  for (const [a, b] of W) for (let d = Math.max(0, Math.floor(a / 24)); d < gunSayisi && d * 24 < b; d++) g[d]! += Math.max(0, Math.min(b, d * 24 + 24) - Math.max(a, d * 24));
+  return g;
 }
 
 // ---------- talep hızı (zz9 talepHizi): kapanmış ve açık siparişlerin giriş tarihinden, son 52 hafta ----------
@@ -315,6 +246,7 @@ export interface YillikVeri {
   kapH: Record<string, number>;
   tezKap: Record<string, number>;
   kisiH: Record<string, number>;
+  // Kapasiteyi kişi sayısı daraltıyorsa 'kisi'. Personel kısıtı kapalıyken plan kişiyi saymaz, burada da sayılmaz.
   sinir: Record<string, 'tezgah' | 'kisi'>;
   yeniH: Record<string, number>;
   haftalik: Record<string, number>;
@@ -373,7 +305,7 @@ export function yillikVeri(c: PlanlamaCalismasi, z: Zaman, A: YillikAyar): Yilli
   }
   // Grup kapasitesi: motor ufkundaki açık saatlerin haftalık ortalaması × kullanılabilirlik.
   const verim = kullanilabilirlik(D) / 100;
-  const pencere = tezgahPencereleri(c, z);
+  const pencere = tezgahPencereleri(c);
   const kapH: Record<string, number> = {}; const tezH: Record<string, number> = {}; const tezN: Record<string, number> = {};
   for (const m of D.tezgahlar) {
     const g = grupOf[m.id] ?? m.id;
@@ -393,10 +325,10 @@ export function yillikVeri(c: PlanlamaCalismasi, z: Zaman, A: YillikAyar): Yilli
     for (const g of gs) kisiH[g] = (kisiH[g] ?? 0) + h / gs.length;
   }
   const tezKap = { ...kapH };
-  const sinir: Record<string, 'tezgah' | 'kisi'> = {};
+  const sinir: Record<string, 'tezgah' | 'kisi'> = {}, kisiSayilmaz = c.kapali.includes('personel');
   for (const g of Object.keys(kapH)) {
     const kh = kisiH[g];
-    if (kh === undefined) { sinir[g] = 'tezgah'; continue; }
+    if (kh === undefined || kisiSayilmaz) { sinir[g] = 'tezgah'; continue; }
     const k = kh / opOrani(D.tezgahlar.filter((t) => t.grup === g));
     if (k < (kapH[g] ?? 0)) { kapH[g] = k; sinir[g] = 'kisi'; } else sinir[g] = 'tezgah';
   }
@@ -405,6 +337,9 @@ export function yillikVeri(c: PlanlamaCalismasi, z: Zaman, A: YillikAyar): Yilli
     birimDeger, degerVarsayilan, sip, now: now / 24,
   };
 }
+
+// Dönem yükünün renk kademesi, kapasitenin yüzdesinden. Tam dolu kapasite aşılmış değildir: kırmızı yalnız %100'ün üstünde (yarım puan yuvarlama payı).
+export const yukKademesi = (yuzde: number): IsiKademe => (yuzde > 100.5 ? 4 : yuzde >= 90 ? 3 : yuzde >= 75 ? 2 : yuzde >= 50 ? 1 : 0);
 
 export interface YillikTalep { fir: Record<string, number[]>; tah: Record<string, number[]>; d: Record<string, number[]> }
 
@@ -599,21 +534,12 @@ export function planUretimi(c: PlanlamaCalismasi, h: YillikHedefi, f: string, t:
 }
 
 // ---------- ufuk ----------
-interface UfukTakvimi { isGunu: (d: number) => boolean; tezSaat: (m: Tezgah, d: number) => number }
+interface UfukTakvimi { isGunu: (d: number) => boolean }
 
-// Tezgâhın o günkü açık saati (vardiya süresi, molasız) ve iş günü; tatil düşülür.
-export function ufukTakvimi(D: PlanVerisi, z: Zaman): UfukTakvimi {
-  const vs: Record<string, number> = {};
-  for (const v of D.vardiyalar ?? []) { let h = saatDk(v.bit) - saatDk(v.bas); if (h <= 0) h += 24; vs[String(v.id)] = h; }
-  const tatil = tatilGunleri(D, z);
-  const gun = (d: number): string[] => (tatil.has(d) ? [] : gunVardiyalari(D, haftaGunu(z, d)));
-  return {
-    isGunu: (d) => gun(d).length > 0,
-    tezSaat: (m, d) => {
-      const kendi = m.vardiyalar?.length ? m.vardiyalar : null;
-      return toplam(gun(d).filter((s) => !kendi || kendi.includes(s)).map((s) => vs[s] ?? 0));
-    },
-  };
+// Atölyenin iş günü; tatil düşülür.
+export function ufukTakvimi(c: PlanlamaCalismasi): UfukTakvimi {
+  const takvim = atolyeTakvimi(c.D, new Set(c.kapali));
+  return { isGunu: (d) => takvim.gunVardiyalari(d).length > 0 };
 }
 
 // t saatinden geriye k iş günü (iş günü tam gün sayılır); tatil ve kapalı gün atlanır.
@@ -722,7 +648,7 @@ export function ufukVerisi(c: PlanlamaCalismasi, z: Zaman, ongoruGoster: boolean
   const p = c.plan;
   if (p === null || !nesneMi(p.ops)) return null;
   const D = c.D; const A = ufukAyarOku(D); const Y = yillikAyarOku(D); const now = simdiOku(c);
-  const cal = ufukTakvimi(D, z); const verim = kullanilabilirlik(D) / 100;
+  const cal = ufukTakvimi(c); const verim = kullanilabilirlik(D) / 100;
   const tezOf = Object.fromEntries(D.tezgahlar.map((t) => [t.id, t]));
   const fsOf = Object.fromEntries((D.fasoncular ?? []).map((f) => [f.id, f]));
   const grupOf = (id: string): string => tezOf[id]?.grup || id;
@@ -737,13 +663,19 @@ export function ufukVerisi(c: PlanlamaCalismasi, z: Zaman, ongoruGoster: boolean
   const gunH: Record<string, number> = {};
   const gruplar = [...new Set(D.tezgahlar.map((t) => t.grup || t.id))];
   const kap: Record<string, number[]> = Object.fromEntries(gruplar.map((g) => [g, H.map(() => 0)]));
+  const pencere = tezgahPencereleri(c, son / 24), takvim = atolyeTakvimi(D, new Set(c.kapali)), { ekMesai } = kapanisVeMesailer(c, now);
   for (const m of D.tezgahlar) {
-    let top = 0; let say = 0; const l = kap[m.grup || m.id];
+    const acilan = new Set(ekMesai.filter((e) => e.m === m.id).map((e) => e.gun));
+    let top = 0; let say = 0; const l = kap[m.grup || m.id], saat = gunlukSaatler(pencere[m.id] ?? [], son / 24);
     for (const w of H) for (let d = w.a / 24; d < w.b / 24; d++) {
       if (d < g0) continue;
-      const s = cal.tezSaat(m, d);
+      const s = saat[d] ?? 0;
       if (l) l[w.k] = (l[w.k] ?? 0) + s * verim;
-      if (s > 0) { top += s; say++; }
+      if (s > 0) {
+        top += s;
+        // Önceki günün gece vardiyasından taşan saat ayrı bir çalışma günü değildir.
+        if (acilan.has(d) || takvim.tezgahGunu(m, d).length > 0 || takvim.tezgahGunu(m, d - 1).length === 0) say++;
+      }
     }
     gunH[m.id] = say ? top / say : 0;
   }
@@ -792,7 +724,7 @@ export function ufukVerisi(c: PlanlamaCalismasi, z: Zaman, ongoruGoster: boolean
     if (planli.has(s.id) || s.iptal === true) continue;
     const u = urunOf[s.urun]; const due = saatOku(z, s.termin);
     if (!u || due === null) continue;
-    let r = geriZamanla(cal, u, n(s.adet), due, A.kuyruk, tezOf, fsOf, gunH, c.w.fasonGun); let gec = 0;
+    let r = geriZamanla(cal, { ...u, rota: siparisRotasi(s, u) }, n(s.adet), due, A.kuyruk, tezOf, fsOf, gunH, c.w.fasonGun); let gec = 0;
     if (r.bas < now) {
       const dt = now - r.bas;
       for (const x of r.adim) { x.a += dt; x.b += dt; }

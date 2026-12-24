@@ -77,7 +77,7 @@ const SIRASIZ: Emirler = { O1: '10:300 30:60', O2: '20:90 10:120', O3: '10:120',
 const SIRASIZ_KILIT = { locks: { 'O3.10': { m: '100', S: 34 } } };
 const SIRASIZ_PLAN: Record<Yol, Record<string, string[]>> = {
   'Sıranın etkisi': { 100: ['O1 8-13', 'O2 13-15', 'O4 17.5-18.5', 'O5 32-32.75', 'O3 34-36', 'O6 36-59'], 200: ['O2 8-9.5', 'O4 9.5-17.5', 'O5 17.5-20', 'O6 59-59.5'], 300: ['O5 8-12', 'O1 13-14'] },
-  'Baştan kur': { 100: ['O1 8-13', 'O2 13-15', 'O4 17.5-18.5', 'O5 32-32.75', 'O3 34-36', 'O6 36-59'], 200: ['O2 8-9.5', 'O4 9.5-17.5', 'O5 17.5-20', 'O6 59-59.5'], 300: ['O5 8-12', 'O1 13-14'] },
+  'Baştan kur': { 100: ['O1 8-13', 'O4 17.5-18.5', 'O2 18.5-32.5', 'O5 32.5-33.25', 'O3 34-36', 'O6 36-59'], 200: ['O2 8-9.5', 'O4 9.5-17.5', 'O5 17.5-20', 'O6 59-59.5'], 300: ['O5 8-12', 'O1 13-14'] },
   'Planı kur': { 100: ['O1 8-13', 'O4 17.5-18.5', 'O2 18.5-32.5', 'O5 32.5-33.25', 'O3 34-36', 'O6 36-59'], 200: ['O2 8-9.5', 'O4 9.5-17.5', 'O5 17.5-20', 'O6 59-59.5'], 300: ['O5 8-12', 'O1 13-14'] },
 };
 
@@ -120,7 +120,8 @@ describe('4824: emir sırası üç yolda aynı planı verir', () => {
     }
   });
 
-  // T11: elle sıra yokken plan bu kuraldan önceki motorla aynıdır. Beklenen değerler 4824'ten önceki motorun çıktısıdır.
+  // T11: elle sıra yokken plan bu kuraldan önceki motorla aynıdır. Beklenen değerler 4824'ten önceki motorun çıktısıdır;
+  // Baştan kur 4950'den beri sırayı da arar ve Planı kur ile aynı planı verir.
   test('T11: elle sıra yokken üç yolun planı değişmez', async () => {
     for (const yol of YOLLAR) {
       const s = await kos(yol, planli(SIRASIZ, {}, SIRASIZ_KILIT), SIRASIZ);

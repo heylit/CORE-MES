@@ -348,23 +348,24 @@ export interface EmirKaydi {
 const ekAdimMi = (i: EmirKaydi['isEmirleri'][number]): boolean => (i.tur ?? 'rota') !== 'rota';
 const kokAdimiMi = (i: EmirKaydi['isEmirleri'][number]): boolean => i.dugum == null || i.dugum.ad === '0';
 // 5006: bölünen emrin iş emri sırası baştan da başlayabilir, ana emirdeki sırayla da devam edebilir; op numarası ise kopyada değişmez. Aynı
-// revizyondan bölünen emrin adımı bu yüzden ana emirdeki aynı op numaralı adımın yerindedir (rotaYerleri), sıradan kayma hesaplanmaz.
+// revizyondan bölünen emrin adımı bu yüzden ana emirdeki aynı op numaralı adımın yerindedir (rotaYerleri). Op numarası ana emirde yoksa
+// kolun yeri yine sıradan değil, adımın kolun rota adımları arasındaki sırasından bulunur (701).
 // 1476-D: çok katmanlı emirde alt düğüm adımları kökten önce sıralanır ve kökün rotasında yer almaz; kök adımın yeri yalnız kökün rota
 // adımları arasındaki sırasıdır. Alt düğüm adımı kendi düğümüyle gider (dugumleriCevir).
-export function rotaYeri(e: EmirKaydi, sira: number, kolKaymasi = 0): number | null {
+export function rotaYeri(e: EmirKaydi, sira: number, kol: { n: number } | null = null): number | null {
   if (e.kaynakRotaRevizyonId === null) return sira;
   const i = e.isEmirleri.find((x) => x.sira === sira);
   if (i !== undefined && (ekAdimMi(i) || !kokAdimiMi(i))) return null;
-  if (e.isEmirleri.some((x) => !kokAdimiMi(x))) {
-    return kolKaymasi + e.isEmirleri.filter((x) => x.sira <= sira && kokAdimiMi(x) && !ekAdimMi(x)).length;
+  if (kol !== null || e.isEmirleri.some((x) => !kokAdimiMi(x))) {
+    return (kol?.n ?? 0) + e.isEmirleri.filter((x) => x.sira <= sira && kokAdimiMi(x) && !ekAdimMi(x)).length;
   }
-  return kolKaymasi + sira - e.isEmirleri.filter((x) => x.sira < sira && ekAdimMi(x)).length;
+  return sira - e.isEmirleri.filter((x) => x.sira < sira && ekAdimMi(x)).length;
 }
 
 // 1476-D: çok katmanlı emrin alt düğümleri motorun montaj bağına (plan motor/girdi.betik): her düğüm kendi ürününün rotasıyla ayrı iş olur,
 // çıktısını tüketen üst adımı bekletir. Tüketen adım üst düğümde, öncülleri arasında bu düğümün bir adımı bulunan ilk adımdır (emrin kendi
 // kaydı; emir açılırken patlatmadan kurulur). carpan kök başına, birim üst düğüm başına adettir; okunamayan çarpan null (uydurulmaz).
-// 1559 a: emirde fasona alınan bitmemiş düğüm adımı firmasını ve termin gününü taşır (kökte opYer'in işi); motor onu fason adım gibi kurar.
+// 1559 a: bitmemiş düğüm adımı emirdeki yerini taşır (kökte opYer'in işi); motor adımı oradaki istasyon, süre, bekleme ve fasonla kurar.
 export function dugumleriCevir(e: EmirKaydi): NonNullable<DurumEmirleri['orders'][number]['dugumler']> | undefined {
   const gruplar = new Map<string, EmirKaydi['isEmirleri'][number][]>();
   for (const i of [...e.isEmirleri].sort((a, b) => a.sira - b.sira)) {
@@ -372,6 +373,7 @@ export function dugumleriCevir(e: EmirKaydi): NonNullable<DurumEmirleri['orders'
     gruplar.set(i.dugum.ad, [...(gruplar.get(i.dugum.ad) ?? []), i]);
   }
   if (gruplar.size === 0) return undefined;
+  const acik = acikEmirMi(e);
   const carpan = (d: string): number | null => {
     if (d === '0') return 1;
     const n = Number(gruplar.get(d)?.[0]?.dugum?.birimCarpani);
@@ -390,6 +392,7 @@ export function dugumleriCevir(e: EmirKaydi): NonNullable<DurumEmirleri['orders'
         opNo: a.opNo, kaynakOpNo: a.dugum!.kaynakOpNo, durum: a.durum,
         // 2694: firmasız fason emre gitmez (rota reddeder); gitse de "null" firma kimliği yazılmasın.
         ...(a.durum !== 'tamam' && a.kaynak?.tur === 'fason' && a.kaynak.id != null ? { fasonId: String(a.kaynak.id), terminGun: a.terminGun ?? null, ...(a.fasonSiparis != null ? { fasonSiparis: a.fasonSiparis } : {}) } : {}),
+        ...(a.durum !== 'tamam' ? { yer: emirYeri(a) } : acik ? { bitenYer: emirYeri(a) } : {}),
         // 4375 a (Risk k1): yalnız sonlu ve sıfırdan büyük kalan yazılır; sözleşme pozitif ister, bozuk değer bütün cevabı düşürmesin.
         ...(a.durum === 'tamam' && a.beklemeKalanSaat !== undefined && Number.isFinite(a.beklemeKalanSaat) && a.beklemeKalanSaat > 0 ? { beklemeKalanSaat: a.beklemeKalanSaat } : {}),
       })),
@@ -442,13 +445,14 @@ export function beslemeleriCevir(
 // Emrin iş emri sırası -> rotadaki yeri. anaYerleri: ana emirde op numarası -> yer (kök, ana emri okunmayan ya da başka revizyondan emirde
 // null). Orada bulunmayan adım kolda kolun başından, kol olmayan emirde kendi sırasından sayılır.
 type RotaYerleri = ReadonlyMap<number, number>;
-function rotaYerleri(e: EmirKaydi, kolKaymasi: number, anaYerleri: RotaYerleri | null): RotaYerleri {
+function rotaYerleri(e: EmirKaydi, kol: { n: number } | null, anaYerleri: RotaYerleri | null): RotaYerleri {
   const kendi = e.isEmirleri.filter((i) => rotaYeri(e, i.sira) !== null).sort((a, b) => a.sira - b.sira);
-  return new Map(kendi.map((i, n) => [i.sira, anaYerleri?.get(i.opNo) ?? (kolKaymasi > 0 ? kolKaymasi + n + 1 : rotaYeri(e, i.sira) ?? n + 1)]));
+  return new Map(kendi.map((i, n) => [i.sira, anaYerleri?.get(i.opNo) ?? (kol !== null ? kol.n + n + 1 : rotaYeri(e, i.sira) ?? n + 1)]));
 }
-function kolAyrilmaYeri(e: EmirKaydi, ana: EmirKaydi): number {
-  // Bölünme sırası ana emrin sırasıdır; önündeki ek adımlar rotada yer tutmaz.
+function kolAyrilmaYeri(e: EmirKaydi, ana: EmirKaydi, anaKolMu: boolean): number {
+  // Bölünme sırası ana emrin sırasıdır; önündeki ek adımlar rotada yer tutmaz. Ana emir kolsa sırası 1'den başlamayabilir (rotaYeri).
   const b = e.bolunmeSira ?? 1;
+  if (anaKolMu && ana.kaynakRotaRevizyonId !== null) return ana.isEmirleri.filter((x) => x.sira < b && kokAdimiMi(x) && !ekAdimMi(x)).length;
   return ana.kaynakRotaRevizyonId === null ? b - 1 : b - 1 - ana.isEmirleri.filter((x) => x.sira < b && ekAdimMi(x)).length;
 }
 
@@ -466,10 +470,10 @@ export function kolCevir(
   const kayma = anaKolu?.n ?? 0;
   // Partiden yeniden ayrılan kardeş parti bölünme sırasını ilk bölünmeden taşır ama daha sonraki adımdan başlar: yer kendi ilk adımındandır.
   const ilk = e.isEmirleri.filter((i) => !ekAdimMi(i) && kokAdimiMi(i)).reduce<number | null>((t, i) => { const y = anaYerleri?.get(i.opNo); return y === undefined || (t !== null && t <= y) ? t : y; }, null);
-  const n = ilk === null ? kayma + kolAyrilmaYeri(e, ana) : ilk - 1;
+  const n = ilk === null ? kayma + kolAyrilmaYeri(e, ana, anaKolu !== null) : ilk - 1;
   if (e.birlesmeOpNo !== null) {
     const katilma = ana.isEmirleri.find((i) => i.opNo === e.birlesmeOpNo);
-    const m = anaYerleri?.get(e.birlesmeOpNo) ?? (katilma === undefined ? null : rotaYeri(ana, katilma.sira, kayma));
+    const m = anaYerleri?.get(e.birlesmeOpNo) ?? (katilma === undefined ? null : rotaYeri(ana, katilma.sira, anaKolu));
     return m === null ? null : { n, m };
   }
   return n > 0 || anaKolu !== null
@@ -525,6 +529,25 @@ export function fasonSiparisleriniYaz(
   }) }));
 }
 
+// Biten ya da iptal emir plana girmez: biten adımının yeri gönderilmez.
+const acikEmirMi = (e: EmirKaydi): boolean => e.durum !== 'bitti' && e.durum !== 'iptal';
+// Adımın emirdeki yeri: kök adımda opYer, alt düğüm adımında yer (1559 a); biten adımda opBitenYer ve bitenYer (4984).
+function emirYeri(i: EmirKaydi['isEmirleri'][number]): NonNullable<DurumEmirleri['opYer']>[string] {
+  // 2694: firmasız fason emre gitmez (rota reddeder); gitse de "null" firma kimliği yazılmasın.
+  const fason = i.kaynak?.tur === 'fason' && i.kaynak.id != null ? String(i.kaynak.id) : null;
+  const dis = fason === null && i.kontrolDisi === true;
+  return {
+    fasonId: fason, terminGun: fason === null && !dis ? null : i.terminGun ?? null, stationId: i.istasyonId === null ? null : String(i.istasyonId),
+    setup: metindenSayi(i.ayarSuresiDk), cycle: metindenSayi(i.birimSureDk),
+    ...(fason !== null && i.terminGun == null && i.tahminGun != null ? { tahminGun: i.tahminGun } : {}),
+    ...(fason !== null && i.fasonSiparis != null ? { fasonSiparis: i.fasonSiparis } : {}),
+    // 4362: dış kontrol motorda fason gibi gün beklemesidir; geçen gün süresinden düşülür.
+    ...(dis ? { kontrolDisi: true as const, ...(i.disKontrolGecenGun != null ? { gecenGun: i.disKontrolGecenGun } : {}) } : {}),
+    // 4366 a: emrin beklemesi (alan gelmezse motor rotanınkini kullanır).
+    ...(i.beklemeDk === undefined ? {} : { bekleme: beklemeDakikasi(i.beklemeDk) }),
+  };
+}
+
 // kapanislar: sahibinin (uretim-emirleri) onaylı kapanış sonucu; haritada olmayan bitmiş emir onay bekliyordur (null).
 export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: ReadonlyMap<number, 'tamamlandi' | 'saglamsiz' | null> = new Map()): DurumEmirleri {
   const kimlige = new Map(emirler.map((e) => [e.id, e]));
@@ -537,7 +560,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
     const anaYerleri = ana === undefined || anaYerlesimi === null || e.kaynakRotaRevizyonId === null || e.kaynakRotaRevizyonId !== ana.kaynakRotaRevizyonId ? null
       : new Map(ana.isEmirleri.flatMap((i) => { const y = anaYerlesimi.yerler.get(i.sira); return y === undefined ? [] : [[i.opNo, y] as const]; }));
     const kol = kolCevir(e, ana, anaYerlesimi?.kol ?? null, anaYerleri);
-    const sonuc = { kol, yerler: rotaYerleri(e, kol?.n ?? 0, anaYerleri) };
+    const sonuc = { kol, yerler: rotaYerleri(e, kol, anaYerleri) };
     yerlesimler.set(e.id, sonuc);
     return sonuc;
   };
@@ -545,6 +568,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
   const opProg: DurumEmirleri['opProg'] = {};
   const opSaglam: NonNullable<DurumEmirleri['opSaglam']> = {};
   const opYer: NonNullable<DurumEmirleri['opYer']> = {};
+  const opBitenYer: NonNullable<DurumEmirleri['opBitenYer']> = {};
   const opBekleme: NonNullable<DurumEmirleri['opBekleme']> = {};
   const orders = emirler.map((e): DurumEmirleri['orders'][number] => {
     // Sayfa kolu kol (n, m) geçerliyse rotanın n+1. adımından kurar; kol değilse emir kendi sırasıyla rotanın başından yürür.
@@ -559,19 +583,9 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       if (i.durum === 'calisiyor' && i.canliAdet !== null && i.canliAdet > 0) opProg[anahtar] = i.canliAdet;
       if (i.durum === 'tamam' && i.saglamAdet !== null) opSaglam[anahtar] = i.saglamAdet;
       if (i.durum === 'tamam' && i.beklemeKalanSaat !== undefined && Number.isFinite(i.beklemeKalanSaat) && i.beklemeKalanSaat > 0) opBekleme[anahtar] = i.beklemeKalanSaat;
-      if (e.kaynakRotaRevizyonId !== null && i.durum !== 'tamam') {
-        const fason = i.kaynak?.tur === 'fason' ? String(i.kaynak.id) : null;
-        const dis = fason === null && i.kontrolDisi === true;
-        opYer[anahtar] = {
-          fasonId: fason, terminGun: fason === null && !dis ? null : i.terminGun ?? null, stationId: i.istasyonId === null ? null : String(i.istasyonId),
-          setup: metindenSayi(i.ayarSuresiDk), cycle: metindenSayi(i.birimSureDk),
-          ...(fason !== null && i.terminGun == null && i.tahminGun != null ? { tahminGun: i.tahminGun } : {}),
-          ...(fason !== null && i.fasonSiparis != null ? { fasonSiparis: i.fasonSiparis } : {}),
-          // 4362: dış kontrol motorda fason gibi gün beklemesidir; geçen gün süresinden düşülür.
-          ...(dis ? { kontrolDisi: true as const, ...(i.disKontrolGecenGun != null ? { gecenGun: i.disKontrolGecenGun } : {}) } : {}),
-          // 4366 a: emrin beklemesi (alan gelmezse motor rotanınkini kullanır).
-          ...(i.beklemeDk === undefined ? {} : { bekleme: beklemeDakikasi(i.beklemeDk) }),
-        };
+      if (e.kaynakRotaRevizyonId !== null) {
+        if (i.durum !== 'tamam') opYer[anahtar] = emirYeri(i);
+        else if (acikEmirMi(e)) opBitenYer[anahtar] = emirYeri(i);
       }
     }
     const dugumler = e.kaynakRotaRevizyonId === null ? undefined : dugumleriCevir(e);
@@ -592,7 +606,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       ...(e.besleme === undefined ? {} : { besleme: e.besleme }),
     };
   });
-  return { orders, opStatus, opProg, opSaglam, opYer, ...(Object.keys(opBekleme).length === 0 ? {} : { opBekleme }) };
+  return { orders, opStatus, opProg, opSaglam, opYer, ...(Object.keys(opBitenYer).length === 0 ? {} : { opBitenYer }), ...(Object.keys(opBekleme).length === 0 ? {} : { opBekleme }) };
 }
 
 const beklemeDakikasi = (x: string | null): number | null => { const n = metindenSayi(x); return n !== null && n > 0 ? n : null; };

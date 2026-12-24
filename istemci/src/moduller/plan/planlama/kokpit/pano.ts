@@ -1,3 +1,4 @@
+import { bitisYazisi } from './tablo.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { planVeGercek } from './plan-gercek.ts';
 import { adimBaglari, sureYaz, tasinabilir, turAdaylari, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
@@ -80,7 +81,7 @@ export interface TasimaTahmini {
   // Öncül bitmeden başlıyorsa neden cümlesi; yoksa null.
   ihlal: string | null;
 }
-export function tasimaTahmini(m: KokpitModeli, e: KokpitEmri, x: KokpitIsi, tezgah: string, S: number, saat: (t: number) => string): TasimaTahmini {
+export function tasimaTahmini(m: KokpitModeli, e: KokpitEmri, x: KokpitIsi, tezgah: string, S: number, zaman: (t: number) => string): TasimaTahmini {
   const sure = x.C - x.S, yeniS = S, yeniC = S + sure;
   const cakisan = Object.values(m.isler).filter((y) => y.id !== x.id && y.m === tezgah && y.S < yeniC - 0.01 && y.C > yeniS + 0.01 && !y.basladi && y.bitti !== true);
   const itilen = cakisan.length, enBuyukKayma = cakisan.reduce((a, y) => Math.max(a, yeniC - y.S), 0);
@@ -98,7 +99,7 @@ export function tasimaTahmini(m: KokpitModeli, e: KokpitEmri, x: KokpitIsi, tezg
   // İhlal: bugünkü bağ kuralıyla (adimBaglari) aranır; kendi karşılaştırmamız yok.
   const ters = adimBaglari([e], { ...m.isler, [x.id]: { ...x, m: tezgah, S: yeniS, C: yeniC } }).find((b) => b.kime === x.id && b.ters);
   const oncul = ters ? e.adimlar.find((a) => a.id === ters.kimden) : undefined;
-  const ihlal = ters && oncul ? `Önceki adım (${oncul.ad}) ${saat(m.isler[ters.kimden]!.C)}'de bitiyor; bu adım ondan önce başlayamaz.` : null;
+  const ihlal = ters && oncul ? `Önceki adım (${oncul.ad}) ${bitisYazisi(zaman, yeniS, m.isler[ters.kimden]!.C)}'de bitiyor; bu adım ondan önce başlayamaz.` : null;
   return { yeniS, yeniC, itilen, enBuyukKayma, ardilKayma: ardil, bitis, terminPayi: e.termin !== null && bitis !== null ? e.termin - bitis : null, ihlal };
 }
 

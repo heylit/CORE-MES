@@ -82,12 +82,13 @@ test.describe('P3 maliyet, genel gider, ek mesai ve fason', () => {
     });
   }
 
-  test('Ek mesai planı: plan motoru gerektiren öneri durum satırında kapalı gelir; başlıkta işlem menüsü yok', async ({ page, ag, ac }) => {
+  test('Ek mesai planı: durum satırında çalışmayan öneri düğmesi, başlıkta işlem menüsü yok', async ({ page, ag, ac }) => {
     await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: UYDURMA, surum: null } }));
     await ac('/plan/mesaiplan');
     const kap = page.locator('[data-gorunum="mesaiplan"]');
     await expect(kap.getByRole('heading', { name: 'Ek mesai planı', level: 2 })).toBeVisible({ timeout: 20_000 });
-    await expect(kap.locator('.tc-pyk-durum').getByRole('button', { name: 'Önerileri hesapla' })).toBeDisabled();
+    await expect(kap.locator('.tc-pyk-durum')).toContainText('1 ek vardiya planlı.');
+    await expect(kap.getByRole('button', { name: 'Önerileri hesapla' })).toHaveCount(0);
     await expect(kap.getByRole('button', { name: /diğer işlemler/ })).toHaveCount(0);
     expect(ag.yazmalar).toEqual([]);
   });

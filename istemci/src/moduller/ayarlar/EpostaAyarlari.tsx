@@ -20,7 +20,9 @@ import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useKurallar } from './BildirimKurallari.tsx';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
 import { BelgeEpostasi } from './BelgeEpostasi.tsx';
+import { useAyrilma } from './kaydedilmemis.tsx';
 import { ANAHTAR, SIMGE } from './eposta-ortak.ts';
+import { KurulumBilgisi } from './KurulumBilgisi.tsx';
 import { ILK_OLAY, OlaySablonListesi, OlaySablonu } from './OlaySablonlari.tsx';
 import './eposta.css';
 
@@ -50,9 +52,10 @@ const zaman = (deger: string) => new Date(deger).toLocaleString('tr-TR', { dateS
 
 export function EpostaAyarlari({ gonderimAyarlari, belgeAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) => ReactNode; belgeAyarlari?: (ek: AyarListesiEki) => ReactNode }) {
   const [secili, setSecili] = useState<EpostaSekmesi>('sablonlar');
+  const ayril = useAyrilma();
   return (
     <div className="tc-eposta">
-      <Sekmeler etiket="E-posta" sekmeler={SEKMELER} secili={secili} sec={setSecili} />
+      <Sekmeler etiket="E-posta" sekmeler={SEKMELER} secili={secili} sec={(s) => { ayril(() => { setSecili(s); }); }} />
       <div className="tc-ayar-bolum" role="tabpanel" aria-label={SEKMELER.find((s) => s.anahtar === secili)?.baslik}>
         {secili === 'sablonlar' && <EpostaSablonlari />}
         {secili === 'belge' && <BelgeEpostasi ayarlar={belgeAyarlari ?? (() => null)} />}
@@ -65,7 +68,7 @@ export function EpostaAyarlari({ gonderimAyarlari, belgeAyarlari }: { gonderimAy
 
 // --- Sunucu -------------------------------------------------------------------------------------------------------------
 
-function KilitliSatir({ baslik, deger, aciklama = 'Sunucunun ortam ayarındadır; buradan değişmez.' }: { baslik: string; deger: string | null; aciklama?: string }) {
+function KilitliSatir({ baslik, deger, aciklama = 'Bilgi işlem sunucuya yazar; buradan değişmez.' }: { baslik: string; deger: string | null; aciklama?: string }) {
   return (
     <li className="tc-ayar">
       <div className="tc-ayar-metin">
@@ -111,8 +114,7 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
       <Kart baslik="Posta sunucusu" sag={rozet}>
         {!hazir && (
           <p className="tc-ayar-aciklama">
-            {EPOSTA_KIP_ADLARI[d.kip]} adresi ortam ayarında tanımlı değil ({d.kip === 'dis-servis' ? 'TMIV2_POSTA_DIS_SUNUCUSU' : 'TMIV2_POSTA_SUNUCUSU'}).
-            Tanımlanana dek e-posta kuyruğa girmez ve gönderilmez. Sunucu türü aşağıdaki gönderim ayarlarından değişir.
+            {EPOSTA_KIP_ADLARI[d.kip]} adresi sunucuda tanımlı değil; bilgi işlem tanımlar. Tanımlanana dek e-posta kuyruğa girmez ve gönderilmez. Sunucu türü aşağıdaki gönderim ayarlarından değişir.
           </p>
         )}
         {hazir && !d.ayarAcik && (
@@ -125,7 +127,7 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
           <SayiKarti baslik="İş e-postası olmayan kişi" simge="users" sayi={d.epostasizKisi} ton="uyari" altMetin="İK kartında iş e-postası" />
         </div>
         <ul className="tc-ayarlar" aria-label="Sunucu bağlantısı">
-          <KilitliSatir baslik="Sunucu türü" deger={EPOSTA_KIP_ADLARI[d.kip]} aciklama="Aşağıdaki gönderim ayarlarından seçilir; adres ortam ayarındadır." />
+          <KilitliSatir baslik="Sunucu türü" deger={EPOSTA_KIP_ADLARI[d.kip]} aciklama="Aşağıdaki gönderim ayarlarından seçilir; adresi bilgi işlem sunucuya yazar." />
           <KilitliSatir baslik="Sunucu adresi" deger={d.adres} />
           <KilitliSatir baslik="Güvenlik" deger={d.guvenlik === null ? null : d.guvenlik === 'yok' ? 'Şifresiz' : d.guvenlik.toUpperCase()} />
           <KilitliSatir baslik="İzinli alan adları" deger={d.alanAdlari.length === 0 ? null : d.alanAdlari.join(', ')} />
@@ -138,6 +140,10 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
           <Dugme simge="mail" disabled={!hazir} yukleniyor={deneme.isPending} onClick={() => { deneme.mutate(); }}>Kendime deneme gönder</Dugme>
           <Dugme simge="check" disabled={!hazir} yukleniyor={sina.isPending} onClick={() => { sina.mutate(); }}>Bağlantıyı sına</Dugme>
         </div>
+        <KurulumBilgisi>
+          Kurum içi sunucu ya da yerel aktarıcı adresi: TMIV2_POSTA_SUNUCUSU. Dış posta servisi adresi: TMIV2_POSTA_DIS_SUNUCUSU.
+          Kişilerin posta hesabı şifreleme anahtarı: TMIV2_POSTA_HESAP_ANAHTARI.
+        </KurulumBilgisi>
       </Kart>
       {gonderimAyarlari({
         // Açmak kuyruğu hemen gönderir; dış servise geçmek ve ayrıntıyı oradan göndermek içeriği firma dışına çıkarır: üçü de önce onay ister.
@@ -145,7 +151,7 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
           if (anahtar === 'bildirim.eposta' && deger === true) {
             return hazir
               ? `Gönderimi aç: kuyruktaki ${String(d.kuyrukta)} e-posta ${EPOSTA_KIP_ADLARI[d.kip]} üzerinden hemen gidecek.`
-              : `Gönderimi aç: ${EPOSTA_KIP_ADLARI[d.kip]} adresi ortam ayarında tanımlanınca e-postalar gitmeye başlar.`;
+              : `Gönderimi aç: ${EPOSTA_KIP_ADLARI[d.kip]} adresi sunucuda tanımlanınca e-postalar gitmeye başlar.`;
           }
           if (anahtar === 'bildirim.eposta-kipi' && deger === 'dis-servis' && d.kip !== 'dis-servis') {
             return `E-postalar bundan sonra ${EPOSTA_KIP_ADLARI['dis-servis']} üzerinden, firma dışındaki sunucudan gidecek.${d.ayarAcik ? ` Gönderim açık; kuyruktaki ${String(d.kuyrukta)} e-posta da bu yoldan gider.` : ''}`;

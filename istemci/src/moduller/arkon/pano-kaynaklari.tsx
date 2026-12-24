@@ -44,7 +44,7 @@ const Bakim = kaynakOzet((o) => ozetKalemi(o, 'bakimAcik', {
 export function operatorOlculeri(o: OperatorOzetiCevabi): GidisatOlcusu[] {
   const bos = { kiyas: null, plan: null, seri: [], dagilim: [] };
   return [
-    { ...bos, anahtar: 'bugun-saglam', ad: 'Bugün ürettiğim', deger: o.saglam, birim: 'adet', plan: o.basari?.beklenen ?? null },
+    { ...bos, anahtar: 'bugun-saglam', ad: 'Bugün ürettiğim, bütün operasyonlarda', deger: o.saglam, birim: 'adet', plan: o.basari?.beklenen ?? null },
     { ...bos, anahtar: 'bugun-hurda', ad: 'Bugünkü hurdam', deger: o.hurda, birim: 'adet' },
     { ...bos, anahtar: 'bugun-calisma', ad: 'Bugün çalıştığım', deger: o.calismaSn === null ? null : Math.round(o.calismaSn / 360) / 10, birim: 'saat' },
     { ...bos, anahtar: 'kalan-izin', ad: 'Kalan yıllık izin', deger: o.izinler?.kalanGun ?? null, birim: 'gün' },

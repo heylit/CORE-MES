@@ -1,5 +1,6 @@
 import { guncellemeEtkisi } from './degisiklikler.ts';
 import { adimKimligi, adimPaylari, sureYaz, type KokpitModeli } from './kurallar.ts';
+import { aralikYazisi, bitisYazisi } from './tablo.ts';
 
 // 3792: "Planda böl > Etkisini gör" bölünmüş planı tahtada taslak olarak gösterir. Önce (taslağın bölmeden önceki modeli) ile sonra (sunucunun
 // döndüğü plan) karşılaştırılır; tahta, onay çubuğu ve 360 süzgeci bu sonucu okur. Saf.
@@ -32,7 +33,6 @@ export function bolOnizlemesiKur(once: Model, sonra: Model, isId: string, zaman:
   const kod = new Map(sonra.tezgahlar.map((t) => [t.id, t.kod])), tz = (id: string): string => kod.get(id) ?? id;
   const eskiPay = adimPaylari(once, isId);
   const eski = eskiPay.map((x): BolEskiYeri => ({ id: x.id, m: x.m, S: x.S, C: x.C }));
-  const aralikYaz = (x: { S: number; C: number }): string => `${zaman(x.S).slice(6)}–${zaman(x.C).slice(-5)}`;
   const e = sonra.emirler.find((y) => y.id === paylar[0]!.job), eskiE = once.emirler.find((y) => y.id === e?.id);
   const no = e?.no ?? paylar[0]!.job, ad = paylar[0]!.ad;
 
@@ -49,12 +49,12 @@ export function bolOnizlemesiKur(once: Model, sonra: Model, isId: string, zaman:
   }
 
   const payYazisi = paylar.map((x) => `${tz(x.m)} ${String(x.pay?.adet ?? '')} adet`);
-  const eskiYazisi = eski.length === 0 ? '' : `eski yer: ${eski.map((x) => `${tz(x.m)} ${aralikYaz(x)}`).join(', ')}`;
+  const eskiYazisi = eski.length === 0 ? '' : `eski yer: ${eski.map((x) => `${tz(x.m)} ${aralikYazisi(zaman, x.S, x.C)}`).join(', ')}`;
   const erken = kayan.filter((k) => k.fark < 0).length, gec = kayan.filter((k) => k.fark > 0).length;
   const en = kayan.reduce<(typeof kayan)[number] | null>((a, b) => (a === null || Math.abs(b.fark) > Math.abs(a.fark) ? b : a), null);
   const enAd = en === null ? '' : ` (${sonra.isler[en.isId]?.ad ?? ''} ${en.fark < 0 ? '−' : '+'}${sureYaz(en.fark)})`;
   const kayanYazisi = [erken > 0 ? `${String(erken)} iş erkene çekilir` : '', gec > 0 ? `${String(gec)} iş geç kalır` : ''].filter((x) => x !== '').join(', ');
-  const bitis = e?.bitis != null && eskiE?.bitis != null ? `emir bitişi ${zaman(eskiE.bitis).slice(-5)} → ${zaman(e.bitis).slice(-5)}` : e?.bitis != null ? `emir bitişi ${zaman(e.bitis).slice(-5)}` : '';
+  const bitis = e?.bitis != null && eskiE?.bitis != null ? `emir bitişi ${zaman(eskiE.bitis)} → ${bitisYazisi(zaman, eskiE.bitis, e.bitis)}` : e?.bitis != null ? `emir bitişi ${zaman(e.bitis)}` : '';
   const termin = e?.bitis != null && e.termin !== null ? (e.bitis > e.termin + 1e-6 ? 'termini aşar' : 'termine yetişir') : '';
   const sonuc = [kayanYazisi === '' ? '' : `${kayanYazisi}${enAd}`, [bitis, termin].filter((x) => x !== '').join(', ')].filter((x) => x !== '');
 

@@ -1,6 +1,6 @@
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
 import type { DonemOlcegi } from '../../gorunumler.ts';
-import { sureAdedi, type PlanlamaCalismasi, type PlanVerisi } from '../../tipler.ts';
+import { siparisRotasi, sureAdedi, type PlanlamaCalismasi, type PlanVerisi } from '../../tipler.ts';
 import { haritaGruplari, siparisRengi, type Aralik } from '../harita/kurallar.ts';
 import {
   acikSaat, AY_AD, hm, ikincilKaynaklari, ikincilSecimi, kaynakIstekleri, nedenMetni, saatOku, saatYaz, saatYazi, sayiYaz, tabanMs, type Derleme, type IkincilKaynak,
@@ -392,7 +392,7 @@ export function ikincilAyrintisi(c: PlanlamaCalismasi, p: OkunanPlan, cx: Derlem
 }
 
 // Adımın adedi: adım başına girilen adet (opAdet) yoksa siparişin adedi.
-function adimAdedi(D: PlanVerisi, id: string, siparis: number): number {
+export function adimAdedi(D: PlanVerisi, id: string, siparis: number): number {
   const x = D.opAdet && typeof D.opAdet === 'object' ? (D.opAdet as Record<string, unknown>)[id] : undefined;
   return x != null && Number.isFinite(Number(x)) ? Number(x) : siparis;
 }
@@ -408,7 +408,7 @@ export interface AdaySuresi { m: string; su: number | null; run: number | null }
 export function adaySureleri(c: PlanlamaCalismasi, cx: Derleme, id: string): AdaySuresi[] {
   const o = cx.byId[id]; if (!o) return [];
   const D = cx.g.D; const j = D.siparisler.find((s) => s.id === o.job);
-  const k = id.slice(o.job.length + 1); const adim = D.urunler.find((u) => u.id === j?.urun)?.rota?.find((x) => String(x.k) === k);
+  const k = id.slice(o.job.length + 1); const adim = siparisRotasi(j, D.urunler.find((u) => u.id === j?.urun)).find((x) => String(x.k) === k);
   const adet = adimAdedi(D, id, Number(j?.adet) || 0);
   const acilPay = Number(c.param.acilPay) || 0; const x = cx.g.sapma[id] || 1;
   return o.c.map((m): AdaySuresi => {

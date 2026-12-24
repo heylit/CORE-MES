@@ -136,14 +136,14 @@ export function FasonTerminKarti({ c, L, komut, sadeceBos, emirNo = (j) => j }: 
 }
 
 // Malzeme satın alma planının satırları (MalzemePlani.tsx ile aynı girdi); stok okunurken undefined, plan yoksa null.
-function useAlimPlani({ calisma, depo }: Pick<PlanlamaEkranOzellikleri, 'calisma' | 'depo'>): AlimPlaniSatiri[] | null | undefined {
+function useAlimPlani({ calisma, depo }: Pick<PlanlamaEkranOzellikleri, 'calisma' | 'depo'>): { alim: AlimPlaniSatiri[] | null | undefined; kartKodu: (no: string) => string | null } {
   const [stok, stokYaz] = useState<StokKaynagi | null | undefined>(undefined);
   useEffect(() => {
     let bitti = false;
     void stokOku().then((s) => { if (!bitti) stokYaz(s); });
     return () => { bitti = true; };
   }, []);
-  return useMemo(() => {
+  const alim = useMemo(() => {
     const D = calisma?.D;
     const taban = D?.meta?.baslangic ? tabanMs(D.meta.baslangic) : null;
     if (!calisma || !D || taban === null) return null;
@@ -155,11 +155,12 @@ function useAlimPlani({ calisma, depo }: Pick<PlanlamaEkranOzellikleri, 'calisma
     const g = motorGirdisi({ D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler, biten, simdi: calismaSimdisi(calisma), taban });
     return alimPlani(g, taban, tahsisEt(g, taban));
   }, [calisma, stok, depo.durum, depo.receteRotaKaydi]);
+  return { alim, kartKodu: (no) => stok?.kartlar?.get(no)?.kod ?? null };
 }
 
 export function Terminler({ calisma, komut, yetki, git, sec, depo, yenile }: PlanlamaEkranOzellikleri) {
   const [secim, secimYaz] = useState<Secim | null>(null);
-  const alim = useAlimPlani({ calisma, depo });
+  const { alim, kartKodu } = useAlimPlani({ calisma, depo });
   const { bildir } = useBildirim();
   const uyar = (ileti: string) => { bildir('hata', ileti); };
   const p = kayitliPlan(calisma);
@@ -197,7 +198,7 @@ export function Terminler({ calisma, komut, yetki, git, sec, depo, yenile }: Pla
   }
 
   const c = calisma;
-  const V = terminIsisi(c, [...malzemeKalemleri(c.D, alim ?? [], calismaSimdisi(c), emirNo), ...fasonKalemleri(c.D, L, emirNo)]);
+  const V = terminIsisi(c, [...malzemeKalemleri(c.D, alim ?? [], calismaSimdisi(c), emirNo, kartKodu), ...fasonKalemleri(c.D, L, emirNo)]);
   const u = terminUyarisi(p);
   const fason = komut ? fasonTanimi(c, L, komut) : null;
   const acilim = (r: TerminSatiri, ck: string) => {

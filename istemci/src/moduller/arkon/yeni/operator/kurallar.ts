@@ -122,6 +122,15 @@ export function oncekiVardiyadaBitti(x: Pick<Is, 'state'>, sonuc: Pick<Result, '
   return !(sonuc && typeof sonuc.at === 'number' && sonuc.at >= vardiyaBasi);
 }
 
+// Sunucu biten adımın paketini artık vermez; ekrandaki biten iş yine de vardiya sonuna ya da operatör başka işe geçene kadar kalır (4059 a).
+// Kalmazsa ekran kendiliğinden kuyruğun başına, önceki adımı bitmemiş bir operasyona geçer. Sonucu henüz yazılmamış iş yeni bitmiştir.
+export function ekrandakiBiteniTut(liste: readonly Is[], ekrandaki: Is | undefined, sonuclar: Readonly<Record<string, Result>>, vardiyaBasi: number | null): Is[] {
+  const id = ekrandaki?.state === 'done' ? ekrandaki.pkg?.id : undefined;
+  if (ekrandaki === undefined || id === undefined || liste.some((x) => x.pkg?.id === id)) return [...liste];
+  const r = sonuclar[id];
+  return r !== undefined && vardiyaBasi !== null && oncekiVardiyadaBitti(ekrandaki, r, vardiyaBasi) ? [...liste] : [ekrandaki, ...liste];
+}
+
 // CORE bitirmeyi reddetmişken sonuç belgesi "bitti" yazılmış iş kilitli kalıyordu; sunucu böyle işin CORE'daki hâlini `tmi.bitisYazilmadi`
 // ile söyler, iş o hâlle açılır.
 export function gercekSonuc(r: Result | undefined, p: Pick<Pkg, 'tmi'>): Result | undefined {
@@ -681,7 +690,7 @@ export function isSekmeleri(
   return l;
 }
 // 4637: genişte sağ kenardaki açılır sekmenin adı; resim sekmesi 3B modeli de açar (TeknikResim'in kendi 3B düğmesiyle).
-export const acilirSekmeAdi = (s: Pick<EkranSekmesi, 'id' | 'l'>): string => (s.id === 'draw' ? 'Teknik resim · 3B' : s.l);
+export const acilirSekmeAdi = (s: Pick<EkranSekmesi, 'id' | 'l'>): string => (s.id === 'draw' ? 'Resim ve ölçü' : s.l);
 // 4637: saatin altındaki "bitişe kalan"; vardiya tanımsız ya da dışındaysa (ya da bitmişse) yok.
 export function vardiyaKalaniMetni(v: Pick<AnlikVardiya, 'tanimsiz' | 'name' | 'e'>, simdi: number): string | null {
   if (v.tanimsiz || v.name === '—' || v.e <= simdi) return null;
@@ -943,6 +952,10 @@ export const tmiIsEmriId = (p: unknown): number | null => {
   const t = p && typeof p === 'object' ? (p as { tmi?: { isEmriId?: unknown } | null }).tmi : null;
   const id = t && typeof t === 'object' ? t.isEmriId : undefined;
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+export const tmiOpNo = (p: unknown): number | null => {
+  const no = (p as { tmi?: { opNo?: unknown } | null } | null | undefined)?.tmi?.opNo;
+  return typeof no === 'number' ? no : null;
 };
 // 4695 (kullanıcı 22.12): eksik adetle bitirilmiş CORE işine devam edilebilir; son adımıyla biten emir de açılır, kapanışı onaylıysa CORE reddeder.
 export const eksikBittiMi = (o: Pick<Is, 'state' | 'target' | 'good' | 'pkg'>, hatali: number | null | undefined): boolean =>

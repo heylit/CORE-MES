@@ -51,6 +51,20 @@
 .tc-pyq-ps-liste tr[data-alt] .tc-pyq-ps-emir { padding-left: var(--b-4); }
 /* 4361: uzun emir no sütunu itmez (tamamı ipucunda); telefon kartında boş alan satırı çizilmez. */
 .tc-pyq-ps-liste .tc-pyq-ps-emir .tc-pyq-ps-ad { max-width: calc(var(--b-6) * 8); }
+/* 1280'de Durum yatay kaydırmadan görünür: malzeme adı kısalır (tamamı ipucunda), tutamak ve seçim hücresi dokunma boyuyla yetinir. */
+.tc-pyq-ps-liste .tc-tablo-kap:not([data-kip="kart"]) td[data-sutun="malzeme"] .tc-pyq-ps-ad { max-width: calc(var(--b-6) * 6); }
+.tc-pyq-ps-liste .tc-tablo-kap:not([data-kip="kart"]) td:is([data-sutun="tut"], [data-sutun="sec"]) { padding-inline: 0; }
+.tc-pyq-ps-durum { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-pyq-ps-malzeme { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--d-risk); font-size: var(--yazi-xs); cursor: help; }
+.tc-pyq-ps-liste .tc-tablo-kap:not([data-kip="kart"]) .tc-pyq-ps-malzeme > span { display: none; }
+/* Dar ekranda yalnız emir no yerinde kalır; tutamak ve seçim satırla kayar, kalan genişlik kaydırılan sütunlarındır. */
+@media (max-width: 1023px) {
+  .tc-pyq-ps-liste .tc-tablo-kap[data-kaydir] tbody td:is([data-sutun="tut"], [data-sutun="sec"]) { position: static; border-right: 0; }
+  .tc-pyq-ps-liste .tc-tablo-kap[data-kaydir] thead th:is([data-sutun="tut"], [data-sutun="sec"]) { left: auto !important; z-index: 2; border-right: 0; }
+  .tc-pyq-ps-liste .tc-tablo-kap[data-kaydir] tr > [data-sutun="emir"] { left: var(--dokunma) !important; }
+  /* Tablo menüsü düğmesi ilk iki sütunun üstünde durur; kaydırınca başlığın yazısını örtmez. */
+  .tc-pyq-ps-liste .tc-tablo-kap[data-kaydir] thead th[data-sutun="emir"] { padding-left: var(--b-6); }
+}
 .tc-pyq-ps-ana { display: block; max-width: calc(var(--b-6) * 8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-pyq-ps-liste .tc-tablo-kap[data-kompakt] td:has(> .tc-tablo-yok) { display: none; }
 /* 4361: parti ana emrinin altındadır (ana emir satır değil, sütunda); bir kademe daha içeride. */
@@ -88,6 +102,8 @@
 .tc-pyq-ps-bolme { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); padding-top: var(--b-1); }
 .tc-pyq-ps-adim { display: flex; flex-direction: column; line-height: 1.25; }
 .tc-pyq-ps-kaynak { display: flex; align-items: center; gap: var(--b-1); min-width: calc(var(--b-6) * 7); color: var(--muted); }
+/* Uzun makine adı seçicide kısalır; Plan sütununun bitiş günü 1280'de görünür kalır. */
+@media (min-width: 768px) { .tc-pyq-ps-adimlar .tc-pyq-ps-kaynak { width: calc(var(--b-6) * 7); } }
 .tc-pyq-ps-kaynak select { flex: 1 1 auto; min-width: 0; }
 .tc-pyq-ps-kaynak-yazi { font-size: var(--yazi-s); }
 .tc-pyq-ps-kaynak:has(.tc-pyq-ps-suren) { flex-wrap: wrap; }

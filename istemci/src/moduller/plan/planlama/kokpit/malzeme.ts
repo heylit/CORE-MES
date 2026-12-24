@@ -65,6 +65,25 @@ export function emirMalzemeleri(c: PlanlamaCalismasi, p: OkunanPlan | null, acik
 // Plan malzemeyi gelmiş saydıysa (termini girilmemiş ya da eksik) emrin "zamanında" görünmesi bu varsayıma bağlıdır.
 export const malzemeVarsayimi = (l: readonly MalzemeSatiri[] | undefined): boolean => (l ?? []).some((x) => x.durum === 'terminsiz' || x.durum === 'eksik');
 
+// Emrin durumunun yanında yazılan not: plan malzemeyi zamanında gelmiş saydı (554 a), gerçekte siparişi ya da termini yok.
+export function malzemeNotu(l: readonly MalzemeSatiri[] | undefined): string | null {
+  if (!malzemeVarsayimi(l)) return null;
+  return l!.some((x) => x.durum === 'eksik') ? 'Malzemesi eksik ve siparişi yok; plan zamanında gelmiş saydı' : 'Malzemesi siparişte ama termini yok; plan zamanında gelmiş saydı';
+}
+
+// İpucu olmayan kart görünümünde işaretin yanında yazar.
+export const malzemeKisaNotu = (l: readonly MalzemeSatiri[] | undefined): 'malzeme eksik' | 'termini yok' | null =>
+  (!malzemeVarsayimi(l) ? null : l!.some((x) => x.durum === 'eksik') ? 'malzeme eksik' : 'termini yok');
+
+// Canlıya almadan önceki uyarı. Yalnız bu planda yerleşmiş işi olan emirler sayılır; eksik yoksa null.
+export function malzemeEksigiYazisi(satirlar: EmirMalzemeleri['satirlar'], p: Pick<OkunanPlan, 'ops'>): string | null {
+  const planda = new Set(Object.values(p.ops).map((r) => r.job));
+  const l = Object.entries(satirlar).filter(([emir, x]) => planda.has(emir) && malzemeVarsayimi(x));
+  if (l.length === 0) return null;
+  const siparissiz = l.filter(([, x]) => x.some((s) => s.durum === 'eksik')).length;
+  return `${String(l.length)} emrin malzemesi eksik${siparissiz > 0 ? `, ${siparissiz === l.length ? '' : `${String(siparissiz)} tanesinin `}siparişi yok` : ', siparişinin termini yok'}; plan malzemeyi zamanında gelmiş saydı`;
+}
+
 const SAYI = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
 export const miktarYaz = (x: number, birim: string): string => `${SAYI.format(x)}${birim === '' ? '' : ` ${birim}`}`;
 

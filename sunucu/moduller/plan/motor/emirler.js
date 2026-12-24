@@ -62,6 +62,9 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   const g = girdiKur(S0, k, { durum: Object.assign({}, durum, { calisanAdimlar: calisanlar }), ek: kaynak && kaynak.ek ? Object.assign({}, kaynak.ek, { ekAdimlar: null }) : null }, bugun); /* 4744: ek adım burada iştir (ekAdimlariEkle) */
   if (!g) return null;
   const st = g.st, D = g.S.D;
+  /* Emrin adım yeri bu çözümde adım başına kurulan hatlarla girer (emirFasonlariniEkle, emirYerleriniEkle) */
+  for (const s of [...(st.D.siparisler || []), ...(D.siparisler || [])]) delete s.adimYeri;
+  delete st.kontrolGecen;
   const simdi = tmiSaat(D, istek.simdi);
   if (simdi != null && simdi >= 0) st.now = simdi;
   /* 1408: arıza denemesindeki makine ufuk boyunca kapalı, kapalı gün denemesi tatil */
@@ -196,22 +199,16 @@ function fasonlariAdimaCevir(k, D, fasonGun = FASON_VARSAYILAN_GUN) {
 /* 988 a (983 b'nin istisnası): emirde sonradan fasona alınan adım (uretim-emirleri, emrin adım kaydı; durum.emirler.opYer, anahtar
    "emir|root|rotadaki sıra") rotadaki fason adım gibi döner: önceki iç adımın bitişinden emrin termin günü kadar sonra (girilmemişse
    FASON_VARSAYILAN_GUN). Emre özel ürün kopyası kurulur; adımın tezgâhı yoktur, kuyruğa girmez.
-   1559 a: çok katmanlı emrin alt düğüm adımı opYer'de değil, düğümün adım listesindedir (fasonId, terminGun); düğüm siparişinin ürün
-   rotasındaki yeri kaynakOpNo'dan bulunur (tmiIslemler ile aynı eşleme).
+   1559 a: çok katmanlı emrin alt düğüm adımı opYer'de değil, düğümün adım listesindedir (girdi.js emirAdimYerleri ikisini birlikte verir).
    4362: emirdeki dış kontrol adımı (opYer kontrolDisi; rotada dış kontrol ya da emirde sonradan dış kontrole alınmış) da fason gibi döner:
    süresi emrin termin günü, yoksa fason süresi; öncülü bittiyse ya da adım başladıysa geçen gün (gecenGun) düşülür (Üretim Emirleri'nin
    bekleme kuralı). */
 const disKontrolGunu = (y, fasonGun) => Math.max(0, (+y.terminGun > 0 ? +y.terminGun : fasonGun) - (+y.gecenGun > 0 ? +y.gecenGun : 0));
 function emirFasonlariniEkle(D, emirler, k, fasonGun = FASON_VARSAYILAN_GUN) {
-  const yer = Object.entries((emirler && emirler.opYer) || {}).map(([anahtar, y]) => { const [sid, , sira] = anahtar.split('|'); return [sid, +sira - 1, y]; });
-  for (const o of (emirler && emirler.orders) || []) for (const d of o.dugumler || []) {
-    const da = rotaAdimlari(k, d.itemId);
-    for (const x of d.adimlar || []) if (x.fasonId != null) yer.push([dugumSipId(o, d.dugum), da.findIndex(t => rotaOpNo(t) === x.kaynakOpNo), x]);
-  }
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
-  for (const [sid, i, y] of yer) {
-    if (!y || (y.fasonId == null && !y.kontrolDisi) || !(i >= 0)) continue;
+  for (const { sid, i, y } of emirAdimYerleri(k, emirler)) {
+    if (y.fasonId == null && !y.kontrolDisi) continue;
     const s = sip.get(sid);
     let u = s && urun.get(s.urun);
     if (!u || !u.rota || !u.rota[i]) continue;
@@ -240,7 +237,7 @@ function emirFasonlariniEkle(D, emirler, k, fasonGun = FASON_VARSAYILAN_GUN) {
     u.rota[i] = Object.assign({}, u.rota[i], { fason: id, tezgahlar: [] });
   }
 }
-/* 1567 a: kök adımın emirdeki istasyonu ve süresi (durum.emirler.opYer; stationId, setup, cycle) rotadakinden ayrıysa motor emrinkini
+/* 1567 a, 1559 a: adımın emirdeki istasyonu ve süresi (emirAdimYerleri; stationId, setup, cycle) rotadakinden ayrıysa motor emrinkini
    kullanır (planın TS tarafı süreyi zaten iş emrinden okur). Emre özel ürün kopyasında o istasyonun makineleri ilk aday olur ve emrin
    süresini alır; rotadaki öteki istasyonlar kendi süreleriyle aday kalır. Rotada fason olup emirde içeri alınan adım iç adım olur. Boş
    süre alanı rotanınkidir (sıfır uydurulmaz); istasyonu ya da makinesi olmayan adım ve kişi adımı değişmez. Eşleme 988 a gibi rotadaki sıradır.
@@ -249,14 +246,12 @@ function emirFasonlariniEkle(D, emirler, k, fasonGun = FASON_VARSAYILAN_GUN) {
 function emirYerleriniEkle(D, emirler, k) {
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
-  const emir = new Map(((emirler && emirler.orders) || []).map(o => [String(o.id), o]));
   const sayi = x => x == null || x === '' || !isFinite(+x) ? null : +x;
-  for (const [anahtar, y] of Object.entries((emirler && emirler.opYer) || {})) {
+  for (const { sid, itemId, i, y } of emirAdimYerleri(k, emirler)) {
     /* 4362: dış kontrol adımı iç adıma çevrilmez (emirFasonlariniEkle onu fason gibi kurdu) */
-    if (!y || y.fasonId != null || y.kontrolDisi) continue;
-    const [sid, , sira] = anahtar.split('|'), i = +sira - 1, s = sip.get(sid), o = emir.get(sid);
+    if (y.fasonId != null || y.kontrolDisi) continue;
+    const s = sip.get(sid), a = itemId != null && rotaAdimlari(k, itemId)[i];
     let u = s && urun.get(s.urun);
-    const a = o && rotaAdimlari(k, o.itemId)[i];
     if (!u || !a || !u.rota || !u.rota[i]) continue;
     const bek = y.bekleme === undefined ? null : y.bekleme == null ? 0 : sayi(y.bekleme) == null ? null : Math.max(0, sayi(y.bekleme)) / 60;
     const bekFarki = bek != null && Math.abs(bek - (+u.rota[i].bekleme || 0)) > 1e-6;
@@ -353,10 +348,10 @@ function fasonBeklemeleriniEkle(D, istek, opOf) {
    vardiyasıyla çalışan bir tezgâh kurulur; kimliği makine kimlikleriyle çakışmasın diye "kisi-" önekini taşır. Personel kısıtı açıksa
    tezgâhın tek operatörü o kişidir: motorun kişi paylaştırması (kisiDagit) kişiyi aynı saatte hem makinede hem el işinde göstermez,
    devamsızlığı da sayar. Kısıt kapalıysa (opOran 0) tezgâh kişinin vardiyasıyla çalışır, kişinin el işleri yine üst üste binmez (4840). Adımın adayları istekteki kişilerdir;
-   süre emirdeki (opYer) ya da rotadaki ayar ve parça başı süredir. Adım bulunamazsa aday eklenmez: motor onu yerleştiremez, nedeni döner.
+   süre emirdeki (emirAdimYerleri) ya da rotadaki ayar ve parça başı süredir. Adım bulunamazsa aday eklenmez: motor onu yerleştiremez, nedeni döner.
    Ek adımlardan ve fason beklemelerinden önce koşar: ürünün adım dizisi rotadaki sırasıyla durur. */
 const kisiTezgahi = id => 'kisi-' + id;
-/* 4300: el işi kendi istasyonunun iş merkezi ve kişinin vardiyası açıkken dizilir. Adımın istasyonu emirdekidir (opYer), yoksa rotadakidir;
+/* 4300: el işi kendi istasyonunun iş merkezi ve kişinin vardiyası açıkken dizilir. Adımın istasyonu emirdekidir (emirAdimYerleri), yoksa rotadakidir;
    istasyonsuz kişi adımı kişinin eski tezgâhındadır (kisi-<kişi>). Girdi (girdi.js rrCevir) kişinin yetkin olduğu her insanlı istasyonda
    tezgâh kurmuştur: ilk istasyondaki kisi-<kişi>, ötekiler kisi-<kişi>-<istasyon>. Kurulmamışsa (kişi o istasyonda yetkin değil, okuma yok)
    burada kurulur: haftası istasyonun bir tezgâhınınkidir, yoksa atölyenin takvimi. Dönen işlev anahtar ve kişiden tezgâhı verir. */
@@ -373,7 +368,7 @@ function kisiTezgahlariniEkle(k, D, istek, opOf, emirler) {
   const emir = new Map(((k && k.orders) || []).map(o => [String(o.id), o]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
-  const opYer = (emirler && emirler.opYer) || {};
+  const yer = new Map(emirAdimYerleri(k, emirler).map(x => [x.sid + '|' + x.i, x.y]));
   const sayi = x => x == null || x === '' || !isFinite(+x) ? null : +x;
   const adimOf = a => {
     const id = opOf[a]; if (!id) return null;
@@ -381,8 +376,8 @@ function kisiTezgahlariniEkle(k, D, istek, opOf, emirler) {
     const u = s && urun.get(s.urun), i = u ? (u.rota || []).findIndex(r => String(r.k) === key) : -1;
     if (!u || i < 0) return null;
     const t = rotaAdimlari(k, o ? o.itemId : String(s.urun).split('#')[0])[i] || null;
-    const y = Object.entries(opYer).find(([x]) => { const [e, , sira] = x.split('|'); return e === sid && +sira - 1 === i; });
-    const ist = y && y[1].stationId != null ? String(y[1].stationId) : t && t.stationId != null ? String(t.stationId) : null;
+    const y = yer.get(sid + '|' + i);
+    const ist = y && y.stationId != null ? String(y.stationId) : t && t.stationId != null ? String(t.stationId) : null;
     return { u, i, t, y, ist };
   };
   const tezgahKur = (kisiId, ist) => {
@@ -402,7 +397,7 @@ function kisiTezgahlariniEkle(k, D, istek, opOf, emirler) {
     return m;
   };
   const yerKur = (a, kisiId, ist) => { const m = tezgahKur(kisiId, ist); yerler.set(a + '@' + kisiId, m); return m; };
-  const sureOf = ({ t, y }) => ({ ayar: sayi(y && y[1].setup) ?? sayi(t.setup) ?? 0, cevrim: sayi(y && y[1].cycle) ?? sayi(t.cycle) });
+  const sureOf = ({ t, y }) => ({ ayar: sayi(y && y.setup) ?? sayi(t.setup) ?? 0, cevrim: sayi(y && y.cycle) ?? sayi(t.cycle) });
   /* 4880: yeri sabit kişi adımının süresi de motora verilir; akışlı ardılı ilk devir partisini ondan okur, yoksa bütün partiyi bekler */
   for (const x of istek.kisiSabitleri || []) {
     const d = adimOf(x.anahtar), m = yerKur(x.anahtar, x.kisiId, d ? d.ist : null);

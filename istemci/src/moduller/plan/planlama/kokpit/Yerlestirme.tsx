@@ -9,6 +9,7 @@ import { malzemeNedeni, malzemeVarsayimi, terminYazisi, type EmirMalzemeleri } f
 import { OdakPaneli } from './OdakPaneli.tsx';
 import { planaAlOnizle, type PlanaAlOnizlemesi } from './plana-al.ts';
 import { DURUS_OKUNMADI, adimBeklemeYazisi, adimSecimleri, adimUzamaYazisi, bagimlilik, durumYazisi, durusOkunmadi, eksikAdimlar, eksikNedeni, enCokBekleyen, fasonMu, ilkBosluk, kismiPlanli, onizlemeBitisi, sureYaz, tasimaSaati, tasinabilir, DURDURMA_BEKLIYOR, SUREN_TASIMA, type AdimBeklemesi, type AdimSecimi, type EmirDurumu, type FirmaYazisi, type KokpitEmri, type KokpitModeli, type KolNotlari, type TurAdayi } from './kurallar.ts';
+import { bitisYazisi } from './tablo.ts';
 import { adimYeri, bosYerler, siradakiAdim, tasimaAdaylari, uygunTezgahlar, type BosYer, type SiraKarti } from './yerlestirme.ts';
 import { kisitYazisi, tezgahKisitlari, uyarisizlarOnce } from './kisit.ts';
 import './yerlestirme.css';
@@ -455,7 +456,7 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
     return { uyari, degil: [...l].filter(([, k]) => k.tur === 'degil').map(([t]) => t) };
   }, [cx, tasinanIs, engel, m, e, zaman, kod]);
   const tasimaSirali = tasima === null || kisit === null ? tasima : uyarisizlarOnce(tasima, kisit.uyari);
-  const an = (a: number, b: number): string => `${zaman(a).slice(6)} → ${zaman(b).slice(-5)}`;
+  const an = (a: number, b: number): string => `${zaman(a).slice(6)} → ${bitisYazisi(zaman, a, b)}`;
   // Kısmen planlı emirde seç-yerleştir kapalıdır: eksik adımları yeniden planlama yerleştirir.
   const kismi = kismiPlanli(m, e), eksik = kismi ? eksikAdimlar(m, e) : [];
   const plansiz = e.durum === 'plansiz' && !kismi;
