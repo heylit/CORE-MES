@@ -2,12 +2,12 @@ import { clamp, fmtN, lc, num, upTR } from '../bicim.ts';
 import { save, state } from '../depo.ts';
 import {
   allCons, allGauges, allMachines, allMaterials, bt, byId, cust, dirtyUsage, holderIdFor, invKey, machine, material, stockOf, tkey,
-  toolById, toolLib, tools,
+  toolById, toolLib, tools, magaziniYaz,
 } from '../secici.ts';
 import { D } from '../veri/cncdata.ts';
 import type { IsMalzemesi, Kalem, Tezgah } from '../veri/tipler.ts';
 import { S } from '../parca-durumu.ts';
-import { gParse, SAMPLE_HEID, SAMPLE_ISO, tStation } from './gkod.ts';
+import { gParse, tStation } from './gkod.ts';
 import { coolHint, cutData, type KesmeOnerisi } from './kesme.ts';
 import { cycleOf, lifeCard } from './omur.ts';
 
@@ -32,8 +32,6 @@ export interface GkodProgrami {
 export interface GkodAraclari {
   gParse: (metin: string, secenek: { dialect: 'auto'; lathe: boolean; rapid: number }) => GkodProgrami;
   tStation: (T: number, m: Tezgah, heid: boolean | undefined) => number;
-  SAMPLE_HEID: string;
-  SAMPLE_ISO: string;
 }
 export interface OmurKarti { st: string; parts: number; partsTot: number; spare?: number | null; [alan: string]: unknown }
 export interface OmurAraclari {
@@ -43,7 +41,7 @@ export interface OmurAraclari {
 // Ham Malzeme sonucu (prototipin S.res'i; parca.ts doldurur).
 export interface HamSonucu { ok: boolean; type: 'bar' | 'block'; D?: number; L?: number; S?: number[]; ID?: number; tube?: boolean; label?: string; ms?: number; [alan: string]: unknown }
 
-let gkod: GkodAraclari | null = { gParse, tStation, SAMPLE_HEID, SAMPLE_ISO } as unknown as GkodAraclari;
+let gkod: GkodAraclari | null = { gParse, tStation } as unknown as GkodAraclari;
 let omur: OmurAraclari | null = { cycleOf, lifeCard } as unknown as OmurAraclari;
 let hamSonucu: () => HamSonucu | null = () => S.res as HamSonucu | null;
 export function gkodKur(a: GkodAraclari): void { gkod = a; PR.progKey = ''; }
@@ -122,15 +120,15 @@ export function prGroup(g: string): HazirlikGrubu {
 interface GsimMetni { name: string; text: string }
 const gsimText = (): GsimMetni | undefined => state['gsimText'] as GsimMetni | undefined;
 
+// cur: yüklenen program, none: kişi programsız dedi, null: program girilmedi. Eski kayıtlardaki örnek program (sh, si) girilmiş sayılmaz.
+export function prKaynak(): 'cur' | 'none' | null {
+  if (PS().src === 'none') return 'none';
+  return gsimText()?.text ? 'cur' : null;
+}
+export const prProgAdi = (): string => prSrcText()?.name ?? (prKaynak() === 'none' ? 'Programsız' : 'Program girilmedi');
 export function prSrcText(): GsimMetni | null {
-  let s = PS().src;
   const g = gsimText();
-  if (!s) { s = PS().src = g && g.text ? 'cur' : 'sh'; }
-  if (s === 'cur' && g && g.text) return { name: g.name, text: g.text };
-  if (s === 'cur') { PS().src = 'sh'; s = 'sh'; }
-  if (s === 'sh') return { name: 'ORNEK.H (Heidenhain örnek)', text: gkodAraci().SAMPLE_HEID };
-  if (s === 'si') return { name: 'O1001 (ISO örnek)', text: gkodAraci().SAMPLE_ISO };
-  return null;
+  return prKaynak() === 'cur' && g ? { name: g.name, text: g.text } : null;
 }
 function gkodAraci(): GkodAraclari {
   if (gkod === null) throw new Error('G-kod ayrıştırıcısı bağlanmadı.');
@@ -146,6 +144,27 @@ export function prProg(): GkodProgrami | null {
   catch (e) { p = { err: (e as Error).message, name: src.name, tools: [], warn: [], lines: [] }; }
   PR.progKey = key; PR.prog = p;
   return p;
+}
+// ISO satırının sözcükleri: harf ve sayı (G0, X-1.5) ya da atama (T="EM10", CR=5).
+const ISO_SOZCUGU = /[A-Z]{1,2}(?:\d*\s*=\s*|\s*)(?:"[^"]*"|[-+]?(?:\d+(?:\.\d*)?|\.\d+))(?![\d.])/gi;
+// "M8x20" vida ölçüsüdür; kodda M ile X bitişik ve satırda yalnız yazılmaz.
+const VIDA_OLCUSU = /^\s*M\d+(?:\.\d+)?x\d+(?:\.\d+)?\s*$/i;
+// Yalnız kod sözcüklerinden oluşan ve G ya da M taşıyan satır. Tek sözcüklü tablo satırı ("M12;40" cıvata listesi) sayılmaz.
+function isoSatiriMi(ham: string): boolean {
+  const [kod = '', aciklama] = ham.replace(/\([^)]*\)/g, ' ').split(/;(.*)/s);
+  const sozcukler = kod.match(ISO_SOZCUGU) ?? [];
+  if (sozcukler.length === 0 || (aciklama !== undefined && sozcukler.length === 1)) return false;
+  if (VIDA_OLCUSU.test(kod)) return false;
+  return kod.replace(ISO_SOZCUGU, '').trim().replace(/^\//, '') === '' && sozcukler.some((x) => /^[GM]\d/i.test(x));
+}
+// Yüklenen metin program mı: düz yazı, ölçü ve takım listesi de harf ve sayı taşıdığı için ayrıştırıcının bulduğu hareket ya da takım
+// ISO'da yetmez. Ana programda hareket ve takım olmayabilir (yalnız alt program çağırır).
+export function programMi(metin: string): boolean {
+  try {
+    const p = gkodAraci().gParse(metin, { dialect: 'auto', lathe: machine().type === 'lathe', rapid: 30000 });
+    if (p.heid !== true) return metin.split(/\r?\n/).some(isoSatiriMi);
+    return (p['moves'] as unknown[] | undefined ?? []).length > 0 || p.tools.length > 0 || /^\s*(?:\d+\s+)?CALL\s+PGM\s+\S/im.test(metin);
+  } catch { return false; }
 }
 export function prProgOk(): boolean { const p = prProg(); return !!(p && !p.err && p.tools.length); }
 const numaraMi = (T: number | string): boolean => typeof T === 'number' || /^\d+$/.test(String(T));
@@ -262,8 +281,6 @@ export interface AdimSecenegi { id: string; name: string; code?: string; icon?: 
 export function prMatItem(mt: IsMalzemesi): AdimSecenegi { return Object.assign({}, mt, { icon: 'mat', code: (mt.code || '') }); }
 export const PROG_IT: Record<string, () => AdimSecenegi | null> = {
   p_cur: () => { const g = gsimText(); return g && g.text ? { id: 'p_cur', name: g.name, code: 'Son yüklenen program', icon: 'prog' } : null; },
-  p_sh: () => ({ id: 'p_sh', name: 'Örnek Heidenhain', code: 'ORNEK.H · 6 takım · Klartext', icon: 'prog' }),
-  p_si: () => ({ id: 'p_si', name: 'Örnek ISO', code: 'O1001 · 3 takım · G-kod', icon: 'prog' }),
   p_up: () => ({ id: 'p_up', name: 'Dosyadan yükle…', code: '.H · .NC · .TAP · .MPF · .TXT', icon: 'up' }),
   p_none: () => ({ id: 'p_none', name: 'Programsız', code: 'Yalnız magazin kontrolü', icon: 'none' }),
 };
@@ -323,8 +340,8 @@ export function prStep(st: HazirlikAdimi | null | undefined): AdimSecimi | null 
   switch (st.g) {
     case 'machine': return { kind: 'single', opts: allMachines(), get: () => state.machine, set: (id) => { if (id !== state.machine) { state.machine = id; prMachineChanged(); } } };
     case 'prog': return {
-      kind: 'single', opts: ['p_cur', 'p_sh', 'p_si', 'p_up', 'p_none'].map((k) => (PROG_IT[k] as () => AdimSecenegi | null)()).filter((x): x is AdimSecenegi => !!x),
-      get: () => { prSrcText(); const s = PS().src; return `p_${s || 'none'}`; },
+      kind: 'single', opts: ['p_cur', 'p_up', 'p_none'].map((k) => (PROG_IT[k] as () => AdimSecenegi | null)()).filter((x): x is AdimSecenegi => !!x),
+      get: () => { const k = prKaynak(); return k === null ? null : `p_${k}`; },
       set: (id) => {
         if (id === 'p_up') { PR.upFocus = true; return; }
         PR.upFocus = false;
@@ -341,7 +358,7 @@ export function prStep(st: HazirlikAdimi | null | undefined): AdimSecimi | null 
       return {
         kind: 'single', T: st.T, pk, opts: pk < m.pockets ? prToolOpts(pk, mag) : [],
         get: () => { const a = tools()[pk]; return a && (mag || a !== 'empty') ? a : null; },
-        set: (id) => { if (pk >= m.pockets) return; tools()[pk] = id; prToolsChanged(); },
+        set: (id) => { if (pk >= m.pockets) return; magaziniYaz()[pk] = id; prToolsChanged(); },
       };
     }
     case 'cool': return { kind: 'single', opts: D.COOL, get: () => state.coolant, set: (id) => { state.coolant = id; } };
@@ -357,7 +374,7 @@ export function prSig(st: HazirlikAdimi): string {
   const m = machine(), b = `${m.id}|`;
   switch (st.g) {
     case 'machine': return m.id;
-    case 'prog': { const t = prSrcText(); return `${b}${PS().src}|${t ? `${t.name}:${String(t.text.length)}` : ''}`; }
+    case 'prog': { const t = prSrcText(); return `${b}${prKaynak() ?? ''}|${t ? `${t.name}:${String(t.text.length)}` : ''}`; }
     case 'material': return `${b}${state.material}|${prStkLabel(prStk())}`;
     case 'zero': return `${b}${String(secim(st))}|${String(state.wcs[m.ctrl])}`;
     case 'tools': {
@@ -446,7 +463,7 @@ export function prPendOk(): HazirlikAdimi[] {
   return PR.seq.filter((s) => {
     if (s.g === 'final' || s.g === 'trial' || prIsDone(s)) return false;
     if (s.T) return !!prToolEval(s.T).t;
-    if (s.key === 'prog') { const p = prProg(); return !(p && p.err); }
+    if (s.key === 'prog') { const p = prProg(); return prKaynak() !== null && !(p && p.err); }
     return true;
   });
 }
@@ -476,7 +493,7 @@ export function prChecks(): KontrolMaddesi[] {
         add('err', `Ham ölçü (${prStkLabel(s)}) programdaki bloktan küçük (${need.map((v) => fmtN(v, v % 1 ? 1 : 0)).join(' × ')})`, 'material');
       }
     }
-  } else add('warn', 'Program seçilmedi — takım listesi programla doğrulanmadı', 'prog');
+  } else add('warn', `${prProgAdi()}: takım listesi programla doğrulanmadı`, 'prog');
   let bad = 0, wn = 0;
   prTs().forEach((T) => {
     const e = prToolEval(T);
