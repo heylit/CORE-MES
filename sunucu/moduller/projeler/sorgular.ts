@@ -246,6 +246,18 @@ export async function projeVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM projeler_proje WHERE id = $1', [id])) !== null;
 }
 
+// --- "Açan / düzenleyen" sütunu (5047) ---
+
+export type IzliTablo = 'projeler_statu' | 'projeler_kilometre_tasi' | 'projeler_gorev' | 'projeler_gorev_sablonu';
+// Düzenleyeni boş zaman gerçektir: sistemin kendi kapattığı görevde kişi yoktur.
+export interface IzSatiri { id: number; acanId: number; acilis: string; duzenleyenId: number | null; duzenleme: string | null }
+export function izSatirlari(db: Db, tablo: IzliTablo, idler: readonly number[]): Promise<IzSatiri[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu<IzSatiri>(
+    `SELECT id, olusturan_id AS "acanId", ${zamanMetni('olusturma')} AS acilis, guncelleyen_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme
+       FROM ${tablo} WHERE id = ANY($1::int[])`, [idler]);
+}
+
 // --- Proje yönetimi (890 c) ---
 
 export interface StatuSatiri { id: number; ad: string; ton: string; sira: number; etkin: boolean; surum: number }

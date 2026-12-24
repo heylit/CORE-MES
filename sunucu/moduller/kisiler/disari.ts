@@ -64,6 +64,14 @@ export async function kayitIzleri(db: Db, satirlar: readonly KayitIziHam[]): Pro
   const adlar = await kisiAdlari(db, satirlar.flatMap(kayitIziKisileri));
   return satirlar.map((s) => kayitIziKur(s, adlar));
 }
+// Aynı iş, satırların kendisine eklenerek: iz satıra kimliğiyle bağlanır, sıra önemli değildir; izi okunmayan satırda alan undefined kalır.
+export async function izleriEkle<T extends { id: number }>(
+  db: Db, satirlar: readonly T[], ham: readonly (KayitIziHam & { id: number })[],
+): Promise<(T & { iz: KayitIzi | undefined })[]> {
+  const izler = await kayitIzleri(db, ham);
+  const kimlikten = new Map(ham.map((h, i) => [h.id, izler[i]]));
+  return satirlar.map((s) => ({ ...s, iz: kimlikten.get(s.id) }));
+}
 export type { KayitIziHam } from './kayit-izi.ts';
 
 // Aktif ve girişli her kişinin işlemleri tek sorguda; kullaniciYukle ile aynı sonuç (bayraklı rol bütün kayıtlı işlemleri verir).

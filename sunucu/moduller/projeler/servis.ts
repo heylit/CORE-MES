@@ -35,6 +35,7 @@ import {
   musteriTuruReddi, teklifSonucu,
 } from './kurallar.ts';
 import type { GorevAtamasi, Isleyen, SablonAtamasi } from './kurallar.ts';
+import { izEkle } from './iz.ts';
 import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
 import { bagliBitisiYansit, emreBagliSatirlar, emreBagliSatirlarOku } from './siparis-baglari.ts';
 import { projeAcildiBildir, projeDegistiBildir } from './proje-olaylari.ts';
@@ -395,7 +396,7 @@ export async function statuListesi(db: Db): Promise<StatuListesiCevabi> {
   // Aynı bağlantıda sorgular sırayla koşar (pg istemcisi eşzamanlı sorguyu kabul etmez).
   const satirlar = await sorgular.statuler(db, false);
   const ayar = await sorgular.ayarOku(db);
-  return { statuler: satirlar.map(statuCevir), serbestStatu: ayar.serbestStatu, ayarSurum: ayar.surum };
+  return { statuler: await izEkle(db, 'projeler_statu', satirlar.map(statuCevir)), serbestStatu: ayar.serbestStatu, ayarSurum: ayar.surum };
 }
 
 export async function statuEkle(db: Db, kisiId: number, g: { ad: string; ton: string; sira: number }): Promise<StatuListesiCevabi> {
@@ -439,14 +440,14 @@ export async function projeYonetimi(db: Db, kullanici: Kullanici, projeId: numbe
   ]);
   const roller = await rolAdlari(db);
   const statuGecmisi: StatuKaydi[] = gecmis.map((k) => ({ ...guncelStatu(k), id: Number(k.id), not: k.notu, kisiAd: adlar.get(k.kisi_id) ?? null }));
-  const kilometreTaslari: KilometreTasi[] = taslar.map((t) => ({
+  const kilometreTaslari: KilometreTasi[] = await izEkle(db, 'projeler_kilometre_tasi', taslar.map((t) => ({
     id: t.id, ad: t.ad, sira: t.sira, tabanTarih: t.taban_tarih, gercekTarih: t.gercek_tarih, etkin: t.etkin, surum: t.surum,
     tabanGecmisi: tabanlar.filter((x) => x.kilometre_tasi_id === t.id).map((x) => ({
       eskiTarih: x.eski_tarih, yeniTarih: x.yeni_tarih, gerekce: x.gerekce, kisiAd: adlar.get(x.kisi_id) ?? null, an: x.an,
     })),
-  }));
+  })));
   const adimlar = await sorgular.adimSayilari(db, gorevSatirlari.map((g) => g.id));
-  const gorevler = gorevSatirlari.map((g) => gorevCevir(g, { kisiler: adlar, roller, adimlar }));
+  const gorevler = await izEkle(db, 'projeler_gorev', gorevSatirlari.map((g) => gorevCevir(g, { kisiler: adlar, roller, adimlar })));
   const ilerleme = projeIlerlemesi(butunGorevler.map((g) => ({ durum: g.durum, ilerleme: g.ilerleme, planBaslangic: g.plan_baslangic, planBitis: g.plan_bitis })));
   const acikIdler = butunGorevler.filter((g) => !kapaliMi(g.durum)).map((g) => g.id);
   return {
@@ -957,7 +958,7 @@ export async function gorevlerim(db: Db, kullanici: Kullanici): Promise<Gorevler
       izinler: gorevIzinleri(atamasi(g), k, islem, b?.kisiId ?? null, b?.gun ?? 0), kademe: kademeler.get(String(g.id)) ?? null,
     });
   }
-  return { gorevler: satirlar };
+  return { gorevler: await izEkle(db, 'projeler_gorev', satirlar) };
 }
 
 // 3842-1 b: projesiz toplantı görevinin projesi yoktur; bildirim metni ve ayrıntı projesiz kurulur.
@@ -1035,7 +1036,7 @@ async function sablonlariCevir(db: Db, satirlar: readonly SablonSatiri[]): Promi
 
 export async function sablonListesi(db: Db): Promise<SablonListesiCevabi> {
   return {
-    sablonlar: await sablonlariCevir(db, await sorgular.sablonlar(db, false)),
+    sablonlar: await izEkle(db, 'projeler_gorev_sablonu', await sablonlariCevir(db, await sorgular.sablonlar(db, false))),
     apqpSatirlari: TESLIMAT_TANIMLARI.map((t) => ({ anahtar: t.anahtar, faz: t.faz, ad: t.ad })),
   };
 }

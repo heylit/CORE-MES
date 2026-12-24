@@ -263,6 +263,7 @@ export const statuSemasi = z.object({
   sira: z.number().int(),
   etkin: z.boolean(),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 export const statuListesiCevabi = z.object({
   statuler: z.array(statuSemasi),
@@ -332,6 +333,7 @@ export const kilometreTasiSemasi = z.object({
   etkin: z.boolean(),
   tabanGecmisi: z.array(tabanKaydiSemasi),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 
 // 3269: "kontrolde" yalnız kontrol edeni olan görevdedir; yapan bitirince görev kontrole geçer, onayla biter.
@@ -433,6 +435,7 @@ export const gorevSemasi = z.object({
   adimToplam: z.number().int(),
   adimYapilan: z.number().int(),
   surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 
 // Proje ayrıntısının yönetim bölümleri tek okumada: güncel statü, geçmiş, kilometre taşları, görevler ve statü seçenekleri.
@@ -636,6 +639,7 @@ export const sablonKalemiSemasi = z.object({
 export const sablonSemasi = z.object({
   id: z.number().int(), ad: z.string(), varsayilan: z.boolean(), etkin: z.boolean(),
   kalemler: z.array(sablonKalemiSemasi), guncelleme: zamanSemasi.nullable(), surum: surumSemasi,
+  iz: kayitIziSemasi.optional(),
 });
 // 4205 D2: kalemin bağlanabileceği APQP takip satırları (teslimat anahtarı, faz, ad); kaynak sunucudaki tanımdır.
 export const sablonListesiCevabi = z.object({
