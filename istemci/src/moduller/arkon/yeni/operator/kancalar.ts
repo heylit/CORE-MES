@@ -119,6 +119,25 @@ export function useDarEkran(): boolean {
   return alan ?? dar;
 }
 
+// Sağdaki panel İşim'i tuşları kaydırtmadan ancak bu genişlikte daraltır; altında bugünkü pencere kullanılır. Ölçü yazı boyuna göredir: büyük
+// yazıda aynı ekrana daha az sığar.
+const YAN_PANEL_EN_AZ = 1180, YAN_PANEL_BOY = 725;
+const yanSigarMi = (): boolean => {
+  const yazi = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
+  return window.innerWidth / yazi >= YAN_PANEL_EN_AZ && window.innerHeight / yazi >= YAN_PANEL_BOY;
+};
+export function useYanPanelSigar(): boolean {
+  const alan = useContext(ArkonDarAlanKaynagi);
+  const [sigar, yaz] = useState(yanSigarMi);
+  useEffect(() => {
+    const f = () => yaz(yanSigarMi());
+    f();
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+  return alan === null && sigar;
+}
+
 // Öğenin piksel genişliği: çizim yazısı ekran genişledikçe büyümesin diye çizim alanı ölçüye göre kurulur.
 export function useGenislik<T extends HTMLElement>(yedek: number): [RefObject<T>, number] {
   const ref = useRef<T>(null);
