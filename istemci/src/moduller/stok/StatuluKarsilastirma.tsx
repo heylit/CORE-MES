@@ -31,7 +31,7 @@ const SUTUNLAR: readonly Sutun<KarsilastirmaSatiri>[] = [
   },
   {
     anahtar: 'depoda', baslik: 'Depoda', hizala: 'sag', kartta: true, csv: (s) => s.depoda,
-    hucre: (s) => <div>{miktarMetni(s.depoda)}{Number(s.kararBekleyen ?? 0) > 0 && <small className="tc-stok-karsi-alt">{miktarMetni(s.kararBekleyen)} karar bekliyor</small>}</div>,
+    hucre: (s) => <div>{miktarMetni(s.depoda)}{Number(s.kararBekleyen ?? 0) > 0 && <small className="tc-stok-karsi-alt">{miktarMetni(s.kararBekleyen)} karar bekliyor</small>}{s.elleVerilen !== null && <small className="tc-stok-karsi-alt">{[miktarMetni(s.elleVerilen), s.birim].filter(Boolean).join(' ')} elle verildi</small>}</div>,
   },
   {
     anahtar: 'emirlere', baslik: 'Emirlere göre', hizala: 'sag', kartta: true, csv: (s) => s.emirlere,
