@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ATOLYE_NEDENLERI } from '#paylasilan/sozlesme/nizamiye.ts';
-import type { KartTuru, Neden, ZiyaretDurumu } from '#paylasilan/sozlesme/nizamiye.ts';
-import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
+import type { KartTuru, Neden, YoklamaPlani, ZiyaretDurumu } from '#paylasilan/sozlesme/nizamiye.ts';
+import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 // Son giriş ya da çıkış bu süre içinde geri alınabilir (NZ-07): yanlış satıra basan görevli hemen düzeltir, eski kayıt değişmez.
 export const GERI_ALMA_SURESI_DK = 10;
@@ -195,6 +195,58 @@ export const kimlikDogru = (d: KapiDurumu): KapiDurumu => ({ ...d, ardArdaHata: 
 // Kişinin son hareketi giriş ve süre içindeyse içeride sayılır.
 export function pdksIcerideMi(son: { yon: PdksYonu; zaman: number } | null, simdi: number): boolean {
   return son !== null && son.yon === 'giris' && simdi - son.zaman <= PDKS_ICERIDE_EN_COK_SAAT * 3_600_000;
+}
+
+// Çıkıştan sonra vardiyası ya da iş günü başlamış mı diye bu kadar gün geriye bakılır; daha eski çıkış kaydı bir şey söylemez.
+export const YOKLAMA_GERI_GUN = 7;
+
+// Kişinin çalışma planı. `vardiyalar` null: saati bilinmez, yalnız iş günleri ve iş merkezinin vardiyaları (`olasiVardiyalar`) bilinir.
+interface Aralik { baslangic: number; bitis: number }
+export interface KisiPlani {
+  vardiyalar: readonly Aralik[] | null;
+  olasiVardiyalar: readonly Aralik[];
+  isGunleri: readonly string[];
+  izinliGunler: readonly string[];
+}
+
+// Plan bilinmiyorsa (vardiyası, departman ya da tesis düzeni yok) "bilinmiyor" yazılır, "çalışmıyor" denmez.
+export function yoklamaPlani(plan: KisiPlani | null, simdi: number): YoklamaPlani {
+  const saatsiz = (durum: YoklamaPlani['durum']): YoklamaPlani => ({ durum, baslangic: null, bitis: null });
+  if (plan === null) return saatsiz('bilinmiyor');
+  const suren = plan.vardiyalar?.find((v) => v.baslangic <= simdi && simdi < v.bitis);
+  if (suren) return { durum: 'vardiyada', baslangic: new Date(suren.baslangic).toISOString(), bitis: new Date(suren.bitis).toISOString() };
+  const bugun = tesisGunu(simdi);
+  if (plan.izinliGunler.includes(bugun)) return saatsiz('izinli');
+  return saatsiz(plan.vardiyalar === null && plan.isGunleri.includes(bugun) ? 'is-gunu' : 'vardiya-disi');
+}
+
+// NIZ-1: kimse listeden düşmez. Çıkış kaydı yalnız süren bir vardiya ve çıkıştan sonra başlamış vardiya ya da iş günü yoksa "çıkmış" sayılır:
+// öğle çıkışından dönenin ya da yeniden gelenin girişi, kapı aktarımı durduğunda kaydedilmemiş olabilir.
+export function yoklamaGrubu(son: { yon: PdksYonu; zaman: number } | null, plan: KisiPlani | null, simdi: number): 'iceride' | 'belirsiz' | 'cikan' {
+  if (pdksIcerideMi(son, simdi)) return 'iceride';
+  if (son === null || son.yon === 'giris') return 'belirsiz';
+  const [cikisGunu, bugun] = [tesisGunu(son.zaman), tesisGunu(simdi)];
+  if (plan === null) return cikisGunu === bugun ? 'cikan' : 'belirsiz';
+  if (simdi - son.zaman > YOKLAMA_GERI_GUN * 86_400_000) return 'belirsiz';
+  const vardiyada = (plan.vardiyalar ?? plan.olasiVardiyalar).some((v) => v.baslangic <= simdi && (v.baslangic > son.zaman || simdi < v.bitis));
+  const gunuBasladi = plan.vardiyalar === null && plan.isGunleri.some((g) => g > cikisGunu && g <= bugun && !plan.izinliGunler.includes(g));
+  return vardiyada || gunuBasladi ? 'belirsiz' : 'cikan';
+}
+
+export interface YoklamaKisisi { kisiId: number | null; ikNo: number | null; ad: string; sicilNo: string | null }
+// Yoklanacaklar: hesabı etkin herkes ile İK'da çalışan herkes, kişi başına bir satır. Hesapsız İK kartı ancak adı ve sicili etkin bir hesapla
+// birebir aynıysa o kişi sayılır; benzerlik yetmez, yanlış birleştirme bir kişiyi listeden düşürürdü.
+export function yoklanacaklar(
+  hesaplar: readonly { id: number; ad: string; sicilNo: string | null }[], calisanlar: readonly { no: number; kisiId: number | null; ad: string; sicilNo: string | null }[],
+): YoklamaKisisi[] {
+  const anahtar = (k: { ad: string; sicilNo: string | null }): string | null => (k.sicilNo === null ? null : `${k.sicilNo.trim()}|${k.ad.trim().toLocaleLowerCase('tr')}`);
+  const idler = new Set(hesaplar.map((h) => h.id));
+  const anahtarlar = new Set(hesaplar.map(anahtar));
+  const eklenen = calisanlar.filter((c) => (c.kisiId === null ? anahtar(c) === null || !anahtarlar.has(anahtar(c)) : !idler.has(c.kisiId)));
+  return [
+    ...hesaplar.map((h) => ({ kisiId: h.id, ikNo: null, ad: h.ad, sicilNo: h.sicilNo })),
+    ...eklenen.map((c) => ({ kisiId: c.kisiId, ikNo: c.no, ad: c.ad, sicilNo: c.sicilNo })),
+  ].sort((a, b) => a.ad.localeCompare(b.ad, 'tr') || (a.kisiId ?? 0) - (b.kisiId ?? 0) || (a.ikNo ?? 0) - (b.ikNo ?? 0));
 }
 
 // Personel kartı (1326, karar 1327 a). Okuyucu klavye gibi yazar: kartın numarasını (EM4100'de onluk, Mifare'de onaltılık UID) Enter

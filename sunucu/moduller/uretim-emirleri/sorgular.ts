@@ -37,6 +37,8 @@ export { gkkKabulAdediYaz, stogaYansiyanlariGetir, stogaYansiyanYaz, adimSonSagl
 export { kontrolModeliGetir, kontrolModelleriGetir } from './sorgular/ust-emir/sorgular.ts';
 export { satirlarinGelirAdetleri, satirlarinGelirEmirleri, satirlarinGelirTelafileri } from './sorgular/ust-emir/sorgular.ts';
 export { ustKayitlarinPartileri, ustKayitAtalariGetir } from './sorgular/ust-emir/sorgular.ts';
+// 4944: ayrı satırda; uzun ithal listesi her trende çakışmasın.
+export { bilesenIzleriniGetir, malzemelerinUretimIzleriniGetir, type UretimIziSatiri } from './sorgular/ust-emir/sorgular.ts';
 export { yeniBitenEmirleriGetir } from './sorgular/ust-emir/sorgular.ts';
 export { emirdeKalanHataliAdetleri } from './sorgular/kapanis/sorgular.ts';
 export { gidisNetAdedi, fasonHareketiIslemi, acikFasonAdimlari, fasonDonusIslemleri } from './sorgular/is-emri/sorgular.ts';

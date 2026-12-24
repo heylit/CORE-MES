@@ -8,7 +8,7 @@ import type {
   AramaCevabi, FabrikaKayitGovdesi, GozKalemi, GozKalemleriCevabi, GozlerCevabi, KalemGorunumleriCevabi, KayitCevabi, MerkezModelleriCevabi, SalonlarCevabi, YerlesmemisIstasyonlarCevabi, YerlesimCevabi, YerlesimGovdesi,
 } from '#paylasilan/sozlesme/atolye.ts';
 import type { IsMerkezleriCevabi, IstasyonlarCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import type { HaritaOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { GozOzetleriCevabi, HaritaOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { EmirlerCevabi, SonOlaylarCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { MakineDurumlariCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
@@ -106,6 +106,7 @@ const MERKEZ_MODELLERI = {
 
 interface Cagri { yontem: string; yol: string; govde: unknown }
 interface Ek {
+  gozOzetleri?: { durum: number; govde: unknown };
   bolumler?: YerlesimCevabi[];
   kayit?: { durum: number; govde: unknown };
   emirler?: EmirlerCevabi;
@@ -154,7 +155,8 @@ function sunucuKur(kullanici: Kullanici, ek: Ek = {}): Cagri[] {
     }
     if (yol.startsWith('/uretim-emirleri')) return Promise.resolve(cevap(ek.emirler ?? EMIRLER));
     if (yol.startsWith('/atolye/arama')) return Promise.resolve(cevap(ARAMA));
-    if (yol.startsWith('/stok/goz-ozetleri')) return Promise.resolve(cevap({ gozler: [{ gozId: 100, konumId: 55, malzemeler: [{ malzemeId: 4, ad: 'Çelik çubuk', birim: 'kg', miktar: '120.000', ambalaj: null }] }] }));
+    if (yol.startsWith('/stok/goz-ozetleri') && ek.gozOzetleri) return Promise.resolve(cevap(ek.gozOzetleri.govde, ek.gozOzetleri.durum));
+    if (yol.startsWith('/stok/goz-ozetleri')) return Promise.resolve(cevap({ gozler: [{ gozId: 100, konumId: 55, malzemeler: [{ malzemeId: 4, stokKodu: 'S2', ad: 'Çelik çubuk', birim: 'kg', miktar: '120.000', ambalaj: null }] }] }));
     if (yol.startsWith('/stok/goz-stoklari')) return Promise.resolve(cevap({ gozler: [{ gozId: 100, konumId: 55, kalemSayisi: 3, ilkMalzemeAd: 'Çelik çubuk' }] }));
     if (yol.startsWith('/stok/malzemeler?')) return Promise.resolve(cevap({ satirlar: [{ malzemeId: 4, ad: 'Çelik çubuk', stokKodu: 'S2', birim: 'kg' }], toplam: 1, sayfa: 1, sayfaBoyu: 50 }));
     if (yol.startsWith('/stok/konum-malzemeleri')) {
@@ -478,12 +480,31 @@ describe('fabrika haritası', () => {
     expect(cagrilar2.some((c) => c.yol.startsWith('/stok/'))).toBe(false);
   });
 
-  it('parçalar: kod başına satır, nerede durduğu ve hangi makinede üretildiği; "Rafta göster" depoya götürür', async () => {
-    sunucuKur(OKUYAN);
+  const STOK_OKUYAN: Kullanici = { ...OKUYAN, islemler: ['sayfa.atolye', 'sayfa.stok'] };
+  const RAFTAKI = { gozler: [{ gozId: 100, konumId: 55, malzemeler: [{ malzemeId: 4, stokKodu: 'DENEME-1', ad: 'Deneme kapak', birim: 'Adet', miktar: '20.000', ambalaj: null }] }] } satisfies GozOzetleriCevabi;
+
+  it('4963: stok okunamazsa ya da görme yetkisi yoksa parça için "bilinmiyor" yazar, eski elle kayıt gösterilmez; rafta yoksa öyle söyler', async () => {
+    const ayrintiAc = async (kisi: Kullanici, gozOzetleri: Ek['gozOzetleri']) => {
+      cleanup();
+      sunucuKur(kisi, gozOzetleri ? { gozOzetleri } : {});
+      goster(<AtolyeHaritasi />, '/atolye/parcalar');
+      const tablo = await screen.findByRole('table', { name: 'Parçalar ve malzemeler' });
+      fireEvent.click((await within(tablo).findAllByText('DENEME-1'))[0] as HTMLElement);
+      expect(within(tablo).queryByText(/%40/)).toBeNull();
+      expect(within(tablo).queryByText('DENEME-2')).toBeNull();
+      return within(await screen.findByRole('region', { name: 'DENEME-1 ayrıntısı' }));
+    };
+    expect((await ayrintiAc(OKUYAN, undefined)).getByText('Bilinmiyor (stok görme yetkisi gerekir).')).toBeTruthy();
+    expect(await (await ayrintiAc(STOK_OKUYAN, { durum: 500, govde: { kod: 'HATA', mesaj: 'x' } })).findByText('Bilinmiyor (Stok okunamadı).')).toBeTruthy();
+    expect(await (await ayrintiAc(STOK_OKUYAN, { durum: 200, govde: { gozler: [] } })).findByText('Haritadaki raflarda stoğu yok.')).toBeTruthy();
+  });
+
+  it('parçalar: kod başına satır, nerede durduğu (Stok) ve hangi makinede üretildiği; "Rafta göster" depoya götürür', async () => {
+    sunucuKur(STOK_OKUYAN, { gozOzetleri: { durum: 200, govde: RAFTAKI } });
     goster(<AtolyeHaritasi />, '/atolye/parcalar');
     const tablo = await screen.findByRole('table', { name: 'Parçalar ve malzemeler' });
-    const satir = within(tablo).getByText('DENEME-1').closest('tr') as HTMLElement;
-    expect(within(satir).getByText('R1-01-1-1 %40')).toBeTruthy();
+    const satir = within(tablo).getAllByText('DENEME-1')[0]?.closest('tr') as HTMLElement;
+    expect(await within(satir).findByText('R1-01-1-1 · 20 adet')).toBeTruthy();
     expect(within(satir).getByText('Deneme Tezgahı')).toBeTruthy();
     fireEvent.click(satir);
     const ayrinti = await screen.findByRole('region', { name: 'DENEME-1 ayrıntısı' });

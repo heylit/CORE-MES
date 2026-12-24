@@ -26,8 +26,11 @@ export const uclar = [
     isle: ({ db, sorgu }) => servis.gecmis(db, sorgu),
   }),
   uc({
-    yontem: 'GET', yol: '/nizamiye/acil-durum', yetki: 'nizamiye.oku', cevap: acilDurumCevabi,
-    isle: ({ db, kullanici }) => servis.acilDurum(db, kullanici),
+    yontem: 'GET', yol: '/nizamiye/acil-durum', yetki: 'nizamiye.oku',
+    // Vardiya ya da İK okuması veritabanı hatası verse de liste gelmeli; transaction içinde ilk hata bütün cevabı düşürür.
+    txDisi: true,
+    cevap: acilDurumCevabi,
+    isle: ({ db, kullanici, gunluk }) => servis.acilDurum(db, kullanici, gunluk),
   }),
   uc({
     yontem: 'POST', yol: '/nizamiye/pdks/aktar', yetki: 'nizamiye.pdks-aktar',

@@ -221,7 +221,7 @@ export function FaiPenceresi({ emir, kapat, fai }: Ortak & { fai: FaiSarti }) {
 }
 
 export const kanitMetni = (kanit: boolean | null) =>
-  kanit === null ? 'Bilinmiyor (rota ve üretim emirleri bağlı değil)' : kanit ? 'Yeni rota ile operasyon tamamlandı' : 'Yeni rota ile henüz üretim yok';
+  kanit === null ? 'Biten işlerin revizyonu kayıtlı değil' : kanit ? 'Yeni revizyonla operasyon tamamlandı' : 'Yeni revizyonla henüz üretim yok';
 
 // ecnAsma: ECN teyidi eksikken yöneticinin gerekçeyle kapatması (3832); gerekçe zorunlu, geçmişe "yönetici kararıyla aşıldı" yazılır.
 export function KapatPenceresi({ emir, kapat, ecnAsma = false }: Ortak & { ecnAsma?: boolean }) {

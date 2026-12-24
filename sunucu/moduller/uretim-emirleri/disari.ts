@@ -367,6 +367,17 @@ export async function malzemelerinAcikEmirleri(db: Db, malzemeNolari: readonly n
   return tekil.length === 0 ? [] : malzemelerinAcikEmirleriGetir(db, tekil);
 }
 
+// Değişiklik yönetimi (4944): ECO kapanışının üretim kanıtı; yetki denetlemez, çağıran korur.
+export type { UretimIziSatiri as UretimIzi } from './sorgular.ts';
+export async function malzemelerinUretimIzleri(db: Db, malzemeNolari: readonly number[]): Promise<UretimIziSatiri[]> {
+  return malzemeNolari.length === 0 ? [] : malzemelerinUretimIzleriniGetir(db, [...new Set(malzemeNolari)]);
+}
+export async function bilesenIzleri(db: Db, emirIdleri: readonly number[], malzemeNolari: readonly number[]): Promise<{ emirId: number; iz: UretimIziSatiri }[]> {
+  if (emirIdleri.length === 0 || malzemeNolari.length === 0) return [];
+  return (await bilesenIzleriniGetir(db, [...new Set(emirIdleri)], [...new Set(malzemeNolari)])).map(({ emirId, ...iz }) => ({ emirId, iz }));
+}
+import { bilesenIzleriniGetir, malzemelerinUretimIzleriniGetir, type UretimIziSatiri } from './sorgular.ts';
+
 // Satır başına bağlı emirler (iptal dahil, kimlik sırasıyla); emirsiz satır haritada yoktur (Sevkiyat, Finans).
 export async function siparisSatirlarininEmirleri(db: Db, satirIdleri: readonly number[]): Promise<Map<number, number[]>> {
   const tekil = [...new Set(satirIdleri)];

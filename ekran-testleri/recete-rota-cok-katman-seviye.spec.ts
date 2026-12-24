@@ -55,6 +55,9 @@ async function formAc(page: Page, ac: (yol: string) => Promise<void>) {
   await page.route('**/api/stok/statuler', (r) => r.fulfill({ json: { statuler: [1, 2, 3, 4].map((n) => ({ id: 9900 + n, malzemeNo: '990103', ad: `ORN OP ${String(n * 10)} sonrası`, kaynakAdim: `990103-o${String(n)}`, urunKodu: null })) } }));
   await ac('/uretim-emirleri?yeni=1');
   const form = page.getByRole('dialog', { name: 'Yeni üretim emri' });
+  await form.getByRole('button', { name: 'Ürün', exact: true }).click();
+  await page.getByRole('listbox', { name: 'Ürün' }).getByRole('option').first().click();
+  await form.getByRole('textbox', { name: 'Miktar', exact: true }).fill('100');
   const kutu = form.getByRole('checkbox', { name: /Çok katmanlı/ });
   await expect(kutu).toBeVisible({ timeout: 30_000 });
   if (!await kutu.isChecked()) await kutu.click();

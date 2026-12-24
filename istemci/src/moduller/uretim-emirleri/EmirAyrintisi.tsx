@@ -107,6 +107,8 @@ export function asamaSirasi(e: Pick<Emir, 'durum'> & { kapanisSonucu?: string | 
 function YasamSeridi({ emir, bekleme }: { emir: Emir; bekleme: Bekletme | null }) {
   const simdi = asamaSirasi(emir);
   const iptal = emir.durum === 'iptal';
+  // Birleşen emir de iptal durumuyla kapanır; işi yapılmıştır, şerit iptal göstermez.
+  const son = emir.birlestigiEmir ? { ad: 'Birleşti', hal: 'gecti', simge: 'check' as const } : { ad: 'İptal', hal: 'iptal', simge: 'x' as const };
   // Dar ekranda şerit yatay kayar: şu anki aşama görünür kalsın.
   const serit = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -121,7 +123,7 @@ function YasamSeridi({ emir, bekleme }: { emir: Emir; bekleme: Bekletme | null }
     <>
     {/* Telefonda şerit kaymaz: yalnız geçerli aşama ve sırası yazılır. */}
     <p className="tc-emir-yasam-kisa" aria-hidden="true">
-      {iptal ? 'İptal' : gecerli ? `${simdi >= ASAMALAR.length ? 'Kapandı' : gecerli.baslik}${bekleme ? ' · Beklemede' : ''} · Aşama ${String(Math.min(simdi + 1, ASAMALAR.length))}/${String(ASAMALAR.length)}` : ''}
+      {iptal ? son.ad : gecerli ? `${simdi >= ASAMALAR.length ? 'Kapandı' : gecerli.baslik}${bekleme ? ' · Beklemede' : ''} · Aşama ${String(Math.min(simdi + 1, ASAMALAR.length))}/${String(ASAMALAR.length)}` : ''}
     </p>
     <ol ref={serit} className="tc-emir-yasam" aria-label="Emrin yaşam döngüsü">
       {ASAMALAR.map((a, i) => {
@@ -135,9 +137,9 @@ function YasamSeridi({ emir, bekleme }: { emir: Emir; bekleme: Bekletme | null }
         );
       })}
       {iptal && (
-        <li data-hal="iptal" aria-current="step">
-          <span className="tc-emir-yasam-nokta"><Simge ad="x" boyut="k" /></span>
-          <span className="tc-emir-yasam-ad">İptal</span>
+        <li data-hal={son.hal} aria-current="step">
+          <span className="tc-emir-yasam-nokta"><Simge ad={son.simge} boyut="k" /></span>
+          <span className="tc-emir-yasam-ad">{son.ad}</span>
           {zamanMetni(emir.iptal) && <small>{zamanMetni(emir.iptal)}</small>}
         </li>
       )}
@@ -189,6 +191,7 @@ function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme, sonDurum }: {
   const suAn: { deger: ReactNode; alt: ReactNode; ton?: 'uyari' | 'hata' } = ust && (emir.durum === 'planli' || emir.durum === 'basladi')
     ? { deger: 'Partilerde üretilir', alt: emir.durum === 'basladi' ? 'Partilerden biri başladı' : 'Partiler henüz başlamadı' }
     : bekleme ? { deger: 'Beklemede', alt: [beklemeNedeni(bekleme), bekleme.kisi.ad, beklemeSuresi(bekleme)].filter(Boolean).join(' · '), ton: 'uyari' }
+    : emir.birlestigiEmir ? { deger: `${emir.birlestigiEmir.emirNo} emriyle birleşti`, alt: 'Adedi o emre geçti' }
     : emir.durum === 'iptal' ? { deger: 'İptal edildi', alt: null }
     : emir.durum === 'bitti' ? { deger: 'Bütün adımlar bitti', alt: fark }
       : emir.durum === 'taslak' ? { deger: 'Plana alınmadı', alt: 'Plana alınınca terminale gider.' }

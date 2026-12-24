@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, yazi130 } from './ortak.ts';
 
 // 4283: yeni üretim emri büyük pencerede açılır; "Emri oluştur" alt çubukta her ölçüde görünür (uzun formda da), hata orada çıkar;
@@ -16,6 +16,12 @@ const SECENEK = {
   ],
 };
 
+// 4924: pencere ürünsüz ve adetsiz açılır; listenin başındaki rotalı ürün seçilir.
+async function urunSec(page: Page, form: Locator) {
+  await form.getByRole('button', { name: 'Ürün', exact: true }).click();
+  await page.getByRole('listbox', { name: 'Ürün' }).getByRole('option').first().click();
+}
+
 async function formAc(page: Page, ac: (yol: string) => Promise<void>) {
   await page.route('**/api/adimli-emirler/acilis-secenekleri**', (r) => r.fulfill({ json: SECENEK }));
   // Emir köprüsü plan yerleşimini de okur; plan motorunun tohum verideki sonucu bu formun konusu değil, boş yerleşim verilir.
@@ -24,7 +30,8 @@ async function formAc(page: Page, ac: (yol: string) => Promise<void>) {
   } }));
   await ac('/uretim-emirleri?yeni=1');
   const form = page.getByRole('dialog', { name: 'Yeni üretim emri' });
-  await expect(form.getByRole('button', { name: 'Proje', exact: true })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Ürün', exact: true })).toHaveText('Ürün seçin');
+  await expect(form.getByRole('textbox', { name: 'Miktar', exact: true })).toHaveValue('');
   return form;
 }
 
@@ -40,6 +47,10 @@ for (const buyuk of [false, true]) {
 
     await olustur.click();
     const hata = form.locator('[data-alt]').getByRole('alert');
+    await expect(hata).toHaveText('Ürün seçin.');
+    await urunSec(page, form);
+    await expect(form.getByRole('button', { name: 'Proje', exact: true })).toBeVisible();
+    await olustur.click();
     await expect(hata).toHaveText('Proje seçin.');
     await expect(hata).toBeInViewport({ ratio: 1 });
     expect(ag.yazmalar).toEqual([]);

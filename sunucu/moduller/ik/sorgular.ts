@@ -487,6 +487,15 @@ export function kisilerinCikisSatirlari(db: Db, kisiIdleri: readonly number[]): 
   );
 }
 
+// 4932: bugün çalışan personel, hesabı (kisi_id) olmasa da. Çıkış günü çalışma günüdür; çıkış tarihi yazılmamışsa durum belirler.
+export function calisanPersonelSatirlari(db: Db): Promise<{ no: number; kisiId: number | null; ad: string; sicilNo: string | null }[]> {
+  return db.sorgu(
+    `SELECT no, kisi_id AS "kisiId", btrim(ad || ' ' || soyad) AS ad, nullif(btrim(sicil_no), '') AS "sicilNo" FROM ik_personel
+      WHERE NOT iptal AND (cikis_tarihi >= current_date OR (cikis_tarihi IS NULL AND durum IS DISTINCT FROM 'Ayrıldı'))
+      ORDER BY no`,
+  );
+}
+
 // 3397: kişinin iş e-postası (bildirim e-postası); iptal ya da çıkışı geçmiş personel ve boş adres sayılmaz.
 export function kisilerinIsEpostaSatirlari(db: Db, kisiIdleri: readonly number[]): Promise<{ kisi_id: number; eposta: string }[]> {
   return db.sorgu<{ kisi_id: number; eposta: string }>(

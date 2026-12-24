@@ -7,11 +7,12 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denemeIsaretliKimlikler } from '../../ayarlar/disari.ts';
 import { gecikmeOzeti } from '../../bildirim/disari.ts';
 import { istasyonAdlari } from '../../istasyonlar/disari.ts';
+import { planBitisleri } from '../servis.ts';
 import { haftaninUretimHedefi, hedefOkuyabilir } from './hedef.ts';
-import { gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, oncekiHafta, ozetle, planRiski, sapmaGunu, sonrakiHafta, suruyorMu, type HaftaAraligi } from './kurallar.ts';
+import { gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, oncekiHafta, ozetle, planBitisGunu, planRiski, sapmaGunu, sonrakiHafta, suruyorMu, type HaftaAraligi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
-// 4318: haftalık üretim raporu. Plan bitişi plan bağıyla gelir (şimdilik null).
+// 4318: haftalık üretim raporu. Plan bitişi listedeki canlı plandan gelir (4924); planda yeri olmayan emirde null.
 // Gecikenler 4319 gecikme tablosundan, hafta sonu anında açık olanlar; sayılar ve satırlar yalnız okuyanın kaynağını okuyabildiklerinden
 // (gecikmeOzeti süzer, Risk 4318 n1). Okuyan verilmezse (bildirim metni) gecikme bölümü null kalır.
 // Gecikme günü bugünkü değerdir (takipten); yalnız bu haftanın ve geçen haftanın raporunda verilir, daha eski haftada null.
@@ -39,6 +40,7 @@ export async function haftalikRapor(
   const adimlar = await s.bitenAdimlar(db, bas, son, gizli);
   const sonraki = sonrakiHafta(aralik);
   const gelecek = await s.gelecek(db, sonraki.baslangic, sonraki.bitis, gizli);
+  const bitisler = await planBitisleri(db, gelecek.flatMap((e) => e.isEmirleri));
   const adlar = await istasyonAdlari(db, adimlar.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])));
   const gecikme = okuyan === null ? null : await gecikmeOzeti(db, okuyan, { an: son, enCok: GECIKEN_EN_COK });
   const gunVar = aralik.hafta === gecenHafta(simdi).hafta || aralik.hafta === gununHaftasi(tesisGunu(simdi)).hafta;
@@ -59,7 +61,10 @@ export async function haftalikRapor(
       kaynakAdi: g.kaynakAdi, no: g.no, baslik: g.baslik, yol: g.yol ?? ACIK_TAKIPLER, gecikmeGun: gunVar ? g.gecikmeGun : null,
       neden: g.kokNeden === null ? null : GECIKME_NEDENI_ADLARI[g.kokNeden],
     })),
-    gelecek: gelecek.map((e) => ({ emirId: e.id, emirNo: e.emirNo, parca: e.parca, termin: e.termin, kalanAdim: e.kalanAdim, planBitis: null, risk: planRiski(null, e.termin) })),
+    gelecek: gelecek.map((e) => {
+      const planBitis = planBitisGunu(e.isEmirleri.map((i) => bitisler.get(i)));
+      return { emirId: e.id, emirNo: e.emirNo, parca: e.parca, termin: e.termin, kalanAdim: e.isEmirleri.length, planBitis, risk: planRiski(planBitis, e.termin) };
+    }),
     istasyonlar: adimlar.map((a) => ({ ad: a.istasyonId === null ? 'İstasyonsuz adım' : adlar.get(a.istasyonId) ?? `İstasyon ${String(a.istasyonId)}`, adim: a.adim })),
   };
 }

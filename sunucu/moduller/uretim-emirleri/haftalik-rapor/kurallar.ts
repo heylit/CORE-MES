@@ -72,8 +72,14 @@ export function ozetle(emirler: readonly SayimGirdisi[], satirsizHurda = 0): Oze
   };
 }
 
-// Plan bitişi (tesis günü) termini aşıyorsa gelecek hafta satırı uyarı taşır; plan yoksa uyarı yok.
-export const planRiski = (planBitis: string | null, termin: string): boolean => planBitis !== null && tesisGunu(Date.parse(planBitis)) > termin;
+// Emrin plan bitişi, planda yeri olan adımlarından en geç bitenin tesis günüdür; hiçbirinin yeri yoksa null (gün uydurulmaz).
+export function planBitisGunu(bitisler: readonly (string | undefined)[]): string | null {
+  const anlar = bitisler.flatMap((b) => (b === undefined ? [] : [Date.parse(b)]));
+  return anlar.length === 0 ? null : tesisGunu(Math.max(...anlar));
+}
+
+// Plan bitiş günü termini aşıyorsa gelecek hafta satırı uyarı taşır; plan yoksa uyarı yok.
+export const planRiski = (planBitis: string | null, termin: string): boolean => planBitis !== null && planBitis > termin;
 
 // --- Bildirim (D3) ---
 

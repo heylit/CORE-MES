@@ -598,6 +598,11 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const hurda = await o().sahip.tek<{ adet: number }>(
       "SELECT sum(adet)::int AS adet FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'hurda'", [h.hedefEmir.id]);
     assert.equal(hurda?.adet, 1);
+    // 4924: Bitenler listesinde kolun hurda olduğu görünür; "birleşti" yazılmaz.
+    const biten = await istek<{ satirlar: { id: number; birlestigiEmir?: unknown }[] }>(
+      'planlama_proje', 'GET', `/uretim-emirleri/bitenler?ara=${encodeURIComponent((await ayrinti(id)).emirNo)}&istasyonsuz=1`);
+    assert.deepEqual(biten.govde.satirlar.find((x) => x.id === h.hedefEmir.id)?.birlestigiEmir,
+      { id, emirNo: (await ayrinti(id)).emirNo, hurda: 1, ayrilan: 'hurda' });
     const kayit = await o().sahip.tek<{ rw: number | null }>('SELECT rework_is_emri_id AS rw FROM uretim_emirleri_hatali_kaydi WHERE id = $1', [h.kayitId]);
     assert.equal(kayit?.rw, null);
 
