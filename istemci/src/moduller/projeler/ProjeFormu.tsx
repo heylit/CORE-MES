@@ -1,15 +1,17 @@
-import { useDeferredValue, useId, useState, type FormEvent } from 'react';
+import { useDeferredValue, useId, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  FirmaSecenekleriCevabi, Proje, ProjeDurumu, ProjeGuncelleGovdesi, ProjeOlusturGovdesi, SablonSecenekleriCevabi, SiparisSecenekleriCevabi,
+  ACIK_GOREVLER_DEGISTI, FirmaSecenekleriCevabi, Proje, ProjeDurumu, ProjeGuncelleGovdesi, ProjeOlusturGovdesi, SablonSecenekleriCevabi, SiparisSecenekleriCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
 import { GENEL_PROJE_EKI, MUSTERI_KATEGORISI, PROJE_KATEGORILERI, genelOlurMu, kategoriAdi, type ProjeKategorisi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
 import { CokSatir, Dugme, Girdi, IsaretKutusu, Pencere, Secim } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useHataOdagi } from '../../ortak/veri/form.ts';
 import { FirmaKoduSecimi } from '../../ortak/veri/firma-kodlari.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DURUMLAR, DURUM_METNI, MALIYET_ISLEMI, tarihMetni } from './gosterim.ts';
+import { KapanistaAcikGorevler, useKapanisGorevleri } from './KapanistaAcikGorevler.tsx';
 
 const DURUM_SECENEKLERI = DURUMLAR.map((d) => ({ deger: d, baslik: DURUM_METNI[d] }));
 // 4613 a: on bir sabit kategori; kod önde, ad yanında (26-ARG-001'deki önek).
@@ -93,6 +95,11 @@ function bitisIpucu(proje: Proje | null, bitis: string, termin: string | null): 
   return bitis === proje.bitis ? 'Sipariş terminine bağlı; değiştirirseniz bağ kopar.' : 'Bitiş değişti; sipariş termini bağı kopacak.';
 }
 
+const GOREVLER_DEGISTI: typeof ACIK_GOREVLER_DEGISTI = 'acik-gorevler-degisti';
+// Görev listesinin yanında yazılan retler: gerekçe eksik ya da açık görevler kişinin gördüğünden farklı.
+const gerekceReddiMi = (h: unknown): h is ApiHatasi => h instanceof ApiHatasi
+  && (h.govde.alan === 'acikGorevIptalGerekcesi' || (h.govde.ayrinti as { neden?: unknown } | null | undefined)?.neden === GOREVLER_DEGISTI);
+
 // acildi: şablon seçildiyse (boş: varsayılan) Görevleri dağıt ekranına, "Şablonsuz"da null ile projeye gidilir.
 export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapat: () => void; acildi?: (p: Proje, sablon: string | null) => void }) {
   const kimlik = useId();
@@ -119,6 +126,16 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
   const [gerekceHatasi, gerekceHatasiYaz] = useState<string | undefined>(undefined);
   // PRJ-17: kapanmış proje gerekçeyle yeniden açılır; gerekçe statü geçmişine düşer.
   const yenidenAcma = proje !== null && proje.durum !== 'aktif' && durum === 'aktif';
+  // PRJ-59: tamamlanan projenin açık görevleri gerekçeyle iptal edilir.
+  const tamamlaniyor = proje !== null && proje.durum !== 'tamamlandi' && durum === 'tamamlandi';
+  const [iptalGerekcesi, iptalGerekcesiYaz] = useState('');
+  const [iptalHatasi, iptalHatasiYaz] = useState<string | undefined>(undefined);
+  const [hataNo, hataNoYaz] = useState(0);
+  const kok = useRef<HTMLFormElement>(null);
+  useHataOdagi(hataNo, kok);
+  const kapanis = useKapanisGorevleri(proje?.id ?? 0, tamamlaniyor);
+  const iptalEdilecek = kapanis.veri !== undefined && kapanis.veri.toplam > 0;
+  const iptalReddi = (ileti: string) => { iptalHatasiYaz(ileti); hataNoYaz((n) => n + 1); };
   const maliyetGorur = useOturum().data?.islemler.includes(MALIYET_ISLEMI) === true;
   const [butceTutari, butceYaz] = useState(proje?.butceTutari ?? '');
   const [butceParaBirimi, paraBirimiYaz] = useState(proje?.butceParaBirimi ?? 'TRY');
@@ -140,12 +157,20 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
       : api.post<Proje>(`/projeler/${proje.id}/guncelle`, {
         ...ortak, firmaId: firmaId === '' ? null : Number(firmaId), firmaKodu, durum, surum: proje.surum,
         ...(yenidenAcma ? { yenidenAcmaGerekcesi: gerekce } : {}),
+        ...(tamamlaniyor && iptalGerekcesi.trim() !== '' ? { acikGorevIptalGerekcesi: iptalGerekcesi } : {}),
+        ...(tamamlaniyor && kapanis.veri?.damga !== undefined ? { acikGorevDamgasi: kapanis.veri.damga } : {}),
       } satisfies ProjeGuncelleGovdesi)),
     onSuccess: async (kayit) => {
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       kapat();
       // Yeni projede ilk iş görev ve kilometre taşı yazmaktır; kullanıcı listede aramadan ayrıntıya geçer.
       if (proje === null) acildi?.(kayit, sablon === SABLONSUZ ? null : sablon);
+    },
+    // Liste eski kalmış olabilir (araya görev eklendi): yenilenince gerekçe alanı ekrana gelir, sonra odaklanılır.
+    onError: async (hata) => {
+      if (proje === null || !tamamlaniyor) return;
+      await istemci.invalidateQueries({ queryKey: anahtarlar.yonetim(proje.id) });
+      if (gerekceReddiMi(hata)) iptalReddi(hata.message);
     },
   });
   const ilet = (o: FormEvent) => {
@@ -156,6 +181,7 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
       return;
     }
     if (yenidenAcma && gerekce.trim() === '') { gerekceHatasiYaz('Kapanmış projeyi yeniden açmak için gerekçe yazın.'); return; }
+    if (iptalEdilecek && iptalGerekcesi.trim().length < 3) { iptalReddi('Görevleri iptal etmek için en az 3 karakter gerekçe yazın.'); return; }
     komut.mutate();
   };
 
@@ -167,11 +193,11 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
       alt={(
         <>
           <Dugme onClick={kapat} disabled={komut.isPending}>Vazgeç</Dugme>
-          <Dugme tur="birincil" type="submit" form={kimlik} yukleniyor={komut.isPending}>Kaydet</Dugme>
+          <Dugme tur="birincil" type="submit" form={kimlik} yukleniyor={komut.isPending}>{iptalEdilecek ? 'Görevleri iptal et ve kapat' : 'Kaydet'}</Dugme>
         </>
       )}
     >
-      <form id={kimlik} className="tc-form" onSubmit={ilet} noValidate>
+      <form id={kimlik} ref={kok} className="tc-form" onSubmit={ilet} noValidate>
         {proje === null ? (
           <>
             <div className="tc-form-tam">
@@ -249,10 +275,13 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
             />
           </div>
         )}
+        {tamamlaniyor && (
+          <KapanistaAcikGorevler gorevler={kapanis} gerekce={iptalGerekcesi} hata={iptalHatasi} degistir={(g) => { iptalGerekcesiYaz(g); iptalHatasiYaz(undefined); }} />
+        )}
         <div className="tc-form-tam">
           <CokSatir etiket="Açıklama" value={aciklama} maxLength={1000} onChange={(e) => { aciklamaYaz(e.target.value); }} />
         </div>
-        {komut.isError && <p className="tc-form-tam tc-prj-hata" role="alert">{hataIletisi(komut.error, 'Proje kaydedilemedi')}</p>}
+        {komut.isError && !(gerekceReddiMi(komut.error) && iptalEdilecek) && <p className="tc-form-tam tc-prj-hata" role="alert">{hataIletisi(komut.error, 'Proje kaydedilemedi')}</p>}
       </form>
     </Pencere>
   );

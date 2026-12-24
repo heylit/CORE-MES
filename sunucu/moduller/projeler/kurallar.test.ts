@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { projeKoduSemasi, statuYazGovdesi } from '#paylasilan/sozlesme/projeler.ts';
-import { kendiKontroluMu, projeOneki, teklifSonucu, toplantidanAcilirMi,
+import { acikGorevReddi, tamamlaniyorMu, kendiKontroluMu, projeOneki, teklifSonucu, toplantidanAcilirMi,
   BITTI_GERCEK_BITIS, FIRMA_PASIF, FIRMA_SIPARISTEN, FIRMA_YOK, GERCEK_BASLANGIC_GEREKLI, GERCEK_SIRASI, PROJE_KAPALI, SERBEST_STATU_KAPALI,
   BASLANGIC_TERMINDEN_SONRA, KAPALI_BAGLANMAZ, SIPARISSIZ_BAGLANMAZ, TERMINSIZ_BAGLANMAZ, enGecTermin, SIPARIS_ONAYSIZ, STATU_ETKIN_DEGIL, acilisBitisi, bitisBaglaReddi, STATU_YOK, TABAN_AYNI, aramaKalibi, butce, firmaReddi, gorevDurumuDuzelt, oncekiDonguVarMi,
   ADIM_EN_COK, ROLDE_DEGIL, gorevAtamasiCoz, kabulSonu, rolKisiReddi, hedefYerleri, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi, tabanReddi, YENIDEN_ACMA_GEREKCESI, yenidenAcmaMi, yenidenAcmaReddi,
@@ -335,6 +335,14 @@ test('4763: en geç termin terminsiz siparişi atlar; hepsi terminsizse yoktur',
 test('TOP-29 (4974): kontrol edeni olan ya da projeye bağlı görev toplantıdan açılmaz', () => {
   const g = { projeId: null, kontrolKisiId: null, kontrolRolId: null };
   assert.deepEqual([g, { ...g, projeId: 1 }, { ...g, kontrolKisiId: 2 }, { ...g, kontrolRolId: 3 }].map(toplantidanAcilirMi), [true, false, false, false]);
+});
+
+test('PRJ-59 (4974): tamamlanma yalnız açık görev varken gerekçe ister; iptal ve yeniden açma istemez', () => {
+  assert.deepEqual([tamamlaniyorMu('aktif', 'tamamlandi'), tamamlaniyorMu('iptal', 'tamamlandi'), tamamlaniyorMu('tamamlandi', 'tamamlandi'), tamamlaniyorMu('aktif', 'iptal')], [true, true, false, false]);
+  assert.equal(acikGorevReddi(0, null, 3), null);
+  assert.match(acikGorevReddi(6, null, 3) ?? '', /6 açık görev/);
+  assert.match(acikGorevReddi(6, 'ab', 3) ?? '', /en az 3/);
+  assert.equal(acikGorevReddi(6, 'abc', 3), null);
 });
 
 test('PRJ-58 (4974): yapan ile kontrol eden aynıysa yalnız başka bir yedek (kişi ya da rol) görevi kapatabilir', () => {
