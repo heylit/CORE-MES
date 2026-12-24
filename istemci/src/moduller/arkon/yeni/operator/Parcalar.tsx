@@ -519,7 +519,9 @@ export function GeriAlIletisi({ metin, yap }: { metin: string; yap: () => void }
 const TOPLU_EN_COK_HANE = 6;
 /* ── toplu giriş: sağlam ve hurda adedi bir seferde; hurda varsa nedeni seçilir; ekranda hep açıktır ── */
 // 1044 a: TMI işinde ikinci alan "Hatalı"dır (parça kaliteye ayrılır, hurdayı kalite yazar); öteki işte "Hurda".
-export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hurda', uyari, oneri = null }: {
+export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hurda', uyari, oneri = null, taslak }: {
+  // Yarım giriş terminalde durur: ekran dönünce pencere yeniden kurulur.
+  taslak?: { oku: () => { sg: string; hr: string; neden: string | null } | null; yaz: (t: { sg: string; hr: string; neden: string | null } | null) => void };
   kalan: number | null; kapali: boolean; kaydet: (g: { saglam: number; hurda: number; neden: string | null }) => boolean; nedenler: readonly ScrapReason[];
   hurdaEtiketi?: 'Hurda' | 'Hatalı';
   // Metin dönerse ilk Kaydet yalnız uyarıyı gösterir; aynı sayılarla ikinci Kaydet yazar (sayaç düzeltme penceresi gibi).
@@ -527,10 +529,12 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
   // 4695: hedefe kalan adet; sağlam bunu aşınca tek dokunuşla kalan yazılır. null ya da 0: öneri yok.
   oneri?: number | null;
 }) {
-  const [sg, sgYaz] = useState('');
-  const [hr, hrYaz] = useState('');
+  const [ilk] = useState(() => taslak?.oku() ?? null);
+  const [sg, sgYaz] = useState(ilk?.sg ?? '');
+  const [hr, hrYaz] = useState(ilk?.hr ?? '');
   // 4637 F2 a: hurda (hatalı) adedi girilince neden kaydetmeden önce seçilir; son neden önseçilmez, yalnız işaretlidir (Hatalı penceresi gibi).
-  const [neden, nedenYaz] = useState<string | null>(null);
+  const [neden, nedenYaz] = useState<string | null>(ilk?.neden ?? null);
+  useEffect(() => { taslak?.yaz(sg || hr ? { sg, hr, neden } : null); }, [sg, hr, neden]);
   const son = yerel.oku<string>('lastScrap');
   // 4637 F2 a: tuş takımı son dokunulan alana yazar (başta Sağlam); klavyeyle yazmak da sürer.
   const [aktif, aktifYaz] = useState<'iyi' | 'hurda'>('iyi');
@@ -615,12 +619,20 @@ export function DurumDugmeleri({ durum, eylem, erken, pasif = false, beklemede =
 }
 
 /* ── çağrı takibi çipi (üst şeritte) ── */
-export function CagriCipi({ cagri, ac }: { cagri: Cagri | null; ac: () => void }) {
+// Üst şeritte çağrının tek yeri: açık çağrı yokken Çağır, varken en yeni çağrının birimi, aşaması ve süresi; birden çoksa sayısı.
+export function CagriDugmesi({ cagrilar, cagir, ac }: { cagrilar: readonly Cagri[]; cagir: (() => void) | null; ac: (c: Cagri) => void }) {
+  const cagri = cagrilar[0];
+  if (cagri) return <CagriCipi cagri={cagri} fazla={cagrilar.length - 1} ac={() => (cagrilar.length > 1 && cagir ? cagir() : ac(cagri))} />;
+  return cagir === null ? null : (
+    <button type="button" className="tc-ay1-cagri-dugme" onClick={cagir} title="Çağrı: bakım, kalite, amir" aria-label="Çağır"><Simge ad="help" /><span>Çağır</span></button>
+  );
+}
+
+function CagriCipi({ cagri, fazla, ac }: { cagri: Cagri; fazla: number; ac: () => void }) {
   const simdi = useSimdi(1000);
-  if (!cagri) return null;
   return (
     <button type="button" className="tc-ay1-cagri-cip" data-durum={tonDurumu(cagriTonu(cagri.k))} onClick={ac}>
-      <i aria-hidden="true" /><b>{cagri.l}</b><span>{CAGRI_ASAMALARI[cagri.stage] ?? ''}</span><span className="tc-ay1-mono">{sure((simdi - cagri.t0) / 1000).slice(3)}</span>
+      <i aria-hidden="true" /><b>{cagri.l}{fazla > 0 ? ` +${String(fazla)}` : ''}</b><span>{CAGRI_ASAMALARI[cagri.stage] ?? ''}</span><span className="tc-ay1-mono">{sure((simdi - cagri.t0) / 1000).slice(3)}</span>
     </button>
   );
 }

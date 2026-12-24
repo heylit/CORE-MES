@@ -270,28 +270,36 @@ export function DurusPenceresi({ istasyon, nedenler, sayim = null, oneriler, oto
 }
 
 /* ── Andon çağrısı ── */
-export function CagriPenceresi({ kapat, cagir }: { kapat: () => void; cagir: (k: (typeof CAGRI_EKIPLERI)[number]) => void }) {
+// Süren çağrısı olan birim yeniden çağrılmaz: satırı aşamasını yazar, dokununca takibi açar.
+export function CagriPenceresi({ kapat, cagir, acik, takip }: {
+  kapat: () => void; cagir: (k: (typeof CAGRI_EKIPLERI)[number]) => void; acik: readonly Cagri[]; takip: (c: Cagri) => void;
+}) {
   return (
     <Pencere acik kapat={kapat} baslik="Kimi çağıralım?">
       <p className="tc-ay1-soluk">Andon çağrısı · çağrı ilgili ekibin ekranına ve telefonuna düşer.</p>
       <div className="tc-ay1-nedenler">
-        {CAGRI_EKIPLERI.map((c) => (
-          <button key={c.k} type="button" className="tc-ay1-neden" data-durum={tonDurumu(cagriTonu(c.k))} onClick={() => cagir(c)}>
-            <span className="tc-ay1-neden-simge"><Simge ad={c.simge} /></span><b>{c.l}</b><code>{c.d} · ~{c.eta} dk</code>
-          </button>
-        ))}
+        {CAGRI_EKIPLERI.map((c) => {
+          const suren = acik.find((x) => x.k === c.k);
+          return (
+            <button key={c.k} type="button" className="tc-ay1-neden" data-durum={tonDurumu(cagriTonu(c.k))} data-suren={suren ? '' : undefined} onClick={() => (suren ? takip(suren) : cagir(c))}>
+              <span className="tc-ay1-neden-simge"><Simge ad={c.simge} /></span><b>{c.l}</b>
+              <code>{suren ? `${CAGRI_ASAMALARI[suren.stage] ?? ''} · ${saatDakika(suren.t0)}` : `${c.d} · ~${String(c.eta)} dk`}</code>
+            </button>
+          );
+        })}
       </div>
     </Pencere>
   );
 }
 
-export function CagriTakibi({ cagri, kapat, yanitla, yeniden, bitir }: {
-  cagri: Cagri; kapat: () => void; yanitla: (q: HizliYanit) => void; yeniden: (m: CagriIletisi) => void; bitir: () => void;
+export function CagriTakibi({ cagri, kapat, yanitla, yeniden, bitir, baska }: {
+  baska: () => void; cagri: Cagri; kapat: () => void; yanitla: (q: HizliYanit) => void; yeniden: (m: CagriIletisi) => void; bitir: () => void;
 }) {
   const simdi = useSimdi(1000);
   return (
     <Pencere acik kapat={kapat} baslik={`${cagri.l}${cagri.who ? ` · ${cagri.who}` : ''}`} alt={<>
       <Dugme tur="ikincil" onClick={kapat}>Küçült</Dugme>
+      <Dugme tur="ikincil" simge="help" onClick={baska}>Başka birim çağır</Dugme>
       <Dugme simge="check" onClick={bitir}>Çözüldü · kapat</Dugme>
     </>}>
       <p className="tc-ay1-soluk">Çağrı takibi · {sure((simdi - cagri.t0) / 1000).slice(3)} · {cagri.d}</p>

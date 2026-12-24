@@ -124,4 +124,21 @@ describe('useElOkuyucu', () => {
     expect(okundu).toHaveBeenCalledWith('0004123456');
     expect(kabuk.mock.calls.at(-1)?.[0]).toMatchObject({ key: 'Enter', defaultPrevented: false });
   });
+  it('ölçü kutusunda tanınan kod terminale gider ve kutuya geri al denir; ölçü değeri ve tanınmayan kod kutunundur (4870)', () => {
+    const okundu = vi.fn();
+    const geri = vi.fn();
+    const enter = vi.fn();
+    const { container } = render(<div data-olcu-girisi=""><Deneme etkin okundu={okundu} /></div>);
+    const kutu = container.querySelector('input')!;
+    container.addEventListener('tc-olcu-okutmasi-geri', (o) => geri((o as CustomEvent).detail));
+    kutu.addEventListener('keydown', (o) => { if (o.key === 'Enter') enter(o.defaultPrevented); });
+    okut(kutu, 'RPŞ7');
+    expect(okundu.mock.calls).toEqual([['RP:7']]);
+    expect(geri.mock.calls).toEqual([['RPŞ7']]);
+    expect(enter).not.toHaveBeenCalled();
+    okut(kutu, '20.015');
+    okut(kutu, '0004123456');
+    expect([okundu.mock.calls.length, geri.mock.calls.length]).toEqual([1, 1]);
+    expect(enter.mock.calls).toEqual([[false], [false]]);
+  });
 });

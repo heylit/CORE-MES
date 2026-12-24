@@ -3,7 +3,7 @@ import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { AgHatasi, ApiHatasi } from '../../ortak/veri/api.ts';
 import { OKUYUCU, json, sunucuKur } from './test-ortak.tsx';
 import {
-  BOS_TASLAK, SAAT_ORNEGI, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, emirSecenekBasligi, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari, elleZamanCoz, elleZamanMetni, tarihCoz, zamanCoz,
+  BOS_TASLAK, SAAT_ORNEGI, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, emirSecenekBasligi, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari, elleZamanCoz, elleZamanMetni, tarihCoz, yazilanEmir, zamanCoz,
   type ElleKomut,
 } from './uretim-akisi-giris.ts';
 
@@ -16,6 +16,12 @@ describe('Üretim akışı elle giriş taslağı (4248 E1)', () => {
     expect(emirSecenekBasligi({ no: 'ORN-UE-1/1', parca: 'ORN-Mil', adet: 40 })).toBe('ORN-UE-1/1 · ORN-Mil · 40 adet');
     expect(emirSecenekBasligi({ no: 'ORN-UE-1/2', parca: 'ORN-Mil', adet: 60 })).toBe('ORN-UE-1/2 · ORN-Mil · 60 adet');
     expect(emirSecenekBasligi({ no: 'ORN-UE-2', parca: null, adet: 5 })).toBe('ORN-UE-2 · 5 adet');
+  });
+  it('yazılan metin emir no ya da başlıkla eşlenir; noktalaması farklı numara eşlenmez (4809)', () => {
+    const l = [{ no: 'ORN-UE-1/12', parca: 'ORN-Mil', adet: 40 }, { no: 'ORN-UE-11/2', parca: null, adet: 5 }];
+    expect(yazilanEmir(' orn-ue-11/2 ', l)).toBe(l[1]);
+    expect(yazilanEmir('ORN-UE-1/12 · ORN-Mil · 40 adet', l)).toBe(l[0]);
+    for (const m of ['', 'ORN-UE-1', 'ORN-UE-112', 'ORN-Mil']) expect(yazilanEmir(m, l)).toBeUndefined();
   });
   it('kayıt düzeltme formu kayıtlı zamanı tam tarihle doldurur ve geri aynı ana çözülür (4401 D2)', () => {
     const iso = yerel(10, 30, 7, 5);

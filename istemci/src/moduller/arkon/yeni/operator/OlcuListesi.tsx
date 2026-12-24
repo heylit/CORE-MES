@@ -3,6 +3,7 @@ import { DurumKutusu, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import { ALET_ZORUNLU_ILETISI, aletSecimAnahtari, olcumAletDamgasi, seciliAlet, type OlcumAleti } from '../../../../ortak/cizim/cekirdek/olcum-aleti.ts';
 import { ondalikYazi, sinirYazisi } from '../../../../ortak/cizim/kurallar.ts';
 import { OlcuGirisi } from '../../../../ortak/cizim/OlcuGirisi.tsx';
+import type { CizimTaslagi } from '../../../../ortak/cizim/TeknikResim.tsx';
 import { yerel } from '../cekirdek/yerel.ts';
 import { olcuSatirlari } from './kurallar.ts';
 import type { Meas, PlanItem } from './tipler.ts';
@@ -24,6 +25,9 @@ export interface OlcuListesiOzellikleri {
   bildir: (mesaj: string, uygun: boolean) => void;
   parcayiAyir?: ((metin: string, id: number) => void) | undefined;
   duzeltildi?: ((id: number, ilk: number | string) => void) | undefined;
+  taslak?: CizimTaslagi | undefined;
+  // null: bu cihaz resmi açabilir, işin resmi yoktur.
+  not?: null | undefined;
 }
 
 export function OlcuListesi(p: OlcuListesiOzellikleri) {
@@ -39,7 +43,7 @@ export function OlcuListesi(p: OlcuListesiOzellikleri) {
   if (!satirlar.length) return <DurumKutusu durum="bos" mesaj="Bu işin kontrol planında ölçü yok." />;
   return (
     <div className="tc-ay1-olculer">
-      <p className="tc-ay1-olculer-not"><Simge ad="lock" boyut="k" />Bu cihazda teknik resim açılmaz; ölçüler listeden girilir.</p>
+      <p className="tc-ay1-olculer-not"><Simge ad={p.not === null ? 'ruler' : 'lock'} boyut="k" />{p.not === null ? 'Bu işin resmi yok; ölçüler listeden girilir.' : 'Bu cihazda teknik resim açılmaz; ölçüler listeden girilir.'}</p>
       <ul>
         {satirlar.map((s) => (
           <li key={s.b.id} className={secili === s.b.id ? 'tc-ay1-olculer-acik' : undefined}>
@@ -60,7 +64,7 @@ export function OlcuListesi(p: OlcuListesiOzellikleri) {
 
 const olcuAlti = (b: PlanItem): string => [b.tol, b.gauge ? null : ondalikYazi(sinirYazisi(b)), b.tool, b.crit ? 'KRİTİK' : null].filter(Boolean).join(' · ');
 
-function OlcuGovdesi({ b, operator, olcumler, aletler, saltOkunur, yaz, bildir, parcayiAyir, duzeltildi, sonra }: OlcuListesiOzellikleri & { b: PlanItem; operator: boolean; sonra: (ok: boolean) => void }) {
+function OlcuGovdesi({ b, operator, olcumler, aletler, saltOkunur, yaz, bildir, parcayiAyir, duzeltildi, taslak, sonra }: OlcuListesiOzellikleri & { b: PlanItem; operator: boolean; sonra: (ok: boolean) => void }) {
   if (!operator) return <p className="tc-ay1-olculer-govde">Bu ölçü <b>kalite istasyonunda</b> yapılır{b.freq ? ` · ${b.freq}` : ''}.</p>;
   if (saltOkunur) return null;
   const aletiAl = () => seciliAlet(aletler, b.tool, yerel.oku(aletSecimAnahtari(b.tool)), Date.now());
@@ -74,7 +78,7 @@ function OlcuGovdesi({ b, operator, olcumler, aletler, saltOkunur, yaz, bildir, 
   return (
     <div className="tc-ay1-olculer-govde">
       <Suspense fallback={null}><AletSecimi aletler={aletler} tool={b.tool} onSec={() => undefined} /></Suspense>
-      <OlcuGirisi olcu={b} engel={() => (aletiAl() ? null : ALET_ZORUNLU_ILETISI + (b.tool ? ` · ${b.tool}` : ''))} kaydet={kaydet} parcayiAyir={parcayiAyir ? (m) => parcayiAyir(m, b.id) : undefined} duzeltildi={(v) => duzeltildi?.(b.id, v)} odaklan />
+      <OlcuGirisi key={taslak?.anahtar ?? ''} taslak={taslak?.olcu(b.id)} olcu={b} engel={() => (aletiAl() ? null : ALET_ZORUNLU_ILETISI + (b.tool ? ` · ${b.tool}` : ''))} kaydet={kaydet} parcayiAyir={parcayiAyir ? (m) => parcayiAyir(m, b.id) : undefined} duzeltildi={(v) => duzeltildi?.(b.id, v)} odaklan />
     </div>
   );
 }

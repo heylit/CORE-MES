@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { depoModulu } from '../veri/depo.ts';
-import { arkonAc, OPERATOR, sunucuKur, YONETICI } from '../test-ortak.tsx';
+import { arkonAc, OPERATOR, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
 
 // kv belgeleri depoda { v } zarfıyla durur (store.ts). Ayarlar ve çağrı bandı: rol başına görünen kartlar, yazma yalnız kural kaydıdır, bant çağrıyı gösterir ve üstlenir. Kişi adları uydurmadır.
 
@@ -177,4 +177,48 @@ describe('A6 Çağrı bandı', () => {
     expect(screen.queryByRole('region', { name: 'Açık çağrılar' })).toBeNull();
     expect(istekler.some((i) => ileti(i, 'call-ack'))).toBe(false);
   }, 30000);
+
+  // 4807: bant cihazın bağına değil ekranda açılan istasyona bakar; bağ, bant yeniden kurulmadan değişebilir.
+  it('terminalde açılan istasyonun kendi çağrısı görünmez, bağlı ama açılmayanınki görünür; bağ değişince karar da değişir', async () => {
+    const tesis = { wcs: [{ id: 'W', name: 'ORN' }], sts: [{ id: 'ORN-F1', name: 'ORN 1', wc: 'W', t: 'cnc' }, { id: 'ORN-F2', name: 'ORN 2', wc: 'W', t: 'cnc' }], mcs: [] };
+    const bagla = (st: string) => { window.localStorage.setItem('arkon:station', JSON.stringify(st)); };
+    const cagri = async (t0: number, machine: string) => {
+      const depo = await depoModulu();
+      act(() => { depo.Bus.yerel({ type: 'call', t0, k: 'kalite', l: 'Kalite', machine, by: 'Deneme Op' }); });
+      await act(() => new Promise<void>((r) => { setTimeout(r, 50); }));
+      return screen.queryByRole('region', { name: 'Açık çağrılar' })?.textContent ?? '';
+    };
+    const ustlenen: Deneme = { rol: 'quality', istasyon: 'ORN-F1', kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'arkon.kalite'] } };
+    sunucuKur(ustlenen, { belgeler: { kv: [{ kimlik: 'plant', surum: 1, govde: { v: tesis } }] } });
+    bagla('ORN-F2');
+    arkonAc('/uretim-terminali');
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-ust')?.textContent).toContain('ORN-F1'); }, { timeout: 10000 });
+    expect(await cagri(1_700_000_000_002, 'ORN-F1')).toBe('');
+    expect(await cagri(1_700_000_000_003, 'ORN-F2')).toContain('ORN-F2');
+    // Çağrının mesajı da çağrıyla aynı istasyona bakar.
+    const mesaj = async (t0: number, machine: string, text: string) => {
+      const depo = await depoModulu();
+      act(() => { depo.Bus.yerel({ type: 'call-msg', t0, k: 'kalite', machine, by: 'Deneme Op', text, at: Date.now(), alici: [] }); });
+      await act(() => new Promise<void>((r) => { setTimeout(r, 50); }));
+      return screen.queryByRole('region', { name: 'Açık çağrılar' })?.textContent ?? '';
+    };
+    expect(await mesaj(1_700_000_000_007, 'ORN-F1', 'Kendi istasyonu')).not.toContain('Kendi istasyonu');
+    expect(await mesaj(1_700_000_000_008, 'ORN-F2', 'Öteki istasyon')).toContain('Öteki istasyon');
+    cleanup();
+    // İstasyon yönetimi olan kişide açılan istasyon bağdır; terminal bağı değiştirir, bant kurulu kalır.
+    sunucuKur(YONETICI, { belgeler: { kv: [{ kimlik: 'plant', surum: 1, govde: { v: tesis } }] } });
+    bagla('ORN-F2');
+    arkonAc('/uretim-terminali');
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-ust')?.textContent).toContain('ORN-F2'); }, { timeout: 10000 });
+    bagla('ORN-F1');
+    expect(await cagri(1_700_000_000_004, 'ORN-F1')).toBe('');
+    expect(await cagri(1_700_000_000_005, 'ORN-F2')).toContain('ORN-F2');
+    cleanup();
+    // Terminal dışındaki sayfada kendi istasyonunun çağrısı da görünür.
+    sunucuKur(YONETICI, { belgeler: { kv: [{ kimlik: 'plant', surum: 1, govde: { v: tesis } }] } });
+    bagla('ORN-F1');
+    arkonAc('/arkon/ayarlar');
+    await altSekmeler(await bolum());
+    expect(await cagri(1_700_000_000_006, 'ORN-F1')).toContain('ORN-F1');
+  }, 40000);
 });

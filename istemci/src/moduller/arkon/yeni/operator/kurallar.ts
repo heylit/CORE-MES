@@ -586,8 +586,10 @@ export function cubukDugmeleri(durum: string, beklemede = false): SabitDugme[] {
 // İyi +1, hedef dolunca Bitir; 4649 a: yuvarlak Duraklat kalktı); alt sıra ikincil küçük düğmeler (Hurda +1, Bitir, Durdur, Hazırlık). O durumda
 // çalışmayan düğme çizilmez; koşulla kapalı olan (beklemede, sayım kapalı) kapalı çizilir. Bitir her yerde basılı tutulur (4160). Hedef dolunca İyi +1 kaybolmaz: hedef aşımı "Uyarıyla geç"te alt sıraya iner, "Durdur"da çizilmez (T5).
 // SmartES sayımlı işte geniş tuş yoktur, bilgi yazar; Bitir alt sırada kalır (B2).
-export type TekTusOgesi = { tur: 'durum'; d: DurumDugmesi } | { tur: 'iyi' } | { tur: 'hurda' } | { tur: 'bilgi' };
-export interface TekTusDuzeni { genis: TekTusOgesi | null; yuvarlak: DurumDugmesi | null; alt: TekTusOgesi[] }
+export type TekTusOgesi = { tur: 'durum'; d: DurumDugmesi } | { tur: 'iyi' } | { tur: 'hurda' } | { tur: 'bilgi' } | { tur: 'cagri' };
+// Hedef dolmadan bitirme alt çubukta değildir (`diger`): yanlışlıkla basılmaz, sayım tuşlarının yerini almaz. Hedefi bilinmeyen ve SmartES'ten
+// sayılan işte Bitir'in başka yeri olmadığından çubukta kalır.
+export interface TekTusDuzeni { genis: TekTusOgesi | null; yuvarlak: DurumDugmesi | null; alt: TekTusOgesi[]; diger: DurumDugmesi | null }
 // 4755: CORE iş emrinin hedefi hep bilinir; 0 ise işlenecek parça yoktur (hepsi hatalı ayrıldı ya da önceki adımdan sağlam gelmedi).
 // Terminale özgü pakette 0 hedefin girilmediğini söyler.
 export const hedefiSifirMi = (o: Pick<Is, 'target'> & { pkg?: Is['pkg'] | undefined }): boolean => o.target === 0 && tmiIsEmriId(o.pkg) !== null;
@@ -604,25 +606,27 @@ export function fazlaMetni(yeniIyi: number, hedef: number, hedefVar = hedef > 0)
 // Hurda (hatalı) yalnız başlamış ve durmamış işte sayılır; hazırlık hurdası da sayılır (sayimKapaliNedeni).
 const HURDA_SAYILIR: ReadonlySet<string> = new Set(['running', 'paused', 'setup']);
 export function tekTusDuzeni(durum: string, s: {
-  beklemede: boolean; hedefDolu: boolean; hedefKipi: 'durdur' | 'sor' | 'gec'; iyiVar: boolean; hurdaVar: boolean; smartesSayim: boolean; eksikBitti?: boolean; parcaYok?: boolean;
+  beklemede: boolean; hedefDolu: boolean; hedefKipi: 'durdur' | 'sor' | 'gec'; iyiVar: boolean; hurdaVar: boolean; smartesSayim: boolean; eksikBitti?: boolean; parcaYok?: boolean; hedefsiz?: boolean; cagri?: boolean;
 }): TekTusDuzeni {
   const l = durumDugmeleri(durum, s.beklemede);
   const bul = (e: GorevEylemi): DurumDugmesi | null => l.find((d) => d.eylem === e) ?? null;
   const ogeler = (...d: (DurumDugmesi | null)[]): TekTusOgesi[] => d.filter((x): x is DurumDugmesi => x !== null).map((x) => ({ tur: 'durum', d: x }));
   const hurda: TekTusOgesi[] = s.hurdaVar && HURDA_SAYILIR.has(durum) ? [{ tur: 'hurda' }] : [];
   const bitir = bul('finish'), durdur = bul('stop');
+  const cagri: TekTusOgesi[] = s.cagri ? [{ tur: 'cagri' }] : [];
+  const [cubuktaBitir, diger] = s.hedefsiz || s.smartesSayim ? [bitir, null] : [null, bitir];
   const yenidenAc: DurumDugmesi | null = durum === 'done' && s.eksikBitti ? { key: 'ya', eylem: 'yeniden-ac', simge: 'play', etiket: DEVAM_ET, ton: 'run', ...(s.beklemede ? { kapali: true as const } : {}) } : null;
   if (durum === 'running') {
     const yuvarlak = null;
-    if (s.smartesSayim) return { genis: { tur: 'bilgi' }, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
+    if (s.smartesSayim) return { genis: { tur: 'bilgi' }, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur), ...cagri], diger: null };
     if (s.hedefDolu && bitir) {
       const iyi: TekTusOgesi[] = s.iyiVar && s.hedefKipi !== 'durdur' ? [{ tur: 'iyi' }] : [];
-      return { genis: { tur: 'durum', d: { ...bitir, etiket: s.parcaYok ? PARCA_YOK_BITIR : HEDEF_DOLDU_BITIR } }, yuvarlak, alt: [...hurda, ...iyi, ...ogeler(durdur)] };
+      return { genis: { tur: 'durum', d: { ...bitir, etiket: s.parcaYok ? PARCA_YOK_BITIR : HEDEF_DOLDU_BITIR } }, yuvarlak, alt: [...hurda, ...iyi, ...ogeler(durdur), ...cagri], diger: null };
     }
-    return { genis: s.iyiVar ? { tur: 'iyi' } : null, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
+    return { genis: s.iyiVar ? { tur: 'iyi' } : null, yuvarlak, alt: [...hurda, ...ogeler(cubuktaBitir, durdur), ...cagri], diger };
   }
   const ana = l.find((d) => d.ana) ?? null;
-  return { genis: ana && { tur: 'durum', d: ana }, yuvarlak: null, alt: [...hurda, ...ogeler(yenidenAc, bitir, durdur, bul('setup'))] };
+  return { genis: ana && { tur: 'durum', d: ana }, yuvarlak: null, alt: [...hurda, ...ogeler(yenidenAc, cubuktaBitir, durdur, bul('setup')), ...cagri], diger };
 }
 // Şimdi bandının eylemi geniş tuşla aynıysa (Başlat, Devam Et, Yeniden Başlat) bant ikinci kez söylemez.
 export const simdiTekrariMi = (d: TekTusDuzeni, act: GorevEylemi | null | undefined): boolean =>
@@ -683,36 +687,40 @@ export function vardiyaKalaniMetni(v: Pick<AnlikVardiya, 'tanimsiz' | 'name' | '
   if (v.tanimsiz || v.name === '—' || v.e <= simdi) return null;
   return dakikaMetni(v.e - simdi);
 }
-// 3550 D: telefonun alt gezinmesi her istasyon türünde aynı sıradadır: Özetim · Üretim · İşler · [tür paneli] · Ölçüler · Talimat · Adımlar · Analiz.
-// Olmayan görünüm gizlenir, kalanların sırası kaymaz; İşler tür paneli olsun olmasın üretimin yanında kalır. Analiz her türde Bilgi gezinmesindedir.
-export function mobilGorunumler(
-  o: Is, ozetVar: boolean, panelVar: boolean, panelKisa: string, panelSimgesi: SimgeAdi, D: KontrolTakvimi, yeniSayisi: number, telefon = false,
-): EkranSekmesi[] {
-  const l: EkranSekmesi[] = [];
-  if (ozetVar) l.push({ id: 'ozet', l: 'Özetim', simge: 'user' });
-  l.push({ id: 'prod', l: 'Üretim', simge: 'gauge' });
-  l.push({ id: 'queue', l: 'İşler', simge: 'list', n: yeniSayisi || null });
-  if (panelVar) l.push({ id: 'st', l: panelKisa, simge: panelSimgesi });
-  if (resimSekmesiVar(o, panelVar, telefon)) l.push({ id: 'draw', l: telefon ? 'Ölçüler' : 'Resim', simge: 'ruler', n: D.due.length || null });
-  l.push({ id: 'steps', l: 'Adımlar', simge: 'check' });
-  l.push({ id: 'ana', l: 'Analiz', simge: 'chart' });
-  return l;
+// Telefon ve dik tablette dört sekme (4870): İşim, Resim ve ölçü, Sıradaki, Bildirim. Sekmeler hiç eksilmez; içeriği olmayan sekme
+// nedenini yazar. Talimat, rota, tür paneli, Özetim ve Analiz İşim'in içinden açılır ve orada İşim seçili kalır.
+export interface TelefonSekmesi { id: 'prod' | 'draw' | 'queue' | 'bild'; l: string; simge: SimgeAdi; n: number | null; ad: string }
+export function telefonSekmeleri(s: { olcu: number; isler: number; bildirim: number }): TelefonSekmesi[] {
+  const sekme = (id: TelefonSekmesi['id'], l: string, simge: SimgeAdi, n: number, birim: string): TelefonSekmesi => ({ id, l, simge, n: n || null, ad: n ? `${l}, ${String(n)} ${birim}` : l });
+  return [
+    sekme('prod', 'İşim', 'gauge', 0, ''), sekme('draw', 'Resim ve ölçü', 'ruler', s.olcu, 'ölçü bekliyor'),
+    sekme('queue', 'Sıradaki', 'list', s.isler, 'açık iş'), sekme('bild', 'Bildirim', 'bell', s.bildirim, 'bildirim'),
+  ];
 }
+export const gorunumSekmesi = (g: string): TelefonSekmesi['id'] => (g === 'draw' || g === 'queue' || g === 'bild' ? g : 'prod');
 
-// 4637 F2 (kart a 20.12): telefon ve dik tablette alt rıhtım Resim (ya da Ölçüler), Talimat, İşler, Rota, Daha; Bildirimler makine
-// satırındaki zildedir (rıhtım 5 öğe). Tam ekran iş (Üretim) sekme değildir, şimdiki iş çubuğundan açılır; Daha penceresi kalan
-// görünümleri (Özetim, tur paneli, Adımlar dışı Analiz) gelen sırayla taşır. Rozet yalnız sayı varken: İşler açılmamış yeni iş, Resim
-// sırası gelen ölçü, Talimat talimat sayısı.
-export interface TelefonSekmesi { id: 'draw' | 'tl' | 'queue' | 'steps' | 'daha'; l: string; simge: SimgeAdi; n: number | null }
-const RITIM: ReadonlySet<string> = new Set(['prod', 'draw', 'tl', 'queue', 'steps']);
-export function telefonSekmeleri(tum: readonly EkranSekmesi[]): { sekmeler: TelefonSekmesi[]; daha: EkranSekmesi[] } {
-  const bul = (id: string) => tum.find((x) => x.id === id);
-  const resim = bul('draw'), talimat = bul('tl');
-  const sekmeler: TelefonSekmesi[] = [];
-  if (resim) sekmeler.push({ id: 'draw', l: resim.l, simge: resim.simge, n: resim.n || null });
-  if (talimat) sekmeler.push({ id: 'tl', l: talimat.l, simge: talimat.simge, n: talimat.n || null });
-  sekmeler.push({ id: 'queue', l: 'İşler', simge: 'list', n: bul('queue')?.n || null }, { id: 'steps', l: 'Rota', simge: 'route', n: null }, { id: 'daha', l: 'Daha', simge: 'grid', n: null });
-  return { sekmeler, daha: tum.filter((x) => !RITIM.has(x.id)) };
+// İşin adımları: biten işaretli, Şimdi satırındaki işin adımı açık. Okunamayan bilgi adımı bitmiş göstermez (null).
+export interface IsAdimi { id: 'malzeme' | 'hazirlik' | 'ilk' | 'uretim' | 'olcum' | 'gonder'; l: string; simge: SimgeAdi; hal: 'bitti' | 'simdi' | 'sonra'; n: number | null }
+const EYLEMIN_ADIMI: Readonly<Partial<Record<GorevEylemi, IsAdimi['id']>>> = {
+  malzeme: 'malzeme', madde: 'hazirlik', talimat: 'hazirlik', setup: 'hazirlik', prepnext: 'hazirlik', start: 'uretim', resume: 'uretim', restart: 'uretim', finish: 'uretim',
+  tool: 'uretim', ayir: 'olcum', measure: 'olcum', sample: 'olcum',
+};
+export function isAdimlari(s: {
+  durum: string; emirli: boolean; malzeme: 'tamam' | 'eksik' | null; gelen: number | null; hazirlikEksigi: number | null; ilk: 'yok' | 'bekliyor' | 'tamam';
+  olcu: number; planli: boolean; cikan: number | null; gonderildi: boolean; eylem: GorevEylemi | null;
+}): IsAdimi[] {
+  const basladi = isBasladiMi(s.durum), bitti = s.durum === 'done';
+  const aday = s.eylem === null ? null : EYLEMIN_ADIMI[s.eylem] ?? null;
+  const gorevAdimi = aday === 'olcum' && s.ilk === 'bekliyor' ? 'ilk' : aday;
+  const l: (Omit<IsAdimi, 'hal'> & { tamam: boolean })[] = [];
+  if (s.emirli) l.push({ id: 'malzeme', l: 'Malzeme', simge: 'layers', n: s.gelen, tamam: s.malzeme === 'tamam' });
+  l.push({ id: 'hazirlik', l: 'Hazırlık', simge: 'wrench', n: s.hazirlikEksigi, tamam: s.hazirlikEksigi === 0 && (basladi || bitti) });
+  if (s.ilk !== 'yok') l.push({ id: 'ilk', l: 'İlk parça', simge: 'target', n: null, tamam: s.ilk === 'tamam' });
+  l.push({ id: 'uretim', l: 'Üretim', simge: 'gauge', n: null, tamam: bitti });
+  if (s.planli) l.push({ id: 'olcum', l: 'Ölçüm', simge: 'ruler', n: s.olcu, tamam: bitti && s.olcu === 0 });
+  if (s.emirli) l.push({ id: 'gonder', l: 'Gönder', simge: 'upload', n: s.cikan, tamam: s.gonderildi });
+  const simdiki = l.some((x) => x.id === gorevAdimi) ? gorevAdimi : s.durum === 'running' ? 'uretim' : l.find((x) => !x.tamam)?.id ?? null;
+  return l.map(({ tamam, ...x }) => ({ ...x, n: x.n || null, hal: x.id === simdiki ? 'simdi' : tamam ? 'bitti' : 'sonra' }));
 }
 
 // Telefondaki ölçü listesi: operatörün ölçtüğü noktalar önce, onların içinde sırası gelenler (kontrol takvimi) önce; kalitenin ölçtüğü
@@ -1069,4 +1077,14 @@ export function vardiyaHedefiMetni(h: UretimHedefi): string {
   if (h.hedef === null) return h.iletisi;
   const plan = h.planaGore === null || h.planaGore === 0 ? '' : h.planaGore > 0 ? ` · ${sayi(h.planaGore)} önde` : ` · ${sayi(-h.planaGore)} geride`;
   return `Vardiya hedefi ${sayi(h.yapilan)} / ${sayi(h.hedef)}${plan}`;
+}
+// Sayı panelindeki satır. Kayıt okundu ama işin başladığı an bulunamadıysa (başka istasyonda başlamış iş, yedi gündür kaydı olmayan iş)
+// satır sessizce kaybolmaz, nedeni yazar. Yeni başlatmanın kaydı daha okunmamış olabilir: ilk saniyelerde neden yazılmaz.
+const KAYIT_GECIKMESI_MS = 5000;
+export function vardiyaHedefiSatiri(g: VardiyaHedefiGirdisi & { kayitOkundu: boolean; since: number | null }): { metin: string; geride: boolean } | null {
+  const h = vardiyaHedefi(g);
+  if (h) return { metin: vardiyaHedefiMetni(h), geride: h.hedef !== null && (h.planaGore ?? 0) < 0 };
+  if (g.is.empty || !isBasladiMi(g.is.state) || hedefiSifirMi(g.is)) return null;
+  if (!g.kayitOkundu || (g.since !== null && g.an - g.since < KAYIT_GECIKMESI_MS)) return null;
+  return { metin: 'Hedef yok · başlama kaydı bulunamadı', geride: false };
 }

@@ -14,7 +14,7 @@ import {
   BASLANGIC_ARASI_MS, EN_COK_TUR, EN_KISA_ARALIK_MS, NEDEN_EN_UZUN, OTURUMSUZ_VERITABANI, isBekliyor, isDurumlari, ilkGecikmeler, isHavuzuBoyutu, isTanimi, isiBirKezCalistir, modulIsleriniKesfet,
   zamanlayiciKur,
 } from './zamanlayici.ts';
-import type { IsCalisi, IsTanimi, TxDisiIs } from './zamanlayici.ts';
+import type { IsCalisi, IsDurumu, IsTanimi, TxDisiIs } from './zamanlayici.ts';
 
 const bos = async (): Promise<void> => undefined;
 const sessiz = { error: () => undefined, warn: () => undefined };
@@ -135,6 +135,7 @@ describe('keşif', () => {
 });
 
 // Süre sınırı: kapanış ya da kilit kusurunda test asılı kalmaz, kırmızı olur.
+// Testler sırayla koşar (süreçte tek zamanlayıcı) ve sürenin çoğu en kısa aralığı beklemektir: ilk tur, ölçülmediği yerde hemen başlar.
 describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
   let vt: Veritabani | undefined;
   let sema = '';
@@ -210,7 +211,7 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
       vt: acik(),
       gunluk: { error: (nesne) => { gunluge.push(nesne.err); }, warn: () => undefined },
       isler: [isTanimi({
-        ad: 'bozuk', aralikMs: EN_KISA_ARALIK_MS,
+        ad: 'bozuk', aralikMs: EN_KISA_ARALIK_MS, ilkGecikmeMs: 0,
         calis: async (db) => {
           tur += 1;
           if (tur === 1) await yaz(db, 'yasak');
@@ -237,37 +238,42 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
   });
 
   test('bekleme: iş isBekliyor dönünce durum "bekliyor" ve nedeni görünür, hata yazılmaz; günlüğe yalnız durum ya da neden değişince düşer', async () => {
-    let tur = 0;
     const uyarilar: string[] = [];
     const hatalar: unknown[] = [];
-    // Turlar: bekliyor A, bekliyor A, bekliyor B, tamam, bekliyor A, sonra hep tamam.
-    const plan = ['A', 'A', 'B', null, 'A'];
+    // Planı biten iş hep tamam döner. İki iş aynı anda yürür: birinde neden sürer ve değişir, ötekinde iş düzelip yeniden bekler.
+    const planlar = { bekleyen: ['A', 'A', 'B'], 'yeniden-bekleyen': ['A', null, 'A'] };
+    const turlar = { bekleyen: 0, 'yeniden-bekleyen': 0 };
     const zamanlayici = zamanlayiciKur({
       vt: acik(),
       gunluk: { error: (nesne) => { hatalar.push(nesne.err); }, warn: (_nesne, mesaj) => { uyarilar.push(mesaj); } },
-      isler: [isTanimi({
-        ad: 'bekleyen', aralikMs: EN_KISA_ARALIK_MS,
+      isler: (['bekleyen', 'yeniden-bekleyen'] as const).map((ad) => isTanimi({
+        ad, aralikMs: EN_KISA_ARALIK_MS, ilkGecikmeMs: 0,
         calis: async () => {
-          const neden = plan[tur];
-          tur += 1;
+          const neden = planlar[ad][turlar[ad]];
+          turlar[ad] += 1;
           return neden ? isBekliyor(`Bağlantı ayarı eksik ${neden}`) : undefined;
         },
-      })],
+      })),
     });
+    const durumu = (ad: string): IsDurumu | undefined => zamanlayici.durumlar().find((d) => d.ad === ad);
     zamanlayici.baslat();
     try {
-      await olana(() => tur >= 1 && zamanlayici.durumlar()[0]?.sonBitis !== null);
+      await olana(() => turlar.bekleyen >= 1 && durumu('bekleyen')?.sonBitis !== null);
       assert.deepEqual(
-        (({ sonSonuc, sonHata, sonNeden }) => ({ sonSonuc, sonHata, sonNeden }))(zamanlayici.durumlar()[0] ?? { sonSonuc: null, sonHata: null, sonNeden: null }),
+        (({ sonSonuc, sonHata, sonNeden }) => ({ sonSonuc, sonHata, sonNeden }))(durumu('bekleyen') ?? { sonSonuc: null, sonHata: null, sonNeden: null }),
         { sonSonuc: 'bekliyor', sonHata: null, sonNeden: 'Bağlantı ayarı eksik A' },
       );
-      await olana(() => tur >= 6 && zamanlayici.durumlar()[0]?.sonSonuc === 'tamam', 12_000);
-      assert.equal(zamanlayici.durumlar()[0]?.sonNeden, null);
-      assert.deepEqual(uyarilar, [
+      await olana(() => (['bekleyen', 'yeniden-bekleyen'] as const).every((ad) => turlar[ad] >= 4 && durumu(ad)?.sonSonuc === 'tamam'), 12_000);
+      assert.equal(durumu('bekleyen')?.sonNeden, null);
+      assert.deepEqual(uyarilar.filter((u) => u.startsWith('Zamanlanmış iş bekliyor: bekleyen:')), [
         'Zamanlanmış iş bekliyor: bekleyen: Bağlantı ayarı eksik A',
         'Zamanlanmış iş bekliyor: bekleyen: Bağlantı ayarı eksik B',
-        'Zamanlanmış iş bekliyor: bekleyen: Bağlantı ayarı eksik A',
       ]);
+      assert.deepEqual(uyarilar.filter((u) => u.startsWith('Zamanlanmış iş bekliyor: yeniden-bekleyen:')), [
+        'Zamanlanmış iş bekliyor: yeniden-bekleyen: Bağlantı ayarı eksik A',
+        'Zamanlanmış iş bekliyor: yeniden-bekleyen: Bağlantı ayarı eksik A',
+      ]);
+      assert.equal(uyarilar.length, 4);
       assert.deepEqual(hatalar, []);
     } finally {
       await zamanlayici.durdur(2000);
@@ -293,12 +299,13 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
     const zamanlayici = zamanlayiciKur({
       vt: acik(), gunluk: sessiz,
       isler: [isTanimi({
-        ad: 'yavas', aralikMs: EN_KISA_ARALIK_MS,
+        ad: 'yavas', aralikMs: EN_KISA_ARALIK_MS, ilkGecikmeMs: 0,
         calis: async () => {
           suren += 1;
           enCok = Math.max(enCok, suren);
           baslamalar.push(Date.now());
-          await bekle(1300);
+          // Yalnız ilk tur aralıktan uzundur: ikincisinin bitmesini beklemek bir şey ölçmez.
+          if (baslamalar.length === 1) await bekle(EN_KISA_ARALIK_MS + 300);
           bitisler.push(Date.now());
           suren -= 1;
         },
@@ -342,7 +349,7 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
     let bitti = false;
     const zamanlayici = zamanlayiciKur({
       vt: acik(), gunluk: sessiz,
-      isler: [isTanimi({ ad: 'kapanan', aralikMs: EN_KISA_ARALIK_MS, calis: async () => { tur += 1; await bekle(400); bitti = true; } })],
+      isler: [isTanimi({ ad: 'kapanan', aralikMs: EN_KISA_ARALIK_MS, ilkGecikmeMs: 0, calis: async () => { tur += 1; await bekle(400); bitti = true; } })],
     });
     zamanlayici.baslat();
     await olana(() => tur === 1);
@@ -355,7 +362,7 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
     let girdi = false;
     const asili = zamanlayiciKur({
       vt: acik(), gunluk: sessiz,
-      isler: [isTanimi({ ad: 'asili', aralikMs: EN_KISA_ARALIK_MS, calis: async () => { girdi = true; await takili.soz; } })],
+      isler: [isTanimi({ ad: 'asili', aralikMs: EN_KISA_ARALIK_MS, ilkGecikmeMs: 0, calis: async () => { girdi = true; await takili.soz; } })],
     });
     asili.baslat();
     try {
@@ -377,14 +384,13 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
     });
     zamanlayici.baslat();
     await zamanlayici.durdur(100);
-    await bekle(EN_KISA_ARALIK_MS + 300);
-    assert.equal(tur, 0);
+    const durdu = Date.now();
 
     let deneme = 0;
     const bozukGunluk = zamanlayiciKur({
       vt: acik(),
       gunluk: { error: () => { throw new Error('günlük yazılamadı'); }, warn: () => { throw new Error('günlük yazılamadı'); } },
-      isler: [isTanimi({ ad: 'gunluksuz', aralikMs: EN_KISA_ARALIK_MS, calis: async () => { deneme += 1; if (deneme === 1) throw new Error('ilk'); } })],
+      isler: [isTanimi({ ad: 'gunluksuz', aralikMs: EN_KISA_ARALIK_MS, ilkGecikmeMs: 0, calis: async () => { deneme += 1; if (deneme === 1) throw new Error('ilk'); } })],
     });
     bozukGunluk.baslat();
     try {
@@ -393,6 +399,9 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
     } finally {
       await bozukGunluk.durdur(2000);
     }
+    // Duran zamanlayıcının beklemesi ikinci iş koşarken geçer; yalnız kalanı beklenir.
+    await bekle(Math.max(0, durdu + EN_KISA_ARALIK_MS + 300 - Date.now()));
+    assert.equal(tur, 0);
   });
 
   test('süreçte tek zamanlayıcı: ikinci başlatma reddedilir; durumlar başlayanınkidir, durunca boşalır', async () => {

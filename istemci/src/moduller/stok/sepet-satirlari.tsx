@@ -41,7 +41,7 @@ export function GelenTeslim({ t, bitti, sade = false }: { t: Teslim; bitti?: () 
   const [redAcik, setRedAcik] = useState(false);
   const [neden, setNeden] = useState('');
   const al = useStokKomutu((g: TeslimAlGovdesi) => korumaliPost(`/stok/teslimler/${t.id}/teslim-al`, g), `${t.no} teslim alındı.`, bitti);
-  const red = useStokKomutu((g: TeslimReddetGovdesi) => api.post(`/stok/teslimler/${t.id}/reddet`, g), `${t.no} reddedildi.`, bitti);
+  const red = useStokKomutu((g: TeslimReddetGovdesi) => korumaliPost(`/stok/teslimler/${t.id}/reddet`, g), `${t.no} reddedildi.`, bitti);
   const sayilan = stokMiktari(alinan, t.miktar, t);
   const fazla = alinan.trim() !== '' && Number.isFinite(Number(sayilan)) && Number(sayilan) > Number(t.miktar) ? Math.round((Number(sayilan) - Number(t.miktar)) * 1000) / 1000 : null;
   const duzeltilen = duzeltAcik && alinan.trim() !== '';

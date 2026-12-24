@@ -2052,6 +2052,8 @@ export const isMalzemeleriCevabi = z.object({
       birAdet: ondalikMetinSemasi, gereken: ondalikMetinSemasi, istasyonda: ondalikMetinSemasi, eksik: z.boolean(),
       // Gerekenin emre elle verilenden (üretime sarf) karşılanan payı; istasyon bakiyesinde değildir. Yoksa alan gelmez.
       emreVerilen: ondalikMetinSemasi.optional(),
+      // Bu emir için bu istasyona yolda, alınmamış miktar; istek onu düşer (4868). Yoksa alan gelmez.
+      yolda: ondalikMetinSemasi.optional(),
       yerler: uretimHazirligiCevabi.shape.eksikler.element.shape.yerler,
       istek: uretimHazirligiCevabi.shape.eksikler.element.shape.istek,
       // Önceki adımın parçası: depodan istenmez, yalnız bulunduğu istasyondan alınır.

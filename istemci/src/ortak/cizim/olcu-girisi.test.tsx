@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { OlcuGirisi, type OlcuGirisiOzellikleri } from './OlcuGirisi.tsx';
+import { OLCU_OKUTMASI_GERI, OlcuGirisi, type OlcuGirisiOzellikleri } from './OlcuGirisi.tsx';
 
 const CAP = { min: 19.95, max: 20.05 };
 const kur = (ek: Partial<OlcuGirisiOzellikleri> = {}) => {
@@ -24,6 +24,29 @@ describe('OlcuGirisi', () => {
     const p = kur();
     yaz('20,02');
     expect(p.kaydet).toHaveBeenCalledWith({ v: 20.02, ok: true });
+  });
+
+  it('yarım değer çağırandan gelir ve ona yazılır; kaydedince boşalır (4870)', () => {
+    let durus = '20,0';
+    const taslak = { oku: () => durus, yaz: (v: string) => { durus = v; } };
+    kur({ taslak });
+    const kutu = screen.getByLabelText('Ölçülen değer') as HTMLInputElement;
+    expect(kutu.value).toBe('20,0');
+    fireEvent.change(kutu, { target: { value: '20,01' } });
+    expect(durus).toBe('20,01');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(durus).toBe('');
+  });
+
+  it('kutuya düşen okutma geri alınır, önündeki yarım değer durur; kutuda olmayan yazı silinmez (4870)', () => {
+    kur();
+    const kutu = screen.getByLabelText('Ölçülen değer') as HTMLInputElement;
+    const geri = (ham: string) => { fireEvent(kutu, new CustomEvent(OLCU_OKUTMASI_GERI, { detail: ham, bubbles: true })); };
+    fireEvent.change(kutu, { target: { value: '20,0RP:4' } });
+    geri('RP:4');
+    expect(kutu.value).toBe('20,0');
+    geri('RP:4');
+    expect(kutu.value).toBe('20,0');
   });
 
   it('virgül kaymışsa üç seçenek çıkar; önerilen değer yazılır', () => {

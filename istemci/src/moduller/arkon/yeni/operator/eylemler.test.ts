@@ -3,7 +3,7 @@ import type { Perm } from '../cekirdek/tipler.ts';
 import { IS_TURLERI } from '../hazirlik/kurallar.ts';
 import type { OpType } from '../hazirlik/tipler.ts';
 import { durusOnerisi, durusSorulur, tezgahCagrisiAcilir, EYLEMLER, eylemGorunur, gorunenEylemler, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi } from './eylemler.ts';
-import { durumDugmeleri, durusOnerileri, isSekmeleri, mobilGorunumler } from './kurallar.ts';
+import { durumDugmeleri, durusOnerileri, isSekmeleri } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
 // 3550 D, dilim 1: eylem kataloğu bugünkü kapılarla aynı görünürlüğü verir (Operator.tsx'in önceki `uretir` ve `duzeltir` kuralları). Değerler uydurmadır.
@@ -115,11 +115,6 @@ describe('sabit sekme sırası', () => {
   const BOS: KontrolTakvimi = { due: [], next: null, who: {}, why: {} };
   const o = { pkg: { plan: [{ id: 1 }], files: [{}], steps: [] } } as unknown as Is;
   const ids = (l: { id: string }[]) => l.map((x) => x.id);
-  it('telefonda İşler üretimin yanında, Analiz her türde vardır; tür paneli yalnız araya girer', () => {
-    expect(ids(mobilGorunumler(o, false, false, 'P', 'gauge', BOS, 0, true))).toEqual(['prod', 'queue', 'draw', 'steps', 'ana']);
-    expect(ids(mobilGorunumler(o, false, true, 'P', 'gauge', BOS, 0, true))).toEqual(['prod', 'queue', 'st', 'draw', 'steps', 'ana']);
-    expect(ids(mobilGorunumler(o, true, true, 'P', 'gauge', BOS, 0, true))).toEqual(['ozet', 'prod', 'queue', 'st', 'draw', 'steps', 'ana']);
-  });
   it('genişte sıra tür paneli, Resim, Adımlar, İşler, Analiz; Talimatlar Adımlar öncesine eklenir', () => {
     expect(ids(isSekmeleri(o, true, 'P', 'gauge', BOS, false, 2))).toEqual(['st', 'draw', 'steps', 'isler', 'ana']);
     expect(ids(isSekmeleri(o, false, 'P', 'gauge', BOS, false, 2))).toEqual(['draw', 'steps', 'isler', 'ana']);

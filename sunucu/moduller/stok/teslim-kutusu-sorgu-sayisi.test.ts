@@ -11,7 +11,7 @@ import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { istasyonlarinIsMalzemeleri, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri } from './disari.ts';
 import { binde } from './kurallar.ts';
-import { cikisYap, isMalzemeleri, isMalzemesiIste, istasyonSepetleri, malKabulYap, malzemeIstekleriListesi, sonIslemlerim, teslimAl, teslimGonder, teslimKutusu, uretimHazirligi } from './servis.ts';
+import { cikisYap, isMalzemeleri, isMalzemesiIste, istasyonSepetleri, malKabulYap, malzemeIstekleriListesi, sonIslemlerim, teslimAl, teslimGonder, teslimKutusu, teslimReddet, uretimHazirligi } from './servis.ts';
 import { emirlerinParcaBirimleri, satirlariOlc } from './servis/uretim.ts';
 import { emirsizSatirlariBol, kaynakPaylari, konumdakiSerbest, type EmirsizKaynak } from './servis/rezerv-emri.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
@@ -268,6 +268,46 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("DELETE FROM stok_malzeme_istegi WHERE uretim_emri_id = $1", [e]);
     await iste();
     assert.deepEqual(await acik(), [eksik]);
+  });
+
+  // 4868 G3: yolda gelen malzeme ikinci kez istenmez; yalnız bu emrin bu istasyona gelen teslimi sayılır.
+  test('istek yolda geleni düşer; hepsi yoldaysa reddedilir, teslim reddedilince eksik geri gelir', async () => {
+    const e = await emirAc(true), baska = await emirAc(true);
+    await o().sahip.sorgu('DELETE FROM stok_malzeme_istegi WHERE uretim_emri_id = ANY($1::int[])', [[e, baska]]);
+    const m = hm[2]!; // istasyonda hiç yok: 10 adet x 0,5
+    const oku = async (emir = e) => (await tx((db) => isMalzemeleri(db, k, x))).isler.find((y) => y.uretimEmriId === emir)!.malzemeler.find((y) => y.malzemeId === m)!;
+    const iste = (beklenenMiktar?: string) => tx((db) => isMalzemesiIste(db, k, {
+      istasyonId: x, uretimEmriId: e, opNo: 10, malzemeId: m, kaynakKonumId: null, buEmrin: null, kaynakKimligi: randomUUID(), ...(beklenenMiktar === undefined ? {} : { beklenenMiktar }),
+    }));
+    const istenen = async () => (await o().sahip.sorgu<{ miktar: string }>('SELECT miktar::text FROM stok_malzeme_istegi WHERE uretim_emri_id = $1', [e])).map((y) => Number(y.miktar));
+    const once = await oku();
+    assert.deepEqual([once.gereken, once.istasyonda, Object.hasOwn(once, 'yolda')], ['5', '0', false]);
+    await gonder(m, null, '1');
+    await gonder(m, baska, '1');
+    assert.equal(Object.hasOwn(await oku(), 'yolda'), false, 'emirsiz ve başka emrin teslimi sayılmaz');
+    assert.equal((await oku(baska)).yolda, '1');
+    await gonder(m, e, '1');
+    const ikinci = await gonder(m, e, '1');
+    assert.equal((await oku()).yolda, '2', 'iki teslim toplanır');
+    // Yalnız serbest sayılır; işin kullanamayacağı malzeme yoldayken iyisi istenebilir.
+    const kalite = (d: string) => o().sahip.sorgu('UPDATE stok_teslim SET kalite_durumu = $2 WHERE id = $1', [ikinci, d]);
+    for (const d of ['karar_bekliyor', 'sartli', 'red']) {
+      await kalite(d);
+      assert.equal((await oku()).yolda, '1', d);
+    }
+    await kalite('serbest');
+    await assert.rejects(iste('5'), /Miktar siz onaylarken değişti/);
+    // İki kişi aynı anda basarsa tek istek açılır.
+    await Promise.allSettled([iste('3'), iste('3')]);
+    assert.deepEqual(await istenen(), [3]);
+    await assert.rejects(iste('3'), /açık istek var/);
+    await o().sahip.sorgu('DELETE FROM stok_malzeme_istegi WHERE uretim_emri_id = $1', [e]);
+    const kalan = await gonder(m, e, '3');
+    await assert.rejects(iste(), /malzemesi yolda; .*teslim alın/);
+    assert.deepEqual(await istenen(), []);
+    for (const id of [ikinci, kalan]) await tx((db) => teslimReddet(db, alan, id, { surum: 1, neden: 'ORN' }));
+    await iste('4');
+    assert.deepEqual(await istenen(), [4]);
   });
 
   test('günün bütün işlemlerine ulaşılır: ondan sonrası da listede', async () => {
