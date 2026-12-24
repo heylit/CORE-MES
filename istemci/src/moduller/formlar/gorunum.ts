@@ -4,7 +4,7 @@ import { type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type GIZLILIK_DERECELERI, type
 import { LISTE_OLABILIR } from '#paylasilan/sozlesme/formlar-paket.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
-// Tasarlayıcının öğeleri: palet sırası ve adı (4102: bölüm başlığı ve imza kutuları eklendi).
+// Öğe türlerinin adı ve simgesi.
 export const OGE_BILGISI: Record<OgeTuru, { ad: string; ipucu: string; simge: SimgeAdi }> = {
   alan: { ad: 'Alan', ipucu: 'metin, sayı, tarih, seçim', simge: 'edit' },
   'bagli-alan': { ad: 'Bağlı alan', ipucu: 'firma, malzeme, kişi, iş emri', simge: 'route' },
@@ -18,10 +18,6 @@ export const OGE_BILGISI: Record<OgeTuru, { ad: string; ipucu: string; simge: Si
   'imza-kutulari': { ad: 'İmza kutuları', ipucu: 'hazırlayan, kontrol eden, onaylayan', simge: 'id-card' },
   izgara: { ad: 'Izgara', ipucu: 'birleşik hücreli kâğıt tablosu', simge: 'grid' },
 };
-// Izgara palette yoktur: hazır formla gelir, hücreleri burada çizilmez.
-export const OGE_SIRASI: readonly OgeTuru[] = [
-  'bolum-basligi', 'alan', 'bagli-alan', 'kontrol-maddeleri', 'puan-tablosu', 'tablo', 'faaliyet-tablosu', 'sabit-metin', 'ek', 'imza-kutulari',
-];
 
 export const GIZLILIK_ADI: Record<(typeof GIZLILIK_DERECELERI)[number], string> = { 'tasnif-disi': 'TASNİF DIŞI', 'hizmete-ozel': 'HİZMETE ÖZEL', 'sirket-ozel': 'ŞİRKETE ÖZEL' };
 
@@ -188,4 +184,14 @@ export function revizyonFarki(eski: SablonIcerigi, yeni: SablonIcerigi): Revizyo
     fark.push({ tur: 'degisti', baslik: 'Öğe sırası' });
   }
   return fark;
+}
+
+export const FARK_ADI: Record<RevizyonFarki['tur'], string> = { eklendi: 'Eklendi', cikti: 'Çıkarıldı', degisti: 'Değişti' };
+const OZET_EN_COK = 500;
+// Yayımlama penceresinin "Ne değişti" önerisi. Sığmayan liste kesilmez, sayıya iner.
+export function farkOzeti(eski: SablonIcerigi, yeni: SablonIcerigi): string {
+  const fark = revizyonFarki(eski, yeni);
+  const turler = (['eklendi', 'degisti', 'cikti'] as const).map((t) => [t, fark.filter((f) => f.tur === t)] as const).filter(([, f]) => f.length > 0);
+  const uzun = turler.map(([t, f]) => `${FARK_ADI[t]}: ${f.map((x) => x.baslik).join(', ')}.`).join(' ');
+  return uzun.length <= OZET_EN_COK ? uzun : turler.map(([t, f]) => `${FARK_ADI[t]}: ${String(f.length)} alan.`).join(' ');
 }

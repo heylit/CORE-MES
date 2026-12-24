@@ -2,12 +2,13 @@ import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { KayitSayfasi } from './FormDoldur.tsx';
 import { useParams } from 'react-router-dom';
 import { FormSayfasi, KayitListesi } from './Formlar.tsx';
-import { FormListesi, FormStudyosu } from './Kutuphane.tsx';
+import { FormListesi } from './Kutuphane.tsx';
+import { FormKurma } from './Olusturucu.tsx';
 
-const YeniForm = () => <FormStudyosu id={null} />;
+const YeniForm = () => <FormKurma id={null} />;
 function FormDuzenle() {
   const { id } = useParams();
-  return <FormStudyosu key={id} id={Number(id)} />;
+  return <FormKurma key={id} id={Number(id)} />;
 }
 
 export const rotalar: ModulRotasi[] = [

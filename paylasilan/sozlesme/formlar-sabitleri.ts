@@ -27,3 +27,14 @@ export const SUTUN_TURLERI = ['metin', 'sayi', 'tarih', 'nominal', 'alt-tolerans
 // İnsan kaynakları bölümündeki form her zaman kişisel bilgilidir: açılan, taşınan ve orada eskiden duran. Bölümden çıkan formda işaret kalır.
 const KISISEL_BOLUMLER = new Set(['İKY', 'IKY', 'İK', 'IK']);
 export const kisiselBolumMu = (bolumKodu: string): boolean => KISISEL_BOLUMLER.has(bolumKodu);
+
+export const OGE_EN_COK = 200;
+export const MADDE_EN_COK = 60;
+export const SECENEK_EN_COK = 20;
+export const SUTUN_EN_COK = 20;
+export const IZGARA_SATIR_EN_COK = 200;
+export const IZGARA_SUTUN_EN_COK = 40;
+// Öğe yazılarının sınırı: sözleşme reddeder, form kurma ekranı aynı sayıyla neyin alınmadığını yazar.
+export const OGE_YAZI_SINIRI = {
+  baslik: 120, ipucu: 200, birim: 12, secenek: 60, madde: 200, olcut: 120, olcutSayisi: 30, sutun: 80, hucre: 300, basiliSatir: 100, metin: 4000, rol: 40, rolSayisi: 6,
+} as const;
