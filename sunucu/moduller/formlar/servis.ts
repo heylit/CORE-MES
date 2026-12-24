@@ -311,9 +311,9 @@ function olcumSonuclari(icerik: SablonIcerigi, cevaplar: Record<string, OgeCevab
 }
 
 // Tür sözleşmeden geçer; tanınmayan tür (kaldırılmış arama türü) bağsız sayılır, kayıt yine açılır.
-function baglamOku(r: { baglam_tur: string | null; baglam_id: number | null; baglam_ad: string | null }): KayitBaglami | null {
-  if (r.baglam_tur === null || r.baglam_id === null || r.baglam_ad === null) return null;
-  const b = baglamSemasi.safeParse({ tur: r.baglam_tur, id: r.baglam_id, ad: r.baglam_ad });
+function baglamOku(r: { baglam_tur: string | null; baglam_id: number | null; baglam_kimlik: string | null; baglam_ad: string | null }): KayitBaglami | null {
+  if (r.baglam_tur === null) return null;
+  const b = baglamSemasi.safeParse({ tur: r.baglam_tur, id: r.baglam_id, kimlik: r.baglam_kimlik, ad: r.baglam_ad });
   return b.success ? b.data : null;
 }
 
@@ -368,12 +368,13 @@ export async function kayitGetir(db: Db, k: Kullanici, id: number): Promise<Kayi
 
 export interface KayitListesiSuzgeci {
   sablonId?: number | undefined; durum?: sorgular.KayitDurumu | undefined; baglamTur?: string | undefined; baglamId?: number | undefined;
+  baglamKimlik?: string | undefined;
 }
 export async function kayitListesi(db: Db, k: Kullanici, s: KayitListesiSuzgeci): Promise<KayitListesiCevabi> {
   const okur = await formOkuru(db, k);
   const sablonIdleri = (await sorgular.butunSablonRolleri(db)).filter((x) => sablonKayitlariniOkur(okur, gorunurluk(x))).map((x) => x.id);
   const satirlar = await sorgular.kayitlar(db, {
-    sablonId: s.sablonId ?? null, durum: s.durum ?? null, baglamTur: s.baglamTur ?? null, baglamId: s.baglamId ?? null, kisiId: k.id, sablonIdleri,
+    sablonId: s.sablonId ?? null, durum: s.durum ?? null, baglamTur: s.baglamTur ?? null, baglamId: s.baglamId ?? null, baglamKimlik: s.baglamKimlik ?? null, kisiId: k.id, sablonIdleri,
   });
   const gorunen = satirlar.slice(0, sorgular.KAYIT_LISTE_EN_COK);
   const adlar = await kisiAdlari(db, [...new Set(gorunen.map((r) => r.hazirlayan_id))]);
@@ -397,7 +398,8 @@ export async function kayitAc(db: Db, k: Kullanici, sablonId: number, baglam: Ka
   const v = await sorgular.sonYayin(db, sablonId);
   if (v === null) throw gecersiz('Bu şablon yayında değil.');
   const no = await numaraAl(db, 'formlar.kayit-no', { varMi: (n) => sorgular.kayitNoVarMi(db, n) });
-  const id = await sorgular.kayitEkle(db, no, v.surum_id, k.id, baglam, baglamCevaplari(icerikOku(v.icerik), baglam));
+  const bag = baglam === null ? null : { id: null, kimlik: null, ...baglam };
+  const id = await sorgular.kayitEkle(db, no, v.surum_id, k.id, bag, baglamCevaplari(icerikOku(v.icerik), baglam));
   await sorgular.olayYaz(db, id, 'olusturdu', k.id);
   return kayitGetir(db, k, id);
 }

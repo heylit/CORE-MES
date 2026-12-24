@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
+import { KaydaBagliFormlar } from '../../../formlar/disari.ts';
 import { AdimliForm, type FormVerisi, type KmAdim, type KmAlan } from '../AdimliForm.tsx';
 import { Ekler } from '../Ekler.tsx';
 import { Damga } from '../KayitListesi.tsx';
@@ -67,7 +68,13 @@ export function NcrFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
     { baslik: 'Ürün', alanlar: ['parcaNo', 'parcaAdi', 'rev', 'lot', 'emir', 'proje', 'miktar', 'tedarikci'], ipucu: 'Parça no yazmaya başlayınca önceki kayıtlardan öneri gelir; bilinen parçada ad kendiliğinden dolar.' },
     {
       baslik: 'Uygunsuzluk', alanlar: ['hataTipi', 'tanim'], ipucu: 'Gereksinim ne (resim, spesifikasyon maddesi), mevcut durum ne (ölçülen değer, görülen hata)?',
-      icerik: (d) => <Ekler veri={veri} yetki={yetki} kol="ncr" kimlik={rid} no={String(d.no ?? rec?.no ?? '')} parcaNo={String(d.parcaNo ?? '')} />,
+      icerik: (d) => (
+        <>
+          <Ekler veri={veri} yetki={yetki} kol="ncr" kimlik={rid} no={String(d.no ?? rec?.no ?? '')} parcaNo={String(d.parcaNo ?? '')} />
+          {/* Kaydedilmemiş uygunsuzluğa form bağlanmaz: kaydetmeden kapatılırsa form sahipsiz kalır. */}
+          {rec !== null && <KaydaBagliFormlar sayfadaKal baglam={{ tur: 'ncr', kimlik: rid, ad: rec.no?.trim() || 'Uygunsuzluk' }} />}
+        </>
+      ),
     },
     { baslik: 'MRB kararı', alanlar: ['mrb', 'mrbGerekce', 'durum'], ipucu: 'Karar henüz verilmediyse "Karar bekliyor" bırakın; kayıt açık kalır.' },
   ];
