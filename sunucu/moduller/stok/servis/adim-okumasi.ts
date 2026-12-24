@@ -18,7 +18,7 @@ export async function adimlariOku(db: Db, isEmriIdleri: readonly number[]): Prom
   const adimlar = await adimUretimBilgileri(db, isEmriIdleri);
   const emirIdleri = [...new Set([...adimlar.values()].map((a) => a.uretimEmriId))];
   const emirler = await uretimEmriOzetleri(db, emirIdleri);
-  const dugumler = await emirlerinDugumleri(db, emirIdleri);
+  const dugumler = await emirlerinDugumleri(db, emirIdleri, true);
   // Adımların taşıyabileceği kartlar: emrin ürünü, düğümlerin ürünü ve adımların girdileri.
   const kartlar = new Set([...emirler.values()].flatMap((e) => (e.malzemeNo === null ? [] : [e.malzemeNo])));
   for (const d of dugumler.values()) for (const x of d.values()) kartlar.add(x.malzemeNo);
@@ -32,7 +32,7 @@ export async function adimlariOku(db: Db, isEmriIdleri: readonly number[]): Prom
 }
 
 export const okunanAdim = (db: Db, isEmriId: number): Adim | undefined => okumalar.get(db)?.adimlar.get(isEmriId);
-export const emirDugumleri = async (db: Db, uretimEmriId: number): Promise<Dugumler> => okumalar.get(db)?.dugumler.get(uretimEmriId) ?? emirDugumleriOku(db, uretimEmriId);
+export const emirDugumleri = async (db: Db, uretimEmriId: number): Promise<Dugumler> => okumalar.get(db)?.dugumler.get(uretimEmriId) ?? emirDugumleriOku(db, uretimEmriId, true);
 export const emirOzeti = async (db: Db, uretimEmriId: number): Promise<EmirOzeti> => {
   const okunan = okumalar.get(db)?.emirler.get(uretimEmriId);
   return okunan === undefined ? uretimEmriOzeti(db, uretimEmriId) : okunan;

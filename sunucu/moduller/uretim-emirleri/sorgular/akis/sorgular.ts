@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
+import type { ZincirAdimSatiri } from '../../stok-zinciri-kurallar.ts';
 import { DAL_VE_ONCUL, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { OlaySatiri } from '../emir/sorgular.ts';
 
@@ -86,34 +87,15 @@ export function fasondakiAdetler(db: Db, emirIdleri: readonly number[]): Promise
 
 // Sayımın stok yansıması (terminal üretim girişi): adımın yeri (önceki adımlar sırayla ve son adım), girdileri ve emrin taşıdığı malzeme. Taşınan malzeme
 // statü kuralıyla aynıdır: ilk adımın ilk girdisi (bileşen kayıt sırası); alt partide kök emrin ilk adımı.
-// 1348 a: dal satırı olan adımda öncüller op numarasıyla, sırayla (boş: dal başı); satırı olmayan (1248 öncesi) adımda null.
-// Dış kontrol adımları ve hatalı parçanın kalite ve rework adımları önceki ve öncül listelerinde yer almaz (ZINCIR_DISI yorumu).
+// Dış kontrol adımları ve hatalı parçanın kalite ve rework adımları önceki listesinde yer almaz; öncüller emrin zincirindedir (stok-zinciri-kurallar.ts).
 // sonAdim: emrin ürünü bu adımda çıkar. Üste birleşecek kolun son adımı değildir: kolun parçası üstün birleşme adımında sürer (4335).
 // zincirDisi (4641 D3): hatalı parçanın kalite ya da rework adımı; sağlam sayımı stokta nötrdür. girdiIsEmriId: girdilerin okunduğu
 // adım; emirdeki tekrar adımı hatalı adımın yerine geçer ve onun girdilerini alır (kopya bileşen taşımaz), öteki adım kendisi.
-export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOpNolari: number[]; onculOpNolari: number[] | null; sonAdim: boolean; zincirDisi: boolean; girdiIsEmriId: number }
+export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOpNolari: number[]; sonAdim: boolean; zincirDisi: boolean; girdiIsEmriId: number }
 // 4641: hatalı parçanın kalite ve rework adımları parçanın stoktaki hâlini değiştirmez (dış kontrol gibi); stok zincirinde (önceki ve
 // öncül listeleri) yer almaz. Yoksa kolun ya da tekrarın kopya adımı kendinden önce adım var sanır ve taşınan hammaddeyi girdi diye bir
-// kez daha düşer. Dallı rotada ortadan açılmış kolda (üst emrin bölünmeden önce stok adımı var) öncül listesi bugünkü gibi kalır: dal
-// öncülleri üst emrin adımlarını bilmez; kalite ve rework çıkarılınca kopya dal başı sanılıp öncülün parçasını hiç almazdı.
+// kez daha düşer.
 const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
-const ORTADAN_KOL = (is: string) => `EXISTS (
-       WITH RECURSIVE ata(emir_id, sinir) AS (
-         SELECT e.ust_emir_id, e.bolunme_sira FROM uretim_emri e WHERE e.id = ${is}.uretim_emri_id AND e.ust_emir_id IS NOT NULL
-         UNION ALL SELECT u.ust_emir_id, u.bolunme_sira FROM ata JOIN uretim_emri u ON u.id = ata.emir_id WHERE u.ust_emir_id IS NOT NULL)
-       SELECT 1 FROM ata JOIN uretim_emirleri_is_emri o ON o.uretim_emri_id = ata.emir_id AND o.sira < ata.sinir WHERE NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')})`;
-const ZINCIR_DISI = (o: string, is: string) => `(${o}.kontrol_disi OR (${HATALI_ADIMI(o)} AND NOT ${ORTADAN_KOL(is)}))`;
-// Dış kontrol (kontrol_disi) parça üretmez, statü çevirmez: parça kontrolün öncülünün (fason) hâlinde sürer. Bu yüzden önceki adımlarda
-// yer almaz; dallı emirde dış kontrol öncülü kendi öncülleriyle değiştirilir (4368).
-const ONCUL_OP_NOLARI = (is: string) => `(SELECT ARRAY(
-       WITH RECURSIVE z(id, op_no, sira, kd) AS (
-         SELECT p.id, p.op_no, p.sira, ${ZINCIR_DISI('p', is)} FROM uretim_emirleri_is_emri_onculu o JOIN uretim_emirleri_is_emri p ON p.id = o.oncul_is_emri_id
-          WHERE o.is_emri_id = d.is_emri_id AND p.sira < ${is}.sira
-         UNION
-         SELECT p.id, p.op_no, p.sira, ${ZINCIR_DISI('p', is)} FROM z JOIN uretim_emirleri_is_emri_onculu o ON o.is_emri_id = z.id
-           JOIN uretim_emirleri_is_emri p ON p.id = o.oncul_is_emri_id WHERE z.kd AND p.sira < z.sira)
-       SELECT z.op_no FROM z WHERE NOT z.kd ORDER BY z.sira)
-     FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = ${is}.id)`;
 // 4641 D2: kolun önceki adımları, üst emirlerin bölünmeden önceki adımlarıyla başlar (iç içe kolda en üstten aşağı). Kol, parçayı üst
 // emrin o adımlarından geçmiş hâliyle alır; yoksa kolun ilk adımı rotanın ilk adımı sanılır ve hammaddeyi taşınan diye çeker (parça yerine).
 // 4641 D3: emirdeki tekrar adımı hatalı adımın yerine geçer: hatalı parça o adımdan geçmiş sayılmaz, önceki listesinde hatalı adım yoktur.
@@ -135,7 +117,6 @@ export function adimUretimSatiriGetir(db: Db, isEmriId: number): Promise<AdimUre
   return db.tek<AdimUretimSatiri>(
     `SELECT i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo",
             ${ONCEKI_OP_NOLARI('i')} AS "oncekiOpNolari",
-            ${ONCUL_OP_NOLARI('i')} AS "onculOpNolari",
             NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira)
               AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
@@ -144,20 +125,30 @@ export function adimUretimSatiriGetir(db: Db, isEmriId: number): Promise<AdimUre
     [isEmriId],
   );
 }
-// Emrin bütün adımları sırayla: öncülleri (adimUretimSatiriGetir ile aynı kural) ve girdileri (bileşen kayıt sırası).
-// dal: dal satırındaki etiket (boş: ana hat ya da 1248 öncesi emir).
-// adetCarpani: 1257 a dal adımının "1 mamul için adet"i (boş: 1).
-export interface EmirAdimZinciriSatiri {
-  opNo: number; dal: string | null; adetCarpani: number | null; onculOpNolari: number[] | null; girdiler: { malzemeNo: number; miktar: string }[];
-}
-export function emirAdimZinciriGetir(db: Db, uretimEmriId: number): Promise<EmirAdimZinciriSatiri[]> {
-  return db.sorgu<EmirAdimZinciriSatiri>(
-    `SELECT i.op_no AS "opNo", (SELECT d.dal FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS dal,
-            (SELECT d.adet_carpani FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS "adetCarpani", ${ONCUL_OP_NOLARI('i')} AS "onculOpNolari",
+// Emirlerin bütün adımları, stok zincirini kuracak ham hâliyle (stokZinciri). Dallı emir bölünmüş işse üst emirlerin adımları da gelir.
+// derinlik: 0 emrin kendisi, 1 üstü. bolunmeSira ve birlesmeOpNo bir alttaki işin bu emirden bölündüğü ve ona katılacağı yerdir; kardes: o iş
+// bu emirden değil, kardeşinden ayrılmış hatalı parçadır (4735); kabul: hatalı parçası kabul edildiği için o işte geçilmiş sayılan adım (4694).
+export function zincirAdimlariGetir(db: Db, emirIdleri: readonly number[]): Promise<ZincirAdimSatiri[]> {
+  return db.sorgu<ZincirAdimSatiri>(
+    `WITH RECURSIVE ata(kok, emir_id, alt_id, derinlik, sinir, birlesme_op_no) AS (
+       SELECT e.id, e.id, NULL::int, 0, NULL::int, NULL::int FROM uretim_emri e WHERE e.id = ANY($1::int[])
+       UNION ALL
+       SELECT a.kok, e.ust_emir_id, e.id, a.derinlik + 1, e.bolunme_sira, e.birlesme_op_no FROM ata a JOIN uretim_emri e ON e.id = a.emir_id
+        WHERE e.ust_emir_id IS NOT NULL
+          AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i JOIN uretim_emirleri_is_emri_dali d ON d.is_emri_id = i.id WHERE i.uretim_emri_id = a.kok))
+     SELECT a.kok AS "kokEmirId", a.emir_id AS "emirId", a.derinlik, a.sinir AS "bolunmeSira", a.birlesme_op_no AS "birlesmeOpNo",
+            EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = a.alt_id AND h.uretim_emri_id <> a.emir_id AND h.iptal_zamani IS NULL) AS kardes,
+            i.id, i.sira, i.op_no AS "opNo", i.operasyon_tipi_id AS "operasyonTipiId", d.dal, d.adet_carpani AS "adetCarpani",
+            i.kontrol_disi AS "kontrolDisi", ${HATALI_ADIMI('i')} AS hatali,
+            EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = a.alt_id AND h.is_emri_id = i.id
+                       AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL) AS kabul,
+            CASE WHEN d.is_emri_id IS NULL THEN NULL
+                 ELSE ARRAY(SELECT o.oncul_is_emri_id FROM uretim_emirleri_is_emri_onculu o WHERE o.is_emri_id = i.id ORDER BY o.oncul_is_emri_id) END AS onculler,
             COALESCE((SELECT json_agg(json_build_object('malzemeNo', b.malzeme_no, 'miktar', b.miktar::text) ORDER BY b.id)
                         FROM uretim_emirleri_is_emri_bileseni b WHERE b.is_emri_id = i.id), '[]'::json) AS girdiler
-       FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 ORDER BY i.sira`,
-    [uretimEmriId],
+       FROM ata a JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = a.emir_id LEFT JOIN uretim_emirleri_is_emri_dali d ON d.is_emri_id = i.id
+      ORDER BY a.kok, a.derinlik, i.sira`,
+    [[...new Set(emirIdleri)]],
   );
 }
 export function adimGirdileriGetir(db: Db, isEmriId: number): Promise<{ malzemeNo: number; miktar: string }[]> {
@@ -475,29 +466,18 @@ export async function isEmriDugumleri(db: Db, isEmriIdleri: readonly number[]): 
   return new Map(satirlar.map((s) => [s.isEmriId, s]));
 }
 
-// 1868: stok Teslim al'da istasyondaki her adımın üretim bilgisini okur; aşağıdakiler adimUretimSatiriGetir, adimGirdileriGetir,
-// tasinanGirdiGetir ve emirAdimZinciriGetir'in toplu biçimidir (aynı kural ve sıra, tek sorgu).
+// 1868: stok Teslim al'da istasyondaki her adımın üretim bilgisini okur; aşağıdakiler adimUretimSatiriGetir, adimGirdileriGetir ve
+// tasinanGirdiGetir'in toplu biçimidir (aynı kural ve sıra, tek sorgu).
 export function adimUretimSatirlariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<(AdimUretimSatiri & { isEmriId: number })[]> {
   return db.sorgu(
     `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo",
             ${ONCEKI_OP_NOLARI('i')} AS "oncekiOpNolari",
-            ${ONCUL_OP_NOLARI('i')} AS "onculOpNolari",
             NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira)
               AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
             COALESCE((SELECT h.is_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = i.id LIMIT 1), i.id) AS "girdiIsEmriId"
        FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[]) ORDER BY i.id`,
     [[...new Set(isEmriIdleri)]],
-  );
-}
-export function emirAdimZincirleriGetir(db: Db, emirIdleri: readonly number[]): Promise<(EmirAdimZinciriSatiri & { uretimEmriId: number })[]> {
-  return db.sorgu(
-    `SELECT i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo", (SELECT d.dal FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS dal,
-            (SELECT d.adet_carpani FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS "adetCarpani", ${ONCUL_OP_NOLARI('i')} AS "onculOpNolari",
-            COALESCE((SELECT json_agg(json_build_object('malzemeNo', b.malzeme_no, 'miktar', b.miktar::text) ORDER BY b.id)
-                        FROM uretim_emirleri_is_emri_bileseni b WHERE b.is_emri_id = i.id), '[]'::json) AS girdiler
-       FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) ORDER BY i.uretim_emri_id, i.sira`,
-    [[...new Set(emirIdleri)]],
   );
 }
 export function adimGirdileriTopluGetir(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; malzemeNo: number; miktar: string }[]> {
