@@ -119,15 +119,18 @@ describe('A4 sayfaları', () => {
 
   it('4965: çalışması, adedi ve duruşu olmayan istasyon %0 değil "Veri yok"; duruşu yazılı istasyonda %0 kalır', async () => {
     const bos = { ...olcu(0, 0), hurda: 0, calismaDk: 0, kullanilabilirlik: 0, performans: null, kalite: null };
-    sunucuKur(YONETICI, { belgeler, uclar: { 'GET /oee/rapor': { ...raporCevabi, gunler: Array.from({ length: 7 }, () => bos), istasyonlar: [{ kod: 'S1', ...bos }] } } });
+    sunucuKur(YONETICI, { belgeler, uclar: { 'GET /oee/rapor': { ...raporCevabi, gunler: Array.from({ length: 7 }, () => bos), istasyonlar: ['S1', 'S2'].map((kod) => ({ kod, ...bos })) } }, kayitlar: { events: [{ cid: 'e1', at: Date.now() - 1_800_000, state: 'stopped', machine: 'S2', reason: 'ORN' }] } });
     arkonAc('/arkon/raporlar');
     const b = await bolum('Raporlar');
-    const satir = within(await within(b).findByRole('table', { name: 'İstasyonlar' }, { timeout: 10000 })).getAllByRole('row')[1]!;
+    const [satir, duran] = within(await within(b).findByRole('table', { name: 'İstasyonlar' }, { timeout: 10000 })).getAllByRole('row').slice(1) as [HTMLElement, HTMLElement];
+    expect(duran.textContent).toContain('S2');
+    expect(duran.textContent).not.toContain('Veri yok');
+    expect(duran.textContent).toContain('0%');
     expect(satir.textContent).toContain('Veri yok');
     expect(satir.textContent).not.toContain('0%');
-    // Günlük çubukta da veri olmayan gün sıfır yazmaz.
+    // Günlük çubukta da veri olmayan gün sıfır yazmaz; bugün S2'nin duruşu vardır, kalan altı gün boştur.
     const gunluk = within(b).getByRole('region', { name: 'OEE · günlük' });
-    expect(gunluk.textContent!.match(/—/g)?.length).toBeGreaterThanOrEqual(7);
+    expect(gunluk.textContent!.match(/—/g)?.length).toBe(6);
   }, 20000);
 
   it('Raporlar: süzgeç değişince okuma düşerse eski sayı kalmaz; geç gelen eski cevap yeni süzgecin üstüne yazmaz', async () => {
