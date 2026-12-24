@@ -35,7 +35,7 @@ const SUTUNLAR: Sutun<DisOperasyon>[] = [
     hucre: (x) => ikili(<span className="sa-mono sa-nowrap">{x.emirNo}</span>, [x.urun, `Op ${x.opNo}${x.adim ? ` ${x.adim}` : ''}`].filter(Boolean).join(' · ')),
     csv: (x) => [x.emirNo, x.urun, `Op ${x.opNo}`, x.adim].filter(Boolean).join(' / ') },
   // Takipte ilk sorulan: iş nerede, dışarıda kaç adet kaldı. Telefonda da kaydırmadan görünsün diye ikinci sütundur.
-  { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, csv: durumMetni,
+  { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, csv: durumMetni,
     hucre: (x) => <span className="sa-gecikme"><Rozet ton={DURUM_TONU[durumMetni(x)]}>{durumMetni(x)}</Rozet>{disarida(x) > 0 && <small>{adet(disarida(x))} adet</small>}</span> },
   { anahtar: 'firma', baslik: 'Firma', sirala: true, hucre: (x) => (x.firmaBekleniyor === true ? 'Firma bekleniyor' : (x.firmaAdi ?? 'Seçilmedi')) },
   { anahtar: 'giden', baslik: 'Giden', sirala: true, hizala: 'sag', suzgecsiz: true, hucre: (x) => adet(x.gonderilen), csv: (x) => String(x.gonderilen ?? '') },
@@ -45,11 +45,11 @@ const SUTUNLAR: Sutun<DisOperasyon>[] = [
   { anahtar: 'termin', baslik: 'Termin', sirala: true, hucre: (x) => ikili(gun(x.termin), x.ilkDonus ? `ilk dönüş ${gun(x.ilkDonus)}` : null) },
   // 2424-a c: iki ölçü yan yana; ana sayı son dönüşe göre (karneyle aynı), altında adet ağırlıklı (farklıysa).
   { anahtar: 'gecikme', baslik: 'Gecikme', sirala: true, hucre: (x) => gecikmeHucresi(x) },
-  { anahtar: 'siparis', baslik: 'Sipariş', kirilmaz: true, csv: (x) => x.siparis?.no ?? '',
+  { anahtar: 'siparis', baslik: 'Sipariş', kirilmaz: true, sirala: true, csv: (x) => x.siparis?.no ?? '',
     hucre: (x) => (x.siparis ? <Link to={`/satin-alma/siparisler?siparis=${String(x.siparis.id)}`}>{x.siparis.no || 'Aç'}</Link> : '—') },
   { anahtar: 'gidis', baslik: 'Gidiş', sirala: true, hucre: (x) => (x.gerceklesenGidis ? <span title={zaman(x.gerceklesenGidis)}>{gun(x.gerceklesenGidis)}</span> : x.planlananGidis ? <span className="sa-gecikme"><span>—</span><small>plan {gun(x.planlananGidis)}{gidisGeciktiMi(x.planlananGidis, false) && <> <GidisGecikti /></>}</small></span> : '—') },
   // 3708: fason siparişinde parçanın nereye teslim edileceği ve firmada kaynağında muayene yapılacağı.
-  { anahtar: 'teslim', baslik: 'Teslim yeri', csv: (x) => [x.teslimYeri, x.kaynaktaMuayene === true ? 'kaynağında muayene yapılacak' : null].filter(Boolean).join(' · '),
+  { anahtar: 'teslim', baslik: 'Teslim yeri', sirala: true, csv: (x) => [x.teslimYeri, x.kaynaktaMuayene === true ? 'kaynağında muayene yapılacak' : null].filter(Boolean).join(' · '),
     hucre: (x) => ikili(x.teslimYeri ?? '—', x.kaynaktaMuayene === true ? 'kaynağında muayene yapılacak' : null) },
 ];
 
@@ -67,6 +67,7 @@ const SIRA_DEGERI: Record<string, (x: DisOperasyon) => string | number> = {
   emir: (x) => x.emirNo, firma: (x) => kucuk(x.firmaAdi),
   giden: (x) => x.gonderilen ?? -1, donen: (x) => (x.gonderilen ? x.donen ?? 0 : -1),
   gidis: (x) => x.gerceklesenGidis ?? '9999', termin: (x) => x.termin ?? '9999', gecikme: (x) => x.gecikmeSonDonus ?? -1,
+  durum: durumMetni, siparis: (x) => x.siparis?.no ?? '', teslim: (x) => kucuk(x.teslimYeri ?? null),
 };
 // Varsayılan sıra (2424): geciken önde (çok geciken önce), sonra termini yakın olan; terminsiz sonda.
 function varsayilanSira(a: DisOperasyon, b: DisOperasyon): number {

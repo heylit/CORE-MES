@@ -128,7 +128,7 @@ function Dosya({ veri, sekme, sekmeYaz, revSec }: DosyaOzellikleri) {
       ]} />
       {sekme === 'ozet' && <Ozet veri={veri} />}
       {sekme === 'operasyonlar' && (
-        <Tablo etiket="Operasyonlar" sutunlar={SUTUNLAR} satirlar={veri.operasyonlar} satirAnahtari={(o) => o.opNo}
+        <Tablo etiket="Operasyonlar" sabitSira sutunlar={SUTUNLAR} satirlar={veri.operasyonlar} satirAnahtari={(o) => o.opNo}
           bosMesaj="Yürürlükte rota yok." />
       )}
       {sekme === 'akis' && <AkisSekmesi veri={veri} />}
