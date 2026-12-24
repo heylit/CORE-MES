@@ -64,11 +64,11 @@ describe('Belge e-postası sekmesi (4425)', () => {
 
   it('özellik kapalıyken nedeni hesaplar kartında yazılır', async () => {
     sunucuKur({
-      'GET /bildirimler/eposta/hesaplar': () => json(200, { ...HESAPLAR, ozellik: { acik: false, neden: 'Hesap şifreleme anahtarı sunucunun ortam ayarında yok (TMIV2_POSTA_HESAP_ANAHTARI).' } }),
+      'GET /bildirimler/eposta/hesaplar': () => json(200, { ...HESAPLAR, ozellik: { acik: false, neden: 'Posta hesabı şifreleme anahtarı sunucuda tanımlı değil; bilgi işlem tanımlar.' } }),
       'GET /bildirimler/eposta/belge-sablonlari': () => json(200, SABLONLAR),
     });
     belgeAc();
-    expect(await screen.findByText(/TMIV2_POSTA_HESAP_ANAHTARI/)).toBeTruthy();
+    expect(await screen.findByText(/şifreleme anahtarı sunucuda tanımlı değil/)).toBeTruthy();
   });
 
   it('yönetici kişi adına parola girer: pencere yönetici ucuna gönderir, parola ekranda kalmaz; adresi olmayan satırda eylem yok', async () => {

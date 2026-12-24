@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import type { Ayar } from '#paylasilan/sozlesme/ayarlar.ts';
 import { satirHatalari, satirlariCoz, satirlariYaz, AZAMI_LSV2_MAKINESI, type Lsv2Alani, type Lsv2Satiri } from '#paylasilan/lsv2-makineleri.ts';
 import { Dugme, Girdi } from '../../ortak/arayuz/index.ts';
+import { useKaydedilmemis } from './kaydedilmemis.tsx';
 
 type MetinAyari = Extract<Ayar, { tur: 'metin' }>;
 
@@ -26,6 +27,7 @@ export function Lsv2MakineListesi({ ayar, mesgul, degistir }: { ayar: MetinAyari
   const form = useRef<HTMLFormElement>(null);
   const kayitliMetin = ayar.deger ?? '';
   const kaydedilmedi = satirlariYaz(temiz) !== kayitliMetin;
+  useKaydedilmemis(ayar.baslik, kaydedilmedi);
   const ilkHatayaGit = () => form.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
   const gonder = (olay: FormEvent) => {
     olay.preventDefault();

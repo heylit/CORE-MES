@@ -282,20 +282,20 @@ describe('Sistem Ayarları', () => {
         liste: () => json(200, { ayarlar: [{ ...KDV, deger: 20 }] } satisfies AyarlarCevabi),
         yazma: (_yol, govde) => (govde.deger === null
           ? json(200, { ...KDV, deger: null } satisfies Ayar)
-          : json(400, { kod: 'DOGRULAMA', mesaj: 'En çok 100 olabilir.', alan: 'deger' } satisfies HataGovdesi)),
+          : json(400, { kod: 'DOGRULAMA', mesaj: 'Deneme reddi.', alan: 'deger' } satisfies HataGovdesi)),
       });
       ac(undefined, undefined, 'Bağlantılar');
       expect((await kutu() as HTMLInputElement).value).toBe('20');
       fireEvent.change(await kutu(), { target: { value: 'yirmi' } });
       expect(screen.getByText('Sayı girin ya da boş bırakın.')).toBeTruthy();
       expect((kaydet() as HTMLButtonElement).disabled).toBe(true);
-      fireEvent.change(await kutu(), { target: { value: '150' } });
+      fireEvent.change(await kutu(), { target: { value: '50' } });
       fireEvent.click(kaydet());
-      expect((await screen.findByRole('alert')).textContent).toContain('En çok 100 olabilir.');
+      expect((await screen.findAllByRole('alert')).some((u) => u.textContent?.includes('Deneme reddi.'))).toBe(true);
       fireEvent.change(await kutu(), { target: { value: ' ' } });
       fireEvent.click(kaydet());
       await screen.findByText('Ayar kaydedildi.');
-      expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ deger: 150, beklenen: 20 }, { deger: null, beklenen: 20 }]);
+      expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ deger: 50, beklenen: 20 }, { deger: null, beklenen: 20 }]);
     });
 
     it('kayıtlı değeri okunamayan sayı ayarı işaretli gelir; boş kutu da kaydedilebilir ve işaret kalkar', async () => {

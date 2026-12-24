@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { kirliAdlar } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import '../../../ortak/arayuz/index.ts';
 import type { PurchaseRequest, Quote, Supplier } from '../merkez/tipler.ts';
@@ -614,10 +615,13 @@ describe('TeklifToplama teklif girişi (4442)', () => {
     fireEvent.click(within(cubuk()).getByRole('button', { name: 'Vazgeç' }));
     expect(screen.queryByRole('region', { name: 'Teklif girişi' })).toBeNull();
     ac();
+    expect(kirliAdlar()).toEqual([]);
     yazKutu('ORN-K1: ORN Bir birim fiyat', '10');
+    expect(kirliAdlar()).toEqual(['Teklif fiyatları']);
     fireEvent.click(within(cubuk()).getByRole('button', { name: 'Vazgeç' }));
     expect(within(cubuk()).getByText('Kaydedilmemiş fiyatlar var. Kapatmak için tekrar basın.')).toBeTruthy();
     fireEvent.click(within(cubuk()).getByRole('button', { name: 'Kaydetmeden kapat' }));
+    expect(kirliAdlar()).toEqual([]);
     expect(screen.queryByRole('region', { name: 'Teklif girişi' })).toBeNull();
     expect(yaz).not.toHaveBeenCalled();
     expect(S.requests.t1!.quotes).toHaveLength(0);

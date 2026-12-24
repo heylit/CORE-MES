@@ -153,7 +153,7 @@ function indir(ad: string, veri: string, tur: string): void {
 
 // besliCubuk (3759 a, 4478): dokunmatik terminalde araç çubuğu yalnız bu araçlardır (Ölçümler, Yakınlaştır, Uzaklaştır, Sığdır, Odak modu;
 // düzenlenebilir resimde Balon ekle), her biri yazılı; seyrek araç menüsü ve Dokümanlar terminalde gösterilmez.
-function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikResimKontrolu; besliCubuk?: boolean }) {
+function TeknikResimGovdesi({ kontrol, besliCubuk = false, ucBoyutElle = false }: { kontrol: TeknikResimKontrolu; besliCubuk?: boolean; ucBoyutElle?: boolean }) {
   const { onbellek, aletler, ayarlar: cihaz, ses: bip } = useCizimOrtami();
   const depo = useMemo(() => ({ Cache: onbellek }), [onbellek]);
   const { bildir: bildirim } = useBildirim();
@@ -552,7 +552,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
     const f = ctl.dosyalar.find((x) => x.name === ctl.anaResim) || ctl.dosyalar[0];
     if (f && ctl.modeldenResimYok && modelAdiMi(f.name)) {
       const pdf = ctl.dosyalar.find((x) => !modelAdiMi(x.name));
-      if (pdf) void openBytes(pdf.bytes, pdf.name, 'pkg'); else { setDoc({ ...BOS_BELGE, key: 'empty:' + ctl.anahtar }); void open3d(f); }
+      if (pdf) void openBytes(pdf.bytes, pdf.name, 'pkg'); else { setDoc({ ...BOS_BELGE, key: 'empty:' + ctl.anahtar }); if (!ucBoyutElle) void open3d(f); }
     } else if (f) void openBytes(f.bytes, f.name, 'pkg'); else setDoc({ ...BOS_BELGE, key: 'empty:' + ctl.anahtar });
   }, [ctl.anahtar]); // anahtar değişince açılır (eskisi gibi)
   // Çizim stüdyosu: dosya dışarıdan açılır, ayar değişince yeniden işlenir.
@@ -948,6 +948,10 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
           </div>
         </div>
       )}
+      {/* Model kendiliğinden yüklenmeyen yerde (terminal paneli) yalnız modeli olan iş boş ızgara göstermez. */}
+      {ucBoyutElle && resimYok && !mode3d && !busy && pkgModel ? (
+        <div className="tc-ay5-model-ac"><p>Bu işin teknik resmi yok, 3B modeli var.</p><Dugme tur="birincil" simge="cube" onClick={() => { void open3d(); }}>3B modeli aç</Dugme></div>
+      ) : null}
       <div className="tc-ay5-ust">
         <div className="tc-ay5-baslik">
           <b>

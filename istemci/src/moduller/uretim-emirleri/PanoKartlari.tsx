@@ -21,4 +21,4 @@ function ozetKarti(alan: Exclude<keyof OzetCevabi, 'asamalar'>, baslik: string, 
 export const Planlanacak = ozetKarti('planlanacak', 'Planlanacak emirler', 'flag', 'Taslak, plana alınmayı bekliyor', '/uretim-emirleri');
 export const AcikEmirler = ozetKarti('acik', 'Açık emirler', 'list', 'Serbest ve üretimde', '/uretim-emirleri');
 export const Kuyrugum = ozetKarti('kuyrugum', 'Kuyruğumdaki işler', 'layers', 'Size atanmış, bitmemiş iş emirleri');
-export const BugunUrettigim = ozetKarti('bugunSaglam', 'Bugün ürettiğim', 'check', 'Bugün saydığınız sağlam parça');
+export const BugunUrettigim = ozetKarti('bugunSaglam', 'Bugün ürettiğim', 'check', 'Saydığınız sağlam parça, bütün operasyonlarda');
