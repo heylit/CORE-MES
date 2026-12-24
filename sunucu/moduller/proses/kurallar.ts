@@ -837,6 +837,9 @@ export type KesmeAraligi = {
   malzemeGrubu: KesmeMalzemeGrubu; takimSinifi: KesmeTakimSinifi; takimMalzemesi: string; isleme: string; capAlt: number | null; capUst: number | null;
 };
 export function cakisanKesmeSatiri<S extends KesmeAraligi & { id: number; aktif: boolean }>(g: KesmeAraligi, kendiId: number | null, satirlar: readonly S[]): S | null {
+  // Denetimden önce açılmış kesişen satırda hız düzeltilebilsin: aktif satırın kapsamı ve aralığı değişmiyorsa yeni kesişme doğmaz.
+  const kendi = satirlar.find((s) => s.id === kendiId);
+  if (kendi?.aktif === true && (['malzemeGrubu', 'takimSinifi', 'takimMalzemesi', 'isleme', 'capAlt', 'capUst'] as const).every((a) => kendi[a] === g[a])) return null;
   return satirlar.find((s) => s.aktif && s.id !== kendiId && s.malzemeGrubu === g.malzemeGrubu && s.takimSinifi === g.takimSinifi
     && s.takimMalzemesi === g.takimMalzemesi && s.isleme === g.isleme
     && (g.capAlt === null || g.capUst === null || s.capAlt === null || s.capUst === null || (g.capAlt <= s.capUst && s.capAlt <= g.capUst))) ?? null;

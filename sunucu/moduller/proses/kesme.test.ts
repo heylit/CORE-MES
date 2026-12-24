@@ -166,6 +166,19 @@ describe('proses: kesme değerleri (4409; gerçek PostgreSQL)', () => {
     assert.equal((await yaz('proses', `/${String(ilk.id)}/kaydet`, { ...matkap(), surum: 2, aktif: true })).durum, 200);
   });
 
+  test('4967: denetimden önce kesişmiş satırda hız düzeltilir; aralığa dokunan ya da yeniden açan kayıt reddedilir', async () => {
+    await temizle();
+    const ilk = await ekle(matkap());
+    const eski = await ekle(matkap({ capAlt: 20, capUst: 22 }));
+    await ortam!.sahip.sorgu('UPDATE proses_kesme_degeri SET cap_alt = 10, cap_ust = 12 WHERE id = $1', [eski.id]);
+    const kaydet = (surum: number, ek: Record<string, unknown>) => yaz('proses', `/${String(eski.id)}/kaydet`, { ...matkap({ capAlt: 10, capUst: 12 }), aktif: true, surum, ...ek });
+    assert.equal((await kaydet(1, { vc: 95 })).durum, 200);
+    assert.equal((await kaydet(2, { capUst: 13 })).durum, 400);
+    assert.equal((await kaydet(2, { aktif: false })).durum, 200);
+    assert.equal((await kaydet(3, {})).durum, 400);
+    assert.deepEqual((await degerler()).filter((x) => x.id !== ilk.id).map((x) => [x.capAlt, x.capUst, x.vc]), [[10, 12, matkap().vc]]);
+  });
+
   test('4967: aynı anda gelen kesişen iki farklı aralıktan yalnız biri yazılır', async () => {
     await temizle();
     const iki = await Promise.all([yaz('proses', '/ekle', matkap()), yaz('proses', '/ekle', matkap({ capAlt: 8, capUst: 12 }))]);
