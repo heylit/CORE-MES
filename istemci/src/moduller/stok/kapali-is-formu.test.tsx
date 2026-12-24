@@ -63,6 +63,12 @@ describe('5000 bitmiş işin eksiğini kapatan parça', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ uretimEmriId: 60, miktar: '1.000', hedef: { istasyonId: 2 }, partiId: 8 }));
   });
 
+  it('5007: üretim lotunun etiketindeki iş no ikinci kez yazılmaz; lot başka işinse ikisi de yazar', async () => {
+    await ac([satir({ partiEtiketi: 'LT-1 · Emir UE-000070' }), satir({ partiId: 9, partiEtiketi: 'LT-2 · Emir UE-000070-1' })]);
+    const m = secimMetinleri('Malzeme');
+    expect(m.map((x) => x.split('UE-000070').length - 1)).toEqual([1, 2]);
+  });
+
   it('K9: satır seçilince işi, sonraki adımı ve yeri hazır gelir; başka iş seçiliyken de değişir; işin adıyla gönderilir', async () => {
     const { istekler } = await ac();
     await sec('Malzeme', '0');

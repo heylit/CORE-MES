@@ -265,4 +265,34 @@ describe('stok: kapanmış işin parçası yerinde işiyle görünür (gerçek P
     console.log('SORGU', yok, bir, alti);
     assert.ok(alti <= bir, `${String(bir)} / ${String(alti)}`);
   });
+  test('K20: "Teslim al" ile çekmede iki kişi aynı anda; biri geçer, eksiden fazlası çekilmez ve eksi bir kez kapanır', async () => {
+    for (const durum of ['bitti', 'iptal'] as const) {
+      const { a, ist, l1 } = await kapaliVeAcik({ a: 3, sayilan: 1, durum });
+      const [kaynak, once] = [await bakiye(ist.konum, l1), await eksi()];
+      const cek = (miktar: string) => istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/teslim-kutusu/sepet/cek', {
+        istasyonId: yer.freze.id, kaynakIstasyonId: ist.id, malzemeId: yer.hm, partiId: l1, statuId: statu.get(10), miktar, uretimEmriId: a.id, kaynakKimligi: randomUUID() });
+      assert.equal((await cek('2')).durum, 400);
+      const l = await Promise.all([cek('1'), cek('1')]);
+      assert.deepEqual(l.map((c) => c.durum).sort(), [200, 400], JSON.stringify(l.map((c) => c.govde)));
+      assert.deepEqual([await eksi(), await bakiye(yer.freze.konum, l1), await bakiye(ist.konum, l1)], [once + 1, 0, kaynak - 1]);
+      assert.equal((await cek('1')).durum, 400);
+      await denge();
+    }
+  });
+  test('E9: eksiyi kapatan aktarmanın iki yarısı da onayla bile geri alınmaz; kapanan parça yeniden görünmez', async () => {
+    const { a, ist, l1 } = await kapaliVeAcik({ a: 3, sayilan: 1 });
+    const once = await eksi();
+    await alindi(await gecti(yolla(a.id, 1, l1, { istasyonId: ist.id })), 1);
+    assert.deepEqual((await sepet(ist, l1)).filter((x) => x[0] === a.id), []);
+    const h = await o().vt.sorgu<{ id: string }>("SELECT id FROM stok_hareketi WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND aciklama LIKE '%eksiyi kapatt%' ORDER BY id DESC LIMIT 2", [yer.hm, a.id]);
+    assert.equal(h.length, 2);
+    const geriAl = (id: string, ek = {}) => istek('yonetici', 'POST', `/stok/hareketler/${id}/geri-al`, { aciklama: 'ORN deneme', ...ek });
+    for (const { id } of h) for (const ek of [{}, { eksiOnay: true }]) {
+      const r = await geriAl(id, ek);
+      assert.equal(r.durum, 409);
+      assert.match((r.govde as { mesaj?: string }).mesaj ?? '', /eksi kapatma yazdı, geri alınmaz/);
+    }
+    assert.deepEqual([await eksi(), (await sepet(ist, l1)).filter((x) => x[0] === a.id)], [once + 1, []]);
+    await denge();
+  });
 });
