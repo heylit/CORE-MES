@@ -91,19 +91,19 @@ describe('Kurallardan öner penceresi (4406 D5)', () => {
       ...TAM, kuralSayisi: 7, degerlendirilmeyen: 4, bakilmayanlar: [{ neden: 'yeniden-okunuyor', sayi: 2 }, { neden: 'iges', sayi: 1 }, { neden: 'duz-yuz-yok', sayi: 1 }],
     });
     const p = within(await pencere());
-    expect(await p.findByText('Model cep ve kanal için yeniden okunuyor: 2 kural bakılmadı. Eski modeller sırayla, saatte en çok 600 tane okunur; daha sonra yeniden açın.')).toBeTruthy();
-    expect(p.getByText('IGES dosyasında serbest yüzey payı bilinmez: 1 kural bakılmadı.')).toBeTruthy();
-    expect(p.getByText('Modelde düz yüz tanınmadı; cep ve kanal aranamadı: 1 kural bakılmadı.')).toBeTruthy();
+    expect(await p.findByText('Model cep ve kanal için yeniden okunuyor: 2 kurala bakılamadı. Eski modeller sırayla okunur, birkaç saat sürebilir; daha sonra yeniden açın.')).toBeTruthy();
+    expect(p.getByText('IGES dosyasında serbest yüzey payı bilinmez: 1 kurala bakılamadı.')).toBeTruthy();
+    expect(p.getByText('Modelde düz yüz tanınmadı; cep ve kanal aranamadı: 1 kurala bakılamadı.')).toBeTruthy();
     expect(p.getByText(/tabanı pahlı cep, T kanal, diş, tolerans ve yüzey pürüzlülüğü tanınmaz/)).toBeTruthy();
     cleanup();
     ac({ ...TAM, degerlendirilmeyen: 2, bakilmayanlar: [{ neden: 'okunamadi', sayi: 1 }, { neden: 'olcu', sayi: 1 }] });
     const q = within(await pencere());
-    expect(await q.findByText('Bu modelde cep ve kanal okunamadı: 1 kural bakılmadı.')).toBeTruthy();
-    expect(q.getByText('Cebin ölçüsü okunamadı: 1 kural bakılmadı.')).toBeTruthy();
+    expect(await q.findByText('Bu modelde cep ve kanal okunamadı: 1 kurala bakılamadı.')).toBeTruthy();
+    expect(q.getByText('Cebin ölçüsü okunamadı: 1 kurala bakılamadı.')).toBeTruthy();
     cleanup();
     ac(TAM);
     await within(await pencere()).findByText('Parça tipi dönel');
-    expect(screen.queryByText(/bakılmadı/)).toBeNull();
+    expect(screen.queryByText(/bakılamadı/)).toBeNull();
   });
 
   it('Risk k3: 59 operasyonlu ön rotada 3 öneriden 1 sığar; pencere sığmayanı söyler, düğme sığanı sayar', async () => {

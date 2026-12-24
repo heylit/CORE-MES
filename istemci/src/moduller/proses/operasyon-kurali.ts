@@ -42,7 +42,7 @@ const BAKILMAMA_ILETISI: Readonly<Record<Exclude<BakilmamaNedeni, 'sekil'>, stri
 };
 export const bakilmayanMetni = (b: OperasyonOnerileriCevabi['bakilmayanlar'][number]): string | null =>
   (b.neden === 'sekil' ? null
-    : `${BAKILMAMA_ILETISI[b.neden]}: ${String(b.sayi)} kural bakılmadı.${b.neden === 'yeniden-okunuyor' ? ' Eski modeller sırayla, saatte en çok 600 tane okunur; daha sonra yeniden açın.' : ''}`);
+    : `${BAKILMAMA_ILETISI[b.neden]}: ${String(b.sayi)} kurala bakılamadı.${b.neden === 'yeniden-okunuyor' ? ' Eski modeller sırayla okunur, birkaç saat sürebilir; daha sonra yeniden açın.' : ''}`);
 // Eşik alanının adı, birimi ve geçerli sınırı sunucudaki kuralla aynıdır (sınırı aşan kural 400 alır; ekran önceden söyler).
 export const ESIK_ETIKETI: Partial<Record<KuralKosulu, string>> = {
   'delik-ld': 'L/D eşiği', 'cep-derinlik-orani': 'Oran eşiği', 'isleme-yonu': 'Yön sayısı', 'serbest-yuzey': 'Alan payı (%)',
