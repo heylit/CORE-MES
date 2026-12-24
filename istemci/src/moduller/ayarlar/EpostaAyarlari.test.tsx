@@ -145,7 +145,8 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
     sunucuKur();
     vi.stubGlobal('fetch', vi.fn(async () => json(200, { ...DURUM, ortam: 'tanimsiz', kip: 'dis-servis', adres: null, guvenlik: null, alanAdlari: [], gonderen: null })));
     ac();
-    expect(await screen.findByText(/TMIV2_POSTA_DIS_SUNUCUSU/)).toBeTruthy();
+    expect(await screen.findByText(/adresi sunucuda tanımlı değil; bilgi işlem tanımlar/)).toBeTruthy();
+    expect(screen.getByText(/TMIV2_POSTA_DIS_SUNUCUSU/).closest('details')?.open).toBe(false);
     expect(screen.getAllByText('Dış posta servisi').length).toBeGreaterThan(0);
     expect((screen.getByRole('button', { name: 'Kendime deneme gönder' }) as HTMLButtonElement).disabled).toBe(true);
   });

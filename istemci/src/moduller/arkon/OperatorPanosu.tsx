@@ -47,7 +47,7 @@ export function OperatorPanosu() {
       <div className="tc-op-pano-izgara">
         <SayiKarti baslik="Bugün ürettiğim" simge="check" hata={o.isError}
           metin={metin((x) => sayiYazisi(x.saglam, ' adet'))}
-          altMetin={d && d.hurda ? `Hurda ${d.hurda.toLocaleString('tr-TR')} adet` : undefined} />
+          altMetin={`Bütün operasyonlarda${d && d.hurda ? `; hurda ${d.hurda.toLocaleString('tr-TR')} adet` : ''}`} />
         <SayiKarti baslik="Bugün çalıştığım" simge="clock" hata={o.isError} metin={metin((x) => sureYazisi(x.calismaSn))} />
         <SayiKarti baslik="Bugünkü mesaim" simge="sun" hata={o.isError} metin={metin(bugunkuMesai)} />
         <SayiKarti baslik="Bu ay fazla mesai" simge="bolt" hata={o.isError}

@@ -7,6 +7,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { TeklifAyrintiCevabi, TeklifFormuCevabi, TeklifFormuIcerigi, TeklifFormuVerisiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { TeklifFormuAyari } from './TeklifFormuAyari.tsx';
 import type { FormVerisi } from './teklif-formu.ts';
 import { kagitMetinleri, teklifKagidi } from './teklif-pdf.ts';
@@ -195,7 +196,9 @@ describe('3794 teklif formu penceresinde alan paneli', () => {
     fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);
     expect(kapat).toHaveBeenCalledTimes(1);
     await duzenleAc(pencere);
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Ünvan alanını gizle' }));
+    expect(kirliAdlar()).toEqual(['Teklif formu']);
     fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);
     const onay = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' });
     expect(kapat).toHaveBeenCalledTimes(1);

@@ -11,7 +11,7 @@ import { girisGosterisiBaslat } from '../../ortak/veri/gorunum.ts';
 import { kartTusu, OKUYUCU_BASI } from '../../ortak/veri/kart-degistir.ts';
 import { useGirisKurumAdi, useGirisSesi } from '../../ortak/veri/kurum.ts';
 import { GIRIS_LOGOSU_ADRESI } from '../../ortak/veri/kurum-logosu.ts';
-import { GIRIS_YONTEMI_ANAHTARI as YONTEM_ANAHTARI, girisiYenidenDene, girisYonteminiHatirla } from '../../ortak/veri/oturum.ts';
+import { GIRIS_YONTEMI_ANAHTARI as YONTEM_ANAHTARI, girisiYenidenDene, girisYonteminiHatirla, oturumKapandiMi, oturumKapandiYaz } from '../../ortak/veri/oturum.ts';
 import { DERLEME, derlemeTarihi } from '../../ortak/veri/surum.ts';
 import { HARFLER, SVG_KUTUSU, svgYolu } from '../../ortak/arayuz/core-harfleri.ts';
 import { bekleme, eskiCihazTercihiniSil, sesCal, sesHazirMi, sesSustur } from './sahne/ses.ts';
@@ -192,6 +192,9 @@ export function Giris() {
   const [etkin, etkinYaz] = useState<PinAlani>('pin');
   const [geciciPin, geciciPinYaz] = useState('');
   const [uyusmazlik, uyusmazlikYaz] = useState(false);
+  // Boş bırakılan alanlar gönderince işaretlenir; alan yazılınca kendi uyarısı kalkar.
+  const [bosUyarisi, bosUyarisiYaz] = useState(false);
+  const [kapandi] = useState(oturumKapandiMi);
   const [tuslarAcik, tuslarAcikYaz] = useState(tuslarKayitliAcik);
   const tuslariDegistir = () => {
     tuslarSakla(!tuslarAcik);
@@ -210,6 +213,7 @@ export function Giris() {
   const oturumuYaz = (kullanici: Kullanici | null) => {
     if (kullanici !== null) girisGosterisiBaslat(GIRIS_LOGOSU_ADRESI);
     girisYonteminiHatirla(kullanici);
+    oturumKapandiYaz(false);
     istemci.setQueryData(anahtarlar.oturum, kullanici);
   };
 
@@ -226,6 +230,7 @@ export function Giris() {
       oturumuYaz(cevap.kullanici);
     },
     onError: () => {
+      bosUyarisiYaz(false);
       parolaYaz('');
       pinlerYaz((p) => ({ ...p, pin: '' }));
     },
@@ -289,6 +294,7 @@ export function Giris() {
   const yontemDegistir = (yeni: SakliKip) => {
     if (yeni === 'kart') kipiSakla(yeni);
     kipYaz(yeni);
+    bosUyarisiYaz(false);
     etkinYaz('pin');
     pinlerYaz((p) => ({ ...p, pin: '' }));
     giris.reset();
@@ -306,6 +312,12 @@ export function Giris() {
 
   const gonder = (olay: FormEvent) => {
     olay.preventDefault();
+    if ((kip === 'pin' || kip === 'parola') && (kullaniciAdi.trim() === '' || (kip === 'parola' && parola === ''))) {
+      giris.reset();
+      kartla.reset();
+      bosUyarisiYaz(true);
+      return;
+    }
     if (kip === 'parola') { giris.mutate({ kullaniciAdi, parola }); return; }
     if (kip === 'pin') { giris.mutate({ kullaniciAdi, pin: pinler.pin }); return; }
     // Kart ekranında gönderilecek alan yok: kartı arka plan dinleyicisi okur.
@@ -319,6 +331,8 @@ export function Giris() {
   const belirleHatasi = uyusmazlik
     ? 'İki PIN aynı değil.'
     : belirle.isError ? hataIletisi(belirle.error, AG_YOK) : undefined;
+  const adUyarisi = bosUyarisi && kullaniciAdi.trim() === '' ? 'Kullanıcı adınızı yazın.' : undefined;
+  const parolaUyarisi = bosUyarisi && parola === '' ? 'Parolanızı yazın.' : undefined;
   const pinKipi = kip === 'pin' || kip === 'belirle';
   const hazir = kip === 'pin'
     ? pinler.pin.length === PIN_HANE
@@ -391,6 +405,9 @@ export function Giris() {
           </p>
         </header>
 
+        {kapandi && kip !== 'belirle' && (
+          <p className="tc-giris-kapandi" role="status"><Simge ad="alert" boyut="k" /><span>Oturumunuz kapatıldı, yeniden girin.</span></p>
+        )}
         {kip !== 'belirle' && (
           <div className="tc-giris-yollar" role="group" aria-label="Giriş yolu">
             {YOLLAR.map((y) => (
@@ -425,6 +442,7 @@ export function Giris() {
             required
             value={kullaniciAdi}
             onChange={(o) => kullaniciAdiYaz(o.target.value)}
+            hata={adUyarisi}
           />
         )}
 
@@ -437,7 +455,7 @@ export function Giris() {
             required
             value={parola}
             onChange={(o) => parolaYaz(o.target.value)}
-            hata={girisHatasi ?? kartHatasi}
+            hata={parolaUyarisi ?? girisHatasi ?? kartHatasi}
           />
         )}
         {kip === 'pin' && pinGirdisi('pin', 'PIN', girisHatasi ?? kartHatasi)}

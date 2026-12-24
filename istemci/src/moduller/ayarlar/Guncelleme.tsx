@@ -13,16 +13,17 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { DERLEME, derlemeTarihi, kisaCommit } from '../../ortak/veri/surum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GuncellemeIlerlemesi } from './GuncellemeIlerlemesi.tsx';
+import { KurulumBilgisi } from './KurulumBilgisi.tsx';
 
 // Sunucunun parça boyu ve paket sınırı (`paylasilan/sozlesme/ayarlar.ts`); sözleşme zod taşıdığı için burada sayı olarak durur.
 export const PARCA_BAYT = 512 * 1024;
 const AZAMI_BAYT = 300 * 1024 * 1024;
 const AZAMI_MB = AZAMI_BAYT / 1024 / 1024;
 
-const KAPALI_METNI: Readonly<Record<Exclude<GuncellemeKanali, 'acik'>, string>> = {
-  'dizin-yok': 'Sunucuda güncelleme klasörü tanımlı değil (TMIV2_GUNCELLEME_DIZINI).',
-  'anahtar-yok': 'Sunucuda paket imza anahtarı tanımlı değil (TMIV2_GUNCELLEME_ANAHTARI).',
-  'anahtar-gecersiz': 'Sunucudaki paket imza anahtarı geçersiz (TMIV2_GUNCELLEME_ANAHTARI).',
+const KAPALI_METNI: Readonly<Record<Exclude<GuncellemeKanali, 'acik'>, { metin: string; kurulum: string }>> = {
+  'dizin-yok': { metin: 'Buradan paket yüklenemez: sunucuda güncelleme klasörü seçilmemiş. Klasörü bilgi işlem tanımlar.', kurulum: 'Klasör: TMIV2_GUNCELLEME_DIZINI.' },
+  'anahtar-yok': { metin: 'Buradan paket yüklenemez: paketin sahte olmadığını denetleyen anahtar sunucuda yok. Anahtarı bilgi işlem tanımlar.', kurulum: 'İmza anahtarı: TMIV2_GUNCELLEME_ANAHTARI.' },
+  'anahtar-gecersiz': { metin: 'Buradan paket yüklenemez: paketin sahte olmadığını denetleyen anahtar geçersiz. Anahtarı bilgi işlem düzeltir.', kurulum: 'İmza anahtarı: TMIV2_GUNCELLEME_ANAHTARI.' },
 };
 
 function parcaBase64(parca: Blob): Promise<string> {
@@ -91,7 +92,7 @@ const BEKCI_ROZETI: Readonly<Record<BekciDurumu, { ton: RozetTonu; metin: string
 };
 
 const BEKCISIZ_METNI: Readonly<Record<Exclude<BekciDurumu, 'var'>, string>> = {
-  yok: 'Sunucu bekçiyle açılmadı (ör. konsoldan "npm run baslat"). Kapanırsa kendiliğinden açılmaz; yeniden başlatma sunucu bilgisayarından yapılır. Bekçiyle açmak için kurulum belgesi: kurulum/servis.md.',
+  yok: 'Sunucu bekçiyle açılmadı. Kapanırsa kendiliğinden açılmaz; yeniden başlatma sunucu bilgisayarından yapılır. Bekçiyle açmayı bilgi işlem yapar.',
   bilinmiyor: 'Sunucunun bekçiyle açıldığı doğrulanamadı; kapanırsa açılmayabilir. Yeniden başlatma sunucu bilgisayarından yapılır.',
 };
 
@@ -182,19 +183,23 @@ function YenidenBaslatma() {
               <progress aria-label="Yeniden başlatma sürüyor" />
               <p className={gec ? 'tc-ayar-aciklama tc-ayar-simgeli' : 'tc-ayar-aciklama'}>
                 {gec
-                  ? <><Simge ad="alert" boyut="k" /> Sunucu {String(Math.floor(gecen / 60))} dakikadır cevap vermiyor. .env'deki son değişiklik açılışı bozmuş olabilir. Sunucu bilgisayarında günlük: <code>TMIV2-GUNLUK\bekci.log</code>. Ekran beklemeyi sürdürür.</>
+                  ? <><Simge ad="alert" boyut="k" /> Sunucu {String(Math.floor(gecen / 60))} dakikadır cevap vermiyor. Sunucu ayarlarındaki son değişiklik açılışı bozmuş olabilir; bilgi işleme haber verin. Ekran beklemeyi sürdürür.</>
                   : 'Bu sayfayı kapatmanız işi durdurmaz. Açılış 1 ile 3 dakika sürebilir.'}
               </p>
             </div>
           ) : (
             <>
-              {sonSure !== null && <p className="tc-ayar-aciklama tc-ayar-simgeli" role="status"><Simge ad="check" boyut="k" /> Sunucu yeniden açıldı ({sureMetni(sonSure)}); .env yeniden okundu.</p>}
+              {sonSure !== null && <p className="tc-ayar-aciklama tc-ayar-simgeli" role="status"><Simge ad="check" boyut="k" /> Sunucu yeniden açıldı ({sureMetni(sonSure)}); sunucu ayarları yeniden okundu.</p>}
               {engel !== null
                 ? <p className="tc-ayar-aciklama tc-ayar-simgeli"><Simge ad="alert" boyut="k" /> {engel}</p>
-                : veri && sonSure === null && <p className="tc-ayar-aciklama">.env değişikliğinden sonra kullanın. Sunucu kapanır, bekçi yeniden açar; açılış 1 ile 3 dakika sürebilir, o sürede kimse sistemi kullanamaz.</p>}
+                : veri && sonSure === null && <p className="tc-ayar-aciklama">Sunucu ayarları değiştikten sonra kullanın. Sunucu kapanır, bekçi yeniden açar; açılış 1 ile 3 dakika sürebilir, o sürede kimse sistemi kullanamaz.</p>}
               {veri && <p className="tc-ayar-aciklama tc-ayar-simgeli"><Simge ad="clock" boyut="k" /> Sunucu {derlemeTarihi(veri.acilis, true)} tarihinden beri açık.</p>}
             </>
           )}
+          <KurulumBilgisi>
+            Sunucu ayarları .env dosyasındadır; bağlantı kapısı TMIV2_PORT. Açılış günlüğü: <code>TMIV2-GUNLUK\bekci.log</code>. Konsoldan
+            {' '}<code>npm run baslat</code> ile açılan sunucu bekçisizdir; bekçiyle açma: <code>kurulum/servis.md</code>.
+          </KurulumBilgisi>
         </div>
         <Dugme simge="rotate" disabled={!veri || engel !== null} title={engel ?? undefined} onClick={() => { setOnay(true); }}>
           Sunucuyu yeniden başlat
@@ -207,7 +212,7 @@ function YenidenBaslatma() {
         <ul>
           <li>Sunucu süren işleri en çok 10 sn bekleyip kapanır, bekçi yeniden açar.</li>
           <li>Açılış 1 ile 3 dakika sürer; o sürede kimse sistemi kullanamaz, terminaller bağlantıyı bekler.</li>
-          <li>.env yeniden okunur. Kapı (TMIV2_PORT) ya da güncelleme klasörü değiştiyse bekçinin de sunucu bilgisayarında yeniden açılması gerekir.</li>
+          <li>Sunucu ayarları yeniden okunur. Bağlantı kapısı ya da güncelleme klasörü değiştiyse bekçinin de sunucu bilgisayarında yeniden açılması gerekir.</li>
         </ul>
       </OnayPenceresi>
     </>
@@ -439,7 +444,7 @@ export function Guncelleme() {
   // Eski sunucu alanı taşımaz.
   const gecmis = liste.data?.gecmis ?? [];
   const uygulamaEngeli = !liste.data || kanal !== 'acik' || !gosterilen ? 'Uygulanacak paket yok.'
-    : !liste.data.guncelleyici ? 'Sunucu güncelleyiciyle açılmadı; paket uygulanamaz ("npm run baslat").'
+    : !liste.data.guncelleyici ? 'Sunucu güncelleyiciyle açılmadı; paket uygulanamaz. Bilgi işlem sunucuyu güncelleyiciyle açar.'
       : kuruluyor !== null ? `${kisaCommit(kuruluyor) ?? ''} şu an kuruluyor.`
       : bekleyen !== null ? `${kisaCommit(bekleyen.commit) ?? ''} için kurulum istendi; ilerleme aşağıda.`
       : liste.data.yedek.dizin === null ? 'Yedek klasörü seçilmedi; yedeksiz güncelleme yapılmaz. Sistem Ayarları > Yedekler bölümünden klasör seçin.'
@@ -461,8 +466,9 @@ export function Guncelleme() {
               <p className="tc-ayar-aciklama">
                 {kanal === 'acik'
                   ? `İmzalı .tmip paketini seçin; en çok ${String(AZAMI_MB)} MB. Paket saklanır; uygulamak için aşağıdan seçin.`
-                  : KAPALI_METNI[kanal]}
+                  : KAPALI_METNI[kanal].metin}
               </p>
+              {kanal !== 'acik' && <KurulumBilgisi>{KAPALI_METNI[kanal].kurulum}</KurulumBilgisi>}
               {ilerleme && <YuklemeIlerlemesi {...ilerleme} />}
             </div>
             <div className="tc-ayar-sayi">

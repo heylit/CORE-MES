@@ -9,6 +9,7 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { gorulenDeger } from './gorulen.ts';
+import { useKaydedilmemis } from './kaydedilmemis.tsx';
 import './numara-kurallari.css';
 
 type NumaraAyari = Extract<Ayar, { tur: 'numara' }>;
@@ -75,6 +76,7 @@ function NumaraSatiri({ ayar, sayac, yil, ay, mesgul, degistir }: {
   const onizleme = numaraOnizlemesi(temiz, ayar.alanlar, new Date(yil, ay - 1, 1));
   const degisti = 'ornek' in onizleme && (temiz !== ayar.deger || ayar.gecersiz === true);
   const duzenleniyor = temiz !== (ayar.deger ?? '');
+  useKaydedilmemis(ayar.baslik, duzenleniyor);
   const kullanilabilir = ['{YYYY}', '{YY}', '{AA}', '{SAYAC:n}', ...ayar.alanlar.map((a) => `{${a}}`)].join(' ');
   const firmali = ayar.deger?.includes('{FIRMA}') === true && (sayac?.sayaclar.length ?? 0) > 0;
   const tekSayac = firmali ? null : (sayac?.sayaclar[0]?.sonSira ?? null);

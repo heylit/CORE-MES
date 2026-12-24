@@ -149,15 +149,17 @@ describe('Sistem Ayarları, yedekler', () => {
     sunucuKur({ ...ACIK, durum: 'dizin-yok', dizin: null, kaynak: null, yedekler: [] });
     ac(YONETICI);
     fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
-    expect(await screen.findByText(/TMIV2_YEDEK_DIZINI/)).toBeTruthy();
+    expect(await screen.findByText(/yedek klasörü seçilmedi/)).toBeTruthy();
+    expect(screen.getByText(/TMIV2_YEDEK_DIZINI/).closest('details')?.open).toBe(false);
     expect((screen.getByRole('button', { name: /Şimdi yedek al/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Yedek yok.')).toBeTruthy();
     cleanup();
-    // Anahtarsız sunucu yedek almaz (145 a): neden ve anahtar değişkeni yazılır.
+    // Anahtarsız sunucu yedek almaz (145 a): neden yazılır, değişken adı Kurulum bilgisindedir.
     sunucuKur({ ...ACIK, durum: 'anahtar-yok' });
     ac(YONETICI);
     fireEvent.click(await screen.findByRole('tab', { name: 'Yedekler' }));
-    expect(await screen.findByText(/TMIV2_YEDEK_ANAHTARI/)).toBeTruthy();
+    expect(await screen.findByText(/şifreleme anahtarı yok ya da geçersiz/)).toBeTruthy();
+    expect(screen.getByText(/TMIV2_YEDEK_ANAHTARI/).closest('details')?.open).toBe(false);
     expect((screen.getByRole('button', { name: /Şimdi yedek al/ }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     sunucuKur({

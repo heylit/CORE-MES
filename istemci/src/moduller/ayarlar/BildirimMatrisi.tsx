@@ -15,6 +15,7 @@ import type { KademeAyarSatiri, KademeAyarlariCevabi } from '#paylasilan/sozlesm
 import {
   AcKapa, AramaliSecim, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -678,6 +679,7 @@ function OlayPaneli({ satir, roller, kisiler, epostaRolleri, epostaKisileri, sab
     bildir('hata', neden);
   };
   // Kaydedilmemiş seçim sessizce kaybolmasın: çarpı, Esc ve pencere dışı önce sorar; Vazgeç açık seçimdir, sormaz.
+  useAyrilmaUyarisi(satir.baslik, degisti);
   const kapatIstegi = () => { if (degisti) setKapatSor(true); else kapat(); };
 
   // 3594 (Arayüz Y1): seçim varsayılanın yerine geçer; kaydetmeden kimin alacağı yazılır.

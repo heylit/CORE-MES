@@ -110,7 +110,7 @@ describe('belge e-postası uçları (4425; gerçek PostgreSQL)', () => {
     try {
       const h = postaHesabimCevabi.parse(await tamam('satinalma', 'GET', '/bildirimler/posta-hesabim'));
       assert.equal(h.ozellik.acik, false);
-      assert.match(h.ozellik.neden ?? '', /TMIV2_POSTA_HESAP_ANAHTARI/);
+      assert.equal(h.ozellik.neden, 'Posta hesabı şifreleme anahtarı sunucuda tanımlı değil; bilgi işlem tanımlar.');
     } finally {
       process.env['TMIV2_POSTA_HESAP_ANAHTARI'] = ANAHTAR;
       await ayar('bildirim.belge-epostasi', false);

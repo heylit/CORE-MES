@@ -37,8 +37,8 @@ function Olcu() {
   return null;
 }
 
-// Kapı ucunun yetkisiyle görünür (kartlarla aynı).
+// Kapı ucunun yetkisiyle görünür (kartlarla aynı). Sıra sondadır: birçok kaynağı gören kişide önce üretim gelir, kapı sayıları en sonda.
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'nizamiye-is', tur: 'is', baslik: 'Kapı', simge: 'user', sira: 100, islem: 'nizamiye.oku', yolunda: 'Beklenen ziyaretçi yok', kaynak: Kapi },
-  { anahtar: 'nizamiye-olcu', tur: 'gidisat', baslik: 'Kapı', simge: 'user', sira: 100, islem: 'nizamiye.oku', kaynak: Olcu },
+  { anahtar: 'nizamiye-is', tur: 'is', baslik: 'Kapı', simge: 'user', sira: 900, islem: 'nizamiye.oku', yolunda: 'Beklenen ziyaretçi yok', kaynak: Kapi },
+  { anahtar: 'nizamiye-olcu', tur: 'gidisat', baslik: 'Kapı', simge: 'user', sira: 900, islem: 'nizamiye.oku', kaynak: Olcu },
 ];

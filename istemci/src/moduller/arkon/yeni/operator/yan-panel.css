@@ -1,0 +1,74 @@
+/* 4870 (3a): genişte sağda açık duran panel. İşim daralır, örtülmez; rıhtım iki sütunun altında durur, panel açılıp kapanınca tuşları oynamaz. */
+.tc-ay1.tc-ay1-genis[data-yan] {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(calc(var(--dokunma) * 8), 38%, calc(var(--dokunma) * 13)); grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.tc-ay1-genis[data-yan] > .tc-ik { grid-area: 1 / 1; }
+.tc-ay1-genis[data-yan] > .tc-ay1-f { grid-area: 2 / 1; min-inline-size: 0; }
+.tc-ay1-genis[data-yan] > .tc-ay1-yan { grid-area: 1 / 2 / span 2; }
+.tc-ay1-genis[data-yan] > .tc-ay1-ritim { grid-area: 3 / 1 / auto / -1; }
+/* Kısa düğme yalnız yazısı kadar yer alır; ötekiler iki satıra inip rıhtımı yükseltmez. */
+.tc-ay1-genis > .tc-ay1-ritim > button.tc-ay1-yan-ac { flex: 0 0 auto; }
+.tc-ay1-yan { display: flex; flex-direction: column; gap: var(--b-2); min-inline-size: 0; min-block-size: 0; padding: var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel-solid); }
+.tc-ay1-yan-bas { display: flex; align-items: flex-start; gap: var(--b-2); flex: none; }
+.tc-ay1-yan-bas > div { flex: 1 1 0; min-inline-size: 0; }
+.tc-ay1-yan-bas h2 { margin: 0; font-size: var(--yazi-l); }
+.tc-ay1-yan-bas p { margin: 0; padding: 0; }
+.tc-ay1-yan-govde { flex: 1 1 0; min-block-size: 0; display: flex; flex-direction: column; gap: var(--b-2); overflow: auto; scrollbar-width: thin; }
+.tc-ay1-yan-govde > .tc-ay1-resim { flex: 1 1 0; min-block-size: 0; }
+.tc-ay1-genis > .tc-ay1-ritim button[aria-pressed="true"] { border-color: var(--hazard); background: color-mix(in srgb, var(--hazard) 12%, var(--panel-solid)); }
+/* Panel açıkken kart iki satırdır: parça ve durum üstte, emir ve operasyon altta. */
+.tc-ay1-genis[data-yan] > .tc-ik:not([data-bos]) > .tc-ik-bas { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "parca durum" "alan alan"; row-gap: var(--b-2); align-items: start; }
+/* Dar sütun: bekleyen malzeme özet satırında kalır, görevin yazısı solda en çok iki satır, düğmesi sağdadır. Geniş ve yüksek ekranda
+   (1920x1080) tablo ve numune şeridi panel açıkken de görünür. */
+@media (max-width: 1799px), (max-height: 899px) {
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol .tc-ay1-bekleyen-tablo { display: none; }
+  .tc-ay1-genis[data-yan] .tc-ay1-simdi > .tc-ay1-gorev > .tc-ay1-gorev-simge { display: none; }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol > .tc-ay1-simdi > .tc-ay1-gorev { grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: var(--b-2); }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol > .tc-ay1-simdi > .tc-ay1-gorev > .tc-ay1-gorev-metin > b {
+    grid-area: 1 / 1; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; font-size: var(--yazi-s); line-height: 1.2;
+  }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol > .tc-ay1-simdi > .tc-ay1-gorev > .tc-ay1-gorev-metin > small { grid-area: 2 / 1; margin: 0; }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol > .tc-ay1-simdi > .tc-ay1-gorev > .tc-ay1-gorev-metin > .tc-ay1-numune-serit { display: none; }
+  /* İkinci düğme (öteki düğme, ertele, "+N görev daha") varken yazıya yer kalmaz: yazı üstte tam en, düğmeler altında. */
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol > .tc-ay1-simdi > .tc-ay1-gorev:has(> button ~ button) { row-gap: var(--b-1); }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol > .tc-ay1-simdi > .tc-ay1-gorev:has(> button ~ button) > .tc-ay1-gorev-metin > b { grid-area: 1 / 1 / 2 / -1; }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol > .tc-ay1-simdi > .tc-ay1-gorev:has(> button ~ button) > .tc-ay1-gorev-metin > small { display: none; }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol > .tc-ay1-simdi > .tc-ay1-gorev:has(> button ~ button) > button { grid-row: 2; }
+}
+/* En dar panelli boyda görevin adı üç satıra kadar tam okunur, alt yazısı yer bırakır. */
+@media (max-width: 1279px) {
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol > .tc-ay1-simdi > .tc-ay1-gorev > .tc-ay1-gorev-metin > b { -webkit-line-clamp: 3; line-clamp: 3; }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sol > .tc-ay1-simdi > .tc-ay1-gorev > .tc-ay1-gorev-metin > small { display: none; }
+}
+/* Hedefin olmama nedeni "İyi parça" yazısının üstüne binmez, iki satıra iner. */
+.tc-ay1-genis[data-yan] .tc-ay1-f-sol .tc-sp > .tc-ay1-vardiya-hedefi { max-inline-size: calc(100% - var(--yazi-xs) * 7.5); align-items: flex-start; }
+.tc-ay1-genis[data-yan] .tc-ay1-f-sol .tc-sp > .tc-ay1-vardiya-hedefi > span { white-space: normal; text-wrap: balance; }
+/* Dar sütunda tezgâh şeridi tek satır kalır; alarm varken durum yalnız simgedir. */
+.tc-ay1-genis[data-yan] .tc-tezgah-seridi .tc-tz-satir { flex-wrap: nowrap; }
+.tc-ay1-genis[data-yan] .tc-tezgah-seridi .tc-tz-satir:has(> .tc-tz-metin[data-ton="stop"]) > .tc-tz-durum > span { display: none; }
+/* Panelle kart uzayınca tuşlar alçalır: orta boy pencerede simge yazının yanındadır, yazı kesilmez. */
+@media (max-height: 900px) {
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sag > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus { flex-direction: row; gap: var(--b-2); }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sag > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus[data-tur="iyi"] { font-size: var(--yazi-2xl); }
+}
+.tc-ay1-genis[data-yan] .tc-ay1-f-sag .tc-ay1-tuslar[data-grup] > .tc-ay1-tus { white-space: normal; line-height: 1.1; }
+/* Panelde yer resmindir: araçlar yalnız simgedir, adı düğmenin etiketinde durur. */
+.tc-ay1-genis .tc-ay1-yan .tc-ay1-resim .tc-ay5-araclar.tc-ay5-besli { grid-auto-columns: var(--dokunma); }
+.tc-ay1-yan .tc-ay1-resim .tc-ay5-besli > .tc-ay5-yazili > span { display: none; }
+/* Rotada adımın adı satırın kalanını alır, durumu altına iner. */
+.tc-ay1-yan .tc-ay1-adim-durumu li { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "op ad" ". durum" "yuzde yuzde" "malzeme malzeme"; gap: var(--b-1) var(--b-2); padding-block: var(--b-2); }
+.tc-ay1-yan .tc-ay1-adim-op { grid-area: op; }
+.tc-ay1-yan .tc-ay1-adim-ad { grid-area: ad; font-weight: 700; overflow-wrap: normal; }
+.tc-ay1-yan .tc-ay1-adim-durumu .tc-ay1-hz-cip { grid-area: durum; justify-self: start; }
+.tc-ay1-yan .tc-ay1-adim-durumu .tc-ay1-bekleme-bitisi { grid-column: 2; }
+.tc-ay1-yan .tc-ay1-adim-yuzde { grid-area: yuzde; }
+.tc-ay1-yan .tc-ay1-adim-malzeme { grid-area: malzeme; }
+/* Bildirim: üç sütun dar panele sığmaz, sözcükler bölünürdü. Tür ve eylem üstte, metin altında tam en. */
+.tc-ay1-yan .tc-ay1-bs :is(table, tbody) { display: block; inline-size: 100%; }
+.tc-ay1-yan .tc-ay1-bs thead { display: none; }
+.tc-ay1-yan .tc-ay1-bs tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--b-1) var(--b-2); padding: var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge2); }
+.tc-ay1-yan .tc-ay1-bs tbody td { padding: 0; border: 0; }
+.tc-ay1-yan .tc-ay1-bs tbody td:nth-child(2) { grid-area: 2 / 1 / auto / -1; }
+/* Duruş sorusunda onaylanan neden okunur: durum simgesi yer bırakır, neden iki satıra iner. */
+.tc-ay1-genis[data-yan] .tc-tezgah-seridi .tc-tz-satir:has(> .tc-tz-metin:is([data-ton="hold"], [data-ton="run"])):has(> .tc-tz-eylem) > .tc-tz-durum { display: none; }
+.tc-ay1-genis[data-yan] .tc-tezgah-seridi .tc-tz-metin:is([data-ton="hold"], [data-ton="run"]) > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; font-size: var(--yazi-s); line-height: 1.15; }

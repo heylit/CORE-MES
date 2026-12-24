@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, panelKapali, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // Rota şeridi elle kayar: çok adımlı rotada kartlar sabit genişlikte, yazı kesilmez, bu adım ortada açılır; sayfa yatay taşmaz.
@@ -78,6 +78,7 @@ test.describe('rota şeridi elle kayar', () => {
   test.use({ hesap: 'ornek.operator1' });
   test('9 adımda: genişte iş kartında Rota 4/9 işareti; darda adım sırası kartta; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
+    await panelKapali(page);
     await ac('/uretim-terminali');
     await expect(page.locator('.tc-ik')).toContainText(/Rota 4\/9|adım 6\/9/, { timeout: 15_000 });
     // 4637 F: geniş düzende rota iş kartındaki işarettir.

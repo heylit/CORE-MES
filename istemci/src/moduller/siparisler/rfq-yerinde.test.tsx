@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { RfqAyrintisi, RfqBelgeleriCevabi, RfqToplantilariCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
+import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { baslikDurumOnerisi, goNoGoOnerileri } from './rfq-gorunum.ts';
 import { YAZAR, DEGERLENDIRICI, KARARCI, RFQ, BASLIKLAR_UYGUN, DEGERLENDIRME, KARAR_BEKLEYEN, SABLONLAR, json, sunucuKur, ac, yazmalar, soru } from './test-ortak.tsx';
 
@@ -137,7 +138,9 @@ describe('4001 yerinde düzenleme', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(within(kart).getByRole('button', { name: 'Formu doldur' }));
     alan = await screen.findByRole('form', { name: 'RFQ gereksinimleri' });
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.change(within(alan).getByLabelText(/^Teslim şekli/), { target: { value: 'DAP' } });
+    expect(kirliAdlar()).toEqual(['RFQ gereksinimleri']);
     fireEvent.click(within(alan).getByRole('button', { name: 'Vazgeç' }));
     const soru = await screen.findByRole('dialog');
     expect(within(soru).getByText(/kaydedilmedi/)).toBeTruthy();

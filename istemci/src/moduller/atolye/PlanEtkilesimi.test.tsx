@@ -6,6 +6,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { Kroki, KrokiAyariCevabi, YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { YerlesimDuzenleyici } from './YerlesimDuzenleyici.tsx';
 
@@ -126,9 +127,11 @@ describe('plan düzenleyici etkileşimi (2122)', () => {
     fireEvent.pointerUp(window, { pointerId: 1 });
     plan.focus();
     expect(document.activeElement).toBe(plan);
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.keyDown(plan, { key: 'Delete' });
     expect(within(plan).queryByText('CNC-02')).toBeNull();
     expect((within(duzen).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(kirliAdlar()).toEqual(['Salon yerleşimi']);
     fireEvent.keyDown(plan, { key: 'z', ctrlKey: true });
     expect(within(plan).getByText('CNC-02')).toBeTruthy();
   });
