@@ -164,6 +164,11 @@ describe('4814 ortak tablo kendiliğinden sıralanır', () => {
         expect(kap().getAttribute('data-kip')).toBe(kip === 'uyarlanir' ? 'kart' : null);
         expect(kap().hasAttribute('data-dar-siralama'), `${kip}: hiç sığmaz`).toBe(false);
         cleanup();
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 1023px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+        ciz({ kip });
+        expect(kap().hasAttribute('data-dar-siralama'), `${kip}: hiç sığmaz, 1024 altı`).toBe(kip === 'kaydir');
+        cleanup();
+        vi.stubGlobal('matchMedia', undefined);
       }
     } finally { vi.restoreAllMocks(); vi.unstubAllGlobals(); }
   });

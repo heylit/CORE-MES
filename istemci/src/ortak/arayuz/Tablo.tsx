@@ -573,14 +573,15 @@ function BosHucre() {
 const bosDeger = (d: ReactNode) => d === null || d === undefined || d === '';
 
 // Tablo yalnız sıralama simgelerinin eni yüzünden sığmıyorsa simgeler başlığın iç boşluğuna taşınır (dar-siralama.css): sıralama
-// eklenince tablo karta düşmesin ya da yana kaymaya başlamasın. Yine sığmıyorsa simgeler yerinde kalır.
-function siralamaylaSigar(kap: HTMLElement): boolean {
+// eklenince tablo karta düşmesin ya da yana kaymaya başlamasın. Yine sığmıyorsa simgeler yerinde kalır; yalnız kayan tabloda, sağ sütunun
+// yapışmadığı 1024 altında taşınmış kalır: satırın işlem düğmeleri sıralama yüzünden daha uzağa itilmez.
+function siralamaylaSigar(kap: HTMLElement, kayar = false): boolean {
   kap.removeAttribute('data-dar-siralama');
   if (kap.scrollWidth <= kap.clientWidth) return true;
   if (!kap.querySelector('thead .tc-tablo-sirala')) return false;
   kap.setAttribute('data-dar-siralama', '');
   if (kap.scrollWidth <= kap.clientWidth) return true;
-  kap.removeAttribute('data-dar-siralama');
+  if (!kayar || window.matchMedia?.('(max-width: 1023px)').matches !== true) kap.removeAttribute('data-dar-siralama');
   return false;
 }
 
@@ -711,7 +712,7 @@ export function Tablo<S>({
     const el = kap.current;
     if (!kaydir || !el || typeof ResizeObserver === 'undefined') return undefined;
     const olc = () => {
-      siralamaylaSigar(el);
+      siralamaylaSigar(el, true);
       const ornekler = [...el.querySelectorAll<HTMLTableRowElement>('tbody tr[data-satir]')].slice(0, 30);
       let akar = false;
       for (const tr of ornekler) {
