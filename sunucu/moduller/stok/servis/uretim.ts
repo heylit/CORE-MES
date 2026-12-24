@@ -58,7 +58,7 @@ import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitl
 import { istisnayiTekLotaBagla, kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir, tekLotIzi } from './refakat.ts';
 import { hamKullanilir, hamPaylariniOku } from './ham-payi.ts';
 import { geriCevirmePaylari } from './geri-cevirme-payi.ts';
-import { kapaliIsSiniri, type KaynakSatiri } from './kapali-is.ts';
+import { kapaliIseHamGider, kapaliIsSiniri, type KaynakSatiri } from './kapali-is.ts';
 import { emirSecimiIste, emrinSatirPayi, emrinStatuPayi, kaynakPaylari, kullanilabilirRezervler, sartliPayiniDenetle, teslimEmriCoz, yerdekiPayiniAsmasin } from './rezerv-emri.ts';
 import {
   kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelenler, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
@@ -892,7 +892,7 @@ export async function gelenTeslimSayisi(db: Db, k: Kullanici): Promise<number> {
 // Emre giden malzeme kartla gider (615-2 a, 633 b). Bu yol kartı kendisi açar: emir ve lotun açık kartı yoksa kart açılır (lotsuzda
 // istisna kartı), kâğıt Etiket Merkezi bekleyenlerine düşer; kartsız gönderim engeli (3337) `teslimGonder`dedir, kartsız alma engeli
 // `kartsizAlmaEngeli`dedir. Kart çoğunlukla hazırlıkta lot seçilince açılmıştır. Açılan kart döner (yalnız kimlik ve etiket): gönderen kullanıcıya söylenir; var olan kart dönmez.
-export async function emreKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: number | null; partiId: number | null; malzemeId: number }): Promise<AcilanKart | null> {
+export async function emreKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: number | null; partiId: number | null; malzemeId: number; kapaliEksisine?: boolean }): Promise<AcilanKart | null> {
   if (t.uretimEmriId === null) return null;
   const emir = await uretimEmriOzeti(db, t.uretimEmriId);
   const lot = t.partiId === null ? null : await sorgular.partiBul(db, t.partiId);
@@ -1056,8 +1056,12 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   const akis = g.akis === undefined ? null : await akisTeslimiDenetle(db, { isEmriId: Number(g.akis.isEmriId), gerekce: g.akis.gerekce ?? null }, { uretimEmriId, malzemeId, statuId, hedef, istenenHedef });
   // 3337 (4595 a): emre giden lotlu hammadde kartsız gitmez; kart kişiye sorulmaz, teslimle aynı işlemde açılır (emreKartiSagla).
   // Kart açılamıyorsa (emir kapalı, lot bir emrin çıktısı, takım) teslim yazılmaz.
+  // 5060: kapanmış işin istasyondaki eksisini kapatan hammadde de kartla gider; kart, iş açıkken açılacağı gibi açılır.
+  const eksiyeGider = async (): Promise<boolean> => uretimEmriId !== null && partiId !== null && statuId === null && kalite === 'serbest'
+    && await kapaliIseHamGider(db, { malzemeId, uretimEmriId, hedefKonumId: hedef, miktar: binde(g.miktar) });
+  const kapaliEksisine = await eksiyeGider();
   const kartKarari = refakat === null ? kartGerekir({
-    uretimEmriId, partiId, statuId, malzemeTuru: (await malzemeOzeti(db, malzemeId))?.tur ?? null, kalite,
+    uretimEmriId, partiId, statuId, malzemeTuru: (await malzemeOzeti(db, malzemeId))?.tur ?? null, kalite, kapaliEksisine,
     emirDurumu: uretimEmriId === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.durum ?? null,
     lot: partiId === null ? null : await sorgular.partiBul(db, partiId),
   }) : null;
@@ -1080,6 +1084,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     // Karar bekleyen ve red parça rezerveye girmez (135); yalnız kullanılabilir stok başkasının ayrılmışını yiyebilir.
     if (emriCozulur || uretimEmriId !== null) await sartliPayiniDenetle(db, { malzemeId, konumId: kaynak, partiId, statuId, kalite, miktar: binde(g.miktar), uretimEmriId });
     if (uretimEmriId !== null && planaSayilirMi(kalite)) await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, binde(g.miktar), { yerDegistirir: veris });
+    if (kapaliEksisine) await eksiyeGider();
     await kartPayiDenetimi?.();
     // D5: lotun bir kısmı gidiyorsa giden kısım aynı işlemde yeni lot olur; teslim yeni lotun partisiyle açılır.
     if (lotGonderimi === 'bolme') {
@@ -1091,7 +1096,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
       partiId = d.partiId;
       acilan = d.kart;
       dogdu = true;
-    } else if (!refakat && !takimhane) acilan = await emreKartiSagla(db, k.id, { uretimEmriId, partiId, malzemeId });
+    } else if (!refakat && !takimhane) acilan = await emreKartiSagla(db, k.id, { uretimEmriId, partiId, malzemeId, kapaliEksisine });
     // Risk 4595 not 1: null "kart zaten açık" da olabilir; zorunlu kart gerçekten yoksa teslim geri döner.
     if (kartKarari?.zorunlu === true && acilan === null && await sorgular.acikRefakatPartisi(db, uretimEmriId!, partiId!) === null) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
     return teslimYaz(db, {
@@ -1337,6 +1342,12 @@ export async function istegiYenidenDene(db: Db, kisiId: number, istekId: number 
   const istek = istekId === null ? null : await sorgular.istekBul(db, istekId, true);
   if (istek) await istegiTeslimlerleKapat(db, kisiId, istek);
 }
+// Kapanmış işin eksisi için açılan kart, malzeme gitmeyince iş biterken kapanan kartlar gibi kapanır (5060).
+async function kapaliIsinKartiniKapat(db: Db, kisiId: number, t: TeslimHam): Promise<void> {
+  if (t.uretimEmriId === null || t.statuId !== null) return;
+  const durum = (await emirDurumlari(db, [t.uretimEmriId])).get(t.uretimEmriId) ?? '';
+  if (!(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durum)) await sorgular.emrinAcikRefakatPartileriniKapat(db, t.uretimEmriId, kisiId);
+}
 export async function teslimReddet(db: Db, k: Kullanici, id: number, g: TeslimReddetGovdesi): Promise<TeslimCevabi> {
   const t = await yoldakiTeslim(db, id);
   await teslimAlaniDenetle(db, k, t);
@@ -1346,6 +1357,7 @@ export async function teslimReddet(db: Db, k: Kullanici, id: number, g: TeslimRe
     varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
   });
   await istegiYenidenDene(db, k.id, t.istekId);
+  await kapaliIsinKartiniKapat(db, k.id, t);
   await yoldaGoreviniKapat(db, t);
   const o = await malzemeOzeti(db, t.malzemeId);
   await bildirimGonder(db, {
@@ -1364,6 +1376,7 @@ export async function teslimIptal(db: Db, k: Kullanici, id: number, g: { surum: 
     varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
   });
   await istegiYenidenDene(db, k.id, t.istekId);
+  await kapaliIsinKartiniKapat(db, k.id, t);
   await yoldaGoreviniKapat(db, t);
   return teslimOku(db, id);
 }
