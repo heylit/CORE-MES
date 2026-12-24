@@ -115,6 +115,15 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
       assert.equal(await tamamla(x), 200);
     }
   });
+  for (const elle of ['1', '6']) test(`K22: 3 parçaya 2 kg, hammaddenin ${elle} kg'ı elle verilmiş; 9 parçanın hepsi gider, döner`, async () => {
+    const x = await isKur({ adimlar: [{ ...ROTA[0]!, ham: '2', carpan: 3 }, { ...ROTA[1]!, carpan: 3 }, ROTA[2]!], fasonOp: 30, adet: 3, stok: '6' });
+    await verildi(x.k, elle);
+    await say(x.k.id, 9, 0, 10); await say(x.k.id, 9, 0, 20);
+    assert.deepEqual([await gidis(x, 1), await gidis(x, 2)], [0, 0]);
+    assert.deepEqual(await firmada(x), [[10, 6]]);
+    await donusYazildi(await urunIle(x), 3);
+    assert.deepEqual([await firmadakiler(x), await toplam(x.k.ham), await urun(x)], [[[], []], 0, 3]);
+  });
   test('Dalların hiçbirinde malzeme tanımlı değilse gidiş yazılmaz, ileti nedenini ve çareyi söyler; yalnız birinde varsa gider ve döner', async () => {
     const malzemesiz: DalAdimi[] = [{ op: 10, dal: 'A', oncul: [] }, { op: 20, dal: 'B', oncul: [] }, { op: 30, oncul: [10, 20] }];
     const x = await kurSay(9, 9, { adimlar: malzemesiz });
@@ -188,6 +197,22 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     await gidis(x, 9);
     await donusYazildi(await urunIle(x), 9);
     await bitti(x);
+  });
+  test('K8: iki dal aynı karttan, kart üç lotta; gidiş iki kez düzeltilir, her hâl kendi miktarında kalır', async () => {
+    const x = await isKur({ adimlar: AYNI_KART, fasonOp: 30 });
+    await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1', [x.k.ham]);
+    for (const m of ['10', '14', '21']) await t.lotKoy(x, m);
+    await say(x.k.id, 9, 0, 10); await say(x.k.id, 9, 0, 20);
+    assert.equal(await gidis(x, 9), 0);
+    assert.deepEqual(await firmada(x), [[10, 36], [20, 9]]);
+    assert.equal((await gidisDuzelt(x, 6)).durum, 200);
+    assert.deepEqual([await firmada(x), await istasyonda(x)], [[[10, 24], [20, 6]], [[10, 12], [20, 3]]]);
+    assert.equal((await gidisDuzelt(x, 2)).durum, 200);
+    assert.deepEqual([await firmada(x), await istasyonda(x)], [[[10, 8], [20, 2]], [[10, 28], [20, 7]]]);
+    assert.equal(await gidis(x, 7), 0);
+    await donusYazildi(await urunIle(x), 9);
+    await denkMi(x.k);
+    assert.equal(await urun(x), 9);
   });
   test('K9: dönüşün GKK\'sında 2 red; ürün 7 serbest, 2 red', async () => {
     await t.karantinaAc();
@@ -324,6 +349,9 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 36 WHERE malzeme_id = $1', [c.k.ikinci]);
     await say(c.k.id, 9, 0, 10); await say(c.k.id, 18, 0, 20);
     assert.match((await satir(c))?.nereden ?? '', /^OP 10: EP-IST-\d+ 9 · OP 20: EP-ISTB-\d+ 9$/);
+    const kesirli = await isKur({ adimlar: [{ ...ROTA[0]!, ham: '2', carpan: 3 }, { ...ROTA[1]!, carpan: 3 }, { op: 30, dal: 'C', carpan: 3, oncul: [10, 20] }, { op: 40, oncul: [30] }], fasonOp: 30, adet: 3, stok: '6' });
+    await say(kesirli.k.id, 9, 0, 10); await say(kesirli.k.id, 9, 0, 20);
+    assert.match((await satir(kesirli))?.nereden ?? '', /^OP 10: EP-IST-\d+ 9 · OP 20: EP-ISTB-\d+ 9$/);
   });
   test('K26: devreye almada fasonun önündeki parça dalının istasyonuna yazılır; stoktan düşmemiş gidiş dal başına uyarılır', async () => {
     const x = await kurSay();
