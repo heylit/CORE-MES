@@ -537,6 +537,7 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.match(JSON.stringify(eksik.govde), new RegExp(`OP ${String(bos[0]!.opNo)}\\b`));
     assert.doesNotMatch(JSON.stringify(eksik.govde), new RegExp(`OP ${String(bos[1]!.opNo)}\\b`));
     assert.equal((await dene(liste.map((x) => ({ ...x, gerekce: '  ' })))).durum, 400, 'boşluk gerekçe değildir');
+    assert.equal((await dene(liste.map((x) => ({ ...x, gerekce: 'x'.repeat(301) })))).durum, 400, '300 harf sınırı');
     assert.equal((await dene([...liste, { opNo, gerekce: 'ORN' }])).durum, 400, 'zinciri olan operasyona gerekçe');
     assert.equal((await dene([...liste, liste[0]])).durum, 400, 'yinelenen operasyon');
     assert.equal((await dene(undefined)).durum, 400, 'alanı göndermeyen eski istemci');
