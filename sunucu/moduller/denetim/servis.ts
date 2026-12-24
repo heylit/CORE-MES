@@ -15,6 +15,7 @@ import {
   type DegisiklikAlani, OKUMA_SAKLAMA_GUN, akisAlanlari, akisIstegiHatasi, degisiklikAlanlari, gizle, icerenKalibi, kimlikParametreleri,
   okumaIzi,
 } from './kurallar.ts';
+import { kayitEtiketleri } from './kayit-etiketleri.ts';
 import * as sorgular from './sorgular.ts';
 
 // Kayıt tabloları yalnız büyür; 10.000 üstünde kesin sayının işte karşılığı yok, liste "10.000+" yazar (2216-8 a).
@@ -139,9 +140,10 @@ export async function degisiklikListesi(db: Db, sorgu: DegisiklikListesiSorgusuC
     satirlar: async (dilim) => {
       const ham = await sorgular.degisiklikler(db, s, dilim);
       const adlar = await kisiAdlari(db, ham.flatMap((d) => (d.kisi_id === null ? [] : [d.kisi_id])));
-      return ham.map((d) => ({
+      const etiketler = await kayitEtiketleri(db, ham);
+      return ham.map((d, i) => ({
         id: d.id, zaman: d.zaman, kisiId: d.kisi_id, kisiAd: d.kisi_id === null ? null : adlar.get(d.kisi_id) ?? null,
-        tablo: d.tablo, anahtar: d.anahtar, islem: d.islem, alanAdlari: d.alan_adlari,
+        tablo: d.tablo, anahtar: d.anahtar, islem: d.islem, alanAdlari: d.alan_adlari, etiketler: etiketler[i] ?? {},
       }));
     },
   });

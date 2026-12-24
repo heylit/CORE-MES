@@ -360,3 +360,6 @@ export async function logoBelgeBasliklari(
     yol: b.talepId === null ? null : b.teklifId === null ? `/satin-alma/talepler?talep=${b.talepId}` : `/satin-alma/siparisler?talep=${b.talepId}&siparis=${b.teklifId}`,
   }] as const])));
 }
+
+// 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

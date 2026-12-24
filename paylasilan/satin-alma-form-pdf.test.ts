@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { inflateSync } from 'node:zlib';
-import { PDFArray, PDFDocument, PDFName, type PDFRawStream } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import { PDFArray, PDFDocument, PDFFont, PDFName, type PDFRawStream } from 'pdf-lib';
 import { formYaziTipleri, sunucuYaziTipleri } from './pdf/yazi-tipleri-oku.ts';
 import { ILK_ISTEK_FORMU_SABLONU, TEKLIF_FORMU_ENAZ_SATIR, istekFormunuReferansaUyarla, siparisEmriKagidi, teklifTalebiKagidi, type SiparisEmriAyari, type SiparisEmriGirdisi } from './satin-alma-belgeleri.ts';
 import { satinAlmaFormGorunumu, satinAlmaFormPdf, type CizimKaydi, type FormKagidi, type GorunumOgesi } from './satin-alma-form-pdf.ts';
@@ -27,6 +28,7 @@ async function ciz(n: number, ayar: SiparisEmriAyari = AYAR): Promise<{ sayfa: n
 }
 // PDF'in içerik akışındaki çizgi (m, l) ve dikdörtgen (cm, re yolu) işlemleri, mm ve sayfanın üstünden; ekranın çizimiyle karşılaştırılır.
 const PT = 72 / 25.4;
+const SAG_KENAR = 210 - 19;
 const mm = (v: string) => (Number(v) / PT).toFixed(2);
 const ustten = (v: string, h: number) => ((h - Number(v)) / PT).toFixed(2);
 async function pdfCizimleri(pdf: Uint8Array): Promise<{ cizgi: string[]; kutu: string[] }[]> {
@@ -282,5 +284,42 @@ describe('satın alma formu PDF çizimi (4441)', () => {
     }
     assert.equal(teklifTalebiKagidi(teklif(), TEKLIF_AYARI, null).satirlar.length, TEKLIF_FORMU_ENAZ_SATIR);
     assert.equal(TEKLIF_FORMU_ENAZ_SATIR, 2);
+  });
+
+  // 4928: GKK kaydı formu aynı işlemde üretir; aynı metin yeniden ölçülmez, harf kümesi hücre başına yeniden kurulmaz.
+  test('4928: harf kümesi belgenin yazı tipi başına bir, metin genişliği yazı tipi, boyut ve metin başına bir kez okunur', async (t) => {
+    const olculen = new Map<PDFFont, string[]>();
+    const asil = PDFFont.prototype.widthOfTextAtSize;
+    t.mock.method(PDFFont.prototype, 'widthOfTextAtSize', function olc(this: PDFFont, metin: string, boyut: number) {
+      olculen.set(this, [...(olculen.get(this) ?? []), `${String(boyut)}|${metin}`]);
+      return asil.call(this, metin, boyut);
+    });
+    const kume = t.mock.method(PDFFont.prototype, 'getCharacterSet');
+    await ciz(30);
+    // Ölçüm ve asıl belge ayrı yazı tipi nesneleri kurar: iki belge, üç yazı tipi.
+    assert.ok(kume.mock.callCount() > 0 && kume.mock.callCount() <= 6, `harf kümesi ${String(kume.mock.callCount())} kez okundu`);
+    assert.ok(olculen.size >= 4, 'iki belgenin düz ve kalın yazı tipi ölçülür');
+    for (const l of olculen.values()) assert.equal(new Set(l).size, l.length, 'aynı metin aynı boyutta yeniden ölçüldü');
+  });
+
+  test('4928: aynı metin kalın, düz ve küçük basılınca her biri kendi genişliğiyle sağa dayanır', async () => {
+    const k = siparisEmriKagidi(siparis(1), AYAR, null);
+    const METIN = '1.234,50 ORN';
+    const kayit: CizimKaydi[] = [];
+    const tablo: FormKagidi = {
+      ...k, sutunlar: [{ baslik: 'A', genislik: 80 }, { baslik: 'B', genislik: 92, hiza: 'sag' }], toplamlar: [], toplamEtiketSutunu: 1,
+      satirlar: [{ hucreler: ['', METIN], altlar: [null, METIN] }, { hucreler: ['', METIN], kalin: [1] }],
+    };
+    await satinAlmaFormPdf(tablo, await formYaziTipleri(), kayit);
+    const m = metinler(kayit).filter((x) => x.metin === METIN);
+    assert.deepEqual(m.map((x) => [x.boyut, x.kalin]), [[9.6, false], [7, false], [9.6, true]]);
+    const d = await PDFDocument.create();
+    d.registerFontkit(fontkit);
+    const { normal, kalin } = await formYaziTipleri();
+    const ozellik = { subset: false, features: { liga: false, clig: false, dlig: false, calt: false } };
+    const yazi = { normal: await d.embedFont(normal, ozellik), kalin: await d.embedFont(kalin, ozellik) };
+    const kenarlar = m.map((x) => x.x + (x.kalin ? yazi.kalin : yazi.normal).widthOfTextAtSize(METIN, x.boyut) / PT);
+    for (const s of kenarlar) assert.ok(Math.abs(s - (SAG_KENAR - 1.6)) < 0.001, kenarlar.map((x) => x.toFixed(3)).join(' '));
+    assert.equal(new Set(m.map((x) => x.x.toFixed(3))).size, 3, 'üç genişlik birbirinden ayrıdır');
   });
 });
