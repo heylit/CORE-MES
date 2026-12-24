@@ -30,7 +30,7 @@ import {
   binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani, LOT_PARCASI_YERINDE_DEGIL,
   istekliTeslimEngeli, istegeKalan, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
   isMalzemesiYeterli, istenecekGirdi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, type GelenOrani, type ReceteGirdisi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
-  rezerveSiniri, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, type RedKaydi, havuzAkisi, havuzPayi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, havuzGeriPayi, enKotuKalite, kaliteSirasi, girdiSec, satirBasinaTek, kendiHaldenHurda, gelecekHamPayi, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
+  rezerveSiniri, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, type RedKaydi, havuzAkisi, havuzPayi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, havuzGeriPayi, enKotuKalite, kaliteSirasi, girdiSec, satirBasinaTek, kendiHaldenHurda, kapaliIsIletisi, gelecekHamPayi, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
   rezerveSecimi, sahipsizStatuluHesapla, refakatEtiketi, ayrilanEngeli, ayrilanSiniri, konumdakiPay, ayrilanUyarisi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir,
   hangiLotla, planaSayilirMi,
 } from '../kurallar.ts';
@@ -53,7 +53,8 @@ import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitl
 import { istisnayiTekLotaBagla, kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir, tekLotIzi } from './refakat.ts';
 import { hamKullanilir, hamPaylariniOku } from './ham-payi.ts';
 import { geriCevirmePaylari } from './geri-cevirme-payi.ts';
-import { emirSecimiIste, emrinStatuPayi, kapaliEmrinPayi, kaynakPaylari, kullanilabilirRezervler, sartliPayiniDenetle, teslimEmriCoz, type KaynakSatiri } from './rezerv-emri.ts';
+import { kapaliIsSiniri, type KaynakSatiri } from './kapali-is.ts';
+import { emirSecimiIste, emrinStatuPayi, kaynakPaylari, kullanilabilirRezervler, sartliPayiniDenetle, teslimEmriCoz } from './rezerv-emri.ts';
 import {
   kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelenler, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
 } from './teslim.ts';
@@ -2689,13 +2690,17 @@ export async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: nu
 export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir?: KaynakSatiri } = {}): Promise<void> {
   // Denetim #35: aynı malzemenin iki eşzamanlı düşümü ayrılmamış miktarı birlikte okuyup ayrılanı yiyemez; ikinci, ilk işlem bitince okur.
   await sorgular.rezerveKilidi(db, malzemeId);
+  const kapali = g.yerDegistirir ? await kapaliIsSiniri(db, malzemeId, statuId, uretimEmriId, g.yerDegistirir) : null;
+  if (kapali !== null) {
+    if (miktar > kapali.pay) throw dogrulama(kapaliIsIletisi(kapali.durum, kapali.pay), 'miktar');
+    return;
+  }
   // Başka emre ayrılan yoksa sınır stok yeterliliğidir (onaylı eksi düşüm dahil), rezerve değil.
   if (![...(await acikRezerveler(db, malzemeId, statuId))].some(([emir, m]) => emir !== uretimEmriId && m > 0n)) return;
   let kullanilabilir = await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, miktar);
   if (kullanilabilir < miktar && g.yerDegistirir && statuId !== null && uretimEmriId !== null) {
     const { pay, eksi } = await emrinStatuPayi(db, malzemeId, statuId, uretimEmriId);
-    const tasinan = eksi === 0n ? await kapaliEmrinPayi(db, malzemeId, statuId, uretimEmriId, g.yerDegistirir)
-      : await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, pay < miktar ? pay : miktar, eksi);
+    const tasinan = eksi === 0n ? 0n : await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, pay < miktar ? pay : miktar, eksi);
     if (tasinan > kullanilabilir) kullanilabilir = tasinan;
   }
   if (kullanilabilir < miktar) {

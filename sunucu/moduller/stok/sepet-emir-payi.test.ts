@@ -2283,7 +2283,9 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
     await gecer(cek(x, 6));
     const { x: b, y: c } = await almadanSay(3);
     await iptalEt(b);
-    assert.deepEqual(await paylari(b, c), [0, 4, 11]);
+    assert.deepEqual(await paylari(b, c), [3, 4, 8], 'kapanan emrin yalnız eksisi kadarı görünür');
+    await gecer(cek(b, 3));
+    assert.deepEqual(await paylari(b, c), [0, 4, 8], 'eksisi kapanınca payı görünmez');
   });
   test('4822: üretilmeden sayılan adet paya eklenmez; üretilenin hepsi emrindir ve çekilir', async () => {
     for (const emirsiz of [5, 0]) for (const uretilen of [3, 0]) {
