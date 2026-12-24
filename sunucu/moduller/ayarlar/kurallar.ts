@@ -594,7 +594,7 @@ export const SIFIRLAMA_TANIM = [
   'istasyonlar_ayar_yetkinligi', 'istasyonlar_ayar_yetkinligi_gecmisi', 'istasyonlar_kisi_tezgah_siniri', 'istasyonlar_kod_gecmisi',
   'istasyonlar_makine_durumu', 'istasyonlar_makine_yetkinlik', 'istasyonlar_makine_yetkinlik_gecmisi', 'istasyonlar_plan_ayari',
   'istasyonlar_yetkinlik', 'istasyonlar_yetkinlik_gecmisi', 'kisi_is_merkezi', 'makine', 'makine_kisi',
-  'vardiya', 'vardiya_departman', 'vardiya_duzeltme_iptali', 'vardiya_duzeltme_islemi', 'vardiya_duzeltme_satiri', 'vardiya_duzen_gecmisi', 'vardiya_fazla_mesai', 'vardiya_fazla_mesai_kisi', 'vardiya_gunu', 'vardiya_kisi', 'vardiya_matrisi',
+  'vardiya', 'vardiya_departman', 'vardiya_duzeltme_iptali', 'vardiya_duzeltme_islemi', 'vardiya_duzeltme_satiri', 'vardiya_duzen_gecmisi', 'vardiya_ileri_degisiklik', 'vardiya_fazla_mesai', 'vardiya_fazla_mesai_kisi', 'vardiya_gunu', 'vardiya_kisi', 'vardiya_matrisi',
   'vardiya_molasi', 'vardiya_planli_durus', 'vardiya_takvim_gunu', 'vardiya_varsayilani',
 ] as const;
 export const SIFIRLAMA_DENETIM = ['denetim_kaydi', 'denetim_degisiklik', 'okuma_kaydi'] as const;
