@@ -6,13 +6,12 @@ import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { FormBasligi } from './FormBasligi.tsx';
 import { FormOgeleri } from './FormOnizleme.tsx';
 import { sablonPdf } from './form-pdf.ts';
-import { revizyonFarki, type RevizyonFarki } from './gorunum.ts';
+import { FARK_ADI, revizyonFarki } from './gorunum.ts';
 import { useRevizyon } from './veri.ts';
 
 // 4102-3: yayınlanmış revizyon kendi değişmez içeriğiyle kâğıt olarak açılır ve PDF'i indirilir.
 // Fark seçilen başka bir revizyona ya da şimdiki taslağa göre listelenir.
 const TASLAK = 'taslak';
-const FARK_ADI: Record<RevizyonFarki['tur'], string> = { eklendi: 'Eklendi', cikti: 'Çıkarıldı', degisti: 'Değişti' };
 
 export function RevizyonPenceresi({ veri, revId, taslak, bolum, kapat }: {
   veri: SablonTasarimCevabi; revId: number; taslak: SablonIcerigi; bolum: string | null; kapat: () => void;
