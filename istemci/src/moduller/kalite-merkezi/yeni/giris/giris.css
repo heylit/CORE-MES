@@ -15,6 +15,7 @@
 .tc-km-gkk-kagit-ust { display: grid; gap: var(--b-1); }
 .tc-km-gkk-kagit-baslik { margin: 0; font-size: var(--yazi-l); letter-spacing: .02em; }
 .tc-km-gkk-bilgi-genis { grid-column: 1 / -1; }
+.tc-km-gkk-uyari { color: var(--hold); }
 .tc-km-gkk-acilirlar { display: grid; gap: var(--b-1); }
 .tc-km-gkk-hizali { padding-top: var(--b-5); }
 /* Açılır bölüm: başlık satırı tıklanır, ok döner; kapalıyken yalnız başlık ve özet görünür. */

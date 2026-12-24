@@ -201,7 +201,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
             <Bilgi ad="Lottaki sağlam" deger={c.saglam?.adet == null ? null : `${String(c.saglam.adet)} adet`} />
             <Bilgi ad="Reworkün lotu" deger={k.lot?.dogan ?? null} mono />
             {sayilmayan !== null && (
-              <div className="tc-km-gkk-bilgi-genis"><dt>Önceki operasyon</dt><dd><Rozet ton="uyari">{sayilmayanMetni(sayilmayan)}</Rozet> {sayilmayanNedeni(sayilmayan)}</dd></div>
+              <div className="tc-km-gkk-bilgi-genis"><dt>Önceki operasyon</dt><dd><b className="tc-km-gkk-uyari">{sayilmayanMetni(sayilmayan)}.</b> {sayilmayanNedeni(sayilmayan)}</dd></div>
             )}
             {k.aciklama && <div className="tc-km-gkk-bilgi-genis"><dt>Operatörün notu</dt><dd>{k.aciklama}</dd></div>}
           </dl>

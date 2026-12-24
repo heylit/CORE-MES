@@ -2860,8 +2860,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             asimGerekcesi.current = { anahtar: sayilmayanSorusu.anahtar, metin: neden };
             hataliGonder({ ...sayilmayanSorusu.g, sayilmayanNedeni: neden }, true);
           }}>
-          <p><b>{sayilmayanMetni(sayilmayanSorusu.soru)}.</b></p>
-          <p>{`${sayi(sayilmayanSorusu.g.adet)} hatalı parçayı ayırmak için nedenini yazın.`}</p>
+          <div className="tc-ay1-soru">
+            <p><b>{sayilmayanMetni(sayilmayanSorusu.soru)}.</b></p>
+            <p>{`${sayi(sayilmayanSorusu.g.adet)} hatalı parçayı ayırmak için nedenini yazın.`}</p>
+          </div>
         </GerekceliOnay>
       ) : null}
       {ov === 'bitir' ? (

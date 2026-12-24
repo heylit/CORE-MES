@@ -50,7 +50,7 @@ export function GerekceliOnay({ baslik, kapat, onayEtiketi, simge, gecis, komutY
       {children}
       {hata === null ? null : <Bant ton="hata" baslik="Geçilemedi">{hata} İş yapılmadı.</Bant>}
       {istenir ? (
-        <CokSatir etiket="Gerekçe" required rows={3} maxLength={KURAL_GECISI_GEREKCE_EN_COK} value={gerekce} onChange={(e) => { gerekceYaz(e.target.value); }}
+        <CokSatir etiket={komutYazar === undefined ? 'Gerekçe' : 'Neden'} required rows={3} maxLength={KURAL_GECISI_GEREKCE_EN_COK} value={gerekce} onChange={(e) => { gerekceYaz(e.target.value); }}
           ipucu={uzunluk >= KURAL_GECISI_GEREKCE_EN_AZ ? `${String(uzunluk)} / ${String(KURAL_GECISI_GEREKCE_EN_COK)} · ${komutYazar ?? 'Gerekçe, adınız ve saat geçilen kurallar listesine yazılır.'}`
             : `${String(uzunluk)} / en az ${String(KURAL_GECISI_GEREKCE_EN_AZ)}`} />
       ) : null}

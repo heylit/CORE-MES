@@ -764,7 +764,7 @@ describe('4988 önceki operasyonda sayılmamış hatalı', () => {
     fireEvent.click(g.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
   };
-  const nedenYaz = (p: HTMLElement, metin: string) => { fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: metin } }); };
+  const nedenYaz = (p: HTMLElement, metin: string) => { fireEvent.change(within(p).getByLabelText(/^Neden/), { target: { value: metin } }); };
   const ayirTusu = (p: HTMLElement) => within(p).getByRole('button', { name: 'Gerekçeyle ayır' }) as HTMLButtonElement;
 
   it.each(['sor', 'gec', 'durdur'])('K1, K2, K6: "%s" ayarında da soruyu yalnız sunucu açar; kısa neden yetmez, iz terminalden yazılmaz, sonraki kayıtta neden hazır gelir', async (kip) => {
@@ -785,7 +785,7 @@ describe('4988 önceki operasyonda sayılmamış hatalı', () => {
     expect(screen.queryByRole('dialog', { name: 'Önceki operasyonda sayılmadı' })).toBeNull();
     expect(gecisler).toEqual([]);
     await hataliyiGonder('1');
-    expect((within(await soru()).getByLabelText(/Gerekçe/) as HTMLTextAreaElement).value).toBe('ORN sayım geç girildi');
+    expect((within(await soru()).getByLabelText(/^Neden/) as HTMLTextAreaElement).value).toBe('ORN sayım geç girildi');
   }, 60000);
 
   it('Vazgeç hiçbir şey yazmaz; gelmeyen parçada "gelmedi" der', async () => {

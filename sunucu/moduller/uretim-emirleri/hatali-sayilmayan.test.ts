@@ -216,6 +216,17 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
     assert.deepEqual((await ayir(b, 2)).govde.ayrinti, { neden: 'onceki-operasyonda-sayilmadi', adet: 1, opNo: 20, gelmedi: false });
   });
 
+  test('K29: önceki operasyon ek adımsa ya da giriş kalite kontrolüyse "gelmedi" denir', async () => {
+    const ek = await kur(4, 0);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET tur = 'ek', ek_aciklama = 'ORN ek adım' WHERE id = $1", [ek.ie[1]]);
+    assert.match((await ayir(ek, 2)).govde.mesaj ?? '', /^OP 20 adımından gelmedi: 2 adet/);
+    const gkk = await kur(4, 0);
+    const tip = (await o().sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK' AND grup = 'KAL'"))
+      ?? (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('GKK', 'Giriş kalite kontrol', 'KAL') RETURNING id"))!;
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET kontrol_disi = true, makine_id = NULL, istasyon_id = NULL, ayar_suresi_dk = NULL, birim_sure_dk = NULL, operasyon_tipi_id = $2 WHERE id = $1', [gkk.ie[1], tip.id]);
+    assert.match((await ayir(gkk, 2)).govde.mesaj ?? '', /^OP 20 adımından gelmedi: 2 adet/);
+  });
+
   test('K19: OP 20 kolundan katılan sağlam sayılmış kabul edilir; yalnız fazlası sorulur', async () => {
     const e = await kur(6, 1, { op30Bekler: true });
     const h = await ayir(e, 2, {}, 2);
