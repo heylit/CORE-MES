@@ -1,5 +1,6 @@
 import { gorevSec, type GorevTuru } from './kurallar.ts';
 import type { Gorev, IlkParcaDurumu, Is, KontrolTakvimi } from './tipler.ts';
+import { sinirYazisi } from '../../../../ortak/cizim/kurallar.ts';
 import { sayi } from '../cekirdek/bicim.ts';
 
 // "Şimdi" satırı: işin bekleyen bütün görevleri, öncelik sırasıyla. Görevlerin kuralları kurallar.ts'tedir (gorevSec); burada yalnız sıra ve
@@ -20,7 +21,9 @@ const ORTER: Readonly<Partial<Record<GorevTuru, readonly GorevTuru[]>>> = {
 
 export interface SimdiEki {
   // Sınır dışı ölçülmüş, parçası ayrılmamış ve yeniden uygun ölçülmemiş noktalar (ölçü numarası sırasıyla yazılır).
-  sinirDisi?: readonly { id: number; ad: string; deger: string }[];
+  sinirDisi?: readonly { id: number; ad: string; deger: string; an?: number }[];
+  // Parça bu ekrandan ayrılabiliyor mu; ayrılamıyorsa satır yeniden ölçtürür.
+  ayrilir?: boolean;
   // Başlatmanın malzeme cümlesi; okunamadıysa ya da yeterliyse null ("hazır" yazılmaz). iste: eksik var ve istenmemiş.
   malzeme?: { metin: string; iste: boolean } | null;
   // Okunmamış zorunlu talimat adımı sayısı ve işaretlenmemiş hazırlık maddeleri (liste sırasıyla).
@@ -54,7 +57,11 @@ function ekGorevler(o: Is, ek: SimdiEki): SimdiGorevi[] {
   const l: SimdiGorevi[] = [];
   const baslamadi = o.state === 'queued' || o.state === 'setup';
   for (const x of [...(ek.sinirDisi ?? [])].sort((a, b) => a.id - b.id)) {
-    l.push({ tur: 'sinirDisi', tone: 'stop', icon: 'alert', t: `Ölçü sınır dışı · ${x.ad}`, d: `${x.deger} ölçüldü · parçayı ayır ya da yeniden ölç`, act: 'ayir', btn: 'Parçayı ayır', id: x.id });
+    l.push({
+      tur: 'sinirDisi', tone: 'stop', icon: 'alert', t: `Ölçü sınır dışı · ${x.ad}`, id: x.id, key: `sinir:${String(x.id)}:${String(x.an ?? 0)}`,
+      ...(ek.ayrilir === false ? { d: `${x.deger} ölçüldü · yeniden ölç`, act: 'measure' as const, btn: 'Ölç', dismiss: true }
+        : { d: `${x.deger} ölçüldü · parçayı ayır ya da yeniden ölç`, act: 'ayir' as const, btn: 'Parçayı ayır' }),
+    });
   }
   if (baslamadi && ek.malzeme) {
     l.push({ tur: 'malzeme', tone: 'hold', icon: 'box', t: 'Malzeme', d: ek.malzeme.metin, act: 'malzeme', btn: ek.malzeme.iste ? 'İste' : 'Gör' });
@@ -69,3 +76,26 @@ function ekGorevler(o: Is, ek: SimdiEki): SimdiGorevi[] {
   return l;
 }
 
+
+// Sınır dışı ölçü üç yolla kapanır: parçası ayrılınca (iz), uygun yeniden ölçümde (ölçümün kendisi değişir), sonradan gelen kalite kararında.
+export interface SinirDisiOlcu { id: number; ad: string; v: number | string; at: number; cnt: number; sinir: string | null }
+export function acikSinirDisiOlculer(o: Pick<Is, 'pkg' | 'meas' | 'olcuIzleri' | 'lastDecision'>): SinirDisiOlcu[] {
+  const izler = Object.values(o.olcuIzleri ?? {});
+  const karar = o.lastDecision?.at ?? 0;
+  return Object.entries(o.meas ?? {}).flatMap(([k, m]) => {
+    const id = Number(k);
+    const at = m.at ?? 0;
+    if (m.ok || m.who !== 'op' || m.dev === true || karar > at || izler.some((z) => z.neden === 'ayrildi' && z.olcu === id && z.at >= at)) return [];
+    const b = o.pkg?.plan.find((p) => p.id === id);
+    return b ? [{ id, ad: b.nom, v: m.v, at, cnt: m.cnt ?? 0, sinir: b.gauge ? null : sinirYazisi(b) || null }] : [];
+  });
+}
+// Ayrılan parça: seçilen ölçünün, seçilmediyse en son ölçülenin parçası. Aynı sayıda ölçülenler aynı parçadandır.
+export function ayrilanParcaninOlculeri(acik: readonly SinirDisiOlcu[], id: number | null): SinirDisiOlcu[] {
+  const esas = acik.find((x) => x.id === id) ?? [...acik].sort((a, b) => b.at - a.at)[0];
+  return esas === undefined ? [] : acik.filter((x) => x.cnt === esas.cnt);
+}
+
+export const gorevKimligi = (g: Gorev): string => [g.t, g.act ?? '', g.key ?? '', g.toolId ?? ''].join('|');
+// Bekletme bütün başlatan görevleri aynı cümleye çevirir; bir kez yazılır.
+export const tekilGorevler = (l: readonly Gorev[]): Gorev[] => l.filter((g, i) => l.findIndex((x) => gorevKimligi(x) === gorevKimligi(g)) === i);

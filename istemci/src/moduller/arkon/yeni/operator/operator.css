@@ -170,6 +170,8 @@
 .tc-ay1-gorev-adimlar > span[data-durum="bekliyor"] { color: var(--faint); }
 .tc-ay1-okut-ipucu { flex-wrap: wrap; align-items: center; }
 .tc-ay1-okut-ipucu > span { flex: 1 1 var(--pencere-genis); min-width: 0; }
+.tc-ay1-gorev-kalan { min-inline-size: var(--dokunma); min-block-size: var(--dokunma); padding-inline: var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-tam); background: var(--panel2); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.tc-ay1-yapilacak { display: grid; gap: var(--b-2); }
 .tc-ay1-gorev-ertele { display: inline-grid; place-items: center; inline-size: var(--dokunma); block-size: var(--dokunma); border: 0; border-radius: var(--yari-2); background: none; color: var(--muted); cursor: pointer; }
 
 /* sayaç kadranı */

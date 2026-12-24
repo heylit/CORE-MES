@@ -1249,10 +1249,11 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     });
     arkonAc('/uretim-terminali');
     await ekran();
-    const not = await screen.findByRole('button', { name: '1 zorunlu madde eksik' }, { timeout: 10000 });
-    expect(not).toBeTruthy();
-    // 4696: eksik madde yüzen bildirimdedir; üretim sütunu uzamaz.
-    expect(not.closest('.tc-ay1-yuzen-kart')).not.toBeNull();
+    const satir = () => document.querySelector<HTMLElement>('.tc-ay1-simdi');
+    await waitFor(() => { expect(satir()?.textContent).toContain('ORN aparatı bağla'); }, { timeout: 10000 });
+    expect(within(satir()!).getByRole('button', { name: 'Yapıldı' })).toBeTruthy();
+    // Eksik madde yalnız "Şimdi" satırındadır; bildirimde ikinci kez yazmaz.
+    expect(screen.queryByRole('button', { name: '1 zorunlu madde eksik' })).toBeNull();
     expect(document.querySelector('.tc-ay1-sahne .tc-ay1-tl-not')).toBeNull();
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' });
@@ -1263,7 +1264,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     // Sapma kartı a: atlanan madde CORE'da adımın geçmişine yazılır.
     await waitFor(() => { expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]); }, { timeout: 10000 });
-    expect(screen.queryByRole('button', { name: '1 zorunlu madde eksik' })).toBeNull();
+    expect(satir()?.textContent ?? '').not.toContain('ORN aparatı bağla');
   }, 40000);
 
   const talimatliIs = (adimlar: unknown[], ortak = true) => {

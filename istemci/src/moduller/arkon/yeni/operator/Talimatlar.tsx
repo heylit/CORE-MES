@@ -49,6 +49,8 @@ export const sinirMetni = (k: TmiKontrol): string | null => {
 // Liste Operator'da okunur: Başlat ve Bitir zorunlu eksikleri buradan sayar. Önizlemede liste yalnız okunur (işaret yazılmaz);
 // yerel pakette sunucuya gidilmez.
 export interface Talimatlar { liste: TmiAdim[] | null; hata: string | null; isaretle: (id: number, tamam: boolean, kanit?: TmiKanit) => void }
+export const degerIster = (a: Pick<TmiAdim, 'kontrol'>): boolean => a.kontrol?.tur === 'olcum' || a.kontrol?.tur === 'secim';
+
 export function useTalimatlar(emirId: number | null, onizleme: boolean): Talimatlar {
   const { depo } = useArkon();
   const durum = useArkonDurumu();
@@ -85,7 +87,7 @@ function Madde({ a, kapali, isaretle, medya }: { a: TmiAdim; kapali: boolean; is
   const [acik, acikYaz] = useState(false);
   const [deger, degerYaz] = useState('');
   const k = a.kontrol ?? null;
-  const degerli = k !== null && (k.tur === 'olcum' || k.tur === 'secim');
+  const degerli = degerIster(a);
   const sinir = k?.tur === 'olcum' ? sinirMetni(k) : null;
   const sayi = sayiOku(deger);
   // Sınır dışı değer de kaydedilir (sunucu işaretler); operatör yazarken görür.

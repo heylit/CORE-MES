@@ -20,6 +20,7 @@ import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
 import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, type DurumDugmesi } from './kurallar.ts';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
+import { gorevKimligi } from './simdi.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 
 // Operatör ekranının parçaları (bilesenler.ts Queue, EtkinKart, Dial, Orbs; operator-parcalar.ts TaskCard, PlanBanner, TopluPanel,
@@ -138,13 +139,15 @@ export function IsAlanlari({ is, baslik = false, dugmeler = null }: { is: Is; ba
 }
 
 /* ── "Şimdi" kartı ── */
-export function GorevKarti({ gorev, eylem, ertele, izinli, ek }: {
+export function GorevKarti({ gorev, eylem, ertele, izinli, ek, kalan = 0, kalaniAc }: {
+  kalan?: number; kalaniAc?: () => void;
   gorev: Gorev | null; eylem: (a: GorevEylemi, g: Gorev) => void; ertele: (g: Gorev) => void; izinli: (a: GorevEylemi) => boolean; ek?: ReactNode;
 }) {
   if (!gorev) return null;
   const sinif = ['tc-ay1-gorev', gorev.pulse && 'tc-ay1-gorev-nabiz', gorev.quiet && 'tc-ay1-gorev-sessiz'].filter(Boolean).join(' ');
   return (
-    <div key={gorev.t} className={sinif} data-durum={tonDurumu(gorev.tone)} role="status">
+    // Görev değişince kart yeniden kurulur: eski düğmede başlayan basış yeni görevin düğmesine düşmez.
+    <div key={gorevKimligi(gorev)} className={sinif} data-durum={tonDurumu(gorev.tone)} role="status">
       <span className="tc-ay1-gorev-simge"><Simge ad={gorev.icon} /></span>
       <div className="tc-ay1-gorev-metin"><span className="tc-ay1-ust-yazi">Şimdi</span><b>{gorev.t}</b>{gorev.adimlar ? (
         <span className="tc-ay1-gorev-adimlar" aria-label="Numune yolu">
@@ -156,6 +159,7 @@ export function GorevKarti({ gorev, eylem, ertele, izinli, ek }: {
       {gorev.dismiss ? (
         <button type="button" className="tc-ay1-gorev-ertele" onClick={() => ertele(gorev)} aria-label="Sonra hatırlat" title="10 dk sonra hatırlat"><Simge ad="x" /></button>
       ) : null}
+      {kalan > 0 ? <button type="button" className="tc-ay1-gorev-kalan" onClick={kalaniAc} aria-label={`${String(kalan)} görev daha`}>+{kalan}</button> : null}
     </div>
   );
 }

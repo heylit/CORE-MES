@@ -77,8 +77,8 @@ export interface Pkg {
 /* ── operatör sonuçları (paket başına) ── */
 export type OrderState = 'queued' | 'setup' | 'running' | 'paused' | 'stopped' | 'done';
 export interface Meas { v: number | string; ok: boolean; cnt?: number; who?: 'op' | 'q'; by?: string; at?: Ms; dev?: boolean; [k: string]: unknown }
-/** ölçüm sayılmayan düzeltme izi: yanlış yazılan ilk değer ya da geri alınan ölçüm */
-export interface OlcuIzi { olcu: number; ad: string; v: number | string; neden: 'yanlis-yazim' | 'geri-alindi'; surum?: number; by?: string; at: Ms }
+/** ölçüm sayılmayan iz: yanlış yazılan ilk değer, geri alınan ölçüm, sınır dışı ölçüsüyle ayrılan parça */
+export interface OlcuIzi { olcu: number; ad: string; v: number | string; neden: 'yanlis-yazim' | 'geri-alindi' | 'ayrildi'; surum?: number; by?: string; at: Ms }
 export interface Pin { id: string; by: string; at: Ms; status: 'open' | 'done'; text?: string; reply?: string; [k: string]: unknown }
 export interface Result {
   id: Id; no: string; rev?: string; version?: number; state: OrderState; good: number; scrap: number; baseGood?: number;
