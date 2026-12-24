@@ -3332,6 +3332,8 @@ export const kapaliIsIletisi = (durum: 'bitti' | 'iptal', pay: bigint): string =
   return pay === 0n ? `${is}; buradaki parça onun eksiğini kapatmaz.` : `${is}; eksiğini kapatmak için buradan en çok ${bindenMetin(pay)} gönderilir.`;
 };
 // 5060: hammadde hangi raftan çıkarsa çıksın eksiği kapatır; sınır gittiği istasyondaki eksiktir.
+export const kapaliIsFazlaIletisi = (durum: 'bitti' | 'iptal', enCok: bigint): string =>
+  `${durum === 'bitti' ? 'Bu iş bitti' : 'Bu iş iptal edildi'}; eksiğinden fazlası alınmaz, en çok ${bindenMetin(enCok)} alınabilir.`;
 export const kapaliIsHamIletisi = (durum: 'bitti' | 'iptal', eksik: bigint): string => {
   const is = durum === 'bitti' ? 'Bu iş bitti' : 'Bu iş iptal edildi';
   return eksik === 0n ? `${is}; seçilen istasyonda bu hammaddeden eksiği yok.` : `${is}; eksiğini kapatmak için seçilen istasyona en çok ${bindenMetin(eksik)} gönderilir.`;
