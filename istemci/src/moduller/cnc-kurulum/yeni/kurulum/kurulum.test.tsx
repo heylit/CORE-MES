@@ -6,7 +6,7 @@ import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import type { CncYetkisi } from '../veri.ts';
 
 // Kurulum görünümünün yazma düğmeleri yetkiye göre görünür; çark ve önizleme sahnesi burada çizilmez. Emir ve kişi uydurmadır.
-const v = vi.hoisted(() => ({ yetki: null as CncYetkisi | null, emir: null as EmirSecenegi | null, istasyon: { id: 5, ad: 'CNC-1' } as { id: number; ad: string } | null, isaret: {} as Record<string, boolean> }));
+const v = vi.hoisted(() => ({ yetki: null as CncYetkisi | null, emir: null as EmirSecenegi | null, istasyon: { id: 5, ad: 'CNC-1' } as { id: number; ad: string } | null, isaret: {} as Record<string, boolean>, kayitDuser: false, tamam: false }));
 vi.mock('../sahne/Sahne.tsx', () => ({ Sahne: () => null, cizimModu: () => '2b', useCizimModu: () => '2b' }));
 vi.mock('./cark.ts', () => ({
   carkBasildi: () => undefined, carkBirak: () => undefined, carkBirakildi: () => undefined, carkCikti: () => undefined, carkCiz: () => undefined,
@@ -19,7 +19,9 @@ vi.mock('../veri.ts', () => ({
   seciliEmir: () => v.emir,
   emirler: () => Promise.resolve(v.emir ? [v.emir] : []),
   emirSec: () => Promise.resolve(),
-  hazirlikKaydi: () => Promise.resolve({ onaylar: [], kurulum: null, istasyon: v.istasyon }),
+  hazirlikKaydi: () => (v.kayitDuser ? Promise.reject(new Error('Alınamadı')) : Promise.resolve({
+    onaylar: [], istasyon: v.istasyon, kurulum: v.tamam ? { kisi: { id: 1, ad: 'Deneme Kisi' }, zaman: '2026-01-01T08:00:00Z', gecerli: true } : null,
+  })),
   kurulumTamam: () => Promise.resolve({ kisi: { id: 1, ad: 'Deneme Kisi' }, zaman: '2026-01-01T08:00:00Z', gecerli: true }),
   secimIsaretleri: () => v.isaret,
   secimIsaretle: () => undefined,
@@ -39,7 +41,7 @@ const yetki = (y: Partial<CncYetkisi>): CncYetkisi => ({
 });
 const ac = () => render(<BildirimSaglayici><MemoryRouter initialEntries={['/cnc-kurulum/yeni/kurulum']}><Kurulum /></MemoryRouter></BildirimSaglayici>);
 
-afterEach(() => { cleanup(); v.emir = null; v.istasyon = { id: 5, ad: 'CNC-1' }; v.isaret = {}; tezgahlariKur(null); });
+afterEach(() => { cleanup(); v.emir = null; v.istasyon = { id: 5, ad: 'CNC-1' }; v.isaret = {}; v.kayitDuser = false; v.tamam = false; tezgahlariKur(null); });
 
 describe('Kurulum düğmeleri (izinli ve reddedilen)', () => {
   it('yazan kişide Sıfırla ve emir seçiliyken Kurulum tamam görünür', async () => {
@@ -104,6 +106,22 @@ describe('4957: tezgâh iş emrinin istasyonunda mı', () => {
     cleanup();
     await goster([tezgah(3, 'ORN-T3', null)]);
     expect(await screen.findByText(/ORN-T3: istasyonu tanımlı değil/)).toBeTruthy();
+    expect(dugme().disabled).toBe(false);
+  });
+  it('tamamlanmış kurulumda iş emri başka istasyona alındıysa düğme kapanır ve neden yazar', async () => {
+    v.tamam = true;
+    await goster([tezgah(1, 'ORN-T1', 9), tezgah(2, 'ORN-T2', 5)]);
+    expect(await screen.findByText(/ORN-T1 iş emrinin istasyonunda/)).toBeTruthy();
+    expect(dugme().disabled).toBe(true);
+  });
+  it('iş emri değişince hazırlık kaydı alınamazsa önceki iş emrinin istasyonuna göre engel yazmaz', async () => {
+    await goster([tezgah(1, 'ORN-T1', 9)]);
+    await screen.findByText(/CNC-1 istasyonunda hazır/);
+    cleanup();
+    v.kayitDuser = true; v.emir = { ...EMIR, id: 8, istasyon: 'CNC-9' };
+    ac();
+    await vi.waitFor(() => { expect(document.querySelector('.tc-ck-tamam')).toBeTruthy(); });
+    expect(document.querySelector('.tc-ck-emir-uyari')).toBeNull();
     expect(dugme().disabled).toBe(false);
   });
   it('iş emri kapandıysa ya da istasyonu yoksa bunu düğmeye basmadan söyler', async () => {
