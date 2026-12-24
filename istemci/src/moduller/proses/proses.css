@@ -490,3 +490,5 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-pencere-alt > .tc-proses-alt-neden { flex: 1 1 100%; margin: 0; text-align: end; font-size: var(--yazi-s); color: var(--muted); }
 /* Seçilen malzeme dar sütunda kesilmez: sığmayan tablo karta döner. */
 .tc-proses-takim-kesme { min-inline-size: calc(var(--b-6) * 7); }
+/* Telefonda seçili parçanın adı üç noktayla kesilmez, satıra iner. */
+@media (max-width: 767px) { .tc-proses-secim .tc-ksecici-metin { white-space: normal; overflow-wrap: anywhere; } }
