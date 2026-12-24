@@ -3082,6 +3082,11 @@ export function karsilanmayanEksiler(
   return new Map([...kalan].filter(([, eksi]) => eksi > 0n));
 }
 
+// 5000: kapanmış işin parçası yalnız sonraki istasyondaki eksisini kapatmak için gönderilir ya da alınır.
+export const kapaliIsIletisi = (durum: 'bitti' | 'iptal', pay: bigint): string => {
+  const is = durum === 'bitti' ? 'Bu iş bitti' : 'Bu iş iptal edildi';
+  return pay === 0n ? `${is}; buradaki parça onun eksiğini kapatmaz.` : `${is}; eksiğini kapatmak için buradan en çok ${bindenMetin(pay)} gönderilir.`;
+};
 // 4475: depo emrin seçilen adımına teslim eder. Adım o emrin olmalı ve teslim yeri adımın istasyonu olmalı; ikisi tutmazsa etiket
 // yanlış adımı yazardı (kayıt bozulur). Bitmiş adıma teslim engel değildir (ekran uyarır); iptal edilmiş adımda iş yapılmaz.
 // İstasyonsuz adımda yer denetlenmez.
