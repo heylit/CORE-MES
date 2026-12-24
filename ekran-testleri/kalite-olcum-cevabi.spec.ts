@@ -62,3 +62,36 @@ for (const buyuk of [false, true]) {
     expect(cevaplar).toEqual([[92, { cevap: 'yanlis-yazim' }], [91, { cevap: 'dogru' }]]);
   });
 }
+
+for (const buyuk of [false, true]) {
+  test(`Sınır dışı ölçü: kapanan emir ve cevap veremeyen${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    for (const yol of ['ilk-parca/bekleyenler', 'hatali/bekleyenler', 'giris/bekleyenler', 'alet-etkileri']) {
+      await page.route(`**/api/kalite-merkezi/${yol}`, (r) => r.fulfill({ json: { emirler: [], kayitlar: [], fason: [], kaynakta: [], etkiler: [] } }));
+    }
+    const [bir, iki] = satirlar(false);
+    const olculer = [{ ...bir, son: { ...son(91, '40.5'), cevap: 'dogru', cevaplayabilir: false } }, { ...iki, son: { ...son(92, '200.1'), cevaplayabilir: false } }];
+    await page.route('**/api/kalite-merkezi/olcum-isleri', (r) => r.fulfill({ json: { isler: [IS] } }));
+    await page.route('**/api/kalite-merkezi/olcum-isleri/41', (r) => r.fulfill({ json: { is: IS, olculer, sonOlcumId: 92 } }));
+    await page.route('**/api/kalite-merkezi/olcum-cevaplari', (r) => r.fulfill({ json: { olcumler: [{ ...BEKLEYEN, emirKapandi: true }] } }));
+
+    await ac('/kalite-merkezi');
+    const satir = (metin: string) => page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: metin });
+    await satir('Her 20 parça').getByRole('button', { name: 'Aç' }).click();
+    const olcum = page.getByRole('dialog', { name: 'Ölçüm · ORN-UE-0208 · Op 20' });
+    await expect(olcum.getByText(/, değer doğru denildi$/)).toBeVisible();
+    await olcum.getByText('Sınır dışı; doğru mu, ölçenin ya da kalitenin cevabı bekleniyor.').scrollIntoViewIfNeeded();
+    await expect(olcum.getByRole('button', { name: 'Değer doğru', exact: true })).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await olcum.getByRole('button', { name: 'Kapat', exact: true }).click();
+
+    await expect(satir('Sınır dışı ölçü')).toContainText('Emir kapandı');
+    await satir('Sınır dışı ölçü').scrollIntoViewIfNeeded();
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await satir('Sınır dışı ölçü').getByRole('button', { name: 'Cevapla' }).click();
+    const panel = page.getByRole('dialog', { name: 'Sınır dışı ölçü · ORN-UE-0208 · Op 20' });
+    await expect(panel.getByText('Emir kapandı: değer artık düşürülemez.')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Yanlış yazıldı' })).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge).toBe(0);
+  });
+}
