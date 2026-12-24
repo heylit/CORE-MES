@@ -11,9 +11,9 @@ export const isMalzemeleriAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 
 export interface IsMalzemeDurumu {
   // İşin bu istasyondaki stoklanan girdi sayısı; 0 ise rotada girdi yok, çip gösterilmez.
   girdi: number;
-  // Kalan iş için yetmeyen ve açık isteği olmayan girdiler.
+  // Kalan iş için yetmeyen, açık isteği olmayan ve yoldakinin de karşılamadığı girdiler.
   eksik: number;
-  // İstenmiş, henüz teslim edilmemiş girdiler.
+  // İstenmiş ya da eksiği yolda olan, henüz teslim alınmamış girdiler.
   istendi: number;
   // Bu emir için bu istasyona yolda olan, teslim alınmayı bekleyen teslimler.
   gelen: number;
@@ -48,7 +48,7 @@ export function isMalzemeDurumu(c: IsMalzemeleriCevabi, gelenler: readonly Tesli
   let istendi = 0;
   for (const m of malzemeler) {
     if (malzemeYetiyor(m)) continue;
-    if (m.istek !== null && acikIstek(m.istek.durum)) istendi++;
+    if ((m.istek !== null && acikIstek(m.istek.durum)) || Number(isteMiktari(m)) === 0) istendi++;
     else eksik++;
   }
   const gelen = gelenler.filter((t) => t.durum === 'yolda' && t.uretimEmriId === uretimEmriId && t.hedef.istasyonId === istasyonId).length;
@@ -86,7 +86,7 @@ export function baslatmaMalzemesi(c: IsMalzemeleriCevabi | null | undefined, ure
   const eksikler = c.isler.filter((x) => x.uretimEmriId === uretimEmriId && x.siradaki === true)
     .flatMap((x) => x.malzemeler).filter((m) => m.eksik && !(m.tasinan && m.yerler.length === 0));
   if (eksikler.length === 0) return { hal: 'tamam' };
-  const istendi = eksikler.filter((m) => m.istek !== null && (acikIstek(m.istek.durum) || m.istek.yoldaTeslim != null)).length;
+  const istendi = eksikler.filter((m) => (m.istek !== null && (acikIstek(m.istek.durum) || m.istek.yoldaTeslim != null)) || Number(isteMiktari(m)) === 0).length;
   return { hal: 'eksik', eksik: eksikler.length - istendi, istendi };
 }
 export function baslatmaMalzemesiMetni(d: BaslatmaMalzemesi): string | null {

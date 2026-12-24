@@ -39,7 +39,7 @@ import { KonumSatiri, SesDugmesi, SonYaptiklarim, useSonIslemlerim } from './Oku
 import { DepoSepeti } from './Sepet.tsx';
 import { kaliteGovdesi, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { cekGovdesi, cekIsi, GelenTeslim, kaliteliAd, oncekiAnahtari, OncekiSepetSatiri, rotadaGidenler, RotayaGoreGonder, rotayaGonderIsi, SepetSatiri, sepetSatiriAnahtari, teslimAlIsi, useIstasyonAdi } from './sepet-satirlari.tsx';
-import { BURADA, EKSIK, GELDI, gelenBolumleri, girdiHali, HAZIR, iseGore, ISTENDI, yereGore } from './malzeme-isleri.ts';
+import { BURADA, EKSIK, GELDI, gelenBolumleri, girdiHali, HAZIR, iseGore, ISTENDI, yereGore, YOLDA } from './malzeme-isleri.ts';
 import { MalzemeIsleri, type MalzemeKartiCizimi } from './MalzemeIsleri.tsx';
 import { teslimRozeti, TeslimSatiri } from './TeslimSatiri.tsx';
 import { urunSatiri, useAraStok } from './statu.ts';
@@ -550,8 +550,9 @@ function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; 
   const yer = m.yerler.slice(0, 4).map((y) => `${y.konum} · ${miktarMetni(y.miktar)}`).join(', ');
   const verilen = m.emreVerilen === undefined ? '' : `, emre verilen ${birimliMiktar(m.emreVerilen, m.birim)}`;
   const eldeki = m.emreVerilen === undefined ? m.istasyonda : eldekiMalzeme(m).toFixed(3);
+  const yolda = m.eksik && Number(isteMiktari(m)) === 0;
   return (
-    <li className="tc-stok-kart tc-stok-is-kart" data-eksik={m.eksik ? '' : undefined} aria-current={secili ? 'true' : undefined} ref={satir}>
+    <li className="tc-stok-kart tc-stok-is-kart" data-eksik={m.eksik && !yolda ? '' : undefined} data-yolda={yolda ? '' : undefined} aria-current={secili ? 'true' : undefined} ref={satir}>
       <span className="tc-stok-kart-ust">
         <strong className="tc-stok-kart-ad">{m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`}</strong>
         <span className="tc-stok-kart-adet" aria-label={`İstasyonda ${birimliMiktar(m.istasyonda, m.birim)}${verilen}, gereken ${birimliMiktar(m.gereken, m.birim)}`}>
@@ -559,7 +560,7 @@ function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; 
         </span>
       </span>
       <span className="tc-stok-kart-durum">
-        {m.eksik ? <Rozet ton="hata">Eksik</Rozet> : (m.emreVerilen === undefined || Number(m.istasyonda) > 0) && <Rozet ton="tamam">İstasyonda</Rozet>}
+        {yolda ? <Rozet ton="bilgi">Yolda</Rozet> : m.eksik ? <Rozet ton="hata">Eksik</Rozet> : (m.emreVerilen === undefined || Number(m.istasyonda) > 0) && <Rozet ton="tamam">İstasyonda</Rozet>}
         {m.emreVerilen !== undefined && <Rozet ton="tamam">{Number(m.emreVerilen) < Number(m.gereken) ? `Emre verilen ${miktarMetni(m.emreVerilen)}` : 'Emre verildi'}</Rozet>}
         {/* 3987: önceki adımın parçası rotada hammaddenin adım statülü hâlidir; kart adı tek başına "hammadde istiyor" diye okunuyordu. */}
         {m.tasinan && <Rozet ton="bilgi" gorunum="cizgi">Önceki adımın parçası</Rozet>}
@@ -686,6 +687,9 @@ function GelenIsleri({ gelenler, istasyonId, buIs }: { gelenler: Teslim[]; istas
 }
 
 const isBilgisi = (id: number | null, x: { urunAd?: string | null | undefined; emirNo?: string | null | undefined }) => ({ isId: id, isAd: x.urunAd ?? null, isNo: x.emirNo ?? null });
+const GIRDI_ROZETI = {
+  tamam: { durum: BURADA, ton: 'tamam' }, istendi: { durum: ISTENDI, ton: 'uyari' }, yolda: { durum: YOLDA, ton: 'bilgi' }, eksik: { durum: EKSIK, ton: 'hata' },
+} as const;
 // İşlerin girdileri (kart #1289): bitmemiş her adımın girdisi adım bitene kadar durur. Gelen teslimin karşıladığı girdi ayrıca çizilmez.
 function girdiKartlari(isler: IsMalzemeleriCevabi['isler'], istasyonId: number, buradaki: string, gelenler: readonly Teslim[], bekleyenler: GelecekSepetCevabi['satirlar']): MalzemeKartiCizimi[] {
   return isler.flatMap((is) => is.malzemeler.flatMap((m): MalzemeKartiCizimi[] => {
@@ -694,7 +698,7 @@ function girdiKartlari(isler: IsMalzemeleriCevabi['isler'], istasyonId: number, 
     const isi = hal === 'eksik' && !m.tasinan ? depodanIsteIsi(istasyonId, buradaki, is, m) : null;
     return [{
       anahtar: `g${is.uretimEmriId}-${is.opNo}-${m.malzemeId}`, ...isBilgisi(is.uretimEmriId, is), yer: m.yerler[0]?.konum ?? '', ad: m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`,
-      miktar: birimliMiktar(m.gereken, m.birim), durum: hal === 'tamam' ? BURADA : hal === 'istendi' ? ISTENDI : EKSIK, ton: hal === 'tamam' ? 'tamam' : hal === 'istendi' ? 'uyari' : 'hata',
+      miktar: birimliMiktar(m.gereken, m.birim), ...GIRDI_ROZETI[hal],
       eylem: isi === null ? null : 'iste', isi: isi === null || m.yolda === undefined ? isi : { ...isi, not: `Yolda ${birimliMiktar(m.yolda, m.birim)} daha var; bu sayıya katılmadı` },
       ciz: () => <IsMalzemesiSatiri istasyonId={istasyonId} is={is} m={m} secili={false} />,
     }];
