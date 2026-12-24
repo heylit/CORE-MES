@@ -790,25 +790,27 @@ export const geriAlinmamisSarflar = (db: Db, uretimEmriId: number, malzemeId: nu
       WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.is_emri_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND NOT ${devreyeFisiSql('h')}
       ORDER BY h.id DESC`, [uretimEmriId, malzemeId]);
-// Emrin statüsüz girdisinin geri alınmamış üretime sarfı: hepsi ve yalnız elle yazılanı (iş emirsiz).
-export const emrinStatusuzSarfi = async (db: Db, uretimEmriId: number, malzemeId: number): Promise<{ net: string; elle: string }> =>
-  (await db.tek<{ net: string; elle: string }>(
-    `SELECT COALESCE(sum(h.miktar), 0)::text AS net, COALESCE(sum(h.miktar) FILTER (WHERE h.is_emri_id IS NULL), 0)::text AS elle
+// Emrin (katılmış kollarıyla) statüsüz girdisinin geri alınmamış üretime sarfı: hepsi ve yalnız elle yazılanı (iş emirsiz). payli: elle
+// verilenin bölmeyle geçen payı (5010) var; miktarı ellePaylari okur.
+export const emrinStatusuzSarfi = async (db: Db, emirIdler: readonly number[], malzemeId: number): Promise<{ net: string; elle: string; payli: boolean }> =>
+  (await db.tek<{ net: string; elle: string; payli: boolean }>(
+    `SELECT COALESCE(sum(h.miktar), 0)::text AS net, COALESCE(sum(h.miktar) FILTER (WHERE h.is_emri_id IS NULL), 0)::text AS elle,
+            EXISTS (SELECT 1 FROM stok_elle_payi p WHERE p.malzeme_id = $2 AND (p.kaynak_emir_id = ANY($1::int[]) OR p.hedef_emir_id = ANY($1::int[]))) AS payli
        FROM stok_hareketi h
-      WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_statu_id IS NULL
-        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [uretimEmriId, malzemeId]))!;
-// 4235: emrin bir malzemesinin statüler arası net akışı (hareketten; sayım sırasından bağımsız). Statü değiştiren transfer kaynak ve hedef
-// statü başına; geri alınmamış üretime sarf ve fire çıkışı kaynak statü başına. elle: iş emirsiz statüsüz üretime sarf (emrinStatusuzSarfi
-// ile aynı tanım). Fire ve sarf iş emri kimliğine bakılmadan sayılır: 19.10 öncesi sayım fire çıkışlarında iş emri yoktur.
-export const emrinHavuzAkisi = (db: Db, uretimEmriId: number, malzemeId: number): Promise<{ tur: 'transfer' | 'cikis'; kaynakStatuId: number | null; hedefStatuId: number | null; elle: boolean; miktar: string }[]> =>
+      WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.kaynak_statu_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [[...emirIdler], malzemeId]))!;
+// 4235: emrin (katılmış kollarıyla) bir malzemesinin statüler arası net akışı (hareketten; sayım sırasından bağımsız). Statü değiştiren transfer
+// kaynak ve hedef statü başına; geri alınmamış üretime sarf ve fire çıkışı kaynak statü başına. elle: iş emirsiz statüsüz üretime sarf
+// (emrinStatusuzSarfi ile aynı tanım). Fire ve sarf iş emri kimliğine bakılmadan sayılır: 19.10 öncesi sayım fire çıkışlarında iş emri yoktur.
+export const emrinHavuzAkisi = (db: Db, emirIdler: readonly number[], malzemeId: number): Promise<{ tur: 'transfer' | 'cikis'; kaynakStatuId: number | null; hedefStatuId: number | null; elle: boolean; miktar: string }[]> =>
   db.sorgu(
     `SELECT h.tur, h.kaynak_statu_id AS "kaynakStatuId", CASE WHEN h.tur = 'transfer' THEN h.hedef_statu_id END AS "hedefStatuId",
             (h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.is_emri_id IS NULL AND h.kaynak_statu_id IS NULL) AS elle, sum(h.miktar)::text AS miktar
        FROM stok_hareketi h
-      WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2
         AND ((h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)
           OR (h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))
-      GROUP BY 1, 2, 3, 4`, [uretimEmriId, malzemeId]);
+      GROUP BY 1, 2, 3, 4`, [[...emirIdler], malzemeId]);
 // 4675: aynı akış, birden çok emir için tek okumada; yalnız elle verileni olan emir ve malzeme çiftleri döner (çoğu emirde yoktur).
 export const emirlerinElleAkisi = (db: Db, uretimEmriIdler: readonly number[]): Promise<{ uretimEmriId: number; malzemeId: number; tur: 'transfer' | 'cikis'; kaynakStatuId: number | null; hedefStatuId: number | null; elle: boolean; miktar: string }[]> =>
   db.sorgu(
@@ -919,9 +921,11 @@ export const emirRezerveIstegiYaz = (db: Db, uretimEmriId: number, kisiId: numbe
   'INSERT INTO stok_emir_rezerve_istegi (uretim_emri_id, kisi_id) VALUES ($1, $2) ON CONFLICT (uretim_emri_id) DO NOTHING', [uretimEmriId, kisiId]);
 export const rezerveIsteyenEmirler = async (db: Db): Promise<number[]> =>
   (await db.sorgu<{ id: number }>('SELECT uretim_emri_id AS id FROM stok_emir_rezerve_istegi ORDER BY uretim_emri_id')).map((x) => x.id);
-// Emrin malzemeden net sarfı (çıkışlar eksi geri alınanlar): karşılanmış ihtiyaçtır, yeniden ayrılmaz.
+// Emrin malzemeden net sarfı (çıkışlar eksi geri alınanlar) ve elle verilenin bölmeyle geçen payı (5010): karşılanmış ihtiyaçtır, yeniden ayrılmaz.
 export const emrinNetSarfi = async (db: Db, uretimEmriId: number, malzemeId: number): Promise<string> => (await db.tek<{ miktar: string }>(
-  `SELECT coalesce(sum(CASE WHEN h.tur = 'cikis' THEN h.miktar ELSE -h.miktar END), 0)::text AS miktar FROM stok_hareketi h
+  `SELECT (coalesce(sum(CASE WHEN h.tur = 'cikis' THEN h.miktar ELSE -h.miktar END), 0)
+           + coalesce((SELECT sum(CASE WHEN p.hedef_emir_id = $1 THEN p.miktar ELSE -p.miktar END) FROM stok_elle_payi p
+                        WHERE $1 IN (p.kaynak_emir_id, p.hedef_emir_id) AND p.malzeme_id = $2 AND p.statu_id IS NULL), 0))::text AS miktar FROM stok_hareketi h
     WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2
       AND (h.cikis_nedeni = 'uretime_sarf' OR (h.tur = 'geri_alma' AND h.hedef_konum_id IS NOT NULL AND h.kaynak_konum_id IS NULL))`, [uretimEmriId, malzemeId]))!.miktar;
 
