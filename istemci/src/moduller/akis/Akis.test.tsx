@@ -121,6 +121,23 @@ describe('Akış Süresi', () => {
     expect(istekler.some((y) => y.startsWith('/akis/emirler?') && new URLSearchParams(y.split('?')[1]).get('ara') === 'FLANS')).toBe(true);
   });
 
+  // 4924: taslak, planlı ve iptal emirlerde ölçü yoktur; liste onlarla dolu açılıyordu.
+  it('4924: liste başlamış ve bitenlerle açılır; boşsa "Hepsine bak" bütün emirleri ister', async () => {
+    const goster = (y: string) => new URLSearchParams(y.split('?')[1]).get('goster');
+    const istekler: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      istekler.push(adres);
+      return json(200, goster(adres) === 'hepsi' ? LISTE : { ...LISTE, toplam: 0, satirlar: [] });
+    }));
+    ac('/akis');
+    expect(await screen.findByText('Başlamış ya da biten emir bulunamadı.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Başlamış ve biten' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Hepsine bak' }));
+    expect(await screen.findByText('UE-000005')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hepsi' }).getAttribute('aria-pressed')).toBe('true');
+    expect(istekler.map(goster)).toEqual(['baslamis', 'hepsi']);
+  });
+
   // 4388: partilere dağıtılmış ana emir (üst kayıt) listede "0" yazmaz; partileriyle yazar, partilerin adedi değişmez.
   it('4388: üst kayıt Adet sütununda "2 parti, 30 adet" yazar, 0 yazmaz', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(200, { ...LISTE, satirlar: [

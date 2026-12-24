@@ -18,7 +18,10 @@ export interface AkisIsEmriSatiri {
 export interface AkisOlaySatiri {
   isEmriId: number | null; zaman: string; olay: 'baslat' | 'bitir' | 'duraklat' | 'durdur' | 'devam' | 'ayar';
   durusNedeniId: number | null; istasyonId: number | null; kisiId: number;
+  // Başlatmanın kaynağı; başlatma dışındaki olayda null. Ofisten başlatılan adımın olay anı çalışma saati değildir.
+  baslatanKaynak: string | null;
 }
+export interface AkisKullanimSatiri { isEmriId: number; baslama: string; bitis: string | null }
 // Refakat kartıyla sayılmışsa kartı (kart #708: Akış Süresi kartın akışını kartla sayılanlardan ölçer); kartsız sayımda null.
 export interface AkisSayimSatiri {
   isEmriId: number | null; zaman: string; tur: 'saglam' | 'hurda'; adet: number; duzeltme: boolean; refakatPartisiId: number | null; kisiId: number; hurdaNedeniId: number | null;
@@ -46,13 +49,25 @@ export function akisIsEmirleriGetir(db: Db, emirId: number): Promise<AkisIsEmriS
 
 export function akisOlaylariGetir(db: Db, emirId: number): Promise<AkisOlaySatiri[]> {
   return db.sorgu<AkisOlaySatiri>(
-    `SELECT "isEmriId", ${ISO('zaman')} AS zaman, olay, "durusNedeniId", "istasyonId", "kisiId" FROM (
-       SELECT k.is_emri_id AS "isEmriId", k.zaman, k.olay, NULL::int AS "durusNedeniId", k.istasyon_id AS "istasyonId", k.kisi_id AS "kisiId", 0 AS defter, k.id
+    `SELECT "isEmriId", ${ISO('zaman')} AS zaman, olay, "durusNedeniId", "istasyonId", "kisiId", "baslatanKaynak" FROM (
+       SELECT k.is_emri_id AS "isEmriId", k.zaman, k.olay, NULL::int AS "durusNedeniId", k.istasyon_id AS "istasyonId", k.kisi_id AS "kisiId",
+              CASE WHEN k.olay = 'baslat' THEN k.baslatan_kaynak END AS "baslatanKaynak", 0 AS defter, k.id
          FROM uretim_kaydi k WHERE k.emir_id = $1
        UNION ALL
-       SELECT o.is_emri_id, o.zaman, o.olay, o.durus_nedeni_id, o.istasyon_id, o.kisi_id, 1, o.id FROM uretim_olayi_gecerli o WHERE o.emir_id = $1
+       SELECT o.is_emri_id, o.zaman, o.olay, o.durus_nedeni_id, o.istasyon_id, o.kisi_id, NULL, 1, o.id FROM uretim_olayi_gecerli o WHERE o.emir_id = $1
      ) t ORDER BY t.zaman, t.defter, t.id`,
     [emirId],
+  );
+}
+
+// Adımların yer kullanımları (OEE'nin çalışma saatini okuduğu kayıt); açık kullanımda bitiş null, sıfır süreli kullanım satır vermez.
+export function akisKullanimlariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<AkisKullanimSatiri[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<AkisKullanimSatiri>(
+    `SELECT k.is_emri_id AS "isEmriId", ${ISO('k.baslama')} AS baslama, ${NULLU_ISO('k.bitis')} AS bitis
+       FROM uretim_emirleri_makine_kullanimi k
+      WHERE k.is_emri_id = ANY($1::int[]) AND (k.bitis IS NULL OR k.bitis > k.baslama) ORDER BY k.baslama, k.id`,
+    [[...isEmriIdleri]],
   );
 }
 

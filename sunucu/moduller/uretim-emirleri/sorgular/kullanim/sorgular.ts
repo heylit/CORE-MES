@@ -185,6 +185,36 @@ export function istasyonDurusSureleri(
   );
 }
 
+// Makinelerin [baslangic, bitis) ile kesişen duruşları (4924): duruş, durdurmanın kapattığı kullanımın makinelerine yazılır; makinesi
+// bilinmeyen duruş satır vermez. İşin kendi olayından, bitişinden ya da iptalinden önce makinede başka kullanım başlarsa duruş orada
+// biter: makine artık durmuyordur (devralınan makine hiç durmamıştır). Süren duruş pencerenin sonuna kadardır; çağıran pencereyi şimdide
+// bitirir. Neden düzeltmeleriyle okunur. LEAST boş değeri saymaz.
+export interface MakineDurusSatiri { id: number; durusNedeniId: number; baslangic: string; bitis: string }
+export function makineDuruslariGetir(db: Db, makineIdleri: readonly number[], baslangic: string, bitis: string): Promise<MakineDurusSatiri[]> {
+  return db.sorgu<MakineDurusSatiri>(
+    `SELECT d.makine_id AS id, d.durus_nedeni_id AS "durusNedeniId", ${ISO('GREATEST(d.zaman, $2::timestamptz)')} AS baslangic, ${ISO('d.son')} AS bitis
+       FROM (SELECT DISTINCT k.makine_id, o.id, o.durus_nedeni_id, o.zaman,
+                    LEAST($3::timestamptz, e.iptal, CASE WHEN i.bitis >= o.zaman THEN i.bitis END,
+                      (SELECT min(n.zaman) FROM uretim_olayi n WHERE n.emir_id = o.emir_id AND n.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                          AND (n.zaman, n.id) > (o.zaman, o.id) AND n.olay <> 'ayar'),
+                      (SELECT min(b.zaman) FROM uretim_kaydi b WHERE b.emir_id = o.emir_id AND b.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                          AND b.olay = 'bitir' AND b.zaman >= o.zaman),
+                      (SELECT min(y.baslama) FROM uretim_emirleri_makine_kullanimi y
+                        WHERE y.makine_id = k.makine_id AND y.baslama >= k.bitis AND y.id <> k.id)) AS son
+               FROM uretim_olayi_gecerli o
+               JOIN uretim_emri e ON e.id = o.emir_id
+               LEFT JOIN uretim_emirleri_is_emri i ON i.id = o.is_emri_id
+               JOIN uretim_emirleri_makine_kullanimi k ON k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                AND k.makine_id IS NOT NULL AND k.bitis = (
+                  SELECT max(x.bitis) FROM uretim_emirleri_makine_kullanimi x
+                   WHERE x.emir_id = o.emir_id AND x.is_emri_id IS NOT DISTINCT FROM o.is_emri_id AND x.bitis <= o.zaman)
+              WHERE o.olay = 'durdur' AND o.zaman < $3::timestamptz AND k.makine_id = ANY($1::int[])) d
+      WHERE d.son > GREATEST(d.zaman, $2::timestamptz)
+      ORDER BY d.makine_id, d.zaman, d.id`,
+    [[...makineIdleri], baslangic, bitis],
+  );
+}
+
 // Emrin sıradaki işinin çalışmaya son geçişi: son başlatma ya da duraklatma/duruş sonrası son devam. Emir şu an duruyor olsa da
 // döner; çalışıp çalışmadığı son olaydan okunur.
 export function calismayaGecisAnlari(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; an: string }[]> {

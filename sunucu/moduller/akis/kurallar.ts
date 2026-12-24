@@ -35,7 +35,8 @@ export interface AkisHareketi {
   cikisNedeni: string | null;
 }
 
-export interface AkisOlayi { isEmriId: number | null; zaman: string; olay: UretimOlayi; kisiId?: number; durusNedeniId?: number | null }
+export interface AkisOlayi { isEmriId: number | null; zaman: string; olay: UretimOlayi; kisiId?: number; durusNedeniId?: number | null; baslatanKaynak?: string | null }
+export interface AkisKullanimi { isEmriId: number; baslama: string; bitis: string | null }
 export interface AkisSayimi { isEmriId: number | null; zaman: string; tur: 'saglam' | 'hurda'; adet: number; kisiId?: number; hurdaNedeniId?: number | null }
 
 // 4494 D3: kartsız başlatılan işin sayımı hiçbir kartta değildir; kartın adım satırı 0 yerine "kartsız N" der. Sayım karta yazılmaz,
@@ -59,6 +60,9 @@ export interface AkisGirdisi {
   // İş emri başına Üretim Emirleri süre özetinin net birim süresi (dk); çevrim bu tanımdan okunur, burada yeniden hesaplanmaz (AKS-4 a).
   birimSureler: ReadonlyMap<number, number | null>;
   olaylar: readonly AkisOlayi[];
+  kullanimlar: readonly AkisKullanimi[];
+  // SmartES'in başlattığı adımın hiçbir makinede olmadığı aralıklar (4851); bitişi boş olan, makinesi alınmış ama sürmekte olan adımdır.
+  tezgahsiz: readonly { isEmriId: number; bitis: string | null }[];
   sayimlar: readonly AkisSayimi[];
   fason: readonly { isEmriId: number; yon: 'gidis' | 'donus'; zaman: string; adet: number }[];
   hareketler: readonly AkisHareketi[];
@@ -142,6 +146,30 @@ export function adimAraliklari(
     if (bit > bas) sonuc.push({ tur: durum, bas, bit, acik: adim.bitis === null });
   }
   return sonuc;
+}
+
+// AKS-14 (4924): işlemenin saati OEE'nin okuduğu yer kullanım kaydıdır; olay yalnız durumu söyler. Ofisten girilen üretim aralığını
+// yalnız kullanıma yazar, bitirilmeyen adımın son olayı da aralık kapandıktan sonra sürüyor görünür. Üst üste binen kullanımlar bir kez
+// sayılır; hazırlık, duraklama ve duruş kendi adıyla kalır; kullanımlar arasındaki boşluk hiçbir bölüme yazılmaz. İlk kullanımdan önceki
+// işleme (makine kaydından önce başlamış adım) olaylardan okunur; ofisten saatsiz başlatılmışsa o saat bilinmez, bölüm yazılmaz.
+// tezgahsizSurer: SmartES'in sürdürdüğü adımın makinesi alınmıştır; makinesiz geçen süre işleme değildir ama adım sürüyor görünür.
+export function islemeKullanimdan(
+  araliklar: readonly Aralik[], kullanimlar: readonly { baslama: string; bitis: string | null }[], ofisten: boolean, simdi: number, tezgahsizSurer = false,
+): Aralik[] {
+  if (kullanimlar.length === 0 && !ofisten) return [...araliklar];
+  const cikar = (a: Aralik, engeller: readonly { bas: number; bit: number }[]): Aralik[] => engeller.reduce<Aralik[]>(
+    (kalan, e) => kalan.flatMap((k) => (e.bit <= k.bas || e.bas >= k.bit ? [k]
+      : [...(e.bas > k.bas ? [{ ...k, bit: e.bas, acik: false }] : []), ...(e.bit < k.bit ? [{ ...k, bas: e.bit }] : [])])), [a]);
+  const durumlar = araliklar.filter((a) => a.tur !== 'isleme' && a.tur !== 'bekleme');
+  const surer = kullanimlar.some((k) => k.bitis === null);
+  const ilkKullanim = enKucuk(kullanimlar.map((k) => an(k.baslama))) ?? 0;
+  const oncesi = ofisten ? [] : araliklar.filter((a) => a.tur === 'isleme').map((a) => ({ bas: a.bas, bit: Math.min(a.bit, ilkKullanim) }));
+  const isleme = aralikBirlesimi([oncesi, kullanimlar.map((k) => ({ bas: an(k.baslama), bit: k.bitis === null ? simdi : an(k.bitis) }))])
+    .flatMap((k) => cikar({ tur: 'isleme', ...k, acik: surer && k.bit === simdi }, durumlar));
+  const sonIsleme = isleme.at(-1);
+  if (tezgahsizSurer && sonIsleme !== undefined && araliklar.some((a) => a.tur === 'isleme' && a.acik)) isleme[isleme.length - 1] = { ...sonIsleme, acik: true };
+  const beklemeler = araliklar.filter((a) => a.tur === 'bekleme').flatMap((b) => cikar(b, isleme));
+  return [...durumlar, ...isleme, ...beklemeler].sort((a, b) => a.bas - b.bas);
 }
 
 // AKS-2: fason adım ilk gidişten son dönüşe kadar fasondadır; dönen adet gidenin altındaysa "şimdi"ye kadar sürer.
@@ -294,10 +322,16 @@ export function emirAkisi(g: AkisGirdisi): Omit<EmirAkisiCevabi, 'emir'> {
       const f = fasonAraligi(g.fason.filter((h) => h.isEmriId === a.id), simdi);
       araliklar.set(a.id, f === null ? [] : [f]);
     } else {
-      araliklar.set(a.id, adimAraliklari(a, g.olaylar.filter((o) => o.isEmriId === a.id), simdi, surer));
+      const olaylar = g.olaylar.filter((o) => o.isEmriId === a.id);
+      araliklar.set(a.id, islemeKullanimdan(adimAraliklari(a, olaylar, simdi, surer), g.kullanimlar.filter((k) => k.isEmriId === a.id),
+        olaylar.some((o) => o.baslatanKaynak === 'elle'), simdi, g.tezgahsiz.some((t) => t.isEmriId === a.id && t.bitis === null)));
     }
   }
-  const ilkOlay = (id: number): number | null => enKucuk((araliklar.get(id) ?? []).filter((x) => x.tur !== 'bekleme').map((x) => x.bas));
+  // Süresi bilinmeyen adımın da başladığı an bellidir: önündeki bekleme orada biter.
+  const ilkOlay = (id: number): number | null => enKucuk([
+    ...(araliklar.get(id) ?? []).filter((x) => x.tur !== 'bekleme').map((x) => x.bas),
+    ...g.olaylar.filter((o) => o.isEmriId === id && (o.olay === 'ayar' || o.olay === 'baslat')).map((o) => an(o.zaman)),
+  ]);
   const uretimBasladi = g.emir.baslama === null ? null : an(g.emir.baslama);
   const son = adimlar.at(-1);
   const uretimBitti = son?.bitis === null || son === undefined ? null : an(son.bitis);

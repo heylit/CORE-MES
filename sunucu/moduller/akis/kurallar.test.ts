@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   adimAraliklari, aralikBirlesimi, listeOzeti, aramaMetni, calisilanSure, emirAkisi, fasonAraligi, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, sevkAni, statuKalislari, type AkisAdimi, type AkisGirdisi, type AkisHareketi,
-  enGecBitis, FATURA_EKSIGI, faturaDurumu, kalemSevki, kalemTerminRiski, kapanisEksikleri, siparisAsamasi, siparisTerminRiski, type AkisKalemi,
+  enGecBitis, islemeKullanimdan, FATURA_EKSIGI, faturaDurumu, kalemSevki, kalemTerminRiski, kapanisEksikleri, siparisAsamasi, siparisTerminRiski, type AkisKalemi,
   kartsizSayimlar,
 } from './kurallar.ts';
 import type { SiparisAkisEmri } from '#paylasilan/sozlesme/akis.ts';
@@ -24,7 +24,7 @@ const STATULER = new Map([[11, { ad: 'HM', tur: 'HM' as const }], [12, { ad: 'YM
 const girdi = (g: Partial<AkisGirdisi>): AkisGirdisi => ({
   simdi: z(SIMDI),
   emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'basladi', baslama: null, teslim: null },
-  adimlar: [], birimSureler: new Map(), olaylar: [], sayimlar: [], fason: [], hareketler: [], statuler: STATULER, partiGirisleri: new Map(), sevk: null, calisma: null,
+  adimlar: [], birimSureler: new Map(), olaylar: [], kullanimlar: [], tezgahsiz: [], sayimlar: [], fason: [], hareketler: [], statuler: STATULER, partiGirisleri: new Map(), sevk: null, calisma: null,
   ...g,
 });
 
@@ -50,6 +50,46 @@ describe('AKS-1 adım aralıkları', () => {
   test('olayı olmayan adımda başlama-bitiş işleme sayılır; başlamamış adımda bölüm yok', () => {
     assert.deepEqual(adimAraliklari(adim({ id: 1, opNo: 10, baslama: z(0), bitis: z(45) }), [], 0).map((s) => s.tur), ['isleme']);
     assert.deepEqual(adimAraliklari(adim({ id: 1, opNo: 10 }), [], 0), []);
+  });
+});
+
+describe('AKS-14 işlemenin saati kullanım kaydından (4924)', () => {
+  const k = (bas: number, bit: number | null) => ({ baslama: z(bas), bitis: bit === null ? null : z(bit) });
+  const olaylar = [{ zaman: z(0), olay: 'ayar' as const }, { zaman: z(20), olay: 'baslat' as const }, { zaman: z(60), olay: 'durdur' as const }, { zaman: z(80), olay: 'devam' as const }];
+  const hesapla = (kullanimlar: { baslama: string; bitis: string | null }[], ofisten = false, o: Parameters<typeof adimAraliklari>[1] = olaylar, tezgahsizSurer = false) =>
+    islemeKullanimdan(adimAraliklari(adim({ id: 1, opNo: 10 }), o, Date.parse(z(100))), kullanimlar, ofisten, Date.parse(z(100)), tezgahsizSurer)
+      .map((a) => [a.tur, (a.bas - Date.parse(z(0))) / 60_000, (a.bit - Date.parse(z(0))) / 60_000, a.acik]);
+
+  test('terminalde açılıp duruşta kapanan kullanımla süreler olaylardakiyle aynıdır; açık kullanım sürer', () => {
+    assert.deepEqual(hesapla([k(0, 60), k(80, null)]), [['hazirlik', 0, 20, false], ['isleme', 20, 60, false], ['durus', 60, 80, false], ['isleme', 80, 100, true]]);
+  });
+  test('kapanan kullanımdan sonrası işleme değildir, boşluk adlandırılmaz; iki makine bir kez sayılır', () => {
+    assert.deepEqual(hesapla([k(0, 30), k(10, 40), k(50, 55)], false, [{ zaman: z(0), olay: 'baslat' }]), [['isleme', 0, 40, false], ['isleme', 50, 55, false]]);
+  });
+  test('duruşun üstüne düşen kullanım duruş kalır', () => {
+    assert.deepEqual(hesapla([k(20, 100)]).filter((a) => a[0] === 'durus' || a[0] === 'isleme'), [['isleme', 20, 60, false], ['durus', 60, 80, false], ['isleme', 80, 100, false]]);
+  });
+  test('kullanımı olmayan adım olaylardan okunur; ofisten saatsiz başlatılmışsa işleme yazılmaz', () => {
+    assert.deepEqual(hesapla([], false, [{ zaman: z(0), olay: 'baslat' }]), [['isleme', 0, 100, true]]);
+    assert.deepEqual(hesapla([], true, [{ zaman: z(0), olay: 'baslat' }]), []);
+  });
+  test('yeniden açılmadan önceki bekleme, içine düşen kullanım kadar kısalır', () => {
+    const o = [{ zaman: z(0), olay: 'baslat' as const }, { zaman: z(10), olay: 'bitir' as const }, { zaman: z(50), olay: 'baslat' as const }];
+    assert.deepEqual(hesapla([k(0, 10), k(20, 30), k(50, null)], false, o),
+      [['isleme', 0, 10, false], ['bekleme', 10, 20, false], ['isleme', 20, 30, false], ['bekleme', 30, 50, false], ['isleme', 50, 100, true]]);
+  });
+  test('makine kaydından önce başlamış adımın ilk bölümü olaylardan okunur; ofisten başlatılanda okunmaz', () => {
+    const o = [{ zaman: z(0), olay: 'baslat' as const }, { zaman: z(30), olay: 'durdur' as const }, { zaman: z(40), olay: 'devam' as const }];
+    assert.deepEqual(hesapla([k(60, 70)], false, o), [['isleme', 0, 30, false], ['durus', 30, 40, false], ['isleme', 40, 70, false]]);
+    assert.deepEqual(hesapla([k(60, 70)], true, o), [['durus', 30, 40, false], ['isleme', 60, 70, false]]);
+  });
+  test("makinesi alınmış ama SmartES'te süren adım: makinesiz süre işleme değildir, son bölüm sürüyor görünür; durmuşsa görünmez", () => {
+    const basladi = [{ zaman: z(0), olay: 'baslat' as const }];
+    assert.deepEqual(hesapla([k(0, 30)], false, basladi, true), [['isleme', 0, 30, true]]);
+    assert.deepEqual(hesapla([k(0, 30)], false, [...basladi, { zaman: z(50), olay: 'durdur' }], true), [['isleme', 0, 30, false], ['durus', 50, 100, true]]);
+  });
+  test('iki makineden biri bırakılınca öteki sürüyorsa adım sürer', () => {
+    assert.deepEqual(hesapla([k(0, 30), k(0, null)], false, [{ zaman: z(0), olay: 'baslat' }]), [['isleme', 0, 100, true]]);
   });
 });
 

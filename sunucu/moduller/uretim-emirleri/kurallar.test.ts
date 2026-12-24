@@ -4,7 +4,7 @@ import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  BASLATMA_DURUMU, BITIRME_DURUMU, DURAKLI_DURDUR, MAKINEDE_AYNI_IS, MAKINE_DOLU, ISTASYON_PASIF_ACMA, ISTASYON_PASIF_BASLATMA, ISTASYON_YOK,
+  ayrilanKol, BASLATMA_DURUMU, BITIRME_DURUMU, DURAKLI_DURDUR, MAKINEDE_AYNI_IS, MAKINE_DOLU, ISTASYON_PASIF_ACMA, ISTASYON_PASIF_BASLATMA, ISTASYON_YOK,
   AYAR_PLANLI_DEGIL, AYAR_YINELENDI, REFAKAT_IPTAL, adimliOzetSay, ayarIhlali, isEmriSureOzeti, refakatIhlali, refakatQrMetni,
   acmaIstasyonIhlali, adimDegisiyorMu, adimIhlali, adimNotuIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, bitirmeIhlali, calismaDurumu, devamIhlali, duraklatmaIhlali,
   durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, calisilacakMakineler, devamMakinesi, makineDoluIhlali, saglamToplamIhlali, sayimIhlali, toplamAsimiIhlali,
@@ -549,4 +549,9 @@ test('4693: birden çok makinede durmuş iş tek makinede sürer: atanmış maki
   assert.deepEqual(devamMakinesi([1, 2], 2), [2]);
   assert.equal(devamMakinesi([1, 2], 3), 'secilmeli');
   assert.equal(devamMakinesi([1, 2], null), 'secilmeli');
+});
+
+test('4924: ana emre parça getiren kol "Birleşti" kalır; bütün adedi ayrılan kol hurda ya da reddir', () => {
+  assert.deepEqual([[10, 2, 0], [10, 0, 0], [10, 2, 7], [10, 10, 0], [10, 3, 7], [10, 0, 10]].map(([adet, hurda, red]) => ayrilanKol({ adet: adet!, hurda: hurda!, red: red! })),
+    [null, null, null, 'hurda', 'hurda', 'red']);
 });

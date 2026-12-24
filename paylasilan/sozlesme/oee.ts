@@ -73,6 +73,9 @@ export const oeeCevabi = z.object({
     kaynak: z.enum(OEE_KAYNAKLARI),
     // Geçiş içinde tezgâh bağlantısının olmadığı planlı süre (dakika); o sürede çalışma terminalden alınır.
     veriBosluguDk: z.number(),
+    // Planlı süreden duruşa giden kısım: en çok süre kaybettiren nedenler (en çok beş, uzundan kısaya) ve bütün nedenlerin toplamı.
+    // Duraklama duruş değildir.
+    duruslar: z.object({ nedenler: z.array(z.object({ neden: z.string(), dk: z.number() })), toplamDk: z.number() }),
   })),
 });
 export type OeeCevabi = z.output<typeof oeeCevabi>;
