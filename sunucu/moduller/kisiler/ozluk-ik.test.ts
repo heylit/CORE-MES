@@ -87,9 +87,9 @@ describe('İK özlük itmesi (gerçek PostgreSQL)', () => {
   );
   const it = (aktor: number, kisi: number, cikisTarihi: string | null, ek: Partial<{ ad: string; sicilNo: string | null; gorev: string | null }> = {}) =>
     o().vt.tx((db) => ozluguIkdenYaz(db, aktor, kisi, { ad: 'Ayşe Deneme', sicilNo: 'S-10', gorev: 'Ayarcı', cikisTarihi, ...ek }));
-  const reddeder = (kod: string, mesaj: string) => (hata: unknown): boolean => {
+  const reddeder = (kod: string, mesaj: string, alan?: string) => (hata: unknown): boolean => {
     assert.ok(hata instanceof UygulamaHatasi, String(hata));
-    assert.deepEqual(hata.govde(), { kod, mesaj });
+    assert.deepEqual(hata.govde(), { kod, mesaj, ...(alan === undefined ? {} : { alan }) });
     return true;
   };
 
@@ -187,7 +187,7 @@ describe('İK özlük itmesi (gerçek PostgreSQL)', () => {
   test('sicil başka kişide varsa itme çakışmayla reddedilir, hiçbir alan değişmez; olmayan kişi bulunamaz', async () => {
     await o().vt.tx((db) => kisiEkle(db, { ad: 'Sicilli', sicilNo: 'S-99' }));
     const kisi = await o().vt.tx((db) => kisiEkle(db, { ad: 'Hedef' }));
-    await assert.rejects(it(adminId, kisi, null, { sicilNo: 'S-99' }), reddeder('CAKISMA', ILETILER.sicilVar));
+    await assert.rejects(it(adminId, kisi, null, { sicilNo: 'S-99' }), reddeder('CAKISMA', ILETILER.sicilVar, 'sicilNo'));
     assert.deepEqual({ ad: (await satir(kisi))!.ad, ik: (await satir(kisi))!.ozluk_ik }, { ad: 'Hedef', ik: false });
     await assert.rejects(it(adminId, 2147480000, null), reddeder('BULUNAMADI', ILETILER.kisiYok));
     await assert.rejects(o().sahip.sorgu('UPDATE kisi SET ozluk_cikis_tarihi = CURRENT_DATE WHERE id = $1', [kisi]), /kisi_ozluk_cikisi_ik_bagli/);

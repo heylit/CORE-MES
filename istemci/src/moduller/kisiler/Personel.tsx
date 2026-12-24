@@ -12,7 +12,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { HesapPenceresi, KisiFormu, ParolaPenceresi, PinPenceresi, eskiyseYenile, listeyeYaz } from './KisiPencereleri.tsx';
+import { HesapPenceresi, KisiFormu, ParolaPenceresi, PasifZimmetleri, PinPenceresi, eskiyseYenile, listeyeYaz } from './KisiPencereleri.tsx';
 import { kisileriSuz, type DurumSuzgeci } from './suzme.ts';
 import { KisiExcelMenusu } from './ExcelGirisi.tsx';
 import './personel.css';
@@ -374,6 +374,7 @@ export function Personel() {
               ? `${pasifeAlinacak.ad} pasife alınırsa girişi kapanır.`
               : `${pasifeAlinacak?.ad ?? ''} pasife alınacak.`}
         </p>
+        {pasifeAlinacak !== null && <PasifZimmetleri kisi={pasifeAlinacak} />}
       </OnayPenceresi>
       <OnayPenceresi
         acik={oturumuKapanacak !== null}

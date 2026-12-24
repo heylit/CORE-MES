@@ -4,6 +4,7 @@ import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { gizli } from '../gizli.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { demirbasTuruSemasi } from './idari-isler.ts';
 
 const KIMLIK = z.number().int().positive().max(2147483647);
 
@@ -63,6 +64,11 @@ export const kisiEkIslemleriSemasi = z.object({
 });
 export const kisiEkIslemleriCevabi = z.object({
   islemler: z.array(z.string()), devredilmez: z.array(z.string()), kisiler: z.array(kisiEkIslemleriSemasi),
+});
+
+// Pasife alma sorusunda kişinin iade etmediği zimmetler. null: İdari İşler bağı kurulmamış, zimmet bilinmiyor.
+export const kisiZimmetleriCevabi = z.object({
+  zimmetler: z.array(z.object({ demirbasNo: z.string(), tur: demirbasTuruSemasi, markaModel: z.string().nullable() })).nullable(),
 });
 
 export const kisiParametresi = z.object({ id: z.coerce.number<number>().pipe(KIMLIK) });
@@ -150,6 +156,7 @@ export type PersonelCevabi = z.output<typeof kisilerCevabi>;
 export type EksikBilgiOzetiCevabi = z.output<typeof eksikBilgiOzetiCevabi>;
 // Başka modülün okuduğu görünüm: sürüm yalnız Personel ekranının komutları içindir, okuyan modül onu taşımak zorunda değildir.
 export type KisilerCevabi = { kisiler: Omit<KisiOzeti, 'surum'>[] };
+export type KisiZimmetleriCevabi = z.output<typeof kisiZimmetleriCevabi>;
 export type RollerCevabi = z.output<typeof rollerCevabi>;
 export type RolIslemleriCevabi = z.output<typeof rolIslemleriCevabi>;
 export type RolEkleGovdesi = z.input<typeof rolEkleGovdesi>;

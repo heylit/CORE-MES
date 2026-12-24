@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import type {
   Demirbas, DemirbasCevabi, DemirbasDurumu, DemirbasEkleGovdesi, DemirbaslarCevabi, DemirbasTuru, ElleDurum, IadeDurumu, KisiSecenekleriCevabi,
   Zimmet as ZimmetKaydi, ZimmetCevabi, ZimmetlerCevabi,
@@ -22,13 +23,17 @@ const kucuk = (m: string) => m.toLocaleLowerCase('tr-TR');
 // uyarı şeridinde sayılır ve demirbaşın penceresinden kişiye bağlanır.
 export function Zimmet() {
   const yazar = useIslemVar('idari-isler.zimmet-yaz');
-  const [ara, araYaz] = useState('');
+  // Personel ekranındaki pasife alma sorusu kişinin adıyla açar.
+  const [adres] = useSearchParams();
+  const [ara, araYaz] = useState(() => adres.get('ara') ?? '');
   const [durum, durumYaz] = useState<DemirbasDurumu | null>(null);
   const [secili, seciliYaz] = useState<number | null>(null);
   const [form, formYaz] = useState<{ demirbas: Demirbas | null } | null>(null);
   const liste = useQuery({ queryKey: anahtarlar.demirbaslar, queryFn: () => api.get<DemirbaslarCevabi>('/idari-isler/demirbaslar') });
   const hepsi = liste.data?.demirbaslar ?? [];
   const bagsiz = hepsi.filter((d) => d.acikZimmet !== null && d.acikZimmet.kisiId === null).length;
+  const pasifte = hepsi.filter((d) => d.acikZimmet?.kisiPasif === true);
+  const pasifAdlar = [...new Set(pasifte.map((d) => d.acikZimmet?.kisiAd ?? '—'))];
   const aranan = kucuk(ara.trim());
   const gorunen = hepsi.filter((d) => (durum === null || d.durum === durum) && (aranan === '' || [
     d.no, d.markaModel, d.seriNo, DEMIRBAS_TURU[d.tur].etiket, d.acikZimmet === null ? null : zimmetSahibi(d.acikZimmet),
@@ -50,6 +55,12 @@ export function Zimmet() {
           <p className="tc-ii-uyari" role="status">
             <Simge ad="alert" />
             <span>{bagsiz} zimmet İK'dan kişisiz taşındı; demirbaşı açıp kişiye bağlayın.</span>
+          </p>
+        )}
+        {pasifte.length > 0 && (
+          <p className="tc-ii-uyari" role="status">
+            <Simge ad="alert" />
+            <span>{pasifte.length} demirbaş pasif kişinin üzerinde: {pasifAdlar.slice(0, 3).join(', ')}{pasifAdlar.length > 3 ? ` ve ${String(pasifAdlar.length - 3)} kişi daha` : ''}. Geri alın ya da devredin.</span>
           </p>
         )}
         <div className="tc-ii-iki">
@@ -75,7 +86,7 @@ export function Zimmet() {
               <tbody>
                 {gorunen.map((d) => (
                   <tr key={d.id} className="tc-ii-tiklanir" onClick={() => seciliYaz(d.id)}
-                    data-uyari={d.acikZimmet !== null && d.acikZimmet.kisiId === null ? 'yakin' : undefined}>
+                    data-uyari={d.acikZimmet !== null && (d.acikZimmet.kisiId === null || d.acikZimmet.kisiPasif) ? 'yakin' : undefined}>
                     <td className="mono"><button type="button" className="tc-ii-bag" onClick={(o) => { o.stopPropagation(); seciliYaz(d.id); }}>{d.no}</button></td>
                     <td><Simge ad={DEMIRBAS_TURU[d.tur].simge} /> {DEMIRBAS_TURU[d.tur].etiket}</td>
                     <td>{d.markaModel ?? '—'}</td>
@@ -84,6 +95,7 @@ export function Zimmet() {
                     <td>
                       {d.acikZimmet === null ? '—' : zimmetSahibi(d.acikZimmet)}
                       {d.acikZimmet !== null && d.acikZimmet.kisiId === null && <> <Rozet ton="uyari">Kişiye bağlanmamış</Rozet></>}
+                      {d.acikZimmet?.kisiPasif === true && <> <Rozet ton="uyari">Pasif kişi</Rozet></>}
                     </td>
                     <td className="mono">{d.acikZimmet?.verilis == null ? '—' : tarihMetni(d.acikZimmet.verilis)}</td>
                   </tr>
@@ -180,6 +192,7 @@ function DemirbasPenceresi({ demirbas: d, yazar, kapat, duzenle }: { demirbas: D
           <p className="tc-ii-kutu">
             <strong>{zimmetSahibi(z)}</strong>
             {z.kisiId === null && <> <Rozet ton="uyari">Kişiye bağlanmamış</Rozet></>}
+            {z.kisiPasif && <> <Rozet ton="uyari">Pasif kişi</Rozet></>}
             <span className="tc-ii-soluk"> · {z.verilis === null ? 'veriliş tarihi yok' : `${tarihMetni(z.verilis)} tarihinden beri`}</span>
           </p>
         )}

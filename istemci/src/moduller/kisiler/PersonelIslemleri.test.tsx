@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { KisiOzeti, PersonelCevabi, RollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import type { KisiOzeti, KisiZimmetleriCevabi, PersonelCevabi, RollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { Personel } from './Personel.tsx';
@@ -36,7 +36,7 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 
 type Istek = { yol: string; govde: unknown };
 
-function sunucuKur(kullanici: Kullanici, kisiler: KisiOzeti[], komut?: (yol: string) => Response): Istek[] {
+function sunucuKur(kullanici: Kullanici, kisiler: KisiOzeti[], komut?: (yol: string) => Response, zimmetler: KisiZimmetleriCevabi['zimmetler'] = []): Istek[] {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: { body?: string }) => {
     const yol = adres.replace('/api', '');
@@ -45,6 +45,7 @@ function sunucuKur(kullanici: Kullanici, kisiler: KisiOzeti[], komut?: (yol: str
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol === '/kisiler' && govde === undefined) return json(200, { kisiler } satisfies PersonelCevabi);
     if (yol === '/roller') return json(200, ROLLER);
+    if (/^\/kisiler\/\d+\/zimmetler$/.test(yol)) return json(200, { zimmetler } satisfies KisiZimmetleriCevabi);
     if (komut && govde !== undefined) return komut(yol);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -194,6 +195,44 @@ describe('Personel: kişi, hesap ve parola işlemleri', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ayşe Deneme yeniden aktif yap' }));
     expect(await screen.findByText('Kişi yeniden aktif yapıldı.')).toBeTruthy();
     expect(komutlar(istekler).map((i) => i.yol)).toEqual(['/kisiler/10/pasife-al', '/kisiler/10/aktif-yap']);
+  });
+
+  it('KIS-1: soru kişinin üzerindeki demirbaşları yazar, pasife almayı engellemez; zimmet ekranına yalnız onu görebilen gider; okunamayan zimmet "yok" denmez', async () => {
+    const eldeki = [{ demirbasNo: 'DB-00051', tur: 'dizustu' as const, markaModel: 'Deneme dizüstü' }, { demirbasNo: 'DB-00052', tur: 'anahtar' as const, markaModel: null }];
+    const sor = async (kullanici: Kullanici, z: KisiZimmetleriCevabi['zimmetler']) => {
+      sunucuKur(kullanici, [AYSE], undefined, z);
+      ac();
+      fireEvent.click(await screen.findByRole('button', { name: 'Ayşe Deneme pasife al' }));
+      return within(await screen.findByRole('dialog', { name: 'Pasife alınsın mı?' }));
+    };
+    let p = await sor(IK, eldeki);
+    expect(await p.findByText('Üzerinde 2 demirbaş var')).toBeTruthy();
+    expect(p.getAllByRole('listitem').map((s) => s.textContent)).toEqual(['DB-00051 · Dizüstü bilgisayar, Deneme dizüstü', 'DB-00052 · Anahtar']);
+    expect([p.queryByRole('link'), (p.getByRole('button', { name: 'Pasife al' }) as HTMLButtonElement).disabled]).toEqual([null, false]);
+    cleanup();
+    p = await sor({ ...IK, islemler: [...IK.islemler, 'idari-isler.oku'] }, eldeki);
+    expect((await p.findByRole('link', { name: 'Zimmet ekranında aç' })).getAttribute('href')).toBe('/idari-isler/zimmet?ara=Ay%C5%9Fe%20Deneme');
+    cleanup();
+    p = await sor(IK, null);
+    expect(await p.findByText(/zimmetler okunamadı/)).toBeTruthy();
+    cleanup();
+    p = await sor(IK, []);
+    expect(await p.findByText('Bu kişiye bağlı açık zimmet yok. Kişisi seçilmemiş eski zimmetler Demirbaş ve zimmet ekranında durur.')).toBeTruthy();
+  });
+
+  it('KIS-3: kullanılan sicil no hatası alanın altında kalır, sicil değişince kalkar', async () => {
+    const red = { kod: 'CAKISMA', mesaj: 'Bu sicil numarası başka bir kişide kayıtlı.', alan: 'sicilNo' } satisfies HataGovdesi;
+    sunucuKur(IK, [AYSE], () => json(409, red));
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Kişi ekle' }));
+    yaz('Ad', 'Zeynep');
+    yaz('Sicil no', 'S-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    const alan = screen.getByLabelText(etiketli('Sicil no'));
+    await waitFor(() => expect(alan.getAttribute('aria-invalid')).toBe('true'));
+    expect(within(screen.getByRole('dialog', { name: 'Kişi ekle' })).getByText(red.mesaj)).toBeTruthy();
+    yaz('Sicil no', 'S-2');
+    expect(within(screen.getByRole('dialog', { name: 'Kişi ekle' })).queryByText(red.mesaj)).toBeNull();
   });
 
   it('bayraklı kişi onayla pasife alınır; vazgeçilirse istek gitmez; kendi satırında pasife al yok', async () => {

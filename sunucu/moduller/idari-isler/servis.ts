@@ -14,7 +14,7 @@ import {
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
 import { gununFazlaMesaisi, izinliKisiler } from '../ik/disari.ts';
-import { kisiAdlari, kisiSecenekleri, kisilerinIslemleri } from '../kisiler/disari.ts';
+import { kisiAdlari, kisiSecenekleri, kisileriListele, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { basladigiGunTakvimleri, vardiyaKadrosu } from '../vardiya/disari.ts';
 import {
@@ -539,9 +539,10 @@ export async function masrafIptal(db: Db, kullanici: Kullanici, id: number, suru
 
 async function zimmetCevir(db: Db, satirlar: ZimmetSatiri[]): Promise<Zimmet[]> {
   const adlar = await kisiAdlari(db, satirlar.flatMap((s) => [s.kisi_id, s.veren_kisi_id, s.iade_alan_kisi_id]).filter((k): k is number => k !== null));
+  const pasifler = new Set((await kisileriListele(db)).filter((k) => !k.aktif).map((k) => k.id));
   const ad = (k: number | null) => (k === null ? null : adlar.get(k) ?? null);
   return satirlar.map((s) => ({
-    id: s.id, demirbasId: s.demirbas_id, kisiId: s.kisi_id, kisiAd: ad(s.kisi_id), personelAdi: s.personel_adi, verilis: s.verilis, iade: s.iade,
+    id: s.id, demirbasId: s.demirbas_id, kisiId: s.kisi_id, kisiAd: ad(s.kisi_id), kisiPasif: s.kisi_id !== null && pasifler.has(s.kisi_id), personelAdi: s.personel_adi, verilis: s.verilis, iade: s.iade,
     iadeDurumu: s.iade_durumu, iadeNotu: s.iade_notu, aciklama: s.aciklama, verenAd: ad(s.veren_kisi_id), iadeAlanAd: ad(s.iade_alan_kisi_id),
     ikdenTasindi: s.ikden_tasindi, surum: s.surum,
   }));

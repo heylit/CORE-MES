@@ -10,6 +10,8 @@ import { ISLEMLER, islemMi } from '#paylasilan/islemler.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { aramaSade, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import { KISI_SECIM_SAYFA_BOYU } from '#paylasilan/sozlesme/kisiler.ts';
+import type { DemirbasTuru } from '#paylasilan/sozlesme/idari-isler.ts';
+import type { KisiZimmetleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import type { EksikBilgiOzetiCevabi, KisiEkIslemleriCevabi, KisiTopluKaydetCevabi, KisiTopluKaydetGirdisi, KisiOzeti, KisiSecimCevabi, RolIslemleriCevabi, RolOzeti } from '#paylasilan/sozlesme/kisiler.ts';
 import {
   DEVREDILMEZ_ISLEMLER, ILETILER, korumaliMi, almaReddi, atamaReddi, ekIslemReddi, kisitReddi, bayrakliKisiReddi, hesapAcmaReddi, islemDegistirmeReddi, islemleriBirlestir, kisiAlanlariniDuzelt, girisAdiniDuzelt, kullaniciAdiHatasi, kullaniciAdiniDuzelt,
@@ -351,7 +353,7 @@ function alanlar(girdi: { ad: string; sicilNo?: string | null; gorev?: string | 
 
 // Benzersizliği kısıt tutar; önce bakıp sonra yazmak eşzamanlı iki komutu ayıramaz.
 function sicilCakismasiniCevir(hata: unknown): never {
-  if (kisitIhlali(hata)?.iz.kisit === SICIL_KISITI) throw cakisma(ILETILER.sicilVar);
+  if (kisitIhlali(hata)?.iz.kisit === SICIL_KISITI) throw new UygulamaHatasi('CAKISMA', ILETILER.sicilVar, { alan: 'sicilNo' });
   throw hata;
 }
 
@@ -421,6 +423,18 @@ export async function kisiTopluKaydet(db: Db, aktorId: number, g: KisiTopluKayde
     });
   }
   return { eklenen, guncellenen };
+}
+
+// Zimmetin sahibi İdari İşler'dir ve o modül kişileri okur: açık zimmet ters bağla gelir (ADR 0006).
+export type KisiZimmetCozucusu = (db: Db, kisiIdleri: number[]) => Promise<ReadonlyMap<number, readonly { demirbasNo: string; tur: DemirbasTuru; markaModel: string | null }[]>>;
+let zimmetCozucu: KisiZimmetCozucusu | null = null;
+export function kisiZimmetCozucusu(c: KisiZimmetCozucusu | null): void { zimmetCozucu = c; }
+
+export async function kisiZimmetleri(db: Db, kisiId: number): Promise<KisiZimmetleriCevabi> {
+  if (!(await kisiVarMi(db, kisiId))) throw bulunamadi(ILETILER.kisiYok);
+  if (zimmetCozucu === null) return { zimmetler: null };
+  const acik = (await zimmetCozucu(db, [kisiId])).get(kisiId) ?? [];
+  return { zimmetler: acik.map(({ demirbasNo, tur, markaModel }) => ({ demirbasNo, tur, markaModel })) };
 }
 
 export async function kisiPasifeAl(

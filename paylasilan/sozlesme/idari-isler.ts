@@ -375,6 +375,8 @@ export const zimmetSemasi = z.object({
   // Taşınan kayıtta kişi bağı yoksa kisiId null, personelAdi İK'daki addır.
   kisiId: z.number().int().nullable(),
   kisiAd: z.string().nullable(),
+  // Kişi pasife alınmış: demirbaş geri istenmeli.
+  kisiPasif: z.boolean(),
   personelAdi: z.string().nullable(),
   verilis: tarihSemasi.nullable(),
   iade: tarihSemasi.nullable(),

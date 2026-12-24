@@ -97,6 +97,9 @@ export function rolSecenekleri(db: Db): Promise<{ id: number; kod: string; ad: s
   return rolKodSatirlari(db);
 }
 
+// Pasife alma sorusundaki açık zimmetler: İdari İşler kablolamada bağlanır.
+export { kisiZimmetCozucusu } from './servis.ts';
+
 // Rolü yabancı anahtarsız tutan modül (dizi sütunu, ayar metni) sayacını kablolamada bağlar; ekrandan rol silme bunları sorar (4692).
 export { rolKullanimiKaydet } from './ozel-rol/servis.ts';
 export type { RolKullanimSayaci } from './ozel-rol/servis.ts';
