@@ -63,6 +63,7 @@ export function eskiKayittanKaliteBilgisi(g: Record<string, unknown>): KmKaliteB
 }
 
 export const ILETILER = {
+  emirliMuayene: 'Üretim emrinin ölçümü muayene formuna yazılmaz; iş emri sayfasındaki "Ölçüm gir" ile girin.',
   ilkParcaAdimi: 'İlk parça kararının adımı bu üretim emrine ait değil.',
   izDegismez: 'Değişiklik izi kayıtları değiştirilemez.',
   izSilinmez: 'Değişiklik izi kayıtları silinemez.',
@@ -320,6 +321,11 @@ export function yalnizArsivDegisiyor(onceki: Record<string, unknown> | null, yen
 // kullanılır, eşi olmayan kanıtsızdır. Önceki hâlinde aynı cihaz ve aynı değerlerle duran karakteristik yeni ölçüm değildir:
 // aletin süresi ölçümden sonra dolduysa kayıt düzenlenebilir kalır.
 export const MUAYENE_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'insp';
+// Üretim emrinin ölçümü resimdeki balona girer; elle muayeneye yeni emir bağlanmaz. Eskiden bağlanmış muayene emriyle bitirilir.
+export function yeniMuayeneEmri(koleksiyon: string, onceki: Record<string, unknown> | null, govde: Record<string, unknown>): string | null {
+  const emir = koleksiyon === MUAYENE_KOLEKSIYONU ? metin(govde.emir) : '';
+  return emir === '' || emir === metin(onceki?.emir) ? null : emir;
+}
 export const CIHAZ_KOLEKSIYONU: KaliteMerkeziKoleksiyonu = 'dev';
 export const GECERSIZ_CIHAZ_ALANI = 'cihaz';
 
@@ -1309,7 +1315,7 @@ export interface SatinAlmaSatiri {
 export function satinAlmaKaynagi(r: SatinAlmaSatiri, acik: boolean, parcalar: ReadonlyMap<number, { kod: string; ad: string | null }>): KmEmirKaynagi {
   const p = r.malzemeNo === null ? undefined : parcalar.get(r.malzemeNo);
   return {
-    kimlik: emirKimligi('sa', r.id), no: r.siparisNo, tip: EMIR_TIPI.sa, acik, parcaNo: p?.kod ?? null, parcaAdi: p?.ad ?? r.kalemAdi,
+    kimlik: emirKimligi('sa', r.id), no: r.siparisNo, tip: EMIR_TIPI.sa, acik, malzemeNo: null, parcaNo: p?.kod ?? null, parcaAdi: p?.ad ?? r.kalemAdi,
     miktar: sayiMetni(r.miktar), termin: r.beklenenTeslim, firmaId: r.firmaId, firmaAd: r.tedarikciAdi,
   };
 }

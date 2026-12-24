@@ -672,6 +672,12 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     const kolIcerigi = await icerik(kol);
     assert.deepEqual([...kolIcerigi.sapmalar].sort(), ['ORN-UB-0: Tamir', ...anaSatirlari.map((s) => `${no} ${s}`)].sort(), 'ana işin sapması numarasıyla');
     assert.deepEqual([kolIcerigi.raporlar, kolIcerigi.eksikler.includes('Bu emre ölçüm raporu ya da FAI çıkarılmamış')], [v.icerik.raporlar, true], 'ana işin raporu dayanaktır, kolun kendi eksiğini kapatmaz');
+    const birlesen = (await faiEmri(emir)).e;
+    await o().sahip.sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('ncr', 'ORN-UB-8', $1, $2)", [JSON.stringify({ no: 'ORN-UB-8', durum: 'Kapalı', mrb: 'Tamir', kaynakEmirId: birlesen }), yonId]);
+    assert.ok(!(await icerik(kol)).sapmalar.some((s) => s.includes('ORN-UB-8')));
+    await o().sahip.sorgu("UPDATE uretim_emri SET birlestigi_emir_id = $2, durum = 'iptal', iptal = now() WHERE id = $1", [birlesen, emir]);
+    assert.ok((await icerik(kol)).sapmalar.some((s) => s.endsWith(' ORN-UB-8: Tamir')), 'atanın birleşmiş kolundaki sapma');
+    await o().sahip.sorgu("UPDATE uretim_emri SET birlestigi_emir_id = NULL WHERE id = $1", [birlesen]);
     assert.deepEqual([...(await icerik(torun)).sapmalar].sort(), [`${kolIcerigi.emirNo} ORN-UB-0: Tamir`, ...anaSatirlari.map((s) => `${no} ${s}`)].sort());
     await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET adet = 5 WHERE id = $1', [s1]);
     assert.deepEqual([await kayitli(ilk.id), (await pdf(ilk.id)).equals(dosya)], [once, true]);

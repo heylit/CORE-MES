@@ -9,7 +9,7 @@ import { siradakiNo, useKmKomutu, yeniKimlik, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import { BelgeKontrolu } from './BelgeKontrolu.tsx';
 import {
-  aqlIleNumune, FAI_KAPSAM, kayitEngeli, kayitGovdesi, muayeneEksikleri, muayeneTopla, olcumleriKoru, sonucTonu, type MuayeneDegeri,
+  aqlIleNumune, EMIRLI_MUAYENE, emirliMuayeneMi, FAI_KAPSAM, kayitEngeli, kayitGovdesi, muayeneEksikleri, muayeneTopla, olcumleriKoru, sonucTonu, type MuayeneDegeri,
 } from './hesap.ts';
 import { KarakteristikTablosu } from './KarakteristikTablosu.tsx';
 import { MuayeneBelgesi } from './MuayeneBelgesi.tsx';
@@ -19,7 +19,7 @@ const muayene = (d: FormVerisi): MuayeneDegeri => d as MuayeneDegeri;
 
 const faiMi = (d: FormVerisi) => d.tur === 'FAI';
 
-function alanlar(veri: KmVerisi): KmAlan[] {
+function alanlar(veri: KmVerisi, emirliMi: (d: MuayeneDegeri) => boolean): KmAlan[] {
   return [
     { k: 'no', etiket: 'Muayene no', zorunlu: true },
     { k: 'tur', etiket: 'Muayene türü', tur: 'secim', secenekler: INSP_TUR },
@@ -29,7 +29,7 @@ function alanlar(veri: KmVerisi): KmAlan[] {
     { k: 'parcaAdi', etiket: 'Parça adı' },
     { k: 'rev', etiket: 'Revizyon', zorunlu: true, ipucu: 'Konfigürasyon izlenebilirliği için zorunlu' },
     { k: 'lot', etiket: 'Lot / seri no' },
-    { k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' },
+    { k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir', emirEngeli: (e) => (emirliMi({ emir: e.no }) ? EMIRLI_MUAYENE : undefined) },
     { k: 'miktar', etiket: 'Parti miktarı', tur: 'sayi', emirden: 'miktar' },
     { k: 'numune', etiket: 'Numune sayısı', tur: 'sayi' },
     {
@@ -56,7 +56,8 @@ export function MuayeneFormu({ veri, yetki, kayit, on, kapat, retOldu }: {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
   const [kimlik] = useState(() => kayit?._id ?? yeniKimlik('insp'));
-  const A = alanlar(veri);
+  const emirliMi = (d: MuayeneDegeri) => emirliMuayeneMi(d.emir, kayit?.emir, veri.emir);
+  const A = alanlar(veri, emirliMi);
   const kaynak = kayit ?? on ?? {};
   const ilk: MuayeneDegeri = {
     no: siradakiNo(veri.insp, 'MUA'), tur: INSP_TUR[0], tarih: bugun(),
@@ -109,12 +110,12 @@ export function MuayeneFormu({ veri, yetki, kayit, on, kapat, retOldu }: {
         },
       ]}
       topla={(d) => muayeneTopla(muayene(d))}
-      denetle={(d) => muayeneEksikleri(muayene(d))}
+      denetle={(d) => [...(emirliMi(muayene(d)) ? [{ metin: EMIRLI_MUAYENE, adim: 0 }] : []), ...muayeneEksikleri(muayene(d))]}
       sonuc={(d) => <>Muayene sonucu: <Rozet ton={sonucTonu(muayene(d).sonuc)}>{muayene(d).sonuc ?? ''}</Rozet></>}
       onizleme={(d) => <MuayeneBelgesi veri={veri} i={muayene(d)} />}
       kaydet={async (ham) => {
         const d = muayeneTopla(muayene(ham));
-        const engel = kayitEngeli(d, !kayit, cihazGecerli);
+        const engel = emirliMi(d) ? EMIRLI_MUAYENE : kayitEngeli(d, !kayit, cihazGecerli);
         if (engel) { bildir('hata', engel); return; }
         const govde = kayitGovdesi({ ...d, chars: olcumleriKoru(d.chars ?? [], kayit?.chars) });
         await komut.kaydet('insp', { ...(kayit ?? {}), ...govde, _id: kimlik, cizimId: kayit?.cizimId || on?.cizimId || '' });

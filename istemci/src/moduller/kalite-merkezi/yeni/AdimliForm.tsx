@@ -8,7 +8,7 @@ import { Rozet } from '../../../ortak/arayuz/Rozet.tsx';
 import { useAyrilmaUyarisi } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { GecmisPenceresi } from './GecmisPenceresi.tsx';
-import type { KmKoleksiyonu } from './tipler.ts';
+import type { Emir, KmKoleksiyonu } from './tipler.ts';
 import {
   gunEkle, hizliTarihler, maddeNotu, maddeYaniti, oneriler, otomatikMi, secimDugmeleri, sorular, soruGorunur, yanitMetni, zorunluSoru, type KmSoru,
 } from './tektek.ts';
@@ -36,6 +36,8 @@ export interface KmAlan {
   adim?: string;
   // 4060: iş emri seçilince bu alana emrin hangi bilgisi yazılır; yoksa alan adından (uretimden.ts).
   emirden?: EmirAlani;
+  // Bu forma bağlanamayan iş emri: listede önerilmez, elle yazılırsa dönen ileti alanda görünür.
+  emirEngeli?: (e: Emir) => string | undefined;
   // Formun kendi gizlediği alan (bugün türe göre gizlenen FAI alanları gibi): iki kipte de çizilmez, sorulmaz, zorunlu sayılmaz.
   gorunur?: (d: FormVerisi) => boolean;
 }
@@ -353,6 +355,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   };
 
   const listeKimligi = (l: KmAlan['liste']) => (l ? `${kimlik}-${l}` : undefined);
+  const emirAlani = useMemo(() => emirSecimAlani(alanlar), [alanlar]);
   const listeler = useMemo(() => {
     if (!veri) return { parca: [], kisi: [], emir: [] };
     const parca = new Map<string, string>();
@@ -364,12 +367,11 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
     return {
       parca: [...parca.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([deger, baslik]) => ({ deger, baslik })),
       kisi: [...kisi].sort((a, b) => a.localeCompare(b, 'tr')).map((deger) => ({ deger, baslik: '' })),
-      emir: veri.emir.filter((e) => e.durum !== 'Kapalı').map((e) => ({ deger: e.no ?? '', baslik: `${e.tip ?? ''} ${e.parcaNo ?? ''}` })),
+      emir: veri.emir.filter((e) => e.durum !== 'Kapalı' && emirAlani?.emirEngeli?.(e) === undefined).map((e) => ({ deger: e.no ?? '', baslik: `${e.tip ?? ''} ${e.parcaNo ?? ''}` })),
     };
-  }, [veri]);
+  }, [veri, emirAlani]);
 
   // 4060: iş emri seçilince boş alanlar emirden dolar; İş emirleri'nden emirle açılan yeni kayıt da veri gelince bir kez dolar.
-  const emirAlani = useMemo(() => emirSecimAlani(alanlar), [alanlar]);
   const emirler = veri?.emir ?? [];
   const emirUygula = (no: unknown) => {
     // Emir silinir ya da bilinmeyen no yazılırsa önceki emirden dolan alanlar boşalır.
@@ -571,7 +573,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
                   <b>Üretimden</b>
                   {secilenEmir && <Rozet ton="bilgi">İş emri seçildi</Rozet>}
                 </div>
-                <Girdi etiket={emirAlani.etiket} name={emirAlani.k} value={String(d[emirAlani.k] ?? '')} list={listeKimligi('emir')} autoComplete="off"
+                <Girdi etiket={emirAlani.etiket} name={emirAlani.k} value={String(d[emirAlani.k] ?? '')} list={listeKimligi('emir')} autoComplete="off" hata={secilenEmir && emirAlani.emirEngeli?.(secilenEmir)}
                   placeholder="İş emri ya da sipariş no" onChange={(o) => alanaYaz(emirAlani, o.target.value)}
                   ipucu={secilenEmir ? emirOzeti(secilenEmir) : veri?.emirKaynagiHatasi ? 'İş emirleri okunamadı; alanlar elle doldurulur.' : 'Seçince parça ve ilgili alanlar kendiliğinden dolar.'} />
                 {emirdenDolan.size > 0 && <p className="tc-km-ipucu">{emirdenDolan.size} alan iş emrinden dolduruldu; değiştirebilirsiniz.</p>}

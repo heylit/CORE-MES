@@ -65,10 +65,12 @@ function EmirSayfasi({ veri, yetki, emir, geri, git }: {
             <Dugme simge="file" onClick={() => { acikRaporYaz('uygunluk'); }}>Uygunluk belgesi</Dugme>
           </>
         )}
-        {/* 4060: form bu emirle açılır; parça ve ilgili alanlar emirden dolar. */}
+        {/* 4060: form bu emirle açılır; parça ve ilgili alanlar emirden dolar. İş emrinin ölçümü ise resimdeki balona girer. */}
         {yetki.yaz && emir.no && (
           <>
-            <Dugme simge="check" onClick={() => { git('muayeneler', { ac: 'yeni', on: { emir: emir.no } }); }}>Muayene başlat</Dugme>
+            {uretimEmriId === 0
+              ? <Dugme simge="check" onClick={() => { git('muayeneler', { ac: 'yeni', on: { emir: emir.no } }); }}>Muayene başlat</Dugme>
+              : emir.malzemeNo != null && <Dugme simge="ruler" onClick={() => { git('resimler', { on: { malzemeNo: emir.malzemeNo, emir: emir._id } }); }}>Ölçüm gir</Dugme>}
             <Dugme simge="alert" onClick={() => { git('uygunsuzluklar', { ac: 'yeni', on: { emir: emir.no } }); }}>Uygunsuzluk bildir</Dugme>
           </>
         )}

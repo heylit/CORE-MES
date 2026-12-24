@@ -5,6 +5,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { ILETILER } from './kurallar.ts';
 import * as servis from './servis.ts';
 
 // K2 a (kart 1779e, KM-1..4): kalite kararı, kapanış koşulu, numara, parça, muayeneci ve değişiklik izi sunucuda yeniden denetlenir;
@@ -75,6 +76,26 @@ describe('Kalite Merkezi kayıt içeriği denetimi (gerçek PostgreSQL)', () => 
     assert.equal(await govde('lot', 'lot_c1'), null, 'reddedilen lot yazılmaz');
     await yaz(kaliteci, 'lot', 'lot_c1', { no: 'LOT-C1', ...plan, bMj: 2, karar: 'Ret' });
     await yaz(kaliteci, 'lot', 'lot_c2', { no: 'LOT-C2', N: '', karar: '' });
+  });
+
+  test('4877 D4a: üretim emrine yeni elle muayene bağlanmaz; emirsiz, sipariş numaralı ve eskiden bağlanmış muayene yazılır', async () => {
+    const emir = async (no: string) => o().sahip.sorgu("INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, acan_id, malzeme_no) SELECT $1, 'ORN-P', 'Deneme', 5, $2, no FROM malzeme_katalog_karti LIMIT 1", [no, yonetici.id]);
+    await emir('ORN-ICD-UE-1');
+    await emir('ORN-ICD-UE-2');
+    const insp = (no: string, emirNo: string | undefined, ek: object = {}) => ({ no, ...(emirNo === undefined ? {} : { emir: emirNo }), ...ek });
+    const surumu = async (kimlik: string) => Number((await o().sahip.tek<{ surum: string }>("SELECT surum FROM kalite_merkezi_belge WHERE koleksiyon = 'insp' AND kimlik = $1", [kimlik]))!.surum);
+    const engellenir = (is: Promise<unknown>) => assert.rejects(is, (h: { kod?: string; message?: string }) => h.kod === 'CAKISMA' && h.message === ILETILER.emirliMuayene);
+    for (const k of [kaliteci, muayeneci, yonetici]) await engellenir(yaz(k, 'insp', 'insp_ue1', insp('MUA-UE1', ' ORN-ICD-UE-1 ', { muayeneci: k.ad })));
+    assert.equal(await govde('insp', 'insp_ue1'), null);
+    await yaz(kaliteci, 'insp', 'insp_ue1', insp('MUA-UE1', undefined));
+    await engellenir(yaz(kaliteci, 'insp', 'insp_ue1', insp('MUA-UE1', 'ORN-ICD-UE-1'), await surumu('insp_ue1')));
+    await yaz(kaliteci, 'insp', 'insp_ue2', insp('MUA-UE2', 'ORN-SAS-1'));
+
+    await o().sahip.sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('insp', 'insp_ue3', $1, $2)", [JSON.stringify(insp('MUA-UE3', 'ORN-ICD-UE-1')), yonetici.id]);
+    await engellenir(yaz(kaliteci, 'insp', 'insp_ue3', insp('MUA-UE3', 'ORN-ICD-UE-2'), await surumu('insp_ue3')));
+    await yaz(kaliteci, 'insp', 'insp_ue3', insp('MUA-UE3', 'ORN-ICD-UE-1', { chars: [kar('10', 'OK')], sonuc: 'Kabul' }), await surumu('insp_ue3'));
+    assert.equal((await govde('insp', 'insp_ue3'))?.sonuc, 'Kabul', 'yarım kalan eski muayene bitirilir');
+    await yaz(kaliteci, 'ncr', 'ncr_ue1', { no: 'NCR-UE1', emir: 'ORN-ICD-UE-1' });
   });
 
   test('KM-1 muayene: satır sonucu ölçüm ve toleransa, genel sonuç satırlara ve belge kontrolüne uyar; miktar ve numune tutarlı', async () => {
