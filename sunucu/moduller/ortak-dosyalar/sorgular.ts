@@ -327,6 +327,16 @@ export function acilamayanlar(db: Db): Promise<{ tur: 'firma' | 'siparis' | 'pro
   );
 }
 
+// Kök açıldıktan sonra denenip açılamayan kayıtlar. Kök yokken düşen satır burada yoktur: onun klasörü hiç denenmemiştir. Listeleme
+// sınırı taşımaz: eksik kimlik toplu komutu aynı kaydı durmadan yeniden denemeye sokar.
+export function denenipAcilamayanlar(db: Db): Promise<{ tur: string; id: number }[]> {
+  return db.sorgu(
+    `SELECT a.kaynak_tur AS tur, a.kaynak_id AS id
+       FROM ortak_dosyalar_acilamayan a JOIN ortak_dosyalar_klasor kok ON kok.kaynak_tur = 'kok' AND a.zaman > kok.olusturma_zamani
+      WHERE a.kaynak_tur IN ('firma', 'siparis', 'proje')`,
+  );
+}
+
 // Klasörü olan kayıtların kimlikleri (toplu komutun klasörsüz sayımı için).
 export function kaynakliKimlikler(db: Db): Promise<{ tur: string; id: number }[]> {
   return db.sorgu(`SELECT kaynak_tur AS tur, kaynak_id AS id FROM ortak_dosyalar_klasor WHERE kaynak_tur IN ('firma', 'siparis', 'proje')`);

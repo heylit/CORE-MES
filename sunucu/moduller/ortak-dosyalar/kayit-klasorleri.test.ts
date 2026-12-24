@@ -282,4 +282,35 @@ describe('kayda bağlı klasörler (kart 3288; gerçek PostgreSQL, gerçek giri�
     assert.equal((await kaynakli('siparis', 7011))?.arsiv, true);
     assert.equal((await gonder(yonetici, `/ortak-dosyalar/ayarlar/toplu/${randomUUID()}/arsivle`)).statusCode, 404);
   });
+
+  // Kaynak kayıt sayısının (205) listeleme sınırından (200) çok olması bilinçlidir: sınırlı okunan hata listesi komutu bitirmez.
+  test('KK-12 gösterilen sayı açılacak sayıdır: kök yokken düşen kayıt sayılır ve açılır, kök açıkken açılamayan ikisinde de yoktur (4972)', async () => {
+    const firmaZinciri = (id: number): KayitZinciri => ({ tur: 'firma', firma: { id, kod: `ORN-M${id}`, ad: `ORN Firma ${id}` } });
+    const kokOncesi = [9100, 9101].map(firmaZinciri);
+    const acilamaz = Array.from({ length: 205 }, (_, i) => firmaZinciri(9200 + i));
+    const satirYaz = (z: KayitZinciri[], an: string) => vt().sorgu(
+      `INSERT INTO ortak_dosyalar_acilamayan (kaynak_tur, kaynak_id, neden, zincir, kisi_id, zaman)
+       SELECT 'firma', (z -> 'firma' ->> 'id')::int, 'ORN neden', z, $2, (SELECT olusturma_zamani FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'kok') + $3::interval
+         FROM jsonb_array_elements($1::jsonb) z`, [JSON.stringify(z), yonetici.id, an]);
+    await satirYaz(kokOncesi, '-1 hour');
+    await satirYaz(acilamaz, '1 millisecond');
+    // Adı dolu olan yeni kayıt bu koşuda denenir, açılamaz ve sonraki sayımdan düşer: gruplar biter.
+    const adiDolu = firmaZinciri(9500);
+    const kokId = (await vt().tek<{ id: number }>("SELECT id FROM ortak_dosyalar_klasor WHERE kaynak_tur = 'kok'"))?.id ?? 0;
+    assert.equal((await gonder(yonetici, '/ortak-dosyalar/klasorler', { ustId: kokId, ad: 'ORN-M9500 ORN Firma 9500' })).statusCode, 200);
+    kayitKaynagiKaydet(async () => [...acilamaz, ...kokOncesi, adiDolu]);
+    const sayim = async () => (await oku(yonetici, '/ortak-dosyalar/ayarlar/mevcut')).json<MevcutCevabi>().klasorsuz;
+    const gosterilen = await sayim();
+    assert.deepEqual(gosterilen, { firma: 3, siparis: 0, proje: 0 });
+    const c = await gonder(yonetici, '/ortak-dosyalar/ayarlar/mevcut/ac', { topluIs: randomUUID(), beklenen: gosterilen });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual(c.json<MevcutAcCevabi>(), { acilan: 2, acilamayan: 1, kalan: 0 });
+    assert.ok(await kaynakli('firma', 9100));
+    assert.equal(await kaynakli('firma', 9200), null);
+    assert.deepEqual(await sayim(), { firma: 0, siparis: 0, proje: 0 });
+    const kalan = await vt().sorgu<{ id: number }>("SELECT kaynak_id AS id FROM ortak_dosyalar_acilamayan WHERE kaynak_tur = 'firma' AND kaynak_id = ANY($1)", [[9100, 9101, 9200, 9500]]);
+    assert.deepEqual(kalan.map((r) => r.id).sort((a, b) => a - b), [9200, 9500]);
+    const bos = await gonder(yonetici, '/ortak-dosyalar/ayarlar/mevcut/ac', { topluIs: randomUUID(), beklenen: await sayim() });
+    assert.deepEqual(bos.json<MevcutAcCevabi>(), { acilan: 0, acilamayan: 0, kalan: 0 });
+  });
 });
