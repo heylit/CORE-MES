@@ -8,7 +8,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { OtomatikEngeller } from './Engeller.tsx';
-import { BOS, RET_NEDENI_ADI, RET_NEDENI_TONU, SONUC_ADI, tarayiciOzeti, zamanMetni } from './gorunum.ts';
+import { BOS, RET_NEDENI_ADI, RET_NEDENI_TONU, SONUC_ADI, istekNiyeti, istekSayfasi, tarayiciOzeti, zamanMetni } from './gorunum.ts';
 import './guvenlik.css';
 
 type GirisSatiri = GirisListeCevabi['satirlar'][number];
@@ -68,7 +68,11 @@ const RET_SUTUNLARI: readonly Sutun<RetSatiri>[] = [
   { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (r) => zamanMetni(r.zaman) },
   { anahtar: 'neden', baslik: 'Neden', hucre: (r) => <Rozet ton={RET_NEDENI_TONU[r.neden]}>{RET_NEDENI_ADI[r.neden]}</Rozet> },
   { anahtar: 'kisi', baslik: 'Kişi', hucre: (r) => (r.kisiId === null ? BOS : <span className="tc-guvenlik-kaynak">{r.kisiAdi ?? `Kişi ${r.kisiId}`}</span>) },
-  { anahtar: 'yol', baslik: 'İstek', mono: true, hucre: (r) => `${r.yontem} ${r.yol}` },
+  { anahtar: 'yol', baslik: 'İstek', hucre: (r) => {
+    const sayfa = istekSayfasi(r);
+    const adres = <span className="mono tc-guvenlik-kaynak">{r.yontem} {r.yol}</span>;
+    return sayfa === null ? adres : <span className="tc-guvenlik-istek"><span>{sayfa}: {istekNiyeti(r.yontem)}</span><small>{adres}</small></span>;
+  } },
   { anahtar: 'ip', baslik: 'Cihaz', mono: true, hucre: (r) => r.ip ?? BOS },
 ];
 

@@ -100,3 +100,6 @@ export {
 } from './teklif-projesi.ts';
 export type { SatisProjesiBilgisi } from './teklif-projesi.ts';
 export { projeTeklifSonuclari, projeyeBagliSatisBelgesiVarMi } from './teklif-projesi-okuma.ts';
+
+// 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

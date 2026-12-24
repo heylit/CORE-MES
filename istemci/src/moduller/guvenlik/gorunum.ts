@@ -1,6 +1,7 @@
 import type {
   AlarmDurumu, AlarmGorunumu, KAPANIS_NOTU_EN_COK as SOZLESME_NOT_SINIRI, KorumaDurumu, Onem, RetNedeni, Sinyal,
 } from '#paylasilan/sozlesme/guvenlik.ts';
+import { SAYFALAR } from '#paylasilan/sayfalar.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
 // Ekran metinleri. Sözleşme adlarının karşılığı burada; tip eksik anahtarı yakalar (istemci sözleşmeyi yalnız tip olarak alır).
@@ -93,3 +94,27 @@ export function kaynakMetni(a: { kullaniciAdi: string | null; ip: string | null;
   const parcalar = [a.kullaniciAdi, a.ip, a.kisiAdi ?? (a.kisiId === null ? null : `Kişi ${a.kisiId}`)].filter((p): p is string => p !== null);
   return parcalar.length > 0 ? parcalar.join(' · ') : BOS;
 }
+
+// Adının başı bir sayfa yolu olmayan uçların açıldığı sayfa. Listede olmayan uç adıyla değil yalnız adresiyle yazılır.
+export const UC_SAYFASI: Readonly<Record<string, string>> = {
+  'adimli-emirler': '/uretim-emirleri', bildirimler: '/bildirim-merkezi', 'bildirim-kademe': '/bildirim-merkezi',
+  'malzeme-alternatifleri': '/malzemeler', 'malzeme-katalogu-kartlari': '/malzemeler', 'malzeme-katalogu-sablonlari': '/malzemeler',
+  'malzeme-katalogu-ayarlari': '/malzemeler', 'malzeme-logo-kartlari': '/malzemeler', 'malzeme-arsivi': '/malzemeler',
+  kisiler: '/personel', 'kisi-yetkinlikleri': '/personel', ekipler: '/personel', roller: '/ayarlar', 'rol-islemleri': '/ayarlar',
+  makineler: '/istasyonlar', 'is-merkezleri': '/istasyonlar', 'makine-durumlari': '/istasyonlar', 'operasyon-tipleri': '/istasyonlar',
+  'veri-temizleme': '/ayarlar', guncelleme: '/ayarlar', yedekler: '/ayarlar', 'sunucu-sureci': '/ayarlar', 'kurum-logosu': '/ayarlar',
+  'firma-kodlari': '/ayarlar', 'numara-sayaclari': '/ayarlar', 'kapali-sayfalar': '/ayarlar', saglik: '/guvenlik',
+  'olcu-aletleri': '/kalibrasyon', 'olcu-aleti-turleri': '/kalibrasyon', 'fazla-mesai': '/vardiya', 'takvim-gunleri': '/vardiya',
+};
+
+const UST_SAYFALAR = SAYFALAR.filter((s) => /^\/[^/]+$/.test(s.yol)).sort((a, b) => b.yol.length - a.yol.length);
+
+// Reddedilen isteğin sayfası: uç adresi `/satin-alma-talepleri/...` Satın Alma'nındır. Var olmayan adresin ve tanınmayan ucun sayfası yoktur.
+export function istekSayfasi(istek: { yol: string; neden: RetNedeni }): string | null {
+  const uc = istek.yol.split('/')[1] ?? '';
+  if (uc === '' || istek.neden === 'adres-yok') return null;
+  const yol = Object.hasOwn(UC_SAYFASI, uc) ? UC_SAYFASI[uc] : undefined;
+  return UST_SAYFALAR.find((s) => (yol === undefined ? `/${uc}` === s.yol || `/${uc}`.startsWith(`${s.yol}-`) : s.yol === yol))?.baslik ?? null;
+}
+
+export const istekNiyeti = (yontem: string): string => (yontem === 'GET' ? 'açmak istedi' : 'değiştirmek istedi');

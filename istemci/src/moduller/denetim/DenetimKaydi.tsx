@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useId, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type {
   DegisiklikListesiSorgusu, DegisiklikSatiri, DenetimUclari, KayitListesiSorgusu, KayitSatiri, KayitSecimi,
 } from '#paylasilan/sozlesme/denetim.ts';
+import { YONETIM_MODULLERI, denetimAlanAdi, denetimTabloAdi } from '#paylasilan/denetim-adlari.ts';
 import { grupAdi, islemAdi } from '#paylasilan/islem-adlari.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Secim, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -20,35 +21,6 @@ const GORUNUMLER = [{ deger: 'komutlar', baslik: 'Komutlar' }, { deger: 'degisik
 interface Suzgec { kisi: string; baslangic: string; bitis: string; modul: string; komut: string; tablo: string }
 const BOS_SUZGEC: Suzgec = { kisi: '', baslangic: '', bitis: '', modul: '', komut: '', tablo: '' };
 
-// Defterdeki tablo adının ekrandaki karşılığı (392 a ve 1372 a listeleri); listede olmayan tablo kendi adıyla görünür.
-const TABLO_ADLARI: Readonly<Record<string, string>> = {
-  uretim_emri: 'Üretim emri',
-  uretim_emirleri_is_emri: 'İş emri',
-  siparisler_siparis_satiri: 'Sipariş satırı',
-  siparisler_rfq: 'Satış RFQ',
-  siparisler_rfq_degerlendirme: 'RFQ ön teknik değerlendirme',
-  malzeme_katalog_karti: 'Malzeme kartı',
-  rol: 'Rol',
-  rol_islemi: 'Rol yetkisi',
-  kisi_rolu: 'Kişi rolü',
-  kisi_islemi: 'Kişi yetkisi',
-  kisi_is_merkezi: 'Kişi iş merkezi',
-  istasyonlar_kisi_tezgah_siniri: 'Kişi tezgah sınırı',
-  musteri_tedarikci_firma: 'Firma',
-  musteri_tedarikci_adres: 'Firma adresi',
-  musteri_tedarikci_firma_kategorisi: 'Firma kategorisi',
-  musteri_tedarikci_firma_sektoru: 'Firma sektörü',
-  rota_revizyonu: 'Rota revizyonu',
-  rota_adimi: 'Rota adımı',
-  is_merkezi: 'İş merkezi',
-  istasyon: 'İstasyon',
-  makine: 'Makine',
-  kisi: 'Kişi kartı',
-  stok_malzeme_ayari: 'Stok ayarı',
-  stok_konum: 'Stok konumu',
-  stok_bakiye: 'Stok bakiyesi',
-  ayar: 'Sistem ayarı',
-};
 // Yol parametresinden önceki kesimin ekrandaki karşılığı (`/uretim-emirleri/:id` -> "Üretim emri 13"); listede olmayan "Kayıt" olur.
 const KESIM_ADLARI: Readonly<Record<string, string>> = {
   'adimli-emirler': 'Emir', 'uretim-emirleri': 'Üretim emri', emirler: 'Emir', 'is-emirleri': 'İş emri', adimlar: 'Adım',
@@ -86,11 +58,40 @@ const islemMetni = (k: KayitSatiri): string => {
 };
 const modulMetni = (k: KayitSatiri) => (k.modul === null ? '—' : grupAdi(k.modul));
 const kisiMetni = (k: KayitSatiri) => k.kisiAd ?? (k.kisiId === null ? 'Oturumsuz' : `#${k.kisiId}`);
-const tabloAdi = (t: string) => TABLO_ADLARI[t] ?? t;
-const anahtarMetni = (a: DegisiklikSatiri['anahtar']) => Object.entries(a).map(([ad, deger]) => `${ad} ${String(deger)}`).join(', ');
+
+const GUNLER = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'] as const;
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+// Anahtar alanının okunur parçası: sunucunun verdiği numara ya da ad; yoksa (silinmiş kayıt, karşılığı olmayan alan) değerin kendisi.
+// Tek satırlık tablonun anahtarı (`tek`) bir şey söylemez; uzun iç kimlik yerine kaydın artık bulunmadığı yazılır.
+function anahtarParcasi(d: Pick<DegisiklikSatiri, 'tablo' | 'etiketler'>, alan: string, deger: number | string | boolean): string | null {
+  const etiket = d.etiketler[alan];
+  if (etiket !== undefined) return etiket.ad;
+  if (alan === 'tek') return null;
+  if (alan === 'islem' && typeof deger === 'string') return islemAdi(deger);
+  if (alan === 'gun' && typeof deger === 'number') return GUNLER[deger - 1] ?? String(deger);
+  if (typeof deger === 'string') return UUID.test(deger) ? 'Silinmiş kayıt' : tarihMetni(deger) ?? deger;
+  return `${denetimAlanAdi(d.tablo, alan)} ${String(deger)}`;
+}
+const kayitAdi = (d: DegisiklikSatiri): string =>
+  [...new Set(Object.entries(d.anahtar).map(([alan, deger]) => anahtarParcasi(d, alan, deger)))].filter((p) => p !== null).join(' · ') || denetimTabloAdi(d.tablo);
+// Anahtarın alan sırası kaydın kendisinden bağlı kayda gider; açılacak adres ilk bulunandır.
+const kayitYolu = (d: DegisiklikSatiri): string | null =>
+  Object.keys(d.anahtar).map((alan) => d.etiketler[alan]?.yol ?? null).find((yol) => yol !== null) ?? null;
+const alanMetni = (d: DegisiklikSatiri): string => [...new Set(d.alanAdlari.map((a) => denetimAlanAdi(d.tablo, a)))].join(', ');
 // Göçle ya da arka işle yapılan değişimde kişi yoktur.
 const degistirenMetni = (d: DegisiklikSatiri) => d.kisiAd ?? (d.kisiId === null ? 'Sistem' : `#${d.kisiId}`);
-const degerMetni = (d: unknown) => (d === null ? '—' : typeof d === 'string' ? d : JSON.stringify(d));
+// Defterdeki değer veritabanının JSON yazımıdır: gün "2026-12-24", an "2026-12-24T06:41:00+00:00" biçimindedir.
+function tarihMetni(d: string): string | null {
+  const gun = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  if (gun !== null) return `${gun[3] ?? ''}.${gun[2] ?? ''}.${gun[1] ?? ''}`;
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(d) && !Number.isNaN(Date.parse(d)) ? zaman(d) : null;
+}
+const degerMetni = (d: unknown): string => {
+  if (d === null) return '—';
+  if (typeof d === 'boolean') return d ? 'Evet' : 'Hayır';
+  return typeof d === 'string' ? tarihMetni(d) ?? d : JSON.stringify(d);
+};
 
 const SUTUNLAR: readonly Sutun<KayitSatiri>[] = [
   { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (k) => zaman(k.zaman) },
@@ -103,11 +104,19 @@ const SUTUNLAR: readonly Sutun<KayitSatiri>[] = [
 const DEGISIKLIK_SUTUNLARI: readonly Sutun<DegisiklikSatiri>[] = [
   { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (d) => zaman(d.zaman) },
   { anahtar: 'kisi', baslik: 'Kişi', hucre: degistirenMetni },
-  { anahtar: 'tablo', baslik: 'Kayıt türü', hucre: (d) => tabloAdi(d.tablo) },
-  { anahtar: 'kayit', baslik: 'Kayıt', mono: true, hucre: (d) => anahtarMetni(d.anahtar) },
+  { anahtar: 'tablo', baslik: 'Kayıt türü', hucre: (d) => denetimTabloAdi(d.tablo) },
+  {
+    anahtar: 'kayit', baslik: 'Kayıt',
+    hucre: (d) => {
+      const yol = kayitYolu(d);
+      return yol === null ? kayitAdi(d) : <Link to={yol} className="tc-denetim-bag" onClick={(o) => { o.stopPropagation(); }}>{kayitAdi(d)}</Link>;
+    },
+  },
   { anahtar: 'islem', baslik: 'İşlem', hucre: (d) => ISLEM_ADLARI[d.islem] },
-  { anahtar: 'alanlar', baslik: 'Alanlar', hucre: (d) => d.alanAdlari.join(', ') },
+  { anahtar: 'alanlar', baslik: 'Alanlar', hucre: alanMetni },
 ];
+
+const YONETICI_ISLEMLERI = 'Yönetici işlemleri';
 
 // Sunucu ters aralığı 400 ile reddeder; istek gönderilmez, alan hatası söylenir (tarih alanının min/max'ı elle yazımı durdurmaz).
 const TERS_TARIH = 'Bitiş tarihi başlangıçtan önce olamaz.';
@@ -132,17 +141,31 @@ const kayitMi = (k: unknown): k is KayitSecimi => {
     && Object.values(anahtar).every((d) => ['number', 'string', 'boolean'].includes(typeof d));
 };
 
+// Güvenlik menüsünün "Yönetici işlemleri" maddesi listeyi süzülmüş açar; okunamayan değer süzgeçsiz açılır.
+const modulOku = (metin: string | null): string => (metin !== null && /^[a-z][a-z0-9-]*(?:,[a-z][a-z0-9-]*)*$/.test(metin) ? metin : '');
+
 // "Geçmiş" düğmesinin getirdiği kayıt listesi (1384 b); okunamayan adres süzgeçsiz açılır. Asıl doğrulama sunucudadır.
-function kayitlariOku(metin: string | null): { metin: string; etiket: string } | null {
+function kayitlariOku(metin: string | null): { metin: string; kayitlar: KayitSecimi[] } | null {
   if (metin === null) return null;
   try {
     const liste: unknown = JSON.parse(metin);
     if (!Array.isArray(liste) || liste.length === 0 || liste.length > 50 || !liste.every(kayitMi)) return null;
-    const etiket = liste.map((k) => `${tabloAdi(k.tablo)} ${Object.values(k.anahtar).map(String).join('/')}`).join(', ');
-    return { metin, etiket };
+    return { metin, kayitlar: liste };
   } catch {
     return null;
   }
+}
+
+// Tek kayıt adıyla (listeden geldiyse numarasıyla), çok kayıt türü ve sayısıyla yazılır: "Sistem ayarı (12 kayıt)".
+function kayitlarinAdi(kayitlar: readonly KayitSecimi[], satirlar: readonly DegisiklikSatiri[]): string {
+  return [...new Set(kayitlar.map((k) => k.tablo))].map((tablo) => {
+    const ayni = kayitlar.filter((k) => k.tablo === tablo);
+    const [ilk] = ayni;
+    if (ayni.length !== 1 || ilk === undefined) return `${denetimTabloAdi(tablo)} (${String(ayni.length)} kayıt)`;
+    const satir = satirlar.find((d) => d.tablo === tablo && Object.entries(ilk.anahtar).every(([alan, deger]) => d.anahtar[alan] === deger));
+    const parcalar = Object.entries(ilk.anahtar).map(([alan, deger]) => satir?.etiketler[alan]?.ad ?? (typeof deger === 'string' && UUID.test(deger) ? null : String(deger)));
+    return [denetimTabloAdi(tablo), ...parcalar.filter((p) => p !== null)].join(' ');
+  }).join(', ');
 }
 
 function sorguKur(s: Suzgec, sayfa: number): KayitListesiSorgusu {
@@ -163,12 +186,14 @@ export function DenetimKaydi() {
   const [adres, adresYaz] = useSearchParams();
   const kayitSuzgeci = kayitlariOku(adres.get('kayitlar'));
   const [gorunum, gorunumYaz] = useState<Gorunum>(kayitSuzgeci ? 'degisiklikler' : 'komutlar');
-  const [suzgec, suzgecYaz] = useState<Suzgec>(BOS_SUZGEC);
+  const [suzgec, suzgecYaz] = useState<Suzgec>(() => ({ ...BOS_SUZGEC, modul: modulOku(adres.get('modul')) }));
   const [sayfa, sayfaYaz] = useState(1);
   const [secili, seciliYaz] = useState<KayitSatiri | null>(null);
   const [seciliDegisiklik, seciliDegisiklikYaz] = useState<DegisiklikSatiri | null>(null);
   const komutlar = gorunum === 'komutlar';
   const tersTarih = tersTarihMi(suzgec);
+  const [suzgecAcik, suzgecAcikYaz] = useState(false);
+  const suzgecKimligi = useId();
   const sorgu = sorguKur(suzgec, sayfa);
   const dSorgu = degisiklikSorgusuKur(suzgec, sayfa, komutlar ? null : kayitSuzgeci?.metin ?? null);
   const secenekler = useQuery({ queryKey: anahtarlar.suzgecler, queryFn: () => cagri.get('/denetim-kayitlari/suzgecler'), enabled: komutlar });
@@ -191,13 +216,22 @@ export function DenetimKaydi() {
   // Oturum gelmeden yetki bilinmez; o sürede "yetkiniz yok" yazılmaz.
   const icerikOkur = oturum.data ? oturum.data.islemler.includes('denetim.govde-oku') : null;
   const kisiSecenekleri = (komutlar ? secenekler.data?.kisiler : dSecenekler.data?.kisiler) ?? [];
+  // Öteki görünümün süzgeci bu listeyi daraltmaz, sayılmaz.
+  const suzulenler = [
+    suzgec.kisi === '' ? null : kisiSecenekleri.find((k) => String(k.id) === suzgec.kisi)?.ad ?? 'Kişi',
+    suzgec.baslangic === '' ? null : `Başlangıç ${tarihMetni(suzgec.baslangic) ?? suzgec.baslangic}`,
+    suzgec.bitis === '' ? null : `Bitiş ${tarihMetni(suzgec.bitis) ?? suzgec.bitis}`,
+    ...(komutlar
+      ? [suzgec.modul === '' ? null : suzgec.modul === YONETIM_MODULLERI ? YONETICI_ISLEMLERI : grupAdi(suzgec.modul), suzgec.komut === '' ? null : suzgec.komut]
+      : [suzgec.tablo === '' ? null : denetimTabloAdi(suzgec.tablo)]),
+  ].filter((s) => s !== null);
 
   return (
     <Kart baslik="Denetim Kaydı">
       <div className="tc-denetim">
         {kayitSuzgeci && !komutlar && (
           <p className="tc-denetim-uyari">
-            <Simge ad="clock" boyut="k" />Bu kayıt: {kayitSuzgeci.etiket}
+            <Simge ad="clock" boyut="k" />Bu kayıt: {kayitlarinAdi(kayitSuzgeci.kayitlar, dListe.data?.satirlar ?? [])}
             <Dugme onClick={() => { adresYaz((a) => { a.delete('kayitlar'); return a; }); sayfaYaz(1); }}>
               <Simge ad="x" boyut="k" />Bütün değişiklikler
             </Dugme>
@@ -208,6 +242,13 @@ export function DenetimKaydi() {
             etiket="Görünüm" value={gorunum} secenekler={GORUNUMLER}
             onChange={(e) => { gorunumYaz(e.target.value as Gorunum); sayfaYaz(1); }}
           />
+          {/* Yalnız telefonda görünür (denetim.css): süzgeçler kapalı gelir, liste ilk ekranda başlar. */}
+          <Dugme simge="search" className="tc-denetim-suzgec-ac" aria-expanded={suzgecAcik} aria-controls={suzgecKimligi} onClick={() => { suzgecAcikYaz(!suzgecAcik); }}>
+            {suzulenler.length === 0 ? 'Süzgeçler' : `Süzgeçler (${String(suzulenler.length)})`}
+          </Dugme>
+          {!suzgecAcik && suzulenler.length > 0 && <p className="tc-denetim-suzulen">Süzülen: {suzulenler.join(' · ')}</p>}
+        </div>
+        <div id={suzgecKimligi} className={suzgecAcik ? 'tc-denetim-suzgec' : 'tc-denetim-suzgec tc-denetim-suzgec-kapali'}>
           <Secim
             etiket="Kişi" bosSecenek="Hepsi" value={suzgec.kisi} onChange={(e) => degistir({ kisi: e.target.value })}
             secenekler={kisiSecenekleri.map((k) => ({ deger: String(k.id), baslik: k.ad }))}
@@ -217,7 +258,7 @@ export function DenetimKaydi() {
           {komutlar && (
             <Secim
               etiket="Modül" bosSecenek="Hepsi" value={suzgec.modul} onChange={(e) => degistir({ modul: e.target.value })}
-              secenekler={(secenekler.data?.moduller ?? []).map((m) => ({ deger: m, baslik: grupAdi(m) }))}
+              secenekler={[{ deger: YONETIM_MODULLERI, baslik: YONETICI_ISLEMLERI }, ...(secenekler.data?.moduller ?? []).map((m) => ({ deger: m, baslik: grupAdi(m) }))]}
             />
           )}
           {komutlar ? (
@@ -228,7 +269,7 @@ export function DenetimKaydi() {
           ) : (
             <Secim
               etiket="Kayıt türü" bosSecenek="Hepsi" value={suzgec.tablo} onChange={(e) => degistir({ tablo: e.target.value })}
-              secenekler={(dSecenekler.data?.tablolar ?? []).map((t) => ({ deger: t, baslik: tabloAdi(t) }))}
+              secenekler={(dSecenekler.data?.tablolar ?? []).map((t) => ({ deger: t, baslik: denetimTabloAdi(t) })).sort((a, b) => a.baslik.localeCompare(b.baslik, 'tr'))}
             />
           )}
           <Dugme onClick={() => { suzgecYaz(BOS_SUZGEC); sayfaYaz(1); }} disabled={suzgec === BOS_SUZGEC}>
@@ -282,36 +323,37 @@ export function DenetimKaydi() {
 }
 
 function DegisiklikAyrintisi({ degisiklik, icerikOkur }: { degisiklik: DegisiklikSatiri; icerikOkur: boolean | null }) {
+  const yol = kayitYolu(degisiklik);
   return (
     <div className="tc-denetim-ayrinti">
       <dl className="tc-denetim-ozet">
         <dt>Zaman</dt><dd>{zaman(degisiklik.zaman)}</dd>
         <dt>Kişi</dt><dd>{degistirenMetni(degisiklik)}</dd>
-        <dt>Kayıt türü</dt><dd>{tabloAdi(degisiklik.tablo)}</dd>
-        <dt>Kayıt</dt><dd className="mono">{anahtarMetni(degisiklik.anahtar)}</dd>
+        <dt>Kayıt türü</dt><dd>{denetimTabloAdi(degisiklik.tablo)}</dd>
+        <dt>Kayıt</dt><dd>{yol === null ? kayitAdi(degisiklik) : <Link to={yol} className="tc-denetim-bag">{kayitAdi(degisiklik)}</Link>}</dd>
         <dt>İşlem</dt><dd>{ISLEM_ADLARI[degisiklik.islem]}</dd>
       </dl>
       {icerikOkur === null && <DurumKutusu durum="yukleniyor" />}
-      {icerikOkur === true && <DegisiklikDegerleri id={degisiklik.id} />}
+      {icerikOkur === true && <DegisiklikDegerleri id={degisiklik.id} tablo={degisiklik.tablo} />}
       {icerikOkur === false && <p className="tc-denetim-uyari"><Simge ad="lock" boyut="k" />Eski ve yeni değeri görme yetkiniz yok.</p>}
     </div>
   );
 }
 
-const DEGER_SUTUNLARI: readonly Sutun<{ alan: string; eski: unknown; yeni: unknown }>[] = [
-  { anahtar: 'alan', baslik: 'Alan', mono: true, hucre: (a) => a.alan },
+const degerSutunlari = (tablo: string): readonly Sutun<{ alan: string; eski: unknown; yeni: unknown }>[] => [
+  { anahtar: 'alan', baslik: 'Alan', hucre: (a) => denetimAlanAdi(tablo, a.alan) },
   { anahtar: 'eski', baslik: 'Eski', hucre: (a) => degerMetni(a.eski) },
   { anahtar: 'yeni', baslik: 'Yeni', hucre: (a) => degerMetni(a.yeni) },
 ];
 
 // Değerler yalnız `denetim.govde-oku` ile ayrı uçtan gelir; metin düz yazılır (React kaçırır).
-function DegisiklikDegerleri({ id }: { id: number }) {
+function DegisiklikDegerleri({ id, tablo }: { id: number; tablo: string }) {
   const icerik = useQuery({
     queryKey: anahtarlar.degisiklikIcerigi(id), queryFn: () => cagri.get('/denetim-degisiklikleri/:id/icerik', { parametre: { id } }),
   });
   if (icerik.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (icerik.isError) return <DurumKutusu durum="hata" yenile={() => { void icerik.refetch(); }} />;
-  return <Tablo etiket="Eski ve yeni değerler" sutunlar={DEGER_SUTUNLARI} satirlar={icerik.data.alanlar} satirAnahtari={(a) => a.alan} bosMesaj="Alan yok" />;
+  return <Tablo etiket="Eski ve yeni değerler" sutunlar={degerSutunlari(tablo)} satirlar={icerik.data.alanlar} satirAnahtari={(a) => a.alan} bosMesaj="Alan yok" />;
 }
 
 function KayitAyrintisi({ kayit, icerikOkur }: { kayit: KayitSatiri; icerikOkur: boolean | null }) {

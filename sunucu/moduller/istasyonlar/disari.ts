@@ -319,3 +319,6 @@ export { istasyonAcildiDinle, istasyonSilinecekDinle, type IstasyonAcildiOlayi }
 
 // Genel arama (Ctrl K, 1233): çekirdek bu listeyi ad kuralıyla bulur; yetkiyi çekirdek denetler.
 export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [istasyonAramaKaynagi];
+
+// 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';
