@@ -4,9 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import { SiparisFormu } from './SiparisFormu.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
-import type { BirlesikSiparisCevabi, SiparisKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import type { BirlesikSiparisCevabi, KayitKaynagi, SiparisKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import {
-  Dugme, DurumKutusu, Kart, KilitliSutunNotu, Pencere, Sekmeler, Tablo, YETKI_ADI, csvHucresi, sutunSuzgeciUygula, tabloCsvSatirlari, useBildirim, useLogoRozetleri,
+  Dugme, DurumKutusu, Kart, KaynakSuzgeci, KilitliSutunNotu, Pencere, Sekmeler, Tablo, YETKI_ADI, csvHucresi, sutunSuzgeciUygula, tabloCsvSatirlari, kaynakMi, useBildirim, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
@@ -51,8 +51,8 @@ export function SiparisListesi() {
   const malzemeYazar = useYetki().var('malzemeler.yaz');
   const [malzemesiEklenecek, malzemesiEklenecekYaz] = useState<readonly Satir[] | null>(null);
   const liste = useListeDurumu({
-    suzgecler: { ara: '', durum: '' as string, kume: '' as Cip | '' },
-    suzgecDegerleri: { durum: ['taslak', 'onayli', 'kapandi', 'iptal', 'arsiv'], kume: CIPLER.map((c) => c.deger) },
+    suzgecler: { ara: '', durum: '' as string, kume: '' as Cip | '', kaynak: '' as KayitKaynagi | '' },
+    suzgecDegerleri: { durum: ['taslak', 'onayli', 'kapandi', 'iptal', 'arsiv'], kume: CIPLER.map((c) => c.deger), kaynak: ['core', 'logo'] },
     siralamaAlanlari: SIRALAMA_ALANLARI,
     sayfaBoyu: SAYFA_BOYLARI[0],
     sayfaBoyuSecenekleri: SAYFA_BOYLARI,
@@ -113,13 +113,13 @@ export function SiparisListesi() {
     anahtar: 'satis-siparisleri', etiket: 'Satış siparişleri', sutunlar: ekranSutunlari, satirlar,
     siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
     gorunum: {
-      varsayilan: { ara: '', durum: '', kume: '', firma: null as SecilenFirma | null },
-      simdiki: () => ({ ara: liste.suzgecler.ara, durum: liste.suzgecler.durum, kume, firma }),
+      varsayilan: { ara: '', durum: '', kume: '', kaynak: '', firma: null as SecilenFirma | null },
+      simdiki: () => ({ ara: liste.suzgecler.ara, durum: liste.suzgecler.durum, kume, kaynak: liste.suzgecler.kaynak, firma }),
       uygula: (d) => {
         const ara = typeof d.ara === 'string' ? d.ara : '';
         aramaYaz(ara);
         liste.suzgecDegistir({ ara, durum: typeof d.durum === 'string' && (DURUMLAR as readonly string[]).includes(d.durum) && d.durum !== 'tumu' ? d.durum : '',
-          kume: CIPLER.find((c) => c.deger === d.kume)?.deger ?? '' });
+          kume: CIPLER.find((c) => c.deger === d.kume)?.deger ?? '', kaynak: kaynakMi(d.kaynak) ? d.kaynak : '' });
         firmaYaz(firmaMi(d.firma) ? d.firma : null);
       },
     },
@@ -134,7 +134,8 @@ export function SiparisListesi() {
       sec={(d) => { liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d, ...(gecmiste ? { kume: '' as const } : {}) }); }} />
   );
   // Çipler sekmelerin altındadır: yan yana dururken orta ekranda durum sekmeleri kesiliyordu.
-  const sol = <div className="tc-sp-sekme-cip">{sekmeSecici}<LogoCipleri cipler={CIPLER} secili={kume} sec={(d) => { liste.suzgecDegistir({ kume: d }); }} {...sayilar} /></div>;
+  const sol = <div className="tc-sp-sekme-cip">{sekmeSecici}<div className="tc-sp-cipler"><LogoCipleri cipler={CIPLER} secili={kume} sec={(d) => { liste.suzgecDegistir({ kume: d }); }} {...sayilar} />
+    {!gecmiste && <KaynakSuzgeci secili={liste.suzgecler.kaynak} sec={(k) => { liste.suzgecDegistir({ kaynak: k }); }} />}</div></div>;
   // CSV süzülmüş bütün listedir: sayfalar sunucudan sırayla toplanır, ekrandaki sütun süzgeci hepsine uygulanır.
   const csvSuruyor = useRef(false);
   const csvAl = async () => {

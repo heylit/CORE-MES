@@ -4,9 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import { TeklifVer } from './TeklifVer.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { TeklifAyrintiCevabi, TeklifSurumuCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import type { BirlesikTeklifCevabi, TeklifKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import type { BirlesikTeklifCevabi, KayitKaynagi, TeklifKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import {
-  Dugme, DurumKutusu, Kart, Pencere, Sekmeler, Tablo, useBildirim, useLogoRozetleri,
+  Dugme, DurumKutusu, Kart, KaynakSuzgeci, Pencere, Sekmeler, Tablo, kaynakMi, useBildirim, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri } from '../logo/disari.ts';
@@ -43,8 +43,8 @@ export function TeklifListesi() {
   const [eksigiAcik, eksigiAcikYaz] = useState<TeklifSatiri | null>(null);
   const yeni = useYeniForm(yazabilir);
   const liste = useListeDurumu({
-    suzgecler: { ara: '', durum: '' as string, kume: '' as Cip | '' },
-    suzgecDegerleri: { durum: ['yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul', 'red', 'siparis', 'arsiv'], kume: CIPLER.map((c) => c.deger) },
+    suzgecler: { ara: '', durum: '' as string, kume: '' as Cip | '', kaynak: '' as KayitKaynagi | '' },
+    suzgecDegerleri: { durum: ['yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul', 'red', 'siparis', 'arsiv'], kume: CIPLER.map((c) => c.deger), kaynak: ['core', 'logo'] },
     siralamaAlanlari: SIRALAMA_ALANLARI,
     sayfaBoyu: SAYFA_BOYLARI[0],
     sayfaBoyuSecenekleri: SAYFA_BOYLARI,
@@ -101,13 +101,13 @@ export function TeklifListesi() {
     anahtar: 'teklifler', etiket: 'Teklifler', sutunlar, satirlar,
     siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
     gorunum: {
-      varsayilan: { ara: '', durum: '', kume: '', firma: null as SecilenFirma | null },
-      simdiki: () => ({ ara: liste.suzgecler.ara, durum: liste.suzgecler.durum, kume, firma }),
+      varsayilan: { ara: '', durum: '', kume: '', kaynak: '', firma: null as SecilenFirma | null },
+      simdiki: () => ({ ara: liste.suzgecler.ara, durum: liste.suzgecler.durum, kume, kaynak: liste.suzgecler.kaynak, firma }),
       uygula: (d) => {
         const ara = typeof d.ara === 'string' ? d.ara : '';
         aramaYaz(ara);
         liste.suzgecDegistir({ ara, durum: typeof d.durum === 'string' && (DURUMLAR as readonly string[]).includes(d.durum) && d.durum !== 'tumu' ? d.durum : '',
-          kume: CIPLER.find((c) => c.deger === d.kume)?.deger ?? '' });
+          kume: CIPLER.find((c) => c.deger === d.kume)?.deger ?? '', kaynak: kaynakMi(d.kaynak) ? d.kaynak : '' });
         firmaYaz(firmaMi(d.firma) ? d.firma : null);
       },
     },
@@ -118,7 +118,8 @@ export function TeklifListesi() {
       sec={(d) => { liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d, ...(gecmiste ? { kume: '' as const } : {}) }); }} />
   );
   // Çipler sekmelerin altındadır: yan yana dururken orta ekranda durum sekmeleri kesiliyordu.
-  const sol = <div className="tc-sp-sekme-cip">{sekmeSecici}<LogoCipleri cipler={CIPLER} secili={kume} sec={(d) => { liste.suzgecDegistir({ kume: d }); }} {...sayilar} /></div>;
+  const sol = <div className="tc-sp-sekme-cip">{sekmeSecici}<div className="tc-sp-cipler"><LogoCipleri cipler={CIPLER} secili={kume} sec={(d) => { liste.suzgecDegistir({ kume: d }); }} {...sayilar} />
+    {!gecmiste && <KaynakSuzgeci secili={liste.suzgecler.kaynak} sec={(k) => { liste.suzgecDegistir({ kaynak: k }); }} />}</div></div>;
   const eksigi = eksigiAcik === null ? null : satirlar.find((s) => s.id === eksigiAcik.id) ?? eksigiAcik;
   return (
     <YeniFormDuzeni

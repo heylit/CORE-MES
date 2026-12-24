@@ -3,7 +3,7 @@ import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { LogoRozetCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { SiparisListeKalemi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BirlesikSiparisSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
+import { LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, kaynakSutunu, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { BEKLEYEN_HALI, EksikDugmesi, eksikHucreMetni, eksikOzeti, logoPenceresiIpucu } from '../logo/disari.ts';
 import { SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, terminMetni, zamanMetni } from './gorunum.ts';
@@ -118,8 +118,8 @@ const ARSIV_SUTUNU: Sutun<Siparis> = {
 
 const eksikMetni = (s: Siparis): string => eksikHucreMetni(s.eksik) ?? '';
 const FIYATLI: ReadonlySet<string> = new Set(['tutar', 'birimFiyat']);
-// Önce eksik (4763), kalem, durum, termin ve sevk; fiyat ve tarih sağda (ızgarada sıra kullanıcıya göre değişir).
-const SIRA = ['no', 'firma', 'firmaKodu', 'eksik', 'musteriSiparisNo', 'proje', 'kalem', 'durum', 'termin', 'miktar', 'sevk', 'kalan', 'birimFiyat', 'tutar', 'siparisTarihi', 'odemeKosulu', 'aciklama'];
+// Durum 1280'de kaydırmadan görünsün diye öndedir. Sonra eksik (4763), kalem, termin ve sevk; fiyat ve tarih sağda (ızgarada sıra kullanıcıya göre değişir).
+const SIRA = ['no', 'durum', 'firma', 'firmaKodu', 'eksik', 'musteriSiparisNo', 'proje', 'kalem', 'termin', 'miktar', 'sevk', 'kalan', 'birimFiyat', 'tutar', 'siparisTarihi', 'odemeKosulu', 'aciklama'];
 
 export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigiAc, pdf }: {
   bakis: Bakis; satirlar: readonly Satir[]; ara: string; fiyatGorur: boolean; arsivde: boolean; eksigiAc: (s: Satir) => void; pdf: Sutun<Satir>;
@@ -248,7 +248,9 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigi
       },
     };
   };
-  return [...temel, logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : [])].map(birlesik).concat(pdf);
+  const [no, ...oteki] = [...temel, logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : [])].map(birlesik);
+  const kaynak = kaynakSutunu<Satir>((s) => (kalemSatiriMi(s) ? null : s.kaynak === 'logo' || s.logodanAlindi === true ? 'logo' : 'core'));
+  return [...(no === undefined ? [] : [no]), kaynak, ...oteki, pdf];
 }
 
 // Tek kalemli satır zaten kalemin kendisidir; açılacak alt satır yoktur.

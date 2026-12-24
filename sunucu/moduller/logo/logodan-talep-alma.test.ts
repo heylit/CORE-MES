@@ -12,6 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import type { TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { logoyaGidecekTalepler } from '../satin-alma/disari.ts';
 import { logodanAlmaOkuyucusu } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
@@ -204,6 +205,20 @@ describe('4268: Logo talep fişini CORE satın alma talebine alma, sahte köprü
     assert.equal((await talep(c.talepId))?.talep_eden_kisi_id, alan.id);
     const h = await ortam.sahip.sorgu<{ kisi_id: number | null; metin: string }>('SELECT kisi_id, metin FROM satin_alma_hareket WHERE talep_id = $1', [c.talepId]);
     assert.deepEqual(h.filter((x) => /Logo'dan alındı/.test(x.metin)).map((x) => [x.kisi_id, x.metin]), [[alan.id, "Logo'dan alındı: talep fişi ORN-LT-7, 04.12.2026."]]);
+  });
+
+  test('LT-8 (5050) alınan talep hem Talepler listesinde hem satın almada Logo\'dan işaretli; CORE\'da açılıp Logo\'ya gönderilen talep değil', async () => {
+    const alinan = await ortam.sahip.tek<{ id: string }>("SELECT id FROM satin_alma_talep WHERE logo_kayit_no = '207'");
+    const c = await istek('lt-yonetici', 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), aciklama: 'ORN gonderilen', kalemler: [{ id: randomUUID(), ad: 'ORN kalem', miktar: '1', birim: 'adet' }] });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const acilan = (c.govde as { id: string }).id;
+    await ortam.sahip.sorgu("UPDATE satin_alma_talep SET logo_kayit_no = '990', logo_gonderim_durumu = 'gonderildi' WHERE id = $1", [acilan]);
+    for (const yol of ['/satin-alma-taleplerim?kapsam=hepsi&sinir=100', '/satin-alma-acilis']) {
+      const r = await istek('lt-yonetici', 'GET', yol);
+      assert.equal(r.durum, 200, JSON.stringify(r.govde));
+      const harita = new Map((r.govde as TaleplerimCevabi).talepler.map((x) => [x.id, x.logodanAlindi]));
+      assert.deepEqual([harita.get(alinan!.id), harita.get(acilan)], [true, false], yol);
+    }
   });
 
   test('LT-6 aramanın bulduğu ama içeriği okunamayan (yok) fiş önizlemede atlanır, öteki fiş gelir', async () => {

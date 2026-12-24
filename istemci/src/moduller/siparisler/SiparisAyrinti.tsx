@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { SiparisAyrintisi, SiparisSatiri } from '#paylasilan/sozlesme/siparisler.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import {
-  AsamaSeridi, BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Kart, KilitliDeger, KilitliSutunNotu, KlasorBaglantisi, OnayPenceresi, Rozet, SayfaBasligi as TamBaslik, Sekmeler, Tablo, YETKI_ADI,
+  AsamaSeridi, BilgiListesi, GitBaglantisi, LogoBagi, LogodanIsareti, CokSatir, Dugme, DurumKutusu, Kart, KilitliDeger, KilitliSutunNotu, KlasorBaglantisi, OnayPenceresi, Rozet, SayfaBasligi as TamBaslik, Sekmeler, Tablo, YETKI_ADI,
   useBildirim, type MenuOgesi, type Sekme, type Sutun, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -285,6 +285,7 @@ export function SiparisAyrinti() {
         geri={{ etiket: 'Siparişlere dön', yap: () => { void gezin('/siparisler'); } }}
         alt={(
           <span className="tc-sp-ic-rozetler">
+            {s.logodanAlindi === true && <LogodanIsareti />}
             <Rozet ton={durum.ton}>{durum.etiket}</Rozet>
             {s.durum === 'onayli' && <AsamaRozeti asama={akisVeri?.asama} terminRiski={akisVeri?.terminRiski} />}
             {arsivde && <Rozet ton="pasif" gorunum="cizgi">Arşivde</Rozet>}

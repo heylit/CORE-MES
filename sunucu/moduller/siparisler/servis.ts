@@ -169,9 +169,9 @@ export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzge
     arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: null,
   };
   const { belgeler, senkronOncesi, eksikler } = await logoBekleyenleri(db, 'satis-siparisi', { ara: '', firmaId: suzgec.firmaId, fiyatGorur });
-  const sekmede = eslesenBelgeler(belgeler, sorgu.ara).filter((b) => bekleyenSekmede(b, suzgec.durum, suzgec.arsiv === true));
+  const sekmede = (sorgu.kaynak === 'core' ? [] : eslesenBelgeler(belgeler, sorgu.ara)).filter((b) => bekleyenSekmede(b, suzgec.durum, suzgec.arsiv === true));
   const kaynak = (kume: SiparisKumesi | null): sorgular.BirlesikKaynak => ({
-    suzgec, siparislerDahil: kume === null || kume === 'eksik', eksikliler: kume === 'eksik' ? [...eksikler.keys()] : null,
+    suzgec, logodan: sorgu.kaynak === undefined ? null : sorgu.kaynak === 'logo', siparislerDahil: kume === null || kume === 'eksik', eksikliler: kume === 'eksik' ? [...eksikler.keys()] : null,
     belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({
       logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih, termin: b.termin, hal: b.hal, tutar: b.net, paraBirimi: b.paraBirimi,
       firmaId: b.coreFirma?.id ?? null, firma: b.cariAdi ?? b.cariKodu,
@@ -186,13 +186,14 @@ export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzge
   const idler = liste.satirlar.filter((a) => a > 0);
   const siparisler = new Map((await kalemleriyle(db, await cevir(db, await sorgular.siparislerKimlikle(db, idler)))).map((s) => [s.id, s]));
   const logodan = await sorgular.logodanAlinanlar(db, idler);
+  const acilan = await sorgular.logodanAcilanlar(db, 'siparis', idler);
   const bekleyen = new Map(sekmede.map((b) => [b.logoKayitNo, b]));
   const satirlar = liste.satirlar.flatMap((a): BirlesikSiparisCevabi['satirlar'] => {
     if (a < 0) { const b = bekleyen.get(-a); return b === undefined ? [] : [{ ...b, kaynak: 'logo' }]; }
     const s = siparisler.get(a);
     if (s === undefined) return [];
     const fiyatsiz = fiyatGorur && s.durum === 'taslak' && logodan.has(s.id) ? (s.kalemler ?? []).filter((k) => k.birimFiyat === null).length : 0;
-    return [{ ...(fiyatGorur ? s : siparisListeSatiriFiyatsiz(s)), kaynak: 'core', eksik: siparisEksigi(eksikler.get(s.id) ?? null, fiyatsiz, s.termin === null && (s.durum === 'taslak' || s.durum === 'onayli')) }];
+    return [{ ...(fiyatGorur ? s : siparisListeSatiriFiyatsiz(s)), kaynak: 'core', logodanAlindi: acilan.has(s.id), eksik: siparisEksigi(eksikler.get(s.id) ?? null, fiyatsiz, s.termin === null && (s.durum === 'taslak' || s.durum === 'onayli')) }];
   });
   const kumeler = [];
   for (const deger of SIPARIS_KUMELERI) kumeler.push({ deger, sayi: await sorgular.birlesikSay(db, kaynak(deger)) });
@@ -209,7 +210,9 @@ export async function siparisAyrintisi(db: Db, id: number): Promise<SiparisAyrin
   if (satir === null) throw bulunamadi(SIPARIS_YOK);
   const [siparis] = await cevir(db, [satir]);
   if (siparis === undefined) throw new Error('Sipariş çevrilemedi');
-  return { ...siparis, satirlar: await kalemleriCevir(db, await sorgular.kalemler(db, id)) };
+  return {
+    ...siparis, satirlar: await kalemleriCevir(db, await sorgular.kalemler(db, id)), logodanAlindi: (await sorgular.logodanAcilanlar(db, 'siparis', [id])).has(id),
+  };
 }
 
 async function firmayiDenetle(db: Db, firmaId: number, mevcut: number | null): Promise<void> {

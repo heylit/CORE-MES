@@ -77,6 +77,7 @@ async function listeBilgileriyle(db: Db, teklifler: readonly Teklif[], fiyatGoru
   const kalemler = await sorgular.tekliflerinKalemleri(db, idler);
   const kartlar = await malzemeOzetleri(db, kalemler.flatMap((k) => (k.malzeme_no === null ? [] : [k.malzeme_no])));
   const projeler = await projeBilgileri(db, kalemler.map((k) => k.proje_id));
+  const logodan = await sorgular.logodanAcilanlar(db, 'teklif', idler);
   const teklife = new Map<number, NonNullable<TeklifListeSatiri['kalemler']>>();
   for (const k of kalemler) {
     const kart = k.malzeme_no === null ? undefined : kartlar.get(k.malzeme_no);
@@ -92,7 +93,7 @@ async function listeBilgileriyle(db: Db, teklifler: readonly Teklif[], fiyatGoru
     const b = bilgiler.get(t.id);
     return {
       ...t, kalemler: teklife.get(t.id) ?? [], tutar: fiyatGorur ? (b?.tutar ?? null) : null, tutarSurumNo: b?.tutar_surumu ?? null,
-      musteriRfqNo: b?.musteri_rfq_no ?? null, siparisNo: b?.siparis_no ?? null, musteriSiparisNo: b?.musteri_siparis_no ?? null,
+      musteriRfqNo: b?.musteri_rfq_no ?? null, siparisNo: b?.siparis_no ?? null, musteriSiparisNo: b?.musteri_siparis_no ?? null, logodanAlindi: logodan.has(t.id),
     };
   });
 }
@@ -101,9 +102,9 @@ async function listeBilgileriyle(db: Db, teklifler: readonly Teklif[], fiyatGoru
 export async function birlesikTeklifListesi(db: Db, sorgu: BirlesikTeklifSuzgeci, fiyatGorur: boolean): Promise<BirlesikTeklifCevabi> {
   const suzgec = { eslesen: await eslesenTeklifler(db, sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet', malzemeNo: null };
   const { belgeler, senkronOncesi, eksikler } = await logoBekleyenleri(db, 'satis-teklifi', { ara: '', firmaId: suzgec.firmaId, fiyatGorur });
-  const sekmede = bekleyenTeklifSekmede(suzgec.durum, suzgec.arsiv) ? eslesenBelgeler(belgeler, sorgu.ara) : [];
+  const sekmede = sorgu.kaynak !== 'core' && bekleyenTeklifSekmede(suzgec.durum, suzgec.arsiv) ? eslesenBelgeler(belgeler, sorgu.ara) : [];
   const kaynak = (kume: TeklifKumesi | null): sorgular.BirlesikTeklifKaynagi => ({
-    suzgec, tekliflerDahil: kume !== 'cift-sayim', degisenler: kume === 'eksik' ? [...eksikler.keys()] : null,
+    suzgec, logodan: sorgu.kaynak === undefined ? null : sorgu.kaynak === 'logo', tekliflerDahil: kume !== 'cift-sayim', degisenler: kume === 'eksik' ? [...eksikler.keys()] : null,
     belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({
       logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih, termin: b.termin, hal: b.hal, firmaId: b.coreFirma?.id ?? null, firma: b.cariAdi ?? b.cariKodu,
     })),
@@ -169,6 +170,7 @@ export async function teklifAyrintisi(db: Db, id: number): Promise<TeklifAyrinti
     surumler,
     siparisteSurumNo: teklif.siparisId === null ? null : await sorgular.siparistekiTeklifSurumu(db, teklif.siparisId),
     kdvSecenekleri: await kdvSecenekleri(db, tesisGunu(Date.now())),
+    logodanAlindi: (await sorgular.logodanAcilanlar(db, 'teklif', [id])).has(id),
   };
 }
 

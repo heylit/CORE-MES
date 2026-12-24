@@ -131,12 +131,19 @@ export interface BirlesikKaynak {
   // null: bütün siparişler; dizi: yalnız Logo satırı eksik olanlar, Logo'dan alınıp fiyatı girilmemiş taslaklar ve açık terminsiz siparişler.
   eksikliler: readonly number[] | null;
   siparislerDahil: boolean;
+  // null süzmez; true yalnız Logo'dan alınanlar, false CORE'da açılanlar.
+  logodan: boolean | null;
   belgeler: readonly {
     logoKayitNo: number; no: string; tarih: string; termin: string | null; hal: LogoBekleyenHali; tutar: string | null; paraBirimi: string | null;
     // CORE'da firması olmayan belge Logo'daki cari adıyla dizilir (ekranda da o yazar).
     firmaId: number | null; firma: string | null;
   }[];
 }
+// 5050: kaydı Logo'dan alma işlemi açtıysa kayıt ile sırası aynı işlemde, aynı anla yazılır. CORE'da açılıp sonradan elle Logo kaydına bağlanan
+// sipariş de logodan_alindi taşır ama sırası sonra yazılmıştır; gönderilen kayıt bu işareti hiç taşımaz.
+export type LogodanTuru = 'siparis' | 'teklif';
+const LOGODAN = (tur: LogodanTuru, kayit: string): string =>
+  `EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.tur = '${tur}' AND g.${tur}_id = ${kayit}.id AND g.logodan_alindi${tur === 'siparis' ? ` AND g.olusturma = ${kayit}.olusturma` : ''})`;
 // Logo'dan alınmış taslağın fiyatı okunamayan kalemi.
 const LOGODAN_FIYATSIZ = `s.durum = 'taslak' AND EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.tur = 'siparis' AND g.siparis_id = s.id AND g.logodan_alindi)
   AND EXISTS (SELECT 1 FROM siparisler_siparis_satiri f WHERE f.siparis_id = s.id AND f.birim_fiyat IS NULL)`;
@@ -144,6 +151,7 @@ const BIRLESIK = `WITH b AS (
   SELECT s.id::bigint AS anahtar, s.no, s.siparis_tarihi, s.termin, s.durum, s.firma_id, NULL::text AS firma, s.firma_kodu, NULL::numeric AS tutar, s.para_birimi
     FROM siparisler_siparis s ${KOSUL}
      AND $7::boolean AND ($8::int[] IS NULL OR s.id = ANY($8::int[]) OR (${LOGODAN_FIYATSIZ}) OR (s.termin IS NULL AND s.durum IN ('taslak', 'onayli')))
+     AND ($10::boolean IS NULL OR ${LOGODAN('siparis', 's')} = $10)
   UNION ALL
   SELECT -x."logoKayitNo", x.no, x.tarih, x.termin, x.hal, x."firmaId", x.firma, NULL, x.tutar, x."paraBirimi"
     FROM jsonb_to_recordset($9::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, termin date, hal text, "firmaId" int, firma text, tutar numeric, "paraBirimi" text)
@@ -164,7 +172,7 @@ const BIRLESIK_SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
   varsayilan: { sutun: 'b.siparis_tarihi', yon: 'azalan' },
 };
 const birlesikParametreleri = (k: BirlesikKaynak): unknown[] =>
-  [...kosulParametreleri(k.suzgec), k.siparislerDahil, k.eksikliler === null ? null : [...k.eksikliler], JSON.stringify(k.belgeler)];
+  [...kosulParametreleri(k.suzgec), k.siparislerDahil, k.eksikliler === null ? null : [...k.eksikliler], JSON.stringify(k.belgeler), k.logodan];
 export async function birlesikSay(db: Db, k: BirlesikKaynak): Promise<number> {
   return (await db.tek<{ n: number }>(`${BIRLESIK} SELECT count(*)::int AS n FROM b`, birlesikParametreleri(k)))?.n ?? 0;
 }
@@ -172,8 +180,8 @@ export async function birlesikSay(db: Db, k: BirlesikKaynak): Promise<number> {
 export interface BirlesikSiralamaBaglami { firmalar: ReadonlyMap<number, string>; kullanici: Kullanici }
 export async function birlesikAnahtarlar(db: Db, k: BirlesikKaynak, siralama: SiralamaIstegi<SiparisSiralamasi>, s: BirlesikSiralamaBaglami, dilim: Dilim): Promise<number[]> {
   return (await db.sorgu<{ anahtar: number }>(
-    `${BIRLESIK} SELECT b.anahtar::float8 AS anahtar FROM b LEFT JOIN unnest($12::int[], $13::text[]) AS f(id, ad) ON f.id = b.firma_id
-      ORDER BY ${siralamaSql(BIRLESIK_SIRALAMA, siralama, s.kullanici)} LIMIT $10 OFFSET $11`,
+    `${BIRLESIK} SELECT b.anahtar::float8 AS anahtar FROM b LEFT JOIN unnest($13::int[], $14::text[]) AS f(id, ad) ON f.id = b.firma_id
+      ORDER BY ${siralamaSql(BIRLESIK_SIRALAMA, siralama, s.kullanici)} LIMIT $11 OFFSET $12`,
     [...birlesikParametreleri(k), dilim.sinir, dilim.atla, [...s.firmalar.keys()], [...s.firmalar.values()]],
   )).map((r) => r.anahtar);
 }
@@ -184,6 +192,10 @@ export async function logodanAlinanlar(db: Db, idler: readonly number[]): Promis
   if (idler.length === 0) return new Set();
   return new Set((await db.sorgu<{ id: number }>(
     "SELECT DISTINCT siparis_id AS id FROM siparisler_logo_gonderim WHERE tur = 'siparis' AND logodan_alindi AND siparis_id = ANY($1::int[])", [idler])).map((r) => r.id));
+}
+export async function logodanAcilanlar(db: Db, tur: LogodanTuru, idler: readonly number[]): Promise<Set<number>> {
+  if (idler.length === 0) return new Set();
+  return new Set((await db.sorgu<{ id: number }>(`SELECT k.id FROM siparisler_${tur} k WHERE k.id = ANY($1::int[]) AND ${LOGODAN(tur, 'k')}`, [idler])).map((r) => r.id));
 }
 
 // `firmaSirasi` yalnız firmaya göre sıralanırken doludur (musteri-tedarikci, ada göre kimlikler).
@@ -627,6 +639,7 @@ export interface BirlesikTeklifKaynagi {
   // null: bütün teklifler; dizi: yalnız Logo'da sonradan değişmiş olanlar.
   degisenler: readonly number[] | null;
   tekliflerDahil: boolean;
+  logodan: boolean | null;
   belgeler: readonly {
     logoKayitNo: number; no: string; tarih: string; termin: string | null; hal: LogoBekleyenHali; firmaId: number | null; firma: string | null;
   }[];
@@ -634,6 +647,7 @@ export interface BirlesikTeklifKaynagi {
 const BIRLESIK_TEKLIF = `WITH b AS (
   SELECT t.id::bigint AS anahtar, t.no, t.olusturma, t.durum, t.firma_id, NULL::text AS firma, t.firma_kodu, t.istenen_tarih AS istenen
     FROM siparisler_teklif t ${TEKLIF_KOSULU} AND $6::boolean AND ($7::int[] IS NULL OR t.id = ANY($7::int[]))
+     AND ($9::boolean IS NULL OR ${LOGODAN('teklif', 't')} = $9)
   UNION ALL
   SELECT -x."logoKayitNo", x.no, x.tarih::timestamp AT TIME ZONE 'Europe/Istanbul', x.hal, x."firmaId", x.firma, NULL, x.termin
     FROM jsonb_to_recordset($8::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, hal text, "firmaId" int, firma text, termin date)
@@ -650,14 +664,14 @@ const BIRLESIK_TEKLIF_SIRALAMASI: SiralamaTanimi<TeklifSiralamasi> = {
   varsayilan: { sutun: 'b.olusturma', yon: 'azalan' },
 };
 const birlesikTeklifParametreleri = (k: BirlesikTeklifKaynagi): unknown[] =>
-  [...teklifParametreleri(k.suzgec), k.tekliflerDahil, k.degisenler === null ? null : [...k.degisenler], JSON.stringify(k.belgeler)];
+  [...teklifParametreleri(k.suzgec), k.tekliflerDahil, k.degisenler === null ? null : [...k.degisenler], JSON.stringify(k.belgeler), k.logodan];
 export async function birlesikTeklifSay(db: Db, k: BirlesikTeklifKaynagi): Promise<number> {
   return (await db.tek<{ n: number }>(`${BIRLESIK_TEKLIF} SELECT count(*)::int AS n FROM b`, birlesikTeklifParametreleri(k)))?.n ?? 0;
 }
 export async function birlesikTeklifAnahtarlari(db: Db, k: BirlesikTeklifKaynagi, siralama: SiralamaIstegi<TeklifSiralamasi>, firmalar: BirlesikSiralamaBaglami['firmalar'], dilim: Dilim): Promise<number[]> {
   return (await db.sorgu<{ anahtar: number }>(
-    `${BIRLESIK_TEKLIF} SELECT b.anahtar::float8 AS anahtar FROM b LEFT JOIN unnest($11::int[], $12::text[]) AS f(id, ad) ON f.id = b.firma_id
-      ORDER BY ${siralamaSql(BIRLESIK_TEKLIF_SIRALAMASI, siralama)} LIMIT $9 OFFSET $10`,
+    `${BIRLESIK_TEKLIF} SELECT b.anahtar::float8 AS anahtar FROM b LEFT JOIN unnest($12::int[], $13::text[]) AS f(id, ad) ON f.id = b.firma_id
+      ORDER BY ${siralamaSql(BIRLESIK_TEKLIF_SIRALAMASI, siralama)} LIMIT $10 OFFSET $11`,
     [...birlesikTeklifParametreleri(k), dilim.sinir, dilim.atla, [...firmalar.keys()], [...firmalar.values()]],
   )).map((r) => r.anahtar);
 }

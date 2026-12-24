@@ -502,3 +502,15 @@ describe('Seçili belgelerin malzemelerini ekle (4763 S5)', () => {
     expect(gelen[0]).toEqual(['ORN-K-1', 'ORN-K-2', 'ORN-K-4']);
   });
 });
+
+describe('5050: kaydın içinde kaynak', () => {
+  it.each([[true, 1], [false, 0]])('Logo\'dan alınmış sipariş (%s) başlıkta işaretli', async (logodanAlindi, sayi) => {
+    ac('/siparisler/12', FIYATLI, { ayrinti: { ...AYRINTI, logodanAlindi } });
+    await screen.findAllByText(/SS-2026-0012/);
+    expect(screen.queryAllByText("Logo'dan")).toHaveLength(sayi);
+  });
+  it('henüz sipariş olmamış Logo belgesi de aynı işareti taşır', async () => {
+    ac('/siparisler/logo/701', FIYATLI);
+    expect(await screen.findByText("Logo'dan")).toBeTruthy();
+  });
+});

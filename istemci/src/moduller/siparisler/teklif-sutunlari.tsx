@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { BirlesikTeklifSatiri, TeklifListeKalemi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
+import { LOGO_DURUM_ADI, LogoRozetHucresi, LogodanIsareti, Rozet, kaynakSutunu, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { eksikHucreMetni, eksikHucresi } from '../logo/disari.ts';
 import { TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, miktarMetni, paraMetni, tarihMetni, zamanMetni } from './gorunum.ts';
 import { kalemSayisiHucresi, projeAdi, projeHucresi } from './liste-hucreleri.tsx';
@@ -45,7 +45,7 @@ const SUTUNLAR: Sutun<Teklif>[] = [
     hucre: (t) => (
       <span className="tc-sp-ad">
         <strong className="tc-sp-uzun">{t.baslik}</strong>
-        <span className="tc-sp-soluk mono tc-sp-kod">{t.no}</span>
+        <span className="tc-sp-soluk mono tc-sp-kod">{t.no}{t.logodanAlindi === true && <span className="tc-kaynak-dar"><LogodanIsareti /></span>}</span>
       </span>
     ),
   },
@@ -128,5 +128,6 @@ export function teklifSutunlariKur({ satirlar, ara, fiyatGorur, arsivde, logo, e
   };
   const temel = SUTUNLAR.flatMap((x) => (x.anahtar === 'miktar' ? [kalem, x] : [x]))
     .filter((x) => (kodlu || x.anahtar !== 'firmaKodu') && (fiyatGorur || x.anahtar !== 'tutar')).map(birlesik);
-  return [...temel.slice(0, 2), eksik, ...temel.slice(2), birlesik(logoSutunu), ...(arsivde ? [birlesik(ARSIV_SUTUNU)] : []), ...(pdf === null ? [] : [pdf])];
+  const kaynak = kaynakSutunu<TeklifSatiri>((s) => (teklifKalemSatiriMi(s) ? null : s.kaynak === 'logo' || s.logodanAlindi === true ? 'logo' : 'core'));
+  return [...temel.slice(0, 1), kaynak, ...temel.slice(1, 2), eksik, ...temel.slice(2), birlesik(logoSutunu), ...(arsivde ? [birlesik(ARSIV_SUTUNU)] : []), ...(pdf === null ? [] : [pdf])];
 }

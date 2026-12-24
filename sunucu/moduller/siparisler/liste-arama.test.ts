@@ -10,8 +10,11 @@ import type { SiparisAyrintisi, SiparisDonusumCevabi, SiparisListesiCevabi, Tekl
 import type { BirlesikSiparisCevabi, BirlesikTeklifCevabi, LogoBekleyenBelge, TeklifListeSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { ISLEMLER } from '#paylasilan/islemler.ts';
+import { logodanSiparisGovdesi, teklifEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { logodanSiparisAc, logodanTeklifAc, logoKaydinaBagla } from './logodan-alma.ts';
 import { eslesenBelgeler } from './liste-arama.ts';
 import { kaydir } from './test-tarihi.ts';
 
@@ -227,6 +230,35 @@ describe('siparisler liste araması (gerçek PostgreSQL, gerçek giriş)', () =>
     });
     assert.deepEqual((await teklifSatiri(k.id)).kalemler?.map((x) => x.tanim), ['Deneme yeni yatak']);
     assert.deepEqual([await teklifAra('eski yatak'), await teklifAra('yeni yatak')], [[], [k.id]]);
+  });
+
+  test('K1-K4 (5050) Logo\'dan alınan sipariş ve teklif listede ve kaydın içinde işaretli; CORE\'da açılıp sonradan Logo kaydına bağlanan CORE kalır; süzgeç ikisini ayırır', async () => {
+    const kisi = { id: yoneticiId, ad: 'Deneme Kişi', islemler: [...ISLEMLER] };
+    const govde = { firmaId: oburFirma, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-15'), kdvOrani: '20', satirlar: [kalem(mil)] };
+    const alinan = (await o().vt.tx((db) => logodanSiparisAc(db, kisi, {
+      siparis: logodanSiparisGovdesi.parse({ ...govde, musteriSiparisNo: 'ORN-KY-1' }), logoKayitNo: '9101', satirKayitNolari: [91011], onayla: false }))).siparis;
+    const bagli = await siparisAc(oburFirma, { musteriSiparisNo: 'ORN-KY-2', satirlar: [kalem(mil)] });
+    await o().vt.tx((db) => logoKaydinaBagla(db, bagli.id, { firmaId: oburFirma, logoKayitNo: '9102', yer: { firma: 1, donem: 1 } }));
+    const duz = await siparisAc(oburFirma, { musteriSiparisNo: 'ORN-KY-3', satirlar: [kalem(mil)] });
+    const isaret = new Map((await siparisler({ ara: 'orn-ky' })).satirlar.flatMap((x) => (x.kaynak === 'core' ? [[x.id, x.logodanAlindi] as const] : [])));
+    assert.deepEqual([alinan, bagli, duz].map((x) => isaret.get(x.id)), [true, false, false]);
+    assert.deepEqual([await siparisAra('orn-ky', { kaynak: 'logo' }), await siparisAra('orn-ky', { kaynak: 'core' })], [[alinan.id], [bagli.id, duz.id]]);
+    assert.equal((await siparisler({ ara: 'orn-ky', kaynak: 'core' })).toplam, 2);
+    for (const [x, beklenen] of [[alinan, true], [bagli, false], [duz, false]] as const) {
+      assert.equal((await tamam<SiparisAyrintisi>(oku(yonetici, `/siparisler/${x.id}`))).logodanAlindi, beklenen);
+    }
+
+    const teklifGovdesi = (baslik: string) => ({ baslik, satirlar: [{ malzemeNo: null, tanim: 'Deneme', miktar: '1' }] });
+    const at = (await o().vt.tx((db) => logodanTeklifAc(db, kisi, {
+      teklif: teklifEkleGovdesi.parse({ firmaId: oburFirma, ...teklifGovdesi('Deneme kaynakça bir') }), birimFiyatlar: ['5'], kdvOrani: '20', gecerlilik: null, aciklama: null,
+      logoKayitNo: '9201', satirKayitNolari: [92011] }))).teklif;
+    const ct = await teklifAc(oburFirma, teklifGovdesi('Deneme kaynakça iki'));
+    assert.deepEqual([(await teklifSatiri(at.id)).logodanAlindi, (await teklifSatiri(ct.id)).logodanAlindi], [true, false]);
+    assert.deepEqual([await teklifAra('kaynakça', { kaynak: 'logo' }), await teklifAra('kaynakça', { kaynak: 'core' })], [[at.id], [ct.id]]);
+    for (const [x, beklenen] of [[at, true], [ct, false]] as const) {
+      assert.equal((await tamam<TeklifAyrintisi>(oku(yonetici, `/siparisler/teklifler/${x.id}`))).logodanAlindi, beklenen);
+    }
+    assert.equal((await oku(yonetici, '/siparisler/birlesik?kaynak=baska')).statusCode, 400);
   });
 
   test('T12 CORE\'a girmemiş Logo belgesi aynı kuralla aranır; CORE firmasının adı da', () => {
