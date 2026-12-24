@@ -53,6 +53,7 @@ export function AlmaPenceresi({ secenek, tur, kapat, alindi }: FirmaLogoAlmaOzel
   return (
     <Suspense fallback={null}>
       <FirmaFormu firma={null} varsayilanTur={tur} logodan={{ ...c, oneri: { ...c.oneri, tur: oneriTuru(c.oneri.tur, tur) } }} kapat={kapat}
+        varOlan={{ etiket: 'Bunu seç', uygun: (f) => f.aktif && oneriTuru(f.tur, tur) === f.tur, yap: (f) => { alindi({ id: f.id, kod: f.kod, ad: f.ad }); } }}
         kaydedildi={(f) => { alindi({ id: f.id, kod: f.kod, ad: f.ad }); }} />
     </Suspense>
   );

@@ -502,8 +502,8 @@ const backend: Backend = {
     const c = await uc.get('/satin-alma-firma-secenekleri', { sorgu: { ara: metin }, ...sure });
     return c.firmalar.map((f) => ({ id: String(f.id), ad: f.ad, tedarikci: f.tedarikci }));
   },
-  async firmaEkle(kimlik, g) {
-    const govde: FirmaEkleGovdesi = { ad: g.ad, tur: 'tedarikci', vergiNo: g.vergiNo, il: g.il, telefon: g.telefon, ePosta: g.ePosta };
+  async firmaEkle(kimlik, g, benzerOnayi) {
+    const govde: FirmaEkleGovdesi = { ad: g.ad, tur: 'tedarikci', vergiNo: g.vergiNo, il: g.il, telefon: g.telefon, ePosta: g.ePosta, benzerOnayi };
     const c = await korumali((deneme) => api.post<FirmaCevabi>('/musteri-tedarikci/firmalar/ekle', govde, {
       istekKimligi: deneme.istekKimligi, zamanAsimiMs: deneme.zamanAsimiMs, ...(deneme.sinyal ? { sinyal: deneme.sinyal } : {}),
     }), kimlik);
