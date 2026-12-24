@@ -3,32 +3,35 @@ import { olcumSonucu } from '../kurallar.ts';
 
 export type OlcusuzOnayKipi = 'durdur' | 'sor' | 'gec';
 
-export interface IlkParcaBalonu { id: number; no: number; kritik: boolean; alt: string | null; ust: string | null }
-export interface IlkParcaResmi { balonlar: readonly IlkParcaBalonu[]; gruplar: readonly { balonlar: readonly number[]; opNolari: readonly number[] }[] }
-export interface IlkParcaOlcumu { balonId: number; id: number; deger: string | null; nitel: 'gecer' | 'gecmez' | null; numuneOpNo: number | null; kisiId: number }
+export interface IlkParcaBalonu { id: number; no: number; nominal: string; kritik: boolean; alt: string | null; ust: string | null }
+export interface IlkParcaResmi { balonlar: readonly IlkParcaBalonu[]; gruplar: readonly { balonlar: readonly number[]; operasyonlar: readonly number[] }[] }
+export interface IlkParcaOlcumu { balonId: number; id: number; deger: string | null; nitel: 'gecer' | 'gecmez' | null; numuneOpNo: number | null; kisiId: number; zaman: string; kaynak: 'operator' | 'kalite' | 'cmm' }
 export interface IlkParcaOlcuGirdisi {
+  // Numune emrin kendi OP numarasını taşır; balon grubu ve plan operasyonun kimliğine bağlıdır. Kimliği bilinmeyen adımda operasyon boştur.
   opNo: number | null;
+  operasyon: number | null;
   kurallar: readonly { ne: string; kapi?: boolean | undefined; balonlar: 'hepsi' | 'kritik' | readonly number[] }[];
   resimler: readonly IlkParcaResmi[];
-  opNolari: readonly number[];
+  // Parçanın yürürlükteki rotasının operasyonları (kimlik).
+  operasyonlar: readonly number[];
   olcumler: readonly IlkParcaOlcumu[];
   numuneBalonlari: readonly number[];
 }
-export interface IlkParcaOlcusu { durum: KmIlkParcaOlcuDurumu; beklenen: number; girilen: number; sinirDisi: number; olcenler: number[] }
+export interface IlkParcaOlcusu { durum: KmIlkParcaOlcuDurumu; beklenen: number; girilen: number; sinirDisi: number; olcenler: number[]; sonOlcumId: number | null }
 
-const PLANSIZ: IlkParcaOlcusu = { durum: 'plansiz', beklenen: 0, girilen: 0, sinirDisi: 0, olcenler: [] };
+const PLANSIZ: IlkParcaOlcusu = { durum: 'plansiz', beklenen: 0, girilen: 0, sinirDisi: 0, olcenler: [], sonOlcumId: null };
 
 // Opa grup atanmışsa yalnız o grubun balonları, atanmamışsa resmin bütün balonları (terminalin planı da böyle kurulur, 3693).
-export function opunBalonlari(resim: IlkParcaResmi, opNo: number): IlkParcaBalonu[] {
-  const atanan = resim.gruplar.filter((g) => g.opNolari.includes(opNo));
+export function opunBalonlari(resim: IlkParcaResmi, operasyon: number | null): IlkParcaBalonu[] {
+  const atanan = operasyon === null ? [] : resim.gruplar.filter((g) => g.operasyonlar.includes(operasyon));
   if (atanan.length === 0) return [...resim.balonlar];
   const nolar = new Set(atanan.flatMap((g) => g.balonlar));
   return resim.balonlar.filter((b) => nolar.has(b.no));
 }
 
-function beklenenBalonlar(g: IlkParcaOlcuGirdisi, opNo: number): IlkParcaBalonu[] {
+function beklenenBalonlar(g: IlkParcaOlcuGirdisi): IlkParcaBalonu[] {
   const kapili = g.kurallar.filter((k) => k.ne === 'ilk' && k.kapi === true);
-  const planli = g.resimler.flatMap((r) => opunBalonlari(r, opNo)).filter((b) => kapili.some((k) =>
+  const planli = g.resimler.flatMap((r) => opunBalonlari(r, g.operasyon)).filter((b) => kapili.some((k) =>
     k.balonlar === 'hepsi' || (k.balonlar === 'kritik' ? b.kritik : k.balonlar.includes(b.no))));
   if (planli.length > 0) return planli;
   // Numune, planın kümesini daraltmaz; yalnız planı ilk parçayı söylemeyen işte neyin ölçüleceğini o söyler.
@@ -36,14 +39,15 @@ function beklenenBalonlar(g: IlkParcaOlcuGirdisi, opNo: number): IlkParcaBalonu[
   return g.resimler.flatMap((r) => r.balonlar).filter((b) => numunede.has(b.id));
 }
 
-// İlk parçanın ölçü durumu. `olcumler` emrin bu dönemdeki ölçümleridir (dönem sorguda kesilir). Uygunluk balonun bugünkü sınırından yeniden
-// hesaplanır: sınır değiştiyse eski sonuç taşınmaz. Numunesiz ölçümün hangi opta yapıldığı yazılı değildir; balon birden çok opa düşüyorsa sayılmaz.
-export function ilkParcaOlcuDurumu(g: IlkParcaOlcuGirdisi): IlkParcaOlcusu {
+// Ölçülecek balonlar ve sayılan son ölçümleri. `olcumler` emrin bu dönemdeki ölçümleridir (dönem sorguda kesilir). Uygunluk balonun bugünkü
+// sınırından yeniden hesaplanır: sınır değiştiyse eski sonuç taşınmaz. Numunesiz ölçümün hangi opta yapıldığı yazılı değildir; balon birden çok
+// opa düşüyorsa sayılmaz.
+export interface IlkParcaSatiri { balon: IlkParcaBalonu; son: (IlkParcaOlcumu & { uygun: boolean }) | null }
+export function ilkParcaSatirlari(g: IlkParcaOlcuGirdisi): IlkParcaSatiri[] {
   const { opNo } = g;
-  if (opNo === null) return PLANSIZ;
-  const beklenen = beklenenBalonlar(g, opNo);
-  if (beklenen.length === 0) return PLANSIZ;
-  const oplar = new Set([...g.opNolari, opNo]);
+  if (opNo === null) return [];
+  const beklenen = beklenenBalonlar(g);
+  const oplar = new Set([...g.operasyonlar, g.operasyon]);
   const tekOpta = new Set(g.resimler.flatMap((r) => {
     const sayac = new Map<number, number>();
     for (const op of oplar) for (const b of opunBalonlari(r, op)) sayac.set(b.id, (sayac.get(b.id) ?? 0) + 1);
@@ -54,22 +58,25 @@ export function ilkParcaOlcuDurumu(g: IlkParcaOlcuGirdisi): IlkParcaOlcusu {
     if (o.numuneOpNo === null ? !tekOpta.has(o.balonId) : o.numuneOpNo !== opNo) continue;
     if (o.id > (son.get(o.balonId)?.id ?? 0)) son.set(o.balonId, o);
   }
-  let girilen = 0, sinirDisi = 0;
-  const olcenler = new Set<number>();
-  for (const b of beklenen) {
-    const o = son.get(b.id);
-    if (o === undefined) continue;
-    const sonuc = olcumSonucu(b, { deger: o.deger ?? undefined, nitel: o.nitel ?? undefined });
-    if ('ret' in sonuc) continue;
-    girilen += 1;
-    olcenler.add(o.kisiId);
-    if (!sonuc.uygun) sinirDisi += 1;
-  }
+  return beklenen.map((balon) => {
+    const o = son.get(balon.id);
+    if (o === undefined) return { balon, son: null };
+    const sonuc = olcumSonucu(balon, { deger: o.deger ?? undefined, nitel: o.nitel ?? undefined });
+    return { balon, son: 'ret' in sonuc ? null : { ...o, uygun: sonuc.uygun } };
+  });
+}
+
+export function ilkParcaOlcuDurumu(g: IlkParcaOlcuGirdisi): IlkParcaOlcusu {
+  const satirlar = ilkParcaSatirlari(g);
+  if (satirlar.length === 0) return PLANSIZ;
+  const sonlar = satirlar.flatMap((s) => (s.son === null ? [] : [s.son]));
+  const sinirDisi = sonlar.filter((o) => !o.uygun).length;
   return {
-    durum: sinirDisi > 0 ? 'sinirDisi' : girilen < beklenen.length ? 'eksik' : 'tam',
-    beklenen: beklenen.length, girilen, sinirDisi, olcenler: [...olcenler],
+    durum: sinirDisi > 0 ? 'sinirDisi' : sonlar.length < satirlar.length ? 'eksik' : 'tam',
+    beklenen: satirlar.length, girilen: sonlar.length, sinirDisi, olcenler: [...new Set(sonlar.map((o) => o.kisiId))], sonOlcumId: enYeni(sonlar),
   };
 }
+export const enYeni = (olcumler: readonly { id: number }[]): number | null => (olcumler.length === 0 ? null : Math.max(...olcumler.map((o) => o.id)));
 
 const AGIRLIK: Record<KmIlkParcaOlcuDurumu, number> = { sinirDisi: 3, eksik: 2, plansiz: 1, tam: 0 };
 // Adımı verilmeyen karar emrin bütün bekleyenini kapatır: en ağır durum geçerlidir.
@@ -79,6 +86,7 @@ export function ilkParcaOlculeriBirlesik(olculer: readonly IlkParcaOlcusu[]): Il
   return olculer.slice(1).reduce((a, b) => ({
     durum: AGIRLIK[b.durum] > AGIRLIK[a.durum] ? b.durum : a.durum, beklenen: a.beklenen + b.beklenen, girilen: a.girilen + b.girilen,
     sinirDisi: a.sinirDisi + b.sinirDisi, olcenler: [...new Set([...a.olcenler, ...b.olcenler])],
+    sonOlcumId: enYeni([a, b].flatMap((o) => (o.sonOlcumId === null ? [] : [{ id: o.sonOlcumId }]))),
   }), ilk);
 }
 

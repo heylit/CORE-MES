@@ -18,6 +18,10 @@ import {
   STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, prosesKarakteristigiReddi, studyoResimTuru, kontrolPlaniIcerigi, icerikMetni,
 } from './kurallar.ts';
 import type { MuayeneAqlAyari, StudyoIletisi } from './kurallar.ts';
+import { enYeni } from './ilk-parca-olcusu/kurallar.ts';
+import { OLCUMLER_DEGISTI, goruntuEskiMi } from './olcum-isleri/kurallar.ts';
+import { bugunkuOpNo, type RotaOperasyonu } from './numune-plani/kurallar.ts';
+import { isEmriPlanlari, parcaPlanlari, type ParcaPlani, type PlanAdimi } from './numune-plani/servis.ts';
 import * as sorgular from './sorgular.ts';
 
 // Teknik resim, balon, numune ve ölçüm (595 1 b, 597 a, 600 a). Kalite Merkezi'nin uçları ve Arkon (disari.ts) aynı işlevleri çağırır;
@@ -68,17 +72,17 @@ async function resimlerCevabi(db: Db, satirlar: readonly sorgular.ResimSatiri[])
   const gruplar = await sorgular.resimGruplari(db, satirlar.map((r) => r.id));
   const proses = await sorgular.prosesKarakteristikleri(db, satirlar.map((r) => r.id));
   const opNolari = new Map<number, number>();
-  const parcaKaynagi = new Map<number, { planlar: Awaited<ReturnType<typeof parcaNumunePlanlari>>; operasyonlar: Awaited<ReturnType<typeof yururlukteOperasyonlar>> }>();
+  const parcaKaynagi = new Map<number, { planlar: KmNumunePlani[]; operasyonlar: Awaited<ReturnType<typeof yururlukteOperasyonlar>> }>();
   for (const no of new Set(satirlar.map((r) => r.malzemeNo))) {
     const operasyonlar = await yururlukteOperasyonlar(db, [no]);
     for (const o of operasyonlar) opNolari.set(o.operasyonId, o.opNo);
-    parcaKaynagi.set(no, { operasyonlar, planlar: await parcaNumunePlanlari(db, no, operasyonlar) });
+    parcaKaynagi.set(no, { operasyonlar, planlar: (await parcaNumunePlanlari(db, no, operasyonlar)).planlar });
   }
   const yayinlar = new Map((await sorgular.resimlerinSonYayinlari(db, satirlar.map((r) => r.id))).map((y) => [y.resimId, y]));
   const cevaplar = satirlar.map(({ gruplarSurum, ...r }) => ({
     ...r, revizyon: revizyonlar.get(r.id) ?? null, eski: eski.has(r.id), balonlar: balonlar.filter((b) => b.resimId === r.id).map((b) => balonCevabi(b, karakteristikler)),
     gruplarSurum,
-    prosesKarakteristikleri: proses.filter((p) => p.resimId === r.id).map(({ resimId: _r, ...p }) => p),
+    prosesKarakteristikleri: proses.filter((p) => p.resimId === r.id).map(({ resimId: _r, ...p }) => ({ ...p, opNo: p.operasyonId === null ? null : opNolari.get(p.operasyonId) ?? null })),
     gruplar: gruplar.filter((g) => g.resimId === r.id).map((g): KmBalonGrubu => ({
       id: g.id, ad: g.ad, balonlar: g.balonlar, operasyonlar: g.operasyonlar.map((operasyonId) => ({ operasyonId, opNo: opNolari.get(operasyonId) ?? null })),
     })),
@@ -104,22 +108,25 @@ async function kartinYayindakiBelgeleri(db: Db, malzemeNo: number) {
 
 const resimAnahtari = (merkezBelgeId: number, ozet: string) => `${String(merkezBelgeId)}:${ozet}`;
 
-// Plan yalnız Kalite Merkezi'nin kuralıyla yazılır; okunamayan plan sessizce boş sayılmaz (hata olarak görünür).
-// Plan operasyona bağlıdır; gösterilen numara rotanın bugünkü numarasıdır (3250 b), rotada olmayan operasyonda yazıldığı numara.
-async function parcaNumunePlanlari(db: Db, malzemeNo: number, rotaOperasyonlari: readonly { operasyonId: number; opNo: number }[]) {
-  const guncel = new Map(rotaOperasyonlari.map((o): [number, number] => [o.operasyonId, o.opNo]));
-  return (await sorgular.numunePlanlari(db, malzemeNo))
-    .map((p) => ({ opNo: (p.operasyonId === null ? undefined : guncel.get(p.operasyonId)) ?? p.opNo, kurallar: kurallarSemasi.parse(p.kurallar), surum: p.surum }))
-    .sort((a, b) => a.opNo - b.opNo);
+// Plan yalnız Kalite Merkezi'nin kuralıyla yazılır; okunamayan plan sessizce boş sayılmaz (hata olarak görünür). Plan operasyona bağlıdır;
+// gösterilen numara rotanın bugünkü numarasıdır (3250 b). Numarasını bugün başka operasyon taşıyan, kendi operasyonu rotada olmayan plan
+// `bagsiz`dadır: o operasyonun planı sayılmaz.
+async function parcaNumunePlanlari(db: Db, malzemeNo: number, rota: readonly RotaOperasyonu[]): Promise<{ planlar: KmNumunePlani[]; bagsiz: KmNumunePlani[] }> {
+  const planlar: KmNumunePlani[] = [], bagsiz: KmNumunePlani[] = [];
+  for (const p of await sorgular.numunePlanlari(db, malzemeNo)) {
+    const opNo = bugunkuOpNo(p, rota);
+    (opNo === null ? bagsiz : planlar).push({ opNo: opNo ?? p.opNo, operasyonId: p.operasyonId, kurallar: kurallarSemasi.parse(p.kurallar), surum: p.surum });
+  }
+  return { planlar: planlar.sort((x, y) => x.opNo - y.opNo), bagsiz };
 }
 
 export async function studyoParcasi(db: Db, malzemeNo: number): Promise<KmStudyoParcaCevabi> {
   const resimler = await resimlerCevabi(db, await sorgular.parcaResimleri(db, malzemeNo));
   const rotaOperasyonlari = await yururlukteOperasyonlar(db, [malzemeNo]);
-  const numunePlanlari = await parcaNumunePlanlari(db, malzemeNo, rotaOperasyonlari);
+  const { planlar: numunePlanlari, bagsiz: bagsizNumunePlanlari } = await parcaNumunePlanlari(db, malzemeNo, rotaOperasyonlari);
   const alinan = new Set((await sorgular.parcaResimKaynaklari(db, malzemeNo)).map((r) => resimAnahtari(r.merkezBelgeId, r.ozet)));
   const alinmamis = (await kartinYayindakiBelgeleri(db, malzemeNo)).filter((b) => !alinan.has(resimAnahtari(b.id, b.ozet))).length;
-  return { resimler, numunePlanlari, alinmamis, operasyonlar: rotaOperasyonlari.map((o) => ({ operasyonId: o.operasyonId, opNo: o.opNo, ad: o.ad })) };
+  return { resimler, numunePlanlari, bagsizNumunePlanlari, alinmamis, operasyonlar: rotaOperasyonlari.map((o) => ({ operasyonId: o.operasyonId, opNo: o.opNo, ad: o.ad })) };
 }
 
 // Arkon taslak paketinin kendiliğinden planı: yalnız etkin balonlu resmi olan parçaların resimleri (balon ve grupla). Okuma yetkisinden bağımsızdır;
@@ -314,16 +321,19 @@ export async function kontrolTablosunuYaz(db: Db, kisiId: number, resimId: numbe
   if ((await parcaninEskiResimleri(db, r.malzemeNo)).has(resimId)) throw ret('resimEski');
   const red = tepkiPlaniReddi({ girdiler: g.tepkiler, balonNolari: new Set((await sorgular.resimBalonlari(db, [resimId])).map((b) => b.no)) });
   if (red !== null) throw ret(red, 'tepkiler');
-  if (g.prosesKarakteristikleri !== undefined) {
-    const opNolari = new Set((await yururlukteOperasyonlar(db, [r.malzemeNo])).map((o) => o.opNo));
-    const prosesRed = prosesKarakteristigiReddi(g.prosesKarakteristikleri, opNolari);
+  let proses = g.prosesKarakteristikleri;
+  if (proses !== undefined) {
+    const rota = await yururlukteOperasyonlar(db, [r.malzemeNo]);
+    const prosesRed = prosesKarakteristigiReddi(proses, new Set(rota.map((o) => o.operasyonId)), await sorgular.prosesKarakteristikleri(db, [resimId]));
     if (prosesRed !== null) throw ret(prosesRed, 'prosesKarakteristikleri');
+    // Kayıtlı numara operasyonun defterdeki değişmez numarasıdır; rotada olmayan operasyonun satırı kayıtlı numarasını korur.
+    proses = proses.map((x) => ({ ...x, kayitliOpNo: rota.find((o) => o.operasyonId === x.operasyonId)?.kayitliOpNo ?? x.kayitliOpNo }));
   }
   if (!(await sorgular.kontrolTablosuSurumuArtir(db, resimId, g.surum, g.asama, kisiId))) throw cakisma(STUDYO_ILETILER.surumDegisti);
   // Sürüm artırımı resim satırını kilitledi; plan sürümü artık okunurken değişmez.
   if ((await sorgular.resim(db, resimId))!.surum !== g.planSurum) throw cakisma(STUDYO_ILETILER.surumDegisti);
   await sorgular.tepkileriYaz(db, resimId, g.tepkiler, kisiId);
-  if (g.prosesKarakteristikleri !== undefined) await sorgular.prosesKarakteristikleriniYaz(db, resimId, g.prosesKarakteristikleri, kisiId);
+  if (proses !== undefined) await sorgular.prosesKarakteristikleriniYaz(db, resimId, proses, kisiId);
   return resimOku(db, resimId);
 }
 
@@ -343,18 +353,21 @@ export async function balonYeriYaz(
 
 // Numune planı parça ve operasyon başınadır; kuraldaki balon numaraları parçanın etkin resimlerinde olmalıdır.
 export async function numunePlaniYaz(
-  db: Db, kisiId: number, malzemeNo: number, opNo: number, surum: number | null, kurallar: KmNumunePlani['kurallar'],
+  db: Db, kisiId: number, malzemeNo: number, opNo: number, surum: number | null, kurallar: KmNumunePlani['kurallar'], operasyonId?: number,
 ): Promise<KmNumunePlani> {
   if ((await malzemeOzeti(db, malzemeNo)) === null) throw ret('parcaYok', 'malzemeNo');
   const red = numunePlaniReddi(kurallar, new Set(await sorgular.parcaBalonNolari(db, malzemeNo)));
   if (red !== null) throw ret(red, 'kurallar');
   // 3689-2: plan yalnız parçanın yürürlükteki rotasındaki operasyona yazılır (op listesi rotadandır).
-  const o = (await yururlukteOperasyonlar(db, [malzemeNo])).find((x) => x.opNo === opNo);
+  const rota = await yururlukteOperasyonlar(db, [malzemeNo]);
+  const o = rota.find((x) => (operasyonId === undefined ? x.opNo === opNo : x.operasyonId === operasyonId));
   if (o === undefined) throw ret('opRotadaYok', 'opNo');
+  // Ekran açıkken rota yeniden dizildiyse kişi planı başka numarada görüyordur.
+  if (o.opNo !== opNo) throw cakisma(STUDYO_ILETILER.surumDegisti);
   const operasyon = { id: o.operasyonId, kayitliOpNo: o.kayitliOpNo };
   const p = await sorgular.numunePlaniYaz(db, { malzemeNo, opNo, operasyon, kurallar, surum, kisiId });
   if (p === null) throw cakisma(STUDYO_ILETILER.surumDegisti);
-  return { opNo, kurallar: kurallarSemasi.parse(p.kurallar), surum: p.surum };
+  return { opNo, operasyonId: o.operasyonId, kurallar: kurallarSemasi.parse(p.kurallar), surum: p.surum };
 }
 
 // 3689-2: ilk parça onayının tek kaynağı numune planıdır. Parça ve rotanın bugünkü OP numarası başına: plan varsa ilk parça
@@ -363,37 +376,34 @@ export async function numunePlaniYaz(
 // `ilkParca` null: plan var ama ilk parçayı belirlemez (kapılı ilk parça yok, kural var); rota seçimi geçerlidir.
 // 4367 D4: aql, opun planında AQL lot kuralı olup olmadığıdır (rota adımı bilgi satırı).
 export interface IlkParcaPlani { ilkParca: boolean | null; surum: number; aql: boolean }
-export async function ilkParcaPlanlari(db: Db, malzemeNolari: readonly number[]): Promise<Map<number, Map<number, IlkParcaPlani>>> {
-  const sonuc = new Map<number, Map<number, IlkParcaPlani>>();
-  const nolar = [...new Set(malzemeNolari)];
-  if (nolar.length === 0) return sonuc;
-  const guncel = new Map((await yururlukteOperasyonlar(db, nolar)).map((o): [number, number] => [o.operasyonId, o.opNo]));
-  for (const p of await sorgular.parcalarinNumunePlanlari(db, nolar)) {
-    const opNo = (p.operasyonId === null ? undefined : guncel.get(p.operasyonId)) ?? p.opNo;
-    const harita = sonuc.get(p.malzemeNo) ?? new Map<number, IlkParcaPlani>();
-    const kurallar = kurallarSemasi.parse(p.kurallar);
-    harita.set(opNo, { ilkParca: plandanIlkParca({ kurallar }), surum: p.surum, aql: kurallar.some((k) => k.ne === 'aql') });
-    sonuc.set(p.malzemeNo, harita);
-  }
-  return sonuc;
+const ilkParcaPlani = (p: ParcaPlani): IlkParcaPlani => ({ ilkParca: plandanIlkParca(p), surum: p.surum, aql: aqlKurali(p) !== undefined });
+export const ilkParcaPlanlari = (db: Db, malzemeNolari: readonly number[]): Promise<Map<number, Map<number, IlkParcaPlani>>> =>
+  opNumarasiyla(db, malzemeNolari, ilkParcaPlani);
+// Aynı bilgi iş emri başına: açık emrin adımı planını OP numarasıyla değil operasyonuyla bulur (4999).
+export async function isEmriIlkParcaPlanlari(db: Db, adimlar: readonly PlanAdimi[]): Promise<Map<number, IlkParcaPlani>> {
+  return new Map([...await isEmriPlanlari(db, adimlar)].map(([id, p]) => [id, ilkParcaPlani(p)]));
 }
 
 // 4367: opun AQL lot kuralı (numune planındaki 'aql' kuralı). Parça ve rotanın bugünkü OP numarası başına; kuralı olmayan op haritada yoktur
 // (çağıran uygulamanın genel AQL ayarına düşer). Planda tek AQL kuralı olur (`numunePlaniReddi`). Yetki denetlemez.
-export async function aqlKurallari(db: Db, malzemeNolari: readonly number[]): Promise<Map<number, Map<number, MuayeneAqlAyari>>> {
-  const sonuc = new Map<number, Map<number, MuayeneAqlAyari>>();
-  const nolar = [...new Set(malzemeNolari)];
-  if (nolar.length === 0) return sonuc;
-  const guncel = new Map((await yururlukteOperasyonlar(db, nolar)).map((o): [number, number] => [o.operasyonId, o.opNo]));
-  for (const p of await sorgular.parcalarinNumunePlanlari(db, nolar)) {
-    const aql = kurallarSemasi.parse(p.kurallar).find((k) => k.ne === 'aql')?.aql;
-    if (aql === undefined) continue;
-    const opNo = (p.operasyonId === null ? undefined : guncel.get(p.operasyonId)) ?? p.opNo;
-    const harita = sonuc.get(p.malzemeNo) ?? new Map<number, MuayeneAqlAyari>();
-    harita.set(opNo, { ...aql });
-    sonuc.set(p.malzemeNo, harita);
-  }
-  return sonuc;
+const aqlKurali = (p: ParcaPlani): MuayeneAqlAyari | undefined => {
+  const aql = p.kurallar.find((k) => k.ne === 'aql')?.aql;
+  return aql === undefined ? undefined : { ...aql };
+};
+export const aqlKurallari = (db: Db, malzemeNolari: readonly number[]): Promise<Map<number, Map<number, MuayeneAqlAyari>>> => opNumarasiyla(db, malzemeNolari, aqlKurali);
+export async function isEmriAqlKurallari(db: Db, adimlar: readonly PlanAdimi[]): Promise<Map<number, MuayeneAqlAyari>> {
+  return new Map([...await isEmriPlanlari(db, adimlar)].flatMap(([id, p]): [number, MuayeneAqlAyari][] => { const a = aqlKurali(p); return a === undefined ? [] : [[id, a]]; }));
+}
+
+async function opNumarasiyla<T>(db: Db, malzemeNolari: readonly number[], deger: (p: ParcaPlani) => T | undefined): Promise<Map<number, Map<number, T>>> {
+  const { planlar, rota } = await parcaPlanlari(db, malzemeNolari);
+  return new Map([...planlar].flatMap(([malzemeNo, liste]): [number, Map<number, T>][] => {
+    const harita = new Map(liste.flatMap((p): [number, T][] => {
+      const opNo = bugunkuOpNo(p, rota.get(malzemeNo) ?? []), d = deger(p);
+      return opNo === null || d === undefined ? [] : [[opNo, d]];
+    }));
+    return harita.size === 0 ? [] : [[malzemeNo, harita]];
+  }));
 }
 
 // 3689-2: rota ekranının salt okunur ilk parça satırı: yürürlükteki rotadaki her op ve planının ilk parça durumu (plan yoksa null).
@@ -474,6 +484,10 @@ export async function emirNumuneleri(db: Db, uretimEmriId: number): Promise<KmNu
   return numunelerCevabi(db, await sorgular.emirNumuneleri(db, uretimEmriId, NUMUNE_SINIRI));
 }
 
+export async function numuneleriOku(db: Db, idler: readonly number[]): Promise<KmNumune[]> {
+  return idler.length === 0 ? [] : numunelerCevabi(db, await sorgular.numuneler(db, idler));
+}
+
 export async function numuneOku(db: Db, numuneId: number): Promise<KmNumune> {
   const n = await sorgular.numune(db, numuneId);
   if (n === null) throw bulunamadi(STUDYO_ILETILER.numuneYok);
@@ -539,12 +553,14 @@ export async function olcumYaz(db: Db, kisiId: number, kaynak: KmOlcumKaynagi, g
 }
 
 // Numunenin tek kararı vardır (600 a: kararın sahibi Kalite Merkezi'dir). Kural Arkon kalite istasyonunun düğmeleriyle aynıdır.
-export async function numuneKarari(db: Db, kisiId: number, numuneId: number, karar: KmNumuneKarari, not: string | null): Promise<KmNumune> {
+export async function numuneKarari(db: Db, kisiId: number, numuneId: number, karar: KmNumuneKarari, not: string | null, gorulenOlcumId?: number | null): Promise<KmNumune> {
   if (!(await sorgular.numuneKilitle(db, numuneId))) throw bulunamadi(STUDYO_ILETILER.numuneYok);
   const n = (await sorgular.numune(db, numuneId))!;
   await kapanmisEmreYazma(db, n.uretimEmriId);
   if (n.karar !== null) throw cakisma(STUDYO_ILETILER.kararVar);
-  const red = numuneKarariReddi(karar, not, n.balonlar, await sorgular.numuneOlcumleri(db, [numuneId]));
+  const olcumler = await sorgular.numuneOlcumleri(db, [numuneId]);
+  if (goruntuEskiMi(gorulenOlcumId, enYeni(olcumler))) throw cakisma(OLCUMLER_DEGISTI);
+  const red = numuneKarariReddi(karar, not, n.balonlar, olcumler);
   if (red !== null) throw ret(red, red === 'redGerekcesiz' ? 'not' : 'karar');
   if (!(await sorgular.numuneKarariYaz(db, { numuneId, karar, not, kisiId }))) throw cakisma(STUDYO_ILETILER.kararVar);
   return numuneOku(db, numuneId);
@@ -578,7 +594,7 @@ export async function kontrolPlaniniYayinla(db: Db, kisiId: number, resimId: num
   const [cevap] = await resimlerCevabi(db, [r]);
   if (cevap!.kontrolPlaniYayini?.guncel === true) throw ret('kontrolPlaniDegismedi');
   const operasyonlar = await yururlukteOperasyonlar(db, [r.malzemeNo]);
-  const icerik = kontrolPlaniIcerigi(cevap!, await parcaNumunePlanlari(db, r.malzemeNo, operasyonlar), operasyonlar);
+  const icerik = kontrolPlaniIcerigi(cevap!, (await parcaNumunePlanlari(db, r.malzemeNo, operasyonlar)).planlar, operasyonlar);
   const revizyon = await sorgular.sonrakiYayinRevizyonu(db, r.malzemeNo);
   if (kontrolPlaniKapisi !== null) {
     const gecti = await kontrolPlaniKapisi(db, { malzemeId: r.malzemeNo, resimId, revizyon, etiket: `Kontrol planı Rev ${String(revizyon)}`, ilk: revizyon === 1 });

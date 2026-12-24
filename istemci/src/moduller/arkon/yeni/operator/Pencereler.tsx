@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { CokSatir, Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { onerileriSuz } from '../../../../../../arkon/web/src/app/neden-kaynagi.ts';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
-import type { HataliGovdesi, HataliLotSecimi, SikNedenlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HataliGovdesi, HataliLotSecimi, HataliSayilmayanSorusu, SikNedenlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hurdaNedeniYokIletisi } from '../../../../../../arkon/web/src/data/hurda-nedeni.ts';
 import { tmiEmirId, type TmiPaketi } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { sure } from '../cekirdek/bicim.ts';
@@ -45,7 +45,8 @@ export function HurdaPenceresi({ nedenler, kapat, sec }: { nedenler: readonly Sc
   );
 }
 
-export interface HataliGirdisi { kod: string; adet: number; aciklama: string | null; lotId?: number; saglamdan?: boolean }
+// sayilmayanNedeni: önceki operasyonda sayılmamış parça ayrılırken sunucunun sorduğu neden (4988).
+export interface HataliGirdisi { kod: string; adet: number; aciklama: string | null; lotId?: number; saglamdan?: boolean; sayilmayanNedeni?: string }
 
 // 1034: TMI işinde "Hatalı" parçayı kaliteye ayırır; iş emri paketinde adım paketin `tmi.isEmriId` alanıdır (bölünmüş adımın payı
 // tmi-ie-<n>-p<no> da dahil; 4018), alanı olmayan eski pakette kimlikten (tmi-ie-<n>) okunur. Emir paketinde adımı TMI seçer (çalışan
@@ -72,6 +73,7 @@ export function hataliIstegi(pkg: TmiPaketi | null | undefined, g: HataliGirdisi
     emirId,
     govde: {
       ...(isEmriId !== null && Number.isSafeInteger(isEmriId) ? { isEmriId } : {}), ...(payNo === null ? {} : { payNo }), hurdaNedeniKodu: g.kod, adet: g.adet, aciklama, ...(g.saglamdan === true ? { saglamdan: true } : {}),
+      ...(g.sayilmayanNedeni === undefined ? {} : { sayilmayanNedeni: g.sayilmayanNedeni }),
     },
   };
 }
@@ -89,6 +91,11 @@ export function hataliIptalYeri(pkg: TmiPaketi | null | undefined): { emirId: nu
 export function hataliLotSecimi(h: unknown): HataliLotSecimi['lotlar'] | null {
   const a = h instanceof ApiHatasi ? h.govde.ayrinti as Partial<HataliLotSecimi> | null | undefined : null;
   return a?.neden === 'lot-secilmeli' && Array.isArray(a.lotlar) ? a.lotlar : null;
+}
+
+export function hataliSayilmayanSorusu(h: unknown): HataliSayilmayanSorusu | null {
+  const a = h instanceof ApiHatasi ? h.govde.ayrinti as Partial<HataliSayilmayanSorusu> | null | undefined : null;
+  return a?.neden === 'onceki-operasyonda-sayilmadi' && typeof a.adet === 'number' && typeof a.opNo === 'number' ? a as HataliSayilmayanSorusu : null;
 }
 
 function DigerNedenler({ adet, acikBasla = false, children }: { adet: number; acikBasla?: boolean; children: ReactNode }) {

@@ -935,6 +935,31 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.equal(lotsuz.govde.karantinaLotu, null);
   });
 
+  test('4988: önce lot, sonra sayılmayanın nedeni sorulur; ikisi de cevaplanınca tek kayıt yazılır', async () => {
+    const x = await istasyondaLot('6', undefined, 2);
+    const y = await istasyondaLot('4', x);
+    const ikinciMakine = (await o().sahip.tek<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) VALUES ('KMK4988', 'Tezgah', $1) RETURNING id", [x.a.id]))!.id;
+    // OP 20, OP 10 sürerken aynı istasyonun öteki makinesinde çalışır.
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'akisli', devir_adedi = 1, makine_id = $2 WHERE uretim_emri_id = $1 AND op_no = 20", [x.e, ikinciMakine]);
+    await baslat(x.e, x.ul.id);
+    for (const lot of [x, y]) assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: lot.ul.id })).durum, 200);
+    const isEmriId = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [x.e]))!.id;
+    await o().vt.tx(async (db) => emirBaslat(db, (await kullaniciYukle(db, kisiler.get('operator')!))!, x.e, undefined, undefined, isEmriId, { refakatPartisiId: x.ul.id, gerekce: null }));
+    const yolla = (ek: object) => istek<{ karantinaLotu: { lotNo: string } | null; ayrinti?: { neden: string; adet?: number; opNo?: number } } & Hata>(
+      'operator', 'POST', `/uretim-emirleri/${x.e}/hatali`, { isEmriId, hurdaNedeniKodu: 'ULK-HN', adet: 3, lotSorulur: true, ...ek });
+    const kayitlar = () => o().vt.sorgu('SELECT adet, sayilmayan_adet AS sayilmayan, sayilmayan_nedeni AS neden FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [x.e]);
+    const ilk = await yolla({});
+    assert.deepEqual([ilk.durum, ilk.govde.ayrinti?.neden], [409, 'lot-secilmeli'], JSON.stringify(ilk.govde));
+    const ikinci = await yolla({ refakatPartisiId: x.ul.id });
+    assert.deepEqual([ikinci.durum, ikinci.govde.ayrinti?.neden, ikinci.govde.ayrinti?.adet, ikinci.govde.ayrinti?.opNo],
+      [409, 'onceki-operasyonda-sayilmadi', 1, 10], JSON.stringify(ikinci.govde));
+    assert.deepEqual(await kayitlar(), []);
+    const son = await yolla({ refakatPartisiId: x.ul.id, sayilmayanNedeni: 'ORN sayım sonra girilecek' });
+    assert.equal(son.durum, 200, JSON.stringify(son.govde));
+    assert.equal(son.govde.karantinaLotu?.lotNo, `${x.ul.lotNo}-H`);
+    assert.deepEqual(await kayitlar(), [{ adet: 3, sayilmayan: 1, neden: 'ORN sayım sonra girilecek' }]);
+  });
+
   test('4694 b: ikinci hatalı -H02 ve yeni harf; eski kartla gelen sayım bugünkü lota yazılır, geri alınan sayımın girdisi ona döner (Risk D7 K3)', async () => {
     const x = await koldaHatali();
     assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: x.eski.id })).durum, 200, 'kapanan numaranın kartı elde kalmış olabilir');

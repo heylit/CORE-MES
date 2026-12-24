@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali, ISTEMCI_GECIS_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI,
-  TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi, type ElleEngelAyari,
+  TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi, type ElleEngelAyari, type HataliSayilmayan,
 } from './kural-gecisi-sabitleri.ts';
 import { DONUS_KONTROLLERI, FASON_TURLERI } from '../fason-kontrol.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '../islemler.ts';
@@ -423,7 +423,8 @@ export const emirCevabi = z.object({ emir: emirSemasi });
 export const bitisiGeriAlCevabi = z.object({ emir: emirSemasi, uyari: z.string().nullable() });
 export type BitisiGeriAlCevabi = z.output<typeof bitisiGeriAlCevabi>;
 // 4695 D5: terminalin sayımdan önce okuduğu sınır. giren bilinmiyorsa null (soru sorulmaz); kesin değilse giren daha artabilir.
-export const girenSiniriCevabi = z.object({ giren: z.number().int().nullable(), sayilan: z.number().int(), kesin: z.boolean() });
+// ilkAdim: giren teslim alınan hammaddedir. Ötekilerde hatalıyı ayırmanın nedenini sunucu kendisi sorar (4988), terminal önceden sormaz.
+export const girenSiniriCevabi = z.object({ giren: z.number().int().nullable(), sayilan: z.number().int(), kesin: z.boolean(), ilkAdim: z.literal(true).optional() });
 export type GirenSiniriCevabi = z.output<typeof girenSiniriCevabi>;
 export const adimCevabi = z.object({ emir: emirSemasi, adimlar: z.array(adimSemasi) });
 // Ana sayfa sayıları. Sayım sıfır olabilir, gerçektir. null: planlanacak ve açık için kişinin iş emirli listeyi okuma yetkisi
@@ -1485,7 +1486,10 @@ export const hataliGovdesi = z.object({
   lotSorulur: z.boolean().optional(),
   // 4870: ayrılan parça bu adımda sayılmıştır; adet önce sayımdan düşer, sonra hatalıya ayrılır (tek işlem). Verilmezse parça sayılmamıştır.
   saglamdan: z.boolean().optional(),
+  // 4988: önceki operasyonun saydığından fazlası ayrılırken yazılır; sunucu gerekince HataliSayilmayanSorusu ile sorar, gerekmezse yok sayar.
+  sayilmayanNedeni: kuralGecisiGerekcesi.optional(),
 }).strict();
+export interface HataliSayilmayanSorusu extends HataliSayilmayan { neden: 'onceki-operasyonda-sayilmadi' }
 export interface HataliLotSecimi { neden: 'lot-secilmeli'; lotlar: { id: number; lotNo: string; kalan: number | null }[] }
 // karantinaLotu (4620 D5c): yeni akışta hatalı parçanın ayrıldığı lot (-H, -H02; 4694 öncesi -K1); eski akışta ya da lot bilinmezse null.
 // saglamLotu (4694): kalan sağlamların yeni numarası (0001-A) ve kartı; numara değişmediyse null. İsteğe bağlı: sunucu her zaman yazar.
@@ -1518,6 +1522,14 @@ export const hataliKaydiSemasi = z.object({
   // 4620 D8: hatalı parçanın kendi lotu (-H; 4694 öncesi -K) ve kararla doğan -W (eski -K'de -H) lotu; eski akışta ya da lot bilinmezse null (uydurulmaz).
   // kaynak (4694): hatalı parçanın ayrıldığı lot.
   lot: z.object({ karantina: z.string().nullable(), dogan: z.string().nullable(), kaynak: z.string().nullable().optional() }).optional(),
+  // 4988: bu kaydın önceki operasyonda hâlâ sayılmamış adedi; sonradan sayılırsa null. nedenYok: kayıt nedensizse neden (SmartES'ten gelmiş ya da bu
+  // bilgi yazılmaya başlamadan önceki kayıt).
+  sayilmayan: z.object({
+    adet: z.number().int().positive(), opNo: z.number().int(), gelmedi: z.boolean(), neden: z.string().nullable(), nedenYok: z.enum(['smartes', 'eski']).nullable(),
+  }).nullable().optional(),
+  // 4877: kısmi kararla ayrılan kaydın geldiği kayıt; bölünmüş kayıtta bölünmeden önceki adet.
+  bolunenKayitId: KIMLIK.nullable().optional(),
+  ilkAdet: z.number().int().positive().nullable().optional(),
 });
 // 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).
 // Aday okuması terminal tuşunu açar ya da "kaliteden düzeltilir" diye kapatır; kayıt yoksa null. bitis: iptalin son anı (engel yoksa);

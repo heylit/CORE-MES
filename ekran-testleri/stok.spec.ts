@@ -112,8 +112,10 @@ test('Bana gelen: uzun konum adlı malzeme satırı ve alma düğmesi yana taşm
   await page.route('**/api/stok/teslim-kutusu', async (r) => {
     const j = await (await r.fetch()).json() as { istasyonlar: { id: number; kod: string; ad: string }[] };
     const istasyonlar = j.istasyonlar.length > 0 ? j.istasyonlar : [{ id: 9931, kod: 'ORN-IST-1', ad: 'ORN istasyon' }];
-    await r.fulfill({ json: { ...j, istasyonlar, buradakiIstasyonId: istasyonlar[0]!.id } });
+    await r.fulfill({ json: { ...j, istasyonlar, buradakiIstasyonId: istasyonlar[0]!.id, gelenler: [] } });
   });
+  // Listede tek iş vardır: örnek verinin o istasyona gelen işi olursa eksik işler kapalı bölümde durur, satır çizilmez.
+  await page.route('**/api/stok/teslim-kutusu/sepet/gelecek*', (r) => r.fulfill({ json: { satirlar: [] } }));
   const uzun = 'ORN-TEZGAH-YATAY-ISLEME-MERKEZI-BESINCI-EKSEN-02';
   await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', (r) => r.fulfill({ json: { isler: [{
     uretimEmriId: 9939, emirNo: 'UE-ORN-3939', opNo: 20, adimAd: 'Freze (CNC) 5 eksen ikinci bağlama', calisiyor: false, kalanAdet: 12,

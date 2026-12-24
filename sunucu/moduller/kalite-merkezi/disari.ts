@@ -7,11 +7,13 @@ export { ozet } from './servis.ts';
 export { ilkParcaKarari } from './servis.ts';
 // 4901: bekleyenin ilk parça mı periyodik numune kararını mı beklediğini terminal modülü söyler (kablolama).
 export { adimKapilariCozucusuKaydet, type AdimKapilari } from './ilk-parca-olcusu/servis.ts';
+// 4877: açık numunenin ilk parça mı periyodik mi olduğunu terminal modülü söyler (kablolama).
+export { acikIstekCozucusuKaydet } from './olcum-isleri/servis.ts';
 // Arkon'un ilk parça kapısı kararı buradan okur (denetim #12): emir başına son karar; kararsız emir haritada yoktur. Yetki denetlemez.
 export { adimIlkParcaKararlari, ilkParcaKararlari } from './servis.ts';
 // 3689-2: ilk parça onayının tek kaynağı numune planıdır. Arkon ilk parça kapısını ve sayım kilidini parça ve OP başına buradan okur;
 // planı olmayan op haritada yoktur (geçiş kuralı: rotadaki eski seçim). Yetki denetlemez.
-export { ilkParcaPlanlari, type IlkParcaPlani } from './studyo.ts';
+export { ilkParcaPlanlari, isEmriIlkParcaPlanlari, type IlkParcaPlani } from './studyo.ts';
 // Askıdaki tedarikçi (karar 87): Satın alma tedarikçinin kalite onayını buradan okur. Uygulamanın tedarikçisinde firma kimliği yoktur; ad
 // ve kod döner, firmaya eşleme okuyanındır. Yetkiyi çağıranın ucu denetler.
 // Tedarikçi onay durumu (236 a): durumun sahibi Kalite Merkezi'dir. Satın alma firma kimliğiyle okur; kaydı olmayan firma haritada

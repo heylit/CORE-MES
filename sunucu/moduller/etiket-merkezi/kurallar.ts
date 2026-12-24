@@ -890,17 +890,24 @@ export function malzemeKartiBekleyenleri(
 }
 
 // EM-33 (2223-2 a): hatalı parça etiketi terminalde ayrılınca ve kalite rework, hurda ya da red deyince basılır. Kabul ve şartlı kabul
-// parçayı hattına döndürür; etiket beklemez. Olay zamanı karar varsa karar anı, yoksa ayrılma anıdır.
+// parçayı hattına döndürür; etiket beklemez. Olay zamanı karar varsa karar anı, yoksa ayrılma anıdır. 4877: bir kısmına karar verilince
+// partinin etiketi geçersizleşir; ayrılan her kararda, kalan da son ayrılma anıyla yeniden etiket bekler.
 const HATALI_ETIKETLI_KARAR: ReadonlySet<string> = new Set(['rework', 'hurda', 'red']);
 export function hataliBekleyenleri(
-  kayitlar: readonly Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'zaman' | 'karar' | 'kararZamani'>[],
+  kayitlar: readonly Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'zaman' | 'karar' | 'kararZamani' | 'bolunenKayitId'>[],
   baslangic: string,
   basimlar: ReadonlyMap<number, string>,
   atlamalar: ReadonlyMap<number, string> = new Map(),
 ): Bekleyen[] {
+  const bolunme = new Map<number, string>();
+  for (const h of kayitlar) {
+    if (h.bolunenKayitId == null || h.kararZamani === null) continue;
+    const onceki = bolunme.get(h.bolunenKayitId);
+    if (onceki === undefined || Date.parse(onceki) < Date.parse(h.kararZamani)) bolunme.set(h.bolunenKayitId, h.kararZamani);
+  }
   return kayitlar.flatMap((h) => {
-    if (h.karar !== null && !HATALI_ETIKETLI_KARAR.has(h.karar)) return [];
-    const olay = h.kararZamani ?? h.zaman;
+    if (h.karar !== null && h.bolunenKayitId == null && !HATALI_ETIKETLI_KARAR.has(h.karar)) return [];
+    const olay = h.kararZamani ?? bolunme.get(h.id) ?? h.zaman;
     if (Date.parse(olay) < Date.parse(baslangic) || sonra(basimlar.get(h.id), olay) || sonra(atlamalar.get(h.id), olay)) return [];
     return [{
       tur: 'hatali-parca' as const, id: h.id, baslik: `${h.uretimEmri.emirNo} OP ${String(h.isEmri.opNo)}`,
