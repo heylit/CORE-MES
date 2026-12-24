@@ -65,7 +65,7 @@ function denemeMetni(s: IzlemeSatiri): string {
 }
 
 const BAGLANTI: Record<LogoHazirlikCevabi['baglanti'], { metin: string; ton: RozetTonu }> = {
-  acik: { metin: 'Açık', ton: 'tamam' }, kapali: { metin: 'Anahtar kapalı', ton: 'pasif' }, 'ortam-degiskeni-yok': { metin: 'Ortam değişkeni eksik', ton: 'uyari' },
+  acik: { metin: 'Açık', ton: 'tamam' }, kapali: { metin: 'Anahtar kapalı', ton: 'pasif' }, 'ortam-degiskeni-yok': { metin: 'Sunucu ayarı eksik', ton: 'uyari' },
 };
 const AKIS_DURUMU: Record<LogoHazirlikCevabi['akislar'][number]['durum'], { metin: string; ton: RozetTonu }> = {
   hazir: { metin: 'Açık', ton: 'tamam' }, kapali: { metin: 'Kapalı', ton: 'pasif' }, 'ayar-eksik': { metin: 'Ayar eksik', ton: 'uyari' },

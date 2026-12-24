@@ -61,3 +61,6 @@ export type { MalzemeKarti } from './malzeme-maliyet/kurallar.ts';
 export type { AylikTutarCozucusu, BelgeSiparisi, DolayliPersonelCozucusu, FaturaEslemesi, PersonelTutariCozucusu, GenelGiderOraniCozucusu, ProjeMasrafiCozucusu } from './genel-gider/servis.ts';
 // 2642 b: fatura eşlemesi (satın alma) belgenin siparişini ve tutarını okur; kilit seçeneği aynı işlem içindir.
 export { belgelerinSiparisleri } from './genel-gider/servis.ts';
+
+// 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';
