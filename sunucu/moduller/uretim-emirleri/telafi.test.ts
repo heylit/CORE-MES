@@ -66,11 +66,11 @@ describe('4322 telafi açılışı (saf, D1)', () => {
     assert.equal(telafiFazlasi({ ...x, bitti: true, saglam: 14 }), 3);
   });
   test('UE-TF-4: iptal, arşiv, SmartES ve rotasız kaynağa telafi açılmaz; dağıtılmış ana emir yalnız kendi eksiği varken açar; öncelik bir üst, 1 kalır', () => {
-    const e = { durum: 'planli', arsiv: false, kaynakRotaRevizyonId: 7, acilisKaynagi: null, ustKayit: false };
+    const e = { durum: 'planli', arsiv: false, kaynakRotaRevizyonId: 7, smartesYonetiyor: false, ustKayit: false };
     assert.equal(telafiEngeli(e, 0), null);
     assert.equal(telafiEngeli({ ...e, durum: 'iptal' }, 1), TELAFI_IPTAL);
     assert.equal(telafiEngeli({ ...e, arsiv: true }, 1), TELAFI_ARSIV);
-    assert.equal(telafiEngeli({ ...e, acilisKaynagi: 'smartes' }, 1), TELAFI_SMARTES);
+    assert.equal(telafiEngeli({ ...e, smartesYonetiyor: true }, 1), TELAFI_SMARTES);
     assert.equal(telafiEngeli({ ...e, kaynakRotaRevizyonId: null }, 1), TELAFI_ROTASIZ);
     assert.equal(telafiEngeli({ ...e, ustKayit: true }, 0), TELAFI_PARTIDE);
     assert.equal(telafiEngeli({ ...e, ustKayit: true }, 1), null);

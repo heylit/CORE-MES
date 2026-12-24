@@ -66,7 +66,7 @@ export interface TeknikResimKontrolu {
   ozellikGizli?: boolean; // hideSpec
   // Ölçüm bildirimini kullanan verir (operatör ekranı kendi bildirimine "Geri al" ekler); verilmezse görüntüleyici bildirir.
   olcumBildir?: (mesaj: string, uygun: boolean) => void;
-  parcayiAyir?: ((metin: string) => void) | undefined;
+  parcayiAyir?: ((metin: string, id: number) => void) | undefined;
   olcuDuzeltildi?: ((id: number, ilk: number | string) => void) | undefined;
   siradaki?: readonly number[]; // due
   secildi?: (id: number) => void; // onSelect
@@ -1190,7 +1190,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
           {m && <div className={`tc-ay5-karar${m.ok ? ' tc-ay5-uygun' : ' tc-ay5-red'}`}><Simge ad={m.ok ? 'check' : 'alert'} />{m.ok ? 'Uygun' : 'Tolerans dışı'} · {ondalikYazi(m.v)}</div>}
           {ctl.olcumYok && !(ctl.operatorOlcer || []).includes(b.id)
             ? <div className="tc-ay5-bilgi-kutu"><Simge ad="target" /><span>Bu ölçü <b>kalite istasyonunda</b> yapılır{b.freq ? ' · ' + b.freq : ''}.</span></div>
-            : <OlcuGirisi key={b.id} olcu={b} engel={olcuEngeli} kaydet={saveMeasure} parcayiAyir={ctl.parcayiAyir} duzeltildi={(v) => ctl.olcuDuzeltildi?.(b.id, v)} odaklan />}
+            : <OlcuGirisi key={b.id} olcu={b} engel={olcuEngeli} kaydet={saveMeasure} parcayiAyir={ctl.parcayiAyir ? (m) => ctl.parcayiAyir?.(m, b.id) : undefined} duzeltildi={(v) => ctl.olcuDuzeltildi?.(b.id, v)} odaklan />}
         </div>
       )}
 

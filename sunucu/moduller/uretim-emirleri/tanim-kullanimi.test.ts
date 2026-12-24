@@ -72,7 +72,7 @@ describe('tanımların üretimdeki kullanımı (gerçek PostgreSQL)', () => {
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
-  test('istasyonun açık işleri: bekleyen ve süren adım gelir, süren üstte; biten adım, taslak, biten ve iptal emir gelmez', async () => {
+  test('istasyonun açık işleri: bekleyen ve süren adım gelir, süren üstte; biten adım, taslak, biten, iptal, arşivli emir ve üst kayıt gelmez', async () => {
     const [bu, baska] = [await istasyon(), await istasyon()];
     const a = await emir();
     await adim(a.id, 1, bu, 'tamam');
@@ -83,6 +83,11 @@ describe('tanımların üretimdeki kullanımı (gerçek PostgreSQL)', () => {
     // Adımlı emirde emrin kendi istasyonu sayılmaz: iş adımdadır.
     const adimsiz = await emir('planli', bu);
     for (const durum of ['taslak', 'bitti', 'iptal'] as const) await adim((await emir(durum, bu)).id, 1, bu);
+    // Arşivlenen emir ve bağlı emirlerin üst kaydı atölyede yapılacak iş değildir.
+    await o().sahip.sorgu('UPDATE uretim_emri SET arsiv = true, malzeme_no = NULL WHERE id = $1', [(await emir('planli', bu)).id]);
+    const ust = await emir('planli', bu);
+    await adim(ust.id, 1, bu);
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true WHERE id = $1', [ust.id]);
 
     const { durum, govde } = await oku('yonetici', `/istasyonlar/acik-isler?idler=${String(bu)}`);
     assert.equal(durum, 200, JSON.stringify(govde));

@@ -1,4 +1,4 @@
-import type { PfmeaAksiyonDurumu, PfmeaAksiyonu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
+import type { PfmeaGorevDurumu, PfmeaAksiyonDurumu, PfmeaAksiyonu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
 // AP rozeti kelimedir (Arayüz tur 2 ORTA 3): kısaltma S/O/D ile karışmasın.
@@ -51,8 +51,16 @@ export function pfmeaUyarilari(s: PfmeaSatiri, balonlar: PfmeaCevabi['balonlar']
 
 export const girdiyeCevir = (s: PfmeaSatiri): PfmeaSatirGirdisi => {
   const { sira: _s, oncelik: _o, sonraOncelik: _so, ...g } = s;
-  return g;
+  return { ...g, aksiyonlar: g.aksiyonlar.map(({ gorevDurumu: _g, ...a }) => a) };
 };
+
+// Aksiyonun görevi sorumlunun Görevler listesindedir; iş bitince sonucu ve kanıtı PFMEA'yı yazan girer.
+export const GOREV_METNI: Readonly<Record<PfmeaGorevDurumu, string>> = {
+  yapilacak: 'Görev açık', suruyor: 'Görev sürüyor', bekliyor: 'Görev bekliyor', kontrolde: 'Görev kontrolde', bitti: 'Görev bitti, sonucu yazın', iptal: 'Görev iptal edildi; kişi ya da son gün değişince yenisi açılır',
+  'geri-cevrildi': 'Sorumlu geri çevirdi, başka kişi seçin',
+};
+// Yalnız açık aksiyonda yazılır: kapanan aksiyonun görevi de kapanmıştır.
+export const gorevMetni = (a: { durum: PfmeaAksiyonDurumu; gorevDurumu: PfmeaGorevDurumu | null }): string | null => (a.durum !== 'acik' || a.gorevDurumu === null ? null : GOREV_METNI[a.gorevDurumu]);
 
 // Satır formu ve silme bütün listeyi yazar: yerine koy (sira verilmişse) ya da sona ekle.
 export function listeKur(satirlar: readonly PfmeaSatiri[], sira: number | null, yeni: PfmeaSatirGirdisi | null): PfmeaSatirGirdisi[] {
@@ -83,7 +91,14 @@ export const yeniSira = (xs: readonly { sira: number }[]): number => xs.reduce((
 
 /* ---------------- Adım 7: sonuç (3923-4) ---------------- */
 
-// Yayın kapısı ekranda da sunucudakiyle aynı üç maddedir; düğme kapı geçilmeden açılmaz.
+// Sunucu yayınları yeniden eskiye verir.
+export const sonYayin = <T>(p: { yayinlar: readonly T[] }): T | undefined => p.yayinlar[0];
+
+// 4967 PR-1: rotada olup zinciri olmayan operasyon yayında gerekçe ister (sunucu kurallar.bosOperasyonReddi ile aynı).
+export const bosOperasyonlar = <T extends { opNo: number }>(operasyonlar: readonly T[], p: { satirlar: readonly PfmeaSatiri[] }): T[] =>
+  operasyonlar.filter((o) => !p.satirlar.some((s) => s.opNo === o.opNo));
+
+// Yayın kapısı ekranda da sunucudakiyle aynıdır; düğme kapı geçilmeden açılmaz.
 export function yayinKapisi(p: Pfmea): { metin: string; tamam: boolean }[] {
   return [
     { metin: 'Planlamada kapsam ve ekip', tamam: p.kapsam !== null && p.ekip.length > 0 },
@@ -149,10 +164,11 @@ export function adimDurumlari(p: Pfmea, adimlar: readonly RotaAdimi[], apTablosu
   const say = (n: number, metin: string) => (n === 0 ? null : `${String(n)} ${metin}`);
   const oge = eksikAdim((op) => p.isOgeleri.some((x) => x.opNo === op));
   const islev = eksikAdim((op) => p.islevler.some((x) => x.opNo === op));
-  const zincir = eksikAdim((op) => p.satirlar.some((x) => x.opNo === op));
+  // Son yayında gerekçesi yazılmış operasyon bilerek boştur.
+  const zincir = eksikAdim((op) => p.satirlar.some((x) => x.opNo === op) || p.bosOperasyonlar.some((x) => x.opNo === op));
   const puan = p.satirlar.filter((s) => s.siddet === null || s.olasilik === null || s.tespitPuani === null).length;
   const kapi = yayinKapisi(p).filter((k) => !k.tamam).length;
-  const son = p.yayinlar.at(-1);
+  const son = sonYayin(p);
   const acik = p.satirlar.flatMap((s) => s.aksiyonlar).filter((a) => a.durum === 'acik');
   const geciken = acik.filter((a) => aksiyonGecikti(a, bugun)).length;
   const acikMetni = acik.length === 0 ? null : `${String(acik.length)} açık aksiyon${geciken === 0 ? '' : `, ${String(geciken)} gecikti`}`;

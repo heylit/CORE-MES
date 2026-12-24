@@ -1567,6 +1567,11 @@ export const terminalVardiyaSorgusu = z.object({ istasyon: z.string().min(1).max
 export const terminalVardiyaCevabi = z.object({
   hatali: z.number().int().nonnegative(), is: z.object({ baslama: zaman, iyi: z.number().int() }).nullable(),
 });
+// 4870: istasyonda son 30 günde seçilen duruş ve hata nedenlerinin kayıt sayısı; terminal en sık olanları öne alır.
+export const sikNedenlerSorgusu = terminalVardiyaSorgusu.pick({ istasyon: true });
+const nedenSayisi = z.object({ kod: z.string(), kayit: z.number().int().positive() });
+export const sikNedenlerCevabi = z.object({ durus: z.array(nedenSayisi), hatali: z.array(nedenSayisi) });
+export type SikNedenlerCevabi = z.output<typeof sikNedenlerCevabi>;
 export type TerminalVardiyaSorgusu = z.output<typeof terminalVardiyaSorgusu>;
 export type TerminalVardiyaCevabi = z.output<typeof terminalVardiyaCevabi>;
 

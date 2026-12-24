@@ -46,11 +46,13 @@ const yerler = (page: Page) => page.locator(YERINDE).evaluateAll((l) => l.filter
   return `${(e.getAttribute('aria-label') ?? e.className).slice(0, 40)} ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`;
 }));
 // Sayfadaki görünür her düğme (4749: Teslim al, Teslim et, Etiket ve Çağır da). Büyük iki yüzeyde (telefonda işin adı, sayı düzeltme) alt
-// kenar örtülebilir; yazıları açık kalır.
+// kenar örtülebilir; yazıları açık kalır. 4870: kartın tek yeri üst çubuktur; orada istasyon, makine, kişi, çağrı çipi ve zilin üstüne gelir, Çağır,
+// Okut ve hesap açık kalır.
 const tusUstunde = (page: Page) => page.locator('.tc-ay1-yuzen-kart, .tc-bildirimler > .tc-bildirim').evaluateAll((l) => l.flatMap((k) => {
   const a = k.getBoundingClientRect();
   const yuzey: Record<string, string> = { 'tc-ik-parca': '.tc-ik-ad', 'tc-sp-govde': '.tc-sp-sayi' };
-  return [...document.querySelectorAll('button, a[href]')].filter((t) => !t.closest('.tc-ay1-yuzen, .tc-bildirimler')).filter((t) => {
+  return [...document.querySelectorAll('button, a[href]')].filter((t) => !t.closest('.tc-ay1-yuzen, .tc-bildirimler'))
+    .filter((t) => !t.closest('.tc-ay1-kabukta') || /^Çağır/.test((t.textContent ?? '').trim())).filter((t) => {
     const b = (t.querySelector(yuzey[t.className] ?? ':not(*)') ?? t).getBoundingClientRect();
     return b.width > 0 && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
   }).map((t) => t.getAttribute('aria-label') ?? t.textContent ?? '');
@@ -60,7 +62,7 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
   test.use({ hesap: 'ornek.operator1' });
 
   for (const [en, boy, buyuk] of [[1280, 800, false], [1366, 768, false], [1280, 720, false], [1366, 657, false], [1280, 800, true], [1366, 768, true]] as const) {
-    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: talimat eksiği kartta, numune planı sayıda; sol sütun kaydırmasız`, async ({ page, ac }, bilgi) => {
+    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: hazırlık maddesi Şimdi satırında, numune planı sayıda; sol sütun kaydırmasız`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       if (buyuk) {
@@ -68,12 +70,12 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
       }
       await kur(page);
       await ac('/uretim-terminali');
-      await expect.poll(() => kartlar(page), { timeout: 15_000 }).toEqual(['1 zorunlu madde eksik']);
-      expect(await tusUstunde(page), 'kart tuşun üstünde').toEqual([]);
+      await expect(page.locator('.tc-ay1-simdi').getByRole('button', { name: 'Yapıldı' })).toBeVisible({ timeout: 15_000 });
+      expect(await kartlar(page), 'satırın yazdığı ayrıca kart olmaz').toEqual([]);
       const sahne = page.locator('.tc-ay1-sahne');
       await expect(sahne.locator('.tc-ay1-numune-serit, .tc-ay1-tl-not, .tc-bk-cip')).toHaveCount(0);
       // Sayı bilgiyi de kapsar (numune planı). 4637 F: Sıradaki işler ve Rota satırı yok; iş kartında işaret (sıradaki iş sayısı, biten/toplam adım).
-      await expect(rihtim(page).locator('em')).toHaveText('2');
+      await expect(rihtim(page).locator('em')).toHaveText('1');
       await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: /^Sıradaki işler/ }).locator('em')).toHaveText('3');
       await expect(page.locator('.tc-ay1-isaret', { hasText: /^Rota 2\/4/ })).toBeVisible();
@@ -92,14 +94,13 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
     test.skip(bilgi.project.name !== 'g1280', 'rıhtım geniş düzendedir');
     await kur(page);
     await ac('/uretim-terminali');
-    await expect(rihtim(page).locator('em')).toHaveText('2', { timeout: 15_000 });
+    await expect(rihtim(page).locator('em')).toHaveText('1', { timeout: 15_000 });
     await rihtim(page).click();
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     await expect(pencere.getByRole('tab', { name: /Bildirimler/ })).toHaveAttribute('aria-selected', 'true');
     const tablo = pencere.getByRole('table', { name: 'İşin bildirimleri' });
     await expect(tablo.getByText('İlk parça · Sırası gelmedi')).toBeVisible();
-    const talimat = tablo.locator('tr', { hasText: '1 zorunlu madde eksik' });
-    await expect(talimat.getByRole('button', { name: /· aç$/ })).toBeVisible();
+    await expect(tablo.getByText('1 zorunlu madde eksik'), 'Şimdi satırındaki madde listede yinelenmez').toHaveCount(0);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     if (klasor) await page.screenshot({ path: `${klasor}/bilgiler-${bilgi.project.name}.png` });
   });
@@ -250,7 +251,7 @@ test.describe('bildirim yerleşimi oynatmaz (4696)', () => {
   });
 });
 
-// 4749: kalite istasyonunda sayı paneli yoktur; kart Kabul, Red ve sayım alanlarının değil, sağ sütunun boş yerinin üstündedir.
+// 4749: kalite istasyonunda da kart üst çubuktadır; Kabul, Red ve sayım alanlarının üstüne gelmez.
 test.describe('kalite istasyonunda bildirim (4749)', () => {
   test.use({ hesap: 'ornek.kalite' });
   test('başlatma reddi hiçbir düğmeyi, genişte karar formunu da örtmez', async ({ page, ac }, bilgi) => {
@@ -273,7 +274,7 @@ test.describe('kalite istasyonunda bildirim (4749)', () => {
     if (bilgi.project.name !== 'g360') {
       const [k, sol] = await Promise.all([kart.boundingBox(), page.locator('.tc-ay1-f-sol').boundingBox()]);
       if (!k || !sol) throw new Error('kart ya da sol alan ölçülemedi');
-      expect(k.x, 'kart karar formunun üstünde').toBeGreaterThanOrEqual(sol.x + sol.width);
+      expect(k.y + k.height, 'kart karar formunun üstünde').toBeLessThanOrEqual(sol.y);
     }
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     if (klasor) await page.screenshot({ path: `${klasor}/kalite-ret-${bilgi.project.name}.png` });

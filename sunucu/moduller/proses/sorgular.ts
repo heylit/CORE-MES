@@ -204,7 +204,7 @@ export interface PfmeaSatirKaydi {
 }
 export interface AksiyonKaydi {
   tur: 'onleme' | 'tespit'; metin: string; sorumlu: string | null; sonGun: string | null; durum: 'acik' | 'tamam' | 'iptal';
-  tamamlanma: string | null; kanit: string | null;
+  tamamlanma: string | null; kanit: string | null; sorumluKisiId: number | null; gorevId: number | null;
 }
 export interface ApKuraliKaydi { siddetAlt: number; siddetUst: number; olasilikAlt: number; olasilikUst: number; tespitAlt: number; tespitUst: number; oncelik: 'yuksek' | 'orta' | 'dusuk' }
 
@@ -229,7 +229,8 @@ export function pfmeaSatirlari(db: Db, malzemeId: number): Promise<PfmeaSatirKay
 
 export function pfmeaAksiyonlari(db: Db, malzemeId: number): Promise<(AksiyonKaydi & { satirSira: number })[]> {
   return db.sorgu(
-    `SELECT satir_sira AS "satirSira", tur, metin, sorumlu, son_gun::text AS "sonGun", durum, tamamlanma::text AS tamamlanma, kanit
+    `SELECT satir_sira AS "satirSira", tur, metin, sorumlu, son_gun::text AS "sonGun", durum, tamamlanma::text AS tamamlanma, kanit,
+            sorumlu_kisi_id AS "sorumluKisiId", gorev_id AS "gorevId"
        FROM proses_pfmea_aksiyon WHERE malzeme_id = $1 ORDER BY satir_sira, sira`,
     [malzemeId],
   );
@@ -282,11 +283,11 @@ export async function pfmeaSatirlariYaz(
   if (a.length === 0) return;
   const k = <K extends keyof (typeof a)[number]>(x: K) => a.map((y) => y[x]);
   await db.sorgu(
-    `INSERT INTO proses_pfmea_aksiyon (malzeme_id, satir_sira, sira, tur, metin, sorumlu, son_gun, durum, tamamlanma, kanit)
-     SELECT $1, t.satir, t.sira, t.tur, t.metin, t.sorumlu, t.son, t.durum, t.tamam, t.kanit
-       FROM unnest($2::int[], $3::int[], $4::text[], $5::text[], $6::text[], $7::date[], $8::text[], $9::date[], $10::text[])
-            AS t(satir, sira, tur, metin, sorumlu, son, durum, tamam, kanit)`,
-    [malzemeId, k('satir'), k('sira'), k('tur'), k('metin'), k('sorumlu'), k('sonGun'), k('durum'), k('tamamlanma'), k('kanit')],
+    `INSERT INTO proses_pfmea_aksiyon (malzeme_id, satir_sira, sira, tur, metin, sorumlu, son_gun, durum, tamamlanma, kanit, sorumlu_kisi_id, gorev_id)
+     SELECT $1, t.satir, t.sira, t.tur, t.metin, t.sorumlu, t.son, t.durum, t.tamam, t.kanit, t.kisi, t.gorev
+       FROM unnest($2::int[], $3::int[], $4::text[], $5::text[], $6::text[], $7::date[], $8::text[], $9::date[], $10::text[], $11::int[], $12::int[])
+            AS t(satir, sira, tur, metin, sorumlu, son, durum, tamam, kanit, kisi, gorev)`,
+    [malzemeId, k('satir'), k('sira'), k('tur'), k('metin'), k('sorumlu'), k('sonGun'), k('durum'), k('tamamlanma'), k('kanit'), k('sorumluKisiId'), k('gorevId')],
   );
 }
 
@@ -381,6 +382,13 @@ export function pfmeaYayini(db: Db, malzemeId: number, revizyon: number): Promis
        FROM proses_pfmea_yayin WHERE malzeme_id = $1 AND revizyon = $2`,
     [malzemeId, revizyon],
   );
+}
+
+// Son yayının gerekçeleri; 4967 öncesi yayında alan yoktur.
+export async function sonYayinBosOperasyonlari(db: Db, malzemeId: number): Promise<{ operasyonId: number; gerekce: string }[]> {
+  return (await db.tek<{ liste: { operasyonId: number; gerekce: string }[] | null }>(
+    `SELECT icerik -> 'bosOperasyonlar' AS liste FROM proses_pfmea_yayin WHERE malzeme_id = $1 ORDER BY revizyon DESC LIMIT 1`, [malzemeId],
+  ))?.liste ?? [];
 }
 
 // Yayın PFMEA başlığını kilitler: araya giren kayıt yayın bitene kadar bekler, donan içerik tek sürümden okunur.

@@ -42,7 +42,7 @@ yalnız kurulum bilgisi durur. Kurallar `CLAUDE.md`, mimari kararlar `belgeler/a
   (Actions ile aynı davranış; fark için kart #25).
 - Testler gerçek PostgreSQL'de, koşuya özel şemada çalışır (`t_<onek>_<epoch sn>_<rastgele>`).
   Yarıda kesilen koşunun artığını sonraki koşu siler: yalnız test veritabanında, yalnız `t_` önekli,
-  10 dakikadan eski şemalar.
+  bir saatten eski şemalar.
 - Deneme sunucusu kabukta arka plana atılınca Windows'ta yetim kalır; sunucuyu test içinden
   `uygulamaKur` + `inject` ile dene.
 - Actions yalnız `main`'e gelen kod push'larında ve pull request'lerde koşar; belge commit'i koşu başlatmaz.

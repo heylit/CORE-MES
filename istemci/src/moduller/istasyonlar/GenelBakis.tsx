@@ -121,6 +121,16 @@ export function GenelBakis({ v }: { v: TesisVerisi }) {
           </section>
         )}
       </div>
+      <details className="tc-ist-plan-notu">
+        <summary>Planlayıcı bir operasyonu nasıl yerleştirir</summary>
+        <ol>
+          <li>Rota adımında seçilen istasyonun (ve varsa alternatif istasyonların) aktif makinelerine bakar.</li>
+          <li>Her makinede önceki işten sonraki ilk boş anı bulur. Bu an, iş merkezinin vardiya saatleri içindedir; molalar ve tatiller düşülür.</li>
+          <li>Personel kısıtı açıksa o gün vardiyada olan personelin saati de yetmelidir.</li>
+          <li>İşi en erken bitirecek makineyi seçer. Partiyi kendiliğinden bölmez; bölme elle yapılır.</li>
+          <li>Süre = hazırlık + (işlem + değişim) × miktar ÷ istasyonun verimi. Kabul edilen ölçüm teorik süreye yazılır, plan teorik süreyi kullanır.</li>
+        </ol>
+      </details>
     </div>
   );
 }

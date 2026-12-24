@@ -156,7 +156,9 @@ describe('4876 eksik malzeme başlatmadan önce', () => {
     expect(istekler.some((i) => i.yontem === 'POST' && /uretim-hazirligi|iste$/.test(i.yol))).toBe(false);
     const acilan = vi.fn();
     window.addEventListener(MALZEME_TESLIM_AC, acilan);
-    fireEvent.click(screen.getAllByRole('button', { name: /^Malzeme: 1 eksik/ })[0]!);
+    const satir = document.querySelector<HTMLElement>('.tc-ay1-simdi')!;
+    expect(satir.textContent).toContain('Malzeme: 1 eksik, 1 istendi');
+    fireEvent.click(within(satir).getByRole('button', { name: 'İste' }));
     window.removeEventListener(MALZEME_TESLIM_AC, acilan);
     expect((acilan.mock.calls[0]![0] as CustomEvent).detail).toMatchObject({ istasyonId: 4, uretimEmriId: EMIR });
     cleanup();

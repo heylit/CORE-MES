@@ -23,13 +23,22 @@ test('4106: aktif kart maliyetsiz de listede (null); rotalı kart yok; aktif lis
     new Set([3]),
     [maliyet(1), maliyet(3), maliyet(8), maliyet(9)],
     new Map([[8, kart(8, 'HM-ORN-8')]]),
+    new Map(),
   );
   assert.deepEqual(l.map((s) => [s.anahtar, s.kod, s.aktif, s.maliyet?.birimMaliyet ?? null]),
     [[2, 'HM-ORN-1', true, null], [1, 'HM-ORN-2', true, '42.5000'], [9, null, false, '42.5000'], [8, 'HM-ORN-8', false, '42.5000']]);
   assert.equal(l.find((s) => s.anahtar === 9)?.ad, 'Kayıt bulunamadı');
   // Sınırı aşan aktif kart (aktif listede yok ama kartı aktif) pasif görünmez.
-  const s = malzemeMaliyetListesi([], new Set(), [maliyet(8)], new Map([[8, { ...kart(8, 'HM-ORN-8'), aktif: true }]]));
+  const s = malzemeMaliyetListesi([], new Set(), [maliyet(8)], new Map([[8, { ...kart(8, 'HM-ORN-8'), aktif: true }]]), new Map());
   assert.equal(s[0]?.aktif, true);
+});
+
+test('4897: maliyeti girilmemiş kartta kullanılan fiyat ve kaynağı döner; girilmişse ya da fiyat yoksa null', () => {
+  const alis = { birimFiyat: '40', kaynak: 'son-alis' as const, alisGunu: '2026-10-05' };
+  const kg = { birimFiyat: '150', kaynak: 'satin-alma' as const, alisGunu: null };
+  const l = malzemeMaliyetListesi([kart(1, 'HM-ORN-1'), kart(2, 'HM-ORN-2'), kart(3, 'HM-ORN-3'), kart(4, 'HM-ORN-4')], new Set(), [maliyet(1)], new Map(),
+    new Map<number, NonNullable<MalzemeMaliyetSatiri['kullanilanFiyat']>>([[1, kg], [2, alis], [3, kg]]));
+  assert.deepEqual(l.map((s) => s.kullanilanFiyat), [null, alis, kg, null]);
 });
 
 describe('finans malzeme maliyet listesi (4106, gerçek PostgreSQL)', () => {
@@ -94,5 +103,18 @@ describe('finans malzeme maliyet listesi (4106, gerçek PostgreSQL)', () => {
     assert.deepEqual((await bul()).map((s) => [s.anahtar, s.aktif, s.maliyet?.birimMaliyet, s.ad]),
       [[ham, true, '42.5000', 'ORNEK kart 1'], [pasif, false, '38.9000', 'ORNEK kart 3']]);
     assert.equal((await liste('okuyan')).govde?.kesildi, false);
+  });
+
+  test('4897: girilmemiş maliyetin yerine Satın Alma kg fiyatı kaynağıyla gelir; maliyet girilince boşalır, fiyatı olmayan kartta boştur', async () => {
+    const fiyatli = await kartAc('hammadde');
+    const fiyatsiz = await kartAc('hammadde');
+    await vt().sorgu("UPDATE malzeme_katalog_karti SET kayit = kayit || jsonb_build_object('grade', 'ORN-KALITE-1', 'form', 'cubuk', 'fam', 'metal') WHERE no = $1", [fiyatli]);
+    await vt().sorgu("INSERT INTO satin_alma_kg_fiyati (kalite_kodu, form, kg_fiyati, para_birimi, gecerlilik, kisi_id) VALUES ('ORN-KALITE-1', NULL, 150, 'TRY', current_date, $1)", [yoneticiId]);
+    const fiyatlar = async () => new Map(((await liste('okuyan')).govde?.satirlar ?? []).map((s) => [s.anahtar, s.kullanilanFiyat]));
+    const ilk = await fiyatlar();
+    assert.deepEqual([Number(ilk.get(fiyatli)?.birimFiyat), ilk.get(fiyatli)?.kaynak, ilk.get(fiyatli)?.alisGunu], [150, 'satin-alma', null]);
+    assert.equal(ilk.get(fiyatsiz), null);
+    await vt().sorgu("INSERT INTO finans_malzeme_maliyet (malzeme_no, birim_maliyet, guncelleyen_id) VALUES ($1, '42.5', $2)", [fiyatli, yoneticiId]);
+    assert.equal((await fiyatlar()).get(fiyatli), null);
   });
 });

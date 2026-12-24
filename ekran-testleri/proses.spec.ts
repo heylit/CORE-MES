@@ -230,7 +230,7 @@ const pfmeaSatiri = (sira: number, ek: Record<string, unknown>) => ({
 const PFMEA = {
   pfmea: {
     surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'Deneme Proses',
-    yayinlar: [{ revizyon: 1, pfmeaSurum: 2, yayin: '2026-11-27T10:00:00.000Z', yayinlayan: 'Deneme Kalite' }],
+    yayinlar: [{ revizyon: 1, pfmeaSurum: 2, yayin: '2026-11-27T10:00:00.000Z', yayinlayan: 'Deneme Kalite' }], bosOperasyonlar: [],
     kapsam: 'OP 10 ve OP 30 talaşlı işlemler; ısıl işlem fasonda, kapsam dışı.', baslangic: '2026-12-01', hedefTarih: '2026-12-20',
     ekip: [{ ad: 'Deneme Proses', gorev: 'Lider' }, { ad: 'Deneme Kalite', gorev: null }],
     isOgeleri: [
@@ -251,8 +251,8 @@ const PFMEA = {
         hataTuru: 'Ø42 H7 yüzey pürüzlülüğü', etki: 'Aşınma', siddet: 7, neden: 'Finiş ucu aşınması', olasilik: 3, tespit: 'Pürüzlülük ölçer', tespitPuani: 4, balonNo: 4,
         oncelik: 'orta', sonraSiddet: 7, sonraOlasilik: 2, sonraTespit: 4, sonraOncelik: 'dusuk',
         aksiyonlar: [
-          { tur: 'onleme', metin: 'Uç ömrü 120 parça', sorumlu: 'Deneme Kalite', sonGun: '2026-12-15', durum: 'tamam', tamamlanma: '2026-12-10', kanit: 'Talimat rev 3' },
-          { tur: 'tespit', metin: 'Her 20 parçada pürüzlülük ölçümü', sorumlu: 'Deneme Kalite', sonGun: '2026-12-20', durum: 'acik', tamamlanma: null, kanit: null },
+          { tur: 'onleme', metin: 'Uç ömrü 120 parça', sorumlu: 'Deneme Kalite', sorumluKisiId: null, gorevId: null, gorevDurumu: null, sonGun: '2026-12-15', durum: 'tamam', tamamlanma: '2026-12-10', kanit: 'Talimat rev 3' },
+          { tur: 'tespit', metin: 'Her 20 parçada pürüzlülük ölçümü', sorumlu: 'Deneme Kalite', sorumluKisiId: null, gorevId: null, gorevDurumu: null, sonGun: '2026-12-20', durum: 'acik', tamamlanma: null, kanit: null },
         ],
       }),
     ],

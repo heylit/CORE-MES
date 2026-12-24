@@ -79,6 +79,7 @@ type UretimSatiri = IsEmriDurumlariCevabi['satirlar'][number];
 const ONAY: Record<NonNullable<UretimSatiri['onay']>, { metin: string; ton: RozetTonu }> = {
   bekliyor: { metin: 'Onay bekliyor', ton: 'uyari' }, onaylandi: { metin: 'Onaylandı', ton: 'tamam' }, reddedildi: { metin: 'Reddedildi', ton: 'hata' },
   yazildi: { metin: 'Yazıldı', ton: 'tamam' }, hata: { metin: 'Yazılamadı', ton: 'hata' },
+  kapandi: { metin: 'Yazılmadı, kapandı', ton: 'pasif' },
 };
 // 4622 D2: alınmış emrin satırı adıma bağlanamadıysa CORE'a yazılmaz; neden satırın altında.
 export const BAGLANAMAMA: Record<NonNullable<UretimSatiri['baglanamadi']>, string> = {

@@ -39,7 +39,7 @@ export interface KontrolTakvimi { due: PlanItem[]; next: SiradakiKontrol | null;
 
 export type GorevEylemi =
   | 'start' | 'resume' | 'restart' | 'pause' | 'setup' | 'stop' | 'finish' | 'tool' | 'warns' | 'drawing' | 'st' | 'measure' | 'call'
-  | 'prepnext' | 'ack' | 'sample' | 'next' | 'yeniden-ac';
+  | 'prepnext' | 'ack' | 'sample' | 'next' | 'yeniden-ac' | 'ayir' | 'malzeme' | 'madde' | 'talimat';
 
 // "Şimdi" kartı: işin o an beklediği adım ve düğmesi.
 export interface Gorev {

@@ -16,9 +16,14 @@ const TUR_ADLARI: Readonly<Record<string, string>> = {
   hammadde: 'Hammadde', yarimamul: 'Yarı mamul', mamul: 'Mamul', sarf: 'Sarf', demirbas: 'Demirbaş', hizmet: 'Hizmet', ticari_mal: 'Ticari mal',
 };
 // Karar 2464: para birimi ₺ ile gösterilir; TRY dışındaki eski kayıt kendi koduyla.
-const tutar = (m: NonNullable<MalzemeMaliyetSatiri['maliyet']>): string =>
+const tutar = (m: { birimMaliyet: string; paraBirimi: string }): string =>
   `${Number(m.birimMaliyet).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${m.paraBirimi === 'TRY' ? '₺' : m.paraBirimi}`;
 const zaman = (z: string): string => new Date(z).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'short', timeStyle: 'short' });
+// 4675, 4897: Finans'ta girilmemiş maliyetin yerine hesaplarda kullanılan fiyat, kaynağı ve son alışta teslim günüyle.
+function KullanilanFiyat({ f }: { f: NonNullable<MalzemeMaliyetSatiri['kullanilanFiyat']> }) {
+  const gun = f.alisGunu === null ? '' : `, ${f.alisGunu.split('-').reverse().join('.')}`;
+  return <span className="tc-mm-kullanilan">{tutar({ birimMaliyet: f.birimFiyat, paraBirimi: 'TRY' })} <small>{f.kaynak === 'son-alis' ? `Son alış${gun}` : 'Satın Alma kg fiyatı'}</small></span>;
+}
 const adi = (s: MalzemeMaliyetSatiri): string => s.kod ?? s.ad ?? String(s.anahtar);
 const sade = (m: string): string => m.toLocaleLowerCase('tr').trim();
 
@@ -28,7 +33,7 @@ export function malzemeSuz(satirlar: readonly MalzemeMaliyetSatiri[], s: { arama
   return satirlar.filter((x) => (!a || sade(`${x.kod ?? ''} ${x.ad ?? ''}`).includes(a)) && (!s.tur || x.tur === s.tur) && (!s.girilmemis || x.maliyet === null));
 }
 
-// 4106 (a): satın alınan malzemenin birim maliyeti yalnız burada yazılır (Reçete ve Rota > Malzemeler'de salt okunur). Okuma
+// 4106 (a): satın alınan malzemenin birim maliyeti yalnız burada yazılır. Okuma
 // finans.maliyet-oku; yazma ve kaldırma finans.maliyet-yaz (sunucu denetler). Rotası olan kart listede yoktur: maliyeti rotadan
 // hesaplanır. Girilmemiş maliyet "Girilmedi" yazar; sıfır gösterilmez.
 export function MalzemeMaliyet() {
@@ -53,6 +58,7 @@ export function MalzemeMaliyet() {
     { anahtar: 'tur', baslik: 'Tür', hucre: (s) => (s.tur ? (TUR_ADLARI[s.tur] ?? s.tur) : '—') },
     { anahtar: 'birim', baslik: 'Birim', hucre: (s) => s.birim ?? '—' },
     { anahtar: 'tutar', baslik: '₺ / birim', hizala: 'sag', mono: true, hucre: (s) => (s.maliyet ? tutar(s.maliyet) : <Rozet ton="uyari">Girilmedi</Rozet>) },
+    { anahtar: 'kullanilan', baslik: 'Kullanılan fiyat', hizala: 'sag', hucre: (s) => (s.maliyet ? 'Girilen maliyet' : s.kullanilanFiyat ? <KullanilanFiyat f={s.kullanilanFiyat} /> : 'Bilinmiyor') },
     { anahtar: 'guncelleme', baslik: 'Son değişiklik', hucre: (s) => (s.maliyet ? zaman(s.maliyet.guncelleme) : '—') },
     ...(yazabilir ? [{
       anahtar: 'eylem', baslik: 'İşlem', hizala: 'sag' as const,
@@ -73,8 +79,8 @@ export function MalzemeMaliyet() {
         <div className="tc-gg-ic">
           <p className="tc-kf-not">
             Satın alınan malzemenin birim maliyeti. Rotası olan mamul ve yarı mamul burada yok; maliyeti rotaya giren malzemelerden hesaplanır.
-            Buraya girilen maliyet her hesapta Satın Alma fiyatının yerine geçer; girilmemişse Satın Alma fiyatı kullanılır, o da yoksa maliyet
-            bilinmiyor görünür. Sıfır "bedava" demektir.
+            Buraya girilen maliyet her hesapta Satın Alma fiyatının yerine geçer; girilmemişse Satın Alma kg fiyatı, o da yoksa son alış
+            kullanılır; hiçbiri yoksa maliyet bilinmiyor görünür. Sıfır "bedava" demektir.
           </p>
           {liste.isPending && <DurumKutusu durum="yukleniyor" />}
           {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Malzeme maliyetleri alınamadı')} yenile={() => { void liste.refetch(); }} />}

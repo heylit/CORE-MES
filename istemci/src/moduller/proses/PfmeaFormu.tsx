@@ -3,14 +3,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { eylemOnceligi } from '#paylasilan/pfmea.ts';
 import type {
-  PfmeaAksiyonDurumu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaApGovdesi, PfmeaCevabi, PfmeaKaydetGovdesi, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu,
+  PfmeaAksiyonDurumu, PfmeaAksiyonTuru, PfmeaGorevDurumu, PfmeaApKurali, PfmeaApGovdesi, PfmeaCevabi, PfmeaKaydetGovdesi, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu,
 } from '#paylasilan/sozlesme/proses.ts';
-import { CokSatir, Dugme, FormPenceresi, Girdi, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, FormPenceresi, Girdi, KayitSecici, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, UYARI_METNI, aksiyonVar, bosKural, listeKur, olcutBul, pfmeaUyarilari, type PuanTuru } from './pfmea.ts';
+import { AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, UYARI_METNI, aksiyonVar, bosKural, gorevMetni, listeKur, olcutBul, pfmeaUyarilari, type PuanTuru } from './pfmea.ts';
 
 const AKSIYON_TURLERI = (Object.keys(AKSIYON_TURU) as PfmeaAksiyonTuru[]).map((t) => ({ deger: t, baslik: AKSIYON_TURU[t] }));
 const AKSIYON_DURUMLARI = (Object.keys(AKSIYON_DURUMU) as PfmeaAksiyonDurumu[]).map((t) => ({ deger: t, baslik: AKSIYON_DURUMU[t].metin }));
@@ -53,8 +53,8 @@ interface Degerler {
   opNo: string; balonNo: string; nedenIsOgesiSira: string; islev: string; hataTuru: string; etki: string; siddet: string; neden: string; olasilik: string;
   onleme: string; tespit: string; tespitPuani: string; aksiyonlar: AksiyonDegeri[]; sonraSiddet: string; sonraOlasilik: string; sonraTespit: string; gerekce: string;
 }
-interface AksiyonDegeri { tur: PfmeaAksiyonTuru; metin: string; sorumlu: string; sonGun: string; durum: PfmeaAksiyonDurumu; tamamlanma: string; kanit: string }
-const bosAksiyon = (): AksiyonDegeri => ({ tur: 'onleme', metin: '', sorumlu: '', sonGun: '', durum: 'acik', tamamlanma: '', kanit: '' });
+interface AksiyonDegeri { tur: PfmeaAksiyonTuru; metin: string; sorumlu: string; sorumluKisiId: number | null; gorevId: number | null; gorevDurumu: PfmeaGorevDurumu | null; sonGun: string; durum: PfmeaAksiyonDurumu; tamamlanma: string; kanit: string }
+const bosAksiyon = (): AksiyonDegeri => ({ tur: 'onleme', metin: '', sorumlu: '', sorumluKisiId: null, gorevId: null, gorevDurumu: null, sonGun: '', durum: 'acik', tamamlanma: '', kanit: '' });
 
 const m = (x: string | null): string => x ?? '';
 const n = (x: number | null): string => (x === null ? '' : String(x));
@@ -67,7 +67,7 @@ function ilkDegerler(s: PfmeaSatiri | null): Degerler {
     siddet: n(s?.siddet ?? null), neden: m(s?.neden ?? null), olasilik: n(s?.olasilik ?? null), onleme: m(s?.onleme ?? null), tespit: m(s?.tespit ?? null),
     tespitPuani: n(s?.tespitPuani ?? null),
     aksiyonlar: (s?.aksiyonlar ?? []).map((a) => ({
-      tur: a.tur, metin: a.metin, sorumlu: m(a.sorumlu), sonGun: m(a.sonGun), durum: a.durum, tamamlanma: m(a.tamamlanma), kanit: m(a.kanit),
+      tur: a.tur, metin: a.metin, sorumlu: m(a.sorumlu), sorumluKisiId: a.sorumluKisiId, gorevId: a.gorevId, gorevDurumu: a.gorevDurumu, sonGun: m(a.sonGun), durum: a.durum, tamamlanma: m(a.tamamlanma), kanit: m(a.kanit),
     })),
     sonraSiddet: n(s?.sonraSiddet ?? null), sonraOlasilik: n(s?.sonraOlasilik ?? null), sonraTespit: n(s?.sonraTespit ?? null), gerekce: m(s?.gerekce ?? null),
   };
@@ -84,7 +84,7 @@ function girdiKur(d: Degerler, gerekceAcik: boolean, zincirNo: number | null): P
     opNo: sayi(d.opNo), balonNo: sayi(d.balonNo), nedenIsOgesiSira: sayi(d.nedenIsOgesiSira), islev: bosMu(d.islev), hataTuru: d.hataTuru.trim(), etki: bosMu(d.etki), siddet: sayi(d.siddet),
     neden: bosMu(d.neden), olasilik: sayi(d.olasilik), onleme: bosMu(d.onleme), tespit: bosMu(d.tespit), tespitPuani: sayi(d.tespitPuani),
     aksiyonlar: d.aksiyonlar.map((a) => ({
-      tur: a.tur, metin: a.metin.trim(), sorumlu: bosMu(a.sorumlu), sonGun: a.sonGun === '' ? null : a.sonGun, durum: a.durum,
+      tur: a.tur, metin: a.metin.trim(), sorumlu: bosMu(a.sorumlu), sorumluKisiId: a.sorumluKisiId, gorevId: a.gorevId, sonGun: a.sonGun === '' ? null : a.sonGun, durum: a.durum,
       tamamlanma: a.durum === 'tamam' && a.tamamlanma !== '' ? a.tamamlanma : null, kanit: bosMu(a.kanit),
     })),
     sonraSiddet: sonra ? sayi(d.sonraSiddet) : null, sonraOlasilik: sonra ? sayi(d.sonraOlasilik) : null, sonraTespit: sonra ? sayi(d.sonraTespit) : null,
@@ -109,6 +109,15 @@ function OncelikOnizleme({ oncelik, kuralVar, etiket = 'Öncelik' }: { oncelik: 
         : <small>{kuralVar ? 'Şiddet, olasılık ve tespit puanı girilince hesaplanır.' : 'Öncelik tablosu boş; hesaplanmaz.'}</small>}
     </div>
   );
+}
+
+// Görevin ne zaman düşeceği alanın altında yazılır: sorumlu ile son günün ikisi de gerekir.
+function gorevIpucu(a: AksiyonDegeri): string {
+  const durum = gorevMetni(a);
+  if (durum !== null) return `${durum}.`;
+  if (a.durum !== 'acik') return 'Kapanan aksiyon görev açmaz.';
+  if (a.sorumluKisiId === null) return a.sorumlu === '' ? 'Seçilen kişiye son günüyle görev düşer.' : 'Listeden seçilmemiş; görev düşmesi için kişiyi seçin.';
+  return a.sonGun === '' ? 'Son gün yazılınca kişiye görev düşer.' : 'Kaydedince kişiye görev düşer.';
 }
 
 interface Ozellikler {
@@ -208,7 +217,15 @@ function usePfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat, opNo }: Oz
               <Secim etiket="Durum" value={a.durum} secenekler={AKSIYON_DURUMLARI}
                 onChange={(o) => { aksiyonYaz(i, { durum: o.target.value as PfmeaAksiyonDurumu }); }} />
             </div>
-            <Girdi etiket="Sorumlu" maxLength={80} value={a.sorumlu} onChange={(o) => { aksiyonYaz(i, { sorumlu: o.target.value }); }} />
+            <div className="tc-alan">
+              <span className="tc-alan-etiket">Sorumlu</span>
+              <KayitSecici etiket={`Aksiyon ${String(i + 1)} sorumlusu`} yol="/proses/pfmea/kisi-ara" simge="user" bosaltilabilir yerTutucu="Kişi seçin"
+                deger={a.sorumlu === '' ? null : { id: a.sorumluKisiId ?? 0, kod: '', ad: a.sorumlu }}
+                sec={(k) => { aksiyonYaz(i, { sorumluKisiId: k?.id ?? null, sorumlu: k?.ad ?? '', gorevDurumu: k?.id === a.sorumluKisiId ? a.gorevDurumu : null }); }} />
+              {form.hata(`aksiyonlar.${String(i)}.sorumluKisiId`) !== undefined
+                ? <small className="tc-proses-form-hata" role="alert">{form.hata(`aksiyonlar.${String(i)}.sorumluKisiId`)}</small>
+                : <p className="tc-alan-alt">{gorevIpucu(a)}</p>}
+            </div>
             <div className="tc-proses-pf-aksiyon-tarih">
               <Girdi etiket="Son gün" type="date" value={a.sonGun} onChange={(o) => { aksiyonYaz(i, { sonGun: o.target.value }); }} />
               <Girdi etiket="Tamamlanma" type="date" value={a.durum === 'tamam' ? a.tamamlanma : ''} disabled={a.durum !== 'tamam'}

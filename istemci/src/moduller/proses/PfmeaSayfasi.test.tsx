@@ -28,7 +28,7 @@ const zincir = {
 } as const;
 const dolu: PfmeaCevabi = {
   pfmea: {
-    surum: 4, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses', satirlar: [zincir], yayinlar: [],
+    surum: 4, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses', satirlar: [zincir], yayinlar: [], bosOperasyonlar: [],
     kapsam: 'ORN kapsam', baslangic: '2026-12-01', hedefTarih: '2026-12-20', ekip: [{ ad: 'ORN Proses', gorev: 'Lider' }],
     isOgeleri: [{ sira: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }, { sira: 2, opNo: 10, tur: 'insan', ad: 'Operatör' }, { sira: 3, opNo: 20, tur: 'makine', ad: 'ORN-F02' }],
     islevler: [{ sira: 1, opNo: 10, isOgesiSira: null, metin: 'Çapı işle', balonNo: 1 }, { sira: 2, opNo: 10, isOgesiSira: 1, metin: 'Devri sağla', balonNo: null }],
@@ -263,17 +263,55 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     expect(screen.getByText(/Öncelik Yüksek/, { selector: 'small' })).toBeTruthy();
     cleanup();
 
-    const yayinlar = [{ revizyon: 1, pfmeaSurum: 3, yayin: '2026-11-29T10:00:00.000Z', yayinlayan: 'ORN Kalite' }];
+    const yayinlar = [
+      { revizyon: 2, pfmeaSurum: 3, yayin: '2026-11-30T10:00:00.000Z', yayinlayan: 'ORN Kalite' }, { revizyon: 1, pfmeaSurum: 2, yayin: '2026-11-29T10:00:00.000Z', yayinlayan: 'ORN Kalite' },
+    ];
     const yollar = sunucuKur({ ...dolu, pfmea: { ...dolu.pfmea!, satirlar: [{ ...zincir, gerekce: 'ORN mevcut kontrol yeterli' }], yayinlar } });
     cizdir();
     fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
-    expect(await screen.findByText(/Rev 1 yayınından sonra PFMEA değişti/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Yazdırılabilir görünüm' }).getAttribute('href')).toBe('/proses/pfmea/yazdir?malzemeNo=7&revizyon=1');
-    fireEvent.click(screen.getByRole('button', { name: 'Rev 2 olarak yayınla' }));
-    const onay = await screen.findByRole('dialog', { name: 'PFMEA Rev 2 yayınla' });
+    expect(await screen.findByText(/Rev 2 yayınından sonra PFMEA değişti/)).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'Yazdırılabilir görünüm' }).map((x) => x.getAttribute('href')))
+      .toEqual([2, 1].map((r) => `/proses/pfmea/yazdir?malzemeNo=7&revizyon=${String(r)}`));
+    const dugme = (): HTMLButtonElement => screen.getByRole('button', { name: 'Rev 3 olarak yayınla' });
+    const kosul = (): string | null | undefined => screen.getByText('Her operasyonda hata zinciri ya da gerekçe').closest('li')?.getAttribute('data-tamam');
+    expect([dugme().disabled, kosul()], 'OP 20 boş, gerekçesi yok').toEqual([true, 'false']);
+    expect(screen.getByText('Önce yayın kapısındaki eksikleri tamamlayın.')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /OP 10/ }), 'zinciri olan operasyona sorulmaz').toBeNull();
+    const alan = screen.getByRole('textbox', { name: /OP 20 · Freze: neden hata zinciri yok/ });
+    fireEvent.change(alan, { target: { value: '   ' } });
+    expect(dugme().disabled, 'boşluk gerekçe değildir').toBe(true);
+    fireEvent.change(alan, { target: { value: ' ORN yalnız taşıma ' } });
+    expect([dugme().disabled, kosul()]).toEqual([false, 'true']);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Yayın ve revizyonlar' })).getByRole('button', { name: 'Kapat' }));
+    await vi.waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Yayın ve revizyonlar' })).toBeNull(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Yayınla' }));
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ })).value, 'pencere kapanınca yazılan silinmez').toBe(' ORN yalnız taşıma ');
+    fireEvent.click(dugme());
+    const onay = await screen.findByRole('dialog', { name: 'PFMEA Rev 3 yayınla' });
     fireEvent.click(within(onay).getByRole('button', { name: 'Yayınla' }));
     await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/yayinla'); });
-    expect(yollar.govdeler[0]).toEqual({ surum: 4 });
+    expect(yollar.govdeler[0]).toEqual({ surum: 4, bosOperasyonlar: [{ opNo: 20, gerekce: 'ORN yalnız taşıma' }] });
+    await vi.waitFor(() => { expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ }).value, 'yayından sonra yazılan silinir').toBe(''); });
+  });
+
+  it('son yayının gerekçesi yeni yayında hazır gelir; okuyan rol alanı görmez (4967 PR-1)', async () => {
+    const pfmea = { ...dolu.pfmea!, satirlar: [{ ...zincir, gerekce: 'ORN gerekçe' }], bosOperasyonlar: [{ opNo: 10, gerekce: 'ORN eski neden' }, { opNo: 20, gerekce: 'ORN önceki neden' }] };
+    const yollar = sunucuKur({ ...dolu, pfmea });
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ })).value).toBe('ORN önceki neden');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Rev 1 olarak yayınla' }).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Rev 1 olarak yayınla' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'PFMEA Rev 1 yayınla' })).getByRole('button', { name: 'Yayınla' }));
+    await vi.waitFor(() => { expect(yollar.govdeler).toHaveLength(1); });
+    expect(yollar.govdeler[0], 'zinciri sonradan yazılan OP 10 gerekçesiz gider').toMatchObject({ bosOperasyonlar: [{ opNo: 20, gerekce: 'ORN önceki neden' }] });
+    cleanup();
+    islemler.liste = ['proses.oku'];
+    sunucuKur({ ...dolu, pfmea });
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Revizyonlar' }));
+    await screen.findByRole('heading', { name: 'Yayın kapısı' });
+    expect(screen.queryByRole('textbox', { name: /OP 20/ })).toBeNull();
   });
 
   it('okuyan rolde yayın düğmesi yok; yayında olan sürüm yeniden yayınlanamaz', async () => {
@@ -283,6 +321,7 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
     expect(await screen.findByText('Şimdiki sürüm Rev 1 olarak yayında.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Rev 2 olarak yayınla' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('textbox', { name: /neden hata zinciri yok/ }), 'yayında olan sürüme gerekçe sorulmaz').toBeNull();
     cleanup();
     islemler.liste = ['proses.oku'];
     sunucuKur({ ...dolu, pfmea: { ...dolu.pfmea!, yayinlar } });

@@ -10,7 +10,7 @@ import {
   mobilGorunumler, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
-import { bildirimAdedi, gecerliIletiler, rozetYazisi, tekilIletiler, vardiyaHedefi, vardiyaHedefiMetni, vardiyaBasiKayittan, sunucuIsEmriId, devirBasligi, devirNotuAnahtari, gosterilecekDevir, yuzenBildirimVarMi, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
+import { bildirimAdedi, gecerliIletiler, rozetYazisi, tekilIletiler, vardiyaHedefi, vardiyaHedefiMetni, vardiyaBasiKayittan, sunucuIsEmriId, olcumuGeriAl, devirBasligi, devirNotuAnahtari, gosterilecekDevir, yuzenBildirimVarMi, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
 
 // Operatör ekranının yeni yazılan saf hesapları. Değerler uydurmadır.
 
@@ -572,5 +572,21 @@ describe('4876 devir notu', () => {
     expect(gosterilecekDevir(n('kendi', T - 12 * 3600e3), n('eski', T - 1), T)?.note).toBe('eski');
     expect(gosterilecekDevir(n('kendi', T - 12 * 3600e3), n('eski', T - 12 * 3600e3), T)).toBeNull();
     expect([devirBasligi({ yersiz: false }), devirBasligi({ yersiz: true })]).toEqual(['Önceki vardiyadan not', 'Önceki vardiyadan not (istasyonu bilinmiyor)']);
+  });
+});
+
+// Ölçümün Geri al'ı kendi yazdığını döndürür; arada başkasının yazdığı ölçü silinmez.
+describe('olcumuGeriAl', () => {
+  const m = (v: number, at: number, who: 'op' | 'q' = 'op') => ({ v, ok: true, at, who });
+  it('kendi ölçüsünü siler ya da eskisine döndürür, arada gelen kalite ölçüsünü bırakır', () => {
+    const once = { 1: m(20, 1) }, yazilan = { 1: m(20.01, 2), 3: m(5, 2) }, kalite = m(30.4, 3, 'q');
+    expect(olcumuGeriAl({ ...yazilan, 2: kalite }, once, yazilan)).toEqual({ olcumler: { 1: once[1], 2: kalite }, geriAlinan: ['1', '3'] });
+  });
+  it('aynı ölçüyü arada kalite ölçtüyse kalitenin değeri kalır', () => {
+    const kalite = m(20.3, 3, 'q');
+    expect(olcumuGeriAl({ 1: kalite }, {}, { 1: m(20.01, 2) })).toEqual({ olcumler: { 1: kalite }, geriAlinan: [] });
+  });
+  it('sıfırlanan liste geri gelir', () => {
+    expect(olcumuGeriAl({}, { 1: m(20, 1) }, {})).toEqual({ olcumler: { 1: m(20, 1) }, geriAlinan: [] });
   });
 });

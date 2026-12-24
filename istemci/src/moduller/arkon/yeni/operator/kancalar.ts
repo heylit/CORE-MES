@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { api } from '../../../../ortak/veri/api.ts';
 import { merkezKontrolIstegi, merkezUyarilari, type MerkezDosyasi } from '../../../../ortak/cizim/cekirdek/cizim-merkezi.ts';
-import type { TerminalVardiyaCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { SikNedenlerCevabi, TerminalVardiyaCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kayitIlgili, seyrelt } from '../../../../../../arkon/web/src/data/log-tepki.ts';
 import type { DurumOlayi, SayimKaydi } from '../cekirdek/oee.ts';
 import { anlikVardiya, type AnlikVardiya } from '../cekirdek/vardiya.ts';
@@ -62,6 +62,25 @@ export function useTerminalVardiyasi(istasyon: string, baslangic: number | null,
   useEffect(() => { oku(); }, [oku, tazele]);
   useEffect(() => () => { sira.current++; }, []);
   return { hatali: hatali.yer === yer ? hatali.adet : null, is: is?.yer === isYeri ? is.bas : undefined, oku };
+}
+
+const SIK_NEDEN_YENILEME_MS = 30 * 60000;
+
+// İstasyonda sık seçilen nedenler. Okunana kadar ve okuma hatasında null: pencereler beklemeden bütün nedenleri gösterir.
+export function useSikNedenler(istasyon: string, sorulur: boolean): SikNedenlerCevabi | null {
+  const [d, dYaz] = useState<{ istasyon: string; c: SikNedenlerCevabi } | null>(null);
+  useEffect(() => {
+    if (!sorulur || istasyon === '') return undefined;
+    let bitti = false;
+    const oku = () => {
+      api.get<SikNedenlerCevabi>(`/uretim-emirleri/sik-nedenler?istasyon=${encodeURIComponent(istasyon)}`)
+        .then((c) => { if (!bitti) dYaz({ istasyon, c }); }, () => { if (!bitti) dYaz(null); });
+    };
+    oku();
+    const t = setInterval(oku, SIK_NEDEN_YENILEME_MS);
+    return () => { bitti = true; clearInterval(t); };
+  }, [istasyon, sorulur]);
+  return d?.istasyon === istasyon ? d.c : null;
 }
 
 const MERKEZ_YENILEME_MS = 60000;

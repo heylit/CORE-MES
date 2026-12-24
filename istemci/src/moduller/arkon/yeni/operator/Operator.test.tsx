@@ -948,6 +948,49 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     expect([son()?.meas, son()?.good, ekrandaki()]).toEqual([{}, 2, 2]);
   }, 40000);
 
+  it('ölçümden sonra kalite reddi gelince ölçümün Geri al\'ı kalkar; operatörün ve kalitenin ölçüsü iş sonucunda kalır', async () => {
+    const plan = [{ id: 1, nom: 'Ø20', tol: '±0.05', min: 19.95, max: 20.05, tool: 'Kumpas', m: 'man', x: 0, y: 0 }, { id: 2, nom: '30', tol: '±0.1', min: 29.9, max: 30.1, tool: 'Kumpas', m: 'man', x: 0, y: 0 }];
+    const paket = { ...PAKET, id: 'tmi-ie-94', no: 'UE-DENEME-94', target: 9, plan, samp: [{ id: 's1', who: ['op'], items: [1], when: 'every', n: 1 }], tmi: { emirId: 94, isEmriId: 94, hatali: 0, saglam: 3 } };
+    const talepler: { kimlik: string; surum: number; govde: unknown }[] = [];
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: {
+      gauges: [{ kimlik: 'g1', surum: 1, govde: { id: 'g1', no: 'ORN-KMP-01', type: 'Kumpas', last: Date.now(), interval: 365 } }],
+      pkgs: [{ kimlik: paket.id, surum: 1, govde: paket }],
+      results: [{ kimlik: paket.id, surum: 1, govde: { id: paket.id, no: paket.no, state: 'running', good: 3, scrap: 0, meas: {}, pins: [], at: Date.now() } }],
+      requests: talepler,
+      kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
+    } });
+    arkonAc('/uretim-terminali');
+    expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-94/ })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const ekrandaki = () => Number(document.querySelector('.tc-sp-sayi')?.textContent);
+    await waitFor(() => { expect(ekrandaki()).toBe(3); }, { timeout: 10000 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ölç' }, { timeout: 10000 }));
+    const p = within(await screen.findByRole('dialog', { name: /UE-DENEME-94/ }, { timeout: 10000 }));
+    expect(p.getByRole('tab', { name: /Teknik resim/ }).getAttribute('aria-selected')).toBe('true');
+    expect(await p.findByRole('toolbar', { name: 'Teknik resim araçları' }, { timeout: 10000 })).toBeTruthy();
+
+    type Belge = { good: number; meas: Record<string, { v: number }> };
+    const son = () => istekler.filter((i) => i.yol === '/arkon/belgeler/results/tmi-ie-94/yaz').map((i) => (i.govde as { govde: Belge }).govde).at(-1);
+    const bekle = () => new Promise((r) => setTimeout(r, 450));
+    const yaz = async (v: string) => { fireEvent.change(await p.findByLabelText('Ölçülen değer', {}, { timeout: 5000 }), { target: { value: v } }); fireEvent.click(p.getByRole('button', { name: 'Kaydet' })); await bekle(); };
+    const olcuyuAc = async () => { if (!document.querySelector('.tc-ay5-olcum')) fireEvent.click(p.getByRole('button', { name: 'Ölçüm listesi' })); fireEvent.click(await waitFor(() => { const b = document.querySelector('.tc-ay5-olcum'); expect(b).toBeTruthy(); return b!; })); };
+    await olcuyuAc();
+    fireEvent.change(await p.findByLabelText('Ölçü aleti: Kumpas'), { target: { value: 'g1' } });
+    await yaz('20,01');
+    await waitFor(() => { expect(son()?.meas['1']?.v).toBe(20.01); }, { timeout: 5000 });
+    expect((await screen.findAllByRole('button', { name: /Geri al/, hidden: true })).length).toBeGreaterThan(0);
+    const kanal = new BroadcastChannel('arkon-mes');
+    try {
+      talepler.push({ kimlik: 'rq-94', surum: 1, govde: { id: 'rq-94', pkgId: paket.id, no: paket.no, at: Date.now() - 60_000, status: 'rejected', items: [2], results: { 2: { v: 30.4, ok: false, who: 'q', at: Date.now() } } } });
+      kanal.postMessage({ type: '$db', store: 'requests', id: 'rq-94', mid: 'talep-94' });
+      kanal.postMessage({ type: 'sample-result', reqId: 'rq-94', id: paket.id, no: paket.no, status: 'rejected', machine: 'IST-1', mid: 'ret-94' });
+      expect((await screen.findAllByText(/Kalite RED/, {}, { timeout: 5000 })).length).toBeGreaterThan(0);
+    } finally { kanal.close(); }
+    expect(screen.queryAllByRole('button', { name: /Geri al/, hidden: true })).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'İyi parça eksi bir', hidden: true }));
+    await waitFor(() => { expect([son()?.good, son()?.meas['1']?.v, son()?.meas['2']?.v]).toEqual([2, 20.01, 30.4]); }, { timeout: 5000 });
+  }, 40000);
+
   const sayilmisIs = (id: number, kv: { kimlik: string; surum: number; govde: unknown }[] = []) => {
     const no = `UE-DENEME-${String(id)}`, kimlik = `tmi-ie-${String(id)}`;
     sunucuKur(ISTASYONLU, { belgeler: {
@@ -1009,8 +1052,8 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
   }, 40000);
 
   it('"İyi sayılmıştı" ile ayrılan parça ekrandaki iyi sayısından bir kez düşer, sayım kaydı gönderilmez; yeniden açılınca sayı aynıdır', async () => {
-    const paket = { kimlik: 'tmi-ie-97', surum: 1, govde: { ...PAKET, id: 'tmi-ie-97', no: 'UE-DENEME-97', target: 9, tmi: { emirId: 97, isEmriId: 97, hatali: 0, saglam: 5 } } };
-    const belge = { kimlik: 'tmi-ie-97', surum: 1, govde: { id: 'tmi-ie-97', no: 'UE-DENEME-97', state: 'running', good: 5, scrap: 0, meas: {}, pins: [], at: Date.now() } };
+    const paket = { kimlik: 'tmi-ie-97', surum: 1, govde: { ...PAKET, id: 'tmi-ie-97', no: 'UE-DENEME-97', target: 9, plan: [{ id: 1, nom: 'Ø20', tol: '±0.05', min: 19.95, max: 20.05, tool: 'Kumpas', m: 'man', x: 0, y: 0 }], tmi: { emirId: 97, isEmriId: 97, hatali: 0, saglam: 5 } } };
+    const belge = { kimlik: 'tmi-ie-97', surum: 1, govde: { id: 'tmi-ie-97', no: 'UE-DENEME-97', state: 'running', good: 5, scrap: 0, meas: { 1: { v: 20.3, ok: false, who: 'op', cnt: 5, at: Date.now() - 1000 } }, pins: [], at: Date.now() } };
     const istekler = sunucuKur(ISTASYONLU, { belgeler: {
       pkgs: [paket], results: [belge],
       kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
@@ -1028,18 +1071,23 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-97/ })).toBeTruthy();
     const sayi = () => document.querySelector('.tc-sp-sayi')?.textContent ?? '';
     await waitFor(() => { expect(sayi()).toContain('5'); }, { timeout: 10000 });
-    fireEvent.click(await waitFor(() => { const b = screen.getByRole('button', { name: /^Hatalı$/ }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 }));
+    // Ölçüm zamanı iletisi öndeyse ayrılan parçanın iletisi arkasında kalır.
+    fireEvent.click(await screen.findByRole('button', { name: 'Bildirimi kapat' }, { timeout: 5000 }));
+    fireEvent.click(await waitFor(() => { const d = document.querySelector<HTMLButtonElement>('.tc-ay1-simdi button'); expect(d?.textContent).toBe('Parçayı ayır'); return d!; }, { timeout: 10000 }));
     const p = within(await screen.findByRole('dialog', { name: 'Hatalı parça' }));
     expect(p.getByRole('radio', { name: /Henüz sayılmadı/ }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(p.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(p.getByRole('radio', { name: /İyi sayılmıştı/ }));
     fireEvent.click(p.getByRole('button', { name: /Kaliteye ayır/ }));
-    await waitFor(() => { expect(gidenler).toEqual([{ isEmriId: 97, hurdaNedeniKodu: 'TK', adet: 1, aciklama: null, saglamdan: true, lotSorulur: true }]); }, { timeout: 8000 });
+    await waitFor(() => { expect(gidenler).toEqual([{ isEmriId: 97, hurdaNedeniKodu: 'TK', adet: 1, aciklama: 'Ø20: 20,3 (19,95 – 20,05)', saglamdan: true, lotSorulur: true }]); }, { timeout: 8000 });
     expect(await screen.findByText(/1 adet iyi sayısından düştü, kaliteye ayrıldı/)).toBeTruthy();
     await waitFor(() => { expect(sayi()).toContain('4'); }, { timeout: 8000 });
     await new Promise((r) => setTimeout(r, 1800));
     expect(sayi()).not.toContain('3');
     expect(istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle')).toEqual([]);
+    // Sınır dışı ölçünün kapandığı belgeye, sunucunun düşürdüğü sayı okunduktan sonra yazılır: eski sayı geri gelmez.
+    const yazilan = istekler.filter((i) => i.yol === '/arkon/belgeler/results/tmi-ie-97/yaz').map((i) => (i.govde as { govde: { good: number; olcuIzleri?: Record<string, { neden: string }> } }).govde);
+    expect(yazilan.map((y) => [y.good, Object.values(y.olcuIzleri ?? {}).map((z) => z.neden)])).toEqual([[4, ['ayrildi']]]);
     cleanup();
     arkonAc('/uretim-terminali');
     await waitFor(() => { expect(sayi()).toContain('4'); }, { timeout: 10000 });
@@ -1249,10 +1297,11 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     });
     arkonAc('/uretim-terminali');
     await ekran();
-    const not = await screen.findByRole('button', { name: '1 zorunlu madde eksik' }, { timeout: 10000 });
-    expect(not).toBeTruthy();
-    // 4696: eksik madde yüzen bildirimdedir; üretim sütunu uzamaz.
-    expect(not.closest('.tc-ay1-yuzen-kart')).not.toBeNull();
+    const satir = () => document.querySelector<HTMLElement>('.tc-ay1-simdi');
+    await waitFor(() => { expect(satir()?.textContent).toContain('ORN aparatı bağla'); }, { timeout: 10000 });
+    expect(within(satir()!).getByRole('button', { name: 'Yapıldı' })).toBeTruthy();
+    // Eksik madde yalnız "Şimdi" satırındadır; bildirimde ikinci kez yazmaz.
+    expect(screen.queryByRole('button', { name: '1 zorunlu madde eksik' })).toBeNull();
     expect(document.querySelector('.tc-ay1-sahne .tc-ay1-tl-not')).toBeNull();
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' });
@@ -1263,7 +1312,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     // Sapma kartı a: atlanan madde CORE'da adımın geçmişine yazılır.
     await waitFor(() => { expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]); }, { timeout: 10000 });
-    expect(screen.queryByRole('button', { name: '1 zorunlu madde eksik' })).toBeNull();
+    expect(satir()?.textContent ?? '').not.toContain('ORN aparatı bağla');
   }, 40000);
 
   const talimatliIs = (adimlar: unknown[], ortak = true) => {

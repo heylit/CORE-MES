@@ -342,6 +342,35 @@ export function pfmeaReddi(satirlar: readonly {
   return null;
 }
 
+// Aksiyonun görevi (4967): açık, sorumlusu listeden seçilmiş ve son günü yazılmış aksiyonun tek görevi olur. Görevi kapanmış aksiyon ancak
+// sorumlusu ya da son günü değişince veya yeniden açılınca yeni görev alır; dokunulmadan yeniden kaydedilen aksiyon görev açmaz.
+export interface GorevliAksiyon { metin: string; durum: string; sonGun: string | null; sorumluKisiId: number | null; gorevId: number | null }
+export type AksiyonGorevIslemi = 'yok' | 'ac' | 'guncelle' | 'bitir' | 'iptal' | 'birak';
+export function aksiyonGorevIslemi(a: GorevliAksiyon, onceki: GorevliAksiyon | null, gorevDurumu: string | null): AksiyonGorevIslemi {
+  const gerekir = a.durum === 'acik' && a.sorumluKisiId !== null && a.sonGun !== null;
+  if (a.gorevId === null || onceki === null) return gerekir ? 'ac' : 'yok';
+  const gorevAcik = gorevDurumu !== null && gorevDurumu !== 'bitti' && gorevDurumu !== 'iptal';
+  if (a.durum === 'tamam') return gorevAcik ? 'bitir' : 'yok';
+  if (a.durum === 'iptal') return gorevAcik ? 'iptal' : 'yok';
+  if (!gerekir) return 'birak';
+  const yenilendi = a.sorumluKisiId !== onceki.sorumluKisiId || a.sonGun !== onceki.sonGun || onceki.durum !== 'acik';
+  if (!gorevAcik) return yenilendi ? 'ac' : 'yok';
+  // Geri çevrilen görev, yalnız metin düzeltildi diye geri çevirene yeniden atanmaz.
+  if (gorevDurumu === 'geri-cevrildi' && !yenilendi) return 'yok';
+  return yenilendi || a.metin !== onceki.metin ? 'guncelle' : 'yok';
+}
+
+// Görev bağı yalnız okunan aksiyondan geri gelir: başka parçanın ya da ikinci bir satırın görevi yazılamaz.
+export function aksiyonGorevReddi(satirlar: readonly { aksiyonlar: readonly { gorevId: number | null }[] }[], bilinen: ReadonlySet<number>): { ileti: string; alan: string } | null {
+  const gorulen = new Set<number>();
+  for (const [i, x] of satirlar.entries()) for (const [j, a] of x.aksiyonlar.entries()) {
+    if (a.gorevId === null) continue;
+    if (!bilinen.has(a.gorevId) || gorulen.has(a.gorevId)) return { ileti: 'Aksiyonun görevi bu PFMEA\'nın değil; sayfayı yenileyin.', alan: `satirlar.${String(i)}.aksiyonlar.${String(j)}.metin` };
+    gorulen.add(a.gorevId);
+  }
+  return null;
+}
+
 // Adım 7 yayın kapısı (3923-4, El Kitabı): zincir olmalı; her zincirin önceliği hesaplanmış olmalı; Yüksek AP'li zincirde iptal
 // dışı aksiyon ya da aksiyonsuz bırakma gerekçesi olmalı. Eksikler tek tek döner (ekran kontrol listesi olarak gösterir).
 export type YayinEksigi = 'planlama-eksik' | 'zincir-yok' | 'oncelik-eksik' | 'yuksek-gerekcesiz';
@@ -364,6 +393,27 @@ export const YAYIN_EKSIK_ILETISI: Record<YayinEksigi, string> = {
   'oncelik-eksik': 'Önceliği hesaplanmamış zincir var (şiddet, olasılık ve tespit puanı girilmeli).',
   'yuksek-gerekcesiz': 'Yüksek öncelikli zincirde aksiyon ya da aksiyonsuz bırakma gerekçesi yok.',
 };
+
+// 4967 PR-1: yürürlükteki rotanın zinciri olmayan her operasyonu gerekçe ister. Gerekçe yalnız o operasyona yazılır; araya giren
+// zincir ya da rota değişikliğinde yazan kişi listeyi yeniden görür.
+export function bosOperasyonReddi(
+  operasyonlar: readonly { opNo: number }[], satirlar: readonly { opNo: number | null }[], gerekceler: readonly { opNo: number }[],
+): string | null {
+  const dolu = new Set(satirlar.map((s) => s.opNo));
+  const bos = new Set(operasyonlar.filter((o) => !dolu.has(o.opNo)).map((o) => o.opNo));
+  const yazilan = new Set(gerekceler.map((g) => g.opNo));
+  const eksik = [...bos].filter((op) => !yazilan.has(op));
+  if (eksik.length > 0) return `Hata zinciri olmayan operasyonda gerekçe yazılmalı: ${eksik.map((op) => `OP ${String(op)}`).join(', ')}.`;
+  if (yazilan.size !== gerekceler.length || [...yazilan].some((op) => !bos.has(op))) return 'Gerekçe listesi PFMEA ile uyuşmuyor; sayfayı yenileyin.';
+  return null;
+}
+
+// Son yayının gerekçesi bugünkü rotaya operasyon kimliğiyle taşınır: OP numaraları yeniden dizilince gerekçe başka operasyona geçmez.
+export function oncekiGerekceler(
+  operasyonlar: readonly { opNo: number; operasyonId: number }[], sonYayin: readonly { operasyonId: number; gerekce: string }[],
+): { opNo: number; gerekce: string }[] {
+  return operasyonlar.flatMap((o) => sonYayin.filter((g) => g.operasyonId === o.operasyonId).map((g) => ({ opNo: o.opNo, gerekce: g.gerekce })));
+}
 
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
