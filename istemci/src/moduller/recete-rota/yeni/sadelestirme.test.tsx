@@ -6,8 +6,8 @@ import { rotalar } from '../rotalar.tsx';
 import { GIZLI_SEKMELER, sekmeAdresi, sekmeBul, YONLENENLER } from './sekmeler.ts';
 import { OKUYAN, ornekDurum, rrAc, sunucuKur } from './test-ortak.tsx';
 
-// 4101-2 (2a, fark a): menüde yalnız dört madde kalır (Şartname ve talimatlar Proses'te, 4099); Stok, Malzemeler ve Kaynaklar
-// adresle açılır, Kapanış onayları Üretim Emirleri'ne, Planlanabilirlik Plan > Veri sağlığı'na (4109 B), Ayarlar Stok ayarlarına
+// 4101-2 (2a, fark a): menüde yalnız dört madde kalır (Şartname ve talimatlar Proses'te, 4099); Stok adresle
+// açılır, Malzemeler ve Kaynaklar asıl sayfalarına, Kapanış onayları Üretim Emirleri'ne, Planlanabilirlik Plan > Veri sağlığı'na (4109 B), Ayarlar Stok ayarlarına
 // (4108 a) yönlenir; Operasyonlar İstasyonlar'ı açabilene oraya yönlenir, açamayana (kalite, proses mühendisi) kataloğu burada gösterir.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -36,8 +36,8 @@ describe('4101-2 Reçete ve Rota menüsü sadeleşir', () => {
     expect(maddeler('/proses').find((m) => m.anahtar === 'tanimlar')?.bolumler).toContainEqual(expect.objectContaining({ baslik: 'Şartname ve talimatlar', yol: '/proses/tanimlar/sartnameler' }));
   });
 
-  it('menüden kalkan ve işlevi taşınmayan dört bölüm adresle açılır', () => {
-    expect(GIZLI_SEKMELER.map((s) => s.anahtar)).toEqual(['ops', 'stock', 'items', 'res']);
+  it('menüden kalkan ve işlevi taşınmayan iki bölüm adresle açılır', () => {
+    expect(GIZLI_SEKMELER.map((s) => s.anahtar)).toEqual(['ops', 'stock']);
     for (const s of GIZLI_SEKMELER) expect(sekmeBul(s.yol)?.anahtar).toBe(s.anahtar);
   });
 
@@ -46,7 +46,16 @@ describe('4101-2 Reçete ve Rota menüsü sadeleşir', () => {
     expect(screen.getByTestId('adres').textContent).toBe('/uretim-emirleri/kapanis');
     expect(sekmeAdresi('kapanis')).toBe('/uretim-emirleri/kapanis');
     expect(sekmeAdresi('ops')).toBe('/recete-rota/ops');
-    expect(sekmeAdresi('res')).toBe('/recete-rota/res');
+  });
+
+  it('Malzemeler ve Kaynaklar asıl sayfalarına yönlenir (4967 RT-1)', () => {
+    for (const [anahtar, hedef] of [['items', '/malzemeler'], ['res', '/istasyonlar']] as const) {
+      ac(`/recete-rota/${anahtar}`);
+      expect(screen.getByTestId('adres').textContent).toBe(hedef);
+      expect(sekmeAdresi(anahtar)).toBe(hedef);
+      expect(sekmeBul(`/recete-rota/${anahtar}`)).toBeUndefined();
+      cleanup();
+    }
   });
 
   it('Planlanabilirlik Plan > Veri sağlığı\'na yönlenir (4109 B)', () => {
