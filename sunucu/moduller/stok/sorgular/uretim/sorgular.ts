@@ -678,6 +678,19 @@ export const emrinNetCevirmeleri = (
       WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
         AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int) c
     GROUP BY c.konum`, [a.uretimEmriId, a.malzemeId, a.kaynakStatuId, a.hedefStatuId]);
+// 5038: işin bir adımda sağlam sayımla bir hâlden çektiği net miktar: adımın hâline çevrilen ve adımın üretime sarfı (hurda 'fire'dir, girmez).
+// hedefStatuId verilmezse yalnız sarf.
+export const adiminSaglamCekisi = async (
+  db: Db, a: { uretimEmriId: number; isEmriIdler: readonly number[]; malzemeId: number; kaynakStatuId: number | null; hedefStatuId?: number | null | undefined },
+): Promise<string> => (await db.tek<{ miktar: string }>(
+  `SELECT COALESCE(sum(CASE WHEN h.tur = 'cikis' OR h.kaynak_statu_id IS NOT DISTINCT FROM $4::int THEN h.miktar ELSE -h.miktar END), 0)::text AS miktar
+     FROM stok_hareketi h WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $3
+      AND ((h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.is_emri_id = ANY($2::int[]) AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int
+            AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id))
+        OR ($6 AND h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id
+            AND ((h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND h.hedef_statu_id IS NOT DISTINCT FROM $5::int)
+              OR (h.kaynak_statu_id IS NOT DISTINCT FROM $5::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int))))`,
+  [a.uretimEmriId, [...a.isEmriIdler], a.malzemeId, a.kaynakStatuId, a.hedefStatuId ?? null, a.hedefStatuId !== undefined]))!.miktar;
 // Sayım düşünce geri alınabilecek çıkış; onayliEksi: istasyonda yetmeyen girdinin onaylı eksi çıkışı (4492: açık eksi önce kapanır).
 export interface GeriAlinacakCikis { id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; onayliEksi: boolean }
 // 4492: emrin bu istasyonda kaynak statüden adım statüsüne onaylı eksiyle çevirdiği partisiz miktar, aynı yerde partisiz geri çevrilen düşülmüş

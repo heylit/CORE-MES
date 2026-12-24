@@ -47,3 +47,15 @@ export const kapananIhtiyac = (bitenAdimIhtiyaci: bigint, bitenAdimdaCekilen: bi
   const acik = bitenAdimIhtiyaci - bitenAdimdaCekilen - elle;
   return bitenAdimdaCekilen > 0n && acik > 0n ? acik : 0n;
 };
+
+// 5038: malzemesi verilmiş işin yalnız yuvarlamadan kalan eksiği; ağacın fazlası bir kez dağıtılır. Fazladan büyük eksik gerçektir, hiç düşmez.
+export function yuvarlamadanKapanan(uyeler: readonly { id: number; verilen: bigint; eksik: bigint }[], fazla: bigint): Map<number, bigint> {
+  const sonuc = new Map<number, bigint>();
+  let kalan = fazla;
+  for (const u of uyeler) {
+    if (u.verilen <= 0n || u.eksik <= 0n || u.eksik > kalan) continue;
+    sonuc.set(u.id, u.eksik);
+    kalan -= u.eksik;
+  }
+  return sonuc;
+}

@@ -113,7 +113,7 @@ const sayimEkle = (sayilan: ElleZinciri['sayilan'], opNo: number, s: { saglam: b
   const once = sayilan.get(opNo) ?? { saglam: 0n, hurda: 0n };
   sayilan.set(opNo, { saglam: once.saglam + s.saglam, hurda: once.hurda + s.hurda });
 };
-async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMap<number, AdimBilgisi>): Promise<ElleZinciri['sayilan']> {
+export async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMap<number, AdimBilgisi>): Promise<ElleZinciri['sayilan']> {
   const adetler = await aralikAdetleri(db, 'is_emri', [...bilgiler.keys()], '-infinity', 'infinity');
   const kararlar = [...(await adimKararSayaclari(db, birim)).values()].flat();
   const sayilan: ElleZinciri['sayilan'] = new Map();
@@ -260,10 +260,10 @@ async function havuzDurumu(db: Db, z: ElleZinciri, havuz: number | null, yalnizS
 // Bölünen işin geldiği hâldeki elle verileni: sayımlarında üstten aldığı ve (kendi hammadde ihtiyacından artan) kendisine verilen.
 const mirasElle = (z: ElleZinciri, havuz: number): bigint => sifirdan(z.elle - z.ihtiyac) + (z.gelen.get(havuz) ?? 0n) - (z.giden.get(havuz) ?? 0n);
 const kullanilan = (d: HavuzDurumu): bigint => sifirdan(d.sayilan - enCok(d.cekilen, 0n));
+const eldekiElle = (z: ElleZinciri): bigint => z.elle + payToplami(z.gelen) - (z.gelen.get(null) ?? 0n) - (payToplami(z.giden) - (z.giden.get(null) ?? 0n));
 // Geri alınmış elle verilen parçaya geçmiş görünse de verilmez: emirde duran toplam (bölünenlere geçen düşülmüş) sınırdır.
 const kullanilmayan = (z: ElleZinciri, d: HavuzDurumu): bigint => {
-  const eldeki = z.elle + payToplami(z.gelen) - (z.gelen.get(null) ?? 0n) - (payToplami(z.giden) - (z.giden.get(null) ?? 0n));
-  return sifirdan(enAzi(d.gecen, eldeki) - kullanilan(d));
+  return sifirdan(enAzi(d.gecen, eldekiElle(z)) - kullanilan(d));
 };
 
 // Üst emirlerin bu hâldeki kullanılmamış elle verileni, en yakından.
@@ -362,6 +362,14 @@ async function hamDurumu(db: Db, uretimEmriId: number, malzemeId: number, yalniz
   }
   const { cekilen } = havuzAkisi((await sorgular.emrinHavuzAkisi(db, birim, malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) })), null);
   return { elle: (await elleSarfi(db, uretimEmriId, malzemeId)).elle, ihtiyac: ihtiyacsiz ? 0n : (await hamIhtiyaci(db, uretimEmriId)).get(malzemeId) ?? 0n, firesiz: ihtiyacsiz ? 0n : (await firesizIhtiyac(db, uretimEmriId)).get(malzemeId) ?? 0n, sayilan, cekilen };
+}
+// 5038: işin (katılmış kollarıyla) bu hâlden saydığından, stoktan çektiği ve kendi elle verileni düşülünce kalan; artı ise eksik çekmiştir. Zincir
+// hesabı olmayan işlenmiş hâlde null.
+export async function elleyleEksik(db: Db, uretimEmriId: number, urunNo: number, malzemeId: number, havuz: number | null): Promise<bigint | null> {
+  if (havuz === null) { const h = await hamDurumu(db, uretimEmriId, malzemeId, true); return h.sayilan - h.cekilen - h.elle; }
+  const z = await zinciriKur(db, uretimEmriId, urunNo, { malzemeId, kilitle: false, yalnizOku: true });
+  const d = z === null ? null : await havuzDurumu(db, z, havuz);
+  return z === null || d === null ? null : d.sayilan - d.cekilen - enAzi(d.gecen, eldekiElle(z));
 }
 const hamKullanilmayan = (d: HamDurumu): bigint => sifirdan(d.elle - sifirdan(d.sayilan - enCok(d.cekilen, 0n)));
 

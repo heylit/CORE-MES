@@ -1548,6 +1548,19 @@ export function adetMiktari(adetBinde: bigint, birimMiktar: string, bolen = 1, o
   const o = onceki > 0n ? onceki : 0n;
   return tavan(o + adetBinde) - tavan(o);
 }
+// 5038: bir adedinin miktarı 0,001'e sığmayan girdi. Yalnız bunda birikimli yuvarlama iş başına küsurat bırakır.
+export const birimiKesirli = (g: { miktar: string; bolen?: number }): boolean => onBindeOku(g.miktar) % (10n * BigInt(Math.max(1, g.bolen ?? 1))) !== 0n;
+// 5038: bölünmüş işler kendi toplamını ayrı ayrı yukarı yuvarlar; ailenin toplamından ne kadar fazla ettiği. Birim miktarı işten işe değişebilir:
+// önce miktarlar toplanır, sonra yuvarlanır.
+export function aileYuvarlamaFazlasi(uyeler: readonly { adet: bigint; miktar: string; bolen?: number }[]): bigint {
+  const payda = uyeler.reduce((t, u) => t * BigInt(Math.max(1, u.bolen ?? 1)), 10000n);
+  const pay = uyeler.reduce((t, u) => t + (u.adet * onBindeOku(u.miktar) * payda) / (10000n * BigInt(Math.max(1, u.bolen ?? 1))), 0n);
+  return uyeler.reduce((t, u) => t + adetMiktari(u.adet, u.miktar, u.bolen), 0n) - (pay + payda - 1n) / payda;
+}
+// 5038: artışta bu sayımın istemeyeceği küsurat. Ailenin fazlasından, işlerin zaten eksik çektiği düşülür; istenenin altına inmez.
+export function ailedenKisilan(g: { istenen: bigint; fazla: bigint; kisiklar: readonly bigint[] }): bigint {
+  return enAzi(g.istenen, sifirdan(g.fazla - g.kisiklar.reduce((t, x) => t + sifirdan(x), 0n)));
+}
 // 1554 a: öncülden gelen parçanın birikimli miktarı. Oranlı adet de toplam üzerinden aşağı yuvarlanır (oranliAdet), sonra miktar.
 export function birikimliMiktar(adetBinde: bigint, onceki: bigint, birimMiktar: string, bolen?: number, oran?: GelenOrani): bigint {
   const o = oranliAdet(onceki > 0n ? onceki : 0n, oran);
@@ -1624,10 +1637,12 @@ export function adimKalanIhtiyaci(
 export interface ReceteGirdisi { malzemeNo: number; miktar: string; bolen?: number }
 // miras (5019): parça üst emirden gelir (MirasParca). birim: öncülün bir adedinin miktarı; oncekiIstenen: bu adımın önceki sayımlarının istediği.
 export type PlanMirasi = MirasParca & { miktar: string; bolen?: number; oncekiIstenen: bigint };
+export interface PlanBirimi { malzemeId: number; statuId: number | null; miktar: string; bolen?: number }
 export interface UretimAdimPlani {
+  // hosgoru (5038): bölünmüş işin önceki adımdan yuvarlama yüzünden eksik gelen küsuratı; bu kadarı bulunamazsa sayım durmaz.
   // tasinan: önceki adımlardan gelen parça; statüsüz olsa da istasyonda ya da üretim çıkışında bulunabilir.
-  sarflar: { malzemeId: number; statuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi }[];
-  cevirme: { malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi } | null;
+  sarflar: { malzemeId: number; statuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi; hosgoru?: bigint }[];
+  cevirme: { malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi; hosgoru?: bigint } | null;
   // malzemeId null: emrin ürünü. statuId: birleştirmede dalların parçasından doğan ürün adımın statüsüne girer (1348 a); öteki hâllerde yok.
   giris: { malzemeId: number | null; miktar: bigint; statuId?: number | null } | null;
   // 2522 a: bu adımda daha önce sayılanın taşınan miktarı, malzeme başına (binde; adimPlaniKur ekler, dallı adımda her dalın parçası ayrı).
@@ -1636,6 +1651,8 @@ export interface UretimAdimPlani {
   // Planın sayımı (adimPlaniKur ekler): elle verilenin havuz hesabı adımın sayılanını buradan okur (elle-sayimi.ts). onceki: artışta bu sayımdan
   // önceki, azalışta sonraki sağlam. dalli: taşınanın mahsubu da o hesaptandır.
   sayim?: { uretimEmriId: number; opNo: number; onceki: bigint; adet: bigint; dalli: boolean };
+  // Kalemlerin bir adedinin miktarı (adimPlaniKur ekler); adedi öncülünkinden ayrı olan parça yazılmaz.
+  birimler?: readonly PlanBirimi[];
 }
 export function uretimAdimPlani(g: {
   adet: bigint; ilkAdim: boolean; sonAdim: boolean; statuId: number | null; oncekiStatuId: number | null; oncekiCiktili: boolean;

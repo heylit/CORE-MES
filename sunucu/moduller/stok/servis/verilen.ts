@@ -1,8 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinBirlesmisKollari, emirlerinMalzemeIhtiyaci } from '../../uretim-emirleri/disari.ts';
-import { EMIR_BITTI_NEDENI, binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
+import { aileYuvarlamaFazlasi, EMIR_BITTI_NEDENI, binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { agactaVerilen, kapananIhtiyac, type AgacUyesi } from '../verilen-kurallar.ts';
+import { agactaVerilen, kapananIhtiyac, yuvarlamadanKapanan, type AgacUyesi } from '../verilen-kurallar.ts';
 
 type Miktarlar = Omit<AgacUyesi, 'id' | 'ustId' | 'ihtiyac'> & { bitende: bigint; elle: bigint };
 const BOS: Miktarlar = { cekilen: 0n, elde: 0n, birakilan: 0n, bitende: 0n, elle: 0n };
@@ -67,11 +67,17 @@ export async function ihtiyacaVerilen(db: Db, emirIdler: readonly number[]): Pro
   }
   const ihtiyac = (id: number, malzemeId: number, yalnizBiten: boolean): bigint => ihtiyacToplami((ihtiyaclar.get(id) ?? [])
     .filter((s) => !yalnizBiten || bitenOplar.has(`${String(id)}:${String(s.opNo)}`)).map((s) => ({ malzemeId: s.malzemeNo, brut: s.brut }))).get(malzemeId) ?? 0n;
+  // 5038: bölünmüş işler kendi ihtiyacını ayrı yuvarlar; ağacın toplamından fazla ettikleri küsurat çekilmez, eksik de sayılmaz.
+  const agacFazlasi = (kokId: number, malzemeId: number): bigint => aileYuvarlamaFazlasi(idler.filter((id) => !hedef.has(id) && kok(id) === kokId)
+    .flatMap((id) => (ihtiyaclar.get(id) ?? []).filter((s) => s.malzemeNo === malzemeId).map((s) => ({ adet: 1000n, miktar: s.brut }))));
   const istenen = new Set(emirIdler);
   return agaclar.flatMap(({ malzemeId, uyeler }) => {
     const verilen = agactaVerilen(uyeler.map((u) => ({ ...u, ihtiyac: ihtiyac(u.id, malzemeId, false) })));
+    const biten = new Map(uyeler.map((u) => [u.id, kapananIhtiyac(ihtiyac(u.id, malzemeId, true), u.bitende, u.elle)]));
+    const kusurat = uyeler.length === 1 ? new Map<number, bigint>() : yuvarlamadanKapanan(
+      uyeler.map((u) => ({ id: u.id, verilen: verilen.get(u.id)!, eksik: ihtiyac(u.id, malzemeId, false) - verilen.get(u.id)! - biten.get(u.id)! })), agacFazlasi(kok(uyeler[0]!.id), malzemeId));
     return uyeler.filter((u) => istenen.has(u.id)).flatMap((u) => {
-      const kapanan = kapananIhtiyac(ihtiyac(u.id, malzemeId, true), u.bitende, u.elle);
+      const kapanan = biten.get(u.id)! + (kusurat.get(u.id) ?? 0n);
       const miktar = verilen.get(u.id)! + kapanan;
       return miktar === 0n ? [] : [{ emirId: u.id, malzemeId, miktar: bindenMetin(miktar), kapanan: bindenMetin(kapanan) }];
     });

@@ -232,13 +232,13 @@ describe('stok: hatalı parça dallı emirde ve kalite istasyonunda (gerçek Pos
       ]);
     });
 
-    test('kolda kabul edilen parçanın hammaddesi sıfırdan yuvarlanır: ana adımın sayısı kolun küsuratını yutmaz', async () => {
-      const x = await hazirla({ adim: 1, miktar: '0.0005' });
+    test('kolda kabul edilen parçanın hammaddesi ana işle birlikte yuvarlanır: altı parça bölünmemiş işteki kadar çeker (5038)', async () => {
+      const x = await hazirla({ adim: 1, miktar: '0.0015' });
       await baslat(x.e);
       assert.equal((await terminal(x.e, { tur: 'saglam', adet: 5 })).durum, 200);
       const h = await hatali(x.e, 1);
       await karar(h.kayit, 'kabul');
-      assert.deepEqual((await sonuc(x, [x.e, h.kol])).sarf, ['0.003', '0.001'], '5 adet 0,0025, 1 adet 0,0005; binde bire yukarı');
+      assert.deepEqual((await sonuc(x, [x.e, h.kol])).sarf, ['0.008', '0.001'], '5 adet 0,0075, 6 adet 0,009; ayrı yuvarlansaydı kol 0,002 çekerdi');
     });
 
     test('birleşecek kolun son adımında bütün parça kabul edilirse ürün kolda girmez; üstte birleşip son adımda bir kez girer', async () => {
