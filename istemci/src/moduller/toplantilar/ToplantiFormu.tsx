@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { IlgiliKayitTuru, KonuTuru, RfqMaddeleriCevabi, Toplanti, ToplantiAcGovdesi, ToplantiDegistirGovdesi, ToplantiSablonu, ToplantiTuru } from '#paylasilan/sozlesme/toplantilar.ts';
+import type { CakismaCevabi, IlgiliKayitTuru, KonuTuru, RfqMaddeleriCevabi, Toplanti, ToplantiAcGovdesi, ToplantiDegistirGovdesi, ToplantiSablonu, ToplantiTuru } from '#paylasilan/sozlesme/toplantilar.ts';
 import {
   GUNDEM_EN_COK, ILGILI_EN_COK, ILGILI_KAYIT_TUR_ADLARI, ILGILI_KAYIT_TURLERI, KATILIMCI_EN_COK, KONU_TUR_ADLARI, KONU_TURLERI, SABLON_TANIMLARI, TOPLANTI_SABLONLARI, TOPLANTI_TUR_ADLARI, TOPLANTI_TURLERI,
 } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
@@ -10,8 +10,9 @@ import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { GecmisTarihUyarisi } from './GecmisTarihUyarisi.tsx';
 import { IlgiliKayitSecici } from './IlgiliKayitSecici.tsx';
-import { anOlustur, bitisiKaydir, saatEkle, saati, tarihi } from './gosterim.ts';
+import { anOlustur, bitisiKaydir, saatAraligi, saatEkle, saati, tarihi } from './gosterim.ts';
 
 interface Katilimci { kisiId: number; ad: string; zorunlu: boolean }
 // 4057 a: RFQ maddesine bağlı gündem maddesi; bağ yalnız RFQ konusunda kalır (konu değişince düşer).
@@ -102,6 +103,33 @@ const alanEsle = (alan: string): string | null => {
   if (alan.startsWith('gundem')) return 'gundem';
   return null;
 };
+
+// TOP-30: aynı saatte dolu kişi ve yer uyarısı; kaydetmeyi durdurmaz. Saat geçersizken sorulmaz. Form uzun olduğundan Kaydet'in üstünde
+// durur: saati üstte, kişiyi altta değiştiren de görür. Alanları örtmesin diye ilk iki satır yazılır.
+const CAKISMA_GOSTERILEN = 2;
+function cakismaAdresi(d: Degerler, toplantiId: number | null): string | null {
+  if (d.tarih === '' || d.baslangic === '' || d.bitis <= d.baslangic) return null;
+  return new URLSearchParams([
+    ['baslangic', anOlustur(d.tarih, d.baslangic)], ['bitis', anOlustur(d.tarih, d.bitis)], ['yer', d.yer.trim()],
+    ...d.katilimcilar.map((k) => ['kisi', String(k.kisiId)]), ...(toplantiId === null ? [] : [['toplanti', String(toplantiId)]]),
+  ]).toString();
+}
+function CakismaUyarisi({ adres: guncel }: { adres: string | null }) {
+  const adres = useDeferredValue(guncel);
+  const sorgu = useQuery({
+    queryKey: anahtarlar.cakismalar(adres ?? ''), queryFn: () => api.get<CakismaCevabi>(`/toplantilar/cakismalar?${adres ?? ''}`), enabled: adres !== null,
+  });
+  const liste = adres === null ? [] : sorgu.data?.cakismalar ?? [];
+  if (liste.length === 0) return null;
+  const ilk = liste.slice(0, CAKISMA_GOSTERILEN).map((c) => `${c.tur === 'yer' ? 'Yer: ' : ''}${c.ad}, ${saatAraligi(c.baslangic, c.bitis)}`);
+  if (liste.length > CAKISMA_GOSTERILEN) ilk.push(`${String(liste.length - CAKISMA_GOSTERILEN)} çakışma daha`);
+  return (
+    <div className="tc-top-uyari tc-top-cakisma" role="status">
+      <p>Aynı saatte başka toplantı var; yine de kaydedebilirsiniz.</p>
+      <ul>{ilk.map((metin, sira) => <li key={`${String(sira)}-${metin}`}>{metin}</li>)}</ul>
+    </div>
+  );
+}
 
 // Yeni toplantı ve değiştirme aynı formdur (Seçenek 2, onay a). E-posta seçeneği yalnız davet e-postası giderken görünür.
 export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqMaddeleri = [] }: {
@@ -204,6 +232,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
         <Girdi etiket="Başlangıç" type="time" required value={d.baslangic} hata={form.hata('baslangic')} onChange={(e) => form.degistir({ baslangic: e.target.value, bitis: bitisiKaydir(d.baslangic, d.bitis, e.target.value) })} />
         <Girdi etiket="Bitiş" type="time" required value={d.bitis} hata={form.hata('bitis')} onChange={(e) => form.degistir({ bitis: e.target.value })} />
       </div>
+      <GecmisTarihUyarisi tarih={d.tarih} />
       <Secim etiket="Tür" value={d.tur} secenekler={TUR_SECENEKLERI} hata={form.hata('tur')} onChange={(e) => form.degistir({ tur: e.target.value as ToplantiTuru })} />
       <Girdi etiket="Yer" maxLength={120} {...form.alan('yer')} />
       {d.anaGizli ? (
@@ -247,7 +276,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
       )}
 
       <fieldset className="tc-form-tam tc-top-kume">
-        <legend>Katılımcılar ({d.katilimcilar.length})</legend>
+        <legend>Katılımcılar (düzenleyen dışında {d.katilimcilar.length})</legend>
         {d.katilimcilar.length > 0 && (
           <ul className="tc-top-satirlar">
             {d.katilimcilar.map((k) => (
@@ -307,6 +336,7 @@ export function ToplantiFormu({ toplanti, eposta, kapat, kaydedildi, rfqId, rfqM
         </div>
       )}
       <p className="tc-form-tam tc-top-ipucu">Toplantı tek günlüktür. Katılımcılara uygulama içi bildirim gider; düzenleyen kendisi almaz.</p>
+      <CakismaUyarisi adres={cakismaAdresi(d, toplanti?.id ?? null)} />
     </FormPenceresi>
   );
 }

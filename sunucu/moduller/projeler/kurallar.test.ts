@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { projeKoduSemasi, statuYazGovdesi } from '#paylasilan/sozlesme/projeler.ts';
-import { projeOneki, teklifSonucu,
+import { kendiKontroluMu, projeOneki, teklifSonucu, toplantidanAcilirMi,
   BITTI_GERCEK_BITIS, FIRMA_PASIF, FIRMA_SIPARISTEN, FIRMA_YOK, GERCEK_BASLANGIC_GEREKLI, GERCEK_SIRASI, PROJE_KAPALI, SERBEST_STATU_KAPALI,
   BASLANGIC_TERMINDEN_SONRA, KAPALI_BAGLANMAZ, SIPARISSIZ_BAGLANMAZ, TERMINSIZ_BAGLANMAZ, enGecTermin, SIPARIS_ONAYSIZ, STATU_ETKIN_DEGIL, acilisBitisi, bitisBaglaReddi, STATU_YOK, TABAN_AYNI, aramaKalibi, butce, firmaReddi, gorevDurumuDuzelt, oncekiDonguVarMi,
   ADIM_EN_COK, ROLDE_DEGIL, gorevAtamasiCoz, kabulSonu, rolKisiReddi, hedefYerleri, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi, tabanReddi, YENIDEN_ACMA_GEREKCESI, yenidenAcmaMi, yenidenAcmaReddi,
@@ -330,4 +330,15 @@ test('4763: en geç termin terminsiz siparişi atlar; hepsi terminsizse yoktur',
   assert.equal(enGecTermin(['2026-11-15', null]), '2026-11-15');
   assert.equal(enGecTermin([null, null]), null);
   assert.equal(enGecTermin([]), null);
+});
+
+test('TOP-29 (4974): kontrol edeni olan ya da projeye bağlı görev toplantıdan açılmaz', () => {
+  const g = { projeId: null, kontrolKisiId: null, kontrolRolId: null };
+  assert.deepEqual([g, { ...g, projeId: 1 }, { ...g, kontrolKisiId: 2 }, { ...g, kontrolRolId: 3 }].map(toplantidanAcilirMi), [true, false, false, false]);
+});
+
+test('PRJ-58 (4974): yapan ile kontrol eden aynıysa yalnız başka bir yedek (kişi ya da rol) görevi kapatabilir', () => {
+  const g = { sorumluKisiId: 1, kontrolKisiId: 1, yedekKontrolKisiId: null, yedekKontrolRolId: null };
+  assert.deepEqual([g, { ...g, yedekKontrolKisiId: 1 }, { ...g, yedekKontrolKisiId: 2 }, { ...g, yedekKontrolRolId: 3 }, { ...g, kontrolKisiId: 2 }, { ...g, sorumluKisiId: null, kontrolKisiId: null }].map(kendiKontroluMu),
+    [true, true, false, false, false, false]);
 });
