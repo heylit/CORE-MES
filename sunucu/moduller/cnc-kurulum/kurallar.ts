@@ -1,5 +1,6 @@
 import { MODEL_DOSYA_TURLERI, PARA_ALANLARI } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type { CncModel, ModelBelgesi, ModelHedefi, Tezgah, TezgahAyari } from '#paylasilan/sozlesme/cnc-kurulum.ts';
+import { GOMULU_TEZGAHLAR, tezgahKimligi, tezgahUyumu } from '#paylasilan/sozlesme/cnc-tezgah-kurali.ts';
 
 // CNC kurulum kayıt deposunun saf kuralları.
 
@@ -223,6 +224,28 @@ export function emirDurumu(
   const meta = nesneMi(d['meta']) ? d['meta'] : {};
   const hazirlik = nesneMi(d['prep']) ? { ...d['prep'], done: {}, fin: null } : undefined;
   return { durum: { ...d, meta: { ...meta, part: parcaNo }, ...(hazirlik === undefined ? {} : { prep: hazirlik }) }, secim: secim ?? null };
+}
+
+// Tezgâhı seçilmemiş kurulum iş emrinin istasyonundaki ilk kullanılabilir (aktif, ayarı tam) makineyle açılır. Yoksa seçilmez: başka
+// istasyonun ya da istasyonu tanımsız makineyi kişi bilerek seçer.
+export function tezgahliDurum(durum: Nesne, tezgahlar: readonly Tezgah[], istasyonId: number): Nesne {
+  if (typeof durum['machine'] === 'string' && durum['machine'] !== '') return durum;
+  const t = tezgahlar.find((x) => x.aktif && x.istasyonId === istasyonId && ayarTamMi(x));
+  return t === undefined ? durum : { ...durum, machine: tezgahKimligi(t) };
+}
+// Ekranın tezgâhı listeye alma şartıyla aynı (istemci tezgah-satiri.ts `tam`): gömülü tezgâhın eksik alanını gömülü değer tamamlar.
+const ayarTamMi = ({ kod, ayar: a }: Tezgah): boolean => GOMULU_TEZGAHLAR.some((g) => g.no === kod) || (a !== null && a.tur !== null && a.kontrol !== null && a.konik !== null && a.cepSayisi !== null && a.devir !== null);
+
+// "Kurulum tamam" takım yükünü yazmadan önce: kayıttaki tezgâh bilinen bir makine, magazini kayıtlı ve iş emrinin istasyonunda olmalı.
+export function kurulumTezgahEngeli(durum: unknown, makineler: readonly TezgahMakinesi[], istasyon: { id: number; ad: string }): string | null {
+  const d = nesneMi(durum) ? durum : {};
+  const kimlik = d['machine'];
+  if (typeof kimlik !== 'string' || kimlik === '') return 'Tezgâh seçilmedi; tezgâhı seçip yeniden deneyin.';
+  const m = makineler.find((x) => tezgahKimligi({ makineId: x.id, kod: x.kod }) === kimlik);
+  if (m === undefined) return 'Seçili tezgâh İstasyonlar\'daki makinelerde yok; tezgâhı yeniden seçin.';
+  const { engel } = tezgahUyumu({ ad: `${m.kod} · ${m.ad}`, istasyonId: m.istasyonId }, istasyon);
+  if (engel !== null) return engel;
+  return nesneMi(d['tools']) && Array.isArray(d['tools'][kimlik]) ? null : 'Tezgâhın magazini kaydedilmedi; ekranı yenileyip yeniden deneyin.';
 }
 
 // "Kurulum tamam" izi: emrin seçimleri, anahtar sırasından bağımsız. İz değişince tamam kaydı eskir.
