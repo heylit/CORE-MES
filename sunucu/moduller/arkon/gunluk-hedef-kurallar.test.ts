@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
-import { gunlukHedefler, kaynakAnahtari, kayitlariUret, kayittanSatirlar, NEDEN, type Adim, type GunlukHedefGirdisi } from './gunluk-hedef-kurallar.ts';
+import { gunlukHedefler, kaynakAnahtari, kayitlariUret, kayittanSatirlar, NEDEN, parcaKalanlari, type Adim, type GunlukHedefGirdisi } from './gunluk-hedef-kurallar.ts';
 
 const TARIH = '2026-12-21';
 const GUN = tesisGunBasi(TARIH);
@@ -53,6 +53,24 @@ describe('günlük hedef satırları (4640)', () => {
       oncekiIyi: new Map([[11, 450]]),
     })), 1);
     assert.equal(m.planlanan, 50);
+  });
+
+  test('4987: önceki günlerin iyi adedi bölünmüş işin parçalarından düşülür; toplamı aşmaz', () => {
+    const p = (tur: 'makine' | 'kisi', id: number, adet: number | null, gun: number, isEmriId = 11) => ({ isEmriId, kaynak: { tur, id }, baslangic: GUN + gun * 86_400_000, bitis: GUN + (gun + 1) * 86_400_000, adet });
+    const kalan = (yerler: ReturnType<typeof p>[], onceki: number, makineler: [number, number][] = []) =>
+      parcaKalanlari(yerler, new Map([[11, onceki]]), new Map([[11, new Map(makineler)]])).map((y) => y.adet);
+    // Makinesinin parçasından; aynı makinede önce başlayandan (dün biten parça bugünkünü azaltmaz).
+    assert.deepEqual(kalan([p('makine', 1, 40, -1), p('makine', 2, 40, 0)], 32, [[2, 32]]), [40, 8]);
+    assert.deepEqual(kalan([p('makine', 1, 30, 0), p('makine', 1, 20, -1)], 25, [[1, 25]]), [0, 25]);
+    // Parçasını aşan, parçası olmayan makinede yapılan ve makinesi bilinmeyen adet ötekilerden; kişi parçası önce.
+    assert.deepEqual(kalan([p('makine', 1, 10, -1), p('makine', 2, 40, 0)], 15, [[1, 15]]), [0, 35]);
+    assert.deepEqual(kalan([p('makine', 1, 10, -1), p('makine', 2, 40, 0)], 12, [[9, 12]]), [0, 38]);
+    assert.deepEqual(kalan([p('makine', 1, 10, -1), p('kisi', 7, 40, 0)], 12), [10, 28]);
+    // Hepsi yapıldıysa sıfır; düzeltmeyle eksiye düşen sayım parçayı büyütmez.
+    assert.deepEqual(kalan([p('makine', 1, 10, -1), p('makine', 2, 10, 0)], 99, [[1, 99]]), [0, 0]);
+    assert.deepEqual(kalan([p('makine', 1, 10, 0)], -3, [[1, -3]]), [10]);
+    // Bölünmemiş işe ve başka işin parçasına dokunmaz.
+    assert.deepEqual(kalan([p('makine', 1, null, 0), p('makine', 1, 10, 0, 12)], 5, [[1, 5]]), [null, 10]);
   });
 
   test('bölünmüş işte parçanın adedi sınırdır', () => {

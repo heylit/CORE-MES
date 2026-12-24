@@ -6,7 +6,7 @@ import { kisiSecenekleri } from '../kisiler/disari.ts';
 import { canliYerlerAraligi } from '../plan/disari.ts';
 import { aralikAdetleri, hedefAdimlari, isEmriMakineAdetleri, makineIsAraliklari, type HedefAdimiSatiri } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri, takvimAnahtari } from '../vardiya/disari.ts';
-import { gunlukHedefler, kaynakAnahtari, kayitlariUret, kayittanSatirlar, type Adim, type GunlukHedefGirdisi, type GunlukHedefKaydi, type KaynakBilgisi } from './gunluk-hedef-kurallar.ts';
+import { gunlukHedefler, kaynakAnahtari, kayitlariUret, kayittanSatirlar, parcaKalanlari, type Adim, type GunlukHedefGirdisi, type GunlukHedefKaydi, type KaynakBilgisi } from './gunluk-hedef-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import { tarihEkle } from './kurallar.ts';
 
@@ -57,7 +57,9 @@ async function hesapla(db: Db, tarih: string, simdi: number, kayitlar: readonly 
   // Okumalar sırayla: tek bağlantıda (işlem içinde) eşzamanlı sorgu pg'de kullanımdan kalkıyor.
   const listeler = await kaynakListeleri(db);
   const { makineler } = listeler;
-  const yerler = await canliYerlerAraligi(db, new Date(gunBasi), new Date(gunSonu));
+  const isYerleri = (await canliYerlerAraligi(db, new Date(gunBasi), new Date(gunSonu), true))
+    .map((y) => ({ isEmriId: y.isEmriId, kaynak: y.kaynak, baslangic: ms(y.baslangic), bitis: ms(y.bitis), adet: y.adet }));
+  const yerler = isYerleri.filter((y) => y.baslangic < gunSonu && y.bitis > gunBasi);
   const atamalar = await kisiMakineleri(db, tarih, listeler);
   const kisiler = await kisiBilgileri(db, tarih, listeler);
   // Gün başı hedefi olan kişinin işi plandan kalksa da satırı kalır (makine satırları hep vardır).
@@ -72,7 +74,7 @@ async function hesapla(db: Db, tarih: string, simdi: number, kayitlar: readonly 
   const adimSatirlari = await hedefAdimlari(db, isIdleri);
   const onceki = await aralikAdetleri(db, 'is_emri', isIdleri, '-infinity', new Date(gunBasi).toISOString());
   const gun = await aralikAdetleri(db, 'is_emri', isIdleri, ...gunAraligi);
-  const [makineGun] = await isEmriMakineAdetleri(db, isIdleri, gunAraligi);
+  const [makineOnceki, makineGun] = await isEmriMakineAdetleri(db, isIdleri, ['-infinity', ...gunAraligi]);
   const adimlar = new Map<number, Adim>([...adimSatirlari].map(([id, a]) => [id, adimaCevir(a)]));
 
   const kaynaklar = [...[...makineler.keys()].map((id) => ({ tur: 'makine' as const, id })), ...[...atamalar.keys(), ...yerler.filter((y) => y.kaynak.tur === 'kisi').map((y) => y.kaynak.id)]
@@ -82,10 +84,11 @@ async function hesapla(db: Db, tarih: string, simdi: number, kayitlar: readonly 
     const t = takvim.get(takvimAnahtari(k)) ?? null;
     return [kaynakAnahtari(k), t === null || t.vardiyaTanimli === false ? null : t.araliklar.map((a) => ({ baslangic: ms(a.baslangic), bitis: ms(a.bitis) }))];
   }));
+  const oncekiIyi = new Map([...onceki].map(([id, a]) => [id, a.saglam]));
   const g: GunlukHedefGirdisi = {
     tarih, gunBasi, gunSonu, an: simdi, makineler, kisiler, takvimler,
-    planYerleri: yerler.map((y) => ({ isEmriId: y.isEmriId, kaynak: y.kaynak, baslangic: ms(y.baslangic), bitis: ms(y.bitis), adet: y.adet })),
-    adimlar, oncekiIyi: new Map([...onceki].map(([id, a]) => [id, a.saglam])), gunIyi: new Map([...gun].map(([id, a]) => [id, a.saglam])),
+    planYerleri: parcaKalanlari(isYerleri, oncekiIyi, makineOnceki ?? new Map()).filter((y) => y.baslangic < gunSonu && y.bitis > gunBasi),
+    adimlar, oncekiIyi, gunIyi: new Map([...gun].map(([id, a]) => [id, a.saglam])),
     makineIyi: makineGun ?? new Map(), kisiMakineleri: atamalar,
     gunBasiPlani: new Map(sabahtan.map((k) => [k.isEmriId, sabahtan.filter((x) => x.isEmriId === k.isEmriId).map((x) => ({ kaynak: { tur: x.kaynakTur, id: x.kaynakId }, hedef: x.hedef }))])),
   };

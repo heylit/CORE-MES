@@ -9,7 +9,7 @@ export type KaynakTuru = 'makine' | 'kisi';
 export interface Kaynak { tur: KaynakTuru; id: number }
 export const kaynakAnahtari = (k: Kaynak): string => `${k.tur}:${String(k.id)}`;
 
-// Plan yeri: bölünmüş işte her parça ayrı yerdir (adet parçanın adedi), bölünmemişte adet null (emrin kalanı).
+// Plan yeri: bölünmüş işte her parça ayrı yerdir (adet parçanın gün başında kalan adedi, parcaKalanlari), bölünmemişte adet null (emrin kalanı).
 export interface PlanYeri { isEmriId: number; kaynak: Kaynak; baslangic: number; bitis: number; adet: number | null }
 export interface Adim {
   emirNo: string; parcaNo: string | null; parcaAd: string | null; opNo: number; opAd: string;
@@ -45,6 +45,29 @@ export const NEDEN = {
   kayitYok: 'Kayıt yok',
   gunBasindaYok: 'Gün başı planında yoktu',
 } as const;
+
+// 4987: bölünmüş işin gün başına kadar yapılan iyi adedi parçalarından düşülür. Sayım hangi makinedeyse o makinenin parçasından, önce başlayandan;
+// makineye bağlanamayan, parçası olmayan makinede yapılan ya da parçasını aşan adet önce kişi parçasından, sonra başlangıç sırasıyla ötekilerden.
+// `yerler` işin gün dışında kalan parçalarını da taşır: dün biten parçanın üretimi bugünkünden düşülmesin.
+export function parcaKalanlari(yerler: readonly PlanYeri[], oncekiIyi: ReadonlyMap<number, number>, makineOnceki: ReadonlyMap<number, ReadonlyMap<number, number>>): PlanYeri[] {
+  const sirali = yerler.map((y) => ({ ...y })).sort((a, b) => a.baslangic - b.baslangic);
+  const dus = (parcalar: readonly PlanYeri[], adet: number): number => {
+    let kalan = Math.max(0, adet);
+    for (const p of parcalar) { const n = Math.min(kalan, p.adet ?? 0); p.adet = (p.adet ?? 0) - n; kalan -= n; }
+    return kalan;
+  };
+  for (const id of new Set(sirali.filter((y) => y.adet !== null).map((y) => y.isEmriId))) {
+    const parcalar = sirali.filter((y) => y.isEmriId === id);
+    const toplam = Math.max(0, oncekiIyi.get(id) ?? 0);
+    let dusulen = 0;
+    for (const [m, n] of makineOnceki.get(id) ?? []) {
+      const pay = Math.min(Math.max(0, n), toplam - dusulen);
+      dusulen += pay - dus(parcalar.filter((p) => p.kaynak.tur === 'makine' && p.kaynak.id === m), pay);
+    }
+    dus([...parcalar.filter((p) => p.kaynak.tur === 'kisi'), ...parcalar.filter((p) => p.kaynak.tur === 'makine')], toplam - dusulen);
+  }
+  return sirali;
+}
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 const saat = (ms: number): string => tesisSaati(ms).slice(11);
