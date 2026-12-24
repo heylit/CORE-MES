@@ -18,7 +18,7 @@ import { LogodakiSatirBilgisi } from './LogodakiSatir.tsx';
 import { SiparisCrmUyarisi, SiparisLogoRozeti } from './MusteriCrm.tsx';
 import { SiparisCarpani } from './SiparisCarpani.tsx';
 import { SiparisProjeleri } from './SiparisProjeleri.tsx';
-import { AkisTablosu, AsamaRozeti, KalemFazlasi, SiparisFazlasi, adimlar, useSiparisAkisi, type FazlaKalem } from './SiparisAkisi.tsx';
+import { AkisTablosu, AsamaRozeti, KalemFazlasi, SiparisFazlasi, adimlar, sevkiIzlenir, useSiparisAkisi, type FazlaKalem } from './SiparisAkisi.tsx';
 import { SiparisSurumleri, useSiparisSurumleri } from './SiparisSurumleri.tsx';
 import { SiparisFormuPenceresi } from './SiparisFormuPenceresi.tsx';
 import { SiparisTerminOnerileri } from './SiparisTerminOnerileri.tsx';
@@ -240,7 +240,7 @@ export function SiparisAyrinti() {
   // Sevki ölçülen kalem (kapanış eksikleriyle aynı kural): üretilen kart ya da stoktan / satın alınarak karşılanan kalem.
   const sevki = (m: SiparisSatiri) => {
     const k = s.durum === 'taslak' ? undefined : akisKalemi.get(m.id);
-    return k === undefined || (!k.uretilir && k.karsilama === 'uret') ? null : k;
+    return k === undefined || !sevkiIzlenir(k) ? null : k;
   };
   const birimli = (n: number, m: SiparisSatiri) => `${miktarMetni(String(n))}${m.birim ? ` ${m.birim}` : ''}`;
   const logoSatiri = new Map((logodaki.data?.satirlar ?? []).flatMap((x) => (x.satirId === null ? [] : [[x.satirId, x] as const])));

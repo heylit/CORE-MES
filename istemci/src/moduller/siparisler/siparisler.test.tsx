@@ -788,7 +788,31 @@ describe('Siparişin akışı ve kapatma kapısı (3429-1 a)', () => {
     await sekmeAc('Üretim');
     const tablo = await screen.findByRole('table', { name: 'Kalemlerin akışı' });
     expect(within(tablo).getByText('Stoktan')).toBeTruthy();
-    expect(screen.getByText(/stoktan ya da satın alınarak karşılanan kalemin sevki henüz siparişe bağlı değildir/)).toBeTruthy();
+    expect(within(tablo).getByText('0 / 100')).toBeTruthy();
+    expect(screen.queryByText(/kalemin sevki izlenmez/)).toBeNull();
+  });
+
+  it('4930: yalnız stoktan ya da satın alınarak karşılanan siparişte Sevk adımı ve teslim edilen gerçek sayıyı gösterir; izlenmeyen kalemde sayı uydurulmaz', async () => {
+    const stoktan = { ...AKIS_KALEMI, uretilir: false, karsilama: 'stok' as const, emirler: [], planBitis: null, uretilen: null, miktar: 10, sevkEdilen: 10, yolda: 0 };
+    const sevkAdimi = async () => within(await screen.findByRole('list', { name: 'SS-2026-0005 aşamaları' })).getByText('Sevk').closest('li') as HTMLElement;
+    akisli({ ...AKIS, asama: 'sevk-tamam', kalemler: [stoktan, { ...stoktan, id: 51, sira: 2, karsilama: 'satin-al', sevkEdilen: 4, yolda: 2 }] });
+    ac('/siparisler/6');
+    await waitFor(async () => expect((await sevkAdimi()).textContent).toContain('1 / 2'));
+    await sekmeAc('Üretim');
+    const tablo = await screen.findByRole('table', { name: 'Kalemlerin akışı' });
+    expect(within(tablo).getByText('10 / 10')).toBeTruthy();
+    expect(within(tablo).getByText('4 / 10')).toBeTruthy();
+    expect(within(tablo).getByText('2 yolda')).toBeTruthy();
+    cleanup();
+    akisli({ ...AKIS, asama: 'sevk-tamam', kalemler: [stoktan] });
+    ac('/siparisler/6');
+    await waitFor(async () => expect((await sevkAdimi()).className).toContain('tc-asama-bitti'));
+    cleanup();
+    akisli({ ...AKIS, asama: 'onayli', kalemler: [{ ...stoktan, karsilama: 'uret', sevkEdilen: 0 }] });
+    ac('/siparisler/6');
+    await waitFor(async () => expect((await sevkAdimi()).textContent).toBe('Sevk—'));
+    await sekmeAc('Üretim');
+    expect(await screen.findByText(/kalemin sevki izlenmez/)).toBeTruthy();
   });
 
   it('başlamış ama bitmemiş sevk ve üretim şeritte kısmi görünür; tam/toplam sayısı kalır', async () => {
