@@ -146,6 +146,7 @@ export const ONAY_OLAYLARI: ReadonlySet<string> = new Set<BildirimTuru>([
   'siparisler.onay-bekliyor', 'siparisler.siparis-onaylandi', 'siparisler.siparis-iptal-edildi',
   'siparisler.iskonto-onay-bekliyor', 'siparisler.iskonto-onaylandi', 'siparisler.termin-onay-bekliyor', 'siparisler.termin-onaylandi',
   'ik.izin-onay-bekliyor', 'ik.izin-onaylandi', 'ik.izin-reddedildi', 'projeler.gorev-kontrol-bekliyor', 'projeler.gorev-onaylandi',
+  'stok.teslim-reddedildi',
   'plan.taslak-onay-bekliyor', 'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi',
   'rota.revizyon-onay-bekliyor', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi',
   'formlar.kayit-onay-bekliyor', 'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi',
@@ -153,3 +154,5 @@ export const ONAY_OLAYLARI: ReadonlySet<string> = new Set<BildirimTuru>([
   'stok.sayim-farki-onay-bekliyor', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
 ]);
 export const ONAYLAR_SUZGECI = ':onaylar';
+// 5046: bu listedeki olay kapalıyken de bekleyen iş ve kararın sonucu Bildirim Merkezi'ne düşer (sunucuda `olayYazimi`).
+export const KAPALIYKEN_GELENLERE = 'Kapalıyken yalnız Bildirim Merkezi\'ne düşer; e-posta ve telefon gitmez.';

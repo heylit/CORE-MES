@@ -68,7 +68,7 @@ export async function bildirimGonder(db: Db, olay: BildirimOlayi): Promise<numbe
   const anahtarli = anahtarliTurMu(olay.tur);
   const yazim = olayYazimi({
     anahtarli, acik: anahtarli && await so.turAcikMi(db, olay.tur), sinif: turSinifi(olay.tur), onayIstenir: (tanim as BildirimTuruTanimi).onayIstenir === true,
-    kapaliykenYazilmaz: (tanim as BildirimTuruTanimi).kapaliykenYazilmaz === true,
+    kapaliykenYazilmaz: (tanim as BildirimTuruTanimi).kapaliykenYazilmaz === true, onaySonucu: (tanim as BildirimTuruTanimi).onaySonucu === true,
   });
   if (yazim === 'yok') return 0;
   const { baslik, metin } = metniHazirla(olay.baslik, olay.metin);

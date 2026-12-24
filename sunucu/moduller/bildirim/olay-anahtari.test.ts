@@ -84,6 +84,20 @@ describe('3478 olay anahtarı (gerçek PostgreSQL)', () => {
     assert.equal(await gonder({ tur: 'arkon.ekip-cagrisi', kayitNo: null, baslik: 'Bakım çağrısı', yol: null, kaynakKimlik: 'c1', kisiler: [yoneticiId] }), 1);
   });
 
+  test('5046: kapalı olayda onay ve ret sonucu isteyenin Gelenler\'ine düşer, ekran ortasına ve e-posta kuyruğuna girmez; karar veren almaz', async () => {
+    const kuyruk = async () => (await o().sahip.tek<{ adet: number }>('SELECT count(*)::int AS adet FROM bildirim_eposta_kuyrugu'))?.adet;
+    const once = await kuyruk();
+    const olay = { tur: 'malzemeler.kart-reddedildi', kayitNo: 'ORN-1', baslik: 'Malzeme kartın reddedildi: ORN-1', metin: 'Neden: ölçü eksik', yol: '/malzemeler', kaynakKimlik: 'k1' } as const;
+    assert.equal(await gonder({ ...olay, kisiler: [operatorId], haric: yoneticiId }), 1);
+    assert.deepEqual(await satirlar(olay.tur), [{ kisi_id: operatorId, ortada: false }]);
+    assert.equal(await gonder({ ...olay, metin: 'Neden: birim yanlış', kisiler: [operatorId], haric: yoneticiId }), 1);
+    assert.deepEqual(await o().sahip.sorgu('SELECT metin, tekrar_sayisi FROM bildirim_kaydi WHERE tur = $1', [olay.tur]),
+      [{ metin: 'Neden: birim yanlış', tekrar_sayisi: 2 }], 'ilk haber okunmamışken ikinci ret son nedeni gösterir');
+    assert.equal(await gonder({ ...olay, tur: 'malzemeler.kart-onaylandi', kisiler: [operatorId], haric: operatorId }), 0);
+    assert.deepEqual(await satirlar('malzemeler.kart-onaylandi'), []);
+    assert.equal(await kuyruk(), once);
+  });
+
   test('anahtar açılınca olay gider; eski sürümle 409; ayar işlemi olmayan 403; toplu kapatma', async () => {
     assert.equal((await istek('operator', 'POST', '/bildirimler/olaylar/istasyonlar.makine-durdu/degistir', { acik: true, surum: null })).durum, 403);
     const ac = await istek('yonetici', 'POST', '/bildirimler/olaylar/istasyonlar.makine-durdu/degistir', { acik: true, surum: null });
