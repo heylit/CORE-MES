@@ -99,7 +99,11 @@ function ac(bolum: 'aletler' | 'turler' = 'aletler', adres = '') {
 }
 const adres = () => screen.getByTestId('adres').textContent;
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// jsdom kaydırmaz; çağrıldığı ölçülür.
+const kaydir = vi.fn();
+beforeEach(() => { kaydir.mockClear(); Element.prototype.scrollIntoView = kaydir; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+const ilerle = () => { const simdi = Date.now(); vi.spyOn(Date, 'now').mockReturnValue(simdi + 1000); };
 
 const satirlar = () => within(screen.getByRole('table', { name: 'Ölçü aletleri' })).getAllByRole('row').slice(1);
 const listeBekle = () => screen.findByRole('table', { name: 'Ölçü aletleri' });
@@ -355,14 +359,17 @@ describe('alet ayrıntısı', () => {
     const gonderilen = () => cagrilar.filter((c) => c.yol === '/olcu-aletleri/1/kalibrasyon-kaydet');
     fireEvent.change(within(form).getByLabelText(/Sonuç/), { target: { value: 'uygun' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
-    expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş.');
+    expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş; varsa yazın.');
     expect(gonderilen()).toHaveLength(0);
 
     fireEvent.change(within(form).getByLabelText(/Tarih/), { target: { value: '2025-01-10' } });
     expect(within(form).queryByRole('alert')).toBeNull();
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
-    expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş.10.01.2025 tarihli bir kayıt zaten var; ikinci kayıt eklenecek.');
+    expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş; varsa yazın.10.01.2025 tarihli bir kayıt zaten var; ikinci kayıt eklenecek.');
+    // Çift dokunuş uyarı okunmadan kaydetmez.
+    fireEvent.click(within(form).getByRole('button', { name: 'Yine de kaydet' }));
     expect(gonderilen()).toHaveLength(0);
+    ilerle();
     fireEvent.click(within(form).getByRole('button', { name: 'Yine de kaydet' }));
     await waitFor(() => expect(gonderilen().map((c) => c.govde)).toEqual([{ sonuc: 'uygun', tarih: '2025-01-10', sertifikaNo: '', aciklama: '' }]));
   });
@@ -379,8 +386,10 @@ describe('alet ayrıntısı', () => {
     expect(within(form).getByRole('alert').textContent).toBe('Kalibrasyon sonucunu seçin.');
     fireEvent.change(within(form).getByLabelText(/Sonuç/), { target: { value: 'uygun' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
-    expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş.');
+    expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş; varsa yazın.');
     expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
+    expect(kaydir).toHaveBeenCalled();
+    ilerle();
     fireEvent.click(within(form).getByRole('button', { name: 'Yine de kaydet' }));
     await waitFor(() => expect(cagrilar.find((c) => c.yontem === 'POST')?.govde).toMatchObject({ no: 'DNM-9', ilkKalibrasyon: { sonuc: 'uygun', sertifikaNo: '' } }));
   });
