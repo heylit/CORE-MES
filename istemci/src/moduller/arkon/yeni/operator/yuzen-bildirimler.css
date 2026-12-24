@@ -1,6 +1,6 @@
 /* 4696, 4870: yüzen bildirim kartı akışta yer tutmaz; tek yeri üst çubuktur. Genişte istasyon, makine ve kişi kutularının, telefonda makine
    kutusu, çağrı çipi ve zilin üstündedir; genişte Çağır, telefonda Okut ve hesap açık kalır. */
-:is(.tc-ay1-dar, .tc-ay1-kabukta) { position: relative; }
+.tc-ay1-kabukta { position: relative; }
 .tc-ay1-yuzen-yuva { position: absolute; z-index: var(--z-ust); inset-inline: 0; inset-block-start: 0; min-block-size: 100%; display: grid; align-items: center; pointer-events: none; }
 .tc-ay1-yuzen-yuva:has(.tc-ay1-yuzen) { align-items: start; }
 .tc-ay1-yuzen-yuva > .tc-ay1-yuzen { inline-size: min(100%, var(--cekmece-genis)); }
@@ -37,8 +37,12 @@ body:has(.tc-ay1-kabukta) > .tc-perde:not(:has(.tc-pencere-tam)), body:has(> .tc
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-inline-size: 0; overflow: hidden; overflow-wrap: anywhere;
   font-size: var(--yazi-s); font-weight: 700; line-height: 1.3;
 }
-/* Telefonda çubuk dardır: uzun ret dört satıra kadar okunur, kart iş kartının durum satırına iner. */
+/* Telefonda çubuk dardır: uzun ret dört satıra kadar okunur, kart iş kartının durum satırına iner. Büyük yazıda dördüncü satır iş adını örter. */
+.tc-ay1-dar > .tc-ay1-yuzen-yuva { container-type: inline-size; }
 .tc-ay1-dar .tc-ay1-yuzen-kart:not(:has(> .tc-ay1-yuzen-eylem)) > .tc-ay1-yuzen-metin > span { -webkit-line-clamp: 4; line-clamp: 4; }
+@container (max-inline-size: 13rem) {
+  .tc-ay1-dar .tc-ay1-yuzen-kart:not(:has(> .tc-ay1-yuzen-eylem)) > .tc-ay1-yuzen-metin > span { -webkit-line-clamp: 3; line-clamp: 3; }
+}
 .tc-ay1-yuzen-kart > .tc-ay1-yuzen-eylem { flex: none; min-block-size: var(--dokunma); padding-inline: var(--b-3); color: var(--hazard-ink); font-weight: 700; white-space: nowrap; }
 /* Telefonda düğme yazının altına iner: yanında durunca yazıya yarım satır kalıyor, ileti ilk sözcüklerinde kesiliyordu. */
 .tc-ay1-dar .tc-ay1-yuzen-kart:has(> .tc-ay1-yuzen-eylem) { flex-wrap: wrap; }

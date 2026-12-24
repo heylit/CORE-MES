@@ -95,7 +95,7 @@ function DigerNedenler({ adet, acikBasla = false, children }: { adet: number; ac
   const [acik, acikYaz] = useState(acikBasla);
   return (
     <>
-      <Dugme tur="ikincil" simge={acik ? 'up' : 'down'} aria-expanded={acik} onClick={() => acikYaz(!acik)}>{`Diğer nedenler (${String(adet)})`}</Dugme>
+      <Dugme tur="ikincil" simge={acik ? 'minus' : 'plus'} aria-expanded={acik} onClick={() => acikYaz(!acik)}>{`Diğer nedenler (${String(adet)})`}</Dugme>
       {acik ? children : null}
     </>
   );
@@ -259,11 +259,11 @@ export function DurusPenceresi({ istasyon, nedenler, sayim = null, oneriler, oto
         </>
       ) : null}
       {bolum === null ? turler(nedenler.filter((r) => !one.some((s) => s.code === r.code))) : (
-        <>
+        <div className="tc-ay1-neden-grubu">
           <span className="tc-ay1-ust-yazi">Bu istasyonda sık seçilen</span>
           <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-nedenler-durus" role="group" aria-label="Bu istasyonda sık seçilen">{bolum.sik.map((r) => karo(r))}</div>
           <DigerNedenler adet={bolum.diger.length}>{turler(bolum.diger)}</DigerNedenler>
-        </>
+        </div>
       )}
     </Pencere>
   );
