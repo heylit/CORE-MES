@@ -60,6 +60,23 @@ export function hedefKonum(d: Durum, b: Bakiye, emirId: number | null = b.sahipl
   return k === undefined || k.id === b.konumId ? null : k.id;
 }
 
+const kokEmir = (d: Durum, id: number): number => { const ust = d.emirler.find((e) => e.id === id)?.ustId ?? null; return ust === null ? id : kokEmir(d, ust); };
+
+// Satırın bu eksiyi kapatabilecek parçası: borçlu ailenin kendi parçası ve kimsenin olmayan. Başka emrin parçası eksiyi kapatmaz (4975).
+export function kapatabilen(d: Durum, eksi: Bakiye, satir: Bakiye): number {
+  const borclu = new Set(eksi.borclular.map((x) => kokEmir(d, x.emirId)));
+  return satir.miktar - satir.sahipler.filter((x) => !borclu.has(kokEmir(d, x.emirId))).reduce((t, x) => t + x.miktar, 0);
+}
+
+// Bitmiş emrin parçası yalnız ailesinin hedefteki eksisi kadar gönderilir; fazlasını sunucu bütünüyle geri çevirir. Eksisi görünmeyende kararı
+// sunucu verir.
+export function gonderilecek(d: Durum, b: Bakiye, r: { emirId: number; miktar: number }, hedefId: number): number {
+  if (d.emirler.find((e) => e.id === r.emirId)?.durum !== 'bitti') return r.miktar;
+  const borc = d.bakiyeler.filter((x) => x.konumId === hedefId && x.malzemeId === b.malzemeId && x.statuId === b.statuId && x.miktar < 0)
+    .flatMap((x) => x.borclular).filter((x) => kokEmir(d, x.emirId) === kokEmir(d, r.emirId)).reduce((t, x) => t + x.miktar, 0);
+  return borc > 0 ? Math.min(r.miktar, borc) : r.miktar;
+}
+
 export async function durul(a: { vt: DenetciVt; yap: Yap; kimlik: (ad: string) => string }): Promise<Durulma> {
   const kalan = new Set<string>();
   for (let tur = 0; tur < TUR_SINIRI; tur += 1) {
@@ -83,7 +100,7 @@ export async function durul(a: { vt: DenetciVt; yap: Yap; kimlik: (ad: string) =
         for (const r of b.sahipler.length > 0 ? b.sahipler : borclular) {
           const m = Math.min(duran, r.miktar);
           const hedef = b.sahipler.length > 0 ? hedefKonum(d, b, r.emirId) : ilkHedef;
-          if (m > 0 && hedef !== null) isler.push(gonder(b, m, hedef, r.emirId, a.kimlik('durul')));
+          if (m > 0 && hedef !== null) isler.push(gonder(b, b.sahipler.length > 0 ? gonderilecek(d, b, { emirId: r.emirId, miktar: m }, hedef) : m, hedef, r.emirId, a.kimlik('durul')));
           duran -= m;
         }
         if (duran > 0 && ilkHedef !== null) isler.push(gonder(b, duran, ilkHedef, null, a.kimlik('durul')));
@@ -102,11 +119,12 @@ export async function durul(a: { vt: DenetciVt; yap: Yap; kimlik: (ad: string) =
   const aciklanan = new Set<number | null>();
   const erken = await uretilmedenSayilanlar(a.vt);
   for (const x of erken) for (const s of d.statuler) if (s.opNo === x.opNo) aciklanan.add(s.id);
-  // Toplamı eksi olan satırın parçası fabrikada hiç yoktur; başka yerde duran parça da eksinin istasyonuna taşınamamıştır.
+  // Toplamı eksi olan satırın parçası fabrikada hiç yoktur; başka yerde duran parça da eksinin istasyonuna taşınamamıştır. Aynı istasyonda
+  // eksiyi kapatabilecek parça duruyorsa ürün onu kapatmalıydı.
   for (const b of d.bakiyeler) {
     if (b.miktar >= 0) continue;
     const ayni = d.bakiyeler.filter((x) => x.malzemeId === b.malzemeId && x.statuId === b.statuId);
-    if (ayni.reduce((t, x) => t + x.miktar, 0) < -PARCA_BASI / 1000 || !ayni.some((x) => x.miktar > 0 && x.konumId === b.konumId)) aciklanan.add(b.statuId);
+    if (ayni.reduce((t, x) => t + x.miktar, 0) < -PARCA_BASI / 1000 || !ayni.some((x) => x.miktar > 0 && x.konumId === b.konumId && kapatabilen(d, b, x) > 0)) aciklanan.add(b.statuId);
   }
   if (d.yoldakiler.length + d.hatalilar.length + d.sayimFarklari.length > 0) kalan.add('kapanmayan teslim, karar ya da sayım farkı kaldı');
   return { aciklananStatuler: aciklanan, erkenEmirler: new Set(erken.map((x) => x.emir)), kalan: [...kalan] };

@@ -54,6 +54,13 @@ function elleVerilmisEmir(v: OrnekVeri, sayilan: number, harcananKg: number): vo
   if (harcananKg === 7.5) sil(v, 'stok_bakiye', 1);
   ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 2, parti_id: 1, statu_id: 3, kalite_durumu: S, miktar: harcananKg });
 }
+// Biten emrin 1 parçası (2,5 kg) taşlamada arttı, onu emir 4 oradan aldı. kapanis: BNZ-1'in kapandığı an.
+function artigiKullanildi(v: OrnekVeri, kapanis: string): void {
+  yaz(v, 'uretim_emri', 1, { bitis: kapanis });
+  yaz(v, 'stok_hareketi', 11, { miktar: 20 });
+  ekle(v, 'stok_hareketi', { id: 101, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 5, kaynak_statu_id: 2, kaynak_kalite_durumu: S, miktar: 2.5, onayli_eksi: false,
+    uretim_emri_id: 4, zaman: '2026-01-07T08:00:00Z' });
+}
 // 3 parçalık yeni emir: OP 10 hammaddeyi harcar, parçalar OP 20'yi bekler. isler: emrin ve kollarının iş emirleri; [id, emir, op, operasyon, tür]; en sonraki operasyon başlamamıştır.
 function ucluEmir(v: OrnekVeri, kollar: readonly number[], isler: readonly [number, number, number, number | null, string][]): void {
   ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-3', malzeme_no: 2, adet: 3, durum: 'basladi' },
@@ -441,6 +448,19 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       K1: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, serbest', '0 ya da fazlası', '-2.500')],
       K5: [b('emir BNZ-1, BNZ-HAM, FREZE, lot L1, statü 2', '0', '2.5'), b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '-2.5')],
       K6: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, emir BNZ-1', 'en çok 20.000 (kendi parçası) + 0 (emirsiz)', '22.500')],
+    },
+  },
+  {
+    ad: 'K3: biten emrin artığını kapanıştan sonra başka emir aldı; artık kimsenin değildir, K5 ve K6 yanmaz',
+    boz(v) { artigiKullanildi(v, '2026-01-06T08:00:00Z'); },
+    yanan: { K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')] },
+  },
+  {
+    ad: 'K3, K6: başka emir parçayı aldığında sahibi bitmemişti, sonradan bitti',
+    boz(v) { artigiKullanildi(v, '2026-01-08T08:00:00Z'); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')],
+      K6: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, emir BNZ-2', 'en çok 0 (kendi parçası) + 0 (emirsiz)', '2.500')],
     },
   },
   {
