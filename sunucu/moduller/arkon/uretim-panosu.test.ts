@@ -153,6 +153,31 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     assert.deepEqual(dikkat.get('arkon.kalite'), [null, null], 'göremediği sapma ve bakımın izi yok');
   });
 
+  test('4965: müdür rolleri hazırlık bölümünü okur, Hazırlık yolundan değiştiremez; vardiya sorumlusuna kapalı kalır', async () => {
+    const y = await yerKur();
+    const e = await emirAc(y);
+    const yoneticininki = await pano();
+    const kapsamsiz = yoneticininki.hazirlik!.isler.find((i) => i.isEmriId === e.isEmriId)!;
+    const yaz = (k: string, yol: string, payload: object) => app.inject({ method: 'POST', url: `/api/arkon/${yol}`, headers: { cookie: k, 'istek-kimligi': randomUUID() }, payload });
+    const paket = { id: `tmi-ie-${String(e.isEmriId)}`, no: 'ORN', status: 'published' };
+    const sayi = async () => (await o().sahip.tek<{ n: number }>("SELECT (SELECT count(*) FROM arkon_belge WHERE depo = 'pkgs')::int + (SELECT count(*) FROM arkon_hazirlik_maddesi)::int AS n"))!.n;
+    const once = await sayi();
+    // Yerleşik rolün gerçek işlem listesi: rol dağılımı değişirse test de değişir.
+    for (const rol of ['mudur', 'uretim_muduru', 'genel_mudur', 'genel_mudur_yardimcisi', 'vardiya_sorumlusu']) {
+      const { l } = (await o().sahip.tek<{ l: string[] }>('SELECT array_agg(i.islem) AS l FROM rol r JOIN rol_islemi i ON i.rol_id = r.id WHERE r.kod = $1', [rol]))!;
+      const { cerez: k } = await kisiKur(`hz_${rol}`, l);
+      const p = await pano(k);
+      if (rol === 'vardiya_sorumlusu') assert.deepEqual([p.hazirlik, p.ozet.hazirlik], [null, null]);
+      else assert.deepEqual([p.hazirlik!.isler.find((i) => i.isEmriId === e.isEmriId), p.ozet.hazirlik], [kapsamsiz, yoneticininki.ozet.hazirlik], rol);
+      const cevaplar = [
+        await yaz(k, 'hazirlik-maddeleri', { isEmriId: e.isEmriId, ad: 'ORN madde' }), await yaz(k, 'hazirlik-maddeleri/1/isaretle', { olay: 'tamamla' }),
+        await yaz(k, `belgeler/pkgs/${paket.id}/yaz`, { govde: paket, taban: null, kaynak: 'upn' }), await yaz(k, `belgeler/pkgs/${paket.id}/sil`, { kaynak: 'upn' }),
+      ];
+      assert.deepEqual(cevaplar.map((c) => c.statusCode), [403, 403, 403, 403], `${rol}: ${cevaplar.map((c) => c.body).join(' ')}`);
+    }
+    assert.equal(await sayi(), once);
+  });
+
   test('makine durumu, sırası ve çağrısı işin gerçek hâlini izler', async () => {
     const [a, b, c] = [await yerKur(), await yerKur(), await yerKur()];
     const [sonraki, calisan, duran, molada] = [await emirAc(a), await emirAc(a), await emirAc(b), await emirAc(c)];
