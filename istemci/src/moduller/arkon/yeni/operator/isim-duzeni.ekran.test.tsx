@@ -184,3 +184,57 @@ describe('kısa ileti, Geri al ve kaydırma', () => {
     expect(ust.scrollTop).toBe(0);
   }, 40000);
 });
+
+describe('öteki sekmede görev (C13, E3)', () => {
+  const cubuk = () => screen.getByRole('group', { name: 'Şimdiki iş' });
+  const gorevYazisi = () => cubuk().querySelector('.tc-ay1-mini-gorev')?.textContent ?? null;
+
+  it('Resim\'deyken ölçüm sırası gelince sekme değişmez, yarım değer durur; çubuk görevi yazar', async () => {
+    ac([paket(61, { samp: [{ id: 'n1', when: 'every', n: 4, who: ['op'], items: [1] }] })]);
+    await olcuAc();
+    yaz('20,0');
+    expect(gorevYazisi()).toBeNull();
+    fireEvent.click(await waitFor(() => { const b = within(cubuk()).getByRole('button', { name: 'İyi +1' }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 }));
+    await waitFor(() => { expect(gorevYazisi()).toMatch(/Ø20/); }, { timeout: 8000 });
+    expect(sekme('Resim ve ölçü').getAttribute('aria-current')).toBe('page');
+    expect(kutu().value).toBe('20,0');
+  }, 40000);
+
+  it('çubuk en öncelikli görevin adını ve İşim\'deki kadar "+N" yazar; İşim\'de çubuk yoktur', async () => {
+    const olcum = (v: number) => ({ v, ok: false, who: 'op', cnt: 3, at: Date.now() - 1000 });
+    ac([paket(61, { samp: [] })], { meas: { 1: olcum(20.3), 2: olcum(8.4) } });
+    const daha = await screen.findByRole('button', { name: /görev daha/ }, { timeout: 10000 });
+    const n = /\d+/.exec(daha.getAttribute('aria-label') ?? daha.textContent ?? '')?.[0];
+    expect(Number(n)).toBeGreaterThan(0);
+    expect(screen.queryByRole('group', { name: 'Şimdiki iş' })).toBeNull();
+    await git('Bildirim');
+    await waitFor(() => { expect(gorevYazisi()).toBe(`Ölçü sınır dışı · Ø20+${String(n)}`); }, { timeout: 10000 });
+  }, 40000);
+
+  it('E6: dosyası ve ölçü planı olmayan işte Resim sekmesi kalır, nedenini yazar', async () => {
+    ac([paket(61, { plan: [], samp: [] })]);
+    await git('Resim ve ölçü');
+    expect(await screen.findByText(/resmi ve ölçü planı yok/, undefined, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+
+  it('E8: yarım toplu giriş tablet dikten yataya dönünce durur', async () => {
+    boy(820, 1180);
+    ac([paket(61, { plan: [], samp: [] })]);
+    const pencere = () => screen.queryByRole('dialog', { name: 'Toplu giriş' });
+    const saglam = () => within(pencere()!).getByLabelText('Toplu sağlam') as HTMLInputElement;
+    fireEvent.click((await screen.findAllByRole('button', { name: /Toplu giriş/ }, { timeout: 10000 }))[0]!);
+    fireEvent.change(await waitFor(() => saglam()), { target: { value: '7' } });
+    cevir(1180, 820);
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-genis')).not.toBeNull(); expect(saglam().value).toBe('7'); }, { timeout: 5000 });
+  }, 40000);
+
+  it('C11: geniş ekranda Çağır iş çalışırken de iş yokken de bir dokunuşta açılır', async () => {
+    for (const isler of [[paket(61)], []]) {
+      boy(1280, 800);
+      ac(isler);
+      fireEvent.click(await screen.findByRole('button', { name: 'Çağır' }, { timeout: 10000 }));
+      expect(await screen.findByRole('dialog', { name: 'Kimi çağıralım?' }, { timeout: 5000 })).toBeTruthy();
+      cleanup(); window.localStorage.clear(); window.sessionStorage.clear();
+    }
+  }, 40000);
+});
