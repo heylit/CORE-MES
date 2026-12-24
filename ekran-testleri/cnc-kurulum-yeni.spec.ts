@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { sahteKayit } from './cnc-sahte-kayit.ts';
 import { ADRES, expect, test } from './ortak.ts';
 import { oturumDosyasi } from './yollar.ts';
 import type { Locator, Page } from '@playwright/test';
@@ -172,8 +173,8 @@ test.describe('P1 Kurulum ve Hazırlık', () => {
   });
 
   test('Hazırlık: adımlar sırayla açılır, rayda gruplar vardır, son adım denemedir', async ({ page, ac, ag }) => {
+    await sahteKayit(page);
     await ac('/cnc-kurulum/yeni/hazirlik');
-    // Hazırlık son açık adımı kayda yazar ve kayıt ortaktır: başka genişlikteki koşu adımı ilerletmiş olabilir. Önce raydan ilk adıma gidilir.
     // Kabuğun da Geri düğmesi var; adım düğmeleri Hazırlık'ın eylem çubuğunda aranır.
     const eylem = page.locator('.tc-ck-hz-eylem'), ray = page.locator('.tc-ck-hz-ray');
     await expect(page.getByText(/^HAZIRLIK · ADIM \d+ \//)).toBeVisible();
@@ -431,8 +432,7 @@ test.describe('Yalnız hazırlığı onaylayan kişi', () => {
 test.describe('Pano düzeni ve işin adedi (4957)', () => {
   test('sayı kartlarının sıraları dolu, sayfa kenara yapışmaz; parti adedi seçili işten gelir', async ({ page, ac }) => {
     const emir = { id: 990001, uretimEmriId: 990001, emirNo: 'ORN-UE-90001', opNo: 10, ad: 'Frezeleme', parcaNo: 'ORN-P-1', parcaAd: 'Örnek parça', adet: 30, istasyon: 'ORN-CNC-01' };
-    await page.route('**/api/cnc-kurulum/kayitlar', (r) => r.fulfill({ json: { kayitlar: [{ anahtar: 'cnc-kurulum-motoru.emir', bicim: 'json', deger: emir, surum: 1 }] } }));
-    await page.route('**/api/cnc-kurulum/kayitlar/yaz', (r) => r.fulfill({ json: { kayit: { ...r.request().postDataJSON() as object, surum: 1 }, baskasi: [] } }));
+    await sahteKayit(page, [{ anahtar: 'cnc-kurulum-motoru.emir', bicim: 'json', deger: emir, surum: 1 }]);
     await ac('/cnc-kurulum/yeni/ana-sayfa');
     const kpi = page.locator('.tc-cl-kpi');
     await expect(kpi).toBeVisible();
