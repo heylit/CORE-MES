@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { KmFaiIcerigi, KmFaiSecimi, KmOlcumRaporu, KmUygunlukIcerigi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import type { KmFaiIcerigi, KmFaiSecimi, KmOlcumRaporu, KmUygunlukIcerigi, KmUygunlukSevki } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import { ILK_PARCA_NEDENI } from '../olcum-isleri/kurallar.ts';
 import { DUSEN_ISARETI, SAYILAN } from '../olcum-cevabi/sorgular.ts';
 
@@ -78,10 +78,15 @@ export function faiBelgeleri(db: Db, g: { emirKimlikleri: readonly string[]; emi
 }
 
 // Sapmayla kabul edilmiş numuneler, op başına sayısıyla.
-export function sapmaliNumuneler(db: Db, emirIdler: readonly number[]): Promise<{ opNo: number; adet: number }[]> {
+export function sapmaliNumuneler(db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; opNo: number; adet: number }[]> {
   return db.sorgu(
-    `SELECT n.op_no AS "opNo", count(*)::int AS adet FROM kalite_merkezi_numune n JOIN kalite_merkezi_numune_karari k ON k.numune_id = n.id
-      WHERE n.uretim_emri_id = ANY($1::int[]) AND k.karar = 'sapma' GROUP BY n.op_no ORDER BY n.op_no`, [emirIdler]);
+    `SELECT n.uretim_emri_id AS "emirId", n.op_no AS "opNo", count(*)::int AS adet FROM kalite_merkezi_numune n JOIN kalite_merkezi_numune_karari k ON k.numune_id = n.id
+      WHERE n.uretim_emri_id = ANY($1::int[]) AND k.karar = 'sapma' GROUP BY n.uretim_emri_id, n.op_no ORDER BY n.uretim_emri_id, n.op_no`, [emirIdler]);
+}
+export function sinirDisiIlkParcalar(db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; isEmriId: number | null; olcu: number }[]> {
+  return db.sorgu(
+    `SELECT uretim_emri_id AS "emirId", is_emri_id AS "isEmriId", sinir_disi_olcu AS olcu FROM kalite_merkezi_ilk_parca_karari
+      WHERE uretim_emri_id = ANY($1::int[]) AND karar = 'onay' AND sinir_disi_olcu > 0 ORDER BY uretim_emri_id, id`, [emirIdler]);
 }
 export function ncrGovdeleri(db: Db, kimlikler: readonly string[]): Promise<{ kimlik: string; govde: Record<string, unknown> }[]> {
   return db.sorgu("SELECT kimlik, govde FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = ANY($1::text[]) AND govde IS NOT NULL ORDER BY kimlik", [kimlikler]);
@@ -103,6 +108,12 @@ export async function belgeEkle(
 }
 export function emrinBelgeleri(db: Db, uretimEmriId: number, tur: BelgeTuru): Promise<CikanBelgeSatiri[]> {
   return db.sorgu(`SELECT ${BELGE} FROM kalite_merkezi_cikan_belge WHERE uretim_emri_id = $1 AND tur = $2 ORDER BY id DESC`, [uretimEmriId, tur]);
+}
+export async function belgelerinSevkleri(db: Db, uretimEmriId: number): Promise<Map<number, KmUygunlukSevki>> {
+  const satirlar = await db.sorgu<{ id: number; sevk: KmUygunlukSevki }>(
+    `SELECT b.id, s AS sevk FROM kalite_merkezi_cikan_belge b CROSS JOIN LATERAL jsonb_array_elements(b.icerik->'sevkler') s
+     WHERE b.uretim_emri_id = $1 AND b.tur = 'uygunluk' AND s->'kalemId' = b.icerik->'kalemId'`, [uretimEmriId]);
+  return new Map(satirlar.map((s) => [s.id, s.sevk]));
 }
 export const belgeOzeti = (db: Db, id: number): Promise<{ pdfOzeti: string } | null> =>
   db.tek('SELECT pdf_ozeti AS "pdfOzeti" FROM kalite_merkezi_cikan_belge WHERE id = $1', [id]);

@@ -55,8 +55,8 @@ export function ilkParcaninOlcumleri<T extends { balonId: number; kararId: numbe
 }
 
 // Uygunluk belgesinin boş kalacak yerleri; sevke bağlı olanlar (irsaliye, sipariş) sevk seçilince ekranda söylenir.
-export function uygunlukEksikleri(f: Omit<KmUygunlukIcerigi, 'eksikler'>): string[] {
-  return [f.revizyon === null ? 'Parçanın revizyonu emirde yok' : '', f.lotlar.length === 0 ? 'Üretim lotu yok' : '', f.raporlar.length === 0 ? 'Bu emre ölçüm raporu ya da FAI çıkarılmamış' : ''].filter(Boolean);
+export function uygunlukEksikleri(f: Pick<KmUygunlukIcerigi, 'revizyon' | 'lotlar'>, kendiRaporuVar: boolean): string[] {
+  return [f.revizyon === null ? 'Parçanın revizyonu emirde yok' : '', f.lotlar.length === 0 ? 'Üretim lotu yok' : '', !kendiRaporuVar ? 'Bu emre ölçüm raporu ya da FAI çıkarılmamış' : ''].filter(Boolean);
 }
 
 // Formlarda boş kalacak yerler. Belgeyi durdurmaz; çıkarmadan önce sayılır ve belgeyle saklanır.

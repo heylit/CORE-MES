@@ -129,20 +129,26 @@ for (const buyuk of [false, true]) {
   test(`İş emri: uygunluk belgesi sevk seçilip beyan onaylanınca çıkar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
     if (buyuk) await yazi130(page);
     let belgeler: object[] = [];
+    let icerik: object = UYGUNLUK.icerik;
     const giden: unknown[] = [];
     await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
     await page.route('**/api/kalite-merkezi/belge-kaydi/uygunluk/7', (r) => {
       if (r.request().method() === 'POST') {
         giden.push(r.request().postDataJSON());
-        belgeler = [{ ...belge(1, null), no: 'UB-2026-0001' }];
+        if (giden.length === 1) {
+          icerik = { ...UYGUNLUK.icerik, sapmalar: [...UYGUNLUK.icerik.sapmalar, 'NCR-2026-0009: Tamir'] };
+          return r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'Kayıtlar siz bakarken değişti; belge yenilendi, bakıp yeniden çıkarın.' } });
+        }
+        belgeler = [{ ...belge(1, null), no: 'UB-2026-0001', sevk: UYGUNLUK.icerik.sevkler[0] }];
         return r.fulfill({ json: { belge: belgeler[0] } });
       }
-      return r.fulfill({ json: { ...UYGUNLUK, belgeler } });
+      return r.fulfill({ json: { ...UYGUNLUK, icerik, belgeler } });
     });
     await ac('/kalite-merkezi/is-emirleri');
     await page.getByText(EMIR.no).first().click();
     const dugme = page.getByRole('button', { name: 'Uygunluk belgesi' });
     await expect(dugme).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge).toBe(0);
     await dugme.click();
     const panel = page.getByRole('dialog', { name: `Uygunluk belgesi · ${EMIR.no}` });
     const cikar = panel.getByRole('button', { name: 'Belgeyi çıkar' });
@@ -151,15 +157,37 @@ for (const buyuk of [false, true]) {
     expect((await tasmaOlc(page)).belge).toBe(0);
     await panel.getByLabel(/^Sevk/).selectOption('2');
     await expect(panel.getByText('Sevkin irsaliye numarası yok')).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBe(0);
     await panel.getByLabel(/^Sevk/).selectOption('1');
     await expect(panel.getByText('Sevkin irsaliye numarası yok')).toHaveCount(0);
     await panel.getByRole('checkbox').check();
     await expect(cikar).toBeEnabled();
     expect((await tasmaOlc(page)).belge).toBe(0);
     await cikar.click();
+    await expect(panel.getByText('Kayıtlar siz bakarken değişti; belge yenilendi, bakıp yeniden çıkarın.')).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByRole('checkbox')).not.toBeChecked();
+    await expect(cikar).toBeDisabled();
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await panel.getByRole('checkbox').check();
+    await cikar.click();
     await expect(panel.getByText('Belge çıktı')).toBeInViewport({ ratio: 1 });
     await expect(panel.getByRole('link', { name: 'UB-2026-0001' }).last()).toHaveAttribute('href', '/api/kalite-merkezi/belge-kaydi/1/pdf');
-    expect(giden).toEqual([{ damga: 'u1', kalemId: 1, beyan: true }]);
+    expect(giden).toEqual([1, 2].map(() => ({ damga: 'u1', kalemId: 1, beyan: true })));
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await panel.getByRole('table', { name: 'Çıkmış belgeler' }).scrollIntoViewIfNeeded();
+    await expect(panel.getByRole('table', { name: 'Çıkmış belgeler' }).getByText('10.12.2026, 25 adet, ORN-IRS-0044')).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBe(0);
   });
 }
+
+test('İş emri: sevk kaydı yokken uygunluk belgesi çıkmaz, nedeni yazar', async ({ page, ac }) => {
+  await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+  await page.route('**/api/kalite-merkezi/belge-kaydi/uygunluk/7', (r) => r.fulfill({ json: { ...UYGUNLUK, icerik: { ...UYGUNLUK.icerik, sevkler: [] }, belgeler: [] } }));
+  await ac('/kalite-merkezi/is-emirleri');
+  await page.getByText(EMIR.no).first().click();
+  await page.getByRole('button', { name: 'Uygunluk belgesi' }).click();
+  const panel = page.getByRole('dialog', { name: `Uygunluk belgesi · ${EMIR.no}` });
+  await expect(panel.getByText('Bu emrin sevk kaydı yok; belge sevkiyat işi açılınca çıkar.')).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByRole('button', { name: 'Belgeyi çıkar' })).toBeDisabled();
+  expect((await tasmaOlc(page)).belge).toBe(0);
+});

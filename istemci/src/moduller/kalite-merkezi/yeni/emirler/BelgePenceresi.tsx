@@ -39,7 +39,9 @@ const ADLAR = {
 } as const;
 
 // 4877 D4a: kayıttan çıkan belgelerin ortak penceresi. Bekleyenler, çıkarma nedeni, numaralı ve değişmez çıkış burada; içerik belgenindir.
-export function BelgePenceresi<T extends BelgeVerisi>({ tur, uretimEmriId, baslik, cikarabilir, kapat, hazir, ozet, icerik, uyari, alanlar, alanEngeli, alanlarKirli = false, ekGovde, cikinca, ad = 'Rapor', sorguEki = '' }: {
+export function BelgePenceresi<T extends BelgeVerisi>({ tur, uretimEmriId, baslik, cikarabilir, kapat, hazir, ozet, icerik, uyari, alanlar, onay, alanEngeli, alanlarKirli = false, ekGovde, cikinca, ad = 'Rapor', sorguEki = '', belgeSutunlari }: {
+  // Çıkmış belgeler listesinde numaradan sonra gelen, belgenin kendi sütunları.
+  belgeSutunlari?: (v: T) => readonly Sutun<T['belgeler'][number]>[];
   // İçeriği değiştiren seçim (sorgu metni); değişince içerik ve damga yeniden okunur.
   sorguEki?: string;
   // Belgenin ekrandaki adı: düğme, sonuç ve çıkmışlar listesi bununla yazılır.
@@ -49,6 +51,8 @@ export function BelgePenceresi<T extends BelgeVerisi>({ tur, uretimEmriId, basli
   hazir: (v: T) => { bos: string | null; engel: string | null }; ozet: (v: T) => readonly (readonly [string, ReactNode])[]; icerik: (v: T) => ReactNode; uyari?: (v: T) => ReactNode;
   // Belgenin kendi seçimleri; engeli varken düğme kapalıdır, kirliyken kapatma sorulur.
   alanlar?: (v: T) => ReactNode; alanEngeli?: (v: T) => string | null; alanlarKirli?: boolean; ekGovde?: (v: T) => object; cikinca?: () => void;
+  // Özetin altında duran onay; kişi neye onay verdiğini üstünde görür.
+  onay?: (v: T) => ReactNode;
 }) {
   const istemci = useQueryClient();
   const tek = useTekYazim();
@@ -68,18 +72,19 @@ export function BelgePenceresi<T extends BelgeVerisi>({ tur, uretimEmriId, basli
   const govde = useRef<HTMLDivElement>(null);
   useEffect(() => { if (cikar.isSuccess || cikar.isError) govde.current?.scrollIntoView?.({ block: 'start' }); }, [cikar.isSuccess, cikar.isError]);
   const yazilan = neden.trim();
-  const cikis = useKapatmaSorusu(yazilan !== '' || alanlarKirli, kapat);
+  const cikis = useKapatmaSorusu(yazilan !== '' || (alanlarKirli && !cikar.isSuccess), kapat);
   const h = veri && hazir(veri);
   const durum = veri && cikarmaDurumu(veri, yazilan, h!.engel, alanEngeli?.(veri));
   // Çıkan raporun penceresi yeniden çıkarmaya çağırmaz; yenisi için pencere yeniden açılır.
   const cikti = cikar.isSuccess;
   const secilir = veri !== undefined && cikarabilir && !cikti && h!.bos === null && !(veri.kip === 'durdur' && veri.bekleyen.length > 0);
   const cikarilir = secilir && h!.engel === null;
+  const alanGorunur = secilir && (cikarilir || alanlarKirli);
   const nedenIster = cikarilir && veri.kip === 'sor' && veri.bekleyen.length > 0;
   const cikmislar = veri !== undefined && veri.belgeler.length > 0 && (
     <section>
       <h3 className="tc-km2-bolum">{ADLAR[ad].cikmis}</h3>
-      <Tablo etiket={ADLAR[ad].cikmis} satirlar={veri.belgeler} sutunlar={BELGE_SUTUNLARI} satirAnahtari={(b) => String(b.id)} bosMesaj="Belge yok." />
+      <Tablo etiket={ADLAR[ad].cikmis} satirlar={veri.belgeler} sutunlar={[BELGE_SUTUNLARI[0]!, ...(belgeSutunlari?.(veri) ?? []), ...BELGE_SUTUNLARI.slice(1)]} satirAnahtari={(b) => String(b.id)} bosMesaj="Belge yok." />
     </section>
   );
   return (
@@ -111,9 +116,10 @@ export function BelgePenceresi<T extends BelgeVerisi>({ tur, uretimEmriId, basli
                     </Bant>
                   )}
                   {!cikti && uyari?.(veri)}
-                  {secilir && (cikarilir || alanlarKirli) && alanlar?.(veri)}
+                  {alanGorunur && alanlar?.(veri)}
                   {nedenIster && <CokSatir etiket="Çıkarma nedeni" rows={2} maxLength={500} required value={neden} ipucu="Kayıtta kalır, belgede basılmaz." onChange={(o) => { nedenYaz(o.target.value); }} />}
                   <BilgiListesi satirlar={ozet(veri)} />
+                  {alanGorunur && onay?.(veri)}
                   {cikmislar}
                   {icerik(veri)}
                 </>

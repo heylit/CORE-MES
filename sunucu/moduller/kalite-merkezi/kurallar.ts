@@ -1324,6 +1324,9 @@ export const HATALI_NCR_TANIM_ONEKI = 'Hatalı parça: ';
 const HATALI_MRB: Readonly<Record<HataliKarari, string>> = {
   rework: 'Yeniden işle', hurda: 'Hurda', red: 'Karar bekliyor', kabul: 'Olduğu gibi kabul', sartli_kabul: 'Şartlı kabul',
 };
+// Müşteriye bildirilecek uygunsuzluk kararı: serbest bırakan MRB ya da hatalı parçanın kabulü. Karantinayı yalnız serbestBirakanMrb bırakır.
+export const sapmaSayilanMrb = (govde: Record<string, unknown>): string | null =>
+  serbestBirakanMrb(govde) ?? [HATALI_MRB.kabul, HATALI_MRB.sartli_kabul].find((m) => typeof govde.mrb === 'string' && govde.mrb.trim().startsWith(m)) ?? null;
 export function hataliNcrGovdesi(
   k: HataliKaydiOzeti, g: { karar: HataliKarari; ncrNo: string; ciddiyet: string; not: string | null }, sorumlu: string, gun: string,
 ): Record<string, unknown> {

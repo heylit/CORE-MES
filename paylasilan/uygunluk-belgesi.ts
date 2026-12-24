@@ -14,7 +14,8 @@ export const uygunlukBeyani = (sapmalar: readonly string[]): string[] => [
 ];
 export const sevkAdedi = (s: Pick<KmUygunlukSevki, 'adet'>): string => (s.adet === null ? 'Yok' : s.adet.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '').replace('.', ','));
 
-export function uygunlukKagidi(f: KmUygunlukIcerigi, sevk: KmUygunlukSevki, belge: { no: string; tarih: string; kisi: string }, bant: FormBandi, logo: BelgeLogosu | null): FormKagidi {
+export function uygunlukKagidi(f: KmUygunlukIcerigi & { kalemId: number }, belge: { no: string; tarih: string; kisi: string }, bant: FormBandi, logo: BelgeLogosu | null): FormKagidi {
+  const sevk = f.sevkler.find((s) => s.kalemId === f.kalemId)!;
   return {
     belgeAdi: `${UYGUNLUK_BASLIGI} ${belge.no}`, baslik: UYGUNLUK_BASLIGI, bant, logo,
     kunye: [['Belge no', belge.no], ['Üretim emri', f.emirNo], ['Tarih', belgeTarihi(belge.tarih)]],
@@ -22,7 +23,7 @@ export function uygunlukKagidi(f: KmUygunlukIcerigi, sevk: KmUygunlukSevki, belg
       { baslik: 'Müşteri', ogeler: [{ tur: 'ad', metin: dolu(sevk.musteri) }, { tur: 'bilgi', satirlar: [['Sipariş no', dolu(sevk.siparisNo)]] }] },
       { baslik: 'Sevk', ogeler: [{ tur: 'bilgi', satirlar: [['İrsaliye no', dolu(sevk.irsaliyeNo)], ['Sevk tarihi', belgeTarihi(sevk.tarih)], ['Üretici', dolu(f.kurum)]] }] },
     ] }],
-    sutunlar: [{ baslik: 'Parça no', genislik: 24 }, { baslik: 'Parça adı', genislik: 28 }, { baslik: 'Revizyon', genislik: 12, hiza: 'orta' }, { baslik: 'Miktar', genislik: 12, hiza: 'orta' }, { baslik: 'Seri ya da lot no', genislik: 24 }],
+    sutunlar: [{ baslik: 'Parça no', genislik: 24 }, { baslik: 'Parça adı', genislik: 28 }, { baslik: 'Revizyon', genislik: 12, hiza: 'orta' }, { baslik: 'Miktar', genislik: 12, hiza: 'orta' }, { baslik: 'Emrin lotları', genislik: 24 }],
     satirlar: [{ hucreler: [f.parcaNo, f.parcaAd, dolu(f.revizyon), sevkAdedi(sevk), dolu(f.lotlar.join(', '))] }],
     toplamEtiketSutunu: 1, toplamlar: [],
     alt: [
