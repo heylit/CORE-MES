@@ -325,7 +325,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, suzgecli, zaman, 
       </span>
     ) },
     { anahtar: 'malzeme', sirala: true, baslik: 'Malzeme', kartta: true, kartTamSatir: true, csv: (s) => [s.bilgi.kod, s.bilgi.ad].filter(Boolean).join(' '), hucre: (s) => (s.bilgi.kod === null && s.bilgi.ad === null ? null : (
-      <span className="tc-pyq-ps-ad">{s.bilgi.kod !== null && <b className="tc-pyq-mono">{s.bilgi.kod}</b>}{s.bilgi.ad !== null && <small>{s.bilgi.ad}</small>}</span>
+      <span className="tc-pyq-ps-ad" title={[s.bilgi.kod, s.bilgi.ad].filter(Boolean).join(' ')}>{s.bilgi.kod !== null && <b className="tc-pyq-mono">{s.bilgi.kod}</b>}{s.bilgi.ad !== null && <small>{s.bilgi.ad}</small>}</span>
     )) },
     { anahtar: 'adet', sirala: true, baslik: 'Adet', hizala: 'sag', kartta: true, csv: (s) => (s.adet === null ? '' : String(s.adet)), hucre: (s) => (s.adet === null ? null : s.adet.toLocaleString('tr-TR')) },
     { anahtar: 'termin', sirala: true, baslik: 'Termin', kirilmaz: true, kartta: true, csv: (s) => (s.termin === null ? '' : zaman(s.termin)), hucre: (s) => (s.termin === null ? 'yok' : zaman(s.termin)) },

@@ -20,7 +20,7 @@ describe('istemcide tesis saati (4379)', () => {
     expect(gunAnahtari(Date.parse('2026-12-10T20:59:00Z'))).toBe('2026-12-10');
   });
   it('canlıya alma geçmişi ve karar geçmişi tesis saatiyle (PL-12)', () => {
-    expect(zamanYaz('2026-12-10T22:30:00Z')).toMatch(/^11.12 01:30$/);
+    expect(zamanYaz('2026-12-10T22:30:00Z')).toBe('11.12 01:30');
     expect(izZamani(AN)).toMatch(/^11.12.2026 01:30$/);
   });
   it('nabız referansının adı tesis saatiyle', () => {

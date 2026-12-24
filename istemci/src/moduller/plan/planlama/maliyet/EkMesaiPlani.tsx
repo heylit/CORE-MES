@@ -54,7 +54,7 @@ export function mesaiIsisi(c: PlanlamaCalismasi, T: Takvim): IsiVerisi<Satir> | 
   const en = satirlar[0];
   let blok: string | null = null;
   if (en) { const gl = G.l.filter((col) => (en.h[col.k]?.kd ?? 0) >= 4); const ilk = gl[0], son = gl[gl.length - 1]; if (ilk && son) blok = `${ilk.ad}${gl.length > 1 ? `–${son.ad}` : ''}`; }
-  const metin = `${en && blok ? `En sıcak blok ${en.ad}, ${blok}: tezgâh tam dolu. ` : ''}İki haftada ${String(dolu.length)} tezgâh en az bir gün tam dolu; ${String(EK.length)} ek vardiya planlı. Öneriler plan motoru bağlanınca hesaplanır.`;
+  const metin = `${en && blok ? `En sıcak blok ${en.ad}, ${blok}: tezgâh tam dolu. ` : ''}İki haftada ${String(dolu.length)} tezgâh en az bir gün tam dolu; ${String(EK.length)} ek vardiya planlı.`;
   return {
     genis: 'gun', baslik: 'Tezgâh × gün, doluluk ve ek mesai', satirAd: 'Tezgâh', sutunlar: G.l, satirlar, gizliAd: 'doluluğu %75 altında',
     ust: { ton: dolu.length ? 'uyari' : 'tamam', simge: 'clock', metin },
