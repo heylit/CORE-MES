@@ -16,6 +16,8 @@ export function raporSiniri(s: Pick<KmRaporSatiri, 'alt' | 'ust'>): string {
 // Birden çok ölçümde hepsinin aralığı: son değer uygunken öncekilerden biri sınır dışıysa kâğıtta görünür.
 export const raporAraligi = (s: Pick<KmRaporSatiri, 'adet' | 'enAz' | 'enCok'>): string =>
   (s.adet < 2 ? '' : s.enAz === null || s.enCok === null ? `${String(s.adet)} ölçüm` : `${virgullu(s.enAz)!} – ${virgullu(s.enCok)!}`);
+// Sonuç son ölçümdendir; önceki ölçümlerden biri sınır dışıysa yanında yazar.
+export const oncekiDisiMetni = (s: Pick<KmRaporSatiri, 'oncekiDisi'>): string | null => (s.oncekiDisi === 0 ? null : `önceki ${String(s.oncekiDisi)} dışarıda`);
 export const raporSonucu = (s: Pick<KmRaporSatiri, 'son'>): string => (s.son === null ? '—' : s.son.uygun ? 'Uygun' : 'Uygun değil');
 
 export function olcumRaporuKagidi(r: KmOlcumRaporu, belge: { no: string; tarih: string; kisi: string }, bant: FormBandi, logo: BelgeLogosu | null): FormKagidi {
@@ -25,16 +27,17 @@ export function olcumRaporuKagidi(r: KmOlcumRaporu, belge: { no: string; tarih: 
     hucreler: [String(s.no), s.nominal, raporSiniri(s), raporDegeri(s), raporAraligi(s), s.son?.alet ?? '', raporSonucu(s)],
     altlar: [
       null,
-      [s.kritik ? 'Kritik' : '', cokResim ? resimler.get(`${s.resim}|${s.revizyon ?? ''}`)! : ''].filter(Boolean).join(' · ') || null,
+      [s.kritik ? 'Kritik' : '', s.kaldirildi ? 'Resimden kaldırıldı' : '', cokResim ? resimler.get(`${s.resim}|${s.revizyon ?? ''}`)! : ''].filter(Boolean).join(' · ') || null,
       null,
       s.son === null ? null : belgeTarihi(s.son.zaman),
       s.adet > 1 && s.enAz !== null ? `${String(s.adet)} ölçüm` : null,
       s.son?.kisi ?? null,
-      null,
+      oncekiDisiMetni(s),
     ],
   }));
   const ozet: [string, string][] = [
     ['Ölçü sayısı', String(r.satirlar.length)], ['Ölçülmedi', String(r.olculmemis)], ['Uygun değil', String(r.sinirDisi)],
+    ...(r.oncekiDisi === 0 ? [] : [['Önceki ölçümü sınır dışı', `${String(r.oncekiDisi)} ölçü`] as [string, string]]),
     ...(r.yanlisYazim === 0 ? [] : [['Yanlış yazılıp düşürülen', `${String(r.yanlisYazim)} ölçüm`] as [string, string]]),
   ];
   return {

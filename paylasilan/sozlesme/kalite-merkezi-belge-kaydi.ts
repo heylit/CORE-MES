@@ -14,6 +14,8 @@ export const kmRaporSatiri = z.object({
   alt: z.string().nullable(),
   ust: z.string().nullable(),
   kritik: z.boolean(),
+  // Ölçüldükten sonra resimden kaldırılan balon.
+  kaldirildi: z.boolean(),
   // Geçerli son ölçüm; hiç ölçülmeyen ya da son ölçümü "yanlış yazım" diye düşürülen balonda boş.
   son: z.object({
     deger: z.string().nullable(), nitel: z.enum(KM_NITEL_SONUCLAR).nullable(), uygun: z.boolean(), kisi: z.string().nullable(), zaman: z.string(), alet: z.string().nullable(),
@@ -22,12 +24,15 @@ export const kmRaporSatiri = z.object({
   adet: z.number().int().nonnegative(),
   enAz: z.string().nullable(),
   enCok: z.string().nullable(),
+  // Son ölçümden önceki, sayılan ve bugünkü sınırın dışında kalan ölçümler; sonuç son ölçümdendir.
+  oncekiDisi: z.number().int().nonnegative(),
 });
 export const kmOlcumRaporu = z.object({
   emirNo: z.string(), emirAdedi: z.number(), parcaNo: z.string(), parcaAd: z.string(),
   satirlar: z.array(kmRaporSatiri),
   olculmemis: z.number().int().nonnegative(),
   sinirDisi: z.number().int().nonnegative(),
+  oncekiDisi: z.number().int().nonnegative(),
   yanlisYazim: z.number().int().nonnegative(),
 });
 export const kmCikanBelge = z.object({ id: z.number().int().positive(), no: z.string(), kisi: z.string().nullable(), zaman: z.string(), neden: z.string().nullable(), bekleyen: z.array(z.string()) });
@@ -40,6 +45,8 @@ export const kmOlcumRaporuCevabi = z.object({
   kip: z.enum(KM_BELGE_KIPLERI),
   // Ekranda görülen son ölçüm: arada ölçüm gelir ya da düşerse belge çıkarılmaz, rapor yeniden okunur.
   damga: z.string(),
+  // Bu emirden ayrılmış ve geri birleşmemiş kollar: ölçümleri kendi raporlarına girer.
+  ayriKollar: z.array(z.string()),
   belgeler: z.array(kmCikanBelge),
 });
 export const kmBelgeCikarGovdesi = z.object({ damga: z.string().min(1).max(100), neden: z.string().trim().min(1).max(500).optional() });

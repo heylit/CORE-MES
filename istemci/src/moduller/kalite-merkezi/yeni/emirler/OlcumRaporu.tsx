@@ -8,14 +8,17 @@ import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { useKapatmaSorusu, useTekYazim } from '../is-akisi.tsx';
 
-const SONUC_TONU = (s: KmRaporSatiri) => (s.son === null ? 'pasif' : s.son.uygun ? 'tamam' : 'hata');
-const SUTUNLAR: Sutun<KmRaporSatiri>[] = [
+const resimAdi = (s: KmRaporSatiri) => [s.resim, s.revizyon === null ? '' : `Rev ${s.revizyon}`].filter(Boolean).join(', ');
+const sutunlar = (tekResim: boolean): Sutun<KmRaporSatiri>[] => [
   { anahtar: 'no', baslik: 'No', hucre: (s) => s.no, hizala: 'sag', mono: true },
-  { anahtar: 'olcu', baslik: 'Ölçü', hucre: (s) => <div>{s.nominal}{s.kritik && <> <Rozet ton="uyari">Kritik</Rozet></>}<span className="tc-km2-iki">{[s.resim, s.revizyon === null ? '' : `Rev ${s.revizyon}`].filter(Boolean).join(', ')}</span></div> },
+  { anahtar: 'olcu', baslik: 'Ölçü', hucre: (s) => <div>{s.nominal}{s.kritik && <> <Rozet ton="uyari">Kritik</Rozet></>}{s.kaldirildi && <span className="tc-km2-iki">Resimden kaldırıldı</span>}{!tekResim && <span className="tc-km2-iki">{resimAdi(s)}</span>}</div> },
   { anahtar: 'sinir', baslik: 'Sınır', hucre: raporSiniri, kirilmaz: true },
   { anahtar: 'olculen', baslik: 'Ölçülen', hucre: (s) => <div>{raporDegeri(s)}{s.adet > 1 && <span className="tc-km2-iki">{[`${String(s.adet)} ölçüm`, s.enAz === null ? '' : raporAraligi(s)].filter(Boolean).join(': ')}</span>}</div>, kirilmaz: true },
   { anahtar: 'olcen', baslik: 'Alet ve ölçen', hucre: (s) => (s.son === null ? '' : <div>{s.son.alet ?? 'Alet yazılmamış'}<span className="tc-km2-iki">{[s.son.kisi, tarihSaatMetni(s.son.zaman)].filter(Boolean).join(', ')}</span></div>) },
-  { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (s) => <Rozet ton={SONUC_TONU(s)}>{raporSonucu(s)}</Rozet> },
+  {
+    anahtar: 'sonuc', baslik: 'Sonuç',
+    hucre: (s) => (s.son === null && s.oncekiDisi === 0 ? '—' : <div className="tc-km2-rapor-sonuc">{s.son !== null && <Rozet ton={s.son.uygun ? 'tamam' : 'hata'}>{raporSonucu(s)}</Rozet>}{s.oncekiDisi > 0 && <Rozet ton="uyari">{`Önceki ${String(s.oncekiDisi)} ölçüm sınır dışı`}</Rozet>}</div>),
+  },
 ];
 
 function Baglanti({ belge }: { belge: KmCikanBelge }) {
@@ -58,6 +61,13 @@ export function OlcumRaporuPenceresi({ uretimEmriId, emirNo, cikarabilir, kapat 
   // Çıkan raporun penceresi yeniden çıkarmaya çağırmaz; yenisi için pencere yeniden açılır.
   const cikti = cikar.isSuccess;
   const nedenIster = veri !== undefined && cikarabilir && !cikti && veri.kip === 'sor' && veri.bekleyen.length > 0 && !r!.satirlar.every((s) => s.son === null);
+  const resimler = [...new Set(r?.satirlar.map(resimAdi))];
+  const cikmislar = veri !== undefined && veri.belgeler.length > 0 && (
+    <section>
+      <h3 className="tc-km2-bolum">Çıkmış raporlar</h3>
+      <Tablo etiket="Çıkmış raporlar" satirlar={veri.belgeler} sutunlar={BELGE_SUTUNLARI} satirAnahtari={(b) => String(b.id)} bosMesaj="Rapor yok." />
+    </section>
+  );
   return (
     <>
       <Pencere
@@ -78,7 +88,7 @@ export function OlcumRaporuPenceresi({ uretimEmriId, emirNo, cikarabilir, kapat 
           {veri === undefined || r === undefined
             ? sorgu.isError ? <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} /> : <DurumKutusu durum="yukleniyor" />
             : r.satirlar.length === 0
-              ? <DurumKutusu durum="bos" mesaj="Bu parçanın balonlanmış resmi yok. Resim ve modeller'de resmi balonlayın." />
+              ? <><DurumKutusu durum="bos" mesaj="Bu parçanın balonlanmış resmi yok. Resim ve modeller'de resmi balonlayın." />{cikmislar}</>
               : (
                 <>
                   {veri.bekleyen.length > 0 && !cikti && (
@@ -89,20 +99,18 @@ export function OlcumRaporuPenceresi({ uretimEmriId, emirNo, cikarabilir, kapat 
                   {nedenIster && <CokSatir etiket="Çıkarma nedeni" rows={2} maxLength={500} required value={neden} ipucu="Kayıtta kalır, raporda basılmaz." onChange={(o) => { nedenYaz(o.target.value); }} />}
                   <BilgiListesi satirlar={[
                     ['Parça', `${r.parcaNo} ${r.parcaAd}`.trim()],
+                    ['Teknik resim', resimler.join('; ')],
                     ['Ölçü', String(r.satirlar.length)],
                     ['Ölçülmedi', r.olculmemis === 0 ? 'Yok' : <Rozet key="o" ton="uyari">{r.olculmemis}</Rozet>],
                     ['Uygun değil', r.sinirDisi === 0 ? 'Yok' : <Rozet key="s" ton="hata">{r.sinirDisi}</Rozet>],
+                    ...(r.oncekiDisi > 0 ? [['Önceki ölçümü sınır dışı', <Rozet key="d" ton="uyari">{r.oncekiDisi}</Rozet>] as const] : []),
                     ...(r.yanlisYazim > 0 ? [['Yanlış yazılıp düşürülen', `${String(r.yanlisYazim)} ölçüm`] as const] : []),
+                    ...(veri.ayriKollar.length > 0 ? [['Ayrı raporlanan kollar', veri.ayriKollar.join(', ')] as const] : []),
                   ]} />
-                  <Tablo etiket="Rapordaki ölçüler" satirlar={r.satirlar} sutunlar={SUTUNLAR} satirAnahtari={(s) => String(s.balonId)} bosMesaj="Ölçü yok." />
+                  {cikmislar}
+                  <Tablo etiket="Rapordaki ölçüler" satirlar={r.satirlar} sutunlar={sutunlar(resimler.length === 1)} satirAnahtari={(s) => String(s.balonId)} bosMesaj="Ölçü yok." />
                 </>
               )}
-          {veri !== undefined && veri.belgeler.length > 0 && (
-            <section>
-              <h3 className="tc-km2-bolum">Çıkmış raporlar</h3>
-              <Tablo etiket="Çıkmış raporlar" satirlar={veri.belgeler} sutunlar={BELGE_SUTUNLARI} satirAnahtari={(b) => String(b.id)} bosMesaj="Rapor yok." />
-            </section>
-          )}
         </div>
       </Pencere>
       {cikis.soru}

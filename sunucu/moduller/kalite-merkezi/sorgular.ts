@@ -337,11 +337,12 @@ const BALON_SUTUNLARI = `b.id, b.resim_id AS "resimId", r.malzeme_no AS "malzeme
   json_build_object('detay', b.detay, 'musteriKodu', b.musteri_kodu, 'tanim', b.tanim, 'birim', b.birim, 'datum', b.datum, 'adet', b.adet,
     'olcumNotu', b.olcum_notu) AS ayrinti, b.surum`;
 
-export function resimBalonlari(db: Db, resimIdler: readonly number[]): Promise<BalonSatiri[]> {
+// Kaldırılmış balon yalnız istenirse gelir (kaldirilanlar): çıkan belge ölçülmüş balonu düşürmez.
+export function resimBalonlari(db: Db, resimIdler: readonly number[], kaldirilanlar: readonly number[] = []): Promise<BalonSatiri[]> {
   return db.sorgu(
     `SELECT ${BALON_SUTUNLARI} FROM kalite_merkezi_balon b JOIN kalite_merkezi_resim r ON r.id = b.resim_id
-      WHERE b.resim_id = ANY($1::int[]) AND b.aktif ORDER BY b.resim_id, b.no`,
-    [resimIdler],
+      WHERE b.resim_id = ANY($1::int[]) AND (b.aktif OR b.id = ANY($2::int[])) ORDER BY b.resim_id, b.no, b.id`,
+    [resimIdler, kaldirilanlar],
   );
 }
 

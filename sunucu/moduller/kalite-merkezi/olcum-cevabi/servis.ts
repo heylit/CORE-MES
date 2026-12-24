@@ -18,6 +18,8 @@ async function kararOplari(db: Db): Promise<sorgular.KararOpu[]> {
   return [...adimlar].map(([isEmriId, a]) => ({ isEmriId, opNo: a.opNo }));
 }
 
+export const cevapBekleyenSayisi = async (db: Db, emirIdler: readonly number[]): Promise<number> => sorgular.bekleyenSayisi(db, emirIdler, await kararOplari(db));
+
 export async function cevapBekleyenler(db: Db, kullanici: Kullanici): Promise<KmCevapBekleyenlerCevabi> {
   const satirlar = await sorgular.bekleyenler(db, LISTE_SINIRI, await kararOplari(db));
   if (satirlar.length === 0) return { olcumler: [] };

@@ -49,6 +49,11 @@ export function bekleyenler(db: Db, sinir: number, kararlar: readonly KararOpu[]
   );
 }
 
+export async function bekleyenSayisi(db: Db, emirIdler: readonly number[], kararlar: readonly KararOpu[]): Promise<number> {
+  return (await db.tek<{ adet: number }>(
+    `SELECT count(*)::int AS adet FROM kalite_merkezi_olcum o WHERE o.uretim_emri_id = ANY($1::int[]) AND ${bekleyen(2)}`, [emirIdler, ...kararOplari(kararlar)]))!.adet;
+}
+
 export interface CevapDurumu { id: number; cevap: KmOlcumCevabi | null; bekliyor: boolean }
 export function cevapDurumlari(db: Db, idler: readonly number[], kararlar: readonly KararOpu[]): Promise<CevapDurumu[]> {
   if (idler.length === 0) return Promise.resolve([]);
