@@ -23,7 +23,7 @@ import { projeGetir, projeKodAdlari, projeKoduIleBul, projeSecenekleri } from '.
 import { malzemeOzetleri, smartesIcinKart, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduBosaYaz, smartesKoduYaz } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, emirNolari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi,
-  araliktakiTerminalIsi, emirlerinProjeleri, elleSayimVar, emrinSonAni, sahipReddiMetni, adimCalismaSahibi, emirUretimIzleri, toplamEmirleriniKilitle, ADIM_BASLAMIS, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
+  araliktakiTerminalIsi, emirlerinProjeleri, elleSayimVar, emrinSonAni, sahipReddiMetni, adimCalismaSahibi, emirUretimIzleri, toplamEmirleriniKilitle, ADIM_BASLAMIS, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, KAYIT_ANI_ILERI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
 } from '../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { type AdimYonetimi, adimYonetimi, coreYonetimindeAc, devralinanSayimlari, devralinanSmartesAdimlari, kisininYonettikleri } from '../uretim-emirleri/disari.ts';
@@ -3236,7 +3236,8 @@ async function adimiYenidenAc(
 // yoksa satır "kişi eşlemesi bekliyor"da durur (kişisiz yazım yok: hareket
 // tablolarında kişi zorunlu); eşleme gelince aynı anla yazılır. CORE reddederse hareket "hata"da kalır, satırın sonraki hareketleri bekler.
 // 4851 D7: "hata"daki hareket emrinde bir şey değiştiyse (bitiş, sayım, kalite kararı) kendiliğinden bir kez daha denenir; değişmediyse
-// denenmez. yeniden: değişmese de denenir (izlemedeki düğme). baslayan: adımı bu çağrıda çalışmaya başlayan satırlar buraya yazılır.
+// denenmez. 5043: SmartES'in saati ileride olduğu için reddedilen hareket, anı gelince denenir ve kendi anıyla yazılır; okuma anına çekilseydi
+// işin süresi saat farkı kadar kayardı. yeniden: değişmese de denenir (izlemedeki düğme). baslayan: adımı bu çağrıda çalışmaya başlayan satırlar buraya yazılır.
 export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?: number; yeniden?: boolean; baslayan?: Set<number> } = {}): Promise<{ yazilan: number; bekleyen: number; hatali: number }> {
   await s.aktarimSirasiAl(db);
   const kisiler = await kisiCozucu(db);
@@ -3253,7 +3254,8 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
       const anahtar = `${String(h.smartesId)}:${String(h.sira)}`;
       const adim = h.adimId;
       const iz = (adim === null ? undefined : izler.get(adim)) ?? '-';
-      if (denenen.has(anahtar) || (h.durum === 'hata' && !secenek.yeniden && h.denemeIzi === iz)) continue;
+      const aniGeldi = h.hata === KAYIT_ANI_ILERI && h.an.getTime() <= zaman.getTime();
+      if (denenen.has(anahtar) || (h.durum === 'hata' && !secenek.yeniden && h.denemeIzi === iz && !aniGeldi)) continue;
       denenen.add(anahtar);
       // 4677: kapanmış SmartES emrinin hareketi yazılmaz (hareket adet ve stok taşımaz).
       if (adim !== null && await smartesEmriKapandiMi(db, adim)) {
