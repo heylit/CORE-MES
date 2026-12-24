@@ -65,6 +65,8 @@ export const projeMaliyetCevabi = z.object({
   // 4897: siparişin satış faturalarından projenin payı, belge kuruyla TL ve KDV hariç, iadesi düşülmüş; iade o paydaki iade tutarı. Gelire ve
   // katkıya girmez. Fatura yoksa ikisi de null; iade yoksa iade null. Fiyat yetkisi yoksa null.
   faturalanan: tutar,
+  // Fatura var ama projenin payı hesaplanamıyor (fiyatı, tutarı ya da adedi eksik kalem); faturası olmayan projede false.
+  faturalananBilinmiyor: z.boolean(),
   iade: tutar,
   // 4370: projenin emirlerinde kalem miktarını aşan adet (gelire girmez, stokta kalır); fazla yoksa null. Adettir, fiyat yetkisi istemez.
   fazlaAdet: z.number().nonnegative().nullable(),

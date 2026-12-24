@@ -363,18 +363,19 @@ export function projeGeliri(paylar: readonly GelirPayi[]): ProjeGeliri {
 // gösterilir: gelir siparişten hesaplandığı için iade orada görünmez. Pay satır ağırlığıyla (satır tutarı / sipariş tutarı) ve satırın içinde
 // projenin gelire giren adediyle bulunur. Payda satırın bütün emirlerinin toplamıdır, sipariş miktarı değil: 100 adetlik satır 97 sağlamla
 // kapanıp 97 adet faturalandıysa faturanın tamamı projenindir. Belge yoksa ikisi de null; bütün fatura iade edildiyse tutar 0, iade doludur.
-// İptal siparişin belgeleri de sayılır. Payı bilinmeyen (fiyatı ya da sipariş tutarı olmayan, emirlerinin adedi sıfır olan) satırda tutar bilinmez.
+// İptal siparişin belgeleri de sayılır. Payı bilinmeyen (fiyatı ya da sipariş tutarı olmayan, emirlerinin adedi sıfır olan) satırda tutar bilinmez;
+// `bilinmiyor` bunu "fatura yok"tan ayırır.
 export interface FaturaPayi {
   siparisTutari: number | null; satirTutari: number | null; projeAdedi: number; satirAdedi: number;
   belgeler: readonly Pick<FaturaKaydi, 'tur' | 'tl'>[];
 }
-export function faturalananTutar(paylar: readonly FaturaPayi[]): { faturalanan: number | null; iade: number | null } {
+export function faturalananTutar(paylar: readonly FaturaPayi[]): { faturalanan: number | null; iade: number | null; bilinmiyor: boolean } {
   let net = 0;
   let iade = 0;
   let belgeVar = false;
   for (const p of paylar) {
     if (p.belgeler.length === 0) continue;
-    if (p.siparisTutari === null || p.siparisTutari <= 0 || p.satirTutari === null || p.satirAdedi <= 0) return { faturalanan: null, iade: null };
+    if (p.siparisTutari === null || p.siparisTutari <= 0 || p.satirTutari === null || p.satirAdedi <= 0) return { faturalanan: null, iade: null, bilinmiyor: true };
     belgeVar = true;
     const oran = (p.satirTutari / p.siparisTutari) * (p.projeAdedi / p.satirAdedi);
     for (const b of p.belgeler) {
@@ -382,7 +383,7 @@ export function faturalananTutar(paylar: readonly FaturaPayi[]): { faturalanan: 
       if (b.tur === 'iade') iade += b.tl * oran;
     }
   }
-  return belgeVar ? { faturalanan: net, iade: iade > 0 ? iade : null } : { faturalanan: null, iade: null };
+  return belgeVar ? { faturalanan: net, iade: iade > 0 ? iade : null, bilinmiyor: false } : { faturalanan: null, iade: null, bilinmiyor: false };
 }
 
 // Siparişin faturası ve iadesi: doviz siparişin para birimiyle KDV hariç tutar (fatura başka para birimindeyse belge günü kuruyla çevrilmiş;

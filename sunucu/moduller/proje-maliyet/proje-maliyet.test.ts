@@ -982,6 +982,15 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     const usd = await belge(k, 'fatura', '600', { paraBirimi: 'USD', kur: '40' });
     await belge(k, 'iade', '100', { asil: usd, paraBirimi: 'USD', kur: '41' });
     assert.deepEqual(uclu(await yetkiliOku(k.projeId)), [null, 19_900, 4100]);
+
+    // 4947: fiyatı 0 girilmiş siparişin faturası var ama payı bulunamaz; fatura yokken "bilinmiyor" denmez, fiyatı göremeyene işaret de gelmez.
+    const z = await siparisliProje('PM.97J', { miktar: '10', birimFiyat: '0' });
+    await isEmriAc(z.projeId, { adet: 10, siparisSatiriId: z.satirId });
+    assert.equal((await yetkiliOku(z.projeId)).faturalananBilinmiyor, false);
+    await belge(z, 'fatura', '500');
+    const zc = await yetkiliOku(z.projeId);
+    assert.deepEqual([zc.faturalanan, zc.iade, zc.faturalananBilinmiyor], [null, null, true]);
+    assert.equal((await yetkiliOku(z.projeId, ['finans.maliyet-oku'])).faturalananBilinmiyor, false);
   });
 
   test('PM-50 (2661 a, 2663): gizli oranlı ayda pay ve toplamlar null, gizli işaretli; taban ve defter gizliliği alındığı anınkidir', async () => {

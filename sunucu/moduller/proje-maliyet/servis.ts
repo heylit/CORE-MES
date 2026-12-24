@@ -231,7 +231,7 @@ export async function emirlerinGelirAdetleri(db: Db, satirIdleri: readonly numbe
 // Satırsız emir gelire girmez ve bildirilir.
 // 4322 D3: telafi emri kendi başına gelire girmez; biten kaynağının eksiğini kapatır, satırın geliri kaynak emirdedir (iki kez sayılmaz).
 // 4370 (Risk k1): rework de girmez (aynı parçayı yeniden işler); gelire pay veren küme kalem toplamının (T) kümesiyle aynıdır.
-async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string, eksikler: EksikVeri[]): Promise<ProjeGeliriSonucu & { fazlaAdet: number | null; faturalanan: number | null; iade: number | null }> {
+async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string, eksikler: EksikVeri[]): Promise<ProjeGeliriSonucu & { fazlaAdet: number | null } & ReturnType<typeof faturalananTutar>> {
   const emirler = new Map(isler.filter((i) => i.emirTuru !== 'telafi' && i.emirTuru !== 'rework').map((i) => [i.uretimEmriId, i]));
   if ([...emirler.values()].some((e) => e.siparisSatiriId === null)) eksikler.push('satirsiz_emir');
   const bagli = [...emirler.values()].filter((e) => e.siparisSatiriId !== null);
@@ -329,7 +329,7 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
   if (butceKuruYok) eksikler.push('butce_kuru_yok');
 
   const { kayitlar: guncel, eksikler: kayitEksikleri, isler, fiyatsiz } = await maliyetKayitlari(db, projeId, bugun);
-  const { gelir, kurFarki, fazlaAdet, faturalanan, iade } = await gelirHesapla(db, isler, bugun, eksikler);
+  const { gelir, kurFarki, fazlaAdet, faturalanan, iade, bilinmiyor } = await gelirHesapla(db, isler, bugun, eksikler);
   // 199 a, 4116: bitmiş iş emri ve bitmiş üretim emrinin malzemesi defterden, açık kayıt güncel fiyatla.
   const isKayitlari = defteriUygula(guncel, await defterOku(db, projeId), await malzemeDefteriOku(db, projeId));
   eksikler.push(...kayitEksikleri, ...fasonEksikleri(isKayitlari).filter((e) => !kayitEksikleri.includes(e)));
@@ -370,6 +370,7 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
     gelir: fiyat(gelir),
     kurFarki: fiyat(kurFarki),
     faturalanan: fiyat(faturalanan),
+    faturalananBilinmiyor: fiyatGorunur && bilinmiyor,
     iade: fiyat(iade),
     // 4370: adet fiyat değildir; fiyat yetkisi olmayan da görür.
     fazlaAdet,

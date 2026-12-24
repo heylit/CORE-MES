@@ -251,15 +251,15 @@ describe('proje-maliyet kuralları', () => {
     const f = (tl: number) => ({ tur: 'fatura' as const, tl });
     const i = (tl: number) => ({ tur: 'iade' as const, tl });
     const pay = (p: Partial<FaturaPayi>): FaturaPayi => ({ siparisTutari: 1000, satirTutari: 1000, projeAdedi: 10, satirAdedi: 10, belgeler: [], ...p });
-    assert.deepEqual(faturalananTutar([]), { faturalanan: null, iade: null });
-    assert.deepEqual(faturalananTutar([pay({})]), { faturalanan: null, iade: null });
-    assert.deepEqual(faturalananTutar([pay({ siparisTutari: 4750, satirTutari: 4750, belgeler: [f(4750), i(712.5)] })]), { faturalanan: 4037.5, iade: 712.5 });
+    assert.deepEqual(faturalananTutar([]), { faturalanan: null, iade: null, bilinmiyor: false });
+    assert.deepEqual(faturalananTutar([pay({})]), { faturalanan: null, iade: null, bilinmiyor: false });
+    assert.deepEqual(faturalananTutar([pay({ siparisTutari: 4750, satirTutari: 4750, belgeler: [f(4750), i(712.5)] })]), { faturalanan: 4037.5, iade: 712.5, bilinmiyor: false });
     // 600 EUR x 40 ve 100 EUR iade x 41: belgenin kendi TL'si.
-    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(24_000), i(4100)] })]), { faturalanan: 19_900, iade: 4100 });
-    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(1000), i(1000)] })]), { faturalanan: 0, iade: 1000 });
-    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(500)] })]), { faturalanan: 500, iade: null });
+    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(24_000), i(4100)] })]), { faturalanan: 19_900, iade: 4100, bilinmiyor: false });
+    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(1000), i(1000)] })]), { faturalanan: 0, iade: 1000, bilinmiyor: false });
+    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(500)] })]), { faturalanan: 500, iade: null, bilinmiyor: false });
     // Siparişi aşan fatura olduğu gibi: 1.200 - 100.
-    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(1200), i(100)] })]), { faturalanan: 1100, iade: 100 });
+    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(1200), i(100)] })]), { faturalanan: 1100, iade: 100, bilinmiyor: false });
     // Aynı satırdan iki proje (6 ve 4 adet).
     assert.deepEqual([6, 4].map((projeAdedi) => faturalananTutar([pay({ projeAdedi, belgeler: [f(1000)] })]).faturalanan), [600, 400]);
     // 100 adetlik satır 97 sağlamla kapandı, 97 adet faturalandı: tamamı projenindir.
@@ -268,7 +268,7 @@ describe('proje-maliyet kuralları', () => {
     assert.equal(faturalananTutar([pay({ satirTutari: 250, belgeler: [f(1000)] })]).faturalanan, 250);
     assert.equal(faturalananTutar([pay({ satirTutari: 250, belgeler: [f(1000)] }), pay({ satirTutari: 750, belgeler: [f(1000)] })]).faturalanan, 1000);
     for (const p of [{ siparisTutari: null }, { satirTutari: null }, { siparisTutari: 0 }, { satirAdedi: 0 }]) {
-      assert.deepEqual(faturalananTutar([pay({ ...p, belgeler: [f(1000)] })]), { faturalanan: null, iade: null });
+      assert.deepEqual(faturalananTutar([pay({ ...p, belgeler: [f(1000)] })]), { faturalanan: null, iade: null, bilinmiyor: true });
     }
   });
 

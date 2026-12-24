@@ -101,7 +101,7 @@ describe('2663 genel gider gizli maskesi', () => {
       // 4370: fazlaAdet adettir, gizli ayın tutarı değildir; maskelenmez.
       'genelGiderGizli', 'ozet', 'fiyatsizMalzemeler', 'telafi', 'fazlaAdet',
       // 4897: fatura ve iade belge tutarıdır, genel giderden türemez; maskelenmez.
-      'faturalanan', 'iade'];
+      'faturalanan', 'faturalananBilinmiyor', 'iade'];
     assert.deepEqual(Object.keys(projeMaliyetCevabi.shape).sort(), [...bilinen].sort());
   });
 

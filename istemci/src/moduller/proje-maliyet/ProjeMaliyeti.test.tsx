@@ -32,6 +32,7 @@ const cevap = (fiyatGorunur: boolean, o: Partial<ProjeMaliyetCevabi> = {}): Proj
   gelir: fiyatGorunur ? 2000 : null,
   kurFarki: fiyatGorunur ? 0 : null,
   faturalanan: null,
+  faturalananBilinmiyor: false,
   iade: null,
   fazlaAdet: null,
   butce: null,
@@ -157,6 +158,11 @@ describe('Proje maliyet sekmesi', () => {
     sunucuKur(() => json(200, cevap(true, { faturalanan: 500 })));
     cizdir();
     expect(await screen.findByText('İade yok · KDV hariç')).toBeTruthy();
+    cleanup();
+    // 4947: fatura var ama payı hesaplanamıyor; kart kaybolmaz, nedenini yazar.
+    sunucuKur(() => json(200, cevap(true, { faturalananBilinmiyor: true })));
+    cizdir();
+    expect((await screen.findByText('Faturalanan')).parentElement!.parentElement!.textContent).toMatch(/—.*Fatura var; fiyatı ya da adedi eksik kalem/);
     cleanup();
     sunucuKur(() => json(200, cevap(false)));
     cizdir();
@@ -310,6 +316,40 @@ describe('Proje maliyet sekmesi', () => {
     cizdir();
     expect(await screen.findByText(/Rotada işçilik \(kişi\) süresi planlanmamış/)).toBeTruthy();
     expect(screen.getAllByText('İşçilik planı yok')).toHaveLength(2);
+  });
+
+  it('4947: eksikler kartların altında kapalı gelir, sayısı yazar; toplamlara girmeyen kalem listenin dışındadır; eksik yoksa satır yoktur', async () => {
+    sunucuKur(() => json(200, cevap(true, { eksikler: ['iscilik_plani_yok', 'fason_siparisi_yok'], eksikKalemler: ['fason'], katkiPayi: null, katkiOrani: null })));
+    cizdir();
+    const ozet = (await screen.findByText('2 eksik bilgi')).closest('details')!;
+    expect(ozet.open).toBe(false);
+    expect(within(ozet).getAllByRole('listitem', { hidden: true })).toHaveLength(2);
+    const kalem = screen.getByText(/Toplamlara girmeyen kalemler/);
+    expect(ozet.contains(kalem)).toBe(false);
+    const gelir = screen.getByText('Proje geliri');
+    for (const x of [ozet, kalem]) expect(gelir.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText('İşçilik planı ve fason siparişi yok').length).toBeGreaterThan(0);
+    cleanup();
+    sunucuKur(() => json(200, cevap(true, { eksikler: [], eksikKalemler: [] })));
+    cizdir();
+    await screen.findByText('Proje geliri');
+    expect(screen.queryByText(/eksik bilgi/)).toBeNull();
+  });
+
+  it('4947: hesaplanamayan kart nedenini kendi yazar', async () => {
+    sunucuKur(() => json(200, cevap(true, { eksikler: ['kur_yok', 'is_emri_yok'], gelir: null, gerceklesen: null, katkiPayi: null, katkiOrani: null })));
+    cizdir();
+    const kart = async (ad: string) => (await screen.findByText(ad, { selector: '.tc-sayi-baslik' })).parentElement!.textContent;
+    expect(await kart('Proje geliri')).toContain('Kur girilmemiş');
+    expect(await kart('Gerçekleşen maliyet')).toContain('Üretim emri yok');
+    cleanup();
+    sunucuKur(() => json(200, cevap(true, { eksikler: ['is_emirleri_bagli_degil'], gerceklesen: null })));
+    cizdir();
+    expect(await kart('Gerçekleşen maliyet')).toContain('Emir süreleri yok');
+    cleanup();
+    sunucuKur(() => json(200, cevap(true, { eksikler: ['kur_yok'], gelir: 1234 })));
+    cizdir();
+    expect(await kart('Proje geliri')).toContain('1.234 TL');
   });
 
   it('3384-c a: fiyatı bilinmeyen malzemeler Logo son alış önerisiyle listelenir; öneri toplamlara girmez', async () => {

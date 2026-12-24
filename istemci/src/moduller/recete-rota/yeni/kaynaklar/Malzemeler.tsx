@@ -16,9 +16,6 @@ import { SahibindeDuzenle } from './parcalar.tsx';
 // Kayıt belgesindeki kartı olmayan eski kalemler yalnız okunur (204 a).
 type Malzeme = NonNullable<RrDurumu['items']>[number];
 
-export const MALZEMELER_ACIKLAMASI = 'Kalemler Malzeme Kataloğu kartlarından okunur; kod, ad, birim ve kategori orada değişir. Stok miktarı salt '
-  + 'okunurdur. Birim maliyet Finans > Malzeme maliyetleri\'nde yazılır, yazılmamışsa Satın Alma kg fiyatından, o da yoksa son alıştan gelir: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.';
-
 export function Malzemeler({ veri, yetki, git }: EkranOzellikleri) {
   const { durum } = veri;
   const [arama, aramaYaz] = useState('');
@@ -119,8 +116,8 @@ function KartTablosu({ baslik, kartlar, durum, yetki, semadaAc }: {
     // Finans > Malzeme maliyetleri ile aynı yazım (karar 2464: ₺, en çok dört ondalık).
     if (!k) return 'Girilmedi';
     const tutar = `${Number(k.birimMaliyet).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${k.paraBirimi === 'TRY' ? '₺' : k.paraBirimi}`;
-    if (k.kaynak === 'son-alis') return <>{tutar} <small>Satın Alma son alışından{k.alisGunu !== undefined && `, ${tarih(k.alisGunu)}`}</small></>;
-    return k.kaynak === 'satin-alma' ? <>{tutar} <small>Satın Alma kg fiyatından</small></> : tutar;
+    if (k.kaynak === 'son-alis') return <>{tutar} <small className="tc-rr2-maliyet-kaynagi">Son alış{k.alisGunu !== undefined && `, ${tarih(k.alisGunu)}`}</small></>;
+    return k.kaynak === 'satin-alma' ? <>{tutar} <small className="tc-rr2-maliyet-kaynagi">Satın Alma kg fiyatı</small></> : tutar;
   };
 
   if (kartlar.length === 0) return <DurumKutusu durum="bos" mesaj="Bu süzgeçle kart yok." />;
