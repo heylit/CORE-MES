@@ -370,7 +370,7 @@ const makineOzeti = (id: number | null, makine: ReadonlyMap<number, { kod: strin
 // 4988: kayıtların hâlâ açık olan sayılmayan adedi (kayıt kimliğiyle). Sorgu sayısı kayıtla artmaz.
 async function acikSayilmayanlar(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<Map<number, HataliSayilmayan>> {
   const sonuc = new Map<number, HataliSayilmayan>();
-  const olabilir = satirlar.filter((r) => r.iptalZamani === null && r.sayilmayanAdet !== 0);
+  const olabilir = satirlar.filter((r) => r.sayilmayanAdet !== 0);
   if (olabilir.length === 0) return sonuc;
   const isEmriIdleri = new Set(olabilir.map((r) => r.isEmriId));
   const hepsi = await s.isEmirleriGetir(db, [...new Set(olabilir.map((r) => r.uretimEmriId))]);
