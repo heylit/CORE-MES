@@ -29,6 +29,7 @@ const MODUL: Record<string, { ad: string; simge: SimgeAdi }> = {
   formlar: { ad: 'Formlar', simge: 'file' },
   'idari-isler': { ad: 'İdari işler', simge: 'truck' },
   'ortak-dosyalar': { ad: 'Ortak dosyalar', simge: 'layers' },
+  sevkiyat: { ad: 'Sevkiyat', simge: 'truck' },
   smartes: { ad: 'SmartES', simge: 'cpu' },
   'tezgah-baglantisi': { ad: 'Tezgâh bağlantısı', simge: 'chart' },
 };

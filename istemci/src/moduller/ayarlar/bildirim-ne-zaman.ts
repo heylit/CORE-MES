@@ -72,6 +72,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'stok.istek-teslim-edildi': 'Malzeme isteğin doğrudan teslim edilip kapanınca',
   'stok.araba-devralindi': 'Arabandaki istekli malzemeyi başka depocu alınca',
   'stok.mal-kabul-yapildi': 'Satın alma mal kabulü yapılınca, belge başına',
+  'sevkiyat.kontrol-listesi-eksik': 'Mal, kontrol listesi doldurulmadan ya da eksik doldurularak gidince; durak başına bir kez, eksik tamamlanınca kapanır',
   'uretim-emirleri.fason-gidis-duzeltildi': 'Fason gidişi düzeltilince, gidişin sevkiyat kalemi çıkmışsa',
   'uretim-emirleri.kaynakta-muayene-bekliyor': 'Kaynağında muayene seçili fason adımın parçası firmaya gidince; Kalite Merkezi onaylayınca kapanır',
   'stok.fason-gkk-bekliyor': 'Fason dönüşü karantinaya karar bekliyor girince; Kalite Merkezi bütün adedi kararlayınca kapanır',

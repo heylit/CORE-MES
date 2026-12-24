@@ -24,23 +24,23 @@ describe('Yükle adımı (3348 a)', () => {
 
   it('araç özeti çıkış bekleyen ve irsaliye no eksik durağı ayrı sayar; alımda irsaliye no istenmez', () => {
     const kalemler = new Map([[1, [kalem({})]], [2, [kalem({ asama: 'tamamlandi' })]]]);
-    expect(aracOzeti([durak(is(1)), durak(is(2, { belgeNo: 'ORN-IRS-1' })), durak(is(3, { tur: 'alim' }))], kalemler)).toEqual({ cikis: 1, hazirDegil: 0, irsaliye: 1 });
+    expect(aracOzeti([durak(is(1)), durak(is(2, { belgeNo: 'ORN-IRS-1' })), durak(is(3, { tur: 'alim' }))], kalemler)).toEqual({ cikis: 1, hazirDegil: 0, irsaliye: 1, liste: 0 });
   });
 
   it('3925: kalemi hazır olmayan durak sayılır; araç "Yola hazır" olmaz', () => {
     const hazirDegil = kalem({ asama: 'yolda', ilerleme: 'OP 20', is: { id: 1, tarih: '2026-01-05', durum: 'yolda', tetiklendi: null } });
     const kalemler = new Map([[1, [hazirDegil]]]);
-    expect(aracOzeti([durak(is(1, { belgeNo: 'ORN-IRS-1' }))], kalemler)).toEqual({ cikis: 0, hazirDegil: 1, irsaliye: 0 });
+    expect(aracOzeti([durak(is(1, { belgeNo: 'ORN-IRS-1' }))], kalemler)).toEqual({ cikis: 0, hazirDegil: 1, irsaliye: 0, liste: 0 });
   });
 
   it('4935: aynı durakta iki firmanın kalemi iki irsaliye sayılır; aktarmanın alış yüzünde irsaliye istenmez', () => {
     const kalemler = new Map([1, 2].map((id) => [id, [kalem({ firmaId: id, asama: 'tamamlandi' })]]));
-    expect(aracOzeti([durak(is(1), is(2))], kalemler)).toEqual({ cikis: 0, hazirDegil: 0, irsaliye: 2 });
-    expect(aracOzeti([{ ...durak(is(3, { tur: 'aktarma' })), alis: true }], new Map())).toEqual({ cikis: 0, hazirDegil: 0, irsaliye: 0 });
+    expect(aracOzeti([durak(is(1), is(2))], kalemler)).toEqual({ cikis: 0, hazirDegil: 0, irsaliye: 2, liste: 0 });
+    expect(aracOzeti([{ ...durak(is(3, { tur: 'aktarma' })), alis: true }], new Map())).toEqual({ cikis: 0, hazirDegil: 0, irsaliye: 0, liste: 0 });
   });
 
   it('4935: aynı firmanın iki kalemi olan durak bir çıkış, bir irsaliye sayılır', () => {
     const kalemler = new Map([1, 2].map((id) => [id, [kalem({ firmaId: 1 })]]));
-    expect(aracOzeti([durak(is(1), is(2))], kalemler)).toEqual({ cikis: 1, hazirDegil: 0, irsaliye: 1 });
+    expect(aracOzeti([durak(is(1), is(2))], kalemler)).toEqual({ cikis: 1, hazirDegil: 0, irsaliye: 1, liste: 0 });
   });
 });

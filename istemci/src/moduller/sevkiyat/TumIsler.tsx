@@ -16,7 +16,9 @@ import {
   type Donem, type Gorunum, type Gruplama, type Hazirlik, type Ozet, type Suzgec, type Yon,
   guneAlGovdesi, tasimaAdi, YON_ADLARI,
 } from './tum-isler.ts';
+import { EksikListeler } from './EksikListeler.tsx';
 import { ElleIsFormu } from './ElleIsFormu.tsx';
+import { listeRozeti, useEksikListeler } from './kontrol-listesi.ts';
 import { kabulYolu, useDepoCikisi, useIsKomutu, useKalemKomutu, useTumIsler, useYetki } from './veri.ts';
 import './sevkiyat.css';
 import './tum-isler.css';
@@ -87,6 +89,11 @@ export function TumIsler() {
     setElleAcik(true);
     setParametreler((o) => { const s = new URLSearchParams(o); s.delete('elle'); return s; }, { replace: true });
   }, [elleIstegi, yetki.isYaz, setParametreler]);
+  // 4935: kaliteye giden haber `?kontrol=eksik` ile listesi eksik teslimleri açar.
+  const eksikListeler = useEksikListeler().data;
+  const kontrolAcik = parametreler.get('kontrol') === 'eksik';
+  const kontrolAc = (ac: boolean) => setParametreler((o) => { const s = new URLSearchParams(o); if (ac) s.set('kontrol', 'eksik'); else s.delete('kontrol'); return s; }, { replace: true });
+  const listeEksigi = (r: TumIsSatiri) => eksikListeler?.eksikler.find((e) => (r.is !== null && e.isIdleri.includes(r.is.id)) || (r.kalemId !== null && e.kalemIdleri.includes(r.kalemId)));
   // Sayfa açıkken genel aramadan yeni emir seçilirse süzgeç ona geçer.
   const gelenAra = gelen?.ara ?? null;
   const gelenGorunum = gelen?.gorunum ?? null;
@@ -186,6 +193,8 @@ export function TumIsler() {
     if (r.istenenTarih && r.istenenTarih !== g && !geciktiMi(r, bugun)) {
       alt.push(<span key="i">istenen {kisaTarih(r.istenenTarih)}{gecKalacakMi(r) && r.hazirTarihi && <b> (+{fark(r.hazirTarihi, r.istenenTarih)} gün)</b>}</span>);
     }
+    const e = listeEksigi(r);
+    if (e) alt.push(<span key="k" data-gecikti>{listeRozeti(e).metin}</span>);
     return <span className="tc-ti-hucre">{durumRozeti(r)}{alt.map((x, i) => <span key={i} className="tc-ti-alt">{x}</span>)}</span>;
   }
 
@@ -399,6 +408,7 @@ export function TumIsler() {
               ? 'Sevke ya da almaya aday bütün kalemler. Sevke gönderilen kalem Sevk planının havuzuna düşer.'
               : 'Sevkiyat taşımayı seçer ve tetikler; depo çıkışı ya da depo kabulü depoda yapılır.'}</div>
           </div>
+          {eksikListeler !== undefined && eksikListeler.eksikler.length > 0 && <Dugme simge="clipboard-check" title="Kontrol listesi doldurulmadan ya da eksik doldurularak giden mal" onClick={() => kontrolAc(true)}>Eksik kontrol listesi · {eksikListeler.eksikler.length}</Dugme>}
           {yetki.isYaz && <Dugme simge="plus" title="Numune, tamir, kalibrasyon, iade gibi kaynağı olmayan iş" onClick={() => setElleAcik(true)}>Elle iş</Dugme>}
           <div className="tc-ti-kip tc-ti-kip-ana" role="tablist" aria-label="Görünüm">
             {([['karar', 'Gönderilecek', 'clock'], ['sevkiyat', 'Sevkiyattaki', 'route']] as const).map(([kod, ad, simge]) => (
@@ -527,6 +537,7 @@ export function TumIsler() {
       {elleAcik && <ElleIsFormu bugun={bugun} kapat={() => setElleAcik(false)} acildi={() => { setElleAcik(false); gorunumSec('sevkiyat'); }} />}
       {fazlaSevk.pencere}
       {cikis.pencere}
+      {kontrolAcik && eksikListeler && <EksikListeler veri={eksikListeler} yazar={yetki.isYaz || cikisYapar} kapat={() => kontrolAc(false)} />}
       {digerSatir && (
         <DigerPenceresi r={digerSatir} erkenZorlar={yetki.onayla} calisiyor={komut.isPending} kapat={() => setDiger(null)}
           serbestBirak={(tasima, gerekce) => serbestBirak([digerSatir.anahtar], tasima, gerekce, () => setDiger(null))}

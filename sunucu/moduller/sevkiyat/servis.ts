@@ -12,6 +12,7 @@ import type {
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { durakPaletiGecerli } from '#paylasilan/sevk-yuku.ts';
 import { duraklaraAyir, irsaliyeAnahtari, ortakOlmayanNumara } from '#paylasilan/sevk-duragi.ts';
+import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kimlikCoz, kimlikGecerliMi, kimlikSifrele, KIMLIK_SAKLAMA_GUN } from './kimlik-sifre.ts';
 import { malzemeAdlari, malzemeOzetleri } from '../malzemeler/disari.ts';
@@ -37,6 +38,7 @@ import {
 import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi } from './kurallar.ts';
 import { fasonSevkiBildir, urunSevkiBildir } from './sevk-olaylari.ts';
 import { satisSatirlariniKilitle } from './fazla-sevk.ts';
+import { kontrolIsTeslimi } from './kontrol-listesi.ts';
 import * as sorgu from './sorgular.ts';
 import { gelenKabulleri, fasonAlimininGidisi, onayKalkincaTetikGeriAl, onaydaTetikle, tasimaDegistir, teslimOncesiIhlal } from './tum-isler.ts';
 import { urunKalemiSiparisleri } from './urun-musterisi.ts';
@@ -533,7 +535,7 @@ function uyarili<T extends object>(cevap: T, uyarilar: string[]): T & { uyarilar
 
 // Elle durum: yoldaki iş tamamlanır ya da yapılamayıp havuza döner; havuzdaki iş elle kapanır; tamamlanan yeniden açılır;
 // yanlış girilen sonuç geri alınır. Sonuç işin onaylı plandaki son durağına yazılır; o planın satırı kilitlenir.
-export async function isDurumuDegistir(db: Db, id: number, govde: IsDurumuGovdesi, kisiId: number | null = null): Promise<IsCevabi> {
+export async function isDurumuDegistir(db: Db, id: number, govde: IsDurumuGovdesi, kisiId: number | null = null, gunluk?: Gunluk): Promise<IsCevabi> {
   const ilk = await sorgu.isGetir(db, id);
   if (!ilk || ilk.iptalEdildi) throw bulunamadi('İş bulunamadı ya da iptal edilmiş.');
   const ilkDurak = await sorgu.isinSonOnayliDuragi(db, id);
@@ -560,6 +562,7 @@ export async function isDurumuDegistir(db: Db, id: number, govde: IsDurumuGovdes
   if (teslimDegisti) await fasonSevkiBildir(db, { fasonHareketIdleri: await sorgu.isinFasonHareketleri(db, id), teslim: yeni.durum === 'tamamlandi', kisiId });
   if (yeni.durum !== onceki.durum && (yeni.durum === 'yolda' || yeni.durum === 'tamamlandi')) await sorgu.urunFirmalariniYaz(db, [id]);
   const uyarilar = await urunSevkiBildir(db, { satirlar: await sorgu.islerinUrunSatirlari(db, [id]), onceki: onceki.durum as IsDurumu, yeni: yeni.durum as IsDurumu, kisiId });
+  if (teslimDegisti) await kontrolIsTeslimi(db, id, yeni.durum === 'tamamlandi', kisiId, gunluk);
   if (yeni.durum !== onceki.durum && (yeni.durum === 'yolda' || yeni.durum === 'tamamlandi')) uyarilar.push(...await donmusFasonUyarilari(db, id));
   return uyarili({ is: isCevabi(yeni) }, uyarilar);
 }

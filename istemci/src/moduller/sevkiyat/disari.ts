@@ -7,6 +7,8 @@ export { UrunSevkleri } from './UrunSevki.tsx';
 // 4819: stoğun depo çıkışı da siparişten fazla sevki aynı pencerede sorar.
 export { useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
 export { useDepoCikisi } from './veri.ts';
+// 4935: fasona gönderme penceresi de firmanın aldığı malda kontrol listesini sorar.
+export { useCikisListesi } from './KontrolListesi.tsx';
 // 4935: çıkışta yazılan miktarın okunması; Depo sevk penceresi ile Yükleme aynı kuralı söyler.
 export { cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar } from './cikis-miktari.ts';
 
