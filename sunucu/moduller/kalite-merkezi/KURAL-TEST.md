@@ -120,5 +120,8 @@
 | 4877 D4a: çıkan belge değişmez: içeriği ve PDF'i saklanır, sonra değişen ölçüm, parça adı ve baskı düzeni onu değiştirmez; düzeltme yeni numaralı belgedir | `belge-kaydi/belge-kaydi.test.ts` "BK-2", "BK-3" |
 | 4877 D4a: karar bekleyen varken belge ayara göre durur, nedenle ya da uyarıyla çıkar; bekleyen ve neden kayıtta kalır, kâğıda basılmaz | `belge-kaydi/belge-kaydi.test.ts` "BK-4", "BK-R2", "BK-R3" |
 | 4877 D4a: görülen rapor değiştiyse belge çıkmaz; okuyan çıkaramaz, çıkmış belgeyi açar | `belge-kaydi/belge-kaydi.test.ts` "BK-3", "BK-5"; istemci `emirler/olcum-raporu.test.tsx` |
+| 4877 D4a: ölçülmüş balon resimden kaldırılsa da raporda kalır; ana işe birleşen kolun ölçümü ve bekleyeni girer, birleşmeyen kol adıyla söylenir; cevapsız sınır dışı ölçü ve kararsız alet ölçümü bekleyendir | `belge-kaydi/belge-kaydi.test.ts` "BK-6", "BK-7", "BK-8", "BK-R5" |
+| 4877 D4a: FAI ölçüsü onaylanmış ilk parçanın ölçümüdür; reddedilen, seri, periyodik numune ve başka adımın ölçümü basılmaz | `belge-kaydi/belge-kaydi.test.ts` "FAI-1", "FAI-R1" |
+| 4877 D4a: FAI malzemesi emre çıkılan lottandır, sarf malzemesi girmez; kaydı olmayan alan "Yok" yazar ve çıkarmadan önce sayılır | `belge-kaydi/belge-kaydi.test.ts` "FAI-2", "FAI-R2", "FAI-R3"; istemci `emirler/olcum-raporu.test.tsx` |
 | 4877 D4b: ölçüm analizi emirlerde girilen ölçümlerdendir ve Resim ve modeller'deki Cp / Cpk tablosuyla aynı değeri verir; muayene formundan ve elle girilmiş seri salt okunur eski kayıttır, hesaba girmez | istemci `spc/OlcumAnalizi.test.tsx` "G1, G2", "değer yazılmaz" |
 | 4877 D4b: eşiğin altında endeks ve grafik yerine kaç ölçüm olduğu yazar; olmayan sınır sıfır sayılmaz | istemci `spc/OlcumAnalizi.test.tsx` "G3", "tek taraflı"; `spc/hesap.test.ts` |

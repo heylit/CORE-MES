@@ -8,7 +8,9 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { KmCikanBelge, KmOlcumRaporuCevabi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import type { KmCikanBelge, KmFaiCevabi, KmFaiIcerigi, KmOlcumRaporuCevabi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import { faiKagitlari } from '#paylasilan/fai-raporu.ts';
+import { pdfSayfaSayisi } from '#paylasilan/pdf/pdf-ekle.ts';
 import { olcumRaporuKagidi, raporAraligi, raporDegeri, raporSiniri } from '#paylasilan/olcum-raporu.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
 import { satinAlmaFormPdf, type CizimKaydi } from '#paylasilan/satin-alma-form-pdf.ts';
@@ -19,7 +21,7 @@ import { ornekMalzemeNo } from '../../malzemeler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { numuneIste } from '../disari.ts';
 import { resimMerkezdenEkle } from '../studyo.ts';
-import { ayriRaporlananKollar, BELGE_ILETILERI, cikarmaEngeli, raporResimleri } from './kurallar.ts';
+import { ayriRaporlananKollar, BELGE_ILETILERI, cikarmaEngeli, faiEksikleri, ilkParcaninOlcumleri, raporResimleri } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -50,6 +52,42 @@ describe('kayıttan çıkan belge: saf kurallar', () => {
   test('BK-R2 bekleyen varken kip: durdur, neden iste, geç; bekleyen yoksa hepsi geçer', () => {
     assert.deepEqual((['durdur', 'sor', 'gec'] as const).map((k) => cikarmaEngeli(['x'], k, null)), ['durdur', 'neden', null]);
     assert.deepEqual([cikarmaEngeli(['x'], 'sor', 'neden'), cikarmaEngeli(['x'], 'durdur', 'neden'), cikarmaEngeli([], 'durdur', null)], [null, 'durdur', null]);
+  });
+
+  const BOS_FAI: Omit<KmFaiIcerigi, 'eksikler'> = {
+    rapor: { emirNo: 'ORN-1', emirAdedi: 5, parcaNo: 'ORN-P', parcaAd: 'Flanş', satirlar: [], olculmemis: 0, sinirDisi: 0, oncekiDisi: 0, yanlisYazim: 0 },
+    kurum: '', musteri: null, siparisNo: null, lotlar: [], malzemeler: [], lotsuzMalzeme: 0, ozelProsesler: [], belgeler: [], ncrler: [],
+  };
+
+  test('FAI-R1 ilk onaylı ilk parça esastır; onda ölçülmemiş ya da ölçümü düşmüş balon sonraki onaylıdan gelir', () => {
+    const m = (balonId: number, kararId: number, dustu = false) => ({ balonId, kararId, dustu });
+    const s = ilkParcaninOlcumleri([m(1, 7), m(1, 4), m(2, 4, true), m(2, 7), m(3, 7), m(4, 4, true)]);
+    assert.deepEqual([...s].map(([b, x]) => [b, x.kararId]).sort(), [[1, 4], [2, 7], [3, 7]]);
+  });
+
+  test('FAI-R2 eksikler: boş alan, sertifikasız malzeme, sertifikasız dış işlem ve ölçülmeyen ölçü sayılır; tamamsa liste boştur', () => {
+    const malzeme = { kod: 'ORN-H', ad: 'Çubuk', lotNo: 'L1', partiNo: null, dokumNo: null, sertifikaNo: null, belgeler: [] };
+    const islem = { opNo: 40, ad: 'Kaplama', firma: 'Deneme', siparisNo: 'S-1' };
+    assert.deepEqual(faiEksikleri(BOS_FAI), ['Form 1: üretim lotu yok', 'Form 1: müşteri siparişi bağlı değil', 'Form 2: emre malzeme lotu çıkılmamış']);
+    const dolu = { ...BOS_FAI, lotlar: ['U1'], siparisNo: 'S', malzemeler: [{ ...malzeme, sertifikaNo: 'SRT' }] };
+    assert.deepEqual(faiEksikleri(dolu), []);
+    assert.deepEqual(faiEksikleri({ ...dolu, malzemeler: [malzeme], lotsuzMalzeme: 2, ozelProsesler: [islem], rapor: { ...BOS_FAI.rapor, olculmemis: 3, sinirDisi: 1 } }),
+      ['Form 2: ORN-H L1 malzeme sertifikası yok', 'Form 2: 2 malzeme çıkışının lotu yok', 'Form 2: özel proses sertifikası yok', 'Form 3: 3 ölçü ilk parçada ölçülmemiş', 'Form 3: 1 ölçü uygun değil']);
+    assert.deepEqual(faiEksikleri({ ...dolu, ozelProsesler: [islem], belgeler: [{ tur: 'Özel proses sertifikası', no: 'B1', gecerlilik: null }] }), []);
+  });
+
+  test('FAI-R3 üç form: kaydı olmayan alan "Yok" yazar; malzeme, dış işlem ve belge Form 2 satırıdır', () => {
+    const [f1, f2, f3] = faiKagitlari({
+      ...BOS_FAI, eksikler: [], malzemeler: [{ kod: 'ORN-H', ad: 'Çubuk', lotNo: 'L1', partiNo: 'P1', dokumNo: 'D1', sertifikaNo: 'SRT', belgeler: ['s.pdf'] }],
+      ozelProsesler: [{ opNo: 40, ad: 'Kaplama', firma: 'Deneme', siparisNo: 'S-1' }], belgeler: [{ tur: 'Test raporu', no: 'T1', gecerlilik: '2027-05-01' }],
+    }, { faiNedeni: 'tasarim', kapsam: 'kismi' }, { no: 'FAI-1', tarih: '2026-12-02T08:00:00.000Z', kisi: 'Deneme Kişi' }, { dokNo: '', revNo: '', revTarihi: '', gizlilik: '', uyari: '' }, null);
+    const giris = JSON.stringify(f1!.giris);
+    for (const [ad, v] of [['Seri ya da lot no', 'Yok'], ['Müşteri', 'Yok'], ['Sipariş no', 'Yok'], ['Kapsam', 'Kısmi FAI'], ['Neden', 'Tasarım ya da revizyon değişti']]) assert.ok(giris.includes(JSON.stringify([ad, v])), ad);
+    assert.deepEqual(f1!.satirlar.map((x) => x.hucreler), [['Test raporu', 'T1', '01.05.2027']]);
+    assert.deepEqual(f2!.satirlar.map((x) => x.hucreler), [
+      ['Malzeme', { ad: 'ORN-H Çubuk' }, 'L1, Parti P1, Döküm D1', 'SRT, s.pdf'], ['Dış işlem', { ad: 'Op 40 Kaplama' }, 'Deneme, S-1', ''], ['Belge', { ad: 'Test raporu' }, '', 'T1'],
+    ]);
+    assert.deepEqual([f1, f2, f3].map((f) => f!.baslik.slice(-6)), ['FORM 1', 'FORM 2', 'FORM 3']);
   });
 
   test('BK-R5 ayrı raporlanan kol: yalnız emrin altındaki, birleşmemiş, iptal olmayan; üst ve kardeş girmez, kolun kolu girer', () => {
@@ -306,6 +344,7 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
        SELECT parca_no, parca_ad, 1, acan_id, istasyon_id, malzeme_no, id, 1 FROM uretim_emri WHERE id = $1 RETURNING id`, [emir]))!.id;
     await olc(b3, '10', undefined, emir);
     const kolNo = (await rapor(kol)).rapor.emirNo;
+    assert.deepEqual([(await rapor(kol)).ustEmir, (await rapor()).ustEmir], [(await rapor()).rapor.emirNo, null]);
     const once = await rapor();
     const kolOlcumu = await olc(b3, '10.4', undefined, kol);
     const { id: numuneId } = await o().vt.tx((db) => numuneIste(db, yonId, { uretimEmriId: kol, opNo: 10, balonlar: [b3], neden: 'Her 20 parça' }));
@@ -321,5 +360,96 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     await olc(b3, '10.4', numuneId, kol);
     assert.equal((await yaz(kalite, `/kalite-merkezi/studyo/numuneler/${String(numuneId)}/karar`, { karar: 'ret', not: 'Sınır dışı' })).statusCode, 200);
     assert.ok((await rapor()).bekleyen.some((x) => x.startsWith(`${kolNo}: `) && x.includes('açık NCR')), 'kolun uygunsuzluğu kolun numarasıyla');
+  });
+
+  test('FAI-1 onaylı ilk parça yokken çıkmaz; onaylanan ilk parçanın ölçümü basılır, reddedilen, seri, periyodik numune ve başka adımın ölçümü basılmaz; çıkan belge donar', async () => {
+    const fEmir = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, istasyon_id, malzeme_no)
+       SELECT parca_no, parca_ad, 5, acan_id, istasyon_id, malzeme_no FROM uretim_emri WHERE id = $1 RETURNING id`, [emir]))!.id;
+    const adimlar = await o().sahip.sorgu<{ id: number; opNo: number }>(
+      `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, kisi_id)
+       SELECT $1, sira, op_no, operasyon_tipi_id, ad, kisi_id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $2 ORDER BY sira LIMIT 2 RETURNING id, op_no AS "opNo"`, [fEmir, emir]);
+    const [a1, a2] = [adimlar[0]!, adimlar[1]!];
+    const fyol = `/kalite-merkezi/belge-kaydi/fai/${String(fEmir)}`;
+    const fai = async (): Promise<KmFaiCevabi> => { const r = await oku(kalite, fyol); assert.equal(r.statusCode, 200, r.body); return r.json() as KmFaiCevabi; };
+    const cikarFai = async (cerez = kalite) => yaz(cerez, fyol, { damga: (await fai()).damga, faiNedeni: 'yeni-parca', kapsam: 'tam', neden: 'Deneme' });
+    const koy = async (balonId: number, d: string, isEmriId: number | null, numuneId: number | null = null) => (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, deger, uygun, kaynak, kisi_id, is_emri_id, numune_id, iz_tutuldu)
+       VALUES ($1, $2, $3, true, 'kalite', $4, $5, $6, true) RETURNING id::int AS id`, [balonId, fEmir, d, yonId, isEmriId, numuneId]))!.id;
+    const karar = (k: 'onay' | 'ret', isEmriId: number, sonOlcum: number) => o().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_ilk_parca_karari (uretim_emri_id, karar, adet, kisi_id, is_emri_id, olcu_durumu, eksik_olcu, sinir_disi_olcu, son_olcum_id)
+       VALUES ($1, $2, 1, $3, $4, 'tam', 0, 0, $5)`, [fEmir, k, yonId, isEmriId, sonOlcum]);
+    const degerler = async () => (await fai()).icerik.rapor.satirlar.map((s) => [s.no, s.son === null ? null : Number(s.son.deger)]);
+
+    await karar('ret', a1.id, await koy(b1, '10.04', a1.id));
+    assert.deepEqual(await degerler(), [[1, null], [3, null]]);
+    const erken = await cikarFai();
+    assert.deepEqual([erken.statusCode, ileti(erken)], [409, BELGE_ILETILERI.ilkParcaYok]);
+
+    await koy(b1, '10.01', a1.id);
+    const { id: numuneId } = await o().vt.tx((db) => numuneIste(db, yonId, { uretimEmriId: fEmir, opNo: a1.opNo, balonlar: [b3], neden: 'Her 20 parça' }));
+    await koy(b3, '10.03', a1.id, numuneId);
+    await karar('onay', a1.id, await koy(b3, '9.99', a2.id));
+    await koy(b1, '9.96', a1.id);
+    assert.deepEqual(await degerler(), [[1, 10.01], [3, null]], 'yalnız onaylanan ilk parçanın dönemi ve adımı');
+    await karar('onay', a2.id, await koy(b3, '10.02', a2.id));
+    assert.deepEqual(await degerler(), [[1, 10.01], [3, 10.02]]);
+
+    await o().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES
+         ('belge', 'orn-bk-1', $1, $5), ('belge', 'orn-bk-2', $2, $5), ('belge', 'orn-bk-3', $3, $5), ('belge', 'orn-bk-4', $4, $5)`,
+      [{ tur: 'Test raporu', belgeNo: 'ORN-TR-1', bagli: { col: 'emir', id: `ue-${String(fEmir)}`, no: 'x' } }, { tur: 'Test raporu', belgeNo: 'ORN-TR-2', arsiv: true, bagli: { col: 'emir', id: `ue-${String(fEmir)}` } },
+        { tur: 'Test raporu', belgeNo: 'ORN-TR-3', bagli: { col: 'emir', id: `ue-${String(emir)}` } }, { tur: 'Prosedür', belgeNo: 'ORN-TR-4', bagli: { col: 'emir', id: `ue-${String(fEmir)}` } }].map((g) => JSON.stringify(g)).concat(String(yonId)));
+    const f = await fai();
+    assert.deepEqual(f.icerik.belgeler.map((b) => b.no), ['ORN-TR-1']);
+    assert.ok(f.icerik.eksikler.includes('Form 2: emre malzeme lotu çıkılmamış') && !f.icerik.eksikler.some((x) => x.startsWith('Form 3')));
+
+    assert.equal((await cikarFai(okur)).statusCode, 403);
+    assert.equal((await yaz(kalite, fyol, { damga: f.damga, neden: 'Deneme' })).statusCode, 400, 'FAI nedeni ve kapsamı seçilir');
+    const b = belge(await cikarFai());
+    assert.match(b.no, /^FAI-\d{4}-0001$/);
+    const [once, dosya] = [await kayitli(b.id), await pdf(b.id)];
+    assert.deepEqual([(once?.icerik as { faiNedeni: string }).faiNedeni, createHash('sha256').update(dosya).digest('hex'), await pdfSayfaSayisi(dosya)], ['yeni-parca', once?.ozet, 3]);
+    await o().sahip.sorgu("UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit, '{com,ad}', '\"Başka ad\"') WHERE no = $1", [flans]);
+    assert.deepEqual([await kayitli(b.id), (await pdf(b.id)).equals(dosya)], [once, true]);
+    assert.deepEqual([(await fai()).belgeler.map((x) => x.no), (await rapor(fEmir)).belgeler], [[b.no], []], 'belge türleri ayrı listelenir');
+    const ikinci = belge(await cikarFai());
+    assert.match(ikinci.no, /-0002$/);
+  });
+
+  test('FAI-2 Form 2 malzemesi emre çıkılan lottandır; birleşen kolun lotu da girer, sarf malzemesi ve geri alınan girmez', async () => {
+    const emirAc = async (ust: number | null) => (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, istasyon_id, malzeme_no, ust_emir_id, bolunme_sira)
+       SELECT parca_no, parca_ad, 5, acan_id, istasyon_id, malzeme_no, $2::int, CASE WHEN $2::int IS NULL THEN NULL ELSE 1 END FROM uretim_emri WHERE id = $1 RETURNING id`, [emir, ust]))!.id;
+    const ana = await emirAc(null);
+    const kol = await emirAc(ana);
+    await o().sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-BKM-', 0) ON CONFLICT (onek) DO NOTHING");
+    const kart = async (sira: number, tur: string) => (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id, gkk_gerekli)
+       VALUES ($1, $2, 'ORN-BKM-', $3, 'aktif', $4, $5, $5, false) RETURNING no`, [`orn-bkm-${String(sira)}`, tur, sira, JSON.stringify({ id: `orn-bkm-${String(sira)}`, com: { ad: `ORN- ${tur}`, birim: 'adet' } }), yonId]))!.no;
+    const [ham, sarf] = [await kart(1, 'hammadde'), await kart(2, 'sarf')];
+    for (const [dokumNo, sertifikaNo] of [['ORN-BKD-1', 'ORN-S-1'], ['ORN-BKD-2', undefined], ['ORN-BKD-3', 'ORN-S-3']] as const) {
+      await merkez(yonetici, '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: ham, miktar: '10', parti: { dokumNo, ...(sertifikaNo === undefined ? {} : { sertifikaNo }) } }] });
+    }
+    await merkez(yonetici, '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: sarf, miktar: '5', parti: { dokumNo: 'ORN-BKD-4' } }] });
+    const konumId = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const cik = async (malzemeId: number, dokumNo: string, uretimEmriId: number) => {
+      const parti = (await o().vt.tek<{ id: number }>('SELECT id::int AS id FROM stok_parti WHERE dokum_no = $1', [dokumNo]))!.id;
+      return merkez<{ hareketIdler: number[] }>(yonetici, '/stok/cikis', { malzemeId, konumId, partiId: parti, miktar: '1', cikisNedeni: 'uretime_sarf', uretimEmriId });
+    };
+    await cik(ham, 'ORN-BKD-1', ana);
+    await cik(sarf, 'ORN-BKD-4', ana);
+    await cik(ham, 'ORN-BKD-2', kol);
+    const geri = await cik(ham, 'ORN-BKD-3', ana);
+    await merkez(yonetici, `/stok/hareketler/${String(geri.hareketIdler[0])}/geri-al`, { aciklama: 'ORN yanlış emir' });
+    const oku2 = async () => {
+      const r = await oku(kalite, `/kalite-merkezi/belge-kaydi/fai/${String(ana)}`);
+      assert.equal(r.statusCode, 200, r.body);
+      const i = (r.json() as KmFaiCevabi).icerik;
+      return { m: i.malzemeler.map((x) => [x.dokumNo, x.sertifikaNo]).sort(), eksik: i.eksikler.filter((x) => x.startsWith('Form 2')).length };
+    };
+    assert.deepEqual(await oku2(), { m: [['ORN-BKD-1', 'ORN-S-1']], eksik: 0 });
+    await o().sahip.sorgu("UPDATE uretim_emri SET birlestigi_emir_id = $2, durum = 'iptal', iptal = now() WHERE id = $1", [kol, ana]);
+    assert.deepEqual(await oku2(), { m: [['ORN-BKD-1', 'ORN-S-1'], ['ORN-BKD-2', null]], eksik: 1 });
   });
 });

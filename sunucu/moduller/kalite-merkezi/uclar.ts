@@ -11,8 +11,9 @@ import { kmIlkParcaOlculeriCevabi, kmIlkParcaOlculeriParametresi, kmIlkParcaOlcu
 import { kmAletEtkileriCevabi, kmAletEtkisiCevabi, kmAletEtkisiKapatGovdesi, kmAletEtkisiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-alet-etkisi.ts';
 import { kmCevapBekleyenlerCevabi, kmOlcumCevabiGovdesi, kmOlcumCevabiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
 import * as aletEtkisi from './alet-etkisi/servis.ts';
+import * as faiBelgesi from './belge-kaydi/fai.ts';
 import * as belgeKaydi from './belge-kaydi/servis.ts';
-import { kmBelgeCikarCevabi, kmBelgeCikarGovdesi, kmBelgeEmriParametresi, kmCikanBelgeParametresi, kmOlcumRaporuCevabi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import { kmBelgeCikarCevabi, kmBelgeCikarGovdesi, kmBelgeEmriParametresi, kmCikanBelgeParametresi, kmFaiCevabi, kmFaiCikarGovdesi, kmOlcumRaporuCevabi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import * as olcumCevabi from './olcum-cevabi/servis.ts';
 import * as olcumIsleri from './olcum-isleri/servis.ts';
 import * as servis from './servis.ts';
@@ -432,6 +433,24 @@ export const uclar: Uc[] = [
     govde: kmBelgeCikarGovdesi,
     cevap: kmBelgeCikarCevabi,
     isle: ({ db, kullanici, parametre, govde }) => belgeKaydi.olcumRaporuCikar(db, kullanici, parametre.uretimEmriId, { damga: govde.damga, neden: govde.neden ?? null }),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/belge-kaydi/fai/:uretimEmriId',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmBelgeEmriParametresi,
+    cevap: kmFaiCevabi,
+    isle: ({ db, parametre }) => faiBelgesi.fai(db, parametre.uretimEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/belge-kaydi/fai/:uretimEmriId',
+    yetki: { biri: ['kalite-merkezi.yaz', 'kalite-merkezi.onayla'] },
+    tekrarKorumali: true,
+    parametre: kmBelgeEmriParametresi,
+    govde: kmFaiCikarGovdesi,
+    cevap: kmBelgeCikarCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => faiBelgesi.faiCikar(db, kullanici, parametre.uretimEmriId, { ...govde, neden: govde.neden ?? null }),
   }),
   uc({
     yontem: 'GET',
