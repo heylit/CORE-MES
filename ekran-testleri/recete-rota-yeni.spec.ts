@@ -5,10 +5,9 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // sekmesini çizmez (553 1 a). Parça yazarları (R1-R3) kendi describe bloğunu ekler.
 // Bölümler parçalarca doldurulur: iskelet testi yer tutucu metnine değil, bölgeye ve parçanın işaretine bakar.
 const BOLUMLER = [{ sekme: 'Ürün ve rotalar', parca: 'R1' }, { sekme: 'Süreler', parca: 'R2' }] as const;
-// 4101-2: menüden kalkan bölümler. İşlevi taşınmayanlar adresle açılır; Operasyonlar, Kapanış onayları, Planlanabilirlik ve Ayarlar
-// içeriklerinin yerine yönlenir.
+// 4101-2: menüden kalkan bölümler. İşlevi taşınmayan adresle açılır; ötekiler içeriklerinin yerine yönlenir.
 const GIZLI = [
-  { yol: 'stock', sekme: 'Stok', parca: 'R3' }, { yol: 'items', sekme: 'Malzemeler', parca: 'R2' }, { yol: 'res', sekme: 'Kaynaklar', parca: 'R2' },
+  { yol: 'stock', sekme: 'Stok', parca: 'R3' },
 ] as const;
 const KALKAN = ['Üretim emirleri', 'Stok', 'Operasyonlar', 'Malzemeler', 'Kaynaklar', 'Planlanabilirlik', 'Kapanış onayları', 'Ayarlar'];
 
