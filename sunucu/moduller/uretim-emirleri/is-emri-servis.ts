@@ -41,7 +41,7 @@ import {
   grupla,
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisAsimi, fasonGidisAsimMetni, fasonGidisIhlali, fasonTamamIhlali, FASON_GIDIS_ASIMI,
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, emirKilitleri, isEmriKilitleri, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, kalemTermini, kalemProjesiFarkiUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
-  BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
+  BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, dagitimKatilacakKol, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SMARTESE_BAGLI, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri, katilanKollar, katilaninYaptigi,
   adimEksigi, adimKalani, adimTuketimi, raftakiHatali, hedefiSifirlayanOp, GIREN_BILINMIYOR, girenAsimi, girenSiniri, reworkAdimiIhlali, reworkTermini, adimArdillari, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali, birlesmeKaymasi,
@@ -1535,8 +1535,7 @@ export function topluGirenOkumasi(db: Db, adimlar: readonly IsEmriSatiri[]): Gir
   const bir = <T>(oku: () => Promise<T>): (() => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= oku()); };
   const gkkTipi = bir(() => gkkTipiId(db));
   const modeller = bir(async () => new Map((await s.kontrolModelleriGetir(db, emirIdleri)).map((x) => [x.id, x.model])));
-  // Birden çok kökten okunan ağaçta torun iki kez gelebilir (UNION ALL); tek kez sayılır.
-  const agac = bir(async () => [...new Map((await s.altPartilerGetir(db, emirIdleri)).map((a) => [a.id, a])).values()]);
+  const agac = bir(() => s.altPartilerGetir(db, emirIdleri));
   const kollar = bir(async () => grupla(await s.emirlereBirlesenKollar(db, emirIdleri), (k) => k.hedefId));
   const hareketler = bir(async () => grupla(await s.fasonHareketleriGetir(db, adimlar.map((i) => i.id)), (h) => h.isEmriId));
   const saglamlar = bir(() => saglamlariOku(db, adimlar.filter((i) => i.durum !== 'tamam').map((i) => i.id)));
@@ -2050,13 +2049,21 @@ export async function karantinaGkkKarariniIsle(
 
 interface DogrudanAltParti { id: number; bolunmeSira: number; adet: number; birlesmeOpNo: number | null }
 
-// Emrin iptal olmayan doğrudan alt partileri, adetleri kendi alt partileriyle birlikte: bölündükleri sıradan önceki adımları bu emir
-// onlar için de yapmıştır. İptal (birleşmiş ya da iptal edilmiş) parti sayılmaz; birleşenin adedi hedefindedir.
+// Emrin doğrudan alt partileri, adetleri kendi alt partileriyle birlikte: bölündükleri sıradan önceki adımları bu emir onlar için de
+// yapmıştır. İptal (birleşmiş ya da iptal edilmiş) partinin kendi adedi sayılmaz (birleşenin adedi hedefindedir), partileri sayılır.
+// Katılacak kolun partilere dağıtılmış adedi bu emre gelmez: kol iki satırdır, birleşme adımıyla yalnız gelecek adedi (kendisi ve ona
+// katılacak kolları), birleşmesiz kalanı. Bitmiş kol katılmamıştır, artık beklenmez.
 export function dogrudanAltPartiler(agac: readonly AltPartiSatiri[], emirId: number): DogrudanAltParti[] {
-  const canli = agac.filter((a) => a.durum !== 'iptal');
-  const toplam = (id: number): number => (canli.find((a) => a.id === id)?.adet ?? 0)
-    + canli.filter((a) => a.ustEmirId === id).reduce((t, a) => t + toplam(a.id), 0);
-  return canli.filter((a) => a.ustEmirId === emirId).map((a) => ({ id: a.id, bolunmeSira: a.bolunmeSira, adet: toplam(a.id), birlesmeOpNo: a.birlesmeOpNo }));
+  const cocuklar = (id: number): AltPartiSatiri[] => agac.filter((a) => a.ustEmirId === id);
+  const kendi = (a: AltPartiSatiri): number => (a.durum === 'iptal' ? 0 : a.adet);
+  const katilacak = (a: AltPartiSatiri): boolean => a.birlesmeOpNo !== null && a.durum !== 'iptal' && a.durum !== 'bitti';
+  const toplam = (a: AltPartiSatiri): number => kendi(a) + cocuklar(a.id).reduce((t, c) => t + toplam(c), 0);
+  const gelecek = (a: AltPartiSatiri): number => kendi(a) + cocuklar(a.id).filter(katilacak).reduce((t, c) => t + gelecek(c), 0);
+  return cocuklar(emirId).flatMap((a) => {
+    const satir = (adet: number, birlesmeOpNo: number | null): DogrudanAltParti => ({ id: a.id, bolunmeSira: a.bolunmeSira, adet, birlesmeOpNo });
+    const gelmeyen = toplam(a) - (katilacak(a) ? gelecek(a) : 0);
+    return [...(katilacak(a) ? [satir(gelecek(a), a.birlesmeOpNo)] : []), ...(gelmeyen > 0 || (a.durum !== 'iptal' && !katilacak(a)) ? [satir(gelmeyen, null)] : [])];
+  });
 }
 
 // Kolun planlı birleşme adımı, üst emrin sırasıyla (malzeme ve plan adedi sırayla sayar).
@@ -2307,6 +2314,7 @@ async function dagit(
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
   await cokKatmanliDegil(db, id, COK_KATMANLI_DEGISMEZ);
   if ((await acikKolBirlesmeleri(db, id)).length > 0) throw cakisma(DAGITIM_ACIK_KOL);
+  if (e.birlesmeOpNo !== null && acikEmirIhlali(e.durum, e.arsiv) === null) throw cakisma(dagitimKatilacakKol(e.birlesmeOpNo));
   const kendi = await s.isEmirleriGetir(db, [id]);
   const sirali = [...kendi].sort((a, b) => a.sira - b.sira);
   const adim = sirali.find((a) => a.durum !== 'tamam') ?? sirali.at(-1);
@@ -2828,14 +2836,14 @@ export async function birlesmePlani(db: Db, kullanici: Kullanici, id: number, g:
   const durum = kolDurumu(kol, kendi, await acikAltPartiVar(db, id));
   const ustIsEmirleri = ust === null ? [] : await s.isEmirleriGetir(db, [ust.id]);
   if (g.birlesmeOpNo === null) {
-    const ihlal = birlesmePlaniKaldirIhlali(durum);
-    if (ihlal !== null) throw cakisma(ihlal);
     const kesim = ustIsEmirleri.find((i) => i.opNo === kol.birlesmeOpNo)?.sira;
+    const ihlal = birlesmePlaniKaldirIhlali(durum, kesim !== undefined);
+    if (ihlal !== null) throw cakisma(ihlal);
     const sonSira = Math.max(0, ...kendi.map((i) => i.sira));
     if (kesim !== undefined) await adimlariKopyala(db, kisiId, id, ustIsEmirleri.filter((i) => i.sira >= kesim), sonSira + 1);
   } else {
     if (ust === null) throw cakisma(BIRLESME_PLANI_KOLDA);
-    const ihlal = birlesmePlaniIhlali({ ...durum, bolunmeSira: kol.bolunmeSira }, { durum: ust.durum, arsiv: ust.arsiv, isEmirleri: ustIsEmirleri }, g.birlesmeOpNo);
+    const ihlal = birlesmePlaniIhlali({ ...durum, bolunmeSira: kol.bolunmeSira }, { durum: ust.durum, arsiv: ust.arsiv, ustKayit: ust.ustKayit, isEmirleri: ustIsEmirleri }, g.birlesmeOpNo);
     if (ihlal === BIRLESME_ADIMI_YOK) throw dogrulama(ihlal, 'birlesmeOpNo');
     if (ihlal !== null) throw cakisma(ihlal);
     const sirali = [...kendi].sort((a, b) => a.sira - b.sira);
@@ -3422,8 +3430,7 @@ export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly numb
   const isEmirleri = await s.isEmirleriGetir(db, ids);
   const bilesenler = await s.bilesenleriGetir(db, isEmirleri.map((i) => i.id));
   const carpanlar = new Map((await s.dugumleriGetir(db, ids)).map((d) => [d.isEmriId, Number(d.birimCarpani)]));
-  // Birden çok kökten okunan ağaçta torun iki kez gelebilir (UNION ALL); tek kez sayılır.
-  const agac = [...new Map((await s.altPartilerGetir(db, ids)).map((a) => [a.id, a])).values()];
+  const agac = await s.altPartilerGetir(db, ids);
   for (const e of emirler) {
     const kendi = isEmirleri.filter((i) => i.uretimEmriId === e.id);
     const kendiIdleri = new Set(kendi.map((i) => i.id));
