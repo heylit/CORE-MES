@@ -70,6 +70,12 @@ const merkez = (isler: BekleyenIs[], bilgiler: Bildirim[] = [], s: Partial<Bekle
 const gonderilen = (l: Istek[]) => l.filter((i) => i.yontem === 'POST').map((i) => i.yol);
 
 describe('Bildirim Merkezi: Senden bekleyen (4875 a)', () => {
+  it.each([true, false])('sekmedeki sayı zilin kuralına uyar: kırmızı yalnız acil varken (acil=%s)', async (acil) => {
+    ac('/bildirim-merkezi', merkez([IS('d')], [], { acil }));
+    await screen.findByText('ORN-İş d');
+    await waitFor(() => expect(document.querySelector('.bm-ust')?.hasAttribute('data-acil')).toBe(acil));
+  });
+
   it('işler dört bölümde sırayla durur; bir iş bütün bildirimleriyle tek satırdır, sekmede iş sayısı yazar', async () => {
     ac('/bildirim-merkezi', merkez([GECIKEN, IS('y', { bolum: 'yaklasiyor', sonGun: '2026-03-06' }), ONAY, IS('d')]));
     await screen.findByText('ORN-İş g');
@@ -196,6 +202,8 @@ describe('Bildirim Merkezi: Bilgin olsun ve Geçmiş (4875 a)', () => {
     });
     const satir = async (ad: string) => within((await screen.findByText(ad)).closest('li') as HTMLElement);
     expect((await satir('ORN-Yapılan')).getByText('Yapıldı')).toBeTruthy();
+    expect(screen.getByText('Yapıldı').closest('li')?.hasAttribute('data-yapildi')).toBe(true);
+    expect(document.querySelectorAll('[data-yapildi]')).toHaveLength(1);
     fireEvent.change(screen.getByLabelText('Göster'), { target: { value: 'arsiv' } });
     expect((await satir('ORN-Kaldırılan')).getByText('İş bitmedi')).toBeTruthy();
     expect((await satir('ORN-Bilgi 3')).queryByText(/İş bitmedi|Yapıldı/)).toBeNull();

@@ -52,7 +52,7 @@ function Cekmece({ kapat, cihaz, ilkSekme, gecikmeAc }: { kapat: () => void; cih
         </div>
       )}
     >
-      <div className="bm-cekmece">
+      <div className="bm-cekmece" data-acil={sayac.data?.acil === true ? '' : undefined}>
         {cihaz.izin === 'default' && kisisel && (
           <p className="tc-bildirim-cihaz-satiri">
             <Simge ad="bell" boyut="k" /><span>Bu cihazda bildirim kapalı.</span>

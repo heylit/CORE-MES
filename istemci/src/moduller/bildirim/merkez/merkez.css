@@ -4,6 +4,8 @@
 .bm-ust { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2) var(--b-4); }
 .bm-ust > :first-child { flex: 1 1 400px; min-inline-size: 0; }
 .bm-arac { align-items: end; }
+/* Sekmedeki sayı zildeki sayıyla aynı kurala uyar: kırmızı yalnız geciken ya da acil iş varken. */
+:is(.bm-ust, .bm-cekmece):not([data-acil]) .tc-sekme-sayi { background: var(--hazard); color: var(--on-hazard); }
 .bm-gecikme { color: var(--stop); font-size: var(--yazi-s); font-weight: 700; white-space: nowrap; }
 .bm-bosluk { flex: 1 1 0; }
 .bm-toplu { position: sticky; inset-block-start: 0; z-index: var(--z-kabuk); padding: var(--b-1) var(--b-2); border: 1px solid var(--hazard); border-radius: var(--yari-2); background: var(--panel-solid); }
@@ -23,6 +25,7 @@
 .bm-simge { display: grid; place-items: center; inline-size: var(--b-6); color: var(--muted); }
 .bm-simge[data-onem="acil"] { color: var(--stop); }
 .bm-simge[data-onem="uyari"] { color: var(--hold); }
+.bm-is[data-yapildi] .bm-simge { color: var(--muted); }
 .bm-govde { display: grid; gap: 2px; min-inline-size: 0; }
 .bm-baslik, .bm-alt { overflow-wrap: anywhere; }
 .bm-alt, .bm-gun { color: var(--muted); font-size: var(--yazi-s); }
@@ -36,7 +39,7 @@
 .bm-ok[aria-expanded] svg, .bm-ac[aria-expanded] .bm-durum > svg { rotate: 90deg; }
 .bm-ok[aria-expanded="true"] svg, .bm-ac[aria-expanded="true"] .bm-durum > svg { rotate: -90deg; }
 .bm-eylem { flex: none; }
-.bm-neden { flex: 0 1 auto; display: grid; max-inline-size: 220px; min-block-size: var(--dokunma); align-content: center; padding: 0 var(--b-2); border: 0; border-radius: var(--yari-1); background: none; color: var(--ink); font: inherit; font-size: var(--yazi-s); text-align: start; cursor: pointer; }
+.bm-neden { flex: 0 1 auto; display: grid; grid-template-columns: minmax(0, 1fr); max-inline-size: 220px; min-block-size: var(--dokunma); align-content: center; padding: 0 var(--b-2); border: 0; border-radius: var(--yari-1); background: none; color: var(--ink); font: inherit; font-size: var(--yazi-s); text-align: start; cursor: pointer; }
 .bm-neden b { display: inline-flex; align-items: center; gap: var(--b-1); font-weight: 600; white-space: nowrap; }
 .bm-neden[data-bos] { color: var(--hazard-ink); }
 .bm-neden span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -50,25 +53,28 @@
 .bm-bos { display: grid; justify-items: center; gap: var(--b-2); padding: var(--b-6) var(--b-3); color: var(--muted); text-align: center; }
 .bm-bos p { margin: 0; }
 .bm, .bm-cekmece { container-type: inline-size; }
+/* Tablette araçlar sekmelerin yanına sıkışınca seçili sekmenin adı kesiliyordu. */
+@container (max-width: 800px) { .bm-arac { flex: 1 1 100%; } }
 @container (max-width: 600px) {
   .bm-satir { flex-wrap: wrap; }
   .bm-ac { flex-basis: calc(100% - 64px); grid-template-columns: auto minmax(0, 1fr); padding-inline-end: 0; }
   .bm-durum { grid-column: 2; justify-content: flex-start; }
   .bm-satir > .bm-eylem, .bm-satir > .bm-neden { order: 3; margin: 0 0 var(--b-2) calc(var(--b-4) + var(--b-6) + var(--b-3)); }
   .bm-satir > .bm-neden { max-inline-size: 70%; margin: 0 0 0 calc(var(--b-4) + var(--b-6) + var(--b-1)); }
+  .bm-neden b { white-space: normal; }
   .bm-satir > .bm-neden[data-bos] { margin-block-start: calc(var(--b-2) * -1); }
-  .bm-arac { flex: 1 1 100%; }
   .bm-ic { padding-inline-start: var(--b-2); }
 }
 
 .bm-ayrinti p { margin: 0; color: var(--muted); }
-/* Darda neden düğmesi gecikme satırının sağında durur; kademe adı ayrıntıdadır. 300'ün altında (yakınlaştırma) yazıyla çakışmasın diye kendi satırında kalır. */
-@container (min-width: 300px) and (max-width: 600px) {
+/* Darda neden düğmesi gecikme satırının sağında durur; kademe adı ayrıntıdadır. Eşik yazıyla büyür (rem):
+   yazı büyütülünce düğme gecikmeyle çakışmasın diye kendi satırında kalır. */
+@container (min-width: 18.75rem) and (max-width: 600px) {
   .bm-is .bm-satir { position: relative; }
   .bm-is .bm-ok { align-self: flex-start; }
   .bm-is[data-bolum="gecikti"] .bm-kademe { display: none; }
   .bm-is .bm-satir > .bm-neden, .bm-is .bm-satir > .bm-neden[data-bos] { position: absolute; inset-block-end: 0; inset-inline-end: var(--b-2); margin: 0; max-inline-size: 130px; }
-  .bm-is .bm-neden b { overflow: hidden; text-overflow: ellipsis; }
+  .bm-is .bm-neden:not([data-bos]) b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bm-is .bm-neden > span { display: none; }
 }
 .bm-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }

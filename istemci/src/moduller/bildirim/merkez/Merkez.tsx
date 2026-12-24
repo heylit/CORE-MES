@@ -133,7 +133,7 @@ function MerkezEkrani() {
 
   return (
     <div className="bm">
-      <div className="bm-ust">
+      <div className="bm-ust" data-acil={sayac.data?.acil === true ? '' : undefined}>
         <Sekmeler
           etiket="Bildirimlerim" secili={sekme} sec={(s) => git(s)}
           sekmeler={[{ anahtar: 'bekleyen', baslik: adlar.bekleyen, sayi: bekleyen.data?.toplam }, { anahtar: 'bilgi', baslik: adlar.bilgi }, { anahtar: 'gecmis', baslik: 'Geçmiş' }]}
