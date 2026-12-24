@@ -6,8 +6,8 @@ import { HATA_TURU, YERLESIM_TURU } from './senaryolar/liste.ts';
 const HEPSI = [...HATA_TURU, ...YERLESIM_TURU];
 
 describe('hata ve yerleşim turu', () => {
-  it('sekiz senaryodur; adları tekildir ve kısa turla çakışmaz, adımları tekildir', () => {
-    assert.deepEqual(HEPSI.map((s) => s.ad), ['Z2', 'Z9', 'Z10', 'Z12', 'Y8', 'Y13', 'Y15', 'Y15D']);
+  it('dokuz senaryodur; adları tekildir ve kısa turla çakışmaz, adımları tekildir', () => {
+    assert.deepEqual(HEPSI.map((s) => s.ad), ['Z2', 'Z9', 'Z10', 'Z12', 'Z16', 'Y8', 'Y13', 'Y15', 'Y15D']);
     const hepsi = [...KISA_TUR, ...HEPSI].map((s) => s.ad);
     assert.equal(new Set(hepsi).size, hepsi.length);
     for (const s of HEPSI) assert.equal(new Set(s.adimlar).size, s.adimlar.length, s.ad);
