@@ -7,7 +7,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { KontrolKarti } from './KontrolKarti.tsx';
-import { KontrolAyrinti, KontrolFormu, YapildiPenceresi } from './KontrolPencereleri.tsx';
+import { KontrolAyrinti, KontrolEylemi, KontrolFormu } from './KontrolPencereleri.tsx';
 import { uyariMetni } from './gorunum.ts';
 import { TalepKarti } from './TalepKarti.tsx';
 import { TalepPenceresi } from './TalepPenceresi.tsx';
@@ -26,7 +26,7 @@ const SUZGECLER = [
 
 const uyar = (s: Suzgec, i: BugunIsi) => {
   if (s === 'hepsi') return true;
-  if (i.tur === 'kontrol') return s === 'kontrol' || (s === 'acil' && i.kontrol.kalanGun < 0);
+  if (i.tur === 'kontrol') return s === 'kontrol' || (s === 'acil' && (i.kontrol.kalanGun < 0 || i.kontrol.bekleyen?.neden === 'uygun-degil'));
   if (i.tur === 'arac') return s === 'kontrol' || (s === 'acil' && i.arac.uyarilar.some((u) => u.gecti));
   const t = i.talep;
   return (s === 'acil' && t.aciliyet === 'acil') || (s === 'yeni' && t.durum === 'yeni') || (s === 'benim' && t.durum === 'yapiliyor');
@@ -178,7 +178,7 @@ function BugunEkrani() {
       </Kart>
       <TalepPenceresi talep={secili} kapat={() => seciliYaz(null)} />
       <KontrolAyrinti kontrol={kontrol} kapat={() => kontrolYaz(null)} duzenle={(k) => { kontrolYaz(null); duzenlenenYaz(k); }} />
-      <YapildiPenceresi kontrol={yapilan} kapat={() => yapilanYaz(null)} />
+      <KontrolEylemi kontrol={yapilan} kapat={() => yapilanYaz(null)} />
       <KontrolFormu acik={duzenlenen !== null} kontrol={duzenlenen} kapat={() => duzenlenenYaz(null)} />
     </section>
   );

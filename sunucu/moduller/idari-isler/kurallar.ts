@@ -1,7 +1,7 @@
 // Saf iş kuralları; veritabanı ve saat yok. Kural numaraları KURAL-TEST.md'de testlerine bağlıdır.
 import {
   DEGER_EN_COK, GOREV_EN_UZUN_GUN, GOREV_ILERI_GUN, TUTAR_EN_COK, YEMEK_ILERI_GUN,
-  type Arac, type AracDurumu, type DemirbasDurumu, type ElleDurum, type IadeDurumu, type AracUyarisi, type BugunIsi, type GorevDurumu, type KontrolGrubu, type KontrolTuru, type SiklikBirimi, type Talep, type TalepDurumu, type YapildiVerisi, type YemekBildirVerisi,
+  type Arac, type AracDurumu, type DemirbasDurumu, type ElleDurum, type IadeDurumu, type AracUyarisi, type BugunIsi, type GorevDurumu, type KontrolGrubu, type KontrolTuru, type KontrolBekleyeni, type KontrolSonucu, type SiklikBirimi, type Talep, type TalepDurumu, type YapildiVerisi, type YemekBildirVerisi,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 
 export const TALEP_YOK = 'Talep bulunamadı.';
@@ -41,11 +41,11 @@ export function geriCekmeReddi(acanKisiId: number, kisiId: number): string | nul
 
 export const sonDurumMu = (durum: TalepDurumu): boolean => durum === 'kapandi' || durum === 'reddedildi' || durum === 'geri_cekildi';
 
-// IDR-09: Bugün sırası: acil talep, süresi geçen kontrol ve araç uyarısı, yeni talep, yapılan talep, yaklaşan kontrol ve araç uyarısı;
+// IDR-09: Bugün sırası: acil talep, süresi geçen ya da uygun çıkmayan kontrol ve araç uyarısı, yeni talep, yapılan talep, yaklaşan kontrol ve araç uyarısı;
 // her grupta eski (ya da erken) önce.
 export function bugunSirasi(a: BugunIsi, b: BugunIsi): number {
   const derece = (i: BugunIsi): number => {
-    if (i.tur === 'kontrol') return i.kontrol.kalanGun < 0 ? 1 : 4;
+    if (i.tur === 'kontrol') return i.kontrol.kalanGun < 0 || i.kontrol.bekleyen?.neden === 'uygun-degil' ? 1 : 4;
     if (i.tur === 'arac') return i.arac.uyarilar.some((u) => u.gecti) ? 1 : 4;
     return i.talep.aciliyet === 'acil' ? 0 : i.talep.durum === 'yeni' ? 2 : 3;
   };
@@ -71,6 +71,12 @@ export const YAPILMA_GELECEK = 'Yapılma tarihi bugünden sonra olamaz.';
 // Yanlış yazılan yıl (1900, 1990) kalemi "13.000 gün geçti" gösterir; bu tarihten önceki kayıt elle girilmez.
 export const TARIH_EN_ERKEN = '2000-01-01';
 export const TARIH_ESKI = 'Tarih 01.01.2000\'den önce olamaz; yılı kontrol edin.';
+export const SONUC_GEREK = 'Yasal kontrolün sonucunu seçin: uygun ya da uygun değil.';
+export const BELGE_NO_GEREK = 'Yasal kontrolde rapor ya da belge no zorunlu.';
+export const YALNIZ_YASAL_SONUC = 'Sonuç ve rapor yalnız yasal kontrolde girilir.';
+export const UYGUNSUZDA_TARIH = 'Uygun çıkmayan kontrolde sonraki tarih girilmez.';
+export const KAYIT_YOK = 'Kontrol kaydı bulunamadı.';
+export const RAPOR_YOK = 'Rapor bulunamadı.';
 export const ATIK_MIKTARI = 'Atık tesliminde miktar ve birim zorunlu.';
 export const YALNIZ_ATIK_MIKTARI = 'Miktar yalnız atık tesliminde yazılır.';
 export const MIKTAR_ARTI = 'Miktar sıfırdan büyük olmalı.';
@@ -113,19 +119,33 @@ interface KontrolOzu { tur: KontrolTuru; siklikDeger: number | null; siklikBirim
 
 // IDR-13: "yapıldı" kaydının denetimi ve sonraki tarihi. Ret alanıyla döner.
 export function yapildiSonucu(
-  k: KontrolOzu, g: Pick<YapildiVerisi, 'yapilma' | 'sonrakiTarih' | 'miktar' | 'birim'>, bugun: string,
-): { sonraki: string } | { ileti: string; alan: string } {
+  k: KontrolOzu, g: Pick<YapildiVerisi, 'yapilma' | 'sonrakiTarih' | 'miktar' | 'birim' | 'belgeNo' | 'sonuc' | 'rapor'>, bugun: string,
+): { sonraki: string | null } | { ileti: string; alan: string } {
   if (g.yapilma > bugun) return { ileti: YAPILMA_GELECEK, alan: 'yapilma' };
   if (g.yapilma < TARIH_EN_ERKEN) return { ileti: TARIH_ESKI, alan: 'yapilma' };
   if (k.tur === 'atik' && (g.miktar === null || g.birim === null)) return { ileti: ATIK_MIKTARI, alan: g.miktar === null ? 'miktar' : 'birim' };
   if (k.tur !== 'atik' && (g.miktar !== null || g.birim !== null)) return { ileti: YALNIZ_ATIK_MIKTARI, alan: 'miktar' };
   if (g.miktar !== null && !(Number(g.miktar) > 0)) return { ileti: MIKTAR_ARTI, alan: 'miktar' };
+  if (k.tur !== 'yasal' && (g.sonuc !== null || g.rapor !== null)) return { ileti: YALNIZ_YASAL_SONUC, alan: g.sonuc !== null ? 'sonuc' : 'rapor' };
+  if (k.tur === 'yasal' && g.sonuc === null) return { ileti: SONUC_GEREK, alan: 'sonuc' };
+  if (k.tur === 'yasal' && g.belgeNo === null) return { ileti: BELGE_NO_GEREK, alan: 'belgeNo' };
+  if (g.sonuc === 'uygun-degil') return g.sonrakiTarih === null ? { sonraki: null } : { ileti: UYGUNSUZDA_TARIH, alan: 'sonrakiTarih' };
   const sonraki = g.sonrakiTarih
     ?? (k.siklikDeger !== null && k.siklikBirim !== null ? tarihEkle(g.yapilma, k.siklikDeger, k.siklikBirim) : null);
   if (sonraki === null) return { ileti: SONRAKI_GEREK, alan: 'sonrakiTarih' };
   if (sonraki <= g.yapilma) return { ileti: SONRAKI_ONCE, alan: 'sonrakiTarih' };
   return { sonraki };
 }
+
+// IDR-36: yasal kontrolün kaydı, uygun çıkıp raporu eklenince tamamlanır; kalemin sonraki tarihi o zaman ilerler.
+export function bekleyenNeden(sonuc: KontrolSonucu | null, raporVar: boolean): KontrolBekleyeni | null {
+  if (sonuc === null) return null;
+  return sonuc === 'uygun-degil' ? 'uygun-degil' : raporVar ? null : 'rapor';
+}
+
+// IDR-36: yasal kalemin durumunu ve tarihini en yeni kontrol belirler; sonradan girilen eski kontrol yalnız geçmişe yazılır (aynı gün yenisi sayılır).
+export const gecmisKontrolMu = (tur: KontrolTuru, yapilma: string, sonYapilma: string | null): boolean =>
+  tur === 'yasal' && sonYapilma !== null && yapilma < sonYapilma;
 
 export const YEMEK_GECMIS = 'Geçmiş güne yemek sayısı bildirilmez.';
 export const YEMEK_ILERI = `En çok ${YEMEK_ILERI_GUN} gün sonrası bildirilir.`;

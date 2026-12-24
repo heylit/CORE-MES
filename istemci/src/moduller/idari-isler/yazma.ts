@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import type { AracGorevi, AracGoreviCevabi, Kontrol, KontrolCevabi, Talep, TalepCevabi } from '#paylasilan/sozlesme/idari-isler.ts';
+import type { AracGorevi, AracGoreviCevabi, Kontrol, KontrolCevabi, YapildiCevabi, Talep, TalepCevabi } from '#paylasilan/sozlesme/idari-isler.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -51,11 +51,12 @@ export function useKorumaliGonderim() {
 }
 
 // Kontrol komutu: gövde kalemin sürümünü taşır; sonrasında modülün bütün sorguları (Bugün, liste, kayıtlar) yenilenir.
+type KontrolKomutu = 'yapildi' | 'guncelle' | 'bitir' | `kayitlar/${number}/rapor-ekle`;
 export function useKontrolKomutu() {
   const istemci = useQueryClient();
-  return async (kontrol: Pick<Kontrol, 'id' | 'surum'>, komut: 'yapildi' | 'guncelle' | 'bitir', govde: object): Promise<Kontrol> => {
+  return async <K extends KontrolKomutu>(kontrol: Pick<Kontrol, 'id' | 'surum'>, komut: K, govde: object): Promise<K extends 'yapildi' ? YapildiCevabi : KontrolCevabi> => {
     try {
-      return (await api.post<KontrolCevabi>(`/idari-isler/kontroller/${kontrol.id}/${komut}`, { surum: kontrol.surum, ...govde })).kontrol;
+      return await api.post<K extends 'yapildi' ? YapildiCevabi : KontrolCevabi>(`/idari-isler/kontroller/${kontrol.id}/${komut}`, { surum: kontrol.surum, ...govde });
     } finally {
       void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
     }

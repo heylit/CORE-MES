@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  AtikBirimi, Kontrol, KontrolCevabi, KontrolEkleGovdesi, KontrolKayitlariCevabi, KontrolTuru, SiklikBirimi,
+  AtikBirimi, Kontrol, KontrolCevabi, KontrolEkleGovdesi, KontrolKayitlariCevabi, KontrolSonucu, KontrolTuru, SiklikBirimi,
 } from '#paylasilan/sozlesme/idari-isler.ts';
-import { CokSatir, Dugme, Girdi, Pencere, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Girdi, Pencere, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FirmaSecimi, type SecilenFirma } from './FirmaSecimi.tsx';
 import {
-  ATIK_BIRIMLERI, KONTROL_GRUBU, KONTROL_TURLERI, KONTROL_TURU, SIKLIK_BIRIMI, SINIR, bugunTarihi, kalanMetni, siklikMetni, tarihMetni,
+  ATIK_BIRIMLERI, KONTROL_BEKLEYENI, KONTROL_GRUBU, KONTROL_SONUCU, KONTROL_SONUCLARI, KONTROL_TURLERI, KONTROL_TURU, SIKLIK_BIRIMI, SINIR, bugunTarihi, kalanMetni, siklikMetni, tarihMetni, uygunsuzMu,
 } from './gorunum.ts';
+import { RaporGirdisi, RaporPenceresi, raporAdresi, raporIletisi, raporReddi, raporYukle, type RaporsuzKayit } from './KontrolRaporu.tsx';
 import { useIslemVar, useKontrolKomutu, useKorumaliGonderim, yazmaIletisi } from './yazma.ts';
 
 const SIKLIKLAR = (Object.keys(SIKLIK_BIRIMI) as SiklikBirimi[]).map((b) => ({ deger: b, baslik: SIKLIK_BIRIMI[b] }));
 
 // "Yapıldı", "Teslim edildi" ve "Yenile": kayıt girilir, sonraki tarih boşsa sıklıktan hesaplanır (sözleşmede yeni bitiş girilir).
-export function YapildiPenceresi({ kontrol, kapat }: { kontrol: Kontrol | null; kapat: () => void }) {
+// Yasal kontrolde sonuç ve belge no zorunludur (IDR-36).
+function YapildiPenceresi({ kontrol, kapat }: { kontrol: Kontrol | null; kapat: () => void }) {
   const komut = useKontrolKomutu();
   const { bildir } = useBildirim();
   const [yapilma, yapilmaYaz] = useState(bugunTarihi());
@@ -24,29 +26,35 @@ export function YapildiPenceresi({ kontrol, kapat }: { kontrol: Kontrol | null; 
   const [not, notYaz] = useState('');
   const [miktar, miktarYaz] = useState('');
   const [birim, birimYaz] = useState<AtikBirimi | ''>('kg');
+  const [sonuc, sonucYaz] = useState<KontrolSonucu | null>(null);
+  const [rapor, raporYaz] = useState<File | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const [bekliyor, bekliyorYaz] = useState(false);
-  useEffect(() => { yapilmaYaz(bugunTarihi()); sonrakiYaz(''); belgeNoYaz(''); notYaz(''); miktarYaz(''); hataYaz(null); }, [kontrol?.id]);
+  useEffect(() => { yapilmaYaz(bugunTarihi()); sonrakiYaz(''); belgeNoYaz(''); notYaz(''); miktarYaz(''); sonucYaz(null); raporYaz(null); hataYaz(null); }, [kontrol?.id]);
   if (kontrol === null) return null;
   const atik = kontrol.tur === 'atik';
   const siklikli = kontrol.siklikDeger !== null;
-  const eksik = yapilma === '' || (!siklikli && sonraki === '') || (atik && (miktar.trim() === '' || birim === ''));
+  const yasal = kontrol.tur === 'yasal';
+  const uygunsuz = yasal && sonuc === 'uygun-degil';
+  const eksik = yapilma === '' || (!siklikli && !uygunsuz && sonraki === '')
+    || (yasal && (sonuc === null || belgeNo.trim() === '' || raporReddi(rapor) !== null)) || (atik && (miktar.trim() === '' || birim === ''));
 
   const gonder = async () => {
     bekliyorYaz(true);
     hataYaz(null);
     try {
-      await komut(kontrol, 'yapildi', {
+      const { kontrol: yeni, gecmise } = await komut(kontrol, 'yapildi', {
         yapilma,
-        ...(sonraki === '' ? {} : { sonrakiTarih: sonraki }),
+        ...(yasal ? { sonuc, rapor: rapor === null ? null : await raporYukle(rapor) } : {}),
+        ...(sonraki === '' || uygunsuz ? {} : { sonrakiTarih: sonraki }),
         ...(belgeNo.trim() === '' ? {} : { belgeNo: belgeNo.trim() }),
         ...(not.trim() === '' ? {} : { not: not.trim() }),
         ...(atik ? { miktar: miktar.trim().replace(',', '.'), birim } : {}),
       });
-      bildir('tamam', `${kontrol.ad} kaydedildi; sonraki tarih güncellendi.`);
+      bildir('tamam', `${kontrol.ad} kaydedildi; ${gecmise ? 'daha yeni kontrolü var, durum ve sonraki tarih değişmedi' : yeni.bekleyen === null ? 'sonraki tarih güncellendi' : KONTROL_BEKLEYENI[yeni.bekleyen.neden].kayitIletisi}.`);
       kapat();
     } catch (h) {
-      hataYaz(yazmaIletisi(h, 'Kaydedilemedi'));
+      hataYaz(raporIletisi(h, 'Kaydedilemedi'));
     } finally {
       bekliyorYaz(false);
     }
@@ -56,6 +64,7 @@ export function YapildiPenceresi({ kontrol, kapat }: { kontrol: Kontrol | null; 
     <Pencere acik kapat={kapat} baslik={`${KONTROL_TURU[kontrol.tur].eylem}: ${kontrol.ad}`}
       alt={(
         <span className="tc-ii-dugmeler">
+          {hata !== null && <p className="tc-ii-hata tc-ii-alt-hata" role="alert">{hata}</p>}
           <Dugme onClick={kapat}>Vazgeç</Dugme>
           <Dugme tur="birincil" simge="check" disabled={eksik} yukleniyor={bekliyor} onClick={() => void gonder()}>Kaydet</Dugme>
         </span>
@@ -71,16 +80,36 @@ export function YapildiPenceresi({ kontrol, kapat }: { kontrol: Kontrol | null; 
               secenekler={ATIK_BIRIMLERI.map((b) => ({ deger: b, baslik: b }))} />
           </div>
         )}
-        <Girdi etiket={atik ? 'Form no' : 'Rapor ya da belge no'} maxLength={SINIR.belgeNo} value={belgeNo} onChange={(o) => belgeNoYaz(o.target.value)} />
-        <Girdi
+        {yasal && <p className="tc-ii-ara-baslik" id="tc-ii-sonuc">Sonuç <span className="tc-ii-zorunlu" aria-hidden="true">*</span></p>}
+        {yasal && (
+          <div className="tc-ii-secimler" role="radiogroup" aria-labelledby="tc-ii-sonuc" aria-required="true">
+            {KONTROL_SONUCLARI.map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={sonuc === s} className="tc-ii-secim" {...(s === 'uygun-degil' ? { 'data-acil': true } : {})}
+                onClick={() => sonucYaz(s)}><Simge ad={KONTROL_SONUCU[s].simge} />{KONTROL_SONUCU[s].etiket}</button>
+            ))}
+          </div>
+        )}
+        {uygunsuz && <p className="tc-ii-soluk" role="status">Sonraki tarih ilerlemez. Kalem, uygun ve raporlu yeni kontrole kadar Bugün'de kalır.</p>}
+        <Girdi etiket={atik ? 'Form no' : 'Rapor ya da belge no'} required={yasal} maxLength={SINIR.belgeNo} value={belgeNo} onChange={(o) => belgeNoYaz(o.target.value)} />
+        {yasal && <RaporGirdisi rapor={rapor} sec={raporYaz} ipucu={uygunsuz ? 'PDF ya da resim, en çok 20 MB.' : 'PDF ya da resim, en çok 20 MB. Rapor eklenene kadar sonraki tarih ilerlemez.'} />}
+        {!uygunsuz && <Girdi
           etiket={siklikli ? 'Sonraki tarih (boşsa sıklıktan)' : kontrol.tur === 'sozlesme' ? 'Yeni bitiş tarihi' : 'Sonraki tarih'}
           type="date" required={!siklikli} value={sonraki} onChange={(o) => sonrakiYaz(o.target.value)}
-        />
+        />}
         <CokSatir etiket="Not (isteğe bağlı)" maxLength={SINIR.not} value={not} onChange={(o) => notYaz(o.target.value)} />
-        {hata !== null && <p className="tc-ii-hata" role="alert">{hata}</p>}
       </div>
     </Pencere>
   );
+}
+
+// Kalemin eylemi: rapor bekleyende rapor, ötekilerde kayıt penceresi. Yanlış kayıt, yeni kontrol kaydıyla düzeltilir.
+export function KontrolEylemi({ kontrol, kapat }: { kontrol: Kontrol | null; kapat: () => void }) {
+  const [yeni, yeniYaz] = useState(false);
+  useEffect(() => { yeniYaz(false); }, [kontrol?.id]);
+  if (kontrol?.bekleyen?.neden === 'rapor' && !yeni) {
+    return <RaporPenceresi kontrol={kontrol} kayit={{ ...kontrol.bekleyen, tamamlar: true }} kapat={kapat} yeniKayit={() => yeniYaz(true)} />;
+  }
+  return <YapildiPenceresi kontrol={kontrol} kapat={() => { yeniYaz(false); kapat(); }} />;
 }
 
 // Kalem ekleme ve düzenleme. Tür yalnız eklerken seçilir.
@@ -178,6 +207,7 @@ export function KontrolAyrinti({ kontrol, kapat, duzenle }: { kontrol: Kontrol |
   const komut = useKontrolKomutu();
   const { bildir } = useBildirim();
   const [bitirKip, bitirKipYaz] = useState(false);
+  const [raporsuz, raporsuzYaz] = useState<RaporsuzKayit | null>(null);
   const [neden, nedenYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
   const kayitlar = useQuery({
@@ -185,8 +215,10 @@ export function KontrolAyrinti({ kontrol, kapat, duzenle }: { kontrol: Kontrol |
     queryFn: () => api.get<KontrolKayitlariCevabi>(`/idari-isler/kontroller/${kontrol?.id ?? 0}/kayitlar`),
     enabled: kontrol !== null,
   });
-  useEffect(() => { bitirKipYaz(false); nedenYaz(''); hataYaz(null); }, [kontrol?.id]);
+  useEffect(() => { bitirKipYaz(false); raporsuzYaz(null); nedenYaz(''); hataYaz(null); }, [kontrol?.id]);
   if (kontrol === null) return null;
+  if (raporsuz !== null) return <RaporPenceresi kontrol={kontrol} kayit={raporsuz} kapat={kapat} />;
+  const yasal = kontrol.tur === 'yasal';
 
   const bitir = async () => {
     try {
@@ -215,8 +247,9 @@ export function KontrolAyrinti({ kontrol, kapat, duzenle }: { kontrol: Kontrol |
       <div className="tc-ii-yigin">
         <span className="tc-ii-satir">
           {kontrol.aktif
-            ? <Rozet ton={KONTROL_GRUBU[kontrol.grup].ton}>{KONTROL_GRUBU[kontrol.grup].etiket}</Rozet>
+            ? (!uygunsuzMu(kontrol) || kontrol.grup === 'gecti') && <Rozet ton={KONTROL_GRUBU[kontrol.grup].ton}>{KONTROL_GRUBU[kontrol.grup].etiket}</Rozet>
             : <Rozet ton="pasif">Bitti</Rozet>}
+          {kontrol.bekleyen !== null && <Rozet ton={KONTROL_BEKLEYENI[kontrol.bekleyen.neden].ton}>{KONTROL_BEKLEYENI[kontrol.bekleyen.neden].etiket}</Rozet>}
           <span className="tc-ii-soluk">{KONTROL_TURU[kontrol.tur].etiket}</span>
         </span>
         <dl className="tc-ii-ozellikler">
@@ -233,10 +266,23 @@ export function KontrolAyrinti({ kontrol, kapat, duzenle }: { kontrol: Kontrol |
               {kayitlar.data?.kayitlar.map((r) => (
                 <li key={r.id}>
                   <strong>{tarihMetni(r.yapilma)}</strong>
+                  {yasal && <span> · {r.sonuc === null ? 'Sonuç girilmemiş' : KONTROL_SONUCU[r.sonuc].etiket}</span>}
                   {r.miktar !== null && <span> · {r.miktar} {r.birim}</span>}
-                  {r.belgeNo !== null && <span className="mono"> · {r.belgeNo}</span>}
-                  <span className="tc-ii-soluk"> · sonraki {tarihMetni(r.sonrakiTarih)} · {r.kaydedenAd ?? '—'}</span>
+                  {r.belgeNo !== null && <span> · <span className="mono">{r.belgeNo}</span></span>}
+                  <span className="tc-ii-soluk">{r.sonrakiTarih !== null && <> · sonraki {tarihMetni(r.sonrakiTarih)}</>} · {r.kaydedenAd ?? '—'}</span>
                   {r.not !== null && <p className="tc-ii-not">{r.not}</p>}
+                  {yasal && (r.raporlar.length > 0 || yazar) && (
+                    <span className="tc-ii-raporlar">
+                      {r.raporlar.map((d) => (
+                        <a key={d.ozet} className="tc-ii-bag" href={raporAdresi(kontrol.id, r.id, d.ozet)} target="_blank" rel="noreferrer">{d.ad}</a>
+                      ))}
+                      {yazar && (
+                        <Dugme simge="upload" aria-label={`${tarihMetni(r.yapilma)} kontrolüne rapor ekle`}
+                          onClick={() => raporsuzYaz({ kayitId: r.id, belgeNo: r.belgeNo, yapilma: r.yapilma, tamamlar: kontrol.bekleyen?.kayitId === r.id && kontrol.bekleyen.neden === 'rapor' })}
+                        >Rapor ekle</Dugme>
+                      )}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

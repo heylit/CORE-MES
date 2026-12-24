@@ -67,7 +67,7 @@ button.tc-ii-talep:hover { border-color: var(--ink); }
 
 .tc-ii-sayilar { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 5)), 1fr)); }
 .tc-ii-kontrol { display: grid; gap: var(--b-2); min-width: 0; }
-.tc-ii-kontrol[data-grup='gecti'] > .tc-ii-talep { border-left: var(--ikinci-vurgu) solid var(--stop); }
+.tc-ii-kontrol[data-grup='gecti'] > .tc-ii-talep, .tc-ii-kontrol[data-uygunsuz] > .tc-ii-talep { border-left: var(--ikinci-vurgu) solid var(--stop); }
 .tc-ii-kontrol[data-grup='yakin'] > .tc-ii-talep { border-left: var(--ikinci-vurgu) solid var(--uyari); }
 .tc-ii-kontrol[data-grup='gecti'] .tc-ii-kalan { color: var(--stop); font-weight: 700; }
 .tc-ii-tarih { font-size: var(--yazi-s); }
@@ -75,6 +75,10 @@ button.tc-ii-talep:hover { border-color: var(--ink); }
 .tc-ii-firma { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--b-3); }
 .tc-ii-kayitlar { display: grid; gap: var(--b-3); margin: 0; padding: 0; list-style: none; }
 .tc-ii-kayitlar li { padding-bottom: var(--b-3); border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
+.tc-ii-alt-hata { flex-basis: 100%; }
+.tc-ii-zorunlu { color: var(--stop); }
+.tc-ii-raporlar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); margin-top: var(--b-2); }
+.tc-ii-raporlar > .tc-ii-bag { display: inline-flex; align-items: center; overflow-wrap: anywhere; }
 .tc-ii-is > .tc-ii-kontrol { flex: 1; }
 
 .tc-ii-gun { max-width: calc(var(--b-6) * 6); }

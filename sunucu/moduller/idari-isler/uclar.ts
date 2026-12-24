@@ -1,11 +1,11 @@
-import { uc } from '#cekirdek/uc.ts';
+import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   demirbasCevabi, demirbasEkleGovdesi, demirbasGuncelleGovdesi, demirbaslarCevabi, iadeGovdesi, kisiyeBaglaGovdesi, zimmetCevabi, zimmetleGovdesi,
   zimmetlerCevabi, zimmetlerimCevabi,
   aracCevabi, aracEkleGovdesi, aracGoreviCevabi, aracGorevleriCevabi, aracGuncelleGovdesi, aracTalebiAcGovdesi, araclarCevabi, bitirGovdesi, bugunCevabi, durumGovdesi, firmaSecenekleriCevabi, firmaSecimSorgusu, idParametresi, kapatGovdesi, kisiSecenekleriCevabi,
-  gorevKmGovdesi, gorevOnaylaGovdesi, kontrolCevabi, masrafCevabi, masrafEkleGovdesi, masrafIptalGovdesi, masraflarCevabi, kontrolEkleGovdesi, kontrolGuncelleGovdesi, kontrolKayitlariCevabi, kontrollerCevabi, reddetGovdesi, sonYerlerCevabi,
-  talepAcGovdesi, talepCevabi, talepPanosuCevabi, taleplerimCevabi, taleplerimSorgusu, ustlenGovdesi, yapildiGovdesi, yemekBildirGovdesi, yemekGunuCevabi,
+  gorevKmGovdesi, gorevOnaylaGovdesi, kontrolCevabi, masrafCevabi, masrafEkleGovdesi, masrafIptalGovdesi, masraflarCevabi, kontrolEkleGovdesi, kontrolGuncelleGovdesi, kontrolKaydiParametresi, kontrolKayitlariCevabi, kontrollerCevabi, raporEkleGovdesi, raporParametresi, reddetGovdesi, sonYerlerCevabi,
+  talepAcGovdesi, talepCevabi, talepPanosuCevabi, taleplerimCevabi, taleplerimSorgusu, ustlenGovdesi, yapildiCevabi, yapildiGovdesi, yemekBildirGovdesi, yemekGunuCevabi,
   yemekSorgusu,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import * as servis from './servis.ts';
@@ -97,8 +97,18 @@ export const uclar = [
   }),
   uc({
     yontem: 'POST', yol: '/idari-isler/kontroller/:id/yapildi', yetki: 'idari-isler.kontrol-yaz', parametre: idParametresi, govde: yapildiGovdesi,
-    cevap: kontrolCevabi,
-    isle: async ({ db, kullanici, parametre, govde }) => ({ kontrol: await servis.yapildi(db, kullanici, parametre.id, govde) }),
+    cevap: yapildiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.yapildi(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/idari-isler/kontroller/:id/kayitlar/:kayitId/rapor-ekle', yetki: 'idari-isler.kontrol-yaz',
+    parametre: kontrolKaydiParametresi, govde: raporEkleGovdesi, cevap: kontrolCevabi,
+    isle: async ({ db, kullanici, parametre, govde }) => ({ kontrol: await servis.raporEkle(db, kullanici, parametre.id, parametre.kayitId, govde) }),
+  }),
+  uc({
+    yontem: 'GET', yol: '/idari-isler/kontroller/:id/kayitlar/:kayitId/raporlar/:ozet/dosya', yetki: 'idari-isler.oku',
+    parametre: raporParametresi, cevap: ikiliCevap,
+    isle: ({ db, parametre }) => servis.raporDosyasi(db, parametre.id, parametre.kayitId, parametre.ozet),
   }),
   uc({
     yontem: 'POST', yol: '/idari-isler/kontroller/:id/bitir', yetki: 'idari-isler.kontrol-yaz', parametre: idParametresi, govde: bitirGovdesi, cevap: kontrolCevabi,
