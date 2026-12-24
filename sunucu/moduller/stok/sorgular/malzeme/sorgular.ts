@@ -125,6 +125,15 @@ export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null):
       AND ($1::int[] IS NOT NULL OR EXISTS (SELECT 1 FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
             WHERE b.parti_id = s.parti_id AND k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.miktar > 0))
     ORDER BY m.zaman, s.id`, [idler]);
+// 4890: satın alınıp gelmiş, giriş kontrolünde karar bekleyen miktar, malzeme başına. Lotun bakiyesi bir kez sayılır (aynı lota iki kabul
+// yazılabilir); tür süzgeci satın alınmayan girişi (iade) dışarıda tutar.
+export const girisKontroluBekleyenToplamlari = (db: Db, turler: readonly string[]): Promise<{ malzemeId: number; bekleyen: string }[]> => db.sorgu(
+  `SELECT b.malzeme_id AS "malzemeId", sum(b.miktar)::text AS bekleyen FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+    WHERE k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.statu_id IS NULL AND b.miktar > 0
+      AND EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+                   WHERE s.parti_id = b.parti_id AND m.tur = ANY($1::text[]) AND ${GKK_SATIRI}
+                     AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id))
+    GROUP BY b.malzeme_id`, [turler]);
 export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeNo: string | null; irsaliyeTarihi?: string | null; duzeltilenId: number | null; kisiId: number; musteriFirmaId?: number | null }): Promise<number> =>
   (await db.tek<{ id: number }>('INSERT INTO stok_mal_kabul (no, tur, irsaliye_no, irsaliye_tarihi, duzeltilen_id, kisi_id, musteri_firma_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
     [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId, b.musteriFirmaId ?? null]))!.id;

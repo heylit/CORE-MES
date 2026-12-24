@@ -57,6 +57,10 @@ export const tabanPlani = (db: Db, g: { uretimEmriIdleri?: readonly number[]; is
   tabanOku(db, g);
 export type { TabanSatiri };
 
+// 4890: canlı planın bugünkü malzeme eksiği (stok, sarf ve açık emirler okunduğu andaki haliyle). Satın almanın ön talebi kablolamadan okur;
+// yetki denetlemez, çağıran korur.
+export { canliPlanIhtiyaclari } from './plan-ihtiyaci.ts';
+
 // 781 a: plandan sapma plan modülünde hesaplanır (ADR 0006: plan Arkon'u okumaz); Arkon okur, kendi eşiğiyle olaya çevirir.
 export { planSapmalari } from './sapma.ts';
 export type { PlanSapmasi } from './sapma.ts';
