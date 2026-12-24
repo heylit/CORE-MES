@@ -7,12 +7,12 @@ import { KATALOG_TURLERI, type KatalogMalzemeOzeti } from '#paylasilan/sozlesme/
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   KaliteDurumu, CikisOnerisiCevabi, MalzemeAyarKomutu, MalzemeAyrintiCevabi, MalzemeMiktarlariCevabi, MalzemeKartBilgileriCevabi, MalzemelerListesi, MalzemeOzetiCevabi, MalzemeStokSatiri, Parti, PartiIziCevabi,
-  PartilerListesi, GozOnerisiCevabi, PanelCevabi, LotEtiketi, SktDuzeltCevabi, SktDuzeltGovdesi, StokTurListesi, TurListesiCevabi,
+  PartilerListesi, GozOnerisiCevabi, EmirCiktisi, PanelCevabi, LotEtiketi, SktDuzeltCevabi, SktDuzeltGovdesi, StokTurListesi, TurListesiCevabi, YapildigiMalzeme,
 } from '#paylasilan/sozlesme/stok.ts';
-import { STOK_TUR_LISTELERI } from '#paylasilan/sozlesme/stok.ts';
+import { STOK_TUR_LISTELERI, YAPILDIGI_KAYNAKLARI } from '#paylasilan/sozlesme/stok.ts';
 import { gkkGerekenKartlar, kartAlanDegerleri, kategoriKartlari, malzemeAra, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
 import { emirlerinSevkleri } from '../../sevkiyat/disari.ts';
-import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
+import { emirDurumlari, parcaninEmirleri } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, cikisOnerisi, partiEtiketi, statuAramasi, statuKirilimi, statuKodlari, stoksuzStatuler, stoklanirMi, malKabulGozOnerisi, stokDurumu } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { zeminDurumu } from './depo.ts';
@@ -201,23 +201,69 @@ export async function partiListesi(db: Db, s: PartilerListesi): Promise<SayfaliL
   const l = await sayfaliListe(s, { say: () => sorgular.partiSay(db, suzgec), satirlar: (d) => sorgular.partiler(db, suzgec, s, d) });
   return { ...l, satirlar: await partileriCevir(db, l.satirlar) };
 }
-// Parti izi (DEP-25, DEP-48, Dal 9): partinin bütün hareketleri, çıktığı (ya da üretildiği) ve kartlarının üretim emirleri, o emirlerin
-// sevkleri; lotun kartları, kartlarla üretilen partiler ve sevk çıkışları.
+// Üretilen partinin malzemesi (4927): parçanın geçtiği bütün emirlerin düşümleri. Partiyi üreten kartın lotu önce gelir; kart dışından karışan
+// lot gizlenmez. Birleşen, bölünen ve devredilen parçanın düşümü yazıldığı emirde kaldığı için o emirler de okunur.
+async function yapildigiMalzemeler(db: Db, p: sorgular.PartiHam): Promise<YapildigiMalzeme[]> {
+  const partiler = await sorgular.parcaninPartileri(db, [p.id], 'geri');
+  const kaynaklar = new Map<number, YapildigiMalzeme['kaynak']>();
+  if (p.uretimEmriId !== null) for (const e of await parcaninEmirleri(db, [p.uretimEmriId], 'geri')) kaynaklar.set(e.id, e.id === p.uretimEmriId ? 'emir' : e.ust ? 'ust' : 'birlesen');
+  for (const e of await parcaninEmirleri(db, await sorgular.partilerinEmirleri(db, partiler), 'geri')) if (!kaynaklar.has(e.id)) kaynaklar.set(e.id, 'devir');
+  const disarida = new Set(partiler);
+  const kartLotlari = (await sorgular.partininKartLotlari(db, partiler)).filter((k) => !disarida.has(k.partiId));
+  const kartta = new Set(kartLotlari.map((k) => k.partiId));
+  const dusumler = (await sorgular.emirlerinSarfLotlari(db, [...kaynaklar.keys()])).filter((x) => x.partiId === null || !disarida.has(x.partiId));
+  const dusulen = new Set(dusumler.map((x) => x.partiId));
+  const satirlar = [...kartLotlari.filter((k) => !dusulen.has(k.partiId)).map((k) => ({ ...k, miktar: null })), ...dusumler];
+  const ozetler = await malzemeOzetleri(db, satirlar.map((x) => x.malzemeId));
+  const nolar = await emirNoHaritasi(db, satirlar.map((x) => x.emirId));
+  return satirlar.map((x) => {
+    const o = ozetler.get(x.malzemeId);
+    return {
+      ...x, malzemeKod: o?.kod ?? null, malzemeAd: o?.ad ?? null, birim: o?.birim ?? null, miktar: x.miktar === null ? null : bindenMetin(binde(x.miktar)),
+      emirNo: emirNoDe(nolar, x.emirId), kaynak: kaynaklar.get(x.emirId) ?? 'devir', kart: x.partiId !== null && kartta.has(x.partiId),
+    };
+  }).sort((x, y) => Number(y.kart) - Number(x.kart) || YAPILDIGI_KAYNAKLARI.indexOf(x.kaynak) - YAPILDIGI_KAYNAKLARI.indexOf(y.kaynak));
+}
+const EMIR_CIKTISI_SINIRI = 200;
+// Yukarıdakinin tersi: lotun düşüldüğü emirlerden ve o parçanın sürdüğü emirlerden çıkan partiler.
+async function lotunCiktilari(db: Db, id: number, kartli: ReadonlySet<number>): Promise<{ emirler: number[]; emirCiktilari: EmirCiktisi[]; emirCiktilariKesildi: boolean }> {
+  const partiler = await sorgular.parcaninPartileri(db, [id], 'ileri');
+  const emirler = (await parcaninEmirleri(db, await sorgular.partileriKullananEmirler(db, partiler), 'ileri')).map((e) => e.id);
+  const cikan = await sorgular.parcaninPartileri(db, [...partiler, ...await sorgular.emirlerinPartileri(db, emirler)], 'ileri');
+  const l = await sorgular.uretilenPartiler(db, cikan.filter((x) => x !== id && !kartli.has(x)), EMIR_CIKTISI_SINIRI + 1);
+  const satirlar = l.slice(0, EMIR_CIKTISI_SINIRI);
+  const ozetler = await malzemeOzetleri(db, satirlar.map((x) => x.malzemeId));
+  const nolar = await emirNoHaritasi(db, satirlar.map((x) => x.emirId));
+  return {
+    emirler: [...new Set([...emirler, ...satirlar.map((x) => x.emirId)])], emirCiktilariKesildi: l.length > satirlar.length,
+    emirCiktilari: satirlar.map((x) => {
+      const o = ozetler.get(x.malzemeId);
+      return { ...x, malzemeKod: o?.kod ?? null, malzemeAd: o?.ad ?? null, birim: o?.birim ?? null, eldeki: bindenMetin(binde(x.eldeki)), emirNo: emirNoDe(nolar, x.emirId) };
+    }),
+  };
+}
+// Parti izi (DEP-25, DEP-48, Dal 9): partinin hareketleri, çıktığı (ya da üretildiği), kartlarının ve parçasının sürdüğü üretim emirleri, o
+// emirlerin sevkleri; lotun kartları, kartlarla ve emirlerden üretilen partiler, sevk çıkışları; üretilen partide yapıldığı malzeme.
 export async function partiIzi(db: Db, id: number): Promise<PartiIziCevabi> {
   const p = await sorgular.partiBul(db, id);
   if (!p) throw bulunamadi('Parti bulunamadı.');
   const h = await sorgular.hareketler(db, { partiId: id }, { sirala: 'zaman', yon: 'artan' }, { sinir: 500, atla: 0 });
   const kartlar = await refakatPartileriCevir(db, await sorgular.refakatPartileriBul(db, await sorgular.lotunKartlari(db, id)));
+  const kartCiktilari = await kartlarinCiktiVeSevkleri(db, kartlar.map((k) => k.id));
+  const { emirler: ciktiEmirleri, ...ciktilar } = await lotunCiktilari(db, id, new Set(kartCiktilari.ciktilar.map((c) => c.partiId)));
   const emirler = [...new Set([
-    ...(p.uretimEmriId === null ? [] : [p.uretimEmriId]), ...h.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])), ...kartlar.map((k) => k.uretimEmriId),
+    ...(p.uretimEmriId === null ? [] : [p.uretimEmriId]), ...await sorgular.partininEmirleri(db, id), ...kartlar.map((k) => k.uretimEmriId), ...ciktiEmirleri,
   ])];
   const sevkler = await emirlerinSevkleri(db, emirler);
+  const nolar = await emirNoHaritasi(db, emirler);
   return {
     parti: (await partileriCevir(db, [p]))[0]!, hareketler: await hareketleriCevir(db, h), emirler,
     sevkler: emirler.flatMap((e) => (sevkler.get(e) ?? []).map((x) => ({
       emirId: e, isId: x.isId, kalemId: x.kalemId, gun: x.tarih, durum: x.durum, adet: x.adet, firmaId: x.firmaId, firmaAdi: x.firmaAdi,
     }))),
-    kartlar, ...(await kartlarinCiktiVeSevkleri(db, kartlar.map((k) => k.id))),
+    kartlar, ...kartCiktilari, ...ciktilar,
+    yapildigi: p.uretimEmriId === null ? null : await yapildigiMalzemeler(db, p),
+    emirNolari: emirler.map((e) => ({ id: e, emirNo: emirNoDe(nolar, e) })),
     iadeninLotu: await sorgular.iadeninAsilLotu(db, id), iadeler: await sorgular.lotunIadeleri(db, id),
   };
 }
