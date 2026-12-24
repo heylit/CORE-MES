@@ -274,6 +274,12 @@ describe('stok: dallı rota (gerçek PostgreSQL)', () => {
     assert.equal(sarf.durum, 200, JSON.stringify(sarf.govde));
     await teslimEt({ malzemeId: k.hm1, miktar: '3.6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: k.ist.a } });
     await teslimEt({ malzemeId: k.hm2, miktar: '10', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: k.ist.b } });
+    // Sayım satırı olaydan önce yazılır (uretim-emirleri saglamYaz); mahsup öncülün sayılanını oradan okur.
+    for (const [op, ist] of [[10, k.ist.a], [20, k.ist.b], [30, k.ist.c]] as const) {
+      await o().sahip.sorgu(
+        "INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, is_emri_id) VALUES ($1, $2, $3, 'saglam', 10, NULL, false, $4)",
+        [k.e, kisiler.get('operator'), ist, k.ie[op]]);
+    }
     assert.equal((await sayim(k, 10, k.ist.a, '10')).uyari, null, 'A dalı elle verilen 2,4 kg dışında 3,6 kg çevirir');
     await sayim(k, 20, k.ist.b, '10');
     assert.deepEqual([await bakiye(k.hm1, k.ist.a, k.s[10]!), await bakiye(k.hm1, k.ist.a, null)], [3.6, 0]);
