@@ -11,7 +11,8 @@ import { planTestOrtami } from './plan-ortak.test.ts';
 describe('plan (gerçek PostgreSQL): taslaktan tek işlemde canlıya', () => {
   const { c, vt, ortamAl, girisCerezi, kisiEkle, tamam, istek, yeniAdim, isEmirleriAc, durum } = planTestOrtami();
   // Dizme şimdiyi çeyrek saate yuvarlar: test sürerken sınır geçilirse başlaması geçen iş kayar ve beklenen cevap değişir. Her test kendi
-  // başladığı anda durur; veritabanının now()'ı ile fark bir testin süresini aşmaz.
+  // başladığı anda durur.
+  // saat-serbest: motor planın ilk gününü kendi gerçek saatinden alır; sabit bir tarih verilirse plan ile sunucunun şimdisi ayrı günlere düşer.
   beforeEach(() => { mock.timers.enable({ apis: ['Date'], now: Date.now() }); });
   afterEach(() => { mock.timers.reset(); });
   type Op = { m: string; S: number; C: number; job?: string };
