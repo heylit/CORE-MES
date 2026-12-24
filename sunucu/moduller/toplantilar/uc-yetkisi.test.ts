@@ -20,6 +20,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /toplantilar': 'oturum',
   'GET /toplantilar/:id': 'oturum',
   'GET /toplantilar/:id/girdiler': { biri: GIRDI_OKUMA_ISLEMLERI },
+  'GET /toplantilar/cakismalar': 'toplantilar.yaz',
   'GET /toplantilar/konu-ara': 'toplantilar.yaz',
   'GET /toplantilar/rfq-maddeleri': 'toplantilar.yaz',
   'POST /toplantilar': 'toplantilar.yaz',

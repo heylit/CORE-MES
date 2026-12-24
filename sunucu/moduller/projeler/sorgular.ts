@@ -1006,9 +1006,9 @@ export async function toplantiGorevEkle(
   return satir.id;
 }
 // İptal edilen görev bağ sayılmaz: aksiyon yeniden göreve çevrilebilir (tekil dizin de iptali dışarıda bırakır).
-export function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]): Promise<{ aksiyonId: number; id: number; durum: string }[]> {
-  return db.sorgu<{ aksiyonId: number; id: number; durum: string }>(
-    `SELECT toplanti_aksiyon_id AS "aksiyonId", id, durum FROM projeler_gorev
+export function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]): Promise<{ aksiyonId: number; id: number; durum: string; projeId: number | null; kontrolKisiId: number | null; kontrolRolId: number | null }[]> {
+  return db.sorgu(
+    `SELECT toplanti_aksiyon_id AS "aksiyonId", id, durum, proje_id AS "projeId", kontrol_kisi_id AS "kontrolKisiId", kontrol_rol_id AS "kontrolRolId" FROM projeler_gorev
       WHERE toplanti_aksiyon_id = ANY($1::int[]) AND durum <> 'iptal' ORDER BY id`,
     [aksiyonIdler],
   );
@@ -1039,6 +1039,14 @@ export async function gorevinToplantiAksiyonu(db: Db, gorevId: number): Promise<
 }
 export function toplantiGoreviKilitli(db: Db, aksiyonId: number): Promise<GorevSatiri | null> {
   return db.tek<GorevSatiri>(`${GOREV_SECIMI} WHERE toplanti_aksiyon_id = $1 AND durum <> 'iptal' FOR UPDATE`, [aksiyonId]);
+}
+
+export function toplantiGoreviAc(db: Db, id: number, kisiId: number, ilerleme: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE projeler_gorev SET durum = 'suruyor', gercek_bitis = NULL, onaylandi = false, ilerleme = $3, guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND durum = 'bitti' RETURNING id`,
+    [id, kisiId, ilerleme],
+  );
 }
 
 // --- 3458: görevin adımları ve notları ---
@@ -1091,6 +1099,15 @@ export function adimIsaretle(db: Db, gorevId: number, adimId: number, yapildi: b
 // Bitti denince işaretsiz adımlar bitirenin adına işaretlenir (Risk 3458 K1): biten görevin ilerlemesi 100'dür.
 export async function acikAdimlariIsaretle(db: Db, gorevId: number, kisiId: number): Promise<void> {
   await db.sorgu('UPDATE projeler_gorev_adimi SET yapildi = true, yapan_id = $2, an = now() WHERE gorev_id = $1 AND NOT yapildi', [gorevId, kisiId]);
+}
+
+// "Bitti" geri alınınca yalnız o "bitti" ile işaretlenen adımlar açılır (ikisi aynı işlemde aynı anı alır); önceden yapılan adım kalır.
+export async function bitinceIsaretlenenleriAc(db: Db, gorevId: number): Promise<void> {
+  await db.sorgu(
+    `UPDATE projeler_gorev_adimi SET yapildi = false, yapan_id = NULL, an = NULL
+      WHERE gorev_id = $1 AND yapildi AND an = (SELECT o.an FROM projeler_gorev_olayi o WHERE o.gorev_id = $1 AND o.olay = 'bitti' ORDER BY o.id DESC LIMIT 1)`,
+    [gorevId],
+  );
 }
 
 export function adimSil(db: Db, gorevId: number, adimId: number): Promise<{ yapildi: boolean } | null> {

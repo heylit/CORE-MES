@@ -25,7 +25,7 @@ export type { HazirlikHedefCozucusu, HazirlikHedefleri } from './dagitim.ts';
 export { dagitimHazirlikTasi, emirIptalHazirlikKapat, emirlerinAcikHazirlikSayisi, hazirlikKademeKayitlari, kapaliEmirCozucusuKaydet, projeBitisKademeKayitlari, projeGoreviKademeKayitlari } from './hazirlik-kademe.ts';
 export type { KapaliEmirCozucusu } from './hazirlik-kademe.ts';
 // 3448: projeli toplantının aksiyonu göreve çevrilir; Görevler ekranı görevi her zamanki gibi gösterir.
-export { toplantiAksiyonundanGorevAc, toplantiAksiyonGorevleri, toplantiGoreviKapat, toplantiGoreviKilitle } from './toplanti-gorevleri.ts';
+export { toplantiAksiyonundanGorevAc, toplantiAksiyonGorevleri, toplantiGoreviAc, toplantiGoreviKapat, toplantiGoreviKilitle } from './toplanti-gorevleri.ts';
 export { toplantiGoreviDinle } from './toplanti-gorevi-olayi.ts';
 export type { ToplantiGoreviVerisi } from './toplanti-gorevleri.ts';
 // 4967 PR-2: PFMEA aksiyonunun görevi; yalnız Proses çağırır.

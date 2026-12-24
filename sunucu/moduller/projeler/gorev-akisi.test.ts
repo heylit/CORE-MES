@@ -203,6 +203,25 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     await basarili(kalite2, h.id, 'onayla');
   });
 
+  test('PRJ-58 yapan ile kontrol eden aynı kişi olamaz (yedeği yoksa ya da yedeği de kendisiyse); eskiden böyle kalan görev düzenlenebilir', async () => {
+    const p = await projeAc();
+    const kendi = { sorumluKisiId: kalite1.id, kontrolKisiId: kalite1.id };
+    const govdesi = { ad: 'ORN görev', planBaslangic: '2026-12-01', planBitis: '2026-12-02' };
+    const ret = await gonder(planlama, `/projeler/${p}/gorevler`, { ...govdesi, ...kendi });
+    assert.equal(ret.statusCode, 400, ret.body);
+    assert.match(ret.body, /kendi işini onaylayamaz/);
+    assert.equal((await gonder(planlama, `/projeler/${p}/gorevler`, { ...govdesi, ...kendi, yedekKontrolKisiId: kalite1.id })).statusCode, 400);
+
+    const g = await gorevAc(p, { sorumluKisiId: kalite1.id, kontrolKisiId: kalite2.id });
+    const guncelle = (ek: Record<string, unknown>, surum: number) => gonder(planlama, `/projeler/gorevler/${g.id}/guncelle`, {
+      ...govdesi, sorumluKisiId: kalite1.id, gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak', surum, ...ek,
+    });
+    assert.equal((await guncelle({ kontrolKisiId: kalite1.id }, g.surum)).statusCode, 400, 'düzenlemede de kurulmaz');
+    await vt().sorgu('UPDATE projeler_gorev SET kontrol_kisi_id = $2 WHERE id = $1', [g.id, kalite1.id]);
+    const eski = await guncelle({ kontrolKisiId: kalite1.id, planBitis: '2026-12-09' }, g.surum);
+    assert.equal(eski.statusCode, 200, eski.body);
+  });
+
   test('dört göz (K2): düzenleme kontrollü görevi bitiremez ve kontrole sokamaz; kontrolsüz görev kontrole geçmez', async () => {
     const p = await projeAc();
     const g = await gorevAc(p, { sorumluKisiId: kalite1.id, kontrolRolId: rolId('operator') });
