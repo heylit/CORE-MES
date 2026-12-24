@@ -5,7 +5,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { GelecekSepetCevabi, IstasyonSepetiSatiri, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { CikanSepet } from './disari.ts';
-import { json, sunucuKur } from './test-ortak.tsx';
+import { json, onayla, sunucuKur } from './test-ortak.tsx';
 
 // 4808: terminalin "İş emri tamamlandı" özetinde (CikanSepet) biten emrin bu istasyona yoldaki, alınmamış teslimi. Veriler ORN-/Deneme.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -47,9 +47,11 @@ describe('biten işin alınmamış teslimi (4808)', () => {
     expect(satir[0]!.textContent).toContain('TS-000071');
     expect(satir[1]!.textContent).toContain('TS-000072');
     fireEvent.click(within(satir[0]!).getByRole('button', { name: /Teslim al, 5/ }));
+    await onayla();
     await waitFor(async () => { expect((await bolum()).getAllByRole('listitem')).toHaveLength(1); });
     expect((await bolum()).getByRole('listitem').textContent).toContain('TS-000072');
     fireEvent.click((await bolum()).getByRole('button', { name: /Teslim al, 3/ }));
+    await onayla();
     await yok();
     expect(cikan()).toHaveLength(1);
     expect(yazilan()).toEqual([
@@ -71,6 +73,7 @@ describe('biten işin alınmamış teslimi (4808)', () => {
       fireEvent.click(li.getByRole('button', { name: 'Sayıyı düzelt' }));
       fireEvent.change(li.getByLabelText(/Sayılan/), { target: { value: sayi } });
       fireEvent.click(li.getByRole('button', { name: dugme }));
+      await onayla();
       await waitFor(() => { expect(yazilan()).toHaveLength(i + 1); });
       await waitFor(() => { expect(screen.queryAllByText(i === 0 ? /TS-000071 ·/ : /TS-000072 ·/)).toHaveLength(0); });
     }
@@ -93,6 +96,7 @@ describe('biten işin alınmamış teslimi (4808)', () => {
   it('sunucu almazsa nedeni yazar, satır ve Çıkan durur; teslim başka cihazda alındıysa sonraki okumada kalkar', async () => {
     const { h, istemci } = kur([teslim(71, '5.000')], { red: () => json(409, { kod: 'CAKISMA', mesaj: 'ORN teslim bu arada değişti.' }) });
     fireEvent.click((await bolum()).getByRole('button', { name: /Teslim al/ }));
+    await onayla();
     expect(await screen.findByText(/ORN teslim bu arada değişti/)).toBeTruthy();
     expect((await bolum()).getAllByRole('listitem')).toHaveLength(1);
     expect(cikan()).toHaveLength(1);
@@ -105,6 +109,7 @@ describe('biten işin alınmamış teslimi (4808)', () => {
     const { h } = kur([teslim(71, '5.000')]);
     h.cikan = [parca('40.000', 'uretim'), parca('5.000', 'teslim')];
     fireEvent.click((await bolum()).getByRole('button', { name: /Teslim al/ }));
+    await onayla();
     await yok();
     expect(cikan()).toHaveLength(1);
     expect(cikan()[0]!.textContent).toContain('ORN-Deneme mil');

@@ -52,7 +52,7 @@ async function ozetiAc(page: Page, ac: (yol: string) => Promise<void>, id: strin
 test.describe('bitiş özetinde alınmamış teslim (4808)', () => {
   test.use({ hesap: 'ornek.operator1' });
   for (const [ad, en, boy, buyuk] of [['1280x1000', 1280, 1000, false], ['1280x800', 1280, 800, false], ['768', 768, 1024, false], ['360', 360, 780, false], ['360-130', 360, 780, true]] as const) {
-    test(`${ad}: teslimler taşmadan görünür, onay penceresi özetin üstünde açılır`, async ({ page, ac }, bilgi) => {
+    test(`${ad}: teslimler taşmadan görünür, kontrol ve onay penceresi özetin üstünde açılır`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       if (buyuk) await yazi130(page);
@@ -72,10 +72,13 @@ test.describe('bitiş özetinde alınmamış teslim (4808)', () => {
       await ikinci.getByRole('button', { name: 'Reddet' }).click();
       await expect(ikinci.getByLabel('Red nedeni')).toBeVisible();
       expect(await tasma()).toBeLessThanOrEqual(0);
+      // Almadan önce sorulan kutu da özetin üstünde açılır; tıklama kutuya gider.
+      const kontrol = page.getByRole('dialog', { name: 'Teslim alıyor musun?' }).getByRole('button', { name: 'Teslim al' });
       const sonraki = ozet.getByRole('button', { name: 'Sıradaki işe geç' });
       await sonraki.scrollIntoViewIfNeeded();
       await expect(sonraki).toBeInViewport({ ratio: 1 });
       await bolum.getByRole('button', { name: /Teslim al, 5/ }).click();
+      await kontrol.click();
       const onay = page.getByRole('dialog', { name: 'Yetersiz stok' });
       const vazgec = onay.getByRole('button', { name: 'Vazgeç' });
       await expect(vazgec).toBeVisible();
@@ -84,6 +87,7 @@ test.describe('bitiş özetinde alınmamış teslim (4808)', () => {
       await expect(onay).toHaveCount(0);
       await expect(bolum.getByRole('listitem')).toHaveCount(2);
       await bolum.getByRole('button', { name: /Teslim al, 5/ }).click();
+      await kontrol.click();
       await expect(bolum.getByRole('listitem')).toHaveCount(1);
       expect(h.govdeler).toHaveLength(2);
       await expect(ozet.getByRole('region', { name: 'Çıkan sepet' })).toBeVisible();
