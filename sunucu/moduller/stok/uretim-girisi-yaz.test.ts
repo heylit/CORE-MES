@@ -5,14 +5,17 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { EmirAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { UretimGirisiCevabi, UretimGirisiKaydetCevabi, UretimGirisiKontrolCevabi, UretimGirisiOperasyonu } from '#paylasilan/sozlesme/uretim-girisi.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { elleIlkParcaCozucusu, emirBaslat, emirBitir, emirSayim, sayimKanaliyla, uretimEmriAc, type IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { YENI_ENGEL } from '../uretim-emirleri/disari.ts';
+import { partiKaynaklari } from './disari.ts';
 import { adimStatusuCozucusuKaydet } from './servis.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -65,11 +68,11 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     return { id, makine: await no('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`ORNT${sira}`, 'ORN tezgâh', id]) };
   }
 
-  async function hammaddeVer(istasyonId: number, miktar: string): Promise<void> {
+  async function hammaddeVer(istasyonId: number, miktar: string, uretimEmriId?: number): Promise<void> {
     const mk = await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar }] });
     assert.equal(mk.durum, 200, mk.ham);
     const t = await istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
-      malzemeId: hm, miktar, statuId: null, not: null, kaynakKimligi: randomUUID(), kaynak: { konumId: kabul }, hedef: { istasyonId },
+      malzemeId: hm, miktar, statuId: null, not: null, kaynakKimligi: randomUUID(), kaynak: { konumId: kabul }, hedef: { istasyonId }, ...(uretimEmriId === undefined ? {} : { uretimEmriId }),
     });
     assert.equal(t.durum, 200, t.ham);
     const al = await istek('yonetici', 'POST', `/stok/teslimler/${t.govde.teslim.id}/teslim-al`, { surum: t.govde.teslim.surum, alinan: miktar });
@@ -592,7 +595,8 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     await reddedilir(g({ tarih: '2020-01-01' }), 400, /^OP 10: /);
     assert.equal((await kontrol(g({ tarih: '2020-01-01' }))).govde.alan, 'tarih');
     const gun = (await o().sahip.tek<{ g: string }>("SELECT ((now() AT TIME ZONE 'Europe/Istanbul')::date - 1)::text AS g"))!.g;
-    const r = await kaydet(g({ tarih: gun }));
+    // Hammadde bugün girdi: dünkü tarih kontrolde uyarır (4924 D3), onayla yazılır.
+    const r = await kaydet({ ...g({ tarih: gun }), onaylanan: (await kontrol(g({ tarih: gun }))).govde.engeller });
     assert.equal(r.durum, 200, r.ham);
     const s = await o().sahip.tek("SELECT adet, (zaman AT TIME ZONE 'Europe/Istanbul')::date::text AS gun FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'hurda'", [e.id]);
     assert.deepEqual(s, { adet: 5, gun });
@@ -641,7 +645,8 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     const gun = (await o().sahip.tek<{ g: string }>("SELECT ((now() AT TIME ZONE 'Europe/Istanbul')::date - 1)::text AS g"))!.g;
     const baslama = async () => (await o().sahip.tek<{ b: Date; gun: string }>("SELECT baslama AS b, (baslama AT TIME ZONE 'Europe/Istanbul')::date::text AS gun FROM uretim_emirleri_is_emri WHERE id = $1", [e.ie[0]]))!;
     const once = await baslama();
-    const r = await kaydet(govde([{ isEmriId: e.ie[0]!, saglam: { eski: 80, yeni: 75 }, hurda: { eski: 0, yeni: 5 } }], { hurdaNedeniId: neden, tarih: gun }));
+    const g = govde([{ isEmriId: e.ie[0]!, saglam: { eski: 80, yeni: 75 }, hurda: { eski: 0, yeni: 5 } }], { hurdaNedeniId: neden, tarih: gun });
+    const r = await kaydet({ ...g, onaylanan: (await kontrol(g)).govde.engeller });
     assert.equal(r.durum, 200, r.ham);
     assert.equal((await baslama()).gun, gun);
     const kayit = await o().sahip.tek<{ c: Date }>("SELECT one_cekilen AS c FROM uretim_emirleri_elle_hareket WHERE uretim_emri_id = $1 AND tur = 'uretim'", [e.id]);
@@ -665,5 +670,200 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [e.id]);
     await reddedilir(govde([sag(e.ie[0]!, 50, 60)]), 409, /^Kapalı emrin/);
     await reddedilir(govde([sag(2147483000, 0, 5)]), 404, /./);
+  });
+
+  describe('4924 D3: üretim hammadde girişinden önceyse uyarır', () => {
+    const GUN = 24 * 60 * 60 * 1000;
+    const once = (gun: number, saat = '10:00'): string => `${tesisGunu(Date.now() - gun * GUN)}T${saat}:00+03:00`; // saat-serbest: giriş sunucunun saatine göre denetlenir
+    const gunOnce = (gun: number): string => tesisGunu(Date.now() - gun * GUN); // saat-serbest: giriş sunucunun saatine göre denetlenir
+
+    // İstasyondaki en yeni hammadde partisinin mal kabulü; anı ve türü testin olur (defter yalnız eklenir, saati sunucu yazar).
+    const kabulYaz = (e: { ist: number[] }, zaman: string, tur = 'diger') => o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE stok_mal_kabul DISABLE TRIGGER stok_mal_kabul_degismez');
+      const x = await db.tek<{ lot: string }>(
+        `WITH p AS (SELECT max(b.parti_id) AS id FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.istasyon_id = $1 AND b.malzeme_id = $2),
+              m AS (UPDATE stok_mal_kabul SET zaman = $3, tur = $4 WHERE id IN (SELECT s.mal_kabul_id FROM stok_mal_kabul_satiri s JOIN p ON p.id = s.parti_id))
+         SELECT lot_no AS lot FROM stok_parti WHERE id = (SELECT id FROM p)`, [e.ist[0], hm, zaman, tur]);
+      await db.sorgu('ALTER TABLE stok_mal_kabul ENABLE TRIGGER stok_mal_kabul_degismez');
+      return x!.lot;
+    });
+    const giris = (isEmriId: number, g: Record<string, unknown>) => ({
+      isEmriId, baslangic: null, bitis: null, saglam: 5, hurda: 0, hurdaNedeniId: null, operatorId: kisiler.get('yonetici'), makineId: null, not: null, engelOnayi: false, ...g,
+    });
+    type Engelli = { ayrinti?: { elleEngelleri?: { kod: string; metin: string }[] } };
+    const elle = (e: { id: number }, g: unknown) => istek<Engelli>('yonetici', 'POST', `/adimli-emirler/${e.id}/elle-hareket`, g);
+    const sorulan = async (e: { id: number; ie: number[] }, g: Record<string, unknown>, adim = 0): Promise<string | null> => {
+      const r = await elle(e, giris(e.ie[adim]!, g));
+      if (r.durum === 200) return null;
+      assert.equal(r.durum, 409, r.ham);
+      return r.govde.ayrinti?.elleEngelleri?.find((x) => x.kod === 'hammadde-once')?.metin ?? null;
+    };
+    const defter = (id: number) => o().sahip.sorgu<{ kural: string; kip: string; eylem: string; ayrinti: string; kisi: number }>(
+      "SELECT kural, kip, eylem, ayrinti, kisi_id AS kisi FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 AND kural = 'hammadde-once' ORDER BY id", [id]);
+    const kipYaz = (deger: 'durdur' | 'uyar') => o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.elle-engel-hammadde-once', $1, $2)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(deger), kisiler.get('yonetici')]);
+    const akis = async (id: number) => (await istek<EmirAkisiCevabi>('yonetici', 'GET', `/akis/emirler/${id}`)).govde;
+    const okunan = (z: string): string => `${z.slice(8, 10)}.${z.slice(5, 7)}.${z.slice(0, 4)} ${z.slice(11, 16)}`;
+
+    test('A1, A2, A9: onaysız istek yazmaz; onaylanınca yazılır, iz kalır ve Akış Süresi süre yerine ters der', async () => {
+      const e = await kur({ sayilan: [null] });
+      const lot = await kabulYaz(e, once(1, '09:15'));
+      const g = giris(e.ie[0]!, { baslangic: once(2), bitis: once(2, '11:00') });
+      const izsiz = await izler();
+      const r = await elle(e, g);
+      assert.equal(r.durum, 409, r.ham);
+      assert.deepEqual(r.govde.ayrinti?.elleEngelleri, [{ kod: 'hammadde-once',
+        metin: `Hammadde girişi ${okunan(once(1, '09:15'))} (parti ${lot}), üretim ${okunan(once(2))}: üretim hammaddeden önce görünüyor.` }]);
+      assert.deepEqual([await izler(), await defter(e.id)], [izsiz, []], 'sayım, stok hareketi ve iz yok');
+      const y = await elle(e, { ...g, engelOnayi: true });
+      assert.equal(y.durum, 200, y.ham);
+      const [iz, ...baska] = await defter(e.id);
+      assert.deepEqual([iz!.kural, iz!.kip, iz!.eylem, iz!.kisi, baska.length], ['hammadde-once', 'elle', 'sayim', kisiler.get('yonetici'), 0]);
+      assert.match(iz!.ayrinti, /Üreten: ORN yonetici\.$/);
+      const a = await akis(e.id);
+      assert.deepEqual([a.olculer.uctanUca, a.olculer.hammaddeBekleme], [{ dk: null, acik: false, ters: true }, { dk: null, acik: false, ters: true }]);
+      assert.deepEqual(a.hammadde.map((h) => [h.beklemeDk, h.ters]), [[null, true]]);
+    });
+
+    test('A4, A9b: saatli alanda an, yalnız günde gün karşılaştırılır; eşit an, aynı gün ve zamansız giriş sorulmaz', async () => {
+      const e = await kur({ sayilan: [null] });
+      await kabulYaz(e, once(2, '10:00'));
+      assert.ok(await sorulan(e, { baslangic: once(2, '09:59'), bitis: once(1) }), 'başlangıç önce, bitiş sonra');
+      assert.ok(await sorulan(e, { bitis: once(2, '09:59') }), 'yalnız bitiş saati');
+      assert.match((await sorulan(e, { baslangic: gunOnce(3), bitis: gunOnce(1) }))!, new RegExp(`üretim ${okunan(once(3)).slice(0, 10)}: `), 'gün, saatsiz yazılır');
+      assert.equal(await sorulan(e, { baslangic: gunOnce(2) }), null, 'aynı gün');
+      const a = await akis(e.id);
+      assert.deepEqual([a.olculer.hammaddeBekleme, a.olculer.uctanUca.ters, a.hammadde[0]!.ters], [{ dk: null, acik: false }, undefined, undefined], 'aynı gün: bekleme bilinmez, ters değil');
+      assert.ok(a.olculer.uctanUca.dk! > 0);
+      const esit = await kur({ sayilan: [null] });
+      await kabulYaz(esit, once(2, '10:00'));
+      assert.equal(await sorulan(esit, { baslangic: once(2, '10:00'), bitis: once(2, '11:00') }), null, 'eşit an');
+      const simdi = await kur({ sayilan: [null] });
+      assert.equal(await sorulan(simdi, {}), null, 'zaman verilmedi');
+    });
+
+    test('A3: en erken mal kabul esas; bu girişin tükettiği parti sonra girmişse o sorulur, tüketilmeyen sonraki parti sorulmaz', async () => {
+      const e = await kur({ sayilan: [null, null] });
+      await kabulYaz(e, once(5));
+      const yer = await no('SELECT id FROM stok_konum WHERE istasyon_id = $1', [e.ist[0]]);
+      const cikis = await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: hm, konumId: yer, miktar: '19', cikisNedeni: 'fire' });
+      assert.equal(cikis.durum, 200, cikis.ham);
+      await hammaddeVer(e.ist[0]!, '20');
+      const yeni = await kabulYaz(e, once(1));
+      assert.equal(await sorulan(e, { bitis: once(3) }), null, 'tüketilen eski parti');
+      // Eski partide kalandan fazlası: giriş yeni partiye de dokunur.
+      assert.match((await sorulan(e, { bitis: once(3), saglam: 95, engelOnayi: false }))!, new RegExp(`parti ${yeni}\\)`));
+      const fazla = await elle(e, giris(e.ie[0]!, { bitis: once(3), saglam: 95, engelOnayi: true }));
+      assert.equal(fazla.durum, 200, fazla.ham);
+      // Yeni partiyi önceki giriş tüketti; hammaddeye dokunmayan sonraki adım onu yeniden sormaz.
+      const sonraki = await elle(e, giris(e.ie[1]!, { bitis: once(2), engelOnayi: true }));
+      assert.equal(sonraki.durum, 200, sonraki.ham);
+      assert.equal((await defter(e.id)).length, 1);
+    });
+
+    test('A3 üretim lotu: lottan sarf, lotun dolduğu mal kabul partisinin sarfıdır; sonradan gelen parti sorulur, Akış Süresi de onu gösterir', async () => {
+      const akisYaz = (acik: boolean) => o().sahip.sorgu(
+        `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.uretim-lotu-akisi', $1::jsonb, $2)
+         ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(acik), kisiler.get('yonetici')]);
+      const e = await kur({ sayilan: [null] });
+      const yer = await no('SELECT id FROM stok_konum WHERE istasyon_id = $1', [e.ist[0]]);
+      const cikis = await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: hm, konumId: yer, miktar: '20', cikisNedeni: 'fire' });
+      assert.equal(cikis.durum, 200, cikis.ham);
+      await akisYaz(true);
+      try {
+        // Emre veriş lotu doğurur: istasyondaki parti lotun kendi partisidir, mal kabulü dolduğu partidedir.
+        const lotVer = async (zaman: string) => {
+          await hammaddeVer(e.ist[0]!, '5', e.id);
+          await o().sahip.tx(async (db) => {
+            await db.sorgu('ALTER TABLE stok_mal_kabul DISABLE TRIGGER stok_mal_kabul_degismez');
+            await db.sorgu('UPDATE stok_mal_kabul SET zaman = $1 WHERE id = (SELECT max(id) FROM stok_mal_kabul)', [zaman]);
+            await db.sorgu('ALTER TABLE stok_mal_kabul ENABLE TRIGGER stok_mal_kabul_degismez');
+          });
+          return (await o().sahip.tek<{ id: number; lot: string; lotPartisi: number }>(
+            `SELECT p.id::int AS id, p.lot_no AS lot, h.hedef_parti_id::int AS "lotPartisi" FROM stok_hareketi h JOIN stok_parti p ON p.id = h.parti_id
+              WHERE h.uretim_emri_id = $1 AND h.hedef_parti_id IS NOT NULL ORDER BY h.id DESC LIMIT 1`, [e.id]))!;
+        };
+        const eski = await lotVer(once(5));
+        const ilk = await elle(e, giris(e.ie[0]!, { bitis: once(3), saglam: 50, engelOnayi: true }));
+        assert.equal(ilk.durum, 200, ilk.ham);
+        assert.deepEqual(await defter(e.id), [], 'eski partiden dolan lot tüketildi');
+        const yeni = await lotVer(once(1));
+        const g = { bitis: once(2), saglam: 30 };
+        assert.match((await sorulan(e, g))!, new RegExp(`parti ${yeni.lot}\\)`));
+        const r = await elle(e, giris(e.ie[0]!, { ...g, engelOnayi: true }));
+        assert.equal(r.durum, 200, r.ham);
+        assert.equal((await defter(e.id)).length, 1);
+        // Stok hareketinin anı kaydın anıdır: sonradan gelen partinin ilk kullanımı girişin günü değil, yazıldığı andır (lotsuz akışta da).
+        assert.deepEqual((await akis(e.id)).hammadde.map((h) => [h.lotNo, h.kullanim !== null]), [[eski.lot, true], [yeni.lot, true]], 'lotun partisi ayrı satır değildir; sarfı kaynağınındır');
+
+        const lot = await no('SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = $1 ORDER BY id DESC LIMIT 1', [e.id]);
+        const b = await istek('yonetici', 'POST', `/stok/uretim-lotlari/${lot}/bol`, { miktar: '1', malzemeId: hm });
+        assert.equal(b.durum, 200, b.ham);
+        const bolunen = await no('SELECT max(hedef_parti_id)::int AS id FROM stok_hareketi WHERE parti_id = $1', [yeni.lotPartisi]);
+        assert.deepEqual([...await o().vt.tx((db) => partiKaynaklari(db, [bolunen, yeni.lotPartisi, yeni.id]))], [[yeni.lotPartisi, [yeni.id]], [bolunen, [yeni.id]]], 'bölünen lot da aynı kaynağa iner');
+        // Geri alma satırı yalnız okunur: fişsiz hareket yazılamaz, işlem geri döner.
+        let geriAlinca: [number, number[]][] | null = null;
+        await assert.rejects(o().sahip.tx(async (db) => {
+          await db.sorgu(
+            `INSERT INTO stok_hareketi (tur, malzeme_id, parti_secimi, parti_id, hedef_parti_id, kaynak_konum_id, hedef_konum_id, miktar, geri_alinan_id, kisi_id)
+             SELECT 'geri_alma', malzeme_id, parti_secimi, hedef_parti_id, parti_id, hedef_konum_id, kaynak_konum_id, miktar, id, kisi_id FROM stok_hareketi WHERE hedef_parti_id = $1`, [bolunen]);
+          geriAlinca = [...await partiKaynaklari(db, [bolunen])];
+          throw new Error('geri dön');
+        }), /geri dön/);
+        assert.deepEqual(geriAlinca, [], 'geri alınan devir soy değildir');
+      } finally { await akisYaz(false); }
+    });
+
+    test('A5: açılış stoğunun giriş anı bilinmez; soru yok, Akış Süresi "Veri yok"', async () => {
+      const e = await kur({ sayilan: [null] });
+      await kabulYaz(e, once(0, '00:01'), 'baslangic');
+      assert.equal(await sorulan(e, { bitis: once(2) }), null);
+      const a = await akis(e.id);
+      assert.deepEqual([a.damgalar.malKabul, a.olculer.uctanUca, a.olculer.hammaddeBekleme, a.hammadde[0]!.malKabul], [null, { dk: null, acik: false }, { dk: null, acik: false }, null]);
+    });
+
+    test('A7: Durdur\'da giriş ve tablo yazılmaz', async () => {
+      const e = await kur({ sayilan: [50] });
+      await kipYaz('durdur');
+      try {
+        const r = await elle(e, giris(e.ie[0]!, { bitis: once(1), engelOnayi: true }));
+        assert.deepEqual([r.durum, r.govde.ayrinti], [409, undefined], r.ham);
+        assert.match(r.govde.mesaj!, /üretim hammaddeden önce görünüyor/);
+        const tablo = (hurda: number) => govde([{ isEmriId: e.ie[0]!, saglam: { eski: 50, yeni: hurda === 0 ? 55 : 45 }, ...(hurda === 0 ? {} : { hurda: { eski: 0, yeni: hurda } }) }],
+          { hurdaNedeniId: neden, tarih: gunOnce(1) });
+        await reddedilir(tablo(0), 409, /üretim hammaddeden önce görünüyor/);
+        await reddedilir(tablo(5), 409, /üretim hammaddeden önce görünüyor/);
+      } finally { await kipYaz('uyar'); }
+    });
+
+    test('A6: tabloda artış da, toplam artmadan yer değiştirme de kontrolde uyarır; onaylı kayıt yazar ve iz bırakır', async () => {
+      const e = await kur({ sayilan: [50, 40] });
+      for (const [eski, yeni, hurda] of [[50, 55, 0], [55, 50, 5]] as const) {
+        const g = govde([{ isEmriId: e.ie[0]!, saglam: { eski, yeni }, ...(hurda === 0 ? {} : { hurda: { eski: 0, yeni: hurda } }) }], { hurdaNedeniId: neden, tarih: gunOnce(1) });
+        const izsiz = await izler();
+        const k = await kontrol(g);
+        assert.equal(k.durum, 200, k.ham);
+        assert.match(k.govde.engeller.map((x) => x.metin).join('|'), /^OP 10: Hammadde girişi .* üretim hammaddeden önce görünüyor\.$/);
+        assert.deepEqual([(await kaydet(g)).durum, await izler()], [409, izsiz]);
+        const n = (await defter(e.id)).length;
+        const y = await kaydet({ ...g, onaylanan: k.govde.engeller });
+        assert.equal(y.durum, 200, y.ham);
+        assert.equal((await defter(e.id)).length, n + 1);
+      }
+    });
+
+    test('A6: Kaydı düzelt yeni saatle aynı soruyu sorar', async () => {
+      const e = await kur({ sayilan: [null] });
+      await kabulYaz(e, once(2));
+      assert.equal(await sorulan(e, { bitis: once(1) }), null);
+      const sayimId = await no('SELECT id FROM uretim_sayimi WHERE emir_id = $1', [e.id]);
+      const g = (bitis: string, engelOnayi = false) => ({ sayimId, neden: 'ORN yanlış saat', yeni: { uretimEmriId: e.id, ...giris(e.ie[0]!, { bitis, engelOnayi }) } });
+      const yaz = (x: unknown) => istek<Engelli>('yonetici', 'POST', `/adimli-emirler/${e.id}/elle-yeniden-yaz`, x);
+      const r = await yaz(g(once(3)));
+      assert.deepEqual([r.durum, r.govde.ayrinti?.elleEngelleri?.map((x) => x.kod)], [409, ['hammadde-once']], r.ham);
+      assert.equal((await yaz(g(once(3), true))).durum, 200);
+      assert.equal((await defter(e.id)).length, 1);
+    });
   });
 });

@@ -42,6 +42,8 @@ export const ELLE_ENGELLERI = [
   'fason-gidis-asimi',
   // 4668 D2 (kullanıcı 21.12): Üretim akışından fasona gidiş, önceki adım başlamadan da onayla yazılır.
   'fason-sira',
+  // 4924 D3 (kullanıcı 24.12): üretim, emrin hammaddesinin mal kabulünden önceye yazılıyor.
+  'hammadde-once',
 ] as const;
 export type ElleEngeli = (typeof ELLE_ENGELLERI)[number];
 export const ELLE_ENGEL_KILITLI: readonly ElleEngeli[] = [];
@@ -56,11 +58,11 @@ export const ELLE_ENGEL_ADI: Readonly<Record<ElleEngeli, string>> = {
   yetkinlik: 'Yetkinlik yok', kapsam: 'İstasyon kapsamı dışında', 'smartes-makinesi': 'SmartES makinesi', hazirlik: 'Hazırlık eksik',
   cizim: 'Çizim revizyonu', 'malzeme-yok': 'Malzeme istasyonda yok',
   'atama-disi': 'İş başka yere atanmış', 'makine-ayrimi': 'Makine başka işe ayrılmış', 'fason-gidis-asimi': 'Önceki adımda sayılmamış parça fasona gidiyor',
-  'fason-sira': 'Önceki adım başlamadı',
+  'fason-sira': 'Önceki adım başlamadı', 'hammadde-once': 'Üretim, hammadde girişinden önce',
 };
 // Elle girişin geçiş defterine yazdığı, terminalde karşılığı olmayan kurallar (öteki elle engelleri terminal kuralının adıyla yazılır).
 // 4390: malzeme-yok terminalden de 'gec' kipiyle yazılır.
-export const ELLE_GECIS_KURALLARI = ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi', 'malzeme-yok', 'fason-gidis-asimi', 'fason-sira'] as const;
+export const ELLE_GECIS_KURALLARI = ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi', 'malzeme-yok', 'fason-gidis-asimi', 'fason-sira', 'hammadde-once'] as const;
 export type ElleGecisKurali = (typeof ELLE_GECIS_KURALLARI)[number];
 
 // 4697: önceki adımın parçası eksikken başlatma. Kendi üç kipi vardır (durdur, uyar, direkt); defter kipi 'gec'tir.
@@ -93,7 +95,7 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
   'lotta-hurda': 'Üretim lotunda hurda', 'fason-sira': 'Önceki adım başlamadan fasona gidiş',
   'emir-makinesi-disi': 'Emirde seçili olmayan makine',
   'onceki-hatali': 'Önceki adımda hatalı ya da rework\'te parça', 'onceki-teslim': 'Önceki adımın parçası teslim alınmadı',
-  'kartsiz-baslatma': 'Malzemesi görünmeden kartsız başlatma',
+  'kartsiz-baslatma': 'Malzemesi görünmeden kartsız başlatma', 'hammadde-once': 'Üretim, hammadde girişinden önce',
 };
 // 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
 // satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.

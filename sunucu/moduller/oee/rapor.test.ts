@@ -140,6 +140,24 @@ describe('rapor (gerçek PostgreSQL)', () => {
     assert.deepEqual(r.hurdaParcalari, [{ ad: 'ORN Flanş', adet: 5 }, { ad: 'ORN Kapak', adet: 4 }]);
   });
 
+  test('OE-22: vardiyası girilmemiş makine kodla söylenir, süzgece uyar; adedi sayılır, oranı üst toplama girmez', async () => {
+    assert.deepEqual((await oku(IKI_GUN)).vardiyasizMakineler, ['RPR-MB']);
+    assert.deepEqual((await oku(IKI_GUN, { vardiya: 'ORN Gündüz' })).vardiyasizMakineler, ['RPR-MB']);
+    assert.deepEqual((await oku(IKI_GUN, { isMerkezi: 'RPR-A' })).vardiyasizMakineler, []);
+    // Kendi haftası: sayım silinmez, öbür testlerin aralığına karışmasın.
+    const gun = (saat: string) => `2020-02-10T${saat}:00+03:00`;
+    const aralik = [Date.parse(gun('00:00')), Date.parse('2020-02-12T00:00:00+03:00')];
+    const once = await oku(aralik);
+    const mb = await ekle("SELECT id::int AS id FROM makine WHERE kod = 'RPR-MB'");
+    const e = await emirAc(ids.B, mb, 'ORN Mil');
+    await kullanim(e, ids.B, mb, gun('09:00'), gun('10:00'));
+    await sayim(e, ids.B, 'saglam', 11, gun('09:30'));
+    const r = await oku(aralik);
+    assert.deepEqual({ ...r.tesis, saglam: 0 }, { ...once.tesis, saglam: 0 });
+    assert.equal(r.tesis.saglam, once.tesis.saglam + 11);
+    assert.deepEqual(r.istasyonlar.filter((i) => i.kod === 'RPR-IB').map((i) => [i.saglam, i.oee, i.planliDk]), [[11, null, null]]);
+  });
+
   test('makinesiz istasyonun oranı null, kaydı olmayan istasyonun adedi sıfırdır', async () => {
     const r = await oku(IKI_GUN);
     const el = r.istasyonlar.find((x) => x.kod === 'RPR-EL')!;

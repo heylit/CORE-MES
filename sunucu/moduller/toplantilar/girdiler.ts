@@ -20,10 +20,10 @@ const DURUS_SATIR_EN_COK = 5;
 type IstasyonOeesi = Awaited<ReturnType<typeof istasyonOeeleri>>[number];
 interface Baglam { db: Db; k: Kullanici; toplantiId: number; sablon: ToplantiSablonu; baslangic: string; gun: string; projeId: number | null; rfqId: number | null; rfq: () => Promise<RfqToplantiOzeti | null>; oee: () => Promise<IstasyonOeesi[]>; isler: () => ReturnType<typeof acikIsEmirleri> }
 
-function uretimBlogu(liste: readonly IstasyonOeesi[]): GirdiBloguVerisi {
+export function uretimBlogu(liste: readonly IstasyonOeesi[]): GirdiBloguVerisi {
   if (liste.length === 0) return { kod: 'uretim', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri('Sayım yok')] };
-  const saglam = liste.reduce((t, x) => t + x.saglam, 0);
-  const hurda = liste.reduce((t, x) => t + x.hurda + x.red, 0);
+  const saglam = liste.reduce((t, x) => t + x.sayilan.saglam, 0);
+  const hurda = liste.reduce((t, x) => t + x.sayilan.hurda, 0);
   const oran = saglam + hurda === 0 ? null : hurda / (saglam + hurda);
   return {
     kod: 'uretim', durum: 'tamam', ozet: `${adet(saglam)} sağlam`, ton: 'notr',

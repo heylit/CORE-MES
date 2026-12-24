@@ -10,7 +10,7 @@ import {
   aralikBirlestir, aralikKesisimi, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, topla, vardiyadakiSayimlar, vardiyaPencereleri,
 } from './kurallar.ts';
 import type { Aralik, HamOlcu } from './kurallar.ts';
-import { aralikMs, makineCalismasi, makineleriOku, sayimMs, tezgahDilimleri, tezgahlariOku } from './servis.ts';
+import { aralikMs, makineCalismasi, makineleriOku, makinePlani, sayimMs, tezgahDilimleri, tezgahlariOku } from './servis.ts';
 
 const GUN_MS = 86_400_000;
 const RED_ADI = 'Kalite reddi';
@@ -47,7 +47,7 @@ export async function rapor(db: Db, kullanici: Kullanici, sorgu: RaporSorgusu, s
   const takvimler = await calismaTakvimleri(db, makineler.map((m) => ({ tur: 'makine' as const, id: m.id })), { baslangic: tesisGunu(bas - GUN_MS), bitis: tesisGunu(bit + GUN_MS) });
   const tezgahlar = await tezgahlariOku(db, makineler.map((m) => m.id), bas, bit);
   const kaynaklar = makineler.map((m) => {
-    const tamPlan = takvimler.get(`makine:${m.id}`)?.araliklar.map(aralikMs) ?? null;
+    const tamPlan = makinePlani(takvimler.get(`makine:${m.id}`));
     const sayimlar = (okuma.sayimlar.get(m.id) ?? []).map(sayimMs);
     return {
       istasyonId: m.istasyonId, tamPlan,
@@ -73,6 +73,7 @@ export async function rapor(db: Db, kullanici: Kullanici, sorgu: RaporSorgusu, s
     const hamlar = kaynaklar.filter((k) => istasyonId === undefined || k.istasyonId === istasyonId).map((k): HamOlcu => {
       const { ici, disi } = makineCalismasi(k.plan, kirp(k.kullanimlar), k.tezgah, k.sayimlar, b, s);
       return {
+        vardiyaTanimli: k.tamPlan !== null,
         planliDk: k.plan === null ? null : penceredekiDakika(k.plan, b, s), takvimDk: (s - b) / 60_000, ...ici, vardiyaDisi: disi,
         kisiPayi: null, makineMaliyeti: null, iscilikMaliyeti: null,
       };
@@ -95,6 +96,7 @@ export async function rapor(db: Db, kullanici: Kullanici, sorgu: RaporSorgusu, s
   };
   return {
     tesis: olcu(bas, bit),
+    vardiyasizMakineler: makineler.filter((_, i) => kaynaklar[i]!.tamPlan === null).map((m) => m.kod).sort((a, b) => a.localeCompare(b, 'tr')),
     gunler: sinirlar.slice(1).map((s, i) => olcu(sinirlar[i]!, s)),
     istasyonlar: istasyonlar.map((i) => ({ kod: i.kod, ...olcu(bas, bit, i.id) })),
     hurdaNedenleri: grupla((s) => (s.hurdaNedeniId === null ? RED_ADI : nedenler.get(s.hurdaNedeniId) ?? NEDENSIZ)),

@@ -97,19 +97,23 @@ export function GunGrafigi({ h }: { h: HaftalikHedef }) {
 
 export function SayiSeridi({ r }: { r: HaftalikRaporCevabi }) {
   const { ozet: o, oncekiOzet: e } = r;
-  const hurda = (x: { saglam: number | null; hurda: number | null }): number | null => (x.saglam === null || x.hurda === null || x.saglam + x.hurda === 0 ? null : (100 * x.hurda) / (x.saglam + x.hurda));
   const ondalik = (n: number): string => n.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
   const gecen = (simdi: number | null, once: number | null | undefined, bicim: (n: number) => string, farkBicim = bicim): string | undefined =>
     (simdi === null || once === null || once === undefined ? undefined : `geçen hafta ${bicim(once)} (${fark(simdi, once, farkBicim)})`);
   const puan = (n: number): string => `%${String(Math.round(n))}`;
-  const h = hurda(o);
+  const yuzdeOran = (x: { oran: number | null }): number | null => (x.oran === null ? null : 100 * x.oran);
+  const h = yuzdeOran(o.hurda);
+  // Sayım var, oran yok: geçmiş haftanın düzeltmesi adedi eksiye düşürdü.
+  const duzeltme = h === null && (o.hurda.hurda !== 0 || o.hurda.sayilan !== 0);
+  const hurdaFarki = gecen(h, e === null ? null : yuzdeOran(e.hurda), (n) => `%${ondalik(n)}`, (n) => `${ondalik(n)}\u00a0puan`);
   return (
     <OzetSeridi etiket="Haftanın özeti">
       <SayiKarti baslik="Biten emir" simge="check" sayi={o.tamamlanan} altMetin={gecen(o.tamamlanan, e?.tamamlanan, adet) ?? `${adet(o.bitenAdim)} adım bitti`} />
       <SayiKarti baslik="Termininde biten" simge="clock" sayi={o.zamaninda === null ? null : undefined} metin={o.zamaninda === null ? undefined : yuzde(o.zamaninda)}
         altMetin={gecen(o.zamaninda === null ? null : o.zamaninda * 100, e?.zamaninda === null || e === null ? null : e.zamaninda * 100, puan, (n) => `${String(Math.round(n))}\u00a0puan`)} />
       <SayiKarti baslik="Biten emirlerde sağlam" simge="box" sayi={o.saglam} altMetin={gecen(o.saglam, e?.saglam, adet)} />
-      <SayiKarti baslik="Hurda oranı" simge="alert" sayi={h === null ? null : undefined} metin={h === null ? undefined : `%${ondalik(h)}`} altMetin={gecen(h, e === null ? null : hurda(e), (n) => `%${ondalik(n)}`, (n) => `${ondalik(n)}\u00a0puan`)} />
+      <SayiKarti baslik="Hurda oranı" simge="alert" sayi={h === null ? null : undefined} metin={h === null ? undefined : `%${ondalik(h)}`}
+        altMetin={duzeltme ? 'Düzeltme nedeniyle hesaplanamadı' : h === null ? undefined : [`${adet(o.hurda.hurda)} hurda / ${adet(o.hurda.sayilan)} sayılan`, 'fason dahil', hurdaFarki].filter((x) => x !== undefined).join(', ')} />
       <SayiKarti baslik="Gecikmedeki iş" simge="alert" ton="hata" sayi={o.geciken} yol="/bildirim-merkezi/acik-takipler" altMetin={gecen(o.geciken, e?.geciken, adet)} />
     </OzetSeridi>
   );

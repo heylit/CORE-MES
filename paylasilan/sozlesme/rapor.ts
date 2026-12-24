@@ -29,6 +29,8 @@ const hurdaSatiri = z.object({ ad: z.string(), adet: z.number().int().positive()
 
 export const raporCevabi = z.object({
   tesis: raporOlcusu,
+  // Süzgece uyan makinelerden vardiyası girilmemiş olanlar (kod): oranlara girmez, ekran adıyla söyler; adetleri sayılır.
+  vardiyasizMakineler: z.array(z.string()),
   // sinirlar'ın sırasıyla, her gün satırı için bir tane.
   gunler: z.array(raporOlcusu),
   // Kişinin kapsamındaki ve süzgece uyan bütün istasyonlar; kaydı olmayan da gelir.

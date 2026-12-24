@@ -66,6 +66,8 @@ export const oeeCevabi = z.object({
   // Pasif makine yalnız pencerede çalışması ya da sayımı varsa listelenir (aktif: false); o dönem çalıştığından toplamlara girer.
   makineler: z.array(oeeOlcusuSemasi.extend({
     id: kimlik, kod: z.string(), ad: z.string(), istasyonId: kimlik, isMerkeziId: kimlik, aktif: z.boolean(),
+    // false: iş merkezine vardiya girilmemiş; planlı süresi ve oranları boş, üst düzey toplama girmez. Tatildeki makinede true.
+    vardiyaTanimli: z.boolean(),
     // Performans %100'ü aşıyor: standart süre yanlış (ya da çalışma kaydı az). Makine toplamda kalır; OEE ve TEEP hızı %100 sayarak hesaplanır.
     standartAsildi: z.boolean(),
     // 4400: çalışma süresinin kaynağı. Tezgâh: pencere makinenin OEE geçişi içinde ve bağlantı boşluğu yok; karma: pencere geçişi kesiyor

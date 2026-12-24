@@ -20,7 +20,7 @@ const yerler: PanoYerleri = {
 const durumlar = (ek: Partial<MakineBolumu['durumlar'][number]>[]): MakineBolumu['durumlar'] =>
   ek.map((x, i) => ({ makineId: i + 1, durum: 'is-yok', isEmriId: null, neden: null, beri: null, hal: 'calisir', planliDurus: null, bugunHatali: 0, ...x }));
 const oran = { oee: null, kullanilabilirlik: null, performans: null, kalite: null };
-const makine = (d: Partial<MakineBolumu['durumlar'][number]>[], cagrilar: MakineBolumu['cagrilar'] = []): MakineBolumu => ({ durumlar: durumlar(d), oee: { tesis: oran, makineler: [] }, cagrilar });
+const makine = (d: Partial<MakineBolumu['durumlar'][number]>[], cagrilar: MakineBolumu['cagrilar'] = []): MakineBolumu => ({ durumlar: durumlar(d), oee: { tesis: oran, vardiyasiz: 0, makineler: [] }, cagrilar });
 const olay = (ek: Partial<SapmaBolumu['olaylar'][number]>): SapmaBolumu['olaylar'][number] => ({
   id: 1, tur: 'gec-giris', isEmriId: 5, uretimEmriId: 1, emirNo: 'ORN-1', opNo: 10, istasyon: null, kaynak: null, planAni: null, tabanAni: null, tabanDakika: null, gercekAni: null,
   dakika: 10, kokOlayId: null, acilis: an(-60), kapanis: null, ...ek,

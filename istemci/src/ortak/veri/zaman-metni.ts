@@ -31,3 +31,6 @@ export function tarihMetni(tarih: string | null): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tarih);
   return m === null ? tarih : `${m[3]}.${m[2]}.${m[1]}`;
 }
+
+// Bitişi başlangıcından önce olan sürenin yerine yazılır.
+export const TARIHLER_TUTMUYOR = 'Tarihler tutmuyor';

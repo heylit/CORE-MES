@@ -263,7 +263,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     const bayrakli = Object.entries(AYAR_TANIMLARI).flatMap(([a, t]) => ('degistirenEkran' in t ? [a] : []));
     assert.deepEqual([...bayrakli].sort(), [
       'atolye.raf-kodlama', 'guvenlik.engel-mesai-disi', 'guvenlik.mesai-muaf-roller', 'guvenlik.mesai-penceresi', 'logo.satin-alma-irsaliyesi', 'logo.sevk-irsaliyesi',
-      'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-cizim', 'uretim-emirleri.elle-engel-fason-gidis-asimi', 'uretim-emirleri.elle-engel-fason-sira', 'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-ilk-parca', 'uretim-emirleri.elle-engel-istasyon-dolu', 'uretim-emirleri.elle-engel-kapsam',
+      'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-cizim', 'uretim-emirleri.elle-engel-fason-gidis-asimi', 'uretim-emirleri.elle-engel-fason-sira', 'uretim-emirleri.elle-engel-hammadde-once', 'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-ilk-parca', 'uretim-emirleri.elle-engel-istasyon-dolu', 'uretim-emirleri.elle-engel-kapsam',
       'uretim-emirleri.elle-engel-makine-ayrimi', 'uretim-emirleri.elle-engel-makine-dolu', 'uretim-emirleri.elle-engel-malzeme-yok', 'uretim-emirleri.elle-engel-smartes-makinesi', 'uretim-emirleri.elle-engel-yetkinlik',
       'uretim-emirleri.fazla-sayim-stogu', 'uretim-emirleri.gonderme-adim', 'uretim-emirleri.gonderme-bilgi', 'uretim-emirleri.gonderme-liste', 'uretim-emirleri.gonderme-plan', 'uretim-emirleri.gonderme-resim', 'uretim-emirleri.gonderme-seri',
       'uretim-emirleri.onceki-hatali-gecisi', 'uretim-emirleri.onceki-teslim-gecisi',

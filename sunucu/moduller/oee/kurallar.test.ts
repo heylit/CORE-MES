@@ -9,7 +9,7 @@ import type { HamOlcu } from './kurallar.ts';
 
 const DK = 60_000;
 const ham = (h: Partial<HamOlcu> = {}): HamOlcu => ({
-  planliDk: 450, takvimDk: 1440, calismaDk: 420, standartDk: 360, saglam: 98, hurda: 2, red: 0, kararBekleyen: 0, suresizSaglam: 0,
+  vardiyaTanimli: true, planliDk: 450, takvimDk: 1440, calismaDk: 420, standartDk: 360, saglam: 98, hurda: 2, red: 0, kararBekleyen: 0, suresizSaglam: 0,
   vardiyaDisi: { calismaDk: 0, standartDk: 0, saglam: 0, hurda: 0, red: 0 },
   kisiPayi: 1, makineMaliyeti: 4500, iscilikMaliyeti: 2250, ...h,
 });
@@ -83,6 +83,15 @@ describe('oee kuralları', () => {
     const t = olcuHesapla(topla(ortalamayaGirenler([iyi, eksik])));
     assert.deepEqual([t.veriEksik, t.oee, t.planliDk], [false, 0.8, 450]);
     assert.equal(olcuHesapla(topla(ortalamayaGirenler([eksik]))).oee, null);
+  });
+
+  test('OE-22: vardiyası girilmemiş makine üst düzeye süresi, adedi, maliyeti ve kişi payıyla girmez; veri eksik diye ikinci kez sayılmaz', () => {
+    const yok = ham({ vardiyaTanimli: false, planliDk: null, calismaDk: 0, standartDk: 500, saglam: 12, makineMaliyeti: null, iscilikMaliyeti: 900 });
+    assert.deepEqual(olcuHesapla(topla(ortalamayaGirenler([ham(), yok]))), olcuHesapla(topla([ham()])));
+    const o = makineOlcusu(yok);
+    assert.deepEqual([o.veriEksik, o.standartAsildi, o.oee, o.teep, o.saglam], [false, false, null, null, 12]);
+    const bos = olcuHesapla(topla(ortalamayaGirenler([yok])));
+    assert.deepEqual([bos.oee, bos.kalite, bos.planliDk, bos.makineMaliyeti], [null, null, null, null]);
   });
 
   test('OE-03: TEEP takvim süresine oranlanır, OEE\'den küçük ya da eşittir', () => {

@@ -1,5 +1,6 @@
 // 4248 E1: web'den üretim girişinin saf kuralları. Giriş terminal komutlarından geçer; burada yalnız girişe özgü sınırlar.
-import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { tarihMetni } from '#paylasilan/etiket-kodu.ts';
+import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 
 export const ELLE_BITMIS_ADIM = 'Bu adım bitmiş; elle giriş başlamamış ya da çalışan adıma yapılır. Adetler yanlışsa düzeltme yapın.';
 export const ELLE_FASON = 'Fason adıma elle üretim girilmez; fason gidiş ve dönüşü Fason ekranından girilir.';
@@ -44,6 +45,27 @@ export function elleZamanlari(
 function sonrakiGun(tarih: string): string {
   const [y, a, g] = tarih.split('-').map(Number) as [number, number, number];
   return new Date(Date.UTC(y, a - 1, g + 1)).toISOString().slice(0, 10);
+}
+
+// Başlamayı yalnız günüyle yazılmış bir giriş mi verdi: elle girişin başlangıç günü (günün başı), başlangıcı boşsa bitiş gününün kayıt anı,
+// Geçmiş girişte adımın kendi başlaması (o uç yalnız gün alır, saati kendisi yazar).
+export interface GunluBaslama { baslangicGun: string | null; an: string | null }
+export const baslamaGunluMu = (baslama: string | null, girisler: readonly GunluBaslama[]): boolean => baslama !== null
+  && girisler.some((g) => (g.baslangicGun !== null ? tesisGunBasi(g.baslangicGun) : g.an === null ? null : Date.parse(g.an)) === Date.parse(baslama));
+
+// 4924 D3: üretim, hammaddenin mal kabulünden önce olamaz. Karşılaştırılan başlangıçtır (yoksa bitiş); alan saatliyse an, yalnız günse gün
+// ile. Emrin en erken mal kabulüne bakılır; bu girişin tükettiği parti daha geç geldiyse (emrin eski partisi olsa da) ona.
+export interface HammaddeGirisi { lotNo: string; malKabulZamani: string; tuketildi: boolean }
+export function hammaddeOnceIhlali(zaman: { baslangic: string | null; bitis: string | null }, girisler: readonly HammaddeGirisi[]): string | null {
+  const uretim = zaman.baslangic ?? zaman.bitis;
+  if (uretim === null) return null;
+  const saatli = SAATLI.test(uretim);
+  const sirali = girisler.map((g) => ({ ...g, an: Date.parse(g.malKabulZamani) })).sort((a, b) => a.an - b.an);
+  const gec = (g: { an: number }): boolean => (saatli ? g.an > Date.parse(uretim) : tesisGunu(g.an) > uretim);
+  const giris = sirali.findLast((g) => g.tuketildi && gec(g)) ?? sirali.slice(0, 1).find(gec);
+  if (giris === undefined) return null;
+  const okunan = (an: number): string => { const m = tesisSaati(an); return `${tarihMetni(m)} ${m.slice(11)}`; };
+  return `Hammadde girişi ${okunan(giris.an)} (parti ${giris.lotNo}), üretim ${saatli ? okunan(Date.parse(uretim)) : tarihMetni(uretim)}: üretim hammaddeden önce görünüyor.`;
 }
 
 // 4275 madde 4: girişten sonra adımın toplamı adıma giren adedi aşamaz; eşitse adım biter.

@@ -54,8 +54,9 @@ export function kartsizSayimlar(sayimlar: readonly (AkisSayimi & { refakatPartis
 
 export interface AkisGirdisi {
   simdi: string;
-  // baslama Üretim Emirleri'nin emir başlamasıdır (ilk başlatma); "Üretim başladı" damgası odur (AKS-4 a).
-  emir: { id: number; emirNo: string; malzemeNo: number | null; adet: number; durum: string; baslama: string | null; teslim: string | null };
+  // baslama Üretim Emirleri'nin emir başlamasıdır (ilk başlatma); "Üretim başladı" damgası odur (AKS-4 a). baslamaGunlu: başlamayı yalnız
+  // günüyle yazılmış bir giriş verdi, saati bilinmez.
+  emir: { id: number; emirNo: string; malzemeNo: number | null; adet: number; durum: string; baslama: string | null; teslim: string | null; baslamaGunlu: boolean };
   adimlar: readonly AkisAdimi[];
   // İş emri başına Üretim Emirleri süre özetinin net birim süresi (dk); çevrim bu tanımdan okunur, burada yeniden hesaplanmaz (AKS-4 a).
   birimSureler: ReadonlyMap<number, number | null>;
@@ -68,6 +69,8 @@ export interface AkisGirdisi {
   hareketler: readonly AkisHareketi[];
   statuler: ReadonlyMap<number, { ad: string; tur: 'HM' | 'YM' | 'MM' | null }>;
   partiGirisleri: ReadonlyMap<number, { lotNo: string | null; malKabul: string | null }>;
+  // Üretim lotunun partisi -> dolduğu mal kabul partileri; ötekiler haritada yoktur.
+  partiKaynaklari: ReadonlyMap<number, readonly number[]>;
   sevk: { hazir: string | null; sevk: string | null } | null;
   // 1852 a: bekleme ve akış ölçüleri vardiya saatiyle. Adımın istasyonunun çalışma aralıkları (yoksa tesisinki) ve tesisin aralıkları
   // (adımların istasyonlarının birleşimi). null: takvim yok, ölçü takvim saatiyle kalır.
@@ -271,34 +274,50 @@ export function statuKalislari(
 
 // AKS-5: hammadde partisi mal kabulüyle gelir (giriş zamanı partiden geriye okunur). Emirde ilk kullanılması: o partinin sarfı,
 // HM türündeki statüden çevrilmesi ya da (ikisi de yoksa) ilk adımın başlaması; hangisi önceyse. Emrin kendi ürün partisi
-// hammadde değildir. Mal kabulü olmayan partinin giriş zamanı bilinmez (null), uydurulmaz.
+// hammadde değildir. Mal kabulü olmayan partinin giriş zamanı bilinmez (null), uydurulmaz. Üretim lotunun partisi dolduğu mal kabul
+// partisiyle yazılır; lottan sarf o partinin sarfıdır.
+// AKS-15: emrin en eski mal kabulü ilk başlamadan sonraysa sıra terstir (ters). Üretim sürerken gelen sonraki parti ilk başlamada
+// kullanılmış olamaz: yalnız kendi sarfıyla ölçülür. Saati bilinmeyen başlamanın günündeki mal kabulün beklemesi bilinmez.
 export function hammaddePartileri(g: AkisGirdisi, uretimBasladi: number | null): HammaddePartisi[] {
   const tesis = g.calisma?.tesis;
+  const kaynagi = (partiId: number): readonly number[] => g.partiKaynaklari.get(partiId) ?? [partiId];
   const kimlikler = new Set<number>();
   for (const h of g.hareketler) {
     if (h.partiId === null || h.malzemeId === g.emir.malzemeNo) continue;
-    kimlikler.add(h.partiId);
+    for (const k of kaynagi(h.partiId)) kimlikler.add(k);
   }
+  const ilkKabul = enKucuk([...kimlikler].map((id) => { const z = g.partiGirisleri.get(id)?.malKabul ?? null; return z === null ? null : an(z); }));
   return [...kimlikler].sort((a, b) => a - b).map((partiId) => {
     const giris = g.partiGirisleri.get(partiId);
     const kullanimlar = g.hareketler
-      .filter((h) => h.partiId === partiId && ((h.tur === 'cikis' && h.cikisNedeni === 'uretime_sarf')
+      .filter((h) => h.partiId !== null && h.malzemeId !== g.emir.malzemeNo && kaynagi(h.partiId).includes(partiId) && ((h.tur === 'cikis' && h.cikisNedeni === 'uretime_sarf')
         || (h.tur === 'transfer' && h.kaynakStatuId !== null && h.kaynakStatuId !== h.hedefStatuId && g.statuler.get(h.kaynakStatuId)?.tur === 'HM')))
       .map((h) => an(h.zaman));
-    const kullanim = enKucuk([...kullanimlar, uretimBasladi]);
     const malKabul = giris?.malKabul ?? null;
+    const kabul = malKabul === null ? null : an(malKabul);
+    const sonradan = kabul !== null && uretimBasladi !== null && kabul > uretimBasladi && kabul !== ilkKabul;
+    const kullanim = enKucuk(sonradan ? kullanimlar : [...kullanimlar, uretimBasladi]);
+    const saatiBilinmez = kabul !== null && kullanim === uretimBasladi && ayniGundeGunlu(g, kabul, uretimBasladi);
+    const ters = kabul !== null && kullanim !== null && kabul > kullanim && !saatiBilinmez;
     return {
       partiId,
       lotNo: giris?.lotNo ?? null,
       malKabul,
       kullanim: kullanim === null ? null : metin(kullanim),
-      beklemeDk: malKabul === null || kullanim === null ? null : dk(calisilanSure(tesis, an(malKabul), kullanim)),
+      beklemeDk: kabul === null || kullanim === null || ters || saatiBilinmez ? null : dk(calisilanSure(tesis, kabul, kullanim)),
+      ...(ters ? { ters } : {}),
     };
   });
 }
 
+const TERS: Olcu = { dk: null, acik: false, ters: true };
+// Yalnız günüyle bilinen başlama ile aynı tesis gününün mal kabulü: hangisinin önce olduğu bilinmez.
+const ayniGundeGunlu = (g: AkisGirdisi, malKabul: number, uretimBasladi: number | null): boolean =>
+  g.emir.baslamaGunlu && uretimBasladi !== null && tesisGunu(malKabul) === tesisGunu(uretimBasladi);
+
 const olcu = (bas: number | null, bit: number | null, simdi: number, surer: boolean, takvim?: readonly CalismaAraligi[] | null): Olcu => {
   if (bas === null) return { dk: null, acik: false };
+  if (bit !== null && bit < bas) return TERS;
   if (bit !== null) return { dk: dk(calisilanSure(takvim, bas, bit)), acik: false };
   return surer ? { dk: dk(calisilanSure(takvim, bas, simdi)), acik: true } : { dk: null, acik: false };
 };
@@ -310,6 +329,7 @@ const bolum = (a: Aralik): Bolum => ({ tur: a.tur, baslangic: metin(a.bas), biti
 // emir sürüyorsa "şimdi"ye kadar açık gösterilir; iptal emirde açık ölçü yoktur. Akış verimi: işleme toplamı ÷ üretim akış süresi.
 // AKS-13 (1852 a): adım beklemesi, hammadde ve sevk beklemesi, üretim akışı ve verim vardiya saatiyle; işleme, çevrim ve uçtan uca
 // takvim saatiyle (Üretim Emirleri ile aynı tanım, AKS-4 a). Verimin payı işlemenin çalışma saatine düşen kısmıdır: iki süre aynı saatle.
+// AKS-15: bitişi başlangıcından önce olan ölçü terstir. Mal kabul üretimden sonraysa uçtan uca süre de, sürerken bile, ters sayılır.
 export function emirAkisi(g: AkisGirdisi): Omit<EmirAkisiCevabi, 'emir'> {
   const simdi = an(g.simdi);
   const surer = g.emir.durum !== 'iptal';
@@ -384,8 +404,11 @@ export function emirAkisi(g: AkisGirdisi): Omit<EmirAkisiCevabi, 'emir'> {
   const sevkeHazir = g.sevk?.hazir == null ? null : an(g.sevk.hazir);
   const sevk = g.sevk?.sevk == null ? null : an(g.sevk.sevk);
 
+  const saatiBilinmez = malKabul !== null && ayniGundeGunlu(g, malKabul, uretimBasladi);
+  const kabulGec = malKabul !== null && uretimBasladi !== null && malKabul > uretimBasladi && !saatiBilinmez;
+
   const seritler: Serit[] = [];
-  if (malKabul !== null) {
+  if (malKabul !== null && !saatiBilinmez) {
     const bit = uretimBasladi ?? (surer ? simdi : null);
     if (bit !== null && bit > malKabul) {
       seritler.push({ anahtar: 'hammadde', tur: 'hammadde', baslik: 'Hammadde', altBaslik: null,
@@ -456,8 +479,8 @@ export function emirAkisi(g: AkisGirdisi): Omit<EmirAkisiCevabi, 'emir'> {
       sevk: sevk === null ? null : metin(sevk),
     },
     olculer: {
-      uctanUca: olcu(malKabul, sevk, simdi, surer),
-      hammaddeBekleme: olcu(malKabul, uretimBasladi, simdi, surer, tesis),
+      uctanUca: kabulGec && (sevk !== null || surer) ? TERS : olcu(malKabul, sevk, simdi, surer),
+      hammaddeBekleme: saatiBilinmez ? { dk: null, acik: false } : olcu(malKabul, uretimBasladi, simdi, surer, tesis),
       uretimAkis,
       sevkBekleme: olcu(sevkeHazir, sevk, simdi, surer, tesis),
       islemeToplamDk,

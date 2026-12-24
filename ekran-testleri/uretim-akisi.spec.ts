@@ -1256,12 +1256,13 @@ test('Üretim akışı 4275: Üretim kuralları tablosunda elle giriş hücreler
   await page.evaluate(() => { window.localStorage.setItem('arkon:setTab', JSON.stringify('uretim')); });
   await page.reload();
   const k = page.locator('.tc-ay6-kart', { has: page.getByRole('heading', { name: 'Üretim kuralları' }) });
-  await expect(k.getByRole('combobox', { name: /: Elle girişte$/ })).toHaveCount(11, { timeout: 20_000 });
+  await expect(k.getByRole('combobox', { name: /: Elle girişte$/ })).toHaveCount(12, { timeout: 20_000 });
   const ilk = k.getByRole('combobox', { name: 'İlk parça kararı beklerken bitirme: Elle girişte' });
   await expect(ilk.locator('option')).toHaveText(['Uyarıyla geç', 'Durdur']);
   // Kurulumda bütün ayarlı engeller Uyarıyla geç'tir (kullanıcı 08.12: "varsayılan durdur olmasın serbest olsun").
   await expect(ilk).toHaveValue('uyar');
   await expect(k.getByRole('combobox', { name: 'Malzeme istasyonda yok: Elle girişte' })).toHaveValue('uyar');
+  await expect(k.getByRole('combobox', { name: 'Üretim, hammadde girişinden önce: Elle girişte' })).toHaveValue('uyar');
   await expect(k.getByText(/makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur/)).toBeVisible();
   await sayfaTasmaz(page);
 });

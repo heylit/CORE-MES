@@ -37,6 +37,10 @@ export const haftalikHedefSemasi = z.object({
 });
 export type HaftalikHedef = z.output<typeof haftalikHedefSemasi>;
 
+// O hafta sayılan bütün hurda (biten, süren, iptal edilen emir) ve bütün operasyonlarda sayılan adet (sağlam + hurda); düzeltmeyle eksiye
+// inebilir, o zaman ve sayım yokken oran null.
+const haftaHurdasiSemasi = z.object({ hurda: netAdet, sayilan: netAdet, oran: z.number().min(0).max(1).nullable() });
+
 export const haftalikRaporCevabi = z.object({
   hafta: z.string().regex(HAFTA_DESENI),
   baslangic: tarihSemasi,
@@ -52,7 +56,7 @@ export const haftalikRaporCevabi = z.object({
     zamaninda: z.number().min(0).max(1).nullable(),
     terminiYok: sayi,
     saglam: sayi.nullable(),
-    hurda: sayi.nullable(),
+    hurda: haftaHurdasiSemasi,
     bitenAdim: sayi,
     // Hafta sonu itibarıyla Gecikti ve sonrasındaki açık takip; gecikme tablosu okunamazsa null.
     geciken: sayi.nullable(),
@@ -62,7 +66,7 @@ export const haftalikRaporCevabi = z.object({
   hedef: haftalikHedefSemasi.nullable(),
   // Bir önceki haftanın aynı sayıları (fark için); süren hafta tam haftayla kıyaslanmaz, null.
   oncekiOzet: z.object({
-    hafta: z.string().regex(HAFTA_DESENI), tamamlanan: sayi, zamaninda: z.number().min(0).max(1).nullable(), saglam: sayi.nullable(), hurda: sayi.nullable(),
+    hafta: z.string().regex(HAFTA_DESENI), tamamlanan: sayi, zamaninda: z.number().min(0).max(1).nullable(), saglam: sayi.nullable(), hurda: haftaHurdasiSemasi,
     geciken: sayi.nullable(), hedef: sayi.nullable(), yapilan: netAdet.nullable(),
   }).nullable(),
   tamamlananlar: z.array(z.object({

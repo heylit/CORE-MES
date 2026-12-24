@@ -95,6 +95,8 @@ export function vardiyaPencereleri(vardiya: { baslangic: string; bitis: string }
 export interface Iscilik { pay: number; mesaiDk: number | null; saatMaliyeti: number | null }
 
 export interface HamOlcu {
+  // false: makinenin iş merkezinde vardiya girilmemiş (OE-22). Üst düzey toplamda her zaman true.
+  vardiyaTanimli: boolean;
   planliDk: number | null;
   takvimDk: number;
   calismaDk: number;
@@ -161,14 +163,15 @@ const yuvarla = (x: number | null, basamak: number): number | null => (x === nul
 // Üretimsiz makine (standart 0) eksik sayılmaz: OEE'si gerçek sıfırdır. Çalışma planlı süreden uzunsa kullanılabilirlik %100'ü aşardı;
 // bu kayıtta kullanılabilirlik de hesaplanmaz. Çalışma takvimle kesiştiğinden (OE-16) bu kol takvim tutarsızlığına karşı korumadır.
 const planliSureEksikMi = (h: Pick<HamOlcu, 'planliDk' | 'calismaDk'>): boolean => h.planliDk !== null && h.calismaDk > h.planliDk;
-export const veriEksikMi = (h: Pick<HamOlcu, 'planliDk' | 'calismaDk' | 'standartDk'>): boolean =>
-  (h.standartDk > 0 && !(h.calismaDk > 0)) || planliSureEksikMi(h);
+// OE-22 önce gelir: vardiyası girilmemiş makine veri eksik diye ikinci kez sayılmaz.
+export const veriEksikMi = (h: Pick<HamOlcu, 'vardiyaTanimli' | 'planliDk' | 'calismaDk' | 'standartDk'>): boolean =>
+  h.vardiyaTanimli && ((h.standartDk > 0 && !(h.calismaDk > 0)) || planliSureEksikMi(h));
 
 // OE-10b (kullanıcı kararı, 4675): hızı (performansı) %100'ü aşan makine toplamda kalır ve "Standart süre yanlış" uyarısı alır. Tesis yanlış
 // süreyle şişmesin diye standart süresi, hızı %100 yapan değere (çalışma x kalite) kadar sayılır: %99'dan %101'e geçişte sıçrama olmaz.
-type HizGirdisi = Pick<HamOlcu, 'planliDk' | 'calismaDk' | 'standartDk' | 'saglam' | 'hurda' | 'red'>;
+type HizGirdisi = Pick<HamOlcu, 'vardiyaTanimli' | 'planliDk' | 'calismaDk' | 'standartDk' | 'saglam' | 'hurda' | 'red'>;
 const tamHizDk = (h: HizGirdisi): number => h.calismaDk * (bolum(h.saglam, h.saglam + h.hurda + h.red) ?? 1);
-export const standartAsildiMi = (h: HizGirdisi): boolean => !veriEksikMi(h) && h.standartDk > tamHizDk(h) * (1 + 1e-9);
+export const standartAsildiMi = (h: HizGirdisi): boolean => h.vardiyaTanimli && !veriEksikMi(h) && h.standartDk > tamHizDk(h) * (1 + 1e-9);
 const hiziSinirla = (h: HamOlcu): HamOlcu => (standartAsildiMi(h) ? { ...h, standartDk: tamHizDk(h) } : h);
 
 // OE-02: OEE = sağlam standart süre / planlı süre; kullanılabilirlik = çalışma / planlı; kalite = sağlam / (sağlam + hurda + red) (OE-15);
@@ -203,7 +206,7 @@ export function olcuHesapla(h: HamOlcu): OeeOlcusu {
     performans: yuvarla(performans, 4),
     kalite: yuvarla(kalite, 4),
     oee: yuvarla(oee, 4),
-    teep: veriEksik ? null : yuvarla(bolum(h.standartDk, h.takvimDk), 4),
+    teep: veriEksik || !h.vardiyaTanimli ? null : yuvarla(bolum(h.standartDk, h.takvimDk), 4),
     kisiPayi: yuvarla(h.kisiPayi, 3),
     makineMaliyeti: yuvarla(h.makineMaliyeti, 2),
     iscilikMaliyeti: yuvarla(h.iscilikMaliyeti, 2),
@@ -222,12 +225,14 @@ const toplaBilinen = (degerler: readonly (number | null)[]): number | null =>
 
 // OE-04: üst düzey (istasyon, iş merkezi, tesis) makinelerin ham değerlerinin toplamıdır, oranların ortalaması değil.
 // Bir makinenin planlı süresi ya da maliyeti bilinmiyorsa üst düzeyde de bilinmez: eksik toplam doğru gibi gösterilmez.
-// Verisi eksik makine (OE-10) üst düzeye hiç girmez; standart süresi aşan makine (OE-10b) sınırlı süresiyle girer.
-export const ortalamayaGirenler = (hamlar: readonly HamOlcu[]): HamOlcu[] => hamlar.filter((h) => !veriEksikMi(h)).map(hiziSinirla);
+// Verisi eksik makine (OE-10) ve vardiyası girilmemiş makine (OE-22) üst düzeye hiç girmez; standart süresi aşan makine (OE-10b) sınırlı
+// süresiyle girer.
+export const ortalamayaGirenler = (hamlar: readonly HamOlcu[]): HamOlcu[] => hamlar.filter((h) => h.vardiyaTanimli && !veriEksikMi(h)).map(hiziSinirla);
 export function topla(hamlar: readonly HamOlcu[]): HamOlcu {
   const sayi = (f: (h: HamOlcu) => number) => hamlar.reduce((t, h) => t + f(h), 0);
   const paylar = hamlar.map((h) => h.kisiPayi).filter((p): p is number => p !== null);
   return {
+    vardiyaTanimli: true,
     planliDk: hamlar.length === 0 ? null : toplaBilinen(hamlar.map((h) => h.planliDk)),
     takvimDk: sayi((h) => h.takvimDk),
     calismaDk: sayi((h) => h.calismaDk),

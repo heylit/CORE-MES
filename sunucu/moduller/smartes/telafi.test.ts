@@ -16,7 +16,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { smartesEmriAc, smartesHareketi } from '../uretim-emirleri/disari.ts';
+import { hammaddeGirisiIzle } from '../stok/disari.ts';
+import { hammaddeGirisiCozucusu, smartesEmriAc, smartesHareketi } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { CORE_FAZLA } from './devreye-alma-kurallar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
@@ -572,6 +573,20 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     assert.deepEqual([await saglam(k), await telafiler(k), (await op(k)).sorun], [58, [], null]);
     await yaz(k, { saglam: [58, 61], telafi: 'gelecek' });
     assert.deepEqual([(await op(k)).sorun, await acik(k)], [null, [3]]);
+  });
+
+  test('4924 D3: telafi hammadde sorusuna girmez; hammaddesi sonradan gelmiş görünen emirde de onaysız yazılır', async () => {
+    const k = await kur([50]);
+    let okunan = 0;
+    hammaddeGirisiCozucusu(() => Promise.resolve(() => { okunan += 1; return Promise.resolve([{ lotNo: 'ORN-LT', malKabulZamani: '2099-01-01T00:00:00.000Z', tuketildi: true }]); }));
+    try {
+      const g = govde(k, { saglam: [50, 60], telafi: 'gelecek' }, 0, { tarih: '2026-12-01' });
+      const kontrol = await tamam<UretimGirisiKontrolCevabi>('POST', `${YOL}/kontrol`, g);
+      assert.deepEqual(kontrol.engeller, []);
+      const r = await kaydet(g);
+      assert.equal(r.durum, 200, r.ham);
+      assert.deepEqual([okunan, await saglam(k), await acik(k)], [0, 60, [10]]);
+    } finally { hammaddeGirisiCozucusu(hammaddeGirisiIzle); }
   });
 
   test('T45: bitmiş SmartES operasyonu telafiyle düzelir, yeniden açılmaz; açık telafi görünür kalır, başka emre geçmez', async () => {

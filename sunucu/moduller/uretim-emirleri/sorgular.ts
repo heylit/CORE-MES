@@ -67,7 +67,7 @@ export {
   type MakinedekiIsSatiri, makinelerdekiIslerGetir,
 } from './sorgular/sureler/sorgular.ts';
 export {
-  type AkisEmirSatiri, type AkisIsEmriSatiri, type AkisKullanimSatiri, type AkisOlaySatiri, type AkisSayimSatiri, type AkisFasonSatiri, akisEmriGetir, akisIsEmirleriGetir,
+  type AkisEmirSatiri, type AkisIsEmriSatiri, type AkisKullanimSatiri, type AkisOlaySatiri, type AkisSayimSatiri, type AkisFasonSatiri, akisEmriGetir, akisIsEmirleriGetir, gunluBaslamalariGetir,
   akisKullanimlariGetir, akisOlaylariGetir, akisSayimlariGetir, akisFasonGetir, fasondakiAdetler, type AdimUretimSatiri, adimUretimSatiriGetir, type EmirAdimZinciriSatiri, emirAdimZinciriGetir,
   adimGirdileriGetir, tasinanGirdiGetir, type BitenIsEmriSatiri, bitenIsEmirleriGetir, type FasonGecmisSatiri, fasonGecmisiGetir, type ProjeIsEmriSatiri,
   projeninIsEmirleriGetir, isEmriSureleriGetir, type MuafiyetSatiri, muafiyetler, emirlerinMuafiyetleri, muafiyetEkle, kartSayimlariGetir, type AdimSayaci, adimSayaclariGetir, andanOnceSayimVarMi,

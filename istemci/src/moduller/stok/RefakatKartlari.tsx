@@ -12,6 +12,7 @@ import {
   odakAdimi, ozetKutulari, rotaAdimlari, rotaAltMetni, rotaZamani, saat, siradakiMetni, sonAnMetni, sureMetni, sureOzetiSatirlari, tarihSaat, tekliCubuklar,
   type Asama, type DagilimTuru, type Ton,
 } from './refakat-akisi.ts';
+import { TARIHLER_TUTMUYOR } from '../../ortak/veri/zaman-metni.ts';
 import { KartIslemleri, RefakatIzi, RefakatKartPenceresi } from './RefakatKarti.tsx';
 import { TeslimZinciri } from './TeslimZinciri.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
@@ -291,7 +292,7 @@ function TabloGorunumu({ d, liste, urun }: { d: KartAkisiCevabi; liste: Asama[];
               <tr>
                 <td colSpan={4}><b>Lead time</b> <span className="tc-refakat-soluk">karta yüklemeden {d.lead.acik ? 'şu ana' : 'kapanışa'}</span></td>
                 <td className="tc-refakat-sayi">{sureMetni(bekleme)}</td><td /><td />
-                <td className="tc-refakat-sayi"><b>{sureMetni(d.lead.dk)}</b></td>
+                <td className="tc-refakat-sayi"><b>{d.lead.ters === true ? TARIHLER_TUTMUYOR : sureMetni(d.lead.dk)}</b></td>
                 <td className={`tc-refakat-sayi ${tonSinifi(lead.ton)}`}>{lead.fark.split(' · ')[1] ?? ''}</td>
               </tr>
             </tbody>

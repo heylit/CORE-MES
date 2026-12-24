@@ -312,6 +312,13 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: `Durdur: önceki adım başlamadan fasona gidiş yazılmaz. Uyarıyla geç: gidiş onayla yazılır ve geçiş defterine girer. Okut, Depo işleri ve sevkiyatta kural değişmez.`,
     degistirenEkran: ELLE_GIRISI_EKRANI,
   },
+  // 4924 D3 (kullanıcı 24.12): üretim saati hammaddenin mal kabulünden önceyse giriş onayla yazılır.
+  'uretim-emirleri.elle-engel-hammadde-once': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: üretim, hammadde girişinden önce',
+    aciklama: `Durdur: üretim zamanı emrin hammaddesinin mal kabulünden önceyse giriş yazılmaz. Uyarıyla geç: giriş onayla yazılır ve geçiş defterine girer. Açılış stoğunun giriş zamanı bilinmediği için sorulmaz.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
   // 4471 (kullanıcı 14.12): Üretim Hazırlık'tan gönderirken eksik bilgi. Kurulumda Uyarır; hangi türde gerektiğini Hazırlık şablonu söyler.
   // İstasyon ve rota girdisi bu satırlardan bağımsız her etkide durdurur (#1257, #1372).
   'uretim-emirleri.gonderme-adim': {

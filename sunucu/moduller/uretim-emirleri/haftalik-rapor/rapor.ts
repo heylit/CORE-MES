@@ -9,7 +9,7 @@ import { gecikmeOzeti } from '../../bildirim/disari.ts';
 import { istasyonAdlari } from '../../istasyonlar/disari.ts';
 import { planBitisleri } from '../servis.ts';
 import { haftaninUretimHedefi, hedefOkuyabilir } from './hedef.ts';
-import { gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, oncekiHafta, ozetle, planBitisGunu, planRiski, sapmaGunu, sonrakiHafta, suruyorMu, type HaftaAraligi } from './kurallar.ts';
+import { gecenHafta, gununHaftasi, haftaAraligi, haftaHurdasi, haftaPenceresi, komsuHaftalar, oncekiHafta, ozetle, planBitisGunu, planRiski, sapmaGunu, sonrakiHafta, suruyorMu, type HaftaAraligi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 4318: haftalık üretim raporu. Plan bitişi listedeki canlı plandan gelir (4924); planda yeri olmayan emirde null.
@@ -22,7 +22,8 @@ const GECIKEN_EN_COK = 10;
 const ACIK_TAKIPLER = '/bildirim-merkezi/acik-takipler';
 async function oncekiOzet(db: Db, aralik: HaftaAraligi, simdi: Date, okuyan: Kullanici, gizli: readonly number[]): Promise<HaftalikRaporCevabi['oncekiOzet']> {
   const { bas, son } = haftaPenceresi(aralik);
-  const { tamamlanan, zamaninda, saglam, hurda } = ozetle(await s.tamamlananlar(db, bas, son, gizli), await s.ustKayitHurdasi(db, bas, son, gizli));
+  const { tamamlanan, zamaninda, saglam } = ozetle(await s.tamamlananlar(db, bas, son, gizli));
+  const hurda = haftaHurdasi(await s.haftaninSayimi(db, bas, son, gizli));
   const gecikme = await gecikmeOzeti(db, okuyan, { an: son, enCok: 1 });
   const hedef = hedefOkuyabilir(okuyan.islemler) ? await haftaninUretimHedefi(db, aralik, simdi) : null;
   return { hafta: aralik.hafta, tamamlanan, zamaninda, saglam, hurda, geciken: gecikme.toplam, hedef: hedef?.hedef ?? null, yapilan: hedef === null || hedef.hedef === null ? null : hedef.yapilan };
@@ -36,7 +37,6 @@ export async function haftalikRapor(
   const { bas, son } = haftaPenceresi(aralik);
   const gizli = await denemeIsaretliKimlikler(db, 'uretim_emri');
   const biten = await s.tamamlananlar(db, bas, son, gizli);
-  const ustKayitHurdasi = await s.ustKayitHurdasi(db, bas, son, gizli);
   const adimlar = await s.bitenAdimlar(db, bas, son, gizli);
   const sonraki = sonrakiHafta(aralik);
   const gelecek = await s.gelecek(db, sonraki.baslangic, sonraki.bitis, gizli);
@@ -49,7 +49,7 @@ export async function haftalikRapor(
     ...aralik,
     suruyor,
     ...komsuHaftalar(aralik, simdi),
-    ozet: { ...ozetle(biten, ustKayitHurdasi), bitenAdim: adimlar.reduce((t, a) => t + a.adim, 0), geciken: gecikme?.toplam ?? null, nedensiz: gecikme?.nedensiz ?? null },
+    ozet: { ...ozetle(biten), hurda: haftaHurdasi(await s.haftaninSayimi(db, bas, son, gizli)), bitenAdim: adimlar.reduce((t, a) => t + a.adim, 0), geciken: gecikme?.toplam ?? null, nedensiz: gecikme?.nedensiz ?? null },
     hedef: okuyan !== null && hedefOkuyabilir(okuyan.islemler) ? await haftaninUretimHedefi(db, aralik, simdi) : null,
     oncekiOzet: okuyan === null || suruyor ? null : await oncekiOzet(db, oncekiHafta(aralik), simdi, okuyan, gizli),
     tamamlananlar: biten.map((e) => ({

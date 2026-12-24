@@ -79,6 +79,12 @@ export function makineCalismasi(
   return { ...vardiyaIleAyir(plan, t.kullanimlar, penceredekiSayimlar(plan, sayimlar, bas, bit)), kaynak: t.kaynak, veriBosluguMs: t.veriBosluguMs, calisma: t.kullanimlar };
 }
 
+// OE-22: iş merkezine vardiya girilmemiş makinenin takvimi boş liste gelir; "bu dönem çalışılmıyor" (tatil) sanılmasın diye plan
+// bilinmez sayılır, makine üst düzeye girmez ve adıyla söylenir.
+export function makinePlani(takvim: { vardiyaTanimli?: boolean | undefined; araliklar: readonly { baslangic: string; bitis: string }[] } | null | undefined): Aralik[] | null {
+  return takvim == null || takvim.vardiyaTanimli === false ? null : takvim.araliklar.map(aralikMs);
+}
+
 // Makine, istasyon, iş merkezi ve tesis OEE'si tek okumada (kart #1330). Kişi iş merkezi kısıtlıysa yalnız kendi iş merkezlerinin
 // makinelerini görür. Pencere bugün dahilse okuma anında biter: gelmemiş saat planlı süreye girmez.
 export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi = Date.now()): Promise<OeeCevabi> {
@@ -114,10 +120,6 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
     const t = takvimler.get(anahtar) ?? null;
     return t === null ? null : t.araliklar.map(aralikMs);
   };
-  const pencereDk = (anahtar: string): number | null => {
-    const plan = planAraliklari(anahtar);
-    return plan === null ? null : penceredekiDakika(plan, bas, bit);
-  };
 
   const kurlar = new Map([...await gecerliKurlar(db, tesisGunu(simdi))].map(([pb, k]) => [pb, Number(k.kur)]));
   const istasyonMaliyeti = await saatMaliyetleri(db, 'istasyon', kurlar);
@@ -135,12 +137,12 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
   const makineDuruslariDk = new Map<number, OeeCevabi['makineler'][number]['duruslar']>();
 
   const hamlar = new Map<number, HamOlcu>(makineler.map((m) => {
-    const planliDk = pencereDk(`makine:${m.id}`);
+    const plan = makinePlani(takvimler.get(`makine:${m.id}`));
+    const planliDk = plan === null ? null : penceredekiDakika(plan, bas, bit);
     const iscilik = donemIsciligi(gunler.map((g): GunlukIscilik => ({
       sureDk: (g.bit - g.bas) / 60_000,
       kisiler: (g.paylar.get(m.id) ?? []).map((p) => ({ pay: p.pay, mesaiDk: kisiMesaisi(p.kisiId, g.bas, g.bit), saatMaliyeti: kisiMaliyeti.get(p.kisiId) ?? null })),
     })));
-    const plan = planAraliklari(`makine:${m.id}`);
     const { ici, disi, kaynak, veriBosluguMs, calisma } = makineCalismasi(
       plan, (kullanimlar.get(m.id) ?? []).map(aralikMs), tezgahDilimleri(tezgahlar.get(m.id)), (sayimlar.get(m.id) ?? []).map(sayimMs), bas, bit,
     );
@@ -150,6 +152,7 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
       toplamDk: kayip.toplamDk, nedenler: kayip.nedenler.map((n) => ({ neden: nedenAdlari.get(n.nedenId) ?? '', dk: n.dk })),
     });
     return [m.id, {
+      vardiyaTanimli: plan !== null,
       planliDk,
       takvimDk,
       ...ici,
@@ -173,6 +176,6 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
       .map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, ...olcu(makineIdleriNerede((x) => x.isMerkeziId === m.id)) }))),
     istasyonlar: sirala(istasyonListesi.filter((i) => makineler.some((x) => x.istasyonId === i.id))
       .map((i) => ({ id: i.id, kod: i.kod, ad: i.ad, isMerkeziId: i.isMerkeziId, ...olcu(makineIdleriNerede((x) => x.istasyonId === i.id)) }))),
-    makineler: sirala(makineler.map((m) => ({ ...m, ...gizle(makineOlcusu(hamlar.get(m.id)!)), ...kaynaklar.get(m.id)!, duruslar: makineDuruslariDk.get(m.id)! }))),
+    makineler: sirala(makineler.map((m) => ({ ...m, ...gizle(makineOlcusu(hamlar.get(m.id)!)), ...kaynaklar.get(m.id)!, vardiyaTanimli: hamlar.get(m.id)!.vardiyaTanimli, duruslar: makineDuruslariDk.get(m.id)! }))),
   };
 }

@@ -293,6 +293,8 @@ export interface Rapor {
   scrap: { k: string; l: string; n: number }[]; scrapP: { l: string; n: number }[];
   calls: { k: string; l: string; n: number; ack: number | null; fix: number | null; esc: number }[];
   faults: { n: number; open: number; mttr: number | null; mtbf: number | null }; from: number; to: number;
+  // Vardiyası girilmediği için oranlara girmeyen makinelerin kodları (sunucudan).
+  vardiyasiz?: string[];
 }
 type RaporAyarlari = Pick<ArkonAyarlari, 'tesis' | 'vardiyalar' | 'tatiller' | 'planliDuruslar' | 'durusNedenleri' | 'hurdaNedenleri'>;
 
@@ -374,7 +376,7 @@ export function sunucuOlculeriniYaz(R: Rapor, s: RaporCevabi): Rapor {
   const istasyonlar = new Map(s.istasyonlar.map((i) => [i.kod, i]));
   const tot = olcuyuYaz(R.tot, s.tesis);
   return {
-    ...R, tot,
+    ...R, tot, vardiyasiz: s.vardiyasizMakineler,
     per: R.per.flatMap((p) => { const o = istasyonlar.get(p.s.id); return o === undefined ? [] : [{ ...p, c: olcuyuYaz(p.c, o) }]; }),
     days: R.days.map((d, i) => { const o = s.gunler[i]; return o === undefined ? d : olcuyuYaz(d, o); }),
     scrap: s.hurdaNedenleri.map((x) => ({ k: x.ad, l: x.ad, n: x.adet })),

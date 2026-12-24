@@ -214,6 +214,9 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     const bugun = p.tarih;
     // Vardiya dışında oranlar null'dur; dolu değerlerin eşitliğini oee.test.ts sabit saatle ölçer.
     const oee = (await oku<OeeCevabi>(`/oee?baslangic=${bugun}&bitis=${bugun}`)).makineler;
+    const vardiyasiz = oee.filter((m) => !m.vardiyaTanimli).length;
+    assert.ok(vardiyasiz > 0, 'testin makinelerine vardiya girilmedi');
+    assert.equal(p.makine!.oee.vardiyasiz, vardiyasiz);
     assert.deepEqual(p.makine!.oee.makineler.map((m) => [m.makineId, m.kalite]), oee.map((m) => [m.id, m.kalite]));
   });
 

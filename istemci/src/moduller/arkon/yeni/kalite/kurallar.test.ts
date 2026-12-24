@@ -79,7 +79,7 @@ describe('Raporlar: sunucu ölçüleri (4717)', () => {
     } as unknown as Parameters<typeof raporHesapla>[0];
     const ham = raporHesapla(D, { wc: '', st: '', shf: '' }, ayarlar);
     const cevap: RaporCevabi = {
-      tesis: olcu6(114, 0.4), gunler: [olcu6(100, 0.6), olcu6(14, null)], istasyonlar: [{ kod: 'S1', ...olcu6(114, 0.4) }],
+      tesis: olcu6(114, 0.4), vardiyasizMakineler: ['ORN-M3'], gunler: [olcu6(100, 0.6), olcu6(14, null)], istasyonlar: [{ kod: 'S1', ...olcu6(114, 0.4) }],
       hurdaNedenleri: [{ ad: 'ORN neden', adet: 3 }], hurdaParcalari: Array.from({ length: 12 }, (_, i) => ({ ad: `ORN ${String(i)}`, adet: 12 - i })),
     };
     const R = sunucuOlculeriniYaz(ham, cevap);
@@ -90,6 +90,7 @@ describe('Raporlar: sunucu ölçüleri (4717)', () => {
     expect(R.days[0]?.stopMs).toBe(3_600_000);
     expect(R.per.map((p) => [p.s.id, p.c.good, p.c.stopMs])).toEqual([['S1', 114, 3_600_000]]);
     expect(R.scrap).toEqual([{ k: 'ORN neden', l: 'ORN neden', n: 3 }]);
+    expect(R.vardiyasiz).toEqual(['ORN-M3']);
     expect(R.scrapP).toHaveLength(10);
     expect(R.faults).toMatchObject({ n: 2, mtbf: 120 * 60_000 });
     expect(R.pareto).toEqual(ham.pareto);

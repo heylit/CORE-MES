@@ -7,6 +7,7 @@ import { useKaynakBildir } from '../../ortak/arayuz/pano-baglami.ts';
 import type { AnaSayfaKaynagi, GrafikOzellikleri } from '../../ortak/rota/ana-sayfa.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { vardiyasizlar, vardiyasizNotu } from './gorunum.ts';
 
 const GUN_MS = 86_400_000;
 const yuzde = (x: number | null): number | null => (x === null ? null : Math.round(x * 1000) / 10);
@@ -46,7 +47,7 @@ export function bilesenSatirlari(c: OeeCevabi): KategoriSatiri[] {
 }
 // Karar bekleyen parça kalite çubuğuna girmez; varsa alt yazıda söylenir.
 export const bilesenAltYazisi = (gun: number, c: OeeCevabi | undefined): string =>
-  `Son ${String(gun)} gün; OEE üçünün çarpımıdır${(c?.tesis.kararBekleyen ?? 0) > 0 ? `; ${grafikSayi(c!.tesis.kararBekleyen)} parça karar bekliyor, kaliteye girmedi` : ''}`;
+  `Son ${String(gun)} gün; OEE üçünün çarpımıdır${(c?.tesis.kararBekleyen ?? 0) > 0 ? `; ${grafikSayi(c!.tesis.kararBekleyen)} parça karar bekliyor, kaliteye girmedi` : ''}${c === undefined ? '' : vardiyasizNotu(vardiyasizlar(c).length)}`;
 // En düşük OEE'li makineler: iyileştirme nereden başlar sorusunun cevabı.
 export function dusukMakineSatirlari(c: OeeCevabi, sinir = 8): KategoriSatiri[] {
   return c.makineler.filter((m) => m.oee !== null).sort((a, b) => (a.oee ?? 0) - (b.oee ?? 0)).slice(0, sinir)
