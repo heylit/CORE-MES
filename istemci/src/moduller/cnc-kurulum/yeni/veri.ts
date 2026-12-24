@@ -6,7 +6,7 @@ import type {
 import type { KopruIsleyici } from '../kopru.ts';
 import { save, state } from './depo.ts';
 import { DURUM_ANAHTARI } from './durum.ts';
-import type { KayitYazici } from './kayit.ts';
+import type { IlkKayit, KayitYazici } from './kayit.ts';
 import { machine, tools } from './secici.ts';
 
 // Sunucu uçları. Bütün yazmalar kopru.ts'teki işleyiciden geçer (eski ekranla aynı yol ve kurallar); ekran yalnız gizler,
@@ -48,12 +48,12 @@ export const CncYetkiBaglami = createContext<CncYetkisi>(YETKISIZ);
 export function useCncYetkisi(): CncYetkisi { return useContext(CncYetkiBaglami); }
 
 // Kayıtlar yazma katmanına açılış değeri olarak geçer: json biçimi metne, metin biçimi olduğu gibi (eski ekranla aynı).
-export function yerelDegerler(cevap: KayitlarCevabi): Record<string, { deger: string; surum: number }> {
-  const sonuc: Record<string, { deger: string; surum: number }> = {};
+export function yerelDegerler(cevap: KayitlarCevabi): Record<string, IlkKayit> {
+  const sonuc: Record<string, IlkKayit> = {};
   for (const k of cevap.kayitlar) {
     if (!k.anahtar.startsWith(ONEK)) continue;
     if (k.bicim === 'metin' && typeof k.deger !== 'string') continue;
-    sonuc[k.anahtar] = { deger: k.bicim === 'metin' ? k.deger as string : JSON.stringify(k.deger), surum: k.surum };
+    sonuc[k.anahtar] = { deger: k.bicim === 'metin' ? k.deger as string : JSON.stringify(k.deger), surum: k.surum, ortakSurum: k.ortakSurum, emirSurum: k.emirSurum };
   }
   return sonuc;
 }
@@ -101,7 +101,7 @@ export async function emirSec(isEmriId: number): Promise<void> {
   const b = bag();
   await b.yazici.bosalt();
   b.yazici.durdur();
-  await b.isle('emir-sec', { isEmriId, beklenenSurum: b.yazici.surum(DURUM_ANAHTARI) });
+  await b.isle('emir-sec', { isEmriId });
 }
 
 export const KAYDEDILMEDI_ILETISI = 'Kurulum henüz kaydedilmedi; bir seçim yapıp yeniden deneyin.';
@@ -115,7 +115,7 @@ export async function kurulumTamam(): Promise<KurulumDurumu> {
   await b.yazici.bosalt();
   const surum = b.yazici.surum(DURUM_ANAHTARI);
   if (surum === null) throw Object.assign(new Error(KAYDEDILMEDI_ILETISI), { durum: 400 });
-  return (await b.isle('kurulum-tamam', { beklenenSurum: surum }) as KurulumTamamCevabi).kurulum;
+  return (await b.isle('kurulum-tamam', { beklenenSurum: surum, ...b.yazici.gorunenEmir() }) as KurulumTamamCevabi).kurulum;
 }
 
 // ----- "seçildi" işaretleri (emirle birlikte saklanır) -----

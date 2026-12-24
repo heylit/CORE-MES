@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { EMIR_ANAHTARI, EMIR_ANLIK_ONEKI, IS_EMRI_ANLIK_ONEKI } from '#paylasilan/sozlesme/cnc-kurulum.ts';
+import { EMIR_ANAHTARI, EMIR_ANLIK_ONEKI, IS_EMRI_ANLIK_ONEKI, KISI_EMRI_ONEKI } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type { Kayit, TezgahAyari } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import { KURULUM_ADIMI } from './kurallar.ts';
 import type { ModelHedefSutunu, ModelSatiri, TezgahAyarSatiri } from './kurallar.ts';
@@ -42,6 +42,22 @@ export async function kayitGuncelle(db: Db, g: { anahtar: string; bicim: string;
       RETURNING ${SUTUNLAR}`,
     [g.anahtar, g.bicim, JSON.stringify(g.deger), g.kisiId],
   );
+}
+
+// Eski ortak kurulumun iş emrine taşınması: sürüm korunur, o iş emrini açık tutan ekran yazmaya devam eder.
+export async function kayitTasi(db: Db, g: { anahtar: string; deger: unknown; surum: number; kisiId: number }): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO cnc_kurulum_kayit (anahtar, bicim, deger, surum, guncelleyen_kisi_id) VALUES ($1, 'json', $2::jsonb, $3, $4)
+     ON CONFLICT (anahtar) DO UPDATE
+        SET bicim = EXCLUDED.bicim, deger = EXCLUDED.deger, surum = EXCLUDED.surum, guncelleyen_kisi_id = EXCLUDED.guncelleyen_kisi_id, guncellendi = now()`,
+    [g.anahtar, JSON.stringify(g.deger), g.surum, g.kisiId],
+  );
+}
+
+// Kaydın eski bir sürümündeki değeri; geçmişte kalmadıysa (son 50 sürüm) null.
+export async function eskiDeger(db: Db, anahtar: string, surum: number): Promise<unknown> {
+  return (await db.tek<{ deger: unknown }>(
+    'SELECT deger FROM cnc_kurulum_kayit_gecmisi WHERE anahtar = $1 AND surum = $2 ORDER BY id DESC LIMIT 1', [anahtar, surum]))?.deger ?? null;
 }
 
 export async function kayitSil(db: Db, anahtar: string): Promise<boolean> {
@@ -103,18 +119,21 @@ export async function isEmriHazirlikOzetleri(
   );
 }
 
-// Kurulumda seçilmiş iş emirleri: şu an seçili olan, saklanan kurulumu olan ya da hazırlık defterinde kaydı olan. Seçili kaydın
-// 266 a öncesi biçimi (uretimEmriId alanı yok) üretim emri kimliği taşır, sayılmaz.
-export async function secilmisIsEmirleri(db: Db, isEmriIdleri: readonly number[]): Promise<number[]> {
+// Kurulumda seçilmiş iş emirleri: kurulumu saklanan ya da hazırlık defterinde kaydı olan ve kişilerin şu an seçili tuttuğu. Kişinin
+// etkin olup olmadığına çağıran bakar (kisiId null: kişiye bağlı değil). Kişiye ayrılmadan önceki ortak seçim de sayılır; 266 a
+// öncesi biçimi (uretimEmriId alanı yok) üretim emri kimliği taşır, sayılmaz.
+export async function secilmisIsEmirleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ id: number; kisiId: number | null }[]> {
   if (isEmriIdleri.length === 0) return [];
-  const satirlar = await db.sorgu<{ id: number }>(
-    `SELECT i.id FROM unnest($1::int[]) AS i(id)
-      WHERE EXISTS (SELECT 1 FROM cnc_kurulum_kayit k WHERE k.anahtar = $2::text || i.id::text)
-         OR EXISTS (SELECT 1 FROM cnc_kurulum_kayit k WHERE k.anahtar = $3::text AND k.deger ? 'uretimEmriId' AND k.deger->>'id' = i.id::text)
-         OR EXISTS (SELECT 1 FROM cnc_kurulum_hazirlik_olayi o WHERE o.is_emri_id = i.id)`,
-    [isEmriIdleri, IS_EMRI_ANLIK_ONEKI, EMIR_ANAHTARI],
+  return db.sorgu<{ id: number; kisiId: number | null }>(
+    `SELECT i.id, NULL::int AS "kisiId" FROM unnest($1::int[]) AS i(id)
+      WHERE EXISTS (SELECT 1 FROM cnc_kurulum_kayit k WHERE k.anahtar IN ($2::text || i.id::text, $2::text || i.id::text || '.secim'))
+         OR EXISTS (SELECT 1 FROM cnc_kurulum_kayit k WHERE k.anahtar = $3::text AND k.deger ? 'uretimEmriId' AND NOT k.deger ? 'ayri' AND k.deger->>'id' = i.id::text)
+         OR EXISTS (SELECT 1 FROM cnc_kurulum_hazirlik_olayi o WHERE o.is_emri_id = i.id)
+      UNION ALL
+     SELECT (k.deger->>'id')::int, substr(k.anahtar, length($4::text) + 1)::int FROM cnc_kurulum_kayit k
+      WHERE left(k.anahtar, length($4::text)) = $4::text AND k.deger->>'id' = ANY($1::int[]::text[])`,
+    [isEmriIdleri, IS_EMRI_ANLIK_ONEKI, EMIR_ANAHTARI, KISI_EMRI_ONEKI],
   );
-  return satirlar.map((s) => s.id);
 }
 
 // ---- Takım ömrü (295 a).

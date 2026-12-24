@@ -20,8 +20,11 @@ describe('Kayıt geçmişi penceresi (CNC-7 a)', () => {
   it('anahtar adları okunur; bilinmeyen anahtar olduğu gibi kalır', () => {
     expect(anahtarAdi('cnc-kurulum-motoru.v1')).toBe('Kurulum durumu');
     expect(anahtarAdi('cnc-kurulum-motoru.secim')).toBe('Adım seçimleri');
-    expect(anahtarAdi('cnc-kurulum-motoru.emir')).toBe('Seçili iş emri');
+    expect(anahtarAdi('cnc-kurulum-motoru.emir')).toBe('Son seçilen iş emri');
     expect(anahtarAdi('cnc-kurulum-motoru.emir.is-emri.7')).toBe('İş emri 7 kurulumu');
+    expect(anahtarAdi('cnc-kurulum-motoru.emir.is-emri.7.secim')).toBe('İş emri 7 adım seçimleri');
+    expect(anahtarAdi('cnc-kurulum-motoru.emir.is-emri.7.program')).toBe('İş emri 7 programı');
+    expect(anahtarAdi('cnc-kurulum-motoru.emir.kisi.5')).toBe('Kişi 5 seçili iş emri');
     expect(anahtarAdi('cnc-kurulum-motoru.diger')).toBe('cnc-kurulum-motoru.diger');
   });
 

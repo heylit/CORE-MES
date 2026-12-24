@@ -466,16 +466,20 @@ describe('cnc-kurulum kayıt deposu (gerçek PostgreSQL)', () => {
     assert.equal(await durumSurumu(), surum);
   });
 
-  test('CK-15b: kurulumda seçilen emir seçilmiş sayılır (şu an seçili ya da kurulumu saklanmış); hiç seçilmeyen sayılmaz (karar 120 a)', async () => {
+  test('CK-15b: kurulumda seçilen emir seçilmiş sayılır (şu an seçili ya da kurulumu saklanmış); hiç seçilmeyen ve kurulum yapmadan bırakılan sayılmaz (karar 120 a)', async () => {
     const x = await acikEmirAc('P-X');
     const y = await acikEmirAc('P-Y');
     const z = await acikEmirAc('P-Z');
     assert.equal((await emirSec(yazar, x)).statusCode, 200);
     assert.equal((await emirSec(yazar, y)).statusCode, 200);
-    const durumlar = await vt().tx((db) => isEmriHazirlikDurumlari(db, [x, y, z]));
-    assert.deepEqual([x, y, z].map((id) => durumlar.get(id)), [
-      { durum: 'yok', zaman: null, secildi: true }, { durum: 'yok', zaman: null, secildi: true }, { durum: 'yok', zaman: null, secildi: false },
-    ]);
+    const secildi = async () => { const d = await vt().tx((db) => isEmriHazirlikDurumlari(db, [x, y, z])); return [x, y, z].map((id) => d.get(id)?.secildi); };
+    assert.deepEqual(await secildi(), [false, true, false], 'kurulum yapmadan bırakılan iş emri düşer');
+    await durumYaz({ material: 'c45' });
+    assert.equal((await emirSec(yazar, x)).statusCode, 200);
+    assert.deepEqual(await secildi(), [true, true, false], 'kurulumu saklanan iş emri kalır');
+    await ortam!.sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [yazarId]);
+    try { assert.deepEqual(await secildi(), [false, true, false], 'ayrılan kişinin seçimi sayılmaz'); }
+    finally { await ortam!.sahip.sorgu('UPDATE kisi SET aktif = true WHERE id = $1', [yazarId]); }
   });
 
   test('CK-16: "kurulum tamam" seçili emirde kişi ve saatle deftere girer; seçim değişince eskir, emre dönünce kalır; hazırlık durumunu değiştirmez', async () => {
@@ -528,6 +532,7 @@ describe('cnc-kurulum kayıt deposu (gerçek PostgreSQL)', () => {
     await ortam!.sahip.sorgu("INSERT INTO cnc_kurulum_hazirlik_olayi (adim, olay, imza, emir_id, kisi_id) VALUES ('final', 'tamam', 's', $1, $2)", [eskiUst, yoneticiId]);
     assert.deepEqual(await vt().tx((db) => isEmriHazirlikDurumu(db, eskiOp)), { durum: 'yok', zaman: null, secildi: false });
     // Eski biçimli seçili kayıt (üretim emri kimliği, uretimEmriId alanı yok) seçim sayılmaz: "kurulum tamam" iş emri ister.
+    await ortam!.sahip.sorgu("DELETE FROM cnc_kurulum_kayit WHERE anahtar LIKE 'cnc-kurulum-motoru.emir.kisi.%'");
     await ortam!.sahip.sorgu("UPDATE cnc_kurulum_kayit SET deger = jsonb_build_object('id', $1::int, 'emirNo', 'UE-ESKI') WHERE anahtar = 'cnc-kurulum-motoru.emir'", [eskiOp]);
     assert.equal((await vt().tx((db) => isEmriHazirlikDurumu(db, eskiOp))).secildi, false);
     assert.equal((await istek(yazar, 'POST', '/cnc-kurulum/kurulum-tamam', { beklenenSurum: await durumSurumu() })).statusCode, 400);
@@ -811,6 +816,113 @@ describe('cnc-kurulum kayıt deposu (gerçek PostgreSQL)', () => {
       assert.equal(await secili(), tam);
       assert.equal((await emirSec(yazar, a)).statusCode, 200);
       assert.equal(await secili(), tezgah);
+    });
+  });
+
+  describe('4957: seçili iş emri kişiye göredir', () => {
+    type Durum = Kayit & { ortakSurum: number | null; emirSurum: number | null };
+    const durumu = async (cerez: string) => (await kayit(cerez, DURUM_ANAHTARI)) as Durum;
+    const seciliEmir = async (cerez: string) => ((await kayit(cerez, 'cnc-kurulum-motoru.emir'))?.deger as { id: number } | undefined)?.id;
+    const alanlar = async (cerez: string) => (await durumu(cerez)).deger as Record<string, unknown>;
+    // Ekranın yazdığı gibi: gördüğü iş emri, gördüğü sürümler ve değiştirdiği ortak alanlar.
+    const ekrandanYaz = async (cerez: string, isEmriId: number, gorulen: Durum, degisen: Record<string, unknown>, ortak: string[][] = []) => yaz(cerez, {
+      anahtar: DURUM_ANAHTARI, bicim: 'json', deger: { ...(gorulen.deger as object), ...degisen }, beklenenSurum: gorulen.surum,
+      isEmriId, emirSurum: gorulen.emirSurum, ortak: { surum: gorulen.ortakSurum, alanlar: ortak },
+    });
+    const gecer = (c: { statusCode: number; body: string }) => { assert.equal(c.statusCode, 200, c.body); };
+    let a = 0, b = 0;
+    before(async () => { a = await acikEmirAc('ORN-KA'); b = await acikEmirAc('ORN-KB'); });
+
+    test('birinin seçimi ötekinin ekranını, kurulumunu ve programını değiştirmez; ayrı iş emrinde ikisi de aynı anda yazar', async () => {
+      gecer(await emirSec(yazar, a));
+      gecer(await emirSec(ikinci, b));
+      assert.deepEqual([await seciliEmir(yazar), await seciliEmir(ikinci)], [a, b]);
+      const [ya, yb] = [await durumu(yazar), await durumu(ikinci)];
+      gecer(await ekrandanYaz(yazar, a, ya, { material: 'orn-a', gsimText: { name: 'A.h', text: 'A' } }));
+      gecer(await ekrandanYaz(ikinci, b, yb, { material: 'orn-b', gsimText: { name: 'B.h', text: 'B' } }));
+      const [sa, sb] = [await alanlar(yazar), await alanlar(ikinci)];
+      assert.deepEqual([sa['material'], sa['gsimText']], ['orn-a', { name: 'A.h', text: 'A' }]);
+      assert.deepEqual([sb['material'], sb['gsimText']], ['orn-b', { name: 'B.h', text: 'B' }]);
+      assert.equal(await seciliEmir(onaylayan), b, 'iş emri seçemeyen kişi son seçileni görür');
+    });
+
+    test('aynı iş emrini açan iki kişi aynı kurulumu görür; ikinci yazan 409 alır', async () => {
+      gecer(await emirSec(ikinci, a));
+      const gorulen = await durumu(ikinci);
+      assert.equal((gorulen.deger as { material: string }).material, 'orn-a');
+      gecer(await ekrandanYaz(yazar, a, await durumu(yazar), { coolant: 'orn-1' }));
+      assert.equal((await ekrandanYaz(ikinci, a, gorulen, { coolant: 'orn-2' })).statusCode, 409);
+      assert.equal((await alanlar(yazar))['coolant'], 'orn-1');
+      gecer(await emirSec(ikinci, b));
+    });
+
+    test('ayrı ortak alanlar ikisi de kalır; aynı ortak alanda ikinci yazan 409 alır ve güncel sürümle yeniden yazar', async () => {
+      const inv = (k: Record<string, unknown>) => ({ inv: { ...((k['inv'] as object | undefined) ?? {}) } as Record<string, unknown> });
+      const [ya, yb] = [await durumu(yazar), await durumu(ikinci)];
+      const birinci = inv(ya.deger as Record<string, unknown>), ikincisi = inv(yb.deger as Record<string, unknown>);
+      birinci.inv['ORN-T1'] = { qty: 1 }; ikincisi.inv['ORN-T2'] = { qty: 2 };
+      gecer(await ekrandanYaz(yazar, a, ya, birinci, [['inv', 'ORN-T1']]));
+      const c = await ekrandanYaz(ikinci, b, yb, ikincisi, [['inv', 'ORN-T2']]);
+      gecer(c);
+      assert.deepEqual((c.json() as { baskasi: unknown }).baskasi, [{ alan: ['inv', 'ORN-T1'], deger: { qty: 1 } }], 'arada değişen alan ekrana bildirilir');
+      const son = (await alanlar(okur))['inv'] as Record<string, unknown>;
+      assert.deepEqual([son['ORN-T1'], son['ORN-T2']], [{ qty: 1 }, { qty: 2 }]);
+
+      const cakisan = { inv: { ...son, 'ORN-T1': { qty: 9 } } };
+      const red = await ekrandanYaz(ikinci, b, yb, cakisan, [['inv', 'ORN-T1']]);
+      assert.equal(red.statusCode, 409);
+      assert.equal((red.json() as { ayrinti: { neden: string } }).ayrinti.neden, 'ALAN_CAKISMASI');
+      assert.deepEqual(((await alanlar(okur))['inv'] as Record<string, unknown>)['ORN-T1'], { qty: 1 });
+      gecer(await ekrandanYaz(ikinci, b, await durumu(ikinci), cakisan, [['inv', 'ORN-T1']]));
+      assert.deepEqual(((await alanlar(yazar))['inv'] as Record<string, unknown>)['ORN-T1'], { qty: 9 });
+    });
+
+    test('iş emri başka sekmede değiştiyse kurulum, işaret, onay, kurulum tamam, takım olayı ve stok düşümü yazılmaz', async () => {
+      const gorulen = await durumu(yazar);
+      gecer(await emirSec(yazar, b));
+      const gorunen = { isEmriId: a, emirSurum: gorulen.emirSurum, beklenenSurum: gorulen.surum };
+      const cevaplar = [
+        await ekrandanYaz(yazar, a, gorulen, { material: 'orn-yanlis' }),
+        await yaz(yazar, { anahtar: SECIM, bicim: 'json', deger: { adimlar: { machine: true } }, beklenenSurum: null, isEmriId: a }),
+        await yazarOnayla(yazar, { hazirlik: { done: { machine: 'x' } }, ...gorunen }),
+        await istek(yazar, 'POST', '/cnc-kurulum/kurulum-tamam', gorunen),
+      ];
+      assert.deepEqual(cevaplar.map((c) => c.statusCode), [409, 409, 409, 409]);
+      assert.match(cevaplar[0]!.body, /İş emri başka sekmede değişti/);
+      const { cerez: takimci } = await islemliKisi('orntakimci', ['cnc-kurulum.takim-degistir', 'cnc-kurulum.stok-dus', 'cnc-kurulum.yaz']);
+      gecer(await emirSec(takimci, b));
+      const kimlikli = (url: string, payload: object) => app.inject({
+        method: 'POST', url: `/api${url}`, headers: { cookie: takimci, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, payload,
+      });
+      const olay = await kimlikli('/cnc-kurulum/takimlar/olaylar', { olaylar: [{ tur: 'degisim', cep: 1, takimKimligi: 't1' }], isEmriId: a });
+      assert.equal(olay.statusCode, 409, olay.body);
+      const dusum = await kimlikli('/cnc-kurulum/takimlar/stok-dus', { kimlik: 'ORN-T1', miktar: 1, isEmriId: a });
+      assert.equal(dusum.statusCode, 409, dusum.body);
+      assert.equal((await alanlar(ikinci))['material'], 'orn-b');
+      gecer(await emirSec(yazar, a));
+      assert.equal((await alanlar(yazar))['material'], 'orn-a');
+    });
+
+    test('kişiye ayrılmadan önceki ortak seçim: herkes onu görür, kurulum, işaret ve program ilk yazmada iş emrine taşınır, açık ekran yazmaya devam eder', async () => {
+      const c = await acikEmirAc('ORN-KC');
+      const kayitKoy = (anahtar: string, deger: unknown) => ortam!.sahip.sorgu(
+        `INSERT INTO cnc_kurulum_kayit (anahtar, bicim, deger, surum, guncelleyen_kisi_id) VALUES ($1, 'json', $2::jsonb, nextval('cnc_kurulum_surum'), $3)
+         ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger, surum = EXCLUDED.surum`, [anahtar, JSON.stringify(deger), yazarId]);
+      await ortam!.sahip.sorgu("DELETE FROM cnc_kurulum_kayit WHERE anahtar LIKE 'cnc-kurulum-motoru.emir.kisi.%'");
+      await kayitKoy(DURUM_ANAHTARI, { material: 'orn-eski', gsimText: { name: 'E.h', text: 'E' }, mo: { m1: { rpm: 1 } } });
+      await kayitKoy(SECIM, { adimlar: { machine: true } });
+      await kayitKoy('cnc-kurulum-motoru.emir', { id: c, uretimEmriId: 1, emirNo: 'ORN', opNo: 10, ad: 'OP10', parcaNo: 'ORN-KC', parcaAd: '', adet: 1, istasyon: '' });
+      const gorulen = await durumu(yazar);
+      assert.deepEqual([await seciliEmir(yazar), await seciliEmir(ikinci), (gorulen.deger as { material: string }).material], [c, c, 'orn-eski']);
+      gecer(await emirSec(ikinci, b));
+      assert.equal(await seciliEmir(yazar), b, 'hiç seçmemiş kişi son seçileni izler');
+      gecer(await emirSec(yazar, c));
+      const tasinan = await durumu(yazar);
+      assert.deepEqual([tasinan.emirSurum, tasinan.deger], [gorulen.emirSurum, gorulen.deger], 'kurulum ve sürümü aynen taşınır');
+      assert.deepEqual((await kayit(yazar, SECIM))?.deger, { adimlar: { machine: true } });
+      gecer(await ekrandanYaz(yazar, c, gorulen, { material: 'orn-yeni' }));
+      const son = await alanlar(yazar);
+      assert.deepEqual([son['material'], son['gsimText'], son['mo']], ['orn-yeni', { name: 'E.h', text: 'E' }, { m1: { rpm: 1 } }]);
     });
   });
 

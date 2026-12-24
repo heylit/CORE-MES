@@ -91,9 +91,12 @@ describe('CNC köprüsü: emir başına kurulum', () => {
       await vi.runAllTimersAsync();
       expect(yenile).toHaveBeenCalledTimes(1);
       await isle('kurulum-tamam', { beklenenSurum: 5 });
+      // 4957: ekranda görünen iş emri taşınır; sunucu kişinin seçimiyle karşılaştırır.
+      await isle('kurulum-tamam', { beklenenSurum: 5, isEmriId: 7, emirSurum: 4 });
       expect(istekler).toEqual([
         { yol: '/cnc-kurulum/emir-sec', govde: { isEmriId: 7, beklenenSurum: 3 } },
         { yol: '/cnc-kurulum/kurulum-tamam', govde: { beklenenSurum: 5 } },
+        { yol: '/cnc-kurulum/kurulum-tamam', govde: { beklenenSurum: 5, isEmriId: 7, emirSurum: 4 } },
       ]);
     } finally { vi.useRealTimers(); }
   });

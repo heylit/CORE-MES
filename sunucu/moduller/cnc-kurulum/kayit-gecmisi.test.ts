@@ -39,7 +39,7 @@ describe('CNC Kurulum kayıt geçmişi (gerçek PostgreSQL)', () => {
     assert.deepEqual(await gecmis(a), [], 'yeni kayıt geçmiş açmaz');
     const v2 = await yaz(ikinci, a, { ad: 'düzeltildi' }, v1);
     const v3 = await yaz(ikinci, a, { ad: 'düzeltildi' }, v2);
-    await o().vt.tx((db) => servis.sil(db, a, v3));
+    await o().vt.tx((db) => servis.sil(db, birinci, a, v3));
     assert.deepEqual(await gecmis(a), [
       { surum: v1, deger: { ad: 'ilk' }, yazan: birinci.id, degistiren: ikinci.id },
       { surum: v3, deger: { ad: 'düzeltildi' }, yazan: ikinci.id, degistiren: null },
@@ -86,7 +86,7 @@ describe('CNC Kurulum kayıt geçmişi (gerçek PostgreSQL)', () => {
     ]);
     assert.ok(!JSON.stringify(c).includes('m1'), 'değer sunucudan çıkmaz');
     assert.ok(c.anahtarlar.some((x) => x.anahtar === a && x.surumSayisi === 2));
-    await o().vt.tx((db) => servis.sil(db, a, v3));
+    await o().vt.tx((db) => servis.sil(db, birinci, a, v3));
     const s = await o().vt.tx((db) => servis.kayitGecmisi(db, a));
     assert.equal(s.guncel, null);
     assert.deepEqual(s.satirlar.map((x) => [x.surum, x.silindi, x.degistiren, x.alanlar]), [[v3, true, null, null], [v2, false, { id: birinci.id, ad: 'Deneme birinci' }, ['at', 'qty', 'yeni']], [v1, false, { id: ikinci.id, ad: 'Deneme ikinci' }, ['machine']]]);

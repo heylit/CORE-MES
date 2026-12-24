@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Kayit } from '#paylasilan/sozlesme/cnc-kurulum.ts';
+import { kisiSecenekleri } from '../kisiler/disari.ts';
 import { isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
 import { SON_ONAY_ADIMI } from './kurallar.ts';
 import { takimOmruDurumlari } from './servis.ts';
@@ -16,8 +17,8 @@ export async function cncKurulumDurumu(db: Db): Promise<Kayit | null> {
 // İş emrinin (operasyonun) CNC hazırlık durumu (karar 266 a). Üretim emirlerinin hazırlık durdurucusu (karar 120 a; 16.10'daki
 // "kilit yok" kararının yerine geçti): iş emri CNC kurulumunda seçildiyse (secildi) ve durum 'tamam' değilse başlatma durur.
 // Terminal uyarısı CNC istasyonundaki her iş emrinde sürer. yok: hiç hazırlık adımı onaylanmadı; suruyor: onay var, hazırlık
-// tamamlanmadı ya da tamamlandıktan sonra geri alındı; tamam: son onay verildi (zaman dolu). secildi: iş emri şu an seçili,
-// saklanan kurulumu ya da hazırlık kaydı var. 266 a öncesinin emir düzeyindeki onayları hiçbir iş emrini hazır saymaz.
+// tamamlanmadı ya da tamamlandıktan sonra geri alındı; tamam: son onay verildi (zaman dolu). secildi: iş emri şu an etkin bir
+// kişide seçili, saklanan kurulumu ya da hazırlık kaydı var. 266 a öncesinin emir düzeyindeki onayları hiçbir iş emrini hazır saymaz.
 export type EmirHazirlikDurumu = { durum: 'yok' | 'suruyor' | 'tamam'; zaman: string | null; secildi: boolean };
 
 const durumlariKur = (idler: readonly number[], secilmis: ReadonlySet<number>, ozetler: readonly { id: number; sonOlay: string | null; zaman: string | null }[]) => {
@@ -29,11 +30,19 @@ const durumlariKur = (idler: readonly number[], secilmis: ReadonlySet<number>, o
   return harita;
 };
 
+// Kişinin seçimi yalnız kişi etkinken sayılır: ayrılan kişinin açık bıraktığı iş emri başlatmayı durdurmasın.
+async function secilmisler(db: Db, idler: readonly number[]): Promise<Set<number>> {
+  const satirlar = await secilmisIsEmirleri(db, idler);
+  if (satirlar.every((s) => s.kisiId === null)) return new Set(satirlar.map((s) => s.id));
+  const etkin = new Set((await kisiSecenekleri(db)).map((k) => k.id));
+  return new Set(satirlar.filter((s) => s.kisiId === null || etkin.has(s.kisiId)).map((s) => s.id));
+}
+
 // Toplu okuma (Terminal iş emri listesini tek seferde okur): istenen her iş emri haritada olur, kurulumda hiç onayı olmayan 'yok'.
 export async function isEmriHazirlikDurumlari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, EmirHazirlikDurumu>> {
   const idler = [...new Set(isEmriIdleri)];
   const ozetler = await isEmriHazirlikOzetleri(db, idler, SON_ONAY_ADIMI);
-  return durumlariKur(idler, new Set(await secilmisIsEmirleri(db, idler)), ozetler.map((o) => ({ id: o.isEmriId, sonOlay: o.sonOlay, zaman: o.zaman })));
+  return durumlariKur(idler, await secilmisler(db, idler), ozetler.map((o) => ({ id: o.isEmriId, sonOlay: o.sonOlay, zaman: o.zaman })));
 }
 
 export async function isEmriHazirlikDurumu(db: Db, isEmriId: number): Promise<EmirHazirlikDurumu> {

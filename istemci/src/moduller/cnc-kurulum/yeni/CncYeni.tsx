@@ -6,7 +6,7 @@ import { useEkranGorunur } from '../../../ortak/rota/kalici.tsx';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { kopruKur } from '../kopru.ts';
-import { durumKur, useCncSurum } from './depo.ts';
+import { baskasindanAl, durumKur, useCncSurum } from './depo.ts';
 import { DURUM_ANAHTARI } from './durum.ts';
 import { closeDefs, gorunumAdresi, openDefs, useGorunum, useTanimlar, type Gorunum } from './gorunum.ts';
 import { KayitYazici } from './kayit.ts';
@@ -76,8 +76,8 @@ export function CncYeni() {
     const isle = kopruKur(yetki.saltOnay, degerler[DURUM_ANAHTARI]?.deger, (g) => { yenidenKur(g === 'lib' ? 'lib' : 'setup'); },
       yetki.takimDegistirebilir, yetki.stokDusebilir);
     const y = new KayitYazici({
-      isle, yazabilir: yetki.yazabilir || yetki.hazirlikOnaylayabilir, maliyetGorur: yetki.maliyetGorur, onek: ONEK, emirAnahtari: EMIR,
-      uyar: (ileti) => { bildir('hata', ileti); }, yazildi: kayitYazildi,
+      isle, yazabilir: yetki.yazabilir || yetki.hazirlikOnaylayabilir, maliyetGorur: yetki.maliyetGorur, onek: ONEK, emirAnahtari: EMIR, durumAnahtari: DURUM_ANAHTARI,
+      uyar: (ileti) => { bildir('hata', ileti); }, yazildi: kayitYazildi, baskasi: baskasindanAl,
     }, degerler);
     baglantiKur({ yetki, isle, yazici: y });
     tezgahlariKur(acilis.tezgahlar);

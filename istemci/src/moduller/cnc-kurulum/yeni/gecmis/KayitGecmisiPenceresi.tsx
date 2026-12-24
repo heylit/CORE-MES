@@ -6,16 +6,21 @@ import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { DURUM_ANAHTARI } from '../durum.ts';
 import { EMIR, SECIM } from '../veri.ts';
 
-// Sözleşmedeki IS_EMRI_ONEKI ile aynı (istemci sözleşmeyi değer olarak ithal etmez).
+// Sözleşmedeki IS_EMRI_ONEKI ve KISI_EMRI_ONEKI ile aynı (istemci sözleşmeyi değer olarak ithal etmez).
 const IS_EMRI_ONEKI = `${EMIR}.is-emri.`;
+const KISI_ONEKI = `${EMIR}.kisi.`;
 
 // Kayıt geçmişi (CNC-7 a): kim neyi ne zaman değiştirdi. Salt okunur; değer sunucudan gelmez, yalnız değişen üst alanlar.
 
 export function anahtarAdi(anahtar: string): string {
   if (anahtar === DURUM_ANAHTARI) return 'Kurulum durumu';
   if (anahtar === SECIM) return 'Adım seçimleri';
-  if (anahtar === EMIR) return 'Seçili iş emri';
-  if (anahtar.startsWith(IS_EMRI_ONEKI)) return `İş emri ${anahtar.slice(IS_EMRI_ONEKI.length)} kurulumu`;
+  if (anahtar === EMIR) return 'Son seçilen iş emri';
+  if (anahtar.startsWith(IS_EMRI_ONEKI)) {
+    const [no = '', parca] = anahtar.slice(IS_EMRI_ONEKI.length).split('.');
+    return `İş emri ${no} ${parca === 'secim' ? 'adım seçimleri' : parca === 'program' ? 'programı' : 'kurulumu'}`;
+  }
+  if (anahtar.startsWith(KISI_ONEKI)) return `Kişi ${anahtar.slice(KISI_ONEKI.length)} seçili iş emri`;
   return anahtar;
 }
 
