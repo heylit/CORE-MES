@@ -9,7 +9,7 @@
 /* Yatay tablette Çağır çubuğun ortasına gelir: kart ondan önce biter. */
 @media (max-width: 1279px) { .tc-ay1-kabukta:not(.tc-ay1-dar) > .tc-ay1-yuzen-yuva > .tc-ay1-yuzen { inline-size: min(100% - var(--dokunma) * 8, var(--cekmece-genis)); } }
 @media (max-width: 1100px) {
-  .tc-ay1-kabukta:not(.tc-ay1-dar) > .tc-ay1-yuzen-yuva > .tc-ay1-yuzen { inline-size: calc(100% - var(--dokunma) * 6); }
+  .tc-ay1-kabukta:not(.tc-ay1-dar) > .tc-ay1-yuzen-yuva > .tc-ay1-yuzen { inline-size: calc(100% - var(--dokunma) * 7); }
   .tc-ay1-kabukta > .tc-ay1-ust > .tc-ay1-kisi-kalem, .tc-ay1-kabukta > .tc-ay1-ust .tc-ay1-saat-alt { display: none; }
 }
 /* Çubuğun altına taşan satır sayfanın arkasında kalmaz; kart çubuğun renklerini taşır (çubuk yazı değişkenlerini açık renge çevirir). */
