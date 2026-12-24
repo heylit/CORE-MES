@@ -39,6 +39,9 @@ Test adları başlığın başıdır.
 | KK-10 Kayıt bağlantısı görünürlüğe bağlı | `KK-10 ...` | aynı test: 404 |
 | KK-11 Toplu komut: sayı, grup, eşgüçlü, toplu iş arşivi | `KK-11 ...`, ekran "gruplar halinde" | aynı test: sayı değişince 409, yetkisiz 403 |
 | KK-12 Toplu komutta gösterilen sayı açılacak sayıdır: kök yokken düşen kayıt sayılır ve açılır; kök açıkken açılamayan ikisinde de yoktur (4972) | `KK-12 ...`, `kayit-baglari.test.ts` `KB-4` | aynı test: 205 açılamayan kayıt sayıya girmez, komut biter |
+| KK-13 Kök açıkken açılamayan sipariş ve proje de sayılmaz; kök öncesi düşen kayıt yeniden açılamazsa bir kez denenir; 100 üstü gruplara bölünür (4972) | `KK-13 ...` | aynı test: proje farkı 409 |
+| KK-14 Açılamayan klasörlerde aynı nedenli kayıtlar tek satırdır; "Hepsini yeniden dene" yalnız o grubu dener, açılanı ve kalanı sayar (4974) | istemci `KayitKlasorleri.test.tsx` `KK-14 ...` | neden kayıt başına yinelenir ya da öteki grup da denenir |
+| KK-15 Klasör görünümünde arama kutusu "Bu klasörde ara" der; aramayı kullanmayan Arşiv'de kutu yoktur (4974) | istemci `KayitKlasorleri.test.tsx` `KK-15 ...` | kutu bütün dosyalarda arıyor sanılır |
 | KB-1..4 Kayıt olayı klasörü aynı işlemde açar; firma, sipariş ve proje adını izler; iki yönlü firmaya açar, tedarikçiye açmaz; iptalde arşiv; toplu komut klasörsüz sipariş ve projeyi sayar ve açar (3288-2) | `kayit-baglari.test.ts` `KB-1..4` | Bildirimi kaldır (proje değişti, sipariş güncelle), `ikisi`yi müşteri sayma, toplu kaynaktan sipariş ya da projeyi çıkar: her biri 1 kırmızı |
 | Kayıt ekranında "Klasör" bağlantısı; `?klasor=` klasörü seçer | `KayitKlasorleri.test.tsx` "Klasör bağlantısı" | 404'te bağlantı çizilir |
 

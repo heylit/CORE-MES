@@ -119,6 +119,7 @@
   .tc-od-acilamayan tr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); border-bottom: 1px solid var(--edge); }
   .tc-od-acilamayan th, .tc-od-acilamayan td { border-bottom: 0; }
   .tc-od-acilamayan td:first-child { flex: 1 1 auto; min-width: 0; }
+  .tc-od-acilamayan .tc-od-acilamayan-neden { flex: 1 1 100%; }
 }
 @media (max-width: 900px) { .tc-od-ayarlar { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .tc-od-sayilar { grid-template-columns: minmax(0, 1fr); } }
