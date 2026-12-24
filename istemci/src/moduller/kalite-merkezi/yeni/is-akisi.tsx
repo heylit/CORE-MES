@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Dugme, OnayPenceresi, Rozet } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 
-// Biten işin sonucu; `ek` sonuçtan sonra yapılabilecek iştir (etiket bas, telafi emri aç) ve başka sayfadadır.
-export interface Bitis { ileti: string; ton?: 'tamam' | 'uyari'; ek?: { metin: string; simge: SimgeAdi; yol: string } }
+// Biten işin sonucu; `ek` sonuçtan sonra yapılabilecek iştir (etiket bas, telafi emri aç) ve başka sayfadadır, `dugme` aynı yerde yapılır.
+// `surer`: işin kalanı var (bir kısmına karar verildi); sıradaki iş, aynı işin kalanıdır.
+export interface Bitis { ileti: string; ton?: 'tamam' | 'uyari'; ek?: { metin: string; simge: SimgeAdi; yol: string }; dugme?: ReactNode; surer?: boolean }
 // Kalite işleri'nden açılan panel işi bitirince sıradaki açılır. `bitti` sıradaki belli olana kadar bekletir; düğme o sırada kapalı kalır.
 export interface PanelAkisi { kapat: () => void; bitti: (b: Bitis) => Promise<void> }
 
@@ -37,6 +38,7 @@ export function BitisSatiri({ b, yazildi = false }: { b: Bitis; yazildi?: boolea
       <div className="tc-km1-son" role="status">
         <Rozet ton={b.ton ?? 'tamam'}>Bitti</Rozet><span>{b.ileti}</span>
         {b.ek && <Dugme simge={b.ek.simge} onClick={cikis.kapat}>{b.ek.metin}</Dugme>}
+        {b.dugme}
       </div>
       {cikis.soru}
     </>

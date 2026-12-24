@@ -2,7 +2,8 @@
 // göre) gelir; bölme ve birleşme kökün harf sayacından, kalite ayrımı kökün K/H/W sayacından ek alır. Ek uzamaz: UL-2600123-C bölününce
 // -D ve -E doğar, -C1 doğmaz; geçmiş soy tablosundadır (T5).
 
-import { bindenMetin } from './kurallar.ts';
+import { bindenMetin, iptalKartIletisi } from './kurallar.ts';
+import type { IptalKart } from './kurallar.ts';
 
 // I ve O rakamla, K/H/W kalite ekleriyle karışmasın diye atlanır (V4): 21 harf.
 export const LOT_HARFLERI = 'ABCDEFGJLMNPQRSTUVXYZ' as const;
@@ -132,11 +133,11 @@ export const LOT_KARISIK_LISTE = 'Üretim lotu istekleri ile eski akıştaki ist
 // Kartla teslimde lotun stoğu lotun kendi partisindedir; yoldaki lot ikinci kez gönderilmez (önce alınır ya da geri çekilir, 409).
 export function uretimLotuTeslimEngeli(
   l: { durum: 'acik' | 'iptal'; malzemeId: number; uretimEmriId: number; lotPartisi: number | null; yoldaki: { no: string } | null; uretimLotNo?: string | null; kaliteKarari?: string | null;
-    birlestigiRefakatPartisiId?: number | null },
+    birlestigiRefakatPartisiId?: number | null } & IptalKart,
   g: { malzemeId: number; partiId: number | null | undefined; uretimEmriId: number | null | undefined },
 ): { ileti: string; cakisma: boolean } | null {
   const red = (ileti: string) => ({ ileti, cakisma: false });
-  if (l.durum === 'iptal') return red('Malzeme kartı iptal edilmiş; geçerli kartı okutun.');
+  if (l.durum === 'iptal') return red(iptalKartIletisi(l));
   if (l.birlestigiRefakatPartisiId != null) return red(BIRLESMIS_LOT);
   const kalite = kaliteLotuEngeli(l.uretimLotNo ?? null, l.kaliteKarari);
   if (kalite !== null) return red(kalite.ileti);

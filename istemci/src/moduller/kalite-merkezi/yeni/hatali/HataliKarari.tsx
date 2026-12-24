@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KmHataliIncelemeCevabi, KmHataliKararCevabi, KmHataliKararGovdesi, KmHataliSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { BilgiListesi, CokSatir, DurumKutusu, Dugme, GrupluSecim, Pencere } from '../../../../ortak/arayuz/index.ts';
+import { BilgiListesi, CokSatir, DurumKutusu, Dugme, Girdi, GrupluSecim, Pencere } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
@@ -9,15 +9,16 @@ import { TELAFI_YETKISI, telafiAdresi } from '../../../uretim-emirleri/disari.ts
 import { zamanKisa } from '../bicim.ts';
 import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
 import { yeniKimlik } from '../veri.ts';
+import { EtiketDugmesi } from './EtiketDugmesi.tsx';
 import {
-  CIDDIYETLER, HATALI_KARARLI_ANAHTARI, HATALI_KOKU, KARAR_ADI, KARAR_SONUCU, KOK_NEDEN_ADI, eksikBirakir, hataliKayitAnahtari, kararEtkisi, kararSecenekleri, makineMetni,
+  CIDDIYETLER, HATALI_KARARLI_ANAHTARI, HATALI_KOKU, KARAR_ADI, KARAR_SONUCU, KOK_NEDEN_ADI, eksikBirakir, hataliKayitAnahtari, kararAdedi, kararEtkisi, kararSecenekleri, makineMetni,
   type Ciddiyet, type HataliKarari as Karar,
 } from './ortak.ts';
 
 const CIDDIYET_SECENEKLERI = [...CIDDIYETLER].reverse().map((x) => ({ deger: x, baslik: x }));
 
 // 4877: hatalı parçanın kararı iş listesinden, sayfa değişmeden verilir. Karar ve ciddiyet seçimsiz açılır (2754 a/a); etkisi düğmenin
-// yanında yazdığından ayrı onay sorulmaz. Ölçüm, kanıt ve kök neden isteğe bağlıdır ve inceleme formundadır.
+// yanında yazdığından ayrı onay sorulmaz. Adet kaydın tamamıyla gelir; azaltılırsa kalan parça aynı pencerede kendi kararını bekler. Ölçüm, kanıt ve kök neden isteğe bağlıdır ve inceleme formundadır.
 export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkisi & { kayit: KmHataliSatiri; inceleme: () => void }) {
   const istemci = useQueryClient();
   const kilitli = useAcilisKilidi();
@@ -26,6 +27,8 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
   const [karar, kararYaz] = useState<Karar | null>(null);
   const [ciddiyet, ciddiyetYaz] = useState<Ciddiyet | null>(null);
   const [gerekce, gerekceYaz] = useState('');
+  // null: dokunulmadı, kayıttaki adedi izler.
+  const [adet, adetYaz] = useState<string | null>(null);
   const ayrinti = useQuery({ queryKey: hataliKayitAnahtari(satir.id), queryFn: () => api.get<KmHataliIncelemeCevabi>(`/kalite-merkezi/hatali/${String(satir.id)}`) });
   const k = ayrinti.data?.kayit ?? satir;
   const yaz = useMutation({
@@ -35,15 +38,27 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
     onSuccess: async (c, g) => {
       void istemci.invalidateQueries({ queryKey: hataliKayitAnahtari(k.id), refetchType: 'none' });
       void istemci.invalidateQueries({ queryKey: HATALI_KARARLI_ANAHTARI });
+      const ileti = `${k.uretimEmri.emirNo}: ${String(c.kayit.adet)} adet ${KARAR_SONUCU[g.karar]}, ${c.ncrNo} açıldı`;
+      const uyari = c.uyari ? `. ${c.uyari}` : '';
+      if (c.kalan) {
+        const { kayitId, adet: kalan } = c.kalan;
+        istemci.setQueryData<KmHataliIncelemeCevabi>(hataliKayitAnahtari(kayitId), (e) => e && { ...e, kayit: { ...e.kayit, adet: kalan } });
+        await bitti({
+          ileti: `${ileti}; ${String(kalan)} adet karar bekliyor${uyari}`, surer: true,
+          ...(c.kayit.lot?.karantina ? { dugme: <EtiketDugmesi idler={[c.kayit.id, kayitId]} metin="Etiketleri bas" bekliyor /> } : {}),
+        });
+        return;
+      }
       await bitti({
-        ileti: `${k.uretimEmri.emirNo}: ${String(k.adet)} adet ${KARAR_SONUCU[g.karar]}, ${c.ncrNo} açıldı${c.uyari ? `. ${c.uyari}` : ''}`,
+        ileti: `${ileti}${uyari}`,
         ...(eksikBirakir(g.karar) && telafiAcar ? { ek: { metin: 'Telafi emri aç', simge: 'plus' as const, yol: telafiAdresi(k.uretimEmri.id) } } : {}),
       });
     },
     onSettled: tek.birak,
     onError: () => { void istemci.invalidateQueries({ queryKey: HATALI_KOKU }); },
   });
-  const yazildi = gerekce.trim() !== '' && k.karar === null;
+  const kararlanan = adet === null ? k.adet : kararAdedi(adet, k.adet);
+  const yazildi = (gerekce.trim() !== '' || (adet !== null && kararlanan !== k.adet)) && k.karar === null;
   const cikis = useKapatmaSorusu(yazildi, kapat);
   const forma = useKapatmaSorusu(yazildi, inceleme);
   const baslik = `Hatalı parça · ${k.uretimEmri.emirNo} · Op ${String(k.isEmri.opNo)}`;
@@ -56,10 +71,12 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
     );
   }
   const sartli = karar === 'sartli_kabul';
-  const eksik = karar === null ? 'Karar seçin.' : ciddiyet === null ? 'Ciddiyet seçin.' : sartli && gerekce.trim() === '' ? 'Şartı yazın.' : null;
+  const adetHatasi = kararlanan === null ? `1 ile ${String(k.adet)} arasında tam sayı yazın.` : null;
+  const kalan = kararlanan === null ? 0 : k.adet - kararlanan;
+  const eksik = adetHatasi !== null ? 'Adedi düzeltin.' : karar === null ? 'Karar seçin.' : ciddiyet === null ? 'Ciddiyet seçin.' : sartli && gerekce.trim() === '' ? 'Şartı yazın.' : null;
   const gonder = () => {
-    if (eksik !== null || karar === null || ciddiyet === null || kilitli || !tek.al()) return;
-    yaz.mutate({ karar, ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr') });
+    if (eksik !== null || kararlanan === null || karar === null || ciddiyet === null || kilitli || !tek.al()) return;
+    yaz.mutate({ karar, ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr'), beklenenAdet: k.adet, ...(kalan > 0 ? { adet: kararlanan } : {}) });
   };
   const son = ayrinti.data?.incelemeler.at(-1);
   const benzer = ayrinti.data?.benzer.parcaOperasyon;
@@ -69,9 +86,9 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
         acik tur="yan" baslik={baslik} kapat={() => { if (!yaz.isPending) cikis.kapat(); }}
         alt={(
           <>
-            <p className="tc-km1-panel-alt-metin" role="status">{eksik ?? `${kararEtkisi(karar!, k.adet)} Karar geri alınamaz; uygunsuzluk kaydı açılır.`}</p>
+            <p className="tc-km1-panel-alt-metin" role="status">{eksik ?? `${kararEtkisi(karar!, kararlanan!)}${kalan > 0 ? ` Kalan ${String(kalan)} adet karar bekler.` : ''} Karar geri alınamaz; uygunsuzluk kaydı açılır.`}</p>
             <Dugme tur={karar !== null && eksikBirakir(karar) ? 'tehlike' : 'birincil'} disabled={eksik !== null || kilitli} yukleniyor={yaz.isPending} onClick={gonder}>
-              {karar === null ? 'Kararı yaz' : `${KARAR_ADI[karar]}: ${String(k.adet)} adet`}
+              {karar === null ? 'Kararı yaz' : kararlanan === null ? KARAR_ADI[karar] : `${KARAR_ADI[karar]}: ${String(kararlanan)} adet`}
             </Dugme>
           </>
         )}
@@ -88,6 +105,12 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
             ...(benzer && benzer.kayit > 0 ? [['Son 90 günde', `Bu parçanın bu operasyonunda ${String(benzer.kayit)} kayıt, ${String(benzer.adet)} adet hatalı`] as const] : []),
             ...(son ? [['İnceleme', [son.kokNeden && KOK_NEDEN_ADI[son.kokNeden], son.bulgu].filter(Boolean).join(': ') || 'Kaydedildi'] as const] : []),
           ]} />
+          {k.adet > 1 && !k.arsivde && (
+            <Girdi
+              etiket="Karar verilecek adet" inputMode="numeric" value={adet ?? String(k.adet)} onChange={(o) => { adetYaz(o.target.value); }}
+              ipucu={kalan > 0 ? `${String(kalan)} adet karar bekler` : 'Bir kısmına karar vermek için adedi azaltın'} {...(adetHatasi === null ? {} : { hata: adetHatasi })}
+            />
+          )}
           <GrupluSecim etiket="Karar" secili={karar} sec={kararYaz} gruplar={[{ anahtar: 'karar', baslik: 'Karar', secenekler: kararSecenekleri(k.arsivde) }]} />
           {k.arsivde && <p className="tc-km1-panel-etki">Emir arşivde olduğu için rework verilemez.</p>}
           <GrupluSecim etiket="Ciddiyet" secili={ciddiyet} sec={ciddiyetYaz} gruplar={[{ anahtar: 'ciddiyet', baslik: 'Ciddiyet', secenekler: CIDDIYET_SECENEKLERI }]} />

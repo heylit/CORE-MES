@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type {
-  KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKaydi, KmGirisKarari, KmHataliBekleyenCevabi, KmHataliKararCevabi, KmIadeKarari, KmIadeKarariGovdesi, KmIlkParcaBekleyenCevabi,
+  KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKaydi, KmGirisKarari, KmHataliBekleyenCevabi, KmHataliKararCevabi, KmHataliKararGovdesi, KmIadeKarari, KmIadeKarariGovdesi, KmIlkParcaBekleyenCevabi,
   KmIlkParcaCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KM_CIDDIYETLER as SOZLESME_CIDDIYETLERI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
@@ -104,10 +104,13 @@ export function useKaliteKarari(): KaliteKarari {
       }
     }),
     hatali: (kayit, k) => calistir(async () => {
-      const govde = { karar: k.karar, ciddiyet: k.ciddiyet, not: k.not.trim() || null, ncrKimlik: yeniKimlik('ncr') };
-      const c = await tekrarKorumaliGonder((d) => api.post<KmHataliKararCevabi>(`/kalite-merkezi/hatali/${String(kayit.id)}/karar`, govde, secenek(d)));
-      yenile(HATALI_ANAHTARI);
-      return c;
+      const govde: KmHataliKararGovdesi = { karar: k.karar, ciddiyet: k.ciddiyet, not: k.not.trim() || null, ncrKimlik: yeniKimlik('ncr'), beklenenAdet: kayit.adet };
+      try {
+        return await tekrarKorumaliGonder((d) => api.post<KmHataliKararCevabi>(`/kalite-merkezi/hatali/${String(kayit.id)}/karar`, govde, secenek(d)));
+      } finally {
+        // Reddedilen karar da yeniler: partinin bir kısmına bu arada karar verilmiş olabilir.
+        yenile(HATALI_ANAHTARI);
+      }
     }),
     gkk: (kayit, g) => calistir(async () => {
       const c = await tekrarKorumaliGonder((d) => api.post<KmGirisCevabi>(`/kalite-merkezi/giris/${String(kayit.malKabulSatirId)}/gkk`,

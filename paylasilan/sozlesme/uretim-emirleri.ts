@@ -1518,6 +1518,9 @@ export const hataliKaydiSemasi = z.object({
   // 4620 D8: hatalı parçanın kendi lotu (-H; 4694 öncesi -K) ve kararla doğan -W (eski -K'de -H) lotu; eski akışta ya da lot bilinmezse null (uydurulmaz).
   // kaynak (4694): hatalı parçanın ayrıldığı lot.
   lot: z.object({ karantina: z.string().nullable(), dogan: z.string().nullable(), kaynak: z.string().nullable().optional() }).optional(),
+  // 4877: kısmi kararla ayrılan kaydın geldiği kayıt; bölünmüş kayıtta bölünmeden önceki adet.
+  bolunenKayitId: KIMLIK.nullable().optional(),
+  ilkAdet: z.number().int().positive().nullable().optional(),
 });
 // 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).
 // Aday okuması terminal tuşunu açar ya da "kaliteden düzeltilir" diye kapatır; kayıt yoksa null. bitis: iptalin son anı (engel yoksa);

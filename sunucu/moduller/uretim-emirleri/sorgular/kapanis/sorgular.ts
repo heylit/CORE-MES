@@ -39,22 +39,33 @@ export interface HataliKaydiSatiri {
   // 4637 D6: operatörün kalite kararından önce iptal ettiği kayıt; satır kalır, sayımlarda ve listelerde yoktur.
   iptalZamani: string | null;
   iptalKisiId: number | null;
+  // 4877: kısmi kararla ayrılan kaydın geldiği kayıt; bölünmüş kayıtta bölünmeden önceki adet (bölünmemişte null).
+  bolunenKayitId: number | null;
+  ilkAdet: number | null;
 }
 
 export interface HataliKaydiYazisi {
   uretimEmriId: number; isEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; reworkIsEmriId: number; tekrarIsEmriId: number | null;
   hurdaNedeniId: number; adet: number; aciklama: string | null; kisiId: number; makineId: number | null; an: string;
+  bolunenKayitId?: number;
 }
 
 export async function hataliKaydiEkle(db: Db, y: HataliKaydiYazisi): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO uretim_emirleri_hatali_kaydi
-       (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, tekrar_is_emri_id, hurda_nedeni_id, adet, aciklama, kisi_id, zaman, makine_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12) RETURNING id`,
-    [y.uretimEmriId, y.isEmriId, y.hedefEmirId, y.kaliteIsEmriId, y.reworkIsEmriId, y.tekrarIsEmriId, y.hurdaNedeniId, y.adet, y.aciklama, y.kisiId, y.an, y.makineId],
+       (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, tekrar_is_emri_id, hurda_nedeni_id, adet, aciklama, kisi_id, zaman, makine_id, bolunen_kayit_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12, $13) RETURNING id`,
+    [y.uretimEmriId, y.isEmriId, y.hedefEmirId, y.kaliteIsEmriId, y.reworkIsEmriId, y.tekrarIsEmriId, y.hurdaNedeniId, y.adet, y.aciklama, y.kisiId, y.an, y.makineId, y.bolunenKayitId ?? null],
   );
   if (satir === null) throw new Error('Hatalı parça kaydı eklenemedi.');
   return satir.id;
+}
+
+// 4877: kısmi kararda ayrılan adet eski kayıttan düşer. Çağıran satırı kilitlemiştir; adet arada değiştiyse yazmaz (false).
+export async function hataliKaydiAzalt(db: Db, id: number, g: { eski: number; ayrilan: number }): Promise<boolean> {
+  return (await db.tek(
+    `UPDATE uretim_emirleri_hatali_kaydi SET ilk_adet = COALESCE(ilk_adet, adet), adet = adet - $3
+      WHERE id = $1 AND adet = $2 AND karar IS NULL AND iptal_zamani IS NULL RETURNING id`, [id, g.eski, g.ayrilan])) !== null;
 }
 
 const HATALI = `h.id, h.uretim_emri_id AS "uretimEmriId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd",
@@ -64,7 +75,8 @@ const HATALI = `h.id, h.uretim_emri_id AS "uretimEmriId", e.emir_no AS "emirNo",
   h.kisi_id AS "kisiId", h.makine_id AS "makineId", ${ISO('h.zaman')} AS zaman, h.karar, h.karar_kisi_id AS "kararKisiId", ${NULLU_ISO('h.karar_zamani')} AS "kararZamani",
   h.karar_notu AS "kararNotu", h.ncr_kimlik AS "ncrKimlik", e.durum AS "kokDurum", e.arsiv AS "kokArsiv",
   EXISTS (SELECT 1 FROM uretim_emirleri_kapanis kp WHERE kp.uretim_emri_id = e.id) AS "kokKapanisVar", he.durum AS "hedefDurum", he.arsiv AS "hedefArsiv",
-  ${NULLU_ISO('h.iptal_zamani')} AS "iptalZamani", h.iptal_kisi_id AS "iptalKisiId"`;
+  ${NULLU_ISO('h.iptal_zamani')} AS "iptalZamani", h.iptal_kisi_id AS "iptalKisiId",
+  h.bolunen_kayit_id AS "bolunenKayitId", h.ilk_adet AS "ilkAdet"`;
 const HATALI_KAYNAK = `uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id = h.uretim_emri_id
   JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id JOIN uretim_emri he ON he.id = h.hedef_emir_id`;
 
@@ -362,18 +374,19 @@ export function hataliKaydiDurumuKilitle(db: Db, id: number): Promise<{ kararli:
 }
 
 // 4694: kayıttan önceki 90 günün benzer hataları: aynı parçanın aynı operasyonu; aynı makine ve aynı neden. Kaydın kendisi ve iptaller yok.
+// 4877: kısmi kararla ayrılan kayıtlar aynı hatadır: kaydın kendi parçaları sayılmaz, başkasınınki bir kez sayılır.
 export interface BenzerHata { kayit: number; adet: number; sonZaman: string | null }
 export async function hataliBenzerleriGetir(db: Db, id: number): Promise<{ parcaOperasyon: BenzerHata; makineNeden: BenzerHata }> {
   const r = (await db.tek<{ pKayit: number; pAdet: number; pSon: string | null; mKayit: number; mAdet: number; mSon: string | null }>(
     `WITH b AS (
-       SELECT h.adet, h.zaman, (e.malzeme_no = ke.malzeme_no AND i.op_no = ki.op_no) IS TRUE AS parca,
+       SELECT h.adet, h.zaman, h.bolunen_kayit_id IS NULL AS kok, (e.malzeme_no = ke.malzeme_no AND i.op_no = ki.op_no) IS TRUE AS parca,
               (h.makine_id = k.makine_id AND h.hurda_nedeni_id = k.hurda_nedeni_id) IS TRUE AS makine
          FROM uretim_emirleri_hatali_kaydi k JOIN uretim_emri ke ON ke.id = k.uretim_emri_id JOIN uretim_emirleri_is_emri ki ON ki.id = k.is_emri_id
-         JOIN uretim_emirleri_hatali_kaydi h ON h.id <> k.id AND h.iptal_zamani IS NULL AND h.zaman <= k.zaman AND h.zaman > k.zaman - interval '90 days'
+         JOIN uretim_emirleri_hatali_kaydi h ON COALESCE(h.bolunen_kayit_id, h.id) <> COALESCE(k.bolunen_kayit_id, k.id) AND h.iptal_zamani IS NULL AND h.zaman <= k.zaman AND h.zaman > k.zaman - interval '90 days'
          JOIN uretim_emri e ON e.id = h.uretim_emri_id JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
         WHERE k.id = $1)
-     SELECT count(*) FILTER (WHERE parca)::int AS "pKayit", COALESCE(sum(adet) FILTER (WHERE parca), 0)::int AS "pAdet", ${NULLU_ISO('max(zaman) FILTER (WHERE parca)')} AS "pSon",
-            count(*) FILTER (WHERE makine)::int AS "mKayit", COALESCE(sum(adet) FILTER (WHERE makine), 0)::int AS "mAdet", ${NULLU_ISO('max(zaman) FILTER (WHERE makine)')} AS "mSon"
+     SELECT count(*) FILTER (WHERE parca AND kok)::int AS "pKayit", COALESCE(sum(adet) FILTER (WHERE parca), 0)::int AS "pAdet", ${NULLU_ISO('max(zaman) FILTER (WHERE parca)')} AS "pSon",
+            count(*) FILTER (WHERE makine AND kok)::int AS "mKayit", COALESCE(sum(adet) FILTER (WHERE makine), 0)::int AS "mAdet", ${NULLU_ISO('max(zaman) FILTER (WHERE makine)')} AS "mSon"
        FROM b`, [id],
   ))!;
   return { parcaOperasyon: { kayit: r.pKayit, adet: r.pAdet, sonZaman: r.pSon }, makineNeden: { kayit: r.mKayit, adet: r.mAdet, sonZaman: r.mSon } };
