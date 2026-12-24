@@ -423,7 +423,8 @@ export const emirCevabi = z.object({ emir: emirSemasi });
 export const bitisiGeriAlCevabi = z.object({ emir: emirSemasi, uyari: z.string().nullable() });
 export type BitisiGeriAlCevabi = z.output<typeof bitisiGeriAlCevabi>;
 // 4695 D5: terminalin sayımdan önce okuduğu sınır. giren bilinmiyorsa null (soru sorulmaz); kesin değilse giren daha artabilir.
-export const girenSiniriCevabi = z.object({ giren: z.number().int().nullable(), sayilan: z.number().int(), kesin: z.boolean() });
+// ilkAdim: giren teslim alınan hammaddedir. Ötekilerde hatalıyı ayırmanın nedenini sunucu kendisi sorar (4988), terminal önceden sormaz.
+export const girenSiniriCevabi = z.object({ giren: z.number().int().nullable(), sayilan: z.number().int(), kesin: z.boolean(), ilkAdim: z.literal(true).optional() });
 export type GirenSiniriCevabi = z.output<typeof girenSiniriCevabi>;
 export const adimCevabi = z.object({ emir: emirSemasi, adimlar: z.array(adimSemasi) });
 // Ana sayfa sayıları. Sayım sıfır olabilir, gerçektir. null: planlanacak ve açık için kişinin iş emirli listeyi okuma yetkisi
