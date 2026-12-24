@@ -34,7 +34,7 @@ const CEVAP = {
   seciliRevizyon: 'C',
   ncProgramlari: [
     {
-      id: 11, opNo: 10, revizyonKodu: null, ad: 'ORN1042_OP10', kontrol: 'iso', makine: { id: 1, kod: 'ORN-T01' },
+      id: 11, operasyonId: 1, opNo: 10, operasyonDurumu: 'rotada', kalkanAdi: null, revizyonKodu: null, ad: 'ORN1042_OP10', kontrol: 'iso', makine: { id: 1, kod: 'ORN-T01' },
       camYazilimi: 'ORN-CAM 2026', camDosyasi: 'ornek/1042/op10.cam', sifirNoktasi: 'Ön yüz merkezi', cevrimSuresiDk: '6.50', durum: 'onayli',
       aciklama: null, surum: 3, guncelleme: '2026-11-20T08:00:00.000Z', onay: '2026-11-21T09:00:00.000Z', onaylayan: 'Deneme Müdür',
       takimlar: [
@@ -45,7 +45,7 @@ const CEVAP = {
       genelYerine: false,
     },
     {
-      id: 12, opNo: 30, revizyonKodu: 'C', ad: 'ORN1042_OP30_RC', kontrol: 'heidenhain', makine: { id: 2, kod: 'ORN-F02' },
+      id: 12, operasyonId: 3, opNo: 30, operasyonDurumu: 'rotada', kalkanAdi: null, revizyonKodu: 'C', ad: 'ORN1042_OP30_RC', kontrol: 'heidenhain', makine: { id: 2, kod: 'ORN-F02' },
       camYazilimi: 'ORN-CAM 2026', camDosyasi: 'ornek/1042/op30-revc.cam', sifirNoktasi: 'G54, üst yüzey merkezi (3B prob)', cevrimSuresiDk: '11.70', durum: 'taslak',
       aciklama: 'Rev C: cep derinliği 12 mm oldu, T12 eklendi.', surum: 1, guncelleme: '2026-11-27T07:30:00.000Z', onay: null, onaylayan: null,
       takimlar: [
@@ -106,7 +106,7 @@ test('parça seçilmemişken seçim ister ve sunucuya gitmez', async ({ page, ac
 
 // 3923-5: NC/CAM kendi sayfasında; parçasız açılış kütüphanedir (onay bekleyen önce), parçada operasyona göre programlar ve müdür onayı.
 const kutuphaneSatiri = (p: (typeof CEVAP)['ncProgramlari'][number], durum: string) => ({
-  id: p.id, malzeme: CEVAP.malzeme, opNo: p.opNo, revizyonKodu: p.revizyonKodu, ad: p.ad, kontrol: p.kontrol, makine: p.makine, durum,
+  id: p.id, malzeme: CEVAP.malzeme, opNo: p.opNo, operasyonDurumu: p.operasyonDurumu, revizyonKodu: p.revizyonKodu, ad: p.ad, kontrol: p.kontrol, makine: p.makine, durum,
   guncelleme: p.guncelleme, onay: durum === 'onayli' ? p.onay : null, onaylayan: durum === 'onayli' ? p.onaylayan : null,
   programKimligi: `O${String(4100 + p.id)}`, onRota: null as { id: number; tanim: string; opNo: number } | null,
 });
@@ -161,6 +161,40 @@ test('NC/CAM sayfası: revizyon seçili, operasyona göre programlar, program ka
   await page.screenshot({ path: bilgi.outputPath('proses-nc-form.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'açıp bakmak yazmaz').toEqual([]);
+});
+
+// 4996: rota yeniden dizilince eski numaralı onaylı program bugünkü operasyonun onaylı programı gibi görünmez; operasyonuna bağlanır.
+const ESKI_NC = {
+  ...CEVAP, ncProgramlari: [
+    ...CEVAP.ncProgramlari,
+    { ...CEVAP.ncProgramlari[0]!, id: 13, operasyonId: 9, operasyonDurumu: 'kalkan', kalkanAdi: 'Silindirik taşlama', ad: 'ORN1042_TASLAMA' },
+    { ...CEVAP.ncProgramlari[0]!, id: 14, operasyonId: null, operasyonDurumu: 'belirsiz', ad: 'ORN1042_ESKI' },
+  ],
+};
+test('NC/CAM sayfası: operasyonu belirsiz ve rotadan kalkmış program ayrı grupta; onaylı görünmez, operasyona bağlama penceresi; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: ESKI_NC }));
+  await ac('/proses/nc?malzemeNo=1');
+  await expect(page.getByRole('region', { name: 'Rotadan kalktı · Silindirik taşlama' })).toBeVisible();
+  const grup = page.getByRole('region', { name: 'Eski OP 10 · operasyonu belirsiz' });
+  await expect(grup.getByText('Yeniden onay gerekir')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'OP 10', exact: true }).getByText('ORN1042_ESKI')).toHaveCount(0);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('proses-nc-belirsiz-liste.png'), fullPage: true });
+  await grup.getByRole('button', { name: /ORN1042_ESKI/ }).click();
+  const kart = page.getByRole('region', { name: 'ORN1042_ESKI programı' });
+  await expect(kart.getByText(/Onayı sayılmaz/)).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'kartta yatay taşma').toBeLessThanOrEqual(0);
+  expect(await kesilenIcerikBasliklari(page)).toEqual([]);
+  await page.screenshot({ path: bilgi.outputPath('proses-nc-belirsiz.png'), fullPage: true });
+  await kart.getByRole('button', { name: 'Operasyona bağla' }).click();
+  const pencere = page.getByRole('dialog', { name: /Operasyona bağla/ });
+  await expect(pencere.getByText(/Bağlanınca onay düşer/)).toBeVisible();
+  await pencere.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(pencere.getByText('Operasyon seçilmeli.')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'pencerede yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('proses-nc-bagla.png'), fullPage: true });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'seçim yapılmadan yazılmaz').toEqual([]);
 });
 
 test.describe('NC/CAM yazma yetkisi olmayan hesap', () => {

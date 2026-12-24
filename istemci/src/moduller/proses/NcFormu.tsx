@@ -104,7 +104,7 @@ function Alan({ etiket, secili, children }: { etiket: string; secili: SeciliKayi
 // parcaSec: parça bilinmiyor, formda seçilir.
 export interface NcHedefi {
   malzemeNo: number | null;
-  opNo: number | null;
+  operasyonId: number | null;
   onRota: { onRotaId: number; opNo: number } | null;
   baslik: string;
   parcaSec?: boolean;
@@ -136,7 +136,7 @@ export function NcFormu({ hedef, program, revizyonlar, seciliRevizyon, kapat }: 
       const cevap = await tekrarKorumaliGonder((deneme) => {
         const secenek = { istekKimligi: deneme.istekKimligi, zamanAsimiMs: deneme.zamanAsimiMs, ...(deneme.sinyal ? { sinyal: deneme.sinyal } : {}) };
         return program === null
-          ? api.post<NcProgramYazmaCevabi>('/proses/nc-programlari/ekle', { malzemeNo, opNo: hedef.opNo, onRota: hedef.onRota, ...govde } satisfies NcProgramEkleGovdesi, secenek)
+          ? api.post<NcProgramYazmaCevabi>('/proses/nc-programlari/ekle', { malzemeNo, operasyonId: hedef.operasyonId, onRota: hedef.onRota, ...govde } satisfies NcProgramEkleGovdesi, secenek)
           : api.post<NcProgramYazmaCevabi>(`/proses/nc-programlari/${String(program.id)}/kaydet`, { surum: program.surum, ...govde } satisfies NcProgramKaydetGovdesi, secenek);
       }, { istekKimligi });
       if (malzemeNo !== null) await istemci.invalidateQueries({ queryKey: anahtarlar.parca(malzemeNo) });

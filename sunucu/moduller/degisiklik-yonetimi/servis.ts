@@ -1031,7 +1031,7 @@ async function sonUrunOzeti(db: Db, malzemeId: number): Promise<MalzemeOzeti> {
 const KONFIGURASYON_EMIR_SINIRI = 20;
 
 // Proses bu modülün üst katındadır (ADR 0006): NC programları kablolama.ts'nin kaydettiği çözücüden okunur; kayıt yoksa null (bağlı değil).
-export interface NcProgramKunyesi { id: number; opNo: number; ad: string; surum: number; durum: 'taslak' | 'dogrulandi' | 'onayli' | 'eski' }
+export interface NcProgramKunyesi { id: number; opNo: number | null; ad: string; surum: number; durum: 'taslak' | 'dogrulandi' | 'onayli' | 'eski' }
 export type NcProgramCozucusu = (db: Db, malzemeId: number) => Promise<NcProgramKunyesi[]>;
 let ncProgramCozucusu: NcProgramCozucusu | null = null;
 // Öncekini döner: sahte çözücü kuran test gerçek bağı geri koyar.
@@ -1124,7 +1124,7 @@ export async function konfigurasyon(db: Db, malzemeId: number): Promise<Konfigur
     malzeme: sonUrun,
     cizimRevizyonu: yayindakiCizim?.revKodu ?? null,
     rotaRevizyonu: yururlukteRota === null ? null : rotaHarfi.get(yururlukteRota) ?? null,
-    ncProgramlari: nc === null ? null : nc.map((p) => `OP${p.opNo} ${p.ad} s${p.surum}`),
+    ncProgramlari: nc === null ? null : nc.map((p) => `${p.opNo === null ? 'OP—' : `OP${p.opNo}`} ${p.ad} s${p.surum}`),
     tasarimOtoritesi: null, durum: null,
   };
   const baseline = c !== null

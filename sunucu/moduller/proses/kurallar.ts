@@ -1,5 +1,5 @@
 import { eylemOnceligi, type ApKurali } from '#paylasilan/pfmea.ts';
-import type { NcDurumu, ProsesHalkasi, ProsesOperasyonu, ProsesRevizyonu } from '#paylasilan/sozlesme/proses.ts';
+import type { NcDurumu, NcOperasyonDurumu, ProsesHalkasi, ProsesOperasyonu, ProsesRevizyonu } from '#paylasilan/sozlesme/proses.ts';
 import type {
   OnRotaAparati, OnRotaDisTuru, OnRotaDurumu, OnRotaOlcumAleti, OnRotaOperasyonGirdisi, OnRotaOzeti, OnRotaSinifi, OnRotaTakimi, OnRotaTeminTipi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
@@ -131,14 +131,17 @@ export function revizyonKoduGecerliMi(liste: readonly ProsesRevizyonu[], kod: st
   return r === undefined ? false : r.kod;
 }
 
-export interface ProgramKapsami { opNo: number; revizyonKodu: string | null; durum: NcDurumu }
+export interface ProgramKapsami extends OperasyonBagi { revizyonKodu: string | null; durum: NcDurumu }
 
 // Seçili revizyonda geçerli programlar: bir operasyonun bu revizyona özel (eski olmayan) programı varsa yalnız özel olanlar;
 // yoksa tüm revizyonlar programları "genel yerine" işaretiyle. Başka revizyonun programı hiç gösterilmez. Eskiler sonda kalır.
 export function gecerliProgramlar<T extends ProgramKapsami>(programlar: readonly T[], secili: string | null): (T & { genelYerine: boolean })[] {
-  const ozelOp = new Set(programlar.filter((p) => p.revizyonKodu !== null && p.durum !== 'eski' && secili !== null && ayniRevizyon(p.revizyonKodu, secili)).map((p) => p.opNo));
+  const ozelOp = new Set(programlar.filter((p) => p.revizyonKodu !== null && p.durum !== 'eski' && secili !== null && ayniRevizyon(p.revizyonKodu, secili)).map(operasyonAnahtari));
   const sonuc = programlar.flatMap((p) => {
-    if (p.revizyonKodu === null) return ozelOp.has(p.opNo) ? [] : [{ ...p, genelYerine: secili !== null && programlar.some((x) => x.opNo === p.opNo && x.revizyonKodu !== null) }];
+    if (p.revizyonKodu === null) {
+      const op = operasyonAnahtari(p);
+      return ozelOp.has(op) ? [] : [{ ...p, genelYerine: secili !== null && programlar.some((x) => operasyonAnahtari(x) === op && x.revizyonKodu !== null) }];
+    }
     return secili !== null && ayniRevizyon(p.revizyonKodu, secili) ? [{ ...p, genelYerine: false }] : [];
   });
   return [...sonuc.filter((p) => p.durum !== 'eski'), ...sonuc.filter((p) => p.durum === 'eski')];
@@ -163,8 +166,30 @@ export function ncKimlikReddi(kimlik: string | null, durum: NcDurumu): string | 
 }
 
 // Onay (4077 a, VARSAYIM): onaylı sürüm kaydı rota operasyonu ister; yalnız ön rotaya bağlı program rotaya aktarılınca onaylanır.
-export function ncOnayYeriReddi(p: { malzemeId: number | null; opNo: number | null }): string | null {
-  return p.malzemeId === null || p.opNo === null ? 'Onay için program rotadaki bir operasyona bağlı olmalı; ön rotayı rotaya aktarın.' : null;
+export function ncOnayYeriReddi(p: { malzemeId: number | null }, yer: NcOperasyonDurumu | null): string | null {
+  if (p.malzemeId === null || yer === null) return 'Onay için program rotadaki bir operasyona bağlı olmalı; ön rotayı rotaya aktarın.';
+  if (yer === 'belirsiz') return 'Programın operasyonu belirsiz; önce operasyonuna bağlayın.';
+  return yer === 'kalkan' ? 'Programın operasyonu yürürlükteki rotada yok.' : null;
+}
+
+// Programın yeri (4996): kayıt operasyonun kimliğini taşır, numara bugünkü rotadan okunur. belirsiz: numarası var, hangi operasyona ait
+// olduğu bilinmiyor. kalkan: operasyonu yürürlükteki rotada yok. Rota operasyonu olmayan programda durum null.
+export interface NcYeri { opNo: number | null; operasyonDurumu: NcOperasyonDurumu | null }
+export function ncYeri(p: OperasyonBagi, bugun: ReadonlyMap<number, number>): NcYeri {
+  if (p.opNo === null) return { opNo: null, operasyonDurumu: null };
+  if (p.operasyonId === null) return { opNo: p.opNo, operasyonDurumu: 'belirsiz' };
+  const opNo = bugun.get(p.operasyonId);
+  return opNo === undefined ? { opNo: p.opNo, operasyonDurumu: 'kalkan' } : { opNo, operasyonDurumu: 'rotada' };
+}
+
+// Halka ve pano: operasyonu belirsiz programın onayı hangi operasyona verildiği bilinmediği için sayılmaz.
+export const ncSayilanDurum = (durum: NcDurumu, yer: NcOperasyonDurumu | null): NcDurumu => (durum === 'onayli' && yer === 'belirsiz' ? 'dogrulandi' : durum);
+
+// Yalnız operasyonu belirsiz, rotadan kalkmış ya da hiç seçilmemiş program bağlanır; rotada duran programın operasyonu değişmez.
+export function ncOperasyonBagiReddi(p: { malzemeId: number | null; durum: NcDurumu }, yer: NcOperasyonDurumu | null): string | null {
+  if (p.malzemeId === null) return 'Rota operasyonu parça kartıyla seçilir.';
+  if (p.durum === 'eski') return 'Eski program operasyona bağlanmaz.';
+  return yer === 'rotada' ? 'Programın operasyonu yürürlükteki rotada; başka operasyon için yeni program ekleyin.' : null;
 }
 
 export interface OnRotaBagGirdisi {
