@@ -257,6 +257,7 @@ interface DenemeUygulamasi {
   ulasilamadiSayisi(): number;
   // Günlüğe düşen havuz doluluğu satırları.
   mesgulSatirlari(): Array<Record<string, unknown>>;
+  uyarilar(): unknown[];
   yavasBasladi: Promise<void>;
   yavasiBirak(): void;
 }
@@ -304,6 +305,7 @@ function denemeUygulamasi(vt: Veritabani): DenemeUygulamasi {
     mesgulSatirlari: () => gunluk
       .map((satir) => JSON.parse(satir) as Record<string, unknown>)
       .filter((satir) => typeof satir.msg === 'string' && satir.msg.startsWith('Veritabanı havuzu dolu')),
+    uyarilar: () => gunluk.map((satir) => JSON.parse(satir) as Record<string, unknown>).filter((satir) => satir.level === 40).map((satir) => satir.msg),
     yavasBasladi,
     yavasiBirak: () => { birakildi = true; },
   };
@@ -544,7 +546,7 @@ test('bağlantı sınırı denetimi: gerçek sunucuda sınır uygulama kullanıc
   assert.ok('izin' in satirlar[0]! && typeof satirlar[0].izin === 'number' && satirlar[0].izin > 0);
 });
 
-test('PostgreSQL bağlantı sınırı doluyken okuma da yazma da 500 SUNUCU alır (ADR 0004 madde 7); hata ulaşılamama sayılmaz, günlüğe hata düşer', UST_SINIR, async (t) => {
+test('PostgreSQL bağlantı sınırı doluyken okuma da yazma da 503 MESGUL alır; hata ulaşılamama sayılmaz, günlüğe uyarı düşer', UST_SINIR, async (t) => {
   const sunucu = await sahteSunucu(t, { baglantiSureMs: 2000, sorguSureMs: 2000 }, 'sinirDolu');
   const vt = veritabaniAc({ pg: sunucu.pg });
   t.after(() => vt.kapat());
@@ -553,11 +555,11 @@ test('PostgreSQL bağlantı sınırı doluyken okuma da yazma da 500 SUNUCU alı
   assert.equal(vtUlasilamadi(hata), false);
   assert.equal(vtBaglantiDoldu(new Error('too many clients')), false);
 
-  const { app, beklenmeyenSayisi } = denemeUygulamasi(vt);
+  const { app, uyarilar } = denemeUygulamasi(vt);
   for (const istek of [OKU, YAZ]) {
     const yanit = await app.inject(istek);
-    assert.equal(yanit.statusCode, 500);
-    assert.equal((yanit.json() as { kod: string }).kod, 'SUNUCU');
+    assert.equal(yanit.statusCode, 503);
+    assert.deepEqual(yanit.json(), MESGUL_GOVDESI);
   }
-  assert.equal(beklenmeyenSayisi(), 2);
+  assert.deepEqual(uyarilar(), ['Veritabanı bağlantı sınırı dolu', 'Veritabanı bağlantı sınırı dolu']);
 });

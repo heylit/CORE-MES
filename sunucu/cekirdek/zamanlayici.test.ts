@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe, mock, test } from 'node:test';
 import { setTimeout as bekle } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { BAGLANTI_PAYI, veritabaniAc } from './db.ts';
@@ -66,6 +66,20 @@ test('ilk turlar: aralığı eşit işler birbirinden ayrılır, kayma bir aral�
   const gecikmeler = ilkGecikmeler(isler);
   const anlar = isler.flatMap((x, i) => (x.ilkGecikmeMs === undefined ? [`${String(x.aralikMs)}:${String(gecikmeler[i])}`] : []));
   assert.equal(new Set(anlar).size, anlar.length);
+});
+
+test('başlatma: her işin ilk turu ayrılmış gecikmesiyle kurulur', async () => {
+  const isler = ['a', 'b', 'c'].map((ad) => isTanimi({ ad, aralikMs: 60_000, calis: bos }));
+  // Saatler dolmadan durdurulur: veritabanına gidilmez.
+  const zamanlayici = zamanlayiciKur({ vt: {} as Veritabani, gunluk: sessiz, isler });
+  const saat = mock.method(globalThis, 'setTimeout');
+  try {
+    zamanlayici.baslat();
+    assert.deepEqual(saat.mock.calls.map((c) => c.arguments[1]), [60_000, 60_000 + BASLANGIC_ARASI_MS, 60_000 + 2 * BASLANGIC_ARASI_MS]);
+  } finally {
+    saat.mock.restore();
+    await zamanlayici.durdur(1000);
+  }
 });
 
 test('tanım: ilk gecikme 0 ile aralık arasında tam sayıdır; verilmezse tanımda yoktur', () => {

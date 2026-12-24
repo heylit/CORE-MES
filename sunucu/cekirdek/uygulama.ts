@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import { HATA_DURUMU, HATA_KODU_BASLIGI, KAPSAM_DISI_ILETISI } from '#paylasilan/hata.ts';
 import type { Ayar } from './ayar.ts';
-import { kisitIhlali, vtDiskDolu, vtGeciciCakisma, vtHataIzi, vtSureDoldu, vtUlasilamadi, vtVeriHatasi } from './db.ts';
+import { kisitIhlali, vtBaglantiDoldu, vtDiskDolu, vtGeciciCakisma, vtHataIzi, vtSureDoldu, vtUlasilamadi, vtVeriHatasi } from './db.ts';
 import type { KisitIhlali, Veritabani } from './db.ts';
 import { UygulamaHatasi, cokBuyuk, mesgul, veritabaniYok } from './hata.ts';
 import { istekIziniKur, istekIziUret, izKarisimi } from './istek-izi.ts';
@@ -131,6 +131,10 @@ function hatayiCevir(hata: unknown): CevrilmisHata {
   if (vtSureDoldu(hata)) {
     const ret = mesgul();
     return { ...govdeGonder(ret.durum, ret.govde()), beklenmeyen: false, uyari: 'Sorgu süre sınırına takıldı' };
+  }
+  if (vtBaglantiDoldu(hata)) {
+    const ret = mesgul();
+    return { ...govdeGonder(ret.durum, ret.govde()), beklenmeyen: false, uyari: 'Veritabanı bağlantı sınırı dolu' };
   }
   // Kullanıcı düzeltemez, yeniden denemek de geçirmez: kime haber vereceği söylenir.
   if (vtDiskDolu(hata)) {

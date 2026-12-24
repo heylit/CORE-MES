@@ -657,11 +657,11 @@ test('kimlik çözücü veritabanına ulaşamayınca açık ve korumalı uç 503
   assert.equal(dolu.statusCode, 503);
   assert.equal(dolu.json().kod, 'MESGUL');
 
-  // Bağlantı sınırının dolması ulaşılamama sayılmaz: beklenmeyen hatadır (ADR 0004 madde 7).
+  // Kimlik sorgusu bağlantı sınırına takılınca da aynı cevap döner.
   cozucu = async () => { throw vtHatasi('53300'); };
   for (const cevap of [await acik(), await yaz()]) {
-    assert.equal(cevap.statusCode, 500);
-    assert.deepEqual(cevap.json(), SUNUCU_GOVDESI);
+    assert.equal(cevap.statusCode, 503);
+    assert.equal(cevap.json().kod, 'MESGUL');
   }
 });
 
@@ -710,14 +710,14 @@ test('veritabanına ulaşılamayınca yalnız transaction dışı açık uç kim
   assert.equal((await iste('/disarida')).json().kod, 'MESGUL');
   assert.deepEqual(cagrilar, ['/disarida']);
 
-  // Dolu bağlantı sınırı da yutulmaz.
+  // Bağlantı sınırı doluyken de aynı ayrım: yalnız cevabın nedeni değişir.
   cozucu = async () => { throw Object.assign(new pg.DatabaseError('sınır dolu', 0, 'error'), { code: '53300' }); };
-  for (const yol of ['/disarida', '/iceride', '/yonetim']) {
+  assert.deepEqual((await iste('/disarida')).json(), { kim: null });
+  for (const yol of ['/iceride', '/yonetim']) {
     const cevap = await iste(yol);
-    assert.equal(cevap.statusCode, 500, yol);
-    assert.deepEqual(cevap.json(), SUNUCU_GOVDESI, yol);
+    assert.equal(cevap.statusCode, 503, yol);
+    assert.equal(cevap.json().kod, 'MESGUL', yol);
   }
-  assert.deepEqual(cagrilar, ['/disarida']);
 });
 
 test('denetim kipi yalnız oturumlu yazma ucunda tanımlanabilir: GET (transaction dışı dahil), açık uç ve bilinmeyen kip tanım hatasıdır', () => {
