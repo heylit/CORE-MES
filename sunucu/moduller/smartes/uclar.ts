@@ -8,6 +8,7 @@ import {
   onerileriOnaylaCevabi, onerileriOnaylaGovdesi, ambarHareketleriCevabi, fireHareketleriCevabi, gelenlerCevabi, hamKayitCevabi, hamKayitParametresi,
   kaliteOlcumleriCevabi, hesaplarCevabi, adetKarariCevabi, adetOnaylaGovdesi, adetOnaylariCevabi, adetOnaySorgusu, adetReddetGovdesi,
   gecisCevabi, gecisDegistirCevabi, gecisDegistirGovdesi, hareketYenidenDeneCevabi, sayimYenidenDeneCevabi,
+  surenIslerCevabi,
 } from '#paylasilan/sozlesme/smartes.ts';
 import { ortamIstemcisi, ortamOzeti } from './baglanti.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -19,6 +20,7 @@ import { devral, devralmaOnizle, sayimiDegistir, yonetimKayitlari } from './devr
 import { devralGovdesi, devralmaCevabi, devralmaOnizlemesi, devralmaParametresi, sayimDegistirGovdesi, yonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 import * as servis from './servis.ts';
 import { gonderimiTetikle } from './isler.ts';
+import { surenIsler } from './suren-isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { aynayiBastanOku, baglantiTesti, gunlukListesi, simdiOku, yonetimOzeti } from './yonetim.ts';
 
@@ -184,6 +186,13 @@ export const uclar = [
     sorgu: adetOnaySorgusu,
     cevap: adetOnaylariCevabi,
     isle: ({ db, sorgu }) => servis.adetOnaylari(db, sorgu),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/suren-isler',
+    yetki: { biri: ['sayfa.smartes'] },
+    cevap: surenIslerCevabi,
+    isle: ({ db }) => surenIsler(db, new Date()),
   }),
   uc({
     yontem: 'POST',

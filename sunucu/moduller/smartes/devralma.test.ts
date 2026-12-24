@@ -21,6 +21,7 @@ import { smartesIstemcisiKur } from './istemci.ts';
 import { listeKayitlari } from './kurallar.ts';
 import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc, type SahteCevap, type SahteSmartes } from './sahte-smartes.ts';
 import { adetOnayla, adetOnaylari, alimTuru, emirDurumlari, gonderimTuru, kaliteAmbarTuru, okumaTuru, rotaAdimCozucusuKaydet, sayimlariYaz, smartesEmriAciciKaydet, yeniBekleyenBellegi, yeniOkumaBellegi, type TurOrtami } from './servis.ts';
+import { surenIsler } from './suren-isler.ts';
 import { smartesTarihi } from './soap.ts';
 import { gecisOzeti, listeYaz, makineIzlemeleri, menuOnaySayisi, yazilamayanSayimlar, yazilmamisKayitlar } from './sorgular.ts';
 import { uretimAkisiSayimlari } from './uretim-akisi/sorgular.ts';
@@ -245,11 +246,13 @@ describe('4850 SmartES emrini CORE\'a devralma (gerçek PostgreSQL, sahte SmartE
     const a = ac(e);
     await say(e, a, 10);
     assert.equal(await core(e), 50);
+    const surende = async () => (await o().vt.tx((db) => surenIsler(db, new Date(simdi)))).satirlar.some((x) => x.smartesId === a.id); // saat-serbest: sahte saat
     await devret(e, 'durdur');
     await say(e, a, 15);
+    assert.equal(await surende(), false, 'Durdur\'da adedin girmemesi istenmiştir');
     await gecis(e, 'al');
     await say(e, a, 22);
-    assert.equal(await core(e), 50);
+    assert.deepEqual([await core(e), await surende()], [50, true], 'adedi girmeyen süren iş "Onay bekliyor"da görünür');
     a.bit = simdi;
     const b = ac(e);
     await say(e, b, 4);
@@ -586,8 +589,8 @@ describe('4850 SmartES emrini CORE\'a devralma (gerçek PostgreSQL, sahte SmartE
     await oku(e);
     const sayaclar = async () => {
       const db = o().vt;
-      const izleme = (await makineIzlemeleri(db)).find((x) => x.makineKodu === e.adimlar[0]!.makineKodu);
-      const { bekleyenSaglam, bekleyenHurda, kisiBekleyenHareket } = await gecisOzeti(db);
+      const izleme = (await makineIzlemeleri(db, 'dogrudan')).find((x) => x.makineKodu === e.adimlar[0]!.makineKodu);
+      const { bekleyenSaglam, bekleyenHurda, kisiBekleyenHareket } = await gecisOzeti(db, 'dogrudan');
       const onaylar = async (gorunum: 'bekliyor' | 'yazilamayan') => (await db.tx((x) => adetOnaylari(x, { sayfa: 1, sayfaBoyu: 50, gorunum, emir: e.id }))).toplam;
       const akis = (await uretimAkisiSayimlari(db, AKIS_PENCERESI)).filter((x) => x.makineKodu === e.adimlar[0]!.makineKodu).length;
       return {
