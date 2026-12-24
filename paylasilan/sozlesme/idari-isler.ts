@@ -480,6 +480,8 @@ export const yemekGunuCevabi = z.object({
   tarih: tarihSemasi,
   bugun: tarihSemasi,
   kadro: z.number().int().nonnegative(),
+  // Kadroya dahil, vardiyası seçilmemiş kişi; Günlük mesai ekranındaki sayının aynısıdır.
+  vardiyasiz: z.number().int().nonnegative(),
   izinli: z.number().int().nonnegative(),
   fazlaMesai: z.number().int().nonnegative(),
   aksamYemegi: z.number().int().nonnegative(),

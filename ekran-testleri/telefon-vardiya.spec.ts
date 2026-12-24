@@ -1,17 +1,23 @@
 import { expect, test } from './ortak.ts';
 
-// Telefonda vardiya matrisi 360'ta sayfayı taşırmaz; gün düğmeleri parmak boyundadır.
+// Vardiya matrisi hiçbir boyda sayfayı taşırmaz; gün hücreleri parmak boyundadır.
 const tasma = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
 
-for (const yol of ['/ik/vardiya', '/istasyonlar/vardiyalar']) {
-  test(`Telefon: ${yol} haftalık matris sayfayı taşırmaz, gün düğmeleri 44 px boyda`, async ({ page, ag, ac }) => {
-    test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
+for (const [yol, hucre] of [['/ik/vardiya', 'button.tc-vr-hucre'], ['/istasyonlar/vardiyalar', 'div.tc-vr-hucre']] as const) {
+  test(`${yol} haftalık matris hiçbir boyda yana kaymaz, gün hücreleri 44 px boyda, haftalık toplam görünür`, async ({ page, ag, ac }) => {
     await ac(yol);
-    const dugmeler = page.locator('.tc-vr-haftalik .tc-vr-vd');
-    await expect(dugmeler.first()).toBeVisible();
+    const duzen = page.locator('.tc-vr-duzen');
+    const hucreler = duzen.locator(hucre);
+    await expect(hucreler.first()).toBeVisible();
     expect(await page.evaluate(tasma)).toBeLessThanOrEqual(0);
-    const boylar = await dugmeler.evaluateAll((d) => d.map((e) => e.getBoundingClientRect().height));
+    expect(await duzen.evaluate((e) => e.parentElement!.scrollWidth - e.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
+    const boylar = await hucreler.evaluateAll((d) => d.map((e) => e.getBoundingClientRect().height));
     expect(Math.min(...boylar)).toBeGreaterThanOrEqual(44);
+    const toplam = await duzen.locator('td.tc-vr-hafta').first().boundingBox();
+    expect(toplam!.x).toBeGreaterThanOrEqual(0);
+    expect(toplam!.x + toplam!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    // Sayfa taşması kırpılan etiketi göstermez: etiketin yazısı kendi kutusunda kalmalıdır.
+    expect(await duzen.locator('.tc-vr-acik').evaluateAll((d) => d.filter((e) => e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > e.closest('td')!.getBoundingClientRect().right).length)).toBe(0);
     expect(ag.hatalar).toEqual([]);
   });
 }
