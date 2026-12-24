@@ -79,10 +79,10 @@ const SUTUNLAR: Sutun<Siparis>[] = [
   },
   { anahtar: 'firma', baslik: 'Firma', sirala: true, hucre: (s) => s.firmaAd ?? `Firma ${s.firmaId}` },
   { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, kirilmaz: true, hucre: (s) => s.firmaKodu ?? '—' },
-  { anahtar: 'musteriSiparisNo', baslik: 'Müşteri sipariş no', kirilmaz: true, kartta: true, hucre: (s) => s.musteriSiparisNo ?? '—' },
-  { anahtar: 'proje', baslik: 'Proje', kartta: true, hucre: (s) => projeHucresi(s.proje, s.kalemler, [s.musteriSiparisNo, s.no]), csv: (s) => projeAdi(s.proje) },
-  { anahtar: 'odemeKosulu', baslik: 'Ödeme koşulu', bossaGizle: true, kes: true, hucre: (s) => s.odemeKosulu },
-  { anahtar: 'aciklama', baslik: 'Açıklama', bossaGizle: true, kes: true, hucre: (s) => s.aciklama },
+  { anahtar: 'musteriSiparisNo', baslik: 'Müşteri sipariş no', sirala: true, kirilmaz: true, kartta: true, hucre: (s) => s.musteriSiparisNo ?? '—' },
+  { anahtar: 'proje', baslik: 'Proje', sirala: true, kartta: true, hucre: (s) => projeHucresi(s.proje, s.kalemler, [s.musteriSiparisNo, s.no]), csv: (s) => projeAdi(s.proje) },
+  { anahtar: 'odemeKosulu', baslik: 'Ödeme koşulu', sirala: true, bossaGizle: true, kes: true, hucre: (s) => s.odemeKosulu },
+  { anahtar: 'aciklama', baslik: 'Açıklama', sirala: true, bossaGizle: true, kes: true, hucre: (s) => s.aciklama },
   { anahtar: 'siparisTarihi', baslik: 'Tarih', sirala: true, kirilmaz: true, hucre: (s) => tarihMetni(s.siparisTarihi) },
   {
     anahtar: 'termin',
@@ -249,7 +249,7 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigi
     };
   };
   const [no, ...oteki] = [...temel, logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : [])].map(birlesik);
-  const kaynak = kaynakSutunu<Satir>((s) => (kalemSatiriMi(s) ? null : s.kaynak === 'logo' || s.logodanAlindi === true ? 'logo' : 'core'));
+  const kaynak = { ...kaynakSutunu<Satir>((s) => (kalemSatiriMi(s) ? null : s.kaynak === 'logo' || s.logodanAlindi === true ? 'logo' : 'core')), sirala: true };
   return [...(no === undefined ? [] : [no]), kaynak, ...oteki, pdf];
 }
 

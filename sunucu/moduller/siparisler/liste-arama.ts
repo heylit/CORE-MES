@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { aramaEslesir, aramaMetni, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
+import { turkceKarsilastir } from '#paylasilan/siralama.ts';
 import type { LogoBekleyenBelge } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
@@ -21,6 +22,12 @@ async function eslesenler(db: Db, tur: sorgular.AramaTuru, ara: string | undefin
     projeler: [...projeler.values()].filter((p) => aramaEslesir(aranan, p.kod, p.ad)).map((p) => p.id),
     malzemeler: [...malzemeler].filter(([, m]) => aramaEslesir(aranan, m.kod, m.ad)).map(([no]) => no),
   });
+}
+
+// Listede geçen projelerin kimlikleri, ekranda yazan ada göre sıralı (projeye göre sıralama).
+export async function projeAdSirasi(db: Db, tur: sorgular.AramaTuru): Promise<number[]> {
+  const projeler = [...(await projeBilgileri(db, (await sorgular.aramaAdaylari(db, tur)).projeler)).values()];
+  return projeler.sort((a, b) => turkceKarsilastir(a.ad, b.ad) || turkceKarsilastir(a.kod, b.kod)).map((p) => p.id);
 }
 
 // Aramaya uyan kimlikler; null: arama yok, süzülmez.

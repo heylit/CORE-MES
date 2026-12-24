@@ -24,7 +24,7 @@ import { siparisPdfIndir } from './siparis-pdf.ts';
 import { akistakiler, asamalariOku, bakisOku, kalemSatiriMi, kalemSatirlari, satirAnahtari, satirNo, satirYap, siparisKimlikleri, sutunlariKur, type Bakis, type Satir } from './siparis-sutunlari.tsx';
 import './siparisler.css';
 
-const SIRALAMA_ALANLARI = ['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum'] as const;
+const SIRALAMA_ALANLARI = ['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum', 'kaynak', 'musteriSiparisNo', 'proje', 'odemeKosulu', 'aciklama'] as const;
 // CSV bütün listeyi sayfa sayfa toplar; üst sınır 10.000 satır.
 const CSV_SAYFA_BOYU = 200;
 const CSV_SAYFA_SINIRI = 50;

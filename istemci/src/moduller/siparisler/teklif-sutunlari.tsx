@@ -53,10 +53,10 @@ const SUTUNLAR: Sutun<Teklif>[] = [
   { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (t) => <Rozet ton={TEKLIF_DURUMU[t.durum].ton}>{TEKLIF_DURUMU[t.durum].etiket}</Rozet>, csv: (t) => TEKLIF_DURUMU[t.durum].etiket },
   { anahtar: 'firma', baslik: 'Firma', sirala: true, hucre: (t) => t.firmaAd ?? `Firma ${t.firmaId}` },
   { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, kirilmaz: true, hucre: (t) => t.firmaKodu ?? '—' },
-  { anahtar: 'proje', baslik: 'Proje', kartta: true, hucre: (t) => projeHucresi(t.proje, t.kalemler, [t.baslik]), csv: (t) => projeAdi(t.proje) },
+  { anahtar: 'proje', baslik: 'Proje', sirala: true, kartta: true, hucre: (t) => projeHucresi(t.proje, t.kalemler, [t.baslik]), csv: (t) => projeAdi(t.proje) },
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (t) => { const k = tek(t); return k === null ? null : kalemMiktari(k); } },
   {
-    anahtar: 'tutar', baslik: 'Tutar (KDV hariç)', hizala: 'sag', kirilmaz: true,
+    anahtar: 'tutar', baslik: 'Tutar (KDV hariç)', sirala: true, hizala: 'sag', kirilmaz: true,
     // Tutar kabul edilen sürümündür; daha yeni sürüm varsa Son sürüm sütunuyla karışmasın diye numarası yazılır.
     hucre: (t) => (t.tutar == null ? null : t.tutarSurumNo == null || t.tutarSurumNo === t.sonSurumNo ? paraMetni(t.tutar, t.paraBirimi)
       : <span className="tc-sp-ad"><span>{paraMetni(t.tutar, t.paraBirimi)}</span><span className="tc-sp-soluk">{`Sürüm ${String(t.tutarSurumNo)}`}</span></span>),
@@ -65,9 +65,9 @@ const SUTUNLAR: Sutun<Teklif>[] = [
   { anahtar: 'istenen', baslik: 'İstenen teslim', sirala: true, kirilmaz: true, hucre: (t) => tarihMetni(t.istenenTarih) },
   { anahtar: 'surum', baslik: 'Son sürüm', sirala: true, kirilmaz: true, hucre: (t) => (t.sonSurumNo === null ? '—' : `Sürüm ${t.sonSurumNo}`) },
   { anahtar: 'olusturma', baslik: 'Açılış', sirala: true, kirilmaz: true, hucre: (t) => tarihMetni(t.olusturma) },
-  { anahtar: 'siparis', baslik: 'Sipariş', kirilmaz: true, bossaGizle: true, hucre: (t) => t.siparisNo ?? null },
-  { anahtar: 'musteriSiparisNo', baslik: 'Müşteri sipariş no', kirilmaz: true, bossaGizle: true, hucre: (t) => t.musteriSiparisNo ?? null },
-  { anahtar: 'musteriRfqNo', baslik: 'Müşteri talep no', kirilmaz: true, bossaGizle: true, hucre: (t) => t.musteriRfqNo ?? null },
+  { anahtar: 'siparis', baslik: 'Sipariş', sirala: true, kirilmaz: true, bossaGizle: true, hucre: (t) => t.siparisNo ?? null },
+  { anahtar: 'musteriSiparisNo', baslik: 'Müşteri sipariş no', sirala: true, kirilmaz: true, bossaGizle: true, hucre: (t) => t.musteriSiparisNo ?? null },
+  { anahtar: 'musteriRfqNo', baslik: 'Müşteri talep no', sirala: true, kirilmaz: true, bossaGizle: true, hucre: (t) => t.musteriRfqNo ?? null },
 ];
 
 // 3275 a: 1280'de tablo sığsın diye neden ve arşivleyen tek sütunda; arşiv sekmesinde firma kodu düşer.
@@ -128,6 +128,6 @@ export function teklifSutunlariKur({ satirlar, ara, fiyatGorur, arsivde, logo, e
   };
   const temel = SUTUNLAR.flatMap((x) => (x.anahtar === 'miktar' ? [kalem, x] : [x]))
     .filter((x) => (kodlu || x.anahtar !== 'firmaKodu') && (fiyatGorur || x.anahtar !== 'tutar')).map(birlesik);
-  const kaynak = kaynakSutunu<TeklifSatiri>((s) => (teklifKalemSatiriMi(s) ? null : s.kaynak === 'logo' || s.logodanAlindi === true ? 'logo' : 'core'));
+  const kaynak = { ...kaynakSutunu<TeklifSatiri>((s) => (teklifKalemSatiriMi(s) ? null : s.kaynak === 'logo' || s.logodanAlindi === true ? 'logo' : 'core')), sirala: true };
   return [...temel.slice(0, 1), kaynak, ...temel.slice(1, 2), eksik, ...temel.slice(2), birlesik(logoSutunu), ...(arsivde ? [birlesik(ARSIV_SUTUNU)] : []), ...(pdf === null ? [] : [pdf])];
 }

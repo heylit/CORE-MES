@@ -146,7 +146,7 @@ export const iptalGovdesi = z.object({
 });
 
 export const siparisListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum']),
+  ...listeSorguAlanlari(['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum', 'kaynak', 'musteriSiparisNo', 'proje', 'odemeKosulu', 'aciklama']),
   ara: z.string().trim().max(80).optional(),
   durum: siparisDurumuSemasi.optional(),
   firmaId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
@@ -471,7 +471,7 @@ export const teklifSatirParametresi = z.object({
 });
 
 export const teklifListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma']),
+  ...listeSorguAlanlari(['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma', 'kaynak', 'proje', 'tutar', 'siparis', 'musteriSiparisNo', 'musteriRfqNo']),
   ara: z.string().trim().max(80).optional(),
   durum: teklifDurumuSemasi.optional(),
   firmaId: z.coerce.number<number>().int().positive().max(2147483647).optional(),

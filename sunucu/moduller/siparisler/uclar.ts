@@ -328,7 +328,7 @@ export const uclar = [
     yetki: 'siparisler.oku',
     sorgu: teklifListesiSorgusu,
     cevap: teklifListesiCevabi,
-    isle: ({ db, sorgu }) => teklif.teklifListesi(db, sorgu),
+    isle: ({ db, kullanici, sorgu }) => teklif.teklifListesi(db, sorgu, kullanici),
   }),
   // 4763 S6: teklifler ile henüz teklif olmamış (eksiği olan, çift sayım şüphesi) Logo teklifleri tek listede.
   uc({
@@ -337,7 +337,7 @@ export const uclar = [
     yetki: 'siparisler.oku',
     sorgu: birlesikTeklifSorgusu,
     cevap: birlesikTeklifCevabi,
-    isle: ({ db, kullanici, sorgu }) => teklif.birlesikTeklifListesi(db, sorgu, fiyatGorur(kullanici)),
+    isle: ({ db, kullanici, sorgu }) => teklif.birlesikTeklifListesi(db, sorgu, fiyatGorur(kullanici), kullanici),
   }),
   // 3829: satış RFQ. Okuma siparisler.oku ya da rfq-degerlendir (CAM siparişleri okumaz, RFQ'yu değerlendirir); açma, düzenleme ve
   // iptal rfq-yaz; değerlendirme, bekletme rfq-degerlendir; GO / NO-GO ve yeniden değerlendirme rfq-karar (Soru Merkezi A, 29.11);
