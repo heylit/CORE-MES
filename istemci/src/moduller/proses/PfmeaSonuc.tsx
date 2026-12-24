@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { PfmeaCevabi } from '#paylasilan/sozlesme/proses.ts';
-import { Dugme, OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import type { PfmeaCevabi, PfmeaYayinlaGovdesi, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
+import { CokSatir, Dugme, OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { AP, kontrolPlaniAdaylari, yayinKapisi } from './pfmea.ts';
+import { AP, bosOperasyonlar, kontrolPlaniAdaylari, sonYayin, yayinKapisi } from './pfmea.ts';
 import { KONTROL_PLANI_YOLU, PFMEA_YAZDIR_YOLU } from './yollar.ts';
 
 type Pfmea = NonNullable<PfmeaCevabi['pfmea']>;
@@ -15,22 +15,30 @@ const zaman = (t: string): string => new Date(t).toLocaleString('tr-TR', { dateS
 export const yazdirmaAdresi = (no: number, revizyon: number): string => `${PFMEA_YAZDIR_YOLU}?malzemeNo=${String(no)}&revizyon=${String(revizyon)}`;
 
 // Adım 7 sonuç (3923-4): yayın kapısı, yayın (okunan sürüm donar), revizyon listesi ve kontrol planı adayları.
-export function PfmeaSonuc({ no, veri, pfmea, yazabilir }: { no: number; veri: PfmeaCevabi; pfmea: Pfmea; yazabilir: boolean }) {
+export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir }: {
+  no: number; veri: PfmeaCevabi; pfmea: Pfmea; operasyonlar: readonly ProsesOperasyonu[]; yazabilir: boolean;
+}) {
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const [onay, onayYaz] = useState(false);
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [istekKimligi, istekKimligiYaz] = useState(yeniIstekKimligi);
-  const kapi = yayinKapisi(pfmea);
+  // Son yayının gerekçesi önerilir: bilerek boş bırakılan operasyona her revizyonda yeniden yazılmaz.
+  const [gerekceler, gerekcelerYaz] = useState<ReadonlyMap<number, string>>(() => new Map(pfmea.bosOperasyonlar.map((b) => [b.opNo, b.gerekce])));
+  const bos = bosOperasyonlar(operasyonlar, pfmea);
+  const gerekce = (opNo: number): string => gerekceler.get(opNo) ?? '';
+  const gerekceEksik = bos.some((o) => gerekce(o.opNo).trim() === '');
+  const kapi = [...yayinKapisi(pfmea), { metin: 'Her operasyonda hata zinciri ya da gerekçe', tamam: !gerekceEksik }];
   const kapiTamam = kapi.every((k) => k.tamam);
-  const son = pfmea.yayinlar.at(-1);
+  const son = sonYayin(pfmea);
   const guncel = son?.pfmeaSurum === pfmea.surum;
   const adaylar = kontrolPlaniAdaylari(pfmea, veri.balonlar);
 
   const yayinla = async () => {
     gonderiliyorYaz(true);
+    const govde: PfmeaYayinlaGovdesi = { surum: pfmea.surum, bosOperasyonlar: bos.map((o) => ({ opNo: o.opNo, gerekce: gerekce(o.opNo).trim() })) };
     try {
-      const c = await tekrarKorumaliGonder((deneme) => api.post<{ revizyon: number }>(`/proses/pfmea/${String(no)}/yayinla`, { surum: pfmea.surum }, {
+      const c = await tekrarKorumaliGonder((deneme) => api.post<{ revizyon: number }>(`/proses/pfmea/${String(no)}/yayinla`, govde, {
         istekKimligi: deneme.istekKimligi, zamanAsimiMs: deneme.zamanAsimiMs, ...(deneme.sinyal ? { sinyal: deneme.sinyal } : {}),
       }), { istekKimligi });
       await istemci.invalidateQueries({ queryKey: anahtarlar.pfmea(no) });
@@ -55,6 +63,10 @@ export function PfmeaSonuc({ no, veri, pfmea, yazabilir }: { no: number; veri: P
             </li>
           ))}
         </ul>
+        {yazabilir && !guncel && bos.map((o) => (
+          <CokSatir key={o.opNo} etiket={`OP ${String(o.opNo)} · ${o.ad}: neden hata zinciri yok?`} rows={2} maxLength={300} required value={gerekce(o.opNo)}
+            onChange={(e) => { gerekcelerYaz(new Map(gerekceler).set(o.opNo, e.target.value)); }} />
+        ))}
         <p className="tc-proses-not">
           {son === undefined ? 'Henüz yayın yok.' : guncel ? `Şimdiki sürüm Rev ${String(son.revizyon)} olarak yayında.`
             : `Rev ${String(son.revizyon)} yayınından sonra PFMEA değişti; yeni revizyon yayınlanmalı.`}
@@ -73,7 +85,7 @@ export function PfmeaSonuc({ no, veri, pfmea, yazabilir }: { no: number; veri: P
         <h4 id="pf-rev">Revizyonlar</h4>
         {pfmea.yayinlar.length === 0 ? <p className="tc-proses-not">Yayınlanmış revizyon yok.</p> : (
           <ol className="tc-proses-pf-revler" reversed>
-            {[...pfmea.yayinlar].reverse().map((y) => (
+            {pfmea.yayinlar.map((y) => (
               <li key={y.revizyon}>
                 <b>Rev {y.revizyon}</b>
                 <span>{zaman(y.yayin)} · {y.yayinlayan ?? '—'} · sürüm {y.pfmeaSurum}</span>

@@ -230,7 +230,7 @@ const pfmeaSatiri = (sira: number, ek: Record<string, unknown>) => ({
 const PFMEA = {
   pfmea: {
     surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'Deneme Proses',
-    yayinlar: [{ revizyon: 1, pfmeaSurum: 2, yayin: '2026-11-27T10:00:00.000Z', yayinlayan: 'Deneme Kalite' }],
+    yayinlar: [{ revizyon: 1, pfmeaSurum: 2, yayin: '2026-11-27T10:00:00.000Z', yayinlayan: 'Deneme Kalite' }], bosOperasyonlar: [],
     kapsam: 'OP 10 ve OP 30 talaşlı işlemler; ısıl işlem fasonda, kapsam dışı.', baslangic: '2026-12-01', hedefTarih: '2026-12-20',
     ekip: [{ ad: 'Deneme Proses', gorev: 'Lider' }, { ad: 'Deneme Kalite', gorev: null }],
     isOgeleri: [

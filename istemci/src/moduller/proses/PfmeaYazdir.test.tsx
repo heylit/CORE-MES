@@ -24,7 +24,8 @@ const yayin = {
       }],
     },
     balonlar: [{ no: 1, nominal: 'Ø42 H7', sinif: 'CC', kritik: false }],
-    operasyonlar: [{ opNo: 10, ad: 'Torna' }],
+    operasyonlar: [{ opNo: 10, ad: 'Torna' }, { opNo: 20, ad: 'Yıkama' }],
+    bosOperasyonlar: [{ opNo: 20, ad: 'Yıkama', gerekce: 'ORN yalnız temizlik' }],
   },
 } satisfies PfmeaYayinCevabi;
 
@@ -46,6 +47,7 @@ describe('PFMEA yazdırılabilir revizyon (3923-4)', () => {
     expect(within(satirlar[1]!).getByText('9/2/3')).toBeTruthy();
     expect(within(satirlar[1]!).getByText('Orta')).toBeTruthy();
     expect(within(satirlar[2]!).getByText('Aksiyonsuz: ORN mevcut kontrol yeterli')).toBeTruthy();
+    expect(screen.getByText('OP 20 Yıkama').closest('li')?.textContent).toContain('ORN yalnız temizlik');
     expect(screen.getByRole('button', { name: 'Yazdır' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'PFMEA sayfası' }).getAttribute('href')).toBe('/proses/pfmea?malzemeNo=7');
   });

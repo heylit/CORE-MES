@@ -13,7 +13,7 @@ const zaman = (t: string): string => new Date(t).toLocaleString('tr-TR', { dateS
 const ap = (o: keyof typeof AP | null): string => (o === null ? '—' : AP[o].metin);
 
 function Govde({ y }: { y: PfmeaYayinCevabi }) {
-  const { pfmea, balonlar, operasyonlar } = y.icerik;
+  const { pfmea, balonlar, operasyonlar, bosOperasyonlar } = y.icerik;
   const opAdi = (no: number | null) => (no === null ? '—' : `${String(no)} ${operasyonlar.find((o) => o.opNo === no)?.ad ?? ''}`.trim());
   const balon = (no: number) => {
     const b = balonlar.find((x) => x.no === no);
@@ -83,6 +83,14 @@ function Govde({ y }: { y: PfmeaYayinCevabi }) {
           </tbody>
         </table>
       </div>
+      {bosOperasyonlar.length > 0 && (
+        <>
+          <h4>Hata zinciri yazılmayan operasyonlar</h4>
+          <ul className="tc-proses-pf-yazdir-yapi">
+            {bosOperasyonlar.map((b) => <li key={b.opNo}><b>OP {b.opNo} {b.ad}</b><span>{b.gerekce}</span></li>)}
+          </ul>
+        </>
+      )}
       <p className="tc-proses-not">Öncelikler yayın anındaki AP tablosuyla hesaplandı. Yayınlanmış revizyon değişmez.</p>
     </>
   );
