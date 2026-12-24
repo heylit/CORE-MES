@@ -105,6 +105,28 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     assert.equal(hataliDurduMu(adimlar, kayit, [20, 25]), true);
   });
 
+  test('5015: 0 sağlamla geçilen adım durma zincirini koparmaz; ona sağlam kol katıldıysa koparır', () => {
+    const adimlar = [
+      { id: 2, sira: 2, opNo: 25, durum: 'tamam', saglamAdet: 0 }, { id: 3, sira: 3, opNo: 30, durum: 'tamam', saglamAdet: 0 }, { id: 4, sira: 4, opNo: 40, durum: 'bekliyor', saglamAdet: null },
+    ];
+    const kayit = [{ uretimEmriId: 7, hedefEmirId: 7, kaliteIsEmriId: 2, karar: 'hurda' }];
+    assert.equal(hataliDurduMu(adimlar, kayit, []), true);
+    assert.equal(hataliDurduMu(adimlar, kayit, [40]), false);
+    assert.equal(hataliDurduMu(adimlar, kayit, [30]), false);
+    assert.equal(hataliDurduMu([adimlar[0]!, { ...adimlar[1]!, saglamAdet: 1 }, adimlar[2]!], kayit, []), false);
+  });
+
+  test('5015: kol başka dalda katılacaksa ölü daldaki adım durur; katıldığı adımın öncülleri durmaz', () => {
+    const oncul = (...idler: number[]) => idler.map((id) => ({ id }));
+    const adimlar = [
+      { id: 1, sira: 1, opNo: 10, durum: 'tamam', saglamAdet: 0, onculler: oncul() }, { id: 2, sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null, onculler: oncul(1) },
+      { id: 3, sira: 3, opNo: 30, durum: 'bekliyor', saglamAdet: null, onculler: oncul() }, { id: 4, sira: 4, opNo: 40, durum: 'bekliyor', saglamAdet: null, onculler: oncul(2, 3) },
+    ];
+    const kayit = [{ uretimEmriId: 7, hedefEmirId: 7, kaliteIsEmriId: 1, karar: 'hurda' }];
+    assert.equal(hataliDurduMu(adimlar, kayit, [30], 2), true);
+    assert.equal(hataliDurduMu(adimlar, kayit, [40], 2), false);
+  });
+
   test('4019 hataliMakinesi: pay verilirse payın makinesi, yoksa adımın ataması; kişi payında kişinin açık makinesi, başkasınınki değil', () => {
     const paylar = [{ no: 1, adet: 5, makineId: 11, kisiId: null }, { no: 2, adet: 5, makineId: null, kisiId: 7 }];
     const acik = [{ makineId: 21, kisiId: 7 }, { makineId: 22, kisiId: 8 }];

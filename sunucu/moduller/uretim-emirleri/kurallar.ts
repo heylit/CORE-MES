@@ -2574,7 +2574,8 @@ export const HATALI_OP_YERI = 'Kalite ve rework adımlarına op numarası açıl
 export const HATALI_KALITE_TIPI_YOK = 'Kalite kararı adımı için aktif kalite (KAL) operasyon tipi yok; Operasyon Tipleri\'nden ekleyin.';
 // 1045 b: emrin kendisinde (4 a) bütün parça hurda ya da red olduysa emir durur. Ayrı durum yoktur: bekleyen adımın önceki adımı bu
 // kararın sağlamsız kalite adımıdır. adimId verilirse yalnız o adımın başlaması sorulur. besleyenOplar (5015): sağlamla katılmış ya da daha
-// katılacak kolların birleşme adımları; o adıma ya da ondan öncekine gelen parça varken emir durmaz, yoksa koldaki parça kaybolurdu.
+// katılacak kolların birleşme adımları; o adıma ya da onun öncüllerinden birine gelen parça varken emir durmaz, yoksa koldaki parça
+// kaybolurdu. Durmanın ardından 0 sağlamla geçilmiş adım zinciri koparmaz: ondan sonraki adımın da işleyecek parçası yoktur.
 export function hataliDurduMu(
   adimlar: readonly { id: number; sira: number; opNo: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }[],
   kayitlar: readonly { uretimEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; karar: string | null }[],
@@ -2583,11 +2584,17 @@ export function hataliDurduMu(
 ): boolean {
   const kok = new Set(kayitlar.filter((k) => k.hedefEmirId === k.uretimEmriId && (k.karar === 'hurda' || k.karar === 'red')).map((k) => k.kaliteIsEmriId));
   if (kok.size === 0) return false;
-  const besleyen = adimlar.filter((a) => a.durum === 'bekliyor' && besleyenOplar.includes(a.opNo));
+  const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
+  for (const a of sirali) {
+    if (a.durum === 'tamam' && (a.saglamAdet ?? 0) === 0 && !besleyenOplar.includes(a.opNo) && adetOnculleri(adimlar, a).some((o) => kok.has(o.id))) kok.add(a.id);
+  }
+  // Besleyen adım ve onun bütün öncülleri: parça oraya varabilsin diye başlayabilirler.
+  const acik = new Set(sirali.filter((a) => a.durum === 'bekliyor' && besleyenOplar.includes(a.opNo)).map((a) => a.id));
+  for (const a of [...sirali].reverse()) if (acik.has(a.id)) for (const o of adetOnculleri(adimlar, a)) acik.add(o.id);
   // Dallı rotada kalite adımının ardılı öncül listesinden bulunur (B-3); paralel dalın adımı durmaz.
   return adimlar.some((a) => {
     if (a.durum !== 'bekliyor' || (adimId !== undefined && a.id !== adimId)) return false;
-    if (besleyen.some((b) => b.sira >= a.sira)) return false;
+    if (acik.has(a.id)) return false;
     return adetOnculleri(adimlar, a).some((o) => o.durum === 'tamam' && (o.saglamAdet ?? 0) === 0 && kok.has(o.id));
   });
 }
