@@ -109,6 +109,14 @@ describe('stok: teslim başka işe ayrılmış parçayı göndermez (gerçek Pos
       await yeniFreze();
     }
   });
+  test('aile: ana iş kendi parçasını frezeye geçirdikten sonra kolunkini kendi adıyla gönderemez; kol gönderir', async () => {
+    const { e: [ana] } = await isler(9);
+    const kol = await kismiFason(ana!.id, 4, await fasonFirma(), false);
+    await alindi(await gonder(ana!, 5), 5);
+    const c = await dene(ana!, 1);
+    assert.deepEqual([c.durum, c.govde.mesaj], [400, `Burada bu iş için 0 var; kalanı ${await emirNo(kol)} (4) işinin. O parçayı kendi işinin adıyla gönderin.`]);
+    assert.equal((await dene({ ...ana!, id: kol }, 4)).durum, 200);
+  });
   test('aile: ana iş kolun lotundan gönderirse kolun payı öteki lota geçer, ret olmaz; parçası bitince olur', async () => {
     const ist = await istasyon('talasli');
     const [l1, l2] = [await lotAc(ist.konum, 2), await lotAc(ist.konum, 2)];

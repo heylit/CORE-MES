@@ -178,10 +178,20 @@ describe('stok: onayla fazla gönderilen parça başka işin payından alınmaz 
   test('K7: girdisiz rotada kolun fazlası ana işin ürününü almaz', async () => {
     const x = await isKur({ adimlar: [{ op: 10 }, { op: 20 }, { op: 30 }] });
     await say(x.k.id, 9);
+    // Ana işin partisindeki bitmiş ürünü aynı istasyonda durur.
+    const urun = (await o().sahip.tek<{ m: number }>('SELECT malzeme_no AS m FROM uretim_emri WHERE id = $1', [x.k.id]))!.m;
+    await o().sahip.sorgu(
+      `WITH p AS (INSERT INTO stok_parti (malzeme_id, acan_kisi_id, uretim_emri_id, lot_no) VALUES ($1, $2, $3, 'ORN-URUN') RETURNING id)
+       INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) SELECT $1, $4, id, 'serbest', 9, now() FROM p`, [urun, t.yonetici(), x.k.id, x.k.konum]);
+    // [firmada mı, ana işin partisi mi, miktar]
+    const satirlar = async (): Promise<[boolean, boolean, number][]> => (await o().sahip.sorgu<{ f: boolean; a: boolean; m: number }>(
+      `SELECT k.firma_id IS NOT NULL AS f, p.uretim_emri_id = $2 AS a, b.miktar::float8 AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
+        WHERE b.malzeme_id = $1 AND b.miktar <> 0 ORDER BY 1, 2 DESC, 3 DESC`, [urun, x.k.id])).map((r) => [r.f, r.a, r.m]);
     const y = await op20(x, await kolAyir(x.k.id, 2, 4));
-    const c = await gidisYaz(y, 6, ONAY);
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.equal((await gidisYaz(x, 5)).durum, 200);
+    assert.equal(await gidis(y, 6, ONAY), 0);
+    assert.deepEqual(await satirlar(), [[false, true, 5], [false, false, -2], [true, true, 4], [true, false, 2]]);
+    assert.equal(await gidis(x, 5), 0);
+    assert.deepEqual(await satirlar(), [[false, false, -2], [true, true, 9], [true, false, 2]]);
   });
   test('K20: ana işin 5 parçası firmadayken kolun istasyondaki 4 parçası ana iş adına gönderilmez; kol sonra 4 gönderir', async () => {
     const { x, ana, kol, ust, y } = await bolunmus();
