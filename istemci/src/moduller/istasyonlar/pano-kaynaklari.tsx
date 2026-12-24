@@ -29,7 +29,7 @@ export function makineOlcusu(m: PanoOzetiCevabi['makine']): GidisatOlcusu[] {
   return [{ anahtar: 'calisan-makine', ad: 'Çalışan makine', deger: m.calisiyor, birim: 'makine', kiyas: null, plan: m.toplam, seri: [], dagilim: [] }];
 }
 
-const YOLLAR: readonly [Islem, string][] = [['sayfa.istasyonlar', '/istasyonlar/makineler'], ['arkon.bakim', '/arkon/uretim?bolum=bakim'], ['sayfa.uretim-terminali', '/uretim-terminali']];
+const YOLLAR: readonly [Islem, string][] = [['sayfa.istasyonlar', '/istasyonlar/makineler'], ['arkon.bakim', '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim'], ['sayfa.uretim-terminali', '/uretim-terminali']];
 
 function Duran() {
   const s = usePanoOzeti();

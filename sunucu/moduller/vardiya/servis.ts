@@ -10,7 +10,7 @@ import type { z } from 'zod';
 import { KAPSAM_DISI_ILETISI } from '#paylasilan/hata.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type {
-  FazlaMesai, FazlaMesaiGirdisi, GunlukMesaiCevabi, OfisMesaisiCevabi, VardiyaGunleriGovdesi, KaynakTakvimi, KisiVardiyasiTopluGovdesi, MatrisKopyalaGovdesi, MatrisTopluGovdesi, TopluRetAyrintisi, TakvimAraligi, KaynakTuru, KisiVardiyasiGovdesi, MatrisGovdesi, PlanliDurus, PlanliDurusGirdisi, TakvimCevabi, TakvimGunuGovdesi,
+  DuzeltmeSatiri, FazlaMesai, FazlaMesaiGirdisi, GunlukMesaiCevabi, OfisMesaisiCevabi, VardiyaGunleriGovdesi, KaynakTakvimi, KisiVardiyasiTopluGovdesi, MatrisKopyalaGovdesi, MatrisTopluGovdesi, TopluRetAyrintisi, TakvimAraligi, KaynakTuru, KisiVardiyasiGovdesi, MatrisGovdesi, PlanliDurus, PlanliDurusGirdisi, TakvimCevabi, TakvimGunuGovdesi,
   Vardiya, VardiyaGirdisi, VardiyaGuncelleGirdisi, VardiyaPersoneliCevabi,
 } from '#paylasilan/sozlesme/vardiya.ts';
 import { AZAMI_TAKVIM_GUNU, takvimGunuGovdesi } from '#paylasilan/sozlesme/vardiya.ts';
@@ -25,15 +25,15 @@ import {
 import {
   aralik, araliklardanCikar, araliklarCakisir, atamaPayi, birlestir, fazlaMesaiDakikaAraligi, vardiyaDakikaAraligi, ayrildiMi, fazlaMesaiKisiHatasi, onayliIzinGunleri, durusAraliklari, durusHatasi, durusuDuzenle, fazlaMesaiHatasi, fazlaMesaiUyanlar, fazlaMesaiVardiyasi, gecmisMi, gunFarki, gunNetDakikasi, gunNetDakikasiEk, gununCalismaAraliklari, gununMolaAraliklari, izinliKisim, gununSonDakikasi, gununVardiyalari, haftaKopyasi, kaynagaUyanlar, kisiTakvimiGorunur, topluMatris,
   isGunleriniSec, isGunuBagi, kisininIstasyonu, molaDenetle, netDakika, netSureHatasi, sonCalismaGunu, takvimAraliklari, takvimGunleriniBirlestir, tarihEkle, vardiyaKadrosu as kadroHesapla,
-  duzenDonemleri, duzeniPaketle, gununDuzeni,
+  donemFarki, duzeltmeleriUygula, duzenDonemleri, duzeniPaketle, gununDuzeni, ileriAdimlar, ileriDonemlerleUzat, oncekiyleTamamla,
 } from './kurallar.ts';
-import type { Duzen, DuzenDonemi, DuzenVardiyasi, IsGunuBagi, IsGunuKaynagi, KadroAtamasi, KadroSatiri, MatrisSatiri, TakvimGunu } from './kurallar.ts';
+import type { Duzen, DuzenBaslangici, DuzenDonemi, DuzenFarki, DuzenVardiyasi, IleriAdim, IsGunuBagi, IsGunuKaynagi, KadroAtamasi, KadroSatiri, MatrisSatiri, SakliDuzen, TakvimGunu, VarOlanHedefler } from './kurallar.ts';
 import { kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
 import * as s from './sorgular.ts';
 
 const GECMIS = 'vardiya.gecmis-yaz';
-const VARDIYA_YOK = 'Vardiya bulunamadı.';
-const VARDIYA_KISITLARI = {
+export const VARDIYA_YOK = 'Vardiya bulunamadı.';
+export const VARDIYA_KISITLARI = {
   vardiya_ad_tekil: { ileti: 'Bu adda bir vardiya var.', alan: 'ad' },
   vardiya_ad_tekil_harfsiz: { ileti: 'Bu adda bir vardiya var (büyük/küçük harf ve boşluk farkı ayrı ad sayılmaz).', alan: 'ad' },
 } as const;
@@ -46,42 +46,143 @@ const KISI_KISITLARI = {
   vardiya_kisi_vardiya_fk: { ileti: VARDIYA_YOK, alan: 'vardiyaId' },
 } as const;
 
-async function vardiyaListesi(db: Db): Promise<Vardiya[]> {
-  const ms = await s.molalar(db);
-  return (await s.vardiyalar(db)).map((v) => {
-    const molalar = ms.filter((m) => m.vardiyaId === v.id).map(({ baslangic, bitis }) => ({ baslangic, bitis }));
-    return { ...v, molalar, netDakika: netDakika(v.baslangic, v.bitis, molalar) };
-  });
-}
-
-// VR-34 (4888): bugünün düzeni tablolardan; geçmiş gün, düzen değişmeden önce saklanan düzenle okunur.
-async function bugunkuDuzen(db: Db): Promise<Duzen> {
+// Bekleyen satır yoksa hiçbir şey okunmaz.
+async function varOlanHedefler(db: Db, satirlar: readonly DuzeltmeSatiri[]): Promise<VarOlanHedefler> {
+  const anilan = (tur: DuzeltmeSatiri['tur']) => satirlar.some((x) => x.tur === tur);
   return {
-    vardiyalar: new Map((await vardiyaListesi(db)).map((v) => [v.id, v])),
-    matris: await s.matris(db),
-    kisiVardiyasi: new Map((await s.kisiVardiyalari(db)).map((k) => [k.kisiId, k.vardiyaId])),
-    vardiyaGunleri: await s.vardiyaGunleri(db),
-    departmanVardiyasi: new Map((await s.departmanVardiyalari(db)).map((d) => [d.departmanNo, d.vardiyaId])),
-    varsayilanVardiya: await s.varsayilanVardiya(db),
+    merkezler: new Set(anilan('matris') ? (await isMerkezleri(db, { pasiflerDahil: true })).map((m) => m.id) : []),
+    kisiler: new Set((await kisiAdlari(db, satirlar.flatMap((x) => (x.tur === 'kisi' ? [x.hedefId] : [])))).keys()),
+    departmanlar: new Set(anilan('departman') ? (await departmanListesi(db)).map((d) => d.no) : []),
   };
 }
 
-async function duzenler(db: Db, enErken: string): Promise<DuzenDonemi[]> {
+const tablodanDuzen = (t: s.DuzenTablolari): Duzen => ({
+  vardiyalar: new Map(t.vardiyalar.map(({ id, ad, baslangic, bitis, aktif, molalar }) => [id, { id, ad, baslangic, bitis, aktif, molalar }])),
+  matris: t.matris,
+  kisiVardiyasi: new Map(t.kisiler.map((k) => [k.kisiId, k.vardiyaId])),
+  vardiyaGunleri: t.vardiyaGunleri,
+  departmanVardiyasi: new Map(t.departmanlar.map((d) => [d.departmanNo, d.vardiyaId])),
+  varsayilanVardiya: t.varsayilan,
+});
+
+// VR-34, VR-36: tablolar ve bekleyen ileri tarihli değişiklikler. gunuGelen: ilk günü bugün ya da önce olup henüz tabloya işlenmemiş adımlar
+// (bugünkü düzen onları içerir); ileri: bugünden sonra başlayanlar.
+export interface DuzenOkumasi { bugun: string; surumler: ReadonlyMap<number, number>; tablo: Duzen; bugunku: Duzen; gunuGelen: IleriAdim<s.IleriKayit>[]; ileri: IleriAdim<s.IleriKayit>[]; okunamayanlar: s.CozulmusIleri[] }
+export async function duzeniOku(db: Db, bugun?: string): Promise<DuzenOkumasi> {
+  const t = await s.duzenTablolari(db);
+  const gun = bugun ?? t.bugun;
+  const tablo = tablodanDuzen(t);
+  const adimlar = ileriAdimlar(tablo, t.bekleyenler, await varOlanHedefler(db, t.bekleyenler.map((b) => b.satir)));
+  const gunuGelen = adimlar.filter((a) => a.ilkGun <= gun);
+  return {
+    bugun: gun, surumler: new Map(t.vardiyalar.map((v) => [v.id, v.surum])), tablo, bugunku: gunuGelen.at(-1)?.sonraki ?? tablo,
+    gunuGelen, ileri: adimlar.slice(gunuGelen.length), okunamayanlar: t.okunamayanlar,
+  };
+}
+const bugunkuDuzen = async (db: Db): Promise<Duzen> => (await duzeniOku(db)).bugunku;
+
+export const vardiyaCevabi = (d: Duzen, surumler: ReadonlyMap<number, number>): Vardiya[] => [...d.vardiyalar.values()].map((v) => {
+  const molalar = v.molalar.map(({ baslangic, bitis }) => ({ baslangic, bitis }));
+  return { id: v.id, ad: v.ad, baslangic: v.baslangic, bitis: v.bitis, aktif: v.aktif, surum: surumler.get(v.id) ?? 1, molalar, netDakika: netDakika(v.baslangic, v.bitis, molalar) };
+});
+
+// VR-35: geri alınmamış düzeltmeler, VR-36: ileri tarihli değişiklikler kurulan dönemlerin üstüne konur.
+export async function duzenler(db: Db, enErken: string, duzeltmelerle = true, okuma?: DuzenOkumasi): Promise<readonly DuzenDonemi[]> {
   // Geçmiş en son okunur: arada düzen değişirse yeni düzen değil, saklanan eski düzen geçmişe yazılır.
-  const bugunku = await bugunkuDuzen(db);
-  return duzenDonemleri(await s.duzenGecmisi(db, enErken), bugunku);
+  const { bugunku, gunuGelen, ileri } = okuma ?? await duzeniOku(db);
+  const { saklananlar, oncekiler, duzeltmeler } = await s.duzenGecmisi(db, enErken);
+  // Arada işlenmiş adımın saklanan kaydı da okunmuş olabilir; aynı düzendir, bir kez alınır.
+  const son = saklananlar.at(-1)?.sonGun ?? '';
+  const islenmemis = gunuGelen.map((a) => ({ sonGun: tarihEkle(a.ilkGun, -1), duzen: a.onceki(null) })).filter((x) => x.sonGun > son);
+  const gecmis = duzenDonemleri([...oncekiyleTamamla(saklananlar, oncekiler), ...islenmemis], bugunku);
+  return duzeltmeleriUygula(ileriDonemlerleUzat(gecmis, ileri), duzeltmelerle ? duzeltmeler : []);
+}
+
+// Satırı bugünkü tablolara yazar; vardiya saatinin sürümü çağıranındır.
+export async function satiriTabloyaYaz(db: Db, x: Exclude<DuzeltmeSatiri, { tur: 'vardiya' }>): Promise<void> {
+  switch (x.tur) {
+    case 'matris': await s.matrisGununuYaz(db, x.hedefId, x.gun, x.deger); break;
+    case 'vardiya-gunu': await s.vardiyaGunuYaz(db, x.hedefId, x.gun, x.deger); break;
+    case 'kisi': await s.kisiVardiyasiYaz(db, x.hedefId, x.deger); break;
+    case 'departman': await s.departmanVardiyasiYaz(db, x.hedefId, x.deger); break;
+    case 'varsayilan': await s.varsayilanVardiyaYaz(db, x.deger); break;
+  }
+}
+
+// VR-36: günü gelen ileri tarihli değişiklikler, ilk gün sırasıyla: her adımda önce o güne kadarki düzen saklanır, sonra satırlar tablolara
+// yazılır. Kilidi alır. Geçersiz satır "işlenemedi" olur; yazmakta olan komut durmaz. Saklanan son günü döndürür.
+async function duzeniKilitle(db: Db): Promise<{ dun: string; duzen: Duzen; sonKayit: { sonGun: string; duzen: SakliDuzen } | null }> {
+  const { dun, sonKayit } = await s.duzenGecmisiniKilitle(db);
+  const kapatanId = await s.oturumKisisi(db);
+  const { gunuGelen, bugunku, okunamayanlar } = await duzeniOku(db, tarihEkle(dun, 1));
+  await s.ileriKapat(db, okunamayanlar.map((x) => x.id), 'islenemedi', kapatanId);
+  let son: typeof sonKayit = sonKayit;
+  for (const a of gunuGelen) {
+    const sonGun = tarihEkle(a.ilkGun, -1);
+    if (son === null || son.sonGun < sonGun) {
+      son = { sonGun, duzen: a.onceki(son?.duzen ?? null) };
+      await s.duzenGecmisiEkle(db, son.sonGun, son.duzen);
+    }
+    for (const { satir, yazanId } of a.gecerli) {
+      await s.yazanAdina(db, yazanId, async () => {
+        if (satir.tur !== 'vardiya') { await satiriTabloyaYaz(db, satir); return; }
+        await s.vardiyaSaatiniYaz(db, satir.hedefId, satir.deger);
+        await s.molalariYaz(db, satir.hedefId, satir.deger.molalar);
+      });
+    }
+    await s.ileriKapat(db, a.gecerli.map((x) => x.id), 'islendi', kapatanId);
+    await s.ileriKapat(db, a.gecersiz.map((x) => x.id), 'islenemedi', kapatanId);
+  }
+  return { dun, duzen: bugunku, sonKayit: son };
+}
+
+// Dün, bugün ve bekleyen her ilk gün: planın ve olayın baktığı düzen. Dün, bugüne sarkan gece vardiyası için gerekir.
+export interface DuzenDonemleri { bugun: string; surumler: ReadonlyMap<number, number>; dunku: Duzen; bugunku: Duzen; ileri: DuzenBaslangici[] }
+export async function duzenDonemleriniOku(db: Db): Promise<DuzenDonemleri> {
+  const okuma = await duzeniOku(db);
+  const dun = tarihEkle(okuma.bugun, -1);
+  return {
+    bugun: okuma.bugun, surumler: okuma.surumler, bugunku: okuma.bugunku, dunku: gununDuzeni(await duzenler(db, dun, true, okuma), dun),
+    ileri: okuma.ileri.map((a) => ({ ilkGun: a.ilkGun, duzen: a.sonraki })),
+  };
+}
+
+// VR-37 (4931): dünün, bugünün ya da ilerinin düzeni değişince, komutla aynı işlemde haber verilir; dinleyici sunucu/kablolama'da bağlanır
+// (ADR 0006). Olay önceki ve sonraki düzenin farkından çıkar: günü gelen kaydın işlenmesi, ad değişikliği ve aynı değerin yeniden
+// yazılması haber vermez.
+export type DuzenDegistiOlayi = DuzenFarki & { ilkGun: string };
+type DuzenDegistiDinleyicisi = (db: Db, olay: DuzenDegistiOlayi) => Promise<unknown>;
+const duzenDegistiDinleyicileri: DuzenDegistiDinleyicisi[] = [];
+export function duzenDegistiDinle(d: DuzenDegistiDinleyicisi): () => void {
+  if (!duzenDegistiDinleyicileri.includes(d)) duzenDegistiDinleyicileri.push(d);
+  return () => {
+    const i = duzenDegistiDinleyicileri.indexOf(d);
+    if (i >= 0) duzenDegistiDinleyicileri.splice(i, 1);
+  };
+}
+export async function duzenFarkiniDuyur(db: Db, once: DuzenDonemleri): Promise<void> {
+  const liste = (d: DuzenDonemleri): DuzenBaslangici[] => [{ ilkGun: tarihEkle(d.bugun, -1), duzen: d.dunku }, { ilkGun: d.bugun, duzen: d.bugunku }, ...d.ileri];
+  const olay = donemFarki(liste(once), liste(await duzenDonemleriniOku(db)));
+  if (olay !== null) for (const d of [...duzenDegistiDinleyicileri]) await d(db, olay);
 }
 
 // VR-34: düzeni değiştiren her komut, yetki ve doğrulamadan sonra, matris kilidinden ve bütün yazmalardan önce çağırır (ters sıra karşılıklı kilitler); günün ilk değişikliği dünkü düzeni saklar, sonrakiler onu değiştirmez.
-async function duzeniSakla(db: Db): Promise<void> {
-  const { dun, sonKayit } = await s.duzenGecmisiniKilitle(db);
-  if (sonKayit !== null && sonKayit.sonGun >= dun) return;
-  await s.duzenGecmisiEkle(db, dun, duzeniPaketle(await bugunkuDuzen(db), sonKayit?.duzen ?? null));
+// Değişiklikten önceki düzeni döndürür; komut yazdıktan sonra onu duzenFarkiniDuyur'a verir.
+export async function duzeniSakla(db: Db): Promise<DuzenDonemleri> {
+  const { dun, duzen, sonKayit } = await duzeniKilitle(db);
+  if (sonKayit === null || sonKayit.sonGun < dun) await s.duzenGecmisiEkle(db, dun, duzeniPaketle(duzen, sonKayit?.duzen ?? null));
+  return duzenDonemleriniOku(db);
+}
+
+async function degisenTakvim(db: Db, once: DuzenDonemleri): Promise<TakvimCevabi> {
+  await duzenFarkiniDuyur(db, once);
+  return takvim(db);
 }
 
 // VR-17 (A7, #517): vardiyaların tek kaynağı bu modüldür; Arkon vardiyaları buradan okur. Pasifler dahil, çağıran süzer.
-export function vardiyaTanimlari(db: Db): Promise<Vardiya[]> {
-  return vardiyaListesi(db);
+export async function vardiyaTanimlari(db: Db): Promise<Vardiya[]> {
+  const { bugunku, surumler } = await duzeniOku(db);
+  return vardiyaCevabi(bugunku, surumler);
 }
 
 // Geçmişi okuyan rapor için: verilen her günün o gün geçerli vardiya tanımları (pasifler dahil), tek okumada.
@@ -142,7 +243,7 @@ export async function calisirMakineSayilari(db: Db): Promise<Map<number, number>
 
 // VR-28: takvim günleri = Vardiya'nın kendi günleri + İK'nın resmî tatilleri (aralık iki ucu dahil). Aralıksız okuma (takvim ekranı,
 // `takvimGunleri`) İK tatillerini geçen yılın başından gelecek yılın sonuna kadar açar: her yıl tekrarlayan tatilin sonu yoktur.
-async function gunleriOku(db: Db, baslangic?: string, bitis?: string): Promise<TakvimGunu[]> {
+export async function gunleriOku(db: Db, baslangic?: string, bitis?: string): Promise<TakvimGunu[]> {
   let bas = baslangic; let bit = bitis;
   if (bas === undefined || bit === undefined) {
     const yil = Number((await s.bugun(db)).slice(0, 4));
@@ -151,9 +252,13 @@ async function gunleriOku(db: Db, baslangic?: string, bitis?: string): Promise<T
   return takvimGunleriniBirlestir(await s.gunler(db), await resmiTatilGunleri(db, bas, bit));
 }
 
-export async function takvim(db: Db): Promise<TakvimCevabi> {
-  const vardiyalar = await vardiyaListesi(db);
-  const matris = await s.matris(db);
+// Düzen tarihin düzenidir (VR-34, VR-35, VR-36), verilmezse bugünün; günler, iş merkezleri ve atamalar bugünküdür.
+export async function takvim(db: Db, tarih?: string): Promise<TakvimCevabi> {
+  const { bugun, bugunku, surumler } = await duzeniOku(db);
+  const oGun = tarih === undefined || tarih === bugun ? undefined : tarih;
+  const duzen = oGun === undefined ? bugunku : gununDuzeni(await duzenler(db, oGun), oGun);
+  const vardiyalar = vardiyaCevabi(duzen, surumler);
+  const matris = [...duzen.matris];
   const harita = new Map(vardiyalar.map((v) => [v.id, v]));
   // Gün gün örtüşen vardiyaların aynı dakikası bir kez sayılır (gunNetDakikasi): hafta toplamı takvimle aynı olur.
   const haftalik = (isMerkeziId: number) => [1, 2, 3, 4, 5, 6, 7].reduce((t, gun) => t + gunNetDakikasi(0, matris
@@ -165,19 +270,19 @@ export async function takvim(db: Db): Promise<TakvimCevabi> {
     matris,
     gunler: await gunleriOku(db),
     isMerkezleri: (await isMerkezleri(db, { pasiflerDahil: true })).map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, aktif: m.aktif, haftalikDakika: haftalik(m.id) })),
-    kisiVardiyalari: await s.kisiVardiyalari(db),
-    kadro: (await vardiyaKadrosu(db)).map(({ isMerkeziId, vardiyaId, kisiIdleri }) => ({ isMerkeziId, vardiyaId, kisiIdleri })),
-    bugun: await s.bugun(db),
-    vardiyaGunleri: await s.vardiyaGunleri(db),
-    departmanVardiyalari: await s.departmanVardiyalari(db),
-    varsayilanVardiyaId: await s.varsayilanVardiya(db),
+    kisiVardiyalari: [...duzen.kisiVardiyasi].map(([kisiId, vardiyaId]) => ({ kisiId, vardiyaId })),
+    kadro: (await vardiyaKadrosu(db, oGun)).map(({ isMerkeziId, vardiyaId, kisiIdleri }) => ({ isMerkeziId, vardiyaId, kisiIdleri })),
+    bugun,
+    vardiyaGunleri: [...duzen.vardiyaGunleri],
+    departmanVardiyalari: [...duzen.departmanVardiyasi].map(([departmanNo, vardiyaId]) => ({ departmanNo, vardiyaId })),
+    varsayilanVardiyaId: duzen.varsayilanVardiya,
   };
 }
 
-const kapsamiAl = (db: Db, kullanici: Kullanici): Promise<Kapsam> => kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri);
+export const kapsamiAl = (db: Db, kullanici: Kullanici): Promise<Kapsam> => kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri);
 
 // VR-09: vardiya tanımı, tatil ve kapalı gün ile haftayı uygula bütün iş merkezlerini değiştirir: yalnız iş merkezi kısıtı olmayan kişi yazar.
-async function tesisGeneliDenetle(db: Db, kullanici: Kullanici): Promise<void> {
+export async function tesisGeneliDenetle(db: Db, kullanici: Kullanici): Promise<void> {
   if (kapsamSuzgeci(await kapsamiAl(db, kullanici)) !== null) {
     throw yetkiYok('Bütün iş merkezlerini etkileyen takvim değişikliği için iş merkezi kısıtın olmamalı.');
   }
@@ -190,7 +295,7 @@ async function gecmisDenetle(db: Db, kullanici: Kullanici, tarih: string): Promi
   }
 }
 
-function vardiyaDenetle(v: { baslangic: string; bitis: string; molalar: readonly { baslangic: string; bitis: string }[] }): void {
+export function vardiyaDenetle(v: { baslangic: string; bitis: string; molalar: readonly { baslangic: string; bitis: string }[] }): void {
   if (v.baslangic === v.bitis) throw dogrulama('Başlangıç ve bitiş aynı olamaz.', 'bitis');
   const hata = molaDenetle(v.baslangic, v.bitis, v.molalar) ?? netSureHatasi(v.baslangic, v.bitis, v.molalar);
   if (hata) throw dogrulama(hata, 'molalar');
@@ -199,31 +304,31 @@ function vardiyaDenetle(v: { baslangic: string; bitis: string; molalar: readonly
 export async function vardiyaEkle(db: Db, kullanici: Kullanici, v: VardiyaGirdisi): Promise<TakvimCevabi> {
   await tesisGeneliDenetle(db, kullanici);
   vardiyaDenetle(v);
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   const id = await kisitKorumali(VARDIYA_KISITLARI, () => s.vardiyaEkle(db, v));
   await s.molalariYaz(db, id, v.molalar);
-  return takvim(db);
+  return degisenTakvim(db, once);
 }
 
 export async function vardiyaGuncelle(db: Db, kullanici: Kullanici, id: number, v: VardiyaGuncelleGirdisi): Promise<TakvimCevabi> {
   await tesisGeneliDenetle(db, kullanici);
   vardiyaDenetle(v);
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   await kisitKorumali(VARDIYA_KISITLARI, () => surumluGuncelle({
     guncelle: () => s.vardiyaGuncelle(db, id, v),
     varMi: () => s.vardiyaVarMi(db, id),
     bulunamadiIletisi: VARDIYA_YOK,
   }));
   await s.molalariYaz(db, id, v.molalar);
-  return takvim(db);
+  return degisenTakvim(db, once);
 }
 
 // Matris hücresi iş merkezine bağlıdır: kapsam dışı iş merkezine yazılmaz.
 export async function matrisYaz(db: Db, kullanici: Kullanici, g: MatrisGovdesi): Promise<TakvimCevabi> {
   kapsamDisiysaReddet(await kapsamiAl(db, kullanici), g.isMerkeziId);
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   await kisitKorumali(MATRIS_KISITLARI, () => s.matrisYaz(db, g.isMerkeziId, g.gun, g.vardiyaId, g.acik));
-  return takvim(db);
+  return degisenTakvim(db, once);
 }
 
 // VR-06: kaynak iş merkezinin haftası bütün öbür aktif iş merkezlerine kopyalanır; pasif iş merkezinin düzeni değişmez.
@@ -231,20 +336,20 @@ export async function haftaUygula(db: Db, kullanici: Kullanici, kaynakIsMerkeziI
   await tesisGeneliDenetle(db, kullanici);
   const merkezler = await isMerkezleri(db, { pasiflerDahil: true });
   if (!merkezler.some((m) => m.id === kaynakIsMerkeziId)) throw bulunamadi('İş merkezi bulunamadı.');
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   await s.matrisiKilitle(db);
   const hedefler = merkezler.filter((m) => m.aktif && m.id !== kaynakIsMerkeziId).map((m) => m.id);
   await s.matrisiYenidenYaz(db, hedefler, haftaKopyasi(await s.matris(db), kaynakIsMerkeziId, hedefler));
-  return takvim(db);
+  return degisenTakvim(db, once);
 }
 
 // Toplu komut kapsam dışı kayıtta tek 403 verir; ayrıntı reddedilen kayıtları sayar, ekran nedeni satıra yazar. Hiçbiri yazılmaz.
-function topluKapsamDisi(ayrinti: TopluRetAyrintisi): UygulamaHatasi {
+export function topluKapsamDisi(ayrinti: TopluRetAyrintisi): UygulamaHatasi {
   return new UygulamaHatasi('YETKI_YOK', KAPSAM_DISI_ILETISI, { ayrinti });
 }
 
 // Hedef iş merkezleri var olmalı ve kişinin kapsamında olmalı; olmayan 400, kapsam dışı 403 (ikisi de kayıtlarıyla).
-async function hedefMerkezleriDenetle(db: Db, kullanici: Kullanici, hedefler: readonly number[], alan: string): Promise<void> {
+export async function hedefMerkezleriDenetle(db: Db, kullanici: Kullanici, hedefler: readonly number[], alan: string): Promise<void> {
   const varolan = new Set((await isMerkezleri(db, { pasiflerDahil: true })).map((m) => m.id));
   const olmayan = hedefler.filter((h) => !varolan.has(h));
   if (olmayan.length) throw dogrulama('İş merkezi bulunamadı.', alan, { isMerkeziIdleri: olmayan } satisfies TopluRetAyrintisi);
@@ -256,11 +361,11 @@ async function hedefMerkezleriDenetle(db: Db, kullanici: Kullanici, hedefler: re
 // VR-18: seçilen iş merkezleri ve günlerde toplu vardiya; tek kilit, tek yazım (hepsi ya da hiçbiri).
 export async function matrisTopluYaz(db: Db, kullanici: Kullanici, g: MatrisTopluGovdesi): Promise<TakvimCevabi> {
   await hedefMerkezleriDenetle(db, kullanici, g.isMerkeziIdleri, 'isMerkeziIdleri');
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   await s.matrisiKilitle(db);
   const yeni = topluMatris(await s.matris(db), g.isMerkeziIdleri, g.gunler, g.vardiyaIdleri, g.kip);
   await kisitKorumali(MATRIS_KISITLARI, () => s.matrisiYenidenYaz(db, g.isMerkeziIdleri, yeni));
-  return takvim(db);
+  return degisenTakvim(db, once);
 }
 
 // VR-19: kaynak haftası yalnız seçilen hedeflere kopyalanır; tesis geneli değildir, her hedef kişinin kapsamında olmalı.
@@ -268,10 +373,10 @@ export async function matrisKopyala(db: Db, kullanici: Kullanici, g: MatrisKopya
   if (g.hedefIsMerkeziIdleri.includes(g.kaynakIsMerkeziId)) throw dogrulama('Kaynak iş merkezi hedeflerde olamaz.', 'hedefIsMerkeziIdleri');
   if (!(await isMerkezleri(db, { pasiflerDahil: true })).some((m) => m.id === g.kaynakIsMerkeziId)) throw bulunamadi('İş merkezi bulunamadı.');
   await hedefMerkezleriDenetle(db, kullanici, g.hedefIsMerkeziIdleri, 'hedefIsMerkeziIdleri');
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   await s.matrisiKilitle(db);
   await s.matrisiYenidenYaz(db, g.hedefIsMerkeziIdleri, haftaKopyasi(await s.matris(db), g.kaynakIsMerkeziId, g.hedefIsMerkeziIdleri));
-  return takvim(db);
+  return degisenTakvim(db, once);
 }
 
 export async function gunYaz(db: Db, kullanici: Kullanici, girdi: TakvimGunuGovdesi): Promise<TakvimCevabi> {
@@ -301,9 +406,9 @@ export async function tatilleriTemizle(db: Db, kullanici: Kullanici): Promise<Ta
 // VR-08: kişinin vardiyası kişinin iş merkezi kapsamında yazılır (iş merkezi yoksa herkesin kapsamındadır).
 export async function kisiVardiyasiBelirle(db: Db, kullanici: Kullanici, kisiId: number, g: KisiVardiyasiGovdesi): Promise<TakvimCevabi> {
   kapsamDisiysaReddet(await kapsamiAl(db, kullanici), await kisininIsMerkezi(db, kisiId));
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   await kisitKorumali(KISI_KISITLARI, () => s.kisiVardiyasiYaz(db, kisiId, g.vardiyaId));
-  return takvim(db);
+  return degisenTakvim(db, once);
 }
 
 // VR-20: seçilen kişilerin vardiyası tek komutla; kişilerden biri kapsam dışıysa hiçbiri yazılmaz (VR-08 kapsamı her kişide).
@@ -312,12 +417,12 @@ export async function kisiVardiyasiTopluBelirle(db: Db, kullanici: Kullanici, g:
   const merkezi = await kisilerinIsMerkezi(db, g.kisiIdleri);
   const disi = g.kisiIdleri.filter((k) => !kapsamdaMi(kapsam, merkezi.get(k) ?? null));
   if (disi.length) throw topluKapsamDisi({ kisiIdleri: disi });
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   await kisitKorumali(KISI_KISITLARI, () => s.kisiVardiyalariYaz(db, g.kisiIdleri, g.vardiyaId));
-  return takvim(db);
+  return degisenTakvim(db, once);
 }
 
-async function kisilerinIsMerkezi(db: Db, kisiIdleri: readonly number[]): Promise<Map<number, number | null>> {
+export async function kisilerinIsMerkezi(db: Db, kisiIdleri: readonly number[]): Promise<Map<number, number | null>> {
   const atamalar = await istasyonKisiAtamalari(db);
   const istasyonMerkezi = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.isMerkeziId]));
   return new Map(kisiIdleri.map((k) => {
@@ -400,8 +505,10 @@ function araligiDenetle(a: TakvimAraligiGirdisi): number {
 // yüzdeli istasyon atamasının (istasyon ataması yoksa makine ya da ekip atamasının istasyonunun, soru 30) iş merkezinin takvimini alır; kişinin vardiyası varsa yalnız o vardiya. Kaynağa uyan aktif planlı duruşlar
 // aralıklardan ve gün dakikasından düşülür. İş merkezine bağlanamayan kaynak (istasyonsuz makine, ataması olmayan kişi, olmayan kayıt)
 // haritada null'dır: sürekli çalışma uydurulmaz.
-export async function calismaTakvimleri(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi): Promise<Map<string, KaynakTakvimi | null>> {
-  return new Map([...(await takvimleriHesapla(db, kaynaklar, aralik))].map(([k, h]) => [k, h?.takvim ?? null]));
+// yalnizDuzen (4931): planlı duruş, izin ve işten ayrılma sayılmaz; kaynağın vardiya düzenine (ve fazla mesaiye) göre açık olduğu saatlerdir.
+// Vardiyası kaldırılan iş merkezi ve kişi kapalıdır (0 dakika, vardiyaTanimli); hiç vardiyası olmamış kaynak tanımsız kalır.
+export async function calismaTakvimleri(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, yalnizDuzen = false): Promise<Map<string, KaynakTakvimi | null>> {
+  return new Map([...(await takvimleriHesapla(db, kaynaklar, aralik, 0, yalnizDuzen))].map(([k, h]) => [k, h?.takvim ?? null]));
 }
 
 // Plan girdisi: aktif makinelerin aralıktaki planlı duruş gerçekleşmeleri (tesis geneli, iş merkezi ve istasyon duruşları makineye iner),
@@ -413,22 +520,25 @@ const duvarYaz = (baslangic: string, dk: number): string => {
   const g = Math.floor(dk / 1440), k = dk - g * 1440, iki = (n: number) => String(n).padStart(2, '0');
   return `${tarihEkle(baslangic, g)} ${iki(Math.floor(k / 60))}:${iki(k % 60)}`;
 };
-export async function makinePlanliDuruslari(db: Db, aralik: TakvimAraligiGirdisi): Promise<MakineDurusu[]> {
+export const makinePlanliDuruslari = async (db: Db, aralik: TakvimAraligiGirdisi): Promise<MakineDurusu[]> => (await panoPlanliDuruslari(db, [], aralik)).makineler;
+
+// Üretim panosu (4714): makinelerin ve verilen istasyonların planlı duruşları tek okumada.
+export type IstasyonDurusu = Omit<MakineDurusu, 'makineId'> & { istasyonId: number };
+export async function panoPlanliDuruslari(db: Db, istasyonIdleri: readonly number[], aralik: TakvimAraligiGirdisi): Promise<{ makineler: MakineDurusu[]; istasyonlar: IstasyonDurusu[] }> {
   const gunSayisi = araligiDenetle(aralik);
   const duruslar = await s.takvimDuruslari(db, aralik.baslangic, gunSayisi);
-  if (duruslar.length === 0) return [];
+  if (duruslar.length === 0) return { makineler: [], istasyonlar: [] };
   const merkezi = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.isMerkeziId]));
-  const sonuc: MakineDurusu[] = [];
-  for (const m of await aktifMakineler(db)) {
-    const isMerkeziId = m.istasyonId === null ? null : merkezi.get(m.istasyonId) ?? null;
-    if (isMerkeziId === null) continue;
-    for (const d of kaynagaUyanlar(duruslar, isMerkeziId, m.istasyonId)) {
-      for (const a of durusAraliklari(d, aralik.baslangic, gunSayisi)) {
-        sonuc.push({ makineId: m.id, durusId: d.id, baslik: d.baslik, bas: duvarYaz(aralik.baslangic, a.bas), bit: duvarYaz(aralik.baslangic, a.bit) });
-      }
-    }
-  }
-  return sonuc;
+  const istasyonunki = (istasyonId: number | null): Omit<MakineDurusu, 'makineId'>[] => {
+    const isMerkeziId = istasyonId === null ? null : merkezi.get(istasyonId) ?? null;
+    if (isMerkeziId === null) return [];
+    return kaynagaUyanlar(duruslar, isMerkeziId, istasyonId).flatMap((d) => durusAraliklari(d, aralik.baslangic, gunSayisi)
+      .map((a) => ({ durusId: d.id, baslik: d.baslik, bas: duvarYaz(aralik.baslangic, a.bas), bit: duvarYaz(aralik.baslangic, a.bit) })));
+  };
+  return {
+    makineler: (await aktifMakineler(db)).flatMap((m) => istasyonunki(m.istasyonId).map((d) => ({ makineId: m.id, ...d }))),
+    istasyonlar: istasyonIdleri.flatMap((istasyonId) => istasyonunki(istasyonId).map((d) => ({ istasyonId, ...d }))),
+  };
 }
 
 // 1970 a: ataması olmayan kişi, bugün yetkin olduğu istasyonun iş merkezinin takvimini alır (vardiyası varsa yalnız o vardiya). Planlama
@@ -455,7 +565,7 @@ interface OrtakHesap { ortakDakikalar: readonly number[]; kur: (anlar: readonly 
 
 // basladigiGunSayisi: ilk kaç günün, o gün başlayan vardiyalarının net aralıkları ve bitişi de çevrilsin (günlük mesai ve Arkon gün kaydı
 // ister; ek dönüşüm ötekilere yüklenmez).
-async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, basladigiGunSayisi = 0): Promise<Map<string, TakvimHesabi | null>> {
+async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, basladigiGunSayisi = 0, yalnizDuzen = false): Promise<Map<string, TakvimHesabi | null>> {
   const gunSayisi = araligiDenetle(aralik);
   const sonuc = new Map<string, TakvimHesabi | null>();
   if (kaynaklar.length === 0) return sonuc;
@@ -472,11 +582,11 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
   const aralikDuzenleri = [...new Set(gunDuzenleri.values())];
   const gunler = new Map((await gunleriOku(db, tarihEkle(aralik.baslangic, -1), aralik.bitis)).map((g) => [g.tarih, g]));
   const kapali = new Set(gunler.keys());
-  const duruslar = await s.takvimDuruslari(db, aralik.baslangic, gunSayisi);
+  const duruslar = yalnizDuzen ? [] : await s.takvimDuruslari(db, aralik.baslangic, gunSayisi);
   // Önceki günün fazla mesaisi gece yarısını geçip aralığa taşabilir: bir gün önceden okunur.
   const fazlaMesailer = await s.fazlaMesailer(db, tarihEkle(aralik.baslangic, -1), tarihEkle(aralik.baslangic, gunSayisi - 1), false);
-  const izinliler = await izinGunleri(db, kaynaklar, aralik.baslangic, gunSayisi);
-  const sonGunler = await sonCalismaGunleri(db, [...new Set(kaynaklar.filter((k) => k.tur === 'kisi').map((k) => k.id))]);
+  const izinliler = await izinGunleri(db, yalnizDuzen ? [] : kaynaklar, aralik.baslangic, gunSayisi);
+  const sonGunler = await sonCalismaGunleri(db, yalnizDuzen ? [] : [...new Set(kaynaklar.filter((k) => k.tur === 'kisi').map((k) => k.id))]);
   // Makinenin istasyonu tek okumada; pasif makine listede yoktur, tek tek okunur.
   const makineIstasyonu = new Map(kaynaklar.some((k) => k.tur === 'makine') ? (await aktifMakineler(db)).map((m) => [m.id, m.istasyonId]) : []);
 
@@ -504,7 +614,19 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
 
   // Matrisinde aktif vardiyası olan iş merkezleri: 0 dakikalı takvimin "vardiya tanımlanmamış" mı "çalışılmıyor" mu olduğunu okuyan ayırır.
   // Aralığın herhangi bir gününde tanımlı olması yeter: düzeni sonradan kapatılan merkezin eski günlerinin süresi gizlenmez.
-  const tanimliMerkezler = aralikDuzenleri.map((d) => new Set(d.matris.filter((m) => d.vardiyalar.get(m.vardiyaId)?.aktif === true).map((m) => m.isMerkeziId)));
+  // Kişide kendi vardiyası da gerekir (2511 a): vardiyası seçilmemiş kişi iş merkezinin bütün vardiyalarını alır (VR-08) ama tanımsızdır.
+  const tanimlari = (l: readonly Duzen[]) => {
+    const merkezleri = l.map((d) => new Set(d.matris.filter((m) => d.vardiyalar.get(m.vardiyaId)?.aktif === true).map((m) => m.isMerkeziId)));
+    return (isMerkeziId: number, kisiId: number | null): boolean => l.some((d, i) => merkezleri[i]!.has(isMerkeziId) && (kisiId === null || d.kisiVardiyasi.has(kisiId)));
+  };
+  const aralikta = tanimlari(aralikDuzenleri);
+  // yalnizDuzen: vardiyası aralıktan önce kaldırılan kaynak tanımsız değil kapalıdır; bunu yalnız düzen geçmişi söyler.
+  let gecmiste: ReturnType<typeof tanimlari> | null = null;
+  const tanimliMi = async (isMerkeziId: number, kisiId: number | null): Promise<boolean> => {
+    if (aralikta(isMerkeziId, kisiId) || !yalnizDuzen) return aralikta(isMerkeziId, kisiId);
+    gecmiste ??= tanimlari((await duzenler(db, '0001-01-01')).map((d) => d.duzen));
+    return gecmiste(isMerkeziId, kisiId);
+  };
   // Dakikalar bütün kaynaklar için tek sorguda ana çevrilir: önce her kaynağın dakikaları toplanır, sonra sonuç kurulur.
   const kurulacaklar: { anahtar: string; ortak: OrtakHesap; kur: (gunleri: OrtakGunler) => TakvimHesabi }[] = [];
   // Hesap yalnız girdisinden bellidir: iş merkezinin haftası, uyan duruş ve fazla mesai, kişide izin ve son gün. Girdisi aynı olan
@@ -529,6 +651,7 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
       ortak = hesapla(girdi);
       ortakHesaplar.set(girdi.imza, ortak);
     }
+    const vardiyaTanimli = await tanimliMi(bag.isMerkeziId, kisiId);
     const kur = ({ basladigiGunler, gunler: takvimGunleri, araliklar }: OrtakGunler): TakvimHesabi => ({ basladigiGunler, takvim: {
       isMerkeziId: bag.isMerkeziId,
       vardiyaId: bag.vardiyaId,
@@ -536,8 +659,7 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
       araliklar,
       // VR-26: kişinin çalışma payı; kapasite hesabı tam zamanla çarpar.
       ...(kisiId !== null ? { yuzde: atamaPayi(kisininAtamalari(atamalar, kisiId)) } : {}),
-      // 2511 a: vardiyası seçilmemiş kişi iş merkezinin bütün vardiyalarını alır (VR-08) ama plan için vardiyası tanımsızdır.
-      vardiyaTanimli: aralikDuzenleri.some((d, i) => tanimliMerkezler[i]!.has(bag.isMerkeziId) && (kisiId === null || d.kisiVardiyasi.has(kisiId))),
+      vardiyaTanimli,
     } });
     kurulacaklar.push({ anahtar, ortak, kur });
   }
@@ -550,7 +672,11 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
     const sonGun = kisiId === null ? null : sonGunler.get(kisiId) ?? null;
     // VR-34: aralıktaki her düzende iş merkezinin haftası ve kişinin vardiyası. İmza hepsini taşır: bugünkü düzeni aynı, geçmişi ayrı iki
     // kaynak takvimi paylaşmaz.
-    const haftalar = new Map(aralikDuzenleri.map((d, i) => [d, { hafta: merkezHaftalari[i]!.get(bag.isMerkeziId) ?? [], vardiyaId: kisiId === null ? null : d.kisiVardiyasi.get(kisiId) ?? null }]));
+    // yalnizDuzen: vardiyası olmayan kişi o gün çalışmaz (plan motoru da onu yalnız kendi vardiyasında çalıştırır).
+    const haftalar = new Map(aralikDuzenleri.map((d, i) => {
+      const vardiyaId = kisiId === null ? null : d.kisiVardiyasi.get(kisiId) ?? null;
+      return [d, { hafta: yalnizDuzen && kisiId !== null && vardiyaId === null ? [] : merkezHaftalari[i]!.get(bag.isMerkeziId) ?? [], vardiyaId }];
+    }));
     const uyanMesailer = fazlaMesaiUyanlar(fazlaMesailer, { isMerkeziId: bag.isMerkeziId, istasyonId: bag.istasyonId, kisiId });
     const uyanDuruslar = kaynagaUyanlar(duruslar, bag.isMerkeziId, bag.istasyonId);
     const imza = JSON.stringify([[...haftalar.values()].map((x) => [x.hafta.map((m) => [m.gun, m.vardiyaId]), x.vardiyaId]), uyanMesailer.map((f) => f.id), uyanDuruslar.map((d) => d.id), [...izinOranlari], sonGun]);
@@ -694,7 +820,9 @@ export async function calismaSuresi(db: Db, isMerkeziId: number, tarih: string):
 
 export const takvimGunleri = (db: Db): Promise<TakvimGunu[]> => gunleriOku(db);
 // İş merkezi x haftanın günü x vardiya (takvim cevabındaki `matris` satırları); yalnız okur.
-export const vardiyaMatrisi = (db: Db): Promise<MatrisSatiri[]> => s.matris(db);
+export const vardiyaMatrisi = async (db: Db): Promise<MatrisSatiri[]> => [...(await bugunkuDuzen(db)).matris];
+export const kisiVardiyalari = async (db: Db): Promise<{ kisiId: number; vardiyaId: number }[]> =>
+  [...(await bugunkuDuzen(db)).kisiVardiyasi].map(([kisiId, vardiyaId]) => ({ kisiId, vardiyaId }));
 
 // Planlı duruş (kart #519, yol haritası A6). Tek sahip Vardiya'dır; Arkon planlı duruş takvimi `disari.ts` üzerinden okur ve yazar.
 const DURUS_ISLEMI = 'vardiya.durus-yaz';
@@ -902,6 +1030,17 @@ async function fazlaMesaiKapsamiDenetle(db: Db, kullanici: Kullanici, f: { isMer
   if (disi.length) throw topluKapsamDisi({ kisiIdleri: disi });
 }
 
+// Fazla mesainin saatleri, iş merkezinin (kişi verilirse kişinin) o günkü ya da komşu günlerin vardiyasına değiyor mu.
+export function mesaiVardiyayaDeger(g: { tarih: string; baslangic: string; bitis: string }, donemler: readonly DuzenDonemi[], kapali: ReadonlySet<string>, isMerkeziId: number, kisiId: number | null): boolean {
+  const bu = fazlaMesaiDakikaAraligi(g);
+  return [-1, 0, 1].some((i) => {
+    const tarih = tarihEkle(g.tarih, i);
+    const d = gununDuzeni(donemler, tarih);
+    return gununVardiyalari(tarih, isMerkeziId, d.matris, d.vardiyalar, kapali, kisiId === null ? null : d.kisiVardiyasi.get(kisiId) ?? null)
+      .some((v) => araliklarCakisir(bu, vardiyaDakikaAraligi(v, i)));
+  });
+}
+
 // VR-30: listedeki kişi (1) bir istasyona bağlı olmalı (istasyon, makine ya da ekip ataması; takvimi olmayan kişiye fazla mesai yazılmaz),
 // (2) aynı saatlerde iptal edilmemiş başka bir fazla mesaide olmamalı, (3) kendi vardiyasının (molalar dahil) içinde olmamalı: vardiyayla
 // örtüşen dakika takvime girmez, kayıt planlanmış saati yanlış gösterir. Vardiyası seçilmeyen kişi iş merkezinin açık vardiyalarıyla denetlenir
@@ -922,16 +1061,14 @@ async function fazlaMesaiKisileriDenetle(db: Db, g: FazlaMesaiGirdisi, haricId: 
     && araliklarCakisir(bu, fazlaMesaiDakikaAraligi(f, gunFarki(g.tarih, f.tarih) - 1))));
   if (mukerrer.length) throw dogrulama('Kişinin bu saatlerde başka bir fazla mesaisi var.', 'kisiIdleri', { kisiIdleri: mukerrer } satisfies TopluRetAyrintisi);
 
-  const vardiyalar = new Map((await vardiyaListesi(db)).map((v) => [v.id, v]));
-  const matris = await s.matris(db);
+  // VR-34: her günün vardiyası o gün geçerli düzendendir; geçmiş tarihli fazla mesai bugünkü vardiyayla denetlenmez.
+  const donemler = await duzenler(db, tarihEkle(g.tarih, -1));
   const kapali = new Set((await gunleriOku(db, tarihEkle(g.tarih, -1), tarihEkle(g.tarih, 1))).map((x) => x.tarih));
-  const kisiVardiyasi = new Map((await s.kisiVardiyalari(db)).map((k) => [k.kisiId, k.vardiyaId]));
   const vardiyada = g.kisiIdleri.filter((k) => {
     const istasyonId = istasyonu.get(k) ?? null;
     const isMerkeziId = istasyonId === null ? null : istasyonMerkezi.get(istasyonId) ?? null;
     if (isMerkeziId === null) return false;
-    return [-1, 0, 1].some((i) => gununVardiyalari(tarihEkle(g.tarih, i), isMerkeziId, matris, vardiyalar, kapali, kisiVardiyasi.get(k) ?? null)
-      .some((v) => araliklarCakisir(bu, vardiyaDakikaAraligi(v, i))));
+    return mesaiVardiyayaDeger(g, donemler, kapali, isMerkeziId, k);
   });
   if (vardiyada.length) {
     throw dogrulama('Fazla mesai kişinin vardiya saatleriyle çakışıyor; vardiya dışındaki saatleri girin.', 'kisiIdleri', { kisiIdleri: vardiyada } satisfies TopluRetAyrintisi);
@@ -1033,6 +1170,8 @@ function donemlerinIsGunleri(donemler: readonly DuzenDonemi[], aralik: TakvimAra
   const gunler: string[] = [];
   let bas = aralik.baslangic;
   for (const d of donemler) {
+    // Aralığın içinden geçen düzeltme dönemi ilk gününden önce böler: aralıktan önce biten dönem gün vermez.
+    if (d.sonGun !== null && d.sonGun < aralik.baslangic) continue;
     const bag = bagla(d.duzen);
     const bit = d.sonGun === null || d.sonGun > aralik.bitis ? aralik.bitis : d.sonGun;
     gunler.push(...isGunleriniSec(bas, bit, bag.acik, kapali, sonGun));
@@ -1094,7 +1233,7 @@ export async function ofisMesaisi(db: Db): Promise<OfisMesaisiCevabi> {
   const merkezler = await kisilerinMerkezleri(db, personelIdleri);
   const ofis = personelIdleri.filter((id) => merkezler.get(id) === null);
   const adlar = await kisiAdlari(db, ofis);
-  const vardiyasi = new Map((await s.kisiVardiyalari(db)).map((k) => [k.kisiId, k.vardiyaId]));
+  const vardiyasi = (await bugunkuDuzen(db)).kisiVardiyasi;
   return {
     departmanlar: await departmanListesi(db),
     personel: ofis.flatMap((kisiId) => {
@@ -1111,23 +1250,23 @@ const VARDIYA_FK = { ileti: VARDIYA_YOK, alan: 'vardiyaId' } as const;
 export async function vardiyaGunleriBelirle(db: Db, kullanici: Kullanici, g: VardiyaGunleriGovdesi): Promise<TakvimCevabi> {
   await tesisGeneliDenetle(db, kullanici);
   if (!(await s.vardiyaVarMi(db, g.vardiyaId))) throw bulunamadi(VARDIYA_YOK);
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   await kisitKorumali({ vardiya_gunu_vardiya_fk: VARDIYA_FK }, () => s.vardiyaGunleriniYaz(db, g.vardiyaId, g.gunler));
-  return takvim(db);
+  return degisenTakvim(db, once);
 }
 
 // Departmanın varsayılan vardiyası; departman İK'da yoksa 404. null varsayılanı kaldırır.
 export async function departmanVardiyasiBelirle(db: Db, kullanici: Kullanici, departmanNo: number, vardiyaId: number | null): Promise<TakvimCevabi> {
   await tesisGeneliDenetle(db, kullanici);
   if (!(await departmanListesi(db)).some((d) => d.no === departmanNo)) throw bulunamadi('Departman bulunamadı.');
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   await kisitKorumali({ vardiya_departman_vardiya_fk: VARDIYA_FK }, () => s.departmanVardiyasiYaz(db, departmanNo, vardiyaId));
-  return takvim(db);
+  return degisenTakvim(db, once);
 }
 
 export async function varsayilanVardiyaBelirle(db: Db, kullanici: Kullanici, vardiyaId: number | null): Promise<TakvimCevabi> {
   await tesisGeneliDenetle(db, kullanici);
-  await duzeniSakla(db);
+  const once = await duzeniSakla(db);
   await kisitKorumali({ vardiya_varsayilani_vardiya_fk: VARDIYA_FK }, () => s.varsayilanVardiyaYaz(db, vardiyaId));
-  return takvim(db);
+  return degisenTakvim(db, once);
 }

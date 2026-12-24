@@ -9,6 +9,8 @@ export const rehber: readonly SayfaRehberi[] = [
       '"Vardiya başına personel"de kişileri seçip vardiyayı belirleyin, "Uygula"ya basın.',
       '"Fazla mesai"de "Fazla mesai ekle" ile kayıt açın.',
       '"Planlı duruşlar"da bakım gibi planlı duruşları girin; kapasiteden düşülür.',
+      'Gelecek haftanın düzeni için "İleri tarihten"i seçin: ilk günü yazın, düzeni değiştirin, kaydedin. İlk günü gelene kadar "Bekleyen değişiklikler"den iptal edilir.',
+      'Geçmişte yanlış girilmiş düzen için "Geçmişi düzelt"i seçin: günleri yazın, düzeni değiştirin, gerekçeyle kaydedin.',
       '"Günlük mesai"de o gün mesaide olanları görün.',
     ],
     sinirlar: [

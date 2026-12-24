@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
-import { arkonAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
+import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
+import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
 import { depoModulu } from '../veri/depo.ts';
 import { ornekCevap } from './ornek.ts';
 
 // 4714: Üretim > Tablo ekranı. Sayılar sunucudan gelir; ekran yalnız okur. Veri uydurmadır (ornek.ts).
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
-const ac = async (c: UretimPanosuCevabi = ornekCevap(), adres = '/arkon/uretim?bolum=tablo', sunucu: Parameters<typeof sunucuKur>[1] = {}) => {
-  const istekler = sunucuKur(YONETICI, { ...sunucu, uclar: { 'GET /arkon/uretim-panosu': c, ...sunucu?.uclar } });
+const ac = async (c: UretimPanosuCevabi = ornekCevap(), adres = '/arkon/uretim?bolum=tablo', sunucu: Parameters<typeof sunucuKur>[1] = {}, kisi: Deneme = YONETICI) => {
+  const istekler = sunucuKur(kisi, { ...sunucu, uclar: { 'GET /arkon/uretim-panosu': c, ...sunucu?.uclar } });
   arkonAc(adres);
   const b = await screen.findByRole('region', { name: 'Üretim tablosu' }, { timeout: 15000 });
   const tablo = await within(b).findByRole('table', { name: 'Üretim' }, { timeout: 15000 });
@@ -26,7 +27,7 @@ describe('Üretim tablosu (4714)', () => {
     const { b, tablo, istekler } = await ac(ornekCevap(), '/arkon/uretim');
     expect(satirAdlari(tablo)).toEqual([
       'ORN-M1ORN Makine 1', '1ORN-UE-1OP 10 · Freze', '2ORN-UE-2OP 10 · Freze', '3ORN-UE-1OP 20 · Torna',
-      'ORN-M2ORN Makine 2', '1ORN-UE-1OP 20 · Torna', 'ORN-M3ORN Makine 3', 'ORN-S2Makinesi belli değil', '1ORN-UE-3OP 10 · Freze',
+      'ORN-M2ORN Makine 2', '1ORN-UE-1OP 20 · Torna', 'ORN-M3ORN Makine 3', 'ORN-S3Makinesi yok', 'ORN-S2Makinesi belli değil', '1ORN-UE-3OP 10 · Freze',
     ]);
     expect(basliklar(tablo)).toEqual(['Makine / iş', 'Durum', 'Dikkat', 'Parça', 'Hedef', 'Yapılan', 'Plana göre', 'Hazırlık', 'İşlem']);
     expect(kutu(b, /Çalışan makine/).textContent).toBe('Çalışan makine1 / 3OEE %50');
@@ -39,7 +40,7 @@ describe('Üretim tablosu (4714)', () => {
     expect(satirAdlari(tablo)).toEqual(['ORN-M1ORN Makine 1', '2ORN-UE-2OP 10 · Freze']);
     expect(kutu(b, /Hazırlığı eksik iş/).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(kutu(b, /Hazırlığı eksik iş/));
-    expect(satirAdlari(tablo)).toHaveLength(9);
+    expect(satirAdlari(tablo)).toHaveLength(10);
   }, 30000);
 
   it('Emir bakışında iş bir kez yazılır, emir satırında hedef ve yapılan boştur; seçim adreste kalır', async () => {
@@ -83,6 +84,11 @@ describe('Üretim tablosu (4714)', () => {
     expect(within(tablo).getAllByText('24.12.2026')).toHaveLength(4);
   }, 30000);
 
+  it('4714: vardiya, makine satırlarının plan kümesinde sütundur', async () => {
+    const { tablo } = await ac(ornekCevap(), '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=plan');
+    expect(basliklar(tablo)).toContain('Vardiya');
+  }, 30000);
+
   it('işlemi olmayan kişide kapalı bölümün kutusu, kümesi ve sütunu çizilmez', async () => {
     const { b, tablo } = await ac(ornekCevap(['hazirlik', 'bakim', 'hedef', 'sapma']));
     expect(within(within(b).getByRole('group', { name: 'Üretim özeti' })).getAllByRole('button').map((x) => x.querySelector('span')?.textContent)).toEqual(['Çalışan makine', 'Plansız duruş', 'Açık çağrı']);
@@ -96,7 +102,7 @@ describe('Üretim tablosu (4714)', () => {
   it('telefonda iki seçim tek düğmededir; işler kapalı gelir, kutu seçilince aranan iş açılır', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const { b, tablo } = await ac();
-    expect(satirAdlari(tablo)).toEqual(['ORN-M1ORN Makine 1', 'ORN-M2ORN Makine 2', 'ORN-M3ORN Makine 3', 'ORN-S2Makinesi belli değil']);
+    expect(satirAdlari(tablo)).toEqual(['ORN-M1ORN Makine 1', 'ORN-M2ORN Makine 2', 'ORN-M3ORN Makine 3', 'ORN-S3Makinesi yok', 'ORN-S2Makinesi belli değil']);
     fireEvent.click(kutu(b, /Hazırlığı eksik iş/));
     expect(satirAdlari(tablo)).toEqual(['ORN-M1ORN Makine 1', '2ORN-UE-2OP 10 · Freze']);
     fireEvent.click(within(b).getByRole('button', { name: /Satırlar ve sütunlar/ }));
@@ -138,6 +144,20 @@ describe('Üretim tablosu (4714)', () => {
     expect(within(satir(tablo, '1ORN-UE-1')).queryByRole('button', { name: /Hazırla|Gönder|Geri çek/ })).toBeNull();
     fireEvent.click(within(satir(tablo, '2ORN-UE-2')).getByRole('button', { name: 'Hazırla: ORN-UE-2 OP 10' }));
     await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/arkon/hazirlik/tmi-ie-12'));
+  }, 30000);
+
+  // Bölüm müdürde dolu gelir; düğme ve bağlantıyı kapatan yalnız Hazırlık sayfasının kapısıdır.
+  it('4965: müdür hazırlığı ve eksik maddeyi görür; Hazırla, Gönder ve "Hazırlığı aç" çıkmaz', async () => {
+    const mudur: Deneme = { rol: 'lead', kullanici: { id: 8, ad: 'Deneme Mudur', islemler: ['sayfa.arkon', 'arkon.amir', 'uretim-emirleri.hazirlik-muaf', YENI_EKRAN_ISLEMI] } };
+    const { tablo } = await ac(ornekCevap(), undefined, { belgeler: BELGELER }, mudur);
+    const s = satir(tablo, '2ORN-UE-2');
+    const hucre = s.querySelectorAll('th, td')[basliklar(tablo).indexOf('Hazırlık') + 1]!;
+    expect(hucre.textContent).toMatch(/\d/);
+    expect(within(tablo).queryByRole('button', { name: /Hazırla|Gönder/ })).toBeNull();
+    fireEvent.click(s);
+    const p = await screen.findByRole('dialog', { name: 'ORN-UE-2 OP 10 · Freze' });
+    expect(within(p).getByText('Malzeme (girdi stoğu)').closest('li')!.textContent).toContain('Eksik');
+    expect(within(p).queryByRole('link', { name: 'Hazırlığı aç' })).toBeNull();
   }, 30000);
 
   it('Gönder, işi Hazırlık\'ın gönderme penceresine kimliğiyle taşır', async () => {
@@ -197,7 +217,7 @@ describe('Üretim tablosu (4714)', () => {
     fireEvent.click(kutu(b, /Sapan iş/));
     fireEvent.click(within(b).getByRole('button', { name: 'Açık sapmaları listele (4)' }));
     const p = await screen.findByRole('dialog', { name: 'Açık sapmalar' });
-    const eksikler = within(p).getByRole('region', { name: 'Eksik işler (2)' });
+    const eksikler = within(p).getByRole('region', { name: 'Plan ve kayıt eksikleri (2)' });
     expect(within(eksikler).getByText('Geciken emir')).toBeTruthy();
     expect(within(eksikler).getByText('ORN-UE-9')).toBeTruthy();
     expect(within(eksikler).getByText('Canlı plan')).toBeTruthy();
@@ -246,6 +266,42 @@ describe('Üretim tablosu (4714)', () => {
     expect(satirAdlari(tablo)).toHaveLength(5);
   }, 30000);
 
+  it('4714: çağrının notu, açanı ve üstleneni makine penceresinde; makinesiz istasyonun da penceresi açılır', async () => {
+    const c = ornekCevap();
+    const cagri = c.makine!.cagrilar[0]!;
+    const { tablo } = await ac({ ...c, makine: { ...c.makine!, cagrilar: [cagri, { ...cagri, id: 'c2', istasyonId: 3, makineId: null, not: 'ORN kontrol', ustlenildi: true, ustlenen: 'ORN Kişi B', yukseltildi: false }] } });
+    fireEvent.click(satir(tablo, 'ORN-M2'));
+    const m = within(await screen.findByRole('dialog', { name: 'ORN-M2 · ORN Makine 2' })).getByRole('region', { name: 'Açık çağrılar' });
+    expect(within(m).getAllByRole('listitem').map((x) => x.textContent)).toEqual([expect.stringMatching(/ORN takım değişsin.*Açan ORN Kişi A · Üstlenilmedi.*yükseltildi/)]);
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(satir(tablo, 'ORN-S3'));
+    const i = await screen.findByRole('dialog', { name: 'ORN-S3 · ORN Montaj' });
+    expect(i.textContent).toMatch(/ORN kontrol.*Üstlenen ORN Kişi B/);
+    expect(i.textContent).toContain('Bu istasyonda iş yok.');
+    expect(within(i).queryByRole('region', { name: 'Şu an' })).toBeNull();
+    expect(within(i).queryByRole('region', { name: 'Arızalar' })).toBeNull();
+  }, 30000);
+
+  it('4714: yeri belli olmayan kaydın penceresinde iş sırası bölümü yoktur', async () => {
+    const c = ornekCevap();
+    const { tablo } = await ac({ ...c, makine: { ...c.makine!, cagrilar: [{ ...c.makine!.cagrilar[0]!, istasyonId: null, makineId: null }] } });
+    fireEvent.click(satir(tablo, 'Yeri belli değil'));
+    const y = within(await screen.findByRole('dialog', { name: /^Yeri belli değil/ }));
+    expect(y.getByRole('region', { name: 'Açık çağrılar' }).textContent).toContain('ORN takım değişsin');
+    expect(y.queryByRole('region', { name: 'Sıradaki işler' })).toBeNull();
+    expect(y.queryByRole('link', { name: /Sırayı değiştir/ })).toBeNull();
+  }, 30000);
+
+  it('4714: hiç vardiya tanımlı değilse uyarı çıkar, tanımlıysa çıkmaz', async () => {
+    const { b } = await ac();
+    expect(within(b).getByText('Vardiya tanımsız', { exact: false })).toBeTruthy();
+    cleanup();
+    const vardiya = { v: [{ name: 'A', start: '00:00', end: '23:59', breaks: [] }] };
+    const dolu = await ac(ornekCevap(), undefined, { belgeler: { kv: [{ kimlik: 'shifts', surum: 1, govde: vardiya }] } });
+    await waitFor(() => { expect(within(dolu.b).queryByText('Vardiya tanımsız', { exact: false })).toBeNull(); }, { timeout: 5000 });
+  }, 30000);
+
   it('4804: karar bekleyen adet makine penceresinde kalitenin yanında yazılır; yoksa yalnız yüzde', async () => {
     const c = ornekCevap();
     const kalite = async (kararBekleyen: number) => {
@@ -281,15 +337,20 @@ describe('Üretim tablosu (4714)', () => {
   }, 30000);
 
   it('bakım penceresi ve TV: bakım ve duruşlar bütün makineleri gösterir; TV modu tabloyu ekrana yayar, Escape kapatır', async () => {
-    const { b } = await ac(ornekCevap(), undefined, { belgeler: BELGELER });
-    fireEvent.click(within(b).getByRole('button', { name: 'Bakım ve planlı duruşlar' }));
+    const { b } = await ac(ornekCevap(), '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim', { belgeler: BELGELER });
+    const dugme = within(b).getByRole('button', { name: 'Bakım ve planlı duruşlar' });
+    expect(dugme.textContent).toBe('Bakım');
+    fireEvent.click(dugme);
     const p = await screen.findByRole('dialog', { name: 'Bakım ve planlı duruşlar' });
     await within(p).findByText('Başka makinenin arızası');
     fireEvent.click(within(p).getByRole('button', { name: 'Planlı duruşlar' }));
     expect(within(p).getByRole('button', { name: 'Planlı duruş ekle' })).toBeTruthy();
     fireEvent.click(within(p).getByRole('button', { name: 'Kapat' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(kutu(b, /Sapan iş/));
+    expect(within(b).getByRole('button', { name: /Açık sapmaları listele/ })).toBeTruthy();
     fireEvent.click(within(b).getByRole('button', { name: 'TV modu' }));
+    expect(within(b).queryByRole('button', { name: /Açık sapmaları listele/ })).toBeNull();
     expect(b.closest('.tc-ay-tv-kap')!.hasAttribute('data-tv')).toBe(true);
     expect(document.documentElement.classList.contains('tc-ay-tv')).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });

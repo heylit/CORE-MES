@@ -7,7 +7,7 @@ import { IsPanosu } from './IsPanosu.tsx';
 import type { Kapsam } from './kurallar.ts';
 import { useIsTakibi } from './veri.ts';
 
-// Üretim > Kuyruk: panonun verisi, terminalin çözdüğü cihaz istasyonuyla. merkezli: iş merkezi çipi de süzer (Plan Kuyruğu); operatörde
+// Üretim > İş panosu: panonun verisi, terminalin çözdüğü cihaz istasyonuyla. merkezli: iş merkezi çipi de süzer (planlamacı); operatörde
 // çip yoktur, cihazda kalmış iş merkezi seçimi panosunu görünmeden süzmesin.
 export function KuyrukPanosu({ ilkKapsam, merkezli = false }: { ilkKapsam?: Kapsam; merkezli?: boolean }) {
   const { ayarlar, kisi, yetkiVar } = useArkon();

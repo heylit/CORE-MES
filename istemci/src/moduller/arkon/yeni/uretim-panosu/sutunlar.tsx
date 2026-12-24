@@ -4,8 +4,9 @@ import { Dugme, Ilerleme, Rozet, Simge, type RozetTonu, type Sutun } from '../..
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
+import { sureMetni } from '../../../../../../arkon/web/src/data/anomali.ts';
 import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
-import { dikkatAcikMi, dikkatKapali, dikkatMetni, EYLEM_ADI, gecenSure, hazirlikMetni, makineBilgisi, oranDisi, sapmaMetni, satirEylemi, yapilanDegeri, yapilanYok, yuzde, type Bakis, type Eylem, type EylemYetkisi, type Gun, type Satir, type Ton } from './kurallar.ts';
+import { bolunmezSure, dikkatAcikMi, dikkatKapali, dikkatMetni, EYLEM_ADI, gecenSure, hazirlikMetni, oranDisi, planliDurusu, sapmaMetni, satirEylemi, ustBilgisi, yapilanDegeri, yapilanYok, yuzde, type Bakis, type Eylem, type EylemYetkisi, type Gun, type HedefSayisi, type Kutu, type Satir, type Ton, type Ust, type YerBilgisi } from './kurallar.ts';
 
 // 4714: tablonun sütunları. Her bilgi tek sütundur; kapalı bölümün sütunu diziye girmez (aramada ve CSV'de de yoktur). Makine bilgisi başlık
 // satırında yazılır, süzgeç ve CSV iş satırında da makinenin değerini okur.
@@ -13,7 +14,7 @@ export type Kume = 'ozet' | 'plan' | 'hazirlik' | 'sapma' | 'bakim' | 'hepsi';
 export const KUME_ADI: Readonly<Record<Kume, string>> = { ozet: 'Özet', plan: 'Plan', hazirlik: 'Hazırlık', sapma: 'Hedef ve sapma', bakim: 'Bakım', hepsi: 'Bütün sütunlar' };
 const KUME: Readonly<Record<Exclude<Kume, 'hepsi'>, readonly string[]>> = {
   ozet: ['ad', 'durum', 'dikkat', 'parca', 'hedef', 'yapilan', 'fark', 'hazirlik', 'islem'],
-  plan: ['ad', 'durum', 'acil', 'parcaNo', 'parca', 'op', 'istasyon', 'kisi', 'baslar', 'biter', 'termin', 'adet', 'hatali', 'durus', 'islem'],
+  plan: ['ad', 'durum', 'acil', 'parcaNo', 'parca', 'op', 'istasyon', 'kisi', 'baslar', 'biter', 'termin', 'adet', 'hatali', 'vardiya', 'durus', 'islem'],
   hazirlik: ['ad', 'durum', 'hazirlik', 'madde', 'kontrolPlani', 'ilkParca', 'paket', 'islem'],
   sapma: ['ad', 'durum', 'sure', 'neden', 'hedef', 'yapilan', 'fark', 'bugunHatali', 'oee', 'sapma', 'olay', 'islem'],
   bakim: ['ad', 'durum', 'sure', 'neden', 'cagri', 'ariza', 'bakim', 'durus', 'oee', 'islem'],
@@ -46,22 +47,31 @@ export const gunSaat = (iso: string | null): string | null => (iso === null ? nu
 export const durumu = (s: Pick<Satir, 'is' | 'ust'>): string | null => (s.is !== null ? s.is.durum : s.ust.durum?.durum ?? null);
 export const seritTonu = (s: Satir): RozetTonu | null => { const d = durumu(s); return d === null ? null : DURUM[d]!.ton; };
 
+// Nedeni girilmemiş plansız duruş boş bırakılmaz.
+export const NEDENSIZ = 'Neden girilmedi';
+export const durusNedeni = (s: Pick<Satir, 'ust'>): string | null => s.ust.durum?.neden ?? (s.ust.durum?.durum === 'durdu' ? NEDENSIZ : null);
+// Başlayan işin kesin hedefi plandakinden farklıysa yazılır; hedef yoksa nedeni.
+export const hedefNotu = (h: HedefSayisi): string | null => (h.kesin !== null && h.kesin !== h.planlanan ? `kesin ${h.kesin.toLocaleString('tr-TR')}` : h.planlanan === null ? h.neden : null);
+// "08:00–17:00 · 8 sa 30 dk net · %80 dolu"; vardiyası olmayan kaynakta nedeni.
+export const vardiyaMetni = (k: Ust['kaynak']): string | null => (k === null ? null : k.vardiya === null ? k.neden
+  : [k.vardiya, k.vardiyaDk === null ? null : `${sureMetni(k.vardiyaDk)} net`, k.doluluk === null ? null : `%${String(Math.round(k.doluluk))} dolu`].filter(Boolean).join(' · '));
+
 export interface IslemOlayi { yetki: EylemYetkisi; yap: (e: Eylem, s: Satir) => void }
-export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number, gun: Gun = 'bugun', islem: IslemOlayi | null = null): Sutun<Satir>[] {
+export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number, gun: Gun = 'bugun', islem: IslemOlayi | null = null, kutu: Kutu | null = null): Sutun<Satir>[] {
   type Deger = string | number | null | undefined;
   const metin = (anahtar: string, baslik: string, d: (s: Satir) => Deger, ek: Partial<Sutun<Satir>> = {}): Sutun<Satir> =>
     ({ anahtar, baslik, kirilmaz: true, sirala: true, csv: (s) => d(s) ?? '', hucre: (s) => d(s) ?? YOK, ...ek });
   // Yalnız işte olan bilgi: başlık satırı boş kalır.
   const iste = (anahtar: string, baslik: string, d: (i: NonNullable<Satir['is']>, s: Satir) => Deger, ek: Partial<Sutun<Satir>> = {}): Sutun<Satir> =>
     metin(anahtar, baslik, (s) => (s.is === null ? null : d(s.is, s)), { hucre: (s) => (s.is === null ? BOS : d(s.is, s) ?? YOK), ...ek });
-  // Yalnız makinede olan bilgi: iş satırında yazılmaz, süzgeç ve CSV makinenin değerini okur.
-  const makinede = (anahtar: string, baslik: string, d: (b: ReturnType<typeof makineBilgisi>, s: Satir) => Deger, gorunum?: (metni: string, b: ReturnType<typeof makineBilgisi>, s: Satir) => ReactNode, ek: Partial<Sutun<Satir>> = {}): Sutun<Satir> => {
-    const oku = (s: Satir): Deger => (s.ust.makine === null ? null : d(makineBilgisi(c, s.ust.makine), s));
+  // Yalnız makinede (ya da makinesiz istasyonda) olan bilgi: iş satırında yazılmaz, süzgeç ve CSV makinenin değerini okur.
+  const makinede = (anahtar: string, baslik: string, d: (b: YerBilgisi, s: Satir) => Deger, gorunum?: (metni: string, b: YerBilgisi, s: Satir) => ReactNode, ek: Partial<Sutun<Satir>> = {}): Sutun<Satir> => {
+    const oku = (s: Satir): Deger => { const b = ustBilgisi(c, s.ust); return b === null ? null : d(b, s); };
     return metin(anahtar, baslik, oku, {
-      hucre: (s) => { if (s.is !== null) return BOS; const v = oku(s); return v == null || v === '' ? YOK : gorunum ? gorunum(String(v), makineBilgisi(c, s.ust.makine!), s) : v; }, ...ek,
+      hucre: (s) => { if (s.is !== null) return BOS; const v = oku(s); return v == null || v === '' ? YOK : gorunum ? gorunum(String(v), ustBilgisi(c, s.ust)!, s) : v; }, ...ek,
     });
   };
-  const dikkat = (s: Satir) => dikkatMetni(c, s, HAZIRLIK_MADDE_BILGISI, simdi, ekipAdi);
+  const dikkat = (s: Satir) => dikkatMetni(c, s, HAZIRLIK_MADDE_BILGISI, simdi, ekipAdi, kutu);
   // Hiçbir işte gerekmeyen madde sütun açmaz.
   const maddeler = c.hazirlik === null ? [] : [...new Set(c.hazirlik.isler.flatMap((h) => h.maddeler.filter((m) => m.hal !== 'gerekmez').map((m) => m.madde)))]
     .sort((a, b) => MADDE_SIRASI.indexOf(a) - MADDE_SIRASI.indexOf(b));
@@ -83,12 +93,14 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
     ...(dikkatAcikMi(c, bakis) ? [
       metin('dikkat', 'Dikkat', (s) => dikkat(s)?.metin ?? dikkatKapali(c, s), {
         kartta: true, kirilmaz: false,
-        hucre: (s) => { const d = dikkat(s); const kapali = d === null ? dikkatKapali(c, s) : null; return d !== null ? <span className="tc-up-dikkat"><Hal ton={d.ton}>{d.metin}</Hal></span> : kapali === null ? YOK : <span className="tc-up-dikkat tc-up-yetki">{kapali}</span>; },
+        hucre: (s) => { const d = dikkat(s); const kapali = d === null ? dikkatKapali(c, s) : null; return d !== null ? <span className="tc-up-dikkat"><Hal ton={d.ton}>{bolunmezSure(d.metin)}</Hal></span> : kapali === null ? YOK : <span className="tc-up-dikkat tc-up-yetki">{kapali}</span>; },
       }),
     ] : []),
     ...(c.makine === null ? [] : [
       metin('sure', 'Süre', (s) => (s.is === null ? gecenSure(s.ust.durum?.beri ?? null, simdi) : null), { hizala: 'sag', hucre: (s) => (s.is === null ? gecenSure(s.ust.durum?.beri ?? null, simdi) ?? YOK : BOS) }),
-      metin('neden', 'Neden', (s) => (s.is === null ? s.ust.durum?.neden : s.is.bekleme)),
+      metin('neden', 'Neden', (s) => (s.is === null ? durusNedeni(s) : s.is.bekleme), {
+        hucre: (s) => { const n = s.is === null ? durusNedeni(s) : s.is.bekleme; return n == null ? YOK : n === NEDENSIZ ? <Hal ton="hold">{n}</Hal> : n; },
+      }),
     ]),
     // Acil iş yoksa sütun açılmaz.
     ...(c.isler.some((x) => x.acil) ? [iste('acil', 'Öncelik', (x) => (x.acil ? 'Acil' : null), { hucre: (s) => (s.is?.acil ? <Hal ton="stop">Acil</Hal> : BOS) })] : []),
@@ -103,7 +115,14 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
     iste('adet', 'Biten / adet', (i) => `${String(i.biten)} / ${String(i.adet)}`, { hizala: 'sag' }),
     iste('hatali', 'Hatalı', (i) => i.hatali, { hizala: 'sag' }),
     ...(c.hedef === null ? [] : [
-      metin('hedef', 'Hedef', (s) => s.hedef?.planlanan, { hizala: 'sag', kartta: true }),
+      metin('hedef', 'Hedef', (s) => s.hedef?.planlanan, {
+        hizala: 'sag', kartta: true,
+        hucre: (s) => {
+          const h = s.hedef;
+          const alt = h === null ? null : hedefNotu(h);
+          return alt === null ? h?.planlanan ?? YOK : <span className="tc-up-hedef">{h!.planlanan ?? '—'}<small>{alt}</small></span>;
+        },
+      }),
       // Yarının yapılanı ve farkı yoktur; sıfır yazılmaz, sütun açılmaz.
       ...(gun === 'yarin' ? [] : [metin('yapilan', 'Yapılan', (s) => (s.hedef === null ? null : yapilanDegeri(s.hedef)), {
         hizala: 'sag', kartta: true,
@@ -150,7 +169,8 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
       makinede('bakim', 'Sonraki bakım', (b) => (b.bakim === null ? null : b.bakim.kalanGun === null ? 'Hiç yapılmadı' : b.bakim.durum === 'gecikti' ? `${String(Math.max(0, -b.bakim.kalanGun))} gün gecikti` : `${String(b.bakim.kalanGun)} gün sonra`),
         (m, b) => <Hal ton={b.bakim?.durum === 'gecikti' ? 'stop' : b.bakim?.durum === 'yaklasti' ? 'hold' : 'idle'} simge={null}>{m}</Hal>),
     ]),
-    ...(c.makine === null ? [] : [makinede('durus', 'Planlı duruş', (_b, s) => { const d = s.ust.durum?.planliDurus; return d ? `${d.baslik} ${gunSaat(d.baslangic) ?? ''}` : null; })]),
+    ...(c.hedef === null || bakis === 'emir' ? [] : [metin('vardiya', 'Vardiya', (s) => vardiyaMetni(s.ust.kaynak), { hucre: (s) => (s.is === null ? vardiyaMetni(s.ust.kaynak) ?? YOK : BOS) })]),
+    ...(c.makine === null ? [] : [makinede('durus', 'Planlı duruş', (_b, s) => { const d = planliDurusu(s.ust); return d ? `${d.baslik} ${gunSaat(d.baslangic) ?? ''}` : null; })]),
     // Hiçbir satırda yapılacak işlem yoksa sütun açılmaz.
     ...(islem === null || !(Object.values(islem.yetki).some(Boolean)) ? [] : [{
       anahtar: 'islem', baslik: 'İşlem', sabit: 'sag' as const, eylem: true, csv: false as const, kirilmaz: true,
