@@ -10,7 +10,7 @@ import {
   gorunumSekmesi, isAdimlari, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
-import { bildirimAdedi, gecerliIletiler, rozetYazisi, tekilIletiler, vardiyaHedefi, vardiyaHedefiMetni, vardiyaBasiKayittan, sunucuIsEmriId, olcumuGeriAl, devirBasligi, devirNotuAnahtari, gosterilecekDevir, yuzenBildirimVarMi, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
+import { bildirimAdedi, gecerliIletiler, rozetYazisi, tekilIletiler, vardiyaHedefi, vardiyaHedefiMetni, vardiyaHedefiSatiri, vardiyaBasiKayittan, sunucuIsEmriId, olcumuGeriAl, devirBasligi, devirNotuAnahtari, gosterilecekDevir, yuzenBildirimVarMi, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
 
 // Operatör ekranının yeni yazılan saf hesapları. Değerler uydurmadır.
 
@@ -546,6 +546,16 @@ describe('4637 vardiya hedefi (ortak uretimHedefi)', () => {
     expect(vardiyaHedefi({ vardiya, is: { ...is, target: 0 }, baslangic: { at: S, good: 50 }, an: S })?.hedef).toBeGreaterThan(0);
     expect(vardiyaHedefiMetni(vardiyaHedefi({ vardiya: { ...vardiya, name: '—' }, is, baslangic: null, an: S })!)).toBe('Vardiya dışında hedef verilmez');
     expect(vardiyaHedefiMetni(vardiyaHedefi({ vardiya, is: { ...is, cycle: 0 }, baslangic: null, an: S })!)).toBe('Çevrim süresi yok');
+  });
+  it('5004: kayıt okunup iş başı bulunamazsa nedeni yazar; okunmadıysa, iş yeni başladıysa ya da başlamadıysa yazmaz', () => {
+    const g = { vardiya, is, baslangic: null, an: S + 3600e3, since: S, kayitOkundu: true };
+    expect(vardiyaHedefiSatiri(g)).toEqual({ metin: 'Hedef yok · başlama kaydı bulunamadı', geride: false });
+    expect(vardiyaHedefiSatiri({ ...g, since: null })?.metin).toContain('bulunamadı');
+    expect(vardiyaHedefiSatiri({ ...g, kayitOkundu: false })).toBeNull();
+    expect(vardiyaHedefiSatiri({ ...g, since: g.an - 2000 })).toBeNull();
+    expect(vardiyaHedefiSatiri({ ...g, is: { ...is, state: 'queued' } })).toBeNull();
+    expect(vardiyaHedefiSatiri({ ...g, vardiya: { ...vardiya, name: '—' } })?.metin).toBe('Vardiya dışında hedef verilmez');
+    expect(vardiyaHedefiSatiri({ ...g, baslangic: { at: S, good: 50 } })).toEqual({ metin: 'Vardiya hedefi 0 / 450 · 60 geride', geride: true });
   });
   it('4876: başı okunmamış işte hedef uydurulmaz; eksi düzeltme yapılanı sıfırın altına indirmez', () => {
     expect(vardiyaHedefi({ vardiya, is, baslangic: null, an: S + 3600e3 })).toBeNull();

@@ -101,8 +101,8 @@ test.describe('rota şeridi elle kayar', () => {
     await kur(page);
     await ac('/uretim-terminali');
     await expect(page.locator('.tc-ik')).toContainText(/Rota 4\/9|adım 6\/9/, { timeout: 15_000 });
-    // 4637 F2: telefonda Talimat alttaki rıhtımda.
-    const talimat = page.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: /^Talimat/ });
+    // 4870: telefonda ve dik tablette talimatlar iş adımlarındaki Hazırlık'tan açılır.
+    const talimat = page.getByRole('navigation', { name: 'İş adımları' }).getByRole('button', { name: /^Hazırlık/ });
     if (await talimat.isVisible()) await talimat.click();
     else await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Talimatlar/ }).click();
     const once = page.getByRole('button', { name: /^Başlamadan önce/ });

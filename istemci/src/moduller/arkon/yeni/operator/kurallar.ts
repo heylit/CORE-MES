@@ -1078,3 +1078,13 @@ export function vardiyaHedefiMetni(h: UretimHedefi): string {
   const plan = h.planaGore === null || h.planaGore === 0 ? '' : h.planaGore > 0 ? ` · ${sayi(h.planaGore)} önde` : ` · ${sayi(-h.planaGore)} geride`;
   return `Vardiya hedefi ${sayi(h.yapilan)} / ${sayi(h.hedef)}${plan}`;
 }
+// Sayı panelindeki satır. Kayıt okundu ama işin başladığı an bulunamadıysa (başka istasyonda başlamış iş, yedi gündür kaydı olmayan iş)
+// satır sessizce kaybolmaz, nedeni yazar. Yeni başlatmanın kaydı daha okunmamış olabilir: ilk saniyelerde neden yazılmaz.
+const KAYIT_GECIKMESI_MS = 5000;
+export function vardiyaHedefiSatiri(g: VardiyaHedefiGirdisi & { kayitOkundu: boolean; since: number | null }): { metin: string; geride: boolean } | null {
+  const h = vardiyaHedefi(g);
+  if (h) return { metin: vardiyaHedefiMetni(h), geride: h.hedef !== null && (h.planaGore ?? 0) < 0 };
+  if (g.is.empty || !isBasladiMi(g.is.state) || hedefiSifirMi(g.is)) return null;
+  if (!g.kayitOkundu || (g.since !== null && g.an - g.since < KAYIT_GECIKMESI_MS)) return null;
+  return { metin: 'Hedef yok · başlama kaydı bulunamadı', geride: false };
+}

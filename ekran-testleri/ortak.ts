@@ -100,7 +100,8 @@ export const test = temel.extend<TestFixture>({
     await kullan(async (yol) => {
       await page.goto(ADRES + yol, { waitUntil: 'domcontentloaded' });
       await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => { /* uzun yoklama yapan ekran networkidle'a varmaz */ });
-      await expect(page.getByRole('navigation', { name: 'Ana menü' }).or(page.getByRole('button', { name: 'Tümü' })).first()).toBeAttached();
+      // Telefon ve dik tablette terminalin kendi sekmeleri kabuğun alt menüsünün yerindedir (4870).
+      await expect(page.getByRole('navigation', { name: 'Ana menü' }).or(page.getByRole('button', { name: 'Tümü' })).or(page.getByRole('navigation', { name: 'Terminal görünümleri' })).first()).toBeAttached();
     });
   },
 });
