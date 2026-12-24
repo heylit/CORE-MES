@@ -1284,6 +1284,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   /* üretim kayıtları: durum değişimi ve sayımlar (OEE, vardiya özeti); her kaynaktan gelen değişiklik yakalanır */
   const autoCallT = useRef<ReturnType<typeof setTimeout>>();
+  const rotaKaydirT = useRef<ReturnType<typeof setTimeout>>();
   // 4398 D2: tezgâh duruşu için son amir çağrısının anahtarı (tezgâh + duruş başı); aynı duruşta ikinci çağrı açılmaz.
   const tezgahCagrisi = useRef<string | null>(null);
   const autoRef = useRef({ state: false, cnt: false });
@@ -1345,7 +1346,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     schedAutoCall(code);
     say(`Duruş nedeni kaydedildi · ${nedenAdiOku(code) || code}`, 'stop', 'stop', { action: { l: 'Değiştir', fn: () => ovYaz('reason') }, islem: true });
   };
-  useEffect(() => () => clearTimeout(autoCallT.current), []);
+  useEffect(() => () => { clearTimeout(autoCallT.current); clearTimeout(rotaKaydirT.current); }, []);
   useEffect(() => {
     // Toplu girişin parça süresi yoktur: son çevrim süresi topluya yazılırsa birim süre ortalaması bozulur.
     const toplu = topluRef.current;
@@ -2195,7 +2196,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (!dar) { rotaIsiYaz(i ?? ai); ayrintiSekmesiYaz('rota'); ovYaz('ayrinti'); return; }
     mvYaz('steps');
     const id = tmiIsEmriId(o.pkg);
-    if (id !== null) window.setTimeout(() => document.getElementById(adimCizgisiKimligi(id))?.scrollIntoView({ block: 'nearest' }), 0);
+    clearTimeout(rotaKaydirT.current);
+    if (id !== null) rotaKaydirT.current = setTimeout(() => document.getElementById(adimCizgisiKimligi(id))?.scrollIntoView?.({ block: 'nearest' }), 0);
   };
   const onizBandi = b ? (
     <div className="tc-ay1-onizleme-bandi" role="status">

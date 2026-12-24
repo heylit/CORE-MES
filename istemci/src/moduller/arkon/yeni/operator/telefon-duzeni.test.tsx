@@ -308,6 +308,16 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(await screen.findByText('Bu işin rota adımı yok.', undefined, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 
+  it('Rota açılır açılmaz terminal kapanırsa bekleyen kaydırma çalışmaz', async () => {
+    kur([{ ...paket(1), tmi: { emirId: 91, isEmriId: 9101 } }]);
+    const dugme = await screen.findByRole('button', { name: /rotayı aç/ }, { timeout: 10000 });
+    const bul = vi.spyOn(document, 'getElementById');
+    fireEvent.click(dugme);
+    cleanup();
+    await new Promise((coz) => { setTimeout(coz, 20); });
+    expect(bul.mock.calls.filter(([k]) => k === 'tc-ay1-emrin-adimi-9101')).toEqual([]);
+  }, 40000);
+
   it('Rota görünümü: emirli işte adımlar OP, statü ve yüzdeyle, bu adım işaretli', async () => {
     const ADIMLAR = { emirId: 81, adimlar: [
       { isEmriId: 810, opNo: 10, ad: 'Testere kesim', statu: 'bitti', elle: false, yuzde: 100, nedenler: [], tedarik: [] },
