@@ -16,7 +16,7 @@ import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, a
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
 import { fasonYariParcasi } from './dis-akis.ts';
-import { emirlereVerilen } from './elle-payi.ts';
+import { ihtiyacaVerilen } from './verilen.ts';
 import { siparisSatiriProjeleri } from './giris.ts';
 import { malKabullerinIrsaliyeleri } from './irsaliye.ts';
 import { emirNoDe, emirNoHaritasi, hareketleriCevir } from './ortak.ts';
@@ -103,7 +103,7 @@ async function eksikEmirSayisi(db: Db): Promise<number> {
   const onbellek: TamamlamaOnbellegi = { bakiye: new Map(), ozet: new Map() };
   const ids = (await acikEmirler(db)).map((e) => e.id);
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, ids);
-  const verilenler = await emirlereVerilen(db, ids);
+  const verilenler = await ihtiyacaVerilen(db, ids);
   let n = 0;
   for (const id of ids) {
     const satirlar = ihtiyaclar.get(id) ?? null;
