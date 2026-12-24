@@ -3084,6 +3084,13 @@ export const lotsuzSatirAcigi = (s: { bakiye: bigint; kendi: bigint; oteki: bigi
   return acik > 0n ? acik : 0n;
 };
 
+// 4919: işin ortak lotsuz satırda duran kendi parçası (yola çıkan düşülmüş), satırda gerçekten duran kadar: bakiye ile başka işlerin orada açık
+// eksisi. gorunen: işe bakiyeden zaten verilen.
+export const ortuluPay = (s: { kendi: bigint; kendiYolda: bigint; bakiye: bigint; yolda: bigint; otekiEksi: bigint }, gorunen: bigint): bigint => {
+  const pay = enAzi(s.kendi - s.kendiYolda, s.bakiye - s.yolda + s.otekiEksi) - gorunen;
+  return pay > 0n ? pay : 0n;
+};
+
 // 4975: ortak lotsuz satırda her emrin açık eksisi. Satırın bakiyesi yalnız toplamı söyler: bir emrin duran parçası ötekinin eksisini gizler.
 // Toplam açık, ailelerin duran parçası eksi bakiyedir (emirsiz giriş, ör. sayım fazlası, kapatır); eski emirden başlayarak düşülür. Emrinki ne
 // kendi eksi netini ne ailesinin açığını aşar: kolun ya da üstün orada duran parçası ailenin eksisini karşılar. netler: katılmış kolunki

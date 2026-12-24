@@ -275,6 +275,16 @@ export const eksiliLotsuzNetler = (db: Db, malzemeIdler: readonly number[], hals
        JOIN stok_konum k ON k.id = n.konum
        LEFT JOIN stok_bakiye b ON b.malzeme_id = n.malzeme AND b.konum_id = n.konum AND b.parti_id IS NULL AND b.statu_id IS NOT DISTINCT FROM n.statu AND b.kalite_durumu = 'serbest'
       WHERE n.eksili AND n.net <> 0 ORDER BY 1, 2, 4, 6`, [malzemeIdler, halsiz]);
+// 4919: lotsuz serbest satırlardan yola çıkıp alınmamış parça, emriyle (emirsizde null).
+export const lotsuzYoldakiler = (
+  db: Db, yerler: readonly { malzemeId: number; konumId: number; statuId: number | null }[],
+): Promise<{ malzemeId: number; konumId: number; statuId: number | null; uretimEmriId: number | null; net: string }[]> =>
+  db.sorgu(
+    `SELECT t.malzeme_id AS "malzemeId", t.kaynak_konum_id AS "konumId", t.statu_id AS "statuId", t.uretim_emri_id AS "uretimEmriId", sum(t.miktar)::text AS net
+       FROM unnest($1::int[], $2::int[], $3::int[]) AS y(malzeme, konum, statu)
+       JOIN stok_teslim t ON t.malzeme_id = y.malzeme AND t.kaynak_konum_id = y.konum AND t.statu_id IS NOT DISTINCT FROM y.statu
+      WHERE t.durum = 'yolda' AND t.parti_id IS NULL AND t.kalite_durumu = 'serbest' GROUP BY 1, 2, 3, 4`,
+    [yerler.map((y) => y.malzemeId), yerler.map((y) => y.konumId), yerler.map((y) => y.statuId)]);
 // 4975: verilen yerlerin lotsuz serbest dışındaki satırları, satırdaki emirlerin parçasıyla. Emrin kendi partisi bütünüyle onundur.
 export const yerlerinOtekiSatirlari = (
   db: Db, malzemeIdler: readonly number[], yerler: readonly { malzemeId: number; konumId: number; statuId: number | null }[],

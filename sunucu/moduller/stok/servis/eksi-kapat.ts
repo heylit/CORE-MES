@@ -95,7 +95,7 @@ export async function eksiKapanisiHazirla(
   return kapanis;
 }
 // 4940: öteki emrin parçası eksiyi tam örtünce lotsuz satır yoktur, bakiye kilidi kapanışları sıraya koymaz: yer başına ayrı kilit. Bakiyeden önce.
-async function eksiYerleriniKilitle(db: Db, malzemeId: number, yerler: readonly { konumId: number; statuId: number | null }[]): Promise<void> {
+export async function eksiYerleriniKilitle(db: Db, malzemeId: number, yerler: readonly { konumId: number; statuId: number | null }[]): Promise<void> {
   const sirali = [...yerler].sort((a, b) => a.konumId - b.konumId || (a.statuId ?? 0) - (b.statuId ?? 0));
   for (const ad of new Set(sirali.map((y) => `stok_eksi_kapanis:${String(y.konumId)}:${String(y.statuId ?? '')}`))) await islemKilidiAl(db, ad, malzemeId);
 }
