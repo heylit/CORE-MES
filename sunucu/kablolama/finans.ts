@@ -3,7 +3,7 @@ import type { MalzemeKarti } from '../moduller/finans/disari.ts';
 import * as ik from '../moduller/ik/disari.ts';
 import * as malzemeler from '../moduller/malzemeler/disari.ts';
 import { projedeSayilanBelgeler } from '../moduller/proje-maliyet/disari.ts';
-import { belgeGenelGiderOranlari } from '../moduller/satin-alma/disari.ts';
+import { belgeGenelGiderOranlari, malzemeBirimFiyatlari } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { siparisAyrintisi, siparisListesi } from '../moduller/siparisler/disari.ts';
 import * as rota from '../moduller/rota/disari.ts';
@@ -57,7 +57,7 @@ export function finansBaglari(): Bag[] {
         ? (db: Db, ay: string) => ik.dogrudanEmilmeyenToplamiYalnizHesapIcin(db, ay, uretimEmirleri.katilimSureleri) : undefined),
     // 4106 (a): Malzeme maliyetleri listesi Reçete ve Rota'nın malzeme sınırıyla (2000 aktif kart); rotalı kart listeden düşer.
     bag('malzeme kartları ve rotalı kartlar -> finans malzeme maliyetleri', malzemeKartlariCozucusu,
-      [malzemeler.aktifMalzemelerSinirli, malzemeler.malzemeOzetleri, rota.yururluktekiRevizyonIdleri].every((f) => typeof f === 'function')
+      [malzemeler.aktifMalzemelerSinirli, malzemeler.malzemeOzetleri, rota.yururluktekiRevizyonIdleri, malzemeBirimFiyatlari].every((f) => typeof f === 'function')
         ? async (db: Db, maliyetliIdler: readonly number[]) => {
           const kart = (k: { id: number; kod: string; ad: string | null; tur: string; birim: string | null; onayDurumu: string }): MalzemeKarti =>
             ({ anahtar: k.id, kod: k.kod, ad: k.ad, tur: k.tur, birim: k.birim, aktif: k.onayDurumu === 'aktif' });
@@ -65,7 +65,11 @@ export function finansBaglari(): Bag[] {
           const aktifIdler = new Set(kartlar.map((k) => k.id));
           const rotali = new Set((await rota.yururluktekiRevizyonIdleri(db, [...aktifIdler])).keys());
           const digerleri = await malzemeler.malzemeOzetleri(db, maliyetliIdler.filter((a) => !aktifIdler.has(a)));
-          return { aktifler: kartlar.map(kart), kesildi, rotali, digerleri: new Map([...digerleri].map(([id, k]) => [id, kart(k)])) };
+          const maliyetli = new Set(maliyetliIdler);
+          const birimFiyatlar = await malzemeBirimFiyatlari(db, [...aktifIdler].filter((a) => !rotali.has(a) && !maliyetli.has(a)));
+          const fiyatlar = new Map([...birimFiyatlar].flatMap(([id, f]) => (f.tryBirimFiyati === null || f.kaynak === null || f.kaynak === 'finans' ? []
+            : [[id, { birimFiyat: f.tryBirimFiyati, kaynak: f.kaynak, alisGunu: f.alisGunu ?? null }] as const])));
+          return { aktifler: kartlar.map(kart), kesildi, rotali, fiyatlar, digerleri: new Map([...digerleri].map(([id, k]) => [id, kart(k)])) };
         } : undefined),
   ];
 }
