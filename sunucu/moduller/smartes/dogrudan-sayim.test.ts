@@ -1050,6 +1050,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
         const okunan = (ek: Record<string, string>[] = []) => [satir(suren, 9801, 10, bas(b)), satir(once, 9803, 6, bitti(b, b + DK)), ...ek];
         await oku(okunan());
         assert.deepEqual(await liste(), { toplam: 0, satirlar: [] });
+        await elle(suren, 3);
         await ac();
         assert.deepEqual(await listede(9801), [false], 'açılıştan beri okunmamış satırın sürdüğü bilinmez');
         const a = simdi;
@@ -1058,6 +1059,8 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
         const s = (await bul(9801))!;
         const emirNo = (await vt().tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [suren.emirId]))!.no;
         assert.deepEqual([s.emirId, s.emirNo, s.opNo, s.isEmriNo, s.makineKodu, s.smartesSaglam, s.coredaGirilen, s.bitis], [suren.emirId, emirNo, 10, suren.no, suren.makineKodu, 10, null, null]);
+        await elle(suren, 4, 'karar_bekliyor');
+        assert.equal((await bul(9801))!.coredaGirilen, 4, 'sınırdan önce girilen katılmaz, kalite kararı bekleyen katılır');
         const bitis = simdi + DK;
         await oku([satir(suren, 9801, 12, bitti(b, bitis))]);
         assert.equal(new Date((await bul(9801))!.bitis!).getTime(), Math.floor(bitis / 1000) * 1000);
