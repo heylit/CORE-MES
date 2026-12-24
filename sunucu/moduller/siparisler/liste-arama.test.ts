@@ -136,6 +136,7 @@ describe('siparisler liste araması (gerçek PostgreSQL, gerçek giriş)', () =>
 
   test('T4 Türkçe harf, büyük-küçük ve boşluk farkı aramayı bozmaz; % ve _ düz karakterdir; boş arama süzmez', async () => {
     for (const ara of ['CELIK FLANS', 'ÇELİK   FLANŞ', '  isik ATOLYESI ']) assert.deepEqual(await siparisAra(ara), [a.id], ara);
+    for (const [ara, id] of [['OBUR TALEP', u.id], ['ÖN BRAKET', t.id]] as const) assert.deepEqual(await teklifAra(ara), [id], ara);
     assert.deepEqual(await siparisAra('%'), [a.id]);
     assert.deepEqual(await siparisAra('_'), [a.id]);
     assert.deepEqual(await teklifAra('%'), []);
