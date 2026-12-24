@@ -13,14 +13,16 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
+import { useAdetOnayi } from './AdetEtkisiPenceresi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, paraMetni, sayiGirdisi, sifirFiyat } from './gorunum.ts';
 import { KartArama } from './KartArama.tsx';
-import { TeslimTakvimi, takvimAnahtari, takvimdeErkenGun, takvimKalemTermini, type TakvimDegeri } from './TeslimTakvimi.tsx';
+import { TeslimTakvimi, ToplamRozeti, takvimAnahtari, takvimdeErkenGun, takvimKalemTermini, type TakvimDegeri } from './TeslimTakvimi.tsx';
 import { KART_ONAY_BEKLIYOR, KART_ONAY_IPUCU, secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { eksikListesi, kalemTutari, siparisOzeti } from './siparis-ozeti.ts';
+import { useSiparisAkisi } from './SiparisAkisi.tsx';
 import { SiparisFormuOzeti } from './SiparisFormuOzeti.tsx';
 import { formPdfIletisi, kayitKlasorunePdfYukle } from './form-pdf-kaydet.ts';
 import { siparisDosyaAdi, siparisPdf, siparisPdfIndir, type KagitVerisi } from './siparis-pdf.ts';
@@ -175,7 +177,7 @@ const dogrula = (yeniSurum: boolean, katsayi: (s: SatirDegeri) => number = () =>
     if (s.partiler.some((p) => p.adet.trim() === '')) hata[`satirlar.${i}.partiler`] = 'Parti adedini girin ya da partiyi silin.';
     else if (s.partiler.some((p) => belirsizSayi(p.adet))) hata[`satirlar.${i}.partiler`] = BELIRSIZ_SAYI;
     else if (s.partiler.length > 0 && s.miktar.trim() !== '' && !belirsizSayi(s.miktar) && Math.round(binde(s.miktar) * katsayi(s)) !== s.partiler.reduce((t, p) => t + binde(p.adet), 0)) {
-      hata[`satirlar.${i}.partiler`] = 'Miktar eski partilerle tutmuyor; "Partileri kaldır" ile kalemi tek seri emre çevirin.';
+      hata[`satirlar.${i}.partiler`] = yeniSurum ? 'Parti adetlerinin toplamı kalem miktarına eşit olmalı.' : 'Miktar eski partilerle tutmuyor; "Partileri kaldır" ile kalemi tek seri emre çevirin.';
     }
   });
   return hata;
@@ -196,6 +198,17 @@ const KARSILAMA_IPUCU: Record<KarsilamaYolu, string | null> = {
 
 // SIP-18 sunucuda da denetler; eski partili kalemde miktar değişince ekranda parti düzenleyicisi olmadığı için çıkış "Partileri kaldır"dır.
 const binde = (v: string): number => Math.round(Number(sayiGirdisi(v)) * 1000);
+
+// Tek partili ya da tek teslimli kalemde o satır kalemin bütünüdür: onaylı siparişte adet yazılınca birlikte değişir, ayrıca sorulmaz.
+function tekSatirlar(s: SatirDegeri, miktar: string, katsayi: number): Partial<SatirDegeri> {
+  if (miktar.trim() === '' || belirsizSayi(miktar)) return { miktar };
+  const adet = String(Math.round(binde(miktar) * katsayi) / 1000).replace('.', ',');
+  return {
+    miktar,
+    ...(s.partiler.length === 1 ? { partiler: s.partiler.map((p) => ({ ...p, adet })) } : {}),
+    ...(s.takvim.length === 1 ? { takvim: s.takvim.map((t) => ({ ...t, adet })) } : {}),
+  };
+}
 
 const alanEsle = (alan: string): string => (alan === 'firmaId' ? 'firma' : alan.replace(/^(satirlar\.\d+)\.malzemeNo$/, '$1.kart'));
 
@@ -218,10 +231,10 @@ function projeGovdesi(d: Degerler) {
 }
 const kalemProjesi = (s: SatirDegeri) => (s.proje === 'yeni' ? { ayriProje: true } : s.proje === '' ? {} : { projeId: Number(s.proje) });
 
-function govdeKur(d: Degerler, ticariSartGorur: boolean, l: OdemeListeleri, takvimGonder = true) {
+function govdeKur(d: Degerler, ticariSartGorur: boolean, l: OdemeListeleri, yeniSurum = false) {
   return {
     firmaId: d.firma?.id ?? 0,
-    ...(takvimGonder ? projeGovdesi(d) : {}),
+    ...(yeniSurum ? {} : projeGovdesi(d)),
     musteriSiparisNo: bosYap(d.musteriSiparisNo),
     siparisTarihi: d.siparisTarihi,
     termin: d.termin,
@@ -242,13 +255,13 @@ function govdeKur(d: Degerler, ticariSartGorur: boolean, l: OdemeListeleri, takv
       birimFiyat: s.birimFiyat.trim() === '' ? null : sayiGirdisi(s.birimFiyat),
       termin: s.takvim.length > 0 || s.termin === '' || s.termin === d.termin ? null : s.termin,
       aciklama: bosYap(s.aciklama),
-      // Onaylı siparişin yeni sürümünde takvim değişmez (önce onay geri alınır); gönderilmez.
-      ...(takvimGonder ? { teslimTakvimi: s.takvim.map((t) => ({ ...(t.id === null ? {} : { id: t.id }), adet: sayiGirdisi(t.adet), termin: t.termin })) } : {}),
+      // Onaylı siparişin yeni sürümünde yalnız teslim adetleri değişir; takvimi olmayan kaleme takvim eklenmez.
+      ...(!yeniSurum || s.takvim.length > 0 ? { teslimTakvimi: s.takvim.map((t) => ({ ...(t.id === null ? {} : { id: t.id }), adet: sayiGirdisi(t.adet), termin: t.termin })) } : {}),
       partiler: s.karsilama === 'uret' ? s.partiler.map((p) => ({ emirTuru: p.emirTuru, adet: sayiGirdisi(p.adet), rotaId: p.rotaId })) : [],
       karsilama: s.karsilama,
       ...(eskiRevizyonda(s.kart) ? { eskiRevizyonGerekcesi: bosYap(s.eskiRevizyonGerekcesi) } : {}),
       ...(s.siparisBirimiId === null ? {} : { siparisBirimiId: s.siparisBirimiId }),
-      ...(takvimGonder ? kalemProjesi(s) : {}),
+      ...(yeniSurum ? {} : kalemProjesi(s)),
     })),
   } satisfies SiparisEkleGovdesi;
 }
@@ -280,8 +293,8 @@ interface FormOzellikleri {
   kapat?: () => void;
 }
 
-// SIP-40 (3427-4 a): onaylı siparişte müşteri, sipariş tarihi, para birimi, kalem, malzeme, miktar ve partiler değişmez (emir ve plan
-// bunlarla açıldı); fiyat, termin, açıklama ve ticari şartlar değişir, kayıt gerekçeyle yeni sürüm olur.
+// SIP-40, SIP-79: onaylı siparişte müşteri, sipariş tarihi, para birimi, kalem, malzeme, parti türü ve teslim günleri değişmez; adet,
+// fiyat, termin, açıklama ve ticari şartlar değişir, kayıt gerekçeyle yeni sürüm olur. Adet değişince önce emirlere etkisi sorulur.
 function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellikleri) {
   const gezin = useNavigate();
   const istemci = useQueryClient();
@@ -300,7 +313,12 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
   const birimBul = (id: number | null): SiparisBirimi | undefined => (id === null ? undefined : birimler.find((b) => b.id === id));
   const katsayi = (s: SatirDegeri): number => Number(birimBul(s.siparisBirimiId)?.katsayi ?? 1);
 
-  const form = useForm<Degerler, SiparisAyrintisi>({
+  const { sor, pencere: adetPenceresi } = useAdetOnayi();
+  // Yalnız ipucu: alt sınırı sunucu denetler, okunamazsa form çalışmaya devam eder.
+  const akis = useSiparisAkisi({ id: siparis?.id ?? 0, durum: yeniSurum && siparis !== null ? siparis.durum : 'taslak' });
+  const sevkEdilen = new Map((akis.data?.kalemler ?? []).map((k) => [k.id, k.sevkEdilen]));
+
+  const form = useForm<Degerler, SiparisAyrintisi | null>({
     ilk: ilkDegerler(siparis, odemeListeleri),
     dogrula: (d) => {
       const hata = dogrula(yeniSurum, katsayi)(d);
@@ -310,17 +328,22 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
     alanEsle,
     hataIletisi: 'Sipariş kaydedilemedi.',
     kaydet: (d) => {
-      const govde = govdeKur(d, fiyatGorur, odemeListeleri, !yeniSurum);
+      const govde = govdeKur(d, fiyatGorur, odemeListeleri, yeniSurum);
       if (siparis === null || acilisSurumu === null) return ekle<SiparisAyrintisi>('/siparisler/ekle', firmaKodu === null ? govde : { ...govde, firmaKodu });
       if (yeniSurum) {
-        return api.post<SiparisAyrintisi>(`/siparisler/${siparis.id}/yeni-surum`, { ...govde, surum: acilisSurumu, gerekce: d.gerekce.trim() } satisfies SiparisRevizyonGovdesi);
+        return sor((adetOnayi) => api.post<SiparisAyrintisi>(`/siparisler/${siparis.id}/yeni-surum`, {
+          ...govde, surum: acilisSurumu, gerekce: d.gerekce.trim(), ...(adetOnayi === undefined ? {} : { adetOnayi }),
+        } satisfies SiparisRevizyonGovdesi));
       }
       return api.post<SiparisAyrintisi>(`/siparisler/${siparis.id}/guncelle`, { ...govde, surum: acilisSurumu } satisfies SiparisGuncelleGovdesi);
     },
     basarili: (cevap) => {
+      if (cevap === null) return;
       istemci.setQueryData(anahtarlar.siparis(cevap.id), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisListeleri });
-      if (yeniSurum) void istemci.invalidateQueries({ queryKey: anahtarlar.siparisSurumleri(cevap.id) });
+      if (yeniSurum) {
+        for (const queryKey of [anahtarlar.siparisSurumleri(cevap.id), anahtarlar.siparisAkisi(cevap.id), anahtarlar.siparisAcilisi(cevap.id)]) void istemci.invalidateQueries({ queryKey });
+      }
       bildir('tamam', siparis === null ? 'Sipariş taslağı açıldı.' : yeniSurum ? 'Yeni sürüm kaydedildi.' : 'Sipariş güncellendi.');
       void gezin(`/siparisler/${cevap.id}`);
       // 4026: kayıttan sonra formun PDF'i siparişin klasörüne eklenir; fiyatı görmeyenin fiyatsız PDF'i klasördeki sürümün üstüne yazılmaz.
@@ -339,6 +362,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
   useHataOdagi(form.hataNo, kok);
   const d = form.degerler;
   const [ilkDegerMetni] = useState(() => JSON.stringify(form.degerler));
+  const [ilkMiktarlar] = useState(() => new Map(form.degerler.satirlar.map((s) => [s.id, s.miktar])));
   const [kapatmaSoruyor, kapatmaSoruyorYaz] = useState(false);
   // Logo'ya gitmiş siparişte yeni sürüm Logo'ya gitmez; kaydetmeden önce söylenir (sürüm geçmişinde de işaretlenir).
   const logo = useLogoRozetleri('satis-siparisi', siparis === null ? [] : [siparis.id], yeniSurum);
@@ -366,6 +390,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
   };
   const tarihYaz = (termin: string) => form.degistir({ termin, terminGun: String(gunSayisi(d.siparisTarihi, termin) ?? '') });
   const siparisTarihiYaz = (siparisTarihi: string) => form.degistir({ siparisTarihi, terminGun: String(gunSayisi(siparisTarihi, d.termin) ?? '') });
+  const kayitliMiktar = (s: SatirDegeri): string | undefined => ilkMiktarlar.get(s.id);
   const ozet = siparisOzeti(d.satirlar, d.kdvOrani);
   const eksikler = eksikListesi(dogrula(yeniSurum, katsayi)(d), (alan) => ALAN_ADLARI[alan] ?? null);
   const pb = d.paraBirimi.trim().toUpperCase();
@@ -387,8 +412,8 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
 
   const baslik = siparis === null ? 'Yeni satış siparişi' : yeniSurum ? `Yeni sürüm: ${siparis.no}` : `Düzenle: ${siparis.no}`;
   const aciklama = siparis === null
-    ? 'Teklif süreci olmadan doğrudan sipariş taslağı açın; onay sonrası satırlar değişmez.'
-    : yeniSurum ? 'Fiyat, termin, açıklama ve ticari şartlar değişir; kayıt nedeniyle yeni sürüm olur, eski hâl sürüm geçmişinde kalır.' : 'Yalnız taslak sipariş düzenlenir.';
+    ? 'Teklif süreci olmadan doğrudan sipariş taslağı açın; onaydan sonra değişiklik yeni sürümle yapılır.'
+    : yeniSurum ? 'Adet, fiyat, termin, açıklama ve ticari şartlar değişir; adet değişirse kaydetmeden önce üretim emirlerine etkisi gösterilir. Eski hâl sürüm geçmişinde kalır.' : 'Yalnız taslak sipariş düzenlenir.';
   // Sayfa içi formda kapatma tek tıktır; yazılmış sipariş sorulmadan silinmesin.
   const degisti = JSON.stringify(form.degerler) !== ilkDegerMetni;
   useAyrilmaUyarisi(baslik, degisti);
@@ -458,10 +483,13 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
               s.partiler.length > 0 && 'partiler',
             ].filter(Boolean).join(', ') || null}
             ayrintiAcik={(s, i) => eskiRevizyonda(s.kart) || s.kart?.onayBekliyor === true || (s.eskiOneri !== null && !yeniSurum) || takvimdeErkenGun(d.siparisTarihi, s.takvim)
+              || (yeniSurum && (s.takvim.length > 1 || s.partiler.length > 1) && s.miktar !== kayitliMiktar(s))
+              || Object.keys(form.hatalar).some((a) => a.startsWith(`satirlar.${i}.teslimTakvimi.`))
               || ['teslimTakvimi', 'partiler', 'aciklama', 'eskiRevizyonGerekcesi'].some((a) => form.hata(`satirlar.${i}.${a}`) !== undefined)}
             hucre={(s, i, sutun) => {
               const sabit = yeniSurum || s.kilitli;
               const yalnizTermin = s.kilitli && !yeniSurum;
+              const cikan = s.id === null ? 0 : sevkEdilen.get(s.id) ?? 0;
               switch (sutun) {
                 case 'kart': return (
                   <>
@@ -497,8 +525,8 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
                   <div className="tc-spf-miktar">
                     <Girdi
                       etiket={`Kalem ${i + 1} miktar${birimBul(s.siparisBirimiId) === undefined ? '' : ` (${birimBul(s.siparisBirimiId)?.ad ?? ''})`}`}
-                      required inputMode="decimal" autoComplete="off" value={s.miktar} disabled={sabit}
-                      onChange={(o) => satirDegistir(i, { miktar: o.target.value })}
+                      required inputMode="decimal" autoComplete="off" value={s.miktar} disabled={yalnizTermin}
+                      onChange={(o) => satirDegistir(i, yeniSurum ? tekSatirlar(s, o.target.value, katsayi(s)) : { miktar: o.target.value })}
                       {...(form.hata(`satirlar.${i}.miktar`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.miktar`) })}
                     />
                     {kartBirimleri(birimler, s).length === 0 ? (
@@ -515,6 +543,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
                         />
                       </span>
                     )}
+                    {cikan > 0 && <span className="tc-spf-karsilik">{`Sevk edilen ${cikan.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${s.kart?.birim ?? 'adet'}`}</span>}
                     {(() => {
                       const b = birimBul(s.siparisBirimiId);
                       const temel = b === undefined ? null : temelKarsilik(s.miktar, b.katsayi);
@@ -558,6 +587,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
               const gerekceZorunlu = s.kart !== null && !d.satirlar.some((k) => k.kayitliKartNo === s.kart?.no);
               const yalnizTermin = s.kilitli && !yeniSurum;
               const ipucu = KARSILAMA_IPUCU[s.karsilama];
+              const hedef = s.miktar.trim() === '' || belirsizSayi(s.miktar) ? null : Math.round(binde(s.miktar) * katsayi(s)) / 1000;
               return (
                 <div className="tc-spf-ayrinti">
                   <FormIzgara>
@@ -590,14 +620,15 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
                   <TeslimTakvimi
                     kalem={i + 1}
                     takvim={s.takvim}
-                    hedef={s.miktar.trim() === '' || belirsizSayi(s.miktar) ? null : Math.round(binde(s.miktar) * katsayi(s)) / 1000}
+                    hedef={hedef}
                     birim={s.kart?.birim ?? null}
                     baslangicTermini={s.termin === '' ? d.termin : s.termin}
                     siparisTarihi={d.siparisTarihi}
                     kilitli={sabit}
-                    yalnizGoster={yeniSurum}
+                    yalnizAdet={yeniSurum}
                     uret={s.karsilama === 'uret'}
                     hata={form.hata(`satirlar.${i}.teslimTakvimi`)}
+                    satirHatasi={(j) => form.hata(`satirlar.${i}.teslimTakvimi.${j}.adet`)}
                     degistir={(takvim) => satirDegistir(i, { takvim })}
                   />
                   {s.karsilama === 'uret' && (
@@ -608,6 +639,17 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
                         ? <Rozet ton="bilgi" gorunum="cizgi">{`${s.miktar === '' ? '' : `${s.miktar} `}Seri`}</Rozet>
                         : s.partiler.map((p) => <Rozet key={p.anahtar} ton="bilgi" gorunum="cizgi">{`${p.adet} ${EMIR_TURU_ADLARI[p.emirTuru]}`}</Rozet>)}
                     </span>
+                    {yeniSurum && s.partiler.length > 1 && (
+                      <div className="tc-sp-parti-adetleri">
+                        {s.partiler.map((p) => (
+                          <Girdi
+                            key={p.anahtar} etiket={`Kalem ${i + 1} ${EMIR_TURU_ADLARI[p.emirTuru]} adedi`} inputMode="decimal" autoComplete="off" value={p.adet}
+                            onChange={(o) => satirDegistir(i, { partiler: s.partiler.map((x) => (x.anahtar === p.anahtar ? { ...x, adet: o.target.value } : x)) })}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {yeniSurum && s.partiler.length > 1 && hedef !== null && <span><ToplamRozeti toplam={s.partiler.reduce((t, p) => t + (binde(p.adet) || 0), 0) / 1000} hedef={hedef} /></span>}
                     {!sabit && !(s.takvim.length > 0 && s.partiler.length === 0) && (
                       <span className="tc-sp-parti-bos">
                         {s.partiler.length === 0 ? 'Onayda tek emir açılır; FAI, numune gibi partiler üretim emrinde bölünür.' : `Eski kayıt: partiler değişmeden kalır; yeni bölme üretim emrinde yapılır.${s.partiler.some((p) => p.rotaId !== null) ? ' Elle seçilmiş rota korunur.' : ''}`}
@@ -730,6 +772,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
     <section className="tc-sp tc-spf">
       <SayfaBasligi baslik={baslik} alt={aciklama} geriYol={geri} geriMetni={siparis === null ? 'Siparişlere dön' : 'Siparişe dön'} />
       {govde}
+      {adetPenceresi}
     </section>
   );
 }

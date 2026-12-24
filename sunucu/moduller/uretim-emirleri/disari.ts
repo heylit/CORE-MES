@@ -1278,6 +1278,9 @@ export {
 } from './siparis-acilisi.ts';
 export type { SiparisAcilisiCozuculeri, SiparisAcilisiRotasi } from './siparis-acilisi.ts';
 export type { RotaBekleyenEmir } from './sorgular.ts';
+// 4895: onaylı siparişin adedi değişince emirlerin hesabı ve yazımı; yetki sipariş onayınındır, yalnız kablolama çağırır.
+export { siparisAdediHesapla, siparisEmirleriniKilitle } from './siparis-adedi.ts';
+export type { SiparisAdediGirdisi, SiparisAdediHesabi } from './siparis-adedi.ts';
 
 // 3390-2: Ortak Dosyalar'ın fotoğraf grubu Adım Durumu ucuyla aynı işlem listesiyle süzülür (Test T3, Risk notu).
 export { ADIM_DURUMU_OKUMA_ISLEMLERI } from './kurallar.ts';

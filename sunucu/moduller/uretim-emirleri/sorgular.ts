@@ -88,7 +88,7 @@ export {
   type SonDurumSatiri, sonDurumlar, sonDurumGecmisi, sonDurumEkle, emirlerinSonHareketi,
 } from './sorgular/adim-durumu/sorgular.ts';
 export {
-  type SiparisEmriSatiri, hazirligiTamamlananEmirler, siparisEmirleri, siparisEmirleriKilitle, acilisKaynagiYaz, kalemdenCoz, kalemeBagla, type RotaBekleyenEmir, rotaBekleyenEmirler,
+  type SiparisEmriSatiri, besleyenAcikEmirler, kalemlerinEmirleriniKilitle, hazirligiTamamlananEmirler, siparisEmirleri, siparisEmirleriKilitle, acilisKaynagiYaz, kalemdenCoz, kalemeBagla, type RotaBekleyenEmir, rotaBekleyenEmirler,
 } from './sorgular/siparis-acilisi/sorgular.ts';
 export {
   type HazirlikMaddeSatiri, hazirlikMaddeSatirlari, hazirlikMaddesiYaz, hazirlikMaddesiEtkiYaz, ozelMaddeNo, ozelMaddeEkle,
