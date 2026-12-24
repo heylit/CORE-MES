@@ -408,6 +408,13 @@ export function bosOperasyonReddi(
   return null;
 }
 
+// Son yayının gerekçesi bugünkü rotaya operasyon kimliğiyle taşınır: OP numaraları yeniden dizilince gerekçe başka operasyona geçmez.
+export function oncekiGerekceler(
+  operasyonlar: readonly { opNo: number; operasyonId: number }[], sonYayin: readonly { operasyonId: number; gerekce: string }[],
+): { opNo: number; gerekce: string }[] {
+  return operasyonlar.flatMap((o) => sonYayin.filter((g) => g.operasyonId === o.operasyonId).map((g) => ({ opNo: o.opNo, gerekce: g.gerekce })));
+}
+
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
 // aksiyon: iptal olmayan aksiyon sayısı; acik: açık aksiyon sayısı; gerekce: aksiyonsuz bırakma gerekçesi yazılmış (3923-4).
