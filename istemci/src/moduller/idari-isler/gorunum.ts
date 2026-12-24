@@ -74,6 +74,8 @@ export const bugunTarihi = (): string => new Intl.DateTimeFormat('sv-SE', { time
 
 const TARIH = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 export const tarihMetni = (t: string): string => TARIH.format(new Date(`${t}T00:00:00Z`));
+// Dar tabloda yıl yazılmaz: 23.12.
+export const gunAyMetni = (t: string): string => `${t.slice(8, 10)}.${t.slice(5, 7)}`;
 
 export function kalanMetni(kalanGun: number): string {
   if (kalanGun < 0) return `${-kalanGun} gün geçti`;
