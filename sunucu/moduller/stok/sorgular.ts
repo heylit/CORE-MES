@@ -22,7 +22,7 @@ export {
 export {
   type MalzemeStokHam, type MalzemeSuzgeci, MALZEME_SIRALAMASI, malzemeSay, malzemeStoklari, kartStoklari, malzemeStoku, type AyarHam, malzemeAyari,
   malzemeAmbalajlari, type AyarAlanlari, ayarAc, ayarGuncelle, konumAktifMi, kartBilgisiSay, kartBilgileri, ayarVarMi, ambalajlariYaz, type BelgeTablosu,
-  belgeNoVarMi, type GirisKontroluHam, girisKontroluSatirlari, malKabulAc, malKabulBul, satirinMalKabulu, malKabulSatiriYaz, type MalKabulSatirHam, malKabulSatirlari, type LotHedefiHam, lotHedefleri, type SiparisBagiHam, kabulSiparisBaglari,
+  belgeNoVarMi, type GirisKontroluHam, girisKontroluSatirlari, malKabulAc, malKabulBul, satirinMalKabulu, malKabulSatiriYaz, type MalKabulSatirHam, malKabulSatirlari, type LotHedefiHam, enBuyukKabuller, lotHedefleri, type SiparisBagiHam, kabulSiparisBaglari,
   type MalKabulSuzgeci, MAL_KABUL_SIRALAMASI, malKabulSay, malKabuller, gozAdaylari, konumunRafOlcusu, stokluMalzemeToplamlari, degerGrubuMalzemeToplamlari,
   type AySonuToplami, aySonuMalzemeToplamlari, type DegerlemeAlisOlayiHam, degerlemeAlisOlaylari, panelSayilari, gunlukHareketler, kritikMalzemeler,
   malzemeKartiIzleri, kartStokHareketiSayisi, aylikTuketim, tuketimTarihleri, emirsizCikislar,
@@ -32,7 +32,7 @@ export {
   sevkCikislariniKilitle, sevkinIadeNolari,
 } from './sorgular/iade/sorgular.ts';
 export {
-  isKutusuSayilari, stokMiktarlari, malzemeToplamlari, serbestRevizyonBakiyeleri, dusukStokSayisi, emirlerinNetSarfi, emirlerinSarfCikislari, emirlerinZincirdekiMiktari, statuluStoklar, statuSonHareketleri, emrinStatuAkisi, emirlerinFisHareketleri, emrinPartileri, type AkisHareketi,
+  isKutusuSayilari, stokMiktarlari, stoguOlanMalzemeler, malzemeToplamlari, serbestRevizyonBakiyeleri, dusukStokSayisi, emirlerinNetSarfi, emirlerinSarfCikislari, emirlerinZincirdekiMiktari, statuluStoklar, statuSonHareketleri, emrinStatuAkisi, emirlerinFisHareketleri, emrinPartileri, type AkisHareketi,
   emrinAkisHareketleri, refakatCiktiPartiIdleri, type KartTeslimi, kartTeslimleri, type EmirTeslimSatiri, emirTeslimleri, type EmirIstekSatiri,
   emirIstekleri, emirlerinTeslimAlinani, emrinNetTeslimi, emirlerinSonRezerveFisi, partiGirisZamanlari, partiKimlikleri, sonPartiler, emirTamamlamaKilidi, emirUretimGirisi, emirlerinUretimGirisi, konumKodlari, bakiyeDefterFarki,
   type EmirHareketiHam, emrinHareketleri, type EmirRezerveKaydi, emrinRezerveKayitlari, emrinRezerveToplamlari, emrinRezerveSatirlari, emirRezerveIstegiSil,
@@ -92,7 +92,7 @@ export {
   konumunSayimEsigi, type SayimFarkiYeni, sayimFarkiEkle, type SayimFarkiHam, sayimFarklari, sayimFarkiBul, sayimFarkiVarMi, bekleyenSayimFarkiSayisi, kisininBekleyenSayimFarkiSayisi,
   sayimFarkiKarar, sayimEsikleri, sayimEsigiYaz, type PartiBakiyesi, malzemePartiBakiyeleri, sonDefterKarsilastirmasi, defterKarsilastirmaZamaniMi,
   defterKarsilastir, type DefterFarkiHam, defterFarklari, type SifirlamaBakiyesiHam, sifirlamaBakiyeleri, bekleyenFarkAnahtarlari, bekleyenFarklar, acikAyirmaIstekleri,
-  type SonDuzeltmeHam, sonDuzeltmeler,
+  type SonDuzeltmeHam, sonDuzeltmeler, type SayimListesiHam, sayimListesiBakiyeleri,
 } from './sorgular/sayim/sorgular.ts';
 export {
   type SeriListeHam, type SeriSatirHam, seriAcikListeler, seriListe, seriListeKilitle, seriListeAc, seriSatirlari, seriSatirEkle, seriAdetYaz, seriSatirSil,

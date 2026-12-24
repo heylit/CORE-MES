@@ -27,8 +27,8 @@ const ALANLAR: Record<StokTurListesi, readonly AlanSutunu[]> = {
 // Başlık sözleşmedeki STOK_TUR_LISTELERI ile aynıdır; istemci paylaşılanı yalnız tip olarak ithal eder.
 const BASLIK: Record<StokTurListesi, string> = { kimyasal: 'Kimyasallar', takim: 'Kesici takımlar', aparat: 'Aparatlar' };
 const KATEGORI_ADI: Record<StokTurListesi, string> = { kimyasal: 'Yağ ve kimyasal', takim: 'Kesici takım', aparat: 'Kalıp ve aparat' };
-// Yaklaşan SKT uyarısı (gün). VARSAYIM: 30 gün; ayar gelirse oradan okunur.
-const YAKLASAN_GUN = 30;
+// Son kullanma uyarısının basamakları (şirket prosedürü): iki ay kala sarı, bir ay kala kırmızı. Sınır günü basamağın içindedir.
+const SKT_BASAMAKLARI = [{ gun: 30, ton: 'hata' }, { gun: 60, ton: 'uyari' }] as const;
 
 function alanMetni(v: TurListesiSatiri['alanlar'][string] | undefined, birim?: string): string {
   if (v === undefined || v === '') return '—';
@@ -37,12 +37,14 @@ function alanMetni(v: TurListesiSatiri['alanlar'][string] | undefined, birim?: s
   return birim ? `${String(v)} ${birim}` : String(v);
 }
 const gunFarki = (a: string, b: string): number => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000);
-type SktDurumu = 'gecmis' | 'yaklasiyor' | 'gecerli' | 'yok';
+type SktDurumu = 'gecmis' | 'yok' | 'gecerli' | (typeof SKT_BASAMAKLARI)[number];
 function sktDurumu(m: TurListesiSatiri, bugun: string): SktDurumu {
   if (Number(m.sktGecmisMiktar) > 0) return 'gecmis';
   if (m.enYakinSkt === null) return 'yok';
-  return gunFarki(m.enYakinSkt, bugun) <= YAKLASAN_GUN ? 'yaklasiyor' : 'gecerli';
+  const kalan = gunFarki(m.enYakinSkt, bugun);
+  return SKT_BASAMAKLARI.find((b) => kalan <= b.gun) ?? 'gecerli';
 }
+const sktUyarisiVar = (m: TurListesiSatiri, bugun: string): boolean => { const d = sktDurumu(m, bugun); return d !== 'yok' && d !== 'gecerli'; };
 function SktHucresi({ m, bugun }: { m: TurListesiSatiri; bugun: string }) {
   const d = sktDurumu(m, bugun);
   if (d === 'yok') return <span className="tc-stok-ad"><span>{m.sktTakipli ? 'Tarihli lot yok' : 'Takip yok'}</span></span>;
@@ -51,7 +53,7 @@ function SktHucresi({ m, bugun }: { m: TurListesiSatiri; bugun: string }) {
       <strong className="tc-stok-mono">{m.enYakinSkt}</strong>
       <span>
         {d === 'gecmis' && <Rozet ton="hata">Geçmiş: {birimliMiktar(m.sktGecmisMiktar, m.birim)}</Rozet>}
-        {d === 'yaklasiyor' && <Rozet ton="uyari">{YAKLASAN_GUN} gün içinde</Rozet>}
+        {typeof d === 'object' && <Rozet ton={d.ton}>{d.gun} gün içinde</Rozet>}
       </span>
     </span>
   );
@@ -104,7 +106,7 @@ export function TurListesi({ liste }: { liste: StokTurListesi }) {
     const q = arama.trim().toLocaleLowerCase('tr-TR');
     return (l.data?.satirlar ?? []).filter((m) => {
       if (sekme === 'kritik' && m.durum !== 'kritik' && m.durum !== 'eksi') return false;
-      if (sekme === 'skt' && sktDurumu(m, bugun) !== 'gecmis' && sktDurumu(m, bugun) !== 'yaklasiyor') return false;
+      if (sekme === 'skt' && !sktUyarisiVar(m, bugun)) return false;
       if (q === '') return true;
       return [m.ad, m.stokKodu, ...Object.values(m.alanlar).flat().map(String)].some((x) => x?.toLocaleLowerCase('tr-TR').includes(q));
     });
@@ -114,7 +116,7 @@ export function TurListesi({ liste }: { liste: StokTurListesi }) {
   const suzgecler: { deger: Sekme; ad: string; sayi: number | null }[] = [
     { deger: '', ad: 'Tümü', sayi: sayi(() => true) },
     { deger: 'kritik', ad: 'Kritik', sayi: sayi((m) => m.durum === 'kritik' || m.durum === 'eksi') },
-    ...(liste === 'kimyasal' ? [{ deger: 'skt' as const, ad: 'SKT uyarısı', sayi: sayi((m) => ['gecmis', 'yaklasiyor'].includes(sktDurumu(m, bugun))) }] : []),
+    ...(liste === 'kimyasal' ? [{ deger: 'skt' as const, ad: 'SKT uyarısı', sayi: sayi((m) => sktUyarisiVar(m, bugun)) }] : []),
   ];
   return (
     <section className="tc-stok">

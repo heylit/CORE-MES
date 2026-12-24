@@ -2,14 +2,15 @@
 // değişir (eşik içindeki göz sayımı hariç); sıfırlama eşikten bağımsız her zaman onaya gider. Düzeltme yalnız sıfıradır; başka
 // miktara düzeltme kör sayımla yapılır.
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type {
-  KonumAyrintiCevabi, KonumlarCevabi, SayimCevabi, SayimGovdesi, SifirlamaAdaylariCevabi,
+  KonumAyrintiCevabi, KonumlarCevabi, SayimCevabi, SayimGovdesi, SayimListesiCevabi, SifirlamaAdaylariCevabi,
   SifirlamaCevabi, SifirlamaGovdesi, SifirlamaNedeni, SifirlamaSatiri, SonDuzeltmelerCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
+import { csvIndir, ondalik } from '../../ortak/veri/csv.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarGirdisi, miktarMetni, SAYIM_KAYNAGI, SIFIRLAMA_NEDENI, zamanMetni } from './gorunum.ts';
 import { MalzemeSecici, useMalzemeOzeti } from './MalzemeSecici.tsx';
@@ -207,6 +208,23 @@ export function KartiSifirla() {
 // ---- Son düzeltmeler: sayım fazlası ve eksiği hareketleri. ------------------------------------------------------------------------
 type DuzeltmeSatiri = SonDuzeltmelerCevabi['satirlar'][number];
 
+// 4927: şirketin ham malzeme sayım formunun sütun sırası; formda olmayan birim, lot ve stok kodu sondadır.
+function sayimListesiIndir(satirlar: SayimListesiCevabi['satirlar']) {
+  csvIndir('ham-malzeme-sayim-listesi',
+    ['Parça adı', 'Raf', 'Adet', 'Malzeme cinsi', 'Stok ölçüleri', 'İş emri no (malzemeye ayrılan)', 'GMR no', 'Proje', 'Müşteri', 'Birim', 'Lot', 'Stok kodu'],
+    satirlar.map((s) => [s.parcaAdi, s.raf, ondalik(s.miktar), s.malzemeCinsi, s.olcu, s.emirNo, s.malKabulNo, s.proje, s.musteri, s.birim, s.lotNo, s.stokKodu]));
+}
+
+function SayimListesiDugmesi() {
+  const { bildir } = useBildirim();
+  const indir = useMutation({
+    mutationFn: () => api.get<SayimListesiCevabi>('/stok/sayim-listesi'),
+    onSuccess: (c) => { if (c.satirlar.length === 0) bildir('bilgi', 'Depoda hammadde yok.'); else sayimListesiIndir(c.satirlar); },
+    onError: (h) => { bildir('hata', hataMetni(h)); },
+  });
+  return <Dugme simge="download" yukleniyor={indir.isPending} onClick={() => indir.mutate()}>Sayım listesi (form düzeni)</Dugme>;
+}
+
 function SonDuzeltmeler() {
   const [gun, setGun] = useState('30');
   const l = useQuery({ queryKey: anahtarlar.liste('sayim-duzeltmeleri', { gun }), queryFn: () => api.get<SonDuzeltmelerCevabi>(`/stok/sayim-duzeltmeleri?gun=${gun}`) });
@@ -229,6 +247,7 @@ function SonDuzeltmeler() {
     <Kart baslik="Son düzeltmeler" sag={
       <Secim etiket="Dönem" value={gun} onChange={(e) => setGun(e.target.value)} secenekler={SON_DUZELTME_GUNLERI.map((g) => ({ deger: String(g), baslik: `Son ${g} gün` }))} />
     }>
+      <div className="tc-stok-dugmeler"><SayimListesiDugmesi /></div>
       {l.isPending && <DurumKutusu durum="yukleniyor" />}
       {l.isError && <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />}
       {l.data && (
