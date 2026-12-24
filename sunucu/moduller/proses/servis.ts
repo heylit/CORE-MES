@@ -21,7 +21,7 @@ import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
   durumRevizyonlari, gecerliTalimatlarToplu, onRotadanTaslakAc, onRotadanTaslakOnizle, type OnRotaAktarimi, revizyonOperasyonKimlikleri, revizyonYururlukleri, sureler, yururluktekiRevizyon, yururluktekiRevizyonIdleri, yururlukteOperasyonlar,
 } from '../rota/disari.ts';
-import { pfmeaGoreviAc, pfmeaGoreviGuncelle, pfmeaGoreviKapat, pfmeaGorevleri } from '../projeler/disari.ts';
+import { pfmeaGoreviAc, pfmeaGoreviGuncelle, pfmeaGoreviKapat, pfmeaGorevleri, pfmeaGorevleriniKilitle } from '../projeler/disari.ts';
 import type { PfmeaGorevDurumu } from '../projeler/disari.ts';
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
@@ -418,7 +418,7 @@ async function aksiyonGorevleriniIsle(db: Db, kisiId: number, malzemeNo: number,
   const secilen = [...new Set(satirlar.flatMap((s) => s.aksiyonlar.flatMap((a) => (a.sorumluKisiId === null ? [] : [a.sorumluKisiId]))))];
   const adlar = await kisiAdlari(db, secilen);
   const etkin = new Set((secilen.length === 0 ? [] : await kisiSecenekleri(db)).map((k) => k.id));
-  const durumlar = await pfmeaGorevleri(db, [...eskiler.keys()]);
+  const durumlar = await pfmeaGorevleriniKilitle(db, [...eskiler.keys()]);
   const kart = (await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo);
   const bugun = tesisGunu(new Date());
   const sonuc: typeof satirlar = [];

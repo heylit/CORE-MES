@@ -36,6 +36,14 @@ export async function pfmeaGoreviKapat(db: Db, kisiId: number, id: number, sonuc
   await kademeBildirimleriniKapat(db, id);
 }
 
+const durumHaritasi = (gorevler: readonly { id: number; durum: string; sorumlu_kisi_id: number | null }[]): Map<number, PfmeaGorevDurumu> =>
+  new Map(gorevler.map((g) => [g.id, { durum: g.durum, sorumluKisiId: g.sorumlu_kisi_id }]));
+
 export async function pfmeaGorevleri(db: Db, idler: readonly number[]): Promise<Map<number, PfmeaGorevDurumu>> {
-  return new Map((await sorgular.gorevAtamalari(db, [...new Set(idler)])).map((g) => [g.id, { durum: g.durum, sorumluKisiId: g.sorumlu_kisi_id }]));
+  return durumHaritasi(await sorgular.gorevAtamalari(db, [...new Set(idler)]));
+}
+
+// Yazma bu durumla karar verir: sorumlu görevi o sırada bitiriyorsa bitmesi beklenir, bitmiş görev başkasının adına geçmez.
+export async function pfmeaGorevleriniKilitle(db: Db, idler: readonly number[]): Promise<Map<number, PfmeaGorevDurumu>> {
+  return durumHaritasi(await sorgular.gorevAtamalariKilitli(db, [...new Set(idler)]));
 }
