@@ -165,6 +165,23 @@ describe('Kalite Merkezi operasyon kimliği (gerçek PostgreSQL, gerçek rota)',
     assert.deepEqual([opA, opB].map((k) => [paket(k)?.tmi.operasyonId, paket(k)?.tmi.opNo, paket(k)?.rules?.q?.firstPiece]), [[opA, 10, true], [opB, 20, false]]);
   });
 
+  test('KM-OK6 ölçü beklentisi adımın operasyonuna atanmış balon grubundandır; kimliksiz adım numarasını bugün taşıyan operasyonun planını ve grubunu alır', async () => {
+    const { sahip } = o();
+    await sahip.sorgu("INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) VALUES ($1, 2, 'Ø20', '19.95', '20.05', $2)", [resimId, yonId]);
+    const grup = (await sahip.tek<{ id: number }>("INSERT INTO kalite_merkezi_balon_grubu (resim_id, ad, guncelleyen_id) VALUES ($1, 'ORN grup', $2) RETURNING id", [resimId, yonId]))!.id;
+    await sahip.sorgu('INSERT INTO kalite_merkezi_balon_grubu_uye (grup_id, balon_id) SELECT $1, id FROM kalite_merkezi_balon WHERE resim_id = $2 AND no = 1', [grup, resimId]);
+    await sahip.sorgu('INSERT INTO kalite_merkezi_balon_grubu_operasyon (grup_id, resim_id, operasyon_id) VALUES ($1, $2, $3)', [grup, resimId, opA]);
+    const adimlar = await sahip.sorgu<{ id: number; op: number }>('SELECT id, op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no IN (10, 20) ORDER BY op_no', [acikEmir]);
+    const olcu = async () => (await o().vt.tx((db) => ilkParcaOlculeri(db, adimlar.map((x) => ({ uretimEmriId: acikEmir, isEmriId: x.id, opNo: x.op, malzemeNo: flans }))))).map((x) => [x.durum, x.beklenen]);
+    assert.deepEqual(await olcu(), [['eksik', 1], ['plansiz', 0]]);
+    await sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_id = NULL WHERE uretim_emri_id = $1', [acikEmir]);
+    assert.deepEqual(await olcu(), [['plansiz', 0], ['eksik', 1]], 'kimliksiz: OP 20 bugün planın operasyonudur');
+    await sahip.sorgu('DELETE FROM kalite_merkezi_balon_grubu_operasyon WHERE grup_id = $1', [grup]);
+    await sahip.sorgu('DELETE FROM kalite_merkezi_balon_grubu_uye WHERE grup_id = $1', [grup]);
+    await sahip.sorgu('DELETE FROM kalite_merkezi_balon_grubu WHERE id = $1', [grup]);
+    await sahip.sorgu('DELETE FROM kalite_merkezi_balon WHERE resim_id = $1 AND no = 2', [resimId]);
+  });
+
   test('KM-OK4 operasyonu belirsiz eski satır görünür ve kaydedince korunur; yenisi yazılamaz; kişi operasyonu seçince bağlanır', async () => {
     await o().sahip.sorgu('UPDATE kalite_merkezi_proses_karakteristigi SET operasyon_id = NULL WHERE resim_id = $1', [resimId]);
     assert.deepEqual(await prosesOku(), [[null, 10, null]], 'OP 10 bugün var ama satır onun sayılmaz');
@@ -178,9 +195,25 @@ describe('Kalite Merkezi operasyon kimliği (gerçek PostgreSQL, gerçek rota)',
   });
 
   test('KM-OK5 ekran açıkken rota yeniden dizildiyse numune planı başka operasyona yazılmaz', async () => {
-    const r = await iste(`/kalite-merkezi/studyo/parcalar/${String(flans)}/numune-planlari/10`, { surum: null, operasyonId: opA, kurallar: [] });
+    const r = await iste(`/kalite-merkezi/studyo/parcalar/${String(flans)}/numune-planlari/10`, { surum: 1, operasyonId: opA, kurallar: [] });
     assert.equal(r.statusCode, 409, r.body);
     assert.deepEqual((await parca()).numunePlanlari.map((x) => [x.operasyonId, x.opNo, x.surum]), [[opA, 20, 1]]);
+  });
+
+  test('KM-OK7 operasyonu bilinmeyen eski plan, numarasını başkası taşımıyorsa numarasıyla durur; kişi o operasyona plan yazınca yerini alır', async () => {
+    const { sahip } = o();
+    await sahip.sorgu("INSERT INTO kalite_merkezi_numune_plani (malzeme_no, op_no, kurallar, guncelleyen_id) VALUES ($1, 990, '[]'::jsonb, $2)", [flans, yonId]);
+    assert.deepEqual((await parca()).numunePlanlari.map((x) => [x.operasyonId, x.opNo]), [[opA, 20], [null, 990]]);
+    await sahip.sorgu('DELETE FROM kalite_merkezi_numune_plani WHERE malzeme_no = $1 AND op_no = 990', [flans]);
+    await sahip.sorgu('UPDATE kalite_merkezi_numune_plani SET operasyon_id = NULL WHERE operasyon_id = $1', [opA]);
+    const p = await parca();
+    assert.deepEqual([p.numunePlanlari, p.bagsizNumunePlanlari?.map((x) => [x.operasyonId, x.opNo])], [[], [[null, 10]]], 'OP 10 bugün başka operasyondur');
+    const kurallar = [{ kimlik: 'a', ne: 'ilk', kim: ['kalite'], balonlar: 'hepsi', kapi: true }];
+    await yaz(`/kalite-merkezi/studyo/parcalar/${String(flans)}/numune-planlari/20`, { surum: null, operasyonId: opA, kurallar });
+    const y = await parca();
+    assert.deepEqual([y.numunePlanlari.map((x) => [x.operasyonId, x.opNo, x.surum, x.kurallar.length]), y.bagsizNumunePlanlari], [[[opA, 20, 2, 1]], []]);
+    const ezme = await iste(`/kalite-merkezi/studyo/parcalar/${String(flans)}/numune-planlari/20`, { surum: null, operasyonId: opA, kurallar: [] });
+    assert.equal(ezme.statusCode, 409, 'operasyonu belli plan sürümsüz yazımla ezilmez');
   });
 
   test('KM-OK2 operasyon rotadan çıkınca planı, onun numarasını alan operasyona geçmez', async () => {
