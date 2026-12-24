@@ -327,6 +327,16 @@ describe('4984: biten adımın maliyeti ve dış kontrolde geçen gün', () => {
     assert.ok(r['1.30']!.S < kokpit(DIS()).ops['1.30']!.S);
   });
 
+  test('K7: dış kontrolde geçen gün en erken bitiş hesabında da düşer; alt sınır planın bitişini aşmaz', () => {
+    for (const gecen of [1, 3, 4]) {
+      const g = planGirdisi({ calisma: calisma(), kayit: KAYIT, kaynak: kaynak(DIS(gecen)), bugun: '2026-10-19' });
+      assert.ok(g);
+      const m = motorYukle(), p = m.schedule(g.st, 'dagit', null), son = p.ops['1.30']!.C;
+      assert.equal(m.lowerBound(g.st).C['1'], son, String(gecen));
+      assert.equal(m.lbHeadsTails(g.st, m.compile(g.st)).fin['1.30'], son, String(gecen));
+    }
+  });
+
   test('K9: geçen gün değişince plan eskimez, siparişin farkına yazılmaz', () => {
     const bir = kokpit(DIS(1)), iki = kokpit(DIS(2), bir.S);
     assert.equal(iki.S.dataVer, bir.S.dataVer);
