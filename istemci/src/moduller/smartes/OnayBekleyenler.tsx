@@ -167,12 +167,12 @@ export function OnayBekleyenler() {
         <span className="tc-ob-ozet">
           <strong>{ozet(s)}</strong>
           <span className="tc-sm-not">{s.istasyonKodu ?? YOK} · {s.makineKodu ?? YOK}</span>
+          <span className="tc-sm-not">{`Geldi: ${zamanMetni(s.olusma)}`}</span>
         </span>
       ),
     },
     { anahtar: 'neden', baslik: 'Neden', hucre: (s) => yazilamamaNedeni(s), csv: (s) => yazilamamaNedeni(s) },
-    { anahtar: 'kullanici', baslik: 'SmartES kullanıcısı', hucre: (s) => s.smartesKullanici ?? YOK },
-    { anahtar: 'geldi', baslik: 'Geldi', hucre: (s) => zamanMetni(s.olusma), kirilmaz: true },
+    { anahtar: 'kullanici', baslik: 'Kullanıcı', hucre: (s) => s.smartesKullanici ?? YOK },
     ...(onaylayabilir ? [{
       anahtar: 'eylem', baslik: 'Karar', csv: false as const, sabit: 'sag' as const,
       hucre: (s: OnaySatiri) => <Dugme simge="x" aria-label={`${emirMetni(s)} ${ozet(s)} kaydını reddet`} onClick={() => { redYaz([s]); }} />,

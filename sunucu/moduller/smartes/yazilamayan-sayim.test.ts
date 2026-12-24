@@ -5,7 +5,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { smartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import type { AdetOnaylariCevabi } from '#paylasilan/sozlesme/smartes.ts';
+import type { AdetOnaylariCevabi, GecisCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { yazilamayanAdedi } from '#paylasilan/sozlesme/uretim-kaynagi-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -208,7 +208,15 @@ describe('4761 yazılamayan SmartES sayımı: görünürlük ve bildirim (gerçe
     const sirada = await takil(e.adimlar[0]!, { adet: 90 });
     await o().vt.sorgu("UPDATE smartes_adet_onayi SET durum = 'bekliyor', hata = NULL WHERE id = $1", [sirada]);
     assert.deepEqual([await menu('dogrudan'), await gecis()], [3, 3]);
+    // Makine satırındaki rozet de aynı koşulu okur: dört satır o makinede, sırasını bekleyen sayılmaz.
+    const makine = await o().sahip.tek<{ id: number; kod: string }>(
+      "INSERT INTO makine (kod, ad, istasyon_id) SELECT 'ORN-YS-MK', 'Örnek tezgah', istasyon_id FROM uretim_emirleri_is_emri WHERE id = $1 RETURNING id, kod", [e.adimlar[0]!]);
+    await o().sahip.sorgu("INSERT INTO smartes_esleme (tur, tmi_id, smartes_kod, guncelleyen_kisi_id) VALUES ('makine', $1, 'ORN-YS-CNC', $2)", [makine!.id, yoneticiId]);
+    await o().vt.sorgu("UPDATE smartes_is_emri_durumu SET makine_kodu = 'ORN-YS-CNC' WHERE smartes_id IN (SELECT smartes_id FROM smartes_adet_onayi)");
+    const rozet = async () => (await oku<GecisCevabi>('/smartes/gecis', izleyici.cerez)).json().satirlar.flatMap((s) => s.makineler).find((m) => m.id === makine!.id)?.bekleyenOnay;
+    assert.equal(await rozet(), await gecis());
     assert.deepEqual([await menu('onayla'), await gecis()], [4, 4]);
+    assert.equal(await rozet(), 4);
   });
 
   test('4969: iki liste sayımın nasıl yazıldığını bugünkü ayarla, aynı cümleyle söyler', async () => {

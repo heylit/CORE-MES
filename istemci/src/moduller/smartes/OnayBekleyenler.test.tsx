@@ -179,7 +179,7 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     const cakisan = { ...BOS, satirlar: [satir({ id: 21, adet: 10, dogrudan: true, durum: 'yazildi', kararZamani: AN, emirNo: 'ORN-UE-21', smartesKullanici: 'ORN Usta Geç' })], toplam: 1 } as AdetOnaylariCevabi;
     ac(ONAYCI, BEKLEYEN, yazilamayan, cakisan);
     const tablo = await screen.findByRole('table', { name: 'Yazılamayan SmartES sayımları' });
-    expect(within(tablo).getByRole('columnheader', { name: 'SmartES kullanıcısı' })).toBeTruthy();
+    expect(within(tablo).getByRole('columnheader', { name: 'Kullanıcı' })).toBeTruthy();
     expect(within(tablo).getByText('ORN Usta Yok')).toBeTruthy();
     const kart = await screen.findByRole('table', { name: 'Elle girişle çakışabilecek SmartES sayımları' });
     expect(within(kart).getByText('ORN-UE-21 · Op 20')).toBeTruthy();
