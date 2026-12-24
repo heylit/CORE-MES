@@ -47,6 +47,7 @@ import {
   adimEksigi, adimKalani, adimTuketimi, raftakiHatali, hedefiSifirlayanOp, GIREN_BILINMIYOR, girenAsimi, girenSiniri, reworkAdimiIhlali, reworkTermini, adimArdillari, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali, birlesmeKaymasi,
   SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
+import { stokZinciri } from './stok-zinciri-kurallar.ts';
 import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
@@ -2573,7 +2574,7 @@ export async function adimUretimBilgileri(db: Db, isEmriIdleri: readonly number[
   const hepsi = await s.isEmirleriGetir(db, emirIdleri);
   const girdiler = await s.adimGirdileriTopluGetir(db, satirlar.map((a) => a.girdiIsEmriId));
   const tasinanlar = new Map((await s.tasinanGirdileriGetir(db, emirIdleri)).map((t) => [t.uretimEmriId, { malzemeNo: t.malzemeNo, miktar: t.miktar }]));
-  const zincirler = await s.emirAdimZincirleriGetir(db, emirIdleri);
+  const zincirler = await s.zincirAdimlariGetir(db, emirIdleri);
   let gkkTipi: number | null | undefined;
   const sonuc = new Map<number, AdimUretimBilgisi>();
   for (const { isEmriId, girdiIsEmriId, ...a } of satirlar) {
@@ -2584,10 +2585,11 @@ export async function adimUretimBilgileri(db: Db, isEmriIdleri: readonly number[
       if (gkkTipi === undefined) gkkTipi = await gkkTipiId(db);
       fason = gkkFasonu(emrin, adim, gkkTipi);
     }
+    const emirAdimlari = stokZinciri(zincirler.filter((z) => z.kokEmirId === a.uretimEmriId), isEmriId);
     sonuc.set(isEmriId, {
-      ...a, girdiler: girdiler.filter((g) => g.isEmriId === girdiIsEmriId).map((g) => ({ malzemeNo: g.malzemeNo, miktar: g.miktar })),
+      ...a, onculOpNolari: emirAdimlari.find((x) => x.opNo === a.opNo)?.onculOpNolari ?? null, girdiler: girdiler.filter((g) => g.isEmriId === girdiIsEmriId).map((g) => ({ malzemeNo: g.malzemeNo, miktar: g.miktar })),
       tasinan: tasinanlar.get(a.uretimEmriId) ?? null, gkkFasonIsEmriId: fason?.id ?? null,
-      emirAdimlari: zincirler.filter((z) => z.uretimEmriId === a.uretimEmriId).map(({ uretimEmriId: _e, ...z }) => z),
+      emirAdimlari,
     });
   }
   return sonuc;

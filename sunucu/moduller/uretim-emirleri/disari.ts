@@ -6,6 +6,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { AsimlarCevabi, Emir, EmirDurumu, KaliteKarari, KartEmri, KatilimCevabi, RefakatKartiCevabi, SayimKaydi, SureOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ACIK_EMIR_DURUMLARI, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { adimlardanGorunum, hazirligiKapatanEmir, kontrolAdimiMi, SAYIM_DUZELTME_ISLEMI, ustKaydinOzeti } from './kurallar.ts';
+import { stokZinciri, type StokZinciriAdimi } from './stok-zinciri-kurallar.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { hataliKaydet } from './hatali-parca.ts';
 import type { HataliCevabi, HataliKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -21,7 +22,7 @@ import './is-olayi-bildirimi.ts';
 import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTakvimSatirlariOku, type CalisilanMakine, calisilanMakineleriGetir } from './sorgular.ts';
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
-  adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
+  adimGirdileriGetir, adimUretimSatiriGetir, zincirAdimlariGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
   tasinanGirdiGetir, birlesmisKollar, katildigiEmirler, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ihtiyaciBitenEmirleriGetir, yeniBitenEmirleriGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir, durusSureleriGetir, hurdaNedeniAdetleriGetir, istasyonlarinAcikIsleriGetir, type IstasyonAcikIsi,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, istasyonSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
@@ -1046,7 +1047,8 @@ export interface AdimUretimBilgisi {
   onculOpNolari: number[] | null;
   // Emrin bütün adımları sırayla; stok her dalın taşıdığı malzemeyi bundan çözer (dal: Reçete ve Rota statü kuralındaki dal geçişi).
   // adetCarpani: 1257 a dal çarpanı (boş: 1); birleştirmede gelen parça adedi adimAdetleri'ndeki oranla.
-  emirAdimlari: { opNo: number; dal: string | null; adetCarpani: number | null; onculOpNolari: number[] | null; girdiler: { malzemeNo: number; miktar: string }[] }[];
+  // Bölünmüş dallı işte zincir üst emirde yapılmış adımlarla başlar (miras; 5019).
+  emirAdimlari: StokZinciriAdimi[];
   sonAdim: boolean;
   // 4641 D3: hatalı parçanın kalite ya da rework adımı; sağlam sayımı stok yazmaz (parçanın hâli değişmez), hurdası yazar.
   zincirDisi: boolean;
@@ -1062,9 +1064,10 @@ export async function adimUretimBilgisi(db: Db, isEmriId: number): Promise<AdimU
   const adim = hepsi.find((i) => i.id === isEmriId);
   const fason = adim === undefined ? null : await isEmri.gkkFasonuBul(db, hepsi, adim);
   const { girdiIsEmriId, ...b } = a;
+  const emirAdimlari = stokZinciri(await zincirAdimlariGetir(db, [a.uretimEmriId]), isEmriId);
   return {
-    ...b, girdiler: await adimGirdileriGetir(db, girdiIsEmriId), tasinan: await tasinanGirdiGetir(db, a.uretimEmriId), gkkFasonIsEmriId: fason?.id ?? null,
-    emirAdimlari: await emirAdimZinciriGetir(db, a.uretimEmriId),
+    ...b, onculOpNolari: emirAdimlari.find((x) => x.opNo === a.opNo)?.onculOpNolari ?? null, girdiler: await adimGirdileriGetir(db, girdiIsEmriId), tasinan: await tasinanGirdiGetir(db, a.uretimEmriId), gkkFasonIsEmriId: fason?.id ?? null,
+    emirAdimlari,
   };
 }
 

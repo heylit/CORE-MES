@@ -16,7 +16,8 @@ import { fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kay
 import { FASON_DEGIL, KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, MUAYENE_BITMEDI, MUAYENE_SAGLAM_ASIMI, OTOMATIK_GKK, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU } from './kurallar.ts';
 import { emirBaslat, emirBitir } from './servis.ts';
 import { isEmirleriGetir } from './sorgular/is-emri/sorgular.ts';
-import { adimUretimSatiriGetir, adimUretimSatirlariGetir, emirAdimZinciriGetir, emirAdimZincirleriGetir } from './sorgular.ts';
+import { adimUretimBilgileri, adimUretimBilgisi } from './disari.ts';
+import { adimUretimSatiriGetir, adimUretimSatirlariGetir } from './sorgular.ts';
 import { testAcilisKontrolModeli } from './disari.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
@@ -316,13 +317,12 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
       { ...ic(40), onculler: [] }, { ...ic(50), onculler: [b(30), b(40)] },
     ]);
     const birlesme = d.adimlar[4]!;
-    assert.deepEqual([
-      (await tx((db) => adimUretimSatiriGetir(db, birlesme)))?.onculOpNolari,
-      (await tx((db) => adimUretimSatirlariGetir(db, [birlesme])))[0]?.onculOpNolari,
-      (await tx((db) => emirAdimZinciriGetir(db, d.id))).find((x) => x.opNo === 50)?.onculOpNolari,
-      (await tx((db) => emirAdimZincirleriGetir(db, [d.id]))).find((x) => x.opNo === 50)?.onculOpNolari,
-    ], [[20, 40], [20, 40], [20, 40], [20, 40]]);
-    assert.deepEqual((await tx((db) => emirAdimZinciriGetir(db, d.id))).find((x) => x.opNo === 30)?.onculOpNolari, [20], 'kontrolün kendi öncülü fason');
+    const okunan = [await tx((db) => adimUretimBilgisi(db, birlesme)), (await tx((db) => adimUretimBilgileri(db, [birlesme]))).get(birlesme)];
+    for (const x of okunan) {
+      const oncul = (op: number) => x?.emirAdimlari.find((a) => a.opNo === op)?.onculOpNolari;
+      assert.deepEqual([x?.onculOpNolari, oncul(50)], [[20, 40], [20, 40]]);
+      assert.deepEqual(oncul(30), [20], 'kontrolün kendi öncülü fason');
+    }
   });
 
   // Test notu (D1a): istasyonlu dış kontrol adımı emre girmez; doğrulama hatası uçta 400 olur.
