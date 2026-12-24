@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router-dom';
 import type { Ayar, AyarlarCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { AyrilmaKorumasi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
+import { KaydedilmemisKorumasi, useKaydedilmemis } from './kaydedilmemis.tsx';
 import { SistemAyarlari, sayiSiniri } from './SistemAyarlari.tsx';
 
 const ENLEM: Ayar = { anahtar: 'sevkiyat.fabrika-enlem', baslik: 'Fabrika enlemi', aciklama: 'A', tur: 'sayi', deger: 40, enAz: -90, enCok: 90, ondalik: 6 };
@@ -30,20 +32,24 @@ function ac(yazma?: (deger: unknown) => Response | Promise<Response>) {
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  window.history.pushState(null, '', '/baslangic');
   render(
     <QueryClientProvider client={istemci}>
       <BildirimSaglayici>
-        <MemoryRouter initialEntries={['/onceki', '/ayarlar']}>
+        <BrowserRouter>
+          <AyrilmaKorumasi />
+          <Link to="/ayarlar">Sistem Ayarları</Link>
           <Link to="/siparisler">Siparişler</Link>
           <GeriDugmesi />
           <Routes>
             <Route path="/ayarlar" element={<SistemAyarlari ekranlar={[]} />} />
             <Route path="*" element={<p>Başka sayfa</p>} />
           </Routes>
-        </MemoryRouter>
+        </BrowserRouter>
       </BildirimSaglayici>
     </QueryClientProvider>,
   );
+  fireEvent.click(screen.getByRole('link', { name: 'Sistem Ayarları' }));
   return yazilan;
 }
 
@@ -98,7 +104,7 @@ describe('Sistem Ayarları: kaydedilmemiş değer', () => {
     ac();
     await yazdir('41');
     fireEvent.click(screen.getByRole('button', { name: 'Geri' }));
-    expect(soru()).not.toBeNull();
+    await waitFor(() => { expect(soru()?.textContent).toContain('Kaydedilmedi: Fabrika enlemi.'); });
     fireEvent.click(screen.getByRole('button', { name: 'Burada kal' }));
     fireEvent.click(screen.getByRole('link', { name: 'Siparişler' }));
     expect(soru()).not.toBeNull();
@@ -107,7 +113,22 @@ describe('Sistem Ayarları: kaydedilmemiş değer', () => {
     await screen.findByText('Başka sayfa');
     // Sayfadan çıkınca koruma kalkar: sonraki gezinme sorulmaz.
     fireEvent.click(screen.getByRole('button', { name: 'Geri' }));
+    await kutu();
     expect(soru()).toBeNull();
+  });
+
+  // Sekmesi adresten okunan sayfada sorgu değişimi de kutuları kaldırır; ötekinde kutular yerinde kaldığından sorulmaz.
+  it.each([[true, true], [false, false]])('aynı sayfanın sorgusu değişirken: adrese bağlı %s ise sorar %s', (adreseBagli, sorar) => {
+    function Kutu() { useKaydedilmemis('Deneme kutusu', true); return null; }
+    window.history.pushState(null, '', '/bildirimler?sekme=a');
+    render(
+      <BrowserRouter>
+        <KaydedilmemisKorumasi adreseBagli={adreseBagli}><Kutu /><Link to="/bildirimler?sekme=b">Sekme B</Link></KaydedilmemisKorumasi>
+      </BrowserRouter>,
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'Sekme B' }));
+    expect(soru() !== null).toBe(sorar);
+    expect(window.location.search).toBe(sorar ? '?sekme=a' : '?sekme=b');
   });
 
   it('sayfa kapanırken ya da yenilenirken tarayıcı yalnız kaydedilmemiş değer varken sorar', async () => {

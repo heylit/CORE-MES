@@ -4,6 +4,7 @@ import type { Oge, OgeTuru, SablonBilgisi, SablonIcerigi, SablonOzeti, SablonTas
 import { ALAN_TIPLERI, BAGLI_KAYNAKLAR, GIZLILIK_DERECELERI, SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, Pencere, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { pdfDosyaAdi, pdfIndir } from '../../ortak/pdf/index.ts';
+import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
@@ -174,6 +175,7 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
   const cik = (hedef: () => void) => { if (degisti) cikisYaz(() => hedef); else hedef(); };
   const bolumler = useKategoriler();
   const degisti = JSON.stringify({ bilgi, icerik }) !== JSON.stringify({ bilgi: veri.bilgi, icerik: veri.icerik });
+  useAyrilmaUyarisi('Form şablonu taslağı', degisti);
   const sonuc = (c: SablonTasarimCevabi, ileti: string) => {
     istemci.setQueryData(anahtarlar.tasarim(c.id), c);
     void istemci.invalidateQueries({ queryKey: anahtarlar.tasarimListesi });

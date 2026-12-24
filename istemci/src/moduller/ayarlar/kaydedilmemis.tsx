@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { UNSAFE_NavigationContext, type To } from 'react-router-dom';
-import { OnayPenceresi } from '../../ortak/arayuz/index.ts';
+import { AyrilmaSorusu, useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 
 interface Koruma {
   yaz: (kimlik: string, ad: string | null) => void;
@@ -9,8 +9,9 @@ interface Koruma {
 
 const KorumaBaglami = createContext<Koruma | null>(null);
 
-// Kutu, yazılanı kaydedilene kadar burada adıyla duyurur; koruması olmayan yerde (tek başına çizilen kart) etkisizdir.
+// Kutu, yazılanı kaydedilene kadar burada adıyla duyurur.
 export function useKaydedilmemis(ad: string, kirli: boolean): void {
+  useAyrilmaUyarisi(ad, kirli);
   const kimlik = useId();
   const yaz = useContext(KorumaBaglami)?.yaz;
   useEffect(() => {
@@ -27,8 +28,8 @@ export function useAyrilma(): (git: () => void) => void {
 
 const hedefYolu = (hedef: To): string | undefined => (typeof hedef === 'string' ? hedef.split(/[?#]/)[0] : hedef.pathname);
 
-// Yazılıp kaydedilmeyen değer sessizce kaybolmaz: sekme, menü, bağlantı ve uygulamanın Geri düğmesi önce sorar, sayfanın yenilenmesi ve
-// kapanması tarayıcının kendi sorusuna düşer. BrowserRouter'da geçiş engeli (useBlocker) yoktur; gezgin sarmalanır.
+// Yazılıp kaydedilmeyen değer sessizce kaybolmaz: sekme, menü ve bağlantı burada sorulur, tarayıcının Geri düğmesi, sayfanın yenilenmesi ve
+// kapanması ortak korumanındır (ayrilma-uyarisi). BrowserRouter'da geçiş engeli (useBlocker) yoktur; gezgin sarmalanır.
 // `adreseBagli`: sayfanın sekmesi adresteki sorgudan okunuyorsa aynı sayfadaki adres değişimi de kutuları kaldırır, o da sorulur.
 export function KaydedilmemisKorumasi({ adreseBagli = false, children }: { adreseBagli?: boolean; children: ReactNode }) {
   const kirliler = useRef(new Map<string, string>());
@@ -45,7 +46,7 @@ export function KaydedilmemisKorumasi({ adreseBagli = false, children }: { adres
   }), [ayril]);
 
   useEffect(() => {
-    const { push, replace, go } = navigator;
+    const { push, replace } = navigator;
     const kalir = (hedef: To) => {
       const yol = hedefYolu(hedef);
       return !adreseBagli && (yol === undefined || yol === '' || yol === window.location.pathname);
@@ -53,27 +54,19 @@ export function KaydedilmemisKorumasi({ adreseBagli = false, children }: { adres
     const sarili = {
       push: (...a: Parameters<typeof push>) => { if (kalir(a[0])) push(...a); else ayril(() => { push(...a); }); },
       replace: (...a: Parameters<typeof replace>) => { if (kalir(a[0])) replace(...a); else ayril(() => { replace(...a); }); },
-      go: (adim: number) => { ayril(() => { go(adim); }); },
     };
     Object.assign(navigator, sarili);
-    const sor = (olay: BeforeUnloadEvent) => { if (kirliler.current.size > 0) olay.preventDefault(); };
-    window.addEventListener('beforeunload', sor);
-    return () => {
-      Object.assign(navigator, { push, replace, go });
-      window.removeEventListener('beforeunload', sor);
-    };
+    return () => { Object.assign(navigator, { push, replace }); };
   }, [navigator, ayril, adreseBagli]);
 
   return (
     <KorumaBaglami.Provider value={koruma}>
       {children}
-      <OnayPenceresi
-        acik={bekleyen !== null} baslik="Kaydedilmemiş değişiklik var" onayMetni="Kaydetmeden geç" vazgecMetni="Burada kal" tehlikeli
-        onayla={() => { bekleyen?.git(); bekleyenYaz(null); }}
-        vazgec={() => { bekleyenYaz(null); }}
-      >
-        <p>Kaydedilmedi: {bekleyen?.adlar.join(', ')}. Geçerseniz yazdığınız silinir, eski değer kalır.</p>
-      </OnayPenceresi>
+      <AyrilmaSorusu
+        adlar={bekleyen?.adlar ?? null}
+        gec={() => { bekleyen?.git(); bekleyenYaz(null); }}
+        kal={() => { bekleyenYaz(null); }}
+      />
     </KorumaBaglami.Provider>
   );
 }
