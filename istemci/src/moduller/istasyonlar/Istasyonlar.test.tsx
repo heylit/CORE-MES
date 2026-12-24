@@ -19,6 +19,11 @@ import { kodDizisi } from './tesis.ts';
 import { ESKI_SURUM_UYARISI } from './tesisVerisi.ts';
 import { rotalar } from './rotalar.tsx';
 
+// Excel dosyasını okuyan pencerenin kendi testi ortaktadır; burada yalnız bölümün yazma işlevi çağrılır.
+vi.mock('../../ortak/excel/ExcelPenceresi.tsx', () => ({
+  ExcelPenceresi: ({ yaz }: { yaz: (satirlar: [], kimlik: string) => Promise<unknown> }) => <button type="button" onClick={() => { void yaz([], 'k'); }}>Dosyayı yaz</button>,
+}));
+
 const YONETICI: Kullanici = { id: 1, ad: 'Deneme Yönetici', islemler: ['sayfa.istasyonlar', ...ISTASYON_YAZMA_ISLEMLERI] };
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.istasyonlar'] };
 
@@ -72,7 +77,7 @@ const MAKINE_DURUMLARI = {
 } satisfies MakineDurumlariCevabi;
 
 const YETKINLIKLER = {
-  yetkinlikler: [{ kisiId: 5, istasyonIdleri: [10], ayrintilar: [{ istasyonId: 10, verenKisiId: 1, verilme: '2026-10-01T07:30:00Z', gecerlilikBitis: null, dayanak: null, gecerli: true, surum: 1 }], makineIdleri: [], enCok: null, ayar: [] }],
+  yetkinlikler: [{ kisiId: 5, istasyonIdleri: [10], ayrintilar: [{ istasyonId: 10, verenKisiId: 1, verilme: '2026-10-01T07:30:00Z', gecerlilikBitis: null, dayanak: null, gecerli: true, duzey: null, gozetimle: false, surum: 1 }], makineIdleri: [], enCok: null, ayar: [] }],
 } satisfies YetkinliklerCevabi;
 
 const EKIPLER = {
@@ -1468,7 +1473,7 @@ describe('personel bölümü (#1109, IS25)', () => {
     goster(<Istasyonlar />, '/istasyonlar/personel');
     const usta = await kart('Deneme Usta');
     expect(await within(usta).findByText(/süresi doldu \(2020-01-31\)/)).toBeTruthy();
-    const duzenle = await within(usta).findByRole('button', { name: 'Deneme Usta: T-01 yetkinliğinin bitişi ve dayanağı' });
+    const duzenle = await within(usta).findByRole('button', { name: 'Deneme Usta: T-01 yetkinliğinin düzeyi, bitişi ve dayanağı' });
     await waitFor(() => { expect((duzenle as HTMLButtonElement).disabled).toBe(false); });
     fireEvent.click(duzenle);
     const ayrinti = within(usta).getByRole('group', { name: 'Deneme Usta yetkinlik ayrıntısı' });
@@ -1478,10 +1483,11 @@ describe('personel bölümü (#1109, IS25)', () => {
     fireEvent.change(within(ayrinti).getByLabelText('Geçerlilik bitişi'), { target: { value: '2027-12-31' } });
     expect(within(ayrinti).queryByText(/Tarih geçmişte/)).toBeNull();
     fireEvent.change(within(ayrinti).getByLabelText('Dayanak'), { target: { value: 'Torna eğitimi' } });
+    fireEvent.change(within(ayrinti).getByLabelText('Yetkinlik düzeyi'), { target: { value: '4' } });
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
     expect(POSTLAR(cagrilar)[0]).toEqual({
-      yontem: 'POST', yol: '/kisi-yetkinlikleri/5/istasyonlar/10/ayrinti', govde: { gecerlilikBitis: '2027-12-31', dayanak: 'Torna eğitimi', surum: 3 },
+      yontem: 'POST', yol: '/kisi-yetkinlikleri/5/istasyonlar/10/ayrinti', govde: { gecerlilikBitis: '2027-12-31', dayanak: 'Torna eğitimi', surum: 3, duzey: 4 },
     });
   });
 
@@ -1682,6 +1688,10 @@ describe('yetkinlik matrisi', () => {
     expect(sutun.getAttribute('title')).toBe('T-01 Torna Bir');
     expect(within(tablo).getByRole('columnheader', { name: /Torna Hattı/ }).getAttribute('title')).toBe('TORNA Torna Hattı');
     fireEvent.click(within(tablo).getByLabelText('T-01 sütununun hepsi'));
+    const soru = await screen.findByRole('dialog', { name: 'T-01 Torna Bir: 1 kişiye yetkinlik verilsin mi?' });
+    expect(within(soru).getByText('Deneme Yeni')).toBeTruthy();
+    expect(POSTLAR(cagrilar)).toHaveLength(0);
+    fireEvent.click(within(soru).getByRole('button', { name: 'Yetkinlik ver' }));
     await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
     expect(POSTLAR(cagrilar)[0]).toEqual({ yontem: 'POST', yol: '/kisi-yetkinlikleri/toplu', govde: { degisiklikler: [{ kisiId: 7, istasyonId: 10, yetkin: true }] } });
     await waitFor(() => { expect(screen.getByRole('table', { name: 'Yetkinlik matrisi' }).getAttribute('aria-busy')).toBe('false'); });
@@ -1690,11 +1700,94 @@ describe('yetkinlik matrisi', () => {
     expect(POSTLAR(cagrilar)[1]?.govde).toEqual({ degisiklikler: [{ kisiId: 5, istasyonId: 10, yetkin: false }] });
   });
 
+  it('4964: vazgeçilen toplu değişiklik yazılmaz; yapılan "Geri al" ile döner, arada hücre değişince geri alma kalkar', async () => {
+    const cagrilar = sunucuKur(YONETICI);
+    goster(<Istasyonlar />, '/istasyonlar/yetkinlik');
+    const tablo = await screen.findByRole('table', { name: 'Yetkinlik matrisi' });
+    const sutun = async (dugme: string) => {
+      fireEvent.click(within(tablo).getByLabelText('T-01 sütununun hepsi'));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: dugme }));
+    };
+    await sutun('Vazgeç');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(POSTLAR(cagrilar)).toHaveLength(0);
+    await sutun('Yetkinlik ver');
+    expect(await screen.findByText('T-01 Torna Bir: 1 kişiye yetkinlik verildi.')).toBeTruthy();
+    await waitFor(() => { expect(tablo.getAttribute('aria-busy')).toBe('false'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Geri al' }));
+    await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(2); });
+    expect(POSTLAR(cagrilar)[1]?.govde).toEqual({ degisiklikler: [{ kisiId: 7, istasyonId: 10, yetkin: false }], makineler: [] });
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull(); });
+    expect(await screen.findByText('Geri alındı.')).toBeTruthy();
+
+    await sutun('Yetkinlik ver');
+    expect(await screen.findByRole('button', { name: 'Geri al' })).toBeTruthy();
+    await waitFor(() => { expect(tablo.getAttribute('aria-busy')).toBe('false'); });
+    fireEvent.click(within(tablo).getByLabelText('Deneme Usta T-01 yetkinliği'));
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull(); });
+
+    await waitFor(() => { expect(tablo.getAttribute('aria-busy')).toBe('false'); });
+    await sutun('Yetkinlik ver');
+    expect(await screen.findByRole('button', { name: 'Geri al' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yetkinlik: diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Excel ile toplu giriş' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dosyayı yaz' }));
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull(); });
+  });
+
+  it('IS-5: düzey yalnız yetkin hücrede seçilir, okunan sürümle bitişi ve dayanağı koruyarak yazılır; 3 ve altı "gözetimle", girilmemiş düzey boş (4967)', async () => {
+    const [satir] = YETKINLIKLER.yetkinlikler;
+    const ayrinti = { ...satir!.ayrintilar[0]!, gecerlilikBitis: '2027-12-31', dayanak: 'ORN eğitim', surum: 6 };
+    const ile = (duzey: number | null, gozetimle: boolean) => ({ yetkinlikler: [{ ...satir!, ayrintilar: [{ ...ayrinti, duzey, gozetimle }] }] });
+    const cagrilar = sunucuKur(YONETICI, { '/kisi-yetkinlikleri': ile(null, false) });
+    goster(<Istasyonlar />, '/istasyonlar/yetkinlik');
+    const tablo = await screen.findByRole('table', { name: 'Yetkinlik matrisi' });
+    const secim = within(tablo).getByLabelText('Deneme Usta T-01 düzeyi') as HTMLSelectElement;
+    expect([secim.value, [...secim.options].map((x) => x.textContent)]).toEqual(['', ['–', '1', '2', '3', '4', '5']]);
+    expect(within(tablo).queryByLabelText('Deneme Yeni T-01 düzeyi')).toBeNull();
+    expect(within(tablo).queryByText('gözetimle')).toBeNull();
+    fireEvent.change(secim, { target: { value: '3' } });
+    await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
+    expect(POSTLAR(cagrilar)[0]).toEqual({ yontem: 'POST', yol: '/kisi-yetkinlikleri/5/istasyonlar/10/ayrinti', govde: { gecerlilikBitis: '2027-12-31', dayanak: 'ORN eğitim', duzey: 3, surum: 6 } });
+    cleanup();
+
+    sunucuKur(OKUYUCU, { '/kisi-yetkinlikleri': ile(3, true) });
+    goster(<Istasyonlar />, '/istasyonlar/yetkinlik');
+    const okunan = await screen.findByRole('table', { name: 'Yetkinlik matrisi' });
+    expect(within(okunan).queryByLabelText('Deneme Usta T-01 düzeyi')).toBeNull();
+    expect(within(okunan).getByTitle('Düzey 3, gözetimle çalışır').textContent).toBe('3');
+    expect(within(okunan).getByText('gözetimle')).toBeTruthy();
+  });
+
+  it('IS-5: hücreden düzey yazılınca toplu değişikliğin "Geri al"ı kalkar; yoksa sonradan girilen düzeyi silerdi (4967)', async () => {
+    const cagrilar = sunucuKur(YONETICI);
+    goster(<Istasyonlar />, '/istasyonlar/yetkinlik');
+    const tablo = await screen.findByRole('table', { name: 'Yetkinlik matrisi' });
+    fireEvent.click(within(tablo).getByLabelText('T-01 sütununun hepsi'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Yetkinlik ver' }));
+    expect(await screen.findByRole('button', { name: 'Geri al' })).toBeTruthy();
+    await waitFor(() => { expect(tablo.getAttribute('aria-busy')).toBe('false'); });
+    const once = POSTLAR(cagrilar).length;
+    fireEvent.change(within(screen.getByRole('table', { name: 'Yetkinlik matrisi' })).getByLabelText('Deneme Usta T-01 düzeyi'), { target: { value: '4' } });
+    await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(once + 1); });
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull(); });
+  });
+
+  it('IS-5: kişi kartında yetkinlik çipi düzeyi yazar; girilmemişse "Düzey girilmemiş" (4967)', async () => {
+    const [satir] = YETKINLIKLER.yetkinlikler;
+    for (const [duzey, gozetimle, metin] of [[3, true, /Düzey 3, gözetimle çalışır/], [5, false, /Düzey 5$/], [null, false, /Düzey girilmemiş/]] as const) {
+      sunucuKur(OKUYUCU, { '/kisi-yetkinlikleri': { yetkinlikler: [{ ...satir!, ayrintilar: [{ ...satir!.ayrintilar[0]!, duzey, gozetimle }] }] } });
+      goster(<Istasyonlar />, '/istasyonlar/personel');
+      expect(within(await screen.findByRole('group', { name: 'Deneme Usta yetkinliği' })).getByText(metin)).toBeTruthy();
+      cleanup();
+    }
+  });
+
   it('563 c: makine düzeyinde yalnız istasyonda yetkin kişinin makine hücresi açılır; değişiklik toplu uca makine olarak gider', async () => {
     const cagrilar = sunucuKur(YONETICI);
     goster(<Istasyonlar />, '/istasyonlar/yetkinlik');
     await screen.findByRole('table', { name: 'Yetkinlik matrisi' });
-    fireEvent.change(screen.getByLabelText('Yetkinlik düzeyi'), { target: { value: 'makine' } });
+    fireEvent.change(screen.getByLabelText('Yetkinlik sütunları'), { target: { value: 'makine' } });
     const tablo = await screen.findByRole('table', { name: 'Makine yetkinliği matrisi' });
     expect(within(tablo).queryByText('M-01')).toBeNull();
     expect(within(tablo).queryByLabelText('Deneme Yeni M-02 makine yetkinliği')).toBeNull();

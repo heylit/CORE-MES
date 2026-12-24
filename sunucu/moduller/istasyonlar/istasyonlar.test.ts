@@ -16,7 +16,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
   aktifIstasyonlar, aktifMakineler, isMerkezleri, istasyonGetir, istasyondakiMakineler, istasyonlar, kisininIzinliIsMerkezleri,
-  aktifUretimAlaniMi, ayarYetkinlikleri, kisiTezgahSinirlari, makineGetir, makineYetkinlikleri, operasyonTipleri, smartesSayimIstasyonlari, uretimAlanlari,
+  aktifUretimAlaniMi, ayarYetkinlikleri, kisiTezgahSinirlari, makineGetir, makineYetkinlikleri, operasyonTipleri, smartesSayimIstasyonlari, uretimAlanlari, yetkinMi,
 } from './disari.ts';
 import { uclar } from './uclar.ts';
 
@@ -804,6 +804,70 @@ describe('istasyonlar (gerçek PostgreSQL)', () => {
       { kisiId: operatorId, istasyonId: a.id, yetkin: false }, { kisiId: operatorId, istasyonId: b.id, yetkin: false }, { kisiId: tesisciId, istasyonId: a.id, yetkin: false },
     ] })).durum, 200);
     assert.deepEqual([await kisinin(operatorId), await kisinin(tesisciId)], [[], []]);
+  });
+
+  test('4964: toplu kaldırma, bitişi, dayanağı ve makineleriyle tek istekte geri verilir; var olan yetkinliğin ayrıntısı toplu istekle değişmez', async () => {
+    const im = await isMerkeziKur();
+    const a = await istasyonKur(im.id);
+    const m = await makineKur({ istasyonId: a.id });
+    const okunan = async (kisiId = operatorId) => {
+      const y = (await oku<{ yetkinlikler: { kisiId: number; makineIdleri: number[]; ayrintilar: { istasyonId: number; gecerlilikBitis: string | null; dayanak: string | null }[] }[] }>('/kisi-yetkinlikleri'))
+        .govde.yetkinlikler.find((x) => x.kisiId === kisiId);
+      const s = y?.ayrintilar.find((x) => x.istasyonId === a.id);
+      return s === undefined ? null : [s.gecerlilikBitis, s.dayanak, y?.makineIdleri.includes(m.id)];
+    };
+    const geri = {
+      degisiklikler: [
+        { kisiId: operatorId, istasyonId: a.id, yetkin: true, gecerlilikBitis: '2099-01-31', dayanak: 'Eğitim 12' },
+        { kisiId: tesisciId, istasyonId: a.id, yetkin: true, gecerlilikBitis: '2098-06-30', dayanak: null },
+      ],
+      makineler: [{ kisiId: operatorId, makineId: m.id, yetkin: true }],
+    };
+    const ver = await yaz('/kisi-yetkinlikleri/toplu', geri);
+    assert.equal(ver.durum, 200, JSON.stringify(ver.govde));
+    assert.deepEqual(await okunan(), ['2099-01-31', 'Eğitim 12', true]);
+    assert.deepEqual(await okunan(tesisciId), ['2098-06-30', null, false], 'her kişi kendi bitişini ve dayanağını alır');
+    const defter = await vt().sorgu<{ islem: string; bitis: string | null; dayanak: string | null }>(
+      'SELECT islem, gecerlilik_bitis::text AS bitis, dayanak FROM istasyonlar_yetkinlik_gecmisi WHERE kisi_id = $1 AND istasyon_id = $2 ORDER BY id', [operatorId, a.id]);
+    assert.deepEqual(defter, [{ islem: 'ver', bitis: '2099-01-31', dayanak: 'Eğitim 12' }]);
+    assert.equal((await yaz('/kisi-yetkinlikleri/toplu', { degisiklikler: [{ kisiId: operatorId, istasyonId: a.id, yetkin: true, gecerlilikBitis: null, dayanak: null }] })).durum, 200);
+    assert.deepEqual(await okunan(), ['2099-01-31', 'Eğitim 12', true]);
+    assert.equal((await yaz('/kisi-yetkinlikleri/toplu', { degisiklikler: [{ kisiId: operatorId, istasyonId: a.id, yetkin: false }] })).durum, 200);
+    assert.equal(await okunan(), null);
+  });
+
+  test('IS-5: düzey 1-5 yazılır, silinir, gönderilmezse kalır; 3 ve altı gözetimle; aralık dışı 400, eski sürüm 409; defter ve toplu geri alma düzeyi taşır (4967)', async () => {
+    const a = await istasyonKur((await isMerkeziKur()).id);
+    const yol = `/kisi-yetkinlikleri/${operatorId}/istasyonlar/${a.id}/ayrinti`;
+    const okunan = async () => (await oku<{ yetkinlikler: { kisiId: number; ayrintilar: { istasyonId: number; duzey: number | null; gozetimle: boolean; gecerli: boolean; surum: number }[] }[] }>('/kisi-yetkinlikleri'))
+      .govde.yetkinlikler.find((x) => x.kisiId === operatorId)?.ayrintilar.find((x) => x.istasyonId === a.id);
+    const duzey = async () => { const y = await okunan(); return y && [y.duzey, y.gozetimle]; };
+    assert.equal((await yaz('/kisi-yetkinlikleri/toplu', { degisiklikler: [{ kisiId: operatorId, istasyonId: a.id, yetkin: true }] })).durum, 200);
+    assert.deepEqual(await duzey(), [null, false], 'yeni yetkinlikte düzey girilmemiştir, sayı uydurulmaz');
+    const ayrinti = async (ek: object) => yaz(yol, { gecerlilikBitis: null, dayanak: null, surum: (await okunan())!.surum, ...ek });
+    for (const [d, gozetimle] of [[1, true], [3, true], [4, false], [5, false]] as const) {
+      const c = await ayrinti({ duzey: d });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual(await duzey(), [d, gozetimle]);
+    }
+    for (const d of [0, 6, 2.5, '3']) assert.equal((await ayrinti({ duzey: d })).durum, 400, String(d));
+    assert.equal((await yaz(yol, { gecerlilikBitis: null, dayanak: null, surum: 1, duzey: 2 })).durum, 409);
+    assert.equal((await ayrinti({ dayanak: 'ORN eğitim' })).durum, 200);
+    assert.deepEqual(await duzey(), [5, false], 'düzey göndermeyen eski sayfa düzeyi silmez');
+    // Toplu istek var olanın düzeyini değiştirmez; kaldırıp geri verince düzey geri gelir.
+    const toplu = (ek: object) => yaz('/kisi-yetkinlikleri/toplu', { degisiklikler: [{ kisiId: operatorId, istasyonId: a.id, ...ek }] });
+    assert.equal((await toplu({ yetkin: true, duzey: 1 })).durum, 200);
+    assert.deepEqual(await duzey(), [5, false]);
+    assert.equal((await toplu({ yetkin: false })).durum, 200);
+    assert.equal((await toplu({ yetkin: true, duzey: 2 })).durum, 200);
+    assert.deepEqual([await duzey(), (await okunan())?.gecerli], [[2, true], true], 'gözetimle çalışan kişinin yetkinliği geçerlidir');
+    assert.equal((await ayrinti({ duzey: null })).durum, 200);
+    assert.deepEqual(await duzey(), [null, false]);
+    const gecmis = (await oku<{ gecmis: { istasyonId: number; islem: string; duzey: number | null }[] }>(`/kisi-yetkinlikleri/${operatorId}/gecmis`)).govde.gecmis.filter((g) => g.istasyonId === a.id);
+    assert.deepEqual(gecmis.map((g) => `${g.islem} ${String(g.duzey)}`).sort(), ['degistir 1', 'degistir 3', 'degistir 4', 'degistir 5', 'degistir 5', 'degistir null', 'kaldir 5', 'ver 2', 'ver null']);
+    // İş başlatma kapısı düzeye bakmaz: düzey 1 kişi plana ve terminale yetkin gider.
+    assert.equal((await ayrinti({ duzey: 1 })).durum, 200);
+    assert.equal(await yetkinMi(vt(), operatorId, a.id), true);
   });
 
   test('563 c: makine yetkinliği yalnız yetkin olunan istasyonun aktif makinesine verilir; istasyon yetkinliği kalkınca makine kaydı da kalkar ve deftere düşer', async () => {
