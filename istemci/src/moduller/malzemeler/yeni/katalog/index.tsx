@@ -446,6 +446,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   return (
     <Kart>
     <div className="tc-mk">
+      {adres.has('no') && <p className="tc-mk-uyari" data-ton="hata" role="status">Bu bağlantının malzeme kartı bulunamadı; kart silinmiş olabilir. Listeden arayın.</p>}
       <div className="tc-mk-ust">
         <div className="tc-mk-arama">
           <Simge ad="search" />
