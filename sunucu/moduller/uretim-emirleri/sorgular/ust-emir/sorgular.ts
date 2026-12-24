@@ -433,6 +433,22 @@ export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<
   );
 }
 
+// Malzeme izi: düşüm yazıldığı emirde kalır, parça bölünme ve birleşmeyle başka emirde sürebilir. geri: verilen emirlerdeki parçanın geçmiş
+// olabileceği emirler (katılan kollar, bölünmeden önceki üst emir), ileri: bu emirlerden geçen parçanın sürebileceği emirler; ikisi birbirinin
+// tersidir. Verilenler dahildir. ust: emre yalnız üst emir üzerinden varılıyorsa true. Başka ürünü üreten üst emir izlenmez.
+export function parcaninEmirleri(db: Db, emirIdleri: readonly number[], yon: 'geri' | 'ileri'): Promise<{ id: number; ust: boolean }[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  const [bilinen, aranan] = yon === 'geri' ? ['h', 'k'] : ['k', 'h'];
+  return db.sorgu(
+    `WITH RECURSIVE z(id, ust) AS (
+       SELECT unnest($1::int[]), false
+       UNION SELECT x.id, z.ust OR x.ust FROM z CROSS JOIN LATERAL (
+         SELECT ${aranan}.id, false AS ust FROM uretim_emri k JOIN uretim_emri h ON h.id = k.birlestigi_emir_id WHERE ${bilinen}.id = z.id
+         UNION ALL
+         SELECT ${aranan}.id, true FROM uretim_emri h JOIN uretim_emri k ON k.id = h.ust_emir_id AND k.malzeme_no IS NOT DISTINCT FROM h.malzeme_no WHERE ${bilinen}.id = z.id) x)
+     SELECT id, bool_and(ust) AS ust FROM z GROUP BY id ORDER BY id`, [[...new Set(emirIdleri)]]);
+}
+
 // Emre birleşmiş kolun bugün sürdüğü emir (iç içe birleşmede sonuncusu) ve ona katıldığı adım; birleşmemiş emir listede yoktur.
 export function katildigiEmirler(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; emirId: number; opNo: number | null }[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
