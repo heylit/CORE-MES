@@ -7,7 +7,7 @@ export const TAKIM_SINIFLARI = ['kesici-uc', 'freze', 'matkap', 'rayba', 'tutucu
 export const MALZEME_GRUPLARI = ['P', 'M', 'K', 'N', 'S', 'H'] as const;
 export const TAKIM_KONUMLARI = ['raf', 'tezgah', 'kisi', 'bileme', 'ara', 'hurda'] as const;
 export const IADE_DURUMLARI = ['saglam', 'asinmis', 'kirik'] as const;
-export const LISTE_DURUMLARI = ['rafta', 'ayrildi', 'tezgahta', 'eksik'] as const;
+export const LISTE_DURUMLARI = ['rafta', 'ayrildi', 'yolda', 'tezgahta', 'eksik'] as const;
 export const IZLEME_TURLERI = ['adet', 'tekil'] as const;
 
 // Konuma göre adet. Veri yoksa null: sıfır uydurulmaz.
@@ -151,8 +151,10 @@ export const emirTakimSatiriSemasi = z.object({
   adet: z.number().int(),
   durum: z.enum(LISTE_DURUMLARI),
   eksik: z.number().int(),
-  // 4090-5 Hazırla: raftan toplanacak göz ve adet (en dolu gözden); tezgâhta duran satırda boş.
+  // 4090-5 Hazırla: raftan toplanacak göz ve adet (en dolu gözden); tezgâhta duran ve yoldaki adet toplanmaz.
   gozler: z.array(z.object({ kod: z.string(), adet: z.number().int() })),
+  // Eksik satırda: başka istasyonda ya da kişide duran adet ve yeri (emre sayılmaz, nereden isteneceğini söyler).
+  baskaYerde: z.array(z.object({ yer: z.string(), adet: z.number().int() })),
 });
 export type EmirTakimSatiri = z.infer<typeof emirTakimSatiriSemasi>;
 // Hazırlık: kim, ne zaman hazırladı ve tezgâha gönderdi. Hazırlanmamış emirde null.

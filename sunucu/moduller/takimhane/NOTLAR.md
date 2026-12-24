@@ -8,7 +8,7 @@ Koddan okunamayanlar: neden, vazgeçilen yol, tuzak. En çok 30 satır; eskiyen 
 - Konum grupları: raf = raf gözü, tezgâh = istasyon, kişi = kişi konumu (zimmet), bileme = fason, ara = ara alan. Hurda toplama girmez.
 - Konum toplamı null: o grupta hiç bakiye satırı yok (sıfır uydurulmaz). Sipariş noktası null kalem kritik sayılmaz, "tanımsız" ayrı sayılır.
 - Bekleyen iade = kişilerin elindeki takım adedi (VARSAYIM).
-- Emir takım listesi bu modülde tutulur (KURGU CNC kurulumda demişti; kurulum jsonb'una dokunulmadı). Durum: raf+tezgâh yeterliyse
-  rafta/tezgahta, yetmezse eksik. "ayrıldı" (rezerve) henüz üretilmez.
+- Emir takım listesi bu modülde tutulur (KURGU CNC kurulumda demişti; kurulum jsonb'una dokunulmadı). "ayrıldı" (rezerve) henüz
+  üretilmez. Tezgâhtaki takım o istasyonun açık emirlerinde paylaşılır (VARSAYIM: takım makinede kalır); yoldaki yalnız kendi emrinindir.
 - Başlangıç stoğu: yalnız ön izleme (saf kural); yazım ve katalog kartı açma sonraki iş. Aynı kod iki satırsa toplanmaz.
 - "malzeme-cinsi-birlesti" bulgusu sözleşmede var, kural yok (BİLMİYORUM: örüntü verilmedi).

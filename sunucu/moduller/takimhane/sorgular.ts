@@ -45,9 +45,12 @@ export const hazirlik = (db: Db, emirId: number): Promise<HazirlikSatiri | null>
     `SELECT hazirlayan_kisi_id AS "hazirlayanKisiId", ${zamanMetni('hazirlandi')} AS hazirlandi, teslim_eden_kisi_id AS "teslimEdenKisiId",
             ${zamanMetni('teslim_edildi')} AS "teslimEdildi", surum
        FROM takimhane_emir_hazirligi WHERE uretim_emri_id = $1`, [emirId]);
-// Çift basış ya da iki kişi: ikinci işaret satır açmaz (boş döner).
+// Çift basış ya da iki kişi: ikinci işaret satır açmaz (boş döner). Gönderilmiş hazırlık yeni tur için yeniden açılır.
 export const hazirlikAc = (db: Db, emirId: number, kisiId: number): Promise<unknown[]> =>
-  db.sorgu('INSERT INTO takimhane_emir_hazirligi (uretim_emri_id, hazirlayan_kisi_id) VALUES ($1, $2) ON CONFLICT (uretim_emri_id) DO NOTHING RETURNING uretim_emri_id', [emirId, kisiId]);
+  db.sorgu(
+    `INSERT INTO takimhane_emir_hazirligi AS h (uretim_emri_id, hazirlayan_kisi_id) VALUES ($1, $2)
+     ON CONFLICT (uretim_emri_id) DO UPDATE SET hazirlayan_kisi_id = $2, hazirlandi = now(), teslim_eden_kisi_id = NULL, teslim_edildi = NULL, surum = h.surum + 1
+      WHERE h.teslim_edildi IS NOT NULL RETURNING uretim_emri_id`, [emirId, kisiId]);
 export const hazirlikGonderildi = (db: Db, emirId: number, kisiId: number, surum: number): Promise<unknown[]> =>
   db.sorgu(
     `UPDATE takimhane_emir_hazirligi SET teslim_eden_kisi_id = $2, teslim_edildi = now(), surum = surum + 1

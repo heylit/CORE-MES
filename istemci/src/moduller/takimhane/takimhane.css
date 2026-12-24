@@ -191,3 +191,4 @@
 @media (max-width: 1279px) { .tc-tkm-satir-eylem button { min-block-size: var(--dokunma); } }
 .tc-tkm-hazirlik-eylem { margin-top: var(--b-2); }
 @media (max-width: 1279px) { .tc-tkm-hazirlik-eylem button { min-block-size: var(--dokunma); } }
+.tc-tkm-baska-yer { display: block; color: var(--muted); font-size: var(--yazi-xs); }
