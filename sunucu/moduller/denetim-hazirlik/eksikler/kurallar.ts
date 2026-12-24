@@ -1,6 +1,8 @@
 import { AZAMI_EKSIK_KAYDI, DENETIM_BELGELERI } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import type { DenetimBelgesi, EksikDurumu, EksiklerCevabi, EksikSatiri } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
-import type { Veri } from '../kurallar.ts';
+import type { BelgeDenetimiSatiri } from '#paylasilan/sozlesme/belge-denetimleri.ts';
+import { BELGE_ADLARI } from '../belge-denetimleri/kurallar.ts';
+import type { EskiDenetim } from '../belge-denetimleri/kurallar.ts';
 
 // "Denetçi bugün gelse ne eksik" listesinin kuralları. Saf: kayıtlar ve bugün dışarıdan gelir.
 
@@ -129,85 +131,42 @@ export function tedarikciSatirlari(firmalar: readonly TedarikciGirdisi[], bugun:
   ];
 }
 
-// Denetim sayfasının kendi kaydı prototip biçimindedir (tek belge, `deger` JSON metni); sunucu yalnız okur. Okunamayan kayıt null döner:
-// çağıran "okunamadı" der. İstemcinin örnek profili (kurallar/profil.ts ORNEK_PROFIL_ADI) gerçek kayıt değildir, atlanır.
-export const ORNEK_PROFIL_ADI = 'Örnek: Anadolu Hassas İşleme A.Ş. (demo)';
-export interface BelgeDenetimi { belge: DenetimBelgesi; tur: string; tarih: string; bitis: string; dis: boolean; sonGun: boolean }
+export interface BelgeDenetimi {
+  belge: DenetimBelgesi; tur: string; tarih: string; bitis: string; dis: boolean; sonGun: boolean;
+  // Eski kayıttaki son günün "teslim edildi" işareti yoktur.
+  isaretlenir: boolean;
+}
 export interface PlanliIcDenetim { surec: string; ay: string }
 export interface SurenIcDenetim { surec: string; tarih: string }
 // planVar yalnız bu yıla bakar: geçen yılın planı bu yılın denetimlerini göstermez.
 export interface DenetimDefteri { denetimler: BelgeDenetimi[]; planVar: boolean; bekleyen: PlanliIcDenetim[]; suren: SurenIcDenetim[] }
 
-const TARIH = /^\d{4}-\d{2}-\d{2}$/;
-const AY = /^\d{4}-\d{2}$/;
 // Firmanın kendi denetimi ya da danışman turu; belge kuruluşunun denetimi değildir.
 const IC_TURLER = ['İç denetim / ön denetim', 'Ön değerlendirme (iç / danışman)'];
-const nesne = (d: unknown): Veri | null => (d !== null && typeof d === 'object' && !Array.isArray(d) ? (d as Veri) : null);
-const nesneler = (d: unknown): Veri[] => (Array.isArray(d) ? (d as unknown[]).map(nesne).filter((x) => x !== null) : []);
-const metin = (d: unknown): string => (typeof d === 'string' ? d : '');
-const belgeMi = (d: string): d is DenetimBelgesi => (DENETIM_BELGELERI as readonly string[]).includes(d);
+interface IcDenetimGirdisi { no: string; bolum: string; planTarihi: string; durum: 'planli' | 'suruyor' | 'bitti'; baslamaGunu: string | null }
+type BelgeDenetimiGirdisi = Pick<BelgeDenetimiSatiri, 'belge' | 'tur' | 'sonGun' | 'baslangic' | 'bitis' | 'durum'>;
 
-export function defteriOku(veri: Veri | null, bugun: string): DenetimDefteri | null {
-  const sonuc: DenetimDefteri = { denetimler: [], planVar: false, bekleyen: [], suren: [] };
-  if (veri === null) return sonuc;
-  let depo: unknown;
-  try { depo = JSON.parse(metin(veri['deger'])); } catch { return null; }
-  const profiller = nesne(nesne(depo)?.['data']);
-  if (profiller === null) return null;
-  const buAy = bugun.slice(0, 7);
-  for (const ham of Object.values(profiller)) {
-    const p = nesne(ham);
-    if (p === null || metin(nesne(p['profile'])?.['firma']) === ORNEK_PROFIL_ADI) continue;
-    for (const a of nesneler(p['audits'])) {
-      const [belge, tarih, bitis, tur] = [metin(a['prog']), metin(a['date']), metin(a['end']), metin(a['type'])];
-      if (a['status'] !== 'plan' || !belgeMi(belge) || !TARIH.test(tarih)) continue;
-      const sonGun = a['kind'] === 'deadline';
-      sonuc.denetimler.push({ belge, tur: tur || (sonGun ? 'Son gün' : 'Denetim'), tarih, bitis: TARIH.test(bitis) ? bitis : tarih, dis: !sonGun && !IC_TURLER.includes(tur), sonGun });
-    }
-    const ic = nesne(p['ic']);
-    const surecler = new Map(nesneler(nesne(p['kys'])?.['procs']).map((s) => [metin(s['id']), metin(s['name'])]));
-    const yurutmeler = nesneler(ic?.['runs']);
-    for (const y of yurutmeler) {
-      const tarih = metin(y['date']);
-      if (y['done'] !== true && TARIH.test(tarih)) sonuc.suren.push({ surec: surecler.get(metin(y['pid'])) || metin(y['pname']) || 'Adsız süreç', tarih });
-    }
-    for (const r of nesneler(nesne(ic?.['plan'])?.['rows'])) {
-      const pid = metin(r['pid']);
-      const surec = surecler.get(pid);
-      const aylar = (Array.isArray(r['months']) ? r['months'] : []).map(metin).filter((m) => AY.test(m));
-      if (surec === undefined || aylar.length === 0) continue;
-      if (aylar.some((ay) => ay.slice(0, 4) === bugun.slice(0, 4))) sonuc.planVar = true;
-      const buSurec = yurutmeler.filter((y) => y['pid'] === pid);
-      if (buSurec.some((y) => y['done'] !== true)) continue;
-      for (const ay of aylar) {
-        if (ay <= buAy && !buSurec.some((y) => metin(y['date']).slice(0, 7) === ay)) sonuc.bekleyen.push({ surec: surec || 'Adsız süreç', ay });
-      }
-    }
-  }
-  sonuc.denetimler.sort((a, b) => (a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : 0));
-  sonuc.bekleyen.sort((a, b) => (a.ay < b.ay ? -1 : a.ay > b.ay ? 1 : 0));
-  sonuc.suren.sort((a, b) => (a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : 0));
-  return sonuc;
-}
-
-// Programda yürütülen denetimler (D2b) eski iç denetim kaydının yanına eklenir; D2c'ye kadar ikisi birlikte sayılır.
-export function icDenetimleriEkle(
-  d: DenetimDefteri, yeniler: readonly { no: string; bolum: string; planTarihi: string; durum: 'planli' | 'suruyor' | 'bitti'; baslamaGunu: string | null }[], bugun: string,
-): DenetimDefteri {
-  const ad = (x: { no: string; bolum: string }): string => `${x.no} ${x.bolum}`;
+// `eskiler`: yeni yere henüz kopyalanmamış tarihler; kopyalanan yalnız yeni yerden sayılır.
+export function defterKur(eskiler: readonly EskiDenetim[], belgeDenetimleri: readonly BelgeDenetimiGirdisi[], icDenetimler: readonly IcDenetimGirdisi[], bugun: string): DenetimDefteri {
+  const ad = (x: IcDenetimGirdisi): string => `${x.no} ${x.bolum}`;
   const artan = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  const planli = (x: BelgeDenetimiGirdisi, isaretlenir: boolean): BelgeDenetimi[] => (x.durum !== 'planli' ? [] : [{
+    belge: x.belge, tur: x.tur, tarih: x.baslangic, bitis: x.bitis, dis: !x.sonGun && !IC_TURLER.includes(x.tur), sonGun: x.sonGun, isaretlenir,
+  }]);
   return {
-    ...d,
-    planVar: d.planVar || yeniler.some((x) => x.planTarihi.slice(0, 4) === bugun.slice(0, 4)),
-    bekleyen: [...d.bekleyen, ...yeniler.filter((x) => x.durum === 'planli' && x.planTarihi.slice(0, 7) <= bugun.slice(0, 7)).map((x) => ({ surec: ad(x), ay: x.planTarihi.slice(0, 7) }))]
+    denetimler: [
+      ...eskiler.flatMap((x) => (x.belge === null || x.baslangic === null || x.bitis === null ? [] : planli({ ...x, belge: x.belge, baslangic: x.baslangic, bitis: x.bitis }, false))),
+      ...belgeDenetimleri.flatMap((x) => planli(x, true)),
+    ].sort((a, b) => artan(a.tarih, b.tarih)),
+    planVar: icDenetimler.some((x) => x.planTarihi.slice(0, 4) === bugun.slice(0, 4)),
+    bekleyen: icDenetimler.filter((x) => x.durum === 'planli' && x.planTarihi.slice(0, 7) <= bugun.slice(0, 7)).map((x) => ({ surec: ad(x), ay: x.planTarihi.slice(0, 7) }))
       .sort((a, b) => artan(a.ay, b.ay)),
-    suren: [...d.suren, ...yeniler.flatMap((x) => (x.durum === 'suruyor' && x.baslamaGunu !== null ? [{ surec: ad(x), tarih: x.baslamaGunu }] : []))].sort((a, b) => artan(a.tarih, b.tarih)),
+    suren: icDenetimler.flatMap((x) => (x.durum === 'suruyor' && x.baslamaGunu !== null ? [{ surec: ad(x), tarih: x.baslamaGunu }] : [])).sort((a, b) => artan(a.tarih, b.tarih)),
   };
 }
 
 const gunMetni = (iso: string): string => iso.split('-').reverse().join('.');
 const ACIK_KALAN_GUN = 30;
-const BELGE_ADLARI: Readonly<Record<DenetimBelgesi, string>> = { iso9001: 'ISO 9001', as9100: 'AS9100', iso27001: 'ISO 27001', eydep: 'EYDEP' };
 const DENETIM_KOKU = '/denetim-hazirlik/yeni';
 
 export function defterSatirlari(d: DenetimDefteri, bugun: string): EksikSatiri[] {
@@ -220,23 +179,25 @@ export function defterSatirlari(d: DenetimDefteri, bugun: string): EksikSatiri[]
   const suren = d.suren.filter((x) => gunFarki(bugun, x.tarih) >= -ACIK_KALAN_GUN);
   const buAyki = d.bekleyen.filter((x) => x.ay === buAy);
   const sonucsuz = d.denetimler.filter((x) => !x.sonGun && x.bitis < bugun);
-  const sonGunler = d.denetimler.filter((x) => x.sonGun && Math.abs(gunFarki(bugun, x.tarih)) <= YAKLASAN_GUN);
-  const takvim = { ad: 'Takvim', yol: `${DENETIM_KOKU}/takvim` };
+  const teslimsiz = d.denetimler.filter((x) => x.sonGun && x.isaretlenir && x.tarih < bugun);
+  const sonGunler = d.denetimler.filter((x) => x.sonGun && !teslimsiz.includes(x) && Math.abs(gunFarki(bugun, x.tarih)) <= YAKLASAN_GUN);
+  const belgeSayfasi = { ad: 'Belge denetimleri', yol: `${DENETIM_KOKU}/belge-denetimleri` };
   // Belgeye ait satır: maddesi yoktur, yalnız o belgelerin süzgecinde görünür.
   const belgeleri = (l: readonly BelgeDenetimi[]): Maddeler => DENETIM_BELGELERI.filter((b) => l.some((x) => x.belge === b)).map((belge) => ({ belge, madde: null }));
-  // Son günün "teslim edildi" işareti yoktur: günü geçen teslim eksik denemez (satır hiç kapanmazdı), elle bakılır.
+  // Eski kayıttaki son gün eksik denemez (işareti olmadığı için satır hiç kapanmazdı), elle bakılır.
   const gecenSonGun = sonGunler.filter((x) => x.tarih < bugun);
   const yakinSonGun = sonGunler.filter((x) => x.tarih >= bugun);
   const sonGunKaydi = (x: BelgeDenetimi): Kayit => ({ ad: `${BELGE_ADLARI[x.belge]} ${x.tur}`, aciklama: `${gunMetni(x.tarih)}, ${sureMetni(gunFarki(bugun, x.tarih))}`, yol: null });
   return [
     ...(geciken.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-geciken', durum: 'eksik', metin: `${String(geciken.length)} iç denetim planlandığı ayda yapılmamış`, kayitlar: ic(geciken) })] : []),
     ...(acikKalan.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-acik-kalan', durum: 'eksik', metin: `${String(acikKalan.length)} iç denetim ${String(ACIK_KALAN_GUN)} günden uzun süredir bitirilmemiş`, kayitlar: surenKaydi(acikKalan) })] : []),
-    ...(sonucsuz.length > 0 ? [satir({ anahtar: 'denetim-sonucsuz', durum: 'eksik', maddeler: belgeleri(sonucsuz), metin: `Günü geçen ${String(sonucsuz.length)} denetimin sonucu girilmemiş`, kayitlar: sonucsuz.map((x) => ({ ad: x.tur, aciklama: gunMetni(x.tarih), yol: null })), sayfa: takvim })] : []),
-    ...(gecenSonGun.length > 0 ? [satir({ anahtar: 'son-gun-gecen', durum: 'gorulemiyor', maddeler: belgeleri(gecenSonGun), metin: `Belge kuruluşuna son ${String(YAKLASAN_GUN)} günde ${String(gecenSonGun.length)} teslimin günü geçti`, aciklama: 'Teslim edilip edilmediği programda tutulmuyor.', kayitlar: gecenSonGun.map(sonGunKaydi), sayfa: takvim })] : []),
+    ...(sonucsuz.length > 0 ? [satir({ anahtar: 'denetim-sonucsuz', durum: 'eksik', maddeler: belgeleri(sonucsuz), metin: `Günü geçen ${String(sonucsuz.length)} denetimin sonucu girilmemiş`, kayitlar: sonucsuz.map((x) => ({ ad: x.tur, aciklama: gunMetni(x.tarih), yol: null })), sayfa: belgeSayfasi })] : []),
+    ...(teslimsiz.length > 0 ? [satir({ anahtar: 'son-gun-teslimsiz', durum: 'eksik', maddeler: belgeleri(teslimsiz), metin: `Belge kuruluşuna ${String(teslimsiz.length)} teslimin günü geçti, yapıldı işareti yok`, kayitlar: teslimsiz.map(sonGunKaydi), sayfa: belgeSayfasi })] : []),
+    ...(gecenSonGun.length > 0 ? [satir({ anahtar: 'son-gun-gecen', durum: 'gorulemiyor', maddeler: belgeleri(gecenSonGun), metin: `Belge kuruluşuna son ${String(YAKLASAN_GUN)} günde ${String(gecenSonGun.length)} teslimin günü geçti`, aciklama: 'Teslim edilip edilmediği eski kayıtta tutulmuyor; tarihleri Belge denetimleri\'ne kopyalayınca işaretlenir.', kayitlar: gecenSonGun.map(sonGunKaydi), sayfa: belgeSayfasi })] : []),
     ...(buAyki.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-bu-ay', durum: 'yaklasan', metin: `Bu ay ${String(buAyki.length)} iç denetim yapılacak`, kayitlar: ic(buAyki) })] : []),
     ...(suren.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-suren', durum: 'yaklasan', metin: `${String(suren.length)} iç denetim sürüyor`, kayitlar: surenKaydi(suren) })] : []),
-    ...(yakinSonGun.length > 0 ? [satir({ anahtar: 'son-gun-yaklasan', durum: 'yaklasan', maddeler: belgeleri(yakinSonGun), metin: `Belge kuruluşuna ${String(yakinSonGun.length)} teslimin son günü yaklaşıyor`, kayitlar: yakinSonGun.map(sonGunKaydi), sayfa: takvim })] : []),
-    ...(!d.planVar ? [satir({ ...icOrtak, anahtar: 'ic-denetim-plansiz', durum: 'gorulemiyor', metin: 'İç denetim planı', aciklama: 'Programda bu yılın planı yok; plan kağıttaysa elle bakın.' })] : []),
+    ...(yakinSonGun.length > 0 ? [satir({ anahtar: 'son-gun-yaklasan', durum: 'yaklasan', maddeler: belgeleri(yakinSonGun), metin: `Belge kuruluşuna ${String(yakinSonGun.length)} teslimin son günü yaklaşıyor`, kayitlar: yakinSonGun.map(sonGunKaydi), sayfa: belgeSayfasi })] : []),
+    ...(!d.planVar ? [satir({ ...icOrtak, anahtar: 'ic-denetim-plansiz', durum: 'gorulemiyor', metin: 'İç denetim planı', aciklama: 'Programda bu yılın planı yok; plan eski kayıtta ya da kağıttaysa elle bakın.' })] : []),
     ...(d.planVar && geciken.length === 0 && d.suren.length === 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-suresinde', durum: 'tamam', metin: 'Geciken iç denetim yok' })] : []),
   ];
 }
@@ -263,13 +224,14 @@ export function gorulemeyenler(): EksikSatiri[] {
   ];
 }
 
-export type KaynakAdi = 'kalibrasyon' | 'faaliyet' | 'uygunsuzluk' | 'tedarikci' | 'defter';
+export type KaynakAdi = 'kalibrasyon' | 'faaliyet' | 'uygunsuzluk' | 'tedarikci' | 'defter' | 'eski';
 const KAYNAKLAR: Readonly<Record<KaynakAdi, { metin: string; maddeler: Maddeler }>> = {
   kalibrasyon: { metin: 'Ölçü aletlerinin kalibrasyonu', maddeler: MADDELER.kalibrasyon },
   faaliyet: { metin: 'Düzeltici faaliyetler', maddeler: MADDELER.faaliyet },
   uygunsuzluk: { metin: 'Karar bekleyen uygunsuz parçalar', maddeler: MADDELER.uygunsuzluk },
   tedarikci: { metin: 'Tedarikçi değerlendirmeleri', maddeler: MADDELER.tedarikci },
   defter: { metin: 'Denetim planı ve takvimi', maddeler: MADDELER.icDenetim },
+  eski: { metin: 'Eski kayıttaki belge denetimi tarihleri', maddeler: DENETIM_BELGELERI.map((belge) => ({ belge, madde: null })) },
 };
 export const okunamadiSatiri = (kaynak: KaynakAdi): EksikSatiri =>
   satir({ anahtar: `${kaynak}-okunamadi`, durum: 'okunamadi', maddeler: KAYNAKLAR[kaynak].maddeler, metin: KAYNAKLAR[kaynak].metin, aciklama: 'Kayıtlar okunamadı; bu konuda eksik olup olmadığı bilinmiyor.' });
