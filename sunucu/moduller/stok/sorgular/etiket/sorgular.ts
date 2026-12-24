@@ -69,8 +69,9 @@ export const etiketRefakatVerilisleri = (db: Db, baslangic: string): Promise<Eti
       AND o.zaman >= $1::timestamptz
     ORDER BY o.zaman DESC, r.id DESC LIMIT ${String(EN_COK)}`, [baslangic]);
 
-// 4871: Etiket Merkezi'nin tek arama kutusu. Numarası metne uyan ya da verilen emirlere ait, etiketi basılabilen kayıtlar. Üretim lotuna
-// bağlı partinin kâğıdı malzeme kartıdır, lot etiketi değil; iptal ve birleşmiş kart, iptal teslim gelmez. Tür başına en çok `sinir` satır.
+// 4871: Etiket Merkezi'nin tek arama kutusu. Numarası metne uyan ya da verilen emirlere ait, etiketi basılabilen kayıtlar. Kartı lot
+// numarası taşıyan üretim lotunun kâğıdı malzeme kartıdır, lot etiketi değil; kartı numarasız partinin kâğıdı kendi lot etiketidir. İptal
+// ve birleşmiş kart, iptal teslim gelmez. Tür başına en çok `sinir` satır.
 export interface EtiketAdayi {
   tur: 'lot' | 'malzeme-karti' | 'refakat-partisi' | 'teslim' | 'uretim-etiketi' | 'konum' | 'istasyon';
   id: number; no: string | null; ad: string | null; malzemeId: number | null; uretimEmriId: number | null; sira: number | null;
@@ -86,7 +87,7 @@ const ADAYLAR = [
   ADAY('refakat-partisi', 'r.id', 'p.lot_no', { malzeme: 'r.malzeme_id', emir: 'r.uretim_emri_id', sira: 'r.sira' }, 'stok_refakat_partisi r JOIN stok_parti p ON p.id = r.parti_id', "r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL AND r.lot_no IS NULL", 'r.id DESC'),
   ADAY('teslim', 't.id', 't.no', { malzeme: 't.malzeme_id', emir: 't.uretim_emri_id' }, 'stok_teslim t', "t.durum <> 'iptal'", 't.id DESC', " AND t.durum = 'yolda'"),
   ADAY('uretim-etiketi', 'e.id', 'e.no', { malzeme: 'e.malzeme_id', emir: 'e.uretim_emri_id' }, 'stok_uretim_etiketi e', 'true', 'e.id DESC'),
-  ADAY('lot', 'p.id', 'p.lot_no', { malzeme: 'p.malzeme_id' }, 'stok_parti p', 'p.lot_no IS NOT NULL AND p.refakat_partisi_id IS NULL', 'p.id DESC'),
+  ADAY('lot', 'p.id', 'p.lot_no', { malzeme: 'p.malzeme_id' }, 'stok_parti p LEFT JOIN stok_refakat_partisi k ON k.id = p.refakat_partisi_id', 'p.lot_no IS NOT NULL AND k.lot_no IS NULL', 'p.id DESC'),
   ADAY('istasyon', 'k.istasyon_id', 'k.kod', { ad: 'k.ad' }, 'stok_konum k', 'k.aktif AND k.istasyon_id IS NOT NULL', 'k.kod'),
   ADAY('konum', 'k.id', 'k.kod', { ad: 'k.ad' }, 'stok_konum k', 'k.aktif AND k.istasyon_id IS NULL', 'k.kod'),
 ];
