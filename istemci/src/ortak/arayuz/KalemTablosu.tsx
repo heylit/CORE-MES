@@ -24,6 +24,8 @@ interface Ozellikler<T> {
   satirlar: readonly T[];
   satirAnahtari: (t: T) => string | number;
   hucre: (t: T, i: number, sutun: string) => ReactNode;
+  // Satırın altında her zaman duran kısa not (sığmayan ad gibi); açılıp kapanmaz.
+  altNot?: (t: T, i: number) => ReactNode;
   // Satırın ayrıntısı; null ise satırda ayrıntı düğmesi çizilmez.
   ayrinti?: (t: T, i: number) => ReactNode | null;
   // Ayrıntının kapalıyken düğmede okunan özeti ("Açıklama, teslim takvimi"); hatalı ya da dolu ayrıntı ilk çizimde açıktır.
@@ -37,7 +39,7 @@ interface Ozellikler<T> {
 }
 
 export function KalemTablosu<T>({
-  etiket, sutunlar, satirlar, satirAnahtari, hucre, ayrinti, ayrintiOzeti, ayrintiAcik, sil, silinir, ekle, bosMesaj,
+  etiket, sutunlar, satirlar, satirAnahtari, hucre, altNot, ayrinti, ayrintiOzeti, ayrintiAcik, sil, silinir, ekle, bosMesaj,
 }: Ozellikler<T>) {
   const [acik, acikYaz] = useState<ReadonlySet<string | number>>(() => new Set());
   const ac = (k: string | number) => acikYaz((o) => { const y = new Set(o); if (y.has(k)) y.delete(k); else y.add(k); return y; });
@@ -82,6 +84,7 @@ export function KalemTablosu<T>({
                   )}
                 </span>
               </div>
+              {altNot?.(t, i)}
               {goster && <div className="tc-kt-ayrinti">{icerik}</div>}
             </li>
           );
