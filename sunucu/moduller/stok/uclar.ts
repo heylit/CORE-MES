@@ -11,7 +11,7 @@ import {
   iadeSevkleriCevabi, iadeSevkleriSorgusu, iadeSikayetleriCevabi, iadeSikayetleriSorgusu, malKabulCevabi, malKabulDuzeltGovdesi, malKabulGovdesi, malKabullerCevabi, malKabullerSorgusu, malzemeAyarGovdesi, malzemeAyrintiCevabi, malzemeKartBilgileriCevabi, partiBelgeParametresi, siparisIrsaliyeleriCevabi, siparisIrsaliyeleriSorgusu, sonPartilerCevabi, sonPartilerSorgusu,
   malzemelerCevabi, malzemelerSorgusu, malzemeOzetiCevabi, sayfaSorgusu, partiIziCevabi, partilerCevabi, partilerSorgusu, rafAcGovdesi,
   rafCevabi, rafDuzenleCevabi, rafDuzenleGovdesi, raflarCevabi, raflarSorgusu, rafMatrisiCevabi, sayimCevabi, sayimEsigiGovdesi, sayimFarkiOnayGovdesi, sayimFarkiRedGovdesi, sayimFarklariCevabi, sayimGovdesi, surumGovdesi, konumPasifGovdesi, statuDegistirGovdesi, tasimaGovdesi, uretimGirisiGovdesi,
-  emirFisleriCevabi, emirMalzemeHazirlaCevabi, emirMalzemeHazirlaGovdesi, rezerveEtGovdesi, rezerveKaldirGovdesi, rezervelerCevabi, sahipsizStatuluCevabi, sktDuzeltCevabi, sktDuzeltGovdesi, turListesiCevabi, turListesiParametresi,
+  emirFisleriCevabi, emirMalzemeHazirlaCevabi, emirMalzemeHazirlaGovdesi, rezerveEtGovdesi, rezerveKaldirGovdesi, rezervelerCevabi, sahipsizStatuluCevabi, statuluKarsilastirmaCevabi, sktDuzeltCevabi, sktDuzeltGovdesi, turListesiCevabi, turListesiParametresi,
   sifirlamaAdaylariCevabi, sifirlamaCevabi, sifirlamaGovdesi, sonDuzeltmelerCevabi, sonDuzeltmelerSorgusu, topluSayimOnayCevabi, topluSayimOnayGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { gozKalemiGovdesi, gozKalemiSemasi, gozKalemiSilGovdesi, kayitCevabi, rafKodlamaGovdesi, rafKodlamaOnizlemeCevabi, rafKodlamaOnizlemeSorgusu } from '#paylasilan/sozlesme/atolye.ts';
@@ -48,6 +48,7 @@ import {
 import { uretimGirisiCevabi, uretimGirisiKaydetCevabi, uretimGirisiKaydetGovdesi, uretimGirisiKayitlariCevabi, uretimGirisiKayitParametresi, uretimGirisiKontrolCevabi, uretimGirisiKontrolGovdesi, uretimGirisiSorgusu } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { disFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
+import { statuluKarsilastirma } from './statulu-karsilastirma.ts';
 import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
 import { emrinFisleri } from './emir-fisleri.ts';
@@ -281,6 +282,7 @@ export const uclar = [
   // Statülü malzemenin emre ayrılması: statü değiştirme yetkisiyle (müdür; kullanıcı kararı 15.10, yeni yetki yok).
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/rezerve-et', yetki: 'stok.statu-degistir', govde: rezerveEtGovdesi, cevap: rezervelerCevabi, isle: ({ db, kullanici, govde }) => s.rezerveEt(db, kullanici.id, govde) }),
   uc({ yontem: 'GET', yol: '/stok/sahipsiz-statulu', yetki: OKUMA, cevap: sahipsizStatuluCevabi, isle: ({ db }) => s.sahipsizStatuluStoklar(db) }),
+  uc({ yontem: 'GET', yol: '/stok/statulu-karsilastirma', yetki: OKUMA, cevap: statuluKarsilastirmaCevabi, isle: ({ db, kullanici }) => statuluKarsilastirma(db, kullanici) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/rezerve-kaldir', yetki: 'stok.statu-degistir', govde: rezerveKaldirGovdesi, cevap: rezervelerCevabi, isle: ({ db, kullanici, govde }) => s.rezerveKaldir(db, kullanici.id, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/statu-degistir', yetki: 'stok.statu-degistir', govde: statuDegistirGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, govde }) => s.statuDegistir(db, kullanici.id, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/cikis', yetki: 'stok.cikis', govde: cikisGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, govde }) => { s.eksiOnayiDenetle(kullanici, govde); s.sktOnayiDenetle(kullanici, govde); return s.cikisYap(db, kullanici.id, govde); } }),
