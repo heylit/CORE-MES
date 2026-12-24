@@ -50,7 +50,7 @@ export function GenelBakis({ v }: { v: TesisVerisi }) {
         <SayiKarti baslik="İş merkezi" simge="layers" sayi={v.merkezler.filter((m) => m.aktif).length}
           altMetin={`${v.istasyonlar.filter((i) => i.aktif).length} istasyon`} />
         <SayiKarti baslik="Makine" simge="cpu" sayi={aktifMakineler.length} hata={v.durumlar === null}
-          altMetin={`${sayi('calisir')} çalışır, ${sayi('ariza')} arızada, ${sayi('bakim')} bakımda, ${aktifMakineler.filter((m) => !durum(m.id)).length} girilmemiş`} />
+          altMetin={`Elle girilen durum: ${sayi('calisir')} çalışır, ${sayi('ariza')} arızada, ${sayi('bakim')} bakımda, ${aktifMakineler.filter((m) => !durum(m.id)).length} girilmemiş`} />
         <SayiKarti baslik="Atanmış kişi" simge="user" sayi={atamaVar ? atananlar.size : null} />
         <SayiKarti baslik="Haftalık vardiya" simge="clock" hata={v.takvim === null}
           {...(haftalik === null ? {} : { metin: `${saatMetni(haftalik)} sa` })} altMetin="aktif iş merkezlerinin toplamı" />
