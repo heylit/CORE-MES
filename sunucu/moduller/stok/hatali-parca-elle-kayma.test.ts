@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
+import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.ts';
 
 // 5058: işe elle malzeme verilmişken ayrılan hatalı parça kabul edilir, reworke gider ya da hurda olur. 9 adet, 3 adım, hammadde OP10'da 5 kg
 // (stok 45). Ölçü: iş biter, stok sıfıra iner, eksi satır ve ayrılan kalmaz, terminal eksik uyarısı vermez. Veriler uydurmadır.
 describe('5058 elle malzeme verilmiş işte hatalı parça: kayan birleşme, azaltma ve kolsuz karar (gerçek PostgreSQL)', () => {
-  const { kanalSec, kur, verildi, dagit, sayimYaz, basla, bitir, say, stok, denkMi, karar, kalaniSay, hataliylaBitir, hataliylaKolsuz } = hataliElleOrtami('stok_hatali_elle_kayma');
+  const { o, kim, tx, kanalSec, kur, verildi, dagit, sayimYaz, basla, bitir, say, stok, denkMi, karar, kalaniSay, hataliylaBitir, hataliylaKolsuz } = hataliElleOrtami('stok_hatali_elle_kayma');
 
   for (const kanal of ['ret', 'terminal'] as const) describe(`${kanal} kanalı`, () => {
     before(() => { kanalSec(kanal); });
@@ -64,6 +65,31 @@ describe('5058 elle malzeme verilmiş işte hatalı parça: kayan birleşme, aza
     for (const k of ['kabul', 'rework'] as const) for (const elle of ['45', '10']) test(`K8: kol açılmadan karar ${k}, elle ${elle} kg`, async () => {
       const x = await kur({ adet: 9 });
       await verildi(x, elle);
+      const m = await hataliylaKolsuz(x.id);
+      assert.equal(m.kolAcildi, false);
+      await karar(m, k);
+      await kalaniSay(x.id, 9);
+      await denkMi(x);
+    });
+
+    for (const elle of ['45', '10']) test(`K8: kol açılmadan 9 parçanın 4'ü kabul, 5'i rework, elle ${elle} kg`, async () => {
+      const x = await kur({ adet: 9 });
+      await verildi(x, elle);
+      const h = await hataliylaKolsuz(x.id);
+      const kismi = (kayit: number, k: 'kabul' | 'rework', adet?: number, beklenenAdet = 9) =>
+        tx((db) => hataliKarariVer(db, kim('yonetici'), kayit, { karar: k, not: 'ORN not', ncrKimlik: null, ...(adet === undefined ? {} : { adet }), beklenenAdet }));
+      const { kalan } = await kismi(h.kayit, 'kabul', 4);
+      await kismi(kalan!.kayitId, 'rework', undefined, 5);
+      const kalanAdim = async (): Promise<boolean> => (await o().sahip.sorgu("SELECT 1 FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'bekliyor' AND op_no NOT IN (20, 30)", [x.id])).length > 0;
+      while (await kalanAdim()) await say(x.id, 5);
+      await kalaniSay(x.id, 9);
+      await denkMi(x);
+    });
+
+    for (const k of ['kabul', 'rework'] as const) for (const elle of ['45', '10']) test(`K8: ikinci adımda bütün parçalar hatalı, karar ${k}, elle ${elle} kg`, async () => {
+      const x = await kur({ adet: 9 });
+      await verildi(x, elle);
+      await say(x.id, 9);
       const m = await hataliylaKolsuz(x.id);
       assert.equal(m.kolAcildi, false);
       await karar(m, k);
