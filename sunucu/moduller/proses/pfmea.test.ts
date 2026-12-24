@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import type { FastifyInstance } from 'fastify';
 import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
 import type { OrnekVeriTanimi } from '#cekirdek/ornek-veri.ts';
@@ -332,6 +333,34 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     const [silinecek] = await kaydet([aksiyon({ metin: 'ORN silinecek', sorumluKisiId: kalite, sonGun: '2099-01-10' })]);
     await kaydet([]);
     assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM projeler_gorev WHERE id = $1', [silinecek!.gorevId]))?.durum, 'iptal');
+  });
+
+  test('PG-4 sorumlu görevi bitirirken aksiyon başkasına verilirse biten görev eski kişide kalır, yeni kişiye yeni görev düşer (4967)', async () => {
+    const kisiNo = async (ad: string) => (await o().sahip.tek<{ id: number }>('SELECT id FROM kisi WHERE kullanici_adi = $1', [ad]))!.id;
+    const [kalite, mudur] = [await kisiNo('kalite'), await kisiNo('mudur')];
+    const kaydet = async (ek: Partial<PfmeaAksiyonu>) => istek<{ surum: number }>('proses', 'POST', yol(), {
+      surum: (await oku('proses')).pfmea!.surum, satirlar: [satir({ aksiyonlar: [aksiyon({ metin: 'ORN devir', sonGun: '2099-01-10', ...ek })] })],
+    });
+    const okunan = async () => (await oku('proses')).pfmea!.satirlar[0]!.aksiyonlar[0]!;
+    assert.equal((await kaydet({ sorumluKisiId: kalite })).durum, 200);
+    const ilk = (await okunan()).gorevId!;
+    let bekleyen: ReturnType<typeof kaydet> | undefined;
+    await o().sahip.tx(async (db) => {
+      await db.sorgu("UPDATE projeler_gorev SET durum = 'bitti', gercek_baslangic = plan_baslangic, gercek_bitis = plan_baslangic, ilerleme = 100, surum = surum + 1 WHERE id = $1", [ilk]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      let bitti = false;
+      bekleyen = kaydet({ sorumluKisiId: mudur, gorevId: ilk });
+      void bekleyen.finally(() => { bitti = true; });
+      const bekliyor = async () => (await o().sahip.tek<{ n: number }>(
+        'SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND $1 = ANY(pg_blocking_pids(pid))', [pid]))!.n > 0;
+      while (!bitti && !await bekliyor()) await setTimeout(10);
+    });
+    assert.equal((await bekleyen!).durum, 200);
+    const yeni = await okunan();
+    assert.deepEqual([yeni.gorevId === ilk, yeni.gorevDurumu], [false, 'yapilacak']);
+    assert.deepEqual(await o().sahip.sorgu('SELECT id, sorumlu_kisi_id, durum FROM projeler_gorev WHERE id = ANY($1) ORDER BY id', [[ilk, yeni.gorevId]]),
+      [{ id: ilk, sorumlu_kisi_id: kalite, durum: 'bitti' }, { id: yeni.gorevId, sorumlu_kisi_id: mudur, durum: 'yapilacak' }]);
+    await tamam('proses', 'POST', yol(), { surum: (await oku('proses')).pfmea!.surum, satirlar: [] });
   });
 
   test('PG-3 başka görevin bağı, yinelenen bağ, etkin olmayan kişi ve eski istemci reddedilir; kişi araması yalnız yazana ve sicilsiz (4967)', async () => {

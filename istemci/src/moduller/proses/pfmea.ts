@@ -56,7 +56,7 @@ export const girdiyeCevir = (s: PfmeaSatiri): PfmeaSatirGirdisi => {
 
 // Aksiyonun görevi sorumlunun Görevler listesindedir; iş bitince sonucu ve kanıtı PFMEA'yı yazan girer.
 export const GOREV_METNI: Readonly<Record<PfmeaGorevDurumu, string>> = {
-  yapilacak: 'Görev açık', suruyor: 'Görev sürüyor', bekliyor: 'Görev bekliyor', kontrolde: 'Görev kontrolde', bitti: 'Görev bitti, sonucu yazın', iptal: 'Görev iptal edildi',
+  yapilacak: 'Görev açık', suruyor: 'Görev sürüyor', bekliyor: 'Görev bekliyor', kontrolde: 'Görev kontrolde', bitti: 'Görev bitti, sonucu yazın', iptal: 'Görev iptal edildi; kişi ya da son gün değişince yenisi açılır',
   'geri-cevrildi': 'Sorumlu geri çevirdi, başka kişi seçin',
 };
 // Yalnız açık aksiyonda yazılır: kapanan aksiyonun görevi de kapanmıştır.
