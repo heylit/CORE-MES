@@ -25,7 +25,7 @@ telefon / bilgisayar --HTTPS (genel sertifika)--> sunucunun arayüz kapısı (41
 
 ## Sertifika
 
-1. Bilgi işlem, şirketin alan adındaki bir ad için (ör. `mes.sirket.example`) genel sertifikayı DNS doğrulamasıyla, ayrı bir bilgisayardan alır.
+1. Bilgi işlem, şirketin alan adındaki bir ad için (ör. `mes.sirket.example`) ücretli genel sertifikayı DNS doğrulamasıyla alır.
    Sunucu internete açılmaz ve çıkmaz. Adımlar, yenileme ve eski adresten geçiş `kurulum/https.md` "Genel sertifikayla".
 2. Sertifika (ara sertifika aynı dosyada, altta) ve parolasız anahtar PEM olarak sunucuda bir klasöre konur; klasörü yalnız servis hesabı okur.
 3. `.env`'e yazılır:
@@ -38,7 +38,8 @@ telefon / bilgisayar --HTTPS (genel sertifika)--> sunucunun arayüz kapısı (41
    Biri eksikse, dosya okunamıyorsa ya da sertifika ile anahtar birbirine ait değilse sunucu Türkçe iletiyle açılmaz.
 4. Telefonlar ve bilgisayarlar IP ile değil sertifikadaki adla girer (`https://mes.sirket.example:4101`): HSTS yalnız adla çalışır, tarayıcı IP'de yok sayar.
    Ad kurum DNS'inde sunucunun IP'sine çözülmelidir (bilgi işlem).
-5. Bitiş Güvenlik Merkezi > Durum > Sunucu durumu kartında görünür; son 30 günde uyarı verir. Yenileme kendiliğinden yapılır:
+5. Bitiş Güvenlik Merkezi > Durum > Sunucu durumu kartında görünür; son 30 günde uyarı verir. Yenileme elledir
+   (yılda en az dört kez, adımlar `kurulum/https.md`):
    yeni sertifika aynı yollara konur, uygulama mesai dışında yeniden başlatılır; telefonlara dokunulmaz.
 
 ## Seçenek: ters vekil
