@@ -28,11 +28,12 @@ const EMIR: KmIlkParcaBekleyenCevabi['emirler'][number] = {
 let gecen = 0;
 const basisiAyir = () => { vi.spyOn(performance, 'now').mockImplementation(() => (gecen += 10_000)); };
 
-interface Sunucu { yaz?: () => Response; isler?: KmOlcumIsi[]; olculer?: KmIsOlcusu[]; bitti?: boolean; emirler?: typeof EMIR[]; ilk?: KmIlkParcaOlculeriCevabi; karar?: () => Response }
+interface Sunucu { yaz?: () => Response | Promise<Response>; isler?: KmOlcumIsi[]; olculer?: KmIsOlcusu[]; bitti?: boolean; emirler?: typeof EMIR[]; ilk?: KmIlkParcaOlculeriCevabi; karar?: () => Response; iste?: () => Promise<Response> }
 function ac(k: TestKullanicisi, v: Sunucu) {
   return kmAc('', k, {}, {
     uc: (yontem, yol) => {
       if (yontem === 'POST' && v.yaz !== undefined && /\/olcumler\/yaz$/.test(yol)) return v.yaz();
+      if (yontem === 'POST' && v.iste !== undefined && /\/numuneler\/iste$/.test(yol)) return v.iste();
       if (yontem === 'POST') return v.karar !== undefined && /\/karar$/.test(yol) ? v.karar() : null;
       if (yol === '/kalite-merkezi/olcum-isleri') return json(200, { isler: v.isler ?? [] });
       if (yol === '/kalite-merkezi/olcum-isleri/41') {
@@ -178,6 +179,86 @@ describe('ölçü satırından giriş', () => {
   });
 });
 
+describe('ölçü satırından giriş: sıra ve kapanış', () => {
+  it('cevabı geç gelen ölçü başka ölçünün yenilemesinde zaten görünmüşse karar düğmeleri kapalı kalmaz', async () => {
+    basisiAyir();
+    const v: Sunucu = { isler: [{ ...IS, girilen: 0 }], olculer: [olcu(1, null), olcu(2, null)] };
+    let birak = (): void => undefined;
+    v.yaz = () => new Promise<Response>((r) => { birak = () => { r(json(200, { olcumler: [] })); }; });
+    ac(MUHENDIS, v);
+    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Ölç' }));
+    const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
+    const yaz = (deger: string) => { fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: deger } }); fireEvent.click(p.getByRole('button', { name: 'Kaydet' })); };
+    fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
+    yaz('10,01');
+    await waitFor(() => { expect(p.getByRole('button', { name: /Ø20/ }).getAttribute('aria-expanded')).toBe('true'); });
+    await new Promise((r) => { setTimeout(r, 50); });
+    v.yaz = () => { v.isler = [IS]; v.olculer = [olcu(1, '10.01'), olcu(2, '10.02')]; return json(200, { olcumler: [] }); };
+    yaz('10,02');
+    await waitFor(() => { expect(p.getAllByText(/Deneme Operatör \(operatör\)/)).toHaveLength(2); });
+    birak();
+    await waitFor(() => { expect((p.getByRole('button', { name: 'Onayla' }) as HTMLButtonElement).disabled).toBe(false); });
+  });
+
+  it('panel kapandıktan sonra kaydedilemeyen ölçü söylenir', async () => {
+    basisiAyir();
+    const v: Sunucu = { isler: [{ ...IS, girilen: 0 }], olculer: [olcu(1, null), olcu(2, null)] };
+    let birak = (): void => undefined;
+    v.yaz = () => new Promise<Response>((r) => { birak = () => { r(json(409, { kod: 'CAKISMA', mesaj: 'Deneme reddi.' })); }; });
+    ac(MUHENDIS, v);
+    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Ölç' }));
+    const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
+    fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
+    fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,01' } });
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    await new Promise((r) => { setTimeout(r, 50); });
+    fireEvent.click(p.getByRole('button', { name: /Kapat/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydetmeden kapat' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: /^Ölçüm/ })).toBeNull(); });
+    birak();
+    expect(await screen.findByText(/Deneme reddi/)).toBeTruthy();
+  });
+
+  it('kaydı süren ölçü varken karar kapalıdır, o ölçü yeniden yazılmaz ve sıradaki eksik sayılmaz', async () => {
+    basisiAyir();
+    const v: Sunucu = { isler: [IS], olculer: [olcu(1, null), olcu(2, null)], yaz: () => new Promise<Response>(() => undefined) };
+    const s = ac(MUHENDIS, v);
+    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Aç' }));
+    const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
+    const yaz = (deger: string) => { fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: deger } }); fireEvent.click(p.getByRole('button', { name: 'Kaydet' })); };
+    const acikMi = (ad: RegExp) => p.getByRole('button', { name: ad }).getAttribute('aria-expanded');
+    fireEvent.click(await p.findByRole('button', { name: /Ø20/ }));
+    expect((p.getByRole('button', { name: 'Reddet' }) as HTMLButtonElement).disabled).toBe(false);
+    yaz('10,02');
+    expect(acikMi(/Ø10/)).toBe('true');
+    expect((p.getByRole('button', { name: 'Reddet' }) as HTMLButtonElement).disabled).toBe(true);
+    yaz('10,01');
+    expect([acikMi(/Ø10/), acikMi(/Ø20/)]).toEqual(['false', 'false']);
+    await waitFor(() => { expect(s.fetch.mock.calls.filter(([a]) => String(a).endsWith('/olcumler/yaz'))).toHaveLength(2); });
+    fireEvent.click(p.getByRole('button', { name: /Ø20/ }));
+    yaz('10,03');
+    expect(p.getByText('Önceki değer kaydediliyor.')).toBeTruthy();
+    expect(s.fetch.mock.calls.filter(([a]) => String(a).endsWith('/olcumler/yaz'))).toHaveLength(2);
+  });
+
+  it('sınır dışı ölçüden sonra sıradaki açılmaz; "Vazgeç" kaydedilemeyen değeri bırakır ve kararı açar', async () => {
+    basisiAyir();
+    const v: Sunucu = { isler: [IS], olculer: [olcu(1, null), olcu(2, null)], yaz: () => json(409, { kod: 'CAKISMA', mesaj: 'Deneme reddi.' }) };
+    ac(MUHENDIS, v);
+    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Aç' }));
+    const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
+    fireEvent.click(await p.findByRole('button', { name: /Ø10/ }));
+    fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,2' } });
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(p.getByRole('button', { name: 'Doğru, kaydet' }));
+    expect(p.getByRole('button', { name: /Ø20/ }).getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(await p.findByRole('button', { name: 'Vazgeç' }));
+    expect(p.queryByText(/Kaydedilmedi/)).toBeNull();
+    expect(p.queryByText('10,2')).toBeNull();
+    expect((p.getByRole('button', { name: 'Reddet' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
 describe('ilk parça paneli', () => {
   it('numunesi ayrı satır olmaz; satırdan onay ve panelden ret görülen son ölçüyle gider', async () => {
     const s = ac(MUHENDIS, { isler: [{ ...IS, ilkParca: true, neden: 'İlk parça' }], emirler: [EMIR] });
@@ -210,5 +291,50 @@ describe('ilk parça paneli', () => {
     fireEvent.click(p.getByRole('button', { name: 'Gerekçeyle onayla' }));
     expect(await p.findByText('Gerekçe yazın.')).toBeTruthy();
     expect(s.yazmalar).toEqual([]);
+  });
+
+  it('numunesiz ilk parçada art arda girilen iki ölçü tek numune ister ve ikisi de o numuneye yazılır', async () => {
+    basisiAyir();
+    let birak = (): void => undefined;
+    const v: Sunucu = { emirler: [EMIR], ilk: { malzemeNo: 5, opNo: 20, numuneId: null, olculer: [olcu(1, null), olcu(2, null)], sonOlcumId: null } };
+    v.iste = () => new Promise<Response>((r) => { birak = () => { r(json(200, { numune: { id: 55 } })); }; });
+    v.yaz = () => json(200, { olcumler: [] });
+    const s = ac(MUHENDIS, v);
+    const giden = (son: string) => s.fetch.mock.calls.filter(([a]) => String(a).endsWith(son)).map(([, i]) => JSON.parse(String((i as RequestInit).body)) as unknown);
+    fireEvent.click(await within(await tablo()).findByRole('button', { name: /ilk parça ölçülerini aç/ }));
+    const p = within(await screen.findByRole('dialog', { name: /^İlk parça/ }));
+    fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
+    for (const deger of ['10,01', '10,02']) {
+      fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: deger } });
+      fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    }
+    await waitFor(() => { expect(giden('/numuneler/iste')).toHaveLength(1); });
+    expect(giden('/olcumler/yaz')).toEqual([]);
+    birak();
+    await waitFor(() => { expect(giden('/olcumler/yaz')).toHaveLength(2); });
+    expect(giden('/numuneler/iste')).toEqual([{ uretimEmriId: 7, opNo: 20, balonlar: [101, 102], neden: 'İlk parça' }]);
+    expect(giden('/olcumler/yaz')).toEqual([
+      { uretimEmriId: 7, numuneId: 55, olcumler: [{ balonId: 101, deger: '10.01' }] },
+      { uretimEmriId: 7, numuneId: 55, olcumler: [{ balonId: 102, deger: '10.02' }] },
+    ]);
+  });
+
+  it('numune isteği başarısızsa ölçü "Kaydedilmedi" kalır; yeniden kaydet numuneyi yeniden ister', async () => {
+    basisiAyir();
+    const v: Sunucu = { emirler: [EMIR], ilk: { malzemeNo: 5, opNo: 20, numuneId: null, olculer: [olcu(1, null), olcu(2, null)], sonOlcumId: null } };
+    v.iste = async () => Promise.resolve(json(409, { kod: 'CAKISMA', mesaj: 'Numune açılamadı.' }));
+    v.yaz = () => json(200, { olcumler: [] });
+    const s = ac(MUHENDIS, v);
+    const yazilan = () => s.fetch.mock.calls.filter(([a]) => String(a).endsWith('/olcumler/yaz')).map(([, i]) => JSON.parse(String((i as RequestInit).body)) as unknown);
+    fireEvent.click(await within(await tablo()).findByRole('button', { name: /ilk parça ölçülerini aç/ }));
+    const p = within(await screen.findByRole('dialog', { name: /^İlk parça/ }));
+    fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
+    fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,01' } });
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    expect(await p.findByText('Kaydedilmedi. Numune açılamadı.')).toBeTruthy();
+    expect(yazilan()).toEqual([]);
+    v.iste = async () => Promise.resolve(json(200, { numune: { id: 56 } }));
+    fireEvent.click(p.getByRole('button', { name: 'Yeniden kaydet' }));
+    await waitFor(() => { expect(yazilan()).toEqual([{ uretimEmriId: 7, numuneId: 56, olcumler: [{ balonId: 101, deger: '10.01' }] }]); });
   });
 });

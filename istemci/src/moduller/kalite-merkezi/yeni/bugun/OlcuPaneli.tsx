@@ -11,7 +11,7 @@ export interface OlcuPaneliOzellikleri {
   bilgi: ReactNode;
   olculer: readonly KmIsOlcusu[] | undefined;
   hata: unknown;
-  yenile: () => void;
+  yenile: () => Promise<unknown>;
   bosMesaj: string;
   kararlar: KararDurumu;
   // Kararın üretime etkisi düğmelerin yanında yazar.
@@ -70,7 +70,7 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
                 {olc !== null && olculer.length > 0 && <span><Dugme simge="file" onClick={() => { olcuyorYaz(true); }}>Teknik resimde ölç</Dugme></span>}
               </>
             )
-            : hata !== null && hata !== undefined ? <DurumKutusu durum="hata" hata={hata} yenile={yenile} /> : <DurumKutusu durum="yukleniyor" />}
+            : hata !== null && hata !== undefined ? <DurumKutusu durum="hata" hata={hata} yenile={() => { void yenile(); }} /> : <DurumKutusu durum="yukleniyor" />}
           {hazir && kararlar.dugmeler.length > 0 && (
             <>
               <CokSatir etiket="Gerekçe" rows={2} maxLength={500} value={gerekce} {...(eksik > 0 ? { hata: 'Gerekçe yazın.' } : {})}
@@ -85,7 +85,7 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
       <OnayPenceresi acik={cikis && giris.engel !== null} baslik="Ölçü kaydedilmedi" onayMetni="Kaydetmeden kapat" vazgecMetni="Geri dön" tehlikeli
         onayla={kapat} vazgec={() => { cikisYaz(false); }}><p>{giris.engel}</p><p>Kapatırsanız bu değer kaybolabilir.</p></OnayPenceresi>
       {olc !== null && olcuyor && (
-        <Pencere acik tur="tam" baslik={`Ölç · ${baslik}`} kapat={() => { olcuyorYaz(false); yenile(); }}>
+        <Pencere acik tur="tam" baslik={`Ölç · ${baslik}`} kapat={() => { olcuyorYaz(false); void yenile(); }}>
           <div className="tc-km1-olc"><KaliteFormu malzemeNo={olc.malzemeNo} uretimEmriId={olc.uretimEmriId} numuneId={olc.numuneId} yaz={olc.yaz} yazabilir /></div>
         </Pencere>
       )}

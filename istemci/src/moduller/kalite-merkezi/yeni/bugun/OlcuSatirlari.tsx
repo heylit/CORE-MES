@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KmIsOlcusu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
-import { Dugme, Rozet } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Rozet, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { OlcuGirisi, type OlcuKarari } from '../../../../ortak/cizim/OlcuGirisi.tsx';
 import { ondalikYazi } from '../../../../ortak/cizim/kurallar.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -12,20 +12,31 @@ const KAYNAK_ADI = { operator: 'operatör', kalite: 'kalite', cmm: 'CMM' } as co
 interface Yazim { karar: OlcuKarari; durum: YazimDurumu; ileti: string | null }
 
 // Girilen ölçü, kaydı ekrana dönene dek satırında durur; kaydedilemeyen değer silinmez, "Kaydedilmedi" diye kalır ve yeniden gönderilir.
-export function useOlcuYazimi(olculer: readonly KmIsOlcusu[] | undefined, gonder: ((s: OlcumSatiri) => Promise<unknown>) | null, yenile: () => void) {
+export function useOlcuYazimi(olculer: readonly KmIsOlcusu[] | undefined, gonder: ((s: OlcumSatiri) => Promise<unknown>) | null, yenile: () => Promise<unknown>) {
+  const { bildir } = useBildirim();
   const [yazimlar, yazimlarYaz] = useState<Readonly<Record<number, Yazim>>>({});
   const [acik, acikYaz] = useState<number | null>(null);
   const [yarim, yarimYaz] = useState(false);
-  useEffect(() => {
-    yazimlarYaz((o) => (Object.values(o).some((y) => y.durum === 'yazildi') ? Object.fromEntries(Object.entries(o).filter(([, y]) => y.durum !== 'yazildi')) : o));
-  }, [olculer]);
+  const kapandi = useRef(false);
+  useEffect(() => { kapandi.current = false; return () => { kapandi.current = true; }; }, []);
   const koy = (balonId: number, y: Yazim) => { yazimlarYaz((o) => ({ ...o, [balonId]: y })); };
   const yaz = (o: KmIsOlcusu, karar: OlcuKarari) => {
     if (gonder === null) return;
     koy(o.balonId, { karar, durum: 'gidiyor', ileti: null });
     gonder(olcumSatiri(o, karar)).then(
-      () => { koy(o.balonId, { karar, durum: 'yazildi', ileti: null }); yenile(); },
-      (h: unknown) => { koy(o.balonId, { karar, durum: 'hata', ileti: hataIletisi(h, 'Bağlantı kurulamadı.') }); },
+      // Yenileme bitince bırakılır; liste değişmese de (değer daha önceki yenilemeyle gelmişse) karar düğmeleri açılır.
+      async () => {
+        const y: Yazim = { karar, durum: 'yazildi', ileti: null };
+        koy(o.balonId, y);
+        await yenile();
+        yazimlarYaz((e) => (e[o.balonId] === y ? Object.fromEntries(Object.entries(e).filter(([k]) => Number(k) !== o.balonId)) : e));
+      },
+      (h: unknown) => {
+        const ileti = hataIletisi(h, 'Bağlantı kurulamadı.');
+        koy(o.balonId, { karar, durum: 'hata', ileti });
+        // Panel kapandıysa satır yoktur: kaybolan ölçü bildirimle söylenir.
+        if (kapandi.current) bildir('hata', `Balon ${String(o.no)}: ${girilenMetni(o, karar)} kaydedilmedi. ${ileti}`);
+      },
     );
   };
   // Uygun ölçüden sonra sıradaki eksik ölçü açılır; sınır dışında durulur ki kişi sonucu görsün.
