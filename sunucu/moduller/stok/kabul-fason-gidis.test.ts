@@ -7,7 +7,7 @@ import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 // yoktur. 9 adet, hammadde OP10'da 5 kg, OP20 fason. Veriler uydurmadır.
 describe('5067 kabul edilen hatalı parçanın fasona gidişi (gerçek PostgreSQL)', () => {
   const t = fasonOrtami('stok_kabul_fason_gidis');
-  const { o, kim, tx, istek, isKur, makineVer, basla, sayimYaz, bitir, say, gidis, donusYazildi, tamamla, gidisDuzelt, firmada, sonaErdir } = t;
+  const { o, kim, tx, istek, isKur, makineVer, basla, sayimYaz, bitir, gidis, donusYazildi, tamamla, gidisDuzelt, firmada, sonaErdir } = t;
   const sahip = () => o().sahip;
   const hataliYaz = async (e: number, adet: number): Promise<{ kayitId: number; kolAcildi: boolean }> => {
     const h = await istek<{ kayitId: number; kolAcildi: boolean }>('operator', 'POST', `/uretim-emirleri/${e}/hatali`, { hurdaNedeniKodu: 'EP-H', adet });
