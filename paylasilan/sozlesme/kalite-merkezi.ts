@@ -238,8 +238,15 @@ export const kmHataliKararGovdesi = z.object({
   not: z.string().trim().max(500, 'Gerekçe en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
   // 4694: formdaki kaydedilmemiş inceleme kararla aynı işlemde yazılır; kısa yoldan (terminal) verilen kararda yoktur.
   inceleme: kmHataliIncelemeGovdesi.optional(),
-}).strict();
-export const kmHataliKararCevabi = z.object({ kayit: hataliKaydiSemasi, uyari: z.string().nullable(), ncrNo: z.string() });
+  // 4877: kararın yazılacağı adet; verilmezse kaydın tamamı. beklenenAdet ekranda görülen adettir, kayıttaki farklıysa hiçbir şey yazılmaz.
+  adet: z.number().int().positive('Adet 1 ya da daha büyük olmalı.').max(2147483647).optional(),
+  beklenenAdet: z.number().int().positive().max(2147483647).optional(),
+}).strict().refine((g) => g.adet === undefined || g.beklenenAdet !== undefined, { path: ['beklenenAdet'], message: 'Kısmi kararda ekranda görülen adet de gönderilir.' });
+// kalan: kısmi karardan sonra kararını bekleyen kayıt ve adedi; bütün adede karar verildiyse null.
+export const kmHataliKararCevabi = z.object({
+  kayit: hataliKaydiSemasi, uyari: z.string().nullable(), ncrNo: z.string(),
+  kalan: z.object({ kayitId: z.number().int().positive(), adet: z.number().int().positive() }).nullable().optional(),
+});
 // inceleniyor: kayda en az bir inceleme yazılmış.
 export const kmHataliSatiri = hataliKaydiSemasi.extend({ inceleniyor: z.boolean().optional() });
 export const kmHataliBekleyenCevabi = z.object({ kayitlar: z.array(kmHataliSatiri) });
