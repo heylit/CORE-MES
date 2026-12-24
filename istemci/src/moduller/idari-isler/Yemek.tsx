@@ -100,6 +100,7 @@ function YemekHesabi({ gun, yenile }: { gun: YemekGunuCevabi; yenile: () => void
       <section className="tc-ii-yigin" aria-label="Hesap">
         <dl className="tc-ii-hesap">
           <div><dt>Günün vardiya kadrosu <span className="tc-ii-soluk">(Vardiya)</span></dt><dd className="mono">{gun.kadro}</dd></div>
+          {gun.vardiyasiz > 0 && <div><dt className="tc-ii-soluk">Bunun vardiyası seçilmemiş olanı</dt><dd className="mono tc-ii-soluk">{gun.vardiyasiz}</dd></div>}
           <div><dt>İzinli <span className="tc-ii-soluk">(İK)</span></dt><dd className="mono">− {gun.izinli}</dd></div>
           <div><dt>Fazla mesaiye kalan <span className="tc-ii-soluk">(İK)</span></dt><dd className="mono">+ {gun.fazlaMesai}</dd></div>
         </dl>

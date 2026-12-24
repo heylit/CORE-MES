@@ -16,7 +16,7 @@ import { numaraAl } from '../ayarlar/disari.ts';
 import { gununFazlaMesaisi, izinliKisiler } from '../ik/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kisileriListele, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../musteri-tedarikci/disari.ts';
-import { basladigiGunTakvimleri, vardiyaKadrosu } from '../vardiya/disari.ts';
+import { basladigiGunTakvimleri, gununKisiVardiyalari, vardiyaKadrosu } from '../vardiya/disari.ts';
 import {
   DEGER_GECERSIZ, DEMIRBAS_YOK, ZIMMET_BAGLI, ZIMMET_IADE_EDILMIS, ZIMMET_YOK, degerReddi, demirbasNo, elleDurumReddi, iadeReddi, iadeSonrasiDurum,
   zimmetlemeReddi,
@@ -290,7 +290,8 @@ async function gununKadrosu(db: Db, tarih: string): Promise<YemekHesabi> {
     ? new Map()
     : await basladigiGunTakvimleri(db, kisiler.map((id) => ({ tur: 'kisi' as const, id })), { baslangic: tarih, bitis: tarih });
   const calisanlar = kisiler.filter((id) => (takvim.get(`kisi:${id}`)?.get(tarih)?.araliklar.length ?? 0) > 0);
-  return yemekKadrosu(calisanlar, await izinliKisiler(db, tarih), await gununFazlaMesaisi(db, tarih));
+  const vardiyali = new Set((await gununKisiVardiyalari(db, tarih)).keys());
+  return yemekKadrosu(calisanlar, await izinliKisiler(db, tarih), await gununFazlaMesaisi(db, tarih), vardiyali);
 }
 
 function yemekCevir(s: YemekSatiri, adlar: ReadonlyMap<number, string>) {
@@ -308,7 +309,7 @@ export async function yemekGunu(db: Db, tarih: string | null): Promise<YemekGunu
   const gecmis = await sorgular.yemekGecmisi(db, gun, YEMEK_GECMIS_GUN);
   const adlar = await kisiAdlari(db, son === null ? [] : [son.bildiren_kisi_id]);
   return {
-    tarih: gun, bugun, kadro: hesap.kadro, izinli: hesap.izinli, fazlaMesai: hesap.fazlaMesai,
+    tarih: gun, bugun, kadro: hesap.kadro, vardiyasiz: hesap.vardiyasiz, izinli: hesap.izinli, fazlaMesai: hesap.fazlaMesai,
     son: son === null ? null : yemekCevir(son, adlar),
     gecmis: gecmis.map((g) => ({ tarih: g.tarih, hesaplanan: g.sayi - g.duzeltme, sayi: g.sayi })),
   };

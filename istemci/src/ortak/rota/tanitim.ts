@@ -4,7 +4,8 @@ import { SIMGELER, type SimgeAdi } from '../tasarim/simgeler.ts';
 
 // Tanıtım konuları (istemci/src/moduller/<ad>/tanitim.tsx, 3535 a): Tanıtım sayfasındaki her konunun içeriği ekranın sahibi
 // modüldedir ki ekran değişince aynı yerde güncellensin. Modül yalnız içeriği verir; konu listesi ve sayfa Profil'indir.
-// İçerik örnek veriyle çizer, istek atmaz; bu yüzden konu yetki istemez, sayfayı gören her konuyu görür.
+// İçerik örnek veriyle çizer, istek atmaz; yine de kişi yalnız açabildiği ekranın konusunu görür: açamadığı ekranın örnek sayıları
+// gerçek sanılmasın.
 export interface TanitimKonusu {
   // Tekil; küçük harf, rakam, tire. Adreste ?konu= olarak durur.
   anahtar: string;
@@ -14,6 +15,8 @@ export interface TanitimKonusu {
   // Konunun bulunduğu yer (menü grubu ya da sayfa), listede başlığın altında.
   alt: string;
   simge: SimgeAdi;
+  // Anlatılan ekranı açan işlem; konu yalnız bu işlemi taşıyana görünür.
+  islem: string;
   icerik: ComponentType;
 }
 
@@ -30,6 +33,7 @@ export function tanitimKonulariTopla(dosyalar: Record<string, unknown>): Tanitim
       if (!ANAHTAR_BICIMI.test(k.anahtar)) throw new Error(`Tanıtım konusu anahtarı biçime uymuyor: "${k.anahtar}" (${dosya})`);
       if (!Number.isFinite(k.sira)) throw new Error(`Tanıtım konusunun sırası sayı değil: ${k.anahtar} (${dosya})`);
       if (k.baslik.trim() === '' || !(k.simge in SIMGELER)) throw new Error(`Tanıtım konusunun başlığı ya da simgesi eksik: ${k.anahtar} (${dosya})`);
+      if (typeof k.islem !== 'string' || k.islem === '') throw new Error(`Tanıtım konusunun işlemi yok: ${k.anahtar} (${dosya})`);
       if (typeof k.icerik !== 'function' && (typeof k.icerik !== 'object' || k.icerik === null)) {
         throw new Error(`Tanıtım konusunun bileşeni yok: ${k.anahtar} (${dosya})`);
       }
@@ -45,3 +49,5 @@ export function tanitimKonulariTopla(dosyalar: Record<string, unknown>): Tanitim
 export const tanitimKonulari: readonly TanitimKonusu[] = tanitimKonulariTopla(
   acikModulDosyalari(import.meta.glob(['../../moduller/*/tanitim.tsx', '!../../moduller/portal/**', '!../../moduller/mesaj/**'], { eager: true })),
 );
+
+export const gorunenKonular = (konular: readonly TanitimKonusu[], islemler: readonly string[]): readonly TanitimKonusu[] => konular.filter((k) => islemler.includes(k.islem));

@@ -153,9 +153,9 @@ describe('idari-isler kuralları', () => {
   });
 
   test('IDR-18: kadro o gün çalışan tekil kişilerdir; izinli yalnız kadrodakilerden; fazla mesai tekil ve izinde olmayan', () => {
-    assert.deepEqual(yemekKadrosu([1, 2, 3, 3], [2, 9]), { kadro: 3, izinli: 1, fazlaMesai: 0 });
-    assert.deepEqual(yemekKadrosu([], [2]), { kadro: 0, izinli: 0, fazlaMesai: 0 });
-    assert.deepEqual(yemekKadrosu([1, 2], [2, 9], [1, 1, 5, 9]), { kadro: 2, izinli: 1, fazlaMesai: 2 });
+    assert.deepEqual(yemekKadrosu([1, 2, 3, 3], [2, 9], [], new Set([1, 9])), { kadro: 3, vardiyasiz: 2, izinli: 1, fazlaMesai: 0 });
+    assert.deepEqual(yemekKadrosu([], [2], [], new Set([1])), { kadro: 0, vardiyasiz: 0, izinli: 0, fazlaMesai: 0 });
+    assert.deepEqual(yemekKadrosu([1, 2], [2, 9], [1, 1, 5, 9], new Set([1, 2])), { kadro: 2, vardiyasiz: 0, izinli: 1, fazlaMesai: 2 });
   });
 
   test('IDR-19: muayene ve sigorta 30 gün içinde ya da geçmişse, bakıma 1000 km kaldıysa uyarı; pasif araçta uyarı yok', () => {

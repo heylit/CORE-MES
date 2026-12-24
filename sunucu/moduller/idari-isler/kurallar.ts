@@ -133,18 +133,20 @@ export const NEDEN_GEREK = 'Düzeltmenin gerekçesi zorunlu.';
 export const HESAP_DEGISTI = 'Kadro, izinli ya da fazla mesai sayısı değişti; sayılar yenilendi, yeniden bakıp bildirin.';
 export const SAYI_EKSI = 'Bildirilecek sayı sıfırdan küçük olamaz.';
 
-export interface YemekHesabi { kadro: number; izinli: number; fazlaMesai: number }
+// `vardiyasiz` kadronun içindedir: vardiyası seçilmemiş kişi iş merkezinin açık vardiyalarıyla sayılır, ekranda ayrı satırda durur.
+export interface YemekHesabi { kadro: number; vardiyasiz: number; izinli: number; fazlaMesai: number }
 
 // IDR-18: günün kadrosu, vardiya kadrosunda olup o gün vardiyası başlayan kişilerdir; izinli, bu kişilerden o gün onaylı izinde olanlardır.
 // Fazla mesai, o gün İK'da fazla mesai ya da tatil çalışması kaydı olan tekil kişilerdir; izinde görünen sayılmaz (ikisi birden olamaz,
 // izin daha yeni karardır).
 export function yemekKadrosu(
-  calisanlar: readonly number[], izinliler: readonly number[], fazlaMesaililer: readonly number[] = [],
+  calisanlar: readonly number[], izinliler: readonly number[], fazlaMesaililer: readonly number[], vardiyaliKisiler: ReadonlySet<number>,
 ): YemekHesabi {
   const kadro = new Set(calisanlar);
   const izinde = new Set(izinliler);
   return {
     kadro: kadro.size,
+    vardiyasiz: [...kadro].filter((k) => !vardiyaliKisiler.has(k)).length,
     izinli: new Set(izinliler.filter((k) => kadro.has(k))).size,
     fazlaMesai: new Set(fazlaMesaililer.filter((k) => !izinde.has(k))).size,
   };
@@ -158,7 +160,7 @@ export function yemekSayisi(g: Pick<YemekBildirVerisi, 'kadro' | 'izinli' | 'faz
 // IDR-17: bildirim denetimi. Gün bugün ile 7 gün sonrası arasındadır; düzeltme gerekçelidir; ekranın gördüğü kadro ve izinli sunucunun
 // hesabıyla aynıdır (araya giren izin ya da fazla mesai kaydı sayıyı sessizce değiştirmesin); sayı eksi olmaz.
 export function yemekBildirimReddi(
-  g: YemekBildirVerisi, hesap: YemekHesabi, bugun: string,
+  g: YemekBildirVerisi, hesap: Omit<YemekHesabi, 'vardiyasiz'>, bugun: string,
 ): { ileti: string; alan: string } | null {
   if (g.tarih < bugun) return { ileti: YEMEK_GECMIS, alan: 'tarih' };
   if (gunFarki(g.tarih, bugun) > YEMEK_ILERI_GUN) return { ileti: YEMEK_ILERI, alan: 'tarih' };

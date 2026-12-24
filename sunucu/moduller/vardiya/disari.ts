@@ -14,6 +14,8 @@ export { gunlerinVardiyaTanimlari } from './servis.ts';
 // Kişi -> vardiya (takvim ekranının `kisiVardiyalari` alanıyla aynı okuma). Satış teklifi denemesi (R&R) sunucuda takvim ekini bununla ve
 // `vardiyaMatrisi` ile kurar. Vardiyası olmayan kişi listede yoktur. Yetki denetlemez: çağıran uç denetler.
 export { kisiVardiyalari } from './sorgular.ts';
+// Aynı bilgi verilen günün düzeninden (yemek sayısı); `kisiVardiyalari` bugünkü düzendir.
+export { gununKisiVardiyalari } from './servis.ts';
 // Tek tanım (kullanıcı kararı "Tek tanım"): iş merkezi x vardiya kadrosu (kişiler ve atama payı, sent) ve iş merkezinin çalışan makine sayısı.
 // İstasyonlar ve Vardiya ekranları, kapasite ve OEE kişi ve makine sayısını yalnız buradan alır.
 export { calisirMakineSayilari, isMerkeziKisiPaylari, vardiyaKadrosu } from './servis.ts';
