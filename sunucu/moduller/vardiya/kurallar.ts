@@ -767,3 +767,37 @@ export function ileriDonemlerleUzat(donemler: readonly DuzenDonemi[], adimlar: r
     { sonGun: null, duzen: adimlar.at(-1)!.sonraki },
   ];
 }
+
+// Bir günden başlayarak geçerli düzen; sonraki dönemin ilk gününe dek sürer.
+export interface DuzenBaslangici { ilkGun: string; duzen: Duzen }
+// hepsi: saati, vardiya günü, departmanı ya da varsayılanı değişen düzen hangi merkezi ve kişiyi etkilediğini söylemez, hepsi sayılır.
+export interface DuzenFarki { isMerkeziIdleri: number[]; kisiIdleri: number[]; hepsi: boolean }
+
+// İki düzenin çalışma saatini değiştiren farkı; yoksa null. Vardiyanın adı, satırların sırası, yalnız birinde bulunan vardiyanın kendisi
+// (kullanılıyorsa matriste ve atamalarda görünür) ve kapalı vardiyanın saati fark değildir.
+export function duzenFarki(a: Duzen, b: Duzen): DuzenFarki | null {
+  const saat = (v: DuzenVardiyasi) => (v.aktif ? JSON.stringify([v.baslangic, v.bitis, v.molalar.map((m) => [m.baslangic, m.bitis])]) : 'kapali');
+  const metin = (l: readonly { vardiyaId: number; gun: number }[]) => l.map((x) => `${String(x.gun)}:${String(x.vardiyaId)}`).sort().join();
+  const farkli = (x: ReadonlyMap<number, number>, y: ReadonlyMap<number, number>) => [...new Set([...x.keys(), ...y.keys()])].filter((k) => x.get(k) !== y.get(k)).sort((p, q) => p - q);
+  const merkezin = (d: Duzen, m: number) => metin(d.matris.filter((x) => x.isMerkeziId === m));
+  const isMerkeziIdleri = [...new Set([...a.matris, ...b.matris].map((x) => x.isMerkeziId))].filter((m) => merkezin(a, m) !== merkezin(b, m)).sort((p, q) => p - q);
+  const kisiIdleri = farkli(a.kisiVardiyasi, b.kisiVardiyasi);
+  const hepsi = [...a.vardiyalar].some(([id, v]) => { const y = b.vardiyalar.get(id); return y !== undefined && saat(y) !== saat(v); })
+    || metin(a.vardiyaGunleri) !== metin(b.vardiyaGunleri) || a.varsayilanVardiya !== b.varsayilanVardiya || farkli(a.departmanVardiyasi, b.departmanVardiyasi).length > 0;
+  return hepsi || isMerkeziIdleri.length > 0 || kisiIdleri.length > 0 ? { isMerkeziIdleri, kisiIdleri, hepsi } : null;
+}
+
+// İki dönem listesinin (aynı ilk günle başlar) ilk ayrıldığı gün ve o günden sonraki bütün farkları; dönemlerin bölünmesi fark değildir.
+export function donemFarki(once: readonly DuzenBaslangici[], sonra: readonly DuzenBaslangici[]): (DuzenFarki & { ilkGun: string }) | null {
+  const gunun = (l: readonly DuzenBaslangici[], gun: string) => l.findLast((d) => d.ilkGun <= gun)!.duzen;
+  const farklar = [...new Set([...once, ...sonra].map((d) => d.ilkGun))].sort().flatMap((ilkGun) => {
+    const f = duzenFarki(gunun(once, ilkGun), gunun(sonra, ilkGun));
+    return f === null ? [] : [{ ...f, ilkGun }];
+  });
+  if (farklar.length === 0) return null;
+  const birlesim = (l: number[]) => [...new Set(l)].sort((p, q) => p - q);
+  return {
+    ilkGun: farklar[0]!.ilkGun, isMerkeziIdleri: birlesim(farklar.flatMap((f) => f.isMerkeziIdleri)), kisiIdleri: birlesim(farklar.flatMap((f) => f.kisiIdleri)),
+    hepsi: farklar.some((f) => f.hepsi),
+  };
+}

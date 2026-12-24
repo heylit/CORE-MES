@@ -12,7 +12,7 @@ import { isMerkezleri, istasyonlar } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { duzeltmeleriUygula, gunFarki, gununDuzeni, hedefleriPaketle, tarihEkle } from './kurallar.ts';
 import {
-  VARDIYA_KISITLARI, VARDIYA_YOK, duzeniSakla, duzenler, gunleriOku, hedefMerkezleriDenetle, kapsamiAl, kisilerinIsMerkezi, mesaiVardiyayaDeger, satiriTabloyaYaz, tesisGeneliDenetle, topluKapsamDisi,
+  VARDIYA_KISITLARI, VARDIYA_YOK, duzenDonemleriniOku, duzenFarkiniDuyur, duzeniSakla, duzenler, gunleriOku, hedefMerkezleriDenetle, kapsamiAl, kisilerinIsMerkezi, mesaiVardiyayaDeger, satiriTabloyaYaz, tesisGeneliDenetle, topluKapsamDisi,
   vardiyaDenetle,
 } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -98,6 +98,7 @@ async function bugunuYaz(db: Db, g: DuzeltmeGovdesi): Promise<void> {
 export async function duzeltmeYaz(db: Db, kullanici: Kullanici, g: DuzeltmeGovdesi): Promise<DuzeltmeListesi> {
   await satirlariDenetle(db, kullanici, g.satirlar);
   const sonGun = araligiCoz(g, (await s.duzenGecmisiniKilitle(db)).dun);
+  const once = await duzenDonemleriniOku(db);
   let oncekiDuzen = null;
   if (g.sonGun === null) {
     await duzeniSakla(db);
@@ -105,6 +106,7 @@ export async function duzeltmeYaz(db: Db, kullanici: Kullanici, g: DuzeltmeGovde
     await bugunuYaz(db, g);
   }
   await s.duzeltmeEkle(db, { ilkGun: g.ilkGun, sonGun, oncekiDuzen, gerekce: g.gerekce, satirlar: g.satirlar }, kullanici.id);
+  await duzenFarkiniDuyur(db, once);
   return duzeltmeListesi(db, kullanici);
 }
 
@@ -125,7 +127,9 @@ export async function duzeltmeGeriAl(db: Db, kullanici: Kullanici, id: number, g
   if (d === null) throw bulunamadi('Düzeltme bulunamadı.');
   await geriAlmaDenetle(db, kullanici, d.satirlar);
   if (d.iptal !== null) throw cakisma('Bu düzeltme zaten geri alınmış.');
+  const once = await duzenDonemleriniOku(db);
   await s.duzeltmeIptalEkle(db, id, gerekce, kullanici.id);
+  await duzenFarkiniDuyur(db, once);
   return duzeltmeListesi(db, kullanici);
 }
 

@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { calismaTakvimleri, ileriDuzenDonemleri, kisiVardiyalari, kisilerinIsGunleri, tesisIsGunleri, vardiyaKadrosu, vardiyaMatrisi, vardiyaTanimlari } from './disari.ts';
+import { calismaTakvimleri, duzenDegistiDinle, kisiVardiyalari, kisilerinIsGunleri, planDuzenleri, tesisIsGunleri, vardiyaKadrosu, vardiyaMatrisi, vardiyaTanimlari } from './disari.ts';
 import { ileriDegisiklikIptal, ileriDegisiklikYaz } from './ileri.ts';
 import { haftaGunu, tarihEkle } from './kurallar.ts';
 import type { SakliDuzen } from './kurallar.ts';
@@ -73,7 +73,7 @@ describe('4931 D2a: ileri tarihli vardiya değişikliği (gerçek PostgreSQL)', 
       calisma: [...await calismaTakvimleri(db, [{ tur: 'is-merkezi', id: merkez }, { tur: 'is-merkezi', id: merkezB }, { tur: 'kisi', id: kisi }], aralik)],
       mesai: await sirayla((t) => gunlukMesai(db, t)), kadro: await sirayla((t) => vardiyaKadrosu(db, t)), bugunkuKadro: await vardiyaKadrosu(db),
       isGunleri: [...await kisilerinIsGunleri(db, [kisi, kisiB, ofisci], aralik)], tesis: await tesisIsGunleri(db, aralik),
-      matris: await vardiyaMatrisi(db), kisiler: await kisiVardiyalari(db), vardiyalar: await vardiyaTanimlari(db), donemler: await ileriDuzenDonemleri(db, g(400)),
+      matris: await vardiyaMatrisi(db), kisiler: await kisiVardiyalari(db), vardiyalar: await vardiyaTanimlari(db), plan: await planDuzenleri(db),
     };
   });
 
@@ -115,9 +115,11 @@ describe('4931 D2a: ileri tarihli vardiya değişikliği (gerçek PostgreSQL)', 
 
   beforeEach(async () => {
     // Defter yalnız eklenir; her test yerleşik düzenden başlasın diye tetik yalnız burada kapanır.
-    await o().sahip.sorgu('ALTER TABLE vardiya_duzen_gecmisi DISABLE TRIGGER USER');
-    await o().sahip.sorgu('DELETE FROM vardiya_duzen_gecmisi');
-    await o().sahip.sorgu('ALTER TABLE vardiya_duzen_gecmisi ENABLE TRIGGER USER');
+    for (const tablo of ['vardiya_duzeltme_iptali', 'vardiya_duzeltme_satiri', 'vardiya_duzeltme_islemi', 'vardiya_duzen_gecmisi']) {
+      await o().sahip.sorgu(`ALTER TABLE ${tablo} DISABLE TRIGGER USER`);
+      await o().sahip.sorgu(`DELETE FROM ${tablo}`);
+      await o().sahip.sorgu(`ALTER TABLE ${tablo} ENABLE TRIGGER USER`);
+    }
     for (const tablo of ['vardiya_ileri_degisiklik', 'vardiya_kisi', 'vardiya_departman', 'vardiya_varsayilani', 'vardiya_gunu', 'vardiya_matrisi', 'vardiya_molasi', 'vardiya']) await o().sahip.sorgu(`DELETE FROM ${tablo}`);
     const ac = async (ad: string, bas: string, bit: string) => (await o().sahip.tek<{ id: number }>('INSERT INTO vardiya (ad, baslangic, bitis) VALUES ($1, $2, $3) RETURNING id', [ad, bas, bit]))!.id;
     gunduz = await ac('Gündüz', '08:00', '16:00');
@@ -147,7 +149,7 @@ describe('4931 D2a: ileri tarihli vardiya değişikliği (gerçek PostgreSQL)', 
     assert.deepEqual(await kisininVardiyalari(-5, 6), [gunduz, gunduz, aksam, aksam, null, null, null, null, null, null, gunduz, gunduz]);
     assert.deepEqual((await kisininVardiyalari(-4, -3, kisiB)), [null, aksam], 'hiç tanımı olmayan kişinin ilk vardiyası geriye taşınmaz');
     const once = await hepsi(-8, 9);
-    assert.equal(once.donemler.length, 1);
+    assert.equal(once.plan.ileri.length, 1);
     await tx((db) => duzeniSakla(db));
     assert.deepEqual(await durumlar(), [...Array<string>(8).fill('islendi'), 'bekliyor', 'bekliyor']);
     assert.deepEqual((await gecmis()).map((x) => x.g), [g(-4), g(-2), g(-1)]);
@@ -341,19 +343,104 @@ describe('4931 D2a: ileri tarihli vardiya değişikliği (gerçek PostgreSQL)', 
     assert.deepEqual([araya, await durumlar()], [1, ['islendi', 'islendi']]);
   });
 
-  test('dönem listesi: bekleyen yoksa boş; her dönem bütün düzeni taşır, bitişten sonra başlayan gelmez', async () => {
-    const oku = (n: number) => tx((db) => ileriDuzenDonemleri(db, g(n)));
-    assert.deepEqual(await oku(400), []);
+  test('dönem listesi: bekleyen yoksa boş; her dönem bütün düzeni taşır', async () => {
+    const oku = async () => (await tx((db) => planDuzenleri(db))).ileri;
+    assert.deepEqual(await oku(), []);
     await yaz(3, [saat(gunduz, '07:00', '15:00'), kisiSatiri(aksam)]);
     await yaz(9, [{ tur: 'varsayilan', deger: aksam }]);
-    const [ilk, ikinci, ...oteki] = await oku(9);
+    const [ilk, ikinci, ...oteki] = await oku();
     const t = await tx((db) => takvim(db));
     assert.equal(oteki.length, 0);
     assert.deepEqual([ilk!.ilkGun, ilk!.vardiyalar.map((v) => [v.id, v.baslangic, v.netDakika]), ilk!.kisiVardiyalari, ilk!.matris, ilk!.vardiyaGunleri, ilk!.varsayilanVardiyaId],
       [g(3), [[gunduz, '07:00', 450], [aksam, '16:00', 480]], [{ kisiId: kisi, vardiyaId: aksam }], t.matris, t.vardiyaGunleri, null]);
     assert.deepEqual(ikinci, { ...ilk, ilkGun: g(9), varsayilanVardiyaId: aksam });
-    assert.deepEqual((await oku(8)).map((x) => x.ilkGun), [g(3)]);
-    assert.deepEqual(await oku(2), []);
+  });
+
+  test('dünkü düzen: bugünkünden farklıysa gelir; değişim gününde, bugünkü değişiklikte ve dün düzeltilince; ad ve ileri kayıt fark sayılmaz', async () => {
+    const dunku = () => tx(async (db) => (await planDuzenleri(db)).dunku);
+    assert.equal(await dunku(), null);
+    await yaz(1, [saat(aksam, '22:00', '06:00', '23'), kisiSatiri(null)]);
+    assert.equal(await dunku(), null, 'yarın başlayacak değişiklik');
+    await tamam(`/vardiyalar/${gunduz}/guncelle`, { ad: 'Yeni ad', baslangic: '08:00', bitis: '16:00', molalar: [], aktif: true, surum: 1 });
+    assert.equal(await dunku(), null, 'yalnız ad değişti');
+    await gunuGelsin(1);
+    for (const isle of [false, true]) {
+      if (isle) await tx((db) => duzeniSakla(db));
+      const d = (await dunku())!;
+      assert.deepEqual([d.ilkGun, d.vardiyalar.find((v) => v.id === aksam)!.baslangic, d.kisiVardiyalari, d.matris.length], [g(-1), '16:00', [{ kisiId: kisi, vardiyaId: gunduz }], 14], String(isle));
+    }
+    // Dün, bugünkü düzene düzeltilince fark kalmaz; bugün "hemen" değişince yine gelir.
+    await tamam('/vardiya-duzeltmeleri', { ilkGun: g(-1), sonGun: g(-1), gerekce: 'ORN', satirlar: [kisiSatiri(null), saat(aksam, '22:00', '06:00', '23')] });
+    assert.equal(await dunku(), null);
+    await tamam(`/kisi-vardiyalari/${kisi}/belirle`, { vardiyaId: aksam });
+    assert.deepEqual((await dunku())!.kisiVardiyalari, []);
+  });
+
+  test('dünkü düzen: satırların sırası fark sayılmaz', async () => {
+    await yaz(1, [saat(gunduz, '17:00', '21:00', '18')]);
+    await gunuGelsin(1);
+    const hucre = matris(-1, gunduz, aksam);
+    await tamam('/vardiya-duzeltmeleri', { ilkGun: g(-1), sonGun: g(-1), gerekce: 'ORN', satirlar: [hucre, kisiSatiri(gunduz), { tur: 'vardiya-gunu', hedefId: gunduz, gun: haftaGunu(g(-1)), deger: true }, saat(gunduz, '17:00', '21:00', '18')] });
+    assert.equal((await tx((db) => planDuzenleri(db))).dunku, null);
+  });
+
+  test('düzen değişti olayı: hemen, ileri, yerine geçme, iptal ve dünkü düzeltme haber verir; ad, aynı değer, eski düzeltme ve işleme vermez', async () => {
+    let olaylar: unknown[] = [];
+    const cikan = async (is: () => Promise<unknown>) => { olaylar = []; await is(); return olaylar; };
+    const olay = (n: number, isMerkeziIdleri: number[], kisiIdleri: number[], hepsi = false) => [{ ilkGun: g(n), isMerkeziIdleri, kisiIdleri, hepsi }];
+    const birak = duzenDegistiDinle((_db, x) => { olaylar.push(x); return Promise.resolve(); });
+    const vardiya = (ad: string, bitis: string, surum: number) => () => tamam(`/vardiyalar/${gunduz}/guncelle`, { ad, baslangic: '08:00', bitis, molalar: [], aktif: true, surum });
+    const kisiye = (vardiyaId: number | null) => () => tamam(`/kisi-vardiyalari/${kisi}/belirle`, { vardiyaId });
+    const duzelt = (n: number) => () => tamam('/vardiya-duzeltmeleri', { ilkGun: g(n), sonGun: g(n), gerekce: 'ORN', satirlar: [kisiSatiri(null)] });
+    try {
+      assert.deepEqual(await cikan(vardiya('Yeni ad', '16:00', 1)), []);
+      assert.deepEqual(await cikan(kisiye(gunduz)), [], 'aynı değer');
+      assert.deepEqual(await cikan(kisiye(aksam)), olay(0, [], [kisi]));
+      assert.deepEqual(await cikan(vardiya('Yeni ad', '15:00', 2)), olay(0, [], [], true));
+      assert.deepEqual(await cikan(() => tamam('/vardiya-matrisi/degistir', { isMerkeziId: merkez, gun: 1, vardiyaId: aksam, acik: false })), olay(0, [merkez], []));
+      for (const [i, satir] of ([{ tur: 'departman', hedefId: departman, deger: gunduz }, { tur: 'varsayilan', deger: gunduz }, { tur: 'vardiya-gunu', hedefId: gunduz, gun: 7, deger: false }] as const).entries()) {
+        assert.deepEqual(await cikan(() => yaz(20 + i, [satir])), olay(20 + i, [], [], true), satir.tur);
+      }
+      assert.deepEqual(await cikan(() => yaz(5, [kisiSatiri(gunduz), matris(5, gunduz)])), olay(5, [merkez], [kisi]));
+      assert.deepEqual(await cikan(() => yaz(5, [kisiSatiri(gunduz)])), [], 'aynı değerle yerine geçme');
+      assert.deepEqual(await cikan(() => yaz(5, [kisiSatiri(null)])), olay(5, [], [kisi]));
+      const son = (await kayitlar()).at(-1)!;
+      assert.deepEqual(await cikan(() => tx((db) => ileriDegisiklikIptal(db, planci, son.id, son.surum))), olay(5, [], [kisi]));
+      await gunuGelsin(5);
+      assert.deepEqual(await cikan(() => tx((db) => duzeniSakla(db))), [], 'işleme');
+      assert.deepEqual(await cikan(duzelt(-3)), []);
+      assert.deepEqual(await cikan(duzelt(-1)), olay(-1, [], [kisi]));
+      const { duzeltmeler } = (await app.inject({ method: 'GET', url: '/api/vardiya-duzeltmeleri', headers: { cookie: cerez } })).json() as { duzeltmeler: { id: number }[] };
+      assert.deepEqual(await cikan(() => tamam(`/vardiya-duzeltmeleri/${duzeltmeler[0]!.id}/geri-al`, { gerekce: 'ORN' })), olay(-1, [], [kisi]));
+      assert.deepEqual(await cikan(() => tamam('/vardiya-duzeltmeleri', { ilkGun: g(-3), sonGun: null, gerekce: 'ORN', satirlar: [kisiSatiri(null)] })), olay(-1, [], [kisi]));
+    } finally { birak(); }
+    assert.deepEqual(await cikan(kisiye(aksam)), []);
+  });
+
+  test('düzen değişti olayı: düzeni yazan toplu ve tesis geneli komutların her biri haber verir', async () => {
+    // Merkez B'nin düzeni önceden var: hiç tanımı olmasaydı ilk tanımı dün için de geçerli olurdu.
+    await o().sahip.sorgu('INSERT INTO vardiya_matrisi (is_merkezi_id, gun, vardiya_id) SELECT $1, g, $2 FROM generate_series(1, 7) g', [merkezB, gunduz]);
+    await o().sahip.sorgu('INSERT INTO vardiya_kisi (kisi_id, vardiya_id) VALUES ($1, $2)', [kisiB, gunduz]);
+    const olaylar: unknown[] = [];
+    const birak = duzenDegistiDinle((_db, x) => { olaylar.push(x); return Promise.resolve(); });
+    const olay = (isMerkeziIdleri: number[], kisiIdleri: number[], hepsi: boolean) => ({ ilkGun: bugun, isMerkeziIdleri, kisiIdleri, hepsi });
+    try {
+      for (const [url, govde, beklenen] of [
+        ['/vardiya-matrisi/hafta-uygula', { kaynakIsMerkeziId: merkez }, olay([merkezB], [], false)],
+        ['/vardiya-matrisi/toplu-yaz', { isMerkeziIdleri: [merkez, merkezB], gunler: [1], vardiyaIdleri: [aksam], kip: 'kaldir' }, olay([merkez, merkezB], [], false)],
+        ['/vardiya-matrisi/toplu-yaz', { isMerkeziIdleri: [merkezB], gunler: [2], vardiyaIdleri: [], kip: 'ayarla' }, olay([merkezB], [], false)],
+        ['/vardiya-matrisi/kopyala', { kaynakIsMerkeziId: merkezB, hedefIsMerkeziIdleri: [merkez] }, olay([merkez], [], false)],
+        ['/kisi-vardiyalari/toplu-belirle', { kisiIdleri: [kisi, kisiB], vardiyaId: aksam }, olay([], [kisi, kisiB], false)],
+        ['/vardiya-gunleri/degistir', { vardiyaId: gunduz, gunler: [1, 2, 3] }, olay([], [], true)],
+        [`/departman-vardiyalari/${departman}/belirle`, { vardiyaId: gunduz }, olay([], [], true)],
+        ['/vardiya-varsayilani/belirle', { vardiyaId: gunduz }, olay([], [], true)],
+      ] as const) {
+        olaylar.length = 0;
+        await tamam(url, govde);
+        // Hiç tanımı olmayan departman ve varsayılan dün için de değişmiş sayılır; burada yalnız haberin geldiği ve kapsamı sınanır.
+        assert.deepEqual(olaylar.map((x) => ({ ...(x as object), ilkGun: bugun })), [beklenen], url);
+      }
+    } finally { birak(); }
   });
 
   test('geçmiş düzeltmesi ve "bundan sonra", günü gelmiş kayıtla birlikte: düzeltme yalnız kendi günlerinde üstündür', async () => {
