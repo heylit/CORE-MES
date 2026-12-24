@@ -10,8 +10,11 @@ ADR 0019. Rol senaryolarını gün döngüsüyle, aynı anda koşturur; sonucu d
 
 Her gece ana dalda kendiliğinden koşar (`.github/workflows/test-gecesi.yml`); GitHub'da "Run workflow" ile elle de başlar.
 Turlar ayrı veritabanında yan yana koşar: robot, tıklayan operatör (`tiklama/`), hata yapan insan ve sayfa yerleşimi
-(`tiklama-hata/`), telefon ve tablet (`telefon/`). Yerleşim ölçüsü şunları görmez: kabında kesilen düğme, ortası açık yarı örtülü
+(`tiklama-hata/`), telefon ve tablet (`telefon/`), zorlama ve denetçinin sınavı (`zorlama/`). Yerleşim ölçüsü şunları görmez: kabında kesilen düğme, ortası açık yarı örtülü
 düğme, yazı üstüne yazı, açık pencerenin kendi taşması.
+
+Zorlama rastgele iş dizilerini, yarıda kesilen ve aynı anda gelen komutları dener; hata veren diziyi kısaltıp koşu klasörüne yazar. Yinelemek için
+`node ekran-testleri/benzetim/zorlama/zorla.ts dizi <tohum>`. Her diziyi veritabanının kopyasında koşar; yerelde `TMIV2_ROBOT_VT_KURUCU_PAROLASI` ister.
 
 SmartES ve Logo senaryoları kendi taklidini açar; `TMIV2_SMARTES_ADRESI`, `TMIV2_LOGO_KOPRU_ADRESI` ve `TMIV2_LOGO_KOPRU_ANAHTARI` tanımlı
 değilse `denenmedi` yazarlar.
