@@ -73,6 +73,24 @@ describe('belge denetimleri (gerçek PostgreSQL)', () => {
     assert.deepEqual([adli(y, tur).bitis, adli(y, tur).kurulus, adli(y, tur).aciklama, adli(y, a).baslangic, adli(y, a).bitis, adli(y, b).baslangic], ['2030-06-10', 'Örnek Kuruluş', null, '2030-05-26', '2030-05-26', '2030-04-20']);
   });
 
+  test('yapılmış denetimin tarihi düzeltilince bağlı son gün yerinde kalır; iptal edilmiş denetime son gün bağlanmaz', async () => {
+    const [tur, a] = [yeniAd(), yeniAd()];
+    let l = tamam(await istek('POST', YOL, govde({ tur, baslangic: gunEkle(BUGUN, -10), bitis: gunEkle(BUGUN, -10), sonGunler: [{ tur: a, tarih: gunEkle(BUGUN, -20) }] })));
+    l = tamam(await durum(adli(l, tur), { durum: 'yapildi', sonuc: null }));
+    const d = adli(l, tur);
+    l = tamam(await istek('POST', `${YOL}/${String(d.id)}/duzenle`, { tur, baslangic: gunEkle(BUGUN, -9), bitis: gunEkle(BUGUN, -9), kurulus: null, aciklama: null, surum: d.surum }));
+    assert.deepEqual([adli(l, tur).baslangic, adli(l, a).baslangic], [gunEkle(BUGUN, -9), gunEkle(BUGUN, -20)]);
+    const ileri = gunEkle(BUGUN, 1);
+    const duzen = (x: BelgeDenetimiSatiri) => istek('POST', `${YOL}/${String(x.id)}/duzenle`, { tur: x.tur, baslangic: ileri, bitis: ileri, kurulus: null, aciklama: null, surum: x.surum });
+    assert.equal((await duzen(adli(l, tur))).statusCode, 400, 'yapılmış denetim ileri tarihe alınamaz');
+    l = tamam(await durum(adli(l, a), { durum: 'yapildi', sonuc: null }));
+    tamam(await duzen(adli(l, a)));
+
+    const i = await ekle();
+    tamam(await durum(i, { durum: 'iptal', neden: 'Örnek neden' }));
+    assert.equal((await istek('POST', YOL, govde({ sonGun: true, bitis: '2030-05-10', ustId: i.id }))).statusCode, 400);
+  });
+
   test('aynı istek iki kez giderse tek kayıt olur; eski sürümle düzenleme ve durum 409', async () => {
     const g = govde();
     const kimlik = crypto.randomUUID();
@@ -123,24 +141,34 @@ describe('belge denetimleri (gerçek PostgreSQL)', () => {
     const gelecek = gunEkle(BUGUN, 40);
     const a = (id: string, ek: object) => ({ id, prog: 'iso27001', kind: 'audit', type: `ORN-Eski ${id}`, date: gelecek, end: '', status: 'plan', ...ek });
     const deger = JSON.stringify({ data: { p: { audits: [
-      a('son', { kind: 'deadline', parent: 'ana', date: gunEkle(BUGUN, 25) }), a('ana', { end: gunEkle(gelecek, 1) }), a('iptal', { status: 'cancel' }), a('bozuk', { date: '2030-13-01' }),
+      a('son', { kind: 'deadline', parent: 'ana', date: gunEkle(BUGUN, 25) }), a('ana', { end: gunEkle(gelecek, 1) }), a('iptal', { status: 'cancel' }), a('bozuk', { date: gunEkle(BUGUN, -5), end: '2030-13-01' }),
+      a('biten', { date: gunEkle(BUGUN, -40), status: 'done', cb: 'ORN Kuruluş', note: 'ORN not', res: { minor: 2, items: [{ lvl: 'minor', c: '7.1.5', t: 'ORN bulgu' }] } }),
     ] } } });
     await eskiYaz(deger);
-    const takvim = async () => (await takvimKayitlari(vt(), BUGUN, gunEkle(BUGUN, 60))).filter((t) => t.baslik.includes('ORN-Eski'));
+    const takvim = async () => (await takvimKayitlari(vt(), gunEkle(BUGUN, -10), gunEkle(BUGUN, 60))).filter((t) => t.baslik.includes('ORN-Eski'));
     const eksikler = async () => ((await istek('GET', '/denetim-hazirlik/eksikler')).json() as EksiklerCevabi);
     const once = { takvim: await takvim(), eksikler: await eksikler() };
-    assert.deepEqual((await oku()).eski, { bekleyen: 3, sorunlar: [{ ad: 'ISO 27001 ORN-Eski bozuk', neden: 'tarihi okunamadı' }] });
+    const bekleyen = (await oku()).eski;
+    assert.deepEqual(bekleyen?.bekleyen.map((x) => x.replace(/ \d\d\.\d\d\.\d{4}$/, '')).sort(), ['ISO 27001 ORN-Eski ana', 'ISO 27001 ORN-Eski biten', 'ISO 27001 ORN-Eski iptal', 'ISO 27001 ORN-Eski son']);
+    assert.deepEqual(bekleyen.sorunlar, [{ ad: 'ISO 27001 ORN-Eski bozuk', neden: 'bitiş tarihi hatalı' }].map((x) => ({ ...x, ad: `${x.ad} ${gunEkle(BUGUN, -5).split('-').reverse().join('.')}` })));
 
     const c: BelgeDenetimiAktarCevabi[] = (await Promise.all([1, 2].map(() => istek('POST', `${YOL}/aktar`)))).map((x) => { assert.equal(x.statusCode, 200, x.body); return x.json(); });
-    assert.equal(c.reduce((t, x) => t + x.aktarilan, 0), 3, 'iki kişi aynı anda aktarırsa tarihler tek kalır');
+    assert.equal(c.reduce((t, x) => t + x.aktarilan, 0), 4, 'iki kişi aynı anda aktarırsa tarihler tek kalır');
     const l = await oku();
-    assert.deepEqual([l.eski?.bekleyen, l.eski?.sorunlar.length], [0, 1]);
+    assert.deepEqual([l.eski?.bekleyen.length, l.eski?.sorunlar.length], [0, 1]);
     const ana = adli(l, 'ORN-Eski ana');
     assert.deepEqual([ana.bitis, adli(l, 'ORN-Eski son').ustId, adli(l, 'ORN-Eski iptal').iptalNedeni], [gunEkle(gelecek, 1), ana.id, 'Eski kayıtta iptal edilmişti.']);
+    const biten = adli(l, 'ORN-Eski biten');
+    assert.deepEqual([biten.durum, biten.kurulus, biten.aciklama, biten.sonuc], ['yapildi', 'ORN Kuruluş', 'ORN not', '2 minör\nMinör 7.1.5: ORN bulgu']);
     assert.equal(((await istek('POST', `${YOL}/aktar`)).json() as BelgeDenetimiAktarCevabi).aktarilan, 0);
     assert.equal((await vt().tek<{ deger: string }>("SELECT veri->>'deger' AS deger FROM denetim_hazirlik_belge WHERE yol = $1", [ORTAK_KAYIT_YOLU]))?.deger, deger);
 
     const sonra = { takvim: await takvim(), eksikler: await eksikler() };
+    // Kopyalanamayan tarih eksik sayılmaz; yalnız sayısı söylenir.
+    for (const e of [once.eksikler, sonra.eksikler]) {
+      assert.equal(e.satirlar.some((s) => s.kayitlar.some((k) => k.ad.includes('ORN-Eski bozuk'))), false);
+      assert.equal(e.satirlar.find((s) => s.anahtar === 'eski-kopyalanamayan')?.metin, 'Eski kayıtta 1 tarih kopyalanamadı');
+    }
     const oz = (t: typeof once.takvim) => t.map((x) => [x.tarih, x.baslik, x.durum]);
     assert.deepEqual(oz(once.takvim), [[gunEkle(BUGUN, 25), 'ORN-Eski son', 'Son gün'], [gelecek, 'ORN-Eski ana', 'Planlı']]);
     assert.deepEqual(oz(sonra.takvim), [[gunEkle(BUGUN, 25), 'ISO 27001 · ORN-Eski son', 'Son gün'], [gelecek, 'ISO 27001 · ORN-Eski ana', 'Planlı']]);

@@ -14,7 +14,7 @@ import { useDenetim } from '../baglam.tsx';
 import { icsTakvimi, indir } from '../disa-aktar.ts';
 import { gunEkle } from '../tarih.ts';
 import {
-  ayir, belgeAdi, BELGELER, belgeSonuGerekir, belgeSonuOner, bosKayit, durumRozeti, DUZELTME_TURU, ekleGovdesi, formHatalari, kayittanForm, ortakAlanlar, sonrakiOneri,
+  ayir, BELGELER, belgeSonuGerekir, belgeSonuOner, bosKayit, durumRozeti, DUZELTME_TURU, ekleGovdesi, formHatalari, kayitAdi, kayittanForm, ortakAlanlar, sonrakiOneri,
   takvimOlaylari, tarihAraligi, turOnerileri, UC, type KayitFormu,
 } from './kurallar.ts';
 import '../denetimler/denetimler.css';
@@ -60,7 +60,7 @@ function KayitPenceresi({ kapat, kayit, ilk, ust, neden, kaydedildi, yenile }: {
       acik kapat={kapat} form={form} baslik={baslik}
       {...(yenile ? { yenile: () => { void yenile().then((k) => { if (k) { surumYaz(k.surum); form.sifirla(kayittanForm(k)); } }); } } : {})}
     >
-      {ust !== null && <p>{`${belgeAdi(ust.belge)} · ${ust.tur}, ${tarihAraligi(ust)}. Denetim kayarsa bu gün de kayar.`}</p>}
+      {ust !== null && <p>{`${kayitAdi(ust)}, ${tarihAraligi(ust)}. Denetim kayarsa bu gün de kayar.`}</p>}
       {neden !== null && <Bant rol="note">{`${neden}.`}</Bant>}
       {kayit === null && ust === null && (
         <>
@@ -102,16 +102,19 @@ function DurumPenceresi({ kapat, kayit, hedef, kaydedildi, bagli, yenile }: {
   });
   return (
     <FormPenceresi
-      acik kapat={kapat} form={form} baslik={iptal ? `${kayit.tur} iptal edilsin mi?` : kayit.durum === 'yapildi' ? 'Sonucu düzenle' : `${kayit.tur} yapıldı`}
+      acik kapat={kapat} form={form} baslik={iptal ? `${kayitAdi(kayit)} iptal edilsin mi?` : kayit.durum === 'yapildi' ? `${kayitAdi(kayit)} sonucu` : `${kayitAdi(kayit)} yapıldı`}
       kaydetMetni={iptal ? 'İptal et' : 'Kaydet'} yenile={() => { void yenile().then((k) => { if (k) { surumYaz(k.surum); form.sifirla({ sonuc: k.sonuc ?? '', neden: '' }); } }); }}
     >
       {iptal ? (
         <>
-          <p>{`İptal geri alınamaz; kayıt okunur kalır.${bagli > 0 ? ` Bağlı ${String(bagli)} son gün de iptal edilir.` : ''}`}</p>
+          <p>{`${tarihAraligi(kayit)}. İptal geri alınamaz; kayıt okunur kalır.${bagli > 0 ? ` Bağlı ${String(bagli)} son gün de iptal edilir.` : ''}`}</p>
           <CokSatir etiket="İptal nedeni" required maxLength={500} {...form.alan('neden')} />
         </>
       ) : (
-        <CokSatir etiket={kayit.sonGun ? 'Not' : 'Sonuç'} maxLength={4000} ipucu={kayit.sonGun ? 'Ne teslim edildi.' : 'Karar, bulgular ve varsa puan. Boş bırakabilirsiniz.'} {...form.alan('sonuc')} />
+        <>
+          <p>{tarihAraligi(kayit)}</p>
+          <CokSatir etiket={kayit.sonGun ? 'Not' : 'Sonuç'} maxLength={4000} ipucu={kayit.sonGun ? 'Ne teslim edildi.' : 'Karar, bulgular ve varsa puan. Boş bırakabilirsiniz.'} {...form.alan('sonuc')} />
+        </>
       )}
     </FormPenceresi>
   );
@@ -122,7 +125,7 @@ function Satir({ d, ust, bugun, ac }: { d: BelgeDenetimiSatiri; ust: BelgeDeneti
   return (
     <li>
       <button type="button" className="tc-dhv-satir" onClick={ac}>
-        <span className="tc-dhv-ad"><b>{`${belgeAdi(d.belge)} · ${d.tur}`}</b><small>{[tarihAraligi(d), ...(d.kurulus === null ? [] : [d.kurulus]), ...(ust ? [`${ust.tur} için`] : [])].join(' · ')}</small></span>
+        <span className="tc-dhv-ad"><b>{kayitAdi(d)}</b><small>{[tarihAraligi(d), ...(d.kurulus === null ? [] : [d.kurulus]), ...(ust ? [`${ust.tur} için`] : [])].join(' · ')}</small></span>
         <Rozet ton={rozet.ton}>{rozet.metin}</Rozet>
         <Simge ad="chev-right" boyut="k" />
       </button>
@@ -177,9 +180,10 @@ export function BelgeDenetimleri() {
   return (
     <div className="tc-dhv">
       {liste.eski === null && <Bant ton="uyari">Eski denetim kaydı okunamadı; oradaki tarihler bu listede eksik olabilir.</Bant>}
-      {liste.eski !== null && liste.eski.bekleyen > 0 && (
+      {liste.eski !== null && liste.eski.bekleyen.length > 0 && (
         <Bant ton="uyari" {...(yaz ? { eylem: <Dugme tur="birincil" simge="download" yukleniyor={aktar.isPending} onClick={() => { aktar.mutate(); }}>Tarihleri kopyala</Dugme> } : {})}>
-          {`Eski kayıttaki ${String(liste.eski.bekleyen)} tarih bu listede yok.${yaz ? ' Kopyalayınca eski kayıt değişmez.' : ''}`}
+          <p>{`Eski kayıttaki ${String(liste.eski.bekleyen.length)} tarih bu listede yok.${yaz ? ' Kopyalayınca eski kayıt değişmez.' : ''}`}</p>
+          <AcilirBolum baslik="Hangi tarihler"><ul className="tc-dhv-okuma">{liste.eski.bekleyen.map((ad, i) => <li key={`${String(i)}-${ad}`}>{ad}</li>)}</ul></AcilirBolum>
         </Bant>
       )}
       <Kart
@@ -205,7 +209,7 @@ export function BelgeDenetimleri() {
         </Kart>
       )}
       {secili && acik === null && (
-        <Pencere acik kapat={() => { ac(null); }} baslik={`${belgeAdi(secili.belge)} · ${secili.tur}`}>
+        <Pencere acik kapat={() => { ac(null); }} baslik={kayitAdi(secili)}>
           <div className="tc-dhv">
             <div className="tc-dhv-dugmeler"><Rozet ton={durumRozeti(secili, liste.bugun).ton}>{durumRozeti(secili, liste.bugun).metin}</Rozet></div>
             <BilgiListesi
@@ -236,7 +240,7 @@ export function BelgeDenetimleri() {
                   >Son gün ekle</Dugme>
                 )}
                 {secili.durum === 'yapildi' && <Dugme simge="edit" onClick={() => { pencereYaz({ tur: 'yapildi', id: secili.id }); }}>{secili.sonGun ? 'Notu düzenle' : 'Sonucu düzenle'}</Dugme>}
-                <Dugme simge="edit" onClick={() => { pencereYaz({ tur: 'duzenle', id: secili.id }); }}>Düzenle</Dugme>
+                <Dugme simge={secili.durum === 'yapildi' ? 'clock' : 'edit'} onClick={() => { pencereYaz({ tur: 'duzenle', id: secili.id }); }}>{secili.durum === 'yapildi' ? 'Tarihi düzenle' : 'Düzenle'}</Dugme>
                 {secili.durum === 'yapildi'
                   ? <Dugme simge="rotate" yukleniyor={planaAl.isPending} onClick={() => { planaAl.mutate(secili); }}>Yapıldı işaretini geri al</Dugme>
                   : <Dugme simge="x" onClick={() => { pencereYaz({ tur: 'iptal', id: secili.id }); }}>İptal et</Dugme>}

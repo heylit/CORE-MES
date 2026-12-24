@@ -50,8 +50,8 @@ export function GenelBakis() {
         <div className="tc-dhp-hero">
           <div className="tc-dhp-hero-metin">
             <span className="tc-dhp-ust-etiket">{`${kb.pg.s} hazırlık durumu`}</span>
-            <h2 className="tc-dhp-hero-baslik">{v ? v.t : 'Hazırlığınızı ölçmeye başlayın'}</h2>
-            <p>{v ? v.d : 'Simülasyonda denetçinin sorularını cevaplayın. Puanınız, madde bazında zayıf noktalarınız ve denetimden önce kapatmanız gereken açıklar burada belirecek.'}</p>
+            <h2 className="tc-dhp-hero-baslik">{v ? v.t : d.yetki.yazabilir ? 'Hazırlığınızı ölçmeye başlayın' : 'Simülasyon yapılmamış'}</h2>
+            <p>{v ? (d.yetki.yazabilir ? v.d : 'Eski kayıttaki son puan.') : !d.yetki.yazabilir ? 'Bu programın eski kaydında cevap yok.' : 'Simülasyonda denetçinin sorularını cevaplayın. Puanınız, madde bazında zayıf noktalarınız ve denetimden önce kapatmanız gereken açıklar burada belirecek.'}</p>
             {!na && d.yetki.yazabilir && (
               <div className="tc-dhp-tarih">
                 <Girdi etiket={`Sıradaki ${kb.pg.s} denetimi`} type="date" ipucu="Tarihi girin; haftalık program ve geri sayım buna göre kurulur." onChange={(e) => { tarihGir(e.target.value); }} />
@@ -59,8 +59,8 @@ export function GenelBakis() {
             )}
             <div className="tc-dhp-dugmeler">
               {r.answered < r.total
-                ? <Dugme tur="birincil" simge="play" onClick={() => { d.git('sim'); }}>{r.answered ? 'Simülasyona devam et' : 'Simülasyonu başlat'}</Dugme>
-                : <Dugme tur="birincil" simge="chart" onClick={() => { d.git('rapor'); }}>Raporu aç</Dugme>}
+                ? <Dugme tur={d.yetki.yazabilir ? 'birincil' : 'ikincil'} simge={d.yetki.yazabilir ? 'play' : 'eye'} onClick={() => { d.git('sim'); }}>{!d.yetki.yazabilir ? 'Simülasyonu gör' : r.answered ? 'Simülasyona devam et' : 'Simülasyonu başlat'}</Dugme>
+                : <Dugme tur={d.yetki.yazabilir ? 'birincil' : 'ikincil'} simge="chart" onClick={() => { d.git('rapor'); }}>Raporu aç</Dugme>}
               {d.yetki.yazabilir && <Dugme simge="bolt" onClick={hizliTur}>10 soruluk hızlı tur</Dugme>}
             </div>
           </div>
