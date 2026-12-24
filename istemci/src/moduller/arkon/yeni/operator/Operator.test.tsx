@@ -1960,6 +1960,16 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     expect(await screen.findByText(/İş emri açıldı: UE-DENEME-8 OP20 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 
+  it('malzeme etiketi yalnız ekrandaki adımın girdisiyle karşılaştırılır, emrin sonraki adımınınkiyle değil (5031)', async () => {
+    const istekler = kur({
+      paketler: [paket('tmi-ie-80', 'UE-DENEME-8 OP10', 8, 10)], coz: { ...coz(kart(4, 8, 'x'), 500), refakat: null, gelenler: [] },
+      girdiler: [{ uretimEmriId: 8, opNo: 10, malzemeler: [{ malzemeId: 700 }] }, { uretimEmriId: 8, opNo: 40, malzemeler: [{ malzemeId: 1 }] }],
+    });
+    await hazir(istekler);
+    okut('MLZ:1');
+    expect(await screen.findByText(/^Yanlış malzeme: .* · bu iş Malzeme #700 istiyor$/, {}, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+
   it('montaja gelen alt parça kartı teslimi alır, parçayı kullanan montaj işini önerir; iş kartsız açılır (2933 a)', async () => {
     const istekler = kur({
       paketler: [paket('tmi-ie-90', 'UE-MONTAJ-9', 9, 10, { opType: 'montaj' })], coz: coz(kart(5, 99, 'UE-ALT-99-P1'), 700),

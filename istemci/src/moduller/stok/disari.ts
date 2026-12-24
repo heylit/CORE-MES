@@ -39,7 +39,8 @@ export function adimMalzemesiniIste(iste: PanelIstemi): void {
 // 1908 a: terminal okutulan lot ya da malzeme etiketini çalışan işin rota girdisiyle karşılaştırır. Girdiler malzeme çipinin okuduğu
 // veridir (aynı anahtarlar, tek istek); kodun çözümü panelin okutmasıyla aynıdır. Yetki ve kapsam da çipinkidir: stok.istek yoksa null.
 export interface IsGirdisi { malzemeId: number; kod: string | null; ad: string | null }
-export function useIsGirdileri(istasyonKodu: string | null, uretimEmriId: number | null): { girdiler: IsGirdisi[] | null; istasyonId: number | null } {
+// Aynı istasyonda emrin birden çok adımı olabilir: opNo verilince yalnız o adımın girdileri döner; bilinmiyorsa (null) emrin buradaki bütün adımlarınınki.
+export function useIsGirdileri(istasyonKodu: string | null, uretimEmriId: number | null, opNo: number | null): { girdiler: IsGirdisi[] | null; istasyonId: number | null } {
   const yetkili = (useOturum().data?.islemler ?? []).includes('stok.istek');
   const kutu = useQuery({
     queryKey: TESLIM_KUTUSU,
@@ -57,7 +58,7 @@ export function useIsGirdileri(istasyonKodu: string | null, uretimEmriId: number
     retry: false,
   });
   if (istasyonId === null || uretimEmriId === null || !liste.data) return { girdiler: null, istasyonId };
-  const girdiler = liste.data.isler.filter((x) => x.uretimEmriId === uretimEmriId).flatMap((x) => x.malzemeler.map((m) => ({ malzemeId: m.malzemeId, kod: m.kod, ad: m.ad })));
+  const girdiler = liste.data.isler.filter((x) => x.uretimEmriId === uretimEmriId && (opNo === null || x.opNo === opNo)).flatMap((x) => x.malzemeler.map((m) => ({ malzemeId: m.malzemeId, kod: m.kod, ad: m.ad })));
   return { girdiler, istasyonId };
 }
 export const okutulanKoduCoz = (kod: string): Promise<OkutCozCevabi> => api.get<OkutCozCevabi>(`/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(kod)}`);

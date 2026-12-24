@@ -2244,5 +2244,7 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 @media (min-width: 1280px) {
   .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-ust:has(.tc-ay1-cagri-cip) > .tc-ay1-saat-buyuk { inline-size: calc(var(--dokunma) * 1.75); }
   .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-ust > .tc-ay1-saat-buyuk { flex: 0 999 auto; min-inline-size: calc(var(--dokunma) * 1.75); padding-inline: var(--b-1); }
-  .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-saat-buyuk > .tc-ay1-saat-alt { display: block; min-inline-size: 0; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Bağlantı durumu vardiyanın altında kendi satırındadır: kısalan yalnız vardiya yazısıdır, durum onun yanına kayıp kesilmez. */
+  .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-saat-buyuk > .tc-ay1-saat-alt { min-inline-size: 0; max-inline-size: 100%; overflow: hidden; }
+  .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-saat-buyuk > .tc-ay1-saat-alt > small { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
 }

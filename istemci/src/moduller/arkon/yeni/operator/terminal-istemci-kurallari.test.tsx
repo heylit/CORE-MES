@@ -13,7 +13,7 @@ const paket = (target: number) => ({
   id: 'tmi-ie-79', no: 'UE-DENEME-79', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
   target, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '',
   plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
-  status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 79, isEmriId: 790 },
+  status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 79, isEmriId: 790, opNo: 10 } as { emirId: number; isEmriId: number; opNo?: number },
 });
 const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
 const SECENEKLER = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'sor', etiket: 'Sorarak geç' }, { deger: 'gec', etiket: 'Direkt geç' }];
@@ -452,6 +452,131 @@ describe('4695 reddedilen bitirme', () => {
     expect(await screen.findByText('İş bitmedi · UE-DENEME-79 · ORN parti gelmedi', undefined, { timeout: 10000 })).toBeTruthy();
     await waitFor(() => { expect(sonucDurumlari(istekler, 'tmi-ie-79').at(-1)).toBe('running'); }, { timeout: 10000 });
   }, 40000);
+});
+
+describe('5031 sıradaki iş önceki adımı bekliyorsa atlanmaz', () => {
+  // Emrin 10. adımı ekranda, 20. adımı fasonda, 40. adımı yine bu istasyonda.
+  const is40 = { ...paket(20), id: 'tmi-ie-794', op: 'Op 40 · Torna', publishedAt: 5, tmi: { emirId: 79, isEmriId: 794, opNo: 40 } };
+  const baska = { ...paket(20), id: 'tmi-ie-810', no: 'UE-DENEME-81', publishedAt: 4, tmi: { emirId: 81, isEmriId: 810, opNo: 10 } };
+  const panoKur = () => {
+    const once = globalThis.fetch;
+    const adim = (isEmriId: number, opNo: number, ad: string, durum: string, fason = false) => ({ isEmriId, opNo, ad, durum, fason });
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => (String(adres).includes('/arkon/is-takibi') ? new Response(JSON.stringify({
+      an: '2026-12-24T10:00:00.000Z', malzemeOkunur: false,
+      isler: [{ isEmriId: 790, emirId: 79, sutun: 'simdi' }, { isEmriId: 794, emirId: 79, sutun: 'onceki' }, { isEmriId: 810, emirId: 81, sutun: 'baslayabilir' }],
+      emirler: [{ emirId: 79, adimlar: [adim(790, 10, 'Torna', 'calisiyor'), adim(792, 20, 'Kaplama', 'bekliyor', true), adim(794, 40, 'Torna', 'bekliyor')] }],
+    }), { status: 200 }) : once(adres, istek)));
+  };
+
+  it('başka uygun iş yoksa ekran değişmez, beklenen fason adım yazılır', async () => {
+    const { istekler } = kur({ [BITIRME]: 'gec' }, 20, [], false, [is40]);
+    panoKur();
+    await baslat(istekler);
+    await bitir();
+    fireEvent.click(await screen.findByRole('button', { name: /Sıradaki işe geç/ }, { timeout: 10000 }));
+    expect((await screen.findAllByText(/^Op 20 Kaplama \(fason\) bekleniyor · UE-DENEME-79$/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Op 40 · Torna')).toBeNull();
+    expect(screen.getByText('Sıradaki iş bekliyor')).toBeTruthy();
+  }, 40000);
+
+  it('sırası gelmiş başka iş varsa o açılır', async () => {
+    const { istekler } = kur({ [BITIRME]: 'gec' }, 20, [], false, [is40, baska]);
+    panoKur();
+    await baslat(istekler);
+    await bitir();
+    fireEvent.click(await screen.findByRole('button', { name: /Sıradaki işe geç/ }, { timeout: 10000 }));
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+});
+
+describe('5031 terminal açılınca kuyruğun başı önceki adımı bekliyorsa', () => {
+  const baska = { ...paket(20), id: 'tmi-ie-810', no: 'UE-DENEME-81', publishedAt: 4, tmi: { emirId: 81, isEmriId: 810, opNo: 10 } };
+  const pano = () => {
+    const once = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => (String(adres).includes('/arkon/is-takibi') ? new Response(JSON.stringify({
+      an: '2026-12-24T10:00:00.000Z', malzemeOkunur: false,
+      isler: [{ isEmriId: 790, emirId: 79, sutun: 'onceki' }, { isEmriId: 810, emirId: 81, sutun: 'baslayabilir' }],
+      emirler: [{ emirId: 79, adimlar: [{ isEmriId: 789, opNo: 5, ad: 'Kaplama', durum: 'bekliyor', fason: true }, { isEmriId: 790, opNo: 10, ad: 'Torna', durum: 'bekliyor', fason: false }] }],
+    }), { status: 200 }) : once(adres, istek)));
+  };
+
+  it('sırası gelmiş iş ekrana gelir; operatör bekleyen işi listeden açarsa ekran değişmez, uyarı yazar', async () => {
+    kur({ [BITIRME]: 'gec' }, 20, [], false, [baska]);
+    pano();
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Sıradaki işler/ }));
+    const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, { timeout: 10000 });
+    fireEvent.click(within(p).getAllByRole('row').find((r) => (r.textContent ?? '').includes('UE-DENEME-79'))!);
+    fireEvent.click(within(p).getByRole('button', { name: 'Bu işe geç' }));
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-79/ }, { timeout: 10000 })).toBeTruthy();
+    expect((await screen.findAllByText(/Önceki adım bitmedi · Op 5 Kaplama \(fason\)/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+  }, 40000);
+
+  it('sırası gelmiş iş yoksa ekrandaki iş kalır ve beklediği adım yazılır', async () => {
+    kur({ [BITIRME]: 'gec' }, 20);
+    pano();
+    expect((await screen.findAllByText(/Önceki adım bitmedi · Op 5 Kaplama \(fason\)/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { name: /UE-DENEME-79/ })).toBeTruthy();
+  }, 40000);
+});
+
+// Biten adımın paketini sunucu artık vermez; başlamamış işin paketi de geri çekilebilir. İkisinde de yenilenen liste ekrandaki işi taşımaz.
+describe('5031 ekrandaki iş yenilenen listede yoksa', () => {
+  const is40 = { ...paket(20), id: 'tmi-ie-794', op: 'Op 40 · Torna', publishedAt: 5, tmi: { emirId: 79, isEmriId: 794, opNo: 40 } };
+  const baska = { ...paket(20), id: 'tmi-ie-810', no: 'UE-DENEME-81', publishedAt: 4, tmi: { emirId: 81, isEmriId: 810, opNo: 10 } };
+  const yenile = async (kalan: ReturnType<typeof paket>[], biter: boolean) => {
+    const { istekler } = kur({ [BITIRME]: 'gec' }, 20, [], false, kalan);
+    const once = globalThis.fetch;
+    let dustu = false;
+    let okuma = 0;
+    let iletiler: unknown[] = [];
+    const adim = (isEmriId: number, opNo: number, ad: string, durum: string, fason = false) => ({ isEmriId, opNo, ad, durum, fason });
+    const cevap = (g: unknown) => new Response(JSON.stringify(g), { status: 200 });
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      const a = String(adres);
+      if (a.includes('/arkon/is-takibi')) {
+        return cevap({
+          an: '2026-12-24T10:00:00.000Z', malzemeOkunur: false,
+          isler: [...(dustu ? [] : [{ isEmriId: 790, emirId: 79, sutun: 'simdi' }]), { isEmriId: 794, emirId: 79, sutun: 'onceki' }, { isEmriId: 810, emirId: 81, sutun: 'baslayabilir' }],
+          emirler: [{ emirId: 79, adimlar: [adim(790, 10, 'Torna', dustu && biter ? 'tamam' : 'calisiyor'), adim(792, 20, 'Kaplama', 'bekliyor', true), adim(794, 40, 'Torna', 'bekliyor')] }],
+        });
+      }
+      if (a.includes('/arkon/iletiler') && (istek?.method ?? 'GET') === 'GET') { const l = iletiler; iletiler = []; return cevap({ son: 5, iletiler: l }); }
+      if (dustu && /\/arkon\/belgeler\/pkgs(\?|$)/.test(a) && ++okuma > 0) return cevap({ belgeler: kalan.map((x) => ({ kimlik: x.id, surum: 99999999, govde: x })) });
+      return once(adres, istek);
+    });
+    if (biter) {
+      await baslat(istekler);
+      await bitir();
+      await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 });
+      fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    } else expect(await screen.findByText('Op 10 · Torna', undefined, { timeout: 10000 })).toBeTruthy();
+    dustu = true;
+    iletiler = [{ type: '$db', store: 'pkgs', id: '', plan: true }];
+    await waitFor(() => { expect(okuma).toBeGreaterThan(0); }, { timeout: 15000 });
+    await new Promise((r) => setTimeout(r, 1000));
+  };
+
+  it('biten iş ekranda kalır; sıradaki işe geçiş sırası gelmiş işi açar', async () => {
+    await yenile([is40, baska], true);
+    expect(screen.getByText('Op 10 · Torna')).toBeTruthy();
+    expect(screen.queryByText('Op 40 · Torna')).toBeNull();
+    fireEvent.click(grup().getByRole('button', { name: /Sıradaki İş/ }));
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
+  }, 60000);
+
+  it('biten işin ardındaki adım fasonu bekliyorsa ekran değişmez', async () => {
+    await yenile([is40], true);
+    fireEvent.click(grup().getByRole('button', { name: /Sıradaki İş/ }));
+    expect((await screen.findAllByText(/^Op 20 Kaplama \(fason\) bekleniyor · UE-DENEME-79$/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+    expect(screen.getByText('Op 10 · Torna')).toBeTruthy();
+    expect(screen.queryByText('Op 40 · Torna')).toBeNull();
+  }, 60000);
+
+  it('paketi geri çekilen işin yerine sırası gelmiş iş gelir', async () => {
+    await yenile([is40, baska], false);
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 15000 })).toBeTruthy();
+  }, 60000);
 });
 
 describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () => {
