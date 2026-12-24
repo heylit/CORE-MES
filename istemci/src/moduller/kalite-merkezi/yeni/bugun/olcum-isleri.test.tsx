@@ -200,6 +200,27 @@ describe('ölçü satırından giriş: sıra ve kapanış', () => {
     await waitFor(() => { expect((p.getByRole('button', { name: 'Onayla' }) as HTMLButtonElement).disabled).toBe(false); });
   });
 
+  it('kapatma sorusu, kayıt bitip kalktıktan sonra yeni ölçü yazılırken kendiliğinden yeniden çıkmaz', async () => {
+    basisiAyir();
+    const v: Sunucu = { isler: [{ ...IS, girilen: 0 }], olculer: [olcu(1, null), olcu(2, null)] };
+    let birak = (): void => undefined;
+    v.yaz = () => new Promise<Response>((r) => { birak = () => { v.olculer = [olcu(1, '10.01'), olcu(2, null)]; r(json(200, { olcumler: [] })); }; });
+    ac(MUHENDIS, v);
+    fireEvent.click(await within(await tablo()).findByRole('button', { name: 'Ölç' }));
+    const p = within(await screen.findByRole('dialog', { name: /^Ölçüm/ }));
+    fireEvent.click(await p.findByRole('button', { name: 'Ölç' }));
+    fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,01' } });
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    await new Promise((r) => { setTimeout(r, 50); });
+    fireEvent.click(p.getByRole('button', { name: /Kapat/ }));
+    expect(await screen.findByRole('button', { name: 'Kaydetmeden kapat' })).toBeTruthy();
+    birak();
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Kaydetmeden kapat' })).toBeNull(); });
+    fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '1' } });
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(screen.queryByRole('button', { name: 'Kaydetmeden kapat' })).toBeNull();
+  });
+
   it('panel kapandıktan sonra kaydedilemeyen ölçü söylenir', async () => {
     basisiAyir();
     const v: Sunucu = { isler: [{ ...IS, girilen: 0 }], olculer: [olcu(1, null), olcu(2, null)] };

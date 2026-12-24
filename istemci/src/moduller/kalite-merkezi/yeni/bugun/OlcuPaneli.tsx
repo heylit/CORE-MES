@@ -30,6 +30,9 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
   const [olcuyor, olcuyorYaz] = useState(false);
   const [cikis, cikisYaz] = useState(false);
   const giris = useOlcuYazimi(olculer, olc && ((satir) => olc.yaz({ uretimEmriId: olc.uretimEmriId, ...(olc.numuneId === undefined ? {} : { numuneId: olc.numuneId }), olcumler: [satir] })), yenile);
+  // Kayıt soru açıkken bittiyse soru unutulur; yoksa sonraki ölçü yazılırken kendiliğinden yeniden çıkar.
+  const engelli = giris.engel !== null;
+  useEffect(() => { if (!engelli) cikisYaz(false); }, [engelli]);
   const govde = useRef<HTMLDivElement>(null);
   const hazir = olculer !== undefined;
   // Alan dar ekranda düğmelerin altında kalır: gerekçesiz basışta görünür yere gelmezse düğme çalışmamış sanılır.
