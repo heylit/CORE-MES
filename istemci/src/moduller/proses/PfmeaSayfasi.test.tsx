@@ -370,6 +370,24 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     expect(screen.queryByRole('button', { name: /operasyona bağla/i })).toBeNull();
   });
 
+  it('kontrol planı adayları operasyonu kimlikle yazar: aynı numaralı bugünkü operasyon sanılmaz (4991)', async () => {
+    sunucuKur({ ...karisik, pfmea: { ...karisik.pfmea!, satirlar: karisik.pfmea!.satirlar.map((s) => ({ ...s, oncelik: 'yuksek' as const })) } }, dizilmis);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
+    const bolum = (await screen.findByRole('heading', { name: 'Kontrol planı adayları' })).closest('section')!;
+    expect(within(bolum).getAllByRole('listitem').map((l) => l.querySelector('span')!.textContent!.split(' · ').slice(0, 2).join(' · ').replace(/ · ORN.*| · Çap.*/, ''))).toEqual(['OP 20', 'Eski OP 10 · operasyonu belirsiz', 'Rotadan kalktı · Taşlama']);
+  });
+
+  it('bütün operasyonlar dolu olsa da yayın penceresi belirsiz zinciri söyler (4991)', async () => {
+    const s = karisik.pfmea!.satirlar;
+    sunucuKur({ ...karisik, pfmea: { ...karisik.pfmea!, satirlar: [...s, { ...s[0]!, sira: 4, zincirNo: 4, operasyonId: 2, opNo: 10, hataTuru: 'ORN yeni zincir' }] } }, dizilmis);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
+    expect(await screen.findByRole('heading', { name: 'Yayın kapısı' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /neden hata zinciri yok/ })).toBeNull();
+    expect(screen.getByText(/1 zincirin operasyonu belirsiz/)).toBeTruthy();
+  });
+
   it('belirsiz zincir düzenlenince dokunulmayan operasyonu olduğu gibi gider (4991)', async () => {
     const yollar = sunucuKur(karisik, dizilmis);
     cizdir();
