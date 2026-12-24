@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { setTimeout as bekle } from 'node:timers/promises';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -906,15 +907,25 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
       await ac();
     });
 
-    test('ayar kaydedilirken süren okuma turu damgayı silmez ve beklemez', async () => {
+    test('ayar kaydedilirken başlayan okuma turu kaydı bekler ve damgayı silmez', async () => {
       const k = await kur();
       await kapat();
       let yazilan: Date | null = null;
+      let tur: Promise<unknown> = Promise.resolve();
       await vt().tx(async (db) => {
         await modulAyariDegistir(db, yoneticiId, AYAR, true, false, { modul: 'smartes', yol: '/ornek', yetki: 'ayarlar.yaz' });
         yazilan = (await db.tek<{ acilis: Date }>('SELECT acilis FROM smartes_sayim_aktarimi'))!.acilis;
-        await oku([satir(k, 9705, 1, bas(simdi))]);
+        // Aktarım sırası (4916) ayar kaydının tuttuğu satırdadır: tur kaydın bitmesini bekler, kilitlenmez.
+        const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!;
+        tur = oku([satir(k, 9705, 1, bas(simdi))]);
+        tur.catch(() => undefined);
+        const son = Date.now() + 4000;
+        while ((await sahip().sorgu('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid])).length === 0) {
+          assert.ok(Date.now() < son, 'tur sırayı beklemedi');
+          await bekle(15);
+        }
       });
+      await tur;
       assert.ok(yazilan !== null);
       assert.deepEqual(await damga(), yazilan);
     });
