@@ -320,6 +320,8 @@ export interface EmirKaydi {
   // Adım alanları rotasız emrin adımlarını göstermek içindir (uretim-emirleri B13).
   isEmirleri: readonly {
     sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; saglamAdet: number | null; canliAdet: number | null;
+    // Çalışan adımın sağlam dışındaki sayımı; yoksa alan yok.
+    canliDiger?: { hurda: number; kararBekliyor: number; red: number } | undefined;
     ad: string; operasyonTipiId: number; istasyonId: number | null; ayarSuresiDk: string | null; birimSureDk: string | null;
     // Emirdeki üretim yeri (UE-URY): kaynak fason ise adım dışarıda yapılır; termin yalnız fasonda dolu.
     kaynak?: { tur: string; id: number } | null; terminGun?: number | null;
