@@ -4,7 +4,7 @@ import { emirMalzemeleri, emirlerinBirlesmisKollari } from '../../uretim-emirler
 import { bindenMetin, birimSayisi, YERI_BILINMIYOR, gidecekYerleri, parcaYerleri, yerMetni } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { EmirParcaYeri } from '../sorgular.ts';
-import { fasonYariParcasi } from './dis-akis.ts';
+import { fasonaGidenParcalar } from './dis-akis.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { emirlerinParcaBirimleri, parcaBirimi } from './uretim.ts';
 
@@ -51,11 +51,15 @@ export async function fasonaGidecekYerMetinleri(db: Db, l: readonly { uretimEmri
   const sonuc = new Map<number, string>();
   for (const x of l) {
     const urun = urunler.get(x.uretimEmriId)?.malzemeNo ?? null;
-    const p = urun === null ? null : await fasonYariParcasi(db, x.uretimEmriId, urun, x.isEmriId) ?? { malzemeId: urun, statuId: null, emirPartisi: true, birim: '1' };
-    if (p === null || (!p.emirPartisi && p.statuId === null)) { sonuc.set(x.isEmriId, YERI_BILINMIYOR); continue; }
-    const birAdet = parcaBirimi(p, birimler.get(x.uretimEmriId) ?? []) ?? birimSayisi(p.birim);
-    sonuc.set(x.isEmriId, yerMetni(gidecekYerleri((yerler.get(x.uretimEmriId) ?? [])
-      .filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId && y.firmaId === null).map((y) => ({ ...y, birAdet })), x.gidecek)));
+    const metinler = (urun === null ? [] : await fasonaGidenParcalar(db, x.uretimEmriId, urun, x.isEmriId)).map((p) => {
+      if (!p.emirPartisi && p.statuId === null) return YERI_BILINMIYOR;
+      // Birleştirmede adet, birleşen adettir: iki parça veren dalın 18'i 9 yazılır.
+      const birAdet = (p.dallar.length > 0 ? null : parcaBirimi(p, birimler.get(x.uretimEmriId) ?? [])) ?? birimSayisi(p.birim);
+      const yer = yerMetni(gidecekYerleri((yerler.get(x.uretimEmriId) ?? [])
+        .filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId && y.firmaId === null).map((y) => ({ ...y, birAdet })), x.gidecek));
+      return p.dallar.length === 0 ? yer : `OP ${p.dallar.join(', ')}: ${yer}`;
+    });
+    sonuc.set(x.isEmriId, metinler.join(' · ') || YERI_BILINMIYOR);
   }
   return sonuc;
 }
