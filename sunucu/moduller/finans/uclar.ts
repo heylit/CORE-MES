@@ -293,7 +293,7 @@ const yilButcesiUclari = [
   uc({ yontem: 'POST', yol: '/finans/butce-raporu/sapma-notu', yetki: RAPOR_OKUMA, tekrarKorumali: true, govde: sapmaNotuGovdesi, cevap: sapmaNotuYazmaCevabi,
     isle: ({ db, kullanici, govde }) => sapmaNotuYaz(db, kullanici, { ...govde, bugun: tesisGunu(new Date()) }) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/ac', yetki: 'finans.butce-yaz', tekrarKorumali: true, govde: yilButcesiAcGovdesi, cevap: yilButcesiYazmaCevabi,
-    isle: ({ db, kullanici, govde }) => yilButcesi.yilButcesiAc(db, kullanici, govde.yil) }),
+    isle: ({ db, kullanici, govde }) => yilButcesi.yilButcesiAc(db, kullanici, govde.yil, tesisGunu(new Date())) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/degisiklik', yetki: 'finans.butce-yaz', tekrarKorumali: true, govde: yilButcesiDegisiklikGovdesi, cevap: yilButcesiYazmaCevabi,
     isle: ({ db, kullanici, govde }) => yilButcesi.degisiklikAc(db, kullanici, govde, tesisGunu(new Date())) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/baslangic', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,

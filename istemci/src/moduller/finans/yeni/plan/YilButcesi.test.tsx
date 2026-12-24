@@ -406,11 +406,54 @@ describe('Yıl bütçesi değişikliğinde ay ve yıl dönümü', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Başlangıcı Ağustos ayına al' }));
     await waitFor(() => expect(yazmalar).toEqual([{ yol: '/6/baslangic', govde: { surum: 3 } }]));
   });
-  it('onay beklerken ay dönerse onaylayan bitmiş ayların değişeceğini okur', async () => {
-    sunucu(acik('onayda', 8));
+  it('5053: onay beklerken biten ayın tutarı değişiyorsa onaylanmaz, geri gönderilir; değişmiyorsa onaylanır', async () => {
+    const v = acik('onayda', 8);
+    sunucu(v);
     await ac(ONAYLAYAN);
-    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
-    expect(within(screen.getByRole('dialog')).getByText(/Bitmiş ayların tutarı da değişir \(Haziran ayından itibaren\)/)).toBeTruthy();
+    expect(screen.getByText(/o ayın tutarını değiştiriyor; onaylanmaz/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onayla' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Geri gönder' }).disabled).toBe(false);
+    cleanup();
+    // Yalnız içinde bulunulan ay değişmiş: bitmiş aylar aynı.
+    sunucu({ ...v, butce: { ...v.butce!, onceki: { surumNo: 1, hucreler: v.butce!.hucreler }, hucreler: [...v.butce!.hucreler, h(null, 'personel', 8, '5.00')] } });
+    await ac(ONAYLAYAN);
+    expect(screen.getByText(/aynı olduğu için onaylanabilir/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onayla' }).disabled).toBe(false);
+  });
+  it('5053: bitmiş ayı belirlemiş revizyonun onayı geri alınmaz; ayı bitmemişse alınır', async () => {
+    const onayli = (degisebilenIlkAy: number) => { const v = acik('taslak', degisebilenIlkAy), hucreler = [h(null, 'personel', 7, '5.00')]; return { ...v, gecerliSurumNo: 2, butce: { ...v.butce!, durum: 'onayli' as const, hucreler }, surumler: v.surumler.map((s) => ({ ...s, durum: 'onayli' as const })) }; };
+    sunucu(onayli(8));
+    await ac(ONAYLAYAN);
+    expect(screen.queryByRole('button', { name: 'Onayı geri al' })).toBeNull();
+    expect(screen.getByText(/bitmiş bir ayın tutarını belirledi/)).toBeTruthy();
+    cleanup();
+    sunucu(onayli(7));
+    await ac(ONAYLAYAN);
+    expect(screen.getByRole('button', { name: 'Onayı geri al' })).toBeTruthy();
+    expect(screen.queryByText(/bitmiş bir ayın tutarını belirledi/)).toBeNull();
+  });
+  it('5053: onayı geri alınan yılın yeni bütçesinde bitmiş ay yazılmaz; ay dönünce başlangıç alınır, yıl bitince yeni sürüm açılmaz', async () => {
+    const yeni = (degisebilenIlkAy: number) => cevap(butce({ id: 6, surumNo: 2, baslangicAyi: 6, onceki: { surumNo: 1, hucreler: butce().hucreler } }), { surumler: [{ surumNo: 2, durum: 'taslak', tur: 'ilk', baslangicAyi: 6 }, { surumNo: 1, durum: 'geri_alindi', tur: 'ilk', baslangicAyi: null }], degisebilenIlkAy });
+    sunucu(yeni(6));
+    await ac(GIREN);
+    expect(screen.getByText('Onaylanmış bitmiş ayların tutarı değişmez.')).toBeTruthy();
+    expect(screen.queryByLabelText('Personel, May')).toBeNull();
+    expect(kutu('Personel, Haz')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onaya gönder' }).disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Değişiklikten vazgeç' })).toBeNull();
+    cleanup();
+    const yazmalar = sunucu(yeni(8));
+    await ac(GIREN);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onaya gönder' }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Başlangıcı Ağustos ayına al' }));
+    await waitFor(() => expect(yazmalar).toEqual([{ yol: '/6/baslangic', govde: { surum: 3 } }]));
+    for (const [ilkAy, sayi] of [[6, 1], [null, 0]] as const) {
+      cleanup();
+      sunucu(cevap(butce({ durum: 'geri_alindi' }), { degisebilenIlkAy: ilkAy }));
+      await ac(GIREN);
+      expect(screen.queryAllByRole('button', { name: 'Yeni sürüm aç' })).toHaveLength(sayi);
+      expect(screen.queryAllByText(/taşınır\. Bitmiş ayların tutarı değişmez/)).toHaveLength(sayi);
+    }
   });
   it('bitmiş yılda değişiklik açılmaz, açık kalandan yalnız vazgeçilir', async () => {
     sunucu(acik('taslak', null));

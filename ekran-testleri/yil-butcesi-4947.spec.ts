@@ -63,6 +63,36 @@ test.describe('muhasebe', () => {
   });
 });
 
+// 5053: bir kez onaylanmış bitmiş ay hiçbir yolla değişmez.
+test.describe('bitmiş ay kilidi', () => {
+  const YENI = { surumNo: 2, durum: 'taslak', tur: 'ilk', baslangicAyi: 7 };
+  test.describe('muhasebe', () => {
+    test.use({ hesap: 'ornek.muhasebe' });
+    test('onayı geri alınan yılın yeni bütçesinde bitmiş ay kapalı, kalan aylar açıktır; sayfa taşmaz', async ({ page, ag, ac }) => {
+      await page.route('**/api/finans/yil-butcesi?*', (r) => r.fulfill({ json: { ...CEVAP, degisebilenIlkAy: 7, surumler: [YENI, { ...ILK, durum: 'geri_alindi' }], butce: { ...CEVAP.butce, id: 2, ...YENI, onceki: { surumNo: 1, hucreler: HUCRELER } } } }));
+      await ac('/finans/butce?gorunum=yil');
+      await expect(page.getByText('Onaylanmış bitmiş ayların tutarı değişmez.')).toBeVisible();
+      const kalem = page.locator('.tc-fc-yb-kalem').filter({ hasText: 'Genel yönetim' });
+      if (!await page.getByLabel(/^Genel yönetim.*, Ara$/).isVisible()) await kalem.locator('summary').click();
+      await expect(page.getByLabel(/^Genel yönetim.*, Haz$/)).toHaveCount(0);
+      await expect(page.getByLabel(/^Genel yönetim.*, Tem$/)).toBeVisible();
+      expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+      expect(ag.hatalar).toEqual([]);
+    });
+  });
+  test.describe('yönetici', () => {
+    test('onay beklerken biten ayı değiştiren bütçe onaylanmaz, geri gönderilir; sayfa taşmaz', async ({ page, ag, ac }) => {
+      await page.route('**/api/finans/yil-butcesi?*', (r) => r.fulfill({ json: { ...DEGISIKLIK, degisebilenIlkAy: 8, surumler: [{ ...REVIZYON, durum: 'onayda' }, ILK], butce: { ...DEGISIKLIK.butce, durum: 'onayda' } } }));
+      await ac('/finans/butce?gorunum=yil');
+      await expect(page.getByText(/o ayın tutarını değiştiriyor/)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Onayla', exact: true })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Geri gönder' })).toBeEnabled();
+      expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+      expect(ag.hatalar).toEqual([]);
+    });
+  });
+});
+
 test.describe('yetkisiz', () => {
   test.use({ hesap: 'ornek.mudur' });
   test('müdür adresle açsa da yıl bütçesini görmez, bütçe istenmez', async ({ page, ac }) => {

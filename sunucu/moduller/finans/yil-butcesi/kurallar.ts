@@ -6,14 +6,19 @@ const OLAY_DURUMU: Record<YilButcesiOlayi, YilButcesiDurumu> = { gonder: 'onayda
 export const durumHesapla = (sonOlay: YilButcesiOlayi | null): YilButcesiDurumu => (sonOlay === null ? 'taslak' : OLAY_DURUMU[sonOlay]);
 
 // Yılın sürümleri yeniden eskiye. Geçerli olan en yeni onaylı sürümdür; açık olan taslak ya da onaydakidir (yılda en çok bir tane).
-export interface ZincirSurumu { id: number; surumNo: number; tur: YilButcesiTuru; durum: YilButcesiDurumu }
-export interface Zincir<S> { gecerli: S | null; acik: S | null; son: S | null; yeniNo: number }
+export interface ZincirSurumu { id: number; surumNo: number; tur: YilButcesiTuru; durum: YilButcesiDurumu; sonOlayId: number | null }
+export interface Zincir<S> { gecerli: S | null; acik: S | null; son: S | null; dayanak: S | null; donulecek: S | null; yeniNo: number }
 export function zincir<S extends ZincirSurumu>(surumler: readonly S[]): Zincir<S> {
-  const sirali = [...surumler].sort((a, b) => b.surumNo - a.surumNo);
+  const sirali = [...surumler].sort((a, b) => b.surumNo - a.surumNo), gecerli = sirali.find((s) => s.durum === 'onayli') ?? null;
   return {
-    gecerli: sirali.find((s) => s.durum === 'onayli') ?? null, acik: sirali.find((s) => s.durum === 'taslak' || s.durum === 'onayda') ?? null,
+    gecerli, acik: sirali.find((s) => s.durum === 'taslak' || s.durum === 'onayda') ?? null,
     // Vazgeçilen sürüm hiç açılmamış gibidir, yalnız numarası kullanılmıştır.
     son: sirali.find((s) => s.durum !== 'vazgecildi') ?? null, yeniNo: (sirali[0]?.surumNo ?? 0) + 1,
+    // Bitmiş ayların tutarı buradan okunur: geçerli sürüm, yoksa en son geçerliliğini yitiren. Numarası büyük olan değildir; onayı önce
+    // geri alınan değişiklikten sonra eski sürüm geçerli kalmış olabilir.
+    dayanak: gecerli ?? sirali.filter((s) => s.durum === 'geri_alindi').sort((a, b) => (b.sonOlayId ?? 0) - (a.sonOlayId ?? 0))[0] ?? null,
+    // Geçerli sürümün onayı geri alınınca geçerli olacak sürüm.
+    donulecek: sirali.filter((s) => s.durum === 'onayli')[1] ?? null,
   };
 }
 
@@ -33,6 +38,8 @@ export function degisiklikHatasi(z: Zincir<ZincirSurumu>, g: { yil: number; basl
 
 export interface GecisDurumu {
   id: number; durum: YilButcesiDurumu; tur: YilButcesiTuru; yil: number; baslangicAyi: number | null; oncekiId: number | null; bugun: string; zincir: Zincir<ZincirSurumu>;
+  // Onayla: bu sürümün, onay_geri_al: yeniden geçerli olacak sürümün bitmiş aylarının tutarı bugün bilinenden farklı mı.
+  bitmisAyDegisir: boolean;
   // Yalnız göndermede okunur.
   hucreSayisi: number; degisen: boolean; turHatasi: string | null; gerekce: string | null;
 }
@@ -43,10 +50,11 @@ export function gecisHatasi(d: GecisDurumu, islem: YilButcesiOlayi): string | nu
   if (islem === 'gonder') {
     if (d.durum !== 'taslak') return d.durum === 'onayda' ? 'Bütçe zaten onayda.' : d.durum === 'vazgecildi' ? 'Vazgeçilmiş sürüm gönderilmez.' : 'Onaylanmış bütçe yeniden gönderilmez.';
     if (d.hucreSayisi === 0) return 'Tutar girilmemiş bütçe onaya gönderilmez.';
-    if (!degisiklik) return null;
+    if (d.baslangicAyi === null) return null;
     if (bittiMi) return `${d.yil} bitti; bitmiş yılın bütçesi değişmez.`;
     if (oncekiGecersiz) return ONCEKI_GECERSIZ;
-    if (d.baslangicAyi! < enErkenAy(d.yil, d.bugun)!) return 'Başlangıç ayı geçti; önce başlangıcı ilerletin.';
+    if (d.baslangicAyi < enErkenAy(d.yil, d.bugun)!) return 'Başlangıç ayı geçti; önce başlangıcı ilerletin.';
+    if (!degisiklik) return null;
     if (!d.degisen) return 'Hiçbir tutar değişmemiş; gönderilecek değişiklik yok.';
     if (d.turHatasi !== null) return d.turHatasi;
     return d.gerekce === null ? 'Onaylı bütçeyi değiştirmenin gerekçesini yazın.' : null;
@@ -60,24 +68,32 @@ export function gecisHatasi(d: GecisDurumu, islem: YilButcesiOlayi): string | nu
     if (d.durum !== 'onayli') return 'Bütçe onaylı değil.';
     if (bittiMi) return `${d.yil} bitti; bitmiş yılın onayı geri alınmaz.`;
     if (d.zincir.acik !== null) return 'Bu sürümden sonra açılmış bir sürüm var; önce o kapanmalı.';
-    return d.zincir.gecerli?.id === d.id ? null : 'Geçerli olan daha yeni bir sürüm var; önce onun onayı geri alınır.';
+    if (d.zincir.gecerli?.id !== d.id) return 'Geçerli olan daha yeni bir sürüm var; önce onun onayı geri alınır.';
+    return d.bitmisAyDegisir ? 'Bu sürüm bitmiş bir ayın tutarını belirledi; onayı geri alınırsa o ay da değişir. Kalan ayları "Bütçeyi değiştir" ile düzeltin.' : null;
   }
   if (d.durum !== 'onayda') return 'Bütçe onayda değil.';
   if (islem !== 'onayla') return null;
-  return bittiMi ? `${d.yil} bitti; bitmiş yılın bütçesi onaylanmaz.` : oncekiGecersiz ? ONCEKI_GECERSIZ : null;
+  if (bittiMi) return `${d.yil} bitti; bitmiş yılın bütçesi onaylanmaz.`;
+  if (oncekiGecersiz) return ONCEKI_GECERSIZ;
+  return d.bitmisAyDegisir ? 'Onay beklerken ay bitti; bitmiş ayın tutarı değişmez. Bütçeyi geri gönderin, başlangıç ayı ilerletilsin.' : null;
 }
 
 const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const kalemAdi = (k: YilButcesiKalemi): string => (k === 'gelir' ? 'Gelir' : GIDER_KALEMI_ADI[k].split(' (')[0]!);
 const tlMetni = (k: number): string => `₺${(k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export interface SurumHucresi extends ButceHucresi { birimNo: number | null }
+const hucreAnahtari = (h: SurumHucresi): string => `${h.birimNo ?? ''}:${h.kalem}:${h.ay}`;
+export function bitmisAyFarkiVar(eski: readonly SurumHucresi[], yeni: readonly SurumHucresi[], butceYili: number, bugun: string): boolean {
+  const ilkAcikAy = enErkenAy(butceYili, bugun) ?? 13;
+  const metin = (h: readonly SurumHucresi[]) => h.filter((x) => x.ay < ilkAcikAy).map((x) => `${hucreAnahtari(x)}:${x.tutar}`).sort().join('|');
+  return metin(eski) !== metin(yeni);
+}
 // Aktarım parayı aynı ay içinde taşır: yalnız yıl toplamı tutsaydı tutar aylar arasında kayıp birikimli sapmayı kapatabilirdi, o revizyondur.
 // Ek ödenek yalnız artırır. İkisi de gelir hedefini değiştirmez.
 export function turHatasi(tur: YilButcesiTuru, eski: readonly SurumHucresi[], yeni: readonly SurumHucresi[]): string | null {
   if (tur !== 'aktarim' && tur !== 'ek_odenek') return null;
   const ad = tur === 'aktarim' ? 'Aktarımda' : 'Ek ödenekte';
-  const anahtar = (h: SurumHucresi) => `${h.birimNo ?? ''}:${h.kalem}:${h.ay}`;
-  const yeniler = new Map(yeni.map((h) => [anahtar(h), h])), eskiler = new Map(eski.map((h) => [anahtar(h), h]));
+  const yeniler = new Map(yeni.map((h) => [hucreAnahtari(h), h])), eskiler = new Map(eski.map((h) => [hucreAnahtari(h), h]));
   const farklar = [...new Map([...eskiler, ...yeniler])].flatMap(([a, h]) => {
     const e = eskiler.get(a), y = yeniler.get(a), fark = (y === undefined ? 0 : kurus(y.tutar)) - (e === undefined ? 0 : kurus(e.tutar));
     return e?.tutar === y?.tutar ? [] : [{ ...h, fark, silinen: y === undefined }];

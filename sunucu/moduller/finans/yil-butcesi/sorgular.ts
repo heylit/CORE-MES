@@ -5,13 +5,14 @@ import type { YilButcesiKalemi, YilButcesiOlayi, YilButcesiTuru } from '#paylasi
 import type { ButceHucresi, EskiButceSatiri } from './kurallar.ts';
 
 export interface ButceSatiri { id: number; yil: number; surumNo: number; surum: number; hazirlayanId: number; olusturma: string; tur: YilButcesiTuru; oncekiId: number | null; baslangicAyi: number | null }
-const SECIM = `id, yil, surum_no AS "surumNo", surum, hazirlayan_id AS "hazirlayanId", ${zamanMetni('olusturma')} AS olusturma, tur, onceki_id AS "oncekiId", baslangic_ayi AS "baslangicAyi"`;
-export const yilinSurumleri = (db: Db, yil: number) => db.sorgu<ButceSatiri & { sonOlay: YilButcesiOlayi | null }>(
-  `SELECT ${SECIM}, (SELECT o.islem FROM finans_yil_butcesi_olayi o WHERE o.butce_id = finans_yil_butcesi.id ORDER BY o.id DESC LIMIT 1) AS "sonOlay"
-     FROM finans_yil_butcesi WHERE yil = $1 ORDER BY surum_no DESC`, [yil]);
-export const butceKilitle = (db: Db, id: number) => db.tek<ButceSatiri>(`SELECT ${SECIM} FROM finans_yil_butcesi WHERE id = $1 FOR UPDATE`, [id]);
-export interface DegisiklikBasi { tur: YilButcesiTuru; oncekiId: number; baslangicAyi: number }
-export const butceAc = (db: Db, yil: number, surumNo: number, kisi: number, d: DegisiklikBasi | null) => db.tek<{ id: number; surum: number }>(
+const SECIM = `b.id, yil, surum_no AS "surumNo", surum, hazirlayan_id AS "hazirlayanId", ${zamanMetni('olusturma')} AS olusturma, tur, onceki_id AS "oncekiId", baslangic_ayi AS "baslangicAyi"`;
+export const yilinSurumleri = (db: Db, yil: number) => db.sorgu<ButceSatiri & { sonOlay: YilButcesiOlayi | null; sonOlayId: number | null }>(
+  `SELECT ${SECIM}, s.islem AS "sonOlay", s.id AS "sonOlayId"
+     FROM finans_yil_butcesi b LEFT JOIN LATERAL (SELECT o.id, o.islem FROM finans_yil_butcesi_olayi o WHERE o.butce_id = b.id ORDER BY o.id DESC LIMIT 1) s ON true
+    WHERE yil = $1 ORDER BY surum_no DESC`, [yil]);
+export const butceKilitle = (db: Db, id: number) => db.tek<ButceSatiri>(`SELECT ${SECIM} FROM finans_yil_butcesi b WHERE id = $1 FOR UPDATE`, [id]);
+export interface SurumBasi { tur: YilButcesiTuru; oncekiId: number; baslangicAyi: number }
+export const butceAc = (db: Db, yil: number, surumNo: number, kisi: number, d: SurumBasi | null) => db.tek<{ id: number; surum: number }>(
   "INSERT INTO finans_yil_butcesi (yil, surum_no, hazirlayan_id, tur, onceki_id, baslangic_ayi) VALUES ($1, $2, $3, coalesce($4, 'ilk'), $5, $6) RETURNING id, surum",
   [yil, surumNo, kisi, d?.tur ?? null, d?.oncekiId ?? null, d?.baslangicAyi ?? null]);
 // Tutarı giren kişi kopyada da kalır: onaylayanın ayrı kişi olması sürüm değişince düşmez.

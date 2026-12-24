@@ -66,6 +66,13 @@ export function aylaraBol(toplam: number, ilkAy = 1): { ay: number; tutar: numbe
   return AYLAR.filter((a) => a >= ilkAy).map((ay) => ({ ay, tutar: ay < 12 ? aylik : Math.round((toplam - aylik * (adet - 1)) * 100) / 100 }));
 }
 
+// Bitmiş ayların tutarı, dayanılan sürümünkinden farklı mı. Yıl bittiyse ilk açık ay yoktur, bütün aylar bitmiştir.
+export function bitmisAyDegisir(b: YilButcesi, ilkAcikAy: number | null): boolean {
+  if (b.onceki === null) return false;
+  const metin = (h: readonly Hucre[]) => h.filter((x) => x.ay < (ilkAcikAy ?? 13)).map((x) => `${x.birimNo ?? ''}:${x.kalem}:${x.ay}:${x.tutar}`).sort().join('|');
+  return metin(b.hucreler) !== metin(b.onceki.hucreler);
+}
+
 // Sürümün üstüne açıldığı bütçeden farkı, birim ve kalem başına. Yıl toplamı aynı kalıp aylar arasında kayan da farktır.
 export interface ButceFarki { birimNo: number | null; kalem: YilButcesiKalemi; eski: number | null; yeni: number | null; aylar: number[]; kullanilan: number | null }
 export function butceFarklari(b: YilButcesi, kullanilan: YilButcesiCevabi['kullanilan']): ButceFarki[] {

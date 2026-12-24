@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ALIM_KALEMLERI } from '#paylasilan/sozlesme/finans.ts';
 import type { YilButcesiDurumu, YilButcesiOlayi, YilButcesiTuru } from '#paylasilan/sozlesme/yil-butcesi.ts';
-import { aktarimiBol, degisiklikHatasi, durumHesapla, enErkenAy, eskidenHucreler, eskiTutarKapaliYil, gecisHatasi, turHatasi, zincir, type GecisDurumu, type SurumHucresi } from './kurallar.ts';
+import { aktarimiBol, bitmisAyFarkiVar, degisiklikHatasi, durumHesapla, enErkenAy, eskidenHucreler, eskiTutarKapaliYil, gecisHatasi, turHatasi, zincir, type GecisDurumu, type SurumHucresi } from './kurallar.ts';
 
 test('durum son olaydan hesaplanır', () => {
   assert.deepEqual([null, 'gonder', 'geri_cek', 'geri_gonder', 'onayla', 'onay_geri_al', 'vazgec'].map((o) => durumHesapla(o as Parameters<typeof durumHesapla>[0])), ['taslak', 'onayda', 'taslak', 'taslak', 'onayli', 'geri_alindi', 'vazgecildi']);
 });
 
 // Sürümler 1'den başlar; kimlik sürüm numarasıdır.
-const surumler = (...d: YilButcesiDurumu[]) => d.map((durum, i) => ({ id: i + 1, surumNo: i + 1, tur: (i === 0 ? 'ilk' : 'revizyon') as YilButcesiTuru, durum }));
+const surumler = (...d: YilButcesiDurumu[]) => d.map((durum, i) => ({ id: i + 1, surumNo: i + 1, tur: (i === 0 ? 'ilk' : 'revizyon') as YilButcesiTuru, durum, sonOlayId: i + 1 }));
 const gecis = (durum: YilButcesiDurumu, islem: YilButcesiOlayi, ek: Partial<GecisDurumu> = {}) => gecisHatasi({
-  id: 1, durum, tur: 'ilk', yil: 2027, baslangicAyi: null, oncekiId: null, bugun: '2027-06-15', zincir: zincir(surumler(durum)), hucreSayisi: 1, degisen: true, turHatasi: null, gerekce: null, ...ek,
+  id: 1, durum, tur: 'ilk', yil: 2027, baslangicAyi: null, oncekiId: null, bugun: '2027-06-15', zincir: zincir(surumler(durum)), bitmisAyDegisir: false, hucreSayisi: 1, degisen: true, turHatasi: null, gerekce: null, ...ek,
 }, islem);
 const rev = (durum: YilButcesiDurumu, islem: YilButcesiOlayi, ek: Partial<GecisDurumu> = {}) => gecis(durum, islem, {
   id: 2, tur: 'revizyon', baslangicAyi: 6, oncekiId: 1, zincir: zincir(surumler('onayli', durum)), gerekce: 'Deneme gerekçe', ...ek,
@@ -62,11 +62,38 @@ test('değişiklik gerekçeyle ve değişen tutarla gönderilir; ay döndüyse �
   assert.equal(rev('taslak', 'gonder', { bugun: '2027-06-30' }), null);
   assert.match(rev('taslak', 'gonder', { bugun: '2027-07-01' })!, /başlangıcı ilerletin/);
   assert.match(rev('taslak', 'gonder', { bugun: '2028-01-01' })!, /2027 bitti/);
-  // Ay göndermeden sonra döndüyse onay geçer, onaylayan biten ayı pencerede görür; yıl dönerse geçmez.
+  // Ay göndermeden sonra döndüyse onay yalnız biten ayın tutarı aynıysa geçer; yıl dönerse hiç geçmez.
   assert.deepEqual([rev('onayda', 'onayla', { bugun: '2027-07-01' }), rev('onayda', 'onayla', { bugun: '2028-01-01' })], [null, '2027 bitti; bitmiş yılın bütçesi onaylanmaz.']);
   const kopuk = { zincir: zincir(surumler('geri_alindi', 'taslak')) };
   assert.match(rev('taslak', 'gonder', kopuk)!, /artık geçerli değil/);
   assert.match(rev('onayda', 'onayla', kopuk)!, /artık geçerli değil/);
+});
+
+test('bitmiş ayın tutarını değiştirecek onay ve geri alma durur; değiştirmeyen geçer', () => {
+  assert.match(rev('onayda', 'onayla', { bugun: '2027-07-01', bitmisAyDegisir: true })!, /Onay beklerken ay bitti/);
+  assert.match(gecis('onayda', 'onayla', { baslangicAyi: 6, oncekiId: 9, bitmisAyDegisir: true })!, /Onay beklerken ay bitti/);
+  const geriAl = (bitmisAyDegisir: boolean) => rev('onayli', 'onay_geri_al', { bitmisAyDegisir });
+  assert.equal(geriAl(false), null);
+  assert.match(geriAl(true)!, /bitmiş bir ayın tutarını belirledi/);
+});
+
+test('onayı geri alınan yılın yeni ilk bütçesi de geçen ayla gönderilmez; değişmeden ve gerekçesiz gönderilir', () => {
+  const yeni = (bugun: string, ek: Partial<GecisDurumu> = {}) => gecis('taslak', 'gonder', { id: 2, baslangicAyi: 6, oncekiId: 1, zincir: zincir(surumler('geri_alindi', 'taslak')), degisen: false, bugun, ...ek });
+  assert.equal(yeni('2027-06-30'), null);
+  assert.match(yeni('2027-07-01')!, /başlangıcı ilerletin/);
+  assert.match(yeni('2028-01-01')!, /2027 bitti/);
+});
+
+test('bitmiş ayın farkı: içinde bulunulan ay sayılmaz; silinen, eklenen ve sıfırlanan hücre farktır', () => {
+  const s = (ay: number, tutar: string, birimNo: number | null = null): SurumHucresi => ({ birimNo, kalem: 'personel', ay, tutar });
+  const fark = (yeni: SurumHucresi[], bugun = '2027-06-30') => bitmisAyFarkiVar([s(5, '10.00'), s(6, '20.00')], yeni, 2027, bugun);
+  assert.deepEqual([fark([s(6, '99.00'), s(5, '10.00')]), fark([s(5, '10.00')]), fark([s(5, '10.01'), s(6, '20.00')], '2027-04-30')], [false, false, false]);
+  assert.deepEqual([fark([s(6, '20.00')]), fark([s(5, '10.01'), s(6, '20.00')]), fark([s(5, '10.00', 4), s(6, '20.00')]), fark([s(5, '10.00'), s(4, '0.00'), s(6, '20.00')]), fark([s(5, '10.00'), s(6, '99.00')], '2028-01-01')], [true, true, true, true, true]);
+});
+
+test('zincir: bitmiş ayların dayanağı geçerli sürüm, yoksa onayı en son geri alınandır; geri alınınca bir önceki onaylı döner', () => {
+  const oku = (...d: [YilButcesiDurumu, number | null][]) => { const z = zincir(d.map(([durum, sonOlayId], i) => ({ id: i + 1, surumNo: i + 1, tur: 'ilk' as const, durum, sonOlayId }))); return [z.dayanak?.surumNo ?? null, z.donulecek?.surumNo ?? null]; };
+  assert.deepEqual([oku(['taslak', null]), oku(['geri_alindi', 9], ['geri_alindi', 5]), oku(['geri_alindi', 5], ['geri_alindi', 9]), oku(['onayli', 1], ['geri_alindi', 9]), oku(['onayli', 1], ['vazgecildi', 5], ['onayli', 9])], [[null, null], [1, null], [2, null], [1, null], [3, 1]]);
 });
 
 test('vazgeçme yalnız değişikliğin taslağındadır ve yıl bitse de açıktır: açık sürüm yılın onayını kilitlemesin', () => {

@@ -8,7 +8,7 @@ import { ALIM_KALEMLERI } from '#paylasilan/sozlesme/finans.ts';
 import type { GecerliButce, yilButcesiAktarGovdesi, yilButcesiDegisiklikGovdesi, yilButcesiHucreleriGovdesi, YilButcesiCevabi, YilButcesiKalemi, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { kalemPaylari } from '../butce-raporu/alim-dagilimi.ts';
-import { aktarimiBol, degisiklikHatasi, durumHesapla, enErkenAy, eskidenHucreler, eskiGecerliler, eskiTutarKapaliYil, gecisHatasi, turHatasi, zincir } from './kurallar.ts';
+import { aktarimiBol, bitmisAyFarkiVar, degisiklikHatasi, durumHesapla, enErkenAy, eskidenHucreler, eskiGecerliler, eskiTutarKapaliYil, gecisHatasi, turHatasi, zincir } from './kurallar.ts';
 import type { ButceHucresi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -33,9 +33,9 @@ const KISITLAR = {
 const korumali = <T>(is: () => Promise<T>): Promise<T> => kisitKorumali(KISITLAR, is);
 export type YazmaSonucu = { id: number; surum: number };
 
-const eskidenDolacaklar = async (db: Db, yil: number, dolu: readonly sorgular.HucreSatiri[]): Promise<ButceHucresi[]> => {
+const eskidenDolacaklar = async (db: Db, b: { yil: number; baslangicAyi: number | null }, dolu: readonly sorgular.HucreSatiri[]): Promise<ButceHucresi[]> => {
   const var_ = new Set(dolu.filter((h) => h.birimNo === null).map((h) => `${h.kalem}:${h.ay}`));
-  return eskidenHucreler(yil, await sorgular.eskiButce(db)).filter((h) => !var_.has(`${h.kalem}:${h.ay}`));
+  return eskidenHucreler(b.yil, await sorgular.eskiButce(db)).filter((h) => h.ay >= (b.baslangicAyi ?? 1) && !var_.has(`${h.kalem}:${h.ay}`));
 };
 
 const yilinSurumleri = async (db: Db, yil: number) => (await sorgular.yilinSurumleri(db, yil)).map((s) => ({ ...s, durum: durumHesapla(s.sonOlay) }));
@@ -60,7 +60,7 @@ export async function yilButcesi(db: Db, yil: number, surumNo?: number): Promise
     },
     surumler: surumler.map((s) => ({ surumNo: s.surumNo, durum: s.durum, tur: s.tur, baslangicAyi: s.baslangicAyi })), gecerliSurumNo: z.gecerli?.surumNo ?? null,
     birimler: [...acik.map((x) => ({ ...x, kapali: false })), ...kapanan.map((no) => ({ no, ad: `Kapatılmış departman (${no})`, kapali: true }))],
-    eskidenDolacak: b !== null && b.tur !== 'ilk' ? 0 : (await eskidenDolacaklar(db, yil, hucreler)).length,
+    eskidenDolacak: b !== null && b.tur !== 'ilk' ? 0 : (await eskidenDolacaklar(db, b ?? { yil, baslangicAyi: null }, hucreler)).length,
   };
 }
 
@@ -99,17 +99,22 @@ export async function eskiAyYazilirMi(db: Db, ay: string): Promise<void> {
   if (await eskiTutarYazimi(db, yil) === yil) throw eskiTutarKapali(yil);
 }
 
-// Onayı geri alınan bütçe düzeltilemez, tutarlarıyla yeni sürüm açılır.
-export const yilButcesiAc = (db: Db, k: Kullanici, yil: number): Promise<YazmaSonucu> => korumali(async () => {
+// Onayı geri alınan bütçe düzeltilemez, tutarlarıyla yeni sürüm açılır. Bitmiş aylar en son geçerli olan sürümün tutarında kalır.
+export const yilButcesiAc = (db: Db, k: Kullanici, yil: number, bugun: string): Promise<YazmaSonucu> => korumali(async () => {
   await ortakIslemKilidiAl(db, BUTCE_KILIDI);
-  const { gecerli, acik, son, yeniNo } = zincir(await yilinSurumleri(db, yil));
+  const { gecerli, acik, son, dayanak, yeniNo } = zincir(await yilinSurumleri(db, yil));
   if (gecerli !== null || acik !== null) throw cakisma(gecerli === null ? KISITLAR.finans_yil_butcesi_tekil : `${yil} bütçesi onaylı; tutar "Bütçeyi değiştir" ile değişir.`);
-  const yeni = (await sorgular.butceAc(db, yil, yeniNo, k.id, null))!;
-  if (son !== null) await kopyala(db, son.id, yeni.id);
+  if (son === null || dayanak === null) return (await sorgular.butceAc(db, yil, yeniNo, k.id, null))!;
+  const baslangicAyi = enErkenAy(yil, bugun);
+  if (baslangicAyi === null) throw gecersiz(`${yil} bitti; bitmiş yılın bütçesi değişmez.`);
+  const yeni = (await sorgular.butceAc(db, yil, yeniNo, k.id, { tur: 'ilk', oncekiId: dayanak.id, baslangicAyi }))!;
+  await tasi(db, dayanak.id, son.id, yeni.id, baslangicAyi);
   return yeni;
 });
-const kopyala = async (db: Db, kaynakId: number, hedefId: number): Promise<void> => {
-  await sorgular.hucreleriKopyala(db, kaynakId, hedefId);
+// Başlangıçtan önceki aylar dayanaktan, sonrası düzeltilecek sürümden gelir.
+const tasi = async (db: Db, dayanakId: number, kaynakId: number, hedefId: number, baslangicAyi: number): Promise<void> => {
+  if (baslangicAyi > 1) await sorgular.hucreleriKopyala(db, dayanakId, hedefId, 1, baslangicAyi - 1);
+  await sorgular.hucreleriKopyala(db, kaynakId, hedefId, baslangicAyi);
   await sorgular.yazanlariKopyala(db, kaynakId, hedefId);
 };
 
@@ -122,12 +127,7 @@ export const degisiklikAc = (db: Db, k: Kullanici, g: z.output<typeof yilButcesi
   if (hata !== null) throw gecersiz(hata);
   const gecerli = z.gecerli!, geriAlinan = z.son!.id !== gecerli.id && z.son!.tur === g.tur ? z.son! : null;
   const yeni = (await sorgular.butceAc(db, g.yil, z.yeniNo, k.id, { tur: g.tur, oncekiId: gecerli.id, baslangicAyi: g.baslangicAyi }))!;
-  if (geriAlinan === null) await kopyala(db, gecerli.id, yeni.id);
-  else {
-    if (g.baslangicAyi > 1) await sorgular.hucreleriKopyala(db, gecerli.id, yeni.id, 1, g.baslangicAyi - 1);
-    await sorgular.hucreleriKopyala(db, geriAlinan.id, yeni.id, g.baslangicAyi);
-    await sorgular.yazanlariKopyala(db, geriAlinan.id, yeni.id);
-  }
+  await tasi(db, gecerli.id, (geriAlinan ?? gecerli).id, yeni.id, g.baslangicAyi);
   return yeni;
 });
 
@@ -185,7 +185,7 @@ export function eskidenDoldur(db: Db, k: Kullanici, id: number, surum: number): 
   return korumali(async () => {
     const b = await taslak(db, id, surum);
     if (b.tur !== 'ilk') throw gecersiz('Onaylı bütçeyi değiştiren sürüm eski tutarlardan doldurulmaz.');
-    const h = await eskidenDolacaklar(db, b.yil, await sorgular.hucreler(db, id));
+    const h = await eskidenDolacaklar(db, b, await sorgular.hucreler(db, id));
     if (h.length === 0) throw gecersiz('Eski bütçeden doldurulacak boş hücre yok.');
     await sorgular.hucreleriYaz(db, id, null, h, k.id);
     return surumArtir(db, id, surum);
@@ -197,7 +197,7 @@ export function baslangiciIlerlet(db: Db, id: number, surum: number, bugun: stri
   return korumali(async () => {
     await ortakIslemKilidiAl(db, BUTCE_KILIDI);
     const b = await taslak(db, id, surum);
-    if (b.oncekiId === null || b.baslangicAyi === null) throw gecersiz('Yılın ilk bütçesinin başlangıç ayı yoktur.');
+    if (b.oncekiId === null || b.baslangicAyi === null) throw gecersiz('Yılın hiç onaylanmamış bütçesinin başlangıç ayı yoktur.');
     const ay = enErkenAy(b.yil, bugun);
     if (ay === null) throw gecersiz(`${b.yil} bitti; bitmiş yılın bütçesi değişmez.`);
     if (ay <= b.baslangicAyi) throw gecersiz('Başlangıç ayı geçmemiş; ilerletilecek ay yok.');
@@ -215,9 +215,12 @@ export function durumDegistir(db: Db, k: Kullanici, id: number, surum: number, i
     // tersi iki işlemi kilitlerdi.
     await (islem === 'onayla' || islem === 'onay_geri_al' ? islemKilidiAl : ortakIslemKilidiAl)(db, BUTCE_KILIDI);
     const b = await kilitliButce(db, id, surum);
-    const h = islem === 'gonder' ? await sorgular.hucreler(db, id) : [], eski = islem === 'gonder' && b.oncekiId !== null ? await sorgular.hucreler(db, b.oncekiId) : [];
+    const z = zincir(await yilinSurumleri(db, b.yil));
+    // Geri almada kıyaslanan, yeniden geçerli olacak sürümdür; o yoksa bitmiş ayları yeni sürüm korur.
+    const kiyasId = islem === 'onay_geri_al' ? z.donulecek?.id ?? null : islem === 'gonder' || islem === 'onayla' ? b.oncekiId : null;
+    const h = islem === 'gonder' || kiyasId !== null ? await sorgular.hucreler(db, id) : [], eski = kiyasId === null ? [] : await sorgular.hucreler(db, kiyasId);
     const hata = gecisHatasi({
-      id, durum: b.durum, tur: b.tur, yil: b.yil, baslangicAyi: b.baslangicAyi, oncekiId: b.oncekiId, bugun, zincir: zincir(await yilinSurumleri(db, b.yil)),
+      id, durum: b.durum, tur: b.tur, yil: b.yil, baslangicAyi: b.baslangicAyi, oncekiId: b.oncekiId, bugun, zincir: z, bitmisAyDegisir: kiyasId !== null && bitmisAyFarkiVar(eski, h, b.yil, bugun),
       hucreSayisi: h.length, degisen: hucreMetni(h) !== hucreMetni(eski), turHatasi: turHatasi(b.tur, eski, h), gerekce: neden,
     }, islem);
     if (hata !== null) throw gecersiz(hata);
