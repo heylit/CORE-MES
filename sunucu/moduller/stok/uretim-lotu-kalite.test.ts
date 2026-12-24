@@ -1372,7 +1372,11 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.equal((await terminal(x.e, { tur: 'hurda', adet: 1, hurdaNedeniId: hn, refakatPartisiId: h.kLot.id }, false)).durum, 400);
     assert.deepEqual(await sayimlar(), once, 'ret sayım yazmaz');
     await x.say(1, a);
-    // Yazılmış sayımın düzeltmesi hatalı lotunun kartıyla da geçer: yeni adet değildir.
+    // Hatalı lotuna yazılmış eski sayımın düzeltmesi onun kartıyla geçer: yeni adet değildir. Lotta sayılandan fazlası düşmez.
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: -1, refakatPartisiId: h.kLot.id }, false)).durum, 409);
+    await o().sahip.sorgu('ALTER TABLE uretim_sayimi DISABLE TRIGGER USER');
+    await o().sahip.sorgu('UPDATE uretim_sayimi SET refakat_partisi_id = $1 WHERE id = (SELECT max(id) FROM uretim_sayimi WHERE emir_id = $2)', [h.kLot.id, x.e]);
+    await o().sahip.sorgu('ALTER TABLE uretim_sayimi ENABLE TRIGGER USER');
     const geri = await terminal(x.e, { tur: 'saglam', adet: -1, refakatPartisiId: h.kLot.id }, false);
     assert.equal(geri.durum, 200, geri.mesaj ?? '');
   });
