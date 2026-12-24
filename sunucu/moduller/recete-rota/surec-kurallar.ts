@@ -1,0 +1,133 @@
+import type { DurumEmirleri } from '#paylasilan/sozlesme/recete-rota.ts';
+import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
+import type { DurumRotaRevizyonu } from '../rota/disari.ts';
+import { rotaYeri, type EmirKaydi } from './kurallar.ts';
+
+// Süreçteki malzeme (stok değildir): açık emirlerde bir adımı geçmiş, sonraki bağımlı adımı bekleyen parça; ürün ve rotadaki OP başına.
+// Stok Merkezi depodaki statülü miktarı bununla karşılaştırır (4967 RT-1). Rotanın son adımının çıktısı stoktur, burada yoktur.
+export interface SurecSatiri { malzemeNo: number; opNo: number; miktar: number; emirler: { id: number; no: string; miktar: number }[] }
+// Miktarı buradan hesaplanamayan ürün ve OP'ler: alt parça (çok katmanlı emrin alt düğümü kökün rotasında sayılmaz) ve dal (adet mamul
+// başına çarpanla büyür, tek zincirle okunamaz). Sıfır yazılmaz.
+export type SurecBilinmeyeni = 'alt-parca' | 'dal';
+export interface Surec { satirlar: SurecSatiri[]; bilinmeyen: Map<string, SurecBilinmeyeni> }
+export const surecAnahtari = (malzemeNo: number, opNo: number): string => `${String(malzemeNo)}|${String(opNo)}`;
+
+type IsEmri = EmirKaydi['isEmirleri'][number];
+type RotaAdimi = Pick<DurumRotaRevizyonu['adimlar'][number], 'opNo' | 'bagimlilik' | 'dal'>;
+export interface SurecRevizyonu { id: number; malzemeId: number; durum: DurumRotaRevizyonu['durum']; adimlar: readonly RotaAdimi[] }
+
+const ACIK: ReadonlySet<string> = new Set(['serbest', 'uretimde']);
+const EPS = 1e-6;
+
+export function surectekiMalzeme(d: {
+  kayitlar: readonly EmirKaydi[]; orders: DurumEmirleri['orders']; revizyonlar: readonly SurecRevizyonu[]; adimAdetleri: NonNullable<DurumCevabi['adimAdetleri']>;
+}): Surec {
+  const satir = new Map<string, SurecSatiri>();
+  const bilinmeyen: Surec['bilinmeyen'] = new Map();
+  const kayit = new Map(d.kayitlar.map((e) => [e.id, e]));
+  const rotasi = new Map(d.revizyonlar.map((r) => [r.id, r.adimlar]));
+  // Emrin adımlarının rotadaki yeri. Bölünen emrin adımı ana emirdeki aynı OP numaralı adımın yerindedir: iş emri sırası ayrıldığı
+  // adımdan ya da baştan başlayabilir, OP numarası ise kopyada değişmez.
+  const yerleri = new Map<number, ReadonlyMap<number, IsEmri>>();
+  const yerlestir = (e: EmirKaydi, yol: readonly number[] = []): ReadonlyMap<number, IsEmri> => {
+    const hazir = yerleri.get(e.id);
+    if (hazir !== undefined) return hazir;
+    const ana = e.kaynakRotaRevizyonId === null || e.ustEmirId === null || yol.includes(e.ustEmirId) ? undefined : kayit.get(e.ustEmirId);
+    const anaYeri = ana === undefined ? null : new Map([...yerlestir(ana, [...yol, e.id])].map(([y, i]) => [i.opNo, y]));
+    const m = new Map(e.isEmirleri.flatMap((i) => {
+      const y = anaYeri === null ? rotaYeri(e, i.sira) : (i.tur ?? 'rota') === 'rota' ? anaYeri.get(i.opNo) ?? null : null;
+      return y === null ? [] : [[y, i] as const];
+    }));
+    yerleri.set(e.id, m);
+    return m;
+  };
+  for (const o of d.orders) {
+    const e = kayit.get(o.kayitNo);
+    // Üst kaydın adedi partilerindedir; aynı parça iki kez sayılmasın.
+    if (e === undefined || !ACIK.has(o.status) || o.ustKayit === true) continue;
+    for (const i of e.isEmirleri) {
+      if (i.dugum != null && i.dugum.ad !== '0' && (i.durum === 'calisiyor' || i.durum === 'tamam')) bilinmeyen.set(surecAnahtari(i.dugum.malzemeNo, i.dugum.kaynakOpNo), 'alt-parca');
+    }
+    const yerler = yerlestir(e);
+    const n = o.kol?.n ?? 0;
+    const rotasiz = e.kaynakRotaRevizyonId === null;
+    // Rotasız emrin yeri kendi sırasıdır; kolu da kendi adımlarıyla baştan sayılır.
+    const ilk = rotasiz ? 1 : n + 1;
+    const adimlar: readonly RotaAdimi[] | undefined = rotasiz
+      ? [...e.isEmirleri].sort((a, b) => a.sira - b.sira).map((i) => ({ opNo: i.opNo, bagimlilik: 'bekleyen' as const, dal: null })) : rotasi.get(e.kaynakRotaRevizyonId!);
+    if (adimlar === undefined) continue;
+    const son = rotasiz || o.kol == null ? adimlar.length : Math.min(adimlar.length, o.kol.m - 1);
+    const katilir = e.birlesmeOpNo !== null && o.kol != null && !rotasiz;
+
+    const ekle = (opNo: number, dal: boolean, miktar: number): void => {
+      if (dal) { bilinmeyen.set(surecAnahtari(e.malzemeNo, opNo), 'dal'); return; }
+      if (!(miktar > EPS)) return;
+      const k = surecAnahtari(e.malzemeNo, opNo);
+      const s = satir.get(k) ?? { malzemeNo: e.malzemeNo, opNo, miktar: 0, emirler: [] };
+      s.miktar += miktar;
+      const kendi = s.emirler.find((x) => x.id === e.id);
+      if (kendi) kendi.miktar += miktar; else s.emirler.push({ id: e.id, no: e.emirNo, miktar });
+      satir.set(k, s);
+    };
+    // Çıktıyı tüketen adım bağımsız olmayan ilk adımdır (bağımsız adım önceki adımın parçasını beklemez).
+    const tuketilen = (j: number, uretilen: number): number => {
+      let t = j + 1;
+      while (t <= son && adimlar[t - 1]?.bagimlilik === 'bagimsiz') t += 1;
+      const i = t > son ? undefined : yerler.get(t);
+      return i === undefined ? 0 : i.durum === 'tamam' ? uretilen : i.durum === 'calisiyor' ? i.canliAdet ?? 0 : 0;
+    };
+    // Adımın işleyeceği adet (önceki adımların hurdası düşülmüş). Sahibi yalnız bitmemiş rotalı adım için verir, emir adedine eşitse vermez.
+    const isleyecegi = (j: number): number | null => {
+      const i = yerler.get(j);
+      return rotasiz || i === undefined || i.durum === 'tamam' ? null : d.adimAdetleri[`${e.emirNo}|${String(i.opNo)}`] ?? e.adet;
+    };
+    // Bu adımda katılacak ama henüz katılmamış kolların adedi adımın işleyeceği adettedir; parçaları hâlâ kendi kolunda sayılır.
+    const katilacak = (j: number): number => {
+      const op = yerler.get(j)?.opNo;
+      return op === undefined ? 0 : d.kayitlar.filter((x) => x.ustEmirId === e.id && x.birlesmeOpNo === op && x.birlestigiEmirId === null && x.durum !== 'iptal').reduce((t, x) => t + x.adet, 0);
+    };
+    const katilmis = (j: number): number => {
+      const op = yerler.get(j)?.opNo;
+      return op === undefined ? 0 : d.kayitlar.filter((x) => x.birlestigiEmirId === e.id && x.birlesmeOpNo === op).reduce((t, x) => t + x.adet, 0);
+    };
+    const uretilen = (j: number): number => {
+      const i = yerler.get(j);
+      if (i === undefined) return 0;
+      if (i.durum === 'calisiyor') return i.canliAdet ?? 0;
+      if (i.durum !== 'tamam') return 0;
+      const hedef = isleyecegi(j + 1);
+      if (hedef === null) return Math.min(i.saglamAdet ?? e.adet, e.adet);
+      const eksik = i.saglamAdet === null ? 0 : Math.max(0, hedef - i.saglamAdet - katilmis(j + 1));
+      return hedef - Math.min(eksik, katilacak(j + 1));
+    };
+
+    // Kolun ilk adımını bekleyen parçası ayrıldığı adımın çıktısıdır; ana emir onu saymaz.
+    if (!rotasiz && n >= 1) {
+      const ana = e.ustEmirId === null ? undefined : kayit.get(e.ustEmirId);
+      const ayrildigi = ana === undefined ? undefined : yerlestir(ana).get(n);
+      const a = adimlar[n - 1];
+      if (a !== undefined && ayrildigi?.durum === 'tamam') { const u = isleyecegi(ilk) ?? e.adet; ekle(a.opNo, a.dal !== null, u - tuketilen(n, u)); }
+    }
+    for (let j = ilk; j < son; j += 1) {
+      const a = adimlar[j - 1];
+      if (a === undefined) continue;
+      const basladi = yerler.get(j)?.durum === 'calisiyor' || yerler.get(j)?.durum === 'tamam';
+      const u = uretilen(j);
+      if (basladi) ekle(a.opNo, a.dal !== null, u - tuketilen(j, u));
+    }
+    // Katılacak kolun son adımının çıktısı stok değildir: ana emre katılana kadar bekler.
+    if (katilir && son >= ilk) {
+      const a = adimlar[son - 1], i = yerler.get(son);
+      if (a !== undefined && i !== undefined && (i.durum === 'calisiyor' || i.durum === 'tamam')) ekle(a.opNo, a.dal !== null, i.durum === 'tamam' ? i.saglamAdet ?? e.adet : i.canliAdet ?? 0);
+    }
+  }
+  return { satirlar: [...satir.values()].map((s) => ({ ...s, emirler: s.emirler.toSorted((a, b) => a.id - b.id) })).sort((a, b) => a.malzemeNo - b.malzemeNo || a.opNo - b.opNo), bilinmeyen };
+}
+
+// Statünün rotadaki adımı: kaynak adım `<ürün>-o<OP>`; adım ürünün iptal olmayan hiçbir revizyonunda yoksa null.
+export function statuAdimi(revizyonlar: readonly SurecRevizyonu[], kaynakAdim: string): { malzemeNo: number; opNo: number } | null {
+  const m = /^(\d+)-o(\d+)$/.exec(kaynakAdim);
+  if (m === null) return null;
+  const malzemeNo = Number(m[1]), opNo = Number(m[2]);
+  return revizyonlar.some((r) => r.malzemeId === malzemeNo && r.durum !== 'iptal' && r.adimlar.some((a) => a.opNo === opNo)) ? { malzemeNo, opNo } : null;
+}
