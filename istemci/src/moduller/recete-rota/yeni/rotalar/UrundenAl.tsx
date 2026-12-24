@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Dugme, Girdi, IsaretKutusu, Pencere, Rozet } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
-import { disKontrolMu, fasonMu, sirali, urunAra, yururlukteki, type Adim, type Malzeme } from './kurallar.ts';
+import { disKontrolMu, fasonMu, sirali, urunAra, type Adim, type Malzeme } from './kurallar.ts';
 import { OpCipi, OpSeridi } from './OpSeridi.tsx';
 import { fasonAdi, renkSinifi, type RotaEkrani } from './ortak.tsx';
-import { KONUM_ADI, urunleriSirala, type EklemeKonumu } from './sablonSecimi.ts';
+import { kapaliyiCikar, KONUM_ADI, urunleriSirala, type EklemeKonumu } from './sablonSecimi.ts';
 
 const EN_COK_SATIR = 40;
 const EN_COK_CIP = 10;
@@ -14,7 +14,8 @@ const EN_COK_CIP = 10;
 export function UrundenAlPenceresi({ r, urunId, kapat, seciliId = null }: { r: RotaEkrani; urunId: string; kapat: () => void; seciliId?: string | null }) {
   const { duzen } = r;
   const { h } = duzen;
-  const bos = duzen.adimlar(urunId).length === 0;
+  const varOlan = duzen.adimlar(urunId).length;
+  const bos = varOlan === 0;
   const [ara, setAra] = useState('');
   const [kaynak, setKaynak] = useState<string | null>(null);
   // İşaret kaldırılanlar tutulur: ürün değişince bütün adımlar yeniden işaretli gelir.
@@ -41,6 +42,12 @@ export function UrundenAlPenceresi({ r, urunId, kapat, seciliId = null }: { r: R
     const ist = a.stationId === null ? null : h.istasyon.get(a.stationId);
     return ist ? `${ist.code} ${ist.name}` : 'istasyon yok';
   };
+  // Gelmeyecek olan, almadan önce adımın altında yazar; malzemenin adı bilinmez (kapalı kart listede yoktur), sayısı yazar.
+  const notlari = (a: Adim): string[] => {
+    const { adim, notlar } = kapaliyiCikar(a, h.acik);
+    const kart = a.ins.length + a.outs.length - adim.ins.length - adim.outs.length;
+    return malzeme && kart > 0 ? [...notlar, `${String(kart)} kapalı malzeme kartı gelmez`] : notlar;
+  };
   const sure = (a: Adim): string => (fasonMu(a) || disKontrolMu(a)
     ? (a.terminGun === null ? 'termin yok' : `${sayi(a.terminGun)} gün`)
     : `hazırlık ${a.setup === null ? '–' : sayi(a.setup)} · işlem ${a.proc === null ? '–' : sayi(a.proc)} dk`);
@@ -60,7 +67,7 @@ export function UrundenAlPenceresi({ r, urunId, kapat, seciliId = null }: { r: R
           {liste.length === 0 && <p className="tc-rr1-ipucu">{rotalilar.length === 0 ? 'Rotası olan başka ürün yok.' : 'Aramaya uyan ürün yok.'}</p>}
           <div className="tc-rr1-sb-liste" role="radiogroup" aria-label="Rotası olan ürünler">
             {liste.map(({ urun: m, ortak }) => {
-              const rev = yururlukteki(duzen.revler(m.id));
+              const rev = duzen.kaynakRev(m.id);
               return (
                 <button key={m.id} type="button" role="radio" aria-checked={m.id === s?.id} className="tc-rr1-sb-satir" onClick={() => { urunSec(m.id); }}>
                   <span className="tc-rr1-sb-ad"><b>{m.code}</b> {m.name}
@@ -89,7 +96,8 @@ export function UrundenAlPenceresi({ r, urunId, kapat, seciliId = null }: { r: R
                     <label className="tc-rr1-ua-adim">
                       <input type="checkbox" checked={!kapali && !cikan.has(a.id)} disabled={kapali} onChange={(e) => { isaretle(a, e.target.checked); }} />
                       <OpCipi kod={op?.abbr ?? op?.code ?? '?'} renk={renkSinifi(a.stationId)} />
-                      <span className="tc-rr1-sb-adimad">{`OP ${String(a.seq)} ${duzen.opAdi(a.opId) ?? a.name}`}<small>{kapali ? 'operasyon kullanıma kapalı, alınmaz' : yer(a)}</small></span>
+                      <span className="tc-rr1-sb-adimad">{`OP ${String(a.seq)} ${duzen.opAdi(a.opId) ?? a.name}`}<small>{kapali ? 'operasyon kullanıma kapalı, alınmaz' : yer(a)}</small>
+                        {!kapali && notlari(a).map((n) => <small key={n} className="tc-rr1-ua-uyari">{n}</small>)}</span>
                       <span className="tc-rr1-sb-sure">{sure(a)}</span>
                     </label>
                   </li>
@@ -105,9 +113,11 @@ export function UrundenAlPenceresi({ r, urunId, kapat, seciliId = null }: { r: R
                     <input type="radio" name="urunden-konumu" value={k} checked={konum === k} disabled={k === 'sonra' && seciliId === null} onChange={() => { setKonum(k); }} /> {KONUM_ADI[k]}
                   </label>
                 ))}
+                {seciliId === null && <p className="tc-rr1-ipucu">Seçili adımdan sonraya eklemek için önce tabloda adımın adına dokunup panelini açın.</p>}
+                {konum === 'yerine' && <p className="tc-rr1-ua-uyari" role="status">{`Var olan ${String(varOlan)} adım silinir; Geri al ile döner.`}</p>}
               </fieldset>
             )}
-            <p className="tc-rr1-ipucu">İstasyon ve süreler bu üründen gelir. Talimat, şartname ve ekipman gelmez.</p>
+            <p className="tc-rr1-ipucu">İstasyon ve süreler bu üründen gelir. Talimat, şartname ve ekipman gelmez. Birden çok rotası olan üründe Standart rota kullanılır.</p>
           </section>
         )}
       </div>

@@ -1140,6 +1140,8 @@
 .tc-rr1-ua p { margin: 0; }
 .tc-rr1-ua-urunler > .tc-rr1-sb-liste { grid-auto-rows: max-content; max-block-size: calc(var(--b-6) * 14); overflow-y: auto; padding: var(--pay-ince); }
 .tc-rr1-ua .tc-rr1-sb-konum { display: flex; flex-wrap: wrap; gap: 0 var(--b-3); }
+.tc-rr1-ua .tc-rr1-sb-konum p { flex-basis: 100%; padding-block-end: var(--b-2); }
+.tc-rr1-ua .tc-rr1-ua-uyari { color: var(--stop); }
 .tc-rr1-ua .tc-rr1-sb-adimlar li { display: block; padding: 0; }
 .tc-rr1-ua-adim { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: var(--b-2); align-items: center; min-block-size: var(--dokunma); cursor: pointer; }
 @media (max-width: 767px) {

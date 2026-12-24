@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
-import { urundenAdimlar } from './sablonSecimi.ts';
+import { kapaliyiCikar, urundenAdimlar, type AcikKaynaklar } from './sablonSecimi.ts';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 // 4878: başka ürünün rotasından adım alma. Veriler uydurmadır.
 const sessiz = (ms: number) => act(async () => { await new Promise((r) => { setTimeout(r, ms); }); });
 afterEach(async () => { cleanup(); await sessiz(50); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
+const HEPSI: AcikKaynaklar = { istasyon: null, makine: null, kisi: null, firma: null, malzeme: null, yer: null };
 const BEKLE = { timeout: 4000 };
 interface Govde { adimlar: { opNo: number | null; operasyonTipiId: number; ayarSuresiDk: number | null; islemSuresiDk: number | null; bilesenler: { malzemeId: number }[] }[] }
 
@@ -15,7 +16,7 @@ const kaynak = [
   adimOrnegi({ id: 'o20', seq: 20, opNo: 20, opId: '29', setup: 42, proc: 2, ins: [] }),
   adimOrnegi({ id: 'o30', seq: 30, opNo: 30, setup: 43, proc: 3, ins: [] }),
 ];
-const kur = (kendi: ReturnType<typeof adimOrnegi>[], kisi = YONETICI) => {
+const kur = (kendi: ReturnType<typeof adimOrnegi>[], kisi = YONETICI, kaynakAdimlari = kaynak) => {
   const kayitlar: Govde[] = [];
   let taslak: ReturnType<typeof adimOrnegi>[] | null = null;
   const durum = () => {
@@ -27,7 +28,7 @@ const kur = (kendi: ReturnType<typeof adimOrnegi>[], kisi = YONETICI) => {
       ...d, items: [...d.items!, urun('13', 'MM-0013', 'Alakasız kapak'), urun('14', 'MM-0014', `${m.name} uzun`), urun('15', 'MM-0015', 'Rotasız')],
       opdefs: [...d.opdefs!, { ...op, id: '29', code: 'ESKI', abbr: 'ESK', name: 'Kapalı operasyon', aktif: false }],
       routeRevs: [...d.routeRevs!, { ...revizyonOrnegi('83', 'C', 'yururlukte', 1, [adimOrnegi({ ins: [] })]), itemId: '13' },
-        { ...revizyonOrnegi('84', 'D', 'yururlukte', 1, kaynak), itemId: '14' },
+        { ...revizyonOrnegi('84', 'D', 'yururlukte', 1, kaynakAdimlari), itemId: '14' },
         { ...revizyonOrnegi('85', 'E', 'taslak', 1, [adimOrnegi({ setup: 99, ins: [] })]), itemId: '14' }],
     };
   };
@@ -73,7 +74,11 @@ describe('4878 başka üründen adım al', () => {
     const p = await menuden();
     fireEvent.click(within(p).getByRole('checkbox', { name: /OP 30/ }));
     fireEvent.click(within(p).getByRole('checkbox', { name: 'Malzemeleri de al' }));
+    expect(within(p).getByText(/önce tabloda adımın adına dokunup/)).toBeTruthy();
+    fireEvent.click(within(p).getByRole('radio', { name: 'Var olan adımların yerine' }));
+    expect(within(p).getByRole('status').textContent).toBe('Var olan 1 adım silinir; Geri al ile döner.');
     fireEvent.click(within(p).getByRole('radio', { name: 'Başa' }));
+    expect(within(p).queryByRole('status')).toBeNull();
     fireEvent.click(within(p).getByRole('button', { name: '1 adımı al' }));
     await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
     expect(ozet(kayitlar[0])).toEqual([[null, 41, 1, [12]], [10, 30, 5, []]]);
@@ -93,10 +98,10 @@ describe('4878 başka üründen adım al', () => {
     expect(kayitlar).toHaveLength(0);
   });
 
-  it('boş rotada "Başka ürün" aynı pencereyi açar: yer sorulmaz, malzemeler işaretli gelir', async () => {
+  it('boş rotada düğme aynı pencereyi açar: yer sorulmaz, malzemeler işaretli gelir', async () => {
     const kayitlar = kur([]);
     const b = await bolgeAc();
-    fireEvent.click(await within(b).findByRole('button', { name: 'Başka ürün' }, BEKLE));
+    fireEvent.click(await within(b).findByRole('button', { name: 'Başka üründen adım al' }, BEKLE));
     const p = await screen.findByRole('dialog', { name: 'Başka üründen adım al' });
     expect(within(p).queryByText('Nereye eklensin?')).toBeNull();
     fireEvent.click(within(p).getByRole('button', { name: '2 adımı al' }));
@@ -109,15 +114,83 @@ describe('4878 başka üründen adım al', () => {
     const b = await bolgeAc();
     fireEvent.click(await within(b).findByRole('button', { name: /Akış tablosu/ }));
     await within(b).findByRole('region', { name: 'MM-0001 rotası' });
-    expect(within(b).queryByRole('button', { name: 'Başka üründen al' })).toBeNull();
+    expect(within(b).queryByRole('button', { name: 'Başka üründen adım al' })).toBeNull();
     fireEvent.click(within(b).getByRole('button', { name: 'Rota işlemleri' }));
     expect(screen.queryByRole('menuitem', { name: 'Başka üründen adım al' })).toBeNull();
+  });
+
+  it('seçili adım varken yer "Seçili adımdan sonra" gelir ve adımlar onun ardına girer', async () => {
+    const kayitlar = kur([adimOrnegi({ ins: [] }), adimOrnegi({ id: 'k20', seq: 20, opNo: 20, setup: 31, ins: [] })]);
+    const b = await bolgeAc();
+    fireEvent.click((await within(b).findAllByRole('button', { name: /^OP 10 / }, BEKLE))[0]!);
+    fireEvent.click(within(b).getByRole('button', { name: 'Rota işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Başka üründen adım al' }));
+    const p = await screen.findByRole('dialog', { name: 'Başka üründen adım al' });
+    expect(within(p).getByRole<HTMLInputElement>('radio', { name: 'Seçili adımdan sonra' }).checked).toBe(true);
+    fireEvent.click(within(p).getByRole('button', { name: '2 adımı al' }));
+    await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
+    expect(kayitlar[0]!.adimlar.map((x) => x.opNo)).toEqual([10, null, null, 20]);
+  }, 20000);
+
+  it('boş rotaya bir bölüm alınınca dal bağı kalmaz', async () => {
+    const dalli = [adimOrnegi({ ins: [] }), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, dal: 'A', ins: [] }), adimOrnegi({ id: 'o30', seq: 30, opNo: 30, birlesen: ['A'], ins: [] })];
+    const kayitlar = kur([], YONETICI, dalli);
+    const b = await bolgeAc();
+    fireEvent.click(await within(b).findByRole('button', { name: 'Başka üründen adım al' }, BEKLE));
+    const p = await screen.findByRole('dialog', { name: 'Başka üründen adım al' });
+    fireEvent.click(within(p).getByRole('checkbox', { name: /OP 20/ }));
+    fireEvent.click(within(p).getByRole('button', { name: '2 adımı al' }));
+    await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
+    expect(kayitlar[0]!.adimlar.map((x) => (x as unknown as { dal: string | null; birlesen: string[] })).map((x) => [x.dal, x.birlesen])).toEqual([[null, []], [null, []]]);
+  }, 20000);
+
+  it.each<[string, Partial<AcikKaynaklar>, Partial<ReturnType<typeof adimOrnegi>>, Record<string, unknown>, string]>([
+    ['istasyon', { istasyon: new Set(['32']) }, { machineId: '51' }, { stationId: null, machineId: null }, 'istasyon kapalı, boş gelir'],
+    ['makine', { istasyon: new Set(['31']), makine: new Set() }, { machineId: '51' }, { stationId: '31', machineId: null }, 'makine kapalı, yalnız istasyon gelir'],
+    ['kişi', { kisi: new Set() }, { kisiId: '7' }, { kisiId: null }, 'kişi kullanımda değil, boş gelir'],
+    ['fason firma', { firma: new Set(['8']) }, { stationId: null, fasonId: '9' }, { fasonId: null, fason: true }, 'fason firma kullanımda değil, firmasız gelir'],
+    ['alternatif istasyon', { istasyon: new Set(['31']) }, { alts: ['31', '33'] }, { alts: ['31'] }, '1 kapalı alternatif gelmez'],
+    ['yer', { yer: new Set() }, { girisYeriId: '61', cikisYeriId: null }, { girisYeriId: null, cikisYeriId: null }, 'giriş ya da çıkış yeri kapalı, istasyonun yeri kullanılır'],
+  ])('kapalı %s adımla gelmez ve yazılır; okunamayan liste kapalı sayılmaz', (_ad, acik, ek, beklenen, not) => {
+    const a = adimOrnegi(ek);
+    const s = kapaliyiCikar(a, { ...HEPSI, ...acik });
+    expect(s.adim).toMatchObject(beklenen);
+    expect(s.notlar).toEqual([not]);
+    expect(kapaliyiCikar(a, HEPSI)).toEqual({ adim: a, notlar: [] });
+  });
+
+  it('kapalı makine ve malzeme pencerede yazar ve kayda gitmez', async () => {
+    const kayitlar = kur([], YONETICI, [adimOrnegi({ machineId: '59', ins: [{ itemId: '12', qty: 2, scrap: 0 }, { itemId: '99', qty: 1, scrap: 0 }] })]);
+    const b = await bolgeAc();
+    fireEvent.click(await within(b).findByRole('button', { name: 'Başka üründen adım al' }, BEKLE));
+    const p = await screen.findByRole('dialog', { name: 'Başka üründen adım al' });
+    expect(within(p).getByText('makine kapalı, yalnız istasyon gelir')).toBeTruthy();
+    expect(within(p).getByText('1 kapalı malzeme kartı gelmez')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: '1 adımı al' }));
+    await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
+    expect(kayitlar[0]!.adimlar[0]).toMatchObject({ kaynak: { tur: 'istasyon', id: 31 } });
+    expect(ozet(kayitlar[0])).toEqual([[null, 30, 5, [12]]]);
+  });
+
+  it('karttaki Kopyala da yürürlükteki rotayı alır; hedef ürün ve kapalı kart taşınmaz', async () => {
+    const kayitlar = kur([], YONETICI, [adimOrnegi({ setup: 41, ins: [{ itemId: '11', qty: 1, scrap: 0 }, { itemId: '12', qty: 2, scrap: 0 }, { itemId: '99', qty: 1, scrap: 0 }] })]);
+    const b = await bolgeAc();
+    const kart = await within(b).findByRole('group', { name: 'Benzer ürün' }, BEKLE);
+    expect(kart.textContent).toContain('yürürlükteki rota');
+    fireEvent.click(within(kart).getByRole('button', { name: 'Kopyala' }));
+    await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
+    expect(ozet(kayitlar[0])).toEqual([[null, 41, 5, [12]]]);
+  });
+
+  it('hedef ürün yan çıktı olarak da taşınmaz', () => {
+    const [a] = urundenAdimlar([adimOrnegi({ ins: [], outs: [{ itemId: '11', qty: 1 }, { itemId: '12', qty: 1 }] as never })], null, { hedefId: '11', malzeme: true, dallar: true, acik: HEPSI }, () => 'y');
+    expect(a!.outs.map((x) => x.itemId)).toEqual(['12']);
   });
 
   it('ara adım çıktısı taşınmaz; dallar yalnız bütün rota boş ürüne alınınca kalır', () => {
     const l = [adimOrnegi({ ciktiId: '16', ins: [] }), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, dal: 'A', adetCarpani: 2, ins: [] }), adimOrnegi({ id: 'o30', seq: 30, opNo: 30, birlesen: ['A'], ins: [] })];
     let n = 0;
-    const al = (dallar: boolean) => urundenAdimlar(l, null, { hedefId: '11', malzeme: true, dallar }, () => `y-${String(++n)}`);
+    const al = (dallar: boolean) => urundenAdimlar(l, null, { hedefId: '11', malzeme: true, dallar, acik: HEPSI }, () => `y-${String(++n)}`);
     expect(al(true).map((a) => [a.opNo, a.ciktiId, a.dal ?? null, a.birlesen ?? []])).toEqual([[null, null, null, []], [null, null, 'A', []], [null, null, null, ['A']]]);
     expect(al(false).map((a) => [a.dal ?? null, a.birlesen, a.adetCarpani])).toEqual([[null, [], null], [null, [], null], [null, [], null]]);
   });
