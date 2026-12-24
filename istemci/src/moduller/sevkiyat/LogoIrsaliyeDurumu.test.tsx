@@ -28,6 +28,7 @@ const satir = (durum: IrsaliyeGonderimDurumuCevabi['satirlar'][number]['durum'],
 
 function kur(o: { logo: IrsaliyeGonderimDurumuCevabi; kimlik?: SoforKimligiDurumu; ek?: Kullanici['islemler'] }) {
   const istekler: { yontem: string; yol: string }[] = [];
+  const yazilan = new Set<string>();
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
     istekler.push({ yontem: ayar?.method ?? 'GET', yol });
@@ -35,18 +36,25 @@ function kur(o: { logo: IrsaliyeGonderimDurumuCevabi; kimlik?: SoforKimligiDurum
     if (yol.startsWith('/logo/irsaliye-gonderim-durumu')) return json(200, o.logo);
     if (yol === '/sevkiyat/isler/1/sofor-kimligi' && (ayar?.method ?? 'GET') === 'GET') return json(200, o.kimlik ?? { acik: true, var: false, maskeli: null, yazilma: null });
     if (yol === '/sevkiyat/isler/1/sofor-kimligi') return json(200, { acik: true, var: true, maskeli: '********146', yazilma: '2026-11-25T09:00:00+03:00' });
+    // İkinci iş (ortak irsaliye): kendi kaydı; yazılana kadar boştur.
+    if (yol === '/sevkiyat/isler/3/sofor-kimligi') {
+      if (ayar?.method === 'POST') yazilan.add(yol);
+      return json(200, yazilan.has(yol) ? { acik: true, var: true, maskeli: '********146', yazilma: '2026-11-25T09:00:00+03:00' } : { acik: true, var: false, maskeli: null, yazilma: null });
+    }
     if (yol === '/sevkiyat/isler/1/sofor-kimligi/oku') return json(200, { kimlik: GECERLI });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
 }
-function ac() {
-  const isler = new Map(GUN_PLANI.isler.map((x) => [x.id, { ...x, durum: x.id === 3 ? 'tamamlandi' as const : 'yolda' as const }]));
-  const veri = { ...GUN_PLANI, onaylandi: '2026-10-08T07:00:00+03:00' } as GunPlaniCevabi;
+function ac(ortak = false) {
+  const isler = new Map(GUN_PLANI.isler.map((x) => [x.id, { ...x, ...(ortak && x.id === 3 ? { tur: 'teslimat', belgeNo: 'DENEME-1' } : {}), durum: x.id === 3 && !ortak ? 'tamamlandi' as const : 'yolda' as const }]));
+  const kalemler = new Map((ortak ? [1, 3] : [1]).map((id) => [id, [kalem({ firmaId: 1, is: { ...kalem({}).is!, id } })]]));
+  const rotalar = GUN_PLANI.rotalar.map((r) => ({ ...r, ogeler: r.ogeler.filter((o) => !(ortak && 'isId' in o && o.isId === 3 && o.alis)) }));
+  const veri = { ...GUN_PLANI, rotalar, onaylandi: '2026-10-08T07:00:00+03:00' } as GunPlaniCevabi;
   const noktalar = new Map(GUN_PLANI.noktalar.map((n) => [n.id, n]));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const sonuc = render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>
-    <YukleAdimi veri={veri} isler={isler as ReadonlyMap<number, Is>} noktalar={noktalar} kalemler={new Map([[1, [kalem({})]]])} aracsiz={[]} onayli isYazabilir />
+    <YukleAdimi veri={veri} isler={isler as ReadonlyMap<number, Is>} noktalar={noktalar} kalemler={kalemler} aracsiz={[]} onayli isYazabilir />
   </MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return { istemci, sonuc };
 }
@@ -167,6 +175,21 @@ describe('Logo irsaliye durumu ve şoför kimlik alanı (3694)', () => {
     expect(await screen.findByText(/henüz kaydedilmedi/)).toBeTruthy();
     expect(istekler.some((i) => i.yol.endsWith('/belge-no'))).toBe(false);
     expect(within(pencere).getByText("Kimlik, irsaliye no'dan ayrı kaydedilir.")).toBeTruthy();
+  });
+
+  it('4935: ortak irsaliyede kimlik bir kez yazılır, iki işe de kaydedilir; birinde eksikse yeniden istenir', async () => {
+    const istekler = kur({ logo: { acik: true, satirlar: [] }, kimlik: { acik: true, var: true, maskeli: '********146', yazilma: '2026-11-25T09:00:00+03:00' } });
+    ac(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Değiştir' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(await within(pencere).findByLabelText('Şoför kimlik no'), { target: { value: GECERLI } });
+    fireEvent.change(within(pencere).getByLabelText('Şoför kimlik no'), { target: { value: '' } });
+    expect(within(pencere).getByText(/bir kaleminde kayıtlı, ötekinde yok/)).toBeTruthy();
+    fireEvent.change(within(pencere).getByLabelText('Şoför kimlik no'), { target: { value: GECERLI } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kimliği kaydet' }));
+    await waitFor(() => expect(within(pencere).queryByRole('button', { name: 'Kimliği kaydet' })).toBeNull());
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual(['/sevkiyat/isler/1/sofor-kimligi', '/sevkiyat/isler/3/sofor-kimligi']);
+    expect(within(pencere).getByLabelText<HTMLInputElement>('Şoför kimlik no').value).toBe('********146');
   });
 
   it('N1: kimlik kaydedilince yazılan değer ve cevap mutation önbelleğinde kalmaz', async () => {

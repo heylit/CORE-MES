@@ -83,6 +83,10 @@ describe('SevkiyatPlani', () => {
     const duraklar = within(kamyon).getAllByRole('listitem').filter((li) => li.getAttribute('aria-label'));
     const hesap = GUN_PLANI.rotalar.find((r) => r.aracId === 1)!.hesap!;
     expect(duraklar).toHaveLength(hesap.duraklar.length);
+    // 4935: aynı adrese art arda iki bırakış tek duraktır; ikincisi numara almaz, araç üç durak sayar.
+    expect(duraklar.map((d) => d.firstElementChild!.textContent)).toEqual(['1↑', '2↑', '3↓', '↓']);
+    expect(duraklar[3]!.children[1]!.textContent).toMatch(/^Kalemsiz işaynı durak · bırak /);
+    expect(within(kamyon).getByText(/ · 3 durak · /)).toBeTruthy();
     expect(duraklar[0]!.getAttribute('aria-label')).toBe(`1. al Örnek Fason B ${saatMetni(hesap.duraklar[0]!.baslama)}`);
     fireEvent.click(within(kamyon).getByRole('button', { name: 'Sürücüye gönder' }));
     const pencere = screen.getByRole('dialog', { name: 'Kamyonet 1 · sürücüye gönder' });
@@ -247,7 +251,7 @@ describe('SevkiyatPlani', () => {
   });
 
   it('bekleyen işin iptali onay penceresinden geçer; Esc yazmadan kapatır, onay iptal komutunu gönderir', async () => {
-    const istekler = sunucuKur(PLANCI, () => json(200, { is: GUN_PLANI.isler.find((i) => i.id === GUN_PLANI.bekleyen[0])! }));
+    const istekler = sunucuKur(PLANCI, () => json(200, { is: GUN_PLANI.isler.find((i) => i.id === GUN_PLANI.bekleyen[0])!, uyarilar: ['Aynı irsaliye (ORN-1) ORN-SF-1 numarayla faturalandı.'] }));
     ac();
     const bekleyen = await screen.findByRole('region', { name: 'Sevkiyat havuzu' });
     const menu = () => within(bekleyen).getByRole('combobox', { name: /işi işlemleri$/ });
@@ -258,6 +262,7 @@ describe('SevkiyatPlani', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'İptal et' }));
     await waitFor(() => expect(yazmalar(istekler)).toEqual([{ yontem: 'POST', yol: `/sevkiyat/isler/${GUN_PLANI.bekleyen[0]}/iptal-et`, govde: undefined }]));
     expect(await screen.findByText('İş iptal edildi.')).toBeTruthy();
+    expect(screen.getByText(/ORN-SF-1 numarayla faturalandı/)).toBeTruthy();
   });
 
   it('bekleyen iş varken onay uyarıyla sorulur; vazgeçince gönderilmez, onaylanınca gider; bekleyen yoksa doğrudan gider', async () => {

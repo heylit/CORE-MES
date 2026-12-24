@@ -26,18 +26,20 @@ function kur(fazla = false) {
     istekler.push({ yontem: ayar?.method ?? 'GET', yol, govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined });
     if (yol === '/oturum') return json(200, { kullanici: DEPOCU } satisfies OturumCevabi);
     if (yol === '/stok/depo-sevk/31/cikis') return fazla && !String(ayar?.body).includes('fazlaOnayi') ? json(409, fazlaSevkSorusu({})) : json(200, { uyarilar: [] });
-    if (yol === '/sevkiyat/isler/1/belge-no') return json(200, { is: GUN_PLANI.isler[0] });
+    if (yol === '/sevkiyat/isler/belge-no') return json(200, { isler: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
 }
-function ac(onayli: boolean, isDurumu: Is['durum'] = 'yolda') {
-  const isler = new Map(GUN_PLANI.isler.map((x) => [x.id, { ...x, durum: x.id === 3 ? 'tamamlandi' as const : isDurumu }]));
-  const veri = { ...GUN_PLANI, onaylandi: onayli ? '2026-10-08T07:00:00+03:00' : null } as GunPlaniCevabi;
+function ac(onayli: boolean, isEk: Record<number, Partial<Is>> = { 3: { durum: 'tamamlandi' } }, kalemler: TumIsSatiri[] = [kalem({})]) {
+  const isler = new Map(GUN_PLANI.isler.map((x) => [x.id, { ...x, durum: 'yolda' as const, ...isEk[x.id] } as Is]));
+  // Teslimata çevrilen işin alış ucu yoktur.
+  const rotalar = GUN_PLANI.rotalar.map((r) => ({ ...r, ogeler: r.ogeler.filter((o) => !('isId' in o) || !o.alis || isler.get(o.isId)?.tur !== 'teslimat') }));
+  const veri = { ...GUN_PLANI, rotalar, onaylandi: onayli ? '2026-10-08T07:00:00+03:00' : null } as GunPlaniCevabi;
   const noktalar = new Map(GUN_PLANI.noktalar.map((n) => [n.id, n]));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>
-    <YukleAdimi veri={veri} isler={isler} noktalar={noktalar} kalemler={new Map([[1, [kalem({})]]])} aracsiz={[]} onayli={onayli} isYazabilir />
+    <YukleAdimi veri={veri} isler={isler} noktalar={noktalar} kalemler={new Map(kalemler.map((k) => [k.is!.id, [k]]))} aracsiz={[]} onayli={onayli} isYazabilir />
   </MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 
@@ -56,7 +58,10 @@ describe('Yükle adımı ekranı (Test T6)', () => {
     ac(true);
     const arac = await screen.findByRole('region', { name: 'Kamyonet 1' });
     const duraklar = within(arac).getAllByRole('listitem');
-    // Rota sırası: iş 3 (aktarma, tamamlandı), iş 2 (alım), iş 1 (teslimat, çıkış bekliyor).
+    // Rota sırası: iş 3'ün alışı (tamamlandı), iş 2 (alım), iş 1 (teslimat, çıkış bekliyor), aynı durakta iş 3'ün bırakışı.
+    expect(duraklar.map((d) => d.firstElementChild!.textContent)).toEqual(['1', '2', '3', '']);
+    expect(within(arac).getByText('3 durak')).toBeTruthy();
+    expect(within(duraklar[3]!).queryByRole('button', { name: /İrsaliye no|Değiştir/ })).toBeNull();
     expect(within(duraklar[0]!).queryByRole('button', { name: /İrsaliye no|Değiştir/ })).toBeNull();
     expect(within(duraklar[1]!).queryByRole('button', { name: /İrsaliye no|Değiştir/ })).toBeNull();
     fireEvent.click(await within(duraklar[2]!).findByRole('button', { name: 'Çıkış yap' }));
@@ -65,7 +70,53 @@ describe('Yükle adımı ekranı (Test T6)', () => {
     const pencere = await screen.findByRole('dialog');
     fireEvent.change(within(pencere).getByLabelText('İrsaliye no'), { target: { value: ' DENEME-IRS-9 ' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').at(-1)).toMatchObject({ yol: '/sevkiyat/isler/1/belge-no', govde: { belgeNo: 'DENEME-IRS-9', surum: 1 } }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').at(-1)).toMatchObject({ yol: '/sevkiyat/isler/belge-no', govde: { isler: [{ id: 1, belgeNo: 'DENEME-IRS-9', surum: 1 }] } }));
+  });
+
+  it('4935: aynı durağın aynı firmaya giden iki kalemi tek düğmeyle numaralanır; pencere ikisinin de değişeceğini söyler, ayrı da yazılır', async () => {
+    const istekler = kur();
+    const satis = (id: number, adet: string) => kalem({ anahtar: `kalem:${String(id)}`, kalemId: id, adet, firmaId: 1, asama: 'tamamlandi', is: { id, tarih: GUN_PLANI.tarih, durum: 'yolda', tetiklendi: null } });
+    ac(true, { 3: { tur: 'teslimat', belgeNo: 'DENEME-1' } }, [satis(1, '4.0000'), satis(3, '6.0000')]);
+    const dugmeler = await screen.findAllByRole('button', { name: 'Değiştir' });
+    expect(dugmeler).toHaveLength(1);
+    const gonderilen = () => istekler.filter((i) => i.yontem === 'POST').map((i) => (i.govde as { isler: { id: number; belgeNo: string | null }[] }).isler.map((x) => [x.id, x.belgeNo]));
+    fireEvent.click(dugmeler[0]!);
+    let pencere = await screen.findByRole('dialog');
+    expect(within(pencere).getByText(/2 kalemin numarası birlikte değişir: Deneme mamul · 4 adet; Deneme mamul · 6 adet/)).toBeTruthy();
+    fireEvent.change(within(pencere).getByLabelText('İrsaliye no'), { target: { value: '' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gonderilen()).toEqual([[[1, null], [3, null]]]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Değiştir' }));
+    pencere = await screen.findByRole('dialog');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kalemlere ayrı numara yaz' }));
+    fireEvent.change(within(pencere).getByLabelText(/6 adet/), { target: { value: 'DENEME-2' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(gonderilen().at(-1)).toEqual([[1, 'DENEME-1'], [3, 'DENEME-2']]));
+  });
+
+  it('4935: durakta tek kalemin numarası eksikse satırında yazar, pencere hangi kaleme yazılacağını söyler', async () => {
+    const istekler = kur();
+    const satis = (id: number, adet: string) => kalem({ anahtar: `kalem:${String(id)}`, kalemId: id, adet, firmaId: 1, asama: 'tamamlandi', is: { id, tarih: GUN_PLANI.tarih, durum: 'yolda', tetiklendi: null } });
+    ac(true, { 1: { yapilamadiSayisi: 1, sonYapilamadiTarihi: '2026-10-07' }, 3: { tur: 'teslimat', belgeNo: null } }, [satis(1, '4.0000'), satis(3, '6.0000')]);
+    const satirlar = within(await screen.findByRole('region', { name: 'Kamyonet 1' })).getAllByRole('listitem');
+    expect(satirlar.map((s) => within(s).queryByText('İrs. eksik') !== null)).toEqual(satirlar.map((_, i) => i === satirlar.length - 1));
+    fireEvent.click(screen.getByRole('button', { name: 'İrsaliye no' }));
+    const pencere = await screen.findByRole('dialog');
+    expect(within(pencere).getByText('Yazılacak kalem: Deneme mamul · 6 adet.')).toBeTruthy();
+    expect(within(pencere).getByText(/kalan numara: DENEME-1 \(Deneme mamul · 4 adet\)\. O kalemin numarası değişmez/)).toBeTruthy();
+    expect((within(pencere).getByLabelText('İrsaliye no') as HTMLInputElement).value).toBe('');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Aynı numarayı kullan' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').at(-1)?.govde).toMatchObject({ isler: [{ id: 3, belgeNo: 'DENEME-1' }] }));
+  });
+
+  it('4935: durakta hiç numara yokken kalem ayrıca "eksik" diye işaretlenmez', async () => {
+    kur();
+    const satis = (id: number) => kalem({ anahtar: `kalem:${String(id)}`, kalemId: id, firmaId: 1, asama: 'tamamlandi', is: { id, tarih: GUN_PLANI.tarih, durum: 'yolda', tetiklendi: null } });
+    ac(true, { 1: { belgeNo: null }, 3: { tur: 'teslimat', belgeNo: null } }, [satis(1), satis(3)]);
+    expect(await screen.findByRole('button', { name: 'İrsaliye no' })).toBeTruthy();
+    expect(screen.queryByText('İrs. eksik')).toBeNull();
   });
 
   it('4819: çıkan adet siparişi aşarsa sorulur; vazgeçince ileti yok, onaylanınca çıkış yapılır', async () => {

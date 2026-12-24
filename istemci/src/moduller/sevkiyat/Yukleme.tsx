@@ -5,16 +5,17 @@ import { Link } from 'react-router-dom';
 import type { TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, DurumKutusu, Kart, Pencere, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { irsaliyeMetni } from './duraklar.ts';
 import { CikisOnayi, DurakBitir, DurakKalemleri, useYukDuraklari, type YukDuragi } from './TerminalYukle.tsx';
 import './sevkiyat.css';
 
 export interface YukOzeti { durak: number; kalan: number; irsaliye: number }
-// Sayaçlar: bitmemiş durak, çıkışı yazılmamış kalem, irsaliye no'su eksik durak.
+// Sayaçlar: bitmemiş durak, çıkışı yazılmamış kalem, numarası yazılmamış irsaliye (aynı firmanın malı tek irsaliyedir).
 export function yukOzeti(d: readonly YukDuragi[]): YukOzeti {
   return {
     durak: d.filter((x) => !x.bitti).length,
     kalan: d.reduce((t, x) => t + x.bekleyen.length, 0),
-    irsaliye: d.filter((x) => x.irsaliye && !x.is.belgeNo).length,
+    irsaliye: d.reduce((t, x) => t + x.irsaliyeler.filter((i) => i.eksik).length, 0),
   };
 }
 
@@ -35,7 +36,7 @@ export function Yukleme() {
   const [acik, acikYaz] = useState<Acik | null>(null);
   const duraklar = v.duraklar ?? [];
   // Açık pencere taze veriyle çizilir: çıkış yazılınca durak yeniden okunur.
-  const guncel = acik ? duraklar.find((d) => d.is.id === acik.durak.is.id) ?? acik.durak : null;
+  const guncel = acik ? duraklar.find((d) => d.durak.anahtar === acik.durak.durak.anahtar) ?? acik.durak : null;
   const ozet = yukOzeti(duraklar);
   const araclar = [...new Set(duraklar.map((d) => d.arac))];
   const kapat = () => acikYaz(null);
@@ -60,13 +61,13 @@ export function Yukleme() {
                     {duraklar.filter((d) => d.arac === arac).map((d) => {
                       const durum = durakDurumu(d);
                       return (
-                        <li key={d.is.id} className="tc-sevkiyat-yk-durak" data-bitti={d.bitti || undefined}>
+                        <li key={d.durak.anahtar} className="tc-sevkiyat-yk-durak" data-bitti={d.bitti || undefined}>
                           <div className="tc-sevkiyat-yk-satir">
                             <b>{d.sira}. {d.baslik}</b>
                             <Rozet ton={durum.ton}>{durum.metin}</Rozet>
                           </div>
                           <div className="tc-sevkiyat-yk-satir">
-                            <span className="tc-sevkiyat-ince">{d.irsaliye ? `İrsaliye no: ${d.is.belgeNo ?? 'yazılmadı'}` : 'Alım: irsaliye gerekmez'}</span>
+                            <span className="tc-sevkiyat-ince">{d.irsaliyeler.length > 0 ? `İrsaliye no: ${irsaliyeMetni(d.durak, d.irsaliyeler)}` : `Alım: irsaliye ${irsaliyeMetni(d.durak, [])}`}</span>
                             <span className="tc-sevkiyat-yk-eylem">
                               <Dugme simge="box" onClick={() => acikYaz({ durak: d, kip: 'kalemler' })}>Kalemler</Dugme>
                               {!d.bitti && (d.bekleyen[0]

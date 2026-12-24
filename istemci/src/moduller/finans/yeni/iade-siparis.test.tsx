@@ -35,9 +35,9 @@ const siparisler = (faturaKalani: FaturaKalani): SatisSiparisleriCevabi => ({
   siparisler: [{ id: 3, no: 'SS-2026-001', durum: 'onayli', siparisTarihi: '2026-09-20', musteriSiparisNo: 'PO-9', faturaKalani }],
 });
 const SEVKLER = { sevkler: [
-  { id: 11, kalemId: null, tarih: '2026-10-08', belgeNo: 'IR-5', durum: 'tamamlandi', adet: null },
-  { id: 12, kalemId: null, tarih: '2026-10-09', belgeNo: null, durum: 'planlandi', adet: null },
-  { id: null, kalemId: 11, tarih: '2026-10-10', belgeNo: null, durum: 'tamamlandi', adet: '4.0000' },
+  { id: 11, kalemId: null, tarih: '2026-10-08', belgeNo: 'IR-5', durum: 'tamamlandi', adet: '6.0000', malzemeAd: 'ORN Mil', birim: 'adet' },
+  { id: 12, kalemId: null, tarih: '2026-10-09', belgeNo: null, durum: 'planlandi', adet: null, malzemeAd: null, birim: null },
+  { id: null, kalemId: 11, tarih: '2026-10-10', belgeNo: null, durum: 'tamamlandi', adet: '4.0000', malzemeAd: 'ORN Flanş', birim: 'kg' },
 ] };
 
 function ac(ham: FinansHamVerisi, tur: OlayTuru, party = '', faturaKalani: FaturaKalani = null) {
@@ -108,7 +108,7 @@ describe('iade ve sipariş seçimi (260 a)', () => {
     fireEvent.change(siparis, { target: { value: '3' } });
     const sevk = within(p).getByLabelText(/Sevk/) as HTMLSelectElement;
     await waitFor(() => expect(sevk.textContent).toContain('Firma aldı'));
-    const secenek = [...sevk.options].find((o) => o.textContent === '10 Eki · Firma aldı · 4 adet')!;
+    const secenek = [...sevk.options].find((o) => o.textContent === '10 Eki · 4 kg · ORN Flanş · Firma aldı')!;
     expect(secenek.disabled).toBe(false);
     fireEvent.change(sevk, { target: { value: secenek.value } });
     fireEvent.change(within(p).getByLabelText(/^Tutar/), { target: { value: '100' } });
@@ -124,7 +124,8 @@ describe('iade ve sipariş seçimi (260 a)', () => {
     const sevk2 = within(faturali).getByLabelText(/Sevk/) as HTMLSelectElement;
     await waitFor(() => expect(sevk2.textContent).toContain('Firma aldı'));
     expect([...sevk2.options].map((o) => o.disabled)).toEqual([false, false, false, true]);
-    expect(sevk2.options[3]!.textContent).toBe('10 Eki · Firma aldı · 4 adet · Faturalandı (SF-3)');
+    expect(sevk2.options[1]!.textContent).toBe('8 Eki · IR-5 · 6 adet · ORN Mil · Teslim edildi');
+    expect(sevk2.options[3]!.textContent).toBe('10 Eki · 4 kg · ORN Flanş · Firma aldı · Faturalandı (SF-3)');
   });
 
   describe('4803: KDV iki kez eklenmesin', () => {
@@ -189,7 +190,7 @@ describe('iade ve sipariş seçimi (260 a)', () => {
     const sevk = within(p).getByLabelText(/Sevk/) as HTMLSelectElement;
     await waitFor(() => expect(sevk.textContent).toContain('IR-5'));
     const secenek = (id: string) => sevk.querySelector(`option[value="${id}"]`) as HTMLOptionElement;
-    expect([secenek('11').disabled, secenek('11').textContent]).toEqual([true, '8 Eki · IR-5 · Teslim edildi · Faturalandı (SF-3)']);
+    expect([secenek('11').disabled, secenek('11').textContent]).toEqual([true, '8 Eki · IR-5 · 6 adet · ORN Mil · Teslim edildi · Faturalandı (SF-3)']);
     expect([secenek('12').disabled, secenek('12').textContent?.includes('Faturalandı')]).toEqual([false, false]);
   });
 });

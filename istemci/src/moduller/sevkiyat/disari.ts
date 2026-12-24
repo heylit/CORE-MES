@@ -10,4 +10,5 @@ export { useDepoCikisi } from './veri.ts';
 // 4935: çıkışta yazılan miktarın okunması; Depo sevk penceresi ile Yükleme aynı kuralı söyler.
 export { cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar } from './cikis-miktari.ts';
 
-export { CikisOnayi, DurakBitir, DurakKalemleri, useYukDuraklari, useYukleSayisi, yukKalemAdi, type YukDuragi } from './TerminalYukle.tsx';
+export { CikisOnayi, DurakBitir, DurakKalemleri, useYukDuraklari, useYukleSayisi, type YukDuragi } from './TerminalYukle.tsx';
+export { irsaliyeMetni, kalemAdi as yukKalemAdi } from './duraklar.ts';

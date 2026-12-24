@@ -1,9 +1,11 @@
 // Sevkiyat listesinde bir aracın grubu: başlıkta özet ve yük, altında sırasıyla durakları.
 // Durağın tek denetimi ⋯ menüsüdür (3489 b): başka araca ver, havuza al, sıra ve iş işlemleri. Sütunlar arası sürükleme de işi taşır.
 import { Fragment, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { duraklaraAyir } from '#paylasilan/sevk-duragi.ts';
 import type { Amac, Arac, Is, Nokta, PlanRotasi, RotaOgesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Rozet } from '../../ortak/arayuz/index.ts';
 import { ARAC_TURU_ADI, kilometreMetni, paraMetni, saatMetni, sayiMetni, tarihMetni } from './bicim.ts';
+import { isAdi, type IsKalemleri } from './duraklar.ts';
 import { araDonusMu, yukTepesi } from './rota-duzeni.ts';
 import { SurucuBaglantisi } from './SurucuBaglantisi.tsx';
 
@@ -38,7 +40,7 @@ export interface AracRotasiIslemleri {
 
 export interface AracRotasiOzellikleri {
   arac: Arac; renk: number; rota: PlanRotasi | undefined; secili: boolean; vurgulu: string | null;
-  isler: ReadonlyMap<number, Is>; noktalar: ReadonlyMap<number, Nokta>; araclar: readonly Arac[];
+  isler: ReadonlyMap<number, Is>; noktalar: ReadonlyMap<number, Nokta>; kalemler: IsKalemleri; araclar: readonly Arac[];
   duzenlenebilir: boolean; isYazabilir: boolean; tarih: string; amac: Amac;
   // Onaylı planda durakların sonucu (iş başına) ve sonucu işaretleme yetkisi; taslakta null.
   sonuclar: ReadonlyMap<number, { sonuc: 'tamamlandi' | 'yapilamadi'; not: string | null }> | null; sonucYazabilir: boolean;
@@ -83,15 +85,17 @@ function DurakSonucu({ is, sonuc, yazabilir, degistir, birincil }: {
 
 const pencereMetni = (bas: string | null, son: string | null) => (bas && son ? `${bas}–${son}` : '');
 
-export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar, araclar, duzenlenebilir, isYazabilir, tarih, amac, sonuclar, sonucYazabilir, islem, tetik }: AracRotasiOzellikleri) {
+export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar, kalemler, araclar, duzenlenebilir, isYazabilir, tarih, amac, sonuclar, sonucYazabilir, islem, tetik }: AracRotasiOzellikleri) {
   const ogeler = rota?.ogeler ?? [], hesap = rota?.hesap ?? null;
   // Hesap satırları işin ucuyla eşlenir; ara dönüşler sırasıyla.
   const durakBul = new Map((hesap?.duraklar ?? []).filter((d) => d.isId !== null).map((d) => [`${d.isId}:${d.alis}`, d]));
   const donusler = (hesap?.duraklar ?? []).filter((d) => d.isId === null);
   const uyariSayisi = (hesap?.uyarilar.length ?? 0) + (hesap?.duraklar.filter((d) => d.uyarilar.length).length ?? 0);
-  let durakNo = 0, donusNo = 0;
+  let donusNo = 0;
   const kapasite = Number(arac.kapasiteKilogram);
-  const durakSayisi = ogeler.filter((o) => !araDonusMu(o)).length;
+  // 4935: aynı adrese art arda giden işler tek duraktır; numarayı ilki taşır. Taşıma, sonuç ve iptal iş başına kalır.
+  const duraklar = duraklaraAyir(ogeler, isler), durakSayisi = duraklar.length;
+  const durakYeri = new Map(duraklar.flatMap((d, i) => d.siralar.map((sira, n) => [sira, { no: i + 1, devam: n > 0, ortak: d.isler.length > 1 }] as const)));
   // Harita paketi yokken hesap gelmez; yük çubuğu atanmış işlerden sayılır.
   const yuk = hesap ? { kilogram: hesap.enCokKilogram, palet: hesap.enCokPalet } : yukTepesi(ogeler, (id) => isler.get(id));
   // Tek birincil düğme: sonucu girilen satırlar arasında (bırakış, alımda alış) sıradaki ilk durak.
@@ -201,13 +205,16 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
               );
             }
             const is = isler.get(oge.isId); if (!is) return <Fragment key={`y${sira}`} />;
-            durakNo++;
+            const { no: durakNo, devam, ortak } = durakYeri.get(sira)!;
             const hesapDuragi = durakBul.get(`${oge.isId}:${oge.alis}`), onaySaati = rota?.onaySaatleri?.[sira] ?? null;
             const nokta = noktalar.get((oge.alis ? is.alisNoktasiId : is.birakisNoktasiId) ?? -1);
             const ad = nokta?.ad ?? '?';
             const pencere = oge.alis ? pencereMetni(is.alisEnErken, is.alisEnGec) : pencereMetni(is.birakisEnErken, is.birakisEnGec);
             const karsi = is.tur === 'aktarma' ? noktalar.get((oge.alis ? is.birakisNoktasiId : is.alisNoktasiId) ?? -1)?.ad : null;
+            // Durağın satırları aynı firmayı taşır; taşınan malın hangisi olduğu kalemiyle okunur.
+            const mal = ortak ? is.aciklama ?? isAdi(is, kalemler) : '';
             const ayrinti = [
+              devam ? 'aynı durak' : mal,
               `${oge.alis ? 'al' : 'bırak'} ${sayiMetni(is.agirlikKilogram)} kg · ${is.paletSayisi} palet`,
               pencere ? `pencere ${pencere}` : '',
               karsi ? (oge.alis ? `→ ${karsi}` : `← ${karsi}`) : '',
@@ -218,14 +225,14 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
               hesapDuragi && hesapDuragi.bekleme > 0.5 ? `${Math.round(hesapDuragi.bekleme)} dk bekler` : '',
             ].filter(Boolean).join(' · ');
             return (
-              <li key={`${is.id}:${oge.alis}`} className="tc-sevkiyat-durak" data-tur={oge.alis ? 'al' : 'birak'} data-uyari={hesapDuragi?.uyarilar.length ? true : undefined}
+              <li key={`${is.id}:${oge.alis}`} className="tc-sevkiyat-durak" data-tur={oge.alis ? 'al' : 'birak'} data-devam={devam || undefined} data-uyari={hesapDuragi?.uyarilar.length ? true : undefined}
                 data-vurgu={vurgulu === `${arac.id}|${is.id}` || undefined} draggable={duzenlenebilir} tabIndex={0} onKeyDown={(e) => tusla(e, sira, oge)}
                 onDragStart={(e) => suruklemeBaslat(e, { tur: 'is', isId: is.id, aracId: arac.id, sira })} onDragOver={uzerinde} onDrop={(e) => birak(e, sira)}
                 title={hesapDuragi ? `Bu duraktan sonra araçta ${sayiMetni(Math.max(0, hesapDuragi.yukKilogram))} kg / ${Math.max(0, hesapDuragi.yukPalet)} palet` : undefined}
                 aria-label={`${durakNo}. ${oge.alis ? 'al' : 'bırak'} ${ad}${hesapDuragi ? ` ${saatMetni(hesapDuragi.baslama)}` : ''}`}>
-                <span className="tc-sevkiyat-durak-no">{durakNo}<i>{oge.alis ? '↑' : '↓'}</i></span>
+                <span className="tc-sevkiyat-durak-no">{devam ? '' : durakNo}<i>{oge.alis ? '↑' : '↓'}</i></span>
                 <span className="tc-sevkiyat-durak-adi">
-                  {ad}
+                  {devam ? mal : ad}
                   <em>{ayrinti}</em>
                   {onaySaati && hesapDuragi && Math.abs(onaySaati.varis - hesapDuragi.varis) >= 1 && <em>güncel hesapla varış {saatMetni(hesapDuragi.varis)} (tanımlar onaydan sonra değişti)</em>}
                   {hesapDuragi?.uyarilar.map((u) => <strong key={u} className="tc-sevkiyat-uyari">{u}</strong>)}

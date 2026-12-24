@@ -36,7 +36,7 @@ function ac(dar = false, islemler = ['stok.cikis', 'sevkiyat.is-yaz']) {
     }
     const c = /^\/stok\/depo-sevk\/(\d+)\/cikis$/.exec(yol);
     if (c) { cikanlar.add(Number(c[1])); return json({ uyarilar: [] }); }
-    if (yol === '/sevkiyat/isler/1/belge-no') return json({ is: { ...PLAN.isler[0], belgeNo: 'ORN-9' } });
+    if (yol === '/sevkiyat/isler/belge-no') return json({ isler: [{ ...PLAN.isler[0], belgeNo: 'ORN-9' }] });
     return json({}, 404);
   }));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><div className="tc-ay1"><YuklemeTerminali dar={dar} /></div></QueryClientProvider>);
@@ -81,7 +81,7 @@ describe('yükleme terminali (3389 a)', () => {
     expect(p.textContent).toContain('2 kalem');
     for (const t of ['O', '9']) fireEvent.click(within(within(p).getByRole('group', { name: 'Klavye' })).getByRole('button', { name: t }));
     fireEvent.click(within(p).getByRole('button', { name: /İrsaliyeyi yaz, bitir/ }));
-    await waitFor(() => expect(istekler.find((i) => i.yol === '/sevkiyat/isler/1/belge-no')?.govde).toEqual({ belgeNo: 'O9', surum: 4 }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/sevkiyat/isler/belge-no')?.govde).toEqual({ isler: [{ id: 1, belgeNo: 'O9', surum: 4 }] }));
     expect(await screen.findByText(/1\. durak 2 kalem eksik bitti/)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'ORN Kamyonet' })).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Araçtaki duraklar' })).getByRole('button', { name: /ekranda/ }).getAttribute('aria-label')).toContain('2/2');

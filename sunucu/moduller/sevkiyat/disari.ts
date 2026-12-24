@@ -76,6 +76,8 @@ export type { SevkIsiOzeti } from './servis.ts';
 export { cikanAdetCozucusuKaydet } from './servis.ts';
 // 4720: firmanın depodan aldığı kalem için aynı özet; kalemi kilitler.
 export { firmaSevkiOzeti } from './servis.ts';
+// 4935: çıkışı geri alınan işle aynı irsaliyedeki işin faturası (stok uyarısı).
+export { ortakIrsaliyeUyarisi } from './servis.ts';
 
 // Satış faturasına sevk seçimi (302 a, Finans): siparişin emirlerini taşıyan işler ve firmanın aldıkları; iptal edilenler `iptal: true` ile döner.
 export { siparisinSevkleri } from './servis.ts';
