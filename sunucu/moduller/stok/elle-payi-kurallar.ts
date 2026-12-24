@@ -66,10 +66,10 @@ export function siraylaAl(miktar: bigint, kaynaklar: readonly { emirId: number; 
   });
 }
 // 5020: stokta bulunan, istenen adede yetmiyorsa elle verilenden eklenecek miktar. Yalnız adedi tamamlayan kadar eklenir: tam adet etmeyen
-// elle verilen işte kalır, stokta sahipsiz küsurat bırakmaz.
+// elle verilen işte kalır, stokta sahipsiz küsurat bırakmaz. Kesirli birimde sayım bir binde kadar fazla çekmiş olabilir (yuvarlamaPayi).
 export function elleTamamlama(g: { adet: bigint; birim: string; mevcut: bigint; olan: bigint; onceki?: bigint }): bigint {
-  const n = tasinanAdet(g.mevcut + sifirdan(g.olan), Number(g.adet / 1000n), g.birim, g.onceki);
-  return sifirdan(adetMiktari(BigInt(n) * 1000n, g.birim, 1, g.onceki) - g.mevcut);
+  const n = tasinanAdet(g.mevcut + sifirdan(g.olan), Number(g.adet / 1000n), g.birim, g.onceki, 1);
+  return enAzi(sifirdan(g.olan), sifirdan(adetMiktari(BigInt(n) * 1000n, g.birim, 1, g.onceki) - g.mevcut));
 }
 export const ellePayiKullanildi = (kullananlar: readonly { emirNo: string; miktar: string }[]): string =>
   `Bu malzeme bölünen işlerin sayımında kullanıldı (${kullananlar.map((k) => `${k.emirNo}: ${k.miktar}`).join(', ')}). Önce o işin sayımını azaltın ya da miktarı kullanılan kadar bırakacak biçimde düzeltin.`;
