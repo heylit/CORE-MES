@@ -123,7 +123,8 @@ describe('Sistem Ayarları, güncelleme', () => {
     sunucuKur(cevap('anahtar-yok', []));
     ac(YONETICI);
     fireEvent.click(await screen.findByRole('tab', { name: 'Güncelleme' }));
-    expect(await screen.findByText(/TMIV2_GUNCELLEME_ANAHTARI/)).toBeTruthy();
+    expect(await screen.findByText(/denetleyen anahtar sunucuda yok/)).toBeTruthy();
+    expect(screen.getByText(/TMIV2_GUNCELLEME_ANAHTARI/).closest('details')?.open).toBe(false);
     expect((screen.getByRole('button', { name: /Paket yükle/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: /Uygula/ }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -255,7 +256,7 @@ describe('Sistem Ayarları, güncelleme', () => {
     expect(await screen.findByText('Yeniden başlatılıyor')).toBeTruthy();
     expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual(['/sunucu-sureci/yeniden-baslat']);
     expect((screen.getByRole('button', { name: /Sunucuyu yeniden başlat/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(await screen.findByText(/\.env yeniden okundu/, undefined, { timeout: 6000 })).toBeTruthy();
+    expect(await screen.findByText(/sunucu ayarları yeniden okundu/, undefined, { timeout: 6000 })).toBeTruthy();
     expect((screen.getByRole('button', { name: /Sunucuyu yeniden başlat/ }) as HTMLButtonElement).disabled).toBe(false);
   }, 10_000);
 

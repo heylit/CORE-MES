@@ -7,7 +7,7 @@ export const ETIKET_MERKEZI_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'Etiket yazıcısına doğrudan baskı',
-    aciklama: 'Açıkken Etiket Merkezi, ağdaki etiket yazıcısına sunucudan doğrudan basar (TCP 9100). Yalnız TMIV2_ETIKET_YAZICI_AGI ortam değişkenindeki kurum içi aralıktaki yazıcılara gider. Kapalıyken etiket komut dosyası indirilir.',
+    aciklama: 'Açıkken Etiket Merkezi, ağdaki etiket yazıcısına sunucudan doğrudan basar (TCP 9100). Yalnız bilgi işlemin sunucuya yazdığı kurum içi adres aralığındaki yazıcılara gider. Kapalıyken etiket komut dosyası indirilir.',
   },
   // Kart 2954 (ADR 0014 eki): sistem genelinde kapalı başlar; açıkken de yalnız bu tarayıcıda USB yazıcıyı eşleştiren bilgisayar basar.
   'etiket-merkezi.usb-baski': {
