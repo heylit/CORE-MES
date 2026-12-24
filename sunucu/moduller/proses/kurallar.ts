@@ -304,7 +304,7 @@ export function operasyonlar(
     const bilinmez = id === undefined || akis === null;
     const s = bilinmez ? undefined : akis.get(id);
     return {
-      ...a, karakteristik: karakteristik.get(a.opNo) ?? null, talimat: talimatli.has(a.opNo), numunePlani: karakteristik.has(a.opNo),
+      ...a, operasyonId: id ?? null, karakteristik: karakteristik.get(a.opNo) ?? null, talimat: talimatli.has(a.opNo), numunePlani: karakteristik.has(a.opNo),
       olusan: bilinmez ? null : (s?.olusan ?? 0), kontrolEdilen: bilinmez ? null : (s?.kontrolEdilen ?? 0),
     };
   });
@@ -395,24 +395,45 @@ export const YAYIN_EKSIK_ILETISI: Record<YayinEksigi, string> = {
 };
 
 // 4967 PR-1: yürürlükteki rotanın zinciri olmayan her operasyonu gerekçe ister. Gerekçe yalnız o operasyona yazılır; araya giren
-// zincir ya da rota değişikliğinde yazan kişi listeyi yeniden görür.
+// zincir ya da rota değişikliğinde yazan kişi listeyi yeniden görür. Eşleme kimlikledir (4991): operasyonu belirsiz zincir hiçbirini doldurmaz.
 export function bosOperasyonReddi(
-  operasyonlar: readonly { opNo: number }[], satirlar: readonly { opNo: number | null }[], gerekceler: readonly { opNo: number }[],
+  operasyonlar: readonly { opNo: number; operasyonId: number }[], satirlar: readonly { operasyonId: number | null }[], gerekceler: readonly { operasyonId: number }[],
 ): string | null {
-  const dolu = new Set(satirlar.map((s) => s.opNo));
-  const bos = new Set(operasyonlar.filter((o) => !dolu.has(o.opNo)).map((o) => o.opNo));
-  const yazilan = new Set(gerekceler.map((g) => g.opNo));
-  const eksik = [...bos].filter((op) => !yazilan.has(op));
-  if (eksik.length > 0) return `Hata zinciri olmayan operasyonda gerekçe yazılmalı: ${eksik.map((op) => `OP ${String(op)}`).join(', ')}.`;
-  if (yazilan.size !== gerekceler.length || [...yazilan].some((op) => !bos.has(op))) return 'Gerekçe listesi PFMEA ile uyuşmuyor; sayfayı yenileyin.';
+  const dolu = new Set(satirlar.map((s) => s.operasyonId));
+  const bos = operasyonlar.filter((o) => !dolu.has(o.operasyonId));
+  const yazilan = new Set(gerekceler.map((g) => g.operasyonId));
+  const eksik = bos.filter((o) => !yazilan.has(o.operasyonId));
+  if (eksik.length > 0) return `Hata zinciri olmayan operasyonda gerekçe yazılmalı: ${eksik.map((o) => `OP ${String(o.opNo)}`).join(', ')}.`;
+  if (yazilan.size !== gerekceler.length || yazilan.size !== bos.length) return 'Gerekçe listesi PFMEA ile uyuşmuyor; sayfayı yenileyin.';
   return null;
 }
 
-// Son yayının gerekçesi bugünkü rotaya operasyon kimliğiyle taşınır: OP numaraları yeniden dizilince gerekçe başka operasyona geçmez.
+// Son yayının gerekçesi yalnız bugünkü rotada duran operasyona önerilir.
 export function oncekiGerekceler(
-  operasyonlar: readonly { opNo: number; operasyonId: number }[], sonYayin: readonly { operasyonId: number; gerekce: string }[],
-): { opNo: number; gerekce: string }[] {
-  return operasyonlar.flatMap((o) => sonYayin.filter((g) => g.operasyonId === o.operasyonId).map((g) => ({ opNo: o.opNo, gerekce: g.gerekce })));
+  operasyonlar: readonly { operasyonId: number }[], sonYayin: readonly { operasyonId: number; gerekce: string }[],
+): { operasyonId: number; gerekce: string }[] {
+  return operasyonlar.flatMap((o) => sonYayin.filter((g) => g.operasyonId === o.operasyonId).map(({ operasyonId, gerekce }) => ({ operasyonId, gerekce })));
+}
+
+/* PFMEA kaydının operasyonu (4991) */
+
+export interface OperasyonBagi { operasyonId: number | null; opNo: number | null }
+// Aynı operasyondaki kayıtlar aynı anahtarı verir; kimliği boş kalmış kayıt yalnız aynı numaradaki kimliksizlerle birdir. Operasyonsuz kayıtta null.
+export const operasyonAnahtari = (x: OperasyonBagi): string | null =>
+  x.operasyonId !== null ? `k${String(x.operasyonId)}` : x.opNo !== null ? `n${String(x.opNo)}` : null;
+
+// Yazılan operasyon parçanın kendi operasyonudur. Kimliksiz numara yalnız kayıtta zaten öyle duran satırda geri yazılır: yeni belirsiz kayıt doğmaz.
+export function operasyonBagiReddi(
+  yazilan: readonly (OperasyonBagi & { no: number | null })[], kayitli: readonly (OperasyonBagi & { no: number })[], parcaOperasyonlari: ReadonlySet<number>, alan: string,
+): Red {
+  const belirsiz = new Map(kayitli.filter((k) => k.operasyonId === null).map((k) => [k.no, k.opNo]));
+  for (const [i, x] of yazilan.entries()) {
+    const yol = `${alan}.${String(i)}.operasyonId`;
+    if (x.operasyonId !== null) {
+      if (!parcaOperasyonlari.has(x.operasyonId)) return { ileti: 'Operasyon bu parçanın rotasında hiç olmadı; sayfayı yenileyin.', alan: yol };
+    } else if (x.opNo !== null && (x.no === null || belirsiz.get(x.no) !== x.opNo)) return { ileti: 'Operasyon seçilmeli; sayfayı yenileyin.', alan: yol };
+  }
+  return null;
 }
 
 /* ---------------- Proses panosu (3923-1) ---------------- */
@@ -444,32 +465,32 @@ type Red = { ileti: string; alan: string } | null;
 // Yapı: öğe sırası tekil; işlevin öğesi listede ve aynı operasyonda; balon parçanın resimlerinde; nedeni bir zincire bağlı öğe başka
 // operasyona taşınamaz (zincirin operasyonu boşsa her öğe uyar).
 export function pfmeaYapiReddi(
-  ogeler: readonly { sira: number; opNo: number }[], islevler: readonly { sira: number; opNo: number; isOgesiSira: number | null; balonNo: number | null }[],
-  balonNolari: ReadonlySet<number>, zincirler: readonly { opNo: number | null; nedenIsOgesiSira: number | null }[],
+  ogeler: readonly (OperasyonBagi & { sira: number })[], islevler: readonly (OperasyonBagi & { sira: number; isOgesiSira: number | null; balonNo: number | null })[],
+  balonNolari: ReadonlySet<number>, zincirler: readonly (OperasyonBagi & { nedenIsOgesiSira: number | null })[],
 ): Red {
-  const oge = new Map(ogeler.map((o) => [o.sira, o.opNo]));
+  const oge = new Map(ogeler.map((o) => [o.sira, operasyonAnahtari(o)]));
   if (oge.size !== ogeler.length) return { ileti: 'Aynı iş öğesi sırası iki kez var.', alan: 'isOgeleri' };
   if (new Set(islevler.map((i) => i.sira)).size !== islevler.length) return { ileti: 'Aynı işlev sırası iki kez var.', alan: 'islevler' };
-  if (islevler.some((i) => i.isOgesiSira !== null && oge.get(i.isOgesiSira) !== i.opNo)) {
+  if (islevler.some((i) => i.isOgesiSira !== null && oge.get(i.isOgesiSira) !== operasyonAnahtari(i))) {
     return { ileti: 'İşlevin iş öğesi aynı operasyonda olmalı.', alan: 'islevler' };
   }
   if (islevler.some((i) => i.balonNo !== null && !balonNolari.has(i.balonNo))) {
     return { ileti: 'Karakteristik (balon) parçanın Kalite Merkezi resimlerinde yok.', alan: 'islevler' };
   }
-  if (zincirler.some((z) => z.nedenIsOgesiSira !== null && z.opNo !== null && oge.has(z.nedenIsOgesiSira) && oge.get(z.nedenIsOgesiSira) !== z.opNo)) {
+  if (zincirler.some((z) => z.nedenIsOgesiSira !== null && z.opNo !== null && oge.has(z.nedenIsOgesiSira) && oge.get(z.nedenIsOgesiSira) !== operasyonAnahtari(z))) {
     return { ileti: 'Hata zincirinin nedeni olan iş öğesi başka operasyona taşınamaz.', alan: 'isOgeleri' };
   }
   return null;
 }
 
 // Zincirin nedeni yapıdaki bir öğedir ve zincirle aynı operasyondadır.
-export function zincirOgeReddi(zincirler: readonly { opNo: number | null; nedenIsOgesiSira: number | null }[], ogeler: readonly { sira: number; opNo: number }[]): Red {
-  const oge = new Map(ogeler.map((o) => [o.sira, o.opNo]));
+export function zincirOgeReddi(zincirler: readonly (OperasyonBagi & { nedenIsOgesiSira: number | null })[], ogeler: readonly (OperasyonBagi & { sira: number })[]): Red {
+  const oge = new Map(ogeler.map((o) => [o.sira, operasyonAnahtari(o)]));
   for (const z of zincirler) {
     if (z.nedenIsOgesiSira === null) continue;
     const op = oge.get(z.nedenIsOgesiSira);
     if (op === undefined) return { ileti: 'Nedenin iş öğesi yapıda yok.', alan: 'satirlar' };
-    if (z.opNo !== null && op !== z.opNo) return { ileti: 'Nedenin iş öğesi zincirle aynı operasyonda olmalı.', alan: 'satirlar' };
+    if (z.opNo !== null && op !== operasyonAnahtari(z)) return { ileti: 'Nedenin iş öğesi zincirle aynı operasyonda olmalı.', alan: 'satirlar' };
   }
   return null;
 }

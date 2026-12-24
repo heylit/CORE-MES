@@ -853,6 +853,17 @@ export function yururlukteOperasyonlar(db: Db, malzemeIdleri: readonly number[])
   );
 }
 
+// Parçanın numara verilmiş bütün operasyonları; ad, operasyonun geçtiği en yeni iptal edilmemiş revizyondandır (hiçbirinde yoksa null).
+export function operasyonDefteri(db: Db, malzemeId: number): Promise<{ operasyonId: OperasyonKimligi; kayitliOpNo: number; ad: string | null }[]> {
+  return db.sorgu(
+    `SELECT o.id AS "operasyonId", o.op_no AS "kayitliOpNo",
+            (SELECT a.ad FROM rota_adimi a JOIN rota_revizyonu r ON r.id = a.revizyon_id
+              WHERE a.operasyon_id = o.id AND r.durum <> 'iptal' ORDER BY r.id DESC LIMIT 1) AS ad
+       FROM rota_op_numarasi o WHERE o.malzeme_id = $1 ORDER BY o.op_no`,
+    [malzemeId],
+  );
+}
+
 // 4072: yürürlükteki rotalarda verilen kaynaklara giden adımlar (istasyon, o istasyonun makinesi; kaynağı boş adımda operasyon
 // tipi). Kaynak kimliklerini çağıran bulur (istasyon tablosu bu modülün değil); kişi ve fason kaynaklı adım gelmez.
 export interface KaynakAdimi extends YururlukteOperasyon { istasyonId: number | null; makineId: number | null; operasyonTipiId: number }
