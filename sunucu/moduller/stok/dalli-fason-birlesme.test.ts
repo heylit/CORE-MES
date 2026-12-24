@@ -295,6 +295,35 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     await donusYazildi(await urunIle(x), 9);
     await bitti(x);
   });
+  test('K27: tam giden gidiş "eksik gönderim" sayılmaz; bir dalın parçası taşınmamış eski gidiş sayılır', async () => {
+    const eksik = async (): Promise<number> => (await istek<{ fasonEksikGonderimi: number }>('yonetici', 'GET', '/stok/is-kutusu')).govde.fasonEksikGonderimi;
+    const x = await kurSay();
+    const bas = await eksik();
+    assert.equal(typeof bas, 'number');
+    await gidis(x, 5); await gidis(x, 4);
+    assert.equal(await eksik(), bas);
+    const y = await kurSay();
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, kisi_id, zaman) VALUES ($1, 'gidis', 9, $2, now())", [y.isEmriId, t.yonetici()]);
+    assert.equal(await eksik(), bas + 2, 'iki dalın parçası ayrı ayrı eksik');
+  });
+  test('K27, K28: fasona gidecek adet en az dalınkidir; satır her dalın parçasının yerini ayrı yazar, çarpanlı dal birleşen adetle', async () => {
+    const satir = async (x: FasonIsi) => (await istek<{ satirlar: { anahtar: string; miktar: string | null; nereden: string | null }[] }>('yonetici', 'GET', '/stok/isler')).govde.satirlar
+      .find((s) => s.anahtar === `fasona:${String(x.isEmriId)}`);
+    const x = await isKur({ adimlar: ROTA, fasonOp: 30 });
+    await say(x.k.id, 9, 0, 10);
+    await t.basla(x.k.id, 20); await t.sayimYaz(x.k.id, 5);
+    const ilk = await satir(x);
+    assert.equal(ilk?.miktar, '6');
+    assert.match(ilk.nereden ?? '', /^OP 10: EP-IST-\d+ 9 · OP 20: EP-ISTB-\d+ 6$/);
+    await t.sayimYaz(x.k.id, 3); await t.bitir(x.k.id);
+    const son = await satir(x);
+    assert.equal(son?.miktar, '9');
+    assert.match(son.nereden ?? '', /^OP 10: EP-IST-\d+ 9 · OP 20: EP-ISTB-\d+ 9$/);
+    const c = await isKur({ adimlar: [ROTA[0]!, { ...ROTA[1]!, carpan: 2 }, ROTA[2]!], fasonOp: 30, stok: '45' });
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 36 WHERE malzeme_id = $1', [c.k.ikinci]);
+    await say(c.k.id, 9, 0, 10); await say(c.k.id, 18, 0, 20);
+    assert.match((await satir(c))?.nereden ?? '', /^OP 10: EP-IST-\d+ 9 · OP 20: EP-ISTB-\d+ 9$/);
+  });
   test('Açılmış işin B dalına sonradan eklenen adım: iki dalın parçası yine gider, döner, artık kalmaz', async () => {
     const x = await kurSay(9, 9, { adimlar: ROTA.map((a) => ({ ...a, ayriIstasyon: false })) });
     const a = (await o().sahip.tek<{ makine: number; tip: number }>('SELECT makine_id AS makine, operasyon_tipi_id AS tip FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10', [x.k.id]))!;
