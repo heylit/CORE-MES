@@ -48,6 +48,7 @@ describe('FormPenceresi', () => {
   it('kaydedilmemiş değişiklik varken kapatmadan önce sorar; vazgeçilirse form kalır, onaylanırsa kapanır', () => {
     const kapat = vi.fn();
     render(<Sonda kaydet={vi.fn()} kapat={kapat} />);
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.change(ad(), { target: { value: 'Elektrik' } });
     expect(kirliAdlar()).toEqual(['Gider']);
     fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));

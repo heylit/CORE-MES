@@ -11,6 +11,7 @@ import type { CikisCevabi, GirisGovdesi, OturumCevabi } from '#paylasilan/sozles
 import type { SaglikCevabi } from '#paylasilan/sozlesme/saglik.ts';
 import { App } from './App.tsx';
 import { anaSayfaKaynaklari, anaSayfaKartlari } from './ortak/rota/ana-sayfa.ts';
+import { useAyrilmaUyarisi } from './ortak/rota/ayrilma-uyarisi.tsx';
 import { modulRotalari, type ModulRotasi } from './ortak/rota/kesif.ts';
 import { OTURUM_BITTI, ULASILAMADI_ILETISI, api } from './ortak/veri/api.ts';
 import { baglantiSifirla } from './ortak/veri/baglanti.ts';
@@ -287,6 +288,19 @@ describe('App modul rotalari', () => {
     const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
     // Kuyruk yetkisi Üretim Hazırlık'ı açar, içinde yalnız salt okunur Plan Kuyruğu (4082); ayrı Kuyruk satırı yok (4071).
     expect(menu.getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/', '/arkon']);
+  });
+
+  it('kabuk kaydedilmemis degisikligi korur: tarayicinin Geri dugmesi ve sayfayi yenileme sorar', async () => {
+    const KirliEkran = () => { useAyrilmaUyarisi('Deneme formu', true); return <p>Deneme formu</p>; };
+    await ac(STOK_GOREN, '/', [{ yol: '/stok', ekran: KirliEkran }]);
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Ana menü' })).getByRole('link', { name: /^Stok/ }));
+    await screen.findByText('Deneme formu');
+    window.history.back();
+    expect((await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' })).textContent).toContain('Kaydedilmedi: Deneme formu.');
+    expect(window.location.pathname).toBe('/stok');
+    const yenile = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(yenile);
+    expect(yenile.defaultPrevented).toBe(true);
   });
 
   it('rota verilmeyen gorunur sayfa yer tutucuda kalir', async () => {

@@ -127,6 +127,7 @@ describe('plan düzenleyici etkileşimi (2122)', () => {
     fireEvent.pointerUp(window, { pointerId: 1 });
     plan.focus();
     expect(document.activeElement).toBe(plan);
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.keyDown(plan, { key: 'Delete' });
     expect(within(plan).queryByText('CNC-02')).toBeNull();
     expect((within(duzen).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);

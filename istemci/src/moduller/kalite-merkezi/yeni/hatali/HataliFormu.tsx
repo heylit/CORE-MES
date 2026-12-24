@@ -82,7 +82,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const [cikis, cikisYaz] = useState<(() => void) | null>(null);
 
   const degisti = acik && JSON.stringify(govde) !== kayitliGovde;
-  useAyrilmaUyarisi('İnceleme', degisti);
+  useAyrilmaUyarisi('Hatalı ürün incelemesi', degisti);
   const baskasiYazdi = acik && (son?.sira ?? 0) > temel;
   const yenile = () => { void istemci.invalidateQueries({ queryKey: HATALI_KOKU }); };
   const hata = (varsayilan: string) => (h: unknown) => { onayYaz(false); bildir('hata', hataIletisi(h, varsayilan)); yenile(); };

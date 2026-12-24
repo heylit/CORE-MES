@@ -265,9 +265,10 @@ describe('Hatalı parça inceleme formu', () => {
   it('sıradaki kayda geçerken kaydedilmemiş inceleme sorulur; onaylanınca geçilir', async () => {
     ac();
     await formuAc();
+    expect(kirliAdlar()).toEqual([]);
     sec('Bulgu', 'yarım');
     fireEvent.click(screen.getByRole('button', { name: 'Sıradaki (1/2)' }));
-    expect(kirliAdlar()).toEqual(['İnceleme']);
+    expect(kirliAdlar()).toEqual(['Hatalı ürün incelemesi']);
     const p = await screen.findByRole('dialog', { name: 'Kaydedilmemiş inceleme' });
     expect(screen.getByText(/UE-0007 · OP 20/)).toBeTruthy();
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydetmeden çık' }));

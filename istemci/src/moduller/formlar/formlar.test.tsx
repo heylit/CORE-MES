@@ -507,6 +507,7 @@ describe('Form bölümleri ve numara (4102)', () => {
     const kagit = await screen.findByRole('region', { name: 'Form' });
     expect(within(kagit).getByText('ORN-Ambalaj hasarsız')).toBeTruthy();
     expect(within(kagit).getByText('TASLAK')).toBeTruthy();
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: /Sabit metin/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Alan/ }));
     // Sabit metin numara almaz: ondan sonraki alan 3. öğedir.

@@ -1253,6 +1253,8 @@ describe('4423 yeni kayıt listenin sayfasında', () => {
   it('yazılmış siparişte kapatma sorar; Vazgeç formda bırakır, "Kaydetmeden çık" listeye döner', async () => {
     sunucuKur(FIYATCI);
     ac('/siparisler?yeni=1');
+    await screen.findByRole('region', { name: 'Yeni satış siparişi' });
+    expect(kirliAdlar()).toEqual([]);
     await musteriSec();
     expect(kirliAdlar()).toEqual(['Yeni satış siparişi']);
     fireEvent.click(screen.getByRole('button', { name: 'Yeni satış siparişi: kapat' }));

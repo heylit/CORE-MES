@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { anaSayfayaDon } from '../veri/kart-degistir.ts';
 import { AyrilmaKorumasi, kirliAdlar, useAyrilmaUyarisi } from './ayrilma-uyarisi.tsx';
 
 function Form({ ad }: { ad: string }) {
@@ -158,11 +159,18 @@ describe('kaydedilmemiş değişiklikte tarayıcının Geri düğmesi', () => {
   });
 
   // Kartla kişi değişince uygulama ana sayfaya kendi adımıyla döner: önceki kişinin yarım işi yeni kişiyi durdurmaz (1898 a).
-  it('kartla kişi değişimindeki dönüşü engellemez', async () => {
+  it('kartla kişi değişimindeki dönüşü engellemez; yeni kişinin yazdığı sonraki Geri\'de sorulur', async () => {
     yaz('Fiyat', '41');
-    act(() => { window.history.pushState(null, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    act(() => { anaSayfayaDon(); });
     await waitFor(() => { expect(yer()).toBe('/'); });
     expect(soru()).toBeNull();
+    tikla('Form');
+    yaz('Fiyat', '7');
+    await adim(-1);
+    expect(soru()).not.toBeNull();
+    expect(yer()).toBe('/form');
+    tikla('Kaydetmeden geç');
+    await waitFor(() => { expect(yer()).toBe('/'); });
   });
 });
 

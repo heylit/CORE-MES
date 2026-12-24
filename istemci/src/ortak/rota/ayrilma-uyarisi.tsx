@@ -28,7 +28,7 @@ export function AyrilmaSorusu({ adlar, gec, kal }: { adlar: readonly string[] | 
   );
 }
 
-// Yönlendiricinin geçmişteki her adıma yazdığı sıra. Uygulamanın yazmadığı adımda (kartla kişi değişimi, sayfa içi bağlantı) yoktur.
+// Yönlendiricinin geçmişteki her adıma yazdığı sıra. Uygulamanın yazmadığı adımda (sayfa içi bağlantı) yoktur.
 function adimSirasi(): number | null {
   const sira = (window.history.state as { idx?: unknown } | null)?.idx;
   return typeof sira === 'number' ? sira : null;
@@ -66,7 +66,8 @@ export function AyrilmaKorumasi() {
         geriAlinan.current = null;
         return;
       }
-      if (adim === 0 || kirliler.size === 0 || yeni === izinliSira.current) {
+      // Uygulamanın kendi duyurduğu adım (kartla kişi değişimi, 1898 a) kişinin Geri'si değildir: önceki kişinin yarım işi durdurmaz.
+      if (!olay.isTrusted || adim === 0 || kirliler.size === 0 || yeni === izinliSira.current) {
         izinliSira.current = null;
         geriAlinan.current = null;
         window.clearTimeout(zaman);
