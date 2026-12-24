@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PfmeaAksiyonu, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
-import { adimDurumlari, grupDegistir, kontrolPlaniAdaylari, listeKur, olcutBul, pfmeaSuz, pfmeaUyarilari, sayac, yayinKapisi } from './pfmea.ts';
+import { adimDurumlari, aksiyonGecikti, grupDegistir, kontrolPlaniAdaylari, listeKur, olcutBul, pfmeaSuz, pfmeaUyarilari, sayac, yayinKapisi } from './pfmea.ts';
 import { sinifTonu } from './kontrol-plani.ts';
 
 const satir = (sira: number, ek: Partial<PfmeaSatiri> = {}): PfmeaSatiri => ({
@@ -70,7 +70,7 @@ describe('PFMEA rehberli ekran yardımcıları (4182)', () => {
     isOgeleri: [], islevler: [],
   };
   const adim = (opNo: number, rotadaYok = false) => ({ opNo, ad: `OP ${String(opNo)}`, fason: false, tezgah: null, rotadaYok });
-  const eksik = (p: P, adimlar = [adim(10), adim(20)], ap = true) => adimDurumlari(p, adimlar, ap).map((d) => d.eksik);
+  const eksik = (p: P, adimlar = [adim(10), adim(20)], ap = true) => adimDurumlari(p, adimlar, ap, '2026-12-10').map((d) => d.eksik);
   it('RH-1 boş PFMEA: her adım eksiğini söyler', () => {
     expect(eksik(bos)).toEqual(['Kapsam yok', '2 adımda 4M öğe yok', '2 adımda işlev yok', '2 adımda zincir yok', null, null, 'Yayın kapısında 2 eksik']);
     expect(eksik({ ...bos, kapsam: 'ORN' })[0]).toBe('Ekip yok');
@@ -91,6 +91,18 @@ describe('PFMEA rehberli ekran yardımcıları (4182)', () => {
     expect(eksik({ ...dolu, satirlar: [satir(1, { oncelik: 'yuksek', siddet: 9, olasilik: 5, tespitPuani: 5 })] }, a)[5]).toBe('1 Yüksek aksiyonsuz');
     expect(eksik({ ...tam, satirlar: [satir(1, { oncelik: 'dusuk', siddet: 3, olasilik: 2, tespitPuani: null })] }, a)[4], 'yalnız D boş').toBe('1 zincirde puan eksik');
     expect(eksik({ ...tam, yayinlar: [{ revizyon: 1, pfmeaSurum: 1 } as P['yayinlar'][number]] }, a)[6], 'son yayın eski sürümde').toBe('Yayınlanmadı');
+  });
+  it('RH-2b açık aksiyon 6. ve 7. adımı tamam göstermez, geciken ayrıca sayılır; bugün gecikme değildir; tamam ve iptal sayılmaz (4967)', () => {
+    const yayinda = (aksiyonlar: PfmeaAksiyonu[]): P => ({
+      ...bos, kapsam: 'ORN', ekip: [{ ad: 'ORN', gorev: null }], yayinlar: [{ revizyon: 1, pfmeaSurum: 2 } as P['yayinlar'][number]],
+      satirlar: [satir(1, { oncelik: 'yuksek', siddet: 9, olasilik: 5, tespitPuani: 5, aksiyonlar })],
+    });
+    const son = (l: PfmeaAksiyonu[]) => eksik(yayinda(l), [adim(10)]).slice(5);
+    const tarihli = (sonGun: string, durum: PfmeaAksiyonu['durum'] = 'acik') => ({ ...aks('ORN', durum), sonGun });
+    expect(son([aks('ORN', 'tamam')])).toEqual([null, null]);
+    expect(son([aks('ORN'), tarihli('2026-12-10')])).toEqual(['2 açık aksiyon', '2 aksiyonun sonucu bekleniyor']);
+    expect(son([tarihli('2026-12-09'), tarihli('2026-12-10'), tarihli('2026-12-01', 'iptal')])).toEqual(['2 açık aksiyon, 1 gecikti', '2 aksiyonun sonucu bekleniyor']);
+    expect(aksiyonGecikti(tarihli('2026-12-09', 'tamam'), '2026-12-10')).toBe(false);
   });
   it('RH-3 ölçüt bandı sınırları; boş puan ölçütsüz', () => {
     expect(olcutBul('siddet', 9)?.metin).toBe('Güvenlik ya da yasal şart');

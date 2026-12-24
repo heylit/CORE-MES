@@ -10,7 +10,7 @@ test.describe('ön rotayı yazan', () => {
 
   test('hücrede ekle, aynı kapsamı reddet, düzelt, pasif yap; taşma yok', async ({ page, ag, ac }, bilgi) => {
     const c = cap(), kaynak = `ORN deneme ${randomUUID().slice(0, 8)}`;
-    await ac('/proses/kesme-degerleri');
+    await ac('/proses/tanimlar/kesme-degerleri');
     const es = await page.request.post(`${ADRES}/api/proses/kesme-degerleri/ekle`, { headers: { 'istek-kimligi': randomUUID() }, data: {
       malzemeGrubu: 'S', takimSinifi: 'freze', capAlt: Number(c), capUst: Number(c), takimMalzemesi: 'karbur', isleme: 'kaba', vc: 80, ilerleme: 0.05, kaynak: 'ORN eş satır' } });
     expect(es.status()).toBe(200);
@@ -79,7 +79,7 @@ test.describe('yalnız okuyan (kalite)', () => {
   test.use({ hesap: 'ornek.kalite' });
 
   test('liste görünür; ekleme ve hücre açma yok, yazma ucu 403; taşma yok', async ({ page, ac }) => {
-    await ac('/proses/kesme-degerleri');
+    await ac('/proses/tanimlar/kesme-degerleri');
     await expect(page.getByRole('tab', { name: /^P · Çelik/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Satır ekle' })).toHaveCount(0);
     await expect(page.locator('button.tc-dt-deger')).toHaveCount(0);

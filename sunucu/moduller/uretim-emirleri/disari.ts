@@ -23,6 +23,7 @@ import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
   tasinanGirdiGetir, birlesmisKollar, katildigiEmirler, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, yeniBitenEmirleriGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  durusSureleriGetir, hurdaNedeniAdetleriGetir, istasyonlarinAcikIsleriGetir, type IstasyonAcikIsi,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, istasyonSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
@@ -1069,6 +1070,19 @@ export { ayniParcaRevizyonuMu, parcaRevizyonuMetni } from './kurallar.ts';
 export const refakatKarti = (db: Db, emirId: number): Promise<RefakatKartiCevabi> => isEmri.refakatKarti(db, emirId);
 // Refakat kartları listesi (3716): basım denetimi olmadan emir özeti; iptal emir `iptal: true` ile gelir, okunamayan emir null.
 export const refakatEmirOzeti = (db: Db, emirId: number): Promise<isEmri.RefakatEmirOzeti | null> => isEmri.refakatEmirOzeti(db, emirId);
+
+// İstasyon kapatılırken gösterilen açık işler (4967); yetki denetlemez, çağıran korur.
+export type { IstasyonAcikIsi } from './sorgular.ts';
+export const istasyonlarinAcikIsleri = (db: Db, istasyonIdleri: readonly number[]): Promise<IstasyonAcikIsi[]> =>
+  (istasyonIdleri.length === 0 ? Promise.resolve([]) : istasyonlarinAcikIsleriGetir(db, istasyonIdleri));
+
+// Neden listesinin kullanım sütunu (4967): duruşta kayıt sayısı, hurdada net parça. Kullanılmamış neden listede yoktur.
+export async function nedenKullanimlari(db: Db, gun: number): Promise<{ durus: { nedenId: number; adet: number }[]; hurda: { nedenId: number; adet: number }[] }> {
+  return {
+    durus: (await durusSureleriGetir(db, gun)).map(({ nedenId, adet }) => ({ nedenId, adet })),
+    hurda: await hurdaNedeniAdetleriGetir(db, gun),
+  };
+}
 
 // Saat (pano): pencerede biten emirler (istasyon son bitirme kaydından), istasyon başına duruş saniyesi (duraklatma hariç) ve emrin
 // çalışmaya son geçiş anı. Pencere [baslangic, bitis) ISO zamanıdır; veri yoksa istasyon ya da emir haritada yoktur.

@@ -101,6 +101,31 @@ export function durusSureleriGetir(db: Db, gun: number): Promise<{ nedenId: numb
   );
 }
 
+// Hurda nedeni başına son `gun` günde ayrılan net parça (düzeltme dahil); net sıfır olan neden yoktur.
+export function hurdaNedeniAdetleriGetir(db: Db, gun: number): Promise<{ nedenId: number; adet: number }[]> {
+  return db.sorgu(
+    `SELECT s.hurda_nedeni_id AS "nedenId", sum(s.adet)::int AS adet
+       FROM ${ISLENEN_SAYIM(false)} s
+      WHERE s.tur = 'hurda' AND s.hurda_nedeni_id IS NOT NULL AND s.zaman >= (current_date - ($1::int - 1))::timestamptz
+      GROUP BY s.hurda_nedeni_id HAVING sum(s.adet) > 0`,
+    [gun],
+  );
+}
+
+// İstasyonda bekleyen ya da süren iş: iş emirli emirde adım, adımsız emirde emrin kendisi (opNo null). Üst kaydın işi partilerindedir.
+export interface IstasyonAcikIsi { istasyonId: number; emirNo: string; opNo: number | null; ad: string | null; suruyor: boolean }
+export function istasyonlarinAcikIsleriGetir(db: Db, istasyonIdleri: readonly number[]): Promise<IstasyonAcikIsi[]> {
+  return db.sorgu(
+    `SELECT COALESCE(i.istasyon_id, e.istasyon_id) AS "istasyonId", e.emir_no AS "emirNo", i.op_no AS "opNo", i.ad,
+            (CASE WHEN i.id IS NULL THEN e.durum = 'basladi' ELSE i.durum = 'calisiyor' END) AS suruyor
+       FROM uretim_emri e LEFT JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id
+      WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi')
+        AND CASE WHEN i.id IS NULL THEN e.istasyon_id = ANY($1::int[]) ELSE i.durum <> 'tamam' AND i.istasyon_id = ANY($1::int[]) END
+      ORDER BY suruyor DESC, e.id, i.sira`,
+    [[...istasyonIdleri]],
+  );
+}
+
 /* ---------------- Saat (pano) okumaları ---------------- */
 
 // Bitmiş emrin istasyonu bitişte boşalır (emir artık sırada değil); istasyon emrin son bitirme kaydından alınır. Fasonla biten

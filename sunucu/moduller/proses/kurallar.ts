@@ -63,18 +63,21 @@ export function kontrolHalkasi(g: KontrolGirdisi): ProsesHalkasi {
 }
 
 export interface IlkParcaGirdisi {
+  // Planlı ve başlamış emirler; pano da bunları sayar.
   acikEmir: number;
+  taslak: number;
   onay: number;
   ret: number;
 }
 
 export function ilkParcaHalkasi(g: IlkParcaGirdisi): ProsesHalkasi {
   const ortak = { anahtar: 'ilk-parca', sahip: 'Kalite Merkezi', yol: '/kalite-merkezi' } as const;
-  if (g.acikEmir === 0) return { ...ortak, durum: 'gerekmez', ozet: 'Açık emir yok' };
-  if (g.ret > 0) return { ...ortak, durum: 'eksik', ozet: `${String(g.ret)} emirde ret` };
+  const taslak = g.taslak === 0 ? '' : ` · ${String(g.taslak)} taslak`;
+  if (g.acikEmir === 0) return { ...ortak, durum: 'gerekmez', ozet: `Açık emir yok${taslak}` };
+  if (g.ret > 0) return { ...ortak, durum: 'eksik', ozet: `${String(g.ret)} emirde ret${taslak}` };
   const bekleyen = g.acikEmir - g.onay;
-  if (bekleyen > 0) return { ...ortak, durum: 'eksik', ozet: `${String(bekleyen)}/${String(g.acikEmir)} açık emirde karar yok` };
-  return { ...ortak, durum: 'tamam', ozet: `${String(g.onay)} açık emirde onay` };
+  if (bekleyen > 0) return { ...ortak, durum: 'eksik', ozet: `${String(bekleyen)}/${String(g.acikEmir)} açık emirde karar yok${taslak}` };
+  return { ...ortak, durum: 'tamam', ozet: `${String(g.onay)} açık emirde onay${taslak}` };
 }
 
 // Parça düzeyinde okunacak yeri bugün olmayan halka (Atölye ön bakışı 3277); kurulum sayfası 3800-3'te NC kaydından üretilir.
@@ -365,20 +368,21 @@ export const YAYIN_EKSIK_ILETISI: Record<YayinEksigi, string> = {
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
 // aksiyon: iptal olmayan aksiyon sayısı; acik: açık aksiyon sayısı; gerekce: aksiyonsuz bırakma gerekçesi yazılmış (3923-4).
-export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number; gerekce: boolean }
-export interface PanoPfmeaOzeti { zincir: number; yuksek: number; orta: number; dusuk: number; yuksekAcik: number; oncelikYok: number; acikAksiyon: number }
+export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number; geciken: number; gerekce: boolean }
+export interface PanoPfmeaOzeti { zincir: number; yuksek: number; orta: number; dusuk: number; yuksekAcik: number; oncelikYok: number; acikAksiyon: number; gecikenAksiyon: number }
 
 // Yüksek AP'li zincir aksiyonu yazılıp hepsi kapanana kadar "açık" sayılır (El Kitabı: Yüksek AP aksiyon ister; aksiyonsuz bırakılacaksa
 // gerekçe yazılır, o zincir açık sayılmaz); öncelik uydurulmaz.
 // Açık aksiyon sayısı aksiyon başınadır (zincir başına değil).
 export function pfmeaPanoOzeti(kurallar: readonly ApKurali[], zincirler: readonly PanoPfmeaGirdisi[]): PanoPfmeaOzeti {
-  const o: PanoPfmeaOzeti = { zincir: zincirler.length, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0 };
+  const o: PanoPfmeaOzeti = { zincir: zincirler.length, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, gecikenAksiyon: 0 };
   for (const z of zincirler) {
     const ap = eylemOnceligi(kurallar, z.siddet, z.olasilik, z.tespitPuani);
     if (ap === null) o.oncelikYok += 1;
     else o[ap] += 1;
     if (ap === 'yuksek' && ((z.aksiyon === 0 && !z.gerekce) || z.acik > 0)) o.yuksekAcik += 1;
     o.acikAksiyon += z.acik;
+    o.gecikenAksiyon += z.geciken;
   }
   return o;
 }
@@ -826,6 +830,16 @@ export function kesmeKapsamReddi(
   if (g.capAlt === null) return { ileti: 'En küçük çapı girin.', alan: 'capAlt' };
   if (g.capUst === null) return { ileti: 'En büyük çapı girin.', alan: 'capUst' };
   return g.capAlt > g.capUst ? { ileti: 'En büyük çap, en küçük çaptan küçük olamaz.', alan: 'capUst' } : null;
+}
+
+// Aralığın uçları dahildir (PRS-K5-1): 5-10 ile 10-12 on milimetrede çakışır. Kesici uçta aralık yoktur, aynı kapsam tek başına çakışmadır.
+export type KesmeAraligi = {
+  malzemeGrubu: KesmeMalzemeGrubu; takimSinifi: KesmeTakimSinifi; takimMalzemesi: string; isleme: string; capAlt: number | null; capUst: number | null;
+};
+export function cakisanKesmeSatiri<S extends KesmeAraligi & { id: number; aktif: boolean }>(g: KesmeAraligi, kendiId: number | null, satirlar: readonly S[]): S | null {
+  return satirlar.find((s) => s.aktif && s.id !== kendiId && s.malzemeGrubu === g.malzemeGrubu && s.takimSinifi === g.takimSinifi
+    && s.takimMalzemesi === g.takimMalzemesi && s.isleme === g.isleme
+    && (g.capAlt === null || g.capUst === null || s.capAlt === null || s.capUst === null || (g.capAlt <= s.capUst && s.capAlt <= g.capUst))) ?? null;
 }
 
 export interface OnerilecekTakim {

@@ -5,7 +5,7 @@ import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
-  DurusNedeni, DurusNedenleriCevabi, HurdaNedeni, HurdaNedenleriCevabi,
+  DurusNedeni, DurusNedenleriCevabi, HurdaNedeni, HurdaNedenleriCevabi, NedenKullanimiCevabi,
 } from '#paylasilan/sozlesme/durus-nedenleri.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { DurusNedenleri, HurdaNedenleri } from './DurusNedenleri.tsx';
@@ -22,6 +22,8 @@ const HURDA: HurdaNedeni[] = [
   { id: 2, kod: 'FSN-HURDA', ad: 'Deneme firmada hurda', aktif: true, sira: 2, surum: 4 },
 ];
 
+const KULLANIM: NedenKullanimiCevabi = { durus: [{ nedenId: 1, adet: 1234 }], hurda: [{ nedenId: 2, adet: 7 }] };
+
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
 interface Cagri { yol: string; yontem: string; govde: unknown }
@@ -35,6 +37,7 @@ function sunucuKur(kullanici: Kullanici, yazmaCevabi: () => Response = () => jso
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol === '/durus-nedenleri' && yontem === 'GET') return json(200, { nedenler: DURUS, onerilenKod: 'D-03' } satisfies DurusNedenleriCevabi);
     if (yol === '/hurda-nedenleri' && yontem === 'GET') return json(200, { nedenler: HURDA, onerilenKod: 'H-02' } satisfies HurdaNedenleriCevabi);
+    if (yol === '/neden-kullanimi') return json(200, KULLANIM);
     if (yontem === 'POST') return yazmaCevabi();
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
@@ -50,10 +53,12 @@ function ac(bolum: 'durus' | 'hurda' = 'durus') {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('DurusNedenleri', () => {
-  it('kendi sekme şeridi yoktur; duruş nedenleri gelir, pasif neden de yönetim listesinde görünür', async () => {
+  it('kendi sekme şeridi yoktur; liste aktiflerle açılır, pasif neden Tümü süzgecinde görünür', async () => {
     sunucuKur(YONETICI);
     ac();
     expect(await screen.findByText('Deneme arıza')).toBeTruthy();
+    expect(screen.queryByText('Deneme mola')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
     expect(screen.getByText('Deneme mola')).toBeTruthy();
     expect(within(screen.getByRole('table')).getByText('Pasif')).toBeTruthy();
     expect(screen.getByText('0 dk')).toBeTruthy();
@@ -235,6 +240,7 @@ describe('DurusNedenleri', () => {
     ac();
     await screen.findByText('Deneme arıza');
     expect(screen.getByRole('heading', { name: 'Duruş nedenleri' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
     const ara = screen.getByLabelText('Duruş nedeni ara');
     fireEvent.change(ara, { target: { value: 'ARIZA' } });
     expect(screen.getByText('Deneme arıza')).toBeTruthy();
@@ -243,7 +249,7 @@ describe('DurusNedenleri', () => {
     expect(screen.getByText('Deneme mola')).toBeTruthy();
     expect(screen.queryByText('Deneme arıza')).toBeNull();
     fireEvent.change(ara, { target: { value: 'yok böyle' } });
-    expect(screen.getByText('Aramaya uyan duruş nedeni yok')).toBeTruthy();
+    expect(screen.getByText('Süzgece uyan duruş nedeni yok')).toBeTruthy();
     fireEvent.change(ara, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Pasif' }));
     expect(screen.getByText('Deneme mola')).toBeTruthy();
@@ -270,5 +276,45 @@ describe('DurusNedenleri', () => {
     expect(gecikme.required).toBe(false);
     fireEvent.change(within(pencere).getByLabelText('Çağrı ekibi'), { target: { value: 'bakim' } });
     expect(gecikme.required).toBe(true);
+  });
+
+  it('4967: son 90 günün kullanımı yazar; kullanılmayan neden belli olur, sayı okunamazsa hücre boş kalır', async () => {
+    sunucuKur(YONETICI);
+    ac();
+    expect(await screen.findByText('1.234 kez')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
+    expect(within(screen.getByText('Deneme mola').closest('tr')!).getByText('Kullanılmadı')).toBeTruthy();
+    cleanup();
+    ac('hurda');
+    expect(await screen.findByText('7 parça')).toBeTruthy();
+    cleanup();
+    sunucuKur(YONETICI);
+    const oku = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((adres: string, secenek?: RequestInit) => (adres.includes('/neden-kullanimi') ? Promise.resolve(json(500, {})) : oku(adres, secenek))));
+    ac();
+    await screen.findByText('Deneme arıza');
+    expect(screen.queryByText('Kullanılmadı')).toBeNull();
+  });
+
+  it('4967: ok nedeni bir basamak taşır, satırı açmaz ve yeni sıra hemen görünür; arama, Tümü ve yetkisizde ok yoktur', async () => {
+    const cagrilar = sunucuKur(YONETICI, () => json(200, { nedenler: [HURDA[1]!, HURDA[0]!], onerilenKod: 'H-02' } satisfies HurdaNedenleriCevabi));
+    ac('hurda');
+    await screen.findByText('Deneme hurda');
+    expect((screen.getByRole('button', { name: 'Deneme hurda yukarı' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Deneme firmada hurda aşağı' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Deneme hurda aşağı' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Deneme hurda aşağı' }) as HTMLButtonElement).disabled).toBe(true));
+    expect(cagrilar.find((c) => c.yontem === 'POST')).toMatchObject({ yol: '/hurda-nedenleri/1/tasi', govde: { yon: 'asagi' } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Hurda nedeni ara'), { target: { value: 'deneme' } });
+    expect(screen.queryByRole('button', { name: /aşağı/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Hurda nedeni ara'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tümü' }));
+    expect(screen.queryByRole('button', { name: /aşağı/ })).toBeNull();
+    cleanup();
+    sunucuKur(OPERATOR);
+    ac('hurda');
+    await screen.findByText('Deneme hurda');
+    expect(screen.queryByRole('button', { name: /aşağı/ })).toBeNull();
   });
 });

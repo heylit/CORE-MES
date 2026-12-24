@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type {
   PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaPlanlamaGovdesi, PfmeaSatiri, PfmeaYapiGovdesi, ProsesParcaCevabi,
 } from '#paylasilan/sozlesme/proses.ts';
@@ -326,7 +327,7 @@ function PfmeaEkrani({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCev
           <Simge ad="help" />Eylem önceliği tablosu boş: öncelik hesaplanmaz. Tabloyu yönetici "Öncelik tablosu" düğmesiyle girer.
         </p>
       )}
-      <AdimSeridi durumlar={adimDurumlari(pfmea, adimlar, veri.apKurallari.length > 0)} sonuc={() => { pencereYaz({ tur: 'yayin' }); }} />
+      <AdimSeridi durumlar={adimDurumlari(pfmea, adimlar, veri.apKurallari.length > 0, tesisGunu(Date.now()))} sonuc={() => { pencereYaz({ tur: 'yayin' }); }} />
       <section className="tc-proses-pf-bolum" aria-labelledby="pf-b1">
         <h3 id="pf-b1" className="tc-proses-pf-bolum-bas">1 · Planlama</h3>
         <Planlama pfmea={pfmea} yazabilir={yazabilir} ac={() => { pencereYaz({ tur: 'planlama' }); }} />
