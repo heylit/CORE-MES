@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { aletSecimAnahtari } from '../../../../ortak/cizim/cekirdek/olcum-aleti.ts';
 import { yerel } from '../cekirdek/yerel.ts';
@@ -18,6 +18,9 @@ const is = (ek: Partial<Is> = {}): Is => ({ no: 'IE-1', part: 'Deneme', op: 'Op 
 const paketli = (files: unknown[]) => is({ pkg: { plan: PLAN, files, steps: [] } as unknown as Is['pkg'] });
 const ALET = { id: 'g1', no: 'K-01', type: 'Kumpas', last: Date.now(), interval: 365 };
 
+// Çift basış aralığı ekranda ortaktır ve testler arasında da yaşar: saat hiç geri gitmez, her test öncekinden uzakta başlar.
+let saat = 1_000_000;
+beforeEach(() => { saat += 10_000; vi.spyOn(performance, 'now').mockImplementation(() => saat); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.localStorage.clear(); });
 
 describe('telefonda Resim sekmesi', () => {
@@ -74,15 +77,13 @@ describe('OlcuListesi', () => {
     fireEvent.change(screen.getByLabelText('Ölçülen değer'), { target: { value: '4001' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(p.yaz).not.toHaveBeenCalled();
-    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 500);
+    saat += 500;
     fireEvent.click(screen.getByRole('button', { name: '40,01 yaz' }));
     expect(p.yaz).toHaveBeenCalledWith(expect.objectContaining({ 1: expect.objectContaining({ v: 40.01, ok: true, gid: 'g1', gno: 'K-01' }) }));
     expect(p.bildir).toHaveBeenCalledWith('Uygun · Ø40 = 40,01', true);
   });
 
   it('uygun ölçüden sonra ölçülmemiş sıradaki nokta açılır', () => {
-    // Çift basış aralığı ekranda ortaktır; önceki testin kaydından uzakta ölçülür.
-    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 10_000);
     yerel.yaz(aletSecimAnahtari('Kumpas'), 'g1');
     const p = ozellik();
     render(<OlcuListesi {...p} />);
