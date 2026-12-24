@@ -1009,8 +1009,8 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
   }, 40000);
 
   it('"İyi sayılmıştı" ile ayrılan parça ekrandaki iyi sayısından bir kez düşer, sayım kaydı gönderilmez; yeniden açılınca sayı aynıdır', async () => {
-    const paket = { kimlik: 'tmi-ie-97', surum: 1, govde: { ...PAKET, id: 'tmi-ie-97', no: 'UE-DENEME-97', target: 9, tmi: { emirId: 97, isEmriId: 97, hatali: 0, saglam: 5 } } };
-    const belge = { kimlik: 'tmi-ie-97', surum: 1, govde: { id: 'tmi-ie-97', no: 'UE-DENEME-97', state: 'running', good: 5, scrap: 0, meas: {}, pins: [], at: Date.now() } };
+    const paket = { kimlik: 'tmi-ie-97', surum: 1, govde: { ...PAKET, id: 'tmi-ie-97', no: 'UE-DENEME-97', target: 9, plan: [{ id: 1, nom: 'Ø20', tol: '±0.05', min: 19.95, max: 20.05, tool: 'Kumpas', m: 'man', x: 0, y: 0 }], tmi: { emirId: 97, isEmriId: 97, hatali: 0, saglam: 5 } } };
+    const belge = { kimlik: 'tmi-ie-97', surum: 1, govde: { id: 'tmi-ie-97', no: 'UE-DENEME-97', state: 'running', good: 5, scrap: 0, meas: { 1: { v: 20.3, ok: false, who: 'op', cnt: 5, at: Date.now() - 1000 } }, pins: [], at: Date.now() } };
     const istekler = sunucuKur(ISTASYONLU, { belgeler: {
       pkgs: [paket], results: [belge],
       kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
@@ -1028,6 +1028,8 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-97/ })).toBeTruthy();
     const sayi = () => document.querySelector('.tc-sp-sayi')?.textContent ?? '';
     await waitFor(() => { expect(sayi()).toContain('5'); }, { timeout: 10000 });
+    // Ölçüm zamanı iletisi öndeyse ayrılan parçanın iletisi arkasında kalır.
+    fireEvent.click(await screen.findByRole('button', { name: 'Bildirimi kapat' }, { timeout: 5000 }));
     fireEvent.click(await waitFor(() => { const b = screen.getByRole('button', { name: /^Hatalı$/ }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 }));
     const p = within(await screen.findByRole('dialog', { name: 'Hatalı parça' }));
     expect(p.getByRole('radio', { name: /Henüz sayılmadı/ }).getAttribute('aria-checked')).toBe('true');
@@ -1040,6 +1042,9 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     await new Promise((r) => setTimeout(r, 1800));
     expect(sayi()).not.toContain('3');
     expect(istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle')).toEqual([]);
+    // Sınır dışı ölçünün kapandığı belgeye, sunucunun düşürdüğü sayı okunduktan sonra yazılır: eski sayı geri gelmez.
+    const yazilan = istekler.filter((i) => i.yol === '/arkon/belgeler/results/tmi-ie-97/yaz').map((i) => (i.govde as { govde: { good: number; olcuIzleri?: Record<string, { neden: string }> } }).govde);
+    expect(yazilan.map((y) => [y.good, Object.values(y.olcuIzleri ?? {}).map((z) => z.neden)])).toEqual([[4, ['ayrildi']]]);
     cleanup();
     arkonAc('/uretim-terminali');
     await waitFor(() => { expect(sayi()).toContain('4'); }, { timeout: 10000 });

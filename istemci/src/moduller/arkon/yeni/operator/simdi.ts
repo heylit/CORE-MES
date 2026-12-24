@@ -69,7 +69,7 @@ function ekGorevler(o: Is, ek: SimdiEki): SimdiGorevi[] {
   if (baslamadi && (ek.talimat ?? 0) > 0) {
     l.push({ tur: 'talimat', tone: 'hazard', icon: 'flag', t: 'Talimatı oku', d: `${sayi(ek.talimat!)} zorunlu adım onaylanmadı`, act: 'talimat', btn: 'Aç' });
   }
-  if (baslamadi) for (const m of ek.maddeler ?? []) l.push({ tur: 'madde', tone: 'hazard', icon: 'check', t: m.ad, d: 'Hazırlık maddesi', act: 'madde', btn: 'Yapıldı', toolId: m.id });
+  if (baslamadi) for (const m of ek.maddeler ?? []) l.push({ tur: 'madde', tone: 'hazard', icon: 'wrench', t: m.ad, d: 'Hazırlık maddesi', act: 'madde', btn: 'Yapıldı', toolId: m.id });
   if (ek.hedefDolu === true && o.state === 'running') {
     l.push({ tur: 'hedef', tone: 'done', icon: 'flag', t: 'Hedef doldu', d: `${sayi(o.good)} / ${sayi(o.target)} · işi bitir`, act: 'finish', btn: 'Bitir' });
   }

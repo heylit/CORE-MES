@@ -1112,12 +1112,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     olcuIzleri.current.set(pkg.id, { ...olcuIzleri.current.get(pkg.id), [`iz-${iz.at.toString(36)}-${Math.random().toString(36).slice(2, 9)}`]: iz });
   };
   const olcuIzleriOku = (): Record<string, OlcuIzi> => ({ ...o.olcuIzleri, ...(o.pkg ? olcuIzleri.current.get(o.pkg.id) : null) });
-  // Ayrılan parçanın sınır dışı ölçüleri kapanır; aynı parça ikinci ölçüsü için yeniden ayrılmasın.
-  const parcaAyrildi = () => {
+  // Ayrılan parçanın sınır dışı ölçüleri kapanır; aynı parça ikinci ölçüsü için yeniden ayrılmasın. Sunucunun düşürdüğü iyi sayısı daha
+  // okunmadıysa belge yazılmaz: ekrandaki eski sayı onu geri getirirdi, iz okumadan sonra gider.
+  const parcaAyrildi = (yaz: boolean) => {
     const l = ayrilanParcaninOlculeri(acikSinirDisiOlculer({ ...guncelIs(), olcuIzleri: olcuIzleriOku() }), ayrilanOlcu.current);
     if (l.length === 0) return;
     for (const x of l) olcuIziEkle(x.id, x.v, 'ayrildi');
-    sonucYazRef.current(guncelIs(), 'result');
+    if (yaz) sonucYazRef.current(guncelIs(), 'result');
   };
   const olcuDuzeltildi = (id: number, ilk: number | string) => { olcuIziEkle(id, ilk, 'yanlis-yazim'); saveResult(guncelIs(), 'result'); };
   const olcumYaz = (m: Record<number, Meas>) => {
@@ -1392,6 +1393,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const [, esCihazCizimi] = useState(0);
   const hamIslerRef = useRef(islerHam);
   hamIslerRef.current = islerHam;
+  // Sayılmış parçası ayrılan ve yeni sayısı okunmayı bekleyen işler.
+  const ayrilanIz = useRef(new Set<string>());
   const isiOkut = useEsCihaz({
     depo, istasyon: MACHINE, kapali: pv,
     etkin: () => live.current.o?.pkg?.id ?? null,
@@ -1412,6 +1415,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       autoRef.current = { state: y.state !== x.state, cnt: true };
       flushSync(() => { islerYaz((l) => l.map((z) => (z.pkg?.id === id ? uzakHal(z, r, p) : z))); });
       autoRef.current = { state: false, cnt: false };
+      if (ayrilanIz.current.delete(id)) sonucYazRef.current(hamIslerRef.current.find((z) => z.pkg?.id === id), 'result');
       return true;
     },
   });
@@ -1844,8 +1848,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         bip('call');
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) + g.adet }));
         hataliSonrasiOku();
-        if (g.saglamdan === true) isiOkut(paketId);
-        parcaAyrildi();
+        if (g.saglamdan === true) { ayrilanIz.current.add(paketId); isiOkut(paketId); }
+        parcaAyrildi(g.saglamdan !== true);
         const yer = c.kolAcildi ? ` · kol ${c.hedefEmir.emirNo}` : ' · adımlar emre eklendi';
         say(`${g.saglamdan === true ? `${sayi(g.adet)} adet iyi sayısından düştü, kaliteye ayrıldı · ${hataliEtiketi(c)}` : `${hataliEtiketi(c)} · ${sayi(g.adet)} adet kaliteye ayrıldı`}${c.uyari ? ` · ${c.uyari}` : ''}${yer}${fazla === null ? '' : ` · ${fazla}`} · karar kalitede`, 'alert', 'hold',
           { action: { l: 'Kaliteyi çağır', fn: () => startCall(CAGRI_EKIPLERI.find((x) => x.k === 'kalite')!) }, islem: true });

@@ -250,13 +250,13 @@ export function DurusPenceresi({ istasyon, nedenler, sayim = null, oneriler, oto
     <Pencere acik kapat={kapat} baslik="Neden durdu?" alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
       <p className="tc-ay1-soluk">Duruş kaydı · {istasyon} · nedene dokun, kaydedilsin; yanlışsa bildirimden geri al.</p>
       {one.length ? (
-        <>
+        <div className="tc-ay1-neden-grubu">
           <span className="tc-ay1-ust-yazi">Duruma göre önerilen</span>
           <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-nedenler-durus" role="group" aria-label="Önerilen nedenler">
             {one.map((s) => { const r = nedenler.find((x) => x.code === s.code); return r ? karo(r, s.why) : null; })}
           </div>
           {bolum === null ? <span className="tc-ay1-ust-yazi">Tüm nedenler</span> : null}
-        </>
+        </div>
       ) : null}
       {bolum === null ? turler(nedenler.filter((r) => !one.some((s) => s.code === r.code))) : (
         <div className="tc-ay1-neden-grubu">
