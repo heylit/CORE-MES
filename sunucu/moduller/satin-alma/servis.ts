@@ -2237,7 +2237,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
     // Dört göz yazılan kararın sahibine bakar (B-001): istemcinin gönderdiği ya da eski karar değil.
     // Geçmiş bu kaydın talep edenini de içerir (talep güncellemesi yazdı): kendini çıkaran da yeni atanan da onaylayamaz.
     const talepEdenler = [eski.acanKisiId, ...(eski.talepEdenKisiId === null ? [] : [eski.talepEdenKisiId]), ...(await s.talepEdenGecmisi(db, id))];
-    if (!kendiYetkisi(k, ISLEM.onayla)) {
+    if (!kendiYetkisi(k, ISLEM.onayla) || await asimiVekaletleMi(db, k, asanlar)) {
       const v = await vekaletleKarar(db, k, {
         kararVeren: yazilacak.karar?.kararVerenKisiId ?? null, talepEdenler, sonuc: o.sonuc, denetim: true,
         tutar: async () => (kademeTutari ??= await kararTlToplami(db, id)), asanlar,
@@ -2457,6 +2457,16 @@ async function vekaletleKarar(
   if ('ret' in secim) throw yetkiYok(secim.ret);
   return secim.aday;
 }
+// Aşımı onaylama yetkisi, bu yetkisi olan kişiden alınmış etkin vekaletle de gelir.
+async function butceVekiliMi(db: Db, k: Kullanici): Promise<boolean> {
+  const adaylar = await etkinVekaletler(db, k.id, ISLEM.onayla);
+  if (adaylar.length === 0) return false;
+  const islemler = await kisilerinIslemleri(db);
+  return adaylar.some((v) => (islemler.get(v.verenId) ?? []).includes(BUTCE_ONAYI));
+}
+// Kendi onay yetkisi aşıma yetmeyen kişi (izindeki Genel Müdür'ün vekili müdür), aşan alımı vekaletle onaylar.
+const asimiVekaletleMi = async (db: Db, k: Kullanici, asanlar: readonly ButceSinirSatiri[]): Promise<boolean> =>
+  asanlar.length > 0 && !kendiYetkisi(k, BUTCE_ONAYI) && await butceVekiliMi(db, k);
 const vekaletenEki = (v: VekaletKarari | null): string => (v === null ? '' : ` (vekaleten ${v.verenAdi} adına)`);
 // Risk k1: ret uçları (sipariş değiştir, öneriyi geri al, kalem değiştir) vekaletle girilmez.
 function vekaletleYazamaz(k: Kullanici): void {
@@ -2608,7 +2618,8 @@ async function degisiklikOnerisiKarari(db: Db, k: Kullanici, eski: Talep, o: s.S
   await s.siparisOnerisiSil(db, id);
   const cikis = await degisikligiUygula(db, k, guncel, kayit.yazim, plan, tutar, {
     sonuc: 'onaylandi', yapanKisiId: o.onerenKisiId, onaylayanKisiId: k.id, dortGozsuz: v === null ? sonuc === 'dortGozsuz' : v.dortGozsuz, oneriZamani: o.zaman,
-    kararNotu: g.notlar, vekaletId: v?.vekaletId ?? null, ...(vekaletli ? { butce: async ({ asanlar }: AlimSiniri) => vekaletSecimi(asanlar) } : {}),
+    kararNotu: g.notlar, vekaletId: v?.vekaletId ?? null,
+    butce: async (sinir) => (vekaletli || await asimiVekaletleMi(db, k, sinir.asanlar) ? vekaletSecimi(sinir.asanlar) : kendiButceKarari(db, k)(sinir)),
   }, izYaz);
   await kapat(v);
   await oneriSonucunuBildir(db, k, eski, { ne: 'sipariş değişikliği', anahtar: 'siparis-degisikligi', sonuc: 'onay', onerenKisiId: o.onerenKisiId, neden: null });
@@ -2888,7 +2899,7 @@ export async function siparisOnerisiKarari(db: Db, k: Kullanici, id: string, g: 
   await s.siparisOnerisiSil(db, id);
   const metin = siparisHareketi({ bolunenler: duzen.bolunenler, kosul: duzen.kosulDegisiklikleri, onay: { oneren, onayliTutar: tutarMetni(onayliTutar), yeniTutar: tutarMetni(yeniTutar) } });
   await siparisiUygula(db, k, eski, duzen, g.surum, izYaz, metin, kdvler, { liste: tedarikciGerekceleri(oneriGovdesi.siparisler, o.onerenKisiId, o.zaman), oneriden: true },
-    vekaletli ? async ({ asanlar }) => (v = await vekaletSecimi(asanlar)) : kendiButceKarari(db, k));
+    async (sinir) => (vekaletli || await asimiVekaletleMi(db, k, sinir.asanlar) ? (v = await vekaletSecimi(sinir.asanlar)) : kendiButceKarari(db, k)(sinir)));
   await s.onayEkle(db, id, { id: randomUUID(), sonuc: 'onay', notlar: `Sipariş onayı${g.notlar === '' ? '' : `: ${g.notlar}`}`.slice(0, 2000) }, k.id,
     v === null ? sonuc === 'dortGozsuz' : v.dortGozsuz, v?.vekaletId ?? null);
   await kapat(v);
@@ -3313,9 +3324,7 @@ export async function degerlendirme(db: Db, talepId: string): Promise<Degerlendi
 // düşen tutarı (hesaplanamayan kalem girmez). VARSAYIM: yıl kararın tarihinden (yoksa bugün); bölünmüş siparişler de o yıla gösterilir.
 // Onaylar ekranı: bekleyen kararların bütçedeki yeri ve bu kişinin aşımı onaylayıp onaylayamayacağı (kendi yetkisi ya da Genel Müdür'ün vekaleti).
 export async function onayButcesi(db: Db, k: Kullanici): Promise<OnayButcesiCevabi> {
-  const kendisi = kendiYetkisi(k, BUTCE_ONAYI), islemler = kendisi ? null : await kisilerinIslemleri(db);
-  const vekaleten = islemler !== null && (await etkinVekaletler(db, k.id, ISLEM.onayla)).some((v) => (islemler.get(v.verenId) ?? []).includes(BUTCE_ONAYI));
-  return { asimiOnaylar: kendisi || vekaleten, talepler: await bekleyenButceleri(db) };
+  return { asimiOnaylar: kendiYetkisi(k, BUTCE_ONAYI) || await butceVekiliMi(db, k), talepler: await bekleyenButceleri(db) };
 }
 async function talepButcesi(db: Db, t: Talep, ayar: Ayarlar): Promise<DegerlendirmeCevabi['butce']> {
   const bugun = await s.bugun(db);
