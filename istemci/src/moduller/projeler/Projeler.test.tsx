@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
@@ -37,14 +38,14 @@ const YONETIM = { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler:
 const STATULER = { statuler: [], serbestStatu: true, ayarSurum: 1 } satisfies StatuListesiCevabi;
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-interface Cagri { yontem: string; yol: string; govde: unknown }
+interface Cagri { yontem: string; yol: string; govde: unknown; kimlik?: string | undefined }
 
 function sunucuKur(kullanici: Kullanici, yazmaCevabi: () => Response = () => json(200, P2), liste: ProjeListesiCevabi = LISTE, emirler: AdimliListeCevabi = EMIRLER) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
     const yontem = ayar?.method ?? 'GET';
-    cagrilar.push({ yontem, yol, govde: typeof ayar?.body === 'string' ? JSON.parse(ayar.body) : undefined });
+    cagrilar.push({ yontem, yol, govde: typeof ayar?.body === 'string' ? JSON.parse(ayar.body) : undefined, kimlik: (ayar?.headers as Record<string, string> | undefined)?.[ISTEK_KIMLIGI_BASLIGI] });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yontem === 'GET' && yol.startsWith('/projeler/firma-secenekleri')) return json(200, FIRMALAR);
     if (yontem === 'GET' && yol.startsWith('/projeler/siparis-secenekleri')) return json(200, SIPARISLER);
@@ -187,6 +188,40 @@ describe('Projeler', () => {
     expect(yazma?.govde).toMatchObject({ kategori: 'PRJ', genel: false, ad: 'Yeni proje', siparisId: 21, firmaId: null, bitis: '2026-11-15' });
     expect(yazma?.govde).not.toHaveProperty('kod');
     expect(await screen.findByRole('heading', { name: 'PRJ.02 · İkinci proje' })).toBeTruthy();
+  });
+
+  it('4974: Kaydet\'e çift basış tek istek gönderir; kopan bağlantıdan sonraki Kaydet aynı kimlikle gider, yeni pencere yeni kimlik alır', async () => {
+    let kopuk = true;
+    const cagrilar = sunucuKur(YAZAR, () => { if (kopuk) throw new TypeError('ORN bağlantı koptu'); return json(200, P2); });
+    const doldur = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /Proje ekle/ }));
+      const pencere = await screen.findByRole('dialog');
+      fireEvent.change(within(pencere).getByLabelText(/^Kategori/), { target: { value: 'IDR' } });
+      fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'ORN çift basış' } });
+      return pencere;
+    };
+    const kaydet = (pencere: HTMLElement) => within(pencere).getByRole('button', { name: 'Kaydet' });
+    const yazmalar = () => cagrilar.filter((c) => c.yontem === 'POST');
+    ac();
+    const pencere = await doldur();
+    const form = pencere.querySelector('form')!;
+    // Aynı olay turunda iki gönderim: düğme henüz kapanmamıştır.
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(await within(pencere).findByRole('alert')).toBeTruthy();
+    expect(yazmalar()).toHaveLength(1);
+    fireEvent.click(kaydet(pencere));
+    await waitFor(() => expect(yazmalar()).toHaveLength(2));
+    expect(yazmalar()[0]?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
+    expect(yazmalar()[1]?.kimlik).toBe(yazmalar()[0]?.kimlik);
+    kopuk = false;
+    await waitFor(() => expect((kaydet(pencere) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(kaydet(await doldur()));
+    await waitFor(() => expect(yazmalar()).toHaveLength(3));
+    expect(yazmalar()[2]?.kimlik).not.toBe(yazmalar()[0]?.kimlik);
   });
 
   it('iç kategoride sipariş ve müşteri sorulmaz; yıllık genel proje işareti gider (4613 a)', async () => {

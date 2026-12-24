@@ -287,6 +287,17 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     });
   });
 
+  test('PRJ-47 (4974) siparişten proje açma isteği iki kez gelince tek proje açılır, ikincisi hata değil aynı projeyi alır', async () => {
+    const s = await siparisAc(await firmaAc('Deneme Çift Basış'), true);
+    const istek = () => app.inject({
+      method: 'POST', url: `/api/projeler/siparisten/${s.id}/ac`, payload: { kod: 'ORN.CIFT', ad: 'ORN çift basış' }, headers: { cookie: yonetici, 'istek-kimligi': kimlik },
+    });
+    const kimlik = randomUUID();
+    const [a, b] = await Promise.all([istek(), istek()]);
+    assert.deepEqual([a.statusCode, b.statusCode], [200, 200], `${a.body} ${b.body}`);
+    assert.equal(a.json<Proje>().id, b.json<Proje>().id);
+  });
+
   test('PRJ-07 proje onaylı siparişten açılır: firma siparişten gelir, bağ kaydedilir; taslak sipariş 400, olmayan 404', async () => {
     const firma = await firmaAc('Deneme Müşteri S');
     const onayli = await siparisAc(firma, true);
