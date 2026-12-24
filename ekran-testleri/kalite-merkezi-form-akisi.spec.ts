@@ -14,9 +14,7 @@ test('muayene formu akışta açılır; iş emri seçilince parça dolar; adım 
   await expect(pencere.getByRole('heading', { name: /Kontrol ve kaydet/ })).toBeAttached();
 
   const girdi = uretim.getByLabel(/İş emri \/ sipariş/);
-  const liste = await girdi.getAttribute('list');
-  const emirNo = liste === null ? '' : await page.locator(`datalist[id="${liste}"] option`).evaluateAll((o) => (o as HTMLOptionElement[]).map((x) => x.value).find((v) => v !== '') ?? '');
-  test.skip(emirNo === '', 'örnek veride açık iş emri yok');
+  const emirNo = 'MM-ORN-00002-26-12-002';
   await girdi.fill(emirNo);
   await expect(uretim.getByText('İş emri seçildi')).toBeVisible();
   await expect(pencere.getByLabel(/^Parça no/)).not.toHaveValue('');

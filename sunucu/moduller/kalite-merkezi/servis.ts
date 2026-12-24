@@ -51,7 +51,7 @@ import {
   EMIR_KOLEKSIYONU, EMIR_TIPI, PARCA_KOLEKSIYONU, satinAlmaKaynagi, PARCA_TURLERI, emirBaglari, emirKaynakSirasi, emirKimligi, eskiEmirNo, eskiEmirTipi, parcaKartiMalzemeNo, parcaKartiNo, sayiMetni,
 } from './kurallar.ts';
 import { hataliAramaSonuclari, ncrAramaSonucu } from './kurallar.ts';
-import { IZ_KOLEKSIYONU, icerikReddi, izGovdesi, izRolu, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, parcaDenetlenirMi } from './kurallar.ts';
+import { IZ_KOLEKSIYONU, icerikReddi, izGovdesi, izRolu, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, yeniMuayeneEmri, parcaDenetlenirMi } from './kurallar.ts';
 import { PERIYODIK_BEKLIYOR, PERIYODIK_SONRA, RET_GEREKCESI, gerekceGerekliMi, ilkParcaOlculeriBirlesik } from './ilk-parca-olcusu/kurallar.ts';
 import { adimKapilari, emrinSonOlcumu, ilkParcaOlculeri, olcusuzOnayKipi, onayaIzin } from './ilk-parca-olcusu/servis.ts';
 import { ilkParcaNumuneleriniKapat, ilkParcaNumuneleriniKilitle } from './olcum-isleri/servis.ts';
@@ -206,6 +206,8 @@ async function icerigiDenetle(db: Db, kullanici: Kullanici, koleksiyon: string, 
   if (parcaDenetlenirMi(koleksiyon, onceki, govde) && (await malzemeNoKoddan(db, String(govde.parcaNo))) === null) {
     throw dogrulama(ILETILER.parcaYok, 'parcaNo');
   }
+  const muayeneEmri = yeniMuayeneEmri(koleksiyon, onceki, govde);
+  if (muayeneEmri !== null && (await emirIdleri(db, [muayeneEmri])).size > 0) throw cakisma(ILETILER.emirliMuayene);
   if (numaraDenetlenirMi(koleksiyon, onceki, govde)) {
     const no = String(govde.no).trim();
     const kayitlar = await sorgular.koleksiyonKayitlari(db, koleksiyon);
@@ -1208,7 +1210,7 @@ async function musteriKaynagi(db: Db, s: Pick<Siparis, 'id' | 'no' | 'durum' | '
   const tek = kalemler.length === 1 ? kalemler[0] : undefined;
   const p = tek ? (await parcaAdlari(db, [tek.malzemeNo])).get(tek.malzemeNo) : undefined;
   return {
-    kimlik: emirKimligi('ms', s.id), no: s.no, tip: EMIR_TIPI.ms, acik: s.durum === 'onayli', parcaNo: p?.kod ?? null, parcaAdi: p?.ad ?? null,
+    kimlik: emirKimligi('ms', s.id), no: s.no, tip: EMIR_TIPI.ms, acik: s.durum === 'onayli', malzemeNo: null, parcaNo: p?.kod ?? null, parcaAdi: p?.ad ?? null,
     miktar: tek ? sayiMetni(tek.miktar) : null, termin: s.termin, firmaId: s.firmaId, firmaAd: s.firmaAd,
   };
 }
@@ -1232,7 +1234,7 @@ async function uretimKaynagi(db: Db, id: number): Promise<KmEmirKaynagi | null> 
   const p = e.malzemeNo === null ? undefined : (await parcaAdlari(db, [e.malzemeNo])).get(e.malzemeNo);
   return {
     kimlik: emirKimligi('ue', e.id), no: e.emirNo, tip: EMIR_TIPI.ue, acik: (ACIK_EMIR_DURUMLARI as readonly string[]).includes(e.durum),
-    parcaNo: p?.kod ?? null, parcaAdi: p?.ad ?? null, miktar: e.adet, termin: e.teslim, firmaId: null, firmaAd: null,
+    malzemeNo: e.malzemeNo, parcaNo: p?.kod ?? null, parcaAdi: p?.ad ?? null, miktar: e.adet, termin: e.teslim, firmaId: null, firmaAd: null,
   };
 }
 
@@ -1243,7 +1245,7 @@ export async function emirKaynaklari(db: Db): Promise<KmEmirKaynaklariCevabi> {
   const ekle = (k: KmEmirKaynagi | null) => { if (k !== null && !liste.has(k.kimlik)) liste.set(k.kimlik, k); };
   for (const e of await acikEmirler(db)) {
     ekle({
-      kimlik: emirKimligi('ue', e.id), no: e.emirNo, tip: EMIR_TIPI.ue, acik: true, parcaNo: e.parcaNo || null, parcaAdi: e.parcaAd || null,
+      kimlik: emirKimligi('ue', e.id), no: e.emirNo, tip: EMIR_TIPI.ue, acik: true, malzemeNo: e.malzemeNo ?? null, parcaNo: e.parcaNo || null, parcaAdi: e.parcaAd || null,
       miktar: e.adet, termin: null, firmaId: null, firmaAd: null,
     });
   }

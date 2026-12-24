@@ -120,6 +120,7 @@ describe('Kalite Merkezi iş emri, sipariş ve parça bağlantısı (gerçek Pos
     const no = (n: string) => emirler.find((e) => e.no === n);
     assert.deepEqual([no(flansEmirNo)?.tip, no(flansEmirNo)?.acik, no(flansEmirNo)?.parcaNo], ['İş emri', true, flansKod]);
     assert.match(no(flansEmirNo)?.kimlik ?? '', /^ue-\d+$/);
+    assert.ok(no(milEmirNo)?.malzemeNo && no(flansEmirNo)?.malzemeNo && no(milEmirNo)?.malzemeNo !== no(flansEmirNo)?.malzemeNo, 'açık ve kapanmış iş emri malzeme kartını verir');
     assert.deepEqual([no(milEmirNo)?.acik, no(milEmirNo)?.tip], [false, 'İş emri'], 'kapanmış emir lot bağıyla gelir');
     const ms = emirler.find((e) => e.kimlik === `ms-${acikSiparis}`);
     assert.deepEqual([ms?.tip, ms?.acik, ms?.parcaNo, ms?.miktar, ms?.firmaAd], ['Müşteri siparişi', true, flansKod, 4, 'Deneme Müşteri']);
@@ -156,7 +157,7 @@ describe('Kalite Merkezi iş emri, sipariş ve parça bağlantısı (gerçek Pos
   test('satın alma satırı: parça satırın kartından, kartsız kalemde adı kalemden; miktar sayı', () => {
     const satir = { id: 7, siparisNo: 'SP-1', firmaId: 3, tedarikciAdi: 'Deneme Tedarik', malzemeNo: 9, kalemAdi: 'Kalem', miktar: '12.5', beklenenTeslim: '2026-11-01' };
     assert.deepEqual(satinAlmaKaynagi(satir, true, new Map([[9, { kod: 'K-9', ad: 'Kart' }]])), {
-      kimlik: 'sa-7', no: 'SP-1', tip: 'Satınalma siparişi', acik: true, parcaNo: 'K-9', parcaAdi: 'Kart', miktar: 12.5, termin: '2026-11-01', firmaId: 3, firmaAd: 'Deneme Tedarik',
+      kimlik: 'sa-7', no: 'SP-1', tip: 'Satınalma siparişi', acik: true, malzemeNo: null, parcaNo: 'K-9', parcaAdi: 'Kart', miktar: 12.5, termin: '2026-11-01', firmaId: 3, firmaAd: 'Deneme Tedarik',
     });
     const kartsiz = satinAlmaKaynagi({ ...satir, malzemeNo: null }, false, new Map());
     assert.deepEqual([kartsiz.parcaNo, kartsiz.parcaAdi, kartsiz.acik], [null, 'Kalem', false]);

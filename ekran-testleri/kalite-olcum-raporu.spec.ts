@@ -2,7 +2,7 @@ import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 4877 D4a: ölçüm raporu emrin ölçümlerinden dolar ve iş emrinin sayfasından çıkarılır.
 // Cevaplar sahte ve sentetiktir; gerçek uçlar sunucu testindedir (kalite-merkezi/belge-kaydi).
-const EMIR = { kimlik: 'ue-7', no: 'ORN-UE-0207', tip: 'İş emri', acik: true, parcaNo: 'ORN-KVN-52', parcaAdi: 'Deneme kovan', miktar: 40, termin: '2026-12-30', firmaId: null, firmaAd: null };
+const EMIR = { kimlik: 'ue-7', no: 'ORN-UE-0207', tip: 'İş emri', acik: true, malzemeNo: null, parcaNo: 'ORN-KVN-52', parcaAdi: 'Deneme kovan', miktar: 40, termin: '2026-12-30', firmaId: null, firmaAd: null };
 const son = (deger: string, uygun = true) => ({ deger, nitel: null, uygun, kisi: 'Deneme Operatör', zaman: '2026-12-04T06:40:00.000Z', alet: 'ORN-KMP-03' });
 const satir = (no: number, ek: object = {}) => ({
   balonId: 100 + no, no, resim: 'Kovan teknik resmi', revizyon: 'B', nominal: `Ø${String(no * 10)} H7`, alt: '51.95', ust: '52.05', kritik: no === 1, kaldirildi: no === 12, adet: 1, enAz: '52.01', enCok: '52.01', oncekiDisi: 0, son: son('52.01'), ...ek,
@@ -180,6 +180,25 @@ for (const buyuk of [false, true]) {
   });
 }
 
+for (const buyuk of [false, true]) {
+  test(`İş emri: çıkmış uygunluk belgesinin sevki değişince ve iptal edilince satırında yazar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    const cikan = (id: number, no: string, sevk: object) => ({ ...belge(id, null), no, sevk });
+    const belgeler = [cikan(1, 'UB-2026-0001', { ...UYGUNLUK.icerik.sevkler[0], adet: '20' }), cikan(2, 'UB-2026-0002', { ...UYGUNLUK.icerik.sevkler[0], kalemId: 9 })];
+    await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+    await page.route('**/api/kalite-merkezi/belge-kaydi/uygunluk/7', (r) => r.fulfill({ json: { ...UYGUNLUK, belgeler } }));
+    await ac('/kalite-merkezi/is-emirleri');
+    await page.getByText(EMIR.no).first().click();
+    await page.getByRole('button', { name: 'Uygunluk belgesi' }).click();
+    const tablo = page.getByRole('table', { name: 'Çıkmış belgeler' });
+    await tablo.scrollIntoViewIfNeeded();
+    await expect(tablo.getByText('Sevk değişti, yeniden çıkarın')).toHaveCount(1);
+    await expect(tablo.getByText('Sevk iptal edildi')).toHaveCount(1);
+    await tablo.getByText('Sevk değişti, yeniden çıkarın').scrollIntoViewIfNeeded();
+    expect((await tasmaOlc(page)).belge).toBe(0);
+  });
+}
+
 test('İş emri: sevk kaydı yokken uygunluk belgesi çıkmaz, nedeni yazar', async ({ page, ac }) => {
   await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
   await page.route('**/api/kalite-merkezi/belge-kaydi/uygunluk/7', (r) => r.fulfill({ json: { ...UYGUNLUK, icerik: { ...UYGUNLUK.icerik, sevkler: [] }, belgeler: [] } }));
@@ -191,3 +210,26 @@ test('İş emri: sevk kaydı yokken uygunluk belgesi çıkmaz, nedeni yazar', as
   await expect(panel.getByRole('button', { name: 'Belgeyi çıkar' })).toBeDisabled();
   expect((await tasmaOlc(page)).belge).toBe(0);
 });
+
+for (const buyuk of [false, true]) {
+  test(`İş emri: Ölçüm gir, parçanın resmini bu emirle açar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    await ac('/kalite-merkezi/is-emirleri');
+    await page.getByText('MM-ORN-00002-26-12-002').first().click();
+    const dugme = page.getByRole('button', { name: 'Ölçüm gir' });
+    await expect(dugme).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Muayene başlat' })).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await dugme.click();
+    await expect(page).toHaveURL(/\/kalite-merkezi\/resimler\?parca=\d+&emir=ue-\d+$/);
+    expect((await tasmaOlc(page)).belge).toBe(0);
+  });
+  test(`Elle muayene: üretim emri seçilince ölçümün yeri yazar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    await ac('/kalite-merkezi/muayeneler');
+    await page.getByRole('button', { name: /Muayene kaydet/ }).click();
+    await page.getByRole('region', { name: 'Üretimden' }).getByLabel(/İş emri/).fill('MM-ORN-00002-26-12-002');
+    await expect(page.getByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/).first()).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBe(0);
+  });
+}
