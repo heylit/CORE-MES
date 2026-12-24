@@ -464,8 +464,11 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     const az = await ver('5');
     assert.deepEqual([az.durum, az.govde.mesaj], [400, 'Üretim lotu bütün verilir; önce lotu bölün.']);
     assert.deepEqual(await satirSayilari(), once, 'ret bir şey yazmaz');
+    // Aynı parçayı bekleyen işin açık onay isteği, lot bağlanınca kapanır.
+    await o().sahip.sorgu('INSERT INTO stok_artan_istegi (uretim_emri_id, malzeme_id, statu_id, kisi_id) SELECT $1, $2, $3, min(id) FROM kisi', [x.b, x.hm, s.statuId]);
     const c = await ver('6');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await o().vt.sorgu('SELECT id FROM stok_artan_istegi WHERE uretim_emri_id = $1 AND kapandi IS NULL', [x.b]), []);
     assert.deepEqual(await o().vt.sorgu("SELECT p.uretim_emri_id AS e, sum(b.miktar)::int AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE b.malzeme_id = $1 AND b.statu_id = $2 AND b.miktar > 0 GROUP BY 1", [x.hm, s.statuId]), [{ e: x.b, m: 6 }]);
     assert.deepEqual([await satirlar(), await toplamStok(x.hm)], [[], '40.000']);
   });

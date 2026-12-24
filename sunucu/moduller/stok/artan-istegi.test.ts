@@ -3,10 +3,11 @@ import { describe, test } from 'node:test';
 import type { IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { artanOrtami } from './artan-ortak.test.ts';
 import { emirIptalYansit } from './servis.ts';
+import { statuTasi } from './servis/uretim.ts';
 
 // 4985: parçası eksik işin terminali, bitmiş işten artanı söyler ve Planlama'dan onay ister.
 describe('stok: artan parça için onay isteği (gerçek PostgreSQL)', () => {
-  const { yer, almadanSay, artanli, durumYaz, freze, geriAl, istek, o, olur, statu, ver } = artanOrtami('artanistegi');
+  const { yer, almadanSay, artanli, durumYaz, freze, geriAl, isAc, istek, kisiler, o, olur, statu, tx, ver } = artanOrtami('artanistegi');
 
   const bul = (c: IsMalzemeleriCevabi, e: number) => c.isler.find((x) => x.uretimEmriId === e && x.opNo === 20)?.malzemeler.find((m) => m.tasinan);
   const satir = async (e: number) => bul(await olur(istek<IsMalzemeleriCevabi>('operator', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(freze().id)}`)), e);
@@ -25,6 +26,20 @@ describe('stok: artan parça için onay isteği (gerçek PostgreSQL)', () => {
     }
   };
 
+  // İlk test olmalı: stokta başka artan yokken ölçülür.
+  test('K38: son artan başka işe verilince bekleyen işin isteği ve görevi kapanır, terminal satırı kalkar', async () => {
+    const { a, b, ist, l1, l2 } = await artanli({ nerede: 'freze' });
+    const c = await isAc(3, ist, l2, []);
+    await olur(iste(b.id));
+    assert.equal(await acikIstek(b.id), 1);
+    await olur(ver(a.id, c.id, 3, { konum: freze().konum, parti: l1 }));
+    assert.deepEqual([(await satir(b.id))?.artan, await acikIstek(b.id)], [undefined, 0]);
+    const g = await gorevler(await nosu(b.id));
+    assert.ok(g.length > 0 && g.every(([n, acik]) => n === 1 && acik === 0), JSON.stringify(g));
+    await vazgecir(b.id);
+    await durumYaz(c.id, 'bitti');
+    await tx((db) => statuTasi(db, kisiler.get('yonetici')!, { malzemeId: yer.hm, partiId: l1, kaynakKonumId: freze().konum, hedefKonumId: freze().konum, kaynakStatuId: statu.get(10)!, hedefStatuId: statu.get(30)!, miktar: 3000n, aciklama: 'ORN temizlik' }));
+  });
   test('K20: parçası eksik işin satırı artanı söyler; iki kez bildirmek tek görev açar, parça verilince kalkar', async () => {
     const { a, b, l1 } = await artanli({ nerede: 'freze' });
     const once = (await satir(b.id))!;
