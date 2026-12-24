@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HataliCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { arkonAc, OPERATOR, sunucuKur, type Istek } from '../test-ortak.tsx';
+import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
 
 // 4870 T3a: dört sekmede yarım kalan ölçü, okutma, Geri al, kısa ileti ve kaydırma. Paket, ölçü ve adlar uydurmadır.
 
@@ -24,8 +24,8 @@ const paket = (n: number, ek: object = {}) => ({
   target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: PLAN, samp: OPERATOR_OLCER, steps: [], tmi: { emirId: n, isEmriId: n, hatali: 0, saglam: 3 }, seq: n,
   status: 'published', version: 1, dirty: false, createdAt: n, updatedAt: n + 1, publishedAt: n + 1, by: 'Deneme', ...ek,
 });
-const ac = (paketler: ReturnType<typeof paket>[], ilk: Record<string, unknown> = {}): Istek[] => {
-  const istekler = sunucuKur({ ...OPERATOR, istasyon: 'IST-1' }, { belgeler: {
+const ac = (paketler: ReturnType<typeof paket>[], ilk: Record<string, unknown> = {}, kisi: Deneme = { ...OPERATOR, istasyon: 'IST-1' }): Istek[] => {
+  const istekler = sunucuKur(kisi, { belgeler: {
     pkgs: paketler.map((p) => ({ kimlik: p.id, surum: 1, govde: p })),
     results: paketler.map((p, i) => ({ kimlik: p.id, surum: 1, govde: { id: p.id, no: p.no, state: i === 0 ? 'running' : 'queued', good: 3, scrap: 0, meas: {}, pins: [], at: Date.now() + (i === 0 ? 1 : 0), ...(i === 0 ? ilk : {}) } })),
     gauges: [{ kimlik: 'g1', surum: 1, govde: { id: 'g1', no: 'K-01', type: 'Kumpas', last: Date.now(), interval: 365 } }],
@@ -87,6 +87,25 @@ describe('yarım kalan ölçü (C5, E3, E8)', () => {
     await gec(61);
     expect(kutu().value).toBe('20,0');
   }, 60000);
+
+  it('aynı tablette kişi değişince yarım ölçü öteki kişiye geçmez, eski kişiye de geri gelmez (C21)', async () => {
+    const kisi: Deneme = { ...OPERATOR, istasyon: 'IST-1' };
+    const istekler = ac([paket(61)], {}, kisi);
+    const kisiOl = async (id: number, ad: string) => {
+      const once = istekler.filter((i) => i.yol.endsWith('/arkon/ben')).length;
+      kisi.kullanici = { ...kisi.kullanici, id, ad };
+      act(() => { window.dispatchEvent(new Event('visibilitychange')); });
+      await waitFor(() => { expect(istekler.filter((i) => i.yol.endsWith('/arkon/ben')).length).toBeGreaterThan(once); }, { timeout: 5000 });
+    };
+    await olcuAc();
+    yaz('20,0');
+    await kisiOl(4, 'Deneme Operator 2');
+    await waitFor(() => { expect((screen.queryByLabelText('Ölçülen değer') as HTMLInputElement | null)?.value ?? '').toBe(''); }, { timeout: 5000 });
+    await kisiOl(3, 'Deneme Operator');
+    await olcuAc();
+    expect(kutu().value).toBe('');
+    expect(olcumler(istekler).every((m) => Object.keys(m).length === 0)).toBe(true);
+  }, 40000);
 });
 
 describe('ölçü kutusunda okutma (E4)', () => {
