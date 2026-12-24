@@ -315,6 +315,25 @@ export function projeDurumuKilitli(db: Db, id: number): Promise<{ durum: ProjeDu
   return db.tek<{ durum: ProjeDurumu }>('SELECT durum FROM projeler_proje WHERE id = $1 FOR SHARE', [id]);
 }
 
+// TAK-1: iptal edilen ve arşivdeki proje takvimde yoktur; taşın günü taban tarihidir, gerçek tarihi yazılan taş kapanmıştır.
+export interface TakvimSatiri { proje_id: number; tas_id: number | null; kod: string; ad: string; tas_ad: string | null; firma_id: number | null; tarih: string; bitti: boolean }
+export function takvimProjeleri(db: Db, baslangic: string, bitis: string): Promise<TakvimSatiri[]> {
+  return db.sorgu<TakvimSatiri>(
+    `SELECT id AS proje_id, NULL::int AS tas_id, kod, ad, NULL::text AS tas_ad, firma_id, bitis AS tarih, durum = 'tamamlandi' AS bitti
+       FROM projeler_proje WHERE bitis BETWEEN $1 AND $2 AND durum <> 'iptal' AND NOT arsiv ORDER BY bitis, id`,
+    [baslangic, bitis],
+  );
+}
+export function takvimTaslari(db: Db, baslangic: string, bitis: string): Promise<TakvimSatiri[]> {
+  return db.sorgu<TakvimSatiri>(
+    `SELECT p.id AS proje_id, t.id AS tas_id, p.kod, p.ad, t.ad AS tas_ad, p.firma_id, t.taban_tarih AS tarih,
+            t.gercek_tarih IS NOT NULL OR p.durum = 'tamamlandi' AS bitti
+       FROM projeler_kilometre_tasi t JOIN projeler_proje p ON p.id = t.proje_id
+      WHERE t.taban_tarih BETWEEN $1 AND $2 AND t.etkin AND p.durum <> 'iptal' AND NOT p.arsiv ORDER BY t.taban_tarih, t.sira, t.id`,
+    [baslangic, bitis],
+  );
+}
+
 export interface KilometreTasiSatiri {
   id: number; proje_id: number; ad: string; sira: number; taban_tarih: string; gercek_tarih: string | null; etkin: boolean; surum: number;
 }
