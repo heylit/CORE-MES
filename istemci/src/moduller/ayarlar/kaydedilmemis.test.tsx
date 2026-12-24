@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router-dom';
 import type { Ayar, AyarlarCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { AyrilmaKorumasi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
+import { AyrilmaKorumasi, SayfaGezinmesi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { KaydedilmemisKorumasi, useKaydedilmemis } from './kaydedilmemis.tsx';
 import { SistemAyarlari, sayiSiniri } from './SistemAyarlari.tsx';
 
@@ -129,6 +129,30 @@ describe('Sistem Ayarları: kaydedilmemiş değer', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Sekme B' }));
     expect(soru() !== null).toBe(sorar);
     expect(window.location.search).toBe(sorar ? '?sekme=a' : '?sekme=b');
+  });
+
+  // Kabuğun koruması ile sayfanınki aynı anda vardır.
+  it.each([['Kabuk menüsü'], ['Sayfa bağlantısı']])('%s bir kez sorar ve onaylanınca gider', (ad) => {
+    function Kutu() { useKaydedilmemis('Deneme kutusu', true); return null; }
+    window.history.pushState(null, '', '/ayarlar');
+    render(
+      <BrowserRouter>
+        <AyrilmaKorumasi>
+          <Link to="/siparisler">Kabuk menüsü</Link>
+          <SayfaGezinmesi>
+            <Routes>
+              <Route path="/ayarlar" element={<KaydedilmemisKorumasi><Kutu /><Link to="/siparisler">Sayfa bağlantısı</Link></KaydedilmemisKorumasi>} />
+              <Route path="*" element={<p>Başka sayfa</p>} />
+            </Routes>
+          </SayfaGezinmesi>
+        </AyrilmaKorumasi>
+      </BrowserRouter>,
+    );
+    fireEvent.click(screen.getByText(ad));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydetmeden geç' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Başka sayfa')).toBeTruthy();
   });
 
   it('sayfa kapanırken ya da yenilenirken tarayıcı yalnız kaydedilmemiş değer varken sorar', async () => {
