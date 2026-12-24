@@ -387,6 +387,7 @@ export const emirAcildiYansit = (db: Db, olay: Ilk<typeof servis.emirAcildiYansi
 export const emirBirlestiYansit = (db: Db, olay: Ilk<typeof servis.emirBirlestiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBirlestiYansit(db, olay));
 export const kolGeriAlindiYansit = (db: Db, olay: Ilk<typeof servis.kolGeriAlindiYansit>): Promise<void> => akistan(db, 'emir', () => servis.kolGeriAlindiYansit(db, olay));
 export const emirBolunduYansit = (db: Db, olay: Ilk<typeof servis.emirBolunduYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBolunduYansit(db, olay));
+export const kolAdimlariDegistiYansit = (db: Db, olay: Ilk<typeof servis.kolAdimlariDegistiYansit>): Promise<void> => akistan(db, 'emir', () => servis.kolAdimlariDegistiYansit(db, olay));
 export const emirDagitildiYansit = (db: Db, olay: Ilk<typeof servis.emirDagitildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirDagitildiYansit(db, olay));
 // 4474: emir adedi azalınca yeni ihtiyacı aşan ayırma çözülür (aynı işlemde).
 export const emirAdediDegistiYansit = (db: Db, olay: Ilk<typeof servis.emirAdediDegistiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirAdediDegistiYansit(db, olay));

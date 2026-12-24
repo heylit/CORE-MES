@@ -358,7 +358,10 @@ const hamKullanilmayan = (d: HamDurumu): bigint => sifirdan(d.elle - sifirdan(d.
 
 // Emir bölündü: kullanılmamış elle verilen, bölünenlerin hammadde ihtiyacına geçer. Döner: malzeme başına bölünenlerin stoktan beklediği
 // (yalnız elle verileni olan malzeme); ayrılan bu ağırlıkla bölünür. Çağıran ayrılan kilidini bundan sonra alır.
-export async function elleHamPaylastir(db: Db, g: { uretimEmriId: number; bolunenler: readonly { emirId: number; adet: number }[]; kisiId: number }): Promise<Map<number, bigint[]>> {
+// ihtiyac: bölünenin bütünü değil, yalnız verilen ihtiyacı paylaşılır (5022, sonradan eklenen adımlar).
+export async function elleHamPaylastir(
+  db: Db, g: { uretimEmriId: number; bolunenler: readonly { emirId: number; adet: number; ihtiyac?: ReadonlyMap<number, bigint> }[]; kisiId: number; neden?: string },
+): Promise<Map<number, bigint[]>> {
   const sonuc = new Map<number, bigint[]>();
   const birim = await birimi(db, g.uretimEmriId);
   if ((await sorgular.elleMalzemeleri(db, birim)).length === 0) return sonuc;
@@ -370,14 +373,14 @@ export async function elleHamPaylastir(db: Db, g: { uretimEmriId: number; bolune
     const elle = hamKullanilmayan(ust);
     if (elle <= 0n) continue;
     const ihtiyaclar: bigint[] = [];
-    for (const b of g.bolunenler) ihtiyaclar.push((await hamDurumu(db, b.emirId, malzemeId, false)).ihtiyac);
+    for (const b of g.bolunenler) ihtiyaclar.push(b.ihtiyac === undefined ? (await hamDurumu(db, b.emirId, malzemeId, false)).ihtiyac : b.ihtiyac.get(malzemeId) ?? 0n);
     if (ihtiyaclar.every((n) => n === 0n)) continue;
     // Ana iş elinde yalnız kendi parçasının gerektirdiğini tutar; fire payını da tutsa kol o kadarını stoktan çekerdi (5029).
     const paylar = ellePaylariBol({
       ihtiyaclar, agirliklar: g.bolunenler.map((b) => b.adet), elle, ayrica: sifirdan(ust.firesiz - ust.sayilan), tamSayi: kartlar.get(malzemeId)?.birim?.toLocaleLowerCase('tr') === 'adet',
     });
     await paylariYaz(db, g.bolunenler.map((b, i) => ({
-      malzemeId, statuId: null, kaynakEmirId: g.uretimEmriId, hedefEmirId: b.emirId, miktar: paylar[i]!.elle, geri: false, neden: 'İş bölündü', kisiId: g.kisiId,
+      malzemeId, statuId: null, kaynakEmirId: g.uretimEmriId, hedefEmirId: b.emirId, miktar: paylar[i]!.elle, geri: false, neden: g.neden ?? 'İş bölündü', kisiId: g.kisiId,
     })));
     sonuc.set(malzemeId, paylar.map((p) => p.stok));
   }
@@ -393,6 +396,24 @@ export async function elleHamGeriVer(db: Db, g: { uretimEmriId: number; hedefEmi
     const miktar = enAzi(gelen, hamKullanilmayan(await hamDurumu(db, g.uretimEmriId, malzemeId, false)));
     await paylariYaz(db, [{ malzemeId, statuId: null, kaynakEmirId: g.uretimEmriId, hedefEmirId: g.hedefEmirId, miktar, geri: true, neden: 'Bölünen iş iptal', kisiId: g.kisiId }]);
   }
+}
+// 5022: kol, sonradan aldığı adımları bırakıyor. O adımlar için üstten geçen ve kullanılmamış pay, bırakılan ihtiyaç kadar geri döner; döner:
+// malzeme başına dönen. Bölmede gelen ve kola doğrudan verilen kolda kalır.
+export async function elleAdimPayiniGeriVer(
+  db: Db, g: { uretimEmriId: number; hedefEmirId: number; ihtiyac: ReadonlyMap<number, bigint>; gidis: string; donus: string; kisiId: number },
+): Promise<Map<number, bigint>> {
+  const sonuc = new Map<number, bigint>();
+  if ((await sorgular.ellePaylari(db, [g.uretimEmriId])).length === 0) return sonuc;
+  await elleHavuzuKilidi(db, [g.hedefEmirId, g.uretimEmriId]);
+  const gecenler = await sorgular.nedenliEllePayi(db, { kaynakEmirId: g.hedefEmirId, hedefEmirId: g.uretimEmriId, gidis: g.gidis, donus: g.donus });
+  for (const { malzemeId, miktar } of gecenler) {
+    const sinir = enAzi(g.ihtiyac.get(malzemeId) ?? 0n, binde(miktar));
+    if (sinir <= 0n) continue;
+    const donen = enAzi(sinir, hamKullanilmayan(await hamDurumu(db, g.uretimEmriId, malzemeId, false)));
+    await paylariYaz(db, [{ malzemeId, statuId: null, kaynakEmirId: g.uretimEmriId, hedefEmirId: g.hedefEmirId, miktar: donen, geri: true, neden: g.donus, kisiId: g.kisiId }]);
+    sonuc.set(malzemeId, donen);
+  }
+  return sonuc;
 }
 // Bölünen iş üstüne ya da kardeşine katıldı: bütün hammadde payı katıldığı işindir (planlama emir emir okur).
 export async function elleHamBirlestir(db: Db, g: { uretimEmriId: number; hedefEmirId: number; kisiId: number }): Promise<void> {
