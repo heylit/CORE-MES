@@ -135,6 +135,28 @@ describe('işlerin fasondaki malzemesi ihtiyaç hesaplarında (4889, gerçek Pos
     assert.deepEqual(await alim(ham, [emir], 20), [10, 10, 10, 10]);
   });
 
+  test('F21: muadilin ve açılan yarı mamulün ağacındaki kartın fasondaki malzemesi satın alma ihtiyacında ve MRP\'de sayılır', async () => {
+    const [ham, es] = [await kartAc('hammadde'), await kartAc('hammadde')];
+    await sahip().sorgu('INSERT INTO malzeme_esdeger_bagi (kart_no, grup, ekleyen_kisi_id) SELECT x, $1, (SELECT min(id) FROM kisi) FROM unnest($2::int[]) x', [Math.min(ham, es), [ham, es]]);
+    const emir = await isAc(ham);
+    const [yari, agacHami] = [await kartAc('yarimamul'), await kartAc('hammadde')];
+    await yururlugeAlinmisRota(yari, [yeniAdim({ bilesenler: [{ malzemeId: agacHami, miktar: 1, fireYuzde: 0 }] })]);
+    const ana = await isAc(yari);
+    await canliyaAl(await taslaktaOner());
+    const [raf, fason] = [await konum('raf_gozu'), await konum('fason')];
+    const ihtiyac = async (m: number) => {
+      const satinAlma = await durum().ortam!.vt.okumaTx((db) => canliPlanIhtiyaclari(db));
+      return [satinAlma.filter((x) => x.malzemeNo === m).reduce((t, x) => t + Number(x.miktar), 0), (await mrp(m)).net];
+    };
+    await bakiye(yari, raf, 0.001, 'serbest');
+    await bakiye(es, raf, 10, 'serbest');
+    await bakiye(agacHami, raf, 10, 'serbest');
+    assert.deepEqual([await ihtiyac(ham), (await ihtiyac(agacHami))[1]], [[0, 0], 0]);
+    await tasi(es, raf, fason, 10, emir);
+    await tasi(agacHami, raf, fason, 10, ana);
+    assert.deepEqual([await ihtiyac(ham), await ihtiyac(agacHami)], [[0, 0], [0, 0]]);
+  });
+
   test('F28: fasondaki eski revizyon yarı mamul ihtiyacı karşılamaz', async () => {
     const [ym, mamul] = [await kartAc('yarimamul'), await kartAc('mamul')];
     await yururlugeAlinmisRota(ym, [yeniAdim()]);
