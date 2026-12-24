@@ -348,7 +348,7 @@ const kokAdimiMi = (i: EmirKaydi['isEmirleri'][number]): boolean => i.dugum == n
 // 701: kolun iş emri sırası 1'den başlar, ilk adımı ise rotanın n+1. adımıdır (n: ayrıldığı yer, kolCevir); kolun yeri n kadar kayar.
 // 1476-D: çok katmanlı emirde alt düğüm adımları kökten önce sıralanır ve kökün rotasında yer almaz; kök adımın yeri yalnız kökün rota
 // adımları arasındaki sırasıdır. Alt düğüm adımı kendi düğümüyle gider (dugumleriCevir).
-function rotaYeri(e: EmirKaydi, sira: number, kolKaymasi = 0): number | null {
+export function rotaYeri(e: EmirKaydi, sira: number, kolKaymasi = 0): number | null {
   if (e.kaynakRotaRevizyonId === null) return sira;
   const i = e.isEmirleri.find((x) => x.sira === sira);
   if (i !== undefined && (ekAdimMi(i) || !kokAdimiMi(i))) return null;

@@ -23,6 +23,7 @@ export function stokBaglari(): Bag[] {
     bag('adım çıktısı çözücüsü -> stok', stok.adimCiktisiCozucusu, receteRota.adimCiktisi),
     bag('adım çözümü toplu okuması -> stok', stok.adimCozumuHazirlayicisi, receteRota.sayimCozumunuHazirla),
     bag('statü listesi -> stok', stok.statuListesiCozucusu, receteRota.receteRotaStatuleri),
+    bag('süreçteki malzeme -> stok karşılaştırması (4967)', stok.surecKaynagiCozucusu, receteRota.statuluKarsilastirmaKaynagi),
     bag('parça revizyonu -> stok partisi', stok.parcaRevizyonuCozucusu, yururluktekiParcaRevizyonlari),
     bag('logo durumu -> stok malzeme fişi', stok.malzemeFisiLogoCozucusu, logo.malzemeFisiLogoDurumlari),
     bag('SmartES devreye almada girilmeyen bitmiş parça -> stok üretim girişi sınırı (4760)', stok.girmeyenBitmisCozucusu, girmeyenBitmisler),
