@@ -144,14 +144,11 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.deepEqual(ozetFarki(durumOzeti(a), durumOzeti(b)), [{ yer: 'stok 1, konum 5, OP 10, serbest', beklenen: '10', gelen: '7.5' }]);
   });
   test('bilinen hata yalnız kendi kuralında, yerinde ve işlemiyle tanınır', () => {
-    assert.equal(bilinenAcik({ kural: 'K1', yer: 'HM, IST-1, statü OP 10, serbest' }, new Set(['baslat'])), null);
-    const kol = new Set(['kismi-fason']);
-    assert.equal(bilinenAcik({ kural: 'K5', yer: 'emir 4, HM-BNZ-00001, IST-8, statü OP 20' }, kol)?.kart, 4979);
-    assert.equal(bilinenAcik({ kural: 'K5', yer: 'emir 3, HM-BNZ-00001, IST-7, lot LT-000006, statü OP 10' }, kol), null);
-    assert.equal(bilinenAcik({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }, kol), null);
     const karar = new Set(['hatali-ayir', 'hatali-karar', 'bitir']);
     assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }, karar)?.kart, 4988);
     assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, karar), null);
+    assert.equal(bilinenAcik({ kural: 'K5', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }, karar), null);
+    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3, OP 10', beklenen: 'her operasyonda sağlam sayım' }, karar), null);
     assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }, new Set(['bitir'])), null);
     for (const d of kayitliDiziler()) {
       const b = bilinenAcik(d, new Set(d.dizi.map((a) => a.islem)), d.kart);

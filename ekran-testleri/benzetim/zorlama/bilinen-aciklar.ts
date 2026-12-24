@@ -14,8 +14,6 @@ export interface BilinenAcik {
 }
 
 export const BILINEN_ACIKLAR: readonly BilinenAcik[] = [
-  { kart: 4979, kural: 'K1', yer: /^HM-.*, statü OP \d+, serbest$/, islemler: [['kismi-fason']], ne: 'fasondan dönen kol parçası üst emrin eksisine teslim edilemiyor' },
-  { kart: 4979, kural: 'K5', yer: /^emir \d+, HM-(?!.*, lot ).*, statü OP \d+$/, islemler: [['kismi-fason']], ne: 'fasondan dönen kol parçası üst emrin eksisine teslim edilemiyor' },
   { kart: 4988, kural: 'K11', yer: /^emir \d+$/, beklenen: 'her operasyonda sağlam sayım', islemler: [['hatali-ayir'], ['hatali-karar'], ['bitir']], ne: 'sağlam sayımı olmayan operasyon kapanıyor, sonraki adımda ayrılıp kabul edilen parça sevk ediliyor' },
 ];
 
