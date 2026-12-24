@@ -91,7 +91,7 @@ import {
   sonucBelgesi, takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, HEDEF_DOLDU_BITIR, PARCA_YOK_BITIR, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, hedefteDuranHatali, sekmeKarari,
-  acilisIsSirasi, emirdeSeciliMakineler, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
+  acilisIsSirasi, ekrandakiBiteniTut, emirdeSeciliMakineler, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimAdedi, bildirimGorevi, gecerliIletiler, numuneBildirimi, pencereBildirimleri, rozetYazisi, tekilIletiler, yuzenBildirimVarMi,
   cubukDugmeleri, GERI_AL_TUS_MS, devirBasligi, devirNotuAnahtari, ESKI_DEVIR_NOTU, gosterilecekDevir, sunucuIsEmriId, tmiOpNo, vardiyaBasiKayittan, vardiyaHedefiSatiri, sabitDugmeler, DEVAM_ET, eksikBittiMi, geriAlmaAni, tmiIsEmriId, simdiTekrariMi, tekTusDuzeni, tonDurumu, telefonSekmeleri, gorunumSekmesi, BOS_ISTASYON,
   cagriIletisiHaliYaz, type DevirNotu, type HizliYanit,
@@ -550,7 +550,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     islerYaz((prev) => {
       const etkin = prev[aiRef.current];
       const etkinAnahtar = etkin ? siraAnahtari(etkin) : null;
-      const nx = takimli(kmKararli(numuneli(paketleriBirlestir(prev, pk, rs, MACHINE, onizleme, vardiyaBasiRef.current, cihazMakinesi, gitmemis, bekleyen, haller))));
+      const okunan = takimli(kmKararli(numuneli(paketleriBirlestir(prev, pk, rs, MACHINE, onizleme, vardiyaBasiRef.current, cihazMakinesi, gitmemis, bekleyen, haller))));
+      const nx = pv ? okunan : ekrandakiBiteniTut(okunan, etkin, rs, vardiyaBasiRef.current);
       const idx = pv ? 0 : etkinIsSirasi(nx, siraAnahtari, etkinAnahtar, aiRef.current);
       if (idx !== aiRef.current) setTimeout(() => aiYaz(idx), 0);
       if (etkinAnahtar !== null && !nx.some((x) => siraAnahtari(x) === etkinAnahtar)) kendiligindenAcildi.current = true;
@@ -1101,17 +1102,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (numuneSesi.current === 0) numuneSesi.current = an;
     else if (an - numuneSesi.current >= NUMUNE_SESI_MS) { numuneSesi.current = an; bip('due'); }
   }, [bes, dueKey, o.pendingReq]);
-  const siraTakibi = useSiraTakibi(!pv && MACHINE && isler.some((x) => x.state === 'queued' && tmiIsEmriId(x.pkg) !== null) ? MACHINE : null, `${siraAnahtari(o)}:${o.state}`);
+  const { takip: siraTakibi, guncel: siraGuncel } = useSiraTakibi(!pv && MACHINE && isler.some((x) => x.state === 'queued' && tmiIsEmriId(x.pkg) !== null) ? MACHINE : null, `${siraAnahtari(o)}:${o.state}`);
   const siradaki = siradakiIs(isler, ai, siraTakibi);
   const nextOrder = isler[siradaki.sira];
   const bekleyenAdim = ekrandakiBekleyen(isler, ai, siraTakibi);
-  // Vardiya değişince biten iş listeden düşer ve kuyruğun başı ekrana gelir; o iş önceki adımını bekliyorsa sırası gelmiş iş açılır.
+  // Liste yenilenince, vardiya değişince ya da terminal yeniden açılınca biten iş listeden düşer ve kuyruğun başı ekrana gelir; o iş önceki adımını bekliyorsa sırası gelmiş iş açılır.
   // Operatörün listeden ya da kartla açtığı iş değiştirilmez.
   useEffect(() => {
-    if (siraTakibi === null || !kendiligindenAcildi.current || ov !== null) return;
+    if (!siraGuncel || !kendiligindenAcildi.current || ov !== null) return;
     kendiligindenAcildi.current = false;
     if (bekleyenAdim !== null && o.state === 'queued' && siradaki.sira >= 0) aiYaz(siradaki.sira);
-  }, [siraTakibi, ov, ai]);
+  }, [siraTakibi, siraGuncel, ov, ai]);
   const siraRef = useRef<string[]>([]);
   const [ondeNo, ondeNoYaz] = useState<string | null>(null);
   const siraDamgasi = isler.map((x) => `${siraAnahtari(x)}:${x.state}`).join(',');
@@ -1743,7 +1744,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           islerYaz((l) => l.map((x, j) => (j === n ? { ...x, fresh: false } : x)));
           say(`Yüklendi: ${isler[n]!.no}${hazirlikMetni(isler[n]!) === null ? '' : ` · hazırlık ${hazirlikMetni(isler[n]!)!}`}`, 'next', 'hazard', { islem: true });
         });
-      } else if (siradaki.bekleyen) say(bekleyenIsMetni(siradaki.bekleyen), 'clock', 'hold');
+      } else if (siradaki.bekleyen ?? bekleyenAdim) say(bekleyenIsMetni((siradaki.bekleyen ?? bekleyenAdim)!), 'clock', 'hold');
       else say('Kuyrukta iş kalmadı', 'check');
       return;
     }

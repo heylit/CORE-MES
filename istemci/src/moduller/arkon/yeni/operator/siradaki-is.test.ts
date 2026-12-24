@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IsTakibiCevabi, TakipAdimi } from '#paylasilan/sozlesme/is-takibi.ts';
 import type { Is } from './tipler.ts';
+import { ekrandakiBiteniTut } from './kurallar.ts';
 import { bekleyenIsMetni, ekrandakiBekleyen, siradakiIs, type TakipOzeti } from './siradaki-is.ts';
 
 const is = (isEmriId: number, state: string, emirId = 1): Is => ({ no: `UE-DENEME-${String(emirId)}`, state, pkg: { id: `tmi-ie-${String(isEmriId)}`, tmi: { emirId, isEmriId } } }) as unknown as Is;
@@ -49,5 +50,22 @@ describe('sıradaki iş seçimi', () => {
     const isler = [is(10, 'done'), is(30, 'queued')];
     expect(siradakiIs(isler, 0, null).sira).toBe(1);
     expect(siradakiIs(isler, 0, takip({}, [])).sira).toBe(1);
+  });
+});
+
+describe('ekrandaki biten iş', () => {
+  const biten = is(10, 'done');
+  const sonraki = is(30, 'queued');
+  const sonuc = (at: number) => ({ [biten.pkg!.id]: { at } }) as unknown as Parameters<typeof ekrandakiBiteniTut>[2];
+
+  it('listeden düşse de bu vardiyada kalır, sonucu henüz yazılmamışsa da kalır', () => {
+    expect(ekrandakiBiteniTut([sonraki], biten, sonuc(200), 100)).toEqual([biten, sonraki]);
+    expect(ekrandakiBiteniTut([sonraki], biten, {}, 100)).toEqual([biten, sonraki]);
+  });
+
+  it('önceki vardiyada bittiyse, bitmediyse ya da zaten listedeyse eklenmez', () => {
+    expect(ekrandakiBiteniTut([sonraki], biten, sonuc(50), 100)).toEqual([sonraki]);
+    expect(ekrandakiBiteniTut([sonraki], is(10, 'queued'), {}, 100)).toEqual([sonraki]);
+    expect(ekrandakiBiteniTut([biten, sonraki], biten, {}, 100)).toEqual([biten, sonraki]);
   });
 });
