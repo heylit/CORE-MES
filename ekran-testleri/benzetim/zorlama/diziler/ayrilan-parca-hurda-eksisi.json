@@ -1,0 +1,11 @@
+{
+  "tohum": 486104, "surum": "0a4b93e33", "kart": "4862", "kural": "K1", "yer": "HM-BNZ-00001, IST-7, statü OP 10, serbest", "bitir": false,
+  "dizi": [
+    {"islem":"baslat","secim":[871,0,0,0]},
+    {"islem":"hatali-ayir","secim":[0,0,0,0]},
+    {"islem":"baslat","secim":[282,0,0,0]},
+    {"islem":"baslat","secim":[579,0,0,0]},
+    {"islem":"emir-arsive-al","secim":[0,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]}
+  ]
+}
