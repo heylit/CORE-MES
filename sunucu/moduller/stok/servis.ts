@@ -31,6 +31,7 @@ export * from './servis/rafa.ts';
 export * from './servis/acilis-birlestir.ts';
 export * from './servis/acilis-tekrar.ts';
 export * from './servis/uretim-lotu.ts';
+export * from './servis/sayim-lotu-soyu.ts';
 export * from './servis/emir-yolu.ts';
 export * from './servis/uretim-girisi.ts';
 export * from './servis/uretim-girisi-yaz.ts';
