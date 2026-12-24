@@ -256,6 +256,24 @@ describe('Yazarak form kurma (4886 D2)', () => {
     expect((screen.getByRole('textbox', { name: 'Alan adı' }) as HTMLInputElement).value).toBe('Tedarikçi');
   });
 
+  it('seçeneğin adı değişince koşul izler; bakılan alan silinince neden yazar ve kaydedilmez (4886 D5)', async () => {
+    const alan = { ipucu: null, tur: 'alan' as const, zorunlu: false, birim: null, secenekler: [] };
+    const s = sunucu({ ...TASLAK, icerik: { ogeler: [
+      { ...alan, anahtar: 'sonuc', baslik: 'Sonuç', tip: 'secim', secenekler: ['Kabul', 'Ret'] },
+      { ...alan, anahtar: 'neden', baslik: 'Neden', tip: 'metin', kosul: { oge: 'sonuc', degerler: ['Ret'] } },
+    ] } });
+    ac('/formlar/tasarim/3');
+    fireEvent.click(await screen.findByRole('button', { name: /^Sonuç \(/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: /^Seçenekler/ }), { target: { value: 'Kabul\nRed' } });
+    fireEvent.click(dugme('Taslağı kaydet'));
+    await waitFor(() => expect(s.istekler).toHaveLength(1));
+    expect(icerik(s.istekler[0])[1]?.kosul).toEqual({ oge: 'sonuc', degerler: ['Red'] });
+    await menu('Sonuç: işlemler', 'Sil');
+    fireEvent.click(dugme('Taslağı kaydet'));
+    expect(screen.getByText(/^"Neden": Koşul artık formda olmayan bir alana bakıyor/)).toBeTruthy();
+    expect(s.istekler).toHaveLength(1);
+  });
+
   it('puan, tablo, imza, ek ve gizlilik ayarları kayda ve PDF ön izlemeye gider', async () => {
     vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: () => 'blob:orn', revokeObjectURL: () => undefined }));
     const s = sunucu(TASLAK);

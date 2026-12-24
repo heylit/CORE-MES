@@ -1,6 +1,7 @@
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import type { Oge, OgeTuru, SablonIcerigi, SablonOzeti } from '#paylasilan/sozlesme/formlar.ts';
-import { type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type GIZLILIK_DERECELERI, type KAYIT_DURUMLARI, type SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { kosulDegerleri, type Hesap, type HesapKaynagi } from '#paylasilan/sozlesme/formlar-kural.ts';
+import { type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type GIZLILIK_DERECELERI, type HESAP_ISLEMLERI, type KAYIT_DURUMLARI, type SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import { LISTE_OLABILIR } from '#paylasilan/sozlesme/formlar-paket.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
@@ -56,6 +57,36 @@ export const SUTUN_TURU_ADI: Record<(typeof SUTUN_TURLERI)[number], string> = {
   metin: 'Metin', sayi: 'Sayı', tarih: 'Tarih', nominal: 'Nominal', 'alt-tolerans': 'Alt tolerans', 'ust-tolerans': 'Üst tolerans', olculen: 'Ölçülen',
 };
 
+export const HESAP_ADI: Record<(typeof HESAP_ISLEMLERI)[number], string> = {
+  topla: 'Toplam', ortalama: 'Ortalama', cikar: 'Fark (birinci − ikinci)', carp: 'Çarpım', bol: 'Bölüm (birinci ÷ ikinci)', yuzde: 'Yüzde (birinci ÷ ikinci)',
+};
+const adi = (ogeler: readonly Oge[], anahtar: string): string => ogeler.find((o) => o.anahtar === anahtar)?.baslik ?? 'silinen alan';
+
+// Koşul ve hesap kuran, dolduran ve kâğıda bakan için aynı cümleyle yazar.
+export function kosulMetni(o: Oge, ogeler: readonly Oge[]): string | null {
+  if (o.kosul == null || o.kosul.degerler.length === 0) return null;
+  const { oge, degerler } = o.kosul;
+  const kaynak = ogeler.find((x) => x.anahtar === oge);
+  const ad = `"${adi(ogeler, oge)}"`;
+  if (kaynak?.tur === 'kontrol-maddeleri') return `Yalnız ${ad} listesinde uygun olmayan varsa`;
+  if (kaynak?.tur === 'tablo') return `Yalnız ${ad} tablosunda RED varsa`;
+  const adlar = new Map(kaynak === undefined ? [] : kosulDegerleri(kaynak).map((d) => [d.deger, d.ad]));
+  return `Yalnız ${ad} ${degerler.map((d) => adlar.get(d) ?? d).join(' ya da ')} ise`;
+}
+export function hesapMetni(h: Hesap, ogeler: readonly Oge[]): string {
+  const ad = (k: HesapKaynagi) => (k.sutun === null ? adi(ogeler, k.oge) : `${adi(ogeler, k.oge)} tablosunda ${k.sutun}`);
+  const toplam = (k: HesapKaynagi) => (k.sutun === null ? ad(k) : `${ad(k)} toplamı`);
+  const l = h.kaynaklar;
+  switch (h.islem) {
+    case 'topla': return l.map(toplam).join(' + ');
+    case 'ortalama': return `${l.map(ad).join(', ')} ortalaması`;
+    case 'cikar': return l.map(toplam).join(' − ');
+    case 'carp': return l.map(toplam).join(' × ');
+    case 'bol': return l.map(toplam).join(' ÷ ');
+    case 'yuzde': return `${l.map(toplam).join(' ÷ ')} × 100`;
+  }
+}
+
 let sayac = 0;
 // Anahtar cevabı öğeye bağlar; yeni öğeye tekil ve değişmeyen bir anahtar verilir.
 export const yeniAnahtar = (): string => `o${Date.now().toString(36)}-${String((sayac += 1))}`;
@@ -85,7 +116,7 @@ export const OLCUM_SUTUNLARI = [
 
 export function ogeOzeti(o: Oge): string {
   switch (o.tur) {
-    case 'alan': return `${ALAN_TIPI_ADI[o.tip]}${o.zorunlu ? ' · zorunlu' : ''}${o.birim ? ` · ${o.birim}` : ''}`;
+    case 'alan': return `${ALAN_TIPI_ADI[o.tip]}${o.hesap != null ? ' · hesaplanır' : o.zorunlu ? ' · zorunlu' : ''}${o.birim ? ` · ${o.birim}` : ''}`;
     case 'bagli-alan': return `${KAYNAK_ADI[o.kaynak]}${o.zorunlu ? ' · zorunlu' : ''}`;
     case 'kontrol-maddeleri': return `${String(o.maddeler.length)} madde · Uygun / Uygun değil${o.udVar ? ' / UD' : ''}`;
     case 'puan-tablosu': return `${String(o.olcutler.length)} ölçüt · 1-${String(o.olcek)}${o.esik === null ? '' : ` · eşik ${String(o.esik)}`}`;
