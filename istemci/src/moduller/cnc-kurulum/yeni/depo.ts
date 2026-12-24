@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { alanOku, alanYaz, ayniMi } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
+import type { BaskasininAlani } from './kayit.ts';
 import { acilisVarsayimlari, defaults, DURUM_ANAHTARI, durumOku, type CncDurumu } from './durum.ts';
 
 // Prototipin kapanış düzeni korunur: durum tek nesnedir, görünümler ve hesaplar onu doğrudan okur ve yerinde değiştirir, sonra
@@ -30,6 +32,15 @@ export function durumKur(metin: string | null | undefined, yaz: Yazici | null): 
 export function save(): void {
   for (const d of degisimDinleyicileri) d();
   yazici?.(DURUM_ANAHTARI, () => JSON.stringify(state));
+  bildir();
+}
+
+// Başkasının ortak alanda yaptığı değişiklik ekrana gelir; kişinin gönderimden sonra elle değiştirdiği alan kalır. Kayda yazılmaz.
+export function baskasindanAl(degisenler: readonly BaskasininAlani[]): void {
+  for (const { alan, eski, deger } of degisenler) {
+    if (ayniMi(alanOku(state, alan), eski)) Object.assign(state, alanYaz(state, alan, deger));
+  }
+  for (const d of degisimDinleyicileri) d();
   bildir();
 }
 

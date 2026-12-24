@@ -130,7 +130,7 @@ export const uclar = [
     yol: '/cnc-kurulum/hazirlik',
     yetki: OKUMA,
     cevap: hazirlikCevabi,
-    isle: ({ db }) => hazirlik(db),
+    isle: ({ db, kullanici }) => hazirlik(db, kullanici),
   }),
   uc({
     yontem: 'POST',
@@ -138,7 +138,7 @@ export const uclar = [
     yetki: 'cnc-kurulum.yaz',
     govde: silGovdesi,
     cevap: silCevabi,
-    isle: ({ db, govde }) => sil(db, govde.anahtar, govde.beklenenSurum),
+    isle: ({ db, kullanici, govde }) => sil(db, kullanici, govde.anahtar, govde.beklenenSurum),
   }),
   uc({
     yontem: 'GET',
@@ -196,7 +196,7 @@ export const uclar = [
     yol: '/cnc-kurulum/ham-analizi',
     yetki: OKUMA,
     cevap: hamAnaliziCevabi,
-    isle: ({ db }) => hamAnalizi(db),
+    isle: ({ db, kullanici }) => hamAnalizi(db, kullanici),
   }),
   // Kayıt geçmişi (CNC-7 a): okuma işlemiyle açılır; rol dağılımı rol x işlem göçünde (5.6) verilir.
   uc({
