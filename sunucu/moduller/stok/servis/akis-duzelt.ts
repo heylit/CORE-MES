@@ -11,7 +11,7 @@ import type { AkisDuzeltBilgisi, AkisDuzeltEylemi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
-import { elleGeriAlmayla } from './elle-payi.ts';
+import { elleGeriAlmayla } from './elle-geri-al.ts';
 import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { dusumDenetle, tersCevir } from './hareket.ts';
 import { bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';

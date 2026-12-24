@@ -3,6 +3,7 @@ import { after, before } from 'node:test';
 import { emirBaslat, emirSayim, kararliSayimiSonuclandir, testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { emirlereVerilen } from './disari.ts';
 import { ellePayiOrtami, type Cevap, type Dizi } from './elle-payi-ortak.test.ts';
+import { tersCevir } from './servis/hareket.ts';
 
 // 5020 dosyalarının ortağı: ikinci adımı fasonda olan iş, gidiş, dönüş ve ölçüler. describe içinde bir kez çağrılır.
 export interface FasonIsi { k: Dizi; firma: number; isEmriId: number }
@@ -144,9 +145,9 @@ export function fasonOrtami(ad: string) {
     await yaz(adet - 1);
     await t.bitir(x.k.id);
   };
+  // 5024'ten önce sayımda kullanılmış elle verilen de geri alınabiliyordu: denetim atlanarak yazılır.
   const geriAlinmisGibi = async (hareketId: number): Promise<void> => {
-    const c = await istek<{ mesaj?: string }>('yonetici', 'POST', `/stok/hareketler/${hareketId}/geri-al`, {});
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    await t.tx((db) => tersCevir(db, t.yonetici(), hareketId, false, null, false, 'stok-merkezi'));
   };
   // Fason dönüşü bu alana girer (karantina modeli); alan bir kez açılır.
   const karantinaAc = async (): Promise<void> => {

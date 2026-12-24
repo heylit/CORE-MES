@@ -11,7 +11,7 @@ import { adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu } from './
 // hâle soktuğunu söyler.
 // Hesabı isteyen adımın sayılanı satırdan değil çağırandan gelir: sayım satırı stoğa yansıyandan büyük olabilir (sınırlı yansıma).
 export interface BuSayim { uretimEmriId: number; opNo: number; saglam?: bigint; hurda?: bigint }
-interface Havuz { cikan: bigint; giren: bigint; besleyen: number | null | undefined }
+interface Havuz { malzemeId: number; statuId: number | null; cikan: bigint; giren: bigint; besleyen: number | null | undefined }
 type Havuzlar = Map<string, Havuz>;
 const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const sifirdan = (x: bigint): bigint => (x > 0n ? x : 0n);
@@ -21,7 +21,7 @@ async function havuzlariCikar(db: Db, uretimEmriId: number, urunNo: number, bu: 
   const havuzlar: Havuzlar = new Map();
   const havuz = (malzemeId: number, statuId: number | null): Havuz => {
     const a = anahtar(malzemeId, statuId);
-    const h = havuzlar.get(a) ?? { cikan: 0n, giren: 0n, besleyen: undefined };
+    const h = havuzlar.get(a) ?? { malzemeId, statuId, cikan: 0n, giren: 0n, besleyen: undefined };
     havuzlar.set(a, h);
     return h;
   };
@@ -79,4 +79,13 @@ export function elleMahsubu(db: Db, uretimEmriId: number, urunNo: number, bu: Bu
     const elleGecen = statuId === null || elleKanalindaMi(db) ? elle : enAzi(elle, sifirdan(h.giren - giren));
     return havuzPayi({ q, kota, cekilen, elleGecen, sayilanOnce: bu === null ? h.cikan : h.cikan - q });
   };
+}
+
+// 5024: malzemenin sayımlarda elle verilenden karşılanan kısmı, çekildiği hâl başına (statuId null: hammadde). Emrin ihtiyacında olmayan
+// malzeme sayımda düşmez, kullanılanı yoktur.
+export async function elleKullanimlari(db: Db, uretimEmriId: number, urunNo: number, malzemeId: number): Promise<bigint[]> {
+  if (!(await firesizIhtiyac(db, uretimEmriId)).has(malzemeId)) return [];
+  const havuzlar = await havuzlariCikar(db, uretimEmriId, urunNo, null);
+  const akis = (await sorgular.emrinHavuzAkisi(db, await birimi(db, uretimEmriId), malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) }));
+  return [...havuzlar].filter(([, h]) => h.malzemeId === malzemeId).map(([, h]) => sifirdan(h.cikan - sifirdan(havuzAkisi(akis, h.statuId, h.statuId === null ? undefined : h.besleyen).cekilen)));
 }
