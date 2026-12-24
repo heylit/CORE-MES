@@ -2,7 +2,7 @@ import { type Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { bildirimKapat } from '../../bildirim/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { emirAdimlari, fasonFirmadaki, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, fasonYoluOku, isEmriOzeti, karantinaGkkAdimiMi } from '../../uretim-emirleri/disari.ts';
+import { emirAdimlari, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, fasonYoluOku, isEmriOzeti, karantinaGkkAdimiMi } from '../../uretim-emirleri/disari.ts';
 import { FASON_GKK_GOREVI, FASON_OLCEK, binde, bindenMetin, fasonAdedi, fasonKusurati, gkkKararMiktari, fasonGkkBekleyeni, fasonGkkKarariEngeli, fasonGkkKaynagi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonDonenKartlari, fasonDonusMiktari, fasonYariMiktari } from './dis-akis.ts';
@@ -171,7 +171,9 @@ export async function fasonGkkKarari(db: Db, kisiId: number, g: { isEmriId: numb
   if (engel !== null) throw bekleyenAdet <= 0 ? cakisma(engel) : dogrulama(engel, 'adet');
   const istenen = gkkKararMiktari({
     red: g.sonuc === 'red', adet: g.adet, bekleyenAdet, bekleyen: toplam, kabul: await saglamToplami(db, is.uretimEmriId, is.opNo, anahtarlar), olcekli: adetBasina!,
-    gelecekVar: (await fasonFirmadaki(db, g.isEmriId)).adet > 0,
+    oncekiRed: (await sorgular.fasonGkkAdimKararlari(db, is.uretimEmriId, is.opNo)).filter((k) => k.hedef === 'red').reduce((t, k) => t + binde(k.miktar), 0n),
+    // Adım kapanmadıkça firmaya henüz gitmemiş parça da dönebilir; küsurat ona kalır.
+    gelecekVar: is.durum !== 'tamam',
   });
   if (istenen <= 0n || istenen > toplam) throw cakisma('Karar adedinin stok miktarı bekleyeni aşıyor.');
   const aciklama = kararAciklamasi(is.emirNo, is.opNo, g.not);

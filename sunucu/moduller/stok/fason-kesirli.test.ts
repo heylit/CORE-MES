@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
+import { fasonGkkOzeti } from './servis/fason-gkk.ts';
 
 // 5027: birimi dört haneli parça (0,3333 kg) fasona parça parça gidip döner. Dokuz parça 3,000 kg'dır; miktar toplamların farkıyla yazılır,
 // küsurat sağlam parçada kalır: hiçbir adet firmada kalmaz, sonraki adım gelenin hepsini sayar. K numaraları kabul maddeleridir.
@@ -109,6 +110,42 @@ describe('stok: kesirli birimde parça parça fason (gerçek PostgreSQL)', () =>
     await donusYazildi(x, 5);
     await t.fasonKarari(x, { serbest: 5 });
     await sonAdim(x, 7, 0.001);
+  });
+  for (const [ilk, adet] of [[[{ red: 4 }], 5], [[{ serbest: 2 }, { red: 2 }], 7], [[{ red: 2 }, { serbest: 2 }], 7]] as [{ serbest?: number; red?: number }[], number][]) {
+    test(`K6: kalan beş parça firmaya karardan sonra gider (${JSON.stringify(ilk)}); kabul edilen ${String(adet)} parça sayılır`, async () => {
+      await t.karantinaAc();
+      const x = await hazir({ kontrol: 'karantina' });
+      await gidis(x, 4);
+      await donusYazildi(x, 4);
+      for (const k of ilk) await t.fasonKarari(x, k);
+      assert.equal(await gkkBekleyen(x), 0);
+      assert.equal(await gidis(x, 5), 0);
+      await donusYazildi(x, 5);
+      await t.fasonKarari(x, { serbest: 5 });
+      await sonAdim(x, adet, 0.001);
+    });
+  }
+  test('K6: 0,0127 kg parçada tek tek red; red ve bekleyen her karardan sonra doğru, kalanı sayılır', async () => {
+    await t.karantinaAc();
+    const x = await hazir({ kontrol: 'karantina', birAdet: '0.0127', stok: '0.115' });
+    await gidis(x, 9);
+    await donusYazildi(x, 9);
+    for (let i = 1; i <= 5; i += 1) {
+      await t.fasonKarari(x, { red: 1 });
+      const oz = await t.tx((db) => fasonGkkOzeti(db, x.isEmriId));
+      assert.deepEqual([oz.red, oz.bekleyenAdet], [i, 9 - i]);
+    }
+    await t.fasonKarari(x, { serbest: 4 });
+    await sonAdim(x, 4, 0.001);
+  });
+  test('K6: yirmi parçanın on dokuzu tek tek red; biri bekler', async () => {
+    await t.karantinaAc();
+    const x = await isKur({ kontrol: 'karantina', birAdet: '0.0127', stok: '0.254', adet: 20 });
+    await say(x.k.id, 20);
+    await gidis(x, 20);
+    for (const n of [10, 10]) await donusYazildi(x, n);
+    for (let i = 1; i <= 19; i += 1) await t.fasonKarari(x, { red: 1 });
+    assert.equal(await gkkBekleyen(x), 1);
   });
   const gkkBekleyen = async (x: FasonIsi): Promise<number> => {
     const c = await istek<{ fason: { fasonIsEmriId: number; bekleyenAdet: number | null }[] }>('yonetici', 'GET', '/kalite-merkezi/giris/bekleyenler');
