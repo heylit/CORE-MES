@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { EksiklerCevabi } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import type { SoruListesiCevabi } from '#paylasilan/sozlesme/denetim-sorulari.ts';
 import type { CevapGovdesi, IcDenetimCevabi, IcDenetimlerCevabi } from '#paylasilan/sozlesme/ic-denetimler.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
@@ -178,6 +179,10 @@ describe('iç denetimin yürütülmesi (gerçek PostgreSQL)', () => {
     assert.equal(red.statusCode, 400, red.body);
     assert.match(red.body, /yayımlanmış sorusu yok/);
     await listeYayimla(listeId, ['Birinci örnek soru', 'İkinci örnek soru']);
+    const gecici = await listeYayimla(null, ['Örnek soru']);
+    const p = await planla({ listeId: gecici.id });
+    await vt().sorgu('UPDATE denetim_hazirlik_soru_listesi SET aktif = false WHERE id = $1', [gecici.id]);
+    assert.equal((await komut(p.id, 'baslat', { surum: p.surum })).statusCode, 422, 'planlandıktan sonra kapanan liste');
   });
 
   test('A8: kişi kendi bölümünü denetleyemez; planlarken, denetçi değişirken, başlarken, cevaplarken ve bitirirken bakılır', async () => {
@@ -188,10 +193,14 @@ describe('iç denetimin yürütülmesi (gerçek PostgreSQL)', () => {
     const d = await baslat();
     assert.equal((await komut(d.id, 'duzenle', { ...plan({ denetciId: k('icerden').id }), surum: d.surum })).statusCode, 400);
     assert.equal((await komut(d.id, 'cevapla', cevap(d, 0), 'icerden')).statusCode, 403);
+    assert.equal((await komut(d.id, 'duzenle', { ...plan({ denetciId: k('ikinci').id }), surum: d.surum }, 'icerden')).statusCode, 403, 'süren denetimin denetçisi');
+    assert.equal((await komut(d.id, 'iptal', { neden: 'x', surum: d.surum }, 'icerden')).statusCode, 403, 'süren denetimin iptali');
     await hepsiniCevapla(d);
+    assert.equal((await komut(d.id, 'fotograf', { soruId: d.sorular[0]!.id, ozet: OZET, ad: 'a' }, 'icerden')).statusCode, 403);
     assert.equal((await komut(d.id, 'bitir', undefined, 'icerden')).statusCode, 403);
     assert.match(tamam(await istek('GET', `${YOL}/${String(d.id)}`, 'icerden')).yazmaEngeli ?? '', /sizin bölümünüz/);
     const p = await planla();
+    assert.equal((await komut(p.id, 'baslat', { surum: p.surum }, 'icerden')).statusCode, 403, 'başlatanın kendi bölümü');
     bolum.set(k('denetci').id, denetlenen);
     try {
       assert.equal((await komut(p.id, 'baslat', { surum: p.surum }, 'ikinci')).statusCode, 400, 'denetçi arada bölüm değiştirdi');
@@ -217,6 +226,7 @@ describe('iç denetimin yürütülmesi (gerçek PostgreSQL)', () => {
       { sonuc: 'uygun_degil' as const, sorumluId: k('okur').id, takipTarihi: '2030-04-10', seviye: 'major' as const }, { sonuc: 'gozlem' as const, gorulen: '  ' },
       { sonuc: 'bakilmadi' as const }, { sonuc: 'uygun_degil' as const, gorulen: 'x', takipTarihi: '2030-04-10', seviye: 'major' as const }, { sonuc: 'uygun' as const, seviye: 'minor' as const },
     ]) assert.equal((await komut(d.id, 'cevapla', cevap(d, 0, ek))).statusCode, 400, JSON.stringify(ek));
+    assert.equal((await komut(d.id, 'cevapla', cevap(d, 0, { sonuc: 'uygun_degil', gorulen: 'x', sorumluId: 999_999, takipTarihi: '2030-04-10', seviye: 'major' }))).statusCode, 400, 'olmayan sorumlu');
     const c = tamam(await komut(d.id, 'cevapla', cevap(d, 0, { sonuc: 'uygun_degil', gorulen: 'x', sorumluId: k('okur').id, takipTarihi: '2030-04-10', seviye: 'major' })));
     const u = tamam(await komut(d.id, 'cevapla', cevap(d, 0, { gorulen: 'Düzeldi', surum: c.sorular[0]!.cevap!.surum }))).sorular[0]!.cevap!;
     assert.deepEqual([u.sorumlu, u.takipTarihi, u.seviye, u.gorulen], [null, null, null, 'Düzeldi']);
@@ -243,7 +253,10 @@ describe('iç denetimin yürütülmesi (gerçek PostgreSQL)', () => {
     assert.deepEqual([g.statusCode, g.rawPayload.equals(PNG), (await oku(1)).statusCode], [200, true, 404]);
     assert.deepEqual(tamam(await komut(d.id, 'fotograf/kaldir', { soruId: f.soruId, ozet: OZET })).sorular[0]?.cevap?.fotograflar, []);
     assert.equal((await oku(0)).statusCode, 404);
+    const cevapId = (await vt().tek<{ id: number }>('SELECT id FROM denetim_hazirlik_cevap WHERE denetim_id = $1 AND soru_id = $2', [d.id, f.soruId]))!.id;
+    await vt().sorgu("INSERT INTO denetim_hazirlik_cevap_fotografi (cevap_id, ozet, ad, ekleyen_id) SELECT $1, lpad(n::text, 64, '0'), 'dolgu', $2 FROM generate_series(1, 9) n", [cevapId, yoneticiId]);
     tamam(await komut(d.id, 'fotograf', f));
+    assert.equal((await komut(d.id, 'fotograf', { ...f, ozet: 'f'.repeat(64) })).statusCode, 422, 'on birinci fotoğraf');
     tamam(await komut(d.id, 'bitir', undefined));
     assert.equal((await oku(0)).statusCode, 200);
     await assert.rejects(vt().sorgu('DELETE FROM denetim_hazirlik_cevap_fotografi WHERE ozet = $1', [OZET]), /yalnız süren/);
@@ -253,10 +266,20 @@ describe('iç denetimin yürütülmesi (gerçek PostgreSQL)', () => {
     const d = await baslat();
     tamam(await komut(d.id, 'cevapla', cevap(d, 0)));
     assert.equal((await komut(d.id, 'iptal', { neden: ' ', surum: d.surum })).statusCode, 400);
+    assert.equal((await komut(d.id, 'iptal', { neden: 'x', surum: d.surum + 1 })).statusCode, 409, 'eski sürüm');
     const kimlikler = async () => (await takvimKayitlari(vt(), '2030-03-01', '2030-03-31')).map((t) => t.kimlik);
     assert.ok((await kimlikler()).includes(`ic-denetim/${String(d.id)}`));
+    assert.deepEqual((await takvimKayitlari(vt(), '2030-03-11', '2030-03-31')).filter((t) => t.kimlik === `ic-denetim/${String(d.id)}`), []);
+    // Eksikler en çok beş kayıt gösterir; süren denetimlerin sayısına bakılır.
+    const surenler = async () => {
+      const e: EksiklerCevabi = (await istek('GET', '/denetim-hazirlik/eksikler')).json();
+      return Number(/^\d+/.exec(e.satirlar.find((x) => x.anahtar === 'ic-denetim-suren')?.metin ?? '')?.[0] ?? 0);
+    };
+    const suren = await surenler();
+    assert.ok(suren > 0);
     const i = tamam(await komut(d.id, 'iptal', { neden: 'Örnek neden', surum: d.surum }));
     assert.deepEqual([i.durum, i.iptal?.neden, i.iptal?.kisi.ad, i.sorular[0]?.cevap?.sonuc], ['iptal', 'Örnek neden', 'Deneme denetci', 'uygun']);
+    assert.equal(await surenler(), suren - 1);
     assert.ok(!(await kimlikler()).includes(`ic-denetim/${String(d.id)}`));
     assert.ok(!(await icDenetimOzetleri(vt())).some((o) => o.id === d.id));
     assert.equal((await komut(d.id, 'cevapla', cevap(d, 1))).statusCode, 409);

@@ -121,6 +121,7 @@ export async function icDenetimDuzenle(db: Db, kullanici: Kullanici, id: number,
   if (d.durum !== 'planli') await surenOlmali(db, d);
   if (d.surum !== g.surum) throw eskiSurum();
   if (d.durum === 'suruyor') {
+    await bolumunuDenetle(db, kullanici, d);
     if (d.departmanNo !== g.departmanNo || d.listeId !== g.listeId || d.planTarihi !== g.planTarihi) throw gecersiz('Süren denetimde yalnız denetçi değişir.');
     await denetciyiDenetle(db, g.denetciId, d.departmanNo);
   } else {
@@ -138,8 +139,8 @@ export async function icDenetimBaslat(db: Db, kullanici: Kullanici, id: number, 
   if (d.surum !== surum) throw eskiSurum();
   await bolumunuDenetle(db, kullanici, d);
   await denetciyiDenetle(db, d.denetciId, d.departmanNo);
-  const soruSurumu = await yayindakiSurum(db, d.listeId);
-  if (soruSurumu === null) throw gecersiz('Listenin yayımlanmış sorusu yok; önce Soru listeleri\'nden yayımlayın.');
+  const soruSurumu = (await yayindakiListeler(db)).some((l) => l.id === d.listeId) ? await yayindakiSurum(db, d.listeId) : null;
+  if (soruSurumu === null) throw gecersiz('Soru listesi kullanımda değil ya da yayımlanmış sorusu yok; planı düzenleyip başka liste seçin.');
   await sorgular.denetimiBaslat(db, id, soruSurumu, (await bolumAdlari(db)).get(d.departmanNo) ?? 'Kapanmış departman');
   return icDenetim(db, kullanici, id);
 }
@@ -169,6 +170,8 @@ export async function icDenetimBitir(db: Db, kullanici: Kullanici, id: number): 
 export async function icDenetimIptal(db: Db, kullanici: Kullanici, id: number, g: { neden: string; surum: number }): Promise<IcDenetimCevabi> {
   const d = await kilitliOku(db, id, 'UPDATE');
   if (d.durum !== 'planli') await surenOlmali(db, d);
+  // Denetlenen taraf, bulgu yazılmaya başlanan denetimi kapatamaz.
+  if (d.durum === 'suruyor') await bolumunuDenetle(db, kullanici, d);
   if (d.surum !== g.surum) throw eskiSurum();
   await sorgular.denetimiIptalEt(db, id, kullanici.id, g.neden);
   return icDenetim(db, kullanici, id);
@@ -219,6 +222,6 @@ export async function icDenetimOzetleri(db: Db): Promise<IcDenetimOzeti[]> {
 const TAKVIM_DURUMU = { planli: 'Planlı', suruyor: 'Sürüyor', bitti: 'Bitti' } as const;
 export async function icDenetimTakvimi(db: Db, baslangic: string, bitis: string): Promise<TakvimKaydi[]> {
   return (await icDenetimOzetleri(db)).filter((d) => d.planTarihi >= baslangic && d.planTarihi <= bitis).map((d) => ({
-    kaynak: 'denetim', kimlik: `ic-denetim/${String(d.id)}`, tarih: d.planTarihi, no: d.no, baslik: `İç denetim · ${d.bolum}`, ilgili: null, durum: TAKVIM_DURUMU[d.durum], bitti: d.durum === 'bitti',
+    kaynak: 'denetim', kimlik: `ic-denetim/${String(d.id)}`, tarih: d.planTarihi, no: d.no, baslik: 'İç denetim', ilgili: d.bolum, durum: TAKVIM_DURUMU[d.durum], bitti: d.durum === 'bitti',
   }));
 }

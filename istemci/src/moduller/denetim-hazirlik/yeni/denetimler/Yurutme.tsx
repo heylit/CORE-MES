@@ -6,9 +6,10 @@ import { ApiHatasi, api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../../../../ortak/veri/dosya-aktarimi.ts';
 import { FOTO_KABUL, fotografHazirla } from '../../../../ortak/veri/foto-hazirla.ts';
 import { useKorumaliKomut, useTekGonderim } from '../../../../ortak/veri/korumali-komut.ts';
+import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useDenetim } from '../baglam.tsx';
 import { maddeMetni } from '../sorular/kurallar.ts';
-import { bosForm, cevaptanForm, govde, gunMetni, hatalari, SEVIYELER, siradakiCevapsiz, SONUCLAR, sonucBilgisi, UC, type CevapFormu } from './kurallar.ts';
+import { bosForm, cevaptanForm, govde, gunMetni, hatalari, SEVIYELER, siradakiCevapsiz, SONUCLAR, sonucBilgisi, taslaklariOku, taslaklariSakla, UC, type CevapFormu, type Taslaklar } from './kurallar.ts';
 
 type Cevap = NonNullable<IcDenetimSorusu['cevap']>;
 interface Ozellikler { d: IcDenetimCevabi; bugun: string; yazar: boolean; yazildi: (d: IcDenetimCevabi) => void; yenile: () => Promise<IcDenetimCevabi | undefined> }
@@ -104,8 +105,6 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
   const c = s.cevap;
   const [denendi, denendiYaz] = useState(false);
   const [hata, hataYaz] = useState<string | null>(null);
-  const [arayaGirdi, arayaGirdiYaz] = useState(false);
-  const [gonderilen, gonderilenYaz] = useState<CevapFormu | null>(null);
   const metin = useRef<HTMLParagraphElement>(null);
   // Soru açılınca odak ve görünen yer ona geçer (telefonda sayfa başı soruyu örterdi): ekran okuyucu onu okur, klavye sonuç düğmelerinden sürer.
   useEffect(() => {
@@ -119,7 +118,6 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
       yazildi(y);
       taslakYaz(null);
       hataYaz(null);
-      arayaGirdiYaz(false);
       // Bulguya fotoğraf eklenebilsin diye "Uygun değil" aynı soruda kalır.
       const sonraki = siradakiCevapsiz(y.sorular, i);
       if (g.sonuc !== 'uygun_degil' && sonraki !== null) git(sonraki);
@@ -127,7 +125,8 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
     },
     onError: (e) => {
       if (e instanceof ApiHatasi && e.durum === 409) {
-        if (eskiSurumMu(e.govde)) { arayaGirdiYaz(true); void yenile(); } else kapandi();
+        if (!eskiSurumMu(e.govde)) kapandi();
+        else void yenile().then((y) => { if (!y) hataYaz('Siz yazarken bu soru cevaplandı ama yeni cevap alınamadı. Yeniden deneyin.'); });
         return;
       }
       hataYaz(e instanceof ApiHatasi && e.durum < 500 ? hataIletisi(e, 'Cevap kaydedilemedi.') : 'Kaydedilmedi. Bağlantıyı denetleyip yeniden deneyin; yazdığınız ekranda duruyor.');
@@ -136,10 +135,9 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
   const gonder = (f: CevapFormu) => {
     denendiYaz(true);
     if (Object.keys(hatalari(f)).length > 0) return;
-    gonderilenYaz(f);
     taslakYaz(f);
     hataYaz(null);
-    cevapla.mutate(govde(s.id, f, c?.surum ?? 0));
+    cevapla.mutate(govde(s.id, f));
   };
   const sec = (sonuc: CevapSonucu) => {
     if (cevapla.isPending) return;
@@ -155,6 +153,8 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
   });
 
   const f = taslak;
+  // Yazmaya başlandıktan sonra başkası cevapladıysa kişi seçmeden üstüne yazılmaz.
+  const arayaGirdi = f !== undefined && c !== null && c.surum !== f.surum && !cevapla.isPending;
   const h = denendi && f ? hatalari(f) : {};
   const degistir = (yama: Partial<CevapFormu>) => { if (f) taslakYaz({ ...f, ...yama }); };
   const secili = f?.sonuc ?? c?.sonuc;
@@ -168,13 +168,13 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
             <button key={x.anahtar} type="button" aria-pressed={secili === x.anahtar} data-ton={x.ton} disabled={cevapla.isPending} onClick={() => { sec(x.anahtar); }}>{x.ad}</button>
           ))}
         </div>
-        {arayaGirdi && c && (
+        {arayaGirdi && (
           <Bant
             ton="uyari" rol="alert"
             eylem={(
               <>
-                <Dugme onClick={() => { arayaGirdiYaz(false); taslakYaz(null); }}>Kayıttakini bırak</Dugme>
-                <Dugme tur="birincil" onClick={() => { const y = taslak ?? gonderilen; if (y) gonder(y); }}>Benimkini yaz</Dugme>
+                <Dugme onClick={() => { hataYaz(null); taslakYaz(null); }}>Kayıttakini bırak</Dugme>
+                <Dugme tur="birincil" onClick={() => { gonder({ ...f, surum: c.surum }); }}>Benimkini yaz</Dugme>
               </>
             )}
           >
@@ -200,7 +200,7 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
             )}
             <div className="tc-dhv-dugmeler">
               <Dugme type="submit" tur="birincil" yukleniyor={cevapla.isPending}>Kaydet</Dugme>
-              <Dugme disabled={cevapla.isPending} onClick={() => { taslakYaz(null); hataYaz(null); arayaGirdiYaz(false); }}>Vazgeç</Dugme>
+              <Dugme disabled={cevapla.isPending} onClick={() => { taslakYaz(null); hataYaz(null); }}>Vazgeç</Dugme>
             </div>
           </form>
         )}
@@ -229,8 +229,12 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
 export function Yurutme({ d, bugun, yazar, yazildi, yenile }: Ozellikler) {
   const { bildir } = useBildirim();
   const [i, iYaz] = useState(() => siradakiCevapsiz(d.sorular, -1) ?? 0);
-  // Kaydedilmemiş cevaplar soru başına durur: başka soruya geçmek ya da denetimin kapanması yazılanı silmez.
-  const [taslaklar, taslaklarYaz] = useState<Record<number, CevapFormu>>({});
+  // Kaydedilmemiş cevaplar soru başına durur: başka soruya geçmek, ara vermek ya da denetimin kapanması yazılanı silmez.
+  const kisiId = useOturum().data?.id ?? 0;
+  const [taslaklar, taslaklarYaz] = useState<Taslaklar>(() => taslaklariOku(kisiId, d.id));
+  const kapali = d.durum !== 'suruyor';
+  // Kapanan denetimin yazılmamış cevabı bir kez gösterilir, saklanmaz.
+  useEffect(() => { taslaklariSakla(kisiId, d.id, kapali ? {} : taslaklar); }, [kisiId, d.id, kapali, taslaklar]);
   const [kapanis, kapanisYaz] = useState(false);
   const [onay, onayYaz] = useState(false);
   const taslakSayisi = Object.keys(taslaklar).length;
@@ -268,7 +272,7 @@ export function Yurutme({ d, bugun, yazar, yazildi, yenile }: Ozellikler) {
       {s && (
         <SoruKarti
           key={s.id} d={d} i={i} bugun={bugun} taslak={taslaklar[s.id]} yazildi={yazildi} yenile={yenile} git={iYaz}
-          taslakYaz={(f) => { taslaklarYaz((t) => { const y = Object.fromEntries(Object.entries(t).filter(([k]) => k !== String(s.id))) as Record<number, CevapFormu>; return f === null ? y : { ...y, [s.id]: f }; }); }}
+          taslakYaz={(f) => { taslaklarYaz((t) => { const y = Object.fromEntries(Object.entries(t).filter(([k]) => k !== String(s.id))) as Taslaklar; return f === null ? y : { ...y, [s.id]: f }; }); }}
           kapandi={() => { kapanisYaz(true); void yenile(); }}
         />
       )}

@@ -4,7 +4,7 @@ import type { CevapGovdesi, IcDenetimCevabi, IcDenetimlerCevabi, IcDenetimSorusu
 import { baglamlaAc, sahteSunucu, YONETICI } from '../test-ortak.tsx';
 import { IcDenetimler } from './index.tsx';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); });
 
 const YOL = '/denetim-hazirlik/ic-denetimler';
 const BEN = { id: 5, ad: 'Deneme Yönetici' };
@@ -203,10 +203,41 @@ describe('İç denetimler', () => {
     expect(screen.getByText('Kendi bölümünüzün denetimine cevap yazamazsınız.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Uygun değil' })).toBeNull();
     expect(screen.getByRole('list', { name: 'Sorular ve cevaplar' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Denetçiyi değiştir' })).toBeTruthy();
+    for (const ad of ['Denetçiyi değiştir', 'İptal et']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     sunucu(suren([soru(1)]), false);
     await denetimiAc();
     for (const ad of ['Uygun', 'İptal et', 'Denetçiyi değiştir', 'Denetimi bitir']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
+  });
+
+  it('taslak açıkken gelen başka cevap sessizce ezilmez', async () => {
+    const s = sunucu(suren([soru(1), soru(2)]));
+    await denetimiAc();
+    bas('Gözlem');
+    yaz(/^Ne görüldü/, 'Benim yazdığım');
+    s.disaridan((d) => ({ ...d, sorular: [soru(1, cevapli('gozlem', BASKASI, 4)), soru(2)] }));
+    bas(/^Soru 2:/);
+    bas('Uygun');
+    await waitFor(() => { expect(s.gidenler).toHaveLength(1); });
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Soru 2: Uygun' })).toBeTruthy(); });
+    bas('Soru 1: kaydedilmedi');
+    bas('Kaydet');
+    await waitFor(() => { expect(s.gidenler).toHaveLength(2); });
+    expect((s.gidenler[1]?.govde as CevapGovdesi).surum).toBe(0);
+    expect(await screen.findByText(/Siz yazarken Deneme Başkası bu soruyu cevapladı/)).toBeTruthy();
+  });
+  it('ara verince ya da geri dönünce yazılan durur; kaydedilince saklanmaz', async () => {
+    sunucu(suren([soru(1), soru(2)]));
+    await denetimiAc();
+    bas('Gözlem');
+    yaz(/^Ne görüldü/, 'Benim yazdığım');
+    bas('Ara ver');
+    await screen.findByRole('heading', { name: 'Sıradaki denetimler' });
+    bas(/^Örnek Satın Alma ?D-11/);
+    await screen.findByRole('heading', { name: 'Soru 1 / 2' });
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Ne görüldü/).value).toBe('Benim yazdığım');
+    bas('Kaydet');
+    await screen.findByRole('heading', { name: 'Soru 2 / 2' });
+    await waitFor(() => { expect(sessionStorage).toHaveLength(0); });
   });
 });
