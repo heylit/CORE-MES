@@ -8,7 +8,7 @@ import { DurumKutusu, Kart, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, ApiHatasi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
-import { farkiYok, karsilastirmaSirala, NEDEN_METNI, statuMetni, type KarsilastirmaSatiri, type KarsilastirmaSiralamasi } from './karsilastirma.ts';
+import { farkBuyuklugu, farkiYok, NEDEN_METNI, statuMetni, type KarsilastirmaSatiri } from './karsilastirma.ts';
 import { hataMetni } from './ortak.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
@@ -26,7 +26,7 @@ const SUTUNLAR: readonly Sutun<KarsilastirmaSatiri>[] = [
     hucre: (s) => <div>{statuMetni(s)}{s.urunKod !== null && s.urunKod !== s.malzemeKod && <small className="tc-stok-karsi-alt">{s.urunKod} için</small>}</div>,
   },
   {
-    anahtar: 'fark', baslik: 'Fark', hizala: 'sag', sirala: true, kartta: true, csv: (s) => s.fark,
+    anahtar: 'fark', baslik: 'Fark', hizala: 'sag', siraDegeri: farkBuyuklugu, kartta: true, csv: (s) => s.fark,
     hucre: (s) => (s.fark === null ? '—' : farkiYok(s) ? '0' : <strong className="tc-stok-karsi-fark">{farkMetni(s.fark)}</strong>),
   },
   {
@@ -46,17 +46,16 @@ const SUTUNLAR: readonly Sutun<KarsilastirmaSatiri>[] = [
       </ul>
     )),
   },
-  { anahtar: 'sahipsiz', baslik: 'Sahipsiz', hizala: 'sag', sirala: true, hucre: (s) => miktarMetni(s.sahipsiz) },
+  { anahtar: 'sahipsiz', baslik: 'Sahipsiz', hizala: 'sag', siraDegeri: (s) => (s.sahipsiz === null ? null : Number(s.sahipsiz)), hucre: (s) => miktarMetni(s.sahipsiz) },
   {
     anahtar: 'kaynak', baslik: 'Kaynak emir', csv: (s) => s.kaynakEmir?.no ?? null,
     hucre: (s) => (s.kaynakEmir === null ? '—' : <Link to={`/uretim-emirleri/${String(s.kaynakEmir.id)}`}>{s.kaynakEmir.no ?? `#${String(s.kaynakEmir.id)}`}</Link>),
   },
-  { anahtar: 'sonHareket', baslik: 'Son hareket', sirala: true, csv: (s) => (s.sonHareket === null ? null : zamanMetni(s.sonHareket)), hucre: (s) => zamanMetni(s.sonHareket) },
+  { anahtar: 'sonHareket', baslik: 'Son hareket', siraDegeri: (s) => s.sonHareket, csv: (s) => (s.sonHareket === null ? null : zamanMetni(s.sonHareket)), hucre: (s) => zamanMetni(s.sonHareket) },
 ];
 
 export function StatuluKarsilastirma() {
   const [hepsi, setHepsi] = useState(false);
-  const [siralama, setSiralama] = useState<KarsilastirmaSiralamasi | null>(null);
   const okuma = useQuery({
     queryKey: anahtarlar.liste('statulu-karsilastirma', {}), queryFn: () => api.get<StatuluKarsilastirmaCevabi>('/stok/statulu-karsilastirma'),
   });
@@ -66,14 +65,13 @@ export function StatuluKarsilastirma() {
         : okuma.isError ? (okuma.error instanceof ApiHatasi && okuma.error.durum === 403
           ? <DurumKutusu durum="bos" mesaj="Stok verisine erişiminiz yok." />
           : <DurumKutusu durum="hata" mesaj={hataMetni(okuma.error)} yenile={() => void okuma.refetch()} />)
-          : <Tablosu veri={okuma.data} hepsi={hepsi} setHepsi={setHepsi} siralama={siralama} setSiralama={setSiralama} />}
+          : <Tablosu veri={okuma.data} hepsi={hepsi} setHepsi={setHepsi} />}
     </Kart>
   );
 }
 
-function Tablosu({ veri, hepsi, setHepsi, siralama, setSiralama }: {
+function Tablosu({ veri, hepsi, setHepsi }: {
   veri: StatuluKarsilastirmaCevabi; hepsi: boolean; setHepsi: (h: boolean) => void;
-  siralama: KarsilastirmaSiralamasi | null; setSiralama: (s: KarsilastirmaSiralamasi | null) => void;
 }) {
   const farkli = veri.satirlar.filter((s) => !farkiYok(s));
   const gizli = hepsi ? 0 : veri.satirlar.length - farkli.length;
@@ -86,8 +84,8 @@ function Tablosu({ veri, hepsi, setHepsi, siralama, setSiralama }: {
       {!veri.emirGorunur && <p className="tc-stok-not" role="note">Üretim emirlerine erişiminiz yok; Emirlere göre, Fark ve Emirler boş kalır.</p>}
       {gizli > 0 && <p className="tc-stok-not" role="status">Farkı olmayan {gizli} satır gizli.</p>}
       <StokIzgarasi
-        anahtar="stok:statulu-karsilastirma" etiket="Depo ve emir karşılaştırması" sutunlar={SUTUNLAR} satirlar={karsilastirmaSirala(hepsi ? veri.satirlar : farkli, siralama)}
-        satirAnahtari={(s) => s.anahtar} kip="kayit" siralama={siralama} siralamaDegistir={setSiralama}
+        anahtar="stok:statulu-karsilastirma" etiket="Depo ve emir karşılaştırması" sutunlar={SUTUNLAR} satirlar={hepsi ? veri.satirlar : farkli}
+        satirAnahtari={(s) => s.anahtar} kip="kayit"
         bosMesaj={gizli > 0 ? 'Depo ile emirler arasında fark yok.' : 'Statüde stok ve süreçte bekleyen parça yok.'}
         gorunumler={{
           hazir: [{ ad: 'Yalnız farkı olanlar', deger: false, etkin: !hepsi, sayi: farkli.length }, { ad: 'Hepsi', deger: true, etkin: hepsi, sayi: veri.satirlar.length }],
