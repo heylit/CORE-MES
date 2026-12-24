@@ -17,9 +17,9 @@ const PARCA: KmStudyoParcaCevabi = {
 const SECENEK: SunucuSecenegi = {
   parcalar: [KART],
   emirler: [
-    { kimlik: 'ue-5', no: 'UE-5', tip: 'İş emri', acik: false, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
-    { kimlik: 'ue-6', no: 'UE-6', tip: 'İş emri', acik: true, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
-    { kimlik: 'sa-6', no: 'SA-6', tip: 'Satınalma siparişi', acik: true, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
+    { kimlik: 'ue-5', no: 'UE-5', tip: 'İş emri', acik: false, malzemeNo: null, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
+    { kimlik: 'ue-6', no: 'UE-6', tip: 'İş emri', acik: true, malzemeNo: null, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
+    { kimlik: 'sa-6', no: 'SA-6', tip: 'Satınalma siparişi', acik: true, malzemeNo: null, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
   ],
   studyo: {
     parcalar: { 7: PARCA },

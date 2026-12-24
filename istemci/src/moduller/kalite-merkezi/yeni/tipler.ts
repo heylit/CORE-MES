@@ -117,7 +117,8 @@ export interface Emir extends KmKayit {
   tedarikci?: string; musteri?: string; proje?: string; not?: string;
   // 592 B1 c: sahibinden gelen satır (Üretim emirleri, Satın alma, Siparişler); kimliği kaynağın kimliğidir (ue-12, sa-34, ms-5).
   // Firma satın almada tedarikçi, müşteri siparişinde müşteridir. Aynı numaralı eski kendi kayıtlarının kimlikleri belge bağı içindir.
-  kaynak?: boolean; firmaId?: number | null; firmaAd?: string | null; eskiKimlikler?: readonly string[];
+  // Malzeme kartı yalnız iş emrinde doludur.
+  kaynak?: boolean; malzemeNo?: number | null; firmaId?: number | null; firmaAd?: string | null; eskiKimlikler?: readonly string[];
 }
 
 export interface Bayrak extends KmKayit {

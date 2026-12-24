@@ -112,10 +112,10 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     return () => { document.removeEventListener('keydown', tus); };
   }, [cekmece]);
 
-  const parcaSec = (no: number) => {
+  const parcaSec = (no: number, emirKimlik?: string) => {
     const y = new URLSearchParams(adres);
     y.set('parca', String(no));
-    y.delete('emir');
+    if (emirKimlik === undefined) y.delete('emir'); else y.set('emir', emirKimlik);
     adresYaz(y, { replace: true });
     resimIdYaz(null);
   };
@@ -124,8 +124,9 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   useEffect(() => {
     if (!gecis) return;
     const no = gecis.on?.malzemeNo;
-    if (typeof no === 'number') parcaSec(no);
-    gecisTamam();
+    const bagliEmir = gecis.on?.['emir'];
+    // Parça adrese yazılınca geçiş de biter; ayrıca bitirmek adresin sorgusunu siler.
+    if (typeof no === 'number') parcaSec(no, typeof bagliEmir === 'string' ? bagliEmir : undefined); else gecisTamam();
   }, [gecis]);
 
   const kart: KmParcaKaynagi | undefined = useParcaKaynaklari(malzemeNo === null ? [] : [malzemeNo]).get(malzemeNo ?? 0);

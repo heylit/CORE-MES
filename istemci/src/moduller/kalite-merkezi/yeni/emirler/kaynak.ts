@@ -16,7 +16,7 @@ export function emirSatirlari(
     const eski = eskiNodan.get(k.no) ?? [];
     const sup = k.tip === 'Satınalma siparişi' && k.firmaId !== null ? tedarikciler.find((s) => s.firmaId === k.firmaId) : undefined;
     return {
-      _id: k.kimlik, kaynak: true, no: k.no, tip: k.tip, durum: k.acik ? ACIK : KAPALI,
+      _id: k.kimlik, kaynak: true, no: k.no, tip: k.tip, durum: k.acik ? ACIK : KAPALI, malzemeNo: k.malzemeNo,
       parcaNo: k.parcaNo ?? '', parcaAdi: k.parcaAdi ?? '', miktar: k.miktar, termin: k.termin ?? '',
       ...(sup ? { tedarikci: sup._id } : {}),
       ...(k.tip === 'Müşteri siparişi' && k.firmaAd ? { musteri: k.firmaAd } : {}),

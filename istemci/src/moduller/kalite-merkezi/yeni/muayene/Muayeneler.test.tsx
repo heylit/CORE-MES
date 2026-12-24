@@ -57,7 +57,9 @@ describe('Muayeneler', () => {
 
   it('yeni muayeneyi ölçümle kaydeder (tüm alanlar kipi)', async () => {
     localStorage.setItem('kym-me', JSON.stringify({ formMode: 'liste' }));
-    const { yazmalar } = kmAc('muayeneler', YONETICI, KAYITLAR);
+    const { yazmalar } = kmAc('muayeneler', YONETICI, KAYITLAR, {
+      emirler: [{ kimlik: 'ue-1', no: 'UE-1', tip: 'İş emri', acik: true, malzemeNo: 9, parcaNo: 'P-9', parcaAdi: null, miktar: 5, termin: null, firmaId: null, firmaAd: null }],
+    });
     fireEvent.click(await screen.findByRole('button', { name: /Muayene kaydet/ }));
     fireEvent.change(await screen.findByLabelText(/Parça no/), { target: { value: 'P-9' } });
     fireEvent.change(screen.getByLabelText(/Muayeneci/), { target: { value: 'Deneme Kişi' } });
@@ -67,6 +69,13 @@ describe('Muayeneler', () => {
     fireEvent.change(screen.getAllByLabelText(/Nominal/)[0]!, { target: { value: '20' } });
     fireEvent.change(screen.getAllByLabelText(/Ölçülen/)[0]!, { target: { value: '20' } });
     fireEvent.change(screen.getAllByLabelText(/Cihaz/)[0]!, { target: { value: 'd1' } });
+    const emir = screen.getByLabelText(/İş emri/);
+    fireEvent.change(emir, { target: { value: 'UE-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(screen.getAllByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/).length).toBeGreaterThan(2));
+    expect(kayitYazmalari(yazmalar, 'insp')).toHaveLength(0);
+    fireEvent.change(emir, { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(/Parça no/), { target: { value: 'P-9' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(kayitYazmalari(yazmalar, 'insp')).toHaveLength(1));
     const govde = (kayitYazmalari(yazmalar, 'insp')[0]!.govde as { govde: Record<string, unknown> }).govde;
