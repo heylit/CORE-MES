@@ -38,7 +38,9 @@ describe('4946 stok birimi kilidi penceresi', () => {
     expect(p.getByText(/HM-MET-C45-0001 kartının birimi "kg" yerine "adet" yapılamaz/)).toBeTruthy();
     expect(p.getByRole('list', { name: 'Kullanıldığı yerler' }).textContent).toContain('2 üretim emri');
     expect(p.getByRole('link', { name: 'ORN-UE-1' })).toBeTruthy();
-    expect(p.getByText(/Doğru birimle yeni kart açın/)).toBeTruthy();
+    const yol = p.getByText(/Doğru birimle yeni kart açın/);
+    expect(yol.compareDocumentPosition(p.getByRole('list', { name: 'Kullanıldığı yerler' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(p.getByText(/buradaki değişiklikler geçmez, stok birimini yeni kartta seçin\.$/)).toBeTruthy();
     expect(screen.queryByText('ORN birim değişmez.')).toBeNull();
   });
 
