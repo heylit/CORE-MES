@@ -3,7 +3,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { hareketlerSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Hareket, KaliteDurumu, MalzemeIstegiAcGirdisi, MalzemeIstegiDurumu, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
-import { hurdaLotuMu, karantinaLotuMu } from './uretim-lotu-kurallar.ts';
+import { calisilanLotEngeli, hurdaLotuMu, karantinaLotuMu } from './uretim-lotu-kurallar.ts';
 import { binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinBirlesmisKollari, emirlerinKatildigi, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
@@ -55,6 +55,9 @@ export const emirsizCikisTutari = (db: Db, ay: string): Promise<{ tutar: number;
 // Kalite Merkezi (229 a): lot numarası ya da üretim emriyle parti kimlikleri; ve partinin bütün bakiyesini hedef kaliteye geçiren karar
 // (yoldaki teslime ayrılan miktar hariç; değişen satırlar döner). Çağıranın transaction'ında yürür; yetkiyi çağıran korur.
 export const partileriBul = (db: Db, a: { lotNo?: string; uretimEmriId?: number }) => sorgular.partileriBul(db, a);
+// Müşteriye giden belgenin lotları: karar bekleyen, hurda ya da red lotu girmez; kabul edilen hatalı lotu girer. Yetkiyi çağıran korur.
+export const emirlerinGecerliLotlari = async (db: Db, emirIdler: readonly number[]): Promise<string[]> =>
+  (await sorgular.emirPartiLotlari(db, emirIdler)).filter((l) => calisilanLotEngeli(l.lotNo, l.kaliteKarari) === null).map((l) => l.lotNo);
 // Sevkiyat adres araması (2106 a): lot numarasının üretim emri (büyük küçük harf duyarsız); lot yoksa ya da emre bağlı değilse null.
 // Bağı `sunucu/kablolama.ts` kurar; yetkiyi çağıran korur.
 export const lotunEmri = async (db: Db, lotNo: string): Promise<number | null> => (await sorgular.lotNoylaParti(db, lotNo))?.uretimEmriId ?? null;

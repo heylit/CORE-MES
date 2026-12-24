@@ -69,7 +69,7 @@ describe('Ölçüm raporu (4877 D4a)', () => {
     const dur = await ac(cevap({ bekleyen, kip: 'durdur' }));
     expect((await dugme(dur.panel)).disabled).toBe(true);
     expect(within(dur.panel).queryByRole('textbox')).toBeNull();
-    expect(within(dur.panel).getByText('Karar bekleyenler bitmeden rapor çıkarılamaz.')).toBeTruthy();
+    expect(within(dur.panel).getByText('Karar bekleyenler bitmeden belge çıkarılamaz.')).toBeTruthy();
     cleanup();
     const gec = await ac(cevap({ bekleyen, kip: 'gec' }));
     expect((await dugme(gec.panel)).disabled).toBe(false);
@@ -122,17 +122,18 @@ describe('İlk parça raporu, FAI (4877 D4a)', () => {
   const fai = (ek: Partial<KmFaiCevabi> = {}, son = true): KmFaiCevabi => ({
     icerik: {
       rapor: { ...cevap({}, [satir(1), satir(2, { son: null, adet: 0 })].map((s) => (son ? s : { ...s, son: null }))).rapor, yanlisYazim: 0 },
-      kurum: 'ORN', musteri: null, siparisNo: 'SP-9', lotlar: [], lotsuzMalzeme: 0, ncrler: ['NCR-1'], belgeler: [{ tur: 'Test raporu', no: 'TR-1', gecerlilik: null }],
+      kurum: 'ORN', musteri: null, siparisNo: 'SP-9', lotlar: [], lotsuzMalzeme: 0, ncrler: ['NCR-1'], belgeler: [{ tur: 'Test raporu', no: 'TR-1', gecerlilik: null, parcadan: true }],
       malzemeler: [{ kod: 'H-1', ad: 'Çubuk', lotNo: 'L-1', partiNo: null, dokumNo: 'D-1', sertifikaNo: 'SRT-1', belgeler: [] }], ozelProsesler: [{ opNo: 40, ad: 'Kaplama', firma: 'Deneme Kaplama', siparisNo: 'FS-1' }],
       eksikler: ['Form 1: üretim lotu yok'],
     },
     bekleyen: [], kip: 'sor', damga: 'f1', belgeler: [], ...ek,
   });
-  async function acFai(v: KmFaiCevabi, k: TestKullanicisi = MUAYENECI) {
+  async function acFai(v: KmFaiCevabi, k: TestKullanicisi = MUAYENECI, NEDENLI: Record<string, KmFaiCevabi> = {}) {
     const giden: unknown[] = [];
     kmAc('is-emirleri', k, {}, { emirler: EMIRLER, uc: (yontem, yol, govde) => {
-      if (yol !== '/kalite-merkezi/belge-kaydi/fai/1') return null;
-      if (yontem === 'GET') return new Response(JSON.stringify(v), { status: 200 });
+      const [on, soru = ''] = yol.split('?');
+      if (on !== '/kalite-merkezi/belge-kaydi/fai/1') return null;
+      if (yontem === 'GET') return new Response(JSON.stringify(NEDENLI[soru] ?? v), { status: 200 });
       giden.push(govde);
       return new Response(JSON.stringify({ belge: BELGE }), { status: 200 });
     } });
@@ -144,7 +145,7 @@ describe('İlk parça raporu, FAI (4877 D4a)', () => {
   it('eksikler sayılır; neden seçilmeden çıkmaz, seçilen neden ve kapsam görülen hâlin damgasıyla gider', async () => {
     const { panel, giden } = await acFai(fai());
     const d = await dugme(panel);
-    expect(within(panel).getByText('Formlarda 1 eksik var')).toBeTruthy();
+    expect(within(panel).getByText('Formlarda 1 eksik ya da uygunsuzluk var')).toBeTruthy();
     expect(within(panel).getByText('Form 1: üretim lotu yok')).toBeTruthy();
     const f2 = within(panel).getByRole('table', { name: 'Form 2' });
     for (const m of ['H-1 Çubuk', 'L-1, Döküm D-1', 'Op 40 Kaplama', 'Deneme Kaplama, FS-1', 'TR-1']) expect(within(f2).getByText(m)).toBeTruthy();
@@ -157,6 +158,19 @@ describe('İlk parça raporu, FAI (4877 D4a)', () => {
     await within(panel).findByText('Rapor çıktı');
     expect(giden).toEqual([{ damga: 'f1', faiNedeni: 'tasarim', kapsam: 'kismi' }]);
     expect(within(panel).queryByLabelText('Kapsam')).toBeNull();
+  });
+
+  it('neden seçilince o nedenin içeriği okunur; son onayda ölçü yoksa çıkmaz ama neden geri değiştirilebilir', async () => {
+    const { panel, giden } = await acFai(fai(), MUAYENECI, { 'faiNedeni=takim': fai({ damga: 'f-takim' }, false), 'faiNedeni=proses': fai({ damga: 'f-proses' }) });
+    const d = await dugme(panel);
+    const sec = (v: string) => { fireEvent.change(within(panel).getByLabelText(/Muayene nedeni/), { target: { value: v } }); };
+    sec('takim');
+    await within(panel).findByText('Onaylanmış ilk parçanın ölçümü yok; rapor çıkarılamaz.');
+    expect(d.disabled).toBe(true);
+    sec('proses');
+    await waitFor(() => { expect(d.disabled).toBe(false); });
+    fireEvent.click(d);
+    await waitFor(() => { expect(giden).toEqual([{ damga: 'f-proses', faiNedeni: 'proses', kapsam: 'tam' }]); });
   });
 
   it('onaylı ilk parça ölçümü yoksa ve yetkisi olmayana seçim gösterilmez, düğme çıkarmaz', async () => {

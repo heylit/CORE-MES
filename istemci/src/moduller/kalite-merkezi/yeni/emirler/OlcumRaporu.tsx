@@ -25,11 +25,15 @@ export const olcuOzeti = (r: KmOlcumRaporu) => [
   ['Uygun değil', r.sinirDisi === 0 ? 'Yok' : <Rozet key="s" ton="hata">{r.sinirDisi}</Rozet>],
 ] as const;
 
+export const olcumHazir = (r: KmOlcumRaporu, olcumsuz: string) => ({
+  bos: r.satirlar.length === 0 ? 'Bu parçanın balonlanmış resmi yok. Resim ve modeller\'de resmi balonlayın.' : null, engel: r.satirlar.every((s) => s.son === null) ? olcumsuz : null,
+});
+
 // 4877 D4a: rapor emrin ölçümlerinden dolar, elle değer yazılmaz.
 export function OlcumRaporuPenceresi({ uretimEmriId, emirNo, cikarabilir, kapat }: { uretimEmriId: number; emirNo: string; cikarabilir: boolean; kapat: () => void }) {
   return (
     <BelgePenceresi<KmOlcumRaporuCevabi>
-      tur="olcum-raporu" uretimEmriId={uretimEmriId} baslik={`Ölçüm raporu · ${emirNo}`} cikarabilir={cikarabilir} kapat={kapat} raporu={(v) => v.rapor}
+      tur="olcum-raporu" uretimEmriId={uretimEmriId} baslik={`Ölçüm raporu · ${emirNo}`} cikarabilir={cikarabilir} kapat={kapat} hazir={(v) => olcumHazir(v.rapor, 'Bu emirde geçerli ölçüm yok; rapor çıkarılamaz.')}
       ozet={({ rapor: r, ayriKollar, ustEmir }) => [
         ['Parça', `${r.parcaNo} ${r.parcaAd}`.trim()],
         ...olcuOzeti(r),

@@ -57,7 +57,7 @@ export const kmBelgeCikarCevabi = z.object({ belge: kmCikanBelge });
 // AS9102 ilk parça muayenesi. Ölçüler ilk parça onayının ölçümleridir; malzeme, özel proses ve lot emrin kayıtlarındandır, kişi yalnız neden ve kapsam seçer.
 export const KM_FAI_KAPSAMLARI = ['tam', 'kismi'] as const;
 export const KM_FAI_NEDENLERI = ['yeni-parca', 'tasarim', 'proses', 'tedarikci', 'takim', 'uzun-ara'] as const;
-const faiBelgesi = z.object({ tur: z.string(), no: z.string(), gecerlilik: z.string().nullable() });
+const faiBelgesi = z.object({ tur: z.string(), no: z.string(), gecerlilik: z.string().nullable(), parcadan: z.boolean() });
 export const kmFaiIcerigi = z.object({
   rapor: kmOlcumRaporu,
   kurum: z.string(),
@@ -78,6 +78,8 @@ export const kmFaiIcerigi = z.object({
 export const kmFaiCevabi = z.object({
   icerik: kmFaiIcerigi, bekleyen: z.array(z.string()), kip: z.enum(KM_BELGE_KIPLERI), damga: z.string(), belgeler: z.array(kmCikanBelge),
 });
+// Seçilen neden esas onayı belirler (değişiklikte son onay); seçilmeden ilk onay okunur.
+export const kmFaiSorgusu = z.object({ faiNedeni: z.enum(KM_FAI_NEDENLERI).optional() });
 export const kmFaiCikarGovdesi = kmBelgeCikarGovdesi.extend({ faiNedeni: z.enum(KM_FAI_NEDENLERI), kapsam: z.enum(KM_FAI_KAPSAMLARI) });
 
 export type KmFaiIcerigi = z.output<typeof kmFaiIcerigi>;

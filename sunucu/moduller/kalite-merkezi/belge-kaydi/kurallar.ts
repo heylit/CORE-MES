@@ -1,4 +1,5 @@
-import type { KmBelgeKipi, KmFaiIcerigi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import type { KmBelgeKipi, KmFaiIcerigi, KmFaiSecimi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import { OZEL_PROSES_BELGESI, emreBagliOzelProses } from '#paylasilan/fai-raporu.ts';
 import { eskiRevizyonlar } from '../kurallar.ts';
 
 export const BELGE_ILETILERI = {
@@ -20,7 +21,6 @@ export function raporResimleri<T extends { id: number; merkezBelgeId: number; oz
   return resimler.filter((r) => r.olculdu || (r.aktif && !eski.has(r.id) && !olculen.has(r.merkezBelgeId)));
 }
 
-export const OZEL_PROSES_BELGESI = 'Özel proses sertifikası';
 export const FAI_BELGE_TURLERI = ['Malzeme sertifikası', OZEL_PROSES_BELGESI, 'Uygunluk sertifikası (CoC)', 'Test raporu'] as const;
 
 export const raporSayilari = (satirlar: readonly Pick<KmRaporSatiri, 'son' | 'oncekiDisi'>[]): { olculmemis: number; sinirDisi: number; oncekiDisi: number } => ({
@@ -38,18 +38,23 @@ export function ayriRaporlananKollar(aile: readonly { id: number; ustId: number 
   return aile.filter((u) => alti.has(u.id) && !u.iptal && !raporda.includes(u.id)).map((u) => u.id).sort((a, b) => a - b);
 }
 
-// İlk onaylı ilk parça esastır; onda ölçülmemiş (ya da ölçümü düşürülmüş) balon sonraki onaylı ilk parçadan tamamlanır. Seri ölçümü FAI'ye girmez.
-export function ilkParcaninOlcumleri<T extends { balonId: number; kararId: number; dustu: boolean }>(olcumler: readonly T[]): Map<number, T> {
+// Hazırlık değişikliğinin raporu değişiklikten sonraki parçayı gösterir: adımın son onayı esastır.
+export const sonOnayMi = (neden: KmFaiSecimi['faiNedeni'] | undefined): boolean => neden === 'proses' || neden === 'tedarikci' || neden === 'takim' || neden === 'uzun-ara';
+
+// İlk onaylı ilk parça esastır; onda ölçülmemiş (ya da ölçümü düşürülmüş) balon sonraki onaylı ilk parçadan tamamlanır. Son onay istenince
+// yalnız adımların esas onayı okunur: onda ölçülmemiş balon eski onaydan dolmaz, "Ölçülmedi" kalır. Seri ölçümü FAI'ye girmez.
+export function ilkParcaninOlcumleri<T extends { balonId: number; kararId: number; esas: boolean; tamamlar: boolean; dustu: boolean }>(olcumler: readonly T[], sonOnay: boolean): Map<number, T> {
   const secilen = new Map<number, T>();
   for (const o of olcumler) {
     const onceki = secilen.get(o.balonId);
-    if (!o.dustu && (onceki === undefined || o.kararId < onceki.kararId)) secilen.set(o.balonId, o);
+    if (o.dustu || !(sonOnay ? o.esas : o.tamamlar)) continue;
+    if (onceki === undefined || (sonOnay ? o.kararId > onceki.kararId : o.kararId < onceki.kararId)) secilen.set(o.balonId, o);
   }
   return secilen;
 }
 
 // Formlarda boş kalacak yerler. Belgeyi durdurmaz; çıkarmadan önce sayılır ve belgeyle saklanır.
-export function faiEksikleri(f: Omit<KmFaiIcerigi, 'eksikler'>): string[] {
+export function faiEksikleri(f: Omit<KmFaiIcerigi, 'eksikler'>, bugun: string): string[] {
   const l: string[] = [];
   if (f.lotlar.length === 0) l.push('Form 1: üretim lotu yok');
   if (f.siparisNo === null) l.push('Form 1: müşteri siparişi bağlı değil');
@@ -57,7 +62,8 @@ export function faiEksikleri(f: Omit<KmFaiIcerigi, 'eksikler'>): string[] {
   if (f.malzemeler.length === 0) l.push('Form 2: emre malzeme lotu çıkılmamış');
   for (const m of f.malzemeler) if (m.sertifikaNo === null && m.belgeler.length === 0) l.push(`Form 2: ${m.kod}${m.lotNo === null ? '' : ` ${m.lotNo}`} malzeme sertifikası yok`);
   if (f.lotsuzMalzeme > 0) l.push(`Form 2: ${String(f.lotsuzMalzeme)} malzeme çıkışının lotu yok`);
-  if (f.ozelProsesler.length > 0 && !f.belgeler.some((b) => b.tur === OZEL_PROSES_BELGESI)) l.push('Form 2: özel proses sertifikası yok');
+  if (f.ozelProsesler.length > 0 && !emreBagliOzelProses(f)) l.push('Form 2: özel proses sertifikası yok');
+  for (const b of f.belgeler) if (b.gecerlilik !== null && b.gecerlilik < bugun) l.push(`Form 2: ${b.no} belgesinin geçerliliği bitmiş`);
   if (f.rapor.olculmemis > 0) l.push(`Form 3: ${String(f.rapor.olculmemis)} ölçü ilk parçada ölçülmemiş`);
   if (f.rapor.sinirDisi > 0) l.push(`Form 3: ${String(f.rapor.sinirDisi)} ölçü uygun değil`);
   return l;

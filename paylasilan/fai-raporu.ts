@@ -11,8 +11,14 @@ export const FAI_NEDEN_ADLARI: Record<KmFaiSecimi['faiNedeni'], string> = {
   takim: 'Takım ya da fikstür değişti', 'uzun-ara': 'Üretime iki yıl ya da daha uzun ara verildi',
 };
 export const FAI_KAPSAM_ADLARI: Record<KmFaiSecimi['kapsam'], string> = { tam: 'Tam FAI', kismi: 'Kısmi FAI' };
+export const OZEL_PROSES_BELGESI = 'Özel proses sertifikası';
+// Parçaya bağlı sertifika başka işin olabilir; bu emrin dış işlemini yalnız emre bağlı olan karşılar. Sertifika op'a bağlı değildir,
+// satır onu tek tek göstermez, belge satırlarına yollar.
+export const emreBagliOzelProses = (f: Pick<KmFaiIcerigi, 'belgeler'>): boolean => f.belgeler.some((b) => b.tur === OZEL_PROSES_BELGESI && !b.parcadan);
+export const disIslemSertifikasi = (f: Pick<KmFaiIcerigi, 'belgeler'>): string => (emreBagliOzelProses(f) ? 'Belge satırlarında' : YOK);
 const YOK = 'Yok';
 const dolu = (v: string | null | undefined): string => (v === null || v === undefined || v.trim() === '' ? YOK : v.trim());
+const parcadan = (b: KmFaiIcerigi['belgeler'][number]): string | null => (b.parcadan ? 'Parçaya bağlı' : null);
 const liste = (l: readonly string[]): string => dolu([...new Set(l)].join(', '));
 
 export function faiKagitlari(f: KmFaiIcerigi, secim: KmFaiSecimi, belge: { no: string; tarih: string; kisi: string }, bant: FormBandi, logo: BelgeLogosu | null): FormKagidi[] {
@@ -28,7 +34,9 @@ export function faiKagitlari(f: KmFaiIcerigi, secim: KmFaiSecimi, belge: { no: s
     { baslik: 'Hazırlayan', ogeler: [{ tur: 'bilgi', satirlar: [['Ad', belge.kisi], ['Tarih', belgeTarihi(belge.tarih)]] }] },
     { baslik: 'Kalite onayı', ogeler: [{ tur: 'cerceve', yukseklik: 12, etiket: 'Ad, imza' }] },
   ] }];
-  const belgeler = f.belgeler.map((b): KalemSatiri => ({ hucreler: [b.tur, b.no, dolu(b.gecerlilik).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1')] }));
+  const belgeler = f.belgeler.map((b): KalemSatiri => ({ hucreler: [b.tur, b.no, dolu(b.gecerlilik).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1')], altlar: [parcadan(b), null, null] }));
+  // Kısmi raporda ölçülmeyen ölçü beklenir; uygun olmayan her ikisinde de raporu açık bırakır.
+  const acik = r.sinirDisi > 0 || (secim.kapsam === 'tam' && r.olculmemis > 0);
   const form1: FormKagidi = {
     ...ortak('FORM 1'),
     giris: [{ tur: 'kutular', kutular: [
@@ -39,7 +47,7 @@ export function faiKagitlari(f: KmFaiIcerigi, secim: KmFaiSecimi, belge: { no: s
     satirlar: belgeler.length > 0 ? belgeler : [{ hucreler: ['Sertifika ve test raporu', YOK, YOK] }],
     alt: [
       { tur: 'kutular', kutular: [{ baslik: 'Sonuç', ogeler: [{ tur: 'bilgi', satirlar: [
-        ['Ölçü sayısı', String(r.satirlar.length)], ['Ölçülmedi', String(r.olculmemis)], ['Uygun değil', String(r.sinirDisi)], ['Uygunsuzluk kayıtları', liste(f.ncrler)],
+        ...(acik ? [['Durum', 'FAI tamamlanmadı'] as const] : []), ['Ölçü sayısı', String(r.satirlar.length)], ['Ölçülmedi', String(r.olculmemis)], ['Uygun değil', String(r.sinirDisi)], ['Uygunsuzluk kayıtları', liste(f.ncrler)],
       ] }] }] },
       ...imza,
     ],
@@ -47,16 +55,16 @@ export function faiKagitlari(f: KmFaiIcerigi, secim: KmFaiSecimi, belge: { no: s
   const malzeme = f.malzemeler.map((m): KalemSatiri => ({
     hucreler: ['Malzeme', { ad: `${m.kod} ${m.ad}`.trim() }, liste([m.lotNo ?? '', m.partiNo === null ? '' : `Parti ${m.partiNo}`, m.dokumNo === null ? '' : `Döküm ${m.dokumNo}`].filter(Boolean)), liste([m.sertifikaNo ?? '', ...m.belgeler].filter(Boolean))],
   }));
-  const proses = f.ozelProsesler.map((p): KalemSatiri => ({ hucreler: ['Dış işlem', { ad: `Op ${String(p.opNo)} ${p.ad}` }, liste([p.firma ?? '', p.siparisNo ?? ''].filter(Boolean)), ''] }));
+  const proses = f.ozelProsesler.map((p): KalemSatiri => ({ hucreler: ['Dış işlem', { ad: `Op ${String(p.opNo)} ${p.ad}` }, liste([p.firma ?? '', p.siparisNo ?? ''].filter(Boolean)), disIslemSertifikasi(f)] }));
   const form2: FormKagidi = {
     ...ortak('FORM 2'),
-    giris: [{ tur: 'kutular', kutular: [{ baslik: 'Malzeme, dış işlem ve sertifikalar', ogeler: [{ tur: 'ad', metin: parca }] }] }],
+    giris: [{ tur: 'kutular', kutular: [{ baslik: 'Emre çıkılan malzeme, dış işlem ve sertifikalar', ogeler: [{ tur: 'ad', metin: parca }] }] }],
     sutunlar: [{ baslik: 'Tür', genislik: 13 }, { baslik: 'Malzeme ya da işlem', genislik: 35 }, { baslik: 'Lot ya da firma', genislik: 27 }, { baslik: 'Sertifika', genislik: 25 }],
     satirlar: [
       ...(malzeme.length > 0 ? malzeme : [{ hucreler: ['Malzeme', { ad: YOK }, '', ''] }]),
       ...(f.lotsuzMalzeme > 0 ? [{ hucreler: ['Malzeme', { ad: `Lotu yazılmamış ${String(f.lotsuzMalzeme)} çıkış` }, YOK, YOK] }] : []),
       ...(proses.length > 0 ? proses : [{ hucreler: ['Dış işlem', { ad: YOK }, '', ''] }]),
-      ...f.belgeler.map((b): KalemSatiri => ({ hucreler: ['Belge', { ad: b.tur }, '', b.no] })),
+      ...f.belgeler.map((b): KalemSatiri => ({ hucreler: ['Belge', { ad: b.tur }, parcadan(b) ?? '', b.no] })),
     ],
     alt: imza,
   };
