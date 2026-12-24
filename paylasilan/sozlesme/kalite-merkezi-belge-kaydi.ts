@@ -96,7 +96,9 @@ export const kmUygunlukIcerigi = z.object({
   eksikler: z.array(z.string()),
 });
 export const kmUygunlukCevabi = z.object({
-  icerik: kmUygunlukIcerigi, bekleyen: z.array(z.string()), kip: z.enum(KM_BELGE_KIPLERI), damga: z.string(), belgeler: z.array(kmCikanBelge),
+  icerik: kmUygunlukIcerigi, bekleyen: z.array(z.string()), kip: z.enum(KM_BELGE_KIPLERI), damga: z.string(),
+  // sevk: belgenin çıktığı sevk, belgede basıldığı hâliyle.
+  belgeler: z.array(kmCikanBelge.extend({ sevk: uygunlukSevki.nullable() })),
 });
 export const kmUygunlukCikarGovdesi = kmBelgeCikarGovdesi.extend({ kalemId: z.number().int().positive(), beyan: z.literal(true) });
 

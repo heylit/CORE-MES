@@ -193,18 +193,20 @@ describe('Uygunluk belgesi (4877 D4a)', () => {
     icerik: { emirNo: 'UE-1', parcaNo: 'P-1', parcaAd: 'Deneme Mil', revizyon: 'B', kurum: 'ORN', lotlar: ['L-1'], sevkler, sapmalar: ['NCR-1: Tamir'], raporlar: ['OR-1'], eksikler: [] },
     bekleyen: [], kip: 'sor', damga: 'u1', belgeler: [],
   });
-  async function acUygunluk(v: KmUygunlukCevabi) {
+  async function acUygunluk(ilk: KmUygunlukCevabi, yazim?: () => Response) {
+    let v = ilk;
     const giden: unknown[] = [];
     kmAc('is-emirleri', MUAYENECI, {}, { emirler: EMIRLER, uc: (yontem, yol, govde) => {
       if (yol !== '/kalite-merkezi/belge-kaydi/uygunluk/1') return null;
       if (yontem === 'GET') return new Response(JSON.stringify(v), { status: 200 });
       giden.push(govde);
+      if (yazim) return yazim();
       return new Response(JSON.stringify({ belge: BELGE }), { status: 200 });
     } });
     fireEvent.click(await screen.findByText('UE-1'));
     fireEvent.click(await screen.findByRole('button', { name: 'Uygunluk belgesi' }));
     const panel = await screen.findByRole('dialog', { name: 'Uygunluk belgesi · UE-1' });
-    return { panel, giden, d: await within(panel).findByRole<HTMLButtonElement>('button', { name: 'Belgeyi çıkar' }) };
+    return { panel, giden, degis: (y: KmUygunlukCevabi) => { v = y; }, d: await within(panel).findByRole<HTMLButtonElement>('button', { name: 'Belgeyi çıkar' }) };
   }
 
   it('sevk seçilip beyan onaylanmadan çıkmaz; irsaliyesiz sevk eksik sayılır; sapma beyanda yazar', async () => {
@@ -220,6 +222,36 @@ describe('Uygunluk belgesi (4877 D4a)', () => {
     fireEvent.click(d);
     await within(panel).findByText('Belge çıktı');
     expect(giden).toEqual([{ damga: 'u1', kalemId: 2, beyan: true }]);
+  });
+
+  it('beyan onayı görülen sevke ve metne bağlıdır: sevk değişince ve 409 sonrası sapma yenilenince kutu boşalır, düğme kapanır', async () => {
+    const { panel, degis, d } = await acUygunluk(belge(), () => new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'Kayıt değişti.' }), { status: 409 }));
+    const kutu = () => within(panel).getByRole<HTMLInputElement>('checkbox');
+    const sec = (v: string) => { fireEvent.change(within(panel).getByLabelText(/^Sevk/), { target: { value: v } }); };
+    sec('1');
+    fireEvent.click(kutu());
+    await waitFor(() => { expect(d.disabled).toBe(false); });
+    sec('2');
+    expect([kutu().checked, d.disabled]).toEqual([false, true]);
+    fireEvent.click(kutu());
+    await waitFor(() => { expect(d.disabled).toBe(false); });
+    const yeni = belge();
+    degis({ ...yeni, damga: 'u2', icerik: { ...yeni.icerik, sapmalar: ['NCR-1: Tamir', 'NCR-2: Olduğu gibi kullan'] } });
+    fireEvent.click(d);
+    await within(panel).findByText('Onaylı sapma: NCR-1: Tamir; NCR-2: Olduğu gibi kullan.');
+    expect([kutu().checked, d.disabled]).toEqual([false, true]);
+    expect(within(panel).getByText('Kayıt değişti.')).toBeTruthy();
+  });
+
+  it('çıkmış belge hangi sevke ait olduğunu söyler; o sevk seçilince belgesi olduğu yazar', async () => {
+    const { panel } = await acUygunluk({ ...belge(), belgeler: [sevk(1), sevk(2, { adet: '6' }), sevk(9)].map((s, i) => ({ ...BELGE, id: i + 1, no: `UB-${String(i + 1)}`, sevk: s })) });
+    const satirlar = within(await within(panel).findByRole('table', { name: 'Çıkmış belgeler' })).getAllByRole('row').slice(1).map((r) => r.textContent ?? '');
+    const uyari = (m: string) => satirlar.map((r) => r.includes(m));
+    expect([uyari('4 adet, IRS-1'), uyari('Sevk değişti, yeniden çıkarın'), uyari('Sevk iptal edildi')]).toEqual([[true, false, false], [false, true, false], [false, false, true]]);
+    const sec = (v: string) => { fireEvent.change(within(panel).getByLabelText(/^Sevk/), { target: { value: v } }); };
+    expect(within(panel).queryByText(/Bu sevkin belgesi çıkmış/)).toBeNull();
+    sec('1');
+    expect(within(panel).getByText('Bu sevkin belgesi çıkmış: UB-1. Yenisi ayrı numara alır.')).toBeTruthy();
   });
 
   it('tek sevk kendiliğinden seçilir; sevk yoksa neden çıkmadığı yazar', async () => {

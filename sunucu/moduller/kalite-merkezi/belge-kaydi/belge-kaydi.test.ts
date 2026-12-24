@@ -103,12 +103,17 @@ describe('kayıttan çıkan belge: saf kurallar', () => {
   test('UB-R1 beyanın sapma maddesi kayıttan yazılır; kaydı olmayan alan "Yok" basılır ve eksik sayılır', () => {
     const f = { emirNo: 'ORN-1', parcaNo: 'ORN-P', parcaAd: 'Flanş', revizyon: null, kurum: 'ORN', lotlar: [], sevkler: [], sapmalar: [], raporlar: [], eksikler: [] };
     assert.deepEqual([uygunlukBeyani([])[2], uygunlukBeyani(['NCR-1: Tamir', 'Op 10: 1 numune sapmayla kabul edildi'])[2]], ['Onaylı sapma yoktur.', 'Onaylı sapma: NCR-1: Tamir; Op 10: 1 numune sapmayla kabul edildi.']);
-    assert.deepEqual(uygunlukEksikleri(f), ['Parçanın revizyonu emirde yok', 'Üretim lotu yok', 'Bu emre ölçüm raporu ya da FAI çıkarılmamış']);
-    assert.deepEqual(uygunlukEksikleri({ ...f, revizyon: 'A', lotlar: ['L'], raporlar: ['OR-1'] }), []);
-    const k = uygunlukKagidi(f, { kalemId: 1, tarih: '2026-12-02', adet: '10.500', musteri: null, siparisNo: 'S-1', irsaliyeNo: null },
-      { no: 'UB-1', tarih: '2026-12-02T08:00:00.000Z', kisi: 'Deneme Kişi' }, { dokNo: '', revNo: '', revTarihi: '', gizlilik: '', uyari: '' }, null);
-    assert.deepEqual(k.satirlar[0]?.hucreler, ['ORN-P', 'Flanş', 'Yok', '10,5', 'Yok']);
-    for (const x of ['["Sipariş no","S-1"]', '["İrsaliye no","Yok"]', '["Sevk tarihi","02.12.2026"]']) assert.ok(JSON.stringify(k.giris).includes(x), x);
+    assert.deepEqual(uygunlukEksikleri(f, false), ['Parçanın revizyonu emirde yok', 'Üretim lotu yok', 'Bu emre ölçüm raporu ya da FAI çıkarılmamış']);
+    assert.deepEqual(uygunlukEksikleri({ revizyon: 'A', lotlar: ['L'] }, true), []);
+    const sevk = { kalemId: 1, tarih: '2026-12-02', adet: '10.500', musteri: null, siparisNo: 'S-1', irsaliyeNo: null };
+    const basilan = (kalemId: number) => {
+      const k = uygunlukKagidi({ ...f, revizyon: 'B', lotlar: ['L-1', 'L-2'], sevkler: [sevk, { ...sevk, kalemId: 2, tarih: '2026-12-05', adet: '4', musteri: 'Deneme Müşteri', siparisNo: 'S-2', irsaliyeNo: 'IRS-2' }], kalemId },
+        { no: 'UB-1', tarih: '2026-12-09T08:00:00.000Z', kisi: 'Deneme Kişi' }, { dokNo: '', revNo: '', revTarihi: '', gizlilik: '', uyari: '' }, null);
+      const giris = JSON.stringify(k.giris);
+      return [k.satirlar[0]?.hucreler, ['"Deneme Müşteri"', '["Sipariş no","S-1"]', '["İrsaliye no","Yok"]', '["Sevk tarihi","02.12.2026"]', '["Sipariş no","S-2"]', '["İrsaliye no","IRS-2"]', '["Sevk tarihi","05.12.2026"]'].map((x) => giris.includes(x))];
+    };
+    assert.deepEqual(basilan(1), [['ORN-P', 'Flanş', 'B', '10,5', 'L-1, L-2'], [false, true, true, true, false, false, false]]);
+    assert.deepEqual(basilan(2), [['ORN-P', 'Flanş', 'B', '4', 'L-1, L-2'], [true, false, false, false, true, true, true]], 'seçilen sevk basılır');
     assert.deepEqual([sevkAdedi({ adet: '100' }), sevkAdedi({ adet: '100.000' }), sevkAdedi({ adet: null })], ['100', '100', 'Yok']);
   });
 
@@ -452,6 +457,11 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.deepEqual(b1b3(await neden('takim')), [9.97, null], 'son onayda ölçülmemiş balon eski onaydan dolmaz');
   });
 
+  const lot = async (emirId: number, no: string, karar: string | null) => o().sahip.sorgu(
+    `WITH r AS (INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, kalite_karari, kalite_karari_zamani)
+                SELECT $1, 1 + (SELECT count(*) FROM stok_refakat_partisi WHERE uretim_emri_id = $1), malzeme_no, $2, $3, $4::text, CASE WHEN $4::text IS NOT NULL THEN now() END FROM uretim_emri WHERE id = $1 RETURNING id, malzeme_id)
+     INSERT INTO stok_parti (malzeme_id, uretim_emri_id, refakat_partisi_id, acan_kisi_id, lot_no) SELECT malzeme_id, $1, id, $2, $3 FROM r`, [emirId, yonId, no, karar]);
+
   test('FAI-2 Form 2 malzemesi emre çıkılan lottandır; birleşen kolun lotu da girer, sarf malzemesi ve geri alınan girmez', async () => {
     const emirAc = async (ust: number | null) => (await o().sahip.tek<{ id: number }>(
       `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, istasyon_id, malzeme_no, ust_emir_id, bolunme_sira)
@@ -485,10 +495,6 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     };
     await o().sahip.sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('belge', 'orn-bk-kol', $1, $2)",
       [JSON.stringify({ tur: 'Özel proses sertifikası', belgeNo: 'ORN-OP-1', bagli: { col: 'emir', id: `ue-${String(kol)}` } }), yonId]);
-    const lot = async (emirId: number, no: string, karar: string | null) => o().sahip.sorgu(
-      `WITH r AS (INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, kalite_karari, kalite_karari_zamani)
-                  SELECT $1, 1 + (SELECT count(*) FROM stok_refakat_partisi WHERE uretim_emri_id = $1), malzeme_no, $2, $3, $4::text, CASE WHEN $4::text IS NOT NULL THEN now() END FROM uretim_emri WHERE id = $1 RETURNING id, malzeme_id)
-       INSERT INTO stok_parti (malzeme_id, uretim_emri_id, refakat_partisi_id, acan_kisi_id, lot_no) SELECT malzeme_id, $1, id, $2, $3 FROM r`, [emirId, yonId, no, karar]);
     await lot(ana, 'ORN-UL-1', null);
     await lot(ana, 'ORN-UL-1-H', null);
     await lot(ana, 'ORN-UL-1-H02', 'hurda');
@@ -568,16 +574,20 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.deepEqual(await h.d('takim'), [10.01, null], 'yeniden istenmediyse tek ilk parça odur');
   });
 
+  async function siparisBagla(emirId: number, no: string, firmaId: number) {
+    const siparis = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id) VALUES ($3, 'taslak', $1, '2026-12-01', '2026-12-30', 20, $2) RETURNING id", [firmaId, yonId, no]))!.id;
+    await o().sahip.sorgu(
+      'WITH s AS (INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar) VALUES ($1, 1, $2, 5) RETURNING id) UPDATE uretim_emri SET siparis_satiri_id = s.id FROM s WHERE uretim_emri.id = $3', [siparis, flans, emirId]);
+  }
+
   test('FAI-4 Form 1 emrin kaydından dolar: müşteri, sipariş, uygunsuzluk ve parçaya bağlı belge; dış işlem siparişiyle, birleşen kol ilk parça ölçümüyle girer', async () => {
     const x = await faiEmri();
     const kol = await faiEmri(x.e);
     await x.karar('onay', x.a, 50, await x.koy(b1, '10.01', x.a, 60));
     await kol.karar('onay', kol.a, 30, await kol.koy(b3, '10.03', kol.a, 40));
     const firma = (await o().sahip.tek<{ id: number; ad: string }>('SELECT id, ad FROM musteri_tedarikci_firma ORDER BY id LIMIT 1'))!;
-    const siparis = (await o().sahip.tek<{ id: number }>(
-      "INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id) VALUES ('SS-2026-0901', 'taslak', $1, '2026-12-01', '2026-12-30', 20, $2) RETURNING id", [firma.id, yonId]))!.id;
-    await o().sahip.sorgu(
-      'WITH s AS (INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar) VALUES ($1, 1, $2, 5) RETURNING id) UPDATE uretim_emri SET siparis_satiri_id = s.id FROM s WHERE uretim_emri.id = $3', [siparis, flans, x.e]);
+    await siparisBagla(x.e, 'SS-2026-0901', firma.id);
     const ek = async (kol2: string, kimlik: string, govde: object) => o().sahip.sorgu('INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ($1, $2, $3, $4)', [kol2, kimlik, JSON.stringify(govde), yonId]);
     await ek('ncr', 'orn-f4-1', { no: 'ORN-F4-NCR', durum: 'Açık', kaynakEmirId: x.e });
     const parcaNo = (await x.icerik()).rapor.parcaNo;
@@ -601,6 +611,18 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.deepEqual(await x.d(), [10.01, 10.03], 'birleşen kolun onaylı ilk parçası');
   });
 
+  // Emrin ürün sevki; kısmi sevk ilkinin altına yazılır.
+  async function sevkYazar(firma: number) {
+    const nokta = (await o().sahip.tek<{ id: number }>('SELECT id FROM sevkiyat_noktasi WHERE firma_id = $1', [firma])
+      ?? await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, firma_id) VALUES ('ORN- Nokta', 'musteri', 40, 29, $1) RETURNING id", [firma]))!.id;
+    return async (uretimEmriId: number, adet: number, belgeNo: string | null, ust: number | null = null, iptal = false) => {
+      const is = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO sevkiyat_isi (tarih, istenen_tarih, tur, birakis_noktasi_id, agirlik_kilogram, palet_sayisi, belge_no, iptal_edildi)
+         VALUES ('2026-12-10', '2026-12-10', 'teslimat', $1, 10, 1, $2, CASE WHEN $3 THEN now() END) RETURNING id`, [nokta, belgeNo, iptal]))!.id;
+      return (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet, is_id, ust_bekleyen_id) VALUES ('urun', 'gidis', $1, $2, $3, $4) RETURNING id", [uretimEmriId, adet, is, ust]))!.id;
+    };
+  }
+
   test('UB-1 uygunluk belgesi emrin seçilen sevkine çıkar: sevk yokken 409, beyansız 400, başka emrin sevkiyle 409; adet ve irsaliye sevkten, sapma kayıttan; çıkan belge donar', async () => {
     const uyol = `/kalite-merkezi/belge-kaydi/uygunluk/${String(emir)}`;
     const oku3 = async (): Promise<KmUygunlukCevabi> => { const r = await oku(kalite, uyol); assert.equal(r.statusCode, 200, r.body); return r.json() as KmUygunlukCevabi; };
@@ -610,13 +632,7 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.deepEqual([sevksiz.statusCode, ileti(sevksiz)], [409, BELGE_ILETILERI.sevkYok]);
 
     const firma = (await o().sahip.tek<{ id: number }>("SELECT id FROM musteri_tedarikci_firma ORDER BY id LIMIT 1"))!.id;
-    const nokta = (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, firma_id) VALUES ('ORN- Nokta', 'musteri', 40, 29, $1) RETURNING id", [firma]))!.id;
-    const sevk = async (uretimEmriId: number, adet: number, belgeNo: string | null, ust: number | null = null, iptal = false) => {
-      const is = (await o().sahip.tek<{ id: number }>(
-        `INSERT INTO sevkiyat_isi (tarih, istenen_tarih, tur, birakis_noktasi_id, agirlik_kilogram, palet_sayisi, belge_no, iptal_edildi)
-         VALUES ('2026-12-10', '2026-12-10', 'teslimat', $1, 10, 1, $2, CASE WHEN $3 THEN now() END) RETURNING id`, [nokta, belgeNo, iptal]))!.id;
-      return (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet, is_id, ust_bekleyen_id) VALUES ('urun', 'gidis', $1, $2, $3, $4) RETURNING id", [uretimEmriId, adet, is, ust]))!.id;
-    };
+    const sevk = await sevkYazar(firma);
     const s1 = await sevk(emir, 4, 'ORN-IRS-1');
     const [s2, baska] = [await sevk(emir, 6, null, s1), await sevk(baskaEmir, 3, 'ORN-IRS-9')];
     await sevk(emir, 9, 'ORN-IRS-3', s1, true);
@@ -634,12 +650,59 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     const { id: numuneId } = await o().vt.tx((db) => numuneIste(db, yonId, { uretimEmriId: emir, opNo: 20, balonlar: [b1], neden: 'Her 20 parça' }));
     await o().sahip.sorgu("INSERT INTO kalite_merkezi_numune_karari (numune_id, karar, kisi_id) VALUES ($1, 'sapma', $2)", [numuneId, yonId]);
     const no = (await rapor()).rapor.emirNo;
-    for (const [k, mrb, bag] of [['ORN-UB-1', 'Olduğu gibi kullan', emir], ['ORN-UB-2', 'Hurda', emir], ['ORN-UB-3', 'Tamir', baskaEmir]] as const) {
+    for (const [k, mrb, bag] of [['ORN-UB-1', 'Olduğu gibi kullan', emir], ['ORN-UB-2', 'Hurda', emir], ['ORN-UB-3', 'Tamir', baskaEmir], ['ORN-UB-4', 'Olduğu gibi kabul', emir], ['ORN-UB-5', 'Şartlı kabul', emir], ['ORN-UB-6', 'Yeniden işle', emir], ['ORN-UB-7', 'Karar bekliyor', emir]] as const) {
       await o().sahip.sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('ncr', $1, $2, $3)", [k, JSON.stringify({ no: k, durum: 'Kapalı', mrb, kaynakEmirId: bag }), yonId]);
     }
-    assert.deepEqual((await oku3()).icerik.sapmalar, ['Op 20: 1 numune sapmayla kabul edildi', 'ORN-UB-1: Olduğu gibi kullan'], no);
+    const isEmri = (await o().sahip.tek<{ id: number; opNo: number }>('SELECT id, op_no AS "opNo" FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira LIMIT 1', [emir]))!;
+    for (const [karar, disi] of [['ret', 3], ['onay', 0], ['onay', 2]] as const) {
+      await o().sahip.sorgu(
+        `INSERT INTO kalite_merkezi_ilk_parca_karari (uretim_emri_id, karar, adet, kisi_id, is_emri_id, olcu_durumu, eksik_olcu, sinir_disi_olcu) VALUES ($1, $2, 1, $3, $4, $5, 0, $6)`,
+        [emir, karar, yonId, isEmri.id, disi > 0 ? 'sinirDisi' : 'tam', disi]);
+    }
+    assert.deepEqual((await oku3()).icerik.sapmalar, [
+      'Op 20: 1 numune sapmayla kabul edildi', `Op ${String(isEmri.opNo)}: ilk parça 2 sınır dışı ölçüyle onaylandı`, 'ORN-UB-1: Olduğu gibi kullan', 'ORN-UB-4: Olduğu gibi kabul', 'ORN-UB-5: Şartlı kabul',
+    ], no);
+
+    const kol = (await faiEmri(emir)).e;
+    const torun = (await faiEmri(kol)).e;
+    await o().sahip.sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('ncr', 'ORN-UB-0', $1, $2)", [JSON.stringify({ no: 'ORN-UB-0', durum: 'Kapalı', mrb: 'Tamir', kaynakEmirId: kol }), yonId]);
+    const icerik = async (id: number) => { const r = await oku(kalite, `/kalite-merkezi/belge-kaydi/uygunluk/${String(id)}`); assert.equal(r.statusCode, 200, r.body); return (r.json() as KmUygunlukCevabi).icerik; };
+    const anaSatirlari = (await icerik(emir)).sapmalar;
+    assert.ok(anaSatirlari.length === 5 && !anaSatirlari.some((s) => s.includes('ORN-UB-0')), 'ayrılmış kolun sapması ana işe girmez');
+    const kolIcerigi = await icerik(kol);
+    assert.deepEqual([...kolIcerigi.sapmalar].sort(), ['ORN-UB-0: Tamir', ...anaSatirlari.map((s) => `${no} ${s}`)].sort(), 'ana işin sapması numarasıyla');
+    assert.deepEqual([kolIcerigi.raporlar, kolIcerigi.eksikler.includes('Bu emre ölçüm raporu ya da FAI çıkarılmamış')], [v.icerik.raporlar, true], 'ana işin raporu dayanaktır, kolun kendi eksiğini kapatmaz');
+    assert.deepEqual([...(await icerik(torun)).sapmalar].sort(), [`${kolIcerigi.emirNo} ORN-UB-0: Tamir`, ...anaSatirlari.map((s) => `${no} ${s}`)].sort());
     await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET adet = 5 WHERE id = $1', [s1]);
     assert.deepEqual([await kayitli(ilk.id), (await pdf(ilk.id)).equals(dosya)], [once, true]);
     assert.match(belge(await cikarU(s1)).no, /-0002$/);
+    belge(await cikarU(s2));
+    assert.deepEqual((await oku3()).belgeler.map((b) => [b.sevk?.kalemId, Number(b.sevk?.adet), b.sevk?.irsaliyeNo]), [[s2, 6, null], [s1, 5, 'ORN-IRS-1'], [s1, 4, 'ORN-IRS-1']], 'sevk belgede basıldığı hâliyle');
+  });
+
+  test('UB-2 belge emrin sevke ait kaydından dolar: müşteri, sipariş, revizyon, lot ve birleşen kolun sapması; saklanan içerik ikinci sevke çıkınca onun kalemidir', async () => {
+    const x = await faiEmri();
+    const kol = await faiEmri(x.e);
+    const ubyol = `/kalite-merkezi/belge-kaydi/uygunluk/${String(x.e)}`;
+    const icerik = async () => { const r = await oku(kalite, ubyol); assert.equal(r.statusCode, 200, r.body); return r.json() as KmUygunlukCevabi; };
+    const firma = (await o().sahip.tek<{ id: number; ad: string }>('SELECT id, ad FROM musteri_tedarikci_firma ORDER BY id LIMIT 1'))!;
+    await siparisBagla(x.e, 'SS-2026-0902', firma.id);
+    await o().sahip.sorgu(
+      `UPDATE uretim_emri SET parca_cizim_belge_id = r.belge_id, parca_cizim_revizyon_id = r.id, parca_revizyon_kodu = 'C' FROM (SELECT id, belge_id FROM belge_merkezi_revizyon ORDER BY id DESC LIMIT 1) r WHERE uretim_emri.id = $1`, [x.e]);
+    await lot(x.e, 'ORN-UB2-1', null);
+    await lot(kol.e, 'ORN-UB2-1-A', null);
+    const { id: numuneId } = await o().vt.tx((db) => numuneIste(db, yonId, { uretimEmriId: kol.e, opNo: 20, balonlar: [b1], neden: 'Her 20 parça' }));
+    await o().sahip.sorgu("INSERT INTO kalite_merkezi_numune_karari (numune_id, karar, kisi_id) VALUES ($1, 'sapma', $2)", [numuneId, yonId]);
+    const sevk = await sevkYazar(firma.id);
+    const s1 = await sevk(x.e, 2, 'ORN-IRS-21');
+    const s2 = await sevk(x.e, 3, 'ORN-IRS-22', s1);
+    const f = (await icerik()).icerik;
+    assert.deepEqual([f.revizyon, f.lotlar, f.sapmalar, f.sevkler.map((s) => [s.musteri, s.siparisNo])], ['C', ['ORN-UB2-1'], [], [[firma.ad, 'SS-2026-0902'], [firma.ad, 'SS-2026-0902']]]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET birlestigi_emir_id = $2, durum = 'iptal', iptal = now() WHERE id = $1", [kol.e, x.e]);
+    const son = await icerik();
+    assert.deepEqual([son.icerik.lotlar, son.icerik.sapmalar.length, son.icerik.sapmalar[0]?.endsWith(' Op 20: 1 numune sapmayla kabul edildi')], [['ORN-UB2-1', 'ORN-UB2-1-A'], 1, true]);
+    const b = belge(await yaz(kalite, ubyol, { damga: son.damga, kalemId: s2, beyan: true, neden: 'Deneme' }));
+    assert.equal(((await kayitli(b.id))?.icerik as { kalemId: number }).kalemId, s2);
+    assert.deepEqual((await icerik()).belgeler.map((y) => [y.no, y.sevk?.irsaliyeNo]), [[b.no, 'ORN-IRS-22']]);
   });
 });
