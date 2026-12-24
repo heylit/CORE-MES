@@ -93,6 +93,26 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
     const gun = (Date.parse(y3.baslangic) - Date.parse(y1.bitis)) / 86_400_000;
     assert.ok(gun >= 5 - 1e-6 && gun < 6, `düğümün üçüncü adımı ilkin bitişinden ${String(gun)} gün sonra`);
   });
+  // 4981: emirde süresi değişen alt düğüm adımının yeri uçtan gider ve sunucu motoru tezgâhı emrin süresi kadar tutar.
+  test('alt düğümde süresi değişen adım motor yerleşiminde emrin süresi kadar sürer (4981)', async () => {
+    const { makineA, denemeProjeId } = durum();
+    const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
+    const alt = await o.kartAc('yarimamul');
+    await o.yururlugeAlinmisRota(alt, [a(), a({ bilesenler: [] })]);
+    const urun = await o.mamulAc();
+    const rev = await o.yururlugeAlinmisRota(urun, [a({ bilesenler: [{ malzemeId: alt, miktar: 1, fireYuzde: 0 }] })]);
+    const k = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId: denemeProjeId, adet: 5, teslim: null, cokKatmanli: true });
+    const [d1, d2] = await o.vt().tx((db) => db.sorgu<{ id: number; u: number; n: number }>(
+      'SELECT id, uretim_emri_id AS u, op_no AS n FROM uretim_emirleri_is_emri WHERE id = ANY($1::bigint[]) AND op_no >= 1000 ORDER BY op_no', [k.isEmriIdleri]));
+    await o.vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET ayar_suresi_dk = '40', birim_sure_dk = '6' WHERE id = $1", [d2!.id]));
+    const cevap = durumEmirlerSemasi.parse((await tamam<ReceteRotaDurumCevabi>(c.planlama, 'GET', '/recete-rota/durum')).emirler);
+    const adimlar = cevap.orders.find((x) => x.id === String(d1!.u))!.dugumler![0]!.adimlar;
+    assert.deepEqual(adimlar.map((x) => [x.yer?.setup, x.yer?.cycle]), [[10, 1], [40, 6]]);
+    const m = await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi');
+    const y = m.yerlesimler.find((x) => x.isEmriId === d2!.id)!;
+    assert.ok(Math.abs((Date.parse(y.bitis) - Date.parse(y.baslangic)) / 60_000 - (40 + 5 * 6)) < 1, JSON.stringify(y));
+  });
+
   // 4297: düğümün ortasındaki fasonun arkasına kendiliğinden giren kontrol adımı fasonun düğümünü alır; düğümsüz satır zinciri koparıyor,
   // kök adım alt düğümün son adımı bitmeden başlıyordu.
   for (const kontrol of ['gkk', 'kaynakta'] as const) {

@@ -36,6 +36,24 @@ function kisiTezgahIsleriOf(plan) {
    kisi-<kişi>-<istasyon>. Çözücü plan/girdi/kaynaklar-kurallar.ts kisiTezgahiCoz. */
 const kisiTezgahKimligi = (id, g, ilk) => KISI_TEZGAH_ONEKI + id + (g == null || g === ilk ? '' : '-' + g);
 const rotaOpNo = a => a.opNo > 0 ? a.opNo : a.seq;
+/* Bitmemiş adımların emirdeki yerleri, siparişin kimliği ve ürününün rotasındaki yeriyle: kök adım opYer'de (anahtar "emir|root|rotadaki
+   sıra"), çok katmanlı emrin alt düğüm adımı düğümün adım listesinde (yer; onu yazmayan kayıtta yalnız fasonId ve terminGun) durur. Biten adım
+   yerinden sayılmaz. Düğüm adımı ürününün rotasında kaynakOpNo ile bulunur; bulunamayan adım listeye girmez. k rotaları verir (rotaAdimlari). */
+const emirAdimYerleri = (k, emirler) => {
+  const l = [], urun = new Map();
+  for (const o of (emirler && emirler.orders) || []) {
+    urun.set(String(o.id), o.itemId);
+    for (const d of o.dugumler || []) for (const x of d.adimlar || []) {
+      const y = x.durum === 'tamam' ? null : x.yer || (x.fasonId != null ? x : null), i = y ? rotaAdimlari(k, d.itemId).findIndex(t => rotaOpNo(t) === x.kaynakOpNo) : -1;
+      if (i >= 0) l.push({ sid: dugumSipId(o, d.dugum), itemId: d.itemId, i, y });
+    }
+  }
+  for (const [anahtar, y] of Object.entries((emirler && emirler.opYer) || {})) {
+    const [sid, , sira] = anahtar.split('|');
+    if (y) l.push({ sid, itemId: urun.get(sid), i: +sira - 1, y });
+  }
+  return l;
+};
 const rotaAdimlari = (st, id) => ((((st && st.routes) || {})[id] || {}).steps || []).slice().sort((p, q) => p.seq - q.seq);
 
 /* rota adımının çerçevedeki karşılığı: istasyon = ilk makinenin grubu, alternatif = öteki gruplar, süre = grubun ilk makinesi */
@@ -368,12 +386,8 @@ function rrCevir(st) {
      adımının üstüne koyar. Kural canlı planı dizen çözümünkidir (emirler.js emirFasonlariniEkle ve emirYerleriniEkle); ürün değişmez.
      Emir okunamadıysa alan çalışmadaki gibi kalır. */
   if (st.opYer) {
-    const yerler = Object.entries(st.opYer).map(([anahtar, y]) => { const [sid, , sira] = anahtar.split('|'); return [sid, +sira - 1, y]; });
-    for (const o of st.orders || []) for (const d of o.dugumler || []) for (const x of d.adimlar || []) {
-      if (x.fasonId != null) yerler.push([dugumSipId(o, d.dugum), rotaAdimlari(st, d.itemId).findIndex(t => rotaOpNo(t) === x.kaynakOpNo), x]);
-    }
     const fark = {}, sipOf = new Map(siparisler.map(s => [String(s.id), s])), urunOf = new Map(urunler.map(u => [u.id, u]));
-    for (const [sid, i, y] of yerler) {
+    for (const { sid, i, y } of emirAdimYerleri(st, st)) {
       const s = sipOf.get(sid), u = s && urunOf.get(s.urun), adim = u && (u.rota || [])[i];
       const z = adim && emirAdimFarki(rotaAdimlari(st, s.urun)[i], adim, y);
       if (z) (fark[sid] = fark[sid] || {})[adim.k] = z;
