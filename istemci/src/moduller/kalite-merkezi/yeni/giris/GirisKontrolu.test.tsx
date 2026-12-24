@@ -394,21 +394,118 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(within(satir('MK-0001')).getByText('Satın alma')).toBeTruthy();
   });
 
-  it('4892: müşteri iadesi listede "Müşteri iadesi" kaynağıyla görünür; reddi müşteriye geri göndermedir, tedarikçi ve getiren yazılmaz', async () => {
+  it('4892: müşteri iadesi listede "Müşteri iadesi" kaynağıyla görünür; kontrolü sağlam ve hatalıyı ayırır, kararsız gönderilir, tedarikçiye iade yazmaz', async () => {
     const iade = { siparisNo: null, tedarikciAdi: null, iade: true } as const;
     ac(MUHENDIS, 'giris-kontrolu', [{ ...GKK, malKabulSatirId: 14, malKabulNo: 'MK-0004', ...iade }]);
     const satir = within(await screen.findByRole('table', { name: 'Bekleyen GKK' })).getByText('MK-0004').closest('tr')!;
     expect(within(satir).getByText('Müşteri iadesi')).toBeTruthy();
     expect(within(satir).queryByText('Siparişsiz giriş')).toBeNull();
     cleanup();
-    ac(MUHENDIS, 'giris-kontrolu', [KARAR], {}, { tek: { ...KARAR, ...iade } });
+    const s = ac(MUHENDIS, 'giris-kontrolu', [{ ...GKK, ...iade }], {}, { tek: { ...GKK, ...iade } });
+    fireEvent.click(await screen.findByText('MK-0001'));
+    expect(await screen.findByRole('button', { name: /^Tamamı hatalı/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Şartlı kabul/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Bir kısmı hatalı/ }));
+    fireEvent.change(screen.getByLabelText('Hatalı'), { target: { value: '3' } });
+    expect(screen.queryByLabelText('Ciddiyet')).toBeNull();
+    expect(screen.queryByText(/tedarikçiye iade/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: "GKK'yı kaydet" }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: "GKK'yı kaydet" })).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(s.yazmalar.find((y) => y.yol.endsWith('/gkk'))?.govde).toMatchObject({ kabul: '7', hatali: '3', karar: null }); });
+  });
+
+  const IADE_SATIRI = { siparisNo: null, tedarikciAdi: null, iade: true } as const;
+  const KARARLI = { bekleyen: '3', yenidenIslenen: '0', ozet: null, satirlar: [] };
+  const iadeAc = async (ek: Partial<Kayit>, sonra: Partial<Kayit> = {}) => {
+    const kayit: Kayit = { ...KARAR, ...IADE_SATIRI, iadeKarari: KARARLI, ...ek };
+    const s = ac(MUHENDIS, 'giris-kontrolu', [kayit], {}, { tek: kayit });
+    const asil = s.fetch.getMockImplementation()!;
+    s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => {
+      if (!/\/12\/(iade-karari|yeniden-kontrol)$/.test(adres)) return asil(adres, istek);
+      s.yazmalar.push({ yol: adres.replace(/^\/api/, ''), govde: JSON.parse(String(istek?.body)) });
+      return json(200, { kayit: { ...kayit, ...sonra }, ayrinti: AYRINTI });
+    });
     fireEvent.click(await screen.findByRole('button', { name: /^Karar bekleyen/ }));
     fireEvent.click(await screen.findByText('MK-0002'));
-    const karar = await screen.findByLabelText(/^Karar/);
-    expect(within(karar).getByRole('option', { name: 'Red (müşteriye geri gönder)' })).toBeTruthy();
-    fireEvent.change(karar, { target: { value: 'red' } });
-    expect(screen.getByText(/müşteriye geri gönderme çıkışıyla/)).toBeTruthy();
-    expect(screen.queryByText(/tedarikçiye iade çıkışıyla|getirene iade çıkışıyla/)).toBeNull();
+    return s;
+  };
+
+  it('4892: hatalı iadeye adet adet karar yazılır; aşan, gerekçesiz ve irsaliyesiz karar gönderilmez, onay penceresi stoktan düşeni söyler', async () => {
+    const satirlar = [{ id: 1, asama: 'karar' as const, karar: 'hurda' as const, miktar: '1.000', saglam: null, hatali: null, irsaliyeNo: null, not: 'ORN çatlak', kisiAd: 'Deneme Kişi', zaman: '2026-10-30T10:00:00.000Z' }];
+    const s = await iadeAc({}, { ncrNo: 'NCR-X', durum: 'kapandi', karar: 'red', iadeKarari: { bekleyen: '0', yenidenIslenen: '0', ozet: '1 kg hurda', satirlar } });
+    const birinci = within(await screen.findByRole('listitem', { name: 'Karar 1' }));
+    expect((birinci.getByLabelText(/^Miktar/) as HTMLInputElement).value).toBe('3');
+    const yaz = () => { fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz' })); };
+    yaz();
+    expect(screen.getByRole('alert').textContent).toBe('Karar seçin.');
+    fireEvent.change(birinci.getByLabelText(/^Karar/), { target: { value: 'hurda' } });
+    fireEvent.change(birinci.getByLabelText(/^Miktar/), { target: { value: '1' } });
+    fireEvent.change(birinci.getByLabelText(/^Gerekçe/), { target: { value: 'ORN çatlak' } });
+    expect(screen.getByText('2 kg karar beklemeye devam eder.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Karar ekle' }));
+    const ikinci = within(screen.getByRole('listitem', { name: 'Karar 2' }));
+    expect((ikinci.getByLabelText(/^Miktar/) as HTMLInputElement).value).toBe('2');
+    fireEvent.change(ikinci.getByLabelText(/^Karar/), { target: { value: 'geri_gonder' } });
+    fireEvent.change(ikinci.getByLabelText(/^Miktar/), { target: { value: '2,5' } });
+    yaz();
+    expect(screen.getByRole('alert').textContent).toMatch(/bekleyeni \(3\) aşıyor/);
+    fireEvent.change(ikinci.getByLabelText(/^Miktar/), { target: { value: '2' } });
+    expect(screen.getByRole('alert').textContent).toMatch(/irsaliye no/);
+    fireEvent.change(ikinci.getByLabelText(/^İrsaliye no/), { target: { value: 'ORN-IRS-7' } });
+    expect(screen.getByRole('alert').textContent).toMatch(/gerekçesini/);
+    fireEvent.change(ikinci.getByLabelText(/^Gerekçe/), { target: { value: 'ORN müşteri istedi' } });
+    yaz();
+    const pencere = within(screen.getByRole('dialog', { name: 'Kararı yaz' }));
+    expect(pencere.getByText('2 kg müşteriye geri gönder (irsaliye ORN-IRS-7)')).toBeTruthy();
+    expect(pencere.getByText(/stoktan düşer/)).toBeTruthy();
+    expect(s.yazmalar).toEqual([]);
+    fireEvent.click(pencere.getByRole('button', { name: 'Kararı yaz' }));
+    await waitFor(() => { expect(s.yazmalar).toHaveLength(1); });
+    expect(s.yazmalar[0]).toEqual({ yol: '/kalite-merkezi/giris/12/iade-karari', govde: { ciddiyet: 'Majör', satirlar: [
+      { karar: 'hurda', miktar: '1', not: 'ORN çatlak', irsaliyeNo: null }, { karar: 'geri_gonder', miktar: '2', not: 'ORN müşteri istedi', irsaliyeNo: 'ORN-IRS-7' },
+    ] } });
+    expect(within(await screen.findByRole('list', { name: 'Verilen kararlar' })).getByText('1 kg hurdaya ayrıldı')).toBeTruthy();
+    expect(screen.getByText('İlk kontrolde hatalı')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Kararı yaz' })).toBeNull();
+  });
+
+  it('4892: yeniden işlenen adet yeniden kontrolle yazılır; bekleyen yokken karar formu çıkmaz', async () => {
+    const s = await iadeAc({ iadeKarari: { ...KARARLI, bekleyen: '0', yenidenIslenen: '3' } });
+    const saglam = await screen.findByLabelText('Sağlam');
+    expect(screen.queryByRole('button', { name: 'Kararı yaz' })).toBeNull();
+    fireEvent.change(saglam, { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Yine hatalı'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden kontrolü yaz' }));
+    expect(screen.getByRole('alert').textContent).toMatch(/yeniden işleneni \(3\) aşıyor/);
+    fireEvent.change(saglam, { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden kontrolü yaz' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Yeniden kontrolü yaz' })).getByRole('button', { name: 'Yaz' }));
+    await waitFor(() => { expect(s.yazmalar).toEqual([{ yol: '/kalite-merkezi/giris/12/yeniden-kontrol', govde: { saglam: '2', hatali: '1', not: null } }]); });
+  });
+
+  it('4892: iadenin formu müşteriyi, nedeni, sevk edildiği lotu ve uygunsuzluğu gösterir; aynı lottan depoda kalan varsa uyarır', async () => {
+    const iadeBilgisi = {
+      musteriAdi: 'ORN Müşteri A', neden: 'Hatalı', aciklama: 'çap büyük', sevkZamani: '2026-11-20T10:00:00+03:00', irsaliyeNo: 'ORN-IRS-5', siparisNo: 'ORN-SS-9', emirNo: 'ORN-UE-120',
+      asilLot: 'ORN-LT-40', asilLotEldeki: '3', ncrNo: 'ORN-NCR-7',
+    };
+    const iade = { siparisNo: null, tedarikciAdi: null, iade: true } as const;
+    const formAc = async (b: typeof iadeBilgisi | null) => {
+      ac(MUHENDIS, 'giris-kontrolu', [KARAR], {}, { tek: { ...KARAR, ...iade, iadeBilgisi: b, iadeKarari: KARARLI } });
+      fireEvent.click(await screen.findByRole('button', { name: /^Karar bekleyen/ }));
+      fireEvent.click(await screen.findByText('MK-0002'));
+      await screen.findByRole('listitem', { name: 'Karar 1' });
+    };
+    await formAc(iadeBilgisi);
+    const bilgi = document.querySelector<HTMLElement>('dl[aria-label="İade bilgisi"]')!;
+    for (const x of ['ORN Müşteri A', 'Hatalı', 'çap büyük', 'ORN-LT-40', 'ORN-IRS-5', 'ORN-SS-9', 'ORN-UE-120', 'ORN-NCR-7']) expect(within(bilgi).getByText(x)).toBeTruthy();
+    expect(screen.getByText(/Aynı lottan depoda 3/)).toBeTruthy();
+    expect(screen.queryByText('Tedarikçi')).toBeNull();
+    cleanup();
+    await formAc({ ...iadeBilgisi, asilLotEldeki: '0' });
+    expect(screen.queryByText(/Aynı lottan depoda/)).toBeNull();
+    cleanup();
+    await formAc(null);
+    expect(document.querySelector('dl[aria-label="İade bilgisi"]')).toBeNull();
   });
 
   it('Bugün: bekleyen satırın GKK düğmesi ve kısayol GKK sayfasına gider; Tümü listeyi açar', async () => {

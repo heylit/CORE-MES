@@ -41,7 +41,7 @@ describe('stok: sipariş kaleminden ayırma isteği (3429-3 F2, gerçek PostgreS
   const istekler = (siparisId: number) => o().sahip.sorgu<{ satir: number; miktar: string; durum: string; neden: string | null; talep: string | null }>(
     `SELECT siparis_satiri_id AS satir, miktar::text AS miktar, durum, iptal_nedeni AS neden, talep_no AS talep
        FROM stok_ayirma_istegi WHERE kaynak = 'siparis' AND siparis_id = $1 ORDER BY id`, [siparisId]);
-  const kalem = (id: number, malzemeNo: number, miktar: string, stoktan = true): SiparisAyirmaKalemi => ({ id, malzemeNo, ad: 'ORN kalem', miktar, birim: 'adet', stoktan });
+  const kalem = (id: number, malzemeNo: number, miktar: string, stoktan = true, cikan = 0): SiparisAyirmaKalemi => ({ id, malzemeNo, ad: 'ORN kalem', miktar, birim: 'adet', stoktan, cikan });
 
   before(async () => {
     ortam = await testVeritabaniKur('stok_siparis_ayirma');

@@ -86,9 +86,7 @@ export function KapanisOnaylari() {
             // "Onayımı bekleyen" sunucunun onay aşamasından kişinin rolüne göre süzülür; sayfa toplamı ona uymadığı için sayfalama yalnız öbür görünümlerdedir.
             sayfalama={gorunum === 'bekleyen' ? undefined : { sayfa: liste.data.sayfa, sayfaBoyu: liste.data.sayfaBoyu, toplam: liste.data.toplam, degistir: sayfaYaz, etiket: 'Kapanış sayfaları' }} />
         )}
-        <p className="tc-emir-not">
-          Satıra tıklayınca emrin kapanışı aşağıda açılır.
-        </p>
+        {satirlar.length > 0 && <p className="tc-emir-not">Satıra tıklayınca emrin kapanışı aşağıda açılır.</p>}
       </Kart>
       {secili !== null && <SeciliKapanis id={secili} yetkili={yetkili} />}
     </div>

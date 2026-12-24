@@ -2284,17 +2284,21 @@ export function birimFiyati(kgFiyati: string | null, stokBirimi: string | null, 
   return kgBasina === null ? null : ondalikCarp(kgFiyati, kgBasina.toFixed(OLCEK));
 }
 
-// Malzemenin geçerli birim fiyatı (4675): Finans'ta girilen birim maliyet, yoksa kg fiyatından birim fiyat, o da yoksa bilinmiyor (null).
-// İkisi de stok birimi başınadır; Finans maliyeti kartın birimiyle girilir, kg fiyatını birimFiyati çevirir.
+// Malzemenin geçerli birim fiyatı (4675, 4897): Finans'ta girilen birim maliyet, yoksa kg fiyatından birim fiyat, yoksa Satın Alma'daki son
+// teslimin fiyatı, o da yoksa bilinmiyor (null). Hepsi stok birimi başınadır; Finans maliyeti kartın birimiyle girilir, kg fiyatını birimFiyati çevirir.
 // Finans maliyeti TL değilse bugünün kuruyla çevrilir; kuru yoksa kullanılamaz sayılır. Sıfır maliyet girilmiş fiyattır ("bedava").
-export interface GecerliBirimFiyat { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | null }
+// Son alış siparişin kendi kuruyla TL'dir (ödenen bedel); eski olabileceği için teslim günü yanında döner.
+export interface GecerliBirimFiyat { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | 'son-alis' | null; alisGunu?: string }
 export function gecerliBirimFiyat(
   finans: { birimMaliyet: string; paraBirimi: string } | undefined, kurlar: ReadonlyMap<string, string>, kgBirimFiyati: string | null,
+  sonAlis?: { tryBirimFiyat: string | null; gun: string },
 ): GecerliBirimFiyat {
   const kur = finans === undefined ? undefined : kurlar.get(finans.paraBirimi);
   if (finans !== undefined && finans.paraBirimi === 'TRY') return { tryBirimFiyati: finans.birimMaliyet, kaynak: 'finans' };
   if (finans !== undefined && kur !== undefined) return { tryBirimFiyati: ondalikCarp(finans.birimMaliyet, kur), kaynak: 'finans' };
-  return kgBirimFiyati === null ? { tryBirimFiyati: null, kaynak: null } : { tryBirimFiyati: kgBirimFiyati, kaynak: 'satin-alma' };
+  if (kgBirimFiyati !== null) return { tryBirimFiyati: kgBirimFiyati, kaynak: 'satin-alma' };
+  if (sonAlis !== undefined && sonAlis.tryBirimFiyat !== null) return { tryBirimFiyati: sonAlis.tryBirimFiyat, kaynak: 'son-alis', alisGunu: sonAlis.gun };
+  return { tryBirimFiyati: null, kaynak: null };
 }
 
 // 2455-A: kg fiyatı girişinin denetimi ve izlenmesi. Bölme yarım yukarı yuvarlanır; bölen sıfırsa boş.

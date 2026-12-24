@@ -4,14 +4,14 @@ import type { EpostaEki } from '../bildirim/disari.ts';
 
 // KM-EP-1 (4686): giriş kontrolü e-postasının ayrıntısı. Kontrol notu, NCR gerekçesi ve fiyat verilmez.
 type Ayrinti = NonNullable<EpostaEki['ayrinti']>;
-export type GkkLotu = Pick<KmGirisKaydi, 'gkkNo' | 'malKabulNo' | 'iade' | 'siparisNo' | 'tedarikciAdi' | 'malzemeKod' | 'malzemeAd' | 'birim' | 'partiEtiketi' | 'durum' | 'kabulMiktar' | 'hataliMiktar' | 'karar' | 'ncrNo'>;
+export type GkkLotu = Pick<KmGirisKaydi, 'gkkNo' | 'malKabulNo' | 'iade' | 'iadeKarari' | 'siparisNo' | 'tedarikciAdi' | 'malzemeKod' | 'malzemeAd' | 'birim' | 'partiEtiketi' | 'durum' | 'kabulMiktar' | 'hataliMiktar' | 'karar' | 'ncrNo'>;
 
 const GKK_KARARI_ADI: Readonly<Record<NonNullable<KmGirisKaydi['karar']>, string>> = {
   kabul: 'Olduğu gibi kabul', sartli_kabul: 'Şartlı kabul', red: 'Ret, tedarikçiye iade',
 };
-// 4892: müşteri iadesinin reddi tedarikçiye değil müşteriye gider.
-export const gkkKarariAdi = (x: Pick<GkkLotu, 'karar' | 'iade'>): string | null =>
-  (x.karar === null ? null : x.karar === 'red' && x.iade === true ? 'Ret, müşteriye geri gönderim' : GKK_KARARI_ADI[x.karar]);
+// 4892: müşteri iadesinin kararı adet adettir ("1 adet hurda, 2 adet yeniden işle"); reddi tedarikçiye değil müşteriye gider.
+export const gkkKarariAdi = (x: Pick<GkkLotu, 'karar' | 'iade' | 'iadeKarari'>): string | null =>
+  x.iadeKarari?.ozet ?? (x.karar === null ? null : x.karar === 'red' && x.iade === true ? 'Ret, müşteriye geri gönderim' : GKK_KARARI_ADI[x.karar]);
 const tekil = (l: readonly (string | null)[]): string[] => [...new Set(l.filter((x): x is string => x !== null && x !== ''))];
 const hataliMi = (x: Pick<GkkLotu, 'hataliMiktar'>): boolean => Number(x.hataliMiktar ?? '0') > 0;
 const kabulluMu = (x: Pick<GkkLotu, 'kabulMiktar'>): boolean => Number(x.kabulMiktar ?? '0') > 0;

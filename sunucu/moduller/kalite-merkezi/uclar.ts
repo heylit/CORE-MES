@@ -4,11 +4,12 @@ import {
   kmBelgeParametresi, kmDegisiklikCevabi, kmDegisiklikSorgusu, kmDosyaBaglaGovdesi, kmDosyaCevabi, kmDosyaParametresi,
   kmEmirKaynaklariCevabi, kmEslesmeSayimiCevabi, kmParcaKaynaklariCevabi, kmParcaKaynaklariSorgusu,
   kmHataliBekleyenCevabi, kmHataliIncelemeCevabi, kmHataliIncelemeGovdesi, kmHataliKararCevabi, kmHataliKararGovdesi, kmHataliParametresi,
-  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmGirisParametresi, kmGirisPdfSorgusu,
+  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmIadeKarariGovdesi, kmIadeYenidenKontrolGovdesi, kmGirisParametresi, kmGirisPdfSorgusu,
   kmGeriYukleCevabi, kmGeriYukleGovdesi, kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
+import * as iadeKarari from './iade-karari.ts';
 import { gkkFormuDosyasi } from './gkk-formu-pdf.ts';
 import { hataliFormuDosyasi } from './hatali-formu-pdf.ts';
 import { gkkOrtakDosyayaYazmayiDene } from './gkk-ortak-dosya.ts';
@@ -517,6 +518,35 @@ export const uclar: Uc[] = [
     // 4589 b: dolu GKK formu Ortak Dosyalar'a; yazılamazsa GKK sürer, açılamayan listesine düşer.
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
       const cevap = await servis.girisKarari(db, kullanici, parametre.malKabulSatirId, govde);
+      await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
+      return cevap;
+    },
+  }),
+  // 4892: müşteri iadesinin hatalı adedine adetli karar ve yeniden işlenenin yeniden kontrolü; giriş kararıyla aynı yetki.
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/giris/:malKabulSatirId/iade-karari',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: kmGirisParametresi,
+    govde: kmIadeKarariGovdesi,
+    cevap: kmGirisCevabi,
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const cevap = await iadeKarari.iadeKarariVer(db, kullanici, parametre.malKabulSatirId, govde);
+      await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
+      return cevap;
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/giris/:malKabulSatirId/yeniden-kontrol',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: kmGirisParametresi,
+    govde: kmIadeYenidenKontrolGovdesi,
+    cevap: kmGirisCevabi,
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const cevap = await iadeKarari.iadeYenidenKontrol(db, kullanici, parametre.malKabulSatirId, govde);
       await gkkOrtakDosyayaYazmayiDene(db, kullanici, parametre.malKabulSatirId, denetimEki);
       return cevap;
     },

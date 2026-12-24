@@ -152,10 +152,15 @@ describe('iş havuzu ve tur sınırı (gerçek PostgreSQL)', { timeout: 120_000 
       const isler = await modulIsleriniKesfet(klasor);
       // Asılı turlar ortamdaki test havuzundan çok bağlantı tutar; sunucudaki gibi iş havuzu açılır.
       havuz = veritabaniAc({ pg: genisSureli() }, { sema, havuzBoyutu: isHavuzuBoyutu(isler) });
-      z = zamanlayiciKur({ vt: havuz, gunluk: sessiz, isler });
+      const zamanlayici = zamanlayiciKur({ vt: havuz, gunluk: sessiz, isler });
+      z = zamanlayici;
       z.baslat();
       await olana(() => kayit.giren.includes('oteki-0'), 15_000);
-      for (const modul of susanlar) assert.equal(girenler(modul).length, MODUL_BASINA_EN_COK_TUR, modul);
+      // Sınır, yer alan turla ölçülür: tur yerini bağlantısından önce alır, işe girişi ise bağlantının kurulmasını bekler.
+      const yerAlanlar = (modul: string): number =>
+        zamanlayici.durumlar().filter((d) => d.ad.startsWith(modul) && d.sonBaslama !== null).length;
+      for (const modul of susanlar) assert.equal(yerAlanlar(modul), MODUL_BASINA_EN_COK_TUR, modul);
+      await olana(() => susanlar.every((modul) => girenler(modul).length === MODUL_BASINA_EN_COK_TUR), 15_000);
       // Modül başına tek yer boşalır: giren, sırada önce bekleyendir.
       ilk.coz();
       await olana(() => susanlar.every((modul) => girenler(modul).length === MODUL_BASINA_EN_COK_TUR + 1), 15_000);

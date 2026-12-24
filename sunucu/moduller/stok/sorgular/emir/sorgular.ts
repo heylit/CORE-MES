@@ -2,14 +2,13 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { DevreyeFisiTuru, KaliteDurumu, MalzemeIstegiDurumu, TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL, MALZEME_KAYNAGI, SERBEST_BAKIYE_SQL } from '../ortak/sorgular.ts';
+import { DEFTER_FARKI_SECIMI, KRITIK_SAYISI_SQL, KULLANILABILIR_SQL, MALZEME_KAYNAGI, SERBEST_BAKIYE_SQL, SERBEST_MIKTAR_SQL } from '../ortak/sorgular.ts';
 
 // ---- İş kutusu ve dışa açık okumalar -----------------------------------------------------------------------------------------
 export const isKutusuSayilari = (db: Db): Promise<{ kabuldeBekleyen: number; eksiBakiye: number; kritik: number; logoFarki: number; logoHatasi: number } | null> => db.tek(
   `SELECT (SELECT count(DISTINCT b.malzeme_id)::int FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.tur = 'kabul' AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar > 0) AS "kabuldeBekleyen",
      (SELECT count(*)::int FROM stok_bakiye WHERE miktar < 0) AS "eksiBakiye",
-     (SELECT count(*)::int FROM stok_malzeme_ayari a WHERE a.kritik_seviye IS NOT NULL
-        AND COALESCE((SELECT sum(miktar) FROM stok_bakiye b WHERE b.malzeme_id = a.malzeme_id AND b.statu_id IS NULL AND b.${KULLANILABILIR_SQL}), 0) <= a.kritik_seviye) AS kritik,
+     ${KRITIK_SAYISI_SQL} AS kritik,
      (SELECT count(*)::int FROM stok_mal_kabul_satiri WHERE logo_durumu = 'fark_var') AS "logoFarki",
      (SELECT count(*)::int FROM stok_hareketi_logo WHERE logo_gonderim_durumu = 'hata') AS "logoHatasi"`);
 export const stokMiktarlari = (db: Db, malzemeIdler: number[]): Promise<{ malzemeId: number; toplam: string; kullanilabilir: string; uretimde: string }[]> => db.sorgu(
@@ -23,13 +22,12 @@ export const malzemeToplamlari = (db: Db, malzemeIdler: number[]): Promise<{ mal
 // 4620 D7d1 (8 a): serbest stok partinin parça revizyonuna göre (boş revizyon null). Süzgeç malzemeToplamlari'nın serbestiyle aynıdır;
 // satırların toplamı oradaki serbesttir. Partisiz bakiye revizyonu bilinmeyen sayılır.
 export const serbestRevizyonBakiyeleri = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; revizyon: string | null; miktar: string }[]> => db.sorgu(
-  `SELECT b.malzeme_id AS "malzemeId", p.parca_revizyonu AS revizyon, sum(b.miktar)::text AS miktar
-     FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
-    WHERE b.malzeme_id = ANY($1::int[]) AND ${SERBEST_BAKIYE_SQL('b')}
+  `SELECT b.malzeme_id AS "malzemeId", p.parca_revizyonu AS revizyon, sum(${SERBEST_MIKTAR_SQL('b', 'k')})::text AS miktar
+     FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
+    WHERE b.malzeme_id = ANY($1::int[]) AND ${SERBEST_BAKIYE_SQL('b', 'k')}
     GROUP BY 1, 2 ORDER BY 1, 2 NULLS FIRST`, [[...malzemeIdler]]);
 export const dusukStokSayisi = async (db: Db): Promise<number> => (await db.tek<{ n: number }>(
-  `SELECT count(*)::int AS n FROM stok_malzeme_ayari a WHERE a.kritik_seviye IS NOT NULL
-     AND COALESCE((SELECT sum(miktar) FROM stok_bakiye b WHERE b.malzeme_id = a.malzeme_id AND b.statu_id IS NULL AND b.${KULLANILABILIR_SQL}), 0) <= a.kritik_seviye`))?.n ?? 0;
+  `SELECT ${KRITIK_SAYISI_SQL} AS n`))?.n ?? 0;
 // Emre net çıkan miktar: sarf çıkışları eksi geri alınanlar (geri alma ters yöndedir).
 // Emirlere verilmiş net sarf, emir ve malzeme başına: üretime sarf ve hurdanın fire çıkışı (337 a); geri alma, geri aldığı hareketin emri ve
 // türüyle düşülür. ilkSarf: emre ilk üretime sarf çıkışının zamanı (PM-B17, bekleme finansmanı malzemeyi bu günden sayar); geri alma bu zamanı değiştirmez.

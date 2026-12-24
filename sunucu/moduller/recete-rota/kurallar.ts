@@ -592,7 +592,7 @@ export function tatilTarihleri(gunler: readonly { tarih: string; tur: 'tatil' | 
 
 
 const CIKIS_ETIKETI: Readonly<Record<NonNullable<Hareket['cikisNedeni']>, string>> = {
-  uretime_sarf: 'Üretime sarf', sevk: 'Sevk', fire: 'Fire', numune: 'Numune', diger: 'Stok çıkışı', tedarikci_iade: 'Tedarikçiye iade',
+  uretime_sarf: 'Üretime sarf', sevk: 'Sevk', fire: 'Fire', numune: 'Numune', diger: 'Stok çıkışı', tedarikci_iade: 'Tedarikçiye iade', musteriye_iade: 'Müşteriye geri gönderme',
 };
 
 // Stok hareketi -> prototipin `moves` satırı (kart #1186). Statü kimliği prototipin "step:<adım>" anahtarına çevrilir; tanımsız statü
@@ -1170,15 +1170,16 @@ export function rotaDilimiCevir(
 export type MaliyetKayitlari = ReadonlyMap<number, DurumMaliyeti['kisi'][string]>;
 const maliyetHaritasi = (k: MaliyetKayitlari): DurumMaliyeti['kisi'] =>
   Object.fromEntries([...k].map(([id, g]) => [String(id), { birimMaliyet: g.birimMaliyet, paraBirimi: g.paraBirimi, surum: g.surum }]));
-// 4675: malzemede geçerli birim fiyat (Finans, yoksa kg fiyatı) TL olarak yazılır. Sürüm yalnız Finans kaydınındır. Kuru olmayan dövizli
+// 4675, 4897: malzemede geçerli birim fiyat (Finans, yoksa kg fiyatı, yoksa son alış) TL olarak yazılır. Sürüm yalnız Finans kaydınındır. Kuru olmayan dövizli
 // Finans kaydı, yerine geçecek fiyat da yoksa kendi para birimiyle kalır.
-export type GecerliFiyatlar = ReadonlyMap<number, { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | null }>;
+export type GecerliFiyatlar = ReadonlyMap<number, { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | 'son-alis' | null; alisGunu?: string }>;
 export function malzemeMaliyetHaritasi(finans: MaliyetKayitlari, fiyatlar: GecerliFiyatlar): DurumMaliyeti['malzeme'] {
   const sonuc: DurumMaliyeti['malzeme'] = maliyetHaritasi(finans);
   for (const [no, f] of fiyatlar) {
     if (f.tryBirimFiyati === null || f.kaynak === null) continue;
     sonuc[String(no)] = {
       birimMaliyet: f.tryBirimFiyati, paraBirimi: 'TRY', surum: finans.get(no)?.surum ?? null, kaynak: f.kaynak,
+      ...(f.alisGunu === undefined ? {} : { alisGunu: f.alisGunu }),
     };
   }
   return sonuc;

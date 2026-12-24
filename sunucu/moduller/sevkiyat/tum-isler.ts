@@ -610,6 +610,7 @@ export const urunKalemininEmri = (db: Db, id: number): Promise<number | null> =>
 export const hareketsizFasonAdimi = (db: Db, id: number): Promise<number | null> => sorgu.hareketsizFasonAdimi(db, id);
 // cikan: ürün kaleminde stoktan düşen adet (4726). Erken çıkışta kalemin adedinden az olabilir ya da kalemin adedi yoktur; kalem çıkan
 // adedi taşır, adedi bilinen kalemin kalanı yeni kalemde bekler. Verilmezse (stoğu izlenmeyen ürün) adet değişmez.
+// 4935: sipariş kaleminde kalan için kayıt açılmaz, kalem küçülünce siparişin kalanı kendiliğinden yeniden aday olur.
 // 4819: siparişten fazla sevk çıkan adetle denetlenir; araçla giden kalem de, çünkü erken bırakılanın adedi işe girdikten sonra belli olur.
 // Adedi bilinmeden çıkan ürün emir bitince bütün sağlamı alır ve fazlası hiç sorulmazdı; siparişe bağlıysa adet istenir.
 export async function depoCikisiYaz(db: Db, kisiId: number, id: number, cikan: string | null = null, fazlaOnayi?: FazlaSevkOnayi): Promise<void> {
@@ -620,6 +621,7 @@ export async function depoCikisiYaz(db: Db, kisiId: number, id: number, cikan: s
     await sorgu.kalemAdediYaz(db, id, cikan);
     if (kalan !== null) await sorgu.kalanKalemiAc(db, id, kalan);
   }
+  if (k.kaynak === 'siparis' && cikan !== null) await sorgu.kalemAdediYaz(db, id, cikan);
   await sorgu.depoYaz(db, id, kisiId, null, true);
   await fazlaSevkDenetle(db, kisiId, [id], fazlaOnayi);
 }

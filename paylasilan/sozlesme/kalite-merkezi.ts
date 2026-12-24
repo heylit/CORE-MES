@@ -265,6 +265,15 @@ export const kmHataliIncelemeCevabi = z.object({
 export const KM_GIRIS_DURUMLARI = ['gkk_bekliyor', 'karar_bekliyor', 'kapandi'] as const;
 export const KM_GIRIS_KARARLARI = ['kabul', 'sartli_kabul', 'red'] as const;
 export type KmGirisKarari = (typeof KM_GIRIS_KARARLARI)[number];
+// 4892: müşteri iadesinin hatalı adedine verilen kararlar; bir iadeye birden çok karar yazılır.
+export const KM_IADE_KARARLARI = ['kabul', 'sartli_kabul', 'yeniden_isle', 'hurda', 'geri_gonder'] as const;
+export type KmIadeKarari = (typeof KM_IADE_KARARLARI)[number];
+const kmIadeKararSatiri = z.object({
+  id: z.number().int(), asama: z.enum(['karar', 'yeniden_kontrol']), karar: z.enum(KM_IADE_KARARLARI).nullable(), miktar: ondalikMetinSemasi.nullable(),
+  saglam: ondalikMetinSemasi.nullable(), hatali: ondalikMetinSemasi.nullable(), irsaliyeNo: z.string().nullable(), not: z.string().nullable(),
+  kisiAd: z.string().nullable(), zaman: zamanSemasi,
+});
+export type KmIadeKararSatiri = z.output<typeof kmIadeKararSatiri>;
 // 3118: GKK türü kartın türünden gelir (paylasilan/gkk-sablonlari.ts): varsayılan formu ve numaranın {TUR} alanını seçer.
 export const KM_GKK_TURLERI = ['hammadde', 'yari_mamul', 'mamul', 'sarf'] as const;
 export type KmGkkTuru = (typeof KM_GKK_TURLERI)[number];
@@ -298,6 +307,13 @@ export const kmGirisKaydi = z.object({
   malKabulNo: z.string(),
   // 4892: müşteriden dönen parça; tedarikçisi ve satın alma siparişi yoktur. Eski sunucu göndermez.
   iade: z.boolean().optional(),
+  // Asıl lot, kontrol edilen lot değildir: parçanın sevk edildiği lottur. asilLotEldeki: o lottan depoda duran miktar. Bilinmeyen alan null.
+  iadeBilgisi: z.object({
+    musteriAdi: z.string().nullable(), neden: z.string(), aciklama: z.string().nullable(), sevkZamani: zamanSemasi.nullable(), irsaliyeNo: z.string().nullable(),
+    siparisNo: z.string().nullable(), emirNo: z.string().nullable(), asilLot: z.string().nullable(), asilLotEldeki: ondalikMetinSemasi.nullable(), ncrNo: z.string().nullable(),
+  }).nullable().optional(),
+  // Hatalının adetli kararı; giriş kontrolü verilmemiş iadede ve iade olmayan satırda null.
+  iadeKarari: z.object({ bekleyen: ondalikMetinSemasi, yenidenIslenen: ondalikMetinSemasi, ozet: z.string().nullable(), satirlar: z.array(kmIadeKararSatiri) }).nullable().optional(),
   zaman: zamanSemasi,
   malzemeId: z.number().int(),
   malzemeKod: z.string().nullable(),
@@ -464,6 +480,25 @@ export const kmGirisGkkGovdesi = z.object({
   kontrol: kmGkkKontrolu.nullish().transform((d) => d ?? null),
   karar: kmGirisKararGovdesi.nullish().transform((d) => d ?? null),
 }).strict();
+// 4892: iadenin hatalı adedine karar. Gerekçe her satırda zorunludur (şartlı kabulde şarttır); irsaliye yalnız geri göndermede yazılır.
+export const KM_IADE_KARAR_SATIRI_SINIRI = 10;
+export const kmIadeKarariGovdesi = z.object({
+  satirlar: z.array(z.object({
+    karar: z.enum(KM_IADE_KARARLARI),
+    miktar: sifirOlabilirMiktar.refine((d) => Number(d) > 0, 'Miktar sıfırdan büyük olmalı.'),
+    not: z.string().trim().min(1, 'Gerekçe yazılır.').max(500, 'Gerekçe en çok 500 karakter olur.'),
+    irsaliyeNo: z.string().trim().max(60, 'İrsaliye no en çok 60 karakter olur.').nullish().transform((d) => (d ? d : null)),
+  }).strict().superRefine((s, b) => {
+    if (s.karar === 'geri_gonder' && s.irsaliyeNo === null) b.addIssue({ code: 'custom', path: ['irsaliyeNo'], message: 'Müşteriye geri göndermede irsaliye no yazılır.' });
+    if (s.karar !== 'geri_gonder' && s.irsaliyeNo !== null) b.addIssue({ code: 'custom', path: ['irsaliyeNo'], message: 'İrsaliye no yalnız müşteriye geri göndermede yazılır.' });
+  })).min(1, 'En az bir karar satırı yazılır.').max(KM_IADE_KARAR_SATIRI_SINIRI),
+  ciddiyet: z.enum(KM_CIDDIYETLER),
+}).strict();
+export const kmIadeYenidenKontrolGovdesi = z.object({
+  saglam: sifirOlabilirMiktar,
+  hatali: sifirOlabilirMiktar,
+  not: z.string().trim().max(500, 'Not en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
+}).strict();
 // Malzeme kartı ve lotun GKK'da görünen ayrıntısı (salt okuma; kartta yoksa null ya da boş dizi).
 export const kmGirisAyrintisi = z.object({
   kartTuru: z.string().nullable(),
@@ -503,6 +538,10 @@ export type KmGirisKararGovdesi = z.input<typeof kmGirisKararGovdesi>;
 export type KmGirisCevabi = z.output<typeof kmGirisCevabi>;
 export type KmGirisGkkIstegi = z.output<typeof kmGirisGkkGovdesi>;
 export type KmGirisKararIstegi = z.output<typeof kmGirisKararGovdesi>;
+export type KmIadeKarariGovdesi = z.input<typeof kmIadeKarariGovdesi>;
+export type KmIadeKarariIstegi = z.output<typeof kmIadeKarariGovdesi>;
+export type KmIadeYenidenKontrolGovdesi = z.input<typeof kmIadeYenidenKontrolGovdesi>;
+export type KmIadeYenidenKontrolIstegi = z.output<typeof kmIadeYenidenKontrolGovdesi>;
 
 export type KmIlkParcaBekleyenCevabi = z.output<typeof kmIlkParcaBekleyenCevabi>;
 export type KmGecmisCevabi = z.output<typeof kmGecmisCevabi>;

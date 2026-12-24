@@ -99,7 +99,7 @@ export const SINIF_GEREKCESI_ILETISI = 'Önerilen sınıftan farklı sınıf se�
 
 export const FAI_TURLERI = ['tam', 'kismi'] as const;
 export const FAI_DURUMLARI = ['bekliyor', 'onaylandi'] as const;
-// Kapanış koşulu sahibi modül bağlı değilse 'bilinmiyor' döner (Aşama 1).
+// Kanıtı sistemde bulunamayan kapanış koşulu 'bilinmiyor' döner.
 export const KAPANIS_KOSULLARI = ['kararlar', 'fai', 'ecn', 'uyumsuz_seri', 'yeni_revizyonla_uretim'] as const;
 
 // ECN (3832): yayınlanan değişikliğin bölümlere bildirimi. Her bölüm önce okuduğunu, sonra uyguladığını teyit eder; teyit geri alınmaz.
@@ -144,12 +144,10 @@ export const IMZA_ANLAMLARI = {
   fai_onaylandi: 'İlk parçanın tasarıma uygunluğunu onaylıyorum',
   kapandi: 'Değişikliğin uygulandığını ve doğrulandığını onaylıyorum',
 } as const satisfies Partial<Record<(typeof GECMIS_OLAYLARI)[number], string>>;
-// Bağlı olmayan kapanış koşulu varken imza uygulamayı ve doğrulamayı onaylayamaz; kanıtı sistemde olmayanı onaylatmamak için
-// kapatanın bilinmeyeni kabul ettiğini söyler (UYUM-BORCU 2, 5).
-// ECO yalnız bütün koşullar kanıtlıyken kapanır (K16 a): bağlı olmayan koşul ('bilinmiyor') kapanışı da engeller,
+// ECO yalnız bütün koşullar kanıtlıyken kapanır (K16 a): kanıtı sistemde olmayan koşul ('bilinmiyor') da kapanışı engeller,
 // yoksa imza sistemde kanıtı olmayan uygulamayı onaylamış olur. İstemci düğmesi ve sunucu aynı kuralı kullanır.
 export const kapatilabilirMi = (kosullar: readonly { durum: (typeof KOSUL_HALLERI)[number] }[]): boolean => kosullar.every((k) => k.durum === 'tamam');
-export const KAPANIS_ENGELI = 'Kapanış koşullarının hepsi tamam olmadan ECO kapanmaz. Bilinmeyen koşul, sahibi modül bağlanınca kapanır.';
+export const KAPANIS_ENGELI = 'Kapanış koşullarının hepsi tamam olmadan ECO kapanmaz. Eksik koşulun nedeni kapanış listesinde yazar.';
 // Yönetici aşması (3832, "Kapanmaz, yönetici aşar"): kalan tek engel ECN teyidiyse (eksik teyit ya da 3832'den önce yayınlanmış ECO'da
 // ECN kaydı yok) yalnız yönetici gerekçeyle kapatır. Öteki koşullar aşılmaz.
 export const ecnAsilabilirMi = (kosullar: readonly { kosul: string; durum: (typeof KOSUL_HALLERI)[number] }[]): boolean =>

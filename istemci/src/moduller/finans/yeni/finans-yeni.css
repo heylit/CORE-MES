@@ -32,7 +32,12 @@
 }
 .tc-fy-fatura { cursor: pointer; }
 .tc-fy-satir > :first-child, .tc-fy-fatura > span { min-width: 0; overflow-wrap: anywhere; }
-.tc-fy-fatura > span > small { display: block; }
+.tc-fy-fatura > span > small, .tc-fy-satir > span > small { display: block; }
+/* Tutarlar satırdan satıra aynı hizada; ada yer kalmayınca tutar ve düğme alt satıra iner. */
+.tc-fy-odeme { flex-wrap: wrap; }
+.tc-fy-odeme > :first-child { flex: 1 1 calc(var(--dokunma) * 5); }
+.tc-fy-odeme-sag { display: grid; grid-template-columns: 1fr calc(var(--dokunma) * 3.2); align-items: center; justify-items: start; gap: var(--b-3); margin-inline-start: auto; }
+.tc-fy-odeme-sag > .tc-fy-tutar { justify-self: end; }
 .tc-fy-tutar { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tc-fy-cek { display: flex; flex-direction: column; gap: var(--b-2); }
 

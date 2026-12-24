@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { HaftalikHedef, HaftalikRaporCevabi } from '#paylasilan/sozlesme/uretim-emirleri-haftalik.ts';
-import { FiltreCipleri, Kart, OzetSeridi, SayiKarti, Simge } from '../../../ortak/arayuz/index.ts';
+import { FiltreCipleri, Kart, OzetSeridi, Rozet, SayiKarti, Simge } from '../../../ortak/arayuz/index.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
 
 // 4712: haftalık raporun infografik parçaları. Hedefi olmayan yer taralı çizilir ve nedeni yazar; sıfır ya da yüzde uydurulmaz.
@@ -213,12 +213,13 @@ export function TermineGore({ r }: { r: HaftalikRaporCevabi }) {
 
 export function GelecekHafta({ r }: { r: HaftalikRaporCevabi }) {
   const gunler = [...new Set(r.gelecek.map((e) => e.termin))];
+  const riskli = r.gelecek.filter((e) => e.risk).length;
   return (
-    <Kart baslik="Gelecek hafta termini olanlar" baslikEki={<span className="tc-hr-ek">{`${String(r.gelecek.length)} emir`}</span>}>
+    <Kart baslik="Gelecek hafta termini olanlar" baslikEki={<span className="tc-hr-ek">{`${String(r.gelecek.length)} emir${riskli > 0 ? ` · ${String(riskli)} emrin planı termin sonrası` : ''}`}</span>}>
       {gunler.length === 0 ? <p className="tc-hr-bos">Gelecek hafta termini olan açık emir yok.</p> : (
         <ul className="tc-hr-gelecek">
           {gunler.map((t) => <li key={t}><span className="tc-hr-gelecek-gun">{GUN[(new Date(`${t}T00:00:00Z`).getUTCDay() + 6) % 7]} <b>{gunNo(t)}</b></span>
-            <span>{r.gelecek.filter((e) => e.termin === t).map((e) => <Link key={e.emirId} to={`/uretim-emirleri/${String(e.emirId)}`} title={e.parca ?? ''}><b>{e.emirNo}</b><small>{`${String(e.kalanAdim)} adım kaldı`}</small></Link>)}</span></li>)}
+            <span>{r.gelecek.filter((e) => e.termin === t).map((e) => <Link key={e.emirId} to={`/uretim-emirleri/${String(e.emirId)}`} title={e.parca ?? ''}><b>{e.emirNo}</b><small>{`${String(e.kalanAdim)} adım kaldı`}</small>{e.risk && e.planBitis !== null && <Rozet ton="uyari">{`Plan ${tarihMetni(e.planBitis)}`}</Rozet>}</Link>)}</span></li>)}
         </ul>
       )}
     </Kart>

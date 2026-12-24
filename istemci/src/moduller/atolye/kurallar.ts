@@ -475,7 +475,7 @@ export function stokYukleri(
   return sonuc;
 }
 
-// Parça (kalem) listesi: göz kalemleri, kalem görünümleri ve üretim emirlerindeki parça numaralarının birleşimi.
+// Parça (kalem) listesi: raflardaki stok, kalem görünümleri ve üretim emirlerindeki parça numaralarının birleşimi.
 // Makine bilgisi emirlerden çıkar (ayrı tablo yok): süren emrin istasyonu ve geçmiş emirlerin istasyonları.
 export interface ParcaMakinesi {
   id: number;
@@ -486,21 +486,27 @@ export interface ParcaMakinesi {
   son: string;
 }
 
+// İçinde stok olan göz (Stok'un göz özeti) ve parçanın o gözdeki miktarı.
+export interface StokluGoz { rafId: number; bolme: number; kat: number; goz: number; adres: string; malzemeler: GozMalzemeleri }
+export type ParcaGozu = Omit<StokluGoz, 'malzemeler'> & { miktar: string };
+
 export interface ParcaSatiri {
   anahtar: string;
   kod: string;
-  // Göz kaydındaki ya da emirdeki ad; ikisi de yoksa null.
+  // Emirdeki ad; yoksa null (kartın adı malzeme alanındadır).
   ad: string | null;
   gorunum: KalemGorunumu | null;
   // Kodun eşleştiği malzeme kartı (ATL-36); null: kodla eşleşen kart yok.
   malzeme: KalemMalzemesi | null;
   // Üretim emrinin bağlı olduğu kart: kod stok koduyla eşleşmese de parçanın kartı vardır; ikisi de null ise ekranda uyarı.
   emirKartiNo: number | null;
-  gozler: GozKalemi[];
+  gozler: ParcaGozu[];
   makineler: ParcaMakinesi[];
 }
 
-export function parcaListesi(gozKalemleri: readonly GozKalemi[], gorunumler: readonly KalemGorunumu[], emirler: readonly Emir[]): ParcaSatiri[] {
+// Raftaki malzeme, kartı ya da stok kodu aynı olan her satıra yazılır (parça numarası kodundan farklı olan emir kartından bulunur); eşi yoksa
+// kendi satırını açar.
+export function parcaListesi(stokluGozler: readonly StokluGoz[], gorunumler: readonly KalemGorunumu[], emirler: readonly Emir[]): ParcaSatiri[] {
   const satirlar = new Map<string, ParcaSatiri>();
   const satir = (kod: string): ParcaSatiri => {
     const a = parcaAnahtari(kod);
@@ -514,12 +520,6 @@ export function parcaListesi(gozKalemleri: readonly GozKalemi[], gorunumler: rea
     const s = satir(k.kod);
     s.gorunum = k;
     s.malzeme ??= k.malzeme;
-  }
-  for (const g of gozKalemleri) {
-    const s = satir(g.kod);
-    s.gozler.push(g);
-    s.ad ??= g.ad;
-    s.malzeme ??= g.malzeme;
   }
   for (const e of emirler) {
     if (e.durum === 'iptal') continue;
@@ -536,8 +536,27 @@ export function parcaListesi(gozKalemleri: readonly GozKalemi[], gorunumler: rea
       s.makineler.push({ id: e.istasyon.id, ad: e.istasyon.ad, emirSayisi: 1, suruyor: e.durum === 'basladi', son: zaman });
     }
   }
+  const kartEsleri = new Map<number, Set<ParcaSatiri>>();
   for (const s of satirlar.values()) {
-    s.gozler.sort((a, b) => a.adres.localeCompare(b.adres, 'tr'));
+    for (const no of [s.malzeme?.no ?? null, s.emirKartiNo]) if (no !== null) kartEsleri.set(no, (kartEsleri.get(no) ?? new Set()).add(s));
+  }
+  for (const { malzemeler, ...yer } of stokluGozler) {
+    for (const m of malzemeler) {
+      const kod = m.stokKodu ?? `Malzeme ${m.malzemeId}`;
+      const esler = new Set(kartEsleri.get(m.malzemeId));
+      const kodEsi = satirlar.get(parcaAnahtari(kod)) ?? (esler.size === 0 ? satir(kod) : undefined);
+      if (kodEsi) {
+        esler.add(kodEsi);
+        if (m.stokKodu !== null) kodEsi.malzeme ??= { no: m.malzemeId, stokKodu: m.stokKodu, ad: m.ad };
+      }
+      for (const s of esler) {
+        s.ad ??= m.ad;
+        s.gozler.push({ ...yer, miktar: gozMiktarMetni([m]) ?? '' });
+      }
+    }
+  }
+  for (const s of satirlar.values()) {
+    s.gozler.sort((a, b) => a.adres.localeCompare(b.adres, 'tr', { numeric: true }));
     s.makineler.sort((a, b) => Number(b.suruyor) - Number(a.suruyor) || b.son.localeCompare(a.son));
   }
   return [...satirlar.values()].sort((a, b) => a.kod.localeCompare(b.kod, 'tr'));

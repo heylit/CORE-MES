@@ -261,6 +261,10 @@ export function revizyonKunyeleri(db: Db, idler: readonly number[]): Promise<{ i
   );
 }
 
+// 4944: revizyonun rotası; aynı parçanın Standart ve öteki rotaları ayrılır.
+export const revizyonRotalari = (db: Db, idler: readonly number[]): Promise<{ id: number; rotaId: number }[]> =>
+  db.sorgu('SELECT id, rota_id AS "rotaId" FROM rota_revizyonu WHERE id = ANY($1::int[])', [idler]);
+
 // Üretim emrinin "Rota" bilgisi (4484): kaynak revizyonun rotası (ad, Standart mı), harfi, yürürlüğe alındığı an ve aynı rotanın şimdi
 // yürürlükteki revizyonunun harfi (yoksa null).
 export interface EmirRotaKunyesi { id: number; rotaAd: string; standart: boolean; harf: string; yururlugeAlma: string | null; yururlukteHarf: string | null }

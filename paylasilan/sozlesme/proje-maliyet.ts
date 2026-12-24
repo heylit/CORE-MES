@@ -40,7 +40,7 @@ export const sapanIsEmriSemasi = z.object({
 
 // Ekranda uyarı satırı olarak çıkan eksik veri: bağlanmamış kaynak ya da girilmemiş fiyat.
 export const EKSIK_VERILER = [
-  'siparis_yok', 'kur_yok', 'is_emirleri_bagli_degil', 'fason_bagli_degil', 'birim_maliyet_eksik', 'genel_gider_orani_yok', 'talas_dusulmedi', 'faiz_yok', 'vade_yok', 'amortisman_dahil_degil', 'satirsiz_emir', 'butce_kuru_yok', 'is_emri_yok', 'plan_tarihi_yok', 'iscilik_plani_yok',
+  'siparis_yok', 'kur_yok', 'is_emirleri_bagli_degil', 'fason_bagli_degil', 'birim_maliyet_eksik', 'genel_gider_orani_yok', 'talas_dusulmedi', 'faiz_yok', 'vade_yok', 'amortisman_dahil_degil', 'satirsiz_emir', 'butce_kuru_yok', 'is_emri_yok', 'plan_tarihi_yok', 'iscilik_plani_yok', 'fason_siparisi_yok',
 ] as const;
 export type EksikVeri = (typeof EKSIK_VERILER)[number];
 
@@ -62,6 +62,10 @@ export const projeMaliyetCevabi = z.object({
   gelir: tutar,
   // Faturalanan kısmın bugünün kuruyla değeri eksi fatura kuruyla değeri; gelire eklenmez, ayrı satırdır (1398 a). Fiyat yetkisi yoksa null.
   kurFarki: tutar,
+  // 4897: siparişin satış faturalarından projenin payı, belge kuruyla TL ve KDV hariç, iadesi düşülmüş; iade o paydaki iade tutarı. Gelire ve
+  // katkıya girmez. Fatura yoksa ikisi de null; iade yoksa iade null. Fiyat yetkisi yoksa null.
+  faturalanan: tutar,
+  iade: tutar,
   // 4370: projenin emirlerinde kalem miktarını aşan adet (gelire girmez, stokta kalır); fazla yoksa null. Adettir, fiyat yetkisi istemez.
   fazlaAdet: z.number().nonnegative().nullable(),
   // Proje bütçesi TRY (198 a; döviz bütçe bugünün kuruyla); girilmemişse hedef plan maliyetidir.

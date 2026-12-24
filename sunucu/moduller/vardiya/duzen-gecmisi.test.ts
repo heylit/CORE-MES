@@ -165,6 +165,23 @@ describe('4888: vardiya düzeni bugün değişince geçmiş gün değişmez (ger
     assert.ok(t.get(`is-merkezi:${merkezB}`)!.gunler.every((g) => g.dakika === 480));
   });
 
+  test('K20: bugünkü düzeni aynı, geçmişi ayrı iki iş merkezi ve iki kişi birlikte okununca takvimleri karışmaz', async (t) => {
+    const ofiscininAtamasi = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) SELECT istasyon_id, $2, baslangic, yuzde FROM istasyon_kisi WHERE kisi_id = $1 RETURNING id", [kisi, ofisci]))!.id;
+    t.after(() => o().sahip.sorgu('DELETE FROM istasyon_kisi WHERE id = $1', [ofiscininAtamasi]));
+    await o().sahip.sorgu("UPDATE vardiya SET bitis = '22:00' WHERE id = $1", [aksam]);
+    await o().sahip.sorgu('INSERT INTO vardiya_matrisi (is_merkezi_id, gun, vardiya_id) SELECT $1, g, $2 FROM generate_series(1, 7) g', [merkezB, gunduz]);
+    await o().sahip.sorgu('INSERT INTO vardiya_kisi (kisi_id, vardiya_id) VALUES ($1, $3), ($2, $4)', [kisi, ofisci, gunduz, aksam]);
+    const oku = async () => {
+      const kaynaklar = [{ tur: 'is-merkezi', id: merkezB }, { tur: 'is-merkezi', id: merkez }, { tur: 'kisi', id: kisi }, { tur: 'kisi', id: ofisci }] as const;
+      return [...(await vt().tx((db) => calismaTakvimleri(db, kaynaklar, { baslangic: dun, bitis: bugun }))).values()].map((x) => x!.gunler.map((g) => g.dakika));
+    };
+    await komut(`/kisi-vardiyalari/${ofisci}/belirle`, { vardiyaId: gunduz });
+    assert.deepEqual(await oku(), [[480, 480], [840, 840], [480, 480], [360, 480]]);
+    await komut('/vardiya-matrisi/toplu-yaz', { isMerkeziIdleri: [merkez], gunler: [1, 2, 3, 4, 5, 6, 7], vardiyaIdleri: [gunduz], kip: 'ayarla' });
+    assert.deepEqual(await oku(), [[480, 480], [840, 480], [480, 480], [360, 480]]);
+  });
+
   test('K6, T4: dün başlayan gece vardiyası dünün, bugün başlayan bugünün saatiyledir; örtüşen dakika bir kez, boşluk sayılmaz', async () => {
     await o().sahip.sorgu("UPDATE vardiya SET baslangic = '23:00', bitis = '07:00' WHERE id = $1", [aksam]);
     const v = (await bugunkuTakvim()).vardiyalar.find((x) => x.id === gunduz)!;

@@ -37,6 +37,8 @@ export { gkkKabulAdediYaz, stogaYansiyanlariGetir, stogaYansiyanYaz, adimSonSagl
 export { kontrolModeliGetir, kontrolModelleriGetir } from './sorgular/ust-emir/sorgular.ts';
 export { satirlarinGelirAdetleri, satirlarinGelirEmirleri, satirlarinGelirTelafileri } from './sorgular/ust-emir/sorgular.ts';
 export { ustKayitlarinPartileri, ustKayitAtalariGetir } from './sorgular/ust-emir/sorgular.ts';
+// 4944: ayrı satırda; uzun ithal listesi her trende çakışmasın.
+export { bilesenIzleriniGetir, malzemelerinUretimIzleriniGetir, type UretimIziSatiri } from './sorgular/ust-emir/sorgular.ts';
 export { yeniBitenEmirleriGetir } from './sorgular/ust-emir/sorgular.ts';
 export { emirdeKalanHataliAdetleri } from './sorgular/kapanis/sorgular.ts';
 export { gidisNetAdedi, fasonHareketiIslemi, acikFasonAdimlari, fasonDonusIslemleri } from './sorgular/is-emri/sorgular.ts';
@@ -51,7 +53,7 @@ export {
 export {
   type ArsivSatiri, arsivSatiri, type OzetSatiri, ozetGetir, gunlukUretimGetir, durusSureleriGetir, bitenEmirler, istasyonDurusSureleri, type AcikDurusSatiri, acikDuruslar,
   calismayaGecisAnlari, malzemeninEmirSayisi, type KullanimSatiri, acikKullanimlar, araliktakiKullanimlar, yeriKilitle, elleKatiliminiKapat, adimdaAcikCalismaVarMi, acikMakineleriGetir, isEmriMakineleriGetir, kullanimBul, emrinAcikKullanimSayisi, kullanimAc, girisKullanimlari, kullanimlariSifirla,
-  emrinKullanimlariniKapat, kullanimKapat, sonKapananMakineler, adiminAcikKullanimlari, smartesKullanimlari, tezgahsizAraliklarGetir, makinedenAyrilmisMi, type CalisilanMakine, calisilanMakineleriGetir, type KatilimSatiri, katilimlarGetir, sonKatilim, katilimAc, adimaKatildiMi, katilimKapat,
+  emrinKullanimlariniKapat, kullanimKapat, sonKapananMakineler, adiminAcikKullanimlari, smartesKullanimlari, tezgahsizAraliklarGetir, makinedenAyrilmisMi, adimdaAcikKatilimVar, araliktakiTerminalIsi, donebilecekIsler, type CalisilanMakine, calisilanMakineleriGetir, type KatilimSatiri, katilimlarGetir, sonKatilim, katilimAc, adimaKatildiMi, katilimKapat,
   katilimAyrildi, emrinKatilimlariniKapat,
 } from './sorgular/kullanim/sorgular.ts';
 export {

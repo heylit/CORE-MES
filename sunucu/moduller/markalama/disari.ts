@@ -19,5 +19,7 @@ export type { EmirLotCozucusu as MarkalamaEmirLotCozucusu } from './servis.ts';
 export { emirSevkCozucusuKaydet as markalamaEmirSevkCozucusu } from './servis.ts';
 // Değişiklik Yönetimi konfigürasyon kilidi (3998-6; 3998 b): tanımların kayıtlı sürümleri (yeni önce); yetki denetlemez.
 export { parcaninMarkalamaSurumleri as parcaninMarkalamaTanimlari, type MarkalamaSurumKaydi } from './sorgular.ts';
+// 4944: ECO kapanışının seri kanıtı; bağı kablolama kurar, yetki denetlemez.
+export { emirSeriOzetleri, type EmirSeriOzeti } from './sorgular.ts';
 // ECO kapısı (3908): Değişiklik Yönetimi kablolamada bağlar (o modül markalamayı ithal eder).
 export { markalamaEcoKapisiKaydet, type MarkalamaEcoKapisi, type MarkalamaEcoKapisiGirdisi } from './servis.ts';

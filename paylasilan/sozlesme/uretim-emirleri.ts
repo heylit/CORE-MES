@@ -354,7 +354,10 @@ export const emirRotasiSemasi = z.object({
 export type EmirRotasi = z.output<typeof emirRotasiSemasi>;
 export const izlemeEmirSemasi = emirSemasi.extend({
   istasyon: adliKayit.nullable(),
-  birlestigiEmir: z.object({ id: KIMLIK, emirNo: z.string() }).nullable().optional(),
+  // hurda: kolun kendi adımlarında sayılan hurdası. ayrilan: kolun bütün adedi ayrıldı, ana emre parça dönmedi (4924); yoksa null.
+  birlestigiEmir: z.object({
+    id: KIMLIK, emirNo: z.string(), hurda: z.number().int().optional(), ayrilan: z.enum(['hurda', 'red']).nullable().optional(),
+  }).nullable().optional(),
   // 4081: listenin planlanan ve kapanış alanları. Hepsi isteğe bağlı: izleme okumaları yazar, bu alanlardan önce yazılmış istemci verisi geçerli kalır.
   // Planlanan: emrin adımlarının güncel canlı plandaki ilk başlangıcı ve son bitişi; canlı planda adımı yoksa null.
   planBaslangic: zaman.nullable().optional(),
@@ -1476,6 +1479,8 @@ export const hataliGovdesi = z.object({
   refakatPartisiId: KIMLIK.optional(),
   // 4694: gönderen lotu sorabilir (terminal). Lot belli değilse kayıt yazılmaz, adaylar HataliLotSecimi ile döner; verilmezse kayıt lotsuz yazılır.
   lotSorulur: z.boolean().optional(),
+  // 4870: ayrılan parça bu adımda sayılmıştır; adet önce sayımdan düşer, sonra hatalıya ayrılır (tek işlem). Verilmezse parça sayılmamıştır.
+  saglamdan: z.boolean().optional(),
 }).strict();
 export interface HataliLotSecimi { neden: 'lot-secilmeli'; lotlar: { id: number; lotNo: string; kalan: number | null }[] }
 // karantinaLotu (4620 D5c): yeni akışta hatalı parçanın ayrıldığı lot (-H, -H02; 4694 öncesi -K1); eski akışta ya da lot bilinmezse null.

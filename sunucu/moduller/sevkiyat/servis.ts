@@ -766,10 +766,11 @@ export async function bekleyeniIseCevir(db: Db, id: number, girdi: IsYazmaGirdis
   return is;
 }
 
-// Kısmi sevk (261 a): açık ürün kaydından verilen adet ayrı kayda geçer; iki kayıt ayrı işlere çevrilebilir.
+// Kısmi sevk (261 a): açık ürün ya da sipariş kaydından verilen adet ayrı kayda geçer; iki kayıt ayrı işlere çevrilebilir.
 export async function bekleyeniBol(db: Db, id: number, govde: BekleyenBolGovdesi): Promise<BekleyenBolCevabi> {
   const b = await acikBekleyen(db, id);
-  const ihlal = bolmeIhlali(b, govde.adet);
+  const birim = b.kaynak === 'siparis' && b.malzemeNo !== null ? (await malzemeOzetleri(db, [b.malzemeNo])).get(b.malzemeNo)?.birim ?? null : null;
+  const ihlal = bolmeIhlali(b, govde.adet, birim);
   if (ihlal) throw gecersiz(ihlal);
   return { id, yeniId: await sorgu.bekleyeniBol(db, id, govde.adet) };
 }

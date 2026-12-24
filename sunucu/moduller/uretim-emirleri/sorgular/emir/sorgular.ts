@@ -50,10 +50,12 @@ const EMIR = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad A
   ${NULLU_ISO('e.baslama')} AS baslama, ${NULLU_ISO('e.bitis')} AS bitis, ${NULLU_ISO('e.iptal')} AS iptal,
   e.saglam_adet AS "saglamAdet", e.malzeme_no AS "malzemeNo", e.surum, e.rota_bekliyor AS "rotaBekliyor", e.ust_kayit AS "ustKayit"`;
 
-// Birleşmiş partilerin hedef emri (kart #262); birleşmemiş emir listede yoktur.
-export function birlesmeHedefleri(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; hedefId: number; hedefNo: string }[]> {
+// Birleşmiş partilerin hedef emri (kart #262) ve kendi adımlarında sayılan net hurdasıyla reddi; birleşmemiş emir listede yoktur.
+export function birlesmeHedefleri(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; adet: number; hedefId: number; hedefNo: string; hurda: number; red: number }[]> {
   return db.sorgu(
-    `SELECT e.id, h.id AS "hedefId", h.emir_no AS "hedefNo"
+    `SELECT e.id, e.adet, h.id AS "hedefId", h.emir_no AS "hedefNo",
+            (SELECT COALESCE(sum(s.adet), 0)::int FROM uretim_sayimi s WHERE s.emir_id = e.id AND s.tur = 'hurda') AS hurda,
+            (SELECT COALESCE(sum(s.adet), 0)::int FROM uretim_sayimi s WHERE s.emir_id = e.id AND s.tur = 'red') AS red
        FROM uretim_emri e JOIN uretim_emri h ON h.id = e.birlestigi_emir_id WHERE e.id = ANY($1::int[])`,
     [[...emirIdleri]],
   );
@@ -304,6 +306,20 @@ export function kayitEkle(
 }
 
 // 4248 K2: adımın süren çalışmasının sahibi: son başlatmadan sonra (geri alınmamış) bitiş yoksa o başlatmanın kaynağı. Eski başlatmada boş.
+// 4851 D7: adımların emrinde biten adım, sayım ya da kalite kararı eklendikçe değişen iz; aynı kaldıkça emir üretimde değişmemiştir.
+export async function emirUretimIzleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ id: number; iz: string }>(
+    `SELECT i.id, concat_ws(':', (SELECT max(k.id) FILTER (WHERE k.olay = 'bitir') FROM uretim_kaydi k WHERE k.is_emri_id = ANY (e.adimlar)),
+                             (SELECT concat(max(s.id), '/', count(s.karar_zamani)) FROM uretim_sayimi s WHERE s.is_emri_id = ANY (e.adimlar))) AS iz
+       FROM uretim_emirleri_is_emri i
+       JOIN LATERAL (SELECT array_agg(x.id) AS adimlar FROM uretim_emirleri_is_emri x WHERE x.uretim_emri_id = i.uretim_emri_id) e ON true
+      WHERE i.id = ANY ($1::int[])`,
+    [[...new Set(isEmriIdleri)]],
+  );
+  return new Map(r.map((x) => [x.id, x.iz]));
+}
+
 export async function adimCalismaSahibi(db: Db, isEmriId: number): Promise<'terminal' | 'smartes' | 'elle' | null> {
   const r = await db.tek<{ kaynak: 'terminal' | 'smartes' | 'elle' | null }>(
     `SELECT k.baslatan_kaynak AS kaynak FROM uretim_kaydi k

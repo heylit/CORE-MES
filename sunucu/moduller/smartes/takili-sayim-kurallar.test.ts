@@ -29,6 +29,8 @@ test('T51: onay, fire eşlemesi ve sayaç düşüşü bekleyen satır görünür
   const dusus = ozet([satir({ adet: -11, bekleme: 'eksi-fark' })]);
   assert.deepEqual([dusus.saglam, dusus.metin], [-11, '-11 adet · SmartES sayacı düştü']);
   assert.match(dusus.ayrinti, /onaylanırsa sağlamdan düşer/);
+  const terminalli = ozet([satir({ bekleme: 'terminal-isi' })]);
+  assert.deepEqual([terminalli.metin, terminalli.kendiliginden], ['5 adet · Aynı parçalar terminalde de sayılmış olabilir', false], 'kişinin kararını bekleyen sayım kendiliğinden yazılmaz');
   assert.deepEqual([ozet([satir()]).metin, ozet([satir()]).kendiliginden], [`5 adet · ${SIRADA}`, true]);
   assert.equal(ozet([satir()], { kip: 'onayla', aktarimAcik: true }).metin, '5 adet · Onay bekliyor');
   const kapali = ozet([satir()], { kip: 'dogrudan', aktarimAcik: false });

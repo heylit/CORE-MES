@@ -222,12 +222,12 @@ describe('Hazırla adımı: sevke hazır liste', () => {
     expect(liste.textContent).not.toMatch(/Fasondan alınacak|Alınacak malzeme/);
   });
 
-  it('261 a: yalnız ürün kaydı bölünür; ayrılacak adet pencereden gider', async () => {
-    const istekler = sunucuKur(PLANCI);
+  it('261 a, 4935: ürün ve sipariş kaydı bölünür; ayrılacak adet pencereden gider', async () => {
+    const istekler = sunucuKur(PLANCI, [...BEKLEYENLER.bekleyenler, { ...BEKLEYENLER.bekleyenler[0]!, id: 11, kaynak: 'siparis', uretimEmriId: null, emirNo: null }]);
     ac();
     const liste = await screen.findByRole('region', { name: 'Sevke hazır' });
-    expect(within(liste).getAllByRole('button', { name: 'Böl' })).toHaveLength(1);
-    fireEvent.click(within(liste).getByRole('button', { name: 'Böl' }));
+    expect(within(liste).getAllByRole('button', { name: 'Böl' })).toHaveLength(2);
+    fireEvent.click(within(liste).getAllByRole('button', { name: 'Böl' })[0]!);
     const pencere = screen.getByRole('dialog', { name: 'Kısmi sevk' });
     expect((within(pencere).getByRole('button', { name: 'Ayır' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(within(pencere).getByLabelText('Ayrılacak adet'), { target: { value: '3' } });

@@ -85,18 +85,18 @@ export const ayirmaIstekleri = (db: Db, acik: boolean, sinir: number): Promise<A
 export const ayirmaIstegiKilitle = (db: Db, id: number): Promise<AyirmaIstegiHam | null> => db.tek(`${AYIRMA_SECIMI} WHERE id = $1 FOR UPDATE`, [id]);
 export const ayirmaIstegiIlerlet = (db: Db, id: number, durum: 'ayrildi' | 'teslim', kisiId: number): Promise<{ id: number; surum: number } | null> =>
   db.tek('UPDATE stok_ayirma_istegi SET durum = $2, karar_kisi_id = $3, karar_zamani = now(), surum = surum + 1 WHERE id = $1 RETURNING id, surum', [id, durum, kisiId]);
-// 3429-3 F4b: satış kaleminin depo son çıkışı satırın açık isteğini teslim eder; çıkışın geri alınması en son teslimi, satırda açık istek
-// yoksa, ayrılmış hâle döndürür (satırın tek açık isteği kuralı korunur).
-export const siparisAyirmasiniTeslimEt = async (db: Db, siparisSatiriId: number, kisiId: number): Promise<number[]> =>
-  (await db.sorgu<{ id: number }>(
-    `UPDATE stok_ayirma_istegi SET durum = 'teslim', karar_kisi_id = $2, karar_zamani = now(), surum = surum + 1
-      WHERE kaynak = 'siparis' AND siparis_satiri_id = $1 AND durum IN ('bekliyor', 'ayrildi') RETURNING id`, [siparisSatiriId, kisiId])).map((r) => r.id);
-export const siparisAyirmaTesliminiGeriAl = async (db: Db, siparisSatiriId: number, kisiId: number): Promise<number[]> =>
-  (await db.sorgu<{ id: number }>(
-    `UPDATE stok_ayirma_istegi SET durum = 'ayrildi', karar_kisi_id = $2, karar_zamani = now(), surum = surum + 1
-      WHERE id = (SELECT id FROM stok_ayirma_istegi WHERE kaynak = 'siparis' AND siparis_satiri_id = $1 AND durum = 'teslim' ORDER BY karar_zamani DESC, id DESC LIMIT 1)
-        AND NOT EXISTS (SELECT 1 FROM stok_ayirma_istegi WHERE kaynak = 'siparis' AND siparis_satiri_id = $1 AND durum IN ('bekliyor', 'ayrildi'))
-      RETURNING id`, [siparisSatiriId, kisiId])).map((r) => r.id);
+// 4935: satırın istekleri kilitli, yeniden eskiye; kısmi çıkış açık isteği böler, çıkışın geri alınması teslimi geri açar (servis/kontrol.ts).
+export const siparisSatiriAyirmalari = (db: Db, siparisSatiriId: number): Promise<AyirmaIstegiHam[]> =>
+  db.sorgu(`${AYIRMA_SECIMI} WHERE kaynak = 'siparis' AND siparis_satiri_id = $1 ORDER BY karar_zamani DESC NULLS FIRST, id DESC FOR UPDATE`, [siparisSatiriId]);
+// İsteğin miktarı ve tuttuğu stok birlikte değişir; durumu, isteyeni ve istek zamanı kalır.
+export const ayirmaMiktariYaz = (db: Db, id: number, miktar: string, kaynaklar: AyirmaKaynagiHam[]): Promise<unknown> =>
+  db.sorgu('UPDATE stok_ayirma_istegi SET miktar = $2::numeric, kaynaklar = $3::jsonb, surum = surum + 1 WHERE id = $1', [id, miktar, JSON.stringify(kaynaklar)]);
+// Bölünen isteğin öteki parçası: aynı istek, kendi miktarı ve durumuyla.
+export const ayirmaParcasiEkle = (db: Db, id: number, durum: 'ayrildi' | 'teslim', miktar: string, kaynaklar: AyirmaKaynagiHam[], kisiId: number): Promise<unknown> =>
+  db.sorgu(
+    `INSERT INTO stok_ayirma_istegi (kaynak, siparis_id, siparis_satiri_id, talep_no, kalem_ad, malzeme_id, miktar, birim, kaynaklar, isteyen_kisi_id, istek_zamani, durum, karar_kisi_id, karar_zamani)
+     SELECT kaynak, siparis_id, siparis_satiri_id, talep_no, kalem_ad, malzeme_id, $3::numeric, birim, $4::jsonb, isteyen_kisi_id, istek_zamani, $2, $5, now()
+       FROM stok_ayirma_istegi WHERE id = $1`, [id, durum, miktar, JSON.stringify(kaynaklar), kisiId]);
 export const ayirmaIstegiIptal = (db: Db, id: number, neden: string, geriEklendi: boolean, kisiId: number): Promise<{ id: number; surum: number } | null> =>
   db.tek(`UPDATE stok_ayirma_istegi SET durum = 'iptal', iptal_nedeni = $2, geri_eklendi = $3, karar_kisi_id = $4, karar_zamani = now(), surum = surum + 1
            WHERE id = $1 RETURNING id, surum`, [id, neden, geriEklendi, kisiId]);

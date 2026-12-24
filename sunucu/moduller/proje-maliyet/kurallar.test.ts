@@ -4,7 +4,8 @@ import {
   defteriUygula, dondurulacaklar, eksikKalemler, isEmriKaydi, gecikmeCezasi, gecikmeGunu, gercekBilesenFiyatlari, gercekCiftTutarlari, bilesenTutariBilinmiyor, gostergeler, haftaBasi, haftalikBirikim, iscilikTutari, kalemKirilimi, karRiski,
   faturaDurumu, gelirAdedi, kalemdenFazlaAdet, kalemGelirPaylari, kalemGelirleri, projeGeliri, saatTutari, sapanIsEmirleri, tahminiBitis, tamamlanmaOrani, MASRAF_IPTAL, MASRAF_KATEGORI, MASRAF_SATIN_ALMA, MASRAF_YOK, masrafSayilmaz, TABAN_EMIRSIZ, TABAN_GEREKCE, aramaKalibi, maliyetFarki, masrafReddi, tabanKarari,
 } from './kurallar.ts';
-import type { FaturaDurumu, GelirPayi, IsEmriGirdisi, MaliyetKaydi } from './kurallar.ts';
+import { fasonEksikleri, faturalananTutar } from './kurallar.ts';
+import type { FaturaDurumu, FaturaPayi, GelirPayi, IsEmriGirdisi, MaliyetKaydi } from './kurallar.ts';
 import { butceTl, iscilikPlaniEksik, planTarihiEksik, beklemeFinansmani, genelGiderEksikleri, genelGiderTutari, genelGiderYukAlir, gercekTalasAdedi, gunlukFaizOrani, malzemePlani, tahminiIsEmriMaliyeti } from './kurallar.ts';
 import { MALIYET_KALEMLERI, PROJE_MASRAF_KATEGORILERI } from '#paylasilan/sozlesme/proje-maliyet.ts';
 import type { MalzemeBileseni } from './kurallar.ts';
@@ -246,6 +247,31 @@ describe('proje-maliyet kuralları', () => {
     assert.equal(faturaDurumu([{ tur: 'fatura', doviz: 100, tl: 3000 }], null), 'bilinmez');
   });
 
+  test('4897: faturalanan pay belge kuruyla TL, iadesi düşülür; tam iadede 0 ve iade, belge yoksa null; satır ağırlığı ve satırdaki adet payı', () => {
+    const f = (tl: number) => ({ tur: 'fatura' as const, tl });
+    const i = (tl: number) => ({ tur: 'iade' as const, tl });
+    const pay = (p: Partial<FaturaPayi>): FaturaPayi => ({ siparisTutari: 1000, satirTutari: 1000, projeAdedi: 10, satirAdedi: 10, belgeler: [], ...p });
+    assert.deepEqual(faturalananTutar([]), { faturalanan: null, iade: null });
+    assert.deepEqual(faturalananTutar([pay({})]), { faturalanan: null, iade: null });
+    assert.deepEqual(faturalananTutar([pay({ siparisTutari: 4750, satirTutari: 4750, belgeler: [f(4750), i(712.5)] })]), { faturalanan: 4037.5, iade: 712.5 });
+    // 600 EUR x 40 ve 100 EUR iade x 41: belgenin kendi TL'si.
+    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(24_000), i(4100)] })]), { faturalanan: 19_900, iade: 4100 });
+    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(1000), i(1000)] })]), { faturalanan: 0, iade: 1000 });
+    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(500)] })]), { faturalanan: 500, iade: null });
+    // Siparişi aşan fatura olduğu gibi: 1.200 - 100.
+    assert.deepEqual(faturalananTutar([pay({ belgeler: [f(1200), i(100)] })]), { faturalanan: 1100, iade: 100 });
+    // Aynı satırdan iki proje (6 ve 4 adet).
+    assert.deepEqual([6, 4].map((projeAdedi) => faturalananTutar([pay({ projeAdedi, belgeler: [f(1000)] })]).faturalanan), [600, 400]);
+    // 100 adetlik satır 97 sağlamla kapandı, 97 adet faturalandı: tamamı projenindir.
+    assert.equal(faturalananTutar([pay({ projeAdedi: 97, satirAdedi: 97, belgeler: [f(970)] })]).faturalanan, 970);
+    // İki satırlı siparişte satırın ağırlığı kadar; aynı projenin iki satırı toplanır.
+    assert.equal(faturalananTutar([pay({ satirTutari: 250, belgeler: [f(1000)] })]).faturalanan, 250);
+    assert.equal(faturalananTutar([pay({ satirTutari: 250, belgeler: [f(1000)] }), pay({ satirTutari: 750, belgeler: [f(1000)] })]).faturalanan, 1000);
+    for (const p of [{ siparisTutari: null }, { satirTutari: null }, { siparisTutari: 0 }, { satirAdedi: 0 }]) {
+      assert.deepEqual(faturalananTutar([pay({ ...p, belgeler: [f(1000)] })]), { faturalanan: null, iade: null });
+    }
+  });
+
   test('PM-16: yalnız bitmiş, bitiş zamanı bilinen ve defterde olmayan iş emri dondurulur; emir düzeyi kayıt dondurulmaz', () => {
     const bitis = '2026-10-18T10:00:00.000Z';
     const kayitlar = [
@@ -293,8 +319,49 @@ describe('proje-maliyet kuralları', () => {
 
     const fason = [{ tutar: '100', paraBirimi: 'EUR' }];
     assert.deepEqual(isEmriKaydi(girdi({ kaynakTur: 'fason', fason: { satirlar: fason, toplam: 3500 } }), '2026-10-19').plan, { fason: 3500 });
-    const siparissiz = isEmriKaydi(girdi({ kaynakTur: 'fason' }), '2026-10-19');
-    assert.deepEqual([siparissiz.plan, siparissiz.gercek], [{ fason: null }, { fason: 0 }]);
+  });
+
+  const fasonAdimi = (durum: IsEmriGirdisi['durum'], fason: IsEmriGirdisi['fason'] = { satirlar: [], toplam: 0 }): MaliyetKaydi => isEmriKaydi({
+    isEmri: isEmri(7), kaynakTur: 'fason', durum, adet: 10, saglam: durum === 'tamam' ? 10 : null, birimSureDk: null, ayarSureDk: null, sure: null, istasyonSaat: null,
+    kisiSaat: new Map(), genelGider: null, fason, planBitisGunu: null, bitisGunu: durum === 'tamam' ? '2026-10-18' : null,
+  }, '2026-10-19');
+
+  test('4897: siparişi açılmamış fasonun gerçeği başlayınca bilinmez, başlamadıysa 0; neden siparişin yokluğu, siparişi olup kuru olmayanda kur', () => {
+    const oku = (k: MaliyetKaydi) => [k.plan.fason, k.gercek.fason, k.fasonEksigi];
+    assert.deepEqual(oku(fasonAdimi('bekliyor')), [null, 0, 'fason_siparisi_yok']);
+    assert.deepEqual(oku(fasonAdimi('calisiyor')), [null, null, 'fason_siparisi_yok']);
+    assert.deepEqual(oku(fasonAdimi('tamam')), [null, null, 'fason_siparisi_yok']);
+    // İptal adımın fasonu yoktur; katkıyı bozmaz, uyarı vermez.
+    assert.deepEqual(oku(fasonAdimi('iptal')), [0, 0, undefined]);
+    const satirlar = [{ tutar: '100', paraBirimi: 'EUR' }];
+    assert.deepEqual(oku(fasonAdimi('tamam', { satirlar, toplam: null })), [null, null, 'kur_yok']);
+    assert.deepEqual(oku(fasonAdimi('tamam', { satirlar, toplam: 3500 })), [3500, 3500, undefined]);
+    // Bedelsiz sipariş bilinen sıfırdır.
+    assert.deepEqual(oku(fasonAdimi('tamam', { satirlar: [{ tutar: '0', paraBirimi: 'TRY' }], toplam: 0 })), [0, 0, undefined]);
+  });
+
+  test('4897: bitmiş projede siparişsiz fason katkıyı gizler; defterde fasonu boş satır güncel siparişten dolar, dolu satır ve makine adımı değişmez; uyarı defterden sonra', () => {
+    const isleme = { ...kayit({ isEmri: isEmri(1), bitti: true, plan: { isleme: 3000 }, gercek: { isleme: 3000 } }) };
+    const katki = (k: MaliyetKaydi[]) => gostergeler(k, MALIYET_KALEMLERI, 10_000, null, true, katkiKalemleri(k).length === MALIYET_KALEMLERI.length).katkiPayi;
+    const defter = (fason: number | null | undefined, gercek: number | null | undefined) => new Map([[7, {
+      isEmriId: 7, genelGiderGizli: false, plan: fason === undefined ? { isleme: 5 } : { fason }, gercek: gercek === undefined ? { isleme: 6 } : { fason: gercek },
+    }]]);
+    const siparissiz = fasonAdimi('tamam');
+    const siparisli = fasonAdimi('tamam', { satirlar: [{ tutar: '1200', paraBirimi: 'TRY' }], toplam: 1200 });
+    assert.equal(katki([isleme, siparissiz]), null);
+    assert.equal(katki([isleme, siparisli]), 5800);
+    // Eski kural siparişsiz fasonu 0 olarak dondurmuştu: artık bilinmez.
+    const eskiSifir = defteriUygula([isleme, siparissiz], defter(null, 0));
+    assert.equal(katki(eskiSifir), null);
+    assert.deepEqual(fasonEksikleri(eskiSifir), ['fason_siparisi_yok']);
+    // Sipariş defterden sonra bağlandı.
+    const sonradan = defteriUygula([isleme, siparisli], defter(null, 0));
+    assert.deepEqual([katki(sonradan), fasonEksikleri(sonradan)], [5800, []]);
+    // Defterde tutarı duran fasonun siparişi sonradan iptal edilse de tutar ve katkı kalır; uyarı çıkmaz.
+    const donmus = defteriUygula([isleme, siparissiz], defter(1200, 1200));
+    assert.deepEqual([katki(donmus), fasonEksikleri(donmus)], [5800, []]);
+    // Fason anahtarı olmayan satır (makine adımı) olduğu gibi kalır.
+    assert.deepEqual(defteriUygula([siparisli], defter(undefined, undefined)).map((k) => [k.plan, k.gercek]), [[{ isleme: 5 }, { isleme: 6 }]]);
   });
 
   test('4113: fason gerçeği adımın tamamlanma oranı kadardır; açık sipariş kalan planla birlikte iki kez sayılmaz, sahte aşım yok', () => {

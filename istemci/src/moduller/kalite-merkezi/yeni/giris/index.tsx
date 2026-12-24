@@ -302,7 +302,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
         baslik="Giriş kontrolü (GKK)" simge="clipboard-check"
         alt={`${String(gkkBekleyen.length + fason.length)} GKK bekliyor, ${String(kararBekleyen.length)} karar bekliyor, ${String(kaynakta.length)} kaynağında muayene`}
       />
-      <p className="tc-km-gkk-soluk">Kartı GKK isteyen satın alma ve siparişsiz giriş lotları ile fason dönüşleri. Fason kararı emrin GKK adımını, muayene onayı muayene adımını kapatır.</p>
+      <p className="tc-km-gkk-soluk">Kartı GKK isteyen satın alma ve siparişsiz giriş lotları, müşteri iadeleri ve fason dönüşleri. Fason kararı emrin GKK adımını, muayene onayı muayene adımını kapatır.</p>
       {sekme === 'yapilan' && (
         <div className="tc-km-gkk-aralik">
           <Girdi etiket="Başlangıç" type="date" value={baslangic} max={bitis} onChange={(e) => { baslangicYaz(e.target.value); }} />

@@ -12,6 +12,11 @@ const emir = (ek: Partial<EtkilenenEmir> = {}): EtkilenenEmir => ({
   durum: 'planli', basladi: false, donmus: false, seriAraligi: null, sonUrunu: false, baslangic: '2026-11-10', terminKayar: false, ...ek,
 });
 
+// Seri ve üretim kanıtı tamam sayılır; ikisinin kuralı kapanis-kurallari.test.ts'te.
+const TAMAM = { durum: 'tamam', ayrinti: null } as const;
+const kosullar = (g: Omit<Parameters<typeof kapanisKosullari>[0], 'uyumsuzSeri' | 'yeniRevizyonlaUretim'>) =>
+  kapanisKosullari({ ...g, uyumsuzSeri: TAMAM, yeniRevizyonlaUretim: TAMAM });
+
 describe('degisiklik-yonetimi kuralları', () => {
   test('DY-1: yalnız süre ya da tezgah tercihi değişiyorsa talep gerekmez; çizim ya da proses değişiyorsa gerekir', () => {
     assert.equal(talepGerekmezMi({ cizim: 'hayir', fff: null, proses: 'hayir', sure: 'evet' }), true);
@@ -163,14 +168,18 @@ describe('degisiklik-yonetimi kuralları', () => {
   });
 
   test('DY-15: eksik ve bilinmeyen koşul kapanışı durdurur (K16 a)', () => {
-    const bagsiz = kapanisKosullari({ kaynakBagli: false, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn: 0 });
+    const hepsi = { kaynakBagli: true, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn: 0, uyumsuzSeri: TAMAM, yeniRevizyonlaUretim: TAMAM };
+    assert.equal(kapatilabilirMi(kapanisKosullari(hepsi)), true);
+    assert.equal(kapatilabilirMi(kapanisKosullari({ ...hepsi, uyumsuzSeri: { durum: 'eksik', ayrinti: 'x' } })), false);
+    assert.equal(kapatilabilirMi(kapanisKosullari({ ...hepsi, yeniRevizyonlaUretim: { durum: 'bilinmiyor', ayrinti: 'x' } })), false);
+    const bagsiz = kosullar({ kaynakBagli: false, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn: 0 });
     assert.equal(bagsiz.find((k) => k.kosul === 'kararlar')?.durum, 'bilinmiyor');
     assert.equal(kapatilabilirMi(bagsiz), false);
     assert.equal(kapatilabilirMi([{ durum: 'tamam' }, { durum: 'tamam' }]), true);
     assert.equal(kapatilabilirMi([{ durum: 'tamam' }, { durum: 'bilinmiyor' }]), false);
-    assert.equal(kapanisKosullari({ kaynakBagli: true, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn: 0 })[0]?.durum, 'tamam');
-    assert.equal(kapatilabilirMi(kapanisKosullari({ kaynakBagli: true, bekleyenKarar: 1, bekleyenFai: 0, bekleyenEcn: 0 })), false);
-    assert.equal(kapatilabilirMi(kapanisKosullari({ kaynakBagli: false, bekleyenKarar: 0, bekleyenFai: 2, bekleyenEcn: 0 })), false);
+    assert.equal(kosullar({ kaynakBagli: true, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn: 0 })[0]?.durum, 'tamam');
+    assert.equal(kapatilabilirMi(kosullar({ kaynakBagli: true, bekleyenKarar: 1, bekleyenFai: 0, bekleyenEcn: 0 })), false);
+    assert.equal(kapatilabilirMi(kosullar({ kaynakBagli: false, bekleyenKarar: 0, bekleyenFai: 2, bekleyenEcn: 0 })), false);
   });
 
   test('DY-27: ECN bölümleri öğelerden ve karar hedeflerinden; hiçbiri yoksa üretim; sıra sabit', () => {
@@ -180,7 +189,7 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.deepEqual(ecnBolumOnerisi({ ogeler: ['cizim', 'rota'], kararHedefleri: ['stok', 'siparis_satiri'] }), ['uretim', 'kalite', 'satin_alma', 'depo']);
     assert.deepEqual(kararBolumleri([]), []);
     assert.deepEqual(kararBolumleri(['partisiz_stok', 'emir']), ['uretim', 'depo']);
-    const ecn = (bekleyenEcn: number | null) => kapanisKosullari({ kaynakBagli: true, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn }).find((k) => k.kosul === 'ecn');
+    const ecn = (bekleyenEcn: number | null) => kosullar({ kaynakBagli: true, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn }).find((k) => k.kosul === 'ecn');
     assert.deepEqual([ecn(null)?.durum, ecn(2)?.durum, ecn(2)?.ayrinti, ecn(0)?.durum], ['bilinmiyor', 'eksik', '2 bölüm uygulamayı teyit etmedi.', 'tamam']);
   });
 

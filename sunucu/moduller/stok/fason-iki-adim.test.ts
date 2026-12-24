@@ -19,7 +19,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirNolari, dieAc, emirBaslat, emirBitir, emirSayim, fasonGonderimleri, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirNolari, dieAc, emirBaslat, emirBitir, emirSayim, fasonGonderimleri, kararliSayimiSonuclandir, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, disFirmalar, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
 import { FASON_GONDERIMI } from './sorgular.ts';
@@ -2158,6 +2158,47 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       assert.equal((await hazirla(e.id, b, '1')).durum, 200);
       assert.deepEqual((await parcaSatirlari(e.id)).satirlar.map((s) => s[0]), ['Kararda']);
     } finally {
+      adimStatusuCozucusuKaydet(async () => null);
+      adimCiktisiCozucusuKaydet(async () => null);
+    }
+  });
+
+  test('4748: fasondan dönüp verilmeden sayılan parçanın eksisi, emir bittikten sonra da teslimle kapanır; çıkışlar hammadde lotuna bağlanır', async () => {
+    const f = await fasonFirmaKur(false);
+    const ayar = "('uretim-emirleri.uyari-parca-teslim', 'uretim-emirleri.terminal-malzeme-yok')";
+    await o().sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.uyari-parca-teslim', 'true', $1), ('uretim-emirleri.terminal-malzeme-yok', '"gec"', $1)`, [yoneticiId]);
+    try {
+      const e = await donenliEmir(f.firmaId, 10, false);
+      assert.equal((await terminal(e.id, 'bitir', {})).durum, 200);
+      await gitGel(f.firmaId, e, 10);
+      assert.equal((await fason(e.id, e.op20, 'fason-tamamla', {})).durum, 200);
+      await kaliteKarari(e.op20, { serbest: 10 });
+      const kabul = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+      const ver = async (adet: string, miktar: string): Promise<void> => {
+        const h = await hazirla(e.id, await e.bakiyeId(kabul), adet);
+        assert.equal(h.durum, 200, JSON.stringify(h.govde));
+        const t = await istek('operator', 'POST', `/stok/teslimler/${String(h.govde.teslim.id)}/teslim-al`, { surum: h.govde.teslim.surum, alinan: miktar });
+        assert.equal(t.durum, 200, JSON.stringify(t.govde));
+      };
+      const eldeki = async () => (await o().vt.sorgu<{ k: number; l: boolean; m: number }>(
+        'SELECT konum_id AS k, parti_id IS NOT NULL AS l, miktar::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND miktar <> 0 ORDER BY miktar', [e.hm, e.s20])).map((x) => [x.k, x.l, x.m]);
+      await ver('6', '15');
+      assert.equal((await terminal(e.id, 'baslat')).durum, 200);
+      await o().vt.tx((db) => operatorTerminaliyle(db, () => emirSayim(db, kullanicilar.get('operator')!, e.id, sayimGovdesi.parse({ tur: 'saglam', adet: 10 }), { ilkParca: 'gerekmez' })));
+      assert.equal((await terminal(e.id, 'bitir', {})).durum, 200);
+      assert.deepEqual(await eldeki(), [[e.i3.konum, false, -10], [kabul, true, 10]]);
+      const g = await istek<TeslimCevabi>('depo', 'POST', '/stok/teslimler/gonder', {
+        malzemeId: e.hm, miktar: '10', statuId: e.s20, kaynak: { konumId: kabul }, hedef: { konumId: e.i3.konum }, uretimEmriId: e.id, not: null, kaynakKimligi: randomUUID(),
+      });
+      assert.equal(g.durum, 200, JSON.stringify(g.govde));
+      const al = await istek('operator', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: '10' });
+      assert.equal(al.durum, 200, JSON.stringify(al.govde));
+      assert.deepEqual(await eldeki(), []);
+      assert.deepEqual(await o().vt.sorgu(
+        `SELECT parti_id IS NOT NULL AS lotlu, sum(miktar)::float AS m FROM stok_hareketi h
+          WHERE malzeme_id = $1 AND tur = 'cikis' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) GROUP BY 1`, [e.hm]), [{ lotlu: true, m: 25 }]);
+    } finally {
+      await o().sahip.sorgu(`DELETE FROM ayar WHERE anahtar IN ${ayar}`);
       adimStatusuCozucusuKaydet(async () => null);
       adimCiktisiCozucusuKaydet(async () => null);
     }

@@ -31,6 +31,8 @@ const cevap = (fiyatGorunur: boolean, o: Partial<ProjeMaliyetCevabi> = {}): Proj
   bugun: '2026-10-19',
   gelir: fiyatGorunur ? 2000 : null,
   kurFarki: fiyatGorunur ? 0 : null,
+  faturalanan: null,
+  iade: null,
   fazlaAdet: null,
   butce: null,
   hedef: 1000,
@@ -139,6 +141,33 @@ describe('Proje maliyet sekmesi', () => {
     cizdir();
     expect(await screen.findByText('Proje geliri')).toBeTruthy();
     expect(screen.queryByText('Kur farkı')).toBeNull();
+  });
+
+  it('4897: faturalanan ve düşülen iade ayrı kartta; belge yoksa ve fiyat yetkisi yoksa kart yok', async () => {
+    sunucuKur(() => json(200, cevap(true, { faturalanan: 4000, iade: 700 })));
+    cizdir();
+    const kart = (await screen.findByText('Faturalanan')).parentElement!.parentElement!;
+    expect(kart.textContent).toMatch(/4\.000\sTL.*700\sTL iade düşüldü · KDV hariç/);
+    cleanup();
+    // Tamamı iade: sıfır gösterilir, kart kaybolmaz.
+    sunucuKur(() => json(200, cevap(true, { faturalanan: 0, iade: 700 })));
+    cizdir();
+    expect(await screen.findByText('Faturalanan')).toBeTruthy();
+    cleanup();
+    sunucuKur(() => json(200, cevap(true, { faturalanan: 500 })));
+    cizdir();
+    expect(await screen.findByText('İade yok · KDV hariç')).toBeTruthy();
+    cleanup();
+    sunucuKur(() => json(200, cevap(false)));
+    cizdir();
+    expect(await screen.findByText(/Toplamlara girmeyen kalemler/)).toBeTruthy();
+    expect(screen.queryByText('Faturalanan')).toBeNull();
+  });
+
+  it('4897: siparişi açılmamış fason nedeniyle yazılır', async () => {
+    sunucuKur(() => json(200, cevap(true, { eksikler: ['fason_siparisi_yok'], katkiPayi: null, katkiOrani: null })));
+    cizdir();
+    expect(await screen.findByText(/Bazı fason işlerin siparişi açılmamış/)).toBeTruthy();
   });
 
   it('4763: terminsiz siparişte "termin yok" yazar', async () => {

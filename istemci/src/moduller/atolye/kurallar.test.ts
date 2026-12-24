@@ -243,7 +243,7 @@ describe('raf yükü (göz kalemleri)', () => {
   it('3202 B: depodaki malzeme modeliyle adedi kadar, modelsiz olan ambalajıyla çizilir; etiket miktar ve birimdir', () => {
     const raflar = [{ id: 1, tur: 'kucuk_parca' as const, aktif: true }, { id: 2, tur: 'palet' as const, aktif: true }, { id: 3, tur: 'palet' as const, aktif: false }];
     const model = { belgeId: 9, ad: 'ORN-PARCA.stl', harf: 'A', revKodu: null, ozet: 'x'.repeat(64), dosyaTuru: 'stl' as const };
-    const m = (malzemeId: number, miktar: string, birim: string | null, ambalaj: 'kasa' | 'bidon' | null = null) => ({ malzemeId, ad: `ORN-${malzemeId}`, birim, miktar, ambalaj });
+    const m = (malzemeId: number, miktar: string, birim: string | null, ambalaj: 'kasa' | 'bidon' | null = null) => ({ malzemeId, stokKodu: `ORN-${malzemeId}`, ad: `ORN-${malzemeId}`, birim, miktar, ambalaj });
     const ozet = new Map([
       [1, new Map([['1-1-1', [m(10, '240.000', 'Adet')]], ['1-2-1', [m(11, '12.5', 'kg', 'kasa'), m(12, '1', 'adet')]], ['1-3-1', [m(10, '3.5', 'kg')]]])],
       [2, new Map([['1-1-1', [m(13, '2', null, 'bidon')]]])],
@@ -313,9 +313,31 @@ describe('parça listesi ve makineler', () => {
     e(5, 'ML-3', 5, 'planli', null),
   ];
 
-  it('ATL-36 satırın malzeme kartı görünümden ya da gözden gelir; eşleşmeyen kodda null', () => {
-    const kart = { no: 7, stokKodu: 'KP-1', ad: 'Kart adı' };
-    const l = parcaListesi([{ ...gozKalemi(1, 1, 1, 1, 1, 'KP-1', 40), malzeme: kart }], [{ kod: 'SC-9', malzeme: null, model: null, ambalaj: 'levha', rafta: 'paket' }], []);
+  const stoklu = (goz: number, malzemeId: number, stokKodu: string | null, miktar = '20.000') => ({
+    rafId: 1, bolme: 1, kat: 1, goz, adres: `ORNA${goz}`, malzemeler: [{ malzemeId, stokKodu, ad: `Kart ${malzemeId}`, birim: 'Adet', miktar, ambalaj: null }],
+  });
+
+  it('4963: raftaki stok parçanın satırında göz ve miktarla görünür; emri de görünümü de olmayan malzeme satır açar', () => {
+    const l = parcaListesi([stoklu(10, 8, 'YENI-1'), stoklu(2, 7, 'kp-1'), stoklu(1, 7, 'kp-1', '5.500')], [], emirler);
+    expect(l.map((p) => p.kod)).toEqual(['KP-1', 'ML-3', 'YENI-1']);
+    expect(l[0]?.gozler.map((g) => [g.adres, g.miktar, g.rafId, g.bolme, g.kat, g.goz])).toEqual([['ORNA1', '5,5 adet', 1, 1, 1, 1], ['ORNA2', '20 adet', 1, 1, 1, 2]]);
+    expect(l[1]?.gozler).toEqual([]);
+    expect([l[2]?.ad, l[2]?.malzeme?.no, l[2]?.gozler.map((g) => g.adres)]).toEqual(['Kart 8', 8, ['ORNA10']]);
+  });
+
+  it('4963: parça numarası stok kodundan farklı olan emirde stok, emrin kartından bulunur; ikinci satır açılmaz', () => {
+    const l = parcaListesi([stoklu(1, 12, 'STK-12')], [], [{ ...emir(5, null), parcaNo: 'MM-1', malzemeNo: 12 }]);
+    expect(l.map((p) => [p.kod, p.gozler.map((g) => g.adres)])).toEqual([['MM-1', ['ORNA1']]]);
+  });
+
+  it('4963: aynı kart hem görünümde hem emirde olsa da göz satıra bir kez yazılır; kodu bilinmeyen kart da listeden düşmez', () => {
+    const gorunum = { kod: 'KP-1', malzeme: { no: 7, stokKodu: 'KP-1', ad: null }, model: null, ambalaj: 'levha' as const, rafta: 'paket' as const };
+    const l = parcaListesi([stoklu(1, 7, 'KP-1'), stoklu(2, 9, null)], [gorunum], [{ ...emir(5, null), parcaNo: 'KP-1', malzemeNo: 7 }]);
+    expect(l.map((p) => [p.kod, p.gozler.map((g) => g.adres), p.malzeme?.no ?? null])).toEqual([['KP-1', ['ORNA1'], 7], ['Malzeme 9', ['ORNA2'], null]]);
+  });
+
+  it('ATL-36 satırın malzeme kartı görünümden ya da stoktan gelir; eşleşmeyen kodda null', () => {
+    const l = parcaListesi([stoklu(1, 7, 'KP-1')], [{ kod: 'SC-9', malzeme: null, model: null, ambalaj: 'levha', rafta: 'paket' }], []);
     expect(l.map((p) => [p.kod, p.malzeme?.no ?? null])).toEqual([['KP-1', 7], ['SC-9', null]]);
   });
 
@@ -326,15 +348,15 @@ describe('parça listesi ve makineler', () => {
     expect(l.map((p) => [p.kod, p.malzeme, p.emirKartiNo])).toEqual([['IS-2', null, null], ['MM-1', null, 12]]);
   });
 
-  it('göz, görünüm ve emir birleşir; ad önce gözden; makine süren önce, sonra en yeni; iptal sayılmaz', () => {
+  it('göz, görünüm ve emir birleşir; ad emirden; makine süren önce, sonra en yeni; iptal sayılmaz', () => {
     const l = parcaListesi(
-      [gozKalemi(1, 1, 1, 1, 1, 'KP-1', 40)],
+      [stoklu(1, 7, 'KP-1')],
       [{ kod: 'SC-9', malzeme: null, model: null, ambalaj: 'levha', rafta: 'paket' }],
       emirler,
     );
     expect(l.map((p) => p.kod)).toEqual(['KP-1', 'ML-3', 'SC-9']);
     const kp = l[0];
-    expect(kp?.ad).toBe('KP-1 adı');
+    expect(kp?.ad).toBe('KP-1 emir adı');
     expect(kp?.gozler).toHaveLength(1);
     expect(kp?.makineler.map((m) => [m.id, m.emirSayisi, m.suruyor])).toEqual([[6, 1, true], [5, 2, false]]);
     expect(l[1]?.ad).toBe('ML-3 emir adı');

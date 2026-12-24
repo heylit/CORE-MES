@@ -159,7 +159,7 @@ function Siradaki({ emir, sec, ac }: { emir: EmirCevabi; sec: (s: EmirSekmesi) =
           aciklama={hazir ? 'Bütün kapanış koşulları tamam.' : ecnEksik > 0
             ? <>{`Kapatılamaz: ${ecnEksik} bölüm ECN'yi uyguladığını teyit etmedi. `}<Link className="dy-baglanti" to="?sekme=ecn" replace>ECN teyitlerine git</Link></>
             : bilinmeyenKosulVar(emir)
-            ? 'Bağlı olmayan koşul var; değişiklik yönetimi bağlanana kadar ECO kapanmaz.'
+            ? 'Kanıtı bulunamayan koşul var; nedeni İlk parça ve kapanış sekmesinde yazar.'
             : 'Kapanış koşulları için İlk parça ve kapanış sekmesine bakın.'}>
           {yetki.var('degisiklik-yonetimi.kapat') && <Dugme tur="birincil" simge="check" disabled={!hazir} onClick={() => ac('kapat')}>ECO’yu kapat</Dugme>}
           {!hazir && emir.ecnAsilabilir && yetki.var('degisiklik-yonetimi.kapat') && (

@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import type { TedarikciAlacagi, TedarikciAlacaklariCevabi, TedarikciAlacagiDurumYazimi } from '#paylasilan/sozlesme/finans.ts';
 import { beyanIsaretHatasi, cekVadeHatasi, faizSec, gunlukSkorHesapla, ileriTarihHatasi, ILERI_BELGE_GUNU, kasaBakiyesiHatasi, kurEskiHatasi, ileriTarihliKurSirasi, pasifeAlmaEngeli, topluKurCiftiKarari, topluKurFaizKarari, vergiTakvimi } from './kurallar.ts';
 import type { FinansHamVerisi, FirmaCekirdegi } from '#paylasilan/finans-motor/donustur.ts';
+import { ERKEN_ODEME_GUNU } from '#paylasilan/finans-motor/motor.ts';
 import {
   belgeEkleGovdesi as belgeEkleSemasi, cekEkleGovdesi as cekEkleSemasi, ciroGovdesi as ciroSemasi, duzenliOdendiGovdesi as duzenliOdendiSemasi, esitleGovdesi as esitleSemasi, iptalGovdesi as iptalSemasi, odemeEkleGovdesi as odemeEkleSemasi, onayliBosGovdesi as onayliBosSemasi, onayliSurumGovdesi as onayliSurumSemasi,
   amortismanCevabi, ayarCevabi, beklenenOdemelerCevabi, belgeListesiCevabi, butceListesiCevabi, cekListesiCevabi, dagilimListesiCevabi, duzenliOdemeListesiCevabi,
@@ -953,7 +954,9 @@ export function duzenliOdendi(db: Db, k: Kullanici, id: number, g: G<typeof duze
     const d = await sorgular.duzenliGetir<{ ad: string; kategori: string; firmaId: number | null; paraBirimi: string; tutar: string; kdvOrani: string; aktif: boolean }>(db, id, true);
     if (!d) throw bulunamadi('Düzenli ödeme bulunamadı.');
     if (!d.aktif) throw gecersiz('Pasif düzenli ödeme ödenmez.');
-    if (await sorgular.duzenliAydaOdendiMi(db, id, g.tarih)) throw cakisma(DUZENLI_AYDA_BIR);
+    const donemGunu = g.donemGunu ?? g.tarih;
+    if (donemGunu > gunEkle(g.tarih, ERKEN_ODEME_GUNU)) throw dogrulama(`Düzenli ödeme gününden en çok ${ERKEN_ODEME_GUNU} gün önce ödendi yazılır.`, 'donemGunu');
+    if (await sorgular.duzenliAydaOdendiMi(db, id, donemGunu)) throw cakisma(DUZENLI_AYDA_BIR);
     await onayKapisi(db, k, 'odeme', `duzenli:${id}:odendi`, g, d.paraBirimi === 'TRY' ? d.tutar : tlKarsiligi(d.tutar, await kayitKuru(db, d.paraBirimi, null, g.tarih)));
     if (d.paraBirimi !== 'TRY') throw dogrulama('Dövizli düzenli ödemeyi belge olarak girin (kur gerekir).', 'paraBirimi');
     const faturasiz = (FATURASIZ_KATEGORILER as readonly string[]).includes(d.kategori);
@@ -962,7 +965,7 @@ export function duzenliOdendi(db: Db, k: Kullanici, id: number, g: G<typeof duze
     if (net === null) throw dogrulama(`Bu tutar %${Number(d.kdvOrani)} KDV ile tek bir net tutardan oluşmuyor (KDV kuruşa yuvarlanır). Faturanın net tutarını "Alış yaptım" ile girin ya da düzenli ödemenin tutarını düzeltin.`, 'tutar');
     return belgeEkle(db, k, {
       yon: 'gider', tur: faturasiz ? 'faturasiz' : 'fatura', kategori: d.kategori as Belge['kategori'], firmaId: d.firmaId, belgeNo: null, aciklama: d.ad,
-      belgeTarihi: g.tarih, vade: g.tarih, paraBirimi: d.paraBirimi, kur: '1.000000', tutar: net, kdvOrani: d.kdvOrani, tevkifatPay: null, tevkifatPayda: null,
+      belgeTarihi: donemGunu, vade: donemGunu, paraBirimi: d.paraBirimi, kur: '1.000000', tutar: net, kdvOrani: d.kdvOrani, tevkifatPay: null, tevkifatPayda: null,
       duzenliOdemeId: id, pesin: { yontem: g.yontem, hesapId: g.hesapId, tarih: g.tarih }, cek: null, siparisId: null, sevkiyatIsiId: null, sevkKalemiId: null, iadeBelgeId: null, onayId: null,
     }, true);
   });

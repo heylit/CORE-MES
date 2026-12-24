@@ -4,6 +4,7 @@ export * from './servis/dis-firmalar.ts';
 export * from './servis/depo.ts';
 export * from './servis/malzeme.ts';
 export * from './servis/giris.ts';
+export * from './servis/musteri-iadesi.ts';
 export * from './servis/hareket.ts';
 export * from './servis/teslim.ts';
 export * from './servis/uretim-etiketi.ts';

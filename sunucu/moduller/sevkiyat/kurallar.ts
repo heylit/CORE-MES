@@ -431,16 +431,22 @@ function binde(metin: string): bigint | null {
 }
 const bindeMetni = (v: bigint): string => `${String(v / 10n ** BigInt(ADET_ONDALIK))}.${String(v % 10n ** BigInt(ADET_ONDALIK)).padStart(ADET_ONDALIK, '0')}`;
 const sadeAdet = (v: bigint): string => bindeMetni(v).replace(/\.?0+$/, '');
-// Yalnız adedi bilinen ürün kaydı bölünür; parça sıfırdan büyük, kalan da sıfırdan büyük olmalı (bütünü göndermek bölme değildir).
-export function bolmeIhlali(kayit: { kaynak: string; adet: string | null }, parca: string): string | null {
-  if (kayit.kaynak !== 'urun') return 'Yalnız ürün kaydı bölünür.';
+// Adedi bilinen ürün ve sipariş kaydı bölünür; parça sıfırdan büyük, kalan da sıfırdan büyük olmalı (bütünü göndermek bölme değildir).
+// 4935: sipariş kaydının iki parçası da depodan çıkabilmeli: adetle sayılan tam sayı, öteki birim stoğun duyarlığı kadar (üç ondalık).
+const BOLUNEN_KAYNAKLAR: readonly string[] = ['urun', 'siparis'];
+export function bolmeIhlali(kayit: { kaynak: string; adet: string | null }, parca: string, birim: string | null = null): string | null {
+  if (!BOLUNEN_KAYNAKLAR.includes(kayit.kaynak)) return 'Yalnız ürün ve sipariş kaydı bölünür.';
   const toplam = kayit.adet === null ? null : binde(kayit.adet);
   if (toplam === null) return 'Adedi bilinmeyen kayıt bölünemez.';
   const p = binde(parca);
   if (p === null) return `Adet en çok ${ADET_ONDALIK} ondalık basamaklı pozitif sayı olmalı.`;
   if (p <= 0n) return 'Ayrılacak adet sıfırdan büyük olmalı.';
   if (p >= toplam) return 'Ayrılacak adet kayıttaki adetten az olmalı; bütünü göndermek için kaydı bölmeden işe çevirin.';
-  return null;
+  if (kayit.kaynak !== 'siparis') return null;
+  const tam = (birim ?? 'adet').toLocaleLowerCase('tr') === 'adet';
+  const adim = tam ? 10_000n : 10n;
+  if (p % adim === 0n && (toplam - p) % adim === 0n) return null;
+  return tam ? 'Bu kart adetle sayılır; ayrılan da kalan da tam sayı olmalı.' : 'Miktar en çok üç ondalık olabilir; ayrılan da kalan da.';
 }
 
 // ---------- tüm işler (960) ----------
