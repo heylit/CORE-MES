@@ -50,7 +50,7 @@ export async function kopmaAraParcaCikar(db: Db, g: KopmaAraParcaIstegi & { kisi
       if (x.eksik !== null) throw cakisma(DEVREYE_STOK_DEGISTI);
       for (const k of x.kaynaklar) {
         const yer = { malzemeId: x.malzemeId, konumId: k.konumId, partiId: k.partiId, statuId: x.statuId, kaliteDurumu: 'serbest' as const };
-        await rezerveyiAsmasin(db, x.malzemeId, x.statuId, g.uretimEmriId, k.alinan);
+        await rezerveyiAsmasin(db, x.malzemeId, x.statuId, g.uretimEmriId, k.alinan, { alinan: { konumId: k.konumId, partiId: k.partiId, kalite: 'serbest' } });
         if (await kilitliEksik(db, yer, k.alinan) > 0n) throw cakisma(DEVREYE_STOK_DEGISTI);
         const miktar = bindenMetin(k.alinan);
         await sorgular.hareketYaz(db, hareket({

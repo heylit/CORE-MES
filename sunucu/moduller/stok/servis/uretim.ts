@@ -2682,7 +2682,8 @@ export async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: nu
 // 4822: yerDegistirir (gönderme, çekme): emrin teslim almadan saydığı parça hem toplamdan hem ayrılandan düşmüştür ama kaynakta durur. Emir,
 // sepette gördüğü payı kadar onu taşıyabilir; öteki emirlerin ayrılanı yine korunur. Kapanmış emrin sınırı gönderilen satırdadır (4979).
 // Sarfta sınır değişmez.
-export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir?: KaynakSatiri } = {}): Promise<void> {
+// alinan: satırı kişinin değil işlemin seçtiği çıkış; o satırda başka işin artanı korunur (4985).
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir?: KaynakSatiri; alinan?: KaynakSatiri } = {}): Promise<void> {
   // Denetim #35: aynı malzemenin iki eşzamanlı düşümü ayrılmamış miktarı birlikte okuyup ayrılanı yiyemez; ikinci, ilk işlem bitince okur.
   await sorgular.rezerveKilidi(db, malzemeId);
   const kapali = g.yerDegistirir ? await kapaliIsSiniri(db, malzemeId, statuId, uretimEmriId, g.yerDegistirir) : null;
@@ -2690,8 +2691,9 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
     if (miktar > kapali.pay) throw dogrulama(kapaliIsIletisi(kapali.durum, kapali.pay), 'miktar');
     return;
   }
-  if (g.yerDegistirir && statuId !== null && uretimEmriId !== null) {
-    const { konumId, partiId, kalite } = g.yerDegistirir;
+  const satir = g.yerDegistirir ?? g.alinan;
+  if (satir && statuId !== null && uretimEmriId !== null) {
+    const { konumId, partiId, kalite } = satir;
     await artaniAsmasin(db, { malzemeId, statuId, konumId, partiId, kaliteDurumu: kalite }, uretimEmriId, miktar);
   }
   // Başka emre ayrılan yoksa sınır stok yeterliliğidir (onaylı eksi düşüm dahil), rezerve değil.

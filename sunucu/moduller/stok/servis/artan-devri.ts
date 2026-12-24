@@ -5,7 +5,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  acikEmirKimlikleri, adimliEmirAyrintisi, emirlerinBaskiRevizyonlari, emirlerinParcaRevizyonlari, lotBirlesmesiIcinEmirleriKilitle, uretimEmriOzetleri, ustleriyleStoktanOnceKilitle,
+  acikEmirKimlikleri, adimliEmirAyrintisi, emirlerinBaskiRevizyonlari, emirlerinParcaRevizyonlari, lotBirlesmesiIcinEmirleriKilitle, uretimEmriOzeti, uretimEmriOzetleri, ustleriyleStoktanOnceKilitle,
 } from '../../uretim-emirleri/disari.ts';
 import { artanDevirEngeli, artanYeriEngeli, CIZIMSIZ, devirdeAyrilacak, type DevirIsi } from '../artan-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
@@ -67,7 +67,13 @@ const ayrilani = async (db: Db, y: { malzemeId: number; statuId: number }, emir:
   (await sorgular.rezerveler(db, [y.malzemeId])).filter((r) => r.statuId === y.statuId && r.uretimEmriId === emir).reduce((t, r) => t + binde(r.miktar), 0n);
 async function rotasindaMi(db: Db, emir: number, malzemeNo: number, statuId: number): Promise<boolean> {
   if (adimStatusu === null) return false;
-  for (const i of (await adimliEmirAyrintisi(db, emir)).isEmirleri) if ((await adimStatusu(db, { malzemeNo, opNo: i.opNo, uretimEmriId: emir })) === statuId) return true;
+  const oplar = (await adimliEmirAyrintisi(db, emir)).isEmirleri.map((i) => i.opNo);
+  for (const opNo of oplar) if ((await adimStatusu(db, { malzemeNo, opNo, uretimEmriId: emir })) === statuId) return true;
+  // Kol ilk adımında, geldiği işin bir önceki operasyonundan çıkan parçayı bekler; o operasyon kolun kendi rotasında yoktur.
+  for (let ust = (await uretimEmriOzeti(db, emir))?.ustEmirId ?? null; ust !== null; ust = (await uretimEmriOzeti(db, ust))?.ustEmirId ?? null) {
+    const oncekiler = (await adimliEmirAyrintisi(db, ust)).isEmirleri.map((i) => i.opNo).filter((opNo) => opNo < Math.min(...oplar));
+    if (oncekiler.length > 0) return (await adimStatusu(db, { malzemeNo, opNo: Math.max(...oncekiler), uretimEmriId: ust })) === statuId;
+  }
   return false;
 }
 
