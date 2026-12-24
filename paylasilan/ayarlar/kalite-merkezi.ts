@@ -87,4 +87,33 @@ export const KALITE_MERKEZI_AYARLARI = {
     modul: 'kalite-merkezi', tur: 'secim', varsayilan: 'sor', secenekler: GECIS_KIPLERI, baslik: 'Ölçüsü tam olmayan ilk parçanın onayı',
     aciklama: 'İlk parçanın ölçüleri eksik ya da sınır dışıyken onay. Durdurur: onay verilmez, ret verilebilir. Gerekçeyle geç: onaylayan gerekçe yazar. Uyarır: onay geçer, ölçü durumu karara yazılır. Kontrol planında ilk parça ölçüsü olmayan iş durdurulmaz.',
   },
+  // 4877 D4a: kayıttan üretilen kalite belgeleri.
+  'kalite-merkezi.olcum-raporu-no': {
+    modul: 'kalite-merkezi', tur: 'numara', varsayilan: 'OR-{YYYY}-{SAYAC:4}', alanlar: [], baslik: 'Ölçüm raporu numarası',
+    aciklama: 'Kayıttan çıkarılan ölçüm raporunun numarası; çıkmış raporlar değişmez. Sayaç ay ya da yıl kalıpta varsa o dönemde sıfırlanır.',
+  },
+  'kalite-merkezi.olcum-raporu-dok-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 40, bosOlabilir: true, baslik: 'Ölçüm raporu: doküman no',
+    aciklama: 'Ölçüm Raporu PDF\'inin bandındaki doküman numarası.',
+  },
+  'kalite-merkezi.olcum-raporu-rev-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 10, bosOlabilir: true, baslik: 'Ölçüm raporu: revizyon no',
+    aciklama: 'Ölçüm Raporu PDF\'inin bandındaki revizyon numarası.',
+  },
+  'kalite-merkezi.olcum-raporu-rev-tarihi': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 20, bosOlabilir: true, baslik: 'Ölçüm raporu: revizyon tarihi',
+    aciklama: 'Ölçüm Raporu PDF\'inin bandındaki revizyon tarihi (yazıldığı gibi basılır).',
+  },
+  'kalite-merkezi.olcum-raporu-gizlilik': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 60, bosOlabilir: true, baslik: 'Ölçüm raporu: gizlilik',
+    aciklama: 'Ölçüm Raporu PDF\'inin altındaki gizlilik sınıfı.',
+  },
+  'kalite-merkezi.olcum-raporu-uyari': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 200, bosOlabilir: true, baslik: 'Ölçüm raporu: alt uyarı',
+    aciklama: 'Ölçüm Raporu PDF\'inin altındaki uyarı satırı.',
+  },
+  'kalite-merkezi.belge-bekleyen-karar': {
+    modul: 'kalite-merkezi', tur: 'secim', varsayilan: 'sor', secenekler: GECIS_KIPLERI, baslik: 'Karar bekleyen varken kalite belgesi',
+    aciklama: 'Emrin karar bekleyen parçası, numunesi ya da açık uygunsuzluğu varken ölçüm raporu çıkarma. Durdurur: belge çıkmaz. Gerekçeyle geç: çıkaran neden yazar. Uyarır: belge çıkar, bekleyenler kayda yazılır.',
+  },
 } as const satisfies Record<string, AyarTanimi>;

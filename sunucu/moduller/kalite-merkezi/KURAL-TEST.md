@@ -116,5 +116,9 @@
 | 4877 D3b: son ölçüsü düşürülen balon ölçülmemiş sayılır, eski uygun değer onayı açmaz | `ilk-parca-karari.test.ts` "KM-OC6"; `ilk-parca-olcusu/kurallar.test.ts` "düşürülen" |
 | 4877 D3b: ilk parça kararı yalnız kendi opunun ölçüsünü kapatır; op başlamadan girilen numune ölçüsü de kapanır | `ilk-parca-karari.test.ts` "KM-OC5" |
 | 4877 D3b: karar ile cevap aynı anda yazılmaz; sonra gelen 409 alır | `ilk-parca-karari.test.ts` "KM-OC2", "KM-OC2b" |
+| 4877 D4a: ölçüm raporu emrin geçerli son ölçümünden dolar; yanlış yazılan basılmaz, ölçülmeyen balon "Ölçülmedi" görünür | `belge-kaydi/belge-kaydi.test.ts` "BK-1", "BK-R1", "BK-R3", "BK-R4" |
+| 4877 D4a: çıkan belge değişmez: içeriği ve PDF'i saklanır, sonra değişen ölçüm, parça adı ve baskı düzeni onu değiştirmez; düzeltme yeni numaralı belgedir | `belge-kaydi/belge-kaydi.test.ts` "BK-2", "BK-3" |
+| 4877 D4a: karar bekleyen varken belge ayara göre durur, nedenle ya da uyarıyla çıkar; bekleyen ve neden kayıtta kalır, kâğıda basılmaz | `belge-kaydi/belge-kaydi.test.ts` "BK-4", "BK-R2", "BK-R3" |
+| 4877 D4a: görülen rapor değiştiyse belge çıkmaz; okuyan çıkaramaz, çıkmış belgeyi açar | `belge-kaydi/belge-kaydi.test.ts` "BK-3", "BK-5"; istemci `emirler/olcum-raporu.test.tsx` |
 | 4877 D4b: ölçüm analizi emirlerde girilen ölçümlerdendir ve Resim ve modeller'deki Cp / Cpk tablosuyla aynı değeri verir; muayene formundan ve elle girilmiş seri salt okunur eski kayıttır, hesaba girmez | istemci `spc/OlcumAnalizi.test.tsx` "G1, G2", "değer yazılmaz" |
 | 4877 D4b: eşiğin altında endeks ve grafik yerine kaç ölçüm olduğu yazar; olmayan sınır sıfır sayılmaz | istemci `spc/OlcumAnalizi.test.tsx` "G3", "tek taraflı"; `spc/hesap.test.ts` |

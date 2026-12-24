@@ -7,6 +7,7 @@ import { test } from 'node:test';
 // bu test düşer ve süzgeç ya da neden istenir.
 const SUZMEYEN: Record<string, { adet: number; neden: string }> = {
   'alet-etkisi/sorgular.ts': { adet: 4, neden: 'aletle gerçekten yapılmış ölçümün kaydıdır; düşürülmüş olması aletin durumunu değiştirmez' },
+  'belge-kaydi/sorgular.ts': { adet: 3, neden: 'son ölçüm düşürülme işaretiyle okunur, düşen satır "Ölçülmedi" basılır; öteki ikisi ölçülen resmi bulur ve düşürüleni sayar' },
   'ilk-parca-olcusu/sorgular.ts': { adet: 2, neden: 'dönemin son ölçümü düşürülme işaretiyle okunur, süzgeci kuraldadır; öteki kararın gördüğü son ölçümün kimliği' },
   'olcum-cevabi/sorgular.ts': { adet: 7, neden: 'cevabın ve kararın kendisini okur; ortak süzgeç tanımı da buradadır' },
 };

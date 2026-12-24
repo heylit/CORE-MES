@@ -11,6 +11,8 @@ import { kmIlkParcaOlculeriCevabi, kmIlkParcaOlculeriParametresi, kmIlkParcaOlcu
 import { kmAletEtkileriCevabi, kmAletEtkisiCevabi, kmAletEtkisiKapatGovdesi, kmAletEtkisiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-alet-etkisi.ts';
 import { kmCevapBekleyenlerCevabi, kmOlcumCevabiGovdesi, kmOlcumCevabiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
 import * as aletEtkisi from './alet-etkisi/servis.ts';
+import * as belgeKaydi from './belge-kaydi/servis.ts';
+import { kmBelgeCikarCevabi, kmBelgeCikarGovdesi, kmBelgeEmriParametresi, kmCikanBelgeParametresi, kmOlcumRaporuCevabi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import * as olcumCevabi from './olcum-cevabi/servis.ts';
 import * as olcumIsleri from './olcum-isleri/servis.ts';
 import * as servis from './servis.ts';
@@ -411,6 +413,33 @@ export const uclar: Uc[] = [
     govde: kmOlcumCevabiGovdesi,
     cevap: kmTamamCevabi,
     isle: ({ db, kullanici, parametre, govde }) => olcumCevabi.olcumuCevapla(db, kullanici, parametre.olcumId, govde.cevap),
+  }),
+  // 4877 D4a: ölçüm raporu kayıttan; çıkarılan belge içeriği ve PDF'iyle saklanır.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/belge-kaydi/olcum-raporu/:uretimEmriId',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmBelgeEmriParametresi,
+    cevap: kmOlcumRaporuCevabi,
+    isle: ({ db, parametre }) => belgeKaydi.olcumRaporu(db, parametre.uretimEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/belge-kaydi/olcum-raporu/:uretimEmriId',
+    yetki: { biri: ['kalite-merkezi.yaz', 'kalite-merkezi.onayla'] },
+    tekrarKorumali: true,
+    parametre: kmBelgeEmriParametresi,
+    govde: kmBelgeCikarGovdesi,
+    cevap: kmBelgeCikarCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => belgeKaydi.olcumRaporuCikar(db, kullanici, parametre.uretimEmriId, { damga: govde.damga, neden: govde.neden ?? null }),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/belge-kaydi/:belgeId/pdf',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmCikanBelgeParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre }) => belgeKaydi.belgePdf(db, parametre.belgeId),
   }),
   // 4877 D3a: uygunsuz çıkan aletin ölçümleri; okuyan görür, kapatmak kalite kararıdır.
   uc({

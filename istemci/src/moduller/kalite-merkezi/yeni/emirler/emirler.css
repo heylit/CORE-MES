@@ -5,3 +5,7 @@
 .tc-km2-bolum { margin: var(--b-5) 0 var(--b-2); font-size: var(--yazi-m); }
 .tc-km2-emir-parca { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0 0 var(--b-3); }
 .tc-km2-ekler { margin-top: var(--b-4); }
+.tc-km2-rapor { display: grid; gap: var(--b-4); min-width: 0; }
+.tc-km2-rapor > * { min-width: 0; }
+.tc-km2-rapor-alt { flex: 1 1 calc(var(--dokunma) * 5); align-self: center; margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-km2-rapor-bekleyen { margin: 0; padding-inline-start: var(--b-4); }
