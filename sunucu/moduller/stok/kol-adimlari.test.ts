@@ -108,6 +108,21 @@ describe('ayrı ilerleyen kolun sonraki adımlarının malzemesi (gerçek Postgr
       }
     });
 
+    test('K5c: elle verilende dönen, üstten geçen kadardır; kola doğrudan verilen kolda kalır', async () => {
+      const k = await kur({ ikinciOp: 30 });
+      await verildi(k, '14', k.id, k.ikinci);
+      const kol = await kolAyir(k.id, 1, 5);
+      await planla(kol, null);
+      assert.equal(await t.pay(kol, k.ikinci), 6);
+      await verildi(k, '4', kol, k.ikinci);
+      await planla(kol, 30);
+      assert.equal(await t.pay(kol, k.ikinci), 0);
+      await planla(kol, null);
+      assert.equal(await t.pay(kol, k.ikinci), 6);
+      await kalanlariSay(kol, 5); await kalanlariSay(k.id, 4);
+      await ikisiDenk(k);
+    });
+
     test('K6: yetmeyen malzeme: kola payı, ana işe kalanı; toplam değişmez', async () => {
       const k = await kur({ ikinciOp: 30 });
       await ayir(k.id, k.ikinci, '12');
