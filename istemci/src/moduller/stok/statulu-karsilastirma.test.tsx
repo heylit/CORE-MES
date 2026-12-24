@@ -1,0 +1,99 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { StatuluKarsilastirmaCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { karsilastirmaSirala, type KarsilastirmaSatiri } from './karsilastirma.ts';
+import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+
+// 4967 RT-1: Sahipsiz statülü stok sayfasındaki "Depo ve emir karşılaştırması" bölümü. Veriler uydurmadır.
+const AD = 'Depo ve emir karşılaştırması';
+const satir = (anahtar: string, ek: Partial<KarsilastirmaSatiri> = {}): KarsilastirmaSatiri => ({
+  anahtar, malzemeId: 12, malzemeKod: 'ORN-HM-1', malzemeAd: `Deneme ${anahtar}`, birim: 'adet', urunKod: 'ORN-MM-1', opNo: 10, statuler: ['OP 10 Tornalama'],
+  depoda: '6.000', emirlere: '7.000', fark: '-1.000', sahipsiz: '0.000', kararBekleyen: '0.000', neden: null, emirler: [{ id: 61, no: 'ORN-61', miktar: '7.000' }], kaynakEmir: null, sonHareket: null, ...ek,
+});
+const CEVAP: StatuluKarsilastirmaCevabi = {
+  emirGorunur: true,
+  satirlar: [
+    satir('eksik', { kararBekleyen: '2.000', kaynakEmir: { id: 60, no: 'ORN-60' }, sonHareket: '2026-11-08T09:30:00.000Z' }),
+    satir('fazla', { opNo: 20, statuler: [], depoda: '9.500', emirlere: '7.000', fark: '2.500' }),
+    satir('esit', { fark: '0.000', depoda: '7.000' }),
+    satir('bilinmez', { emirlere: null, fark: null, neden: 'rotada-yok', emirler: [] }),
+  ],
+};
+const kur = (karsilastirma: () => Response) => sunucuKur(OKUYUCU, {
+  'GET /stok/sahipsiz-statulu': () => json(200, { satirlar: [] }), 'GET /stok/statuler': () => json(200, { statuler: [] }), 'GET /stok/statulu-karsilastirma': karsilastirma,
+});
+const satirlari = (t: HTMLElement) => [...t.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((h) => h.textContent));
+
+describe('Depo ve emir karşılaştırması (4967 RT-1)', () => {
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+  it('yalnız farkı olanlarla açılır; bilinmeyen gizlenmez, gizlenen sayısı yazılır; Hepsi bütün satırları gösterir', async () => {
+    kur(() => json(200, CEVAP));
+    ac('/stok/malzemeler?gorunum=sahipsiz');
+    const tablo = () => screen.getByRole('table', { name: AD });
+    await screen.findByRole('table', { name: AD });
+    expect(satirlari(tablo())).toHaveLength(3);
+    expect(tablo().textContent).not.toContain('Deneme esit');
+    expect(screen.getByText('Farkı olmayan 1 satır gizli.')).toBeTruthy();
+    const gorunumler = screen.getByRole('group', { name: `${AD} görünümleri` });
+    fireEvent.click(within(gorunumler).getByRole('button', { name: /^Hepsi/ }));
+    expect(satirlari(tablo())).toHaveLength(4);
+    expect(screen.queryByText(/satır gizli/)).toBeNull();
+  });
+
+  it('fark işaretiyle, karar bekleyen ve bilinmezlik nedeni hücresinde yazar; emirler ve malzeme bağlantıdır', async () => {
+    kur(() => json(200, CEVAP));
+    ac('/stok/malzemeler?gorunum=sahipsiz');
+    const [eksik, fazla, bilinmez] = satirlari(await screen.findByRole('table', { name: AD }));
+    expect(eksik?.slice(0, 7)).toEqual(['Deneme eksikORN-HM-1', 'OP 10 TornalamaORN-MM-1 için', '-1', '62 karar bekliyor', '7', 'adet', '7: ORN-61']);
+    expect(eksik?.[8]).toBe('ORN-60');
+    expect(fazla?.slice(1, 5)).toEqual(['OP 20 çıktısıORN-MM-1 için', '+2,5', '9,5', '7']);
+    expect([bilinmez?.[2], ...(bilinmez?.slice(4, 7) ?? [])]).toEqual(['—', '—Adım rotada yok', 'adet', '—']);
+    expect(screen.getAllByRole('link', { name: 'ORN-61' })[0]?.getAttribute('href')).toBe('/uretim-emirleri/61');
+    expect(screen.getByRole('link', { name: 'Deneme eksik' }).getAttribute('href')).toBe('/stok/malzemeler/12');
+  });
+
+  it('emir okuma yetkisi yoksa nedeni yazar ve bütün satırlar görünür', async () => {
+    kur(() => json(200, { emirGorunur: false, satirlar: CEVAP.satirlar.slice(0, 2).map((s) => ({ ...s, emirlere: null, fark: null, emirler: [], kaynakEmir: null })) }));
+    ac('/stok/malzemeler?gorunum=sahipsiz');
+    expect(await screen.findByText(/Üretim emirlerine erişiminiz yok/)).toBeTruthy();
+    expect(satirlari(screen.getByRole('table', { name: AD }))).toHaveLength(2);
+  });
+
+  it('hepsi eşitse "fark yok" der; hiç satır yoksa boş olduğunu söyler', async () => {
+    kur(() => json(200, { emirGorunur: true, satirlar: [CEVAP.satirlar[2]!] }));
+    ac('/stok/malzemeler?gorunum=sahipsiz');
+    expect(await screen.findByText('Depo ile emirler arasında fark yok.')).toBeTruthy();
+    cleanup();
+    kur(() => json(200, { emirGorunur: true, satirlar: [] }));
+    ac('/stok/malzemeler?gorunum=sahipsiz');
+    expect(await screen.findByText('Statüde stok ve süreçte bekleyen parça yok.')).toBeTruthy();
+  });
+
+  it('bölümün hatası sahipsiz listeyi etkilemez, yeniden denenir; 403 yetki iletisidir ve yeniden dene çıkmaz', async () => {
+    let bozuk = true;
+    kur(() => (bozuk ? json(500, { kod: 'SUNUCU', mesaj: 'Karşılaştırma okunamadı.' }) : json(200, CEVAP)));
+    ac('/stok/malzemeler?gorunum=sahipsiz');
+    expect(await screen.findByText('Karşılaştırma okunamadı.')).toBeTruthy();
+    expect(await screen.findByText('Sahipsiz statülü stok yok')).toBeTruthy();
+    bozuk = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    await screen.findByRole('table', { name: AD });
+    cleanup();
+    kur(() => json(403, { kod: 'YETKI_YOK', mesaj: 'Yetkiniz yok.' }));
+    ac('/stok/malzemeler?gorunum=sahipsiz');
+    expect(await screen.findByText('Stok verisine erişiminiz yok.')).toBeTruthy();
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Yeniden dene' })).toBeNull(); });
+  });
+});
+
+describe('Karşılaştırma sıralaması', () => {
+  const l = [satir('a', { fark: '1.000', sonHareket: '2026-11-02T00:00:00.000Z' }), satir('b', { fark: null }), satir('c', { fark: '-10.000', sonHareket: '2026-11-05T00:00:00.000Z' })];
+  const sira = (alan: string, yon: 'artan' | 'azalan') => karsilastirmaSirala(l, { alan, yon }).map((s) => s.anahtar);
+  it('fark büyüklüğüyle sıralanır; boş değer her yönde sondadır; sıralama yoksa sunucunun sırası durur', () => {
+    expect(sira('fark', 'azalan')).toEqual(['c', 'a', 'b']);
+    expect(sira('fark', 'artan')).toEqual(['a', 'c', 'b']);
+    expect(sira('sonHareket', 'azalan')).toEqual(['c', 'a', 'b']);
+    expect(karsilastirmaSirala(l, null).map((s) => s.anahtar)).toEqual(['a', 'b', 'c']);
+  });
+});

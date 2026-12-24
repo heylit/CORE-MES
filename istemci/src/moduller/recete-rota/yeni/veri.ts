@@ -7,7 +7,7 @@ import type { HamOnerisiCevabi, PatlatmaOnizlemeCevabi, SurelerCevabi } from '#p
 import type { SahipsizStatuluCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { URETIM_EMIRLERI_ONBELLEGI } from '../../uretim-emirleri/disari.ts';
-import { IZINLI_KOMUTLAR, kopruHatasi, type KaynakEki, type KopruIsleyici, type PlanMotoru, type StokOkumasi } from '../kopru.ts';
+import { IZINLI_KOMUTLAR, kopruHatasi, type KaynakEki, type KopruIsleyici, type PlanMotoru } from '../kopru.ts';
 
 // Yeni Reçete ve Rota ekranının veri katmanı. Okuma ve yazma bugünkü köprünün TS tarafıdır (kopru.ts): aynı uçlar, aynı sürüm sırası,
 // aynı yetki sınırı. Çerçeve ve kayıt belgesi (`recete_rota_kayit`) yeni ekranda yazılmaz; belgedeki eski kalemler yalnız okunur (204 a).
@@ -24,7 +24,6 @@ export interface RrVerisi { durum: RrDurumu; ek: KaynakEki }
 export const RR_ANAHTARI = ['recete-rota', 'yeni'] as const;
 export const anahtarlar = {
   veri: [...RR_ANAHTARI, 'veri'] as const,
-  stok: (idler: readonly number[]) => [...RR_ANAHTARI, 'stok', idler.join(',')] as const,
   sureler: (revizyonId: number, makineId: number | null) => [...RR_ANAHTARI, 'sureler', revizyonId, makineId] as const,
   patlatma: (revizyonId: number, miktar: number | null = null) => [...RR_ANAHTARI, 'patlatma-onizleme', revizyonId, miktar] as const,
   hamOnerisi: (urunId: string) => [...RR_ANAHTARI, 'ham-onerisi', urunId] as const,
@@ -103,16 +102,6 @@ export function useRrKomutu() {
     onError: (h) => {
       if (h instanceof RrHatasi && (h.eskiSurum || h.durum === 409)) void istemci.invalidateQueries({ queryKey: anahtarlar.veri });
     },
-  });
-}
-
-// Statülü stok ve bakiye satırları (Stok bölümü): yalnız gösterilen kartlar, en çok 200. Okuma yetkisi olmayan dilim null.
-export function useStokOkumasi(malzemeIdler: readonly number[], etkin = true) {
-  const { kopru } = useRrBaglami();
-  return useQuery({
-    queryKey: anahtarlar.stok(malzemeIdler),
-    enabled: etkin && malzemeIdler.length > 0,
-    queryFn: () => cagir<StokOkumasi>(kopru, 'stok-oku', { malzemeIdler }),
   });
 }
 
