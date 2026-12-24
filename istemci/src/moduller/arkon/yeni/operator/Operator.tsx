@@ -2637,6 +2637,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   ) : null);
   const vardiyaMetni = vardiya.tanimsiz ? 'Vardiya tanımsız' : `Vardiya ${vardiya.name}`;
   const vardiyaKalan = vardiyaKalaniMetni(vardiya, simdi);
+  const hesapNotu = [vardiyaMetni, vardiyaKalan ? `bitişe ${vardiyaKalan}` : null].filter(Boolean).join(' · ');
   const vardiyaKisa = vardiya.tanimsiz || vardiya.name === '—' ? vardiyaMetni : vardiya.name;
 
   const planMakinesi = (ayrim && ayrim.planMakinesi) || (o.pkg && o.pkg.mc) || null;
@@ -2927,7 +2928,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           <span hidden><BaglantiDurumu /></span>
         </header>);
           // 4294 (M1): terminal şeridi kabuğun üst çubuğunda (tek çubuk; geniş ekranda 2052-1 a ile aynı); ön izlemede çerçevenin içinde kalır.
-          return pv ? ust : <KabukUstYuvasi altMenusuz><div className="tc-ay1 tc-ay1-dar tc-ay1-kabukta" data-uygulama="" data-durum={IS_DURUM_RENGI(o.state)}>{ust}{iletiAltta ? null : <div className="tc-ay1-yuzen-yuva" ref={bildirimYuvasiYaz} />}</div></KabukUstYuvasi>; })()}
+          return pv ? ust : <KabukUstYuvasi altMenusuz hesapNotu={hesapNotu}><div className="tc-ay1 tc-ay1-dar tc-ay1-kabukta" data-uygulama="" data-durum={IS_DURUM_RENGI(o.state)}>{ust}{iletiAltta ? null : <div className="tc-ay1-yuzen-yuva" ref={bildirimYuvasiYaz} />}</div></KabukUstYuvasi>; })()}
         {yuzen}
         {depoSekmeleri}
         {depoIsi ?? <div className="tc-ay1-gorunum" ref={gorunumRef}>
@@ -2991,7 +2992,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const gecerliSekme = genisSekmeler.some((s) => s.id === tab) ? tab : genisSekmeler[0]!.id;
   // 2052-1 a: terminal şeridi kabuğun üst çubuğundadır (prototip v5); önizlemede cihaz çerçevesinin içinde kalır.
   const ustSerit = (serit: ReactNode) => (pv ? serit : (
-    <KabukUstYuvasi><div className="tc-ay1 tc-ay1-kabukta" data-durum={IS_DURUM_RENGI(o.state)}>{serit}<div className="tc-ay1-yuzen-yuva" ref={bildirimYuvasiYaz} /></div></KabukUstYuvasi>
+    <KabukUstYuvasi hesapNotu={hesapNotu}><div className="tc-ay1 tc-ay1-kabukta" data-durum={IS_DURUM_RENGI(o.state)}>{serit}<div className="tc-ay1-yuzen-yuva" ref={bildirimYuvasiYaz} /></div></KabukUstYuvasi>
   ));
   const saat = new Date(simdi);
   const AYLAR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
@@ -3015,7 +3016,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <button type="button" className="tc-ay1-simge-dugme" onClick={() => awayYaz(true)} title="Uzak mod" aria-label="Uzak mod"><Simge ad="expand" /></button>
         {/* 3883 madde 8, 9: kart el okuyucuyla ya da başlatma penceresindeki "Kamerayla okut" ile okunur; çağrı düğmesi üst çubukta yok. */}
         {/* 2052-1 a (prototip v5): bağlantı durumu saatin altında; vardiya satırı yer varsa yanında. */}
-        <span className="tc-ay1-saat tc-ay1-saat-buyuk" role="timer" title={[vardiyaMetni, vardiyaKalan ? `bitişe ${vardiyaKalan}` : null].filter(Boolean).join(' · ')} aria-label={`Saat ${iki(saat.getHours())}:${iki(saat.getMinutes())} · ${vardiyaMetni}`}><b>{iki(saat.getHours())}:{iki(saat.getMinutes())}</b><span className="tc-ay1-saat-alt"><small><span className="tc-ay1-saat-tarih">{GUN_ADLARI[saat.getDay()]} {saat.getDate()} {AYLAR[saat.getMonth()]} · </span><span className="tc-ay1-saat-uzun">Vardiya </span>{vardiyaKisa}{vardiyaKalan ? <> · <span className="tc-ay1-saat-uzun">bitişe </span>{vardiyaKalan}</> : null}</small><BaglantiDurumu /></span></span>
+        <span className="tc-ay1-saat tc-ay1-saat-buyuk" role="timer" title={hesapNotu} aria-label={`Saat ${iki(saat.getHours())}:${iki(saat.getMinutes())} · ${vardiyaMetni}`}><b>{iki(saat.getHours())}:{iki(saat.getMinutes())}</b><span className="tc-ay1-saat-alt"><small><span className="tc-ay1-saat-tarih">{GUN_ADLARI[saat.getDay()]} {saat.getDate()} {AYLAR[saat.getMonth()]} · </span><span className="tc-ay1-saat-uzun">Vardiya </span>{vardiyaKisa}{vardiyaKalan ? <> · <span className="tc-ay1-saat-uzun">bitişe </span>{vardiyaKalan}</> : null}</small><BaglantiDurumu /></span></span>
       </header>,
       )}
       {depoSekmeleri}

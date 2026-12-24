@@ -671,6 +671,26 @@ describe('Kabuk', () => {
     expect(altsiz()).toBe(false);
   });
 
+  it('4870: Hesap menüsünün başında kişinin tam adı; yuvayı dolduran sayfanın notu altında, sayfa kapanınca not kalkar', () => {
+    const kur = (not: string | null) => (
+      <MemoryRouter initialEntries={['/uretim-terminali']}>
+        <Kabuk sayfalar={SAYFALAR} kullaniciAdi="Deneme Kişi" cikis={() => undefined}>
+          {not === null ? <p>icerik</p> : <KabukUstYuvasi hesapNotu={not}><span>terminal şeridi</span></KabukUstYuvasi>}
+        </Kabuk>
+      </MemoryRouter>
+    );
+    const { rerender } = render(kur('Vardiya Gündüz'));
+    fireEvent.click(screen.getByRole('button', { name: /Hesap/ }));
+    const menu = () => screen.getByRole('menu', { name: 'Hesap' });
+    const bas = () => document.getElementById(menu().getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(bas()).toBe('Deneme KişiVardiya Gündüz');
+    expect(within(menu()).getAllByRole('menuitem')[0]?.textContent).toBe('Profilim');
+    rerender(kur('Vardiya Gece'));
+    expect(bas()).toBe('Deneme KişiVardiya Gece');
+    rerender(kur(null));
+    expect(bas()).toBe('Deneme Kişi');
+  });
+
   it('2097: kalıcı terminal görünürken şeridi üst çubukta; başka sayfada gizlenince üst çubuk normale döner', () => {
     function Terminal() { return <KabukUstYuvasi><span>terminal şeridi</span></KabukUstYuvasi>; }
     let git: NavigateFunction = () => undefined;

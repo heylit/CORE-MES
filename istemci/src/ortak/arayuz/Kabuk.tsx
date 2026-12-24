@@ -162,14 +162,14 @@ export const rozetMetni = (sayi: number): string => (sayi > 99 ? '99+' : String(
 /* Üst çubuk yuvası (2052-1 a): sayfa kendi şeridini kabuğun üst çubuğuna koyar, üç şerit (başlık, tek maddelik ikinci menü, sayfa
    şeridi) tek satıra iner. Yuva doluyken arama, iş paneli ve üst eylemler gizlenir ama bağlı kalır (Ctrl+K, bildirim sayımı sürer);
    geri/ileri, başlık ve hesap menüsü (çıkış) kalır. Kabuk dışında (test, önizleme) içerik yerinde çizilir. */
-interface UstYuva { yer: HTMLElement | null; doldur: (dolu: boolean, altMenusuz: boolean) => void }
+interface UstYuva { yer: HTMLElement | null; doldur: (dolu: boolean, altMenusuz: boolean) => void; hesapNotuYaz: (not: string | null) => void }
 const UstYuvaBaglami = createContext<UstYuva | null>(null);
 
 // Kalıcı ekran (Üretim Terminali) başka sayfada gizlenir ama kurulu kalır; şeridi o sürede üst çubukta kalırsa başka sayfanın
 // başlığını kaplar ve arama, iş paneli, üst eylemler gizli kalır. Gizliyken yuva boşaltılır, şerit çizilmez.
 // `altMenusuz`: sayfanın telefonda kendi alt sekmeleri vardır; genel alt menü yalnız o sayfa görünürken çizilmez, "Tüm sayfalar" Hesap
-// menüsünden açılır.
-export function KabukUstYuvasi({ children, altMenusuz = false }: { children: ReactNode; altMenusuz?: boolean }) {
+// menüsünden açılır. `hesapNotu`: Hesap menüsünün başında kişinin adının altına yazılır (ör. vardiya); ipucu dokunmatikte açılmaz.
+export function KabukUstYuvasi({ children, altMenusuz = false, hesapNotu = null }: { children: ReactNode; altMenusuz?: boolean; hesapNotu?: string | null }) {
   const yuva = useContext(UstYuvaBaglami);
   const gorunur = useEkranGorunur();
   const doldur = yuva?.doldur;
@@ -179,6 +179,12 @@ export function KabukUstYuvasi({ children, altMenusuz = false }: { children: Rea
     doldur(true, altMenusuz);
     return () => { doldur(false, altMenusuz); };
   }, [doldur, yer, gorunur, altMenusuz]);
+  const hesapNotuYaz = yuva?.hesapNotuYaz;
+  useEffect(() => {
+    if (!hesapNotuYaz || !gorunur || hesapNotu === null) return undefined;
+    hesapNotuYaz(hesapNotu);
+    return () => { hesapNotuYaz(null); };
+  }, [hesapNotuYaz, gorunur, hesapNotu]);
   if (!gorunur) return null;
   if (yer === null) return <>{children}</>;
   return createPortal(children, yer);
@@ -265,12 +271,13 @@ export function Kabuk({
   const [ustYuvaYeri, ustYuvaYeriYaz] = useState<HTMLDivElement | null>(null);
   const [ustYuvaSayisi, ustYuvaSayisiYaz] = useState(0);
   const [altMenusuzSayisi, altMenusuzSayisiYaz] = useState(0);
+  const [hesapNotu, hesapNotuYaz] = useState<string | null>(null);
   const ustYuvaDoldur = useCallback((dolu: boolean, altMenusuz: boolean) => {
     const f = (n: number) => Math.max(0, n + (dolu ? 1 : -1));
     ustYuvaSayisiYaz(f);
     if (altMenusuz) altMenusuzSayisiYaz(f);
   }, []);
-  const ustYuva = useMemo<UstYuva>(() => ({ yer: ustYuvaYeri, doldur: ustYuvaDoldur }), [ustYuvaYeri, ustYuvaDoldur]);
+  const ustYuva = useMemo<UstYuva>(() => ({ yer: ustYuvaYeri, doldur: ustYuvaDoldur, hesapNotuYaz }), [ustYuvaYeri, ustYuvaDoldur]);
   const anaBaglanti = useMemo<BaglantiSayfasi>(() => ({ yol: anaSayfa, baslik: ANA_SAYFA_BASLIGI, simge: 'home' }), [anaSayfa]);
   const sayfalar = useMemo(() => tumSayfalar.filter((s) => !yolKapaliMi(s.yol, kapali)), [tumSayfalar, kapali]);
   const ikinciMenuler = useMemo(() => kapaliMaddeleriSuz(tumMenuler, kapali), [tumMenuler, kapali]);
@@ -639,6 +646,7 @@ export function Kabuk({
             <Menu
               etiket="Hesap"
               ipucu={`Hesap: ${kullaniciAdi}`}
+              bilgi={<><b>{kullaniciAdi}</b>{hesapNotu ? <small>{hesapNotu}</small> : null}</>}
               simge={null}
               metin={(
                 <>

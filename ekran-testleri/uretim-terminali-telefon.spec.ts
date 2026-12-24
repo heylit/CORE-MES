@@ -869,6 +869,18 @@ for (const mc of [null, 'ORN-CNC-TORNA-T12-YATAY']) test(`geniş ekranda üst ş
   expect(o.saatSag, JSON.stringify(o)).toBeLessThanOrEqual(o.zilSol);
 });
 
+// 4870: ipucu dokunmatikte açılmaz; kimin adıyla çalışıldığı her ölçüde Hesap'a dokununca görünür.
+for (const buyuk of [false, true]) test(`Hesap menüsünün başında kişinin tam adı ve vardiyası yazar, kesilmez${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+  if (buyuk) await yazi130(page);
+  await git('/uretim-terminali');
+  await page.getByRole('button', { name: 'Hesap' }).click({ timeout: 20_000 });
+  const bas = page.getByRole('menu', { name: 'Hesap' }).locator('.tc-menu-bilgi');
+  await expect(bas).toBeInViewport({ ratio: 1 });
+  await expect(bas.locator('b')).toHaveText(/^Örnek Operatör/);
+  await expect(bas.locator('small')).toHaveText(/^Vardiya /);
+  expect(await bas.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 // 4870: olağan kodlar kısalmaz (3392) ve yazılan kişi adı yarım kalmaz; ad sığmayan boyda hiç yazılmaz, baş harfleri hesap düğmesindedir.
 for (const en of [1024, 1180, 1280, 1366, 1440, 1600]) test(`${String(en)} genişlikte üst çubukta istasyon, makine ve kişi adı kesilmez`, async ({ page, ac: git }, bilgi) => {
   test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
