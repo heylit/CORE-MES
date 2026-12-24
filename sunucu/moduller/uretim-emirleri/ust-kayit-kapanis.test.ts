@@ -13,6 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { acikIsEmirleri, emirBaslat, emirBitir, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { arsiveAl } from './arsiv.ts';
@@ -186,6 +187,21 @@ describe('4282 üst kayıt: kapanış, görünen durum, birleşme, sipariş aded
     const { id, altlar } = await ustKayitAc(10);
     await tx(async (db) => altlariylaIptal(db, kim('planlama'), id, { surum: (await satir(id)).surum, altEmirIdleri: altlar }));
     assert.deepEqual([(await satir(id)).durum, ...(await Promise.all(altlar.map(async (x) => (await satir(x)).durum)))], ['iptal', 'iptal', 'iptal']);
+  });
+
+  test('4976: partisi altlarıyla iptal edilirken üst kayıt partiden önce kilitlenir: kardeşinin bitişiyle karşılıklı beklemez', async () => {
+    const { id, altlar: [x1, x2] } = await ustKayitAc(10);
+    let iptal: Promise<void> | undefined;
+    await tx(async (db) => {
+      await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [id]);
+      const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!;
+      const { surum } = await satir(x1!);
+      iptal = tx((d) => altlariylaIptal(d, kim('planlama'), x1!, { surum, altEmirIdleri: [] }));
+      await kilitteBekleyenler(o().sahip, pid, 1);
+      await tx((d) => d.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE NOWAIT', [x1]));
+    });
+    await Promise.all([iptal, uretir(x2!, 5, '2026-01-08T08:00:00Z', '2026-01-08T09:00:00Z')]);
+    assert.deepEqual([(await satir(x1!)).durum, (await satir(id)).durum], ['iptal', 'bitti']);
   });
 
   test('madde 10: üst kayda geri birleşen parti onu yeniden üretken yapar; kardeşine birleşen parti üst kaydı değiştirmez, son parti bitince kapanır', async () => {
