@@ -184,6 +184,16 @@ describe('CncYeni', () => {
       await vi.waitFor(() => { expect(secimGovdesi()).toEqual({ adimlar: { machine: true, material: true, fixture: true } }); }, { timeout: 5000 });
     }, 20000);
 
+    it('Kurulum tamam, ekranda görünen tezgâhı ve magazini kişi dokunmasa da önce kayda yazar', async () => {
+      await kurulumAc();
+      const { kurulumTamam } = await import('./veri.ts');
+      await kurulumTamam().catch(() => undefined);
+      const durum = vi.mocked(fetch).mock.calls.map(([, s]) => (typeof s?.body === 'string' ? JSON.parse(s.body) as { anahtar?: string; deger?: unknown } : {}))
+        .filter((g) => g.anahtar === 'cnc-kurulum-motoru.v1').at(-1)?.deger as { machine: string; tools: Record<string, string[]> } | undefined;
+      expect(durum?.machine).toBe('mk7');
+      expect(durum?.tools['mk7']?.length).toBeGreaterThan(0);
+    }, 20000);
+
     it('tekerlekle geçilen adımın işareti gönderilir', async () => {
       await kurulumAc();
       fireEvent.wheel(document.querySelector('.tc-ck-sahne')!, { deltaY: 120 });

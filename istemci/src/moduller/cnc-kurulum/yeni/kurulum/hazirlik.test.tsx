@@ -114,7 +114,7 @@ describe('saf yardımcılar', () => {
       { adim: 'machine', olay: 'onay' as const, imza: 'a', kisi, zaman }, { adim: 'prog', olay: 'onay' as const, imza: 'eski', kisi, zaman },
       { adim: 'final', olay: 'tamam' as const, imza: 'z', kisi, zaman },
     ];
-    expect(gecerliOnaylar({ onaylar, kurulum: null }).map((o) => o.adim)).toEqual(['machine', 'final']);
+    expect(gecerliOnaylar({ onaylar, kurulum: null, istasyon: null }).map((o) => o.adim)).toEqual(['machine', 'final']);
     expect(adimAdi('T3')).toBe('Takım T3'); expect(adimAdi('final')).toBe('Hazırlık tamamlandı');
   });
   it('kurulum durumu metni köprüdekiyle aynıdır', () => {

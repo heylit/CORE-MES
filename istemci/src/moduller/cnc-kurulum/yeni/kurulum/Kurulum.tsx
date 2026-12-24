@@ -21,7 +21,7 @@ import { onizlemeBirak, onizlemeCiz, onizlemeSurukle } from './onizleme.ts';
 import {
   GENEL_ADIM, K, focusIdx, goRow, isSel, kurulumDinle, kurulumSifirla, kurulumYenile, metaYaz, moveOpt, rebuildAll, tezgahDuzelt, toggle, type CarkAdimi,
 } from './satirlar.ts';
-import { S, emirAdaylari, etiket, isaretle, isaretlemeyiKur, isaretler, kurulumKaydi, saat, tamamDurumu } from './secim.ts';
+import { S, emirAdaylari, etiket, isaretle, isaretlemeyiKur, hazirlikKaydiGeldi, isaretler, kurulumKaydi, saat, tamamDurumu, tezgahDurumu } from './secim.ts';
 import { Kv, StokMetni, useOran } from './parcalar.tsx';
 import './kurulum.css';
 
@@ -226,15 +226,16 @@ function EmirCubugu({ tamamla, tur }: { tamamla: () => void; tur: boolean }) {
       bildir('hata', h instanceof Error ? h.message : 'İşlem yapılamadı.');
     });
   };
-  const td = tamamDurumu(), k = S.kurulum;
+  const td = tamamDurumu(), k = S.kurulum, { engel, uyari } = tezgahDurumu();
   const tamamSinifi = k?.gecerli === true ? 'tamam' : k !== null ? 'degisti' : td.hazir ? 'hazir' : '';
   const baslik = k?.gecerli === true ? `Kurulum tamam: ${k.kisi.ad} · ${saat(k.zaman)}`
     : k !== null ? 'Kurulum tamamlandıktan sonra seçimler değişti; yeniden onaylayın.'
-      : e === null ? 'Önce üretim emrini seçin.' : td.hazir ? 'Seçimleri onaylayıp kurulumu tamamlayın.' : 'Bütün adımları sırayla seçin.';
+      : e === null ? 'Önce üretim emrini seçin.' : engel !== null ? engel : td.hazir ? 'Seçimleri onaylayıp kurulumu tamamlayın.' : 'Bütün adımları sırayla seçin.';
   const yer = !yetki.emirGorebilir ? 'Emir listesini görme yetkiniz yok' : listeHatasi ? 'Emir listesi alınamadı'
     : secenekler?.length === 0 ? 'Açık üretim emri yok' : 'Emir no ya da parça no yazın';
   return (
     <div className="tc-ck-emir">
+      {(engel ?? uyari) !== null && <p className={`tc-ck-emir-uyari${engel === null ? '' : ' tc-ck-emir-engel'}`} role="status"><Simge ad="alert" boyut="k" />{engel ?? uyari}</p>}
       <label>
         Üretim emri
         <input
@@ -293,7 +294,7 @@ export function Kurulum() {
     // Adımlar bu etkide kurulur; bildirilmezse ilk açılışta ekran hazırlık cevabı gelene dek (gelmezse hep) boş kalır.
     kurulumYenile();
     isaretlemeyiKur(yetki.yazabilir && !yetki.saltOnay && seciliEmir() !== null);
-    hazirlikKaydi().then((c) => { kurulumKaydi(c.kurulum); }, () => { /* kayıt alınamazsa durum boş kalır */ });
+    hazirlikKaydi().then(hazirlikKaydiGeldi, () => { /* kayıt alınamazsa durum boş kalır */ });
     return () => { carkBirak(); onizlemeBirak(); isaretlemeyiKur(false); };
   }, [yetki.yazabilir, yetki.saltOnay]);
 

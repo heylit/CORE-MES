@@ -20,8 +20,8 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { DURUM_ANAHTARI } from './disari.ts';
 import {
   AZAMI_OLAY, KURULUM_ADIMI, asinmaBindir, degerBicimeUyarMi, elleUretimKaydiVarMi, emirAnligi, emirDurumu, hazirlikAyniMi, hazirlikOlaylari, hazirlikOnaylariDegistiMi,
-  hazirlikOnaylariniBindir, kurulumEksikAdimlari, kurulumIzi, kurulumYukleri, degerCokBuyukMu, nulKarakteriVarMi, onayVarMi, sayimKullanimi, sonOnaySiraDisiMi, stokBindir, surumUyarMi, takimDurumu, takimOlayiSatirlari,
-  paraAlanlariniCikar, paraAlanlariniKoru, hedefSutunu, modelBelgesiSec, modelDosyasiMi, modelKaydi, tezgahKaydi, tezgahListesi, tezgahOlabilirMi,
+  hazirlikOnaylariniBindir, kurulumEksikAdimlari, kurulumIzi, kurulumTezgahEngeli, kurulumYukleri, degerCokBuyukMu, nulKarakteriVarMi, onayVarMi, sayimKullanimi, sonOnaySiraDisiMi, stokBindir, surumUyarMi, takimDurumu, takimOlayiSatirlari,
+  paraAlanlariniCikar, paraAlanlariniKoru, hedefSutunu, modelBelgesiSec, modelDosyasiMi, modelKaydi, tezgahKaydi, tezgahListesi, tezgahOlabilirMi, tezgahliDurum,
 } from './kurallar.ts';
 import type { StokKalemi, TakimDurumu } from './kurallar.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -215,7 +215,13 @@ export async function hazirlik(db: Db): Promise<HazirlikCevabi> {
   return {
     onaylar: satirlar.map((s) => ({ adim: s.adim, olay: s.olay, imza: s.imza, kisi: { id: s.kisiId, ad: adlar.get(s.kisiId) ?? '' }, zaman: s.zaman })),
     kurulum: await kurulumDurumu(db, isEmriId, (await sorgular.kayitGetir(db, DURUM_ANAHTARI))?.deger ?? null),
+    istasyon: isEmriId === null ? null : await isEmriIstasyonu(db, isEmriId),
   };
+}
+
+async function isEmriIstasyonu(db: Db, isEmriId: number): Promise<{ id: number; ad: string } | null> {
+  const id = (await acikIsEmri(db, isEmriId))?.istasyonId ?? null;
+  return id === null ? null : { id, ad: (await istasyonAdlari(db, [id])).get(id) ?? '' };
 }
 
 // Kaydı kilitli okunmuş anahtara yazar (yoksa açar, değer null ise siler).
@@ -251,7 +257,7 @@ export async function emirSec(db: Db, kullanici: Kullanici, g: EmirSecGovdesi): 
     const yeni = emirDurumu(durum, secim, hedef, oncekiId !== null, emir.parcaNo);
     // Emirsiz verilen onaylar ilk emre geçmez; düşüşleri kişisiyle deftere girer.
     if (oncekiId === null) await sorgular.hazirlikOlaylariEkle(db, hazirlikOlaylari(durum, yeni.durum), null, kullanici.id);
-    await sunucuYazar(db, DURUM_ANAHTARI, yeni.durum, kullanici.id);
+    await sunucuYazar(db, DURUM_ANAHTARI, tezgahliDurum(yeni.durum, (await tezgahlar(db)).tezgahlar, e.istasyonId), kullanici.id);
     await sunucuYazar(db, SECIM_ANAHTARI, yeni.secim, kullanici.id);
   }
   await sunucuYazar(db, EMIR_ANAHTARI, emir, kullanici.id);
@@ -273,10 +279,14 @@ export async function kurulumTamam(db: Db, kullanici: Kullanici, g: KurulumTamam
     const mevcut = await kurulumDurumu(db, secili.isEmriId, durum);
     if (mevcut !== null) return { kurulum: mevcut };
   }
+  // Defterden önce: iş emri arada kapandıysa ya da istasyonu değiştiyse karar o anki haline göredir.
+  const istasyon = await isEmriIstasyonu(db, secili.isEmriId);
+  if (istasyon === null) throw gecersiz('İş emri artık açık değil ya da istasyonu yok; kurulum tamamlanmadı.');
+  const engel = kurulumTezgahEngeli(durum, await makineler(db, { pasiflerDahil: true }), istasyon);
+  if (engel !== null) throw gecersiz(engel);
   await sorgular.hazirlikOlaylariEkle(db, [{ adim: KURULUM_ADIMI, olay: 'tamam', imza }], secili, kullanici.id);
-  // Takım ömrü (295 a): kurulan magazin iş emrinin istasyonuna yük olarak yazılır; istasyonsuz iş emrinde yük yoktur.
-  const istasyonId = (await acikIsEmri(db, secili.isEmriId))?.istasyonId ?? null;
-  if (istasyonId !== null) await sorgular.takimYukleriniYaz(db, istasyonId, kurulumYukleri(durum), kullanici.id);
+  // Takım ömrü (295 a): kurulan magazin iş emrinin istasyonuna yük olarak yazılır.
+  await sorgular.takimYukleriniYaz(db, istasyon.id, kurulumYukleri(durum), kullanici.id);
   const kurulum = await kurulumDurumu(db, secili.isEmriId, durum);
   if (kurulum === null) throw new Error('Kurulum kaydı okunamadı.');
   return { kurulum };
