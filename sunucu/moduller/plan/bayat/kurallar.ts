@@ -10,7 +10,9 @@
 
 // fason-termini (3349): fason hizmet siparişindeki firma tarihi girildi, değişti ya da kalktı ve o fason adımı canlıda henüz bitmedi; plan
 // adımın dönüşünü firma tarihine göre kurar (3330), yeni tarih plan yeniden kurulunca kullanılır.
-export const BAYAT_NEDENLERI = ['emir-bitti', 'fason-donusu', 'durus', 'rota-degisti', 'adim-bitti', 'emir-iptal', 'satin-alma-termini', 'fason-termini'] as const;
+// vardiya-duzeni (4931): iş merkezinin vardiya haftası, vardiyanın saati ya da kişinin vardiyası (bugünden ya da ileri bir günden) değişti ve
+// emrin o günden sonra biten işi o merkezde ya da kişide; saatler eski düzene göredir. Bekleyen değişikliğin iptali de böyle bir değişikliktir.
+export const BAYAT_NEDENLERI = ['emir-bitti', 'fason-donusu', 'durus', 'rota-degisti', 'adim-bitti', 'emir-iptal', 'satin-alma-termini', 'fason-termini', 'vardiya-duzeni'] as const;
 export type BayatNedeni = (typeof BAYAT_NEDENLERI)[number];
 export const BAYAT_OLAY_EN_COK = 20;
 
@@ -42,6 +44,22 @@ export interface MakineDurumuOzeti { makineId: number; durum: string; degisme: s
 // Son canlıya almadan sonra arıza ya da bakıma geçmiş ve canlıda bitmemiş işi olan makineler.
 export function bayatDuruslar(durumlar: readonly MakineDurumuOzeti[], sonCanliyaAlma: string, canliMakineler: ReadonlySet<number>): MakineDurumuOzeti[] {
   return durumlar.filter((d) => d.durum !== 'calisir' && Date.parse(d.degisme) > Date.parse(sonCanliyaAlma) && canliMakineler.has(d.makineId));
+}
+
+// 4931: canlıda ilkGun'den sonra biten işlerden düzeni değişen merkezde ya da kişide olanların iş emirleri. Kişiye yerleşen iş kendi
+// istasyonunun merkezinde de sayılır.
+export function duzenEtkiledigiIsler(
+  isler: readonly { isEmriId: number; makineId: number | null; kisiId: number | null }[],
+  merkezler: { makine: ReadonlyMap<number, number | null>; is: ReadonlyMap<number, number | null> },
+  olay: { isMerkeziIdleri: readonly number[]; kisiIdleri: readonly number[]; hepsi: boolean },
+): number[] {
+  const degisen = new Set(olay.isMerkeziIdleri), kisiler = new Set(olay.kisiIdleri);
+  return [...new Set(isler.filter((x) => {
+    if (olay.hepsi) return true;
+    if (x.kisiId !== null && kisiler.has(x.kisiId)) return true;
+    const merkez = x.makineId !== null ? merkezler.makine.get(x.makineId) : merkezler.is.get(x.isEmriId);
+    return merkez != null && degisen.has(merkez);
+  }).map((x) => x.isEmriId))];
 }
 
 // 3256-1: gelişi değişen malzemeyi canlıda bitmemiş adımında kullanan emirler (sıralı, tekil).

@@ -173,8 +173,8 @@ const pdMs = () => Math.max(1500, (+S.w.sure || 10) * 1000 / 3);
 
 /* ---------- maliyet (zu-yan-sayfalar, zz6) ---------- */
 /* 2510 a: ek mesainin ücretli saati molası düşülmüş süredir (vardiyaNetSaat); dağıtım penceresi brüt vardiyadır (ymVPencere) */
-const ymVH = (D, id) => vardiyaNetSaat(D, id);
-const ymVPencere = (D, id) => { const v = D.vardiyalar.find(x => x.id === id); if (!v) return 0; let h = hm(v.bit) - hm(v.bas); if (h <= 0) h += 24; return h; };
+const ymVH = (D, id, gun) => vardiyaNetSaat(D, id, gun);
+const ymVPencere = (D, id, gun) => { const v = gunDuzeni(D, gun).vardiyalar.find(x => x.id === id); if (!v) return 0; let h = hm(v.bit) - hm(v.bas); if (h <= 0) h += 24; return h; };
 function ymGecTL(e) { let t = 0; for (const s of S.D.siparisler) { const J = e.J[s.id]; if (J && J.T > 0.05) t += agGecTL(agBedel(S.D, s), J.T); } return t; }
 /* gecikmenin TL karşılığı (zr-agirlik): tavana kadar tam bedel, sonra taban bedel */
 function agGecTL(x, T) {
@@ -184,7 +184,7 @@ function agGecTL(x, T) {
 }
 const ymMesaiUcret = D => { const u = (D.ayarlar || {}).mesaiUcret; return u == null || u === '' || !isFinite(+u) ? null : +u; };
 /** @param {any} [D] @param {Derleme} [cx] @param {any} [e] */
-function ymMesaiTLYalin(D, cx, e) { const u = ymMesaiUcret(D); if (u == null) return null; return ymVH(D, e.vardiya) * u * mesaiCarpani({ planTL: ymAyar(D) }); }
+function ymMesaiTLYalin(D, cx, e) { const u = ymMesaiUcret(D); if (u == null) return null; return ymVH(D, e.vardiya, e.gun) * u * mesaiCarpani({ planTL: ymAyar(D) }); }
 /** @param {Derleme} [cx] @param {any} [r] */
 function ymFasonTL(cx, r) {
   const f = cx.FS[r.m.slice(1)]; const o = cx.byId[r.id]; if (!f || !o) return null; const cl = o.cTum || o.c; const c = cl.find(x => x.m === r.m) || {};
@@ -225,7 +225,7 @@ function msGunTur(D, gun) { const iso = isoT(D, gun * 24).slice(0, 10); if ((D.t
 const MS_CARP0 = { hi: 1.5, cmt: 1.5, paz: 2, tatil: 2 };
 function ymMesaiTL(D, cx, e) {
   const m = mesSis(D) || {}; if (m.kisiBazli === false) return ymMesaiTLYalin(D, cx, e);
-  const t = D.tezgahlar.find(x => x.id === e.m); const h = ymVH(D, e.vardiya); const op = t && t.opOran != null ? +t.opOran : 1;
+  const t = D.tezgahlar.find(x => x.id === e.m); const h = ymVH(D, e.vardiya, e.gun); const op = t && t.opOran != null ? +t.opOran : 1;
   const s = msTezgahSaat(D, e.m); if (s == null) return ymMesaiTLYalin(D, cx, e);
   const tur = msGunTur(D, e.gun); const c = (m.carp || {})[tur];
   return h * op * s * (c == null || c === '' || !isFinite(+c) ? MS_CARP0[tur] : +c || 1.5) + op * (+m.kisiEk || 0);
@@ -234,7 +234,7 @@ function ymMesaiTL(D, cx, e) {
 /** @param {any} [p] @param {Derleme} [cx] */
 function ymMesaiPay(p, cx) {
   const out = {}; if (!p || !cx) return out; const D = S.D;
-  for (const e of S.ekMesai || []) { const v = D.vardiyalar.find(x => x.id === e.vardiya); if (!v) continue; const a = e.gun * 24 + hm(v.bas), b = a + ymVPencere(D, e.vardiya);
+  for (const e of S.ekMesai || []) { const v = gunDuzeni(D, e.gun).vardiyalar.find(x => x.id === e.vardiya); if (!v) continue; const a = e.gun * 24 + hm(v.bas), b = a + ymVPencere(D, e.vardiya, e.gun);
     const pay = {}; let top = 0; for (const r of Object.values(p.ops)) { if (r.m !== e.m) continue; const h = Math.min(b, r.C) - Math.max(a, r.S); if (h > 0) { pay[r.job] = (pay[r.job] || 0) + h; top += h; } }
     const tl = ymMesaiTL(D, cx, e); if (!top) continue; if (tl == null) { for (const j in pay) out[j] = null; continue; }
     for (const j in pay) if (out[j] !== null) out[j] = (out[j] || 0) + tl * pay[j] / top; }
@@ -306,11 +306,12 @@ function ymMesaiAdaylari() {
   const st = stOf(); const cx = compile(st); const D = st.D; if (!(D.vardiyalar || []).length) return [];
   const b = ymOlc(st); const dar = ymDarbogaz(b.p, cx, b.e);
   const red = new Set(((S.D.mesaiKarar || []).filter(k => k.karar === 'red')).map(ymAnahtar)); const var0 = new Set(S.ekMesai.map(ymAnahtar));
-  const top = Object.entries(dar.val).sort((a, b2) => b2[1] - a[1]).slice(0, 3).map(x => x[0]); const v1 = D.vardiyalar[0].id; const aday = [];
-  for (const m of top) { let n = 0; const own = cx.M[m].vardiyalar || []; const ok = x => !own.length || own.includes(x);
+  const top = Object.entries(dar.val).sort((a, b2) => b2[1] - a[1]).slice(0, 3).map(x => x[0]); const aday = [];
+  for (const m of top) { let n = 0;
     for (const d of [...dar.days[m]].sort((a, b2) => a - b2)) { if (n >= 3) break;
+      const own = tezgahDuzeni(cx.days[d] ? cx.days[d].dn : null, cx.M[m]).vardiyalar || []; const ok = x => !own.length || own.includes(x);
       if (cx.days[d] && cx.days[d].vard.length && !cx.days[d].vard.includes('V3') && D.vardiyalar.some(v => v.id === 'V3') && ok('V3')) { aday.push({ m, gun: d, vardiya: 'V3' }); n++; }
-      const e = d + 1; if (e < UFUK && cx.days[e] && !cx.days[e].vard.length) { aday.push({ m, gun: e, vardiya: v1 }); n++; } } }
+      const e = d + 1, v1 = gunDuzeni(D, e).vardiyalar[0]?.id; if (e < UFUK && v1 != null && cx.days[e] && !cx.days[e].vard.length) { aday.push({ m, gun: e, vardiya: v1 }); n++; } } }
   const l = [...new Map(aday.filter(a => !red.has(ymAnahtar(a)) && !var0.has(ymAnahtar(a))).map(a => [ymAnahtar(a), a])).values()].slice(0, 8); const liste = [];
   for (const a of l) {
     const stC = { ...stOf(), ekMesai: [...clone(S.ekMesai), a] }; const r = ymOlc(stC);

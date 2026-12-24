@@ -6,7 +6,7 @@ import type {
   ToplamaAyrintiCevabi, ToplamaKapatGovdesi, ToplamalarCevabi, YerdekiStokCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  Dugme, DurumKutusu, Girdi, KodOkuyucu, Kart, Menu, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, Yenile, useOkutmaGecmisi,
+  Dugme, DurumKutusu, Girdi, KodOkuyucu, Kart, Menu, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, Yenile, useBildirim, useOkutmaGecmisi,
   type KomutIsleyici, type OkutmaGecmisi, type OkutmaTonu, type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
@@ -522,9 +522,11 @@ function SiradakiAdim({ id, t, gecmis, ustKomut }: { id: number; t: ToplamaAyrin
 function ListeAyrintisi({ id }: { id: number }) {
   const yetkili = useIslem('stok.toplama');
   const kartBas = useMalzemeKartiBasimi();
+  const { bildir } = useBildirim();
   const t = useQuery({ queryKey: anahtarlar.ayrinti('toplama', id), queryFn: () => api.get<ToplamaAyrintiCevabi>(`/stok/toplamalar/${id}`) });
   const kapat = useStokKomutu((g: ToplamaKapatGovdesi) => korumaliPost<ToplamaAyrintiCevabi>(`/stok/toplamalar/${id}/kapat`, g).then((c) => {
     kartBas(c.acilanKartlar, 'Liste kapatıldı.');
+    if (c.dusenIstekler?.length) bildir('bilgi', `Emri kapandığı için iptal olan istek: ${c.dusenIstekler.map((i) => `${i.no} (${i.emirNo ?? 'emir'})`).join(', ')}.`);
     return c;
   }), null);
   const gecmis = useOkutmaGecmisi();

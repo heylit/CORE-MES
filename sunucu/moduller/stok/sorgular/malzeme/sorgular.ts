@@ -125,6 +125,15 @@ export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null):
       AND ($1::int[] IS NOT NULL OR EXISTS (SELECT 1 FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
             WHERE b.parti_id = s.parti_id AND k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.miktar > 0))
     ORDER BY m.zaman, s.id`, [idler]);
+// 4890: satın alınıp gelmiş, giriş kontrolünde karar bekleyen miktar, malzeme başına. Lotun bakiyesi bir kez sayılır (aynı lota iki kabul
+// yazılabilir); tür süzgeci satın alınmayan girişi (iade) dışarıda tutar.
+export const girisKontroluBekleyenToplamlari = (db: Db, turler: readonly string[]): Promise<{ malzemeId: number; bekleyen: string }[]> => db.sorgu(
+  `SELECT b.malzeme_id AS "malzemeId", sum(b.miktar)::text AS bekleyen FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+    WHERE k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.statu_id IS NULL AND b.miktar > 0
+      AND EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+                   WHERE s.parti_id = b.parti_id AND m.tur = ANY($1::text[]) AND ${GKK_SATIRI}
+                     AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id))
+    GROUP BY b.malzeme_id`, [turler]);
 export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeNo: string | null; irsaliyeTarihi?: string | null; duzeltilenId: number | null; kisiId: number; musteriFirmaId?: number | null }): Promise<number> =>
   (await db.tek<{ id: number }>('INSERT INTO stok_mal_kabul (no, tur, irsaliye_no, irsaliye_tarihi, duzeltilen_id, kisi_id, musteri_firma_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
     [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId, b.musteriFirmaId ?? null]))!.id;
@@ -144,6 +153,13 @@ export const malKabulSatiriYaz = async (db: Db, s: {
     [s.malKabulId, s.sira, s.malzemeId, s.miktar, s.partiId, s.konumId, s.hareketId, s.siparisSatirId, s.fasonCikisHareketId, s.fasonIsEmriId ?? null, s.hedefKonumId ?? null,
       s.iade?.sevkHareketId ?? null, s.iade?.neden ?? null, s.iade?.aciklama ?? null],
   ))!.id;
+// 4927: malzemenin tek satırda gelen en büyük miktarı; geri alınmış giriş, başlangıç stoğu, iade ve fason dönüşü alım ölçüsü değildir.
+export const enBuyukKabuller = (db: Db, malzemeIdler: readonly number[], haricBelgeId: number): Promise<{ malzemeId: number; miktar: string }[]> => db.sorgu(
+  `SELECT s.malzeme_id AS "malzemeId", max(h.miktar)::text AS miktar
+     FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id JOIN stok_hareketi h ON h.id = s.hareket_id
+    WHERE s.malzeme_id = ANY($1::int[]) AND m.id <> $2 AND m.tur IN ('satin_alma', 'diger') AND s.fason_cikis_hareket_id IS NULL
+      AND h.tur = 'giris' AND h.giris_kaynagi = 'mal_kabul' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+    GROUP BY s.malzeme_id`, [[...malzemeIdler], haricBelgeId]);
 // 4682 b: lotların mal kabulde seçilen hedef rafı. Lot birden çok kabulde geldiyse düzeltilmemiş son satır geçerlidir (GKK özeti de son
 // satırdan okunur); o satırda hedef yoksa lotun hedefi yoktur.
 export interface LotHedefiHam { partiId: number; konumId: number; kod: string; aktif: boolean; tur: KonumTuru; baskaMalzemeVar: boolean; farkliHedefVar: boolean }

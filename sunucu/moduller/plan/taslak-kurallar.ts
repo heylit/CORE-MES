@@ -1,8 +1,9 @@
 import type { TaslakAyarlari, TaslakCatismaKaynagi, TaslakCatismasi, TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
+import { donemSecici, duzenleri, gununDuzeni, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
 import { ESKI_BEKLEYEN } from './degisiklik-defteri-kurallar.ts';
 import { emirRotasi, istasyonSiraKaldirUygula, istasyonSiraUygula } from './istasyon-sirasi-kurallar.ts';
 import { istasyonSiralari } from './planlama-kurallar.ts';
-import { EK_MESAI_KISIYE_YOK, IZ_SINIRI, NORMAL_VARDIYA, isTasi, isle, normalVardiyadaMi, planaAl, simdiSaati, durusunIsleri, type GeriYama, type KomutKisisi, type KomutSonucu } from './atolye-komutlari-kurallar.ts';
+import { EK_MESAI_KISIYE_YOK, IZ_SINIRI, NORMAL_VARDIYA, O_GUN_VARDIYA_YOK, isTasi, isle, normalVardiyadaMi, planaAl, simdiSaati, durusunIsleri, type GeriYama, type KomutKisisi, type KomutSonucu } from './atolye-komutlari-kurallar.ts';
 
 // 3282 1d: kişinin taslağının saf kuralları. Taslak komut listesidir; görünüm ve Uygula komutları güncel ortak çalışmaya sırayla yeniden
 // oynatır (Risk K1: bekleyen satırı yalnız geri yama taşır, ileri farkı yoktur). Çatışma, taslak açıldığında alınan imzayla bugünkü
@@ -725,15 +726,20 @@ function takvim(D: Nesne) {
   const saatiOf = (x: unknown): number | null => typeof x === 'number' ? x : typeof x === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x) ? (gunMsOf(x.slice(0, 10)) - taban) / 3_600_000 : null;
   const gunOf = (x: unknown): number | null => { const h = saatiOf(x); return h === null ? null : Math.floor(h / 24); };
   const tatil = new Set((Array.isArray(D.tatiller) ? D.tatiller : []).map(gunOf));
-  const cg = nesne(D.calismaGunleri) ? D.calismaGunleri : {};
+  const donem = donemSecici(D);
   const vardiyalari = (d: number): string[] => {
     if (tatil.has(d)) return [];
+    const { calismaGunleri } = gununDuzeni(D, donem(d));
+    const cg = nesne(calismaGunleri) ? calismaGunleri : {};
     const wd = GUNLER[(new Date(taban + d * 86_400_000).getUTCDay() + 6) % 7]!;
     return Array.isArray(cg[wd]) ? (cg[wd] as unknown[]).map(String) : [];
   };
-  const vardiya = (id: string): Nesne | null => (Array.isArray(D.vardiyalar) ? D.vardiyalar : []).find((v): v is Nesne => nesne(v) && String(v.id) === id) ?? null;
+  const vardiya = (d: number, id: string): Nesne | null => {
+    const { vardiyalar } = gununDuzeni(D, donem(d));
+    return (Array.isArray(vardiyalar) ? vardiyalar : []).find((v): v is Nesne => nesne(v) && String(v.id) === id) ?? null;
+  };
   const pencere = (d: number, id: string): [number, number] | null => {
-    const v = vardiya(id);
+    const v = vardiya(d, id);
     if (v === null) return null;
     const a = d * 24 + saatOf(v.bas);
     let z = d * 24 + saatOf(v.bit);
@@ -741,8 +747,8 @@ function takvim(D: Nesne) {
     return [a, z];
   };
   // motor vardiyaNetSaat: molalar düşülür.
-  const netSaat = (id: string): number => {
-    const v = vardiya(id);
+  const netSaat = (d: number, id: string): number => {
+    const v = vardiya(d, id);
     if (v === null) return 0;
     const a = saatOf(v.bas);
     let z = saatOf(v.bit);
@@ -760,7 +766,7 @@ function takvim(D: Nesne) {
   // motor haftaNo: hafta pazartesi başlar.
   const haftaNo = (gun: number): number => Math.floor((gun + (new Date(taban).getUTCDay() + 6) % 7) / 7);
   const devamsiz = new Set((Array.isArray(D.devamsizlik) ? D.devamsizlik : []).flatMap((x) => (nesne(x) ? [`${String(x.personel)}@${String(gunOf(x.gun))}`] : [])));
-  return { vardiyalari, pencere, netSaat, haftaNo, devamsiz };
+  return { vardiyalari, pencere, netSaat, haftaNo, devamsiz, kisiVardiyasi: (d: number, p: Nesne): string => kisiVardiyasi(donem(d), p) };
 }
 // Operatörün o ek mesaide çalışamama nedeni; çalışabiliyorsa null. İstemci Kokpit aynı kuralı seçenek listesinde uygular (kokpit/kurallar.ts).
 export function operatorSorunu(deger: unknown, e: { tezgah: string; gun: number; vardiya: string; personel: string }): string | null {
@@ -773,10 +779,10 @@ export function operatorSorunu(deger: unknown, e: { tezgah: string; gun: number;
   const k = takvim(D);
   if (k.devamsiz.has(`${e.personel}@${String(e.gun)}`)) return 'Operatör o gün devamsız.';
   const w = k.pencere(e.gun, e.vardiya);
-  const kendi = p.vardiya == null ? '' : String(p.vardiya);
-  if (w !== null && kendi !== '') {
+  if (w !== null) {
     for (const d of [e.gun - 1, e.gun]) {
-      if (!k.vardiyalari(d).includes(kendi) || k.devamsiz.has(`${e.personel}@${String(d)}`)) continue;
+      const kendi = k.kisiVardiyasi(d, p);
+      if (kendi === '' || !k.vardiyalari(d).includes(kendi) || k.devamsiz.has(`${e.personel}@${String(d)}`)) continue;
       const o = k.pencere(d, kendi);
       if (o !== null && o[0] < w[1] && w[0] < o[1]) return 'Ek vardiya operatörün kendi vardiyasıyla çakışıyor.';
     }
@@ -792,7 +798,8 @@ export function ekMesaiUygula(deger: unknown, k: { tezgah: string; gun: number; 
   const D = nesne(deger.D) ? deger.D : {};
   const varMi = (l: unknown, id: string) => Array.isArray(l) && l.some((x) => nesne(x) && String(x.id) === id);
   if (!varMi(D.tezgahlar, k.tezgah)) return { hata: { tur: 'dogrulama', ileti: 'Tezgâh çalışmada yok.', alan: 'tezgah' } };
-  if (!varMi(D.vardiyalar, k.vardiya)) return { hata: { tur: 'dogrulama', ileti: 'Vardiya çalışmada yok.', alan: 'vardiya' } };
+  if (!duzenleri(D).some((y) => varMi(y.vardiyalar, k.vardiya))) return { hata: { tur: 'dogrulama', ileti: 'Vardiya çalışmada yok.', alan: 'vardiya' } };
+  if (!varMi(gununDuzeni(D, donemSecici(D)(k.gun)).vardiyalar, k.vardiya)) return { hata: { tur: 'dogrulama', ileti: O_GUN_VARDIYA_YOK, alan: 'vardiya' } };
   if (k.tezgah.startsWith('kisi-')) return { hata: { tur: 'dogrulama', ileti: EK_MESAI_KISIYE_YOK, alan: 'tezgah' } };
   const simdi = simdiSaati(deger, kisi.t);
   if (simdi === null) return { hata: { tur: 'cakisma', ileti: 'Çalışmada başlangıç günü yok; sayfada planı kurup kaydedin.' } };
@@ -807,8 +814,8 @@ export function ekMesaiUygula(deger: unknown, k: { tezgah: string; gun: number; 
   const sinir = param.mesaiHafta === undefined || param.mesaiHafta === null ? MOTOR_MESAI_HAFTA : Number(param.mesaiHafta);
   if (Number.isFinite(sinir) && sinir > 0) {
     const h = t.haftaNo(k.gun);
-    const kullanilan = l.filter((x) => t.haftaNo(x.gun) === h).reduce((a, x) => a + t.netSaat(x.vardiya), 0);
-    if (kullanilan + t.netSaat(k.vardiya) > sinir + 1e-9) {
+    const kullanilan = l.filter((x) => t.haftaNo(x.gun) === h).reduce((a, x) => a + t.netSaat(x.gun, x.vardiya), 0);
+    if (kullanilan + t.netSaat(k.gun, k.vardiya) > sinir + 1e-9) {
       return { hata: { tur: 'dogrulama', ileti: `Haftalık ek mesai bütçesi doldu (${String(Math.round(kullanilan * 10) / 10)} / ${String(sinir)} saat).`, alan: 'gun' } };
     }
   }

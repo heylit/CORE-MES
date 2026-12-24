@@ -2070,6 +2070,8 @@ export function ihtiyacIzleriOku(db: Db): Promise<IhtiyacIziSatiri[]> {
        FROM satin_alma_ihtiyac_izi WHERE onceki_gereken IS NOT NULL`,
   );
 }
+// 4890: son canlıya almadaki liste; arada giren malı ve sarfı bilmez, ihtiyaç göstermek için okunmaz (servis guncelPlanIhtiyaclari canlı plandan
+// hesaplar). Yalnız testler ve kart izi içindir.
 export function planIhtiyaclariOku(db: Db): Promise<PlanIhtiyaciSatiri[]> {
   return db.sorgu<PlanIhtiyaciSatiri>(
     `SELECT malzeme_no AS "malzemeNo", miktar::text AS miktar, to_char(gereken_tarih, 'YYYY-MM-DD') AS "gerekenTarih", emirler, dagilim,

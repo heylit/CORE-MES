@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  duzenDonemleri, duzeniPaketle, gununDuzeni, isGunleriniSec, isGunuBagi,
+  donemFarki, duzeltmeleriUygula, duzenDonemleri, duzenFarki, duzeniPaketle, gununDuzeni, isGunleriniSec, isGunuBagi,
   aralik, araliklardanCikar, atamaPayi, ayrildiMi, durusAraliklari, fazlaMesaiKisiHatasi, sonCalismaGunu, fazlaMesaiHatasi, fazlaMesaiUyanlar, fazlaMesaiVardiyasi, gunNetDakikasiEk, izinliKisim, onayliIzinGunleri, durusHatasi, durusuDuzenle, gecmisMi, gunFarki, gunNetDakikasi, gununCalismaAraliklari, gununMolaAraliklari, gununSonDakikasi, kaynagaUyanlar, gunlukDakika, gununVardiyalari, haftaGunu, haftaKopyasi, kisininIstasyonu, topluMatris, molaDenetle, netDakika, netSureHatasi, takvimGunleriniBirlestir,
   kisiTakvimiGorunur, takvimAraliklari, tarihEkle, vardiyaKadrosu, vardiyaParcalari, araliklarCakisir, fazlaMesaiDakikaAraligi, vardiyaDakikaAraligi,
 } from './kurallar.ts';
-import type { Duzen } from './kurallar.ts';
+import type { DuzeltmeSatiri } from '#paylasilan/sozlesme/vardiya.ts';
+import type { Duzeltme, Duzen } from './kurallar.ts';
 
 const GUNDUZ = { id: 1, baslangic: '08:00', bitis: '16:00', aktif: true, molalar: [{ baslangic: '12:00', bitis: '12:30' }], netDakika: 450 };
 const GECE = { id: 2, baslangic: '22:00', bitis: '06:00', aktif: true, molalar: [{ baslangic: '02:00', bitis: '02:30' }], netDakika: 450 };
@@ -424,4 +425,101 @@ test('VR-34: hiç tanımlanmamış düzen ilk tanımıyla okunur; bilerek kaldı
   assert.deepEqual([d.matris, [...d.kisiVardiyasi], d.vardiyaGunleri, [...d.departmanVardiyasi], d.varsayilanVardiya], [[], [], [], [], null]);
   // Kaldırma sonraki kayıtlarda da taşınır.
   assert.deepEqual(duzeniPaketle(BOS_DUZEN, kaldirildi), kaldirildi);
+});
+
+describe('4931: geçmişe dönük düzeltme', () => {
+  const gun = (n: number) => `2026-03-${String(n).padStart(2, '0')}`;
+  const duzeltme = (id: number, ilk: number, son: number, ...satirlar: DuzeltmeSatiri[]): Duzeltme => ({ id, ilkGun: gun(ilk), sonGun: gun(son), satirlar });
+  const kisi = (deger: number | null): DuzeltmeSatiri => ({ tur: 'kisi', hedefId: 5, deger });
+  const BUGUNKU = duzenDonemleri([], DUZEN);
+  const kisininGunleri = (duzeltmeler: readonly Duzeltme[], donemler = BUGUNKU, son = 16) => {
+    const d = duzeltmeleriUygula(donemler, duzeltmeler);
+    return Array.from({ length: son }, (_, i) => gununDuzeni(d, gun(i + 1)).kisiVardiyasi.get(5) ?? null);
+  };
+  const tekrar = (n: number, d: number | null) => Array.from({ length: n }, () => d);
+
+  test('K12: düzeltme yoksa dönemler aynı nesnedir', () => {
+    assert.equal(duzeltmeleriUygula(BUGUNKU, []), BUGUNKU);
+  });
+
+  test('K18: eski kaydı olmayan kişide düzeltme ilk ve son gün dahil işler, önceye ve sonraya sızmaz', () => {
+    assert.deepEqual(kisininGunleri([duzeltme(1, 10, 15, kisi(2))]), [...tekrar(9, 1), ...tekrar(6, 2), 1]);
+    // Kişi hiç tanımlanmamışsa aralığın dışı yine tanımsızdır.
+    assert.deepEqual(kisininGunleri([duzeltme(1, 10, 10, kisi(2))], duzenDonemleri([], BOS_DUZEN)), [...tekrar(9, null), 2, ...tekrar(6, null)]);
+  });
+
+  test('K19b, K18a: üst üste binen düzeltmede sonra kaydedilen geçerlidir; hangisi geri alınırsa öteki kalır', () => {
+    const a = duzeltme(1, 1, 10, kisi(2));
+    const b = duzeltme(2, 5, 15, kisi(3));
+    const ikisi = [...tekrar(4, 2), ...tekrar(11, 3), 1];
+    assert.deepEqual(kisininGunleri([a, b]), ikisi);
+    assert.deepEqual(kisininGunleri([b, a]), ikisi);
+    assert.deepEqual(kisininGunleri([a]), [...tekrar(10, 2), ...tekrar(6, 1)]);
+    assert.deepEqual(kisininGunleri([b]), [...tekrar(4, 1), ...tekrar(11, 3), 1]);
+    assert.deepEqual(kisininGunleri([{ ...a, id: 3 }, b]), [...tekrar(10, 2), ...tekrar(5, 3), 1]);
+  });
+
+  test('E5, E2: aralık düzenin değiştiği günleri kapsarsa yalnız hedef değişir; vardiyasız bırakmak ilk tanımla dolmaz', () => {
+    const eski = { ...DUZEN, matris: [{ isMerkeziId: 10, gun: 2, vardiyaId: 1 }], kisiVardiyasi: new Map([[5, 4], [6, 4]]) };
+    const orta = { ...DUZEN, matris: [], kisiVardiyasi: new Map([[5, 1], [6, 1]]) };
+    const donemler = duzenDonemleri([{ sonGun: gun(4), duzen: duzeniPaketle(eski, null) }, { sonGun: gun(8), duzen: duzeniPaketle(orta, duzeniPaketle(eski, null)) }], DUZEN);
+    const d = duzeltmeleriUygula(donemler, [duzeltme(1, 3, 10, kisi(null))]);
+    assert.deepEqual([2, 3, 4, 5, 8, 9, 10, 11].map((n) => gununDuzeni(d, gun(n)).kisiVardiyasi.get(5) ?? null), [4, null, null, null, null, null, null, 1]);
+    for (const n of [2, 3, 4, 5, 8, 9, 10, 11]) {
+      const [yeni, once] = [gununDuzeni(d, gun(n)), gununDuzeni(donemler, gun(n))];
+      assert.deepEqual([yeni.matris, yeni.kisiVardiyasi.get(6), yeni.vardiyalar], [once.matris, once.kisiVardiyasi.get(6), once.vardiyalar], gun(n));
+    }
+  });
+
+  test('K19: aynı haftanın iki günü ayrı düzeltilir; biri geri alınınca öteki kalır', () => {
+    const sali: DuzeltmeSatiri = { tur: 'matris', hedefId: 10, gun: 2, deger: [1, 2] };
+    const carsamba: DuzeltmeSatiri = { tur: 'matris', hedefId: 10, gun: 3, deger: [2] };
+    const matris = (...l: Duzeltme[]) => gununDuzeni(duzeltmeleriUygula(BUGUNKU, l), gun(10)).matris.map((m) => `${m.isMerkeziId}:${m.gun}:${m.vardiyaId}`).sort();
+    assert.deepEqual(matris(duzeltme(1, 9, 15, sali), duzeltme(2, 9, 15, carsamba)), ['10:1:1', '10:2:1', '10:2:2', '10:3:2']);
+    assert.deepEqual(matris(duzeltme(2, 9, 15, carsamba)), ['10:1:1', '10:3:2']);
+    assert.deepEqual(matris(duzeltme(1, 9, 15, { tur: 'matris', hedefId: 10, gun: 1, deger: [] })), []);
+  });
+
+  test('vardiya saati adı değiştirmeden düzelir; vardiya günü, departman ve varsayılan yalnız kendi hedefini değiştirir; olmayan vardiya atlanır', () => {
+    const saat = { baslangic: '07:00', bitis: '15:00', aktif: true, molalar: [{ baslangic: '11:00', bitis: '11:30' }] };
+    const d = gununDuzeni(duzeltmeleriUygula(BUGUNKU, [duzeltme(1, 9, 15, { tur: 'vardiya', hedefId: 1, deger: saat }, { tur: 'vardiya', hedefId: 99, deger: saat },
+      { tur: 'vardiya-gunu', hedefId: 1, gun: 1, deger: false }, { tur: 'vardiya-gunu', hedefId: 1, gun: 6, deger: true },
+      { tur: 'departman', hedefId: 8, deger: 1 }, { tur: 'varsayilan', deger: null })]), gun(10));
+    assert.deepEqual([...d.vardiyalar.values()], [{ id: 1, ad: 'Gündüz', ...saat }]);
+    assert.deepEqual([d.vardiyaGunleri, [...d.departmanVardiyasi], d.varsayilanVardiya, d.matris], [[{ vardiyaId: 1, gun: 6 }], [[7, 1], [8, 1]], null, DUZEN.matris]);
+  });
+
+  test('VR-37: düzen farkı yalnız çalışma saatini değiştirenleri sayar', () => {
+    const v = { id: 1, ad: 'A', baslangic: '08:00', bitis: '16:00', aktif: true, molalar: [{ baslangic: '12:00', bitis: '12:30' }] };
+    const kur = (x: Partial<Duzen> = {}, y: Partial<typeof v> = {}): Duzen => ({
+      vardiyalar: new Map([[1, { ...v, ...y }]]), matris: [{ isMerkeziId: 5, gun: 1, vardiyaId: 1 }, { isMerkeziId: 5, gun: 2, vardiyaId: 1 }], kisiVardiyasi: new Map([[7, 1]]),
+      vardiyaGunleri: [{ vardiyaId: 1, gun: 1 }], departmanVardiyasi: new Map([[9, 1]]), varsayilanVardiya: null, ...x,
+    });
+    const hepsi = { isMerkeziIdleri: [], kisiIdleri: [], hepsi: true };
+    for (const [ad, duzen, beklenen] of [
+      ['aynı', kur(), null],
+      ['ad', kur({}, { ad: 'B' }), null],
+      ['sıra', kur({ matris: kur().matris.toReversed() }), null],
+      ['kullanılmayan yeni vardiya', kur({ vardiyalar: new Map([[1, v], [2, { ...v, id: 2 }]]) }), null],
+      ['başlangıç', kur({}, { baslangic: '07:00' }), hepsi],
+      ['bitiş', kur({}, { bitis: '17:00' }), hepsi],
+      ['mola', kur({}, { molalar: [] }), hepsi],
+      ['kapanan vardiya', kur({}, { aktif: false }), hepsi],
+      ['vardiya günü', kur({ vardiyaGunleri: [] }), hepsi],
+      ['departman', kur({ departmanVardiyasi: new Map() }), hepsi],
+      ['varsayılan', kur({ varsayilanVardiya: 1 }), hepsi],
+      ['matris', kur({ matris: [{ isMerkeziId: 5, gun: 1, vardiyaId: 1 }, { isMerkeziId: 4, gun: 2, vardiyaId: 1 }] }), { isMerkeziIdleri: [4, 5], kisiIdleri: [], hepsi: false }],
+      ['kişi', kur({ kisiVardiyasi: new Map([[8, 1]]) }), { isMerkeziIdleri: [], kisiIdleri: [7, 8], hepsi: false }],
+    ] as const) {
+      assert.deepEqual(duzenFarki(kur(), duzen), beklenen, ad);
+      assert.deepEqual(duzenFarki(duzen, kur()), beklenen, `${ad}, ters`);
+    }
+    const kapali = (d: Partial<Duzen> = {}) => kur(d, { aktif: false });
+    assert.equal(duzenFarki(kapali(), kur({}, { aktif: false, bitis: '17:00' })), null, 'kapalı vardiyanın saati');
+    const gun = (ilkGun: string, duzen: Duzen) => ({ ilkGun, duzen });
+    const once = [gun('2026-01-01', kur())];
+    assert.equal(donemFarki(once, [...once, gun('2026-01-05', kur())]), null, 'dönemin bölünmesi');
+    assert.deepEqual(donemFarki(once, [...once, gun('2026-01-05', kur({ matris: [] })), gun('2026-01-09', kur({ kisiVardiyasi: new Map(), varsayilanVardiya: 1 }))]),
+      { ilkGun: '2026-01-05', isMerkeziIdleri: [5], kisiIdleri: [7], hepsi: true }, 'dönemlerin farkları birleşir');
+  });
 });

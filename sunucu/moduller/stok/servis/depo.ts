@@ -20,7 +20,7 @@ import { aktifIstasyonlar } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import * as sorgular from '../sorgular.ts';
 import { istasyonKonumunuSil } from '../sorgular/depo/sorgular.ts';
-import { korumali, adlar, emirNoHaritasi, bakiyeSatiri } from './ortak.ts';
+import { korumali, adlar, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri } from './ortak.ts';
 
 // ---- Depo ve konum -----------------------------------------------------------------------------------------------------
 export async function depoListesi(db: Db): Promise<DepolarCevabi> { return { depolar: await sorgular.depolar(db) }; }
@@ -101,12 +101,13 @@ export async function zeminIzgarasi(db: Db): Promise<ZeminCevabi> {
 export async function konumAyrintisi(db: Db, id: number): Promise<KonumAyrintiCevabi> {
   const konum = await sorgular.konumBul(db, id);
   if (!konum) throw bulunamadi('Konum bulunamadı.');
-  const b = await sorgular.konumBakiyeleri(db, id);
+  const { sonHareketId, bakiyeler: b } = await gozBakiyeleri(db, id);
   const ad = await adlar(db, b.map((x) => x.malzemeId));
   const zemin = (await zeminDurumu(db)).zeminMetni(id);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
   return {
-    konum, raf: konum.rafId === null ? null : await sorgular.konumunRafOlcusu(db, id), bakiyeler: b.map((x) => ({ ...bakiyeSatiri(x, ad, nolar), zemin })), zemin,
+    konum, raf: konum.rafId === null ? null : await sorgular.konumunRafOlcusu(db, id), zemin, sonHareketId,
+    bakiyeler: b.map((x) => ({ ...bakiyeSatiri(x, ad, nolar), zemin })),
     haritaYeri: konum.haritaGozId !== null ? (await haritaGozAdresi(db, konum.haritaGozId))?.adres ?? null
       : konum.haritaAlanId !== null ? (await haritaAlanlari(db)).find((a) => a.id === konum.haritaAlanId)?.ad ?? null : null,
     pasif: await konumPasifDurumu(db, konum),

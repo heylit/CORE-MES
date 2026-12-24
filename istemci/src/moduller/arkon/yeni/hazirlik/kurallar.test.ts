@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IS_TURLERI, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, durduranlar, durdurulanMaddeler, eksikleGonderildi, gonderilemezMetni, type GondermeEtkileri, uyarilacakMaddeler, uyariylaGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
+  IS_TURLERI, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, durduranlar, durdurulanMaddeler, eksikleGonderildi, gonderilemezMetni, type GondermeEtkileri, uyarilacakMaddeler, uyariylaGonderildi, sekmeHali, type Denetim, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
   IS_DURUMLARI_SIRASI, TAKIP_SUZGECLERI, isHali, suzgeceUyar,
 } from './kurallar.ts';
 import type { NumuneKurali, Pkg } from './tipler.ts';
@@ -204,10 +204,19 @@ describe('4471 gönderirken eksik bilgi (Üretim kuralları satırı)', () => {
     expect(durdurulanMaddeler(v(plansiz, d))).toEqual(['Kontrol planı ya da numune planı']);
   });
 
+  it('4965: adım işareti: durduran eksik Eksik, durdurmayan eksik Boş, denetimsiz adım işaretsiz; 3B model önerisi işareti değiştirmez', () => {
+    const d = (k: string, ok: boolean, ek: Partial<Denetim> = {}): Denetim => ({ k, ok, l: 'ORN', d: '', ...ek });
+    const v = [d('info', true), d('steps', false, { soft: true }), d('docs', true), d('docs', false, { soft: true, oneri: true }), d('plan', true), d('st', false, { soft: true }), d('st', false)];
+    expect(['info', 'steps', 'docs', 'st', 'samp'].map((k) => sekmeHali(v, k))).toEqual(['tamam', 'bos', 'tamam', 'eksik', 'yok']);
+    expect(sekmeHali(v.map((x) => (x.k === 'plan' ? { ...x, ok: false, soft: true } : x)), 'docs')).toBe('bos');
+  });
+
   it('Uyarıyla gönderildi: son yayın satırında uyarı varsa; yeni tam sürüm düşürür', () => {
     const u = { v: 1, rev: 'A', at: 1, by: 'D', uyari: { m: ['Teknik resim'] } };
-    expect(uyariylaGonderildi(paket({ history: [u] }))).toBe(true);
-    expect(uyariylaGonderildi(paket({ history: [u, { v: 2, rev: 'A', at: 2, by: 'D' }] }))).toBe(false);
+    expect(uyariylaGonderildi(paket({ status: 'published', history: [u] }))).toBe(true);
+    // Geri çekilen iş terminalde değildir (4965).
+    expect(uyariylaGonderildi(paket({ status: 'draft', history: [u] }))).toBe(false);
+    expect(uyariylaGonderildi(paket({ status: 'published', history: [u, { v: 2, rev: 'A', at: 2, by: 'D' }] }))).toBe(false);
     expect(uyariylaGonderildi(undefined)).toBe(false);
   });
 

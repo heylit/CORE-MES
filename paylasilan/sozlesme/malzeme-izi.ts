@@ -18,6 +18,8 @@ export const malzemeAramaSorgusu = z.object({
 });
 export const malzemeAramaSatiri = z.object({
   id: KIMLIK, kod: z.string(), ad: z.string().nullable(), tur: z.enum(KATALOG_TURLERI), birim: z.string().nullable(),
+  // Bütün konumlardaki toplam; bakiyesi olmayan malzemede null.
+  stok: z.string().nullable(),
 });
 export const malzemeAramaCevabi = z.object({
   satirlar: z.array(malzemeAramaSatiri), toplam: z.number().int().nullable(), sayfa: z.number().int(), sayfaBoyu: z.number().int(),
@@ -61,7 +63,8 @@ export const fiyatBilgisi = z.object({
 
 export const malzeme360Cevabi = z.object({
   kart: z.object({
-    id: KIMLIK, kod: z.string(), ad: z.string().nullable(), tur: z.enum(KATALOG_TURLERI), birim: z.string().nullable(), onayDurumu: z.enum(KATALOG_KART_DURUMLARI),
+    // kimlik: malzeme kartının katalogdaki adresi (/malzemeler/kart/:kimlik).
+    id: KIMLIK, kimlik: z.string(), kod: z.string(), ad: z.string().nullable(), tur: z.enum(KATALOG_TURLERI), birim: z.string().nullable(), onayDurumu: z.enum(KATALOG_KART_DURUMLARI),
   }),
   // Bakiyesi olmayan kartta null.
   stok: stokOzeti.nullable(),

@@ -105,7 +105,8 @@ const topla = (l: readonly (number | null)[]): number | null => {
 // Hedefle karşılaştırılan yapılan (4953): yalnız planda olup hedefi hesaplanan işler. Plan dışı işin ve planda olup hedefi çıkmayan işin
 // adedi ayrı döner, orana girmez (Sapmalar'ın AR-AN-10 ve haftalık raporun kuralı). İş, o gün herhangi bir kaynakta plan yeri varsa plandadır:
 // plandakinden başka makinede yapılan parça plan dışı sayılmaz. Plan dışı işin önde olması plandaki işin gerisini de gizlemez (planaGore).
-export interface HedefToplami { planlanan: number | null; kesin: number | null; yapilan: number; planDisi: number; hedefsiz: number; planaGore: number | null }
+// hedef: işlerin gösterilen hedefi (`hedefi`); başlayan işin kesini, bekleyen işin planlananıyla toplanır.
+export interface HedefToplami { hedef: number | null; planlanan: number | null; kesin: number | null; yapilan: number; planDisi: number; hedefsiz: number; planaGore: number | null }
 export function hedefSayaci(
   kaynaklar: readonly Pick<KaynakHedefi, 'tur' | 'isler'>[], tur: KaynakHedefi['tur'], hedefi: (i: IsHedefi) => number | null = (i) => i.planlanan,
 ): (isler: readonly IsHedefi[]) => HedefToplami {
@@ -115,7 +116,7 @@ export function hedefSayaci(
   return (isler) => {
     const plandaki = isler.filter((i) => planda.has(i.isEmriId));
     return {
-      planlanan: topla(plandaki.map((i) => i.planlanan)), kesin: topla(plandaki.map((i) => i.kesin)),
+      hedef: topla(plandaki.map(hedefi)), planlanan: topla(plandaki.map((i) => i.planlanan)), kesin: topla(plandaki.map((i) => i.kesin)),
       yapilan: yapilan(plandaki.filter((i) => hedefli.has(i.isEmriId))),
       planDisi: yapilan(isler.filter((i) => !planda.has(i.isEmriId))), hedefsiz: yapilan(plandaki.filter((i) => !hedefli.has(i.isEmriId))),
       planaGore: topla(plandaki.map((i) => i.planaGore)),

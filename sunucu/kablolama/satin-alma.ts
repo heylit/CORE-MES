@@ -1,7 +1,7 @@
 import { yururluktekiParcaRevizyonlari } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
-import { bayatSatinAlmaTerminiYansit, canliPlan } from '../moduller/plan/disari.ts';
-import { fasonCikisCozucusu, fasonKabulCozucusu, satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, fasonGidisiCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu, logodaKalanSatirOkuyucuKaydet } from '../moduller/satin-alma/disari.ts';
+import { bayatSatinAlmaTerminiYansit, canliPlan, canliPlanIhtiyaclari } from '../moduller/plan/disari.ts';
+import { fasonCikisCozucusu, fasonKabulCozucusu, satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, fasonGidisiCozucusu, planIhtiyaciCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu, logodaKalanSatirOkuyucuKaydet } from '../moduller/satin-alma/disari.ts';
 import { logoGidenIzleri, siparisinLogodaKalanSatiri } from '../moduller/logo/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { satinAlinacakKalemler } from '../moduller/siparisler/disari.ts';
@@ -22,7 +22,7 @@ export function satinAlmaBaglari(): Bag[] {
     bag('stok tüketim serisi -> satın alma analizi', tuketimSerisiCozucusu, stok.tuketimSerisi),
     // 3437-3b-3b: alternatifli sipariş emrin bileşenini ikame etmeden önce emirde istenen karttan sarf ve ayırma olmadığını sorar.
     bag('stok emir kart kullanımı -> satın alma alternatif ikamesi', emirKartKullanimiCozucusu, async (db: Db, emirId: number, malzemeNo: number) => ({
-      netSarf: (await stok.emirlerinNetSarfi(db, [emirId])).find((x) => x.malzemeId === malzemeNo)?.miktar ?? '0',
+      netSarf: await stok.emirdeKullanilan(db, emirId, malzemeNo),
       rezerve: (await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0',
     })),
     bag('alım -> sevkiyat', alimDinle, sevkiyat.alimYansit),
@@ -33,6 +33,7 @@ export function satinAlmaBaglari(): Bag[] {
     bag('GKK bekleyen -> satın alma teslim kalitesi', gkkDurumuCozucusu, kaliteMerkezi.girisDurumlari),
     bag('kalite onaylı liste -> satın alma onaylı liste ve teklif rehberi', onayliListeCozucusu, kaliteMerkezi.onayliListe),
     bag('canlı plan -> dış operasyonlarda planlanan gidiş', planlananGidisCozucusu, canliPlan),
+    bag('canlı planın malzeme eksiği -> satın alma ön talebi ve termin takibi', planIhtiyaciCozucusu, canliPlanIhtiyaclari),
     bag('stok fason kutusu -> dış operasyondan mal kabul', fasonKonumuCozucusu, stok.firmaFasonKonumlari),
     bag('fason gidişinin depo çıkışı -> satın alma siparişinin fason sekmesi', fasonCikisCozucusu, sevkiyat.fasonGidisCikislari),
     bag('fason dönüşünün mal kabulü -> satın alma siparişinin fason sekmesi', fasonKabulCozucusu, stok.fasonDonusBelgeleri),

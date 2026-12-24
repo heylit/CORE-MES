@@ -489,7 +489,7 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
     await sepetiBosalt();
   });
 
-  test('4817 karta dönüştür: kartın satırı varsa iki satır birleşir; kartın hedefi kalır, boşsa ötekininki gelir; istek bağı yalnız aynıysa kalır', async () => {
+  test('4817 karta dönüştür: kartın satırı varsa iki satır birleşir; kartın hedefi kalır, boşsa ötekininki gelir; başka isteğin satırı birleşmez (4868)', async () => {
     const { k, e, r: [a, b] } = await kartli('100', 50, 10);
     const donustur = (satirId: number) => istek('depo', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: e[0]!, sepetSatirId: satirId });
     const kur = async (g: { kartinHedefi: number | null; istekler?: [number | null, number | null] }) => {
@@ -501,6 +501,7 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
       await o().sahip.sorgu('UPDATE stok_sepet_satiri SET hedef_konum_id = $2, istek_id = $3 WHERE id = $1', [kartin.id, g.kartinHedefi, g.istekler?.[0] ?? null]);
       await o().sahip.sorgu('UPDATE stok_sepet_satiri SET hedef_konum_id = $2, istek_id = $3 WHERE id = $1', [kartsiz.id, k.b.konum, g.istekler?.[1] ?? null]);
       tamam(await donustur(kartsiz.id));
+      if (g.istekler !== undefined && g.istekler[0] !== g.istekler[1]) return (await sepetim()).filter((x) => x.refakat?.id === a!.id).map((x) => [x.istekId ?? null, Number(x.miktar)]);
       assert.deepEqual(await sepetteki(k), [[a!.id, 80], [b!.id, 10]]);
       const s = await satiri(k, a!.id);
       return [s.hedef?.konumId ?? null, s.istekId ?? null];
@@ -510,11 +511,11 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
     const [i1, i2] = [await istekAc('10'), await istekAc('11')];
     assert.deepEqual(await kur({ kartinHedefi: k.a.konum }), [k.a.konum, null]);
     assert.deepEqual(await kur({ kartinHedefi: null, istekler: [i1, i1] }), [k.b.konum, i1]);
-    assert.deepEqual(await kur({ kartinHedefi: k.a.konum, istekler: [i1, i2] }), [k.a.konum, null]);
+    assert.deepEqual(await kur({ kartinHedefi: k.a.konum, istekler: [i1, i2] }), [[i1, 50], [i2, 30]]);
     await sepetiBosalt();
   });
 
-  test('4817 istekten gelen satırın bağı ikinci kartla karışmaz; aynı kartta başka istek gelirse bağ düşer', async () => {
+  test('4817 istekten gelen satırın bağı ikinci kartla karışmaz; aynı kartta başka istek kendi satırıdır (4868)', async () => {
     const { k, e, r: [a, b] } = await kartli('100', 40, 40);
     const ac = async (emirId: number, miktar: string) => tamam(await istek<{ istek: { id: number } }>('operator', 'POST', '/stok/malzeme-istekleri/ac',
       { malzemeId: k.hm, miktar, istasyonId: k.a.id, uretimEmriId: emirId, not: null, kaynakKimligi: randomUUID() })).istek.id;
@@ -526,7 +527,7 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
     const baglar = async () => (await sepetim()).filter((s) => s.malzemeId === k.hm).map((s) => [s.refakat?.id, s.istekId ?? null]);
     assert.deepEqual(await baglar(), [[a!.id, i1], [b!.id, null]]);
     tamam(await at(a!.id, '10', i2));
-    assert.deepEqual(await baglar(), [[a!.id, null], [b!.id, null]]);
+    assert.deepEqual(await baglar(), [[a!.id, i1], [b!.id, null], [a!.id, i2]]);
     await sepetiBosalt();
   });
 

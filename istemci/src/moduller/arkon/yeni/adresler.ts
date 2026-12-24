@@ -7,8 +7,13 @@ const AYRI_ADRES: Readonly<Partial<Record<string, string>>> = { operator: '/uret
 // Sekmeye dönen eski sayfanın adresi: sekmeli sayfa ve `bolum` (merkez/Merkezler.tsx BOLUM). Eski adresler de buraya yönlenir
 // (arkon/rotalar.tsx TASINAN_ADRESLER).
 export const SEKMEDEKI_SAYFA: Readonly<Partial<Record<string, string>>> = {
-  pano: `${KOK}/uretim?bolum=pano`, planlama: `${KOK}/uretim?bolum=kuyruk`, anomali: `${KOK}/uretim?bolum=sapmalar`,
-  bakim: `${KOK}/uretim?bolum=bakim`,
+  pano: `${KOK}/uretim?bolum=tablo`, planlama: `${KOK}/uretim?bolum=kuyruk`, anomali: `${KOK}/raporlar?bolum=sapmalar`,
+  // Arıza ve bakım kayıtları Tablo'dadır; bağlantı makine satırlarını bakım sütunlarıyla açar.
+  bakim: `${KOK}/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim`,
+};
+// Üretim'den kalkan sekmelerin (4714) yer imleri: `bolum` değeri -> yeni yeri.
+export const TASINAN_BOLUMLER: Readonly<Partial<Record<string, string>>> = {
+  hedef: `${KOK}/raporlar?bolum=hedef`, sapmalar: `${KOK}/raporlar?bolum=sapmalar`, bakim: `${KOK}/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim`,
 };
 export const sayfaAdresi = (sayfa: string, kimlik?: string | null): string =>
   (!kimlik && (AYRI_ADRES[sayfa] ?? SEKMEDEKI_SAYFA[sayfa])) || `${KOK}/${encodeURIComponent(sayfa)}${kimlik ? `/${encodeURIComponent(kimlik)}` : ''}`;

@@ -54,6 +54,20 @@ describe('3111 Hazırlık takip tablosu', () => {
     await waitFor(() => { expect(satirlar.map((r) => r.textContent?.includes('Eksikle gönderildi'))).toEqual([true, false]); }, { timeout: 10000 });
   }, 40000);
 
+  it('4965: açılan paketin başlığı listedeki hazırlık sayısını gösterir; gerekmeyen maddeler kapalı gelir', async () => {
+    const m = (madde: string, durum: string) => ({ madde, durum, muafTutulur: false, isEmriDuzeyi: true });
+    const maddeler = [m('cnc', 'eksik'), m('malzeme', 'tamam'), m('aparat', 'gerekmez'), m('olcu-aleti', 'gerekmez')];
+    kur(YONETICI, 'SY', undefined, { emirler: [{ emirId: 7, hazirlik: { maddeler, muafiyetler: [], isEmirleri: [1, 2].map((n) => ({ isEmriId: n, opNo: n * 10, ad: 'ORN', bitti: false, maddeler: maddeler.map(({ madde, durum }) => ({ madde, durum })) })) } }] });
+    const t = await tablo();
+    await waitFor(() => { expect(t.querySelector('[data-satir="p:tmi-ie-SY1"]')!.textContent).toMatch(/1 ?\/ ?2/); }, { timeout: 10000 });
+    fireEvent.click(t.querySelector<HTMLElement>('[data-satir="p:tmi-ie-SY1"] button.tc-ay2-takip-op')!);
+    const kutu = await waitFor(() => { const k = document.querySelector('.tc-uh-ilerleme'); expect(k).not.toBeNull(); return k!; }, { timeout: 10000 });
+    expect(kutu.querySelector('b')?.textContent).toBe('1 / 2');
+    fireEvent.click(within(screen.getByRole('list', { name: 'Hazırlık adımları' })).getByRole('button', { name: /Gönderim/ }));
+    const kapali = await waitFor(() => { const k = document.querySelector<HTMLDetailsElement>('.tc-ay1-hz-gerekmez'); expect(k).not.toBeNull(); return k!; }, { timeout: 10000 });
+    expect([kapali.open, kapali.querySelector('summary')?.textContent, kapali.querySelectorAll('li').length]).toEqual([false, 'Gerekmeyen · 2', 2]);
+  }, 40000);
+
   it('4471 U2: Uyarır ile giden paket satırda "Uyarıyla gönderildi" (eksik adlarıyla); süzgeç yalnız onu gösterir', async () => {
     kur(YONETICI, 'UY', undefined, undefined, { history: [{ v: 1, rev: 'A', at: 2, by: 'ORN', uyari: { m: ['Teknik resim', 'Operasyon adımı'] } }] });
     const t = await tablo();

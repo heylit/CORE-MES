@@ -26,6 +26,7 @@ import { useBirimSistemi } from '../tercihler.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { useKartlar, useKgFiyatlari } from '../veri.ts';
 import type { KartKullanimAyrintisi } from '#paylasilan/sozlesme/malzemeler.ts';
+import { BirimKilidiPenceresi, type BirimKilidi } from './BirimKilidi.tsx';
 import { KullanimPenceresi } from './KullanimListesi.tsx';
 import { SatisSekmesi, useSatisOkur } from './SatisSekmesi.tsx';
 import { StokSekmesi } from './StokSekmesi.tsx';
@@ -40,7 +41,8 @@ export type SayfaSekmesi = 'kart' | 'teknik' | 'dosyalar' | 'alternatifler' | 's
 export const malzemeSayfasiYolu = (kimlik: string, sekme?: SayfaSekmesi): string =>
   `${YENI_KOK}/kart/${encodeURIComponent(kimlik)}${sekme && sekme !== 'kart' ? `?sekme=${sekme}` : ''}`;
 
-type Pencere = { tur: 'saha' } | { tur: 'birlestir'; kimlikler: string[] } | { tur: 'sil' } | { tur: 'kullanim'; kullanim: KartKullanimAyrintisi };
+type Pencere = { tur: 'saha' } | { tur: 'birlestir'; kimlikler: string[] } | { tur: 'sil' } | { tur: 'kullanim'; kullanim: KartKullanimAyrintisi }
+  | { tur: 'birim'; kilit: BirimKilidi };
 
 interface SekmeTanimi extends Sekme<SayfaSekmesi> {
   gorur: boolean;
@@ -98,7 +100,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
       icerik: () => (
         <KartBilgisi
           kart={kart} kartlar={kartlar} yetki={yetki} b={b} git={git} kgFiyati={kgFiyatlari ? kgFiyatlari.get(kart.kimlik) ?? null : undefined}
-          mesgul={islem.mesgul} ac={ac} onayIslemi={(k, i, n) => void islem.onayIslemi(k, i, n)} talepIslemi={(k, i, n) => void islem.talepIslemi(k, i, n)}
+          mesgul={islem.mesgul} ac={ac} onayIslemi={(k, i, n) => void islem.onayIslemi(k, i, n)} talepIslemi={(k, i, n) => { void islem.talepIslemi(k, i, n).then((kilit) => { if (kilit) pencereYaz({ tur: 'birim', kilit }); }); }}
           birlestir={(l) => pencereYaz({ tur: 'birlestir', kimlikler: l })} logoStokuBurada={!stokGorur}
         />
       ),
@@ -215,6 +217,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
         <p>Logo'ya gönderilmiş kart Logo'dan silinmez, Logo'da kullanım dışı bırakılır; o sürede TMI'de pasif bekler. Logo reddederse pasif kalır, nedeni Logo gönderimi sayfasında görünür. Logo bağlantısı ya da "Logo: silinen kartı Logo'da kullanım dışı bırakma" ayarı kapalıyken silinmez.</p>
       </OnayPenceresi>
       <KullanimPenceresi kod={x.com.kod} kullanim={pencere?.tur === 'kullanim' ? pencere.kullanim : null} kapat={() => pencereYaz(null)} />
+      <BirimKilidiPenceresi kilit={pencere?.tur === 'birim' ? pencere.kilit : null} kapat={() => pencereYaz(null)} />
     </section>
   );
 }

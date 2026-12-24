@@ -5,6 +5,7 @@ import { ufukGunu } from '../ufuk-olcegi.ts';
 import { guncelGecikme, kolYerleri, planDisi, siparisRotasi } from '../tipler.ts';
 import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { duzenleri, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
 
 // P1'in saf hesapları. Plan saat eksenlidir: 0, D.meta.baslangic günü 00:00 duvar saatidir (engine.betik baseMs, parseT, fmtDT).
 // Motor burada koşmaz (357 b); kayıttaki çözülmüş plan okunur. Eski sayfanın tarayıcıda motorun derlemesinden (compile) aldığı takvim,
@@ -406,6 +407,8 @@ export interface Girdi {
   sapma: Record<string, number>;
 }
 const GUN_KODLARI = [...GUN];
+// Bugünün düzeninde ya da bekleyen bir düzende tanımlı vardiyalar.
+const vardiyaKimlikleri = (D: PlanVerisi): string[] => [...new Set(duzenleri(D).flatMap((y) => (Array.isArray(y['vardiyalar']) ? y['vardiyalar'] : []).filter(nesne).map((v) => String(v['id']))))];
 const GEVSEK: Record<string, (g: Girdi) => void> = {
   // 3920: kişinin el tezgâhı kişinin kendi vardiyasıdır (3601); kısıt yalnız makine tezgâhının vardiya listesini kaldırır (motor/girdi.js GEVSEK).
   tvardiya: (g) => { g.D.tezgahlar = g.D.tezgahlar.map((t) => { if (t.id.startsWith('kisi-')) return t; const { vardiyalar: _, ...m } = t; return m; }); },
@@ -413,7 +416,7 @@ const GEVSEK: Record<string, (g: Girdi) => void> = {
   personel: (g) => { g.D.tezgahlar = g.D.tezgahlar.map((m) => ({ ...m, opOran: 0 })); },
   yetkin: (g) => { const gr = [...new Set(g.D.tezgahlar.map((m) => m.grup ?? ''))]; g.D.personel = (g.D.personel ?? []).map((p) => ({ ...p, gruplar: [...gr] })); },
   ayarci: (g) => {
-    for (const v of g.D.vardiyalar ?? []) for (let i = 0; i < 40; i++) (g.D.personel ??= []).push({ id: `~A${String(v.id)}${i}`, ad: 'sanal ayarcı', vardiya: String(v.id), gruplar: [], ayar: true });
+    for (const id of vardiyaKimlikleri(g.D)) for (let i = 0; i < 40; i++) (g.D.personel ??= []).push({ id: `~A${id}${i}`, ad: 'sanal ayarcı', vardiya: id, gruplar: [], ayar: true });
   },
   // 3652: aparat ve kalibrasyon anahtarları artık çalışmanın kapali listesinden okunmaz (kaynakKipleri); yalnız ek listesi ve eski ad için kalır.
   aparat: (g) => {
@@ -462,8 +465,11 @@ export function girdiKur(c: PlanlamaCalismasi, biten: Bitenler = { siparis: new 
   for (const k of g.kapali) GEVSEK[k]?.(g);
   kaynakKipiUygula(g, kaynakKipleri(c));
   // Soru 159 b: vardiyası olan ayarcı yoksa ayarcı sınırı uygulanmaz.
-  const vids = new Set((D.vardiyalar ?? []).map((v) => String(v.id)));
-  if (!g.kapali.has('ayarci') && !(D.personel ?? []).some((p) => p.ayar && vids.has(String(p.vardiya)))) GEVSEK.ayarci?.(g);
+  const ayarcili = (y: Record<string, unknown>): boolean => {
+    const ids = new Set((Array.isArray(y['vardiyalar']) ? y['vardiyalar'] : []).filter(nesne).map((v) => String(v['id'])));
+    return (D.personel ?? []).some((p) => p.ayar && ids.has(kisiVardiyasi(y === D ? null : y, p)));
+  };
+  if (!g.kapali.has('ayarci') && !duzenleri(D).some(ayarcili)) GEVSEK.ayarci?.(g);
   for (const ev of c.olaylar) {
     if (ev.tip === 'acil' && typeof ev.urun === 'string') {
       let k = 901; while (D.siparisler.some((j) => j.id === `SP-${k}`)) k++;
@@ -720,15 +726,23 @@ export function malzemeHazir(cx: Derleme): Record<string, number> {
 export interface VeriBulgusu { k: string; t: string }
 export function veriDenetimi(c: PlanlamaCalismasi, cx: Derleme): VeriBulgusu[] {
   const D = cx.g.D; const out: VeriBulgusu[] = []; const bul = (k: string, t: string) => out.push({ k, t });
-  const kim: Record<string, Set<string>> = {};
-  for (const p of D.personel ?? []) for (const g of p.gruplar ?? []) (kim[g] ??= new Set()).add(String(p.vardiya));
-  const ayarci = new Set((D.personel ?? []).filter((p) => p.ayar).map((p) => String(p.vardiya)));
-  for (const m of D.tezgahlar) {
-    const vs = tezgahVardiyalari(D, m);
-    const op = m.opOran == null ? 1 : Number(m.opOran);
-    for (const v of vs) {
-      if (op > 0 && !kim[m.grup ?? '']?.has(v)) bul('personel', `${m.id} ${v} vardiyasında açık ama ${m.grup ?? ''} yetkinliğinde personel yok; bu vardiyadaki işler yerleşemez.`);
-      if (!ayarci.has(v)) bul('ayarci', `${m.id} ${v} vardiyasında ayarcı yok; ayar bu vardiyada yapılamaz.`);
+  // Her vardiya düzeni ayrı sınanır; bugünün düzeninde olmayan bulgu düzenin ilk gününü yazar.
+  const bugunku = new Set<string>();
+  for (const y of duzenleri(D)) {
+    const donem = y === D ? null : y;
+    const donemBul = (k: string, t: string): void => {
+      if (donem === null) { bugunku.add(t); bul(k, t); }
+      else if (!bugunku.has(t)) bul(k, `${String(donem['ilkGun']).split('-').reverse().join('.')} gününden başlayarak: ${t}`);
+    };
+    const kim: Record<string, Set<string>> = {};
+    for (const p of D.personel ?? []) for (const g of p.gruplar ?? []) (kim[g] ??= new Set()).add(kisiVardiyasi(donem, p));
+    const ayarci = new Set((D.personel ?? []).filter((p) => p.ayar).map((p) => kisiVardiyasi(donem, p)));
+    for (const m of D.tezgahlar) {
+      const op = m.opOran == null ? 1 : Number(m.opOran);
+      for (const v of tezgahVardiyalari(D, m, donem)) {
+        if (op > 0 && !kim[m.grup ?? '']?.has(v)) donemBul('personel', `${m.id} ${v} vardiyasında açık ama ${m.grup ?? ''} yetkinliğinde personel yok; bu vardiyadaki işler yerleşemez.`);
+        if (!ayarci.has(v)) donemBul('ayarci', `${m.id} ${v} vardiyasında ayarcı yok; ayar bu vardiyada yapılamaz.`);
+      }
     }
   }
   const aparat = new Set((Array.isArray(D.aparatlar) ? D.aparatlar : []).filter(nesne).map((a) => String(a.id)));

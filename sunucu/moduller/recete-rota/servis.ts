@@ -24,7 +24,7 @@ import { ADIM_YERI_TURLERI, durumRevizyonlari, patlatmaDugumleri, patlatmaRevizy
 import type { AraHalCozumu, DurumRotaRevizyonu, OpNumaralariDizildi } from '../rota/disari.ts';
 import type { malzemeAra } from '../malzemeler/disari.ts';
 import { aktifMalzemelerSinirli, malzemeOzetleri, olcuBirimleri } from '../malzemeler/disari.ts';
-import { emirlerinNetSarfi, emrinRezerveleri, malzemeStokDurumlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
+import { emirlerinZincirdekiMiktari, emrinRezerveleri, ihtiyacaVerilen, malzemeStokDurumlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
 import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, malzemeMaliyetHaritasi, maliyetCevir,
@@ -361,23 +361,29 @@ export async function malzemeIhtiyaci(db: Db, kullanici: Kullanici, emirId?: num
   const statuler = stokGorunur ? await sorgular.statuler(db) : [];
   const kartNo = new Map((d.items ?? []).map((i) => [i.code.trim().toLocaleUpperCase('tr-TR'), i.kayitNo]));
   const statuKartlari = [...new Set(statuler.flatMap((x) => { const no = kartNo.get(x.malzemeNo.trim().toLocaleUpperCase('tr-TR')); return no === undefined ? [] : [no]; }))];
+  const sarflar = await ihtiyacaVerilen(db, kayitlar);
   const sonuclar = emirMalzemeIhtiyaclari({
     durum: d,
     kopyalar: await emirlerinMalzemeIhtiyaci(db, kayitlar),
-    sarflar: await emirlerinNetSarfi(db, kayitlar),
+    sarflar,
     araStok: stokGorunur ? araStokHavuzuKur(statuler, await statuluStoklar(db, statuKartlari)) : new Map(),
   }).filter((x) => emirId === undefined || x.emirId === emirId);
   const kartlar = await malzemeOzetleri(db, [...new Set(sonuclar.flatMap((x) => [...x.hammadde.map((h) => h.malzemeNo), ...x.yanUrun.map((y) => y.malzemeNo)]))]);
   const kart = (no: number) => { const k = kartlar.get(no); return { malzemeNo: no, kod: k?.kod ?? null, ad: k?.ad ?? null, birim: k?.birim ?? null }; };
   const metin = (n: number): string => String(n);
+  // Çeken adım bittiği için artık istenmeyen kısım (fire payı) alınacaktan düşer, verilen diye yazılmaz.
+  const gercek = new Map(sarflar.filter((x) => Number(x.kapanan) > 0).map((x) => [`${String(x.emirId)}:${String(x.malzemeId)}`, Number((Number(x.miktar) - Number(x.kapanan)).toFixed(3))]));
+  const verilen = (emir: number, no: number, miktar: number): number => Math.min(miktar, gercek.get(`${String(emir)}:${String(no)}`) ?? miktar);
   // 3175: rezerve ve satın alma yalnız tek emir okunurken gelir (emir ekranı); stok okuması yoksa rezerve, satın alma ya da açık sipariş
   // okuması yoksa satın alma null (Risk D1). Emir verilmezse ikisi de null.
   const satinAlmaGorunur = emirId !== undefined && yetkiliMi(kullanici, SATIN_ALMA_OKUMA);
   const rezerveler = emirId !== undefined && stokGorunur ? await emrinRezerveleri(db, emirId) : null;
+  // İşlenmiş hâlde ayrılan zaten verilendedir; rezerve sütunu yalnız ham hâlde ayrılanı yazar.
+  const islenmis = new Map(rezerveler === null || emirId === undefined ? [] : (await emirlerinZincirdekiMiktari(db, [emirId])).map((x) => [x.malzemeId, Number(x.miktar)]));
   const emirNo = satinAlmaGorunur ? (await uretimEmriOzeti(db, emirId))?.emirNo ?? null : null;
   const satinAlmalar = satinAlmaGorunur && emirNo !== null ? await emrinSatinAlmaDurumlari(db, emirId, emirNo) : null;
   // Stok okunurken ayrılanı olmayan malzemenin rezervesi bilinen sıfırdır; okunmadıysa null.
-  const rezerve = (no: number): string | null => (rezerveler === null ? null : metin(Number(rezerveler.get(no) ?? '0')));
+  const rezerve = (no: number): string | null => (rezerveler === null ? null : metin(Number(Math.max(0, Number(rezerveler.get(no) ?? '0') - (islenmis.get(no) ?? 0)).toFixed(3))));
   const satinAlma = (no: number) => {
     const d = satinAlmalar?.get(no);
     return d === undefined ? null : { asama: d.asama, no: d.no, talepDurumu: d.talepDurumu, termin: d.termin };
@@ -387,7 +393,7 @@ export async function malzemeIhtiyaci(db: Db, kullanici: Kullanici, emirId?: num
     satinAlmaGorunur,
     emirler: sonuclar.map((x) => {
       const hammadde = x.hammadde.map((h) => ({
-        ...kart(h.malzemeNo), brut: metin(h.brut), verilen: metin(h.verilen), stoktan: metin(h.stoktan), alinacak: metin(h.alinacak),
+        ...kart(h.malzemeNo), brut: metin(h.brut), verilen: metin(verilen(x.emirId, h.malzemeNo, h.verilen)), stoktan: metin(h.stoktan), alinacak: metin(h.alinacak),
         rezerve: rezerve(h.malzemeNo), satinAlma: satinAlma(h.malzemeNo),
       }));
       return {
