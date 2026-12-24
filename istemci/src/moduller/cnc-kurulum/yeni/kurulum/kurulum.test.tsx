@@ -6,7 +6,7 @@ import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import type { CncYetkisi } from '../veri.ts';
 
 // Kurulum görünümünün yazma düğmeleri yetkiye göre görünür; çark ve önizleme sahnesi burada çizilmez. Emir ve kişi uydurmadır.
-const v = vi.hoisted(() => ({ yetki: null as CncYetkisi | null, emir: null as EmirSecenegi | null }));
+const v = vi.hoisted(() => ({ yetki: null as CncYetkisi | null, emir: null as EmirSecenegi | null, istasyon: null as { id: number; ad: string } | null, isaret: {} as Record<string, boolean> }));
 vi.mock('../sahne/Sahne.tsx', () => ({ Sahne: () => null, cizimModu: () => '2b', useCizimModu: () => '2b' }));
 vi.mock('./cark.ts', () => ({
   carkBasildi: () => undefined, carkBirak: () => undefined, carkBirakildi: () => undefined, carkCikti: () => undefined, carkCiz: () => undefined,
@@ -19,9 +19,9 @@ vi.mock('../veri.ts', () => ({
   seciliEmir: () => v.emir,
   emirler: () => Promise.resolve(v.emir ? [v.emir] : []),
   emirSec: () => Promise.resolve(),
-  hazirlikKaydi: () => Promise.resolve({ onaylar: [], kurulum: null }),
+  hazirlikKaydi: () => Promise.resolve({ onaylar: [], kurulum: null, istasyon: v.istasyon }),
   kurulumTamam: () => Promise.resolve({ kisi: { id: 1, ad: 'Deneme Kisi' }, zaman: '2026-01-01T08:00:00Z', gecerli: true }),
-  secimIsaretleri: () => ({}),
+  secimIsaretleri: () => v.isaret,
   secimIsaretle: () => undefined,
   kisiEylemi: () => undefined,
 }));
@@ -30,6 +30,7 @@ const { Kurulum } = await import('./Kurulum.tsx');
 const { emirAdaylari, etiket, operasyon, saat } = await import('./secim.ts');
 const { esc } = await import('./disa-aktarim.ts');
 const { K } = await import('./satirlar.ts');
+const { tezgahlariKur } = await import('../secici.ts');
 
 const EMIR: EmirSecenegi = { id: 7, uretimEmriId: 3, emirNo: 'UE-0001', opNo: 10, ad: 'Frezeleme', parcaNo: 'P-1', parcaAd: 'Ornek parca', adet: 5, istasyon: 'CNC-1' } as EmirSecenegi;
 const yetki = (y: Partial<CncYetkisi>): CncYetkisi => ({
@@ -38,7 +39,7 @@ const yetki = (y: Partial<CncYetkisi>): CncYetkisi => ({
 });
 const ac = () => render(<BildirimSaglayici><MemoryRouter initialEntries={['/cnc-kurulum/yeni/kurulum']}><Kurulum /></MemoryRouter></BildirimSaglayici>);
 
-afterEach(() => { cleanup(); v.emir = null; });
+afterEach(() => { cleanup(); v.emir = null; v.istasyon = null; v.isaret = {}; tezgahlariKur(null); });
 
 describe('Kurulum düğmeleri (izinli ve reddedilen)', () => {
   it('yazan kişide Sıfırla ve emir seçiliyken Kurulum tamam görünür', async () => {
@@ -69,6 +70,41 @@ describe('ilk açılış', () => {
     v.yetki = yetki({ yazabilir: true }); K.defs = [];
     ac();
     expect(screen.getByRole('button', { name: 'Yazdır' })).toBeTruthy();
+  });
+});
+
+describe('4957: tezgâh iş emrinin istasyonunda mı', () => {
+  const tezgah = (makineId: number, kod: string, istasyonId: number | null) => ({
+    makineId, kod, ad: 'Ornek', istasyonId, aktif: true, surum: 1,
+    ayar: { tur: 'mill' as const, kontrol: 'iso' as const, konik: 'BT40', cepSayisi: 3, devir: 8000, isMiliDevri: null, canliTakim: null, canliDevir: null, elle: null, modelTuru: null },
+  });
+  const tumu = new Proxy({}, { get: () => true });
+  const goster = async (tezgahlar: Parameters<typeof tezgahlariKur>[0]) => {
+    v.yetki = yetki({ yazabilir: true }); v.emir = EMIR; v.isaret = tumu; v.istasyon = { id: 5, ad: 'CNC-1' };
+    tezgahlariKur(tezgahlar);
+    ac();
+    await screen.findByRole('button', { name: 'Yazdır' });
+    await vi.waitFor(() => { expect(document.querySelector('.tc-ck-tamam')).toBeTruthy(); });
+  };
+  const dugme = () => document.querySelector<HTMLButtonElement>('.tc-ck-tamam')!;
+
+  it('başka istasyondaki tezgâhta neden yazar ve Kurulum tamam kapalıdır; doğru tezgâhta açıktır', async () => {
+    await goster([tezgah(1, 'ORN-T1', 9), tezgah(2, 'ORN-T2', 5)]);
+    expect(await screen.findByText(/ORN-T1 · Ornek iş emrinin istasyonunda \(CNC-1\) değil/)).toBeTruthy();
+    expect(dugme().disabled).toBe(true);
+    cleanup();
+    await goster([tezgah(2, 'ORN-T2', 5)]);
+    await vi.waitFor(() => { expect(dugme().disabled).toBe(false); });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+  it('istasyonda ayarı tam tezgâh yoksa bunu söyler; istasyonu tanımsız tezgâh uyarır ama engellemez', async () => {
+    await goster([tezgah(1, 'ORN-T1', 9)]);
+    expect(await screen.findByText(/CNC-1 istasyonunda ayarı tamamlanmış tezgâh yok/)).toBeTruthy();
+    expect(dugme().disabled).toBe(true);
+    cleanup();
+    await goster([tezgah(3, 'ORN-T3', null)]);
+    expect(await screen.findByText(/ORN-T3 · Ornek tezgâhının istasyonu tanımlı değil/)).toBeTruthy();
+    expect(dugme().disabled).toBe(false);
   });
 });
 

@@ -1,4 +1,5 @@
 import type { Tezgah as SunucuTezgahi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
+import { tezgahKimligi } from '#paylasilan/sozlesme/cnc-tezgah-kurali.ts';
 import { D } from './veri/cncdata.ts';
 import type { Kontrol, Tezgah, TezgahTuru } from './veri/tipler.ts';
 
@@ -9,7 +10,7 @@ const MODEL_VARSAYILANI: Record<TezgahTuru, string> = { mill: 'm_vmc', lathe: 'm
 const KONTROL_ADI: Record<Kontrol, string> = { heid: 'Heidenhain', iso: 'ISO' };
 const TIP_ADI: Record<TezgahTuru, string> = { mill: 'Freze', lathe: 'Torna', millturn: 'Torna-freze' };
 
-export const tezgahKimligi = (t: Pick<SunucuTezgahi, 'makineId' | 'kod'>): string => D.MACHINES.find((m) => m.no === t.kod)?.id ?? `mk${String(t.makineId)}`;
+export { tezgahKimligi };
 
 export interface TezgahSatiri { sunucu: SunucuTezgahi; tezgah: Partial<Tezgah> & { id: string }; tam: boolean }
 
