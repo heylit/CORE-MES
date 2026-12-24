@@ -5,7 +5,7 @@ import { allCons, allGauges, bt, byId, machine, magazinGirildi, material, tools 
 import { holderOf } from '../hesap/kesme.ts';
 import { fmtT } from '../hesap/gkod.ts';
 import {
-  PR, PS, prChecks, prFinalDone, prFixList, prFixN, prInfo, prIsDone, prJawList, prProg, prSeq, prStk, prStkKg, prStkLabel,
+  PR, PS, partiAdedi, prChecks, prFinalDone, prFixList, prFixN, prInfo, prIsDone, prJawList, prProg, prSeq, prStk, prStkKg, prStkLabel,
   prToolEval, prTs, prZeroList, prProgAdi,
 } from '../hesap/hazirlik.ts';
 import type { Kalem } from '../veri/tipler.ts';
@@ -19,7 +19,7 @@ export function hazirlikFormuHtml(tarih: string): string {
   const nm = (L0: readonly Kalem[], id: string | undefined): string => byId(L0, id)?.name ?? '—';
   const I = prInfo(m), b = bt();
   let h = `<h1>CNC Hazırlık Formu ${fin ? '· HAZIR ✓' : '· TASLAK'}</h1><table><tr><th>Tezgâh</th><td>${esc(m.name)}${I['ctrlUnit'] ? ` · ${esc(I['ctrlUnit'])}` : ''}${I['seri'] ? ` · S/N ${esc(I['seri'])}` : ''}${I['loc'] ? ` · ${esc(I['loc'])}` : ''}</td><th>Tarih</th><td>${tarih}</td></tr>`;
-  h += `<tr><th>Program</th><td>${esc(prProgAdi())}</td><th>Parti</th><td>${esc(PS().qty)} adet${p && !p.err ? ` · çevrim ${fmtT(p.total)}` : ''}</td></tr>`;
+  h += `<tr><th>Program</th><td>${esc(prProgAdi())}</td><th>Parti</th><td>${esc(partiAdedi())} adet${p && !p.err ? ` · çevrim ${fmtT(p.total)}` : ''}</td></tr>`;
   h += `<tr><th>Malzeme</th><td>${esc(mat.name)}</td><th>Ham ölçü</th><td>${prStkLabel(s)} · ${fmtN(prStkKg(s), 2)} kg</td></tr>`;
   h += `<tr><th>Bağlama</th><td>${esc(nm(prFixList(), b.fixture))}${prFixN() > 1 ? ` × ${String(prFixN())}` : ''}</td><th>Çene</th><td>${esc(nm(prJawList(), b.jaw))}</td></tr>`;
   h += `<tr><th>Sıfırlama</th><td>${esc(nm(prZeroList(), b.zero))}</td><th>${m.ctrl === 'heid' ? 'Preset' : 'İş koord.'}</th><td>${esc(w ? w.name : '—')}</td></tr>`;

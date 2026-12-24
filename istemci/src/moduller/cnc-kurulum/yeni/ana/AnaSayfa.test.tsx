@@ -12,7 +12,7 @@ import { calisanlariKur, hData } from './ana.ts';
 vi.mock('../depo.ts', async (asil) => ({ ...await asil<object>(), save: vi.fn() }));
 vi.mock('../gorunum.ts', async (asil) => ({ ...await asil<object>(), useGorunum: () => ({ gorunum: 'home', burada: true, git: vi.fn() }) }));
 const yetki = vi.hoisted(() => ({ yazabilir: true }));
-vi.mock('../veri.ts', () => ({ useCncYetkisi: () => yetki }));
+vi.mock('../veri.ts', () => ({ useCncYetkisi: () => yetki, seciliEmir: () => null }));
 
 const { AnaSayfa } = await import('./AnaSayfa.tsx');
 
