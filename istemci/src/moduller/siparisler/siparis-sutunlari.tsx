@@ -79,8 +79,8 @@ const SUTUNLAR: Sutun<Siparis>[] = [
   },
   { anahtar: 'firma', baslik: 'Firma', hucre: (s) => s.firmaAd ?? `Firma ${s.firmaId}` },
   { anahtar: 'firmaKodu', baslik: 'Firma kodu', kirilmaz: true, hucre: (s) => s.firmaKodu ?? '—' },
-  { anahtar: 'musteriSiparisNo', baslik: 'Müşteri sipariş no', kirilmaz: true, hucre: (s) => s.musteriSiparisNo ?? '—' },
-  { anahtar: 'proje', baslik: 'Proje', hucre: (s) => projeHucresi(s.proje, s.kalemler), csv: (s) => projeAdi(s.proje) },
+  { anahtar: 'musteriSiparisNo', baslik: 'Müşteri sipariş no', kirilmaz: true, kartta: true, hucre: (s) => s.musteriSiparisNo ?? '—' },
+  { anahtar: 'proje', baslik: 'Proje', kartta: true, hucre: (s) => projeHucresi(s.proje, s.kalemler, [s.musteriSiparisNo, s.no]), csv: (s) => projeAdi(s.proje) },
   { anahtar: 'odemeKosulu', baslik: 'Ödeme koşulu', bossaGizle: true, kes: true, hucre: (s) => s.odemeKosulu },
   { anahtar: 'aciklama', baslik: 'Açıklama', bossaGizle: true, kes: true, hucre: (s) => s.aciklama },
   { anahtar: 'siparisTarihi', baslik: 'Tarih', sirala: true, kirilmaz: true, hucre: (s) => tarihMetni(s.siparisTarihi) },
@@ -118,8 +118,8 @@ const ARSIV_SUTUNU: Sutun<Siparis> = {
 
 const eksikMetni = (s: Siparis): string => eksikHucreMetni(s.eksik) ?? '';
 const FIYATLI: ReadonlySet<string> = new Set(['tutar', 'birimFiyat']);
-// Önce eksik (4763), kalem, sevk ve termin; fiyat ve tarih sağda (ızgarada sıra kullanıcıya göre değişir).
-const SIRA = ['no', 'firma', 'firmaKodu', 'eksik', 'musteriSiparisNo', 'proje', 'kalem', 'miktar', 'sevk', 'kalan', 'termin', 'durum', 'birimFiyat', 'tutar', 'siparisTarihi', 'odemeKosulu', 'aciklama'];
+// Önce eksik (4763), kalem, durum, termin ve sevk; fiyat ve tarih sağda (ızgarada sıra kullanıcıya göre değişir).
+const SIRA = ['no', 'firma', 'firmaKodu', 'eksik', 'musteriSiparisNo', 'proje', 'kalem', 'durum', 'termin', 'miktar', 'sevk', 'kalan', 'birimFiyat', 'tutar', 'siparisTarihi', 'odemeKosulu', 'aciklama'];
 
 export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigiAc, pdf }: {
   bakis: Bakis; satirlar: readonly Satir[]; ara: string; fiyatGorur: boolean; arsivde: boolean; eksigiAc: (s: Satir) => void; pdf: Sutun<Satir>;
@@ -180,7 +180,7 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigi
   const kalemHucresi: Record<string, (k: SiparisListeKalemi, s: Siparis) => ReactNode> = {
     no: (k) => <span className="tc-sp-soluk">{`${String(k.sira)}. kalem`}</span>,
     kalem: (k) => kalemAdi(k),
-    proje: (k) => (k.proje ? projeHucresi(k.proje) : null),
+    proje: (k, s) => (k.proje ? projeHucresi(k.proje, [], [s.musteriSiparisNo, s.no]) : null),
     miktar: (k) => kalemMiktari(k),
     birimFiyat: (k, s) => kalemFiyati(k, s.paraBirimi),
     // Kalem tutarı KDV hariçtir; sütun başlığı siparişin KDV dahil tutarını söyler, karışmasın diye "+ KDV" yazılır.

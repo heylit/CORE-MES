@@ -207,6 +207,18 @@ describe('siparisler liste araması (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.deepEqual(await teklifAra(siparisNo), [k.id]);
   });
 
+  test('T1-T3 teklif: kendi RFQ\'sunun iki numarası, yalnız başlıktaki proje, çift boşluklu tanım ve firma kodu', async () => {
+    const proje = await tamam<Proje>(gonder('/projeler', { ad: 'Deneme salt başlık', kategori: 'PRJ', firmaId: isikFirma }));
+    const k = await teklifAc(isikFirma, { baslik: 'Deneme bağlı', satirlar: [{ malzemeNo: null, tanim: 'Deneme  oluklu  boru', miktar: '1' }] });
+    const r = await tamam<{ id: number; no: string }>(gonder('/siparisler/rfq/ekle', { firmaId: isikFirma, musteriRfqNo: 'ORN-MRFQ-5', konu: 'Deneme istek', kalemler: [{ tanim: 'Deneme', miktar: '1' }] }));
+    await o().sahip.sorgu('UPDATE siparisler_teklif SET rfq_id = $2, proje_id = $3 WHERE id = $1', [k.id, r.id, proje.id]);
+    await o().sahip.sorgu('UPDATE siparisler_teklif_satiri SET proje_id = NULL WHERE teklif_id = $1', [k.id]);
+    for (const ara of [r.no, 'orn-mrfq-5', 'salt başlık', proje.kod, 'oluklu boru', 'Deneme  oluklu  boru']) assert.deepEqual(await teklifAra(ara), [k.id], ara);
+    await o().sahip.sorgu("UPDATE musteri_tedarikci_firma SET kod = 'ORN-F-77' WHERE id = $1", [oburFirma]);
+    for (const ara of ['orn-f-77', 'ORN-F-77 deneme öbür']) { const s = await siparisAra(ara); assert.deepEqual([s.includes(b.id), s.includes(a.id)], [true, false], ara); }
+    assert.ok((await teklifAra('orn-f-77')).includes(u.id));
+  });
+
   test('T9 teklifin yalnız geçerli kalemleri aranır ve listelenir; eski sürümün kalemi bulunmaz', async () => {
     let k = await teklifAc(isikFirma, { baslik: 'Deneme kalemi değişen', satirlar: [{ malzemeNo: null, tanim: 'Deneme eski yatak', miktar: '1' }] });
     k = await komut(k, 'surum-ver', { fiyatlar: [{ satirId: k.satirlar[0]!.id, birimFiyat: '1' }] });

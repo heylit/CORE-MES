@@ -26,11 +26,11 @@ const kalemAdi = (k: TeklifListeKalemi): string => (k.malzemeKodu === null ? k.t
 const kalemMiktari = (k: TeklifListeKalemi): string => (k.siparisBirimi === null
   ? `${miktarMetni(k.miktar)}${k.birim ? ` ${k.birim}` : ''}` : `${miktarMetni(k.siparisBirimi.miktar)} ${k.siparisBirimi.ad}`);
 const tek = (t: Teklif): TeklifListeKalemi | null => (t.kalemler?.length === 1 ? t.kalemler[0] ?? null : null);
-const KALEM_HUCRESI: Readonly<Record<string, (k: TeklifListeKalemi) => ReactNode>> = {
+const KALEM_HUCRESI: Readonly<Record<string, (k: TeklifListeKalemi, t: Teklif) => ReactNode>> = {
   no: (k) => <span className="tc-sp-soluk">{`${String(k.sira)}. kalem`}</span>,
   kalem: kalemAdi,
   miktar: kalemMiktari,
-  proje: (k) => (k.proje ? projeHucresi(k.proje) : null),
+  proje: (k, t) => (k.proje ? projeHucresi(k.proje, [], [t.baslik]) : null),
 };
 
 const LOGO_SUTUNU: Readonly<Record<string, string>> = { istenen: 'termin', olusturma: 'siparisTarihi' };
@@ -53,7 +53,7 @@ const SUTUNLAR: Sutun<Teklif>[] = [
   { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <Rozet ton={TEKLIF_DURUMU[t.durum].ton}>{TEKLIF_DURUMU[t.durum].etiket}</Rozet>, csv: (t) => TEKLIF_DURUMU[t.durum].etiket },
   { anahtar: 'firma', baslik: 'Firma', hucre: (t) => t.firmaAd ?? `Firma ${t.firmaId}` },
   { anahtar: 'firmaKodu', baslik: 'Firma kodu', kirilmaz: true, hucre: (t) => t.firmaKodu ?? '—' },
-  { anahtar: 'proje', baslik: 'Proje', hucre: (t) => projeHucresi(t.proje, t.kalemler), csv: (t) => projeAdi(t.proje) },
+  { anahtar: 'proje', baslik: 'Proje', kartta: true, hucre: (t) => projeHucresi(t.proje, t.kalemler, [t.baslik]), csv: (t) => projeAdi(t.proje) },
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (t) => { const k = tek(t); return k === null ? null : kalemMiktari(k); } },
   {
     anahtar: 'tutar', baslik: 'Tutar (KDV hariç)', hizala: 'sag', kirilmaz: true,
@@ -102,7 +102,7 @@ export function teklifSutunlariKur({ satirlar, ara, fiyatGorur, arsivde, logo, e
       suzgecMetni: undefined,
       // Logo teklifinde teslim tarihi izlenmez: siparişteki "Termin yok" eksiği burada yazılmaz, boş tarih tekliflerdeki gibidir.
       hucre: (s): ReactNode => {
-        if (s.kaynak !== 'logo') return s.kalemi ? (KALEM_HUCRESI[x.anahtar]?.(s.kalemi) ?? null) : x.hucre(s);
+        if (s.kaynak !== 'logo') return s.kalemi ? (KALEM_HUCRESI[x.anahtar]?.(s.kalemi, s) ?? null) : x.hucre(s);
         if (x.anahtar === 'istenen') return s.logoKalemi === undefined ? tarihMetni(s.termin) : null;
         // Logo'da sipariş bağı yoktur; "Müşteri sipariş no" boşken sütun yalnız Logo satırı yüzünden çizilmesin.
         return x.anahtar === 'musteriSiparisNo' && s.logoKalemi === undefined ? s.musteriSiparisNo : logoHucresi(logoda, s, ara);

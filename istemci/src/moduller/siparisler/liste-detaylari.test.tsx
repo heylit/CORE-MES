@@ -85,6 +85,18 @@ describe('Satış siparişleri listesinin ayrıntıları (5045)', () => {
     expect([hucre('SS-2026-0011', 'odemeKosulu'), hucre('SS-2026-0011', 'aciklama')]).toEqual(['60 gün', 'ORN not']);
   });
 
+  it('adı satırda zaten yazan projenin yalnız kodu yazılır; Durum ve Termin, Kalem sütununun hemen yanındadır', async () => {
+    ciz('/siparisler', FIYATLI, { siparisler: [siparis(11, { musteriSiparisNo: 'ORN-PO-1', proje: { ...GOVDE, ad: 'ORN-PO-1' } }), siparis(12, { proje: { ...KAPAK, ad: 'SS-2026-0012' } })] });
+    await screen.findByText('SS-2026-0011');
+    expect([hucre('SS-2026-0011', 'proje'), hucre('SS-2026-0012', 'proje')]).toEqual(['26-ORN-001', '26-ORN-002']);
+    const sira = [...satir('SS-2026-0011').querySelectorAll('td[data-sutun]')].map((h) => h.getAttribute('data-sutun'));
+    expect(sira.slice(sira.indexOf('kalem'), sira.indexOf('kalem') + 4)).toEqual(['kalem', 'durum', 'termin', 'miktar']);
+    cleanup();
+    ciz('/siparisler/teklifler', FIYATLI, { teklifler: [teklif(21, { proje: { ...GOVDE, ad: 'ORN talep 21' } })] });
+    await screen.findByText('TK-2026-0021');
+    expect(hucre('TK-2026-0021', 'proje')).toBe('26-ORN-001');
+  });
+
   it('başka projeye bağlı kalem üst satırda sayılır, açılan kalem satırında adıyla görünür', async () => {
     ciz('/siparisler', FIYATLI, { siparisler: [siparis(11, { proje: GOVDE, kalemler: [sKalem(1, 1, { proje: GOVDE }), sKalem(2, 2, { proje: KAPAK })] })] });
     await screen.findByText('SS-2026-0011');

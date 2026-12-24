@@ -95,7 +95,8 @@ export async function aramaAdaylari(db: Db, tur: AramaTuru): Promise<{ firmalar:
 }
 export interface AramaEslesmesi { desen: string; firmalar: readonly number[]; projeler: readonly number[]; malzemeler: readonly number[] }
 export async function aramayaUyanlar(db: Db, tur: AramaTuru, e: AramaEslesmesi): Promise<number[]> {
-  const uyar = (...alanlar: string[]): string => alanlar.map((a) => `public.arama_sade(${a}) LIKE $1`).join(' OR ');
+  // Aranan metin gibi (aramaMetni) sütunun da art arda boşluğu teke iner: Logo'dan gelen tanımda çift boşluk olur.
+  const uyar = (...alanlar: string[]): string => alanlar.map((a) => `public.arama_sade(regexp_replace(${a}, '\\s+', ' ', 'g')) LIKE $1`).join(' OR ');
   const sql = tur === 'siparis'
     ? `SELECT s.id FROM siparisler_siparis s
         WHERE ${uyar('s.no', 's.musteri_siparis_no')} OR s.firma_id = ANY($2::int[]) OR s.proje_id = ANY($3::int[])

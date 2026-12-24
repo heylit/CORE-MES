@@ -217,8 +217,9 @@
 .tc-sp-tek { display: block; max-inline-size: min(100%, calc(var(--b-6) * 4)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Hücrede ad bloğu sütun genişliğini alır: tek satırlık müşteri no sütundan geniş olamaz. */
 .tc-tablo td > .tc-sp-ad { display: flex; }
-/* Proje adı ve eşleşen kalem satır yüksekliğini büyütmez: tek satırda kesilir, tamamı ipucundadır. */
-.tc-sp-satir { display: block; max-inline-size: calc(var(--b-6) * 5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Proje adı satır yüksekliğini büyütmez: tek satırda kesilir, tamamı ipucundadır. Eşleşen kalemin kodu okunmalıdır, iki satıra sarar. */
+.tc-sp-eslesen { display: -webkit-box; max-inline-size: calc(var(--b-6) * 6); overflow: hidden; white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tc-sp-tek-satir { display: block; max-inline-size: calc(var(--b-6) * 5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Uzun teklif başlığı ve RFQ konusu ilk sütunu ekran genişliğine yaymasın; iki satıra kırılır. */
 .tc-sp-uzun { max-inline-size: calc(var(--b-6) * 8); white-space: normal; overflow-wrap: anywhere; }
 

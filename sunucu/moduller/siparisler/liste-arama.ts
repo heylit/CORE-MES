@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { aramaEslesir, aramaMetni, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { LogoBekleyenBelge } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
+import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import * as sorgular from './sorgular.ts';
 import { projeBilgileri } from './teklif-projesi.ts';
 
@@ -12,12 +12,12 @@ async function eslesenler(db: Db, tur: sorgular.AramaTuru, ara: string | undefin
   const aranan = aramaMetni(ara);
   if (aranan === null) return null;
   const aday = await sorgular.aramaAdaylari(db, tur);
-  const firmalar = await firmaAdlari(db, aday.firmalar);
+  const firmalar = await firmaOzetleri(db, aday.firmalar);
   const projeler = await projeBilgileri(db, aday.projeler);
   const malzemeler = await malzemeOzetleri(db, aday.malzemeler);
   return sorgular.aramayaUyanlar(db, tur, {
     desen: icindeDeseni(aranan),
-    firmalar: [...firmalar].filter(([, ad]) => aramaEslesir(aranan, ad)).map(([id]) => id),
+    firmalar: [...firmalar].filter(([, f]) => aramaEslesir(aranan, f.kod, f.ad)).map(([id]) => id),
     projeler: [...projeler.values()].filter((p) => aramaEslesir(aranan, p.kod, p.ad)).map((p) => p.id),
     malzemeler: [...malzemeler].filter(([, m]) => aramaEslesir(aranan, m.kod, m.ad)).map(([no]) => no),
   });
