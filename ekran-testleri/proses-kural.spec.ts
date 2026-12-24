@@ -23,7 +23,7 @@ test.describe('ön rotayı yazan', () => {
     });
     expect(c.ok(), await c.text()).toBe(true);
 
-    await ac('/proses/operasyon-kurallari');
+    await ac('/proses/tanimlar');
     await expect(page.getByRole('table', { name: 'Operasyon kuralları' })).toBeVisible();
     await page.getByRole('button', { name: 'Kural ekle' }).click();
     const f = page.getByRole('dialog', { name: 'Yeni operasyon kuralı' });
@@ -56,7 +56,7 @@ test.describe('ön rotayı yazan', () => {
   });
 
   test('form alan hatası: eşiksiz L/D kuralı kaydedilmez, hata alanın altında', async ({ page, ag, ac }, bilgi) => {
-    await ac('/proses/operasyon-kurallari');
+    await ac('/proses/tanimlar');
     await page.getByRole('button', { name: 'Kural ekle' }).click();
     const f = page.getByRole('dialog', { name: 'Yeni operasyon kuralı' });
     await f.getByLabel('Koşul').selectOption('delik-ld');
@@ -110,7 +110,7 @@ test.describe('yalnız okuyan (kalite)', () => {
   test.use({ hesap: 'ornek.kalite' });
 
   test('liste görünür; Kural ekle ve Düzenle yok; taşma yok', async ({ page, ag, ac }) => {
-    await ac('/proses/operasyon-kurallari');
+    await ac('/proses/tanimlar');
     await expect(page.getByRole('heading', { name: 'Operasyon kuralları' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Operasyon kuralları' }).or(page.getByText(/Henüz kural yok/))).toBeVisible();
     await expect(page.getByRole('button', { name: 'Kural ekle' })).toHaveCount(0);

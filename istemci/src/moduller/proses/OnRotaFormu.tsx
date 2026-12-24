@@ -1,5 +1,6 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   ON_ROTA_APARATLARI, ON_ROTA_DIS_TURLERI, ON_ROTA_OLCUM_ALETLERI, ON_ROTA_SERTIFIKALARI, ON_ROTA_TAKIMLARI, ON_ROTA_TEMIN_TIPLERI,
   type OnRotaSinifi, type OnRotaTeminTipi,
@@ -7,7 +8,7 @@ import {
 import type {
   OnRotaKaydetGovdesi, OnRotaListeCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
-import { CokSatir, DurumKutusu, Dugme, FormPenceresi, Girdi, IsaretKutusu, MalzemeSecici, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, DurumKutusu, Dugme, FormPenceresi, Girdi, IsaretKutusu, MalzemeSecici, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -22,7 +23,7 @@ import {
   type OpSatiri,
 } from './on-rota-taslak.ts';
 import {
-  APARAT_ADI, DIS_TUR_ADI, disariVarsayilan, OLCUM_ADI, OPERASYON_GRUP_ADI, OPERASYON_GRUPLARI, SERTIFIKA_ADI, SINIF_ADI, TAKIM_ADI, TALASLI_SINIFLAR, talasliMi, TEMIN_ADI,
+  APARAT_ADI, DIS_TUR_ADI, disariVarsayilan, OLCUM_ADI, ON_ROTA_DURUM, OPERASYON_GRUP_ADI, OPERASYON_GRUPLARI, SERTIFIKA_ADI, SINIF_ADI, TAKIM_ADI, TALASLI_SINIFLAR, talasliMi, TEMIN_ADI,
   tiptenDisTur, tiptenSinif, type TipOzeti,
 } from './on-rota.ts';
 
@@ -164,6 +165,7 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
     basarili: (c) => { bildirim.bildir('tamam', 'Ön rota kaydedildi.'); kaydedildi(c.id); },
   });
   const d = form.degerler;
+  const digerleri = d.parca === null ? [] : liste.filter((x) => x.malzeme?.id === d.parca?.id && x.id !== onRota?.id && x.durum !== 'aktarildi');
   const opYaz = (i: number, yama: Partial<OpSatiri>) => { form.degistir({ operasyonlar: d.operasyonlar.map((o, j) => (j === i ? { ...o, ...yama } : o)) }); };
   const sonrakiOp = () => (Math.floor(Math.max(0, ...d.operasyonlar.map((o) => Number(o.opNo) || 0)) / 10) + 1) * 10;
   return (
@@ -176,6 +178,18 @@ export function OnRotaFormu({ onRota, ustId = null, liste, kapat, kaydedildi }: 
             sec={(k) => { form.degistir({ parca: k === null ? null : { id: k.id, kod: k.kod, ad: k.ad } }); }} />
           {d.parca !== null && <small>Parça adı karttan gelir.</small>}
         </div>
+        {digerleri.length > 0 && (
+          <p className="tc-proses-uyari tc-proses-or-ayni" data-ton="uyari" role="status">
+            <Simge ad="alert" />
+            <span>
+              {onRota === null ? 'Bu parçanın rotaya aktarılmamış ön rotası var; yenisi yerine onu düzenleyebilirsiniz:' : 'Bu parçanın rotaya aktarılmamış başka ön rotası da var:'}{' '}
+              {/* Yeni sekme: bu formda yazılanlar kaybolmaz. */}
+              {digerleri.map((x, i) => (
+                <Fragment key={x.id}>{i > 0 && ', '}<Link to={`/proses/on-rota?id=${String(x.id)}`} target="_blank" rel="noopener noreferrer">{x.tanim} ({ON_ROTA_DURUM[x.durum].metin.toLocaleLowerCase('tr')})</Link></Fragment>
+              ))}
+            </span>
+          </p>
+        )}
         {d.parca === null && <Girdi etiket="Parça adı (kartı yoksa)" {...form.alan('tanim')} />}
         <Girdi etiket="Ham malzeme" ipucu="Malzeme cinsi" {...form.alan('hamMalzeme')} />
         <Girdi etiket="Ham ölçü" {...form.alan('hamOlcu')} />

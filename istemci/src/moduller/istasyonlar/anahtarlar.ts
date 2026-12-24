@@ -5,6 +5,7 @@ export const anahtarlar = {
   istasyonlar: ['istasyonlar', 'istasyonlar'] as const,
   makineler: ['istasyonlar', 'makineler'] as const,
   operasyonTipleri: ['istasyonlar', 'operasyon-tipleri'] as const,
+  acikIsler: (idler: string) => ['istasyonlar', 'acik-isler', idler] as const,
   secim: ['istasyonlar', 'secim'] as const,
   ekipler: ['istasyonlar', 'ekipler'] as const,
   kisiSecenekleri: ['istasyonlar', 'kisi-secenekleri'] as const,

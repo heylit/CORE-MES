@@ -45,6 +45,50 @@ export function benzerUrun(hedef: Malzeme, adaylar: readonly Malzeme[], adimSayi
   return en;
 }
 
+// Adım alınacak ürünler: adı en çok benzeyen önce, sonra kod sırası.
+export function urunleriSirala(hedef: Malzeme, adaylar: readonly Malzeme[]): { urun: Malzeme; ortak: number }[] {
+  const h = sozcukler(hedef.name);
+  return adaylar.map((urun) => ({ urun, ortak: [...sozcukler(urun.name)].filter((x) => h.has(x)).length }))
+    .sort((a, b) => b.ortak - a.ortak || a.urun.code.localeCompare(b.urun.code, 'tr'));
+}
+
+// Kullanımda olan kaynaklar; null okunamayan listedir (yetki yok ya da kesik), ondaki kaynak olduğu gibi taşınır.
+type Kimlikler = ReadonlySet<string> | null;
+export interface AcikKaynaklar { istasyon: Kimlikler; makine: Kimlikler; kisi: Kimlikler; firma: Kimlikler; malzeme: Kimlikler; yer: Kimlikler }
+
+// Sunucu yeni adımda kapalı kaynağı reddeder ve bütün rota kaydı durur: kapalı olan adımdan çıkar, adım yine gelir. Notlar ekrana yazılır.
+export function kapaliyiCikar(a: Adim, acik: AcikKaynaklar): { adim: Adim; notlar: string[] } {
+  const kapali = (k: Kimlikler, id: string | null | undefined): boolean => k !== null && id !== null && id !== undefined && id !== '' && !k.has(id);
+  const notlar: string[] = [];
+  const y: Adim = { ...a };
+  if (kapali(acik.istasyon, a.stationId)) { y.stationId = null; y.machineId = null; notlar.push('istasyon kapalı, boş gelir'); }
+  else if (kapali(acik.makine, a.machineId)) { y.machineId = null; notlar.push(a.stationId === null ? 'makine kapalı, istasyon boş gelir' : 'makine kapalı, yalnız istasyon gelir'); }
+  if (kapali(acik.kisi, a.kisiId)) { y.kisiId = null; notlar.push('kişi kullanımda değil, boş gelir'); }
+  if (kapali(acik.firma, a.fasonId)) { y.fasonId = null; y.fason = true; notlar.push('fason firma kullanımda değil, firmasız gelir'); }
+  y.alts = a.alts.filter((id) => !kapali(acik.istasyon, id));
+  y.digerAdaylar = a.digerAdaylar.filter((x) => !kapali(x.tur === 'makine' ? acik.makine : acik.kisi, x.id));
+  const dusen = a.alts.length - y.alts.length + a.digerAdaylar.length - y.digerAdaylar.length;
+  if (dusen > 0) notlar.push(`${String(dusen)} kapalı alternatif gelmez`);
+  if (kapali(acik.yer, a.girisYeriId)) y.girisYeriId = null;
+  if (kapali(acik.yer, a.cikisYeriId)) y.cikisYeriId = null;
+  if (y.girisYeriId !== a.girisYeriId || y.cikisYeriId !== a.cikisYeriId) notlar.push('giriş ya da çıkış yeri kapalı, istasyonun yeri kullanılır');
+  y.ins = a.ins.filter((x) => !kapali(acik.malzeme, x.itemId));
+  y.outs = a.outs.filter((x) => !kapali(acik.malzeme, x.itemId));
+  return { adim: y, notlar };
+}
+
+// Başka ürünün adımları yeni adım olur. Ara adım çıktısı kaynak ürünün akışına aittir, taşınmaz; hedef ürün kendi rotasında giren olamaz
+// (sunucunun baskaUruneAdimlar kuralı). Bir bölümü ya da dolu rotaya alınınca dal bağı anlamını yitirir: adımlar tek hatta dizilir.
+export function urundenAdimlar(
+  kaynak: readonly Adim[], idler: ReadonlySet<string> | null, { hedefId, malzeme, dallar, acik }: { hedefId: string; malzeme: boolean; dallar: boolean; acik: AcikKaynaklar }, kimlik: () => string,
+): Adim[] {
+  return sirali(kaynak).filter((a) => idler === null || idler.has(a.id)).map((x) => kapaliyiCikar(x, acik).adim).map((a) => ({
+    ...a, id: kimlik(), opNo: null, ciktiId: null,
+    ins: malzeme ? a.ins.filter((x) => x.itemId !== hedefId) : [], outs: malzeme ? a.outs.filter((x) => x.itemId !== hedefId) : [],
+    ...(dallar ? {} : { dal: null, birlesen: [], adetCarpani: null }),
+  }));
+}
+
 // Şablon adımı katalogdaki operasyon tipiyle adım olur: istasyon, hazırlık ve süre katalogdandır (sunucunun taslak açmasıyla aynı).
 // Katalogda bulunmayan (kullanımdan kalkmış) tip eklenmez, adı döner.
 export function sablonAdimlari(s: RotaSablonu, opBul: (id: string) => Operasyon | undefined, kimlik: () => string): { adimlar: Adim[]; eksik: string[] } {

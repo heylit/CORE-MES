@@ -76,8 +76,7 @@ describe('3273 a: dolu taslağa şablondan ekleme', () => {
     const ist = kur(rotaDurumu([revizyonOrnegi('72', 'A', 'taslak', 1, [adimOrnegi()])]));
     rrAc('/recete-rota/schema');
     const b = await bolge();
-    fireEvent.click(await within(b).findByRole('button', { name: 'Düzenle' }, BEKLE));
-    fireEvent.click(within(b).getByRole('button', { name: 'Rota işlemleri' }));
+    fireEvent.click(await within(b).findByRole('button', { name: 'Rota işlemleri' }, BEKLE));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Şablondan ekle' }));
     const p = await screen.findByRole('dialog', { name: 'Şablondan ekle' }, BEKLE);
     await within(p).findByRole('radio', { name: /Mil hattı/ }, BEKLE);

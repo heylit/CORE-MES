@@ -27,6 +27,10 @@ const SUTUNLAR: Sutun<ProsesPanoSatiri>[] = [
     hucre: (s) => (s.pfmea === null ? '—' : s.pfmea.yuksekAcik > 0 ? <Rozet ton="hata">{s.pfmea.yuksekAcik}</Rozet> : 0),
   },
   {
+    anahtar: 'geciken', baslik: 'Geciken aksiyon', hizala: 'sag', mono: true, kartta: true, csv: (s) => (s.pfmea === null ? '' : s.pfmea.gecikenAksiyon),
+    hucre: (s) => (s.pfmea === null ? '—' : s.pfmea.gecikenAksiyon > 0 ? <Rozet ton="hata">{s.pfmea.gecikenAksiyon}</Rozet> : 0),
+  },
+  {
     anahtar: 'oncelikYok', baslik: 'Önceliksiz', hizala: 'sag', mono: true, kartta: false, csv: (s) => (s.pfmea === null ? '' : s.pfmea.oncelikYok),
     hucre: (s) => (s.pfmea === null ? '—' : s.pfmea.oncelikYok > 0 ? <Rozet ton="uyari" gorunum="cizgi">{s.pfmea.oncelikYok}</Rozet> : 0),
   },

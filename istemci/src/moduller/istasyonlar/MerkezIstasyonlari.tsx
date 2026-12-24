@@ -12,6 +12,7 @@ import { KAPASITE_KAYNAGI_ADLARI, KAPASITE_KAYNAGI_SECENEKLERI, TIP_ADLARI } fro
 import { MakineEtiketi } from './GenelBakis.tsx';
 import { Hucre, MetinHucresi, SatirHatasi, SayiHucresi, SecimHucresi } from './Hucreler.tsx';
 import { IsMerkeziFormu } from './IsMerkeziFormu.tsx';
+import { useKapatmaOnayi } from './KapatmaOnayi.tsx';
 import { IstasyonFormu } from './IstasyonFormu.tsx';
 import { aramayaUyar } from './ListeAraclari.tsx';
 import { istasyonGovdesi, merkezGovdesi, merkezRengi, operatorMetni, operatorSecenekleri, saatMetni, tezgahSayisi, yeniKod, yuzdeMetni } from './tesis.ts';
@@ -123,6 +124,9 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
   const merkezSekmesi = gorunum === 'is-merkezleri';
   const sekmeSec = (g: Gorunum) => { araYaz(''); adresYaz(g === 'istasyonlar' ? {} : { sekme: g }, { replace: true }); };
   const [hedefeGidildi, hedefeGidildiYaz] = useState(false);
+  // Pasife alınan satır sayfadan ayrılana dek "Pasif" rozetiyle kalır: kişi ne yaptığını görür, yanlışsa geri açar.
+  const [yeniKapanan, yeniKapananYaz] = useState<ReadonlySet<number>>(new Set());
+  const kapatma = useKapatmaOnayi();
   const t = useTopluYaz();
   useEffect(() => {
     if (odak === null) return;
@@ -149,6 +153,7 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
 
   const kapali = !yazabilir || y.mesgul;
   const gorunur = <T extends { aktif: boolean }>(k: T) => pasifler || k.aktif;
+  const istasyonGorunur = (i: SurumluIstasyon) => gorunur(i) || yeniKapanan.has(i.id);
   const ayarlar = new Map((v.ayarlar ?? []).map((a) => [a.istasyonId, a]));
   const durumlar = new Map((v.durumlar ?? []).map((d) => [d.makineId, d]));
   const makineleri = new Map<number, typeof v.makineler>();
@@ -158,7 +163,7 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
     && (!suzgec.has('makinesiz') || !(makineleri.get(i.id) ?? []).some((x) => x.aktif))
     && (!suzgec.has('kapasitesiz') || i.kapasiteKaynagi === null);
   const istasyonUyar = (i: SurumluIstasyon) => aramayaUyar(ara, [i.kod, i.ad, i.sorumluAd]);
-  const satirlari = (m: SurumluIsMerkezi) => v.istasyonlar.filter((i) => i.isMerkeziId === m.id && gorunur(i) && suzgecte(i)
+  const satirlari = (m: SurumluIsMerkezi) => v.istasyonlar.filter((i) => i.isMerkeziId === m.id && istasyonGorunur(i) && suzgecte(i)
     && (aramayaUyar(ara, [m.kod, m.ad, m.aciklama]) || istasyonUyar(i)));
   const merkezler = v.merkezler.filter(gorunur).filter((m) => (merkezSekmesi
     ? aramayaUyar(ara, [m.kod, m.ad, m.aciklama])
@@ -168,6 +173,8 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
     .filter((k) => k.aktif || k.id === secili_).map((k) => ({ deger: String(k.id), baslik: `${k.ad}${k.aktif ? '' : ' (pasif)'}` }));
   const istasyonYaz = (s: SurumluIstasyon, degisen: Parameters<typeof istasyonGovdesi>[1]) =>
     y.gonder({ yol: `/istasyonlar/${s.id}/guncelle`, govde: istasyonGovdesi(s, degisen), satir: `ist:${s.id}` });
+  const kapananiGoster = (idler: readonly number[]) => yeniKapananYaz((k) => new Set([...k, ...idler]));
+  const istasyonuKapat = (s: SurumluIstasyon) => kapatma.iste([s], () => { kapananiGoster([s.id]); istasyonYaz(s, { aktif: false }); });
   const merkezYaz = (m: SurumluIsMerkezi, degisen: Parameters<typeof merkezGovdesi>[1]) =>
     y.gonder({ yol: `/is-merkezleri/${m.id}/guncelle`, govde: merkezGovdesi(m, degisen), satir: `im:${m.id}` });
   const planYaz = (s: SurumluIstasyon, verimYuzde: number, operatorIhtiyaci: number) =>
@@ -261,7 +268,7 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
             </span>
           </Hucre>
           <div className="tc-ist-islemler" role="cell">
-            {duzenle && <AktifDugmesi aktif={s.aktif} etiket={s.kod} disabled={kapali} degistir={() => istasyonYaz(s, { aktif: !s.aktif })} />}
+            {duzenle && <AktifDugmesi aktif={s.aktif} etiket={s.kod} disabled={kapali || kapatma.bakiliyor} degistir={() => { if (s.aktif) istasyonuKapat(s); else istasyonYaz(s, { aktif: true }); }} />}
             {yazabilir && <DuzenleDugmesi kod={s.kod} acik={duzenle} degistir={(d) => duzenlenenYaz((k) => degistir(k, `ist:${s.id}`, d))} />}
             {yazabilir && <Dugme simge="more" onClick={() => istasyonAyrintiYaz(s)} aria-label={`${s.kod} ayrıntı`} title="Ayrıntı" />}
           </div>
@@ -322,7 +329,7 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
       {!merkezSekmesi && <TopluCubuk sayi={seciliKayitlar.length} temizle={() => { seciliYaz(new Set()); t.temizle(); }} ret={t.ret?.ileti ?? null}>
         <AranabilirSecim etiket="Seçilenleri iş merkezine taşı" tur="merkez" deger="" yerTutucu="İş merkezine taşı" secenekler={merkezSecenekleri} disabled={t.mesgul}
           sec={(d) => { if (d !== '') toplu('/istasyonlar/toplu-tasi', { isMerkeziId: Number(d) }); }} />
-        <Dugme disabled={t.mesgul} onClick={() => toplu('/istasyonlar/toplu-aktiflik', { aktif: false })}>Pasife al</Dugme>
+        <Dugme disabled={t.mesgul || kapatma.bakiliyor || !seciliKayitlar.some((i) => i.aktif)} onClick={() => kapatma.iste(seciliKayitlar.filter((i) => i.aktif), () => { kapananiGoster(seciliKayitlar.map((i) => i.id)); toplu('/istasyonlar/toplu-aktiflik', { aktif: false }); })}>Pasife al</Dugme>
         <Dugme disabled={t.mesgul} onClick={() => toplu('/istasyonlar/toplu-aktiflik', { aktif: true })}>Aktif yap</Dugme>
       </TopluCubuk>}
       <details className="tc-ist-nasil">
@@ -417,6 +424,7 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
       })}
       {merkezAyrinti !== null && <IsMerkeziFormu key={merkezAyrinti.id} kayit={merkezAyrinti} kapat={() => merkezAyrintiYaz(null)} />}
       {istasyonAyrinti !== null && <IstasyonFormu key={istasyonAyrinti.id} kayit={istasyonAyrinti} kapat={() => istasyonAyrintiYaz(null)} />}
+      {kapatma.pencere}
       {cokluMerkez !== null && (
         <IstasyonCokluEkle merkez={cokluMerkez} kullanilan={new Set(tumKodlar.map((k) => k.toUpperCase()))} mesgul={t.mesgul} ret={t.ret?.ileti ?? null}
           kaydet={(govde) => t.gonder({ yol: '/istasyonlar/coklu-ekle', govde, tamam: () => cokluMerkezYaz(null) })}

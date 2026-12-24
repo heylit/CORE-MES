@@ -54,7 +54,7 @@ describe('4353/4631 temel satır ve başlık', () => {
     rrAc('/recete-rota/schema?urun=13');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
     await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('YM-0013'); });
-    fireEvent.click(await within(bolge).findByRole('button', { name: /^OP 10 / }));
+    fireEvent.click(await within(bolge).findByRole('button', { name: /^OP 10 (Tornalama|Frezeleme)/ }));
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
     expect(panel.querySelector('.tc-rr1-insp-hd .tc-rr1-tag')?.textContent).toBe('YM-0013');
   }, 30000);

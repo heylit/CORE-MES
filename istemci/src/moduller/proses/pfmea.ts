@@ -1,4 +1,4 @@
-import type { PfmeaAksiyonDurumu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
+import type { PfmeaAksiyonDurumu, PfmeaAksiyonu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
 // AP rozeti kelimedir (Arayüz tur 2 ORTA 3): kısaltma S/O/D ile karışmasın.
@@ -138,9 +138,12 @@ export function hucreYaz(s: PfmeaSatiri, alan: HucreAlani, deger: string): Pfmea
 
 export interface AdimDurumu { no: number; ad: string; eksik: string | null }
 
+// Son günü bugün olan aksiyon gecikmiş sayılmaz (pano sayımıyla aynı).
+export const aksiyonGecikti = (a: Pick<PfmeaAksiyonu, 'durum' | 'sonGun'>, bugun: string): boolean => a.durum === 'acik' && a.sonGun !== null && a.sonGun < bugun;
+
 // Yedi adımın her biri tek satır durum verir; eksik yoksa null. 4, 6 ve 7 bugünkü rota sayımı ve yayın kapısıdır; 2 ve 3 yalnız
-// göstergedir, yayını durdurmaz. Rotadan kalkmış adım kapsama sayılmaz.
-export function adimDurumlari(p: Pfmea, adimlar: readonly RotaAdimi[], apTablosuVar: boolean): AdimDurumu[] {
+// göstergedir, yayını durdurmaz. Açık aksiyon yayını durdurmaz ama 6 ve 7'yi tamam göstermez: sonuç aksiyon kapanınca değerlendirilir. Rotadan kalkmış adım kapsama sayılmaz.
+export function adimDurumlari(p: Pfmea, adimlar: readonly RotaAdimi[], apTablosuVar: boolean, bugun: string): AdimDurumu[] {
   const rotada = adimlar.filter((a) => !a.rotadaYok);
   const eksikAdim = (var_: (op: number) => boolean) => rotada.filter((a) => !var_(a.opNo)).length;
   const say = (n: number, metin: string) => (n === 0 ? null : `${String(n)} ${metin}`);
@@ -150,14 +153,17 @@ export function adimDurumlari(p: Pfmea, adimlar: readonly RotaAdimi[], apTablosu
   const puan = p.satirlar.filter((s) => s.siddet === null || s.olasilik === null || s.tespitPuani === null).length;
   const kapi = yayinKapisi(p).filter((k) => !k.tamam).length;
   const son = p.yayinlar.at(-1);
+  const acik = p.satirlar.flatMap((s) => s.aksiyonlar).filter((a) => a.durum === 'acik');
+  const geciken = acik.filter((a) => aksiyonGecikti(a, bugun)).length;
+  const acikMetni = acik.length === 0 ? null : `${String(acik.length)} açık aksiyon${geciken === 0 ? '' : `, ${String(geciken)} gecikti`}`;
   return [
     { no: 1, ad: 'Planlama', eksik: p.kapsam === null ? 'Kapsam yok' : p.ekip.length === 0 ? 'Ekip yok' : null },
     { no: 2, ad: 'Yapı', eksik: say(oge, 'adımda 4M öğe yok') },
     { no: 3, ad: 'İşlev', eksik: say(islev, 'adımda işlev yok') },
     { no: 4, ad: 'Hata', eksik: say(zincir, 'adımda zincir yok') ?? (p.satirlar.length === 0 ? 'Zincir yok' : null) },
     { no: 5, ad: 'Risk', eksik: !apTablosuVar ? 'Öncelik tablosu boş' : say(puan, 'zincirde puan eksik') },
-    { no: 6, ad: 'Optimizasyon', eksik: say(p.satirlar.filter(yuksekGerekcesiz).length, 'Yüksek aksiyonsuz') },
-    { no: 7, ad: 'Sonuç', eksik: kapi > 0 ? `Yayın kapısında ${String(kapi)} eksik` : son === undefined || son.pfmeaSurum !== p.surum ? 'Yayınlanmadı' : null },
+    { no: 6, ad: 'Optimizasyon', eksik: say(p.satirlar.filter(yuksekGerekcesiz).length, 'Yüksek aksiyonsuz') ?? acikMetni },
+    { no: 7, ad: 'Sonuç', eksik: kapi > 0 ? `Yayın kapısında ${String(kapi)} eksik` : son === undefined || son.pfmeaSurum !== p.surum ? 'Yayınlanmadı' : acik.length > 0 ? `${String(acik.length)} aksiyonun sonucu bekleniyor` : null },
   ];
 }
 

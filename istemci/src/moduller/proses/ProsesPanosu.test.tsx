@@ -11,11 +11,11 @@ const satir = (no: number, kod: string, ek: Partial<ProsesPanoSatiri> = {}): Pro
   malzeme: { no, kod, ad: `ORN parça ${String(no)}` }, rotaRevizyonu: 'B', acikEmir: 0, pfmea: null, nc: null, ...ek,
 });
 const pfmea = (ek: Partial<NonNullable<ProsesPanoSatiri['pfmea']>> = {}) =>
-  ({ zincir: 3, yuksek: 1, orta: 1, dusuk: 1, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, ...ek });
+  ({ zincir: 3, yuksek: 1, orta: 1, dusuk: 1, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, gecikenAksiyon: 0, ...ek });
 const cevap: ProsesPanoCevabi = {
   apVarsayilan: false,
   satirlar: [
-    satir(1, 'ORN-P-1042', { acikEmir: 2, pfmea: pfmea({ yuksekAcik: 1, acikAksiyon: 1 }), nc: { program: 2, onaysiz: 1 } }),
+    satir(1, 'ORN-P-1042', { acikEmir: 2, pfmea: pfmea({ yuksekAcik: 1, acikAksiyon: 1, gecikenAksiyon: 1 }), nc: { program: 2, onaysiz: 1 } }),
     satir(2, 'ORN-P-2210', { pfmea: pfmea(), nc: { program: 1, onaysiz: 0 } }),
     satir(3, 'ORN-P-0877', { acikEmir: 1, rotaRevizyonu: null }),
   ],
@@ -64,6 +64,7 @@ describe('Proses panosu süzgeçleri (3923-1, saf)', () => {
     expect(panoSuz(cevap.satirlar, 'emirde-eksik', '').map((s) => s.malzeme.kod)).toEqual(['ORN-P-1042', 'ORN-P-0877']);
     expect(panoSay(cevap.satirlar, 'yuksek-acik')).toBe(1);
     expect(panoSay(cevap.satirlar, 'pfmea-yok')).toBe(1);
+    expect(panoSuz(cevap.satirlar, 'aksiyon-geciken', '').map((s) => s.malzeme.no)).toEqual([1]);
     expect(panoSuz(cevap.satirlar, 'hepsi', 'parça 2').map((s) => s.malzeme.no)).toEqual([2]);
   });
 });
@@ -75,6 +76,7 @@ describe('Proses panosu (3923-1)', () => {
     expect(within(tablo).getByText('ORN-P-1042')).toBeTruthy();
     expect(within(tablo).getByText('1 Yüksek açık')).toBeTruthy();
     expect(within(tablo).getByText('1 / 2 onaysız')).toBeTruthy();
+    expect(within(tablo).getAllByText('1 aksiyon gecikti')).toHaveLength(1);
     expect(within(tablo).getByText('Yürürlükte yok')).toBeTruthy();
     expect(screen.queryByText(/varsayılan AP tablosuyla/)).toBeNull();
     const zincir = await within(tablo).findByRole('img', { name: /^Çizim: Tamam \(Rev C alındı\)/ });
@@ -83,7 +85,7 @@ describe('Proses panosu (3923-1)', () => {
     expect(zincir.parentElement?.textContent, 'renk tek ipucu değil: tamam / gereken').toBe('3/6');
     expect(screen.getByText('Zincir halkaları neyi gösterir?')).toBeTruthy();
     const ozet = screen.getByLabelText('Proses özeti');
-    expect([...ozet.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['3', '2', '1', '2']);
+    expect([...ozet.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['3', '2', '1', '1', '2']);
     fireEvent.click(within(tablo).getByText('ORN-P-2210'));
     expect((await screen.findByLabelText('adres')).textContent).toBe('/proses/parca?malzemeNo=2');
   });

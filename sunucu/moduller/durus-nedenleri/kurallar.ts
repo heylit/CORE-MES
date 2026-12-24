@@ -40,6 +40,37 @@ export const SABIT_KOD_DEGISMEZ = 'Bu hatalı türünün kodu sabittir (fason d�
 export const sabitKodEngeli = (eskiKod: string, yeniKod: string): string | null =>
   SABIT_HURDA_KODLARI.includes(eskiKod) && eskiKod !== yeniKod ? SABIT_KOD_DEGISMEZ : null;
 
+// Terminalde seçim ada bakarak yapılır; büyük küçük harf ve boşluk farkı operatör için ayrı ad değildir.
+const adAnahtari = (ad: string): string => ad.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
+
+export interface AdliNeden { id: number; kod: string; ad: string; aktif: boolean }
+
+export function ayniAdEngeli(yeni: Omit<AdliNeden, 'kod' | 'id'> & { id: number | null }, nedenler: readonly AdliNeden[]): string | null {
+  if (!yeni.aktif) return null;
+  const anahtar = adAnahtari(yeni.ad);
+  const ayni = nedenler.find((n) => n.aktif && n.id !== yeni.id && adAnahtari(n.ad) === anahtar);
+  return ayni === undefined ? null : `Bu ad ${ayni.kod} kodlu aktif nedende var. O nedeni kullanın ya da ayırt eden bir ad yazın.`;
+}
+
+// Ada ve aktifliğe dokunmayan düzenleme (ör. çağrı ekibi) eskiden kalma aynı adlı nedende de yapılabilir.
+export const adDenetlenirMi = (eski: Pick<AdliNeden, 'ad' | 'aktif'>, yeni: Pick<AdliNeden, 'ad' | 'aktif'>): boolean =>
+  yeni.aktif && (!eski.aktif || adAnahtari(eski.ad) !== adAnahtari(yeni.ad));
+
+export type TasimaYonu = 'yukari' | 'asagi';
+
+// Ekran aktifleri ve pasifleri ayrı süzdüğü için komşu aynı etkinlikteki nedendir; yoksa bir adım taşıma listede görünmezdi.
+// Taşınacak yer yoksa null.
+export function yeniSira(nedenler: readonly Pick<AdliNeden, 'id' | 'aktif'>[], id: number, yon: TasimaYonu): number[] | null {
+  const tasinan = nedenler.find((n) => n.id === id);
+  if (tasinan === undefined) return null;
+  const ayniTur = nedenler.filter((n) => n.aktif === tasinan.aktif).map((n) => n.id);
+  const komsu = ayniTur[ayniTur.indexOf(id) + (yon === 'yukari' ? -1 : 1)];
+  if (komsu === undefined) return null;
+  const kalan = nedenler.map((n) => n.id).filter((x) => x !== id);
+  kalan.splice(kalan.indexOf(komsu) + (yon === 'yukari' ? 0 : 1), 0, id);
+  return kalan;
+}
+
 export interface TopluDurusGirdisi { kod: string; ad: string; kategori: Kategori; aktif: boolean }
 export interface TopluHataGirdisi { kod: string; ad: string; aktif: boolean }
 

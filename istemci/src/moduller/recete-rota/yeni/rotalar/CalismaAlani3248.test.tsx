@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
+// 4878: süre şeridi açılışta tek satırdır; bu dosya açık şeridi sınar.
+beforeEach(() => { try { localStorage.setItem('tc-rr1-sure-seridi', '1'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 // 3248-2: yatay hatta bağımsız dal, yarı mamul akışı, kendi şeridinde sürükle-bırak ve mini harita. Veriler uydurmadır.
@@ -11,8 +13,6 @@ type Govde = { adimlar: { opNo: number | null; dal: string | null; birlesen: str
 const bolumAc = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hatli')).not.toBeNull(); });
-  const d = within(bolge).queryByRole('button', { name: 'Düzenle' });
-  if (d) fireEvent.click(d);
   return bolge;
 };
 // Ana hat OP 10, 20; Dal A OP 30 (OP 20 ardından); ana hat OP 40 (yarı mamul YM-0013 girer) ve OP 50 (A'yı birleştirir).
@@ -31,9 +31,15 @@ const kur = (adimlar = dalli()) => {
     aktif: true, kategori: null, kategoriAdi: null, girdiOlabilir: true }];
   d.routeRevs = [...(d.routeRevs ?? []), ym];
   d.routes = { ...d.routes, 13: ym.data };
+  // Gerçek sunucu gibi: kayıt sıradan yeniden numaralanır (3252 b).
+  let taslak = adimlar; let surum = 4;
   sunucuKur(YONETICI, {
-    durum: d,
-    yazmalar: { 'POST /rota/revizyonlar/72/kaydet': (g) => { k.govde = g as Govde; return json(200, { id: 72, durum: 'taslak', surum: 5 }); } },
+    durum: () => json(200, { ...d, routeRevs: d.routeRevs?.map((r) => (r.id === '72' ? revizyonOrnegi('72', 'B', 'taslak', surum, taslak) : r)) }),
+    yazmalar: { 'POST /rota/revizyonlar/72/kaydet': (g) => {
+      k.govde = g as Govde; surum += 1;
+      taslak = k.govde.adimlar.map((x, i) => { const n = (i + 1) * 10; return { ...(taslak.find((a) => a.opNo === x.opNo) ?? adimOrnegi()), id: `o${String(n)}`, seq: n, opNo: n }; });
+      return json(200, { id: 72, durum: 'taslak', surum });
+    } },
   });
   return k;
 };
@@ -108,7 +114,8 @@ describe('3248-2 çalışma alanı', () => {
     k.govde = null;
     fireEvent.click(within(bildirim.closest('[role="status"], [role="alert"], div')!.parentElement!).getByRole('button', { name: 'Geri al' }));
     await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
-    expect(sira(k.govde)?.map((x) => x[0])).toEqual([10, 20, 30, 40, 50]);
+    // Taşınan adım kayıtta OP 50 oldu: geri alma onu yeni numarasıyla yerine koyar.
+    expect(sira(k.govde)?.map((x) => x[0])).toEqual([10, 20, 30, 50, 40]);
   }, 30000);
 
   it('adımın üstüne bırakılan adım onun yerini alır; şeridin başına da taşınır (3295)', async () => {

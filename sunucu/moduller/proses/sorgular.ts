@@ -401,17 +401,20 @@ export async function pfmeaYayinYaz(db: Db, malzemeId: number, pfmeaSurum: numbe
 
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
-export interface PfmeaPanoSatiri { malzemeId: number; siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number; gerekce: boolean }
+export interface PfmeaPanoSatiri { malzemeId: number; siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number; geciken: number; gerekce: boolean }
 
 // Başlatılmış her PFMEA en az bir satırla döner; zinciri olmayan kayıt tek `bos` satırdır.
-export function pfmeaPanoSatirlari(db: Db): Promise<(PfmeaPanoSatiri & { bos: boolean })[]> {
+// Son günü bugün olan aksiyon gecikmiş sayılmaz.
+export function pfmeaPanoSatirlari(db: Db, bugun: string): Promise<(PfmeaPanoSatiri & { bos: boolean })[]> {
   return db.sorgu(
     `SELECT p.malzeme_id AS "malzemeId", s.siddet, s.olasilik, s.tespit_puani AS "tespitPuani",
         (SELECT count(*) FILTER (WHERE a.durum <> 'iptal') FROM proses_pfmea_aksiyon a WHERE a.malzeme_id = s.malzeme_id AND a.satir_sira = s.sira)::int AS aksiyon,
         (SELECT count(*) FILTER (WHERE a.durum = 'acik') FROM proses_pfmea_aksiyon a WHERE a.malzeme_id = s.malzeme_id AND a.satir_sira = s.sira)::int AS acik,
+        (SELECT count(*) FILTER (WHERE a.durum = 'acik' AND a.son_gun < $1::date) FROM proses_pfmea_aksiyon a WHERE a.malzeme_id = s.malzeme_id AND a.satir_sira = s.sira)::int AS geciken,
         s.gerekce IS NOT NULL AS gerekce, s.sira IS NULL AS bos
        FROM proses_pfmea p LEFT JOIN proses_pfmea_satiri s ON s.malzeme_id = p.malzeme_id
       ORDER BY p.malzeme_id, s.sira`,
+    [bugun],
   );
 }
 
@@ -695,6 +698,10 @@ export function kesmeDegerleri(db: Db): Promise<KesmeDegeriSatiri[]> {
        ${zamanMetni('guncelleme')} AS guncelleme, guncelleyen_kisi_id AS "guncelleyenId"
        FROM proses_kesme_degeri
       ORDER BY array_position(ARRAY['P', 'M', 'K', 'N', 'S', 'H'], malzeme_grubu), takim_sinifi, cap_alt, cap_ust, takim_malzemesi, isleme, id`);
+}
+
+export async function kesmeDegerleriniKilitle(db: Db): Promise<void> {
+  await db.sorgu('LOCK TABLE proses_kesme_degeri IN SHARE ROW EXCLUSIVE MODE');
 }
 
 const KESME_YAZIMI = (y: KesmeDegeriYazimi) =>
