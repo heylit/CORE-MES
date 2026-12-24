@@ -274,6 +274,8 @@ export const siparisCikisSemasi = siparisSemasi.extend({
   // (en yeni önce). Geçmiş fiyat taşır: fiyat görmeyen okuyucuya gelmez (S5).
   degisiklikNo: z.number().int().optional(),
   kdvOrani: z.string().nullable().optional(),
+  // Sipariş gününde finansta geçerli genel oran; siparişte oran seçilmediyse Sipariş Emri bunu basar. Oran tanımsızsa boş.
+  genelKdvOrani: z.string().nullable().optional(),
   degisiklikler: z.array(siparisDegisikligiSemasi).optional(),
   // 4509: teslim sonrası değerlendirme (bekliyor, son kayıt, öneri). Sunucu yazar.
   degerlendirme: siparisDegerlendirmesiSemasi.optional(),

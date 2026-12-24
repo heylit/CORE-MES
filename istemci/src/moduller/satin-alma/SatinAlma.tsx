@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
-import { DurumKutusu, Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Kart, Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TaleplerimSayfasi } from './talep/TaleplerimSayfasi.tsx';
 import { SATIN_ALMA_OKUR } from './talep/TalepListesi.tsx';
@@ -13,7 +13,8 @@ import { KgFiyatlari } from './kg-fiyat/KgFiyatlari.tsx';
 import { SatinAlmaAnalizi } from './analiz/SatinAlmaAnalizi.tsx';
 import { acilisOku } from './merkez/bagla.ts';
 
-// 4417: kök sayfanın kendi ekranı yok ("Bugün" kalktı). Satın almacı, okuyan ve talep açan Talepler'e; yazmayan onaylayan Onaylar'a gider.
+// 4417: kök sayfanın kendi ekranı yok ("Bugün" kalktı). Talep açan Talepler'e, yazmayan onaylayan Onaylar'a, talep
+// açamayan okuyan (muhasebe) Siparişler'e gider.
 // Eski Bugün bağlantısının adresi (`?talep=&bolum=`, yer imi) korunur: talep aynı adımla açılır.
 export function KokSayfasi() {
   const { data: kullanici } = useOturum();
@@ -22,7 +23,7 @@ export function KokSayfasi() {
   const var_ = (i: (typeof kullanici.islemler)[number]) => kullanici.islemler.includes(i);
   // 4513: satın alma sayfası olmayan, yalnız değerlendirmeyi gören (Kalite) Tedarikçiler'in Değerlendirme sekmesine gider.
   const yalnizDegerlendirme = !var_('sayfa.satin-alma') && !var_('sayfa.taleplerim') && var_('sayfa.tedarikci-degerlendirme');
-  const yol = yalnizDegerlendirme ? '/satin-alma/tedarikciler' : !var_('satin-alma.yaz') && var_('satin-alma.onayla') ? '/satin-alma/onaylar' : '/satin-alma/talepler';
+  const yol = yalnizDegerlendirme ? '/satin-alma/tedarikciler' : !var_('satin-alma.yaz') && var_('satin-alma.onayla') ? '/satin-alma/onaylar' : var_('satin-alma.talep-ac') || new URLSearchParams(search).has('talep') ? '/satin-alma/talepler' : '/satin-alma/siparisler';
   if (yalnizDegerlendirme) return <Navigate to={{ pathname: yol, search: '?sekme=degerlendirme' }} replace />;
   return <Navigate to={{ pathname: yol, search }} replace />;
 }
@@ -37,6 +38,9 @@ export function TaleplerSayfasi() {
   const satinAlma = kullanici.islemler.some((i) => (SATIN_ALMA_OKUR as readonly string[]).includes(i));
   const acilis = acilisOku(adres);
   if (satinAlma && acilis !== null && (acilis.bolum !== null || acilis.siparis)) return <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
+  if (!kullanici.islemler.includes('satin-alma.talep-ac')) {
+    return <Kart baslik="Yetkiniz yok"><DurumKutusu durum="bos" mesaj="Talepleri görme yetkiniz yok. Verilen siparişler Siparişler bölümündedir." /></Kart>;
+  }
   return <TaleplerimSayfasi />;
 }
 export const TekliflerSayfasi = () => <Merkez rol="buyer" sayfa="rfqs" yol="/satin-alma/teklifler" />;
@@ -73,7 +77,7 @@ export function SiparislerSayfasi() {
 export function OnaylarSayfasi() {
   const { data: kullanici } = useOturum();
   if (!kullanici) return null;
-  if (!kullanici.islemler.includes('satin-alma.onayla')) return <Navigate to="/satin-alma/talepler" replace />;
+  if (!kullanici.islemler.includes('satin-alma.onayla')) return <Navigate to="/satin-alma" replace />;
   // 4436: Onaylar tek tablodur (bekleyen ve verilmiş, satırdan karar) ve Vekaletler; adresteki talep onayın ayrıntısını açar.
   return (
     <BolumluSayfa etiket="Onaylar" bolumler={[
