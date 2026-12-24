@@ -43,6 +43,7 @@ test.describe('muhasebe', () => {
     const fark = page.getByRole('region', { name: 'Ne değişiyor' });
     await expect(fark.getByRole('listitem')).toHaveCount(2);
     await expect(fark).toContainText('Kullanılan tutarın altında');
+    expect(await fark.evaluate((e) => e.scrollWidth - e.clientWidth), 'fark listesi karta sığar').toBeLessThanOrEqual(0);
     const kalem = page.locator('.tc-fc-yb-kalem').filter({ hasText: 'Genel yönetim' });
     if (!await page.getByLabel(/^Genel yönetim.*, Ara$/).isVisible()) await kalem.locator('summary').click();
     await expect(page.getByLabel(/^Genel yönetim.*, Haz$/)).toHaveCount(0);

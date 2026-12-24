@@ -87,7 +87,7 @@ details.tc-fc-yb-kalem:not([open]) { padding-bottom: 0; }
 .tc-fc-yb-kalem > summary + .tc-dugme { margin-bottom: var(--b-2); }
 .tc-fc-yb-aylar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--b-2); }
 @media (max-width: 1023px) { .tc-fc-yb-aylar { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 767px) { .tc-fc-yb-aylar { grid-template-columns: repeat(auto-fill, minmax(calc(var(--dokunma) * 2.4), 1fr)); } }
+@media (max-width: 767px) { .tc-fc-yb-aylar { grid-template-columns: repeat(auto-fill, minmax(calc(var(--yazi-m) * 7.5), 1fr)); } }
 .tc-fc-yb-ay { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; font-size: var(--yazi-s); }
 .tc-fc-yb-ay > :first-child { color: var(--muted); }
 .tc-fc-yb-ay > input { width: 100%; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
@@ -96,11 +96,11 @@ details.tc-fc-yb-kalem:not([open]) { padding-bottom: 0; }
   padding: var(--b-3) 0; background: var(--panel-solid); border-top: 1px solid var(--edge2);
 }
 .tc-fc-yb-kaydet > :first-child { flex: 1 1 calc(var(--dokunma) * 4); min-width: 0; font-weight: 600; }
-.tc-fc-yb-onceki { overflow-wrap: anywhere; font-size: var(--yazi-s); font-weight: 400; color: var(--muted); }
+.tc-fc-yb-onceki { font-size: var(--yazi-s); font-weight: 400; color: var(--muted); }
 .tc-fc-yb-altinda { display: block; font-size: var(--yazi-s); color: var(--hold); }
 .tc-fc-yb-fark { margin-bottom: var(--b-3); min-width: 0; }
 .tc-fc-yb-fark > h4 { margin: 0 0 var(--b-1); font-size: var(--yazi-m); }
-@media (max-width: 767px) { .tc-fc-yb-fark .tc-fc-satir { flex-direction: column; align-items: stretch; } .tc-fc-yb-fark .tc-fc-iki-satir { align-items: flex-start; } .tc-fc-yb-fark .tc-fc-iki-satir > span { white-space: normal; } }
+@media (max-width: 767px) { .tc-fc-yb-fark .tc-fc-satir { flex-direction: column; align-items: stretch; } .tc-fc-yb-fark .tc-fc-iki-satir { align-items: flex-start; } .tc-fc-yb-fark .tc-fc-satir > .tc-fc-iki-satir > span { white-space: normal; } }
 .tc-fc-yb-okunmayan { display: block; overflow-wrap: anywhere; font-weight: 400; color: var(--stop); }
 @media (max-width: 767px) {
   .tc-fc-yb-kaydet { bottom: calc(-1 * var(--b-3)); }

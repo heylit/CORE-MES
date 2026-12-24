@@ -196,7 +196,7 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
                   const a = hucreAnahtari(k, ay), t = taslak.get(a), eski = kayitli.get(a) ?? null;
                   const ad = `${kalemAdi(k)}, ${AY_ADLARI[ay - 1]}`;
                   const oncekiTutar = onceki.get(a), degisti = degisiklik && gorunen.get(a) !== oncekiTutar;
-                  const oncekiNotu = degisti && <span className="tc-fc-yb-onceki">Önce {tutarMetni(oncekiTutar) || 'boş'}</span>;
+                  const oncekiNotu = degisti && <span className="tc-fc-yb-onceki">Önce <span className="tc-fc-tutar">{tutarMetni(oncekiTutar) || 'boş'}</span></span>;
                   if (!yazilir || ay < ilkAy) return <div key={ay} className="tc-fc-yb-ay"><span>{AY_ADLARI[ay - 1]}</span><span className="tc-fc-tutar">{tutarMetni(eski) || '—'}</span>{oncekiNotu}</div>;
                   const okunmaz = t !== undefined && tutarOku(t.metin) === undefined;
                   return (
@@ -243,7 +243,7 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
           <NeDegisiyor farklar={farklar} birimAdi={birimAdi} oncekiNo={b.onceki!.surumNo} />
         </NedenPenceresi>
       )}
-      <OnayPenceresi acik={soru === 'vazgec'} baslik="Değişiklikten vazgeçilsin mi?" onayMetni="Değişiklikten vazgeç" yukleniyor={bekliyor} vazgec={() => soruYaz(null)} onayla={() => durumIste('vazgec', 'Değişiklikten vazgeçildi.')}>
+      <OnayPenceresi acik={soru === 'vazgec'} baslik="Değişiklikten vazgeçilsin mi?" onayMetni="Değişiklikten vazgeç" vazgecMetni="Taslağa dön" yukleniyor={bekliyor} vazgec={() => soruYaz(null)} onayla={() => durumIste('vazgec', 'Değişiklikten vazgeçildi.')}>
         <p>Sürüm {b.surumNo} kapanır ve bir daha açılmaz; tutarları geçmişte okunur. Sürüm {b.onceki?.surumNo} geçerli kalır.</p>
       </OnayPenceresi>
       {soru === 'degistir' && enErken !== null && (
@@ -275,9 +275,9 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
           <p>Gider {varsaTl(ozet.gider)}, gelir {varsaTl(ozet.gelir)}, yatırım {varsaTl(ozet.yatirim)}.</p>
           {degisiklik ? (
             <>
+              {baslangicGecti && <p className="tc-fc-uyari">Bitmiş ayların tutarı da değişir ({uzunAy(ilkAy)} ayından itibaren).</p>}
               <NeDegisiyor farklar={farklar} birimAdi={birimAdi} oncekiNo={b.onceki!.surumNo} />
               {son?.neden && <p>Gerekçe: {son.neden}</p>}
-              {baslangicGecti && <p className="tc-fc-uyari">Bitmiş ayların tutarı da değişir ({uzunAy(ilkAy)} ayından itibaren).</p>}
               <p>Onaylayınca Finans, Satın Alma birimleri ve İK departmanları yeni tutarı okur. Onayı geri alırsanız sürüm {b.onceki!.surumNo} yeniden geçerli olur.</p>
             </>
           ) : <p>{b.yil} yılında Finans, Satın Alma birimleri ve İK departmanları bütçeyi buradan okur. Eski bütçe tutarları kilitlenir; onayı geri alırsanız yeniden açılır.</p>}

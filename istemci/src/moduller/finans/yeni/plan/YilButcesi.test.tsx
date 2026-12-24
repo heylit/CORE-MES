@@ -251,9 +251,10 @@ describe('Onaylı bütçeyi değiştirme (4947 dilim 7)', () => {
     await ac(GIREN);
     expect(screen.queryByLabelText('Personel, Haz')).toBeNull();
     expect(kutu('Personel, Ağu').value).toBe('1.200,50');
-    expect(screen.getByText('Önce 1.000')).toBeTruthy();
+    const onceki = () => [...document.querySelectorAll('.tc-fc-yb-ay .tc-fc-yb-onceki')].map((x) => x.textContent);
+    expect(onceki()).toEqual(['Önce 1.000']);
     fireEvent.change(kutu('Personel, Tem'), { target: { value: '5' } });
-    expect(screen.getByText('Önce boş')).toBeTruthy();
+    expect(onceki()).toEqual(['Önce boş', 'Önce 1.000']);
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Tutarı kalan aylara böl' })[1]!);
     const pencere = within(screen.getByRole('dialog'));
