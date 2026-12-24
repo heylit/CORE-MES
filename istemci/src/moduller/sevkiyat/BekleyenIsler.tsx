@@ -4,7 +4,7 @@
 import type { DragEvent, ReactNode } from 'react';
 import type { Arac, GunPlaniCevabi, Is, IsTuru, Nokta } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Rozet } from '../../ortak/arayuz/index.ts';
-import { IS_TURU_ADI, gunAdi, sayiMetni, tarihMetni } from './bicim.ts';
+import { IS_TURU_ADI, gunAdi, tarihMetni, yukMetni } from './bicim.ts';
 import { AracSecimi, SURUKLEME_TURU, suruklemeBaslat, suruklemeOku } from './AracRotasi.tsx';
 
 const OK: Record<IsTuru, string> = { teslimat: '↓', alim: '↑', aktarma: '⇄' };
@@ -53,7 +53,7 @@ export function BekleyenIsler({ plan, isler, noktalar, araclar, duzenlenebilir, 
             const pencere = is.tur === 'teslimat' ? [is.birakisEnErken, is.birakisEnGec] : [is.alisEnErken, is.alisEnGec];
             const baslik = isBasligi(is, noktalar);
             const ayrinti = [
-              `${IS_TURU_ADI[is.tur].toLocaleLowerCase('tr')} ${sayiMetni(is.agirlikKilogram)} kg · ${is.paletSayisi} palet`,
+              `${IS_TURU_ADI[is.tur].toLocaleLowerCase('tr')} · ${yukMetni(is.agirlikKilogram, is.paletSayisi)}`,
               pencere[0] && pencere[1] ? `pencere ${pencere[0]}–${pencere[1]}` : '',
               is.belgeNo ?? '',
               is.sabitAracId !== null ? `sabit: ${araclar.find((a) => a.id === is.sabitAracId)?.ad ?? '?'}` : '',
@@ -99,7 +99,7 @@ export function BekleyenIsler({ plan, isler, noktalar, araclar, duzenlenebilir, 
             {kapali.map((is) => (
               <li key={is.id} className="tc-sevkiyat-durak" data-tur={is.tur}>
                 <span className="tc-sevkiyat-durak-no">✓</span>
-                <span className="tc-sevkiyat-durak-adi">{isBasligi(is, noktalar)}<em>{IS_TURU_ADI[is.tur].toLocaleLowerCase('tr')} {sayiMetni(is.agirlikKilogram)} kg{is.belgeNo ? ` · ${is.belgeNo}` : ''}</em></span>
+                <span className="tc-sevkiyat-durak-adi">{isBasligi(is, noktalar)}<em>{IS_TURU_ADI[is.tur].toLocaleLowerCase('tr')} · {yukMetni(is.agirlikKilogram, is.paletSayisi)}{is.belgeNo ? ` · ${is.belgeNo}` : ''}</em></span>
                 {isYazabilir && <Dugme onClick={() => durumDegistir(is, 'havuzda')} title="Tamamlanmadıysa işi yeniden sevkiyat havuzuna alır">Yeniden aç</Dugme>}
               </li>
             ))}

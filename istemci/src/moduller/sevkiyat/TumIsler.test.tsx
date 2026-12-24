@@ -306,7 +306,7 @@ describe('Sevk talepleri: güne alma ve gönderen (4085 a)', () => {
     expect(within(satirOf(tablo, 'DENEME-SA-52')).getByRole('button', { name: 'İşe çevir' })).toBeTruthy();
     fireEvent.click(within(sat).getByRole('button', { name: 'Bugüne al' }));
     await waitFor(() => expect(yazmalar(istekler).map((i) => i.yol)).toEqual(['/sevkiyat/bekleyenler/51/ise-cevir']));
-    expect(yazmalar(istekler)[0]!.govde).toMatchObject({ tarih: BUGUN, tur: 'teslimat', birakisNoktasiId: 3, alisNoktasiId: null, paletSayisi: 1 });
+    expect(yazmalar(istekler)[0]!.govde).toMatchObject({ tarih: BUGUN, tur: 'teslimat', birakisNoktasiId: 3, alisNoktasiId: null, paletSayisi: null, agirlikKilogram: null });
   });
 
   it('4819: "Bugüne al" siparişi aşarsa önce sorulur; vazgeçilince iş alınmaz ve hata yazmaz, onaylanınca görülen fazlayla alınır', async () => {

@@ -181,9 +181,9 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     const kayit = await o().sahip.tek<{ isId: number | null; adet: string }>(
       'SELECT is_id AS "isId", adet::text AS adet FROM sevkiyat_bekleyen WHERE fason_hareket_id = $1', [g.govde.hareketId]);
     assert.ok(kayit?.isId, 'gönderim işe bağlanır');
-    const is = await o().sahip.tek<{ tur: string; birakis: number; palet: number; durum: string; bugun: boolean }>(
-      `SELECT tur, birakis_noktasi_id AS birakis, palet_sayisi AS palet, durum, tarih = current_date AS bugun FROM sevkiyat_isi WHERE id = $1`, [kayit.isId]);
-    assert.deepEqual(is, { tur: 'teslimat', birakis: noktali.noktaId, palet: 1, durum: 'havuzda', bugun: true });
+    const is = await o().sahip.tek<{ tur: string; birakis: number; palet: number | null; kilo: string | null; durum: string; bugun: boolean }>(
+      `SELECT tur, birakis_noktasi_id AS birakis, palet_sayisi AS palet, agirlik_kilogram AS kilo, durum, tarih = current_date AS bugun FROM sevkiyat_isi WHERE id = $1`, [kayit.isId]);
+    assert.deepEqual(is, { tur: 'teslimat', birakis: noktali.noktaId, palet: null, kilo: null, durum: 'havuzda', bugun: true });
     assert.equal((await bekleyenler()).some((b) => b.kaynak === 'fason'), false, 'işe bağlanan gönderim listede görünmez');
 
     // Dönüş iş açmaz.

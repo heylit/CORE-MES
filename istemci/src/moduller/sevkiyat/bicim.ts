@@ -1,5 +1,7 @@
 // Ekran metinleri ve sayı/saat biçimi. İş kuralı yoktur; hesaplar sunucudan gelir.
-import type { Amac, AracTuru, GunTipi, IsTuru, NoktaTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { miktarMetni, sayiMetni } from '#paylasilan/sevkiyat-is.ts';
+import { durakPaletleri } from '#paylasilan/sevk-yuku.ts';
+import type { Amac, AracTuru, GunTipi, Is, IsTuru, NoktaTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
 
 export const GUN_TIPI_ADI: Record<GunTipi, string> = { 'hafta-ici': 'Hafta içi', cuma: 'Cuma', cumartesi: 'Cumartesi', pazar: 'Pazar' };
 export const AMAC_ADI: Record<Amac, string> = { sure: 'En hızlı', mesafe: 'En kısa yol', maliyet: 'En ucuz' };
@@ -37,7 +39,7 @@ const ONDALIK = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 const PARA = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 });
 export const kilometreMetni = (kilometre: number) => `${ONDALIK.format(kilometre)} km`;
 export const paraMetni = (tutar: number) => PARA.format(tutar);
-export { miktarMetni, sayiMetni } from '#paylasilan/sevkiyat-is.ts';
+export { miktarMetni, sayiMetni };
 export const isaretli = (fark: number, bicim: (deger: number) => string) => `${fark >= 0 ? '+' : '−'}${bicim(Math.abs(fark))}`;
 
 // Yerel saatle bugünün tarihi (YYYY-AA-GG).
@@ -58,3 +60,20 @@ export function gunAdi(tarih: string, simdi = new Date()): string {
   if (tarih === gunKaydir(b, -1)) return 'dün';
   return `${tarihMetni(tarih)} günü`;
 }
+
+// Bilinmeyen yük sıfır gibi yazılmaz; ikisi de bilinmiyorsa tek ifade yeter.
+export const agirlikMetni = (kilogram: string | number | null) => (kilogram === null ? 'ağırlık bilinmiyor' : `${sayiMetni(kilogram)} kg`);
+export const yukMetni = (kilogram: string | number | null, palet: number | null) =>
+  (kilogram === null && palet === null ? 'yük bilinmiyor' : `${agirlikMetni(kilogram)} · ${palet === null ? 'palet bilinmiyor' : `${palet} palet`}`);
+// Durağın işlerinin yük yazıları, işlerle aynı sırada. Durağa bir kez girilen palet ilk kalemde durağın sayısı olarak yazılır.
+export function durakYukMetinleri(isler: readonly Pick<Is, 'agirlikKilogram' | 'paletSayisi' | 'durakPaleti'>[]): string[] {
+  const paletler = durakPaletleri(isler.map((i) => ({ palet: i.paletSayisi, durakPaleti: i.durakPaleti }))), yazilan = new Set<string>();
+  return isler.map((is, i) => {
+    const grup = paletler[i] === null ? null : is.durakPaleti ?? null;
+    if (grup === null) return yukMetni(is.agirlikKilogram, paletler[i] ?? null);
+    if (yazilan.has(grup.grup)) return agirlikMetni(is.agirlikKilogram);
+    yazilan.add(grup.grup);
+    return `${agirlikMetni(is.agirlikKilogram)} · durakta ${grup.toplam} palet`;
+  });
+}
+export const yukuBilinmeyenMetni = (n: number) => `${n} kalemin yükü bilinmiyor, kapasite tam denetlenmedi`;

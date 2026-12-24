@@ -37,7 +37,7 @@ export function hedefPasifNedeni(o: HaftaOgesi, g: HaftaGunu, bugun: string): st
 export function tasimaGovdesi(is: Is, tarih: string): IsGuncelleGovdesi {
   return {
     tarih, tur: is.tur, alisNoktasiId: is.alisNoktasiId, birakisNoktasiId: is.birakisNoktasiId,
-    agirlikKilogram: Number(is.agirlikKilogram), paletSayisi: is.paletSayisi, durakSuresiDakika: is.durakSuresiDakika,
+    agirlikKilogram: is.agirlikKilogram === null ? null : Number(is.agirlikKilogram), paletSayisi: is.paletSayisi, durakSuresiDakika: is.durakSuresiDakika,
     alisEnErken: is.alisEnErken, alisEnGec: is.alisEnGec, birakisEnErken: is.birakisEnErken, birakisEnGec: is.birakisEnGec,
     belgeNo: is.belgeNo, aciklama: is.aciklama, sabitAracId: is.sabitAracId, surum: is.surum,
   };

@@ -25,10 +25,10 @@ const IS: IsGirdisi = {
   alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null,
 };
 
-test('SV-HESAP: iş ihlalleri: geçerli iş, boş yük ile ters pencere, aynı noktaya aktarma', () => {
+test('SV-HESAP: iş ihlalleri: geçerli iş, eksi yük ile ters pencere, aynı noktaya aktarma', () => {
   assert.deepEqual(isIhlalleri(IS), []);
-  assert.deepEqual(isIhlalleri({ ...IS, agirlikKilogram: 0, paletSayisi: 0, birakisEnErken: '14:00', birakisEnGec: '10:00' }), [
-    { alan: 'agirlikKilogram', ileti: 'Ağırlık ya da palet sayısından en az biri sıfırdan büyük olmalı.' },
+  assert.deepEqual(isIhlalleri({ ...IS, agirlikKilogram: -1, paletSayisi: null, birakisEnErken: '14:00', birakisEnGec: '10:00' }), [
+    { alan: 'agirlikKilogram', ileti: 'Ağırlık ve palet sayısı eksi olamaz; palet tam sayıdır.' },
     { alan: 'birakisEnErken', ileti: 'Aralığın başı sonundan önce olmalı.' },
   ]);
   assert.deepEqual(isIhlalleri({ ...IS, tur: 'aktarma', alisNoktasiId: 1 }), [{ alan: 'birakisNoktasiId', ileti: 'Alış ve bırakış aynı nokta olamaz.' }]);

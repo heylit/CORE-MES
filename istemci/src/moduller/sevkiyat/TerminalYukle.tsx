@@ -220,10 +220,10 @@ export function DurakBitir({ durak, eksik, irsaliyeYazar, vazgec, bitti }: {
           ) : null}
         </div>
       ))}
-      {yazar && secili ? <IrsaliyeKlavyesi deger={no(secili)} degistir={(d) => degistir(secili, d)} /> : null}
       {yazar && (ayri || alanlar.some((a) => a.isler.length > 1)) ? (
         <Dugme onClick={() => { ayriYaz((x) => !x); etkinYaz(null); hataYaz(null); }}>{ayri ? 'Tek numara yaz' : 'Kalemlere ayrı numara yaz'}</Dugme>
       ) : null}
+      {yazar && secili ? <IrsaliyeKlavyesi deger={no(secili)} degistir={(d) => degistir(secili, d)} /> : null}
       <div className="tc-sevkiyat-ty-son">
         {hata ? <p className="tc-sevkiyat-ty-ileti" data-ton="kotu" role="alert"><Simge ad="alert" />{hata}</p> : null}
         <div className="tc-sevkiyat-ty-alt">

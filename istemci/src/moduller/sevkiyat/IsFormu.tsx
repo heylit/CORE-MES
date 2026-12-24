@@ -15,7 +15,7 @@ interface Taslak {
 const taslakOf = (is: Is | null, tarih: string): Taslak => ({
   tarih: is?.istenenTarih ?? tarih, tur: is?.tur ?? 'teslimat',
   alisNoktasiId: is?.alisNoktasiId?.toString() ?? '', birakisNoktasiId: is?.birakisNoktasiId?.toString() ?? '',
-  agirlikKilogram: is?.agirlikKilogram ?? '', paletSayisi: is ? String(is.paletSayisi) : '1', durakSuresiDakika: is?.durakSuresiDakika?.toString() ?? '',
+  agirlikKilogram: is?.agirlikKilogram ?? '', paletSayisi: is?.paletSayisi?.toString() ?? '', durakSuresiDakika: is?.durakSuresiDakika?.toString() ?? '',
   alisEnErken: is?.alisEnErken ?? '', alisEnGec: is?.alisEnGec ?? '', birakisEnErken: is?.birakisEnErken ?? '', birakisEnGec: is?.birakisEnGec ?? '',
   belgeNo: is?.belgeNo ?? '', aciklama: is?.aciklama ?? '', sabitAracId: is?.sabitAracId?.toString() ?? '',
 });
@@ -37,7 +37,7 @@ function isGovdesi(t: Taslak): IsGovdesi {
   return {
     tarih: t.tarih, tur: t.tur,
     alisNoktasiId: alisVar ? sayiYaDaNull(t.alisNoktasiId) : null, birakisNoktasiId: birakisVar ? sayiYaDaNull(t.birakisNoktasiId) : null,
-    agirlikKilogram: sayiYaDaNull(t.agirlikKilogram) ?? 0, paletSayisi: sayiYaDaNull(t.paletSayisi) ?? 0, durakSuresiDakika: sayiYaDaNull(t.durakSuresiDakika),
+    agirlikKilogram: sayiYaDaNull(t.agirlikKilogram), paletSayisi: sayiYaDaNull(t.paletSayisi), durakSuresiDakika: sayiYaDaNull(t.durakSuresiDakika),
     alisEnErken: alisVar ? metinYaDaNull(t.alisEnErken) : null, alisEnGec: alisVar ? metinYaDaNull(t.alisEnGec) : null,
     birakisEnErken: birakisVar ? metinYaDaNull(t.birakisEnErken) : null, birakisEnGec: birakisVar ? metinYaDaNull(t.birakisEnGec) : null,
     belgeNo: metinYaDaNull(t.belgeNo), aciklama: metinYaDaNull(t.aciklama), sabitAracId: sayiYaDaNull(t.sabitAracId),
@@ -61,8 +61,9 @@ export function sabitAracUyarisi(t: Pick<Taslak, 'sabitAracId' | 'agirlikKilogra
   return asan.length ? `${arac.ad} kapasitesini aşıyor (${asan.join(', ')}); bu araçla dağıtılamaz, iş havuzda kalır.` : undefined;
 }
 
-export function IsFormu({ is, bekleyen = null, kalemler = [], tarih, noktalar, araclar, kapat }: {
-  is: Is | null; bekleyen?: Bekleyen | null; kalemler?: readonly TumIsSatiri[]; tarih: string; noktalar: readonly Nokta[]; araclar: readonly Arac[]; kapat: () => void;
+export function IsFormu({ is, bekleyen = null, kalemler = [], durakPaletiGecerli = false, tarih, noktalar, araclar, kapat }: {
+  // durakPaletiGecerli: durağa girilen sayı bugün geçerli; yalnız durağından değişir. Kalemi ayrılmış durağın işi kendi sayısını alır.
+  is: Is | null; bekleyen?: Bekleyen | null; kalemler?: readonly TumIsSatiri[]; durakPaletiGecerli?: boolean; tarih: string; noktalar: readonly Nokta[]; araclar: readonly Arac[]; kapat: () => void;
 }) {
   const [t, setT] = useState<Taslak>(() => (bekleyen ? bekleyenTaslagi(bekleyen, tarih, noktalar) : taslakOf(is, tarih)));
   const komut = useIsKomutu();
@@ -102,8 +103,10 @@ export function IsFormu({ is, bekleyen = null, kalemler = [], tarih, noktalar, a
         <div className="tc-sevkiyat-alanlar">
           {t.tur !== 'teslimat' && <Secim etiket="Alış noktası" required bosSecenek="Seçin…" secenekler={secenekler} value={t.alisNoktasiId} onChange={(e) => alan('alisNoktasiId')(e.target.value)} />}
           {t.tur !== 'alim' && <Secim etiket={t.tur === 'teslimat' ? 'Teslim noktası' : 'Bırakış noktası'} required bosSecenek="Seçin…" secenekler={secenekler} value={t.birakisNoktasiId} onChange={(e) => alan('birakisNoktasiId')(e.target.value)} />}
-          <Girdi etiket="Ağırlık (kg)" type="number" min={0} step="any" inputMode="decimal" value={t.agirlikKilogram} onChange={(e) => alan('agirlikKilogram')(e.target.value)} />
-          <Girdi etiket="Palet" type="number" min={0} step={1} inputMode="numeric" value={t.paletSayisi} onChange={(e) => alan('paletSayisi')(e.target.value)} />
+          <Girdi etiket="Ağırlık (kg)" ipucu="Boş: bilinmiyor" type="number" min={0} step="any" inputMode="decimal" value={t.agirlikKilogram} onChange={(e) => alan('agirlikKilogram')(e.target.value)} />
+          {is?.durakPaleti && durakPaletiGecerli && t.tur !== 'aktarma'
+            ? <Girdi etiket="Palet" ipucu={`${is.durakPaleti.kalem} kalem için ${is.durakPaleti.toplam} palet; durakta değişir`} disabled value="Durakta girildi" />
+            : <Girdi etiket="Palet" ipucu="Boş: bilinmiyor" type="number" min={0} step={1} inputMode="numeric" value={t.paletSayisi} onChange={(e) => alan('paletSayisi')(e.target.value)} />}
           <Girdi etiket="Yükleme/boşaltma (dk)" type="number" min={0} step={1} placeholder="Noktanın süresi" value={t.durakSuresiDakika} onChange={(e) => alan('durakSuresiDakika')(e.target.value)} />
           <Girdi etiket="İstenen gün" ipucu="O güne kadar planlanmazsa sonraki günlerin havuzunda gecikmiş görünür" type="date" required value={t.tarih} onChange={(e) => alan('tarih')(e.target.value)} />
         </div>

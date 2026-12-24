@@ -1,5 +1,5 @@
 // Sevkiyat: bekleme listesindeki kaydın formsuz işe çevrilme gövdesi. İstemcinin Hazırla adımı ve sunucunun "plana al" komutu (4316)
-// aynı kuralı kullanır: noktası belli kayıt 1 paletle işe çevrilir (yük bilinmez, planlayıcı satırdan düzeltir); noktasız kayıt çevrilmez.
+// aynı kuralı kullanır: noktası belli kayıt işe çevrilir (yük bilinmez ve boş kalır; paleti planlayıcı durakta girer); noktasız kayıt çevrilmez.
 import type { Bekleyen, IsGovdesi } from './sozlesme/sevkiyat.ts';
 
 const ONDALIK = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
@@ -13,7 +13,7 @@ export function hizliIsGovdesi(b: Bekleyen, tarih: string): IsGovdesi | null {
   const gidis = b.yon === 'gidis';
   return {
     tarih, tur: gidis ? 'teslimat' : 'alim', alisNoktasiId: gidis ? null : b.noktaId, birakisNoktasiId: gidis ? b.noktaId : null,
-    agirlikKilogram: 0, paletSayisi: 1, durakSuresiDakika: null, alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null,
+    agirlikKilogram: null, paletSayisi: null, durakSuresiDakika: null, alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null,
     belgeNo: null, aciklama: [bekleyenBasligi(b), b.adet === null ? null : miktarMetni(b.adet, b.birim), b.emirNo ?? b.talepNo].filter(Boolean).join(' · ') || null, sabitAracId: null,
   };
 }

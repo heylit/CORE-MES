@@ -8,7 +8,7 @@ import type { GunPlaniCevabi, Is, Nokta, TumIsSatiri } from '#paylasilan/sozlesm
 import { Dugme, Girdi, Pencere, Rozet, Simge, useBildirim, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { miktarMetni, sayiMetni } from './bicim.ts';
+import { durakYukMetinleri, miktarMetni } from './bicim.ts';
 import { aracYukleri, durakBasligi, durakIrsaliyeleri, durakKalemleri, duzeltilecekIsler, isAdi, oncekiMetni, type Durak, type Irsaliye, type IsKalemleri } from './duraklar.ts';
 import { LogoIrsaliyeAciklamasi, LogoIrsaliyeRozeti, logoIrsaliyeSatiri } from './LogoIrsaliyeDurumu.tsx';
 import { SoforKimligiAlani } from './SoforKimligiAlani.tsx';
@@ -105,7 +105,7 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
               </Rozet>
             </header>
             <ol className="tc-sevkiyat-duraklar">
-              {a.duraklar.flatMap((durak, i) => durak.isler.map((is, n) => {
+              {a.duraklar.flatMap((durak, i) => { const yukler = durakYukMetinleri(durak.isler); return durak.isler.map((is, n) => {
                 const kalemi = durak.alis && is.tur === 'aktarma' ? [] : kalemler.get(is.id) ?? [];
                 const d = yukDurumu(kalemi);
                 const birincil = !birincilVerildi && d.cikis !== null && cikisYapar;
@@ -113,13 +113,13 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
                 // İrsaliyenin düğmesi ilk işinin satırındadır; pencere hepsini birlikte yazar.
                 const grup = durakIrsaliyeleri(durak, kalemler).find((x) => x.isler.includes(is));
                 const dugmeli = grup !== undefined && grup.isler[0] === is && duzeltilecekIsler(grup).length > 0;
-                const agirlik = Number(is.agirlikKilogram) > 0 ? `${sayiMetni(is.agirlikKilogram)} kg` : '';
+                const yuku = yukler[n];
                 return (
                   <li key={`${durak.anahtar}:${is.id}`} className="tc-sevkiyat-durak" data-tur={is.tur} data-devam={n > 0 || undefined}>
                     <span className="tc-sevkiyat-durak-no">{n === 0 ? i + 1 : ''}</span>
                     {n === 0
-                      ? <span className="tc-sevkiyat-durak-adi">{durakBasligi(durak, noktalar)}<em>{[is.aciklama ?? (durak.isler.length > 1 ? isAdi(is, kalemler) : ''), agirlik].filter(Boolean).join(' · ')}</em></span>
-                      : <span className="tc-sevkiyat-durak-adi">{is.aciklama ?? isAdi(is, kalemler)}<em>{['aynı durak', agirlik].filter(Boolean).join(' · ')}</em></span>}
+                      ? <span className="tc-sevkiyat-durak-adi">{durakBasligi(durak, noktalar)}<em>{[is.aciklama ?? (durak.isler.length > 1 ? isAdi(is, kalemler) : ''), yuku].filter(Boolean).join(' · ')}</em></span>
+                      : <span className="tc-sevkiyat-durak-adi">{is.aciklama ?? isAdi(is, kalemler)}<em>{['aynı durak', yuku].filter(Boolean).join(' · ')}</em></span>}
                     {/* Kalemsiz işte depo işi yoktur; rozet satırı kalabalıklaştırmasın. */}
                     {kalemi.length ? <Rozet ton={d.ton}>{d.metin}</Rozet> : null}
                     {grup && is.belgeNo && <Rozet ton="pasif">İrs. {is.belgeNo}</Rozet>}
@@ -133,7 +133,7 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
                     {logoAcik && grup && <LogoIrsaliyeAciklamasi satir={logoIrsaliyeSatiri(logoDurumu.data, is.id)} />}
                   </li>
                 );
-              }))}
+              }); })}
             </ol>
           </section>
         );
