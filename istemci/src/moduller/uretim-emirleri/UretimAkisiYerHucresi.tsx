@@ -1,12 +1,14 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonHareketiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UretimAkisiSatiri, UretimAkisiYerleriCevabi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { UretimAkisiYerYonu } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
 import { Dugme, Girdi, Menu, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { tasinamayanUyarisi } from './fason-uyari.ts';
 import { hatadanSonraKimlik } from './uretim-akisi-giris.ts';
 import {
   gerekceGerekir, geriAlma, ilkMiktar, islemMetni, neredenPasifi, nereyePasifi, onayHatalari, onayIstegi, yerMetni, yerSecilir, type AkisYeri,
@@ -84,8 +86,9 @@ export function UretimAkisiYerHucresi({ satir, yon, yetki }: { satir: UretimAkis
     if (istek === null) return;
     setGonderiliyor(true);
     try {
-      await api.post(istek.yol, istek.govde);
-      bildirim.bildir('tamam', yon === 'nereden' ? 'Malzeme istendi.' : secim.tur === 'fason' ? 'Fasona gönderildi.' : 'Taşındı.');
+      const c = await api.post<Partial<FasonHareketiCevabi>>(istek.yol, istek.govde);
+      if (secim.tur === 'fason' && (c.tasinamayan ?? 0) > 0) bildirim.bildir('hata', tasinamayanUyarisi(satir.emir?.no ?? '', c.tasinamayan!));
+      else bildirim.bildir('tamam', yon === 'nereden' ? 'Malzeme istendi.' : secim.tur === 'fason' ? 'Fasona gönderildi.' : 'Taşındı.');
       vazgec();
       await tazele();
     } catch (h) {
