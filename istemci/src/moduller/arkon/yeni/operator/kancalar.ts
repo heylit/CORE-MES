@@ -50,7 +50,8 @@ export function useTerminalVardiyasi(istasyon: string, baslangic: number | null,
   const sira = useRef(0);
   const oku = useCallback(() => {
     const no = ++sira.current;
-    if (baslangic === null) return;
+    // İstasyon seçilmemiş terminalde sorulacak vardiya yoktur.
+    if (istasyon === '' || baslangic === null) return;
     api.get<TerminalVardiyaCevabi>(`/uretim-emirleri/terminal-vardiyasi?istasyon=${encodeURIComponent(istasyon)}&baslangic=${encodeURIComponent(new Date(baslangic).toISOString())}${isEmriId === null ? '' : `&isEmriId=${String(isEmriId)}`}`)
       .then((c) => {
         if (no !== sira.current) return;

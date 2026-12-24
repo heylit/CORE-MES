@@ -20,18 +20,18 @@ const malzeme = (ek: Partial<Malzeme>): Malzeme => ({ malzemeId: 1, kod: 'ORN-HM
 
 interface Hal {
   vardiya: ((isEmriId: string | null, baslangic: string) => TerminalVardiyaCevabi) | null;
-  malzemeler: Malzeme[]; siradaki: boolean; notlar: Record<string, { note: string; by: string; at: number }>; yazimReddi: boolean;
+  malzemeler: Malzeme[]; siradaki: boolean; notlar: Record<string, { note: string; by: string; at: number }>; yazimReddi: boolean; istasyonsuz: boolean;
 }
 let no = 0;
 async function ac(ek: Partial<Hal> = {}, durum: 'running' | 'queued' = 'running') {
   const istasyon = `VK-${String((no += 1))}`;
-  const h: Hal = { vardiya: (_i, b) => ({ hatali: 0, is: { baslama: b, iyi: 0 } }), malzemeler: [], siradaki: true, notlar: {}, yazimReddi: false, ...ek };
+  const h: Hal = { vardiya: (_i, b) => ({ hatali: 0, is: { baslama: b, iyi: 0 } }), malzemeler: [], siradaki: true, notlar: {}, yazimReddi: false, istasyonsuz: false, ...ek };
   const paket = {
     id: `tmi-ie-${String(ADIM)}`, no: 'UE-DENEME-81', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: istasyon,
     target: 5000, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], steps: [], status: 'published', version: 1, dirty: false,
     createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: EMIR, isEmriId: ADIM, saglam: 12, hatali: 3 },
   };
-  const kisi: Deneme = { ...OPERATOR, istasyon, kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'stok.istek', 'terminal.uret'] } };
+  const kisi: Deneme = { ...OPERATOR, ...(h.istasyonsuz ? {} : { istasyon }), kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'stok.istek', 'terminal.uret'] } };
   const istekler = sunucuKur(kisi, { belgeler: {
     pkgs: [{ kimlik: paket.id, surum: 1, govde: paket }],
     results: durum === 'queued' ? [] : [{ kimlik: paket.id, surum: 1, govde: { id: paket.id, no: paket.no, good: 12, scrap: 0, state: 'running' } }],
@@ -64,7 +64,8 @@ async function ac(ek: Partial<Hal> = {}, durum: 'running' | 'queued' = 'running'
     return asil(adres, istek);
   });
   arkonAc('/uretim-terminali');
-  expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, ARA)).toBeTruthy();
+  if (h.istasyonsuz) await screen.findByText(/Hangi istasyonda/, undefined, ARA);
+  else expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, ARA)).toBeTruthy();
   return { h, istasyon, istekler, sorulan, notYazimlari };
 }
 const ozet = async () => {
@@ -99,6 +100,12 @@ describe('4876 hatalı kutusu ve vardiya hedefi kayıttan', () => {
     await waitFor(() => { expect(sorulan.length).toBeGreaterThan(once); }, ARA);
     await bekle(300);
     expect(hedef()).toMatch(/^Vardiya hedefi 11 /);
+  }, 40000);
+
+  it('istasyon seçilmeden vardiya sayısı sorulmaz', async () => {
+    const { sorulan } = await ac({ istasyonsuz: true });
+    await bekle(500);
+    expect(sorulan).toEqual([]);
   }, 40000);
 
   it('okunamazsa hatalı "—" yazar, kalite oranı ve hedef uydurulmaz', async () => {
