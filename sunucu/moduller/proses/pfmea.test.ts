@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import type { FastifyInstance } from 'fastify';
+import { pfmeaYayinGetir } from './servis.ts';
 import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
 import type { OrnekVeriTanimi } from '#cekirdek/ornek-veri.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -59,6 +60,7 @@ describe('PFMEA kuralları (saf)', () => {
     assert.deepEqual([dene({}, 'yapilacak'), dene({}, 'bitti'), dene({}, 'iptal')], ['yok', 'yok', 'yok']);
     assert.deepEqual([dene({ metin: 'ORN 2' }, 'suruyor'), dene({ sorumluKisiId: 6 }, 'suruyor'), dene({ sonGun: '2027-02-01' }, 'kontrolde')], ['guncelle', 'guncelle', 'guncelle']);
     assert.deepEqual([dene({ metin: 'ORN 2' }, 'bitti'), dene({ sorumluKisiId: 6 }, 'bitti'), dene({ sonGun: '2027-02-01' }, 'iptal'), dene({}, 'bitti', { durum: 'tamam' })], ['yok', 'ac', 'ac', 'ac']);
+    assert.deepEqual([dene({ metin: 'ORN 2' }, 'geri-cevrildi'), dene({ sorumluKisiId: 6 }, 'geri-cevrildi')], ['yok', 'guncelle']);
     assert.deepEqual([dene({ durum: 'tamam' }, 'suruyor'), dene({ durum: 'tamam' }, 'bitti'), dene({ durum: 'iptal' }, 'yapilacak')], ['bitir', 'yok', 'iptal']);
     assert.deepEqual([dene({ sorumluKisiId: null }, 'yapilacak'), dene({ sonGun: null }, 'yapilacak')], ['birak', 'birak']);
   });
@@ -363,6 +365,49 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     await tamam('proses', 'POST', yol(), { surum: (await oku('proses')).pfmea!.surum, satirlar: [] });
   });
 
+  test('PG-5 kişisi kaldırılan ve iptal edilen aksiyonun görevi kapanır; devirde eski kişinin bildirimi kapanır, yenisine gider; etkin olmayan kişiye verilmez; geri çevrilen görülür (4967)', async () => {
+    const kisiNo = async (ad: string) => (await o().sahip.tek<{ id: number }>('SELECT id FROM kisi WHERE kullanici_adi = $1', [ad]))!.id;
+    const [kalite, mudur] = [await kisiNo('kalite'), await kisiNo('mudur')];
+    const kaydet = async (ek: Partial<PfmeaAksiyonu>) => istek<{ surum: number }>('proses', 'POST', yol(), {
+      surum: (await oku('proses')).pfmea!.surum, satirlar: [satir({ aksiyonlar: [aksiyon({ metin: 'ORN kapanış', ...ek })] })],
+    });
+    const okunan = async () => (await oku('proses')).pfmea!.satirlar[0]!.aksiyonlar[0]!;
+    const gorev = async (id: number) => (await o().sahip.tek<{ durum: string; surum: number; bas: string; bit: string }>(
+      'SELECT durum, surum, plan_baslangic::text AS bas, plan_bitis::text AS bit FROM projeler_gorev WHERE id = $1', [id]))!;
+    const acikBildirim = async () => (await o().sahip.sorgu<{ kisi_id: number }>(
+      "SELECT kisi_id FROM bildirim_kaydi WHERE tur = 'projeler.gorev-atandi' AND kisi_id = ANY($1) AND okundu IS NULL ORDER BY kisi_id", [[kalite, mudur]])).map((x) => x.kisi_id);
+
+    await o().sahip.sorgu('UPDATE bildirim_kaydi SET okundu = now() WHERE okundu IS NULL');
+    // Kişi seçimi kaldırılır: görev iptal, bağ kalmaz.
+    assert.equal((await kaydet({ sorumluKisiId: kalite, sonGun: '2099-01-10' })).durum, 200);
+    const birakilan = (await okunan()).gorevId!;
+    assert.deepEqual(await acikBildirim(), [kalite]);
+    assert.equal((await kaydet({ sonGun: '2099-01-10', gorevId: birakilan })).durum, 200);
+    assert.deepEqual([(await okunan()).gorevId, (await gorev(birakilan)).durum, await acikBildirim()], [null, 'iptal', []]);
+
+    // Son günü geçmiş aksiyon da görev açar; devirde bildirim eski kişide kapanır, yeni kişide açılır.
+    assert.equal((await kaydet({ sorumluKisiId: kalite, sonGun: '2026-12-01' })).durum, 200);
+    const id = (await okunan()).gorevId!;
+    assert.deepEqual([(await gorev(id)).bas, (await gorev(id)).bit], ['2026-12-01', '2026-12-01']);
+    assert.equal((await kaydet({ sorumluKisiId: mudur, sonGun: '2026-11-20', gorevId: id })).durum, 200, 'son gün plan başlangıcının önüne alınabilir');
+    assert.deepEqual([(await okunan()).gorevId, (await gorev(id)).bit, await acikBildirim()], [id, '2026-11-20', [mudur]]);
+
+    // Var olan görev etkin olmayan kişiye geçmez; ret iz bırakmaz.
+    await o().sahip.sorgu("UPDATE kisi SET aktif = false WHERE id = $1", [kalite]);
+    try { assert.equal((await kaydet({ sorumluKisiId: kalite, sonGun: '2099-01-10', gorevId: id })).durum, 400); }
+    finally { await o().sahip.sorgu("UPDATE kisi SET aktif = true WHERE id = $1", [kalite]); }
+    assert.deepEqual(await acikBildirim(), [mudur]);
+
+    // Geri çevrilen görev PFMEA'da görünür; aksiyon iptal edilince görev de iptal olur.
+    await tamam('mudur', 'POST', `/projeler/gorevler/${String(id)}/geri-cevir`, { gerekce: 'ORN gerekçe', surum: (await gorev(id)).surum });
+    assert.equal((await okunan()).gorevDurumu, 'geri-cevrildi');
+    assert.equal((await kaydet({ metin: 'ORN düzeltme', sorumluKisiId: mudur, sonGun: '2026-11-20', gorevId: id })).durum, 200);
+    assert.deepEqual([(await okunan()).gorevDurumu, await acikBildirim()], ['geri-cevrildi', []], 'metin düzeltmesi görevi geri çevirene yeniden vermez');
+    assert.equal((await kaydet({ sorumluKisiId: mudur, sonGun: '2099-01-10', gorevId: id, durum: 'iptal' })).durum, 200);
+    assert.deepEqual([(await gorev(id)).durum, await acikBildirim()], ['iptal', []]);
+    await tamam('proses', 'POST', yol(), { surum: (await oku('proses')).pfmea!.surum, satirlar: [] });
+  });
+
   test('PG-3 başka görevin bağı, yinelenen bağ, etkin olmayan kişi ve eski istemci reddedilir; kişi araması yalnız yazana ve sicilsiz (4967)', async () => {
     const kaydet = async (aksiyonlar: unknown[]) => istek<{ surum: number }>('proses', 'POST', yol(), { surum: (await oku('proses')).pfmea!.surum, satirlar: [satir({ aksiyonlar: aksiyonlar as PfmeaAksiyonu[] })] });
     const kalite = (await o().sahip.tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'kalite'"))!.id;
@@ -408,6 +453,7 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual([son.surum, son.isOgeleri.map((o) => o.ad), son.satirlar[0]?.nedenIsOgesiSira], [ad.surum, ['ORN-T02'], 1], 'öğe adı değişir, zincir bağı kalır');
   });
   test('PF-9 adım 7: yayın kapısı (planlama, zincir, öncelik, Yüksek için iptal dışı aksiyon ya da gerekçe) 400; eski sürüm 409; aynı sürüm ikinci kez 409; revizyon donar ve değişmez', async () => {
+    const kaliteNo = (await o().sahip.tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'kalite'"))!.id;
     const yy = (): string => `/proses/pfmea/${String(parca)}/yayinla`;
     let surum = (await oku('yonetici')).pfmea!.surum;
     surum = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum, satirlar: [] })).surum;
@@ -437,8 +483,19 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     const d = (await oku('planlama')).pfmea!;
     assert.deepEqual(d.yayinlar.map((y) => [y.revizyon, y.pfmeaSurum, y.yayinlayan]), [[1, surum, 'Deneme kalite']]);
     assert.deepEqual(d.satirlar.map((x) => x.gerekce), ['ORN mevcut kontrol yeterli', null]);
-    const yeni = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum, satirlar: [satir({ hataTuru: 'ORN değişti', aksiyonlar: [aksiyon()] })] })).surum;
+    const yeni = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum, satirlar: [satir({ hataTuru: 'ORN değişti', aksiyonlar: [aksiyon({ sorumluKisiId: kaliteNo, sonGun: '2099-01-10' })] })] })).surum;
     assert.deepEqual(await tamam('proses', 'POST', yy(), { surum: yeni }), { revizyon: 2 });
+    const r2 = pfmeaYayinCevabi.parse(await tamam('planlama', 'GET', `/proses/pfmea/yayin?malzemeNo=${String(parca)}&revizyon=2`));
+    assert.deepEqual(r2.icerik.pfmea.satirlar[0]?.aksiyonlar.map((a) => [a.sorumluKisiId, a.gorevId, a.gorevDurumu]), [[kaliteNo, null, null]], 'yayın görevi taşımaz (4967)');
+    // 4967 öncesi yayında kişi ve görev alanları yoktur; yine açılır.
+    await assert.rejects(o().vt.tx(async (db) => {
+      const { sorumluKisiId: _k, gorevId: _g, gorevDurumu: _d, ...eskiAksiyon } = r2.icerik.pfmea.satirlar[0]!.aksiyonlar[0]!;
+      const eski = { ...r2.icerik, pfmea: { ...r2.icerik.pfmea, satirlar: [{ ...r2.icerik.pfmea.satirlar[0], aksiyonlar: [eskiAksiyon] }] } };
+      await db.sorgu('INSERT INTO proses_pfmea_yayin (malzeme_id, revizyon, pfmea_surum, yayinlayan_kisi_id, icerik) VALUES ($1, 90, 9999, $2, $3)', [parca, kaliteNo, JSON.stringify(eski)]);
+      const a = (await pfmeaYayinGetir(db, parca, 90)).icerik.pfmea.satirlar[0]?.aksiyonlar[0];
+      assert.deepEqual([a?.metin, a?.sorumluKisiId, a?.gorevId], [eskiAksiyon.metin, null, null]);
+      throw new Error('geri al');
+    }), /geri al/);
     const r1 = pfmeaYayinCevabi.parse(await tamam('planlama', 'GET', `/proses/pfmea/yayin?malzemeNo=${String(parca)}&revizyon=1`));
     assert.deepEqual([r1.revizyon, r1.pfmeaSurum, r1.malzeme.no, r1.icerik.pfmea.surum, r1.icerik.pfmea.satirlar.map((x) => [x.hataTuru, x.gerekce, x.oncelik])],
       [1, surum, parca, surum, [['Çap büyük', 'ORN mevcut kontrol yeterli', 'yuksek'], ['ORN çapak', null, 'dusuk']]], 'sonraki kayıt revizyonu değiştirmez');

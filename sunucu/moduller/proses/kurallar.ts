@@ -355,6 +355,8 @@ export function aksiyonGorevIslemi(a: GorevliAksiyon, onceki: GorevliAksiyon | n
   if (!gerekir) return 'birak';
   const yenilendi = a.sorumluKisiId !== onceki.sorumluKisiId || a.sonGun !== onceki.sonGun || onceki.durum !== 'acik';
   if (!gorevAcik) return yenilendi ? 'ac' : 'yok';
+  // Geri çevrilen görev, yalnız metin düzeltildi diye geri çevirene yeniden atanmaz.
+  if (gorevDurumu === 'geri-cevrildi' && !yenilendi) return 'yok';
   return yenilendi || a.metin !== onceki.metin ? 'guncelle' : 'yok';
 }
 

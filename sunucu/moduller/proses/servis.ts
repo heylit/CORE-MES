@@ -426,7 +426,7 @@ async function aksiyonGorevleriniIsle(db: Db, kisiId: number, malzemeNo: number,
     const aksiyonlar: typeof s.aksiyonlar = [];
     for (const [j, a] of s.aksiyonlar.entries()) {
       const onceki = a.gorevId === null ? null : eskiler.get(a.gorevId) ?? null;
-      const islem = aksiyonGorevIslemi(a, onceki, a.gorevId === null ? null : durumlar.get(a.gorevId)?.durum ?? null);
+      const islem = aksiyonGorevIslemi(a, onceki, a.gorevId === null ? null : gorevDurumuCevir(durumlar.get(a.gorevId)));
       if ((islem === 'ac' || islem === 'guncelle') && !etkin.has(a.sorumluKisiId!)) {
         throw dogrulama('Sorumlu kişi etkin değil; başka kişi seçin.', `satirlar.${String(i)}.aksiyonlar.${String(j)}.sorumluKisiId`);
       }
