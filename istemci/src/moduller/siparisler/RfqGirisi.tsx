@@ -11,8 +11,10 @@ import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { BELIRSIZ_SAYI, belirsizSayi, bosYap, bugun, girdiMetni, paraBirimiSecenekleri, sayiGirdisi } from './gorunum.ts';
+import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
+import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
-import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
+import { type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { gecmisAsamaUyarisi } from './rfq-gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
@@ -21,7 +23,7 @@ import { eskiyseYenile, useKorumaliGonderim } from './yazma.ts';
 import './siparisler.css';
 import './rfq.css';
 
-interface KalemDegeri { anahtar: number; id: number | null; kart: SecilenKart | null; tanim: string; miktar: string; birim: string; yillikAdet: string; partiMiktari: string }
+interface KalemDegeri { anahtar: number; id: number | null; kart: SecilenKart | null; kod: string | null; tanim: string; miktar: string; birim: string; yillikAdet: string; partiMiktari: string }
 interface Degerler {
   firma: SecilenFirma | null;
   musteriRfqNo: string;
@@ -35,7 +37,7 @@ interface Degerler {
 }
 
 let kalemSayaci = 0;
-const bosKalem = (): KalemDegeri => ({ anahtar: ++kalemSayaci, id: null, kart: null, tanim: '', miktar: '', birim: 'adet', yillikAdet: '', partiMiktari: '' });
+const bosKalem = (): KalemDegeri => ({ anahtar: ++kalemSayaci, id: null, kart: null, kod: null, tanim: '', miktar: '', birim: 'adet', yillikAdet: '', partiMiktari: '' });
 
 function ilkDegerler(r: RfqAyrintisi | null): Degerler {
   if (r === null) return { firma: null, musteriRfqNo: '', konu: '', ilgiliKisi: '', istenenTarih: '', sonTarih: '', paraBirimi: 'TRY', aciklama: '', kalemler: [bosKalem()] };
@@ -52,6 +54,7 @@ function ilkDegerler(r: RfqAyrintisi | null): Degerler {
       anahtar: ++kalemSayaci,
       id: k.id,
       kart: k.malzemeNo === null ? null : { no: k.malzemeNo, kod: k.malzemeKodu, ad: k.tanim, birim: k.birim, aciklamalar: [], yerlilikOrani: null },
+      kod: null,
       tanim: k.tanim,
       miktar: girdiMetni(k.miktar),
       birim: k.malzemeNo === null ? (k.birim ?? '') : '',
@@ -67,6 +70,7 @@ function dogrula(d: Degerler): AlanHatalari {
   if (d.musteriRfqNo.trim() === '') hata['musteriRfqNo'] = 'Müşteri RFQ numarası zorunlu.';
   if (d.konu.trim() === '') hata['konu'] = 'Konu zorunlu.';
   d.kalemler.forEach((k, i) => {
+    if (k.kod !== null && k.kod.trim() !== '') hata[`kalemler.${i}.kart`] = KOD_BAGLANMADI;
     if (k.kart === null && k.tanim.trim() === '') hata[`kalemler.${i}.tanim`] = 'Malzeme seçin ya da tanımı yazın.';
     if (k.miktar.trim() === '') hata[`kalemler.${i}.miktar`] = 'Miktar zorunlu.';
     else if (belirsizSayi(k.miktar)) hata[`kalemler.${i}.miktar`] = BELIRSIZ_SAYI;
@@ -161,7 +165,17 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
   useHataOdagi(form.hataNo, kok);
   // Yapışkan çubukta yalnız sayı: hata listesi formun akışında durur, çubuk uzayıp alanları örtmez.
   const hataSayisi = Object.keys(form.hatalar).length;
-  const kalemDegistir = (i: number, yama: Partial<KalemDegeri>) => form.degistir({ kalemler: d.kalemler.map((k, j) => (j === i ? { ...k, ...yama } : k)) });
+  const kalemDegistir = useSatirYamasi(d.kalemler, (kalemler) => form.degistir({ kalemler }));
+  const kartSec = (i: number, kart: SecilenKart, koddan: boolean) => {
+    const k = d.kalemler[i];
+    const tanimKalir = koddan && k !== undefined && k.tanim.trim() !== '' && k.tanim.trim() !== k.kart?.ad;
+    klavye.secildi(i);
+    kalemDegistir(i, { kart, kod: null, ...(tanimKalir ? {} : { tanim: kart.ad }) });
+  };
+  const klavye = useKalemKlavyesi({
+    adet: d.kalemler.length, kalemEkle: () => form.degistir({ kalemler: [...d.kalemler, bosKalem()] }),
+    bosMu: (i) => { const s = d.kalemler[i]; return s === undefined || (s.kart === null && (s.kod ?? '').trim() === '' && s.tanim.trim() === '' && s.miktar.trim() === ''); },
+  });
   const birimSecenekleri = (secili: string) => {
     const liste = (birimler.data?.birimler ?? []).map((b) => ({ deger: b.kod, baslik: b.kod }));
     if (secili !== '' && !liste.some((b) => b.deger === secili)) liste.unshift({ deger: secili, baslik: secili });
@@ -197,10 +211,12 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
           </FormIzgara>
         </FormBolumu>
         <FormBolumu baslik={`Kalemler · ${String(d.kalemler.length)} kalem`}>
+          <div ref={klavye.kap} className="tc-spk tc-spk-tek" onKeyDown={klavye.tusa}>
           <KalemTablosu
             etiket="Kalem"
             sutunlar={[
-              { anahtar: 'tanim', baslik: 'Tanım ya da malzeme kartı', genislik: 'genis', zorunlu: true },
+              { anahtar: 'kod', baslik: 'Malzeme kodu', genislik: 'orta' },
+              { anahtar: 'tanim', baslik: 'Ad ya da tanım', genislik: 'genis', zorunlu: true },
               { anahtar: 'miktar', baslik: 'Miktar', genislik: 'kisa', zorunlu: true },
               { anahtar: 'yillikAdet', baslik: 'Yıllık adet', genislik: 'kisa' },
               { anahtar: 'partiMiktari', baslik: 'Parti miktarı', genislik: 'kisa' },
@@ -208,7 +224,7 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
             ]}
             satirlar={d.kalemler}
             satirAnahtari={(k) => k.anahtar}
-            ekle={{ metin: 'Kalem ekle', yap: () => form.degistir({ kalemler: [...d.kalemler, bosKalem()] }) }}
+            ekle={{ metin: 'Kalem ekle', yap: klavye.ekle }}
             sil={(i) => form.degistir({ kalemler: d.kalemler.filter((_, j) => j !== i) })}
             silinir={() => d.kalemler.length > 1}
             hucre={(k, i, sutun) => {
@@ -220,23 +236,24 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
                 />
               );
               switch (sutun) {
+                case 'kod': return (
+                  <KalemKodu
+                    etiket={`Kalem ${i + 1} malzeme kodu`}
+                    kart={k.kart} yazilan={k.kod} yaz={(kod) => kalemDegistir(i, { kod })} sec={(kart) => kartSec(i, kart, true)} ilerle={() => klavye.miktaraGec(i)}
+                    birak={() => kalemDegistir(i, { kart: null, kod: null, birim: k.kart?.birim ?? k.birim })}
+                    {...(form.hata(`kalemler.${i}.kart`) === undefined ? {} : { hata: form.hata(`kalemler.${i}.kart`) })}
+                  />
+                );
                 case 'tanim': return (
-                  <div className="tc-sp-kalem-tanim">
-                    <KalemTanimi
-                      etiket={k.kart === null ? `Kalem ${i + 1} tanım` : `Kalem ${i + 1} tanım (isteğe bağlı)`}
-                      tanim={k.tanim}
-                      tanimYaz={(t) => kalemDegistir(i, { tanim: t })}
-                      kartAdi={k.kart?.ad ?? null}
-                      sec={(kart) => kalemDegistir(i, { kart, tanim: kart.ad })}
-                      {...(form.hata(`kalemler.${i}.tanim`) === undefined ? {} : { hata: form.hata(`kalemler.${i}.tanim`) })}
-                    />
-                    <div className="tc-sp-kart-sec">
-                      {k.kart !== null && <Dugme aria-label={`Kalem ${i + 1} kartını kaldır`} simge="x" onClick={() => kalemDegistir(i, { kart: null })} />}
-                      <span className={form.hata(`kalemler.${i}.kart`) === undefined ? 'tc-sp-secili' : 'tc-sp-secili tc-sp-hata'} role={form.hata(`kalemler.${i}.kart`) === undefined ? undefined : 'alert'}>
-                        {form.hata(`kalemler.${i}.kart`) ?? (k.kart === null ? 'Kartsız kalem: teklife dönüşünce de kart seçilebilir.' : secilenKartMetni(k.kart))}
-                      </span>
-                    </div>
-                  </div>
+                  <KalemTanimi
+                    etiket={k.kart === null ? `Kalem ${i + 1} tanım` : `Kalem ${i + 1} tanım (isteğe bağlı)`}
+                    tanim={k.tanim}
+                    tanimYaz={(t) => kalemDegistir(i, { tanim: t })}
+                    kart={k.kart}
+                    sec={(kart) => kartSec(i, kart, false)}
+                    ilerle={() => klavye.miktaraGec(i)}
+                    {...(form.hata(`kalemler.${i}.tanim`) === undefined ? {} : { hata: form.hata(`kalemler.${i}.tanim`) })}
+                  />
                 );
                 case 'miktar': return sayi('miktar', 'miktar', '', true);
                 case 'yillikAdet': return sayi('yillikAdet', 'yıllık adet', 'Bilinmiyorsa boş');
@@ -254,6 +271,7 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
               }
             }}
           />
+          </div>
         </FormBolumu>
     </>
   );

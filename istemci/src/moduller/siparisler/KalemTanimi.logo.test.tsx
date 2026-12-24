@@ -36,7 +36,7 @@ function kur(islemler: string[], alinca: MalzemeSecenegi[] = []) {
 }
 function Kutu({ secildi }: { secildi: (k: SecilenKart) => void }) {
   const [tanim, tanimYaz] = useState('');
-  return <KalemTanimi etiket="Kalem tanımı" tanim={tanim} tanimYaz={tanimYaz} sec={secildi} kartAdi={null} />;
+  return <KalemTanimi etiket="Kalem tanımı" tanim={tanim} tanimYaz={tanimYaz} sec={secildi} kart={null} ilerle={() => undefined} />;
 }
 function ciz(secildi: (k: SecilenKart) => void = () => undefined) {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><Kutu secildi={secildi} /></BildirimSaglayici></QueryClientProvider>);

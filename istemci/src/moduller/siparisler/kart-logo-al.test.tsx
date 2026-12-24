@@ -39,7 +39,7 @@ function kur(islemler: string[]) {
 }
 function Deneme({ secildi }: { secildi: (k: SecilenKart | null) => void }) {
   const [deger, degerYaz] = useState<SecilenKart | null>(null);
-  return <KartArama etiket="Kart" deger={deger} degistir={(k) => { degerYaz(k); secildi(k); }} />;
+  return <KartArama etiket="Kart" deger={deger} degistir={(k) => { degerYaz(k); secildi(k); }} ilerle={() => undefined} />;
 }
 function ciz(secildi: (k: SecilenKart | null) => void = () => undefined) {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><Deneme secildi={secildi} /></BildirimSaglayici></QueryClientProvider>);
