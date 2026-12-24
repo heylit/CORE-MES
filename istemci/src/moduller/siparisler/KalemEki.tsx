@@ -8,9 +8,9 @@ interface Ozellikler {
 }
 
 const olc = (kalem: Element, sutun: string): boolean => {
-  const o = kalem.querySelector<HTMLElement>(`[data-sutun="${sutun}"] :is(input, .tc-spk-aciklama)`);
+  const o = kalem.querySelector<HTMLInputElement>(`[data-sutun="${sutun}"] input`);
   if (o === null) return false;
-  if (!(o instanceof HTMLInputElement) || o.value !== '' || o.placeholder === '') return o.scrollWidth > o.clientWidth;
+  if (o.value !== '' || o.placeholder === '') return o.scrollWidth > o.clientWidth;
   // Yer tutucunun taşması scrollWidth'e girmez; değer gibi ölçülür.
   o.value = o.placeholder;
   const tasar = o.scrollWidth > o.clientWidth;

@@ -28,17 +28,23 @@ interface Ozellikler {
   zorunlu?: boolean;
   // Ad kutusu onay bekleyen kartı zaten yazıyorsa false: uyarı aynı kalemde yinelenmez.
   onayNotu?: boolean;
+  // Kartsız kalemin kayıtlı kodu (müşterinin parça kodu): kutu gösterir, üstüne yazılmadıkça kart aranmaz.
+  kayitli?: string;
+  // Arama bitti, kart yok. true: kod yazıldığı gibi kabul edilir, hata yazılmaz.
+  bulunamadi?: (kod: string) => boolean;
   hata?: string;
 }
 
 // Malzeme kodu kutusu: yapıştırılan ya da yazılıp kutudan çıkılan kod tam eşleşirse kart kendiliğinden seçilir.
 // Yarım kod kart seçmez (4606): eşleşme yoksa yazılan kalır, kutu bunu söyler ve form kaydı durdurur.
-export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, cokluYapistir, yururluktekiniSec = false, zorunlu = false, onayNotu = true, hata }: Ozellikler) {
-  const metin = yazilan ?? kart?.kod ?? '';
+export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, cokluYapistir, yururluktekiniSec = false, zorunlu = false, kayitli = '', bulunamadi, onayNotu = true, hata }: Ozellikler) {
+  const metin = yazilan ?? (kart === null ? kayitli : kart.kod ?? '');
   const arama = useKartAramasi({ metin, aranmaz: yazilan === null || ayniKod(kart?.kod, metin), kart, sec, yururluktekiniSec });
   const [sonuc, sonucYaz] = useState<{ kod: string; ileti: string } | null>(null);
   const sonYazilan = useRef(yazilan);
   sonYazilan.current = yazilan;
+  const son = useRef(bulunamadi);
+  son.current = bulunamadi;
   const cizili = useRef(true);
   useEffect(() => { cizili.current = true; return () => { cizili.current = false; }; }, []);
 
@@ -48,7 +54,10 @@ export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, cokl
     // Yapıştırma ile kutudan çıkma aynı anda çözebilir; metin arada değiştiyse geç gelen cevap yok sayılır.
     const gecerli = () => cizili.current && sonYazilan.current?.trim() === kod.trim();
     void arama.koduSec(kod, gecerli)
-      .then((s) => { if (s === 'yok' || s === 'birden-cok') sonucYaz({ kod: kod.trim(), ileti: ILETI[s] }); })
+      .then((s) => {
+        if (s === 'yok' && kart === null && son.current?.(kod.trim()) === true) return;
+        if (s === 'yok' || s === 'birden-cok') sonucYaz({ kod: kod.trim(), ileti: ILETI[s] });
+      })
       .catch(() => { if (gecerli()) sonucYaz({ kod: kod.trim(), ileti: ILETI.hata }); });
   };
   // Yapıştırılan tablodan gelen kalem kodu yazılı doğar; kart arkada çözülür.
@@ -75,7 +84,7 @@ export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, cokl
           if (yazilan === null) return;
           if (yazilan.trim() !== '') { coz(yazilan); return; }
           yaz(null);
-          if (kart !== null) birak?.();
+          if (kart !== null || kayitli !== '') birak?.();
         }}
         secenekler={arama.secenekler}
         sec={arama.secimYap}

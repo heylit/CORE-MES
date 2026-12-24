@@ -77,6 +77,16 @@ describe('Teklif formu kâğıdı ve PDF (4457)', () => {
     expect(teklifDosyaAdi(VERI)).toBe('Teklif TK-2026-0012 S3');
   });
 
+  it('5044: kalemde yazılan müşteri kodu ve açıklama tanımın altında, şablonun dilinde; kart kodu yerinde kalır, yazılmayan kalemde ek yok', () => {
+    const [x, y] = VERI.satirlar;
+    const veri = { ...VERI, satirlar: [{ ...x!, aciklama: 'Sert eloksal', musteriKodu: 'ORN-MK-1' }, { ...y!, aciklama: null, musteriKodu: 'ORN-MK-2' }, y!] };
+    const tanimlar = (dil: 'tr' | 'en') => kagit({ dil, veri }).satirlar.map((r) => r.hucreler[1]);
+    expect(tanimlar('tr')).toEqual([
+      { ad: 'Deneme mil', kod: 'ORN-001', ek: ['Müşteri kodu: ORN-MK-1', 'Sert eloksal'] }, { ad: 'Deneme burç', ek: ['Müşteri kodu: ORN-MK-2'] }, { ad: 'Deneme burç' },
+    ]);
+    expect(tanimlar('en')[1]).toEqual({ ad: 'Deneme burç', ek: ['Customer part no: ORN-MK-2'] });
+  });
+
   it('gizlenen alan ve sütun basılmaz; genişlik tanım sütununa geçer', () => {
     const icerik: TeklifFormuIcerigi = { ...ICERIK, alanlar: { sutunKod: { durum: 'gizli' }, musteriVergiNo: { durum: 'gizli' }, sutunIskontolu: { durum: 'gizli' } } };
     const f = kagit({ icerik });

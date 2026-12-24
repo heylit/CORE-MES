@@ -92,9 +92,11 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
   };
   const sutunlar: KalemSutunu[] = adlar.map((a) => ({ ...sutunTanimi[a], genislik: GENISLIK[a] + (a === genis ? artan : 0) }));
   const satirlar: KalemSatiri[] = veri.satirlar.map((s, i) => {
+    // Müşteri kodu kart kodunun yerini almaz: kalem sonradan karta bağlanınca belge değişmesin diye her zaman altta yazılır.
+    const ek = [...(s.musteriKodu ? [`${z.musteriKodu}: ${s.musteriKodu}`] : []), ...(s.aciklama ? [s.aciklama] : [])];
     const hucre: Record<SutunAdi, Hucre> = {
       no: String(i + 1),
-      tanim: b('sutunAciklama') ? { ad: s.ad, ...(kodlu && s.kod !== null ? { kod: s.kod } : {}) } : { ad: s.kod ?? '' },
+      tanim: b('sutunAciklama') ? { ad: s.ad, ...(kodlu && s.kod !== null ? { kod: s.kod } : {}), ...(ek.length === 0 ? {} : { ek }) } : { ad: s.kod ?? '' },
       miktar: formSayisi(s.miktar, dil, 'miktar'), birim: (s.birim ?? '').toLocaleUpperCase(yerel),
       yerlilik: s.yerlilik === null ? '' : `%${formSayisi(s.yerlilik, dil, 'miktar')}`,
       fiyat: formSayisi(s.birimFiyat, dil, 'fiyat'), kdv: kdv ?? '',

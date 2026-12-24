@@ -2636,7 +2636,7 @@ describe('Teklifler', () => {
     expect(istek.yol).toBe('/siparisler/teklifler/ekle');
     expect(istek.govde).toEqual({
       firmaId: 7, baslik: 'Deneme braket ihtiyacı', paraBirimi: 'TRY', istenenTarih: null, aciklama: null,
-      satirlar: [{ malzemeNo: null, tanim: 'Deneme Mil 20mm', miktar: '40', birim: 'kg', yerlilikOrani: '40.5', siparisBirimiId: null }],
+      satirlar: [{ malzemeNo: null, tanim: 'Deneme Mil 20mm', miktar: '40', birim: 'kg', yerlilikOrani: '40.5', siparisBirimiId: null, aciklama: null, musteriKodu: null }],
     });
     expect(Object.keys(istek.baslik).map((k) => k.toLowerCase())).toContain(ISTEK_KIMLIGI_BASLIGI.toLowerCase());
     await screen.findByText('Teklif müşteride');
@@ -3827,7 +3827,7 @@ describe('4423 D4 teklif formu düzeni', () => {
     const kalemler = screen.getByRole('group', { name: 'Kalem' });
     for (const b of ['Malzeme kodu', 'Ad ya da tanım', 'Açıklama', 'Miktar', 'Birim', 'Yerlilik (%)']) expect(within(kalemler).getAllByText(b)).toHaveLength(1);
     expect(within(kalemler).queryByText('Satış birimi')).toBeNull();
-    expect(screen.getByTitle('Kartsız kalem: siparişe dönüşmeden malzeme seçilir.')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Kalem 1 açıklama' })).toBeTruthy();
   });
 });
 

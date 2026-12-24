@@ -119,6 +119,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
       satirlar: surumKalemleri(teklif, surum).map((s) => ({
         // 4341: satış birimli kalem müşteriye satış biriminde yazılır (miktar, birim, fiyat); tutar aynıdır.
         id: s.id, kod: s.malzemeKodu, ad: s.tanim, miktar: s.siparisBirimi?.miktar ?? s.miktar, birim: s.siparisBirimi?.ad ?? s.birim, yerlilik: s.yerlilikOrani,
+        aciklama: s.aciklama ?? null, musteriKodu: s.musteriKodu ?? null,
         birimFiyat: girilenFiyat(fiyat.get(s.id)), iskontoluFiyat: satisIskontolu(fiyat.get(s.id)?.iskontoluFiyat ?? null, s), tutar: fiyat.get(s.id)?.tutar ?? null,
       })),
       musteri: veri.data.musteri, ilgili,

@@ -568,6 +568,7 @@ export function kabulKalemReddi(durum: TeklifDurumu, kabulKumesi: number | null,
 export interface KarsilastirilanKalem {
   malzemeNo: number | null; tanim: string; miktar: string; birim: string | null; yerlilikOrani: string | null;
   birimGirdisi: { siparisBirimiId: number; miktar: string; katsayi: string } | null;
+  aciklama: string | null; musteriKodu: string | null;
 }
 export function kalemKumesiDegisir(eski: readonly KarsilastirilanKalem[], yeni: readonly KarsilastirilanKalem[]): boolean {
   const sayi = (a: string | null, b: string | null, basamak: number) => (a === null || b === null ? a === b : olcekle(a, basamak) === olcekle(b, basamak));
@@ -575,9 +576,30 @@ export function kalemKumesiDegisir(eski: readonly KarsilastirilanKalem[], yeni: 
     : a.siparisBirimiId === b.siparisBirimiId && sayi(a.miktar, b.miktar, 3) && sayi(a.katsayi, b.katsayi, 6));
   return eski.length !== yeni.length || eski.some((e, i) => {
     const y = yeni[i];
-    return y === undefined || e.malzemeNo !== y.malzemeNo || e.tanim !== y.tanim || e.birim !== y.birim || !sayi(e.miktar, y.miktar, 3)
+    return y === undefined || e.malzemeNo !== y.malzemeNo || e.tanim !== y.tanim || e.birim !== y.birim || e.aciklama !== y.aciklama || e.musteriKodu !== y.musteriKodu || !sayi(e.miktar, y.miktar, 3)
       || !sayi(e.yerlilikOrani, y.yerlilikOrani, 2) || !birimAyni(e.birimGirdisi, y.birimGirdisi);
   });
+}
+
+// 5044: gövdede hiç gelmeyen kalem metni kayıtlı olanla tamamlanır: alanı bilmeyen açık ekran başkasının yazdığını silmesin. Kalem,
+// aynı sırada ve aynı kart ya da tanımla duruyorsa aynı kalemdir.
+export interface KalemMetinleri { aciklama: string | null; musteriKodu: string | null }
+export function kalemMetinleri(
+  k: { malzemeNo: number | null; tanim: string; aciklama?: string | null | undefined; musteriKodu?: string | null | undefined },
+  kayitli: ({ malzemeNo: number | null; tanim: string } & KalemMetinleri) | undefined,
+): KalemMetinleri {
+  const ayni = kayitli !== undefined && (kayitli.malzemeNo === null ? k.tanim === kayitli.tanim : k.malzemeNo === kayitli.malzemeNo);
+  return {
+    aciklama: k.aciklama === undefined ? (ayni ? kayitli.aciklama : null) : k.aciklama,
+    musteriKodu: k.musteriKodu === undefined ? (ayni ? kayitli.musteriKodu : null) : k.musteriKodu,
+  };
+}
+
+// 5044: sipariş kaleminde müşteri kodunun yeri yoktur; dönüşümde kaybolmasın diye açıklamaya yazılır. Kod başta durur:
+// Logo yardımcısı satır açıklamasını 250 karakterde keser.
+export function sipariseGecenAciklama(k: { aciklama?: string | null | undefined; musteriKodu?: string | null | undefined }): string | null {
+  const kod = k.musteriKodu ? `Müşteri kodu: ${k.musteriKodu}` : null;
+  return [kod, k.aciklama].filter(Boolean).join(' · ') || null;
 }
 
 // 4576 a: kabul geri alınınca teklif verilmiş duruma döner; son sürümün iskontosu onay bekliyorsa onay bekler (TKL-15).

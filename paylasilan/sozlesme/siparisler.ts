@@ -343,6 +343,7 @@ export const iskontoSemasi = z.string().trim().regex(ISKONTO, 'İskonto 0 ile 99
 const YERLILIK = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 export const yerlilikSemasi = z.string().trim().regex(YERLILIK, 'Yerlilik oranı 0 ile 100 arasında, en çok iki ondalıklı olmalı.');
 
+const kalemMetni = (azami: number) => z.string().max(azami, `En çok ${azami} karakter.`).nullable().transform((m) => m?.trim() || null).optional();
 export const teklifSatiriGovdesi = z.object({
   // Kartı henüz açılmamış parça tanımla girilir; siparişe dönüşmeden kart bağlanır (TKL-06).
   malzemeNo: z.number().int().positive().nullish().transform((m) => m ?? null),
@@ -357,6 +358,10 @@ export const teklifSatiriGovdesi = z.object({
   // 4612 a: kalemin projesi; boşsa başlığın projesi. ayriProje kaleme ayrı yeni müşteri projesi açar (projeId yok sayılır).
   projeId: z.number().int().positive().nullable().optional(),
   ayriProje: z.boolean().optional(),
+  // 5044: kişinin yazdığı kalem açıklaması (kartınki değil) ve müşterinin parça kodu; ikisi birlikte sipariş kaleminin açıklamasına
+  // sığar. Alan hiç gelmezse kayıtlı değer kalır (dağıtımdan önce açılmış ekran silmesin); boş ya da null siler.
+  aciklama: kalemMetni(400),
+  musteriKodu: kalemMetni(60),
 });
 
 const teklifAlanlari = {
@@ -525,6 +530,9 @@ export const teklifSatiriSemasi = z.object({
   siparisBirimi: z.object({ id: z.number().int(), ad: z.string(), katsayi: ondalikMetinSemasi, miktar: ondalikMetinSemasi }).nullable(),
   // 4612 a: kalemin projesi; 4612'den önceki teklifte null.
   proje: teklifProjeSecenegiSemasi.nullable().optional(),
+  // 5044: kalemde yazılan açıklama ve müşterinin parça kodu; yazılmadıysa null.
+  aciklama: z.string().nullable().optional(),
+  musteriKodu: z.string().nullable().optional(),
 });
 
 export const teklifSurumuSemasi = z.object({

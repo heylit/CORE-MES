@@ -142,9 +142,10 @@ test('Yeni teklif (3301, 3829, 4423, 4457): Teklifler sayfasında tek form; fiya
   await expect(talep.getByLabel(/^Kalem 1 birim fiyat/)).toBeVisible();
   await expect(talep.getByLabel(/^Kalem 1 tanım/)).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-  // 3301-5, 3400-1: malzemesiz kalemde ileti görünür; tanıma yazınca kartlar kutunun altında ekrandan taşmadan açılır;
+  // 3301-5, 3400-1: tanıma yazınca kartlar kutunun altında ekrandan taşmadan açılır;
   // listeden seçilince tanım isteğe bağlıdır ve kartın adı yazılır.
-  await expect(page.getByText('Kartsız kalem', { exact: true })).toBeVisible();
+  // 5044: açıklama yazılabilir kutudur; kartsızlık, kalem yazılınca altında okunur.
+  await expect(talep.getByLabel(/^Kalem 1 açıklama/)).toBeEditable();
   const tanimKutusu = page.getByRole('combobox', { name: /^Kalem 1 tanım/ });
   // 5044: "seçmezseniz" açıklaması geniş açılır alanda, seçeneklerin altındadır; tanım yazılınca kalemin altında kural okunur.
   await tanimKutusu.fill('ab');

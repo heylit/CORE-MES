@@ -26,7 +26,8 @@ function yuzde(e: string, y: string): number | null {
 }
 
 const ayniSayi = (a: string | null, b: string | null): boolean => a === b || (a !== null && b !== null && Number(a) === Number(b));
-const ayniKalem = (e: Satir, y: Satir): boolean => ayniSayi(e.miktar, y.miktar) && e.tanim === y.tanim && e.birim === y.birim
+const ayniMetin = (a: string | null | undefined, b: string | null | undefined): boolean => (a ?? '') === (b ?? '');
+const ayniKalem = (e: Satir, y: Satir): boolean => ayniSayi(e.miktar, y.miktar) && e.tanim === y.tanim && e.birim === y.birim && ayniMetin(e.aciklama, y.aciklama) && ayniMetin(e.musteriKodu, y.musteriKodu)
   && (e.siparisBirimi?.id ?? null) === (y.siparisBirimi?.id ?? null) && ayniSayi(e.yerlilikOrani, y.yerlilikOrani);
 
 // 4687: kalemleri farklı iki sürüm; kalem kartıyla (kartsızda tanımıyla) eşleşir. Eklenen, çıkan ve bilgisi değişen kalem döner;

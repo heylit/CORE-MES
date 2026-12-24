@@ -378,6 +378,69 @@ describe('5044 teklif ve RFQ kaleminde malzeme kodu', () => {
   });
 });
 
+describe('5044 D3: teklif kaleminin açıklaması ve müşteri kodu', () => {
+  const teklifAc = async (ayar?: Ayar) => {
+    const yazmalar = kur(ayar);
+    ac('/siparisler/teklifler/yeni');
+    await screen.findByRole('combobox', { name: /^Kalem 1 malzeme kodu/ });
+    const musteri = screen.getByRole('combobox', { name: /^Müşteri/ });
+    odakla(musteri); yaz(musteri, 'ORN');
+    fireEvent.click(await screen.findByRole('option', { name: /ORN Musteri/ }));
+    yaz(alan(/^Konu/), 'ORN ihtiyac');
+    yaz(alan(/^Kalem 1 tanım/), 'ORN ozel parca');
+    yaz(alan(/^Kalem 1 miktar/), '3');
+    return yazmalar;
+  };
+  const kaydet = async () => { fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' })); await ses(); };
+
+  it('kartı bulunmayan kod, arama bitince müşteri kodu olarak kaydedilir ve bu kalemin altında yazar; yazılan açıklama gider', async () => {
+    const yazmalar = await teklifAc();
+    kodGir(1, ' ORN-MK-1 ');
+    expect(await screen.findByText(/Kartı yok: ORN-MK-1 müşteri kodu olarak kaydedilir/)).toBeTruthy();
+    yaz(alan(/^Kalem 1 açıklama/), ' Sert eloksal ');
+    await kaydet();
+    await waitFor(() => expect(yazmalar).toHaveLength(1));
+    expect(yazmalar[0]?.govde.satirlar[0]).toMatchObject({ malzemeNo: null, tanim: 'ORN ozel parca', musteriKodu: 'ORN-MK-1', aciklama: 'Sert eloksal' });
+  });
+
+  it('arama sürerken, düşünce ya da birden çok kart bulununca kod müşteri kodu sayılmaz, kayıt durur', async () => {
+    let birak = () => {};
+    const yazmalar = await teklifAc({ beklet: { 'ORN-GEC': new Promise<void>((r) => { birak = r; }) }, hatali: new Set(['ORN-DUSEN']) });
+    kodGir(1, 'ORN-GEC');
+    await kaydet();
+    expect(yazmalar).toHaveLength(0);
+    birak();
+    expect(await screen.findByText(/Kartı yok: ORN-GEC/)).toBeTruthy();
+    for (const kod of ['ORN-DUSEN', 'ORN-IKI']) {
+      kodGir(1, kod);
+      await ses();
+      await kaydet();
+      expect(yazmalar).toHaveLength(0);
+      expect(screen.queryByText(/müşteri kodu olarak kaydedilir/)).toBeNull();
+    }
+  });
+
+  it('60 karakteri aşan müşteri kodu ve 400 karakteri aşan açıklama kendi kutusunda yazar, kayıt gitmez', async () => {
+    const yazmalar = await teklifAc();
+    kodGir(1, 'K'.repeat(61));
+    await screen.findByText(/müşteri kodu olarak kaydedilir/);
+    yaz(alan(/^Kalem 1 açıklama/), 'x'.repeat(401));
+    await kaydet();
+    expect([yazmalar.length, screen.queryAllByText('Müşteri kodu en çok 60 karakter.').length > 0, screen.queryAllByText('En çok 400 karakter.').length > 0]).toEqual([0, true, true]);
+  });
+
+  it('kartın açıklaması yalnız yer tutucudur, kaydedilmez; kart seçilirken yazılmış yanlış kod müşteri kodu olmaz', async () => {
+    const yazmalar = await teklifAc();
+    kodGir(1, 'ORN-YANLIS');
+    await screen.findByText(/Kartı yok: ORN-YANLIS/);
+    kodGir(1, 'ORN-A100');
+    await waitFor(() => expect(alan(/^Kalem 1 açıklama/).placeholder).toBe('Kart aciklamasi'));
+    await kaydet();
+    await waitFor(() => expect(yazmalar).toHaveLength(1));
+    expect(yazmalar[0]?.govde.satirlar[0]).toMatchObject({ malzemeNo: 100, aciklama: null, musteriKodu: null });
+  });
+});
+
 describe('5044 D4: Excel\'den kalem yapıştırma', () => {
   const tablo = (o: HTMLElement, metin: string) => fireEvent.paste(o, { clipboardData: { getData: () => metin } });
   const acSiparis = async () => { ac('/siparisler/yeni'); await screen.findByRole('combobox', { name: /^Kalem 1 malzeme kodu/ }); };
