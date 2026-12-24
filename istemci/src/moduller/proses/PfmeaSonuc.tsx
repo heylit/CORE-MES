@@ -67,11 +67,11 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir, gerekcele
             </li>
           ))}
         </ul>
-        {yazabilir && !guncel && bos.length > 0 && (
+        {yazabilir && !guncel && (bos.length > 0 || belirsiz > 0) && (
           <div className="tc-proses-pf-gerekceler">
             {belirsiz > 0 && (
               <p className="tc-proses-uyari" data-ton="uyari">
-                <Simge ad="alert" />{`${String(belirsiz)} zincirin operasyonu belirsiz; hiçbir operasyonu doldurmaz ve belgede ayrı basılır. Gerekçe yazmadan önce zinciri operasyonuna bağlayın.`}
+                <Simge ad="alert" />{`${String(belirsiz)} zincirin operasyonu belirsiz; hiçbir operasyonu doldurmaz ve belgede ayrı basılır. Yayından önce zinciri operasyonuna bağlayın.`}
               </p>
             )}
             {bos.map((o) => (

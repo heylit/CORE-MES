@@ -733,6 +733,12 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual([kalkan.satirlar.length, kalkan.satirlar[0]!.operasyonId, kalkan.surum], [1, ara.operasyonId, p.surum]);
     assert.deepEqual((await o().vt.tx((db) => pfmeaGetir(db, parca))).pfmea!.isOgeleri.length, 1);
     assert.match(JSON.stringify((await istek('proses', 'POST', `/proses/pfmea/${String(parca)}/yayinla`, { surum: kalkan.surum, bosOperasyonlar: [] })).govde), /OP 10, OP 20/);
+    // Yayın kalkan operasyonu adıyla ve rotada değil diye dondurur; kontrol planı ona numara vermez, numarası bugün komşunundur.
+    await tamam('proses', 'POST', `/proses/pfmea/${String(parca)}/yayinla`, await yayinGovdesi(kalkan.surum));
+    const yay = (await oku('proses')).pfmea!.yayinlar[0]!.revizyon;
+    const { icerik } = pfmeaYayinCevabi.parse(await tamam('proses', 'GET', `/proses/pfmea/yayin?malzemeNo=${String(parca)}&revizyon=${String(yay)}`));
+    assert.deepEqual(icerik.operasyonlar.filter((x) => !x.rotada).map((x) => [x.operasyonId, x.ad]), [[ara.operasyonId, 'ORN araya']]);
+    assert.deepEqual((await o().vt.tx((db) => pfmeaKontrolKaynagi(db, parca)))!.zincirler.map((z) => z.opNo), [null]);
     const tasi = (kim: string, ek: object = {}) => istek<{ surum: number }>(kim, 'POST', `/proses/pfmea/${String(parca)}/operasyon-tasi`, {
       surum: kalkan.surum, kaynak: { operasyonId: ara.operasyonId, opNo: kalkan.satirlar[0]!.opNo }, hedefOperasyonId: ilk.operasyonId, ...ek,
     });
@@ -768,9 +774,16 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual((await oku('proses')).pfmea!.satirlar.map((z) => [z.operasyonId, z.opNo]), [[null, kayitli], [null, null]], 'belirsiz kayıt numarasını yitirmez');
     assert.equal((await istek('proses', 'POST', yol(), { surum: y.govde.surum, satirlar: [...girdi, satir({ operasyonId: null, opNo: kayitli })] })).durum, 400, 'yeni belirsiz kayıt doğmaz');
 
-    const t = await tamam<{ surum: number }>('proses', 'POST', `/proses/pfmea/${String(parca)}/operasyon-tasi`, { surum: y.govde.surum, kaynak: { operasyonId: null, opNo: kayitli }, hedefOperasyonId: ilk.operasyonId });
+    // Başka numaralı belirsiz kayıt aynı taşımaya katılmaz.
+    const baskaNo = ops[1]!;
+    const iki = await yapiYaz(y.govde.surum, [...p.isOgeleri, { sira: 9, operasyonId: baskaNo.operasyonId, opNo: baskaNo.opNo, tur: 'makine', ad: 'ORN-T09' }], [...p.islevler, { sira: 9, operasyonId: baskaNo.operasyonId, opNo: baskaNo.opNo, isOgesiSira: 9, metin: 'ORN öbür işlev', balonNo: null }]);
+    assert.equal(iki.durum, 200, JSON.stringify(iki.govde));
+    await tamam('proses', 'POST', yol(), { surum: iki.govde.surum, satirlar: [...girdi, satir({ operasyonId: null, opNo: null, gerekce: 'ORN gerekçe' }), satir({ operasyonId: baskaNo.operasyonId, opNo: baskaNo.opNo, gerekce: 'ORN gerekçe' })] });
+    for (const x of ['satiri', 'is_ogesi', 'islev']) await o().sahip.sorgu(`UPDATE proses_pfmea_${x} SET operasyon_id = NULL WHERE malzeme_id = $1`, [parca]);
+    const ikili = (await oku('proses')).pfmea!;
+    const t = await tamam<{ surum: number }>('proses', 'POST', `/proses/pfmea/${String(parca)}/operasyon-tasi`, { surum: ikili.surum, kaynak: { operasyonId: null, opNo: kayitli }, hedefOperasyonId: ilk.operasyonId });
     const s = (await oku('proses')).pfmea!;
-    assert.deepEqual([s.satirlar.map((z) => z.operasyonId), s.isOgeleri[0]!.operasyonId, s.islevler[0]!.operasyonId], [[ilk.operasyonId, null], ilk.operasyonId, ilk.operasyonId], 'operasyonsuz zincir taşınmaz');
+    assert.deepEqual([s.satirlar, s.isOgeleri, s.islevler].map((l) => [...l].sort((a, b) => a.sira - b.sira).map((z) => z.operasyonId)), [[ilk.operasyonId, null, null], [ilk.operasyonId, null], [ilk.operasyonId, null]], 'operasyonsuz ve başka numaralı belirsiz kayıt taşınmaz');
     assert.ok(!(await yayinGovdesi(t.surum)).bosOperasyonlar.some((b) => b.operasyonId === ilk.operasyonId));
     const baska = (await o().vt.tx(async (db) => yururlukteOperasyonlar(db, [(await ornekMalzemeNo(db, 'mil'))!])))[0]!;
     for (const govde of [{ operasyonId: baska.operasyonId, opNo: baska.opNo }, { operasyonId: baska.operasyonId, opNo: ilk.opNo }]) {
