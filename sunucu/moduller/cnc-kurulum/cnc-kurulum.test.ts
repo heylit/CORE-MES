@@ -819,6 +819,23 @@ describe('cnc-kurulum kayıt deposu (gerçek PostgreSQL)', () => {
     });
   });
 
+  test('4957: tezgâh listesi üretimde çalışması açık olan makineyi söyler; bitmiş çalışma ve talaşlı olmayan makine sayılmaz', async () => {
+    const calisanlar = async () => (await istek(okur, 'GET', '/cnc-kurulum/tezgahlar')).json<{ calisanMakineler: number[] }>().calisanMakineler;
+    const ust = await ustEmirAc('P-CALISAN');
+    const no = async (kod: string) => Number((await tezgahAc(kod, istasyonId)).slice(2));
+    const acik = await no('ORN-CAL-1'), bitmis = await no('ORN-CAL-2');
+    const isEmriId = await isEmriEkle(ust, 10, istasyonId!);
+    for (const [m, bitti] of [[acik, false], [bitmis, true]] as const) {
+      await ortam!.sahip.sorgu(
+        `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, bitis, kapatan_id)
+         VALUES ($1, $2, $3, $4, $5, now(), CASE WHEN $6 THEN now() END, CASE WHEN $6 THEN $5::int END)`,
+        [ust, isEmriId, istasyonId, m, yoneticiId, bitti]);
+    }
+    assert.deepEqual(await calisanlar(), [acik]);
+    await ortam!.sahip.sorgu("UPDATE istasyon SET tip = 'depo' WHERE id = $1", [istasyonId]);
+    try { assert.deepEqual(await calisanlar(), []); } finally { await ortam!.sahip.sorgu("UPDATE istasyon SET tip = 'talasli' WHERE id = $1", [istasyonId]); }
+  });
+
   describe('4957: seçili iş emri kişiye göredir', () => {
     type Durum = Kayit & { ortakSurum: number | null; emirSurum: number | null };
     const durumu = async (cerez: string) => (await kayit(cerez, DURUM_ANAHTARI)) as Durum;

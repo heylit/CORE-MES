@@ -178,7 +178,8 @@ export const tezgahSemasi = z.object({
   makineId: z.number().int(), kod: z.string(), ad: z.string(), istasyonId: z.number().int().nullable(), aktif: z.boolean(), ayar: tezgahAyariSemasi.nullable(),
   surum: z.number().int().nonnegative(),
 });
-export const tezgahlarCevabi = z.object({ tezgahlar: z.array(tezgahSemasi) });
+// calisanMakineler: üretimde şu an açık çalışması olan makineler (yalnız kimlik; iş bilgisi verilmez).
+export const tezgahlarCevabi = z.object({ tezgahlar: z.array(tezgahSemasi), calisanMakineler: z.array(z.number().int()) });
 export const tezgahParametresi = z.object({ makineId: z.coerce.number<number>().int().positive().max(2147483647) });
 export const tezgahAyarGovdesi = tezgahAyariSemasi.extend({ beklenenSurum: z.number().int().min(0).max(2147483647) })
   .refine((g) => g.canliDevir === null || g.canliTakim === true, { message: 'Canlı takım devri yalnız canlı takımlı tezgâhta girilir.', path: ['canliDevir'] });

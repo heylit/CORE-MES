@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { gParse, SAMPLE_HEID, SAMPLE_ISO } from './gkod.ts';
+import { gParse } from './gkod.ts';
+import { SAMPLE_HEID, SAMPLE_ISO } from './test-programlari.ts';
 
 // Örneklerin vermediği yolları da sınar (G18 yay, G91, inç, G99, torna mm/dev, makro, M91, PLANE, polar, CR, döngü uyarıları).
 const EK_ISO = ['G20 G18 G91 T5 M6', 'G0 X1 Z1 S800 M3', 'G2 X0.5 Z-0.5 R0.5 F4', 'G90 G19 G3 Y10 Z5 J2 K0', 'G99 G81 X5 Y5 Z-3 R1 F100', 'Y10', 'G80',

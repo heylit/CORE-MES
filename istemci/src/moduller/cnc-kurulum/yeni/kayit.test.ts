@@ -93,8 +93,38 @@ describe('KayitYazici', () => {
     }
   });
 
+  it('sunucunun reddettiği kayıt söylenir ve gösterge "kaydedilmedi" der; sonraki yazma kabul edilince "kaydedildi" olur (4957)', async () => {
+    const durumlar: (string | null)[] = [];
+    const cevaplar = [() => Promise.reject(new ApiHatasi(422, { kod: 'GECERSIZ', mesaj: 'Adet eksi olamaz.' })), () => Promise.resolve({ kayit: { surum: 5 } })];
+    const { y, uyarilar } = kur({ isle: () => cevaplar.shift()!(), kayitDurumu: (d) => { if (durumlar.at(-1) !== d) durumlar.push(d); } }, { [ANAHTAR]: { deger: '{"a":0}', surum: 3 } });
+    y.eylem();
+    expect(durumlar).toEqual([]);
+    y.degistir(ANAHTAR, '{"a":1}');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(uyarilar).toEqual(['Kurulum kaydedilmedi: Adet eksi olamaz.']);
+    expect(durumlar).toEqual(['kaydediliyor', 'kaydedilmedi']);
+    y.degistir(ANAHTAR, '{"a":2}');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(uyarilar).toHaveLength(1);
+    expect(durumlar.at(-1)).toBe('kaydedildi');
+  });
+
+  it('sunucuya gitmeyen değişiklikte gösterge "kaydedildi" demez (4957)', async () => {
+    const durumlar: (string | null)[] = [];
+    const cevaplar = [{ kayit: { surum: 3 }, gonderilmedi: true }, { kayit: { surum: 4 } }];
+    const { y } = kur({ isle: () => Promise.resolve(cevaplar.shift()), kayitDurumu: (d) => { durumlar.push(d); } }, { [ANAHTAR]: { deger: '{"a":0}', surum: 3 } });
+    y.eylem();
+    y.degistir(ANAHTAR, '{"a":1}');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(durumlar.at(-1)).toBeNull();
+    y.degistir(ANAHTAR, '{"a":2}');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(durumlar.at(-1)).toBe('kaydedildi');
+  });
+
   it('sınırı aşan kaydı göndermez, bir kez uyarır', async () => {
-    const { y, istekler, uyarilar } = kur({ azamiBayt: 50 });
+    const durumlar: (string | null)[] = [];
+    const { y, istekler, uyarilar } = kur({ azamiBayt: 50, kayitDurumu: (d) => { durumlar.push(d); } });
     y.eylem();
     y.degistir(ANAHTAR, JSON.stringify({ uzun: 'x'.repeat(100) }));
     await vi.advanceTimersByTimeAsync(1000);
@@ -102,6 +132,7 @@ describe('KayitYazici', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(istekler).toHaveLength(0);
     expect(uyarilar).toEqual([BUYUK_ILETISI]);
+    expect(durumlar.at(-1)).toBe('kaydedilmedi');
   });
 
   it('bağlantı hatasında yeniden dener; bosalt bekleyen her yazmayı bitirir', async () => {

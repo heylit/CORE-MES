@@ -15,6 +15,7 @@ type Yanit = { durum?: number; govde: unknown };
 function ac(yaz: Yanit[], guncel?: unknown) {
   const istekler: { yol: string; govde: Record<string, unknown> }[] = [];
   const uyarilar: string[] = [];
+  const durumlar: (string | null)[] = [];
   let surum = 1;
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api/cnc-kurulum', '');
@@ -28,13 +29,13 @@ function ac(yaz: Yanit[], guncel?: unknown) {
   const metin = JSON.stringify(ILK);
   const y = new KayitYazici({
     isle: kopruKur(false, metin, undefined, true, true), yazabilir: true, maliyetGorur: true, onek: 'cnc-kurulum-motoru', emirAnahtari: EMIR,
-    durumAnahtari: DURUM_ANAHTARI, uyar: (i) => { uyarilar.push(i); }, baskasi: baskasindanAl,
+    durumAnahtari: DURUM_ANAHTARI, uyar: (i) => { uyarilar.push(i); }, baskasi: baskasindanAl, kayitDurumu: (d) => { durumlar.push(d); },
   }, { [DURUM_ANAHTARI]: { deger: metin, surum: 1, ortakSurum: 1, emirSurum: 1 }, [EMIR]: { deger: JSON.stringify({ id: 7, uretimEmriId: 3 }), surum: 1 } });
   durumKur(metin, (a, m) => { y.degistir(a, m); });
   y.eylem();
   const kaydet = async (degistir: () => void) => { degistir(); save(); await vi.advanceTimersByTimeAsync(1000); };
   const giden = (yol: string) => istekler.filter((i) => i.yol === yol).map((i) => i.govde);
-  return { kaydet, uyarilar, dusus: () => giden('/takimlar/stok-dus'), olay: () => giden('/takimlar/olaylar'), giden };
+  return { kaydet, uyarilar, durum: () => durumlar.at(-1), dusus: () => giden('/takimlar/stok-dus'), olay: () => giden('/takimlar/olaylar'), giden };
 }
 const mo = () => state['mo'] as Record<string, unknown>;
 const adet = (kimlik: string, qty: number) => { state.inv[kimlik] = { ...state.inv[kimlik]!, qty }; };
@@ -84,6 +85,10 @@ it('çakışan kayıttaki ötekinden bağımsız düşüm kaybolmaz: sonraki kay
   expect(alanlar).toEqual(expect.arrayContaining([['inv', 'f-12'], ['mo', 'b']]));
   expect(alanlar).not.toContainEqual(['mo', 'a']);
   expect(mo()['a']).toEqual({ rpm: 2 });
+  // Ekranda kayıtlı olmayan bir değer durdukça gösterge "Kaydedildi" demez.
+  expect(e.durum()).toBe('kaydedilmedi');
+  await e.kaydet(() => { mo()['a'] = { rpm: 3 }; });
+  expect(e.durum()).toBe('kaydedildi');
 });
 
 it('kayıt yoldayken kişi aynı takımı düşerse ötekinin değeri geçer ve söylenir; iki kat düşmez', async () => {

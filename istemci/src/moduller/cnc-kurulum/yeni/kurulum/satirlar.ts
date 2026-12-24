@@ -1,7 +1,7 @@
 import { save, state } from '../depo.ts';
 import { D, defaults } from '../durum.ts';
 import { clamp, pad2 } from '../bicim.ts';
-import { allCons, allGauges, allMachines, allMaterials, bt, byId, cust, dirtyUsage, machine, tkey, toolLib, tools } from '../secici.ts';
+import { allCons, allGauges, allMachines, allMaterials, bt, byId, cust, dirtyUsage, machine, tkey, toolLib, tools, magaziniYaz } from '../secici.ts';
 import type { Kalem } from '../veri/tipler.ts';
 import type { RenkAdi } from './renk.ts';
 
@@ -56,9 +56,8 @@ export function rowDefs(): CarkAdimi[] {
   out.push(single('wcs', m.ctrl === 'heid' ? 'Referans Noktası (Preset)' : 'İş Koordinatı', 'KOORDİNAT', 'mor', wcs, () => state.wcs[machine().ctrl], (id) => { state.wcs[machine().ctrl] = id; }));
   out.push(single('coolant', 'Soğutma', 'SOĞUTMA', 'ok', D.COOL, () => state.coolant, (id) => { state.coolant = id; }));
   const lib = toolLib(m), unit = m.type === 'lathe' ? 'Taret İstasyonu ' : 'Takım Cebi ';
-  tools();
   for (let p = 0; p < m.pockets; p++) {
-    const d = single(`T${String(p + 1)}`, unit + String(p + 1), `TAKIM · T${pad2(p + 1)}`, 'vurgu', lib, () => tools()[p], (id) => { tools()[p] = id; });
+    const d = single(`T${String(p + 1)}`, unit + String(p + 1), `TAKIM · T${pad2(p + 1)}`, 'vurgu', lib, () => tools()[p], (id) => { magaziniYaz()[p] = id; });
     d.pocket = p; d.isTool = true; out.push(d);
   }
   out.push({ key: 'gauges', title: 'Ölçüm Aletleri', cat: 'ÖLÇÜM', col: 'sari', type: 'multi', options: allGauges(), list: () => state.gauges });

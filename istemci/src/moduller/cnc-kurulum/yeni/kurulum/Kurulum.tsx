@@ -7,7 +7,7 @@ import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { state, useCncSurum } from '../depo.ts';
 import { D } from '../durum.ts';
 import { fint, fmt, pad2 } from '../bicim.ts';
-import { byId, holderIdFor, invKey, machine, material, stockOf, toolById, tools } from '../secici.ts';
+import { byId, holderIdFor, invKey, machine, magazinDolulugu, material, stockOf, toolById, tools } from '../secici.ts';
 import { coolHint, cutData, holderOf } from '../hesap/kesme.ts';
 import { openDefs, useGorunum, useTuslar } from '../gorunum.ts';
 import { Sahne } from '../sahne/Sahne.tsx';
@@ -161,7 +161,7 @@ function KurulumKarti({ meta }: { meta: boolean }) {
           </button>
         );
       })}
-      <div className="tc-ck-sh">Takımlar <em>{loaded} / {m.pockets} dolu</em></div>
+      <div className="tc-ck-sh">Takımlar <em>{magazinDolulugu(m)}</em></div>
       <div className="tc-ck-tlist">
         {arr.map((id, p) => {
           const t = toolById(id), ri = GENEL_ADIM + p, on = ri === K.active;

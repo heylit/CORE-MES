@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { state as kayit } from '../depo.ts';
 import { lifeCompute } from './analiz.ts';
 import { AnalizPaneli } from './AnalizPaneli.tsx';
 import { OmurKartAkisi, type AkisCarki } from './OmurKartAkisi.tsx';
@@ -48,17 +49,20 @@ describe('Takip paneli yetkisi', () => {
     takip(HICBIRI);
     expect(dugme('Takım değiştirildi')).toBeNull();
     expect(screen.queryByLabelText('Değiştirince depodan 1 yedek düş')).toBeNull();
-    expect(dugme('Örnek verileri yükle')).toBeNull();
     expect(screen.getByLabelText('Kullanılan süre (dk)')).toHaveProperty('disabled', true);
     expect(screen.getByLabelText('Günlük üretim (adet)')).toHaveProperty('disabled', true);
     expect(dugme('Ayrıntılı analiz')).not.toBeNull();
   });
-  it('örnek veri yalnız yazma yetkisiyle ve tıklanınca yüklenir (210.1)', () => {
-    const degisti = takip(HEPSI);
-    expect(state.lifeDemo).toBeUndefined();
-    fireEvent.click(dugme('Örnek verileri yükle')!);
-    expect(state.lifeDemo).toBe('demo');
-    expect(degisti).toHaveBeenCalled();
+  it('magazini girilmemiş tezgâhta takım sayısı yerine "Girilmedi" yazar (4957)', () => {
+    takip(HEPSI);
+    expect(screen.getByText('Girilmedi')).toBeTruthy();
+    cleanup();
+    kayit.tools['m1'] = ['em10'];
+    try { takip(HEPSI); expect(screen.queryByText('Girilmedi')).toBeNull(); } finally { delete kayit.tools['m1']; }
+  });
+  it('örnek veri yükleme düğmesi yoktur (4957)', () => {
+    takip(HEPSI);
+    expect(dugme('Örnek verileri yükle')).toBeNull();
   });
   it('depo adedi: düşme stok yetkisiyle, artırma yazma yetkisiyle', () => {
     const k: DepoKarti = { depot: true, t: TAKIMLAR[0]!, id: 'em10', key: 'em10', stock: { st: 'ok', avail: 2, qty: 3, used: 1, min: 0 }, shelf: 'Parmak', u: undefined, g: 'd_mill' };

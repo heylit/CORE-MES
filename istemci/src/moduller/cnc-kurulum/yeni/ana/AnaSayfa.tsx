@@ -6,7 +6,7 @@ import { allMachines, byId, material } from '../secici.ts';
 import { fmtDur } from '../hesap/omur.ts';
 import { fmtT } from '../hesap/gkod.ts';
 import {
-  PR, PR_GROUPS, prChecks, prFinalDone, prInfo, prIsDone, prMachineChanged, prProg, prProgress, prSeq, prSrcText, prStk, prStkKg, prStkLabel, PS, STK_SRC,
+  PR, PR_GROUPS, prChecks, prFinalDone, prInfo, prIsDone, prMachineChanged, prProg, prProgress, prSeq, prSrcText, prStk, prStkKg, prStkLabel, PS, STK_SRC, prProgAdi,
 } from '../hesap/hazirlik.ts';
 import { hazirlikYazdir } from '../kurulum/disari.ts';
 import { HazirlikSimgesi } from '../kurulum/HazirlikSimgesi.tsx';
@@ -68,8 +68,8 @@ export function AnaSayfa() {
   let ch: { lvl: string }[] = [];
   try { ch = prChecks() as { lvl: string }[]; } catch { ch = []; }
   const ne = ch.filter((c) => c.lvl === 'err').length, nw = ch.filter((c) => c.lvl === 'warn').length;
-  const running = D0.machines.filter((x) => hStat(x.m.id) === 'run').length;
-  const ariza = D0.machines.filter((x) => hStat(x.m.id) === 'down').length;
+  const running = D0.machines.filter((x) => hStat(x.m) === 'run').length;
+  const ariza = D0.machines.filter((x) => hStat(x.m) === 'down').length;
   const tarih = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   const tezgahaGit = (id: string, a: 'prep' | 'life' | 'setup'): void => {
@@ -112,10 +112,10 @@ export function AnaSayfa() {
         <SayiKarti baslik="Bugünkü üretim" simge="chart" sayi={D0.today} altMetin={D0.today === null ? 'bugün kayıt yok' : 'adet kaydedildi'} yol={yol('life')} />
       </div>
 
-      <Kart baslik="Tezgâhlar" sag={<span className="tc-cl-soluk">{`${String(D0.machines.length)} tezgâh · durumları elle seçin`}</span>}>
+      <Kart baslik="Tezgâhlar" sag={<span className="tc-cl-soluk">{`${String(D0.machines.length)} tezgâh · çalışan tezgâh üretimden gelir`}</span>}>
         <div className="tc-cl-tezgahlar-izgara">
           {D0.machines.map((x) => {
-            const m = x.m, I = prInfo(m) as { ctrlUnit?: string }, st = hStatOf(hStat(m.id)), w = x.worst, isPrep = m.id === pm.id;
+            const m = x.m, I = prInfo(m) as { ctrlUnit?: string }, st = hStatOf(hStat(m)), w = x.worst, isPrep = m.id === pm.id;
             const tot = x.cards.length;
             return (
               <article key={m.id} className="tc-cl-tezgah-kart" data-durum={st.k}>
@@ -124,7 +124,7 @@ export function AnaSayfa() {
                   <div className="tc-cl-tk-ad">
                     <b>{m.name}</b>
                     <small>{`${I.ctrlUnit || (m.ctrl === 'heid' ? 'Heidenhain' : 'ISO / G-kod')} · ${m.taper ?? ''}`}</small>
-                    {yetki.yazabilir
+                    {yetki.yazabilir && st.k !== 'run'
                       ? (
                         <select
                           className="tc-alan-kutu tc-cl-tk-durum" aria-label={`${m.name}: durum`} value={st.k}
@@ -144,8 +144,8 @@ export function AnaSayfa() {
                   }, { x: 0, el: [] }).el}
                 </svg>
                 <div className="tc-cl-tk-satir">
-                  <span>{m.type === 'lathe' ? 'Taret' : 'Magazin'} <b>{`${String(x.fill)}/${String(m.pockets)}`}</b></span>
-                  {x.n.over + x.n.crit
+                  <span>{m.type === 'lathe' ? 'Taret' : 'Magazin'} <b>{x.girildi ? `${String(x.fill)}/${String(m.pockets)}` : 'Girilmedi'}</b></span>
+                  {tot === 0 ? null : x.n.over + x.n.crit
                     ? <b className="tc-cl-kirmizi"><Simge ad="alert" boyut="k" /> {x.n.over + x.n.crit} değişmeli</b>
                     : <b className="tc-cl-yesil"><Simge ad="check" boyut="k" /> ömürler iyi</b>}
                 </div>
@@ -177,7 +177,7 @@ export function AnaSayfa() {
             <Halka parcalar={[[pr.d, fin ? 'yesil' : 'turuncu'], [pr.n - pr.d, 'gri']]} etiket={fin ? '✓' : `%${String(hPct(pr.pct))}`} alt={fin ? 'hazır' : `${String(pr.d)}/${String(pr.n)}`} />
             <div className="tc-cl-hazirlik-bilgi">
               <b>{pm.name}</b>
-              <span>{`${src ? src.name : 'Programsız'} · ${String(PS().qty)} adet`}</span>
+              <span>{src ? `${src.name} · ${String(PS().qty)} adet` : prProgAdi()}</span>
               <span>
                 {ne > 0 && <><b className="tc-cl-kirmizi">{ne} engel</b> · </>}
                 {nw > 0 ? `${String(nw)} uyarı` : ne ? '' : <b className="tc-cl-yesil">engel yok</b>}
@@ -264,7 +264,7 @@ export function AnaSayfa() {
                 <div><small>Çevrim</small><b>{fmtT(p.total)}</b><span>{`parti ${fmtDur(p.total * num(PS().qty, 1) / 60)}`}</span></div>
               </div>
             )
-            : <p className="tc-cl-not">Program seçilmedi.</p>}
+            : <p className="tc-cl-not">{prProgAdi()}.</p>}
           <div className="tc-cl-program">
             <div><small>Ham malzeme</small><b>{prStkLabel(s0)}</b><span>{`${mat.name} · ${(STK_SRC as Record<string, string>)[s0.src] ?? ''}`}</span></div>
             <div><small>Ağırlık</small><b>{`${fmtN(prStkKg(s0), 2)} kg`}</b><span>{`parti ${fmtN(prStkKg(s0) * num(PS().qty, 1), 1)} kg`}</span></div>

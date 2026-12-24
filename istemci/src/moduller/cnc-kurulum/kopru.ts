@@ -126,6 +126,9 @@ export function stokDususleriniBul(onceki: unknown, yeni: unknown): StokDusGovde
 // onun işlemi bu kişininmiş gibi ikinci kez yazılırdı. Bu yüzden başkasının yazdığı bu alanlarda her zaman ekrana geçer.
 export const farktanTureyenMi = ([ust]: Alan): boolean => ust === 'inv' || ust === 'wear';
 
+// gonderilmedi: onaylayıcının onay içermeyen değişikliği sunucuya gitmez; ekran buna "Kaydedildi" demez.
+export type KayitYazSonucu = YazCevabi & { gonderilmedi?: true };
+
 // Yazma işlemi olmayan hazırlık onaylayıcısının kaydı onay ucuna gider; sunucu yalnız onay alanlarını alır. Genel kayıt ucu
 // onayları değiştiren durumu reddeder (kart #1583): yazabilen kişinin onayı önce kendi onay ucuna, sonra bütün durum kayıt
 // ucuna gider. ilkDurum, açılışta okunan durum kaydıdır (onayların değişip değişmediği ona göre anlaşılır). Emir seçilince
@@ -135,7 +138,7 @@ export const farktanTureyenMi = ([ust]: Alan): boolean => ust === 'inv' || ust =
 // yeniden kurulur (adet stoktan gelir).
 export function kopruKur(
   yalnizHazirlik = false, ilkDurum?: string, yenile?: (gorunum?: string) => void, takimDegistirebilir = false,
-  stokDusebilir = false,
+  stokDusebilir = false, uyar?: (ileti: string) => void,
 ): KopruIsleyici {
   const ilk = ayristir(ilkDurum);
   let sonOnay = onayIzi(ilk);
@@ -145,7 +148,7 @@ export function kopruKur(
   // Durum yazıldıktan sonra olaylar kuyruğa girer: reddedilen durumun (eski sürüm, büyük kayıt) olayı yazılmaz, sonraki yazımda
   // gider. Kuyruk istek kimliğiyle gider (uç tekrar korumalı: fark iki kez yazılmaz); ağ ya da sunucu hatasında kuyrukta kalır ve
   // sonraki yazımda yeniden denenir, durum yazımının cevabı yine döner (çerçeve sürümü kaybetmez). Uç olayı reddederse (4xx)
-  // olay bırakılır: aynı olay her kayıtta yeniden gidip kuyruğu tıkamaz.
+  // olay bırakılır ve kişiye söylenir: aynı olay her kayıtta yeniden gidip kuyruğu tıkamaz.
   const bekleyen: { olaylar: TakimOlayi[]; kimlik: string; emir: EmirBilgisi }[] = [];
   async function takimOlaylariniYaz(olaylar: TakimOlayi[], deger: unknown, emir: EmirBilgisi): Promise<void> {
     if (olaylar.length > 0) bekleyen.push({ olaylar, kimlik: yeniIstekKimligi(), emir });
@@ -155,6 +158,7 @@ export function kopruKur(
         await api.post<TakimOlaylariCevabi>('/cnc-kurulum/takimlar/olaylar', { olaylar: oge.olaylar, ...oge.emir }, { istekKimligi: oge.kimlik });
       } catch (e) {
         if (!(e instanceof ApiHatasi) || e.durum < 400 || e.durum >= 500) return;
+        uyar?.(`Takım değişimi kaydedilmedi: ${kopruHatasi(e).hata}`);
       }
       bekleyen.shift();
     }
@@ -170,6 +174,7 @@ export function kopruKur(
         await api.post<StokDusCevabi>('/cnc-kurulum/takimlar/stok-dus', oge.govde, { istekKimligi: oge.kimlik });
       } catch (e) {
         if (!(e instanceof ApiHatasi) || e.durum < 400 || e.durum >= 500) return;
+        uyar?.(`Depodan düşüm kaydedilmedi: ${kopruHatasi(e).hata}`);
       }
       bekleyenDusus.shift();
     }
@@ -177,11 +182,11 @@ export function kopruKur(
   // Tek onay tek istek (CNC-6): onaylayıcıda yalnız kalınan adım (`at`) değiştiyse istek gitmez, adım bir sonraki onayla gider
   // (adımlar arasında gezinmek ortak kaydı yazmazdı ama her tıklama bir istekti). Yazanda onay ucu bütün durumu döner; dönen durum
   // gönderilecekle aynıysa kayıt ucuna ikinci istek gitmez.
-  async function durumuYaz(v: Nesne): Promise<YazCevabi> {
+  async function durumuYaz(v: Nesne): Promise<KayitYazSonucu> {
     if (yalnizHazirlik) {
       const govde = hazirlikGovdesi(v), iz = onayIzi(v['deger']);
       if (iz === sonOnay && govde.beklenenSurum !== null) {
-        return { kayit: { anahtar: DURUM_ANAHTARI, bicim: 'json', deger: v['deger'] ?? null, surum: govde.beklenenSurum } };
+        return { kayit: { anahtar: DURUM_ANAHTARI, bicim: 'json', deger: v['deger'] ?? null, surum: govde.beklenenSurum }, gonderilmedi: true };
       }
       const cevap = await api.post<YazCevabi>('/cnc-kurulum/hazirlik/onayla', govde);
       sonOnay = iz;

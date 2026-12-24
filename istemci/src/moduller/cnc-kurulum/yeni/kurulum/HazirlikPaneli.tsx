@@ -6,14 +6,14 @@ import { Simge } from '../../../../ortak/arayuz/Simge.tsx';
 import { state } from '../depo.ts';
 import { D } from '../durum.ts';
 import { clamp, fmtN, num } from '../bicim.ts';
-import { byId, invKey, machine, material, stockOf, toolById, tools } from '../secici.ts';
+import { byId, invKey, machine, magazinDolulugu, magazinGirildi, material, stockOf, toolById, tools } from '../secici.ts';
 import { coolHint, cutData, holderOf } from '../hesap/kesme.ts';
 import { fmtT } from '../hesap/gkod.ts';
 import { cycleOf, fmtDur, lifeCard } from '../hesap/omur.ts';
 import { capDefOf } from '../hesap/sinirlar.ts';
 import {
   PR, PR_DESC, PS, STK_SRC, prChecks, prFixCap, prFixN, prGroup, prInfo, prIsDone, prLathe, prPendOk, prPerTool, prProg, prSrcText, prStep,
-  prStk, prStkKg, prStkLabel, prStkVol, prSuggest, prToolEval, prToolNote, prTs, type HazirlikAdimi, type AdimSecimi, type KontrolMaddesi,
+  prStk, prStkKg, prStkLabel, prStkVol, prSuggest, prToolEval, prToolNote, prTs, type HazirlikAdimi, type AdimSecimi, type KontrolMaddesi, prKaynak, prProgAdi,
 } from '../hesap/hazirlik.ts';
 import type { Kalem, Tezgah } from '../veri/tipler.ts';
 import type { CncYetkisi } from '../veri.ts';
@@ -101,7 +101,7 @@ function CepIzgarasi({ pk }: { pk: number }) {
   Ts.filter((T) => T > m.pockets).forEach((T) => { cepler.push(<span key={`y${String(T)}`} className="err nopk"><u>{T}</u><em>cep yok</em></span>); });
   return (
     <>
-      <div className="tc-ck-sh">{m.type === 'lathe' ? 'Taret' : 'Magazin'} yerleşimi <em>{arr.filter((x) => x !== 'empty').length} / {m.pockets} dolu</em></div>
+      <div className="tc-ck-sh">{m.type === 'lathe' ? 'Taret' : 'Magazin'} yerleşimi <em>{magazinDolulugu(m)}</em></div>
       <div className="tc-ck-hz-lejant"><span className="l-on">şu an</span><span className="l-ok">onaylı</span><span className="l-pend">programda</span><span className="l-err">sorunlu</span></div>
       <div className="tc-ck-hz-cepler">{cepler}</div>
     </>
@@ -117,10 +117,10 @@ function Ozet() {
         {PR.seq.map((st, i) => {
           if (st.g === 'final' || st.g === 'trial') return null;
           const S = prStep(st); let v = '';
-          if (st.g === 'prog') { const s = prSrcText(); v = s ? `${s.name} · ${String(PS().qty)} adet` : 'Programsız'; }
+          if (st.g === 'prog') v = prSrcText() ? `${prProgAdi()} · ${String(PS().qty)} adet` : prProgAdi();
           else if (st.g === 'material') v = `${material().name} · ${prStkLabel(prStk())}`;
-          else if (st.T) { const id = tools()[st.T - 1]; v = st.T > m.pockets ? 'cep yok' : id && id !== 'empty' ? toolById(id).name : 'BOŞ'; }
-          else if (st.key === 'mag') v = `${String(tools().filter((x) => x !== 'empty').length)} / ${String(m.pockets)} cep dolu`;
+          else if (st.T) { const id = tools()[st.T - 1]; v = st.T > m.pockets ? 'cep yok' : !magazinGirildi(m) ? 'Girilmedi' : id && id !== 'empty' ? toolById(id).name : 'BOŞ'; }
+          else if (st.key === 'mag') v = magazinGirildi(m) ? magazinDolulugu(m) : 'Girilmedi';
           else if (S?.kind === 'multi') v = `${String(S.list().length)} kalem`;
           else {
             const o = S ? byId<Secenek>(S.opts, secimAl(S)) : null; v = o ? o.name : '—';
@@ -323,7 +323,7 @@ function Govde({ st, S, o }: { st: HazirlikAdimi; S: AdimSecimi | null; o: Ortam
             <label>Parti adedi<DegisinceGirdi type="number" min="1" deger={PS().qty ?? ''} disabled={kapali} isle={prQty} /></label>
             {ize('file') && <div className="tc-ck-hz-dosya"><Dugme simge="upload" disabled={kapali} onClick={() => { o.eylem('file'); }}>Dosyadan yükle</Dugme></div>}
           </div>
-          {!src && <p className="tc-ck-not">Programsız hazırlıkta takım adımı magazin kontrolüne dönüşür.</p>}
+          {!src && <p className="tc-ck-not">{prKaynak() === null ? 'Program girilmedi. Dosyadan yükleyin ya da "Programsız" seçin.' : 'Programsız hazırlıkta takım adımı magazin kontrolüne dönüşür.'}</p>}
           {src && p?.err && <Uyari>Program okunamadı: {p.err}</Uyari>}
           {src && p && !p.err && (
             <>

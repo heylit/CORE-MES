@@ -26,7 +26,7 @@ import {
 } from './kurallar.ts';
 import type { StokKalemi, TakimDurumu } from './kurallar.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { acikEmir, acikIsEmri, acikIsEmirleri, emirlerinParcaRevizyonlari } from '../uretim-emirleri/disari.ts';
+import { acikEmir, acikIsEmri, acikIsEmirleri, emirlerinParcaRevizyonlari, makinelerdekiIsler } from '../uretim-emirleri/disari.ts';
 import { malzemeGeometrisi } from '../geometri/disari.ts';
 import type { AcikIsEmri } from '../uretim-emirleri/disari.ts';
 import * as sorgular from './sorgular.ts';
@@ -586,7 +586,8 @@ async function talasliIstasyonlar(db: Db): Promise<Set<number>> {
 export async function tezgahlar(db: Db): Promise<TezgahlarCevabi> {
   const liste = await makineler(db, { pasiflerDahil: true });
   const talasli = await talasliIstasyonlar(db);
-  return { tezgahlar: tezgahListesi(liste, talasli, await sorgular.tezgahAyarlari(db)) };
+  const satirlar = tezgahListesi(liste, talasli, await sorgular.tezgahAyarlari(db));
+  return { tezgahlar: satirlar, calisanMakineler: [...(await makinelerdekiIsler(db, satirlar.map((t) => t.makineId))).keys()] };
 }
 
 export async function tezgahAyarYaz(db: Db, kullanici: Kullanici, makineId: number, g: TezgahAyarGovdesi): Promise<TezgahAyarCevabi> {

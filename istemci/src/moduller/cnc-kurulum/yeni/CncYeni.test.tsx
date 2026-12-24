@@ -25,7 +25,7 @@ const TEZGAHLAR: TezgahlarCevabi['tezgahlar'] = [{
 function sunucuKur(
   kullanici: Kullanici, kayitlar: KayitlarCevabi['kayitlar'] = [],
   yetki: Pick<BenCevabi, 'yazabilir' | 'hazirlikOnaylayabilir'> = { yazabilir: true, hazirlikOnaylayabilir: false },
-  tezgahlar: TezgahlarCevabi['tezgahlar'] | null = TEZGAHLAR,
+  tezgahlar: TezgahlarCevabi['tezgahlar'] | null = TEZGAHLAR, calisanMakineler: number[] = [],
 ): string[] {
   const istekler: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
@@ -38,7 +38,7 @@ function sunucuKur(
     } satisfies BenCevabi);
     if (yontem === 'GET' && yol === '/cnc-kurulum/kayitlar') return json(200, { kayitlar } satisfies KayitlarCevabi);
     if (yontem === 'GET' && yol === '/cnc-kurulum/tezgahlar') {
-      return tezgahlar === null ? json(500, { kod: 'SUNUCU_HATASI', mesaj: 'Sunucu hatası.' }) : json(200, { tezgahlar } satisfies TezgahlarCevabi);
+      return tezgahlar === null ? json(500, { kod: 'SUNUCU_HATASI', mesaj: 'Sunucu hatası.' }) : json(200, { tezgahlar, calisanMakineler } satisfies TezgahlarCevabi);
     }
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -76,11 +76,17 @@ describe('CncYeni', () => {
     expect(state.machine).toBe('t2');
   }, 20000);
 
+  it('üretimde çalışan makine Pano\'da "Çalışıyor" yazar (4957)', async () => {
+    sunucuKur(YONETICI, [], undefined, TEZGAHLAR, [7]);
+    ac('/cnc-kurulum/yeni/ana-sayfa');
+    expect(await screen.findByText('Çalışıyor', {}, { timeout: 10000 })).toBeTruthy();
+  }, 20000);
+
   it('şeritten görünüm değişir, adres prototipin adıdır; bakmak sunucuya yazmaz', async () => {
     const istekler = sunucuKur(YONETICI);
     ac('/cnc-kurulum/yeni/ana-sayfa');
     fireEvent.click(await screen.findByRole('tab', { name: 'Takım Ömrü' }, { timeout: 10000 }));
-    expect(await screen.findByRole('tab', { name: 'Takım Ömrü', selected: true })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Takım Ömrü', selected: true }, { timeout: 10000 })).toBeTruthy();
     expect(screen.getByTestId('adres').textContent).toBe('/cnc-kurulum/yeni/takim-omru');
     expect(istekler.filter((i) => !i.startsWith('GET'))).toEqual([]);
   }, 20000);
@@ -211,6 +217,44 @@ describe('CncYeni', () => {
       const el = document.querySelector(hedef)!;
       fireEvent.wheel(el, { deltaY: 120, ...ek });
       await vi.waitFor(() => { expect(vi.mocked(fetch).mock.calls.some(([, i]) => typeof i?.body === 'string' && i.body.includes(DURUM))).toBe(true); }, { timeout: 4000 });
+    }, 30000);
+
+    it('yalnız hazırlık onayı olan kişide program girilmemişken Enter ve düğme dosya penceresini açmaz (4957)', async () => {
+      vi.stubGlobal('ResizeObserver', class { observe() { /* yok */ } unobserve() { /* yok */ } disconnect() { /* yok */ } });
+      const kayit = { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json' as const, surum: 3, deger: { prep: { done: {}, src: '', qty: 10, stk: null, cat: {}, fin: null, at: 1 } } };
+      const ackapa = async (yazabilir: boolean): Promise<number> => {
+        sunucuKur(YONETICI, [EMIR, kayit], { yazabilir, hazirlikOnaylayabilir: true });
+        ac('/cnc-kurulum/yeni/hazirlik');
+        await vi.waitFor(() => { expect(document.querySelector('.tc-ck-hz-cark')).toBeTruthy(); }, { timeout: 15000 });
+        await bekle(200);
+        const tik = vi.spyOn(document.querySelector<HTMLInputElement>('input[type=file][hidden]')!, 'click').mockImplementation(() => undefined);
+        fireEvent.keyDown(document.body, { key: 'Enter' });
+        return tik.mock.calls.length;
+      };
+      expect(await ackapa(false)).toBe(0);
+      expect(screen.queryByRole('button', { name: 'Dosya seç' })).toBeNull();
+      expect(screen.getByText(/Program girilmedi; kurulumu yapan kişi yüklemeli/)).toBeTruthy();
+      cleanup();
+      expect(await ackapa(true)).toBe(1);
+      expect(screen.getByRole('button', { name: 'Dosya seç' })).toBeTruthy();
+    }, 40000);
+
+    it('iş emri değişince kayıt göstergesi önceki iş emrinin ret hâlini taşımaz (4957)', async () => {
+      sunucuKur(YONETICI, [EMIR]);
+      const asil = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (a, o) => {
+        if (String(a).endsWith('/emir-sec')) return json(200, { emir: {} });
+        return (o?.method ?? 'GET') === 'GET' ? asil(a, o) : json(422, { kod: 'GECERSIZ', mesaj: 'ORN ret' });
+      });
+      ac('/cnc-kurulum/yeni/kurulum');
+      await screen.findByRole('button', { name: 'Yazdır' }, { timeout: 10000 });
+      fireEvent.keyDown(document.body, { key: 'Enter' });
+      expect(await screen.findByText('Kaydedilmedi', {}, { timeout: 5000 })).toBeTruthy();
+      const { emirSec } = await import('./veri.ts');
+      await emirSec(7);
+      await vi.waitFor(() => { expect(screen.queryByText('Kaydedilmedi')).toBeNull(); }, { timeout: 5000 });
+      await screen.findByRole('button', { name: 'Yazdır' }, { timeout: 10000 });
+      expect(screen.queryByText('Kaydedilmedi')).toBeNull();
     }, 30000);
 
     it('sekme ilk kez Kurulum adresinde açılınca hazırlık cevabı alınamasa da ekran çizilir ve tekerlek çalışır', async () => {

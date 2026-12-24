@@ -407,3 +407,23 @@ test.describe('3B sahne', () => {
     expect(ag.hatalar).toEqual([]);
   });
 });
+
+// 4957: hazırlığı yalnız onaylayan kişi program yükleyemez; ekran ona dosya penceresi açmaz, kimin yükleyeceğini söyler.
+test.describe('Yalnız hazırlığı onaylayan kişi', () => {
+  test.use({ hesap: 'ornek.vardiya' });
+  for (const genislik of [360, 1280]) {
+    test(`program girilmemişken Enter dosya penceresi açmaz (${String(genislik)})`, async ({ page, ac }) => {
+      await page.setViewportSize({ width: genislik, height: 800 });
+      await page.route('**/api/cnc-kurulum/kayitlar', (r) => r.fulfill({ json: { kayitlar: [] } }));
+      await page.route('**/api/cnc-kurulum/kayitlar/yaz', (r) => r.abort());
+      let pencere = 0;
+      page.on('filechooser', () => { pencere += 1; });
+      await ac('/cnc-kurulum/yeni/hazirlik');
+      await page.locator('.tc-ck-hz-ray').getByRole('button', { name: /^Program/ }).click();
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(/Program girilmedi; kurulumu yapan kişi yüklemeli/)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Dosya seç' })).toHaveCount(0);
+      expect(pencere).toBe(0);
+    });
+  }
+});
