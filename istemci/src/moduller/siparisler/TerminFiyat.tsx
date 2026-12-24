@@ -10,7 +10,7 @@ import { BELIRSIZ_SAYI, belirsizSayi, fiyatMetni, miktarMetni, paraMetni, sayiGi
 import type { OdemeListeleri } from './odeme-kosulu.ts';
 import { CubukHatasi, GonderimHatasi } from './GonderimHatasi.tsx';
 import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
-import { fiyatGirdisi, iskontoOnayiBekler, oncekiSurum, sonSurumKosullari } from './surum-kosullari.ts';
+import { fiyatGirdisi, oncekiSurum, sonSurumKosullari, surumOnayiBekler } from './surum-kosullari.ts';
 import { eskiyseYenile } from './yazma.ts';
 
 interface Degerler extends KosulDegerleri {
@@ -79,7 +79,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
       void istemci.invalidateQueries({ queryKey: anahtarlar.planTaslaklari(cevap.id) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.atolyeTaslaklari });
       const no = cevap.sonSurumNo === null ? 'Sürüm verildi' : `Sürüm ${cevap.sonSurumNo} verildi`;
-      bildir('tamam', cevap.durum === 'onay-bekliyor' || iskontoOnayiBekler(cevap) ? `${no}; onay bekliyor.` : `${no}.`);
+      bildir('tamam', cevap.durum === 'onay-bekliyor' || surumOnayiBekler(cevap) ? `${no}; onay bekliyor.` : `${no}.`);
       verildi(cevap);
     },
     hatada: (hata) => eskiyseYenile(istemci, anahtarlar.teklif(teklif.id), hata),

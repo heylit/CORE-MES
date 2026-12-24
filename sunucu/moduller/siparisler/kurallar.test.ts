@@ -6,8 +6,8 @@ import {
   MIKTAR_TAM_SAYI, PARTI_TOPLAMI_TUTMUYOR, partiReddi, SIPARIS_TARIHI_ARALIK_DISI, TERMIN_COK_UZAK, TUTAR_COK_BUYUK, miktarReddi, tarihAraligiReddi, tutarTasmaReddi,
   BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, REVIZYON_KAPANMIS, kilitliKalemAdedi, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, TAKVIM_BAGLI_SATIR, bagliTakvimReddi, silinenBagliTakvimReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi, kartReddedildi, onayKartReddi,
   FIYAT_EKSIK, KARTSIZ_SATIR, KART_BAGLANAMAZ, YALNIZ_YENI_TEKLIF, fiyatReddi, kartBaglamaReddi, kartsizSatirReddi, talepDuzenlemeReddi,
-  KABUL_ONAYSIZ_ESKI_SURUM, KABUL_ONAYSIZ_ISKONTO, KABUL_SONRASI_PLAN, KABUL_ZATEN, UYGULA_KABULSUZ, UYGULA_SIPARIS_YOK, UYGULA_ZATEN, kabulSonrasiMi, kabulSonrasiPlanReddi, siparisUygulaReddi, surumDurumu, yenidenKabulReddi,
-  dortGozReddi, kabulGeriAlmaHedefi, kabulGeriAlmaReddi, KABUL_GERI_SIPARIS_ACIK, surumHedefi, teklifGecisReddi, teklifHedefi, terminAraligi, terminDagilimi,
+  KABUL_ONAYSIZ_ESKI_SURUM, KABUL_ONAYSIZ_SON_SURUM, KABUL_SONRASI_PLAN, KABUL_ZATEN, UYGULA_KABULSUZ, UYGULA_SIPARIS_YOK, UYGULA_ZATEN, kabulSonrasiMi, kabulSonrasiPlanReddi, siparisUygulaReddi, surumDurumu, yenidenKabulReddi,
+  dortGozReddi, kabulGeriAlmaHedefi, kabulGeriAlmaReddi, KABUL_GERI_SIPARIS_ACIK, teklifGecisReddi, teklifHedefi, terminAraligi, terminDagilimi,
   GENEL_GIDER_YOK, denemeCevabi, denemeSuzgeci, gunFarki, adetSatirlari, carpilmisAdet, kalemMaliyeti, kilitler, motorSonucu, motorTaslaklari, planSeridi, onayHedefi, yenidenYerlesirMi,
   SIPARIS_ARSIVDE, SIPARIS_ARSIVDE_DEGIL, SIPARIS_ARSIVLENEMEZ, siparisArsivReddi,
   REVIZYON_KALEM_SABIT, REVIZYON_SABIT_ALAN, REVIZYON_YALNIZ_ONAYLI, degisiklikFiyatsiz, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi,
@@ -265,11 +265,10 @@ describe('teklif kuralları (saf)', () => {
     assert.deepEqual([kabulGeriAlmaHedefi(false), kabulGeriAlmaHedefi(true)], ['verildi', 'onay-bekliyor']);
   });
 
-  test('TKL-11 (291 a) eşiği aşan iskonto onay bekler; onay yalnız bekleyen teklife, bekleyen teklif kabul edilmez', () => {
-    assert.deepEqual(['0', '9.99', '10', '10.01', '99.99'].map((o) => surumHedefi(o)), ['verildi', 'verildi', 'verildi', 'onay-bekliyor', 'onay-bekliyor']);
+  test('TKL-11 (291 a) onay yalnız bekleyen teklife, bekleyen teklif kabul edilmez', () => {
     assert.equal(teklifGecisReddi('onay-bekliyor', 'iskonto-onay'), null);
     assert.equal(teklifHedefi('iskonto-onay'), 'verildi');
-    assert.equal(teklifGecisReddi('verildi', 'iskonto-onay'), 'Teklif durumu "verildi"; onaylanacak iskonto yok.');
+    assert.equal(teklifGecisReddi('verildi', 'iskonto-onay'), 'Teklif durumu "verildi"; onaylanacak sürüm yok.');
     assert.equal(teklifGecisReddi('onay-bekliyor', 'kabul'), 'Teklif durumu "onay bekliyor"; kabul edilemez.');
     assert.equal(teklifGecisReddi('onay-bekliyor', 'revizyon'), 'Teklif durumu "onay bekliyor"; revizyon istenemez.');
     assert.equal(teklifGecisReddi('onay-bekliyor', 'surum'), null);
@@ -277,7 +276,7 @@ describe('teklif kuralları (saf)', () => {
   });
 
   test('TKL-12 (293) dört göz açıkken sürümü veren onaylayamaz; kapalıyken ya da başkası onaylar', () => {
-    assert.equal(dortGozReddi(true, 7, 7), 'Dört göz kuralı açık: kendi verdiğiniz sürümün iskontosunu başka bir yetkili onaylamalı.');
+    assert.equal(dortGozReddi(true, 7, 7), 'Dört göz kuralı açık: kendi verdiğiniz sürümü başka bir yetkili onaylamalı.');
     assert.equal(dortGozReddi(true, 7, 8), null);
     assert.equal(dortGozReddi(false, 7, 7), null);
     assert.equal(dortGozReddi(true, 7, 7, 'termin'), 'Dört göz kuralı açık: kendi verdiğiniz sürümün terminini başka bir yetkili onaylamalı.');
@@ -398,11 +397,10 @@ describe('teklif termin ve fiyat denemesi kuralları (saf)', () => {
     assert.equal(gunFarki('2099-02-27', '2099-03-01'), 2);
   });
 
-  test('TKL-15 (63 b) iskonto ve termin onayı ayrı; teklif ikisi bitmeden verilmez', () => {
-    assert.equal(onayHedefi({ iskonto: false, termin: false }), 'verildi');
-    assert.equal(onayHedefi({ iskonto: true, termin: false }), 'onay-bekliyor');
-    assert.equal(onayHedefi({ iskonto: false, termin: true }), 'onay-bekliyor');
-    assert.equal(surumHedefi('0', true), 'onay-bekliyor');
+  test('TKL-15 (63 b) sürüm ve termin onayı ayrı; teklif ikisi bitmeden verilmez', () => {
+    assert.equal(onayHedefi({ surum: false, termin: false }), 'verildi');
+    assert.equal(onayHedefi({ surum: true, termin: false }), 'onay-bekliyor');
+    assert.equal(onayHedefi({ surum: false, termin: true }), 'onay-bekliyor');
     assert.equal(teklifGecisReddi('verildi', 'termin-onay'), 'Teklif durumu "verildi"; onaylanacak termin yok.');
     assert.equal(teklifGecisReddi('onay-bekliyor', 'termin-onay'), null);
   });
@@ -622,7 +620,7 @@ describe('3635 teklif sürümünde fiyat alanları fiyatsız cevapta gitmez (sü
     const surum = {
       surumNo: 2, iskontoOrani: '5.00', teslimGun: 25, terminTarihi: null, odemeKosulu: '45 gün', gecerlilik: '2026-12-05', aciklama: 'ORN-not', olusturma: '2026-11-16T14:05:00+03:00',
       fiyatlar: [{ satirId: 1, birimFiyat: '118.0000', iskontoluFiyat: '112.1000', tutar: '22420.00', birimFiyati: '1180.0000' }], toplam: '22420.00',
-      kdvOrani: '20.00', kdvTutari: '4484.00', genelToplam: '26904.00', iskontoOnaylayan: null, iskontoOnayAni: null,
+      kdvOrani: '20.00', kdvTutari: '4484.00', genelToplam: '26904.00', iskontoOnaylayan: null, iskontoOnayAni: null, onay: { gerekir: false, indirim: null, tutar: null },
     };
     const cevap = teklifFiyatsiz({ surumler: [surum] } as unknown as Parameters<typeof teklifFiyatsiz>[0]);
     const v = cevap.surumler[0];
@@ -669,7 +667,7 @@ test('3637: kabulden sonra plan taslağı reddedilir; yeni kabul kabul edilenden
   assert.equal(yenidenKabulReddi('verildi', null, 1, false), null);
   assert.equal(yenidenKabulReddi('kabul', 2, 2, false), KABUL_ZATEN);
   assert.equal(yenidenKabulReddi('siparis', 2, 1, false), KABUL_ZATEN);
-  assert.equal(yenidenKabulReddi('kabul', 2, 3, true), KABUL_ONAYSIZ_ISKONTO);
+  assert.equal(yenidenKabulReddi('kabul', 2, 3, true), KABUL_ONAYSIZ_SON_SURUM);
   assert.equal(yenidenKabulReddi('siparis', 2, 3, false), null);
 });
 

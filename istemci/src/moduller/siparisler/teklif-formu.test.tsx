@@ -49,7 +49,7 @@ const FORM_VERISI = {
 } satisfies TeklifFormuVerisiCevabi;
 const SURUM = {
   surumNo: 1, iskontoOrani: '10.00', teslimGun: 14, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2026-11-01', aciklama: null, olusturma: '2026-10-02T09:00:00+03:00',
-  fiyatlar: [{ satirId: 11, birimFiyat: '10.0000', iskontoluFiyat: '9.0000', tutar: '360.00', birimFiyati: null }], toplam: '360.00', iskontoOnaylayan: null, iskontoOnayAni: null,
+  fiyatlar: [{ satirId: 11, birimFiyat: '10.0000', iskontoluFiyat: '9.0000', tutar: '360.00', birimFiyati: null }], toplam: '360.00', iskontoOnaylayan: null, iskontoOnayAni: null, onay: { gerekir: false, indirim: null, tutar: null },
   kdvOrani: null, kdvTutari: null, genelToplam: null,
 };
 const TEKLIF = {
@@ -274,6 +274,19 @@ describe('Teklif formu penceresi', () => {
     expect(within(onizleme).getByText('40')).toBeTruthy();
     expect(within(onizleme).getAllByText('360,00').length).toBeGreaterThan(0);
     for (const yeni of ['75', 'Deneme yeni kalem']) expect(within(onizleme).queryByText(yeni)).toBeNull();
+  });
+
+  it('4935: onayı bekleyen sürümün penceresi müşteriye verilmeyeceğini yazar, e-posta sunmaz; onaylı sürümde sunar', async () => {
+    sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'siparisler.yaz'] });
+    const bekleyen = { ...SURUM, onay: { gerekir: true, indirim: null, tutar: null } };
+    for (const [durum, surum, sunar] of [['onay-bekliyor', bekleyen, false], ['verildi', SURUM, true]] as const) {
+      sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={{ ...TEKLIF, durum, surumler: [surum] }} surum={surum} />);
+      const pencere = await screen.findByRole('dialog', { name: /Teklif formu · TK-2026-0021/ });
+      await screen.findByRole('document', { name: ONIZLEME });
+      expect(within(pencere).queryAllByRole('button', { name: /E-posta/ })).toHaveLength(sunar ? 1 : 0);
+      expect(within(pencere).queryAllByText(/müşteriye verilmez/).length > 0).toBe(!sunar);
+      cleanup();
+    }
   });
 
   it('3461: sürümün KDV oranıyla açılır; pencerede değiştirilen oran yalnız sorguya gider ve sürümden ayrıldığı uyarılır', async () => {

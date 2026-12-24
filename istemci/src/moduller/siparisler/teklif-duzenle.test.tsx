@@ -23,7 +23,7 @@ const SATIR_2 = { ...SATIR, id: 12, sira: 2, malzemeNo: null, malzemeKodu: null,
 const fiyat = (satirId: number, f: string, tutar: string) => ({ satirId, birimFiyat: f, iskontoluFiyat: f, tutar, birimFiyati: null });
 const SURUM_1 = {
   surumNo: 1, iskontoOrani: '10.00', teslimGun: 30, terminTarihi: '2027-01-15', odemeKosulu: null, gecerlilik: '2099-01-01', aciklama: 'ORN not', olusturma: '2026-12-01T09:00:00+03:00',
-  fiyatlar: [fiyat(11, '10.0000', '400.00'), fiyat(12, '20.0000', '100.00')], toplam: '500.00', kdvOrani: '20.00', kdvTutari: '100.00', genelToplam: '600.00', iskontoOnaylayan: null, iskontoOnayAni: null,
+  fiyatlar: [fiyat(11, '10.0000', '400.00'), fiyat(12, '20.0000', '100.00')], toplam: '500.00', kdvOrani: '20.00', kdvTutari: '100.00', genelToplam: '600.00', iskontoOnaylayan: null, iskontoOnayAni: null, onay: { gerekir: false, indirim: null, tutar: null },
 } satisfies TeklifAyrintisi['surumler'][number];
 const TEKLIF = {
   id: 21, no: 'TK-2026-0021', durum: 'verildi', firmaId: 7, firmaAd: 'ORN Musteri A', firmaKodu: null, baslik: 'ORN set talebi', paraBirimi: 'TRY',

@@ -293,6 +293,7 @@
 }
 .tc-sp-kosullar { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 6)), 1fr)); gap: var(--b-2) var(--b-3); }
 .tc-sp-kosul-not { grid-column: span 2; min-width: 0; }
+.tc-sp-kosul-onay { grid-column: 1 / -1; }
 .tc-sp-kalem-tutar { display: block; text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Dar kapta kalem kart olur; tutar hücresi yarım sütun, sağa yaslanınca iki sütunun arasına düşer. */
 @container tc-kt (max-width: 719px) { .tc-sp-kalem-tutar { text-align: start; } }
