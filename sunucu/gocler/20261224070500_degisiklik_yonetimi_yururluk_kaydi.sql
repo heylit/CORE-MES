@@ -1,0 +1,74 @@
+-- 4952: değişiklik emri olmadan yürürlüğe giren revizyonun kaydı ve sonradan toplanan dört birim onayı. Yalnız ekleme: iki yeni tablo;
+-- imza tablosu talebin yanında bu kayda da bağlanır, var olan satırlar değişmez. Göçten önce girmiş revizyonlara kayıt uydurulmaz.
+CREATE TABLE degisiklik_yonetimi_yururluk_kaydi (
+  id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  tur text NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_tur_degeri CHECK (
+    tur IN ('teknik-resim', 'rota-operasyon', 'rota-sure', 'nc-programi', 'pfmea', 'kontrol-plani', 'markalama')
+  ),
+  eski_etiket text CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_eski_etiket_bicimi CHECK (btrim(eski_etiket) <> ''),
+  etiket text NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_etiket_bicimi CHECK (btrim(etiket) <> ''),
+  -- Yürürlüğe alma anındaki ayar; ayar sonra değişse de kayıt değişmez.
+  kip text NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_kip_degeri CHECK (kip IN ('uyar', 'gec')),
+  hal text NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_hal_degeri CHECK (
+    hal IN ('onay_istenmedi', 'bekliyor', 'onaylandi', 'emirle_onaylandi', 'reddedildi', 'kabul_edildi', 'yerine_gecti')
+  ),
+  alan_kisi_id int NOT NULL REFERENCES kisi,
+  zaman timestamptz NOT NULL DEFAULT now(),
+  -- Eski ve yeni değerler yürürlüğe alma anında metin olarak yazılır: kaynak kayıtlar sonra değişse de geçmiş okunur.
+  degisenler jsonb NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_degisenler_bicimi CHECK (jsonb_typeof(degisenler) = 'array'),
+  degisen_toplam int NOT NULL,
+  musteri_talep_id int REFERENCES degisiklik_yonetimi_talep,
+  emir_id int REFERENCES degisiklik_yonetimi_emir,
+  kabul_eden_kisi_id int REFERENCES kisi,
+  kabul_zamani timestamptz,
+  kabul_gerekcesi text CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_gerekce_bicimi CHECK (btrim(kabul_gerekcesi) <> '' AND char_length(kabul_gerekcesi) <= 1000),
+  CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_kip_hali CHECK ((kip = 'gec') = (hal = 'onay_istenmedi')),
+  CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_toplam CHECK (degisen_toplam >= jsonb_array_length(degisenler)),
+  CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_emir_hali CHECK ((emir_id IS NOT NULL) = (hal = 'emirle_onaylandi')),
+  CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_kabul CHECK (
+    num_nonnulls(kabul_eden_kisi_id, kabul_zamani, kabul_gerekcesi) = CASE WHEN hal = 'kabul_edildi' THEN 3 ELSE 0 END
+  )
+);
+CREATE INDEX degisiklik_yonetimi_yururluk_kaydi_acik ON degisiklik_yonetimi_yururluk_kaydi (zaman) WHERE hal IN ('bekliyor', 'reddedildi');
+CREATE INDEX degisiklik_yonetimi_yururluk_kaydi_musteri ON degisiklik_yonetimi_yururluk_kaydi (musteri_talep_id) WHERE musteri_talep_id IS NOT NULL;
+
+-- Revizyon parça başına bir kez kayda girer: yürürlükten inip yeniden alınan revizyon ikinci kayıt açmaz.
+CREATE TABLE degisiklik_yonetimi_yururluk_parcasi (
+  id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  kayit_id int NOT NULL REFERENCES degisiklik_yonetimi_yururluk_kaydi,
+  malzeme_id int NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_parcasi_malzeme REFERENCES malzeme_katalog_karti (no),
+  oge_turu text NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_parcasi_oge_degeri CHECK (
+    oge_turu IN ('cizim', 'rota', 'nc-programi', 'pfmea', 'kontrol-plani', 'markalama-tanimi')
+  ),
+  -- Revizyon sahibi modülün kaydıdır; öteki öğe tablolarındaki gibi yabancı anahtarı yoktur.
+  revizyon_id int NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_parcasi_revizyon_pozitif CHECK (revizyon_id > 0),
+  revizyon_surumu int,
+  -- Bu parçada aynı türden başka bir revizyon yürürlüğe girdiği an; boşsa bu revizyon yürürlüktedir.
+  yerine_zamani timestamptz,
+  CONSTRAINT degisiklik_yonetimi_yururluk_parcasi_tek UNIQUE NULLS NOT DISTINCT (oge_turu, revizyon_id, revizyon_surumu, malzeme_id),
+  CONSTRAINT degisiklik_yonetimi_yururluk_parcasi_kayit_tek UNIQUE (kayit_id, malzeme_id)
+);
+CREATE INDEX degisiklik_yonetimi_yururluk_parcasi_malzeme_ara ON degisiklik_yonetimi_yururluk_parcasi (malzeme_id, oge_turu) WHERE yerine_zamani IS NULL;
+
+-- Kayıt silinmez ve içeriği değişmez; yalnız hâli ilerler.
+CREATE FUNCTION degisiklik_yonetimi_yururluk_degismez() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE ilerleyen text[] := CASE TG_TABLE_NAME
+  WHEN 'degisiklik_yonetimi_yururluk_kaydi' THEN ARRAY['hal', 'emir_id', 'kabul_eden_kisi_id', 'kabul_zamani', 'kabul_gerekcesi']
+  ELSE ARRAY['yerine_zamani'] END;
+BEGIN
+  IF TG_OP = 'DELETE' OR (to_jsonb(NEW) - ilerleyen) IS DISTINCT FROM (to_jsonb(OLD) - ilerleyen) THEN
+    RAISE EXCEPTION 'Yürürlük kaydı silinmez ve içeriği değişmez (%)', TG_TABLE_NAME USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER degisiklik_yonetimi_yururluk_kaydi_degismez BEFORE UPDATE OR DELETE ON degisiklik_yonetimi_yururluk_kaydi
+  FOR EACH ROW EXECUTE FUNCTION degisiklik_yonetimi_yururluk_degismez();
+CREATE TRIGGER degisiklik_yonetimi_yururluk_parcasi_degismez BEFORE UPDATE OR DELETE ON degisiklik_yonetimi_yururluk_parcasi
+  FOR EACH ROW EXECUTE FUNCTION degisiklik_yonetimi_yururluk_degismez();
+
+ALTER TABLE degisiklik_yonetimi_kurul_imzasi
+  ALTER COLUMN talep_id DROP NOT NULL,
+  ADD COLUMN yururluk_kaydi_id int REFERENCES degisiklik_yonetimi_yururluk_kaydi,
+  ADD CONSTRAINT degisiklik_yonetimi_kurul_imzasi_konu CHECK (num_nonnulls(talep_id, yururluk_kaydi_id) = 1),
+  ADD CONSTRAINT degisiklik_yonetimi_kurul_imzasi_kayit_birim_tek UNIQUE (yururluk_kaydi_id, birim);
+CREATE UNIQUE INDEX degisiklik_yonetimi_kurul_imzasi_kayit_kisi_tek ON degisiklik_yonetimi_kurul_imzasi (yururluk_kaydi_id, kisi_id) WHERE NOT yerine;

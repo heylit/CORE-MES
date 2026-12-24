@@ -245,9 +245,9 @@ export const yururlukKaydiCevabi = yururlukKaydiSatiri.extend({
   kabulEdebilir: z.boolean(),
 });
 export const yururlukKabulGovdesi = z.object({ gerekce: metin(1000, 'Kabul gerekçesini yazın.') });
-// ONAY_GEREKLI (409) cevabının ayrıntısı: ayar Uyarır iken kişi görüp devam etmeden revizyon yürürlüğe girmez.
+// Yürürlüğe girmeyen revizyonun 409 ayrıntısı. uyar: kişi görüp sürdürmeden girmez (ONAY_GEREKLI). durdur: önce değişiklik emri gerekir (CAKISMA).
 export const yururlukUyarisi = z.object({
-  neden: z.literal(YURURLUK_UYARI_NEDENI), tur: z.enum(YURURLUK_TURLERI), malzemeler: z.array(malzemeOzeti), musteriOnayi: talepBagi.nullable(),
+  neden: z.literal(YURURLUK_UYARI_NEDENI), kip: z.enum(['durdur', 'uyar']), tur: z.enum(YURURLUK_TURLERI), malzemeler: z.array(malzemeOzeti), musteriOnayi: talepBagi.nullable(),
 });
 export const taleplerSorgusu = z.object({
   ...sayfaSorguAlanlari, kapsam: listeKapsami, durum: talepDurumu.optional(), sinif: sinif.optional(), ara: aramaMetni,

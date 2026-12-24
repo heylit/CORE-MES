@@ -1,43 +1,68 @@
-// 4952: ayar Uyarır iken sunucu değişiklik emri olmayan revizyonu yazmadan reddeder. Kanca uyarıyı gösterir; kişi sürdürürse aynı komut
-// onay işaretiyle yeniden gider. Ayar arada Durdurur olduysa sunucu yine reddeder.
+// 4952: sunucu değişiklik emri olmayan revizyonu ayara göre yazmadan reddeder. Uyarır: kanca sorar, kişi sürdürürse aynı komut onay
+// işaretiyle yeniden gider. Durdurur: ne yapılacağı yazar, sürdürme yolu yoktur. Ayar soru açıkken değiştiyse yeni cevap yeniden gösterilir.
 import { useState, type ReactNode } from 'react';
 import { YURURLUK_TURU_ADLARI, YURURLUK_UYARI_NEDENI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { YururlukUyarisi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import { OnayPenceresi } from '../../../ortak/arayuz/index.ts';
-import { malzemeMetni } from '../gosterim.tsx';
+import { Dugme, GitBaglantisi, OnayPenceresi, Pencere } from '../../../ortak/arayuz/index.ts';
+import { KOK, malzemeMetni } from '../gosterim.tsx';
 import '../degisiklik-yonetimi.css';
 
-interface Soru { uyari: YururlukUyarisi; cevapla: (surdur: boolean) => void }
+interface Soru { uyari: YururlukUyarisi; onaylandi: boolean; cevapla: (surdur: boolean) => void }
 
 function uyariOku(govde: { kod: string; ayrinti?: unknown } | null): YururlukUyarisi | null {
-  if (govde?.kod !== 'ONAY_GEREKLI') return null;
-  const ayrinti = govde.ayrinti as Partial<YururlukUyarisi> | null | undefined;
+  const ayrinti = govde?.ayrinti as Partial<YururlukUyarisi> | null | undefined;
   return ayrinti?.neden === YURURLUK_UYARI_NEDENI ? ayrinti as YururlukUyarisi : null;
 }
 
-// govdeOku: çağıran modülün hatasından sunucu cevabını çıkarır. Vazgeçilirse null döner; hiçbir şey yazılmamıştır.
-export function useYururlukOnayi(govdeOku: (hata: unknown) => { kod: string; ayrinti?: unknown } | null): {
-  sor: <T>(gonder: (emirsizOnay: boolean) => Promise<T>) => Promise<T | null>; pencere: ReactNode;
-} {
+export interface YururlukOnayi {
+  sor: <T>(gonder: (emirsizOnay: boolean) => Promise<T>) => Promise<T | null>;
+  // Komut kısmen uygulandı: revizyon onaylandı ama ayar Durdurur olduğu için yürürlüğe girmedi.
+  onaylandiAmaDurdu: (uyari: YururlukUyarisi) => void;
+  pencere: ReactNode;
+}
+
+// govdeOku: çağıran modülün hatasından sunucu cevabını çıkarır. Vazgeçilirse ya da durursa null döner; hiçbir şey yazılmamıştır.
+export function useYururlukOnayi(govdeOku: (hata: unknown) => { kod: string; ayrinti?: unknown } | null): YururlukOnayi {
   const [soru, soruYaz] = useState<Soru | null>(null);
+  const goster = (uyari: YururlukUyarisi, onaylandi = false) => new Promise<boolean>((coz) => {
+    soruYaz({ uyari, onaylandi, cevapla: (c) => { soruYaz(null); coz(c); } });
+  });
   const sor = async <T,>(gonder: (emirsizOnay: boolean) => Promise<T>): Promise<T | null> => {
-    try {
-      return await gonder(false);
-    } catch (h) {
-      const uyari = uyariOku(govdeOku(h));
-      if (uyari === null) throw h;
-      const surdur = await new Promise<boolean>((coz) => { soruYaz({ uyari, cevapla: (c) => { soruYaz(null); coz(c); } }); });
-      return surdur ? await gonder(true) : null;
+    for (let onay = false; ;) {
+      try {
+        return await gonder(onay);
+      } catch (h) {
+        const uyari = uyariOku(govdeOku(h));
+        if (uyari === null) throw h;
+        if (!await goster(uyari)) return null;
+        onay = true;
+      }
     }
   };
-  const pencere = soru === null ? null : (
-    <OnayPenceresi acik baslik="Bu revizyon değişiklik emrinde yok" onayMetni="Yürürlüğe al" onayla={() => { soru.cevapla(true); }} vazgec={() => { soru.cevapla(false); }}>
+  return { sor, onaylandiAmaDurdu: (uyari) => { void goster(uyari, true); }, pencere: soru === null ? null : <SoruPenceresi soru={soru} /> };
+}
+
+function SoruPenceresi({ soru: { uyari, onaylandi, cevapla } }: { soru: Soru }) {
+  const kapat = () => { cevapla(false); };
+  const konu = <p><span className="tc-dy-mono">{uyari.malzemeler.map(malzemeMetni).join(', ')}</span>{`: ${YURURLUK_TURU_ADLARI[uyari.tur].toLocaleLowerCase('tr')}`}</p>;
+  if (uyari.kip === 'durdur') {
+    return (
+      <Pencere acik kapat={kapat} baslik="Yürürlüğe girmedi: değişiklik emri gerekiyor" alt={<Dugme onClick={kapat}>Kapat</Dugme>}>
+        <div className="tc-dy-form">
+          {konu}
+          <p>{onaylandi ? 'Onayınız kaydedildi; revizyon onaylı bekliyor.' : 'Revizyon olduğu gibi duruyor, bir şey değişmedi.'} Bu revizyon yayına alınmış bir değişiklik emrine girince yürürlüğe alınabilir.</p>
+          <GitBaglantisi to={`${KOK}/degisiklikler`}>Değişiklik Yönetimi'ni aç</GitBaglantisi>
+        </div>
+      </Pencere>
+    );
+  }
+  return (
+    <OnayPenceresi acik baslik="Bu revizyon değişiklik emrinde yok" onayMetni="Yürürlüğe al" onayla={() => { cevapla(true); }} vazgec={kapat}>
       <div className="tc-dy-form">
-        <p><span className="tc-dy-mono">{soru.uyari.malzemeler.map(malzemeMetni).join(', ')}</span>{`: ${YURURLUK_TURU_ADLARI[soru.uyari.tur].toLocaleLowerCase('tr')}`}</p>
+        {konu}
         <p>Şimdi yürürlüğe girer; Kalite, Planlama, Üretim ve Tasarım onayı arkadan toplanır. Üretim bu onayı beklemez.</p>
-        {soru.uyari.musteriOnayi !== null && <p className="tc-dy-not tc-dy-not-uyari">{`Müşteri onayı bekliyor: ${soru.uyari.musteriOnayi.no}`}</p>}
+        {uyari.musteriOnayi !== null && <p className="tc-dy-not tc-dy-not-uyari">{`Müşteri onayı bekliyor: ${uyari.musteriOnayi.no}`}</p>}
       </div>
     </OnayPenceresi>
   );
-  return { sor, pencere };
 }

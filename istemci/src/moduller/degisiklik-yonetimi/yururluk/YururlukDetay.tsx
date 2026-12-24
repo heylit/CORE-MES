@@ -63,7 +63,7 @@ function Adim({ kayit, ad }: { kayit: YururlukKaydiCevabi; ad: string }) {
       return (
         <>
           <SiradakiAdim
-            tur={kayit.kabulEdebilir ? 'sirada' : 'durdu'} baslik={ret === undefined ? 'Reddedildi, revizyon yürürlükte' : `${KURUL_BIRIM_ADLARI[ret.birim]} reddetti, revizyon yürürlükte`}
+            tur="durdu" baslik={ret === undefined ? 'Reddedildi, revizyon yürürlükte' : `${KURUL_BIRIM_ADLARI[ret.birim]} reddetti, revizyon yürürlükte`}
             aciklama={<>{ret?.imza?.aciklama && <>{`Gerekçe: ${ret.imza.aciklama}`}<br /></>}Yeni bir revizyonla düzeltin ya da gerekçe yazarak kabul edin.</>}
           >
             {kayit.kabulEdebilir && <Dugme tur="birincil" simge="check" onClick={() => { kabulYaz(true); }}>Gerekçeyle kabul et</Dugme>}
@@ -107,7 +107,7 @@ export function YururlukDetay() {
         ]}
       />
       {k.musteriOnayi !== null && (
-        <p className="tc-dy-not tc-dy-not-uyari tc-dy-satir-ic"><Simge ad="clock" /><span>Müşteri onayı bekliyor: <Link to={talepYolu(k.musteriOnayi.id)}>{k.musteriOnayi.no}</Link></span></p>
+        <p className="tc-dy-not tc-dy-not-uyari tc-dy-satir-ic"><Simge ad="alert" /><span>Müşteri onayı bekliyor: <Link to={talepYolu(k.musteriOnayi.id)}>{k.musteriOnayi.no}</Link></span></p>
       )}
       <Adim kayit={k} ad={ad} />
       {k.kurul !== null && (
