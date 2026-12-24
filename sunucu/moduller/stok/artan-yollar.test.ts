@@ -16,7 +16,7 @@ describe('stok: artan parçanın öteki yolları (gerçek PostgreSQL)', { timeou
   // A'nın artanı eski lotta, açık B'nin kendi 3 parçası yeni lotta; ikisi de tornadadır. A'nın lotunda hammadde kalmaz.
   const ayriLotlu = async () => {
     const ist = await istasyon('talasli');
-    const [l1, l2] = [await lotAc(ist.konum, 3), await lotAc(ist.konum, 40)];
+    const [l1, l2] = [await lotAc(ist.konum, 3), await lotAc(ist.konum, 30)];
     const [a, b] = [await isAc(3, ist, l1), await isAc(3, ist, l2)];
     await durumYaz(a.id, 'bitti');
     return { a, b, ist, l1, l2 };
