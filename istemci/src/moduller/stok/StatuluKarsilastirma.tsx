@@ -26,6 +26,10 @@ const SUTUNLAR: readonly Sutun<KarsilastirmaSatiri>[] = [
     hucre: (s) => <div>{statuMetni(s)}{s.urunKod !== null && s.urunKod !== s.malzemeKod && <small className="tc-stok-karsi-alt">{s.urunKod} için</small>}</div>,
   },
   {
+    anahtar: 'fark', baslik: 'Fark', hizala: 'sag', sirala: true, kartta: true, csv: (s) => s.fark,
+    hucre: (s) => (s.fark === null ? '—' : farkiYok(s) ? '0' : <strong className="tc-stok-karsi-fark">{farkMetni(s.fark)}</strong>),
+  },
+  {
     anahtar: 'depoda', baslik: 'Depoda', hizala: 'sag', kartta: true, csv: (s) => s.depoda,
     hucre: (s) => <div>{miktarMetni(s.depoda)}{Number(s.kararBekleyen ?? 0) > 0 && <small className="tc-stok-karsi-alt">{miktarMetni(s.kararBekleyen)} karar bekliyor</small>}</div>,
   },
@@ -33,16 +37,12 @@ const SUTUNLAR: readonly Sutun<KarsilastirmaSatiri>[] = [
     anahtar: 'emirlere', baslik: 'Emirlere göre', hizala: 'sag', kartta: true, csv: (s) => s.emirlere,
     hucre: (s) => <div>{miktarMetni(s.emirlere)}{s.neden !== null && <small className="tc-stok-karsi-alt">{NEDEN_METNI[s.neden]}</small>}</div>,
   },
-  {
-    anahtar: 'fark', baslik: 'Fark', hizala: 'sag', sirala: true, kartta: true, csv: (s) => s.fark,
-    hucre: (s) => (s.fark === null ? '—' : farkiYok(s) ? '0' : <strong className="tc-stok-karsi-fark">{farkMetni(s.fark)}</strong>),
-  },
   { anahtar: 'birim', baslik: 'Birim', kartta: true, hucre: (s) => s.birim ?? '—' },
   {
-    anahtar: 'emirler', baslik: 'Emirler', kartta: true, csv: (s) => s.emirler.map((e) => `${e.no}: ${miktarMetni(e.miktar)}`).join(', '),
+    anahtar: 'emirler', baslik: 'Emirler', kartta: true, csv: (s) => s.emirler.map((e) => `${miktarMetni(e.miktar)}: ${e.no}`).join(', '),
     hucre: (s) => (s.emirler.length === 0 ? '—' : (
       <ul className="tc-stok-karsi-emirler">
-        {s.emirler.map((e) => <li key={e.id}><Link to={`/uretim-emirleri/${String(e.id)}`}>{e.no}</Link>: {miktarMetni(e.miktar)}</li>)}
+        {s.emirler.map((e) => <li key={e.id}>{miktarMetni(e.miktar)}: <Link to={`/uretim-emirleri/${String(e.id)}`}>{e.no}</Link></li>)}
       </ul>
     )),
   },
@@ -80,8 +80,8 @@ function Tablosu({ veri, hepsi, setHepsi, siralama, setSiralama }: {
   return (
     <>
       <p className="tc-stok-not tc-stok-karsi-aciklama">
-        Depoda: statüde duran parça. Emirlere göre: açık emirlerde bir adımı geçmiş, sonrakini bekleyen parça. İkisi de malzemenin birimindedir. Fark varsa önce emrin sayımına bakın;
-        parça yanlış statüdeyse malzemenin sayfasından statüsünü değiştirin. Statü değiştirmek eksik ya da fazla parçayı gidermez.
+        Statüde duran miktar ile açık emirlerde sonraki adımı bekleyen miktar, malzemenin biriminde.
+        Fark varsa emrin sayımına ve malzemenin statüsüne bakın.
       </p>
       {!veri.emirGorunur && <p className="tc-stok-not" role="note">Üretim emirlerine erişiminiz yok; Emirlere göre, Fark ve Emirler boş kalır.</p>}
       {gizli > 0 && <p className="tc-stok-not" role="status">Farkı olmayan {gizli} satır gizli.</p>}

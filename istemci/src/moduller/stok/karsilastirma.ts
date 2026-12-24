@@ -32,5 +32,4 @@ export const NEDEN_METNI: Readonly<Record<NonNullable<KarsilastirmaSatiri['neden
   'rotada-yok': 'Adım rotada yok',
   'alt-parca': 'Alt parçalı emir, hesaplanmaz',
   dal: 'Dallı rota, hesaplanmaz',
-  'baska-malzeme': 'Emirler farklı malzeme taşıyor',
 };
