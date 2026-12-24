@@ -227,7 +227,7 @@ export function SmartesHazirligi() {
       baslik="SmartES MES"
       baglanti={d.baglanti}
       ortam={[
-        ['Servis adresi', d.ortam.adres ?? 'Tanımlı değil; sunucu kurulumunda TMIV2_SMARTES_ADRESI ile verilir'],
+        ['Servis adresi', d.ortam.adres ?? 'Tanımlı değil (TMIV2_SMARTES_ADRESI)'],
         ['Ad alanı', d.ortam.adAlani ?? 'Varsayılan'],
       ]}
       ayarlar={[['SmartES bağlantısı', d.baglanti !== 'kapali']]}

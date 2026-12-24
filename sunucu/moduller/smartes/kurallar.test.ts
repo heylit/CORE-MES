@@ -1210,11 +1210,16 @@ describe('4894 sayım sınırı ve süren iş', () => {
     sayimSiniri({ aktarim: an(5), izli: false, smartesEmri: null, makineBelirsiz: false, etkin: { kaynak: 'smartes', gecerlilik: an(1) }, ...ek })?.getTime() ?? null;
 
   test('sınır açılış, senkron ve kaynak geçişinin geç olanıdır; izli satırda açılış, tabanı açılışta donmuş adımda aktarım sınır değildir', () => {
-    const emir = (senkron: Date | null, tabanAcilista = false) => ({ smartesEmri: { senkron, tabanAcilista } });
+    const emir = (senkron: Date | null, tabanAcilista = false) => ({ smartesEmri: { senkron, tabanAcilista, yonetim: null } });
     assert.deepEqual([sinir(), sinir({ izli: true }), sinir({ etkin: { kaynak: 'ikisi', gecerlilik: an(7) }, izli: true }), sinir({ etkin: { kaynak: 'smartes', gecerlilik: null } })],
       [an(5), an(1), an(7), an(5)].map((x) => x.getTime()));
     assert.deepEqual([sinir(emir(an(3))), sinir(emir(an(6))), sinir(emir(an(3), true)), sinir({ ...emir(an(3)), izli: true })], [an(5), an(6), an(3), an(3)].map((x) => x.getTime()));
     assert.deepEqual([sinir(emir(null)), sinir(emir(null, true)), sinir({ makineBelirsiz: true }), sinir({ etkin: { kaynak: 'terminal', gecerlilik: an(1) } })], [null, null, null, null]);
+  });
+
+  test('4850: devralınan emirde sınır devralma anıdır, Durdur\'da hiçbir satır girmez; izli satır da sınırı aşamaz', () => {
+    const emir = (sayim: 'al' | 'durdur', devirAni: Date | null) => ({ smartesEmri: { senkron: an(3), tabanAcilista: true, yonetim: { devralindi: true, sayim, sinir: devirAni, esitlemeAni: null, sahip: null, durakladi: false } } });
+    assert.deepEqual([sinir(emir('al', an(8))), sinir({ ...emir('al', an(8)), izli: true }), sinir(emir('al', null)), sinir(emir('durdur', null))], [an(8).getTime(), an(8).getTime(), an(3).getTime(), null]);
   });
 
   test('biten satır adedi ya da reddi varsa listededir; ikisi de sıfırsa değildir, bilinmeyen sıfır sayılmaz', () => {
