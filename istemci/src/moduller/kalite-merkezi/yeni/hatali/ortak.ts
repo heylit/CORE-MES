@@ -37,6 +37,10 @@ export const eksikBirakir = (karar: HataliKarari): boolean => karar === 'hurda' 
 // 4019: parçanın çıktığı makine; 4019 öncesi kayıtta ya da makinesi bilinmeyen adımda yoktur, uydurulmaz.
 export const makineMetni = (k: Pick<KmHataliSatiri, 'makine'>): string => (k.makine ? `${k.makine.kod} ${k.makine.ad}` : '—');
 
+// 4988: önceki operasyonda hâlâ sayılmamış parça; kararı durdurmaz, karar veren görür.
+export const sayilmayanNedeni = (s: NonNullable<Kayit['sayilmayan']>): string =>
+  (s.neden !== null ? `Neden: ${s.neden}` : s.nedenYok === 'smartes' ? "SmartES'ten geldi, neden yazılmadı" : 'Neden yazılmamış');
+
 // Karar yazılmadan önce ne olacağı.
 export function kararEtkisi(karar: HataliKarari, adet: number): string {
   const a = `${String(adet)} adet`;

@@ -1627,6 +1627,32 @@ async function adimGirisHaritasi(db: Db, emir: { id: number; adet: number }, hep
 const onculleriBitti = (hepsi: readonly IsEmriSatiri[], i: IsEmriSatiri): boolean =>
   (i.onculler === null ? [oncekiAdim(hepsi, i)] : adimOnculleri(hepsi, i).map((o) => o.adim)).every((o) => o === undefined || o.durum === 'tamam');
 
+// 4988: adıma giren, adımın tükettiği ve parçayı en az veren öncül. Öncülü olmayan ya da bağımsız adımda null. Okunan adımlar birden çok emrin
+// olabilir; sorgu sayısı adım sayısıyla artmaz.
+export interface OncekiAdim { opNo: number; gelmedi: boolean }
+export interface AdimAcigi { giren: number; tuketim: number; onceki: OncekiAdim }
+export async function adimAciklari(db: Db, hepsi: readonly IsEmriSatiri[], yalniz: readonly IsEmriSatiri[]): Promise<Map<number, AdimAcigi>> {
+  const sonuc = new Map<number, AdimAcigi>();
+  const emirde = grupla(hepsi, (i) => i.uretimEmriId);
+  const oncullu = yalniz.filter((i) => i.bagimlilik !== 'bagimsiz').map((i) => {
+    const kendi = emirde.get(i.uretimEmriId) ?? [];
+    return { i, kendi, onculler: i.onculler === null ? [oncekiAdim(kendi, i)].filter((o) => o !== undefined) : adimOnculleri(kendi, i).map((o) => o.adim) };
+  }).filter((x) => x.onculler.length > 0);
+  if (oncullu.length === 0) return sonuc;
+  const okuma = topluGirenOkumasi(db, hepsi);
+  const sayac = new Map((await s.adimSayaclariGetir(db, oncullu.flatMap((x) => [x.i.id, ...x.onculler.map((o) => o.id)]))).map((x) => [x.isEmriId, x]));
+  const gkk = await okuma.gkkTipi();
+  for (const { i, kendi, onculler } of oncullu) {
+    const giren = await adimaGiren(db, i.uretimEmriId, kendi, i, undefined, okuma);
+    if (giren === null) continue;
+    const verdigi = (o: IsEmriSatiri): number => onculdenGelen(o.durum === 'tamam' ? (o.saglamAdet ?? 0) : (sayac.get(o.id)?.saglam ?? 0), o, i);
+    const o = onculler.reduce((a, b) => (verdigi(b) <= verdigi(a) ? b : a));
+    const gelmedi = fasonMu(o) || o.tur === 'ek' || gkkAdimiMi(o, gkk) || (sayac.get(o.id)?.kararBekliyor ?? 0) > 0;
+    sonuc.set(i.id, { giren, tuketim: adimTuketimi(sayac.get(i.id)), onceki: { opNo: o.opNo, gelmedi } });
+  }
+  return sonuc;
+}
+
 // 4695 D5: öncülü olmayan adıma giren, emre teslim alınan hammaddedir; onu stok bilir (kablolama bağlar, bağlı değilse bilinmez).
 export type IlkGirenCozucusu = (db: Db, g: { uretimEmriId: number; bilesenler: readonly { malzemeId: number; miktar: string }[] }) => Promise<{ giren: number; ilkAlim: string } | null>;
 let ilkGirenCozucusu: IlkGirenCozucusu | null = null;
