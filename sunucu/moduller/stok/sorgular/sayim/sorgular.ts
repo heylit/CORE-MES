@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, SifirlamaNedeni } from '#paylasilan/sozlesme/stok.ts';
-import { DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
+import { AYRILMIS_SQL, DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
 
 // ---- Kör sayım ve sayım farkı onayı (1279 a, 1691 teyit) ------------------------------------------------------------------
 export const konumunSayimEsigi = async (db: Db, konumId: number): Promise<string> => (await db.tek<{ esik: string }>(
@@ -214,7 +214,7 @@ export const sayimListesiBakiyeleri = (db: Db): Promise<SayimListesiHam[]> => db
             WHERE s.parti_id = x.parti_id AND m.tur <> 'baslangic' AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id)
             ORDER BY s.id DESC LIMIT 1) AS "malKabulNo"
      FROM (SELECT b.malzeme_id, k.kod, b.statu_id, b.parti_id,
-                  k.tur NOT IN ('hurda', 'karantina', 'sevkiyat') AND b.${KULLANILABILIR_SQL} AS ayrilabilir,
+                  k.tur NOT IN (${AYRILMIS_SQL}) AND b.${KULLANILABILIR_SQL} AS ayrilabilir,
                   sum(b.miktar) - CASE WHEN b.${KULLANILABILIR_SQL} THEN COALESCE((SELECT sum(t.miktar) FROM stok_teslim t
                     WHERE t.durum = 'yolda' AND t.malzeme_id = b.malzeme_id AND t.kaynak_konum_id = k.id AND t.parti_id IS NOT DISTINCT FROM b.parti_id
                       AND t.statu_id IS NOT DISTINCT FROM b.statu_id), 0) ELSE 0 END AS miktar

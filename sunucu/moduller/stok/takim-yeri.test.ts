@@ -60,6 +60,11 @@ describe('takım bileme yerleri Stok\'un hesaplarına girmez (gerçek PostgreSQL
     assert.ok(!donus.includes(yerler['bileme_bekler']!) && !donus.includes(yerler['bilemede']!));
   });
 
+  test('sayım listesinde bu iki yer durur, ama satırı emre ayrılmış sayılmaz', async () => {
+    const satirlar = (await sorgular.sayimListesiBakiyeleri(o().vt)).filter((s) => s.malzemeId === malzeme).map((s) => [s.konumKod, Number(s.miktar), s.ayrilabilir]);
+    assert.deepEqual(satirlar, [['TYR-BILEME-BEKLER', 3, false], ['TYR-BILEMEDE', 2, false], ['TYR-RAF-GOZU', 1, true]]);
+  });
+
   test('stok değerinde fason değil, diğer grubunda görünür', async () => {
     const gruplar = (await sorgular.degerGrubuMalzemeToplamlari(o().vt, [malzeme])).map((g) => [g.grup, Number(g.toplam)]);
     assert.deepEqual(gruplar, [['diger', 5], ['kullanilabilir', 1]]);
