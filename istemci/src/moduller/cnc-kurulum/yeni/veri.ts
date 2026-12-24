@@ -7,7 +7,7 @@ import type { KopruIsleyici } from '../kopru.ts';
 import { save, state } from './depo.ts';
 import { DURUM_ANAHTARI } from './durum.ts';
 import type { IlkKayit, KayitYazici } from './kayit.ts';
-import { machine, tools } from './secici.ts';
+import { machine, magaziniYaz } from './secici.ts';
 
 // Sunucu uçları. Bütün yazmalar kopru.ts'teki işleyiciden geçer (eski ekranla aynı yol ve kurallar); ekran yalnız gizler,
 // asıl denetim sunucudadır.
@@ -110,7 +110,7 @@ export async function kurulumTamam(): Promise<KurulumDurumu> {
   const b = bag();
   // Ekranda görünen tezgâh ve magazin dokunulmadıysa kayıtta yoktur; sunucu takım yükünü kayıttan okur.
   state.machine = machine().id;
-  tools();
+  magaziniYaz();
   save();
   await b.yazici.bosalt();
   const surum = b.yazici.surum(DURUM_ANAHTARI);
