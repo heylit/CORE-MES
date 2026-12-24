@@ -36,7 +36,7 @@ function KayitHatasiEylemleri({ duzen, urunId }: { duzen: RotaDuzeni; urunId: st
 // Revizyon çubuğu (bugünkü ekranın revBar'ı): gösterilen revizyon, onay akışı, fark, geçmiş ve kopyalama.
 // Şablon işleri UrunVeRotalar'dandır; panelDugmesi yalnız şema ve tabloda (yatay hatta düzenleme alanı alttadır).
 export interface Duzenleme {
-  sablonEkle: (() => void) | null; sablonSakla: (() => void) | null; panelDugmesi: ReactNode;
+  urundenAl: (() => void) | null; sablonEkle: (() => void) | null; sablonSakla: (() => void) | null; panelDugmesi: ReactNode;
 }
 
 // 4878: üst alan iki satırdır; tek satırda ürün adı ve düğme adları sığmıyordu. bas ürün seçimi, son emir düğmesi (ilk satır); alt
@@ -120,6 +120,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
     { anahtar: 'gecmis', baslik: `Revizyonlar ve geçmiş (${String(revs.length)})`, simge: 'clock', sec: () => { setPanel('gecmis'); } },
     ...(rotalar.ayarAc ? [{ anahtar: 'ayar', baslik: 'Rotanın adı ve emir türleri', simge: 'edit' as const, sec: rotalar.ayarAc }] : []),
     ...(fark.length > 0 ? [{ anahtar: 'fark', baslik: `Yürürlükteki ile farkı (${String(fark.length)})`, simge: 'list' as const, sec: () => { setPanel('fark'); } }] : []),
+    ...(duzenleme?.urundenAl ? [{ anahtar: 'urunden-al', baslik: 'Başka üründen adım al', simge: 'layers' as const, sec: duzenleme.urundenAl }] : []),
     ...(duzenleme?.sablonEkle ? [{ anahtar: 'sablon-ekle', baslik: 'Şablondan ekle', simge: 'route' as const, sec: duzenleme.sablonEkle }] : []),
     ...(duzenleme?.sablonSakla ? [{ anahtar: 'sablon-sakla', baslik: 'Şablon olarak sakla', simge: 'check' as const, sec: duzenleme.sablonSakla }] : []),
     ...(yeniTaslakAcilir ? [{ anahtar: 'yeni-taslak', baslik: `Rev ${V.no}'dan yeni taslak aç`, simge: 'plus' as const, sec: () => { void duzen.yeniTaslak(urunId, V); } }] : []),

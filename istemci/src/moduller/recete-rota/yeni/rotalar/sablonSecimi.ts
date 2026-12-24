@@ -45,6 +45,25 @@ export function benzerUrun(hedef: Malzeme, adaylar: readonly Malzeme[], adimSayi
   return en;
 }
 
+// Adım alınacak ürünler: adı en çok benzeyen önce, sonra kod sırası.
+export function urunleriSirala(hedef: Malzeme, adaylar: readonly Malzeme[]): { urun: Malzeme; ortak: number }[] {
+  const h = sozcukler(hedef.name);
+  return adaylar.map((urun) => ({ urun, ortak: [...sozcukler(urun.name)].filter((x) => h.has(x)).length }))
+    .sort((a, b) => b.ortak - a.ortak || a.urun.code.localeCompare(b.urun.code, 'tr'));
+}
+
+// Başka ürünün adımları yeni adım olur. Ara adım çıktısı kaynak ürünün akışına aittir, taşınmaz; hedef ürün kendi rotasında giren olamaz
+// (sunucunun baskaUruneAdimlar kuralı). Bir bölümü ya da dolu rotaya alınınca dal bağı anlamını yitirir: adımlar tek hatta dizilir.
+export function urundenAdimlar(
+  kaynak: readonly Adim[], idler: ReadonlySet<string> | null, { hedefId, malzeme, dallar }: { hedefId: string; malzeme: boolean; dallar: boolean }, kimlik: () => string,
+): Adim[] {
+  return sirali(kaynak).filter((a) => idler === null || idler.has(a.id)).map((a) => ({
+    ...a, id: kimlik(), opNo: null, ciktiId: null,
+    ins: malzeme ? a.ins.filter((x) => x.itemId !== hedefId) : [], outs: malzeme ? a.outs.filter((x) => x.itemId !== hedefId) : [],
+    ...(dallar ? {} : { dal: null, birlesen: [], adetCarpani: null }),
+  }));
+}
+
 // Şablon adımı katalogdaki operasyon tipiyle adım olur: istasyon, hazırlık ve süre katalogdandır (sunucunun taslak açmasıyla aynı).
 // Katalogda bulunmayan (kullanımdan kalkmış) tip eklenmez, adı döner.
 export function sablonAdimlari(s: RotaSablonu, opBul: (id: string) => Operasyon | undefined, kimlik: () => string): { adimlar: Adim[]; eksik: string[] } {

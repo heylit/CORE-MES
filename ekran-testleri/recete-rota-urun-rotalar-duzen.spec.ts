@@ -420,3 +420,25 @@ test('4878 hizli ekleme', async ({ page, ac }) => {
   await expect(satirlar.nth(ilk + 2).locator('[data-alan="proc"]')).toHaveValue('3');
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });
+
+// 4878 baska urunden adim alma: pencere ekrana sigar, isaretli adimlar rotaya girer. Yazma tarayicida durdurulur, ornek veri degismez.
+test('4878 baska urunden adim al', async ({ page, ac }) => {
+  await page.route(/\/api\/rota\/(urunler|revizyonlar)\//, (y) => (y.request().method() === 'POST' ? undefined : y.continue()));
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
+  await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Akış tablosu' }).click();
+  const satirlar = sema.locator('tr[data-adim]');
+  const ilk = await satirlar.count();
+  await sema.getByRole('button', { name: 'Başka üründen al' }).first().click();
+  const p = page.getByRole('dialog', { name: 'Başka üründen adım al' });
+  const secimler = p.getByRole('radiogroup', { name: 'Rotası olan ürünler' }).getByRole('radio');
+  // Urun satirlari ezilmez: icerik satirin icinde kalir.
+  for (const x of await secimler.all()) expect(await x.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  const alinan = await p.getByRole('list').last().getByRole('checkbox', { checked: true }).count();
+  await p.getByRole('list').last().getByRole('checkbox', { checked: true }).first().click();
+  await p.getByRole('button', { name: `${String(alinan - 1)} adımı al` }).click();
+  await expect(p).toHaveCount(0);
+  await expect(satirlar).toHaveCount(ilk + alinan - 1);
+});
