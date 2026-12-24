@@ -14,10 +14,10 @@ import {
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
 import { bildirimGonder, kararMetni } from '../bildirim/disari.ts';
-import { gununFazlaMesaisi, izinliKisiler, kisilerinDepartmanlari } from '../ik/disari.ts';
+import { gununFazlaMesaisi, hesapsizCalisanlar, izinliKisiler, kisilerinDepartmanlari } from '../ik/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../musteri-tedarikci/disari.ts';
-import { basladigiGunTakvimleri, kisilerinIsGunleri, vardiyaKadrosu } from '../vardiya/disari.ts';
+import { basladigiGunTakvimleri, departmanIsGunleri, kisilerinIsGunleri, vardiyaKadrosu } from '../vardiya/disari.ts';
 import {
   DEGER_GECERSIZ, DEMIRBAS_YOK, ZIMMET_BAGLI, ZIMMET_IADE_EDILMIS, ZIMMET_YOK, degerReddi, demirbasNo, elleDurumReddi, iadeReddi, iadeSonrasiDurum,
   zimmetlemeReddi,
@@ -26,7 +26,7 @@ import {
   TALEP_YOK, YAKIN_GUN, aracBelgeReddi, aracBugundeMi, aracUyarilari, aracVerilemezMi, bugunSirasi, cikisGunuReddi, cikisKmReddi, donusKmReddi, elleAracDurumReddi,
   gecisHedefi, gecisReddi,
   geriCekmeReddi, gorevGecisReddi, gorevTarihReddi, kmReddi, kontrolGrubu, masrafReddi, plakaBicimle, senden, yapildiSonucu,
-  yemekBildirimReddi, yemekKadrosu, yemekSayisi, type GorevKomutu, type TalepKomutu, type YemekHesabi,
+  yemekBildirimReddi, kartinKisisi, yemekKadrosu, yemekSayisi, type GorevKomutu, type TalepKomutu, type YemekHesabi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { AracSatiri, DemirbasSatiri, GorevSatiri, KontrolSatiri, MasrafSatiri, ZimmetSatiri, TalepSatiri, YemekSatiri } from './sorgular.ts';
@@ -292,17 +292,33 @@ export async function firmaSecenekleri(db: Db, ara: string): Promise<FirmaSecene
 }
 
 // IDR-18: takvimi olan kişi (atama ya da yetkinlik) o gün vardiyası ya da fazla mesaisi başlıyorsa, iş merkezi olmayan ya da iş merkezinin
-// düzeni girilmemiş personel (İK kaydı kişiye bağlı olanlar) o gün iş günüyse kadrodadır (VR-32). İkisi de Vardiya'dan; izinli ve fazla mesai İK'dan.
+// düzeni girilmemiş personel o gün iş günüyse kadrodadır (VR-32). İkisi de Vardiya'dan; izinli ve fazla mesai İK'dan.
 async function gununKadrosu(db: Db, tarih: string): Promise<YemekHesabi> {
   const aralik = { baslangic: tarih, bitis: tarih };
-  const personel = [...(await kisilerinDepartmanlari(db, (await kisiSecenekleri(db)).map((k) => k.id))).keys()];
+  const hesaplar = await kisiSecenekleri(db);
+  const bagliPersonel = [...(await kisilerinDepartmanlari(db, hesaplar.map((k) => k.id))).keys()];
+  // Hesabı bağlı olmayan kart (4956): adından kişisi bulunan, bağlı personelle aynı yoldan sayılır. Bulunamayanın kişi kaydı, dolayısıyla
+  // vardiyası yoktur; günü departmanının ya da tesisin iş günüdür.
+  const kartlar = await hesapsizCalisanlar(db, tarih);
+  const bagsizKisiler = hesaplar.filter((h) => !bagliPersonel.includes(h.id));
+  const hesapsizlar = kartlar.map((p) => ({ ...p, kisiId: kartinKisisi(p, kartlar, bagsizKisiler) }));
+  const eslenenDepartmanlari = new Map(hesapsizlar.flatMap((p) => (p.kisiId === null ? [] : [[p.kisiId, p.departmanNo] as const])));
+  const personel = [...bagliPersonel, ...eslenenDepartmanlari.keys()];
   const kisiler = [...new Set([...(await vardiyaKadrosu(db, tarih)).flatMap((s) => s.kisiIdleri), ...personel])];
   const takvim = await basladigiGunTakvimleri(db, kisiler.map((id) => ({ tur: 'kisi' as const, id })), aralik);
   const vardiyasiBaslar = (id: number) => (takvim.get(`kisi:${id}`)?.get(tarih)?.araliklar.length ?? 0) > 0;
-  const isGunleri = await kisilerinIsGunleri(db, personel, aralik);
+  const isGunleri = await kisilerinIsGunleri(db, personel, aralik, eslenenDepartmanlari);
   const ofisGunu = (id: number) => { const g = isGunleri.get(id); return g !== undefined && g.kaynak !== 'is-merkezi' && g.gunler.includes(tarih); };
   const calisanlar = kisiler.filter((id) => vardiyasiBaslar(id) || ofisGunu(id));
-  return yemekKadrosu(calisanlar, await izinliKisiler(db, tarih), await gununFazlaMesaisi(db, tarih));
+  const kisisiz = hesapsizlar.filter((p) => p.kisiId === null);
+  const departmanGunleri = await departmanIsGunleri(db, kisisiz.map((p) => p.departmanNo), aralik);
+  const kisi = (id: number) => `kisi:${String(id)}`;
+  const anahtarlari = (l: typeof hesapsizlar) => l.map((p) => (p.kisiId === null ? `personel:${String(p.no)}` : kisi(p.kisiId)));
+  return yemekKadrosu(
+    [...calisanlar.map(kisi), ...anahtarlari(kisisiz.filter((p) => departmanGunleri.get(p.departmanNo)?.includes(tarih)))],
+    [...(await izinliKisiler(db, tarih)).map(kisi), ...anahtarlari(hesapsizlar.filter((p) => p.izinli))],
+    [...(await gununFazlaMesaisi(db, tarih)).map(kisi), ...anahtarlari(hesapsizlar.filter((p) => p.calismaKaydi))],
+  );
 }
 
 function yemekCevir(s: YemekSatiri, adlar: ReadonlyMap<number, string>) {

@@ -34,7 +34,7 @@ export type { KaynakTakvimi } from '#paylasilan/sozlesme/vardiya.ts';
 export { takvimKayitlari } from './servis.ts';
 // 2452: kişi başına iş günleri (kişi > departman > tesis varsayılanı; iş merkezi olan kişi üretim matrisinden; yoksa İK ayarı). Satın alma
 // hatırlatmaları ve İK izin sayımı okur. `tesisIsGunleri` alıcısız sayım içindir; `isGunuSonrasi` saftır. Yetki denetlemez.
-export { kisilerinIsGunleri, tesisIsGunleri } from './servis.ts';
+export { departmanIsGunleri, kisilerinIsGunleri, tesisIsGunleri } from './servis.ts';
 export type { KisiIsGunleri } from './servis.ts';
 export { isGunuSonrasi } from './kurallar.ts';
 export type { IsGunuKaynagi } from './kurallar.ts';
