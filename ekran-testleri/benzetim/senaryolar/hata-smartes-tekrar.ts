@@ -87,6 +87,8 @@ async function akis(a: Atolye, taklit: SmartesTaklidi): Promise<void> {
   // Adım, SmartES satırının üretim etkinliğiyle (1) CORE'da kendiliğinden başlar; sayım yalnız çalışan adıma yazılır.
   const an = Date.now() + 1000;
   const sabah = satir(1, 3, an), ogle = { ...satir(2, 6, an + 2000), ACTIVITY: '1' };
+  // Başlangıcı henüz gelmemiş satırla iş başlatılmaz; okuma o ana denk gelirse iş hiç başlamaz.
+  await bekle(() => Promise.resolve(Date.now() > an + 3000));
   await okut('öğleden sonraki satır açılır, iş başlar', [{ ...ogle, OK: '0' }]);
   await kosul(OPERATOR, "iş SmartES'ten başladı", 'çalışıyor', async () => (await a.sayim(e, op10.id)).durum === 'calisiyor');
   await okut('SmartES öğleden sonraki satırı 4 adetle, bir cevapta iki kez verir', [{ ...ogle, OK: '4' }, { ...ogle, OK: '4' }]);
