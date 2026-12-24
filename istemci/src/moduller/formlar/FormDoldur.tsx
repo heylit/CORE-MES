@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useId, useMemo, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { cokluAyir, cokluBirlestir, puanOrtalamasi, satirSonuclari } from '#paylasilan/sozlesme/formlar-olcum.ts';
@@ -12,6 +12,8 @@ import { anahtarlar } from './anahtarlar.ts';
 import { FormBasligi } from './FormBasligi.tsx';
 import { ImzaBlogu, ImzaKutulari, OgeGovdesi, ogeSinifi } from './FormOnizleme.tsx';
 import { BagliSecici } from './BagliSecici.tsx';
+import { EkAlani } from './EkAlani.tsx';
+import { EkBaglami, useEkBaglami, useEkler } from './ekler.ts';
 import { formPdfIndir } from './form-pdf.ts';
 import { KAYIT_DURUMU, ogeNumaralari, yinelenenBasliklar, zamanMetni } from './gorunum.ts';
 import { Izgara, Yaklasinca, cokHucreli } from './Izgara.tsx';
@@ -265,7 +267,7 @@ function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCev
     case 'tablo': return <OlcumTablosu {...p} oge={oge} />;
     case 'faaliyet-tablosu': return <FaaliyetTablosu {...p} oge={oge} />;
     case 'sabit-metin': return <p className="tc-frm-metin">{oge.metin}</p>;
-    case 'ek': return <div className="tc-frm-kutu"><Simge ad="camera" boyut="k" /> Dosya ve fotoğraf ekleme bir sonraki sürümde açılır.</div>;
+    case 'ek': return <EkAlani oge={oge} kapali={p.kapali} baslikId={p.baslikId} />;
     case 'bolum-basligi': return null;
     case 'imza-kutulari': return <ImzaKutulari roller={oge.roller} />;
     case 'izgara':
@@ -285,7 +287,7 @@ const DoldurmaOgesi = memo(function DoldurmaOgesi({ oge, cevap, no, yinelenen, p
       <h3 className={yinelenen ? 'tc-gizli-etiket' : 'tc-frm-oge-baslik'} id={baslikId}>
         {no !== null && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
         {oge.baslik}
-        {(oge.tur === 'alan' || oge.tur === 'bagli-alan') && oge.zorunlu && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
+        {'zorunlu' in oge && oge.zorunlu === true && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
       </h3>
       {oge.ipucu && <p className="tc-frm-soluk">{oge.ipucu}</p>}
       {parca && oge.tur === 'izgara' ? <Yaklasinca satir={oge.satir}>{girdi}</Yaklasinca> : girdi}
@@ -328,7 +330,7 @@ const ISLEM_ILETISI: Record<Islem, { tamam: string; hata: string }> = {
   'geri-gonder': { tamam: 'Form hazırlayana geri gönderildi.', hata: 'Form geri gönderilemedi.' },
 };
 
-function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
+function KayitFormu({ kayit, yazilmamis }: { kayit: KayitCevabi; yazilmamis: (v: boolean) => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [cevaplar, cevaplarYaz] = useState<Cevaplar>(kayit.cevaplar);
@@ -336,6 +338,7 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
   // Geri gönderme nedeni sorulurken null değil.
   const [neden, nedenYaz] = useState<string | null>(null);
   const degisti = JSON.stringify(cevaplar) !== JSON.stringify(kayit.cevaplar);
+  useEffect(() => { yazilmamis(degisti); }, [yazilmamis, degisti]);
   const ogeYaz = useCallback<OgeYaz>((a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c })), []);
   const islem = useMutation({
     mutationFn: (i: Islem) => {
@@ -358,6 +361,10 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
   const s = kayit.sablon;
   const kapali = !kayit.yazabilir;
   const bekleyen = islem.isPending ? islem.variables : null;
+  // Yüklenirken kaydedilmez; eklenmeyen dosya fark edilmeden form onaya gitmez.
+  const yuklemeler = useEkBaglami()?.yuklemeler ?? [];
+  const yukleniyor = yuklemeler.some((y) => y.hata === null);
+  const eklenmeyen = yuklemeler.some((y) => y.hata !== null);
   return (
     <>
       {kayit.geriGonderme !== null && (
@@ -399,16 +406,19 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
             </Kart>
           )}
           <SabitEylem>
+            {kayit.yazabilir && (yukleniyor || eklenmeyen) && (
+              <p className={`tc-frm-eylem-notu ${yukleniyor ? 'tc-frm-soluk' : 'tc-frm-hata'}`} role="status">{yukleniyor ? 'Dosya yükleniyor; bitince kaydedip gönderebilirsiniz.' : 'Eklenmeyen dosya var: yeniden deneyin ya da vazgeçin.'}</p>
+            )}
             {kayit.yazabilir && (
               <>
-                <Dugme simge="check" disabled={!degisti || islem.isPending} yukleniyor={bekleyen === 'kaydet'} onClick={() => islem.mutate('kaydet')}>Taslağı kaydet</Dugme>
-                <Dugme tur="birincil" boyut="ana" simge="next" disabled={islem.isPending} yukleniyor={bekleyen === 'onaya-gonder'} onClick={() => islem.mutate('onaya-gonder')}>Onaya gönder</Dugme>
+                <Dugme simge="check" disabled={!degisti || islem.isPending || yukleniyor} yukleniyor={bekleyen === 'kaydet'} onClick={() => islem.mutate('kaydet')}>Taslağı kaydet</Dugme>
+                <Dugme tur="birincil" simge="next" disabled={islem.isPending || yukleniyor || eklenmeyen} yukleniyor={bekleyen === 'onaya-gonder'} onClick={() => islem.mutate('onaya-gonder')}>Onaya gönder</Dugme>
               </>
             )}
             {kayit.onaylayabilir && neden === null && (
               <>
                 <Dugme simge="back" disabled={islem.isPending} onClick={() => { hataYaz(null); nedenYaz(''); }}>Geri gönder</Dugme>
-                <Dugme tur="birincil" boyut="ana" simge="check" disabled={islem.isPending} yukleniyor={bekleyen === 'onayla'} onClick={() => islem.mutate('onayla')}>Onayla</Dugme>
+                <Dugme tur="birincil" simge="check" disabled={islem.isPending} yukleniyor={bekleyen === 'onayla'} onClick={() => islem.mutate('onayla')}>Onayla</Dugme>
               </>
             )}
           </SabitEylem>
@@ -424,14 +434,20 @@ export function KayitSayfasi() {
   const q = useKayit(Number(id));
   const logo = useKurumLogosu();
   const { bildir } = useBildirim();
+  const ekler = useEkler(q.data);
+  const [yazilmamis, yazilmamisYaz] = useState(false);
   const [pdfHazirlaniyor, pdfHazirlaniyorYaz] = useState(false);
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Form kaydı alınamadı')} yenile={() => { void q.refetch(); }} />;
   if (q.data === undefined) return <DurumKutusu durum="yukleniyor" mesaj="Form kaydı yükleniyor" />;
   const k = q.data;
-  // Kâğıt sunucudaki kayıttan basılır: kaydedilmemiş değişiklik PDF'e girmez.
+  // Kâğıt sunucudaki kayıttan basılır: kaydedilmemiş cevap PDF'e girmez, söylenir.
   const pdf = () => {
     pdfHazirlaniyorYaz(true);
     formPdfIndir(k, logo.data?.logo ?? null)
+      .then((okunamayan) => {
+        if (yazilmamis) bildir('uyari', "PDF son kaydedilen hâliyle indi; kaydedilmemiş cevaplar içinde yok.");
+        if (okunamayan > 0) bildir('uyari', `${String(okunamayan)} dosya okunamadı; PDF'te yerinde yazıyor.`);
+      })
       .catch((h: unknown) => { bildir('hata', `PDF hazırlanamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
       .finally(() => { pdfHazirlaniyorYaz(false); });
   };
@@ -440,7 +456,7 @@ export function KayitSayfasi() {
       <SayfaBasligi baslik={k.sablon.ad} simge="file" alt={`${k.no} · ${k.sablon.kod} Rev ${k.sablon.revNo}`}
         geri={{ etiket: 'Kayıtlar', yap: () => { void git('/formlar/kayitlar'); } }}
         ek={<Dugme simge="download" yukleniyor={pdfHazirlaniyor} onClick={pdf}>PDF indir</Dugme>} />
-      <KayitFormu key={`${String(k.id)}-${String(k.surum)}`} kayit={k} />
+      <EkBaglami.Provider value={ekler}><KayitFormu key={`${String(k.id)}-${String(k.surum)}`} kayit={k} yazilmamis={yazilmamisYaz} /></EkBaglami.Provider>
     </div>
   );
 }

@@ -92,7 +92,7 @@ export function ogeOzeti(o: Oge): string {
     case 'tablo': return o.sutunlar.map((s) => s.ad).join(' · ');
     case 'faaliyet-tablosu': return 'Faaliyet · sorumlu · termin · durum';
     case 'sabit-metin': return o.metin.length > 60 ? `${o.metin.slice(0, 60)}…` : o.metin;
-    case 'ek': return `En çok ${String(o.enCok)} dosya`;
+    case 'ek': return `En çok ${String(o.enCok)} dosya${o.zorunlu === true ? ' · zorunlu' : ''}`;
     case 'bolum-basligi': return 'Ara başlık';
     case 'imza-kutulari': return o.roller.join(' · ');
     case 'izgara': return `${String(o.satir)} satır · ${String(o.sutun)} sütun`;

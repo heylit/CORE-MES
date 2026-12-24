@@ -265,3 +265,21 @@
 @media (min-width: 768px) { .tc-frm-izgara-yer { display: none; } }
 .tc-frm-bekleyen { block-size: calc(var(--frm-satir) * var(--b-6)); }
 .tc-frm-basili { overflow-wrap: anywhere; }
+
+/* Forma eklenen dosyalar: satırın adı açar, silme sağdadır. Kamera düğmesi yalnız dokunmatik aygıtta görünür. */
+.tc-frm-ekler { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-1); }
+.tc-frm-ek { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: var(--b-1) var(--b-2); border: var(--cizgi-ince) solid var(--edge2); background: var(--panel-solid); min-block-size: var(--dokunma); }
+.tc-frm-ek-ad { display: grid; flex: 1 1 8rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-frm-ek-ad progress { inline-size: 100%; }
+.tc-frm-ek-ac { padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; min-block-size: var(--dokunma); align-content: center; }
+.tc-frm-ek-gecmis { margin: 0; padding-inline-start: var(--b-4); }
+.tc-frm-ek-resim { display: block; max-inline-size: 100%; max-block-size: 75dvh; margin-inline: auto; }
+.tc-frm-ek-kamera { display: none; }
+@media (pointer: coarse) { .tc-frm-ek-kamera { display: inline-flex; } }
+/* Düğmenin neden kapalı olduğu düğmenin yanında durur; telefonda sabit çubuğun ilk satırıdır. */
+.tc-frm-eylem-notu { margin: 0; }
+@media (max-width: 767px) {
+  .tc-sabit-eylem-kutu:has(.tc-frm-eylem-notu) { flex-wrap: wrap; padding: var(--b-2); }
+  .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu > .tc-frm-eylem-notu { flex: 1 0 100%; }
+  .tc-frm-sayfa:has(.tc-frm-eylem-notu) { padding-block-end: calc(var(--dokunma) + var(--b-4)); }
+}
