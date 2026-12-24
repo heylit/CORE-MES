@@ -1877,20 +1877,21 @@ export function kaynaklardanAl<T extends { serbest: string }>(kaynaklar: readonl
 }
 
 // Sayımın girdisi kaynak sırasıyla alınır; serbest olmayan (karar bekleyen, red) istasyondaki parça rezerve dışıdır ve uyarıyla
-// kullanılır (135), serbestten yalnız emrin kullanabileceği kadarı (serbestHakki) alınır.
-export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu }>(kaynaklar: readonly T[], istenen: bigint, serbestHakki: bigint): (T & { miktar: bigint })[] {
+// kullanılır (135), serbestten yalnız emrin kullanabileceği kadarı (serbestHakki) alınır. kendi (5059): işin kendi payı; hak hâlin toplamından
+// gelir ve başka işin eksisi kadar azdır, o eksi işin orada duran parçasını elinden almaz. Kendi payından alınan ortak hakkı da azaltır.
+export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu; kendi?: true }>(kaynaklar: readonly T[], istenen: bigint, serbestHakki: bigint): (T & { miktar: bigint })[] {
   const alinan: (T & { miktar: bigint })[] = [];
   let kalan = istenen;
   let hak = serbestHakki;
   for (const k of kaynaklar) {
     if (kalan <= 0n) break;
     let s = binde(k.serbest);
-    if (k.kaliteDurumu === 'serbest' && s > hak) s = hak;
+    if (k.kaliteDurumu === 'serbest' && k.kendi !== true && s > hak) s = hak;
     if (s <= 0n) continue;
     const al = s < kalan ? s : kalan;
     alinan.push({ ...k, miktar: al });
     kalan -= al;
-    if (k.kaliteDurumu === 'serbest') hak -= al;
+    if (k.kaliteDurumu === 'serbest') hak = al < hak ? hak - al : 0n;
   }
   return alinan;
 }

@@ -278,7 +278,7 @@ async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemel
   }
   return c;
 }
-// 4822: emrin statüdeki payı ve açık eksisi; yer değiştiren teslimin sınırı sepetin gösterdiği payla aynı yerden okunur.
+// 4822: emrin statüdeki payı ve açık eksisi; sepetin gösterdiği payla aynı yerden okunur.
 export const emrinStatuPayi = async (db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<{ pay: bigint; eksi: bigint }> =>
   (await emirPaylari(db, [malzemeId]))?.toplamlar.find((x) => x.statuId === statuId && x.uretimEmriId === uretimEmriId) ?? { pay: 0n, eksi: 0n };
 export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string }>(db: Db, satirlar: readonly T[]): Promise<(T & RezervPayi)[]> {
@@ -337,6 +337,12 @@ export async function kaynakPaylari(db: Db, kaynaklar: readonly EmirsizKaynak[])
   const paylar = new Map<string, { uretimEmriId: number | null; miktar: bigint }[]>();
   for (const x of await emirsizSatirlariBol(db, satirlar)) paylar.set(anahtar(x), [...(paylar.get(anahtar(x)) ?? []), { uretimEmriId: x.uretimEmriId, miktar: binde(x.miktar) }]);
   return (k) => paylar.get(anahtar(k)) ?? [];
+}
+// Emrin tek satırdaki payı, sepetin gösterdiği bölmeyle: yer değiştiren teslimin tabanı (4822, 5059). Başka satırdaki payı buradan alınamaz.
+export async function emrinSatirPayi(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, k: { konumId: number; partiId: number | null; kalite: KaliteDurumu }): Promise<bigint> {
+  const satir = (await konumdakiSerbest(db, k.konumId)).filter((x) => x.malzemeId === malzemeId && x.partiId === k.partiId && x.statuId === statuId && x.kaliteDurumu === k.kalite);
+  if (satir.length === 0) return 0n;
+  return (await emirsizSatirlariBol(db, satir)).reduce((t, x) => (x.uretimEmriId === uretimEmriId ? t + binde(x.miktar) : t), 0n);
 }
 
 export const SARTLI_PAY_DEGISTI = 'Şartlı parçanın payı az önce değişti; yeniden deneyin.';
