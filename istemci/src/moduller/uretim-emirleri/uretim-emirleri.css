@@ -198,6 +198,7 @@
 a.tc-smartes-devreye { text-decoration: underline; text-underline-offset: 0.2em; }
 /* Listede uzun neden sütunu genişletmez; alt satırlara sarılır. Ad SmartES modülünün iki sütunlu .tc-smartes-liste ızgarasından ayrıdır: o kural buraya uyarsa neden sıfır genişlikte harf harf kırılır. */
 .tc-smartes-emir-liste { max-width: var(--menu-genis); white-space: normal; }
+.tc-smartes-emir-liste .tc-rozet { white-space: normal; }
 .tc-smartes-rozet-yok { color: var(--muted); }
 /* Telefon kartında "SmartES: Yeniden denenecek" kart genişliğini aşar: rozet kesilmez, sözcük arasından alt satıra iner. */
 [data-kip="kart"][data-kompakt] .tc-tablo td[data-kart-rozet] .tc-smartes-emir-liste { max-width: 100%; }

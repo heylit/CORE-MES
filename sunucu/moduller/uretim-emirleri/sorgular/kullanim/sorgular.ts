@@ -1,7 +1,7 @@
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { KatilimKapanisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { CANLI_SAYIM, CIKIS_ADIMI, ISLENEN_SAYIM, ISO, NULLU_ISO, TARIH, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
+import { CALISMA_SAHIBI, CANLI_SAYIM, CIKIS_ADIMI, ISLENEN_SAYIM, ISO, NULLU_ISO, TARIH, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
 
 export interface ArsivSatiri {
   eskiDurum: string;
@@ -346,8 +346,8 @@ export function smartesKullanimlari(db: Db, makineIdleri: readonly number[]): Pr
   return db.sorgu<SmartesKullanimi>(
     `SELECT k.emir_id AS "emirId", k.is_emri_id AS "isEmriId", k.makine_id AS "makineId", k.kisi_id AS "kisiId", k.baslama
        FROM uretim_emirleri_makine_kullanimi k
-       JOIN LATERAL (SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = k.is_emri_id AND u.olay = 'baslat'
-                      ORDER BY u.zaman DESC, u.id DESC LIMIT 1) b ON b.baslatan_kaynak = 'smartes'
+       JOIN LATERAL (SELECT ${CALISMA_SAHIBI('u')} AS sahip FROM uretim_kaydi u WHERE u.is_emri_id = k.is_emri_id AND u.olay = 'baslat'
+                      ORDER BY u.zaman DESC, u.id DESC LIMIT 1) b ON b.sahip = 'smartes'
       WHERE k.makine_id = ANY($1::int[]) AND k.bitis IS NULL ORDER BY k.emir_id, k.id`,
     [[...makineIdleri]],
   );
@@ -359,7 +359,7 @@ export function smartesKullanimlari(db: Db, makineIdleri: readonly number[]): Pr
 export interface DonebilecekIs { emirId: number; isEmriId: number; makineId: number; istasyonId: number; kisiId: number; sonKapanis: Date }
 export function donebilecekIsler(db: Db, makineIdleri: readonly number[]): Promise<DonebilecekIs[]> {
   if (makineIdleri.length === 0) return Promise.resolve([]);
-  const sahip = (adim: string) => `(SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = ${adim} AND u.olay = 'baslat' ORDER BY u.zaman DESC, u.id DESC LIMIT 1)`;
+  const sahip = (adim: string) => `(SELECT ${CALISMA_SAHIBI('u')} FROM uretim_kaydi u WHERE u.is_emri_id = ${adim} AND u.olay = 'baslat' ORDER BY u.zaman DESC, u.id DESC LIMIT 1)`;
   return db.sorgu<DonebilecekIs>(
     `SELECT k.emir_id AS "emirId", k.is_emri_id AS "isEmriId", m.id AS "makineId", k.istasyon_id AS "istasyonId", k.kisi_id AS "kisiId", b.bitis AS "sonKapanis"
        FROM unnest($1::int[]) m (id)
@@ -388,7 +388,7 @@ export async function araliktakiTerminalIsi(db: Db, g: { isEmriId: number; makin
   const r = await db.tek<{ id: number }>(
     `SELECT x.is_emri_id AS id FROM uretim_emirleri_makine_kullanimi x
       WHERE x.makine_id = $2 AND x.is_emri_id <> $1 AND x.baslama < $4 AND COALESCE(x.bitis, 'infinity') > $3
-        AND (SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = x.is_emri_id AND u.olay = 'baslat' AND u.zaman <= x.baslama
+        AND (SELECT ${CALISMA_SAHIBI('u', 'x.baslama')} FROM uretim_kaydi u WHERE u.is_emri_id = x.is_emri_id AND u.olay = 'baslat' AND u.zaman <= x.baslama
               ORDER BY u.zaman DESC, u.id DESC LIMIT 1) IS DISTINCT FROM 'smartes'
       ORDER BY x.baslama DESC, x.id DESC LIMIT 1`,
     [g.isEmriId, g.makineId, g.bas, g.bit]);

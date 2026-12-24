@@ -113,7 +113,7 @@ export const isEmriDurumlariCevabi = listeCevapSemasi(z.object({
   sonOkuma: zamanSemasi,
   // Satırın adet onayı (3173 b): bekleyeni varsa bekliyor, yoksa son kararı. Onaya hiç girmemiş satırda (istasyon terminalden sayılıyor
   // ya da satır SmartES'e geçilmeden önce başlamış) null.
-  onay: z.enum(['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata']).nullable().optional(),
+  onay: z.enum(['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata', 'kapandi']).nullable().optional(),
   // 4622 D2: SmartES'ten alınmış emrin satırı adıma bağlanamadıysa nedeni (CORE'a yazılmaz); bağlandıysa ya da emir alınmamışsa null.
   baglanamadi: z.enum(SMARTES_BAGLANAMAMA_NEDENLERI).nullable().optional(),
 })).extend({
@@ -504,7 +504,8 @@ export type GelenAdOnerileriOnaylaGovdesi = z.input<typeof gelenAdOnerileriOnayl
 
 // Adet onayı (3173 b, 3193 a; ADR 0013 eki): SmartES'ten okunan adet onaylanınca üretim emrine yazılır; red CORE'a yazmaz, SmartES'e dokunmaz.
 // 4277: doğrudan kipte satır kendiliğinden yazılır (yazildi) ya da CORE reddiyle yeniden denenir (hata).
-export const SMARTES_ADET_ONAY_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata'] as const;
+// 4850: kapandi, CORE'a devralınan emirde yazılmayacak adet; hiçbir listede ve sayaçta çıkmaz.
+export const SMARTES_ADET_ONAY_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata', 'kapandi'] as const;
 export type SmartesAdetOnayDurumu = (typeof SMARTES_ADET_ONAY_DURUMLARI)[number];
 
 // 3760: tür onaylanınca yazılacak kaydı söyler. Hurda türleri SmartES red kaydından gelir; fireAdi o kaydın SmartES fire adıdır.
@@ -575,7 +576,8 @@ export type AdetKarariCevabi = z.output<typeof adetKarariCevabi>;
 // 3346: üretim emrinde SmartES gönderim rozeti. Yalnız CORE'daki iz okunur; emir başına adımların toplamı ve adım başına rozet.
 // 4619: SmartES'ten alınan emir SmartES'e gitmez; adımı SmartES satırına bağlıysa 'smartesten' (emir toplamı da), bağsızsa gönderilmez
 // nedeni 'core-adimi' (CORE'da sayılır).
-export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'smartesten'] as const;
+// 4850: CORE'a devralınan emrin toplamı 'core-yonetir' (SmartES sayımı durmuş) ya da 'core-yonetir-al'; adımları 'smartesten' kalır.
+export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'smartesten', 'core-yonetir', 'core-yonetir-al'] as const;
 export type SmartesRozetDurumu = (typeof SMARTES_ROZET_DURUMLARI)[number];
 export const SMARTES_GONDERILMEZ_NEDENLERI = ['esleme-yok', 'adim-disi', 'baglanti-kapali', 'core-adimi'] as const;
 export const SMARTES_EMIR_DURUMU_AZAMI = 200;

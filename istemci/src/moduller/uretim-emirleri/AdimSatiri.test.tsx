@@ -262,7 +262,7 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
     expect(within(satir(20)).getAllByText("SmartES'ten")[0]!.closest('[title]')?.getAttribute('title')).toBe('SmartES iş emri ORN-W4619');
     expect(within(satir(10)).getByText("CORE'da sayılır").getAttribute('title')).toMatch(/SmartES iş emri yok/);
     expect(within(satir(30)).getByText("CORE'da sayılır")).toBeTruthy();
-    const baslik = screen.getAllByText("SmartES'ten").filter((e) => !liste.contains(e));
+    const baslik = screen.getAllByText('SmartES yönetiyor').filter((e) => !liste.contains(e));
     expect(baslik).toHaveLength(1);
     expect(baslik[0]!.closest('[title]')?.getAttribute('title')).toBe("Emir SmartES'ten alındı; SmartES'e gönderilmez · Geçmiş sayım okunuyor");
     expect(within(satir(20)).getByText('Geçmiş sayım okunuyor')).toBeTruthy();

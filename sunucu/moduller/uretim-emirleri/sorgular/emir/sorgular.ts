@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import type { EmirDurumu, EmirKaydi, KayitOlayi, SayimTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
-import { ARAMA, ISO, KAPALI, KARAR_SATIRI, NULLU_ISO, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
+import { ARAMA, CALISMA_SAHIBI, ISO, KAPALI, KARAR_SATIRI, NULLU_ISO, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
 
 // Paralel adım (639): yazan komut adımı biliyorsa satır o adıma bağlanır; bilmiyorsa (eski çağrı) terminal iş emrine.
 const ADIM_IS_EMRI = (emir: string, adim: string) => `COALESCE(${adim}::int, ${TERMINAL_IS_EMRI(emir)})`;
@@ -208,10 +208,12 @@ export async function smartesYazarIsareti(db: Db, isaret: 'evet' | 'telafi' | nu
 }
 
 // Geçiş yarışlarında ikinci istek kilidi bekler, sonra güncel durumu görür.
-// 4531 D3a: yöneten aynı satırdan okunur (SmartES kapısı CORE emrinde ek sorgu yapmaz).
-export function emirKilitle(db: Db, id: number): Promise<(EmirSatiri & { smartesYonetiyor: boolean }) | null> {
-  return db.tek<EmirSatiri & { smartesYonetiyor: boolean }>(
-    `SELECT ${EMIR}, uretim_emri_smartes_yonetir_mi(e.acilis_kaynagi, e.smartes_yonetim) AS "smartesYonetiyor" FROM uretim_emri e WHERE e.id = $1 FOR UPDATE`, [id]);
+// 4531 D3a: yöneten aynı satırdan okunur (SmartES kapısı CORE emrinde ek sorgu yapmaz). smartesDevri (4850): SmartES'ten gelip CORE'a devralınmış.
+export interface EmirSahipligi { smartesYonetiyor: boolean; smartesDevri: boolean }
+export function emirKilitle(db: Db, id: number): Promise<(EmirSatiri & EmirSahipligi) | null> {
+  return db.tek<EmirSatiri & EmirSahipligi>(
+    `SELECT ${EMIR}, uretim_emri_smartes_yonetir_mi(e.acilis_kaynagi, e.smartes_yonetim) AS "smartesYonetiyor", e.smartes_yonetim IS NOT DISTINCT FROM 'core' AS "smartesDevri"
+       FROM uretim_emri e WHERE e.id = $1 FOR UPDATE`, [id]);
 }
 
 export async function emirEkle(db: Db, g: Omit<EmirKaydi, 'projeId'> & { projeId?: number }, acanId: number): Promise<number> {
@@ -315,7 +317,7 @@ export function kayitEkle(
   );
 }
 
-// 4248 K2: adımın süren çalışmasının sahibi: son başlatmadan sonra (geri alınmamış) bitiş yoksa o başlatmanın kaynağı. Eski başlatmada boş.
+// 4248 K2: adımın süren çalışmasının sahibi (4850: devralmada durdurulan SmartES çalışmasının sahibi, sonra ilk yazan kanaldır): son başlatmadan sonra (geri alınmamış) bitiş yoksa o başlatmanın kaynağı. Eski başlatmada boş.
 // 4851 D7: adımların emrinde biten adım, sayım ya da kalite kararı eklendikçe değişen iz; aynı kaldıkça emir üretimde değişmemiştir.
 export async function emirUretimIzleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> {
   if (isEmriIdleri.length === 0) return new Map();
@@ -332,7 +334,7 @@ export async function emirUretimIzleri(db: Db, isEmriIdleri: readonly number[]):
 
 export async function adimCalismaSahibi(db: Db, isEmriId: number): Promise<'terminal' | 'smartes' | 'elle' | null> {
   const r = await db.tek<{ kaynak: 'terminal' | 'smartes' | 'elle' | null }>(
-    `SELECT k.baslatan_kaynak AS kaynak FROM uretim_kaydi k
+    `SELECT NULLIF(${CALISMA_SAHIBI('k')}, 'acik') AS kaynak FROM uretim_kaydi k
       WHERE k.is_emri_id = $1 AND k.olay = 'baslat'
         AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.is_emri_id = $1 AND b.olay = 'bitir' AND (b.zaman, b.id) > (k.zaman, k.id)
                           AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_bitis_geri_alma g WHERE g.bitir_kaydi_id = b.id))

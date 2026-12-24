@@ -220,6 +220,18 @@ describe('4677 SmartES emrinin kapanışı (gerçek PostgreSQL, sahte SmartES)',
     assert.equal(await stok(k), 14);
   });
 
+  test('4850 T25: CORE\'a devralınan emir SmartES\'te kapanınca CORE\'da kapanmaz; devralınmayan kapanır', async () => {
+    const [devralinan, oteki] = [await kur(), await kur()];
+    const { ozetler } = (await istek('GET', `/smartes/devralma/${devralinan.emirId}`)).json() as { ozetler: { kalsin: string } };
+    const c = await istek('POST', `/smartes/devralma/${devralinan.emirId}/devral`, { sayim: 'al', adet: 'kalsin', gerekce: 'ORN gerekçe', ozet: ozetler.kalsin });
+    assert.equal(c.statusCode, 200, c.body);
+    for (const k of [devralinan, oteki]) await isaretle(k, 'pasif');
+    assert.deepEqual(await vt().tx((db) => kapanacakEmirler(db)), [oteki.emirId]);
+    assert.deepEqual(await kapananEmirleriKapat(vt(), [devralinan.emirId], new Date(simdi)), { iptal: 0, arsiv: 0, reddedilen: 0 }); // saat-serbest: sahte saat
+    await oku();
+    assert.deepEqual([await durumu(devralinan), await durumu(oteki)], [['planli', false], ['iptal', false]]);
+  });
+
   test('açılış tabanı yazılmış, adımı başlamamış emir de arşive düşer', async () => {
     const k = await kur();
     await sahip().sorgu(`DO $$ BEGIN PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
