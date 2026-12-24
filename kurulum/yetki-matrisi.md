@@ -907,7 +907,7 @@ Hiçbir role verilmez; yalnız bayraklı yönetici yapar:
 - başkasının parolasını değiştirme: `kisiler.parola-degistir`
 - sağlık ayrıntısı: `saglik.ayrinti-oku`
 - Arkon yöneticisi: `arkon.yonetici`
-- değişiklik kurulunda yetkilisi olmayan birim adına imza: `degisiklik-yonetimi.ccb-karar` (4952)
+- değişiklik kurulunda yetkilisi olmayan birimin yerine imza: `degisiklik-yonetimi.ccb-karar` (4952)
 - Logo birim seti listesini yazma: `logo.birim-seti-yaz`
 - ikinci kişi onayı eşik tutarlarını yazma: `finans.onay-ayar`
 - şoförün kimlik numarasını tam görme: `sevkiyat.sofor-kimlik-oku` (3685; sevk planlayıcı girer ve maskeli görür)

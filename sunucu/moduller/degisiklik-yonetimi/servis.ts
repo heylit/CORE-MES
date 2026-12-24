@@ -4,7 +4,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { ACILIYET_ADLARI, BELGE_SATIR_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, GEREKCEYLE_KAPANIS_IMZASI, KURUL_BILDIRIM_TURLERI, KURUL_BIRIMLERI, KURUL_BIRIM_ADLARI, RET_GEREKCESI_ILETISI, YERINE_GEREKCESI_ILETISI, IMZA_ANLAMLARI, ecnNo, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ACILIYET_ADLARI, BELGE_SATIR_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, GEREKCEYLE_KAPANIS_IMZASI, KURUL_BILDIRIM_TURLERI, KURUL_BIRIMLERI, KURUL_BIRIM_ADLARI, RET_GEREKCESI_ILETISI, YERINE_GEREKCESI_ILETISI, YERINE_IMZA_ANLAMLARI, IMZA_ANLAMLARI, ecnNo, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { YAYINI_IZLENEN_OGELER } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
   EtkiAnaliziGovdesi,
@@ -237,7 +237,7 @@ async function kurulBildirimleriAc(db: Db, t: TalepSatiri, satirlar: readonly Ku
     const ad = KURUL_BIRIM_ADLARI[x.birim];
     await bildirimGonder(db, {
       tur: KURUL_BILDIRIM_TURLERI[x.birim], kayitNo: t.no, baslik: `${t.no}: ${t.baslik}`,
-      metin: x.hal === 'bekliyor' ? `${ad} imzanızı bekliyor.` : `${ad} biriminde yetkili kişi yok; birim adına gerekçe yazarak imzalayın.`,
+      metin: x.hal === 'bekliyor' ? `${ad} imzanızı bekliyor.` : `${ad} biriminde yetkili kişi yok; birimin yerine gerekçe yazarak imzalayın.`,
       yol: `/degisiklik-yonetimi/degisiklikler/talepler/${String(t.id)}`, kaynakKimlik: String(t.id),
       yalnizKisiler: true, kisiler: x.hal === 'bekliyor' ? x.yetkililer : yoneticiler,
     });
@@ -261,18 +261,19 @@ export async function ccbKarari(db: Db, kullanici: Kullanici, id: number, g: Ccb
   if (aciklama === null && g.karar === 'ret') throw dogrulama(RET_GEREKCESI_ILETISI, 'aciklama');
   if (aciklama === null && yerine) throw dogrulama(YERINE_GEREKCESI_ILETISI, 'aciklama');
   await s.kurulImzasiEkle(db, id, { birim: g.birim, karar: g.karar, kisiId: kullanici.id, aciklama, yerine });
-  const imzalayan = `${KURUL_BIRIM_ADLARI[g.birim]}${yerine ? ' adına, birimde yetkili yok' : ''}`;
+  const imzalayan = `${KURUL_BIRIM_ADLARI[g.birim]}${yerine ? ' yerine, birimde yetkili yok' : ''}`;
+  const anlam = yerine ? YERINE_IMZA_ANLAMLARI[g.karar] : imza(g.karar === 'ret' ? 'ccb_ret' : 'ccb_birim_onayi');
   const sonuc = kurulSonucu(await s.kurulImzalari(db, [id]));
   const gecmis = (olay: GecmisOlayi, ozet: string, imzaAnlami: string | null, not: string | null): Promise<void> =>
     s.gecmisEkle(db, { talepId: id, olay, kisiId: kullanici.id, imzaAnlami, aciklama: not, ozet });
   if (sonuc === 'ret') {
     await talepYaz(db, t, t.surum, { durum: 'reddedildi' });
-    await gecmis('ccb_ret', `Kurul reddetti: ${imzalayan}`, imza('ccb_ret'), aciklama);
+    await gecmis('ccb_ret', `Kurul reddetti: ${imzalayan}`, anlam, aciklama);
     await s.olayEkle(db, { tur: 'talep_reddedildi', ilgili: null, kayitNo: t.no, alanlar: { birim: KURUL_BIRIM_ADLARI[g.birim], gerekce: aciklama ?? '' } });
     await kurulBildirimleriniKapat(db, id);
     return talepCevabi(db, id, kullanici);
   }
-  await gecmis('ccb_birim_onayi', `Kurul onayı: ${imzalayan}`, imza('ccb_birim_onayi'), aciklama);
+  await gecmis('ccb_birim_onayi', `Kurul onayı: ${imzalayan}`, anlam, aciklama);
   if (sonuc === null) {
     await s.talepSurumArtir(db, id);
     await kurulBildirimiKapat(db, id, g.birim);
@@ -287,7 +288,7 @@ export async function ccbKarari(db: Db, kullanici: Kullanici, id: number, g: Ccb
   const musteri = musteriOnayiIstenirMi(t.sinif, t.etki.musteriOnayiGerekir);
   await talepYaz(db, t, t.surum, { durum: musteri ? 'musteri_onayi_bekliyor' : 'onaylandi' });
   // Sonuç satırı imza değildir: imzalar birim satırlarındadır.
-  await gecmis('ccb_onay', musteri ? 'Değişiklik kurulu onayladı. Müşteri onayı gerekiyor.' : 'Değişiklik kurulu onayladı.', null, null);
+  await gecmis('ccb_onay', `Değişiklik kurulu onayladı: dört birim imzaladı.${musteri ? ' Müşteri onayı gerekiyor.' : ''}`, null, null);
   if (musteri) await s.olayEkle(db, { tur: 'musteri_onayi_istendi', ilgili: null, kayitNo: t.no, alanlar: { sinif: t.sinif } });
   await kurulBildirimleriniKapat(db, id);
   return talepCevabi(db, id, kullanici);

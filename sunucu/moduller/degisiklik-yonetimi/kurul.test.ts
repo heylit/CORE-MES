@@ -134,13 +134,13 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
         ['ccb_bekliyor', 'onayladi', k('kalite').id, 'ORN- uygun', false]);
       await imzalamaz('kalite2', t.id, 'kalite', 409, /bir kez imzalar/);
       await imzalamaz('kalite', t.id, 'kalite', 409, /bir kez imzalar/);
-      await imzalamaz('kalite', t.id, 'uretim', 403, /başka birim adına imza verdiniz/);
+      await imzalamaz('kalite', t.id, 'uretim', 403, /başka bir birim için imza verdiniz/);
       await imzalar('bosta', t.id, 'tasarim');
       t = await imzalar('uretim', t.id, 'uretim');
       assert.equal(t.durum, 'ccb_bekliyor', 'üç imza yetmez');
       t = await imzalar('planlama', t.id, 'planlama');
       assert.deepEqual([t.durum, haller(t)], ['onaylandi', ['onayladi', 'onayladi', 'onayladi', 'onayladi']]);
-      assert.deepEqual(t.gecmis.slice(-2).map((g) => [g.olay, g.imzaAnlami]), [['ccb_birim_onayi', 'Değişikliği birim adına onaylıyorum'], ['ccb_onay', null]]);
+      assert.deepEqual(t.gecmis.slice(-2).map((g) => [g.olay, g.imzaAnlami]), [['ccb_birim_onayi', 'Değişikliği birimim için onaylıyorum'], ['ccb_onay', null]]);
       await imzalamaz('kalite2', t.id, 'kalite', 409, /kurul imzasına açık değil/);
     });
   });
@@ -217,7 +217,8 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
     }
     const y = await imzalar('sistem', t.id, 'tasarim', YERINE);
     assert.deepEqual([satir(y, 'tasarim').hal, satir(y, 'tasarim').imza?.yerine, satir(y, 'tasarim').imza?.aciklama], ['onayladi', true, YERINE.aciklama]);
-    assert.match(y.gecmis.at(-1)?.ozet ?? '', /Tasarım adına, birimde yetkili yok/);
+    assert.match(y.gecmis.at(-1)?.ozet ?? '', /Tasarım yerine, birimde yetkili yok/);
+    assert.equal(y.gecmis.at(-1)?.imzaAnlami, 'Yetkilisi olmayan birimin yerine onaylıyorum');
 
     // İki boş birim, tek yönetici: ikisini ayrı gerekçeyle imzalar.
     await rolAl(k('uretim').id, 'uretim_muduru');
@@ -243,8 +244,14 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
     });
     const a = await kurula('sistem');
     assert.deepEqual((await talepOku(a.id, 'sistem')).kurul?.map((s) => s.hakkim), [null, null, null, null]);
+    // Açan yöneticiye imzalayamayacağı iş ne bildirim ne görev olarak düşer.
+    assert.deepEqual(await bildirimler(a.id), ['kalite kalite', 'kalite kalite2', 'planlama planlama', 'tasarim sistem2', 'uretim uretim']);
+    assert.deepEqual([await gorevler('sistem', a.id), await gorevler('sistem2', a.id)], [[], ['Kurul imzası: Tasarım yerine']]);
     await imzalamaz('sistem', a.id, 'tasarim', 403, /Görevler ayrılığı/, YERINE);
     assert.equal(satir(await imzalar('sistem2', a.id, 'tasarim', YERINE), 'tasarim').hal, 'onayladi');
+    // İmza sürümü artırır: imzadan önce açılmış ekrandan geri çekilemez.
+    const eski = await yaz('sistem', `/talepler/${a.id}/geri-cek`, { aciklama: 'ORN- vazgeçildi', surum: a.surum });
+    assert.equal(eski.statusCode, 409, eski.body);
 
     await rolluyken('uretim', 'tasarim', async () => {
       const b = await kurula();
@@ -265,7 +272,7 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
 
   test('K8, K25: yetki imza anında okunur; yetkili atanınca iş ona geçer ve yönetici artık imzalayamaz', async () => {
     const t = await kurula();
-    assert.deepEqual([await gorevler('sistem', t.id), await gorevler('bosta', t.id).catch(() => 'yetkisiz')], [['Kurul imzası: Tasarım adına'], 'yetkisiz']);
+    assert.deepEqual([await gorevler('sistem', t.id), await gorevler('bosta', t.id).catch(() => 'yetkisiz')], [['Kurul imzası: Tasarım yerine'], 'yetkisiz']);
     await rolluyken('bosta', 'tasarim', async () => {
       assert.equal(satir(await talepOku(t.id), 'tasarim').hal, 'bekliyor');
       assert.deepEqual([await gorevler('sistem', t.id), await gorevler('bosta', t.id)], [[], ['Kurul imzası: Tasarım']]);
@@ -292,7 +299,7 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
       const t = await kurula();
       assert.deepEqual(await bildirimler(t.id), ['kalite kalite', 'kalite kalite2', 'planlama planlama', 'tasarim sistem', 'tasarim sistem2', 'uretim uretim']);
       assert.deepEqual([await gorevler('kalite', t.id), await gorevler('kalite2', t.id), await gorevler('proses', t.id), await gorevler('sistem', t.id)],
-        [['Kurul imzası: Kalite ve Süreç'], ['Kurul imzası: Kalite ve Süreç'], [], ['Kurul imzası: Tasarım adına']]);
+        [['Kurul imzası: Kalite ve Süreç'], ['Kurul imzası: Kalite ve Süreç'], [], ['Kurul imzası: Tasarım yerine']]);
       await imzalar('kalite', t.id, 'kalite');
       assert.deepEqual(await bildirimler(t.id), ['planlama planlama', 'tasarim sistem', 'tasarim sistem2', 'uretim uretim']);
       assert.deepEqual([await gorevler('kalite2', t.id), await gorevler('planlama', t.id), await gorevler('uretim', t.id)],

@@ -300,7 +300,7 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.deepEqual(haklar({ id: 2, sistemYoneticisi: false, islemler: [] }), [null, 'kendi', null, null]);
     const engel = (birim: 'kalite' | 'planlama' | 'uretim' | 'tasarim', kisi: KurulKisisi) => kurulImzaEngeli(kurul, birim, kisi, 3)?.tur ?? null;
     assert.deepEqual([engel('kalite', yonetici), engel('planlama', yonetici), engel('uretim', yonetici), engel('uretim', { ...yonetici, id: 3 })], ['cakisma', 'yetki', null, 'yetki']);
-    assert.match(kurulImzaEngeli(kurul, 'planlama', { id: 1, sistemYoneticisi: false, islemler: [] }, 3)?.ileti ?? '', /başka birim adına imza verdiniz/);
+    assert.match(kurulImzaEngeli(kurul, 'planlama', { id: 1, sistemYoneticisi: false, islemler: [] }, 3)?.ileti ?? '', /başka bir birim için imza verdiniz/);
     assert.deepEqual(kurulGorevleri(kurul, yonetici, 3).map((x) => [x.islem, x.benim]), [
       ['degisiklik-yonetimi.ccb-planlama', false], ['degisiklik-yonetimi.ccb-karar', true], ['degisiklik-yonetimi.ccb-karar', true],
     ]);

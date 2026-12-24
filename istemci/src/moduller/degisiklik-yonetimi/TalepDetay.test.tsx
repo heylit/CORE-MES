@@ -119,9 +119,10 @@ describe('Talep detayı: CCB ve müşteri onayı', () => {
   it('yetkilisi olmayan birim adına imza gerekçesiz gitmez', async () => {
     const cagrilar = kur(talep({ durum: 'ccb_bekliyor', sinif: 'P1', kurul: kurul({ tasarim: { hal: 'yetkilisiz', hakkim: 'yerine' } }) }));
     ac('/degisiklik-yonetimi/degisiklikler/talepler/7');
-    fireEvent.click(await screen.findByRole('button', { name: 'Birim adına onayla' }));
-    const pencere = await screen.findByRole('dialog', { name: 'Kurul onayı: ECR-0007, Tasarım adına' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Birimin yerine onayla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Kurul onayı: ECR-0007, Tasarım yerine' });
     expect(within(pencere).getByText(/kayıtta ayrı görünür/)).toBeTruthy();
+    expect(within(pencere).getByText('Yetkilisi olmayan birimin yerine onaylıyorum')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'İmzala ve onayla' }));
     expect(within(pencere).getByText(/gerekçeyi yazın/)).toBeTruthy();
     expect(postlar(cagrilar)).toHaveLength(0);
@@ -138,7 +139,7 @@ describe('Talep detayı: CCB ve müşteri onayı', () => {
     ac('/degisiklik-yonetimi/talepler/7');
     expect(within(await screen.findByRole('list', { name: 'Talep aşamaları' })).getByText(/Dört birim, /)).toBeTruthy();
     expect(screen.getByText('4/4 onay')).toBeTruthy();
-    expect(screen.getByText(/\(birim adına\)/)).toBeTruthy();
+    expect(screen.getByText(/\(birimin yerine\)/)).toBeTruthy();
     cleanup();
 
     kur(talep({

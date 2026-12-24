@@ -46,7 +46,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'degisiklik-yonetimi.talep-ac': 'Değişiklik talebi açma',
   'degisiklik-yonetimi.siniflandir': 'Değişiklik talebini sınıflandırma ve etki analizi',
   'degisiklik-yonetimi.oku': 'Değişiklik kayıtlarını görme',
-  'degisiklik-yonetimi.ccb-karar': 'Değişiklik kurulunda yetkilisi olmayan birim adına imza (yalnız sistem yöneticisi)',
+  'degisiklik-yonetimi.ccb-karar': 'Değişiklik kurulunda yetkilisi olmayan birimin yerine imza (yalnız sistem yöneticisi)',
   'degisiklik-yonetimi.ccb-kalite': 'Değişiklik kurulu imzası: Kalite ve Süreç',
   'degisiklik-yonetimi.ccb-planlama': 'Değişiklik kurulu imzası: Proje ve Planlama',
   'degisiklik-yonetimi.ccb-uretim': 'Değişiklik kurulu imzası: Üretim',

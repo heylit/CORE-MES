@@ -156,8 +156,10 @@ export type KurulHali = (typeof KURUL_HALLERI)[number];
 export const KURUL_HALI_ADLARI: Readonly<Record<KurulHali, string>> = {
   onayladi: 'Onayladı', reddetti: 'Reddetti', bekliyor: 'Bekliyor', yetkilisiz: 'Yetkili kişi yok', imzalanmadi: 'İmzalanmadı',
 };
+// Yerine imza kayıtta kendi sözüyle ayrılır: imzalayan o birimin yetkilisi değildir.
+export const YERINE_IMZA_ANLAMLARI = { onay: 'Yetkilisi olmayan birimin yerine onaylıyorum', ret: 'Yetkilisi olmayan birimin yerine reddediyorum' } as const satisfies Record<(typeof KURUL_KARARLARI)[number], string>;
 export const RET_GEREKCESI_ILETISI = 'Ret gerekçesini yazın.';
-export const YERINE_GEREKCESI_ILETISI = 'Yetkilisi olmayan birim adına imzalıyorsunuz; gerekçeyi yazın.';
+export const YERINE_GEREKCESI_ILETISI = 'Yetkilisi olmayan birimin yerine imzalıyorsunuz; gerekçeyi yazın.';
 export const ECN_ADIMLARI = ['okudum', 'uyguladim'] as const;
 export const ECN_TEYIT_HALLERI = ['bekliyor', 'okundu', 'uygulandi'] as const;
 export const ECN_TEYIT_HALI_ADLARI: Readonly<Record<(typeof ECN_TEYIT_HALLERI)[number], string>> = {
@@ -175,7 +177,7 @@ export const GECMIS_OLAYLARI = [
 ] as const;
 export const IMZA_ANLAMLARI = {
   ccb_onay: 'Değişikliği onaylıyorum',
-  ccb_birim_onayi: 'Değişikliği birim adına onaylıyorum',
+  ccb_birim_onayi: 'Değişikliği birimim için onaylıyorum',
   ccb_ret: 'Reddediyorum',
   musteri_onayi: 'Müşteri onay belgesini doğruladım',
   yayinlandi: 'Yayın ve geçerliliği onaylıyorum',

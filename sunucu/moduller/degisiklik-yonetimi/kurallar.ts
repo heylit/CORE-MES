@@ -440,9 +440,9 @@ export function kurulImzaEngeli(satirlar: readonly KurulBirimDurumu[], birim: Ku
   if (kurulHakki(s, kisi, acanKisiId) !== null) return null;
   if (kendiTalebiMi(acanKisiId, kisi.id)) return { tur: 'yetki', ileti: 'Görevler ayrılığı: talebi açan kişi kendi talebine kurul kararı veremez.' };
   if (satirlar.some((x) => x.imza !== null && !x.imza.yerine && x.imza.kisiId === kisi.id)) {
-    return { tur: 'yetki', ileti: 'Bu talepte başka birim adına imza verdiniz; bir kişi yalnız bir birimin imzasını verir.' };
+    return { tur: 'yetki', ileti: 'Bu talepte başka bir birim için imza verdiniz; bir kişi yalnız bir birimin imzasını verir.' };
   }
-  if (s.hal === 'yetkilisiz') return { tur: 'yetki', ileti: `${ad} biriminde yetkili kişi yok; birim adına yalnız sistem yöneticisi imzalar.` };
+  if (s.hal === 'yetkilisiz') return { tur: 'yetki', ileti: `${ad} biriminde yetkili kişi yok; birimin yerine yalnız sistem yöneticisi imzalar.` };
   return { tur: 'yetki', ileti: `${ad} biriminin yetkilisi var; yerine başkası imzalayamaz.` };
 }
 
@@ -455,7 +455,7 @@ export function kurulSonucu(imzalar: readonly KurulImzasi[]): KurulKarari | null
 // Bekleyen her birim ayrı görevdir; yetkilisi olmayan birimin görevi sistem yöneticisine "adına" diye düşer.
 export function kurulGorevleri(satirlar: readonly KurulBirimDurumu[], kisi: KurulKisisi, acanKisiId: number): (GorevAdimi & { benim: boolean })[] {
   return satirlar.filter((s) => s.hal === 'bekliyor' || s.hal === 'yetkilisiz').map((s) => ({
-    adim: s.hal === 'bekliyor' ? `Kurul imzası: ${KURUL_BIRIM_ADLARI[s.birim]}` : `Kurul imzası: ${KURUL_BIRIM_ADLARI[s.birim]} adına`,
+    adim: s.hal === 'bekliyor' ? `Kurul imzası: ${KURUL_BIRIM_ADLARI[s.birim]}` : `Kurul imzası: ${KURUL_BIRIM_ADLARI[s.birim]} yerine`,
     islem: s.hal === 'bekliyor' ? KURUL_BIRIM_ISLEMLERI[s.birim] : YERINE_ISLEMI,
     benim: kurulHakki(s, kisi, acanKisiId) !== null,
   }));

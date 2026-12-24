@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  IMZA_ANLAMLARI, KURUL_BIRIM_ADLARI, KURUL_HALI_ADLARI, RET_GEREKCESI_ILETISI, YERINE_GEREKCESI_ILETISI, type KurulHali, type KurulKarari,
+  IMZA_ANLAMLARI, KURUL_BIRIM_ADLARI, KURUL_HALI_ADLARI, RET_GEREKCESI_ILETISI, YERINE_GEREKCESI_ILETISI, YERINE_IMZA_ANLAMLARI, type KurulHali, type KurulKarari,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { CcbGovdesi, KurulSatiri, TalepCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { Dugme, Kart, Pencere, Rozet, useBildirim, type RozetTonu } from '../../../ortak/arayuz/index.ts';
@@ -16,7 +16,7 @@ const HAL_TONU: Readonly<Record<KurulHali, RozetTonu>> = {
 interface Secim { satir: KurulSatiri; karar: KurulKarari }
 
 function kisiMetni(imza: NonNullable<KurulSatiri['imza']>): string {
-  return `${imza.kisiAdi ?? 'Bilinmeyen kişi'}, ${zamanMetni(imza.zaman)}${imza.yerine ? ' (birim adına)' : ''}`;
+  return `${imza.kisiAdi ?? 'Bilinmeyen kişi'}, ${zamanMetni(imza.zaman)}${imza.yerine ? ' (birimin yerine)' : ''}`;
 }
 
 // 4952: dört birim ayrı imzalar. Düğme yalnız sunucunun hak tanıdığı satırda çıkar (kendi birimi ya da yetkilisi olmayan birim adına).
@@ -41,8 +41,8 @@ export function Kurul({ talep, satirlar }: { talep: TalepCevabi; satirlar: reado
             </div>
             {s.hakkim !== null && (
               <span className="tc-dy-satir-ic">
-                <Dugme tur="tehlike" simge="x" onClick={() => { secimYaz({ satir: s, karar: 'ret' }); }}>Reddet</Dugme>
-                <Dugme tur="birincil" simge="check" onClick={() => { secimYaz({ satir: s, karar: 'onay' }); }}>{s.hakkim === 'yerine' ? 'Birim adına onayla' : 'Onayla'}</Dugme>
+                <Dugme tur="tehlike" simge="x" onClick={() => { secimYaz({ satir: s, karar: 'ret' }); }}>{s.hakkim === 'yerine' ? 'Birimin yerine reddet' : 'Reddet'}</Dugme>
+                <Dugme tur="birincil" simge="check" onClick={() => { secimYaz({ satir: s, karar: 'onay' }); }}>{s.hakkim === 'yerine' ? 'Birimin yerine onayla' : 'Onayla'}</Dugme>
               </span>
             )}
           </li>
@@ -69,7 +69,7 @@ function KurulImzaPenceresi({ talep, secim, kapat }: { talep: TalepCevabi; secim
   };
   return (
     <Pencere
-      acik kapat={kapat} baslik={`Kurul ${ret ? 'reddi' : 'onayı'}: ${talep.no}, ${birim}${yerine ? ' adına' : ''}`}
+      acik kapat={kapat} baslik={`Kurul ${ret ? 'reddi' : 'onayı'}: ${talep.no}, ${birim}${yerine ? ' yerine' : ''}`}
       alt={(
         <>
           <Dugme onClick={kapat}>Vazgeç</Dugme>
@@ -78,9 +78,9 @@ function KurulImzaPenceresi({ talep, secim, kapat }: { talep: TalepCevabi; secim
       )}
     >
       <div className="tc-dy-form">
-        {yerine && <p className="tc-dy-soluk">{`${birim} biriminde yetkili kişi yok. Birim adına imzalıyorsunuz; kayıtta ayrı görünür.`}</p>}
+        {yerine && <p className="tc-dy-soluk">{`${birim} biriminde yetkili kişi yok. Birimin yerine imzalıyorsunuz; kayıtta ayrı görünür.`}</p>}
         {ret && <p className="tc-dy-soluk">Bir birimin reddi talebi kapatır; öteki birimler artık imzalayamaz.</p>}
-        <ImzaKutusu anlam={IMZA_ANLAMLARI[ret ? 'ccb_ret' : 'ccb_birim_onayi']} aciklama={aciklama} degistir={aciklamaYaz} hata={yerelHata} zorunlu={ret || yerine} />
+        <ImzaKutusu anlam={yerine ? YERINE_IMZA_ANLAMLARI[secim.karar] : IMZA_ANLAMLARI[ret ? 'ccb_ret' : 'ccb_birim_onayi']} aciklama={aciklama} degistir={aciklamaYaz} hata={yerelHata} zorunlu={ret || yerine} />
         {komut.hata && <p className="tc-dy-hata" role="alert">{komut.hata}</p>}
       </div>
     </Pencere>
