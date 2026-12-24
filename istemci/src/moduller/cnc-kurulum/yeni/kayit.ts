@@ -1,3 +1,6 @@
+import type { KayitlarCevabi, YazCevabi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
+import { ALAN_CAKISMASI, alanFarki, alanOku, alanYaz, BASKA_IS_EMRI, hesapGirdisiMi, type Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
+import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { paraAlanlariniAyikla } from './maliyet.ts';
 import { kopruHatasi, type KopruIsleyici } from '../kopru.ts';
 
@@ -9,6 +12,7 @@ import { kopruHatasi, type KopruIsleyici } from '../kopru.ts';
 // stok düşüşü orada türetilir).
 
 export const CATISMA_ILETISI = 'Kurulum kayıtları başka bir kişi tarafından değiştirildi; son değişikliğiniz kaydedilmedi. Sayfayı yenileyin.';
+export const ALAN_ILETISI = 'Aynı bilgiyi siz yazarken başka bir kişi değiştirdi; sizin değeriniz ekranda duruyor ama kaydedilmedi. Kaydetmek için yeniden değiştirin, onun değerini almak için sayfayı yenileyin.';
 export const BUYUK_ILETISI = 'Kurulum kaydı 1 MB sınırını aştı ve sunucuya yazılamadı (büyük NC programı olabilir). Daha küçük bir program yükleyin.';
 export const YAZMA_HATASI_ILETISI = 'Değişiklik sunucuya kaydedilemedi; bağlantı dönünce kendiliğinden yeniden denenir. Sayfayı kapatmayın; sorun sürerse son değişikliği not alın.';
 export const YETKI_ILETISI = 'Bu değişikliği kaydetme yetkiniz yok; bundan sonraki değişiklikler kaydedilmez.';
@@ -16,6 +20,10 @@ export const YETKI_ILETISI = 'Bu değişikliği kaydetme yetkiniz yok; bundan so
 export const AZAMI_BAYT = 1_000_000;
 export const BEKLEME_MS = 800;
 const YENIDEN_DENEME_MS = 5000;
+
+export interface IlkKayit { deger: string; surum: number; ortakSurum?: number | null | undefined; emirSurum?: number | null | undefined }
+// eski: ekranın gönderdiği (ya da açılışta okuduğu) değer; deger: başkasının yazdığı (tanımsız: alan kalktı).
+export interface BaskasininAlani { alan: Alan; eski: unknown; deger: unknown }
 
 export interface KayitAyari {
   isle: KopruIsleyici;
@@ -26,6 +34,9 @@ export interface KayitAyari {
   onek: string;
   // Emir ve emir başına saklanan kurulum anahtarları genel uçtan yazılmaz (sunucu emir seçimiyle değiştirir).
   emirAnahtari: string;
+  // Durum kaydı alan alan yazılır: ayrı ortak alanları değiştiren iki kişinin yazdığı ikisi de kalır.
+  durumAnahtari?: string;
+  baskasi?: (degisenler: readonly BaskasininAlani[]) => void;
   uyar: (ileti: string) => void;
   // Bir kayıt sunucuya yazılınca (hazırlık onay defteri yenilenir).
   yazildi?: (anahtar: string) => void;
@@ -36,8 +47,19 @@ export interface KayitAyari {
 // Hata eski ekrandaki gibi durum koduna çevrilir (ağ hatası 0, geçersiz istek 400).
 const durumKodu = (h: unknown): number => kopruHatasi(h).durum;
 
+type IstegeBagli = 'yazildi' | 'durumAnahtari' | 'baskasi';
+interface DurumSurumu { ortak: number | null; emir: number | null; kabul: unknown }
+// Üretim emri kimliği taşımayan eski biçim ve okunamayan seçim yok sayılır (sunucu da saymaz).
+function secimKimligi(metin: string | undefined): number | null {
+  try {
+    const e = JSON.parse(metin ?? 'null') as { id?: unknown; uretimEmriId?: unknown } | null;
+    return typeof e?.id === 'number' && typeof e.uretimEmriId === 'number' ? e.id : null;
+  } catch { return null; }
+}
+const nedeni = (h: unknown): unknown => (h instanceof ApiHatasi ? (h.govde.ayrinti as { neden?: unknown } | undefined)?.neden : undefined);
+
 export class KayitYazici {
-  private readonly ayar: Required<Omit<KayitAyari, 'yazildi'>> & Pick<KayitAyari, 'yazildi'>;
+  private readonly ayar: Required<Omit<KayitAyari, IstegeBagli>> & Pick<KayitAyari, IstegeBagli>;
   private readonly degerler = new Map<string, string>();
   // Metin yazma anında üretilir (durum büyük olabilir).
   private readonly bekleyenMetin = new Map<string, () => string | null>();
@@ -46,18 +68,26 @@ export class KayitYazici {
   private readonly yolda = new Set<string>();
   private readonly sirada = new Set<string>();
   private readonly ertelenen = new Set<string>();
+  // kabul: sunucunun son kabul ettiği durum; değişen alanlar ona göre bulunur.
+  private durum: DurumSurumu = { ortak: null, emir: null, kabul: {} };
   private durdu = false;
   private eylemVar = false;
   private buyukUyarildi = false;
   private yazmaUyarildi = false;
 
-  constructor(ayar: KayitAyari, ilk: Readonly<Record<string, { deger: string; surum: number }>>) {
+  constructor(ayar: KayitAyari, ilk: Readonly<Record<string, IlkKayit>>) {
     this.ayar = { azamiBayt: AZAMI_BAYT, beklemeMs: BEKLEME_MS, ...ayar };
     for (const [anahtar, k] of Object.entries(ilk)) { this.degerler.set(anahtar, k.deger); this.surumler.set(anahtar, k.surum); }
+    const d = ayar.durumAnahtari === undefined ? undefined : ilk[ayar.durumAnahtari];
+    if (d !== undefined) this.durum = { ortak: d.ortakSurum ?? null, emir: d.emirSurum ?? null, kabul: JSON.parse(d.deger) as unknown };
   }
 
   deger(anahtar: string): string | null { return this.degerler.get(anahtar) ?? null; }
   surum(anahtar: string): number | null { return this.surumler.get(anahtar) ?? null; }
+  // Ekranda görünen iş emri ve kurulumunun sürümü: her yazma bunu taşır.
+  gorunenEmir(): { isEmriId: number | null; emirSurum: number | null } {
+    return { isEmriId: secimKimligi(this.degerler.get(this.ayar.emirAnahtari)), emirSurum: this.durum.emir };
+  }
   get durduMu(): boolean { return this.durdu; }
 
   // localStorage.setItem / removeItem karşılığı (null siler). Metin işlev olarak da verilebilir: yazma anında üretilir.
@@ -93,6 +123,29 @@ export class KayitYazici {
       };
       bak();
     });
+  }
+
+  private kabulEt(deger: unknown, kayit: YazCevabi['kayit'], baskasi: readonly { alan: Alan; deger: unknown }[]): void {
+    const degisen = baskasi.map((b) => ({ ...b, eski: alanOku(deger, b.alan) }));
+    this.durum = {
+      ortak: kayit.ortakSurum === undefined ? this.durum.ortak : kayit.ortakSurum, emir: kayit.emirSurum === undefined ? this.durum.emir : kayit.emirSurum,
+      kabul: degisen.reduce((d, b) => alanYaz(d, b.alan, b.deger), deger as Record<string, unknown>),
+    };
+    if (degisen.length > 0) this.ayar.baskasi?.(degisen);
+  }
+
+  // Aynı ortak alanı başkası da değiştirdi: güncel kayıt okunur, kişinin değeri ekranda kalır ve kendisi yeniden değiştirince yazılır.
+  // Kendiliğinden yinelenmez: ötekinin değeri habersiz silinirdi.
+  private async guncelKaydiAl(anahtar: string, benimkiler: readonly Alan[], hata: unknown): Promise<void> {
+    const guncel = (await this.ayar.isle('kayitlar', {}) as KayitlarCevabi).kayitlar.find((k) => k.anahtar === anahtar);
+    if (guncel === undefined || (guncel.emirSurum ?? null) !== this.durum.emir) throw hata;
+    const once = this.durum.kabul;
+    const degisen = alanFarki(once, guncel.deger).filter((a) => !hesapGirdisiMi(a) && !benimkiler.some((b) => b[0] === a[0] && (b[1] === undefined || a[1] === undefined || a[1] === b[1])))
+      .map((alan) => ({ alan, eski: alanOku(once, alan), deger: alanOku(guncel.deger, alan) }));
+    this.surumler.set(anahtar, guncel.surum);
+    this.durum = { ortak: guncel.ortakSurum ?? null, emir: guncel.emirSurum ?? null, kabul: guncel.deger };
+    if (degisen.length > 0) this.ayar.baskasi?.(degisen);
+    this.ayar.uyar(ALAN_ILETISI);
   }
 
   private metinKoy(anahtar: string, metin: string | null): boolean {
@@ -132,14 +185,24 @@ export class KayitYazici {
       let govde: { bicim: 'json' | 'metin'; deger: unknown };
       try { govde = { bicim: 'json', deger: JSON.parse(metin) as unknown }; } catch { govde = { bicim: 'metin', deger: metin }; }
       if (!this.ayar.maliyetGorur && govde.bicim === 'json') govde = { ...govde, deger: paraAlanlariniAyikla(govde.deger) };
-      const veri = { anahtar, ...govde, beklenenSurum: beklenen };
+      const durumMu = anahtar === this.ayar.durumAnahtari && govde.bicim === 'json';
+      const alanlar = durumMu ? alanFarki(this.durum.kabul, govde.deger) : [];
+      const veri = {
+        anahtar, ...govde, beklenenSurum: beklenen, ...(this.ayar.durumAnahtari === undefined ? {} : this.gorunenEmir()),
+        ...(durumMu ? { ortak: { surum: this.durum.ortak, alanlar } } : {}),
+      };
       if (new TextEncoder().encode(JSON.stringify(veri)).length > this.ayar.azamiBayt) {
         if (!this.buyukUyarildi) { this.buyukUyarildi = true; this.ayar.uyar(BUYUK_ILETISI); }
         return;
       }
       is = this.ayar.isle('kayit-yaz', veri).then((c) => {
-        this.surumler.set(anahtar, (c as { kayit: { surum: number } }).kayit.surum);
+        const { kayit, baskasi } = c as YazCevabi;
+        this.surumler.set(anahtar, kayit.surum);
+        if (durumMu) this.kabulEt(govde.deger, kayit, (baskasi ?? []) as { alan: Alan; deger: unknown }[]);
         this.ayar.yazildi?.(anahtar);
+      }).catch(async (h: unknown) => {
+        if (!durumMu || nedeni(h) !== ALAN_CAKISMASI) throw h;
+        await this.guncelKaydiAl(anahtar, alanlar, h);
       });
     }
     this.yolda.add(anahtar);
@@ -147,7 +210,7 @@ export class KayitYazici {
       const d = durumKodu(h);
       if (d === 409) {
         this.durdu = true;
-        this.ayar.uyar(CATISMA_ILETISI);
+        this.ayar.uyar(nedeni(h) === BASKA_IS_EMRI ? kopruHatasi(h).hata : CATISMA_ILETISI);
       } else if (d === 403 || d === 401) {
         this.durdu = true;
         this.ayar.uyar(YETKI_ILETISI);

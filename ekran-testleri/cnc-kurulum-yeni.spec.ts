@@ -1,8 +1,9 @@
 import { mkdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from './ortak.ts';
-import type { Page } from '@playwright/test';
+import { ADRES, expect, test } from './ortak.ts';
+import { oturumDosyasi } from './yollar.ts';
+import type { Locator, Page } from '@playwright/test';
 
 // CNC Kurulum TS ekranı (soru 199 b, 209 a). Ölçüt bugünkü çerçevedir (208 a): her görünümün testi parçasıyla gelir ve
 // eski ekranda bugün çalışan davranışı yeni yolda sınar. İskelet yalnız kabuğu sınar.
@@ -44,6 +45,20 @@ const kayitYazan = test.extend<{ kayitSirasi: undefined }>({
     }
   }, { auto: true }],
 });
+
+// Kayıt kalıcıdır: önceki genişlik ya da yeniden deneme ilk adımları onaylamış olabilir. Onaylı satırda yazacak bir şey yoktur;
+// yine yalnız Enter ile ilk onaysız adıma gelinir.
+async function ilkOnaysizAdim(page: Page): Promise<{ aktifNo: Locator; ilk: number }> {
+  const aktifNo = page.locator('.tc-cy-ka-satir[data-aktif] .tc-cy-ka-no');
+  const ilk = await page.locator('.tc-cy-ka-satir').evaluateAll((l) => l.findIndex((x) => !x.hasAttribute('data-secildi'))) + 1;
+  expect(ilk, 'onaysız adım kalmış').toBeGreaterThan(0);
+  for (let no = Number(await aktifNo.textContent()); no < ilk; no += 1) {
+    await page.keyboard.press('Enter');
+    await expect(aktifNo).toHaveText(String(no + 1).padStart(2, '0'));
+  }
+  await expect(aktifNo).toHaveText(String(ilk).padStart(2, '0'));
+  return { aktifNo, ilk };
+}
 
 const GORUNUMLER = ['Pano', 'Kurulum', 'Hazırlık', 'Kütüphane', 'Ham Malzeme', 'Takım Ömrü'];
 
@@ -105,17 +120,7 @@ test.describe('P1 Kurulum ve Hazırlık', () => {
     await acildi;
     await expect(alan).toHaveValue(hedef);
     await expect(alan).toBeEnabled();
-    const aktifNo = page.locator('.tc-cy-ka-satir[data-aktif] .tc-cy-ka-no');
-    // Kayıt ortaktır: önceki genişlik ya da yeniden deneme ilk adımları onaylamış olabilir. Onaylı satırda yazacak bir şey yoktur;
-    // yine yalnız Enter ile ilk onaysız adıma gelinir.
-    const gorunen = async () => Number(await aktifNo.textContent());
-    const ilk = await page.locator('.tc-cy-ka-satir').evaluateAll((l) => l.findIndex((x) => !x.hasAttribute('data-secildi'))) + 1;
-    expect(ilk, 'onaysız adım kalmış').toBeGreaterThan(0);
-    for (let no = await gorunen(); no < ilk; no += 1) {
-      await page.keyboard.press('Enter');
-      await expect(aktifNo).toHaveText(String(no + 1).padStart(2, '0'));
-    }
-    expect(await gorunen()).toBe(ilk);
+    const { aktifNo, ilk } = await ilkOnaysizAdim(page);
     const yazildi = page.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/kayitlar/yaz') && r.ok());
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
@@ -124,6 +129,46 @@ test.describe('P1 Kurulum ve Hazırlık', () => {
     await page.reload();
     await expect(page.locator('.tc-cy-ka-satir[data-secildi]')).not.toHaveCount(0);
     for (const i of [ilk - 1, ilk]) await expect(page.locator(`.tc-cy-ka-satir[data-satir="${String(i)}"]`)).toHaveAttribute('data-secildi', '1');
+  });
+
+  // 4957: seçili iş emri kişiye göredir; biri iş emri değiştirince öteki kendi işinde kalır ve yazmaya devam eder.
+  kayitYazan('Kurulum: iki kişi ayrı iş emrinde çalışır, birinin seçimi ötekinin ekranını ve kaydını bozmaz', async ({ page, ac, browser }) => {
+    const alani = (p: Page) => p.getByRole('combobox', { name: /Üretim emri/ });
+    const emirSec = async (p: Page, deger: string): Promise<void> => {
+      if (await alani(p).inputValue() === deger) return;
+      const acildi = p.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/emir-sec') && r.ok());
+      await alani(p).fill(deger);
+      await acildi;
+      await expect(alani(p)).toHaveValue(deger);
+      await expect(alani(p)).toBeEnabled();
+    };
+    await ac('/cnc-kurulum/yeni/kurulum');
+    const secenek = page.locator('#tc-ck-emirler option');
+    await expect(secenek.nth(1)).toBeAttached();
+    const [birinci, ikinci] = await secenek.evaluateAll((l) => l.map((o) => (o as HTMLOptionElement).value));
+    await emirSec(page, birinci!);
+
+    const oteki = await browser.newContext({ baseURL: ADRES, storageState: oturumDosyasi('ornek.mudur') });
+    try {
+      const sayfa = await oteki.newPage();
+      await sayfa.goto('/cnc-kurulum/yeni/kurulum');
+      await expect(alani(sayfa)).toBeEnabled();
+      await emirSec(sayfa, ikinci!);
+
+      const { ilk } = await ilkOnaysizAdim(page);
+      const satir = (p: Page) => p.locator(`.tc-cy-ka-satir[data-satir="${String(ilk - 1)}"]`);
+      const otekinde = await satir(sayfa).getAttribute('data-secildi');
+      const yazildi = page.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/kayitlar/yaz'));
+      await page.keyboard.press('Enter');
+      expect((await yazildi).status()).toBe(200);
+      await bekle(1000);
+      await page.reload();
+      await expect(alani(page)).toHaveValue(birinci!);
+      await expect(satir(page)).toHaveAttribute('data-secildi', '1');
+      await sayfa.reload();
+      await expect(alani(sayfa)).toHaveValue(ikinci!);
+      expect(await satir(sayfa).getAttribute('data-secildi'), 'onay ötekinin iş emrine geçmez').toBe(otekinde);
+    } finally { await oteki.close(); }
   });
 
   test('Hazırlık: adımlar sırayla açılır, rayda gruplar vardır, son adım denemedir', async ({ page, ac, ag }) => {
