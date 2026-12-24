@@ -111,6 +111,8 @@ export const bakiyeSatiri = z.object({
   konumaGelis: zamanSemasi.nullable().optional(),
   // 4997: gözden gönderilmiş, karşıda alınmamış miktar (yalnız konum ayrıntısı ve göz okutma); yoksa alan gelmez.
   yolda: ondalikMetinSemasi.optional(),
+  // 5013: eksiye düşmüş işlem görmüş satır neden sayılmaz (aynı iki okumada); null: sayılabilir. Öteki satırlarda alan gelmez.
+  sayilmazNedeni: z.string().nullable().optional(),
 });
 export type BakiyeSatiri = z.output<typeof bakiyeSatiri>;
 

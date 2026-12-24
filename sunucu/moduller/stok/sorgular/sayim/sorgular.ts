@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, SifirlamaNedeni } from '#paylasilan/sozlesme/stok.ts';
 import { AYRILMIS_SQL, DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
+import { EMIRLI_AKIS_SQL } from '../uretim/sorgular.ts';
 
 // ---- Kör sayım ve sayım farkı onayı (1279 a, 1691 teyit) ------------------------------------------------------------------
 export const konumunSayimEsigi = async (db: Db, konumId: number): Promise<string> => (await db.tek<{ esik: string }>(
@@ -223,3 +224,24 @@ export const sayimListesiBakiyeleri = (db: Db): Promise<SayimListesiHam[]> => db
             GROUP BY b.malzeme_id, k.id, k.kod, k.tur, b.statu_id, b.parti_id, b.${KULLANILABILIR_SQL}) x
      LEFT JOIN stok_parti p ON p.id = x.parti_id
     WHERE x.miktar > 0 ORDER BY x.kod, x.malzeme_id, p.lot_no, x.statu_id`);
+
+// ---- Eksiye düşmüş işlem görmüş satırın sayımı (5013) ----------------------------------------------------------------------
+export interface SatirAnahtari { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }
+// Satırdan bıraktığından çoğunu almış işler (yoldaki teslimi düşülmüş).
+export const satirdaEksisiOlanlar = async (db: Db, a: SatirAnahtari): Promise<number[]> => (await db.sorgu<{ emir: number }>(
+  `SELECT a.emir FROM (${EMIRLI_AKIS_SQL}) a
+    WHERE a.konum = $2 AND a.parti IS NOT DISTINCT FROM $3 AND a.statu IS NOT DISTINCT FROM $4 AND a.kalite = $5
+    GROUP BY a.emir HAVING sum(a.m) < 0 ORDER BY a.emir`, [[a.malzemeId], a.konumId, a.partiId, a.statuId, a.kaliteDurumu])).map((x) => x.emir);
+// Aynı parçanın (kart, hâl, lot) alınmayı bekleyen teslimi: verilen işlerin, işi yazılmamış ya da bu yerden çıkmış. Lotsuz satırda parçanın lotu bilinmez, bütün
+// lotlara bakılır. İş verilmezse her teslim.
+export const parcaninBekleyenTeslimiVarMi = async (db: Db, a: SatirAnahtari & { emirler: readonly number[] }): Promise<boolean> => (await db.tek<{ v: boolean }>(
+  `SELECT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2::int
+      AND ($3::bigint IS NULL OR t.parti_id IS NULL OR t.parti_id = $3::bigint)
+      AND (cardinality($4::int[]) = 0 OR t.uretim_emri_id IS NULL OR t.uretim_emri_id = ANY($4::int[]) OR t.kaynak_konum_id = $5)) AS v`,
+  [a.malzemeId, a.statuId, a.partiId, [...a.emirler], a.konumId]))!.v;
+// İşlerin başka yerde duran aynı parçası (firmadaki ve yoldaki hariç): teslim alınınca eksiyi kapatır.
+export const parcaninBaskaYeri = (db: Db, a: SatirAnahtari & { emirler: readonly number[] }): Promise<{ uretimEmriId: number; konumKod: string }[]> => db.sorgu(
+  `SELECT a.emir AS "uretimEmriId", k.kod AS "konumKod" FROM (${EMIRLI_AKIS_SQL}) a JOIN stok_konum k ON k.id = a.konum AND k.tur NOT IN ('fason', 'yolda')
+     JOIN stok_bakiye b ON b.malzeme_id = a.malzeme AND b.konum_id = a.konum AND b.parti_id IS NOT DISTINCT FROM a.parti AND b.statu_id IS NOT DISTINCT FROM a.statu AND b.kalite_durumu = a.kalite AND b.miktar > 0
+    WHERE a.konum <> $2 AND a.statu IS NOT DISTINCT FROM $3 AND a.kalite = 'serbest' AND a.emir = ANY($4::int[]) AND ($5::bigint IS NULL OR a.parti = $5::bigint)
+    GROUP BY a.emir, k.kod, a.parti HAVING sum(a.m) > 0 ORDER BY a.emir, k.kod LIMIT 1`, [[a.malzemeId], a.konumId, a.statuId, [...a.emirler], a.partiId]);

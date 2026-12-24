@@ -394,16 +394,44 @@ describe('stok: statülü ve serbest olmayan stoğun sayımı (gerçek PostgreSQ
     assert.deepEqual((await bekleyenler(k)).map((f) => [f.kaynak, f.statuId, f.fark]), [['sayim', st, '-1'], ['sifirlama', null, '-5']]);
   });
 
-  test('K21, E1, E2: eksiye düşmüş işlem görmüş satır sayılmaz ve istenmez; öteki satırlar tek başına sayılır, göz sayılmış olur', async () => {
+  test('K21, E1, E2: teslimi bekleyen eksi işlem görmüş satır sayılmaz ve istenmez; öteki satırlar tek başına sayılır, göz sayılmış olur', async () => {
     const st = await statuAc(), { k, p, z } = await stoklu('5', ['-3', st]);
     await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 5 WHERE malzeme_id = $1 AND statu_id IS NULL', [k]);
+    const onceki = await goz('ORN-SY-ONCEKI');
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 'serbest', 3, now())", [k, onceki, p, st]);
+    await gonder(k, p, st, onceki, z, '3');
     const c = await say('depo', z, [k, p, '5'], [k, p, '0', st]);
     assert.deepEqual([c.durum, /teslim alınmamış parça var/.test(c.govde.mesaj ?? '')], [409, true]);
     assert.equal((await say('depo', z, [k, p, '5'])).govde.onayaGiden, 0);
     assert.equal(await sayildiMi(z), true);
     assert.equal((await say('depo', z, [k, p, '6'])).govde.onayaGiden, 1);
     assert.equal((await onayla((await bekleyen(k)).id)).durum, 200);
-    assert.deepEqual(await satirlar(k), ['serbest 6', 'st serbest -3']);
+    assert.deepEqual(await satirlar(k, z), ['serbest 6', 'st serbest -3']);
+  });
+
+  test('5013 K5, K12: işi olmayan (elle hareketle) eksi satır teslim beklemiyorsa sayılır ve lotun öteki satırlarıyla birlikte istenir', async () => {
+    const st = await statuAc(), { k, p, z } = await stoklu('5', ['-3', st]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 5 WHERE malzeme_id = $1 AND statu_id IS NULL', [k]);
+    assert.equal((await gozOku(z)).bakiyeler.find((b) => b.statuId === st)!.sayilmazNedeni, null);
+    const c = await say('depo', z, [k, p, '5']);
+    assert.deepEqual([c.durum, /"OP 20" parçası da var; ikisini aynı kayıtta sayın/.test(c.govde.mesaj ?? '')], [409, true], JSON.stringify(c.govde));
+    assert.equal((await say('depo', z, [k, p, '5'], [k, p, '0', st])).govde.onayaGiden, 1);
+    assert.equal(await sayildiMi(z), true);
+    assert.equal((await onayla((await bekleyen(k)).id)).durum, 200);
+    assert.deepEqual(await satirlar(k), ['serbest 5']);
+  });
+
+  test('5013 K13: dört göz açıkken eksi satırın sayımını da sayan kendisi onaylayamaz', async () => {
+    const st = await statuAc(), { k, p, z } = await stoklu('5', ['-3', st]);
+    await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL', [k]);
+    await dortGoz(true);
+    try {
+      assert.equal((await say('mudur', z, [k, p, '0', st])).govde.onayaGiden, 1);
+      const f = await bekleyen(k);
+      assert.equal((await onayla(f.id)).durum, 403);
+      assert.equal((await istek('mudur2', 'POST', `/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum })).durum, 200);
+    } finally { await dortGoz(false); }
+    assert.deepEqual(await satirlar(k), []);
   });
 
   test('eksiye düşmüş serbest satır işlem görmüş parçayla birlikte sayılıp 0 ile kapatılır', async () => {
