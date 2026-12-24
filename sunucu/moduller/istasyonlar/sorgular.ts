@@ -616,7 +616,6 @@ export async function calisirMakineIdleri(db: Db, istasyonId: number): Promise<n
   return satirlar.map((s) => s.id);
 }
 
-// Kullanımdaki makineler; durum satırı olmayan makine çalışır sayılır (calisirMakineIdleri ile aynı kural).
 // Geçerlilik bitişi boşsa süresizdir; bitiş günü dahil geçerlidir ($2: tesis günü).
 const GECERLI_YETKINLIK = '(y.gecerlilik_bitis IS NULL OR y.gecerlilik_bitis >= $2::date)';
 

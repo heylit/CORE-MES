@@ -20,8 +20,8 @@ export function duranKalemi(m: PanoOzetiCevabi['makine'], yol: string): IsKalemi
   const n = m.ariza + m.bakim;
   if (n === 0) return [];
   return [{
-    anahtar: 'duran', baslik: `${n.toLocaleString('tr-TR')} makine duruyor`, ayrinti: `${m.ariza.toLocaleString('tr-TR')} arıza, ${m.bakim.toLocaleString('tr-TR')} bakım`,
-    aciliyet: m.ariza > 0 ? 'gecikmis' : 'bekliyor', sonTarih: null, yol, eylem: 'Makinelere bak', neden: 'Duran makine planlı işi geciktirir.',
+    anahtar: 'duran', baslik: `${n.toLocaleString('tr-TR')} makine arızalı ya da bakımda`, ayrinti: `${m.ariza.toLocaleString('tr-TR')} arıza, ${m.bakim.toLocaleString('tr-TR')} bakım`,
+    aciliyet: m.ariza > 0 ? 'gecikmis' : 'bekliyor', sonTarih: null, yol, eylem: 'Makinelere bak', neden: 'Arızalı ya da bakımdaki makine planlı işi geciktirir.',
   }];
 }
 
@@ -66,7 +66,7 @@ function MakineGrafigi() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'istasyonlar-duran-is', tur: 'is', baslik: 'Makine', simge: 'stop', sira: 50, islem: 'sayfa.istasyonlar', veya: ['sayfa.terminal', 'arkon.bakim'], yolunda: 'Duran makine yok', kaynak: Duran },
+  { anahtar: 'istasyonlar-duran-is', tur: 'is', baslik: 'Makine', simge: 'stop', sira: 50, islem: 'sayfa.istasyonlar', veya: ['sayfa.terminal', 'arkon.bakim'], yolunda: 'Arızalı ya da bakımda makine yok', kaynak: Duran },
   { anahtar: 'istasyonlar-makine-olcu', tur: 'gidisat', baslik: 'Makine', simge: 'cpu', sira: 300, islem: 'sayfa.istasyonlar', kaynak: Calisan },
   // Liste ve durum uçlarının ikisini de geçen işlemler (LISTE_OKUMA ve DURUM_OKUMA kesişimi).
   { anahtar: 'istasyonlar-makine-grafik', tur: 'grafik', baslik: 'Makineler', simge: 'cpu', sira: 100, bolum: 'makine', anaSayfada: true, islem: 'sayfa.istasyonlar', veya: ISTASYON_YAZMA_ISLEMLERI, kaynak: MakineGrafigi },

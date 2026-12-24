@@ -41,7 +41,7 @@ export const BILDIRIM_AYARLARI = {
     varsayilan: 'CORE MES',
     enUzun: 60,
     baslik: 'E-posta gönderen adı',
-    aciklama: 'Alıcının posta programında "Kimden" olarak gördüğü ad. Gönderen adres sunucunun ortam ayarındadır.',
+    aciklama: 'Alıcının posta programında "Kimden" olarak gördüğü ad. Gönderen adresi bilgi işlem sunucuya yazar.',
   },
   'bildirim.eposta-gunluk-en-cok': {
     modul: 'bildirim',

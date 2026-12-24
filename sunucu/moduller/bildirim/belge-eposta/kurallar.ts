@@ -95,6 +95,6 @@ export const SABLON_EK_TOPLAM_EN_COK = 10 * 1024 * 1024;
 export const SABLON_EK_TURLERI = ['pdf', 'png', 'jpeg', 'docx', 'xlsx', 'pptx'] as const;
 export function sablonCcKurali(cc: readonly string[], alanAdlari: readonly string[]): string | null {
   if (cc.length === 0) return null;
-  if (alanAdlari.length === 0) return 'Şirket alan adları ortam ayarında tanımlı değil; varsayılan CC yazılamaz.';
+  if (alanAdlari.length === 0) return 'Şirket alan adları sunucuda tanımlı değil, bilgi işlem tanımlar; o zamana dek varsayılan CC yazılamaz.';
   return cc.every((a) => alanAdlari.includes(a.slice(a.lastIndexOf('@') + 1))) ? null : 'Varsayılan CC yalnız şirket adresleri olabilir.';
 }

@@ -5,7 +5,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { GirisCevabi, OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { OTURUM_BITTI } from '../../ortak/veri/api.ts';
-import { oturumKapandiMi, useOturum } from '../../ortak/veri/oturum.ts';
+import { oturumKapandiMi, useCikis, useOturum } from '../../ortak/veri/oturum.ts';
 import { Giris, MODULLER, SLOGAN } from './Giris.tsx';
 
 const OPERATOR: Kullanici = { id: 7, ad: 'Deneme Operatör', islemler: ['sayfa.kuyruk'] };
@@ -156,8 +156,9 @@ describe('Giris', () => {
     ), { status: 200 })));
     function Kabuk() {
       const o = useOturum();
+      const cikis = useCikis();
       if (o.isPending) return null;
-      return o.data ? <p>Kabuk açık</p> : <Giris />;
+      return o.data ? <><p>Kabuk açık</p><button type="button" onClick={() => { cikis.mutate(); }}>Çık</button></> : <Giris />;
     }
     const YAZI = 'Oturumunuz kapatıldı, yeniden girin.';
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -174,6 +175,10 @@ describe('Giris', () => {
     fireEvent.click(girisDugmesi());
     await screen.findByText('Kabuk açık');
     expect(oturumKapandiMi()).toBe(false);
+    // Kendi isteğiyle çıkana yazılmaz.
+    fireEvent.click(screen.getByRole('button', { name: 'Çık' }));
+    await screen.findByRole('button', { name: 'Giriş yap' });
+    expect(screen.queryByText(YAZI)).toBeNull();
   });
 
   it('klavyeden rakam disi karakter PIN alanina girmez', () => {

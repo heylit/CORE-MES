@@ -66,7 +66,7 @@ export async function belgeEpostasiKuyrugaAl(db: Db, g: BelgeGonderimIstegi): Pr
   if (!durum.acik) throw cakisma(durum.neden ?? 'Belge e-postası kapalı.');
   if ((await s.hesap(db, g.kisiId)) === null) throw cakisma('Önce Profilim > E-posta hesabı\'nda parolanızı girin.');
   const ayar = await postaAyari(db);
-  if (ayar === null) throw cakisma('Posta sunucusu adresi ortam ayarında tanımlı değil.');
+  if (ayar === null) throw cakisma('Posta sunucusu adresi sunucuda tanımlı değil; bilgi işlem tanımlar.');
   const kime = g.kime.trim().toLowerCase();
   if (!adresMi(kime)) throw dogrulama('Kime adresi geçersiz.', 'kime');
   const konu = konuDenetle(g.konu, g.metin);
@@ -120,7 +120,7 @@ type Hazirlik =
 // son hatadır; geçici hata 3 denemeye dek ertelenir (BEP-08). Sonuç kişinin hesabına da yazılır (Hesaplar'daki son hata).
 export async function belgeEpostaTuru(vt: Veritabani, gunluk: Gunluk, ac?: HatAc): Promise<BelgeTuruSonucu | IsBekliyor> {
   const ayar = await vt.tx((db) => postaAyari(db));
-  if (ayar === null) return isBekliyor('Belge e-postası kapalı (seçili kipin posta sunucusu ortam ayarında yok)');
+  if (ayar === null) return isBekliyor('Belge e-postası kapalı (seçili kipin posta sunucusu tanımlı değil)');
   const durum = await vt.tx((db) => belgeEpostasiDurumu(db));
   if (!durum.acik) return isBekliyor(durum.neden ?? 'Belge e-postası kapalı');
   const sonuc: BelgeTuruSonucu = { gonderilen: 0, hata: 0, ertelenen: 0 };

@@ -16,6 +16,10 @@ describe('kapı rol panosu kaynakları (4594 D6)', () => {
     expect(kapiOlculeri(kapi(2, 1, 3)).map((o) => [o.anahtar, o.deger])).toEqual([['beklenen', 2], ['iceride', 1], ['bos-kart', 3]]);
   });
 
+  it('4970 ANA-2: birden çok kaynağı görende kapı üretimden sonra gelir', () => {
+    expect(anaSayfaKaynaklari.every((k) => k.sira === 900)).toBe(true);
+  });
+
   it('kaynaklar kapı ucunun yetkisini ister', () => {
     expect(anaSayfaKaynaklari.map((k) => k.islem)).toEqual(['nizamiye.oku', 'nizamiye.oku']);
   });
