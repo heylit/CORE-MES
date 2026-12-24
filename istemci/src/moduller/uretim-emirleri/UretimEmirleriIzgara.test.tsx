@@ -170,7 +170,7 @@ describe('4070 Üretim emirleri ızgarası', () => {
     ac(ekran, '/uretim-emirleri?gorunum=bitenler');
     await screen.findByText('UE-3');
     const tablo = screen.getByRole('table', { name: 'Biten üretim emirleri' });
-    expect([...tablo.querySelectorAll('.tc-tablo-sirala')].map((d) => d.textContent)).toEqual(['Emir no', 'Malzeme', 'Termin', 'Emir adedi', 'Sağlam']);
+    expect([...tablo.querySelectorAll('.tc-tablo-sirala')].map((d) => d.textContent)).toEqual(['Emir no', 'Malzeme', 'Termin', 'Emir adedi', 'Biten adet']);
     expect(screen.queryByRole('button', { name: 'Süzgeç satırı' })).toBeNull();
     const satir = screen.getByText('UE-3').closest('tr')!;
     expect(satir.querySelector('td[data-baslik="Biten adet"]')?.textContent).toBe('9');

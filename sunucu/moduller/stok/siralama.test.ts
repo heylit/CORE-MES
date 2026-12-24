@@ -64,11 +64,13 @@ describe('stok listelerinin sıralaması (gerçek PostgreSQL)', () => {
       `INSERT INTO stok_konum (depo_id, kod, tur, ad, son_sayim) SELECT k.depo_id, x.kod, x.tur, x.ad, x.sayim::timestamptz FROM stok_konum k,
          (VALUES ('ORN-10', 'cam_oda', 'ORN Zımba', '2026-12-02T08:00:00Z'), ('ORN-2', 'depo_zemini', 'ORN Çelik', NULL), ('ORN-1', 'karantina', NULL, '2026-12-01T08:00:00Z')) AS x(kod, tur, ad, sayim)
        WHERE k.kod = 'KABUL'`);
+    const musteriFirmaId = (await s.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri', 'musteri', $1) RETURNING id", [kisiler[0]]))!.id;
     // Sırayla: Zafer 10 (giriş kontrollü), Çiğdem 2, Cem irsaliyesiz ve partisiz.
     for (const [i, [kim, irsaliyeNo, parti, miktar]] of ([['orn-zafer', 'ORN-10', 'P-10', '3'], ['orn-cigdem', 'ORN-2', 'P-2', '20'], ['orn-cem', null, null, '100']] as const).entries()) {
       await istek<MalKabulCevabi>(kim, 'POST', '/mal-kabul', {
-        tur: i === 1 ? 'iade' : 'diger', ...(irsaliyeNo === null ? {} : { irsaliyeNo }),
-        satirlar: [{ malzemeId: kartlar[[1, 0, 2][i]!], miktar, ...(parti === null ? {} : { parti: { tedarikciPartiNo: parti } }) }],
+        ...(i === 1 ? { tur: 'iade', musteriFirmaId } : { tur: 'diger' }), ...(irsaliyeNo === null ? {} : { irsaliyeNo }),
+        satirlar: [{ malzemeId: kartlar[[1, 0, 2][i]!], miktar, ...(parti === null ? {} : { parti: { tedarikciPartiNo: parti } }),
+          ...(i === 1 ? { iade: { neden: 'yanlis_fazla', sevkHareketId: null, aciklama: 'ORN eski sevk' } } : {}) }],
       });
     }
     await s.sorgu('INSERT INTO stok_malzeme_ayari (malzeme_id, kritik_seviye) VALUES ($1, 9), ($2, 10) ON CONFLICT (malzeme_id) DO UPDATE SET kritik_seviye = EXCLUDED.kritik_seviye', [kartlar[1], kartlar[0]]);
