@@ -372,6 +372,9 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   }
   if (kartlarSorgusu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (kartlarSorgusu.isError) return <DurumKutusu durum="hata" yenile={() => void kartlarSorgusu.refetch()} />;
+  // Başka modül kartın numarasını bilir, katalog kimliğini bilmez (Reçete ve Rota'daki "Malzeme kartını aç").
+  const nodanKart = kartlar.find((k) => String(k.no) === adres.get('no'));
+  if (nodanKart) return <Navigate replace to={`/malzemeler/kart/${encodeURIComponent(nodanKart.kimlik)}`} />;
 
   const gorunenKayitlar = liste.map((k) => k.kayit);
   // Yeni sekmede görünmeyen sütunun süzgeci de kalkar: görünmeyen süzgeç listeyi sessizce daraltmaz.

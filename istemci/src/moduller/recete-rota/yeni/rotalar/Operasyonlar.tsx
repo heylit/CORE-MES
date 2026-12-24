@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { DurumKutusu, Dugme } from '../../../../ortak/arayuz/index.ts';
 import { sayi, YOK } from '../bicim.ts';
-import { SahibindeDuzenle } from '../kaynaklar/parcalar.tsx';
+import { IstasyonlardaDuzenle } from '../kaynaklar/parcalar.tsx';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { kucuk, OP_GRUPLARI, type Operasyon } from './kurallar.ts';
 import { renkSinifi, tercihOku, tercihYaz } from './ortak.tsx';
@@ -70,7 +70,7 @@ export function Operasyonlar(o: EkranOzellikleri) {
           onChange={(e) => { setQ(e.target.value); }} />
         <label className="tc-rr1-onay"><input type="checkbox" checked={pasifGizli} onChange={(e) => { setPasifGizli(e.target.checked); tercihYaz('pasif-gizle', e.target.checked ? '1' : '0'); }} /> Pasifleri gizle</label>
         <span className="tc-rr1-grow" />
-        <SahibindeDuzenle sahip="operasyon" />
+        <IstasyonlardaDuzenle />
         <Dugme tur="ikincil" simge="clock" onClick={() => { o.git('sureler'); }}>Süreler</Dugme>
       </div>
       {d.opdefs.length === 0 && !q && <DurumKutusu durum="bos" mesaj="Katalog boş. Kesim, büküm, kaynak, montaj gibi operasyonları İstasyonlar sayfasında ekle." />}
