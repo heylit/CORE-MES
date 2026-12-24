@@ -3,6 +3,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 import type { DonusKalemi } from './kurallar.ts';
+import type { DurakPaleti } from '#paylasilan/sozlesme/sevkiyat.ts';
 
 // Saatler "SS:DD" metni, numeric alanlar metin, tarih "YYYY-AA-GG" döner; dönüşüm burada, kural serviste.
 
@@ -151,13 +152,14 @@ export function aracPasiflestir(db: Db, id: number): Promise<AracSatiri | null> 
 
 export interface IsSatiri {
   id: number; tarih: string; tur: string; alisNoktasiId: number | null; birakisNoktasiId: number | null;
-  agirlikKilogram: string; paletSayisi: number; durakSuresiDakika: number | null;
+  agirlikKilogram: string | null; paletSayisi: number | null; durakPaleti: DurakPaleti | null; durakSuresiDakika: number | null;
   alisEnErken: string | null; alisEnGec: string | null; birakisEnErken: string | null; birakisEnGec: string | null;
   belgeNo: string | null; aciklama: string | null; sabitAracId: number | null; iptalEdildi: boolean;
   istenenTarih: string; durum: string; yapilamadiSayisi: number; sonNot: string | null; sonYapilamadiTarihi: string | null; surum: number;
 }
 const IS_ALANLARI = `id, tarih, tur, alis_noktasi_id AS "alisNoktasiId", birakis_noktasi_id AS "birakisNoktasiId",
-  agirlik_kilogram AS "agirlikKilogram", palet_sayisi AS "paletSayisi", durak_suresi_dakika AS "durakSuresiDakika",
+  NULLIF(agirlik_kilogram, 0) AS "agirlikKilogram", palet_sayisi AS "paletSayisi",
+  CASE WHEN palet_grubu IS NOT NULL THEN json_build_object('grup', palet_grubu, 'toplam', palet_grubu_toplam, 'kalem', palet_grubu_kalem) END AS "durakPaleti", durak_suresi_dakika AS "durakSuresiDakika",
   to_char(alis_en_erken, 'HH24:MI') AS "alisEnErken", to_char(alis_en_gec, 'HH24:MI') AS "alisEnGec",
   to_char(birakis_en_erken, 'HH24:MI') AS "birakisEnErken", to_char(birakis_en_gec, 'HH24:MI') AS "birakisEnGec",
   belge_no AS "belgeNo", aciklama, sabit_arac_id AS "sabitAracId", iptal_edildi IS NOT NULL AS "iptalEdildi",
@@ -198,11 +200,12 @@ export function isKilitle(db: Db, id: number): Promise<IsSatiri | null> {
   return db.tek<IsSatiri>(`SELECT ${IS_ALANLARI} FROM sevkiyat_isi WHERE id = $1 FOR UPDATE`, [id]);
 }
 export interface IsYazisi {
-  tarih: string; istenenTarih?: string; tur: string; alisNoktasiId: number | null; birakisNoktasiId: number | null; agirlikKilogram: number; paletSayisi: number;
+  tarih: string; istenenTarih?: string; tur: string; alisNoktasiId: number | null; birakisNoktasiId: number | null; agirlikKilogram: number | null; paletSayisi: number | null;
   durakSuresiDakika: number | null; alisEnErken: string | null; alisEnGec: string | null; birakisEnErken: string | null; birakisEnGec: string | null;
   belgeNo: string | null; aciklama: string | null; sabitAracId: number | null;
 }
-const isDegerleri = (i: IsYazisi) => [i.tarih, i.istenenTarih ?? i.tarih, i.tur, i.alisNoktasiId, i.birakisNoktasiId, i.agirlikKilogram, i.paletSayisi, i.durakSuresiDakika,
+// Sıfır kiloluk yük yoktur; sıfır yazılan ağırlık bilinmiyor diye saklanır.
+const isDegerleri = (i: IsYazisi) => [i.tarih, i.istenenTarih ?? i.tarih, i.tur, i.alisNoktasiId, i.birakisNoktasiId, i.agirlikKilogram || null, i.paletSayisi, i.durakSuresiDakika,
   i.alisEnErken, i.alisEnGec, i.birakisEnErken, i.birakisEnGec, i.belgeNo, i.aciklama, i.sabitAracId];
 export async function isEkle(db: Db, i: IsYazisi): Promise<IsSatiri> {
   const satir = await db.tek<IsSatiri>(
@@ -213,13 +216,15 @@ export async function isEkle(db: Db, i: IsYazisi): Promise<IsSatiri> {
   );
   return satir!;
 }
-export function isGuncelle(db: Db, id: number, surum: number, i: IsYazisi): Promise<IsSatiri | null> {
+export function isGuncelle(db: Db, id: number, surum: number, i: IsYazisi, durakPaletiSil: boolean): Promise<IsSatiri | null> {
   return db.tek<IsSatiri>(
     `UPDATE sevkiyat_isi SET tarih = $2, istenen_tarih = $3, tur = $4, alis_noktasi_id = $5, birakis_noktasi_id = $6, agirlik_kilogram = $7,
        palet_sayisi = $8, durak_suresi_dakika = $9, alis_en_erken = $10, alis_en_gec = $11, birakis_en_erken = $12, birakis_en_gec = $13,
-       belge_no = $14, aciklama = $15, sabit_arac_id = $16, surum = surum + 1
+       belge_no = $14, aciklama = $15, sabit_arac_id = $16, surum = surum + 1,
+       palet_grubu = CASE WHEN NOT $18 THEN palet_grubu END, palet_grubu_toplam = CASE WHEN NOT $18 THEN palet_grubu_toplam END,
+       palet_grubu_kalem = CASE WHEN NOT $18 THEN palet_grubu_kalem END
      WHERE id = $1 AND iptal_edildi IS NULL AND surum = $17 RETURNING ${IS_ALANLARI}`,
-    [id, ...isDegerleri(i), surum],
+    [id, ...isDegerleri(i), surum, durakPaletiSil],
   );
 }
 export function islerinBelgeNolari(db: Db, isIdleri: readonly number[]): Promise<{ id: number; belgeNo: string | null }[]> {
@@ -234,6 +239,12 @@ export function isBelgeNoYaz(db: Db, id: number, surum: number, belgeNo: string 
 // 4935: aynı durağın işleri kimlik sırasıyla kilitlenir; iki toplu yazım birbirini beklerken kilitlenmez.
 export function isleriKilitle(db: Db, idler: readonly number[]): Promise<IsSatiri[]> {
   return db.sorgu<IsSatiri>(`SELECT ${IS_ALANLARI} FROM sevkiyat_isi WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE`, [idler]);
+}
+// 4935: durağa girilen palet sayısı. Tek işli durakta sayı işin kendisindedir.
+export function durakPaletiYaz(db: Db, idler: readonly number[], palet: number | null, grup: DurakPaleti | null): Promise<IsSatiri[]> {
+  return db.sorgu<IsSatiri>(
+    `UPDATE sevkiyat_isi SET palet_sayisi = $2, palet_grubu = $3, palet_grubu_toplam = $4, palet_grubu_kalem = $5, surum = surum + 1
+      WHERE id = ANY($1::int[]) RETURNING ${IS_ALANLARI}`, [idler, palet, grup?.grup ?? null, grup?.toplam ?? null, grup?.kalem ?? null]);
 }
 export interface IsinKalemKaynagi { isId: number; kaynak: KalemKaynagi; uretimEmriId: number | null; firmaId: number | null }
 // İşin kaleminin türü ve firması; kalemi olmayan (elle açılmış) iş gelmez. Ürünün firması boşsa emrin siparişindedir.

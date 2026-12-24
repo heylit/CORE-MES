@@ -1,6 +1,7 @@
 // 4935: aracın durakları ve durağın irsaliyeleri. Her kalem ayrı iştir; sevk planı, Yükle adımı, Yükleme ve terminal aynı durak sayısını buradan okur.
 import type { GunPlaniCevabi, Is, Nokta, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { duraklaraAyir, irsaliyeAnahtari, irsaliyelereAyir, irsaliyeTuru, type DurakIrsaliyesi, type SevkDuragi } from '#paylasilan/sevk-duragi.ts';
+import { durakPaletiGecerli } from '#paylasilan/sevk-yuku.ts';
 import { miktarMetni, tarihMetni } from './bicim.ts';
 
 export type Durak = SevkDuragi<Is>;
@@ -12,6 +13,10 @@ export function aracYukleri(veri: GunPlaniCevabi, isler: ReadonlyMap<number, Is>
   return veri.rotalar.filter((r) => r.ogeler.length > 0)
     .map((r) => ({ aracId: r.aracId, ad: veri.araclar.find((a) => a.id === r.aracId)?.ad ?? 'Araç', duraklar: duraklaraAyir(r.ogeler, isler) }));
 }
+
+// Durağa bir kez girilen palet sayısı kayıtlı planda bu iş için geçerli mi; kalemlerinden biri ayrılmışsa geçersizdir.
+export const durakPaletiGecerliMi = (is: Is, yukler: readonly AracYuku[]): boolean =>
+  is.durakPaleti != null && yukler.some((a) => a.duraklar.some((d) => durakPaletiGecerli(d.isler, is.durakPaleti!)));
 
 // Aktarma iki durakta geçer: kalemi ve irsaliyesi bırakışındadır, alış durağında yüklenecek kalem yoktur.
 export const durakKalemleri = (d: Durak, kalemler: IsKalemleri): TumIsSatiri[] =>
@@ -55,6 +60,12 @@ export const isAdi = (is: Is, kalemler: IsKalemleri): string => {
   const k = kalemler.get(is.id)?.[0];
   return k ? [kalemAdi(k), adetMetni(k), k.siparisNo ?? k.emirNo ?? ''].filter(Boolean).join(' · ') : is.aciklama ?? 'Kalemsiz iş';
 };
+// Dar sütunda satır başlığı malı taşır; sipariş ya da emir numarası ayrıntı satırına iner.
+export function malVeNo(is: Is, kalemler: IsKalemleri): { mal: string; no: string } {
+  const k = kalemler.get(is.id)?.[0], tam = is.aciklama ?? isAdi(is, kalemler);
+  const no = [k?.siparisNo, k?.emirNo].find((n) => n && tam.endsWith(` · ${n}`)) ?? '';
+  return { mal: no ? tam.slice(0, -no.length - 3) : tam, no };
+}
 
 // Önceki seferden kalan numara, hangi kalemin olduğu ile: aynı durakta öteki kalemin numarası yazılırken karışmasın.
 export function oncekiMetni(i: Irsaliye, kalemler: IsKalemleri): string | null {

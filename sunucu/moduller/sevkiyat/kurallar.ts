@@ -66,7 +66,8 @@ export function saattenDakika(saat: string | null): number | null {
 export interface IsGirdisi {
   tur: IsTuru;
   alisNoktasiId: number | null; birakisNoktasiId: number | null;
-  agirlikKilogram: number; paletSayisi: number;
+  // Null: bilinmiyor.
+  agirlikKilogram: number | null; paletSayisi: number | null;
   durakSuresiDakika: number | null;
   alisEnErken: string | null; alisEnGec: string | null; birakisEnErken: string | null; birakisEnGec: string | null;
 }
@@ -96,8 +97,8 @@ export function isIhlalleri(girdi: IsGirdisi): KuralIhlali[] {
     if (girdi.birakisNoktasiId === null) ihlal.push({ alan: 'birakisNoktasiId', ileti: 'Al-bırak işinin bırakış noktası seçilmeli.' });
     if (girdi.alisNoktasiId !== null && girdi.alisNoktasiId === girdi.birakisNoktasiId) ihlal.push({ alan: 'birakisNoktasiId', ileti: 'Alış ve bırakış aynı nokta olamaz.' });
   }
-  if (!(girdi.agirlikKilogram >= 0) || !(girdi.paletSayisi >= 0) || !Number.isInteger(girdi.paletSayisi)) ihlal.push({ alan: 'agirlikKilogram', ileti: 'Ağırlık ve palet sayısı eksi olamaz; palet tam sayıdır.' });
-  else if (girdi.agirlikKilogram === 0 && girdi.paletSayisi === 0) ihlal.push({ alan: 'agirlikKilogram', ileti: 'Ağırlık ya da palet sayısından en az biri sıfırdan büyük olmalı.' });
+  const { agirlikKilogram: kg, paletSayisi: palet } = girdi;
+  if ((kg !== null && !(kg >= 0)) || (palet !== null && !(palet >= 0 && Number.isInteger(palet)))) ihlal.push({ alan: 'agirlikKilogram', ileti: 'Ağırlık ve palet sayısı eksi olamaz; palet tam sayıdır.' });
   if (girdi.durakSuresiDakika !== null && (!Number.isInteger(girdi.durakSuresiDakika) || girdi.durakSuresiDakika < 0 || girdi.durakSuresiDakika > EN_COK_DURAK_SURESI_DAKIKA)) {
     ihlal.push({ alan: 'durakSuresiDakika', ileti: `Durak süresi 0 ile ${EN_COK_DURAK_SURESI_DAKIKA} dakika arasında olmalı.` });
   }
