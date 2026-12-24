@@ -3,9 +3,10 @@ import type { ProsesNcProgrami, ProsesOperasyonu, ProsesParcaCevabi } from '#pay
 import { Dugme, Menu, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { NcFormu } from './NcFormu.tsx';
-import { NC_DURUM, NC_KONTROL, TUM_REVIZYONLAR, dk, operasyonGruplari, sureFarki } from './nc.ts';
+import { NcOperasyonaBagla } from './NcOperasyonaBagla.tsx';
+import { NC_KONTROL, TUM_REVIZYONLAR, dk, durumRozeti, operasyonGruplari, sureFarki, type OperasyonGrubu } from './nc.ts';
 
-type Pencere = { opNo: number; opAdi: string; program: ProsesNcProgrami | null } | null;
+type Pencere = { tur: 'form'; operasyonId: number | null; baslik: string; program: ProsesNcProgrami | null } | { tur: 'bagla'; program: ProsesNcProgrami; baslik: string } | null;
 
 const kapsam = (p: ProsesNcProgrami) => (p.revizyonKodu === null
   ? <Rozet ton="pasif" gorunum="cizgi"><Simge ad="layers" />{TUM_REVIZYONLAR}</Rozet>
@@ -13,10 +14,20 @@ const kapsam = (p: ProsesNcProgrami) => (p.revizyonKodu === null
 
 const zaman = (t: string): string => new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
-function ProgramKarti({ p, op, seciliRevizyon, yazabilir, onaylayabilir, geri, duzenle, eskiYap, onayla }: {
-  p: ProsesNcProgrami; op: ProsesOperasyonu | null; seciliRevizyon: string | null; yazabilir: boolean; onaylayabilir: boolean;
-  geri: () => void; duzenle: () => void; eskiYap: () => void; onayla: () => void;
+// Rotada olmayan program: ne olduğu ve ne yapılacağı tek satırda.
+const yerUyarisi = (p: ProsesNcProgrami): string => (p.operasyonDurumu === 'belirsiz'
+  ? `Rota sonradan yeniden dizildiği için eski OP ${String(p.opNo)} numarasının hangi operasyon olduğu bilinmiyor.${p.durum === 'onayli' ? ' Onayı sayılmaz; operasyonuna bağlayıp yeniden onaylatın.' : ' Operasyonuna bağlayın.'}`
+  : `${p.kalkanAdi ?? 'Operasyonu'} yürürlükteki rotada yok; program hiçbir operasyonda kullanılmaz.`);
+
+function ProgramKarti({ p, grup, seciliRevizyon, yazabilir, onaylayabilir, geri, duzenle, eskiYap, onayla, bagla }: {
+  p: ProsesNcProgrami; grup: OperasyonGrubu; seciliRevizyon: string | null; yazabilir: boolean; onaylayabilir: boolean;
+  geri: () => void; duzenle: () => void; eskiYap: () => void; onayla: () => void; bagla: () => void;
 }) {
+  const op: ProsesOperasyonu | null = grup.op;
+  const rotada = p.operasyonDurumu === 'rotada';
+  const onaylanir = onaylayabilir && rotada && p.durum === 'dogrulandi';
+  const baglanir = yazabilir && !rotada && p.durum !== 'eski';
+  const durum = durumRozeti(p);
   const fark = sureFarki(p.cevrimSuresiDk, op?.birimSureDk ?? null);
   return (
     <section className="tc-proses-nc-kart" aria-label={`${p.ad} programı`}>
@@ -24,11 +35,12 @@ function ProgramKarti({ p, op, seciliRevizyon, yazabilir, onaylayabilir, geri, d
         <Dugme simge="back" className="tc-proses-geri" onClick={geri}>Liste</Dugme>
         <h3 className="tc-proses-nc-ad"><Simge ad="file" /><span>{p.programKimligi ?? p.ad}</span></h3>
         {p.programKimligi === null && <Rozet ton="uyari" gorunum="cizgi">Kimlik yok</Rozet>}
-        <Rozet ton={NC_DURUM[p.durum].ton} gorunum="cizgi">{NC_DURUM[p.durum].metin}</Rozet>
+        <Rozet ton={durum.ton} gorunum="cizgi">{durum.metin}</Rozet>
         {kapsam(p)}
-        {(yazabilir || (onaylayabilir && p.durum === 'dogrulandi')) && (
+        {(yazabilir || onaylanir) && (
           <span className="tc-proses-nc-eylem">
-            {onaylayabilir && p.durum === 'dogrulandi' && <Dugme tur="birincil" simge="check" onClick={onayla}>Onayla</Dugme>}
+            {onaylanir && <Dugme tur="birincil" simge="check" onClick={onayla}>Onayla</Dugme>}
+            {baglanir && <Dugme tur="birincil" simge="layers" onClick={bagla}>Operasyona bağla</Dugme>}
             {yazabilir && <Dugme simge="edit" onClick={duzenle}>Düzenle</Dugme>}
             {yazabilir && (
               <Menu etiket={`${p.ad} için diğer işlemler`} simge="more"
@@ -37,14 +49,15 @@ function ProgramKarti({ p, op, seciliRevizyon, yazabilir, onaylayabilir, geri, d
           </span>
         )}
       </div>
+      {!rotada && p.durum !== 'eski' && <p className="tc-proses-uyari" data-ton="uyari"><Simge ad="alert" />{yerUyarisi(p)}</p>}
       {p.genelYerine && (
-        <p className="tc-proses-uyari" data-ton="bilgi"><Simge ad="help" />Rev {seciliRevizyon}'ye özel OP {p.opNo} kaydı yok; tüm revizyonlar için yazılan kayıt gösteriliyor.</p>
+        <p className="tc-proses-uyari" data-ton="bilgi"><Simge ad="help" />Rev {seciliRevizyon}'ye özel {rotada ? `OP ${String(p.opNo)} kaydı` : 'kayıt'} yok; tüm revizyonlar için yazılan kayıt gösteriliyor.</p>
       )}
       <dl className="tc-proses-alanlar">
         {p.durum === 'onayli' && <div><dt>Onay</dt><dd>{p.onay === null ? 'Onaylayan kayıtlı değil' : `${p.onaylayan ?? '—'} · ${zaman(p.onay)}`}</dd></div>}
-        {p.durum === 'dogrulandi' && <div><dt>Onay</dt><dd>Üretim müdürü onayı bekliyor</dd></div>}
+        {p.durum === 'dogrulandi' && <div><dt>Onay</dt><dd>{rotada ? 'Üretim müdürü onayı bekliyor' : 'Önce operasyonuna bağlanmalı'}</dd></div>}
         {p.programKimligi !== null && p.programKimligi !== p.ad && <div><dt>Tezgâhtaki ad</dt><dd className="tc-proses-mono">{p.ad}</dd></div>}
-        <div><dt>Operasyon</dt><dd>OP {p.opNo}{op === null ? ' · rotada yok' : ` · ${op.ad}`}</dd></div>
+        <div><dt>Operasyon</dt><dd>{grup.baslik}</dd></div>
         <div><dt>Tezgâh · kontrol</dt><dd>{p.makine?.kod ?? '—'} · {p.kontrol === null ? '—' : NC_KONTROL[p.kontrol]}</dd></div>
         <div><dt>CAM</dt><dd>{p.camYazilimi ?? '—'}{p.camDosyasi !== null && <><br /><span className="tc-proses-mono">{p.camDosyasi}</span></>}</dd></div>
         <div>
@@ -90,32 +103,33 @@ export function NcSekmesi({ veri, eskiYap, onayla }: { veri: ProsesParcaCevabi; 
   const [ayrinti, ayrintiYaz] = useState(false);
   const [pencere, pencereYaz] = useState<Pencere>(null);
   const secili = veri.ncProgramlari.find((p) => p.id === secilen) ?? veri.ncProgramlari[0] ?? null;
-  const opBul = (no: number) => veri.operasyonlar.find((o) => o.opNo === no) ?? null;
+  const grubu = (p: ProsesNcProgrami): OperasyonGrubu => gruplar.find((g) => g.programlar.includes(p))!;
+  const ekle = (g: OperasyonGrubu) => { pencereYaz({ tur: 'form', operasyonId: g.op?.operasyonId ?? null, baslik: g.baslik, program: null }); };
 
   return (
     <div className="tc-proses-nc" data-ayrinti={ayrinti ? '' : undefined}>
       <div className="tc-proses-nc-liste">
         {gruplar.length === 0 && <p className="tc-proses-not">Yürürlükte rota yok; NC programı rotanın operasyonuna yazılır.</p>}
         {gruplar.map((g) => (
-          <section key={g.opNo} aria-label={`OP ${String(g.opNo)}`}>
-            <h3 className="tc-proses-nc-grup">OP {g.opNo} · {g.op?.ad ?? 'rotada yok'}</h3>
+          <section key={g.anahtar} aria-label={g.durum === 'rotada' && g.op !== null ? `OP ${String(g.op.opNo)}` : g.baslik}>
+            <h3 className="tc-proses-nc-grup">{g.baslik}</h3>
             {g.programlar.map((p) => (
               <button key={p.id} type="button" className="tc-proses-nc-satir" aria-pressed={secili?.id === p.id}
                 onClick={() => { secilenYaz(p.id); ayrintiYaz(true); }}>
                 <span className="tc-proses-mono">{p.programKimligi ?? p.ad}</span>
-                <Rozet ton={NC_DURUM[p.durum].ton} gorunum="cizgi">{NC_DURUM[p.durum].metin}</Rozet>
+                <Rozet ton={durumRozeti(p).ton} gorunum="cizgi">{durumRozeti(p).metin}</Rozet>
                 <small>{p.makine?.kod ?? 'Tezgâh yok'} · {p.takimlar.length} takım · {p.revizyonKodu === null ? TUM_REVIZYONLAR : `Rev ${p.revizyonKodu}`}</small>
               </button>
             ))}
             {g.programlar.length === 0 && (yazabilir
               ? (
-                <button type="button" className="tc-proses-nc-satir" data-bos="" onClick={() => { pencereYaz({ opNo: g.opNo, opAdi: g.op?.ad ?? '', program: null }); }}>
-                  <span><Simge ad="plus" /> Program ekle</span><small>OP {g.opNo} için program yok</small>
+                <button type="button" className="tc-proses-nc-satir" data-bos="" onClick={() => { ekle(g); }}>
+                  <span><Simge ad="plus" /> Program ekle</span><small>OP {g.op?.opNo} için program yok</small>
                 </button>
               )
               : <p className="tc-proses-not">Program yok.</p>)}
-            {g.programlar.length > 0 && yazabilir && g.op !== null && (
-              <Dugme simge="plus" className="tc-proses-nc-ekle" onClick={() => { pencereYaz({ opNo: g.opNo, opAdi: g.op?.ad ?? '', program: null }); }}>Program ekle</Dugme>
+            {g.programlar.length > 0 && yazabilir && g.op !== null && !g.op.fason && (
+              <Dugme simge="plus" className="tc-proses-nc-ekle" onClick={() => { ekle(g); }}>Program ekle</Dugme>
             )}
           </section>
         ))}
@@ -124,14 +138,16 @@ export function NcSekmesi({ veri, eskiYap, onayla }: { veri: ProsesParcaCevabi; 
         {secili === null
           ? <p className="tc-proses-not">{veri.seciliRevizyon === null ? 'Bu parçada kayıtlı NC programı yok.' : `Rev ${veri.seciliRevizyon} için kayıtlı NC programı yok.`}</p>
           : (
-            <ProgramKarti p={secili} op={opBul(secili.opNo)} seciliRevizyon={veri.seciliRevizyon} yazabilir={yazabilir} onaylayabilir={onaylayabilir}
+            <ProgramKarti p={secili} grup={grubu(secili)} seciliRevizyon={veri.seciliRevizyon} yazabilir={yazabilir} onaylayabilir={onaylayabilir}
               onayla={() => { onayla(secili); }}
-              geri={() => { ayrintiYaz(false); }} duzenle={() => { pencereYaz({ opNo: secili.opNo, opAdi: opBul(secili.opNo)?.ad ?? '', program: secili }); }}
+              geri={() => { ayrintiYaz(false); }} duzenle={() => { pencereYaz({ tur: 'form', operasyonId: secili.operasyonId, baslik: grubu(secili).baslik, program: secili }); }}
+              bagla={() => { pencereYaz({ tur: 'bagla', program: secili, baslik: grubu(secili).baslik }); }}
               eskiYap={() => { eskiYap(secili); }} />
           )}
       </div>
-      {pencere !== null && (
-        <NcFormu hedef={{ malzemeNo: veri.malzeme.no, opNo: pencere.opNo, onRota: null, baslik: `${veri.malzeme.kod} · OP ${String(pencere.opNo)}${pencere.opAdi === '' ? '' : ` · ${pencere.opAdi}`}` }}
+      {pencere?.tur === 'bagla' && <NcOperasyonaBagla no={veri.malzeme.no} program={pencere.program} baslik={pencere.baslik} operasyonlar={veri.operasyonlar} kapat={() => { pencereYaz(null); }} />}
+      {pencere?.tur === 'form' && (
+        <NcFormu hedef={{ malzemeNo: veri.malzeme.no, operasyonId: pencere.operasyonId, onRota: null, baslik: `${veri.malzeme.kod} · ${pencere.baslik}` }}
           program={pencere.program}
           revizyonlar={veri.revizyonlar} seciliRevizyon={veri.seciliRevizyon} kapat={() => { pencereYaz(null); }} />
       )}

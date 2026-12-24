@@ -9,7 +9,7 @@ import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-k
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { NcFormu, type NcHedefi } from './NcFormu.tsx';
-import { NC_DURUM } from './nc.ts';
+import { NC_DURUM, durumRozeti } from './nc.ts';
 import { SINIF_ADI } from './on-rota.ts';
 import { ON_ROTA_YOLU } from './yollar.ts';
 
@@ -67,7 +67,7 @@ function OperasyonSatiri({ op, dugum, programlar, bagsizlar, yazabilir, ekle, du
       {programlar.map((p) => (
         <div key={p.id} className="tc-proses-nc-satir" data-durgun="">
           <span className="tc-proses-mono">{programAdi(p)}</span>
-          <Rozet ton={NC_DURUM[p.durum].ton} gorunum="cizgi">{NC_DURUM[p.durum].metin}</Rozet>
+          <Rozet ton={durumRozeti(p).ton} gorunum="cizgi">{durumRozeti(p).metin}</Rozet>
           {yazabilir && (
             <span className="tc-proses-nc-eylem">
               <Dugme simge="edit" onClick={() => { duzenle(p); }}>Düzenle</Dugme>
@@ -193,8 +193,8 @@ export function OnRotaNc({ id, sec }: { id: number | null; sec: (id: number | nu
                           programlar={programlar.filter((p) => p.onRota?.id === dugum.id && p.onRota.opNo === op.opNo)}
                           bagsizlar={programlar.filter((p) => p.onRota === null && p.opNo === null && p.durum !== 'eski'
                             && (p.malzeme === null || dugum.malzeme === null || p.malzeme.no === dugum.malzeme.id))}
-                          ekle={() => { formYaz({ programId: null, hedef: { malzemeNo: null, opNo: null, onRota: { onRotaId: dugum.id, opNo: op.opNo }, baslik: `${dugum.tanim} · OP ${String(op.opNo)}` } }); }}
-                          duzenle={(p) => { formYaz({ programId: p.id, hedef: { malzemeNo: null, opNo: null, onRota: null, baslik: `${dugum.tanim} · OP ${String(op.opNo)}` } }); }}
+                          ekle={() => { formYaz({ programId: null, hedef: { malzemeNo: null, operasyonId: null, onRota: { onRotaId: dugum.id, opNo: op.opNo }, baslik: `${dugum.tanim} · OP ${String(op.opNo)}` } }); }}
+                          duzenle={(p) => { formYaz({ programId: p.id, hedef: { malzemeNo: null, operasyonId: null, onRota: null, baslik: `${dugum.tanim} · OP ${String(op.opNo)}` } }); }}
                           bagla={(p, bag) => { bagla(p, bag, op.opNo); }} />
                       ))}
                     </ol>

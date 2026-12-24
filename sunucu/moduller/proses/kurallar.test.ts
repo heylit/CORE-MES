@@ -4,7 +4,7 @@ import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
   AZAMI_FREZE_ONERISI, kesmeKapsamReddi, takimGereksinimleri, takimKesmeDegerleri, type KesmeKapsami, type OnerilecekTakim,
   onRotaKritiklikReddi, onRotaMaddeReddi, kuralParametreReddi, kuralTipReddi, kuralEslesmesi,
-  akisSayilari, ayniRevizyon, sureOnerileriEsle, sureOrtancasi, SURE_AZ_OLCUM, type SureAdayAdimi, type SureAdayi, cakisanKesmeSatiri, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
+  akisSayilari, ayniRevizyon, sureOnerileriEsle, sureOrtancasi, SURE_AZ_OLCUM, type SureAdayAdimi, type SureAdayi, cakisanKesmeSatiri, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, ncOnayYeriReddi, ncOperasyonBagiReddi, ncSayilanDurum, ncYeri, operasyonlar, planKarakteristigi, plansizOperasyonlar,
   ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaNcGerekir, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
 } from './kurallar.ts';
 
@@ -94,17 +94,30 @@ describe('proses: NC/CAM programı ve teknik resim revizyonu (3800)', () => {
 
   test('geçerli programlar: revizyona özel program varsa genel gizlenir; yoksa genel "genel yerine"; başka revizyon görünmez; eski sonda', () => {
     const p = [
-      { id: 1, opNo: 20, revizyonKodu: null, durum: 'onayli' },
-      { id: 2, opNo: 30, revizyonKodu: null, durum: 'onayli' },
-      { id: 3, opNo: 30, revizyonKodu: 'C', durum: 'eski' },
-      { id: 4, opNo: 30, revizyonKodu: 'c', durum: 'taslak' },
-      { id: 5, opNo: 30, revizyonKodu: 'B', durum: 'onayli' },
+      { id: 1, operasyonId: 2, opNo: 20, revizyonKodu: null, durum: 'onayli' },
+      { id: 2, operasyonId: 3, opNo: 30, revizyonKodu: null, durum: 'onayli' },
+      { id: 3, operasyonId: 3, opNo: 30, revizyonKodu: 'C', durum: 'eski' },
+      { id: 4, operasyonId: 3, opNo: 30, revizyonKodu: 'c', durum: 'taslak' },
+      { id: 5, operasyonId: 3, opNo: 30, revizyonKodu: 'B', durum: 'onayli' },
     ] as const;
     assert.deepEqual(gecerliProgramlar(p, 'C').map((x) => [x.id, x.genelYerine]), [[1, false], [4, false], [3, false]]);
     assert.deepEqual(gecerliProgramlar(p, 'A').map((x) => [x.id, x.genelYerine]), [[1, false], [2, true]]);
     assert.deepEqual(gecerliProgramlar(p, null).map((x) => x.id), [1, 2]);
     // Yalnız eski özel program genel olanı gizlemez.
-    assert.deepEqual(gecerliProgramlar([{ id: 1, opNo: 30, revizyonKodu: null, durum: 'onayli' }, { id: 2, opNo: 30, revizyonKodu: 'C', durum: 'eski' }], 'C').map((x) => x.id), [1, 2]);
+    assert.deepEqual(gecerliProgramlar([{ id: 1, operasyonId: 3, opNo: 30, revizyonKodu: null, durum: 'onayli' }, { id: 2, operasyonId: 3, opNo: 30, revizyonKodu: 'C', durum: 'eski' }], 'C').map((x) => x.id), [1, 2]);
+    // 4996: numarası aynı olsa da belirsiz ya da başka operasyonun özel programı ötekinin genel programını gizlemez.
+    const ayni = [{ id: 1, operasyonId: 3, opNo: 30, revizyonKodu: null, durum: 'onayli' }, { id: 2, operasyonId: null, opNo: 30, revizyonKodu: 'C', durum: 'onayli' }, { id: 3, operasyonId: 4, opNo: 30, revizyonKodu: 'C', durum: 'taslak' }] as const;
+    assert.deepEqual(gecerliProgramlar(ayni, 'C').map((x) => [x.id, x.genelYerine]), [[1, false], [2, false], [3, false]]);
+  });
+  test('NC programının yeri (4996): numara bugünkü rotadan; belirsiz ve kalkan ayrı; belirsizin onayı sayılmaz ve verilmez; rotadaki program taşınmaz', () => {
+    const bugun = new Map([[7, 20]]);
+    assert.deepEqual([{ operasyonId: 7, opNo: 10 }, { operasyonId: 8, opNo: 10 }, { operasyonId: null, opNo: 10 }, { operasyonId: null, opNo: null }].map((p) => ncYeri(p, bugun)), [
+      { opNo: 20, operasyonDurumu: 'rotada' }, { opNo: 10, operasyonDurumu: 'kalkan' }, { opNo: 10, operasyonDurumu: 'belirsiz' }, { opNo: null, operasyonDurumu: null },
+    ]);
+    assert.deepEqual((['rotada', 'kalkan', 'belirsiz', null] as const).map((y) => ncSayilanDurum('onayli', y)), ['onayli', 'onayli', 'dogrulandi', 'onayli']);
+    assert.deepEqual((['rotada', 'kalkan', 'belirsiz', null] as const).map((y) => ncOnayYeriReddi({ malzemeId: 1 }, y) === null), [true, false, false, false]);
+    const red = (durum: 'onayli' | 'eski', malzemeId: number | null = 1) => (['rotada', 'kalkan', 'belirsiz', null] as const).map((y) => ncOperasyonBagiReddi({ malzemeId, durum }, y) === null);
+    assert.deepEqual([red('onayli'), red('eski'), red('onayli', null)], [[false, true, true, true], [false, false, false, false], [false, false, false, false]]);
   });
 
   test('NC halkaları: program yoksa yok; onaysız program NC eksik; takımsız ya da aparatsız program kendi halkasını eksik yapar; eski sayılmaz', () => {
