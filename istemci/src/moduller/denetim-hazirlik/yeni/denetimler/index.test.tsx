@@ -91,7 +91,7 @@ describe('İç denetimler', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Deneme Kişi' }));
     bas('Kaydet');
     // Fotoğraf eklenebilsin diye aynı soruda kalır.
-    expect(await screen.findByRole('button', { name: 'Fotoğraf ekle' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Fotoğraf çek' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Soru 2 / 3' })).toBeTruthy();
     expect(s.gidenler.at(-1)).toEqual({ yol: '/11/cevapla', govde: { soruId: 2, sonuc: 'uygun_degil', surum: 0, gorulen: 'Örnek bulgu', bakilmamaNedeni: null, sorumluId: 1, takipTarihi: '2030-02-14', seviye: 'minor' } });
     bas('Sıradaki soru');
@@ -106,6 +106,20 @@ describe('İç denetimler', () => {
     const okuma = await screen.findByRole('list', { name: 'Sorular ve cevaplar' });
     expect(within(okuma).getByText('Neden bakılmadı: Tezgah kapalıydı')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Uygun' })).toBeNull();
+  });
+
+  it('fotoğraf sorulmadan kaldırılmaz; hepsi cevaplı denetim listede bitirilmeyi bekler', async () => {
+    const s = sunucu({ ...suren([soru(1, { ...cevapli('uygun'), fotograflar: [{ ozet: 'a'.repeat(64), ad: 'ORN- raf.png' }] })]), cevapSayisi: 1 });
+    await listeyiAc();
+    expect(screen.getByText('1 / 1, bitirilmeyi bekliyor')).toBeTruthy();
+    bas('Örnek Satın Alma denetimini gözden geçir');
+    fireEvent.click(await screen.findByRole('button', { name: 'Fotoğraf 1 kaldır' }));
+    const onay = await screen.findByRole('dialog', { name: 'Fotoğraf kaldırılsın mı?' });
+    fireEvent.click(within(onay).getByRole('button', { name: 'Vazgeç' }));
+    expect(s.gidenler).toEqual([]);
+    bas('Fotoğraf 1 kaldır');
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Fotoğraf kaldırılsın mı?' })).getByRole('button', { name: 'Kaldır' }));
+    await waitFor(() => { expect(s.gidenler).toEqual([{ yol: '/11/fotograf/kaldir', govde: { soruId: 1, ozet: 'a'.repeat(64) } }]); });
   });
 
   it('aynı soruyu başkası cevapladıysa ikisi gösterilir; kişi seçmeden üstüne yazılmaz', async () => {

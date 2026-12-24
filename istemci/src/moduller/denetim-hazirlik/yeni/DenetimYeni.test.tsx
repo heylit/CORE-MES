@@ -102,7 +102,7 @@ describe('DenetimYeni giriş ve kabuk', () => {
     sahteSunucu();
     ekraniAc('/denetim-hazirlik/yeni/soru-listeleri');
     const sekmeler = await screen.findByRole('tablist', { name: 'İç denetim bölümleri' });
-    expect(within(sekmeler).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Denetimler', 'Soru listeleri', 'Eski kayıt']);
+    expect(within(sekmeler).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Yürütme', 'Soru listeleri', 'Eski kayıt']);
     expect(within(sekmeler).getByRole('tab', { name: 'Soru listeleri', selected: true })).toBeTruthy();
     fireEvent.click(within(screen.getByRole('tablist', { name: 'Bölümler' })).getByRole('tab', { name: 'İç denetim' }));
     expect(await screen.findByText('parca:IcDenetimler')).toBeTruthy();

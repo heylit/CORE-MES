@@ -53,7 +53,10 @@ export function siradakiCevapsiz(sorular: readonly { cevap: unknown }[], i: numb
   return null;
 }
 
+export const hepsiCevapli = (d: Pick<IcDenetimSatiri, 'durum' | 'soruSayisi' | 'cevapSayisi'>): boolean => d.durum === 'suruyor' && d.cevapSayisi === d.soruSayisi;
+
 export function denetimRozeti(d: Pick<IcDenetimSatiri, 'durum' | 'planTarihi' | 'soruSayisi' | 'cevapSayisi' | 'uygunDegil'>, bugun: string): { ton: RozetTonu; metin: string } {
+  if (hepsiCevapli(d)) return { ton: 'uyari', metin: `${String(d.cevapSayisi)} / ${String(d.soruSayisi ?? 0)}, bitirilmeyi bekliyor` };
   if (d.durum === 'suruyor') return { ton: 'bilgi', metin: `Sürüyor: ${String(d.cevapSayisi)} / ${String(d.soruSayisi ?? 0)}` };
   if (d.durum === 'bitti') return d.uygunDegil > 0 ? { ton: 'uyari', metin: `Bitti: ${String(d.uygunDegil)} uygun değil` } : { ton: 'tamam', metin: 'Bitti' };
   if (d.durum === 'iptal') return { ton: 'pasif', metin: 'İptal' };

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { CevapGovdesi, CevapSonucu, FotografEkleGovdesi, FotografKaldirGovdesi, IcDenetimCevabi, IcDenetimSorusu } from '#paylasilan/sozlesme/ic-denetimler.ts';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
 import { AramaliSecim, Bant, CokSatir, Dugme, Girdi, Ilerleme, Kart, OnayPenceresi, Rozet, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
@@ -60,6 +60,8 @@ function Okuma({ d }: { d: IcDenetimCevabi }) {
 }
 
 function FotografEkle({ d, soruId, yazildi, kapandi }: { d: IcDenetimCevabi; soruId: number; yazildi: (d: IcDenetimCevabi) => void; kapandi: () => void }) {
+  // Kamera girişi bazı telefonlarda galeriyi açmaz; çekilmiş fotoğraf ayrı düğmeden seçilir.
+  const kamera = useRef<HTMLInputElement>(null);
   const secici = useRef<HTMLInputElement>(null);
   const [oran, oranYaz] = useState<number | null>(null);
   const [hata, hataYaz] = useState<{ ileti: string; dosya: File } | null>(null);
@@ -77,13 +79,15 @@ function FotografEkle({ d, soruId, yazildi, kapandi }: { d: IcDenetimCevabi; sor
       oranYaz(null);
     }
   };
+  const secildi = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void yukle(f); };
   return (
     <div className="tc-dhv-fotograf-ekle">
-      <input
-        ref={secici} type="file" hidden accept={FOTO_KABUL} capture="environment" aria-label="Fotoğraf seç"
-        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void yukle(f); }}
-      />
-      <Dugme simge="camera" yukleniyor={oran !== null} onClick={() => secici.current?.click()}>Fotoğraf ekle</Dugme>
+      <input ref={kamera} type="file" hidden accept={FOTO_KABUL} capture="environment" aria-label="Fotoğraf çek" onChange={secildi} />
+      <input ref={secici} type="file" hidden accept={FOTO_KABUL} aria-label="Fotoğraf seç" onChange={secildi} />
+      <div className="tc-dhv-dugmeler">
+        <Dugme simge="camera" yukleniyor={oran !== null} onClick={() => kamera.current?.click()}>Fotoğraf çek</Dugme>
+        <Dugme simge="upload" disabled={oran !== null} onClick={() => secici.current?.click()}>Fotoğraf seç</Dugme>
+      </div>
       {hata && <Bant ton="hata" rol="alert" eylem={<Dugme simge="rotate" onClick={() => { void yukle(hata.dosya); }}>Yeniden dene</Dugme>}>{hata.ileti}</Bant>}
     </div>
   );
@@ -143,9 +147,11 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
     if (sonuc === 'uygun' && c === null && (taslak === undefined || taslak.gorulen.trim() === '')) { gonder(bosForm('uygun', bugun)); return; }
     taslakYaz({ ...(taslak ?? (c ? cevaptanForm(c, bugun) : bosForm(sonuc, bugun))), sonuc });
   };
+  const [silinecek, silinecekYaz] = useState<string | null>(null);
   const kaldir = useTekGonderim<FotografKaldirGovdesi, IcDenetimCevabi>({
-    mutationFn: (g) => api.post(`${UC}/${String(d.id)}/fotograf/kaldir`, g), onSuccess: yazildi,
-    onError: (e) => { bildir('hata', hataIletisi(e, 'Fotoğraf kaldırılamadı.')); if (e instanceof ApiHatasi && e.durum === 409) kapandi(); },
+    mutationFn: (g) => api.post(`${UC}/${String(d.id)}/fotograf/kaldir`, g), 
+    onSuccess: (y) => { silinecekYaz(null); yazildi(y); },
+    onError: (e) => { silinecekYaz(null); bildir('hata', hataIletisi(e, 'Fotoğraf kaldırılamadı.')); if (e instanceof ApiHatasi && e.durum === 409) kapandi(); },
   });
 
   const f = taslak;
@@ -201,7 +207,7 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
         {!f && c && (
           <>
             <CevapOzeti c={c} />
-            <Fotograflar denetimId={d.id} soruId={s.id} liste={c.fotograflar} kaldir={(ozet) => { kaldir.mutate({ soruId: s.id, ozet }); }} />
+            <Fotograflar denetimId={d.id} soruId={s.id} liste={c.fotograflar} kaldir={silinecekYaz} />
             <div className="tc-dhv-dugmeler">
               <Dugme simge="edit" onClick={() => { denendiYaz(false); taslakYaz(cevaptanForm(c, bugun)); }}>Cevabı düzelt</Dugme>
               <FotografEkle d={d} soruId={s.id} yazildi={yazildi} kapandi={kapandi} />
@@ -210,6 +216,12 @@ function SoruKarti({ d, i, bugun, taslak, taslakYaz, yazildi, yenile, kapandi, g
           </>
         )}
       </div>
+      <OnayPenceresi
+        acik={silinecek !== null} baslik="Fotoğraf kaldırılsın mı?" onayMetni="Kaldır" yukleniyor={kaldir.isPending}
+        onayla={() => { if (silinecek !== null) kaldir.mutate({ soruId: s.id, ozet: silinecek }); }} vazgec={() => { silinecekYaz(null); }}
+      >
+        <p>Fotoğraf bu cevaptan kalkar; geri almak için yeniden eklemeniz gerekir.</p>
+      </OnayPenceresi>
     </Kart>
   );
 }

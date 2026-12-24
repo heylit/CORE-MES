@@ -10,7 +10,7 @@ import { useForm, type AlanHatalari } from '../../../../ortak/veri/form.ts';
 import { useKorumaliKomut, useTekGonderim } from '../../../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useDenetim } from '../baglam.tsx';
-import { ayir, denetciSecenekleri, denetimRozeti, gunMetni, listeOner, UC } from './kurallar.ts';
+import { ayir, denetciSecenekleri, denetimRozeti, gunMetni, hepsiCevapli, listeOner, UC } from './kurallar.ts';
 import { Yurutme } from './Yurutme.tsx';
 import './denetimler.css';
 
@@ -160,6 +160,7 @@ function DenetimAyrintisi({ id, geri, liste }: { id: number; geri: () => void; l
 }
 
 function Satir({ d, bugun, ac, baslat }: { d: IcDenetimSatiri; bugun: string; ac: () => void; baslat: (() => void) | null }) {
+  const eylem = d.durum === 'planli' ? 'Başlat' : hepsiCevapli(d) ? 'Gözden geçir' : 'Sürdür';
   const rozet = denetimRozeti(d, bugun);
   return (
     <li>
@@ -168,7 +169,7 @@ function Satir({ d, bugun, ac, baslat }: { d: IcDenetimSatiri; bugun: string; ac
         <Rozet ton={rozet.ton}>{rozet.metin}</Rozet>
         <Simge ad="chev-right" boyut="k" />
       </button>
-      {baslat && <Dugme tur="birincil" simge="play" aria-label={`${d.departman.ad} denetimini ${d.durum === 'planli' ? 'başlat' : 'sürdür'}`} onClick={baslat}>{d.durum === 'planli' ? 'Başlat' : 'Sürdür'}</Dugme>}
+      {baslat && <Dugme tur="birincil" simge="play" aria-label={`${d.departman.ad} denetimini ${eylem.toLocaleLowerCase('tr-TR')}`} onClick={baslat}>{eylem}</Dugme>}
     </li>
   );
 }
