@@ -1856,8 +1856,9 @@ export async function adimaGelenParcalar(
     return { dalli: true, parcalar: dalli.gelenler.map((p) => ({ malzemeId: p.malzemeId, miktar: p.miktar, bolen: p.bolen, statuler: [p.statuId, null], oran: p.oran, tasinan: true })) };
   }
   if (dalli !== null) {
-    const p = dalli.gelenler[0], t = dalli.tasinan;
-    return { dalli: true, parcalar: t === null ? [] : [{ malzemeId: t.malzemeNo, miktar: t.miktar, bolen: t.bolen, statuler: [p?.statuId ?? null, null, statuId], ...(p ? { oran: p.oran } : {}), tasinan: dalli.kaynak.tur === 'oncul' }] };
+    const t = dalli.tasinan;
+    // Taşınanın miktarı adımın adediyledir (oran içinde); oran ayrıca verilirse iki kez uygulanır.
+    return { dalli: true, parcalar: t === null ? [] : [{ malzemeId: t.malzemeNo, miktar: t.miktar, bolen: t.bolen, statuler: [dalli.gelenler[0]?.statuId ?? null, null, statuId], tasinan: dalli.kaynak.tur === 'oncul' }] };
   }
   const { oncekiOpNo, tasinan, cikti } = await adimTasinani(db, malzemeNo, bilgi, uretimEmriId);
   const oncekiStatuId = oncekiOpNo === null || adimStatusu === null || (await cikti(oncekiOpNo)) !== null
