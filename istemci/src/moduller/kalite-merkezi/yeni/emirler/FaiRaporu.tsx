@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { FAI_KAPSAM_ADLARI, FAI_NEDEN_ADLARI } from '#paylasilan/fai-raporu.ts';
+import { FAI_KAPSAM_ADLARI, FAI_NEDEN_ADLARI, disIslemSertifikasi } from '#paylasilan/fai-raporu.ts';
 import type { KmFaiCevabi, KmFaiIcerigi, KmFaiSecimi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
-import { Bant, Secim, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
-import { BelgePenceresi } from './BelgePenceresi.tsx';
-import { olcuOzeti, olcuSutunlari, raporResmi } from './OlcumRaporu.tsx';
+import { Secim, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { BelgePenceresi, EksikBandi } from './BelgePenceresi.tsx';
+import { olcumHazir, olcuOzeti, olcuSutunlari, raporResmi } from './OlcumRaporu.tsx';
 
 interface Form2Satiri { anahtar: string; tur: string; ad: string; kaynak: string; sertifika: string }
 const form2Satirlari = (f: KmFaiIcerigi): Form2Satiri[] => [
@@ -11,8 +11,8 @@ const form2Satirlari = (f: KmFaiIcerigi): Form2Satiri[] => [
     anahtar: `m${String(i)}`, tur: 'Malzeme', ad: `${m.kod} ${m.ad}`.trim(), kaynak: [m.lotNo, m.partiNo === null ? null : `Parti ${m.partiNo}`, m.dokumNo === null ? null : `Döküm ${m.dokumNo}`].filter(Boolean).join(', '),
     sertifika: [m.sertifikaNo, ...m.belgeler].filter(Boolean).join(', '),
   })),
-  ...f.ozelProsesler.map((p, i) => ({ anahtar: `p${String(i)}`, tur: 'Dış işlem', ad: `Op ${String(p.opNo)} ${p.ad}`, kaynak: [p.firma, p.siparisNo].filter(Boolean).join(', '), sertifika: '' })),
-  ...f.belgeler.map((b, i) => ({ anahtar: `b${String(i)}`, tur: 'Belge', ad: b.tur, kaynak: '', sertifika: b.no })),
+  ...f.ozelProsesler.map((p, i) => ({ anahtar: `p${String(i)}`, tur: 'Dış işlem', ad: `Op ${String(p.opNo)} ${p.ad}`, kaynak: [p.firma, p.siparisNo].filter(Boolean).join(', '), sertifika: disIslemSertifikasi(f) })),
+  ...f.belgeler.map((b, i) => ({ anahtar: `b${String(i)}`, tur: 'Belge', ad: b.tur, kaynak: b.parcadan ? 'Parçaya bağlı' : '', sertifika: b.no })),
 ];
 const FORM2_SUTUNLARI: Sutun<Form2Satiri>[] = [
   { anahtar: 'tur', baslik: 'Tür', hucre: (s) => s.tur, kirilmaz: true },
@@ -27,18 +27,16 @@ export function FaiRaporuPenceresi({ uretimEmriId, emirNo, cikarabilir, kapat }:
   const [kapsam, kapsamYaz] = useState<KmFaiSecimi['kapsam']>('tam');
   return (
     <BelgePenceresi<KmFaiCevabi>
-      tur="fai" uretimEmriId={uretimEmriId} baslik={`İlk parça raporu (FAI) · ${emirNo}`} cikarabilir={cikarabilir} kapat={kapat} raporu={(v) => v.icerik.rapor}
-      olcumsuz="Onaylanmış ilk parçanın ölçümü yok; rapor çıkarılamaz." alanEngeli={faiNedeni === '' ? 'İlk parça muayenesinin nedenini seçin.' : null} alanlarKirli={faiNedeni !== ''}
-      ekGovde={{ faiNedeni, kapsam }} cikinca={() => { nedenYaz(''); }}
+      tur="fai" uretimEmriId={uretimEmriId} baslik={`İlk parça raporu (FAI) · ${emirNo}`} cikarabilir={cikarabilir} kapat={kapat} sorguEki={faiNedeni === '' ? '' : `?faiNedeni=${faiNedeni}`}
+      hazir={(v) => olcumHazir(v.icerik.rapor, 'Onaylanmış ilk parçanın ölçümü yok; rapor çıkarılamaz.')} alanEngeli={() => (faiNedeni === '' ? 'İlk parça muayenesinin nedenini seçin.' : null)} alanlarKirli={faiNedeni !== ''}
+      ekGovde={() => ({ faiNedeni, kapsam })} cikinca={() => { nedenYaz(''); }}
       uyari={({ icerik: f }) => f.eksikler.length > 0 && (
-        <Bant ton="bilgi" rol="note" baslik={`Formlarda ${String(f.eksikler.length)} eksik var`}>
-          <ul className="tc-km2-rapor-bekleyen">{f.eksikler.map((e) => <li key={e}>{e}</li>)}</ul>
-        </Bant>
+        <EksikBandi baslik={`Formlarda ${String(f.eksikler.length)} eksik ya da uygunsuzluk var`} eksikler={f.eksikler} />
       )}
-      alanlar={(
+      alanlar={() => (
         <div className="tc-km2-rapor-secim">
           <Secim
-            etiket="Muayene nedeni" required value={faiNedeni} onChange={(o) => { nedenYaz(o.target.value as typeof faiNedeni); }}
+            etiket="Muayene nedeni" required value={faiNedeni} ipucu="Proses, tedarikçi, takım ve uzun arada son onaylanan ilk parça basılır." onChange={(o) => { nedenYaz(o.target.value as typeof faiNedeni); }}
             secenekler={[{ deger: '', baslik: 'Seçin' }, ...Object.entries(FAI_NEDEN_ADLARI).map(([deger, ad]) => ({ deger, baslik: ad }))]}
           />
           <Secim etiket="Kapsam" value={kapsam} onChange={(o) => { kapsamYaz(o.target.value as typeof kapsam); }} secenekler={Object.entries(FAI_KAPSAM_ADLARI).map(([deger, ad]) => ({ deger, baslik: ad }))} />
@@ -55,7 +53,7 @@ export function FaiRaporuPenceresi({ uretimEmriId, emirNo, cikarabilir, kapat }:
       icerik={({ icerik: f }) => (
         <>
           <section>
-            <h3 className="tc-km2-bolum">Form 2: malzeme, dış işlem ve sertifika</h3>
+            <h3 className="tc-km2-bolum">Form 2: emre çıkılan malzeme, dış işlem ve sertifika</h3>
             <Tablo etiket="Form 2" satirlar={form2Satirlari(f)} sutunlar={FORM2_SUTUNLARI} satirAnahtari={(s) => s.anahtar} bosMesaj="Emre çıkılmış malzeme, dış işlem ya da belge yok." />
           </section>
           <section>

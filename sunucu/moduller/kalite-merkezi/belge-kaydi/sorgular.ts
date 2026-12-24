@@ -29,39 +29,52 @@ export function raporOlcumleri(db: Db, emirIdler: readonly number[]): Promise<Ra
       WHERE o.uretim_emri_id = ANY($1::int[]) ORDER BY o.balon_id, o.id DESC`, [emirIdler]);
 }
 
-export interface IlkParcaOnayOlcumu { balonId: number; kaldirildi: boolean; kararId: number; id: number; deger: string | null; nitel: 'gecer' | 'gecmez' | null; kisiId: number; zaman: string; aletId: number | null; dustu: boolean }
-// Onaylanmış ilk parça kararlarının dönemindeki ölçümler: dönem, adımın bir önceki kararından bu karara kadardır. Periyodik numune seri
-// parçasıdır, girmez. Karar, gördüğü son ölçümün kimliğiyle; bu alandan önceki kararda zamanla kesilir. Balon ve karar başına son ölçüm.
-export function ilkParcaOnayOlcumleri(db: Db, uretimEmriId: number, adimlar: readonly { isEmriId: number; opNo: number }[]): Promise<IlkParcaOnayOlcumu[]> {
+export interface IlkParcaOnayOlcumu {
+  balonId: number; kaldirildi: boolean; kararId: number; esas: boolean; tamamlar: boolean; id: number; deger: string | null; nitel: 'gecer' | 'gecmez' | null; kisiId: number; zaman: string; aletId: number | null; dustu: boolean;
+}
+// Onaylanmış ilk parça kararlarının dönemindeki ölçümler: dönem, adımın bir önceki kararından bu karara kadardır; hazırlık yeniden ilk parça
+// istediyse istek anından başlar. Karar, gördüğü son ölçümün kimliğiyle; bu alandan önceki kararda zamanla kesilir. Balon ve karar başına son ölçüm.
+// esas: adımın son onayı, istek varsa istekten sonraki ilk onay (bekleyen parçası olmasa da). tamamlar: dönemi seri üretimi kapsamayan karar;
+// önceki karar onaysa ve istek anı yoksa arada seri parça ölçülmüş olabilir. Periyodik numune seri parçasıdır, girmez. Adımsız ölçüm, başka
+// adımın onayından sonraysa hangi parçanın olduğu bilinmez, girmez.
+export function ilkParcaOnayOlcumleri(
+  db: Db, uretimEmriId: number, adimlar: readonly { isEmriId: number; opNo: number }[], yenidenIstendi: readonly (string | null)[],
+): Promise<IlkParcaOnayOlcumu[]> {
   return db.sorgu(
     `WITH karar AS (
-       SELECT a.is_emri_id, a.op_no, k.id, k.karar, k.zaman, k.olcu_durumu IS NOT NULL AS kimlikli, coalesce(k.son_olcum_id, 0) AS son,
-              lag(k.zaman) OVER d AS once_zaman, lag(k.olcu_durumu IS NOT NULL) OVER d AS once_kimlikli, lag(coalesce(k.son_olcum_id, 0)) OVER d AS once_son
-         FROM unnest($2::int[], $3::int[]) AS a(is_emri_id, op_no)
-         JOIN kalite_merkezi_ilk_parca_karari k ON k.uretim_emri_id = $1 AND (k.is_emri_id = a.is_emri_id OR k.is_emri_id IS NULL) AND (k.olcu_durumu IS NOT NULL OR k.adet > 0)
-       WINDOW d AS (PARTITION BY a.is_emri_id ORDER BY k.id))
-     SELECT DISTINCT ON (o.balon_id, k.id) o.balon_id AS "balonId", NOT b.aktif AS kaldirildi, k.id::int AS "kararId", o.id::int AS id, o.deger::text AS deger, o.nitel, o.kisi_id AS "kisiId",
+       SELECT a.is_emri_id, a.op_no, a.yeniden, k.id, k.karar, k.zaman, k.olcu_durumu IS NOT NULL AS kimlikli, coalesce(k.son_olcum_id, 0) AS son,
+              lag(k.karar) OVER d AS once_karar, lag(k.zaman) OVER d AS once_zaman, lag(k.olcu_durumu IS NOT NULL) OVER d AS once_kimlikli, lag(coalesce(k.son_olcum_id, 0)) OVER d AS once_son,
+              CASE WHEN a.yeniden IS NULL THEN max(k.id) FILTER (WHERE k.karar = 'onay') OVER t ELSE min(k.id) FILTER (WHERE k.karar = 'onay' AND k.zaman > a.yeniden) OVER t END AS esas
+         FROM unnest($2::int[], $3::int[], $5::timestamptz[]) AS a(is_emri_id, op_no, yeniden)
+         JOIN kalite_merkezi_ilk_parca_karari k ON k.uretim_emri_id = $1 AND (k.is_emri_id = a.is_emri_id OR k.is_emri_id IS NULL)
+          AND (k.olcu_durumu IS NOT NULL OR k.adet > 0 OR k.zaman > a.yeniden)
+       WINDOW d AS (PARTITION BY a.is_emri_id ORDER BY k.id), t AS (PARTITION BY a.is_emri_id)),
+     donem AS (SELECT *, coalesce(zaman > yeniden AND (once_zaman IS NULL OR once_zaman <= yeniden), false) AS yeniden_ilk FROM karar WHERE karar = 'onay')
+     SELECT DISTINCT ON (o.balon_id, k.id) o.balon_id AS "balonId", NOT b.aktif AS kaldirildi, k.id::int AS "kararId", coalesce(k.id = k.esas, false) AS esas,
+            k.once_karar IS DISTINCT FROM 'onay' OR k.yeniden_ilk AS tamamlar, o.id::int AS id, o.deger::text AS deger, o.nitel, o.kisi_id AS "kisiId",
             ${zamanMetni('o.zaman')} AS zaman, o.olcu_aleti_id AS "aletId", ${DUSEN_ISARETI('o')}
-       FROM karar k
+       FROM donem k
        JOIN kalite_merkezi_olcum o ON o.uretim_emri_id = $1
         AND CASE WHEN k.kimlikli THEN o.id <= k.son ELSE o.zaman <= k.zaman END
         AND (k.once_zaman IS NULL OR CASE WHEN k.once_kimlikli THEN o.id > k.once_son ELSE o.zaman > k.once_zaman END)
+        AND (NOT k.yeniden_ilk OR o.zaman > k.yeniden)
        JOIN kalite_merkezi_balon b ON b.id = o.balon_id
        LEFT JOIN kalite_merkezi_numune n ON n.id = o.numune_id
-      WHERE k.karar = 'onay' AND (n.id IS NULL OR n.neden = $4) AND coalesce(o.is_emri_id = k.is_emri_id, n.op_no = k.op_no, true)
+      WHERE (n.id IS NULL OR n.neden = $4) AND coalesce(o.is_emri_id = k.is_emri_id, n.op_no = k.op_no,
+              NOT EXISTS (SELECT 1 FROM kalite_merkezi_ilk_parca_karari e WHERE e.uretim_emri_id = $1 AND e.karar = 'onay' AND e.is_emri_id <> k.is_emri_id AND e.zaman < o.zaman))
       ORDER BY o.balon_id, k.id, o.id DESC`,
-    [uretimEmriId, adimlar.map((a) => a.isEmriId), adimlar.map((a) => a.opNo), ILK_PARCA_NEDENI]);
+    [uretimEmriId, adimlar.map((a) => a.isEmriId), adimlar.map((a) => a.opNo), ILK_PARCA_NEDENI, yenidenIstendi]);
 }
 
-// Parçaya ya da emre bağlanmış sertifika ve test raporları (Belgeler); arşivdeki girmez.
-export function faiBelgeleri(db: Db, g: { emirKimligi: string; emirNo: string; parcaNo: string }, turler: readonly string[]): Promise<{ tur: string; no: string; gecerlilik: string | null }[]> {
+// Parçaya ya da emirlere bağlanmış sertifika ve test raporları (Belgeler); arşivdeki girmez.
+export function faiBelgeleri(db: Db, g: { emirKimlikleri: readonly string[]; emirNolari: readonly string[]; parcaNo: string }, turler: readonly string[]): Promise<{ tur: string; no: string; gecerlilik: string | null; parcadan: boolean }[]> {
   return db.sorgu(
-    `SELECT govde->>'tur' AS tur, coalesce(nullif(btrim(govde->>'belgeNo'), ''), govde->>'ad', '') AS no, nullif(btrim(govde->>'gecerlilik'), '') AS gecerlilik
+    `SELECT govde->>'tur' AS tur, govde->'bagli'->>'col' = 'parca' AS parcadan, coalesce(nullif(btrim(govde->>'belgeNo'), ''), govde->>'ad', '') AS no, nullif(btrim(govde->>'gecerlilik'), '') AS gecerlilik
        FROM kalite_merkezi_belge
       WHERE koleksiyon = 'belge' AND govde->>'tur' = ANY($4::text[]) AND coalesce(govde->>'arsiv', '') <> 'true'
-        AND ((govde->'bagli'->>'col' = 'emir' AND (govde->'bagli'->>'id' = $1 OR btrim(govde->'bagli'->>'no') = $2))
+        AND ((govde->'bagli'->>'col' = 'emir' AND (govde->'bagli'->>'id' = ANY($1::text[]) OR btrim(govde->'bagli'->>'no') = ANY($2::text[])))
           OR (govde->'bagli'->>'col' = 'parca' AND $3 <> '' AND btrim(coalesce(govde->'bagli'->>'parcaNo', govde->'bagli'->>'no')) = $3))
-      ORDER BY 1, 2, kimlik`, [g.emirKimligi, g.emirNo, g.parcaNo, turler]);
+      ORDER BY 1, 3, kimlik`, [g.emirKimlikleri, g.emirNolari, g.parcaNo, turler]);
 }
 
 export async function belgeNoVarMi(db: Db, no: string): Promise<boolean> {

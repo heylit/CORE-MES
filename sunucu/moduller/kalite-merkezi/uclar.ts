@@ -13,7 +13,7 @@ import { kmCevapBekleyenlerCevabi, kmOlcumCevabiGovdesi, kmOlcumCevabiParametres
 import * as aletEtkisi from './alet-etkisi/servis.ts';
 import * as faiBelgesi from './belge-kaydi/fai.ts';
 import * as belgeKaydi from './belge-kaydi/servis.ts';
-import { kmBelgeCikarCevabi, kmBelgeCikarGovdesi, kmBelgeEmriParametresi, kmCikanBelgeParametresi, kmFaiCevabi, kmFaiCikarGovdesi, kmOlcumRaporuCevabi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import { kmBelgeCikarCevabi, kmBelgeCikarGovdesi, kmBelgeEmriParametresi, kmCikanBelgeParametresi, kmFaiCevabi, kmFaiCikarGovdesi, kmFaiSorgusu, kmOlcumRaporuCevabi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import * as olcumCevabi from './olcum-cevabi/servis.ts';
 import * as olcumIsleri from './olcum-isleri/servis.ts';
 import * as servis from './servis.ts';
@@ -439,8 +439,9 @@ export const uclar: Uc[] = [
     yol: '/kalite-merkezi/belge-kaydi/fai/:uretimEmriId',
     yetki: 'kalite-merkezi.oku',
     parametre: kmBelgeEmriParametresi,
+    sorgu: kmFaiSorgusu,
     cevap: kmFaiCevabi,
-    isle: ({ db, parametre }) => faiBelgesi.fai(db, parametre.uretimEmriId),
+    isle: ({ db, parametre, sorgu }) => faiBelgesi.fai(db, parametre.uretimEmriId, sorgu.faiNedeni),
   }),
   uc({
     yontem: 'POST',

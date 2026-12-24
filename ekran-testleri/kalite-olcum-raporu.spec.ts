@@ -71,7 +71,7 @@ const FAI = {
     rapor: { ...RAPOR, oncekiDisi: 0, yanlisYazim: 0, satirlar: RAPOR.satirlar.map((s) => ({ ...s, oncekiDisi: 0, adet: Math.min(s.adet, 1) })) },
     kurum: 'ORN Atölye', musteri: 'Deneme Müşteri', siparisNo: 'ORN-SP-0007', lotlar: ['ORN-UL-0012'], lotsuzMalzeme: 0, ncrler: ['NCR-2026-0003'],
     malzemeler: [{ kod: 'ORN-HM-7075', ad: 'Alüminyum çubuk Ø60', lotNo: 'ORN-LOT-0031', partiNo: 'P-55', dokumNo: 'D-991', sertifikaNo: 'ORN-SRT-31', belgeler: ['malzeme-sertifikasi.pdf'] }],
-    ozelProsesler: [{ opNo: 40, ad: 'Eloksal kaplama', firma: 'Deneme Kaplama', siparisNo: 'ORN-FS-0004' }], belgeler: [{ tur: 'Test raporu', no: 'ORN-TR-1', gecerlilik: null }],
+    ozelProsesler: [{ opNo: 40, ad: 'Eloksal kaplama', firma: 'Deneme Kaplama', siparisNo: 'ORN-FS-0004' }], belgeler: [{ tur: 'Test raporu', no: 'ORN-TR-1', gecerlilik: null, parcadan: true }],
     eksikler: ['Form 2: özel proses sertifikası yok', 'Form 3: 1 ölçü ilk parçada ölçülmemiş', 'Form 3: 1 ölçü uygun değil'],
   },
   bekleyen: ['1 numune karar bekliyor'], kip: 'sor', damga: 'f1',
@@ -83,7 +83,7 @@ for (const buyuk of [false, true]) {
     let belgeler: object[] = [];
     const giden: unknown[] = [];
     await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
-    await page.route('**/api/kalite-merkezi/belge-kaydi/fai/7', (r) => {
+    await page.route('**/api/kalite-merkezi/belge-kaydi/fai/7**', (r) => {
       if (r.request().method() === 'POST') {
         giden.push(r.request().postDataJSON());
         belgeler = [{ ...belge(1, 'Müşteri istedi'), no: 'FAI-2026-0001' }];
@@ -112,6 +112,54 @@ for (const buyuk of [false, true]) {
     await expect(panel.getByText('Rapor çıktı')).toBeInViewport({ ratio: 1 });
     await expect(panel.getByRole('link', { name: 'FAI-2026-0001' }).last()).toHaveAttribute('href', '/api/kalite-merkezi/belge-kaydi/1/pdf');
     expect(giden).toEqual([{ damga: 'f1', faiNedeni: 'yeni-parca', kapsam: 'tam', neden: 'Müşteri istedi' }]);
+    expect((await tasmaOlc(page)).belge).toBe(0);
+  });
+}
+
+const SEVK = { tarih: '2026-12-10', musteri: 'Deneme Müşteri', siparisNo: 'ORN-SP-0007' };
+const UYGUNLUK = {
+  icerik: {
+    emirNo: EMIR.no, parcaNo: EMIR.parcaNo, parcaAd: EMIR.parcaAdi, revizyon: 'B', kurum: 'ORN Atölye', lotlar: ['ORN-UL-0012'], raporlar: ['OR-2026-0002', 'FAI-2026-0001'], eksikler: [],
+    sevkler: [{ ...SEVK, kalemId: 1, adet: '25', irsaliyeNo: 'ORN-IRS-0044' }, { ...SEVK, kalemId: 2, adet: '15', irsaliyeNo: null }], sapmalar: ['Op 20: 1 numune sapmayla kabul edildi', 'NCR-2026-0003: Olduğu gibi kullan'],
+  },
+  bekleyen: [], kip: 'sor', damga: 'u1',
+};
+
+for (const buyuk of [false, true]) {
+  test(`İş emri: uygunluk belgesi sevk seçilip beyan onaylanınca çıkar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    let belgeler: object[] = [];
+    const giden: unknown[] = [];
+    await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+    await page.route('**/api/kalite-merkezi/belge-kaydi/uygunluk/7', (r) => {
+      if (r.request().method() === 'POST') {
+        giden.push(r.request().postDataJSON());
+        belgeler = [{ ...belge(1, null), no: 'UB-2026-0001' }];
+        return r.fulfill({ json: { belge: belgeler[0] } });
+      }
+      return r.fulfill({ json: { ...UYGUNLUK, belgeler } });
+    });
+    await ac('/kalite-merkezi/is-emirleri');
+    await page.getByText(EMIR.no).first().click();
+    const dugme = page.getByRole('button', { name: 'Uygunluk belgesi' });
+    await expect(dugme).toBeInViewport({ ratio: 1 });
+    await dugme.click();
+    const panel = page.getByRole('dialog', { name: `Uygunluk belgesi · ${EMIR.no}` });
+    const cikar = panel.getByRole('button', { name: 'Belgeyi çıkar' });
+    await expect(cikar).toBeDisabled();
+    await expect(cikar).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await panel.getByLabel(/^Sevk/).selectOption('2');
+    await expect(panel.getByText('Sevkin irsaliye numarası yok')).toBeVisible();
+    await panel.getByLabel(/^Sevk/).selectOption('1');
+    await expect(panel.getByText('Sevkin irsaliye numarası yok')).toHaveCount(0);
+    await panel.getByRole('checkbox').check();
+    await expect(cikar).toBeEnabled();
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await cikar.click();
+    await expect(panel.getByText('Belge çıktı')).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByRole('link', { name: 'UB-2026-0001' }).last()).toHaveAttribute('href', '/api/kalite-merkezi/belge-kaydi/1/pdf');
+    expect(giden).toEqual([{ damga: 'u1', kalemId: 1, beyan: true }]);
     expect((await tasmaOlc(page)).belge).toBe(0);
   });
 }
