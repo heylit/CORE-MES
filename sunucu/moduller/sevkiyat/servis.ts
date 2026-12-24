@@ -6,9 +6,10 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
-  Arac, AracGovdesi, AramaCevabi, KonumOnerisiCevabi, NoktalarCevabi, Bekleyen, BekleyenBolCevabi, BekleyenBolGovdesi, FirmaSecenegi, DagitGovdesi, GunPlaniCevabi, Harita, IsDurumuGovdesi, IsGovdesi, Is, IsCevabi, KaydetGovdesi, Nokta, NoktaGovdesi,
+  Arac, AracGovdesi, AramaCevabi, BelgeNolariGovdesi, KonumOnerisiCevabi, NoktalarCevabi, Bekleyen, BekleyenBolCevabi, BekleyenBolGovdesi, FirmaSecenegi, DagitGovdesi, GunPlaniCevabi, Harita, IsDurumuGovdesi, IsGovdesi, Is, IsCevabi, KaydetGovdesi, Nokta, NoktaGovdesi,
   OzetCevabi, SoforKimligiDurumu, RotaHesabi, Tasima, TekRotaCevabi, TrafikCevabi, UrunSevki,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { irsaliyeAnahtari, ortakOlmayanNumara } from '#paylasilan/sevk-duragi.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kimlikCoz, kimlikGecerliMi, kimlikSifrele, KIMLIK_SAKLAMA_GUN } from './kimlik-sifre.ts';
 import { malzemeAdlari, malzemeOzetleri } from '../malzemeler/disari.ts';
@@ -105,7 +106,7 @@ function isCevabi(i: IsSatiri): Is {
     agirlikKilogram: i.agirlikKilogram, paletSayisi: i.paletSayisi, durakSuresiDakika: i.durakSuresiDakika,
     alisEnErken: i.alisEnErken, alisEnGec: i.alisEnGec, birakisEnErken: i.birakisEnErken, birakisEnGec: i.birakisEnGec,
     belgeNo: i.belgeNo, aciklama: i.aciklama, sabitAracId: i.sabitAracId,
-    istenenTarih: i.istenenTarih, durum: i.durum as IsDurumu, yapilamadiSayisi: i.yapilamadiSayisi, sonNot: i.sonNot, surum: i.surum,
+    istenenTarih: i.istenenTarih, durum: i.durum as IsDurumu, yapilamadiSayisi: i.yapilamadiSayisi, sonNot: i.sonNot, sonYapilamadiTarihi: i.sonYapilamadiTarihi, surum: i.surum,
   };
 }
 const cozucuNoktasi = (n: NoktaSatiri): CozucuNoktasi => ({ anahtar: String(n.id), ad: n.ad, boylam: Number(n.boylam), enlem: Number(n.enlem), durakSuresiDakika: n.durakSuresiDakika });
@@ -428,6 +429,40 @@ export async function isBelgeNoYaz(db: Db, id: number, govde: { belgeNo: string 
   if (onceki.durum === 'tamamlandi') throw gecersiz('Tamamlanmış işin irsaliye numarası değişmez; önce sonucu geri alın.');
   return isCevabi(surumluYazildi(await sorgu.isBelgeNoYaz(db, id, govde.surum, govde.belgeNo)));
 }
+// 4935: durağın işlerine tek istekte numara. Hepsi yazılır ya da hiçbiri; ret hangi iş olduğunu söyler. Numarası değişmeyen işin sürümü artmaz.
+export async function belgeNolariYaz(db: Db, istek: BelgeNolariGovdesi['isler']): Promise<Is[]> {
+  const idler = istek.map((x) => x.id).sort((a, b) => a - b);
+  const isler = new Map((await sorgu.isleriKilitle(db, idler)).map((i) => [i.id, i]));
+  const adi = (id: number): string => isler.get(id)?.aciklama?.slice(0, 80) ?? `${String(id)} numaralı iş`;
+  for (const x of istek) {
+    const i = isler.get(x.id);
+    if (!i || i.iptalEdildi) throw bulunamadi(`${adi(x.id)} bulunamadı ya da iptal edilmiş; hiçbir numara yazılmadı. Sayfayı yenileyin.`);
+    if (i.surum !== x.surum) throw cakisma(`${adi(x.id)} bu sırada değişti; hiçbir numara yazılmadı. Sayfayı yenileyip yeniden deneyin.`);
+    if (i.durum === 'tamamlandi') throw gecersiz(`${adi(x.id)} tamamlanmış, irsaliye numarası değişmez; hiçbir numara yazılmadı. Önce sonucu geri alın.`);
+  }
+  const kaynaklar = await sorgu.islerinKalemKaynaklari(db, idler);
+  const siparisler = await urunKalemiSiparisleri(db, kaynaklar);
+  const anahtarlar = new Map(kaynaklar.map((k) => [k.isId, irsaliyeAnahtari({
+    kaynak: k.kaynak, firmaId: k.firmaId ?? (k.kaynak === 'urun' && k.uretimEmriId !== null ? siparisler.get(k.uretimEmriId)?.firmaId ?? null : null),
+  })]));
+  const ortak = ortakOlmayanNumara(istek.map((x) => ({ belgeNo: x.belgeNo, anahtar: anahtarlar.get(x.id) ?? null })));
+  if (ortak !== null) throw dogrulama(`${ortak} numarası bu işlerde ortak olamaz: tek irsaliyeye yalnız aynı firmanın aynı türdeki malı girer. Ayrı numara yazın.`, 'isler');
+  const sonuc: Is[] = [];
+  for (const x of istek) {
+    const i = isler.get(x.id)!;
+    sonuc.push(isCevabi(i.belgeNo === x.belgeNo ? i : surumluYazildi(await sorgu.isBelgeNoYaz(db, x.id, x.surum, x.belgeNo))));
+  }
+  return sonuc;
+}
+// 4935: ortak irsaliyenin öteki işi faturalıysa bu işin çıkışını geri almak ya da iptali durmaz, fatura elle düzeltilsin diye söylenir.
+export async function ortakIrsaliyeUyarisi(db: Db, isId: number | null): Promise<string[]> {
+  if (isId === null) return [];
+  const sonuc = new Set<string>();
+  for (const o of await sorgu.ayniIrsaliyeninIsleri(db, isId)) {
+    for (const no of await acikSevkFaturaNolari(db, { isId: o.id, kalemId: null })) sonuc.add(`Aynı irsaliye (${o.belgeNo}) ${no} numarayla faturalandı; faturayı Finans'ta kontrol edin.`);
+  }
+  return [...sonuc];
+}
 export async function isIptalEt(db: Db, id: number): Promise<Is> {
   const ilk = await sorgu.isGetir(db, id);
   if (!ilk || ilk.iptalEdildi) throw bulunamadi('İş bulunamadı ya da zaten iptal edilmiş.');
@@ -525,7 +560,7 @@ export async function firmaSevkiOzeti(db: Db, kalemId: number): Promise<SevkIsiO
 // 4720: firmanın depodan aldığı kalem işsizdir (isId null) ve çıkış günüyle tamamlanmış sevktir; kimliği kalemId'dir.
 export interface SiparisSevki {
   isId: number | null; kalemId: number; durum: IsDurumu; tarih: string; durumZamani: string; firmaId: number | null; belgeNo: string | null; siparisId: number;
-  uretimEmriId: number | null; satisSiparisSatiriId: number | null; adet: string | null; iptal: boolean;
+  uretimEmriId: number | null; satisSiparisSatiriId: number | null; adet: string | null; malzemeNo: number | null; iptal: boolean;
 }
 export async function siparisinSevkleri(db: Db, siparisId: number): Promise<SiparisSevki[]> {
   const satirlar = await siparisinSatirOzetleri(db, siparisId);

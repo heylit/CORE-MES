@@ -294,9 +294,9 @@ test('Soru 186 a: iptal edilmemiş fatura sevki bağlar; tamamı iade edilmişse
 
 test('302 a: satış formu siparişin iptal edilmemiş sevk işlerini iş başına bir kez, geldiği sırayla gösterir', () => {
   const satir = (isId: number | null, ek: Partial<Parameters<typeof satisSevkleri>[0][number]> = {}) => ({ isId, kalemId: 40, tarih: '2026-10-10', belgeNo: null, durum: 'tamamlandi', adet: '2.0000', iptal: false, ...ek });
-  assert.deepEqual(satisSevkleri([satir(5, { belgeNo: 'IR-1' }), satir(5, { belgeNo: 'IR-1' }), satir(6, { iptal: true }), satir(7, { tarih: '2026-10-12', durum: 'planlandi' })]), [
-    { id: 5, kalemId: null, tarih: '2026-10-10', belgeNo: 'IR-1', durum: 'tamamlandi', adet: null },
-    { id: 7, kalemId: null, tarih: '2026-10-12', belgeNo: null, durum: 'planlandi', adet: null },
+  assert.deepEqual(satisSevkleri([satir(5, { belgeNo: 'IR-1', malzemeAd: 'ORN Flanş', birim: 'adet' }), satir(5, { belgeNo: 'IR-1' }), satir(6, { iptal: true }), satir(7, { tarih: '2026-10-12', durum: 'planlandi' })]), [
+    { id: 5, kalemId: null, tarih: '2026-10-10', belgeNo: 'IR-1', durum: 'tamamlandi', adet: '2.0000', malzemeAd: 'ORN Flanş', birim: 'adet' },
+    { id: 7, kalemId: null, tarih: '2026-10-12', belgeNo: null, durum: 'planlandi', adet: '2.0000', malzemeAd: null, birim: null },
   ]);
   assert.deepEqual(satisSevkleri([satir(null, { kalemId: 41 }), satir(null, { kalemId: 42, adet: '3.0000' })]).map((s) => [s.id, s.kalemId, s.adet]), [[null, 41, '2.0000'], [null, 42, '3.0000']],
     'firmanın aldığı kalemler işsizdir ve ayrı satırdır');

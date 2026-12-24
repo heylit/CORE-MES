@@ -36,7 +36,11 @@ export function finansBaglari(): Bag[] {
     bag('firmanın aldığı kalem özeti -> finans satış faturası', firmaSevkiOzetiCozucusu, sevkiyat.firmaSevkiOzeti),
     // 2642 b, 2646 a: siparişli faturanın genel gider oranı satın almanın satır yolundan (Mimar K1, çekme modeli).
     bag('fatura genel gider oranı -> finans genel gider önerisi', genelGiderOraniCozucusu, belgeGenelGiderOranlari),
-    bag('sipariş sevkleri -> finans satış formu', satisSevkleriCozucusu, sevkiyat.siparisinSevkleri),
+    bag('sipariş sevkleri -> finans satış formu', satisSevkleriCozucusu, async (db: Db, siparisId: number) => {
+      const sevkler = await sevkiyat.siparisinSevkleri(db, siparisId);
+      const kartlar = await malzemeler.malzemeOzetleri(db, sevkler.flatMap((s) => (s.malzemeNo === null ? [] : [s.malzemeNo])));
+      return sevkler.map((s) => { const k = s.malzemeNo === null ? undefined : kartlar.get(s.malzemeNo); return { ...s, malzemeAd: k?.ad ?? null, birim: k?.birim ?? null }; });
+    }),
     // Satış formu firmanın onaylı ve kapanmış son 200 siparişini gösterir (iki durum ayrı sorgulanır, birlikte tarihe dizilir).
     bag('satış siparişleri -> finans satış formu', satisSiparisleriCozucusu, siparisListesi && (async (db: Db, firmaId: number) => {
       const satirlar = [];

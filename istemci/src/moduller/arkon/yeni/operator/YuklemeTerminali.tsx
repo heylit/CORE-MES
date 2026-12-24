@@ -1,4 +1,4 @@
-import { CikisOnayi, DurakBitir, DurakKalemleri, useYukDuraklari, yukKalemAdi, type YukDuragi } from '../../../sevkiyat/disari.ts';
+import { CikisOnayi, DurakBitir, DurakKalemleri, irsaliyeMetni, useYukDuraklari, yukKalemAdi, type YukDuragi } from '../../../sevkiyat/disari.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { DepoTerminali, type DepoBaglami, type DepoIsi, type DepoMetinleri } from './DepoTerminali.tsx';
 
@@ -11,7 +11,7 @@ export const YUK_METINLERI: DepoMetinleri = {
 
 export function yukDepoIsi(d: YukDuragi): DepoIsi {
   return {
-    anahtar: `yuk:${String(d.is.id)}`,
+    anahtar: `yuk:${d.durak.anahtar}`,
     no: `${d.arac} · ${String(d.sira)}/${String(d.durakSayisi)}`,
     ad: d.baslik,
     tur: d.bitti ? 'Yola hazır' : `${String(d.sira)}. durak`,
@@ -23,12 +23,12 @@ export function yukDepoIsi(d: YukDuragi): DepoIsi {
       { etiket: 'Durak', deger: `${String(d.sira)} / ${String(d.durakSayisi)}`, mono: true },
       { etiket: 'Varış', deger: d.baslik },
       { etiket: 'Kalem', deger: `${String(d.toplam)} kalem`, mono: true },
-      { etiket: 'İrsaliye no', deger: d.irsaliye ? d.is.belgeNo ?? 'yazılmadı' : 'gerekmez', mono: true },
+      { etiket: 'İrsaliye no', deger: irsaliyeMetni(d.durak, d.irsaliyeler), mono: true },
     ],
     adimlar: [
       { t: 'Kalemleri araca yükle', d: d.bekleyen[0] ? `Sıradaki: ${yukKalemAdi(d.bekleyen[0])}` : 'Bütün kalemler çıktı', r: true },
       { t: 'Her kalemin çıkışını yaz', d: 'Yüklendi +1 ya da etiketi okut; yazmadan önce onay', r: true },
-      ...(d.irsaliye ? [{ t: 'İrsaliye no gir', d: 'Bitir’de; yazılmadan durak bitmez', r: true }] : []),
+      ...(d.irsaliyeler.length > 0 ? [{ t: 'İrsaliye no gir', d: 'Bitir’de; yazılmadan durak bitmez', r: true }] : []),
     ],
   };
 }
@@ -37,7 +37,7 @@ export function YuklemeTerminali({ dar }: { dar: boolean }) {
   const v = useYukDuraklari();
   const irsaliyeYazar = (useOturum().data?.islemler ?? []).includes('sevkiyat.is-yaz');
   const duraklar = v.duraklar ?? [];
-  const kaynak = (anahtar: string) => duraklar.find((d) => `yuk:${String(d.is.id)}` === anahtar) ?? null;
+  const kaynak = (anahtar: string) => duraklar.find((d) => `yuk:${d.durak.anahtar}` === anahtar) ?? null;
   const metin = v.plansiz ? { ...YUK_METINLERI, bos: v.plansiz } : YUK_METINLERI;
   const cikisAc = (b: DepoBaglami, d: YukDuragi, i: number) => {
     const k = d.bekleyen[i];
