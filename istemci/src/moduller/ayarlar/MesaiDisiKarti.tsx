@@ -6,6 +6,7 @@ import type { EngelKipi, MesaiDisiAyari, MesaiDisiCevabi } from '#paylasilan/soz
 import { Dugme, DurumKutusu, Girdi, Kart, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useKaydedilmemis } from './kaydedilmemis.tsx';
 import './mesai-disi.css';
 
 // Mesai dışı kullanım (4119 dilim 4c, karar B "Tek kart"): kip, mesai saatleri ve muaf roller tek kartta, tek kayıtla. Kart
@@ -41,6 +42,7 @@ export function MesaiDisiKarti() {
   const gorur = oturum?.islemler.includes('guvenlik.oku') === true;
   const veri = useQuery({ queryKey: MESAI_ANAHTARI, queryFn: () => api.get<MesaiDisiCevabi>('/guvenlik/mesai-disi'), enabled: gorur });
   const [taslak, taslakYaz] = useState<Taslak | null>(null);
+  useKaydedilmemis('Mesai dışı kullanım', taslak !== null);
 
   const kaydet = useMutation({
     mutationFn: (t: Taslak) => {
