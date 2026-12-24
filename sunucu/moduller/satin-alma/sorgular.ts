@@ -326,9 +326,9 @@ export function siparisYolSatirlari(db: Db, f: YolFiltresi): Promise<YolSatiri[]
 }
 
 // 4947: onaylanmış, siparişi verilmemiş kararın satırları, sipariş verilseydi açılacak miktar ve tutarla. `varsay` talebi, onay kaydı henüz
-// yazılmamışken de onaylı sayılır. Onay kur kilidinden sonra değilse geçersizdir (kararGecerliOnayliMi).
+// yazılmamışken de onaylı sayılır ('hepsi': onay bekleyenlerin tümü). Onay kur kilidinden sonra değilse geçersizdir (kararGecerliOnayliMi).
 export interface OnayliTalepSatiri extends YolSatiri { kur: string | null; termin: string | null }
-export const onayliTalepSatirlari = (db: Db, varsay: string | null, bugun: string): Promise<OnayliTalepSatiri[]> => db.sorgu<OnayliTalepSatiri>(
+export const onayliTalepSatirlari = (db: Db, varsay: string | 'hepsi' | null, bugun: string): Promise<OnayliTalepSatiri[]> => db.sorgu<OnayliTalepSatiri>(
   `SELECT -row_number() OVER (ORDER BY t.id, q.id, k.id)::int AS "satirId", k.ad AS "kalemAdi", k.birim, t.id AS "talepId", q.id AS "teklifId", q.para_birimi::text AS "paraBirimi",
           (m.miktar * ${etkin('f', 'm.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100))::text AS mal,
           m.miktar::text AS miktar, '0' AS teslim, coalesce(f.alternatif_kart_no, c.malzeme_no) AS "malzemeNo", k.is_emri_id IS NOT NULL AS fason,
@@ -348,8 +348,8 @@ export const onayliTalepSatirlari = (db: Db, varsay: string | null, bugun: strin
     WHERE t.durum = 'onayda' AND t.birlesen_talep_id IS NULL
       AND (CASE r.mod WHEN 'tek' THEN r.teklif_id = q.id
            ELSE EXISTS (SELECT 1 FROM satin_alma_karar_kalemi b WHERE b.talep_id = t.id AND b.kalem_id = k.id AND b.teklif_id = q.id) END)
-      AND (t.id = $1 OR (son.sonuc = 'onay' AND (r.kur_kilidi IS NULL OR son.zaman >= r.kur_kilidi)))
-    ORDER BY t.id, q.id, k.id`, [varsay, bugun]);
+      AND ($3 OR t.id = $1 OR (son.sonuc = 'onay' AND (r.kur_kilidi IS NULL OR son.zaman >= r.kur_kilidi)))
+    ORDER BY t.id, q.id, k.id`, [varsay === 'hepsi' ? null : varsay, bugun, varsay === 'hepsi']);
 
 // 4947: bütçeden alım onayının dayanağı (yalnız eklenir).
 export const onayButcesiEkle = (db: Db, g: { talepId: string; kisiId: number; vekaletId: number | null; islem: string; yil: number; butceSurumNo: number; birimNo: number | null; kalem: string | null; durum: string; butce: string | null; kalan: string | null; artis: string | null; kursuz: number }) => db.sorgu(

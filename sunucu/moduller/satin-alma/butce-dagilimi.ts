@@ -131,7 +131,7 @@ export async function siparisTaahhudu(db: Db, talepId: string): Promise<TaahhutS
     return p === undefined ? [] : taahhutSatirlari(p, hedef, siparisKuru(v), (r) => ({ termin: v.terminler[r.satirId] ?? null, kapali: v.kapali }));
   });
 }
-export async function onayliTaahhutler(db: Db, varsay: string | null, bugun: string): Promise<TaahhutSatiri[]> {
+export async function onayliTaahhutler(db: Db, varsay: string | 'hepsi' | null, bugun: string): Promise<TaahhutSatiri[]> {
   const satirlar = await s.onayliTalepSatirlari(db, varsay, bugun);
   if (satirlar.length === 0) return [];
   const bilgi = new Map(satirlar.map((r) => [r.satirId, r])), { hedef } = await hedefleriKur(db);
