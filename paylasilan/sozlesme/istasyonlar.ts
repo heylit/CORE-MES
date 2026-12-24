@@ -343,10 +343,16 @@ export const makineDurumuSemasi = z.object({
 });
 export const makineDurumlariCevabi = z.object({ durumlar: z.array(makineDurumuSemasi) });
 
+// Makinenin şu anki hâli: açık işi ya da tezgâh sinyali varsa çalışıyor, işi duraklatılmış ya da durdurulmuşsa duruyor, işi yoksa boş.
+// Elle girilen arıza ve bakım hepsinin üstündedir; elle girilen "çalışır" yalnız çalışabilir demektir.
+export const MAKINE_CANLI_DURUMLARI = ['calisiyor', 'duruyor', 'bos', 'ariza', 'bakim'] as const;
+export const makineCanliDurumuSemasi = z.object({ makineId: z.number().int(), durum: z.enum(MAKINE_CANLI_DURUMLARI), aciklama: z.string().nullable() });
+export const makineCanliDurumlariCevabi = z.object({ durumlar: z.array(makineCanliDurumuSemasi) });
+
 // Ana sayfa kartları (#483): yalnız sayı döner, kayıt dökmez; bu yüzden terminal, vardiya ve personel sayfası olan da okur.
 const sayi = z.number().int().min(0);
 export const panoOzetiCevabi = z.object({
-  makine: z.object({ toplam: sayi, calisir: sayi, ariza: sayi, bakim: sayi }),
+  makine: z.object({ toplam: sayi, calisiyor: sayi, duruyor: sayi, bos: sayi, ariza: sayi, bakim: sayi }),
   personel: z.object({ kisi: sayi, isMerkezi: sayi }),
 });
 
@@ -582,6 +588,8 @@ export type PlanAyarlariCevabi = z.output<typeof planAyarlariCevabi>;
 export type MakineDurumuGovdesi = z.input<typeof makineDurumuGovdesi>;
 export type MakineDurumu = z.output<typeof makineDurumuSemasi>;
 export type MakineDurumlariCevabi = z.output<typeof makineDurumlariCevabi>;
+export type MakineCanliDurumu = z.output<typeof makineCanliDurumuSemasi>;
+export type MakineCanliDurumlariCevabi = z.output<typeof makineCanliDurumlariCevabi>;
 export type PanoOzetiCevabi = z.output<typeof panoOzetiCevabi>;
 export type YetkinlikGovdesi = z.input<typeof yetkinlikGovdesi>;
 export type YetkinlikTopluGovdesi = z.input<typeof yetkinlikTopluGovdesi>;
