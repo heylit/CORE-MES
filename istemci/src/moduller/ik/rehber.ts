@@ -5,7 +5,7 @@ export const rehber: readonly SayfaRehberi[] = [
     yol: '/ik-islemlerim',
     ozet: 'Kendi izin, bordro ve mesai kayıtlarınızı görürsünüz; ekip yöneticisi izin taleplerini onaylar.',
     nasil: [
-      'Sekmeler: "Benim sayfam", "İzinlerim", "Bordrolarım", "Mesailerim"; yöneticide ayrıca "Onaylar", "Ekip", "İzin takvimi".',
+      'Sekmeler: "Benim sayfam", "İzinlerim", "Bordrolarım", "Mesailerim"; yöneticide ayrıca "Onaylar" (sayfa bununla açılır) ve "Ekip ve izin takvimi".',
       'İzinlerim\'de "İzin talep et"e basın; bekleyen talebi "Talebi geri çek" ile geri alın.',
       'Bordrolarım\'da kesinleşen bordroyu "Gördüm, onaylıyorum" ile onaylayın.',
       'Benim sayfam\'da "İletişim bilgilerim" bölümünden iletişim bilgilerinizi güncelleyin.',

@@ -141,7 +141,7 @@ describe('İK yeni ekran: İK İşlemlerim ve 214 a', () => {
   it('izin onayı olan yönetici ekip maddelerini görür', async () => {
     ikAc('/ik-islemlerim/onaylar', { kullanici: MUDUR, veri: ornekVeri({ rol: 'yonetici', personelKimlik: 'emp_a' }) });
     expect(await screen.findByRole('tab', { name: 'Onaylar', selected: true })).toBeTruthy();
-    expect(sekme('İzin takvimi')).toBeTruthy();
+    expect(sekme('Ekip ve izin takvimi')).toBeTruthy();
   });
 
   it('ekibi olan ama izin onayı olmayan kişi Onaylar adresini açamaz', async () => {

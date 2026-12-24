@@ -60,7 +60,7 @@ export function IzinTalebi({ acik, kapat, personel, kendiIzinleri, motor }: {
   const { tur, baslangic, bitis } = form.degerler;
   const degistir = (yama: Partial<Deger>) => {
     const y = { ...form.degerler, ...yama };
-    if (yama.bitis !== undefined) bitisElleYaz(true);
+    if (yama.bitis !== undefined) bitisElleYaz(yama.bitis !== '');
     else if (!bitisElle) y.bitis = onerilenBitis(y.tur, y.baslangic) ?? y.baslangic;
     form.degistir({ ...yama, bitis: y.bitis });
   };

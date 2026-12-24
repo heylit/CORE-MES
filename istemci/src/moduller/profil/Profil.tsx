@@ -19,7 +19,7 @@ import { BOS, DURUM_ADI, DURUM_TONU, KONU_ADI, TUR_ADI, TUR_TONU, basHarfler, ki
 import './profil.css';
 
 // İK İşlemlerim'deki ekranlar: izin talebi, mesai ayrıntısı ve iletişim güncellemesi orada yapılır (İK'nın kuralları ve onayıyla).
-const IK_BENIM = '/ik-islemlerim';
+const IK_BENIM = '/ik-islemlerim/benim';
 const IK_IZINLERIM = '/ik-islemlerim/izinlerim';
 const IK_MESAILERIM = '/ik-islemlerim/mesailerim';
 // Operatör Özetim'in kendi adresi yoktur: Üretim Terminali açılınca operatörde ve amirde ilk görünüm odur (Arkon `ozetimGorunur`).

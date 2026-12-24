@@ -120,8 +120,8 @@ const ELLE_TANIMLI_TURLER = {
   'siparisler.siparis-iptal-edildi': { baslik: 'Açtığın sipariş iptal edildi', onem: 'uyari', alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.iskonto-onaylandi': { baslik: 'Teklif iskontosu onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.termin-onaylandi': { baslik: 'Teklif termini onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
-  'ik.izin-onaylandi': { baslik: 'İzin talebin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/ik-islemlerim', varsayilan: { mesaj: false, eposta: true } },
-  'ik.izin-reddedildi': { baslik: 'İzin talebin reddedildi', onem: 'uyari', alanIslemler: [], yol: '/ik-islemlerim', varsayilan: { mesaj: false, eposta: true } },
+  'ik.izin-onaylandi': { baslik: 'İzin talebin onaylandı', onem: 'bilgi', alanIslemler: [], yol: '/ik-islemlerim/izinlerim', varsayilan: { mesaj: false, eposta: true } },
+  'ik.izin-reddedildi': { baslik: 'İzin talebin reddedildi', onem: 'uyari', alanIslemler: [], yol: '/ik-islemlerim/izinlerim', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.onay-bekliyor': {
     baslik: 'Sipariş onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['siparisler.onayla'], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true },
   },

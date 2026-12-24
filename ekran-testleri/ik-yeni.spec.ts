@@ -146,17 +146,20 @@ test.describe('P5 analiz', () => {
 test.describe('P6 islemlerim', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
-  test('yedi görünüm sekmeden açılır, yazma ve ağ hatası yok', async ({ page, ag, ac }) => {
+  test('altı sekme açılır, izin takvimi Ekip sekmesindedir, yazma ve ağ hatası yok', async ({ page, ag, ac }) => {
     await ac('/ik-islemlerim');
     await expect(page.getByRole('tab', { name: 'Benim sayfam', selected: true })).toBeVisible();
     for (const [sekme, adres, baslik] of [
       ['İzinlerim', 'izinlerim', 'İzinlerim'], ['Bordrolarım', 'bordrolarim', 'Bordrolarım'], ['Mesailerim', 'mesailerim', 'Mesailerim'],
-      ['Onaylar', 'onaylar', 'Onaylar'], ['Ekip', 'ekip', 'Ekip'], ['İzin takvimi', 'ekip-takvimi', 'İzin takvimi'],
+      ['Onaylar', 'onaylar', 'Onaylar'], ['Ekip ve izin takvimi', 'ekip', 'Ekip'],
     ] as const) {
       await page.getByRole('tab', { name: sekme }).click();
       await expect(page).toHaveURL(new RegExp(`/ik-islemlerim/${adres}$`));
       await expect(page.getByRole('heading', { name: baslik, level: 2, exact: true })).toBeVisible();
     }
+    await page.getByRole('group', { name: 'Ekip görünümü' }).getByRole('button', { name: 'İzin takvimi' }).click();
+    await expect(page).toHaveURL(/\/ik-islemlerim\/ekip-takvimi$/);
+    await expect(page.getByRole('heading', { name: 'İzin takvimi', level: 2, exact: true })).toBeVisible();
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
   });

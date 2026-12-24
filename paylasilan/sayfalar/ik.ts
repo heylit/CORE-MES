@@ -53,7 +53,7 @@ export const IK_IKINCI_MENU = {
 } as const satisfies IkinciMenuTanimi;
 
 // Çalışan maddeleri sayfanın kendi işlemiyle görünür: kişi yalnız kendi kaydını görür. Onay maddeleri izin onayı yetkisiyle görünür;
-// ekip kayıttaki yönetici bağından çıkar.
+// ekip kayıttaki yönetici bağından çıkar. Kök adres kişiye göre açılır: yöneticide Onaylar, öteki herkeste Benim sayfam (4879).
 export const IK_ISLEMLERIM_IKINCI_MENU = {
   kok: '/ik-islemlerim',
   baslik: 'İK İşlemlerim',
@@ -62,15 +62,14 @@ export const IK_ISLEMLERIM_IKINCI_MENU = {
   sayacUcu: '/ik/menu-sayaclari',
   gruplar: [
     { maddeler: [
-      { anahtar: 'benim', baslik: 'Benim sayfam', yol: '/ik-islemlerim', simge: 'user', islem: 'sayfa.ik-islemlerim' },
+      { anahtar: 'benim', baslik: 'Benim sayfam', yol: '/ik-islemlerim/benim', simge: 'user', islem: 'sayfa.ik-islemlerim' },
       { anahtar: 'izinlerim', baslik: 'İzinlerim', yol: '/ik-islemlerim/izinlerim', simge: 'flag', islem: 'sayfa.ik-islemlerim' },
       { anahtar: 'bordrolarim', baslik: 'Bordrolarım', yol: '/ik-islemlerim/bordrolarim', simge: 'list', islem: 'sayfa.ik-islemlerim' },
       { anahtar: 'mesailerim', baslik: 'Mesailerim', yol: '/ik-islemlerim/mesailerim', simge: 'clock', islem: 'sayfa.ik-islemlerim' },
     ] },
     { baslik: 'Ekibim', maddeler: [
       { anahtar: 'onay', baslik: 'Onaylar', yol: '/ik-islemlerim/onaylar', simge: 'check', islem: 'ik.izin-onay' },
-      { anahtar: 'ekip', baslik: 'Ekip', yol: '/ik-islemlerim/ekip', simge: 'layers', islem: 'ik.izin-onay' },
-      { anahtar: 'ekiptakvim', baslik: 'İzin takvimi', yol: '/ik-islemlerim/ekip-takvimi', simge: 'clock', islem: 'ik.izin-onay' },
+      { anahtar: 'ekip', baslik: 'Ekip ve izin takvimi', yol: '/ik-islemlerim/ekip', simge: 'layers', islem: 'ik.izin-onay' },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;

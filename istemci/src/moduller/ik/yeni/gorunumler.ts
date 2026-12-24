@@ -63,14 +63,14 @@ export const GORUNUMLER: Readonly<Record<IkGorunum, GorunumTanimi>> = {
   hesap: { kok: '/ik', adres: 'hesaplamalar', ekran: parca(bordro, 'Hesaplamalar') },
   log: { kok: '/ik', adres: 'gunluk', ekran: parca(analiz, 'Gunluk') },
   ayarlar: { kok: '/ik', adres: 'ayarlar', ekran: parca(bordro, 'Ayarlar') },
-  benim: { kok: '/ik-islemlerim', adres: '', ekran: parca(islemlerim, 'BenimSayfam') },
+  benim: { kok: '/ik-islemlerim', adres: 'benim', ekran: parca(islemlerim, 'BenimSayfam') },
   izinlerim: { kok: '/ik-islemlerim', adres: 'izinlerim', ekran: parca(islemlerim, 'Izinlerim') },
   bordrolarim: { kok: '/ik-islemlerim', adres: 'bordrolarim', ekran: parca(islemlerim, 'Bordrolarim') },
   mesailerim: { kok: '/ik-islemlerim', adres: 'mesailerim', ekran: parca(islemlerim, 'Mesailerim') },
   onay: { kok: '/ik-islemlerim', adres: 'onaylar', ekran: parca(islemlerim, 'Onaylar') },
   ekip: { kok: '/ik-islemlerim', adres: 'ekip', ekran: parca(islemlerim, 'Ekip') },
   uye: { kok: '/ik-islemlerim', adres: 'uye', ekran: parca(islemlerim, 'EkipUyesi'), ust: 'ekip' },
-  ekiptakvim: { kok: '/ik-islemlerim', adres: 'ekip-takvimi', ekran: parca(islemlerim, 'EkipTakvimi') },
+  ekiptakvim: { kok: '/ik-islemlerim', adres: 'ekip-takvimi', ekran: parca(islemlerim, 'EkipTakvimi'), ust: 'ekip' },
 };
 
 export function gorunumAdresi(gorunum: IkGorunum, kimlik?: string, bolum?: string): string {
@@ -79,9 +79,10 @@ export function gorunumAdresi(gorunum: IkGorunum, kimlik?: string, bolum?: strin
   return parcalar.join('/') + (bolum === undefined ? '' : `?bolum=${encodeURIComponent(bolum)}`);
 }
 
-// Adresteki parçadan görünüm; bilinmeyen adres kökün ilk görünümüne düşer.
-export function adrestenGorunum(kok: IkKoku, adres: string | undefined): IkGorunum | null {
+// Adresteki parçadan görünüm. İK İşlemlerim'in kökü kişiye göre açılır: yöneticinin ilk işi ekibinin bekleyen onaylarıdır (4879).
+export function adrestenGorunum(kok: IkKoku, adres: string | undefined, yonetici = false): IkGorunum | null {
   const aranan = adres ?? '';
+  if (kok === '/ik-islemlerim' && aranan === '') return yonetici ? 'onay' : 'benim';
   const bulunan = (Object.keys(GORUNUMLER) as IkGorunum[]).find((g) => GORUNUMLER[g].kok === kok && GORUNUMLER[g].adres === aranan);
   return bulunan ?? null;
 }

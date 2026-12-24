@@ -12,7 +12,7 @@ const ALAN_SIMGELERI: Readonly<Record<string, SimgeAdi>> = {
 };
 
 // İK'nın gezinmesi (4879 a): İnsan Kaynakları'nda altı alan sekmedir, alanın birden çok sayfası altındaki çiplerdedir. İK İşlemlerim'in
-// yedi maddesi tek sıra sekmedir. Kişinin açamadığı madde çizilmez; maddesi kalmayan alan da çizilmez.
+// maddeleri tek sıra sekmedir. Kişinin açamadığı madde çizilmez; maddesi kalmayan alan da çizilmez.
 export function IkGezinme({ kok, secili, children }: { kok: IkKoku; secili: string | null; children?: ReactNode }) {
   const git = useNavigate();
   const yetki = useYetki();

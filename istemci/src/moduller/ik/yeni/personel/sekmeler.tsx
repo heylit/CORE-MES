@@ -71,7 +71,7 @@ const bolumSatirlari = (bolum: PersonelBolumu, p: Personel, o: IkEkranOzellikler
   .map((f) => ({ etiket: f.l, deger: deger(f, p, o), genis: f.tur === 'cok' }));
 
 const duzenleDugmesi = (s: SekmeOzellikleri, b: PersonelBolumu, izin: boolean) => (izin
-  ? <Dugme simge="edit" onClick={() => { s.duzenle(b); }}>Düzenle</Dugme>
+  ? <Dugme simge="edit" aria-label={`${b} bilgilerini düzenle`} onClick={() => { s.duzenle(b); }}>Düzenle</Dugme>
   : null);
 
 /* ---------------- Özet ---------------- */
