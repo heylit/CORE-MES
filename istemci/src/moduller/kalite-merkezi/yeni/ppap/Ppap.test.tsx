@@ -367,7 +367,7 @@ describe('PPAP dosyaları', () => {
       ['ECO-0007', 'Emir (ECO)', 'ORN- delik çapı', 'D2', 'Kapandı', '10.11.2026', '20.11.2026'],
       ['ECR-0012', 'Talep (ECR)', 'ORN- yüzey işlemi', '—', 'Gönderildi', '01.12.2026', '—'],
     ]);
-    expect(within(t).getByText('D2').getAttribute('title')).toBe('D2 Tasarım, Class II');
+    expect(within(t).getByText('D2').getAttribute('title')).toBe('D2 Tasarım, Sınıf II');
     expect(screen.getByText(/Son 2 gösteriliyor \(toplam 3\)\./)).toBeTruthy();
     const durumlar: [PpapIcerik, string][] = [
       [{ tur: 'degisiklik', bagli: true, toplam: 3 }, '3 değişiklik kaydı; ayrıntıyı değişiklik okuma izni olan görür.'],
