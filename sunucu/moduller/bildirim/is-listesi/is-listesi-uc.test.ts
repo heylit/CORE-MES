@@ -171,6 +171,8 @@ describe('bekleyen iş ve bilgi uçları (4875, gerçek PostgreSQL)', () => {
       [[yeni, acil], [acil], [yeni, eski], []]);
     assert.equal((await istek('satinalmaci', 'GET', '/bildirimler/bilgi?goster=arsiv')).durum, 400);
     assert.deepEqual(await sayac('satinalmaci'), { bekleyenIs: 1, okunmamisBilgi: 2, acil: true });
+    await tamam('satinalmaci', 'POST', `/bildirimler/${String(acil)}/arsivle`);
+    assert.deepEqual([await idler(''), await sayac('satinalmaci')], [[yeni, eski], { bekleyenIs: 1, okunmamisBilgi: 1, acil: false }], 'arşive kaldırılan haber listeden ve zilden düşer');
   });
 
   test('ISL-12: 1200 açık bildirimde liste 500 işte kesilir, toplam ve zil sayısı kesilmez', async () => {

@@ -75,7 +75,7 @@ function IsSatiri({ is, kisa, secim, acildi, gecikmeAc }: SatirOzellikleri) {
         )}
         {gecikme !== null && (is.kokNeden === null
           ? <button type="button" className="bm-neden" data-bos="" onClick={() => gecikmeAc(gecikme)} aria-label={`Nedeni yaz: ${ad}`}><b><Simge ad="edit" boyut="k" />Nedeni yaz</b></button>
-          : <button type="button" className="bm-neden" onClick={() => gecikmeAc(gecikme)}><b>{GECIKME_NEDENI_ADLARI[is.kokNeden]}</b>{is.aksiyon !== null && <span>{is.aksiyon}</span>}</button>)}
+          : <button type="button" className="bm-neden" title={[GECIKME_NEDENI_ADLARI[is.kokNeden], is.aksiyon].filter(Boolean).join(': ')} onClick={() => gecikmeAc(gecikme)}><b>{GECIKME_NEDENI_ADLARI[is.kokNeden]}</b>{is.aksiyon !== null && <span>{is.aksiyon}</span>}</button>)}
         {!kisa && !secim.acik && (
           <button type="button" className="bm-ok" aria-expanded={ayrinti} onClick={() => ayrintiYaz(!ayrinti)} aria-label={`${String(is.olaylar.length)} bildirim: ${ad}`} title="Bu işin bildirimleri">
             <span>{is.olaylar.length}</span><Simge ad="chev-right" boyut="k" />
