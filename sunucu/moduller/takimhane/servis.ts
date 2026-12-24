@@ -3,9 +3,9 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { ACIK_EMIR_DURUMLARI, BITEN_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { BITEN_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
-  AcikTeslim, SeceneklerCevabi, CikisGovdesi, EmirGonderimGovdesi, EmirTakimiGovdesi, HazirlanacaklarCevabi, EmirTakimListesi, GirisCevabi, GirisGovdesi, IadeGovdesi, KategoriOzeti, KutuphaneCevabi,
+  AcikTeslim, SeceneklerCevabi, CikisGovdesi, EmirGonderimGovdesi, EmirTakimiGovdesi, HazirlanacaklarCevabi, EmirTakimListesi, EmirTakimOzetleriCevabi, GirisCevabi, GirisGovdesi, IadeGovdesi, KategoriOzeti, KutuphaneCevabi,
   KartAcCevabi, KartAcGovdesi, OzellikGovdesi, TakimHareketi, RafGozleriCevabi, TakimhaneOzeti, TakimSatiri, TopluGirisCevabi, TopluGirisGovdesi,
 } from '#paylasilan/sozlesme/takimhane.ts';
 import { cncKurulumDurumu, takimOmruDurumlari } from '../cnc-kurulum/disari.ts';
@@ -13,15 +13,15 @@ import { aktifIstasyonlar, istasyonAdlari } from '../istasyonlar/disari.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { cncKimligiBagla, cncKimlikliMalzemeler, malzemeAra, takimKartiAc } from '../malzemeler/disari.ts';
 import {
-  aktifRafGozleri, alandakiTakimlar, alanTeslimOlaylari, emirAparatCikislari, istasyondakiTakimlar, kartHareketleri, takimAcilisi, takimCikisi, takimEsikleri, takimGozleri, takimGozTuru,
+  aktifRafGozleri, alandakiTakimlar, alanTeslimOlaylari, emirAparatCikislari, istasyonTakimlari, kartHareketleri, takimAcilisi, takimCikisi, takimEsikleri, takimGozleri, takimGozTuru,
   kullanilabilirRafAdetleri, takimIadesi, takimKonumTurToplamlari,
-  takimSayimi, takimTopluDenetle, takimTopluYaz, toplanabilirGozler,
+  takimSayimi, takimTopluDenetle, takimTopluYaz, toplanabilirGozler, yoldakiTakimlar, type YoldakiTakim,
 } from '../stok/disari.ts';
 import { acikEmir, acikEmirler, emirDurumlari, emirNolari } from '../uretim-emirleri/disari.ts';
 import {
-  bosDagilim, dagilimToplami, dagilimaEkle, gonderimKalemleri, konumGrubu, konumdakiEmirler, kritikMi, ozelKalemler, stokDurumu, takimKoduMu, toplamaPlani, type ToplamaGozu,
+  bosDagilim, dagilimToplami, dagilimaEkle, emirTakimDurumu, gonderimKalemleri, istasyondakiAdetler, konumGrubu, konumdakiEmirler, kritikMi, ozelKalemler, stokDurumu, takimKoduMu, toplamaPlani, type ToplamaGozu,
 } from './kurallar.ts';
-import { aparatKartKimlikleri, aparatKartListesi } from './aparat.ts';
+import { acikEmirBaslangiclari, aparatKartKimlikleri, aparatKartListesi } from './aparat.ts';
 import * as sorgular from './sorgular.ts';
 
 const SAYFA_BOYU = 200;
@@ -219,47 +219,72 @@ export async function ozellikYaz(db: Db, kartKimlik: number, g: OzellikGovdesi):
 
 const TOPLANACAK_YOK = 'Raftan alınacak takım yok; takımların hepsi emrin tezgâhında ya da oraya yolda.';
 
-// Liste ve toplama planı birlikte hesaplanır: ekrandaki göz ile gönderimin çıktığı göz aynı kuraldan gelir.
-async function emirPlani(db: Db, emirId: number) {
-  const emir = await acikEmir(db, emirId);
-  if (emir === null) throw bulunamadi('Emir bulunamadı ya da açık değil.');
-  const kayitlar = await sorgular.emirTakimlari(db, emirId);
-  const kartlar = new Map((await takimKartlari(db, null)).map((k) => [k.id, k]));
-  const satirlar = kayitlar.flatMap((s) => {
-    const kart = kartlar.get(s.kartNo);
-    return kart === undefined ? [] : [{ kartNo: s.kartNo, cep: s.cep, kod: kart.kod, ad: kart.ad, adet: s.adet }];
-  });
-  const idler = [...new Set(satirlar.map((s) => s.kartNo))];
+// Liste ve toplama planı birlikte hesaplanır: ekrandaki göz ile gönderimin çıktığı göz aynı kuraldan gelir. Her emir rafın bütününe
+// bakar; aynı takımı bekleyen iki emirden hangisinin önce hazırlanacağına kişi karar verir.
+async function emirPlanlari(db: Db, emirler: readonly { id: number; istasyon: { id: number } }[]) {
+  const emirIdler = emirler.map((e) => e.id);
+  const kayitlar = await sorgular.emirTakimlari(db, emirIdler);
+  const kartlar = kayitlar.length === 0 ? new Map<number, TakimKarti>() : new Map((await takimKartlari(db, null)).map((k) => [k.id, k]));
+  const idler = [...new Set(kayitlar.map((s) => s.kartNo))].filter((id) => kartlar.has(id));
   const gozler = new Map<number, ToplamaGozu[]>();
   for (const g of await toplanabilirGozler(db, idler)) {
     const l = gozler.get(g.malzemeId) ?? [];
     l.push({ konumId: g.konumId, kod: g.kod, adet: tamSayi(g.miktar) });
     gozler.set(g.malzemeId, l);
   }
-  // Yalnız emrin kendi istasyonu sayılır: başka tezgâhtaki takım bu emre hazır değildir.
-  const istasyonda = new Map((await istasyondakiTakimlar(db, idler, emir.istasyon.id, emirId)).map((x) => [x.malzemeId, { tezgahta: tamSayi(x.tezgahta), yolda: tamSayi(x.yolda) }]));
-  const plan = toplamaPlani(satirlar, gozler, istasyonda);
-  return { emir, satirlar: satirlar.map((s, i) => ({ ...s, toplama: plan[i]! })), hazirlik: await sorgular.hazirlik(db, emirId) };
+  const duran = (await istasyonTakimlari(db, idler)).map((x) => ({ ...x, adet: tamSayi(x.miktar) }));
+  const yolda = (await yoldakiTakimlar(db, idler)).map((x) => ({ ...x, adet: tamSayi(x.miktar) }));
+  const hazirliklar = new Map((await sorgular.hazirliklar(db, emirIdler)).map((h) => [h.emirId, h]));
+  return new Map(emirler.map((emir) => {
+    const satirlar = kayitlar.flatMap((s) => {
+      const kart = s.emirId === emir.id ? kartlar.get(s.kartNo) : undefined;
+      return kart === undefined ? [] : [{ kartNo: s.kartNo, cep: s.cep, kod: kart.kod, ad: kart.ad, adet: s.adet }];
+    });
+    // Yalnız emrin kendi istasyonu sayılır: başka tezgâhtaki takım bu emre hazır değildir.
+    const plan = toplamaPlani(satirlar, gozler, istasyondakiAdetler(duran, yolda, emir.istasyon.id, emir.id));
+    return [emir.id, { satirlar: satirlar.map((s, i) => ({ ...s, toplama: plan[i]! })), hazirlik: hazirliklar.get(emir.id) ?? null, yolda }] as const;
+  }));
+}
+async function emirPlani(db: Db, emirId: number) {
+  const emir = await acikEmir(db, emirId);
+  if (emir === null) throw bulunamadi('Emir bulunamadı ya da açık değil.');
+  return { emir, ...(await emirPlanlari(db, [emir])).get(emirId)! };
 }
 
-// Eksik takımın nerede olduğu: başka istasyonda ya da kişide duran adet.
-async function baskaYerdekiler(db: Db, kartNolari: readonly number[], istasyonId: number): Promise<Map<number, { yer: string; adet: number }[]>> {
-  const satirlar = (await alandakiTakimlar(db, [...new Set(kartNolari)])).filter((s) => s.istasyonId !== istasyonId);
-  const kisiler = await kisiAdlari(db, satirlar.flatMap((s) => (s.kisiId === null ? [] : [s.kisiId])));
-  const istasyonlar = await istasyonAdlari(db, satirlar.flatMap((s) => (s.istasyonId === null ? [] : [s.istasyonId])));
+// Eksik takımın nerede olduğu: başka istasyonda ya da kişide duran, başka yere ya da başka emir için yolda olan adet.
+async function baskaYerdekiler(
+  db: Db, kartNolari: readonly number[], emir: { id: number; istasyon: { id: number } }, yolda: readonly (YoldakiTakim & { adet: number })[],
+): Promise<Map<number, { yer: string; adet: number }[]>> {
+  const kartlar = new Set(kartNolari);
+  const yoldakiler = yolda.filter((y) => kartlar.has(y.malzemeId));
+  const duranlar = (await alandakiTakimlar(db, [...kartlar])).filter((s) => s.istasyonId !== emir.istasyon.id)
+    .map((s) => ({ ...s, adet: tamSayi(s.miktar) - yoldakiler.filter((y) => y.malzemeId === s.malzemeId && y.kaynakKonumId === s.konumId).reduce((t, y) => t + y.adet, 0) }))
+    .filter((s) => s.adet > 0);
+  const gidenler = yoldakiler.filter((y) => (y.hedefTur === 'istasyon' || y.hedefTur === 'kisi')
+    && !(y.hedefIstasyonId === emir.istasyon.id && (y.emirId === null || y.emirId === emir.id)));
+  const kisiler = await kisiAdlari(db, [...duranlar.map((s) => s.kisiId), ...gidenler.map((y) => y.hedefKisiId)].filter((x) => x !== null));
+  const istasyonlar = await istasyonAdlari(db, [...duranlar.map((s) => s.istasyonId), ...gidenler.map((y) => y.hedefIstasyonId)].filter((x) => x !== null));
+  const ad = (kisiId: number | null, istasyonId: number | null, konumAd: string | null): string =>
+    (kisiId !== null ? kisiler.get(kisiId) : istasyonlar.get(istasyonId ?? -1)) ?? konumAd ?? '—';
   const sonuc = new Map<number, { yer: string; adet: number }[]>();
-  for (const s of satirlar) {
-    const yer = (s.kisiId !== null ? kisiler.get(s.kisiId) : istasyonlar.get(s.istasyonId ?? -1)) ?? s.konumAd ?? '—';
-    sonuc.set(s.malzemeId, [...sonuc.get(s.malzemeId) ?? [], { yer, adet: tamSayi(s.miktar) }]);
+  const ekle = (kart: number, yer: string, adet: number): void => {
+    const l = sonuc.get(kart) ?? [];
+    const v = l.find((x) => x.yer === yer);
+    if (v === undefined) l.push({ yer, adet }); else v.adet += adet;
+    sonuc.set(kart, l);
+  };
+  for (const s of duranlar) ekle(s.malzemeId, ad(s.kisiId, s.istasyonId, s.konumAd), s.adet);
+  for (const y of gidenler) {
+    ekle(y.malzemeId, `${ad(y.hedefKisiId, y.hedefIstasyonId, y.hedefAd)} (${y.hedefIstasyonId === emir.istasyon.id ? 'başka emir için yolda' : 'yolda'})`, y.adet);
   }
   return sonuc;
 }
 
 export async function emirTakimListesi(db: Db, emirId: number): Promise<EmirTakimListesi> {
-  const { emir, satirlar, hazirlik } = await emirPlani(db, emirId);
+  const { emir, satirlar, hazirlik, yolda } = await emirPlani(db, emirId);
   const adlar = hazirlik === null ? new Map<number, string>()
     : await kisiAdlari(db, [hazirlik.hazirlayanKisiId, ...(hazirlik.teslimEdenKisiId === null ? [] : [hazirlik.teslimEdenKisiId])]);
-  const baska = await baskaYerdekiler(db, satirlar.filter((s) => s.toplama.eksik > 0).map((s) => s.kartNo), emir.istasyon.id);
+  const baska = await baskaYerdekiler(db, satirlar.filter((s) => s.toplama.eksik > 0).map((s) => s.kartNo), emir, yolda);
   return {
     emirNo: emir.emirNo, parca: emir.parcaAd, istasyon: emir.istasyon.ad,
     hazir: satirlar.length > 0 && satirlar.every((s) => s.toplama.eksik === 0),
@@ -277,6 +302,7 @@ export async function emirTakimListesi(db: Db, emirId: number): Promise<EmirTaki
 // 4090-5 Hazırla: set raftan toplandı. Eksik takımlı ya da boş liste hazırlanmaz; ikinci işaret çakışmadır (önce işaretleyen kalır).
 // Gönderilmiş set sonradan eksildiyse (çıkış iptal edildi, takım değişti) kalanı yeniden hazırlanır; yoksa emir takımsız kalırdı.
 export async function hazirla(db: Db, k: Kullanici, emirId: number): Promise<EmirTakimListesi> {
+  await sorgular.hazirligiKilitle(db, emirId);
   const { satirlar } = await emirPlani(db, emirId);
   if (satirlar.length === 0) throw dogrulama('Emrin takım listesi boş; önce liste girilir.');
   if (satirlar.some((s) => s.toplama.eksik > 0)) throw dogrulama('Eksik takım var; set tamamlanmadan hazırlandı denmez.');
@@ -304,13 +330,35 @@ export async function tezgahaGonder(db: Db, k: Kullanici, emirId: number, g: Emi
   return emirTakimListesi(db, emirId);
 }
 
-// Envanter satırındaki Hazırla: kart, gönderilmemiş bir açık emrin listesinde mi.
+// Envanter satırındaki Hazırla: kart, açık bir emir için raftan toplanacak mı.
 export async function hazirlanacaklar(db: Db): Promise<HazirlanacaklarCevabi> {
-  const satirlar = await sorgular.hazirlanacaklar(db);
-  const durumlar = await emirDurumlari(db, satirlar.map((s) => s.emirId));
-  const acik = satirlar.filter((s) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(s.emirId) ?? ''));
-  const nolar = await emirNolari(db, acik.map((s) => s.emirId));
-  return { emirler: acik.map((s) => ({ id: s.emirId, emirNo: nolar.get(s.emirId) ?? String(s.emirId), kartlar: s.kartlar })) };
+  const listeli = new Set(await sorgular.listeliEmirler(db));
+  if (listeli.size === 0) return { emirler: [] };
+  const emirler = (await acikEmirler(db)).filter((e) => listeli.has(e.id)).sort((a, b) => a.id - b.id);
+  const planlar = await emirPlanlari(db, emirler);
+  return {
+    emirler: emirler.flatMap((e) => {
+      const kartlar = [...new Set(planlar.get(e.id)!.satirlar.flatMap((s) => (s.toplama.gozler.length > 0 ? [s.kartNo] : [])))].sort((a, b) => a - b);
+      return kartlar.length === 0 ? [] : [{ id: e.id, emirNo: e.emirNo, kartlar }];
+    }),
+  };
+}
+
+// Emir takımları sayfasının listesi: planda önce başlayan üstte, plana girmemiş emirler sonda.
+export async function emirTakimOzetleri(db: Db): Promise<EmirTakimOzetleriCevabi> {
+  const { emirler, baslangiclar } = await acikEmirBaslangiclari(db);
+  const planlar = await emirPlanlari(db, emirler);
+  const an = (id: number): number => { const b = baslangiclar.get(id); return b === undefined ? Infinity : Date.parse(b); };
+  return {
+    emirler: [...emirler].sort((a, b) => (an(a.id) === an(b.id) ? a.id - b.id : an(a.id) - an(b.id))).map((e) => {
+      const p = planlar.get(e.id)!;
+      return {
+        id: e.id, emirNo: e.emirNo, parca: e.parcaAd, istasyon: e.istasyon.ad, baslangic: baslangiclar.get(e.id) ?? null, takim: p.satirlar.length,
+        durum: emirTakimDurumu(p.satirlar.map((s) => s.toplama), p.hazirlik !== null && p.hazirlik.teslimEdildi === null),
+        eksikCepler: p.satirlar.filter((s) => s.toplama.eksik > 0).map((s) => s.cep),
+      };
+    }),
+  };
 }
 
 export async function emirTakimListesiYaz(db: Db, emirId: number, g: EmirTakimiGovdesi): Promise<EmirTakimListesi> {
