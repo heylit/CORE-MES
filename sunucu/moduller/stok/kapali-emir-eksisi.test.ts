@@ -301,7 +301,7 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
     await ret(yolla(a.id, 1, l1, { istasyonId: ist.id }), 0);
     await denge();
   });
-  test('E5: aynı satırda açık işin de eksisi varken bir kısmı kapanmışsa duran eksi önce açık işindir', async () => {
+  test('E5: aynı satırda açık işin de eksisi varken bir kısmı kapanmışsa duran eksi önce eski işindir; açık işin payı ayrılanı kadar kalır', async () => {
     const ist = await istasyon('talasli');
     const l = await lotAc(ist.konum, 4);
     const [a, b] = [await isAc(1, ist, l), await isAc(3, ist, l)];
@@ -311,7 +311,7 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
     const satir = (m: number) => o().sahip.sorgu('UPDATE stok_bakiye SET miktar = $4 WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 AND parti_id IS NULL', [yer.hm, yer.freze.konum, statu.get(10), m]);
     assert.deepEqual([await pay(), await emrinStatuPayi(o().vt, yer.hm, statu.get(10)!, b.id)], [1000n, { malzemeId: yer.hm, statuId: statu.get(10), uretimEmriId: b.id, pay: 3000n, eksi: 1000n }]);
     await satir(-1);
-    assert.deepEqual([await pay(), (await emrinStatuPayi(o().vt, yer.hm, statu.get(10)!, b.id)).pay], [0n, 3000n]);
+    assert.deepEqual([await pay(), (await emrinStatuPayi(o().vt, yer.hm, statu.get(10)!, b.id)).pay], [1000n, 2000n]);
     await satir(-2);
     await alindi(await gecti(yolla(b.id, 3, l, { istasyonId: ist.id })), 3);
     await alindi(await gecti(yolla(a.id, 1, l, { istasyonId: ist.id })), 1);
