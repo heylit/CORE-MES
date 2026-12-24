@@ -5,17 +5,14 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // sekmesini çizmez (553 1 a). Parça yazarları (R1-R3) kendi describe bloğunu ekler.
 // Bölümler parçalarca doldurulur: iskelet testi yer tutucu metnine değil, bölgeye ve parçanın işaretine bakar.
 const BOLUMLER = [{ sekme: 'Ürün ve rotalar', parca: 'R1' }, { sekme: 'Süreler', parca: 'R2' }] as const;
-// 4101-2: menüden kalkan bölümler. İşlevi taşınmayan adresle açılır; ötekiler içeriklerinin yerine yönlenir.
-const GIZLI = [
-  { yol: 'stock', sekme: 'Stok', parca: 'R3' },
-] as const;
+// 4101-2: menüden kalkan bölümler içeriklerinin yerine yönlenir.
 const KALKAN = ['Üretim emirleri', 'Stok', 'Operasyonlar', 'Malzemeler', 'Kaynaklar', 'Planlanabilirlik', 'Kapanış onayları', 'Ayarlar'];
 
 // Şerit maddesinin adı sayı rozeti taşıyabilir (Ürün ve rotalar 2): ad baştan eşlenir.
 const seritte = (page: Page, ad: string) => page.getByRole('navigation', { name: 'Reçete ve Rota menüsü' }).getByRole('link', { name: new RegExp(`^${ad}`) });
 
 test.describe('R0 iskelet', () => {
-  test('yönetici açar: başlık, şeritteki bölümler ve her bölüm; kalkan bölümler şeritte yok ama adresle açılır; yatay taşma yok', async ({ page, ag, ac }) => {
+  test('yönetici açar: başlık, şeritteki bölümler ve her bölüm; kalkan bölümler şeritte yok, adresleri yönlenir; yatay taşma yok', async ({ page, ag, ac }) => {
     // 4287 a: kök Ürün ve rotalar'a yönlenir; emir bölümü yoktur.
     await ac('/recete-rota');
     await expect(page).toHaveURL(/\/recete-rota\/schema$/);
@@ -52,11 +49,6 @@ test.describe('R0 iskelet', () => {
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     }
     for (const ad of KALKAN) await expect(seritte(page, ad)).toHaveCount(0);
-    for (const g of GIZLI) {
-      await ac(`/recete-rota/${g.yol}`);
-      const bolge = page.getByRole('region', { name: g.sekme });
-      await expect(bolge.locator(`[data-parca="${g.parca}"]`)).toBeVisible({ timeout: 15_000 });
-    }
     await ac('/recete-rota/ops');
     await expect(page).toHaveURL(/\/istasyonlar\/operasyon-tipleri$/);
     await ac('/recete-rota/kapanis');
@@ -75,9 +67,9 @@ test.describe('R0 iskelet', () => {
     // Planlama rolü sayfayı görür: kişi menüsünde görünüm geçişi yoktur. Eski çerçeve kalktı (805): eski adres sayfa bulunamadı der.
     test.use({ hesap: 'ornek.planlama' });
     test("Reçete ve Rota'yı gören açar; eski görünüm geçişi yoktur, eski adres yoktur", async ({ page, ag, ac }) => {
-      const bolum = page.locator('.tc-rry-icerik[data-bolum="stock"]');
-      await ac('/recete-rota/stock');
-      await expect(bolum.locator('[data-parca="R3"]')).toBeVisible({ timeout: 15_000 });
+      const bolum = page.locator('.tc-rry-icerik[data-bolum="sureler"]');
+      await ac('/recete-rota/sureler');
+      await expect(bolum.locator('[data-parca="R2"]')).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText('Bu ekran hazırlanıyor')).toHaveCount(0);
       await page.getByRole('button', { name: 'Hesap' }).click();
       await expect(page.getByRole('menuitem').first()).toBeVisible();
@@ -147,14 +139,14 @@ test.describe('R1 Ürün ve rotalar', () => {
   });
 });
 
-test.describe('R3 Stok', () => {
-  // 4287 a: emir bölümü Reçete ve Rota'da yoktur; eski emir bağlantısı emrin sayfasına gider. Stok bölümü adresle açılır.
-  test('eski emir bağlantısı Üretim Emirleri\'ne gider; Stok bölümü açılır; yatay taşma yok', async ({ page, ag, ac }) => {
+test.describe('Taşınan bölümler', () => {
+  // 4287 a: emir bölümü Reçete ve Rota'da yoktur; eski emir bağlantısı emrin sayfasına, Stok (4967) Stok Merkezi'ne gider.
+  test('eski emir bağlantısı Üretim Emirleri\'ne, Stok bölümü depo ve emir karşılaştırmasına gider; yatay taşma yok', async ({ page, ag, ac }) => {
     await ac('/recete-rota?kayit=2');
     await expect(page).toHaveURL(/\/uretim-emirleri\/2$/);
     await ac('/recete-rota/stock');
-    const stok = page.getByRole('region', { name: 'Stok' });
-    await expect(stok.locator('[data-parca="R3"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/stok\/malzemeler\?gorunum=sahipsiz$/);
+    await expect(page.getByRole('group', { name: 'Depo ve emir karşılaştırması görünümleri' })).toBeVisible({ timeout: 15_000 });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
   });

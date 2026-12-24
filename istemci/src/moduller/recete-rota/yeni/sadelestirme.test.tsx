@@ -7,13 +7,13 @@ import { GIZLI_SEKMELER, sekmeAdresi, sekmeBul, YONLENENLER } from './sekmeler.t
 import { OKUYAN, ornekDurum, rrAc, sunucuKur } from './test-ortak.tsx';
 
 // 4101-2 (2a, fark a): menüde yalnız dört madde kalır (Şartname ve talimatlar Proses'te, 4099); Stok adresle
-// açılır, Malzemeler ve Kaynaklar asıl sayfalarına, Kapanış onayları Üretim Emirleri'ne, Planlanabilirlik Plan > Veri sağlığı'na (4109 B), Ayarlar Stok ayarlarına
+// açılır, Malzemeler, Kaynaklar ve Stok asıl sayfalarına, Kapanış onayları Üretim Emirleri'ne, Planlanabilirlik Plan > Veri sağlığı'na (4109 B), Ayarlar Stok ayarlarına
 // (4108 a) yönlenir; Operasyonlar İstasyonlar'ı açabilene oraya yönlenir, açamayana (kalite, proses mühendisi) kataloğu burada gösterir.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function Adres() {
-  const { pathname } = useLocation();
-  return <p data-testid="adres">{pathname}</p>;
+  const { pathname, search } = useLocation();
+  return <p data-testid="adres">{pathname + search}</p>;
 }
 
 function ac(adres: string) {
@@ -36,8 +36,8 @@ describe('4101-2 Reçete ve Rota menüsü sadeleşir', () => {
     expect(maddeler('/proses').find((m) => m.anahtar === 'tanimlar')?.bolumler).toContainEqual(expect.objectContaining({ baslik: 'Şartname ve talimatlar', yol: '/proses/tanimlar/sartnameler' }));
   });
 
-  it('menüden kalkan ve işlevi taşınmayan iki bölüm adresle açılır', () => {
-    expect(GIZLI_SEKMELER.map((s) => s.anahtar)).toEqual(['ops', 'stock']);
+  it('menüden kalkan ve işlevi taşınmayan bölüm adresle açılır', () => {
+    expect(GIZLI_SEKMELER.map((s) => s.anahtar)).toEqual(['ops']);
     for (const s of GIZLI_SEKMELER) expect(sekmeBul(s.yol)?.anahtar).toBe(s.anahtar);
   });
 
@@ -48,8 +48,8 @@ describe('4101-2 Reçete ve Rota menüsü sadeleşir', () => {
     expect(sekmeAdresi('ops')).toBe('/recete-rota/ops');
   });
 
-  it('Malzemeler ve Kaynaklar asıl sayfalarına yönlenir (4967 RT-1)', () => {
-    for (const [anahtar, hedef] of [['items', '/malzemeler'], ['res', '/istasyonlar']] as const) {
+  it('Malzemeler, Kaynaklar ve Stok asıl sayfalarına yönlenir (4967 RT-1)', () => {
+    for (const [anahtar, hedef] of [['items', '/malzemeler'], ['res', '/istasyonlar'], ['stock', '/stok/malzemeler?gorunum=sahipsiz']] as const) {
       ac(`/recete-rota/${anahtar}`);
       expect(screen.getByTestId('adres').textContent).toBe(hedef);
       expect(sekmeAdresi(anahtar)).toBe(hedef);

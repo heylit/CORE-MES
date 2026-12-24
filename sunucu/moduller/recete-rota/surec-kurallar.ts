@@ -5,22 +5,25 @@ import { rotaYeri, type EmirKaydi } from './kurallar.ts';
 
 // Süreçteki malzeme (stok değildir): açık emirlerde bir adımı geçmiş, sonraki bağımlı adımı bekleyen parça; ürün ve rotadaki OP başına.
 // Stok Merkezi depodaki statülü miktarı bununla karşılaştırır (4967 RT-1). Rotanın son adımının çıktısı stoktur, burada yoktur.
-export interface SurecSatiri { malzemeNo: number; opNo: number; miktar: number; emirler: { id: number; no: string; miktar: number }[] }
-// Miktarı buradan hesaplanamayan ürün ve OP'ler: alt parça (çok katmanlı emrin alt düğümü kökün rotasında sayılmaz) ve dal (adet mamul
-// başına çarpanla büyür, tek zincirle okunamaz). Sıfır yazılmaz.
+// tasinan: parçanın stokta durduğu malzeme ve bir adet için miktarı. Statülü stok ham maddenin biriminde tutulur (kg olabilir), miktar ise
+// adettir; stok bununla çevirir.
+export interface TasinanGirdi { malzemeNo: number; miktar: string }
+export interface SurecSatiri { malzemeNo: number; opNo: number; miktar: number; emirler: { id: number; no: string; miktar: number; tasinan: TasinanGirdi }[] }
+// Miktarı buradan hesaplanamayan ürün ve OP'ler: alt parçalı emir (alt düğüm kökün rotasında sayılmaz,
+// kökte taşınan malzeme alt parçalara göre değişir) ve dallı rota (adet çarpanla büyür, taşınan malzeme birleşmede değişir). Sıfır yazılmaz.
 export type SurecBilinmeyeni = 'alt-parca' | 'dal';
 export interface Surec { satirlar: SurecSatiri[]; bilinmeyen: Map<string, SurecBilinmeyeni> }
 export const surecAnahtari = (malzemeNo: number, opNo: number): string => `${String(malzemeNo)}|${String(opNo)}`;
 
 type IsEmri = EmirKaydi['isEmirleri'][number];
-type RotaAdimi = Pick<DurumRotaRevizyonu['adimlar'][number], 'opNo' | 'bagimlilik' | 'dal'>;
+type RotaAdimi = Pick<DurumRotaRevizyonu['adimlar'][number], 'opNo' | 'bagimlilik' | 'dal' | 'ciktiMalzemeId'>;
 export interface SurecRevizyonu { id: number; malzemeId: number; durum: DurumRotaRevizyonu['durum']; adimlar: readonly RotaAdimi[] }
 
 const ACIK: ReadonlySet<string> = new Set(['serbest', 'uretimde']);
 const EPS = 1e-6;
 
 export function surectekiMalzeme(d: {
-  kayitlar: readonly EmirKaydi[]; orders: DurumEmirleri['orders']; revizyonlar: readonly SurecRevizyonu[]; adimAdetleri: NonNullable<DurumCevabi['adimAdetleri']>;
+  kayitlar: readonly EmirKaydi[]; tasinanlar: ReadonlyMap<number, TasinanGirdi>; orders: DurumEmirleri['orders']; revizyonlar: readonly SurecRevizyonu[]; adimAdetleri: NonNullable<DurumCevabi['adimAdetleri']>;
 }): Surec {
   const satir = new Map<string, SurecSatiri>();
   const bilinmeyen: Surec['bilinmeyen'] = new Map();
@@ -54,19 +57,29 @@ export function surectekiMalzeme(d: {
     // Rotasız emrin yeri kendi sırasıdır; kolu da kendi adımlarıyla baştan sayılır.
     const ilk = rotasiz ? 1 : n + 1;
     const adimlar: readonly RotaAdimi[] | undefined = rotasiz
-      ? [...e.isEmirleri].sort((a, b) => a.sira - b.sira).map((i) => ({ opNo: i.opNo, bagimlilik: 'bekleyen' as const, dal: null })) : rotasi.get(e.kaynakRotaRevizyonId!);
+      ? [...e.isEmirleri].sort((a, b) => a.sira - b.sira).map((i) => ({ opNo: i.opNo, bagimlilik: 'bekleyen' as const, dal: null, ciktiMalzemeId: null })) : rotasi.get(e.kaynakRotaRevizyonId!);
     if (adimlar === undefined) continue;
     const son = rotasiz || o.kol == null ? adimlar.length : Math.min(adimlar.length, o.kol.m - 1);
     const katilir = e.birlesmeOpNo !== null && o.kol != null && !rotasiz;
 
-    const ekle = (opNo: number, dal: boolean, miktar: number): void => {
-      if (dal) { bilinmeyen.set(surecAnahtari(e.malzemeNo, opNo), 'dal'); return; }
+    const dalli = adimlar.some((a) => a.dal !== null);
+    const katli = e.isEmirleri.some((i) => i.dugum != null);
+    // Çıktı kartı yazılmış adımdan sonra parça o karttır; öncesinde emrin ilk girdisi, girdisi yoksa ürünün kendisi taşınır.
+    const tasinan = (opNo: number): TasinanGirdi => {
+      const yer = adimlar.findIndex((a) => a.opNo === opNo);
+      const cikti = adimlar.slice(0, yer + 1).findLast((a) => a.ciktiMalzemeId !== null)?.ciktiMalzemeId ?? null;
+      if (cikti !== null) return { malzemeNo: cikti, miktar: '1' };
+      return d.tasinanlar.get(e.id) ?? { malzemeNo: e.malzemeNo, miktar: '1' };
+    };
+    const ekle = (opNo: number, miktar: number): void => {
+      if (dalli) { bilinmeyen.set(surecAnahtari(e.malzemeNo, opNo), 'dal'); return; }
       if (!(miktar > EPS)) return;
+      if (katli) { bilinmeyen.set(surecAnahtari(e.malzemeNo, opNo), 'alt-parca'); return; }
       const k = surecAnahtari(e.malzemeNo, opNo);
       const s = satir.get(k) ?? { malzemeNo: e.malzemeNo, opNo, miktar: 0, emirler: [] };
       s.miktar += miktar;
       const kendi = s.emirler.find((x) => x.id === e.id);
-      if (kendi) kendi.miktar += miktar; else s.emirler.push({ id: e.id, no: e.emirNo, miktar });
+      if (kendi) kendi.miktar += miktar; else s.emirler.push({ id: e.id, no: e.emirNo, miktar, tasinan: tasinan(opNo) });
       satir.set(k, s);
     };
     // Çıktıyı tüketen adım bağımsız olmayan ilk adımdır (bağımsız adım önceki adımın parçasını beklemez).
@@ -106,19 +119,19 @@ export function surectekiMalzeme(d: {
       const ana = e.ustEmirId === null ? undefined : kayit.get(e.ustEmirId);
       const ayrildigi = ana === undefined ? undefined : yerlestir(ana).get(n);
       const a = adimlar[n - 1];
-      if (a !== undefined && ayrildigi?.durum === 'tamam') { const u = isleyecegi(ilk) ?? e.adet; ekle(a.opNo, a.dal !== null, u - tuketilen(n, u)); }
+      if (a !== undefined && ayrildigi?.durum === 'tamam') { const u = isleyecegi(ilk) ?? e.adet; ekle(a.opNo, u - tuketilen(n, u)); }
     }
     for (let j = ilk; j < son; j += 1) {
       const a = adimlar[j - 1];
       if (a === undefined) continue;
       const basladi = yerler.get(j)?.durum === 'calisiyor' || yerler.get(j)?.durum === 'tamam';
       const u = uretilen(j);
-      if (basladi) ekle(a.opNo, a.dal !== null, u - tuketilen(j, u));
+      if (basladi) ekle(a.opNo, u - tuketilen(j, u));
     }
     // Katılacak kolun son adımının çıktısı stok değildir: ana emre katılana kadar bekler.
     if (katilir && son >= ilk) {
       const a = adimlar[son - 1], i = yerler.get(son);
-      if (a !== undefined && i !== undefined && (i.durum === 'calisiyor' || i.durum === 'tamam')) ekle(a.opNo, a.dal !== null, i.durum === 'tamam' ? i.saglamAdet ?? e.adet : i.canliAdet ?? 0);
+      if (a !== undefined && i !== undefined && (i.durum === 'calisiyor' || i.durum === 'tamam')) ekle(a.opNo, i.durum === 'tamam' ? i.saglamAdet ?? e.adet : i.canliAdet ?? 0);
     }
   }
   return { satirlar: [...satir.values()].map((s) => ({ ...s, emirler: s.emirler.toSorted((a, b) => a.id - b.id) })).sort((a, b) => a.malzemeNo - b.malzemeNo || a.opNo - b.opNo), bilinmeyen };
