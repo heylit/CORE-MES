@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useInRouterContext } from 'react-router-dom';
 import type { AcilanKart, Teslim, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { useBildirim } from '../../ortak/arayuz/index.ts';
-import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
+import { basilmadiMetni, useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { useIslem } from './ortak.tsx';
 import { usePaneldenGit } from './panelden-git.ts';
 
@@ -27,7 +27,7 @@ export function useTeslimEtiketi(): (teslimler: readonly Teslim[], ileti?: Tesli
   const basim = useDogrudanBasim('teslim', { sessiz: true });
   // 4706: üretim lotunun ilk çıkışında kâğıt lotun malzeme kartıdır; teslim etiketi ayrıca basılmaz.
   const kartBasimi = useDogrudanBasim('malzeme-karti', { sessiz: true });
-  const { bildir } = useBildirim();
+  const { bildir, kaldir } = useBildirim();
   const git = useInRouterContext() ? usePaneldenGit() : null;
   const merkez = useIslem('sayfa.etiket-merkezi');
   return (teslimler, { on = '', son = '', hata = false } = {}) => {
@@ -53,17 +53,30 @@ export function useTeslimEtiketi(): (teslimler: readonly Teslim[], ileti?: Tesli
       const yeni = [...new Set(basilacak.map((t) => t.id))].filter((id) => !kendiliginden.has(id));
       const yeniKart = kartBasilacak.filter((k) => !kendiliginden.has(k.teslimId));
       for (const id of [...yeni, ...yeniKart.map((k) => k.teslimId)]) kendiliginden.add(id);
-      if (yeni.length > 0) basim.bas(yeni);
-      if (yeniKart.length > 0) kartBasimi.bas(yeniKart.map((k) => k.id));
       const kartYazisi = yeniKart.length === 0 ? '' : ` · malzeme kartı ${tekil(yeniKart.map((k) => k.lotNo))}`;
-      bildir(hata ? 'hata' : 'tamam', metin(`${yeni.length + yeniKart.length > 0 ? 'Etiket basıldı' : ad} · ${nolar}${kartYazisi}`));
+      if (yeni.length + yeniKart.length === 0) { bildir(hata ? 'hata' : 'tamam', metin(`${ad} · ${nolar}`)); return; }
+      // 4891: kayıt hemen söylenir, "basıldı" ancak yazıcı cevap verince.
+      const gidiyor = bildir(hata ? 'hata' : 'bilgi', metin(`${ad} · ${nolar}; etiket yazıcıya gönderiliyor.`));
+      void Promise.all([
+        yeni.length === 0 ? null : basim.gonder(yeni), yeniKart.length === 0 ? null : kartBasimi.gonder(yeniKart.map((k) => k.id)),
+      ]).then(([t, k]) => {
+        kaldir(gidiyor);
+        // Kesin gitmeyen teslim yeniden denenebilir; belirsiz olan ikinci kâğıt çıkarmasın diye kümede kalır.
+        if (t?.durum === 'gitmedi') for (const id of yeni) kendiliginden.delete(id);
+        if (k?.durum === 'gitmedi') for (const x of yeniKart) kendiliginden.delete(x.teslimId);
+        const sorunlar = [
+          t === null || t.durum === 'gitti' ? null : basilmadiMetni('etiket', t, basilacak.some((x) => yeni.includes(x.id) && listelenir(x))),
+          k === null || k.durum === 'gitti' ? null : basilmadiMetni(`malzeme kartı (${tekil(yeniKart.map((x) => x.lotNo))})`, k),
+        ].filter((s) => s !== null);
+        if (sorunlar.length === 0) bildir(hata ? 'hata' : 'tamam', metin(`Etiket basıldı · ${nolar}${kartYazisi}`));
+        else bildir('hata', metin(`${ad} · ${nolar}; ${sorunlar.join(' ')}`));
+      });
       return;
     }
-    // Basılacaklar yalnız istasyona yolda giden teslimi listeler (D2); depoya giden teslimin etiketi orada beklemez.
     // Hemen kapanan teslimde (çekme, bırakma) etiket yalnız yazıcı varsa çıkar; yoksa ileti ekranın kendi iletisidir. Lotun kartı ise
     // teslim kapansa da Basılacaklar'dadır.
     if (ad === 'Teslim kaydedildi' && kartBasilacak.length === 0) { bildir(hata ? 'hata' : 'tamam', on !== '' || son !== '' ? metin('') : `${ad} · ${nolar}`); return; }
-    const bekler = kartBasilacak.length > 0 || basilacak.some((t) => t.durum === 'yolda' && t.hedef.istasyonId !== null);
+    const bekler = kartBasilacak.length > 0 || basilacak.some(listelenir);
     const ne = kartBasilacak.length === 0 ? null : `malzeme kartı (${tekil(kartBasilacak.map((k) => k.lotNo))}) Basılacaklar'da`;
     bildir(hata ? 'hata' : 'uyari', metin(`${ad} · ${nolar}; ${ne ?? (bekler ? BEKLIYOR : 'etiket basılamadı')} (${eksikNedeni(basim.eksik)}).`),
       bekler && merkez && git !== null
@@ -72,6 +85,8 @@ export function useTeslimEtiketi(): (teslimler: readonly Teslim[], ileti?: Tesli
   };
 }
 
+// Basılacaklar yalnız istasyona yolda giden teslimi listeler (D2).
+const listelenir = (t: Teslim): boolean => t.durum === 'yolda' && t.hedef.istasyonId !== null;
 const tekil = (nolar: readonly string[]): string => [...new Set(nolar)].join(', ');
 const eksikNedeni = (eksik: 'yetki' | 'yazici' | null): string => (eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil');
 // Etiket Merkezi tek türde seçim açar; iki tür birlikte bekliyorsa Basılacaklar listesi açılır.
@@ -83,7 +98,7 @@ export const malzemeKartiAdresi = (idler: readonly number[]): string => `/etiket
 // kâğıdı kendiliğinden basılmaz.
 export function useMalzemeKartiBasimi(): (kartlar: readonly AcilanKart[] | undefined, on: string) => void {
   const basim = useDogrudanBasim('malzeme-karti', { sessiz: true });
-  const { bildir } = useBildirim();
+  const { bildir, kaldir } = useBildirim();
   const git = useInRouterContext() ? usePaneldenGit() : null;
   const merkez = useIslem('sayfa.etiket-merkezi');
   return (kartlar, on) => {
@@ -91,8 +106,12 @@ export function useMalzemeKartiBasimi(): (kartlar: readonly AcilanKart[] | undef
     if (lotlar.length === 0) { bildir('tamam', on); return; }
     const nolar = tekil(lotlar.map((k) => k.etiket));
     if (basim.yazici !== null) {
-      basim.bas(lotlar.map((k) => k.id));
-      bildir('tamam', `${on} Malzeme kartı basıldı · ${nolar}`);
+      const gidiyor = bildir('bilgi', `${on} Malzeme kartı yazıcıya gönderiliyor · ${nolar}`);
+      void basim.gonder(lotlar.map((k) => k.id)).then((s) => {
+        kaldir(gidiyor);
+        if (s.durum === 'gitti') bildir('tamam', `${on} Malzeme kartı basıldı · ${nolar}`);
+        else bildir('hata', `${on} ${basilmadiMetni(`Malzeme kartı (${nolar})`, s)}`);
+      });
       return;
     }
     bildir('uyari', `${on} Malzeme kartı (${nolar}) Basılacaklar'da (${eksikNedeni(basim.eksik)}).`,

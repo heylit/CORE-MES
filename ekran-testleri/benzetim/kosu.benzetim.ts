@@ -7,6 +7,9 @@ import { test } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
 import { robotAyariOku } from './ayar.ts';
 import { OKUYUCU, gunSonuDenetle } from './degismezler.ts';
+import { denetciAc } from './denetci/denetci.ts';
+import { denetle } from './denetci/robot-adimi.ts';
+import { sunucuOkuru } from './denetci/sunucu.ts';
 import { gunleriKos } from './gun-dongusu.ts';
 import { KosuKaydi } from './kayit.ts';
 import { senaryolariKesfet } from './kesif.ts';
@@ -46,15 +49,16 @@ test('test robotu', async ({ playwright, browser, baseURL }) => {
   // Gün sonu değişmezlerini okuyan hesap senaryo süzgecinden bağımsız açılır; yoksa denetim "bağlanmamış" kalır.
   for (const h of new Set([...roller, OKUYUCU])) baglamlar.set(h, await playwright.request.newContext({ baseURL, storageState: oturumDosyasi(h) }));
   const istemci = (h: Hesap): RolIstemcisi => ({
-    async istek(yontem, yol, govde) {
+    async istek(yontem, yol, govde, secenek) {
       const baglam = baglamlar.get(h);
       if (baglam === undefined) throw new Error(`${h} senaryonun rol listesinde yok`);
       const c = await baglam.fetch(yol, {
         method: yontem,
         ...(govde === undefined ? {} : { data: govde }),
-        ...(yontem === 'GET' ? {} : { headers: { 'istek-kimligi': randomUUID() } }),
+        ...(yontem === 'GET' ? {} : { headers: { 'istek-kimligi': secenek?.kimlik ?? randomUUID() } }),
         failOnStatusCode: false,
       });
+      kayit.istek(yontem, yol, c.status());
       const metin = await c.text();
       let veri: unknown = metin;
       try { veri = JSON.parse(metin); } catch { /* düz metin cevap olduğu gibi kalır */ }
@@ -63,16 +67,22 @@ test('test robotu', async ({ playwright, browser, baseURL }) => {
   });
 
   const kesif = kesifKur({ kayit, model: kesifModeli(ayar.model, kayit), surucu: playwrightSurucusu(browser, baseURL ?? ''), roller, tohum: ayar.tohum });
+  const denetci = await denetciAc(process.env, undefined, sunucuOkuru(istemci(OKUYUCU)));
   try {
     await gunleriKos({
       kayit, senaryolar, istemci, tohum: ayar.tohum, gunSayisi: ayar.gunSayisi, esZamanli: ayar.esZamanli,
-      gunSonu: async (gun) => { await gunSonuDenetle({ kayit, istemci, gun }); await kesif.tur(gun); },
+      gunSonu: async (gun) => {
+        await gunSonuDenetle({ kayit, istemci, gun });
+        await denetle({ kayit, denetci, gun, an: 'durulunca' });
+        await kesif.tur(gun);
+      },
     });
     kayit.bitir('bitti');
   } catch (hata) {
     kayit.bitir('durdu', hata instanceof Error ? hata.message : String(hata));
     throw hata;
   } finally {
+    await denetci.kapat();
     for (const b of baglamlar.values()) await b.dispose();
   }
 
@@ -83,5 +93,5 @@ test('test robotu', async ({ playwright, browser, baseURL }) => {
     const cevap = await model.sor(yorumIstemi(kayit.ozet, adimlar));
     kayit.yorumYaz('metin' in cevap ? cevap.metin : `Yorum alınamadı: ${cevap.hata}\n`);
   }
-  console.log(`Geçti ${String(kayit.ozet.sayac.gecti)}, düştü ${String(kayit.ozet.sayac.dustu)}, ara sıra ${String(kayit.ozet.sayac['ara-sira'])}, bağlanmamış ${String(kayit.ozet.sayac.baglanmamis)}`);
+  console.log(`Geçti ${String(kayit.ozet.sayac.gecti)}, düştü ${String(kayit.ozet.sayac.dustu)}, ara sıra ${String(kayit.ozet.sayac['ara-sira'])}, denenmedi ${String(kayit.ozet.sayac.denenmedi)}, bağlanmamış ${String(kayit.ozet.sayac.baglanmamis)}`);
 });

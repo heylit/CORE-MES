@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import type { LogoAynaAlCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISLEMLER } from '#paylasilan/islemler.ts';
@@ -19,6 +20,7 @@ import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from '../sahte-satis-siparisi.ts';
 import type { SahteSatisVerisi } from '../sahte-satis-siparisi.ts';
+import { LOGODAN_ALMA_ILETILERI } from '../logodan-alma-kurallari.ts';
 import { CORE_A_AL_ILETILERI, SATIS_SIPARISI_ILETILERI, gecmisFisMi, olasiEslesmeReddi } from './kurallar.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
 import { coreaAl, turuCalistir } from './servis.ts';
@@ -73,7 +75,7 @@ describe('4515 D3a: geçmiş Logo satış siparişi ve "CORE\'a al" (gerçek Pos
   const icerikIstekleri = (no: string): number => kopru.istekler.filter((i) => i.yol === `/api/SalesOrder/${no}/content`).length;
   const siparisSayisi = async (): Promise<number> => (await ortam.sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM siparisler_siparis'))!.n;
   // Uçtaki gibi: ret yazıları (yazilarKalir) transaction'da kalır, hata döner.
-  async function al(ref: number, kisiId: number, onay: string | null = null): Promise<{ sonuc?: { coreId: number; coreNo: string }; hata?: UygulamaHatasi }> {
+  async function al(ref: number, kisiId: number, onay: string | null = null): Promise<{ sonuc?: LogoAynaAlCevabi; hata?: UygulamaHatasi }> {
     let hata: UygulamaHatasi | undefined;
     const sonuc = await ortam.vt.tx(async (db) => {
       try {
@@ -184,21 +186,24 @@ describe('4515 D3a: geçmiş Logo satış siparişi ve "CORE\'a al" (gerçek Pos
     assert.equal(await siparisSayisi(), once + 1);
   });
 
-  test('CA-3 eksikli geçmiş fiş alınmaz: 409, satır salt kalır ve nedeni geçmiş işaretiyle birlikte yazılır (ret yazıları kalır)', async () => {
+  test('CA-3 (4763) eksikli geçmiş fiş de alınır: sipariş açılmaz, CORE numarası ayrılır, nedeni yazılır; senkron onu artık kendisi tamamlar', async () => {
     const once = await siparisSayisi();
     const r = await al(402, alanId);
-    assert.equal(r.hata?.kod, 'CAKISMA');
+    assert.ok(r.sonuc, r.hata?.message);
+    assert.equal(r.sonuc.coreId, null);
     const a = await ayna(402);
-    assert.equal(a?.durum, 'salt');
-    assert.equal(a.nedenler[0], CORE_A_AL_ILETILERI.gecmis);
-    assert.ok(a.nedenler.length > 1, JSON.stringify(a.nedenler));
-    assert.equal(a.satirlar.length, 1, 'okunan içerik aynada kalır');
-    assert.deepEqual((r.hata.ayrinti as { nedenler: string[] }).nedenler, a.nedenler);
+    assert.deepEqual([a?.durum, a?.nedenler, a?.satirlar.length], ['salt', [LOGODAN_ALMA_ILETILERI.kartYok('ORN-YOK-9')], 1]);
+    assert.deepEqual(r.sonuc.nedenler, a?.nedenler);
+    const ayrilan = await ortam.sahip.tek<{ no: string }>("SELECT ayrilan_no AS no FROM logo_ayna WHERE tur = 'satis-siparisi' AND logo_kayit_no = 402");
+    assert.equal(r.sonuc.coreNo, ayrilan?.no);
     assert.equal(await siparisSayisi(), once);
-    // Geçmiş işareti kaldığı için senkron onu yine kendiliğinden denemez.
-    const istek = icerikIstekleri('ORN-CA-2');
+    // İkinci basış yeni numara harcamaz: belge artık geçmiş değildir, senkronun işidir.
+    assert.equal((await al(402, alanId)).hata?.message, CORE_A_AL_ILETILERI.gecmisDegil);
+    veri.siparisler.find((o) => o['logicalRef'] === 402)!['lines'] = [satir(4021, kartKodu, { quantity: 3 })];
+    await ortam.sahip.sorgu("UPDATE logo_ayna SET durum = 'hata' WHERE tur = 'satis-siparisi' AND logo_kayit_no = 402");
     await tur(sonra(200));
-    assert.equal(icerikIstekleri('ORN-CA-2'), istek);
+    const b = await ayna(402);
+    assert.deepEqual([b?.durum, b?.core_no], ['alindi', ayrilan?.no], 'eksiği giderilince aynı numarayla açılır');
   });
 
   test('CA-4 R1 olası eşleşme: aynı firmanın açık siparişinde aynı kart ve miktar; onaysız ve yanlış numarayla 409, adayın numarasıyla alınır', async () => {

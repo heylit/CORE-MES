@@ -10,7 +10,6 @@ import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { kopruIstemcisiKur } from '../kopru.ts';
-import { LOGODAN_ALMA_ILETILERI } from '../logodan-alma-kurallari.ts';
 import { sahteDegisenlerKur } from '../sahte-degisenler.ts';
 import type { SahteDegisenler } from '../sahte-degisenler.ts';
 import { sahteKopruAc } from '../sahte-kopru.ts';
@@ -288,7 +287,8 @@ describe('4515 D3b: değişen ve silinen Logo satış siparişi (gerçek Postgre
     degisenler.basliklar['satis-siparisi'].push(...[521, 522, 523].map((ref) => degisen(ref, '2026-11-25', '2026-12-18T12:05:00.000+03:00')));
     await tur(sonra(6 * 24 * 60 + 10));
     assert.deepEqual([await kalemler(521), (await ayna(521))?.nedenler], [[ilk, '4'], []]);
-    assert.deepEqual([await kalemler(522), (await ayna(522))?.nedenler], [[ilk], [LOGODAN_ALMA_ILETILERI.iptal]]);
+    assert.deepEqual([await kalemler(522), (await ayna(522))?.nedenler], [[ilk], []]);
+    assert.equal((await ortam.sahip.tek<{ durum: string }>('SELECT durum FROM siparisler_siparis WHERE id = $1', [(await ayna(522))!.core_id]))?.durum, 'iptal', 'bağsız taslak iptal olur');
     assert.deepEqual([await kalemler(523), (await ayna(523))?.nedenler[0]], [[ilk], SATIS_SIPARISI_ILETILERI.paraDegismis]);
   });
 });

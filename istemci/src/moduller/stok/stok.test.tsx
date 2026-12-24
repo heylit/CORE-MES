@@ -556,8 +556,8 @@ describe('Mal kabul', () => {
     expect(within(bolum).getByRole('button', { name: /Plastik kasa/ }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  // 4477: kartı GKK isteyen stok satırı satın almada ve "diğer"de karantinaya girer; satır bunu kaydetmeden önce söyler. İadede ve GKK'sız kartta yok.
-  it('GKK kartlı satırda "GKK\'ya gider" satın almada ve diğerde görünür; iadede ve GKK\'sız kartta görünmez', async () => {
+  // 4477: kartı GKK isteyen stok satırı satın almada ve "diğer"de karantinaya girer; satır bunu kaydetmeden önce söyler. Müşteri iadesi kartın ayarına bakmaz (4892).
+  it('GKK kartlı satırda "GKK\'ya gider" satın almada ve diğerde görünür, GKK\'sız kartta görünmez; müşteri iadesinde ikisinde de görünür (4892)', async () => {
     const ozet = (gkk: boolean) => ({ ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg', gkk } } satisfies MalzemeOzetiCevabi);
     const ayrinti = { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } };
     for (const gkk of [true, false]) {
@@ -577,7 +577,7 @@ describe('Mal kabul', () => {
       fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'satin_alma' } });
       expect(gorunur()).toBe(gkk);
       fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
-      expect(gorunur()).toBe(false);
+      expect(gorunur()).toBe(true);
       cleanup();
     }
   });
@@ -594,9 +594,9 @@ describe('Mal kabul', () => {
     'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: { konumId: 3, kod: 'A-02-01' } }),
     'POST /stok/mal-kabul': () => json(200, { belge: { id: 1, no: 'MK-000001', tur: 'diger', irsaliyeNo: null, zaman: '2026-10-07T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [1] }),
   });
-  const kalemAc = async (): Promise<void> => {
+  const kalemAc = async (tur: 'diger' | 'iade' = 'diger'): Promise<void> => {
     ac('/stok/mal-kabul');
-    await digerSec();
+    fireEvent.change(await screen.findByLabelText('Tür'), { target: { value: tur } });
     fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
     fireEvent.change(await screen.findByLabelText(/Sayılan miktar \(kg\)/), { target: { value: '3' } });
   };
@@ -634,10 +634,10 @@ describe('Mal kabul', () => {
     expect(kabulSatiri(istekler)).not.toHaveProperty('konumId');
   });
 
-  // Raf iadede Konum olarak seçilir, tür "diğer" olunca kalem GKK'ya döner.
-  const iadedeRafSec = async (): Promise<void> => {
+  // GKK'sız kart: raf "diğer"de Konum olarak seçilir, tür müşteri iadesi olunca kalem GKK'ya döner (4892).
+  const digerdeRafSec = async (): Promise<void> => {
     ac('/stok/mal-kabul');
-    fireEvent.change(await screen.findByLabelText('Tür'), { target: { value: 'iade' } });
+    fireEvent.change(await screen.findByLabelText('Tür'), { target: { value: 'diger' } });
     fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
     fireEvent.change(await screen.findByLabelText(/Sayılan miktar \(kg\)/), { target: { value: '3' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Uygula' }));
@@ -678,11 +678,11 @@ describe('Mal kabul', () => {
   });
 
   it("4682 b: kalem GKK'ya dönünce seçilen raf hedefe, GKK'dan çıkınca hedef konuma geçer; ikisi birden gitmez", async () => {
-    const istekler = kalemKur(true, undefined, KONUM_3('raf_gozu'));
-    await iadedeRafSec();
-    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'diger' } });
-    await waitFor(() => expect((screen.getByLabelText('Hedef raf') as HTMLInputElement).value).toBe('A-02-01'));
+    const istekler = kalemKur(false, undefined, KONUM_3('raf_gozu'));
+    await digerdeRafSec();
     fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
+    await waitFor(() => expect((screen.getByLabelText('Hedef raf') as HTMLInputElement).value).toBe('A-02-01'));
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'diger' } });
     await waitFor(() => expect((screen.getByLabelText('Konum') as HTMLInputElement).value).toBe('A-02-01'));
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
     await waitFor(() => expect(kabulSatiri(istekler)).toMatchObject({ konumId: 3 }));
@@ -690,9 +690,9 @@ describe('Mal kabul', () => {
   });
 
   it("4682 b: GKK'ya dönen kalemde rafa yerleştirmenin reddedeceği yer (istasyon) hedefe geçmez, düşer", async () => {
-    const istekler = kalemKur(true, undefined, KONUM_3('istasyon'));
-    await iadedeRafSec();
-    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'diger' } });
+    const istekler = kalemKur(false, undefined, KONUM_3('istasyon'));
+    await digerdeRafSec();
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
     const hedef = await screen.findByLabelText('Hedef raf') as HTMLInputElement;
     // Alan karantina listesi okunmadan önce de boş görünür; yer ancak liste gelince (kodu ipucunda) düşer.
     expect(await screen.findByText('Önce karantina (ORN-KRN-1). İsteğe bağlı; onaydan sonra.')).toBeTruthy();
@@ -722,13 +722,13 @@ describe('Mal kabul', () => {
     ['sonradan elle seçilen karantinaya dokunulmaz', false, true, 51],
   ])("4682 b: GKK'dan çıkan kalemde GKK için seçilen karantina konumu düşer: %s", async (_ad, hedefli, elle, konumId) => {
     const krn = [KONUM_902(50, 'ORN-KRN-1', 'karantina'), KONUM_902(51, 'ORN-KRN-2', 'karantina')];
-    const istekler = kalemKur(true, krn, { ...KONUM_3('raf_gozu'),
+    const istekler = kalemKur(false, krn, { ...KONUM_3('raf_gozu'),
       'GET /stok/konumlar/51': () => json(200, { konum: krn[1], raf: null, bakiyeler: [], haritaYeri: null, zemin: null }),
       'GET /stok/konumlar?metin=krn-2&sayfaBoyu=200': () => json(200, { satirlar: [krn[1]], toplam: 1 }) });
-    await kalemAc();
+    await kalemAc('iade');
     fireEvent.change(await screen.findByLabelText('Karantina konumu'), { target: { value: '51' } });
     if (hedefli) fireEvent.click(screen.getByRole('button', { name: 'Uygula' }));
-    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'diger' } });
     const konum = await screen.findByLabelText('Konum') as HTMLInputElement;
     await waitFor(() => expect(konum.value).toBe(hedefli ? 'A-02-01' : ''));
     if (elle) {
@@ -768,12 +768,13 @@ describe('Mal kabul', () => {
   });
 
   // 4477: not yalnız stok satırında; hizmet (fason gönderim) ve fason dönüşü satırı GKK'ya gitmez.
-  it('gkkGiderMi: GKK kartlı satın alma ve diğer stok satırında var; hizmet ve fason dönüşü satırında, iadede ve GKK\'sız kartta yok', () => {
+  it('gkkGiderMi: GKK kartlı satın alma ve diğer stok satırında var; iadede kartın ayarı ne olursa olsun var (4892); hizmet ve fason dönüşü satırında, GKK\'sız kartta yok', () => {
     const stok = { hizmetKarti: '', fasonIsEmriId: '' };
     expect([gkkGiderMi('satin_alma', true, stok), gkkGiderMi('diger', true, stok)]).toEqual([true, true]);
     expect(gkkGiderMi('satin_alma', true, { ...stok, hizmetKarti: '903' })).toBe(false);
     expect(gkkGiderMi('diger', true, { ...stok, fasonIsEmriId: '41' })).toBe(false);
-    expect([gkkGiderMi('iade', true, stok), gkkGiderMi('diger', false, stok), gkkGiderMi('diger', undefined, stok)]).toEqual([false, false, false]);
+    expect([gkkGiderMi('iade', true, stok), gkkGiderMi('iade', false, stok), gkkGiderMi('iade', undefined, stok)]).toEqual([true, true, true]);
+    expect([gkkGiderMi('diger', false, stok), gkkGiderMi('diger', undefined, stok)]).toEqual([false, false]);
   });
 
   it('4477: diğer belgesinin düzeltmesinde GKK kartlı satır "GKK\'ya gider" notunu gösterir', async () => {

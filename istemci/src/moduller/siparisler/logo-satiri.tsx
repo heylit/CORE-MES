@@ -3,7 +3,7 @@ import type { LogoAynaKalemi } from '#paylasilan/sozlesme/logo.ts';
 import type { BirlesikSiparisSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { LOGO_DURUM_ADI, Rozet } from '../../ortak/arayuz/index.ts';
 import { BEKLEYEN_HALI, KalemKarti, aynaParaMetni, eksikOzeti } from '../logo/disari.ts';
-import { miktarMetni, tarihMetni } from './gorunum.ts';
+import { miktarMetni, tarihMetni, terminMetni } from './gorunum.ts';
 
 // 4763: henüz sipariş olmamış Logo belgesinin sipariş listesindeki satırı. Sipariş kimliği yoktur; satır anahtarı sunucudaki birleşik
 // sıralamadaki gibi eksi Logo kayıt numarasıdır, siparişlerle çakışmaz. Kalem satırında yalnız `logoKalemi` hücreleri dolar.
@@ -13,6 +13,8 @@ export const logoSatiri = (b: Extract<BirlesikSiparisSatiri, { kaynak: 'logo' }>
 const kalemAdi = (k: LogoAynaKalemi): string => [k.kod, k.ad].filter(Boolean).join(' · ') || '—';
 const kalemMiktari = (k: LogoAynaKalemi): string | null => (k.miktar === null ? null : `${miktarMetni(k.miktar)}${k.birim ? ` ${k.birim}` : ''}`);
 const kalemFiyati = (k: LogoAynaKalemi, b: LogoSatiri): string | null => (k.birimFiyat === null ? null : aynaParaMetni(k.birimFiyat, b.paraBirimi));
+// Okunamayan belgenin termini bilinmez; "Termin yok" yalnız okunan belgede yazılır.
+export const belgeTermini = (b: Pick<LogoSatiri, 'hal' | 'termin'>): string => (b.termin === null && b.hal === 'okunamadi' ? '—' : terminMetni(b.termin));
 const tekKalem = (b: LogoSatiri): LogoAynaKalemi | null => (b.kalemler.length === 1 ? b.kalemler[0] ?? null : null);
 const kalemMetni = (b: LogoSatiri): string | null => {
   const k = tekKalem(b);
@@ -32,7 +34,7 @@ const HUCRE: Readonly<Record<string, (b: LogoSatiri) => ReactNode>> = {
   ),
   firma: (b) => (b.coreFirma !== null ? b.coreFirma.ad : <span className="tc-sp-ad"><span>{logoFirmaAdi(b)}</span><span className="tc-sp-soluk">CORE'da yok</span></span>),
   siparisTarihi: (b) => tarihMetni(b.tarih),
-  termin: (b) => (b.termin === null ? '—' : tarihMetni(b.termin)),
+  termin: belgeTermini,
   tutar: (b) => (b.net === null ? null : <span className="tc-sp-ad"><span>{aynaParaMetni(b.net, b.paraBirimi)}</span><span className="tc-sp-soluk">Logo tutarı</span></span>),
   kalem: kalemMetni,
   miktar: (b) => tekten(b, kalemMiktari),

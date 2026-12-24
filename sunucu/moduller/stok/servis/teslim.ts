@@ -30,7 +30,7 @@ import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, hammaddeninSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
-  kartPayliSatir, SEPETTE_BASKA_KART, islenenLotunAdimi, type KartKalani, planaSayilirMi,
+  kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import { hurdaLotuMu, islenmisLotMetni, kaliteLotuEngeli, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
@@ -112,6 +112,13 @@ async function sepetHedefOnerisi(db: Db, malzemeId: number, kaynakKonumId: numbe
     : hammaddeninSonrakiYeri(rota, buradaki, new Set(e.isEmirleri.filter((i) => i.bilesenler.some((b) => b.malzeme.id === malzemeId)).map((i) => i.opNo)));
   return 'yok' in sonraki ? null : sonraki.istasyonId;
 }
+// Gözdeki lotun kişinin sepetindeki satırları, geçerli kartlarıyla; kilitlidir ki araya giren gönderim ya da ikinci cihaz satırı değiştirmesin.
+async function ayniLotSatirlari(db: Db, kisiId: number, l: { malzemeId: number; kaynakKonumId: number | null; partiId: number }) {
+  const satirlar = (await sorgular.sepetSatirlari(db, kisiId, true)).filter((x) => x.malzemeId === l.malzemeId && x.kaynakKonumId === l.kaynakKonumId && x.partiId === l.partiId);
+  const sonuc: (sorgular.SepetHam & { kart: number | null })[] = [];
+  for (const x of satirlar) sonuc.push({ ...x, kart: x.refakatPartisiId === null ? null : (await sorgular.etkinRefakatPartisiBul(db, x.refakatPartisiId))?.id ?? x.refakatPartisiId });
+  return sonuc;
+}
 export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Promise<SepetCevabi> {
   if (!(await malzemeOzeti(db, g.malzemeId))) throw dogrulama('Malzeme kartı bulunamadı.', 'malzemeId');
   let partiId: number | null = null;
@@ -132,9 +139,6 @@ export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Pr
       const engel = refakatTeslimEngeli(r, { malzemeId: g.malzemeId, partiId, uretimEmriId: undefined });
       if (engel) throw dogrulama(engel, 'refakatPartisiId');
     }
-    const buradaki = (await sorgular.sepetSatirlari(db, kisiId)).find((x) => x.malzemeId === g.malzemeId && x.kaynakKonumId === g.kaynakKonumId && x.partiId === partiId);
-    const oncekiKart = buradaki?.refakatPartisiId == null ? null : await sorgular.etkinRefakatPartisiBul(db, buradaki.refakatPartisiId);
-    if (oncekiKart !== null && oncekiKart.id !== r.id) throw dogrulama(SEPETTE_BASKA_KART((await refakatPartileriCevir(db, [oncekiKart]))[0]!.etiket), 'refakatPartisiId');
     refakatPartisiId = r.id;
     kart = r;
     kartEmriId = r.uretimEmriId;
@@ -158,11 +162,20 @@ export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Pr
   }
   if (g.hedef) hedefKonumId = 'istasyonId' in g.hedef ? await istasyonKonumuBul(db, g.hedef.istasyonId, 'hedef') : (await aktifKonum(db, g.hedef.konumId, 'hedef')).id;
   if (hedefKonumId !== null && hedefKonumId === g.kaynakKonumId) hedefKonumId = null;
+  const ek = { kisiId, miktar: bindenMetin(binde(g.miktar)), refakatPartisiId, hedefKonumId, istekId };
   // 3088: lotlu satırda aynı etiketin ikinci okutması lotu iki kez saymaz; partisiz satır art arda sayılarak toplanır (1919 a).
   const serbest = g.kaynakKonumId === undefined || partiId === null ? null
     : await sorgular.lotunGozdekiSerbesti(db, g.malzemeId, g.kaynakKonumId, partiId);
-  const tavan = serbest === null || kart === null ? serbest : bindenMetin(await kartinSepetTavani(db, kart, g.kaynakKonumId!, binde(serbest), binde(g.miktar)));
-  await korumali(() => sorgular.sepeteEkle(db, { kisiId, malzemeId: g.malzemeId, kaynakKonumId: g.kaynakKonumId ?? null, partiId, miktar: bindenMetin(binde(g.miktar)), refakatPartisiId, hedefKonumId, tavan, istekId }));
+  const kartin = serbest === null || kart === null ? null : await kartinSepetTavani(db, kart, g.kaynakKonumId!, binde(serbest), binde(g.miktar));
+  const ayniLot = partiId === null ? [] : await ayniLotSatirlari(db, kisiId, { malzemeId: g.malzemeId, kaynakKonumId: g.kaynakKonumId!, partiId });
+  const satir = sepetSatiriSec(ayniLot, refakatPartisiId);
+  // Lotun öteki satırlardaki miktarı bu satıra kalmaz: iki kartın toplamı gözdekini aşmaz.
+  const otekiler = ayniLot.filter((x) => x.id !== satir?.id).reduce((t, x) => t + binde(x.miktar), 0n);
+  const kalan = serbest === null ? null : binde(serbest) - otekiler;
+  if (satir === null && kalan !== null && kalan <= 0n) throw dogrulama(otekiler > 0n ? SEPETTE_LOT_BITTI : LOT_YOLDA, 'miktar');
+  const tavan = kalan === null ? null : bindenMetin(kartin !== null && kartin < kalan ? kartin : kalan);
+  await korumali<unknown>(() => (satir === null ? sorgular.sepeteEkle(db, { ...ek, malzemeId: g.malzemeId, kaynakKonumId: g.kaynakKonumId ?? null, partiId, tavan })
+    : sorgular.sepetSatirinaEkle(db, satir.id, { ...ek, tavan })));
   return sepet(db, kisiId);
 }
 // Herkese sepet (Soru 133): her satır kendi hedefine ayrı yoldaki teslim olur; bir satırın reddi ötekileri durdurmaz, satır sepette kalır ve nedeni döner.
@@ -202,18 +215,28 @@ export async function sepetGonder(db: Db, k: Kullanici, g: SepetTeslimEtKomutu):
   return acilanKartlar.length === 0 ? { teslimler, kalanlar } : { teslimler, kalanlar, acilanKartlar };
 }
 // 3337 (3337-2 a): "Refakat kartına dönüştür". Lotlu sepet satırı seçilen emrin kartına dönüşür ve sepette kalır; Teslim et satırı kartla
-// gönderir. Hedefi olmayan satıra kartın emrinden hedef önerilir. Kart zaten açıksa aynı kart bağlanır.
+// gönderir. Hedefi olmayan satıra kartın emrinden hedef önerilir. Kart zaten açıksa aynı kart bağlanır; o kartın satırı varsa iki satır birleşir.
 export async function sepetSatiriniKartaDonustur(db: Db, kisiId: number, g: { uretimEmriId: number; sepetSatirId: number; adet?: number | undefined; receteDisiOnay?: true | undefined }): Promise<RefakatPartisiCevabi> {
   const satir = (await sorgular.sepetSatirlari(db, kisiId, true)).find((x) => x.id === g.sepetSatirId);
   if (!satir) throw bulunamadi('Sepet satırı bulunamadı.');
   if (satir.refakatPartisiId !== null) throw cakisma('Bu satır zaten refakat kartına dönüştü.');
   const dogan = await sepetteDogur(db, kisiId, satir, g);
   const c = dogan === null ? await refakatPartisiAc(db, kisiId, g) : await refakatPartisiOku(db, dogan.id);
-  if (dogan !== null) await sorgular.sepetPartisi(db, satir.id, kisiId, dogan.partiId);
   const kart = (await sorgular.refakatPartisiBul(db, c.refakat.id))!;
   const hedef = satir.hedefKonumId !== null ? null : await sepetHedefOnerisi(db, satir.malzemeId, satir.kaynakKonumId, kart);
-  const hedefKonumId = hedef === null ? null : await istasyonKonumuBul(db, hedef, 'hedef');
-  if (!(await sorgular.sepetSatirinaKartBagla(db, satir.id, kisiId, kart.id, hedefKonumId === satir.kaynakKonumId ? null : hedefKonumId))) throw bulunamadi('Sepet satırı bulunamadı.');
+  const onerilen = hedef === null ? null : await istasyonKonumuBul(db, hedef, 'hedef');
+  const hedefKonumId = onerilen === satir.kaynakKonumId ? null : onerilen;
+  const partiId = dogan?.partiId ?? satir.partiId;
+  const kartin = partiId === null ? undefined : (await ayniLotSatirlari(db, kisiId, { malzemeId: satir.malzemeId, kaynakKonumId: satir.kaynakKonumId, partiId })).find((x) => x.kart === kart.id);
+  if (kartin === undefined) {
+    if (!(await korumali(() => sorgular.sepetSatirinaKartBagla(db, satir.id, kisiId, kart.id, partiId, hedefKonumId)))) throw bulunamadi('Sepet satırı bulunamadı.');
+    return c;
+  }
+  // Birleşen satırda kartın kendi hedefi kalır; istek bağı yalnız iki satırda aynıysa kalır.
+  await sorgular.sepettenSil(db, satir.id, kisiId);
+  await sorgular.sepetSatirinaEkle(db, kartin.id, {
+    kisiId, miktar: satir.miktar, refakatPartisiId: null, hedefKonumId: kartin.hedefKonumId ?? satir.hedefKonumId ?? hedefKonumId, istekId: satir.istekId, tavan: null,
+  });
   return c;
 }
 export async function sepetSatiriDegistir(db: Db, kisiId: number, id: number, miktar: string): Promise<SepetCevabi> {
@@ -230,26 +253,42 @@ interface Ayirma { satirId: number; malzemeId: number; konumId: number; partiId:
 async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean): Promise<{ satirIdler: number[]; ayirmalar: Ayirma[] }> {
   const satirlar = await sorgular.sepetSatirlari(db, kisiId, true);
   if (satirlar.length === 0) throw gecersiz('Sepet boş.');
-  const ayirmalar: Ayirma[] = [], eksikler: { malzemeId: number; mevcut: string; istenen: string }[] = [];
+  const satirinki = new Map<number, Ayirma[]>(satirlar.map((s) => [s.id, []]));
+  const eksikler: { malzemeId: number; mevcut: string; istenen: string }[] = [];
   let kabul: number | null = null;
   await siraliKilitle(db, ...satirlar.map((s) => ({ malzemeId: s.malzemeId, konumId: s.kaynakKonumId, partiId: s.partiId })));
+  // Aynı bakiyeden düşen satırlar birlikte denetlenir: tek tek yeten iki satır stoğu sessizce eksiye düşürmesin.
+  const anahtar = (a: { malzemeId: number; konumId: number; partiId: number | null }): string => `${a.malzemeId}:${a.konumId}:${a.partiId ?? ''}`;
+  const ayrilan = new Map<string, bigint>();
+  const ayir = (a: Ayirma): void => {
+    satirinki.get(a.satirId)!.push(a);
+    ayrilan.set(anahtar(a), (ayrilan.get(anahtar(a)) ?? 0n) + binde(a.miktar));
+  };
+  // Yeri belli satırlar önce: kaynaksız satır onlardan kalanı, varsa başka gözü alır.
+  const yetmeyen = new Map<string, { malzemeId: number; mevcut: bigint }>();
   for (const s of satirlar) {
-    if (s.kaynakKonumId !== null) {
-      const b = await sorgular.bakiyeKilitle(db, s.malzemeId, s.kaynakKonumId, s.partiId);
-      const mevcut = b?.miktar ?? '0', yeterli = binde(mevcut) >= binde(s.miktar);
-      await eksiKaliteDenetle(db, { malzemeId: s.malzemeId, konumId: s.kaynakKonumId, partiId: s.partiId }, mevcut, s.miktar);
-      if (!yeterli) eksikler.push({ malzemeId: s.malzemeId, mevcut: bindenMetin(binde(mevcut)), istenen: bindenMetin(binde(s.miktar)) });
-      ayirmalar.push({ satirId: s.id, malzemeId: s.malzemeId, konumId: s.kaynakKonumId, partiId: s.partiId, partiSecimi: s.partiId === null ? null : 'kisi', miktar: bindenMetin(binde(s.miktar)), onayliEksi: !yeterli });
-      continue;
-    }
+    if (s.kaynakKonumId === null) continue;
+    const yer = { malzemeId: s.malzemeId, konumId: s.kaynakKonumId, partiId: s.partiId };
+    const mevcut = binde((await sorgular.bakiyeKilitle(db, s.malzemeId, s.kaynakKonumId, s.partiId))?.miktar ?? '0');
+    const kalan = mevcut - (ayrilan.get(anahtar(yer)) ?? 0n), yeterli = kalan >= binde(s.miktar);
+    await eksiKaliteDenetle(db, yer, bindenMetin(kalan), s.miktar);
+    if (!yeterli) yetmeyen.set(anahtar(yer), { malzemeId: s.malzemeId, mevcut });
+    ayir({ satirId: s.id, ...yer, partiSecimi: s.partiId === null ? null : 'kisi', miktar: bindenMetin(binde(s.miktar)), onayliEksi: !yeterli });
+  }
+  for (const [k, e] of yetmeyen) eksikler.push({ malzemeId: e.malzemeId, mevcut: bindenMetin(e.mevcut), istenen: bindenMetin(ayrilan.get(k)!) });
+  for (const s of satirlar) {
+    if (s.kaynakKonumId !== null) continue;
     const b = await sorgular.serbestBakiyeler(db, s.malzemeId);
-    const o = cikisOnerisi(b.map((x) => ({ bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: x.miktar, ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), s.miktar, sktBugun());
+    const oner = (miktarOf: (x: BakiyeHam) => string) => cikisOnerisi(b.map((x) => ({ bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: miktarOf(x), ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), s.miktar, sktBugun());
+    const o = oner((x) => bindenMetin(binde(x.miktar) - (ayrilan.get(anahtar(x)) ?? 0n)));
     let kalan = binde(s.miktar);
-    for (const x of o.oneriler) { ayirmalar.push({ satirId: s.id, malzemeId: s.malzemeId, konumId: x.konumId, partiId: x.partiId, partiSecimi: x.partiId === null ? null : 'en_eski', miktar: x.miktar, onayliEksi: false }); kalan -= binde(x.miktar); }
+    for (const x of o.oneriler) { ayir({ satirId: s.id, malzemeId: s.malzemeId, konumId: x.konumId, partiId: x.partiId, partiSecimi: x.partiId === null ? null : 'en_eski', miktar: x.miktar, onayliEksi: false }); kalan -= binde(x.miktar); }
     if (kalan > 0n) {
-      eksikler.push({ malzemeId: s.malzemeId, mevcut: o.mevcut, istenen: bindenMetin(binde(s.miktar)) });
-      const son = o.oneriler[o.oneriler.length - 1];
-      ayirmalar.push({ satirId: s.id, malzemeId: s.malzemeId, konumId: son?.konumId ?? (kabul ??= await kabulKonumu(db)), partiId: son?.partiId ?? null, partiSecimi: son?.partiId ? 'en_eski' : null, miktar: bindenMetin(kalan), onayliEksi: true });
+      // Bakiyeyi sepetin öteki satırı tükettiyse eksik yine o bakiyededir; ileti ikisinin toplamını yazar.
+      const butun = oner((x) => x.miktar);
+      eksikler.push({ malzemeId: s.malzemeId, mevcut: butun.mevcut, istenen: bindenMetin(binde(s.miktar) + binde(butun.mevcut) - binde(o.mevcut)) });
+      const son = o.oneriler[o.oneriler.length - 1] ?? butun.oneriler[butun.oneriler.length - 1];
+      ayir({ satirId: s.id, malzemeId: s.malzemeId, konumId: son?.konumId ?? (kabul ??= await kabulKonumu(db)), partiId: son?.partiId ?? null, partiSecimi: son?.partiId ? 'en_eski' : null, miktar: bindenMetin(kalan), onayliEksi: true });
     }
   }
   if (eksikler.length > 0 && !eksiOnay) {
@@ -258,7 +297,7 @@ async function sepetiAyir(db: Db, kisiId: number, eksiOnay: boolean): Promise<{ 
     throw onayGerekli(`Yetersiz stok: ${eksikler.map((e) => `${ad.get(e.malzemeId) ?? `kart ${e.malzemeId}`} mevcut ${e.mevcut}, istenen ${e.istenen}`).join('; ')}. Yine de teslim etmek için onaylayın; bakiye eksiye düşer.`,
       { mevcut: ilk.mevcut, eksikler });
   }
-  return { satirIdler: satirlar.map((x) => x.id), ayirmalar };
+  return { satirIdler: satirlar.map((x) => x.id), ayirmalar: satirlar.flatMap((x) => satirinki.get(x.id)!) };
 }
 async function fisOzetiCevir(db: Db, f: sorgular.FisHam): Promise<FisOzeti> {
   const { kisiId, ...geri } = f;

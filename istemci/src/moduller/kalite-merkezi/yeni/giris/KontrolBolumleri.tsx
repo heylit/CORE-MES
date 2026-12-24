@@ -64,12 +64,12 @@ const miktar = (m: string | null, b: string | null): string | null => (m === nul
 
 // 4590: talep ve siparişin GKK'da bakılan bilgisi (fiyatsız). Talepteki açıklama ve kabul sınırı malın neye göre kabul edileceğini söyler;
 // siparişsiz girişte talep yoktur. 4645: formun giriş bölümünde açılır alan; kapalı gelir.
-export function TalepBolumu({ t, siparissiz }: { t: KmGkkTalepBilgisi | null | undefined; siparissiz: boolean }) {
+export function TalepBolumu({ t, siparissiz, iade = false }: { t: KmGkkTalepBilgisi | null | undefined; siparissiz: boolean; iade?: boolean }) {
   if (t === undefined) return null;
   return (
     <AcilirBolum baslik={t ? `Talep ve sipariş · ${t.talepNo}` : 'Talep ve sipariş'} simge="file">
       {t === null
-        ? <p className="tc-km-gkk-soluk">{siparissiz ? 'Siparişsiz giriş: talep ve sipariş bağı yok.' : 'Siparişe bağlı talep bulunamadı.'}</p>
+        ? <p className="tc-km-gkk-soluk">{iade ? 'Müşteri iadesi: talep ve satın alma siparişi yok.' : siparissiz ? 'Siparişsiz giriş: talep ve sipariş bağı yok.' : 'Siparişe bağlı talep bulunamadı.'}</p>
         : (
           <>
             <h4 className="tc-km-gkk-alt-baslik">Talep</h4>

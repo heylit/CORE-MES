@@ -1,0 +1,67 @@
+import type { Db } from '#cekirdek/db.ts';
+import { cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
+import type { UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { siparisSatirlari } from '../../satin-alma/disari.ts';
+import { isEmriOzetleri, type FasonDonusu } from '../../uretim-emirleri/disari.ts';
+import { bindenMetin, binde, stoklanirMi } from '../kurallar.ts';
+import * as sorgular from '../sorgular.ts';
+import {
+  DONUS_FARKLI_KART, DONUS_KART_YOK, DONUS_SATIR_SEC, DONUS_SIPARISSIZ, DONUS_YETKISI, DONUS_BELGESI_BUGUN, donusSiparisi, donusSiparisAsimi,
+} from '../uretim-girisi-kurallar.ts';
+import { fasonDonenKartlari, fasonDonusMiktari, gidisHedefi } from './dis-akis.ts';
+import { fasonTeslimi, malKabulNosuAl, malKabulYap } from './giris.ts';
+
+// 4770 D3: tabloda yazılan fason dönüşü mal kabulle girer. Belge no sayacı mal kabuldeki gibi emirlerden önce kilitlenir; ters sıra iki
+// kaydı birbirine kilitlerdi.
+export async function donusBelgeleri(db: Db, g: UretimGirisiKontrolGirdisi): Promise<Map<number, string>> {
+  const artan = g.operasyonlar.filter((o) => [o.saglam, o.hurda].some((t) => t !== undefined && t.yeni > (t.eski ?? 0))).map((o) => o.isEmriId);
+  const isler = artan.length === 0 ? new Map() : await isEmriOzetleri(db, artan);
+  const nolar = new Map<number, string>();
+  for (const id of artan) if (isler.get(id)?.kaynak?.tur === 'fason') nolar.set(id, await malKabulNosuAl(db));
+  return nolar;
+}
+
+export async function donusYaz(db: Db, k: Kullanici, no: string | undefined, g: FasonDonusu): Promise<string[]> {
+  if (!islemVarMi(k, 'stok.giris') && !islemVarMi(k, 'stok.fason-donus')) throw yetkiYok(DONUS_YETKISI);
+  const malzemeId = (await fasonDonenKartlari(db, [g.isEmriId])).get(g.isEmriId);
+  if (malzemeId === undefined) throw cakisma(DONUS_KART_YOK);
+  const uygun = await hizmetSatirlari(db, g.isEmriId);
+  const satir = uygun.length === 1 ? uygun[0] : uygun.find((x) => x.id === g.siparisSatirId);
+  if (satir === undefined && uygun.length > 0) {
+    throw dogrulama(DONUS_SATIR_SEC, 'siparisSatirId', { secim: { tur: 'siparis', isEmriId: g.isEmriId, secenekler: uygun.map((x) => ({ id: x.id, ad: donusSiparisi(x) })) } satisfies UretimGirisiSecimi });
+  }
+  let baglanir = false;
+  if (satir !== undefined) {
+    if (satir.uygulananMalzemeNo !== null && satir.uygulananMalzemeNo !== malzemeId) throw cakisma(DONUS_FARKLI_KART);
+    const adet = BigInt(g.saglam) * 1000n;
+    const t = await fasonTeslimi(db, satir.birim, malzemeId, { adet, miktar: (await fasonDonusMiktari(db, g.isEmriId, adet)) ?? adet }, undefined, 'siparisSatirId');
+    baglanir = !('eksik' in t);
+    if (!('eksik' in t) && binde(t.miktar) > binde(satir.kalanMiktar)) throw cakisma(donusSiparisAsimi(satir, t.miktar));
+  }
+  const c = await malKabulYap(db, k, {
+    tur: 'satin_alma',
+    satirlar: [{
+      malzemeId, miktar: bindenMetin(BigInt(g.saglam) * 1000n), parti: null, ambalaj: null, ...(satir === undefined ? {} : { siparisSatirId: satir.id }),
+      fasonIsi: { isEmriId: g.isEmriId, ...(g.hasarli > 0 ? { hasarAdet: g.hasarli } : {}) },
+    }],
+  }, () => undefined, { ...(no === undefined ? {} : { no }), donus: { an: g.an } });
+  return [
+    satir === undefined ? DONUS_SIPARISSIZ : baglanir ? `Dönüş ${donusSiparisi(satir)} siparişine yazılır.` : null, ...(c.uyarilar ?? []),
+    tesisGunu(Date.parse(g.an)) === tesisGunu(Date.now()) ? null : DONUS_BELGESI_BUGUN,
+  ].filter((x) => x !== null);
+}
+
+// İşe bağlı malzeme alımı da olabilir; mal kabul dönüşü yalnız hizmet satırına bağlar.
+async function hizmetSatirlari(db: Db, isEmriId: number): Promise<Awaited<ReturnType<typeof siparisSatirlari>>> {
+  const satirlar = (await siparisSatirlari(db)).filter((x) => x.isEmriId === isEmriId && x.malzemeNo !== null);
+  const kartlar = await malzemeOzetleri(db, satirlar.map((x) => x.malzemeNo!));
+  return satirlar.filter((x) => { const k = kartlar.get(x.malzemeNo!); return k !== undefined && !stoklanirMi(k.tur); });
+}
+
+export async function donulenYer(db: Db, g: { oncekiIsEmriId: number | null; hedefKonumId: number | null }): Promise<string> {
+  const k = await sorgular.konumBul(db, await gidisHedefi(db, g));
+  return k === null ? '' : k.ad ?? k.kod;
+}

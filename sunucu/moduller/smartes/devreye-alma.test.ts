@@ -242,8 +242,11 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     assert.deepEqual([(await listede(e))?.fark, (await listede(e))?.engel], [0, SAYIM_ESKI]);
     await o().sahip.sorgu('UPDATE smartes_is_emri SET gecmis_sayim_bitti = NULL WHERE smartes_id = $1', [e.satirlar[0]]);
     assert.deepEqual((await op10())?.slice(5), [0, GECMIS_OKUNUYOR]);
+    // Bekleyen 12 adet, SmartES'in adedi okunduktan sonra geldi: o adette olup olmadığı bilinmez, fark ondan artandır.
     await ilerlet(e, [100, 60, 20]);
-    assert.deepEqual(await op10(), [100, 100, 12, 5, -12, 0, CORE_FAZLA]);
+    assert.deepEqual(await op10(), [100, 100, 12, 5, 0, 0, null]);
+    await ilerlet(e, [88, 60, 20]);
+    assert.deepEqual(await op10(), [88, 100, 12, 5, -12, 0, CORE_FAZLA]);
     for (const [ad, f] of [['eksi fark', [[10, 1]]], ['farksız adım', [[20, 1]]], ['aynı adım iki kez', [[10, 0], [10, 0]]]] as [string, [number, number][]][]) {
       const r = await istek(c.yazan, 'GET', `/smartes/devreye-alma/${String(e.id)}?farklar=${farkMetni(e, f)}`);
       assert.equal(r.statusCode, 400, ad);
@@ -447,11 +450,13 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
   const yazilanlar = () => o().sahip.tek(`SELECT (SELECT count(*) FROM stok_hareketi) AS h, (SELECT count(*) FROM uretim_sayimi) AS s, (SELECT count(*) FROM smartes_devreye_alma) AS a,
     (SELECT count(*) FROM stok_malzeme_fisi) AS f, (SELECT sum(miktar) FROM stok_bakiye) AS b, (SELECT count(*) FROM stok_parti) AS p`);
   // İstekler gönderilirken emrin satırı başka işlemde kilitlidir; istekler beklerken kilit bırakılır.
-  const kilitBeklerken = async <T,>(emirId: number, kac: number, yap: () => Promise<T>[]): Promise<T[]> => {
+  // arada: istekler kilitte beklerken, kilit bırakılmadan önce biten iş.
+  const kilitBeklerken = async <T,>(emirId: number, kac: number, yap: () => Promise<T>[], arada?: () => Promise<void>): Promise<T[]> => {
     const istekler = await o().vt.tx(async (db) => {
       const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid FROM uretim_emri WHERE id = $1 FOR UPDATE', [emirId]))!;
       const hepsi = yap();
       await kilitteBekleyenler(o().sahip, pid, kac);
+      await arada?.();
       return { hepsi };
     });
     return Promise.all(istekler.hepsi);
@@ -1652,7 +1657,8 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
       const idF = await istegi(f);
       const { ozet: ozetF } = await onaycininki(f);
       // Onay emir kilidini beklerken geri çekme geçer; onay artık bekleyen istek bulmaz.
-      const [onay, geri] = await kilitBeklerken(f.id, 1, () => [istekte(f, idF, 'onayla', { ozet: ozetF }), istekte(f, idF, 'geri-cek', {}, c.yazan)]);
+      let geri: Awaited<ReturnType<typeof istekte>> | undefined;
+      const [onay] = await kilitBeklerken(f.id, 1, () => [istekte(f, idF, 'onayla', { ozet: ozetF })], async () => { geri = await istekte(f, idF, 'geri-cek', {}, c.yazan); });
       assert.deepEqual([onay?.statusCode, geri?.statusCode], [409, 200]);
       assert.equal(await stokta(u.hm), 50);
     });

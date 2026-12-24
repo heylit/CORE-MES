@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
-  kesmeKapsamReddi,
+  AZAMI_FREZE_ONERISI, kesmeKapsamReddi, takimGereksinimleri, takimKesmeDegerleri, type KesmeKapsami, type OnerilecekTakim,
   onRotaKritiklikReddi, onRotaMaddeReddi, kuralParametreReddi, kuralTipReddi, kuralEslesmesi,
-  akisSayilari, ayniRevizyon, sureOnerileriEsle, sureOrtancasi, SURE_AZ_OLCUM, type SureAdayAdimi, type SureAdayi, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
+  akisSayilari, ayniRevizyon, sureOnerileriEsle, sureOrtancasi, SURE_AZ_OLCUM, type SureAdayAdimi, type SureAdayi, cakisanKesmeSatiri, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
   ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaNcGerekir, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
 } from './kurallar.ts';
 
@@ -39,10 +39,13 @@ describe('proses: halka durumları (3290)', () => {
   });
 
   test('ilk parça: açık emir yoksa henüz gerekmez; ret ya da kararsız emir eksik; hepsi onaylıysa tamam', () => {
-    assert.equal(ilkParcaHalkasi({ acikEmir: 0, onay: 0, ret: 0 }).durum, 'gerekmez');
-    assert.equal(ilkParcaHalkasi({ acikEmir: 2, onay: 1, ret: 1 }).ozet, '1 emirde ret');
-    assert.equal(ilkParcaHalkasi({ acikEmir: 3, onay: 1, ret: 0 }).ozet, '2/3 açık emirde karar yok');
-    assert.equal(ilkParcaHalkasi({ acikEmir: 2, onay: 2, ret: 0 }).durum, 'tamam');
+    assert.equal(ilkParcaHalkasi({ acikEmir: 0, taslak: 0, onay: 0, ret: 0 }).durum, 'gerekmez');
+    assert.equal(ilkParcaHalkasi({ acikEmir: 2, taslak: 0, onay: 1, ret: 1 }).ozet, '1 emirde ret');
+    assert.equal(ilkParcaHalkasi({ acikEmir: 3, taslak: 0, onay: 1, ret: 0 }).ozet, '2/3 açık emirde karar yok');
+    assert.equal(ilkParcaHalkasi({ acikEmir: 2, taslak: 0, onay: 2, ret: 0 }).durum, 'tamam');
+    // Taslak karar beklemez, yalnız ayrı yazılır.
+    assert.deepEqual([0, 1].map((onay) => ilkParcaHalkasi({ acikEmir: onay, taslak: 2, onay, ret: 0 })).map((h) => [h.durum, h.ozet]),
+      [['gerekmez', 'Açık emir yok · 2 taslak'], ['tamam', '1 açık emirde onay · 2 taslak']]);
   });
 
   test('zincir Atölye sırasıyla bütün halkaları verir; NC kaydı yoksa NC, takım, bağlama yok, yalnız kurulum kaynak-yok', () => {
@@ -51,7 +54,7 @@ describe('proses: halka durumları (3290)', () => {
       rota: rotaHalkasi({ yururlukte: null, acikTaslak: false }),
       ...ncHalkalari([]),
       kontrol: kontrolHalkasi({ karakteristik: 0, plansizOplar: [] }),
-      ilkParca: ilkParcaHalkasi({ acikEmir: 0, onay: 0, ret: 0 }),
+      ilkParca: ilkParcaHalkasi({ acikEmir: 0, taslak: 0, onay: 0, ret: 0 }),
     });
     assert.deepEqual(z.map((h) => h.anahtar), [...PROSES_HALKALARI]);
     assert.deepEqual(z.filter((h) => h.durum === 'kaynak-yok').map((h) => h.anahtar), ['kurulum']);
@@ -438,5 +441,81 @@ describe('proses: kesme değeri kapsamı (4409, PRS-K5-1)', () => {
     assert.equal(red('kesici-uc', null, null), null);
     assert.equal(red('kesici-uc', 5, null), 'capAlt');
     assert.equal(red('kesici-uc', null, 5), 'capUst');
+  });
+});
+
+describe('proses: takım önerisi (4409, PRS-K5-2..5)', () => {
+  const takim = (kod: string, capMm: number, ek: Partial<OnerilecekTakim> = {}): OnerilecekTakim => ({
+    kod, ad: kod, sinif: 'matkap', capMm, kesiciSayisi: null, malzemeGruplari: ['P'], yenidenBilenir: false, raf: 1, ...ek,
+  });
+  const freze = (kod: string, capMm: number, ek: Partial<OnerilecekTakim> = {}) => takim(kod, capMm, { sinif: 'freze', kesiciSayisi: 4, ...ek });
+  const deger = (ek: Partial<KesmeKapsami> = {}): KesmeKapsami => ({
+    malzemeGrubu: 'P', takimSinifi: 'matkap', capAlt: 5, capUst: 10, takimMalzemesi: 'karbur', isleme: 'ayrimsiz', vc: 100, ilerleme: 0.2, kaynak: 'ORN deneme', ...ek,
+  });
+  const delik = (capMm: number | null) => ({ capMm, derinlikMm: 20, gecis: false, ldOrani: 2.5, disAdayi: null, adet: 4 });
+  const oner = (delikler: ReturnType<typeof delik>[], r: number | null, t: OnerilecekTakim[], grup: 'P' | null = 'P', k: KesmeKapsami[] = []) =>
+    takimGereksinimleri({ delikler, icRadyusEnKucukMm: r }, t, grup, k);
+
+  test('T11 matkap payı iki yanda 0,05 mm, uçlar dahil; en az farklı üstte, fark yazılır', () => {
+    const [g] = oner([delik(8)], null, [takim('a', 7.949), takim('b', 7.95), takim('c', 8), takim('d', 8.05), takim('e', 8.051)]);
+    assert.deepEqual(g!.takimlar.map((t) => [t.kod, t.farkMm]), [['c', 0], ['b', -0.05], ['d', 0.05]]);
+  });
+
+  test('rafta olmayan tam çaplı matkap, rafta olan 0,05 mm farklıdan sonra gelir', () => {
+    const [g] = oner([delik(8)], null, [takim('tam', 8, { raf: 0 }), takim('farkli', 8.05)]);
+    assert.deepEqual(g!.takimlar.map((t) => t.kod), ['farkli', 'tam']);
+  });
+
+  test('T16 iç köşe R5: en çok Ø10 freze; büyük üstte, rafta olmayan sonda; matkap freze yerine önerilmez', () => {
+    const [g] = oner([], 5, [freze('8', 8), freze('10', 10, { raf: 0 }), freze('10,001', 10.001), freze('6', 6), takim('m8', 8)]);
+    assert.deepEqual([g!.tur, g!.takimlar.map((t) => [t.kod, t.raf])], ['freze', [['8', 1], ['6', 1], ['10', 0]]]);
+  });
+
+  test('freze listesi sınırlı, gösterilmeyen sayılır; iç köşe yoksa freze gereksinimi yok', () => {
+    const cok = Array.from({ length: AZAMI_FREZE_ONERISI + 3 }, (_, i) => freze(`f${String(i)}`, 1 + i / 10));
+    const [g] = oner([], 5, cok);
+    assert.deepEqual([g!.takimlar.length, g!.gosterilmeyen], [AZAMI_FREZE_ONERISI, 3]);
+    assert.deepEqual(oner([], null, cok), []);
+  });
+
+  test('T17 kartta yazılı malzeme grubu seçileni içermeli; yazılı olmayan işaretiyle gelir; grup seçilmediyse süzülmez ve değer dönmez', () => {
+    const t = [takim('pm', 8, { malzemeGruplari: ['P', 'M'] }), takim('k', 8, { malzemeGruplari: ['K'] }), takim('bos', 8, { malzemeGruplari: [] })];
+    assert.deepEqual(oner([delik(8)], null, t)[0]!.takimlar.map((x) => [x.kod, x.grupYazili]), [['bos', false], ['pm', true]]);
+    const grupsuz = oner([delik(8)], null, t, null, [deger()])[0]!.takimlar;
+    assert.deepEqual(grupsuz.map((x) => x.kesme.length), [0, 0, 0]);
+  });
+
+  test('çapı okunamayan delik gereksinim kalır, takım önerilmez', () => {
+    assert.deepEqual(oner([delik(null)], null, [takim('a', 8)])[0]!.takimlar, []);
+  });
+
+  test('T18 aralığı tutan bütün değerler döner, uçlar dahil; başka grup ve sınıf dönmez', () => {
+    const k = [deger({ capAlt: 5, capUst: 10, kaynak: '1' }), deger({ capAlt: 8, capUst: 12, kaynak: '2' }), deger({ capAlt: 1, capUst: 8, kaynak: '3' }),
+      deger({ capAlt: 8.001, capUst: 20, kaynak: '4' }), deger({ malzemeGrubu: 'M', kaynak: '5' }), deger({ takimSinifi: 'freze', kaynak: '6' }), deger({ takimSinifi: 'rayba', kaynak: '7' })];
+    assert.deepEqual(takimKesmeDegerleri(takim('a', 8), 'P', k).map((x) => x.kaynak), ['1', '2', '3']);
+  });
+
+  test('T21 devir ve ilerleme hızı: frezede kesici sayısıyla, matkapta devir başına; kesici sayısı yoksa ilerleme hızı null', () => {
+    const f = [deger({ takimSinifi: 'freze', ilerleme: 0.1 })];
+    const hesap = (t: OnerilecekTakim, k: KesmeKapsami[]) => takimKesmeDegerleri(t, 'P', k).map((x) => [x.devir, x.ilerlemeHizi]);
+    assert.deepEqual(hesap(freze('f', 10), f), [[3183, 1273]]);
+    assert.deepEqual(hesap(freze('f', 10, { kesiciSayisi: null }), f), [[3183, null]]);
+    assert.deepEqual(hesap(takim('m', 10, { kesiciSayisi: 2 }), [deger()]), [[3183, 637]]);
+  });
+});
+
+describe('kesme değeri aralığı (4967)', () => {
+  const g = (capAlt: number | null, capUst: number | null, x: Record<string, unknown> = {}) =>
+    ({ id: 1, aktif: true, malzemeGrubu: 'P' as const, takimSinifi: 'matkap' as const, takimMalzemesi: 'hss', isleme: 'kaba', capAlt, capUst, ...x });
+  test('uçlar dahildir: 5-10 ile 10-12 kesişir, 10,001-12 kesişmez; içeren ve içerilen aralık da kesişir', () => {
+    const satirlar = [g(5, 10)];
+    for (const [alt, ust, var_] of [[10, 12, true], [10.001, 12, false], [1, 20, true], [6, 7, true], [1, 4.999, false]] as const) {
+      assert.equal(cakisanKesmeSatiri(g(alt, ust), null, satirlar) !== null, var_, `${String(alt)}-${String(ust)}`);
+    }
+  });
+  test('pasif satır, kendisi ve başka kapsam engel değildir', () => {
+    assert.equal(cakisanKesmeSatiri(g(5, 10), null, [g(5, 10, { aktif: false })]), null);
+    assert.equal(cakisanKesmeSatiri(g(5, 10), 1, [g(5, 10)]), null);
+    for (const x of [{ malzemeGrubu: 'M' }, { takimSinifi: 'freze' }, { takimMalzemesi: 'karbur' }, { isleme: 'finis' }]) assert.equal(cakisanKesmeSatiri(g(5, 10), null, [g(5, 10, x)]), null);
   });
 });

@@ -54,6 +54,23 @@ export interface Cagri {
   note?: string | null;
   esc?: boolean;
   orderNo?: string | null;
+  // 4876: çağrıya sonradan gelen son ileti. ustlendim: çağrıyı bu kişi almıştı, satır yalnız iletiyi göstermek için geri geldi.
+  ileti?: string;
+  iletiAni?: number;
+  ustlendim?: boolean;
+  kapandi?: boolean;
+}
+
+// Çağrı iletisini yalnız sunucu yayar. alici: üstlenenlerin kimlikleri; boşsa çağrı üstlenilmemiştir ve ekibe gider.
+export interface CagriMesaji { type: 'call-msg'; t0: number; k: string; machine?: string | null; mc?: string | null; wc?: string | null; by?: string; text: string; at: number; alici: readonly string[]; kapandi?: boolean }
+export const cagriMesajiMi = (m: { type: string }): m is CagriMesaji =>
+  m.type === 'call-msg' && typeof (m as Partial<CagriMesaji>).t0 === 'number' && typeof (m as Partial<CagriMesaji>).text === 'string' && Array.isArray((m as Partial<CagriMesaji>).alici);
+export function cagriMesajiIsle(liste: readonly Cagri[], m: CagriMesaji, benim: string | null, ekipAdi: string, banaGelir: boolean): Cagri[] {
+  const eski = liste.find((x) => x.t0 === m.t0);
+  const ustlendim = benim !== null && m.alici.includes(benim);
+  if (!ustlendim && (m.alici.length > 0 || m.kapandi === true || (eski === undefined && !banaGelir))) return [...liste];
+  const satir: Cagri = eski ?? { type: 'call', t0: m.t0, k: m.k, l: ekipAdi, machine: m.machine ?? null, mc: m.mc ?? null, wc: m.wc ?? null, ...(m.by === undefined ? {} : { by: m.by }) };
+  return cagriEkle(liste, { ...satir, ileti: m.text, iletiAni: m.at, ...(ustlendim ? { ustlendim } : {}), ...(m.kapandi === true ? { kapandi: true } : {}) });
 }
 
 export const cagriMi = (m: { type: string }): m is Cagri =>
@@ -74,12 +91,21 @@ export function cagriBanaGelir(m: Pick<Cagri, 'k' | 'machine'>, a: CagriAlicisi)
   return cagriBanaMi(m.k, a.rol, a.ekiplerim);
 }
 
-// Bant en çok dört çağrı tutar; aynı çağrı yeniden gelirse sona alınır. Yarım saatten eski çağrı düşer.
+// Bant en çok dört çağrı tutar; aynı çağrı yeniden gelirse sona alınır, yer yoksa önce iletisi olmayan düşer. Yarım saatten eski satır düşer;
+// süre son iletiden sayılır, eski çağrıya gelen ileti hemen kaybolmasın.
 export const CAGRI_SINIRI = 4;
 export const CAGRI_OMRU_MS = 30 * 60e3;
-export const cagriEkle = <C extends Pick<Cagri, 't0'>>(liste: readonly C[], m: C): C[] => liste.filter((x) => x.t0 !== m.t0).concat([m]).slice(-CAGRI_SINIRI);
+export function cagriEkle<C extends Pick<Cagri, 't0' | 'ileti'>>(liste: readonly C[], m: C): C[] {
+  const l = liste.filter((x) => x.t0 !== m.t0).concat([m]);
+  if (l.length <= CAGRI_SINIRI) return l;
+  const iletisiz = l.slice(0, -1).findIndex((x) => x.ileti === undefined);
+  return l.filter((_, i) => i !== Math.max(0, iletisiz));
+}
 export const cagriCikar = <C extends Pick<Cagri, 't0'>>(liste: readonly C[], t0: unknown): C[] => liste.filter((x) => x.t0 !== t0);
-export const tazeCagrilar = <C extends Pick<Cagri, 't0'>>(liste: readonly C[], simdi: number): C[] => liste.filter((x) => simdi - x.t0 < CAGRI_OMRU_MS);
+// Başkası üstlenince ya da çağrı kapanınca satır düşer; üstlenenin henüz görmediği ileti ("çözüldü") o kapatana kadar kalır.
+export const cagriSonlandi = <C extends Pick<Cagri, 't0' | 'ustlendim' | 'kapandi'>>(liste: readonly C[], tur: 'call-ack' | 'call-done', t0: unknown): C[] =>
+  liste.filter((x) => x.t0 !== t0 || (tur === 'call-done' ? x.kapandi === true : x.ustlendim === true));
+export const tazeCagrilar = <C extends Pick<Cagri, 't0' | 'iletiAni'>>(liste: readonly C[], simdi: number): C[] => liste.filter((x) => simdi - Math.max(x.t0, x.iletiAni ?? 0) < CAGRI_OMRU_MS);
 export const yanitsizDakika = (t0: number, simdi: number): number => Math.round((simdi - t0) / 60000);
 
 // Değişiklik günlüğü (AuditView).

@@ -25,6 +25,7 @@ import {
 import { adimCalismaSahibi, kayitEkle } from './sorgular.ts';
 import { ADIM_BASLAMIS, ELLE_KAYNAK, KAPANIS_KILITLI, KAPSAM_DISI, KAYIT_ANI_ESKI, SMARTES_URETIMI, TERMINAL_KAYNAK, elleAralikCakismasi, sahipReddiMetni } from './kurallar.ts';
 import { hurdaSayimDinle, saglamSayimDinle } from './sayim-olayi.ts';
+import { smartesYazariyla } from './smartes-kaynagi.ts';
 import { hazirlikCozucusuKaydet, type HazirlikCozucusu } from './hazirlik.ts';
 import { elleEngel, elleEngelleriyle, elleEngelNoktasi } from './kural-gecisi.ts';
 import { ELLE_ENGELLERI, ELLE_ENGEL_KILITLI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
@@ -1733,5 +1734,15 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     } finally {
       await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [BEKLEME]);
     }
+  });
+
+  test('4770 D4: SmartES yazma işareti, iş bitince de hata yakalanıp sürdürülünce de aynı işlemde kapanır', async () => {
+    await tx(async (db) => {
+      const isaret = async (): Promise<string> => (await db.tek<{ x: string | null }>("SELECT current_setting('tmiv2.smartes_yazar', true) AS x"))!.x ?? '';
+      assert.equal(await smartesYazariyla(db, isaret, 'telafi'), 'telafi');
+      assert.equal(await isaret(), '');
+      await assert.rejects(smartesYazariyla(db, () => Promise.reject(new Error('ORN')), 'telafi'), /ORN/);
+      assert.equal(await isaret(), '');
+    });
   });
 });

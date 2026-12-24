@@ -190,8 +190,9 @@ export async function smartesEmriKapandiMi(db: Db, isEmriId: number): Promise<bo
 }
 
 // İşaret transaction'a yereldir (set_config üçüncü argüman true).
-export async function smartesYazarIsareti(db: Db, acik: boolean): Promise<void> {
-  await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', $1, true)", [acik ? 'evet' : '']);
+// telafi (4770 D4): yalnız telafi yolunun yazdığı tablolar açılır; liste tetikleyicidedir.
+export async function smartesYazarIsareti(db: Db, isaret: 'evet' | 'telafi' | null): Promise<void> {
+  await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', $1, true)", [isaret ?? '']);
 }
 
 // Geçiş yarışlarında ikinci istek kilidi bekler, sonra güncel durumu görür.
@@ -332,7 +333,7 @@ export interface SayimYazisi {
   // 3173: SmartES kaynaklı sayım, SmartES onay kaydının kimliğiyle; verilirse kaynak 'smartes'tir ve aşağıdaki kanal yok sayılır.
   kaynakKimligi?: number | null;
   // 4219 D3: SmartES dışı sayımın geldiği yol; verilmezse kaynak boş kalır (yolu bilinmeyen çağrı uydurulmaz).
-  kaynak?: 'terminal' | 'elle' | null;
+  kaynak?: 'terminal' | 'elle' | 'telafi' | null;
 }
 
 // Satırın bağlandığı iş emri döner (sağlam sayım stoka bu iş emriyle yansır); iş emirsiz eski emirde null.

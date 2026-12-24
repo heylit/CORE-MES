@@ -142,22 +142,28 @@ async function kalemleriyle(db: Db, siparisler: readonly Siparis[]): Promise<Sip
 
 // 4763 S2: siparişler ile eksiği yüzünden henüz sipariş olmamış Logo belgeleri tek listede. Belgeleri Logo tarafı verir (kablolama; bu modül
 // logoyu ithal etmez). Belge yalnız "Tümü" ve "İptal" sekmesinde ve çiplerde görünür; öteki sekmeler gerçek siparişin durumudur.
-export type BekleyenLogoBelgeleriOkuyucu = (db: Db, g: { ara: string; firmaId: number | null; fiyatGorur: boolean }) => Promise<{ belgeler: LogoBekleyenBelge[]; senkronOncesi: number }>;
-// Sipariş kimliği -> Logo'da kalan satırlarının özeti.
-export type SiparisLogoEksigiOkuyucu = (db: Db) => Promise<ReadonlyMap<number, LogoEksigi>>;
+export type BekleyenLogoTuru = 'satis-siparisi' | 'satis-teklifi';
+export type BekleyenLogoBelgeleriOkuyucu = (db: Db, tur: BekleyenLogoTuru, g: { ara: string; firmaId: number | null; fiyatGorur: boolean }) => Promise<{ belgeler: LogoBekleyenBelge[]; senkronOncesi: number }>;
+// Sipariş ya da teklif kimliği -> Logo'da kalan satırlarının ve sonradan değiştiğinin özeti.
+export type SiparisLogoEksigiOkuyucu = (db: Db, tur: BekleyenLogoTuru) => Promise<ReadonlyMap<number, LogoEksigi>>;
 let bekleyenOkuyucu: BekleyenLogoBelgeleriOkuyucu | null = null;
 let logoEksigiOkuyucu: SiparisLogoEksigiOkuyucu | null = null;
 export function bekleyenLogoBelgeleriOkuyucuKaydet(o: BekleyenLogoBelgeleriOkuyucu | null): void { bekleyenOkuyucu = o; }
 export function siparisLogoEksigiOkuyucuKaydet(o: SiparisLogoEksigiOkuyucu | null): void { logoEksigiOkuyucu = o; }
 
-export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzgeci, fiyatGorur: boolean): Promise<BirlesikSiparisCevabi> {
+export async function logoBekleyenleri(
+  db: Db, tur: BekleyenLogoTuru, g: Parameters<BekleyenLogoBelgeleriOkuyucu>[2],
+): Promise<{ belgeler: LogoBekleyenBelge[]; senkronOncesi: number; eksikler: ReadonlyMap<number, LogoEksigi> }> {
   if (bekleyenOkuyucu === null || logoEksigiOkuyucu === null) throw new Error('Bekleyen Logo belgeleri kaynağı kayıtlı değil (kablolama).');
+  return { ...await bekleyenOkuyucu(db, tur, g), eksikler: await logoEksigiOkuyucu(db, tur) };
+}
+
+export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzgeci, fiyatGorur: boolean): Promise<BirlesikSiparisCevabi> {
   const suzgec = {
     kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, gizli: await denemeIsaretliKimlikler(db, 'siparis'),
     arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: null,
   };
-  const { belgeler: hepsi, senkronOncesi } = await bekleyenOkuyucu(db, { ara: sorgu.ara ?? '', firmaId: suzgec.firmaId, fiyatGorur });
-  const eksikler = await logoEksigiOkuyucu(db);
+  const { belgeler: hepsi, senkronOncesi, eksikler } = await logoBekleyenleri(db, 'satis-siparisi', { ara: sorgu.ara ?? '', firmaId: suzgec.firmaId, fiyatGorur });
   const sekmede = hepsi.filter((b) => bekleyenSekmede(b, suzgec.durum, suzgec.arsiv === true));
   const kaynak = (kume: SiparisKumesi | null): sorgular.BirlesikKaynak => ({
     suzgec, siparislerDahil: kume === null || kume === 'eksik', eksikliler: kume === 'eksik' ? [...eksikler.keys()] : null,
@@ -495,6 +501,17 @@ export async function siparisKalemEkle(db: Db, kullanici: Kullanici, id: number,
   await siparisDegistiBildir(db, { siparisId: id, kullanici });
   if (onayli) await tahsilatiFinansaYaz(db, kullanici.id, id);
   return eklenen.map((k) => k.id);
+}
+
+// 4763 S5: taslağın boş terminleri Logo'da sonradan girilen tarihle dolar. Onaylı sipariş onaysız değişmez; onda fark olarak gösterilir.
+export async function taslakTerminleriDoldur(db: Db, kullanici: Kullanici, id: number, terminler: ReadonlyMap<number, string>): Promise<number[]> {
+  const mevcut = await kilitle(db, id);
+  if (duzenlemeReddi(mevcut.durum) !== null || mevcut.arsivde) return [];
+  const { siparisTarihi } = await siparisAyrintisi(db, id);
+  const uygun = new Map([...terminler].filter(([, termin]) => tarihAraligiReddi(tesisGunu(Date.now()), { siparisTarihi, termin, satirlar: [] }) === null));
+  const dolan = uygun.size === 0 ? [] : await sorgular.bosTerminleriDoldur(db, id, uygun, kullanici.id);
+  if (dolan.length > 0) await siparisDegistiBildir(db, { siparisId: id, kullanici });
+  return dolan;
 }
 
 // 4763: kaydı açmadan önce firma ve kalemlerin siparişe girip giremeyeceği (siparisEkle'nin aynı kuralları); atmaz, nedeni döner.

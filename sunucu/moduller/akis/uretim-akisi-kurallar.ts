@@ -91,10 +91,10 @@ export function retIslemi(ret: { modul: string; yol: string }): { islem: string;
   return eslesen === undefined ? { islem: 'Emir işlemi', asama: 'emir' } : { islem: eslesen[1], asama: eslesen[2] };
 }
 
-// Sayımın kaynağı listede üç türdür: geçmiş giriş elle yapılmıştır.
+// Sayımın kaynağı listede üç türdür: geçmiş girişi ve SmartES adımının telafisini kişi yazmıştır.
 export function kaynakTuru(kaynak: string | null): UretimAkisiKaynagi | null {
   if (kaynak === 'terminal' || kaynak === 'smartes' || kaynak === 'elle') return kaynak;
-  if (kaynak === 'gecmis') return 'elle';
+  if (kaynak === 'gecmis' || kaynak === 'telafi') return 'elle';
   return null;
 }
 

@@ -8,7 +8,7 @@ import {
   girenMetni, depoArdiliVar, depoOnerisi, hazirlikEksigi, isEmrindenTaslakPaket, paketTuru, TMI_PAKET_ALANLARI, paketParcasi, parcaSayimReddi, parcaOlayKarari, parcaYayini, butunPaketSablonu, PARCA_PLANDA_YOK, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI, paketinEmri, paketIsEmri, PLANSIZ, planBaslatmaReddi, yayinDenetlenir, yayinKapali, yayinlanmamis, planDurumlari, plansizKaynak, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, sablonPaket, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, tabanCoz, talimatAdimlari, tmiAlanlariniYaz, tmiBirlesikSurum, yansimaKarari,
   planYokDamgala, eksikleReddi, gondermeUyarisiDamgala, gondermeIziniKoru, kendiSayimYenidenReddi, KENDI_SAYIM_YAS_SINIRI_MS, KENDI_YENIDEN_EMIRSIZ, KENDI_YENIDEN_ESKI, KENDI_YENIDEN_SONRADAN_SAYILDI, KENDI_YENIDEN_YALNIZ_RET, KENDI_YENIDEN_YALNIZ_SAYIM, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, YENIDEN_SONRAKI_YAZILDI, yenidenIlkParcaAcik, ilkParcaOlculeri, ilkParcaSayimiAsildi, kararBekleyenAdet, periyodikNumuneler, periyodikRetAcik, KARAR_BEKLIYOR_ALANI, REFAKAT_KARTI_ALANI, uyariBirlestir, kayitGovdesi, yenidenIlkParcaTabani, yenidenKarariDamgala, ikinciKontrolEksik, okuyabilirMi, kayitReddi, iletiBasi, iletiKacirildi, yetkiMatrisi, arkonVardiyalari, arkonTatilleri, arkonAletleri,
   belgedenDurusa, ISTASYONSUZ_YAYIN, ROTA_EKSIK_YAYIN, yayinEksigi, SIFIR_SAYIM, katilimYolu, tmidekiDurum, makineSecimi, MAKINE_SECIMI_GECERSIZ,
-  cagriBildirimi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
+  cagriBildirimi, cagriIletisi, cagriIletisiMi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
 } from './kurallar.ts';
 import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, paketKayitIletisi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
 import { adimEmirDurumu, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
@@ -1420,6 +1420,19 @@ test('298: yalnız açılan çağrı bildirilir; yer makine, yoksa istasyon; tan
   assert.equal(cagriBildirimi({ ...ac, team: 'mudur' }), null);
   assert.equal(cagriBildirimi({ ...ac, callId: '' }), null);
   assert.equal(cagriBildirimi({ ...ac, callId: 17 }), null);
+});
+
+test('4876: çağrı mesajı on iki saatten eski çağrıya gitmez; alıcı üstlenenlerdir, tekrarsız', () => {
+  const simdi = 1_800_000_000_000;
+  const ac = { cid: 'a', asama: 'open', kisiId: 1, zaman: new Date(simdi - 60_000), govde: { phase: 'open', team: 'bakim', callId: '17', machine: 'IST-1' } };
+  const ack = (kisiId: number) => ({ cid: `k${String(kisiId)}`, asama: 'ack', kisiId, zaman: new Date(simdi), govde: {} });
+  const m = { cid: 'm', phase: 'msg', callId: '17', note: 'Acil' };
+  const c = cagriIletisi(m, [ac, ack(5), ack(6), ack(5)], simdi);
+  assert.ok(!('ret' in c));
+  assert.deepEqual([c.ustlenenler, c.bildirilir, c.kapandi, c.cagri.ekip], [[5, 6], true, false, 'bakim']);
+  assert.deepEqual(cagriIletisi(m, [{ ...ac, zaman: new Date(simdi - 12 * 3_600_000) }], simdi), { ret: 'cagriIletisiKapali' });
+  assert.equal(cagriIletisiMi({ phase: 'done' }), false);
+  assert.equal(cagriIletisiMi({ phase: 'done', note: 'x' }), true);
 });
 
 // Kart 527: Üretim Hazırlık kuyruk sırası.

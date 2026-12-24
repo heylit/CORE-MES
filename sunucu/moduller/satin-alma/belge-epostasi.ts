@@ -8,7 +8,7 @@ import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiGonderGovdesi, BelgeEpost
 import { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeSablonuIcerigi, belgeTaslagiKur, kisiIsEpostalari } from '../bildirim/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
-import { BELGE_ILETILERI, satinAlmaBelgesi, siparisSartnamesi, type SatinAlmaBelgesi, type SatinAlmaBelgeTuru } from './belge-pdf.ts';
+import { BELGE_ILETILERI, firmaninSiparisi, logodaKalanSatir, satinAlmaBelgesi, siparisSartnamesi, type SatinAlmaBelgesi, type SatinAlmaBelgeTuru } from './belge-pdf.ts';
 import { hazirCc } from './kurallar.ts';
 import { teklifIstegiGonderildi } from './sorgular.ts';
 import { talepCizimiDosyasi, talepCizimleri, talepOku } from './servis.ts';
@@ -29,14 +29,17 @@ const IPTAL_ILETILERI = {
   talep: 'Talep iptal edilmiş; belgesi gönderilemez.',
   siparis: 'Bu siparişin iptali istenmiş; Sipariş Emri gönderilemez.',
 } as const;
-async function iptalEngeli(db: Db, tur: SatinAlmaBelgeTuru, talepId: string, firmaId: number): Promise<string | null> {
+// 4763: eksik belge tedarikçiye gitmez; kişi önce eksiği giderir (satır siparişe kendiliğinden girer).
+export const eksikBelgeEngeli = (n: number): string => `Bu siparişin ${String(n)} satırı Logo'da eksik kaldı; eksiği giderilmeden Sipariş Emri gönderilemez.`;
+async function gonderimEngeli(db: Db, tur: SatinAlmaBelgeTuru, talepId: string, firmaId: number): Promise<string | null> {
   const t = await talepOku(db, talepId);
   if (t === null) return null;
   if (t.durum === 'iptal') return IPTAL_ILETILERI.talep;
   if (tur !== 'siparis-emri') return null;
-  const teklifler = new Set(t.teklifler.filter((q) => q.firmaId === firmaId).map((q) => q.id));
-  const siparis = (t.karar?.siparisler ?? []).find((x) => teklifler.has(x.teklifId));
-  return siparis?.logo?.iptalDurumu ? IPTAL_ILETILERI.siparis : null;
+  const siparis = firmaninSiparisi(t, firmaId);
+  if (siparis?.logo?.iptalDurumu) return IPTAL_ILETILERI.siparis;
+  const kalan = siparis?.id === undefined ? 0 : await logodaKalanSatir(db, siparis.id);
+  return kalan > 0 ? eksikBelgeEngeli(kalan) : null;
 }
 
 // 4581: Formlar'da şartname metni yazılmışsa üretilen şartname (basılan odur), yoksa yüklü PDF.
@@ -74,15 +77,14 @@ export async function belgeEpostasiHazirlik(db: Db, k: Kullanici, tur: SatinAlma
     if (!(h2 instanceof UygulamaHatasi) || (h2.kod !== 'CAKISMA' && h2.kod !== 'BULUNAMADI') || (h2.kod === 'BULUNAMADI' && h2.message === BELGE_ILETILERI.talepYok)) throw h2;
     belgeEngeli = h2.message;
   }
-  const iptal = await iptalEngeli(db, tur, talepId, firmaId);
+  const gonderilemez = await gonderimEngeli(db, tur, talepId, firmaId);
   const sablon = await belgeSablonuIcerigi(db, tur);
   const kurum = (await teklifIstekFormu(db)).kurum.unvan;
   const d = belge ? degerler(belge, k, kurum) : {};
   const cizimler = (await talepCizimleri(db, k, talepId)).cizimler;
   const engel = !h.ozellik.acik ? h.ozellik.neden ?? 'Belge e-postası kapalı.'
     : !h.hesapVar ? 'Önce Profilim > E-posta hesabı\'nda parolanızı girin.'
-      : iptal !== null ? iptal
-      : belgeEngeli;
+      : gonderilemez ?? belgeEngeli;
   return {
     acik: h.ozellik.acik, engel, hesapVar: h.hesapVar, alanAdlari: h.alanAdlari, firma: firma?.ad ?? '', kime,
     // Konu tek satırdır (E3 kuralı); yer tutucudan gelen değer (firma adı, kişi adı) satır sonu taşırsa boşluğa döner.
@@ -101,8 +103,8 @@ type Ek = { ad: string; icerik: Buffer; kaynak: 'belge' | 'sablon' | 'talep' | '
 // Gönderim ve taslak aynı belgeyi, aynı Kime'yi ve aynı ekleri aynı kuralla toplar.
 async function iletiTopla(db: Db, k: Kullanici, tur: SatinAlmaBelgeTuru, talepId: string, g: BelgeEpostasiGonderGovdesi) {
   const belge = await satinAlmaBelgesi(db, k, { tur, talepId, firmaId: g.firmaId, surum: g.surum, sartname: g.sartname !== false });
-  const iptal = await iptalEngeli(db, tur, talepId, g.firmaId);
-  if (iptal !== null) throw cakisma(iptal);
+  const gonderilemez = await gonderimEngeli(db, tur, talepId, g.firmaId);
+  if (gonderilemez !== null) throw cakisma(gonderilemez);
   const firma = (await firmaOzetleri(db, [g.firmaId])).get(g.firmaId) ?? null;
   const kime = g.kime?.trim() || firma?.ePosta?.trim() || null;
   if (kime === null) throw dogrulama('Kime adresini yazın.', 'kime');

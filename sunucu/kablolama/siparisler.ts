@@ -8,7 +8,7 @@ import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import {
   musteriProjesiOkuyucuKaydet, satisProjesiAciciKaydet, satisProjesiAdYaziciKaydet, satisProjesiOkuyucuKaydet, silinenTeklifArsivleyiciKaydet, siparisProjeBaglayiciKaydet,
 } from '../moduller/siparisler/disari.ts';
-import { bagliTalepCozucusu, bekleyenLogoBelgeleriOkuyucuKaydet, type BekleyenLogoBelgeleriOkuyucu, siparisLogoEksigiOkuyucuKaydet, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
+import { bagliTalepCozucusu, bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import { rfqToplantilari as toplantiRfqToplantilari } from '../moduller/toplantilar/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
@@ -59,8 +59,8 @@ const rfqEsitle = esitle(rfqZinciri);
 export function siparislerBaglari(): Bag[] {
   return [
     // 4612 a: teklifin müşteri projesi projelerde açılır, okunur, adı yazılır; silinen teklifin bağsız projesi arşive gider.
-    bag('sipariş listesi -> bekleyen Logo belgeleri', bekleyenLogoBelgeleriOkuyucuKaydet, bekleyenBelgeler && ((db: Db, g: Parameters<BekleyenLogoBelgeleriOkuyucu>[1]) => bekleyenBelgeler(db, 'satis-siparisi', g))),
-    bag('sipariş listesi -> siparişin Logo\'da kalan satırları', siparisLogoEksigiOkuyucuKaydet, siparislerinLogoEksikleri && ((db: Db) => siparislerinLogoEksikleri(db, 'satis-siparisi'))),
+    bag('sipariş listesi -> bekleyen Logo belgeleri', bekleyenLogoBelgeleriOkuyucuKaydet, bekleyenBelgeler),
+    bag('sipariş listesi -> siparişin Logo\'da kalan satırları', siparisLogoEksigiOkuyucuKaydet, siparislerinLogoEksikleri),
     bag('teklif -> müşteri projesi açılışı', satisProjesiAciciKaydet, projeler.satisProjesiAc),
     bag('teklif -> proje bilgisi', satisProjesiOkuyucuKaydet, projeler.satisProjeleri),
     bag('teklif -> müşterinin projeleri', musteriProjesiOkuyucuKaydet, projeler.musteriSatisProjeleri),

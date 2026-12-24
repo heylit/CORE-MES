@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KAYIT_REDDI_OLAYI } from '../../../../../../arkon/web/src/data/gonderim-hatasi.ts';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -166,5 +167,161 @@ describe('3718 a: yoldaki numuneyi teslim alma', () => {
     window.dispatchEvent(new CustomEvent(NUMUNE_KART_TESLIMI_OLAYI, { detail: { teslimIdler: [70] } }));
     await new Promise((r) => setTimeout(r, 50));
     expect(put).not.toHaveBeenCalled();
+  });
+});
+
+// 4907: "İşi Başlat"ın ilerleme yazımı karardan hemen sonra gider. O yazım sürerken okunan yerel kopyada karar yoktur; kaydı yine beklenir.
+describe('4907: karar verilirken ilerleme yazımı sürüyor', () => {
+  const ILERLEME = { id: 'tmi-ie-2', state: 'running', meas: {}, pins: [] };
+  // Kuyruk ve form sekmeleri onaylayan ve yazan kişide görünür.
+  function sekmeleriAc() {
+    const cevaplar: Record<string, unknown> = {
+      '/api/oturum': { kullanici: { id: 1, ad: 'Kalite K', islemler: ['kalite-merkezi.oku', 'kalite-merkezi.yaz', 'kalite-merkezi.onayla'] } },
+      '/api/kalite-merkezi/kimlik': { kisi: { id: 1, ad: 'Kalite K' }, yonetici: false, kisiler: [], onaylayabilir: true },
+      '/api/kalite-merkezi/olcu-aletleri': { cihazlar: [] }, '/api/kalite-merkezi/ilk-parca/bekleyenler': { emirler: [] },
+      '/api/kalite-merkezi/hatali/bekleyenler': { kayitlar: [] }, '/api/kalite-merkezi/giris/bekleyenler': { kayitlar: [] },
+    };
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      const yol = String(adres).split('?')[0]!;
+      const govde = yol.startsWith('/api/kalite-merkezi/degisiklikler') ? { surum: 0, degisiklikler: [] } : cevaplar[yol];
+      return new Response(JSON.stringify(govde ?? { kod: 'YOK', mesaj: yol }), { status: govde ? 200 : 404 });
+    }));
+  }
+  function lotKur(o: { yaz?: ((adet: number, kimlik?: string) => boolean) | null; yazimHatasi?: string } = {}) {
+    let belge: Record<string, unknown> = ILERLEME;
+    const verilen: { at: number }[] = [];
+    const soyle = vi.fn();
+    const yaz = o.yaz === undefined ? vi.fn(() => true) : o.yaz;
+    const depo = {
+      DB: { all: vi.fn(async () => []), get: vi.fn(async () => belge), put: vi.fn(async (_d: string, b: { lotKarari: { at: number } }) => { verilen.push(b.lotKarari); if (o.yazimHatasi) throw new Error(o.yazimHatasi); }) },
+      Bus: { on: () => () => {}, send: vi.fn() },
+    };
+    const sayim = { iyi: 0, kalan: 40, hatali: 0, hataliAdi: 'Hatalı' as const, ayrilan: 0, kapali: null, yaz, hataliAyir: null, duzelt: null };
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const ekran = (kisi: { id: string; name: string }) => (
+      <QueryClientProvider client={istemci}><MemoryRouter>
+        <ArkonBaglamiKaynagi.Provider value={{ depo, kisi, ayarlar: { hurdaNedenleri: [] } } as unknown as ArkonBaglami}>
+          <KaliteGorunumu istasyon="KAL" is={is()} izinli olcebilir soyle={soyle} sayim={sayim} />
+        </ArkonBaglamiKaynagi.Provider>
+      </MemoryRouter></QueryClientProvider>
+    );
+    const { rerender } = render(ekran({ id: 'k1', name: 'Kalite K' }));
+    const kisiDegis = () => rerender(ekran({ id: 'k2', name: 'Kalite L' }));
+    const kabul = async () => {
+      fireEvent.change(await screen.findByLabelText('Bulunan Kritik kusurlu'), { target: { value: '0' } });
+      fireEvent.change(screen.getByLabelText('Bulunan Majör kusurlu'), { target: { value: '0' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Kabul$/ }));
+      await waitFor(() => expect(verilen).toHaveLength(1));
+      if (!o.yazimHatasi) await screen.findByText(/Kalite Merkezi kaydı bekleniyor/);
+    };
+    const kaydet = (at = verilen[0]!.at) => {
+      belge = { ...ILERLEME, lotKarari: { karar: 'kabul', bulunan: { Kritik: 0, Majör: 0, Minör: null }, at, by: 'Kalite K', kayit: { no: 'LOT-2026-7', karar: 'Kabul' } } };
+    };
+    return { soyle, yaz, kabul, kaydet, verilen, kisiDegis };
+  }
+  const yokla = () => act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+// Ret olayı düşen yazımın kararını taşır; ilerleme yazımının reddinde karar yoktur.
+  const reddet = (kararAt?: number) => act(async () => { window.dispatchEvent(new CustomEvent(KAYIT_REDDI_OLAYI, { detail: { store: 'results', id: 'tmi-ie-2', msg: 'Deneme reddi', ...(kararAt === undefined ? {} : { kararAt }) } })); });
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('kayıt gelene dek beklenir, düğmeler yeniden açılmaz; gelince LOT görünür ve adet bir kez yazılır', async () => {
+    const t = lotKur();
+    await t.kabul();
+    expect(screen.queryByRole('button', { name: /^(Kabul|Red)$/ })).toBeNull();
+    await yokla();
+    expect(t.yaz).not.toHaveBeenCalled();
+    t.kaydet();
+    await yokla();
+    expect(await screen.findByText(/Lot kabul edildi · LOT-2026-7/)).toBeTruthy();
+    await yokla();
+    expect(t.yaz).toHaveBeenCalledTimes(1);
+    expect(t.yaz).toHaveBeenCalledWith(40, 'lot:LOT-2026-7');
+  });
+
+  it('sunucu kararı reddederse bekleme biter, karar yeniden sorulur ve adet yazılmaz', async () => {
+    const t = lotKur();
+    await t.kabul();
+    await reddet(t.verilen[0]!.at);
+    expect(await screen.findByRole('button', { name: /^Kabul$/ })).toBeTruthy();
+    expect(t.soyle).toHaveBeenCalledWith(expect.stringContaining('Deneme reddi'), 'stop');
+    await yokla();
+    expect(t.yaz).not.toHaveBeenCalled();
+  });
+
+  it('ilerleme yazımı art arda reddedilse de karar beklenir ve kaydı gelince adet yazılır', async () => {
+    const t = lotKur();
+    await t.kabul();
+    await reddet();
+    await reddet();
+    expect(screen.getByText(/Kalite Merkezi kaydı bekleniyor/)).toBeTruthy();
+    expect(t.soyle).toHaveBeenCalledWith(expect.stringContaining('Deneme reddi'), 'stop');
+    t.kaydet();
+    await yokla();
+    expect(await screen.findByText(/LOT-2026-7/)).toBeTruthy();
+    expect(t.yaz).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['Formlar', /^Formlar$/], ['Karar kuyruğu', /^Karar kuyruğu/]])('ret %s sekmesindeyken gelirse ileti görünür, dönünce karar yeniden sorulur', async (_ad, sekme) => {
+    sekmeleriAc();
+    const t = lotKur();
+    await t.kabul();
+    fireEvent.click(await screen.findByRole('tab', { name: sekme }));
+    expect(screen.queryByText(/Kalite Merkezi kaydı bekleniyor/)).toBeNull();
+    await reddet(t.verilen[0]!.at);
+    expect(t.soyle).toHaveBeenCalledWith(expect.stringContaining('Deneme reddi'), 'stop');
+    fireEvent.click(screen.getByRole('tab', { name: 'Numune ve lot' }));
+    expect(await screen.findByRole('button', { name: /^Kabul$/ })).toBeTruthy();
+    expect(t.yaz).not.toHaveBeenCalled();
+  });
+
+  it('başka sekmedeyken kaydedilen kararın adedi dönünce bir kez yazılır', async () => {
+    sekmeleriAc();
+    const t = lotKur();
+    await t.kabul();
+    fireEvent.click(await screen.findByRole('tab', { name: /^Formlar$/ }));
+    t.kaydet();
+    fireEvent.click(screen.getByRole('tab', { name: 'Numune ve lot' }));
+    expect(await screen.findByText(/LOT-2026-7/)).toBeTruthy();
+    await yokla();
+    expect(t.yaz).toHaveBeenCalledTimes(1);
+  });
+
+  it('karar kuyruğa da alınamazsa beklenmez: ileti görünür, karar yeniden sorulur', async () => {
+    const t = lotKur({ yazimHatasi: 'Sunucuya ulaşılamıyor' });
+    await t.kabul();
+    expect(await screen.findByRole('button', { name: /^Kabul$/ })).toBeTruthy();
+    await waitFor(() => expect(t.soyle).toHaveBeenCalledWith(expect.stringContaining('Sunucuya ulaşılamıyor'), 'stop'));
+    expect(screen.queryByText(/Kalite Merkezi kaydı bekleniyor/)).toBeNull();
+  });
+
+  it('kayıt gelmeden kişi değişirse adet yeni kişinin adına yazılmaz ve söylenir', async () => {
+    const t = lotKur();
+    await t.kabul();
+    t.kisiDegis();
+    t.kaydet();
+    await yokla();
+    expect(await screen.findByText(/LOT-2026-7/)).toBeTruthy();
+    expect(t.yaz).not.toHaveBeenCalled();
+    expect(t.soyle).toHaveBeenCalledWith(expect.stringContaining('40 parça sağlam yazılamadı'), 'stop');
+  });
+
+  it('lotun kararını önce başkası verdiyse adet yazılmaz ve söylenir', async () => {
+    const t = lotKur();
+    await t.kabul();
+    t.kaydet(1);
+    await yokla();
+    expect(await screen.findByText(/LOT-2026-7/)).toBeTruthy();
+    expect(t.yaz).not.toHaveBeenCalled();
+    expect(t.soyle).toHaveBeenCalledWith(expect.stringContaining('başka bir karar'), 'stop');
+  });
+
+  it('karar kaydedilir ama adet yazılamazsa sessiz kalmaz', async () => {
+    const t = lotKur({ yaz: () => false });
+    await t.kabul();
+    t.kaydet();
+    await yokla();
+    await screen.findByText(/LOT-2026-7/);
+    expect(t.soyle).toHaveBeenCalledWith(expect.stringContaining('40 parça sağlam yazılamadı'), 'stop');
   });
 });

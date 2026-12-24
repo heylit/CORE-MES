@@ -20,7 +20,7 @@ import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisList
 import * as servis from './servis.ts';
 import { kokNedenYazIsle, teslimPerformansi } from './teslim-performansi.ts';
 import { kokNedenYazCevabi, kokNedenYazGovdesi, teslimPerformansiCevabi, teslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
-import { birlesikSiparisCevabi, birlesikSiparisSorgusu } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import { birlesikSiparisCevabi, birlesikSiparisSorgusu, birlesikTeklifCevabi, birlesikTeklifSorgusu } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import * as birimler from './birim-servis.ts';
 import * as odeme from './odeme/servis.ts';
 import * as toplu from './toplu-yukleme.ts';
@@ -329,6 +329,15 @@ export const uclar = [
     sorgu: teklifListesiSorgusu,
     cevap: teklifListesiCevabi,
     isle: ({ db, sorgu }) => teklif.teklifListesi(db, sorgu),
+  }),
+  // 4763 S6: teklifler ile henüz teklif olmamış (eksiği olan, çift sayım şüphesi) Logo teklifleri tek listede.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/teklifler/birlesik',
+    yetki: 'siparisler.oku',
+    sorgu: birlesikTeklifSorgusu,
+    cevap: birlesikTeklifCevabi,
+    isle: ({ db, kullanici, sorgu }) => teklif.birlesikTeklifListesi(db, sorgu, fiyatGorur(kullanici)),
   }),
   // 3829: satış RFQ. Okuma siparisler.oku ya da rfq-degerlendir (CAM siparişleri okumaz, RFQ'yu değerlendirir); açma, düzenleme ve
   // iptal rfq-yaz; değerlendirme, bekletme rfq-degerlendir; GO / NO-GO ve yeniden değerlendirme rfq-karar (Soru Merkezi A, 29.11);

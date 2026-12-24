@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { islemKilidiAl } from '#cekirdek/kilit.ts';
+import { islemKilidiAl, ortakIslemKilidiAl } from '#cekirdek/kilit.ts';
 import type { BedelAyari, BedelAyariGovdesi, PlanAyari, SenaryoDurumu } from '#paylasilan/sozlesme/plan.ts';
 import type { DefterOlayi } from '#paylasilan/sozlesme/planlama.ts';
 import type { Kaynak } from './kurallar.ts';
@@ -44,8 +44,16 @@ const ks = (k: Kaynak) => (k.tur === 'kisi' ? k.id : null);
 const YERLESIM = `is_emri_id AS "isEmriId", makine_id AS "makineId", kisi_id AS "kisiId", baslangic, bitis, kilitli, dondurulmus, elle_sira AS "elleSira", elle_istasyon_id AS "elleIstasyonId", elle_kaynak AS "elleKaynak"`;
 const SY_SUTUN = 'senaryo_id, is_emri_id, makine_id, kisi_id, baslangic, bitis, kilitli, dondurulmus, elle_sira, elle_istasyon_id, elle_kaynak';
 
-export const planSurumu = async (db: Db, kilit = false): Promise<number> =>
-  (await db.tek<{ surum: number }>(`SELECT surum FROM plan_durumu${kilit ? ' FOR UPDATE' : ''}`))!.surum;
+// 'ortak': taslak yazan. Taslak yazmaları birbirini beklemez, canlıya alma ('tek') sürenlerin bitmesini bekler. Ortak kilidi tutan işlem sonradan
+// 'tek' isterse aynı anda yükselten iki işlem kilitlenir: canlıya da alacak işlem baştan 'tek' alır.
+// Satır kilidinde ortak isteyen, bekleyen 'tek'in önüne geçer; ara vermeden yazan planlamacılar varken canlıya alma sıra bulamazdı. Danışma
+// kilidinin sırası geliş sırasıdır: canlıya alma beklerken gelen taslak yazma onun arkasında bekler.
+export async function planSurumu(db: Db, kilit?: 'tek' | 'ortak'): Promise<number> {
+  if (kilit === 'tek') await islemKilidiAl(db, PLAN_KILIDI);
+  else if (kilit === 'ortak') await ortakIslemKilidiAl(db, PLAN_KILIDI);
+  return (await db.tek<{ surum: number }>(`SELECT surum FROM plan_durumu${kilit === undefined ? '' : kilit === 'tek' ? ' FOR UPDATE' : ' FOR SHARE'}`))!.surum;
+}
+const PLAN_KILIDI = 'plan-durumu';
 export const planSurumuArtir = async (db: Db): Promise<number> =>
   (await db.tek<{ surum: number }>('UPDATE plan_durumu SET surum = surum + 1 RETURNING surum'))!.surum;
 // 3724: uzun hesap boyunca işlemin bağlantısını sorgulu tutar (idle_in_transaction_session_timeout boşta bekleyeni keser).
@@ -334,7 +342,8 @@ export async function senaryoCogalt(db: Db, kaynakId: number, ad: string, kisiId
 
 export const senaryoBilgiYaz = (db: Db, id: number, ad: string, aciklama: string | null) =>
   db.sorgu('UPDATE plan_senaryosu SET ad = $2, aciklama = $3, surum = surum + 1 WHERE id = $1', [id, ad, aciklama]);
-export const senaryoSurumArtir = (db: Db, id: number) => db.sorgu('UPDATE plan_senaryosu SET surum = surum + 1 WHERE id = $1', [id]);
+export const senaryoSurumArtir = async (db: Db, id: number): Promise<number> =>
+  (await db.tek<{ surum: number }>('UPDATE plan_senaryosu SET surum = surum + 1 WHERE id = $1 RETURNING surum', [id]))!.surum;
 // Canlıya yalnız onaydaki, vazgeçme yalnız açık taslak kapanır.
 export const senaryoKapat = (db: Db, id: number, durum: 'canliya_alindi' | 'vazgecildi', kisiId: number) =>
   db.sorgu('UPDATE plan_senaryosu SET durum = $2, kapanma = now(), kapatan_kisi_id = $3, surum = surum + 1 WHERE id = $1 AND durum = $4',

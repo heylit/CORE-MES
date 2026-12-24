@@ -11,6 +11,7 @@ import { baslatmaUyarisi, uyariliBaslatmaIletisi } from '../../../../../../arkon
 import {
   baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumGeriAlma, durumIletisi, durumunIsiMi, geriAlinacakIs, sayimGeriAlma, sayimGeriUygula, sayimKapaliNedeni, smartesCalismaMetni, smartesCalismasi, smartesEmirsizMetni, smartesMakineleri, smartesSayimi, smartesUretimi, SMARTES_BASLATTI_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI,
   KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, type DurumEsitleme, type SayimGeriAlma,
+  KAYIT_SONUCU_OLAYI, kayitSonucu,
 } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { CAKISMA_ILETISI, CAKISMA_OLAYI } from '../../../../../../arkon/web/src/data/cakisma.ts';
 import { eskiCizim, eskiCizimGorevi, type MerkezDosyasi } from '../../../../ortak/cizim/cekirdek/cizim-merkezi.ts';
@@ -43,7 +44,7 @@ import { hataliAdet } from '../../../../../../arkon/web/src/data/hatali-adet.ts'
 import { topluGirisBuyukMu } from '../../../../../../arkon/web/src/data/toplu-giris.ts';
 import { AgHatasi, api, ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
-import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
+import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { operatoreAcik } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { durusNedeni, planliNedenMi } from '../cekirdek/ayarlar.ts';
 import { GUN_ADLARI, iki, sayi } from '../cekirdek/bicim.ts';
@@ -88,6 +89,7 @@ import {
   acilisIsSirasi, emirdeSeciliMakineler, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimAdedi, bildirimGorevi, gecerliIletiler, numuneBildirimi, pencereBildirimleri, rozetYazisi, tekilIletiler, yuzenBildirimVarMi,
   cubukDugmeleri, GERI_AL_TUS_MS, vardiyaHedefi, vardiyaHedefiMetni, sabitDugmeler, DEVAM_ET, eksikBittiMi, geriAlmaAni, tmiIsEmriId, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
+  cagriIletisiHaliYaz, type HizliYanit,
 } from './kurallar.ts';
 import {
   CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, Konfeti, numuneBildirimleri, PlanBandi,
@@ -139,7 +141,7 @@ import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/
 import { TezgahSeridi, ikiliOku, useTerminalStokunuYenile, type SmartesEmirsiz } from '../../baglanti.ts';
 import { SayiPaneli } from './SayiPaneli.tsx';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
-import type { Cagri, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
+import type { Cagri, CagriIletisiHali, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
 import './operator.css';
 
 // 4703: teslim etiketiyle açılan işin kartı bilinmiyorsa id boştur; işin kartı o zaman değişmez.
@@ -1868,18 +1870,39 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       void depo.Log.add('calls', { machine: MACHINE, wc: ist.wc || null, mc: curMc(), callId: String(t0), team: c.k, phase: 'open', note: why });
     }
   };
-  // Hızlı yanıt operatörün iletisidir; karşı tarafın yanıtı yalnız çağrıyı alan ekrandan gelir.
-  const replyCall = (q: { t: string; close?: boolean }) => {
-    const at = Date.now();
-    callYaz((x) => x && ({ ...x, msgs: [...x.msgs, { from: 'me', text: q.t, at }] }));
-    if (q.close) setTimeout(() => endCall(), 2600);
+  // Hızlı yanıt operatörün iletisidir; karşı tarafın yanıtı yalnız çağrıyı alan ekrandan gelir. Hâli sunucunun sonucuyla değişir.
+  const cagriIletisiYolla = (x: Cagri, m: { cid: string; text: string; sessiz?: boolean }) => {
+    const hal = (h: CagriIletisiHali) => callYaz((c) => cagriIletisiHaliYaz(c, m.cid, h));
+    hal('gidiyor');
+    if (pv) return;
+    void (async () => {
+      // Çağrının açılışı kuyruktaysa ileti onu geçmesin: sunucu açılışı olmayan çağrıya iletiyi reddeder.
+      if (depo.status().pending) await depo.Server.flush().catch(() => undefined);
+      await depo.Log.add('calls', { cid: m.cid, machine: MACHINE, wc: ist.wc || null, mc: curMc(), callId: String(x.t0), team: x.k, phase: 'msg', note: m.text, ...(m.sessiz ? { sessiz: true } : {}) });
+      if ((await depo.Log.bekleyenler()).some((b) => b.satir['cid'] === m.cid)) hal('kuyrukta');
+    })();
   };
-  const endCall = () => {
+  const replyCall = (q: HizliYanit) => {
+    if (!call) return;
+    if (q.close) { endCall(q.t); return; }
+    const m = { cid: yeniIstekKimligi(), text: q.t, ...(q.sessiz ? { sessiz: true } : {}) };
+    callYaz((x) => x && ({ ...x, msgs: [...x.msgs, { from: 'me', at: Date.now(), hal: 'gidiyor', ...m }] }));
+    cagriIletisiYolla(call, m);
+  };
+  useEffect(() => {
+    const f = (e: Event) => {
+      const s = kayitSonucu((e as CustomEvent).detail);
+      if (s) callYaz((x) => cagriIletisiHaliYaz(x, s.cid, s.sonuc === 'kesin' ? 'gitti' : 'gitmedi', s.neden));
+    };
+    window.addEventListener(KAYIT_SONUCU_OLAYI, f);
+    return () => window.removeEventListener(KAYIT_SONUCU_OLAYI, f);
+  }, []);
+  const endCall = (not?: string) => {
     callYaz((x) => {
       if (x) {
         callLogYaz((l) => [...l, { k: x.k, ms: (x.times[2] || Date.now()) - x.t0 }]);
         if (!pv) {
-          void depo.Log.add('calls', { machine: MACHINE, wc: ist.wc || null, callId: String(x.t0), team: x.k, phase: 'done' });
+          void depo.Log.add('calls', { machine: MACHINE, wc: ist.wc || null, callId: String(x.t0), team: x.k, phase: 'done', ...(not ? { note: not } : {}) });
           depo.Bus.send({ type: 'call-done', machine: MACHINE, t0: x.t0, k: x.k });
         }
       }
@@ -2523,7 +2546,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           kapat={() => { ovYaz(null); gecisYaz(null); }} devam={() => gecisiBitir(false)} durdur={() => gecisiBitir(true)} />
       ) : null}
       {ov === 'call' ? <CagriPenceresi kapat={() => ovYaz(null)} cagir={(c) => { ovYaz(null); startCall(c); }} /> : null}
-      {ov === 'calltrack' && call ? <CagriTakibi cagri={call} kapat={() => ovYaz(null)} yanitla={replyCall} bitir={endCall} /> : null}
+      {ov === 'calltrack' && call ? <CagriTakibi cagri={call} kapat={() => ovYaz(null)} yanitla={replyCall} yeniden={(m) => { if (m.cid) cagriIletisiYolla(call, { cid: m.cid, text: m.text, ...(m.sessiz ? { sessiz: true } : {}) }); }} bitir={() => endCall()} /> : null}
       {ov === 'prepnext' && nextOrder ? (
         <SonrakiHazirlik is={nextOrder} hazirlik={ohz.hali(nextOrder)} bagli={pv || depo.status().online} ileti={hzIleti} talimatlar={onHazirlikTalimati.liste}
           kapat={() => { ovYaz(null); hzIletiYaz(null); }} degistir={(m) => { hzIletiYaz(null); ohz.degistir(nextOrder, m); }} />

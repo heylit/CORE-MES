@@ -125,6 +125,10 @@ export const iptalOnizlemeSorgusu = z.object({
   kisiId: z.coerce.number<number>().int().positive(),
   baslangic: tarihMetni.optional(),
 });
+// Kapatılacak istasyonlar, virgülle: toplu seçimde de tek okuma.
+export const istasyonAcikIsSorgusu = z.object({
+  idler: z.string().regex(/^\d{1,9}(,\d{1,9}){0,199}$/, 'En çok 200 istasyon kimliği, virgülle.').transform((m) => m.split(',').map(Number)),
+});
 export const ekipGovdesi = z.object({
   kod: kodSemasi,
   ad: adSemasi,
@@ -288,6 +292,13 @@ export const ekipUyeleriCevabi = z.object({ kisiler: z.array(ekipUyeSemasi) });
 // Çıkarma bu satırları iptal eder; yuzde boşsa satır planlı bir çıkarmadır.
 export const iptalOnizlemesiCevabi = z.object({
   satirlar: z.array(z.object({ baslangic: z.string(), yuzde: ondalikMetinSemasi.nullable() })),
+});
+// `isler` ilk 50 iştir; sayı `toplam`dadır. Adımsız emirde opNo ve ad null.
+export const istasyonAcikIsleriCevabi = z.object({
+  toplam: z.number().int(),
+  isler: z.array(z.object({
+    istasyonId: z.number().int(), emirNo: z.string(), opNo: z.number().int().nullable(), ad: z.string().nullable(), suruyor: z.boolean(),
+  })),
 });
 export const kisiSecenegiSemasi = z.object({ id: z.number().int(), ad: z.string(), aktif: z.boolean() });
 export const kisiSecenekleriCevabi = z.object({ kisiler: z.array(kisiSecenegiSemasi) });
@@ -546,6 +557,7 @@ export type EkiplerCevabi = z.output<typeof ekiplerCevabi>;
 export type EkipUyesi = z.output<typeof ekipUyeSemasi>;
 export type EkipUyeleriCevabi = z.output<typeof ekipUyeleriCevabi>;
 export type AtamaTuru = (typeof ATAMA_TURLERI)[number];
+export type IstasyonAcikIsleriCevabi = z.output<typeof istasyonAcikIsleriCevabi>;
 export type IptalOnizlemesiCevabi = z.output<typeof iptalOnizlemesiCevabi>;
 export type KisiSecenegi = z.output<typeof kisiSecenegiSemasi>;
 export type KisiSecenekleriCevabi = z.output<typeof kisiSecenekleriCevabi>;

@@ -520,6 +520,8 @@ export const canliyaAlOnizlemesiCevabi = z.object({
   itilen: z.array(itilenPay.extend({ k: z.string().nullable() })).optional(),
   // 3803 N2, N3: taslak yazımının uyarıları (gönderme sonucunda da çıkar); planlamacı canlıya almadan görür. Yoksa alan yok.
   uyarilar: z.array(z.string()).optional(),
+  // 4857: başlama saati geçmiş, başlamamış iş sayısı ve en eskisi; varken plan gönderilmez, önce güncellenir. Taslak önizlemesinde alan yok.
+  planEskidi: z.object({ adet: z.number().int(), baslangic: zaman, dakika: z.number().int() }).nullable().optional(),
 });
 export const kilitliKaydirGovdesi = taslakGovdesi.extend({
   adimlar: z.array(z.object({ isEmriId: KIMLIK, baslangic: tarihZaman })).min(1).max(50),

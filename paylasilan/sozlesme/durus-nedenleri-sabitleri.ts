@@ -7,3 +7,6 @@ export const SABIT_HURDA_KODLARI: readonly string[] = [FIRMADA_HURDA_KODU, FIRMA
 // pasifse yazan taraf eski nedensiz duraklatmaya düşer (Risk 3: operatör iş değiştirebilsin).
 export const IS_DEGISIMI_KODU = 'IS-DEGISIMI';
 export const CIHAZ_DEVRI_KODU = 'CIHAZ-DEVRI';
+
+// Neden listesindeki kullanım sütununun penceresi.
+export const NEDEN_KULLANIM_GUNU = 90;

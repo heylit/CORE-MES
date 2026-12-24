@@ -2,8 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmFasonGkkKarari, KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { MuayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { kmAc, MUHENDIS } from '../test-ortak.tsx';
 import { fasonKararIhlali, muayeneOnayIhlali } from './ortak.ts';
+
+vi.mock('../../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
 // Kayıtlar ve adlar sentetiktir.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -18,13 +21,13 @@ const MUAYENE: KmKaynaktaMuayeneSatiri = {
 };
 const YAPILAN: KmFasonGkkKarari = { uretimEmriId: 7, emirNo: 'ORN-UE-0007', opNo: 30, sonuc: 'red', miktar: '3.000', kisiAd: 'Deneme Kişi', zaman: '2026-11-27T09:00:00.000Z' };
 
-function ac(belgeEksik: string[]) {
+function ac(belgeEksik: string[], fason: Partial<KmFasonGkkSatiri> = {}) {
   const s = kmAc('giris-kontrolu', MUHENDIS);
   const asil = s.fetch.getMockImplementation();
   const belgeler: MuayeneBelgeleriCevabi = { zorunlu: ['Test raporu'], eksik: belgeEksik, belgeler: [] };
   s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace(/^\/api/, '');
-    if (yol === '/kalite-merkezi/giris/bekleyenler') return json(200, { kayitlar: [], fason: [FASON], kaynakta: [MUAYENE] });
+    if (yol === '/kalite-merkezi/giris/bekleyenler') return json(200, { kayitlar: [], fason: [{ ...FASON, ...fason }], kaynakta: [MUAYENE] });
     if (yol.startsWith('/kalite-merkezi/giris/kayitlar?')) return json(200, { kayitlar: [], fason: [YAPILAN], sinirda: false });
     if (yol === '/adimli-emirler/8/is-emirleri/82/muayene-belgeleri') return json(200, belgeler);
     if (yol === '/kalite-merkezi/giris/fason/71/karar' || yol === '/kalite-merkezi/kaynakta-muayene/82/onay') {
@@ -64,6 +67,26 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz (10 adet)' }));
     await waitFor(() => { expect(s.yazmalar.some((y) => y.yol === '/kalite-merkezi/giris/fason/71/karar')).toBe(true); });
     expect(s.yazmalar.find((y) => y.yol.endsWith('/karar'))?.govde).toEqual({ serbest: 7, sartli: 0, red: 3, not: null });
+  });
+
+  it('4825: red dönen adet listede ve karar penceresinde ayrı yazar, karar yalnız bekleyen içindir; red dönmemişse yazılmaz', async () => {
+    ac([], { gelenAdet: 3, bekleyenAdet: 3, redDonenAdet: 2 });
+    const tablo = await screen.findByRole('table', { name: 'Bekleyen GKK' });
+    expect(within(tablo).getByText('3 / 3 adet')).toBeTruthy();
+    expect(within(tablo).getByText('ayrıca 2 adet red döndü')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'CSV dışa aktar' }));
+    const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.lastCall!;
+    expect(satirlar[0]?.[basliklar.indexOf('Miktar')]).toBe('3 / 3 adet, ayrıca 2 adet red döndü');
+    fireEvent.click(within(tablo).getByText('ORN-UE-0007 · OP 30'));
+    expect((await screen.findByText('Red dönen')).nextElementSibling?.textContent).toMatch(/^2 adet .*bu karara girmez/);
+    fireEvent.change(screen.getByLabelText('Serbest'), { target: { value: '4' } });
+    expect(screen.getByText('Toplam 4 adet, bekleyen 3 adedi aşıyor.')).toBeTruthy();
+    cleanup();
+    ac([], { redDonenAdet: 0 });
+    fireEvent.click(within(await screen.findByRole('table', { name: 'Bekleyen GKK' })).getByText('ORN-UE-0007 · OP 30'));
+    await screen.findByRole('button', { name: /Kararı yaz/ });
+    expect(screen.queryByText(/red döndü/)).toBeNull();
+    expect(screen.queryByText('Red dönen')).toBeNull();
   });
 
   it('kaynağında muayene: eksik belgeyle onay kapalı ve nedeni düğmeye bağlı; belgeler tamamsa sağlam ve red onaylanır', async () => {

@@ -520,7 +520,7 @@ export function ortusmeAdaylari(D: PlanVerisi, p: KayitliPlan): Siparis[] {
 // Darboğaz adımı (zz4-oto-bolme darbogazAdimi): işin plandaki adımlarından, hazır olduğu andan başlamasına en uzun bekleyen. Hazır olma, adım
 // tezgâh, kişi, yetkinlik, ayarcı ya da aparat beklediyse önceki adımların (rota bağı) en geç bitişidir; değilse planlanan başlangıç.
 // Seçenek tezgâhlar adımın rotadaki öteki tezgâhlarıdır, iş süresi kısa olan önce (motor derlemesi gibi adet × çevrim / verim + ayar).
-const BEKLEME_NEDENI = new Set(['tezgah', 'personel', 'yetkin', 'ayarci', 'aparat']);
+const BEKLEME_NEDENI = new Set(['tezgah', 'kisi', 'personel', 'yetkin', 'ayarci', 'aparat']);
 export interface Darbogaz { k: string; m: string; alt: string[] }
 export function darbogaz(D: PlanVerisi, p: KayitliPlan, jid: string, simdiSaat: number): Darbogaz | null {
   const s = D.siparisler.find((x) => x.id === jid); const u = s && D.urunler.find((x) => x.id === s.urun);

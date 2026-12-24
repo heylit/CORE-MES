@@ -76,6 +76,9 @@ export { gkkBelgesi } from './servis/gkk-bildirimi.ts';
 // mal kabul alanına, red karantinada red). Çağıranın transaction'ında yürür; yetkiyi çağıran korur.
 export const fasonGkkSatirlari = (db: Db, a: Parameters<typeof servis.fasonGkkSatirlari>[1] = {}) => servis.fasonGkkSatirlari(db, a);
 export const fasonGkkDurumu = (db: Db, isEmriId: number) => servis.fasonGkkDurumu(db, isEmriId);
+// 4825: uygunsuzluk fasondan dönmüş partiye dokununca hesabı açık fason adımları (kilit sırası için önceden okunur) ve hesabın yeniden okunması.
+export const partilerinFasonAdimlari = (db: Db, partiIdler: readonly number[]): Promise<number[]> => servis.partilerinFasonAdimlari(db, partiIdler);
+export const fasonDonusunuIsle = (db: Db, kisiId: number, isEmriId: number): Promise<void> => servis.fasonDonusunuIsle(db, kisiId, isEmriId);
 export const fasonGkkOzeti = (db: Db, isEmriId: number) => servis.fasonGkkOzeti(db, isEmriId);
 export type { FasonGkkSatiri, FasonGkkSonucu } from './servis.ts';
 export const fasonGkkKararHareketleri = (db: Db, a: { baslangic: string; bitis: string; sinir: number }) => servis.fasonGkkKararHareketleri(db, a);
@@ -582,6 +585,7 @@ export const emirAparatCikislari = (db: Db, malzemeIdler: readonly number[]) => 
 export type { AlanTeslimOlayi } from './sorgular.ts';
 export const alanTeslimOlaylari = (db: Db, malzemeIdler: readonly number[]) => sorgular.alanTeslimOlaylari(db, malzemeIdler);
 export const takimKonumTurToplamlari = (db: Db, malzemeIdler: readonly number[]) => sorgular.malzemeKonumTurToplamlari(db, malzemeIdler);
+export const kullanilabilirRafAdetleri = (db: Db, malzemeIdler: readonly number[]) => sorgular.kullanilabilirRafAdetleri(db, malzemeIdler);
 export const alandakiTakimlar = (db: Db, malzemeIdler: readonly number[]) => sorgular.alandakiTakimlar(db, malzemeIdler);
 export const takimEsikleri = (db: Db, malzemeIdler: readonly number[]) => sorgular.takimEsikleri(db, malzemeIdler);
 export type { TakimCikisi, TakimIadesi } from './servis/takim.ts';

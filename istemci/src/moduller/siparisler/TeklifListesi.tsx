@@ -3,74 +3,48 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { TeklifVer } from './TeklifVer.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
-import type { Teklif, TeklifAyrintiCevabi, TeklifListesiCevabi, TeklifSurumuCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { TeklifAyrintiCevabi, TeklifSurumuCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { BirlesikTeklifCevabi, TeklifKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import {
-  Dugme, DurumKutusu, Kart, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Tablo, useBildirim, useLogoRozetleri, type Sekme, type Sutun,
+  Dugme, DurumKutusu, Kart, Pencere, Sekmeler, Tablo, useBildirim, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { LogoAynaTablosu, LogoSenkronDugmesi, logoEksikSayisi, useLogoAyna } from '../logo/disari.ts';
+import { LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri } from '../logo/disari.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
-import { TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, TEKLIF_SEKMELERI, tarihMetni, zamanMetni, type TeklifSekmesi } from './gorunum.ts';
+import { TEKLIF_SEKMELERI, teklifKapaliMi, type TeklifSekmesi } from './gorunum.ts';
+import { LogoCipleri } from './LogoCipleri.tsx';
 import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
 import { basilanSurum, pdfSutunu } from './pdf-sutunu.tsx';
+import { teklifKimlikleri, teklifNo, teklifSatiriYap, teklifSutunlariKur, type TeklifSatiri } from './teklif-sutunlari.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import './siparisler.css';
 
 const SIRALAMA_ALANLARI = ['no', 'olusturma'] as const;
 const DURUMLAR = ['tumu', 'yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul', 'red', 'siparis', 'arsiv'] as const;
 
-const SUTUNLAR: Sutun<Teklif>[] = [
-  {
-    anahtar: 'no',
-    baslik: 'Teklif',
-    sirala: true,
-    sabit: 'sol',
-    csv: (t) => `${t.no} · ${t.baslik}`,
-    hucre: (t) => (
-      <span className="tc-sp-ad">
-        <strong className="tc-sp-uzun">{t.baslik}</strong>
-        <span className="tc-sp-soluk mono tc-sp-kod">{t.no}</span>
-      </span>
-    ),
-  },
-  // 4423-D5: durum rozeti 1280'de sağdaki PDF sütununun altında kesilmesin; Teklif'ten hemen sonra (RFQ'daki gibi, 4424).
-  { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <Rozet ton={TEKLIF_DURUMU[t.durum].ton}>{TEKLIF_DURUMU[t.durum].etiket}</Rozet>, csv: (t) => TEKLIF_DURUMU[t.durum].etiket },
-  { anahtar: 'firma', baslik: 'Firma', hucre: (t) => t.firmaAd ?? `Firma ${t.firmaId}` },
-  { anahtar: 'firmaKodu', baslik: 'Firma kodu', kirilmaz: true, hucre: (t) => t.firmaKodu ?? '—' },
-  { anahtar: 'istenen', baslik: 'İstenen teslim', kirilmaz: true, hucre: (t) => tarihMetni(t.istenenTarih) },
-  { anahtar: 'surum', baslik: 'Son sürüm', kirilmaz: true, hucre: (t) => (t.sonSurumNo === null ? '—' : `Sürüm ${t.sonSurumNo}`) },
-  { anahtar: 'olusturma', baslik: 'Açılış', sirala: true, kirilmaz: true, hucre: (t) => tarihMetni(t.olusturma) },
+// 4763: Logo'dan eksik gelenlerin çipleri.
+type Cip = TeklifKumesi | 'gecmis';
+const CIPLER: readonly { deger: Cip; baslik: string }[] = [
+  { deger: 'eksik', baslik: 'Eksiği olan' }, { deger: 'cift-sayim', baslik: 'Çift sayım şüphesi' }, { deger: 'gecmis', baslik: 'Senkron öncesi' },
 ];
 
-// 3275 a: 1280'de tablo sığsın diye neden ve arşivleyen tek sütunda; arşiv sekmesinde firma kodu düşer.
 const firmaMi = (d: unknown): d is SecilenFirma => typeof d === 'object' && d !== null && typeof (d as SecilenFirma).id === 'number' && typeof (d as SecilenFirma).ad === 'string';
 
-const ARSIV_SUTUNU: Sutun<Teklif> = {
-  anahtar: 'arsiv',
-  baslik: 'Arşiv',
-  hucre: (t) => (t.arsiv === null ? '—' : (
-    <span className="tc-sp-ad">
-      <span>{TEKLIF_ARSIV_NEDENI[t.arsiv.neden]}</span>
-      <span className="tc-sp-soluk">{`${t.arsiv.kisi ?? '—'} · ${zamanMetni(t.arsiv.an)}`}</span>
-    </span>
-  )),
-  csv: (t) => (t.arsiv === null ? '' : `${TEKLIF_ARSIV_NEDENI[t.arsiv.neden]} · ${t.arsiv.kisi ?? '—'} · ${zamanMetni(t.arsiv.an)}`),
-};
+const satirAdresi = (s: TeklifSatiri): string => (s.kaynak === 'logo' ? `/siparisler/teklifler/logo/${String(s.logoKayitNo)}` : `/siparisler/teklifler/${String(s.id)}`);
 
-// Teklifler (prototipte "Müşteri teklif talepleri"): durum sekmeleri, arama ve firma süzgeci; satır teklif föyüne gider.
+// Teklifler (prototipte "Müşteri teklif talepleri"): durum sekmeleri, arama ve firma süzgeci; satır teklif föyüne gider. 4763: Logo'dan gelip eksiği
+// yüzünden teklif olmamış belgeler aynı listededir (Eksik sütunu ve çipler).
 export function TeklifListesi() {
   const gezin = useNavigate();
   const yazabilir = useYazabilir();
-  // 4515 (A): Logo'dan gelip CORE'a alınamayan teklifler "Logo'da eksik" sekmesinde salt okunur; senkron kapalıysa sekme yoktur.
-  const [logoSekme, logoSekmeYaz] = useState(false);
-  const logoEksik = logoEksikSayisi(useLogoAyna('satis-teklifi').data);
+  const [eksigiAcik, eksigiAcikYaz] = useState<TeklifSatiri | null>(null);
   const yeni = useYeniForm(yazabilir);
   const liste = useListeDurumu({
-    suzgecler: { ara: '', durum: '' as string },
-    suzgecDegerleri: { durum: ['yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul', 'red', 'siparis', 'arsiv'] },
+    suzgecler: { ara: '', durum: '' as string, kume: '' as Cip | '' },
+    suzgecDegerleri: { durum: ['yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul', 'red', 'siparis', 'arsiv'], kume: CIPLER.map((c) => c.deger) },
     siralamaAlanlari: SIRALAMA_ALANLARI,
     sayfaBoyu: SAYFA_BOYLARI[0],
     sayfaBoyuSecenekleri: SAYFA_BOYLARI,
@@ -87,59 +61,65 @@ export function TeklifListesi() {
   const sekme: TeklifSekmesi = DURUMLAR.find((d) => d === liste.suzgecler.durum) ?? 'tumu';
   // 3419 a: arşiv sekmesi durum süzgeci değil, ayrı sorgu alanıdır.
   const arsivde = sekme === 'arsiv';
-  const sorgu = { ...liste.sorgu, ...(arsivde ? { durum: undefined, arsiv: 'evet' } : {}), ...(firma === null ? {} : { firmaId: firma.id }) };
+  const kume = liste.suzgecler.kume;
+  const gecmiste = kume === 'gecmis';
+  const sorgu = { ...liste.sorgu, ...(gecmiste ? { kume: undefined } : {}), ...(arsivde ? { durum: undefined, arsiv: 'evet' } : {}), ...(firma === null ? {} : { firmaId: firma.id }) };
   const teklifler = useQuery({
     queryKey: anahtarlar.teklifListe(sorgu),
-    queryFn: () => api.get<TeklifListesiCevabi>(`/siparisler/teklifler${sorguMetni(sorgu)}`),
+    queryFn: () => api.get<BirlesikTeklifCevabi>(`/siparisler/teklifler/birlesik${sorguMetni(sorgu)}`),
   });
-  useEffect(() => { if (teklifler.data) liste.sayfaEsitle(teklifler.data.sayfa, liste.sorgu.sayfa); }, [teklifler.data]);
+  const satirlar = (teklifler.data?.satirlar ?? []).map(teklifSatiriYap);
+  // Çip sayıları yeni cevap gelene kadar durur; süzgeç değişirken çipler kaybolup yerleşimi oynatmasın.
+  const [sayilar, sayilarYaz] = useState<Pick<BirlesikTeklifCevabi, 'kumeler' | 'senkronOncesi'>>({ kumeler: [], senkronOncesi: 0 });
+  useEffect(() => {
+    if (!teklifler.data) return;
+    liste.sayfaEsitle(teklifler.data.sayfa, liste.sorgu.sayfa);
+    sayilarYaz({ kumeler: teklifler.data.kumeler, senkronOncesi: teklifler.data.senkronOncesi });
+  }, [teklifler.data]);
   // 3344: Logo'ya gidiş rozeti, görünen satırlar için tek istek.
-  const logo = useLogoRozetleri('teklif', (teklifler.data?.satirlar ?? []).map((t) => t.id));
-  // 3768: Firma kodu bizim firma kodumuzdur (3399 a), müşteri kodu değil. Görünen satırların hiçbirinde yoksa sütun çizilmez: kod
-  // listesi tanımlı olmayan kurulumda boş sütun müşterinin kodu eksikmiş gibi okunuyordu.
-  const kodlu = (teklifler.data?.satirlar ?? []).some((t) => t.firmaKodu !== null);
+  const logo = useLogoRozetleri('teklif', teklifKimlikleri(satirlar));
   // 4423-D5: satırın PDF'i teklif formudur (ayrıntıdaki "Teklif formu" penceresi; Yazdır / PDF orada). Form fiyatlı belgedir: fiyatı
-  // görmeyende sütun yoktur (ayrıntıda da form düğmesi yok); fiyatlı sürümü olmayan teklifte düğme çizilmez.
+  // görmeyende sütun yoktur (ayrıntıda da form düğmesi yok); fiyatlı sürümü olmayan teklifte ve teklif olmamış Logo
+  // belgesinde düğme çizilmez.
   const fiyatGorur = useFiyatGorur();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [pdfMesgul, pdfMesgulYaz] = useState<number | null>(null);
   const [form, formYaz] = useState<{ teklif: TeklifAyrintiCevabi; surum: TeklifSurumuCevabi } | null>(null);
-  const formAc = (t: Teklif) => {
+  const formAc = (t: TeklifSatiri) => {
     pdfMesgulYaz(t.id);
     istemci.fetchQuery({ queryKey: anahtarlar.teklif(t.id), queryFn: () => api.get<TeklifAyrintiCevabi>(`/siparisler/teklifler/${String(t.id)}`) })
       .then((a) => { const surum = basilanSurum(a); if (surum === null) bildir('bilgi', 'Teklifin basılacak sürümü yok.'); else formYaz({ teklif: a, surum }); })
       .catch((h: unknown) => { bildir('hata', `Teklif formu açılamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
       .finally(() => { pdfMesgulYaz(null); });
   };
-  const pdf = pdfSutunu<Teklif>({
-    etiket: (t) => `${t.no} teklif formu PDF`, ipucu: 'Teklif formu (PDF)', ac: formAc, mesgul: pdfMesgul, var: (t) => t.sonSurumNo !== null,
+  const pdf = pdfSutunu<TeklifSatiri>({
+    etiket: (t) => `${teklifNo(t)} teklif formu PDF`, ipucu: 'Teklif formu (PDF)', ac: formAc, mesgul: pdfMesgul, var: (t) => t.kaynak === 'core' && t.sonSurumNo !== null,
   });
-  const sutunlar: Sutun<Teklif>[] = [...(arsivde || !kodlu ? SUTUNLAR.filter((x) => x.anahtar !== 'firmaKodu') : SUTUNLAR), {
-    anahtar: 'logo', baslik: 'Logo', suzgecsiz: true, hucre: (t) => <LogoRozetHucresi bilgi={logo.durum(t.id)} hata={logo.hata} />,
-    csv: (t) => { const d = logo.durum(t.id); return d === null ? '' : LOGO_DURUM_ADI[d.durum]; },
-  }, ...(arsivde ? [ARSIV_SUTUNU] : []), ...(fiyatGorur ? [pdf] : [])];
+  const sutunlar = teklifSutunlariKur({ satirlar, arsivde, logo, eksigiAc: eksigiAcikYaz, pdf: fiyatGorur ? pdf : null });
   const izgara = useListeIzgarasi({
-    anahtar: 'teklifler', etiket: 'Teklifler', sutunlar, satirlar: teklifler.data?.satirlar ?? [],
+    anahtar: 'teklifler', etiket: 'Teklifler', sutunlar, satirlar,
     siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
     gorunum: {
-      varsayilan: { ara: '', durum: '', firma: null as SecilenFirma | null },
-      simdiki: () => ({ ara: liste.suzgecler.ara, durum: liste.suzgecler.durum, firma }),
+      varsayilan: { ara: '', durum: '', kume: '', firma: null as SecilenFirma | null },
+      simdiki: () => ({ ara: liste.suzgecler.ara, durum: liste.suzgecler.durum, kume, firma }),
       uygula: (d) => {
         const ara = typeof d.ara === 'string' ? d.ara : '';
         aramaYaz(ara);
-        liste.suzgecDegistir({ ara, durum: typeof d.durum === 'string' && (DURUMLAR as readonly string[]).includes(d.durum) && d.durum !== 'tumu' ? d.durum : '' });
+        liste.suzgecDegistir({ ara, durum: typeof d.durum === 'string' && (DURUMLAR as readonly string[]).includes(d.durum) && d.durum !== 'tumu' ? d.durum : '',
+          kume: CIPLER.find((c) => c.deger === d.kume)?.deger ?? '' });
         firmaYaz(firmaMi(d.firma) ? d.firma : null);
       },
     },
   });
 
-  const sekmeler: readonly Sekme<TeklifSekmesi | 'logo'>[] = logoEksik === null
-    ? TEKLIF_SEKMELERI : [...TEKLIF_SEKMELERI, { anahtar: 'logo', baslik: 'Logo\'da eksik', sayi: logoEksik }];
   const sekmeSecici = (
-    <Sekmeler etiket="Teklif durumu" sekmeler={sekmeler} secili={logoSekme && logoEksik !== null ? 'logo' : sekme}
-      sec={(d) => { logoSekmeYaz(d === 'logo'); if (d !== 'logo') liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d }); }} />
+    <Sekmeler etiket="Teklif durumu" sekmeler={TEKLIF_SEKMELERI} secili={sekme}
+      sec={(d) => { liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d, ...(gecmiste ? { kume: '' as const } : {}) }); }} />
   );
+  // Çipler sekmelerin altındadır: yan yana dururken orta ekranda durum sekmeleri kesiliyordu.
+  const sol = <div className="tc-sp-sekme-cip">{sekmeSecici}<LogoCipleri cipler={CIPLER} secili={kume} sec={(d) => { liste.suzgecDegistir({ kume: d }); }} {...sayilar} /></div>;
+  const eksigi = eksigiAcik === null ? null : satirlar.find((s) => s.id === eksigiAcik.id) ?? eksigiAcik;
   return (
     <YeniFormDuzeni
       acik={yeni.acik}
@@ -151,16 +131,16 @@ export function TeklifListesi() {
           <span className="tc-sp-islemler">
             {yazabilir && <Dugme tur="birincil" simge="plus" onClick={yeni.ac}>Yeni teklif</Dugme>}
             {/* 4515: Logo durumu ve yenile tek kutu; yenile yazabilende Logo turunu da ister. "Logo'da ara" kalktı. */}
-            <LogoSenkronDugmesi tur="satis-teklifi" turIster={yazabilir} tazeleniyor={teklifler.isFetching} tabloda={() => logoSekmeYaz(true)}
+            <LogoSenkronDugmesi tur="satis-teklifi" turIster={yazabilir} tazeleniyor={teklifler.isFetching} tabloda={() => { liste.suzgecDegistir({ durum: '', kume: 'eksik' }); }}
               yenilendi={() => { void teklifler.refetch(); void istemci.invalidateQueries({ queryKey: ['logo', 'ayna', 'satis-teklifi'] }); }} />
           </span>
         )}
       >
         {izgara.gorunumler}
         {izgara.suzgecNotu}
-        {logoSekme && logoEksik !== null ? (
+        {gecmiste ? (
           <>
-            <div className="tc-ayna-sekmeler">{sekmeSecici}</div>
+            <div className="tc-tablo-arac">{sol}</div>
             <LogoAynaTablosu tur="satis-teklifi" alabilir={yazabilir && fiyatGorur} />
           </>
         ) : teklifler.isError ? (
@@ -177,10 +157,10 @@ export function TeklifListesi() {
             })}
             arac={{
               ...izgara.arac,
-              sol: sekmeSecici,
+              sol,
             }}
             satirAnahtari={(t) => t.id}
-            satirSec={(t) => { void gezin(`/siparisler/teklifler/${t.id}`); }}
+            satirSec={(t) => { void gezin(satirAdresi(t)); }}
             mesgul={teklifler.isPending}
             bosMesaj={teklifler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan teklif yok.' : arsivde ? 'Arşivde teklif yok.' : 'Bu süzgece uyan teklif yok.'}
             siralama={liste.siralama}
@@ -190,6 +170,13 @@ export function TeklifListesi() {
               : {})}
           />
         )}
+        <Pencere
+          acik={eksigi !== null} kapat={() => { eksigiAcikYaz(null); }} tur="yan" genis baslik={eksigi === null ? 'Eksik' : `${teklifNo(eksigi)} eksiği`}
+          alt={<Dugme simge="chev-right" onClick={() => { if (eksigi !== null) void gezin(satirAdresi(eksigi)); }}>{eksigi?.kaynak === 'logo' ? 'Belgeyi aç' : 'Teklifi aç'}</Dugme>}
+        >
+          {eksigi?.kaynak === 'logo' && <LogoBelgePenceresi tur="satis-teklifi" logoKayitNo={eksigi.logoKayitNo} />}
+          {eksigi?.kaynak === 'core' && <SiparisinLogoEksikleri tur="satis-teklifi" siparisId={eksigi.id} durum={teklifKapaliMi(eksigi) ? 'kapali' : 'onayli'} bosMetni="Logo'da bakılacak değişiklik kalmadı." />}
+        </Pencere>
         {form && <TeklifFormuPenceresi acik kapat={() => { formYaz(null); }} teklif={form.teklif} surum={form.surum} />}
       </Kart>
       )}

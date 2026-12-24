@@ -9,10 +9,12 @@
   --gecti: #1f8a4c;
   --dustu: #c9372c;
   --ara-sira: #b7791f;
+  --denenmedi: #6d4bb3;
   --baglanmamis: #6b7280;
   --gecti-zemin: #e3f4ea;
   --dustu-zemin: #fbe5e3;
   --ara-sira-zemin: #fbf0dc;
+  --denenmedi-zemin: #efe9fa;
   --baglanmamis-zemin: #eceef1;
   --bosluk-1: 4px;
   --bosluk-2: 8px;
@@ -40,10 +42,12 @@
     --gecti: #4cc282;
     --dustu: #f07167;
     --ara-sira: #e3b04b;
+    --denenmedi: #b9a3e8;
     --baglanmamis: #9aa3b2;
     --gecti-zemin: #17301f;
     --dustu-zemin: #3a1d1b;
     --ara-sira-zemin: #362b14;
+    --denenmedi-zemin: #2c2440;
     --baglanmamis-zemin: #262b33;
   }
 }
@@ -181,6 +185,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .rozet-gecti { background: var(--gecti-zemin); color: var(--gecti); }
 .rozet-dustu { background: var(--dustu-zemin); color: var(--dustu); }
 .rozet-ara-sira { background: var(--ara-sira-zemin); color: var(--ara-sira); }
+.rozet-denenmedi { background: var(--denenmedi-zemin); color: var(--denenmedi); }
 .rozet-baglanmamis { background: var(--baglanmamis-zemin); color: var(--baglanmamis); }
 
 .durum { font-size: var(--yazi-kucuk); font-weight: 600; }

@@ -7,11 +7,12 @@ import { AZAMI_AGAC_SEVIYESI } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { ON_ROTA_SERTIFIKA_ADLARI, ON_ROTA_SERTIFIKALARI, type OnRotaSertifikasi } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import { parcaAnahtari } from '#paylasilan/atolye-sabitleri.ts';
 import type { SureOnerisiSatiri } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
+import type { OnerilenKesme, TakimGereksinimi, TakimOnerisi } from '#paylasilan/sozlesme/proses-takim-onerisi.ts';
 import type { GeometriTipi, OzellikSayimi, OzetDeligi } from '../geometri/disari.ts';
 import {
   DEGERLI_KOSULLAR, ESIKLI_KOSULLAR, KURAL_DELIK_TURLERI, KURAL_METIN_EN_KISA, KURAL_PARCA_TIPLERI, type KuralKosulu,
 } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
-import { capliSinif, type KesmeTakimSinifi } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
+import { capliSinif, type KesmeMalzemeGrubu, type KesmeTakimSinifi } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
 
 // Halka durumu sahibin okumasından türer; Proses kendi "hazır" kuralını koymaz (3277 Kurgu 1): burada yalnız sahibin verdiği
 // yürürlük, onay ve kayıt varlığı halkaya çevrilir. Parça düzeyinde okunacak yeri olmayan halka "kaynak-yok" kalır (3291).
@@ -62,18 +63,21 @@ export function kontrolHalkasi(g: KontrolGirdisi): ProsesHalkasi {
 }
 
 export interface IlkParcaGirdisi {
+  // Planlı ve başlamış emirler; pano da bunları sayar.
   acikEmir: number;
+  taslak: number;
   onay: number;
   ret: number;
 }
 
 export function ilkParcaHalkasi(g: IlkParcaGirdisi): ProsesHalkasi {
   const ortak = { anahtar: 'ilk-parca', sahip: 'Kalite Merkezi', yol: '/kalite-merkezi' } as const;
-  if (g.acikEmir === 0) return { ...ortak, durum: 'gerekmez', ozet: 'Açık emir yok' };
-  if (g.ret > 0) return { ...ortak, durum: 'eksik', ozet: `${String(g.ret)} emirde ret` };
+  const taslak = g.taslak === 0 ? '' : ` · ${String(g.taslak)} taslak`;
+  if (g.acikEmir === 0) return { ...ortak, durum: 'gerekmez', ozet: `Açık emir yok${taslak}` };
+  if (g.ret > 0) return { ...ortak, durum: 'eksik', ozet: `${String(g.ret)} emirde ret${taslak}` };
   const bekleyen = g.acikEmir - g.onay;
-  if (bekleyen > 0) return { ...ortak, durum: 'eksik', ozet: `${String(bekleyen)}/${String(g.acikEmir)} açık emirde karar yok` };
-  return { ...ortak, durum: 'tamam', ozet: `${String(g.onay)} açık emirde onay` };
+  if (bekleyen > 0) return { ...ortak, durum: 'eksik', ozet: `${String(bekleyen)}/${String(g.acikEmir)} açık emirde karar yok${taslak}` };
+  return { ...ortak, durum: 'tamam', ozet: `${String(g.onay)} açık emirde onay${taslak}` };
 }
 
 // Parça düzeyinde okunacak yeri bugün olmayan halka (Atölye ön bakışı 3277); kurulum sayfası 3800-3'te NC kaydından üretilir.
@@ -364,20 +368,21 @@ export const YAYIN_EKSIK_ILETISI: Record<YayinEksigi, string> = {
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
 // aksiyon: iptal olmayan aksiyon sayısı; acik: açık aksiyon sayısı; gerekce: aksiyonsuz bırakma gerekçesi yazılmış (3923-4).
-export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number; gerekce: boolean }
-export interface PanoPfmeaOzeti { zincir: number; yuksek: number; orta: number; dusuk: number; yuksekAcik: number; oncelikYok: number; acikAksiyon: number }
+export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number; geciken: number; gerekce: boolean }
+export interface PanoPfmeaOzeti { zincir: number; yuksek: number; orta: number; dusuk: number; yuksekAcik: number; oncelikYok: number; acikAksiyon: number; gecikenAksiyon: number }
 
 // Yüksek AP'li zincir aksiyonu yazılıp hepsi kapanana kadar "açık" sayılır (El Kitabı: Yüksek AP aksiyon ister; aksiyonsuz bırakılacaksa
 // gerekçe yazılır, o zincir açık sayılmaz); öncelik uydurulmaz.
 // Açık aksiyon sayısı aksiyon başınadır (zincir başına değil).
 export function pfmeaPanoOzeti(kurallar: readonly ApKurali[], zincirler: readonly PanoPfmeaGirdisi[]): PanoPfmeaOzeti {
-  const o: PanoPfmeaOzeti = { zincir: zincirler.length, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0 };
+  const o: PanoPfmeaOzeti = { zincir: zincirler.length, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, gecikenAksiyon: 0 };
   for (const z of zincirler) {
     const ap = eylemOnceligi(kurallar, z.siddet, z.olasilik, z.tespitPuani);
     if (ap === null) o.oncelikYok += 1;
     else o[ap] += 1;
     if (ap === 'yuksek' && ((z.aksiyon === 0 && !z.gerekce) || z.acik > 0)) o.yuksekAcik += 1;
     o.acikAksiyon += z.acik;
+    o.gecikenAksiyon += z.geciken;
   }
   return o;
 }
@@ -825,4 +830,73 @@ export function kesmeKapsamReddi(
   if (g.capAlt === null) return { ileti: 'En küçük çapı girin.', alan: 'capAlt' };
   if (g.capUst === null) return { ileti: 'En büyük çapı girin.', alan: 'capUst' };
   return g.capAlt > g.capUst ? { ileti: 'En büyük çap, en küçük çaptan küçük olamaz.', alan: 'capUst' } : null;
+}
+
+// Aralığın uçları dahildir (PRS-K5-1): 5-10 ile 10-12 on milimetrede çakışır. Kesici uçta aralık yoktur, aynı kapsam tek başına çakışmadır.
+export type KesmeAraligi = {
+  malzemeGrubu: KesmeMalzemeGrubu; takimSinifi: KesmeTakimSinifi; takimMalzemesi: string; isleme: string; capAlt: number | null; capUst: number | null;
+};
+export function cakisanKesmeSatiri<S extends KesmeAraligi & { id: number; aktif: boolean }>(g: KesmeAraligi, kendiId: number | null, satirlar: readonly S[]): S | null {
+  return satirlar.find((s) => s.aktif && s.id !== kendiId && s.malzemeGrubu === g.malzemeGrubu && s.takimSinifi === g.takimSinifi
+    && s.takimMalzemesi === g.takimMalzemesi && s.isleme === g.isleme
+    && (g.capAlt === null || g.capUst === null || s.capAlt === null || s.capUst === null || (g.capAlt <= s.capUst && s.capAlt <= g.capUst))) ?? null;
+}
+
+export interface OnerilecekTakim {
+  kod: string; ad: string; sinif: 'matkap' | 'freze'; capMm: number; kesiciSayisi: number | null; malzemeGruplari: readonly string[]; yenidenBilenir: boolean;
+  // Raftan alınıp kullanılabilecek adet.
+  raf: number;
+}
+
+// Çaplar mikron tam sayıyla karşılaştırılır: ondalık farkta 8,05 - 8 payın dışına düşer.
+const mikron = (mm: number): number => Math.round(mm * 1000);
+const MATKAP_PAYI_MIKRON = 50;
+export const AZAMI_FREZE_ONERISI = 10;
+
+export type KesmeKapsami = Pick<OnerilenKesme, 'takimMalzemesi' | 'isleme' | 'vc' | 'ilerleme' | 'kaynak'>
+  & { malzemeGrubu: KesmeMalzemeGrubu; takimSinifi: KesmeTakimSinifi; capAlt: number | null; capUst: number | null };
+
+// PRS-K5-4, 5: aralığı tutan bütün satırlar döner, sistem seçmez. Devir ve ilerleme hızı hesaptır; frezede kesici sayısı yoksa ilerleme hızı null.
+export function takimKesmeDegerleri(
+  t: Pick<OnerilecekTakim, 'sinif' | 'capMm' | 'kesiciSayisi'>, grup: KesmeMalzemeGrubu, satirlar: readonly KesmeKapsami[],
+): OnerilenKesme[] {
+  const cap = mikron(t.capMm);
+  return satirlar.flatMap((s) => {
+    if (s.malzemeGrubu !== grup || s.takimSinifi !== t.sinif || s.capAlt === null || s.capUst === null) return [];
+    if (cap < mikron(s.capAlt) || cap > mikron(s.capUst)) return [];
+    const devir = (1000 * s.vc) / (Math.PI * t.capMm);
+    const agiz = t.sinif === 'freze' ? t.kesiciSayisi : 1;
+    return [{
+      takimMalzemesi: s.takimMalzemesi, isleme: s.isleme, vc: s.vc, ilerleme: s.ilerleme, kaynak: s.kaynak,
+      devir: Math.round(devir), ilerlemeHizi: agiz === null ? null : Math.round(devir * s.ilerleme * agiz),
+    }];
+  });
+}
+
+// PRS-K5-2, 3: delik grubu matkap, en küçük iç köşe freze ister. Rafta olan önce; matkapta en az farklı, frezede en büyük çap üstte.
+export function takimGereksinimleri(
+  oz: Pick<OzellikSayimi, 'delikler' | 'icRadyusEnKucukMm'>, takimlar: readonly OnerilecekTakim[], grup: KesmeMalzemeGrubu | null, kesme: readonly KesmeKapsami[],
+): TakimGereksinimi[] {
+  const uygun = takimlar.filter((t) => grup === null || t.malzemeGruplari.length === 0 || t.malzemeGruplari.includes(grup));
+  const rafSirasi = (a: OnerilecekTakim, b: OnerilecekTakim) => Number(b.raf > 0) - Number(a.raf > 0);
+  const oneri = (t: OnerilecekTakim, farkMm: number | null): TakimOnerisi => ({
+    kod: t.kod, ad: t.ad, capMm: t.capMm, farkMm, raf: t.raf, grupYazili: t.malzemeGruplari.length > 0, bilenmisOlabilir: t.yenidenBilenir,
+    kesme: grup === null ? [] : takimKesmeDegerleri(t, grup, kesme),
+  });
+  const matkap = oz.delikler.map((d): TakimGereksinimi => {
+    const fark = (t: OnerilecekTakim) => (d.capMm === null ? Infinity : mikron(t.capMm) - mikron(d.capMm));
+    const tutan = uygun.filter((t) => t.sinif === 'matkap' && Math.abs(fark(t)) <= MATKAP_PAYI_MIKRON)
+      .sort((a, b) => rafSirasi(a, b) || Math.abs(fark(a)) - Math.abs(fark(b)) || a.kod.localeCompare(b.kod, 'tr'));
+    return {
+      tur: 'matkap', capMm: d.capMm, derinlikMm: d.derinlikMm, gecis: d.gecis, ldOrani: d.ldOrani, disAdayi: d.disAdayi, adet: d.adet,
+      takimlar: tutan.map((t) => oneri(t, fark(t) / 1000)), gosterilmeyen: 0,
+    };
+  });
+  const r = oz.icRadyusEnKucukMm;
+  if (r === null) return matkap;
+  const freze = uygun.filter((t) => t.sinif === 'freze' && mikron(t.capMm) <= mikron(2 * r))
+    .sort((a, b) => rafSirasi(a, b) || b.capMm - a.capMm || a.kod.localeCompare(b.kod, 'tr'));
+  return [...matkap, {
+    tur: 'freze', radyusMm: r, takimlar: freze.slice(0, AZAMI_FREZE_ONERISI).map((t) => oneri(t, null)), gosterilmeyen: Math.max(0, freze.length - AZAMI_FREZE_ONERISI),
+  }];
 }

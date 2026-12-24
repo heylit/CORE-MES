@@ -55,6 +55,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'ik.izin-onay-bekliyor': 'İzin talebi onaya gelince',
   'istasyonlar.makine-durdu': 'Makineye arıza girilince',
   'smartes.sayim-yazilamadi': 'Bir üretim emrinin SmartES sayımı 15 dakika CORE’a yazılamayınca; emir başına bir kez, sayım yazılınca kapanır',
+  'smartes.telafi-fazla': 'Üretim girişinde “SmartES’e girilmeyecek” denen adet SmartES’ten gelip gelen adedi aşınca',
   'tezgah-baglantisi.is-acilmadan-calisiyor': 'Eşlenmiş tezgâh üretim sayarken makinede açık iş yoksa (iş açılınca kapanır)',
   'cnc-kurulum.takim-omru': 'Takım ömrü %20 altına inince ve bitince',
   'arkon.ekip-cagrisi': 'İstasyondan ekip çağrılınca',

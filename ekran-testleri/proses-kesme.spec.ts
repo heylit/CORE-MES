@@ -10,7 +10,7 @@ test.describe('ön rotayı yazan', () => {
 
   test('hücrede ekle, aynı kapsamı reddet, düzelt, pasif yap; taşma yok', async ({ page, ag, ac }, bilgi) => {
     const c = cap(), kaynak = `ORN deneme ${randomUUID().slice(0, 8)}`;
-    await ac('/proses/kesme-degerleri');
+    await ac('/proses/tanimlar/kesme-degerleri');
     const es = await page.request.post(`${ADRES}/api/proses/kesme-degerleri/ekle`, { headers: { 'istek-kimligi': randomUUID() }, data: {
       malzemeGrubu: 'S', takimSinifi: 'freze', capAlt: Number(c), capUst: Number(c), takimMalzemesi: 'karbur', isleme: 'kaba', vc: 80, ilerleme: 0.05, kaynak: 'ORN eş satır' } });
     expect(es.status()).toBe(200);
@@ -55,13 +55,13 @@ test.describe('ön rotayı yazan', () => {
     await girdi.fill('85');
     await girdi.press('Enter');
     await expect(taslak).toHaveCount(0);
-    // Hız ve ilerleme yazıldığı takımındır: takım değişince boşalır, satır kaydedilmez.
+    // Hız, ilerleme ve kaynak yazıldığı takımındır: takım değişince boşalır, satır kaydedilmez.
     await satir.getByRole('button', { name: / Takım: Freze/ }).press('Enter');
     await girdi.selectOption('Matkap');
     await girdi.press('Enter');
-    await expect(satir.getByText('İlerleme girin')).toBeVisible();
-    await expect(satir.getByText('Kaydedilmedi')).toBeVisible();
-    await satir.getByRole('button', { name: /Hız/ }).click();
+    await expect(taslak.getByText('İlerleme girin')).toBeVisible();
+    await expect(taslak.getByText('Kaynağı yazın')).toBeVisible();
+    await taslak.getByRole('button', { name: /Hız/ }).click();
     await taslak.getByRole('button', { name: /yazılanı bırak$/ }).click();
     await expect(satir.getByRole('button', { name: / Takım: Freze/ })).toBeVisible();
     await satir.getByRole('checkbox', { name: 'Aktif' }).uncheck();
@@ -79,7 +79,7 @@ test.describe('yalnız okuyan (kalite)', () => {
   test.use({ hesap: 'ornek.kalite' });
 
   test('liste görünür; ekleme ve hücre açma yok, yazma ucu 403; taşma yok', async ({ page, ac }) => {
-    await ac('/proses/kesme-degerleri');
+    await ac('/proses/tanimlar/kesme-degerleri');
     await expect(page.getByRole('tab', { name: /^P · Çelik/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Satır ekle' })).toHaveCount(0);
     await expect(page.locator('button.tc-dt-deger')).toHaveCount(0);

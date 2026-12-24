@@ -108,11 +108,11 @@ describe('El işi: istasyonun iş merkezi ve kişinin vardiyası (4300)', () => 
     assert.deepEqual([a.m, c.m], ['kisi-5', 'kisi-5-21']);
     assert.ok(a.C <= c.S + 1e-9 || c.C <= a.S + 1e-9, `üst üste: ${JSON.stringify([a, c])}`);
   });
-  test('ET-05: personel kısıtı kapalı: aynı kişinin iki el işi aynı saatte görünebilir (kart varsayımı; uyarıyı Kokpit söyler, 4302)', () => {
+  test('ET-05: personel kısıtı kapalı: aynı kişinin iki el işi yine arka arkaya dizilir (4840)', () => {
     const s = coz([{ kisiId: 5, anahtarlar: ['E-1|10', 'E-2|10'] }], { kapali: ['personel'] });
     const a = s.ops[isOf(s, '1')]!, c = s.ops[isOf(s, '2')]!;
-    assert.equal(saat(a.S), 8);
-    assert.equal(saat(c.S), 8);
+    assert.deepEqual([saat(a.S), saat(c.S)].sort((x, y) => x - y), [8, 10]);
+    assert.ok(a.C <= c.S + 1e-9 || c.C <= a.S + 1e-9, `üst üste: ${JSON.stringify([a, c])}`);
   });
   test('ET-06: makine işi bugünkü gibi: torna tezgâhı merkezinin haftasıyla gündüz başlar', () => {
     const s = coz([], {}, [{ makineId: 100, anahtarlar: ['E-3|10'] }]);

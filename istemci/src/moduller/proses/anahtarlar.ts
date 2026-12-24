@@ -19,6 +19,8 @@ export const anahtarlar = {
   operasyonOnerileri: (sorgu: string) => ['proses', 'operasyon-kurallari', 'oneri', sorgu] as const,
   // Süre önerisi (4407): ölçüm defteri başka modülde yazılır; pencere her açılışta yeniden sorar (önbellek anahtarı sorgu metni).
   sureOnerileri: (sorgu: string) => ['proses', 'sure-onerileri', sorgu] as const,
+  // Takım önerisi (4409): kesme değerleri anahtarının altında, değer yazılınca öneri de tazelenir.
+  takimOnerileri: (malzemeNo: number, malzemeGrubu: string) => ['proses', 'kesme-degerleri', 'takim-onerisi', malzemeNo, malzemeGrubu] as const,
   sop: (malzemeNo: number) => ['proses', 'sop', malzemeNo] as const,
   pfmea: (malzemeNo: number) => ['proses', 'pfmea', malzemeNo] as const,
   // Yayınlanmış revizyon değişmez: yazmalar bu anahtarı tazelemez.

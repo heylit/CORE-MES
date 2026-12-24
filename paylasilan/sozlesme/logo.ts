@@ -1041,7 +1041,8 @@ export type LogoProjeAynaSatiri = z.output<typeof logoProjeAynaSatiri>;
 // 4515 (soru 1 a): geçmiş Logo fişini kişi adına CORE'a al. onay: olası eşleşmede (R1) kişinin "aynı kayıt değil" dediği CORE numarası.
 export const logoAynaAlParametresi = z.object({ tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI), logoKayitNo: z.coerce.number<number>().int().positive() });
 export const logoAynaAlGovdesi = z.object({ onay: z.string().trim().min(1).max(64).nullable().prefault(null) });
-export const logoAynaAlCevabi = z.object({ coreId: z.number().int().positive(), coreNo: z.string() });
+// 4763: eksiği olan belge de alınır; coreId null ise sipariş açılmadı, belge ayrılmış CORE numarasıyla (coreNo) bekliyor ve nedenleri yazılı.
+export const logoAynaAlCevabi = z.object({ coreId: z.number().int().positive().nullable(), coreNo: z.string(), nedenler: z.array(z.string()) });
 // 4540 (1): listenin gösterdiği sayfadaki içeriksiz geçmiş fişlerin kalemleri Logo'dan okunur (en çok bir sayfa).
 export const logoAynaIcerikGovdesi = z.object({ logoKayitNolari: z.array(z.number().int().positive()).min(1).max(LOGO_AYNA_SAYFA_BOYU) });
 export const logoAynaIcerikCevabi = z.object({ okunan: z.number().int().nonnegative(), okunamayan: z.number().int().nonnegative() });

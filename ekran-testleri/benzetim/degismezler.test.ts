@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import {
-  adimSaglamDenetimi, binde, emirOzetiDenetimi, gunSonuDenetle, hareketIzDenetimi, malKabulIzDenetimi, sayimIzDenetimi, stokEksiDenetimi,
+  AZAMI_AYRINTI, P95_EN_AZ_CAGRI, adimSaglamDenetimi, binde, emirOzetiDenetimi, gunSonuDenetle, hareketIzDenetimi, malKabulIzDenetimi, sayimIzDenetimi, sonucYaz, stokEksiDenetimi,
   stokToplamDenetimi, ucAdi, ucSureleri, yavasUcDenetimi, yuzdelik,
 } from './degismezler.ts';
 import { KosuKaydi } from './kayit.ts';
@@ -44,7 +44,7 @@ describe('saf denetimler', () => {
     assert.match(d.ihlaller[0]?.neden ?? '', /sağlam 8 > giren 5/);
     assert.equal(adimSaglamDenetimi({ ...emir, isEmirleri: [isEmri(11, 1, 5), isEmri(12, 2, 5), isEmri(14, 3, null)] }).ihlaller.length, 0);
     const bolunmus = adimSaglamDenetimi({ ...emir, parti: { ustEmirId: null, birlestigiEmirId: null, altEmirIdleri: [7] } });
-    assert.deepEqual(bolunmus, { ihlaller: [], atlandi: true });
+    assert.deepEqual(bolunmus, { ihlaller: [], atlandi: true, karsilastirma: 0 });
   });
 
   it('fasondan dönen gönderileni aşamaz', () => {
@@ -69,6 +69,11 @@ describe('saf denetimler', () => {
   it('satın alma kabulü siparişe bağlıdır, başka tür bağlı olamaz', () => {
     assert.equal(malKabulIzDenetimi({ no: 'MK1', tur: 'satin_alma' }, [{ sira: 1, siparisSatirId: 5 }]).length, 0);
     assert.equal(malKabulIzDenetimi({ no: 'MK1', tur: 'satin_alma' }, [{ sira: 1, siparisSatirId: null }]).length, 1);
+    const bekleyen = [{ malKabulNo: 'MK1', malzeme: { malzemeId: 7 } }];
+    const bagsiz = [{ sira: 1, siparisSatirId: null, malzemeId: 7 }];
+    assert.equal(malKabulIzDenetimi({ no: 'MK1', tur: 'satin_alma' }, bagsiz, bekleyen).length, 0, 'siparişsiz fason dönüşü');
+    assert.equal(malKabulIzDenetimi({ no: 'MK4', tur: 'satin_alma' }, bagsiz, bekleyen).length, 1, 'başka belgenin beklemesi');
+    assert.equal(malKabulIzDenetimi({ no: 'MK1', tur: 'satin_alma' }, [{ sira: 2, siparisSatirId: null, malzemeId: 8 }], bekleyen).length, 1, 'başka kartın beklemesi');
     assert.equal(malKabulIzDenetimi({ no: 'MK2', tur: 'diger' }, [{ sira: 1, siparisSatirId: 5 }]).length, 1);
     assert.equal(malKabulIzDenetimi({ no: 'MK2', tur: 'iade' }, [{ sira: 1, siparisSatirId: null }]).length, 0);
   });
@@ -122,7 +127,9 @@ describe('yavaş uç', () => {
     assert.deepEqual(s.map((x) => [x.uc, x.sayi, x.p50, x.p95]), [['GET /b', 1, 3000, 3000], ['GET /a/:id', 2, 100, 300]]);
     assert.equal(yavasUcDenetimi(s).sonuc, 'dustu');
     assert.equal(yavasUcDenetimi(s, 5000).sonuc, 'gecti');
-    assert.equal(yavasUcDenetimi([]).gelen, 'ölçülen uç yok');
+    const uc = (sayi: number, p50: number, p95: number): string => yavasUcDenetimi([{ uc: 'GET /x', sayi, p50, p95 }]).sonuc;
+    assert.deepEqual([uc(P95_EN_AZ_CAGRI - 1, 100, 9000), uc(P95_EN_AZ_CAGRI, 100, 9000), uc(1, 3000, 3000)], ['gecti', 'dustu', 'dustu'], 'az çağrıda tek yavaş çağrı düşürmez');
+    assert.deepEqual([yavasUcDenetimi([]).sonuc, yavasUcDenetimi([]).gelen], ['denenmedi', 'ölçülen uç yok']);
   });
 });
 
@@ -194,6 +201,26 @@ describe('gün sonu', () => {
     assert.equal(k.ozet.sayac.dustu, 3);
   });
 
+  it('siparişsiz satır yalnız sipariş bağı bekleyen fason dönüşüyse geçer', async () => {
+    const cevaplar = { ...temiz, '/stok/mal-kabuller/3': { belge: { id: 3, no: 'MK3', tur: 'satin_alma' }, satirlar: [{ sira: 1, siparisSatirId: null, malzemeId: 7 }] } };
+    const kabul = async (bekleyenler: unknown[]) => (await gunSonuDenetle({
+      kayit: kayitAc(`bag${String(bekleyenler.length)}`), istemci: () => sahte({ ...cevaplar, '/stok/fason-siparis-bekleyenler': { satirlar: bekleyenler } }, []), gun: 1,
+    })).find((s) => s.ad === 'iz: mal kabul - sipariş')?.sonuc;
+    assert.equal(await kabul([{ malKabulNo: 'MK3', malzeme: { malzemeId: 7 } }]), 'gecti');
+    assert.equal(await kabul([]), 'dustu');
+  });
+
+  it('kolu birleşip kapanmış ana emir bölünmüş sayılır, kol hesabı düşürmez', async () => {
+    const parti = (ust: number | null) => ({ ustEmirId: ust, bolunmeSira: null, altEmirIdleri: [], birlestigiEmirId: ust });
+    const ana = { emir: { id: 7, emirNo: 'BNZ-EMIR-7', parti: parti(null), isEmirleri: [isEmri(71, 1, 7), isEmri(72, 2, 9)] } };
+    const adimlar = async (biten: unknown[]) => (await gunSonuDenetle({
+      kayit: kayitAc(`kol${String(biten.length)}`), gun: 1,
+      istemci: () => sahte({ ...temiz, '/adimli-emirler/7': ana, '/adimli-emirler/bitenler': liste(biten as Record<string, unknown>[]), '/adimli-emirler/8': { emir: { id: 8, emirNo: 'BNZ-EMIR-7/1', parti: parti(7), isEmirleri: [isEmri(81, 1, 2)] } } }, []),
+    })).find((s) => s.ad === 'adım sağlamı girenden fazla değil');
+    assert.equal((await adimlar([]))?.sonuc, 'dustu');
+    assert.match((await adimlar([{ id: 8 }]))?.ileti ?? '', /2 bölünmüş emir atlandı/);
+  });
+
   it('onaylı eksi hareketi olan malzeme ihlal sayılmaz', async () => {
     const cevaplar = {
       ...temiz,
@@ -203,6 +230,60 @@ describe('gün sonu', () => {
     const sonuclar = await gunSonuDenetle({ kayit: kayitAc('onayli'), istemci: () => sahte(cevaplar, []), gun: 1 });
     assert.equal(sonuclar[0]?.sonuc, 'gecti');
     assert.match(sonuclar[0]?.ileti ?? '', /1 malzeme onaylı eksi/);
+  });
+
+  it('boş veride hiçbir denetim geçti yazmaz', async () => {
+    const bos = {
+      '/stok/malzemeler': liste([]), '/adimli-emirler': { emirler: [] }, '/adimli-emirler/bitenler': liste([]),
+      '/adimli-emirler/ozet': { acik: 0, taslak: 0, planli: 0, basladi: 0 }, '/uretim-emirleri/son-olaylar': { olaylar: [] },
+      '/stok/mal-kabuller': liste([]), '/stok/hareketler': liste([]),
+    };
+    const k = kayitAc('bos');
+    const sonuclar = await gunSonuDenetle({ kayit: k, istemci: () => sahte(bos, []), gun: 1 });
+    assert.deepEqual([...new Set(sonuclar.map((s) => s.sonuc))], ['denenmedi']);
+    assert.deepEqual([k.ozet.sayac.denenmedi, k.ozet.sayac.gecti], [7, 0]);
+  });
+
+  it('listenin bir bölümü okunduysa o denetim denenmedi yazılır', async () => {
+    // Sayfa hep dolu gelir: okuma üst sınırda kesilir.
+    const dolu = (satir: Record<string, unknown>): unknown => liste(Array.from({ length: 200 }, () => satir));
+    const malzeme = { malzemeId: 1, toplam: '3.000', serbest: '3.000', rezerve: '0.000', durum: 'yeterli', konumSayisi: 0 };
+    const emirler = Array.from({ length: AZAMI_AYRINTI + 1 }, (_, i) => ({ id: 10_000 + i }));
+    const durum: [string, Record<string, unknown>, string[]][] = [
+      ['stok', { '/stok/malzemeler': dolu(malzeme) }, ['stok eksiye inmez', 'toplamlar tutarlı']],
+      ['bakiye', { '/stok/malzemeler': { satirlar: Array.from({ length: AZAMI_AYRINTI + 1 }, () => ({ ...malzeme, konumSayisi: 1 })), sayfaBoyu: AZAMI_AYRINTI + 2 } }, ['toplamlar tutarlı']],
+      ['hareket', { '/stok/hareketler': dolu({ id: 1, tur: 'cikis', cikisNedeni: 'sevk', uretimEmriId: null, geriAlinanId: null }) }, ['iz: hareket - belge']],
+      ['kabul', { '/stok/mal-kabuller': dolu({ id: 3, no: 'MK3', tur: 'satin_alma', duzeltenId: null }) }, ['iz: mal kabul - sipariş']],
+      ['biten', { '/adimli-emirler/bitenler': dolu({ id: 7 }) }, ['adım sağlamı girenden fazla değil']],
+      ['emir', { '/adimli-emirler': { emirler }, ...Object.fromEntries(emirler.map((e) => [`/adimli-emirler/${String(e.id)}`, (temiz['/adimli-emirler/7'])])) }, ['adım sağlamı girenden fazla değil']],
+    ];
+    for (const [ad, ek, beklenen] of durum) {
+      const k = kayitAc(`kesik-${ad}`);
+      k.adim({ gun: 1, rol: 'ornek.depo', senaryo: 's', adim: 'a', tur: 'api', sonuc: 'gecti', sureMs: 50, yontem: 'GET', yol: '/stok/ozet', beklenen: '200', gelen: '200', ileti: null, ek: [] });
+      const sonuclar = await gunSonuDenetle({ kayit: k, istemci: () => sahte({ ...temiz, ...ek }, []), gun: 1 });
+      assert.deepEqual(sonuclar.filter((s) => s.sonuc !== 'gecti').map((s) => [s.ad, s.sonuc]), beklenen.map((b) => [b, 'denenmedi']), ad);
+    }
+  });
+
+  it('okunan değil denetlenen kayıt sayılır: karşılaştırma, sağlam sayımı ya da kabul satırı yoksa denenmedi', async () => {
+    const cevaplar = {
+      ...temiz,
+      '/adimli-emirler/7': { emir: { id: 7, emirNo: 'BNZ-EMIR-7', isEmirleri: [isEmri(71, 1, null)] } },
+      '/uretim-emirleri/son-olaylar': { olaylar: [{ id: 'x', olay: 'baslat', emir: { id: 7, emirNo: 'BNZ-EMIR-7' }, isEmri: { id: 71 } }] },
+      '/stok/mal-kabuller/3': { belge: { id: 3, no: 'MK3', tur: 'satin_alma' }, satirlar: [] },
+    };
+    const sonuclar = await gunSonuDenetle({ kayit: kayitAc('sayilan'), istemci: () => sahte(cevaplar, []), gun: 1 });
+    assert.deepEqual(sonuclar.filter((s) => s.sonuc === 'denenmedi').map((s) => s.ad).slice(0, 3),
+      ['adım sağlamı girenden fazla değil', 'iz: sayım - iş emri - emir', 'iz: mal kabul - sipariş']);
+  });
+
+  it('kaydın bir bölümü okunduysa ihlal yokken bile geçti sayılmaz; ihlal varsa düşer', () => {
+    const kesik = { denetlenen: 3, birim: 'kayıt', kesildi: true };
+    const s = sonucYaz('d', [], kesik);
+    assert.equal(s.sonuc, 'denenmedi');
+    assert.match(s.ileti ?? '', /3 kayıt; eksik denetlendi/);
+    assert.equal(sonucYaz('d', [{ yer: 'y', neden: 'n' }], kesik).sonuc, 'dustu');
+    assert.equal(sonucYaz('d', [], { denetlenen: 3, birim: 'kayıt' }).sonuc, 'gecti');
   });
 
   it('okuyucu hesap koşuda yoksa değişmez bağlanmamış sayılır, hata sayılmaz', async () => {

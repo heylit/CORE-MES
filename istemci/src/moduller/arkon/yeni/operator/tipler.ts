@@ -55,7 +55,9 @@ export interface Gorev {
 export interface IlkParcaDurumu { acik: boolean; yeniden?: boolean; sayilan: number; kararBekleyen?: number | null; tmi?: boolean }
 
 // Çağrı takibi (Andon): aşama 0 çağrıldı, 1 alındı, 2 yolda, 3 geldi.
-export interface CagriIletisi { from: 'sys' | 'me' | 'them'; text: string; at: number }
+// hal: operatörün iletisinin sunucudaki sonucu; 'kuyrukta' bağlantı bekler. cid yeniden göndermede aynı kalır.
+export type CagriIletisiHali = 'gidiyor' | 'kuyrukta' | 'gitti' | 'gitmedi';
+export interface CagriIletisi { from: 'sys' | 'me' | 'them'; text: string; at: number; cid?: string; hal?: CagriIletisiHali; neden?: string | null; sessiz?: boolean }
 export interface Cagri {
   k: string; l: string; d: string; eta: number; t0: number; stage: number; who: string | null; note: string | null;
   times: number[]; msgs: CagriIletisi[]; esc?: boolean;

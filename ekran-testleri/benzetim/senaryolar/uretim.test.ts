@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import uretim, { gunEkle, kod, kartGovdesi, rotaAdimi, siparisGovdesi, yetkinlikBirlesimi } from './uretim.ts';
+import uretim, { PLAN_DENEMESI, gunEkle, kod, kartGovdesi, rotaAdimi, siparisGovdesi, yetkinlikBirlesimi } from './uretim.ts';
 import { gunleriKos } from '../gun-dongusu.ts';
 import { KosuKaydi } from '../kayit.ts';
 import { DOSYA, adimSatiriOku } from '../sozlesme.ts';
@@ -23,6 +23,8 @@ function sahteSunucu(boz: (c: Cagri) => Cevap | undefined = () => undefined): { 
   const cagrilar: Cagri[] = [];
   let sira = 100;
   const emirler = new Map<number, number>();
+  const kabuller: string[] = [];
+  let canliya = false;
   const yeni = (): number => (sira += 1);
   const cevap = (c: Cagri): unknown => {
     const g = c.govde as Record<string, unknown> | undefined;
@@ -32,16 +34,21 @@ function sahteSunucu(boz: (c: Cagri) => Cevap | undefined = () => undefined): { 
       const kod = String((g?.['ozet'] as Record<string, unknown>)['stok_kodu']).replace(/00001$/, String(yeni()));
       return { id: 'x', stok_kodu: kod, surum: yeni() };
     }
-    if (y === 'GET /api/malzemeler/ara') return { sonuclar: [{ anahtar: String(yeni()), baslik: `${new URLSearchParams(c.yol.split('?')[1]).get('q') ?? ''} ad` }] };
+    if (y === 'GET /api/malzemeler/secim-ara') return { sonuclar: [{ id: yeni(), kod: new URLSearchParams(c.yol.split('?')[1]).get('q') ?? '', ad: 'ad' }], dahaVar: false };
+    if (y === 'POST /api/stok/mal-kabul') { const no = `MK-${String(yeni())}`; kabuller.push(no); return { belge: { no } }; }
+    if (y === 'GET /api/kalite-merkezi/giris/bekleyenler') return { kayitlar: kabuller.map((malKabulNo) => ({ malKabulSatirId: 30, malKabulNo, miktar: '5' })) };
+    if (y === 'POST /api/stok/refakat-partileri/ac') return { refakat: { id: 55 } };
+    if (/onaya-gonder$/.test(y) && y.includes('/plan/senaryolar/')) return { senaryolar: [{ id: 1, surum: 2 }] };
     if (y === 'POST /api/is-merkezleri' || y === 'POST /api/makineler') return { id: yeni() };
     if (y === 'POST /api/istasyonlar') return { id: yeni(), kod: g?.['kod'] };
     if (y === 'GET /api/oturum') return { kullanici: { id: 4 } };
     if (y === 'GET /api/kisi-yetkinlikleri') return { yetkinlikler: [{ kisiId: 4, istasyonIdleri: [1, 2] }] };
     if (y === 'GET /api/rota/secenekler') return { operasyonTipleri: [{ id: 1, kod: 'TRN' }, { id: 2, kod: 'FRZ' }] };
     if (/taslak-ac$/.test(y)) return { id: 5 };
+    if (/^GET \/api\/rota\/urunler\/\d+$/.test(y)) return { revizyonlar: [{ id: 4, durum: 'iptal' }, { id: 5, durum: 'taslak' }] };
     if (y === 'GET /api/rota/revizyonlar/5') return { revizyon: { surum: 1 } };
     if (y === 'POST /api/siparisler/ekle') return { id: 7, surum: 1 };
-    if (y === 'GET /api/siparisler/7') return { satirlar: [{ id: 8 }] };
+    if (y === 'GET /api/siparisler/7') return { kdvOrani: '20.00', satirlar: [{ id: 8 }] };
     if (/^POST \/api\/projeler\/siparisten/.test(y)) return { id: 9 };
     if (/emre-kopyala$/.test(y)) { const id = yeni(); emirler.set(id, Number(g?.['adet'])); return { uretimEmriId: id, isEmriIdleri: [11, 12] }; }
     if (/^GET \/api\/adimli-emirler\/\d+$/.test(y)) return { emir: { durum: 'bitti', isEmirleri: [{ id: 12, sira: 2 }, { id: 11, sira: 1 }] } };
@@ -49,8 +56,10 @@ function sahteSunucu(boz: (c: Cagri) => Cevap | undefined = () => undefined): { 
     if (y === 'GET /api/stok/partiler') return { satirlar: [...emirler].map(([e, a]) => ({ id: 4, uretimEmriId: e, eldeki: String(a) })) };
     if (y === 'POST /api/vardiyalar') return { vardiyalar: [{ id: 3, ad: 'baska' }, { id: yeni(), ad: g?.['ad'] }] };
     if (y === 'GET /api/plan' && !c.yol.includes('taslak=')) {
-      return { surum: 1, yerlesmemis: [...emirler.keys()].flatMap((e) => [10, 20].map((opNo) => ({ uretimEmriId: e, emirNo: `E${String(e)}`, opNo, kaynak: { tur: 'makine', id: opNo } }))) };
+      return { surum: 1, yerlesmemis: [...emirler.keys()].flatMap((e) => [10, 20].map((opNo) => ({ uretimEmriId: e, emirNo: `E${String(e)}`, opNo, kaynak: { tur: 'makine', id: opNo } }))),
+        yerlesimler: canliya ? [...emirler.keys()].flatMap((e) => [{ uretimEmriId: e }, { uretimEmriId: e }]) : [] };
     }
+    if (y.endsWith('/canliya-al')) canliya = true;
     if (y === 'POST /api/plan/kuyruklari-yaz') return { taslak: 1, canli: false, yazilan: 2, atlanan: 0 };
     if (y === 'GET /api/plan') return { taslak: { surum: 1 }, yerlesimler: [...emirler.keys()].flatMap((e) => [{ uretimEmriId: e }, { uretimEmriId: e }]) };
     if (/^POST \/api\/arkon\/kayitlar\//.test(y)) return { eklenen: 1, reddedilen: [] };
@@ -59,6 +68,8 @@ function sahteSunucu(boz: (c: Cagri) => Cevap | undefined = () => undefined): { 
     if (y === 'GET /api/sevkiyat/bekleyenler') return { bekleyenler: [...emirler.keys()].map((e) => ({ id: 2, uretimEmriId: e })) };
     if (y === 'POST /api/sevkiyat/noktalar/ekle') return { nokta: { id: 1 } };
     if (/ise-cevir$/.test(y)) return { is: { id: 3 } };
+    if (y === 'GET /api/finans/satis-sevkleri') return { sevkler: [{ id: 3, adet: null }] };
+    if (y === 'POST /api/finans/belgeler/ekle') return { belge: { id: yeni() } };
     return { surum: yeni() };
   };
   return {
@@ -125,6 +136,7 @@ describe('üretim senaryosu: akış', () => {
     assert.equal(sayac(s.cagrilar, /^POST \/api\/kisi-yetkinlikleri\/4\/belirle$/), 1);
     assert.equal(sayac(s.cagrilar, /emre-kopyala$/), 6);
     assert.equal(sayac(s.cagrilar, /\/durum$/), 6);
+    assert.equal(adimlar.filter((a) => a.adim === uretim.sonAdim?.(1)).length, 6, 'her kopya akışın sonuna varır');
     const rolu = (kalip: RegExp): Hesap[] => [...new Set(s.cagrilar.filter((c) => kalip.test(`${c.yontem} ${c.yol}`)).map((c) => c.rol))];
     assert.deepEqual(rolu(/^POST \/api\/siparisler\/7\/onayla$/), ['ornek.mudur']);
     assert.deepEqual(rolu(/^POST \/api\/rota\/revizyonlar\/5\/onayla$/), ['ornek.mudur']);
@@ -136,6 +148,25 @@ describe('üretim senaryosu: akış', () => {
     assert.ok(baslatmalar > 0);
     assert.deepEqual(yayinlar, Array.from({ length: baslatmalar }, () => 'published'), 'her başlatılan iş önce yayınlanır');
     assert.deepEqual(rolu(/ilk-parca/), ['ornek.kalite']);
+    // Fatura sevk edilen adet x fiyattır, KDV hariç; iade ters yönde ve tek adettir.
+    assert.deepEqual(rolu(/^POST \/api\/finans\//), ['ornek.muhasebe']);
+    const belgeler = s.cagrilar.filter((c) => c.yol === '/api/finans/belgeler/ekle').map((c) => c.govde as { tur: string; yon: string; tutar: number; kdvOrani: number; sevkiyatIsiId?: number });
+    const adetler = s.cagrilar.filter((c) => c.yol.endsWith('/emre-kopyala')).map((c) => (c.govde as { adet: number }).adet).sort((x, y) => x - y);
+    const faturalar = belgeler.filter((x) => x.tur === 'fatura');
+    const iadeler = belgeler.filter((x) => x.tur === 'iade');
+    assert.ok(faturalar.every((x) => x.yon === 'gelir' && x.sevkiyatIsiId === 3 && x.kdvOrani === 20) && iadeler.every((x) => x.yon === 'gider'));
+    assert.equal(iadeler.length, 6);
+    assert.ok(faturalar.every((x) => adetler.some((a) => iadeler.some((i) => i.tutar * a === x.tutar))));
+    // 744 a: her adımın ilk parçası kendi iş emriyle onaylanır, onay bitirmeden önce gelir.
+    const ilkParcalar = s.cagrilar.filter((c) => c.yol.includes('ilk-parca')).map((c) => (c.govde as { isEmriId: number }).isEmriId).sort((x, y) => x - y);
+    assert.deepEqual(ilkParcalar, [...Array.from({ length: 6 }, () => 11), ...Array.from({ length: 6 }, () => 12)]);
+    // 3337-2 a: iş refakat kartı okutularak başlar.
+    const kartlar = s.cagrilar.filter((c) => c.yol === '/api/arkon/kayitlar/events/ekle').map((c) => (c.govde as { satirlar: Record<string, unknown>[] }).satirlar[0]!)
+      .filter((x) => x['state'] === 'running').map((x) => x['refakatPartisiId']);
+    assert.deepEqual([...new Set(kartlar)], [55]);
+    // 1246 ve 962 a: karantinadan kalite çıkarır; stoktan yalnız depo son çıkışı düşer, teslimden önce.
+    assert.deepEqual(rolu(/\/giris\/30\/gkk$/), ['ornek.kalite']);
+    assert.equal(sayac(s.cagrilar, /^POST \/api\/stok\/depo-sevk\/2\/cikis$/), 6);
     assert.deepEqual(rolu(/^POST \/api\/(stok|sevkiyat)\//), ['ornek.depo']);
     // Sunucu motoru için koşu başına bir vardiya, iş merkezinin yedi günü ve bir planlama çalışması kaydı.
     assert.equal(sayac(s.cagrilar, /^POST \/api\/vardiyalar$/), 1);
@@ -160,6 +191,18 @@ describe('üretim senaryosu: akış', () => {
     assert.equal(JSON.stringify(s.cagrilar).includes('ORN-'), false);
   });
 
+  it('aynı tohum aynı istek dizisini ve gövdelerini üretir', async () => {
+    const cek = async (ad: string): Promise<string[]> => {
+      const s = sahteSunucu();
+      await kos(ad, s);
+      // Plan başlangıcı koşunun saatinden gelir; geri kalan her alan tohumdan.
+      return s.cagrilar.map((c) => JSON.stringify([c.rol, c.yontem, c.yol, c.govde]).replace(/"baslangic":"[^"]+T[^"]+"/g, '"baslangic":"-"'));
+    };
+    const ilk = await cek('t5a');
+    assert.ok(ilk.length > 100);
+    assert.deepEqual(await cek('t5b'), ilk);
+  });
+
   it('iş emirleri cevap sırasıyla değil adım sırasıyla yürür', async () => {
     const s = sahteSunucu();
     await kos('u3', s);
@@ -172,6 +215,9 @@ describe('üretim senaryosu: akış', () => {
     const s = sahteSunucu((c) => (c.yol === '/api/siparisler/ekle' ? { durum: 500, govde: { kod: 'HATA' } } : undefined));
     const adimlar = await kos('u4', s);
     assert.equal(adimlar.filter((a) => a.sonuc === 'dustu' && a.adim === 'satış siparişi aç').length, 3);
+    const sonlar = adimlar.filter((a) => a.sonuc === 'denenmedi');
+    assert.deepEqual([...new Set(sonlar.map((a) => a.adim))], ['akışın sonu: gelen bir adedin iade faturasını kes']);
+    assert.match(sonlar[0]?.ileti ?? '', /"satış siparişi aç" adımında durdu/);
     assert.equal(sayac(s.cagrilar, /^POST \/api\/siparisler\/ekle$/), 3);
     assert.equal(sayac(s.cagrilar, /emre-kopyala|arkon|sevkiyat/), 0);
   });
@@ -185,18 +231,48 @@ describe('üretim senaryosu: akış', () => {
     assert.equal(sayac(s.cagrilar, /ilk-parca|sevkiyat/), 0);
   });
 
-  it('eşzamanlı plan değişikliği (409) düşmüş sayılmaz, başka hata düşer', async () => {
-    const s409 = sahteSunucu((c) => (c.yol.endsWith('/canliya-al') ? { durum: 409, govde: { kod: 'CAKISMA' } } : undefined));
-    const a = (await kos('u6', s409)).filter((x) => x.adim === 'planı canlıya al');
-    assert.deepEqual([...new Set(a.map((x) => x.sonuc))], ['gecti']);
-    assert.match(a[0]?.ileti ?? '', /sürüm denetimi/);
+  it('kapanan taslakta (409) plan baştan kurulur ve akış sürer; hiç alınamazsa düşer', async () => {
+    const kapandi: Cevap = { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'Bu taslak kapandı; canlı planla yeni taslak açın.' } };
+    let kalan = 2;
+    const s409 = sahteSunucu((c) => (c.yol.endsWith('/canliya-al') && (kalan -= 1) >= 0 ? kapandi : undefined));
+    const hepsi = await kos('u6', s409);
+    assert.deepEqual(hepsi.filter((x) => x.sonuc !== 'gecti'), []);
+    assert.equal(sayac(s409.cagrilar, /canliya-al$/), 5, 'üç kopya, iki yineleme');
+    const hic = sahteSunucu((c) => (c.yol.endsWith('/canliya-al') ? kapandi : undefined));
+    const adimlar = await kos('u6b', hic);
+    assert.equal(sayac(hic.cagrilar, /canliya-al$/), 3 * PLAN_DENEMESI);
+    assert.equal(adimlar.filter((x) => x.adim === 'plan sonunda canlıya alındı' && x.sonuc === 'dustu').length, 3);
+    assert.equal(sayac(hic.cagrilar, /arkon/), 0);
+  });
+
+  it('canlıya alma 200 dese de iş canlı planda yoksa düşer', async () => {
+    const s = sahteSunucu((c) => (c.yol.endsWith('/canliya-al') ? { durum: 200, govde: {} } : undefined));
+    const a = await kos('u6d', s);
+    assert.deepEqual(a.filter((x) => x.adim === 'emrin iki işi canlı planda').map((x) => [x.sonuc, x.gelen]), [['dustu', '0'], ['dustu', '0'], ['dustu', '0']]);
+    assert.equal(sayac(s.cagrilar, /pkgs\/.*\/yaz$/), 0);
+  });
+
+  it('taslağı sunucunun taraması açtıysa açık taslakla sürer; başka 409 düşer', async () => {
+    const tarama = sahteSunucu((c) => (c.yol.endsWith('/taslak-ac') ? { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'Bu rotanın açık bir revizyonu var; önce onu bitirin ya da iptal edin.' } } : undefined));
+    const a = await kos('u6e', tarama);
+    assert.deepEqual(a.filter((x) => x.sonuc === 'dustu'), []);
+    assert.ok(sayac(tarama.cagrilar, /revizyonlar\/5\/kaydet$/) > 0);
+    const baska = sahteSunucu((c) => (c.yol.endsWith('/taslak-ac') ? { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'Kart onaylı değil.' } } : undefined));
+    const b = (await kos('u6f', baska)).filter((x) => x.adim === 'rota taslağı aç');
+    assert.deepEqual([...new Set(b.map((x) => x.sonuc))], ['dustu']);
+  });
+
+  it('kural reddi (409) eşzamanlılık sayılmaz; başka hata da düşer', async () => {
+    const ret = sahteSunucu((c) => (c.yol.endsWith('/canliya-al') ? { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'Yalnız onaydaki taslak canlıya alınır.' } } : undefined));
+    const a = (await kos('u6c', ret)).filter((x) => x.adim === 'planı canlıya al');
+    assert.deepEqual(a.map((x) => x.sonuc), ['dustu', 'dustu', 'dustu']);
     const s500 = sahteSunucu((c) => (c.yol.endsWith('/canliya-al') ? { durum: 500, govde: {} } : undefined));
     const b = (await kos('u7', s500)).filter((x) => x.adim === 'planı canlıya al');
     assert.deepEqual([...new Set(b.map((x) => x.sonuc))], ['dustu']);
     assert.equal(sayac(s500.cagrilar, /arkon/), 0);
   });
 
-  it('kuyruk yazımında eski sürüm (409) düşmüş sayılmaz; motorun reddi (409) düşer; ikisinde de canlıya alınmaz', async () => {
+  it('kuyruk yazımında eski sürüm (409) yinelenir; motorun reddi (409) düşer; ikisinde de canlıya alınmaz', async () => {
     const eski = sahteSunucu((c) => (c.yol === '/api/plan/kuyruklari-yaz' ? { durum: 409, govde: { kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI, ayrinti: { neden: ESKI_SURUM_NEDENI } } } : undefined));
     const a = (await kos('u8', eski)).filter((x) => x.adim === 'emrin işlerini kuyruğa yaz');
     assert.deepEqual([...new Set(a.map((x) => x.sonuc))], ['gecti']);

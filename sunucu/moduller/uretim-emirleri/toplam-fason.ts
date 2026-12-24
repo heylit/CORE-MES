@@ -1,0 +1,97 @@
+import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
+import { cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
+import type { HucreTuru } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { elleZamanlari } from './elle-hareket-kurallar.ts';
+import { fasonGidisDuzelt } from './fason-gidis-duzelt.ts';
+import { fasonBaglami, fasonGidisiKaydet, fasonTamamla, islemDenetle, oncekiAdim } from './is-emri-servis.ts';
+import { canliGidisler, fasonAcigi, fasonGidisAsimi } from './kurallar.ts';
+import * as s from './sorgular.ts';
+import {
+  acikKalacak, donusErken, FASON_KAPATMA_YETKISI, firmadaYetmez, gidenBulunamadi, gidenEnAz, gidenSiniri, gidisAzalisi, gundeFirmada, kalitedeBekler, kontrolEklenir, TOPLAM_DONUS_KALICI,
+  TOPLAM_SEVKIYAT, TOPLAM_YALNIZ_HASARLI,
+} from './toplam-kurallar.ts';
+
+// 4770 D3: fason operasyonunun giden ve dönen toplamı. Gidiş ve azaltması bugünkü fason yollarından, dönüş mal kabulden yazılır; mal kabul
+// stoğundur, çağıran verir. Yetkiyi yazan yol kendisi sorar.
+export interface FasonDonusu { emirId: number; isEmriId: number; opNo: number; saglam: number; hasarli: number; an: string; siparisSatirId: number | null }
+export interface FasonBaglari {
+  // Dönüşü mal kabulle yazar; kişiye söylenecekleri döner.
+  donusYaz: (g: FasonDonusu) => Promise<string[]>;
+  // Gideni azalan parçanın döndüğü yerin adı.
+  donulenYer: (g: { oncekiIsEmriId: number | null; hedefKonumId: number | null }) => Promise<string>;
+}
+export interface FasonDegisimi { emirId: number; isEmriId: number; opNo: number; fark: Record<HucreTuru, number>; siparisSatirId: number | null; hedefKonumId: number | null }
+export interface DusulenGidis { kisiId: number; zaman: string; eski: number; yeni: number }
+
+export async function gideniAzalt(db: Db, kullanici: Kullanici, d: FasonDegisimi, neden: string, bag: FasonBaglari): Promise<{ dusulen: DusulenGidis[]; uyarilar: string[] }> {
+  const azalis = -d.fark.giden;
+  const { durum, oncekiIsEmriId } = await fasonBaglami(db, d.emirId, d.isEmriId);
+  const acik = Math.max(0, fasonAcigi(durum));
+  if (azalis > acik) throw cakisma(gidenEnAz(acik, durum.gonderilen - acik));
+  const gidisler = canliGidisler(await s.fasonHareketleriGetir(db, [d.isEmriId])).sort((a, b) => Date.parse(b.zaman) - Date.parse(a.zaman) || b.id - a.id);
+  const netler = [];
+  for (const h of gidisler) netler.push({ hareketId: h.id, net: (await s.gidisNetAdedi(db, h.id)) ?? 0 });
+  const [dusulen, uyarilar]: [DusulenGidis[], string[]] = [[], []];
+  for (const y of gidisAzalisi(netler, azalis)) {
+    const h = gidisler.find((x) => x.id === y.hareketId)!;
+    const r = await fasonGidisDuzelt(db, kullanici, d.emirId, d.isEmriId, y.hareketId, { dogruAdet: y.yeni, hedefKonumId: d.hedefKonumId, gerekce: neden });
+    dusulen.push({ kisiId: h.kisiId, zaman: h.zaman, eski: y.eski, yeni: y.yeni });
+    uyarilar.push(...r.uyarilar);
+  }
+  return { dusulen, uyarilar: [`${String(azalis)} parça ${await bag.donulenYer({ oncekiIsEmriId, hedefKonumId: d.hedefKonumId })} konumuna döner.`, ...uyarilar] };
+}
+
+// Önce gidiş, sonra dönüş; parçanın hepsi dönmüşse ve kararı kalite vermiyorsa operasyon da kapanır, sonraki operasyon aynı kayıtta yazılabilir.
+export async function fasonArtir(db: Db, kullanici: Kullanici, d: FasonDegisimi, tarih: string | null, bag: FasonBaglari): Promise<{ uyarilar: string[] }> {
+  const { giden, saglam, hurda } = d.fark;
+  const uyarilar: string[] = [];
+  const an = await kayitAni(db, tarih);
+  const donusVar = saglam > 0 || hurda > 0;
+  if (giden > 0) uyarilar.push(...await gonder(db, kullanici, d, an, donusVar || tarih !== null));
+  if (!donusVar) return { uyarilar };
+  if (saglam <= 0) throw cakisma(TOPLAM_YALNIZ_HASARLI);
+  const once = await fasonBaglami(db, d.emirId, d.isEmriId);
+  const firmada = Math.max(0, fasonAcigi(once.durum));
+  if (saglam + Math.max(0, hurda) > firmada) throw cakisma(firmadaYetmez(firmada));
+  const hareketler = (await s.fasonHareketleriGetir(db, [d.isEmriId])).map((h) => ({ gun: tesisGunu(Date.parse(h.zaman)), giren: h.yon === 'gidis' ? h.adet : -(h.adet + (h.hurdaAdet ?? 0)) }));
+  const yazilabilir = gundeFirmada(hareketler, tesisGunu(Date.parse(an)));
+  if (saglam + Math.max(0, hurda) > yazilabilir) throw dogrulama(donusErken(yazilabilir), 'tarih');
+  uyarilar.push(...await bag.donusYaz({ emirId: d.emirId, isEmriId: d.isEmriId, opNo: d.opNo, saglam, hasarli: Math.max(0, hurda), an, siparisSatirId: d.siparisSatirId }));
+  uyarilar.push(TOPLAM_DONUS_KALICI);
+  if (once.yol.malKabul !== 'adet-hasar') return { uyarilar: [...uyarilar, kalitedeBekler(d.opNo)] };
+  if (saglam + Math.max(0, hurda) === firmada) {
+    const neden = await kapat(db, kullanici, d);
+    if (neden !== null) uyarilar.push(acikKalacak(d.opNo, neden));
+  }
+  return { uyarilar };
+}
+
+async function kayitAni(db: Db, tarih: string | null): Promise<string> {
+  const simdi = await s.anAl(db);
+  if (tarih === null) return simdi;
+  const z = elleZamanlari(Date.parse(simdi), null, tarih);
+  if ('ileti' in z) throw dogrulama(z.ileti, 'tarih');
+  return new Date(z.sayim).toISOString();
+}
+
+async function gonder(db: Db, kullanici: Kullanici, d: FasonDegisimi, an: string, geriyeDonuk: boolean): Promise<string[]> {
+  const kisiId = islemDenetle(kullanici, ['uretim-emirleri.fason']);
+  const { durum, hepsi, isEmri } = await fasonBaglami(db, d.emirId, d.isEmriId);
+  if (fasonGidisAsimi(durum, d.fark.giden) > 0) {
+    const onceki = oncekiAdim(hepsi, isEmri)?.opNo;
+    throw cakisma(gidenSiniri(durum.gonderilebilir - durum.gonderilen), onceki === undefined ? undefined : { artmasiGerekenOp: onceki });
+  }
+  const { tasinamayan } = await fasonGidisiKaydet(db, kisiId, d.emirId, d.isEmriId, d.fark.giden, null, undefined, undefined, { an, geriyeDonuk });
+  if ((tasinamayan ?? 0) > 0) throw cakisma(gidenBulunamadi(tasinamayan!));
+  const eklenen = (await s.isEmirleriGetir(db, [d.emirId])).filter((a) => !hepsi.some((x) => x.id === a.id));
+  return [...eklenen.map((a) => kontrolEklenir(a.opNo, a.ad)), ...(geriyeDonuk ? [] : [TOPLAM_SEVKIYAT])];
+}
+
+// Kapanışın reddi dönüşü düşürmez: parça geldi, operasyon açık kalır ve nedeni yazar.
+async function kapat(db: Db, kullanici: Kullanici, d: FasonDegisimi): Promise<string | null> {
+  if (!islemVarMi(kullanici, 'uretim-emirleri.fason')) return FASON_KAPATMA_YETKISI;
+  const r = await kayitNoktasi(db, () => fasonTamamla(db, kullanici, d.emirId, d.isEmriId));
+  return r.tamam ? null : r.hata.message;
+}

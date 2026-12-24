@@ -21,6 +21,7 @@ import type { Uyari } from '../hazirlik/tipler.ts';
 import type { ScrapReason } from '../cekirdek/tipler.ts';
 import type {
   Gorev, GorevEylemi, IlkParcaDurumu, Is, KaliteNumunesi, KontrolTakvimi, LotKarari, LotSinifi, Meas, Olcen, Pkg, PlanItem, Result, SiradakiKontrol, Ton,
+  CagriIletisi, CagriIletisiHali,
 } from './tipler.ts';
 
 // Operatör ekranının saf hesapları (operator.ts, operator-parcalar.ts, bilesenler.ts). Eski ekranda bileşenin içindeydi ya da modül
@@ -783,10 +784,16 @@ export const tonDurumu = (t: Ton): MakineDurumu => TON_DURUMU[t];
 const CAGRI_TONU: Readonly<Record<string, Ton>> = { bakim: 'stop', kalite: 'done', malzeme: 'hold', amir: 'hazard', ayarci: 'idle' };
 export const cagriTonu = (k: string): Ton => CAGRI_TONU[k] ?? 'idle';
 export const CAGRI_ASAMALARI = ['Çağrıldı', 'Alındı', 'Yolda', 'Geldi'] as const;
-export const HIZLI_YANITLAR: readonly { t: string; r: string | null; close?: boolean }[] = [
-  { t: 'Tamam, bekliyorum', r: null }, { t: 'Acil · makine durdu', r: 'Anlaşıldı, hızlanıyorum. 2 dakikaya oradayım.' },
-  { t: 'Malzeme / parça getir', r: 'Getiriyorum.' }, { t: 'Gerek kalmadı, çözüldü', r: 'Tamam, çağrıyı kapatıyorum.', close: true },
+// sessiz: üstlenen yokken bütün ekibe bildirim açmaz. close: yazı kapanış kaydıyla gider.
+export interface HizliYanit { t: string; close?: boolean; sessiz?: boolean }
+export const HIZLI_YANITLAR: readonly HizliYanit[] = [
+  { t: 'Tamam, bekliyorum', sessiz: true }, { t: 'Acil · makine durdu' }, { t: 'Malzeme / parça getir' }, { t: 'Gerek kalmadı, çözüldü', close: true },
 ];
+export const CAGRI_ILETISI_HALLERI: Readonly<Record<CagriIletisiHali, string>> = {
+  gidiyor: 'Gönderiliyor', kuyrukta: 'Bağlantı yok · gelince gönderilir', gitti: 'Gönderildi', gitmedi: 'Gönderilemedi',
+};
+export const cagriIletisiHaliYaz = <C extends { msgs: CagriIletisi[] }>(c: C | null, cid: string, hal: CagriIletisiHali, neden: string | null = null): C | null =>
+  c && c.msgs.some((m) => m.cid === cid) ? { ...c, msgs: c.msgs.map((m) => (m.cid === cid ? { ...m, hal, neden } : m)) } : c;
 
 /* ── vardiya hesabı (shiftCalc): kullanılabilirlik, performans, kalite ── */
 export interface VardiyaVerisi { ev: readonly DurumOlayi[]; cn: readonly SayimKaydi[]; sh: AnlikVardiya }

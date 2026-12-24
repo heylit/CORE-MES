@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -13,7 +13,7 @@ import {
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
-  sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir,
+  sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, sepetSatiriSec, fasonRedBolumleri,
 } from './kurallar.ts';
 
 describe('4680: mal kabulün emre ayırma seçimi (saf)', () => {
@@ -1616,6 +1616,26 @@ describe('4494 D2: kartın lotu emrin tek mal kabul lotu', () => {
   });
 });
 
+describe('4817: gözdeki lotun sepet satırı', () => {
+  const s = (id: number, refakatPartisiId: number | null, kart = refakatPartisiId) => ({ id, refakatPartisiId, kart });
+  const sec = (kart: number | null, ...l: ReturnType<typeof s>[]) => sepetSatiriSec(l, kart)?.id ?? null;
+  test('kart kendi satırına, yoksa kartsız satıra; başka kartın satırına düşmez', () => {
+    assert.equal(sec(5, s(1, null), s(2, 5)), 2);
+    assert.equal(sec(5, s(1, 4), s(2, null)), 2);
+    assert.equal(sec(5, s(1, 4)), null);
+    assert.equal(sec(5), null);
+  });
+  test('birleşen kartın satırı bulunur; kartın kendi numarasını taşıyan satır önce gelir', () => {
+    assert.equal(sec(5, s(1, 4, 5)), 1);
+    assert.equal(sec(5, s(1, 4, 5), s(2, 5)), 2);
+  });
+  test('kartsız okutma kartsız satıra, yoksa tek satıra; iki kart varsa hiçbirine', () => {
+    assert.equal(sec(null, s(1, 4), s(2, null)), 2);
+    assert.equal(sec(null, s(1, 4)), 1);
+    assert.equal(sec(null, s(1, 4), s(2, 5)), null);
+  });
+});
+
 describe('4703: numarasız kartın payı ve kalanı', () => {
   const pay = (serbest: bigint, ...netler: [boolean, bigint][]) => kartPayi(serbest, netler.map(([kendi, net]) => ({ kendi, net })));
   test('pay: kendi neti; sahipsiz miktar her karta, başka emrin artısı hiçbirine; serbesti ve sıfırı aşmaz', () => {
@@ -1776,4 +1796,24 @@ test('4852: işlenmiş parçadan ileri giden düşer, eksiye inmez; kullanılabi
   const girdi = (istasyonda: bigint, hatali: bigint, islenmis: bigint, enCok: bigint | null = null) => kullanilabilirGirdi({ istasyonda, hatali, islenmis, enCok });
   assert.deepEqual([girdi(7n, 0n, 5n), girdi(7n, 2n, 5n), girdi(7n, 2n, 6n), girdi(7n, 0n, 0n)], [2n, 0n, 0n, 7n]);
   assert.deepEqual([girdi(7n, 0n, 3n, 2n), girdi(7n, 0n, 3n, 9n), girdi(7n, 0n, 3n, 0n), girdi(7n, 0n, 3n, -1n)], [2n, 4n, 0n, 0n]);
+});
+
+test('4865: doğrudan hurda gelen payı aşan kadar sayılmış parçadan gider; kalan ihtiyacı ve hurdayı aşmaz', () => {
+  assert.deepEqual([kendiHaldenHurda(2n, 2n, 3n), kendiHaldenHurda(2n, 2n, 2n), kendiHaldenHurda(3n, 3n, 1n), kendiHaldenHurda(3n, 1n, 1n)], [0n, 0n, 2n, 1n]);
+  assert.deepEqual([kendiHaldenHurda(2n, 2n, 0n), kendiHaldenHurda(2n, 2n, -1n), kendiHaldenHurda(2n, 0n, 0n)], [2n, 2n, 0n]);
+});
+
+test('4825 fasonRedBolumleri: karar bekleyen düşülür, önce red dönen adım alır, artan hiçbir adıma yazılmaz', () => {
+  const a = (miktar: bigint, redDuran: bigint) => ({ miktar, redDuran });
+  // Tek adım: 5 döndü, 3'ü bekliyor.
+  assert.deepEqual(fasonRedBolumleri(2n, 3n, [a(5n, 2n)]), [2n]);
+  assert.deepEqual(fasonRedBolumleri(1n, 3n, [a(5n, 0n)]), [1n], 'karantinada sonradan red olan');
+  // Hepsi bekliyor: red başka işindir.
+  assert.deepEqual(fasonRedBolumleri(1n, 4n, [a(4n, 0n)]), [0n]);
+  assert.deepEqual(fasonRedBolumleri(3n, 3n, [a(5n, 2n)]), [2n]);
+  // Ortak lot.
+  assert.deepEqual(fasonRedBolumleri(2n, 4n, [a(3n, 0n), a(3n, 2n)]), [0n, 2n]);
+  assert.deepEqual(fasonRedBolumleri(3n, 3n, [a(3n, 0n), a(3n, 2n)]), [1n, 2n]);
+  assert.deepEqual(fasonRedBolumleri(1n, 9n, [a(3n, 1n)]), [0n], 'bekleyende başka işin parçası da varsa eksiye inmez');
+  assert.deepEqual(fasonRedBolumleri(1n, 0n, []), []);
 });

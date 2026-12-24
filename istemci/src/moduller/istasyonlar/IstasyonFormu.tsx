@@ -10,6 +10,7 @@ import { GecmisDugmesi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { KAPASITE_KAYNAGI_SECENEKLERI, TIP_SECENEKLERI } from './etiketler.ts';
 import { KayitPenceresi } from './KayitPenceresi.tsx';
+import { useKapatmaOnayi } from './KapatmaOnayi.tsx';
 import { KisiPaneli } from './KisiPaneli.tsx';
 import { PlanAyariOzeti } from './PlanAyariOzeti.tsx';
 import { UretimKaynagiAlani } from './UretimKaynagiAlani.tsx';
@@ -26,6 +27,7 @@ export function IstasyonFormu({ kayit, kapat }: { kayit: SurumluIstasyon | null;
   const [uretimAlani, uretimAlaniYaz] = useState(kayit?.uretimAlani ?? false);
   const [silOnayi, silOnayiYaz] = useState(false);
   const { kaydet, sil, hata, mesgul } = useKayitIslemleri('/istasyonlar', kapat);
+  const kapatma = useKapatmaOnayi();
   const kisiler = useQuery({
     queryKey: anahtarlar.kisiSecenekleri,
     queryFn: () => api.get<KisiSecenekleriCevabi>('/kisi-secenekleri'),
@@ -53,9 +55,13 @@ export function IstasyonFormu({ kayit, kapat }: { kayit: SurumluIstasyon | null;
       <KayitPenceresi
         baslik={kayit ? 'İstasyon düzenle' : 'Yeni istasyon'}
         kapat={kapat}
-        kaydet={() => { if (govde) kaydet.mutate({ kayit, govde }); }}
+        kaydet={() => {
+          if (!govde) return;
+          const yaz = () => kaydet.mutate({ kayit, govde });
+          if (kayit?.aktif === true && !govde.aktif) kapatma.iste([kayit], yaz); else yaz();
+        }}
         sil={kayit ? () => silOnayiYaz(true) : undefined}
-        mesgul={mesgul}
+        mesgul={mesgul || kapatma.bakiliyor}
         hata={hata}
         ek={kayit ? <><PlanAyariOzeti istasyonId={kayit.id} /><KisiPaneli tur="istasyon" hedefId={kayit.id} /></> : undefined}
       >
@@ -96,6 +102,7 @@ export function IstasyonFormu({ kayit, kapat }: { kayit: SurumluIstasyon | null;
         )}
         {kayit && <div className="tc-form-tam"><GecmisDugmesi kayitlar={[{ tablo: 'istasyon', anahtar: { id: kayit.id } }]} /></div>}
       </KayitPenceresi>
+      {kapatma.pencere}
       <OnayPenceresi
         acik={silOnayi}
         baslik="İstasyon silinsin mi?"

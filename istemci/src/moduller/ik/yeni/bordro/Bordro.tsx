@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { DurumKutusu, OnayPenceresi, Pencere, Dugme, Rozet, SayiKarti, Simge } from '../../../../ortak/arayuz/index.ts';
+import { Bant, DurumKutusu, OnayPenceresi, Pencere, Dugme, Rozet, SayiKarti, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useSayfaKomutlari, type SayfaKomutu } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { adSoyad, para, paraKisa, tarih, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
@@ -10,7 +10,7 @@ import type { Departman, Personel } from '../tipler.ts';
 import { useIkKomutu } from '../veri.ts';
 import { DisaAktar } from './DisaAktar.tsx';
 import {
-  ayMetni, bordroDurumu, bordroToplami, kesinlestirGorunur, kesinlestirmeKayitlari, onayDurumu, sayi, taslagaYaz, taslakSil, taslakVar,
+  ayBitmedi, ayMetni, bordroDurumu, bordroToplami, kesinlestirGorunur, kesinlestirmeKayitlari, onayDurumu, sayi, taslagaYaz, taslakSil, taslakVar,
   type BordroAlani, type Taslak,
 } from './kurallar.ts';
 import {
@@ -62,7 +62,7 @@ const GIRDI_SUTUNLARI: readonly { alan: BordroAlani; baslik: string; adim: strin
 function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, acikAylarYaz }: TabloOzellikleri) {
   const komut = useIkKomutu();
   const yaz = useYaz();
-  const [pencere, pencereYaz] = useState<'zam' | 'aktar' | 'kilit' | null>(null);
+  const [pencere, pencereYaz] = useState<'zam' | 'aktar' | 'kilit' | 'kesin' | null>(null);
   const [pusula, pusulaYaz] = useState<Personel | null>(null);
   const departmanlar = o.depo.tur('dept');
   const depAdi = (id: string | undefined): string => departmanlar.find((d: Departman) => d.id === id)?.ad ?? YOK;
@@ -91,6 +91,7 @@ function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, a
     const tamam = await yaz(() => komut.bordroKesinlestir(kayitlarim),
       `${ayMetni(ay)} bordrosu kesinleşti (${kayitlarim.length} çalışan). Bu ay artık sonraki ücret ve parametre değişikliklerinden etkilenmez.`,
       'Bordro kesinleştirilemedi.');
+    pencereYaz(null);
     if (!tamam) return;
     taslakYaz(taslakSil(taslak, ay));
     const s = new Set(acikAylar); s.delete(ay); acikAylarYaz(s);
@@ -128,7 +129,7 @@ function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, a
           ...(yazar && degisti ? [{ anahtar: 'geri', etiket: 'Değişiklikleri geri al', simge: 'rotate' as const, yap: () => { taslakYaz(taslakSil(taslak, ay)); } }] : []),
           ...(o.yetki.bordroKilitAc && kesin && !kilitAcik && !degisti ? [{ anahtar: 'kilit', etiket: 'Düzeltme için kilidi aç', simge: 'lock' as const, yap: () => { pencereYaz('kilit'); } }] : []),
           ...(yazar && kesinlestirGorunur({ kesin, toplam: kisiler.length, kilitAcik, taslakVar: degisti })
-            ? [{ anahtar: 'kesin', etiket: kesin ? 'Yeniden kesinleştir' : 'Dönemi kesinleştir', simge: 'check' as const, birincil: true, pasif: !satirlar.length || komut.calisiyor, yap: () => { void kesinlestir(); } }]
+            ? [{ anahtar: 'kesin', etiket: kesin ? 'Yeniden kesinleştir' : 'Dönemi kesinleştir', simge: 'check' as const, birincil: true, pasif: !satirlar.length || komut.calisiyor, yap: () => { pencereYaz('kesin'); } }]
             : []),
         ]}
       />
@@ -248,6 +249,13 @@ function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, a
       )}
       {pencere === 'zam' && <TopluZam o={o} m={m} bugun={bugun} kapat={() => { pencereYaz(null); }} />}
       {pencere === 'aktar' && <DisaAktar o={o} m={m} ay={ay} kapat={() => { pencereYaz(null); }} />}
+      <OnayPenceresi
+        acik={pencere === 'kesin'} baslik={`${ayMetni(ay)} bordrosu kesinleştirilsin mi?`} onayMetni={`${ayMetni(ay)} bordrosunu kesinleştir`}
+        yukleniyor={komut.calisiyor} vazgec={() => { pencereYaz(null); }} onayla={() => { void kesinlestir(); }}
+      >
+        {ayBitmedi(ay, bugun) && <Bant ton="uyari">Bu ay daha bitmedi. Kesinleştikten sonra girilen izin, rapor ve mesai bu bordroya yansımaz.</Bant>}
+        <p>{`${satirlar.length} çalışan, bankaya ödenecek ${para(toplam.net)}. Kesinleşen ay sonraki ücret ve parametre değişikliklerinden etkilenmez.`}</p>
+      </OnayPenceresi>
       <OnayPenceresi
         acik={pencere === 'kilit'} baslik="Kesinleşmiş bordro açılsın mı?" onayMetni="Kilidi aç"
         vazgec={() => { pencereYaz(null); }}

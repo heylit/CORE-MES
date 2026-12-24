@@ -182,10 +182,10 @@ export const prosesPanoSatiri = z.object({
   rotaRevizyonu: z.string().nullable(),
   acikEmir: z.number().int(),
   // PFMEA başlatılmamışsa null. yuksekAcik: önceliği Yüksek olup aksiyonu yazılmamış ya da kapanmamış zincir; oncelikYok: puanı eksik
-  // ya da AP tablosunda kuralı olmayan zincir.
+  // ya da AP tablosunda kuralı olmayan zincir. gecikenAksiyon: son günü bugünden önce olan açık aksiyon.
   pfmea: z.object({
     zincir: z.number().int(), yuksek: z.number().int(), orta: z.number().int(), dusuk: z.number().int(), yuksekAcik: z.number().int(),
-    oncelikYok: z.number().int(), acikAksiyon: z.number().int(),
+    oncelikYok: z.number().int(), acikAksiyon: z.number().int(), gecikenAksiyon: z.number().int(),
   }).nullable(),
   // Kullanımdaki (eski olmayan) programlar; hiç programı yoksa null. onaysiz: taslak ya da yalnız doğrulanmış.
   nc: z.object({ program: z.number().int(), onaysiz: z.number().int() }).nullable(),

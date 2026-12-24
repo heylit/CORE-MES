@@ -1,3 +1,4 @@
+import { tekIsKaynagi } from './girdi/kaynaklar-kurallar.ts';
 import { tasimaTakvimi } from './plan-girdisi.ts';
 import { planaAlHesabi, type PlanaAlSecimi, type PlanaAlSonucu } from './plana-al-kurallar.ts';
 import type { BagTuru } from './tasima-kurallar.ts';
@@ -14,7 +15,7 @@ export function planaAlmaHesabi(calisma: Nesne, simdi: number, g: { emirId: stri
   const plan = nesne(calisma.plan) ? calisma.plan : null;
   const ops = plan !== null && nesne(plan.ops) ? plan.ops : {};
   const dolu = new Map<string, [number, number][]>();
-  const ekle = (m: string, S: number, C: number): void => { dolu.set(m, [...(dolu.get(m) ?? []), [S, C]]); };
+  const ekle = (m: string, S: number, C: number): void => { const k = tekIsKaynagi(m); dolu.set(k, [...(dolu.get(k) ?? []), [S, C]]); };
   for (const r of Object.values(ops)) {
     if (!nesne(r) || r.fas || typeof r.S !== 'number' || typeof r.C !== 'number' || !Number.isFinite(r.S) || !Number.isFinite(r.C)) continue;
     ekle(String(r.m), r.S, r.C);

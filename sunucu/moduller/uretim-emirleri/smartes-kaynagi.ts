@@ -15,7 +15,7 @@ export async function smartesEmriEngeli(db: Db, emirId: number, smartesKaynakli:
   const kapsam = senkronKapsamlari.get(db);
   if (kapsam !== undefined) {
     if (!kapsam.acik) {
-      await smartesYazarIsareti(db, true);
+      await smartesYazarIsareti(db, 'evet');
       kapsam.acik = true;
     }
     return;
@@ -42,18 +42,18 @@ export async function smartesSenkronKapsami<T>(db: Db, is: () => Promise<T>): Pr
     return await is();
   } finally {
     senkronKapsamlari.delete(db);
-    if (kapsam.acik) await smartesYazarIsareti(db, false).catch(() => undefined);
+    if (kapsam.acik) await smartesYazarIsareti(db, null).catch(() => undefined);
   }
 }
 
 // 4531 D3a: SmartES kaynaklı emri yalnız SmartES senkronu yazar. İşaret transaction'a yereldir ve iş bitince (hata olsa da) kapanır:
 // aynı bağlantıda sonraki yazma kilide takılır. Veritabanı tetikleyicisi (uretim_emri_smartes_salt_okunur) işaretsiz yazmayı durdurur.
-export async function smartesYazariyla<T>(db: Db, is: () => Promise<T>): Promise<T> {
-  await smartesYazarIsareti(db, true);
+export async function smartesYazariyla<T>(db: Db, is: () => Promise<T>, isaret: 'evet' | 'telafi' = 'evet'): Promise<T> {
+  await smartesYazarIsareti(db, isaret);
   try {
     return await is();
   } finally {
     // İptal olmuş transaction'da sorgu reddedilir; geri alma işareti zaten siler. Yakalanıp sürdürülen hatada işaret burada kapanır.
-    await smartesYazarIsareti(db, false).catch(() => undefined);
+    await smartesYazarIsareti(db, null).catch(() => undefined);
   }
 }

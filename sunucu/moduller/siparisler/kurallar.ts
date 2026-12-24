@@ -320,15 +320,17 @@ export const REVIZYON_KALEM_SABIT = 'Onaylı siparişte kalem eklenmez, silinmez
 // 4763 S2 (saf): bekleyen Logo belgesinin hangi sekmede ve çipte görüneceği. Belge henüz sipariş değildir, taslak ya da onaylı sayılmaz.
 export const bekleyenSekmede = (b: { hal: LogoBekleyenHali }, durum: SiparisDurumu | null, arsivde: boolean): boolean =>
   !arsivde && (durum === null || (durum === 'iptal' && b.hal === 'iptal'));
+// Teklifin "iptal" sekmesi yoktur: Logo'da iptal edilen belge yalnız "Tümü"nde durur.
+export const bekleyenTeklifSekmede = (durum: TeklifDurumu | null, arsivde: boolean): boolean => !arsivde && durum === null;
 export function bekleyenKumede(b: { hal: LogoBekleyenHali; eksik: LogoEksigi }, kume: SiparisKumesi): boolean {
   if (kume === 'oneri' || kume === 'cift-sayim') return b.hal === kume;
   return b.hal === 'eksik' || (b.hal === 'oneri' && eksikVarMi(b.eksik));
 }
-export const eksikVarMi = (e: LogoEksigi): boolean => e.malzeme + e.satir + e.eklenecek + e.fiyat > 0 || e.firma || e.termin || e.diger;
+export const eksikVarMi = (e: LogoEksigi): boolean => e.malzeme + e.satir + e.eklenecek + e.fiyat > 0 || e.firma || e.termin || e.diger || e.logodaDegisti;
 // Gerçek siparişin eksiği: Logo'da kalan satırları, fiyatı girilmemiş kalemleri ve boş termini; hiçbiri yoksa null.
 export function siparisEksigi(logo: LogoEksigi | null, fiyatsiz: number, terminsiz: boolean): LogoEksigi | null {
   if (logo === null && fiyatsiz === 0 && !terminsiz) return null;
-  return { malzeme: 0, satir: 0, eklenecek: 0, firma: false, diger: false, ...logo, termin: terminsiz, fiyat: fiyatsiz };
+  return { malzeme: 0, satir: 0, eklenecek: 0, firma: false, diger: false, logodaDegisti: false, ...logo, termin: terminsiz, fiyat: fiyatsiz };
 }
 
 // 4763: Logo'dan alınan siparişe sonradan tamamlanan Logo satırı eklenir; kapanmış, iptal ya da arşivdeki siparişe eklenmez.

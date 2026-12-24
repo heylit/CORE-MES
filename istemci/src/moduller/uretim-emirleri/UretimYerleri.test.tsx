@@ -348,6 +348,18 @@ describe('İzleme ayrıntısında adım durumu (1787c)', () => {
     expect(istekler.some((i) => i.yol.includes('/fason/30/ozet'))).toBe(false);
   });
 
+  it('4825: red dönen ve uygunsuzluk kararıyla serbest kalan adet GKK kararından ayrı yazar; karar yokken de görünür', async () => {
+    const gkkli = { ...FASONDA, durum: 'calisiyor' as const, karantinaGkk: true, fason: { gonderilen: 5, donenSaglam: 5, donenHurda: 0, hareketler: [] } };
+    sunucuKur(OKUYUCU, yollar([adim(10), gkkli], {
+      'GET /kalite-merkezi/giris/fason/20/ozet': () => json(200, { bekleyenAdet: 3, serbest: 0, sartli: 0, red: 0, redDonen: 2, ncrSerbest: 1, son: null }),
+    }));
+    ac(ekran, '/uretim-emirleri/3');
+    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+    expect(await within(tablo).findByText('Red döndü: 2 adet')).toBeTruthy();
+    expect(within(tablo).getByText('Uygunsuzluk kararıyla serbest: 1 adet')).toBeTruthy();
+    expect(within(tablo).queryByText(/GKK: kabul/)).toBeNull();
+  });
+
   it('4477: özet adedi okunamadıysa sayı uydurulmaz, "bilinmiyor" yazar', async () => {
     const gkkli = { ...FASONDA, durum: 'calisiyor' as const, karantinaGkk: true, fason: { gonderilen: 10, donenSaglam: 10, donenHurda: 0, hareketler: [] } };
     sunucuKur(OKUYUCU, yollar([adim(10), gkkli], {

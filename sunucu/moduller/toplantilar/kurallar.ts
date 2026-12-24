@@ -219,14 +219,15 @@ function sonrakiGun(gun: string): string {
   t.setUTCDate(t.getUTCDate() + 1);
   return t.toISOString().slice(0, 10);
 }
-export function devredenVardiya(vardiyalar: readonly VardiyaSaati[], baslangicMs: number): DevredenVardiya | null {
-  const gun = tesisGunu(baslangicMs);
+export const devirGunleri = (baslangicMs: number): string[] => { const gun = tesisGunu(baslangicMs); return [oncekiGun(gun), gun, sonrakiGun(gun)]; };
+export function devredenVardiya(gununVardiyalari: (gun: string) => readonly VardiyaSaati[], baslangicMs: number): DevredenVardiya | null {
   const adaylar: (DevredenVardiya & { uzaklik: number })[] = [];
-  for (const v of vardiyalar) {
-    if (!v.aktif) continue;
-    // Başlangıç ve bitiş eşit olamaz (vardiya_sure_var); bitiş küçükse vardiya gece yarısını geçer.
-    const sureDk = (dakika(v.bitis) - dakika(v.baslangic) + 1440) % 1440;
-    for (const d of [oncekiGun(gun), gun, sonrakiGun(gun)]) {
+  // Vardiya, başladığı günün tanımıyla okunur: düzen sonradan değişse de eski toplantı kendi vardiyasını gösterir.
+  for (const d of devirGunleri(baslangicMs)) {
+    for (const v of gununVardiyalari(d)) {
+      if (!v.aktif) continue;
+      // Başlangıç ve bitiş eşit olamaz (vardiya_sure_var); bitiş küçükse vardiya gece yarısını geçer.
+      const sureDk = (dakika(v.bitis) - dakika(v.baslangic) + 1440) % 1440;
       const bas = tesisGunBasi(d) + dakika(v.baslangic) * 60_000;
       const son = bas + sureDk * 60_000;
       const uzaklik = Math.abs(son - baslangicMs);

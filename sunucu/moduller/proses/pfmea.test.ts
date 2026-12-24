@@ -18,6 +18,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { yururlukteOperasyonlar } from '../rota/disari.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
 import { apKurallariReddi, eylemOnceligi, pfmeaPanoOzeti, pfmeaReddi, pfmeaYapiReddi, zincirOgeReddi } from './kurallar.ts';
+import { pfmeaPanoSatirlari } from './sorgular.ts';
 
 // PFMEA (3848-2): parça başına tek kayıt, satırlar rotanın operasyonuna ve Kalite Merkezi balonuna bağlı; AP ayar tablosundan.
 const PAROLA = 'dogru-parola-1';
@@ -72,10 +73,10 @@ describe('PFMEA kuralları (saf)', () => {
     assert.equal(zincirOgeReddi([{ opNo: 10, nedenIsOgesiSira: 9 }], ogeler)?.alan, 'satirlar');
   });
   test('PN-1 pano özeti: Yüksek AP aksiyonları kapanana kadar açık (gerekçeli aksiyonsuz zincir açık değil); açık aksiyon aksiyon başına; puanı eksik zincir önceliksiz sayılır', () => {
-    const z = (s: number | null, aksiyon = 0, acik = 0, gerekce = false) => ({ siddet: s, olasilik: 4, tespitPuani: 5, aksiyon, acik, gerekce });
-    assert.deepEqual(pfmeaPanoOzeti(kurallar, [z(9), z(9, 2, 1), z(9, 1, 0), z(5, 2, 2), z(null), z(9, 0, 0, true)]),
-      { zincir: 6, yuksek: 4, orta: 0, dusuk: 1, yuksekAcik: 2, oncelikYok: 1, acikAksiyon: 3 }, 'gerekçeli aksiyonsuz Yüksek açık sayılmaz');
-    assert.deepEqual(pfmeaPanoOzeti([], [z(9)]), { zincir: 1, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 1, acikAksiyon: 0 });
+    const z = (s: number | null, aksiyon = 0, acik = 0, gerekce = false, geciken = 0) => ({ siddet: s, olasilik: 4, tespitPuani: 5, aksiyon, acik, geciken, gerekce });
+    assert.deepEqual(pfmeaPanoOzeti(kurallar, [z(9), z(9, 2, 1), z(9, 1, 0), z(5, 2, 2, false, 1), z(null), z(9, 0, 0, true)]),
+      { zincir: 6, yuksek: 4, orta: 0, dusuk: 1, yuksekAcik: 2, oncelikYok: 1, acikAksiyon: 3, gecikenAksiyon: 1 }, 'gerekçeli aksiyonsuz Yüksek açık sayılmaz');
+    assert.deepEqual(pfmeaPanoOzeti([], [z(9)]), { zincir: 1, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 1, acikAksiyon: 0, gecikenAksiyon: 0 });
   });
 });
 
@@ -241,13 +242,13 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     const bos = await pano('planlama');
     assert.equal(bos.apVarsayilan, true);
     const p0 = bos.satirlar.find((x) => x.malzeme.no === parca);
-    assert.deepEqual([p0?.pfmea, p0?.nc], [{ zincir: 3, yuksek: 2, orta: 0, dusuk: 1, yuksekAcik: 1, oncelikYok: 0, acikAksiyon: 0 }, null]);
+    assert.deepEqual([p0?.pfmea, p0?.nc], [{ zincir: 3, yuksek: 2, orta: 0, dusuk: 1, yuksekAcik: 1, oncelikYok: 0, acikAksiyon: 0, gecikenAksiyon: 0 }, null]);
     assert.notEqual(p0?.rotaRevizyonu, null, 'örnek parçanın yürürlükte rotası var');
     await tamam('yonetici', 'POST', '/proses/pfmea-ap/kaydet', { kurallar: [kural([9, 10], [1, 10], [1, 10], 'yuksek'), kural([1, 10], [1, 10], [1, 10], 'dusuk')] });
     const dolu = await pano('kalite');
     const p1 = dolu.satirlar.find((x) => x.malzeme.no === parca);
     assert.equal(dolu.apVarsayilan, false);
-    assert.deepEqual(p1?.pfmea, { zincir: 3, yuksek: 2, orta: 0, dusuk: 1, yuksekAcik: 1, oncelikYok: 0, acikAksiyon: 0 });
+    assert.deepEqual(p1?.pfmea, { zincir: 3, yuksek: 2, orta: 0, dusuk: 1, yuksekAcik: 1, oncelikYok: 0, acikAksiyon: 0, gecikenAksiyon: 0 });
     const h = prosesPanoHalkalariCevabi.parse(await tamam('planlama', 'GET', '/proses/pano/halkalar')).parcalar.find((x) => x.malzemeNo === parca);
     const dosya = await tamam<{ halkalar: { anahtar: string; durum: string }[] }>('planlama', 'GET', `/proses/parca?malzemeNo=${String(parca)}`);
     assert.deepEqual(h?.halkalar.map((x) => [x.anahtar, x.durum]), dosya.halkalar.map((x) => [x.anahtar, x.durum]), 'parça dosyasıyla aynı halkalar');
@@ -266,6 +267,18 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual([z1?.oncelik, z1?.sonraOncelik, z2?.aksiyonlar, z2?.sonraOncelik], ['yuksek', 'yuksek', [], null]);
     const p = prosesPanoCevabi.parse(await tamam('planlama', 'GET', '/proses/pano')).satirlar.find((x) => x.malzeme.no === parca);
     assert.deepEqual([p?.pfmea?.yuksekAcik, p?.pfmea?.acikAksiyon], [2, 1], 'açık aksiyonlu ve aksiyonsuz Yüksek açık; açık aksiyon aksiyon başına');
+  });
+  test('PN-3 geciken aksiyon: son günü dün olan açık aksiyon sayılır; bugün olan, tarihsiz, tamam ve iptal sayılmaz (4967)', async () => {
+    const surum = (await oku('yonetici')).pfmea!.surum;
+    const [dun, bugun] = ['2026-12-09', '2026-12-10'];
+    await tamam('proses', 'POST', yol(), { surum, satirlar: [
+      satir({ aksiyonlar: [aksiyon({ sonGun: dun }), aksiyon({ sonGun: bugun }), aksiyon(), aksiyon({ sonGun: dun, durum: 'tamam' }), aksiyon({ sonGun: dun, durum: 'iptal' })] }),
+      satir({ aksiyonlar: [aksiyon({ sonGun: dun })] }),
+    ] });
+    const p = prosesPanoCevabi.parse(await tamam('planlama', 'GET', '/proses/pano')).satirlar.find((x) => x.malzeme.no === parca);
+    assert.deepEqual([p?.pfmea?.acikAksiyon, p?.pfmea?.gecikenAksiyon], [4, 3], 'pano tesisin gününe bakar: ikisi de geçmişte');
+    const o = await ortam!.vt.tx((db) => pfmeaPanoSatirlari(db, bugun));
+    assert.deepEqual(o.filter((x) => x.malzemeId === parca).map((x) => [x.acik, x.geciken]), [[3, 1], [1, 1]]);
   });
   test('PF-7 adım 1-3: planlama PFMEA\'yı başlatabilir; yapı ve işlev sürümle yazılır; nedeni olan öğe silinemez (409); operatör yazamaz', async () => {
     const yeni = (await ortam!.vt.tx((db) => ornekMalzemeNo(db, 'mil')))!;

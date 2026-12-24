@@ -21,6 +21,7 @@ const SiparisDuzenle = () => <SiparisFormu duzenle />;
 const SiparisYeniSurum = () => <SiparisFormu yeniSurum />;
 const YeniTeklif = () => <TeklifVer />;
 const TeklifDuzenle = () => <TeklifVer duzenle />;
+const LogoTeklifBelgesi = () => <LogoBelgesi tur="satis-teklifi" />;
 const RfqDuzenle = () => <RfqKaydi duzenle />;
 
 // İkinci menüdeki her maddenin rotası vardır (testle denetlenir); ayrıntı ve düzenleme yolları menüde durmaz.
@@ -36,6 +37,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/siparisler/teklifler', ekran: TeklifListesi },
   { yol: '/siparisler/teslim-performansi', ekran: TeslimPerformansi },
   { yol: '/siparisler/teklifler/yeni', ekran: YeniTeklifAdresi },
+  { yol: '/siparisler/teklifler/logo/:logoKayitNo', ekran: LogoTeklifBelgesi },
   { yol: '/siparisler/teklifler/:id', ekran: TeklifAyrinti },
   { yol: '/siparisler/teklifler/:id/duzenle', ekran: TeklifDuzenle },
   { yol: '/siparisler/teklifler/:id/teklif-ver', ekran: YeniTeklif },

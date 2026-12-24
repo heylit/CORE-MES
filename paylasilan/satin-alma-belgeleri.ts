@@ -40,6 +40,8 @@ export interface SiparisEmriGirdisi {
   kdvOrani: number | null;
   // Son onaylayan; onaysız siparişte null. Tarih ve saat çağıranın İstanbul saatine çevirdiği metindir (saf kalsın diye).
   onaylayan: { ad: string; tarih: string; saat: string } | null;
+  // 4763: Logo'dan eksik gelen belgede neyin eksik olduğu ("2 satır"); doluysa kâğıt "EKSİK BELGE" ibaresi taşır.
+  eksik?: string | null;
 }
 export interface SiparisEmriToplami { satirlar: { tutar: number | null; kdv: number | null }[]; ara: number | null; kdv: number | null; genel: number | null }
 
@@ -59,6 +61,9 @@ export function siparisEmriToplami(g: Pick<SiparisEmriGirdisi, 'kalemler' | 'nak
 }
 
 export const SIPARIS_EMRI_BASLIGI = 'SATINALMA SİPARİŞ EMRİ';
+// 4763: eksik belgenin başlığı ve uyarısı; ekrandaki kâğıt ile PDF aynı metni basar.
+export const siparisEmriBasligi = (eksik: string | null | undefined): string => (eksik ? `EKSİK BELGE · ${SIPARIS_EMRI_BASLIGI}` : SIPARIS_EMRI_BASLIGI);
+export const eksikBelgeUyarisi = (eksik: string): string => `EKSİK BELGE: Logo'dan eksik geldi (${eksik}), tedarikçiye gönderilmez.`;
 
 // 4441 madde 9: e-posta ekinin ve "Yazdır / PDF" dosyasının adı (sunucu ve istemci aynı kuralla). Teklif formunda referans form
 // paketindeki gibi "Teklif-Talep-Formu-<RFQ no>.pdf"; numaradaki harf, rakam, nokta, alt çizgi ve tire dışındaki her şey tireye döner.
@@ -149,9 +154,10 @@ export function siparisEmriKagidi(g: SiparisEmriGirdisi, a: SiparisEmriAyari, lo
     kalin: [6, 7],
   }));
   return {
-    belgeAdi: `Satınalma Sipariş Emri ${g.siparisNo ?? ''}`.trim(), baslik: SIPARIS_EMRI_BASLIGI, bant: a, logo,
+    belgeAdi: `Satınalma Sipariş Emri ${g.siparisNo ?? ''}`.trim(), baslik: siparisEmriBasligi(g.eksik), bant: a, logo,
     kunye: [['Sipariş no', g.siparisNo ?? 'verilince yazılır'], ['Sipariş tarihi', belgeTarihi(g.siparisTarihi)], ['Teklif talep no', g.rfqNo ?? g.talepNo]],
     giris: [
+      ...(g.eksik ? [{ tur: 'paragraf' as const, parcalar: [{ metin: eksikBelgeUyarisi(g.eksik), kalin: true }] }] : []),
       { tur: 'kutular', kutular: [
         { baslik: 'Tedarikçi', ogeler: [{ tur: 'ad', metin: g.tedarikci.ad }, ...kutuSatirlari([g.tedarikci.kod ? `Cari kodu: ${g.tedarikci.kod}` : '', g.tedarikci.eposta ? `E-posta: ${g.tedarikci.eposta}` : ''])] },
         { baslik: 'Siparişi veren', ogeler: [{ tur: 'ad', metin: g.veren.kurum }, ...kutuSatirlari([[g.veren.birim, g.veren.hazirlayan].filter(Boolean).join(' · '), g.veren.eposta ? `E-posta: ${g.veren.eposta}` : ''])] },

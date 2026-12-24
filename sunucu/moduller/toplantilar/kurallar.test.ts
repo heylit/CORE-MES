@@ -123,7 +123,7 @@ test('TOP-16: devreden vardiya toplantıya en yakın bitiştir (2 saat içinde);
   const v = (ad: string, baslangic: string, bitis: string, aktif = true) => ({ ad, baslangic, bitis, aktif });
   const uc = [v('ORN-Sabah', '08:00', '16:00'), v('ORN-Akşam', '16:00', '00:00'), v('ORN-Gece', '00:00', '08:00')];
   const sec = (liste: typeof uc, an: string) => {
-    const d = devredenVardiya(liste, Date.parse(an));
+    const d = devredenVardiya(() => liste, Date.parse(an));
     return d === null ? null : [d.ad, new Date(d.bas).toISOString(), new Date(d.son).toISOString()];
   };
   // Tesis saati UTC+3: 16:00 değişiminde sabah devreder.

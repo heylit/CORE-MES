@@ -1,7 +1,7 @@
 import { expect, test } from './ortak.ts';
 
 // 4515 (kullanıcı 15.12 20:11Z, karar a): Talepler başlığında "Logo'da ara" ve ayrı "Logo'dan al" yok; Logo talepleri senkronla gelir,
-// alınamayan ya da geçmiş talep "Logo'da eksik" sekmesindedir (logo-eksik-talep.test.tsx). Eski alma panelinin kuralları istemci
+// eksiği olan talep listede bekler, senkron öncesi talep kendi süzgecindedir (logo-eksik-talep.test.tsx). Eski alma panelinin kuralları istemci
 // testinde (talep-logodan-al.test.tsx) kalır.
 test.use({ hesap: 'ornek.yonetici' });
 

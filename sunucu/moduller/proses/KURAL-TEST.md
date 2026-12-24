@@ -18,3 +18,7 @@ Kısıtlar: göç `20261212180000_proses_operasyon_kurali.sql`.
 | PRS-K3-5 | saf: "PRS-K3-5 az ölçüm (T4): 2 ölçüm uyarır, 3 ölçüm uyarmaz (n < 3); ..."; uç: "hesap: ... az ölçüm ve kaynak" | yok |
 | Yetki (madde 4) | uç: "yetki (T8): recete-rota.oku yoksa öneri ve kaynak yok, neden yetki-yok; geometri.oku yoksa tahmin null" | yok |
 | PRS-K5-1 | saf: "PRS-K5-1: çaplı sınıfta iki uç gerekir ve uçlar eşit olabilir; ..."; uç (`kesme.test.ts`): "T20 denetim: ...", "T19 tekillik: ...", "T19 eşzamanlı iki ekle tek satır yazar; ..."; göç: "T20 göç: aynı sınırlar veritabanında da var"; istemci: `KesmeDegerleriSayfasi.test.tsx` | `proses_kesme_degeri_cap`, `_vc`, `_ilerleme`, `_kaynak`, `_malzeme`, `_sinif`, `_takim_malzemesi`, `_isleme`, `proses_kesme_degeri_kapsam_tek` |
+| PRS-K5-2 | saf: "çapı okunamayan delik gereksinim kalır, ...", "freze listesi sınırlı, ..."; uç (`takim-onerisi.test.ts`): "delik grubu ve en küçük iç köşe tek gereksinim; ...", "T29 şekil durumları ayrı; ..." | yok (hesap; öneri saklanmaz) |
+| PRS-K5-3 | saf: "T11 matkap payı ...", "T16 iç köşe R5: ...", "T17 kartta yazılı malzeme grubu ..."; uç: "Z4, T28 raftaki adet: ..." | yok |
+| PRS-K5-4 | saf: "T18 aralığı tutan bütün değerler döner, ..."; uç: "pasif kesme değeri önerilmez; ..."; ekran: takımın malzemesi seçilmeden değer nota yazılmaz (`TakimOnerisiPenceresi.test.tsx`) | yok |
+| PRS-K5-5 | saf: "T21 devir ve ilerleme hızı: ..." | yok |

@@ -420,9 +420,10 @@ export function EslesmeDurumu({ s, degistir, donen }: { s: Satir; degistir: (d: 
   );
 }
 
-// 4477: kartı GKK isteyen stok satırı satın almada ve "diğer"de karantinaya girer; depocu kaydetmeden önce görür.
+// 4477: kartı GKK isteyen stok satırı satın almada ve "diğer"de karantinaya girer; müşteri iadesi kartın ayarına bakmadan girer (4892).
+// Depocu kaydetmeden önce görür.
 export const gkkGiderMi = (belgeTuru: string | undefined, kartGkk: boolean | undefined, s: Pick<Satir, 'hizmetKarti' | 'fasonIsEmriId'>): boolean =>
-  kartGkk === true && (belgeTuru === 'satin_alma' || belgeTuru === 'diger') && s.hizmetKarti === '' && s.fasonIsEmriId === '';
+  (belgeTuru === 'iade' || (kartGkk === true && (belgeTuru === 'satin_alma' || belgeTuru === 'diger'))) && s.hizmetKarti === '' && s.fasonIsEmriId === '';
 
 // 4579 ön izleme: B seçeneğinde ambalaj, parti ve sertifika kalemde açılır bölümdedir; dolu alan varsa açık gelir.
 // Parti alanları kalemde tek sırada (geniş kapta beşi yan yana).

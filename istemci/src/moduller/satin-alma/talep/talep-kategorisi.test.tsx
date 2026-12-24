@@ -19,7 +19,7 @@ describe('4543 Talepler Kategori sütunu', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(401, {})));
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><MemoryRouter>
-        <TalepListesi talepler={[talep(1, { kategori: 'Takımhane' }), talep(2, { kategori: null })]} onTalepler={[]} yukleniyor={false}
+        <TalepListesi talepler={[talep(1, { kategori: 'Takımhane' }), talep(2, { kategori: null })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined}
           sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />
       </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
     );

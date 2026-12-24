@@ -495,7 +495,7 @@ export interface PlanCozumKaynagi { calisma: unknown; kayit: unknown; kaynak: Ka
 // 1408: planlama sayfası hiç kaydetmemişse (ya da kaydın sürümü eskiyse) çözücü sayfanın ilk açılışında kuracağı boş çalışmayla (657 a)
 // bellekte çözer, kayıt yazılmaz: eski motor kalkınca motor yerleşimi, önizleme ve hızlı deneme sayfa kaydı olmadan da çalışır.
 export async function planCozumKaynagi(db: Db, simdi: number = Date.now()): Promise<PlanCozumKaynagi> {
-  return (await planlamaGirdisi(db, PLAN_MOTORU_OKUYUCUSU, simdi)).girdi!;
+  return (await okumaBellegiyle(db, () => planlamaGirdisi(db, PLAN_MOTORU_OKUYUCUSU, simdi), true)).girdi!;
 }
 
 // Planlama sayfasının açılışı (288 a). Eski çerçeve çalışmayı, Reçete ve Rota kaydını ve kaynak okumasını tarayıcıda girdi.betik ile

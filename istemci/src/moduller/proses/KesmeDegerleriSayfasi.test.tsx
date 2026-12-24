@@ -119,6 +119,15 @@ describe('Kesme değerleri sayfası (4409)', () => {
     await waitFor(() => { expect(screen.queryByText('Kaydedilmedi')).toBeNull(); });
   });
 
+  it('yeni satırda değer takımdan önce yazılırsa takım ilk kez seçilince silinmez', async () => {
+    cizdir([]);
+    await yeniSatir();
+    hucre(/Hız/, '40');
+    hucre(/ Takım: /, 'Freze');
+    hucre(/Takım malzemesi/, 'HSS');
+    expect((await tablo()).getByRole('button', { name: /Hız.*: 40$/ })).toBeTruthy();
+  });
+
   it('eksik yeni satır bırakılır, istek gitmez', async () => {
     const gonderilen = cizdir([]);
     await yeniSatir();
@@ -139,21 +148,24 @@ describe('Kesme değerleri sayfası (4409)', () => {
     hucre(/^Matkap .* Takım: /, 'Kesici uç');
     hucre(/Hız/, '150');
     hucre(/İlerleme/, '0,25');
+    hucre(/Kaynak/, 'ORN uç kutusu');
     await waitFor(() => { expect(gonderilen[0]).toMatchObject({ yol: '/proses/kesme-degerleri/1/kaydet', govde: { takimSinifi: 'kesici-uc', capAlt: null, capUst: null, surum: 1 } }); });
   });
 
   it.each([['Takım', 'Freze', { takimSinifi: 'freze' }], ['Takım malzemesi', 'HSS', { takimMalzemesi: 'hss' }]])(
-    '%s değişince hız ve ilerleme boşalır; ikisi yeniden yazılana kadar istek gitmez', async (sutun, yeni, beklenen) => {
+    '%s değişince hız, ilerleme ve kaynak boşalır; üçü yeniden yazılana kadar istek gitmez', async (sutun, yeni, beklenen) => {
       const gonderilen = cizdir([deger(1)]);
       const t = await tablo();
       hucre(new RegExp(`^Matkap .* ${sutun}: `), yeni);
       expect(t.getByText('Hız girin')).toBeTruthy();
       expect(t.getByText('İlerleme girin')).toBeTruthy();
+      expect(t.getByText('Kaynağı yazın')).toBeTruthy();
       hucre(/Hız/, '40');
+      hucre(/İlerleme/, '0,05');
       expect(t.getByText('Kaydedilmedi')).toBeTruthy();
       expect(gonderilen).toEqual([]);
-      hucre(/İlerleme/, '0,05');
-      await waitFor(() => { expect(gonderilen[0]).toMatchObject({ govde: { ...beklenen, vc: 40, ilerleme: 0.05 } }); });
+      hucre(/Kaynak/, 'ORN yeni deneme');
+      await waitFor(() => { expect(gonderilen[0]).toMatchObject({ govde: { ...beklenen, vc: 40, ilerleme: 0.05, kaynak: 'ORN yeni deneme' } }); });
     });
 
   it('aynı takım yeniden seçilince değerler kalır', async () => {

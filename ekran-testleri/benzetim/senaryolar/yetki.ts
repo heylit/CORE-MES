@@ -1,24 +1,12 @@
-import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { HESAPLAR } from '../../hesaplar.ts';
-import { haritaUclariniOku, ornekYol, oturumluYazmalar, yetkisizYazmalar } from '../harita-uclari.ts';
-import { oturumsuzIstemci, senaryo } from '../senaryo.ts';
+import { haritaUclari, ornekYol, oturumluYazmalar, yetkisizYazmalar } from '../harita-uclari.ts';
+import { kolBaglami, oturumsuzIstemci, senaryo } from '../senaryo.ts';
 import type { HaritaUcu } from '../harita-uclari.ts';
 import type { SenaryoBaglami } from '../senaryo.ts';
 import type { Hesap } from '../../hesaplar.ts';
 
-const DEPO_KOKU = fileURLToPath(new URL('../../../', import.meta.url));
 // İlk gün bütün liste denenir; sonraki günler tohumlu örnekle: liste bir koşuda değişmez, yük günlere yayılmaz.
 const GUNLUK_ORNEK = 20;
-
-// Uç listesi koşu başına bir kez, haritanın kendi çıktısından alınır: sunucu kodu ithal edilmez, liste elle yazılmaz.
-let haritaSozu: Promise<HaritaUcu[]> | null = null;
-function haritaUclari(): Promise<HaritaUcu[]> {
-  haritaSozu ??= promisify(execFile)(process.execPath, ['araclar/harita.ts'], { cwd: DEPO_KOKU, maxBuffer: 64 * 1024 * 1024 })
-    .then(({ stdout }) => haritaUclariniOku(stdout));
-  return haritaSozu;
-}
 
 function ornekle<T>(b: SenaryoBaglami, liste: readonly T[]): T[] {
   if (b.gun === 1 || liste.length <= GUNLUK_ORNEK) return [...liste];
@@ -74,6 +62,6 @@ export default senaryo({
       }));
       return;
     }
-    await Promise.all([...HESAPLAR.map((h) => rolTaramasi(b, h, uclar)), oturumsuzTarama(b, uclar)]);
+    await Promise.all([...HESAPLAR.map((h) => rolTaramasi(kolBaglami(b, h), h, uclar)), oturumsuzTarama(kolBaglami(b, 'oturumsuz'), uclar)]);
   },
 });

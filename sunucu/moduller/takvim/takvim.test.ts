@@ -149,6 +149,28 @@ describe('takvim (gerçek PostgreSQL)', () => {
     assert.deepEqual(await izinler(), ['leave_izleyici']);
     await islemVer('izleyici', 'ik.izin-oku');
     assert.deepEqual(await izinler(), ['leave_izleyici', 'leave_operator']);
+    // IK-90: İK okuması olmayan kişi başkasının izin türünü almaz; kendi iznini ve ekibinin rapor dışındaki iznini adıyla görür.
+    const turler = async (cerez: string, kimlik = 'leave_operator') => {
+      const cevap = (await oku(cerez)).govde;
+      return cevap.kayitlar.filter((k) => k.kimlik === kimlik).map((k) => k.baslik.replace(/ \(.*/, ''));
+    };
+    const turYaz = (kimlik: string, tur: string) => vt().sorgu('UPDATE ik_izin SET tur = $2, surum = surum + 1 WHERE kimlik = $1', [kimlik, tur]);
+    assert.deepEqual(await turler(c.izleyici), ['İzinli']);
+    assert.doesNotMatch(JSON.stringify((await oku(c.izleyici)).govde.kayitlar.filter((k) => k.kimlik === 'leave_operator')), /Yıllık/);
+    assert.deepEqual(await turler(c.yonetici), ['Yıllık izin']);
+    await turYaz('leave_operator', 'Hastalık / rapor');
+    await turYaz('leave_izleyici', 'Hastalık / rapor');
+    assert.deepEqual(await turler(c.izleyici), ['İzinli']);
+    assert.deepEqual(await turler(c.yonetici), ['Hastalık / rapor']);
+    assert.deepEqual(await turler(c.izleyici, 'leave_izleyici'), ['Hastalık / rapor']);
+    const yoneticiYaz = (kimlik: string | null) => vt().sorgu(
+      "UPDATE ik_personel SET yonetici_no = (SELECT no FROM ik_personel WHERE kimlik = $1), surum = surum + 1 WHERE kimlik = 'emp_operator'", [kimlik]);
+    await yoneticiYaz('emp_izleyici');
+    assert.deepEqual(await turler(c.izleyici), ['İzinli'], 'rapor yöneticiye de adıyla gitmez');
+    await turYaz('leave_operator', 'Yıllık izin');
+    assert.deepEqual(await turler(c.izleyici), ['Yıllık izin'], 'yönetici ekibinin iznini adıyla görür');
+    await yoneticiYaz(null);
+    assert.deepEqual(await turler(c.izleyici), ['İzinli']);
     const y = (await oku(c.yonetici)).govde.kayitlar.filter((k) => k.kaynak === 'izin');
     assert.equal(y.length, 2);
   });

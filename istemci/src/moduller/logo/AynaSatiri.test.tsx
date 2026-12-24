@@ -101,12 +101,12 @@ describe('Logo ayna satırı (SENKRON S0)', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
     sar(<LogoSenkronDugmesi tur="satis-teklifi" />, veri);
     expect(screen.queryByText(/Logo senkronu açık/)).toBeNull();
-    const dugme = screen.getByRole('button', { name: 'Logo senkronu: açık, 1 salt okunur' });
+    const dugme = screen.getByRole('button', { name: 'Logo senkronu: açık, 1 bekliyor' });
     expect(dugme.getAttribute('data-ton')).toBe('uyari');
     fireEvent.click(dugme);
     const p = screen.getByRole('dialog', { name: 'Logo senkronu' });
-    expect(within(p).getByText(/^Logo senkronu açık · son tur .+ · bugün 6 alındı · 1 salt okunur$/)).toBeTruthy();
-    expect(p.textContent).toContain('ORN Kisi A adına Logo fiyatlarıyla verilmiş teklif açılır.');
+    expect(within(p).getByText(/^Logo senkronu açık · son tur .+ · bugün 6 alındı · 1 bekliyor$/)).toBeTruthy();
+    expect(p.textContent).toContain('ORN Kisi A adına Logo fiyatlarıyla verilmiş teklif açılır, eksiği olan listede bekler.');
     expect(within(p).getByRole('table', { name: 'Logo\'dan alınamayan teklifler' }).textContent).toContain('ORN-TK-5003');
     expect(p.textContent).not.toContain('15 dakikadan uzun');
     cleanup();
@@ -121,7 +121,7 @@ describe('Logo ayna satırı (SENKRON S0)', () => {
     expect(screen.getByText(/Logo senkronu kapalı\. Açmak için Sistem Ayarları > Logo\./)).toBeTruthy();
   });
 
-  it('4434 güncellik: tamam yalnız açık, salt okunursuz ve son tur 15 dakika içindeyse; gecikme, durdu ve eski yardımcı renk değiştirir', () => {
+  it('4434 güncellik: tamam yalnız açık, bekleyensiz ve son tur 15 dakika içindeyse; gecikme, durdu ve eski yardımcı renk değiştirir', () => {
     const t = Date.parse('2026-12-12T11:05:00Z');
     const d: LogoOtomatikAlmaCevabi = {
       durum: 'calisiyor', sonTur: '2026-12-12T11:05:00Z', acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [],
@@ -130,7 +130,7 @@ describe('Logo ayna satırı (SENKRON S0)', () => {
     expect(senkronOzeti(d, t + SENKRON_GECIKME_MS + 1)).toMatchObject({ ton: 'uyari', gecikti: true });
     expect(senkronOzeti(d, t + SENKRON_GECIKME_MS + 1).kisa).toMatch(/gecikti$/);
     expect(senkronOzeti({ ...d, sonTur: null }, t)).toMatchObject({ ton: 'uyari', kisa: 'henüz tur yok', gecikti: true });
-    expect(senkronOzeti({ ...d, alinamayanlar: [SALT, SALT] }, t)).toMatchObject({ ton: 'uyari', kisa: 'açık, 2 salt okunur' });
+    expect(senkronOzeti({ ...d, alinamayanlar: [SALT, SALT] }, t)).toMatchObject({ ton: 'uyari', kisa: 'açık, 2 bekliyor' });
     expect(senkronOzeti({ ...d, durum: 'durdu' }, t).ton).toBe('hata');
     expect(senkronOzeti({ ...d, durum: 'yardimci-eski' }, t).ton).toBe('uyari');
     expect(senkronOzeti({ ...d, durum: 'kapali' }, t).ton).toBe('kapali');

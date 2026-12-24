@@ -614,3 +614,67 @@ describe('Okutma ışığı (4345)', () => {
     expect(isik(pencere)).toBeNull();
   });
 });
+
+// 4817: aynı lottan ikinci kart sepete kendi satırıyla girer; panel satırları kartla ayırır.
+describe('Aynı lotun iki kartı (4817)', () => {
+  const kartKodu = (id: number, miktar: string): OkutCozCevabi => {
+    const c = KODLAR['LOC:A-02-01'] as Extract<OkutCozCevabi, { tur: 'yer' }>;
+    return {
+      tur: 'malzeme', malzeme: { id: 901, kod: 'HM-1', ad: 'Deneme sac', birim: 'adet' }, parti: { id: 4, etiket: 'TP-4' },
+      refakat: { id, etiket: `UE-${id}-P1` } as NonNullable<Extract<OkutCozCevabi, { tur: 'malzeme' }>['refakat']>,
+      yerler: [{ ...c.yer, partiId: 4, partiEtiketi: 'TP-4', statuId: null, miktar: '100' }], kartKalani: { ihtiyac: miktar, kalan: miktar },
+    };
+  };
+  // Sunucunun sepeti: satır karta göredir, miktar lotun kalanıyla sınırlanır, kalan yoksa 400.
+  const kur = (lot: number) => {
+    KODLAR['RP:11'] = kartKodu(11, '60');
+    KODLAR['RP:12'] = kartKodu(12, '60');
+    const sepet: SepetSatiri[] = [];
+    const sil = (id: number) => () => { sepet.splice(sepet.findIndex((s) => s.id === id), 1); return json(200, { satirlar: sepet }); };
+    return ciz(OPERATOR, {
+      'GET /stok/sepet': () => json(200, { satirlar: sepet }),
+      'POST /stok/sepet/satir-ekle': (g) => {
+        const x = g as SepetEkleGovdesi;
+        const kalan = lot - sepet.reduce((t, s) => t + Number(s.miktar), 0);
+        if (kalan <= 0) return json(400, { kod: 'GECERSIZ_ISTEK', mesaj: 'Bu lotun gözdeki tamamı sepetinizde.' });
+        const kart = x.refakatPartisiId!;
+        sepet.push({ id: kart, malzemeId: 901, malzemeAd: 'Deneme sac', malzemeKod: 'HM-1', kaynakKonumId: 32, kaynakKonumKod: 'A-02-01', partiId: 4, partiEtiketi: 'TP-4',
+          miktar: String(Math.min(Number(x.miktar), kalan)), mevcut: String(lot), eklenme: '2026-10-30T10:00:00+03:00', refakat: { id: kart, etiket: `UE-${kart}-P1` } } as SepetSatiri);
+        return json(200, { satirlar: sepet });
+      },
+      'POST /stok/sepet/satirlar/11/sil': sil(11),
+      'POST /stok/sepet/satirlar/12/sil': sil(12),
+    });
+  };
+  afterEach(() => { delete KODLAR['RP:11']; delete KODLAR['RP:12']; });
+  const eklemeler = (istekler: ReturnType<typeof ciz>) => istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle').map((i) => (i.govde as SepetEkleGovdesi).refakatPartisiId);
+
+  it('ikinci kart da sepete girer, sepete alınan miktar lotun kalanıdır; Geri al yalnız son kartın satırını siler', async () => {
+    const istekler = kur(100);
+    const pencere = await pencereAc();
+    await okut(pencere, 'RP:11');
+    await sepeteEklendi(pencere, /Deneme sac/, '60 adet');
+    expect(await within(pencere).findByText('Sepetim · 1 kalem')).toBeTruthy();
+    await okut(pencere, 'RP:12');
+    expect(await within(pencere).findByText('Sepetim · 2 kalem')).toBeTruthy();
+    await waitFor(() => expect(within(pencere).getByText(SEPETTE).textContent).toBe('Sepette · 40 adet'));
+    expect(within(pencere).getByText('Sepetim · 2 kalem').parentElement?.querySelector('.tc-stok-sepet-ozet')?.textContent).toBe('Deneme sac');
+    expect(eklemeler(istekler)).toEqual([11, 12]);
+    expect(within(pencere).queryByText(/zaten sepette/i)).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Geri al' }));
+    expect(await within(pencere).findByText('Sepetim · 1 kalem')).toBeTruthy();
+    expect(istekler.filter((i) => i.yol.endsWith('/sil')).map((i) => i.yol)).toEqual(['/stok/sepet/satirlar/12/sil']);
+  });
+
+  it('lotun tamamı sepetteyken ikinci kart eklenmez: neden söylenir, "Sepette" satırı kalmaz', async () => {
+    const istekler = kur(60);
+    const pencere = await pencereAc();
+    await okut(pencere, 'RP:11');
+    expect(await within(pencere).findByText('Sepetim · 1 kalem')).toBeTruthy();
+    await okut(pencere, 'RP:12');
+    expect(await screen.findByText('Bu lotun gözdeki tamamı sepetinizde.')).toBeTruthy();
+    expect(eklemeler(istekler)).toEqual([11, 12]);
+    await waitFor(() => expect(within(pencere).queryByText(SEPETTE)).toBeNull());
+    expect(within(pencere).getByText('Sepetim · 1 kalem')).toBeTruthy();
+  });
+});

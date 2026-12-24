@@ -48,7 +48,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('4268/4291 Talepler > Logo\'da ara ve al', () => {
   it('4515: Talepler başlığında "Logo\'da ara" yok (talepler senkronla gelir); arama sorulmaz', async () => {
-    const get = vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol.startsWith('/logo/ayna')
+    const get = vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol === '/logo/ayna/satin-alma-talebi/bekleyenler' ? { belgeler: [], eksikler: [], senkronOncesi: 0 } : yol.startsWith('/logo/ayna')
       ? { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] }
       : { durum: 'tamam', ileti: null, fiyatGorunur: false, belgeler: [] }) as never);
     for (const islemler of [['satin-alma.oku', 'satin-alma.yaz'], ['satin-alma.oku']]) {

@@ -6,7 +6,7 @@ import { PLANLAMA_ANAHTARLARI } from './planlama-menusu.ts';
 import { ReceteRotaYeni } from './yeni/ReceteRotaYeni.tsx';
 import { SEKMELER, YONLENENLER } from './yeni/sekmeler.ts';
 import { EmirAyrintiSayfasi, UretimEmirleriSayfasi } from './UretimEmirleriSayfasi.tsx';
-import { SOP_YOLU, SopSayfasi, type TalimatYazici } from '../proses/disari.ts';
+import { SARTNAMELER_YOLU, SOP_YOLU, SopSayfasi, TanimSayfasi, type TalimatYazici } from '../proses/disari.ts';
 
 // Reçete ve Rota maddeleri yeni ekranı açar (541, 527 1 a; eski çerçeve 805 ile kalktı). Planlama plan modülünün sayfasıdır (658 b):
 // eski planlama adresleri ve deneme ekranının adresi oraya yönlenir (kayıtlı bağlantılar kırılmasın).
@@ -18,7 +18,7 @@ function PlanlamayaYonlen() {
 // 4099: Şartname ve talimatlar Proses menüsündedir; sayfa ve verisi rota tarafında kalır. Eski adres (yer imi, genel arama) yeni adrese düşer.
 const ProsesSartnameleri = lazy(async () => ({ default: (await import('./yeni/sartnameler/ProsesSartnameleri.tsx')).ProsesSartnameleri }));
 function SartnameSayfasi() {
-  return <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><ProsesSartnameleri /></Suspense>;
+  return <TanimSayfasi secili="sartnameler"><Suspense fallback={<DurumKutusu durum="yukleniyor" />}><ProsesSartnameleri /></Suspense></TanimSayfasi>;
 }
 // 4209 A: Parça SOP'si Proses'in sayfasıdır; talimat orada yerinde yazılır. Düzenleyici ve şartnameler rota verisidir, buradan verilir.
 const SopTalimati = lazy(async () => ({ default: (await import('./yeni/rotalar/SopTalimati.tsx')).SopTalimati }));
@@ -44,7 +44,7 @@ function KokuYonlendir() {
 
 function SartnamelereYonlen() {
   const { search } = useLocation();
-  return <Navigate to={`/proses/sartnameler${search}`} replace />;
+  return <Navigate to={`${SARTNAMELER_YOLU}${search}`} replace />;
 }
 
 export const rotalar: ModulRotasi[] = [
@@ -53,7 +53,8 @@ export const rotalar: ModulRotasi[] = [
   // 4101-2: menüden kalkan ve içeriği başka sayfada olan bölümlerin eski adresleri.
   ...Object.entries(YONLENENLER).map(([a, hedef]) => ({ yol: `/recete-rota/${a}`, ekran: () => <Navigate to={hedef} replace /> })),
   ...PLANLAMA_ANAHTARLARI.map((a) => ({ yol: `/recete-rota/${a}`, ekran: () => <Navigate to={a === 'plan' ? '/plan' : `/plan/${a}`} replace /> })),
-  { yol: '/proses/sartnameler', ekran: SartnameSayfasi },
+  { yol: SARTNAMELER_YOLU, ekran: SartnameSayfasi },
+  { yol: '/proses/sartnameler', ekran: SartnamelereYonlen },
   { yol: SOP_YOLU, ekran: ParcaSopSayfasi },
   { yol: '/geometri/talimat', ekran: TalimatSayfasi },
   { yol: '/recete-rota/sartnameler', ekran: SartnamelereYonlen },

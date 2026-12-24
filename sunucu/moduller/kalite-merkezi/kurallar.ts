@@ -85,6 +85,7 @@ export const ILETILER = {
   gecersizCihaz: 'Kalibrasyonu geçersiz cihazla ölçüm kaydedilemez.',
   kapanmisKayit: 'Kapanmış uygunsuzluk, DÖF ve VIR, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez ve silinemez; düzeltme yeni kayıtla yapılır.',
   karantinadaNcrDisiRed: 'Parti karantinada kaldı: NCR dışı red var.',
+  fasonKontrolYerine: 'Fason işinin giriş kontrolü (GKK) yapılmamıştı; bu karar onun yerine geçer, parça mal kabul alanına serbest çıktı.',
   serbestMiktarParti: 'Serbest bırakılan miktar bu NCR\'nin bırakabileceği bir partiye ait değil.',
   serbestMiktarSifir: 'Serbest bırakılan miktar sıfırdan büyük olmalı.',
   serbestMiktarAsim: 'Serbest bırakılan miktar partinin kullanılabilir red miktarını aşıyor.',
@@ -1520,19 +1521,22 @@ export const GIRIS_NCR_KAYNAGI = 'Giriş muayene';
 const GIRIS_MRB: Readonly<Record<'kabul' | 'sartli_kabul' | 'red', string>> = { kabul: 'Olduğu gibi kabul', sartli_kabul: 'Şartlı kabul', red: 'Tedarikçiye iade' };
 // 4477: siparişsiz ("diğer") girişte malı getiren tedarikçi olmayabilir (müşteri malzemesi); red çıkışı getirene iadedir.
 export const GETIRENE_IADE = 'Getirene iade';
-export const girisRedAdi = (siparisNo: string | null): string => (siparisNo === null ? GETIRENE_IADE : GIRIS_MRB.red);
+// 4892: müşteri iadesinin uygunsuzluğu müşteriden gelmiştir; hatalı parçanın reddi müşteriye geri göndermektir.
+export const MUSTERI_NCR_KAYNAGI = 'Müşteri şikâyeti';
+export const MUSTERIYE_GERI_GONDER = 'Müşteriye geri gönder';
+export const girisRedAdi = (k: { siparisNo: string | null; iade: boolean }): string => (k.iade ? MUSTERIYE_GERI_GONDER : k.siparisNo === null ? GETIRENE_IADE : GIRIS_MRB.red);
 export function girisNcrGovdesi(
-  s: { malKabulNo: string; malzemeKod: string | null; malzemeAd: string | null; partiEtiketi: string | null; tedarikciAdi: string | null; siparisNo: string | null; hataliMiktar: string; gkkNot: string | null },
+  s: { malKabulNo: string; iade: boolean; malzemeKod: string | null; malzemeAd: string | null; partiEtiketi: string | null; tedarikciAdi: string | null; siparisNo: string | null; hataliMiktar: string; gkkNot: string | null },
   g: { karar: 'kabul' | 'sartli_kabul' | 'red'; ncrNo: string; ciddiyet: string; not: string | null }, sorumlu: string, gun: string,
 ): Record<string, unknown> {
   const tedarikci = s.tedarikciAdi === null ? '' : `, tedarikçi ${s.tedarikciAdi}`;
   const not = s.gkkNot === null ? '' : ` GKK notu: ${s.gkkNot}`;
   return {
-    no: g.ncrNo, tarih: gun, kaynak: GIRIS_NCR_KAYNAGI, ciddiyet: g.ciddiyet, parcaNo: s.malzemeKod ?? '', parcaAdi: s.malzemeAd ?? '',
+    no: g.ncrNo, tarih: gun, kaynak: s.iade ? MUSTERI_NCR_KAYNAGI : GIRIS_NCR_KAYNAGI, ciddiyet: g.ciddiyet, parcaNo: s.malzemeKod ?? '', parcaAdi: s.malzemeAd ?? '',
     rev: '', lot: '', proje: '', emir: '', miktar: Number(s.hataliMiktar), hataTipi: '', sorumlu,
     durum: g.karar === 'red' ? 'Açık' : UYGUNSUZLUK_KAPALI,
-    tanim: `Hatalı giriş: ${s.malKabulNo}, lot ${s.partiEtiketi ?? '-'}, ${s.hataliMiktar} hatalı${tedarikci}.${not}`,
-    mrb: g.karar === 'red' ? girisRedAdi(s.siparisNo) : GIRIS_MRB[g.karar], mrbGerekce: g.not ?? '',
+    tanim: `${s.iade ? 'Müşteri iadesi' : 'Hatalı giriş'}: ${s.malKabulNo}, lot ${s.partiEtiketi ?? '-'}, ${s.hataliMiktar} hatalı${tedarikci}.${not}`,
+    mrb: g.karar === 'red' ? girisRedAdi(s) : GIRIS_MRB[g.karar], mrbGerekce: g.not ?? '',
   };
 }
 

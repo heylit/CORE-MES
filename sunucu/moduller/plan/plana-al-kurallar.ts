@@ -1,4 +1,5 @@
 import type { BagTuru, TasimaYeri } from './tasima-kurallar.ts';
+import { tekIsKaynagi } from './girdi/kaynaklar-kurallar.ts';
 
 // Plana alma (3151): planda yeri olmayan emrin adımları sırayla yerleştirilir. İlk adım verilen tezgâhta, verilen saatten sonraki ilk boş
 // yerde durur (kilitlenecek olan budur); öteki adımlar aday tezgâhlarından en erken bitirene, öncülünün arkasına oturur ve yalnız tahmindir:
@@ -10,7 +11,7 @@ export interface PlanaAlGirdisi {
   // Emrin adımları rota sırasında.
   adimlar: readonly PlanaAlAdimi[];
   onculler: ReadonlyMap<string, readonly (readonly [string, BagTuru])[]>;
-  // Tezgâhta dolu aralıklar: plandaki işler ve planı bekleyen kilitler.
+  // Kaynakta (tekIsKaynagi) dolu aralıklar: plandaki işler ve planı bekleyen kilitler.
   dolu: ReadonlyMap<string, readonly (readonly [number, number])[]>;
   simdi: number; ufuk: number; tasimaSaat: number;
   yer: (id: string, m: string, t: number) => TasimaYeri | null;
@@ -50,8 +51,8 @@ export function planaAlHesabi(g: PlanaAlGirdisi, tezgah: string, S0: number, sec
   const yerler = new Map<string, TasimaYeri & { m: string }>();
   const carpan = (m: string, y: TasimaYeri): number | null => {
     let son: number | null = null;
-    for (const [a, b] of g.dolu.get(m) ?? []) if (a < y.C - E && b > y.S + E) son = Math.max(son ?? b, b);
-    for (const q of yerler.values()) if (q.m === m && q.S < y.C - E && q.C > y.S + E) son = Math.max(son ?? q.C, q.C);
+    for (const [a, b] of g.dolu.get(tekIsKaynagi(m)) ?? []) if (a < y.C - E && b > y.S + E) son = Math.max(son ?? b, b);
+    for (const q of yerler.values()) if (tekIsKaynagi(q.m) === tekIsKaynagi(m) && q.S < y.C - E && q.C > y.S + E) son = Math.max(son ?? q.C, q.C);
     return son;
   };
   // t'den sonra tezgâhtaki ilk boş yer; örtülü bağda öncülden önce bitmeyecek kadar geç başlar. Tezgâh uygun değilse ya da ufka sığmazsa null.

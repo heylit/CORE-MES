@@ -3,7 +3,7 @@ import { expect, test } from './ortak.ts';
 
 // 4553, 4763: firması CORE'da olmayan Logo siparişi satış siparişleri listesinde ayrılmış numarasıyla durur; "Eksik" düğmesinin açtığı yan
 // pencerede firma adı herkese, "CORE'a al" / "eşleştir" düğmeleri yalnız musteri-tedarikci.yaz yetkisine görünür. Logo cevapları sahte (ORN-).
-const EKSIK = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: true, termin: false, diger: false };
+const EKSIK = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: true, termin: false, diger: false, logodaDegisti: false };
 const BELGE = {
   logoKayitNo: 701, no: 'SS-2026-0070', logoNo: 'ORN-SS-0701', tarih: '2026-12-12', termin: '2026-12-30', hal: 'eksik', eksik: EKSIK,
   nedenler: ['Firma CORE\'da yok (Logo cari ORN-M-07). CORE\'a alın ya da CORE\'daki firmayla eşleştirin.'],

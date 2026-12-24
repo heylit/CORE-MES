@@ -1,9 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { PlanliDurusKapsami, PlanliDurusTekrari } from '#paylasilan/sozlesme/vardiya.ts';
-import type { DurusTekrari, MatrisSatiri } from './kurallar.ts';
+import type { DurusTekrari, MatrisSatiri, SakliDuzen } from './kurallar.ts';
 
 export interface VardiyaSatiri { id: number; ad: string; baslangic: string; bitis: string; aktif: boolean; surum: number }
 export interface MolaSatiri { vardiyaId: number; baslangic: string; bitis: string }
@@ -334,3 +335,19 @@ export async function varsayilanVardiyaYaz(db: Db, vardiyaId: number | null): Pr
   await db.sorgu(`INSERT INTO vardiya_varsayilani (tek, vardiya_id) VALUES (true, $1)
     ON CONFLICT (tek) DO UPDATE SET vardiya_id = EXCLUDED.vardiya_id WHERE vardiya_varsayilani.vardiya_id <> EXCLUDED.vardiya_id`, [vardiyaId]);
 }
+
+// 4888: düzen geçmişi. Kilit düzen yazan komutları sıraya sokar; gün kilitten sonraki saatten okunur (transaction'ın başladığı günden değil):
+// gece yarısını bekleyerek geçen yazma, geçerli olduğu günün düzenini saklar.
+export async function duzenGecmisiniKilitle(db: Db): Promise<{ dun: string; sonKayit: { sonGun: string; duzen: SakliDuzen } | null }> {
+  await islemKilidiAl(db, 'vardiya.duzen');
+  const dun = (await db.tek<{ g: string }>("SELECT to_char(clock_timestamp()::date - 1, 'YYYY-MM-DD') AS g"))!.g;
+  return { dun, sonKayit: await db.tek('SELECT to_char(son_gun, \'YYYY-MM-DD\') AS "sonGun", duzen FROM vardiya_duzen_gecmisi ORDER BY son_gun DESC LIMIT 1') };
+}
+
+export async function duzenGecmisiEkle(db: Db, sonGun: string, duzen: SakliDuzen): Promise<void> {
+  await db.sorgu('INSERT INTO vardiya_duzen_gecmisi (son_gun, duzen) VALUES ($1, $2::jsonb)', [sonGun, JSON.stringify(duzen)]);
+}
+
+// Tarihte ve sonrasında geçerliliği biten düzenler, son güne göre artan. Tarih bugün ya da sonrasıysa boştur.
+export const duzenGecmisi = (db: Db, tarih: string): Promise<{ sonGun: string; duzen: SakliDuzen }[]> =>
+  db.sorgu('SELECT to_char(son_gun, \'YYYY-MM-DD\') AS "sonGun", duzen FROM vardiya_duzen_gecmisi WHERE son_gun >= $1::date ORDER BY son_gun', [tarih]);

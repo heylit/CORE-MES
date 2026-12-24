@@ -399,6 +399,7 @@ export function reddiBildirimi(yontem: string, yol: string, cevap: Cevap): strin
   if (ilk === 'blob' && ikinci === 'missing') return null;
   const hata = (cevap.govde as { error?: unknown } | undefined)?.error;
   const neden = typeof hata === 'string' && hata !== '' ? hata : `HTTP ${cevap.durum}`;
+  if (ilk === 'log' && ikinci === 'calls') return `Çağrı iletilemedi: ${neden}`;
   return `${NE_YAZILDI[ilk]} kaydedilmedi${ikinci === undefined ? '' : ` (${ikinci})`}: ${neden}`;
 }
 
@@ -595,7 +596,7 @@ export const ONIZLEME_SALT_OKUR = 'Önizlemede kayıt yapılmaz; istek CORE\'a g
 // Arkon'un TMI'de açtırabileceği sayfalar (A5, kart #541): yalnız bu listedeki hedef açılır, çerçeve TMI'de yol seçemez.
 // 4472: talimatı olmayan işte Hazırlık, Şartname ve talimatlar sayfasının Talimat şablonları sekmesini açar.
 export const TMI_HEDEFLERI: Readonly<Record<string, string>> = {
-  'emir-ac': '/uretim-emirleri?yeni=1', 'recete-rota': '/recete-rota', plan: '/recete-rota/plan', istasyonlar: '/istasyonlar', 'talimat-sablonlari': '/proses/sartnameler?sekme=talimat',
+  'emir-ac': '/uretim-emirleri?yeni=1', 'recete-rota': '/recete-rota', plan: '/recete-rota/plan', istasyonlar: '/istasyonlar', 'talimat-sablonlari': '/proses/tanimlar/sartnameler?sekme=talimat',
 };
 
 export const BASKA_SUNUCU = "CORE yalnız kendi sunucusuna bağlanır; başka sunucuya istek gönderilmedi.";

@@ -4,6 +4,7 @@
  * Hesap eski formdaki gibi: birim fiyat iskonto düşülmüş nettir; tutar = yuvarla(net x miktar, 2); KDV kalem başına yuvarlanır.
  * Para birimi siparişinkidir, TL'ye çevrilmez. Değeri olmayan alan boş hücredir; sıfır ya da tarih uydurulmaz.
  */
+import { eksikBelgeUyarisi, siparisEmriBasligi } from "#paylasilan/satin-alma-belgeleri.ts";
 import type { TeklifIstekFormuIcerigi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { OrderInfo } from "./calc.ts";
 import type { PurchaseRequest } from "./tipler.ts";
@@ -34,6 +35,10 @@ export interface SiparisEmriGirdisi {
   kdvOrani: number | null;
   /** Son onaylayan; onay adımı kapalıyken (onaysız sipariş) null. zaman ms. */
   onaylayan: { ad: string; zaman: number } | null;
+  /** 4763: Logo'dan eksik gelen belgede neyin eksik olduğu; doluysa kâğıt "EKSİK BELGE" ibaresi taşır. */
+  eksik?: string | null;
+  /** Kalem termini bilinmeyen belgede "Teslim tarihi" satırı; verilmezse tarihler tabloda yazar. */
+  teslimTarihi?: string;
 }
 
 export interface SiparisEmriToplami { satirlar: { tutar: number | null; kdv: number | null }[]; ara: number | null; kdv: number | null; genel: number | null }
@@ -79,12 +84,13 @@ export function siparisEmriHTML(g: SiparisEmriGirdisi, a: SiparisEmriAyari, logo
   const [onTarih, onSaat] = on ? onayZamani(on.zaman) : ["", ""];
   const sartlar = `${a.sartname ? `<div>${esc(a.sartname)}</div>` : ""}${a.genelSartlar.length ? `<ul class="ekf-sart">${a.genelSartlar.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`;
   return `<div class="doc doc-istek doc-ekf doc-siparis-emri">
-    ${ustBant("SATINALMA SİPARİŞ EMRİ", a, logo)}
+    ${ustBant(siparisEmriBasligi(g.eksik), a, logo)}
     ${kunye([["Sipariş no", g.siparisNo || "verilince yazılır"], ["Sipariş tarihi", tarih(g.siparisTarihi)], ["Teklif talep no", g.rfqNo ?? g.talepNo]])}
+    ${g.eksik ? `<p class="ekf-giris"><b>${esc(eksikBelgeUyarisi(g.eksik))}</b></p>` : ""}
     <div class="ekf-iki">${kutu("Tedarikçi", satirlar(g.tedarikci.ad, [g.tedarikci.kod ? `Cari kodu: ${g.tedarikci.kod}` : "", g.tedarikci.eposta ? `E-posta: ${g.tedarikci.eposta}` : ""]))}
       ${kutu("Siparişi veren", satirlar(g.veren.kurum, [[g.veren.birim, g.veren.hazirlayan].filter(Boolean).join(" · "), g.veren.eposta ? `E-posta: ${g.veren.eposta}` : ""]))}</div>
     <div class="ekf-iki">${kutu("Ödeme ve fiyat", bilgi([["Ödeme planı", g.odeme], ["Para birimi", para]]))}
-      ${kutu("Teslimat", bilgi([["Teslim yeri", g.teslimYeri], ["Teslim tarihi", "Kalem bazında, tabloda belirtilmiştir"]]))}</div>
+      ${kutu("Teslimat", bilgi([["Teslim yeri", g.teslimYeri], ["Teslim tarihi", g.teslimTarihi ?? "Kalem bazında, tabloda belirtilmiştir"]]))}</div>
     <p class="ekf-giris">Aşağıda belirtilen malzeme ve hizmetlerin, yazılı fiyat, miktar ve teslim tarihlerine uygun olarak teslim edilmesini rica ederiz.</p>
     <table class="ekf-kalem ekf-sip">
       <thead><tr><th class="c">No</th><th>Malzeme / hizmet tanımı ve kodu</th><th class="r">Miktar</th><th class="c">Birim</th><th class="r">Birim fiyat</th><th class="c">KDV %</th><th class="r">Tutar</th><th class="c">Teslim tarihi</th></tr></thead>
