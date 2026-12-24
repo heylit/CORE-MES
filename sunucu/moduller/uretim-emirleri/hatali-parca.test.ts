@@ -890,6 +890,23 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       assert.equal(await durduMu(e.id), false, 'emirdeki 3 parça sağlam geçti');
     });
 
+    // Risk R1: emirde hiç parça yokken adım 0 parçayla başlayıp bitmez; ayar Uyar ve akışlı bağ da geçmez.
+    for (const bag of ['bekleyen', 'akisli'] as const) {
+      test(`emirde parça kalmadıysa birleşme adımı kolu bekler (${bag}, ayar Uyar)`, async () => {
+        try {
+          await hataliGecisi('uyar');
+          const e = await ikiKayit();
+          await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = $2, devir_adedi = CASE $2 WHEN 'akisli' THEN 1 END WHERE id = $1", [e.op30, bag]);
+          await ver(e.emirde, 'hurda');
+          await red(tx((db) => emirBaslat(db, op(), e.id, [e.m[2]!.makine], undefined, e.op30)), BIRLESME_BEKLENIYOR);
+          await ver(e.kolda, 'kabul');
+          await tx((db) => emirBaslat(db, op(), e.id, [e.m[2]!.makine], undefined, e.op30));
+        } finally {
+          await hataliGecisi(null);
+        }
+      });
+    }
+
     test('iki kayıt da hurda ya da red: emir durur', async () => {
       const e = await ikiKayit();
       await ver(e.kolda, 'red');

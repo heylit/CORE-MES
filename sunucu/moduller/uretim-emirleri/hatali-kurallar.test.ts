@@ -4,6 +4,7 @@ import {
   ACIK_DEGIL, ADIM_ACIK_DEGIL, FASON_VARSAYILAN_GUN, HATALI_ADET, HATALI_AYRILAMAZ, HATALI_KALITE_BASLAMIS, HATALI_KARAR_VERILMIS, HATALI_ROTASIZ,
   REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, hataliDurduMu, hataliIhlali, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
   reworkTermini, HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali,
+  KISMI_AYRILAMAZ, kismiKararIhlali,
 } from './kurallar.ts';
 import type { BolmeDurumu, HataliIptalDurumu } from './kurallar.ts';
 
@@ -105,6 +106,28 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     assert.equal(hataliDurduMu(adimlar, kayit, [20, 25]), true);
   });
 
+  test('5015: 0 sağlamla geçilen adım durma zincirini koparmaz; ona sağlam kol katıldıysa koparır', () => {
+    const adimlar = [
+      { id: 2, sira: 2, opNo: 25, durum: 'tamam', saglamAdet: 0 }, { id: 3, sira: 3, opNo: 30, durum: 'tamam', saglamAdet: 0 }, { id: 4, sira: 4, opNo: 40, durum: 'bekliyor', saglamAdet: null },
+    ];
+    const kayit = [{ uretimEmriId: 7, hedefEmirId: 7, kaliteIsEmriId: 2, karar: 'hurda' }];
+    assert.equal(hataliDurduMu(adimlar, kayit, []), true);
+    assert.equal(hataliDurduMu(adimlar, kayit, [40]), false);
+    assert.equal(hataliDurduMu(adimlar, kayit, [30]), false);
+    assert.equal(hataliDurduMu([adimlar[0]!, { ...adimlar[1]!, saglamAdet: 1 }, adimlar[2]!], kayit, []), false);
+  });
+
+  test('5015: kol başka dalda katılacaksa ölü daldaki adım durur; katıldığı adımın öncülleri durmaz', () => {
+    const oncul = (...idler: number[]) => idler.map((id) => ({ id }));
+    const adimlar = [
+      { id: 1, sira: 1, opNo: 10, durum: 'tamam', saglamAdet: 0, onculler: oncul() }, { id: 2, sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null, onculler: oncul(1) },
+      { id: 3, sira: 3, opNo: 30, durum: 'bekliyor', saglamAdet: null, onculler: oncul() }, { id: 4, sira: 4, opNo: 40, durum: 'bekliyor', saglamAdet: null, onculler: oncul(2, 3) },
+    ];
+    const kayit = [{ uretimEmriId: 7, hedefEmirId: 7, kaliteIsEmriId: 1, karar: 'hurda' }];
+    assert.equal(hataliDurduMu(adimlar, kayit, [30], 2), true);
+    assert.equal(hataliDurduMu(adimlar, kayit, [40], 2), false);
+  });
+
   test('4019 hataliMakinesi: pay verilirse payın makinesi, yoksa adımın ataması; kişi payında kişinin açık makinesi, başkasınınki değil', () => {
     const paylar = [{ no: 1, adet: 5, makineId: 11, kisiId: null }, { no: 2, adet: 5, makineId: null, kisiId: 7 }];
     const acik = [{ makineId: 21, kisiId: 7 }, { makineId: 22, kisiId: 8 }];
@@ -161,6 +184,21 @@ describe('4637 D6: hatalı kaydı iptali (Hatalı −1)', () => {
     ];
     for (const [ad, d] of kapali) assert.equal(hataliIptalIhlali(d), HATALI_IPTAL_KALITEDEN, ad);
     assert.equal(hataliIptalIhlali(durum({}, { iptalZamani: an })), HATALI_IPTAL_EDILMIS);
+    assert.equal(hataliIptalIhlali(durum({}, { ilkAdet: 5 })), HATALI_IPTAL_KALITEDEN, 'bir kısmına karar verilmiş kayıt (4877)');
     assert.equal(hataliKarariIhlali({ karar: null, iptalZamani: an }, { durum: 'bekliyor' }, { durum: 'planli', arsiv: false }), HATALI_IPTAL_EDILMIS);
+  });
+
+  test('4877: kısmi karar, kayıttan sonra adımı başlamış ya da adedi değişmiş parçada verilmez', () => {
+    const hedef = (adet: number) => ({ adet, durum: 'basladi' as const, arsiv: false, kaynakRotaRevizyonId: 1 });
+    const adimlar = (sonraki: 'bekliyor' | 'calisiyor') => [{ id: 1, sira: 1, durum: 'tamam' as const }, { id: 2, sira: 2, durum: sonraki }];
+    const kolAdimlari = (kalite: 'bekliyor' | 'calisiyor') => [{ id: 7, sira: 1, durum: kalite }, { id: 8, sira: 2, durum: 'bekliyor' as const }];
+    const kayit = { adet: 5, isEmriId: 1 };
+    assert.equal(kismiKararIhlali(kayit, hedef(5), adimlar('bekliyor'), 2, false), null);
+    assert.equal(kismiKararIhlali(kayit, hedef(8), adimlar('bekliyor'), 2, false), null, 'emrin adedi kayıttan büyük olabilir');
+    assert.equal(kismiKararIhlali(kayit, hedef(5), adimlar('calisiyor'), 2, false), KISMI_AYRILAMAZ);
+    assert.equal(kismiKararIhlali(kayit, hedef(4), adimlar('bekliyor'), 2, false), KISMI_AYRILAMAZ);
+    assert.equal(kismiKararIhlali(kayit, hedef(5), kolAdimlari('bekliyor'), 2, true), null);
+    assert.equal(kismiKararIhlali(kayit, hedef(5), kolAdimlari('calisiyor'), 2, true), KISMI_AYRILAMAZ);
+    assert.equal(kismiKararIhlali(kayit, hedef(6), kolAdimlari('bekliyor'), 2, true), KISMI_AYRILAMAZ, 'kolun adedi kaydınkidir');
   });
 });

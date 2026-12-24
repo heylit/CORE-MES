@@ -60,6 +60,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 4620 D5c: yeni akışta hatalı parça -K lotuyla ayrılır (hatalı kaydıyla aynı işlemde).
     bag('hatalı parça -> stok -K lotu', uretimEmirleri.karantinaCozucusuKaydet, stok.karantinaAyir),
     bag('kalite kararı -> stok -K lotu (-H, -W)', uretimEmirleri.karantinaKarariCozucusuKaydet, stok.karantinaKarari),
+    bag('kısmi kalite kararı -> stok -K lotu bölünür', uretimEmirleri.karantinaBolmeCozucusuKaydet, stok.karantinaBol),
     bag('hatalı kaydı iptali -> stok -K lotu iptal', uretimEmirleri.karantinaIptalCozucusuKaydet, stok.karantinaIptal),
     // 4923: fason dönüşünün GKK'sında reddedilen parça sayıma girmez, kararı stok defterindedir (salt okunur).
     bag('telafi hesabı -> fason GKK reddi', uretimEmirleri.fasonGkkReddiCozucusuKaydet, async (db: Db, isEmriId: number) => (await stok.fasonGkkOzeti(db, isEmriId)).red ?? 0),

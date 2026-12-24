@@ -1035,16 +1035,23 @@ export async function girisKarariYaz(db: Db, k: {
 
 // ---- Hatalı parça incelemesi (4694) ----
 export interface HataliIncelemeSatiri { sira: number; kokNeden: HataliKokNedeni | null; bulgu: string | null; olcumler: unknown; kisiId: number; zaman: string }
-export function hataliIncelemeleri(db: Db, kayitId: number): Promise<HataliIncelemeSatiri[]> {
+// İncelemesi okunacak kayıt; kadar verilirse yalnız o ana dek yazılanlar.
+export interface IncelemeKaynagi { kayitId: number; kadar: string | null }
+
+export function hataliIncelemeleri(db: Db, k: IncelemeKaynagi): Promise<HataliIncelemeSatiri[]> {
   return db.sorgu(
     `SELECT sira, kok_neden AS "kokNeden", bulgu, olcumler, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman
-       FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = $1 ORDER BY sira`, [kayitId]);
+       FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = $1 AND ($2::timestamptz IS NULL OR zaman <= $2::timestamptz) ORDER BY sira`, [k.kayitId, k.kadar]);
 }
 
-export async function incelenenHatalilar(db: Db, kayitIdleri: readonly number[]): Promise<Set<number>> {
-  if (kayitIdleri.length === 0) return new Set();
-  const l = await db.sorgu<{ id: number }>('SELECT DISTINCT hatali_kaydi_id AS id FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = ANY($1::int[])', [[...kayitIdleri]]);
-  return new Set(l.map((r) => r.id));
+// Her kaynak için en az bir inceleme var mı; cevap kaynakların sırasıyladır.
+export async function incelenenHatalilar(db: Db, kaynaklar: readonly IncelemeKaynagi[]): Promise<boolean[]> {
+  if (kaynaklar.length === 0) return [];
+  const l = await db.sorgu<{ incelendi: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM kalite_merkezi_hatali_inceleme i WHERE i.hatali_kaydi_id = k.id AND (k.kadar IS NULL OR i.zaman <= k.kadar)) AS incelendi
+       FROM unnest($1::int[], $2::timestamptz[]) WITH ORDINALITY AS k(id, kadar, sira) ORDER BY k.sira`,
+    [kaynaklar.map((k) => k.kayitId), kaynaklar.map((k) => k.kadar)]);
+  return l.map((r) => r.incelendi);
 }
 
 // Sıra beklenen değilse ya da aynı anda başkası yazdıysa satır yazılmaz (false): önceki kaydedişin üstüne görmeden yazılmaz.

@@ -39,7 +39,13 @@ export async function siradakiSahte(page: Page): Promise<Record<string, unknown>
   await page.route(/\/api\/kalite-merkezi\/hatali\/\d+\/karar$/, (r) => {
     const kayit = hatalilar.find((x) => x.id === Number(r.request().url().split('/').at(-2)))!;
     const g = r.request().postDataJSON() as Record<string, unknown>;
-    kararlar.push({ is: `hatali ${String(kayit.id)}`, karar: g.karar, ciddiyet: g.ciddiyet });
+    kararlar.push({ is: `hatali ${String(kayit.id)}`, karar: g.karar, ciddiyet: g.ciddiyet, ...(g.adet === undefined ? {} : { adet: g.adet, beklenenAdet: g.beklenenAdet }) });
+    // Bir kısmına karar: ayrılan yeni kayda geçer, kalan kendi kaydında bekler.
+    if (typeof g.adet === 'number') {
+      kayit.adet -= g.adet;
+      const ayrilan = { ...kayit, id: 90 + kayit.id, adet: g.adet, karar: String(g.karar), lot: { ...kayit.lot, karantina: `${kayit.lot.karantina}02` } };
+      return r.fulfill({ json: { kayit: ayrilan, uyari: null, ncrNo: `ORN-NCR-009${String(kayit.id)}`, kalan: { kayitId: kayit.id, adet: kayit.adet } } });
+    }
     kayit.karar = String(g.karar);
     return r.fulfill({ json: { kayit, uyari: null, ncrNo: `ORN-NCR-000${String(kayit.id)}` } });
   });
@@ -108,6 +114,42 @@ for (const buyuk of [false, true]) {
     expect(kararlar).toEqual([
       { is: 'hatali 1', karar: 'hurda', ciddiyet: 'Majör' }, { is: 'hatali 2', karar: 'rework', ciddiyet: 'Minör' },
       { is: 'gkk', kabul: '120', hatali: '0' }, { is: 'fason', serbest: 24, sartli: 0, red: 0 },
+    ]);
+  });
+}
+
+for (const buyuk of [false, true]) {
+  test(`Kalite işleri: hatalı partinin bir kısmına karar klavyeyle verilir, kalan aynı yerde açılır${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    const kararlar = await siradakiSahte(page);
+    await ac('/kalite-merkezi');
+    await page.getByRole('region', { name: 'Kalite işleri' }).getByRole('row').filter({ hasText: 'ORN-UE-0201' }).getByRole('button', { name: 'Karar ver' }).click();
+    const panel = page.getByRole('dialog', { name: 'Hatalı parça · ORN-UE-0201 · Op 20' });
+    const adet = panel.getByLabel('Karar verilecek adet');
+    await adet.focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('2');
+    await expect(panel.getByText('3 adet karar bekler', { exact: true })).toBeInViewport({ ratio: 1 });
+    for (const ad of [/^Hurda/, 'Minör']) {
+      await panel.getByRole('button', { name: ad }).focus();
+      await page.keyboard.press('Space');
+    }
+    const yaz = panel.getByRole('button', { name: 'Hurda: 2 adet' });
+    await expect(yaz).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await yaz.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(panel.getByText(/2 adet hurdaya ayrıldı.*3 adet karar bekliyor/)).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByText(/^Etiketler Basılacaklar'da/)).toBeInViewport({ ratio: 1 });
+    await expect(adet).toHaveValue('3');
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await panel.getByRole('button', { name: /^Rework/ }).click();
+    await panel.getByRole('button', { name: 'Minör' }).click();
+    await panel.getByRole('button', { name: 'Rework: 3 adet' }).click();
+    await expect(page.getByRole('dialog', { name: 'Hatalı parça · ORN-UE-0202 · Op 20' })).toBeVisible();
+    expect(kararlar).toEqual([
+      { is: 'hatali 1', karar: 'hurda', ciddiyet: 'Minör', adet: 2, beklenenAdet: 5 }, { is: 'hatali 1', karar: 'rework', ciddiyet: 'Minör' },
     ]);
   });
 }

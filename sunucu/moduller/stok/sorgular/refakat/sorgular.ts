@@ -16,13 +16,22 @@ export interface RefakatPartisiHam {
   uretimLotNo: string | null;
   // 4620 D5d: -K lotunun kalite kararı (kararsızken ve öteki kartlarda null).
   kaliteKarari: string | null;
+  // 4877: bölünmüş hatalı lotunun bugün geçerli etiketleri; bölünmemişte null.
+  bolunenler: { lotNo: string; adet: number | null }[] | null;
 }
+// Yeniden bölünmüş ara lot geçerli etiket değildir, onun yerine geçenler sayılır.
+const BOLUNENLER = `CASE WHEN r.durum = 'iptal' THEN (
+     WITH RECURSIVE b(id, derinlik) AS (
+       SELECT c.id, 1 FROM stok_refakat_partisi c WHERE c.bolunen_refakat_partisi_id = r.id
+       UNION ALL SELECT c.id, b.derinlik + 1 FROM b JOIN stok_refakat_partisi c ON c.bolunen_refakat_partisi_id = b.id WHERE b.derinlik < 1000)
+     SELECT json_agg(json_build_object('lotNo', y.lot_no, 'adet', y.adet) ORDER BY y.id) FROM b JOIN stok_refakat_partisi y ON y.id = b.id
+      WHERE NOT EXISTS (SELECT 1 FROM stok_refakat_partisi c WHERE c.bolunen_refakat_partisi_id = y.id)) END`;
 // Verilen (Soru 137 a): partinin emrine o lottan depo konumlarından üretim tarafına yapılan teslimler eksi depoya dönenler; istasyonlar
 // arası teslim yeniden sayılmaz. Alınan teslimde alınan, yoldakinde gönderilen miktar.
 const REFAKAT_SECIMI = `SELECT r.id, r.uretim_emri_id AS "uretimEmriId", r.sira, r.malzeme_id AS "malzemeId", r.parti_id AS "partiId", p.lot_no AS "lotNo",
   p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.sertifika_no AS "sertifikaNo", r.durum, r.surum, r.adet, ${zamanMetni('r.kayit_zamani')} AS "kayitZamani",
   r.ust_refakat_partisi_id AS "ustRefakatPartisiId", r.birlestigi_refakat_partisi_id AS "birlestigiRefakatPartisiId", ${zamanMetni('r.birlesme_zamani')} AS "birlesmeZamani",
-  ${zamanMetni('r.lota_baglanma_zamani')} AS "lotaBaglanmaZamani", r.lot_no AS "uretimLotNo", r.kalite_karari AS "kaliteKarari",
+  ${zamanMetni('r.lota_baglanma_zamani')} AS "lotaBaglanmaZamani", r.lot_no AS "uretimLotNo", r.kalite_karari AS "kaliteKarari", ${BOLUNENLER} AS bolunenler,
   (SELECT COALESCE(sum((CASE WHEN tk.tur IN ('raf_gozu', 'kabul', 'depo_zemini') THEN 1 ELSE 0 END - CASE WHEN th.tur IN ('raf_gozu', 'kabul', 'depo_zemini') THEN 1 ELSE 0 END)
       * CASE t.durum WHEN 'teslim' THEN t.alinan ELSE t.miktar END), 0)
      FROM stok_teslim t JOIN stok_konum tk ON tk.id = t.kaynak_konum_id JOIN stok_konum th ON th.id = t.hedef_konum_id

@@ -2574,7 +2574,8 @@ export const HATALI_OP_YERI = 'Kalite ve rework adımlarına op numarası açıl
 export const HATALI_KALITE_TIPI_YOK = 'Kalite kararı adımı için aktif kalite (KAL) operasyon tipi yok; Operasyon Tipleri\'nden ekleyin.';
 // 1045 b: emrin kendisinde (4 a) bütün parça hurda ya da red olduysa emir durur. Ayrı durum yoktur: bekleyen adımın önceki adımı bu
 // kararın sağlamsız kalite adımıdır. adimId verilirse yalnız o adımın başlaması sorulur. besleyenOplar (5015): sağlamla katılmış ya da daha
-// katılacak kolların birleşme adımları; o adıma ya da ondan öncekine gelen parça varken emir durmaz, yoksa koldaki parça kaybolurdu.
+// katılacak kolların birleşme adımları; o adıma ya da onun öncüllerinden birine gelen parça varken emir durmaz, yoksa koldaki parça
+// kaybolurdu. Durmanın ardından 0 sağlamla geçilmiş adım zinciri koparmaz: ondan sonraki adımın da işleyecek parçası yoktur.
 export function hataliDurduMu(
   adimlar: readonly { id: number; sira: number; opNo: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }[],
   kayitlar: readonly { uretimEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; karar: string | null }[],
@@ -2583,11 +2584,17 @@ export function hataliDurduMu(
 ): boolean {
   const kok = new Set(kayitlar.filter((k) => k.hedefEmirId === k.uretimEmriId && (k.karar === 'hurda' || k.karar === 'red')).map((k) => k.kaliteIsEmriId));
   if (kok.size === 0) return false;
-  const besleyen = adimlar.filter((a) => a.durum === 'bekliyor' && besleyenOplar.includes(a.opNo));
+  const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
+  for (const a of sirali) {
+    if (a.durum === 'tamam' && (a.saglamAdet ?? 0) === 0 && !besleyenOplar.includes(a.opNo) && adetOnculleri(adimlar, a).some((o) => kok.has(o.id))) kok.add(a.id);
+  }
+  // Besleyen adım ve onun bütün öncülleri: parça oraya varabilsin diye başlayabilirler.
+  const acik = new Set(sirali.filter((a) => a.durum === 'bekliyor' && besleyenOplar.includes(a.opNo)).map((a) => a.id));
+  for (const a of [...sirali].reverse()) if (acik.has(a.id)) for (const o of adetOnculleri(adimlar, a)) acik.add(o.id);
   // Dallı rotada kalite adımının ardılı öncül listesinden bulunur (B-3); paralel dalın adımı durmaz.
   return adimlar.some((a) => {
     if (a.durum !== 'bekliyor' || (adimId !== undefined && a.id !== adimId)) return false;
-    if (besleyen.some((b) => b.sira >= a.sira)) return false;
+    if (acik.has(a.id)) return false;
     return adetOnculleri(adimlar, a).some((o) => o.durum === 'tamam' && (o.saglamAdet ?? 0) === 0 && kok.has(o.id));
   });
 }
@@ -2605,7 +2612,7 @@ export const HATALI_IPTAL_SURESI_DK = 15;
 export const HATALI_IPTAL_EDILMIS = 'Bu hatalı kaydı iptal edilmiş.';
 export const HATALI_IPTAL_KALITEDEN = 'Bu hatalı kaydı kaliteden düzeltilir.';
 export interface HataliIptalDurumu {
-  kayit: { id: number; kisiId: number; zaman: string; karar: string | null; iptalZamani: string | null; uretimEmriId: number; hedefEmirId: number };
+  kayit: { id: number; kisiId: number; zaman: string; karar: string | null; iptalZamani: string | null; uretimEmriId: number; hedefEmirId: number; ilkAdet?: number | null };
   kisiId: number;
   // Kişinin bu adımdaki iptalsiz son kaydı (sonHataliKaydi).
   sonKayitId: number | null;
@@ -2619,6 +2626,8 @@ export interface HataliIptalDurumu {
 export function hataliIptalIhlali(d: HataliIptalDurumu): string | null {
   const k = d.kayit;
   if (k.iptalZamani !== null) return HATALI_IPTAL_EDILMIS;
+  // 4877: kalite kaydın bir kısmına karar verdiyse kalanı da kaliteden düzeltilir.
+  if (k.ilkAdet != null) return HATALI_IPTAL_KALITEDEN;
   if (k.karar !== null || k.kisiId !== d.kisiId || d.sonKayitId !== k.id) return HATALI_IPTAL_KALITEDEN;
   // Kolun son adımındaki hatalının kolu, kolun kardeşidir (4735).
   const kendiKolu = d.kol !== null && d.kol.ustEmirId !== null && (d.kol.ustEmirId === k.uretimEmriId || d.kol.ustEmirId === d.ust?.ustEmirId);
@@ -2715,6 +2724,46 @@ export function hataliIhlali(d: BolmeDurumu, adimSira: number, adet: number, rot
 }
 
 export const hataliYolu = (d: BolmeDurumu, adimSira: number, adet: number): HataliYolu => (adet < eldekiAdet(d, adimSira) ? 'kol' : 'kok');
+
+// 4877: kararı bekleyen hatalı partinin bir kısmına karar. Ayrılan adet kendi koluna geçer; kalanı eski kayıtta kararını bekler.
+export const KISMI_ADET = 'Adet 1 ile kayıttaki adet arasında tam sayı olmalı.';
+export const KISMI_BEKLENEN = 'Kısmi kararda ekranda görülen adet de gönderilir.';
+export const KISMI_ROTASIZ = 'Rotasız emirde bütün adede tek karar verilir.';
+export const KISMI_ARSIVDE = 'Emir kapalı ya da iptal; bütün adede tek karar verilir.';
+export const KISMI_AYRILAMAZ = 'Parçanın adımları kayıttan sonra değişmiş; bütün adede tek karar verilir.';
+export const kalanAdetIletisi = (adet: number): string => `${String(adet)} adet kaldı; ekran yenilendi, kararı kalan adede göre yazın.`;
+
+// Ekranın gördüğü adet: bölünmüş kayda adedi görmeden karar yazılmaz.
+export function gorulenAdetIhlali(kayit: { adet: number; ilkAdet: number | null }, beklenen: number | null): string | null {
+  return beklenen === kayit.adet || (beklenen === null && kayit.ilkAdet === null) ? null : kalanAdetIletisi(kayit.adet);
+}
+
+// kolda: kayıt kendi kolunda (kol yolu); değilse hatalı adım emrin kendisindedir ve bitmiştir.
+export function kismiKararIhlali(
+  kayit: { adet: number; isEmriId: number }, hedef: { adet: number; durum: EmirDurumu; arsiv: boolean; kaynakRotaRevizyonId: number | null },
+  adimlar: readonly { id: number; sira: number; durum: IsEmriDurumu }[], adet: number, kolda: boolean,
+): string | null {
+  if (acikEmirIhlali(hedef.durum, hedef.arsiv) !== null) return KISMI_ARSIVDE;
+  if (hedef.kaynakRotaRevizyonId === null) return KISMI_ROTASIZ;
+  if (!Number.isInteger(adet) || adet < 1 || adet >= kayit.adet) return KISMI_ADET;
+  const hatali = adimlar.find((i) => i.id === kayit.isEmriId);
+  const sonraki = kolda ? adimlar : adimlar.filter((i) => hatali !== undefined && i.sira > hatali.sira);
+  // Emrin adedi kayıttan büyük olabilir (önceki operasyonun hurdası, geri katılan kol); kolunki kaydın adedidir.
+  const adetTutar = kolda ? hedef.adet === kayit.adet : hatali !== undefined && hedef.adet >= kayit.adet;
+  return !adetTutar || sonraki.some((i) => i.durum !== 'bekliyor') ? KISMI_AYRILAMAZ : null;
+}
+
+// Yeni kolun adımlarının okunduğu liste: hatalı kayıtların kalite, rework ve tekrar adımları (cikan) kola kopyalanmaz. Listede onlara bağlı
+// adımlar yerine geçtikleri hatalı adıma bağlanır; sıra yeniden dizilir (öncül, listesi olmayan adımda bir önceki sıradır).
+export function kismiKolKaynagi<T extends { id: number; sira: number; onculler: readonly { id: number }[] | null }>(
+  adimlar: readonly T[], cikan: ReadonlySet<number>, hataliAdimId: number | null, ilkSira = 1,
+): T[] {
+  return adimlar.filter((i) => !cikan.has(i.id)).sort((a, b) => a.sira - b.sira).map((i, n) => {
+    if (i.onculler === null) return { ...i, sira: ilkSira + n };
+    const onculler = i.onculler.flatMap((o) => (!cikan.has(o.id) ? [o] : hataliAdimId === null ? [] : [{ ...o, id: hataliAdimId }]));
+    return { ...i, sira: ilkSira + n, onculler: onculler.filter((o, k) => onculler.findIndex((x) => x.id === o.id) === k) };
+  });
+}
 
 // arsivdeKarar: hedef 2721 arşivindedir (iptal, kapanışı açık); 2731 b ile yalnız rework kapalıdır.
 export function hataliKarariIhlali(

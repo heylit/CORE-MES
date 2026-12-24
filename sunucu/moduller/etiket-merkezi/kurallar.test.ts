@@ -810,6 +810,21 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
     assert.deepEqual(hataliBekleyenleri([h], bas, new Map(), new Map([[3, '2026-11-07T08:00:00.000Z']])), []);
   });
 
+  test('4877: partinin bir kısmına karar verilince iki parçanın da etiketi yeniden bekler, kabul edilen dahil', () => {
+    const h = {
+      id: 3, uretimEmri: { id: 1, emirNo: 'UE-000001', parcaNo: 'X', parcaAd: 'Y' }, isEmri: { id: 2, opNo: 20, ad: 'Freze' },
+      hurdaNedeni: { id: 1, kod: 'H', ad: 'Çapak' }, adet: 2, zaman: '2026-11-07T08:00:00.000Z', karar: null, kararZamani: null, bolunenKayitId: null,
+    };
+    const bas = '2026-10-08T12:00:00.000Z';
+    const ayrilan = (id: number, saat: string) => ({ ...h, id, adet: 1, karar: 'kabul' as const, kararZamani: `2026-11-07T${saat}:00.000Z`, bolunenKayitId: 3 });
+    const kayitlar = [h, ayrilan(4, '09:30'), ayrilan(5, '09:00')];
+    const bekleyen = (basim: [number, string][]) => hataliBekleyenleri(kayitlar, bas, new Map(basim)).map((b) => [b.id, b.zaman]);
+    assert.deepEqual(bekleyen([[3, '2026-11-07T09:15:00.000Z']]), [
+      [3, '2026-11-07T09:30:00.000Z'], [4, '2026-11-07T09:30:00.000Z'], [5, '2026-11-07T09:00:00.000Z']], 'son ayrılmadan önceki basım geçersizdir');
+    const sonra = '2026-11-07T10:00:00.000Z';
+    assert.deepEqual(bekleyen([[3, sonra], [4, sonra], [5, sonra]]), []);
+  });
+
   test('sıra yeniden eskiye; aynı anda tür ve kimlik', () => {
     const b = (tur: 'mal-kabul' | 'kalite-durum', id: number, zaman: string) => ({ tur, id, baslik: '', ayrinti: '', zaman, etiketSayisi: 1 });
     const liste = [b('mal-kabul', 1, '2026-11-01T00:00:00Z'), b('mal-kabul', 2, '2026-11-02T00:00:00Z'), b('kalite-durum', 3, '2026-11-02T00:00:00Z')];
