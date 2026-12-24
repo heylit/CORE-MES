@@ -4,7 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Dugme, DurumKutusu, FiltreCipleri, Menu, Simge, Tablo, useIzgaraListesi, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { istasyonBul } from '../cekirdek/tesis.ts';
+import { TABLODAN } from '../hazirlik/HazirlikOzeti.ts';
 import { useTesisSecimi, useTvModu, useYerelSecim, VardiyaTanimsiz } from '../pano/ortak.tsx';
 import { useArkon, useSimdi } from '../veri/baglam.ts';
 import { BAKISLAR, baslikSatiri, dallar, kutuGorunumleri, kutuSatirlari, satirlar as satirlariKur, tesiseGore, yarinaCevir, type Bakis, type Eylem, type Gun, type Kutu, type KutuGorunumu, type Satir, type Ust } from './kurallar.ts';
@@ -87,9 +89,11 @@ export function UretimPanosu() {
     if (e === 'ariza' || e === 'bakim') pencereYaz({ tur: 'satir', anahtar: s.anahtar });
     else if (s.is === null) return;
     else if (e === 'geri-cek') geriCek.sor(s.is.isEmriId);
-    else void gezin(e === 'gonder' ? gonderAdresi(s.is.isEmriId) : hazirlikAdresi(s.is.isEmriId));
+    else if (e === 'gonder') void gezin(gonderAdresi(s.is.isEmriId));
+    else void gezin(hazirlikAdresi(s.is.isEmriId), { state: TABLODAN });
   };
-  const tum = useMemo(() => (cevap === null ? [] : sutunlariKur(cevap, bakis, simdi, gun, { yetki, yap: (e, s) => yap.current(e, s) }, kutu)), [cevap, bakis, simdi, gun, yetki, kutu]);
+  const maddeAc = useCallback((m: HazirlikMaddesi, s: Satir) => { if (s.is !== null) void gezin(hazirlikAdresi(s.is.isEmriId, m), { state: TABLODAN }); }, [gezin]);
+  const tum = useMemo(() => (cevap === null ? [] : sutunlariKur(cevap, bakis, simdi, gun, { yetki, yap: (e, s) => yap.current(e, s), maddeAc }, kutu)), [cevap, bakis, simdi, gun, yetki, kutu, maddeAc]);
   const sutunlar = useMemo(() => {
     const l = kumeSutunlari(tum, kume);
     // Özet kutularla süzülür; sütun süzgeci ve sıralama öbür kümelerdedir, özet böylece yana kaymadan sığar.
@@ -175,9 +179,10 @@ export function UretimPanosu() {
 }
 const dalSatiri = (l: readonly Satir[], anahtar: string): Satir | undefined => { const u = l.find((s) => s.ust.anahtar === anahtar)?.ust; return u === undefined ? undefined : baslikSatiri(u); };
 
+const hazirlikSirasi = (s: Satir): number | null => (s.hazirlik === null ? null : -s.hazirlik.eksik * 100 - s.hazirlik.uyari);
 // Ekranda metin olan sütunların sıra değeri.
 const SIRA: Readonly<Record<string, (s: Satir) => string | number | null>> = {
   baslar: (s) => s.is?.baslar ?? null, biter: (s) => s.is?.biter ?? null, termin: (s) => s.is?.termin ?? null, adet: (s) => (s.is === null ? null : s.is.adet - s.is.biten),
-  sure: (s) => (s.ust.durum?.beri == null ? null : -Date.parse(s.ust.durum.beri)), hazirlik: (s) => (s.hazirlik === null ? null : -s.hazirlik.eksik * 100 - s.hazirlik.uyari), sapma: (s) => s.sapma?.dakika ?? null,
+  sure: (s) => (s.ust.durum?.beri == null ? null : -Date.parse(s.ust.durum.beri)), hazirlik: hazirlikSirasi, isDurumu: hazirlikSirasi, sapma: (s) => s.sapma?.dakika ?? null,
   yapilan: (s) => s.hedef?.yapilan ?? null,
 };

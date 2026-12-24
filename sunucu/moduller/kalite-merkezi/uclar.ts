@@ -8,6 +8,8 @@ import {
   kmGeriYukleCevabi, kmGeriYukleGovdesi, kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kmIlkParcaOlculeriCevabi, kmIlkParcaOlculeriParametresi, kmIlkParcaOlculeriSorgusu, kmOlcumIsiCevabi, kmOlcumIsiParametresi, kmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
+import { kmAletEtkileriCevabi, kmAletEtkisiCevabi, kmAletEtkisiKapatGovdesi, kmAletEtkisiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-alet-etkisi.ts';
+import * as aletEtkisi from './alet-etkisi/servis.ts';
 import * as olcumIsleri from './olcum-isleri/servis.ts';
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
@@ -389,6 +391,32 @@ export const uclar: Uc[] = [
     parametre: kmOlcumIsiParametresi,
     cevap: kmOlcumIsiCevabi,
     isle: ({ db, parametre }) => olcumIsleri.olcumIsi(db, parametre.numuneId),
+  }),
+  // 4877 D3a: uygunsuz çıkan aletin ölçümleri; okuyan görür, kapatmak kalite kararıdır.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/alet-etkileri',
+    yetki: 'kalite-merkezi.oku',
+    cevap: kmAletEtkileriCevabi,
+    isle: ({ db }) => aletEtkisi.aletEtkileri(db),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/alet-etkileri/:kayitId',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmAletEtkisiParametresi,
+    cevap: kmAletEtkisiCevabi,
+    isle: ({ db, parametre }) => aletEtkisi.aletEtkisi(db, parametre.kayitId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/alet-etkileri/:kayitId/kapat',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: kmAletEtkisiParametresi,
+    govde: kmAletEtkisiKapatGovdesi,
+    cevap: kmTamamCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => aletEtkisi.aletEtkisiniKapat(db, kullanici.id, parametre.kayitId, govde),
   }),
   uc({
     yontem: 'GET',

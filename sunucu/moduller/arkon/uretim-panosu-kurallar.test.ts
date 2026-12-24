@@ -138,7 +138,7 @@ describe('üretim panosu: çağrı, bakım, sapma, hazırlık', () => {
 });
 
 describe('üretim panosu: sıra, dikkat ve özet', () => {
-  const hazirlik = (ek: object) => ({ isler: [{ isEmriId: 5, maddeler: [], eksik: 0, uyari: 0, tamam: 0, gerekli: 0, paket: null, kontrolPlani: null, ilkParca: null, ...ek }] });
+  const hazirlik = (ek: object) => ({ isler: [{ isEmriId: 5, maddeler: [], eksik: 0, uyari: 0, tamam: 0, gerekli: 0, paket: null, gonderilecek: null, uyariylaGitti: false, kontrolPlani: null, ilkParca: null, ...ek }] });
   const sapma: SapmaBolumu = sapmaBolumuKur([olay({})], []);
 
   test('sıra: çalışan, kuyruk sırası, plan, termin; plansız iş sonda', () => {

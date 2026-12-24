@@ -144,7 +144,7 @@ describe('stok: başka işin parçasıyla örtülen eksi (gerçek PostgreSQL)', 
     await yaz(c, 1);
     assert.deepEqual([await madde(a), await madde(c)], [[-2, null], [null, 2]], 'lottan kalan 1, lotsuz 1');
   });
-  test('K23: A almadan sayınca C nin parçası sessizce harcanmışsa C yi tezgâhta olmayan parça tutmaz, A teslim aldıktan sonra da', async () => {
+  test('K23: A almadan sayınca C yi tezgâhta olmayan parça tutmaz, A teslim aldıktan sonra da', async () => {
     const [c] = await isler(1) as [number];
     await yaz(c, 2);
     const a = await emirAc(2);

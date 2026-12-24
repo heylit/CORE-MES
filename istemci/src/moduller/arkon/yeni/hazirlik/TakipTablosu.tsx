@@ -20,7 +20,7 @@ import {
 import { kmDoldurulabilir, kmPlanBagsiz } from './km-cizim.ts';
 import {
   HUCRE_GORUNUMU, MADDE_SUTUNLARI, SUTUNLAR, emirAdedi, emirHucresi, enKotuIlkParca, gizliOku, gizliYazi, hucreOzeti, kisiBilgisi, makineEtiketi, makineMetni, ozelSutunMu,
-  ilkParcaDurumu, planBilgisi, sorunluMu, type EmirAdedi, type KisiBilgisi, type MakineEtiketi, type SonKisi, type HucreDurumu, type IlkParcaDurumu, type SutunAnahtari, type SutunSecenegi,
+  ilkParcaDurumu, planBilgisi, sorunluMu, type EmirAdedi, type KisiBilgisi, type MakineEtiketi, type SonKisi, type HucreDurumu, type IlkParcaDurumu, type SutunAnahtari, type SutunSecenegi, maddeSekmesi, type PaketSekmesi,
 } from './HazirlikOzeti.ts';
 import { PlanCipi } from './PlanCipi.tsx';
 import { topluGonderilebilir } from './toplu.ts';
@@ -46,7 +46,7 @@ interface Ozellikler {
   yayinlar: boolean;
   seciliId: string | null;
   // Madde çipi paketin ilgili sekmesini açar: talimat "Talimat ve adımlar", ötekiler "Terminale gönder" (maddeler orada).
-  ac: (p: Pkg, sekme?: 'steps' | 'pub', tiklanan?: HTMLElement) => void;
+  ac: (p: Pkg, sekme?: PaketSekmesi, tiklanan?: HTMLElement) => void;
   geriCekSor: (l: readonly Pkg[], toplu: boolean) => void;
   duzenler: boolean;
   // Hiç paket yokken boş durumdaki "Yeni paket" (yetki duzenler).
@@ -339,7 +339,7 @@ export const TakipTablosu = memo(function TakipTablosu({
         <OzetHucresi
           durum={o.durum} ek={o.sorunlu > 1 ? `${String(o.sorunlu)} op` : undefined} bekliyor={!hazirlikOkundu && o.durum === 'yok' && v.acikAdim.length > 0}
           etiket={`${v.e.no} ${k.baslik}`} madde={o.madde}
-          ac={ilkOp && ilkOp.s.paket && o.madde ? (el) => ac(ilkOp.s.paket!, o.madde === 'talimat' ? 'steps' : 'pub', el) : undefined}
+          ac={ilkOp && ilkOp.s.paket && o.madde ? (el) => ac(ilkOp.s.paket!, maddeSekmesi(o.madde), el) : undefined}
         />
       );
       if (k.anahtar !== 'makine' || !v.makineler.length) return hucre;
@@ -355,7 +355,7 @@ export const TakipTablosu = memo(function TakipTablosu({
       <OzetHucresi
         durum={o.durum} etiket={`${opAdi(p, s)} ${k.baslik}`} madde={o.madde} bekliyor={!hazirlikOkundu && hazirlikBeklenir(p) && !s.bitti}
         yazi={m ? m.ad ?? (m.kod || undefined) : undefined}
-        ac={o.madde ? (el) => ac(p, o.madde === 'talimat' ? 'steps' : 'pub', el) : undefined}
+        ac={o.madde ? (el) => ac(p, maddeSekmesi(o.madde), el) : undefined}
       />
     );
     return m?.ad && m.kod ? <span className="tc-ay2-takip-uretim">{hucre}<small className="tc-ay2-mono">{m.kod}</small></span> : hucre;

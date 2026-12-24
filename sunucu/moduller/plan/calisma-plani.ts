@@ -168,7 +168,7 @@ async function taslagaCevir(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovde
   uyarilar.push(...baslamamisUyarisi(an, plan.baslangic, yazilacak, kilitler, calisanlar));
   const { kuyruklar, sabitler } = calismaKuyruklari(plan.baslangic, isler, an, kilitler, new Set(elleBol.keys()), elleSira, istasyonElle);
   const y = await calismaTaslagiYaz(db, kullanici, {
-    ad: g.ad, kuyruklar, ...(g.planSurumu === undefined ? {} : { planSurumu: g.planSurumu }), ekMesai: ek.satirlar, sabitler, simdi: an,
+    ad: g.ad, kuyruklar, calismaSurumu: surum, ...(g.planSurumu === undefined ? {} : { planSurumu: g.planSurumu }), ekMesai: ek.satirlar, sabitler, simdi: an,
   });
   uyarilar.push(...yazilmayanUyarilari(y.yerlesmeyen ?? []));
   const takilan = y.yakinsamadi === undefined ? null : yakinsamadiUyarisi(y.yakinsamadi);

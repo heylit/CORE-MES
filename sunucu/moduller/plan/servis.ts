@@ -1722,14 +1722,14 @@ export function bedelAyariYaz(db: Db, k: Kullanici, t: TaslakGirdisi, govde: Bed
 // tür listesi dolu tabloda kısıttır); sürüm artar, açık ekran yenilenir. Zaten güncel sürümdeyse hiçbir şey yazılmaz.
 export async function motorAyariGuncelle(db: Db, k: Kullanici, id: number, surum: number): Promise<PlanCevabi> {
   await acikTaslak(db, k, id, surum);
-  if (await taslagiGuncelSurumeBagla(db, k, id)) await s.senaryoSurumArtir(db, id);
+  if (await taslagiGuncelSurumeBagla(db, k, id)) await s.senaryoAyarSurumuArtir(db, id);
   return planOku(db, k, await baglamKur(db, k, id));
 }
 
 // 776 b, 830 a: Planlama atölyesinde taslağa özel sıralama kuralı; boş, motor ayarı sürümündeki kurala döner. Kural değişmediyse sürüm artmaz.
 export async function motorKuraliYaz(db: Db, k: Kullanici, id: number, g: MotorKuraliGovdesi): Promise<PlanCevabi> {
   await acikTaslak(db, k, id, g.surum);
-  if (await taslakKuraliYaz(db, k, id, g.kural)) await s.senaryoSurumArtir(db, id);
+  if (await taslakKuraliYaz(db, k, id, g.kural)) await s.senaryoAyarSurumuArtir(db, id);
   return planOku(db, k, await baglamKur(db, k, id));
 }
 

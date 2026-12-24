@@ -17,7 +17,7 @@ const katalog = referansKatalogu();
 const seri = katalog.find((r) => r.kaynak === 'seri' && r.cins === 'Freze')!;
 const takim = (t: Partial<TakimSatiri> = {}): TakimSatiri => ({
   kartKimlik: 7, kod: 'SF-TKM-00007', ad: 'ORN Freze', kategori: 'Kütüphane', sinif: 'freze', capMm: null, kesiciSayisi: null, isoKodu: null, malzemeGruplari: [],
-  yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { raf: 1, tezgah: null, kisi: null, bileme: null, ara: null }, toplam: 1, kritikSeviye: null,
+  yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { raf: 1, tezgah: null, kisi: null, bekler: null, bileme: null, ara: null }, toplam: 1, kritikSeviye: null, kullanilabilir: 1, saglam: 1, tasinabilir: [],
   kutuphaneKimligi: seri.kimlik, kartDurumu: 'aktif', gozler: [], omurYuzde: null, ...t,
 });
 

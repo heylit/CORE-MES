@@ -10,10 +10,11 @@ import {
   alinanRevizyonDosyasi, kaydaBagliBelgeler, kayitlaraBagliYayindakiBelgeler, revizyonKodlari, yayindakiBelgeDosyasi, yayindakiBelgeler,
 } from '../belge-merkezi/disari.ts';
 import { komutGecmisi } from '../denetim/disari.ts';
+import { olcumAletiGecerliMi } from '../kalibrasyon/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzeti } from '../malzemeler/disari.ts';
 import { yururlukteOperasyonlar } from '../rota/disari.ts';
-import { kapanisSonuclari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { bolunmeAgaclari, emirAdimlari, isEmriOzeti, kapanisSonuclari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import {
   STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, prosesKarakteristigiReddi, studyoResimTuru, kontrolPlaniIcerigi, icerikMetni,
 } from './kurallar.ts';
@@ -523,9 +524,24 @@ async function kapanmisEmreYazma(db: Db, uretimEmriId: number): Promise<void> {
   if (red !== null) throw cakisma(STUDYO_ILETILER[red]);
 }
 
+// Ölçümün adımı: verildiyse emrin ya da bölünme kollarının adımı olmalı; verilmediyse numunenin op numarasını taşıyan adım
+// (op numarası emirde tektir). Yoksa boş kalır. Başlamamış adım da yazılmaz: ölçüm değişmediği için o adım bir daha silinemez, rota yenileme,
+// emir kapatma ve hurda kararı takılırdı.
+async function olcumunAdimi(db: Db, uretimEmriId: number, isEmriId: number | undefined, opNo: number | null): Promise<number | null> {
+  if (isEmriId !== undefined) {
+    const adim = await isEmriOzeti(db, isEmriId);
+    const emirId = adim?.uretimEmriId;
+    if (emirId === undefined) throw ret('isEmriEmirDisi', 'isEmriId');
+    if (emirId !== uretimEmriId && !((await bolunmeAgaclari(db, [uretimEmriId])).get(uretimEmriId) ?? []).some((e) => e.id === emirId)) throw ret('isEmriEmirDisi', 'isEmriId');
+    return adim?.durum === 'bekliyor' ? null : isEmriId;
+  }
+  return opNo === null ? null : (await emirAdimlari(db, [uretimEmriId])).find((a) => a.opNo === opNo && a.durum !== 'bekliyor')?.isEmriId ?? null;
+}
+
 // Ölçüm yalnız eklenir; uygunluk balonun sınırından sunucuda hesaplanır. Numuneye giren ölçü numunenin kilidini alır: aynı anda
-// verilen kararla yarışmaz.
-export async function olcumYaz(db: Db, kisiId: number, kaynak: KmOlcumKaynagi, g: KmOlcumVerisi): Promise<KmOlcum[]> {
+// verilen kararla yarışmaz. Makineyi yalnız terminal bilir; bilinmeyen makine ve alet boş yazılır.
+// `aletDenetimsiz`: tezgah ölçümü yapılmıştır ve terminalde kalır; aleti sonradan geçersiz olduysa da yazılır ki uygunsuz aletin ölçümleri eksik sayılmasın.
+export async function olcumYaz(db: Db, kisiId: number, kaynak: KmOlcumKaynagi, g: KmOlcumVerisi, { makineId = null, aletDenetimsiz = false }: { makineId?: number | null; aletDenetimsiz?: boolean } = {}): Promise<KmOlcum[]> {
   const malzemeNo = await emirParcasi(db, g.uretimEmriId);
   await kapanmisEmreYazma(db, g.uretimEmriId);
   let numune: sorgular.NumuneSatiri | null = null;
@@ -537,13 +553,15 @@ export async function olcumYaz(db: Db, kisiId: number, kaynak: KmOlcumKaynagi, g
   const balonlar = await sorgular.etkinBalonlar(db, istenen);
   const red = olcumIstegiReddi({ uretimEmriId: g.uretimEmriId, emirMalzemeNo: malzemeNo, istenen, balonlar, numune });
   if (red !== null) throw ret(red, red === 'numuneEmirDisi' || red === 'numuneKararli' ? 'numuneId' : 'olcumler');
+  if (!aletDenetimsiz) for (const id of new Set(g.olcumler.flatMap((o) => o.aletId ?? []))) if (!(await olcumAletiGecerliMi(db, id))) throw ret('aletGecersiz', 'olcumler');
+  const isEmriId = await olcumunAdimi(db, g.uretimEmriId, g.isEmriId, numune?.opNo ?? null);
   const balonHaritasi = new Map(balonlar.map((b) => [b.id, b]));
   const satirlar = g.olcumler.map((o) => {
     const sonuc = olcumSonucu(balonHaritasi.get(o.balonId)!, o);
     if ('ret' in sonuc) throw ret(sonuc.ret, 'olcumler');
     return {
       balonId: o.balonId, uretimEmriId: g.uretimEmriId, numuneId: g.numuneId ?? null, deger: o.deger ?? null, nitel: o.nitel ?? null,
-      uygun: sonuc.uygun, kaynak, parcaSayisi: g.parcaSayisi ?? null, kisiId,
+      uygun: sonuc.uygun, kaynak, parcaSayisi: g.parcaSayisi ?? null, kisiId, isEmriId, makineId, aletId: o.aletId ?? null,
     };
   });
   const idler = new Set(await sorgular.olcumleriEkle(db, satirlar));

@@ -442,14 +442,14 @@ const OLCUM_SECIMI = `SELECT id::int AS id, balon_id AS "balonId", uretim_emri_i
     kaynak, parca_sayisi AS "parcaSayisi", kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman FROM kalite_merkezi_olcum`;
 
 export async function olcumleriEkle(
-  db: Db, satirlar: readonly { balonId: number; uretimEmriId: number; numuneId: number | null; deger: string | null; nitel: string | null; uygun: boolean; kaynak: string; parcaSayisi: number | null; kisiId: number }[],
+  db: Db, satirlar: readonly { balonId: number; uretimEmriId: number; numuneId: number | null; deger: string | null; nitel: string | null; uygun: boolean; kaynak: string; parcaSayisi: number | null; kisiId: number; isEmriId: number | null; makineId: number | null; aletId: number | null }[],
 ): Promise<number[]> {
   const idler: number[] = [];
   for (const s of satirlar) {
     const r = await db.tek<{ id: number }>(
-      `INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, numune_id, deger, nitel, uygun, kaynak, parca_sayisi, kisi_id)
-       VALUES ($1, $2, $3, $4::numeric, $5, $6, $7, $8, $9) RETURNING id::int AS id`,
-      [s.balonId, s.uretimEmriId, s.numuneId, s.deger, s.nitel, s.uygun, s.kaynak, s.parcaSayisi, s.kisiId],
+      `INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, numune_id, deger, nitel, uygun, kaynak, parca_sayisi, kisi_id, is_emri_id, makine_id, olcu_aleti_id)
+       VALUES ($1, $2, $3, $4::numeric, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id::int AS id`,
+      [s.balonId, s.uretimEmriId, s.numuneId, s.deger, s.nitel, s.uygun, s.kaynak, s.parcaSayisi, s.kisiId, s.isEmriId, s.makineId, s.aletId],
     );
     idler.push(r!.id);
   }

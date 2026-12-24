@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
-import { bolunmezSure, baslikSatiri, dallar, dikkatAcikMi, dikkatKapali, dikkatMetni, hazirlikMetni, isPaketiMi, kutudaMi, kutuGorunumleri, kutuSatirlari, ustBilgisi, satirEylemi, satirlar, tesiseGore, yapilanDegeri, yarinaCevir, type Bakis, type EylemYetkisi, type Kutu, type Satir } from './kurallar.ts';
+import { bolunmezSure, baslikSatiri, dallar, dikkatAcikMi, dikkatKapali, dikkatMetni, hazirlikMetni, isinDurumu, isPaketiMi, kutudaMi, kutuGorunumleri, kutuSatirlari, ustBilgisi, satirEylemi, satirlar, tesiseGore, yapilanDegeri, yarinaCevir, type Bakis, type EylemYetkisi, type Kutu, type Satir } from './kurallar.ts';
+import { isHali, paketKartDurumu } from '../hazirlik/kurallar.ts';
 import { AN, ornekCevap } from './ornek.ts';
-import { durusNedeni, ekipAdi, hedefNotu, kumeler, sutunlariKur, vardiyaMetni } from './sutunlar.tsx';
+import { durusNedeni, ekipAdi, hedefNotu, kumeler, paketMetni, sutunlariKur, vardiyaMetni } from './sutunlar.tsx';
 
 // 4714: Üretim tablosunun kuralları. Veri uydurmadır (ornek.ts).
 const c = ornekCevap();
@@ -215,6 +216,28 @@ describe('yazılar', () => {
     expect(hazirlikMetni(c, dal('makine', 'ORN-M3'))).toBeNull();
     expect(hazirlikMetni(c, kur('emir')[0]!)).toEqual({ metin: '1 / 1 madde', ton: 'run' });
   });
+  // Aynı iş Hazırlık listesinin girdisiyle ve panonun girdisiyle okunur; iki ekran aynı durumu yazar.
+  it('hazırlık durumu, Hazırlık listesinin durumudur: sekiz hâl', () => {
+    const m = (hal: 'tamam' | 'eksik' | 'uyari') => [{ madde: 'malzeme' as const, hal }, { madde: 'yayin' as const, hal: 'eksik' as const }, { madde: 'cnc' as const, hal: 'gerekmez' as const }];
+    const haller = [
+      ['draft', 'bekliyor', m('eksik'), 'eksik'], ['draft', 'bekliyor', m('uyari'), 'uyarili'], ['draft', 'bekliyor', m('tamam'), 'hazir'], [null, 'bekliyor', m('tamam'), 'hazir'],
+      ['published', 'bekliyor', m('tamam'), 'terminalde'], ['published', 'bekliyor', m('eksik'), 'eksik'], ['published', 'calisiyor', m('eksik'), 'terminalde'], ['done', 'tamam', m('tamam'), 'biten'],
+    ] as const;
+    for (const [paket, durum, maddeler, beklenen] of haller) {
+      const s = kur('emir').find((x) => x.is!.isEmriId === 12)!;
+      expect(isinDurumu({ is: { ...s.is!, durum }, hazirlik: { ...s.hazirlik!, paket, maddeler: [...maddeler] } })).toBe(beklenen);
+      const sonuc = durum === 'calisiyor' ? { state: 'running' as const } : null;
+      const kart = paketKartDurumu({ status: paket ?? 'draft' }, sonuc);
+      const satir = { paket: { dirty: paket === null }, sonuc: null, durum: kart, bitti: kart === 'done' };
+      expect(isHali(satir, maddeler.map((x) => ({ madde: x.madde, hal: x.hal === 'uyari' ? 'eksik' : x.hal, uyarir: x.hal === 'uyari' })), String).durum).toBe(beklenen);
+    }
+    expect(isinDurumu(dal('makine', 'ORN-M1'))).toBeNull();
+  });
+  it('paket: gönderildikten sonra değişen "Terminalde" yazmaz', () => {
+    const h = kur('emir')[0]!.hazirlik!;
+    expect([h, { ...h, uyariylaGitti: true }, { ...h, gonderilecek: 'degisti' as const, uyariylaGitti: true }, { ...h, gonderilecek: 'cizimsiz' as const }, { ...h, paket: null }, null].map(paketMetni))
+      .toEqual(['Terminalde', 'Uyarıyla gönderildi', 'Değişti, gönderilmedi', 'Değişti, gönderilmedi', null, null]);
+  });
   it('en yakın bakım: hiç yapılmamış plan önce gelir', () => {
     const y = ornekCevap();
     y.bakim!.planlar.push({ id: 'p3', makineId: 1, baslik: 'Kayış', sonraki: null, kalanGun: null, durum: 'gecikti' });
@@ -238,6 +261,26 @@ describe('işlem', () => {
     expect(hazirla({ ...yayin('eksik'), paket: 'done' })).toBeNull();
     expect(hazirla({ ...yayin('gerekmez'), paket: null })).toBeNull();
   });
+  it('değişmiş paket yeniden gönderilir: beklerken ve sürerken; biten işte, göndermeyen kişide değil', () => {
+    const h = { maddeler: [], eksik: 0, paket: 'published' as const, gonderilecek: 'degisti' as const };
+    expect(hazirla(h)).toBe('gonder');
+    expect(hazirla({ ...h, paket: 'done' })).toBeNull();
+    expect(hazirla(h, { ...HEPSI, gonder: false })).toBeNull();
+    expect(hazirla(h, { ...HEPSI, hazirlik: false })).toBe('geri-cek');
+    const suren = { ...is(11), hazirlik: { ...is(11).hazirlik!, gonderilecek: 'cizimsiz' as const } };
+    expect(satirEylemi(c, suren, HEPSI)).toBe('gonder');
+    expect(satirEylemi(c, suren, { ...HEPSI, gonder: false })).toBeNull();
+    expect(satirEylemi(c, suren, { ...HEPSI, hazirlik: false })).toBeNull();
+    // İstasyonu kalkmış iş terminale gidemez: beklerken geri çekilir, sürerken işlemi yoktur.
+    const yersiz = (s: Satir): Satir => ({ ...s, is: { ...s.is!, istasyonId: null, istasyon: null } });
+    expect(satirEylemi(c, yersiz(suren), HEPSI)).toBeNull();
+    expect(satirEylemi(c, yersiz({ ...suren, is: { ...suren.is!, durum: 'bekliyor' }, hazirlik: { ...suren.hazirlik!, paket: 'published', maddeler: [] } }), HEPSI)).toBe('geri-cek');
+    expect(satirEylemi(c, { ...suren, is: { ...suren.is!, durum: 'tamam' } }, HEPSI)).toBeNull();
+  });
+  it('istasyonu atanmamış iş gönderilmez, hazırlanır', () => {
+    const s = { ...is(12), is: { ...is(12).is!, istasyonId: null, istasyon: null }, hazirlik: { ...is(12).hazirlik!, maddeler: [], eksik: 0, paket: 'draft' as const } };
+    expect(satirEylemi(c, s, HEPSI)).toBe('hazirla');
+  });
   it('yetkisi olmayana işlem yazılmaz: göndermeyen hazırlar, hazırlamayan ve göndermeyen düğme görmez', () => {
     const taslak = { maddeler: [{ madde: 'yayin' as const, hal: 'eksik' as const }], paket: 'draft' as const };
     expect(hazirla(taslak, { ...HEPSI, gonder: false })).toBe('hazirla');
@@ -255,6 +298,26 @@ describe('işlem', () => {
   });
 });
 
+describe('istasyonu atanmamış iş', () => {
+  const o = ornekCevap();
+  const y: typeof o = { ...o, isler: o.isler.map((i) => (i.isEmriId === 14 ? { ...i, istasyonId: null, istasyon: null } : i)) };
+  it('makine bakışında "Yeri belli değil" dalında, nedeniyle ve bir kez; öteki bakışlarda da görünür', () => {
+    const l = dallar(y, 'makine').filter((u) => u.isler.some((i) => i.isEmriId === 14));
+    expect(l.map((u) => [u.kod, u.ad, u.isler.length])).toEqual([['Yeri belli değil', 'Planlamada kaynak bekliyor', 1]]);
+    expect(kur('emir', y).filter((s) => s.is?.isEmriId === 14)).toHaveLength(1);
+    expect(dallar(o, 'makine').some((u) => u.kod === 'Yeri belli değil')).toBe(false);
+  });
+  it('tanınmayan istasyonun çağrısıyla aynı daldadır; çağrı kutusu dalı bırakır', () => {
+    const z = { ...y, makine: { ...y.makine!, cagrilar: [{ ...y.makine!.cagrilar[0]!, istasyonId: null, makineId: null }] } };
+    expect(dallar(z, 'makine').filter((u) => u.kod === 'Yeri belli değil').map((u) => [u.ad, u.isler.length])).toEqual([['Kaynak bekleyen iş ve istasyonu tanınmayan kayıt', 1]]);
+    expect(adlar(kutuSatirlari(z, 'makine', 'cagri'))).toEqual(['Yeri belli değil:14']);
+  });
+  it('tesisi yoktur: her tesiste durur', () => {
+    expect(tesiseGore(y, (kod) => kod === 'ORN-S1').isler.map((i) => i.isEmriId)).toContain(14);
+    expect(tesiseGore(o, (kod) => kod === 'ORN-S1').isler.map((i) => i.isEmriId)).not.toContain(14);
+  });
+});
+
 describe('yarın', () => {
   const y = yarinaCevir(c, c.hedef!.kaynaklar.map((k) => ({ ...k, yapilan: 0, planaGore: null, ...(k.tur === 'makine' && k.id === 2 ? { planlanan: null, isler: [] } : {}) })));
   it('yalnız hedef değişir; kutu yarının hedefini ve hedefsiz makineleri sayar ve onlara süzer', () => {
@@ -265,5 +328,22 @@ describe('yarın', () => {
   it('hedef bölümü kapalı kişide yarın da kapalıdır', () => {
     const k = ornekCevap(['hedef']);
     expect(yarinaCevir(k, c.hedef!.kaynaklar).hedef).toBeNull();
+  });
+});
+
+describe('istasyonu tanınmayan kayıt (4714)', () => {
+  const yersizIs = { ...c, isler: c.isler.map((i) => (i.isEmriId === 14 ? { ...i, istasyonId: null, istasyon: null } : i)) };
+  const x = {
+    ...yersizIs, makine: { ...c.makine!, cagrilar: [{ ...c.makine!.cagrilar[0]!, istasyonId: null, makineId: null }] },
+    bakim: { planlar: [], arizalar: [{ ...c.bakim!.arizalar[0]!, istasyonId: null, makineId: null }] },
+  };
+  it.each(['emir', 'kisi'] as const)('%s bakışında çağrı ve arıza kendi satırıyla görünür, ilgisiz istasyonsuz iş listelenmez', (b) => {
+    for (const k of ['cagri', 'bakim'] as const) {
+      expect(adlar(kutuSatirlari(x, b, k))).toEqual(['Yeri belli değil:-']);
+      expect(kutuSatirlari({ ...x, makine: { ...x.makine, cagrilar: [] }, bakim: { planlar: [], arizalar: [] } }, b, k)).toEqual([]);
+    }
+  });
+  it('işi olmayan makinenin geciken bakımı emir bakışında kendi satırıyla görünür', () => {
+    expect(adlar(kutuSatirlari(c, 'emir', 'bakim'))).toEqual(['ORN-UE-1:13', 'ORN-M3:-']);
   });
 });

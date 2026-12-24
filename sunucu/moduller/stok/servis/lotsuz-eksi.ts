@@ -1,13 +1,13 @@
 import type { Db } from '#cekirdek/db.ts';
 import { emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { binde, karsilanmayanEksiler, lotsuzSatirEksileri } from '../kurallar.ts';
+import { binde, karsilanmayanEksiler, lotsuzSatirEksileri, ortuluPay } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirAilesi, emirleriyle } from './kol-emri.ts';
 
 // 4975: lotsuz satır emirlerin ortağıdır; açık eksi ve duran parça satırın toplamından değil, emir emir okunur (kurallar: lotsuzSatirEksileri).
 // ortulen: satırın gösterdiğinden fazlası orada duran parça; satırdaki emirlerin parçası bakiye + ortulen kadardır.
 interface Yer { malzemeId: number; konumId: number; statuId: number | null }
-export interface LotsuzEksi extends Yer { konumKod: string; bakiye: bigint; ortulen: bigint; eksiler: ReadonlyMap<number, bigint> }
+export interface LotsuzEksi extends Yer { konumKod: string; bakiye: bigint; ortulen: bigint; eksiler: ReadonlyMap<number, bigint>; netler: ReadonlyMap<number, bigint> }
 const yerNo = (y: Yer): string => [y.malzemeId, y.konumId, y.statuId].join(':');
 function yereGore<T extends Yer>(l: readonly T[]): Map<string, T[]> {
   const m = new Map<string, T[]>();
@@ -26,9 +26,28 @@ export async function lotsuzEksiler(db: Db, malzemeler: readonly number[], g: { 
   const { ustleri } = await emirAilesi(db, [...new Set(satirlar.map((x) => x.uretimEmriId))]);
   return [...yereGore(satirlar).values()].flatMap((l) => {
     const [{ malzemeId, konumId, konumKod, statuId }, bakiye] = [l[0]!, binde(l[0]!.bakiye)];
-    const eksiler = lotsuzSatirEksileri(bakiye, toplamlar(l), ustleri);
-    return eksiler.size === 0 ? [] : [{ malzemeId, konumId, konumKod, statuId, bakiye, ortulen: [...eksiler.values()].reduce((t, x) => t + x, 0n), eksiler }];
+    const netler = toplamlar(l);
+    const eksiler = lotsuzSatirEksileri(bakiye, netler, ustleri);
+    return eksiler.size === 0 ? [] : [{ malzemeId, konumId, konumKod, statuId, bakiye, ortulen: [...eksiler.values()].reduce((t, x) => t + x, 0n), eksiler, netler }];
   });
+}
+// 4919: başka işin eksisi satırın bakiyesini azaltır; işin orada duran kendi parçası bakiyeden çoktur, satır hiç olmayabilir de. Döner: işin
+// (emirler) o satırda, gorunen dışında kullanabileceği parçası. Eksili satır yoksa tek okumadır.
+export type OrtuluParcaOkuyucu = (yer: Yer, emirler: readonly number[], gorunen: bigint) => bigint;
+export async function ortuluParcalar(db: Db, malzemeler: readonly number[]): Promise<OrtuluParcaOkuyucu> {
+  const satirlar = new Map((await lotsuzEksiler(db, malzemeler, { halsiz: true })).map((x) => [yerNo(x), x]));
+  if (satirlar.size === 0) return () => 0n;
+  const yolda = yereGore(await emirleriyle(db, await sorgular.lotsuzYoldakiler(db, [...satirlar.values()])));
+  return (yer, emirler, gorunen) => {
+    const s = satirlar.get(yerNo(yer));
+    if (s === undefined) return 0n;
+    const cikan = yolda.get(yerNo(yer)) ?? [];
+    const topla = (m: Iterable<[number, bigint]>, bizim: boolean): bigint => [...m].reduce((t, [e, x]) => (emirler.includes(e) === bizim ? t + x : t), 0n);
+    return ortuluPay({
+      kendi: topla(s.netler, true), kendiYolda: topla(toplamlar(cikan), true),
+      bakiye: s.bakiye, yolda: cikan.reduce((t, x) => t + binde(x.net), 0n), otekiEksi: topla(s.eksiler, false),
+    }, gorunen);
+  };
 }
 export interface IstasyonEksisi extends Yer { uretimEmriId: number; konumKod: string; miktar: bigint; karsiliklar: { konumKod: string; miktar: bigint }[] }
 // Kapanışın istasyon eksileri: emrin (ve ona katılmış kolun) onaylı eksiye düştüğü yerde hâlâ açık olan, oradaki lotlu parçayla karşılanmayan kısmı.

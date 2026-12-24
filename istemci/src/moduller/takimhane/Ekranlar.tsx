@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
-  AcikTeslim, AparatCevabi, EmirTakimListesi, HazirlanacaklarCevabi, KutuphaneCevabi, SeceneklerCevabi, TakimSatiri, TakimhaneOzeti,
+  AcikTeslim, AparatCevabi, EmirTakimListesi, EmirTakimOzetleriCevabi, HazirlanacaklarCevabi, KutuphaneCevabi, SeceneklerCevabi, TakimSatiri, TakimhaneOzeti,
 } from '#paylasilan/sozlesme/takimhane.ts';
 import { DurumKutusu, Dugme, Kart, Pencere, SayfaBasligi, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -10,16 +10,17 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirAparatlari } from './Aparat.tsx';
-import { AcikTeslimler, CikisFormu, IadePenceresi } from './CikisIade.tsx';
+import { AcikTeslimler, CikisFormu, IadePenceresi, type IadeKaydi } from './CikisIade.tsx';
 import { kutuphaneRaflari, referansKatalogu } from '../cnc-kurulum/disari.ts';
+import { EmirListesi, type EmirSuzgeci } from './EmirListesi.tsx';
 import { EmirTakimDuzenleyici, EmirTakimlari } from './EmirTakimlari.tsx';
 import { aparatSatiri, kartTeslimleri } from './envanter.ts';
 import { useGenis } from './genis.ts';
-import { type IadeDurumu } from './gosterim.ts';
 import { BAGSIZ_RAF, kutuphaneSatirlari, type KutuphaneSatiri } from './kutuphane.ts';
 import { kartliReferansRaflari } from './referans.ts';
 import { BaglaPenceresi, GirisPenceresi, KartAcPenceresi, KutuphaneListesi, type PencereTuru } from './Kutuphane.tsx';
 import { BekleyenIadeCipi, KonumOzeti, KritikListe } from './Parcalar.tsx';
+import { useTasima } from './Tasima.tsx';
 import { TopluGiris } from './Toplu.tsx';
 import { TakimAyrinti } from './TakimAyrinti.tsx';
 import './takimhane.css';
@@ -33,6 +34,7 @@ function useTakimlar() {
 const aparatTakim = (a: AparatCevabi['satirlar'][number]): TakimSatiri => ({
   kartKimlik: a.kartKimlik, kod: a.kod, ad: a.ad, kategori: 'Aparat', sinif: 'diger', capMm: null, kesiciSayisi: null, isoKodu: null, malzemeGruplari: [],
   yenidenBilenir: false, izleme: 'adet', rafKodu: a.rafKodu, konumlar: a.konumlar, toplam: a.toplam, kritikSeviye: null,
+  kullanilabilir: a.serbest, saglam: (a.konumlar.raf ?? 0) + (a.konumlar.tezgah ?? 0) + (a.konumlar.kisi ?? 0), tasinabilir: a.tasinabilir,
   kutuphaneKimligi: null, kartDurumu: 'aktif', gozler: [], omurYuzde: null,
 });
 
@@ -55,10 +57,10 @@ function useTeslim({ cikti, alindi }: { cikti: (g: CikisGirdisi) => void; alindi
     onError: (h) => { bildirim.bildir('hata', hataIletisi(h, 'Çıkış kaydedilemedi.')); },
   });
   const iadeAl = useMutation({
-    mutationFn: (g: { teslim: AcikTeslim; adet: number; durum: IadeDurumu; neden: string }) => {
+    mutationFn: (g: IadeKaydi & { teslim: AcikTeslim }) => {
       const istekKimligi = yeniIstekKimligi();
       return api.post('/takimhane/iade', {
-        kartKimlik: g.teslim.kartKimlik, konumKimligi: g.teslim.konumKimligi, adet: g.adet, durum: g.durum, neden: g.neden === '' ? null : g.neden, istekKimligi,
+        kartKimlik: g.teslim.kartKimlik, konumKimligi: g.teslim.konumKimligi, adet: g.adet, durum: g.durum, neden: g.neden, sonuc: g.sonuc, istekKimligi,
       }, { istekKimligi });
     },
     onSuccess: () => { alindi(); bildirim.bildir('tamam', 'İade alındı.'); yenile(); },
@@ -101,6 +103,7 @@ export function useTeslimPencereleri(yetkili: boolean) {
   const teslimler = teslimSorgusu.data?.teslimler ?? [];
   const bekliyor = secenekler.isPending || takimSorgusu.isPending || aparatSorgusu.isPending;
   const hata = secenekler.error ?? takimSorgusu.error ?? aparatSorgusu.error;
+  const iadeKarti = iade === null ? null : tumu.find((x) => x.kartKimlik === iade.kartKimlik) ?? null;
   const formTakimlari = cikis?.takimlar ?? tumu;
   const pencereler = (
     <>
@@ -122,6 +125,7 @@ export function useTeslimPencereleri(yetkili: boolean) {
       </Pencere>
       <IadePenceresi
         key={iade === null ? 'kapali' : `${String(iade.konumKimligi)}-${String(iade.kartKimlik)}`} teslim={iade}
+        aparat={iadeKarti?.kategori === 'Aparat'} yenidenBilenir={iadeKarti?.yenidenBilenir ?? true}
         kapat={() => { iadeYaz(null); }} onayla={(g) => { if (iade) iadeAl.mutate({ teslim: iade, ...g }); }}
       />
     </>
@@ -168,6 +172,7 @@ export function TakimhaneGenel() {
   const aparat = useQuery({ queryKey: anahtarlar.aparat, queryFn: () => api.get<AparatCevabi>('/takimhane/aparat') });
   const teslimYetkisi = yetki.var('takimhane.cikis-iade');
   const t = useTeslimPencereleri(teslimYetkisi);
+  const tasima = useTasima();
   const git = useNavigate();
   // 4090-5: kart -> listesinde olduğu ilk gönderilmemiş açık emir (satırdaki Hazırla oraya gider).
   const hazirlanacaklar = useQuery({ queryKey: anahtarlar.hazirlanacaklar, enabled: teslimYetkisi, queryFn: () => api.get<HazirlanacaklarCevabi>('/takimhane/hazirlanacaklar') });
@@ -214,13 +219,14 @@ export function TakimhaneGenel() {
     acikYaz(satirlar.find((s) => s.takim?.kartKimlik === k.kartKimlik)
       ?? { anahtar: `t:${String(k.kartKimlik)}`, raf: BAGSIZ_RAF, rafAnahtari: null, kimlik: null, ad: k.ad, kod: k.kod, takim: k, ornek: false });
   };
-  const islem = { teslimler, teslimEt: t.teslimEt, teslimAl: t.teslimAl };
+  const islem = { teslimler, teslimEt: t.teslimEt, teslimAl: t.teslimAl, tasi: tasima.tasi };
   return (
     <div className="tc-tkm-yigin">
       <SayfaBasligi
         baslik="Takımhane" simge="tool"
         ek={<BekleyenIadeCipi sayi={o.bekleyenIade} ac={t.listeAc} />}
-        birincil={teslimYetkisi ? { etiket: 'Çıkış yap', simge: 'truck', yap: () => { t.cikisAc(); } } : undefined}
+        // Ortak başlık telefonda simgeli düğmenin metnini gizler; burada düğme metniyle görünsün diye dar ekranda simge verilmez.
+        birincil={teslimYetkisi ? { etiket: 'Çıkış yap', simge: genis ? 'truck' : undefined, yap: () => { t.cikisAc(); } } : undefined}
       />
       <div className="tc-tkm-ust-yatay">
         <Kart baslik="Şu an nerede" simge="pin"><KonumOzeti konumlar={o.konumlar} /></Kart>
@@ -238,6 +244,7 @@ export function TakimhaneGenel() {
         <TakimAyrinti satir={seciliSatir} ozelKalemler={k.ozelKalemler} kapat={() => { acikYaz(null); }} islem={islem} yerinde={genis} />
       </div>
       {t.pencereler}
+      {tasima.pencere}
       {/* Açılış ve sayım toplu girişi (3762): Excel satır satır ön izlenir; boş göz açılış, dolu göz kör sayım. Tek satır için listedeki düğme. */}
       <Pencere acik={toplu} kapat={() => { topluYaz(false); }} baslik="Excel'den açılış ve sayım" tur="orta">
         {toplu && <TopluGiris kalemler={satirlar} />}
@@ -260,30 +267,32 @@ export function EmirTakimlariSayfasi() {
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const yetki = useYetki();
-  const secenekler = useQuery({ queryKey: [...anahtarlar.ozet, 'secenekler-emir'], queryFn: () => api.get<SeceneklerCevabi>('/takimhane/secenekler') });
+  const emirler = useQuery({ queryKey: anahtarlar.emirOzetleri, queryFn: () => api.get<EmirTakimOzetleriCevabi>('/takimhane/emirler') });
   const takimlar = useTakimlar();
   // Envanter satırındaki Hazırla emri adresle getirir (?emir=).
   const [adres, adresYaz] = useSearchParams();
   const emirId = adres.get('emir') ?? '';
-  const emirYaz = (id: string) => { adresYaz(id === '' ? {} : { emir: id }, { replace: true }); };
+  const emirYaz = (id: string) => { adresYaz(id === '' ? {} : { emir: id }); duzenYaz(false); };
   const [duzen, duzenYaz] = useState(false);
+  // Süzgeç sayfadadır: emirden listeye dönünce kalır.
+  const [suzgec, suzgecYaz] = useState<EmirSuzgeci>('tumu');
   const liste = useQuery({
     queryKey: anahtarlar.emirListesi(emirId), enabled: emirId !== '',
     queryFn: () => api.get<EmirTakimListesi>(`/takimhane/emirler/${emirId}/takimlar`),
   });
+  const yenile = (c: EmirTakimListesi) => {
+    istemci.setQueryData(anahtarlar.emirListesi(emirId), c);
+    void istemci.invalidateQueries({ queryKey: ['takimhane'], predicate: (q) => q.queryKey[1] !== 'emir' });
+  };
   const kaydet = useMutation({
     mutationFn: (satirlar: { cep: string; kartKimlik: number; adet: number }[]) => {
       const istekKimligi = yeniIstekKimligi();
       return api.post<EmirTakimListesi>(`/takimhane/emirler/${emirId}/takimlar`, { satirlar }, { istekKimligi });
     },
-    onSuccess: (c) => { istemci.setQueryData(anahtarlar.emirListesi(emirId), c); duzenYaz(false); bildirim.bildir('tamam', 'Takım listesi kaydedildi.'); },
+    onSuccess: (c) => { yenile(c); duzenYaz(false); bildirim.bildir('tamam', 'Takım listesi kaydedildi.'); },
     onError: (h) => { bildirim.bildir('hata', hataIletisi(h, 'Takım listesi kaydedilemedi.')); },
   });
   // 4090-5 Hazırla: set toplandı işareti, sonra tezgâha tek tuşla gönderim (emre bağlı Takımhane çıkışı; tezgâh alınca stok yürür).
-  const yenile = (c: EmirTakimListesi) => {
-    istemci.setQueryData(anahtarlar.emirListesi(emirId), c);
-    void istemci.invalidateQueries({ queryKey: ['takimhane'], predicate: (q) => q.queryKey[1] !== 'emir' });
-  };
   const hazirla = useMutation({
     mutationFn: () => api.post<EmirTakimListesi>(`/takimhane/emirler/${emirId}/hazirla`, {}, { istekKimligi: yeniIstekKimligi() }),
     onSuccess: (c) => { yenile(c); bildirim.bildir('tamam', 'Takımlar hazırlandı.'); },
@@ -301,15 +310,19 @@ export function EmirTakimlariSayfasi() {
   const t = useTeslimPencereleri(yetki.var('takimhane.cikis-iade'));
   return (
     <div className="tc-tkm-yigin">
-      <SayfaBasligi baslik="Emir takımları" simge="tool" />
-      <Kart baslik="Emir" simge="list">
-        {secenekler.isPending ? <DurumKutusu durum="yukleniyor" /> : (
-          <Secim
-            etiket="Üretim emri" value={emirId} onChange={(e) => { emirYaz(e.target.value); duzenYaz(false); }} bosSecenek="Emir seçin"
-            secenekler={(secenekler.data?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: `${e.emirNo} · ${e.parca}` }))}
-          />
-        )}
-      </Kart>
+      <SayfaBasligi baslik="Emir takımları" simge="tool" geri={emirId === '' ? undefined : { etiket: 'Bütün emirler', yap: () => { emirYaz(''); } }} />
+      {emirler.isError && <DurumKutusu durum="hata" hata={emirler.error} mesaj="Emirler yüklenemedi." yenile={() => { void emirler.refetch(); }} />}
+      {emirler.isPending && <DurumKutusu durum="yukleniyor" />}
+      {emirler.data && (
+        <Kart baslik={emirId === '' ? 'Açık emirler' : 'Emir'} simge="list">
+          {emirId === '' ? <EmirListesi emirler={emirler.data.emirler} suzgec={suzgec} suzgecYaz={suzgecYaz} sec={(id) => { emirYaz(String(id)); }} /> : (
+            <Secim
+              etiket="Üretim emri" value={emirId} onChange={(e) => { emirYaz(e.target.value); }} bosSecenek="Emir seçin"
+              secenekler={emirler.data.emirler.map((e) => ({ deger: String(e.id), baslik: `${e.emirNo} · ${e.parca}` }))}
+            />
+          )}
+        </Kart>
+      )}
       {liste.isError && <DurumKutusu durum="hata" hata={liste.error} mesaj="Takım listesi yüklenemedi." yenile={() => { void liste.refetch(); }} />}
       {liste.data && (duzen && takimlar.data ? (
         <Kart baslik={`${liste.data.emirNo} takım listesi`} simge="edit">

@@ -18,7 +18,7 @@ import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 
 // 5010: emre elle verilen malzeme, iş bölününce bölünen işin sayımında da kullanılır. Ölçü her dizide aynı: bütün parçalar sayılır, stok sıfıra
 // iner, eksi satır ve ayrılan kalmaz. K numaraları kabul maddeleridir. Veriler uydurmadır.
-// Testler dört dosyadadır (elle-payi, -zincir, -geri, -esanli); her dosya kendi veritabanıyla koşar. describe içinde bir kez çağrılır.
+// Testler birkaç dosyaya bölünmüştür (elle-payi, elle-payi-*); her dosya kendi veritabanıyla koşar. describe içinde bir kez çağrılır.
 const PAROLA = 'dogru-parola-1';
 export interface Cevap<T = unknown> { durum: number; govde: T }
 export interface Dizi { id: number; ham: number; ikinci: number; konum: number; statuler: number[] }

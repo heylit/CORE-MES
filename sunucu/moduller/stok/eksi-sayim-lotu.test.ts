@@ -18,6 +18,7 @@ import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, kararliSayimiSonuclandir, operatorTerminaliyle, smartesSayimi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimStatusuCozucusuKaydet, lotKilitle, lotuBol, sayimLotuSoyu, sayimLotuYeten } from './servis.ts';
+import * as sorgular from './sorgular.ts';
 
 // Eksi sayım seçilen lotta sayılmış olandan fazlasını düşemez; bölünmüş, birleşmiş ve numarası değişmiş lotta sayım soydan izlenir.
 const PAROLA = 'dogru-parola-1';
@@ -292,6 +293,10 @@ describe('stok: eksi sayımda lot sınırı (gerçek PostgreSQL)', () => {
     const x = await tekLot(6);
     const A2 = (await bol(x.A, '2', x.mm)).id;
     const B = await birlestir(x.A, A2);
+    // Üst lotun girişi hem bölmeden hem birleşmeden gelir: birleşen lotun kendi girişidir.
+    const p = (await o().vt.tek<{ id: number; konum: number }>(
+      'SELECT p.id::int AS id, b.konum_id AS konum FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id AND b.miktar > 0 WHERE p.refakat_partisi_id = $1 AND p.malzeme_id = $2', [B, x.mm]))!;
+    assert.deepEqual((await sorgular.geriAlinmamisUretimGirisleri(o().vt, p.konum, p.id, null)).map((g) => [Number(g.miktar), g.ust]), [[6, false]]);
     const C = (await istasyondaLot('3', x)).ul.id;
     assert.equal(await say(x.e, 3, C), null);
     await redYazmaz(x.e, () => say(x.e, -7, B), FAZLA(6));
@@ -371,6 +376,13 @@ describe('stok: eksi sayımda lot sınırı (gerçek PostgreSQL)', () => {
     assert.equal((await o().vt.tek<{ n: number }>('SELECT sum(adet)::int AS n FROM uretim_sayimi WHERE is_emri_id = $1', [x.adim]))!.n, 1);
   });
 
+  test('lot seçilmeden elle düşülen sayım, hiçbir lota tek başına yetmese de geçer', async () => {
+    const x = await ikiLot(2, 2);
+    const r = await terminal(x.e, { tur: 'saglam', adet: -3 }, false);
+    assert.deepEqual([r.durum, r.mesaj], [200, null]);
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT sum(adet)::int AS n FROM uretim_sayimi WHERE is_emri_id = $1', [x.adim]))!.n, 1);
+  });
+
   test('E18: hurda düzeltmesi de lotla sınırlı', async () => {
     const x = await ikiLot(0, 0);
     const hn = await neden();
@@ -391,11 +403,14 @@ describe('stok: eksi sayımda lot sınırı (gerçek PostgreSQL)', () => {
       for (const dusulen of [2, 0]) {
         const x = await tekLot(6, true);
         const A2 = (await bol(x.A, '2', x.mm)).id;
+        const uretimAni = (await o().vt.tek<{ z: Date }>('SELECT max(zaman) AS z FROM uretim_sayimi WHERE is_emri_id = $1', [x.adim]))!.z;
         if (dusulen > 0) assert.equal(await say(x.e, -dusulen, A2, true), null);
         await redYazmaz(x.e, () => say(x.e, -5, x.A, true), dusulen > 0 ? 'Sağlam adet sıfırın altına inemez.' : FAZLA(4));
         await o().vt.tx((db) => kararliSayimiSonuclandir(db, kisiler.get('yonetici')!, x.e, karar));
         assert.deepEqual(await net(x.adim, { ...x, A2 }), { [`A ${tur}`]: 4, ...(dusulen > 0 ? {} : { [`A2 ${tur}`]: 2 }) });
         assert.deepEqual([await kaliteStogu(x.A, x.mm), await kaliteStogu(A2, x.mm)], [{ [kalite]: 4 }, dusulen > 0 ? {} : { [kalite]: 2 }]);
+        // Karar sayımı üretildiği anda bırakır, karar anına taşımaz.
+        if (dusulen === 0) assert.deepEqual(await o().vt.sorgu('SELECT DISTINCT zaman AS z FROM uretim_sayimi WHERE is_emri_id = $1', [x.adim]), [{ z: uretimAni }]);
         if (karar !== 'onay') continue;
         // Karardan sonra pay ikinci kez verilmez.
         await redYazmaz(x.e, () => say(x.e, -3, A2), dusulen > 0 ? YOK : FAZLA(2));

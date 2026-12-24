@@ -26,8 +26,9 @@ export const ozellikYaz = (db: Db, o: OzellikYaz): Promise<unknown[]> =>
      RETURNING kart_no`, [o.kartNo, o.sinif, o.capMm, o.kesiciSayisi, o.isoKodu, [...o.malzemeGruplari], o.yenidenBilenir, o.izleme]);
 
 export interface EmirTakimSatiri { cep: string; kartNo: number; adet: number }
-export const emirTakimlari = (db: Db, emirId: number): Promise<EmirTakimSatiri[]> =>
-  db.sorgu<EmirTakimSatiri>('SELECT cep, kart_no AS "kartNo", adet FROM takimhane_emir_takimi WHERE uretim_emri_id = $1 ORDER BY cep, kart_no', [emirId]);
+export const emirTakimlari = (db: Db, emirIdler: readonly number[]): Promise<(EmirTakimSatiri & { emirId: number })[]> =>
+  emirIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    'SELECT uretim_emri_id AS "emirId", cep, kart_no AS "kartNo", adet FROM takimhane_emir_takimi WHERE uretim_emri_id = ANY($1::int[]) ORDER BY uretim_emri_id, cep, kart_no', [[...emirIdler]]);
 export const emirTakimlariniSil = (db: Db, emirId: number): Promise<unknown[]> =>
   db.sorgu('DELETE FROM takimhane_emir_takimi WHERE uretim_emri_id = $1 RETURNING id', [emirId]);
 export const emirTakimiEkle = (db: Db, emirId: number, s: EmirTakimSatiri): Promise<unknown[]> =>
@@ -39,15 +40,21 @@ export const kartVarMi = async (db: Db, kartNo: number): Promise<boolean> =>
   (await db.tek<{ no: number }>('SELECT no FROM malzeme_katalog_karti WHERE no = $1', [kartNo])) !== null;
 
 // 4090-5 Hazırla: emir başına tek satır; gönderim stokta Takımhane çıkışıdır, burada yalnız kim ve ne zaman.
-export interface HazirlikSatiri { hazirlayanKisiId: number; hazirlandi: string; teslimEdenKisiId: number | null; teslimEdildi: string | null; surum: number }
-export const hazirlik = (db: Db, emirId: number): Promise<HazirlikSatiri | null> =>
-  db.tek<HazirlikSatiri>(
-    `SELECT hazirlayan_kisi_id AS "hazirlayanKisiId", ${zamanMetni('hazirlandi')} AS hazirlandi, teslim_eden_kisi_id AS "teslimEdenKisiId",
+export interface HazirlikSatiri { emirId: number; hazirlayanKisiId: number; hazirlandi: string; teslimEdenKisiId: number | null; teslimEdildi: string | null; surum: number }
+export const hazirliklar = (db: Db, emirIdler: readonly number[]): Promise<HazirlikSatiri[]> =>
+  emirIdler.length === 0 ? Promise.resolve([]) : db.sorgu<HazirlikSatiri>(
+    `SELECT uretim_emri_id AS "emirId", hazirlayan_kisi_id AS "hazirlayanKisiId", ${zamanMetni('hazirlandi')} AS hazirlandi, teslim_eden_kisi_id AS "teslimEdenKisiId",
             ${zamanMetni('teslim_edildi')} AS "teslimEdildi", surum
-       FROM takimhane_emir_hazirligi WHERE uretim_emri_id = $1`, [emirId]);
-// Çift basış ya da iki kişi: ikinci işaret satır açmaz (boş döner).
+       FROM takimhane_emir_hazirligi WHERE uretim_emri_id = ANY($1::int[])`, [[...emirIdler]]);
+// Aynı anda süren gönderim bitmeden plan okunmaz: yoksa gönderilen set yeniden "hazırlandı" olurdu.
+export const hazirligiKilitle = (db: Db, emirId: number): Promise<unknown[]> =>
+  db.sorgu('SELECT uretim_emri_id FROM takimhane_emir_hazirligi WHERE uretim_emri_id = $1 FOR UPDATE', [emirId]);
+// Çift basış ya da iki kişi: ikinci işaret satır açmaz (boş döner). Gönderilmiş hazırlık yeni tur için yeniden açılır.
 export const hazirlikAc = (db: Db, emirId: number, kisiId: number): Promise<unknown[]> =>
-  db.sorgu('INSERT INTO takimhane_emir_hazirligi (uretim_emri_id, hazirlayan_kisi_id) VALUES ($1, $2) ON CONFLICT (uretim_emri_id) DO NOTHING RETURNING uretim_emri_id', [emirId, kisiId]);
+  db.sorgu(
+    `INSERT INTO takimhane_emir_hazirligi AS h (uretim_emri_id, hazirlayan_kisi_id) VALUES ($1, $2)
+     ON CONFLICT (uretim_emri_id) DO UPDATE SET hazirlayan_kisi_id = $2, hazirlandi = now(), teslim_eden_kisi_id = NULL, teslim_edildi = NULL, surum = h.surum + 1
+      WHERE h.teslim_edildi IS NOT NULL RETURNING uretim_emri_id`, [emirId, kisiId]);
 export const hazirlikGonderildi = (db: Db, emirId: number, kisiId: number, surum: number): Promise<unknown[]> =>
   db.sorgu(
     `UPDATE takimhane_emir_hazirligi SET teslim_eden_kisi_id = $2, teslim_edildi = now(), surum = surum + 1
@@ -55,11 +62,6 @@ export const hazirlikGonderildi = (db: Db, emirId: number, kisiId: number, surum
 // Liste değişince gönderilmemiş hazırlık düşer: işaret eski listeye aitti.
 export const gonderilmemisHazirligiSil = (db: Db, emirId: number): Promise<unknown[]> =>
   db.sorgu('DELETE FROM takimhane_emir_hazirligi WHERE uretim_emri_id = $1 AND teslim_edildi IS NULL RETURNING uretim_emri_id', [emirId]);
-// Hazırlanacaklar: takım listesi olup tezgâha gönderilmemiş emirler ve listedeki kartlar (açık olup olmadığını çağıran süzer).
-export interface HazirlanacakSatiri { emirId: number; kartlar: number[] }
-export const hazirlanacaklar = (db: Db): Promise<HazirlanacakSatiri[]> =>
-  db.sorgu<HazirlanacakSatiri>(
-    `SELECT t.uretim_emri_id AS "emirId", array_agg(DISTINCT t.kart_no ORDER BY t.kart_no) AS kartlar
-       FROM takimhane_emir_takimi t LEFT JOIN takimhane_emir_hazirligi h ON h.uretim_emri_id = t.uretim_emri_id
-      WHERE h.teslim_edildi IS NULL
-      GROUP BY t.uretim_emri_id ORDER BY t.uretim_emri_id`, []);
+// Takım listesi yazılmış emirler (açık olup olmadığını çağıran süzer).
+export const listeliEmirler = async (db: Db): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>('SELECT DISTINCT uretim_emri_id AS id FROM takimhane_emir_takimi ORDER BY uretim_emri_id')).map((r) => r.id);

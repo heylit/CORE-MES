@@ -278,14 +278,14 @@ export const acikTaslagi = (db: Db, kisiId: number): Promise<SenaryoSatiri | nul
 export const sonCanliyaAlma = (db: Db): Promise<{ zaman: string; kisiId: number } | null> =>
   db.tek(`SELECT to_json(kapanma) #>> '{}' AS zaman, kapatan_kisi_id AS "kisiId" FROM plan_senaryosu
            WHERE durum = 'canliya_alindi' ORDER BY kapanma DESC, id DESC LIMIT 1`);
-// Son canlıya alınan taslak, çalışma kaydının son yazımından sonra mı açıldı: taslak kayıtlı çalışmadan kurulduğu için arada yazma yoksa
-// canlıya giden o çalışmadır. Çalışma ya da canlıya alma yoksa false. Taslağın anı isteğin başlangıcıdır; yazmanınki yazıldığı andır
-// (planlamaKaydiGuncelle): canlıya almadan önce başlayıp sonra biten yazma da sonradır.
+// Son canlıya alınan taslak, çalışmanın şimdiki sürümünden mi kuruldu. Çalışma ya da canlıya alma yoksa false. Sürümü izlenmeyen eski
+// taslakta saate bakılır: taslağın anı isteğin başlangıcı, yazmanınki yazıldığı andır (planlamaKaydiGuncelle); canlıya almadan önce
+// başlayıp sonra biten yazma da sonradır.
 export const calismaSonYayindan = async (db: Db, anahtar: string): Promise<boolean> =>
   (await db.tek<{ v: boolean }>(`SELECT EXISTS (
      SELECT 1 FROM plan_planlama_kaydi k,
-       (SELECT acilma FROM plan_senaryosu WHERE durum = 'canliya_alindi' ORDER BY kapanma DESC, id DESC LIMIT 1) s
-      WHERE k.anahtar = $1 AND k.guncellendi <= s.acilma) AS v`, [anahtar]))!.v;
+       (SELECT acilma, surum_izli, calisma_surumu FROM plan_senaryosu WHERE durum = 'canliya_alindi' ORDER BY kapanma DESC, id DESC LIMIT 1) s
+      WHERE k.anahtar = $1 AND CASE WHEN s.surum_izli THEN k.surum = s.calisma_surumu ELSE k.guncellendi <= s.acilma END) AS v`, [anahtar]))!.v;
 // 510 a: taban planın ilk yazılışından sonraki canlıya almalar (ilk canlıya alma tabanı yazar, sayılmaz), yeniden eskiye.
 export async function canliyaAlmalar(db: Db): Promise<{ tabanZamani: string | null; satirlar: { senaryoId: number; ad: string; kisiId: number; zaman: string; kapaliKisitlar: string[] | null }[] }> {
   const t = (await db.tek<{ z: string | null }>("SELECT to_json(min(zaman)) #>> '{}' AS z FROM plan_taban"))!.z;
@@ -343,8 +343,14 @@ export async function senaryoCogalt(db: Db, kaynakId: number, ad: string, kisiId
 
 export const senaryoBilgiYaz = (db: Db, id: number, ad: string, aciklama: string | null) =>
   db.sorgu('UPDATE plan_senaryosu SET ad = $2, aciklama = $3, surum = surum + 1 WHERE id = $1', [id, ad, aciklama]);
+// İçerik değişince taslak artık kurulduğu çalışmanın kendisi değildir: çalışma sürümü boşalır.
 export const senaryoSurumArtir = async (db: Db, id: number): Promise<number> =>
-  (await db.tek<{ surum: number }>('UPDATE plan_senaryosu SET surum = surum + 1 WHERE id = $1 RETURNING surum', [id]))!.surum;
+  (await db.tek<{ surum: number }>('UPDATE plan_senaryosu SET surum = surum + 1, calisma_surumu = NULL WHERE id = $1 RETURNING surum', [id]))!.surum;
+// Motor ayarı ve kuralı yerleşimi değiştirmez; çalışma sürümü kalır.
+export const senaryoAyarSurumuArtir = (db: Db, id: number) =>
+  db.sorgu('UPDATE plan_senaryosu SET surum = surum + 1 WHERE id = $1', [id]);
+export const calismaSurumuYaz = (db: Db, id: number, calismaSurumu: number) =>
+  db.sorgu('UPDATE plan_senaryosu SET calisma_surumu = $2 WHERE id = $1', [id, calismaSurumu]);
 // Canlıya yalnız onaydaki, vazgeçme yalnız açık taslak kapanır.
 export const senaryoKapat = (db: Db, id: number, durum: 'canliya_alindi' | 'vazgecildi', kisiId: number) =>
   db.sorgu('UPDATE plan_senaryosu SET durum = $2, kapanma = now(), kapatan_kisi_id = $3, surum = surum + 1 WHERE id = $1 AND durum = $4',
@@ -355,7 +361,7 @@ export const kardesTaslaklar = (db: Db, id: number, taban: number): Promise<{ id
 export const senaryoDurumYaz = (db: Db, id: number, durumdan: 'acik' | 'onayda', duruma: 'acik' | 'onayda') =>
   db.sorgu('UPDATE plan_senaryosu SET durum = $3, surum = surum + 1 WHERE id = $1 AND durum = $2', [id, durumdan, duruma]);
 export const tabanYenile = (db: Db, id: number) =>
-  db.sorgu('UPDATE plan_senaryosu SET taban_plan_surumu = (SELECT surum FROM plan_durumu), surum = surum + 1 WHERE id = $1', [id]);
+  db.sorgu('UPDATE plan_senaryosu SET taban_plan_surumu = (SELECT surum FROM plan_durumu), surum = surum + 1, calisma_surumu = NULL WHERE id = $1', [id]);
 
 // Değişiklikleri at: taslak yeniden canlının kopyası olur, defterin kayıtları kaldırılmış olur (379 a: silinmez), taban yenilenir.
 export async function senaryoSifirla(db: Db, id: number, kisiId: number): Promise<void> {
