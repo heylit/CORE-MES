@@ -57,7 +57,8 @@ export const kapanacaklar = (db: Db, adimIdleri: readonly number[], acilis: Date
           coalesce(sum(k.satir) FILTER (WHERE k.ne <> 'hareket'), 0)::int AS "sayimSatiri", coalesce(sum(k.satir) FILTER (WHERE k.ne = 'hareket'), 0)::int AS hareket
      FROM (${KAPANACAKLAR}) k GROUP BY k.is_emri_id`, [[...adimIdleri], acilis]);
 
-// Baştan alınan işin satırında açılış tabanına girmiş adet: kopmaya kadar okunan; o zamana kadar hiç okunmamışsa ilk okunanı.
+// Baştan alınan işin satırında açılış tabanında sayılan adet: kopmaya kadar okunan; hiç okunmamışsa ilk okunanı. Aynanın onu görüp görmediği
+// SmartES saatiyle kesin ayrılamaz: iki kez yazmaktansa yazılmaz, eksiği Devreye alma farkı gösterir.
 const TABANDAKI = `CASE WHEN e.taban_ani IS NULL OR y.baslangic >= e.taban_ani THEN 0 ELSE coalesce(
        (SELECT sum(o.adet) FROM smartes_adet_onayi o WHERE o.smartes_id = y.smartes_id AND o.tur = 'saglam' AND o.olusma <= e.taban_ani),
        (SELECT o.adet FROM smartes_adet_onayi o WHERE o.smartes_id = y.smartes_id AND o.tur = 'saglam' ORDER BY o.id LIMIT 1), y.saglam) END`;

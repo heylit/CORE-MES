@@ -112,7 +112,7 @@ export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular/lot/sorgular.t
 export { bitisGeriAlmaEkle, isEmriniYenidenAc, sonBitirmeKaydi } from './sorgular/is-emri/sorgular.ts';
 export { acikTelafi, ustKaydiYenidenAc, yenidenBaslat } from './sorgular/ust-emir/sorgular.ts';
 export {
-  type AdimYonetimi, adimYonetimi, calismaDevriYaz, calismaSahibiYaz, type DevralmaAdimi, devralmaAdimlari, type DevralmaEmri, devralmaEmri, devralinanSayimlari, type SmartesSayimi, type YonetimAdimi, type YonetimIzi,
+  type AdimYonetimi, adimYonetimi, calismaDevriYaz, calismaSahibiYaz, coreYonetimindeAc, kisininYonettikleri, type DevralmaAdimi, devralmaAdimlari, type DevralmaEmri, devralmaEmri, devralinanSayimlari, type DevralinanSmartesAdimi, devralinanSmartesAdimlari, type SmartesSayimi, type YonetimAdimi, type YonetimIzi,
   yonetimIzi, type YonetimKaydi, yonetimiYaz, yonetimKaydiYaz,
 } from './sorgular/smartes-devralma/sorgular.ts';
 export { esitlemeAniYaz, type EmirBagi, type KopmaAdimi, type KopmaIzi, kopmaIzleri, type KopmaKaydi, kopmaYaz, type KopmaZinciri, kopmaZinciri, smartesBaglariniSok, yerineAcilanEmir } from './sorgular/smartes-kopma/sorgular.ts';

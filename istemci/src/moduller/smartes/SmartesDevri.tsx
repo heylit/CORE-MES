@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { DevralmaAdedi, DevralmaAdimi, DevralmaOnizlemesi, SmartesSayimSecimi, YonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
-import { Bant, CokSatir, Dugme, DurumKutusu, Pencere, Tablo, useBildirim, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Bant, CokSatir, Dugme, DurumKutusu, Pencere, Rozet, Tablo, useBildirim, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -159,6 +159,20 @@ const kopmaSutunlari = (emirId: number): Sutun<Kopma>[] => [
     },
   },
 ];
+type SatirDurumu = YonetimKayitlariCevabi['satirlar'][number];
+const satirMetni = (x: SatirDurumu): ReactNode => {
+  if (!x.acik) return x.adimKapali ? 'Kapalı' : 'Kapalı; iş sürecekse SmartES’te yeniden açın';
+  if (!x.guncellenir) return x.adimKapali ? 'SmartES’teki satır açık, orada kapatın' : 'Açık; iş bitince SmartES’te kapatın';
+  if (x.neden !== null) return <span className="tc-gd-islem"><Rozet ton="hata">Gönderilemedi</Rozet><span>{x.neden}</span></span>;
+  if (x.bekliyor) return 'Değişiklik sıradaki gönderimde gider';
+  return x.adimKapali ? 'Açık; adımı SmartES bitirdi, iş tamamsa orada kapatın' : 'Açık; emir adedi ve kapanış SmartES’e gider';
+};
+const SATIR_SUTUNLARI: readonly Sutun<SatirDurumu>[] = [
+  { anahtar: 'adim', baslik: 'Adım', sabit: 'sol', kirilmaz: true, hucre: (x) => `OP ${String(x.opNo)}` },
+  { anahtar: 'no', baslik: 'SmartES no', mono: true, kirilmaz: true, hucre: (x) => x.smartesNo },
+  { anahtar: 'durum', baslik: 'SmartES’teki satır', kartTamSatir: true, hucre: satirMetni },
+  { anahtar: 'gonderim', baslik: 'Son gönderim', kirilmaz: true, hucre: (x) => (x.sonGonderim === null ? YOK : zamanMetni(x.sonGonderim)) },
+];
 // Emrin geçmişindeki devralma, sayım değişikliği ve bağ koparma; hiç yapılmamışsa bölüm çıkmaz.
 export function YonetimKayitlari({ emirId }: { emirId: number }) {
   const kayitlar = useQuery({ queryKey: anahtarlar.yonetimKayitlari(emirId), queryFn: () => api.get<YonetimKayitlariCevabi>(`/smartes/devralma/${String(emirId)}/kayitlar`) });
@@ -167,8 +181,24 @@ export function YonetimKayitlari({ emirId }: { emirId: number }) {
   const d = kayitlar.data;
   return (
     <>
-      {d.kopmalar.length > 0 && <Tablo etiket="SmartES bağı" sutunlar={kopmaSutunlari(emirId)} satirlar={d.kopmalar} satirAnahtari={(k) => k.zaman} />}
-      {d.kayitlar.length > 0 && <Tablo etiket="SmartES yönetimi" sutunlar={KAYIT_SUTUNLARI} satirlar={d.kayitlar} satirAnahtari={(k) => k.zaman} />}
+      {d.satirlar.length > 0 && (
+        <>
+          <h3 className="tc-smartes-baslik">SmartES satırları</h3>
+          <Tablo etiket="SmartES satırları" sutunlar={SATIR_SUTUNLARI} satirlar={d.satirlar} satirAnahtari={(x) => String(x.opNo)} />
+        </>
+      )}
+      {d.kopmalar.length > 0 && (
+        <>
+          <h3 className="tc-smartes-baslik">SmartES bağı</h3>
+          <Tablo etiket="SmartES bağı" sutunlar={kopmaSutunlari(emirId)} satirlar={d.kopmalar} satirAnahtari={(k) => k.zaman} />
+        </>
+      )}
+      {d.kayitlar.length > 0 && (
+        <>
+          <h3 className="tc-smartes-baslik">Yönetim değişiklikleri</h3>
+          <Tablo etiket="SmartES yönetimi" sutunlar={KAYIT_SUTUNLARI} satirlar={d.kayitlar} satirAnahtari={(k) => k.zaman} />
+        </>
+      )}
     </>
   );
 }

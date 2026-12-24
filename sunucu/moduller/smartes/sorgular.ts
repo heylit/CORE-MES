@@ -1624,14 +1624,15 @@ export async function hazirligiAdimiActiMi(db: Db, smartesId: number): Promise<b
 // 4915: adımın süren çalışmasını SmartES mi bitirdi: hareketi yazılmış her satırın bitişi de yazılmıştır. Kişi bitirdiyse o an çalışan satırın
 // bitişi yazılamamış kalır. Yalnız hazırlığı yazılmış satır adımı çalıştırmamıştır, sayılmaz; adımı hazırlığıyla kendisi açan sayılır (olayı
 // taşımayan eski hazırlık, adımın ilk bitişinden önceyse açmış olamaz).
-export async function adimiSmartesBitirdi(db: Db, isEmriId: number): Promise<boolean> {
-  const r = await db.tek<{ evet: boolean | null }>(
+export async function smartesinBitirdikleri(db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> {
+  if (isEmriIdleri.length === 0) return new Set();
+  return new Set((await db.sorgu<{ id: number }>(
     `WITH satir AS (
-       SELECT bool_or(tur = 'bitir') AS bitti, bool_and(tur = 'ayar') AS hazirlik, bool_or(olay_id IS NOT NULL) AS olayli, min(yazilma) AS ilk,
+       SELECT is_emri_id AS id, bool_or(tur = 'bitir') AS bitti, bool_and(tur = 'ayar') AS hazirlik, bool_or(olay_id IS NOT NULL) AS olayli, min(yazilma) AS ilk,
               min(yazilma) FILTER (WHERE tur = 'bitir') AS bitis
-         FROM smartes_hareket WHERE is_emri_id = $1 AND durum = 'yazildi' GROUP BY smartes_id)
-     SELECT bool_and(x.bitti) AS evet FROM satir x WHERE NOT (x.hazirlik AND (x.olayli OR x.ilk < (SELECT min(b.bitis) FROM satir b)))`, [isEmriId]);
-  return r?.evet === true;
+         FROM smartes_hareket WHERE is_emri_id = ANY($1::int[]) AND durum = 'yazildi' GROUP BY is_emri_id, smartes_id)
+     SELECT x.id FROM satir x WHERE NOT (x.hazirlik AND (x.olayli OR x.ilk < (SELECT min(b.bitis) FROM satir b WHERE b.id = x.id)))
+      GROUP BY x.id HAVING bool_and(x.bitti)`, [[...isEmriIdleri]])).map((x) => x.id));
 }
 
 // 4623 B (Risk k4): taze okunmuş, SmartES'te bitmemiş ve hiç hareketi CORE'a yazılmamış satırlar (kişi eşlemesi bekleyen gibi).

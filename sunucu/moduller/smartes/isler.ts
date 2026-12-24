@@ -15,6 +15,7 @@ import {
 } from './servis.ts';
 import { hesapTuru } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
+import { satirGuncellemeTuru } from './satir-guncelleme.ts';
 import { yazilamayanBildirimTuru } from './yazilamayan-bildirimi.ts';
 
 // İşler her zaman koşar; istek ancak "SmartES bağlantısı" ayarı açık ve TMIV2_SMARTES_ADRESI varken çıkar (karar 3b: okuma ve yazma birlikte).
@@ -117,13 +118,20 @@ export function gonderimTetiginiSifirla(saat: () => Date = () => new Date()): vo
   sonGonderim = null;
   tetikSaati = saat;
 }
+// 4850: devralınmış emirlerin SmartES satırları aynı işte, gönderimden sonra güncellenir (kendi ayarı kapalıysa istek atmaz).
+async function gonderimVeGuncelleme(vt: Veritabani, o: TurOrtami): ReturnType<typeof gonderimTuru> {
+  const r = await gonderimTuru(vt, o);
+  const g = await satirGuncellemeTuru(vt, o);
+  if (g.tur !== 'islendi') return r;
+  return r.tur === 'islendi' ? { ...r, gonderilen: r.gonderilen + g.gonderilen, kapanan: r.kapanan + g.kapanan, hatali: r.hatali + g.hatali } : r;
+}
 export async function gonderimTiki(vt: Veritabani, saat: () => Date = () => new Date(), o: TurOrtami = ortam): Promise<IsBekliyor | undefined> {
   const simdi = saat().getTime();
   const tetik = gonderimTetigi;
   if (!gonderimZamaniMi(simdi, sonGonderim, tetik)) return undefined;
   sonGonderim = simdi;
   if (gonderimTetigi === tetik) gonderimTetigi = null;
-  return kapiliTur(vt, 'smartes-is-emri-gonderimi', () => gonderimTuru(vt, o), saat);
+  return kapiliTur(vt, 'smartes-is-emri-gonderimi', () => gonderimVeGuncelleme(vt, o), saat);
 }
 
 const okumaIsi = (kaynak: OkumaKaynagi) => kapili(`smartes-okuma-${kaynak}`, OKUMA_TIKI_MS, (vt) => okumaTuru(vt, kaynak, ortam));
