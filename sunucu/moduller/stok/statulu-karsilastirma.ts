@@ -3,9 +3,8 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { StatuluKarsilastirmaCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirDurumlari, emirNolari } from '../uretim-emirleri/disari.ts';
-import { elleAnahtari, karsilastirmaHesapla, type SurecKaynagi } from './karsilastirma-kurallar.ts';
+import { elleAnahtari, karsilastirmaHesapla, type ElleKaydi, type SurecKaynagi } from './karsilastirma-kurallar.ts';
 import { binde, bindenMetin, sahipsizStatuluHesapla } from './kurallar.ts';
-import { elleVerilenleriOku } from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
 
 // Rota adımı ve emir ilerlemesi Reçete ve Rota'nındır; o modül stoğu okuduğu için kaynak kablolamada kaydedilir.
@@ -13,16 +12,16 @@ export type SurecKaynagiCozucusu = (db: Db, kullanici: Kullanici) => Promise<Sur
 let surecKaynagi: SurecKaynagiCozucusu | null = null;
 export function surecKaynagiCozucusu(c: SurecKaynagiCozucusu): void { surecKaynagi = c; }
 
-// Sayımın istediği ile stoktan gerçekte çekilen arasındaki fark, elle verilenin sayımda yeniden düşülmeyen kısmıdır (kurallar.ts havuzPayi).
-async function elleGecenler(db: Db, kaynak: SurecKaynagi): Promise<Map<string, bigint>> {
-  const ciftler = new Map((kaynak.surec?.satirlar ?? []).flatMap((s) => s.emirler.flatMap((e) => e.kok.emirler.map((id) => [elleAnahtari(id, e.tasinan.malzemeNo), { id, malzemeNo: e.tasinan.malzemeNo }] as const))));
-  const elle = await elleVerilenleriOku(db, [...new Set([...ciftler.values()].map((c) => c.id))]);
-  return new Map([...ciftler].flatMap(([anahtar, c]) => {
-    const v = elle.girdi(c.id, c.malzemeNo);
-    if (v === undefined) return [];
-    const gecen = (v.sayilan ?? v.cekilen) - v.cekilen;
-    return gecen > 0n && v.elle > 0n ? [[anahtar, gecen < v.elle ? gecen : v.elle] as const] : [];
-  }));
+async function elleKayitlari(db: Db, kaynak: SurecKaynagi): Promise<Map<string, ElleKaydi>> {
+  const emirler = (kaynak.surec?.satirlar ?? []).flatMap((s) => s.emirler);
+  const netler = emirler.length === 0 ? [] : await sorgular.emirlerinStatuNeti(db, [...new Set(emirler.flatMap((e) => e.kok.emirler))], [...new Set(emirler.map((e) => e.tasinan.malzemeNo))]);
+  const kayitlar = new Map<string, ElleKaydi>();
+  for (const n of netler) {
+    const k = elleAnahtari(n.uretimEmriId, n.malzemeId), x = kayitlar.get(k) ?? { elle: 0n, statude: new Map<number, bigint>() };
+    if (n.statuId === null) x.elle += binde(n.miktar); else x.statude.set(n.statuId, binde(n.miktar));
+    kayitlar.set(k, x);
+  }
+  return kayitlar;
 }
 
 export async function statuluKarsilastirma(db: Db, kullanici: Kullanici): Promise<StatuluKarsilastirmaCevabi> {
@@ -32,7 +31,7 @@ export async function statuluKarsilastirma(db: Db, kullanici: Kullanici): Promis
   const rezerveler = (malzemeler.length === 0 ? [] : await sorgular.rezerveler(db, malzemeler)).flatMap((r) => (r.statuId === null ? [] : [{ ...r, statuId: r.statuId }]));
   const durumlar = await emirDurumlari(db, [...new Set(rezerveler.map((r) => r.uretimEmriId))]);
   const satirlar = karsilastirmaHesapla({
-    stoklar, kaynak, elleVerilenler: await elleGecenler(db, kaynak), izler: malzemeler.length === 0 ? [] : await sorgular.statuSonHareketleri(db, malzemeler),
+    stoklar, kaynak, elleVerilenler: await elleKayitlari(db, kaynak), izler: malzemeler.length === 0 ? [] : await sorgular.statuSonHareketleri(db, malzemeler),
     sahipsizler: sahipsizStatuluHesapla(stoklar, rezerveler.map((r) => ({ malzemeId: r.malzemeId, statuId: r.statuId, miktar: binde(r.miktar), emirDurumu: durumlar.get(r.uretimEmriId) ?? null }))),
   });
   const kartlar = await malzemeOzetleri(db, [...new Set(satirlar.flatMap((s) => [s.malzemeId, ...(s.urunId === null ? [] : [s.urunId])]))]);
