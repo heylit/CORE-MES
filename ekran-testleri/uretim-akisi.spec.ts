@@ -1103,7 +1103,7 @@ test('Üretim akışı: Nereden pasif öğeler ve boş miktar, fason Nereye adet
     await page.route(yol, (r) => {
       yollar.push({ yol: new URL(r.request().url()).pathname, govde: r.request().postDataJSON() });
       if (yol.endsWith('iptal-et')) satirlar = satirlar.map((x) => (x.id === 'h1' ? { ...x, nereden: { ...IST_A, rota: true, islem: null } } : x));
-      return r.fulfill({ json: {} });
+      return r.fulfill({ json: yol.endsWith('fason-gidis') ? { hareketId: 1, tasinamayan: 5 } : {} });
     });
   }
   await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
@@ -1159,6 +1159,9 @@ test('Üretim akışı: Nereden pasif öğeler ve boş miktar, fason Nereye adet
   await fason.getByRole('button', { name: 'Onayla' }).click();
   await expect.poll(() => yollar.at(-1)?.yol).toBe('/api/adimli-emirler/7/is-emirleri/5/fason-gidis');
   expect(yollar.at(-1)!.govde).toEqual({ adet: 12 });
+  // 5057: taşınamayan adet varken hücreden gönderim de "gönderildi" demez, uyarır.
+  await expect(page.getByText('fasona gönderildi; 5 adet stoktan taşınamadı', { exact: false })).toBeVisible();
+  await expect(page.getByText('Fasona gönderildi.', { exact: true })).toHaveCount(0);
 
   // Açık isteğin Geri al'ı isteği sürümüyle iptal eder.
   await tablo.getByRole('button', { name: 'Geri al: istek' }).click();
