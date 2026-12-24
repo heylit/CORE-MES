@@ -233,7 +233,7 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
         temizle={() => { seciliYaz(new Set()); sonSecilenYaz(null); }} />
       {topluSonuc !== null && <p className="km-st-kp-oneri" role="status">{topluSonuc}</p>}
       <div onPaste={panodan} ref={tabloKabi}>
-        <Tablo etiket="Balonlama listesi" kip="kayit" sutunlar={balonTablosu} satirlar={balonlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
+        <Tablo etiket="Balonlama listesi" sabitSira kip="kayit" sutunlar={balonTablosu} satirlar={balonlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
       </div>
       {yapistirilan !== null && (
         <ExcelYapistirPenceresi<YapistirilanBalon> ilk={yapistirilan} sutunlar={YAPISTIRMA_SUTUNLARI} satirAnahtari={(y) => y.k} oku={yapistirmaOku}
@@ -252,7 +252,7 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
       )}
       <h3 className="km-st-kp-alt-baslik">Proses karakteristikleri</h3>
       {taslak.proses.length === 0 ? <p className="km-st-soluk">Proses karakteristiği yok. Takım ömrü, fırın sıcaklığı gibi balonsuz parametreler burada yazılır.</p> : (
-        <Tablo etiket="Proses karakteristikleri" kip="kayit" sutunlar={prosesTablosu} satirlar={taslak.proses} satirAnahtari={(p) => p.anahtar} />
+        <Tablo etiket="Proses karakteristikleri" sabitSira kip="kayit" sutunlar={prosesTablosu} satirlar={taslak.proses} satirAnahtari={(p) => p.anahtar} />
       )}
       <div><Dugme tur="ikincil" simge="plus" disabled={yaziyor || rota.length === 0} onClick={prosesEkle}>Proses satırı ekle</Dugme></div>
     </>
