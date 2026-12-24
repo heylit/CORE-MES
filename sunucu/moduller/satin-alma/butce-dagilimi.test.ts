@@ -87,7 +87,7 @@ describe('4947 alımın bütçe dağılımı ve gerçekleşme raporu (gerçek Po
     return { t: son, k1, k2, a: a.id, b: b.id };
   }
   const baslik = (teklifId: string, ek: Record<string, unknown> = {}) => ({
-    teklifId, yeniFirma: null, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim', teslimYeri: '', tedarikciNotu: '', icNot: '', ...ek,
+    teklifId, yeniFirma: null, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim', teslimYeri: '', tedarikciNotu: '', icNot: '', tedarikciGerekcesi: 'Deneme', ...ek,
   });
   const pay = (kalemId: string, teklifId: string, miktar: string, birimFiyat: string, ek: Record<string, unknown> = {}) =>
     ({ kalemId, teklifId, miktar, birimFiyat, beklenenTeslim: null, notlar: '', ...ek });
