@@ -25,7 +25,7 @@ const yayin = {
     },
     balonlar: [{ no: 1, nominal: 'Ø42 H7', sinif: 'CC', kritik: false }],
     operasyonlar: [{ opNo: 10, ad: 'Torna' }, { opNo: 20, ad: 'Yıkama' }],
-    bosOperasyonlar: [{ opNo: 20, ad: 'Yıkama', gerekce: 'ORN yalnız temizlik' }],
+    bosOperasyonlar: [{ opNo: 20, ad: 'Yıkama', operasyonId: 2, gerekce: 'ORN yalnız temizlik' }],
   },
 } satisfies PfmeaYayinCevabi;
 

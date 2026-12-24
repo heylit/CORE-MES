@@ -19,7 +19,7 @@ import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { yururlukteOperasyonlar } from '../rota/disari.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
-import { type GorevliAksiyon, aksiyonGorevIslemi, apKurallariReddi, eylemOnceligi, pfmeaPanoOzeti, pfmeaReddi, pfmeaYapiReddi, zincirOgeReddi } from './kurallar.ts';
+import { oncekiGerekceler, type GorevliAksiyon, aksiyonGorevIslemi, apKurallariReddi, eylemOnceligi, pfmeaPanoOzeti, pfmeaReddi, pfmeaYapiReddi, zincirOgeReddi } from './kurallar.ts';
 import { pfmeaPanoSatirlari } from './sorgular.ts';
 
 // PFMEA (3848-2): parça başına tek kayıt, satırlar rotanın operasyonuna ve Kalite Merkezi balonuna bağlı; AP ayar tablosundan.
@@ -39,6 +39,12 @@ describe('PFMEA kuralları (saf)', () => {
     assert.equal(eylemOnceligi([], 9, 9, 9), null);
     assert.equal(eylemOnceligi([kural([9, 10], [9, 10], [9, 10], 'yuksek')], 8, 9, 9), null, 'sınırın dışı uymaz');
     assert.equal(eylemOnceligi([kural([9, 10], [9, 10], [9, 10], 'yuksek')], 10, 10, 10), 'yuksek', 'üst sınır dahil');
+  });
+  test('PF-1b son yayının gerekçesi operasyonla taşınır: araya adım girip numara kayınca yeni operasyona önerilmez (4967 PR-1)', () => {
+    const son = [{ operasyonId: 7, gerekce: 'ORN yıkama' }];
+    assert.deepEqual(oncekiGerekceler([{ opNo: 10, operasyonId: 5 }, { opNo: 20, operasyonId: 7 }], son), [{ opNo: 20, gerekce: 'ORN yıkama' }]);
+    assert.deepEqual(oncekiGerekceler([{ opNo: 10, operasyonId: 5 }, { opNo: 20, operasyonId: 9 }, { opNo: 30, operasyonId: 7 }], son), [{ opNo: 30, gerekce: 'ORN yıkama' }]);
+    assert.deepEqual(oncekiGerekceler([{ opNo: 20, operasyonId: 9 }], son), [], 'rotadan kalkan operasyon');
   });
   test('PF-2 AP aralığı ters olamaz; olmayan balon, açık aksiyonda tamamlanma, tamamlanmamış zincirde sonraki puan, eksik sonraki puan reddedilir', () => {
     assert.equal(apKurallariReddi(kurallar), null);
@@ -537,7 +543,7 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual((await oku('proses')).pfmea!.yayinlar, p.yayinlar, 'reddedilen yayın kayıt bırakmaz');
     const { revizyon } = await tamam<{ revizyon: number }>('proses', 'POST', yy, { surum, bosOperasyonlar: liste });
     const y = pfmeaYayinCevabi.parse(await tamam('planlama', 'GET', `/proses/pfmea/yayin?malzemeNo=${String(parca)}&revizyon=${String(revizyon)}`));
-    assert.deepEqual(y.icerik.bosOperasyonlar, bos.map((x, i) => ({ opNo: x.opNo, gerekce: `ORN neden ${String(i)}`, ad: x.ad })));
+    assert.deepEqual(y.icerik.bosOperasyonlar, bos.map((x, i) => ({ opNo: x.opNo, gerekce: `ORN neden ${String(i)}`, ad: x.ad, operasyonId: x.operasyonId })));
     const sonra = (await oku('proses')).pfmea!;
     assert.deepEqual([sonra.yayinlar[0]?.revizyon, sonra.bosOperasyonlar], [revizyon, liste]);
   });
