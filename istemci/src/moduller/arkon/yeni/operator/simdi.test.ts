@@ -86,6 +86,6 @@ describe('sınır dışı ölçünün kapanması (4870 T2)', () => {
     const l = acikSinirDisiOlculer({ pkg: { plan: [...plan, { id: 3, nom: 'Ø5' }] }, meas: { 1: olcum(20.3), 2: olcum(8.4), 3: olcum(5.4, { cnt: 2, at: 50 }) } } as never);
     expect(ayrilanParcaninOlculeri(l, 2).map((x) => x.id)).toEqual([1, 2]);
     expect(ayrilanParcaninOlculeri(l, 3).map((x) => x.id)).toEqual([3]);
-    expect(ayrilanParcaninOlculeri(l, null).map((x) => x.id)).toEqual([1, 2]);
+    expect(ayrilanParcaninOlculeri(l, null)).toEqual([]);
   });
 });

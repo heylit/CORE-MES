@@ -64,6 +64,76 @@ describe('Şimdi satırından sınır dışı parça (4870 T2)', () => {
   }, 40000);
 });
 
+describe('Şimdi satırı: ilgisiz ölçü ve hazırlık maddesi (4870 T2)', () => {
+  it('düz "Hatalı" ve vazgeçilen pencere hiçbir ölçüyü kapatmaz; "Parçayı ayır" yalnız seçilen ölçünün parçasını kapatır', async () => {
+    const olcum = (v: number, cnt: number) => ({ v, ok: false, who: 'op', cnt, at: Date.now() - 10_000 + cnt * 1000 });
+    ac([paket(66, { plan: PLAN })], { meas: { 1: olcum(20.3, 1), 2: olcum(8.4, 2) } });
+    const asil = globalThis.fetch;
+    let gonderim = 0;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (!String(adres).endsWith('/uretim-emirleri/66/hatali')) return asil(adres, istek);
+      gonderim++;
+      return new Response(JSON.stringify({ kayitId: gonderim, hedefEmir: { id: 98, emirNo: 'UE-DENEME-66-K1' }, kolAcildi: false, uyari: null, karantinaLotu: null, saglamLotu: null } satisfies HataliCevabi), { status: 200 });
+    });
+    const pencere = async () => within(await screen.findByRole('dialog', { name: 'Hatalı parça' }));
+    const ayir = async (kacinci: number) => {
+      const p = await pencere();
+      fireEvent.click(p.getByRole('radio', { name: /Takım kırılması/ }));
+      fireEvent.click(p.getByRole('button', { name: /Kaliteye ayır/ }));
+      await waitFor(() => { expect(gonderim).toBe(kacinci); expect(screen.queryByRole('dialog', { name: 'Hatalı parça' })).toBeNull(); }, { timeout: 8000 });
+      await new Promise((r) => setTimeout(r, 300));
+    };
+    const acikGorevler = async () => {
+      const cok = within(satir()!).queryByRole('button', { name: /görev daha/ });
+      if (!cok) return satir()!.textContent ?? '';
+      fireEvent.click(cok);
+      const l = await screen.findByRole('dialog', { name: /^Yapılacaklar/ });
+      return l.textContent ?? '';
+    };
+    const ilkDugme = () => within(document.querySelector<HTMLElement>('[role="dialog"]') ?? satir()!).getAllByRole('button', { name: 'Parçayı ayır' })[0]!;
+    await waitFor(() => { expect(satir()?.textContent).toContain('Ölçü sınır dışı · Ø20'); }, { timeout: 10000 });
+    fireEvent.click(within(satir()!).getByRole('button', { name: 'Parçayı ayır' }));
+    fireEvent.click((await pencere()).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(await waitFor(() => { const b = screen.getByRole('button', { name: /^Hatalı$/ }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 }));
+    expect((await pencere()).queryByText(/Ø20: 20,3/)).toBeNull();
+    await ayir(1);
+    const acik = await acikGorevler();
+    expect([acik.includes('sınır dışı · Ø20'), acik.includes('sınır dışı · Ø8')]).toEqual([true, true]);
+    fireEvent.click(ilkDugme());
+    expect((await pencere()).getAllByText(/Ø20: 20,3/).length).toBeGreaterThan(0);
+    await ayir(2);
+    await waitFor(() => { expect(satir()?.textContent).toContain('sınır dışı · Ø8'); }, { timeout: 5000 });
+    expect(await acikGorevler()).not.toContain('sınır dışı · Ø20');
+  }, 40000);
+
+  it('hazırlık maddesinde "Yapıldı"nın cevabı gelmeden basılan Geri al kaybolmaz: cevaptan sonra gider, madde satıra döner', async () => {
+    ac([paket(67)], { state: 'queued' });
+    const asil = globalThis.fetch;
+    const adim = (tamam: boolean) => [{ id: 1, sira: 1, ad: 'ORN aparatı bağla', aciklama: null, tamam, asama: 'on_hazirlik', zorunlu: true }];
+    const giden: unknown[] = [];
+    let birak: (r: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (String(adres).endsWith('/uretim-emirleri/67/adimlar/1/tamamla')) {
+        const g = JSON.parse(String(istek?.body)) as { tamam: boolean };
+        giden.push(g);
+        return giden.length === 1 ? new Promise<Response>((r) => { birak = r; }) : new Response(JSON.stringify({ adimlar: adim(g.tamam) }), { status: 200 });
+      }
+      if (/\/uretim-emirleri\/67$/.test(String(adres))) return new Response(JSON.stringify({ adimlar: adim(false) }), { status: 200 });
+      return asil(adres, istek);
+    });
+    fireEvent.click(await waitFor(() => { expect(satir()?.textContent).toContain('ORN aparatı bağla'); return within(satir()!).getByRole('button', { name: 'Yapıldı' }); }, { timeout: 10000 }));
+    await waitFor(() => { expect(giden).toEqual([{ tamam: true }]); });
+    expect(satir()?.textContent ?? '').not.toContain('ORN aparatı bağla');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Geri al', hidden: true }))[0]!);
+    await waitFor(() => { expect(satir()?.textContent).toContain('ORN aparatı bağla'); });
+    expect(giden).toHaveLength(1);
+    await act(async () => { birak(new Response(JSON.stringify({ adimlar: adim(true) }), { status: 200 })); await Promise.resolve(); });
+    await waitFor(() => { expect(giden).toEqual([{ tamam: true }, { tamam: false }]); });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(satir()?.textContent).toContain('ORN aparatı bağla');
+  }, 40000);
+});
+
 describe('tek ileti yeri ve Geri al (4870 T2)', () => {
   it('uyarı gelince Geri al yerinde kalır ve son sayımı geri alır; uyarı terminalin üst çubuğundaki karttadır', async () => {
     ac([paket(62)]);

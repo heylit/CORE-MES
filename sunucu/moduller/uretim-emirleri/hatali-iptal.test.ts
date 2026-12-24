@@ -372,7 +372,19 @@ describe('uretim-emirleri hatalı kaydı iptali (4637 D6; gerçek PostgreSQL)', 
     await dur(a!.id);
     await dur(b!.id);
     await dur(b!.id);
+    const sistemin = await o().sahip.sorgu<{ id: number }>("SELECT id FROM durus_nedeni WHERE aktif AND kod IN ('IS-DEGISIMI', 'CIHAZ-DEVRI')");
+    assert.equal(sistemin.length, 2);
+    for (const n of sistemin) await dur(n.id);
     assert.deepEqual((await sikligi(ist)).durus, [{ kod: b!.kod, kayit: 2 }, { kod: a!.kod, kayit: 1 }]);
+    assert.deepEqual((await sikligi((await istasyon()).ist)).durus, []);
+    const eskit = async (gun: number) => {
+      await o().sahip.sorgu('ALTER TABLE uretim_olayi DISABLE TRIGGER USER');
+      await o().sahip.sorgu('UPDATE uretim_olayi SET zaman = zaman - make_interval(days => $2) WHERE is_emri_id = $1', [ie2, gun]);
+      await o().sahip.sorgu('ALTER TABLE uretim_olayi ENABLE TRIGGER USER');
+    };
+    await eskit(31);
+    assert.deepEqual((await sikligi(ist)).durus, []);
+    await eskit(-31);
     await o().sahip.sorgu('ALTER TABLE uretim_kaydi DISABLE TRIGGER USER');
     await o().sahip.sorgu("UPDATE uretim_kaydi SET baslatan_kaynak = 'smartes' WHERE is_emri_id = $1 AND olay = 'baslat'", [ie2]);
     await o().sahip.sorgu('ALTER TABLE uretim_kaydi ENABLE TRIGGER USER');

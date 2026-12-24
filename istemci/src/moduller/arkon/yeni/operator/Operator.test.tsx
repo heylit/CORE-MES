@@ -1073,13 +1073,13 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     await waitFor(() => { expect(sayi()).toContain('5'); }, { timeout: 10000 });
     // Ölçüm zamanı iletisi öndeyse ayrılan parçanın iletisi arkasında kalır.
     fireEvent.click(await screen.findByRole('button', { name: 'Bildirimi kapat' }, { timeout: 5000 }));
-    fireEvent.click(await waitFor(() => { const b = screen.getByRole('button', { name: /^Hatalı$/ }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 }));
+    fireEvent.click(await waitFor(() => { const d = document.querySelector<HTMLButtonElement>('.tc-ay1-simdi button'); expect(d?.textContent).toBe('Parçayı ayır'); return d!; }, { timeout: 10000 }));
     const p = within(await screen.findByRole('dialog', { name: 'Hatalı parça' }));
     expect(p.getByRole('radio', { name: /Henüz sayılmadı/ }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(p.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(p.getByRole('radio', { name: /İyi sayılmıştı/ }));
     fireEvent.click(p.getByRole('button', { name: /Kaliteye ayır/ }));
-    await waitFor(() => { expect(gidenler).toEqual([{ isEmriId: 97, hurdaNedeniKodu: 'TK', adet: 1, aciklama: null, saglamdan: true, lotSorulur: true }]); }, { timeout: 8000 });
+    await waitFor(() => { expect(gidenler).toEqual([{ isEmriId: 97, hurdaNedeniKodu: 'TK', adet: 1, aciklama: 'Ø20: 20,3 (19,95 – 20,05)', saglamdan: true, lotSorulur: true }]); }, { timeout: 8000 });
     expect(await screen.findByText(/1 adet iyi sayısından düştü, kaliteye ayrıldı/)).toBeTruthy();
     await waitFor(() => { expect(sayi()).toContain('4'); }, { timeout: 8000 });
     await new Promise((r) => setTimeout(r, 1800));

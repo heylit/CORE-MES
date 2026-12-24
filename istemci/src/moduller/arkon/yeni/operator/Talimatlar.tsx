@@ -48,7 +48,7 @@ export const sinirMetni = (k: TmiKontrol): string | null => {
 
 // Liste Operator'da okunur: Başlat ve Bitir zorunlu eksikleri buradan sayar. Önizlemede liste yalnız okunur (işaret yazılmaz);
 // yerel pakette sunucuya gidilmez.
-export interface Talimatlar { liste: TmiAdim[] | null; hata: string | null; isaretle: (id: number, tamam: boolean, kanit?: TmiKanit) => void }
+export interface Talimatlar { liste: TmiAdim[] | null; hata: string | null; isaretle: (id: number, tamam: boolean, kanit?: TmiKanit) => void; geriAl: (id: number) => void }
 export const degerIster = (a: Pick<TmiAdim, 'kontrol'>): boolean => a.kontrol?.tur === 'olcum' || a.kontrol?.tur === 'secim';
 
 export function useTalimatlar(emirId: number | null, onizleme: boolean): Talimatlar {
@@ -59,6 +59,7 @@ export function useTalimatlar(emirId: number | null, onizleme: boolean): Talimat
   const [liste, listeYaz] = useState<TmiAdim[] | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const suruyor = useRef(new Set<number>());
+  const geriIstenen = useRef(new Set<number>());
   useEffect(() => {
     listeYaz(null); hataYaz(null);
     if (!okunur || emirId === null) return;
@@ -72,14 +73,24 @@ export function useTalimatlar(emirId: number | null, onizleme: boolean): Talimat
     hataYaz(null);
     listeYaz((l) => l && adimYaz(l, id, (x) => ({ ...x, tamam })));
     depo.Server.tmiAdimIsaretle(emirId, id, tamam, kanit)
-      .then((c) => listeYaz((l) => l && adimCevabiUygula(l, id, c)))
+      .then((c) => {
+        suruyor.current.delete(id);
+        if (geriIstenen.current.delete(id)) isaretle(id, false); else listeYaz((l) => l && adimCevabiUygula(l, id, c));
+      })
       .catch((e: unknown) => {
         listeYaz((l) => l && adimYaz(l, id, (x) => ({ ...x, tamam: !tamam })));
-        hataYaz(`Kaydedilmedi · ${(e instanceof Error && e.message) || 'CORE kabul etmedi'}`);
-      })
-      .finally(() => { suruyor.current.delete(id); });
+        suruyor.current.delete(id);
+        // Reddedilen işaret zaten geri alınmıştır.
+        if (!geriIstenen.current.delete(id)) hataYaz(`Kaydedilmedi · ${(e instanceof Error && e.message) || 'CORE kabul etmedi'}`);
+      });
   };
-  return { liste: okunur ? liste : null, hata, isaretle };
+  // İşaretin cevabı gelmeden istenen geri alma kaybolmaz: cevaptan sonra gönderilir, liste hemen döner.
+  const geriAl = (id: number) => {
+    if (!suruyor.current.has(id)) { isaretle(id, false); return; }
+    geriIstenen.current.add(id);
+    listeYaz((l) => l && adimYaz(l, id, (x) => ({ ...x, tamam: false })));
+  };
+  return { liste: okunur ? liste : null, hata, isaretle, geriAl };
 }
 
 // Ölçüm ve seçim maddesi kutuya dokununca değer ister; fotoğraf terminalde çekilmez, madde onay gibi işaretlenir.

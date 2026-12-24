@@ -90,9 +90,10 @@ export function acikSinirDisiOlculer(o: Pick<Is, 'pkg' | 'meas' | 'olcuIzleri' |
     return b ? [{ id, ad: b.nom, v: m.v, at, cnt: m.cnt ?? 0, sinir: b.gauge ? null : sinirYazisi(b) || null }] : [];
   });
 }
-// Ayrılan parça: seçilen ölçünün, seçilmediyse en son ölçülenin parçası. Aynı sayıda ölçülenler aynı parçadandır.
+// Ayrılan parça seçilen ölçünün parçasıdır; aynı sayıda ölçülenler aynı parçadandır. Ölçü seçilmeden ayrılan parça hiçbirini kapatmaz:
+// başka nedenle ayrılmış olabilir, ölçüsü bozuk parça sağlamların içinde kalırdı.
 export function ayrilanParcaninOlculeri(acik: readonly SinirDisiOlcu[], id: number | null): SinirDisiOlcu[] {
-  const esas = acik.find((x) => x.id === id) ?? [...acik].sort((a, b) => b.at - a.at)[0];
+  const esas = acik.find((x) => x.id === id);
   return esas === undefined ? [] : acik.filter((x) => x.cnt === esas.cnt);
 }
 

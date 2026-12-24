@@ -22,7 +22,7 @@ export interface OlcuListesiOzellikleri {
   saltOkunur: boolean;
   yaz: (m: Record<number, Meas>) => void;
   bildir: (mesaj: string, uygun: boolean) => void;
-  parcayiAyir?: ((metin: string) => void) | undefined;
+  parcayiAyir?: ((metin: string, id: number) => void) | undefined;
   duzeltildi?: ((id: number, ilk: number | string) => void) | undefined;
 }
 
@@ -74,7 +74,7 @@ function OlcuGovdesi({ b, operator, olcumler, aletler, saltOkunur, yaz, bildir, 
   return (
     <div className="tc-ay1-olculer-govde">
       <Suspense fallback={null}><AletSecimi aletler={aletler} tool={b.tool} onSec={() => undefined} /></Suspense>
-      <OlcuGirisi olcu={b} engel={() => (aletiAl() ? null : ALET_ZORUNLU_ILETISI + (b.tool ? ` · ${b.tool}` : ''))} kaydet={kaydet} parcayiAyir={parcayiAyir} duzeltildi={(v) => duzeltildi?.(b.id, v)} odaklan />
+      <OlcuGirisi olcu={b} engel={() => (aletiAl() ? null : ALET_ZORUNLU_ILETISI + (b.tool ? ` · ${b.tool}` : ''))} kaydet={kaydet} parcayiAyir={parcayiAyir ? (m) => parcayiAyir(m, b.id) : undefined} duzeltildi={(v) => duzeltildi?.(b.id, v)} odaklan />
     </div>
   );
 }

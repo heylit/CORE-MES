@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
 import type { SikNedenlerCevabi, TerminalVardiyaCevabi, TerminalVardiyaSorgusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { CIHAZ_DEVRI_KODU, IS_DEGISIMI_KODU } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { aktifIstasyonlar, makineler } from '../istasyonlar/disari.ts';
 import { kapsaminda } from './servis.ts';
@@ -18,12 +19,14 @@ async function terminalIstasyonu(db: Db, kisiId: number, kod: string): Promise<{
 
 // Terminalin Hatalı ve Durdur pencereleri: istasyonda sık seçilen nedenler öne gelir. Dönem kısa tutulur ki eski alışkanlık öne çıkmasın.
 const SIK_NEDEN_GUNU = 30;
+// Bu iki duruşu iş değişiminde ve cihaz devrinde sistem yazar; operatörün seçimi değildir.
+const SISTEMIN_YAZDIGI: ReadonlySet<string> = new Set([IS_DEGISIMI_KODU, CIHAZ_DEVRI_KODU]);
 const kodlu = (kayitlar: readonly NedenKaydi[], nedenler: readonly { id: number; kod: string }[]): { kod: string; kayit: number }[] =>
   kayitlar.flatMap((k) => { const n = nedenler.find((x) => x.id === k.neden_id); return n === undefined ? [] : [{ kod: n.kod, kayit: k.kayit }]; });
 export async function sikNedenler(db: Db, kisiId: number, kod: string): Promise<SikNedenlerCevabi> {
   const { istasyonId, makineIdleri } = await terminalIstasyonu(db, kisiId, kod);
   return {
-    durus: kodlu(await istasyonDurusNedenSayilari(db, istasyonId, SIK_NEDEN_GUNU), await durusNedenleriniListele(db, { yalnizAktif: true })),
+    durus: kodlu(await istasyonDurusNedenSayilari(db, istasyonId, SIK_NEDEN_GUNU), (await durusNedenleriniListele(db, { yalnizAktif: true })).filter((n) => !SISTEMIN_YAZDIGI.has(n.kod))),
     hatali: kodlu(await istasyonHataliNedenSayilari(db, istasyonId, makineIdleri, SIK_NEDEN_GUNU), await hurdaNedenleriniListele(db, { yalnizAktif: true })),
   };
 }
