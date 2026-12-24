@@ -5,6 +5,7 @@
  *  - Onaylayan (approver): onay bekleyen kararları tek sayfada inceler, onaylar ya da reddeder
  * Rol tarayıcıda saklanan bir görünüm tercihidir; yetki denetimi değildir.
  */
+import { butceAsimi, butceEngeli, butceSatirlari, ONAY_BUTCESI } from "./onay-butcesi.ts";
 import type { PurchaseRequest } from "./tipler.ts";
 import { COMMITTED, FLOW, OPEN, PRIO, stLabel } from "./constants.ts";
 import { S, settings } from "./store.ts";
@@ -211,7 +212,8 @@ export function onayDikkatleri(r: PurchaseRequest): string[] {
   const gec = awardOrders(r).map(o => lateBy(r, o.q) ?? 0).reduce((m, v) => Math.max(m, v), 0);
   if (gec > 0) fl.push(`<span class="flag bad">${simge("alert")} ihtiyacı ${gec} gün kaçırır</span>`);
   if (approvalState(r).resubmitted) fl.push('<span class="flag warn">yeniden gönderildi</span>');
-  const bu = r.department ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
+  if (butceAsimi(r)) fl.push(`<span class="flag bad">${simge("lira")} Bütçe aşımı</span>`);
+  const bu = r.department && !butceSatirlari(ONAY_BUTCESI.veri, r.id).length ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
   if (bu && bu.budget !== null && bu.used + tt.totalTRY > bu.budget) fl.push(`<span class="flag bad">${simge("lira")} bütçe aşılır</span>`);
   return fl;
 }
@@ -290,7 +292,9 @@ export function viewApproval(r: PurchaseRequest): string {
     ${sonra.length ? `<ul class="small">${sonra.slice(-8).map(l => `<li>${fmtTs(l.at)}: ${esc(l.t)}</li>`).join("")}</ul>` : '<p class="small muted">Retten sonra talepte kayıtlı değişiklik yok.</p>'}</div>` : "";
   const secilen = new Set(orders.map(o => o.qid));
   const buAlimla = (bu?.used ?? 0) + (r.status === "approval" ? tt.totalTRY : 0);
-  const butceYuzde = !bu || bu.budget === null || (bu.budget === 0 && buAlimla === 0) ? null : buAlimla / bu.budget * 100;
+  const butce = r.status === "approval" && aps.state === "pending" ? butceSatirlari(ONAY_BUTCESI.veri, r.id) : [];
+  // Birim ve kalem satırları varken birimin toplam yüzdesi yazılmaz: iki ayrı sayı kafa karıştırır.
+  const butceYuzde = butce.length || !bu || bu.budget === null || (bu.budget === 0 && buAlimla === 0) ? null : buAlimla / bu.budget * 100;
   const uyarilar = onayUyarilari(r, ev, secilen, butceYuzde);
   const bekliyor = aps.state === "pending" && r.status === "approval";
   // 3574-1: onaya düşen sipariş (onaylı kararı aşan ya da yeni firmalı) aynı sayfada onaylanır.
@@ -298,5 +302,5 @@ export function viewApproval(r: PurchaseRequest): string {
     : siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id);
   return back + baslikKisa + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "")
     + onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, bekliyor, baskaOnayBekler: bekliyor && settings().dortGoz !== false && kendiKarariMi(r, S.me?.id), gerekenOnay: req?.role || "Limit tanımlı değil",
-      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, gelis, sonOnayUstte: aps.state === "approved" });
+      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, gelis, sonOnayUstte: aps.state === "approved", butce, butceEngeli: bekliyor ? butceEngeli(r) : null });
 }

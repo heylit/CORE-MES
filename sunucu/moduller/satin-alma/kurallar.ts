@@ -717,7 +717,7 @@ export function vekaletSec<T>(adaylar: readonly { aday: T; ret: string | null }[
 // vekaletle gelmişse (kişinin kendi yazma ya da onay yetkisi yoksa) 403 (`vekaletleYazamazReddi`). Liste dışında kalan yeni uç testi kırar.
 export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] } = {
   kabul: [
-    'GET /satin-alma-onayli-liste', 'GET /satin-alma-acilis', 'GET /satin-alma-butce-kullanimi',
+    'GET /satin-alma-onay-butcesi', 'GET /satin-alma-onayli-liste', 'GET /satin-alma-acilis', 'GET /satin-alma-butce-kullanimi',
     'GET /satin-alma-talepleri/:id/degerlendirme', 'GET /satin-alma-talepleri/:id/kart-ayrintilari',
     'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler', 'GET /satin-alma-talepleri/:id/teklifler/:teklifId/ekler/:ozet/dosya',
     'GET /satin-alma-talepleri/:id/cizimler', 'GET /satin-alma-talepleri/:id/cizimler/:ozet/dosya',
