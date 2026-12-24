@@ -10,7 +10,7 @@ import type {
   IkPuantajPlanGunu, IkPuantajYazCevabi, IkTopluCevabi, IkTuru, IkVeriCevabi, IkYazCevabi, PuantajDurumu,
 } from '#paylasilan/sozlesme/ik.ts';
 import type {
-  GirisKartiCevabi, IkGirisKartlariCevabi, IkHesapRolleriCevabi, IkIseAlCevabi, IkIstasyonUyumsuzluklariCevabi,
+  GirisKartiCevabi, IkDepartmanButceleriCevabi, IkGirisKartlariCevabi, IkHesapRolleriCevabi, IkIseAlCevabi, IkIstasyonUyumsuzluklariCevabi,
 } from '#paylasilan/sozlesme/ik.ts';
 import type { IkBesCevabi, IkBesHareketi, IkBesYazCevabi } from '#paylasilan/sozlesme/ik-bes.ts';
 import type { BesTuru } from '#paylasilan/sozlesme/ik-bes.ts';
@@ -307,12 +307,14 @@ async function yaz(db: Db, kullanici: Kullanici, g: YazGirdisi, d: Durum): Promi
   const yeni = istemciAlanlariniAyikla(g.tur, g.govde);
   firlat(turDenetle(g.tur, yeni));
   if (await s.kimlikBaskaTurdeMi(db, g.tur, g.kimlik)) throw gecersiz('Bu kimlik başka türde bir kayda ait.');
+  const kapaliYil = g.tur === 'dept' ? await butceKaynagi?.yazim(db, Number(bugun().slice(0, 4))) ?? null : null;
   const kayitliSatir = await s.kayitKilitle(db, g.tur, g.kimlik);
   const kayitli = kayitliSatir ? kayitKur(kayitliSatir) : null;
   if (!kayitli && g.surum !== null) throw bulunamadi('Kayıt bulunamadı.');
   // IK-19: var olan kayda yazan okuduğu sürümü verir.
   if (kayitli && kayitli.surum !== g.surum) throw eskiSurum();
   const onceki = kayitli && !kayitli.iptal ? kayitli.govde : null;
+  if (kapaliYil !== null && Number(yeni['butce'] ?? 0) !== Number(kayitli?.govde['butce'] ?? 0)) throw butceKaynagi!.kapali(kapaliYil);
   const islemler = kullanici.islemler;
   const gun = bugun();
   // IK-27: eski ve yeni hali kişinin iş merkezi kapsamında olmalı.
@@ -786,6 +788,27 @@ async function acikZimmetler(db: Db, personel: Govde): Promise<readonly { demirb
   const kisiId = personel['kisiId'];
   if (typeof kisiId !== 'number' || zimmetCozucu === null || !personel['cikisTarihi']) return [];
   return (await zimmetCozucu(db, [kisiId])).get(kisiId) ?? [];
+}
+
+// 4947: onaylı yılda departmanın personel bütçesi finansın yıl bütçesinden okunur; finans departmanları İK'dan okuduğu için bağ terstir.
+export interface DepartmanButceKaynagi {
+  oku: (db: Db, yil: number) => Promise<{ onay: string; birimler: readonly { birimNo: number | null; tutar: string }[] } | null>;
+  // Eski tutarı yazmadan önce: onayla sıraya girer, bu yıl ve sonrasında onaylı ilk yılı döner.
+  yazim: (db: Db, yildan: number) => Promise<number | null>;
+  kapaliYil: (db: Db, yildan: number) => Promise<number | null>;
+  kapali: (yil: number) => Error;
+}
+let butceKaynagi: DepartmanButceKaynagi | null = null;
+export function departmanButceKaynagi(k: (() => DepartmanButceKaynagi) | null): void { butceKaynagi = k?.() ?? null; }
+
+export async function departmanButceleri(db: Db): Promise<IkDepartmanButceleriCevabi> {
+  const yil = Number(bugun().slice(0, 4));
+  const b = await butceKaynagi?.oku(db, yil) ?? null;
+  const kimlikler = new Map(b === null ? [] : (await s.departmanKimlikleri(db)).map((d) => [d.no, d.kimlik] as const));
+  return {
+    yil, onay: b?.onay ?? null, kapaliYil: await butceKaynagi?.kapaliYil(db, yil) ?? null,
+    tutarlar: (b?.birimler ?? []).flatMap((x) => { const k = x.birimNo === null ? undefined : kimlikler.get(x.birimNo); return k === undefined ? [] : [{ departman: k, tutar: x.tutar }]; }),
+  };
 }
 
 // 2452 (S4 a): izin günü kişinin kendi iş günleriyle sayılır (vardiya, departman, tesis varsayılanı, yoksa İK ayarı; resmî tatil ve kapalı

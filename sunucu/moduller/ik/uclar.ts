@@ -5,7 +5,7 @@ import {
   IK_ALAN_ADLARI, ikAyarCevabi, ikAyarKaydetGovdesi, ikBenCevabi, ikBordroGordumGovdesi, ikDevamOnayGovdesi, ikDonemParametresi, ikIletisimGovdesi, ikIptalGovdesi, ikKararGovdesi,
   ikKaydetGovdesi, ikIzinGunuCevabi, ikKisiVardiyasiCevabi, ikKisiVardiyasiSorgusu, ikIzinGunuSorgusu, ikKesinlestirGovdesi, ikKimlikParametresi, ikOnayGovdesi, ikOzetiCevabi, ikPuantajCevabi, ikPuantajSorgusu, ikPuantajYazCevabi, ikPuantajYazGovdesi,
   ikTopluCevabi, ikTopluGovde, ikVeriCevabi, ikYazCevabi,
-  girisKartiCevabi, girisKartiKaldirGovdesi, girisKartiParametresi, girisKartiVerGovdesi, ikGirisKartlariCevabi, ikHesapRolleriCevabi, ikIseAlCevabi, ikIseAlGovdesi, ikIstasyonUyumsuzluklariCevabi,
+  girisKartiCevabi, girisKartiKaldirGovdesi, girisKartiParametresi, girisKartiVerGovdesi, ikDepartmanButceleriCevabi, ikGirisKartlariCevabi, ikHesapRolleriCevabi, ikIseAlCevabi, ikIseAlGovdesi, ikIstasyonUyumsuzluklariCevabi,
 } from '#paylasilan/sozlesme/ik.ts';
 import { ikBesCevabi, ikBesHareketGirdisi, ikBesIptalGovdesi, ikBesIptalParametresi, ikBesYazCevabi } from '#paylasilan/sozlesme/ik-bes.ts';
 import { IK_ALANLARI } from './kurallar.ts';
@@ -109,6 +109,7 @@ export const uclar: Uc[] = [
     isle: ({ db, kullanici, parametre, govde }) => servis.iseAl(db, kullanici, parametre.kimlik, govde.govde, govde.rolId, govde.kartNo),
   }),
   uc({ yontem: 'GET', yol: '/ik/hesap-rolleri', yetki: 'ik.hesap-ac', cevap: ikHesapRolleriCevabi, isle: ({ db }) => servis.hesapRolleri(db) }),
+  uc({ yontem: 'GET', yol: '/ik/departman-butceleri', yetki: 'ik.oku', cevap: ikDepartmanButceleriCevabi, isle: ({ db }) => servis.departmanButceleri(db) }),
   uc({
     yontem: 'GET', yol: '/ik/istasyon-uyumsuzluklari', yetki: 'ik.oku', cevap: ikIstasyonUyumsuzluklariCevabi,
     isle: ({ db, kullanici }) => servis.istasyonUyumsuzluklari(db, kullanici),

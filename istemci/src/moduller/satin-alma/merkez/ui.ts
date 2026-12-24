@@ -1574,7 +1574,15 @@ export function readSettingsForm(): Settings {
     const bilinmiyor = once !== undefined && once.kisiler === undefined && kisiler.length === 0;
     return { max: parseNum($("[data-apk=max]", tr).value), role: $("[data-apk=role]", tr).value.trim(), rolId: rol === "" ? null : Number(rol), ...(bilinmiyor ? {} : { kisiler }) };
   });
-  s.departments = $$("#dep-rows tr").map(tr => ({ name: $("[data-dk=name]", tr).value.trim(), budget: parseNum($("[data-dk=budget]", tr).value) || 0 }));
+  // Tutarı kapalı birim kayıtlı tutarıyla gider: sunucu yalnız değişeni reddeder, adı değişen birim tutarsız yeni birimdir.
+  s.departments = $$("#dep-rows tr").map(tr => {
+    const name = $("[data-dk=name]", tr).value.trim(), tutar = tr.querySelector<HTMLInputElement>("[data-dk=budget]"), dep = tr.querySelector<HTMLSelectElement>("[data-dk=departman]");
+    const kayitli = settings().departments.find(d => d.name === name);
+    return {
+      name, budget: tutar ? parseNum(tutar.value) || 0 : kayitli?.budget ?? 0, ...(dep ? { departmanNo: dep.value === "" ? null : Number(dep.value) } : {}),
+      ...(kayitli?.gecerli === undefined ? {} : { gecerli: kayitli.gecerli }),
+    };
+  });
   const cats = $("#set-cats"); if (cats) s.categories = cats.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   const talepCats = $("#set-talep-cats"); if (talepCats) s.talepCategories = [...new Set(talepCats.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean))];
   return s;

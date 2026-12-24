@@ -26,6 +26,7 @@ import { firmaAdlari, karneOlayiKaldir, karneOlayiYaz, karneOzetleri } from '../
 import type { AlternatifSonucu, KalemAlternatifKarti, TeklifAlternatifi, KalemBagiCikisi, OnayliListeCevabi, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { etkinVekaletler, etkinVekiller, kisiAdlari, kisilerinIslemleri, kisiVarMi, kisininRolleri, rolIslemiVar, rolSecenekleri, vekaletVerenleri } from '../kisiler/disari.ts';
+import { eskiTutarKapali, eskiTutarKapaliYili, eskiTutarYazimi, yilinAlimButcesi } from '../finans/disari.ts';
 import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, birimMaliyetleri, alisBelgesiEslesmeTutari, belgeSiparisBagla, siparisAvansAlacagiYaz, kdvSecenekleri, kurCiftiGetir, kurCiftleri, oranlar, siparisOdemePlaniKaldir, siparisOdemePlaniYaz, siparisOtomatikPlaniVarMi, siparisPlanlari } from '../finans/disari.ts';
 import type { AvansAlacagiSonucu, FaizTuru } from '../finans/disari.ts';
 import { ORAN_KULLANIMLARI, yillikFaizdenAylik } from '#paylasilan/sozlesme/finans.ts';
@@ -47,7 +48,7 @@ import { emirBaglami, kalemBaglamlari, kalemEmirleri } from './alternatif-baglam
 import { siparisFasonlari, siparisFasonToplamlari } from './siparis-fason.ts';
 import { bildirimGonder, bildirimKapat, kalanGun, kisiIsEpostalari, type EpostaEki, type KademeKaydi } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
-import { resmiTatilGunleri } from '../ik/disari.ts';
+import { departmanListesi, resmiTatilGunleri } from '../ik/disari.ts';
 import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
@@ -55,7 +56,7 @@ import {
   ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepStatusu, tamTalepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararGecerliOnayliMi, kayitsizFirmaReddi, kayitsizTeklifler, firmaBaglamaReddi, kararOnayliMi, talepFisiGiderMi,
   KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, onaysizKartReddi, satinAlinabilirKartReddi, satinAlmaAdimiDegisti, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanIptalEngeli, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
   fasonPlanGunleri, type FasonPlanGunleri, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, type KalemEmirHali, emirIptaliGosterilirMi, emirleKapatilirMi, baskasininTalebi, kalemGeleni, musteriTerminli, surecIzni, talepOlaylari, sebepSec, talepSebebi, teklifOzeti,
-  fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
+  fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizAyar, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
   askidakiTedarikciReddi, birimFiyati, kaliteSiparisReddi, teklifSecimIzi, karneTeslimOlayi, stokTutari, uygulananKgFiyati, yeniSiparisFirmalari,
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, incelemeDurumu, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
   kararTeklifIdleri,
@@ -67,7 +68,7 @@ import { talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCiz
 import { gecerliBirimFiyat, type EmirSatinAlmaDurumu, type FasonSiparisTarihi, type GecerliBirimFiyat } from './kurallar.ts';
 import { SIPARIS_ILETILERI, oneriHareketi, oneriKosuluEskiMi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni, type SiparisKosulu } from './siparis-kurallar.ts';
 import { DEGISIKLIK_ILETILERI, degisiklikHareketi, degisiklikOnayNedenleri, siparisDegisikligiKur, type DegisecekSiparis, type SiparisDegisikligiPlani } from './siparis-kurallar.ts';
-import { butceKullanimi, butceSatirlari, degerlendir, esitVadeOrtami, gerekenBasamak, kalemHarcamalari, kararTutari, tedarikciBasarimi, teklifHesabi, type ButceSatiri } from './hesap-kurallar.ts';
+import { birimDepartmanlari, butceKullanimi, butceSatirlari, degerlendir, esitVadeOrtami, gerekenBasamak, kalemHarcamalari, kararTutari, tedarikciBasarimi, teklifHesabi, type ButceSatiri } from './hesap-kurallar.ts';
 import { SIPARIS_DUZENLEME_ILETILERI, iptalIziUyarisi, siparisDuzenlemeReddi, siparisDuzenlemeUyarilari, type SiparisDuzenlemeOlgusu } from './kurallar.ts';
 import { belgeGonderimGecmisi } from '../bildirim/disari.ts';
 import type { DuzenlemeyeAcCevabi, DuzenlemeyeAcYazimi, SiparisDuzenlemesiCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -393,16 +394,48 @@ export async function acilis(db: Db, k: Kullanici): Promise<AcilisCevabi> {
     tedarikciler,
     firmaKartlari: tam ? await firmaKartlari(db, new Set(tedarikciler.map((x) => x.firmaId))) : [],
     katalog: await katalogKur(db),
-    ayarlar: ayarGorunumu(k, await ayarlariKur(db)),
+    ayarlar: ayarGorunumu(k, await butceliAyar(db)),
     // teklifi satın almayı yazan ister; formu o basar. Onay formunu onaylayan da basar: ona şablon değil yalnız bant gider (4454 D3).
     ...(form ? { onayFormuBandi: onayFormuBandi(form.icerik) } : {}),
     ...(form && k.islemler.includes(ISLEM.yaz) ? { teklifIstekFormu: form } : {}),
     ...(tam ? { siparisFasonlari: await siparisFasonToplamlari(db) } : {}),
   };
 }
-// 3401-1 a: yıllık bütçe ve onay limiti tutarları fiyat görene; görmeyende bütçe boş, limit listesi boş gelir (limitsiz basamak ayırt edilmez).
-function ayarGorunumu(k: Kullanici, a: Ayarlar): AyarlarCikisi {
-  return fiyatGorurMu(k.islemler) ? a : { ...a, birimler: a.birimler.map((b) => ({ ad: b.ad, yillikButce: null })), onayLimitleri: [] };
+const ayarGorunumu = (k: Kullanici, a: AyarlarCikisi): AyarlarCikisi => (fiyatGorurMu(k.islemler) ? a : fiyatsizAyar(a));
+
+// 4947: yılın birim bütçeleri. Onaylı yıl bütçesi varsa departmanından okunur; yoksa eski tutar geçerlidir.
+interface YilinBirimButceleri { kaynak: ButceKullanimiCevabi['kaynak']; birimler: { ad: string; yillikButce: string | null }[]; sirketGeneli: string | null }
+async function yilinBirimButceleri(db: Db, yil: number, birimler: Ayarlar['birimler'], departmanlar: readonly { no: number; ad: string }[]): Promise<YilinBirimButceleri> {
+  const onayli = await yilinAlimButcesi(db, yil);
+  if (onayli !== null) {
+    const departman = birimDepartmanlari(birimler, departmanlar);
+    const tutar = new Map(onayli.birimler.map((b) => [b.birimNo, b.tutar]));
+    return {
+      kaynak: { tur: 'yil', onay: onayli.onay }, sirketGeneli: tutar.get(null) ?? null,
+      birimler: birimler.map((b) => { const no = departman.get(b.ad); return { ad: b.ad, yillikButce: no === undefined ? null : tutar.get(no) ?? null }; }),
+    };
+  }
+  // Bitmemiş yılın tutarı yazılabildiği sürece yazılan tutar geçerlidir; kayıt yalnız giriş kapalıyken ve bitmiş yılda okunur.
+  const yazilabilir = yil >= Number((await s.bugun(db)).slice(0, 4)) && await eskiTutarKapaliYili(db, yil) === null;
+  const kayit = yazilabilir ? [] : await s.butceKaydi(db, yil);
+  return kayit.length > 0 ? { kaynak: { tur: 'kayit', onay: null }, sirketGeneli: null, birimler: kayit } : { kaynak: { tur: 'eski', onay: null }, sirketGeneli: null, birimler };
+}
+async function butceliAyar(db: Db): Promise<AyarlarCikisi> {
+  const a = await ayarlariKur(db);
+  const yil = Number((await s.bugun(db)).slice(0, 4));
+  const departmanlar = await departmanListesi(db);
+  const b = await yilinBirimButceleri(db, yil, a.birimler, departmanlar);
+  const departman = birimDepartmanlari(a.birimler, departmanlar), butce = new Map(b.birimler.map((x) => [x.ad, x.yillikButce]));
+  return {
+    ...a, departmanlar, birimler: a.birimler.map((x) => ({ ...x, departmanNo: departman.get(x.ad) ?? null, gecerliButce: butce.get(x.ad) ?? null })),
+    butceDurumu: { yil, kaynak: b.kaynak, kapaliYil: await eskiTutarKapaliYili(db, yil), sirketGeneli: b.sirketGeneli },
+  };
+}
+// Bitmiş yılın kaydı bir kez alınır: sonradan yazılan tutar onun değildir.
+export async function butceKaydiAl(db: Db, onaylananYil: number, bugun: string): Promise<void> {
+  const yil = onaylananYil - 1;
+  if (yil < Number(bugun.slice(0, 4)) && (await s.butceKaydiYillari(db)).includes(yil)) return;
+  await s.butceKaydiAl(db, yil);
 }
 
 // Teklif seçicisi kayıtlı tedarikçilerin yanında firma kartlarını da sunar; sunucu da kayıtsız aktif tedarikçi firmayı kabul eder.
@@ -3023,7 +3056,8 @@ async function yilinButceSatirlari(db: Db, yil: number, ayar: Ayarlar, haric: st
 // 2454: birim başına yılın bütçe kullanımı (siparişi verilmiş talepler; tam görenler).
 export async function butceKullanimiOku(db: Db, yil: number): Promise<ButceKullanimiCevabi> {
   const ayar = await ayarlariKur(db);
-  return { yil, birimler: butceKullanimi(await yilinButceSatirlari(db, yil, ayar, null), yil, ayar.birimler) };
+  const b = await yilinBirimButceleri(db, yil, ayar.birimler, await departmanListesi(db));
+  return { yil, kaynak: b.kaynak, sirketGeneli: b.sirketGeneli, birimler: butceKullanimi(await yilinButceSatirlari(db, yil, ayar, null), yil, b.birimler) };
 }
 
 // 4557: kararın seçtiği teklif(ler)in tedarikçi adı; kayıtsız (elle) tedarikçi teklifteki adıyla.
@@ -3084,12 +3118,13 @@ async function talepButcesi(db: Db, t: Talep, ayar: Ayarlar): Promise<Degerlendi
   const satirlar = talepButceSatirlari(t, ayar, bugun);
   if (satirlar.length === 0) return [];
   const yil = Number((t.karar?.kararTarihi ?? bugun).slice(0, 4));
-  const kullanim = new Map(butceKullanimi(await yilinButceSatirlari(db, yil, ayar, t.id), yil, ayar.birimler).map((b) => [b.birim, b]));
+  const butceler = (await yilinBirimButceleri(db, yil, ayar.birimler, await departmanListesi(db))).birimler;
+  const kullanim = new Map(butceKullanimi(await yilinButceSatirlari(db, yil, ayar, t.id), yil, butceler).map((b) => [b.birim, b]));
   const birimler = [...new Set(satirlar.map((x) => x.birim))];
   return birimler.map((birim) => {
     const b = kullanim.get(birim);
     const buAlim = satirlar.filter((x) => x.birim === birim && x.tl !== null).reduce((top, x) => top + x.tl!, 0);
-    return { birim, butce: b?.butce ?? (birim === null ? null : ayar.birimler.find((x) => x.ad === birim)?.yillikButce ?? null),
+    return { birim, butce: b?.butce ?? null,
       kullanilan: b?.kullanilan ?? '0.00', yil, buAlim: (Math.round(buAlim * 100) / 100).toFixed(2) };
   }).sort((a, b) => (a.birim === null ? 1 : b.birim === null ? -1 : a.birim.localeCompare(b.birim, 'tr')));
 }
@@ -3315,12 +3350,21 @@ export async function onayKisiSecenekleri(db: Db): Promise<{ kisiler: { id: numb
 // 2397-5 a: onay basamağı harcama denetimidir; basamağı, eşiği ve rolü yalnız yönetici (ayarlar.yaz) değiştirir, öteki ayarlar satın almada.
 const YONETICI_AYARI = 'ayarlar.yaz' satisfies Islem;
 export async function ayarlarKaydet(db: Db, k: Kullanici, g: AyarlarKaydetYazimi, denetimEki?: (satirlar: readonly Record<string, string | number | null>[]) => void): Promise<AyarlarCikisi> {
+  const buYil = Number((await s.bugun(db)).slice(0, 4));
+  const kapaliYil = await eskiTutarYazimi(db, buYil);
   const eski = await s.onayLimitleri(db);
+  const eskiBirimler = new Map((await s.ayarlariOku(db)).birimler.map((b) => [b.ad, b] as const));
   // Fiyat görmeyen ayar sahibi bütçeyi ve limiti ne görür ne yazar: gönderdiği değer yok sayılır, kayıtlı değer korunur.
   if (!fiyatGorurMu(k.islemler)) {
-    const butceler = new Map((await ayarlariKur(db)).birimler.map((b) => [b.ad, b.yillikButce] as const));
-    g = { ...g, onayLimitleri: eski.map((l) => ({ ...l, rolId: l.rolId ?? null, kisiIdleri: [...l.kisiIdleri] })) as AyarlarKaydetYazimi['onayLimitleri'], birimler: g.birimler.map((b) => ({ ad: b.ad, yillikButce: butceler.get(b.ad) ?? '0' })) };
+    g = { ...g, onayLimitleri: eski.map((l) => ({ ...l, rolId: l.rolId ?? null, kisiIdleri: [...l.kisiIdleri] })) as AyarlarKaydetYazimi['onayLimitleri'], birimler: g.birimler.map((b) => ({ ...b, yillikButce: eskiBirimler.get(b.ad)?.yillikButce ?? '0' })) };
   }
+  // Ayar tek parça kaydedilir: tutarı değişmeyen kayıt (limit, kategori, birim adı) onaylı yılda da geçer.
+  if (kapaliYil !== null && g.birimler.some((b) => Number(b.yillikButce) !== Number(eskiBirimler.get(b.ad)?.yillikButce ?? 0))) throw eskiTutarKapali(kapaliYil);
+  const birimler = g.birimler.map((b) => ({ ...b, departmanNo: b.departmanNo === undefined ? eskiBirimler.get(b.ad)?.departmanNo ?? null : b.departmanNo }));
+  const departmanlar = birimler.flatMap((b) => (b.departmanNo === null ? [] : [b.departmanNo]));
+  if (new Set(departmanlar).size !== departmanlar.length) throw dogrulama('Aynı departman iki birime eşlenemez.', 'birimler');
+  const acik = new Set((await departmanListesi(db)).map((d) => d.no));
+  if (birimler.some((b) => b.departmanNo !== null && b.departmanNo !== eskiBirimler.get(b.ad)?.departmanNo && !acik.has(b.departmanNo))) throw dogrulama('Departman bulunamadı ya da kapatılmış.', 'birimler');
   const onayLimitleri = onayLimitRolleri(eski, g.onayLimitleri);
   if (onayLimitleriDegistiMi(eski, onayLimitleri) && !k.islemler.includes(YONETICI_AYARI)) throw yetkiYok(ILETILER.onayLimitiYonetici);
   const red = onayLimitiReddi(onayLimitleri);
@@ -3329,10 +3373,12 @@ export async function ayarlarKaydet(db: Db, k: Kullanici, g: AyarlarKaydetYazimi
   // Risk 3442-7b K2: kişi satırları her kayıtta baştan yazılır; yetki verme izi denetim kaydında eklenen ve çıkan kişi olarak kalır.
   const izler = onayKisisiIzleri(eski, onayLimitleri);
   if (izler.length > 0) denetimEki?.(izler);
-  const a = { ...g, onayLimitleri };
+  const a = { ...g, birimler, onayLimitleri };
   await surumluGuncelle({ guncelle: () => s.ayarGuncelle(db, a), varMi: async () => true });
   await bagliyken(() => s.ayarListeleriniYaz(db, a));
-  return ayarGorunumu(k, await ayarlariKur(db));
+  // Onayı geri alınmış yıl yeniden onaylanmadan takvim yılı biterse kayıt son yazılan tutarı taşır.
+  if (kapaliYil === null) for (const yil of await s.butceKaydiYillari(db)) if (yil >= buYil) await s.butceKaydiAl(db, yil);
+  return ayarGorunumu(k, await butceliAyar(db));
 }
 
 // SAT-37: stokun mal kabul belgesi için teslim bekleyen sipariş satırları (fiyatsız). Kimlik verilirse yalnız o satırlar.

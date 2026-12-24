@@ -224,6 +224,12 @@ export const ikHesapRolleriCevabi = z.object({
   roller: z.array(z.object({ id: IK_KIMLIK, kod: z.string(), ad: z.string() })),
 });
 // 1928 a: kişinin asıl istasyonu (en büyük yüzdeli aktif atama) İK kaydının iş merkezinde değilse uyarı satırı.
+// 4947: departmanların bu yılki personel bütçesi. onay doluysa finansın onaylı yıl bütçesinden (satırı olmayan departmana girilmemiş);
+// boşsa departman kaydındaki eski tutar geçerlidir. kapaliYil doluysa eski tutar değişmez.
+export const ikDepartmanButceleriCevabi = z.object({
+  yil: z.number().int(), onay: zamanSemasi.nullable(), kapaliYil: z.number().int().nullable(),
+  tutarlar: z.array(z.object({ departman: z.string(), tutar: z.string() })),
+});
 export const ikIstasyonUyumsuzluklariCevabi = z.object({
   uyumsuzluklar: z.array(z.object({ personel: z.string(), istasyon: z.string(), istasyonIsMerkezi: z.string().nullable() })),
 });
@@ -235,6 +241,7 @@ export type IkIseAlGovdesi = z.input<typeof ikIseAlGovdesi>;
 export type IkIseAlCevabi = z.output<typeof ikIseAlCevabi>;
 export type IkHesapRolleriCevabi = z.output<typeof ikHesapRolleriCevabi>;
 export type IkGirisKartlariCevabi = z.output<typeof ikGirisKartlariCevabi>;
+export type IkDepartmanButceleriCevabi = z.output<typeof ikDepartmanButceleriCevabi>;
 export type IkIstasyonUyumsuzluklariCevabi = z.output<typeof ikIstasyonUyumsuzluklariCevabi>;
 export type GirisKarti = z.output<typeof girisKartiSemasi>;
 export type GirisKartiCevabi = z.output<typeof girisKartiCevabi>;

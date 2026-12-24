@@ -178,6 +178,7 @@ describe('Bütçe', () => {
     expect(screen.queryByRole('spinbutton')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Son 6 ay ortalamasıyla doldur' })).toBeNull();
     expect(screen.getByText('2026 bütçesi, onay 5 Oca 2026')).toBeTruthy();
+    expect(screen.getByText('Gerçekleşen (gider ve yatırım)')).toBeTruthy();
     const satir = (ad: string) => within(screen.getByRole('table', { name: /Bütçe ve gerçekleşen/ })).getByText(ad).closest('tr')!;
     expect(within(satir('Eğitim')).getAllByText('₺0').length).toBeGreaterThan(0);
     expect(within(satir('Personel')).getByText('—')).toBeTruthy();
@@ -191,6 +192,7 @@ describe('Bütçe', () => {
     ekranAc(Butce, YONETICI, finansiKur(butce(2027), '2027-01-05'));
     expect(screen.getByRole('heading', { name: 'Bütçe ve gerçekleşen: Aralık 2026' })).toBeTruthy();
     expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.getByText(/İçinde bulunduğumuz ay 2027 bütçesinden okunuyor/)).toBeTruthy();
     cleanup();
     // Tersi: gösterilen aralık onaylı yıldadır, ocak değildir; aralığın onaylı tutarı girdi olarak açılmaz.
     ekranAc(Butce, YONETICI, finansiKur(butce(2027), '2028-01-05'));

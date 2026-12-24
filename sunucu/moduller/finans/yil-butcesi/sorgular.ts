@@ -8,8 +8,12 @@ export interface ButceSatiri { id: number; yil: number; surumNo: number; surum: 
 const SECIM = `id, yil, surum_no AS "surumNo", surum, hazirlayan_id AS "hazirlayanId", ${zamanMetni('olusturma')} AS olusturma`;
 export const yilinSonSurumu = (db: Db, yil: number) => db.tek<ButceSatiri>(`SELECT ${SECIM} FROM finans_yil_butcesi WHERE yil = $1 ORDER BY surum_no DESC LIMIT 1`, [yil]);
 export const butceKilitle = (db: Db, id: number) => db.tek<ButceSatiri>(`SELECT ${SECIM} FROM finans_yil_butcesi WHERE id = $1 FOR UPDATE`, [id]);
-export const butceAc = (db: Db, yil: number, kisi: number) => db.tek<{ id: number; surum: number }>(
-  'INSERT INTO finans_yil_butcesi (yil, surum_no, hazirlayan_id) VALUES ($1, 1, $2) RETURNING id, surum', [yil, kisi]);
+export const butceAc = (db: Db, yil: number, surumNo: number, kisi: number) => db.tek<{ id: number; surum: number }>(
+  'INSERT INTO finans_yil_butcesi (yil, surum_no, hazirlayan_id) VALUES ($1, $2, $3) RETURNING id, surum', [yil, surumNo, kisi]);
+// Tutarı giren kişi kopyada da kalır: onaylayanın ayrı kişi olması sürüm değişince düşmez.
+export const hucreleriKopyala = (db: Db, kaynakId: number, hedefId: number) => db.sorgu(
+  `INSERT INTO finans_yil_butcesi_satiri (butce_id, birim_no, kalem, ay, tutar, yazan_id)
+   SELECT $2, birim_no, kalem, ay, tutar, yazan_id FROM finans_yil_butcesi_satiri WHERE butce_id = $1`, [kaynakId, hedefId]);
 export const surumArtir = (db: Db, id: number, surum: number) => db.tek<{ id: number; surum: number }>(
   'UPDATE finans_yil_butcesi SET surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id, surum', [id, surum]);
 
@@ -42,6 +46,10 @@ export const onayliYillar = (db: Db) => db.sorgu<{ id: number; yil: number; suru
     ORDER BY b.yil, b.surum_no DESC`);
 export const sirketToplamlari = (db: Db, idler: readonly number[]) => db.sorgu<{ butceId: number; kalem: YilButcesiKalemi; ay: number; tutar: string }>(
   `SELECT butce_id AS "butceId", kalem, ay, sum(tutar)::text AS tutar FROM finans_yil_butcesi_satiri WHERE butce_id = ANY($1::int[]) GROUP BY butce_id, kalem, ay ORDER BY butce_id, kalem, ay`, [idler]);
+
+// Birim boşsa "Şirket geneli"dir. Hiç satırı olmayan birim dönmez: girilmemiş bütçe sıfır değildir.
+export const birimToplamlari = (db: Db, id: number, kalemler: readonly YilButcesiKalemi[]) => db.sorgu<{ birimNo: number | null; tutar: string }>(
+  `SELECT birim_no AS "birimNo", sum(tutar)::text AS tutar FROM finans_yil_butcesi_satiri WHERE butce_id = $1 AND kalem = ANY($2::text[]) GROUP BY birim_no ORDER BY birim_no NULLS FIRST`, [id, kalemler]);
 
 export const eskiButce = (db: Db) => db.sorgu<EskiButceSatiri & { kategori: (typeof BUTCE_KALEMLERI)[number] }>(
   `SELECT kategori, baslangic_ayi::text AS "baslangicAyi", aylik_tutar::text AS "aylikTutar" FROM finans_butce ORDER BY kategori, baslangic_ayi`);

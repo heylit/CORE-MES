@@ -29,6 +29,7 @@ export const yilButcesiHucreleriGovdesi = z.object({
     .refine((h) => new Set(h.map((x) => `${x.kalem}:${x.ay}`)).size === h.length, 'Aynı kalem ve ay bir kez gönderilir.'),
 });
 export const yilButcesiDurumGovdesi = z.object({ ...beklenenSurum });
+export const yilButcesiOnaylaGovdesi = z.object({ ...beklenenSurum, not: z.string().trim().min(3, 'Not en az 3 karakter olmalı.').max(300).nullable() });
 export const yilButcesiGeriGonderGovdesi = z.object({ ...beklenenSurum, neden: z.string().trim().min(3, 'Neden en az 3 karakter olmalı.').max(300) });
 
 const kisiSemasi = z.object({ id: z.number().int(), ad: z.string().nullable() });

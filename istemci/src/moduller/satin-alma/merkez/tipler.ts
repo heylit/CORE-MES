@@ -35,7 +35,9 @@ export type DateStr = string;
 export interface Weights { cost: number; lead: number; supplier: number; warranty: number }
 /** Güncel kur finanstan gelir (SA3 a); finansta kuru olmayan para biriminde boş. */
 export interface CurrencySetting { rate: number | null; monthly: number | null }
-export interface DepartmentSetting { name: string; budget: number }
+/** budget: eski (yılsız) tutar, 0 tanımsızdır. gecerli: bu yıl okunan bütçe (boş: girilmemiş ya da departmana eşlenmemiş). */
+export interface DepartmentSetting { name: string; budget: number; departmanNo?: number | null; gecerli?: number | null }
+export interface ButceDurumu { yil: number; kaynak: "yil" | "eski" | "kayit"; onay: string | null; kapaliYil: number | null; sirketGeneli: number | null }
 // rolId: basamağı onaylayan rol (2397 b; null rolsüz, undefined bilinmiyor); rolAdi yalnız okumadır, sunucu verir.
 // kisiler: basamağa yazılı kişiler (3442-7b a; undefined bilinmiyor, kayıtta gönderilmez ve sunucu eskisini korur).
 export interface ApprovalLimit { max: number | null; role: string; rolId?: number | null; rolAdi?: string | null; kisiler?: { id: number; ad: string }[] }
@@ -52,6 +54,9 @@ export interface Settings {
   // 4543 a: talep kategorileri (talep açarken önerilir); eski sunucu göndermezse yok, kayıt listeyi göndermez.
   talepCategories?: string[];
   departments: DepartmentSetting[];
+  // Bu yılın bütçesinin kaynağı ve birimin eşleneceği İK departmanları (4947); eski sunucu göndermez.
+  butceDurumu?: ButceDurumu;
+  departmanlar?: { no: number; ad: string }[];
   approvalLimits: ApprovalLimit[];
   // Basamak denetimi (sistem ayarı satin-alma.onay-kademesi); burada yalnız gösterilir.
   onayKademesi?: boolean;

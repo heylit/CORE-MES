@@ -115,6 +115,9 @@ describe('4947 madde 22: yıllık bütçe girişi (gerçek PostgreSQL)', () => {
       await assert.rejects(vt().sorgu(sql, [b.id]), /değişmez/, sql);
     }
     await assert.rejects(vt().sorgu('DELETE FROM finans_yil_butcesi_olayi WHERE butce_id = $1', [b.id]));
+    for (const sql of ['UPDATE finans_yil_butcesi SET yil = yil + 1 WHERE id = $1', 'UPDATE finans_yil_butcesi SET surum_no = 9 WHERE id = $1', 'UPDATE finans_yil_butcesi SET hazirlayan_id = hazirlayan_id WHERE id = $1', 'DELETE FROM finans_yil_butcesi WHERE id = $1']) {
+      await assert.rejects(vt().sorgu(sql, [b.id]), /yalnız ekleme/, sql);
+    }
     await assert.rejects(vt().sorgu("INSERT INTO finans_yil_butcesi_olayi (butce_id, islem, kisi_id) SELECT id, 'geri_gonder', hazirlayan_id FROM finans_yil_butcesi WHERE id = $1", [b.id]), /neden_gerekli/);
     const bos = tamam(await yaz('/ac', { yil: 2095 }));
     await assert.rejects(vt().sorgu('UPDATE finans_yil_butcesi_satiri SET butce_id = $2 WHERE butce_id = $1', [b.id, bos.id]), /taşınmaz/);
