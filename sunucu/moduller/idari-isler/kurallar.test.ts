@@ -129,7 +129,7 @@ describe('idari-isler kuralları', () => {
   });
 
   const yemek = (degisen: Partial<YemekBildirVerisi> = {}): YemekBildirVerisi => ({
-    tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 3, duzeltme: 0, duzeltmeNedeni: null, ...degisen,
+    tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 3, duzeltme: 0, duzeltmeNedeni: null, aksamYemegi: 2, ...degisen,
   });
 
   test('IDR-16: sayı kadro - izinli + fazla mesai + ziyaretçi + düzeltme', () => {
@@ -138,7 +138,7 @@ describe('idari-isler kuralları', () => {
   });
 
   test('IDR-17: geçmiş ve 7 günden ileri gün, gerekçesiz düzeltme, değişen hesap ve eksi sayı reddedilir', () => {
-    const hesap = { kadro: 86, izinli: 7, fazlaMesai: 4 };
+    const hesap = { kadro: 86, izinli: 7, fazlaMesai: 4, aksamYemegi: 2 };
     assert.equal(yemekBildirimReddi(yemek(), hesap, '2026-10-19'), null);
     assert.equal(yemekBildirimReddi(yemek({ tarih: '2026-10-26' }), hesap, '2026-10-19'), null);
     assert.equal(yemekBildirimReddi(yemek({ tarih: '2026-10-18' }), hesap, '2026-10-19')?.ileti, YEMEK_GECMIS);
@@ -148,7 +148,9 @@ describe('idari-isler kuralları', () => {
     assert.equal(yemekBildirimReddi(yemek(), { ...hesap, izinli: 8 }, '2026-10-19')?.ileti, HESAP_DEGISTI);
     assert.equal(yemekBildirimReddi(yemek(), { ...hesap, kadro: 85 }, '2026-10-19')?.ileti, HESAP_DEGISTI);
     assert.equal(yemekBildirimReddi(yemek(), { ...hesap, fazlaMesai: 5 }, '2026-10-19')?.ileti, HESAP_DEGISTI);
-    const bos = { kadro: 0, izinli: 0, fazlaMesai: 0 };
+    assert.equal(yemekBildirimReddi(yemek(), { ...hesap, aksamYemegi: 3 }, '2026-10-19')?.ileti, HESAP_DEGISTI);
+    assert.equal(yemekBildirimReddi(yemek({ aksamYemegi: null }), hesap, '2026-10-19'), null, 'akşam satırını bilmeyen ekran');
+    const bos = { kadro: 0, izinli: 0, fazlaMesai: 0, aksamYemegi: 0 };
     assert.equal(yemekBildirimReddi(yemek({ ...bos, fazlaMesai: 0, ziyaretci: 0, duzeltme: -1, duzeltmeNedeni: 'X' }), bos, '2026-10-19')?.ileti, SAYI_EKSI);
   });
 
@@ -161,9 +163,13 @@ describe('idari-isler kuralları', () => {
   });
 
   test('IDR-18: kadro o gün çalışan tekil kişilerdir; izinli yalnız kadrodakilerden; fazla mesai tekil, izinde ve kadroda olmayan', () => {
-    assert.deepEqual(yemekKadrosu(['1', '2', '3', '3'], ['2', '9']), { kadro: 3, izinli: 1, fazlaMesai: 0 });
-    assert.deepEqual(yemekKadrosu([], ['2']), { kadro: 0, izinli: 0, fazlaMesai: 0 });
-    assert.deepEqual(yemekKadrosu(['1', '2'], ['2', '9'], ['1', '5', '5', '9']), { kadro: 2, izinli: 1, fazlaMesai: 1 });
+    assert.deepEqual(yemekKadrosu(['1', '2', '3', '3'], ['2', '9']), { kadro: 3, izinli: 1, fazlaMesai: 0, aksamYemegi: 0 });
+    assert.deepEqual(yemekKadrosu([], ['2']), { kadro: 0, izinli: 0, fazlaMesai: 0, aksamYemegi: 0 });
+    assert.deepEqual(yemekKadrosu(['1', '2'], ['2', '9'], ['1', '5', '5', '9']), { kadro: 2, izinli: 1, fazlaMesai: 1, aksamYemegi: 1 });
+  });
+
+  test('IDR-18 akşam yemeği: kendi gününde çalışıp mesaiye kalan tekil kişi; izinli ve yalnız mesai için gelen sayılmaz', () => {
+    assert.deepEqual(yemekKadrosu(['1', '2', '3', '4'], ['2'], ['1', '1', '2', '3', '5'], ['3']), { kadro: 4, izinli: 1, fazlaMesai: 1, aksamYemegi: 1 });
   });
 
   test('IDR-19: muayene ve sigorta 30 gün içinde ya da geçmişse, bakıma 1000 km kaldıysa uyarı; pasif araçta uyarı yok', () => {

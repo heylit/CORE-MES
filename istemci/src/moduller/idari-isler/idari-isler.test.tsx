@@ -53,7 +53,7 @@ const PANO = {
   yeni: { talepler: [YENI], toplam: 1 }, yapiliyor: { talepler: [YAPILIYOR], toplam: 1 }, kapanan: { talepler: [], toplam: 0 },
 } satisfies TalepPanosuCevabi;
 const YEMEK = {
-  tarih: '2026-10-19', bugun: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, son: null, gecmis: [{ tarih: '2026-10-17', hesaplanan: 84, sayi: 85 }],
+  tarih: '2026-10-19', bugun: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, aksamYemegi: 11, son: null, gecmis: [{ tarih: '2026-10-17', hesaplanan: 84, sayi: 85, aksamYemegi: null }],
 } satisfies YemekGunuCevabi;
 const FILOCU: Kullanici = { ...IDARI, islemler: [...IDARI.islemler, 'idari-isler.filo-yaz'] };
 const YEMEKCI: Kullanici = { ...IDARI, islemler: [...IDARI.islemler, 'idari-isler.yemek-yaz'] };
@@ -341,7 +341,7 @@ describe('Yemek sayısı', () => {
       ? json(200, {
         ...YEMEK,
         son: {
-          id: 1, tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 3, duzeltme: 2, duzeltmeNedeni: 'Deneme eğitmen', sayi: 88,
+          id: 1, tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 3, duzeltme: 2, duzeltmeNedeni: 'Deneme eğitmen', sayi: 88, aksamYemegi: 11,
           bildirenAd: 'Deneme Idari', bildirim: '2026-10-19T10:00:00.000+03:00',
         },
       } satisfies YemekGunuCevabi)
@@ -350,6 +350,7 @@ describe('Yemek sayısı', () => {
     expect(await screen.findByText('86')).toBeTruthy();
     expect(screen.getByText('Henüz bildirilmedi')).toBeTruthy();
     expect(screen.getByText('+ 4')).toBeTruthy();
+    expect(screen.getByText(/^Akşam yemeği/).parentElement?.textContent).toContain('11');
     expect(await screen.findByText(/Eksik: ziyaretçi/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Yemeğe kalacak ziyaretçi'), { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText('Elle düzeltme'), { target: { value: '2' } });
@@ -358,13 +359,26 @@ describe('Yemek sayısı', () => {
     expect(screen.getByText('Düzeltme girildiği için zorunlu')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Bildirildi olarak kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Düzeltme gerekçesi/), { target: { value: 'Deneme eğitmen' } });
-    fireEvent.click(screen.getByRole('button', { name: '88 bildirildi olarak kaydet' }));
-    await screen.findByText('88 bildirildi olarak kaydedildi');
+    fireEvent.click(screen.getByRole('button', { name: '88 öğle, 11 akşam bildirildi olarak kaydet' }));
+    await screen.findByText('88 öğle, 11 akşam bildirildi olarak kaydedildi');
     const [yazma] = yazmalar(istekler);
     expect(yazma?.govde).toEqual({
-      tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 3, duzeltme: 2, duzeltmeNedeni: 'Deneme eğitmen',
+      tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, aksamYemegi: 11, ziyaretci: 3, duzeltme: 2, duzeltmeNedeni: 'Deneme eğitmen',
     });
     expect(yazma?.baslik[ISTEK_KIMLIGI_BASLIGI]).toBeTruthy();
+  });
+
+  it('bildirilen öğle ve akşam sayısı görünür; akşam satırından önceki bildirimde yalnız öğle yazar', async () => {
+    const son = {
+      id: 1, tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 5, duzeltme: 0, duzeltmeNedeni: null, sayi: 88, aksamYemegi: 11 as number | null,
+      bildirenAd: 'Deneme Idari', bildirim: '2026-10-19T10:00:00.000+03:00',
+    };
+    sunucuKur(MUDUR, (_yontem, yol) => (yol.startsWith('/idari-isler/yemek') ? json(200, { ...YEMEK, son } satisfies YemekGunuCevabi) : undefined));
+    ac('/idari-isler/yemek');
+    expect(await screen.findByText(/^88 öğle, 11 akşam bildirildi/)).toBeTruthy();
+    son.aksamYemegi = null;
+    fireEvent.click(screen.getByRole('button', { name: 'Yenile' }));
+    expect(await screen.findByText(/^88 öğle bildirildi/)).toBeTruthy();
   });
 
   it('müdür sayıyı ve son günleri görür, bildirim düğmesi görmez', async () => {
