@@ -1047,9 +1047,9 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   // 3337 (4595 a): emre giden lotlu hammadde kartsız gitmez; kart kişiye sorulmaz, teslimle aynı işlemde açılır (emreKartiSagla).
   // Kart açılamıyorsa (emir kapalı, lot bir emrin çıktısı, takım) teslim yazılmaz.
   // 5060: kapanmış işin istasyondaki eksisini kapatan hammadde de kartla gider; kart, iş açıkken açılacağı gibi açılır.
-  const eksiyeGider = async (): Promise<boolean> => uretimEmriId !== null && partiId !== null && statuId === null && kalite === 'serbest'
-    && await kapaliIseHamGider(db, { malzemeId, uretimEmriId, hedefKonumId: hedef, miktar: binde(g.miktar) });
-  const kapaliEksisine = await eksiyeGider();
+  const eksiyeGider = async (): Promise<Awaited<ReturnType<typeof kapaliIseHamGider>>> => (uretimEmriId !== null && partiId !== null && statuId === null && kalite === 'serbest'
+    ? await kapaliIseHamGider(db, { malzemeId, uretimEmriId, kaynakKonumId: kaynak, hedefKonumId: hedef, miktar: binde(g.miktar) }) : 'acik');
+  const kapaliEksisine = await eksiyeGider() === 'kapatir';
   const kartKarari = refakat === null ? kartGerekir({
     uretimEmriId, partiId, statuId, malzemeTuru: (await malzemeOzeti(db, malzemeId))?.tur ?? null, kalite, kapaliEksisine,
     emirDurumu: uretimEmriId === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.durum ?? null,
@@ -1074,7 +1074,8 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     // Karar bekleyen ve red parça rezerveye girmez (135); yalnız kullanılabilir stok başkasının ayrılmışını yiyebilir.
     if (emriCozulur || uretimEmriId !== null) await sartliPayiniDenetle(db, { malzemeId, konumId: kaynak, partiId, statuId, kalite, miktar: binde(g.miktar), uretimEmriId });
     if (uretimEmriId !== null && planaSayilirMi(kalite)) await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, binde(g.miktar), { yerDegistirir: veris });
-    if (kapaliEksisine) await eksiyeGider();
+    // Kilidi beklerken eksi başka teslimle kapanmış olabilir.
+    if (kapaliEksisine && await eksiyeGider() === 'kapatmaz') throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
     await kartPayiDenetimi?.();
     // D5: lotun bir kısmı gidiyorsa giden kısım aynı işlemde yeni lot olur; teslim yeni lotun partisiyle açılır.
     if (lotGonderimi === 'bolme') {
