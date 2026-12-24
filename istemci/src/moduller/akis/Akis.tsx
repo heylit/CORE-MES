@@ -67,7 +67,7 @@ export function AkisEmirleri() {
       {l.isError && <Hata hata={l.error} ekranIletisi="Emir listesi alınamadı." yenile={() => { void l.refetch(); }} />}
       {l.data && (
         <>
-          <Tablo etiket="Üretim emirleri" kip="kayit" izgara={{ anahtar: IZGARA }} arac={{ gorunum: { anahtar: IZGARA }, csv: { ad: 'akis-suresi' } }}
+          <Tablo etiket="Üretim emirleri" kip="kayit" sabitSira izgara={{ anahtar: IZGARA }} arac={{ gorunum: { anahtar: IZGARA }, csv: { ad: 'akis-suresi' } }}
             sutunlar={EMIR_SUTUNLARI} satirlar={l.data.satirlar} satirAnahtari={(e) => e.id}
             satirSec={(e) => { void git(`/akis/${String(e.id)}`); }} bosMesaj="Emir yok" />
           <div className="tc-akis-lejant-liste"><Lejant hammadde /></div>

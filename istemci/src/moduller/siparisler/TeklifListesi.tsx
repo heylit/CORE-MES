@@ -22,7 +22,7 @@ import { teklifKimlikleri, teklifNo, teklifSatiriYap, teklifSutunlariKur, type T
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import './siparisler.css';
 
-const SIRALAMA_ALANLARI = ['no', 'olusturma'] as const;
+const SIRALAMA_ALANLARI = ['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma'] as const;
 const DURUMLAR = ['tumu', 'yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul', 'red', 'siparis', 'arsiv'] as const;
 
 // 4763: Logo'dan eksik gelenlerin çipleri.

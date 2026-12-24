@@ -22,6 +22,11 @@ const yaz = async (page: Page, yol: string, data: unknown): Promise<{ id: number
   return await c.json() as { id: number; no: string };
 };
 
+export async function projeAc(page: Page): Promise<{ id: number }> {
+  const { firmaId } = await firmaVeKart(page);
+  return yaz(page, 'projeler', { ad: `Ekran testi liste ${randomUUID().slice(0, 8)}`, kategori: 'PRJ', firmaId });
+}
+
 // Teklifte fiyatlı sürüm de verilir (PDF düğmesi yalnız sürümü olan teklifte çizilir).
 export async function satisKaydiAc(page: Page, tur: SatisListesi): Promise<{ id: number; no: string }> {
   const { firmaId, malzemeNo } = await firmaVeKart(page);

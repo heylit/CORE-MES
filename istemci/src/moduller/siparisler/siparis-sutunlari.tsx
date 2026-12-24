@@ -77,8 +77,8 @@ const SUTUNLAR: Sutun<Siparis>[] = [
       </span>
     ),
   },
-  { anahtar: 'firma', baslik: 'Firma', hucre: (s) => s.firmaAd ?? `Firma ${s.firmaId}` },
-  { anahtar: 'firmaKodu', baslik: 'Firma kodu', kirilmaz: true, hucre: (s) => s.firmaKodu ?? '—' },
+  { anahtar: 'firma', baslik: 'Firma', sirala: true, hucre: (s) => s.firmaAd ?? `Firma ${s.firmaId}` },
+  { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, kirilmaz: true, hucre: (s) => s.firmaKodu ?? '—' },
   { anahtar: 'siparisTarihi', baslik: 'Tarih', sirala: true, kirilmaz: true, hucre: (s) => tarihMetni(s.siparisTarihi) },
   {
     anahtar: 'termin',
@@ -96,8 +96,8 @@ const SUTUNLAR: Sutun<Siparis>[] = [
       );
     },
   },
-  { anahtar: 'tutar', baslik: 'Tutar (KDV dahil)', hizala: 'sag', kirilmaz: true, hucre: (s) => paraMetni(s.genelToplam, s.paraBirimi) },
-  { anahtar: 'durum', baslik: 'Durum', hucre: (s) => <Rozet ton={SIPARIS_DURUMU[s.durum].ton}>{SIPARIS_DURUMU[s.durum].etiket}</Rozet> },
+  { anahtar: 'tutar', baslik: 'Tutar (KDV dahil)', sirala: true, hizala: 'sag', kirilmaz: true, hucre: (s) => paraMetni(s.genelToplam, s.paraBirimi) },
+  { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (s) => <Rozet ton={SIPARIS_DURUMU[s.durum].ton}>{SIPARIS_DURUMU[s.durum].etiket}</Rozet> },
 ];
 
 const ARSIV_SUTUNU: Sutun<Siparis> = {
@@ -189,7 +189,7 @@ export function sutunlariKur({ bakis, satirlar, fiyatGorur, arsivde, eksigiAc, p
     },
   };
   const durumSutunu: Sutun<Siparis> = {
-    anahtar: 'durum', baslik: 'Durum', kartTamSatir: true,
+    anahtar: 'durum', baslik: 'Durum', sirala: true, kartTamSatir: true,
     hucre: (s) => (
       <span className="tc-sp-parti-cipleri">
         <Rozet ton={SIPARIS_DURUMU[s.durum].ton}>{SIPARIS_DURUMU[s.durum].etiket}</Rozet>
@@ -224,7 +224,7 @@ export function sutunlariKur({ bakis, satirlar, fiyatGorur, arsivde, eksigiAc, p
     .filter((k) => (fiyatGorur || !FIYATLI.has(k.anahtar)) && (!arsivde || k.anahtar !== 'durum') && (kodlu || k.anahtar !== 'firmaKodu'))
     .map((k) => (k.anahtar === 'durum' ? durumSutunu : k));
   const birlesik = (x: Sutun<Siparis>): Sutun<Satir> => {
-    const { csv, ...oteki } = x;
+    const { csv, siraDegeri: _sunucudaSiralanir, ...oteki } = x;
     const siparisHucresi = (s: Siparis): ReactNode => (s.kalemi ? (kalemHucresi[x.anahtar]?.(s.kalemi, s) ?? null) : x.hucre(s));
     return {
       ...oteki,

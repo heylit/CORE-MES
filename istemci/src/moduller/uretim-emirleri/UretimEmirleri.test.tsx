@@ -187,9 +187,15 @@ describe('UretimEmirleri bitenler (kart #1323)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sonraki/ }));
     expect(await screen.findByText('EM-4')).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/uretim-emirleri/bitenler?istasyonsuz=1&sayfa=2')).toBe(true);
+    // 4814: sıralama sunucudan ve ilk sayfadan istenir; sunucunun dizemediği sütunda düğme yoktur.
+    const tablo = screen.getByRole('table', { name: 'Biten üretim emirleri' });
+    expect(within(tablo).queryByRole('button', { name: 'Hurda' })).toBeNull();
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Emir adedi' }));
+    expect(await screen.findByText('EM-3')).toBeTruthy();
+    expect(istekler.some((i) => i.yol === '/uretim-emirleri/bitenler?istasyonsuz=1&sayfa=1&sirala=adet&yon=artan')).toBe(true);
     fireEvent.click(within(cipler).getByRole('button', { name: 'Bitti 1' }));
     await screen.findByText('EM-3');
-    expect(istekler.some((i) => i.yol === '/uretim-emirleri/bitenler?istasyonsuz=1&sayfa=1&durum=bitti')).toBe(true);
+    expect(istekler.some((i) => i.yol === '/uretim-emirleri/bitenler?istasyonsuz=1&sayfa=1&durum=bitti&sirala=adet&yon=artan')).toBe(true);
   });
 
   it('?ara= açık emirlerde yoksa "Bitenlerde ara" aramayı sunucuya taşır', async () => {

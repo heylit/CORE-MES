@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { gidenBelgeKaydi } from './giden-belge-kaydi.ts';
@@ -93,6 +93,19 @@ export const eslemeKaldirGovdesi = z.object({
 export const eslemeCevabi = z.object({ tmiId: z.number().int(), smartesKod: z.string().nullable(), surum: surumSemasi.nullable() });
 
 export const sayfaSorgusu = z.object({ ...sayfaSorguAlanlari });
+// Sunucuda sıralanan sütunlar; "CORE'a" (hesaplanır) ve ölçüm değeri (serbest metin) sıralanmaz. `yer`: istasyon, sonra makine.
+export const isEmriDurumlariSorgusu = z.object({ ...listeSorguAlanlari(['isEmriNo', 'yer', 'operasyon', 'saglam', 'red', 'zaman']) });
+export const duruslarSorgusu = z.object({ ...listeSorguAlanlari(['makine', 'neden', 'isEmriNo', 'baslangic', 'bitis']) });
+export const alarmlarSorgusu = z.object({ ...listeSorguAlanlari(['makine', 'kod', 'aciklama', 'baslangic', 'bitis']) });
+export const fireHareketleriSorgusu = z.object({ ...listeSorguAlanlari(['isEmriNo', 'yer', 'neden', 'adet', 'zaman']) });
+export const ambarHareketleriSorgusu = z.object({ ...listeSorguAlanlari(['isEmriNo', 'stokNo', 'ambar', 'tur', 'miktar', 'zaman']) });
+export const kaliteOlcumleriSorgusu = z.object({ ...listeSorguAlanlari(['isEmriNo', 'yer', 'olcum', 'sonuc', 'zaman']) });
+export type IsEmriDurumlariSorgusu = z.input<typeof isEmriDurumlariSorgusu>;
+export type DuruslarSorgusu = z.input<typeof duruslarSorgusu>;
+export type AlarmlarSorgusu = z.input<typeof alarmlarSorgusu>;
+export type FireHareketleriSorgusu = z.input<typeof fireHareketleriSorgusu>;
+export type AmbarHareketleriSorgusu = z.input<typeof ambarHareketleriSorgusu>;
+export type KaliteOlcumleriSorgusu = z.input<typeof kaliteOlcumleriSorgusu>;
 
 // 4622 D2: okunan satırın alınmış emrin adımına bağlanamama nedeni.
 export const SMARTES_BAGLANAMAMA_NEDENLERI = ['kod-yok', 'kod-tutmuyor', 'belirsiz'] as const;

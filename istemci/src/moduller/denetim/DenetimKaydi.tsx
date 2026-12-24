@@ -7,6 +7,7 @@ import type {
 import { grupAdi, islemAdi } from '#paylasilan/islem-adlari.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Secim, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import type { SiralamaYonu } from '../../ortak/veri/liste-durumu.ts';
 import { ucCagrisi } from '../../ortak/veri/uc-cagrisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import './denetim.css';
@@ -93,7 +94,7 @@ const degistirenMetni = (d: DegisiklikSatiri) => d.kisiAd ?? (d.kisiId === null 
 const degerMetni = (d: unknown) => (d === null ? '—' : typeof d === 'string' ? d : JSON.stringify(d));
 
 const SUTUNLAR: readonly Sutun<KayitSatiri>[] = [
-  { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (k) => zaman(k.zaman) },
+  { anahtar: 'zaman', baslik: 'Zaman', sirala: true, kirilmaz: true, hucre: (k) => zaman(k.zaman) },
   { anahtar: 'kisi', baslik: 'Kişi', hucre: kisiMetni },
   { anahtar: 'modul', baslik: 'Modül', hucre: modulMetni },
   { anahtar: 'islem', baslik: 'İşlem', hucre: islemMetni },
@@ -101,7 +102,7 @@ const SUTUNLAR: readonly Sutun<KayitSatiri>[] = [
 ];
 
 const DEGISIKLIK_SUTUNLARI: readonly Sutun<DegisiklikSatiri>[] = [
-  { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (d) => zaman(d.zaman) },
+  { anahtar: 'zaman', baslik: 'Zaman', sirala: true, kirilmaz: true, hucre: (d) => zaman(d.zaman) },
   { anahtar: 'kisi', baslik: 'Kişi', hucre: degistirenMetni },
   { anahtar: 'tablo', baslik: 'Kayıt türü', hucre: (d) => tabloAdi(d.tablo) },
   { anahtar: 'kayit', baslik: 'Kayıt', mono: true, hucre: (d) => anahtarMetni(d.anahtar) },
@@ -119,9 +120,12 @@ const tarihSuzgeci = (s: Suzgec) => ({
   ...(s.bitis === '' ? {} : { bitis: s.bitis }),
 });
 
-function degisiklikSorgusuKur(s: Suzgec, sayfa: number, kayitlar: string | null): DegisiklikListesiSorgusu {
+// Defterde yalnız zaman sıralanır; yön iki görünümde ortaktır.
+const zamanSirasi = (yon: SiralamaYonu | null) => (yon === null ? {} : { sirala: 'zaman' as const, yon });
+
+function degisiklikSorgusuKur(s: Suzgec, sayfa: number, yon: SiralamaYonu | null, kayitlar: string | null): DegisiklikListesiSorgusu {
   return {
-    sayfa, sayfaBoyu: SAYFA_BOYU, ...tarihSuzgeci(s), ...(s.tablo === '' ? {} : { tablo: s.tablo }), ...(kayitlar === null ? {} : { kayitlar }),
+    sayfa, sayfaBoyu: SAYFA_BOYU, ...zamanSirasi(yon), ...tarihSuzgeci(s), ...(s.tablo === '' ? {} : { tablo: s.tablo }), ...(kayitlar === null ? {} : { kayitlar }),
   };
 }
 
@@ -145,11 +149,12 @@ function kayitlariOku(metin: string | null): { metin: string; etiket: string } |
   }
 }
 
-function sorguKur(s: Suzgec, sayfa: number): KayitListesiSorgusu {
+function sorguKur(s: Suzgec, sayfa: number, yon: SiralamaYonu | null): KayitListesiSorgusu {
   const bosluk = s.komut.indexOf(' ');
   return {
     sayfa,
     sayfaBoyu: SAYFA_BOYU,
+    ...zamanSirasi(yon),
     ...tarihSuzgeci(s),
     ...(s.modul === '' ? {} : { modul: s.modul }),
     ...(bosluk < 0 ? {} : { yontem: s.komut.slice(0, bosluk) as NonNullable<KayitListesiSorgusu['yontem']>, yol: s.komut.slice(bosluk + 1), yolTam: 'true' }),
@@ -165,12 +170,13 @@ export function DenetimKaydi() {
   const [gorunum, gorunumYaz] = useState<Gorunum>(kayitSuzgeci ? 'degisiklikler' : 'komutlar');
   const [suzgec, suzgecYaz] = useState<Suzgec>(BOS_SUZGEC);
   const [sayfa, sayfaYaz] = useState(1);
+  const [yon, yonYaz] = useState<SiralamaYonu | null>(null);
   const [secili, seciliYaz] = useState<KayitSatiri | null>(null);
   const [seciliDegisiklik, seciliDegisiklikYaz] = useState<DegisiklikSatiri | null>(null);
   const komutlar = gorunum === 'komutlar';
   const tersTarih = tersTarihMi(suzgec);
-  const sorgu = sorguKur(suzgec, sayfa);
-  const dSorgu = degisiklikSorgusuKur(suzgec, sayfa, komutlar ? null : kayitSuzgeci?.metin ?? null);
+  const sorgu = sorguKur(suzgec, sayfa, yon);
+  const dSorgu = degisiklikSorgusuKur(suzgec, sayfa, yon, komutlar ? null : kayitSuzgeci?.metin ?? null);
   const secenekler = useQuery({ queryKey: anahtarlar.suzgecler, queryFn: () => cagri.get('/denetim-kayitlari/suzgecler'), enabled: komutlar });
   const dSecenekler = useQuery({
     queryKey: anahtarlar.degisiklikSuzgecleri, queryFn: () => cagri.get('/denetim-degisiklikleri/suzgecler'), enabled: !komutlar,
@@ -187,6 +193,7 @@ export function DenetimKaydi() {
     placeholderData: keepPreviousData,
     enabled: !komutlar && !tersTarih,
   });
+  const siralama = yon === null ? null : { alan: 'zaman', yon };
   const degistir = (degisen: Partial<Suzgec>) => { suzgecYaz((s) => ({ ...s, ...degisen })); sayfaYaz(1); };
   // Oturum gelmeden yetki bilinmez; o sürede "yetkiniz yok" yazılmaz.
   const icerikOkur = oturum.data ? oturum.data.islemler.includes('denetim.govde-oku') : null;
@@ -248,6 +255,8 @@ export function DenetimKaydi() {
                 satirSec={seciliYaz}
                 bosMesaj="Bu süzgece uyan kayıt yok"
                 mesgul={liste.isPlaceholderData}
+                siralama={siralama}
+                siralamaDegistir={(s) => { yonYaz(s?.yon ?? null); sayfaYaz(1); }}
                 sayfalama={{ sayfa: liste.data.sayfa, sayfaBoyu: liste.data.sayfaBoyu, toplam: liste.data.toplam, toplamSinirli: liste.data.toplamSinirli, degistir: sayfaYaz }}
               />
             )}
@@ -265,6 +274,8 @@ export function DenetimKaydi() {
                 satirSec={seciliDegisiklikYaz}
                 bosMesaj="Bu süzgece uyan değişiklik yok"
                 mesgul={dListe.isPlaceholderData}
+                siralama={siralama}
+                siralamaDegistir={(s) => { yonYaz(s?.yon ?? null); sayfaYaz(1); }}
                 sayfalama={{ sayfa: dListe.data.sayfa, sayfaBoyu: dListe.data.sayfaBoyu, toplam: dListe.data.toplam, toplamSinirli: dListe.data.toplamSinirli, degistir: sayfaYaz }}
               />
             )}

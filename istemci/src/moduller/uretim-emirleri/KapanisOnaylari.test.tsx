@@ -54,21 +54,31 @@ describe('Kapanış onayları', () => {
     expect(screen.queryByRole('button', { name: "Reçete ve Rota'da onayla" })).toBeNull();
   });
 
-  it('kalite açılışta yalnız kendi onayını bekleyenleri görür ve onayı sürümle gönderir', async () => {
+  it('kalite açılışta sunucudan yalnız kendi onayını bekleyenleri ister ve onayı sürümle gönderir', async () => {
     const istekler = sunucuKur(kullanici('uretim-emirleri.kapanis-kalite'), {
-      'GET /kapanislar': () => json(200, liste([SATIR, SADECE_MUDUR])),
+      'GET /kapanislar': () => json(200, liste([SATIR])),
       'GET /adimli-emirler/1/kapanis': () => json(200, KAPANIS),
       'POST /adimli-emirler/1/kapanis/kalite-onay': () => json(200, { ...KAPANIS, surum: 4 }),
     });
     ac(ev, '/uretim-emirleri/kapanis?emir=1');
     const tablo = await screen.findByRole('table', { name: 'Onay kuyruğu' });
     expect(within(tablo).getByText('UE-0001')).toBeTruthy();
-    expect(within(tablo).queryByText('UE-0002')).toBeNull();
-    expect(istekler.find((i) => i.yol.startsWith('/kapanislar'))?.yol).toBe('/kapanislar?sayfa=1&asama=onay');
+    expect(istekler.find((i) => i.yol.startsWith('/kapanislar'))?.yol).toBe('/kapanislar?sayfa=1&asama=onay&onay=kalite');
     fireEvent.click(await screen.findByRole('button', { name: 'Kaliteyi onayla' }));
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ not: null, surum: 3 });
     expect(screen.queryByRole('button', { name: 'Müdür olarak onayla' })).toBeNull();
+  });
+
+  it('4814: sıralama sunucudan istenir, ilk sayfaya döner; iki onayı da veren kişinin listesi onaya göre süzülmez', async () => {
+    const istekler = sunucuKur(kullanici('uretim-emirleri.kapanis-kalite', 'uretim-emirleri.kapanis-onay'), {
+      'GET /kapanislar': () => json(200, liste([SATIR, SADECE_MUDUR])),
+    });
+    ac(ev, '/uretim-emirleri/kapanis');
+    const tablo = await screen.findByRole('table', { name: 'Onay kuyruğu' });
+    expect(istekler.find((i) => i.yol.startsWith('/kapanislar'))?.yol).toBe('/kapanislar?sayfa=1&asama=onay');
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Bekleme' }));
+    await waitFor(() => { expect(istekler.at(-1)?.yol).toBe('/kapanislar?sayfa=1&asama=onay&sirala=bekleme&yon=artan'); });
   });
 
   it('4924: satır yokken satıra tıklama ipucu yazılmaz', async () => {

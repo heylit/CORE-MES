@@ -369,6 +369,11 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.ok(olaylar.satirlar.some((o) => o.kayitNo === x.no && o.tur === 'revizyon_yayinlandi' && o.alanlar.yeniParcaNo === 'YENI-PARCA-1'));
     // 1175 a: arama kayıt numarasında ve veri alanlarının değerlerinde; joker karakter düz metindir.
     const noIle = await tamam<OlayListeCevabi>(acan, 'GET', `${K}/olaylar?ara=${x.no}`);
+    // 4814: yalnız zaman, iki yönde.
+    const zamanla = async (yon: string) => (await tamam<OlayListeCevabi>(acan, 'GET', `${K}/olaylar?ara=${x.no}&sirala=zaman&yon=${yon}`)).satirlar.map((o) => o.id);
+    assert.deepEqual(await zamanla('azalan'), noIle.satirlar.map((o) => o.id));
+    assert.deepEqual(await zamanla('artan'), noIle.satirlar.map((o) => o.id).reverse());
+    assert.ok(noIle.satirlar.length > 1);
     assert.ok(noIle.satirlar.length > 0 && noIle.satirlar.every((o) => o.kayitNo === x.no));
     const alanIle = await tamam<OlayListeCevabi>(acan, 'GET', `${K}/olaylar?ara=yeni-parca-1`);
     assert.ok(alanIle.satirlar.some((o) => o.kayitNo === x.no && o.tur === 'revizyon_yayinlandi'));

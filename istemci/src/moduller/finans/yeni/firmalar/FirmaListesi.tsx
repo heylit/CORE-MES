@@ -45,10 +45,10 @@ export function FirmaListesi({ finans, yetki, ac, yeni, s, sYaz }: Pick<EkranOze
   const sutunlar: Sutun<FirmaSatiri>[] = [
     { anahtar: 'kod', baslik: 'Kod', mono: true, sirala: true, kirilmaz: true, hucre: (f) => f.kod ?? YOK },
     { anahtar: 'ad', baslik: 'Ad', sirala: true, hucre: (f) => <strong>{f.ad}</strong> },
-    { anahtar: 'tur', baslik: 'Tür', hucre: (f) => FIRMA_TUR_ADI[f.tur] },
+    { anahtar: 'tur', baslik: 'Tür', sirala: true, hucre: (f) => FIRMA_TUR_ADI[f.tur] },
     { anahtar: 'fason', baslik: 'Fason', hucre: (f) => (f.fason ? 'Evet' : YOK) },
     { anahtar: 'vergiNo', baslik: 'Vergi no', mono: true, hucre: (f) => f.vergiNo ?? YOK },
-    { anahtar: 'il', baslik: 'İl', hucre: (f) => f.il ?? YOK },
+    { anahtar: 'il', baslik: 'İl', sirala: true, hucre: (f) => f.il ?? YOK },
     { anahtar: 'durum', baslik: 'Durum', hucre: (f) => (f.aktif ? <Rozet ton="tamam">Aktif</Rozet> : <Rozet ton="pasif">Pasif</Rozet>) },
     { anahtar: 'logo', baslik: 'Logo cari kodu', mono: true, hucre: (f) => f.logoCariKodu ?? YOK },
     ...(finans ? [
