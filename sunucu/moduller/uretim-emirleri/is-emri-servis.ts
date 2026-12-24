@@ -2403,6 +2403,17 @@ export async function kilitliEmriBol(
   return altEmirId;
 }
 
+// 4877: kararı bekleyen hatalı partinin bir kısmı kendi koluna ayrılır. Hatalı adım bitmiş ya da kaynak kolun kendisi olabildiği için
+// bolmeIhlali'nin yerine çağıranın denetimi geçer (kismiKararIhlali); kaynak: kolun alacağı adımların okunduğu liste (kismiKolKaynagi).
+export async function hataliKolAyir(
+  db: Db, kisiId: number, e: UstEmirSatiri, kaynak: readonly IsEmriSatiri[], g: { adimSira: number; adet: number; birlesmeOpNo: number | null; kardes: boolean },
+): Promise<number> {
+  const kolEmirId = await altPartiyiAc(db, kisiId, e, kaynak, { ...g, ilkKaynak: 'istasyon' });
+  if ((await s.adetYaz(db, e.id, e.adet - g.adet, e.surum)) === null) throw eskiSurum();
+  await emirBolunduBildir(db, { uretimEmriId: e.id, kolEmirId, adet: g.adet, kisiId });
+  return kolEmirId;
+}
+
 // Alt partiyi (ya da kolu) açar ve adımlarını kopyalar; ana emrin adedine dokunmaz (çağıran yazar).
 async function altPartiyiAc(
   db: Db, acanId: number, e: UstEmirSatiri, kendi: readonly IsEmriSatiri[],

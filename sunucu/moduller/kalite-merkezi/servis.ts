@@ -513,7 +513,7 @@ export async function ilkParcaKarari(
 // rework planlamayı bekler, hurda ve red kolu kapatır); NCR onay yoluyla yazılır (MRB kararı onay alanıdır, 195 a). NCR hatalı parçanın
 // emrine karantinasız bağlanır (1074 a-netleştirme).
 export async function hataliKarari(db: Db, kullanici: Kullanici, kayitId: number, g: KmHataliKararYazisi): Promise<KmHataliKararCevabi> {
-  const sonuc = await hataliKarariVer(db, kullanici, kayitId, { karar: g.karar, not: g.not ?? null, ncrKimlik: g.ncrKimlik });
+  const sonuc = await hataliKarariVer(db, kullanici, kayitId, { karar: g.karar, not: g.not ?? null, ncrKimlik: g.ncrKimlik, adet: g.adet, beklenenAdet: g.beklenenAdet });
   const no = g.ncrNo ?? await yeniNcrNo(db);
   const ncr = hataliNcrGovdesi(sonuc.kayit, { karar: g.karar, ncrNo: no, ciddiyet: g.ciddiyet, not: g.not ?? null }, kullanici.ad, tesisGunu(Date.now()));
   await onayla(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.ncrKimlik, ncr, null, null, [], sonuc.kayit.uretimEmri.id);
@@ -537,7 +537,8 @@ export async function hataliIncele(db: Db, kisiId: number, kayitId: number, g: K
 
 export async function hataliIncelemeOku(db: Db, kayitId: number): Promise<KmHataliIncelemeCevabi> {
   const { kayit, malzemeNo, benzer } = await hataliIncelemeKaydi(db, kayitId);
-  const incelemeler = await sorgular.hataliIncelemeleri(db, kayitId);
+  // 4877: kısmi kararla ayrılan kayıt, geldiği kaydın incelemesini gösterir: inceleme bölünmeden önce bütün parti için yazılmıştır.
+  const incelemeler = await sorgular.hataliIncelemeleri(db, kayit.bolunenKayitId ?? kayitId);
   const adlar = await kisiAdlari(db, [...new Set(incelemeler.map((x) => x.kisiId))]);
   const ncr = kayit.ncrKimlik === null ? null : await sorgular.kayitGovdesi(db, UYGUNSUZLUK_KOLEKSIYONU, kayit.ncrKimlik);
   return {
@@ -605,8 +606,8 @@ export async function hataliKararliListesi(db: Db): Promise<KmHataliBekleyenCeva
 }
 
 async function incelemeIsaretli(db: Db, kayitlar: readonly HataliKaydiOzeti[]): Promise<KmHataliBekleyenCevabi['kayitlar']> {
-  const incelenen = await sorgular.incelenenHatalilar(db, kayitlar.map((k) => k.id));
-  return kayitlar.map((k) => ({ ...k, inceleniyor: incelenen.has(k.id) }));
+  const incelenen = await sorgular.incelenenHatalilar(db, kayitlar.map((k) => k.bolunenKayitId ?? k.id));
+  return kayitlar.map((k) => ({ ...k, inceleniyor: incelenen.has(k.bolunenKayitId ?? k.id) }));
 }
 
 // ---- Giriş kontrolü (1246; 1251 a, 1252, 1253 a) ---------------------------------------------------------------------------------

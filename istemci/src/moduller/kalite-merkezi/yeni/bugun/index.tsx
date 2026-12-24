@@ -99,10 +99,10 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   const [onaylanan, onaylananYaz] = useState<FormKaydi | null>(null);
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const [acik, acikYaz] = useState<{ anahtar: string; son: Bitis | null } | null>(null);
+  const [acik, acikYaz] = useState<{ anahtar: string; son: Bitis | null; sira: number } | null>(null);
   const [gecis, gecisYaz] = useState<{ kuyruk: readonly string[]; son: Bitis } | null>(null);
   const [kalanIs, kalanIsYaz] = useState<Bitis | null>(null);
-  const ac = (anahtar: string) => { kalanIsYaz(null); acikYaz({ anahtar, son: null }); };
+  const ac = (anahtar: string) => { kalanIsYaz(null); acikYaz({ anahtar, son: null, sira: 0 }); };
   const [kategoriSecimi, kategoriSecimiYaz] = useState<string>(TUMU);
   const gorevler = bugunGorevleri(veri, yetki.kapat, yetki.yaz);
   const ozet = bugunOzeti(veri);
@@ -217,16 +217,16 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       Promise.all(IS_KAYNAKLARI.map((queryKey) => istemci.invalidateQueries({ queryKey, exact: true }))),
       new Promise((tamam) => { setTimeout(tamam, YENILEME_EN_COK_MS); }),
     ]);
-    gecisYaz({ kuyruk: [...sira.slice(yer + 1), ...sira.slice(0, Math.max(yer, 0))], son: b });
+    gecisYaz({ kuyruk: [...(b.surer === true && acik ? [acik.anahtar] : []), ...sira.slice(yer + 1), ...sira.slice(0, Math.max(yer, 0))], son: b });
   };
   useEffect(() => {
     if (gecis === null) return;
     gecisYaz(null);
     const sonraki = gecis.kuyruk.find((x) => satirlar.some((s) => s.anahtar === x && s.panel !== undefined));
-    if (sonraki !== undefined) { acikYaz({ anahtar: sonraki, son: gecis.son }); return; }
+    if (sonraki !== undefined) { acikYaz((x) => ({ anahtar: sonraki, son: gecis.son, sira: (x?.sira ?? 0) + 1 })); return; }
     acikYaz(null);
     bildir(gecis.son.ton ?? 'tamam', `${gecis.son.ileti}. Burada bitirilecek başka iş kalmadı.`);
-    if (gecis.son.ek !== undefined) kalanIsYaz(gecis.son);
+    if (gecis.son.ek !== undefined || gecis.son.dugme !== undefined) kalanIsYaz(gecis.son);
   }, [gecis]);
   // Panel açıkken yenilenen satır panele de yansır; listeden düşen satır açıldığı hâliyle kalır, yazılan silinmez.
   const sonSatir = useRef<BugunSatiri | undefined>(undefined);
@@ -281,7 +281,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
           </section>
         )}
       {acik && acikSatir?.panel && (
-        <AkisSaglayici key={acik.anahtar} son={acik.son}>{acikSatir.panel({ kapat: () => { acikYaz(null); }, bitti })}</AkisSaglayici>
+        <AkisSaglayici key={`${String(acik.sira)}:${acik.anahtar}`} son={acik.son}>{acikSatir.panel({ kapat: () => { acikYaz(null); }, bitti })}</AkisSaglayici>
       )}
       {onaylanan && <FormOnayi kayit={onaylanan} rol={yetki.rol} kapat={() => { onaylananYaz(null); }} />}
     </div>

@@ -49,6 +49,12 @@ export function kararEtkisi(karar: HataliKarari, adet: number): string {
   }[karar];
 }
 
+// Boş bırakılmış alan sıfır sayılmaz; kayıttaki adetten fazlası ve küsurat yazılamaz. null: geçersiz.
+export function kararAdedi(yazilan: string, kayitta: number): number | null {
+  const n = /^\d+$/.test(yazilan.trim()) ? Number(yazilan) : 0;
+  return n >= 1 && n <= kayitta ? n : null;
+}
+
 const satir = (o: KmFormOlcumu, anahtar: string, kart: boolean): OlcumSatiri => ({
   anahtar, ad: o.ad, istenen: o.istenen ?? '', alt: o.alt ?? '', ust: o.ust ?? '', olculen: o.olculen ?? '', sonuc: o.sonuc ?? null, kart,
 });

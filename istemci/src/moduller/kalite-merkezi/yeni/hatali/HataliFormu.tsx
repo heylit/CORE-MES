@@ -15,6 +15,7 @@ import type { EkranOzellikleri } from '../sekmeler.ts';
 import { yeniKimlik } from '../veri.ts';
 import { Bilgi, OlcumTablosu, olcumSonucu, type OlcumSatiri } from '../giris/KontrolBolumleri.tsx';
 import { olcumSinirHatasi } from '../giris/ortak.ts';
+import { EtiketDugmesi } from './EtiketDugmesi.tsx';
 import {
   CIDDIYETLER, HATALI_KOKU, KARAR_ADI, KARAR_SONUCU, KARAR_TONU, KOK_NEDEN_ADI, adsizOlcumVar, eksikBirakir, gecmis, hataliKayitAnahtari, hataliPdfAdresi, incelemeBos, incelemeGovdesi, kararEtkisi,
   kararSecenekleri, makineMetni, olcumSatirlari, type Ciddiyet, type HataliKarari,
@@ -131,7 +132,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const kararYazdir = () => {
     if (karar === null || ciddiyet === '') return;
     kararVer.mutate({
-      karar, ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr'),
+      karar, ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr'), beklenenAdet: k.adet,
       ...(degisti ? { inceleme: { ...govde, beklenenSira: temel } } : {}),
     });
   };
@@ -167,6 +168,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
           >
             <Simge ad="file" />{acik ? 'Formu yazdır' : 'İnceleme formu (PDF)'}
           </a>
+          {lotNo !== null && <EtiketDugmesi idler={[k.id]} metin="Etiketi bas" />}
           {sira !== null && sira.toplam > 1 && (
             <Dugme tur="ikincil" simge="chev-right" disabled={sira.sonraki === null} onClick={() => { if (sira.sonraki) ayril(sira.sonraki); }}>Sıradaki ({sira.no}/{sira.toplam})</Dugme>
           )}
