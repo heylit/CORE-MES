@@ -37,7 +37,7 @@ import type { YerlestirmeHedefi } from './Yerlestirme.tsx';
 import type { PencereDeposu } from './pencereDeposu.ts';
 import { ADIM_OLCULEN, Ayrac, Bos, FarkRozeti, Halka, olcuAdaylari, sutunlariOlc, type TabloDurumu } from './Tablo.tsx';
 import {
-  ADIM_DURUMU_ADI, SUTUN_ADI, SU_AN_ADI, TEZGAH_SUTUNLARI, adimDurumu, bitisYazisi, bolmeEni, farkOlustur, ilerleme, olcumBirlestir, olcuSablonu, sablon, suAn, sutunToplamEni, tarihSaat, tezgahToplamEni,
+  ADIM_DURUMU_ADI, SUTUN_ADI, SU_AN_ADI, TEZGAH_SUTUNLARI, adimDurumu, aralikYazisi, bitisYazisi, bolmeEni, farkOlustur, ilerleme, olcumBirlestir, olcuSablonu, sablon, suAn, sutunToplamEni, tarihSaat, tezgahToplamEni,
   type AdimDurumu, type SutunKimligi, type SutunOlcumu,
 } from './tablo.ts';
 
@@ -1531,7 +1531,7 @@ export function Tahta(o: TahtaOzellikleri) {
     const kok = m.isler[bolOn.isId];
     return bolOn.eski.flatMap((y) => {
       if (goz === 'T' ? !kok || satirKimligi({ ...kok, m: y.m }) !== r.kimlik : !r.isler.some((x) => adimKimligi(x) === bolOn.isId)) return [];
-      const ayrinti = ` · ${tezgahKodu.get(y.m) ?? y.m} ${zaman(y.S).slice(6)}–${bitisYazisi(zaman, y.S, y.C)}`, yazi = `eski yer${ayrinti}`;
+      const ayrinti = ` · ${tezgahKodu.get(y.m) ?? y.m} ${aralikYazisi(zaman, y.S, y.C)}`, yazi = `eski yer${ayrinti}`;
       return [<span className="tc-pyq-hayalet tc-pyq-eski tc-pyq-eski-alt" key={`bol-eski-${y.id}`} data-bol-eski={y.id} title={yazi} ref={(el) => { yerYaz(el, (y.S - m.bas) * px, Math.max((y.C - y.S) * px, OKUNUR_EN)); }}>eski yer<span className="tc-pyq-eski-ayrinti">{ayrinti}</span></span>];
     });
   };

@@ -102,6 +102,8 @@
 .tc-pyq-ps-bolme { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); padding-top: var(--b-1); }
 .tc-pyq-ps-adim { display: flex; flex-direction: column; line-height: 1.25; }
 .tc-pyq-ps-kaynak { display: flex; align-items: center; gap: var(--b-1); min-width: calc(var(--b-6) * 7); color: var(--muted); }
+/* Uzun makine adı seçicide kısalır; Plan sütununun bitiş günü 1280'de görünür kalır. */
+@media (min-width: 768px) { .tc-pyq-ps-adimlar .tc-pyq-ps-kaynak { width: calc(var(--b-6) * 7); } }
 .tc-pyq-ps-kaynak select { flex: 1 1 auto; min-width: 0; }
 .tc-pyq-ps-kaynak-yazi { font-size: var(--yazi-s); }
 .tc-pyq-ps-kaynak:has(.tc-pyq-ps-suren) { flex-wrap: wrap; }
