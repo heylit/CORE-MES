@@ -3163,7 +3163,7 @@ async function adimiYenidenAc(
   if (metin !== null) {
     const ie = (await isEmriOzeti(db, kapsam.isEmriId))!;
     await bildirimGonder(db, {
-      tur: ADIM_YENIDEN_ACILDI_TURU, kayitNo: ie.emirNo, kaynakKimlik: `${String(kapsam.isEmriId)}:${String(h.smartesId)}`, yol: '/uretim-akisi',
+      tur: ADIM_YENIDEN_ACILDI_TURU, kayitNo: ie.emirNo, kaynakKimlik: `${String(kapsam.isEmriId)}:${String(h.smartesId)}`, yol: `/uretim-emirleri/${String(ie.uretimEmriId)}`,
       baslik: `SmartES biten işi yeniden açtı: ${ie.emirNo}`, metin: `OP ${String(ie.opNo)}: ${metin}`,
     });
   }

@@ -184,7 +184,7 @@ const ELLE_TANIMLI_TURLER = {
   },
   // 4915: SmartES, CORE'da bitmiş emrin ya da açık telafisi olan emrin biten adımında yeni satır açtı; satır başına bir kez.
   'smartes.adim-yeniden-acildi': {
-    baslik: 'SmartES biten işi yeniden açtı', onem: 'uyari', alanIslemler: ['smartes.adet-onayla'], yol: '/uretim-akisi', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'SmartES biten işi yeniden açtı', onem: 'uyari', alanIslemler: ['smartes.adet-onayla'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
   },
   'istasyonlar.makine-durdu': {
     baslik: 'Makine durdu', onem: 'acil', alanIslemler: ['arkon.bakim', 'arkon.amir'], yol: '/istasyonlar', varsayilan: { mesaj: false, eposta: false },
