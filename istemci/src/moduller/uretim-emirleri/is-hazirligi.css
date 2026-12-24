@@ -38,12 +38,16 @@
 .tc-ih-grup th { background: var(--panel2); font-weight: 800; }
 .tc-ih-grup small, .tc-ih-kartlar h3 small { margin-inline-start: var(--b-2); }
 .tc-ih-is { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--b-2); }
-.tc-ih-kimlik { display: grid; gap: var(--pay-ince); min-inline-size: 0; line-height: 1.25; }
-.tc-ih-no { padding: 0; border: 0; background: none; color: var(--hazard-ink); font: inherit; font-weight: 800; cursor: pointer; text-decoration: underline; text-align: start; overflow-wrap: anywhere; }
+/* Numara, parça ve operasyon adı boşluksuz uzayabilir; bölünmezse tabloda yandaki sütuna biner, telefonda sayfayı yana taşırır. */
+.tc-ih-kimlik { display: grid; gap: var(--pay-ince); min-inline-size: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.tc-ih-no { padding: 0; border: 0; background: none; color: var(--hazard-ink); font: inherit; font-weight: 800; cursor: pointer; text-decoration: underline; text-align: start; }
 .tc-ih-tablo .tc-ih-no { display: block; }
 .tc-ih-op { white-space: nowrap; }
 .tc-ih-dar { display: none; }
 .tc-ih-zaman { display: grid; justify-items: start; white-space: nowrap; }
+.tc-ih-zaman small { white-space: normal; overflow-wrap: anywhere; }
+/* Bölünebilen ad sütunu saate kadar daraltır; geniş ekranda en az genişlik kısa makine adını tek satırda tutar. */
+.tc-ih-tablo .tc-ih-zaman { min-inline-size: 8em; }
 .tc-ih-zaman em { color: var(--stop); font-size: var(--yazi-s); font-style: normal; font-weight: 700; }
 .tc-ih-kart .tc-ih-zaman { justify-items: end; }
 .tc-ih-sablon { margin-inline-start: auto; }
@@ -71,8 +75,6 @@
 .tc-ih-eksikler li { display: inline-flex; align-items: center; gap: var(--b-1); padding: var(--pay-ince) var(--b-2); border: var(--cizgi-ince) solid var(--hal); border-radius: var(--yari-tam); color: var(--hal); font-size: var(--yazi-s); font-weight: 700; }
 .tc-ih-kart-alt .tc-dugme { inline-size: 100%; }
 
-/* Emir numarası proje ve parça koduyla uzar; bölünmezse kart telefonda sayfayı yana taşırır. */
-.tc-ih-kart .tc-ih-kimlik > b { overflow-wrap: anywhere; }
 .tc-ih-ayrinti { container: tc-ih-ay / inline-size; display: grid; gap: var(--b-4); }
 .tc-ih-bas { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-3); align-items: center; }
 .tc-ih-bas .tc-ih-halka { inline-size: calc(var(--dokunma) * 1.5); block-size: calc(var(--dokunma) * 1.5); }
@@ -111,6 +113,7 @@
   .tc-ih-tablo .tc-ih-halka, .tc-ih-eylem .tc-dugme > .tc-simge { display: none; }
   .tc-ih-is { grid-template-columns: minmax(0, 1fr); }
   .tc-ih-tablo thead th:first-child { min-inline-size: 10.5em; }
+  .tc-ih-tablo .tc-ih-zaman { min-inline-size: 0; }
   .tc-ih-tablo thead th:last-child { inline-size: auto; }
   .tc-ih-eylem .tc-dugme { padding-inline: var(--b-1); font-size: var(--yazi-s); }
   .tc-ih-tablo :is(.tc-ih-bitti, .tc-ih-bekle) { font-size: var(--yazi-s); }

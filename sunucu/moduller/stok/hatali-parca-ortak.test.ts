@@ -7,16 +7,19 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { IstasyonSepetleriCevabi, IsMalzemeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, isEmriKaynagiYaz, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import {
+  emirBaslat, emirBitir, emirSayim, hataliKarariVer, isEmriKaynagiYaz, operatorTerminaliyle, uretimEmriAc, planlanacakIsEmirleri, takipAdimlari,
+} from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
-import { adimStatusuCozucusuKaydet } from './servis.ts';
+import { adimStatusuCozucusuKaydet, istasyonKonumuBul } from './servis.ts';
+import { istasyonlarinIsMalzemeleri } from './servis/uretim.ts';
 
 // 4641 (Risk ve Test plan bakışı 20.12): hatalı parça kola ayrılıp rework'le ana emre katılınca parçanın hammaddesi bir kez düşer. Kolun
 // kalite ve rework adımları stok zincirinde yer almaz; kopya adım rotadaki yerini (ilk adım) korur. Lotsuz akış; veriler uydurmadır.
@@ -307,9 +310,42 @@ export function hataliParcaOrtami() {
     return { x, hm1, hm2, e, ie, adimBaslat, adimBitir };
   }
 
+  // 4772: iş malzemelerinin paydası adımın kalanıdır; iş panosunun okuduğu hedef ve işlenenle aynı sayıdır.
+  const isMalzemesi = async (istasyonId: number, e: number, opNo: number) => {
+    const c = await istek<IsMalzemeleriCevabi & Hata>('operator', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(istasyonId)}`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const satirlar = c.govde.isler.filter((i) => i.uretimEmriId === e && i.opNo === opNo);
+    assert.equal(satirlar.length, 1);
+    const { kalanAdet, malzemeler: [m] } = satirlar[0]!;
+    const pano = await o().vt.tx(async (db) => {
+      const is = (await planlanacakIsEmirleri(db)).find((i) => i.uretimEmriId === e && i.opNo === opNo)!;
+      return Math.max(0, is.adimAdedi! - (await takipAdimlari(db, [e])).get(e)!.find((a) => a.opNo === opNo)!.tuketim);
+    });
+    assert.equal(kalanAdet, pano, 'iş panosunun kalanıyla aynı');
+    return [Number(m!.istasyonda), Number(m!.gereken), kalanAdet, m!.eksik];
+  };
+  const isMalzemesiIste = (istasyonId: number, uretimEmriId: number, opNo: number, malzemeId: number, kaynakKonumId: number | null) =>
+    istek<Hata>('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', { istasyonId, uretimEmriId, opNo, malzemeId, kaynakKonumId, buEmrin: null, kaynakKimligi: randomUUID() });
+  // Hurda düzeltmesi yetkilinindir.
+  const hurda = async (e: number, adet: number) =>
+    terminal(e, { tur: 'hurda', adet, hurdaNedeniId: (await o().vt.tek<{ id: number }>("SELECT id FROM hurda_nedeni WHERE kod = 'HPS-HN'"))!.id }, adet > 0);
+  const konumOf = (istasyonId: number) => o().vt.tx((db) => istasyonKonumuBul(db, istasyonId, 'istasyonId'));
+  const istekler = async (e: number, malzemeId: number) =>
+    (await o().vt.sorgu<{ m: string }>('SELECT miktar::text AS m FROM stok_malzeme_istegi WHERE uretim_emri_id = $1 AND malzeme_id = $2 ORDER BY id', [e, malzemeId])).map((x) => Number(x.m));
+
+  const isMalzemesiSorgusu = async (istasyonId: number): Promise<number> => o().vt.okumaTx(async (db) => {
+    let n = 0;
+    await istasyonlarinIsMalzemeleri(new Proxy(db, { get: (h, ad, al) => {
+      const d = Reflect.get(h, ad, al) as unknown;
+      return typeof d !== 'function' ? d : (...a: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, a); };
+    } }), [istasyonId]);
+    return n;
+  });
+
   return {
     kisiler, o, istek, kart, istasyon, makineEkle, emirAc, malKabul, terminal, siradaki, yonetici, bitir, baslat, karar, hatali, bekleyenlereMakine, istasyonaVer,
-    hazirla, sonuc, kolYolu, adimlari, ayrilan, toplamAyrilan, nedenler, statuOf, surum, bol, ayriKur, dalliKur,
+    hazirla, sonuc, kolYolu, adimlari, ayrilan, toplamAyrilan, nedenler, statuOf, surum, bol, ayriKur, dalliKur, isMalzemesi, isMalzemesiIste, hurda, konumOf, istekler,
+    isMalzemesiSorgusu,
   };
 }
 export type HataliParcaOrtami = ReturnType<typeof hataliParcaOrtami>;

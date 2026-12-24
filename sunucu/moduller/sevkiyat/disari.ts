@@ -87,6 +87,10 @@ export type { SiparisSevki } from './servis.ts';
 // 4819: çıkış satış satırını kalemden önce kilitler (kilit sırası: emir, satış satırı, kalem, stok).
 export { kalemlerinSatirlariniKilitle } from './fazla-sevk.ts';
 export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, urunKalemininEmri } from './tum-isler.ts';
+// 4726: emir bitmeden çıkıp bütün adediyle yazılmış eski ürün kalemleri (stok, Eski kayıtlar) okunur ve çıkan adede indirilir.
+export { cikmisKalemleriDuzelt, cikmisUrunKalemleri, urunKalemleriniKilitle } from './tum-isler.ts';
+export type { EmirUrunKalemi } from './sorgular.ts';
+export { kalanSevk } from './kurallar.ts';
 // 4746: biten ürünün bırakılacak ve sevkiyatta bekleyen kalemleri (anahtar Tüm işler serbest bırakma komutunundur).
 export { urunSevkBekleyenleri, type UrunSevkBekleyeni } from './tum-isler.ts';
 // 4699: fasona gidecek, giden ve firmadaki adet (Depo işleri ve Üretim emri işleri).

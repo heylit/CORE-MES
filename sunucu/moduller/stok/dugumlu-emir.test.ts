@@ -362,6 +362,30 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     assert.equal(await eksiSatir(k), 0);
   });
 
+  // 4868: istasyondaki sayı birleşmiş kolu saydığı için yoldaki de sayar; yoksa yoldayken istenen parça gelince fazla çıkar.
+  test('izinli (4868): birleşmiş kolun yoldaki partisi üstün istenecek sayısından düşer; açık kolunki düşmez', async () => {
+    const k = await kur();
+    const { kol, ie } = await kolAc(k, 10, [1010, 1020]);
+    await hm2Teslim(k, k.ist.b, '20');
+    await kolSayim(kol, ie[1010]!, k.ist.b, '8');
+    await kolSayim(kol, ie[1020]!, k.ist.b, '8');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 12 WHERE uretim_emri_id = $1 AND op_no IN (1010, 1020)", [k.e]);
+    const operator = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('operator')!)))!;
+    const oku = async () => {
+      const m = (await o().vt.tx((db) => isMalzemeleri(db, operator, k.ist.c))).isler.find((x) => x.uretimEmriId === k.e && x.opNo === 10)!.malzemeler.find((x) => x.malzemeId === k.alt)!;
+      return [m.istasyonda, m.yolda ?? null];
+    };
+    const t = await istek<TeslimCevabi>('depo', 'POST', '/stok/teslimler/gonder', { malzemeId: k.alt, miktar: '5', statuId: null, not: null, kaynakKimligi: randomUUID(), kaynak: { istasyonId: k.ist.b }, hedef: { istasyonId: k.ist.c } });
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    assert.equal(t.govde.teslim.uretimEmriId, null, 'sepetten gönderim emri yazmaz; emir partiden bilinir');
+    assert.deepEqual(await oku(), ['0', null], 'açık kolun yoldaki partisi üstün değildir');
+    await birlesmisYaz(kol, k.e);
+    await birles(k, kol);
+    assert.deepEqual(await oku(), ['0', '5']);
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.govde.teslim.id}/teslim-al`, { surum: t.govde.teslim.surum, alinan: '5' })).durum, 200);
+    assert.deepEqual(await oku(), ['5', null], 'gelince yoldaki istasyondakine geçer');
+  });
+
   test('izinli (4337): hazırlık, başlatma uyarısı ve akış özeti birleşmiş kolun partisindeki rota girdisini sayar; açık kolunkini saymaz', async () => {
     const k = await kur();
     const c = await o().vt.tx((db) => istasyonKonumuBul(db, k.ist.c, 'istasyonId'));

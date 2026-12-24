@@ -11,7 +11,7 @@ import {
   iadeSevkleriCevabi, iadeSevkleriSorgusu, iadeSikayetleriCevabi, iadeSikayetleriSorgusu, malKabulCevabi, malKabulDuzeltGovdesi, malKabulGovdesi, malKabullerCevabi, malKabullerSorgusu, malzemeAyarGovdesi, malzemeAyrintiCevabi, malzemeKartBilgileriCevabi, partiBelgeParametresi, siparisIrsaliyeleriCevabi, siparisIrsaliyeleriSorgusu, sonPartilerCevabi, sonPartilerSorgusu,
   malzemelerCevabi, malzemelerSorgusu, malzemeOzetiCevabi, sayfaSorgusu, partiIziCevabi, partilerCevabi, partilerSorgusu, rafAcGovdesi,
   rafCevabi, rafDuzenleCevabi, rafDuzenleGovdesi, raflarCevabi, raflarSorgusu, rafMatrisiCevabi, sayimCevabi, sayimEsigiGovdesi, sayimFarkiOnayGovdesi, sayimFarkiRedGovdesi, sayimFarklariCevabi, sayimGovdesi, surumGovdesi, konumPasifGovdesi, statuDegistirGovdesi, tasimaGovdesi, uretimGirisiGovdesi,
-  emirFisleriCevabi, emirMalzemeHazirlaCevabi, emirMalzemeHazirlaGovdesi, rezerveEtGovdesi, rezerveKaldirGovdesi, rezervelerCevabi, sahipsizStatuluCevabi, sktDuzeltCevabi, sktDuzeltGovdesi, turListesiCevabi, turListesiParametresi,
+  emirFisleriCevabi, emirMalzemeHazirlaCevabi, emirMalzemeHazirlaGovdesi, rezerveEtGovdesi, rezerveKaldirGovdesi, rezervelerCevabi, sahipsizStatuluCevabi, statuluKarsilastirmaCevabi, sktDuzeltCevabi, sktDuzeltGovdesi, turListesiCevabi, turListesiParametresi,
   sifirlamaAdaylariCevabi, sifirlamaCevabi, sifirlamaGovdesi, sonDuzeltmelerCevabi, sonDuzeltmelerSorgusu, topluSayimOnayCevabi, topluSayimOnayGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { gozKalemiGovdesi, gozKalemiSemasi, gozKalemiSilGovdesi, kayitCevabi, rafKodlamaGovdesi, rafKodlamaOnizlemeCevabi, rafKodlamaOnizlemeSorgusu } from '#paylasilan/sozlesme/atolye.ts';
@@ -30,6 +30,7 @@ import { seriAdetGovdesi, seriEkleGovdesi, seriIslendiGovdesi, seriListeCevabi, 
 import { lotBekleyenKartlarCevabi, refakatIziCevabi, teslimZinciriCevabi, refakatKartlariCevabi, refakatKartlariSorgusu, refakatKolAcGovdesi, refakatLotaBaglaCevabi, refakatLotaBaglaGovdesi, refakatPartileriCevabi, refakatPartisiAcGovdesi, refakatPartisiCevabi, refakatPartisiKartiCevabi, refakatKartSatirlariCevabi, kartlaAlGovdesi, sepetTeslimEtGovdesi, sepetTeslimEtCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { statulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { akisDuzeltGovdesi, akisDuzeltYerleriCevabi, akisDuzeltYerleriSorgusu } from '#paylasilan/sozlesme/stok-akis-duzelt.ts';
+import { eskiKayitDuzeltCevabi, eskiKayitDuzeltGovdesi, eskiKayitlarCevabi } from '#paylasilan/sozlesme/stok-eski-kayit.ts';
 import { STOK_ESLEME_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import { devreyeDuzeltCevabi, devreyeDuzeltGovdesi, devreyeFisi, devreyeHareketiCevabi, devreyeHareketiSorgusu } from '#paylasilan/sozlesme/stok.ts';
@@ -48,6 +49,7 @@ import {
 import { uretimGirisiCevabi, uretimGirisiKaydetCevabi, uretimGirisiKaydetGovdesi, uretimGirisiKayitlariCevabi, uretimGirisiKayitParametresi, uretimGirisiKontrolCevabi, uretimGirisiKontrolGovdesi, uretimGirisiSorgusu } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { disFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
+import { statuluKarsilastirma } from './statulu-karsilastirma.ts';
 import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
 import { emrinFisleri } from './emir-fisleri.ts';
@@ -171,6 +173,10 @@ export const uclar = [
   // 4892: parçadan önce açılmış müşteri şikâyeti seçimi; mal kabul yapan görür, kaydın kendisini Kalite Merkezi açar.
   uc({ yontem: 'GET', yol: '/stok/iade-sikayetleri', yetki: 'stok.giris', sorgu: iadeSikayetleriSorgusu, cevap: iadeSikayetleriCevabi,
     isle: ({ db, sorgu }) => s.iadeSikayetleri(db, { malzemeId: Number(sorgu.malzemeId), firmaId: Number(sorgu.firmaId), duzeltilenId: sorgu.duzeltilenId === undefined ? null : Number(sorgu.duzeltilenId) }) }),
+  // 4839, 4726: hatası düzelmiş iki işin yanlış kalmış eski kayıtları; yalnız veri temizleme yetkisi görür ve seçerek düzeltir.
+  uc({ yontem: 'GET', yol: '/stok/eski-kayitlar', yetki: 'ayarlar.veri-temizle', cevap: eskiKayitlarCevabi, isle: ({ db }) => s.eskiKayitlar(db) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/eski-kayitlar/duzelt', yetki: 'ayarlar.veri-temizle', govde: eskiKayitDuzeltGovdesi, cevap: eskiKayitDuzeltCevabi,
+    isle: ({ db, kullanici, govde, denetimEki }) => s.eskiKayitlariDuzelt(db, kullanici, govde, denetimEki) }),
   uc({ yontem: 'GET', yol: '/stok/acik-siparis-satirlari', yetki: ACIK_SIPARIS_OKUMA, cevap: acikSiparisSatirlariCevabi, isle: ({ db }) => s.acikSiparisSatirlari(db) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/mal-kabul', yetki: FASON_DONUS_YAZMA, govde: malKabulGovdesi, cevap: malKabulCevabi, isle: async ({ db, kullanici, govde, denetimEki }) => {
     if (!islemVarMi(kullanici, 'stok.giris') && !yalnizFasonDonusuMu(govde)) throw yetkiYok(FASON_DONUS_YETKI_DISI);
@@ -281,6 +287,7 @@ export const uclar = [
   // Statülü malzemenin emre ayrılması: statü değiştirme yetkisiyle (müdür; kullanıcı kararı 15.10, yeni yetki yok).
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/rezerve-et', yetki: 'stok.statu-degistir', govde: rezerveEtGovdesi, cevap: rezervelerCevabi, isle: ({ db, kullanici, govde }) => s.rezerveEt(db, kullanici.id, govde) }),
   uc({ yontem: 'GET', yol: '/stok/sahipsiz-statulu', yetki: OKUMA, cevap: sahipsizStatuluCevabi, isle: ({ db }) => s.sahipsizStatuluStoklar(db) }),
+  uc({ yontem: 'GET', yol: '/stok/statulu-karsilastirma', yetki: OKUMA, cevap: statuluKarsilastirmaCevabi, isle: ({ db, kullanici }) => statuluKarsilastirma(db, kullanici) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/rezerve-kaldir', yetki: 'stok.statu-degistir', govde: rezerveKaldirGovdesi, cevap: rezervelerCevabi, isle: ({ db, kullanici, govde }) => s.rezerveKaldir(db, kullanici.id, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/statu-degistir', yetki: 'stok.statu-degistir', govde: statuDegistirGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, govde }) => s.statuDegistir(db, kullanici.id, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/cikis', yetki: 'stok.cikis', govde: cikisGovdesi, cevap: hareketCevabi, isle: ({ db, kullanici, govde }) => { s.eksiOnayiDenetle(kullanici, govde); s.sktOnayiDenetle(kullanici, govde); return s.cikisYap(db, kullanici.id, govde); } }),

@@ -848,6 +848,14 @@ export const sevkFaturalari = (db: Db, b: SevkBagi) => db.sorgu<SevkFaturaSatiri
      FROM finans_belge WHERE durum <> 'iptal' AND (sevkiyat_isi_id = $1 OR sevk_kalemi_id = $2
        OR iade_belge_id IN (SELECT id FROM finans_belge WHERE sevkiyat_isi_id = $1 OR sevk_kalemi_id = $2)) ORDER BY id`, [b.isId, b.kalemId]);
 
+// Aynı okumanın toplu biçimi: birçok kalemin (kendi kimliği ve işi) faturaları tek sorguda; isId ve kalemId bağın geldiği yerdir (iadede asıl faturanınki).
+export const sevkFaturalariToplu = (db: Db, isIdleri: readonly number[], kalemIdleri: readonly number[]) => db.sorgu<SevkFaturaSatiri & { isId: number | null; kalemId: number | null }>(
+  `SELECT b.id, b.tur, b.belge_no AS "belgeNo", b.iade_belge_id AS "iadeBelgeId", b.toplam::text AS toplam,
+          coalesce(a.sevkiyat_isi_id, b.sevkiyat_isi_id) AS "isId", coalesce(a.sevk_kalemi_id, b.sevk_kalemi_id) AS "kalemId"
+     FROM finans_belge b LEFT JOIN finans_belge a ON a.id = b.iade_belge_id
+    WHERE b.durum <> 'iptal' AND (b.sevkiyat_isi_id = ANY($1::int[]) OR b.sevk_kalemi_id = ANY($2::int[]) OR a.sevkiyat_isi_id = ANY($1::int[]) OR a.sevk_kalemi_id = ANY($2::int[]))
+    ORDER BY b.id`, [isIdleri, kalemIdleri]);
+
 export interface SiparisFaturaSatiri {
   siparisId: number; id: number; tur: 'fatura' | 'iade'; belgeNo: string | null; belgeTarihi: string; durum: string; sevkiyatIsiId: number | null;
   iadeBelgeId: number | null; paraBirimi: string; tutar: string; toplam: string; netTl: string; toplamTl: string;

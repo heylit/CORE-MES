@@ -7,15 +7,13 @@ import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { PlanCanliOzeti } from '#paylasilan/sozlesme/plan.ts';
 import type { PatlatmaOnizlemeCevabi, UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { SahipsizStatuluCevabi } from '#paylasilan/sozlesme/stok.ts';
-import type { StokOkumasi } from '../../kopru.ts';
 import { sayi } from '../bicim.ts';
 import type { EkranYerlesimi } from '../veri.ts';
 
-// R3 saf hesapları (Üretim emirleri ve Stok). Ekran yalnız gösterir: kural, yetki ve sürüm sahibin ucundadır. Bugünkü çerçevenin ikinci
+// R3 saf hesapları (Üretim emirleri). Ekran yalnız gösterir: kural, yetki ve sürüm sahibin ucundadır. Bugünkü çerçevenin ikinci
 // plan motoru (`planRun`) taşınmaz (215 a): emir tarihleri plan motorunun yerleşiminden okunur, malzeme ihtiyacı burada ağaçtan çıkarılır.
 export type Emir = DurumEmirleri['orders'][number];
 type Durum = Pick<DurumCevabi, 'items' | 'routes' | 'routeRevs' | 'opdefs' | 'stations' | 'emirler'>;
-type Malzeme = NonNullable<DurumCevabi['items']>[number];
 
 const EPS = 1e-9;
 const yuvarla6 = (x: number): number => Math.round(x * 1e6) / 1e6;
@@ -451,132 +449,6 @@ export function emirTalepTaslagi(emirNo: string, eksikler: readonly MalzemeIhtiy
 export const talepGunu = (planIlk: string | null): string | null => (planIlk === null ? null : isoGun(new Date(planIlk)));
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// Stok bölümü.
-// Stok okuması en çok 200 kart içindir (köprünün sınırı); Stok ve emir ayrıntısı aynı listeyi kullanır ki okuma tek kez yapılsın.
-export const AZAMI_STOK_KARTI = 200;
-export const stokKartiIdleri = (items: readonly Malzeme[]): number[] => items.slice(0, AZAMI_STOK_KARTI).map((i) => i.kayitNo);
-export interface StokSatiri { malzeme: Malzeme; serbest: number | null; minimumAlti: boolean }
-// Serbest stok: stok okunabildiyse statü kırılımının statüsüz satırı, okunamadıysa durumdaki stok. Minimum altı yalnız minimumu olanda.
-export function stokSatirlari(items: readonly Malzeme[], okuma: StokOkumasi | null): StokSatiri[] {
-  return items.map((m) => {
-    const kirilim = okuma?.malzemeler?.[m.id] ?? null;
-    const serbest = kirilim ? Number(kirilim.kirilim.find((k) => k.statuId === null)?.miktar ?? 0) : m.stock;
-    return { malzeme: m, serbest, minimumAlti: m.min !== null && m.min > 0 && serbest !== null && serbest < m.min };
-  });
-}
-
-export interface StatuluSatir { malzeme: Malzeme; statuId: number; miktar: number }
-export function statuluSatirlar(items: readonly Malzeme[], okuma: StokOkumasi | null): StatuluSatir[] {
-  const m = okuma?.malzemeler;
-  if (!m) return [];
-  return items.flatMap((i) => (m[i.id]?.kirilim ?? []).filter((k) => k.statuId !== null).map((k) => ({ malzeme: i, statuId: k.statuId as number, miktar: Number(k.miktar) })));
-}
-
-// Statünün adı: serbest stok (null) "Serbest"; rotanın ara adımı ise tanımın adı; bilinmiyorsa numarasıyla.
-export function statuAdi(okuma: StokOkumasi | null, statuId: number | null): string {
-  if (statuId === null) return 'Serbest';
-  const s = okuma?.statuler?.find((x) => x.id === statuId);
-  return s ? s.ad : `Statü ${String(statuId)}`;
-}
-
-// Kalemin atlatılabileceği statüler: Reçete ve Rota'daki tanımları (malzeme no kalemin kodu); elle tanımlanan statü stokta yoktur.
-export const statuHedefleri = (okuma: StokOkumasi | null, malzemeKodu: string): number[] =>
-  (okuma?.statuler ?? []).filter((x) => x.malzemeNo === malzemeKodu).map((x) => x.id);
-
-export interface SurecSatiri { anahtar: string; urun: string; opNo: number; miktar: number; emirler: string }
-
-// Süreçteki malzeme (stok değildir): bir adımı geçmiş, sonraki adımı bekleyen miktar. Biten adımın çıktısı sonraki adımın işleyeceği
-// adettir (sunucunun adım adedi, yoksa emir miktarı); bitmemiş adımın çıktısı terminalin sağlam sayacıdır. Sonraki adımın sağlam sayacı
-// kadarı tüketilmiş sayılır. Rotanın son adımının çıktısı stoktur, burada yoktur.
-export function surectekiMalzeme(d: Pick<DurumCevabi, 'emirler' | 'routes' | 'routeRevs' | 'adimAdetleri'>): SurecSatiri[] {
-  const e = d.emirler;
-  if (!e) return [];
-  const satir = new Map<string, SurecSatiri & { emirMiktari: Map<string, number> }>();
-  for (const o of e.orders.filter((x) => x.status === 'serbest' || x.status === 'uretimde')) {
-    const rota = o.rotasiz ? null : (d.routeRevs?.find((r) => r.id === o.rev)?.data ?? d.routes?.[o.itemId]) ?? null;
-    const adimlar: { opNo: number; bagimsiz: boolean }[] = o.rotasiz
-      ? [...(o.adimlar ?? [])].sort((a, b) => a.seq - b.seq).map((a) => ({ opNo: a.opNo, bagimsiz: false }))
-      : [...(rota?.steps ?? [])].sort((a, b) => a.seq - b.seq).map((a) => ({ opNo: a.opNo, bagimsiz: a.dep === 'bagimsiz' }));
-    const ilk = o.kol ? o.kol.n + 1 : 1;
-    const son = o.kol ? o.kol.m - 1 : adimlar.length;
-    const anahtar = (j: number) => `${o.id}|root|${String(j)}`;
-    for (let j = ilk; j < son; j++) {
-      const opNo = adimlar[j - 1]?.opNo;
-      const sonrakiOp = adimlar[j]?.opNo;
-      if (opNo === undefined || sonrakiOp === undefined) continue;
-      // Çıktıyı tüketen sonraki adım bağımsız olmayan ilk adımdır (bağımsız adım önceki adımın parçasını beklemez; eski ekranın kuralı).
-      let t = j + 1;
-      while (t <= son && adimlar[t - 1]?.bagimsiz) t++;
-      const biten = e.opStatus[anahtar(j)] === 'tamam';
-      const uretilen = biten ? d.adimAdetleri?.[`${o.no}|${String(sonrakiOp)}`] ?? o.qty : e.opProg[anahtar(j)] ?? 0;
-      const tuketilen = t > son ? 0 : e.opStatus[anahtar(t)] === 'tamam' ? uretilen : e.opProg[anahtar(t)] ?? 0;
-      const kalan = uretilen - tuketilen;
-      if (!(kalan > 1e-6)) continue;
-      const k = `${o.itemId}|${String(opNo)}`;
-      const s = satir.get(k) ?? { anahtar: k, urun: o.itemId, opNo, miktar: 0, emirler: '', emirMiktari: new Map<string, number>() };
-      s.miktar += kalan;
-      s.emirMiktari.set(o.no, (s.emirMiktari.get(o.no) ?? 0) + kalan);
-      satir.set(k, s);
-    }
-  }
-  return [...satir.values()].map(({ emirMiktari, ...s }) => ({ ...s, emirler: [...emirMiktari].map(([no, q]) => `${no}: ${sayi(q)}`).join(', ') }))
-    .sort((a, b) => a.urun.localeCompare(b.urun) || a.opNo - b.opNo);
-}
-
-// 2553 b/3: statülü stok ile süreçteki malzeme tek tabloda. Statü rotanın bir adımının çıktısıdır (kaynak adım "<ürün>-<adım>"); ürün ve
-// OP numarası üzerinden süreçteki satırla eşlenir. Depoda stoktaki statülü miktar, Emirlere göre açık emirlerin o adımı geçip sonrakini
-// bekleyen miktarıdır, Fark ikisinin ayrımıdır. Statüsü olmayan süreç satırının deposu tutulmaz (null); emir verisi okunmuyorsa ya da
-// statünün adımı rotada bulunmuyorsa emir tarafı bilinmez (null). Bilinmeyen sıfır sayılmaz; fark yalnız iki taraf da biliniyorsa yazılır.
-export interface StokSurecSatiri {
-  anahtar: string; urunId: string | null; opNo: number | null; kart: Malzeme | null; statuIdler: number[]; statu: string;
-  depoda: number | null; emirlere: number | null; fark: number | null; emirler: string;
-  // 2547 eki, 2561 a: açık emre ayrılmamış miktar, statüye son sokan emir ve statüdeki son hareket. Liste okunmadıysa null.
-  // Veri koşulu: sahipsiz yalnız kullanılabilir kalitedir (serbest, şartlı; plan da böyle sayar); karar bekleyen ayrı tutulur.
-  sahipsiz?: number | null; kararBekleyen?: number | null; kaynakEmir?: { id: number; no: string | null } | null; sonHareket?: string | null;
-  // Tabloda karşılığı olmayan sahipsiz satırın malzemesi (kart yok).
-  malzemeMetni?: string;
-}
-export function statuAdimi(d: Pick<DurumCevabi, 'routes' | 'routeRevs'>, kaynakAdim: string): { urunId: string; opNo: number } | null {
-  const m = /^(\d+)-(.+)$/.exec(kaynakAdim);
-  if (!m) return null;
-  const urunId = m[1]!; const adimId = m[2]!;
-  const rotalar = [d.routes?.[urunId], ...(d.routeRevs ?? []).filter((r) => r.itemId === urunId).map((r) => r.data)];
-  for (const r of rotalar) {
-    const a = r?.steps.find((x) => x.id === adimId);
-    if (a) return { urunId, opNo: a.opNo };
-  }
-  return null;
-}
-export function stokVeSurec(
-  d: Pick<DurumCevabi, 'routes' | 'routeRevs' | 'emirler' | 'adimAdetleri'>, statulu: readonly StatuluSatir[] | null, okuma: StokOkumasi | null,
-): StokSurecSatiri[] {
-  const surec = surectekiMalzeme(d);
-  const satir = new Map<string, StokSurecSatiri>();
-  for (const s of statulu ?? []) {
-    const st = okuma?.statuler?.find((x) => x.id === s.statuId) ?? null;
-    const yer = st ? statuAdimi(d, st.kaynakAdim) : null;
-    const k = yer ? `${yer.urunId}|${String(yer.opNo)}` : `s${String(s.statuId)}`;
-    const o = satir.get(k) ?? {
-      anahtar: k, urunId: yer?.urunId ?? null, opNo: yer?.opNo ?? null, kart: s.malzeme, statuIdler: [], statu: st?.ad ?? `Statü ${String(s.statuId)}`,
-      depoda: 0, emirlere: yer && d.emirler ? 0 : null, fark: null, emirler: '',
-    };
-    o.statuIdler.push(s.statuId);
-    o.depoda = (o.depoda ?? 0) + s.miktar;
-    satir.set(k, o);
-  }
-  for (const s of surec) {
-    const o = satir.get(s.anahtar);
-    if (o) { o.emirlere = s.miktar; o.emirler = s.emirler; continue; }
-    satir.set(s.anahtar, {
-      anahtar: s.anahtar, urunId: s.urun, opNo: s.opNo, kart: null, statuIdler: [], statu: `OP ${String(s.opNo)} çıktısı`,
-      depoda: null, emirlere: s.miktar, fark: null, emirler: s.emirler,
-    });
-  }
-  return [...satir.values()].map((o) => ({ ...o, fark: o.depoda !== null && o.emirlere !== null ? o.depoda - o.emirlere : null }))
-    .sort((a, b) => (a.urunId ?? '~').localeCompare(b.urunId ?? '~') || (a.opNo ?? Infinity) - (b.opNo ?? Infinity) || a.anahtar.localeCompare(b.anahtar));
-}
-
-// ---------------------------------------------------------------------------------------------------------------------------------
 // Çok katmanlı emir (1476-F, 1483 a): stoktan karşılanan alt parça alt ağacıyla emre girmez. Seçim düğüm yoludur ("0.1"); gönderilen liste
 // en üstteki seçilenlerdir (altı zaten çıkar). Kök stoktan seçilemez.
 export const stoktanCikar = (dugum: string, stoktan: ReadonlySet<string>): boolean =>
@@ -770,58 +642,9 @@ export function altDugumAdimlari(d: Pick<Durum, 'routes'>, o: Pick<Emir, 'duguml
   }));
 }
 
-// 2547 eki, 2561 a: sahipsiz statülü stok tabloya eklenir. Satır statüleriyle eşleşir: serbest ve şartlı sahipsiz miktar toplanır (plan da
-// bunları sayar), karar bekleyen ayrı toplanır; kaynak emir ve son hareket en yeni hareketli satırdandır. Statüsü olan satırda eşleşme yoksa sahipsiz
-// 0'dır (stok o statüde tamamen açık emirlere ayrılmış); statüsüz satırda null. Tabloda karşılığı olmayan sahipsiz statü kendi satırı olur.
-// Liste okunamadıysa (null) alanlar null kalır, sıfır uydurulmaz.
+// Statüde durup açık emre ayrılmamış stok satırı (sahibi stok).
 export type SahipsizSatir = SahipsizStatuluCevabi['satirlar'][number];
 const KULLANILABILIR: ReadonlySet<string> = new Set(['serbest', 'sartli']);
-
-// Atölye notu: tablo son harekete ya da sahipsiz miktara göre sıralanabilir; boş değer her yönde sonda kalır. Sıralama yoksa satırlar olduğu gibi.
-export function stokSurecSirala(satirlar: readonly StokSurecSatiri[], siralama: { alan: string; yon: 'artan' | 'azalan' } | null): StokSurecSatiri[] {
-  if (siralama === null || (siralama.alan !== 'sonHareket' && siralama.alan !== 'sahipsiz')) return [...satirlar];
-  const deger = (s: StokSurecSatiri): string | number | null => (siralama.alan === 'sonHareket' ? s.sonHareket ?? null : s.sahipsiz ?? null);
-  const yon = siralama.yon === 'artan' ? 1 : -1;
-  return [...satirlar].sort((a, b) => {
-    const x = deger(a); const y = deger(b);
-    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    return (x < y ? -1 : x > y ? 1 : 0) * yon;
-  });
-}
-export function sahipsizEkle(satirlar: readonly StokSurecSatiri[], sahipsiz: readonly SahipsizSatir[] | null, okuma: StokOkumasi | null): StokSurecSatiri[] {
-  if (sahipsiz === null) return satirlar.map((s) => ({ ...s, sahipsiz: null, kararBekleyen: null, kaynakEmir: null, sonHareket: null }));
-  const kullanilan = new Set<number>();
-  const ozet = (liste: readonly SahipsizSatir[]) => {
-    const son = [...liste].filter((x) => (x.sonHareket ?? null) !== null).sort((a, b) => (b.sonHareket ?? '').localeCompare(a.sonHareket ?? ''))[0];
-    const kaynak = son ?? liste.find((x) => (x.kaynakEmirId ?? null) !== null);
-    return {
-      sahipsiz: liste.filter((x) => KULLANILABILIR.has(x.kaliteDurumu)).reduce((t, x) => t + Number(x.sahipsiz), 0),
-      kararBekleyen: liste.filter((x) => x.kaliteDurumu === 'karar_bekliyor').reduce((t, x) => t + Number(x.sahipsiz), 0),
-      kaynakEmir: kaynak && (kaynak.kaynakEmirId ?? null) !== null ? { id: kaynak.kaynakEmirId as number, no: kaynak.kaynakEmirNo ?? null } : null,
-      sonHareket: son?.sonHareket ?? null,
-    };
-  };
-  const sonuc = satirlar.map((s) => {
-    if (s.statuIdler.length === 0) return { ...s, sahipsiz: null, kararBekleyen: null, kaynakEmir: null, sonHareket: null };
-    const eslesen = sahipsiz.filter((x) => s.statuIdler.includes(x.statuId) && (s.kart === null || x.malzemeId === s.kart.kayitNo));
-    eslesen.forEach((x) => { kullanilan.add(sahipsiz.indexOf(x)); });
-    return { ...s, ...ozet(eslesen) };
-  });
-  const artan = new Map<string, SahipsizSatir[]>();
-  sahipsiz.forEach((x, i) => {
-    if (kullanilan.has(i)) return;
-    const k = `x${String(x.malzemeId)}|${String(x.statuId)}`;
-    artan.set(k, [...(artan.get(k) ?? []), x]);
-  });
-  for (const [k, liste] of artan) {
-    const x = liste[0]!;
-    sonuc.push({
-      anahtar: k, urunId: null, opNo: null, kart: null, statuIdler: [x.statuId], statu: statuAdi(okuma, x.statuId), depoda: null, emirlere: null, fark: null, emirler: '',
-      malzemeMetni: [x.malzemeKod, x.malzemeAd].filter(Boolean).join(' ') || `Malzeme ${String(x.malzemeId)}`, ...ozet(liste),
-    });
-  }
-  return sonuc;
-}
 
 // 2571: iş emrinin süre özeti adımın satırında. Ölçülemeyen süre "–" ile ve nedeniyle yazılır (sıfır uydurulmaz); nedenler arkon'un
 // "Süre ölçülmedi" metinleriyle aynı dildedir (2567).

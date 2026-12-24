@@ -299,13 +299,14 @@ export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): 
       WHERE t.durum = 'yolda' AND t.uretim_emri_id IS NOT NULL AND h.istasyon_id = ANY($1::int[])
       GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [[...istasyonIdleri]]);
 // Adım girdisine yolda gelen (4868): iste ucu düşer. Statü ayrı satırdır, ham girdi ile önceki adımın parçası karışmaz.
-// İstasyondaki sayı gibi yalnız serbest olan sayılır: karar bekleyen ya da red malzeme eksiği kapatmaz.
+// İstasyondaki sayı gibi yalnız serbest olan sayılır: karar bekleyen ya da red malzeme eksiği kapatmaz. Sepetten emir yazmadan
+// gönderilen parçanın emri, istasyondaki gibi partisinden bilinir.
 export interface YoldakiGirdi { istasyonId: number; uretimEmriId: number; malzemeId: number; statuId: number | null; miktar: string }
 export const yoldakiGirdiler = (db: Db, istasyonIdleri: readonly number[]): Promise<YoldakiGirdi[]> =>
   db.sorgu(
-    `SELECT h.istasyon_id AS "istasyonId", t.uretim_emri_id AS "uretimEmriId", t.malzeme_id AS "malzemeId", t.statu_id AS "statuId", sum(t.miktar)::text AS miktar
-       FROM stok_teslim t JOIN stok_konum h ON h.id = t.hedef_konum_id
-      WHERE t.durum = 'yolda' AND t.kalite_durumu = 'serbest' AND t.uretim_emri_id IS NOT NULL AND h.istasyon_id = ANY($1::int[])
+    `SELECT h.istasyon_id AS "istasyonId", COALESCE(t.uretim_emri_id, p.uretim_emri_id) AS "uretimEmriId", t.malzeme_id AS "malzemeId", t.statu_id AS "statuId", sum(t.miktar)::text AS miktar
+       FROM stok_teslim t JOIN stok_konum h ON h.id = t.hedef_konum_id LEFT JOIN stok_parti p ON p.id = t.parti_id
+      WHERE t.durum = 'yolda' AND t.kalite_durumu = 'serbest' AND COALESCE(t.uretim_emri_id, p.uretim_emri_id) IS NOT NULL AND h.istasyon_id = ANY($1::int[])
       GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, [[...istasyonIdleri]]);
 // statulu: parça rota statüsüyle çıkmış (işlenmiş); statüsüz satır istasyona verilip işlenmeden dönen girdi de olabilir.
 export type IstasyondanCikanTeslim = IstasyonEmirTeslimi & { statulu: boolean };

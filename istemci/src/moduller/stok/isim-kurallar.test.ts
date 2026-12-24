@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import type { IsMalzemeleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { gonderParcasi, isimKur, siradakiMalzeme, type IsimVerisi, type Parca } from './isim-kurallar.ts';
+import { parcaNotu } from './isim-metinleri.ts';
+import { ornekTeslim } from './test-ortak.tsx';
+
+type Is = IsMalzemeleriCevabi['isler'][number];
+type M = Is['malzemeler'][number];
+const uc = (istasyonId: number) => ({ konumId: 20 + istasyonId, kod: `IST-${String(istasyonId)}`, ad: `Freze ${String(istasyonId)}`, istasyonId });
+const m = (ek: Partial<M> = {}): M => ({ malzemeId: 7, kod: 'ORN-7', ad: 'Örnek çubuk', birim: 'adet', birAdet: '1.000', gereken: '40.000', istasyonda: '10.000', eksik: false, tasinan: false, yerler: [], istek: null, ...ek });
+const is = (malzemeler: M[], ek: Partial<Is> = {}): Is => ({ uretimEmriId: 1, emirNo: 'ORN-UE-1', opNo: 20, adimAd: 'Frezeleme', calisiyor: true, kalanAdet: 40, malzemeler, ...ek });
+const gelen = (id: number, miktar: string, ek: Parameters<typeof ornekTeslim>[0] = {}) => ornekTeslim({ id, malzemeId: 7, uretimEmriId: 1, miktar, hedef: uc(3), statuId: null, ...ek });
+const s = (ek: Partial<IstasyonSepetiSatiri> = {}): IstasyonSepetiSatiri => ({
+  malzemeId: 9, kod: 'ORN-9', ad: 'Örnek mil', partiId: 5, partiEtiketi: 'ORN-L', statuId: 2, miktar: '12.000', yolda: '0.000', uretimEmriId: 1, emirNo: 'ORN-UE-1', getiren: null, gelis: null, koken: 'uretim',
+  sonraki: { istasyonId: 4, kod: 'IST-4', ad: 'Taşlama', opNo: 30 }, sonrakiYok: null, ...ek,
+});
+const kur = (ek: Partial<IsimVerisi> = {}) => isimKur({ istasyonId: 3, uretimEmriId: 1, opNo: 20, isler: [is([m()])], gelenler: [], gelecek: [], sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [], ...ek });
+const ozet = (l: Parca[]) => l.map((p) => [p.durum, Number(p.miktar), p.eylem]);
+const parcalar = (malzeme: M, ek: Partial<IsimVerisi> = {}) => ozet(kur({ isler: [is([malzeme])], ...ek }).girdiler[0]!.parcalar);
+
+describe('4868 İşim: malzemenin parçaları', () => {
+  it('40 gereken, 10 burada, 15 gelen: al 15 ve iste 15 yan yana; toplam gerekeni verir', () => {
+    expect(parcalar(m({ yolda: '15.000' }), { gelenler: [gelen(1, '15.000')] })).toEqual([['Geldi', 15, 'al'], ['Eksik', 15, 'iste']]);
+  });
+  it('istek açıksa İste kalkar; kapanınca geri gelir; hepsi buradaysa parça yok', () => {
+    const istek = (durum: 'acik' | 'iptal') => m({ istek: { id: 1, no: 'MI-1', durum } });
+    expect(parcalar(istek('acik'))).toEqual([['İstendi', 30, null]]);
+    expect(parcalar(istek('iptal'))).toEqual([['Eksik', 30, 'iste']]);
+    expect(parcalar(m({ istasyonda: '40.000' }))).toEqual([]);
+    expect(kur({ isler: [is([m({ emreVerilen: '5.000' })])] }).girdiler[0]!.burada).toBe('15.000');
+  });
+  it('yoldaki kişinin gelenlerinde yoksa Yolda yazar, düğme yok; bir kısmıysa kalan istenir', () => {
+    expect(parcalar(m({ yolda: '30.000' }))).toEqual([['Yolda', 30, null]]);
+    expect(parcalar(m({ yolda: '20.000' }), { gelenler: [gelen(1, '5.000')] })).toEqual([['Geldi', 5, 'al'], ['Yolda', 15, null], ['Eksik', 10, 'iste']]);
+  });
+  it('önceki adımın parçası istenmez: orada duran alınır, kalanı önceki adımda yazar', () => {
+    const onceki = { ...s({ malzemeId: 7, statuId: 1, miktar: '20.000' }), kaynak: { id: 2, kod: 'IST-2', ad: 'Torna' } };
+    expect(parcalar(m({ tasinan: true }), { gelecek: [onceki] })).toEqual([['Önceki istasyonda', 20, 'cek'], ['Önceki adımda', 10, null]]);
+    expect(parcalar(m({ tasinan: true }), { gelecek: [{ ...onceki, miktar: '30.000' }] })).toEqual([['Önceki istasyonda', 30, 'cek']]);
+  });
+  it('önceki istasyonda duran hammadde eksikten düşer; o alınmadan kalan istenmez, alınınca istenir (madde 19)', () => {
+    const onceki = { ...s({ malzemeId: 7, statuId: null, miktar: '20.000' }), kaynak: { id: 2, kod: 'IST-2', ad: 'Torna' } };
+    expect(parcalar(m(), { gelecek: [onceki] })).toEqual([['Önceki istasyonda', 20, 'cek'], ['Eksik', 10, null]]);
+    expect(parcalar(m({ istek: { id: 1, no: 'MI-1', durum: 'acik' } }), { gelecek: [onceki] })).toEqual([['Önceki istasyonda', 20, 'cek'], ['İstendi', 10, null]]);
+    expect(parcalar(m(), { gelecek: [{ ...onceki, miktar: '30.000' }] })).toEqual([['Önceki istasyonda', 30, 'cek']]);
+    expect(parcalar(m({ istasyonda: '30.000' }))).toEqual([['Eksik', 10, 'iste']]);
+    const eksik = kur({ isler: [is([m()])], gelecek: [onceki] }).girdiler[0]!.parcalar[1]!;
+    expect(parcaNotu(eksik)).toBe('Önce önceki istasyondakini al; kalanı sonra istenir');
+  });
+  it('fasondan dönen parça mal kabulden alınır; oradaki, kalan sayıdan düşer', () => {
+    const kabulde = (miktar: string) => m({ tasinan: true, yerler: [{ konum: 'Mal kabul', miktar, konumId: 70, istasyonId: null, tur: 'kabul', buEmrin: true }] });
+    expect(parcalar(kabulde('10.000'))).toEqual([['Mal kabulde', 10, 'cek'], ['Önceki adımda', 20, null]]);
+    expect(parcalar(kabulde('30.000'))).toEqual([['Mal kabulde', 30, 'cek']]);
+  });
+  it('statülü parça ham girdiye yazılmaz, girdisi olmayan gelende görünür', () => {
+    const g = kur({ gelenler: [gelen(1, '5.000', { statuId: 2 })] });
+    expect([ozet(g.girdiler[0]!.parcalar), ozet(g.girdisiz)]).toEqual([[['Eksik', 30, 'iste']], [['Geldi', 5, 'al']]]);
+  });
+  it('bir teslim iki adımın girdisine birden yazılmaz; başka istasyona giden hiç yazılmaz', () => {
+    const g = kur({ opNo: null, isler: [is([m({ yolda: '15.000' })]), is([m({ yolda: '15.000' })], { opNo: 30 })], gelenler: [gelen(1, '15.000'), gelen(2, '9.000', { hedef: uc(4) })] });
+    expect(g.girdiler.flatMap((x) => x.parcalar).filter((p) => p.eylem === 'al')).toHaveLength(1);
+    expect(g.belirsiz).toEqual([]);
+  });
+  it('yalnız seçili iş ve adım; iş yoksa girdi boş', () => {
+    expect(kur({ isler: [is([m()]), is([m()], { uretimEmriId: 2 }), is([m()], { opNo: 30 })] }).girdiler).toHaveLength(1);
+    expect(kur({ uretimEmriId: null, opNo: null }).girdiler).toEqual([]);
+  });
+});
+
+describe('4868 İşim: Gönder ve kaybolmaması gerekenler', () => {
+  it('yalnız rotada yeri olan uygun parça gönderilir; ötekiler nedeniyle düğmesiz', () => {
+    const y = (ek: Partial<IstasyonSepetiSatiri>) => { const p = gonderParcasi(s(ek)); return [p.durum, p.eylem]; };
+    expect([y({}), y({ kaliteDurumu: 'sartli' }), y({ sonraki: null, sonrakiYok: 'son-adim' })]).toEqual([['Hazır', 'gonder'], ['Hazır', 'gonder'], ['Hazır', 'gonder']]);
+    expect([y({ kaliteDurumu: 'karar_bekliyor' }), y({ kaliteDurumu: 'red' }), y({ sonraki: null, sonrakiYok: 'fason' }), y({ sonraki: null, sonrakiYok: 'ayni-istasyon' }), y({ sonraki: null, sonrakiYok: 'rota-disi' }), y({ miktar: '0.000', yolda: '4.000' })])
+      .toEqual([['Karar bekliyor', null], ['Red', null], ['Fasona gidecek', null], ['Burada sürecek', null], ['Rota dışı', null], ['Yolda', null]]);
+  });
+  it('artan yalnız depoya geri verilir; süren işin hammaddesi artan sayılmaz', () => {
+    const ham = (uretimEmriId: number | null) => s({ koken: 'teslim', uretimEmriId, statuId: null });
+    const g = kur({ sepet: { emirler: [{ id: 5, emirNo: 'ORN-UE-5' }], satirlar: [ham(1), ham(5), ham(8), ham(null)] } });
+    expect([ozet(g.artan), g.gonder]).toEqual([[['Arttı', 12, 'geri'], ['İşi yok', 12, 'geri']], []]);
+  });
+  it('artanın kararı bekleyen ve red olanı geri verilmez, hâli yazar', () => {
+    const artan = (ek: Partial<IstasyonSepetiSatiri>) => s({ koken: 'teslim', uretimEmriId: 8, statuId: null, ...ek });
+    const g = kur({ sepet: { emirler: [], satirlar: [artan({ kaliteDurumu: 'karar_bekliyor' }), artan({ kaliteDurumu: 'red' }), artan({ kaliteDurumu: 'sartli' })] } });
+    expect(ozet(g.artan)).toEqual([['Karar bekliyor', 12, null], ['Red', 12, null], ['Arttı', 12, 'geri']]);
+  });
+  it('işi belli olmayan gelen, öteki işin parçası ve alınmayan gönderim görünür', () => {
+    const g = kur({
+      isler: [is([m()]), is([m()], { uretimEmriId: 2 })], gelenler: [gelen(1, '5.000', { uretimEmriId: null }), gelen(2, '5.000', { uretimEmriId: 2 }), gelen(3, '5.000', { malzemeId: 99 })],
+      sepet: { emirler: [], satirlar: [s(), s({ uretimEmriId: 2 })] }, gonderdiklerim: [gelen(4, '3.000', { kaynak: uc(3), hedef: uc(4) }), gelen(5, '3.000', { kaynak: uc(3), hedef: uc(4), durum: 'red' }), gelen(6, '3.000', { kaynak: uc(9), hedef: uc(4) })],
+    });
+    expect([g.belirsiz.map((p) => p.anahtar), g.girdisiz.map((p) => p.anahtar)]).toEqual([['t1'], ['t3']]);
+    expect([g.gonder.map((p) => p.anahtar), g.oteki.map((p) => p.anahtar)]).toEqual([['s9-5-2-1'], ['t2', 's9-5-2-2']]);
+    expect(ozet(g.alinmadi)).toEqual([['Alınmadı', 3, 'geri-cek'], ['Almadı', 3, null]]);
+  });
+  it('sıradaki malzeme işi: önce al, sonra iste, sonra gönder; yapılacak yoksa yok', () => {
+    const sepet = { emirler: [], satirlar: [s()] };
+    expect(siradakiMalzeme(kur({ sepet, gelenler: [gelen(1, '5.000')] }))).toMatchObject({ hal: 'is', eylem: 'al' });
+    expect(siradakiMalzeme(kur({ sepet }))).toMatchObject({ hal: 'is', eylem: 'iste' });
+    expect(siradakiMalzeme(kur({ sepet, isler: [] }))).toMatchObject({ hal: 'is', eylem: 'gonder' });
+    expect(siradakiMalzeme(kur({ isler: [] }))).toEqual({ hal: 'yok' });
+    const onceki = { ...s({ malzemeId: 7, statuId: 1, miktar: '5.000' }), kaynak: { id: 2, kod: 'IST-2', ad: 'Torna' } };
+    const cekli = kur({ isler: [is([m({ malzemeId: 8 }), m({ tasinan: true })])], gelecek: [onceki] });
+    expect(siradakiMalzeme(cekli), 'önceki istasyonda duran, depodan istemekten önce').toMatchObject({ hal: 'is', eylem: 'cek' });
+  });
+});

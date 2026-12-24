@@ -637,8 +637,13 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
   const istekler = await sorgular.istekleriKoklerden(db, satirlar.flatMap(({ e, i, birim }) => [...birim.keys()].map((m) => uretimIstekKoku(e.id, i.opNo, m))));
   const tasinanKartlar = await malzemeOzetleri(db, satirlar.flatMap((x) => x.tasinanlar.map((t) => t.malzemeId)));
   const elle = await elleVerilenleriOku(db, [...new Set(satirlar.map(({ e }) => e.id))]);
-  const yoldakiler = new Map((await sorgular.yoldakiGirdiler(db, [...istenen])).map((t) => [anahtarOf(t.istasyonId, t.uretimEmriId, t.malzemeId, t.statuId), bindenMetin(binde(t.miktar))]));
-  const yoldaki = (anahtar: string): { yolda?: string } => { const y = yoldakiler.get(anahtar); return y === undefined ? {} : { yolda: y }; };
+  const yoldakiler = new Map((await sorgular.yoldakiGirdiler(db, [...istenen])).map((t) => [anahtarOf(t.istasyonId, t.uretimEmriId, t.malzemeId, t.statuId), binde(t.miktar)]));
+  // Yoldaki, gelince istasyondaki sayıya girecek olandır: aynı emir kümesi (4337, 4756) sayılır. enCok kolun kendi payında durdurur.
+  const yoldaki = (istasyonId: number, malzemeId: number, statuId: number | null, emirler: readonly number[], enCok: bigint | null): { yolda?: string } => {
+    const toplam = [...new Set(emirler)].reduce((t, emirId) => t + (yoldakiler.get(anahtarOf(istasyonId, emirId, malzemeId, statuId)) ?? 0n), 0n);
+    const pay = enCok !== null && toplam > enCok ? enCok : toplam;
+    return pay > 0n ? { yolda: bindenMetin(pay) } : {};
+  };
   // Kalan işin elle verilenden karşılanan payı; yoksa alan cevapta yer almaz.
   const emreVerilen = (gereken: bigint, v: ElleVerilen | undefined): { emreVerilen?: string } => {
     const pay = gereken - istasyondanBeklenen(gereken, v);
@@ -660,7 +665,8 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
       return kullanilabilirGirdi({ istasyonda: istasyonda.get(anahtarOf(istasyonId, e.id, malzemeId, statuId))!, hatali, islenmis: yerindeKalan(islenmis.duran(i.id, malzemeId, statuId), v?.elle ?? 0n), enCok: gecen === null ? null : birAdet * BigInt(gecen) });
     };
     // 4756: üstün parçasından kola yalnız kendi adedi düşer; ekran üstün bütün parçasını göstermez.
-    const kolda = ustKumesi(satir).length > 0;
+    const ustler = ustKumesi(satir), kolda = ustler.length > 0;
+    const emirler = [e.id, ...(kolHaritasi.get(e.id) ?? [])];
     const kendiPayi = (duran: bigint, gerekli: bigint): bigint => (kolda && duran > gerekli ? gerekli : duran);
     const malzemeler: IsMalzemeleriCevabi['isler'][number]['malzemeler'] = [];
     for (const [malzemeId, birAdet] of birim) {
@@ -671,7 +677,7 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
       const mevcut = kendiPayi(iseYarayan(malzemeId, null, birAdet, birAdet * (BigInt(adim.raftaHatali) - redler) + redKalan(adim, konumId, malzemeId, null), v), birAdet * kalan);
       malzemeler.push({
         malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null, birAdet: bindenMetin(birAdet), gereken: bindenMetin(birAdet * kalan), istasyonda: bindenMetin(mevcut),
-        ...emreVerilen(birAdet * kalan, v), ...yoldaki(anahtar), eksik: kalan > 0n && mevcut < istasyondanBeklenen(birAdet, v), yerler: yerler.get(anahtar)!, istek: istek === null ? null : { id: istek.id, no: istek.no, durum: istek.durum }, tasinan: false,
+        ...emreVerilen(birAdet * kalan, v), ...yoldaki(istasyonId, malzemeId, null, emirler, null), eksik: kalan > 0n && mevcut < istasyondanBeklenen(birAdet, v), yerler: yerler.get(anahtar)!, istek: istek === null ? null : { id: istek.id, no: istek.no, durum: istek.durum }, tasinan: false,
       });
     }
     for (const t of tasinanlar) {
@@ -682,7 +688,7 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
       const mevcut = kendiPayi(duran, gerekli);
       malzemeler.push({
         malzemeId: t.malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null, birAdet: bindenMetin(t.birAdet), gereken: bindenMetin(t.birAdet * kalan),
-        istasyonda: bindenMetin(mevcut), ...emreVerilen(t.birAdet * kalan, v), ...yoldaki(anahtar), eksik: kalan > 0n && mevcut < istasyondanBeklenen(t.birAdet, v), yerler: yerler.get(anahtar)!, istek: null, tasinan: true,
+        istasyonda: bindenMetin(mevcut), ...emreVerilen(t.birAdet * kalan, v), ...yoldaki(istasyonId, t.malzemeId, t.statuId, [...emirler, ...ustler], kolda ? gerekli - mevcut : null), eksik: kalan > 0n && mevcut < istasyondanBeklenen(t.birAdet, v), yerler: yerler.get(anahtar)!, istek: null, tasinan: true,
       });
     }
     const urunAd = e.malzemeNo === null ? null : kartlar.get(e.malzemeNo)?.ad ?? null;

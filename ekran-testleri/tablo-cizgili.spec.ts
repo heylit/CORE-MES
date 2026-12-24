@@ -72,19 +72,16 @@ test('para ve durum: tutar kesilmez, durum yazısıyla hücreyi doldurur, iki te
   expect(ag.hatalar).toEqual([]);
 });
 
-test('miktar bölünmez; durumu bilinmeyen satır renkli alan almaz', async ({ page, ag, ac }) => {
-  await page.route(/\/api\/stok\/malzemeler\/\d+$/, async (r) => {
+test('miktar bölünmez', async ({ page, ag, ac }) => {
+  await page.route(/\/api\/stok\/malzemeler\?/, async (r) => {
     const c = await r.fetch();
-    const g = await c.json() as { statuKirilimi: object[] };
-    await r.fulfill({ response: c, json: { ...g, statuKirilimi: [{ statuId: null, miktar: '1234567.891', ilkGiris: null }] } });
+    const g = await c.json() as { satirlar: object[] };
+    await r.fulfill({ response: c, json: { ...g, satirlar: g.satirlar.map((s) => ({ ...s, serbest: '1234567.891', toplam: '1234567.891' })) } });
   });
-  await ac('/rota/stok');
-  const kap = page.locator('.tc-tablo-kap').filter({ has: page.getByRole('table', { name: 'Stok', exact: true }) });
-  await expect(kap.locator('td[data-sutun="eldeki"]').first()).toContainText('1.234.567');
+  await ac('/stok/malzemeler');
+  const kap = page.locator('.tc-tablo-kap').filter({ has: page.getByRole('table', { name: 'Malzeme stokları', exact: true }) });
+  await expect(kap.locator('td[data-sutun="serbest"]').first()).toContainText('1.234.567');
   expect(await bozukSayilar(kap)).toEqual([]);
-  const bos = kap.locator('td[data-durum]').filter({ hasNot: page.locator('.tc-rozet') }).first();
-  await expect(bos).toHaveText('—');
-  expect(await bos.evaluate((h) => getComputedStyle(h).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
   expect(ag.hatalar).toEqual([]);
 });
 

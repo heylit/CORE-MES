@@ -3663,6 +3663,65 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual(await kapatmaKuyrugu([ia]), []);
   });
 
+  // 4839: yanlış birimle yazılmış eski teslim düzeltilince para ve gün asıl teslime bağlı kalır; kapalı siparişin otomatik planı da yaşar.
+  for (const kapali of [false, true]) {
+    test(`4839: teslim düzeltmesi vadeyi, karne gününü ve ${kapali ? 'kalanı kapatılmış' : 'açık'} siparişin ödeme planını korur, tutar yeni miktarla`, async () => {
+      const { s, a } = await bolunmusSiparis();
+      const satirA = siparisi(s, a).satirlar[0]!.id; // 4 adet x 5 TRY + %20 KDV
+      const mk = kapali ? 483902 : 483901;
+      await ortam!.sahip.sorgu("UPDATE satin_alma_siparis SET beklenen_teslim = '2026-10-20' WHERE talep_id = $1", [s.id]);
+      await teslimEt(satirA, '3', mk);
+      await ortam!.sahip.tx(async (db) => {
+        await db.sorgu('ALTER TABLE satin_alma_teslim DISABLE TRIGGER USER');
+        await db.sorgu("UPDATE satin_alma_teslim SET zaman = '2026-11-02T09:00:00Z' WHERE mal_kabul_satiri_id = $1", [mk]);
+        await db.sorgu('ALTER TABLE satin_alma_teslim ENABLE TRIGGER USER');
+      });
+      if (kapali) {
+        await logoSonucu(await siparisNo(s.id, a), { kayitNo: '4839', satirlar: [{ satirId: satirA, logoSatirRef: '48391' }] });
+        tamam(await kapat(await acilistaki(s.id), a));
+      }
+      const plan = async () => tamam<SiparisTakibiCevabi>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${s.id}/siparis-takibi`))
+        .siparisler.find((x) => x.teklifId === a)!.odemePlani.map((x) => [x.vade, x.tutar]);
+      const karne = async () => ortam!.sahip.sorgu("SELECT teslim_gunu::text AS gun FROM musteri_tedarikci_karne_olayi WHERE kaynak = 'satin-alma' AND anahtar = $1", [`siparis-satiri:${satirA}`]);
+      const oku = async () => (await vt().tx((db) => servis.teslimKayitlari(db, [mk]))).map((x) => [x.net, x.stokNet, x.siparisTeslimi, x.kapali, x.kayitSayisi]);
+      assert.deepEqual(await oku(), [['3.0000', '3.0000', '3.0000', kapali, 1]]);
+      const sonGelis = async () => (await vt().tx((db) => db.tek('SELECT max(zaman) FILTER (WHERE miktar > 0) AS z FROM satin_alma_teslim WHERE siparis_satiri_id = $1', [satirA])));
+      const once = await sonGelis();
+      // Fatura eşlemesi sipariş satırına ve tutara bağlıdır; teslim düzelince değişmez, yalnız listede söylenir.
+      const belge = (await ortam!.sahip.tek<{ id: number }>(
+        `INSERT INTO finans_belge (yon, tur, kategori, firma_id, belge_tarihi, vade, para_birimi, kur, tutar, kdv_orani, olusturan_id)
+         SELECT 'gider', 'fatura', 'mal_alimi', firma_id, '2026-11-25', '2026-12-25', 'TRY', 1, 10, 0, $1 FROM satin_alma_teklif WHERE firma_id IS NOT NULL LIMIT 1 RETURNING id`, [depocu().id]))!.id;
+      await ortam!.sahip.sorgu('INSERT INTO satin_alma_fatura_eslemesi (belge_id, siparis_satiri_id, tutar, ekleyen_kisi_id) VALUES ($1, $2, 10, $3)', [belge, satirA, depocu().id]);
+      const esleme = () => ortam!.sahip.sorgu('SELECT * FROM satin_alma_fatura_eslemesi WHERE belge_id = $1', [belge]);
+      const eslemeOnce = await esleme();
+      assert.equal((await vt().tx((db) => servis.teslimKayitlari(db, [mk])))[0]?.faturali, true);
+      await vt().tx((db) => servis.teslimleriDuzelt(db, depocu(), [{ malKabulSatirId: mk, siparisSatirId: satirA, miktar: '1', stokMiktar: '3' }]));
+      assert.deepEqual(await oku(), [['1.0000', '3.0000', '1.0000', kapali, 3]]);
+      assert.deepEqual([await sonGelis(), await esleme()], [once, eslemeOnce]);
+      assert.deepEqual(await plan(), kapali ? [['2026-12-02', '6']] : [['2026-11-19', '18'], ['2026-12-02', '6']], 'teslim edilen pay asıl teslimden 30 gün sonra');
+      assert.deepEqual(await karne(), [{ gun: '2026-11-02' }]);
+    });
+  }
+
+  test('4839: aynı kalemin ayrı günlerde gelmiş iki teslimi birlikte düzeltilince her biri kendi gününde ve vadesinde kalır', async () => {
+    const { s, a } = await bolunmusSiparis();
+    const satirA = siparisi(s, a).satirlar[0]!.id; // 4 adet x 5 TRY + %20 KDV
+    const gelisler = [[483903, '2026-09-02T09:00:00Z'], [483904, '2026-11-02T09:00:00Z']] as const;
+    await ortam!.sahip.sorgu("UPDATE satin_alma_siparis SET beklenen_teslim = '2027-01-20' WHERE talep_id = $1", [s.id]);
+    for (const [mk] of gelisler) await teslimEt(satirA, '2', mk);
+    await ortam!.sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE satin_alma_teslim DISABLE TRIGGER USER');
+      for (const [mk, zaman] of gelisler) await db.sorgu('UPDATE satin_alma_teslim SET zaman = $2 WHERE mal_kabul_satiri_id = $1', [mk, zaman]);
+      await db.sorgu('ALTER TABLE satin_alma_teslim ENABLE TRIGGER USER');
+    });
+    await vt().tx((db) => servis.teslimleriDuzelt(db, depocu(), [483904, 483903].map((mk) => ({ malKabulSatirId: mk, siparisSatirId: satirA, miktar: '1', stokMiktar: '2' }))));
+    const gunler = await ortam!.sahip.sorgu(
+      "SELECT mal_kabul_satiri_id::int AS mk, zaman::date::text AS gun, sum(miktar)::float8 AS net FROM satin_alma_teslim WHERE siparis_satiri_id = $1 GROUP BY 1, 2 ORDER BY 1", [satirA]);
+    assert.deepEqual(gunler, [{ mk: 483903, gun: '2026-09-02', net: 1 }, { mk: 483904, gun: '2026-11-02', net: 1 }]);
+    const plan = tamam<SiparisTakibiCevabi>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${s.id}/siparis-takibi`)).siparisler.find((x) => x.teklifId === a)!.odemePlani;
+    assert.deepEqual(plan.map((x) => [x.vade, x.tutar]).slice(0, 2), [['2026-10-02', '6'], ['2026-12-02', '6']]);
+  });
+
   const beklet = (t: Talep, teklifId: string, istek_: 'beklet' | 'serbest') =>
     istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/siparis-logo-beklet`, { teklifId, istek: istek_, surum: t.surum });
   const bekletmeKuyrugu = async (idler: number[]) => (await vt().tx((db) => logoyaBekletmeGidecekSiparisler(db, 10000))).filter((x) => idler.includes(x.id));

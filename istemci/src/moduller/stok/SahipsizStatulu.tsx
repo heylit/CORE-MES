@@ -10,6 +10,7 @@ import { miktarMetni } from './gorunum.ts';
 import { hataMetni, KaliteRozeti } from './ortak.tsx';
 import { useAraStok, useStatuAdi } from './statu.ts';
 import { AraStokRozeti } from './ara-stok.tsx';
+import { StatuluKarsilastirma } from './StatuluKarsilastirma.tsx';
 import { StokIzgarasi, type StokGorunumleri } from './StokIzgarasi.tsx';
 import './stok.css';
 
@@ -17,6 +18,10 @@ type Satir = SahipsizStatuluCevabi['satirlar'][number];
 
 // 4470: ayrı sayfa değil, Malzemeler'in görünümü; görünüm cipleri tablonun araç çubuğundadır.
 export function SahipsizStatulu({ gorunumler }: { gorunumler: StokGorunumleri }) {
+  return <><SahipsizListe gorunumler={gorunumler} /><StatuluKarsilastirma /></>;
+}
+
+function SahipsizListe({ gorunumler }: { gorunumler: StokGorunumleri }) {
   const statuAdi = useStatuAdi();
   const araStok = useAraStok();
   const liste = useQuery({ queryKey: anahtarlar.liste('sahipsiz-statulu', {}), queryFn: () => api.get<SahipsizStatuluCevabi>('/stok/sahipsiz-statulu') });

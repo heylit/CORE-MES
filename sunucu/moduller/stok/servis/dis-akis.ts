@@ -1096,6 +1096,14 @@ export async function kalemdenCikanAdet(db: Db, uretimEmriId: number, kalemId: n
   return emir === null ? null : sorgular.geriAlinmamisSevkAdedi(db, uretimEmriId, depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI);
 }
 
+// Toplu biçimi (Eski kayıtlar): kalem kimliği -> çıkan adet; hareketi olmayan kalem haritada yoktur.
+export async function kalemlerdenCikanAdetler(db: Db, kalemler: readonly { kalemId: number; uretimEmriId: number; emirNo: string }[]): Promise<Map<number, string>> {
+  if (kalemler.length === 0) return new Map();
+  const aciklamalar = kalemler.map((k) => depoCikisAciklamasi(k.kalemId, k.emirNo));
+  const adetler = new Map((await sorgular.geriAlinmamisSevkAdetleri(db, kalemler.map((k) => k.uretimEmriId), aciklamalar, RED_EKI)).map((x) => [x.aciklama, x.adet]));
+  return new Map(kalemler.flatMap((k, i) => { const adet = adetler.get(aciklamalar[i]!); return adet === undefined ? [] : [[k.kalemId, bindenMetin(binde(adet))] as const]; }));
+}
+
 // 3429-3 F4b: satış siparişi kalemi ("Stoktan", "Satın al") son çıkışta malzemenin statüsüz stokundan sevk çıkışıyla düşer; eksik
 // ürün sevkindeki gibi son lotta eksiye düşer (1059 a), kalite kararı bekleyen ya da NCR'li parça varken reddedilir. Satırın açık
 // ayırma isteği çıkan kadar teslim olur. Ürünü hâlâ sevk bekleyen emrin partisi alınmaz (Risk K1): eksik emirsiz son lotta eksiye düşer.
