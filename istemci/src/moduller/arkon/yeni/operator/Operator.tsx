@@ -322,6 +322,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const shiftRef = useRef({ good: 0, scrap: 0, mOk: 0, mNok: 0 });
   // 4637: genişte teknik resim, 3B ve talimatlar sağ kenardaki sekmeden büyük pencerede açılır; null kapalı.
   const [acilirSekme, acilirSekmeYaz] = useState<string | null>(null);
+  // Genişte iş ayrıntısı kapalı bir yan penceredir: yalnız sekmeyi seçmek ekranda bir şey değiştirmez, pencere de açılır.
+  const ayrintiyiAc = (id: Gorunum) => { tabYaz(id); if (!dar) acilirSekmeYaz(id); };
   const scrapLog = useRef<number[]>([]);
   const lastAct = useRef(Date.now());
   // Kalıcı ekran gizliyken (başka sayfaya geçildi) saat seyrek işler ve yoklamalar durur; görününce hemen tazelenir.
@@ -1579,9 +1581,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (a === 'tool') { const tl = RL.prod.tools.find((x) => x.id === (t && t.toolId)); if (tl) changeTool(tl); return; }
     if (a === 'warns') { warnShowYaz({ list: RL.warns.filter((w) => w.t), title: 'Bu işin uyarıları' }); return; }
     if (a === 'stop') { ovYaz('reason'); return; }
-    if (a === 'drawing') { tabYaz('draw'); return; }
-    if (a === 'st') { tabYaz('st'); mvYaz('st'); return; }
-    if (a === 'measure') { tabYaz('draw'); if (t && t.id !== undefined) odakYaz({ id: t.id, n: Date.now() }); return; }
+    if (a === 'drawing') { ayrintiyiAc('draw'); return; }
+    if (a === 'st') { ayrintiyiAc('st'); mvYaz('st'); return; }
+    if (a === 'measure') { ayrintiyiAc('draw'); if (t && t.id !== undefined) odakYaz({ id: t.id, n: Date.now() }); return; }
     if (a === 'call') { ovYaz('call'); return; }
     if (a === 'prepnext') { ovYaz('prepnext'); return; }
     if (a === 'ack') { patch({ lastDecision: { ...o.lastDecision!, ack: true } }); return; }
@@ -2016,7 +2018,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     actRef.current('start', bekleyen?.t, bekleyen?.warned ?? false);
   };
   const tamSayfaAc = () => { talimatBekleyen.current = null; ovYaz('talimattam'); };
-  const talimatlaraGit = () => { ovYaz(null); if (dar) mvYaz('tl'); else tabYaz('tl'); };
+  const talimatlaraGit = () => { ovYaz(null); if (dar) mvYaz('tl'); else ayrintiyiAc('tl'); };
   // 4320 D4: önceki üretimden notlar talimatların üstünde; önizlemede (salt okunur terminal) okunmaz.
   const dersEmri = pv ? null : tmiEmirId(o.pkg);
   const dersIsEmri = pv ? null : tmiIsEmriId(o.pkg);
@@ -2518,7 +2520,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               is: o, durum: <AnlikDurum oz={oz} since={since} uyari={false} sureYoksaYazma />, adim: adimSirasi, yer: isYeri(ai), operator: ME || null,
               hatali: hataliSayisi, sonCevrim: cevrim.son(), ilk, since, simdi: Date.now(),
             },
-            resim: () => { if (dar) mvYaz('draw'); tabYaz('draw'); }, talimat: tamSayfaAc,
+            resim: () => { if (dar) mvYaz('draw'); ayrintiyiAc('draw'); }, talimat: tamSayfaAc,
           }}
           rotaIsi={{ secili: rotaIsi < isler.length ? rotaIsi : ai, sec: rotaIsiYaz, ekranHatasi: emrinAdimHatasi, malzeme: !pv }}
           bildirim={{ satirlar: bildirimSatirlari, ek: bildirimEki, ekSayisi: bilgiSayisi - uyarilar.length + (planliDurus || handover ? 1 : 0) }} />
