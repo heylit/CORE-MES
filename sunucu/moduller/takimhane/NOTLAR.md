@@ -10,5 +10,7 @@ Koddan okunamayanlar: neden, vazgeçilen yol, tuzak. En çok 30 satır; eskiyen 
 - Bekleyen iade = kişilerin elindeki takım adedi (VARSAYIM).
 - Emir takım listesi bu modülde tutulur (KURGU CNC kurulumda demişti; kurulum jsonb'una dokunulmadı). "ayrıldı" (rezerve) henüz
   üretilmez. Tezgâhtaki takım o istasyonun açık emirlerinde paylaşılır (VARSAYIM: takım makinede kalır); yoldaki yalnız kendi emrinindir.
+- Teslimde bakiye alınana kadar kaynakta durur: istasyondan yola çıkan adet o istasyondan düşülür, yoksa takım iki yerde sayılır (4968).
+- Aynı raf takımını bekleyen iki emir de "toplanacak" görünür; önceliği kişi verir, ikinci gönderim reddedilir.
 - Başlangıç stoğu: yalnız ön izleme (saf kural); yazım ve katalog kartı açma sonraki iş. Aynı kod iki satırsa toplanmaz.
 - "malzeme-cinsi-birlesti" bulgusu sözleşmede var, kural yok (BİLMİYORUM: örüntü verilmedi).

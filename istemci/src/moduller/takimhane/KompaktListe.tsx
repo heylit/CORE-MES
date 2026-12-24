@@ -26,12 +26,13 @@ export function KompaktListe<S>({ etiket, satirlar, satirAnahtari, baslik, sag, 
   );
 }
 
-// Masaüstünde tablo, telefonda kompakt liste.
-export function IkiGorunum({ masa, kompakt }: { masa: ReactNode; kompakt: ReactNode }) {
+// Masaüstünde tablo, telefonda kompakt liste. tablette: 1024 altında da kompakt (tablo orada satır başına uzun karta döner).
+export function IkiGorunum({ masa, kompakt, tablette = false }: { masa: ReactNode; kompakt: ReactNode; tablette?: boolean }) {
+  const esik = tablette ? '' : undefined;
   return (
     <>
-      <div className="tc-tkm-masa">{masa}</div>
-      <div className="tc-tkm-dar">{kompakt}</div>
+      <div className="tc-tkm-masa" data-tablette={esik}>{masa}</div>
+      <div className="tc-tkm-dar" data-tablette={esik}>{kompakt}</div>
     </>
   );
 }

@@ -44,18 +44,27 @@ export const toplanabilirGozler = (db: Db, malzemeIdler: readonly number[]): Pro
        LEFT JOIN yolda ON yolda.malzeme_id = raf.malzeme_id AND yolda.konum_id = raf.konum_id
       WHERE raf.miktar > coalesce(yolda.miktar, 0) ORDER BY raf.malzeme_id, raf.miktar - coalesce(yolda.miktar, 0) DESC, k.kod`, [[...malzemeIdler]]);
 
-// Bir istasyonda duran (tezgahta) ve o istasyona verilip henüz alınmamış (yolda) takım adedi. Başka emir için yolda olan sayılmaz:
-// o takım o emrindir, bu emre de hazır denirse ikinci takım hiç gönderilmez.
-export const istasyondakiTakimlar = (db: Db, malzemeIdler: readonly number[], istasyonId: number, emirId: number): Promise<{ malzemeId: number; tezgahta: string; yolda: string }[]> =>
+// İstasyonlarda duran kullanılabilir takım adedi.
+export const istasyonTakimlari = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; istasyonId: number; miktar: string }[]> =>
   malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
-    `SELECT x.malzeme_id AS "malzemeId", sum(x.tezgahta)::text AS tezgahta, sum(x.yolda)::text AS yolda
-       FROM (SELECT b.malzeme_id, b.miktar AS tezgahta, 0 AS yolda FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
-              WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'istasyon' AND k.istasyon_id = $2 AND b.miktar > 0 AND ${SERBEST_BAKIYE_SQL('b', 'k')}
-             UNION ALL
-             SELECT t.malzeme_id, 0, t.miktar FROM stok_teslim t JOIN stok_konum k ON k.id = t.hedef_konum_id
-              WHERE t.malzeme_id = ANY($1::int[]) AND k.tur = 'istasyon' AND k.istasyon_id = $2 AND t.durum = 'yolda'
-                AND (t.uretim_emri_id IS NULL OR t.uretim_emri_id = $3)) x
-      GROUP BY x.malzeme_id`, [[...malzemeIdler], istasyonId, emirId]);
+    `SELECT b.malzeme_id AS "malzemeId", k.istasyon_id AS "istasyonId", sum(b.miktar)::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'istasyon' AND k.istasyon_id IS NOT NULL AND b.miktar > 0 AND ${SERBEST_BAKIYE_SQL('b', 'k')}
+      GROUP BY b.malzeme_id, k.istasyon_id`, [[...malzemeIdler]]);
+// Verilip henüz alınmamış takım: alınana kadar bakiye kaynakta durur, bu yüzden kaynağın adedinden düşülür. Serbest olmayan
+// (statülü, karar bekleyen, reddedilen) teslim ayrı satırdır: kaynağın kullanılabilir adedinden düşülmez.
+export interface YoldakiTakim {
+  malzemeId: number; kaynakKonumId: number; kaynakIstasyonId: number | null; hedefTur: string; hedefAd: string | null; hedefIstasyonId: number | null; hedefKisiId: number | null;
+  emirId: number | null; serbest: boolean; miktar: string;
+}
+export const yoldakiTakimlar = (db: Db, malzemeIdler: readonly number[]): Promise<YoldakiTakim[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT t.malzeme_id AS "malzemeId", kk.id AS "kaynakKonumId", kk.istasyon_id AS "kaynakIstasyonId", hk.tur AS "hedefTur", hk.ad AS "hedefAd",
+            hk.istasyon_id AS "hedefIstasyonId", hk.kisi_id AS "hedefKisiId", t.uretim_emri_id AS "emirId",
+            ${SERBEST_BAKIYE_SQL('t', 'kk')} AS serbest, sum(t.miktar)::text AS miktar
+       FROM stok_teslim t JOIN stok_konum hk ON hk.id = t.hedef_konum_id JOIN stok_konum kk ON kk.id = t.kaynak_konum_id
+      WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND (hk.tur IN ('kisi', 'istasyon') OR kk.tur IN ('kisi', 'istasyon'))
+      GROUP BY t.malzeme_id, kk.id, kk.istasyon_id, hk.id, hk.tur, hk.ad, hk.istasyon_id, hk.kisi_id, t.uretim_emri_id, serbest
+      ORDER BY t.malzeme_id, hk.id, serbest`, [[...malzemeIdler]]);
 
 export interface AlandakiTakim { malzemeId: number; konumId: number; konumTur: string; konumAd: string | null; kisiId: number | null; istasyonId: number | null; miktar: string; gelis: string | null }
 // Kişide ve istasyonda duran takım bakiyesi (teslimdekiler).

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import type { EmirTakimListesi } from '../paylasilan/sozlesme/takimhane.ts';
+import type { EmirTakimListesi, EmirTakimOzeti, EmirTakimOzetleriCevabi } from '../paylasilan/sozlesme/takimhane.ts';
 import { ADRES, expect, tasmaOlc, test, YAZI_130 } from './ortak.ts';
 
 // 4090-5 Hazırla: emrin takım listesi raftan hangi gözden toplanır, "Hazırlandı" işareti, sonra tezgâha tek tuşla gönderim.
@@ -29,11 +29,14 @@ const eksikListe = (): EmirTakimListesi => {
   return { ...l, hazir: false, satirlar: l.satirlar.map((s) => (s.cep === 'T3' ? { ...s, durum: 'eksik', eksik: 1, baskaYerde: [{ yer: 'ORN-CNC-05 Yatay işleme', adet: 1 }] } : s)) };
 };
 
-async function sahteEmir(page: Page, liste: () => EmirTakimListesi): Promise<void> {
-  await page.route('**/api/takimhane/secenekler', async (r) => {
+const sahteOzet = (o: Partial<EmirTakimOzeti>): EmirTakimOzeti => ({
+  id: SAHTE, emirNo: 'ORN-UE-118', parca: 'ORN Flanş gövdesi', istasyon: 'ORN-CNC-02 Dik işleme', baslangic: '2026-11-24T06:00:00.000Z', durum: 'toplanacak', takim: 3, eksikCepler: [], ...o,
+});
+async function sahteEmir(page: Page, liste: () => EmirTakimListesi, ozetler: readonly EmirTakimOzeti[] = [sahteOzet({})]): Promise<void> {
+  await page.route('**/api/takimhane/emirler', async (r) => {
     const c = await r.fetch();
-    const g = await c.json() as { emirler: { id: number; emirNo: string; parca: string }[] };
-    await r.fulfill({ response: c, json: { ...g, emirler: [...g.emirler, { id: SAHTE, emirNo: 'ORN-UE-118', parca: 'ORN Flanş gövdesi' }] } });
+    const g = await c.json() as EmirTakimOzetleriCevabi;
+    await r.fulfill({ response: c, json: { emirler: [...ozetler, ...g.emirler] } });
   });
   await page.route(`**/api/takimhane/emirler/${String(SAHTE)}/takimlar`, (r) => r.fulfill({ json: liste() }));
   await page.route(`**/api/takimhane/emirler/${String(SAHTE)}/aparat`, (r) => r.fulfill({ json: { emirNo: 'ORN-UE-118', parca: 'ORN Flanş gövdesi', hazir: true, satirlar: [], olcuAletleri: [] } }));
@@ -109,7 +112,7 @@ test('Hazırla görünümü: toplama gözü, Hazırlandı, tezgâha gönder ve g
   hazirlik = null;
   ver = eksikListe;
   await page.reload();
-  await expect(bolum.getByText('ORN-CNC-05 Yatay işleme: 1').filter({ visible: true })).toBeVisible();
+  await expect(bolum.getByText('Başka yerde: ORN-CNC-05 Yatay işleme: 1').filter({ visible: true })).toBeVisible();
   await expect(bolum.getByRole('button', { name: 'Hazırlandı' })).toHaveCount(0);
   await tasmaYok();
   await resim('27-hazirla-eksik');
@@ -122,6 +125,39 @@ test('Hazırla görünümü: toplama gözü, Hazırlandı, tezgâha gönder ve g
     const kisa = await dugmeler.evaluateAll((l) => l.filter((d) => d.getBoundingClientRect().height < 44).length);
     expect(kisa).toBe(0);
   }
+});
+
+// 4968: bütün açık emirler takım durumuyla listelenir; süzgeç, emri açma ve listeye dönüş. Emirler okunamazsa nedeni görünür.
+test('Emir listesi: eksik emir ve cepleri açmadan görünür; süzülür, açılır, geri dönülür; hata söylenir', async ({ page, ac }) => {
+  await sahteEmir(page, () => sahteListe(null), [
+    sahteOzet({ id: 9002, emirNo: 'ORN-UE-119', durum: 'eksik', takim: 8, eksikCepler: ['T4', 'T11'] }), sahteOzet({}),
+    sahteOzet({ id: 9003, emirNo: 'ORN-UE-120', durum: 'yolda' }), sahteOzet({ id: 9004, emirNo: 'ORN-UE-121', durum: 'tezgahta' }),
+    sahteOzet({ id: 9005, emirNo: 'ORN-UE-122', durum: 'liste-yok', takim: 0, baslangic: null }),
+  ]);
+  const gorunen = (metin: string) => page.getByRole('main').getByText(metin, { exact: true }).filter({ visible: true });
+  await ac('/takimhane/emirler');
+  await expect(gorunen('T4, T11')).toBeVisible();
+  await expect(gorunen('Planda yok').first()).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  const klasor = process.env['TMIV2_EKRAN_GORUNTU_KLASORU'];
+  if (klasor) await page.screenshot({ path: `${klasor}/28-emir-listesi-${String(page.viewportSize()?.width ?? 0)}.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Takımı eksik 1' }).click();
+  await expect(gorunen('ORN-UE-118')).toHaveCount(0);
+  await expect(gorunen('ORN-UE-119')).toBeVisible();
+  await page.getByRole('button', { name: /^Hazırlanacak \d+$/ }).click();
+  // Dar ekranda satırın tamamı basılır.
+  const rozet = (await gorunen('Hazırlanacak').first().boundingBox())!;
+  await page.mouse.click(rozet.x + rozet.width / 2, rozet.y + rozet.height / 2);
+  await expect(page).toHaveURL(new RegExp(`emir=${String(SAHTE)}$`));
+  await expect(page.getByRole('region', { name: 'ORN-UE-118 takım listesi' })).toBeVisible();
+  await page.getByRole('button', { name: 'Bütün emirler' }).click();
+  await expect(gorunen('ORN-UE-118')).toBeVisible();
+  await expect(gorunen('ORN-UE-119')).toHaveCount(0);
+
+  await page.unroute('**/api/takimhane/emirler');
+  await page.route('**/api/takimhane/emirler', (r) => r.fulfill({ status: 403, json: { kod: 'YETKI_YOK', mesaj: 'Bu işlem için yetkiniz yok.' } }));
+  await page.reload();
+  await expect(page.getByText('Bu işlem için yetkiniz yok.')).toBeVisible();
 });
 
 // Gerçek akış: Envanter satırında Hazırla emrin listesine götürür; işaret ve gönderim sunucuya yazılır, gönderim emre bağlı çıkış açar.
@@ -148,9 +184,15 @@ test('Envanter\'den Hazırla, Hazırlandı ve tezgâha gönderim gerçek emirde'
     });
     expect([200, 409], await a.text()).toContain(a.status());
   }
-  const y = await page.request.post(`${ADRES}/api/takimhane/emirler/${String(EMIR)}/takimlar`, { headers: { 'istek-kimligi': randomUUID() }, data: { satirlar: [{ cep: 'T1', kartKimlik: t.kartKimlik, adet: 1 }] } });
-  expect(y.status(), await y.text()).toBe(200);
-  const emirNo = (await y.json() as EmirTakimListesi).emirNo;
+  // Aynı veriyle yeniden koşuda önceki gönderim hâlâ yoldadır: raftan toplanacak bir takım kalana kadar adet artırılır.
+  const listeYaz = async (adet: number): Promise<EmirTakimListesi> => {
+    const y = await page.request.post(`${ADRES}/api/takimhane/emirler/${String(EMIR)}/takimlar`, { headers: { 'istek-kimligi': randomUUID() }, data: { satirlar: [{ cep: 'T1', kartKimlik: t.kartKimlik, adet }] } });
+    expect(y.status(), await y.text()).toBe(200);
+    return await y.json() as EmirTakimListesi;
+  };
+  let yazilan = await listeYaz(1);
+  for (let adet = 2; yazilan.satirlar[0]?.gozler.length === 0 && adet <= 5; adet += 1) yazilan = await listeYaz(adet);
+  const emirNo = yazilan.emirNo;
 
   await ac('/takimhane');
   // Kütüphane adı kart adından farklı olabilir: satır kodla bulunur.

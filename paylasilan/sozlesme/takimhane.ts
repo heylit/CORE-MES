@@ -178,7 +178,18 @@ export type EmirTakimListesi = z.infer<typeof emirTakimListesiSemasi>;
 // Tezgâha gönderim: hazırlığın sürümüyle (iki kişi aynı anda göndermez); istekKimligi çift basışı tek gönderime indirir.
 export const emirGonderimGovdesi = z.object({ surum: z.number().int().positive(), istekKimligi: z.string().trim().min(3).max(80) });
 export type EmirGonderimGovdesi = z.infer<typeof emirGonderimGovdesi>;
+// Emir takımları sayfasının listesi: her açık emir, takım durumu ve canlı plandaki başlangıcı (plan yerleştirmediyse null).
+export const EMIR_TAKIM_DURUMLARI = ['liste-yok', 'eksik', 'toplanacak', 'hazirlandi', 'yolda', 'tezgahta'] as const;
+export type EmirTakimDurumu = (typeof EMIR_TAKIM_DURUMLARI)[number];
+export const emirTakimOzetiSemasi = z.object({
+  id: z.number().int(), emirNo: z.string(), parca: z.string(), istasyon: z.string(), baslangic: z.string().nullable(), durum: z.enum(EMIR_TAKIM_DURUMLARI),
+  takim: z.number().int(), eksikCepler: z.array(z.string()),
+});
+export type EmirTakimOzeti = z.infer<typeof emirTakimOzetiSemasi>;
+export const emirTakimOzetleriCevabi = z.object({ emirler: z.array(emirTakimOzetiSemasi) });
+export type EmirTakimOzetleriCevabi = z.infer<typeof emirTakimOzetleriCevabi>;
 // Envanter satırındaki Hazırla: takım listesi olup tezgâha gönderilmemiş açık emirler ve listedeki kartlar.
+// kartlar: yalnız raftan toplanacak adedi olanlar; takımı zaten tezgâhta ya da yolda olan emir listeye girmez.
 export const hazirlanacaklarCevabi = z.object({ emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), kartlar: z.array(z.number().int()) })) });
 export type HazirlanacaklarCevabi = z.infer<typeof hazirlanacaklarCevabi>;
 

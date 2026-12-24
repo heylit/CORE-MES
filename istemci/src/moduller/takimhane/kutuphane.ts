@@ -52,7 +52,7 @@ export function satirDurumu(s: KutuphaneSatiri): SatirDurumu {
   return stokDurumu(t);
 }
 export const SATIR_DURUMU_ADI: Record<SatirDurumu, string> = {
-  'kart-yok': 'Kart yok', onayda: 'Kart onay bekliyor', pasif: 'Kart pasif', baglanacak: 'Kütüphaneye bağlı değil', ...STOK_DURUMU_ADI,
+  'kart-yok': 'Kart yok', onayda: 'Kart onay bekliyor', pasif: 'Kart pasif', baglanacak: 'Bağlı değil', ...STOK_DURUMU_ADI,
 };
 export const SATIR_DURUMU_TONU: Record<SatirDurumu, RozetTonu> = {
   'kart-yok': 'pasif', onayda: 'bilgi', pasif: 'pasif', baglanacak: 'uyari', ...STOK_DURUMU_TONU,

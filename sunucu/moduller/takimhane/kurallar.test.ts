@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { aparatAyirmalari, ozelKalemler, takimKartiMi, aparatUyumu, planKaydiMi, type AparatIstegi, bosDagilim, dagilimToplami, dagilimaEkle, konumGrubu, konumdakiEmirler, stokDurumu, takimKoduMu, toplamaPlani, gonderimKalemleri } from './kurallar.ts';
+import { aparatAyirmalari, ozelKalemler, takimKartiMi, aparatUyumu, planKaydiMi, type AparatIstegi, bosDagilim, dagilimToplami, dagilimaEkle, konumGrubu, konumdakiEmirler, stokDurumu, takimKoduMu, toplamaPlani, gonderimKalemleri, istasyondakiAdetler, emirTakimDurumu } from './kurallar.ts';
 
 describe('takimhane kuralları (saf)', () => {
   test('sipariş noktası yoksa durum uydurulmaz: yalnız sıfır bilinir, kalan eşiksiz', () => {
@@ -117,6 +117,20 @@ describe('takimhane kuralları (saf)', () => {
       assert.deepEqual(p.map((x) => [x.durum, x.gozler.reduce((t, g) => t + g.adet, 0)]), [['tezgahta', 0], ['yolda', 0], ['rafta', 1]]);
       assert.deepEqual(toplamaPlani([{ kartNo: 1, adet: 4 }], gozler, istasyonda), [{ gozler: [{ konumId: 10, kod: 'ORN-A', adet: 2 }], eksik: 0, durum: 'rafta' }]);
       assert.deepEqual(istasyonda.get(1), { tezgahta: 1, yolda: 1 }, 'girdi değişmez');
+    });
+    test('4968: istasyondan yola çıkan adet orada sayılmaz; başka emir için gelen sayılmaz', () => {
+      const y = (kaynak: number | null, hedef: number | null, emirId: number | null, adet = 1, serbest = true) => ({ malzemeId: 1, kaynakIstasyonId: kaynak, hedefIstasyonId: hedef, emirId, serbest, adet });
+      const duran = [{ malzemeId: 1, istasyonId: 5, adet: 3 }, { malzemeId: 1, istasyonId: 6, adet: 9 }];
+      assert.deepEqual(istasyondakiAdetler(duran, [y(5, 6, null), y(null, 5, 7), y(null, 5, null), y(null, 5, 8)], 5, 7), new Map([[1, { tezgahta: 2, yolda: 2 }]]));
+      assert.deepEqual(istasyondakiAdetler([], [y(5, 6, null, 2)], 5, 7).get(1), { tezgahta: 0, yolda: 0 }, 'eksiye düşmez');
+      assert.deepEqual(istasyondakiAdetler(duran, [y(5, 6, null, 1, false), y(null, 5, 7, 1, false)], 5, 7), new Map([[1, { tezgahta: 3, yolda: 0 }]]), 'reddedilen ne düşülür ne sayılır');
+    });
+    test('4968: emrin tek durumunu en çok iş isteyen satır belirler', () => {
+      const s = (durum: 'rafta' | 'yolda' | 'tezgahta' | 'eksik') => ({ durum, eksik: durum === 'eksik' ? 1 : 0, gozler: durum === 'rafta' ? [{ konumId: 1, kod: 'ORN-A', adet: 1 }] : [] });
+      assert.deepEqual([
+        emirTakimDurumu([], false), emirTakimDurumu([s('rafta'), s('eksik')], true), emirTakimDurumu([s('tezgahta'), s('rafta')], false), emirTakimDurumu([s('rafta')], true),
+        emirTakimDurumu([s('tezgahta'), s('yolda')], true), emirTakimDurumu([s('tezgahta')], true),
+      ], ['liste-yok', 'eksik', 'toplanacak', 'hazirlandi', 'yolda', 'tezgahta']);
     });
     test('gönderim aynı kart ve gözü tek kalemde toplar', () => {
       assert.deepEqual(gonderimKalemleri([

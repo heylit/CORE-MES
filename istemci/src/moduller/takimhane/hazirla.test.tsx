@@ -73,6 +73,6 @@ describe('Hazırla (4090-5)', () => {
     expect(screen.getAllByText('Yolda').length).toBeGreaterThan(0);
     cleanup();
     render(<EmirTakimlari liste={liste({ hazir: false, satirlar: [{ ...satir, durum: 'eksik', eksik: 1, baskaYerde: [{ yer: 'ORN-CNC-05', adet: 2 }] }] })} hazirla={vi.fn()} gonder={vi.fn()} />);
-    expect(screen.getAllByText('ORN-CNC-05: 2').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Başka yerde: ORN-CNC-05: 2').length).toBeGreaterThan(0);
   });
 });
