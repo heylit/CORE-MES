@@ -591,7 +591,7 @@ export async function bugun(db: Db): Promise<string> {
 }
 
 // 4720: firma taşımasında (Firma alır) sevkiyat işi açılmaz; kalemi depo çıkışı kapatır ve o an teslim edilmiş sevktir.
-const FIRMA_ALDI = "(b.is_id IS NULL AND b.depo_zamani IS NOT NULL AND b.kaldirildi IS NULL AND b.yon = 'gidis')";
+export const FIRMA_ALDI = "(b.is_id IS NULL AND b.depo_zamani IS NOT NULL AND b.kaldirildi IS NULL AND b.yon = 'gidis')";
 const SEVK_TARIHI = "COALESCE(i.tarih, (b.depo_zamani AT TIME ZONE 'Europe/Istanbul')::date)::text";
 const SEVK_DURUMU = `CASE WHEN ${FIRMA_ALDI} THEN 'tamamlandi' ELSE i.durum END`;
 const SEVK_ZAMANI = `CASE WHEN ${FIRMA_ALDI} THEN b.depo_zamani ELSE i.durum_zamani END`;

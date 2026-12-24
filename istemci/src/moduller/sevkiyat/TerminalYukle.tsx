@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { KontrolListesiCevabi } from '#paylasilan/sozlesme/sevkiyat-kontrol.ts';
 import type { GunPlaniCevabi, Nokta, TumIslerCevabi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -12,6 +13,8 @@ import {
   adetMetni, aracYukleri, aractaOlmayanlar, durakBasligi, durakIrsaliyeleri, durakKalemleri, irsaliyeAdi, irsaliyeMetni, isAdi, kalemAdi, numarasizIsler, oncekiMetni,
   type AracYuku, type Durak, type Irsaliye, type IsKalemleri,
 } from './duraklar.ts';
+import { durakListesi, kayittanIsaretler, useGunKontrolu, useKontrolKaydi, type DurakListesi } from './kontrol-listesi.ts';
+import { KontrolFormu } from './KontrolListesi.tsx';
 import { useDepoCikisi, useIrsaliyeNolari } from './veri.ts';
 import { yukDurumu } from './YukleAdimi.tsx';
 import './sevkiyat.css';
@@ -23,10 +26,11 @@ import './sevkiyat.css';
 
 export const cikisBekleyenler = (k: readonly TumIsSatiri[] | undefined): TumIsSatiri[] =>
   (k ?? []).filter((x) => x.yon === 'gidis' && x.asama === 'depoda' && x.kalemId !== null);
-// Durak, çıkış bekleyen kalemi kalmayınca ve irsaliye no'ları (gerekiyorsa) yazılınca biter.
-export const durakBitti = (d: Durak, kalemler: IsKalemleri): boolean =>
-  cikisBekleyenler(durakKalemleri(d, kalemler)).length === 0 && durakIrsaliyeleri(d, kalemler).every((i) => !i.eksik);
-export const aracBitti = (a: AracYuku, kalemler: IsKalemleri): boolean => a.duraklar.every((d) => durakBitti(d, kalemler));
+// Durak, çıkış bekleyen kalemi kalmayınca, irsaliye no'ları (gerekiyorsa) yazılınca ve kontrol listesi (tanımlıysa) doldurulunca biter. Eksik
+// doldurulan liste de doldurulmuş sayılır; liste yola çıkışı ve teslimi durdurmaz (4935).
+export const durakBitti = (d: Durak, kalemler: IsKalemleri, kontrol?: KontrolListesiCevabi): boolean =>
+  cikisBekleyenler(durakKalemleri(d, kalemler)).length === 0 && durakIrsaliyeleri(d, kalemler).every((i) => !i.eksik) && durakListesi(d, kontrol)?.durum !== 'bekliyor';
+export const aracBitti = (a: AracYuku, kalemler: IsKalemleri, kontrol?: KontrolListesiCevabi): boolean => a.duraklar.every((d) => durakBitti(d, kalemler, kontrol));
 
 // Okutulan kod durağın çıkış bekleyen kalemleriyle eşlenir: kalem anahtarı, emir no, sipariş no ya da malzeme no (VARSAYIM: etiket
 // bunlardan birini taşır). Büyük-küçük harf ve boşluk gözetilmez. Aynı malzemenin iki kalemi aynı kodu taşır; hepsi döner, kişi seçer (4935).
@@ -43,20 +47,21 @@ function useYukVerisi(etkin: boolean) {
   const satirlar = useQuery({
     queryKey: anahtarlar.tumIsler(gun, gun), queryFn: () => api.get<TumIslerCevabi>(`/sevkiyat/tum-isler?baslangic=${gun}&bitis=${gun}`), select: (c) => c.satirlar, enabled: etkin,
   });
+  const kontrol = useGunKontrolu(gun, etkin);
   const veri = plan.data;
   const isler = useMemo(() => new Map((veri?.isler ?? []).map((i) => [i.id, i])), [veri]);
   const noktalar = useMemo(() => new Map((veri?.noktalar ?? []).map((n) => [n.id, n])), [veri]);
   const kalemler = useMemo(() => isKalemleri(satirlar.data), [satirlar.data]);
   const araclar = useMemo(() => (veri ? aracYukleri(veri, isler) : []), [veri, isler]);
-  return { plan, satirlar, veri, noktalar, kalemler, araclar };
+  return { plan, satirlar, kontrol, veri, noktalar, kalemler, araclar };
 }
 
 // Terminal sekmesindeki sayı: onaylı planda yüklemesi bitmemiş araç; yetkisizde, yüklenirken ve onaysız planda null.
 export function useYukleSayisi(): number | null {
   const cikis = (useOturum().data?.islemler ?? []).includes('stok.cikis');
   const y = useYukVerisi(cikis);
-  if (!cikis || !y.veri?.onaylandi || !y.satirlar.data) return null;
-  return y.araclar.filter((a) => !aracBitti(a, y.kalemler)).length;
+  if (!cikis || !y.veri?.onaylandi || !y.satirlar.data || y.kontrol.isPending) return null;
+  return y.araclar.filter((a) => !aracBitti(a, y.kalemler, y.kontrol.data)).length;
 }
 
 // 3389 a (standart terminal düzeni): her durak bir iştir. Sayı çıkışı yazılan kalemdir (sunucudan), hedef durağın depo kalemleri.
@@ -64,16 +69,17 @@ export function useYukleSayisi(): number | null {
 export interface YukDuragi {
   durak: Durak; arac: string; sira: number; durakSayisi: number; baslik: string; kalemler: TumIsSatiri[]; isKalemleri: IsKalemleri;
   bekleyen: TumIsSatiri[]; toplam: number; cikan: number; irsaliyeler: Irsaliye[]; kalan: TumIsSatiri[]; bitti: boolean;
+  liste: DurakListesi | null;
 }
 const depoKalemi = (x: TumIsSatiri): boolean => x.yon === 'gidis' && x.kalemId !== null;
-export function yukDuraklari(araclar: readonly AracYuku[], kalemler: IsKalemleri, noktalar: ReadonlyMap<number, Nokta>, satirlar: readonly TumIsSatiri[]): YukDuragi[] {
+export function yukDuraklari(araclar: readonly AracYuku[], kalemler: IsKalemleri, noktalar: ReadonlyMap<number, Nokta>, satirlar: readonly TumIsSatiri[], kontrol?: KontrolListesiCevabi): YukDuragi[] {
   return araclar.flatMap((a) => a.duraklar.map((durak, i): YukDuragi => {
     const k = durakKalemleri(durak, kalemler);
     const bekleyen = cikisBekleyenler(k);
     const toplam = k.filter(depoKalemi).length;
     return {
       durak, arac: a.ad, sira: i + 1, durakSayisi: a.duraklar.length, baslik: durakBasligi(durak, noktalar), kalemler: k, isKalemleri: kalemler, bekleyen, toplam, cikan: toplam - bekleyen.length,
-      irsaliyeler: durakIrsaliyeleri(durak, kalemler), kalan: aractaOlmayanlar(k, satirlar), bitti: durakBitti(durak, kalemler),
+      irsaliyeler: durakIrsaliyeleri(durak, kalemler), kalan: aractaOlmayanlar(k, satirlar), bitti: durakBitti(durak, kalemler, kontrol), liste: durakListesi(durak, kontrol),
     };
   }));
 }
@@ -82,15 +88,16 @@ export function yukDuraklari(araclar: readonly AracYuku[], kalemler: IsKalemleri
 export function useYukDuraklari(): { duraklar: YukDuragi[] | null; plansiz: string | null; yukleniyor: boolean; hata: string | null; yenile: () => void } {
   const cikis = (useOturum().data?.islemler ?? []).includes('stok.cikis');
   const y = useYukVerisi(cikis);
-  const duraklar = useMemo(() => yukDuraklari(y.araclar, y.kalemler, y.noktalar, y.satirlar.data ?? []), [y.araclar, y.kalemler, y.noktalar, y.satirlar.data]);
+  const duraklar = useMemo(() => yukDuraklari(y.araclar, y.kalemler, y.noktalar, y.satirlar.data ?? [], y.kontrol.data), [y.araclar, y.kalemler, y.noktalar, y.satirlar.data, y.kontrol.data]);
+  // Kontrol listesi okunamazsa yükleme yine yapılır; durağı bitirirken söylenir.
   const hata = y.plan.error ?? y.satirlar.error;
   const onayli = !!y.veri?.onaylandi;
   return {
-    duraklar: cikis && y.veri && y.satirlar.data ? (onayli ? duraklar : []) : null,
+    duraklar: cikis && y.veri && y.satirlar.data && !y.kontrol.isPending ? (onayli ? duraklar : []) : null,
     plansiz: y.veri && !onayli ? 'Plan onaylanmadı: yükleme plan onaylanınca başlar.' : y.veri && duraklar.length === 0 ? 'Bugünün planında araç yok.' : null,
-    yukleniyor: cikis && (y.plan.isPending || y.satirlar.isPending),
+    yukleniyor: cikis && (y.plan.isPending || y.satirlar.isPending || y.kontrol.isPending),
     hata: hata ? hataIletisi(hata, 'Plan okunamadı') : null,
-    yenile: () => { void y.plan.refetch(); void y.satirlar.refetch(); },
+    yenile: () => { void y.plan.refetch(); void y.satirlar.refetch(); void y.kontrol.refetch(); },
   };
 }
 
@@ -180,13 +187,17 @@ export function DurakBitir({ durak, eksik, irsaliyeYazar, vazgec, bitti }: {
   const secili = alanlar.find((a) => a.anahtar === etkin) ?? alanlar[0];
   const degistir = (a: NumaraAlani, d: string) => nolarYaz((x) => ({ ...x, [a.anahtar]: d }));
   const kalan = durak.bekleyen.length;
+  // İrsaliye önce ve ayrı yazılır: liste reddedilse de (maddeler değişti) numara kaybolmaz.
+  const [listede, listedeYaz] = useState(false);
+  const listeVar = durak.liste?.durum === 'bekliyor';
   const bitir = () => {
     const sonuc = kalan > 0 ? `${String(kalan)} kalem eksik bitti` : 'yüklendi';
-    if (!gerek) { bitti(`${String(durak.sira)}. durak ${sonuc}.`); return; }
+    const son = (ileti: string) => { if (listeVar) listedeYaz(true); else bitti(ileti); };
+    if (!gerek) { son(`${String(durak.sira)}. durak ${sonuc}.`); return; }
     const bos = alanlar.find((a) => !no(a).trim());
     if (bos) { hataYaz(alanlar.length > 1 ? `İrsaliye no girin: ${bos.ad}.` : 'İrsaliye no girin.'); etkinYaz(bos.anahtar); return; }
     yazim.mutate(alanlar.flatMap((a) => a.isler.map((is) => ({ id: is.id, belgeNo: no(a).trim(), surum: is.surum }))), {
-      onSuccess: () => bitti(`İrsaliye no yazıldı; ${String(durak.sira)}. durak ${sonuc}.`),
+      onSuccess: () => son(`İrsaliye no yazıldı; ${String(durak.sira)}. durak ${sonuc}.`),
       onError: (h) => hataYaz(hataIletisi(h, 'İrsaliye no yazılamadı')),
     });
   };
@@ -194,6 +205,7 @@ export function DurakBitir({ durak, eksik, irsaliyeYazar, vazgec, bitti }: {
   const engel = !gerek ? null : !irsaliyeYazar ? 'İrsaliye no için sevkiyat işi yazma yetkisi gerekir.'
     : alanlar.length === 0 ? 'Numarası eksik kalemin teslim sonucu girilmiş; irsaliye no için Sevk planında sonucu geri alın.' : null;
   const yazar = gerek && engel === null;
+  if (listede) return <DurakListesiAdimi durak={durak} vazgec={vazgec} bitti={bitti} />;
   return (
     <div className="tc-sevkiyat-ty-onay" role="group" aria-label="Durağı bitir">
       <dl className="tc-sevkiyat-ty-ozet">
@@ -228,9 +240,25 @@ export function DurakBitir({ durak, eksik, irsaliyeYazar, vazgec, bitti }: {
         {hata ? <p className="tc-sevkiyat-ty-ileti" data-ton="kotu" role="alert"><Simge ad="alert" />{hata}</p> : null}
         <div className="tc-sevkiyat-ty-alt">
           <Dugme onClick={vazgec} disabled={yazim.isPending}>Vazgeç</Dugme>
-          <Dugme tur="birincil" boyut="ana" simge="flag" yukleniyor={yazim.isPending} disabled={engel !== null} onClick={bitir}>{gerek ? 'İrsaliyeyi yaz, bitir' : 'Durağı bitir'}</Dugme>
+          <Dugme tur="birincil" boyut="ana" simge={listeVar ? 'clipboard-check' : 'flag'} yukleniyor={yazim.isPending} disabled={engel !== null} onClick={bitir}>{gerek ? (listeVar ? 'İrsaliyeyi yaz, listeye geç' : 'İrsaliyeyi yaz, bitir') : listeVar ? 'Kontrol listesine geç' : 'Durağı bitir'}</Dugme>
         </div>
       </div>
+    </div>
+  );
+}
+
+// 4935: durağın kontrol listesi. Maddeler sorgudan okunur: form açıkken liste değişirse yenisi görünür, işaretler korunur.
+export function DurakListesiAdimi({ durak, vazgec, bitti }: { durak: YukDuragi; vazgec: () => void; bitti: (ileti: string) => void }) {
+  const kontrol = useGunKontrolu(bugun());
+  const yazim = useKontrolKaydi();
+  const maddeler = kontrol.data?.maddeler ?? [];
+  const l = durak.liste;
+  if (l === null || maddeler.length === 0) return <p className="tc-sevkiyat-bos">Kontrol listesinde madde kalmadı; durak listesiz biter.</p>;
+  return (
+    <div className="tc-sevkiyat-ty-onay" role="group" aria-label={`${String(durak.sira)}. durağın kontrol listesi`}>
+      <KontrolFormu maddeler={maddeler} isaretliler={kayittanIsaretler(maddeler, l.kayit)} not={l.kayit?.not ?? ''} tamMetni="Kaydet, durağı bitir" eksikMetni="Eksik listeyle bitir" mesgul={yazim.isPending}
+        hata={yazim.error ? hataIletisi(yazim.error, 'Kontrol listesi kaydedilemedi') : null} vazgec={vazgec}
+        kaydet={(doldurma) => yazim.mutate({ hedef: { isIdleri: l.isIdleri, kalemIdleri: [] }, doldurma }, { onSuccess: () => bitti(`Kontrol listesi kaydedildi; ${String(durak.sira)}. durak bitti.`) })} />
     </div>
   );
 }

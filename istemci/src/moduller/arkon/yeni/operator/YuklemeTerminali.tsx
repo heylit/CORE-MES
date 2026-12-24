@@ -29,6 +29,7 @@ export function yukDepoIsi(d: YukDuragi): DepoIsi {
       { t: 'Kalemleri araca yükle', d: d.bekleyen[0] ? `Sıradaki: ${yukKalemAdi(d.bekleyen[0])}` : 'Bütün kalemler çıktı', r: true },
       { t: 'Her kalemin çıkışını yaz', d: 'Yüklendi +1 ya da etiketi okut; yazmadan önce onay', r: true },
       ...(d.irsaliyeler.length > 0 ? [{ t: 'İrsaliye no gir', d: 'Bitir’de; yazılmadan durak bitmez', r: true }] : []),
+      ...(d.liste ? [{ t: 'Kontrol listesini doldur', d: 'Bitir’de; işaretlenmeyen madde eksik görünür', r: true }] : []),
     ],
   };
 }

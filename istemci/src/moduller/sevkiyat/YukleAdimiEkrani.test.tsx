@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
+import type { KontrolListesiCevabi } from '#paylasilan/sozlesme/sevkiyat-kontrol.ts';
 import type { GunPlaniCevabi, Is, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { varsayilanAdim } from './SevkiyatPlani.tsx';
 import { fazlaSevkSorusu, GUN_PLANI } from './test-verisi.ts';
@@ -19,19 +20,20 @@ const kalem = (k: Partial<TumIsSatiri>): TumIsSatiri => ({
   depo: null, erken: null, sonYazan: null, bagliAnahtar: null, ...k,
 }) as TumIsSatiri;
 
-function kur(fazla = false) {
+function kur(fazla = false, kontrol?: KontrolListesiCevabi, islemler = DEPOCU.islemler) {
   const istekler: { yontem: string; yol: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
     istekler.push({ yontem: ayar?.method ?? 'GET', yol, govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined });
-    if (yol === '/oturum') return json(200, { kullanici: DEPOCU } satisfies OturumCevabi);
+    if (yol === '/oturum') return json(200, { kullanici: { ...DEPOCU, islemler } } satisfies OturumCevabi);
+    if (kontrol && yol.startsWith('/sevkiyat/kontrol-listesi?')) return json(200, kontrol);
     if (yol === '/stok/depo-sevk/31/cikis') return fazla && !String(ayar?.body).includes('fazlaOnayi') ? json(409, fazlaSevkSorusu({})) : json(200, { uyarilar: [] });
     if (yol === '/sevkiyat/isler/belge-no') return json(200, { isler: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
 }
-function ac(onayli: boolean, isEk: Record<number, Partial<Is>> = { 3: { durum: 'tamamlandi' } }, kalemler: TumIsSatiri[] = [kalem({})]) {
+function ac(onayli: boolean, isEk: Record<number, Partial<Is>> = { 3: { durum: 'tamamlandi' } }, kalemler: TumIsSatiri[] = [kalem({})], isYazabilir = true) {
   const isler = new Map(GUN_PLANI.isler.map((x) => [x.id, { ...x, durum: 'yolda' as const, ...isEk[x.id] } as Is]));
   // Teslimata çevrilen işin alış ucu yoktur.
   const rotalar = GUN_PLANI.rotalar.map((r) => ({ ...r, ogeler: r.ogeler.filter((o) => !('isId' in o) || !o.alis || isler.get(o.isId)?.tur !== 'teslimat') }));
@@ -39,7 +41,7 @@ function ac(onayli: boolean, isEk: Record<number, Partial<Is>> = { 3: { durum: '
   const noktalar = new Map(GUN_PLANI.noktalar.map((n) => [n.id, n]));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>
-    <YukleAdimi veri={veri} isler={isler} noktalar={noktalar} kalemler={new Map(kalemler.map((k) => [k.is!.id, [k]]))} aracsiz={[]} onayli={onayli} isYazabilir />
+    <YukleAdimi veri={veri} isler={isler} noktalar={noktalar} kalemler={new Map(kalemler.map((k) => [k.is!.id, [k]]))} aracsiz={[]} onayli={onayli} isYazabilir={isYazabilir} />
   </MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 
@@ -127,6 +129,37 @@ describe('Yükle adımı ekranı (Test T6)', () => {
     expect(screen.queryByText('İrs. eksik')).toBeNull();
   });
 
+  it('4935: kontrol listesi durağın ilk satırında durumunu yazar ve açılır; okuyan doldurulmamış listeyi yalnız görür', async () => {
+    const maddeler = [{ id: 1, metin: 'Belge kondu' }];
+    kur(false, { maddeler, durumlar: [] });
+    ac(true, {});
+    const arac = await screen.findByRole('region', { name: 'Kamyonet 1' });
+    const dugmeler = await within(arac).findAllByRole('button', { name: 'Kontrol listesi bekliyor' });
+    // İş 3'ün alışı ve iş 1 ile iş 3'ün ortak bırakışı; alım durağı mal vermez.
+    expect(within(arac).getAllByRole('listitem').map((d) => within(d).queryByRole('button', { name: /Kontrol listesi/ }) !== null)).toEqual([true, false, true, false]);
+    expect(within(arac).getByText(/2 kontrol listesi bekliyor/)).toBeTruthy();
+    fireEvent.click(dugmeler[1]!);
+    expect(await screen.findByRole('checkbox', { name: 'Belge kondu' })).toBeTruthy();
+    cleanup();
+    // Başka eksiği kalmayan aracı yalnız liste bekletir; eksik doldurulan liste bekletmez.
+    const yuklu = { 1: { belgeNo: 'ORN-IRS-1' }, 3: { belgeNo: 'ORN-IRS-3' } };
+    kur(false, { maddeler, durumlar: [] });
+    ac(true, yuklu, []);
+    expect(await screen.findByText('2 kontrol listesi bekliyor')).toBeTruthy();
+    expect(screen.queryByText('Yola hazır')).toBeNull();
+    cleanup();
+    const kayit = { zaman: '2026-10-08T09:00:00+03:00', kisiAd: 'Deneme Depocu', not: null, teslimdenSonra: false, maddeler: [{ metin: 'Belge kondu', isaretli: false }] };
+    kur(false, { maddeler, durumlar: [1, 3].map((isId) => ({ isId, kalemId: null, anahtar: `durak:${String(isId)}`, durum: 'eksik', eksik: 1, kayit })) });
+    ac(true, yuklu, []);
+    expect(await screen.findAllByRole('button', { name: 'Kontrol listesinde 1 eksik' })).toHaveLength(2);
+    expect(screen.getByText('Yola hazır')).toBeTruthy();
+    cleanup();
+    kur(false, { maddeler, durumlar: [] }, ['sayfa.sevkiyat', 'sevkiyat.oku']);
+    ac(true, {}, [kalem({})], false);
+    expect(await screen.findAllByText('Kontrol listesi bekliyor')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /Kontrol listesi/ })).toBeNull();
+  });
+
   it('4819: çıkan adet siparişi aşarsa sorulur; vazgeçince ileti yok, onaylanınca çıkış yapılır', async () => {
     const istekler = kur(true);
     ac(true);
@@ -143,10 +176,11 @@ describe('Yükle adımı ekranı (Test T6)', () => {
 });
 
 describe('varsayılan adım (Test T7)', () => {
-  const yok = { cikis: 0, hazirDegil: 0, irsaliye: 0 };
+  const yok = { cikis: 0, hazirDegil: 0, irsaliye: 0, liste: 0 };
   it('onaylı planda çıkış bekleyen varsa Yükle, yoksa Teslim; boş planda sevke hazır kayıt olsa da Araca ver (4316: Hazırla adımı yok)', () => {
-    expect(varsayilanAdim({ veri: GUN_PLANI, onayli: true, yerlesen: 3, sevkeHazir: 0, yuk: { cikis: 1, hazirDegil: 0, irsaliye: 0 } })).toBe('yukle');
-    expect(varsayilanAdim({ veri: GUN_PLANI, onayli: true, yerlesen: 3, sevkeHazir: 0, yuk: { cikis: 0, hazirDegil: 1, irsaliye: 0 } })).toBe('yukle');
+    expect(varsayilanAdim({ veri: GUN_PLANI, onayli: true, yerlesen: 3, sevkeHazir: 0, yuk: { cikis: 1, hazirDegil: 0, irsaliye: 0, liste: 0 } })).toBe('yukle');
+    expect(varsayilanAdim({ veri: GUN_PLANI, onayli: true, yerlesen: 3, sevkeHazir: 0, yuk: { cikis: 0, hazirDegil: 1, irsaliye: 0, liste: 0 } })).toBe('yukle');
+    expect(varsayilanAdim({ veri: GUN_PLANI, onayli: true, yerlesen: 3, sevkeHazir: 0, yuk: { ...yok, liste: 1 } })).toBe('yukle');
     expect(varsayilanAdim({ veri: GUN_PLANI, onayli: true, yerlesen: 3, sevkeHazir: 2, yuk: yok })).toBe('teslim');
     const bos = { ...GUN_PLANI, bekleyen: [] } as GunPlaniCevabi;
     expect(varsayilanAdim({ veri: bos, onayli: false, yerlesen: 0, sevkeHazir: 2, yuk: yok })).toBe('dagit');

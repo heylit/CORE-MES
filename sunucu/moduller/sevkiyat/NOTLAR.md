@@ -13,3 +13,5 @@
 - Ekran kural hesaplamaz: taşıma yalnız listeyi değiştirir (rota-duzeni.ts), kaydı ve uyarıyı sunucu üretir.
 - Vazgeçilen: QR kod (yeni paket gerekirdi), haritadan serbest nokta ile tek rota (kayıtlı nokta zorunlu), ayrı pencerede harita.
 - Genel arama (932 a) emir numaralarını uretim-emirleri `emirNolari` ile okur ve bellekte süzer (kalemli emir sayısı kadar). Kalem sayısı çok büyürse uretim-emirleri'nden numaraya göre arayan bir `disari.ts` işlevi istenir.
+- Kontrol listesinin denetimi teslimin yazıldığı iki yerdedir: işin tamamlandı olması (`isDurumuDegistir`) ve firmanın aldığı kalemin depo çıkışı (`depoCikisiYaz`). Teslim yazan yeni bir yol açılırsa `kontrolIsTeslimi` ya da `kontrolKalemCikisi` çağrılır; yoksa eksik liste kaçar.
+- Listenin işareti ve haberi teslimi düşürmez: kendi ara noktasında yazılır, hatası günlüğe düşer. Yalnız kilit yarışı komutu yineletir.

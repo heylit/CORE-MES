@@ -22,6 +22,7 @@ export const SEVKIYAT_IKINCI_MENU = {
     { baslik: 'Tanımlar', maddeler: [
       { anahtar: 'noktalar', baslik: 'Noktalar', yol: '/sevkiyat/noktalar', simge: 'flag', islem: 'sayfa.sevkiyat' },
       { anahtar: 'araclar', baslik: 'Araçlar', yol: '/sevkiyat/araclar', simge: 'truck', islem: 'sayfa.sevkiyat' },
+      { anahtar: 'kontrol-listesi', baslik: 'Kontrol listesi', yol: '/sevkiyat/kontrol-listesi', simge: 'clipboard-check', islem: 'sayfa.sevkiyat' },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;

@@ -21,6 +21,7 @@ import { HazirlaAdimi } from './HazirlaAdimi.tsx';
 import { HaftaPanosu } from './HaftaPanosu.tsx';
 import { TetikDugmesi, isKalemleri } from './TetikDugmesi.tsx';
 import { aracYukleri, durakPaletiGecerliMi } from './duraklar.ts';
+import { useGunKontrolu } from './kontrol-listesi.ts';
 import { YukleAdimi, aracOzeti } from './YukleAdimi.tsx';
 import { useBekleyenler, useDurakPaletiYaziliyor, useGunPlani, useIsKomutu, usePlanKomutu, useTumIsler, useYetki, type PlanKomutu } from './veri.ts';
 import './sevkiyat.css';
@@ -59,6 +60,7 @@ function GunPlani() {
   const isKomutu = useIsKomutu();
   // Açık kalemler aralıktan bağımsız gelir; gün aralığı yalnız o gün kapananları ekler.
   const gunSatirlari = useTumIsler(tarih, tarih).data;
+  const kontrol = useGunKontrolu(tarih).data;
   const kalemler = isKalemleri(gunSatirlari);
   const yetki = useYetki();
   const [amacSecimi, setAmacSecimi] = useState<Amac | null>(null);
@@ -213,7 +215,7 @@ function GunPlani() {
   // Harita engeli sıradaki adım satırında yazar; listede ikinci kez gösterilmez.
   const engelListesi = veri.haritaVar ? veri.onayEngelleri : veri.onayEngelleri.filter((e) => !e.startsWith('Harita paketi'));
   const kullanilan = veri.rotalar.filter((r) => r.ogeler.length > 0).length;
-  const yuk = aracOzeti(aracYukleri(veri, isler).flatMap((a) => a.duraklar), kalemler);
+  const yuk = aracOzeti(aracYukleri(veri, isler).flatMap((a) => a.duraklar), kalemler, kontrol);
   const sevkeHazir = bekleyenler.data?.length ?? 0, bilinmeyenSayisi = yukuBilinmeyenler(veri.rotalar, (id) => isler.get(id));
   const adimlar = akisAdimlari({ veri, onayli, yerlesen, uyariSayisi, sevkeHazir, yuk });
   // Eski bağlantı (?adim=hazirla) Araca ver adımını açar ve plana alınacak listesini açık getirir.
@@ -222,9 +224,9 @@ function GunPlani() {
   const acikAdim: AkisAdimi = secilenAdim ?? varsayilanAdim({ veri, onayli, yerlesen, sevkeHazir, yuk });
   const adimSec = (a: AkisAdimi) => setAdres((o) => { const y = new URLSearchParams(o); y.set('adim', a); return y; });
   const adim = acikAdim === 'yukle' && onayli
-      ? (yuk.cikis || yuk.hazirDegil || yuk.irsaliye
-        ? { ton: 'uyari' as const, metin: [yuk.cikis ? `${yuk.cikis} durakta çıkış bekliyor` : '', yuk.hazirDegil ? `${yuk.hazirDegil} durağın kalemi hazır değil` : '', yuk.irsaliye ? `${yuk.irsaliye} irsaliyenin no'su eksik` : ''].filter(Boolean).join(', ') + '.'
-          + (yuk.cikis || yuk.irsaliye ? ` Satırdan ${[yuk.cikis ? 'çıkışı yapın' : '', yuk.irsaliye ? 'irsaliye no girin' : ''].filter(Boolean).join(' ve ')}.` : '')
+      ? (yuk.cikis || yuk.hazirDegil || yuk.irsaliye || yuk.liste
+        ? { ton: 'uyari' as const, metin: [yuk.cikis ? `${yuk.cikis} durakta çıkış bekliyor` : '', yuk.hazirDegil ? `${yuk.hazirDegil} durağın kalemi hazır değil` : '', yuk.irsaliye ? `${yuk.irsaliye} irsaliyenin no'su eksik` : '', yuk.liste ? `${yuk.liste} durağın kontrol listesi bekliyor` : ''].filter(Boolean).join(', ') + '.'
+          + (yuk.cikis || yuk.irsaliye || yuk.liste ? ` Satırdan ${[yuk.cikis ? 'çıkışı yapın' : '', yuk.irsaliye ? 'irsaliye no girin' : '', yuk.liste ? 'kontrol listesini doldurun' : ''].filter(Boolean).join(', ')}.` : '')
           + (yuk.hazirDegil ? ' Hazır olmayan kalem bitince ya da sevkiyat sorumlusu erken çıkış verince depoya düşer.' : '') }
         : { ton: 'tamam' as const, metin: 'Bütün araçlar yüklendi; teslim sonuçlarını “Teslim” adımında girin.' })
       : siradakiAdim({ veri, onayli, yerlesen, uyariSayisi, planYaz: yetki.planYaz, onaylayabilir: yetki.onayla, isYaz: yetki.isYaz, ayarYaz: yetki.sahip('ayarlar.yaz'), tarih, sevkeHazir, bilinmeyenSayisi });
@@ -429,14 +431,14 @@ function GunPlani() {
 type AdimDurumu = 'tamam' | 'aktif' | 'bekliyor';
 export const AKIS_ADIMLARI = ['dagit', 'onay', 'yukle', 'teslim'] as const;
 export type AkisAdimi = (typeof AKIS_ADIMLARI)[number];
-interface YukOzeti { cikis: number; hazirDegil: number; irsaliye: number }
+interface YukOzeti { cikis: number; hazirDegil: number; irsaliye: number; liste: number }
 // Sevkiyatın akışı (3348 a, 4316): sevke hazır kayıt güne eklenir (Araca ver adımındaki kısa liste ya da hafta şeridi), araçlara dağıtılır, onaylanır (kalemler depoya düşer), yüklenir
 // (son çıkış, irsaliye no), duraklar teslim edilir ya da havuza döner.
 function akisAdimlari(d: { veri: GunPlaniCevabi; onayli: boolean; yerlesen: number; uyariSayisi: number; sevkeHazir: number; yuk: YukOzeti }): { anahtar: AkisAdimi; baslik: string; alt: string; durum: AdimDurumu }[] {
   const { veri } = d, bekleyen = veri.bekleyen.length, toplam = d.yerlesen + bekleyen;
   const sorunsuz = d.uyariSayisi === 0 && veri.onayEngelleri.length === 0;
   const yoldaki = d.onayli ? d.yerlesen : 0, sonuclanan = veri.sonuclar.length;
-  const yuklendi = d.onayli && d.yuk.cikis === 0 && d.yuk.hazirDegil === 0 && d.yuk.irsaliye === 0;
+  const yuklendi = d.onayli && d.yuk.cikis === 0 && d.yuk.hazirDegil === 0 && d.yuk.irsaliye === 0 && d.yuk.liste === 0;
   return [
     {
       anahtar: 'dagit', baslik: 'Araca ver',
@@ -450,7 +452,7 @@ function akisAdimlari(d: { veri: GunPlaniCevabi; onayli: boolean; yerlesen: numb
     },
     {
       anahtar: 'yukle', baslik: 'Yükle',
-      alt: !d.onayli ? 'onaydan sonra' : yuklendi ? 'araçlar hazır' : [d.yuk.cikis ? `${d.yuk.cikis} çıkış` : '', d.yuk.hazirDegil ? `${d.yuk.hazirDegil} hazır değil` : '', d.yuk.irsaliye ? `${d.yuk.irsaliye} irsaliye eksik` : ''].filter(Boolean).join(' · '),
+      alt: !d.onayli ? 'onaydan sonra' : yuklendi ? 'araçlar hazır' : [d.yuk.cikis ? `${d.yuk.cikis} çıkış` : '', d.yuk.hazirDegil ? `${d.yuk.hazirDegil} hazır değil` : '', d.yuk.irsaliye ? `${d.yuk.irsaliye} irsaliye eksik` : '', d.yuk.liste ? `${d.yuk.liste} kontrol listesi` : ''].filter(Boolean).join(' · '),
       durum: !d.onayli ? 'bekliyor' : yuklendi ? 'tamam' : 'aktif',
     },
     {
@@ -461,7 +463,7 @@ function akisAdimlari(d: { veri: GunPlaniCevabi; onayli: boolean; yerlesen: numb
 }
 // Adım seçilmediyse planın durumundan sıradaki adım açılır.
 export function varsayilanAdim(d: { veri: GunPlaniCevabi; onayli: boolean; yerlesen: number; sevkeHazir: number; yuk: YukOzeti }): AkisAdimi {
-  if (d.onayli) return d.yuk.cikis || d.yuk.hazirDegil || d.yuk.irsaliye ? 'yukle' : 'teslim';
+  if (d.onayli) return d.yuk.cikis || d.yuk.hazirDegil || d.yuk.irsaliye || d.yuk.liste ? 'yukle' : 'teslim';
   return !d.yerlesen || d.veri.bekleyen.length ? 'dagit' : 'onay';
 }
 

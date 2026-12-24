@@ -48,7 +48,7 @@ function durakKur(isler: Partial<Is>[], kalemler: TumIsSatiri[], ek: Partial<Yuk
   const bekleyen = kalemler.filter((k) => k.asama === 'depoda');
   return {
     durak: d, arac: 'Kamyonet 1', sira: 1, durakSayisi: 3, baslik: 'Örnek Müşteri A', kalemler, isKalemleri, bekleyen, toplam: kalemler.length, cikan: kalemler.length - bekleyen.length,
-    irsaliyeler: durakIrsaliyeleri(d, isKalemleri), kalan: [], bitti: false, ...ek,
+    irsaliyeler: durakIrsaliyeleri(d, isKalemleri), kalan: [], bitti: false, liste: null, ...ek,
   };
 }
 const satis = (id: number, k: Partial<TumIsSatiri> = {}): TumIsSatiri =>

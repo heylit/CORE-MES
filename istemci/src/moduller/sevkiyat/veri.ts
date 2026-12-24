@@ -1,4 +1,5 @@
 // Modülün sunucu çağrıları. Yazma komutu dönen gün planını önbelleğe koyar; ekran yeniden sormaz.
+import { createElement, Fragment } from 'react';
 import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
@@ -8,29 +9,12 @@ import type {
 import type { IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { DepoCikisCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
+import { korumaliPost } from './korumali-post.ts';
+import { useCikisListesi } from './KontrolListesi.tsx';
 import { tasimaGovdesi } from './hafta-gorunumu.ts';
-
-// Sunucuda tekrar korumalı komut (kayıt açan ve durum değiştiren uçlar): cevabı yitirilen gönderim aynı kimlikle yeniden
-// denenir. Sonucu bilinmeden tükenen komutu kullanıcı elle yeniden gönderirse de aynı kimlik gider, yoksa ağ dönünce ikinci
-// iş açılırdı. Kimlik başarıda ya da sunucunun kararıyla (4xx) bırakılır.
-const sonucuBilinmeyenler = new Map<string, string>();
-async function korumaliPost<T>(yol: string, govde?: unknown): Promise<T> {
-  const anahtar = `${yol}\n${JSON.stringify(govde ?? null)}`;
-  const istekKimligi = sonucuBilinmeyenler.get(anahtar) ?? yeniIstekKimligi();
-  sonucuBilinmeyenler.set(anahtar, istekKimligi);
-  try {
-    const cevap = await tekrarKorumaliGonder((deneme) => api.post<T>(yol, govde, deneme), { istekKimligi });
-    sonucuBilinmeyenler.delete(anahtar);
-    return cevap;
-  } catch (hata) {
-    if (!yenidenDenenebilirMi(hata)) sonucuBilinmeyenler.delete(anahtar);
-    throw hata;
-  }
-}
 
 export const useGunPlani = (tarih: string) =>
   useQuery({ queryKey: anahtarlar.gunPlani(tarih), queryFn: () => api.get<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}`) });
@@ -231,16 +215,18 @@ export type CikisIstegi = number | { kalemId: number; adet?: number };
 export function useDepoCikisi() {
   const istemci = useQueryClient();
   const { sor, pencere } = useFazlaSevkOnayi('Vazgeçerseniz çıkış yapılmaz.');
+  // 4935: firmanın aldığı kalemde kontrol listesi çıkıştan önce sorulur, çıkışla birlikte yazılır.
+  const liste = useCikisListesi();
   const komut = useMutation({
     mutationFn: (istek: CikisIstegi) => {
       const { kalemId, ...govde } = typeof istek === 'number' ? { kalemId: istek } : istek;
-      return sor((fazlaOnayi) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`, { ...govde, ...(fazlaOnayi ? { fazlaOnayi } : {}) }));
+      return liste.sor(kalemId, (kontrol) => sor((fazlaOnayi) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`, { ...govde, ...(kontrol ? { kontrol } : {}), ...(fazlaOnayi ? { fazlaOnayi } : {}) })));
     },
     onSuccess: () => {
-      for (const anahtar of [['sevkiyat', 'tum-isler'], ['stok']]) void istemci.invalidateQueries({ queryKey: anahtar });
+      for (const anahtar of [['sevkiyat', 'tum-isler'], anahtarlar.kontrol, ['stok']]) void istemci.invalidateQueries({ queryKey: anahtar });
     },
   });
-  return { ...komut, pencere };
+  return { ...komut, pencere: createElement(Fragment, null, liste.pencere, pencere) };
 }
 
 export function useNoktaKomutu() {

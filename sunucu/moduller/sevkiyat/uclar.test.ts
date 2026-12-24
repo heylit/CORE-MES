@@ -41,6 +41,11 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /sevkiyat/bekleyenler/:id/kaldir': 'sevkiyat.is-yaz',
   'POST /sevkiyat/bekleyenler/:id/bol': 'sevkiyat.is-yaz',
   // Tüm işler (941 c): kalemin sahibi modülün yazma işlemi de bırakır; kalem başına denetim serviste.
+  'GET /sevkiyat/kontrol-listesi': 'sevkiyat.oku',
+  'GET /sevkiyat/kontrol-listesi/eksikler': 'sevkiyat.oku',
+  'POST /sevkiyat/kontrol-listesi': { biri: ['sevkiyat.is-yaz', 'stok.cikis'] },
+  'GET /sevkiyat/kontrol-maddeleri': { biri: ['sevkiyat.oku', 'stok.cikis'] },
+  'PUT /sevkiyat/kontrol-maddeleri': 'sevkiyat.tanim-yaz',
   'GET /sevkiyat/tum-isler': { biri: ['sevkiyat.oku', 'sevkiyat.is-yaz', 'uretim-emirleri.duzenle', 'uretim-emirleri.fason', 'satin-alma.yaz'] },
   // 4655 D4: depo (stok.transfer) yalnız emre bağlı hazır ürün ve fason kalemini bırakır; kalem başına denetim serviste.
   'POST /sevkiyat/tum-isler/serbest-birak': { biri: ['sevkiyat.is-yaz', 'uretim-emirleri.duzenle', 'uretim-emirleri.fason', 'satin-alma.yaz', 'stok.transfer'] },
