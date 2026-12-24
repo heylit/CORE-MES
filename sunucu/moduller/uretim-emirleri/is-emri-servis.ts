@@ -1045,7 +1045,7 @@ export async function planaAl(db: Db, kullanici: Kullanici, id: number, surum?: 
 export async function adimliIptal(db: Db, kullanici: Kullanici, id: number, surum?: number, talepler: readonly KapatilacakTalep[] = []): Promise<void> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.iptal', 'plan.canliya-al']);
   await talepleriOnceKilitle(db, talepler);
-  await ustuOnceKilitle(db, id);
+  await iptaldeUstuKilitle(db, id);
   const e = await s.ustEmirBul(db, id, true);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   surumDenetle(e, surum);
@@ -2945,6 +2945,13 @@ export async function ustuOnceKilitle(db: Db, emirId: number): Promise<void> {
   const e = await s.ustEmirBul(db, emirId);
   if (e === null || e.ustEmirId === null) return;
   if (e.birlesmeOpNo !== null || (await s.ustEmirBul(db, e.ustEmirId))?.ustKayit === true) await s.ustEmirBul(db, e.ustEmirId, true);
+}
+
+// 4976: iptal (arşive alma dahil) kolun ayrılanını birleşme planı olmasa da üstüne taşır, üst emri orada kilitler. Üst burada kilitlenmezse
+// ayrılan satırını tutup üstü beklerken, üstü tutup ayrılanı bekleyen sayımla karşılıklı beklerdi.
+export async function iptaldeUstuKilitle(db: Db, emirId: number): Promise<void> {
+  const e = await s.ustEmirBul(db, emirId);
+  if (e !== null && e.ustEmirId !== null) await s.ustEmirBul(db, e.ustEmirId, true);
 }
 
 // 4726: ürünün depo çıkışı emrin bitişiyle sıralanır (stok çağırır).
