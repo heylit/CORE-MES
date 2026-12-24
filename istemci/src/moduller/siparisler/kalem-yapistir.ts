@@ -1,5 +1,6 @@
 import type { SATIR_EN_COK as SOZLESME_SINIRI } from '#paylasilan/sozlesme/siparisler.ts';
 import { useBildirim } from '../../ortak/arayuz/index.ts';
+import { sayiHatasi } from './gorunum.ts';
 
 // Sözleşmedeki sınırla aynı; değer değişirse tip denetimi düşer.
 const SATIR_EN_COK: typeof SOZLESME_SINIRI = 200;
@@ -18,13 +19,28 @@ function fiyatMetni(hucre: string, paraBirimi: string | null): string {
   return im === undefined ? t : t.startsWith(im) ? t.slice(im.length) : t.slice(0, -im.length);
 }
 
+// Başka para birimiyle yazılan fiyatta "yalnız rakam yazın" demek yetmez: birim silinip tutar formun biriminde kaydedilir.
+export function fiyatHatasi(v: string, paraBirimi: string): string | undefined {
+  const t = v.trim().toUpperCase();
+  const yazilan = Object.keys(PARA_IMLERI).find((pb) => PARA_IMLERI[pb]?.some((im) => t.startsWith(im) || t.endsWith(im)));
+  return yazilan === undefined || yazilan === paraBirimi ? sayiHatasi(v) : `Fiyat ${yazilan}, form ${paraBirimi}; tutarı ${paraBirimi} olarak yazın.`;
+}
+
+// "1,250" Türkçe Excel'de bir virgül yirmi beş, İngilizcede bin iki yüz ellidir. Tabloda virgülün ondalık olduğunu gösteren başka
+// sayı yoksa noktalı yazılır: form belirsiz sayı diye sorar, bin kat yanlış miktar sessizce geçmez.
+const BINLIK_OLABILIR = /^[1-9]\d{0,2}(,\d{3})+$/;
+const ONDALIK_VIRGUL = /^0,\d|\.\d{3},\d|^\d+,(\d{1,2}|\d{4,})$/;
+const sorulacakYaz = (v: string): string => (BINLIK_OLABILIR.test(v) ? v.replaceAll(',', '.') : v);
+
 // Kod, miktar, birim fiyat sütunları; tek hücre olağan yapıştırmadır (null). Boş satır kalem açmaz.
 export function yapistirilanKalemler(metin: string, paraBirimi: string | null): YapistirilanKalem[] | null {
   if (!/[\t\r\n]/.test(metin.trim())) return null;
-  return metin.split(/\r\n|\r|\n/)
+  const kalemler = metin.split(/\r\n|\r|\n/)
     .map((satir) => satir.split('\t'))
     .map(([kod = '', miktar = '', fiyat = '']) => ({ kod: kod.trim(), miktar: miktar.replace(BOSLUK, ''), fiyat: fiyatMetni(fiyat, paraBirimi) }))
     .filter((k) => k.kod !== '' || k.miktar !== '' || k.fiyat !== '');
+  if (kalemler.some((k) => ONDALIK_VIRGUL.test(k.miktar) || ONDALIK_VIRGUL.test(k.fiyat))) return kalemler;
+  return kalemler.map((k) => ({ ...k, miktar: sorulacakYaz(k.miktar), fiyat: sorulacakYaz(k.fiyat) }));
 }
 
 interface Girdiler<S> {

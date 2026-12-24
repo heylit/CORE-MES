@@ -139,4 +139,21 @@ describe('Teklif sürüm geçmişinde fark (3635)', () => {
     );
     expect(within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([expect.stringMatching(/ORN-Mil 40.*200 adet/), expect.stringMatching(/ORN-Burc.*6 adet/)]);
   });
+
+  it('5044: müşteri kodu ve açıklama farkta eski ve yeni hâliyle, föyde tanımın altında yazılır', async () => {
+    const satirlar = [{ ...KALEM, id: 21, musteriKodu: 'ORN-MK-2', aciklama: 'ORN eloksal' }];
+    const teklif = { ...TEKLIF, satirlar, eskiSatirlar: [{ ...KALEM, musteriKodu: 'ORN-MK-1' }] } satisfies TeklifAyrintiCevabi;
+    const yeni = { ...SURUM1, surumNo: 2, fiyatlar: [fiyat(21, '120.0000', '24000.00')] };
+    ciz(['siparisler.oku'], yeni, SURUM1, teklif);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sürüm 1 ile farkı göster' }));
+    expect(within(await screen.findByRole('region', { name: 'Kalemler' })).getByRole('listitem').textContent)
+      .toBe('ORN-Mil 40Açıklama: — → ORN eloksalMüşteri kodu: ORN-MK-1 → ORN-MK-2');
+    cleanup();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TeklifSurumu teklif={teklif} surum={yeni} kabul={false} />
+      </QueryClientProvider>,
+    );
+    expect(within(screen.getByRole('table')).getByText('Müşteri kodu: ORN-MK-2 · ORN eloksal')).toBeTruthy();
+  });
 });

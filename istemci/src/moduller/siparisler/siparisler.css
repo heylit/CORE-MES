@@ -199,6 +199,12 @@
   .tc-spk .tc-kt-satir > [data-sutun='karsilama'] { flex: 1 1 calc(var(--b-6) * 2.125); }
   .tc-spk .tc-kt-satir > [data-sutun='proje'] { flex: 0 0 calc(var(--b-6) * 2.125); }
   .tc-spk .tc-kt-satir > [data-sutun='tutar'] { flex: 1 0 calc(var(--b-6) * 2.875); }
+  /* Siparişte miktar hücresi birimi de taşır; yapıştırılan "12.500,5" kesilmeden okunur. */
+  .tc-spk .tc-kt-satir:has(> [data-sutun='karsilama']) > [data-sutun='kod'] { flex-basis: calc(var(--b-6) * 4.25); }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='karsilama']) > [data-sutun='kart'] { flex-basis: calc(var(--b-6) * 3.125); }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='karsilama']) > [data-sutun='aciklama'] { flex-basis: calc(var(--b-6) * 1.875); }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='karsilama']) > [data-sutun='miktar'] { flex: 1 0 calc(var(--b-6) * 3.625); }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='karsilama']) > [data-sutun='birimFiyat'] { flex: 1 0 calc(var(--b-6) * 2.5); }
   .tc-spk .tc-kt-satir :is(.tc-sp-kalem-tutar, .tc-spf-tutar) { font-size: var(--yazi-s); }
   .tc-spk-tek .tc-kt-satir > [data-sutun='miktar'] { flex-basis: calc(var(--b-6) * 2.25); }
   .tc-spk-tek .tc-kt-satir > [data-sutun='tutar'] { flex-basis: calc(var(--b-6) * 3); }

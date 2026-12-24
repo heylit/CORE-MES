@@ -276,6 +276,15 @@ describe('Teklif formu penceresi', () => {
     for (const yeni of ['75', 'Deneme yeni kalem']) expect(within(onizleme).queryByText(yeni)).toBeNull();
   });
 
+  it('5044: kalemin açıklaması ve müşteri kodu belgede yazılıdır', async () => {
+    sunucuKur(YONETICI);
+    const teklif = { ...TEKLIF, satirlar: [{ ...TEKLIF.satirlar[0]!, aciklama: 'ORN eloksal, gri', musteriKodu: 'ORN-MK-1' }] };
+    sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={teklif} surum={SURUM} />);
+    const onizleme = await screen.findByRole('document', { name: ONIZLEME });
+    await waitFor(() => expect(within(onizleme).getByText('Müşteri kodu: ORN-MK-1')).toBeTruthy());
+    expect(within(onizleme).getByText('ORN eloksal, gri')).toBeTruthy();
+  });
+
   it('4935: onayı bekleyen sürümün penceresi müşteriye verilmeyeceğini yazar, e-posta sunmaz; onaylı sürümde sunar', async () => {
     sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'siparisler.yaz'] });
     const bekleyen = { ...SURUM, onay: { gerekir: true, indirim: null, tutar: null } };
