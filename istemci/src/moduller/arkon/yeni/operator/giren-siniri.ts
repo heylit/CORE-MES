@@ -25,6 +25,8 @@ interface Girdi { emirId: number | null; isEmriId: number | null; anahtar: strin
 export interface GirenSiniriOkuyucu {
   asim: (ek: { iyi: number; hatali: number }) => GirenAsimi | null;
   eski: () => boolean;
+  // Giren teslim alınan hammaddedir; sonraki operasyonlarda hatalının nedenini sunucu sorar (4988).
+  hammadde: () => boolean;
   tazele: () => Promise<void>;
 }
 
@@ -80,6 +82,7 @@ export function useGirenSiniri(girdi: Girdi): GirenSiniriOkuyucu {
   return {
     asim: (ek) => (yol === null ? null : girenAsimiBul(okuma.current, son.current.iyi, son.current.hatali, ek)),
     eski: () => okuma.current !== null && Date.now() - okuma.current.an > ESKI_MS,
+    hammadde: () => okuma.current?.ilkAdim === true,
     tazele,
   };
 }

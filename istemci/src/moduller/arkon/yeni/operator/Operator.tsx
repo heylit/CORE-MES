@@ -37,7 +37,8 @@ import { useNumuneYolu } from './numune-yolu.ts';
 import {
   KART_YENILEME_MS, girdiAdaylari, kartDoldu, kartEmirleri, isEmriIsi, kartOkutmaKarari, refakatIsi, sayimKartAlani, baslatmaKartAlani, type KartSecimNedeni, type RefakatKarti,
 } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
-import type { AdimPaylariCevabi, BitisiGeriAlCevabi, HataliCevabi, HataliGovdesi, HataliIptalAdayiCevabi, HataliIptalCevabi, HataliLotSecimi, TerminalKuraliAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { sayilmayanMetni } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
+import type { AdimPaylariCevabi, BitisiGeriAlCevabi, HataliCevabi, HataliGovdesi, HataliIptalAdayiCevabi, HataliIptalCevabi, HataliLotSecimi, HataliSayilmayanSorusu, TerminalKuraliAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { girenAsimiMetni, useGirenSiniri, type GirenAsimi } from './giren-siniri.ts';
 import { hataliAdet } from '../../../../../../arkon/web/src/data/hatali-adet.ts';
@@ -109,7 +110,7 @@ import { YanPanel } from './YanPanel.tsx';
 import { durusOnerisi, durusSorulur, tezgahCagrisiAcilir, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
 import { DurumSuresi } from './DurumSuresi.tsx';
 import {
-  CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIptalYeri, hataliIstegi, hataliLotSecimi,
+  CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIptalYeri, hataliIstegi, hataliLotSecimi, hataliSayilmayanSorusu,
   type HataliGirdisi,
 } from './Pencereler.tsx';
 import { KaliteGorunumu } from './KaliteGorunumu.tsx';
@@ -167,7 +168,7 @@ const baytli = (l: readonly NonNullable<Is['pkg']>['files'][number][]): TeknikRe
 // Üretim Terminali (operator.ts App) ve "Operatör gözüyle" önizleme. Davranış eski ekranın aynısıdır; farklar DEVIR'dedir.
 // Açılışta kayıt yazılmaz: sonuç ve durum kaydı yalnız operatörün ya da makinenin değiştirdiği işte gider. Önizlemede yazma düğmesi yoktur.
 
-type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'yer' | 'yerbagla' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'talimattam' | 'ayrinti' | 'hedefasimi';
+type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'yer' | 'yerbagla' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'talimattam' | 'ayrinti' | 'hedefasimi' | 'sayilmayan';
 // 'bild': telefonda Bildirimler sekmesi (4294); geniş ekranda iş ayrıntısının içindedir.
 type Gorunum = EkranSekmesi['id'] | 'bild';
 interface UyariGosterimi { list: Uyari[]; title?: string; then?: () => void }
@@ -182,6 +183,7 @@ const NUMUNE_SESI_MS = 60_000;
 // `kimlik`: lot kararının adedi (4718); gerekçeden sonra yazılınca da karar kaydının kimliğiyle gider.
 type TopluGirdi = { saglam: number; hurda: number; neden: string | null; kimlik?: string };
 type AsimGirisi = { tur: 'arti' } | { tur: 'toplu'; g: TopluGirdi } | { tur: 'sayi'; v: number } | { tur: 'hatali'; g: HataliGirdisi };
+const SAGLAM_BEKLIYOR = new Error('Sağlam gönderilmeyi bekliyor, hatalı yazılmadı · sayım gidince Hatalı ile ayırın');
 interface Asim { giris: AsimGirisi; hedef: boolean; giren: GirenAsimi | null }
 const YAZAN: ReadonlySet<GorevEylemi> = new Set<GorevEylemi>(['start', 'resume', 'restart', 'pause', 'setup', 'stop', 'finish', 'tool', 'sample', 'next', 'call', 'yeniden-ac', 'ayir', 'madde']);
 
@@ -718,6 +720,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const b = bekleyenKayit.current.get(id);
     if (b) { clearTimeout(b.t); bekleyenKayit.current.delete(id); b.yap(); }
     for (let i = 0; i < 100 && yazilanSonuc.current.has(id); i++) await new Promise((r) => { setTimeout(r, 50); });
+  };
+  // Az önce girilen sağlam ekran durumundan bir sonraki çizimde kayda geçer; kuyruktan da çıkana kadar beklenir.
+  const topluSaglamGitsin = async (id: string): Promise<void> => {
+    await new Promise((r) => { setTimeout(r, 0); });
+    await sonucuBosalt(id);
+    for (let i = 0; i < 100 && depo.status().pending > 0; i++) await new Promise((r) => { setTimeout(r, 50); });
+    if (depo.status().pending > 0) throw SAGLAM_BEKLIYOR;
   };
   const sonucYazRef = useRef(saveResult);
   sonucYazRef.current = saveResult;
@@ -1637,8 +1646,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), anahtar: siraAnahtari(o), iyi: o.good, hatali: hataliSayisi ?? null, bekleyen: () => depo.status().pending,
     etkin: hataliTmi && uretir && !kabulAdimi && opT !== 'depo' && !smartesIs && !smartesSayimi(o) && o.state !== 'done' && o.state !== 'queued',
   });
-  const asimEki = (g: AsimGirisi): { iyi: number; hatali: number } => (g.tur === 'arti' ? { iyi: 1, hatali: 0 } : g.tur === 'toplu' ? { iyi: g.g.saglam, hatali: hataliTmi ? g.g.hurda : 0 }
-    : g.tur === 'sayi' ? { iyi: g.v - o.good, hatali: 0 } : { iyi: 0, hatali: g.g.adet });
+  const asimEki = (g: AsimGirisi): { iyi: number; hatali: number } => (g.tur === 'arti' ? { iyi: 1, hatali: 0 } : g.tur === 'toplu' ? { iyi: g.g.saglam, hatali: hataliTmi && girenSiniri.hammadde() ? g.g.hurda : 0 }
+    : g.tur === 'sayi' ? { iyi: g.v - o.good, hatali: 0 } : { iyi: 0, hatali: girenSiniri.hammadde() ? g.g.adet : 0 });
   // 4213-3 B2, 4695 b: "Gerekçeyle geç"te hedefi aşan sağlam gerekçe ister. Tek tek sayımda iş başına bir kez; toplu giriş ve sayı
   // düzeltme her seferinde sorar (adet büyük olabilir). Gireni aşan sayım Durdurur'da da gerekçeyle geçer: hammadde kaydı eksik olabilir,
   // üretim durmaz. Giren daha artabilirken (önceki adım sürüyor) iş başına bir kez sorulur.
@@ -1676,6 +1685,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (hataliTmi && g.hurda > 0 && g.neden) {
       if (g.saglam > 0) doToplu({ saglam: g.saglam, hurda: 0, neden: null });
       ayrilanOlcu.current = null;
+      topluSaglam.current = g.saglam;
       hataliGonder({ kod: g.neden, adet: g.hurda, aciklama: null }, true);
       return true;
     }
@@ -1886,13 +1896,27 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   // Lot sorusu ve onu doğuran giriş: gerekçe ya da toplu girişten gelen hatalıda pencere kapalıdır, soru girilenle açılır.
   const [hataliLotSorusu, hataliLotSorusuYaz] = useState<{ lotlar: HataliLotSecimi['lotlar']; g: HataliGirdisi } | null>(null);
+  // 4988: önceki operasyonda sayılmamış parça; nedeni yalnız sunucu sorunca istenir.
+  const [sayilmayanSorusu, sayilmayanSorusuYaz] = useState<{ soru: HataliSayilmayanSorusu; g: HataliGirdisi; anahtar: string } | null>(null);
+  // Toplu girişte hatalıdan önce yazılan sağlam: hatalı vazgeçilirse kaldığı söylenir.
+  const topluSaglam = useRef(0);
   const ekrandakiIs = useRef('');
   ekrandakiIs.current = siraAnahtari(o);
+  const hataliVazgec = () => {
+    const saglam = topluSaglam.current;
+    topluSaglam.current = 0;
+    ayrilanOlcu.current = null;
+    ovYaz(null);
+    hataliLotSorusuYaz(null);
+    sayilmayanSorusuYaz(null);
+    if (saglam > 0) say(`${sayi(saglam)} sağlam yazıldı, hatalı yazılmadı`, 'alert', 'hold', { islem: true });
+  };
   // Hurda yalnız nedenle yazılır (116 a).
   const [hataliOlcu, hataliOlcuYaz] = useState<string | null>(null);
   const ayrilanOlcu = useRef<number | null>(null);
   const addScrap = () => { hataliAc(null); };
   const hataliAc = (olcu: string | null, id: number | null = null) => {
+    topluSaglam.current = 0;
     hataliLotSorusuYaz(null);
     hataliOlcuYaz(olcu);
     ayrilanOlcu.current = id;
@@ -1919,13 +1943,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // 4694: lot belli değilse sunucu adayları döner, pencere açık kalır ve sorar.
     const govde: HataliGovdesi = { ...istek.govde, ...(g.lotId === undefined ? { lotSorulur: true } : { refakatPartisiId: g.lotId }) };
     const paketId = o.pkg!.id, olcuId = ayrilanOlcu.current;
+    const topluda = topluSaglam.current > 0;
     // Sunucu sonuç belgesini de değiştirir; bu cihazın bekleyen yazımı önce gider ki sayı eski belgeyle geri gelmesin.
-    void (g.saglamdan === true ? sonucuBosalt(paketId) : Promise.resolve()).then(() => tekrarKorumaliGonder((d) => api.post<HataliCevabi>(`/uretim-emirleri/${String(istek.emirId)}/hatali`, govde, {
+    // Toplu girişin sağlamı da önce gider: sunucu hatalının payını o sayımla hesaplar.
+    void (g.saglamdan === true ? sonucuBosalt(paketId) : topluda ? topluSaglamGitsin(paketId) : Promise.resolve()).then(() => tekrarKorumaliGonder((d) => api.post<HataliCevabi>(`/uretim-emirleri/${String(istek.emirId)}/hatali`, govde, {
       istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}),
     })))
       .then((c) => {
         ovYaz(null);
         hataliLotSorusuYaz(null);
+        sayilmayanSorusuYaz(null);
+        topluSaglam.current = 0;
         bip('call');
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) + g.adet }));
         hataliSonrasiOku();
@@ -1938,7 +1966,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       }, (h: unknown) => {
         const lotlar = hataliLotSecimi(h);
         if (lotlar !== null && ekrandakiIs.current === siraAnahtari(o)) { hataliLotSorusuYaz({ lotlar, g }); ovYaz('scrap'); bip('call'); return; }
-        bip('nok'); say(`CORE kabul etmedi · ${hataIletisi(h, 'Hatalı kaydedilemedi.')}`, 'alert', 'stop');
+        const soru = hataliSayilmayanSorusu(h);
+        if (soru !== null && ekrandakiIs.current === siraAnahtari(o)) { sayilmayanSorusuYaz({ soru, g, anahtar: siraAnahtari(o) }); ovYaz('sayilmayan'); bip('call'); return; }
+        const kalan = topluSaglam.current > 0 ? `${sayi(topluSaglam.current)} sağlam yazıldı, hatalı yazılmadı · ` : '';
+        topluSaglam.current = 0;
+        if (h === SAGLAM_BEKLIYOR) { bip('nok'); say(SAGLAM_BEKLIYOR.message, 'alert', 'hold', { islem: true }); return; }
+        bip('nok'); say(`${kalan}CORE kabul etmedi · ${hataIletisi(h, 'Hatalı kaydedilemedi.')}`, 'alert', 'stop');
       })
       .finally(() => { hataliGidiyorYaz(false); });
   };
@@ -2744,7 +2777,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {ov === 'station' ? <IstasyonSecici simdiki={MACHINE} kapat={() => ovYaz(null)} sec={(id) => { if (pv) yerel.yaz('pvStation', id); else yerel.yaz('station', id); yenidenKur(); }} /> : null}
       {warnShow ? <UyariPenceresi liste={warnShow.list} {...(warnShow.title ? { baslik: warnShow.title } : {})} okudum={() => { const w = warnShow; ackWarns(w.list); warnShowYaz(null); bip('ok'); if (w.then) setTimeout(w.then, 50); }} /> : null}
       {ov === 'numune' ? <NumunePenceresi istasyon={MACHINE} numune={{ hazir: !!o.pkg, bekliyor: !!o.pendingReq, gonder: (g) => { void sendSample(g); }, okut: pv ? null : numuneKartiniKameraylaOkut }} kapat={() => ovYaz(null)} /> : null}
-      {ov === 'scrap' && hataliTmi ? <HataliPenceresi nedenler={hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg)} sayim={sikNedenler?.hatali ?? null} enCok={hataliUstSiniri(o, hedefteHatali)} yukleniyor={hataliGidiyor} lotlar={hataliLotSorusu?.lotlar ?? null} ilk={hataliLotSorusu?.g} sayilmis={sayilmisParca} olcu={hataliOlcu} kapat={() => { ayrilanOlcu.current = null; ovYaz(null); hataliLotSorusuYaz(null); }} kaydet={hataliGonder} /> : null}
+      {ov === 'scrap' && hataliTmi ? <HataliPenceresi nedenler={hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg)} sayim={sikNedenler?.hatali ?? null} enCok={hataliUstSiniri(o, hedefteHatali)} yukleniyor={hataliGidiyor} lotlar={hataliLotSorusu?.lotlar ?? null} ilk={hataliLotSorusu?.g} sayilmis={sayilmisParca} olcu={hataliOlcu} kapat={hataliVazgec} kaydet={hataliGonder} /> : null}
       {ov === 'scrap' && !hataliTmi ? <HurdaPenceresi nedenler={ayarlar.hurdaNedenleri} kapat={() => ovYaz(null)} sec={(code) => { ovYaz(null); doScrap(code); }} /> : null}
       {ov === 'reason' ? (
         <DurusPenceresi istasyon={MACHINE} nedenler={ayarlar.durusNedenleri} sayim={sikNedenler?.durus ?? null} oneriler={reasonSuggest()} otomatikCagri={POLICY.autoCall} kapat={() => ovYaz(null)}
@@ -2850,6 +2883,19 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             <p>{`Bu girişle ${sayi(asimSonrasi - o.target)} adet fazla olur ve sağlam sayıma girer.`}</p>
           </> : null}
           {asim.giren === null ? null : <p>{girenAsimiMetni(asim.giren)}{asim.giren.kesin ? '' : ' Giren daha artabilir.'}</p>}
+        </GerekceliOnay>
+      ) : null}
+      {ov === 'sayilmayan' && sayilmayanSorusu !== null && sayilmayanSorusu.anahtar === siraAnahtari(o) ? (
+        <GerekceliOnay baslik="Önceki operasyonda sayılmadı" kapat={hataliVazgec} onayEtiketi="Ayır" simge="alert"
+          komutYazar="Neden hatalı kaydına yazılır; kalite kararını verirken görür."
+          ilkGerekce={asimGerekcesi.current?.anahtar === sayilmayanSorusu.anahtar ? asimGerekcesi.current.metin : undefined}
+          devam={(neden) => {
+            ovYaz(null);
+            asimGerekcesi.current = { anahtar: sayilmayanSorusu.anahtar, metin: neden };
+            hataliGonder({ ...sayilmayanSorusu.g, sayilmayanNedeni: neden }, true);
+          }}>
+          <p><b>{sayilmayanMetni(sayilmayanSorusu.soru)}.</b></p>
+          <p>{`${sayi(sayilmayanSorusu.g.adet)} hatalı parçayı ayırmak için nedenini yazın.`}</p>
         </GerekceliOnay>
       ) : null}
       {ov === 'bitir' ? (
