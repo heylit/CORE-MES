@@ -13,6 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { kayitKlasoruAc, silmeDortGozOkuyucuKaydet } from '../ortak-dosyalar/disari.ts';
 
 // 4129-3 (TOP-23): toplantı çizimi üzerine işaret ve not. Dosyalar sentetiktir (imza + rastgele bayt), ad ORN-.
 const PAROLA = 'dogru-parola-1';
@@ -279,5 +280,169 @@ describe('toplantı çizim işaretleri (4129-3, gerçek PostgreSQL)', () => {
     assert.deepEqual(k[0]!.ogeler, [{ sayfa: 1, oge: RAPTIYE }, { sayfa: 2, oge: DAIRE }]);
     assert.deepEqual(k[0]!.balonlar, []);
     assert.equal((await istek(cizimsizKatilimci.cerez, 'GET', katmanYolu)).durum, 403, 'çizimi görmeyen katılımcı katmanı da görmez');
+  });
+
+  // TOP-28 (4129-5): yapılmış toplantıda işaretli kopya Ortak Dosyalar'a; yükleme kopyayı yazan kişinin kendisidir.
+  async function kendiYukle(k: Kisi, icerik: Buffer): Promise<string> {
+    const ozet = createHash('sha256').update(icerik).digest('hex');
+    assert.equal((await istek(k.cerez, 'POST', `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') })).durum, 200);
+    return ozet;
+  }
+  const kapat = async (k: Kisi, id: number): Promise<void> => {
+    const g = await tamam<Toplanti>(k.cerez, 'GET', `/toplantilar/${String(id)}`);
+    await tamam(k.cerez, 'POST', `/toplantilar/${String(id)}/yapildi`, { surum: g.surum });
+  };
+  const GECMIS = { baslangic: an(gun(-1), '09:30'), bitis: an(gun(-1), '10:15') };
+
+  test('TOP-28 (4129-5): açık toplantıda kopya 409; yapılınca kopya Ortak Dosyalar\'a yazılır, çizim listesinde görünür; yeniden yazım yeni sürüm', async () => {
+    const h = await hazirla(yazar, { ...GECMIS, katilimcilar: [okuyanKatilimci, cizimsizKatilimci, yazar2Kisi(), cizimsizYazar].map((k) => ({ kisiId: k.id, zorunlu: true })) });
+    const kopya = `${h.yol}/${String(h.pdfId)}/kopya`;
+    const acik = await tamam<ToplantiCizimleriCevabi>(yazar.cerez, 'GET', h.yol);
+    assert.deepEqual([acik.izinler.kopyaYaz, acik.cizimler.every((c) => c.kopya === null)], [false, true]);
+    const ilk = await istek<{ mesaj: string }>(yazar.cerez, 'POST', kopya, { ozet: await kendiYukle(yazar, pdf()) });
+    assert.deepEqual([ilk.durum, ilk.govde.mesaj], [409, 'İşaretli kopya toplantı yapıldı olunca yazılır.']);
+    await kapat(yazar, h.t.id);
+    const r = await tamam<{ cizimId: number; klasorId: number; dosyaAdi: string; surumSirasi: number }>(yazar.cerez, 'POST', kopya, { ozet: await kendiYukle(yazar, pdf()) });
+    const c = acik.cizimler.find((x) => x.id === h.pdfId)!;
+    assert.equal(r.dosyaAdi, `${c.ad}${c.revKodu === null ? '' : ` Rev ${c.revKodu}`} - Madde 1 - ${gun(-1)} ORN-Teknik gözden geçirme (işaretli).pdf`);
+    assert.deepEqual([r.cizimId, r.surumSirasi], [h.pdfId, 1]);
+    // Model kopyası ayrı dosyadır (Genel madde).
+    const m = await tamam<{ dosyaAdi: string; klasorId: number }>(yazar.cerez, 'POST', `${h.yol}/${String(h.modelId)}/kopya`, { ozet: await kendiYukle(yazar, pdf()) });
+    assert.match(m.dosyaAdi, /^ORN-PRC-[0-9a-f]+ Model 3B( Rev \S+)? - Genel - .* \(işaretli\)\.pdf$/);
+    assert.equal(m.klasorId, r.klasorId);
+    const l = await tamam<ToplantiCizimleriCevabi>(okuyanKatilimci.cerez, 'GET', h.yol);
+    // Liste sırası çizim listesinin kendi sırasıdır; kopya çizimine göre eşlenir.
+    assert.deepEqual(new Map(l.cizimler.map((x) => [x.id, [x.kopya?.klasorId, x.kopya?.dosyaAdi]])), new Map([[h.pdfId, [r.klasorId, r.dosyaAdi]], [h.modelId, [m.klasorId, m.dosyaAdi]]]));
+    assert.equal(l.izinler.kopyaYaz, false);
+    assert.equal((await tamam<ToplantiCizimleriCevabi>(yazar.cerez, 'GET', h.yol)).izinler.kopyaYaz, true);
+    // Yeniden yazım aynı dosyanın yeni sürümüdür; liste son yazımı gösterir.
+    const ikinci = await tamam<{ surumSirasi: number; dosyaAdi: string }>(yazar2.cerez, 'POST', kopya, { ozet: await kendiYukle(yazar2, pdf()) });
+    assert.deepEqual([ikinci.surumSirasi, ikinci.dosyaAdi], [2, r.dosyaAdi]);
+    const satirlar = await ortam.vt.sorgu<{ yazan: number; surum: number }>(
+      'SELECT yazan_kisi_id AS yazan, surum_sirasi AS surum FROM toplantilar_cizim_kopya WHERE cizim_id = $1 ORDER BY id', [h.pdfId]);
+    assert.deepEqual(satirlar, [{ yazan: yazar.id, surum: 1 }, { yazan: yazar2.id, surum: 2 }]);
+    // Ad ve klasör iki yazımda aynıdır; liste son yazımı zamanından tanınır.
+    const zamanlar = await ortam.vt.sorgu<{ yazildi: string }>(
+      `SELECT to_char(yazildi AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS yazildi FROM toplantilar_cizim_kopya WHERE cizim_id = $1 ORDER BY id`, [h.pdfId]);
+    const son = (await tamam<ToplantiCizimleriCevabi>(yazar.cerez, 'GET', h.yol)).cizimler.find((x) => x.id === h.pdfId)!.kopya!;
+    assert.notEqual(zamanlar[0]!.yazildi, zamanlar[1]!.yazildi);
+    assert.equal(new Date(son.yazildi).toISOString(), zamanlar[1]!.yazildi);
+    // Defter yalnız eklenir.
+    await assert.rejects(ortam.vt.sorgu('UPDATE toplantilar_cizim_kopya SET dosya_adi = $1 WHERE cizim_id = $2', ['x.pdf', h.pdfId]));
+    await assert.rejects(ortam.vt.sorgu('DELETE FROM toplantilar_cizim_kopya WHERE cizim_id = $1', [h.pdfId]));
+  });
+
+  test('TOP-28: aynı adlı çizimlerin (iki PDF, bir 3B) kopyası ayrı dosyalardır; biri ötekinin yeni sürümü olmaz', async () => {
+    const t = await toplanti(yazar, GECMIS);
+    const yol = `/toplantilar/${String(t.id)}/cizimler`;
+    const ad = `ORN-PRC-${randomBytes(2).toString('hex')}`;
+    await tamam(yazar.cerez, 'POST', yol, { ...await belge(ad, 'teknik-resim', pdf(), 'orn.pdf'), gundemSira: null });
+    await tamam(yazar.cerez, 'POST', yol, { ...await belge(ad, 'teknik-resim', pdf(), 'orn2.pdf'), gundemSira: null });
+    const l = await tamam<ToplantiCizimleriCevabi>(yazar.cerez, 'POST', yol, { ...await belge(ad, '3b-model', step(), 'orn.step'), gundemSira: null });
+    await kapat(yazar, t.id);
+    const adlar: string[] = [];
+    for (const c of l.cizimler) {
+      const r = await tamam<{ dosyaAdi: string; surumSirasi: number }>(yazar.cerez, 'POST', `${yol}/${String(c.id)}/kopya`, { ozet: await kendiYukle(yazar, pdf()) });
+      assert.equal(r.surumSirasi, 1);
+      adlar.push(r.dosyaAdi);
+    }
+    assert.equal(new Set(adlar).size, 3);
+  });
+
+  test('TOP-28: uzun çizim adı ve başlıkta kopya yazılır; dosya adı uzantı dahil 120 harfi aşmaz', async () => {
+    const t = await toplanti(yazar, { ...GECMIS, baslik: `ORN-${'Uzun başlık '.repeat(15)}`.trim() });
+    const yol = `/toplantilar/${String(t.id)}/cizimler`;
+    const ad = `ORN-PRC-${randomBytes(2).toString('hex')} ${'Gövde '.repeat(15)}`.trim();
+    await tamam(yazar.cerez, 'POST', yol, { ...await belge(ad, 'teknik-resim', pdf(), 'orn.pdf'), gundemSira: 1 });
+    const l = await tamam<ToplantiCizimleriCevabi>(yazar.cerez, 'POST', yol, { ...await belge(ad, 'teknik-resim', pdf(), 'orn2.pdf'), gundemSira: 1 });
+    await kapat(yazar, t.id);
+    const adlar: string[] = [];
+    for (const c of l.cizimler) {
+      adlar.push((await tamam<{ dosyaAdi: string }>(yazar.cerez, 'POST', `${yol}/${String(c.id)}/kopya`, { ozet: await kendiYukle(yazar, pdf()) })).dosyaAdi);
+    }
+    for (const [k, a] of adlar.entries()) {
+      assert.equal(a.length <= 120, true, a);
+      assert.match(a, /^ORN-PRC-/);
+      assert.ok(a.includes(` (${String(l.cizimler[k]!.id)})`) && a.includes(` - Madde 1 - ${gun(-1)} `) && a.endsWith(' (işaretli).pdf'), a);
+    }
+    assert.equal(new Set(adlar).size, 2);
+  });
+
+  test('TOP-28: Ortak Dosyalar\'da arşivlenen kopya yeniden yazılır (yeni dosya, 1. sürüm)', async () => {
+    const h = await hazirla(yazar, GECMIS);
+    await kapat(yazar, h.t.id);
+    const yaz = async () => tamam<{ klasorId: number; surumSirasi: number }>(yazar.cerez, 'POST', `${h.yol}/${String(h.pdfId)}/kopya`, { ozet: await kendiYukle(yazar, pdf()) });
+    const dosyalar = () => ortam.vt.sorgu<{ dosya: number; surum: number }>(
+      'SELECT dosya_id AS dosya, surum_sirasi AS surum FROM toplantilar_cizim_kopya WHERE cizim_id = $1 ORDER BY id', [h.pdfId]);
+    const ilk = await yaz();
+    const [satir] = await dosyalar();
+    const d = await ortam.vt.tek<{ surum: number }>('SELECT surum FROM ortak_dosyalar_dosya WHERE id = $1', [satir!.dosya]);
+    await tamam(yonetici.cerez, 'POST', `/ortak-dosyalar/klasorler/${String(ilk.klasorId)}/dosyalar/${String(satir!.dosya)}/arsivle`, { surum: d!.surum });
+    const ikinci = await yaz();
+    assert.deepEqual([ikinci.klasorId, ikinci.surumSirasi], [ilk.klasorId, 1]);
+    const son = await dosyalar();
+    assert.deepEqual(son.map((x) => x.surum), [1, 1]);
+    assert.notEqual(son[0]!.dosya, son[1]!.dosya);
+  });
+
+  test('TOP-28: kapatılan toplantının kopyası kendiliğinden yazılır; özellikten önce kapanmışta yalnız istenince', async () => {
+    const h = await hazirla(yazar, GECMIS);
+    const oku = async () => (await tamam<ToplantiCizimleriCevabi>(yazar.cerez, 'GET', h.yol));
+    assert.equal((await oku()).kopyaKendiliginden, false);
+    await kapat(yazar, h.t.id);
+    assert.equal((await oku()).kopyaKendiliginden, true);
+    // Önceden kapanmış toplantı: göç sütunu varsayılanıyla ekler.
+    await ortam.vt.sorgu('UPDATE toplantilar_toplanti SET kopya_kendiliginden = DEFAULT WHERE id = $1', [h.t.id]);
+    const eski = await oku();
+    assert.deepEqual([eski.kopyaKendiliginden, eski.izinler.kopyaYaz], [false, true]);
+    assert.equal((await istek(yazar.cerez, 'POST', `${h.yol}/${String(h.pdfId)}/kopya`, { ozet: await kendiYukle(yazar, pdf()) })).durum, 200);
+  });
+
+  test('TOP-28: kopya ana kaydın klasörü altında "Toplantılar" > "<gün> <başlık>"; ana kaydı olmayan toplantıda kök > yıl', async () => {
+    const kaynak = (id: number) => ortam.vt.tek<{ ust_id: number | null; kaynak_tur: string | null; kaynak_id: number | null; ad: string }>(
+      'SELECT ust_id, kaynak_tur, kaynak_id, ad FROM ortak_dosyalar_klasor WHERE id = $1', [id]);
+    const yaz = async (h: { yol: string; pdfId: number }, t: number) => {
+      await kapat(yonetici, t);
+      return tamam<{ klasorId: number }>(yonetici.cerez, 'POST', `${h.yol}/${String(h.pdfId)}/kopya`, { ozet: await kendiYukle(yonetici, pdf()) });
+    };
+    // Kök klasörü açan uç ayar cevabında dört göz ayarını okur; uygulamada kablolama bağlar, burada kapalı verilir.
+    silmeDortGozOkuyucuKaydet(() => Promise.resolve(false));
+    const kk = await istek(yonetici.cerez, 'POST', '/ortak-dosyalar/ayarlar/kok-ac', {});
+    silmeDortGozOkuyucuKaydet(null);
+    assert.equal(kk.durum, 200, JSON.stringify(kk.govde));
+    const firma = (await ortam.vt.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri 4129', 'musteri', $1) RETURNING id", [yonetici.id]))!.id;
+    const ac = await ortam.vt.tx((db) => kayitKlasoruAc(db, yonetici.id, { tur: 'firma', firma: { id: firma, kod: null, ad: 'ORN Müşteri 4129' } }));
+    assert.ok(ac.tamam);
+    const kayitli = await hazirla(yonetici, { ...GECMIS, konu: { tur: 'firma', id: firma } });
+    const k1 = await kaynak((await yaz(kayitli, kayitli.t.id)).klasorId);
+    assert.deepEqual([k1?.kaynak_tur, k1?.kaynak_id, k1?.ad], ['toplanti', kayitli.t.id, `${gun(-1)} ORN-Teknik gözden geçirme`]);
+    const ara = await kaynak(k1!.ust_id!);
+    assert.deepEqual([ara?.kaynak_tur, ara?.ad, ara?.ust_id], ['toplantilar', 'Toplantılar', ac.klasorId]);
+    // Ana kaydı olmayan toplantı kök "Toplantılar" > yıl altına düşer.
+    const serbest = await hazirla(yonetici, GECMIS);
+    const k2 = await kaynak((await yaz(serbest, serbest.t.id)).klasorId);
+    const yil = await kaynak(k2!.ust_id!);
+    assert.deepEqual([yil?.kaynak_tur, yil?.ad], ['toplanti-yili', gun(-1).slice(0, 4)]);
+    const kok = await kaynak(yil!.ust_id!);
+    assert.deepEqual([kok?.kaynak_tur, kok?.ust_id], ['toplantilar', null]);
+  });
+
+  test('TOP-28: kopyayı yalnız toplantıyı gören, toplantilar.yaz ve çizim okuma işlemi olan yazar; iptalde 409; toplantıda olmayan çizim 404; özet biçimi 400', async () => {
+    const h = await hazirla(yazar, { ...GECMIS, katilimcilar: [okuyanKatilimci, cizimsizKatilimci, cizimsizYazar].map((k) => ({ kisiId: k.id, zorunlu: true })) });
+    await kapat(yazar, h.t.id);
+    const kopya = `${h.yol}/${String(h.pdfId)}/kopya`;
+    assert.equal((await istek(cizimsizYazar.cerez, 'POST', kopya, { ozet: await kendiYukle(cizimsizYazar, pdf()) })).durum, 403);
+    assert.equal((await istek(okuyanKatilimci.cerez, 'POST', kopya, { ozet: await kendiYukle(okuyanKatilimci, pdf()) })).durum, 403);
+    assert.equal((await istek(yabanciYazar.cerez, 'POST', kopya, { ozet: await kendiYukle(yabanciYazar, pdf()) })).durum, 403);
+    const ozet = await kendiYukle(yazar, pdf());
+    assert.equal((await istek(yazar.cerez, 'POST', `${h.yol}/999999/kopya`, { ozet })).durum, 404);
+    assert.equal((await istek(yazar.cerez, 'POST', kopya, { ozet: 'ABC' })).durum, 400);
+    assert.equal((await istek(yazar.cerez, 'POST', kopya, { ozet, fazla: 1 })).durum, 400);
+    assert.equal((await ortam.vt.sorgu('SELECT 1 FROM toplantilar_cizim_kopya WHERE toplanti_id = $1', [h.t.id])).length, 0);
+    const iptal = await hazirla(yazar);
+    const g = await tamam<Toplanti>(yazar.cerez, 'GET', `/toplantilar/${String(iptal.t.id)}`);
+    await tamam(yazar.cerez, 'POST', `/toplantilar/${String(iptal.t.id)}/iptal`, { neden: 'ORN-erteleme', surum: g.surum });
+    assert.equal((await istek(yazar.cerez, 'POST', `${iptal.yol}/${String(iptal.pdfId)}/kopya`, { ozet })).durum, 409);
   });
 });
