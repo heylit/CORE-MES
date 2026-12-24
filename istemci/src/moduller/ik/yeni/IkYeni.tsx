@@ -21,7 +21,7 @@ function IkEkrani({ kok }: { kok: IkKoku }) {
   const genel = useYetki();
   const depo = useIkDeposu();
   const o = useIkOzellikleri(depo.data, kimlik ?? null);
-  const gorunum = adrestenGorunum(kok, adres);
+  const gorunum = adrestenGorunum(kok, adres, depo.data?.ben.rol === 'yonetici' && genel.var('ik.izin-onay'));
   const acik = gorunum !== null && gorunumAcik(gorunum, { oku: genel.var('ik.oku'), izinOnayVar: genel.var('ik.izin-onay') });
   const tanim = acik ? GORUNUMLER[gorunum] : null;
   const Ekran = tanim?.ekran;

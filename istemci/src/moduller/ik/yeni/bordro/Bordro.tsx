@@ -143,7 +143,7 @@ function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, a
     },
   ];
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'ad', baslik: 'Çalışan', hucre: ({ p }) => <KisiHucresi personel={p} alt={depAdi(p.departmanId)} /> },
+    { anahtar: 'ad', baslik: 'Çalışan', hucre: ({ p }) => <span className="tc-ikb-kisi"><KisiHucresi personel={p} alt={depAdi(p.departmanId)} /></span> },
     { anahtar: 'brut', baslik: 'Toplam brüt', hizala: 'sag', kirilmaz: true, hucre: ({ s }) => para(s.toplam) },
     // Dik tablette yer "Bu ay farklı olan"a kalır; kesintiler kişi penceresinde de yazar.
     ...(ortaEkran ? [] : [{ anahtar: 'kesinti', baslik: 'Vergi ve SGK', hizala: 'sag' as const, kirilmaz: true, hucre: ({ s }: Satir) => para(s.sgk + s.iss + s.gv + s.dv) }]),

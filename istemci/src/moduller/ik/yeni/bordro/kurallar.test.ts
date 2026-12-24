@@ -187,7 +187,7 @@ describe('bordro ay ekranı', () => {
     const mesai = (tarih: string, onay = 'Beklemede', tur = 'Fazla mesai') => ({ id: `att_${tarih}`, kind: 'att' as const, tarih, tur, onay });
     const izin = (baslangic: string, bitis: string, durum = 'Beklemede') => ({ id: `leave_${baslangic}`, kind: 'leave' as const, baslangic, bitis, durum });
     expect(ayinBekleyenleri('2026-09', [mesai('2026-09-30'), mesai('2026-10-01'), mesai('2026-09-02', 'Onaylandı'), mesai('2026-09-03', 'Beklemede', 'Geç kalma')],
-      [izin('2026-08-28', '2026-09-01'), izin('2026-08-01', '2026-10-15'), izin('2026-10-01', '2026-10-02'), izin('2026-09-10', '2026-09-11', 'Onaylandı')]))
+      [izin('2026-08-28', '2026-09-01'), izin('2026-08-01', '2026-10-15'), izin('2026-08-10', '2026-08-31'), izin('2026-10-01', '2026-10-02'), izin('2026-09-10', '2026-09-11', 'Onaylandı')]))
       .toEqual({ mesai: 1, izin: 2 });
   });
 });
