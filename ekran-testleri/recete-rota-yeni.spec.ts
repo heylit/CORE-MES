@@ -71,7 +71,7 @@ test.describe('R0 iskelet', () => {
       await ac('/recete-rota/sureler');
       await expect(bolum.locator('[data-parca="R2"]')).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText('Bu ekran hazırlanıyor')).toHaveCount(0);
-      await page.getByRole('button', { name: 'Hesap' }).click();
+      await page.getByRole('button', { name: 'Hesap', exact: true }).click();
       await expect(page.getByRole('menuitem').first()).toBeVisible();
       await expect(page.getByRole('menuitem', { name: /görünüm$/ })).toHaveCount(0);
       await page.keyboard.press('Escape');
