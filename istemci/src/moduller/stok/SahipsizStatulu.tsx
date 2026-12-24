@@ -1,11 +1,12 @@
 // Sahipsiz statülü stok (2547 a, B-2482-12): statüde durup açık hiçbir emre ayrılmamış malzeme. Rezervesi kaldırılan ya da emri kapanan
-// statülü stok buradadır; aynı ürün ve OP'nin herhangi bir emri kullanabilir. Ekran gösterir; ayırma ve kaldırma malzeme ayrıntısındadır.
+// statülü stok buradadır. Bitmiş işten artanı başka iş yalnız onayla kullanır; onay üstteki karttan verilir (4985). Ayırma ve kaldırma malzeme ayrıntısındadır.
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { SahipsizStatuluCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { DurumKutusu, Kart, Rozet, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { ArtanParcalar } from './ArtanParcalar.tsx';
 import { miktarMetni } from './gorunum.ts';
 import { hataMetni, KaliteRozeti } from './ortak.tsx';
 import { useAraStok, useStatuAdi } from './statu.ts';
@@ -38,10 +39,13 @@ function SahipsizListe({ gorunumler }: { gorunumler: StokGorunumleri }) {
     { anahtar: 'sahipsiz', baslik: 'Sahipsiz', hizala: 'sag', hucre: (s) => <strong>{miktarMetni(s.sahipsiz)}</strong> },
   ];
   return (
-    <Kart baslik={satirlar.length === 0 ? 'Sahipsiz statülü stok yok' : `${satirlar.length} satır sahipsiz`}>
-      {satirlar.length > 0 && <Rozet ton="uyari">Plan bu stoğu bir emrin zincirinde görmez</Rozet>}
-      <StokIzgarasi anahtar="stok:sahipsiz-statulu" etiket="Sahipsiz statülü stok" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => `${s.malzemeId}-${s.statuId}-${s.kaliteDurumu}`}
-        bosMesaj="Statüdeki bütün stok açık emirlere ayrılı." gorunumler={gorunumler} />
-    </Kart>
+    <>
+      <ArtanParcalar />
+      <Kart baslik={satirlar.length === 0 ? 'Sahipsiz statülü stok yok' : `${satirlar.length} satır sahipsiz`}>
+        {satirlar.length > 0 && <Rozet ton="uyari">Plan bu stoğu bir emrin zincirinde görmez</Rozet>}
+        <StokIzgarasi anahtar="stok:sahipsiz-statulu" etiket="Sahipsiz statülü stok" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => `${s.malzemeId}-${s.statuId}-${s.kaliteDurumu}`}
+          bosMesaj="Statüdeki bütün stok açık emirlere ayrılı." gorunumler={gorunumler} />
+      </Kart>
+    </>
   );
 }

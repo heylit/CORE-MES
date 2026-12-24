@@ -30,7 +30,7 @@ const CSV_ADI = 'stok-malzemeler';
 const OZEL_GORUNUMLER = ['sahipsiz', 'defter'] as const;
 type OzelGorunum = (typeof OZEL_GORUNUMLER)[number];
 const OZEL_ACIKLAMA: Record<OzelGorunum, string> = {
-  sahipsiz: "Statüde duran ama açık hiçbir emre ayrılmamış malzeme. Aynı ürün ve OP'nin herhangi bir emri kullanabilir; bir emre ayırmak için malzeme ayrıntısında Rezerve et. Red stok burada görünmez. Altta aynı stoğun emirlerle karşılaştırması var.",
+  sahipsiz: "Statüde duran ama açık hiçbir emre ayrılmamış malzeme. Bitmiş işten artan parçayı başka iş yalnız Planlama ya da müdür onayıyla kullanır; ötekini bir emre ayırmak için malzeme ayrıntısında Rezerve et. Red stok burada görünmez. Altta aynı stoğun emirlerle karşılaştırması var.",
   defter: 'Her gece bakiye, hareket defterinin toplamıyla karşılaştırılır. Fark burada görünür; düzeltme sayım ya da geri almayla yapılır.',
 };
 // Görünüm değişince süzgeç, kapsam ve sayfa sıfırlanır; arama metni ve sıralama kalır.
