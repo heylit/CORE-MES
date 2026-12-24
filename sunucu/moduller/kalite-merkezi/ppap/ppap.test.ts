@@ -257,8 +257,16 @@ describe('PPAP dosyası (akış)', () => {
     const d0 = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'muhendislik-degisikligi', seviye: 2 })).json() as PpapDosyaCevabi;
     const id = d0.dosya.id;
     assert.equal(oge(d0, 7).gerek, 'sakla');
+    // 5047: liste dosyayı açanı ve son düzenleyeni verir; dokunulmamış dosyada düzenleyen boştur.
+    const iz = async () => ((await oku(okur, '/kalite-merkezi/ppap')).json() as PpapListeCevabi).dosyalar.find((x) => x.id === id)?.iz;
+    const ilkIz = await iz();
+    assert.ok(ilkIz?.acan.ad);
+    assert.equal(ilkIz.duzenleyen, null);
     const s = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/seviye`, { seviye: 4, surum: 1 });
     assert.equal(s.statusCode, 200, s.body);
+    const sonIz = await iz();
+    assert.deepEqual(sonIz?.acan, ilkIz.acan);
+    assert.ok(sonIz.duzenleyen?.ad);
     const d1 = s.json() as PpapDosyaCevabi;
     assert.deepEqual([d1.dosya.seviye, d1.dosya.surum, oge(d1, 7).gerek, oge(d1, 18).gerek], [4, 2, 'musteri', 'gonder']);
     assert.equal((await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/seviye`, { seviye: 3, surum: 1 })).statusCode, 409);

@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { SAYILAN } from '../olcum-cevabi/sorgular.ts';
 import type { PpapElleDurumu, PpapMusteriGeregi, PpapMusteriKarari, PpapNedeni, PpapPswDurumu } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import type { KayitIziHam } from '../../kisiler/disari.ts';
 
 export interface DosyaSatiri {
   id: number; resimId: number; malzemeNo: number; merkezBelgeId: number; ozet: string; seviye: number; neden: PpapNedeni; aciklama: string | null;
@@ -18,6 +19,13 @@ export function dosyalar(db: Db, malzemeNo: number | null): Promise<DosyaSatiri[
       WHERE $1::int IS NULL OR r.malzeme_no = $1 ORDER BY d.id DESC LIMIT 500`,
     [malzemeNo],
   );
+}
+
+// Listenin "Açan / düzenleyen" sütunu (5047).
+export function dosyaIzleri(db: Db, idler: readonly number[]): Promise<(KayitIziHam & { id: number })[]> {
+  return db.sorgu(
+    `SELECT id, acan_id AS "acanId", ${zamanMetni('acilis')} AS acilis, guncelleyen_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme
+       FROM kalite_merkezi_ppap_dosyasi WHERE id = ANY($1::int[])`, [idler]);
 }
 
 export function dosya(db: Db, id: number): Promise<DosyaSatiri | null> {
