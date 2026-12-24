@@ -1606,6 +1606,11 @@ const yuvarlanan = (miktar: string, bolen?: number, oran?: GelenOrani): { birim?
   const birim = gelenBirimi(miktar, bolen, oran);
   return yuvarlamaPayi(birim, 1) > 0n ? { birim } : {};
 };
+// 5057: iki dalın parçası aynı kart ve hâldeyse tek kalemdir, birimleri toplanır.
+export const birimTopla = (a: string, b: string): string => {
+  const [x, y] = [birimOku(a), birimOku(b)];
+  return birimMetni(x.onBinde * y.payda + y.onBinde * x.payda, x.payda * y.payda);
+};
 const onBindeCarp = (adetBinde: bigint, onBinde: bigint): bigint => (adetBinde * onBinde + 9999n) / 10000n;
 
 // Başlatmadan önce adımın girdileri (kart #1289): istasyonda en az bir adetlik girdi yoksa eksiktir. İstenecek, emrin bütün adedi
@@ -2098,6 +2103,14 @@ export const fasonDonusParcaGitmedi = (elleOlur: boolean): string =>
 // 4825: red dönen parça yeni kalite kararı beklemez; kişi onu sağlam parçayla karıştırmasın diye adedi söylenir.
 export const fasonRedDondu = (adet: number, dogrudanSevk: boolean): string =>
   `Dönen parçanın ${String(adet)} adedi red: karantinaya red girdi${dogrudanSevk ? ', sonraki firmaya gitmedi' : ''}. Kararı Kalite Merkezi'ndeki uygunsuzluk kaydındadır.`;
+// 5057: birleştirme fasonu.
+export const birlestirmeEksikDal = (adet: number, eksikler: readonly { opNo: number; giden: number }[]): string => {
+  const enCok = Math.min(...eksikler.map((e) => e.giden));
+  return `Bu fason adımı dalları birleştiriyor, ${String(adet)} adet için her dalın parçası gerekir. ${eksikler.map((e) => `OP ${String(e.opNo)}: stokta ${String(e.giden)} adetlik parça var`).join('; ')}. Gidiş yazılmadı; `
+    + (enCok > 0 ? `${String(enCok)} adet gönderin ya da eksik parçanın sayımını ve yerini düzeltin.` : 'eksik parçanın sayımını ve yerini düzeltin.');
+};
+export const BIRLESTIRME_AKTARILMAZ = 'Dalların birleştiği fason adımında parça firmadan firmaya aktarılmaz; öteki dalın parçası geride kalırdı. Parçayı mal kabulden alın, sonraki firmaya fason gidişiyle gönderin.';
+export const BIRLESTIRME_DOGRUDAN_SEVK = 'Dalların birleştiği fason adımında doğrudan sevk yazılmaz; öteki dalın parçası geride kalırdı. Dönüşü doğrudan sevk seçmeden yazıp adımı tamamlayın; sonra bütün dalların parçasını sonraki firmaya fason gidişiyle gönderin.';
 export const fasondaRedVar = (adet: number): string => `Firmada ${String(adet)} adet red parça daha var; gelenlerin içindeyse ayırın.`;
 export const FASON_DONUS_HEPSI_DONDU = 'Bu işin firmaya giden parçalarının hepsi döndü; firmada dönecek parça kalmadı.';
 // 4394 yetki kartı a: `stok.fason-donus` (stok girişi olmayan planlama ve üretim müdürü) yalnız fason işine bağlı dönüş yazar; başka mal kabul
