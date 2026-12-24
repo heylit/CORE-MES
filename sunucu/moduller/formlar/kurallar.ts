@@ -1,6 +1,7 @@
 // Saf iş kuralları; veritabanı ve saat yok.
 import { cokluAyir, sayiOku } from '#paylasilan/sozlesme/formlar-olcum.ts';
 import { basiliSatirlarUyar, doldurulanHucreler, doldurulanSayisi } from '#paylasilan/sozlesme/formlar-izgara.ts';
+import { kuralSorunu, kurallariUygula } from '#paylasilan/sozlesme/formlar-kural.ts';
 import { BAGLI_TUR, type BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import type { KayitBaglami, Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
 
@@ -60,7 +61,10 @@ export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, Og
     }
   }
   if (!tam) return hatalar;
+  const { gizli } = kurallariUygula(icerik.ogeler, cevaplar);
   for (const oge of icerik.ogeler) {
+    // Koşulla gizlenen öğe sorulmaz; hesaplanan alanı dolduran yazamaz.
+    if (gizli.has(oge.anahtar) || (oge.tur === 'alan' && oge.hesap != null)) continue;
     const c = cevaplar[oge.anahtar];
     if ((oge.tur === 'alan' || oge.tur === 'bagli-alan') && oge.zorunlu && bosMu(c)) hatalar.push({ anahtar: oge.anahtar, mesaj: `${oge.baslik} zorunlu.` });
     if (oge.tur === 'ek' && oge.zorunlu === true && (ekSayilari.get(oge.anahtar) ?? 0) === 0) hatalar.push({ anahtar: oge.anahtar, mesaj: `${oge.baslik}: en az bir dosya ekleyin.` });
@@ -181,9 +185,11 @@ export function doldurmaReddi(
 export function sablonHatalari(icerik: SablonIcerigi): string[] {
   const hatalar: string[] = [];
   const gorulen = new Set<string>();
-  for (const oge of icerik.ogeler) {
+  for (const [sira, oge] of icerik.ogeler.entries()) {
     if (gorulen.has(oge.anahtar)) hatalar.push(`"${oge.anahtar}" anahtarı iki kez kullanılmış.`);
     gorulen.add(oge.anahtar);
+    const kural = kuralSorunu(icerik.ogeler, sira);
+    if (kural !== null) hatalar.push(`${oge.baslik}: ${kural}`);
     if (oge.tur === 'alan' && (oge.tip === 'secim' || oge.tip === 'coklu') && oge.secenekler.length === 0) hatalar.push(`${oge.baslik}: seçenek girin.`);
     if (oge.tur === 'tablo') {
       const turler = oge.sutunlar.map((s) => s.tur);

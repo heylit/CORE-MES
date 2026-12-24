@@ -5,6 +5,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { kurallariUygula } from '#paylasilan/sozlesme/formlar-kural.ts';
 import { baglamSemasi, ogeCevabiSemasi, sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import type {
   FormAraCevabi, FormAyariCevabi, FormAyariVerisi, SablonAlCevabi, SablonAlVerisi, TasarimRolleriCevabi, OrtakDosyaCevabi, KategoriEkleVerisi, KategoriKaydetVerisi, KategorilerCevabi, NumaraCevabi,
@@ -416,18 +417,21 @@ async function yazmaKapisi(db: Db, k: Kullanici, r: sorgular.KayitSatiri) {
   return v;
 }
 
-function cevaplariDenetle(icerik: SablonIcerigi, cevaplar: KayitYazVerisi['cevaplar'], tam: boolean, ekSayilari?: ReadonlyMap<string, number>): void {
+// Kayda yazılacak cevaplar: gizlenen öğenin cevabı düşer, hesap burada yapılır; ekrandan gelen sonuca güvenilmez.
+function yazilacakCevaplar(icerik: SablonIcerigi, gelen: KayitYazVerisi['cevaplar'], tam: boolean, ekSayilari?: ReadonlyMap<string, number>) {
+  const { gizli, cevaplar } = kurallariUygula(icerik.ogeler, gelen);
   const hatalar = cevapHatalari(icerik, cevaplar, tam, ekSayilari);
   if (hatalar.length > 0) throw dogrulama(hatalar.map((h) => h.mesaj).join(' '), 'cevaplar', hatalar);
+  return { gizli, cevaplar };
 }
 
 // Taslak yalnız biçimce denetlenir; zorunluluk ve madde açıklaması onaya gönderirken aranır.
 export async function kayitKaydet(db: Db, k: Kullanici, id: number, g: KayitYazVerisi): Promise<KayitCevabi> {
   const r = await okunanKayit(db, k, await sorgular.kayitKilitle(db, id));
   const v = await yazmaKapisi(db, k, r);
-  cevaplariDenetle(icerikOku(v.icerik), g.cevaplar, false);
+  const { cevaplar } = yazilacakCevaplar(icerikOku(v.icerik), g.cevaplar, false);
   await surumluGuncelle({
-    guncelle: () => sorgular.cevaplariYaz(db, id, g.cevaplar, g.surum),
+    guncelle: () => sorgular.cevaplariYaz(db, id, cevaplar, g.surum),
     varMi: () => sorgular.kayitVarMi(db, id),
     bulunamadiIletisi: KAYIT_YOK,
   });
@@ -440,12 +444,15 @@ export async function kayitOnayaGonder(db: Db, k: Kullanici, id: number, g: Kayi
   const r = await okunanKayit(db, k, await sorgular.kayitKilitle(db, id));
   const v = await yazmaKapisi(db, k, r);
   const icerik = icerikOku(v.icerik);
-  cevaplariDenetle(icerik, g.cevaplar, true, await ekSayilari(db, id, icerik));
+  const sayilar = await ekSayilari(db, id, icerik);
+  const { gizli, cevaplar } = yazilacakCevaplar(icerik, g.cevaplar, true, sayilar);
   await surumluGuncelle({
-    guncelle: () => sorgular.onayaGonder(db, id, g.cevaplar, g.surum),
+    guncelle: () => sorgular.onayaGonder(db, id, cevaplar, g.surum),
     varMi: () => sorgular.kayitVarMi(db, id),
     bulunamadiIletisi: KAYIT_YOK,
   });
+  // Gizlenen soruya eklenmiş dosya onaylayana da kâğıda da gitmez; geçmişte silindiği yazar.
+  for (const [oge, sayi] of sayilar) if (sayi > 0 && gizli.has(oge)) await ekleriSil(db, k, id, oge, null);
   await sorgular.olayYaz(db, id, 'onaya-gonderdi', k.id);
   const roller = await sorgular.sablonRolleri(db, v.sablon_id);
   await onayBekliyorBildir(db, r, v.ad, roller?.onaylayan_roller ?? []);
@@ -498,10 +505,14 @@ export async function kayitEkiEkle(db: Db, k: Kullanici, id: number, g: FormEkiV
   return kayitEkleri(db, id, icerik);
 }
 
+async function ekleriSil(db: Db, k: Kullanici, id: number, oge: string, ozet: string | null): Promise<void> {
+  for (const d of await ekTutamagi.bagKaldir(db, ekKaydi(id, oge), ozet)) await sorgular.ekOlayiYaz(db, id, 'ek-sildi', k.id, oge, d.ad);
+}
+
 export async function kayitEkiKaldir(db: Db, k: Kullanici, id: number, oge: string, ozet: string): Promise<FormEkleriCevabi> {
   const r = await okunanKayit(db, k, await sorgular.kayitKilitle(db, id));
   const icerik = icerikOku((await yazmaKapisi(db, k, r)).icerik);
-  for (const d of await ekTutamagi.bagKaldir(db, ekKaydi(id, oge), ozet)) await sorgular.ekOlayiYaz(db, id, 'ek-sildi', k.id, oge, d.ad);
+  await ekleriSil(db, k, id, oge, ozet);
   return kayitEkleri(db, id, icerik);
 }
 

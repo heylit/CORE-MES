@@ -9,7 +9,7 @@ import { KAYIT_TURU_SIRASI, type KayitTuru } from '../kayit-aramasi.ts';
 // her şablonda sabittir; şablon yalnız aradaki öğeleri tanımlar. Yayınlanan sürüm değişmez; kayıt hangi sürümle doldurulduysa onu anar.
 
 import {
-  ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, FORM_EKI_TURLERI, GIZLILIK_DERECELERI, IZGARA_ROLLERI, IZGARA_SATIR_EN_COK, IZGARA_SUTUN_EN_COK, KAGIT_BOYLARI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, MADDE_EN_COK,
+  ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, FORM_EKI_TURLERI, GIZLILIK_DERECELERI, HESAP_ISLEMLERI, HESAP_KAYNAGI_EN_COK, IZGARA_ROLLERI, IZGARA_SATIR_EN_COK, IZGARA_SUTUN_EN_COK, KAGIT_BOYLARI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, MADDE_EN_COK,
   OGE_EN_COK, OGE_TURLERI, OGE_YAZI_SINIRI, SABLON_DURUMLARI, SAYFA_YONLERI, SECENEK_EN_COK, SUTUN_EN_COK, SUTUN_TURLERI,
 } from './formlar-sabitleri.ts';
 import { izgaraHatasi } from './formlar-izgara.ts';
@@ -22,7 +22,9 @@ const metin = (azami: number) => z.string().trim().min(1, 'Boş olamaz.').max(az
 const istege = (azami: number) => z.string().trim().max(azami, `En çok ${azami} karakter.`).nullish().transform((m) => (m ? m : null));
 const anahtar = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Anahtar küçük harf, rakam ve tire.').max(40, 'En çok 40 karakter.');
 
-const ortak = { anahtar, baslik: metin(OGE_YAZI_SINIRI.baslik), ipucu: istege(OGE_YAZI_SINIRI.ipucu) };
+// Öğe yalnız üstündeki bir öğe bu cevaplardan birini alınca görünür; bölüm başlığında bütün bölümü kapsar. Yoksa hep görünür.
+const kosul = z.object({ oge: anahtar, degerler: z.array(metin(OGE_YAZI_SINIRI.secenek)).min(1, 'Koşulda en az bir cevap seçin.').max(SECENEK_EN_COK) }).nullish();
+const ortak = { anahtar, baslik: metin(OGE_YAZI_SINIRI.baslik), ipucu: istege(OGE_YAZI_SINIRI.ipucu), kosul };
 // 4102: yarım alan kâğıtta yanındaki yarım alanla aynı satıra oturur (iki sütunlu alan düzeni). Eski şablonlarda yoktur: yoksa tam satır.
 const yarim = z.boolean().optional();
 
@@ -34,6 +36,11 @@ const alanOgesi = z.object({
   yarim,
   birim: istege(OGE_YAZI_SINIRI.birim),
   secenekler: z.array(metin(OGE_YAZI_SINIRI.secenek)).max(SECENEK_EN_COK, `En çok ${SECENEK_EN_COK} seçenek.`).prefault([]),
+  // Hesaplanan sayı elle yazılmaz. Kaynak üstteki sayı alanı ya da tablonun adıyla seçilen sütunudur (sutun null: alanın kendisi).
+  hesap: z.object({
+    islem: z.enum(HESAP_ISLEMLERI),
+    kaynaklar: z.array(z.object({ oge: anahtar, sutun: metin(OGE_YAZI_SINIRI.sutun).nullable() })).min(1, 'Hesaba girecek sayıları seçin.').max(HESAP_KAYNAGI_EN_COK, `Hesaba en çok ${HESAP_KAYNAGI_EN_COK} sayı girer.`),
+  }).nullish(),
 });
 const bagliAlanOgesi = z.object({ ...ortak, tur: z.literal('bagli-alan'), kaynak: z.enum(BAGLI_KAYNAKLAR), zorunlu: z.boolean().prefault(false), yarim });
 const kontrolMaddeleriOgesi = z.object({

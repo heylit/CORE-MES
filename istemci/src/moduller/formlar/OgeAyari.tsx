@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { Oge } from '#paylasilan/sozlesme/formlar.ts';
-import { SUTUN_EN_COK, SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { hesapKaynaklari, ikiliMi, kosulDegerleri, type HesapKaynagi } from '#paylasilan/sozlesme/formlar-kural.ts';
+import { HESAP_ISLEMLERI, HESAP_KAYNAGI_EN_COK, SUTUN_EN_COK, SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import { CokSatir, Dugme, Girdi, IsaretKutusu, Secim } from '../../ortak/arayuz/index.ts';
-import { OLCUM_SUTUNLARI, SUTUN_TURU_ADI } from './gorunum.ts';
+import { HESAP_ADI, OLCUM_SUTUNLARI, SUTUN_TURU_ADI } from './gorunum.ts';
 import { TURLER, turAdi, turCevir, turu, type Tur } from './oge.ts';
 
 const satirlar = (m: string): string[] => m.split('\n').map((x) => x.trim()).filter((x) => x !== '');
@@ -33,7 +34,84 @@ function Esik({ esik, yaz }: { esik: number | null; yaz: (e: number | null) => v
   );
 }
 
-export function OgeAyari({ oge, yaz }: { oge: Oge; yaz: (o: Oge) => void }) {
+function SecenekKumesi({ etiket, children }: { etiket: string; children: ReactNode }) {
+  const id = useId();
+  return <div className="tc-alan" role="group" aria-labelledby={id}><span id={id} className="tc-alan-etiket">{etiket}</span><div className="tc-frm-secenekler">{children}</div></div>;
+}
+
+// Koşul ve hesap yalnız üstteki öğelere bakar. Bağlanacak öğe yoksa bölüm hiç çıkmaz; bozulan kural kaldırılabilsin diye çıkar.
+function KosulAyari({ oge, ustteki, yaz }: { oge: Oge; ustteki: readonly Oge[]; yaz: (o: Oge) => void }) {
+  const adaylar = ustteki.filter((o) => kosulDegerleri(o).length > 0);
+  const kosul = oge.kosul ?? null;
+  if (adaylar.length === 0 && kosul === null) return null;
+  const kaynak = adaylar.find((o) => o.anahtar === kosul?.oge);
+  const degerler = kaynak === undefined ? [] : kosulDegerleri(kaynak);
+  const sec = (anahtar: string) => {
+    const yeni = adaylar.find((o) => o.anahtar === anahtar);
+    if (yeni === undefined) { yaz({ ...oge, kosul: undefined }); return; }
+    // Tek cevabı olan kaynakta seçilecek bir şey yoktur.
+    const d = kosulDegerleri(yeni);
+    yaz({ ...oge, kosul: { oge: anahtar, degerler: d.length === 1 ? d.map((x) => x.deger) : [] } });
+  };
+  return (
+    <fieldset className="tc-frm-kume">
+      <legend>Ne zaman görünsün</legend>
+      <Secim etiket="Bakılacak alan" value={kaynak === undefined && kosul !== null ? '?' : kosul?.oge ?? ''} onChange={(e) => sec(e.target.value)}
+        ipucu={oge.tur === 'bolum-basligi' ? 'Bölümün bütün alanları birlikte görünür ya da gizlenir.' : undefined}
+        secenekler={[{ deger: '', baslik: 'Her zaman' }, ...(kaynak === undefined && kosul !== null ? [{ deger: '?', baslik: 'Bulunamayan alan' }] : []), ...adaylar.map((o) => ({ deger: o.anahtar, baslik: o.baslik }))]} />
+      {kaynak !== undefined && kosul !== null && (
+        <SecenekKumesi etiket="Şu cevapta görünsün">
+          {degerler.map((d) => (
+            <IsaretKutusu key={d.deger} etiket={d.ad} checked={kosul.degerler.includes(d.deger)}
+              onChange={(e) => yaz({ ...oge, kosul: { ...kosul, degerler: degerler.map((x) => x.deger).filter((x) => (x === d.deger ? e.target.checked : kosul.degerler.includes(x))) } })} />
+          ))}
+        </SecenekKumesi>
+      )}
+    </fieldset>
+  );
+}
+
+const kaynakKimligi = (k: HesapKaynagi): string => JSON.stringify([k.oge, k.sutun]);
+function HesapAyari({ oge, ustteki, yaz }: { oge: Extract<Oge, { tur: 'alan' }>; ustteki: readonly Oge[]; yaz: (o: Oge) => void }) {
+  const adaylar = ustteki.flatMap(hesapKaynaklari);
+  const hesap = oge.hesap ?? null;
+  if (adaylar.length === 0 && hesap === null) return null;
+  const secili = new Set(hesap?.kaynaklar.map(kaynakKimligi));
+  const kaynaklarYaz = (kaynaklar: HesapKaynagi[]) => { if (hesap !== null) yaz({ ...oge, hesap: { ...hesap, kaynaklar } }); };
+  const yalin = ({ oge: o, sutun }: HesapKaynagi): HesapKaynagi => ({ oge: o, sutun });
+  return (
+    <fieldset className="tc-frm-kume">
+      <legend>Hesap</legend>
+      <Secim etiket="Değeri" value={hesap?.islem ?? ''} secenekler={[{ deger: '', baslik: 'Elle yazılır' }, ...HESAP_ISLEMLERI.map((i) => ({ deger: i, baslik: HESAP_ADI[i] }))]}
+        onChange={(e) => {
+          const islem = HESAP_ISLEMLERI.find((i) => i === e.target.value);
+          yaz(islem === undefined ? { ...oge, hesap: undefined } : { ...oge, zorunlu: false, hesap: { islem, kaynaklar: (hesap?.kaynaklar ?? []).slice(0, ikiliMi(islem) ? 2 : HESAP_KAYNAGI_EN_COK) } });
+        }} />
+      {hesap !== null && ikiliMi(hesap.islem) && [0, 1].map((i) => {
+        const k = hesap.kaynaklar[i];
+        const deger = k === undefined ? '' : kaynakKimligi(k);
+        return (
+          <Secim key={i} etiket={i === 0 ? 'Birinci sayı' : 'İkinci sayı'} value={adaylar.some((a) => kaynakKimligi(a) === deger) ? deger : ''} bosSecenek="Seçin" disabled={i === 1 && hesap.kaynaklar.length === 0}
+            secenekler={adaylar.map((a) => ({ deger: kaynakKimligi(a), baslik: a.ad }))}
+            onChange={(e) => {
+              const yeni = adaylar.find((a) => kaynakKimligi(a) === e.target.value);
+              if (yeni !== undefined) kaynaklarYaz(i === 0 ? [yalin(yeni), ...hesap.kaynaklar.slice(1, 2)] : [...hesap.kaynaklar.slice(0, 1), yalin(yeni)]);
+            }} />
+        );
+      })}
+      {hesap !== null && !ikiliMi(hesap.islem) && (
+        <SecenekKumesi etiket="Hesaba girecek sayılar">
+          {adaylar.map((a) => (
+            <IsaretKutusu key={kaynakKimligi(a)} etiket={a.ad} checked={secili.has(kaynakKimligi(a))}
+              onChange={(e) => kaynaklarYaz(adaylar.filter((x) => (x === a ? e.target.checked : secili.has(kaynakKimligi(x)))).map(yalin))} />
+          ))}
+        </SecenekKumesi>
+      )}
+    </fieldset>
+  );
+}
+
+export function OgeAyari({ oge, ustteki, yaz }: { oge: Oge; ustteki: readonly Oge[]; yaz: (o: Oge) => void }) {
   return (
     <div className="tc-frm-kur-ayar">
       {oge.tur !== 'izgara' && (
@@ -68,10 +146,12 @@ export function OgeAyari({ oge, yaz }: { oge: Oge; yaz: (o: Oge) => void }) {
       {oge.tur === 'izgara' && <p className="tc-frm-soluk">{`${String(oge.satir)} satır, ${String(oge.sutun)} sütun. Hücreler hazır formdan gelir ve burada değiştirilmez.`}</p>}
       {(oge.tur === 'alan' || oge.tur === 'bagli-alan') && (
         <>
-          <IsaretKutusu etiket="Zorunlu" checked={oge.zorunlu} onChange={(e) => yaz({ ...oge, zorunlu: e.target.checked })} />
+          {!(oge.tur === 'alan' && oge.hesap != null) && <IsaretKutusu etiket="Zorunlu" checked={oge.zorunlu} onChange={(e) => yaz({ ...oge, zorunlu: e.target.checked })} />}
           <IsaretKutusu etiket="Yarım satır (yanındaki yarım alanla yan yana)" checked={oge.yarim === true} onChange={(e) => yaz({ ...oge, yarim: e.target.checked })} />
         </>
       )}
+      {oge.tur === 'alan' && oge.tip === 'sayi' && <HesapAyari oge={oge} ustteki={ustteki} yaz={yaz} />}
+      <KosulAyari oge={oge} ustteki={ustteki} yaz={yaz} />
     </div>
   );
 }

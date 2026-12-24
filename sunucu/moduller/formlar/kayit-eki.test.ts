@@ -195,4 +195,56 @@ describe('form kaydına dosya ekleme', () => {
     const k = await kayitAc({ ogeler: [{ anahtar: 'foto', baslik: 'Fotoğraf', tur: 'ek', enCok: 3 }] });
     assert.equal(tamam(await istek(hazirlayan, 'POST', `/formlar/kayitlar/${String(k.id)}/onaya-gonder`, { cevaplar: {}, surum: k.surum })) !== null, true);
   });
+
+  const secim = { anahtar: 'sonuc', baslik: 'Sonuç', tur: 'alan', tip: 'secim', secenekler: ['Kabul', 'Ret'], zorunlu: true };
+  const retse = { kosul: { oge: 'sonuc', degerler: ['Ret'] } };
+  const KURALLI = { ogeler: [
+    secim,
+    { anahtar: 'neden', baslik: 'Neden', tur: 'alan', tip: 'metin', zorunlu: true, ...retse },
+    { anahtar: 'foto', baslik: 'Fotoğraf', tur: 'ek', enCok: 2, zorunlu: true, ...retse },
+    { anahtar: 'liste', baslik: 'Kontrol', tur: 'kontrol-maddeleri', maddeler: ['ORN-1'], ...retse },
+    { anahtar: 'a', baslik: 'A', tur: 'alan', tip: 'sayi' },
+    { anahtar: 'b', baslik: 'B', tur: 'alan', tip: 'sayi', ...retse },
+    { anahtar: 'toplam', baslik: 'Toplam', tur: 'alan', tip: 'sayi', zorunlu: true, hesap: { islem: 'topla', kaynaklar: [{ oge: 'a', sutun: null }, { oge: 'b', sutun: null }] } },
+  ] };
+  const HEPSI = { neden: { deger: 'ORN-çizik' }, liste: { maddeler: [{ cevap: 'uygun', aciklama: null }] }, a: { deger: '2' }, b: { deger: '3' }, toplam: { deger: '999' } };
+
+  test('koşul ve hesap: gizlenen cevap yazılmaz ve göndermeyi engellemez, sonucu sunucu hesaplar', async () => {
+    const k = await kayitAc(KURALLI);
+    const yol = `/formlar/kayitlar/${String(k.id)}`;
+    const ozet = await yukle(hazirlayan, resim('ORN-11'));
+    tamam(await ekle(hazirlayan, k.id, 'foto', ozet, 'ORN-on bir.png'));
+    const ret = tamam(await istek(hazirlayan, 'POST', `${yol}/kaydet`, { cevaplar: { ...HEPSI, sonuc: { deger: 'Ret' } }, surum: k.surum })) as KayitCevabi;
+    assert.deepEqual(ret.cevaplar, { ...HEPSI, sonuc: { deger: 'Ret' }, toplam: { deger: '5' } });
+    // Taslakta gizlenen alanın cevabı düşer, dosyası durur: seçim geri alınabilir.
+    const taslak = tamam(await istek(hazirlayan, 'POST', `${yol}/kaydet`, { cevaplar: { ...HEPSI, sonuc: { deger: 'Kabul' } }, surum: ret.surum })) as KayitCevabi;
+    const kalan = { sonuc: { deger: 'Kabul' }, a: { deger: '2' }, toplam: { deger: '2' } };
+    assert.deepEqual([taslak.cevaplar, taslak.ekler['foto']?.length], [kalan, 1]);
+    const g = tamam(await istek(hazirlayan, 'POST', `${yol}/onaya-gonder`, { cevaplar: { ...HEPSI, sonuc: { deger: 'Kabul' } }, surum: taslak.surum })) as KayitCevabi;
+    assert.deepEqual([g.durum, g.cevaplar, g.ekler], ['onay-bekliyor', kalan, {}]);
+    assert.equal((await ac(onaylayan, k.id, 'foto', ozet)).statusCode, 404);
+    const silme = await ortam.vt.tx((db) => db.sorgu(`SELECT ek_oge, ek_ad FROM formlar_kayit_olayi WHERE kayit_id = $1 AND olay = 'ek-sildi'`, [k.id]));
+    assert.deepEqual(silme, [{ ek_oge: 'foto', ek_ad: 'ORN-on bir.png' }]);
+  });
+
+  test('koşul tutunca zorunlu alanlar aranır; düşen gönderme dosyayı silmez', async () => {
+    const k = await kayitAc(KURALLI);
+    const gonder = (cevap: Record<string, unknown>) => istek(hazirlayan, 'POST', `/formlar/kayitlar/${String(k.id)}/onaya-gonder`, { cevaplar: cevap, surum: k.surum });
+    const eksik = await gonder({ sonuc: { deger: 'Ret' } });
+    assert.equal(eksik.statusCode, 400);
+    for (const ad of ['Neden zorunlu', 'Fotoğraf: en az bir', 'ORN-1']) assert.match(eksik.body, new RegExp(ad));
+    assert.doesNotMatch(eksik.body, /Toplam zorunlu/);
+    tamam(await ekle(hazirlayan, k.id, 'foto', await yukle(hazirlayan, resim('ORN-12'))));
+    assert.equal((await gonder({})).statusCode, 400);
+    assert.equal((await kayit(hazirlayan, k.id)).ekler['foto']?.length, 1);
+  });
+
+  test('bozuk kuralı olan form yayımlanmaz', async () => {
+    const bilgi = { kod: 'ORN-KURAL-1', ad: 'ORN-Kural', kategoriId, yon: 'dikey' };
+    const e = tamam(await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', { bilgi })) as { id: number; surum: number };
+    const t = tamam(await istek(tasarimci, 'POST', `/formlar/tasarim/${String(e.id)}/kaydet`, { bilgi, icerik: { ogeler: KURALLI.ogeler.toReversed() }, surum: e.surum })) as { surum: number };
+    const r = await istek(tasarimci, 'POST', `/formlar/tasarim/${String(e.id)}/yayinla`, { revNo: '00', revTarihi: '2026-12-24', ozet: 'ORN-İlk yayın', surum: t.surum });
+    assert.equal(r.statusCode, 400);
+    assert.match(r.body, /üstünde olmalı/);
+  });
 });

@@ -36,6 +36,8 @@
 }
 .tc-frm-zorunlu { color: var(--stop); }
 .tc-frm-kutu { display: flex; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); background: var(--panel2); color: var(--muted); min-block-size: var(--dokunma); overflow-wrap: anywhere; }
+/* Hesaplanan değer okunur yazılır; yazılamayan kutu gibi soluk değildir. */
+.tc-frm-hesap { color: var(--ink); font-weight: 700; }
 .tc-frm-metin { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tc-frm-tablo-sar { position: relative; overflow-x: auto; }
 .tc-frm-tablo { inline-size: 100%; border-collapse: collapse; font-size: var(--yazi-s); }

@@ -105,6 +105,17 @@ describe('Forma dosya ekleme (4886 D2b)', () => {
     await waitFor(() => expect(dugme('Onaya gönder').disabled).toBe(false));
   });
 
+  it('koşulla gizlenen ekte yarım kalan yükleme göndermeyi kilitlemez (4886 D5)', async () => {
+    aktarim.yukle.mockReturnValue(new Promise<string>(() => undefined));
+    const [miktar, ek] = KAYIT.sablon.icerik.ogeler;
+    const sonuc = { anahtar: 'sonuc', baslik: 'Sonuç', ipucu: null, tur: 'alan' as const, tip: 'secim' as const, zorunlu: false, birim: null, secenekler: ['Kabul', 'Ret'] };
+    ac({ ...KAYIT, cevaplar: { sonuc: { deger: 'Ret' } }, sablon: { ...KAYIT.sablon, icerik: { ogeler: [sonuc, miktar!, { ...ek!, kosul: { oge: 'sonuc', degerler: ['Ret'] } }] } } });
+    await sec(foto('ORN-bir.jpg'));
+    expect(dugme('Onaya gönder').disabled).toBe(true);
+    fireEvent.change(screen.getByRole('combobox', { name: /^Sonuç/ }), { target: { value: 'Kabul' } });
+    await waitFor(() => expect(dugme('Onaya gönder').disabled).toBe(false));
+  });
+
   it('sınırı aşan ve türü uymayan dosya nedeniyle yazar; türü uymayan yer tutmaz, sığan eklenir', async () => {
     const istekler = ac({ ...KAYIT, ekler: { foto: [{ ...EK, ozet: 'b'.repeat(64), ad: 'ORN-eski.jpg' }] } });
     await sec(new File(['x'], 'ORN-tablo.xlsx', { type: 'application/vnd.ms-excel' }), foto('ORN-iki.jpg'), foto('ORN-uc.jpg'));
