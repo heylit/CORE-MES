@@ -258,15 +258,16 @@ function compile(st){olcekKur(st.w);
   const grups=new Set(D.tezgahlar.map(m=>m.grup));grups.forEach(g=>capG[g]=new Float32Array(NS));
   const devam=new Set((D.devamsizlik||[]).map(x=>x.personel+'@'+Math.floor(parseT(D,x.gun)/24)));
   const addW=(arr,w,n)=>{const k0=Math.max(0,Math.ceil(w[0]/SL-1e-9)),k1=Math.min(NS,Math.floor(w[1]/SL+1e-9));for(let k=k0;k<k1;k++)arr[k]+=n;};
-  for(const p of D.personel){
-    for(let d=-1;d<HDAYS;d++){
-      const works=gun(d).vard.includes(p.vardiya);
-      if(!works)continue;const w=inst(d,p.vardiya);if(!w)continue;if(p.ayar)addW(ayarTanim,w,1);if(devam.has(p.id+'@'+d))continue;
-      const gs=(p.gruplar||[]).filter(g=>capG[g]);
-      if(gs.length){addW(capTot,w,1);for(const g of gs)addW(capG[g],w,1);}
-      if(p.ayar)addW(capAyar,w,1);
-    }
-  }
+  /* Vardiyanın ufuktaki pencereleri [gün, pencere]; aynı vardiyadaki herkes bunu okur. */
+  const vgun=new Map(),vardiyaGunleri=v=>{let l=vgun.get(v);if(!l){l=[];for(let d=-1;d<HDAYS;d++)if(gun(d).vard.includes(v)){const w=inst(d,v);if(w)l.push([d,w]);}vgun.set(v,l);}return l;};
+  /* Vardiyası, grupları ve ayar yetkisi aynı kişiler tek sayıyla toplanır, izinli günde izinliler düşülür: ufuk kişi başına yeniden yazılmaz. */
+  const kumeler=new Map();
+  for(const p of D.personel){const gs=(p.gruplar||[]).filter(g=>capG[g]);if(!gs.length&&!p.ayar)continue;
+    const a=JSON.stringify([p.vardiya,!!p.ayar,gs]);let x=kumeler.get(a);if(!x)kumeler.set(a,x={v:p.vardiya,ayar:!!p.ayar,gs,kisiler:[]});x.kisiler.push(p.id);}
+  for(const x of kumeler.values())for(const [d,w] of vardiyaGunleri(x.v)){const n=x.kisiler.length,c=devam.size?x.kisiler.filter(id=>!devam.has(id+'@'+d)).length:n;
+    if(x.ayar)addW(ayarTanim,w,n);if(!c)continue;
+    if(x.gs.length){addW(capTot,w,c);for(const g of x.gs)addW(capG[g],w,c);}
+    if(x.ayar)addW(capAyar,w,c);}
   /* 3282 2a-2 (3282-7 b): operatörlü ek mesai o kişinin vardiya dışı kapasitesidir. Kişi listede yoksa, o gün devamsızsa ya da ek vardiya
      kişinin kendi vardiyasıyla (o gün ya da önceki gün başlayan) kesişiyorsa ek kapasite yoktur (sunucu taslak denetimiyle aynı kural).
      Ayar kapasitesine yalnız ayarcı operatör eklenir; operatörsüz ek mesai bugünkü gibi sanal kişidir (ayara da sayılır). */
@@ -278,13 +279,14 @@ function compile(st){olcekKur(st.w);
   for(const e of ek){const w=inst(e.gun,e.vardiya);if(!w)continue;const p=ekKisi(e);if(p===false)continue;const g=M[e.m]&&M[e.m].grup;addW(capTot,w,1);if(g)addW(capG[g],w,1);if(p===null||p.ayar){addW(capAyar,w,1);addW(ayarTanim,w,1);}}
   /* 563 c: en az bir kişinin listesinde geçen tezgâh "kayıtlı"dır; çalışırken oranı her dilimde listesinde o tezgâh olan, o dilimde çalışan
      kişilere dağıtılır (kisiDagit). Ek mesai o tezgâha operatörünü, operatör yoksa sanal bir kişi ekler. Kaydı olmayan tezgâh grup ve toplam kapasiteyle hesaplanır. */
-  const PK=[];
-  for(const p of D.personel){const ms=(p.makineler||[]).filter(id=>M[id]);if(!ms.length)continue;const av=new Float32Array(NS);
-    for(let d=-1;d<HDAYS;d++){if(!gun(d).vard.includes(p.vardiya)||devam.has(p.id+'@'+d))continue;const w=inst(d,p.vardiya);if(w)addW(av,w,1);}
+  const PK=[],izinliler=new Set((D.devamsizlik||[]).map(x=>String(x.personel))),vav=new Map();
+  const kisiDilimleri=p=>{const izinli=izinliler.has(String(p.id));let av=izinli?null:vav.get(p.vardiya);if(av)return av;av=new Float32Array(NS);
+    for(const [d,w] of vardiyaGunleri(p.vardiya))if(!izinli||!devam.has(p.id+'@'+d))addW(av,w,1);if(!izinli)vav.set(p.vardiya,av);return av;};
+  for(const p of D.personel){const ms=(p.makineler||[]).filter(id=>M[id]);if(!ms.length)continue;const av=kisiDilimleri(p);
     PK.push({id:p.id,mk:new Set(ms),enCok:+p.enCok>0?+p.enCok:Infinity,av});}
   if(PK.length)for(const e of ek){if(!M[e.m])continue;const w=inst(e.gun,e.vardiya);if(!w)continue;const p=ekKisi(e);if(p===false)continue;const av=new Float32Array(NS);addW(av,w,1);PK.push({id:p?p.id:'~ek',mk:new Set([e.m]),enCok:p?1:Infinity,av,ek:1});}
   for(const id in M){if(!PK.some(p=>p.mk.has(id)&&!p.ek))continue;
-    M[id].kisiler=PK.map((p,i)=>p.mk.has(id)?i:-1).filter(i=>i>=0);const kav=new Uint8Array(NS);for(const i of M[id].kisiler)for(let k=0;k<NS;k++)if(PK[i].av[k]>0)kav[k]=1;M[id].kav=kav;}
+    M[id].kisiler=PK.map((p,i)=>p.mk.has(id)?i:-1).filter(i=>i>=0);const kav=new Uint8Array(NS);for(const av of new Set(M[id].kisiler.map(i=>PK[i].av)))for(let k=0;k<NS;k++)if(av[k]>0)kav[k]=1;M[id].kav=kav;}
   for(const c of st.eksik||[]){const w=inst(c.gun,c.vardiya);if(!w)continue;
     if(c.grup==='ayar')addW(capAyar,w,-c.n);else{addW(capTot,w,-c.n);if(capG[c.grup])addW(capG[c.grup],w,-c.n);}}
   kisiTezgahlariniBagla(M);
