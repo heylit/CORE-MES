@@ -136,7 +136,7 @@ function Vekaletlerim() {
   const gorur = kullanici?.islemler.some((i) => VEKALET_GORME.includes(i)) ?? false;
   const v = useQuery({ queryKey: ['kisiler', 'vekaletler'], queryFn: () => api.get<VekaletlerCevabi>('/kisiler/vekaletler'), enabled: gorur });
   if (!gorur) {
-    return <Kart baslik="Vekaletlerim"><p className="tc-onay-not">Vekalet şimdilik yalnız satın alma onayı için verilebiliyor.</p></Kart>;
+    return <Kart baslik="Vekaletlerim"><p className="tc-onay-not">Şimdilik yalnız satın alma onayı devredilir.</p></Kart>;
   }
   const gecerli = (v.data?.vekaletler ?? []).filter((x) => x.durum === 'etkin' || x.durum === 'planli');
   return (
@@ -243,8 +243,8 @@ export function OnayVekaletleri() {
   return (
     <Sayfa>
       <Kart baslik="Vekaletler">
-        <p className="tc-onay-not">Yokken onaylarını kime devrettiğin. Vekalet ekranı şimdilik Satın Alma onaylarının içinde.</p>
-        <Dugme simge="users" onClick={() => { void git('/satin-alma/onaylar?bolum=vekalet'); }}>Vekaletleri aç</Dugme>
+        <p className="tc-onay-not">Şimdilik yalnız satın alma onayı devredilir; öteki onaylar devredilmez. Vekalet ekranı Satın Alma onaylarının içinde.</p>
+        <div className="tc-onay-vekalet-ac"><Dugme simge="users" onClick={() => { void git('/satin-alma/onaylar?bolum=vekalet'); }}>Vekaletleri aç</Dugme></div>
       </Kart>
     </Sayfa>
   );

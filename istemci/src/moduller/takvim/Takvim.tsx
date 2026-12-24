@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import type { TakvimCevabi, TakvimGecikenCevabi, TakvimKaydi, TakvimKaynagi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -38,7 +38,7 @@ function gecikenleriEkle(pencere: readonly TakvimKaydi[], gecikenler: readonly T
 
 const siraliTarih = (a: TakvimKaydi, b: TakvimKaydi): number => (a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : 0);
 const kayitAnahtari = (k: TakvimKaydi): string => `${k.kaynak}:${k.kimlik}:${k.tarih}`;
-const tarihAraligi = (k: TakvimKaydi): string => (k.bitis ? `${tarihMetni(k.tarih)} – ${tarihMetni(k.bitis)}` : tarihMetni(k.tarih));
+const tarihAraligi = (k: TakvimKaydi, bugun: string): string => (k.bitis ? `${tarihMetni(k.tarih, bugun)} – ${tarihMetni(k.bitis, bugun)}` : tarihMetni(k.tarih, bugun));
 
 function KalanRozeti({ kayit, bugun }: { kayit: TakvimKaydi; bugun: string }) {
   const k = kalanMetni(kayit, bugun);
@@ -49,7 +49,7 @@ function Ozet({ kayitlar, bugun, secili, sec }: { kayitlar: TakvimKaydi[]; bugun
   const say = (s: OzetSuzgeci) => kayitlar.filter((k) => ozeteUyar(k, s, bugun)).length;
   const kartlar: { s: OzetSuzgeci; baslik: string; alt: string; simge: SimgeAdi; ton?: 'hata' | 'uyari' }[] = [
     { s: 'gec', baslik: 'Geciken', alt: 'Tarihi geçmiş, kapanmamış', simge: 'alert', ton: 'hata' },
-    { s: 'bugun', baslik: 'Bugün', alt: tarihMetni(bugun), simge: 'clock', ton: 'uyari' },
+    { s: 'bugun', baslik: 'Bugün', alt: tarihMetni(bugun, bugun), simge: 'clock', ton: 'uyari' },
     { s: 'hafta', baslik: '7 gün içinde', alt: 'Bugün dahil', simge: 'calendar' },
     { s: 'ay', baslik: '30 gün içinde', alt: 'Açık kayıtlar', simge: 'flag' },
   ];
@@ -121,7 +121,7 @@ function Izgara({ gunListesi, ay, kayitlar, tatiller, bugun, ac, haftayaGec }: I
         const tatil = tatiller.get(g);
         return (
           <div key={g} className="tc-takvim-gun" data-disi={(ay !== null && ayBasi(g) !== ay) || undefined} data-hs={haftaGunu(g) >= 5 || undefined}
-            data-bugun={g === bugun || undefined} aria-label={tarihMetni(g)}>
+            data-bugun={g === bugun || undefined} aria-label={tarihMetni(g, bugun)}>
             <div className="tc-takvim-gun-no"><span>{gunNo(g)}</span>{!ay && <span>{GUN_ADLARI[haftaGunu(g)]}</span>}</div>
             {tatil !== undefined && <div className="tc-takvim-tatil">{tatil ?? 'Resmi tatil'}</div>}
             <div className="tc-takvim-olaylar">{gosterilen.map((k) => <OlayDugmesi key={kayitAnahtari(k)} kayit={k} bugun={bugun} ac={ac} />)}</div>
@@ -137,7 +137,7 @@ function Izgara({ gunListesi, ay, kayitlar, tatiller, bugun, ac, haftayaGec }: I
 
 function Satir({ kayit, bugun, ac }: { kayit: TakvimKaydi; bugun: string; ac: (k: TakvimKaydi) => void }) {
   const b = KAYNAK_BILGISI[kayit.kaynak];
-  const alt = [b.ad, kayit.ilgili, kayit.durum, gecikti(kayit, bugun) ? tarihMetni(kayit.tarih) : null].filter(Boolean).join(' · ');
+  const alt = [b.ad, kayit.ilgili, kayit.durum, gecikti(kayit, bugun) ? tarihMetni(kayit.tarih, bugun) : null].filter(Boolean).join(' · ');
   return (
     <li>
       <button type="button" className="tc-takvim-satir" data-kaynak={kayit.kaynak} onClick={() => ac(kayit)}>
@@ -167,7 +167,7 @@ function Gundem({ kayitlar, bugun, ac }: { kayitlar: TakvimKaydi[]; bugun: strin
       {sira.map((g) => (
         <li key={g}>
           <div className="tc-takvim-gundem-bas" data-gec={g === 'gec' || undefined} data-bugun={g === bugun || undefined}>
-            <span>{g === 'gec' ? 'Geciken' : `${tarihMetni(g)}${g === bugun ? ' · Bugün' : ''}`}</span>
+            <span>{g === 'gec' ? 'Geciken' : `${tarihMetni(g, bugun)}${g === bugun ? ' · Bugün' : ''}`}</span>
             <span className="mono">{gruplar.get(g)!.length}</span>
           </div>
           <ul>{gruplar.get(g)!.map((k) => <Satir key={kayitAnahtari(k)} kayit={k} bugun={bugun} ac={ac} />)}</ul>
@@ -204,7 +204,7 @@ function TabloGorunumu({ kayitlar, bugun, ac, ara, araYaz }: { kayitlar: TakvimK
     });
   }, [kayitlar, bitenler, siralama]);
   const sutunlar: Sutun<TakvimKaydi>[] = [
-    { anahtar: 'tarih', baslik: 'Tarih', mono: true, kirilmaz: true, sirala: true, hucre: (k) => tarihAraligi(k), csv: (k) => k.tarih },
+    { anahtar: 'tarih', baslik: 'Tarih', mono: true, kirilmaz: true, sirala: true, hucre: (k) => tarihAraligi(k, bugun), csv: (k) => k.tarih },
     {
       anahtar: 'kaynak', baslik: 'Kaynak', sirala: true, csv: (k) => KAYNAK_BILGISI[k.kaynak].ad,
       hucre: (k) => <span className="tc-takvim-kaynak" data-kaynak={k.kaynak}><span className="tc-takvim-nokta" aria-hidden="true" />{KAYNAK_BILGISI[k.kaynak].ad}</span>,
@@ -256,7 +256,7 @@ function Kanban({ kayitlar, kaynaklar, bugun, ac }: { kayitlar: TakvimKaydi[]; k
                 <div className="tc-takvim-sutun-govde">
                   {l.length === 0 ? <div className="tc-takvim-sutun-bos">Kayıt yok</div> : l.map((k) => (
                     <button key={kayitAnahtari(k)} type="button" className="tc-takvim-kk" data-kaynak={k.kaynak} onClick={() => ac(k)}>
-                      <span className="tc-takvim-kk-ust"><Simge ad={KAYNAK_BILGISI[k.kaynak].simge} />{KAYNAK_BILGISI[k.kaynak].ad}<span className="mono">{tarihMetni(k.tarih)}</span></span>
+                      <span className="tc-takvim-kk-ust"><Simge ad={KAYNAK_BILGISI[k.kaynak].simge} />{KAYNAK_BILGISI[k.kaynak].ad}<span className="mono">{tarihMetni(k.tarih, bugun)}</span></span>
                       <b>{k.baslik}</b>
                       <small>{[k.ilgili, k.durum].filter(Boolean).join(' · ')}</small>
                       <span><KalanRozeti kayit={k} bugun={bugun} /></span>
@@ -276,7 +276,7 @@ function Ayrinti({ kayit, bugun, kapat }: { kayit: TakvimKaydi | null; bugun: st
   const gezin = useNavigate();
   if (!kayit) return null;
   const b = KAYNAK_BILGISI[kayit.kaynak];
-  const satirlar: [string, string][] = [['Kaynak', b.ad], ['Tarih', tarihAraligi(kayit)], ['Durum', kayit.durum]];
+  const satirlar: [string, string][] = [['Kaynak', b.ad], ['Tarih', tarihAraligi(kayit, bugun)], ['Durum', kayit.durum]];
   if (kayit.no) satirlar.push(['No', kayit.no]);
   if (kayit.ilgili) satirlar.push(['İlgili', kayit.ilgili]);
   return (
@@ -298,9 +298,13 @@ function Ayrinti({ kayit, bugun, kapat }: { kayit: TakvimKaydi | null; bugun: st
 
 const KIPLER = [{ anahtar: 'ay', baslik: 'Ay' }, { anahtar: 'hafta', baslik: 'Hafta' }, { anahtar: 'gundem', baslik: 'Gündem' }] as const;
 const ilkKip = (): Kip => (typeof window !== 'undefined' && window.innerWidth < 768 ? 'gundem' : 'ay');
-// Kip ve dönem adreste durur (`?kip=hafta&donem=2026-11-02`): kaydın ekranından geri gelince takvim aynı yerde açılır (TKV-4).
+// Kip, dönem, arama ve gizlenen kaynaklar adreste durur (`?kip=hafta&donem=2026-11-02&gizle=vergi,izin`): kaydın ekranından geri gelince
+// ve sayfa yenilenince takvim aynı süzgeçle açılır (TKV-4, TAK-3).
 const adrestenKip = (d: string | null): Kip | null => (d === 'ay' || d === 'hafta' || d === 'gundem' ? d : null);
 const adrestenGun = (d: string | null): string | null => (d !== null && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) ? d : null);
+
+const kaynakMi = (d: string): d is TakvimKaynagi => Object.hasOwn(KAYNAK_BILGISI, d);
+const adrestenKaynaklar = (d: string | null): TakvimKaynagi[] => (d ?? '').split(',').filter(kaynakMi);
 
 export function Takvim({ gorunum = 'takvim' }: { gorunum?: Gorunum }) {
   const bugun = tesisGunu(Date.now());
@@ -317,10 +321,24 @@ export function Takvim({ gorunum = 'takvim' }: { gorunum?: Gorunum }) {
       return a;
     }, { replace: true });
   };
+  const adreseYaz = (alan: 'ara' | 'gizle', deger: string) => {
+    adresYaz((onceki) => {
+      const a = new URLSearchParams(onceki);
+      if (deger === '') a.delete(alan); else a.set(alan, deger);
+      return a;
+    }, { replace: true });
+  };
   const kipYaz = (k: Kip) => { adresiDegistir(k, donem); };
 
-  const [kapali, kapaliYaz] = useState<ReadonlySet<TakvimKaynagi>>(new Set());
-  const [ara, araYaz] = useState('');
+  const kapali: ReadonlySet<TakvimKaynagi> = new Set(adrestenKaynaklar(adres.get('gizle')));
+  // Kutu yerel değerden okur: adres gecikmeli işlenir, doğrudan adresten okunan kutu hızlı yazılan harfleri yutar ve imleci sona atar.
+  // Adres dışarıdan değişince (menü bağı, geri tuşu) kutu adresi izler; buradaki yazmalar hep REPLACE'tir.
+  const adrestekiAra = adres.get('ara') ?? '';
+  const [ara, araYerelYaz] = useState(adrestekiAra);
+  const konumAnahtari = useLocation().key;
+  const gecisTuru = useNavigationType();
+  useEffect(() => { if (gecisTuru !== 'REPLACE') araYerelYaz(adrestekiAra); }, [konumAnahtari]);
+  const araYaz = (a: string) => { araYerelYaz(a); adreseYaz('ara', a); };
   const [ozet, ozetYaz] = useState<OzetSuzgeci | null>(null);
   const [secili, seciliYaz] = useState<TakvimKaydi | null>(null);
 
@@ -340,11 +358,9 @@ export function Takvim({ gorunum = 'takvim' }: { gorunum?: Gorunum }) {
 
   const suz = (l: TakvimKaydi[], ozetle: boolean) =>
     l.filter((k) => !kapali.has(k.kaynak) && aramayaUyar(k, ara) && (!ozetle || ozet === null || ozeteUyar(k, ozet, bugun)));
-  const kaynakDegistir = (k: TakvimKaynagi) => kapaliYaz((o) => {
-    const y = new Set(o);
-    if (y.has(k)) y.delete(k); else y.add(k);
-    return y;
-  });
+  const kaynakDegistir = (k: TakvimKaynagi) => {
+    adreseYaz('gizle', (kapali.has(k) ? [...kapali].filter((x) => x !== k) : [...kapali, k]).join(','));
+  };
   const ozetSec = (s: OzetSuzgeci | null) => {
     ozetYaz(s);
     if (s !== null && gorunum === 'takvim') kipYaz('gundem');
@@ -383,7 +399,7 @@ export function Takvim({ gorunum = 'takvim' }: { gorunum?: Gorunum }) {
   return (
     <Kart baslik="Takvim" simge="calendar">
       <div className="tc-takvim">
-        <p className="tc-takvim-not">Siparişlerin, üretim emirlerinin, sevklerin, satın alma siparişlerinin, ölçü aletlerinin, denetimlerin, izinlerin, vergi beyanlarının ve planlı duruşların tarihleri tek yerde. Yalnız okuma yetkiniz olan kaynaklar görünür.</p>
+        <p className="tc-takvim-not">Siparişlerin, üretim emirlerinin, sevklerin, satın alma siparişlerinin, ölçü aletlerinin, denetimlerin, izinlerin, toplantıların, vergi beyanlarının ve planlı duruşların tarihleri tek yerde. Yalnız okuma yetkiniz olan kaynaklar görünür.</p>
         <Ozet kayitlar={tumu} bugun={bugun} secili={ozet} sec={ozetSec} />
         <KaynakSeridi veri={veri} kapali={kapali} degistir={kaynakDegistir} />
         {gorunum !== 'tablo' && (

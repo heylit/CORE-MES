@@ -4,7 +4,8 @@
 |---|---|
 | PRJ-01 kod büyük harf A-Z, rakam, nokta, alt çizgi, tire; en çok 24 (4525; kısıt `projeler_proje_kod_bicim`) | `kurallar.test.ts` `PRJ-01 kod: ...`, `projeler.test.ts` `PRJ-01 kod büyük harfe çevrilir; ...` |
 | PRJ-02 kod tekil (`projeler_proje_kod_tekil`) | `PRJ-02 kod tekildir: ...` |
-| PRJ-47 (4974) aynı kaydet isteği (çift basış, kopan bağlantıdan sonra yeniden Kaydet) tek proje açar; siparişten açmada da | `proje-kodu.test.ts` `PRJ-47 ...`, `projeler.test.ts` `PRJ-47 ...`; istemci `Projeler.test.tsx` ve `siparisler.test.tsx` `4974 ...` |
+| PRJ-56 (4974) aynı kaydet isteği (çift basış, kopan bağlantıdan sonra yeniden Kaydet) tek proje açar; siparişten açmada da | `proje-kodu.test.ts` `PRJ-56 ...`, `projeler.test.ts` `PRJ-56 ...`; istemci `Projeler.test.tsx` ve `siparisler.test.tsx` `4974 ...` |
+| PRJ-57 (4974) sonucu bilinmeyen kaydetmeden sonraki ret "Proje açılmış olabilir" der; projesi olan sipariş seçilince var olan proje bağıyla yazar, yeni proje yine açılır | istemci `Projeler.test.tsx` `PRO-1: ...`, `PRO-3: ...`; `siparisler.test.tsx` `4974 ...` |
 | PRJ-03 kod, açan ve açılış zamanı açıldıktan sonra değişmez (tetikleyici) | `PRJ-03 kod açıldıktan sonra değişmez: ...` |
 | PRJ-04 bitiş başlangıçtan önce olamaz (`projeler_proje_tarih_sirasi`) | `PRJ-04 bitiş başlangıçtan önce olamaz ...` |
 | PRJ-05 müşteri firması finanstan; olmayan ve pasif firma yeni seçilemez, mevcut bağ kalır | `kurallar.test.ts` `PRJ-05 firma: ...`, `projeler.test.ts` `PRJ-05 müşteri firması finanstan: ...` |
