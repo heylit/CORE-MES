@@ -346,7 +346,7 @@ describe('uretim-emirleri paralel adım (kart 639, gerçek PostgreSQL)', () => {
     assert.equal(bitis.uyari, "OP 20'de bu adımdan 2 fazla parça sayıldı; eksi 2 kaldı.");
     const son = await tx((db) => emirBitir(db, op(), id, undefined, undefined, ie2));
     assert.equal(son.emir.durum, 'bitti');
-    assert.equal(son.uyari, "Emir eksi bakiyeyle bitti: OP 20'de 2 fazla sayıldı.");
+    assert.equal(son.uyari, 'Emir eksi bakiyeyle bitti: OP 20 için OP 10 sayımında yok: 2 adet.');
   });
 
   test('1566: emir diliminde canlı adet her çalışan adımın kendi sağlam sayacıdır; bekleyen adımda yoktur', async () => {

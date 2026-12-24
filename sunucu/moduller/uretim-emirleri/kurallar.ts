@@ -1,5 +1,6 @@
 import { KONTROL_TIPI_KODU, donusKontroluOku, eskiKontrolAyariIletisi, fasonYolu, kontrolTipiEksikIletisi } from '#paylasilan/fason-kontrol.ts';
 import type { DonusKontrolu, FasonKontrol, FasonYolu, KontrolModeli } from '#paylasilan/fason-kontrol.ts';
+import { sayilmayanMetni, type HataliSayilmayan } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
@@ -2473,9 +2474,16 @@ export function bolunmusAdetAsimiUyarisi(adet: number, mevcut: number, fark: num
 }
 
 // 654 a: önceki adım, sonraki adımın saydığından az sağlamla bitirilirse reddedilmez, uyarır.
-export function eksiyleBitirmeUyarisi(kapanis: number, sonraki: { opNo: number; sayilan: number } | null): string | null {
-  if (sonraki === null || sonraki.sayilan <= kapanis) return null;
-  return `OP ${sonraki.opNo}'de bu adımdan ${sonraki.sayilan - kapanis} fazla parça sayıldı; eksi ${sonraki.sayilan - kapanis} kaldı.`;
+// ayrilan (4988): sonraki adımda kola ayrılan hatalı; sayılanın içinde değildir ama o da bu adımdan çıkmıştır.
+export function eksiyleBitirmeUyarisi(kapanis: number, sonraki: { opNo: number; sayilan: number; ayrilan?: number } | null, opNo: number | null = null): string | null {
+  if (sonraki === null) return null;
+  const fazla = Math.max(0, sonraki.sayilan - kapanis);
+  const ayrilan = Math.max(0, sonraki.sayilan + (sonraki.ayrilan ?? 0) - kapanis) - fazla;
+  const metinler = [
+    ...(fazla === 0 ? [] : [`OP ${sonraki.opNo}'de bu adımdan ${fazla} fazla parça sayıldı; eksi ${fazla} kaldı.`]),
+    ...(ayrilan === 0 ? [] : [`OP ${sonraki.opNo} hatalı ayırdı, ${opNo === null ? 'bu adımın' : `OP ${opNo}`} sayımında yok: ${ayrilan} adet.`]),
+  ];
+  return metinler.join(' ') || null;
 }
 
 // 2521 b: ilk parça kararı beklenirken sayılan parça varsa adım bitirilmez; Kalite Merkezi kararı (onay ya da ret) bekleyeni kapatır.
@@ -2556,13 +2564,37 @@ export function adimEksikleri(adimlar: readonly EksikAdimi[]): Map<number, numbe
 }
 
 // Emir eksi bakiyeyle biterse reddedilmez, uyarır (tasarım 639 §5 "Emir bitişi"); eksi iz sayım defterinde kalır.
-export function emirEksiUyarisi(adimlar: readonly { opNo: number; eksik: number | null }[]): string | null {
+export function emirEksiUyarisi(adimlar: readonly { opNo: number; eksik: number | null; onceki?: { opNo: number; gelmedi: boolean } | null }[]): string | null {
   const eksi = adimlar.filter((a) => a.eksik !== null && a.eksik < 0);
   if (eksi.length === 0) return null;
-  return `Emir eksi bakiyeyle bitti: ${eksi.map((a) => `OP ${a.opNo}'de ${-(a.eksik ?? 0)} fazla sayıldı`).join(', ')}.`;
+  return `Emir eksi bakiyeyle bitti: ${eksi.map((a) => {
+    const adet = -(a.eksik ?? 0);
+    return a.onceki == null ? `OP ${a.opNo}'de ${adet} fazla sayıldı` : `OP ${a.opNo} için ${sayilmayanMetni({ ...a.onceki, adet })}`;
+  }).join(', ')}.`;
 }
 
 /* ---------------- hatalı parça (1033 a, 1034, 1036 a, 4 a, 7 a) ---------------- */
+
+// 4988: hatalı ayrılan adedin önceki operasyonda sayılmamış payı: kayıttan sonraki aşım eksi kayıttan önceki. Önce sayılıp sonra hatalı çıkan
+// (sayimdan) parça aşımı değiştirmez. giren null: önceki operasyon yok ya da adım bağımsız.
+export function hataliSayilmayanPayi(g: { giren: number | null; tuketim: number; adet: number; sayimdan: boolean }): number {
+  if (g.giren === null || g.sayimdan) return 0;
+  return Math.max(0, g.tuketim + g.adet - g.giren) - Math.max(0, g.tuketim - g.giren);
+}
+// Adımda hâlâ açık olan aşım son kayıttan geriye dağıtılır; kayıt kendi payından çoğunu almaz. sayilmayan null: payı yazılmamış eski kayıt.
+export function hataliSayilmayanDagit(asim: number, kayitlar: readonly { id: number; adet: number; sayilmayan: number | null }[]): Map<number, number> {
+  const sonuc = new Map<number, number>();
+  let kalan = asim;
+  for (const k of [...kayitlar].sort((a, b) => b.id - a.id)) {
+    const pay = Math.min(kalan, k.sayilmayan ?? k.adet);
+    if (pay <= 0) continue;
+    sonuc.set(k.id, pay);
+    kalan -= pay;
+  }
+  return sonuc;
+}
+export const hataliSayilmayanIletisi = (s: HataliSayilmayan): string =>
+  `${sayilmayanMetni(s)}. Ayırmak için nedenini yazın; neden kutusu açılmıyorsa sayfayı yenileyin.`;
 
 export const HATALI_ADIMSIZ = 'Hatalı parça yalnız adımlı emirde ayrılır.';
 export const HATALI_NEDEN_YOK = 'Hatalı nedeni bulunamadı ya da pasif; aktif bir neden seçin.';

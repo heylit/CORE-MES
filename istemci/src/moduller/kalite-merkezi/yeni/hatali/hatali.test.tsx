@@ -21,6 +21,7 @@ const KARARLI: KmHataliSatiri = {
   ...HATALI, id: 9, uretimEmri: { ...HATALI.uretimEmri, emirNo: 'UE-0009' }, karar: 'hurda', kararKisi: { id: 2, ad: 'Deneme Kalite' }, kararZamani: '2026-03-03T09:00:00.000Z',
   kararNotu: 'Kurtarılamaz', ncrKimlik: 'ncr-9', inceleniyor: true,
 };
+const PAY = { adet: 1, opNo: 10, gelmedi: false, neden: 'terminal kapalıydı', nedenYok: null };
 const YOK_BENZER = { kayit: 0, adet: 0, sonZaman: null };
 const formu = (k: KmHataliSatiri, ek: Partial<KmHataliIncelemeCevabi> = {}): KmHataliIncelemeCevabi => {
   const { inceleniyor: _i, ...kayit } = k;
@@ -88,6 +89,12 @@ describe('Hatalı parçalar listesi', () => {
     expect(screen.queryByText('UE-0007')).toBeNull();
   });
 
+  it('4988: önceki operasyonda sayılmamış adet yalnız payı olan satırda yazar', async () => {
+    ac(MUHENDIS, { liste: [{ ...HATALI, sayilmayan: PAY }, { ...YEDI, sayilmayan: null }] });
+    expect(within(await satir('UE-0007')).getByText('1 sayılmamış')).toBeTruthy();
+    expect(within(await satir('UE-0008')).queryByText(/sayılmamış/)).toBeNull();
+  });
+
   it('karar yetkisi olmayan kişide sayfa açılmaz, uç istenmez', async () => {
     const s = ac(MUAYENECI);
     await waitFor(() => { expect(s.fetch).toHaveBeenCalled(); });
@@ -105,6 +112,32 @@ describe('Hatalı parça inceleme formu', () => {
     expect(screen.getByText(/3 kayıt, 7 adet; son/)).toBeTruthy();
     expect(screen.queryByText('CNC-04, Takım kırılması')).toBeNull();
     expect(screen.getByRole('link', { name: /Formu yazdır/ }).getAttribute('href')).toBe('/api/kalite-merkezi/hatali/5/pdf');
+  });
+
+  it.each([
+    [PAY, 'OP 10 sayımında yok: 1 adet', 'Neden: terminal kapalıydı'],
+    [{ ...PAY, gelmedi: true }, 'OP 10 adımından gelmedi: 1 adet', 'Neden: terminal kapalıydı'],
+    [{ ...PAY, neden: null, nedenYok: 'smartes' as const }, 'OP 10 sayımında yok: 1 adet', "SmartES'ten geldi, neden yazılmadı"],
+    [{ ...PAY, neden: null, nedenYok: 'eski' as const }, 'OP 10 sayımında yok: 1 adet', 'Neden yazılmamış'],
+  ])('4988: sayılmayan parça ve nedeni formda ve karar onayında yazar, kararı durdurmaz (%#)', async (sayilmayan, metin, neden) => {
+    const s = ac(MUHENDIS, { form: { 5: formu({ ...HATALI, sayilmayan }) } });
+    await formuAc();
+    const bilgi = screen.getByText('Önceki operasyon').closest('div')!;
+    expect(bilgi.textContent).toContain(metin);
+    expect(bilgi.textContent).toContain(neden);
+    kararSec(/^Hurda/);
+    sec(/^Ciddiyet/, 'Minör');
+    fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Kararı yaz' });
+    expect(pencere.textContent).toContain(`${metin}. ${neden}.`);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kararı yaz' }));
+    await waitFor(() => { expect(yazma(s, 'karar')).toMatchObject({ karar: 'hurda' }); });
+  });
+
+  it('4988: sayılmayanı olmayan kayıtta satır ve uyarı yazılmaz', async () => {
+    ac();
+    await formuAc();
+    expect(screen.queryByText('Önceki operasyon')).toBeNull();
   });
 
   it('4019: makinesi bilinmeyen eski kayıtta "Bilinmiyor"; lotsuz kayıtta lot satırları yazılmaz', async () => {

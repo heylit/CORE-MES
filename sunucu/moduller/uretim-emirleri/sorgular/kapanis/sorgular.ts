@@ -39,19 +39,25 @@ export interface HataliKaydiSatiri {
   // 4637 D6: operatörün kalite kararından önce iptal ettiği kayıt; satır kalır, sayımlarda ve listelerde yoktur.
   iptalZamani: string | null;
   iptalKisiId: number | null;
+  // 4988: yazılırken önceki operasyonda sayılmamış adet; null: kayıt bu bilgiden önce.
+  sayilmayanAdet: number | null;
+  sayilmayanNedeni: string | null;
 }
 
 export interface HataliKaydiYazisi {
   uretimEmriId: number; isEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; reworkIsEmriId: number; tekrarIsEmriId: number | null;
   hurdaNedeniId: number; adet: number; aciklama: string | null; kisiId: number; makineId: number | null; an: string;
+  sayilmayanAdet: number; sayilmayanNedeni: string | null;
 }
 
 export async function hataliKaydiEkle(db: Db, y: HataliKaydiYazisi): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO uretim_emirleri_hatali_kaydi
-       (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, tekrar_is_emri_id, hurda_nedeni_id, adet, aciklama, kisi_id, zaman, makine_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12) RETURNING id`,
-    [y.uretimEmriId, y.isEmriId, y.hedefEmirId, y.kaliteIsEmriId, y.reworkIsEmriId, y.tekrarIsEmriId, y.hurdaNedeniId, y.adet, y.aciklama, y.kisiId, y.an, y.makineId],
+       (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, tekrar_is_emri_id, hurda_nedeni_id, adet, aciklama, kisi_id, zaman, makine_id,
+        sayilmayan_adet, sayilmayan_nedeni)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12, $13, $14) RETURNING id`,
+    [y.uretimEmriId, y.isEmriId, y.hedefEmirId, y.kaliteIsEmriId, y.reworkIsEmriId, y.tekrarIsEmriId, y.hurdaNedeniId, y.adet, y.aciklama, y.kisiId, y.an, y.makineId,
+      y.sayilmayanAdet, y.sayilmayanNedeni],
   );
   if (satir === null) throw new Error('Hatalı parça kaydı eklenemedi.');
   return satir.id;
@@ -64,13 +70,22 @@ const HATALI = `h.id, h.uretim_emri_id AS "uretimEmriId", e.emir_no AS "emirNo",
   h.kisi_id AS "kisiId", h.makine_id AS "makineId", ${ISO('h.zaman')} AS zaman, h.karar, h.karar_kisi_id AS "kararKisiId", ${NULLU_ISO('h.karar_zamani')} AS "kararZamani",
   h.karar_notu AS "kararNotu", h.ncr_kimlik AS "ncrKimlik", e.durum AS "kokDurum", e.arsiv AS "kokArsiv",
   EXISTS (SELECT 1 FROM uretim_emirleri_kapanis kp WHERE kp.uretim_emri_id = e.id) AS "kokKapanisVar", he.durum AS "hedefDurum", he.arsiv AS "hedefArsiv",
-  ${NULLU_ISO('h.iptal_zamani')} AS "iptalZamani", h.iptal_kisi_id AS "iptalKisiId"`;
+  ${NULLU_ISO('h.iptal_zamani')} AS "iptalZamani", h.iptal_kisi_id AS "iptalKisiId", h.sayilmayan_adet AS "sayilmayanAdet", h.sayilmayan_nedeni AS "sayilmayanNedeni"`;
 const HATALI_KAYNAK = `uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id = h.uretim_emri_id
   JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id JOIN uretim_emri he ON he.id = h.hedef_emir_id`;
 
 // Kilit yalnız kayıt satırını tutar (FOR UPDATE OF h): emirler karar komutunda kendi sırasıyla kilitlenir.
 export function hataliKaydiBul(db: Db, id: number, kilit = false): Promise<HataliKaydiSatiri | null> {
   return db.tek<HataliKaydiSatiri>(`SELECT ${HATALI} FROM ${HATALI_KAYNAK} WHERE h.id = $1${kilit ? ' FOR UPDATE OF h' : ''}`, [id]);
+}
+
+// 4988: adımın bütün geçerli hatalı kayıtlarının sayılmayan payı; açık aşım bunlara dağıtılır.
+export interface HataliPayi { id: number; isEmriId: number; adet: number; sayilmayan: number | null }
+export function hataliPaylari(db: Db, isEmriIdleri: readonly number[]): Promise<HataliPayi[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT id, is_emri_id AS "isEmriId", adet, sayilmayan_adet AS sayilmayan FROM uretim_emirleri_hatali_kaydi
+      WHERE is_emri_id = ANY($1::int[]) AND iptal_zamani IS NULL`, [[...isEmriIdleri]]);
 }
 
 export const HATALI_LISTE_SINIRI = 500;

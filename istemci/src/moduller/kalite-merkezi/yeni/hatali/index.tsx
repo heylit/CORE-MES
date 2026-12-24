@@ -22,7 +22,7 @@ const SUTUNLAR: Sutun<KmHataliSatiri>[] = [
     csv: (k) => (k.karar === null ? 'Karar bekliyor' : KARAR_ADI[k.karar]) },
   { anahtar: 'lot', baslik: 'Hatalı lot', kirilmaz: true, sirala: true, kartta: true, hucre: (k) => iki(k.lot?.karantina ?? YOK, k.lot?.kaynak ? `${k.lot.kaynak} lotundan` : null, true), csv: (k) => k.lot?.karantina ?? null },
   { anahtar: 'parca', baslik: 'Parça', sirala: true, kartta: true, kes: true, hucre: (k) => iki(k.uretimEmri.parcaNo, k.uretimEmri.parcaAd), csv: (k) => k.uretimEmri.parcaNo },
-  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', sirala: true, kartta: true, hucre: (k) => String(k.adet), csv: (k) => k.adet },
+  { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', sirala: true, kartta: true, hucre: (k) => (k.sayilmayan == null ? String(k.adet) : iki(String(k.adet), `${String(k.sayilmayan.adet)} sayılmamış`)), csv: (k) => k.adet },
   { anahtar: 'neden', baslik: 'Neden', sirala: true, kartta: true, kes: true, hucre: (k) => iki(k.hurdaNedeni.ad, k.aciklama), csv: (k) => k.hurdaNedeni.ad },
   { anahtar: 'makine', baslik: 'Çıktığı makine / operatör', sirala: true, kes: true, hucre: (k) => iki(makineMetni(k), k.kisi.ad), csv: (k) => makineMetni(k) },
   { anahtar: 'zaman', baslik: 'Ayrıldığı zaman', kirilmaz: true, sirala: true, hucre: (k) => zamanKisa(k.zaman), csv: (k) => k.zaman },
