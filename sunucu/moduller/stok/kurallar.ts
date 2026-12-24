@@ -1295,6 +1295,22 @@ export function etiketPayiDagit(teslim: bigint, acik: readonly { etiketId: numbe
 // 4822: teslim alınmadan sayılan parça (`eksi`: emrin duran açık eksisi) ayrılandan düşmüştür ama ürettiği satırda durur. Pay o kadar büyür;
 // emrin satırlardaki kendi netini aşan kısmı büyütmez (üretilmeden sayılan) ve yalnız kendi satırlarından alınır, öteki satırlara geçmez.
 export interface EmirPayi { uretimEmriId: number; miktar: bigint }
+// 4980: ayrılan kolun parçası geldiği emrin adıyla durur; kol onu kendi adıyla harcadığında satırdaki neti eksiye düşer. O kadarı, en yakınından
+// başlayarak geldiği emirlerin netinden gider. Onların netini aşan kısım kolun kendi eksisi olarak kalır.
+export function kolEksisiUstten(netler: ReadonlyMap<number, bigint>, ustleri: (emir: number) => readonly number[]): Map<number, bigint> {
+  const m = new Map(netler);
+  for (const kol of netler.keys()) {
+    for (const ust of ustleri(kol)) {
+      const eksi = -m.get(kol)!;
+      const duran = m.get(ust) ?? 0n;
+      const al = eksi < duran ? eksi : duran;
+      if (al <= 0n) continue;
+      m.set(kol, al - eksi);
+      m.set(ust, duran - al);
+    }
+  }
+  return m;
+}
 export function emirsizStatuPaylari(
   satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly (EmirPayi & { eksi?: bigint })[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
 ): Map<number, EmirPayi[]> {
@@ -1328,9 +1344,12 @@ export function emirsizStatuPaylari(
 
 // 4835: emirsiz lottaki şartlı satırın hareketleri sırayla okunur; emri yazılmamış çıkış da payları değiştirir. Üç torba tutulur: her emrin
 // kesin payı, kesin sahipsiz, belirsiz (hangi açık emrin olduğu bilinmeyen); toplamları satırın bakiyesidir, belirsiz ile sahipsiz tek
-// "emirsiz"dir. Emrin çıkışı kendi payından başlar; sonra sahipsiz, kapanmış emrin artığı, en son açık emirlerin payı gider.
+// "emirsiz"dir. Emrin çıkışı kendi payından başlar; kolda geldiği emirlerin payı (4980), sonra sahipsiz, kapanmış emrin artığı, en son açık
+// emirlerin payı gider.
 export interface SartliHareket { emirId: number | null; miktar: bigint }
-export function sartliHareketPaylari(hareketler: Iterable<SartliHareket>, kapali: ReadonlySet<number> = new Set()): { kesin: Map<number, bigint>; emirsiz: bigint } {
+export function sartliHareketPaylari(
+  hareketler: Iterable<SartliHareket>, kapali: ReadonlySet<number> = new Set(), ustleri: (emir: number) => readonly number[] = () => [],
+): { kesin: Map<number, bigint>; emirsiz: bigint } {
   const kesin = new Map<number, bigint>();
   let [sahipsiz, belirsiz, acik] = [0n, 0n, 0n];
   const enCok = (eldeki: bigint, istenen: bigint): bigint => (eldeki < istenen ? eldeki : istenen);
@@ -1356,10 +1375,11 @@ export function sartliHareketPaylari(hareketler: Iterable<SartliHareket>, kapali
       continue;
     }
     let kalan = -miktar;
-    if (emirId !== null) {
-      const kendi = enCok(kesin.get(emirId)!, kalan);
-      kesin.set(emirId, kesin.get(emirId)! - kendi);
-      kalan -= kendi;
+    for (const e of emirId === null ? [] : [emirId, ...ustleri(emirId)]) {
+      const pay = enCok(kesin.get(e) ?? 0n, kalan);
+      if (pay <= 0n) continue;
+      kesin.set(e, kesin.get(e)! - pay);
+      kalan -= pay;
     }
     const s = enCok(sahipsiz, kalan);
     sahipsiz -= s;
@@ -1737,6 +1757,31 @@ export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu
     if (k.kaliteDurumu === 'serbest') hak -= al;
   }
   return alinan;
+}
+
+// 4980: önce emrin kendi payı, sonra ayrılmamış kalan seçilir; aynı satırdan iki kez alınan tek hareketle düşer.
+export function satirBasinaTek<T extends { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }>(alinan: readonly T[]): T[] {
+  const m = new Map<string, T>();
+  for (const x of alinan) {
+    const a = [x.konumId, x.partiId, x.kaliteDurumu].join(':');
+    const once = m.get(a);
+    m.set(a, once === undefined ? x : { ...once, miktar: once.miktar + x.miktar });
+  }
+  return [...m.values()];
+}
+// Sıralı paylardan istenen kadarı, satır (parti) başına tek kalem; arkasından satırların kalanı. eksik: paylarla karşılanmayan.
+export function oncelikliSec(paylar: readonly { partiId: number | null; miktar: bigint }[], istenen: bigint): { satirlar: { partiId: number | null; miktar: bigint }[]; eksik: bigint } {
+  const [secilen, artan] = [new Map<number | null, bigint>(), new Map<number | null, bigint>()];
+  const ekle = (m: Map<number | null, bigint>, partiId: number | null, x: bigint): void => { if (x > 0n) m.set(partiId, (m.get(partiId) ?? 0n) + x); };
+  let eksik = istenen > 0n ? istenen : 0n;
+  for (const { partiId, miktar } of paylar) {
+    const duran = miktar > 0n ? miktar : 0n;
+    const al = duran < eksik ? duran : eksik;
+    eksik -= al;
+    ekle(secilen, partiId, al);
+    ekle(artan, partiId, duran - al);
+  }
+  return { satirlar: [secilen, artan].flatMap((m) => [...m].map(([partiId, miktar]) => ({ partiId, miktar }))), eksik };
 }
 
 // 4865: doğrudan sayılan hurda adıma gelen parçadır; emrin gelen hâlde payı (yolda olsa da) varken sayılmış parçasına dokunulmaz. Payı aşan

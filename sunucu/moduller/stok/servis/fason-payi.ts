@@ -1,10 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, kaliteSirasi } from '../kurallar.ts';
+import { binde, bindenMetin, kaliteSirasi, oncelikliSec } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { paylaraBol } from './kol-emri.ts';
 import { kaynakPaylari } from './rezerv-emri.ts';
-import { adimParcasininEmirleri, emrinAlabilecekleri } from './uretim.ts';
+import { adimParcasininEmirleri, emrinAlabilecekleri, type AlinabilirPay } from './uretim.ts';
 
 // 4758: fasona giden, firmadan dönen, aktarılan ve hurdaya düşen parça yalnız fason adımının emrinindir. Aynı kart ve statü bir istasyonda ya
 // da firmada başka emirle yan yana durabilir; satın alma lotunda emri partiden okunmaz.
@@ -16,8 +17,8 @@ interface Satir { partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: st
 export async function firmadakiPay(
   db: Db, b: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu | null }, serbest: bigint, emirler: readonly number[],
 ): Promise<bigint> {
-  const netler = await sorgular.yerdekiEmirNetleri(db, b);
-  const topla = (kendi: boolean): bigint => netler.filter((n) => emirler.includes(n.uretimEmriId) === kendi).reduce((t, n) => t + binde(n.net), 0n);
+  const netler = [...await paylaraBol(db, await sorgular.yerdekiEmirNetleri(db, b))];
+  const topla = (kendi: boolean): bigint => netler.filter(([e]) => emirler.includes(e) === kendi).reduce((t, [, net]) => t + net, 0n);
   const kalan = serbest - topla(false), kendi = topla(true);
   const pay = kalan > kendi ? kalan : kendi;
   return pay < serbest ? pay : serbest;
@@ -31,9 +32,10 @@ export const FASON_KALITELERI: readonly KaliteDurumu[] = ['serbest', 'sartli'];
 const BUTUN_KALITELER: readonly KaliteDurumu[] = [...FASON_KALITELERI, 'karar_bekliyor', 'red'];
 
 // Yarı parçanın konumdaki satırları, istenen kalitelerin sırasıyla: istasyonda emrin payı ve hiçbir emre ayrılmamış kalan (sayımla aynı
-// bölme, 4719); firmada emrin orada duranı. Başka emrin partisi hiç girmez.
+// bölme, 4719); firmada emrin orada duranı. Başka emrin partisi hiç girmez. İstasyonda önce bütün satırlardaki kendi payı alınsın diye (4980)
+// `istenen` verilince o kadarı sırasıyla ayrılır, satırların kalanı arkadan gelir.
 export async function fasonYariSatirlari(
-  db: Db, konumId: number, p: { malzemeId: number; statuId: number | null; emirPartisi: boolean }, a: FasonAdimi, kaliteler: readonly KaliteDurumu[] = FASON_KALITELERI,
+  db: Db, konumId: number, p: { malzemeId: number; statuId: number | null; emirPartisi: boolean }, a: FasonAdimi, kaliteler: readonly KaliteDurumu[] = FASON_KALITELERI, istenen = 0n,
 ): Promise<Satir[]> {
   const emirler = await fasonPartiEmirleri(db, a);
   const firmada = await sorgular.konumFirmasi(db, konumId) !== null;
@@ -62,6 +64,7 @@ export async function fasonYariSatirlari(
   // Kolun payı üstün ürettiği lotta değil, en eski ayrılmamış lotta görünebilir; sayımla aynı biçimde emrin oraya bıraktığı lot önce gider (4753).
   const kendi = new Set((await sorgular.emrinKonumdakiNeti(db, emirler, [], konumId, p.malzemeId, p.statuId)).map((n) => n.partiId));
   const l: Satir[] = [];
+  let kalan = istenen;
   for (const kaliteDurumu of kaliteler) {
     const bu = satirlar.filter((b) => b.kaliteDurumu === kaliteDurumu);
     if (bu.length === 0) continue;
@@ -69,8 +72,10 @@ export async function fasonYariSatirlari(
       ? await emrinAlabilecekleri(db, p.malzemeId, p.statuId, emirler,
         bu.map((b) => ({ konumId, partiId: b.partiId, partiEmriId: b.partiEmriId, donen: false, kaliteDurumu, serbest: bindenMetin(serbest(b)) })))
       : await kaliteliPaylar(db, { konumId, malzemeId: p.malzemeId, statuId: p.statuId, kaliteDurumu }, emirler, bu.map((b) => ({ partiId: b.partiId, partiEmriId: b.partiEmriId, serbest: serbest(b) })));
-    l.push(...[...alinabilir].sort(([x], [y]) => Number(kendi.has(y)) - Number(kendi.has(x)))
-      .map(([partiId, pay]) => ({ ...bu.find((b) => b.partiId === partiId)!, pay: bindenMetin(pay) })));
+    const sirali = [...alinabilir].sort((x, y) => x.sira - y.sira || Number(kendi.has(y.partiId)) - Number(kendi.has(x.partiId)));
+    const secim = oncelikliSec(sirali, kalan);
+    kalan = secim.eksik;
+    l.push(...secim.satirlar.map((x) => ({ ...bu.find((b) => b.partiId === x.partiId)!, pay: bindenMetin(x.miktar) })));
   }
   return l;
 }
@@ -87,12 +92,12 @@ export async function firmadakiYariSatirlari(
 async function kaliteliPaylar(
   db: Db, yer: { konumId: number; malzemeId: number; statuId: number | null; kaliteDurumu: KaliteDurumu }, emirler: readonly number[],
   satirlar: readonly { partiId: number | null; partiEmriId: number | null; serbest: bigint }[],
-): Promise<Map<number | null, bigint>> {
+): Promise<AlinabilirPay[]> {
   const bolunur = (b: (typeof satirlar)[number]): boolean => yer.statuId !== null && b.partiEmriId === null && b.serbest > 0n;
   const kaynak = (b: (typeof satirlar)[number]) => ({ ...yer, partiId: b.partiId, serbest: bindenMetin(b.serbest) });
   const pay = await kaynakPaylari(db, satirlar.filter(bolunur).map(kaynak));
-  return new Map(satirlar.map((b) => [b.partiId, !bolunur(b) ? b.serbest
-    : pay(kaynak(b)).filter((x) => x.uretimEmriId === null || emirler.includes(x.uretimEmriId)).reduce((t, x) => t + x.miktar, 0n)]));
+  return satirlar.flatMap((b): AlinabilirPay[] => (!bolunur(b) ? [{ partiId: b.partiId, sira: b.partiEmriId !== null ? 0 : 2, miktar: b.serbest }]
+    : pay(kaynak(b)).filter((x) => x.uretimEmriId === null || emirler.includes(x.uretimEmriId)).map((x) => ({ partiId: b.partiId, sira: x.uretimEmriId === null ? 2 : x.uretimEmriId === emirler[0] ? 0 : 1, miktar: x.miktar }))));
 }
 // Emrin ürünü (girdisiz rota) emrin partisindedir; kolla üstün parçası aynı partide aynı firmada durabilir. Firmadan önce serbest çıkar.
 export async function fasonUrunSatirlari(db: Db, konumId: number, malzemeId: number, a: FasonAdimi) {
