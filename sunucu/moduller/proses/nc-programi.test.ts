@@ -362,4 +362,44 @@ describe('proses: NC/CAM programı (gerçek PostgreSQL)', () => {
     assert.equal((await onayla(e.id, k.surum)).durum, 200);
     assert.deepEqual([await oku4(), await kunye(p4)], [[araya.operasyonId, 20, 20, 'onayli'], [['ORN-ARAYA.H', 20, 'onayli']]]);
   });
+
+  test('NO-5 ön rotanın "yeni NC" sayımı onaylı programı bugünkü numarasıyla bulur; belirsiz ve rotadan kalkmış program sayılmaz (4996)', async () => {
+    const p5 = await kart('nc-parca-on-rota', 'mamul', 8);
+    const ilk = await rotaYururluge(p5, null, [adim(null, 'ORN kaba', true), adim(null, 'ORN ince')]);
+    const kaba = (await dosya(p5)).operasyonlar[0]!;
+    const satir = (opNo: number) => ({
+      opNo, sinif: 'torna', operasyonTipiId: null, tanim: null, disIslem: null, disTur: null, standart: null, istasyonId: null, makineIdleri: [], aparat: null, takim: null, takimNotu: null,
+      olcumAleti: null, ayarDk: null, birimDk: null, onerilenAyarDk: null, onerilenBirimDk: null,
+    });
+    const onRota = await tamam<{ id: number }>('proses', 'POST', '/proses/on-rotalar/ekle', {
+      tanim: 'ORN dizilen', malzemeNo: p5, hamMalzeme: null, hamOlcu: null, sartnameNotu: null, ustId: null, balonNo: null, miktar: null, teminTipi: 'uretim', sertifikalar: [], notlar: null,
+      operasyonlar: [satir(10), satir(20)],
+    });
+    const onayli = async () => (await tamam<{ onRota: { operasyonlar: { opNo: number; onayliNc: boolean | null }[] } }>('proses', 'GET', `/proses/on-rotalar/${String(onRota.id)}`))
+      .onRota.operasyonlar.map((x) => [x.opNo, x.onayliNc]);
+    const e = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/nc-programlari/ekle', program({ malzemeNo: p5, operasyonId: kaba.operasyonId, ad: 'ORN-ONROTA.H' }));
+    assert.deepEqual(await onayli(), [[10, false], [20, false]]);
+    assert.equal((await onayla(e.id, e.surum)).durum, 200);
+    assert.deepEqual(await onayli(), [[10, true], [20, false]]);
+    await rotaYururluge(p5, ilk, [adim(20, 'ORN ince', true), adim(10, 'ORN kaba')]);
+    assert.deepEqual(await onayli(), [[10, false], [20, true]], 'numara bugünkü rotadan');
+    await rotaYururluge(p5, ilk, [adim(20, 'ORN ince', true)]);
+    assert.deepEqual(await onayli(), [[10, false], [20, false]], 'kalkan operasyon sayılmaz');
+    await rotaYururluge(p5, ilk, [adim(10, 'ORN kaba', true), adim(20, 'ORN ince')]);
+    assert.deepEqual(await onayli(), [[10, true], [20, false]]);
+    await o().sahip.sorgu('UPDATE proses_nc_programi SET operasyon_id = NULL WHERE id = $1', [e.id]);
+    assert.deepEqual(await onayli(), [[10, false], [20, false]], 'belirsiz program sayılmaz');
+  });
+
+  test('NO-6 bağlanan taslak taslak kalır; rotadan kalkmış operasyona program bağlanmaz (4996)', async () => {
+    const p6 = await kart('nc-parca-taslak', 'mamul', 9);
+    const ilk = await rotaYururluge(p6, null, [adim(null, 'ORN kaba', true), adim(null, 'ORN ince')]);
+    const [kaba, ince] = (await dosya(p6)).operasyonlar;
+    await rotaYururluge(p6, ilk, [adim(10, 'ORN kaba', true)]);
+    const e = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/nc-programlari/ekle', program({ malzemeNo: p6, operasyonId: null, ad: 'ORN-TASLAK.H', durum: 'taslak' }));
+    const yol = `/proses/nc-programlari/${String(e.id)}/operasyon`;
+    assert.equal((await istek('proses', 'POST', yol, { surum: e.surum, operasyonId: ince!.operasyonId })).durum, 400, 'yürürlükteki rotada yok');
+    await tamam('proses', 'POST', yol, { surum: e.surum, operasyonId: kaba!.operasyonId });
+    assert.deepEqual((await dosya(p6)).ncProgramlari.map((x) => [x.operasyonId, x.durum]), [[kaba!.operasyonId, 'taslak']]);
+  });
 });
