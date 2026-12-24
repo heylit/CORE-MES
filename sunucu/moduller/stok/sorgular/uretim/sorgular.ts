@@ -641,6 +641,21 @@ export const statudekiEmirPaylari = (db: Db, a: { malzemeId: number; konumId: nu
               WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.kaynak_konum_id = $2 AND t.statu_id IS NOT DISTINCT FROM $3::int AND t.uretim_emri_id IS NOT NULL) x
               GROUP BY x.emir, x.parti) n
       GROUP BY n.emir`, [a.malzemeId, a.konumId, a.statuId]);
+// 4989: konumdaki adım hâlinde, verilen partilerin (ve lotsuzun) hareketleri yazılış sırasıyla; emri yazılmamış olan da gelir. Geri alınan hareket ile
+// geri alması birlikte çıkarılır; yoldaki teslim sondadır: önce emirliler. Numaralı lot tek emrindir; numarası değişince eskisine bakmak gerekmez.
+export const konumdakiPartiHareketleri = (
+  db: Db, a: { malzemeId: number; konumId: number; statuId: number | null; partiler: readonly number[] },
+): Promise<{ partiId: number | null; kaliteDurumu: KaliteDurumu; uretimEmriId: number | null; miktar: string }[]> => db.sorgu(
+  `SELECT a.parti AS "partiId", a.kalite AS "kaliteDurumu", a.emir AS "uretimEmriId", a.m::text AS miktar FROM (
+     SELECT h.id, y.parti, COALESCE(y.kalite, 'serbest') AS kalite, h.uretim_emri_id AS emir, y.m
+       FROM stok_hareketi h CROSS JOIN LATERAL (VALUES (h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, h.kaynak_kalite_durumu, -h.miktar),
+            (h.hedef_konum_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, h.hedef_kalite_durumu, h.miktar)) AS y(konum, parti, statu, kalite, m)
+      WHERE h.malzeme_id = $1 AND (h.kaynak_konum_id = $2 OR h.hedef_konum_id = $2) AND y.konum = $2 AND y.statu IS NOT DISTINCT FROM $3::int
+        AND h.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+     UNION ALL
+     SELECT NULL, t.parti_id, t.kalite_durumu, t.uretim_emri_id, -t.miktar FROM stok_teslim t
+      WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.kaynak_konum_id = $2 AND t.statu_id IS NOT DISTINCT FROM $3::int) a
+    WHERE a.parti IS NULL OR a.parti = ANY($4::int[]) ORDER BY a.id NULLS LAST, a.emir NULLS LAST, a.m`, [a.malzemeId, a.konumId, a.statuId, [...a.partiler]]);
 // 4883: emrin adım hâline çevirdiği net miktar, istasyon başına. Parça çevrildikten sonra durduğu yere yazılır: önceki istasyondan doğrudan
 // alınan parça aynı harekette yer de değiştirir.
 export const emrinNetCevirmeleri = (
