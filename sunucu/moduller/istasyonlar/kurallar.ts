@@ -1,5 +1,5 @@
 import type { Islem } from '#paylasilan/islemler.ts';
-import type { Istasyon, KapasiteKaynagi, SablonIstasyonu, SablonMerkezi, SecimGrubu } from '#paylasilan/sozlesme/istasyonlar.ts';
+import type { Istasyon, KapasiteKaynagi, MakineCanliDurumu, MakineDurumuDegeri, SablonIstasyonu, SablonMerkezi, SecimGrubu } from '#paylasilan/sozlesme/istasyonlar.ts';
 
 // Makine durumunu bakımcı, vardiya sorumlusu ve müdür de değiştirir; tanımlar yöneticide kalır (karar 263 a). Uç ve dışa açık komut aynı kümeyi arar.
 // Makineyi düzenleyen durumunu da değiştirir (bölmeden önce tanım yazımı durumu da açıyordu).
@@ -17,6 +17,13 @@ export function eksikKayitIslemi(islemler: readonly string[], turler: readonly T
 
 // Arıza bildirimi yalnız arızaya geçişte gider; arıza sürerken yazılan açıklama ya da yeniden "arıza" yinelemez.
 export const arizayaGectiMi = (onceki: string | null, yeni: string): boolean => yeni === 'ariza' && onceki !== 'ariza';
+
+// Makinenin şu anki hâli. Elle girilen "çalışır" yalnız çalışabilir demektir: işi ve sinyali olmayan makine boştur.
+export type MakineIsi = 'calisiyor' | 'duruyor';
+export function makineCanliDurumu(g: { elle: MakineDurumuDegeri | null; is: MakineIsi | null; sinyal: boolean }): MakineCanliDurumu['durum'] {
+  if (g.elle === 'ariza' || g.elle === 'bakim') return g.elle;
+  return g.sinyal ? 'calisiyor' : g.is ?? 'bos';
+}
 
 export const KULLANIMDA_ILETISI = 'Kullanımdaki kayıt silinemez; pasife alın.';
 

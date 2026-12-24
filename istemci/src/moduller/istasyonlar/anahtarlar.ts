@@ -18,6 +18,7 @@ export const anahtarlar = {
   ekipUyeleri: ['istasyonlar', 'ekip-uyeleri'] as const,
   planAyarlari: ['istasyonlar', 'plan-ayarlari'] as const,
   makineDurumlari: ['istasyonlar', 'makine-durumlari'] as const,
+  makineCanliDurumlari: ['istasyonlar', 'makine-canli-durumlari'] as const,
   yetkinlikler: ['istasyonlar', 'yetkinlikler'] as const,
   panoOzeti: ['istasyonlar', 'pano-ozeti'] as const,
   rotaKullanimi: ['istasyonlar', 'rota-kullanimi'] as const,

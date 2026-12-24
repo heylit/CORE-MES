@@ -5,13 +5,14 @@ import {
   istasyonGuncellemeGovdesi, istasyonKaydiSemasi, istasyonKisiSorgusu, istasyonKisileriCevabi, istasyonSecimiCevabi, istasyonlarCevabi, kimlikParametresi,
   kisiIsMerkezleriCevabi, kisiIsMerkezleriGovdesi, kisiParametresi, kisiSecenekleriCevabi, makineGovdesi, makineGuncellemeGovdesi,
   makineKaydiSemasi, makineKisiSorgusu, makineKisileriCevabi, makineSorgusu, makinelerCevabi, operasyonTipiGovdesi, operasyonTipiGuncellemeGovdesi, operasyonTipiKaydiSemasi,
-  operasyonTipleriCevabi, panoOzetiCevabi, pasifSorgusu, kisiYetkinligiCevabi, makineDurumlariCevabi, makineDurumuGovdesi, planAyarlariCevabi, planAyariGovdesi,
+  operasyonTipleriCevabi, panoOzetiCevabi, pasifSorgusu, kisiYetkinligiCevabi, makineCanliDurumlariCevabi, makineDurumlariCevabi, makineDurumuGovdesi, planAyarlariCevabi, planAyariGovdesi,
   istasyonYetkinlikAyrintiGovdesi, yetkinlikAyrintiGovdesi, yetkinlikGecmisiCevabi, yetkinlikGovdesi, yetkinlikParametresi, yetkinliklerCevabi, istasyonCokluEkleGovdesi, istasyonTopluKaydetGovdesi, istasyonTopluTasiGovdesi, topluKaydetCevabi, makineCokluEkleGovdesi, makineTopluDurumGovdesi,
   ayarYetkinligiBelirleGovdesi, ayarYetkinligiParametresi, makineTopluTasiGovdesi, topluAktiflikGovdesi, yetkinlikTopluGovdesi, makineYetkinlikGovdesi, tezgahSiniriGovdesi,
   aparatKapasiteleriCevabi, aparatKapasitesi, tesisSablonuSonucu, aparatKapasitesiGovdesi, aparatKapasitesiGuncellemeGovdesi, aparatKapasitesiSilmeGovdesi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { aramaUclari } from './arama/uclar.ts';
 import { istasyonAcikIsleri } from './acik-isler.ts';
+import { makineCanliDurumlari } from './canli-durum.ts';
 import * as servis from './servis.ts';
 import { ISTASYON_KISI_SECEN_ISLEMLER, ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { MAKINE_DURUMU_ISLEMLERI } from './kurallar.ts';
@@ -427,6 +428,13 @@ export const uclar = [
     yetki: DURUM_OKUMA,
     cevap: makineDurumlariCevabi,
     isle: async ({ db }) => ({ durumlar: await servis.makineDurumlari(db) }),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/makine-canli-durumlari',
+    yetki: DURUM_OKUMA,
+    cevap: makineCanliDurumlariCevabi,
+    isle: async ({ db }) => ({ durumlar: await makineCanliDurumlari(db) }),
   }),
   uc({
     yontem: 'GET',

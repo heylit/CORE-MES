@@ -96,11 +96,13 @@ describe('grafik kabugu (kart 1773)', () => {
     ciz(<MakineDurumuKarti baslik="Makineler" simge="cpu" yuklendi makineler={[
       { anahtar: '1', kod: 'T-01', ad: 'Torna', ton: 'ariza', aciklama: 'Mil arızası' },
       { anahtar: '2', kod: 'T-02', ad: 'Torna', ton: 'calisiyor', aciklama: null },
+      { anahtar: '3', kod: 'T-03', ad: 'Torna', ton: 'duruyor', aciklama: null },
+      { anahtar: '4', kod: 'T-04', ad: 'Torna', ton: 'bos', aciklama: null },
     ]} />);
     const kutular = screen.getAllByRole('listitem');
     expect(kutular[0]?.textContent).toBe('T-01ArızalıMil arızası');
     expect(kutular[1]?.getAttribute('data-ton')).toBe('calisiyor');
-    expect(document.querySelector('.tc-gp-okuma')?.textContent).toBe('1 arızalı1 çalışabilir');
+    expect(document.querySelector('.tc-gp-okuma')?.textContent).toBe('1 arızalı1 duruyor1 çalışıyor1 boş');
   });
 
   it('eksen tavani okunur basamaga yuvarlanir', () => {
