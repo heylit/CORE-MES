@@ -830,4 +830,71 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     for (let i = 0; i < 10; i += 1) await yaz('100');
     assert.deepEqual(await say(), [once[0], once[1] + 10]);
   });
+
+  test('KM-OC5 ilk parça kararı yalnız kendi opunun ölçüsünü kapatır: op başlamadan numuneye girilen ölçü de kapanır, öteki opunki beklemeyi sürdürür', async () => {
+    const kalite = istekler(await girisYap('kaliteci4877'));
+    const urun = await planliUrun();
+    const [b1] = urun.balonlar;
+    const olc1 = (emir: number, opNo: number) => o().vt.tx(async (db) => {
+      const { id: numuneId } = await numuneIste(db, yoneticiId, { uretimEmriId: emir, opNo, balonlar: [b1], neden: 'Her 20 parça' });
+      return (await olcumYaz(db, yoneticiId, 'kalite', { uretimEmriId: emir, numuneId, olcumler: [{ balonId: b1, deger: '11' }] }))[0]!.id;
+    });
+    const emir = await baslamisEmir(true, urun, false);
+    const [on, yirmi] = [await olc1(emir, 10), await olc1(emir, 20)];
+    await o().vt.tx((db) => emirBaslat(db, operator, emir));
+    await kararBekleyen(emir, 2);
+    assert.deepEqual((await bekleyenleri(kalite, emir)).map((x) => x.olcumId), [on, yirmi]);
+    await o().vt.tx(async (db) => ilkParcaKarari(db, yoneticiId, emir, 'onay', await isEmri(emir, 10), GEREKCE));
+    assert.deepEqual((await bekleyenleri(kalite, emir)).map((x) => x.olcumId), [yirmi]);
+    assert.deepEqual([(await cevapla(kalite, on, 'yanlis-yazim')).statusCode, (await cevapla(kalite, yirmi, 'yanlis-yazim')).statusCode], [409, 200]);
+
+    // Adımı yazılı ölçüm: başka adımın kararı kapatmaz.
+    const adimli = await baslamisEmir(true, urun);
+    const olcum = await olc1(adimli, 10);
+    await o().sahip.sorgu(
+      "INSERT INTO kalite_merkezi_ilk_parca_karari (uretim_emri_id, karar, adet, kisi_id, is_emri_id, gerekce, olcu_durumu, eksik_olcu, sinir_disi_olcu, son_olcum_id) VALUES ($1, 'onay', 1, $2, $3, $4, 'tam', 0, 0, $5)",
+      [adimli, yoneticiId, await isEmri(adimli, 20), GEREKCE, olcum]);
+    assert.deepEqual((await bekleyenleri(kalite, adimli)).map((x) => x.olcumId), [olcum]);
+    assert.equal((await cevapla(kalite, olcum, 'yanlis-yazim')).statusCode, 200);
+  });
+
+  test('KM-OC6 son ölçüsü düşürülen balon yeniden ölçülür: eski uygun değer ne ilk parça ne numune onayını açar; yanlışlar yalnız kendi opunda ve kararına kadar görünür', async () => {
+    const [kalite, olcen] = [istekler(await girisYap('kaliteci4877')), await olcenKisi('olcen6')];
+    const urun = await planliUrun();
+    const [b1, b2, b3] = urun.balonlar;
+    const emir = await baslamisEmir(true, urun);
+    await kararBekleyen(emir, 2);
+    const isEmriId = await isEmri(emir, 10);
+    const panel = async () => (await kalite.oku(`/ilk-parca/${String(emir)}/olculer?isEmriId=${String(isEmriId)}`)).json() as {
+      sonOlcumId: number; olculer: { son: { deger: string } | null; yanlislar: { deger: string }[] }[];
+    };
+    const onayla = async () => kalite.yaz(`/ilk-parca/${String(emir)}/karar`, { karar: 'onay', isEmriId, sonOlcumId: (await panel()).sonOlcumId });
+    const dusur = async () => { for (const x of await bekleyenleri(kalite, emir)) assert.equal((await cevapla(kalite, x.olcumId, 'yanlis-yazim')).statusCode, 200); };
+    await olc(emir, 10, [{ balonId: b1, deger: '10' }, { balonId: b2, deger: '5' }, { balonId: b3, nitel: 'gecer' }]);
+    await olc(emir, 10, [{ balonId: b1, deger: '11' }]);
+    await olc(emir, 20, [{ balonId: b1, deger: '12' }]);
+    await dusur();
+    assert.deepEqual((await panel()).olculer.map((x) => [x.son === null, x.yanlislar.map((y) => Number(y.deger))]), [[true, [11]], [false, []], [false, []]]);
+    const red = await onayla();
+    assert.deepEqual([red.statusCode, /2\/3 ölçü girildi/.test(red.json().mesaj)], [400, true], red.body);
+    await olc(emir, 10, [{ balonId: b1, deger: '10.01' }]);
+    const onay = await onayla();
+    assert.equal(onay.statusCode, 200, onay.body);
+    await kararBekleyen(emir, 1);
+    assert.deepEqual((await panel()).olculer.map((x) => x.yanlislar), [[], [], []], 'karara bağlanan turun yanlışı sonraki turda görünmez');
+
+    const numuneId = (await kalite.yaz('/studyo/numuneler/iste', { uretimEmriId: emir, opNo: 10, balonlar: [b1], neden: 'Her 20 parça' })).json().numune.id as number;
+    const yaz = async (deger: string) => assert.equal((await olcen.yaz('/studyo/olcumler/yaz', { uretimEmriId: emir, numuneId, olcumler: [{ balonId: b1, deger }] })).statusCode, 200);
+    const karar = () => kalite.yaz(`/studyo/numuneler/${String(numuneId)}/karar`, { karar: 'onay' });
+    const girilen = async () => ((await kalite.oku(`/olcum-isleri/${String(numuneId)}`)).json() as { is: { girilen: number } }).is.girilen;
+    await yaz('10');
+    await yaz('11');
+    assert.deepEqual((await bekleyenleri(kalite, emir)).map((x) => x.yanlisSayisi), [0], 'başkasının yanlışı sayılmaz');
+    await dusur();
+    assert.equal(await girilen(), 0);
+    assert.equal((await karar()).statusCode, 400);
+    await yaz('10');
+    assert.equal(await girilen(), 1);
+    assert.equal((await karar()).statusCode, 200);
+  });
 });

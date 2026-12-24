@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { SAYILAN } from '../olcum-cevabi/sorgular.ts';
+import { DUSEN_ISARETI } from '../olcum-cevabi/sorgular.ts';
 import type { IlkParcaOlcumu } from './kurallar.ts';
 
 export interface BekleyenAdimAnahtari { uretimEmriId: number; isEmriId: number }
@@ -17,9 +17,9 @@ const donemde = (id: string, zaman: string) => `(d.zaman IS NULL OR CASE WHEN d.
 export function donemOlcumleri(db: Db, adimlar: readonly BekleyenAdimAnahtari[]): Promise<(IlkParcaOlcumu & { isEmriId: number })[]> {
   return db.sorgu(
     `SELECT DISTINCT ON (a.is_emri_id, o.balon_id, n.op_no) a.is_emri_id AS "isEmriId", o.balon_id AS "balonId", o.id::int AS id, o.deger::text AS deger, o.nitel,
-            n.op_no AS "numuneOpNo", o.kisi_id AS "kisiId", to_json(o.zaman) #>> '{}' AS zaman, o.kaynak
+            n.op_no AS "numuneOpNo", o.kisi_id AS "kisiId", to_json(o.zaman) #>> '{}' AS zaman, o.kaynak, ${DUSEN_ISARETI('o')}
        ${DONEM}
-       JOIN kalite_merkezi_olcum o ON o.uretim_emri_id = a.emir_id AND ${donemde('o.id', 'o.zaman')} AND ${SAYILAN('o')}
+       JOIN kalite_merkezi_olcum o ON o.uretim_emri_id = a.emir_id AND ${donemde('o.id', 'o.zaman')}
        LEFT JOIN kalite_merkezi_numune n ON n.id = o.numune_id
       ORDER BY a.is_emri_id, o.balon_id, n.op_no, o.id DESC`,
     [adimlar.map((a) => a.uretimEmriId), adimlar.map((a) => a.isEmriId)],

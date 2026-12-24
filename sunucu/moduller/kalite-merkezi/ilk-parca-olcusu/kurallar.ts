@@ -5,7 +5,7 @@ export type OlcusuzOnayKipi = 'durdur' | 'sor' | 'gec';
 
 export interface IlkParcaBalonu { id: number; no: number; nominal: string; kritik: boolean; alt: string | null; ust: string | null }
 export interface IlkParcaResmi { balonlar: readonly IlkParcaBalonu[]; gruplar: readonly { balonlar: readonly number[]; operasyonlar: readonly number[] }[] }
-export interface IlkParcaOlcumu { balonId: number; id: number; deger: string | null; nitel: 'gecer' | 'gecmez' | null; numuneOpNo: number | null; kisiId: number; zaman: string; kaynak: 'operator' | 'kalite' | 'cmm' }
+export interface IlkParcaOlcumu { balonId: number; id: number; deger: string | null; nitel: 'gecer' | 'gecmez' | null; numuneOpNo: number | null; kisiId: number; zaman: string; kaynak: 'operator' | 'kalite' | 'cmm'; dustu: boolean }
 export interface IlkParcaOlcuGirdisi {
   // Numune emrin kendi OP numarasını taşır; balon grubu ve plan operasyonun kimliğine bağlıdır. Kimliği bilinmeyen adımda operasyon boştur.
   opNo: number | null;
@@ -41,7 +41,7 @@ function beklenenBalonlar(g: IlkParcaOlcuGirdisi): IlkParcaBalonu[] {
 
 // Ölçülecek balonlar ve sayılan son ölçümleri. `olcumler` emrin bu dönemdeki ölçümleridir (dönem sorguda kesilir). Uygunluk balonun bugünkü
 // sınırından yeniden hesaplanır: sınır değiştiyse eski sonuç taşınmaz. Numunesiz ölçümün hangi opta yapıldığı yazılı değildir; balon birden çok
-// opa düşüyorsa sayılmaz.
+// opa düşüyorsa sayılmaz. Son ölçümü "yanlış yazım" diye düşürülen balon ölçülmemiştir: eski değer önceki parçanın olabilir.
 export interface IlkParcaSatiri { balon: IlkParcaBalonu; son: (IlkParcaOlcumu & { uygun: boolean }) | null }
 export function ilkParcaSatirlari(g: IlkParcaOlcuGirdisi): IlkParcaSatiri[] {
   const { opNo } = g;
@@ -60,7 +60,7 @@ export function ilkParcaSatirlari(g: IlkParcaOlcuGirdisi): IlkParcaSatiri[] {
   }
   return beklenen.map((balon) => {
     const o = son.get(balon.id);
-    if (o === undefined) return { balon, son: null };
+    if (o === undefined || o.dustu) return { balon, son: null };
     const sonuc = olcumSonucu(balon, { deger: o.deger ?? undefined, nitel: o.nitel ?? undefined });
     return { balon, son: 'ret' in sonuc ? null : { ...o, uygun: sonuc.uygun } };
   });
