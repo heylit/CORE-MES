@@ -190,7 +190,7 @@ export function Simulasyon() {
             <div className="tc-dhp-kanit">
               <div className="tc-dhp-kanit-ust">
                 <b><PSimge ad="clip" /> Hangi kanıtları gösterebilirsiniz?</b>
-                {dokunuldu && oneri ? <span className="tc-dhy-ton-bilgi">{`Önerilen puan: ${ONERI[oneri] ?? oneri}`}</span> : <small className="tc-dhy-ton-soluk">Gösterebildiklerinizi işaretleyin</small>}
+                {dokunuldu && oneri ? <span className="tc-dhy-ton-bilgi">{`Önerilen puan: ${ONERI[oneri] ?? oneri}`}</span> : yaz && <small className="tc-dhy-ton-soluk">Gösterebildiklerinizi işaretleyin</small>}
               </div>
               {qx.ev.map((k, i) => (
                 <IsaretKutusu key={k} etiket={k} checked={!!isaretler[i]} disabled={!yaz} onChange={(ev) => { kanitDegis(i, ev.target.checked); }} />
