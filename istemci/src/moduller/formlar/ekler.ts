@@ -30,7 +30,7 @@ export const boyMetni = (bayt: number): string =>
 export const ekYolu = (kayitId: number, oge: string, ozet: string): string => `/formlar/kayitlar/${String(kayitId)}/ekler/${oge}/${ozet}`;
 
 const pdfMi = (d: File) => d.type === 'application/pdf' || (d.type === '' && /\.pdf$/i.test(d.name));
-const resimMi = (d: File) => d.type.startsWith('image/') || heicMi(d);
+export const resimMi = (d: File) => d.type.startsWith('image/') || heicMi(d);
 export const TUR_UYMAZ = 'Yalnız fotoğraf (PNG, JPEG, WEBP) ya da PDF eklenir.';
 async function icerik(d: File): Promise<{ veri: Uint8Array; ad: string }> {
   if (resimMi(d)) return fotografHazirla(d);

@@ -133,6 +133,8 @@ export const sablonOzetiSemasi = z.object({
   revTarihi: z.iso.date().nullable(),
   guncelleme: zamanSemasi.nullable(),
   surum: surumSemasi,
+  // Yalnız yayındakiler listesinde: okuyan kişi bu formu doldurabilir mi ("Form ekle" yalnız bunları gösterir).
+  doldurulur: z.boolean().optional(),
   // Yalnız tasarım listesinde: topluca yayımlamada formu neyin durduracağı.
   tasarim: z.object({ kisisel: z.boolean(), onaylayanVar: z.boolean(), bosHucre: z.number().int(), ...asilRevizyon }).optional(),
 });

@@ -4,6 +4,7 @@ import type {
   BaglantiTuru, IstasyonlarCevabi, SurumluMakine, MakineGovdesi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { Girdi, IsaretKutusu, OnayPenceresi, Secim } from '../../ortak/arayuz/index.ts';
+import { KayitBolumleri } from '../../ortak/rota/kayit-bolumleri.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -51,7 +52,13 @@ export function MakineFormu({ kayit, kapat }: { kayit: SurumluMakine | null; kap
         sil={kayit ? () => silOnayiYaz(true) : undefined}
         mesgul={mesgul}
         hata={hata}
-        ek={kayit ? <><MakineDurumuPaneli makineId={kayit.id} /><KisiPaneli tur="makine" hedefId={kayit.id} /></> : undefined}
+        ek={kayit ? (
+          <>
+            <MakineDurumuPaneli makineId={kayit.id} /><KisiPaneli tur="makine" hedefId={kayit.id} />
+            {/* Form istasyona bağlanır: "Tezgâh" alanı istasyondan seçilir ve dolu gelir. */}
+            {istasyonu !== undefined && <KayitBolumleri sayfadaKal baglam={{ tur: 'istasyon', id: istasyonu.id, ad: `${istasyonu.kod} ${istasyonu.ad}`.slice(0, 200) }} />}
+          </>
+        ) : undefined}
       >
         <Girdi etiket="Kod" value={kod} onChange={(o) => kodYaz(o.target.value)} required maxLength={24} ipucu="Büyük harfe çevrilir." />
         <Girdi etiket="Ad" value={ad} onChange={(o) => adYaz(o.target.value)} required />
