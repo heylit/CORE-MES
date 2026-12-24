@@ -20,7 +20,7 @@ import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 // alanın istasyonunda serbestse iade teslimi açılır.
 const DEPO_DURUMLARI = ['acik', 'stok_yok', 'hazirlaniyor'] as const;
 const SAYFA = 100;
-export function useDepoIstekleri(acik: boolean): { istekler: MalzemeIstegi[]; gizli: number; bekliyor: boolean; hata: unknown; yenile: () => void } {
+function useDepoIstekleri(acik: boolean): { istekler: MalzemeIstegi[]; gizli: number; bekliyor: boolean; hata: unknown; yenile: () => void } {
   const l = useQueries({ queries: DEPO_DURUMLARI.map((durum) => ({
     queryKey: anahtarlar.liste('malzeme-istekleri', { durum, sayfa: 1, sayfaBoyu: SAYFA, sirala: 'acilis', yon: 'artan' }),
     queryFn: () => api.get<MalzemeIstekleriCevabi>(`/stok/malzeme-istekleri?${new URLSearchParams({ durum, sayfa: '1', sayfaBoyu: String(SAYFA), sirala: 'acilis', yon: 'artan' })}`),
