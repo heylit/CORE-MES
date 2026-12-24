@@ -78,16 +78,16 @@ describe('4715 Katalog: tür sekmeleri', () => {
 
   test('sütunlar türe göre: hammaddede kalitenin yanında durum, mamulde resim; stok yalnız okuyana', async () => {
     await ac(STOKCU);
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Stok', 'Onay', 'Kalite', 'Ölçü']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Stok', 'Onay', 'Kalite', 'Ölçü', 'Açan / düzenleyen']);
     fireEvent.click(sekme(/^Hammadde/));
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Kalite', 'Form', 'Ölçü', 'Stok', 'Onay']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Kalite', 'Form', 'Ölçü', 'Stok', 'Onay', 'Açan / düzenleyen']);
     expect(within(tablo()).getByText(/Islah|\+QT/)).toBeTruthy();
     const panel = diger();
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'Durum' }));
     expect(basliklar()).toContain('Durum');
     expect(within(tablo()).getAllByText(/Islah|\+QT/)).toHaveLength(1);
     fireEvent.click(sekme(/^Mamul/));
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'Stok', 'Onay']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'Stok', 'Onay', 'Açan / düzenleyen']);
     cleanup();
     await ac(OKUYAN);
     fireEvent.click(sekme(/^Hammadde/));
@@ -107,7 +107,7 @@ describe('4715 Katalog: tür sekmeleri', () => {
     fireEvent.click(sekme(/^Hammadde/));
     expect(basliklar()).not.toContain('Kalite');
     fireEvent.click(within(diger()).getByRole('button', { name: 'Sütun düzenini sıfırla' }));
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Kalite', 'Form', 'Ölçü', 'Onay']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Kalite', 'Form', 'Ölçü', 'Onay', 'Açan / düzenleyen']);
   });
 
   test('yeni sekmede görünmeyen sütunun süzgeci kalkar; liste sessizce dar kalmaz', async () => {
