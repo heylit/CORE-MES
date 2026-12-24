@@ -1,5 +1,6 @@
 import type { KayitlarCevabi, TezgahlarCevabi } from '../paylasilan/sozlesme/cnc-kurulum.ts';
 import { tezgahKimligi } from '../paylasilan/sozlesme/cnc-tezgah-kurali.ts';
+import { sahteKayit } from './cnc-sahte-kayit.ts';
 import { ADRES, expect, test } from './ortak.ts';
 
 // CNC Kurulum 3B sahnesinin yazılım çizicisinde zorla çizildiği testler (cnc-kurulum-yeni.spec.ts'den ayrıldı, 1324).
@@ -83,6 +84,7 @@ test.describe('3B sahne', () => {
   test('2B modda Ham Malzeme çizilir, seçim hatırlanır', async ({ page, ac, ag }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => { (globalThis as { tmiv2Sahne3B?: string }).tmiv2Sahne3B = 'zorla'; });
+    await sahteKayit(page);
     const secici = page.getByRole('group', { name: 'Çizim modu' });
     for (const yol of ['hammadde']) {
       await ac(`/cnc-kurulum/yeni/${yol}`);

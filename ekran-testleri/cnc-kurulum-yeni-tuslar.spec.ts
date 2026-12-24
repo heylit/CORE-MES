@@ -1,3 +1,4 @@
+import { sahteKayit } from './cnc-sahte-kayit.ts';
 import { expect, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
@@ -11,6 +12,7 @@ const odakSirasi = (page: Page): Promise<number> => page.evaluate(() => {
 });
 
 test('fareyle seçilen sekmede oklar çarkı gezer, sekme değişmez', async ({ page, ac, ag }) => {
+  await sahteKayit(page);
   await ac('/cnc-kurulum/yeni/ana-sayfa');
   const sekme = page.getByRole('tab', { name: 'Kurulum' });
   await sekme.click();
@@ -31,6 +33,7 @@ test('fareyle seçilen sekmede oklar çarkı gezer, sekme değişmez', async ({ 
 });
 
 test('Tab ile gelinen sekmede oklar sekmeler arasında gezer', async ({ page, ac }) => {
+  await sahteKayit(page);
   await ac('/cnc-kurulum/yeni/ana-sayfa');
   const sekme = page.getByRole('tab', { name: 'Kurulum' });
   await sekme.click();
