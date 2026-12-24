@@ -497,7 +497,7 @@ export const malzemeAyrintiCevabi = z.object({
   statuKirilimi: z.array(z.object({ statuId: z.number().int().nullable(), miktar: ondalikMetinSemasi, ilkGiris: zamanSemasi })),
   // Rota tanımında bu karta açılmış ama stoğu olmayan statüler (salt okunur); ad ve renk `GET /stok/statuler`'dan.
   tanimliStatuler: z.array(z.object({ statuId: z.number().int() })),
-  // Statüdeki malzemenin açık üretim emirlerine ayrılanı (rezerve); ayrılmayan statülü kısmı aynı ürün + OP'nin herhangi bir emri kullanır.
+  // Statüdeki malzemenin açık üretim emirlerine ayrılanı (rezerve); ayrılmayan statülü kısmın sahipsizini aynı ürün + OP'nin herhangi bir emri, bitmiş işten artanını yalnız onayla verilen iş kullanır.
   rezerveler: z.lazy(() => rezerveSatirlari),
   // Açılışta "Stoktan rezerve et" denen ve bu malzemeden ayrılanı ihtiyacına yetmeyen açık emirler, ayrılma sırasıyla (mal kabulde gelen
   // malzeme bu sırayla ayrılır).
@@ -2275,6 +2275,34 @@ export const statuluKarsilastirmaCevabi = z.object({
   })),
 });
 export type StatuluKarsilastirmaCevabi = z.output<typeof statuluKarsilastirmaCevabi>;
+// 4985: bitmiş ya da iptal edilmiş işten artan işlenmiş parça, durduğu satırla. butun: numaralı üretim lotu, bölünmeden verilir. engel: parça şu an
+// verilemiyorsa nedeni. devirler: geri alınmamış son onaylar.
+export const artanParcalarCevabi = z.object({
+  satirlar: z.array(z.object({
+    malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), statuId: z.number().int(), konumId: z.number().int(), konumKod: z.string(),
+    partiId: z.number().int().nullable(), lotNo: z.string().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI), eskiEmirId: z.number().int(), eskiEmirNo: z.string().nullable(),
+    miktar: ondalikMetinSemasi, butun: z.boolean(), engel: z.string().nullable(),
+  })),
+  devirler: z.array(z.object({
+    id: z.number().int(), malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), statuId: z.number().int(), konumKod: z.string(), lotNo: z.string().nullable(),
+    miktar: ondalikMetinSemasi, eskiEmirNo: z.string().nullable(), yeniEmirNo: z.string().nullable(), kisiAd: z.string().nullable(), zaman: zamanSemasi,
+  })),
+});
+export type ArtanParcalarCevabi = z.output<typeof artanParcalarCevabi>;
+export const artanHedefleriSorgusu = z.object({ eskiEmirId: z.coerce.number().int().positive() });
+// Aynı ürünün açık işleri; engel: parça bu işe verilemiyorsa nedeni.
+export const artanHedefleriCevabi = z.object({
+  isler: z.array(z.object({ uretimEmriId: z.number().int(), emirNo: z.string(), adet: z.number().int(), engel: z.string().nullable() })),
+});
+export type ArtanHedefleriCevabi = z.output<typeof artanHedefleriCevabi>;
+export const artanVerGovdesi = z.object({
+  malzemeId: kimlik, konumId: kimlik, partiId: kimlik.nullable(), statuId: kimlik, kaliteDurumu: z.enum(['serbest', 'sartli']), eskiEmirId: kimlik, uretimEmriId: kimlik, miktar: miktarSemasi,
+});
+export type ArtanVerGovdesi = z.input<typeof artanVerGovdesi>;
+export type ArtanVerKomutu = z.output<typeof artanVerGovdesi>;
+// eksiKalan: yeni işin eksisi, parça işin istasyonunda alınana kadar açık kalır.
+export const artanVerCevabi = z.object({ devirId: z.number().int().nullable(), eksiKalan: z.boolean() });
+export type ArtanVerCevabi = z.output<typeof artanVerCevabi>;
 export const rezerveEtGovdesi = z.object({ malzemeId: kimlik, statuId: kimlik, uretimEmriId: kimlik, miktar: miktarSemasi });
 export type RezerveEtGovdesi = z.input<typeof rezerveEtGovdesi>;
 export type RezerveEtKomutu = z.output<typeof rezerveEtGovdesi>;

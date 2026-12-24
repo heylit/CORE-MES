@@ -1396,7 +1396,7 @@ export function kolEksisiUstten(netler: ReadonlyMap<number, bigint>, ustleri: (e
   return m;
 }
 export function emirsizStatuPaylari(
-  satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly (EmirPayi & { eksi?: bigint })[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
+  satirlar: readonly { id: number; miktar: bigint; artan?: bigint }[], rezervler: readonly (EmirPayi & { eksi?: bigint })[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
 ): Map<number, EmirPayi[]> {
   const satirKalani = satirlar.map((x) => (x.miktar > 0n ? x.miktar : 0n));
   const kendisi = (satirId: number, emir: number): bigint => kendi.get(satirId)?.find((k) => k.uretimEmriId === emir)?.miktar ?? 0n;
@@ -1408,10 +1408,10 @@ export function emirsizStatuPaylari(
     return { id: r.uretimEmriId, ayrilan, kalan: ayrilan + (ek > 0n ? ek : 0n) };
   });
   const paylar = satirlar.map(() => new Map<number, bigint>());
-  const dagit = (istenen: (satirId: number, e: { id: number; kalan: bigint }) => bigint): void => {
+  const dagit = (istenen: (satirId: number, e: { id: number; kalan: bigint }, kalan: bigint, artan: bigint) => bigint): void => {
     for (const e of emirler) {
       for (const [i, x] of satirlar.entries()) {
-        const al = [istenen(x.id, e), satirKalani[i]!, e.kalan].reduce((a, b) => (b < a ? b : a));
+        const al = [istenen(x.id, e, satirKalani[i]!, x.artan ?? 0n), satirKalani[i]!, e.kalan].reduce((a, b) => (b < a ? b : a));
         if (al <= 0n) continue;
         satirKalani[i] = satirKalani[i]! - al;
         e.kalan -= al;
@@ -1421,6 +1421,8 @@ export function emirsizStatuPaylari(
   };
   dagit((satirId, e) => kendisi(satirId, e.id));
   for (const e of emirler) if (e.kalan > e.ayrilan) e.kalan = e.ayrilan;
+  // Bitmiş işten artan parça (4985) onaysız kullanılmaz: yeri bilinmeyen ayrılan önce öteki parçalarda aranır.
+  dagit((_, e, kalan, artan) => (kalan - artan < e.kalan ? kalan - artan : e.kalan));
   dagit((_, e) => e.kalan);
   return new Map(satirlar.flatMap((x, i) => (paylar[i]!.size === 0 ? []
     : [[x.id, [...paylar[i]!].map(([uretimEmriId, miktar]) => ({ uretimEmriId, miktar })).sort((a, b) => a.uretimEmriId - b.uretimEmriId)] as const])));

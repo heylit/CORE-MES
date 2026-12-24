@@ -238,7 +238,7 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     return { ...x, mm, hm, a, e, b, statu, miktar };
   }
   type Kurulum = Awaited<ReturnType<typeof kurulum>>;
-  const bagla = (lot: number, emir: number, kim = 'depo') =>
+  const bagla = (lot: number, emir: number, kim = 'planlama_proje') =>
     istek<Hata & { yeni: { id: number; lotNo: string }; sonOpNo: number | null; uyari: string }>(kim, 'POST', `/stok/uretim-lotlari/${String(lot)}/emre-bagla`, { uretimEmriId: emir });
   // Bağlamada değişmemesi gerekenler ve değişenler (Test ortak ölçümleri, Risk rezerve koşul 4).
   async function bagliOlc(x: Kurulum, yeniId: number) {
@@ -427,7 +427,7 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
 
   test('T9 aynı istek-kimliği: ilk cevap döner, tek yeni lot, stok bir kez taşınır', async () => {
     const x = await kurulum();
-    const baslik = { cookie: cerezler.get('depo') ?? '', [ISTEK_KIMLIGI_BASLIGI]: randomUUID() };
+    const baslik = { cookie: cerezler.get('planlama_proje') ?? '', [ISTEK_KIMLIGI_BASLIGI]: randomUUID() };
     const gonder = () => app.inject({ method: 'POST', url: `/api/stok/uretim-lotlari/${String(x.ul.id)}/emre-bagla`, headers: baslik, payload: { uretimEmriId: x.b } });
     const a = await gonder();
     const b = await gonder();
@@ -440,6 +440,8 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     const x = await kurulum();
     const once = await satirSayilari();
     assert.equal((await bagla(x.ul.id, x.b, 'operator')).durum, 403);
+    const d = await bagla(x.ul.id, x.b, 'depo');
+    assert.deepEqual([d.durum, d.govde.mesaj], [403, `${x.ul.lotNo}: lot bitmiş işten arttı; Planlama onayı gerekir.`], 'bitmiş işin lotu depodan verilemez (4985)');
     const c = await app.inject({ method: 'POST', url: `/api/stok/uretim-lotlari/${String(x.ul.id)}/emre-bagla`, headers: { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, payload: { uretimEmriId: x.b } });
     assert.equal(c.statusCode, 401);
     assert.deepEqual(await satirSayilari(), once);

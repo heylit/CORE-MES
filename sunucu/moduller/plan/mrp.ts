@@ -7,7 +7,7 @@ import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
-import { ihtiyacaVerilen, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
+import { artanIhtiyacParcalari, ihtiyacaVerilen, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
 import { acikEmirCiktilari, acikEmirler, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
@@ -68,10 +68,11 @@ export async function lotluAgaclar(
 // 4620 D7d2a (9 a): sahipsiz üretim lotu (kapalı emirden kalan ara lot) aynı ürün, rota revizyonu ve mamul revizyonundaki açık emre
 // atanır; lotun geçtiği adımların hammaddesi o emrin brütünden düşer. Liste stok okumasıdır: stok görmeyene düşüm yok (brüt bugünkü gibi).
 // Risk 3: tek kaynak sahipsizUretimLotlari; bağlı (rezerveli) lot listede yoktur, emrin zincirinde sayılır.
+// 4985: lotsuz ya da satın alma lotundaki artan parça da lot gibi düşer; başka işe geçişi Planlama onayı bekler.
 // Risk 3: sahipsiz lot listesi MRP turunda bir kez okunur; emre atama (D7d2a) ve ağaç (D7d2b) aynı listeyi görür.
 export async function sahipsizLotlariOku(db: Db, stokGorunur: boolean): Promise<SahipsizLot[]> {
   if (!stokGorunur) return [];
-  return (await sahipsizUretimLotlari(db)).lotlar.map((l) => ({
+  return [...(await sahipsizUretimLotlari(db)).lotlar, ...await artanIhtiyacParcalari(db)].map((l) => ({
     id: l.id, lotNo: l.lotNo, urunMalzemeNo: l.urunMalzemeNo, rotaRevizyonuId: l.rotaRevizyonuId, mamulRevizyonu: l.mamulRevizyonu,
     sonOpNo: l.sonOpNo, belirsiz: l.belirsiz, adet: l.adet, kalite: l.kalite, engel: lotMrpEngeli(l.engel, l.statulu),
   }));

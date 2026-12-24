@@ -1791,6 +1791,11 @@ describe('emirsizStatuPaylari (4481 D2)', () => {
     assert.deepEqual(p([[1, 5]], []), []);
     assert.deepEqual(p([[1, 0]], [[8, 3]]), []);
   });
+  test('4985: yeri bilinmeyen ayrılan önce bitmiş işten artan olmayan parçadan karşılanır; yetmezse ondan', () => {
+    const q = (rezerv: number) => [...emirsizStatuPaylari([{ id: 1, miktar: 3000n, artan: 3000n }, { id: 2, miktar: 4000n, artan: 1000n }], [{ uretimEmriId: 8, miktar: BigInt(rezerv) * 1000n }])]
+      .map(([id, x]) => [id, x.map((y) => Number(y.miktar / 1000n))]);
+    assert.deepEqual([q(3), q(5), q(9)], [[[2, [3]]], [[1, [2]], [2, [3]]], [[1, [3]], [2, [4]]]]);
+  });
   // 4700: emir önce kendi ürettiği satırdan alır; her durumda satırın toplamı miktarını, emrin toplamı rezervini aşmaz.
   const k = (satirlar: [number, number][], rezervler: [number, number][], kendi: [satir: number, emir: number, miktar: number][]) => {
     const m = new Map<number, { uretimEmriId: number; miktar: bigint }[]>();

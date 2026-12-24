@@ -1,12 +1,12 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import type { AcilanKart, KaliteDurumu, RefakatPartisiKartiCevabi, SahipsizUretimLotlariCevabi, UretimLotlariCevabi, UretimLotuBirlesmeCevabi, UretimLotuBolmeCevabi, UretimLotuSoyuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { revizyonKunyeleri } from '../../rota/disari.ts';
-import { emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, kapananAileler, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -1016,7 +1016,8 @@ export async function sahipsizUretimLotlari(db: Db, urunMalzemeNo?: number | nul
 }
 
 export interface EmreBaglamaSonucu { yeni: { id: number; lotNo: string }; sonOpNo: number | null; uyari: string }
-export async function lotuEmreBagla(db: Db, kisiId: number, lotId: number, hedefId: number): Promise<EmreBaglamaSonucu> {
+// artanVerebilir: çağıranın bitmiş işten artan parçayı başka işe verme yetkisi (4985).
+export async function lotuEmreBagla(db: Db, kisiId: number, lotId: number, hedefId: number, artanVerebilir: boolean): Promise<EmreBaglamaSonucu> {
   const on = (await sorgular.birlesmeLotlari(db, [lotId]))[0];
   if (on === undefined) throw bulunamadi('Üretim lotu bulunamadı.');
   const hedef = await uretimEmriOzeti(db, hedefId);
@@ -1037,6 +1038,7 @@ export async function lotuEmreBagla(db: Db, kisiId: number, lotId: number, hedef
   const engel = lotDevirEngeli(d.lot, adim, await opNolari(db, d.ham.uretimEmriId))
     ?? hedefDevirEngeli(d.lot, { acik: hedefDurum !== undefined && ACIK_DURUMLAR.includes(hedefDurum), urunMalzemeNo: hedef.malzemeNo, rotaRevizyonuId: hedef.kaynakRotaRevizyonId, mamulRevizyonu: hedefRev });
   if (engel !== null) throw engel.cakisma ? cakisma(engel.ileti) : dogrulama(engel.ileti, 'uretimEmriId');
+  if (!artanVerebilir && (await kapananAileler(db, [d.ham.uretimEmriId])).length > 0) throw yetkiYok(`${d.ham.lotNo}: lot bitmiş işten arttı; Planlama onayı gerekir.`);
   const ek = sonrakiEk(kok, 'bolme');
   if (!ek.tamam) throw dogrulama(ek.neden, 'uretimEmriId');
   const kaynaklar = d.partiler.flatMap((p) => {
