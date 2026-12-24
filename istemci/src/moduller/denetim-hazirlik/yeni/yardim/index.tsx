@@ -87,22 +87,16 @@ function YardimPaneli({ acik, kapat, sekme, sekmeSec, sorgu, sorguYaz }: PanelOz
   const d = useDenetim();
   const ornegeGec = useOrnegeGec();
   const g = gorunum(d.gorunum);
-  const H = SAYFA_YARDIMI[d.gorunum] ?? SAYFA_YARDIMI.dash;
+  const H = SAYFA_YARDIMI[d.gorunum];
   const uzman = d.ekran.ux === 'uzman';
   const sade = useSadeGorunum();
   const terimler = terimSuz(sorgu);
-
-  const baslarken = () => {
-    d.ekranDegistir((e) => { e.onbHide = false; });
-    kapat();
-    d.git('home');
-  };
 
   return (
     <Pencere acik={acik} kapat={kapat} baslik={`Yardım: ${g.baslik}`} tur="yan">
       <div className="tc-dhy-yardim">
         <Sekmeler etiket="Yardım" sekmeler={SEKMELER} secili={sekme} sec={sekmeSec} />
-        {sekme === 'sayfa' && H && (
+        {sekme === 'sayfa' && (
           <>
             <section className="tc-dhy-yardim-bolum">
               <h3>Ne işe yarar?</h3>
@@ -121,7 +115,6 @@ function YardimPaneli({ acik, kapat, sekme, sekmeSec, sorgu, sorguYaz }: PanelOz
               <p>{H.m}</p>
             </section>
             <div className="tc-dhy-yardim-dugmeler">
-              <Dugme simge="flag" onClick={baslarken}>Başlarken rehberini göster</Dugme>
               {ornegeGec && <Dugme simge="layers" onClick={() => { kapat(); ornegeGec(); }}>Örnek firmayla dene</Dugme>}
               {uzman
                 ? <Dugme simge="book" onClick={() => { sade(false); }}>Rehberli görünüme dön</Dugme>
