@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ButceRaporuCevabi, SapmaNotu } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { json } from '../test-ortak.tsx';
 import type { FinansYetkisi } from '../veri.ts';
 import { bekleyenBirimler, nedenSatirlari, notYazani, raporAyi, raporCsv, raporIlkSecimi, raporNotlari, satirDurumu, type RaporSatiri } from './gerceklesme.ts';
+import { Gerceklesme } from './Gerceklesme.tsx';
 import { Butce } from './index.tsx';
 import { ekranAc, OKUR, tuvalsiz } from './test-yardim.tsx';
 
@@ -138,6 +141,37 @@ describe('4947 madde 22: gerçekleşme raporu', () => {
     fireEvent.click(pencere.getAllByRole('button', { name: 'Kapat' }).at(-1)!);
     fireEvent.change(screen.getByLabelText('Birim'), { target: { value: '4' } });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Notlardaki fatura ve siparişler' })).toBeNull());
+  });
+
+  it('adresle açılan görünüm de yetki ister', async () => {
+    sunucu(() => rapor());
+    function Adresle(o: Parameters<typeof Butce>[0]) {
+      const [, yaz] = useSearchParams();
+      useEffect(() => { yaz({ gorunum: 'gerceklesme' }); }, [yaz]);
+      return <Butce {...o} />;
+    }
+    ekranAc(Adresle, ONAYLAYAN);
+    await screen.findByText('Oca 2027, bütün birimler');
+    cleanup();
+    const birimsiz: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => { birimsiz.push(adres); return json(200, adres.endsWith('/kapsam') ? { tam: false, birimler: [] } : rapor()); }));
+    ekranAc(Adresle, OKUR);
+    await waitFor(() => expect(birimsiz).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText(/yükleniyor/i)).toBeNull());
+    expect([birimsiz.filter((x) => !x.endsWith('/kapsam')), screen.queryByText(/bütün birimler/)]).toEqual([[], null]);
+  });
+
+  it('yıl değişince ay o yılın ayına döner; bütçenin altı eksi, aşımı renkli yazar; personel hariçse başlıkta söyler', async () => {
+    const altinda = satir('egitim', { birikimli: { butce: '3000.00', gerceklesen: '2000.00', sapma: '-1000.00', oran: -33.33, sinirAsildi: false } });
+    const istekler = sunucu((p) => rapor({ yil: Number(p.get('yil')), ay: Number(p.get('ay')), personelHaric: true, satirlar: [altinda, satir('uretim_maliyeti')] }));
+    ekranAc(() => <Gerceklesme bugun="2027-10-02" birimleri={null} gorunumSeridi={null} />, ONAYLAYAN);
+    const tablo = await screen.findByRole('table', { name: /Oca-Eki 2027/ });
+    const sapmalar = within(tablo).getAllByRole('row').slice(1, 3).map((x) => within(x).getAllByRole('cell')[3]!);
+    expect(sapmalar.map((x) => [x.textContent, x.querySelector('.tc-fc-eksi') !== null])).toEqual([['-₺1.000-%33,3', false], ['₺400%13,3', true]]);
+    expect(screen.getByText(/bütçesi, onay .*; personel hariç/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Yıl'), { target: { value: '2028' } });
+    await screen.findByRole('table', { name: /: Oca 2028/ });
+    expect(istekler.at(-1)).toContain('yil=2028&ay=1&');
   });
 
   it('onaylı yıl bütçesi yoksa rapor çizilmez, nedeni yazar', async () => {
