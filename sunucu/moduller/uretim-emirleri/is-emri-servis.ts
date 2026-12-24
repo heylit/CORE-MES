@@ -3484,7 +3484,7 @@ export async function emirMalzemeIhtiyaci(db: Db, emirId: number): Promise<Malze
 }
 // Toplu okuma: emir sayısından bağımsız dört sorgu (stok özeti her açık emri sayar; yük testi 2026-10-18). Ürün kartı olmayan ya da
 // bulunmayan emirde null. 4474: adetler verilirse emrin adedi yerine o adetle hesaplanır (adet değişiminin ön izlemesi; kayıt yazılmaz).
-export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly number[], adetler?: ReadonlyMap<number, number>, firesiz = false): Promise<Map<number, MalzemeIhtiyaci[] | null>> {
+export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly number[], adetler?: ReadonlyMap<number, number>): Promise<Map<number, MalzemeIhtiyaci[] | null>> {
   const sonuc = new Map<number, MalzemeIhtiyaci[] | null>(emirIdleri.map((id) => [id, null]));
   const emirler = (await s.ustEmirlerBul(db, [...sonuc.keys()])).filter((e) => e.malzemeNo !== null);
   if (emirler.length === 0) return sonuc;
@@ -3498,16 +3498,13 @@ export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly numb
     const kendiIdleri = new Set(kendi.map((i) => i.id));
     sonuc.set(e.id, malzemeIhtiyaci(
       adetler?.get(e.id) ?? e.adet,
-      kendi.map((i) => ({ id: i.id, sira: i.sira, opNo: i.opNo, firePayiYuzde: firesiz ? 0 : Number(i.firePayiYuzde), onculler: i.onculler, birimCarpani: carpanlar.get(i.id) ?? null })),
-      bilesenler.filter((b) => kendiIdleri.has(b.isEmriId)).map((b) => ({ isEmriId: b.isEmriId, malzemeNo: b.malzemeNo, miktar: Number(b.miktar), fireYuzde: firesiz ? 0 : Number(b.fireYuzde) })),
+      kendi.map((i) => ({ id: i.id, sira: i.sira, opNo: i.opNo, firePayiYuzde: Number(i.firePayiYuzde), onculler: i.onculler, birimCarpani: carpanlar.get(i.id) ?? null })),
+      bilesenler.filter((b) => kendiIdleri.has(b.isEmriId)).map((b) => ({ isEmriId: b.isEmriId, malzemeNo: b.malzemeNo, miktar: Number(b.miktar), fireYuzde: Number(b.fireYuzde) })),
       birlesmeSiralari(dogrudanAltPartiler(agac, e.id), kendi),
     ).map((m) => ({ malzemeNo: m.malzemeNo, opNo: m.opNo, brut: m.brut.toFixed(4) })));
   }
   return sonuc;
 }
-// 5029: sayımın düşeceği ihtiyaç. Fire payı satın alma ve ayırma içindir; sayım yalnız çıkan parçayı ve gerçekten çıkan hurdayı düşer.
-export const emirlerinFiresizIhtiyaci = (db: Db, emirIdleri: readonly number[]): Promise<Map<number, MalzemeIhtiyaci[] | null>> =>
-  emirlerinMalzemeIhtiyaci(db, emirIdleri, undefined, true);
 
 // Refakat kartlarının sayılanı ve sınırı (Soru 132, 136 a). Kartla verilen malzemeyi stok bilir ve çağırırken verir; bu modül stoku
 // okumaz (ADR 0006). sayilan, kartla adımda tüketilen parça (hurda dahil); iş emirsiz emirde ya da adımı bulunmayan emirde harita boştur.

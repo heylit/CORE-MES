@@ -665,7 +665,7 @@ export async function fasonIsindenDonus(
   const p = tasinanlaYaz(saglam === d.adet ? plan.uretim : (await fasonDonusPlani(db, is.uretimEmriId, d.isEmriId, saglam, oncekiAdet))!.uretim!, plan.yari, t.tasinan, hareketSayisi);
   // 3919: emre eklenen fason adımı parçayı çevirmez (statüsü önceki adımınki); dönüş yalnız taşımadır, parça statüsüyle girer.
   if (p.giris === null && p.cevirme === null && p.sarflar.length === 0 && t.sonHareketId !== null) return tasima();
-  const hareketId = await uretimAdiminiYaz(db, { uretimEmriId: is.uretimEmriId, kisiId, konumId: d.konumId, malzemeId: plan.urun, aciklama, kalite: gkkli ? 'karar_bekliyor' : 'serbest', tasinanStokta: true }, p);
+  const hareketId = await uretimAdiminiYaz(db, { uretimEmriId: is.uretimEmriId, kisiId, konumId: d.konumId, malzemeId: plan.urun, aciklama, kalite: gkkli ? 'karar_bekliyor' : 'serbest' }, p);
   if (hareketId === null) throw dogrulama('Bu fason işinin adımı stoğa parça çıkarmıyor.', `${d.alan}.fasonIsi`);
   return { miktar: toplam ?? (p.giris !== null ? p.giris.miktar : (p.cevirme?.miktar ?? adetMiktari(adet, plan.yari.birim))), hareketId, adet, saglam, uyarilar, lotsuzKart };
 }
