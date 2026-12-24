@@ -277,10 +277,12 @@ export async function gkkYenidenDene(
   return ayarlar(db);
 }
 
-async function klasorsuzler(db: Db): Promise<KayitZinciri[]> {
+// Ekranda gösterilen sayı ile toplu komutun açacağı liste aynı yerden okunur; ayrı süzülürse onaylanan sayı hiç tutmaz (4972).
+// Klasörsüz kayıtlardan kök açıldıktan sonra denenip açılamayanlar çıkarılır: onlar "Açılamayan klasörler"den tek tek denenir.
+async function topluAcilacaklar(db: Db): Promise<KayitZinciri[]> {
   if (kayitKaynagi === null) return [];
-  const var_ = new Set((await s.kaynakliKimlikler(db)).map((k) => `${k.tur}:${k.id}`));
-  return (await kayitKaynagi(db)).filter((z) => { const k = zincirKaynagi(z); return !var_.has(`${k.tur}:${k.id}`); });
+  const disarida = new Set([...await s.kaynakliKimlikler(db), ...await s.denenipAcilamayanlar(db)].map((k) => `${k.tur}:${k.id}`));
+  return (await kayitKaynagi(db)).filter((z) => { const k = zincirKaynagi(z); return !disarida.has(`${k.tur}:${k.id}`); });
 }
 
 const say = (liste: readonly KayitZinciri[]) => ({
@@ -290,21 +292,21 @@ const say = (liste: readonly KayitZinciri[]) => ({
 });
 
 export async function mevcutSayim(db: Db): Promise<MevcutCevabi> {
-  return { bagli: kayitKaynagi !== null, kokVar: (await s.kaynakKlasoru(db, 'kok', null)) !== null, klasorsuz: say(await klasorsuzler(db)) };
+  return { bagli: kayitKaynagi !== null, kokVar: (await s.kaynakKlasoru(db, 'kok', null)) !== null, klasorsuz: say(await topluAcilacaklar(db)) };
 }
 
 export const TOPLU_GRUP = 100;
 
 // Risk K4: yeni işlem açmaz (uç `ortak-dosyalar.yetki-ver` ister); eşgüçlüdür (kısmi tekil dizin, klasörü olan atlanır); her çağrı en
 // çok TOPLU_GRUP kayıt açar ve kendi transaction'ındadır; açılanlar toplu iş kimliğiyle işaretlenir. İlk çağrıda gösterilen sayı
-// verilir; değişmişse durur. Açılamayan kayıt hata listesine düşer ve bu koşuda yeniden denenmez.
+// verilir; değişmişse durur. Açılamayan kayıt hata listesine düşer ve toplu komutta yeniden denenmez;
+// kök yokken düşmüş kayıt denenmemiş sayılır, açılır.
 export async function mevcutAc(
   db: Db, kullanici: Kullanici, g: { topluIs: string; beklenen: { firma: number; siparis: number; proje: number } | null },
 ): Promise<MevcutAcCevabi> {
   if (kayitKaynagi === null) throw cakisma(KAYIT_ILETILERI.kaynakSaglayiciYok);
   await kokIste(db);
-  const hatali = new Set((await s.acilamayanlar(db)).map((a) => `${a.tur}:${a.id}`));
-  const liste = (await klasorsuzler(db)).filter((z) => { const k = zincirKaynagi(z); return !hatali.has(`${k.tur}:${k.id}`); });
+  const liste = await topluAcilacaklar(db);
   if (g.beklenen !== null) {
     const simdi = say(liste);
     if (simdi.firma !== g.beklenen.firma || simdi.siparis !== g.beklenen.siparis || simdi.proje !== g.beklenen.proje) {
