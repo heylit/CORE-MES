@@ -20,7 +20,7 @@ import type { EklenenAdim } from './is-emri-servis.ts';
 import {
   ADIM_ACIK_DEGIL, ADIM_SECILMELI, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_INCELEME_KARARLI, HATALI_KAYIT_YOK,
   HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_SAYILMAMIS, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliIhlali, hataliSayilmayanDagit, hataliSayilmayanIletisi, hataliSayilmayanPayi,
-  gorulenAdetIhlali, KISMI_ADET, KISMI_BEKLENEN, kismiKararIhlali, kismiKolKaynagi, hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
+  gorulenAdetIhlali, KISMI_ADET, KISMI_BEKLENEN, kismiKararIhlali, kismiKolKaynagi, sayilmayanBol, hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
 import { adimLotlari } from './lot-siniri.ts';
 import { lottaSayilmisYetmez } from './lot-siniri-kurallar.ts';
@@ -382,7 +382,7 @@ async function kismiAyir(db: Db, kisiId: number, kayit: HataliKaydiSatiri, hedef
   const ayrilanId = await s.hataliKaydiEkle(db, {
     uretimEmriId: kayit.uretimEmriId, isEmriId: kayit.isEmriId, hedefEmirId: kolId, kaliteIsEmriId: kaliteId, reworkIsEmriId: reworkId, tekrarIsEmriId: null,
     hurdaNedeniId: kayit.hurdaNedeniId, adet, aciklama: kayit.aciklama, kisiId: kayit.kisiId, makineId: kayit.makineId, an: kayit.zaman,
-    bolunenKayitId: kayit.id,
+    ...sayilmayanBol(kayit, kayit.adet - adet), bolunenKayitId: kayit.id,
   });
   if (!(await s.hataliKaydiAzalt(db, kayit.id, { eski: kayit.adet, ayrilan: adet }))) throw eskiSurum();
   await karantinaBolmeCozucusu?.(db, { hataliKaydiId: kayit.id, ayrilanKayitId: ayrilanId, ayrilan: adet, kalan: kayit.adet - adet, kisiId });

@@ -15,16 +15,18 @@ BEGIN
   IF OLD.iptal_zamani IS NOT NULL THEN
     RAISE EXCEPTION 'uretim_emirleri_hatali_kaydi: iptal edilen satır değişmez' USING ERRCODE = 'P0001';
   END IF;
-  -- Bölme: kararsız ve iptalsiz satırda yalnız adet azalır, ilk adet bir kez yazılır.
+  -- Bölme: kararsız ve iptalsiz satırda yalnız adet azalır, ilk adet bir kez yazılır. Sayılmayan pay (4988) kalan adede sığan kadardır; boş pay
+  -- boş kalır (LEAST boşu atlar, ayrıca bakılır). Artanı ayrılan satır taşır.
   IF NEW.adet IS DISTINCT FROM OLD.adet THEN
     IF NEW.adet > OLD.adet OR NEW.ilk_adet IS DISTINCT FROM COALESCE(OLD.ilk_adet, OLD.adet)
        OR OLD.karar IS NOT NULL OR NEW.karar IS NOT NULL OR NEW.iptal_zamani IS NOT NULL
+       OR NEW.sayilmayan_adet IS DISTINCT FROM (CASE WHEN OLD.sayilmayan_adet IS NOT NULL THEN LEAST(OLD.sayilmayan_adet, NEW.adet) END)
        OR (OLD.id, OLD.uretim_emri_id, OLD.is_emri_id, OLD.hedef_emir_id, OLD.kalite_is_emri_id, OLD.rework_is_emri_id, OLD.tekrar_is_emri_id,
-           OLD.hurda_nedeni_id, OLD.aciklama, OLD.kisi_id, OLD.zaman, OLD.makine_id, OLD.karar_kisi_id, OLD.karar_zamani, OLD.karar_notu, OLD.ncr_kimlik,
+           OLD.hurda_nedeni_id, OLD.aciklama, OLD.sayilmayan_nedeni, OLD.kisi_id, OLD.zaman, OLD.makine_id, OLD.karar_kisi_id, OLD.karar_zamani, OLD.karar_notu, OLD.ncr_kimlik,
            OLD.iptal_kisi_id, OLD.bolunen_kayit_id)
           IS DISTINCT FROM
           (NEW.id, NEW.uretim_emri_id, NEW.is_emri_id, NEW.hedef_emir_id, NEW.kalite_is_emri_id, NEW.rework_is_emri_id, NEW.tekrar_is_emri_id,
-           NEW.hurda_nedeni_id, NEW.aciklama, NEW.kisi_id, NEW.zaman, NEW.makine_id, NEW.karar_kisi_id, NEW.karar_zamani, NEW.karar_notu, NEW.ncr_kimlik,
+           NEW.hurda_nedeni_id, NEW.aciklama, NEW.sayilmayan_nedeni, NEW.kisi_id, NEW.zaman, NEW.makine_id, NEW.karar_kisi_id, NEW.karar_zamani, NEW.karar_notu, NEW.ncr_kimlik,
            NEW.iptal_kisi_id, NEW.bolunen_kayit_id) THEN
       RAISE EXCEPTION 'uretim_emirleri_hatali_kaydi: adet yalnız kararsız satırda bölünerek azalır' USING ERRCODE = 'P0001';
     END IF;
@@ -37,20 +39,20 @@ BEGIN
   IF NEW.iptal_zamani IS NOT NULL THEN
     IF OLD.karar IS NOT NULL OR NEW.karar IS NOT NULL
        OR (OLD.id, OLD.uretim_emri_id, OLD.is_emri_id, OLD.hedef_emir_id, OLD.kalite_is_emri_id, OLD.rework_is_emri_id, OLD.tekrar_is_emri_id,
-           OLD.hurda_nedeni_id, OLD.aciklama, OLD.kisi_id, OLD.zaman, OLD.makine_id, OLD.karar_kisi_id, OLD.karar_zamani, OLD.karar_notu, OLD.ncr_kimlik)
+           OLD.hurda_nedeni_id, OLD.adet, OLD.aciklama, OLD.sayilmayan_adet, OLD.sayilmayan_nedeni, OLD.ilk_adet, OLD.bolunen_kayit_id, OLD.kisi_id, OLD.zaman, OLD.makine_id, OLD.karar_kisi_id, OLD.karar_zamani, OLD.karar_notu, OLD.ncr_kimlik)
           IS DISTINCT FROM
           (NEW.id, NEW.uretim_emri_id, NEW.is_emri_id, NEW.hedef_emir_id, NEW.kalite_is_emri_id, NEW.rework_is_emri_id, NEW.tekrar_is_emri_id,
-           NEW.hurda_nedeni_id, NEW.aciklama, NEW.kisi_id, NEW.zaman, NEW.makine_id, NEW.karar_kisi_id, NEW.karar_zamani, NEW.karar_notu, NEW.ncr_kimlik) THEN
+           NEW.hurda_nedeni_id, NEW.adet, NEW.aciklama, NEW.sayilmayan_adet, NEW.sayilmayan_nedeni, NEW.ilk_adet, NEW.bolunen_kayit_id, NEW.kisi_id, NEW.zaman, NEW.makine_id, NEW.karar_kisi_id, NEW.karar_zamani, NEW.karar_notu, NEW.ncr_kimlik) THEN
       RAISE EXCEPTION 'uretim_emirleri_hatali_kaydi: yalnız kararsız satır bir kez iptal edilir' USING ERRCODE = 'P0001';
     END IF;
     RETURN NEW;
   END IF;
   IF OLD.karar IS NOT NULL OR NEW.karar IS NULL
      OR (OLD.id, OLD.uretim_emri_id, OLD.is_emri_id, OLD.hedef_emir_id, OLD.kalite_is_emri_id, OLD.hurda_nedeni_id,
-         OLD.aciklama, OLD.kisi_id, OLD.zaman, OLD.makine_id)
+         OLD.adet, OLD.aciklama, OLD.sayilmayan_adet, OLD.sayilmayan_nedeni, OLD.ilk_adet, OLD.bolunen_kayit_id, OLD.kisi_id, OLD.zaman, OLD.makine_id)
         IS DISTINCT FROM
         (NEW.id, NEW.uretim_emri_id, NEW.is_emri_id, NEW.hedef_emir_id, NEW.kalite_is_emri_id, NEW.hurda_nedeni_id,
-         NEW.aciklama, NEW.kisi_id, NEW.zaman, NEW.makine_id)
+         NEW.adet, NEW.aciklama, NEW.sayilmayan_adet, NEW.sayilmayan_nedeni, NEW.ilk_adet, NEW.bolunen_kayit_id, NEW.kisi_id, NEW.zaman, NEW.makine_id)
      OR ((NEW.rework_is_emri_id, NEW.tekrar_is_emri_id) IS DISTINCT FROM (OLD.rework_is_emri_id, OLD.tekrar_is_emri_id) AND NEW.karar = 'rework') THEN
     RAISE EXCEPTION 'uretim_emirleri_hatali_kaydi: yalnız kararsız satıra bir kez karar yazılır' USING ERRCODE = 'P0001';
   END IF;

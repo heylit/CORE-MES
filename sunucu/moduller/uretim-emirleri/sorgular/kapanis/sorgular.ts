@@ -50,7 +50,8 @@ export interface HataliKaydiSatiri {
 export interface HataliKaydiYazisi {
   uretimEmriId: number; isEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; reworkIsEmriId: number; tekrarIsEmriId: number | null;
   hurdaNedeniId: number; adet: number; aciklama: string | null; kisiId: number; makineId: number | null; an: string;
-  sayilmayanAdet: number; sayilmayanNedeni: string | null;
+  // null yalnız payı yazılmamış eski kayıttan ayrılan satırdadır.
+  sayilmayanAdet: number | null; sayilmayanNedeni: string | null;
   bolunenKayitId?: number;
 }
 
@@ -67,10 +68,12 @@ export async function hataliKaydiEkle(db: Db, y: HataliKaydiYazisi): Promise<num
   return satir.id;
 }
 
-// 4877: kısmi kararda ayrılan adet eski kayıttan düşer. Çağıran satırı kilitlemiştir; adet arada değiştiyse yazmaz (false).
+// 4877: kısmi kararda ayrılan adet eski kayıttan düşer; sayılmayan payı kalan adede sığacak kadar iner (boş pay boş kalır).
+// Çağıran satırı kilitlemiştir; adet arada değiştiyse yazmaz (false).
 export async function hataliKaydiAzalt(db: Db, id: number, g: { eski: number; ayrilan: number }): Promise<boolean> {
   return (await db.tek(
-    `UPDATE uretim_emirleri_hatali_kaydi SET ilk_adet = COALESCE(ilk_adet, adet), adet = adet - $3
+    `UPDATE uretim_emirleri_hatali_kaydi SET ilk_adet = COALESCE(ilk_adet, adet), adet = adet - $3,
+            sayilmayan_adet = CASE WHEN sayilmayan_adet IS NOT NULL THEN LEAST(sayilmayan_adet, adet - $3) END
       WHERE id = $1 AND adet = $2 AND karar IS NULL AND iptal_zamani IS NULL RETURNING id`, [id, g.eski, g.ayrilan])) !== null;
 }
 
@@ -92,11 +95,11 @@ export function hataliKaydiBul(db: Db, id: number, kilit = false): Promise<Hatal
 }
 
 // 4988: adımın bütün geçerli hatalı kayıtlarının sayılmayan payı; açık aşım bunlara dağıtılır.
-export interface HataliPayi { id: number; isEmriId: number; adet: number; sayilmayan: number | null }
+export interface HataliPayi { id: number; kok: number; isEmriId: number; adet: number; sayilmayan: number | null }
 export function hataliPaylari(db: Db, isEmriIdleri: readonly number[]): Promise<HataliPayi[]> {
   if (isEmriIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu(
-    `SELECT id, is_emri_id AS "isEmriId", adet, sayilmayan_adet AS sayilmayan FROM uretim_emirleri_hatali_kaydi
+    `SELECT id, COALESCE(bolunen_kayit_id, id) AS kok, is_emri_id AS "isEmriId", adet, sayilmayan_adet AS sayilmayan FROM uretim_emirleri_hatali_kaydi
       WHERE is_emri_id = ANY($1::int[]) AND iptal_zamani IS NULL`, [[...isEmriIdleri]]);
 }
 

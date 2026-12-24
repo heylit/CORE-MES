@@ -2581,11 +2581,19 @@ export function hataliSayilmayanPayi(g: { giren: number | null; tuketim: number;
   if (g.giren === null || g.sayimdan) return 0;
   return Math.max(0, g.tuketim + g.adet - g.giren) - Math.max(0, g.tuketim - g.giren);
 }
+// Bölünen kaydın payı da bölünür, toplam değişmez: kalan alabildiği kadarını tutar, artanı ayrılan taşır. Neden payı olana yazılır (kalanınki hiç
+// sıfırlanmaz). null: payı yazılmamış eski kayıt; iki yarısı da bilinmez kalır, 0 yazılırsa açık adet eksik görünür.
+export function sayilmayanBol(k: { sayilmayanAdet: number | null; sayilmayanNedeni: string | null }, kalan: number): { sayilmayanAdet: number | null; sayilmayanNedeni: string | null } {
+  if (k.sayilmayanAdet === null) return { sayilmayanAdet: null, sayilmayanNedeni: null };
+  const ayrilanin = k.sayilmayanAdet - Math.min(k.sayilmayanAdet, kalan);
+  return { sayilmayanAdet: ayrilanin, sayilmayanNedeni: ayrilanin > 0 ? k.sayilmayanNedeni : null };
+}
 // Adımda hâlâ açık olan aşım son kayıttan geriye dağıtılır; kayıt kendi payından çoğunu almaz. sayilmayan null: payı yazılmamış eski kayıt.
-export function hataliSayilmayanDagit(asim: number, kayitlar: readonly { id: number; adet: number; sayilmayan: number | null }[]): Map<number, number> {
+// kok: bölünerek ayrılanın geldiği kayıt; ayrılan, sonradan yazılsa da geldiği kaydın sırasındadır, yoksa bölme uyarıyı başka kayıttan alırdı.
+export function hataliSayilmayanDagit(asim: number, kayitlar: readonly { id: number; kok: number; adet: number; sayilmayan: number | null }[]): Map<number, number> {
   const sonuc = new Map<number, number>();
   let kalan = asim;
-  for (const k of [...kayitlar].sort((a, b) => b.id - a.id)) {
+  for (const k of [...kayitlar].sort((a, b) => b.kok - a.kok || b.id - a.id)) {
     const pay = Math.min(kalan, k.sayilmayan ?? k.adet);
     if (pay <= 0) continue;
     sonuc.set(k.id, pay);

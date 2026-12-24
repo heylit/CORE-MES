@@ -253,6 +253,71 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
     assert.deepEqual([sonraUyarili - uyarili, sonra], [5, once]);
   });
 
+  // 4877 ile: bölünen kaydın payı da bölünür; payların ve açık adedin toplamı değişmez.
+  const bol = async (id: number, adet: number, beklenenAdet: number): Promise<number> =>
+    (await tx((db) => hataliKarariVer(db, yonetici(), id, { karar: 'hurda', not: 'ORN not', ncrKimlik: null, adet, beklenenAdet }))).kayit.id;
+  const acik = async (e: Is): Promise<number> => (await liste(e)).reduce((t, [, u]) => t + (u?.adet ?? 0), 0);
+
+  test('4877: bölünen kayıtta pay kalana sığdığı kadar kalır, artanı nedeniyle ayrılana geçer', async () => {
+    for (const [op20, ayrilan, kalanPay, ayrilanPay] of [[0, 2, 3, 2], [2, 3, 2, 1], [2, 1, 3, 0]] as const) {
+      const e = await kur(6, op20);
+      const id = await nedenli(e, 5);
+      const once = await acik(e);
+      const yeni = await bol(id, ayrilan, 5);
+      const ad = `OP 20 ${String(op20)}, ayrılan ${String(ayrilan)}`;
+      assert.deepEqual(await satir(id), { a: kalanPay, n: NEDEN }, ad);
+      assert.deepEqual(await satir(yeni), { a: ayrilanPay, n: ayrilanPay > 0 ? NEDEN : null }, ad);
+      assert.deepEqual([once, await acik(e)], [5 - op20, 5 - op20], ad);
+    }
+  });
+
+  test('4877: art arda iki bölmede payların ve açık adedin toplamı korunur; OP 20 sonradan sayılınca uyarı kalkar', async () => {
+    const e = await kur(6, 1);
+    const id = await nedenli(e, 5);
+    const ilk = await bol(id, 2, 5);
+    const ikinci = await bol(id, 2, 3);
+    assert.deepEqual([await satir(id), await satir(ilk), await satir(ikinci)], [{ a: 1, n: NEDEN }, { a: 1, n: NEDEN }, { a: 2, n: NEDEN }]);
+    assert.equal(await acik(e), 4);
+    await say(e, 2, 4);
+    assert.equal(await acik(e), 0);
+  });
+
+  test('4877: önceki kaydın bölünmesi uyarıyı sonraki kayıttan almaz', async () => {
+    const e = await kur(7, 0);
+    const [k1, k2] = [await nedenli(e, 3), await nedenli(e, 2)];
+    await say(e, 2, 3);
+    assert.deepEqual(await liste(e), [[k1, null], [k2, uyari(2)]]);
+    const yeni = await bol(k1, 2, 3);
+    assert.deepEqual(await liste(e), [[k1, null], [k2, uyari(2)], [yeni, null]]);
+  });
+
+  test('4877: payı bilinmeyen eski kayıt bölününce iki yarısı da bilinmez kalır, açık adet eksilmez', async () => {
+    const e = await kur(6, 0);
+    const id = await nedenli(e, 5);
+    await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hatali_kaydi DISABLE TRIGGER USER');
+    try {
+      await o().sahip.sorgu('UPDATE uretim_emirleri_hatali_kaydi SET sayilmayan_adet = NULL, sayilmayan_nedeni = NULL WHERE id = $1', [id]);
+    } finally { await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hatali_kaydi ENABLE TRIGGER USER'); }
+    const yeni = await bol(id, 2, 5);
+    assert.deepEqual([await satir(id), await satir(yeni)], [{ a: null, n: null }, { a: null, n: null }]);
+    assert.deepEqual(await liste(e), [[id, uyari(3, null, 'eski')], [yeni, uyari(2, null, 'eski')]]);
+  });
+
+  test('4877: veritabanı bölmede payı yalnız kalan adede sığdığı kadar indirir, nedeni ve öteki dallarda payı değiştirmez', async () => {
+    const e = await kur(6, 2);
+    const id = await nedenli(e, 5);
+    const yaz = (set: string, ek: unknown[] = []) => o().sahip.sorgu(`UPDATE uretim_emirleri_hatali_kaydi SET ${set} WHERE id = $1`, [id, ...ek]);
+    const BOL = 'ilk_adet = 5, adet = 2';
+    for (const set of [`${BOL}, sayilmayan_adet = 1`, `${BOL}, sayilmayan_adet = NULL, sayilmayan_nedeni = NULL`, `${BOL}, sayilmayan_adet = 2, sayilmayan_nedeni = 'ORN başka neden'`, 'ilk_adet = 5, adet = 4, sayilmayan_adet = 2']) {
+      await assert.rejects(yaz(set), /bölünerek azalır/, set);
+    }
+    for (const set of ['sayilmayan_adet = 2', "sayilmayan_nedeni = 'ORN başka neden'"]) {
+      await assert.rejects(yaz(`iptal_kisi_id = $2, iptal_zamani = now(), ${set}`, [op().id]), /bir kez iptal edilir/, set);
+      await assert.rejects(yaz(`karar = 'red', karar_kisi_id = $2, karar_zamani = now(), rework_is_emri_id = NULL, tekrar_is_emri_id = NULL, ${set}`, [op().id]), /bir kez karar yazılır/, set);
+    }
+    assert.deepEqual(await satir(id), { a: 3, n: NEDEN });
+  });
+
   test('göç: sayılmayan adet hatalı adedi aşamaz, nedeni adetsiz yazılamaz, yazılan pay sonradan değişmez', async () => {
     const e = await kur(4, 0);
     const id = await nedenli(e, 2);
@@ -273,9 +338,10 @@ describe('uretim-emirleri: sayılmayan hatalı payı (saf)', () => {
     assert.deepEqual([pay(0, 0, 2), pay(2, 0, 2), pay(1, 0, 2), pay(0, 2, 1), pay(0, 2, 1, true), pay(null, 0, 2), pay(5, 3, 3)], [2, 0, 1, 1, 0, 0, 1]);
   });
   test('açık aşım son kayıttan geriye dağıtılır, kayıt payını aşmaz', () => {
-    const k = (id: number, adet: number, sayilmayan: number | null) => ({ id, adet, sayilmayan });
+    const k = (id: number, adet: number, sayilmayan: number | null, kok = id) => ({ id, kok, adet, sayilmayan });
     assert.deepEqual([...hataliSayilmayanDagit(3, [k(1, 2, 2), k(2, 2, 2)])], [[2, 2], [1, 1]]);
     assert.deepEqual([...hataliSayilmayanDagit(5, [k(1, 2, null), k(2, 3, 0), k(3, 2, 1)])], [[3, 1], [1, 2]]);
     assert.deepEqual([...hataliSayilmayanDagit(0, [k(1, 2, 2)])], []);
+    assert.deepEqual([...hataliSayilmayanDagit(3, [k(1, 1, 1), k(2, 2, 2), k(3, 2, 2, 1)])], [[2, 2], [3, 1]], 'bölünerek ayrılan, geldiği kaydın sırasındadır');
   });
 });
