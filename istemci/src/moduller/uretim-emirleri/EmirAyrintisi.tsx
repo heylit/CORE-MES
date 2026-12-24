@@ -439,7 +439,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                     )}
                   </section>
                 )}
-                {yoneten === 'core' && <YonetimKayitlari emirId={emir.id} />}
+                {yoneten !== null && <YonetimKayitlari emirId={emir.id} />}
                 {yoneten !== null && <DevreyeKayitlari emirId={emir.id} />}
                 <Tablo etiket="Kayıt defteri" sutunlar={KAYIT_SUTUNLARI} satirlar={defterSatirlari(ayrinti.data)}
                   satirAnahtari={defterAnahtari} bosMesaj="Henüz kayıt yok" />

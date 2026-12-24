@@ -26,7 +26,7 @@ function erisimDenetle(kullanici: Kullanici, yol: string): void {
   if (!erisebilirMi(yol, kullanici.id)) throw yetkiYok('Bu kayıt başka bir kişiye özeldir.');
 }
 
-const DEPO_DISI = 'Bu uç yalnız denetim hazırlığı kaydına açıktır.';
+const DEPO_DISI = 'Bu uç yalnız Denetim sayfasının kaydına açıktır.';
 function belgeDenetle(kullanici: Kullanici, yol: string): void {
   if (!izinliBelgeMi(yol)) throw yetkiYok(DEPO_DISI);
   erisimDenetle(kullanici, yol);
@@ -51,8 +51,8 @@ async function belgeKotaDenetle(db: Db, kullanici: Kullanici, mevcut: KilitliBel
   if (mevcut !== null) return;
   await sorgular.belgeKotaKilidi(db);
   const ret = belgeKotaReddi(await sorgular.belgeSayilari(db, kullanici.id));
-  if (ret === 'kisi') throw cokBuyuk('Açtığınız denetim hazırlığı kayıtlarının sayısı kişi sınırına ulaştı.');
-  if (ret === 'toplam') throw cokBuyuk('Denetim Hazırlığı kayıt deposu dolu.');
+  if (ret === 'kisi') throw cokBuyuk('Denetim sayfasında açtığınız kayıtların sayısı kişi sınırına ulaştı.');
+  if (ret === 'toplam') throw cokBuyuk('Denetim sayfasının kayıt deposu dolu.');
 }
 
 // Yazma, kişinin okuyamadığı eki belgeye anarak kendine açamaz (DH-3); anma eki okutur. Olmayan ek ile okunamayan ek aynı
@@ -181,7 +181,7 @@ export async function ekYukle(db: Db, kullanici: Kullanici, g: { ad: string; ver
   await sorgular.ekKotaKilidi(db);
   const ret = ekKotaReddi({ ...(await sorgular.ekBaytlari(db, kullanici.id)), yeniBayt: icerik.length });
   if (ret === 'kisi') throw cokBuyuk('Yüklediğiniz eklerin toplamı bu modüldeki kişi sınırını aşıyor.');
-  if (ret === 'toplam') throw cokBuyuk('Denetim Hazırlığı ek deposu dolu.');
+  if (ret === 'toplam') throw cokBuyuk('Denetim sayfasının ek deposu dolu.');
   return sorgular.ekEkle(db, { ad: g.ad, tur: ekMime(icerik), icerik, kisiId: kullanici.id });
 }
 

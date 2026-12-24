@@ -352,7 +352,7 @@ export async function giris(db: Db, k: Kullanici, g: GirisGovdesi): Promise<Giri
     return { tur, belgeNo: (await takimAcilisi(db, k, { malzemeId: g.kartKimlik, konumId: g.konumKimligi, adet: g.adet, istekKimligi: g.istekKimligi })).belgeNo, onayaGiden: 0 };
   }
   if (!islemVarMi(k, 'stok.sayim')) throw yetkiYok('Sayım için stok sayım yetkisi gerekir.');
-  const r = await takimSayimi(db, k.id, { malzemeId: g.kartKimlik, konumId: g.konumKimligi, adet: g.adet });
+  const r = await takimSayimi(db, k, { malzemeId: g.kartKimlik, konumId: g.konumKimligi, adet: g.adet });
   return { tur, belgeNo: null, onayaGiden: r.onayaGiden };
 }
 
@@ -370,7 +370,7 @@ const pasifHatasi = (kartlar: Map<number, TakimKarti>, kartKimlik: number): stri
 export async function topluDenetle(db: Db, g: Pick<TopluGirisGovdesi, 'satirlar'>): Promise<TopluGirisCevabi> {
   const kartlar = await topluKartlar(db, g);
   const r = await takimTopluDenetle(db, g.satirlar.map((s) => ({ sira: s.sira, malzemeId: s.kartKimlik, gozKodu: s.gozKodu, adet: s.adet })));
-  return { satirlar: r.map((x, i) => ({ sira: x.sira, tur: x.tur, hata: pasifHatasi(kartlar, g.satirlar[i]!.kartKimlik) ?? x.hata })), yazildi: false, belgeNo: null, sayim: 0 };
+  return { satirlar: r.map((x, i) => ({ sira: x.sira, tur: x.tur, hata: pasifHatasi(kartlar, g.satirlar[i]!.kartKimlik) ?? x.hata })), yazildi: false, belgeNo: null, sayim: 0, onayaGiden: 0 };
 }
 
 export async function topluYaz(db: Db, k: Kullanici, g: TopluGirisGovdesi): Promise<TopluGirisCevabi> {
@@ -378,7 +378,7 @@ export async function topluYaz(db: Db, k: Kullanici, g: TopluGirisGovdesi): Prom
   if (on.satirlar.some((s) => s.hata !== null)) return on;
   if (on.satirlar.some((s) => s.tur === 'sayim') && !islemVarMi(k, 'stok.sayim')) throw yetkiYok('Dolu gözlü satırlar sayımdır; stok sayım yetkisi gerekir.');
   const r = await takimTopluYaz(db, k, { satirlar: g.satirlar.map((s) => ({ sira: s.sira, malzemeId: s.kartKimlik, gozKodu: s.gozKodu, adet: s.adet })), dosyaOzeti: g.dosyaOzeti, dosyaAdi: g.dosyaAdi });
-  return { satirlar: r.sonuc.map((x) => ({ sira: x.sira, tur: x.tur, hata: x.hata })), yazildi: r.sonuc.every((x) => x.hata === null), belgeNo: r.belgeNo, sayim: r.sayim };
+  return { satirlar: r.sonuc.map((x) => ({ sira: x.sira, tur: x.tur, hata: x.hata })), yazildi: r.sonuc.every((x) => x.hata === null), belgeNo: r.belgeNo, sayim: r.sayim, onayaGiden: r.onayaGiden };
 }
 
 // Eski TKM kartını bir kütüphane kalemine bağlar. Bağ kart verisidir: CNC kurulumdaki gibi Malzemeler yazma yetkisi ister.

@@ -104,8 +104,9 @@ export const uretimPanosuCevabi = z.object({
   ozet: z.object({
     makine: z.object({ toplam: sayi, calisiyor: sayi, plansizDurus: sayi, planliDurus: sayi, acikCagri: sayi, yukseltilenCagri: sayi, arizali: sayi }).nullable(),
     // Kişi satırları girmez: makinedeki iş iki kez sayılırdı. Hedefi olan makine yoksa planlanan null.
+    // Yapılan yalnız hedefi olan plandaki işlerindir; plan dışı ve hedefi çıkmayan işin adedi ayrıdır, hedefle karşılaştırılmaz.
     // Günün neti düzeltmeyle eksiye düşebilir.
-    hedef: z.object({ planlanan: adet.nullable(), yapilan: z.number().int() }).nullable(),
+    hedef: z.object({ planlanan: adet.nullable(), yapilan: z.number().int(), planDisi: z.number().int(), hedefsiz: z.number().int() }).nullable(),
     sapma: z.object({ is: sayi, olay: sayi }).nullable(),
     hazirlik: z.object({ eksikIs: sayi, uyariliIs: sayi }).nullable(),
     bakim: z.object({ ariza: sayi, geciken: sayi }).nullable(),

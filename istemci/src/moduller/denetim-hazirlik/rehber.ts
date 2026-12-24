@@ -11,10 +11,11 @@ export const rehber: readonly SayfaRehberi[] = [
       'Ctrl K ile bu sayfanın komutlarını çalıştırın; yazdıkça bölüm, soru, cihaz, doküman ve terim önerilir.',
     ],
     sinirlar: [
-      'Kayıt girmek denetim hazırlığı yazma yetkisi ister; ilk kurulum, örnek firma ve silme işlemleri yalnız yöneticidedir.',
+      'Kayıt girmek denetimleri düzenleme yetkisi ister; ilk kurulum, örnek firma ve silme işlemleri yalnız yöneticidedir.',
       'Ölçü aletleri Ölçü Aletleri sayfasında yönetilir; burada yalnız okunur.',
-      'Aynı anda değişiklik olursa "Başka biri değiştirdi" uyarısı çıkar; son hâli okuyup yeniden girin.',
+      'Sistemde kimin ne yaptığını gösteren kayıt defteri bu sayfa değildir; o, Yönetim grubundaki Denetim Kaydı sayfasıdır.',
+      'Aynı anda yazılan cevaplar birleşir. Aynı yere iki kişi farklı yazarsa önce kaydedilen kalır; sizin değeriniz üstte görünür, "Benimkini yaz" ile kayda girer.',
     ],
-    sozcukler: ['iso', '9001', 'as9100', 'eydep', 'denetim', 'öz değerlendirme', 'bulgu', 'aksiyon', 'kys'],
+    sozcukler: ['denetim hazırlığı', 'iso', '9001', 'as9100', 'eydep', 'denetim', 'öz değerlendirme', 'bulgu', 'aksiyon', 'kys'],
   },
 ];

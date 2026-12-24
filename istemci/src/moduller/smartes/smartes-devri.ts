@@ -1,4 +1,4 @@
-import type { DevralmaAdedi, DevralmaAdimi, DevralmaOnizlemesi, SmartesSayimSecimi } from '#paylasilan/sozlesme/smartes-devralma.ts';
+import type { DevralmaAdedi, DevralmaAdimi, DevralmaOnizlemesi, KopmaOnizlemesi, SmartesSayimSecimi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 
 // 4850: devralma penceresinin metinleri. Sayılar önizlemeden gelir, burada yeniden hesaplanmaz.
 export const adimAdi = (a: Pick<DevralmaAdimi, 'opNo' | 'ad'>): string => `OP ${String(a.opNo)} ${a.ad}`;
@@ -53,5 +53,18 @@ export function sayimDegisinceMetinleri(d: DevralmaOnizlemesi, sayim: SmartesSay
   return [
     ...kapananlar(d, sayim), 'SmartES adedi artsa da CORE’a yazılmaz; fark bu pencerede görünür.',
     ...yalnizSmartes(d, 'Durdurunca burada üretim hiçbir yerden girilemez; üretim kaynağını İstasyonlar’dan değiştirin.'),
+  ];
+}
+
+export function kopuncaMetinleri(d: KopmaOnizlemesi): string[] {
+  const kayit = [d.yazilamayan > 0 && `${String(d.yazilamayan)} kayıt (sayım ve fire)`, d.hareket > 0 && `${String(d.hareket)} hareket`].filter((x) => x !== false);
+  return [
+    `Yeni emir ${String(d.yeniAdet)} adetle açılır; SmartES’in bundan sonraki sayımı yeni emre yazılır.`,
+    'Eski emrin sayımları, düşülen hammaddesi ve depoya giren bitmişi yerinde kalır.',
+    ...(d.araParcalar.length === 0 ? [] : ['Eski emrin ara parçası stoktan çıkar; aynı parça yeni emrin başlangıç adediyle girer.']),
+    ...(kayit.length === 0 ? [] : [`Yazılamamış ${kayit.join(' ve ')} kapanır; sağlam adedi yeni emrin başlangıcındadır.`]),
+    ...(d.yazilamayanFire > 0 ? [`Yazılamamış ${String(d.yazilamayanFire)} fire yeni emre geçmez.`] : []),
+    ...(d.bekleyenIstek ? ['Onay bekleyen SmartES devreye alma isteği kapanır.'] : []), ...d.kaybolanlar,
+    'Refakat kartını yeni emir için yeniden basın.',
   ];
 }

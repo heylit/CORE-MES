@@ -12,7 +12,7 @@ import { gozdekiStokAra } from './goz-stogu-arama.ts';
 import { HareketTablosu } from './Hareketler.tsx';
 import { serbestSatirMi } from './okutarak-sayim.ts';
 import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
-import { useSayimOnaylayani } from './SayimOnaylari.tsx';
+import { useOnayaGidenFark, useSayimOnaylayani } from './SayimOnaylari.tsx';
 
 // 4592: kabul alanında yalnız kullanılabilir (serbest, şartlı) lot rafa yerleşir; karar bekleyen ve red kalite akışındadır.
 const RAFA_KALITELERI: readonly string[] = ['serbest', 'sartli'];
@@ -63,7 +63,9 @@ function KonumHareketleri({ id }: { id: number }) {
 
 // Sayım fazlası ve eksiği iki ayrı hareket türüdür; konumun son 50'şeri birlikte, yeniden eskiye.
 function KonumSayimlari({ id, sonSayim, saymayaBasla }: { id: number; sonSayim: string | null; saymayaBasla: (() => void) | null }) {
-  const onaylayan = useSayimOnaylayani(useIslem('stok.sayim'));
+  const sayabilir = useIslem('stok.sayim');
+  const onaylayan = useSayimOnaylayani(sayabilir);
+  const onayaGiden = useOnayaGidenFark(sayabilir);
   const al = (tur: string) => api.get<HareketlerCevabi>(`/stok/hareketler?konumId=${id}&tur=${tur}&sayfaBoyu=50`);
   const h = useQuery({ queryKey: [...anahtarlar.hepsi, 'konum-sayim', id], queryFn: async () => {
     const [f, e] = await Promise.all([al('sayim_fazla'), al('sayim_eksik')]);
@@ -71,7 +73,7 @@ function KonumSayimlari({ id, sonSayim, saymayaBasla }: { id: number; sonSayim: 
   } });
   return (
     <Kart baslik={`Sayımlar · son sayım ${zamanMetni(sonSayim)}`} sag={saymayaBasla && <Dugme tur="birincil" simge="list" onClick={saymayaBasla}>Kör sayım</Dugme>}>
-      <p className="tc-stok-not">Kör sayımda sistem miktarı gizlenir; deponun eşiğini aşan fark {onaylayan} onaylayınca stoğa yazılır.</p>
+      <p className="tc-stok-not">Kör sayımda sistem miktarı gizlenir; {onayaGiden} {onaylayan} onaylayınca stoğa yazılır.</p>
       {h.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(h.error)} yenile={() => void h.refetch()} />
         : h.isPending ? <DurumKutusu durum="yukleniyor" />
         : h.data.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu konumda sayım farkı kaydı yok." />
@@ -80,7 +82,7 @@ function KonumSayimlari({ id, sonSayim, saymayaBasla }: { id: number; sonSayim: 
   );
 }
 
-// Kör sayım (1279 a): sayım kipinde sistem miktarı gizlenir ve sunucuya gitmez; sunucu kendisi okur. Deponun eşiğini aşan fark stoğa
+// Kör sayım (1279 a): sayım kipinde sistem miktarı gizlenir ve sunucuya gitmez; sunucu kendisi okur. Onaya giden fark stoğa
 // yazılmaz, Sayım onaylarında onay bekler.
 export function KonumAyrinti() {
   const id = Number(useParams().id);
@@ -102,7 +104,7 @@ export function KonumAyrinti() {
   const k = useQuery({ queryKey: anahtarlar.ayrinti('konum', id), queryFn: () => api.get<KonumAyrintiCevabi>(`/stok/konumlar/${id}`) });
   const { komut } = useStokKomutu(async (g: SayimGovdesi) => {
     const c = await korumaliPost<SayimCevabi>('/stok/sayim', g);
-    if (c.onayaGiden > 0) bildir('bilgi', `${c.onayaGiden} fark eşiği aştı; ${onaylayan} onaylayınca stoğa yazılır.`);
+    if (c.onayaGiden > 0) bildir('bilgi', `${c.onayaGiden} fark onaya gitti; ${onaylayan} onaylayınca stoğa yazılır.`);
     return c;
   }, 'Sayım kaydedildi.', () => { setSayilan({}); setSayiyor(false); });
   if (k.isPending) return <DurumKutusu durum="yukleniyor" />;

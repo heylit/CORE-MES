@@ -1086,7 +1086,7 @@ export const malKabulCevabi = z.object({
   belge: malKabulOzeti, hareketIdler: z.array(z.number().int()), rezerveFisi: rezerveFisiOzeti.nullable().optional(), uyarilar: z.array(z.string()).optional(),
 });
 export type MalKabulCevabi = z.output<typeof malKabulCevabi>;
-// farkSayisi: stoğa yazılan fark; onayaGiden: deponun eşiğini aştığı için onay bekleyen fark (1279 a).
+// farkSayisi: stoğa yazılan fark; onayaGiden: onay bekleyen fark (deponun eşiğini aşan, 1279 a; dört göz açıkken onay yetkilisinin kendi sayımı, 4815).
 export const sayimCevabi = z.object({ hareketIdler: z.array(z.number().int()), farkSayisi: z.number().int(), onayaGiden: z.number().int() });
 export type SayimCevabi = z.output<typeof sayimCevabi>;
 export const SAYIM_FARKI_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi'] as const;

@@ -10,8 +10,9 @@ import { sayimCevabi, sayimFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { SayimCevabi, SayimFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
-import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { sayimYap } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -41,6 +42,9 @@ describe('stok kör sayım ve sayım farkı onayı (gerçek PostgreSQL)', () => 
       return y;
     });
     kisiler.set(ad, id);
+    await girisYap(ad);
+  }
+  async function girisYap(ad: string): Promise<void> {
     const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: ad, parola: PAROLA } });
     assert.equal(g.statusCode, 200);
     cerezler.set(ad, String(g.headers['set-cookie']).split(';')[0] ?? '');
@@ -85,6 +89,7 @@ describe('stok kör sayım ve sayım farkı onayı (gerçek PostgreSQL)', () => 
     ortam = await testVeritabaniKur('stok_kor_sayim');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
+    await girisYap('yonetici');
     for (const [ad, rol] of [['depo', 'depo'], ['mudur', 'mudur'], ['mudur2', 'mudur'], ['operator', 'operator']] as const) await kisiEkle(ad, rol);
     await malKabulAlaniCiz(ortam.vt);
   });
@@ -278,5 +283,144 @@ describe('stok kör sayım ve sayım farkı onayı (gerçek PostgreSQL)', () => 
     assert.equal(onay.durum, 200, JSON.stringify(onay.govde));
     assert.equal(await bakiye(k), '5.000');
     assert.deepEqual((await o().vt.tx((db) => sorgular.bakiyeDefterFarki(db))).filter((x) => x.malzemeId === k), [], 'DEP-11');
+  });
+
+  // ---- 4815 (karar a): eşiği değiştirebilen kişi kendi sayımını eşikten geçiremez ----
+  const ozet = (c: Cevap<SayimCevabi>) => ({ durum: c.durum, yazilan: c.govde.farkSayisi, onay: c.govde.onayaGiden });
+  const YAZILIR = { durum: 200, yazilan: 1, onay: 0 };
+  const ONAYA = { durum: 200, yazilan: 0, onay: 1 };
+  const stoklu = async (miktar: string) => { const k = await kart(); return { k, p: await malKabul(k, miktar), z: await kabul() }; };
+
+  test('4815 açığın kendisi (dört göz açık): müdür eşiği 100 yapıp kendi sayımını yazamaz; fark ikinci yetkiliyi bekler (yasak)', async () => {
+    await dortGoz(true);
+    try {
+      const ana = (await farklar()).esikler.find((e) => e.depoKod === 'ANA')!;
+      assert.equal((await istek('mudur', 'POST', `/stok/depolar/${ana.depoId}/sayim-esigi`, { surum: ana.surum, esikYuzde: '100' })).durum, 200);
+      const { k, p, z } = await stoklu('10');
+      const once = await hareketSayisi(k);
+      assert.deepEqual(ozet(await sayim('mudur', z, k, p, '5')), ONAYA);
+      assert.deepEqual([await bakiye(k), await hareketSayisi(k)], ['10.000', once]);
+      const f = (await bekleyen(k))!;
+      assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum })).durum, 403);
+      assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f.id}/reddet`, { surum: f.surum, neden: 'Yeniden say' })).durum, 403);
+      assert.equal((await sayim('mudur', z, k, p, '6')).durum, 409, 'bekleyen fark varken göz yeniden sayılmaz');
+      // Onaydan önce 2 çıkar: onay yalnız sayımdaki farkı (-5) yazar.
+      assert.equal((await istek('depo', 'POST', '/stok/cikis', { malzemeId: k, konumId: z, miktar: '2', cikisNedeni: 'numune' })).durum, 200);
+      assert.equal((await istek('mudur2', 'POST', `/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum })).durum, 200);
+      assert.equal(await bakiye(k), '3.000');
+      assert.equal((await farklar()).farklar.find((x) => x.id === f.id)!.dortGozsuz, false);
+      assert.deepEqual((await o().vt.tx((db) => sorgular.bakiyeDefterFarki(db))).filter((x) => x.malzemeId === k), [], 'DEP-11');
+    } finally { await dortGoz(false); await esikYaz('0'); }
+  });
+
+  test('4815 kime ve ne zaman: dört göz açıkken müdür ve yöneticinin eşik içi farkı onaya, depocununki stoğa; kapalıyken herkesinki eşiğe göre', async () => {
+    await esikYaz('10');
+    try {
+      const say = async (kim: string, sayilan: string) => { const { k, p, z } = await stoklu('100'); return ozet(await sayim(kim, z, k, p, sayilan)); };
+      await dortGoz(true);
+      for (const kim of ['mudur', 'yonetici']) {
+        assert.deepEqual(await say(kim, '95'), ONAYA, kim);
+        assert.deepEqual(await say(kim, '100.001'), ONAYA, `${kim}: en küçük fazla`);
+        assert.deepEqual(await say(kim, '100'), { durum: 200, yazilan: 0, onay: 0 }, `${kim}: fark yok`);
+      }
+      assert.deepEqual(await say('depo', '95'), YAZILIR);
+      assert.deepEqual(await say('depo', '50'), ONAYA);
+      await dortGoz(false);
+      for (const kim of ['mudur', 'yonetici', 'depo']) {
+        assert.deepEqual(await say(kim, '95'), YAZILIR, kim);
+        assert.deepEqual(await say(kim, '50'), ONAYA, kim);
+      }
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'stok.sayim-dort-goz'");
+      assert.deepEqual(await say('mudur', '95'), YAZILIR, 'ayar hiç kaydedilmemiş: kapalı');
+    } finally { await dortGoz(false); await esikYaz('0'); }
+  });
+
+  test('4815 vekâletle onay yetkisi taşıyanın eşik içi farkı da onaya gider; vekâlet bitince hemen yazılır', async () => {
+    await esikYaz('10');
+    await dortGoz(true);
+    try {
+      const depocu = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('depo')!)))!;
+      const vekil = { ...depocu, islemler: [...depocu.islemler, 'stok.sayim-onayla' as const], vekaletIslemleri: ['stok.sayim-onayla' as const] };
+      const say = async (kim: typeof depocu) => {
+        const { k, p, z } = await stoklu('100');
+        const c = await o().vt.tx((db) => sayimYap(db, kim, { konumId: z, satirlar: [{ malzemeId: k, partiId: p, sayilanMiktar: '95' }] }));
+        return [c.farkSayisi, c.onayaGiden];
+      };
+      assert.deepEqual(await say(vekil), [0, 1]);
+      assert.deepEqual(await say(depocu), [1, 0]);
+    } finally { await dortGoz(false); await esikYaz('0'); }
+  });
+
+  test('4815 çok satırlı sayım: farklı her satır onaya gider, farksız gitmez; satırlardan birinin bekleyeni varsa hiçbiri yazılmaz (409)', async () => {
+    await esikYaz('100');
+    await dortGoz(true);
+    try {
+      const [a, b, c] = [await stoklu('10'), await stoklu('10'), await stoklu('10')];
+      const satir = (x: { k: number; p: number }, sayilanMiktar: string) => ({ malzemeId: x.k, partiId: x.p, sayilanMiktar });
+      const gonder = (satirlar: ReturnType<typeof satir>[]) => istek<SayimCevabi>('mudur', 'POST', '/stok/sayim', { konumId: a.z, satirlar });
+      assert.deepEqual(ozet(await gonder([satir(a, '9'), satir(b, '10'), satir(c, '11')])), { durum: 200, yazilan: 0, onay: 2 });
+      assert.deepEqual([(await bekleyen(a.k))?.fark, await bekleyen(b.k), (await bekleyen(c.k))?.fark], ['-1', undefined, '1']);
+      assert.equal((await gonder([satir(b, '9'), satir(a, '8')])).durum, 409);
+      assert.equal(await bekleyen(b.k), undefined, 'öteki satır da geri döner');
+      assert.deepEqual(await Promise.all([a, b, c].map((x) => bakiye(x.k))), ['10.000', '10.000', '10.000']);
+    } finally { await dortGoz(false); await esikYaz('0'); }
+  });
+
+  test('4815 aynı istek iki kez gelirse tek fark; iki müdür aynı gözü birlikte sayarsa biri 200, öteki 409', async () => {
+    await esikYaz('100');
+    await dortGoz(true);
+    try {
+      const { k, p, z } = await stoklu('10');
+      const say = (kim: string, malzemeId: number, partiId: number, sayilanMiktar: string, kimlik: string = randomUUID()) => app.inject({
+        method: 'POST', url: '/api/stok/sayim', headers: { cookie: cerezler.get(kim)!, [ISTEK_KIMLIGI_BASLIGI]: kimlik }, payload: { konumId: z, satirlar: [{ malzemeId, partiId, sayilanMiktar }] },
+      });
+      const adet = async (malzemeId: number) => (await farklar()).farklar.filter((f) => f.malzemeId === malzemeId).length;
+      const kimlik = randomUUID();
+      const [ilk, yine] = [await say('mudur', k, p, '9', kimlik), await say('mudur', k, p, '9', kimlik)];
+      assert.deepEqual([ilk.statusCode, yine.statusCode, yine.json()], [200, 200, ilk.json()]);
+      assert.equal(await adet(k), 1);
+      const y = await stoklu('10');
+      const ikisi = await Promise.all([say('mudur', y.k, y.p, '9'), say('mudur2', y.k, y.p, '8')]);
+      assert.deepEqual(ikisi.map((c) => c.statusCode).sort(), [200, 409]);
+      assert.equal(await adet(y.k), 1);
+      assert.equal(await bakiye(y.k), '10.000');
+    } finally { await dortGoz(false); await esikYaz('0'); }
+  });
+
+  test('4815 eşik içi fark beklerken ayar kapanırsa sayan karar verir ve kayıt dört gözsüz işaretlenir', async () => {
+    await esikYaz('100');
+    await dortGoz(true);
+    try {
+      const { k, p, z } = await stoklu('10');
+      assert.deepEqual(ozet(await sayim('mudur', z, k, p, '9')), ONAYA);
+      const f = (await bekleyen(k))!;
+      await dortGoz(false);
+      assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum })).durum, 200);
+      assert.equal(await bakiye(k), '9.000');
+      assert.equal((await farklar()).farklar.find((x) => x.id === f.id)!.dortGozsuz, true);
+    } finally { await dortGoz(false); await esikYaz('0'); }
+  });
+
+  // Ayar, sayım bakiye kilidini beklerken açılır: kilitten önce okunan eski değerle yazılmamalı.
+  test('4815 sayım kilitte beklerken dört göz açılırsa yeni ayar geçerlidir', async () => {
+    await esikYaz('100');
+    await dortGoz(false);
+    try {
+      const { k, p, z } = await stoklu('10');
+      const bekleyenSayim = await o().vt.tx(async (db) => {
+        await sorgular.bakiyeKilitle(db, k, z, p);
+        const istegi = sayim('mudur', z, k, p, '9');
+        for (let i = 0; ; i += 1) {
+          const n = (await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"))!.n;
+          if (n > 0) break;
+          assert.ok(i < 200, 'sayım kilitte beklemedi');
+          await new Promise((coz) => { setTimeout(coz, 25); });
+        }
+        await dortGoz(true);
+        return { istegi };
+      });
+      assert.deepEqual(ozet(await bekleyenSayim.istegi), ONAYA);
+      assert.equal(await bakiye(k), '10.000');
+    } finally { await dortGoz(false); await esikYaz('0'); }
   });
 });

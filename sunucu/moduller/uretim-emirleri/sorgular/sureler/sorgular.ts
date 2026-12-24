@@ -44,9 +44,9 @@ const KIRILIM: Record<SayimKirilimi, { kimlik: string; kaynak: (pencere: string)
 const ARALIK = 's.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz';
 const SINIRLAR = 's.zaman >= ($2::timestamptz[])[1] AND s.zaman < ($2::timestamptz[])[cardinality($2::timestamptz[])]';
 
-// Yarı açık aralık [baslangic, bitis); düzeltme satırları dahil net toplam.
+// Yarı açık aralık [baslangic, bitis); düzeltme satırları dahil net toplam. `isEmirleri` verilirse yalnız o iş emirlerinin sayımı.
 export function aralikAdetleriGetir(
-  db: Db, kirilim: SayimKirilimi, idler: readonly number[], baslangic: string, bitis: string,
+  db: Db, kirilim: SayimKirilimi, idler: readonly number[], baslangic: string, bitis: string, isEmirleri: readonly number[] | null = null,
 ): Promise<{ id: number; saglam: number; hurda: number }[]> {
   const { kimlik, kaynak } = KIRILIM[kirilim];
   return db.sorgu(
@@ -54,9 +54,9 @@ export function aralikAdetleriGetir(
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'saglam'), 0)::int AS saglam,
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'hurda'), 0)::int AS hurda
        FROM ${kaynak(ARALIK)}
-      WHERE ${kimlik} = ANY($1::int[]) AND ${ARALIK}
+      WHERE ${kimlik} = ANY($1::int[]) AND ${ARALIK} AND ($4::int[] IS NULL OR s.is_emri_id = ANY($4::int[]))
       GROUP BY ${kimlik}`,
-    [[...idler], baslangic, bitis],
+    [[...idler], baslangic, bitis, isEmirleri === null ? null : [...isEmirleri]],
   );
 }
 

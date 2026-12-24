@@ -2,7 +2,7 @@ import { ICG, ICR, MONS, SAHA, type SahaSablonu } from '../icerik/ic-denetim.ts'
 import { PROGRAMLAR } from '../icerik/programlar.ts';
 import { yeniDenetim, yeniKimlik } from '../normalize.ts';
 import { aylar, bugunTarihi, gunEkle, gunFarki, tarihMetni } from '../tarih.ts';
-import type { IcMaddesi, IcPlanSatiri, IcYurutme, Profil, SahaTuru, Surec } from '../tipler.ts';
+import type { Denetim, IcMaddesi, IcPlanSatiri, IcYurutme, Profil, SahaTuru, Surec } from '../tipler.ts';
 import { dofSonGunuEsitle } from './denetim-takvimi.ts';
 
 // İç denetim (ISO 9001 9.2): yıllık plan KYS süreçlerinden kurulur; yürütme bitince takvime "İç denetim" kaydı ve bulgular yazılır,
@@ -101,16 +101,21 @@ export function icSayilari(r: IcYurutme): { u: number; g: number; m: number; M: 
   return c;
 }
 
-// Yürütmeyi bitirir: takvime "İç denetim / ön denetim" kaydı ve bulgular, gerekiyorsa DÖF son günü.
-export function icBitir(profil: Profil, r: IcYurutme): void {
+// Yürütmenin cevaplarını takvim kaydının bulgularına yazar.
+export function icSonucYaz(a: Denetim, r: IcYurutme): void {
   const c = icSayilari(r);
   const lv = { g: 'obs', m: 'minor', M: 'major' } as const;
-  const a = yeniDenetim({ prog: 'iso9001', type: 'İç denetim / ön denetim', date: r.date, cb: r.aud ? `İç denetçi: ${r.aud}` : 'İç denetim', note: `Süreç: ${r.pname}` });
-  a.status = 'done';
   a.res.items = r.items.flatMap((i) => (i.r === 'g' || i.r === 'm' || i.r === 'M' ? [{ lvl: lv[i.r], g: i.g, c: i.c, t: (i.t + (i.n ? ` — ${i.n}` : '')).slice(0, 400) }] : []));
   a.res.major = c.M;
   a.res.minor = c.m;
   a.res.obs = c.g;
+}
+
+// Yürütmeyi bitirir: takvime "İç denetim / ön denetim" kaydı ve bulgular, gerekiyorsa DÖF son günü.
+export function icBitir(profil: Profil, r: IcYurutme): void {
+  const a = yeniDenetim({ prog: 'iso9001', type: 'İç denetim / ön denetim', date: r.date, cb: r.aud ? `İç denetçi: ${r.aud}` : 'İç denetim', note: `Süreç: ${r.pname}` });
+  a.status = 'done';
+  icSonucYaz(a, r);
   profil.audits.push(a);
   dofSonGunuEsitle(a, profil);
   r.done = true;

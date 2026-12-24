@@ -20,11 +20,15 @@ export interface DevreyeGirdiSecimi { adet: number; yer: { konumId: number; part
 export interface DevreyeBitmisSecimi { adet: number; konumId: number | null }
 export interface DevreyeSatirSecimi {
   kapanan: ReadonlyMap<string, number>; girdiler: ReadonlyMap<string, DevreyeGirdiSecimi>; onler: ReadonlyMap<string, number>; kapananBitmis: number; bitmis: DevreyeBitmisSecimi | null;
+  // Bağı koparılmış eski emirde "düşme" denen hammadde adedi, bu emrin adımıyla.
+  oncekiDusulmeyen: ReadonlyMap<string, number>;
 }
 
 // Stoğun hesaplayacağı işler. girdi: girdisi düşülmemiş adet; on: öncülün parçasından bu adımın önünde kalan (eksi: fazla).
 export interface DevreyeStokIstegi {
   uretimEmriId: number; acilma: string; secim: DevreyeSatirSecimi;
+  // 4850: bağı koparılıp bu emirle baştan alınan işin eski emirleri; stoğa işledikleri yeniden önerilmez.
+  oncekiEmirler: number[];
   girdiler: { isEmriId: number; istasyonId: number | null; adet: number }[];
   onler: {
     isEmriId: number; oncekiOpNo: number; fason: boolean; istasyonId: number | null; fark: number; gidisler: { id: number; net: number }[];
@@ -100,11 +104,14 @@ export async function devreyeEmirleri(db: Db, idler: readonly number[] | null = 
   });
 }
 
+export async function devreyeStogunuKilitle(db: Db, id: number): Promise<void> {
+  if (stokKilidi === null) throw new Error('Devreye alma stok kilidi bağlı değil.');
+  await stokKilidi(db, id);
+}
 // Emir yazma için kilitlenir ve kilitten sonraki hâli okunur; sayım yazan yol da emri kilitlediği için adetler işlem bitene kadar değişmez.
 // Stok kilidi emirden önce alınır: elle giriş ve "stokta tamamla" da önce onu, sonra (parti açarken) emir satırını bekler; tersi kilitlenir.
 export async function devreyeEmriKilitle(db: Db, id: number): Promise<DevreyeEmriKaydi | null> {
-  if (stokKilidi === null) throw new Error('Devreye alma stok kilidi bağlı değil.');
-  await stokKilidi(db, id);
+  await devreyeStogunuKilitle(db, id);
   if ((await s.ustEmirBul(db, id, true)) === null) return null;
   return (await devreyeEmirleri(db, [id]))[0] ?? null;
 }
@@ -162,7 +169,7 @@ export async function devreyeStogu(db: Db, k: DevreyeEmriKaydi, secim: DevreyeSa
   return stokCozucusu(db, {
     bitmis: son === undefined || bitmisAdet <= 0 ? null
       : { isEmriId: son.id, istasyonId: son.istasyonId, adet: bitmisAdet, engel: canli?.sonAdim === true && !canli.zincirDisi ? null : SON_ADIM_BELIRSIZ },
-    uretimEmriId: k.emir.id, acilma: k.emir.acilma, secim,
+    uretimEmriId: k.emir.id, acilma: k.emir.acilma, secim, oncekiEmirler: (await s.kopmaZinciri(db, k.emir.id)).emirler,
     girdiler: adimlar.filter((a) => !fasonMu(a) && !kontrolAdimiMi(a)).map((a) => ({ isEmriId: a.id, istasyonId: a.istasyonId, adet: gecmis.get(a.id)?.giren ?? 0 })),
     onler: farklar.map((f, i) => ({
       isEmriId: f.adim.id, oncekiOpNo: f.oncul.opNo, fason: fasonMu(f.adim), istasyonId: fasonMu(f.adim) ? f.oncul.istasyonId : f.adim.istasyonId, fark: f.fark,

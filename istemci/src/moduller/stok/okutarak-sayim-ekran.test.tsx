@@ -65,13 +65,13 @@ describe('Okutarak sayım (1905)', () => {
     expect(screen.queryByText('10')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Sayımı kaydet \(1 göz\)/ }));
     const onay = await screen.findByRole('dialog', { name: 'Okutulmayan satırlar' });
-    expect(within(onay).getByText(/1 satır var/)).toBeTruthy();
+    expect(within(onay).getByText(/1 satır var.*0 sayılır; eşiği aşan fark onaya gider/)).toBeTruthy();
     fireEvent.click(within(onay).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')).toBe(true));
     expect(istekler.find((i) => i.yol === '/stok/sayim')!.govde).toEqual({
       konumId: 41, satirlar: [{ malzemeId: 1, partiId: 7, sayilanMiktar: '2' }, { malzemeId: 2, partiId: 8, sayilanMiktar: '0' }],
     });
-    expect(await screen.findByText(/1 fark eşiği aştı; onay yetkisi olan biri onaylayınca/)).toBeTruthy();
+    expect(await screen.findByText(/1 fark onaya gitti; onay yetkisi olan biri onaylayınca/)).toBeTruthy();
   });
 
   it('göz okutulmadan gelen lot ve tanınmayan kod eklenmez (reddedilen)', async () => {

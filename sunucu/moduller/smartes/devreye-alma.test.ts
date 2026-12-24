@@ -203,6 +203,7 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     for (const b of smartesBaglari()) { assert.ok(!b.eksik, b.ad); b.kur(); }
     await tamam(c.yazan, 'POST', '/ayarlar/smartes.baglanti/degistir', { deger: true });
     await tamam(c.yazan, 'POST', '/ayarlar/smartes.is-emri-senkronu/degistir', { deger: true });
+    await tamam(c.yazan, 'POST', '/ayarlar/smartes.yeni-emir-sahibi/degistir', { deger: 'smartes' });
     await ortam.sahip.sorgu("INSERT INTO smartes_is_emri_okuma (tek, acilis_ani) VALUES (true, '2026-12-01T00:00:00Z') ON CONFLICT (tek) DO UPDATE SET acilis_ani = EXCLUDED.acilis_ani");
     sahte = await sahteSmartesAc();
   });

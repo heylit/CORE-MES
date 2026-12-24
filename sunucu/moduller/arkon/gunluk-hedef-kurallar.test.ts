@@ -87,6 +87,16 @@ describe('günlük hedef satırları (4640)', () => {
     assert.equal(m.kesin, 96);
   });
 
+  test('4953: gün içinde plandan kalkan ama o gün üretilen iş plan dışı değildir, hedefi gün başındakidir; üretilmemişse satırı yoktur; canlı planda yeri varsa o geçerlidir', () => {
+    const kalkan = { gunBasiPlani: new Map([[12, [{ kaynak: { tur: 'makine' as const, id: 1 }, hedef: 40 }]]]), adimlar: new Map([[12, adim({ durum: 'tamam', baslama: s('08:00') })]]) };
+    const m = makine(gunlukHedefler(girdi({ ...kalkan, planYerleri: [], gunIyi: new Map([[12, 25]]) })), 1);
+    assert.deepEqual(m.isler.map((i) => [i.planDisi, i.planlanan, i.yapilan, i.planBaslangic]), [[false, 40, 25, null]]);
+    const uretilmedi = makine(gunlukHedefler(girdi({ ...kalkan, planYerleri: [], adimlar: new Map([[12, adim()]]) })), 1);
+    assert.deepEqual(uretilmedi.isler, []);
+    const yerli = makine(gunlukHedefler(girdi({ ...kalkan, planYerleri: [{ isEmriId: 12, kaynak: { tur: 'makine', id: 1 }, baslangic: s('08:00'), bitis: s('17:00'), adet: null }], gunIyi: new Map([[12, 25]]) })), 1);
+    assert.deepEqual(yerli.isler.map((i) => i.planlanan), [96]);
+  });
+
   test('hurda sayılmaz: yapılan yalnız iyi adettir (girdi iyi adettir)', () => {
     const m = makine(gunlukHedefler(girdi({ gunIyi: new Map([[11, 7]]) })), 1);
     assert.equal(m.yapilan, 7);
@@ -164,6 +174,12 @@ describe('günlük hedef kaydı (4640 D5)', () => {
     assert.equal(makine(r, 2).planlanan, null);
     assert.equal(makine(r, 2).isler[0]?.neden, NEDEN.gunBasindaYok);
     assert.equal(r.filter((x) => x.tur === 'makine').reduce((t, x) => t + (x.planlanan ?? 0), 0), 96);
+  });
+
+  test('4953: geçmiş günde planda olup hedefi hesaplanamayan ve plandan kalkan iş plan dışı değildir', () => {
+    const g = girdi({ planYerleri: [], adimlar: new Map([[11, adim({ durum: 'tamam', baslama: s('08:00'), birimDk: null, kaynak: { tur: 'makine', id: 1 } })]]), gunIyi: new Map([[11, 5]]) });
+    const kayit = [{ kaynakTur: 'makine' as const, kaynakId: 1, isEmriId: 11, tur: 'planlanan' as const, hedef: null, neden: 'Çevrim süresi yok' }];
+    assert.deepEqual(makine(kayittanSatirlar(g, gunlukHedefler(g), kayit, true), 1).isler.map((i) => [i.planDisi, i.planlanan, i.yapilan]), [[false, null, 5]]);
   });
 
   test('geçmiş gün görüntüsü hiç alınmamışsa "Kayıt yok"; plana göre verilmez', () => {

@@ -142,14 +142,14 @@ function Bugun({ sekme }: { sekme: ReactNode }) {
               </Bolum>
               <Bolum baslik="Makine" simge="gauge" adet={a.makineler.length} bos="Makine kaydı yok">
                 {a.makineler.map((m) => (
-                  <Satir key={`m${m.makineId}`} ad={m.kod} alt={m.ad} beklenen={m.beklenen} uretilen={m.uretilen}>{durumCipi(m.durum)}{hurda(m.hurda)}</Satir>
+                  <Satir key={`m${m.makineId}`} ad={m.kod} alt={m.ad} beklenen={m.beklenen} uretilen={m.uretilen}>{durumCipi(m.durum)}{hurda(m.hurda)}{planDisi(m.planDisi)}</Satir>
                 ))}
               </Bolum>
               {a.kisiler && (
                 <Bolum baslik="Kişi" simge="user" adet={a.kisiler.length} bos="Kişi kaydı yok">
                   {a.kisiler.map((k) => (
                     <Satir key={`k${k.kisiId}`} ad={k.ad} beklenen={k.beklenen} uretilen={k.uretilen}>
-                      {durumCipi(k.durum)}{hurda(k.hurda)}{k.performans !== null ? <small>performans {anomaliOrani(k.performans)}</small> : null}{emek(k.emekVerimi)}
+                      {durumCipi(k.durum)}{hurda(k.hurda)}{planDisi(k.planDisi)}{k.performans !== null ? <small>performans {anomaliOrani(k.performans)}</small> : null}{emek(k.emekVerimi)}
                     </Satir>
                   ))}
                 </Bolum>

@@ -299,6 +299,10 @@ export const devreyeStokKilidi = (db: Db, uretimEmriId: number): Promise<void> =
 export const devreyeStokYaz = (db: Db, g: Parameters<typeof servis.devreyeStokYaz>[1]) => akistan(db, 'emir', () => servis.devreyeStokYaz(db, g));
 export const devreyeStokGeriAlmaHesabi = (db: Db, g: Parameters<typeof servis.devreyeStokGeriAlmaHesabi>[1]) => servis.devreyeStokGeriAlmaHesabi(db, g);
 export const devreyeStokGeriAl = (db: Db, g: Parameters<typeof servis.devreyeStokGeriAl>[1]) => akistan(db, 'emir', () => servis.devreyeStokGeriAl(db, g));
+// 4850: SmartES bağı koparılan emrin ara parçası ve kapanınca kalkanlar; uretim-emirleri çözücüsü, kablolama bağlar.
+export const kopmaAraParcalari = (db: Db, g: Parameters<typeof servis.kopmaAraParcalari>[1]): ReturnType<typeof servis.kopmaAraParcalari> => servis.kopmaAraParcalari(db, g);
+export const kopmaAraParcaCikar = (db: Db, g: Parameters<typeof servis.kopmaAraParcaCikar>[1]): Promise<void> => akistan(db, 'emir', () => servis.kopmaAraParcaCikar(db, g));
+export const kopmadaKaybolanlar = (db: Db, uretimEmriId: number): Promise<string[]> => servis.kopmadaKaybolanlar(db, uretimEmriId);
 // 4695 D5: emrin ilk adımına giren parça (net teslim alınan hammadde); uretim-emirleri çözücüsü, kablolama bağlar. Yalnız okur.
 export const ilkAdimGireni = (db: Db, g: servis.IlkGirenIstegi): ReturnType<typeof servis.ilkAdimGireni> => servis.ilkAdimGireni(db, g);
 export const lotluSayimMi = (db: Db, g: Parameters<typeof servis.lotluSayimMi>[1]): Promise<boolean> => servis.lotluSayimMi(db, g);
@@ -334,6 +338,8 @@ export const numuneKarariYansit = (db: Db, g: servis.NumuneKarariYansimasi): Pro
 // Çağıranın transaction'ında yürür; yetkiyi ve Kalite Merkezi lot kaydını çağıran yazar.
 export type { IstasyonLotKarari } from './servis.ts';
 export const istasyonLotKarari = (db: Db, g: servis.IstasyonLotKarari): Promise<string> => akistan(db, 'kalite', () => servis.istasyonLotKarari(db, g));
+export const yenidenSunulanLotuKabulEt = (db: Db, g: servis.YenidenKabul): Promise<{ serbest: string; uyari: string | null }> =>
+  akistan(db, 'kalite', () => servis.yenidenSunulanLotuKabulEt(db, g));
 export const istasyondanTeslimEdilen = (db: Db, g: { uretimEmriId: number; istasyonId: number }): Promise<string | null> => servis.istasyondanTeslimEdilen(db, g);
 // Reçete ve Rota başlangıçta adımın statüsünü çözen işlevi kaydeder (stok onu ithal edemez). Son ve statüsüz adımda null döner.
 export const adimStatusuCozucusu = (cozucu: servis.AdimStatusuOkuyucusu): void => servis.adimStatusuCozucusuKaydet(cozucu);
@@ -613,7 +619,7 @@ export const takimGozleri = (db: Db, malzemeIdler: readonly number[]) => sorgula
 export const aktifRafGozleri = (db: Db, metin: string | null, sinir = 300) => sorgular.aktifRafGozleri(db, metin, Math.min(Math.max(1, sinir), 1000));
 export const takimGozTuru = (db: Db, malzemeId: number, konumId: number) => servis.gozTuru(db, malzemeId, konumId);
 export const takimAcilisi = (db: Db, kullanici: Kullanici, g: servis.TakimGirisi) => servis.takimAcilisi(db, kullanici, g);
-export const takimSayimi = (db: Db, kisiId: number, g: Omit<servis.TakimGirisi, 'istekKimligi'>) => servis.takimSayimi(db, kisiId, g);
+export const takimSayimi = (db: Db, kullanici: Kullanici, g: Omit<servis.TakimGirisi, 'istekKimligi'>) => servis.takimSayimi(db, kullanici, g);
 export const takimTopluDenetle = (db: Db, satirlar: readonly servis.TopluSatir[]) => servis.takimTopluDenetle(db, satirlar);
 // 4090 Geçmiş: kartın son hareketleri uçlarının ad ve türüyle (en çok 50). Yetki denetlemez.
 export type { KartHareketi, KartHareketiUcu } from './servis/takim.ts';

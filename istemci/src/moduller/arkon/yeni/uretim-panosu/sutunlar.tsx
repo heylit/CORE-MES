@@ -5,7 +5,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
 import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
-import { dikkatAcikMi, dikkatKapali, dikkatMetni, EYLEM_ADI, gecenSure, hazirlikMetni, makineBilgisi, sapmaMetni, satirEylemi, yuzde, type Bakis, type Eylem, type EylemYetkisi, type Gun, type Satir, type Ton } from './kurallar.ts';
+import { dikkatAcikMi, dikkatKapali, dikkatMetni, EYLEM_ADI, gecenSure, hazirlikMetni, makineBilgisi, oranDisi, sapmaMetni, satirEylemi, yapilanDegeri, yapilanYok, yuzde, type Bakis, type Eylem, type EylemYetkisi, type Gun, type Satir, type Ton } from './kurallar.ts';
 
 // 4714: tablonun sütunları. Her bilgi tek sütundur; kapalı bölümün sütunu diziye girmez (aramada ve CSV'de de yoktur). Makine bilgisi başlık
 // satırında yazılır, süzgeç ve CSV iş satırında da makinenin değerini okur.
@@ -105,9 +105,15 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
     ...(c.hedef === null ? [] : [
       metin('hedef', 'Hedef', (s) => s.hedef?.planlanan, { hizala: 'sag', kartta: true }),
       // Yarının yapılanı ve farkı yoktur; sıfır yazılmaz, sütun açılmaz.
-      ...(gun === 'yarin' ? [] : [metin('yapilan', 'Yapılan', (s) => s.hedef?.yapilan, {
+      ...(gun === 'yarin' ? [] : [metin('yapilan', 'Yapılan', (s) => (s.hedef === null ? null : yapilanDegeri(s.hedef)), {
         hizala: 'sag', kartta: true,
-        hucre: (s) => { const h = s.hedef; if (h === null) return YOK; return h.planlanan === null ? h.yapilan : <span className="tc-up-cubuklu">{h.yapilan}<Ilerleme deger={Math.max(0, h.yapilan)} en={Math.max(h.planlanan, 1)} etiket={`${String(h.yapilan)} / ${String(h.planlanan)}`} ton={(h.fark ?? 0) < 0 ? 'hata' : 'calisiyor'} ince /></span>; },
+        hucre: (s) => {
+          const h = s.hedef;
+          if (h === null) return YOK;
+          const ek = oranDisi(h);
+          if (h.planlanan === null && ek.length === 0) return h.yapilan;
+          return <span className="tc-up-cubuklu">{yapilanYok(h) ? null : h.yapilan}{h.planlanan === null ? null : <Ilerleme deger={Math.max(0, h.yapilan)} en={Math.max(h.planlanan, 1)} etiket={`${String(h.yapilan)} / ${String(h.planlanan)}`} ton={(h.fark ?? 0) < 0 ? 'hata' : 'calisiyor'} ince />}{ek.map((x) => <small key={x}>{x}</small>)}</span>;
+        },
       }),
       metin('fark', 'Plana göre', (s) => s.hedef?.fark, {
         hizala: 'sag', kartta: true,

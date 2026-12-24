@@ -53,7 +53,7 @@ import { AnlikDurum, durumOzeti } from './DurumGostergesi.tsx';
 import { IsKimligi } from './IsKimligi.tsx';
 import { rotaKisaMetni } from './emir-rotalari.ts';
 import { BildirimSekmesi } from './BildirimSekmesi.tsx';
-import { hazirlikSatirlari, useHazirlik } from './HazirlikListesi.tsx';
+import { hazirlikSatirlari, terminalGosterir, useHazirlik, type HazirlikSatiri } from './HazirlikListesi.tsx';
 import { ONIZLEME_SEKME_OLAYI } from './onizleme-olay.ts';
 import { useOperatorHazirligi } from './operator-hazirligi.ts';
 import { TalimatListesi, acikGrup, degerIster, useTalimatlar, zorunluEksikler } from './Talimatlar.tsx';
@@ -2072,9 +2072,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // maddeler sayacın üstünde tek uyarı satırıdır. Başlatmayı sunucu reddeder (2079-1 b).
   const hzSatirlari = hz.v && !pv ? hazirlikSatirlari(hz.v, tmiIsEmriId(o.pkg)) : null;
   // 4273: uyaran madde Uyarır dışındaki etkide başlatma kapısındadır.
-  const durduranlar = hzSatirlari ? hzSatirlari.filter((x) => x.hal === 'eksik' && maddeEtkisi(terminalKurallari, x.madde, x.uyarir ? 'gec' : 'durdur') !== 'gec') : [];
+  // Etki işin hazırlık cevabındandır (Hazırlık listesi de onu okur, 4960); yoksa terminal kuralları.
+  const etkiOku = (x: HazirlikSatiri) => x.etki ?? maddeEtkisi(terminalKurallari, x.madde, x.uyarir ? 'gec' : 'durdur');
+  const durduranlar = hzSatirlari ? hzSatirlari.filter((x) => x.hal === 'eksik' && etkiOku(x) !== 'gec') : [];
   // Kodda durduran madde Uyarır'a alınmışsa eksiği yine görünür (4213-2 Direkt geç satırı); kodda uyaran madde satır açmaz.
-  const gevsetilenler = hzSatirlari ? hzSatirlari.filter((x) => x.hal === 'eksik' && !x.uyarir && maddeEtkisi(terminalKurallari, x.madde) === 'gec') : [];
+  const gevsetilenler = hzSatirlari ? hzSatirlari.filter((x) => x.hal === 'eksik' && etkiOku(x) === 'gec' && terminalGosterir(x.madde, 'gec')) : [];
   talimatOkunmadi.current = durduranlar.some((x) => x.madde === TALIMAT_OKUNDU_MADDESI);
   const talimatOnayla = async () => {
     const emir = tmiEmirId(o.pkg);
@@ -2183,7 +2185,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const uyarilar: TerminalUyarisi[] = [];
   if (bekletme && !gorevler.some((g) => g.key === 'beklet')) uyarilar.push({ anahtar: 'beklet', simge: 'clock', metin: `Emir beklemede · ${bekletme}`, ton: 'durakli' });
   // 4213-2, 4273: eksik maddelerin hiçbiri Durdurur değilse iş başlar (Gerekçeyle geç'te gerekçe sorulur); satır uyarı olur.
-  const gecilebilir = durduranlar.every((x) => maddeEtkisi(terminalKurallari, x.madde) !== 'durdur');
+  const gecilebilir = durduranlar.every((x) => etkiOku(x) !== 'durdur');
   const adlar = (l: typeof durduranlar) => l.map((x) => HAZIRLIK_MADDE_BILGISI[x.madde].ad).join(', ');
   if (durduranlar.length > 0 && gecilebilir) uyarilar.push({ anahtar: 'hz', simge: 'alert', metin: `Eksik: ${adlar([...durduranlar, ...gevsetilenler])} · başlatırken gerekçe sorulur`, ton: 'durakli' });
   else if (durduranlar.length === 0 && gevsetilenler.length > 0) uyarilar.push({ anahtar: 'hz', simge: 'alert', metin: `Eksik: ${adlar(gevsetilenler)} · başlatma engellenmez`, ton: 'durakli' });
@@ -2334,7 +2336,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   ) : null;
   const kaliteSayimi: KaliteSayimi = {
     iyi: o.good, kalan: sayilmamisAdet(o, hedefteHatali), hatali: hataliSayisi === undefined ? o.scrap : hataliSayisi,
-    hataliAdi: hataliTmi ? 'Hatalı' : 'Hurda', ayrilan: (hataliSayisi ?? 0) + o.scrap, kapali: iyiKapaliNedeni,
+    hataliAdi: hataliTmi ? 'Hatalı' : 'Hurda', ayrilan: (hataliSayisi ?? 0) + o.scrap, ayrilanYolda: gonderilenHatali > 0, kapali: iyiKapaliNedeni,
     yaz: !eylemVar('toplu') ? null : (adet, kimlik) => topluKaydet({ saglam: adet, hurda: 0, neden: null, ...(kimlik === undefined ? {} : { kimlik }) }),
     hataliAyir: !eylemVar('hatali') || kapali || hataliGidiyor ? null : addScrap,
     duzelt: !eylemVar('sayim-duzelt') || iyiKapali || o.good === 0 ? null : () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); },

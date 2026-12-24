@@ -1194,7 +1194,7 @@ export const MAKINE_AYARI = 'smartes.makine-okumasi';
 export const SAYIM_AKTARIMI_AYARI = 'smartes.sayim-aktarimi';
 export const SAYIM_YAZIMI_AYARI = 'smartes.sayim-yazimi';
 export const ESLENMEMIS_KISI_AYARI = 'smartes.eslenmemis-kisi';
-export type AkisAyari = typeof KALITE_AMBAR_AYARI | typeof TANIM_AYARI | typeof PROJE_AYARI | typeof MAKINE_AYARI | typeof AYNA_AYARI | typeof SAYIM_AKTARIMI_AYARI;
+export type AkisAyari = typeof KALITE_AMBAR_AYARI | typeof TANIM_AYARI | typeof PROJE_AYARI | typeof MAKINE_AYARI | typeof AYNA_AYARI | typeof SAYIM_AKTARIMI_AYARI | 'smartes.devralinan-guncelleme';
 
 export interface SmartesAkisTanimi {
   anahtar: string;

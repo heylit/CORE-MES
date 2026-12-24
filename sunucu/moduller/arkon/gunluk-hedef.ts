@@ -50,7 +50,8 @@ export const adimaCevir = (a: HedefAdimiSatiri): Adim => ({
   kaynak: a.makineId !== null ? { tur: 'makine', id: a.makineId } : a.kisiId !== null ? { tur: 'kisi', id: a.kisiId } : null,
 });
 
-async function hesapla(db: Db, tarih: string, simdi: number, kayitlar: readonly GunlukHedefKaydi[]): Promise<{ g: GunlukHedefGirdisi; satirlar: GunlukHedefCevabi['kaynaklar'] }> {
+// `sabahPlani`: bugünün gün başı planı; canlı planda yeri kalmamış ama bugün üretilmiş iş için okunur.
+async function hesapla(db: Db, tarih: string, simdi: number, kayitlar: readonly GunlukHedefKaydi[], sabahPlani: readonly GunlukHedefKaydi[] = []): Promise<{ g: GunlukHedefGirdisi; satirlar: GunlukHedefCevabi['kaynaklar'] }> {
   const gunBasi = tesisGunBasi(tarih);
   const gunSonu = tesisGunBasi(tarihEkle(tarih, 1));
   // Okumalar sırayla: tek bağlantıda (işlem içinde) eşzamanlı sorgu pg'de kullanımdan kalkıyor.
@@ -62,13 +63,16 @@ async function hesapla(db: Db, tarih: string, simdi: number, kayitlar: readonly 
   // Gün başı hedefi olan kişinin işi plandan kalksa da satırı kalır (makine satırları hep vardır).
   for (const k of kayitlar) if (k.kaynakTur === 'kisi' && !atamalar.has(k.kaynakId)) atamalar.set(k.kaynakId, []);
 
+  const gunAraligi: [string, string] = [new Date(gunBasi).toISOString(), new Date(gunSonu).toISOString()];
   // Plan dışı çalışan iş: o gün makinede kullanımı olan iş emri (plan yeri olmasa da satırda görünür).
-  const kullanim = await makineIsAraliklari(db, [...makineler.keys()], new Date(gunBasi).toISOString(), new Date(gunSonu).toISOString());
-  const isIdleri = [...new Set([...kayitlar.map((k) => k.isEmriId), ...yerler.map((y) => y.isEmriId), ...[...kullanim.values()].flat().flatMap((k) => (k.isEmriId === null ? [] : [k.isEmriId]))])];
+  const kullanim = await makineIsAraliklari(db, [...makineler.keys()], ...gunAraligi);
+  const gunBasiUretimi = await aralikAdetleri(db, 'is_emri', [...new Set(sabahPlani.map((k) => k.isEmriId))], ...gunAraligi);
+  const sabahtan = sabahPlani.filter((k) => (gunBasiUretimi.get(k.isEmriId)?.saglam ?? 0) !== 0);
+  const isIdleri = [...new Set([...sabahtan.map((k) => k.isEmriId), ...kayitlar.map((k) => k.isEmriId), ...yerler.map((y) => y.isEmriId), ...[...kullanim.values()].flat().flatMap((k) => (k.isEmriId === null ? [] : [k.isEmriId]))])];
   const adimSatirlari = await hedefAdimlari(db, isIdleri);
   const onceki = await aralikAdetleri(db, 'is_emri', isIdleri, '-infinity', new Date(gunBasi).toISOString());
-  const gun = await aralikAdetleri(db, 'is_emri', isIdleri, new Date(gunBasi).toISOString(), new Date(gunSonu).toISOString());
-  const [makineGun] = await isEmriMakineAdetleri(db, isIdleri, [new Date(gunBasi).toISOString(), new Date(gunSonu).toISOString()]);
+  const gun = await aralikAdetleri(db, 'is_emri', isIdleri, ...gunAraligi);
+  const [makineGun] = await isEmriMakineAdetleri(db, isIdleri, gunAraligi);
   const adimlar = new Map<number, Adim>([...adimSatirlari].map(([id, a]) => [id, adimaCevir(a)]));
 
   const kaynaklar = [...[...makineler.keys()].map((id) => ({ tur: 'makine' as const, id })), ...[...atamalar.keys(), ...yerler.filter((y) => y.kaynak.tur === 'kisi').map((y) => y.kaynak.id)]
@@ -83,14 +87,26 @@ async function hesapla(db: Db, tarih: string, simdi: number, kayitlar: readonly 
     planYerleri: yerler.map((y) => ({ isEmriId: y.isEmriId, kaynak: y.kaynak, baslangic: ms(y.baslangic), bitis: ms(y.bitis), adet: y.adet })),
     adimlar, oncekiIyi: new Map([...onceki].map(([id, a]) => [id, a.saglam])), gunIyi: new Map([...gun].map(([id, a]) => [id, a.saglam])),
     makineIyi: makineGun ?? new Map(), kisiMakineleri: atamalar,
+    gunBasiPlani: new Map(sabahtan.map((k) => [k.isEmriId, sabahtan.filter((x) => x.isEmriId === k.isEmriId).map((x) => ({ kaynak: { tur: x.kaynakTur, id: x.kaynakId }, hedef: x.hedef }))])),
   };
   return { g, satirlar: gunlukHedefler(g) };
+}
+
+// Gün başı planı ve ondan sonra bugünün planına giren işler (Sapmalar'ın gün kaydı): gün içinde eklenip aynı gün plandan kalkan iş iki ekranda da
+// plandadır; gün başı hedefi olmadığı için burada hedefsizdir (4978).
+async function gununKaydi(db: Db, tarih: string): Promise<GunlukHedefKaydi[]> {
+  const sabah = (await sorgular.gunlukHedefKayitlari(db, tarih)).filter((k) => k.tur === 'planlanan');
+  const sabahtaki = new Set(sabah.map((k) => k.isEmriId));
+  const sonradan = (await sorgular.anomaliSatirlari(db, tarih, tarih, ['is_emri'])).flatMap((r): GunlukHedefKaydi[] => (sabahtaki.has(r.kimlik) || r.kaynakId === null || (r.kaynakTur !== 'makine' && r.kaynakTur !== 'kisi') ? []
+    : [{ kaynakTur: r.kaynakTur, kaynakId: r.kaynakId, isEmriId: r.kimlik, tur: 'planlanan', hedef: null, neden: null }]));
+  return [...sabah, ...sonradan];
 }
 
 export async function gunlukHedefleri(db: Db, sorgu: GunlukHedefSorgusu, simdi: number = Date.now()): Promise<GunlukHedefCevabi> {
   const tarih = sorgu.tarih ?? tesisGunu(simdi);
   if (tarih >= tesisGunu(simdi)) {
-    const { satirlar } = await hesapla(db, tarih, simdi, []);
+    const sabahPlani = tarih === tesisGunu(simdi) ? await gununKaydi(db, tarih) : [];
+    const { satirlar } = await hesapla(db, tarih, simdi, [], sabahPlani);
     return { tarih, an: new Date(simdi).toISOString(), hesap: 'canli', kaynaklar: satirlar };
   }
   const kayitlar = await sorgular.gunlukHedefKayitlari(db, tarih);

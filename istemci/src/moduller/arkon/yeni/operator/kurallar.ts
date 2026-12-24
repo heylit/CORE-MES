@@ -879,11 +879,25 @@ export function lotKarariEksigi(karar: LotKarari['karar'], bulunan: Record<LotSi
   if (karar === 'ret' && not.trim() === '') return 'Red için gerekçe yazın.';
   return null;
 }
+const lotKarariMi = (lk: unknown): lk is LotKarari => {
+  if (!lk || typeof lk !== 'object') return false;
+  const k = lk as Partial<LotKarari>;
+  return (k.karar === 'kabul' || k.karar === 'ret') && !!k.bulunan && typeof k.at === 'number';
+};
 export function lotKarariOku(sonuc: unknown): LotKarari | null {
   const lk = sonuc && typeof sonuc === 'object' ? (sonuc as { lotKarari?: unknown }).lotKarari : undefined;
-  if (!lk || typeof lk !== 'object') return null;
-  const k = lk as Partial<LotKarari>;
-  return (k.karar === 'kabul' || k.karar === 'ret') && k.bulunan && typeof k.at === 'number' ? k as LotKarari : null;
+  return lotKarariMi(lk) ? lk : null;
+}
+// 4816: ayıklanıp yeniden sunulan lotun önceki kararları, eskiden yeniye (sunucu yazar).
+export function oncekiLotKararlari(sonuc: unknown): LotKarari[] {
+  const l = sonuc && typeof sonuc === 'object' ? (sonuc as { oncekiLotKararlari?: unknown }).oncekiLotKararlari : undefined;
+  return Array.isArray(l) ? l.filter(lotKarariMi) : [];
+}
+// Reddedilen lotun yeniden sunulacak adedi ve o adedin planı sunucudan gelir. Paket ekrandaki retten eskiyse (yenisi yolda) null: eski adetle karar verilmez.
+export function yenidenSunumOku(pkg: { tmi?: unknown } | null | undefined, kayitli: LotKarari | null): { onceki: string; N: number; aql: unknown } | null {
+  const y = pkg?.tmi && typeof pkg.tmi === 'object' ? (pkg.tmi as { yenidenSunum?: { onceki?: unknown; N?: unknown; aql?: unknown } }).yenidenSunum : undefined;
+  if (!y || kayitli?.kayit?.karar !== 'Ret' || y.onceki !== kayitli.kayit.no || typeof y.N !== 'number') return null;
+  return { onceki: kayitli.kayit.no, N: y.N, aql: y.aql };
 }
 
 // 4718: kalite istasyonunda sayaç yoktur; adıma sağlam yazılacak adet, işin henüz sağlam ya da hatalı yazılmamış kalanıdır. Sunucunun

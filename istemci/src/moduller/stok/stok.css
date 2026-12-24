@@ -274,7 +274,7 @@
   background: var(--sig); color: var(--on-sig); font-size: var(--yazi-xs); font-weight: 700; line-height: var(--b-5); text-align: center;
 }
 .tc-stok-teslim-baslik { margin: var(--b-3) 0 0; font-size: var(--yazi-s); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
-.tc-stok-iki .tc-stok-teslim-baslik { display: flex; align-items: center; gap: var(--b-2); }
+:is(.tc-stok-iki, .tc-ozet-ek) .tc-stok-teslim-baslik { display: flex; align-items: center; gap: var(--b-2); }
 .tc-stok-teslim-liste { list-style: none; margin: 0; padding: 0; container: tc-stok-teslim / inline-size; }
 .tc-stok-teslim-satir { align-items: flex-start; min-inline-size: 0; }
 /* Uzun konum adı ya da alma düğmesi satırı genişletmez: metin sütunu daralır, düğme yazısı kelime arasından alt satıra geçer; yalnız
@@ -997,6 +997,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
   background: var(--run); color: var(--panel-solid); font-size: var(--yazi-l); text-align: center; pointer-events: none; }
 .tc-stok-okut-isik[data-ton="uyari"] { background: var(--hold); }
 .tc-stok-okut-isik[data-ton="hata"] { background: var(--stop); }
+.tc-stok-okut-isik[data-ton="sirada"] { background: var(--hazard); }
 .tc-stok-okut-isik strong { overflow-wrap: anywhere; }
 @media (pointer: coarse), (max-width: 767px) {
   .tc-stok-teslim-panel { --alan-boy: var(--dokunma-ana); --dugme-boy: var(--dokunma-ana); }

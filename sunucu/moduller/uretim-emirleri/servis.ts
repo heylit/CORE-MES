@@ -47,7 +47,7 @@ import { adimBittiBildir, adimYenidenAcildiBildir, emirBittiBildir, hazirlikTama
 import { ustKaydiAc, ustKaydiKapat } from './ust-kayit.ts';
 import * as sorgular from './sorgular.ts';
 import { bitisiGeriAlIhlali, GERI_AL_AYIRMA_KALKTI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
-import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla } from './smartes-kaynagi.ts';
+import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
 import type { AdimDurumSatiri, AdimSatiri, EmirSatiri, IsEmriSatiri, KararGrubu, KayitSatiri } from './sorgular.ts';
@@ -534,6 +534,7 @@ async function kilitliEmir(db: Db, id: number, uretim = true, isEmriId: number |
   const kilitli = await sorgular.emirKilitle(db, id);
   if (kilitli === null) throw bulunamadi(EMIR_YOK);
   const { smartesYonetiyor, ...satir } = kilitli;
+  if (uretim && satir.durum === 'iptal') await yerineAcilaniSoyle(db, id);
   if (uretim && satir.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
   if (uretim) await smartesEmriEngeli(db, id, smartesYonetiyor, isEmriId);
   return satir;

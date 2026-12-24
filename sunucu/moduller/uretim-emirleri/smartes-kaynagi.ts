@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
-import { smartesKilitliMi, smartesYazarIsareti } from './sorgular.ts';
+import { smartesKilitliMi, smartesYazarIsareti, yerineAcilanEmir } from './sorgular.ts';
 
 export const SMARTES_EMRI_ILETISI = "Bu emir SmartES'ten gelir; üretim kaydı ve değişiklik SmartES'te yapılır, CORE'a senkronla gelir.";
 
@@ -56,4 +56,12 @@ export async function smartesYazariyla<T>(db: Db, is: () => Promise<T>, isaret: 
     // İptal olmuş transaction'da sorgu reddedilir; geri alma işareti zaten siler. Yakalanıp sürdürülen hatada işaret burada kapanır.
     await smartesYazarIsareti(db, null).catch(() => undefined);
   }
+}
+
+// 4850: bağı koparılmış emre gelen kayıt.
+export const kopmusEmir = (yeniEmirNo: string): string => `Emrin SmartES bağı koparıldı; aynı iş ${yeniEmirNo} numaralı emirle sürüyor. Kaydı o emre yazın.`;
+// Terminalin çevrimdışı tuttuğu ya da eski kartla gelen kayıt kendiliğinden yeni emre yazılmaz; hangisi olduğunu kişi görür.
+export async function yerineAcilaniSoyle(db: Db, emirId: number): Promise<void> {
+  const yeni = await yerineAcilanEmir(db, emirId);
+  if (yeni !== null) throw cakisma(kopmusEmir(yeni.no));
 }

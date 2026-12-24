@@ -93,11 +93,11 @@ export async function takimAcilisi(db: Db, k: Kullanici, g: TakimGirisi): Promis
 }
 
 // Lotlu takımda gözde tek lot varsa sayım o lota yazılır; birden çok lot varsa toplam lotlara bölünemez, sayım Stok ekranından lot lot yapılır.
-export async function takimSayimi(db: Db, kisiId: number, g: Omit<TakimGirisi, 'istekKimligi'>): Promise<SayimCevabi> {
+export async function takimSayimi(db: Db, k: Kullanici, g: Omit<TakimGirisi, 'istekKimligi'>): Promise<SayimCevabi> {
   if ((await gozTuru(db, g.malzemeId, g.konumId)) !== 'sayim') throw cakisma('Bu gözde bu takım yok; giriş açılış olarak yapılır.', { konumId: g.konumId });
   const partiler = await sorgular.takimGozPartileri(db, g.malzemeId, g.konumId);
   if (partiler.length > 1) throw dogrulama('Bu gözde takımın birden çok lotu var; sayım Stok > Sayım ekranında lot lot yapılır.', 'konumKimligi');
-  return sayimYap(db, kisiId, { konumId: g.konumId, satirlar: [{ malzemeId: g.malzemeId, partiId: partiler[0]!.partiId, sayilanMiktar: String(g.adet) }] });
+  return sayimYap(db, k, { konumId: g.konumId, satirlar: [{ malzemeId: g.malzemeId, partiId: partiler[0]!.partiId, sayilanMiktar: String(g.adet) }] });
 }
 
 // Toplu giriş (Excel): her satır gözüne göre açılış ya da sayım olur. Açılışlar tek başlangıç belgesine yazılır (ya hepsi ya hiçbiri); engel
@@ -122,17 +122,24 @@ export async function takimTopluDenetle(db: Db, satirlar: readonly TopluSatir[])
     const hatalar = new Map(d.satirlar.filter((x) => x.hatalar.length > 0).map((x) => [x.sira, x.hatalar[0]!.ileti]));
     for (const r of sonuc) if (hatalar.has(r.sira)) r.hata = hatalar.get(r.sira)!;
   }
+  // Farkı onay bekleyen göz yeniden sayılamaz; yazarken bütün dosya geri dönmesin diye satırda söylenir. Adede bakılmaz: "fark yok"
+  // cevabı kör sayımda sistem miktarını ele verir.
+  const bekleyen = new Set((await sorgular.bekleyenFarklar(db, [...new Set(sonuc.flatMap((r, i) => (r.tur === 'sayim' ? [satirlar[i]!.malzemeId] : [])))]))
+    .map((f) => `${String(f.malzemeId)}|${String(f.konumId)}|${String(f.partiId)}`));
   for (const [i, r] of sonuc.entries()) {
     if (r.tur !== 'sayim') continue;
-    if ((await sorgular.takimGozPartileri(db, satirlar[i]!.malzemeId, r.konumId!)).length > 1) r.hata = 'Gözde birden çok lot var; Stok > Sayım ekranında sayılır.';
+    const { malzemeId } = satirlar[i]!;
+    const partiler = await sorgular.takimGozPartileri(db, malzemeId, r.konumId!);
+    if (partiler.length > 1) r.hata = 'Gözde birden çok lot var; Stok > Sayım ekranında sayılır.';
+    else if (partiler.some((p) => bekleyen.has(`${String(malzemeId)}|${String(r.konumId)}|${String(p.partiId)}`))) r.hata = 'Gözün önceki sayımı onay bekliyor.';
   }
   return sonuc;
 }
 
-export async function takimTopluYaz(db: Db, k: Kullanici, g: { satirlar: readonly TopluSatir[]; dosyaOzeti: string; dosyaAdi: string }): Promise<{ sonuc: TopluSatirSonucu[]; belgeNo: string | null; sayim: number }> {
+export async function takimTopluYaz(db: Db, k: Kullanici, g: { satirlar: readonly TopluSatir[]; dosyaOzeti: string; dosyaAdi: string }): Promise<{ sonuc: TopluSatirSonucu[]; belgeNo: string | null; sayim: number; onayaGiden: number }> {
   await sorgular.baslangicKilidi(db);
   const sonuc = await takimTopluDenetle(db, g.satirlar);
-  if (sonuc.some((r) => r.hata !== null)) return { sonuc, belgeNo: null, sayim: 0 };
+  if (sonuc.some((r) => r.hata !== null)) return { sonuc, belgeNo: null, sayim: 0, onayaGiden: 0 };
   const acilislar = sonuc.flatMap((r, i) => (r.tur === 'acilis' ? [{ r, s: g.satirlar[i]! }] : []));
   let belgeNo: string | null = null;
   if (acilislar.length > 0) {
@@ -144,12 +151,13 @@ export async function takimTopluYaz(db: Db, k: Kullanici, g: { satirlar: readonl
     belgeNo = y.belge.no;
   }
   let sayim = 0;
+  let onayaGiden = 0;
   for (const [i, r] of sonuc.entries()) {
     if (r.tur !== 'sayim') continue;
-    await takimSayimi(db, k.id, { malzemeId: g.satirlar[i]!.malzemeId, konumId: r.konumId!, adet: g.satirlar[i]!.adet });
+    onayaGiden += (await takimSayimi(db, k, { malzemeId: g.satirlar[i]!.malzemeId, konumId: r.konumId!, adet: g.satirlar[i]!.adet })).onayaGiden;
     sayim += 1;
   }
-  return { sonuc, belgeNo, sayim };
+  return { sonuc, belgeNo, sayim, onayaGiden };
 }
 
 // 4090 Takımhane Geçmiş: kartın son hareketleri, yeniden eskiye; her ucun kodu, adı ve türü (raf gözü, kişi, istasyon). Geri alınan hareket ve

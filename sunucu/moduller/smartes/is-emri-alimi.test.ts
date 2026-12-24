@@ -727,8 +727,8 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
   });
 
   // 4619: SmartES'ten alınan emir SmartES'e gitmez; rozet giden kaydı aramaz ("Sırada" demez). Bağlı adım SmartES'ten (iş emri no
-  // ipucunda), bağsız adım CORE'da sayılır; emrin toplamı SmartES'ten.
-  test('4619: SmartES\'ten alınan emrin rozeti SmartES\'ten; bağsız adım CORE\'da sayılır; hiçbir adım sırada değil', async () => {
+  // ipucunda), bağsız adım CORE'da sayılır; emrin toplamı sahibini söyler (4850: yeni emrin sahibi varsayılan CORE'dur).
+  test('4619: SmartES\'ten alınan emrin rozeti sahibini söyler; bağsız adım CORE\'da sayılır; hiçbir adım sırada değil', async () => {
     await aynaya({ takip: 'ORN-T4619', stok: 'ORN-SK-1', op: 'ORNFB10', adet: 20 });
     await ayar('smartes.baglanti', true);
     assert.equal(await acilanSayisi(), 1);
@@ -737,7 +737,7 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     const r = await tamam<{ emirler: { toplam: { durum: string | null; gonderilen: number; toplam: number }; adimlar: { opNo: number; durum: string | null; gonderilmez: string | null; smartesNo: string | null }[] }[] }>(
       c.yazan, 'GET', `/smartes/emir-durumlari?emir=${String(emir.id)}`);
     const e = r.emirler[0]!;
-    assert.deepEqual([e.toplam.durum, e.toplam.toplam], ['smartesten', 1]);
+    assert.deepEqual([e.toplam.durum, e.toplam.toplam], ['core-yonetir-al', 1]);
     assert.deepEqual(e.adimlar.map((a) => [a.durum, a.gonderilmez, a.smartesNo]), [[null, 'core-adimi', null], ['smartesten', null, emir.no], [null, 'core-adimi', null]]);
     // Uyarı: açık SmartES emri varken "Üretim sayıları" elle ise sayfa uyarır; 5 dk iken uyarmaz.
     const uyari = async (): Promise<string | undefined> => (await tamam<{ akislar: { anahtar: string; uyari?: string }[] }>(c.yazan, 'GET', '/smartes/yonetim'))

@@ -34,9 +34,9 @@ export async function calismaSahibiYaz(db: Db, g: { isEmriId: number; kaynak: 't
      ON CONFLICT (devir_id) DO NOTHING`, [g.isEmriId, g.kaynak, g.kisiId]);
 }
 
-export interface DevralmaEmri { id: number; no: string; smartesNo: string | null; acik: boolean; smartesten: boolean; devralindi: boolean; sayim: SmartesSayimi | null }
+export interface DevralmaEmri { id: number; no: string; smartesNo: string | null; malzemeNo: number | null; projeId: number | null; acik: boolean; smartesten: boolean; devralindi: boolean; sayim: SmartesSayimi | null }
 export const devralmaEmri = (db: Db, id: number): Promise<DevralmaEmri | null> => db.tek<DevralmaEmri>(
-  `SELECT e.id, e.emir_no AS no, e.smartes_no AS "smartesNo", e.durum IN ('planli', 'basladi') AND NOT e.arsiv AS acik, e.acilis_kaynagi IS NOT DISTINCT FROM 'smartes' AS smartesten,
+  `SELECT e.id, e.emir_no AS no, e.smartes_no AS "smartesNo", e.malzeme_no AS "malzemeNo", e.proje_id AS "projeId", e.durum IN ('planli', 'basladi') AND NOT e.arsiv AS acik, e.acilis_kaynagi IS NOT DISTINCT FROM 'smartes' AS smartesten,
           e.smartes_yonetim IS NOT DISTINCT FROM 'core' AS devralindi, e.smartes_sayimi AS sayim FROM uretim_emri e WHERE e.id = $1`, [id]);
 
 // smartes: açık çalışmayı SmartES sayıyor; suruyor: duruşta değil.
@@ -54,6 +54,16 @@ export async function yonetimiYaz(db: Db, g: { emirId: number; sayim: SmartesSay
     [g.emirId, g.sayim, g.sinir, g.esitlemeAni]);
   await db.sorgu("SELECT set_config('tmiv2.smartes_devri', '', true)");
 }
+
+// Yeni alınan emir CORE yönetiminde açılır: SmartES sayımı sürer; adet SmartES'in açılış adedidir, eşitleme anı yoktur.
+export async function coreYonetimindeAc(db: Db, emirId: number): Promise<void> {
+  await db.sorgu("SELECT set_config('tmiv2.smartes_devri', 'evet', true)");
+  await db.sorgu("UPDATE uretim_emri SET smartes_yonetim = 'core', smartes_sayimi = 'al' WHERE id = $1", [emirId]);
+  await db.sorgu("SELECT set_config('tmiv2.smartes_devri', '', true)");
+}
+// Emirlerden, yönetimini ya da SmartES sayımını kişinin değiştirdikleri; CORE yönetiminde açılıp öyle kalan emir bunlardan değildir.
+export const kisininYonettikleri = async (db: Db, emirIdleri: readonly number[]): Promise<Set<number>> => new Set((await db.sorgu<{ id: number }>(
+  'SELECT DISTINCT uretim_emri_id AS id FROM uretim_emirleri_smartes_yonetim_kaydi WHERE uretim_emri_id = ANY($1::int[])', [[...emirIdleri]])).map((x) => x.id));
 
 export interface YonetimAdimi {
   isEmriId: number; smartesAdet: number | null; coreAdet: number; eklenen: number; kapanan: number; kapananFire: number; durduruldu: boolean; kalmaNedeni: string | null;
@@ -97,3 +107,13 @@ export async function devralinanSayimlari(db: Db, emirIdleri: readonly number[])
   return new Map((await db.sorgu<{ id: number; sayim: SmartesSayimi }>(
     "SELECT id, smartes_sayimi AS sayim FROM uretim_emri WHERE id = ANY($1::int[]) AND smartes_yonetim = 'core'", [[...emirIdleri]])).map((x) => [x.id, x.sayim]));
 }
+
+// Devralınmış emirlerin SmartES satırına bağlı adımları. kapanis: adım CORE'da bittiyse 'bitti', emir ya da adım iptalse 'pasif'; başka emre
+// katılmış emir listede yoktur. emirIptal: emri kişi kapattı. bolundu: emrin partisi ya da kolu var.
+export interface DevralinanSmartesAdimi { emirId: number; isEmriId: number; opNo: number; smartesId: number; adet: number; sayim: SmartesSayimi; bolundu: boolean; emirIptal: boolean; kapanis: 'bitti' | 'pasif' | null }
+export const devralinanSmartesAdimlari = (db: Db, emirId: number | null = null): Promise<DevralinanSmartesAdimi[]> => db.sorgu<DevralinanSmartesAdimi>(
+  `SELECT e.id AS "emirId", i.id AS "isEmriId", i.op_no AS "opNo", i.smartes_id::float8 AS "smartesId", e.adet, e.smartes_sayimi AS sayim,
+          EXISTS (SELECT 1 FROM uretim_emri k WHERE k.ust_emir_id = e.id) AS bolundu, e.durum = 'iptal' AS "emirIptal",
+          CASE WHEN i.durum = 'iptal' THEN 'pasif' WHEN i.durum = 'tamam' OR e.durum = 'bitti' THEN 'bitti' WHEN e.durum = 'iptal' THEN 'pasif' END AS kapanis
+     FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id
+    WHERE e.smartes_yonetim = 'core' AND i.smartes_id IS NOT NULL AND e.birlestigi_emir_id IS NULL AND ($1::int IS NULL OR e.id = $1) ORDER BY e.id, i.sira`, [emirId]);

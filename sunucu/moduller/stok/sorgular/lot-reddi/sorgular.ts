@@ -35,6 +35,13 @@ export const lotReddiNetleri = (db: Db, konumId: number, malzemeIdler: readonly 
        FROM stok_hareketi h
       WHERE h.malzeme_id = ANY($1::int[]) AND h.hedef_konum_id = $2 AND h.kaynak_konum_id = $2 AND h.uretim_emri_id = ANY($3::int[]) AND h.aciklama LIKE '${LOT_REDDI}%'
         AND (h.zaman < $4::timestamptz OR h.hedef_kalite_durumu <> 'red') GROUP BY 1, 2`, [malzemeIdler, konumId, emirler, once]);
+// Kolun parçası ayrılmadan önce kök emrin lot reddiyle red olmuş, bugüne kadar kalkmamış parçası; kol, malzeme ve statü başına.
+export const koklerinLotReddi = (db: Db, malzemeIdler: readonly number[], kollar: readonly { emirId: number; kokEmirId: number; bekleyen: string }[]): Promise<(StatuMiktari & { emirId: number })[]> =>
+  db.sorgu(
+    `SELECT k.kol AS "emirId", h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", sum(CASE WHEN h.hedef_kalite_durumu = 'red' THEN h.miktar ELSE -h.miktar END)::text AS miktar
+       FROM unnest($2::int[], $3::int[], $4::timestamptz[]) AS k(kol, kok, zaman) JOIN stok_hareketi h ON h.uretim_emri_id = k.kok
+      WHERE h.malzeme_id = ANY($1::int[]) AND h.hedef_konum_id = h.kaynak_konum_id AND h.aciklama LIKE '${LOT_REDDI}%'
+        AND (h.zaman < k.zaman OR h.hedef_kalite_durumu <> 'red') GROUP BY 1, 2, 3`, [malzemeIdler, kollar.map((k) => k.emirId), kollar.map((k) => k.kokEmirId), kollar.map((k) => k.bekleyen)]);
 // Emirlerin konumdan kendi hareketleriyle aldığı (sarf, gönderim, kendi lotuna devir) malzeme ve statü başına.
 export const kollarinAldigi = (db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<StatuMiktari[]> =>
   db.sorgu(
@@ -43,9 +50,9 @@ export const kollarinAldigi = (db: Db, konumId: number, malzemeIdler: readonly n
         WHERE a.konum = $2 AND a.emir = ANY($3::int[]) GROUP BY a.emir, a.malzeme, a.parti, a.statu, a.kalite HAVING sum(a.m) < 0) n GROUP BY 1, 2`, [malzemeIdler, konumId, emirler]);
 // Emirlerin bir konumda lot reddiyle red olmuş ve hâlâ orada red duran parçası, malzeme, parti ve statü başına (en eski giriş önce). Reddin kalkan
 // kısmı düşülür. Satıra başka nedenle red giren miktar (NCR, ilk parça reddi, red olarak taşınan) ayırt edilemediğinden red kalır: satırdan önce
-// o düşülür.
+// o düşülür. redler: yalnız açıklaması bu başlıklardan biriyle başlayan retlerin kızarttığı kadar (4816); verilmezse bütün lot retleri.
 export interface LotReddiKalani { malzemeId: number; partiId: number | null; statuId: number | null; miktar: string }
-export const lotReddiKalanlari = (db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<LotReddiKalani[]> =>
+export const lotReddiKalanlari = (db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], redler: readonly string[] | null = null): Promise<LotReddiKalani[]> =>
   db.sorgu(
     `WITH akis AS (
        SELECT a.malzeme, a.parti, a.statu, sum(a.m) AS m FROM (${EMIRLI_AKIS_SQL}) a
@@ -55,22 +62,24 @@ export const lotReddiKalanlari = (db: Db, konumId: number, malzemeIdler: readonl
               CASE WHEN h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red' THEN h.hedef_statu_id ELSE h.kaynak_statu_id END AS statu,
               CASE WHEN h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red' THEN 1 ELSE -1 END AS yon,
               (h.kaynak_konum_id IS NOT DISTINCT FROM h.hedef_konum_id AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id) AS yerinde,
-              COALESCE(h.aciklama LIKE '${LOT_REDDI}%', false) AS lot
+              COALESCE(h.aciklama LIKE '${LOT_REDDI}%', false) AS lot,
+              EXISTS (SELECT 1 FROM unnest($4::text[]) AS r(baslik) WHERE starts_with(h.aciklama, r.baslik)) AS bu_ret
          FROM stok_hareketi h
         WHERE h.malzeme_id = ANY($1::int[]) AND ((h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red') OR (h.kaynak_konum_id = $2 AND h.kaynak_kalite_durumu = 'red'))
           AND NOT (h.hedef_konum_id IS NOT DISTINCT FROM h.kaynak_konum_id AND h.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id
                    AND h.hedef_kalite_durumu IS NOT DISTINCT FROM h.kaynak_kalite_durumu)),
      t AS (
        SELECT malzeme, parti, statu, COALESCE(sum(yon * miktar) FILTER (WHERE lot AND emir = ANY($3::int[])), 0) AS lot,
+              CASE WHEN $4::text[] IS NOT NULL THEN COALESCE(sum(miktar) FILTER (WHERE bu_ret AND yon > 0), 0) END AS bu_ret,
               GREATEST(COALESCE(sum(yon * miktar) FILTER (WHERE NOT lot AND (yon > 0 OR yerinde)), 0), 0) AS baska
          FROM h GROUP BY 1, 2, 3)
      SELECT x.malzeme_id AS "malzemeId", x.parti_id AS "partiId", x.statu_id AS "statuId", x.m::text AS miktar FROM (
        SELECT b.id, b.ilk_giris, b.malzeme_id, b.parti_id, b.statu_id,
-              LEAST(t.lot, CASE WHEN p.uretim_emri_id IS NULL THEN COALESCE(a.m, 0) ELSE b.miktar END,
+              LEAST(t.lot, t.bu_ret, CASE WHEN p.uretim_emri_id IS NULL THEN COALESCE(a.m, 0) ELSE b.miktar END,
                     b.miktar - t.baska - COALESCE((SELECT sum(y.miktar) FROM stok_teslim y WHERE y.durum = 'yolda' AND y.kaynak_konum_id = b.konum_id AND y.malzeme_id = b.malzeme_id
                                                     AND y.parti_id IS NOT DISTINCT FROM b.parti_id AND y.statu_id IS NOT DISTINCT FROM b.statu_id AND y.kalite_durumu = 'red'), 0)) AS m
          FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
          JOIN t ON t.malzeme = b.malzeme_id AND t.parti IS NOT DISTINCT FROM b.parti_id AND t.statu IS NOT DISTINCT FROM b.statu_id
          LEFT JOIN akis a ON a.malzeme = b.malzeme_id AND a.parti IS NOT DISTINCT FROM b.parti_id AND a.statu IS NOT DISTINCT FROM b.statu_id
         WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'red' AND b.miktar > 0) x
-      WHERE x.m > 0 ORDER BY x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler]);
+      WHERE x.m > 0 ORDER BY x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, redler]);
