@@ -13,7 +13,7 @@ export const KAYNAK_BILGISI: Readonly<Record<TakvimKaynagi, { ad: string; simge:
   'satin-alma': { ad: 'Satın alma teslimi', simge: 'box', modul: 'Satın Alma', yol: () => '/satin-alma/talepler' },
   // Ölçü aletleri ekranı aleti adresten açar (`?alet=`); öteki kaynakların kayda doğrudan adresi yok, liste ekranı açılır (UYUM-BORCU).
   'kalibrasyon': { ad: 'Kalibrasyon vadesi', simge: 'ruler', modul: 'Ölçü Aletleri', yol: (k) => `/kalibrasyon?alet=${encodeURIComponent(k.kimlik)}` },
-  'denetim': { ad: 'Denetim', simge: 'file', modul: 'Denetim Hazırlığı', yol: () => '/denetim-hazirlik' },
+  'denetim': { ad: 'Denetim', simge: 'file', modul: 'Denetim', yol: () => '/denetim-hazirlik' },
   'izin': { ad: 'İzin', simge: 'user', modul: 'İnsan Kaynakları', yol: () => '/ik/izinler' },
   'vergi': { ad: 'Vergi beyanı', simge: 'lira', modul: 'Finans', yol: () => '/finans/vergi' },
   'planli-durus': { ad: 'Planlı duruş', simge: 'pause', modul: 'Vardiya', yol: () => '/vardiya/planli-duruslar' },

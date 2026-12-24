@@ -1,13 +1,13 @@
 import { createContext, useContext } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
-import type { Kayit, KayitlarCevabi, StatulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
+import type { StatulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { HamOnerisiCevabi, PatlatmaOnizlemeCevabi, SurelerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { SahipsizStatuluCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import { URETIM_EMIRLERI_ONBELLEGI } from '../../uretim-emirleri/disari.ts';
-import { IZINLI_KOMUTLAR, kopruHatasi, type KaynakEki, type KopruIsleyici, type PlanMotoru, type StokOkumasi } from '../kopru.ts';
+import { IZINLI_KOMUTLAR, kopruHatasi, type KaynakEki, type KopruIsleyici, type PlanMotoru } from '../kopru.ts';
 
 // Yeni Reçete ve Rota ekranının veri katmanı. Okuma ve yazma bugünkü köprünün TS tarafıdır (kopru.ts): aynı uçlar, aynı sürüm sırası,
 // aynı yetki sınırı. Çerçeve ve kayıt belgesi (`recete_rota_kayit`) yeni ekranda yazılmaz; belgedeki eski kalemler yalnız okunur (204 a).
@@ -24,8 +24,6 @@ export interface RrVerisi { durum: RrDurumu; ek: KaynakEki }
 export const RR_ANAHTARI = ['recete-rota', 'yeni'] as const;
 export const anahtarlar = {
   veri: [...RR_ANAHTARI, 'veri'] as const,
-  eskiKayit: [...RR_ANAHTARI, 'eski-kayit'] as const,
-  stok: (idler: readonly number[]) => [...RR_ANAHTARI, 'stok', idler.join(',')] as const,
   sureler: (revizyonId: number, makineId: number | null) => [...RR_ANAHTARI, 'sureler', revizyonId, makineId] as const,
   patlatma: (revizyonId: number, miktar: number | null = null) => [...RR_ANAHTARI, 'patlatma-onizleme', revizyonId, miktar] as const,
   hamOnerisi: (urunId: string) => [...RR_ANAHTARI, 'ham-onerisi', urunId] as const,
@@ -85,7 +83,7 @@ export function useRrVerisi(etkin = true) {
 export interface KomutSonucu { sonuc: unknown; durum: RrDurumu | null }
 
 // Komut köprünün sırasıyla gider; sonrasında köprünün okuduğu durum önbelleğe yazılır. Durum okunamadıysa veri yeniden istenir.
-// Eski sürümde (başkası değiştirdi) veri yeniden okunur; hata çağırana döner, ileti ekranın işidir.
+// Eski sürümde ya da çakışmada (başkası değiştirdi, onaya gönderdi, taslak açtı) veri yeniden okunur; hata çağırana döner, ileti ekranın işidir.
 export function useRrKomutu() {
   const { kopru } = useRrBaglami();
   const istemci = useQueryClient();
@@ -105,18 +103,8 @@ export function useRrKomutu() {
       return { sonuc: c.sonuc, durum: c.durum };
     },
     onError: (h) => {
-      if (h instanceof RrHatasi && h.eskiSurum) void istemci.invalidateQueries({ queryKey: anahtarlar.veri });
+      if (h instanceof RrHatasi && (h.eskiSurum || h.durum === 409)) void istemci.invalidateQueries({ queryKey: anahtarlar.veri });
     },
-  });
-}
-
-// Statülü stok ve bakiye satırları (Stok bölümü): yalnız gösterilen kartlar, en çok 200. Okuma yetkisi olmayan dilim null.
-export function useStokOkumasi(malzemeIdler: readonly number[], etkin = true) {
-  const { kopru } = useRrBaglami();
-  return useQuery({
-    queryKey: anahtarlar.stok(malzemeIdler),
-    enabled: etkin && malzemeIdler.length > 0,
-    queryFn: () => cagir<StokOkumasi>(kopru, 'stok-oku', { malzemeIdler }),
   });
 }
 
@@ -168,18 +156,6 @@ export function useHamOnerisi(urunId: string, etkin = true) {
     queryFn: async () => {
       try { return await api.get<HamOnerisiCevabi>(`/rota/urunler/${encodeURIComponent(urunId)}/ham-onerisi`); } catch (h) { throw new RrHatasi(h); }
     },
-  });
-}
-
-// Kayıt belgesindeki eski kalemler (204 a, 208 a): yalnız okunur. Ana belge `recete-rota-motoru-v1` anahtarıdır; biçimi prototipin
-// biçimidir ve TMI'de yorumlanmaz. Belge yoksa null (kayıt hiç yazılmamış).
-export const ANA_BELGE = 'recete-rota-motoru-v1';
-export const anaBelgeyiBul = (c: KayitlarCevabi): Kayit | null => c.kayitlar.find((k) => k.anahtar === ANA_BELGE) ?? null;
-export function useEskiKayit(etkin = true) {
-  return useQuery({
-    queryKey: anahtarlar.eskiKayit,
-    enabled: etkin,
-    queryFn: async () => anaBelgeyiBul(await api.get<KayitlarCevabi>('/recete-rota/kayitlar')),
   });
 }
 

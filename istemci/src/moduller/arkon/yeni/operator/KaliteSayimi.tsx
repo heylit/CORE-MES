@@ -9,6 +9,8 @@ export interface KaliteSayimi {
   iyi: number; kalan: number;
   // TMI işinde hatalı (null: bilinmiyor), öteki işte hurda adedi; `ayrilan` ikisinin toplamıdır.
   hatali: number | null; hataliAdi: 'Hatalı' | 'Hurda'; ayrilan: number;
+  // Hatalı ayrılan parça sunucuda, ama paket (kalan adet) daha yenilenmedi.
+  ayrilanYolda?: boolean;
   // Sayım şu an kapalıysa nedeni (iş başlamadı, duruşta, sayı SmartES'ten).
   kapali: string | null;
   // Rolün izni yoksa null. `kimlik` verilirse aynı kimlikli ikinci yazım sunucuda elenir.

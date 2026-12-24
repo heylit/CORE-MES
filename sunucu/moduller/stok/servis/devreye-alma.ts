@@ -35,7 +35,8 @@ export const DEVREYE_ON_GECERSIZ = 'Ara parça adedi önerilenden çok olamaz; s
 export const DEVREYE_BITMIS_GECERSIZ = 'Bitmiş parça adedi önerilenden çok olamaz; sayfayı yenileyin.';
 export const DEVREYE_STOK_DEGISTI = 'Stok bu sırada değişti, yeniden bakın.';
 // acilmamis: statü satırı henüz yok (yalnız okumada); o statüde stok da yoktur.
-interface OnParca { opNo: number; malzemeId: number; statuId: number | null; acilmamis: boolean; miktar: string; bolen?: number; oran?: GelenOrani }
+// hammadde: önceki adım stokta iz bırakmaz, adımın önündeki henüz işlenmemiş hammaddedir.
+interface OnParca { opNo: number; malzemeId: number; statuId: number | null; acilmamis: boolean; hammadde?: boolean; miktar: string; bolen?: number; oran?: GelenOrani }
 
 // Konumu hiç açılmamış istasyonda stok yoktur; 0 hiçbir konumla eşleşmez.
 export const istasyonKonumu = async (db: Db, istasyonId: number | null): Promise<number> => (istasyonId === null ? null : await sorgular.istasyonKonumu(db, istasyonId)) ?? 0;
@@ -74,6 +75,7 @@ async function depoPayi(db: Db, uretimEmriId: number, isEmriId: number, recete: 
 // Karara bağlanmış adet (kapanan) düşülür; kalan miktar toplamların farkıdır, böylece parça parça yazılan ile bir kerede yazılan aynı eder.
 async function girdiSatirlari(db: Db, g: Istek): Promise<Girdi[]> {
   const satirlar: { isEmriId: number; malzemeId: number; onerilen: number; adet: number; ihtiyac: bigint; istasyonId: number | null; engel: string | null }[] = [];
+  const kararli = new Map<number, bigint>();
   for (const a of g.girdiler) {
     if (a.adet <= 0) continue;
     const bilgi = await adimBilgisi(db, a.isEmriId);
@@ -85,7 +87,11 @@ async function girdiSatirlari(db: Db, g: Istek): Promise<Girdi[]> {
     }
     for (const [malzemeId, toplam] of tam) {
       const anahtar = `${String(a.isEmriId)}:${String(malzemeId)}`;
-      const kapanan = g.secim.kapanan.get(anahtar) ?? 0;
+      const kendiKarari = g.secim.kapanan.get(anahtar) ?? 0;
+      const kapanan = kendiKarari + (g.secim.oncekiDusulmeyen.get(anahtar) ?? 0);
+      if (g.oncekiEmirler.length > 0 && kendiKarari > 0) {
+        kararli.set(malzemeId, (kararli.get(malzemeId) ?? 0n) + ((await depoPayi(db, g.uretimEmriId, a.isEmriId, recete, kendiKarari))?.get(malzemeId) ?? 0n));
+      }
       const onerilen = a.adet - kapanan;
       if (onerilen <= 0 || toplam <= 0n) continue;
       const adet = g.secim.girdiler.get(anahtar)?.adet ?? onerilen;
@@ -100,6 +106,7 @@ async function girdiSatirlari(db: Db, g: Istek): Promise<Girdi[]> {
   const emirIhtiyaci = ihtiyacToplami(((await emirMalzemeIhtiyaci(db, g.uretimEmriId)) ?? []).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut })));
   // Aynı malzeme birden çok adımda düşebilir: elle verilen ve eldeki stok satırlar boyunca bir kez harcanır.
   const cekilen = new Map<number, { net: bigint; elle: bigint }>();
+  const onceki = new Map<number, { kalan: bigint; toplam: bigint }>();
   const harcanan = new Map<string, bigint>();
   const ayrilan = new Map<number, bigint>();
   const sonuc: Girdi[] = [];
@@ -112,9 +119,14 @@ async function girdiSatirlari(db: Db, g: Istek): Promise<Girdi[]> {
       continue;
     }
     const c = cekilen.get(s.malzemeId) ?? await statusuzCekilen(db, g.uretimEmriId, s.malzemeId);
-    const verilen = elleSarfMahsubu({ istenen: ihtiyac, elle: c.elle, net: c.net, ihtiyac: emirIhtiyaci.get(s.malzemeId) ?? null });
+    const oncekiHavuz = onceki.get(s.malzemeId) ?? await oncekilerinCektigi(db, g.oncekiEmirler, s.malzemeId, kararli.get(s.malzemeId) ?? 0n);
+    const oncekiPay = oncekiHavuz.kalan < ihtiyac ? oncekiHavuz.kalan : ihtiyac;
+    onceki.set(s.malzemeId, { kalan: oncekiHavuz.kalan - oncekiPay, toplam: oncekiHavuz.toplam });
+    const kendi = ihtiyac - oncekiPay;
+    const elleden = elleSarfMahsubu({ istenen: kendi, elle: c.elle, net: c.net + oncekiHavuz.toplam, ihtiyac: emirIhtiyaci.get(s.malzemeId) ?? null });
+    const verilen = oncekiPay + elleden;
     const istenen = ihtiyac - verilen;
-    cekilen.set(s.malzemeId, { elle: c.elle - verilen, net: c.net + istenen });
+    cekilen.set(s.malzemeId, { elle: c.elle - elleden, net: c.net + istenen });
     // Kişi yer seçtiyse yalnız oradan alınır; seçilen yer yetmezse eksik görünür, başka yere geçilmez.
     const secili = g.secim.girdiler.get(`${String(s.isEmriId)}:${String(s.malzemeId)}`)?.yer ?? null;
     const hepsi = (await girdiAdaylari(db, { malzemeId: s.malzemeId, statuId: null, konumId: await istasyonKonumu(db, istasyonId), uretimEmriId: g.uretimEmriId, heryer: false }))
@@ -144,9 +156,16 @@ async function statusuzCekilen(db: Db, uretimEmriId: number, malzemeId: number):
   }
   return { net, elle };
 }
+// Bağı koparılıp baştan alınan işin eski emirlerinde düşülmüş hammadde: yeni emir aynı parçalar için yeniden düşmez. Hareketten okunur: eski
+// emrin sarfı geri alınırsa o kadarı yeniden önerilir. kararli: yeni emirde karara bağlanmış ihtiyaç, havuzu önce o kullanmıştır.
+async function oncekilerinCektigi(db: Db, oncekiEmirler: readonly number[], malzemeId: number, kararli: bigint): Promise<{ kalan: bigint; toplam: bigint }> {
+  let toplam = 0n;
+  for (const id of oncekiEmirler) toplam += (await statusuzCekilen(db, id, malzemeId)).net;
+  return { toplam, kalan: toplam > kararli ? toplam - kararli : 0n };
+}
 
 // Adımın önünde bekleyen parça: önceki adımın çıktısı (malzeme, statü, parça başına miktar). Birleşmede dal başına bir satır.
-async function onParcalari(db: Db, g: Istek, urunNo: number, o: { isEmriId: number; oncekiOpNo: number }): Promise<{ birlesme: boolean; parcalar: OnParca[] }> {
+export async function onParcalari(db: Db, g: Pick<Istek, 'uretimEmriId'>, urunNo: number, o: { isEmriId: number; oncekiOpNo: number }): Promise<{ birlesme: boolean; parcalar: OnParca[] }> {
   const bilgi = await adimBilgisi(db, o.isEmriId);
   if (bilgi === null) return { birlesme: false, parcalar: [] };
   const dalli = await dalliTasima(db, urunNo, bilgi, g.uretimEmriId);
@@ -156,10 +175,10 @@ async function onParcalari(db: Db, g: Istek, urunNo: number, o: { isEmriId: numb
   const okunan = p.statuId !== null || p.emirPartisi || tasinanStatusu === null ? p.statuId : await tasinanStatusu(db, { malzemeNo: urunNo, opNo: o.oncekiOpNo, uretimEmriId: g.uretimEmriId });
   // Statüsü olmayan rotada parça ilerlerken stokta görünmez: hammadde son adımda düşer (4641); yalnız son adımın önü hammadde bekler.
   if (okunan === null && !p.emirPartisi && !bilgi.sonAdim) return { birlesme: false, parcalar: [] };
-  return { birlesme: false, parcalar: [{ opNo: o.oncekiOpNo, malzemeId: p.malzemeId, statuId: p.statuId, acilmamis: okunan === 'acilmamis', miktar: p.birim }] };
+  return { birlesme: false, parcalar: [{ opNo: o.oncekiOpNo, malzemeId: p.malzemeId, statuId: p.statuId, acilmamis: okunan === 'acilmamis', hammadde: okunan === null && !p.emirPartisi, miktar: p.birim }] };
 }
 
-const statuNeti = async (db: Db, uretimEmriId: number, p: OnParca): Promise<bigint> =>
+export const statuNeti = async (db: Db, uretimEmriId: number, p: OnParca): Promise<bigint> =>
   (p.acilmamis ? 0n : binde(await sorgular.emrinStatuNeti(db, { uretimEmriId, malzemeId: p.malzemeId, statuId: p.statuId })));
 
 async function onSatirlari(db: Db, g: Istek, urunNo: number): Promise<On[]> {
@@ -261,7 +280,8 @@ async function bitmisSatiri(db: Db, g: Istek, urunNo: number): Promise<Bitmis | 
   if (b === null) return null;
   const o = await malzemeOzeti(db, urunNo);
   if (o === null || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) return null;
-  const girilmis = await sayimDisiGiris(db, g.uretimEmriId, urunNo);
+  // Baştan alınan işin eski emirlerde depoya giren parçası, hangi yolla girdiyse girsin, yeniden girmez.
+  const girilmis = await sayimDisiGiris(db, g.uretimEmriId, urunNo) + Math.ceil(Number(await sorgular.emirlerinUrunGirisi(db, g.oncekiEmirler, urunNo)));
   const onerilen = b.adet - girilmis;
   if (onerilen <= 0) return null;
   const adet = g.secim.bitmis?.adet ?? onerilen;

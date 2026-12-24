@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { SMARTES_LISTE_TURLERI, SMARTES_OKUMA_KAYNAKLARI } from '#paylasilan/sozlesme/smartes.ts';
 import type { SMARTES_KOD_NEDENLERI, SmartesEslemeTuru, SmartesMakineDurumu } from '#paylasilan/sozlesme/smartes.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import type { AdimYonetimi } from '../uretim-emirleri/disari.ts';
+import { devirSiniri } from './devralma-kurallar.ts';
 import { BOS_DEGER, mantiksal, metinAlani, tamSayi, tarihAlani } from './soap.ts';
 import type { ParametreDegeri, Parametreler, TabloSatiri } from './soap.ts';
 
@@ -1192,13 +1194,15 @@ export const MAKINE_AYARI = 'smartes.makine-okumasi';
 export const SAYIM_AKTARIMI_AYARI = 'smartes.sayim-aktarimi';
 export const SAYIM_YAZIMI_AYARI = 'smartes.sayim-yazimi';
 export const ESLENMEMIS_KISI_AYARI = 'smartes.eslenmemis-kisi';
-export type AkisAyari = typeof KALITE_AMBAR_AYARI | typeof TANIM_AYARI | typeof PROJE_AYARI | typeof MAKINE_AYARI | typeof AYNA_AYARI;
+export type AkisAyari = typeof KALITE_AMBAR_AYARI | typeof TANIM_AYARI | typeof PROJE_AYARI | typeof MAKINE_AYARI | typeof AYNA_AYARI | typeof SAYIM_AKTARIMI_AYARI | 'smartes.devralinan-guncelleme';
 
 export interface SmartesAkisTanimi {
   anahtar: string;
   yon: 'tmi-smartes' | 'smartes-tmi';
   baslik: string;
   aciklama: string;
+  // SmartES servisindeki komut adları: kurulumda desteğe söylenir, açıklamada geçmez.
+  teknik?: string;
   kaynak: AkisKaynagi;
   // Akışın kendi anahtarı (varsayılan kapalı); yoksa yalnız ana bağlantı anahtarına bağlıdır.
   ayar?: AkisAyari;
@@ -1206,24 +1210,31 @@ export interface SmartesAkisTanimi {
 
 export const SMARTES_AKISLARI: readonly SmartesAkisTanimi[] = [
   { anahtar: 'is-emri', yon: 'tmi-smartes', baslik: 'İş emri gönderimi', kaynak: 'bagli',
-    aciklama: 'SmartES karşılığı olan istasyonun planlı iş emri gider (WorkOrdersCreateUpdate; operasyon kodu OperationList içinde aranır, operasyon açılmaz).' },
+    aciklama: 'SmartES karşılığı olan istasyonun planlı iş emri gider. Operasyon SmartES\'te aranır, yoksa açılmaz.',
+    teknik: 'WorkOrdersCreateUpdate, OperationList' },
   { anahtar: 'tanimlar', yon: 'tmi-smartes', baslik: 'İstasyon ve stok tanımları', kaynak: 'bagli', ayar: TANIM_AYARI,
-    aciklama: 'Ayrı anahtar: "SmartES tanım gönderimi". SmartES\'te kodu olmayan aktif istasyon ve stok kartı tanım olarak gider '
-      + '(WorkStationCreateUpdate, StockCreateUpdate); var olan kod gönderilmez, sonucu bilinmeyen gönderim yinelenmez. Kod eşlemesi kendiliğinden yazılmaz; rota tanımı yok.' },
+    aciklama: 'Ayrı anahtar: "SmartES tanım gönderimi". SmartES\'te kodu olmayan aktif istasyon ve stok kartı tanım olarak gider; '
+      + 'var olan kod gönderilmez, sonucu bilinmeyen gönderim yinelenmez. Kod eşlemesi kendiliğinden yazılmaz; rota tanımı yok.',
+    teknik: 'WorkStationCreateUpdate, StockCreateUpdate' },
   { anahtar: 'proje', yon: 'tmi-smartes', baslik: 'Proje kodu ve proje tanımı', kaynak: 'bagli', ayar: PROJE_AYARI,
-    aciklama: 'Ayrı anahtar: "SmartES: proje gönderimi". Projesi olan emrin iş emri proje koduyla gider (WorkOrdersCreateUpdateWithExtraDescriptionAndProjectCode, ProjectCode); '
-      + 'SmartES\'te olmayan proje önce açılır (ProjectList, ProjectCreateUpdate). Projesiz emir eskisi gibi gider.' },
+    aciklama: 'Ayrı anahtar: "SmartES: proje gönderimi". Projesi olan emrin iş emri proje koduyla gider; '
+      + 'SmartES\'te olmayan proje önce açılır. Projesiz emir eskisi gibi gider.',
+    teknik: 'WorkOrdersCreateUpdateWithExtraDescriptionAndProjectCode, ProjectList, ProjectCreateUpdate' },
   { anahtar: 'is-emri-durumu', yon: 'smartes-tmi', baslik: 'Üretim sayıları (sağlam, red)', kaynak: 'bagli',
-    aciklama: 'WorkOrdersStatusList beş dakikada bir, tarih aralığıyla okunur. CORE bu işareti koymaz; işareti mevcut program koyar (346 a).' },
+    aciklama: 'Beş dakikada bir okunur. CORE, SmartES\'teki "aktarıldı" işaretini koymaz.',
+    teknik: 'WorkOrdersStatusList' },
   { anahtar: 'durus', yon: 'smartes-tmi', baslik: 'Duruşlar', kaynak: 'bagli',
-    aciklama: 'İş emrine bağlı olmadan başlatılan duruşlar (DownTimeStatusListWithoutWorkOrder) on beş dakikada bir okunur.' },
+    aciklama: 'İş emrine bağlı olmadan başlatılan duruşlar on beş dakikada bir okunur.',
+    teknik: 'DownTimeStatusListWithoutWorkOrder' },
   { anahtar: 'alarm', yon: 'smartes-tmi', baslik: 'Alarmlar', kaynak: 'bagli',
-    aciklama: 'Makineler (ActiveMachinesList) okunur, her makinenin alarmları (AlarmsList) on beş dakikada bir okunur.' },
-  { anahtar: 'uretim-kaydi', yon: 'smartes-tmi', baslik: 'Üretim kaydına aktarım', kaynak: 'baglanmadi',
-    aciklama: 'Okunan sayılar SmartES tablolarında durur; üretim emrine yazılması bağlamada açılır.' },
+    aciklama: 'Her makinenin alarmları on beş dakikada bir okunur.',
+    teknik: 'ActiveMachinesList, AlarmsList' },
+  { anahtar: 'uretim-kaydi', yon: 'smartes-tmi', baslik: 'Üretim kaydına aktarım', kaynak: 'bagli', ayar: SAYIM_AKTARIMI_AYARI,
+    aciklama: 'Ayrı anahtar: "SmartES: sayım aktarımı". Açıkken sayım kaynağı SmartES olan istasyonun adedi üretim emrine yazılır; onaysız mı onayla mı yazılacağını "SmartES: sayım yazımı" seçer.' },
   { anahtar: 'kalite-ambar', yon: 'smartes-tmi', baslik: 'Kalite, hurda ve ambar hareketi', kaynak: 'bagli', ayar: KALITE_AMBAR_AYARI,
-    aciklama: 'Ayrı anahtar: "SmartES kalite, hurda ve ambar okuması". WsWorkordersRejectStatusList, WarehouseStatusList ve QualityControlStatusList on beş dakikada bir okunur '
-      + 've yalnız saklanır; stok ya da kalite kaydına işlenmez, SmartES\'te "aktarıldı" işaretlenmez.' },
+    aciklama: 'Ayrı anahtar: "SmartES kalite, hurda ve ambar okuması". On beş dakikada bir okunur. Hurda, sayım aktarımı açıksa üretim emrine yazılır; '
+      + 'kalite ve ambar kayıtları yalnız saklanır.',
+    teknik: 'WsWorkordersRejectStatusList, WarehouseStatusList, QualityControlStatusList' },
 ];
 
 // SME-H1: akış ancak kodu bağlı, TMIV2_SMARTES_ADRESI tanımlı, "SmartES bağlantısı" açık ve (varsa) akışın kendi anahtarı açıkken hazırdır.
@@ -1689,6 +1700,15 @@ export function adDurumu(k: { var: boolean; eslendi: boolean; ilkGorulme: Date |
 
 /* ---------------- SmartES'ten gelen bilgilerin özeti (SME-32) ---------------- */
 
+// SmartES adedinin CORE'a yazılışı: aktarım ayarı kapalıysa hiç, açıksa "SmartES: sayım yazımı" kipine göre. Bunu anlatan bütün ekranlar
+// bu cümleyi gösterir; ayar değişince hepsi birlikte değişir.
+export type SayimIslenisi = 'kapali' | 'dogrudan' | 'onayla';
+export const SAYIM_ISLENIS_METNI: Readonly<Record<SayimIslenisi, string>> = {
+  kapali: '“SmartES: sayım aktarımı” ayarı kapalı: adetler yalnız gösterilir, üretim emrine yazılmaz.',
+  dogrudan: 'Sayım kaynağı SmartES olan istasyonun adedi okunduğu turda, onay beklemeden üretim emrine ve stoğa yazılır.',
+  onayla: 'Sayım kaynağı SmartES olan istasyonun adedi “Onay bekliyor” sayfasına düşer; onaylanınca üretim emrine ve stoğa yazılır.',
+};
+
 export type GelenDurumu = 'okunuyor' | 'kapali' | 'okunmuyor';
 // baglanti: yalnız ana anahtar ve adres. kalite-ambar: ayrıca kendi anahtarı. yok: CORE bu bilgiyi okumuyor.
 type GelenKosulu = 'baglanti' | 'kalite-ambar' | 'yok';
@@ -1699,16 +1719,17 @@ interface GelenTanimi {
   kosul: GelenKosulu;
   // Okuma izinin anahtarları; birden çoksa en eskisi gösterilir (hepsi o andan beri okunmuş demektir).
   izler: readonly string[];
-  kullanim: string;
+  // Sayım ve firenin CORE'a yazılışı ayara göredir.
+  kullanim: string | ((islenis: SayimIslenisi) => string);
   yol: string | null;
 }
 
 export const GELEN_TANIMLARI: readonly GelenTanimi[] = [
   { anahtar: 'makine', baslik: 'Makinelerin canlı durumu', kosul: 'yok', izler: [], kullanim: 'Henüz okunmuyor', yol: null },
-  { anahtar: 'uretim', baslik: 'Üretim sayıları', kosul: 'baglanti', izler: ['is-emri-durumu'], kullanim: 'Yalnız gösterilir; üretim kaydına işlenmesi ayrı iştir', yol: '/smartes/is-emri-durumlari' },
+  { anahtar: 'uretim', baslik: 'Üretim sayıları', kosul: 'baglanti', izler: ['is-emri-durumu'], kullanim: (i) => SAYIM_ISLENIS_METNI[i], yol: '/smartes/is-emri-durumlari' },
   { anahtar: 'durus', baslik: 'Duruşlar', kosul: 'baglanti', izler: ['durus'], kullanim: 'Yalnız gösterilir; duruş adının karşılığı Kod eşlemeleri > Duruş’tan verilir', yol: '/smartes/duruslar' },
   { anahtar: 'alarm', baslik: 'Alarmlar', kosul: 'baglanti', izler: ['alarm'], kullanim: 'Yalnız gösterilir', yol: '/smartes/alarmlar' },
-  { anahtar: 'fire', baslik: 'Fire kayıtları', kosul: 'kalite-ambar', izler: ['red'], kullanim: 'Yalnız gösterilir; fire adının karşılığı Kod eşlemeleri > Fire’den verilir', yol: '/smartes/fire' },
+  { anahtar: 'fire', baslik: 'Fire kayıtları', kosul: 'kalite-ambar', izler: ['red'], kullanim: (i) => `${i === 'kapali' ? 'Yalnız gösterilir' : i === 'dogrudan' ? 'Sayım gibi onay beklemeden yazılır' : 'Sayım gibi onaylanınca yazılır'}; fire adının karşılığı Kod eşlemeleri > Fire’den verilir`, yol: '/smartes/fire' },
   { anahtar: 'adlar', baslik: 'Fire ve duruş adları', kosul: 'baglanti', izler: ['liste:fire', 'liste:durus'], kullanim: 'Kod eşlemeleri', yol: '/smartes/eslemeler' },
   { anahtar: 'tanimlar', baslik: 'İstasyon, makine ve operasyon listesi', kosul: 'baglanti', izler: ['liste:istasyon', 'liste:makine', 'liste:operasyon'], kullanim: 'Kod eşlemelerinde öneri ve seçim listesi', yol: '/smartes/eslemeler' },
   { anahtar: 'ambar', baslik: 'Ambar hareketleri', kosul: 'kalite-ambar', izler: ['ambar'], kullanim: 'Yalnız gösterilir; stoğa yazılmaz', yol: '/smartes/ambar' },
@@ -1733,15 +1754,17 @@ export function gelenKalemleri(g: {
   kaliteAmbarAcik: boolean;
   izler: ReadonlyMap<string, string | null>;
   sayilar: ReadonlyMap<string, number>;
+  islenis: SayimIslenisi;
 }): GelenKalemi[] {
   return GELEN_TANIMLARI.map((t) => {
-    if (t.kosul === 'yok') return { anahtar: t.anahtar, baslik: t.baslik, durum: 'okunmuyor', sonOkuma: null, sayi: null, kullanim: t.kullanim, yol: t.yol };
+    const kullanim = typeof t.kullanim === 'string' ? t.kullanim : t.kullanim(g.islenis);
+    if (t.kosul === 'yok') return { anahtar: t.anahtar, baslik: t.baslik, durum: 'okunmuyor', sonOkuma: null, sayi: null, kullanim, yol: t.yol };
     const acik = g.baglantiAcik && (t.kosul === 'baglanti' || g.kaliteAmbarAcik);
     const zamanlar = t.izler.map((i) => g.izler.get(i) ?? null);
     // Biri hiç okunmadıysa "son okuma" yoktur: eksik listeyi okunmuş göstermez.
     const sonOkuma = zamanlar.some((z) => z === null) ? null : (zamanlar as string[]).reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b));
     return {
-      anahtar: t.anahtar, baslik: t.baslik, durum: acik ? 'okunuyor' : 'kapali', sonOkuma, sayi: g.sayilar.get(t.anahtar) ?? 0, kullanim: t.kullanim, yol: t.yol,
+      anahtar: t.anahtar, baslik: t.baslik, durum: acik ? 'okunuyor' : 'kapali', sonOkuma, sayi: g.sayilar.get(t.anahtar) ?? 0, kullanim, yol: t.yol,
     };
   });
 }
@@ -1892,6 +1915,49 @@ export function onayaGirerMi(baslangic: Date | null, gecerlilik: Date): boolean 
   return baslangic !== null && baslangic.getTime() >= gecerlilik.getTime();
 }
 
+// Satırın sayımının alt sınırı; ondan önce başlamış satırın adedi girmez, null: hiçbir satırınki girmez. Sayım ve "Aktarım açılırken süren
+// işler" listesi (4894) aynı karardan beslenir. izli: aktarımı daha önce başlamış satırda anahtarın açılışı sınır değildir (4874).
+// yonetim: devralınan emirde sınır devralma anıdır, "Durdur"da hiçbir satır girmez (4850). makineBelirsiz: makinesi eşlenmemiş ve istasyonun makineleri farklı kaynaktan üretiyor.
+export function sayimSiniri(g: {
+  aktarim: Date; izli: boolean; smartesEmri: { senkron: Date | null; tabanAcilista: boolean; yonetim: AdimYonetimi | null } | null; makineBelirsiz: boolean;
+  etkin: { kaynak: string; gecerlilik: Date | null };
+}): Date | null {
+  let sinir = g.izli ? new Date(0) : g.aktarim;
+  if (g.smartesEmri !== null) {
+    const { senkron, tabanAcilista, yonetim } = g.smartesEmri;
+    if (senkron === null) return null;
+    if (tabanAcilista || senkron.getTime() > sinir.getTime()) sinir = senkron;
+    const devir = yonetim === null ? sinir : devirSiniri(yonetim, sinir);
+    if (devir === null) return null;
+    sinir = devir;
+  }
+  if (g.makineBelirsiz) return null;
+  // 4248 K2: Terminal + SmartES'te satır da aktarılır; çalışmayı terminal başlattıysa komut sahip kuralıyla reddedilir.
+  if (g.etkin.kaynak !== 'smartes' && g.etkin.kaynak !== 'ikisi') return null;
+  return g.etkin.gecerlilik !== null && g.etkin.gecerlilik.getTime() > sinir.getTime() ? g.etkin.gecerlilik : sinir;
+}
+
+// Makineleri istasyondan farklı kaynaktan üreten istasyonlar.
+export function karisikIstasyonlar(g: {
+  istasyonlar: readonly { id: number; kaynak: string }[]; makineler: readonly { istasyonId: number | null; kaynak: string | null }[];
+}): Set<number> {
+  const kaynak = new Map(g.istasyonlar.map((i) => [i.id, i.kaynak]));
+  return new Set(g.makineler.flatMap((m) => (m.istasyonId !== null && m.kaynak !== null && m.kaynak !== (kaynak.get(m.istasyonId) ?? 'terminal') ? [m.istasyonId] : [])));
+}
+
+// 4894: sınırdan önce başlamış, sınırdan sonra da çalıştığı bilinen satır. Bitmemiş satırda bilinen son an son okumadır; sınırdan beri
+// okunmamış satırın sürüp sürmediği bilinmez. Adetsiz bitmiş satırın girilecek parçası yoktur.
+export const SUREN_IS_PENCERESI_MS = 30 * 86_400_000;
+export const surenIsBitis = (k: { bitti: boolean; bitis: Date | null; sonOkuma: Date }): Date | null => k.bitis ?? (k.bitti ? k.sonOkuma : null);
+export function surenIsMi(
+  k: { baslangic: Date; bitti: boolean; bitis: Date | null; sonOkuma: Date; saglam: number | null; red: number | null }, sinir: Date, simdi: Date,
+): boolean {
+  const bitis = surenIsBitis(k);
+  if (bitis !== null && k.saglam === 0 && (k.red ?? 0) === 0) return false;
+  const sonAn = (bitis ?? k.sonOkuma).getTime();
+  return !onayaGirerMi(k.baslangic, sinir) && sonAn >= sinir.getTime() && sonAn >= simdi.getTime() - SUREN_IS_PENCERESI_MS;
+}
+
 // 3760: fire adının eşlemesindeki sonuç onay türüdür; eşlenmemiş ad hurda sayılır (onayı eşleme ister).
 export const hurdaOnayTuru = (sonuc: 'hurda' | 'hatali' | 'sayim-duzeltme' | null): 'hurda' | 'hatali' | 'sayim-duzeltme' => sonuc ?? 'hurda';
 
@@ -1899,6 +1965,7 @@ export const ONAY_ILETILERI = {
   karardaDegil: 'Kayıt artık onay beklemiyor.',
   redIslenmez: 'Red adedi fire eşlemesi gelince işlenir.',
   isEmriYok: 'SmartES iş emri CORE iş emriyle eşleşmedi.',
+  baskaKanal: "Emir CORE'a devralındı; bu adet yazılmaz, kayıt kapandı.",
   kaynakDegisti: 'Bu makinede üretim artık SmartES’ten gelmiyor; kayıt onaylanamaz, reddedin.',
   fireEslenmemis: 'Fire adı eşlenmemiş; önce Eşlemeler > Fire’de hurda, hatalı parça ya da sayım düzeltmesi olarak eşleyin.',
   eksiFire: 'SmartES’te azalan hurda ya da hatalı parça CORE’da kendiliğinden geri alınmaz; kaydı reddedin, sayım düzeltme yetkisi olan kişi üretim emrinde eksi sayımla düzeltir.',

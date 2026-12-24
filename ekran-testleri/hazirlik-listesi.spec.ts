@@ -34,6 +34,40 @@ test.describe('yetkili', () => {
     expect(ag.yazmalar, 'okuma yazmaz').toEqual([]);
   });
 
+  test('uzun emir numarası, parça, operasyon ve makine adı satıra bölünür: kart sayfayı yana taşırmaz, tabloda yandaki sütunun üstüne binmez', async ({ page, ac }) => {
+    const uzunNo = 'ORN.P.UZUNPROJE.00026-MM-ORNEKPARCA-00001-26-12-007';
+    // Boşluksuz ve tiresiz ad: tarayıcı kendiliğinden bölecek yer bulamaz.
+    const is = {
+      ...UZUN.emirler[0]!, emirNo: uzunNo, urun: { kod: 'ORN-P-9001', ad: 'ORNEK_PARCA_00011_REV_A_UZUN_KOD_ORNEGI_0123456789' },
+      adimlar: UZUN.emirler[0]!.adimlar.map((a) => ({ ...a, ad: 'ORNEK_TORNALAMA_IKINCI_BAGLAMA_0123456789', makine: 'ORN_MAK_UZUN_ADLI_TEZGAH_0123456789_00004' })),
+    };
+    await page.route('**/api/adimli-emirler/adim-matrisi', (r) => r.fulfill({ json: { ...UZUN, emirler: [is] } }));
+    await ac('/uretim-emirleri/hazirlik-listesi');
+    await expect(page.getByText(uzunNo).first()).toBeVisible();
+    expect(await page.locator('main.tc-kabuk-icerik').evaluate((m) => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(0);
+    for (const sinif of ['.tc-ih-kimlik', '.tc-ih-zaman']) {
+      const tasma = await page.locator(sinif).first().evaluate((d) => {
+        const yazi = document.createRange();
+        yazi.selectNodeContents(d);
+        return yazi.getBoundingClientRect().right - d.closest('th, td, article')!.getBoundingClientRect().right;
+      });
+      expect(tasma, `${sinif}: yazı kendi sütununda kalır`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test('geniş ekranda kısa makine adı tek satırda kalır', async ({ page, ac }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 1280, 'dar tabloda ad satıra bölünebilir');
+    const is = { ...UZUN.emirler[0]!, adimlar: UZUN.emirler[0]!.adimlar.map((a) => ({ ...a, makine: 'ORN CNC Torna 1' })) };
+    await page.route('**/api/adimli-emirler/adim-matrisi', (r) => r.fulfill({ json: { ...UZUN, emirler: [is] } }));
+    await ac('/uretim-emirleri/hazirlik-listesi');
+    const satir = await page.locator('.tc-ih-zaman small').first().evaluate((d) => {
+      const yazi = document.createRange();
+      yazi.selectNodeContents(d);
+      return new Set([...yazi.getClientRects()].map((r) => Math.round(r.top))).size;
+    });
+    expect(satir).toBe(1);
+  });
+
   test('uzun ad ve sipariş sözüyle tablo kabına sığar, düğme parmak boyundadır', async ({ page, ac }) => {
     await page.route('**/api/adimli-emirler/adim-matrisi', (r) => r.fulfill({ json: UZUN }));
     await ac('/uretim-emirleri/hazirlik-listesi');

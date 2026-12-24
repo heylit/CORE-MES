@@ -20,18 +20,14 @@ export const MOTOR_OKUNAMADI = 'Plan motorunun yerleşimi okunamadı; emir tarih
 export const PLAN_VERISI_EKSIK = 'İstasyon, makine ya da iş merkezi listesi bu rolde okunamıyor; bu verilere dayanan alanlar boş kalır.';
 
 // Eski ekranın bölüm başı (sec-head): başlık ve altında kısa açıklama. Metinler bugünkü bağlı ekranın davranışına göredir. Ürün ve rotalar'da
-// eski ekranda başlık yoktur (şema araç çubuğuyla başlar); Kaynaklar'da açıklama yoktur.
+// eski ekranda başlık yoktur (şema araç çubuğuyla başlar).
 export const BOLUM_ACIKLAMALARI: Readonly<Record<SekmeAnahtari, string | null>> = {
-  stock: 'Eldeki serbest stoktur; statülü miktar üretimdeki yarı parçadır ve aşağıda ayrıca görünür. Stok hareketleri Stok sayfasıyla ortaktır.',
   schema: null,
   ops: 'Operasyon kataloğu İstasyonlar\'ın operasyon tiplerinden okunur ve 13 grupla gruplanır; ekle ve değiştir İstasyonlar kaydına yazılır. '
     + 'Akış şemasında adım eklerken bu listeden seçersin; değerler adıma kopyalanır ve adımda ayrıca değiştirilebilir.',
   sureler: 'Her rota adımının teorik süresi ve gerçekleşen ölçümü. Çevrim = işlem + değişim; Değişim % = değişim ÷ işlem × 100 '
     + '(işlem boş ya da 0 ise boş). Plan teorik süreyle hesaplanır. Gerçekleşen değer elle girilir ya da terminalden gelir ve ölçüm olarak bekler; '
     + 'kabul edilince ürünün rota taslağına teorik süre olarak yazılır, taslak yürürlüğe girince plan onu kullanır.',
-  items: 'Kalemler Malzeme Kataloğu kartlarından okunur; kod, ad, birim ve kategori orada değişir. Stok miktarı salt '
-    + 'okunurdur. Birim maliyet Finans > Malzeme maliyetleri\'nde yazılır, yazılmamışsa Satın Alma kg fiyatından, o da yoksa son alıştan gelir: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.',
-  res: null,
   'rota-sablonlari': 'Boş rotada önerilen hazır operasyon sıraları. Ürün adında öneri sözcüğü geçen şablon önce gelir; adımların istasyon ve süresi '
     + 'her kullanımda operasyon kataloğundan alınır (tahmini). Kullanılmış şablon silinmez, kullanımdan kaldırılır.',
 };
@@ -40,17 +36,14 @@ const BASLIKSIZ: ReadonlySet<SekmeAnahtari> = new Set(['schema']);
 // Kütüphaneler planla ilgisizdir: plan şeridi çizilmez.
 const PLANSIZ: ReadonlySet<SekmeAnahtari> = new Set(['rota-sablonlari']);
 
-// İkinci menü sayıları, eski ekranın kuralıyla (Sayaclar.hesapla): minimumun altındaki kalem, onayda
-// (yoksa taslak) rota revizyonu, operasyon ve malzeme sayısı. Okunamayan dilimin sayısı null'dır. Eski ekran boş stoğu 0 sayardı; burada
-// stoğu ya da minimumu boş kalem sayılmaz (veri yoksa sıfır uydurulmaz).
-export function menuSayaclari(d: Pick<RrDurumu, 'items' | 'routeRevs'>): Partial<Record<SekmeAnahtari, number | null>> {
+// İkinci menü sayıları, eski ekranın kuralıyla (Sayaclar.hesapla): onayda (yoksa taslak) rota revizyonu.
+// Okunamayan dilimin sayısı null'dır.
+export function menuSayaclari(d: Pick<RrDurumu, 'routeRevs'>): Partial<Record<SekmeAnahtari, number | null>> {
   const revler = d.routeRevs;
   const onayda = revler?.filter((r) => r.status === 'onay').length ?? 0;
   const taslak = revler?.filter((r) => r.status === 'taslak').length ?? 0;
   return {
-    stock: d.items ? d.items.filter((i) => i.min !== null && i.stock !== null && i.min > 0 && i.stock < i.min).length : null,
     schema: revler ? onayda || taslak : null,
-    items: d.items ? d.items.length : null,
   };
 }
 

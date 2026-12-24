@@ -10,8 +10,7 @@ import type {
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { emirBittiBildir, emirBittiDinle } from './emir-olaylari.ts';
-import { hataliDurdu } from './hatali-parca.ts';
-import { bekleyeniSil, ustuOnceKilitle } from './is-emri-servis.ts';
+import { bekleyeniSil, hataliDurdu, ustuOnceKilitle } from './is-emri-servis.ts';
 import {
   grupla, EMIR_YOK, KAPANIS_EMIR_ACIK, KAPANIS_YOK, KAPAT_DURMADI, gerekmeyenKapanisMaddeleri, kapanisAcikIhlali, kapanisAsamasi, kapanisGeriAcIhlali, kapanisMaddeHali,
   kapanisMuafIhlali, kapanisOnayIhlali, kapanisSonucu, fasonMu,

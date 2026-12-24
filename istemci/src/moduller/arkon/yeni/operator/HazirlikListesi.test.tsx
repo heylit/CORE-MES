@@ -32,6 +32,24 @@ describe('Üretim Terminali hazırlık listesi, uyaran maddeler (2146-1 a)', () 
     expect(l.slice(0, 2).map((x) => x.madde)).toEqual(['cnc', 'makine']);
   });
 
+  it('4960: etki cevaptan okunur; iş emri hücresindeki etki (elle "hazır değil") madde satırındakinin önündedir', () => {
+    const c = cevap('eksik', 'eksik');
+    const etkili = (madde: 'gec' | 'sor' | 'durdur', hucre?: 'durdur') => hazirlikSatirlari({
+      ...c, maddeler: c.maddeler.map((m) => (m.madde === 'cnc' ? { ...m, etki: madde } : m)),
+      isEmirleri: c.isEmirleri.map((i) => ({ ...i, maddeler: i.maddeler.map((m) => (m.madde === 'cnc' && hucre ? { ...m, etki: hucre } : m)) })),
+    }, 90).find((x) => x.madde === 'cnc')!;
+    expect([etkili('gec'), etkili('sor'), etkili('durdur'), etkili('gec', 'durdur')].map((x) => [x.etki, x.uyarir])).toEqual([['gec', true], ['sor', true], ['durdur', false], ['durdur', false]]);
+    expect(hazirlikSatirlari({ ...c, maddeler: c.maddeler.map((m) => ({ ...m, etki: 'gec' as const })) }, 90).filter((x) => x.hal === 'eksik').map((x) => [x.madde, x.terminalde])).toEqual([['cnc', true], ['makine', false]]);
+  });
+
+  it('4960: emir geneli madde iş emrinin kendi hâliyle okunur; başka iş emrindeki elle "hazır değil" bu işi durdurmaz', () => {
+    const c = cevap('tamam', 'tamam');
+    const v = { ...c, maddeler: [{ madde: 'cizim' as const, durum: 'eksik' as const, muafTutulur: false, isEmriDuzeyi: false, etki: 'durdur' as const }],
+      isEmirleri: [90, 91].map((isEmriId) => ({ isEmriId, opNo: isEmriId, ad: 'Deneme', bitti: false, maddeler: [],
+        emirMaddeleri: [{ madde: 'cizim' as const, durum: isEmriId === 90 ? 'eksik' as const : 'tamam' as const, etki: 'durdur' as const }] })) };
+    expect([90, 91, null].map((i) => hazirlikSatirlari(v, i)[0]!.hal)).toEqual(['eksik', 'tamam', 'eksik']);
+  });
+
   it('hepsi tamamsa çip hazır der', () => {
     expect(hazirlikOzeti(hazirlikSatirlari(cevap('tamam', 'tamam'), 90)).metin).toBe('Hazır');
   });

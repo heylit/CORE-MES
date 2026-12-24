@@ -27,6 +27,8 @@ export const prosesHalkasi = z.object({
 
 export const prosesOperasyonu = z.object({
   opNo: z.number().int(),
+  // Operasyonun kalıcı kimliği: OP numarası revizyonda yeniden dizilir, kimlik değişmez. Okunamazsa null.
+  operasyonId: z.number().int().nullable(),
   ad: z.string(),
   fason: z.boolean(),
   // Adımın kaynağı (makine, istasyon ya da kişi) kodu, yoksa adı; fason ve kaynaksız adımda null.
@@ -50,6 +52,8 @@ export const prosesOperasyonu = z.object({
 export const NC_KONTROLLERI = ['heidenhain', 'iso'] as const;
 // taslak: yazılıyor; dogrulandi: ilk parçada denendi; onayli: üretimde kullanılır; eski: artık kullanılmaz (silinmez).
 export const NC_DURUMLARI = ['taslak', 'dogrulandi', 'onayli', 'eski'] as const;
+// 4996: rotada, rotadan kalkmış ya da (eski kayıtta) hangi operasyona ait olduğu bilinmiyor.
+export const NC_OPERASYON_DURUMLARI = ['rotada', 'kalkan', 'belirsiz'] as const;
 
 const kayitKimligi = z.number().int().positive().max(2147483647);
 const istegeBagliMetin = (azami: number) => z.string().trim().max(azami).nullable().transform((x) => (x === '' ? null : x));
@@ -84,9 +88,10 @@ const ncProgramAlanlari = {
 
 // Ön rota (eBOM) operasyonu bağı (4077 a): program ön rotanın serbest operasyon dizisindeki bir OP'ye bağlanır.
 const onRotaBagi = z.object({ onRotaId: kayitKimligi, opNo: z.number().int().min(1).max(9999) });
-// Parça kartı ya da ön rota bağından biri gerekir; rota operasyonu (opNo) parça kartıyla verilir.
+// Parça kartı ya da ön rota bağından biri gerekir; rota operasyonu parça kartıyla verilir.
 export const ncProgramEkleGovdesi = z.object({
-  malzemeNo: kayitKimligi.nullable(), opNo: z.number().int().positive().max(2147483647).nullable(), onRota: onRotaBagi.nullable(), ...ncProgramAlanlari,
+  // Rota operasyonu kimliğiyle gelir (4996); alanın hiç gelmemesi eski sayfadır ve reddedilir.
+  malzemeNo: kayitKimligi.nullable(), operasyonId: kayitKimligi.nullable(), onRota: onRotaBagi.nullable(), ...ncProgramAlanlari,
 });
 export const ncProgramKaydetGovdesi = z.object({ surum: surumSemasi, ...ncProgramAlanlari });
 export const ncProgramParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
@@ -96,10 +101,18 @@ export const ncProgramOnaylaGovdesi = z.object({ surum: surumSemasi });
 // Ön rota operasyonuna bağla ya da bağı kaldır (null); programın içeriği ve onayı değişmez.
 export const ncProgramOnRotaBaglaGovdesi = z.object({ surum: surumSemasi, onRota: onRotaBagi.nullable() });
 
+// Operasyonu belirsiz, rotadan kalkmış ya da seçilmemiş programı yürürlükteki rotanın operasyonuna bağlar; onay düşer.
+export const ncProgramOperasyonGovdesi = z.object({ surum: surumSemasi, operasyonId: kayitKimligi });
+
 const kartOzeti = z.object({ id: z.number().int(), kod: z.string(), ad: z.string().nullable() });
 
 export const prosesNcProgrami = z.object({
   id: z.number().int(),
+  // Belirsizse null; opNo o zaman kayıtta kalan eski numaradır.
+  operasyonId: z.number().int().nullable(),
+  operasyonDurumu: z.enum(NC_OPERASYON_DURUMLARI),
+  // Yalnız rotadan kalkmış operasyonda: en son geçtiği revizyondaki adı.
+  kalkanAdi: z.string().nullable(),
   opNo: z.number().int(),
   programKimligi: z.string().nullable(),
   // null: tüm revizyonlar.
@@ -127,8 +140,8 @@ export const prosesNcProgrami = z.object({
 });
 // Tek program (4077 a): ön rota görünümünde düzenleme için; parçası ya da rota operasyonu olmayabilir.
 export const ncProgramCevabi = z.object({
-  program: prosesNcProgrami.omit({ genelYerine: true, opNo: true }).extend({
-    opNo: z.number().int().nullable(),
+  program: prosesNcProgrami.omit({ genelYerine: true, opNo: true, operasyonDurumu: true, kalkanAdi: true }).extend({
+    opNo: z.number().int().nullable(), operasyonDurumu: z.enum(NC_OPERASYON_DURUMLARI).nullable(),
     malzemeNo: z.number().int().nullable(),
     onRota: onRotaBagi.nullable(),
   }),
@@ -141,7 +154,7 @@ export const ncKutuphaneCevabi = z.object({
     // Kartı olmayan eBOM parçasının programında null (parça ön rotadan bilinir).
     malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string().nullable() }).nullable(),
     // Rota operasyonu bağı yoksa null.
-    opNo: z.number().int().nullable(),
+    opNo: z.number().int().nullable(), operasyonDurumu: z.enum(NC_OPERASYON_DURUMLARI).nullable(),
     onRota: z.object({ id: z.number().int(), tanim: z.string(), opNo: z.number().int() }).nullable(),
     revizyonKodu: z.string().nullable(), ad: z.string(), kontrol: z.enum(NC_KONTROLLERI).nullable(),
     makine: z.object({ id: z.number().int(), kod: z.string() }).nullable(), durum: z.enum(NC_DURUMLARI), guncelleme: zamanSemasi,
@@ -150,6 +163,7 @@ export const ncKutuphaneCevabi = z.object({
 });
 export type NcKutuphaneCevabi = z.output<typeof ncKutuphaneCevabi>;
 export type NcProgramOnRotaBaglaGovdesi = z.input<typeof ncProgramOnRotaBaglaGovdesi>;
+export type NcProgramOperasyonGovdesi = z.input<typeof ncProgramOperasyonGovdesi>;
 export type NcProgramOnaylaGovdesi = z.input<typeof ncProgramOnaylaGovdesi>;
 
 
@@ -182,10 +196,10 @@ export const prosesPanoSatiri = z.object({
   rotaRevizyonu: z.string().nullable(),
   acikEmir: z.number().int(),
   // PFMEA başlatılmamışsa null. yuksekAcik: önceliği Yüksek olup aksiyonu yazılmamış ya da kapanmamış zincir; oncelikYok: puanı eksik
-  // ya da AP tablosunda kuralı olmayan zincir.
+  // ya da AP tablosunda kuralı olmayan zincir. gecikenAksiyon: son günü bugünden önce olan açık aksiyon.
   pfmea: z.object({
     zincir: z.number().int(), yuksek: z.number().int(), orta: z.number().int(), dusuk: z.number().int(), yuksekAcik: z.number().int(),
-    oncelikYok: z.number().int(), acikAksiyon: z.number().int(),
+    oncelikYok: z.number().int(), acikAksiyon: z.number().int(), gecikenAksiyon: z.number().int(),
   }).nullable(),
   // Kullanımdaki (eski olmayan) programlar; hiç programı yoksa null. onaysiz: taslak ya da yalnız doğrulanmış.
   nc: z.object({ program: z.number().int(), onaysiz: z.number().int() }).nullable(),
@@ -217,7 +231,12 @@ export const PFMEA_AKSIYON_DURUMLARI = ['acik', 'tamam', 'iptal'] as const;
 export const pfmeaAksiyonu = z.object({
   tur: z.enum(PFMEA_AKSIYON_TURLERI),
   metin: z.string().trim().min(1, 'Aksiyon yazılmalı.').max(300),
+  // sorumlu: kişi seçiliyse adını sunucu yazar; kişisiz (eski) aksiyonda yazılmış metin kalır.
   sorumlu: metin(80),
+  // 4967: varsayılan yok, alanı göndermeyen eski istemci sorumluyu ve görev bağını sessizce silmesin (400 alır).
+  sorumluKisiId: kimlik.nullable(),
+  // Aksiyonun açtığı görev; yeni aksiyonda null (sunucu verir), var olanda okunan değer geri gönderilir.
+  gorevId: kimlik.nullable(),
   sonGun: tarihSemasi.nullable(),
   durum: z.enum(PFMEA_AKSIYON_DURUMLARI),
   // Yalnız tamamlanmış aksiyonda; kanıt yapılan işin kaydıdır (belge no, ölçüm, talimat revizyonu).
@@ -225,11 +244,21 @@ export const pfmeaAksiyonu = z.object({
   kanit: metin(300),
 });
 
+// Okunan aksiyonda görevin bugünkü durumu; görevi olmayanda ve yayında donmuş içerikte null. geri-cevrildi: sorumlu görevi geri çevirdi.
+export const PFMEA_GOREV_DURUMLARI = ['yapilacak', 'suruyor', 'bekliyor', 'kontrolde', 'bitti', 'iptal', 'geri-cevrildi'] as const;
+export const pfmeaAksiyonKaydi = pfmeaAksiyonu.extend({ gorevDurumu: z.enum(PFMEA_GOREV_DURUMLARI).nullable() });
+
+// 4991: kayıt operasyona kimlikle bağlıdır. Okumada opNo operasyonun bugünkü numarasıdır (rotada yoksa defterdeki numara). Yazmada kimlik
+// geçerlidir; opNo yalnız operasyonu belirsiz (kimliği doldurulamamış) kaydı olduğu gibi geri yazmak için okunur. Varsayılan yok: kimliği
+// göndermeyen eski istemci bağları sessizce koparmasın (400 alır).
+const opNumarasi = z.number().int().positive().max(2147483647);
+
 export const pfmeaSatirGirdisi = z.object({
   // 3966: kararlı zincir kimliği; yeni zincirde null (sunucu verir), var olanda okunan değer geri gönderilir. Varsayılan yok: alanı
   // göndermeyen eski istemci zincirleri yeniden numaralayıp kontrol planı bağlarını koparmasın (400 alır).
   zincirNo: z.number().int().positive().max(2147483647).nullable(),
-  opNo: z.number().int().positive().max(2147483647).nullable(),
+  operasyonId: kimlik.nullable(),
+  opNo: opNumarasi.nullable(),
   islev: metin(200),
   hataTuru: z.string().trim().min(1, 'Hata türü yazılmalı.').max(200),
   etki: metin(200),
@@ -254,6 +283,7 @@ export const pfmeaSatirGirdisi = z.object({
 export const pfmeaSatiri = pfmeaSatirGirdisi.extend({
   zincirNo: z.number().int(),
   sira: z.number().int(),
+  aksiyonlar: z.array(pfmeaAksiyonKaydi),
   oncelik: z.enum(PFMEA_ONCELIKLERI).nullable(),
   sonraOncelik: z.enum(PFMEA_ONCELIKLERI).nullable(),
 });
@@ -269,10 +299,10 @@ export const PFMEA_IS_OGESI_TURLERI = ['insan', 'makine', 'malzeme', 'ortam', 'm
 const sira = z.number().int().positive().max(9999);
 export const pfmeaEkipUyesi = z.object({ ad: z.string().trim().min(1, 'Ad yazılmalı.').max(80), gorev: metin(80) });
 export const pfmeaIsOgesi = z.object({
-  sira, opNo: z.number().int().positive().max(2147483647), tur: z.enum(PFMEA_IS_OGESI_TURLERI), ad: z.string().trim().min(1, 'İş öğesi adı yazılmalı.').max(120),
+  sira, operasyonId: kimlik.nullable(), opNo: opNumarasi, tur: z.enum(PFMEA_IS_OGESI_TURLERI), ad: z.string().trim().min(1, 'İş öğesi adı yazılmalı.').max(120),
 });
 export const pfmeaIslev = z.object({
-  sira, opNo: z.number().int().positive().max(2147483647), isOgesiSira: sira.nullable(),
+  sira, operasyonId: kimlik.nullable(), opNo: opNumarasi, isOgesiSira: sira.nullable(),
   metin: z.string().trim().min(1, 'İşlev yazılmalı.').max(200), balonNo: z.number().int().positive().max(9999).nullable(),
 });
 // surum null: PFMEA'yı planlamayla başlatır (kayıt yoksa).
@@ -281,6 +311,11 @@ export const pfmeaPlanlamaGovdesi = z.object({
   ekip: z.array(pfmeaEkipUyesi).max(30),
 });
 export const pfmeaYapiGovdesi = z.object({ surum: surumSemasi, isOgeleri: z.array(pfmeaIsOgesi).max(300), islevler: z.array(pfmeaIslev).max(500) });
+// Bir operasyonun (ya da numarası belirsiz kalmış grubun) bütün zincir, iş öğesi ve işlevleri birlikte başka operasyona taşınır: zincir ile
+// nedeni olan öğe aynı operasyonda olmak zorundadır, ayrı ayrı taşınamaz.
+export const pfmeaOperasyonTasiGovdesi = z.object({
+  surum: surumSemasi, kaynak: z.object({ operasyonId: kimlik.nullable(), opNo: opNumarasi }), hedefOperasyonId: kimlik,
+});
 
 export const pfmeaSorgusu = z.object({ malzemeNo: kimlik });
 export const pfmeaParametresi = z.object({ malzemeNo: kimlik });
@@ -294,11 +329,15 @@ export const pfmeaIcerigi = z.object({
   kapsam: z.string().nullable(), baslangic: tarihSemasi.nullable(), hedefTarih: tarihSemasi.nullable(),
   ekip: z.array(pfmeaEkipUyesi), isOgeleri: z.array(pfmeaIsOgesi), islevler: z.array(pfmeaIslev),
 });
+// 4967: zinciri olmayan operasyon ancak gerekçesiyle yayınlanır; gerekçe revizyonla donar.
+const bosOperasyonGerekcesi = z.object({ operasyonId: kimlik, gerekce: z.string().trim().min(1, 'Gerekçe yazılmalı.').max(300) });
 const pfmeaBalonu = z.object({ no: z.number().int(), nominal: z.string(), sinif: z.enum(['CC', 'KK', 'SC', 'IC']).nullable(), kritik: z.boolean() });
 export const pfmeaYayinOzeti = z.object({ revizyon: z.number().int(), pfmeaSurum: z.number().int(), yayin: zamanSemasi, yayinlayan: z.string().nullable() });
+// Rotada olmayan ama PFMEA'da kaydı kalan operasyon: adı en son geçtiği revizyondandır.
+const rotadanKalkan = z.object({ operasyonId: z.number().int(), opNo: z.number().int(), ad: z.string().nullable() });
 export const pfmeaCevabi = z.object({
-  // Kayıt yoksa null (PFMEA başlatılmamış). Yayınlar yeniden eskiye.
-  pfmea: pfmeaIcerigi.extend({ yayinlar: z.array(pfmeaYayinOzeti) }).nullable(),
+  // Kayıt yoksa null (PFMEA başlatılmamış). Yayınlar yeniden eskiye; bosOperasyonlar son yayının gerekçeleridir, sonraki yayında öneri olur.
+  pfmea: pfmeaIcerigi.extend({ yayinlar: z.array(pfmeaYayinOzeti), bosOperasyonlar: z.array(bosOperasyonGerekcesi), rotadanKalkanlar: z.array(rotadanKalkan) }).nullable(),
   // Geçerli AP kuralları: yöneticinin ayar tablosu, boşsa varsayılan (apVarsayilan true).
   apKurallari: z.array(pfmeaApKurali),
   apVarsayilan: z.boolean(),
@@ -307,13 +346,17 @@ export const pfmeaCevabi = z.object({
 });
 
 /* PFMEA adım 7 (3923-4): yayın; içerik yayın anında donar (yazdırma ve denetim için). */
-export const pfmeaYayinlaGovdesi = z.object({ surum: surumSemasi });
+export const pfmeaYayinlaGovdesi = z.object({ surum: surumSemasi, bosOperasyonlar: z.array(bosOperasyonGerekcesi).max(200) });
 export const pfmeaYayinlaCevabi = z.object({ revizyon: z.number().int() });
 export const pfmeaYayinSorgusu = z.object({ malzemeNo: kimlik, revizyon: z.coerce.number().int().positive() });
 export const pfmeaYayinCevabi = pfmeaYayinOzeti.extend({
   malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string().nullable() }),
   // bicim: donmuş içeriğin biçim sürümü; sözleşme değişince eski revizyonlar sunucuda çevrilerek okunur.
-  icerik: z.object({ bicim: z.literal(1), pfmea: pfmeaIcerigi, balonlar: z.array(pfmeaBalonu), operasyonlar: z.array(z.object({ opNo: z.number().int(), ad: z.string() })) }),
+  icerik: z.object({
+    bicim: z.literal(1), pfmea: pfmeaIcerigi, balonlar: z.array(pfmeaBalonu), // operasyonId 4991 öncesi revizyonda null: o içerikte kayıtlar numarayla eşlenir. rotada: yayın günü yürürlükteki rotada mıydı.
+    operasyonlar: z.array(z.object({ opNo: z.number().int(), ad: z.string(), operasyonId: z.number().int().nullable(), rotada: z.boolean() })),
+    bosOperasyonlar: z.array(bosOperasyonGerekcesi.extend({ opNo: z.number().int(), ad: z.string() })),
+  }),
 });
 export const pfmeaYazmaCevabi = z.object({ surum: z.number().int() });
 export const pfmeaApCevabi = z.object({ kurallar: z.array(pfmeaApKurali) });
@@ -327,7 +370,10 @@ export type PfmeaKaydetGovdesi = z.input<typeof pfmeaKaydetGovdesi>;
 export type PfmeaApGovdesi = z.input<typeof pfmeaApGovdesi>;
 export type PfmeaIsOgesi = z.output<typeof pfmeaIsOgesi>;
 export type PfmeaAksiyonu = z.output<typeof pfmeaAksiyonu>;
+export type PfmeaAksiyonKaydi = z.output<typeof pfmeaAksiyonKaydi>;
+export type PfmeaGorevDurumu = (typeof PFMEA_GOREV_DURUMLARI)[number];
 export type PfmeaYayinCevabi = z.output<typeof pfmeaYayinCevabi>;
+export type PfmeaBosOperasyon = z.output<typeof bosOperasyonGerekcesi>;
 export type PfmeaYayinlaGovdesi = z.input<typeof pfmeaYayinlaGovdesi>;
 export type PfmeaIcerigi = z.output<typeof pfmeaIcerigi>;
 export type PfmeaAksiyonDurumu = (typeof PFMEA_AKSIYON_DURUMLARI)[number];
@@ -337,6 +383,7 @@ export type PfmeaEkipUyesi = z.output<typeof pfmeaEkipUyesi>;
 export type PfmeaIsOgesiTuru = (typeof PFMEA_IS_OGESI_TURLERI)[number];
 export type PfmeaPlanlamaGovdesi = z.input<typeof pfmeaPlanlamaGovdesi>;
 export type PfmeaYapiGovdesi = z.input<typeof pfmeaYapiGovdesi>;
+export type PfmeaOperasyonTasiGovdesi = z.input<typeof pfmeaOperasyonTasiGovdesi>;
 
 export type ProsesPanoSatiri = z.output<typeof prosesPanoSatiri>;
 export type ProsesPanoCevabi = z.output<typeof prosesPanoCevabi>;
@@ -349,6 +396,7 @@ export type ProsesParcaCevabi = z.output<typeof prosesParcaCevabi>;
 export type ProsesNcProgrami = z.output<typeof prosesNcProgrami>;
 export type ProsesRevizyonu = z.output<typeof prosesRevizyonu>;
 export type NcDurumu = (typeof NC_DURUMLARI)[number];
+export type NcOperasyonDurumu = (typeof NC_OPERASYON_DURUMLARI)[number];
 export type NcKontrolu = (typeof NC_KONTROLLERI)[number];
 export type NcProgramEkleGovdesi = z.input<typeof ncProgramEkleGovdesi>;
 export type NcProgramKaydetGovdesi = z.input<typeof ncProgramKaydetGovdesi>;

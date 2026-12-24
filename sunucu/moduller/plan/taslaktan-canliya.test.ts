@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { describe, test } from 'node:test';
+import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import type { PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
-import type { CalismaGonderCevabi, CalismaGonderSonucu, CanliFarkiCevabi, DegerlendirmeDurumuCevabi, GondermeOnizlemesiSonucu, PlanlamaCalismasiCevabi, TaslakCevabi } from '#paylasilan/sozlesme/planlama.ts';
+import type { CalismaGonderCevabi, CalismaGonderSonucu, CanliFarkiCevabi, DegerlendirmeDurumuCevabi, GondermeOnizlemesiSonucu, PlanlamaCalismasiCevabi, TaslakCevabi, TaslakUygulaCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { PLANLAMA_ANAHTARI } from './disari.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
 
@@ -10,6 +10,11 @@ import { planTestOrtami } from './plan-ortak.test.ts';
 // olduğu gibi bırakır. Veriler uydurmadır.
 describe('plan (gerçek PostgreSQL): taslaktan tek işlemde canlıya', () => {
   const { c, vt, ortamAl, girisCerezi, kisiEkle, tamam, istek, yeniAdim, isEmirleriAc, durum } = planTestOrtami();
+  // Dizme şimdiyi çeyrek saate yuvarlar: test sürerken sınır geçilirse başlaması geçen iş kayar ve beklenen cevap değişir. Her test kendi
+  // başladığı anda durur.
+  // saat-serbest: motor planın ilk gününü kendi gerçek saatinden alır; sabit bir tarih verilirse plan ile sunucunun şimdisi ayrı günlere düşer.
+  beforeEach(() => { mock.timers.enable({ apis: ['Date'], now: Date.now() }); });
+  afterEach(() => { mock.timers.reset(); });
   type Op = { m: string; S: number; C: number; job?: string };
   type Calisma = Record<string, unknown> & { dataVer: number; plan: (Record<string, unknown> & { ops: Record<string, Op> }) | null };
   type Kisi = string;
@@ -279,6 +284,27 @@ describe('plan (gerçek PostgreSQL): taslaktan tek işlemde canlıya', () => {
     assert.deepEqual(await dokum(), once);
   });
 
+  test('TC-20: aynı işi öteki planlamacı da taşıdıysa ve dizme bayatladıysa önce seçim döner; seçim verilse de bayat dizme yazılmaz', async () => {
+    const { ka, ops } = await kur();
+    await tasi(ka, makineA(), ops[ka]!.S + 72);
+    const v = await tasi(ka, makineA(), ops[ka]!.S + 120, c.planlama2);
+    await tamam(c.planlama2, 'POST', '/plan/taslagim/uygula', { taslakSurumu: v });
+    const f = await fark();
+    assert.deepEqual([f.gonderme!.secim, f.gonderme!.bozuk.length > 0], [true, true]);
+    const g = await gorulen(), once = await dokum();
+    const r = await istek(c.planlama, 'POST', CANLIYA, govde(g));
+    assert.equal(r.statusCode, 200, r.body);
+    const s = r.json<CalismaGonderSonucu>();
+    assert.ok('durum' in s && s.durum === 'secim', r.body);
+    assert.deepEqual(await dokum(), once, 'seçim cevabı hiçbir şey yazmaz');
+    for (const karar of ['benim', 'onun'] as const) {
+      const secimler = Object.fromEntries(s.catismalar.map((x) => [x.anahtar, karar]));
+      const red = await istek(c.planlama, 'POST', CANLIYA, govde({ ...g, taslak: { ...g.taslak, secimler } }));
+      assert.equal(red.statusCode, 409, red.body);
+      assert.deepEqual(await dokum(), once, karar);
+    }
+  });
+
   test('TC-07 (T16, T28, T30): onaya göndermede ortak plan yazılır, canlı değişmez; başkasının taslağı ve taslaksız istek taslağa dokunmaz', async () => {
     const { ka, kb, ops } = await kur();
     await tasi(ka, makineA(), ops[ka]!.S + 72);
@@ -390,9 +416,11 @@ describe('plan (gerçek PostgreSQL): taslaktan tek işlemde canlıya', () => {
     const g = await gorulen(), s0 = await planSurumu();
     const l = await Promise.all([istek(c.planlama, 'POST', CANLIYA, govde(g)), istek(c.planlama2, 'POST', '/plan/taslagim/uygula', { taslakSurumu: v })]);
     assert.ok(l.every((x) => x.statusCode === 200 || x.statusCode === 409), l.map((x) => x.body.slice(0, 200)).join());
-    const yazdi = l[1].statusCode === 200;
-    assert.ok(yazdi || l[0].statusCode === 200, 'ikisi birden düşmez');
+    // Canlıya alan önce biterse öteki planlamacı 200 ile çatışma da alabilir (gönderenin dizmesi onun işini kaydırmıştır): hiçbir şey yazılmaz.
+    const yazdi = l[1].statusCode === 200 && l[1].json<TaslakUygulaCevabi>().durum === 'uygulandi';
     const canliAldi = l[0].statusCode === 200;
+    assert.ok(yazdi || canliAldi, 'ikisi birden düşmez');
+    assert.equal((await taslagim(c.planlama2)).taslak === null, yazdi, 'yazılmayan iş taslakta kalır');
     assert.equal(await planSurumu(), s0 + (canliAldi ? 1 : 0));
     const f = await fark();
     assert.equal(f.yayinda, !yazdi, 'öteki planlamacının işi canlıda değil');
@@ -405,5 +433,19 @@ describe('plan (gerçek PostgreSQL): taslaktan tek işlemde canlıya', () => {
     const y = await tamam<CalismaGonderCevabi>(c.planlama, 'POST', '/plan/planlama-calismasi/onaya-gonder', { ad: 'Deneme', ...await gorulen() });
     await tamam(c.planlama, 'POST', `/plan/senaryolar/${String(y.taslak.id)}/onaydan-cek`, { surum: y.taslak.surum });
     assert.deepEqual([(await taslagim()).taslak, (await calismaOku()).surum, (await fark()).yayinda, await planSurumu()], [null, y.uygulama!.calismaSurumu, false, s1 + 1]);
+  });
+
+  test('TC-18: canlıya alınan dizme öteki planlamacının işini de kaydırdıysa onun uygulaması seçim ister; taslağı durur, ortak plan ve canlı değişmez', async () => {
+    const { ka, kb, ops } = await kur();
+    await tasi(ka, makineA(), ops[ka]!.S + 72);
+    await tasi(kb, makineB(), ops[kb]!.S + 24);
+    const v = await tasi(kb, makineB(), ops[kb]!.S + 96, c.planlama2);
+    await yayinla(await gorulen());
+    const once = await dokum();
+    const r = await tamam<TaslakUygulaCevabi>(c.planlama2, 'POST', '/plan/taslagim/uygula', { taslakSurumu: v });
+    assert.equal(r.durum, 'secim', JSON.stringify(r).slice(0, 300));
+    assert.deepEqual(await dokum(), once);
+    assert.equal((await taslagim(c.planlama2)).taslak!.surum, v);
+    assert.equal((await fark()).yayinda, true);
   });
 });

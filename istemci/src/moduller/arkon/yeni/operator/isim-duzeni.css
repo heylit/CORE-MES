@@ -1,0 +1,50 @@
+/* Telefon ve dik tablette İşim: iş adımları şeridi, alt görünüm başlığı, dört sekme (4870). */
+.tc-ay1-is-adimlari { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--b-1); min-inline-size: 0; }
+.tc-ay1-is-adimlari button {
+  display: grid; justify-items: center; align-content: center; gap: var(--pay-ince); min-inline-size: 0; min-block-size: var(--dokunma-ana); padding: var(--b-1) 0;
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); color: var(--ink); font: inherit; font-size: var(--yazi-xs); font-weight: 600; line-height: 1.15; text-align: center;
+}
+.tc-ay1-is-adimlari button[data-hal="bitti"] { color: var(--run); }
+.tc-ay1-is-adimlari button[data-hal="simdi"] { border-color: var(--ink); background: var(--ink); color: var(--panel-solid); font-weight: 700; }
+.tc-ay1-is-adimi-simge { position: relative; display: inline-grid; place-items: center; }
+.tc-ay1-is-adimi-simge em {
+  position: absolute; inset-block-start: calc(var(--b-1) * -1); inset-inline-start: calc(100% - var(--b-1)); min-inline-size: var(--b-4); padding-inline: var(--pay-ince);
+  border-radius: var(--yari-tam); background: var(--stop); color: var(--panel-solid); font-size: var(--yazi-xs); font-style: normal; font-weight: 700; line-height: 1.3; text-align: center;
+}
+.tc-ay1-geri-basligi { display: flex; align-items: center; gap: var(--b-3); min-inline-size: 0; }
+.tc-ay1-geri-basligi h2 { margin: 0; min-inline-size: 0; font-size: var(--yazi-l); overflow-wrap: anywhere; }
+.tc-ay1-geri-basligi button {
+  display: inline-flex; flex: none; align-items: center; gap: var(--b-1); min-block-size: var(--dokunma); padding-inline: var(--b-2) var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-tam); background: var(--panel-solid); color: var(--ink); font: inherit; font-weight: 700;
+}
+.tc-ay1-dar .tc-ay1-tektus-alt > .tc-ay1-tektus-dugme[data-tur="cagri"] { padding-inline: var(--b-1); line-height: 1.1; white-space: normal; }
+/* Odaklanan kutu sabit alt bölgenin altında kalmasın. */
+.tc-ay1-dar[data-uygulama] .tc-ay1-gorunum :is(input, select, textarea) { scroll-margin-block-end: calc(var(--tc-ay1-alt-pay, var(--dokunma-ana)) + var(--b-3)); }
+/* Yan tutulan telefonda iş alanı görünsün: eylemler ve sekmeler birer satıra iner. Klavye açılınca dik telefonda uygulanmaz (genişlik koşulu). */
+@media (max-height: 480px) and (min-width: 560px) {
+  .tc-ay1-dar[data-uygulama] .tc-ay1-tektus { display: flex; align-items: stretch; }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-tektus > .tc-ay1-bekletme-notu { flex: 1 1 0; }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-tektus-ust { flex: 2 1 0; }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-tektus-alt { flex: 3 1 0; }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-tektus-genis > :is(.tc-ay1-tektus-dugme, .tc-orb) { min-block-size: var(--dokunma); }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-alt { display: flex; flex-wrap: wrap; align-items: stretch; }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-alt > * { flex: 1 0 100%; min-inline-size: 0; }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-alt > .tc-ay1-geri-al { flex: 1 1 0; margin-inline-end: 0; }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-alt > .tc-ay1-mini { flex: 2 1 0; }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-alt-gezinme { padding-block: 0; }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-alt-gezinme button { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: var(--b-3); min-block-size: var(--dokunma); }
+}
+.tc-ay1-diger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-ay1-diger > .tc-ay1-ust-yazi { flex: none; }
+.tc-ay1-resim-isi { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-2); margin: 0; font-size: var(--yazi-s); color: var(--muted); }
+.tc-ay1-resim-isi b { color: var(--ink); }
+.tc-ay1-ust-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-ay1-cagri-dugme {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: var(--b-1); min-inline-size: var(--dokunma); min-block-size: var(--dokunma); padding-inline: var(--b-2);
+  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-tam); background: transparent; color: inherit; font: inherit; font-size: var(--yazi-s); font-weight: 700;
+}
+.tc-ay1-mini-gorev { display: flex; align-items: baseline; gap: var(--b-1); min-inline-size: 0; font-size: var(--yazi-xs); font-weight: 700; }
+.tc-ay1-mini-gorev > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-ay1-mini-gorev em { flex: none; font-style: normal; }
+.tc-ay1-dar .tc-ay1-alt > .tc-ay1-geri-al { margin: var(--b-2) var(--b-2) 0; }
+.tc-ay1-neden[data-suren] { border-color: var(--sig); }

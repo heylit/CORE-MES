@@ -6,7 +6,7 @@ import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, emirRotaKunyeleri as rotaEmirRotaKunyeleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
-import { emirIptalYansit as satinAlmaEmirIptalYansit, emirleKapatilabilirTalepler, emirleTalepleriKapat, talepleriEmirIcinKilitle, emirTedarikDurumlari, emrinAlternatifSiparisleri, fasonSiparisTedarikcileri } from '../moduller/satin-alma/disari.ts';
+import { emirIptalYansit as satinAlmaEmirIptalYansit, emirleKapatilabilirTalepler, emirleTalepleriKapat, emirSiparisSatirlari, talepleriEmirIcinKilitle, emirTedarikDurumlari, emrinAlternatifSiparisleri, fasonSiparisTedarikcileri } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { acikIsMakineleri as smartesAcikIsMakineleri, gonderimTetigiDinleyicisi as smartesGonderimTetigi, kapanisDurumu as smartesKapanisDurumu } from '../moduller/smartes/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
@@ -23,6 +23,18 @@ const siparisEmirBaglari = async (db: Db, idler: readonly number[]) => {
   const talep = new Set(durumlar.flatMap((x) => (x.asama === 'talep' && x.uretimEmriId !== null ? [x.uretimEmriId] : [])));
   const fisler = await stok.emirMalzemeFisleri(db, idler);
   return { tedarik, talep, stok: new Set([...fisler].flatMap(([id, f]) => (f.sarf.length + f.giris.length + f.hurda.length > 0 ? [id] : []))) };
+};
+
+// 4850: bağı koparılacak emre bağlı açık sipariş ve sevk; yeni emre taşınmaz, önce kişi kapatır.
+const kopmaEngelleri = async (db: Db, g: { uretimEmriId: number; isEmriIdleri: readonly number[] }): Promise<{ metin: string; yer: 'satin-alma' | 'sevkiyat' | 'fason' }[]> => {
+  const siparisler = [...new Set((await emirSiparisSatirlari(db, [g.uretimEmriId], g.isEmriIdleri)).flatMap((x) => (!x.kapali && Number(x.teslim) < Number(x.miktar) ? [x.siparisNo ?? 'numarasız sipariş'] : [])))];
+  const sevk = (await sevkiyat.emirlerinSevkDurumu(db, [g.uretimEmriId])).get(g.uretimEmriId);
+  return [
+    ...(siparisler.length > 0 ? [{ metin: `Emre bağlı açık satın alma ya da fason siparişi var (${siparisler.join(', ')}); önce kapatın ya da bağını kaldırın.`, yer: 'satin-alma' as const }] : []),
+    ...(await sevkiyat.acikFasonGidisiVarMi(db, g.uretimEmriId) ? [{ metin: 'Fasona gidecek parça sevkiyatta bekliyor; önce sevk edin ya da kaldırın.', yer: 'fason' as const }] : []),
+    ...((await sevkiyat.acikUrunSevkliEmirler(db, [g.uretimEmriId])).has(g.uretimEmriId) || (sevk !== undefined && sevk.isId !== null && !sevk.isIptalEdildi)
+      ? [{ metin: 'Emrin ürünü sevkiyatta ya da sevk edilmiş; bağı koparılamaz.', yer: 'sevkiyat' as const }] : []),
+  ];
 };
 
 // `uretim-emirleri` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
@@ -109,6 +121,10 @@ export function uretimEmirleriBaglari(): Bag[] {
       tedarikler: (db, isEmriIdleri) => tedarik(db, [], isEmriIdleri),
       acikGidisVar: sevkiyat.acikFasonGidisiVarMi, uretimLotuVar: stok.emrinHazirlananLotuVar,
     }), [sevkiyat.acikFasonGidisiVarMi, stok.emrinHazirlananLotuVar].every((f) => typeof f === 'function') ? emirTedarikDurumlari : undefined),
+    bag('satın alma, sevkiyat, stok -> SmartES bağını koparma', (engeller: typeof kopmaEngelleri) => uretimEmirleri.kopmaCozuculeri({
+      engeller, kaybolanlar: stok.kopmadaKaybolanlar, araParca: stok.kopmaAraParcalari, araParcaCikar: stok.kopmaAraParcaCikar,
+    }), [emirSiparisSatirlari, sevkiyat.acikFasonGidisiVarMi, sevkiyat.acikUrunSevkliEmirler, sevkiyat.emirlerinSevkDurumu, stok.kopmadaKaybolanlar, stok.kopmaAraParcalari, stok.kopmaAraParcaCikar]
+      .every((f) => typeof f === 'function') ? kopmaEngelleri : undefined),
     bag('emir bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.emirBittiDinle, rotaEmirBittiYansit),
     bag('adım bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.adimBittiDinle, rotaAdimBittiYansit),
     bag('iş emri kopyalandı -> rota şartname sabiti', uretimEmirleri.isEmriKopyalandiDinle, isEmriKopyalandiYansit),
@@ -143,6 +159,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('adım bitti -> plan bayat işareti', uretimEmirleri.adimBittiDinle, bayatAdimBittiYansit),
     // 4695: eksik bitirilmiş adım yeniden açıldı.
     bag('adım yeniden açıldı -> arkon sonuç belgesi açılır', uretimEmirleri.adimYenidenAcildiDinle, arkon.adimYenidenAcildiSonucunuAc),
+    bag('sayılmış parça hatalıya ayrıldı -> terminal sayımı düşer', uretimEmirleri.sayilmisAyrildiDinle, arkon.sayilmisAyrildiSayimdanDus),
     bag('adım yeniden açıldı -> plan bayat işareti', uretimEmirleri.adimYenidenAcildiDinle, bayatIsEmirleriDegistiYansit),
     bag('adım yeniden açıldı -> SmartES gönderim tetiği', uretimEmirleri.adimYenidenAcildiDinle, smartesGonderimTetigi),
     bag('iş emirleri değişti -> plan bayat işareti', uretimEmirleri.isEmirleriDegistiDinle, bayatIsEmirleriDegistiYansit),

@@ -43,7 +43,7 @@ const okumalar = {
   'GET /rota/talimat-sablonlari/3': () => json(200, SABLON),
 };
 const sayfaAc = async () => {
-  rrAc('/proses/sartnameler');
+  rrAc('/proses/tanimlar/sartnameler');
   await screen.findByRole('heading', { name: 'Şartname ve talimatlar', level: 2 });
   return screen.findByRole('region', { name: 'Şartname ayrıntısı' });
 };
@@ -82,7 +82,7 @@ describe('3494-2 a: hazırlığın tek ekranından şablon açılışı', () => 
       'GET /rota/talimat-sablonlari': () => json(200, { sablonlar: [ilk, ikinci] } satisfies TalimatSablonlariCevabi),
       'GET /rota/talimat-sablonlari/9': () => json(200, { sablon: { ...ikinci, adimlar: [hazirlikAdimi] } } satisfies TalimatSablonuCevabi),
     } });
-    rrAc('/proses/sartnameler?sablon=9');
+    rrAc('/proses/tanimlar/sartnameler?sablon=9');
     const onizleme = await screen.findByRole('region', { name: 'Şablon önizlemesi' });
     expect(await within(onizleme).findByText('Aparatı hazırla')).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Talimat şablonları/ }).getAttribute('aria-selected')).toBe('true');
@@ -94,7 +94,7 @@ describe('3494-2 a: hazırlığın tek ekranından şablon açılışı', () => 
       ...okumalar,
       'GET /rota/talimat-eksik-tipleri': () => json(200, { tipler: [{ id: 21, kod: 'TRN', ad: 'Tornalama' }, { id: 22, kod: 'FRZ', ad: 'Frezeleme' }] }),
     } });
-    rrAc('/proses/sartnameler?sekme=talimat');
+    rrAc('/proses/tanimlar/sartnameler?sekme=talimat');
     await screen.findByRole('region', { name: 'Şablon önizlemesi' });
     expect(screen.getByRole('tab', { name: /Talimat şablonları/ }).getAttribute('aria-selected')).toBe('true');
     const satir = await screen.findByText(/Yürürlükteki rotalarda şablonu olmayan operasyon tipleri/);
@@ -103,7 +103,7 @@ describe('3494-2 a: hazırlığın tek ekranından şablon açılışı', () => 
 
   it('4472: eksik tip yoksa satır çizilmez', async () => {
     sunucuKur(OKUYAN, { yazmalar: { ...okumalar, 'GET /rota/talimat-eksik-tipleri': () => json(200, { tipler: [] }) } });
-    rrAc('/proses/sartnameler?sekme=talimat');
+    rrAc('/proses/tanimlar/sartnameler?sekme=talimat');
     await screen.findByRole('region', { name: 'Şablon önizlemesi' });
     await waitFor(() => { expect(screen.queryByText(/şablonu olmayan operasyon tipleri/)).toBeNull(); });
   });

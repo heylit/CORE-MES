@@ -9,5 +9,14 @@
   }
   .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu > * { flex: 1; }
   .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu :is(.tc-dugme, button) { min-block-size: var(--dokunma-ana); box-shadow: var(--shadow); }
-  .tc-pencere .tc-pencere-govde[data-sabit-eylem] { padding-block-end: calc(var(--alt-cubuk) + env(safe-area-inset-bottom, 0px) + var(--dokunma-ana) + var(--b-6)); }
+  /* Pencere alt gezinmeyi örter: onun payı bırakılmaz. Düğme pencerenin dibinde dolu şerittedir; alanların üstünde asılı kalmaz. */
+  .tc-pencere .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu {
+    inset-inline: 0; inset-block-end: 0;
+    padding: var(--b-3) var(--b-4) calc(env(safe-area-inset-bottom, 0px) + var(--b-3));
+    border-block-start: var(--cizgi-ince) solid var(--edge); background: var(--panel-solid);
+  }
+  .tc-pencere .tc-pencere-govde[data-sabit-eylem] {
+    padding-block-end: calc(env(safe-area-inset-bottom, 0px) + var(--dokunma-ana) + var(--b-3) * 2 + var(--b-4));
+    scroll-padding-block-end: calc(env(safe-area-inset-bottom, 0px) + var(--dokunma-ana) + var(--b-3) * 2 + var(--b-4));
+  }
 }

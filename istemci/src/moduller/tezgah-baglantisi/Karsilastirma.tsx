@@ -66,11 +66,11 @@ export function Karsilastirma() {
 
   return (
     <Kart
-      baslik="Tezgâh bağlantısı (deneme)"
+      baslik="Karşılaştırma"
       sag={<Dugme simge="rotate" aria-label="Yenile" yukleniyor={sorgu.isFetching} onClick={() => { void sorgu.refetch(); }} />}
     >
       <div className="tc-tzb">
-        <p className="tc-tzb-not">Yalnız okur. Tezgâhlar ortak MTConnect servisinden ya da Heidenhain kumandasından (LSV2) {v?.aralikSaniye ?? 5} saniyede bir okunur; üretim kaydına hiçbir şey işlenmez.</p>
+        <p className="tc-tzb-not">Yalnız okur. Tezgâhlar ortak MTConnect servisinden ya da Heidenhain kumandasından (LSV2) {v?.aralikSaniye ?? 5} saniyede bir okunur; bu sayfa üretim kaydına yazmaz.</p>
         {v && <DolulukGostergesi doluluk={v.doluluk} simdi={sorgu.dataUpdatedAt} />}
         {sorgu.isPending && <DurumKutusu durum="yukleniyor" />}
         {sorgu.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Tezgâh değerleri alınamadı')} yenile={() => { void sorgu.refetch(); }} />}

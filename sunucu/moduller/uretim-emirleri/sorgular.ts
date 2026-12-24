@@ -53,7 +53,7 @@ export {
   isEmriBaslat, isEmriBitir, emrinSurenIsEmirleriniIptalEt, acikKontrolAdimlari, acikDisKontrolAdimlari, type FasonHareketiSatiri, fasonHareketleriGetir, fasonAktarimiEkle, fasonIsEmirleri, type FasonIsEmri, fasonHareketiBul, fasonHareketiEkle,
 } from './sorgular/is-emri/sorgular.ts';
 export {
-  type ArsivSatiri, arsivSatiri, type OzetSatiri, ozetGetir, gunlukUretimGetir, durusSureleriGetir, bitenEmirler, istasyonDurusSureleri, type AcikDurusSatiri, acikDuruslar,
+  type ArsivSatiri, arsivSatiri, type OzetSatiri, ozetGetir, gunlukUretimGetir, durusSureleriGetir, hurdaNedeniAdetleriGetir, istasyonlarinAcikIsleriGetir, type IstasyonAcikIsi, bitenEmirler, istasyonDurusSureleri, type AcikDurusSatiri, acikDuruslar,
   calismayaGecisAnlari, malzemeninEmirSayisi, type KullanimSatiri, acikKullanimlar, araliktakiKullanimlar, yeriKilitle, elleKatiliminiKapat, adimdaAcikCalismaVarMi, acikMakineleriGetir, isEmriMakineleriGetir, kullanimBul, emrinAcikKullanimSayisi, kullanimAc, girisKullanimlari, kullanimlariSifirla,
   emrinKullanimlariniKapat, kullanimKapat, sonKapananMakineler, adiminAcikKullanimlari, smartesKullanimlari, tezgahsizAraliklarGetir, makinedenAyrilmisMi, adimdaAcikKatilimVar, araliktakiTerminalIsi, donebilecekIsler, type CalisilanMakine, calisilanMakineleriGetir, type KatilimSatiri, katilimlarGetir, sonKatilim, katilimAc, adimaKatildiMi, katilimKapat,
   katilimAyrildi, emrinKatilimlariniKapat,
@@ -113,3 +113,8 @@ export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular/lot/sorgular.t
 // 4695: bitişi geri alma.
 export { bitisGeriAlmaEkle, isEmriniYenidenAc, sonBitirmeKaydi } from './sorgular/is-emri/sorgular.ts';
 export { acikTelafi, ustKaydiYenidenAc, yenidenBaslat } from './sorgular/ust-emir/sorgular.ts';
+export {
+  type AdimYonetimi, adimYonetimi, adimYonetimleri, calismaDevriYaz, calismaSahibiYaz, coreYonetimindeAc, kisininYonettikleri, type DevralmaAdimi, devralmaAdimlari, type DevralmaEmri, devralmaEmri, devralinanSayimlari, type DevralinanSmartesAdimi, devralinanSmartesAdimlari, type SmartesSayimi, type YonetimAdimi, type YonetimIzi,
+  yonetimIzi, type YonetimKaydi, yonetimiYaz, yonetimKaydiYaz,
+} from './sorgular/smartes-devralma/sorgular.ts';
+export { esitlemeAniYaz, type EmirBagi, type KopmaAdimi, type KopmaIzi, kopmaIzleri, type KopmaKaydi, kopmaYaz, type KopmaZinciri, kopmaZinciri, smartesBaglariniSok, yerineAcilanEmir } from './sorgular/smartes-kopma/sorgular.ts';

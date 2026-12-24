@@ -12,14 +12,15 @@ import { BALON_BOYLARI, BALON_KIPI_ADI, BALON_KIPLERI, balonDizimi, kilavuzCizgi
 import {
   ayarDuzelt, ayarImzasi, balonCogalt, balonlariCikar, balonYazisi, dosyaBicimi, duzenlemeMetni, enYakinYazi, ucuBirak, gdtdenCevir, GDT_SEMBOLLERI, gdtYazimi,
   gdtYazimiMetni, gdtyeCevir, gecmisGeri, serbestAlanlari, gecmisIleri, gecmisKaydet, GORUNUS_ANAHTARLARI, KONTROL_SIKLIKLARI, modelAdiMi, noktaAlanlari, numaraDegistir,
-  numaralariUygula, numaraSirasi, ocrGerekir, OLCU_ALETLERI, OLCU_TURLERI, olcuTuru, olcuTuruSec, olcuYazimi, olcuYazimiMetni, olcumDegerlendir,
-  olcuAltYazisi, olcumRaporu, onerileriEkle, SIRA_YOLU_ADI, sinirYazisi, TOL_KIPI_ADI, tolKipiSec, toleransKonumu, yeniOneriler, yontem, YONTEM_ADI,
+  numaralariUygula, numaraSirasi, ocrGerekir, OLCU_ALETLERI, OLCU_TURLERI, olcuTuru, olcuTuruSec, olcuYazimi, olcuYazimiMetni,
+  olcuAltYazisi, olcumRaporu, ondalikYazi, onerileriEkle, SIRA_YOLU_ADI, sinirYazisi, TOL_KIPI_ADI, tolKipiSec, toleransKonumu, yeniOneriler, yontem, YONTEM_ADI,
   type Balon, type CalismaDosyasi, type Gecmis, type NumaraYolu, type Oneri, type Olcum, type OlcumYontemi, type OkumaAyari, type SiraYolu, type TolKipi,
 } from './kurallar.ts';
 import { dosyaOzeti, modelIsle, type Gorunum3B, type ModelKaydi } from './model.ts';
 import { Model3B } from './Model3B.tsx';
 import { ocrBolge, ocrGoruntu, ocrPdfSayfasi } from './ocr.ts';
 import { ocrMaskesi } from './yorum.ts';
+import { OlcuGirisi } from './OlcuGirisi.tsx';
 import { olcuBirlestir, olcuOnerileri, onayIster, tabloBul, type MetinOgesi, type OkumaIstatistigi, type OlcuListesi } from './okuma.ts';
 import { useCizimOrtami } from './ortam.tsx';
 import { pdfAc, pdfBolge, pdfCiz, pdfGoruntu, renkAyari, renklendir, type PdfBelgesi } from './pdf.ts';
@@ -31,6 +32,9 @@ import './cizim.css';
 // önerileri (metin katmanı ve OCR), balonlar, ölçüm, operatör notları ve 3B görünüm. Her kullanan (Hazırlık, Operatör, Kalite, Çizim
 // stüdyosu) bir `kontrol` verir: dosyalar, balonlar ve ölçümler kullananındır, görüntüleyici yalnız gösterir ve değişikliği bildirir.
 
+// Girilmekte olan ölçü ve not kullanan ekranda durur; `anahtar` (iş, kişi) değişince açık girişler o anahtarın taslağına geçer.
+export interface NotTaslagi { x: number; y: number; text: string; tags: string[] }
+export interface CizimTaslagi { anahtar: string; olcu: (id: number) => { oku: () => string; yaz: (v: string) => void }; notOku: () => NotTaslagi | null; notYaz: (n: NotTaslagi | null) => void }
 export interface ResimNotu { id: string | number; x: number; y: number; text: string; status?: string; by?: string; at: number; reply?: string }
 export interface TaniBilgisi {
   C?: PdfKaydi; dims?: OlcuListesi; diag?: PdfKaydi['diag']; ocrDiag?: PdfKaydi['ocrDiag']; needOcr?: boolean; model?: ModelKaydi; ms?: number;
@@ -65,6 +69,9 @@ export interface TeknikResimKontrolu {
   ozellikGizli?: boolean; // hideSpec
   // Ölçüm bildirimini kullanan verir (operatör ekranı kendi bildirimine "Geri al" ekler); verilmezse görüntüleyici bildirir.
   olcumBildir?: (mesaj: string, uygun: boolean) => void;
+  parcayiAyir?: ((metin: string, id: number) => void) | undefined;
+  olcuDuzeltildi?: ((id: number, ilk: number | string) => void) | undefined;
+  taslak?: CizimTaslagi | undefined;
   siradaki?: readonly number[]; // due
   secildi?: (id: number) => void; // onSelect
   notlar?: readonly ResimNotu[]; // pins
@@ -172,10 +179,10 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   const [topluAcik, setTopluAcik] = useState(false), [adding, setAdding] = useState(false), [serbestEkle, setSerbestEkle] = useState(false), [kodGoster, setKodGoster] = useState(true);
   const [model3d, setModel3d] = useState<{ data: Gorunum3B; fa: number } | null>(null);
   const [fs, setFs] = useState(false);
-  const [suggest, setSuggest] = useState<{ v: number; alt: number } | null>(null), [pinMode, setPinMode] = useState(false);
-  const [pinEdit, setPinEdit] = useState<{ x: number; y: number; text: string; tags: string[] } | null>(null), [pinSel, setPinSel] = useState<ResimNotu['id'] | null>(null);
+  const [pinMode, setPinMode] = useState(false);
+  const [pinEdit, setPinEdit] = useState<NotTaslagi | null>(() => ctl.taslak?.notOku() ?? null), [pinSel, setPinSel] = useState<ResimNotu['id'] | null>(null);
   const [props, setProps] = useState<OneriListesi | null>(null);
-  const [sel, setSel] = useState<number | null>(null), [val, setVal] = useState(''), [edit, setEdit] = useState<Duzenleme | null>(null);
+  const [sel, setSel] = useState<number | null>(null), [edit, setEdit] = useState<Duzenleme | null>(null);
   const [drag, setDrag] = useState(false);
   const [imgUrl, setImgUrl] = useState<string | null>(null), [loUrl, setLoUrl] = useState<string | null>(null);
   const [regMode, setRegMode] = useState(false), [regRect, setRegRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -213,10 +220,22 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setFs(false); };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [fs]); // kullananın odak işlevi her çizimde yenidir; yalnız kip değişince bildirilir (eskisi gibi)
+  const taslakAnahtari = ctl.taslak?.anahtar;
+  const oncekiTaslak = useRef(taslakAnahtari);
   useEffect(() => {
-    if (ctl.odak) { setMode3d(false); setSel(ctl.odak.id); setVal(''); setEdit(null); setDrawer(null); setSuggest(null); }
+    if (oncekiTaslak.current !== taslakAnahtari) { oncekiTaslak.current = taslakAnahtari; setPinEdit(ctl.taslak?.notOku() ?? null); }
+    else ctl.taslak?.notYaz(pinEdit);
+  }, [taslakAnahtari, pinEdit]);
+  useEffect(() => {
+    if (ctl.odak) { setMode3d(false); setSel(ctl.odak.id); setEdit(null); setDrawer(null); }
   }, [ctl.odak?.n]); // odak numarası değişince açılır
-  useEffect(() => { setSel(null); setEdit(null); setZ({ k: 1, x: 0, y: 0 }); setGecmis(BOS_GECMIS); setOnizleme(null); }, [doc.key]);
+  // Belge değişince seçim kapanır; boş alandan ilk belgeye geçişte açılışta istenen ölçü açık kalır.
+  const oncekiBelgeTuru = useRef(doc.kind);
+  useEffect(() => {
+    const bostan = oncekiBelgeTuru.current === 'bos';
+    oncekiBelgeTuru.current = doc.kind;
+    setSel((id) => (bostan ? id : null)); setEdit(null); setZ({ k: 1, x: 0, y: 0 }); setGecmis(BOS_GECMIS); setOnizleme(null);
+  }, [doc.key]);
 
   useEffect(() => () => { void pdfRef.current?.loadingTask.destroy(); pdfRef.current = null; }, []);
 
@@ -581,17 +600,19 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
       m: yontem(x), crit: !!x.crit, freq: x.freq ?? '', not: x.not ?? '', kaynak: yaziBul(x.ar)?.raw ?? '', ...ek,
     });
   };
-  const saveMeasure = (forced?: 'ok' | 'nok' | null, override?: number | null) => {
+  const aletiAl = () => (ctl.aletZorunlu && b ? seciliAlet(aletler, b.tool, cihaz.oku(aletSecimAnahtari(b.tool)), Date.now()) : null);
+  const olcuEngeli = () => {
+    if (!b || !ctl.aletZorunlu || aletiAl()) return null;
+    bip('nok');
+    return ALET_ZORUNLU_ILETISI + (b.tool ? ' · ' + b.tool : '');
+  };
+  const saveMeasure = (k: { v: number | string; ok: boolean }) => {
     if (!b) return;
-    const alet = ctl.aletZorunlu ? seciliAlet(aletler, b.tool, cihaz.oku(aletSecimAnahtari(b.tool)), Date.now()) : null;
-    if (ctl.aletZorunlu && !alet) { bip('nok'); say(ALET_ZORUNLU_ILETISI + (b.tool ? ' · ' + b.tool : ''), 'stop'); return; }
-    const k = olcumDegerlendir(b, val, forced, override);
-    if (k.tur === 'yok') return;
-    if (k.tur === 'oneri') { setSuggest({ v: k.v, alt: k.alt }); bip('nok'); return; }
-    setSuggest(null); bip(k.ok ? 'ok' : 'nok');
+    const alet = aletiAl();
+    bip(k.ok ? 'ok' : 'nok');
     const nm = { ...meas, [b.id]: { v: k.v, ok: k.ok, at: Date.now(), ...(alet ? olcumAletDamgasi(alet) : {}) } };
-    setMeas(nm); setVal('');
-    const mesaj = (k.ok ? 'Uygun · ' : 'Tolerans dışı! ') + b.nom + ' = ' + k.v;
+    setMeas(nm);
+    const mesaj = (k.ok ? 'Uygun · ' : 'Tolerans dışı! ') + b.nom + ' = ' + ondalikYazi(k.v);
     if (ctl.olcumBildir) ctl.olcumBildir(mesaj, k.ok); else say(mesaj, k.ok ? 'run' : 'stop');
     const nx = bal.find((x) => !nm[x.id]); if (nx && k.ok) setTimeout(() => setSel(nx.id), 500);
   };
@@ -754,7 +775,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
     else if ((k === 'delete' || k === 'backspace') && (b || msel.length)) removeBalloons(selMode && msel.length ? msel : b ? [b.id] : []);
     else if (k === 'tab' && bal.length) {
       const l = [...bal].sort((p, q) => p.id - q.id), i = b ? l.indexOf(b) : -1, s2 = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length];
-      if (s2) { setSel(s2.id); setVal(''); setEdit(null); }
+      if (s2) { setSel(s2.id); setEdit(null); }
     } else if (k === 'arrowleft') kaydir(-1, 0);
     else if (k === 'arrowright') kaydir(1, 0);
     else if (k === 'arrowup') kaydir(0, -1);
@@ -818,10 +839,10 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
               if (!RO) { setSelMode(true); setMsel((q) => (q.includes(x.id) ? q.filter((y) => y !== x.id) : q.concat([x.id]))); setSel(null); }
               return;
             }
-            setSel(sel === x.id ? null : x.id); setVal(''); setEdit(null); setSuggest(null); setPinSel(null); ctl.secildi?.(x.id);
+            setSel(sel === x.id ? null : x.id); setEdit(null); setPinSel(null); ctl.secildi?.(x.id);
             if (e.detail === 2 && !RO) duzenle(x);
           }}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(sel === x.id ? null : x.id); setVal(''); setEdit(null); } }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(sel === x.id ? null : x.id); setEdit(null); } }}
         >
           {cm ? <><path className="tc-ay5-halka" d={ALTIGEN} /><path className="tc-ay5-dis" d={ALTIGEN} /></> : <><circle className="tc-ay5-halka" r="16" /><circle className="tc-ay5-dis" r="16" /></>}
           <text className={onizleme && onizleme.harita[x.id] !== x.id ? 'tc-ay5-onizleme' : undefined}>{onizleme?.harita[x.id] ?? x.id}</text>
@@ -1095,11 +1116,11 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
             {bal.length ? bal.map((x) => {
               const r = meas[x.id];
               const no = <span className={`tc-ay5-no${yontem(x) === 'cmm' ? ' tc-ay5-cmm' : ''}${r ? (r.ok ? ' tc-ay5-uygun' : ' tc-ay5-red') : ''}`}>{x.id}</span>;
-              const sonuc = <em className={r ? (r.ok ? 'tc-ay5-uygun' : 'tc-ay5-red') : ''}>{r ? r.v : '—'}</em>;
+              const sonuc = <em className={r ? (r.ok ? 'tc-ay5-uygun' : 'tc-ay5-red') : ''}>{r ? ondalikYazi(r.v) : '—'}</em>;
               // Düzenleyen için satır içi düzeltme: ölçü yazımı Enter ile balona geçer.
               if (!RO && onPrimary) return (
                 <div key={x.id} className={`tc-ay5-olcum tc-ay5-satir-duzen${sel === x.id ? ' tc-ay5-guncel' : ''}`}>
-                  <button type="button" className="tc-ay5-no-dugme" onClick={() => { setSel(x.id); setVal(''); }} aria-label={'Balon ' + x.id + ' seç'}>{no}</button>
+                  <button type="button" className="tc-ay5-no-dugme" onClick={() => { setSel(x.id); }} aria-label={'Balon ' + x.id + ' seç'}>{no}</button>
                   <span className="tc-ay5-metin">
                     <input key={x.nom + '|' + (x.tol ?? '')} className="tc-alan-kutu tc-ay5-mono" defaultValue={duzenlemeMetni(x)} aria-label={'Balon ' + x.id + ' ölçü'}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); satirYaz(x, e.currentTarget.value); } if (e.key === 'Escape') e.currentTarget.value = duzenlemeMetni(x); }}
@@ -1110,7 +1131,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
                 </div>
               );
               return (
-                <button key={x.id} type="button" className={`tc-ay5-olcum${sel === x.id ? ' tc-ay5-guncel' : ''}`} onClick={() => { setSel(x.id); setVal(''); }}>
+                <button key={x.id} type="button" className={`tc-ay5-olcum${sel === x.id ? ' tc-ay5-guncel' : ''}`} onClick={() => { setSel(x.id); }}>
                   {no}
                   <span className="tc-ay5-metin"><b className="tc-ay5-mono">{x.nom}</b><small>{olcuAltYazisi(x)}</small></span>
                   {sonuc}
@@ -1152,7 +1173,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
           {!b.gauge && (
             <div className="tc-ay5-tolcubugu" aria-hidden="true" data-tek={b.min === null ? 'ust' : b.max === null ? 'alt' : undefined}>
               <div className="tc-ay5-bant" />
-              <span className="tc-ay5-sinir tc-ay5-alt-sinir">{b.min}</span><span className="tc-ay5-sinir tc-ay5-ust-sinir">{b.max}</span>
+              <span className="tc-ay5-sinir tc-ay5-alt-sinir">{b.min === null ? null : ondalikYazi(b.min)}</span><span className="tc-ay5-sinir tc-ay5-ust-sinir">{b.max === null ? null : ondalikYazi(b.max)}</span>
               {tolKonumu != null && <i className="tc-ay5-imlec" ref={degiskenler({ '--konum': tolKonumu + '%' })} />}
             </div>
           )}
@@ -1182,24 +1203,10 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
           )}
           {b.not && <div className="tc-ay5-bilgi"><span>Not</span><b>{b.not}</b></div>}
           {b.freq && <div className="tc-ay5-bilgi"><span>Kontrol sıklığı</span><b className={b.crit ? 'tc-ay5-kirmizi' : ''}>{b.freq}{b.crit ? ' · KRİTİK' : ''}</b></div>}
-          {m && <div className={`tc-ay5-karar${m.ok ? ' tc-ay5-uygun' : ' tc-ay5-red'}`}><Simge ad={m.ok ? 'check' : 'alert'} />{m.ok ? 'Uygun' : 'Tolerans dışı'} · {m.v}</div>}
+          {m && <div className={`tc-ay5-karar${m.ok ? ' tc-ay5-uygun' : ' tc-ay5-red'}`}><Simge ad={m.ok ? 'check' : 'alert'} />{m.ok ? 'Uygun' : 'Tolerans dışı'} · {ondalikYazi(m.v)}</div>}
           {ctl.olcumYok && !(ctl.operatorOlcer || []).includes(b.id)
             ? <div className="tc-ay5-bilgi-kutu"><Simge ad="target" /><span>Bu ölçü <b>kalite istasyonunda</b> yapılır{b.freq ? ' · ' + b.freq : ''}.</span></div>
-            : b.gauge
-              ? <div className="tc-ay5-dugmeler"><Dugme simge="check" onClick={() => saveMeasure('ok')}>Geçer</Dugme><Dugme simge="x" tur="tehlike" onClick={() => saveMeasure('nok')}>Geçmez</Dugme></div>
-              : suggest
-                ? (
-                  <>
-                    <div className="tc-ay5-oneri-kutu" role="alert"><Simge ad="alert" /><div><b>{suggest.v} tolerans dışında</b><span><b className="tc-ay5-mono">{suggest.alt}</b> mi demek istedin? Virgül kaymış olabilir.</span></div></div>
-                    <div className="tc-ay5-dugmeler"><Dugme tur="birincil" simge="check" onClick={() => saveMeasure(null, suggest.alt)}>{suggest.alt} kaydet</Dugme><Dugme onClick={() => saveMeasure(null, suggest.v)}>{suggest.v} doğru</Dugme></div>
-                  </>
-                )
-                : (
-                  <div className="tc-ay5-olc">
-                    <Girdi etiket="Ölçülen değer" inputMode="decimal" placeholder="Değer" value={val} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveMeasure(); }} autoFocus />
-                    <Dugme tur="birincil" simge="check" onClick={() => saveMeasure()}>Kaydet</Dugme>
-                  </div>
-                )}
+            : <OlcuGirisi key={`${ctl.taslak?.anahtar ?? ''}:${String(b.id)}`} taslak={ctl.taslak?.olcu(b.id)} olcu={b} engel={olcuEngeli} kaydet={saveMeasure} parcayiAyir={ctl.parcayiAyir ? (m) => ctl.parcayiAyir?.(m, b.id) : undefined} duzeltildi={(v) => ctl.olcuDuzeltildi?.(b.id, v)} odaklan />}
         </div>
       )}
 

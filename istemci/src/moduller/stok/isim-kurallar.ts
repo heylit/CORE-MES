@@ -1,0 +1,128 @@
+import type { GelecekSepetCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, Teslim } from '#paylasilan/sozlesme/stok.ts';
+import type { RozetTonu } from '../../ortak/arayuz/index.ts';
+import { acikIstek, eldekiMalzeme, isteMiktari, malzemeYetiyor, yerdenAlinacak } from './is-malzeme-durumu.ts';
+import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
+
+// İşim ekranının Malzeme ve Gönder içi (4868): dört okuma tek iş görünümüne çevrilir. Satır malzemenin aynı hâldeki parçasıdır (hâl, kalite,
+// miktar) ve en çok bir düğmesi vardır; düğme malzemenin değil parçanındır. Saf: hiçbir şey yazmaz, okumaz.
+type Is = IsMalzemeleriCevabi['isler'][number];
+type Girdi = Is['malzemeler'][number];
+type Onceki = GelecekSepetCevabi['satirlar'][number];
+export type ParcaEylemi = 'al' | 'cek' | 'iste' | 'gonder' | 'geri' | 'geri-cek';
+export type ParcaKaynagi =
+  | { tur: 'teslim'; t: Teslim }
+  | { tur: 'onceki'; x: Onceki }
+  | { tur: 'girdi'; is: Is; m: Girdi }
+  | { tur: 'kabul'; is: Is; m: Girdi; konumId: number; konum: string }
+  | { tur: 'sepet'; x: IstasyonSepetiSatiri };
+export interface Parca { anahtar: string; miktar: string; durum: string; ton: RozetTonu; eylem: ParcaEylemi | null; kaynak: ParcaKaynagi }
+// burada: istasyonda ve emre verilmiş; gereken kalan iş içindir. İkisi de okunan sayıdır.
+export interface GirdiBasligi { anahtar: string; is: Is; m: Girdi; burada: string; parcalar: Parca[] }
+export interface IsimGorunumu {
+  girdiler: GirdiBasligi[];
+  // Seçili işe gelen ama hiçbir girdisine yazılmayan (reçetede olmayan ya da başka adımın malzemesi).
+  girdisiz: Parca[];
+  gonder: Parca[];
+  // Aşağıdakiler seçili işin değildir; "Diğer"de kaybolmasın diye sayısıyla görünür.
+  belirsiz: Parca[];
+  artan: Parca[];
+  alinmadi: Parca[];
+  oteki: Parca[];
+}
+export interface IsimVerisi {
+  istasyonId: number; uretimEmriId: number | null; opNo: number | null;
+  isler: IsMalzemeleriCevabi['isler']; gelenler: readonly Teslim[]; gelecek: GelecekSepetCevabi['satirlar'];
+  sepet: Pick<IstasyonSepetiCevabi, 'emirler' | 'satirlar'>; gonderdiklerim: readonly Teslim[];
+}
+
+const metin = (n: number): string => (Math.round(n * 1000) / 1000).toFixed(3);
+const topla = (l: readonly { miktar: string }[]): number => l.reduce((t, x) => t + Number(x.miktar), 0);
+const teslimParcasi = (t: Teslim): Parca => ({ anahtar: `t${String(t.id)}`, miktar: t.miktar, durum: 'Geldi', ton: 'bilgi', eylem: 'al', kaynak: { tur: 'teslim', t } });
+const sepetAnahtari = (x: IstasyonSepetiSatiri): string => `s${satirAnahtari(x)}-${String(x.uretimEmriId ?? 0)}`;
+
+// Burada üretilmiş parça: rotada gideceği yer varsa gönderilir. Kararı bekleyen, red, fasona giden ve aynı istasyonda süren parçanın düğmesi
+// yoktur; nedeni ekranda yazar.
+export function gonderParcasi(x: IstasyonSepetiSatiri): Parca {
+  const ortak = { anahtar: sepetAnahtari(x), miktar: x.miktar, kaynak: { tur: 'sepet' as const, x } };
+  if (Number(x.miktar) <= 0) return { ...ortak, miktar: x.yolda, durum: 'Yolda', ton: 'uyari', eylem: null };
+  if (x.kaliteDurumu === 'red') return { ...ortak, durum: 'Red', ton: 'hata', eylem: null };
+  if (!teslimeUygun(x)) return { ...ortak, durum: 'Karar bekliyor', ton: 'uyari', eylem: null };
+  if (x.sonraki !== null || x.sonrakiYok === 'son-adim') return { ...ortak, durum: 'Hazır', ton: 'tamam', eylem: 'gonder' };
+  if (x.sonrakiYok === 'fason') return { ...ortak, durum: 'Fasona gidecek', ton: 'bilgi', eylem: null };
+  if (x.sonrakiYok === 'ayni-istasyon') return { ...ortak, durum: 'Burada sürecek', ton: 'bilgi', eylem: null };
+  return { ...ortak, durum: 'Rota dışı', ton: 'uyari', eylem: null };
+}
+// İşi bitmiş hammadde depoya geri verilir; sonraki istasyona gönderilemez.
+const artanParcasi = (x: IstasyonSepetiSatiri): Parca => {
+  const ortak = { anahtar: sepetAnahtari(x), miktar: x.miktar, kaynak: { tur: 'sepet' as const, x } };
+  return teslimeUygun(x) ? { ...ortak, durum: x.uretimEmriId === null ? 'İşi yok' : 'Arttı', ton: 'uyari', eylem: 'geri' }
+    : { ...ortak, durum: x.kaliteDurumu === 'red' ? 'Red' : 'Karar bekliyor', ton: x.kaliteDurumu === 'red' ? 'hata' : 'uyari', eylem: null };
+};
+
+// Girdinin parçaları: gereken = burada + gelen + önceki istasyonda bekleyen + istenen + eksik. Aynı teslim iki adıma birden yazılmaz.
+function girdiParcalari(is: Is, m: Girdi, gelenler: readonly Teslim[], onceki: readonly Onceki[]): Parca[] {
+  const k = `${String(is.uretimEmriId)}-${String(is.opNo)}-${String(m.malzemeId)}`;
+  const l: Parca[] = [
+    ...gelenler.map(teslimParcasi),
+    ...onceki.map((x): Parca => ({ anahtar: `o${String(x.kaynak.id)}-${satirAnahtari(x)}`, miktar: x.miktar, durum: 'Önceki istasyonda', ton: 'bilgi', eylem: 'cek', kaynak: { tur: 'onceki', x } })),
+  ];
+  if (malzemeYetiyor(m)) return l;
+  const parca = (tur: string, miktar: number, durum: string, ton: RozetTonu, eylem: ParcaEylemi | null): Parca => ({ anahtar: `${tur}${k}`, miktar: metin(miktar), durum, ton, eylem, kaynak: { tur: 'girdi', is, m } });
+  // Yolda olup bu kişinin gelenlerinde görünmeyen (birleşmiş kol, başka alıcı): istenmez, alınamaz da.
+  const gizliYolda = Number(m.yolda ?? '0') - topla(gelenler);
+  if (gizliYolda > 0.0005) l.push(parca('y', gizliYolda, 'Yolda', 'bilgi', null));
+  // Fasondan dönen önceki adım parçası mal kabuldedir; oradan alınır, depodan istenmez (3919).
+  const kabul = m.tasinan ? m.yerler.find((y) => y.tur === 'kabul') : undefined;
+  const kabulde = kabul === undefined ? 0 : Number(yerdenAlinacak(m, kabul.konumId, null));
+  if (kabul !== undefined && kabulde > 0.0005) l.push({ ...parca('k', kabulde, 'Mal kabulde', 'bilgi', 'cek'), kaynak: { tur: 'kabul', is, m, konumId: kabul.konumId, konum: kabul.konum } });
+  const oncekide = topla(onceki);
+  const kalan = Number(isteMiktari(m)) - kabulde - oncekide;
+  const acik = m.istek !== null && acikIstek(m.istek.durum);
+  if (kalan <= 0.0005) return l;
+  if (acik) l.push(parca('i', kalan, 'İstendi', 'uyari', null));
+  // Önceki adımın parçası depodan istenmez (sunucu reddeder); önceki istasyon bitirince gelir.
+  else if (m.tasinan) l.push(parca('b', kalan, 'Önceki adımda', 'uyari', null));
+  // Sunucu isteği önceki istasyondakini düşmeden bekler; o alınmadan istenirse aynı malzeme iki kez gelir. Alınınca kalan istenir.
+  else l.push(parca('e', kalan, 'Eksik', 'hata', oncekide > 0.0005 ? null : 'iste'));
+  return l;
+}
+
+export function isimKur(v: IsimVerisi): IsimGorunumu {
+  const buIs = v.isler.filter((x) => x.uretimEmriId === v.uretimEmriId && (v.opNo === null || x.opNo === v.opNo));
+  const kullanilan = new Set<string>();
+  const buraya = v.gelenler.filter((t) => t.durum === 'yolda' && t.hedef.istasyonId === v.istasyonId);
+  const girdiler = buIs.flatMap((is) => is.malzemeler.map((m): GirdiBasligi => {
+    const benim = <T extends { uretimEmriId: number | null; malzemeId: number; statuId: number | null }>(l: readonly T[], ad: (x: T) => string): T[] => l.filter((x) => {
+      // Ham girdi ile önceki adımın parçası aynı malzeme numarasını taşıyabilir; statü ayırır.
+      if (x.uretimEmriId !== is.uretimEmriId || x.malzemeId !== m.malzemeId || (x.statuId !== null && !m.tasinan) || kullanilan.has(ad(x))) return false;
+      kullanilan.add(ad(x));
+      return true;
+    });
+    const gelen = benim(buraya, (t) => `t${String(t.id)}`);
+    const onceki = benim(v.gelecek, (x) => `o${String(x.kaynak.id)}-${satirAnahtari(x)}-${String(x.uretimEmriId ?? 0)}`);
+    return { anahtar: `${String(is.opNo)}-${String(m.malzemeId)}-${m.tasinan ? 't' : 'h'}`, is, m, burada: metin(eldekiMalzeme(m)), parcalar: girdiParcalari(is, m, gelen, onceki) };
+  }));
+  const acikEmirler = new Set([...v.sepet.emirler.map((e) => e.id), ...v.isler.map((x) => x.uretimEmriId)]);
+  const uretilen = v.sepet.satirlar.filter((x) => x.koken === 'uretim' && (Number(x.miktar) > 0 || Number(x.yolda) > 0));
+  const isliMi = (id: number | null): boolean => id !== null && acikEmirler.has(id);
+  return {
+    girdiler,
+    gonder: uretilen.filter((x) => x.uretimEmriId !== null && x.uretimEmriId === v.uretimEmriId).map(gonderParcasi),
+    oteki: [...buraya.filter((t) => t.uretimEmriId !== null && t.uretimEmriId !== v.uretimEmriId && isliMi(t.uretimEmriId)).map(teslimParcasi), ...uretilen.filter((x) => x.uretimEmriId === null || x.uretimEmriId !== v.uretimEmriId).map(gonderParcasi)],
+    artan: v.sepet.satirlar.filter((x) => x.koken !== 'uretim' && Number(x.miktar) > 0 && !isliMi(x.uretimEmriId)).map(artanParcasi),
+    girdisiz: buraya.filter((t) => !kullanilan.has(`t${String(t.id)}`) && t.uretimEmriId !== null && t.uretimEmriId === v.uretimEmriId).map(teslimParcasi),
+    // Emri olmayan ya da emrinin burada işi kalmamış gelen; öteki işlerin gelenleri `oteki`dedir.
+    belirsiz: buraya.filter((t) => t.uretimEmriId === null || (t.uretimEmriId !== v.uretimEmriId && !isliMi(t.uretimEmriId))).map(teslimParcasi),
+    alinmadi: v.gonderdiklerim.filter((t) => t.kaynak.istasyonId === v.istasyonId && (t.durum === 'yolda' || t.durum === 'red'))
+      .map((t): Parca => ({ anahtar: `g${String(t.id)}`, miktar: t.miktar, durum: t.durum === 'red' ? 'Almadı' : 'Alınmadı', ton: t.durum === 'red' ? 'hata' : 'uyari', eylem: t.durum === 'yolda' ? 'geri-cek' : null, kaynak: { tur: 'teslim', t } })),
+  };
+}
+
+// Terminalin "Şimdi" satırına verilen tek malzeme işi. Okunamadıysa ayrı hâldir; "eksik yok" sayılmaz.
+export type SiradakiMalzeme = { hal: 'bekliyor' } | { hal: 'okunamadi' } | { hal: 'yetki-yok' } | { hal: 'yok' } | { hal: 'is'; eylem: 'al' | 'cek' | 'iste' | 'gonder'; parca: Parca };
+const SIRA = ['al', 'cek', 'iste', 'gonder'] as const;
+export function siradakiMalzeme(g: Pick<IsimGorunumu, 'girdiler' | 'girdisiz' | 'gonder'>): SiradakiMalzeme {
+  const l = [...g.girdiler.flatMap((x) => x.parcalar), ...g.girdisiz, ...g.gonder];
+  for (const eylem of SIRA) { const parca = l.find((p) => p.eylem === eylem); if (parca) return { hal: 'is', eylem, parca }; }
+  return { hal: 'yok' };
+}

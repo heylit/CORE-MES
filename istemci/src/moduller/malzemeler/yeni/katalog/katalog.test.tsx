@@ -264,6 +264,19 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     } finally { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); }
   });
 
+  test('kart numarasıyla gelen bağlantı kartın sayfasını açar; numara tam eşleşir, bilinmeyen numarada katalog kalır ve söyler', async () => {
+    kur(OKUYAN, kartlar(satir('m1', 1, onayda('m1', 'HM-A', 3)), satir('m2', 12, onayda('m2', 'HM-B', 3))));
+    yeniEkranAc(`${KOK}?no=12`);
+    await sayfa();
+    expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/kart/m2');
+    cleanup();
+    kur(OKUYAN, kartlar(satir('m2', 12, onayda('m2', 'HM-B', 3))));
+    yeniEkranAc(`${KOK}?no=1`);
+    await screen.findByText('HM-B');
+    expect(screen.getByText(/malzeme kartı bulunamadı/)).toBeTruthy();
+    expect(screen.getByTestId('adres').textContent).toBe('/malzemeler');
+  });
+
   test('okuyan yalnız görür: düzenleme, kopya, silme ve onay düğmesi yok (reddedilen)', async () => {
     kur(OKUYAN, kartlar(satir('m1', 1, onayda('m1', 'HM-A', 3))));
     yeniEkranAc(KOK);

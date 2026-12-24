@@ -112,7 +112,7 @@ const GUN_MS = 86_400_000;
 const iso = (ms: number): string => new Date(ms).toISOString();
 const ms = (z: string): number => Date.parse(z);
 const gunEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * GUN_MS).toISOString().slice(0, 10);
-const NC_KAYDI_YOK = 'Proses’te NC programı kayıtlı olmayan işlerde program eşleşmesi tahmindir (parça no ve OP programda aranır).';
+const NC_KAYDI_YOK = 'Bazı işlerin NC programı Proses’te kayıtlı değil; o işlerde program eşleşmesi tahmindir (parça no ve OP programda aranır).';
 
 interface Cihaz {
   cihazAdi: string;
@@ -140,28 +140,27 @@ interface Baglam {
   nc: Map<string, string[]>;
 }
 
-const ncAnahtari = (parcaNo: string, op: string | null): string => `${parcaNo}\u0000${op ?? ''}`;
+const ncAnahtari = (i: Pick<IsAraligi, 'parcaNo' | 'operasyonId'>): string => `${i.parcaNo}\u0000${String(i.operasyonId ?? '')}`;
 
-// İşlerin parçaları için Proses'teki NC programları (4128): parça no malzeme kartına çevrilir, parçanın kullanımdaki programları OP'ye göre
-// ayrılır. Kart bulunamazsa ya da OP yoksa liste boştur (eşleşme tahmine düşer). Yalnız okur.
+// İşlerin parçaları için Proses'teki NC programları (4128): parça no malzeme kartına çevrilir, parçanın kullanımdaki programları
+// operasyon kimliğine göre ayrılır (OP numarası rotada yeniden dizilir). Kart bulunamazsa ya da iş emri kimlik taşımıyorsa liste boştur (eşleşme tahmine düşer). Yalnız okur.
 // Proses bu modülden üst kattadır (ADR 0006): programlar kablolamayla bağlanan çözücüden okunur. Çözücü yoksa kayıt yok sayılır.
-export type NcProgramCozucusu = (db: Db, malzemeId: number) => Promise<readonly { opNo: number | null; ad: string }[]>;
+export type NcProgramCozucusu = (db: Db, malzemeId: number) => Promise<readonly { operasyonId: number | null; ad: string }[]>;
 let ncProgramCozucusu: NcProgramCozucusu | null = null;
 export const ncProgramCozucusuKaydet = (c: NcProgramCozucusu | null): void => { ncProgramCozucusu = c; };
 
 async function ncProgramlariOku(db: Db, isler: readonly IsAraligi[]): Promise<Map<string, string[]>> {
   const sonuc = new Map<string, string[]>();
   const cozucu = ncProgramCozucusu;
-  const parcalar = new Map<string, readonly { opNo: number | null; ad: string }[]>();
+  const parcalar = new Map<string, readonly { operasyonId: number | null; ad: string }[]>();
   for (const i of isler) {
-    const k = ncAnahtari(i.parcaNo, i.op);
+    const k = ncAnahtari(i);
     if (sonuc.has(k)) continue;
     if (!parcalar.has(i.parcaNo)) {
       const no = await malzemeNoKoddan(db, i.parcaNo);
       parcalar.set(i.parcaNo, no === null || cozucu === null ? [] : await cozucu(db, no));
     }
-    const op = i.op === null ? Number.NaN : Number(i.op);
-    sonuc.set(k, (parcalar.get(i.parcaNo) ?? []).filter((p) => p.opNo === op).map((p) => p.ad));
+    sonuc.set(k, i.operasyonId === null ? [] : (parcalar.get(i.parcaNo) ?? []).filter((p) => p.operasyonId === i.operasyonId).map((p) => p.ad));
   }
   return sonuc;
 }
@@ -196,7 +195,7 @@ async function baglamKur(db: Db, ad: DenemePenceresi, simdi: number): Promise<Ba
   for (const c of cihazlar) {
     const id = c.makine?.id;
     baglam.isler.set(c.cihazAdi, id === undefined ? [] : (isMap.get(id) ?? []).map((i) => ({
-      bas: ms(i.baslangic), bit: i.bitis === null ? null : ms(i.bitis), isEmriNo: i.isEmriNo, op: i.op === null ? null : String(i.op), parcaNo: i.parcaNo,
+      bas: ms(i.baslangic), bit: i.bitis === null ? null : ms(i.bitis), isEmriNo: i.isEmriNo, op: i.op === null ? null : String(i.op), operasyonId: i.operasyonId, parcaNo: i.parcaNo,
       ilkParcaOnayi: i.ilkParcaOnayi === null ? null : ms(i.ilkParcaOnayi), cevrimdeParca: i.cevrimdeParca,
     })));
     baglam.sayimlar.set(c.cihazAdi, id === undefined ? [] : (sayimMap.get(id) ?? []).map(({ zaman, ...x }) => ({ zaman: ms(zaman), ...x })));
@@ -217,7 +216,7 @@ async function baglamKur(db: Db, ad: DenemePenceresi, simdi: number): Promise<Ba
 
 const isSayimiOku = (b: Baglam, c: Cihaz): IsSayimi[] =>
   isSayimlari(b.isler.get(c.cihazAdi) ?? [], b.artis.get(c.cihazAdi) ?? [], b.sayimlar.get(c.cihazAdi) ?? [], c.cevrimdeParca, b.aralik, b.surumler.get(c.cihazAdi) ?? null,
-    (i) => b.nc.get(ncAnahtari(i.parcaNo, i.op)) ?? []);
+    (i) => b.nc.get(ncAnahtari(i)) ?? []);
 
 // İşin standart çevrimi (saniye): terminal sayımlarının standart süresi (parça başı) × çevrimde parça; sayım yoksa tezgâhın gerçek
 // çevrimi (sayaç artışları arası ortanca); ikisi de yoksa null (donuk işareti çıkmaz).
@@ -236,7 +235,7 @@ function isSayacUyarilari(b: Baglam, c: Cihaz, bas: number, bitis: number | null
 export async function sayim(db: Db, ad: DenemePenceresi, simdi = Date.now()): Promise<TezgahSayimCevabi> {
   const b = await baglamKur(db, ad, simdi);
   const eksikler: string[] = [];
-  if ([...b.isler.values()].flat().some((i) => (b.nc.get(ncAnahtari(i.parcaNo, i.op)) ?? []).length === 0)) eksikler.push(NC_KAYDI_YOK);
+  if ([...b.isler.values()].flat().some((i) => (b.nc.get(ncAnahtari(i)) ?? []).length === 0)) eksikler.push(NC_KAYDI_YOK);
   if (b.cihazlar.some((c) => c.makine === null)) eksikler.push('Eşlenmemiş tezgâhın işleri okunmaz: önce Makine eşleme.');
   return {
     pencere: b.pencere, eksikler,

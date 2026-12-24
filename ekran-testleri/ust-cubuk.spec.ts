@@ -36,7 +36,7 @@ test('360 genişlikte sayfa adı düğmelerle aynı satırda kesilmeden okunur',
   test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
   await page.setViewportSize({ width: 360, height: 800 });
   // Uzun adlar 360'ta tek satıra sığmaz; ad üç noktayla kesilmez, satıra bölünür (borç #322).
-  // Çerçeveli sayfalar (Finans, CNC Kurulum, Malzeme Kataloğu) Tam ekran simgesiyle başlığı alt satıra indirir: ayrı testte.
+  // Çerçeveli sayfalar (Finans, CNC Kurulum, Malzeme Kataloğu) aşağıdaki testte, %130 yazıyla birlikte.
   const uzun = [{ yol: '/musteri-tedarikci', baslik: 'Müşteriler ve Tedarikçiler' }];
   // Üretim Terminali telefonda kendi şeridini üst çubuğa koyar; başlık ekran okuyucu için yerinde, görünmez (2137-2 c, 4294): ayrı testte.
   for (const s of [...uzun, { yol: '/stok', baslik: 'Stok Merkezi' }, { yol: '/uretim-emirleri', baslik: 'Üretim Emirleri' }]) {
@@ -58,10 +58,10 @@ test('360 genişlikte sayfa adı düğmelerle aynı satırda kesilmeden okunur',
   }
 });
 
-// Çerçeveli sayfada Tam ekran altıncı simgedir; başlığa ~100 px kalıyordu ve %130 yazıda "Kataloğu" kesiliyordu. Başlık
-// simgelerin altındaki kendi satırına iner: kelime bölünmez, kesilmez, düğmeler üst üste binmez.
+// Çerçeveli sayfada Tam ekran düğmesi telefonda Hesap menüsündedir; ad öbür sayfalardaki gibi düğmelerle aynı satırdadır.
+// %130 yazıda da kelime bölünmez, kesilmez, düğmeler üst üste binmez.
 for (const yazi of [false, true]) {
-  test(`360 genişlikte çerçeveli sayfanın adı ${yazi ? '%130 yazıda ' : ''}düğmelerin altında kesilmeden okunur`, async ({ page, ac }, bilgi) => {
+  test(`360 genişlikte çerçeveli sayfanın adı ${yazi ? '%130 yazıda ' : ''}düğmelerle aynı satırda kesilmeden okunur`, async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
     if (yazi) await yazi130(page);
     await page.setViewportSize({ width: 360, height: 800 });
@@ -75,7 +75,7 @@ for (const yazi of [false, true]) {
         expect(olcu.dikey, `${s.yol} başlık dikeyde kesiliyor`).toBeLessThanOrEqual(0);
         const b = await baslik.boundingBox();
         const ara = await page.locator('.tc-kabuk-ust > .tc-arama').boundingBox();
-        expect(b !== null && ara !== null && b.y >= ara.y + ara.height, `${s.yol} başlık düğmelerin altında değil`).toBe(true);
+        expect(b !== null && ara !== null && b.y < ara.y + ara.height && b.y + b.height > ara.y, `${s.yol} başlık düğmelerle aynı satırda değil`).toBe(true);
         expect(await ustCubukCakisanlar(page), `${s.yol} üst çubukta üst üste binen düğmeler`).toEqual([]);
       }).toPass({ timeout: 10_000 });
     }

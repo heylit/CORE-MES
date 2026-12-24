@@ -19,7 +19,7 @@ const gorev = (ek: Partial<Gorev>): Gorev => ({
   id: 7, kilometreTasiId: null, ad: 'Teknik resim kontrolü', aciklama: null, sorumluKisiId: 9, sorumluAd: 'Deneme Yapan',
   planBaslangic: '2026-12-01', planBitis: '2099-12-03', gercekBaslangic: '2026-12-01', gercekBitis: null, ilerleme: 50, durum: 'kontrolde',
   oncekiGorevId: null, asama: 'Mühendislik', yapanRolId: null, yapanRolAd: null, kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: 2,
-  kontrolRolAd: 'Kalite', yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null,
+  kontrolRolAd: 'Kalite', yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null, pfmeaMalzemeNo: null,
   kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null, riskNotu: null, adimToplam: 0, adimYapilan: 0, surum: 4, ...ek,
 });
 const IZIN = { ustlenebilir: false, baslayabilir: false, bitirebilir: false, onaylayabilir: true, geriCevirebilir: false };

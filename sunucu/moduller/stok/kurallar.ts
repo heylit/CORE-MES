@@ -365,16 +365,26 @@ export function sayimFarki(sistem: string, sayilan: string): SayimFarki {
   if (fark === 0n) return { tur: 'yok' };
   return fark > 0n ? { tur: 'sayim_fazla', miktar: bindenMetin(fark) } : { tur: 'sayim_eksik', miktar: bindenMetin(-fark) };
 }
+// 5003: sayım yalnız serbest stoğu sayar. Gözde işlem görmüş ya da kalitesi serbest olmayan parça varken çıkan fazla o parçanın kendisi olabilir;
+// yazılırsa aynı parça stokta iki kez durur. Eksik ve eksi satırı kapatan 0 yazılabilir: orada ikinci kez yazılacak parça yoktur.
+export const sayimFazlasiEngeli = (ad: string): string =>
+  `${ad}: gözde işlem görmüş ya da kalite kararı bekleyen parçası var ya da az önce çıktı; bu ekran yalnız serbest parçayı sayar, fazlası yazılmaz. O parçaları katmadan yeniden sayın. Serbest parça gerçekten fazlaysa bu satırı boş bırakın ya da öteki parçayı başka göze taşıyıp 10 dakika sonra sayın.`;
+export const SAYIM_FAZLASI_ONAY_ENGELI = 'Sayılan fazla, gözdeki işlem görmüş ya da kalite kararı bekleyen parça olabilir; onaylanırsa aynı parça stoğa ikinci kez yazılır. Farkı reddedip gözü yeniden saydırın.';
+export const ayniSatirIkiKezMi = (satirlar: readonly { malzemeId: number; partiId: number | null }[]): boolean =>
+  new Set(satirlar.map((s) => `${String(s.malzemeId)}:${String(s.partiId ?? '')}`)).size !== satirlar.length;
 // 1279 a: farkın sistem miktarına oranı deponun eşiğini (yüzde, iki ondalık) aşarsa fark onaya gider. Sistemde artı stok yoksa oran
-// tanımsızdır: her fark onaya gider. Eşik 0 her farkı onaya gönderir; eşiğe eşit fark onaysız yazılır.
-export function sayimOnayaGiderMi(sistem: string, sayilan: string, esikYuzde: string): boolean {
+// tanımsızdır: her fark onaya gider. Eşik 0 her farkı onaya gönderir; eşiğe eşit fark onaysız yazılır. `herFark` (4815) eşiğe baktırmaz.
+export function sayimOnayaGiderMi(sistem: string, sayilan: string, esikYuzde: string, herFark = false): boolean {
   const s = binde(sistem);
   const fark = binde(sayilan) - s;
   if (fark === 0n) return false;
-  if (s <= 0n) return true;
+  if (herFark || s <= 0n) return true;
   const esikOnBinde = binde(esikYuzde) / 10n;
   return (fark < 0n ? -fark : fark) * 10000n > esikOnBinde * s;
 }
+// 4815 (karar a): eşiği değiştirebilen kişi kendi sayımını eşikten geçiremez. Dört göz açıkken sayım onay yetkisi olanın kendi farkı,
+// büyüklüğüne bakılmadan ikinci yetkiliyi bekler.
+export const kendiSayimiOnayaGiderMi = (dortGoz: boolean, onayYetkisi: boolean): boolean => dortGoz && onayYetkisi;
 // İkinci yetkili kuralı `stok.sayim-dort-goz` ayarına bağlıdır (4745): açıkken bekleyen farkı yalnız sayandan başka kişi onaylar ya da
 // reddeder, kapalıyken sayan da karar verir (yetki ucun işlemindedir).
 export function sayimKarariEngeli(f: { durum: string; sayanKisiId: number }, kisiId: number, dortGoz: boolean): string | null {
@@ -1209,6 +1219,18 @@ function yoldaSonraki(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number
   return sonraki.istasyonId === null ? { yok: 'fason', adim, cikisOpNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
+// 4909: planlı birleşmeli kolun son adımından çıkan parça üst emirdeki birleşme adımına gider; kol bitmeden de yeri odur. Oraya varan parça kol
+// katılana kadar kolun emrinde görünür, kolun rotasında o istasyon yoktur: burada işlenecektir. Birleşme adımı fason ya da istasyonsuzsa yer
+// kol katılınca belli olur, son adım sayılır.
+export function kolunSonrakiYeri(s: SonrakiIstasyon, adimlar: readonly SepetAdimi[], birlesme: SepetAdimi | null, buradakiIstasyonId: number): SonrakiIstasyon {
+  if (birlesme === null || birlesme.istasyonId === null || !('yok' in s) || (s.yok !== 'son-adim' && s.yok !== 'rota-disi')) return s;
+  if (s.yok === 'rota-disi' && adimlar.some((a) => a.istasyonId === buradakiIstasyonId)) return s;
+  if (birlesme.istasyonId === buradakiIstasyonId) {
+    return { yok: 'ayni-istasyon', adim: { opNo: birlesme.opNo, ad: birlesme.ad ?? null }, cikisOpNo: [...adimlar].sort((a, b) => a.sira - b.sira).at(-1)?.opNo ?? birlesme.opNo };
+  }
+  return s.yok === 'son-adim' ? { istasyonId: birlesme.istasyonId, opNo: birlesme.opNo } : s;
+}
+
 // 4842: işlenmemiş hammadde son işlenmiş hâl değildir. Buradaki adımı onu girdi alan ilk adımdır (girdiOpNolari; rotada hiçbiri almıyorsa buradaki
 // ilk adım); sonraki yer o adımla başlayan aynı istasyondaki kesintisiz sıranın ardıdır. İstasyona rotada ikinci kez dönülüyorsa ilk
 // işlemden sonraki fason adım böyle görünür. Buradaki yer istasyon değilse (depo) sonraki yer o adımın kendisidir.
@@ -1401,8 +1423,16 @@ export function birikimliMiktar(adetBinde: bigint, onceki: bigint, birimMiktar: 
   const o = oranliAdet(onceki > 0n ? onceki : 0n, oran);
   return adetMiktari(oranliAdet((onceki > 0n ? onceki : 0n) + adetBinde, oran) - o, birimMiktar, bolen, o);
 }
+// İşin girdisinden istenecek ya da başka yerden alınacak miktar (4868): yolda gelen de düşer, aynı malzeme iki kez istenmez. eldeki yolda sayılmadan
+// yetiyorsa sıfırdır; yoldaKarsiliyor eksiği yalnız yoldakinin kapattığını söyler.
+export function istenecekGirdi(m: { gereken: string; istasyonda: string; emreVerilen?: string | undefined; yolda?: string | undefined }): { miktar: bigint; yoldaKarsiliyor: boolean } {
+  const eldeOlmayan = binde(m.gereken) - binde(m.emreVerilen ?? '0') - binde(m.istasyonda);
+  const miktar = eldeOlmayan - binde(m.yolda ?? '0');
+  return { miktar: miktar > 0n ? miktar : 0n, yoldaKarsiliyor: eldeOlmayan > 0n && miktar <= 0n };
+}
 // İş malzemesi istenemez: kalan iş yok ya da karşılanmış. Hurdaya giden parça kalandan düşer (4772); yerine malzeme genel istekle istenir.
-export function isMalzemesiYeterli(kalanAdet: number, emreVerilen: boolean): string {
+export function isMalzemesiYeterli(kalanAdet: number, emreVerilen: boolean, yoldaBekleyen = false): string {
+  if (kalanAdet > 0 && yoldaBekleyen) return 'Kalan işin malzemesi yolda; istek gerekmez, önce geleni teslim alın.';
   const neden = kalanAdet === 0 ? 'Bu adımda işlenecek parça kalmadı.' : emreVerilen ? 'Kalan işin malzemesi emre verilmiş ya da istasyonda; istek gerekmez.' : 'Kalan iş için istasyonda yeterli var.';
   return `${neden} Hurda yerine malzeme gerekiyorsa Malzeme iste'den ayrıca isteyin.`;
 }

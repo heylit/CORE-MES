@@ -163,7 +163,8 @@ describe('Logo yönetimi: sıklık kapısı, akış günlüğü ve sayfa uçlar�
     const g = await gunluk();
     assert.deepEqual(g.map((x) => [x.akis, x.sonuc, x.ileti]), [['irsaliye', 'hata', ESKI_YARDIMCI_OKUMA_ILETISI]]);
     assert.match(ESKI_YARDIMCI_OKUMA_ILETISI, /eski sürüm.*404.*güncelleyin/);
-    const ozet = (await oku('/logo/yonetim')).json<EntegrasyonYonetimiCevabi>();
+    // Sayfa son 30 günü gösterir: özet testin saatiyle okunur, uç gerçek saati verir.
+    const ozet = await o().vt.tx((db) => yonetimOzeti(db, saat(), null));
     assert.equal(ozet.akislar.find((a) => a.anahtar === 'irsaliye')?.son?.ileti, ESKI_YARDIMCI_OKUMA_ILETISI);
     const hatali = await liste();
     assert.equal(hatali.okuma.sonHata?.ileti, ESKI_YARDIMCI_OKUMA_ILETISI);

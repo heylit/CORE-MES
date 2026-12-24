@@ -42,6 +42,12 @@ describe('Arkon gönderim kuyruğunda bekleyen lot kararı', () => {
   it('sunucunun kaydettiği karar kuyruktakiyle değişmez', () => {
     expect(bekleyenKararla({ lotKarari: kayitli }, [oge({ karar: 'ret', at: 2 })], 'P1')).toEqual({ lotKarari: kayitli });
   });
+  it('4816: reddedilen lotun bekleyen yeniden kararı o reddin yerine görünür; başka kayda ait olan görünmez', () => {
+    const yeniden = { karar: 'kabul', at: 3, yeniden: 'LOT-DENEME-1', N: 8 };
+    expect(bekleyenKararla({ state: 'running', lotKarari: kayitli }, [oge(yeniden)], 'P1')).toEqual({ state: 'running', lotKarari: yeniden });
+    const eski = { ...yeniden, yeniden: 'LOT-DENEME-0' };
+    expect(bekleyenKararla({ lotKarari: kayitli }, [oge(eski)], 'P1')).toEqual({ lotKarari: kayitli });
+  });
 });
 
 describe('Kayıtsız cihazda bekleyenler (4754)', () => {

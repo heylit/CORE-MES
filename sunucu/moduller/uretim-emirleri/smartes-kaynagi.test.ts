@@ -396,6 +396,9 @@ describe('uretim-emirleri SmartES kaynağı kilidi (4531 D3a, gerçek PostgreSQL
     const once = await oku();
     assert.deepEqual(once, { gelis: [id], yonetim: [id], kapanis: [adim] });
     await coreYonetir(id);
+    assert.deepEqual(await oku(), { gelis: [id], yonetim: [], kapanis: [adim] }, 'kimse devralmamış');
+    await vt().sorgu(`INSERT INTO uretim_emirleri_smartes_yonetim_kaydi (uretim_emri_id, tur, sayim, adet, gerekce, kisi_id, zaman, kapanan_sayim, kapanan_hareket)
+      VALUES ($1, 'devral', 'durdur', 'kalsin', 'ORN', $2, now(), 0, 0)`, [id, kisi]);
     assert.deepEqual(await oku(), { gelis: [id], yonetim: [], kapanis: [] });
   });
 

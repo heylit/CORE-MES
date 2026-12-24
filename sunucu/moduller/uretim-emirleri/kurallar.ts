@@ -652,7 +652,7 @@ export const TELAFI_IPTAL = 'İptal edilmiş emre telafi açılmaz.';
 export const TELAFI_ARSIV = 'Arşivdeki emre telafi açılmaz.';
 export const TELAFI_ROTASIZ = 'Kaynak emrin rotası yok; telafi emri aynı rotayla açılır. Emri Üretim Emirleri\'nden elle açın.';
 export const TELAFI_ROTA_YURURLUKTE_DEGIL = 'Kaynak emrin rotasının yürürlükte revizyonu yok; önce rotayı yürürlüğe alın.';
-export const TELAFI_SMARTES = 'Emir SmartES\'ten geldi; telafisi CORE\'da açılmaz, eksiği için SmartES\'te emir açın.';
+export const TELAFI_SMARTES = 'Emri SmartES yönetiyor; telafisi CORE\'da açılmaz. Eksiği için SmartES\'te emir açın ya da emri CORE\'a devralın.';
 export const TELAFI_PARTIDE = 'Emir partilere dağıtıldı; partide çıkan hurdanın telafisi partinin sayfasından açılır.';
 export const TELAFI_KAYNAK_DEGISTI = 'Emir bu sırada başka emirle birleşti; sayfayı yenileyip yeniden deneyin.';
 export const telafiFazlaIletisi = (onerilen: number): string =>
@@ -665,11 +665,11 @@ export const telafiOnerisi = (x: { hurda: number; red: number; onceki: number; f
   Math.max(0, x.hurda + x.red - x.fazla - x.onceki);
 // Dağıtılmış ana emir yalnız kendi hurdasının (dağıtımdan önce çıkan) kaynağıdır; kendi eksiği yoksa telafi partilerdedir.
 export function telafiEngeli(
-  e: { durum: string; arsiv: boolean; kaynakRotaRevizyonId: number | null; acilisKaynagi?: string | null; ustKayit?: boolean }, onerilen: number,
+  e: { durum: string; arsiv: boolean; kaynakRotaRevizyonId: number | null; smartesYonetiyor?: boolean; ustKayit?: boolean }, onerilen: number,
 ): string | null {
   if (e.durum === 'iptal') return TELAFI_IPTAL;
   if (e.arsiv) return TELAFI_ARSIV;
-  if (e.acilisKaynagi === 'smartes') return TELAFI_SMARTES;
+  if (e.smartesYonetiyor === true) return TELAFI_SMARTES;
   if (e.kaynakRotaRevizyonId === null) return TELAFI_ROTASIZ;
   return e.ustKayit === true && onerilen === 0 ? TELAFI_PARTIDE : null;
 }
@@ -2573,17 +2573,21 @@ export const HATALI_ROTASIZ = 'Rotasız emirde hatalı parça yalnız adımdaki 
 export const HATALI_OP_YERI = 'Kalite ve rework adımlarına op numarası açılamıyor: komşu adımların arasında boş numara yok; planlamaya bildirin.';
 export const HATALI_KALITE_TIPI_YOK = 'Kalite kararı adımı için aktif kalite (KAL) operasyon tipi yok; Operasyon Tipleri\'nden ekleyin.';
 // 1045 b: emrin kendisinde (4 a) bütün parça hurda ya da red olduysa emir durur. Ayrı durum yoktur: bekleyen adımın önceki adımı bu
-// kararın sağlamsız kalite adımıdır. adimId verilirse yalnız o adımın başlaması sorulur.
+// kararın sağlamsız kalite adımıdır. adimId verilirse yalnız o adımın başlaması sorulur. besleyenOplar (5015): sağlamla katılmış ya da daha
+// katılacak kolların birleşme adımları; o adıma ya da ondan öncekine gelen parça varken emir durmaz, yoksa koldaki parça kaybolurdu.
 export function hataliDurduMu(
-  adimlar: readonly { id: number; sira: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }[],
+  adimlar: readonly { id: number; sira: number; opNo: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }[],
   kayitlar: readonly { uretimEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; karar: string | null }[],
+  besleyenOplar: readonly number[],
   adimId?: number,
 ): boolean {
   const kok = new Set(kayitlar.filter((k) => k.hedefEmirId === k.uretimEmriId && (k.karar === 'hurda' || k.karar === 'red')).map((k) => k.kaliteIsEmriId));
   if (kok.size === 0) return false;
+  const besleyen = adimlar.filter((a) => a.durum === 'bekliyor' && besleyenOplar.includes(a.opNo));
   // Dallı rotada kalite adımının ardılı öncül listesinden bulunur (B-3); paralel dalın adımı durmaz.
   return adimlar.some((a) => {
     if (a.durum !== 'bekliyor' || (adimId !== undefined && a.id !== adimId)) return false;
+    if (besleyen.some((b) => b.sira >= a.sira)) return false;
     return adetOnculleri(adimlar, a).some((o) => o.durum === 'tamam' && (o.saglamAdet ?? 0) === 0 && kok.has(o.id));
   });
 }

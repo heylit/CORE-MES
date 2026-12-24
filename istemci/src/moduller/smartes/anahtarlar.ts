@@ -16,7 +16,11 @@ export const anahtarlar = {
   devreyeKayitlari: (emirId: number) => ['smartes', 'devreye-alma', emirId, 'kayitlar'] as const,
   devreyeGeriAlma: (emirId: number) => ['smartes', 'devreye-alma', emirId, 'geri-alma'] as const,
   devreyeKonumlari: (ara: string) => ['smartes', 'devreye-alma', 'konumlar', ara] as const,
+  devralma: (emirId: number) => ['smartes', 'devralma', emirId] as const,
+  kopma: (emirId: number) => ['smartes', 'devralma', emirId, 'kopar'] as const,
+  yonetimKayitlari: (emirId: number) => ['smartes', 'devralma', emirId, 'kayitlar'] as const,
   gecis: ['smartes', 'gecis'] as const,
   onay: (gorunum: 'bekliyor' | 'karar' | 'yazilamayan' | 'cakisan', emir: string | null = null) => ['smartes', 'adet-onaylari', gorunum, emir] as const,
+  surenIsler: ['smartes', 'suren-isler'] as const,
   liste: (ad: string, sayfa: number) => ['smartes', 'liste', ad, sayfa] as const,
 };

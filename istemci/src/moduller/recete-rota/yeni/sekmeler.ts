@@ -24,7 +24,6 @@ export interface EkranOzellikleri {
 const yukleyiciler = {
   rotalar: () => import('./rotalar/index.tsx'),
   kaynaklar: () => import('./kaynaklar/index.tsx'),
-  emirler: () => import('./emirler/index.tsx'),
   sartnameler: () => import('./sartnameler/index.tsx'),
   sablonlar: () => import('./sablonlar/index.tsx'),
 };
@@ -43,7 +42,6 @@ function tembel<M>(yukle: () => Promise<M>, sec: (m: M) => ComponentType<EkranOz
   return (ozellik) => createElement(Suspense, { fallback: createElement(DurumKutusu, { durum: 'yukleniyor' }) }, createElement(Ekran, ozellik));
 }
 
-const Stok = tembel(yukleyiciler.emirler, (m) => m.Stok);
 const UrunVeRotalar = tembel(yukleyiciler.rotalar, (m) => m.UrunVeRotalar);
 const OPERASYON_TIPLERI = '/istasyonlar/operasyon-tipleri';
 const OperasyonKatalogu = tembel(yukleyiciler.rotalar, (m) => m.Operasyonlar);
@@ -52,8 +50,6 @@ const Operasyonlar: ComponentType<EkranOzellikleri> = (o) => (o.yetki.istasyonSa
   ? createElement(Navigate, { to: OPERASYON_TIPLERI, replace: true })
   : createElement(OperasyonKatalogu, o));
 const Sureler = tembel(yukleyiciler.kaynaklar, (m) => m.Sureler);
-const Malzemeler = tembel(yukleyiciler.kaynaklar, (m) => m.Malzemeler);
-const Kaynaklar = tembel(yukleyiciler.kaynaklar, (m) => m.Kaynaklar);
 const RotaSablonlari = tembel(yukleyiciler.sablonlar, (m) => m.RotaSablonlari);
 
 const menu = IKINCI_MENULER.find((m) => m.kok === '/recete-rota');
@@ -64,9 +60,6 @@ type Madde = (typeof menu)['gruplar'][0]['maddeler'][number];
 // Plan kokpiti, rota paneli) çalışır. İşlev taşınınca madde buradan silinir ve adres YONLENENLER'e geçer.
 export const GIZLI_SEKMELER = [
   { anahtar: 'ops', baslik: 'Operasyonlar', yol: '/recete-rota/ops', simge: 'edit', islem: 'sayfa.recete-rota' },
-  { anahtar: 'stock', baslik: 'Stok', yol: '/recete-rota/stock', simge: 'box', islem: 'sayfa.recete-rota' },
-  { anahtar: 'items', baslik: 'Malzemeler', yol: '/recete-rota/items', simge: 'cube', islem: 'sayfa.recete-rota' },
-  { anahtar: 'res', baslik: 'Kaynaklar', yol: '/recete-rota/res', simge: 'cpu', islem: 'sayfa.recete-rota' },
 ] as const;
 
 // 4101-2: içeriği başka sayfada olan bölümler; eski adres ve iç bağlantı oraya gider (yer imleri kırılmasın).
@@ -76,19 +69,21 @@ export const YONLENENLER = {
   planlanabilirlik: '/plan/veri-sagligi',
   // 4108 a: Reçete ve Rota'nın elle statü tanımı ekranı kalktı (veri ve uçlar kalır); eski adres Stok ayarlarını açar.
   ayarlar: '/stok/ayarlar',
+  // 4967 RT-1: ikisi de asıl sayfasının salt okunur kopyasıydı.
+  items: '/malzemeler',
+  res: '/istasyonlar',
+  // Statülü stok ile emirlerin karşılaştırması Stok Merkezi'ndedir.
+  stock: '/stok/malzemeler?gorunum=sahipsiz',
 } as const;
 export type YonlenenAnahtar = keyof typeof YONLENENLER;
 
 export type SekmeAnahtari = Madde['anahtar'] | (typeof GIZLI_SEKMELER)[number]['anahtar'];
 
 // Sekme -> ekran ve sahibi parça. Anahtarlar bugünkü çerçevenin sekme kimlikleridir.
-export const EKRANLAR: Record<SekmeAnahtari, { ekran: ComponentType<EkranOzellikleri>; parca: 'R1' | 'R2' | 'R3' }> = {
-  stock: { ekran: Stok, parca: 'R3' },
+export const EKRANLAR: Record<SekmeAnahtari, { ekran: ComponentType<EkranOzellikleri>; parca: 'R1' | 'R2' }> = {
   schema: { ekran: UrunVeRotalar, parca: 'R1' },
   ops: { ekran: Operasyonlar, parca: 'R1' },
   sureler: { ekran: Sureler, parca: 'R2' },
-  items: { ekran: Malzemeler, parca: 'R2' },
-  res: { ekran: Kaynaklar, parca: 'R2' },
   // 3273 a: rota şablonları kütüphanesi (rota tarafı).
   'rota-sablonlari': { ekran: RotaSablonlari, parca: 'R1' },
 };

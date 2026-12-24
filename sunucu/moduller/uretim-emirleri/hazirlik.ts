@@ -112,10 +112,13 @@ export async function maddeEtkileri(db: Db): Promise<MaddeEtkileri> {
   return new Map((await s.hazirlikMaddeSatirlari(db)).map((x) => [x.kod, x.etki]));
 }
 const etkisi = (e: MaddeEtkileri, m: string): TerminalEtkisi => e.get(m) ?? hazirlikKurulumEtkisi(m);
+const uyariciMi = (e: MaddeEtkileri): UyarirMi => (m) => hazirlikUyarirMi(m) && etkisi(e, m) === 'gec';
 export async function maddeUyarirMi(db: Db): Promise<UyarirMi> {
-  const e = await maddeEtkileri(db);
-  return (m) => hazirlikUyarirMi(m) && etkisi(e, m) === 'gec';
+  return uyariciMi(await maddeEtkileri(db));
 }
+// 4960: ekranın gördüğü etki başlatma kapısının uyguladığıdır: elle "hazır değil" durduran madde hiçbir ayarda geçilmez (elleDurdurmaNedeni).
+const gorunenEtki = (e: MaddeEtkileri, m: HazirlikMaddesi, elleEksik: boolean): TerminalEtkisi =>
+  (elleEksik && !uyariciMi(e)(m) && !BASLATMADA_SORULMAZ.has(m) ? 'durdur' : etkisi(e, m));
 
 // 4213-2, 4273: elle "hazır değil" işareti, Durdurur etkili eksik madde ve çizim/yayın hiçbir etkide geçilmez. Kalan eksikler (Gerekçeyle
 // geç ya da Uyarır'daki durduran kod maddesi, özel madde dahil) `gecilecekler` listesiyle döner; çağıran kural geçişine yazar.
@@ -217,7 +220,7 @@ export async function hazirliklar(db: Db, uretimEmriIdleri: readonly number[]): 
         const durum: HazirlikHali = kapali.has(madde) || gerekmez.has(`${String(id)}:${madde}`) || (!IS_EMRI_DUZEYI.has(madde) && sablonKapali) ? 'gerekmez' : IS_EMRI_DUZEYI.has(madde)
           ? enKotu(acik.map((i) => sablonda.get(i)?.has(madde) === true ? 'gerekmez' as const : elleUygula(hazirlikHali(d?.get(i), muafMi(muaf, madde, i) || onayliMi(onay, madde, i, d?.get(i)?.surum)), elleEksikMi(eksik, madde, i))))
           : elleUygula(hazirlikHali(d?.get(id), muafMi(muaf, madde, null) || hepsiOnayli(onay, madde, acik, d?.get(id)?.surum)), acik.some((i) => elleEksikMi(eksik, madde, i)));
-        return { madde, durum, muafTutulur: MUAF_TUTULUR.has(madde), isEmriDuzeyi: IS_EMRI_DUZEYI.has(madde), etki: etkisi(etkiler, madde) };
+        return { madde, durum, muafTutulur: MUAF_TUTULUR.has(madde), isEmriDuzeyi: IS_EMRI_DUZEYI.has(madde), etki: gorunenEtki(etkiler, madde, acik.some((i) => elleEksikMi(eksik, madde, i))) };
       }),
       muafiyetler: muaf.map((x) => ({ ...x, kisiAdi: adlar.get(x.kisiId) ?? null })),
       isEmirleri: kendi.map((i) => ({
@@ -226,8 +229,18 @@ export async function hazirliklar(db: Db, uretimEmriIdleri: readonly number[]): 
           .map((madde) => {
             const b = durumlar.get(madde)?.get(i.id);
             if (kapali.has(madde) || gerekmez.has(`${String(id)}:${madde}`) || sablonda.get(i.id)?.has(madde) === true) return { madde, durum: 'gerekmez' as const };
-            return { madde, durum: elleUygula(hazirlikHali(b, muafMi(muaf, madde, i.id) || onayliMi(onay, madde, i.id, b?.surum)), elleEksikMi(eksik, madde, i.id)) };
+            const elle = elleEksikMi(eksik, madde, i.id);
+            return { madde, durum: elleUygula(hazirlikHali(b, muafMi(muaf, madde, i.id) || onayliMi(onay, madde, i.id, b?.surum)), elle), etki: gorunenEtki(etkiler, madde, elle) };
           }),
+        emirMaddeleri: HAZIRLIK_MADDELERI.filter((m) => !IS_EMRI_DUZEYI.has(m)).map((madde) => {
+          const b = durumlar.get(madde)?.get(id);
+          const elle = elleEksikMi(eksik, madde, i.id);
+          const aranmaz = kapali.has(madde) || gerekmez.has(`${String(id)}:${madde}`) || sablonda.get(i.id)?.has(madde) === true;
+          return {
+            madde, etki: gorunenEtki(etkiler, madde, elle),
+            durum: aranmaz ? 'gerekmez' as const : elleUygula(hazirlikHali(b, muafMi(muaf, madde, i.id) || onayliMi(onay, madde, i.id, b?.surum)), elle),
+          };
+        }),
       })),
     });
   }
@@ -291,7 +304,7 @@ export function operasyonaOzguCozuculeriKaldir(): () => void {
 
 // Adım Durumu (2893): her iş emri için madde hâli. Emir düzeyindeki madde (çizim, rota) emrin bilgisini, onayı iş emrinin kaydını
 // alır. "ham" elle değersiz hâldir (onay da elle eksik de yok): elle değerin neyi değiştirdiğini ve kaynağın şimdi ne dediğini göstermek için.
-export interface IsEmriMaddeHali { hal: HazirlikHali; ham: HazirlikHali; surum: string | null }
+export interface IsEmriMaddeHali { hal: HazirlikHali; ham: HazirlikHali; surum: string | null; etki: TerminalEtkisi }
 export type IsEmriHalleri = Map<number, Map<HazirlikMaddesi, IsEmriMaddeHali>>;
 export const isEmriHazirliklari = (db: Db, uretimEmriId: number, isEmriIdleri: readonly number[]): Promise<IsEmriHalleri> =>
   emirlerinHazirliklari(db, new Map([[uretimEmriId, isEmriIdleri]]));
@@ -304,17 +317,18 @@ export async function emirlerinHazirliklari(db: Db, emirler: ReadonlyMap<number,
   const eksik = await elleEksikler(db, isEmriIdleri);
   const sonuc = new Map(isEmriIdleri.map((i) => [i, new Map<HazirlikMaddesi, IsEmriMaddeHali>()]));
   const kapali = await kapaliSistemMaddeleri(db);
+  const etkiler = await maddeEtkileri(db);
   const sablonda = await sablonGerekmezMaddeleri(db, isEmriIdleri);
   for (const m of HAZIRLIK_MADDELERI) {
     if (kapali.has(m)) {
-      for (const i of isEmriIdleri) sonuc.get(i)?.set(m, { hal: 'gerekmez', ham: 'gerekmez', surum: null });
+      for (const i of isEmriIdleri) sonuc.get(i)?.set(m, { hal: 'gerekmez', ham: 'gerekmez', surum: null, etki: etkisi(etkiler, m) });
       continue;
     }
     const c = cozuculer.get(m);
     const emirde = !IS_EMRI_DUZEYI.has(m);
     const durum = c && isEmriIdleri.length > 0 ? await c(db, emirde ? [...emirler.keys()] : isEmriIdleri) : null;
     for (const [i, emirId] of emri) {
-      if (sablonda.get(i)?.has(m)) { sonuc.get(i)?.set(m, { hal: 'gerekmez', ham: 'gerekmez', surum: null }); continue; }
+      if (sablonda.get(i)?.has(m)) { sonuc.get(i)?.set(m, { hal: 'gerekmez', ham: 'gerekmez', surum: null, etki: etkisi(etkiler, m) }); continue; }
       const b = durum?.get(emirde ? emirId : i);
       const muaf = muafiyetler.get(emirId) ?? [];
       const muafMu = muafMi(muaf, m, emirde ? null : i) || (emirde && muafMi(muaf, m, i));
@@ -322,6 +336,7 @@ export async function emirlerinHazirliklari(db: Db, emirler: ReadonlyMap<number,
         hal: elleUygula(hazirlikHali(b, muafMu || onayliMi(onay, m, i, b?.surum)), elleEksikMi(eksik, m, i)),
         ham: hazirlikHali(b, muafMu),
         surum: b?.surum ?? null,
+        etki: gorunenEtki(etkiler, m, elleEksikMi(eksik, m, i)),
       });
     }
   }

@@ -6,7 +6,7 @@ import {
 } from './HazirlikOzeti.ts';
 
 const satir = (madde: HazirlikSatiri['madde'], hal: HazirlikSatiri['hal'], uyarir: boolean, isEmriDuzeyi = true): HazirlikSatiri =>
-  ({ madde, hal, uyarir, isEmriDuzeyi, muafTutulur: false, muaf: null });
+  ({ madde, hal, uyarir, etki: null, terminalde: true, isEmriDuzeyi, muafTutulur: false, muaf: null });
 const sutun = (a: string) => MADDE_SUTUNLARI.find((s) => s.anahtar === a)!;
 
 describe('3816 hazırlık özeti', () => {

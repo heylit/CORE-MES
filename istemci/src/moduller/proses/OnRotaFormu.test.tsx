@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { BenzerParcalarCevabi } from '#paylasilan/sozlesme/proses-benzer.ts';
 import type { OperasyonOnerileriCevabi } from '#paylasilan/sozlesme/proses-kural.ts';
-import type { OnRotaCevabi, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type { OnRotaCevabi, OnRotaListeCevabi, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import type { SureOnerileriCevabi } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
 import type { TakimOnerileriCevabi } from '#paylasilan/sozlesme/proses-takim-onerisi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -74,7 +75,7 @@ const TAKIM: TakimOnerileriCevabi = {
 
 const istenen: string[] = [];
 const govdeler: unknown[] = [];
-function cizdir(onRota: OnRotaCevabi['onRota'] | null = null) {
+function cizdir(onRota: OnRotaCevabi['onRota'] | null = null, liste: OnRotaListeCevabi['onRotalar'] = []) {
   istenen.length = 0;
   govdeler.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
@@ -91,7 +92,7 @@ function cizdir(onRota: OnRotaCevabi['onRota'] | null = null) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={istemci}><BildirimSaglayici>
-      <OnRotaFormu onRota={onRota} liste={[]} kapat={() => undefined} kaydedildi={() => undefined} />
+      <MemoryRouter><OnRotaFormu onRota={onRota} liste={liste} kapat={() => undefined} kaydedildi={() => undefined} /></MemoryRouter>
     </BildirimSaglayici></QueryClientProvider>,
   );
 }
@@ -263,5 +264,23 @@ describe('Ön rota formu: takım öner (4409)', () => {
     cizdir();
     await op();
     expect((screen.getByRole('button', { name: 'Takım öner' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('Ön rota formu: aynı parçanın açık ön rotası (4967)', () => {
+  const satir = (id: number, malzemeId: number, durum: 'taslak' | 'onayli' | 'aktarildi') =>
+    ({ ...ON_ROTA, id, tanim: `ORN kayıt ${String(id)}`, malzeme: { id: malzemeId, kod: 'ORN-PRC-1001', ad: null }, durum });
+  it('aktarılmamış öteki kayıtlar bağlantıyla uyarılır; kendisi, aktarılan ve başka parça sayılmaz; kayıt engellenmez', async () => {
+    cizdir(ON_ROTA, [satir(10, 7, 'taslak'), satir(11, 7, 'onayli'), satir(12, 7, 'aktarildi'), satir(13, 8, 'taslak')]);
+    await op();
+    const uyari = within(screen.getByRole('status'));
+    expect(uyari.getAllByRole('link').map((x) => [x.textContent, x.getAttribute('href')])).toEqual([['ORN kayıt 11 (onaylı)', '/proses/on-rota?id=11']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await vi.waitFor(() => { expect(govdeler).toHaveLength(1); });
+  });
+  it('öteki açık kayıt yoksa uyarı yok', async () => {
+    cizdir(ON_ROTA, [satir(10, 7, 'taslak'), satir(12, 7, 'aktarildi')]);
+    await op();
+    expect(screen.queryByText(/aktarılmamış/)).toBeNull();
   });
 });

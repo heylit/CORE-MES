@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -133,7 +134,7 @@ describe('proses: kesme değerleri (4409; gerçek PostgreSQL)', () => {
     await satir({ sinif: 'kesici-uc', alt: null, ust: null });
   });
 
-  test('T19 tekillik: aynı kapsam 409 (çapsız kesici uçta da); pasif satır engel değil, aktifleşirken yine 409; çakışan farklı aralık serbest', async () => {
+  test('T19 tekillik: aynı kapsam 409 (çapsız kesici uçta da); pasif satır engel değil, aktifleşirken yine 409', async () => {
     await temizle();
     await ekle(uc());
     const c = await yaz('proses', '/ekle', uc({ vc: 200, kaynak: 'ORN katalog' }));
@@ -143,11 +144,58 @@ describe('proses: kesme değerleri (4409; gerçek PostgreSQL)', () => {
     await ekle(uc({ isleme: 'finis' }));
     await ekle(uc({ takimMalzemesi: 'cbn' }));
     const ilk = await ekle(matkap());
-    await ekle(matkap({ capAlt: 8, capUst: 12 }));
+    await ekle(matkap({ capAlt: 10.001, capUst: 12 }));
     assert.equal((await yaz('proses', `/${String(ilk.id)}/kaydet`, { ...matkap(), surum: 1, aktif: false })).durum, 200);
     await ekle(matkap({ vc: 95 }));
     assert.equal((await yaz('proses', `/${String(ilk.id)}/kaydet`, { ...matkap(), surum: 2, aktif: true })).durum, 409);
     assert.equal((await degerler()).filter((x) => x.takimSinifi === 'matkap' && x.capAlt === 5 && x.aktif).length, 1);
+  });
+
+  test('4967: kesişen aktif aralık reddedilir, ileti kesişen satırı yazar; pasife alma serbest, aktifleştirme denetlenir', async () => {
+    await temizle();
+    const ilk = await ekle(matkap({ vc: 82.5 }));
+    const red = await yaz('proses', '/ekle', matkap({ capAlt: 10, capUst: 12 }));
+    assert.equal(red.durum, 400, JSON.stringify(red.govde));
+    assert.match((red.govde as HataGovdesi).mesaj, /5-10 mm satırıyla \(Vc 82,5 m\/dk\)/);
+    assert.equal((red.govde as HataGovdesi).alan, 'capAlt');
+    assert.equal(((await yaz('proses', '/ekle', matkap({ capAlt: 2, capUst: 5 }))).govde as HataGovdesi).alan, 'capUst');
+    assert.equal((await degerler()).length, 1);
+    assert.equal((await yaz('proses', `/${String(ilk.id)}/kaydet`, { ...matkap(), surum: 1, aktif: false })).durum, 200);
+    const ikinci = await ekle(matkap({ capAlt: 8, capUst: 12 }));
+    assert.equal((await yaz('proses', `/${String(ilk.id)}/kaydet`, { ...matkap(), surum: 2, aktif: true })).durum, 400);
+    assert.equal((await yaz('proses', `/${String(ikinci.id)}/kaydet`, { ...matkap({ capAlt: 10.5, capUst: 12 }), surum: 1, aktif: true })).durum, 200);
+    assert.equal((await yaz('proses', `/${String(ilk.id)}/kaydet`, { ...matkap(), surum: 2, aktif: true })).durum, 200);
+  });
+
+  test('4967: denetimden önce kesişmiş satırda hız düzeltilir; aralığa dokunan ya da yeniden açan kayıt reddedilir', async () => {
+    await temizle();
+    const ilk = await ekle(matkap());
+    const eski = await ekle(matkap({ capAlt: 20, capUst: 22 }));
+    await ortam!.sahip.sorgu('UPDATE proses_kesme_degeri SET cap_alt = 10, cap_ust = 12 WHERE id = $1', [eski.id]);
+    const kaydet = (surum: number, ek: Record<string, unknown>) => yaz('proses', `/${String(eski.id)}/kaydet`, { ...matkap({ capAlt: 10, capUst: 12 }), aktif: true, surum, ...ek });
+    assert.equal((await kaydet(1, { vc: 95 })).durum, 200);
+    assert.equal((await kaydet(2, { capUst: 13 })).durum, 400);
+    assert.equal((await kaydet(2, { aktif: false })).durum, 200);
+    assert.equal((await kaydet(3, {})).durum, 400);
+    assert.deepEqual((await degerler()).filter((x) => x.id !== ilk.id).map((x) => [x.capAlt, x.capUst, x.vc]), [[10, 12, matkap().vc]]);
+  });
+
+  test('4967: henüz bitmemiş bir yazma kesişen aralığı bekletir; bitince kesişen reddedilir', async () => {
+    await temizle();
+    let bekleyen: ReturnType<typeof yaz> | undefined;
+    await o().sahip.tx(async (db) => {
+      await db.sorgu(`INSERT INTO proses_kesme_degeri (malzeme_grubu, takim_sinifi, cap_alt, cap_ust, takim_malzemesi, isleme, vc, ilerleme, kaynak, olusturan_kisi_id, guncelleyen_kisi_id)
+        VALUES ('P', 'matkap', 5, 10, 'karbur', 'ayrimsiz', 80, 0.15, 'ORN ilk yazan', $1, $1)`, [yoneticiId]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      let bitti = false;
+      bekleyen = yaz('proses', '/ekle', matkap({ capAlt: 8, capUst: 12 }));
+      void bekleyen.finally(() => { bitti = true; });
+      const bekliyor = async () => (await o().sahip.tek<{ n: number }>(
+        'SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND $1 = ANY(pg_blocking_pids(pid))', [pid]))!.n > 0;
+      while (!bitti && !await bekliyor()) await setTimeout(10);
+    });
+    assert.equal((await bekleyen!).durum, 400);
+    assert.equal((await degerler()).length, 1);
   });
 
   test('T19 eşzamanlı iki ekle tek satır yazar; aynı istek kimliği ikinci satır açmaz', async () => {

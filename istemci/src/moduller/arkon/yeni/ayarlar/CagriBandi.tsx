@@ -4,6 +4,7 @@ import { CAGRI_EKIPLERIM_YENILEME_MS, type CagriEkiplerim } from '../../../../..
 import { Dugme } from '../../../../ortak/arayuz/index.ts';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { bip } from '../cekirdek/ses.ts';
+import { tabletIstasyonu } from '../cekirdek/tesis.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useArkon, useIleti } from '../veri/baglam.ts';
 import type { Ileti } from '../veri/depo.ts';
@@ -16,7 +17,7 @@ import { cagriBanaGelir, cagriCikar, cagriEkle, cagriMesajiIsle, cagriMesajiMi, 
 const saatDakika = (t: number): string => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
 export function CagriBandi({ sayfa }: { sayfa: string }) {
-  const { depo, kisi, yetkiVar } = useArkon();
+  const { ayarlar, depo, kisi, yetkiVar } = useArkon();
   const [liste, listeYaz] = useState<Cagri[]>([]);
 
   // Yönlendirme ref'te tutulur: liste yenilenince ileti dinleyicisi yeniden kurulmaz. Kişi değişince yeniden okunur.
@@ -31,19 +32,21 @@ export function CagriBandi({ sayfa }: { sayfa: string }) {
     return () => { bitti = true; clearInterval(t); };
   }, [depo, kisiId]);
 
-  const alici = useRef({ ustlenebilir: false, rol: kisi?.role ?? null, sayfa, kisiId: kisi?.id ?? null });
-  alici.current = { ustlenebilir: yetkiVar('prod.ack'), rol: kisi?.role ?? null, sayfa, kisiId: kisi?.id ?? null };
+  // Ekranda açılan istasyon; cihaz bağı değişince bant yeniden kurulmaz, bu yüzden ileti geldiği anda hesaplanır.
+  const acilanIstasyon = () => tabletIstasyonu(ayarlar.tesis, yerel.oku<string>('station'), kisi, yetkiVar('prod.station')) || null;
+  const alici = useRef({ ustlenebilir: false, rol: kisi?.role ?? null, sayfa, istasyon: acilanIstasyon, kisiId: kisi?.id ?? null });
+  alici.current = { ustlenebilir: yetkiVar('prod.ack'), rol: kisi?.role ?? null, sayfa, istasyon: acilanIstasyon, kisiId: kisi?.id ?? null };
   const [dinleyici] = useState(() => (m: Ileti) => {
     if (cagriMi(m)) {
       const a = alici.current;
-      if (cagriBanaGelir(m, { ...a, istasyon: yerel.oku<string>('station'), ekiplerim: ekiplerim.current })) {
+      if (cagriBanaGelir(m, { ...a, istasyon: a.istasyon(), ekiplerim: ekiplerim.current })) {
         bip('call');
         listeYaz((l) => cagriEkle(l, m));
       }
     }
     if (cagriMesajiMi(m)) {
       const a = alici.current;
-      const banaGelir = cagriBanaGelir({ k: m.k, machine: m.machine ?? null }, { ...a, istasyon: yerel.oku<string>('station'), ekiplerim: ekiplerim.current });
+      const banaGelir = cagriBanaGelir({ k: m.k, machine: m.machine ?? null }, { ...a, istasyon: a.istasyon(), ekiplerim: ekiplerim.current });
       listeYaz((l) => cagriMesajiIsle(l, m, a.kisiId, CAGRI_EKIPLERI.find((e) => e.k === m.k)?.l ?? m.k, banaGelir));
       if (a.kisiId !== null && m.alici.includes(a.kisiId) || (m.alici.length === 0 && banaGelir && m.kapandi !== true)) bip('call');
     }

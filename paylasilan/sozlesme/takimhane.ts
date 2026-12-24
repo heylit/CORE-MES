@@ -230,6 +230,8 @@ export const topluGirisCevabi = z.object({
   yazildi: z.boolean(),
   belgeNo: z.string().nullable(),
   sayim: z.number().int(),
+  // Sayım satırlarından onay bekleyen fark.
+  onayaGiden: z.number().int(),
 });
 export type TopluGirisCevabi = z.infer<typeof topluGirisCevabi>;
 

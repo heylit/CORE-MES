@@ -43,6 +43,7 @@ export { AcKapa } from './AcKapa.tsx';
 export { AsamaSeridi } from './AsamaSeridi.tsx';
 export { Pencere } from './Pencere.tsx';
 export { KodOkuyucu } from './KodOkuyucu.tsx';
+export { miktarUyarisi, useMiktarKorumasi } from './miktar-okutma.ts';
 export { EtiketBilgisi, type EtiketDurumu } from './EtiketBilgisi.tsx';
 export { useOkutmaGecmisi, okutmaSesi, type OkutmaGecmisi, type OkutmaKaydi, type OkutmaTonu } from './okutma-geribildirimi.ts';
 export { KOMUT_YOK, TUS_ARASI_MS, useOkuyucuKomutu, type KomutIsleyici, type KomutSonucu } from './okuyucu-komutu.ts';

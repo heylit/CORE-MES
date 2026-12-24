@@ -17,7 +17,7 @@ export { adimKapilari } from './servis.ts';
 // Yetkiyi (arkon.yansima-oku) çağıranın ucu denetler.
 export { uretimAkisiYansimalari, type UretimAkisiYansimasi } from './servis.ts';
 // 4479 D3: arşive alınan emrin terminal sonuç belgeleri kapanır (emir iptal olayı).
-export { adimYenidenAcildiSonucunuAc, emirIptalSonuclariniKapat, isEmirleriPaketIletisiGonder } from './servis.ts';
+export { adimYenidenAcildiSonucunuAc, emirIptalSonuclariniKapat, isEmirleriPaketIletisiGonder, sayilmisAyrildiSayimdanDus } from './servis.ts';
 
 // Arkon terminal olayı: `istasyonKodu` Arkon'un `machine` alanıdır ve TMI istasyon kodudur (makine kodu değil); kod çözülemediyse
 // `istasyonId` boştur. Yetki ve veri kapsamı çağıran ucun işidir: bu okuma kişiye göre süzmez.

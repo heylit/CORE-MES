@@ -19,9 +19,6 @@ const panelAc = async (kapasiteKaynagi: string | null, makine: string | null = n
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
-  // 2558 b/5: sayfa görüntüleme kipinde açılır; düzenleme kipine geçilir.
-  const duzenle = within(bolge).queryByRole('button', { name: 'Düzenle' });
-  if (duzenle) fireEvent.click(duzenle);
   fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
   fireEvent.click(within(bolge).getByRole('button', { name: 'Düzenleme panelini aç: OP 10 Tornalama' }));
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
@@ -44,7 +41,9 @@ describe('2685 insanlı istasyonda makine seçimi', () => {
     expect(alan?.querySelector('.tc-rr1-lbl')?.textContent).toBe('İstasyon');
     const bolge = screen.getByRole('region', { name: 'Ürün ve rotalar' });
     fireEvent.click(within(bolge).getByRole('button', { name: 'Akış tablosu' }));
-    await within(bolge).findByText('İnsanlı istasyon: makine seçilmez.');
+    const tablo = await within(bolge).findByRole('region', { name: 'MM-0001 rotası' });
+    expect(within(tablo).getByRole('combobox', { name: 'OP 10 İstasyon' })).toBeTruthy();
+    expect(within(tablo).queryByText(/Makine/)).toBeNull();
     expect(within(bolge).queryByRole('combobox', { name: 'Makine' })).toBeNull();
   });
 

@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type {
-  EkiplerCevabi, IptalOnizlemesiCevabi, IstasyonKisileriCevabi, KisiSecenekleriCevabi,
+  EkiplerCevabi, IptalOnizlemesiCevabi, IstasyonAcikIsleriCevabi, IstasyonKisileriCevabi, KisiSecenekleriCevabi,
   IsMerkezleriCevabi, IstasyonSecimiCevabi, IstasyonlarCevabi, KisiIsMerkezleriCevabi, MakineDurumlariCevabi, MakinelerCevabi,
   OperasyonTipleriCevabi, PlanAyarlariCevabi, YetkinliklerCevabi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
@@ -18,6 +18,11 @@ import { Istasyonlar } from './Istasyonlar.tsx';
 import { kodDizisi } from './tesis.ts';
 import { ESKI_SURUM_UYARISI } from './tesisVerisi.ts';
 import { rotalar } from './rotalar.tsx';
+
+// Excel dosyasını okuyan pencerenin kendi testi ortaktadır; burada yalnız bölümün yazma işlevi çağrılır.
+vi.mock('../../ortak/excel/ExcelPenceresi.tsx', () => ({
+  ExcelPenceresi: ({ yaz }: { yaz: (satirlar: [], kimlik: string) => Promise<unknown> }) => <button type="button" onClick={() => { void yaz([], 'k'); }}>Dosyayı yaz</button>,
+}));
 
 const YONETICI: Kullanici = { id: 1, ad: 'Deneme Yönetici', islemler: ['sayfa.istasyonlar', ...ISTASYON_YAZMA_ISLEMLERI] };
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.istasyonlar'] };
@@ -98,6 +103,7 @@ function ortakCevap(kullanici: Kullanici, yol: string, yontem: string): Response
   if (yol === '/kisi-yetkinlikleri') return cevap(YETKINLIKLER);
   if (yol.startsWith('/atama-iptalleri')) return cevap({ satirlar: [] } satisfies IptalOnizlemesiCevabi);
   if (yol.startsWith('/ekipler') && yontem === 'GET') return cevap(EKIPLER);
+  if (yol.startsWith('/istasyonlar/acik-isler')) return cevap({ toplam: 0, isler: [] } satisfies IstasyonAcikIsleriCevabi);
   if (yol.startsWith('/istasyonlar') && yontem === 'GET') return cevap(ISTASYONLAR);
   if (yol.startsWith('/makineler') && yontem === 'GET') return cevap(MAKINELER);
   if (yontem === 'POST') return cevap({});
@@ -827,6 +833,77 @@ describe('toplu işlem, çoklu ekle ve süzgeç (#1296)', () => {
     goster(<Istasyonlar />);
     await screen.findByRole('row', { name: 'T-01' });
     expect(screen.queryByRole('checkbox', { name: 'T-01 seç' })).toBeNull();
+  });
+
+  const ACIK_ISLER = {
+    toplam: 6,
+    isler: [
+      { istasyonId: 10, emirNo: 'ORN-UE-1', opNo: 20, ad: 'Tornalama', suruyor: true },
+      { istasyonId: 10, emirNo: 'ORN-UE-2', opNo: null, ad: null, suruyor: false },
+    ],
+  } satisfies IstasyonAcikIsleriCevabi;
+
+  it('4967: açık işi olan istasyon kapatılırken işler gösterilir; vazgeçince yazılmaz, onaylayınca kapanır', async () => {
+    const cagrilar = sunucuKur(YONETICI, { '/istasyonlar/acik-isler?idler=10': ACIK_ISLER });
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'T-01 düzenle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'T-01 aktif' }));
+    const pencere = await screen.findByRole('dialog', { name: 'T-01 pasife alınsın mı?' });
+    expect(within(pencere).getByText('6 açık iş var.')).toBeTruthy();
+    expect(within(pencere).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['ORN-UE-1OP 20 TornalamaSürüyor', 'ORN-UE-2Tek adım']);
+    expect(within(pencere).getByText('İlk 2 iş gösteriliyor.')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    expect(POSTLAR(cagrilar)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'T-01 aktif' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'T-01 pasife alınsın mı?' })).getByRole('button', { name: 'Pasife al' }));
+    await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
+    expect(POSTLAR(cagrilar)[0]).toMatchObject({ yol: '/istasyonlar/10/guncelle', govde: { aktif: false } });
+  });
+
+  it('4967: açık işler okunamazsa sessizce kapanmaz; toplu kapatmada da sorulur', async () => {
+    const cagrilar = sunucuKur(YONETICI, { '/istasyonlar/acik-isler?idler=10': ACIK_ISLER });
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'T-01 seç' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pasife al' }));
+    expect(await screen.findByRole('dialog', { name: 'T-01 pasife alınsın mı?' })).toBeTruthy();
+    expect(POSTLAR(cagrilar)).toHaveLength(0);
+    cleanup();
+    const asil = sunucuKur(YONETICI);
+    const oku = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((adres: string, secenek: RequestInit = {}) => (adres.includes('/acik-isler')
+      ? Promise.resolve(new Response(JSON.stringify({ kod: 'SUNUCU', mesaj: 'Hata' }), { status: 500 })) : oku(adres, secenek))));
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'T-01 ayrıntı' }));
+    const form = await screen.findByRole('dialog', { name: 'İstasyon düzenle' });
+    fireEvent.click(within(form).getByRole('checkbox', { name: 'Aktif' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText(/Açık işler okunamadı/)).toBeTruthy();
+    expect(POSTLAR(asil)).toHaveLength(0);
+  });
+
+  it('4967: yalnız pasif istasyon seçiliyken "Pasife al" kapalıdır', async () => {
+    const liste = structuredClone(ISTASYONLAR);
+    liste.istasyonlar[0]!.aktif = false;
+    sunucuKur(YONETICI, { '/istasyonlar?pasifler=true': liste });
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Pasifleri göster' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'T-01 seç' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pasife al' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Aktif yap' }).disabled).toBe(false);
+  });
+
+  it('4967: kapatılan istasyon "Pasifleri göster" kapalıyken de Pasif rozetiyle yerinde kalır', async () => {
+    const liste = structuredClone(ISTASYONLAR);
+    const asil = sunucuKur(YONETICI, { '/istasyonlar?pasifler=true': liste });
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'T-01 düzenle' }));
+    liste.istasyonlar[0]!.aktif = false;
+    fireEvent.click(screen.getByRole('button', { name: 'T-01 aktif' }));
+    await waitFor(() => { expect(POSTLAR(asil)).toHaveLength(1); });
+    fireEvent.click(screen.getByRole('button', { name: 'T-01 düzenlemeyi bitir' }));
+    expect(await within(screen.getByRole('row', { name: 'T-01' })).findByText('Pasif')).toBeTruthy();
+    expect((screen.getByLabelText('Pasifleri göster') as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByRole('row', { name: 'K-01' })).toBeNull();
   });
 
   it('çoklu istasyon ekle iş merkezi ve kapasite kaynağıyla tek komut gönderir; kapasite seçilmeden gitmez; sunucu reddi pencerede kalır', async () => {
@@ -1610,12 +1687,51 @@ describe('yetkinlik matrisi', () => {
     expect(sutun.getAttribute('title')).toBe('T-01 Torna Bir');
     expect(within(tablo).getByRole('columnheader', { name: /Torna Hattı/ }).getAttribute('title')).toBe('TORNA Torna Hattı');
     fireEvent.click(within(tablo).getByLabelText('T-01 sütununun hepsi'));
+    const soru = await screen.findByRole('dialog', { name: 'T-01 Torna Bir: 1 kişiye yetkinlik verilsin mi?' });
+    expect(within(soru).getByText('Deneme Yeni')).toBeTruthy();
+    expect(POSTLAR(cagrilar)).toHaveLength(0);
+    fireEvent.click(within(soru).getByRole('button', { name: 'Yetkinlik ver' }));
     await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
     expect(POSTLAR(cagrilar)[0]).toEqual({ yontem: 'POST', yol: '/kisi-yetkinlikleri/toplu', govde: { degisiklikler: [{ kisiId: 7, istasyonId: 10, yetkin: true }] } });
     await waitFor(() => { expect(screen.getByRole('table', { name: 'Yetkinlik matrisi' }).getAttribute('aria-busy')).toBe('false'); });
     fireEvent.click(within(tablo).getByLabelText('Deneme Usta T-01 yetkinliği'));
     await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(2); });
     expect(POSTLAR(cagrilar)[1]?.govde).toEqual({ degisiklikler: [{ kisiId: 5, istasyonId: 10, yetkin: false }] });
+  });
+
+  it('4964: vazgeçilen toplu değişiklik yazılmaz; yapılan "Geri al" ile döner, arada hücre değişince geri alma kalkar', async () => {
+    const cagrilar = sunucuKur(YONETICI);
+    goster(<Istasyonlar />, '/istasyonlar/yetkinlik');
+    const tablo = await screen.findByRole('table', { name: 'Yetkinlik matrisi' });
+    const sutun = async (dugme: string) => {
+      fireEvent.click(within(tablo).getByLabelText('T-01 sütununun hepsi'));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: dugme }));
+    };
+    await sutun('Vazgeç');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(POSTLAR(cagrilar)).toHaveLength(0);
+    await sutun('Yetkinlik ver');
+    expect(await screen.findByText('T-01 Torna Bir: 1 kişiye yetkinlik verildi.')).toBeTruthy();
+    await waitFor(() => { expect(tablo.getAttribute('aria-busy')).toBe('false'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Geri al' }));
+    await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(2); });
+    expect(POSTLAR(cagrilar)[1]?.govde).toEqual({ degisiklikler: [{ kisiId: 7, istasyonId: 10, yetkin: false }], makineler: [] });
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull(); });
+    expect(await screen.findByText('Geri alındı.')).toBeTruthy();
+
+    await sutun('Yetkinlik ver');
+    expect(await screen.findByRole('button', { name: 'Geri al' })).toBeTruthy();
+    await waitFor(() => { expect(tablo.getAttribute('aria-busy')).toBe('false'); });
+    fireEvent.click(within(tablo).getByLabelText('Deneme Usta T-01 yetkinliği'));
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull(); });
+
+    await waitFor(() => { expect(tablo.getAttribute('aria-busy')).toBe('false'); });
+    await sutun('Yetkinlik ver');
+    expect(await screen.findByRole('button', { name: 'Geri al' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yetkinlik: diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Excel ile toplu giriş' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dosyayı yaz' }));
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull(); });
   });
 
   it('563 c: makine düzeyinde yalnız istasyonda yetkin kişinin makine hücresi açılır; değişiklik toplu uca makine olarak gider', async () => {

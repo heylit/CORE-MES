@@ -274,7 +274,7 @@
   background: var(--sig); color: var(--on-sig); font-size: var(--yazi-xs); font-weight: 700; line-height: var(--b-5); text-align: center;
 }
 .tc-stok-teslim-baslik { margin: var(--b-3) 0 0; font-size: var(--yazi-s); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
-.tc-stok-iki .tc-stok-teslim-baslik { display: flex; align-items: center; gap: var(--b-2); }
+:is(.tc-stok-iki, .tc-ozet-ek) .tc-stok-teslim-baslik { display: flex; align-items: center; gap: var(--b-2); }
 .tc-stok-teslim-liste { list-style: none; margin: 0; padding: 0; container: tc-stok-teslim / inline-size; }
 .tc-stok-teslim-satir { align-items: flex-start; min-inline-size: 0; }
 /* Uzun konum adı ya da alma düğmesi satırı genişletmez: metin sütunu daralır, düğme yazısı kelime arasından alt satıra geçer; yalnız
@@ -947,7 +947,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-onay-satirlari { list-style: none; margin: var(--b-3) 0 0; padding: 0; display: grid; gap: var(--b-3); }
 .tc-stok-onay-satirlari li { display: grid; gap: var(--b-1); overflow-wrap: anywhere; }
 /* Açıklama kayan tabloda da kırpılmaz: sütun en çok menü genişliğinde, yazı alt satıra iner (3417 Arayüz). */
-.tc-stok-iki-satir > .tc-stok-not { white-space: normal; max-inline-size: var(--menu-genis); overflow-wrap: anywhere; }
+.tc-stok-iki-satir > .tc-stok-not, .tc-stok-iki-satir > .tc-stok-uyari-yazi { white-space: normal; max-inline-size: var(--menu-genis); overflow-wrap: anywhere; }
 .tc-stok-aktarim { display: grid; gap: var(--b-3); min-width: 0; }
 /* 3911: hazır görünümün yanındaki sayı (Kritik 3). */
 .tc-stok-gorunum-sayi { font-family: var(--font-mono); font-size: var(--yazi-xs); color: var(--muted); }
@@ -997,6 +997,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
   background: var(--run); color: var(--panel-solid); font-size: var(--yazi-l); text-align: center; pointer-events: none; }
 .tc-stok-okut-isik[data-ton="uyari"] { background: var(--hold); }
 .tc-stok-okut-isik[data-ton="hata"] { background: var(--stop); }
+.tc-stok-okut-isik[data-ton="sirada"] { background: var(--hazard); }
 .tc-stok-okut-isik strong { overflow-wrap: anywhere; }
 @media (pointer: coarse), (max-width: 767px) {
   .tc-stok-teslim-panel { --alan-boy: var(--dokunma-ana); --dugme-boy: var(--dokunma-ana); }
@@ -1124,6 +1125,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-is-kart { border-inline-start: var(--b-2) solid var(--run); }
 .tc-stok-teslim-panel[data-terminal] .tc-stok-is-kart { border-inline-start-width: var(--b-2); border-inline-start-color: var(--run); }
 .tc-stok-teslim-panel[data-terminal] .tc-stok-is-kart[data-eksik] { border-inline-start-color: var(--stop); }
+.tc-stok-is-kart[data-yolda], .tc-stok-teslim-panel[data-terminal] .tc-stok-is-kart[data-yolda] { border-inline-start-color: var(--done); }
 .tc-stok-is-kart[aria-current="true"] { box-shadow: 0 0 0 var(--cizgi) var(--hazard); }
 .tc-stok-is-kart .tc-stok-eylem { display: grid; }
 .tc-stok-is-kart .tc-stok-kart-durum > span:has(> svg) { display: inline-flex; align-items: center; gap: var(--b-1); }
@@ -1324,4 +1326,41 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-stok-kontrol-yer, .tc-stok-kontrol-not { grid-column: 1 / -1; font-size: var(--yazi-m); overflow-wrap: anywhere; }
 .tc-stok-kontrol-yer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-2); }
 .tc-stok-kontrol > li > .tc-rozet { justify-self: start; }
+/* 4868: onay kutusunun sayısı ve satır düğmeleri dokunma boyundadır; dar kutuda sayı kendi satırına iner. */
+.tc-stok-onay-sayi { display: inline-grid; grid-template-columns: auto minmax(0, 8rem) auto; align-items: end; gap: var(--b-2); }
+.tc-stok-onay-sayi .tc-alan input { min-block-size: var(--dokunma); font-size: var(--yazi-xl); text-align: center; }
+.tc-stok-onay-sayi .tc-dugme, .tc-stok-onay-alt .tc-dugme { min-block-size: var(--dokunma); min-inline-size: var(--dokunma); }
+.tc-stok-onay-alt { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2); }
+.tc-stok-onay-alt > .tc-alan { flex: 1 1 12rem; }
+/* Kutu açıkken okutan kişi listeyi kaydırmış olabilir; neden işlenmediği yine görünür. */
+.tc-stok-onay-serit { position: sticky; inset-block-start: calc(-1 * var(--b-5)); z-index: 1; margin-block-end: var(--b-2); }
+@media (max-width: 767px) { .tc-stok-onay-serit { inset-block-start: calc(-1 * var(--b-4)); } }
+.tc-stok-kontrol .tc-stok-bilgi-uyari { padding: var(--b-1) var(--b-2); border-radius: var(--yari-1); }
+@media (max-width: 480px) { .tc-stok-onay-sayi { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) auto; } }
 .tc-pencere:has(.tc-stok-kontrol) .tc-pencere-alt .tc-dugme { min-block-size: var(--dokunma-ana); white-space: normal; }
+
+/* Depo ve emir karşılaştırması (4967): ikincil bilgi hücrenin alt satırında, fark uyarı renginde. */
+.tc-stok-karsi-alt { display: block; color: var(--muted); font-size: var(--yazi-s); }
+.tc-stok-karsi-aciklama { margin-block-end: var(--b-3); }
+.tc-stok-karsi-fark { color: var(--uyari-ink); }
+.tc-stok-karsi-emirler { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-1); }
+
+/* İşim ekranının malzeme bölümleri (4868): satırda kaç ve hangi hâl, sağda tek düğme; dar yerde düğme alta iner. */
+.tc-isim, .tc-isim-bolum { display: grid; align-content: start; gap: var(--b-3); min-inline-size: 0; }
+.tc-isim-liste { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
+.tc-isim-girdi, .tc-isim > .tc-isim-liste > .tc-isim-satir, .tc-isim-bolum > .tc-isim-liste > .tc-isim-satir { padding: var(--b-3); border: var(--cizgi) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); }
+.tc-isim-girdi { display: grid; gap: var(--b-2); }
+.tc-isim-ust { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--b-1) var(--b-3); overflow-wrap: anywhere; }
+.tc-isim-ust > strong, .tc-isim-ne > strong { font-size: var(--yazi-l); }
+.tc-isim-ust > span { font-variant-numeric: tabular-nums; }
+.tc-isim-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); min-inline-size: 0; }
+.tc-isim-girdi .tc-isim-satir { padding-block-start: var(--b-2); border-block-start: var(--cizgi) solid var(--edge); }
+.tc-isim-ne { flex: 1 1 11rem; display: grid; gap: var(--b-1); min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-isim-ne small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-isim-hal { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-isim-hal b { font-size: var(--yazi-xl); font-variant-numeric: tabular-nums; }
+.tc-isim-satir > .tc-dugme { min-block-size: var(--dokunma-ana); min-inline-size: 8rem; }
+.tc-isim-toplu { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-isim-toplu > .tc-dugme { flex: 1 1 14rem; min-block-size: var(--dokunma-ana); }
+.tc-isim-bolum > h4 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-m); }
+.tc-isim-bolum > .tc-dugme { min-block-size: var(--dokunma); justify-self: start; }

@@ -110,6 +110,18 @@ describe('test şeması temizliği (gerçek PostgreSQL)', () => {
     }
   });
 
+  // 30 dakika, CI'daki en uzun işin süre sınırıdır; hiçbir test dosyası daha uzun süremez.
+  test('30 dakikadır süren test dosyasının şeması artık sayılmaz', async () => {
+    const canli = yasli('uzun', 30 * 60);
+    await kur(canli);
+    try {
+      await birAcilis();
+      assert.equal(await varMi(canli), true);
+    } finally {
+      await acik().sahip.sorgu(`DROP SCHEMA IF EXISTS ${canli} CASCADE`);
+    }
+  });
+
   // Eşzamanlı kapanışlar sıraya girmezse her biri tam şemanın kilitlerini aynı anda tutar ve kilit tablosu dolar.
   test('kapanış silmesi temizlik sırasını bekler: sıra başkasındayken şema durur, sıra boşalınca silinir', { timeout: 60_000 }, async () => {
     const yeni = await testSemasiAc('kapanis');

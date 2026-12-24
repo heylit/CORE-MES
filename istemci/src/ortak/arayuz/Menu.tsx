@@ -31,12 +31,14 @@ interface Ozellikler {
   pasif?: boolean;
   // Öğelerin üstünde çizilen alan (ör. sütun süzgeci girdisi); verilirse ilk odak oradadır. Kapatma işlevini alır.
   ust?: (kapat: () => void) => ReactNode;
+  // Öğelerin üstünde duran, seçilmeyen yazı (ör. Hesap menüsünde kişinin adı); ekran okuyucu menünün açıklaması olarak okur.
+  bilgi?: ReactNode;
 }
 
 // İkincil işlemleri tek düğme altında toplar. Menü gövdeye çizilir: tablonun kaydırma kabı ve kartın kenarı kesmez.
 // Pencere içindeyse pencerenin içine çizilir: kipli pencerenin dışındaki içerik ekran okuyucuya kapalıdır.
 // Yeri tarayıcı belirler (düğmeye çapalı; sığmazsa yukarı ya da öbür yana döner), bileşen ölçüm yapmaz.
-export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = false, ust }: Ozellikler) {
+export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = false, ust, bilgi }: Ozellikler) {
   const [acik, acikYaz] = useState(false);
   // Yukarı okla açılan menüde odak son öğeye düşer.
   const [ilkOdak, ilkOdakYaz] = useState<'bas' | 'son'>('bas');
@@ -185,11 +187,13 @@ export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = fal
           className="tc-menu"
           role={ust ? 'dialog' : 'menu'}
           aria-label={etiket}
+          aria-describedby={bilgi ? `${menuKimlik}-bilgi` : undefined}
           tabIndex={-1}
           onKeyDown={menuTusu}
           onKeyDownCapture={ust ? sinirTabi : undefined}
           onClick={(o) => { o.stopPropagation(); }}
         >
+          {bilgi ? <div id={`${menuKimlik}-bilgi`} className="tc-menu-bilgi">{bilgi}</div> : null}
           {ust ? (
             <>
               {ust(kapat)}

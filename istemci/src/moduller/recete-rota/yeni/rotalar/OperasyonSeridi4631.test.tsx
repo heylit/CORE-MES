@@ -27,7 +27,6 @@ const ac = async () => {
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hatli')).not.toBeNull(); });
-  fireEvent.click(within(bolge).getByRole('button', { name: 'Düzenle' }));
   return bolge;
 };
 const hat = (b: HTMLElement) => within(b).getByRole('group', { name: 'Yatay hat' });
@@ -239,12 +238,13 @@ describe('4631 operasyon şeridi ve temel satır', () => {
     expect(within(screen.getByRole('dialog', { name: 'Adım ekle' })).getByRole('region', { name: 'Dal' })).toBeTruthy();
   }, 30000);
 
-  it('düzenleme kapalıyken şerit ve Adım işlemleri menüsü yoktur', async () => {
-    kur();
+  it('onay bekleyen revizyonda şerit ve Adım işlemleri menüsü yoktur, nedeni yazar', async () => {
+    sunucuKur(YONETICI, { durum: rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'onay', 4, UC())]) });
     rrAc('/recete-rota/schema');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
     await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hatli')).not.toBeNull(); });
     expect(within(bolge).queryByRole('group', { name: 'Operasyonlar' })).toBeNull();
+    expect(within(bolge).getByText(/^Rev B onay bekliyor; onaylanana/)).toBeTruthy();
     fireEvent.click(within(hat(bolge)).getByRole('button', { name: 'OP 10 Tornalama' }));
     expect(within(panel(bolge)).queryByRole('button', { name: 'Adım işlemleri' })).toBeNull();
   }, 30000);

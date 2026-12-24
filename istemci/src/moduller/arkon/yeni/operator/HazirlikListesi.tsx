@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { HazirlikCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HazirlikCevabi, HazirlikMaddesi, TerminalEtkisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { api } from '../../../../ortak/veri/api.ts';
@@ -23,12 +23,21 @@ export const gorunum = (x: HazirlikSatiri) => (x.hal === 'eksik' && x.uyarir ? U
 // Eksik maddede çağrı her zaman vardiya amirine gider; amir ilgili ekibe yönlendirir (2095-1 b).
 const EKIP: (typeof CAGRI_EKIPLERI)[number]['k'] = 'amir';
 
-export interface HazirlikSatiri { madde: HazirlikMaddesi; hal: Hal; isEmriDuzeyi: boolean; muafTutulur: boolean; uyarir: boolean; muaf: HazirlikCevabi['muafiyetler'][number] | null }
+const kodUyarir = (m: HazirlikMaddesi): boolean => HAZIRLIK_MADDE_BILGISI[m].uyarir;
+// Terminalin sayacın üstünde söylediği eksik: başlatmayı durduran ya da gerekçe isteyen madde ve kodda durduran olup Uyarır'a alınan madde.
+// Kodda uyaran madde satır açmaz (4273).
+export const terminalGosterir = (m: HazirlikMaddesi, etki: TerminalEtkisi): boolean => etki !== 'gec' || !kodUyarir(m);
+// uyarir: eksiği başlatmayı durdurmaz (Uyarır ya da Gerekçeyle geç). Etkiyi sunucu verir (4960); yoksa kod listesi.
+export interface HazirlikSatiri { madde: HazirlikMaddesi; hal: Hal; isEmriDuzeyi: boolean; muafTutulur: boolean; uyarir: boolean; etki: TerminalEtkisi | null; terminalde: boolean; muaf: HazirlikCevabi['muafiyetler'][number] | null }
 export function hazirlikSatirlari(v: HazirlikCevabi, isEmriId: number | null): HazirlikSatiri[] {
   return v.maddeler.map((m) => {
-    const hal = m.isEmriDuzeyi && isEmriId !== null ? hazirlikHucreHali(v, { madde: m.madde, isEmriId }) : m.durum;
+    const isEmri = isEmriId === null ? undefined : v.isEmirleri.find((i) => i.isEmriId === isEmriId);
+    const hucre = (m.isEmriDuzeyi ? isEmri?.maddeler : isEmri?.emirMaddeleri)?.find((x) => x.madde === m.madde);
+    const hal = m.isEmriDuzeyi && isEmriId !== null ? hazirlikHucreHali(v, { madde: m.madde, isEmriId }) : hucre?.durum ?? m.durum;
+    const etki = hucre?.etki ?? m.etki ?? null;
     const muaf = hal === 'muaf' ? v.muafiyetler.find((x) => x.madde === m.madde && (x.isEmriId === null || x.isEmriId === isEmriId)) ?? null : null;
-    return { madde: m.madde, hal, isEmriDuzeyi: m.isEmriDuzeyi, muafTutulur: m.muafTutulur, uyarir: HAZIRLIK_MADDE_BILGISI[m.madde].uyarir, muaf };
+    return { madde: m.madde, hal, isEmriDuzeyi: m.isEmriDuzeyi, muafTutulur: m.muafTutulur, uyarir: etki === null ? kodUyarir(m.madde) : etki !== 'durdur', etki,
+      terminalde: terminalGosterir(m.madde, etki ?? (kodUyarir(m.madde) ? 'gec' : 'durdur')), muaf };
   }).sort((a, b) => sira(a) - sira(b));
 }
 // Başlama durumu Hazırlık matrisinin satır durumudur (2227e): durduran madde eksikse durur, yalnız uyaran eksikse uyarıyla başlar.
@@ -90,7 +99,7 @@ export function HazirlikListesi({ satirlar, baslik, zaman, yenile, cagir }: {
         {satirlar.map((x) => {
           const h = gorunum(x); const b = HAZIRLIK_MADDE_BILGISI[x.madde]; const ekip = CAGRI_EKIPLERI.find((e) => e.k === EKIP) ?? null;
           let ac: string | null = null;
-          if (x.hal === 'eksik' && x.uyarir) ac = `Eksik, ama iş başlar; uyarıdır. Sorumlu: ${b.sahip}.`;
+          if (x.hal === 'eksik' && x.uyarir) ac = `${x.etki === 'sor' ? 'Eksik; başlatırken gerekçe sorulur' : 'Eksik, ama iş başlar; uyarıdır'}. Sorumlu: ${b.sahip}.`;
           else if (x.hal === 'eksik') ac = `Tamamlanmadan bu iş emri başlamaz${x.muafTutulur ? '; müdür emir ayrıntısında gerekçeyle muaf tutabilir' : ''}. Sorumlu: ${b.sahip}.`;
           if (x.hal === 'tamam') ac = `Sistem doğruladı · ${b.sahip}`;
           if (x.hal === 'gerekmez') ac = 'Bu iş emrinde gerekmiyor.';

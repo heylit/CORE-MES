@@ -90,7 +90,7 @@ export function SecimHucresi({ etiket, deger, secenekler, kaydet, disabled, bos 
 }
 
 // Dar ekranda satır yığılır; her hücrenin başlığı görünür olur (geniş ekranda sütun başlığı yeter).
-export function Hucre({ baslik, children, className }: { baslik: string; children: ReactNode; className?: string }) {
+export function Hucre({ baslik, children, className }: { baslik: string; children: ReactNode; className?: string | undefined }) {
   return (
     <div className={['tc-ist-h', className ?? ''].filter(Boolean).join(' ')} role="cell">
       <span className="tc-ist-h-baslik" aria-hidden="true">{baslik}</span>

@@ -1212,11 +1212,13 @@ export async function aktarimSirasiAl(db: Db): Promise<void> {
   await db.sorgu('SELECT 1 FROM smartes_sayim_aktarimi FOR NO KEY UPDATE');
 }
 
-// 4874: satırın aktarımı daha önce başlamış mı (kuyruğa girmiş adedi ya da hareketi var mı).
-export async function aktarimIziVar(db: Db, smartesId: number): Promise<boolean> {
-  const r = await db.tek<{ var: boolean }>(
-    'SELECT EXISTS (SELECT 1 FROM smartes_hareket WHERE smartes_id = $1) OR EXISTS (SELECT 1 FROM smartes_adet_onayi WHERE smartes_id = $1) AS var', [smartesId]);
-  return r?.var ?? false;
+// 4874: aktarımı daha önce başlamış satırlar (kuyruğa girmiş adedi ya da hareketi olanlar).
+export async function aktarimIziOlanlar(db: Db, smartesIdleri: readonly number[]): Promise<Set<number>> {
+  if (smartesIdleri.length === 0) return new Set();
+  const r = await db.sorgu<{ id: number }>(
+    `SELECT x.id::float8 AS id FROM unnest($1::bigint[]) AS x (id)
+      WHERE EXISTS (SELECT 1 FROM smartes_hareket h WHERE h.smartes_id = x.id) OR EXISTS (SELECT 1 FROM smartes_adet_onayi o WHERE o.smartes_id = x.id)`, [smartesIdleri]);
+  return new Set(r.map((x) => x.id));
 }
 
 // Red kaydının anında o iş emrinin (ve makinenin) çalışan satırı: andan önce başlayanların en yenisi.
@@ -1226,13 +1228,30 @@ export function andakiIsSatiri(db: Db, isEmriNo: string, makineKodu: string | nu
       WHERE is_emri_no = $1 AND ($2::text IS NULL OR makine_kodu = $2) AND baslangic <= $3 ORDER BY baslangic DESC, smartes_id DESC LIMIT 1`, [isEmriNo, makineKodu, an]);
 }
 
-// 4619: adıma bağlı bütün ayna satırları alınmış ve tabanı senkron açılışındaki değerle yazılmışsa true. Tabanı yazılmamış adım (ör. başlamış
+// 4619: bağlı bütün ayna satırları alınmış ve tabanı senkron açılışındaki değerle yazılmış adımlar. Tabanı yazılmamış adım (ör. başlamış
 // adıma elle bağ) bağdan önce CORE'da sayılmıştır: orada bugünkü sınır kalır.
-export async function adimTabaniAcilistaMi(db: Db, isEmriId: number): Promise<boolean> {
-  const r = await db.tek<{ evet: boolean }>(
-    `SELECT count(*) > 0 AND bool_and(durum = 'alindi' AND taban_yazilan IS NOT NULL AND taban_yazilan = taban_uretilen) AS evet
-       FROM smartes_is_emri WHERE adim_id = $1`, [isEmriId]);
-  return r?.evet === true;
+export async function tabaniAcilistaAdimlar(db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> {
+  if (isEmriIdleri.length === 0) return new Set();
+  const r = await db.sorgu<{ id: number }>(
+    `SELECT adim_id AS id FROM smartes_is_emri WHERE adim_id = ANY($1::int[])
+      GROUP BY adim_id HAVING bool_and(durum = 'alindi' AND taban_yazilan IS NOT NULL AND taban_yazilan = taban_uretilen)`, [isEmriIdleri]);
+  return new Set(r.map((x) => x.id));
+}
+
+// 4894: başlangıcı bilinen, enEski'den sonra okunmuş ya da bitmiş satırlar, CORE iş emriyle (no ve operasyondan tek karşılığı varsa).
+export interface SurenIsAdayi {
+  smartesId: number; isEmriNo: string; isEmriId: number | null; istasyonKodu: string | null; makineKodu: string | null;
+  baslangic: Date; bitis: Date | null; bitti: boolean; sonOkuma: Date; saglam: number | null; red: number | null;
+}
+export function surenIsAdaylari(db: Db, enEski: Date): Promise<SurenIsAdayi[]> {
+  return db.sorgu<SurenIsAdayi>(
+    `SELECT d.smartes_id::float8 AS "smartesId", d.is_emri_no AS "isEmriNo", g.is_emri_id AS "isEmriId", d.istasyon_kodu AS "istasyonKodu", d.makine_kodu AS "makineKodu",
+            d.baslangic, d.bitis, coalesce(d.bitti, false) AS bitti, d.son_okuma AS "sonOkuma", d.saglam, d.red
+       FROM smartes_is_emri_durumu d ${TEK_GIDEN}
+      WHERE d.is_emri_no IS NOT NULL AND d.baslangic IS NOT NULL AND coalesce(d.bitis, d.son_okuma) >= $1
+      ORDER BY d.baslangic DESC, d.smartes_id DESC`,
+    [enEski],
+  );
 }
 
 // Okunan satırın CORE iş emri: no tek iş emrine çıkıyorsa o, değilse null (onay listesindeki eşleşmeyle aynı kural).
@@ -1245,7 +1264,7 @@ export async function tekGidenIsEmri(db: Db, isEmriNo: string | null, operasyonK
 
 export type OnayTuru = 'saglam' | 'red' | 'hurda' | 'sayim-duzeltme' | 'hatali';
 
-export type OnayDurumu = 'bekliyor' | 'onaylandi' | 'reddedildi' | 'yazildi' | 'hata';
+export type OnayDurumu = 'bekliyor' | 'onaylandi' | 'reddedildi' | 'yazildi' | 'hata' | 'kapandi';
 
 export interface KilitliOnaySatiri {
   id: number;
@@ -1431,10 +1450,13 @@ export async function yazilmamisDogrudanVar(db: Db, smartesId: number): Promise<
   return r?.var ?? false;
 }
 
+// "Onay bekliyor" sayfasında duran satır: menü ve Geçiş sayısı aynı koşulu okur.
+const sayfadaDuran = (kip: 'dogrudan' | 'onayla'): string => `(${gorunumKosulu('bekliyor', kip)} OR ${gorunumKosulu('yazilamayan', kip)})`;
+
 // Menü sayısı: kişi kararı bekleyenler ile yazılamayanlar (4761). Onayla kipinde iki koşul örtüşür; satır bir kez sayılır.
 export async function menuOnaySayisi(db: Db, kip: 'dogrudan' | 'onayla'): Promise<number> {
   const r = await db.tek<{ n: number }>(
-    `SELECT count(*)::int AS n FROM smartes_adet_onayi o WHERE (${gorunumKosulu('bekliyor', kip)}) OR (${gorunumKosulu('yazilamayan', kip)})`);
+    `SELECT count(*)::int AS n FROM smartes_adet_onayi o WHERE ${sayfadaDuran(kip)}`);
   return r?.n ?? 0;
 }
 
@@ -1624,14 +1646,15 @@ export async function hazirligiAdimiActiMi(db: Db, smartesId: number): Promise<b
 // 4915: adımın süren çalışmasını SmartES mi bitirdi: hareketi yazılmış her satırın bitişi de yazılmıştır. Kişi bitirdiyse o an çalışan satırın
 // bitişi yazılamamış kalır. Yalnız hazırlığı yazılmış satır adımı çalıştırmamıştır, sayılmaz; adımı hazırlığıyla kendisi açan sayılır (olayı
 // taşımayan eski hazırlık, adımın ilk bitişinden önceyse açmış olamaz).
-export async function adimiSmartesBitirdi(db: Db, isEmriId: number): Promise<boolean> {
-  const r = await db.tek<{ evet: boolean | null }>(
+export async function smartesinBitirdikleri(db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> {
+  if (isEmriIdleri.length === 0) return new Set();
+  return new Set((await db.sorgu<{ id: number }>(
     `WITH satir AS (
-       SELECT bool_or(tur = 'bitir') AS bitti, bool_and(tur = 'ayar') AS hazirlik, bool_or(olay_id IS NOT NULL) AS olayli, min(yazilma) AS ilk,
+       SELECT is_emri_id AS id, bool_or(tur = 'bitir') AS bitti, bool_and(tur = 'ayar') AS hazirlik, bool_or(olay_id IS NOT NULL) AS olayli, min(yazilma) AS ilk,
               min(yazilma) FILTER (WHERE tur = 'bitir') AS bitis
-         FROM smartes_hareket WHERE is_emri_id = $1 AND durum = 'yazildi' GROUP BY smartes_id)
-     SELECT bool_and(x.bitti) AS evet FROM satir x WHERE NOT (x.hazirlik AND (x.olayli OR x.ilk < (SELECT min(b.bitis) FROM satir b)))`, [isEmriId]);
-  return r?.evet === true;
+         FROM smartes_hareket WHERE is_emri_id = ANY($1::int[]) AND durum = 'yazildi' GROUP BY is_emri_id, smartes_id)
+     SELECT x.id FROM satir x WHERE NOT (x.hazirlik AND (x.olayli OR x.ilk < (SELECT min(b.bitis) FROM satir b WHERE b.id = x.id)))
+      GROUP BY x.id HAVING bool_and(x.bitti)`, [[...isEmriIdleri]])).map((x) => x.id));
 }
 
 // 4623 B (Risk k4): taze okunmuş, SmartES'te bitmemiş ve hiç hareketi CORE'a yazılmamış satırlar (kişi eşlemesi bekleyen gibi).
@@ -1760,10 +1783,10 @@ export async function hareketDurumuYaz(
     );
   } else if (d.durum === 'hata') {
     await db.sorgu(`UPDATE smartes_hareket SET durum = 'hata', hata = $3, smartes_kullanici = $4, smartes_kullanici_adi = $5
-                     WHERE smartes_id = $1 AND sira = $2 AND durum <> 'yazildi'`, [smartesId, sira, d.hata, ...k]);
+                     WHERE smartes_id = $1 AND sira = $2 AND durum NOT IN ('yazildi', 'kapandi')`, [smartesId, sira, d.hata, ...k]);
   } else {
     await db.sorgu(`UPDATE smartes_hareket SET durum = 'kisi-bekliyor', hata = NULL, smartes_kullanici = $3, smartes_kullanici_adi = $4
-                     WHERE smartes_id = $1 AND sira = $2 AND durum <> 'yazildi'`, [smartesId, sira, ...k]);
+                     WHERE smartes_id = $1 AND sira = $2 AND durum NOT IN ('yazildi', 'kapandi')`, [smartesId, sira, ...k]);
   }
 }
 
@@ -1790,24 +1813,26 @@ export interface MakineIzlemesi {
   kisiBekleyen: number; hataliHareket: number;
   sonSayimZamani: Date | null; sonSayimAdedi: number | null;
   sonHurdaZamani: Date | null; sonHurdaAdedi: number | null;
-  bekleyenOnay: number;
+  // bekleyenOnay: yazılmamış bütün adetler; listedeOnay: "Onay bekliyor" sayfasında duranlar (menü sayısıyla aynı koşul).
+  bekleyenOnay: number; listedeOnay: number;
 }
 
 // SmartES makine kodu başına son yazılan hareket, duruş, onaylanan ya da doğrudan yazılan sayım ve hurda, yazılmamış adet ve hareket sayıları.
-export function makineIzlemeleri(db: Db): Promise<MakineIzlemesi[]> {
+export function makineIzlemeleri(db: Db, kip: 'dogrudan' | 'onayla'): Promise<MakineIzlemesi[]> {
   return db.sorgu<MakineIzlemesi>(
     `WITH h AS (
        SELECT d.makine_kodu, h.tur, h.durum, h.yazilma, h.aktivite_adi FROM smartes_hareket h JOIN smartes_is_emri_durumu d USING (smartes_id)
         WHERE d.makine_kodu IS NOT NULL),
      o AS (
-       SELECT d.makine_kodu, o.tur, o.adet, o.durum, o.karar_zamani FROM smartes_adet_onayi o ${ONAY_KAYNAGI} WHERE d.makine_kodu IS NOT NULL),
+       SELECT d.makine_kodu, o.tur, o.adet, o.durum, o.karar_zamani, ${sayfadaDuran(kip)} AS listede FROM smartes_adet_onayi o ${ONAY_KAYNAGI} WHERE d.makine_kodu IS NOT NULL),
      kodlar AS (SELECT makine_kodu FROM h UNION SELECT makine_kodu FROM o)
      SELECT k.makine_kodu AS "makineKodu",
        sh.yazilma AS "sonHareketZamani", sh.tur AS "sonHareketTuru", sd.yazilma AS "sonDurusZamani", sd.aktivite_adi AS "sonDurusAdi",
        (SELECT count(*)::int FROM h WHERE h.makine_kodu = k.makine_kodu AND h.durum = 'kisi-bekliyor') AS "kisiBekleyen",
        (SELECT count(*)::int FROM h WHERE h.makine_kodu = k.makine_kodu AND h.durum = 'hata') AS "hataliHareket",
        ss.karar_zamani AS "sonSayimZamani", ss.adet AS "sonSayimAdedi", su.karar_zamani AS "sonHurdaZamani", su.adet AS "sonHurdaAdedi",
-       (SELECT count(*)::int FROM o WHERE o.makine_kodu = k.makine_kodu AND o.durum IN ('bekliyor', 'hata')) AS "bekleyenOnay"
+       (SELECT count(*)::int FROM o WHERE o.makine_kodu = k.makine_kodu AND o.durum IN ('bekliyor', 'hata')) AS "bekleyenOnay",
+       (SELECT count(*)::int FROM o WHERE o.makine_kodu = k.makine_kodu AND o.listede) AS "listedeOnay"
      FROM kodlar k
      LEFT JOIN LATERAL (SELECT yazilma, tur FROM h WHERE h.makine_kodu = k.makine_kodu AND h.durum = 'yazildi' ORDER BY yazilma DESC LIMIT 1) sh ON true
      LEFT JOIN LATERAL (SELECT yazilma, aktivite_adi FROM h WHERE h.makine_kodu = k.makine_kodu AND h.durum = 'yazildi' AND h.tur = 'durdur'
@@ -1823,13 +1848,13 @@ export interface GecisOzeti {
   bekleyenSaglam: number; bekleyenHurda: number; bekleyenDuzeltme: number; bekleyenHatali: number;
   eslenmemisDurus: number; eslenmemisFire: number; eslenmemisKullanici: number; kisiBekleyenHareket: number;
 }
-export async function gecisOzeti(db: Db): Promise<GecisOzeti> {
+export async function gecisOzeti(db: Db, kip: 'dogrudan' | 'onayla'): Promise<GecisOzeti> {
   const r = await db.tek<GecisOzeti>(
     `SELECT
-       (SELECT count(*)::int FROM smartes_adet_onayi WHERE durum = 'bekliyor' AND tur = 'saglam') AS "bekleyenSaglam",
-       (SELECT count(*)::int FROM smartes_adet_onayi WHERE durum = 'bekliyor' AND tur IN ('hurda', 'red')) AS "bekleyenHurda",
-       (SELECT count(*)::int FROM smartes_adet_onayi WHERE durum = 'bekliyor' AND tur = 'sayim-duzeltme') AS "bekleyenDuzeltme",
-       (SELECT count(*)::int FROM smartes_adet_onayi WHERE durum = 'bekliyor' AND tur = 'hatali') AS "bekleyenHatali",
+       (SELECT count(*)::int FROM smartes_adet_onayi o WHERE ${sayfadaDuran(kip)} AND o.tur = 'saglam') AS "bekleyenSaglam",
+       (SELECT count(*)::int FROM smartes_adet_onayi o WHERE ${sayfadaDuran(kip)} AND o.tur IN ('hurda', 'red')) AS "bekleyenHurda",
+       (SELECT count(*)::int FROM smartes_adet_onayi o WHERE ${sayfadaDuran(kip)} AND o.tur = 'sayim-duzeltme') AS "bekleyenDuzeltme",
+       (SELECT count(*)::int FROM smartes_adet_onayi o WHERE ${sayfadaDuran(kip)} AND o.tur = 'hatali') AS "bekleyenHatali",
        (SELECT count(DISTINCT aktivite_adi)::int FROM smartes_hareket WHERE durus_eslenmemis) AS "eslenmemisDurus",
        (SELECT count(DISTINCT r.neden)::int FROM smartes_adet_onayi o JOIN smartes_red r ON r.smartes_id = o.red_id
          WHERE o.durum = 'bekliyor' AND r.neden IS NOT NULL
@@ -1961,6 +1986,9 @@ export async function gunlukteVarMi(db: Db, akis: string, ileti: string, sinir: 
   return (await db.tek<{ id: number }>(
     'SELECT id::int AS id FROM smartes_akis_gunlugu WHERE akis = $1 AND ileti = $2 AND zaman > $3 LIMIT 1', [akis, ileti, sinir])) !== null;
 }
+
+// Bir grubun emri aynı anda alınmaz ve devralınmaz.
+export const alimGrubuKilidi = (grup: string): string => `smartes-alim:${grup}`;
 
 // Kapanmış emrin satırında bekleyen hareketler bir daha denenmez.
 export async function hareketleriKapat(db: Db, smartesId: number, hata: string): Promise<void> {

@@ -1,8 +1,15 @@
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, tasmaOlc, test, type Ag } from './ortak.ts';
 
 // Denetim Hazırlığı ekranı (199 b, 1392 a). Her parça yalnız kendi `test.describe` bloğuna yazar (PARCA-SOZLESMESI); iskelet Y0'ındır.
 // Ekran menünün kökünde açılır ve sayfa yetkisi olan her role açıktır; yönetici dışı hesaplar en altta.
 test.use({ hesap: 'ornek.yonetici' });
+
+// Testler aynı kaydı aynı anda açar; araya giren yazma 409 alır, ekran birleştirip yeniden yazar (4902). Yalnız o cevap hata sayılmaz.
+const hatalar = (ag: Ag): string[] => {
+  const araya = ag.hatalar.filter((h) => h === '409 POST /api/denetim-hazirlik/belge/yaz').length;
+  let konsol = araya;
+  return ag.hatalar.filter((h) => !h.startsWith('409 POST /api/denetim-hazirlik/belge/yaz') && !(h.startsWith('konsol:') && h.includes('status of 409') && konsol-- > 0));
+};
 
 test.describe('Y0 iskelet', () => {
   test('bölümler açılır, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
@@ -14,7 +21,7 @@ test.describe('Y0 iskelet', () => {
       await expect(bolumler.getByRole('tab', { name: ad, selected: true })).toBeVisible();
       expect((await tasmaOlc(page)).belge, `${ad}: yatay taşma`).toBeLessThanOrEqual(0);
     }
-    expect(ag.hatalar).toEqual([]);
+    expect(hatalar(ag)).toEqual([]);
   });
 });
 
@@ -31,7 +38,7 @@ test.describe('P1 bugun ve program', () => {
       await expect(page.getByRole('main').getByText(metin).first(), `${yol}: içerik`).toBeVisible();
       expect((await tasmaOlc(page)).belge, `${yol}: yatay taşma`).toBeLessThanOrEqual(0);
     }
-    expect(ag.hatalar).toEqual([]);
+    expect(hatalar(ag)).toEqual([]);
   });
 
   test('simülasyonda puan ölçeği beş seçenekle çizilir', async ({ page, ac }) => {
@@ -59,7 +66,7 @@ test.describe('P2 KYS', () => {
       await expect(tur.getByRole('tab', { name: ad, selected: true })).toBeVisible();
       expect((await tasmaOlc(page)).belge, `${ad}: yatay taşma`).toBeLessThanOrEqual(0);
     }
-    expect(ag.hatalar).toEqual([]);
+    expect(hatalar(ag)).toEqual([]);
   });
 });
 
@@ -72,7 +79,7 @@ test.describe('P3 ic denetim, takvim, performans, kalibrasyon, ayarlar', () => {
       expect((await tasmaOlc(page)).belge, `${yol}: yatay taşma`).toBeLessThanOrEqual(0);
     }
     await expect(page.getByRole('heading', { name: 'Sıfırlama' })).toBeVisible();
-    expect(ag.hatalar).toEqual([]);
+    expect(hatalar(ag)).toEqual([]);
   });
 });
 
@@ -85,7 +92,7 @@ test.describe('3002 Kalibrasyon bölümü Ölçü Aletleri sayfasını gösterir
     await page.getByRole('link', { name: "Ölçü Aletleri'nde aç" }).first().click();
     await expect(page).toHaveURL(/\/kalibrasyon$/);
     expect(ag.yazmalar).toEqual([]);
-    expect(ag.hatalar).toEqual([]);
+    expect(hatalar(ag)).toEqual([]);
   });
 });
 
@@ -100,7 +107,7 @@ test.describe('1418 eski adres ve yardım', () => {
     await page.keyboard.press('Escape');
     await ac('/denetim-hazirlik#kalib');
     await expect(page).toHaveURL(/\/denetim-hazirlik\/yeni\/kalibrasyon$/);
-    expect(ag.hatalar).toEqual([]);
+    expect(hatalar(ag)).toEqual([]);
   });
 });
 
@@ -114,7 +121,7 @@ test.describe('1418 yönetici dışı rol: kalite', () => {
     await expect(page.getByRole('heading', { name: 'Firma ve denetim bilgileri' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Sıfırlama' })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    expect(ag.hatalar).toEqual([]);
+    expect(hatalar(ag)).toEqual([]);
   });
 });
 
@@ -124,6 +131,6 @@ test.describe('1418 yönetici dışı rol: planlama', () => {
     await ac('/denetim-hazirlik');
     await expect(page.getByRole('tablist', { name: 'Bölümler' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Hızlı tur/ })).toHaveCount(0);
-    expect(ag.hatalar).toEqual([]);
+    expect(hatalar(ag)).toEqual([]);
   });
 });

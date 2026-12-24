@@ -277,8 +277,6 @@
 .tc-ay5-bilgi-kutu, .tc-ay5-oneri-kutu { display: flex; gap: var(--b-2); padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); background: var(--panel2); font-size: var(--yazi-s); }
 .tc-ay5-oneri-kutu { border: var(--cizgi-ince) solid var(--hazard); }
 .tc-ay5-oneri-kutu div { display: grid; gap: var(--b-1); }
-.tc-ay5-olc { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2); }
-.tc-ay5-olc > :first-child { flex: 1; min-inline-size: 0; }
 .tc-ay5-iki { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 4)), 1fr)); gap: var(--b-2); }
 .tc-ay5-kaynak-kutu { align-items: center; flex-wrap: wrap; }
 .tc-ay5-kaynak-kutu > span { flex: 1; min-inline-size: 0; }

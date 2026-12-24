@@ -101,6 +101,23 @@ describe('A3 sayfaları', () => {
     expect(yazmalar(istekler)).toEqual([]);
   }, 30000);
 
+  // 4807: cihazın bağı kişinin istasyonuna çevrilmez; telefonda en üstte bağ değil, kişinin çalıştığı istasyon durur.
+  it('Plan Kuyruğu telefonda kişinin açılan istasyonunu en üste koyar', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
+    try {
+      // İstasyon yönetimi varsayılan amirde vardır (bağ önce gelir); yetki tablosundan kaldırılınca kişinin istasyonu.
+      const yetkiler = { kimlik: 'perms', surum: 1, govde: { v: { lead: ['page.op', 'page.board', 'page.plan'] } } };
+      for (const [kv, ilk] of [[belgeler.kv, 'S1'], [[...belgeler.kv, yetkiler], 'S2']] as const) {
+        sunucuKur({ ...AMIR, istasyon: 'S2' }, { belgeler: { ...belgeler, kv: [...kv] } });
+        window.localStorage.setItem('arkon:station', JSON.stringify('S1'));
+        arkonAc('/arkon/planlama');
+        await within(await bolum('Üretim')).findByText('E-1', { exact: false }, { timeout: 10000 });
+        await waitFor(() => { expect(document.querySelector('.tc-ay3-seritler')?.textContent).toMatch(new RegExp(`^${ilk}`)); });
+        cleanup();
+      }
+    } finally { Reflect.deleteProperty(window, 'innerWidth'); }
+  }, 30000);
+
   it('Plan Kuyruğu (kart 527): Hazırlık kuyruğu sıralar, plan kartta referans görünür; sıra plana değil kuyruk ucuna gider', async () => {
     const tp = (id: number, plan: number, kuyruk: number) => ({ kimlik: `tmi-ie-${id}`, surum: 1, govde: {
       id: `tmi-ie-${id}`, no: `E-${id}0`, part: `Parça ${id}`, machine: 'S1', status: 'published', target: 4, cycle: 30, plan: [], steps: [], files: [], due: '',
@@ -444,7 +461,9 @@ describe('A3 sayfaları', () => {
   it('2421 c: Üretim Anomalisi Eksik işler bölümünü ve özetini gösterir; kapalı eksik kuralı adıyla söylenir', async () => {
     const anomali = {
       tarih: '2026-11-09', hesaplama: '2026-11-09T09:00:00.000Z', esikler: { girisYokDk: 60, adetToleransYuzde: 0 },
-      toplam: { beklenen: 0, uretilen: 0, oran: null, hurda: 0, performans: null, planDisi: 0 }, istasyonlar: [], makineler: [], kisiler: [], atlanan: 0,
+      toplam: { beklenen: 0, uretilen: 0, oran: null, hurda: 0, performans: null, planDisi: 0 }, istasyonlar: [], atlanan: 0,
+      makineler: [{ makineId: 3, kod: 'ORN-T1', ad: 'Tezgah', istasyonId: 2, beklenen: 60, uretilen: 15, hurda: 0, planDisi: 70, fark: -45, durum: 'isaret' }],
+      kisiler: [{ kisiId: 9, ad: 'Deneme Kişi', beklenen: 60, uretilen: 15, hurda: 0, planDisi: 71, fark: -45, durum: 'isaret', performans: null, emekVerimi: null }],
     } satisfies AnomaliCevabi;
     const eksik = {
       hesaplama: '2026-11-09T09:00:00.000Z',
@@ -471,6 +490,9 @@ describe('A3 sayfaları', () => {
     expect(b.textContent).toContain('3 gün');
     expect(screen.getByLabelText('Eksik iş özeti').textContent).toContain('geciken emir');
     expect(screen.getByText(/Kapalı kural: .*Bayat plan/)).toBeTruthy();
+    // 4962: makine ve kişi satırı da plan dışını ayrı yazar.
+    expect((await bolum('Makine')).textContent).toContain('70 plan dışı');
+    expect((await bolum('Kişi')).textContent).toContain('71 plan dışı');
     expect(yazmalar(istekler)).toEqual([]);
   }, 30000);
 });

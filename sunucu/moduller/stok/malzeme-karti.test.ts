@@ -46,8 +46,8 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
   let tip = 0;
   const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
 
-  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
-    const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) };
+  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown, kimlik: string = randomUUID()): Promise<Cevap<T>> {
+    const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: kimlik } : {}) };
     const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: baslik, ...(govde === undefined ? {} : { payload: govde as object }) });
     return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
   }
@@ -407,6 +407,19 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     assert.equal((await o().vt.sorgu('SELECT 1 FROM stok_malzeme_istegi WHERE uretim_emri_id = $1', [iki.e])).length, 0, 'emrin isteği yok');
     const geri = (await kartOku(t.malzemeKarti!.id))!;
     assert.deepEqual([geri.kaynak.depo, geri.hedef.opNo], [true, 10], 'reddedilen teslimin hedefi değil, rotanın ilk açık adımı');
+  });
+
+  test('4868 G1: cevabı gelmeyen teslim al ve reddet aynı istek kimliğiyle yinelenince ilk sonucu verir, ikinci kez yazmaz', async () => {
+    const s = await sahne();
+    const yolla = async () => (await gonder({ malzemeId: s.hm, miktar: '4', kaynak: { konumId: kabulYeri }, hedef: { istasyonId: s.b.id }, uretimEmriId: s.e })).teslim;
+    const hareket = async () => (await o().vt.sorgu('SELECT 1 FROM stok_hareketi WHERE malzeme_id = $1', [s.hm])).length;
+    for (const [yol, govde, durum] of [['teslim-al', { alinan: '4' }, 'teslim'], ['reddet', { neden: 'ORN' }, 'red']] as const) {
+      const t = await yolla(), kimlik = randomUUID();
+      const yaz = () => istek<TeslimCevabi>('operator', 'POST', `/stok/teslimler/${t.id}/${yol}`, { surum: t.surum, ...govde }, kimlik);
+      const ilk = await yaz(), sayi = await hareket(), tekrar = await yaz();
+      assert.deepEqual([ilk.durum, ilk.govde.teslim.durum, tekrar], [200, durum, ilk], yol);
+      assert.equal(await hareket(), sayi, yol);
+    }
   });
 
   test('gönderen yalnız alınmış teslimden gelir: reddedilen teslimin göndereni karta yazılmaz', async () => {

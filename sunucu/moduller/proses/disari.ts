@@ -2,15 +2,18 @@ import type { Db } from '#cekirdek/db.ts';
 import type { NcDurumu } from '#paylasilan/sozlesme/proses.ts';
 import type { OnRotaDurumu } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { ncSayilanDurum } from './kurallar.ts';
+import { yerlestir } from './servis.ts';
 import { malzemeninSonOnRotasi, parcaninProgramlari } from './sorgular.ts';
 
-export interface NcProgramKunyesi { id: number; opNo: number; ad: string; surum: number; durum: NcDurumu; revizyonKodu: string | null }
+// opNo operasyonun bugünkü numarasıdır; operasyonu belirsiz ya da rotadan kalkmış programda null.
+export interface NcProgramKunyesi { id: number; operasyonId: number | null; opNo: number | null; ad: string; surum: number; durum: NcDurumu; revizyonKodu: string | null }
 
-// Değişiklik yönetimi konfigürasyonu (3827): parçanın kullanımdaki (eski olmayan) NC programları; yetki denetlemez, çağıran korur.
+// Değişiklik yönetimi konfigürasyonu (3827): parçanın kullanımdaki (eski olmayan) NC programları; operasyonu belirsiz program onaylı sayılmaz (4996); yetki denetlemez, çağıran korur.
 export async function parcaninNcProgramKunyeleri(db: Db, malzemeId: number): Promise<NcProgramKunyesi[]> {
-  return (await parcaninProgramlari(db, malzemeId))
-    .filter((p) => p.durum !== 'eski')
-    .map(({ id, opNo, ad, surum, durum, revizyonKodu }) => ({ id, opNo, ad, surum, durum, revizyonKodu }));
+  const programlar = (await parcaninProgramlari(db, malzemeId)).filter((p) => p.durum !== 'eski');
+  return (await yerlestir(db, programlar, () => malzemeId)).map(({ id, operasyonId, opNo, operasyonDurumu, ad, surum, durum, revizyonKodu }) =>
+    ({ id, operasyonId, opNo: operasyonDurumu === 'rotada' ? opNo : null, ad, surum, durum: ncSayilanDurum(durum, operasyonDurumu), revizyonKodu }));
 }
 
 // Projedeki APQP teslimatları parça proses dosyasının halkalarını okur; yetki denetlemez, çağıran korur.

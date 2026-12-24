@@ -13,8 +13,9 @@ import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarGirdisi, miktarMetni, SAYIM_KAYNAGI, SIFIRLAMA_NEDENI, zamanMetni } from './gorunum.ts';
 import { MalzemeSecici, useMalzemeOzeti } from './MalzemeSecici.tsx';
+import { serbestSatirMi } from './okutarak-sayim.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
-import { farkMetni, SayimOnayPaneli, TekKisiRozeti, useSayimFarklari, useSayimOnaylayani } from './SayimOnaylari.tsx';
+import { farkMetni, SayimOnayPaneli, TekKisiRozeti, useOnayaGidenFark, useSayimFarklari, useSayimOnaylayani } from './SayimOnaylari.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
@@ -57,6 +58,7 @@ interface SayimSatiri { malzemeId: number; malzemeAd: string; partiId: number | 
 function GozSay() {
   const { bildir } = useBildirim();
   const onaylayan = useSayimOnaylayani();
+  const onayaGiden = useOnayaGidenFark();
   const dortGoz = useSayimFarklari().data?.dortGoz === true;
   const [konum, setKonum] = useState('');
   const [sayilan, setSayilan] = useState<Record<string, string>>({});
@@ -72,7 +74,7 @@ function GozSay() {
     return c;
   }, 'Sayım kaydedildi.', temizle);
   // Sayım yalnız serbest stoğu sayar (STK-S3): statüdeki ya da kalitesi serbest olmayan satır sayıma girmez.
-  const sistem: SayimSatiri[] = (k.data?.bakiyeler ?? []).filter((b) => b.statuId === null && (b.kaliteDurumu ?? 'serbest') === 'serbest')
+  const sistem: SayimSatiri[] = (k.data?.bakiyeler ?? []).filter(serbestSatirMi)
     .map((b) => ({ malzemeId: b.malzemeId, malzemeAd: b.malzemeAd ?? `Kart ${b.malzemeId}`, partiId: b.partiId, partiEtiketi: b.partiEtiketi, kayitYok: false }));
   const satirlar = [...sistem, ...ekler];
   const ekle = () => {
@@ -111,7 +113,7 @@ function GozSay() {
             <MalzemeSecici etiket="Sistemde olmayan malzeme ekle" deger={eklenecek} degistir={setEklenecek} />
             <span className="tc-stok-dugmeler"><Dugme simge="plus" disabled={!ozet} onClick={ekle}>Sayıma ekle</Dugme></span>
           </div>
-          <p className="tc-stok-not">Boş bırakılan satır sayılmamış sayılır. Eşiği aşan fark onaya gider; {dortGoz ? 'sayımı yapan kişi kendi farkını onaylayamaz' : `${onaylayan} onaylar`}.</p>
+          <p className="tc-stok-not">Boş bırakılan satır sayılmamış sayılır. {onayaGiden.charAt(0).toLocaleUpperCase('tr')}{onayaGiden.slice(1)} onaya gider; {dortGoz ? 'sayımı yapan kişi kendi farkını onaylayamaz' : `${onaylayan} onaylar`}.</p>
           <div className="tc-stok-dugmeler">
             <Dugme simge="x" onClick={temizle}>Vazgeç</Dugme>
             <Dugme tur="birincil" simge="check" disabled={girilen === 0} yukleniyor={komut.isPending} onClick={gonder}>Sayımı kaydet</Dugme>

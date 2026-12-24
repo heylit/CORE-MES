@@ -7,10 +7,10 @@ import {
   uzakKendiligindenAcilir, sekmeKarari,
   acilisIsSirasi, isBasladiMi, basladiIletisi, sahaDevriIletisi,
   numuneBildirimi, bildirimGorevi, pencereBildirimleri, hazirlikMetni, hazirlikYarimdanAz,
-  mobilGorunumler, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
+  gorunumSekmesi, isAdimlari, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
-import { bildirimAdedi, gecerliIletiler, rozetYazisi, tekilIletiler, vardiyaHedefi, vardiyaHedefiMetni, yuzenBildirimVarMi, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
+import { bildirimAdedi, gecerliIletiler, rozetYazisi, tekilIletiler, vardiyaHedefi, vardiyaHedefiMetni, vardiyaHedefiSatiri, vardiyaBasiKayittan, sunucuIsEmriId, olcumuGeriAl, devirBasligi, devirNotuAnahtari, gosterilecekDevir, yuzenBildirimVarMi, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
 
 // Operatör ekranının yeni yazılan saf hesapları. Değerler uydurmadır.
 
@@ -427,25 +427,39 @@ describe('operatör hazırlığı sayacı (4272-1, Test B2)', () => {
   });
 });
 
-// 4637 F2: telefonda alt rıhtım Resim (varsa), Talimat, İşler, Rota, Daha; Bildirimler rıhtımda değil (zil); Daha kalanları taşır.
+// 4870: telefon ve dik tablette dört sekme; sekme eksilmez, rozetin sayısı adında okunur.
 describe('telefon sekmeleri', () => {
-  const D: KontrolTakvimi = { due: [], next: null, who: {}, why: {} };
-  const tum = (ozet: boolean, panel: boolean) => {
-    const l = mobilGorunumler(is(), ozet, panel, 'Tur', 'gauge', D, 2);
-    l.splice(l.findIndex((x) => x.id === 'steps'), 0, { id: 'tl', l: 'Talimat', simge: 'flag', n: 3 });
-    return l;
-  };
-  it.each([[false, false], [true, false], [false, true], [true, true]])('özetim %s, tur paneli %s', (ozet, panel) => {
-    const { sekmeler, daha } = telefonSekmeleri(tum(ozet, panel));
-    expect(sekmeler.map((x) => x.l)).toEqual([...(panel ? [] : ['Resim']), 'Talimat', 'İşler', 'Rota', 'Daha']);
-    expect(daha.map((x) => x.id)).toEqual([...(ozet ? ['ozet'] : []), ...(panel ? ['st'] : []), 'ana']);
-    expect(daha.some((x) => ['prod', 'queue', 'steps', 'draw', 'tl'].includes(x.id))).toBe(false);
+  it('dört sekme hep aynı sırada; sayı rozette ve adında, sıfırda ikisi de yok', () => {
+    const l = telefonSekmeleri({ olcu: 2, isler: 0, bildirim: 1 });
+    expect(l.map((x) => [x.id, x.l, x.n, x.ad])).toEqual([
+      ['prod', 'İşim', null, 'İşim'], ['draw', 'Resim ve ölçü', 2, 'Resim ve ölçü, 2 ölçü bekliyor'], ['queue', 'Sıradaki', null, 'Sıradaki'], ['bild', 'Bildirim', 1, 'Bildirim, 1 bildirim'],
+    ]);
   });
-  it('rozetler: İşler yeni iş sayısı, Talimat talimat sayısı; Bildirimler rıhtımda yok', () => {
-    const { sekmeler } = telefonSekmeleri(tum(false, false));
-    expect(sekmeler.find((x) => x.id === 'queue')?.n).toBe(2);
-    expect(sekmeler.find((x) => x.id === 'tl')?.n).toBe(3);
-    expect(sekmeler.some((x) => x.l === 'Bildirimler')).toBe(false);
+  it('talimat, rota, tür paneli, Özetim ve Analiz İşim sekmesindedir', () => {
+    expect(['prod', 'tl', 'steps', 'st', 'ozet', 'ana'].map(gorunumSekmesi)).toEqual(Array(6).fill('prod'));
+    expect(['draw', 'queue', 'bild'].map(gorunumSekmesi)).toEqual(['draw', 'queue', 'bild']);
+  });
+});
+
+describe('iş adımları (4870)', () => {
+  const g: Parameters<typeof isAdimlari>[0] = {
+    durum: 'queued', emirli: true, malzeme: 'tamam', gelen: 0, hazirlikEksigi: 2, ilk: 'bekliyor', olcu: 0, planli: true, cikan: 0, gonderildi: false, eylem: 'madde',
+  };
+  const hal = (ek: Partial<typeof g>) => isAdimlari({ ...g, ...ek }).map((x) => `${x.id}:${x.hal}${x.n ? `:${String(x.n)}` : ''}`);
+  it('sıradaki iş Şimdi satırınınkidir; biten işaretli, eksik sayılı', () => {
+    expect(hal({})).toEqual(['malzeme:bitti', 'hazirlik:simdi:2', 'ilk:sonra', 'uretim:sonra', 'olcum:sonra', 'gonder:sonra']);
+    expect(hal({ durum: 'running', hazirlikEksigi: 0, ilk: 'tamam', olcu: 3, eylem: 'measure' })).toEqual(['malzeme:bitti', 'hazirlik:bitti', 'ilk:bitti', 'uretim:sonra', 'olcum:simdi:3', 'gonder:sonra']);
+  });
+  it('ilk parça onaylanmadan ölçüm görevi İlk parça adımıdır', () => {
+    expect(hal({ durum: 'running', hazirlikEksigi: 0, eylem: 'sample' })).toContain('ilk:simdi');
+  });
+  it('görev yokken iş sürüyorsa Üretim, bitmişse ilk bitmeyen adım açıktır', () => {
+    expect(hal({ durum: 'running', hazirlikEksigi: 0, eylem: null })).toContain('uretim:simdi');
+    expect(hal({ durum: 'done', hazirlikEksigi: 0, ilk: 'tamam', cikan: 4, eylem: 'next' })).toEqual(['malzeme:bitti', 'hazirlik:bitti', 'ilk:bitti', 'uretim:bitti', 'olcum:bitti', 'gonder:simdi:4']);
+  });
+  it('okunamayan malzeme ve hazırlık bitmiş görünmez; emirsiz, plansız işte olmayan adım çizilmez', () => {
+    expect(hal({ durum: 'running', malzeme: null, hazirlikEksigi: null, eylem: 'finish' })).toEqual(['malzeme:sonra', 'hazirlik:sonra', 'ilk:sonra', 'uretim:simdi', 'olcum:sonra', 'gonder:sonra']);
+    expect(hal({ emirli: false, planli: false, ilk: 'yok', hazirlikEksigi: 0, eylem: 'start' })).toEqual(['hazirlik:sonra', 'uretim:simdi']);
   });
 });
 
@@ -537,8 +551,74 @@ describe('4637 vardiya hedefi (ortak uretimHedefi)', () => {
     expect(vardiyaHedefi({ vardiya, is: { ...is, empty: true }, baslangic: null, an: S })).toBeNull();
     // 4755: işlenecek parçası kalmayan CORE işinde hedef satırı yoktur; hedefi girilmemiş yerel işte süreden hesaplanır.
     expect(vardiyaHedefi({ vardiya, is: { ...is, target: 0, pkg: { tmi: { isEmriId: 7 } } as unknown as Is['pkg'] }, baslangic: null, an: S })).toBeNull();
-    expect(vardiyaHedefi({ vardiya, is: { ...is, target: 0 }, baslangic: null, an: S })?.hedef).toBeGreaterThan(0);
+    expect(vardiyaHedefi({ vardiya, is: { ...is, target: 0 }, baslangic: { at: S, good: 50 }, an: S })?.hedef).toBeGreaterThan(0);
     expect(vardiyaHedefiMetni(vardiyaHedefi({ vardiya: { ...vardiya, name: '—' }, is, baslangic: null, an: S })!)).toBe('Vardiya dışında hedef verilmez');
     expect(vardiyaHedefiMetni(vardiyaHedefi({ vardiya, is: { ...is, cycle: 0 }, baslangic: null, an: S })!)).toBe('Çevrim süresi yok');
+  });
+  it('5004: kayıt okunup iş başı bulunamazsa nedeni yazar; okunmadıysa, iş yeni başladıysa ya da başlamadıysa yazmaz', () => {
+    const g = { vardiya, is, baslangic: null, an: S + 3600e3, since: S, kayitOkundu: true };
+    expect(vardiyaHedefiSatiri(g)).toEqual({ metin: 'Hedef yok · başlama kaydı bulunamadı', geride: false });
+    expect(vardiyaHedefiSatiri({ ...g, since: null })?.metin).toContain('bulunamadı');
+    expect(vardiyaHedefiSatiri({ ...g, kayitOkundu: false })).toBeNull();
+    expect(vardiyaHedefiSatiri({ ...g, since: g.an - 2000 })).toBeNull();
+    expect(vardiyaHedefiSatiri({ ...g, is: { ...is, state: 'queued' } })).toBeNull();
+    expect(vardiyaHedefiSatiri({ ...g, vardiya: { ...vardiya, name: '—' } })?.metin).toBe('Vardiya dışında hedef verilmez');
+    expect(vardiyaHedefiSatiri({ ...g, baslangic: { at: S, good: 50 } })).toEqual({ metin: 'Vardiya hedefi 0 / 450 · 60 geride', geride: true });
+  });
+  it('4876: başı okunmamış işte hedef uydurulmaz; eksi düzeltme yapılanı sıfırın altına indirmez', () => {
+    expect(vardiyaHedefi({ vardiya, is, baslangic: null, an: S + 3600e3 })).toBeNull();
+    expect(vardiyaHedefi({ vardiya, is: { ...is, good: 38 }, baslangic: { at: S, good: 40 }, an: S + 3600e3 })).toMatchObject({ yapilan: 0 });
+  });
+});
+
+describe('4876 vardiya başı terminal kaydından', () => {
+  const S = Date.UTC(2026, 11, 20, 5, 0);
+  const olay = (at: number, state: string, pkgId = 'tmi-ie-7-p1') => ({ at, state, orderNo: 'ORN-1', pkgId });
+  const sayim = (at: number, delta: number, pkgId = 'tmi-ie-7-p1', kind = 'good') => ({ at, delta, kind, orderNo: 'ORN-1', pkgId });
+  const is = { no: 'ORN-1', pkgId: 'tmi-ie-7-p1', good: 20 };
+  it('vardiyada başlayan işte ilk başlama; durup sürmesi başı kaydırmaz', () => {
+    const k = { ev: [olay(S + 9e6, 'running'), olay(S + 6e6, 'stopped'), olay(S + 3e6, 'setup'), olay(S + 1e6, 'queued')], cn: [sayim(S + 4e6, 6), sayim(S + 5e6, -1), sayim(S + 5e6, 3, 'tmi-ie-7-p1', 'scrap')] };
+    expect(vardiyaBasiKayittan(k, is, S)).toEqual({ at: S + 3e6, good: 15 });
+  });
+  it('önceki vardiyadan süren işte vardiya başı; ondan önceki sayım yapılana girmez', () => {
+    const k = { ev: [olay(S - 9e6, 'running'), olay(S + 6e6, 'running')], cn: [sayim(S - 1, 9), sayim(S, 4)] };
+    expect(vardiyaBasiKayittan(k, is, S)).toEqual({ at: S, good: 16 });
+  });
+  it('öteki payın kaydı karışmaz; başlama kaydı yoksa null', () => {
+    const k = { ev: [olay(S + 1e6, 'running', 'tmi-ie-7-p2')], cn: [sayim(S + 2e6, 5, 'tmi-ie-7-p2')] };
+    expect(vardiyaBasiKayittan(k, is, S)).toBeNull();
+    expect(vardiyaBasiKayittan({ ev: [...k.ev, olay(S + 1e6, 'running')], cn: k.cn }, is, S)).toEqual({ at: S + 1e6, good: 20 });
+  });
+  it('sunucudan yalnız bütün adımın başı istenir; pay, emir paketi ve yerel iş kayıttan', () => {
+    expect(['tmi-ie-7', 'tmi-ie-7-p1', 'tmi-ue-7', 'yerel'].map((id) => sunucuIsEmriId({ id }))).toEqual([7, null, null, null]);
+  });
+});
+
+describe('4876 devir notu', () => {
+  const T = Date.UTC(2026, 11, 20, 5, 0);
+  const n = (note: string, at: number) => ({ note, by: 'ORN', at });
+  it('istasyonun kendi notu önce; yoksa istasyonsuz eski not yeri bilinmediği söylenerek; 12 saatten eski not görünmez', () => {
+    expect(devirNotuAnahtari('ORN-T1')).toBe('handover:ORN-T1');
+    expect(gosterilecekDevir(n('kendi', T - 1), n('eski', T), T)).toMatchObject({ note: 'kendi', yersiz: false });
+    expect(gosterilecekDevir(null, n('eski', T - 1), T)).toMatchObject({ note: 'eski', yersiz: true });
+    expect(gosterilecekDevir(n('kendi', T - 12 * 3600e3), n('eski', T - 1), T)?.note).toBe('eski');
+    expect(gosterilecekDevir(n('kendi', T - 12 * 3600e3), n('eski', T - 12 * 3600e3), T)).toBeNull();
+    expect([devirBasligi({ yersiz: false }), devirBasligi({ yersiz: true })]).toEqual(['Önceki vardiyadan not', 'Önceki vardiyadan not (istasyonu bilinmiyor)']);
+  });
+});
+
+// Ölçümün Geri al'ı kendi yazdığını döndürür; arada başkasının yazdığı ölçü silinmez.
+describe('olcumuGeriAl', () => {
+  const m = (v: number, at: number, who: 'op' | 'q' = 'op') => ({ v, ok: true, at, who });
+  it('kendi ölçüsünü siler ya da eskisine döndürür, arada gelen kalite ölçüsünü bırakır', () => {
+    const once = { 1: m(20, 1) }, yazilan = { 1: m(20.01, 2), 3: m(5, 2) }, kalite = m(30.4, 3, 'q');
+    expect(olcumuGeriAl({ ...yazilan, 2: kalite }, once, yazilan)).toEqual({ olcumler: { 1: once[1], 2: kalite }, geriAlinan: ['1', '3'] });
+  });
+  it('aynı ölçüyü arada kalite ölçtüyse kalitenin değeri kalır', () => {
+    const kalite = m(20.3, 3, 'q');
+    expect(olcumuGeriAl({ 1: kalite }, {}, { 1: m(20.01, 2) })).toEqual({ olcumler: { 1: kalite }, geriAlinan: [] });
+  });
+  it('sıfırlanan liste geri gelir', () => {
+    expect(olcumuGeriAl({}, { 1: m(20, 1) }, {})).toEqual({ olcumler: { 1: m(20, 1) }, geriAlinan: [] });
   });
 });

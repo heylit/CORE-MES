@@ -17,7 +17,7 @@ import { PlanliDuruslar } from '../pano/PlanliDuruslar.tsx';
 import { Secmeli, useSoyle } from '../pano/ortak.tsx';
 import { sayfaAdresi } from '../adresler.ts';
 import { useArkon, useBelgeler } from '../veri/baglam.ts';
-import { gecenSure, isPaketiMi, makineBilgisi, yuzde, type Satir } from './kurallar.ts';
+import { gecenSure, isPaketiMi, makineBilgisi, oranDisi, yapilanYok, yuzde, type Satir } from './kurallar.ts';
 import { DURUM, HAL, Hal, PAKET, durumu, ekipAdi, gunSaat, makineAdlari, satirAdi } from './sutunlar.tsx';
 
 // 4714: satırın penceresi. Tabloda sığmayan ayrıntı ve o makinenin ya da işin işlemleri buradadır; kayıtlar Bakım sayfasınınkidir.
@@ -32,7 +32,7 @@ const durumRozeti = (s: Pick<Satir, 'is' | 'ust'>) => { const d = durumu(s); ret
 // Karar bekleyen parça kalite oranına girmez; adedi oranın yanında yazılır.
 const kaliteMetni = (o: ReturnType<typeof makineBilgisi>['oee']): string =>
   [yuzde(o?.kalite), (o?.kararBekleyen ?? 0) > 0 ? `${String(o!.kararBekleyen)} parça karar bekliyor` : null].filter((x) => x !== null).join(' · ');
-const hedefMetni = (s: Satir): string | null => (s.hedef === null ? null : `${String(s.hedef.yapilan)} / ${s.hedef.planlanan === null ? '—' : String(s.hedef.planlanan)}`);
+const hedefMetni = (s: Satir): string | null => (s.hedef === null ? null : [...(yapilanYok(s.hedef) ? [] : [`${String(s.hedef.yapilan)} / ${s.hedef.planlanan === null ? '—' : String(s.hedef.planlanan)}`]), ...oranDisi(s.hedef)].join(' · '));
 // Sıra tek yerde, Kuyruk sekmesinde değişir.
 function SiraBagi() {
   const { acilabilir } = useArkon();

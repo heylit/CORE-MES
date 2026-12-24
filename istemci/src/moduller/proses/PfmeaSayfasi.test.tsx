@@ -15,7 +15,7 @@ vi.mock('../../ortak/veri/yetki.ts', async (asil) => ({
 
 // Biçim sunucunun cevabından (pfmea.test.ts PF-7); örnek veri uydurmadır.
 const op = (opNo: number, ad: string) => ({
-  opNo, ad, fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0,
+  operasyonId: opNo / 10, opNo, ad, fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0,
 });
 const parca = {
   malzeme: { no: 7, kod: 'ORN-PRC-1042', ad: 'Gövde flanşı' }, parcaRevizyonu: 'C', rota: { revizyon: 'B', acikTaslak: false }, halkalar: [],
@@ -23,15 +23,15 @@ const parca = {
 } as unknown as ProsesParcaCevabi;
 
 const zincir = {
-  sira: 1, zincirNo: 1, opNo: 10, islev: null, hataTuru: 'Çap büyük', etki: null, siddet: 9, neden: 'Uç aşınmış', olasilik: 5, onleme: null, tespit: null, tespitPuani: 5,
+  sira: 1, zincirNo: 1, operasyonId: 1, opNo: 10, islev: null, hataTuru: 'Çap büyük', etki: null, siddet: 9, neden: 'Uç aşınmış', olasilik: 5, onleme: null, tespit: null, tespitPuani: 5,
   balonNo: null, nedenIsOgesiSira: 1, aksiyonlar: [] as never[], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, gerekce: null, oncelik: 'yuksek', sonraOncelik: null,
 } as const;
 const dolu: PfmeaCevabi = {
   pfmea: {
-    surum: 4, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses', satirlar: [zincir], yayinlar: [],
+    surum: 4, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses', satirlar: [zincir], yayinlar: [], bosOperasyonlar: [], rotadanKalkanlar: [],
     kapsam: 'ORN kapsam', baslangic: '2026-12-01', hedefTarih: '2026-12-20', ekip: [{ ad: 'ORN Proses', gorev: 'Lider' }],
-    isOgeleri: [{ sira: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }, { sira: 2, opNo: 10, tur: 'insan', ad: 'Operatör' }, { sira: 3, opNo: 20, tur: 'makine', ad: 'ORN-F02' }],
-    islevler: [{ sira: 1, opNo: 10, isOgesiSira: null, metin: 'Çapı işle', balonNo: 1 }, { sira: 2, opNo: 10, isOgesiSira: 1, metin: 'Devri sağla', balonNo: null }],
+    isOgeleri: [{ sira: 1, operasyonId: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }, { sira: 2, operasyonId: 1, opNo: 10, tur: 'insan', ad: 'Operatör' }, { sira: 3, operasyonId: 2, opNo: 20, tur: 'makine', ad: 'ORN-F02' }],
+    islevler: [{ sira: 1, operasyonId: 1, opNo: 10, isOgesiSira: null, metin: 'Çapı işle', balonNo: 1 }, { sira: 2, operasyonId: 1, opNo: 10, isOgesiSira: 1, metin: 'Devri sağla', balonNo: null }],
   },
   apKurallari: [{ siddet: [9, 10], olasilik: [1, 10], tespit: [1, 10], oncelik: 'yuksek' }, { siddet: [1, 10], olasilik: [1, 10], tespit: [1, 10], oncelik: 'dusuk' }],
   apVarsayilan: true,
@@ -42,7 +42,7 @@ const dolu: PfmeaCevabi = {
 const panoSatiri = (no: number, kod: string, ek: Partial<ProsesPanoSatiri> = {}): ProsesPanoSatiri => ({
   malzeme: { no, kod, ad: `ORN parça ${String(no)}` }, rotaRevizyonu: 'B', acikEmir: 0, pfmea: null, nc: null, ...ek,
 });
-const ozet = (ek: Partial<NonNullable<ProsesPanoSatiri['pfmea']>> = {}) => ({ zincir: 3, yuksek: 1, orta: 1, dusuk: 1, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, ...ek });
+const ozet = (ek: Partial<NonNullable<ProsesPanoSatiri['pfmea']>> = {}) => ({ zincir: 3, yuksek: 1, orta: 1, dusuk: 1, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, gecikenAksiyon: 0, ...ek });
 const pano: ProsesPanoCevabi = {
   apVarsayilan: false,
   satirlar: [
@@ -54,7 +54,7 @@ const pano: ProsesPanoCevabi = {
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(cevap: PfmeaCevabi) {
+function sunucuKur(cevap: PfmeaCevabi, parcaCevabi: ProsesParcaCevabi = parca) {
   const yollar: string[] = [];
   const govdeler: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
@@ -62,7 +62,7 @@ function sunucuKur(cevap: PfmeaCevabi) {
     yollar.push(yol);
     if (istek?.method === 'POST') { govdeler.push(JSON.parse(String(istek.body))); return json(200, yol.endsWith('/yayinla') ? { revizyon: 1 } : { surum: 5 }); }
     if (yol === '/proses/pano') return json(200, pano);
-    if (yol.startsWith('/proses/parca?')) return json(200, parca);
+    if (yol.startsWith('/proses/parca?')) return json(200, parcaCevabi);
     if (yol.startsWith('/proses/pfmea?')) return json(200, cevap);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -139,10 +139,10 @@ describe('PFMEA sayfası (3923-2)', () => {
     const g = yollar.govdeler[0] as { surum: number; isOgeleri: { sira: number; opNo: number; tur: string; ad: string }[]; islevler: unknown[] };
     expect(g.surum).toBe(4);
     expect(g.isOgeleri).toEqual([
-      { sira: 3, opNo: 20, tur: 'makine', ad: 'ORN-F02' }, { sira: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }, { sira: 4, opNo: 10, tur: 'ortam', ad: 'Kesme sıvısı' },
+      { sira: 3, operasyonId: 2, opNo: 20, tur: 'makine', ad: 'ORN-F02' }, { sira: 1, operasyonId: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }, { sira: 4, operasyonId: 1, opNo: 10, tur: 'ortam', ad: 'Kesme sıvısı' },
     ]);
     expect(g.islevler).toEqual([
-      { sira: 1, opNo: 10, isOgesiSira: null, metin: 'Çapı işle', balonNo: 1 }, { sira: 2, opNo: 10, isOgesiSira: 1, metin: 'Devri sağla', balonNo: null },
+      { sira: 1, operasyonId: 1, opNo: 10, isOgesiSira: null, metin: 'Çapı işle', balonNo: 1 }, { sira: 2, operasyonId: 1, opNo: 10, isOgesiSira: 1, metin: 'Devri sağla', balonNo: null },
     ]);
   });
 
@@ -263,17 +263,140 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     expect(screen.getByText(/Öncelik Yüksek/, { selector: 'small' })).toBeTruthy();
     cleanup();
 
-    const yayinlar = [{ revizyon: 1, pfmeaSurum: 3, yayin: '2026-11-29T10:00:00.000Z', yayinlayan: 'ORN Kalite' }];
+    const yayinlar = [
+      { revizyon: 2, pfmeaSurum: 3, yayin: '2026-11-30T10:00:00.000Z', yayinlayan: 'ORN Kalite' }, { revizyon: 1, pfmeaSurum: 2, yayin: '2026-11-29T10:00:00.000Z', yayinlayan: 'ORN Kalite' },
+    ];
     const yollar = sunucuKur({ ...dolu, pfmea: { ...dolu.pfmea!, satirlar: [{ ...zincir, gerekce: 'ORN mevcut kontrol yeterli' }], yayinlar } });
     cizdir();
     fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
-    expect(await screen.findByText(/Rev 1 yayınından sonra PFMEA değişti/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Yazdırılabilir görünüm' }).getAttribute('href')).toBe('/proses/pfmea/yazdir?malzemeNo=7&revizyon=1');
-    fireEvent.click(screen.getByRole('button', { name: 'Rev 2 olarak yayınla' }));
-    const onay = await screen.findByRole('dialog', { name: 'PFMEA Rev 2 yayınla' });
+    expect(await screen.findByText(/Rev 2 yayınından sonra PFMEA değişti/)).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'Yazdırılabilir görünüm' }).map((x) => x.getAttribute('href')))
+      .toEqual([2, 1].map((r) => `/proses/pfmea/yazdir?malzemeNo=7&revizyon=${String(r)}`));
+    const dugme = (): HTMLButtonElement => screen.getByRole('button', { name: 'Rev 3 olarak yayınla' });
+    const kosul = (): string | null | undefined => screen.getByText('Her operasyonda hata zinciri ya da gerekçe').closest('li')?.getAttribute('data-tamam');
+    expect([dugme().disabled, kosul()], 'OP 20 boş, gerekçesi yok').toEqual([true, 'false']);
+    expect(screen.getByText('Önce yayın kapısındaki eksikleri tamamlayın.')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /OP 10/ }), 'zinciri olan operasyona sorulmaz').toBeNull();
+    const alan = screen.getByRole('textbox', { name: /OP 20 · Freze: neden hata zinciri yok/ });
+    fireEvent.change(alan, { target: { value: '   ' } });
+    expect(dugme().disabled, 'boşluk gerekçe değildir').toBe(true);
+    fireEvent.change(alan, { target: { value: ' ORN yalnız taşıma ' } });
+    expect([dugme().disabled, kosul()]).toEqual([false, 'true']);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Yayın ve revizyonlar' })).getByRole('button', { name: 'Kapat' }));
+    await vi.waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Yayın ve revizyonlar' })).toBeNull(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Yayınla' }));
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ })).value, 'pencere kapanınca yazılan silinmez').toBe(' ORN yalnız taşıma ');
+    fireEvent.click(dugme());
+    const onay = await screen.findByRole('dialog', { name: 'PFMEA Rev 3 yayınla' });
     fireEvent.click(within(onay).getByRole('button', { name: 'Yayınla' }));
     await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/yayinla'); });
-    expect(yollar.govdeler[0]).toEqual({ surum: 4 });
+    expect(yollar.govdeler[0]).toEqual({ surum: 4, bosOperasyonlar: [{ operasyonId: 2, gerekce: 'ORN yalnız taşıma' }] });
+    await vi.waitFor(() => { expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ }).value, 'yayından sonra yazılan silinir').toBe(''); });
+  });
+
+  it('son yayının gerekçesi yeni yayında hazır gelir; okuyan rol alanı görmez (4967 PR-1)', async () => {
+    const pfmea = { ...dolu.pfmea!, satirlar: [{ ...zincir, gerekce: 'ORN gerekçe' }], bosOperasyonlar: [{ operasyonId: 1, gerekce: 'ORN eski neden' }, { operasyonId: 2, gerekce: 'ORN önceki neden' }] };
+    const yollar = sunucuKur({ ...dolu, pfmea });
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ })).value).toBe('ORN önceki neden');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Rev 1 olarak yayınla' }).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Rev 1 olarak yayınla' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'PFMEA Rev 1 yayınla' })).getByRole('button', { name: 'Yayınla' }));
+    await vi.waitFor(() => { expect(yollar.govdeler).toHaveLength(1); });
+    expect(yollar.govdeler[0], 'zinciri sonradan yazılan OP 10 gerekçesiz gider').toMatchObject({ bosOperasyonlar: [{ operasyonId: 2, gerekce: 'ORN önceki neden' }] });
+    cleanup();
+    islemler.liste = ['proses.oku'];
+    sunucuKur({ ...dolu, pfmea });
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Revizyonlar' }));
+    await screen.findByRole('heading', { name: 'Yayın kapısı' });
+    expect(screen.queryByRole('textbox', { name: /OP 20/ })).toBeNull();
+  });
+
+  // 4991: rota yeniden dizilince (Freze başa) numaralar değişir; kayıtlar kimlikle kendi operasyonunda kalır.
+  const dizilmis = { ...parca, operasyonlar: [{ ...op(20, 'Freze'), opNo: 10 }, { ...op(10, 'Torna'), opNo: 20 }] };
+  const belirsiz = { ...zincir, sira: 2, zincirNo: 2, operasyonId: null, opNo: 10, hataTuru: 'ORN eski zincir', nedenIsOgesiSira: null };
+  const kalkan = { ...zincir, sira: 3, zincirNo: 3, operasyonId: 9, opNo: 20, hataTuru: 'ORN kalkan zincir', nedenIsOgesiSira: null };
+  const karisik: PfmeaCevabi = { ...dolu, pfmea: {
+    ...dolu.pfmea!, satirlar: [{ ...zincir, opNo: 20 }, belirsiz, kalkan], rotadanKalkanlar: [{ operasyonId: 9, opNo: 20, ad: 'Taşlama' }],
+    isOgeleri: [], islevler: [{ sira: 1, operasyonId: null, opNo: 10, isOgesiSira: null, metin: 'ORN işlev', balonNo: null }],
+  } };
+
+  it('kayıt numaraya değil operasyona bağlı: dizilen rotada zincir kendi grubunda, belirsiz ve kalkan ayrı grupta (4991)', async () => {
+    sunucuKur(karisik, dizilmis);
+    cizdir();
+    const rota = await screen.findByRole('list', { name: 'Rota adımları' });
+    expect(within(rota).getAllByRole('listitem').map((l) => [l.querySelector('.tc-proses-pf-adim-no')!.textContent, l.querySelector('b')!.textContent, l.textContent!.includes('Zincir yok')])).toEqual([
+      ['OP 10', 'Freze', true], ['OP 20', 'Torna', false], ['Eski OP 10', 'Operasyonu belirsiz', false], ['OP —', 'Taşlama', false],
+    ]);
+    const gruplar = [...screen.getByRole('table', { name: 'PFMEA matrisi' }).querySelectorAll('.tc-proses-pf-op b')].map((b) => b.textContent);
+    expect(gruplar).toEqual(['OP 10 · Freze', 'OP 20 · Torna', 'Eski OP 10 · operasyonu belirsiz', 'Rotadan kalktı · Taşlama']);
+    expect(screen.getAllByRole('button', { name: /için zincir ekle/ }).map((b) => b.textContent), 'belirsiz ve kalkan gruba zincir eklenmez').toEqual(['OP 10 için zincir ekle', 'OP 20 için zincir ekle']);
+    expect(screen.getByText(/2 adım · fason 0 · zincirsiz 1 · bağlanacak 2/)).toBeTruthy();
+  });
+
+  it('belirsiz grup tek seferde operasyona bağlanır; hedef yalnız rotadaki operasyon (4991)', async () => {
+    const yollar = sunucuKur(karisik, dizilmis);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Eski OP 10 · operasyonu belirsiz: operasyona bağla' }));
+    const p = await screen.findByRole('dialog', { name: 'Operasyona bağla · Eski OP 10 · operasyonu belirsiz' });
+    expect(within(p).getByText(/1 zincir, 0 iş öğesi ve 1 işlev/)).toBeTruthy();
+    expect(within(p).getAllByRole('term').map((x) => [x.textContent, x.nextElementSibling?.textContent]), 'ne taşınacağı adıyla yazılır')
+      .toEqual([['Hata türleri', 'ORN eski zincir'], ['İşlevler', expect.any(String)]]);
+    const secim = within(p).getByRole<HTMLSelectElement>('combobox', { name: 'Operasyon' });
+    expect([...secim.options].map((o) => o.textContent)).toEqual(['Seçilmedi', 'OP 10 · Freze', 'OP 20 · Torna']);
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    expect(await within(p).findByText('Operasyon seçilmeli.')).toBeTruthy();
+    fireEvent.change(secim, { target: { value: '1' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/operasyon-tasi'); });
+    expect(yollar.govdeler).toEqual([{ surum: 4, kaynak: { operasyonId: null, opNo: 10 }, hedefOperasyonId: 1 }]);
+    expect(await screen.findByText('Kayıtlar OP 20 · Torna operasyonuna bağlandı.')).toBeTruthy();
+  });
+
+  it('belirsiz zincir Freze\'yi doldurmaz: yayın gerekçe ister ve belirsizi söyler; okuyan rol bağlayamaz (4991)', async () => {
+    sunucuKur(karisik, dizilmis);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
+    expect(await screen.findByRole('textbox', { name: /OP 10 · Freze: neden hata zinciri yok/ })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /Torna: neden/ })).toBeNull();
+    expect(screen.getByText(/1 zincirin operasyonu belirsiz/)).toBeTruthy();
+    cleanup();
+    islemler.liste = ['proses.oku'];
+    sunucuKur(karisik, dizilmis);
+    cizdir();
+    await screen.findByRole('list', { name: 'Rota adımları' });
+    expect(screen.queryByRole('button', { name: /operasyona bağla/i })).toBeNull();
+  });
+
+  it('kontrol planı adayları operasyonu kimlikle yazar: aynı numaralı bugünkü operasyon sanılmaz (4991)', async () => {
+    sunucuKur({ ...karisik, pfmea: { ...karisik.pfmea!, satirlar: karisik.pfmea!.satirlar.map((s) => ({ ...s, oncelik: 'yuksek' as const })) } }, dizilmis);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
+    const bolum = (await screen.findByRole('heading', { name: 'Kontrol planı adayları' })).closest('section')!;
+    expect(within(bolum).getAllByRole('listitem').map((l) => l.querySelector('span')!.textContent!.split(' · ').slice(0, 2).join(' · ').replace(/ · ORN.*| · Çap.*/, ''))).toEqual(['OP 20', 'Eski OP 10 · operasyonu belirsiz', 'Rotadan kalktı · Taşlama']);
+  });
+
+  it('bütün operasyonlar dolu olsa da yayın penceresi belirsiz zinciri söyler (4991)', async () => {
+    const s = karisik.pfmea!.satirlar;
+    sunucuKur({ ...karisik, pfmea: { ...karisik.pfmea!, satirlar: [...s, { ...s[0]!, sira: 4, zincirNo: 4, operasyonId: 2, opNo: 10, hataTuru: 'ORN yeni zincir' }] } }, dizilmis);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
+    expect(await screen.findByRole('heading', { name: 'Yayın kapısı' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /neden hata zinciri yok/ })).toBeNull();
+    expect(screen.getByText(/1 zincirin operasyonu belirsiz/)).toBeTruthy();
+  });
+
+  it('belirsiz zincir düzenlenince dokunulmayan operasyonu olduğu gibi gider (4991)', async () => {
+    const yollar = sunucuKur(karisik, dizilmis);
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'İş öğesi · ORN eski zincir · tam formda düzenle' }));
+    const f = await screen.findByRole('dialog');
+    expect(within(f).getByRole<HTMLSelectElement>('combobox', { name: 'Operasyon' }).selectedOptions[0]!.textContent).toBe('Eski OP 10 · operasyonu belirsiz');
+    fireEvent.click(within(f).getByRole('button', { name: 'Kaydet' }));
+    await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/kaydet'); });
+    expect((yollar.govdeler[0] as { satirlar: { operasyonId: number | null; opNo: number }[] }).satirlar.map((s) => [s.operasyonId, s.opNo])).toEqual([[1, 20], [null, 10], [9, 20]]);
   });
 
   it('okuyan rolde yayın düğmesi yok; yayında olan sürüm yeniden yayınlanamaz', async () => {
@@ -283,6 +406,7 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
     expect(await screen.findByText('Şimdiki sürüm Rev 1 olarak yayında.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Rev 2 olarak yayınla' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('textbox', { name: /neden hata zinciri yok/ }), 'yayında olan sürüme gerekçe sorulmaz').toBeNull();
     cleanup();
     islemler.liste = ['proses.oku'];
     sunucuKur({ ...dolu, pfmea: { ...dolu.pfmea!, yayinlar } });

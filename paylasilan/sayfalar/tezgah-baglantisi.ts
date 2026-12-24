@@ -2,7 +2,7 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 
 // Deneme sayfası (kart 3373): yalnız bayraklı yönetici görür; SmartES'in altında durur.
 export const TEZGAH_BAGLANTISI_SAYFALARI = [
-  { yol: '/tezgah-baglantisi', islem: 'sayfa.tezgah-baglantisi', baslik: 'Tezgâh bağlantısı (deneme)', simge: 'chart', grup: 'Yönetim', sira: 9 },
+  { yol: '/tezgah-baglantisi', islem: 'sayfa.tezgah-baglantisi', baslik: 'Tezgâh bağlantısı', simge: 'chart', grup: 'Yönetim', sira: 9 },
 ] as const satisfies readonly SayfaTanimi[];
 
 export const TEZGAH_BAGLANTISI_IKINCI_MENU = {

@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import type { MakineDurumu } from './durum.ts';
@@ -29,10 +29,13 @@ interface Ozellikler {
 export function OzetKatmani({ acik, ustYazi, baslik, satirlar, birincil, ek, kapatMetni = 'Kapat', kapat }: Ozellikler) {
   const kutu = useKatman<HTMLDivElement>(acik, kapat);
   const baslikKimlik = useId();
+  // Alttaki birincil eyleme düşen odak uzun özeti sonuna kaydırır; başlık ve ek içeriğin başı görünmeden açılmasın.
+  const perde = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (acik && perde.current) perde.current.scrollTop = 0; }, [acik]);
   if (!acik) return null;
 
   return createPortal(
-    <div className="tc-ozet-perde" onMouseDown={(o) => { if (o.target === o.currentTarget) kapat(); }}>
+    <div ref={perde} className="tc-ozet-perde" onMouseDown={(o) => { if (o.target === o.currentTarget) kapat(); }}>
       <div ref={kutu} className="tc-ozet" role="dialog" aria-modal="true" aria-labelledby={baslikKimlik} tabIndex={-1}>
         <div className="tc-ozet-damga" aria-hidden="true"><Simge ad="check" boyut="b" /></div>
         {ustYazi && <span className="tc-ozet-ust">{ustYazi}</span>}

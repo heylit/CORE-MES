@@ -16,25 +16,19 @@ const bolumAc = async () => {
   return bolge;
 };
 
-describe('Düzenle düğmesinin yeri ve gövde boyu (3095)', () => {
-  it('Düzenle ve Panel revizyon çubuğunda; düzenlerken Bitir ve Panel düzenleme çubuğunda; palet düğmesi yok (3295 a)', async () => {
+describe('Rota satırı ve gövde boyu (3095)', () => {
+  it('Panel rota satırındadır, şemada ve tabloda; Düzenle, Bitir ve palet düğmesi yok (3295 a, 4878 a)', async () => {
     const bolge = await bolumAc();
     // 4521: üst alan revizyon satırıyla tek satırdır; ayrı üst kutu çizilmez.
     expect(bolge.querySelector('.tc-rr1-top')).toBeNull();
     const rev = bolge.querySelector('.tc-rr1-revbar') as HTMLElement;
-    fireEvent.click(within(rev).getByRole('button', { name: 'Düzenle' }));
-    const cubuk = within(rev).getByRole('toolbar', { name: 'Rota düzenleme' });
-    expect(within(cubuk).getByRole('button', { name: 'Bitir' })).toBeTruthy();
+    const cubuk = within(rev).getByRole('toolbar', { name: 'Rota' });
     expect(within(bolge).queryByRole('button', { name: 'Operasyon paleti' })).toBeNull();
     expect(within(cubuk).getByRole('button', { name: 'Düzenleme paneli' })).toBeTruthy();
     expect(within(bolge).getAllByRole('button', { name: 'Düzenleme paneli' })).toHaveLength(1);
-  });
-
-  it('akış tablosunda da Düzenle revizyon satırındadır', async () => {
-    const bolge = await bolumAc();
     fireEvent.click(within(bolge).getByRole('button', { name: /Akış tablosu/ }));
-    const rev = bolge.querySelector('.tc-rr1-revbar') as HTMLElement;
-    expect(within(rev).getByRole('button', { name: 'Düzenle' })).toBeTruthy();
+    expect(within(rev).getByRole('button', { name: 'Düzenleme paneli' })).toBeTruthy();
+    expect(within(bolge).queryByRole('button', { name: /^(Düzenle|Bitir)$/ })).toBeNull();
   });
 
   it('kalan boy: kabın görünen boyundan gövde dışındaki içerik düşülür', () => {

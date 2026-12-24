@@ -63,7 +63,7 @@ async function akisOzeti(db: Db, a: YonetimAkisi, baglantiAcik: boolean, sonlar:
 
 export async function yonetimOzeti(db: Db, simdi: Date, kopru: KopruIstemcisi | null = ortamKoprusu): Promise<EntegrasyonYonetimiCevabi> {
   const baglantiAcik = (await sistemAyariOku(db, 'logo.baglanti')) === true;
-  const sonlar = new Map((await s.gunlukSonlari(db)).map((g) => [g.akis, g]));
+  const sonlar = new Map((await s.gunlukSonlari(db, simdi)).map((g) => [g.akis, g]));
   const bekleyen = new Map((await s.bekleyenGidenler(db)).map((b) => [b.belgeTuru, b.sayi]));
   const akislar: EntegrasyonAkisi[] = [];
   for (const a of YONETIM_AKISLARI) akislar.push(await akisOzeti(db, a, baglantiAcik, sonlar, bekleyen));

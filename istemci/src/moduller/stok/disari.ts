@@ -6,8 +6,8 @@ import { AgHatasi, api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TESLIM_KUTUSU, isMalzemeleriAnahtari } from './is-malzeme-durumu.ts';
 import { birimliMiktar } from './gorunum.ts';
-import { teslimOkutIletisi } from './okut-akisi.ts';
 import { hataMetni, korumaliPost } from './ortak.tsx';
+import { etiketEngeli } from './teslim-onayi-kurallar.ts';
 import { paneliAc, type PanelIstemi } from './panel-olayi.ts';
 // Başlatırken girdi eksikse operatör ekranı Malzeme · Teslim panelini o malzemeyle açtırır (kart #1289); panel bu modüldedir.
 export const MALZEME_TESLIM_AC = 'tmi:malzeme-teslim-ac';
@@ -16,7 +16,7 @@ export interface MalzemeTeslimOdagi { istasyonId: number; uretimEmriId: number; 
 export function isMalzemesiniAc(odak: MalzemeTeslimOdagi): void {
   window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: odak }));
 }
-export { durumMetni, useIsMalzemeDurumu, useIsMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
+export { baslatmaMalzemesiMetni, durumMetni, useBaslatmaMalzemesi, useIsMalzemeDurumu, useIsMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
 export { buradaUretilen, CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
 export { adetMetni } from './parca-adedi.ts';
@@ -148,13 +148,8 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
       return teslim === null ? { tur: 'ileti', metin: `Kod tanınmadı: ${kod}`, alindi: false } : { tur: 'kart', teslim };
     }
     const t = c.teslim;
-    const burada = istasyonId !== null && t.hedef.istasyonId === istasyonId;
-    if (!burada || (c.eylem !== 'teslim-al' && c.eylem !== 'isi-ac' && c.eylem !== 'ise-git')) {
-      // Okutanın kapsamındaki başka istasyonun etiketi: "teslim alın" denmez, yeri söylenir.
-      const metin = !burada && c.eylem === 'teslim-al' ? `${t.no}: yolda, hedef ${t.hedef.ad ?? t.hedef.kod}; orada teslim alınır.`
-        : !burada && (c.eylem === 'isi-ac' || c.eylem === 'ise-git') ? `${t.no}: iş ${t.hedef.ad ?? t.hedef.kod} istasyonunda.` : teslimOkutIletisi(c);
-      return { tur: 'ileti', metin, alindi: false };
-    }
+    const engel = etiketEngeli(c, istasyonId);
+    if (engel !== null) return { tur: 'ileti', metin: engel, alindi: false };
     if (c.eylem === 'teslim-al') {
       try { await korumaliPost(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar }); } catch (h) { return { tur: 'ileti', metin: `${t.no}: teslim alınamadı; iş açılmadı. ${hataMetni(h)}`, alindi: false }; }
       void istemci.invalidateQueries({ queryKey: TESLIM_KUTUSU });
@@ -171,6 +166,13 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
   };
   return { yetkili, gelenler: kutu.data?.gelenler ?? null, isGirdileri, kartiAl, etiketiAl, etiketinEmri, teslimdenKart };
 }
+// 4868: okutunca açılan onay kutusu; terminale bağlanınca kartiAl ve etiketiAl kalkar.
+export { useTeslimOnayi, type OkutmaCevabi } from './teslim-onayi.tsx';
+export type { OkunanIs, TeslimSonucu } from './teslim-onayi-kurallar.ts';
+// 4868 D1c: İşim ekranının Malzeme, Gönder ve Diğer bölümü ile sıradaki malzeme işi; okutma ve onay kutusu içindedir.
+export { useIsim, type IsimIstemi } from './Isim.tsx';
+export { parcaAdi, parcaMiktari } from './isim-metinleri.ts';
+export type { SiradakiMalzeme } from './isim-kurallar.ts';
 export { BEKLEYEN_SAYFA_BOYU, TerminalMalKabul, useBekleyenKabulSayisi } from './TerminalMalKabul.tsx';
 export { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type KabulLotu } from './TerminalKabul.tsx';
 export type { YazilanKabul } from './PanelMalKabul.tsx';

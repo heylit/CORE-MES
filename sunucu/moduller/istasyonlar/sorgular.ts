@@ -669,8 +669,13 @@ export function kisiYetkinlikleriniKilitle(db: Db, kisiId: number): Promise<Yetk
   );
 }
 
-export async function yetkinlikEkle(db: Db, kisiId: number, istasyonId: number, verenKisiId: number): Promise<void> {
-  await db.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id, veren_kisi_id, verilme) VALUES ($1, $2, $3, now())', [kisiId, istasyonId, verenKisiId]);
+export async function yetkinlikEkle(
+  db: Db, kisiId: number, istasyonId: number, verenKisiId: number, a: { gecerlilikBitis: string | null; dayanak: string | null },
+): Promise<void> {
+  await db.sorgu(
+    'INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id, veren_kisi_id, verilme, gecerlilik_bitis, dayanak) VALUES ($1, $2, $3, now(), $4, $5)',
+    [kisiId, istasyonId, verenKisiId, a.gecerlilikBitis, a.dayanak],
+  );
 }
 
 export async function yetkinlikKaldir(db: Db, kisiId: number, istasyonId: number): Promise<void> {

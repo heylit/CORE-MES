@@ -30,9 +30,9 @@ describe('eski Rota adresleri', () => {
     ['/rota/operasyonlar', '/recete-rota/schema'],
     ['/rota/sablonlar', '/recete-rota/rota-sablonlari'],
     ['/rota/operator', '/recete-rota/schema'],
-    ['/rota/stok', '/recete-rota/stock'],
-    ['/rota/malzemeler', '/recete-rota/items'],
-    ['/rota/kaynaklar', '/recete-rota/res'],
+    ['/rota/stok', '/stok/malzemeler?gorunum=sahipsiz'],
+    ['/rota/malzemeler', '/malzemeler'],
+    ['/rota/kaynaklar', '/istasyonlar'],
     ['/rota/plan', '/recete-rota/plan'],
     ['/rota/plan-studyosu', '/recete-rota/studio'],
     ['/rota/kanban', '/recete-rota/kanban'],
@@ -51,7 +51,7 @@ describe('eski Rota adresleri', () => {
     const maddeler: readonly { yol: string }[] = menu.gruplar.flatMap((g): readonly { yol: string }[] => g.maddeler);
     for (const madde of maddeler) {
       ac(madde.yol);
-      expect((await screen.findByText(/^Konum \/recete-rota\//)).textContent, madde.yol).toMatch(/^Konum \/recete-rota\//);
+      expect((await screen.findByText(/^Konum /)).textContent, madde.yol).toMatch(/^Konum \/(?!rota)/);
       cleanup();
     }
   });

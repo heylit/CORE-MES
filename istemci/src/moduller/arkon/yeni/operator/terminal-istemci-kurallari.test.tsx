@@ -180,7 +180,7 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
   const ONCE = [adim(1, 'ORN aparatı bağla', 'on_hazirlik')];
   it('Direkt geç: sormadan başlar, atlanan madde CORE\'a yine yazılır', async () => {
     const { istekler, atlama } = kur({ [TALIMAT]: 'gec' }, 20, ONCE);
-    expect(await screen.findByRole('button', { name: '1 zorunlu madde eksik' }, { timeout: 10000 })).toBeTruthy();
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('ORN aparatı bağla'); }, { timeout: 10000 });
     await baslat(istekler);
     expect(screen.queryByRole('dialog', { name: /zorunlu madde eksik/ })).toBeNull();
     await waitFor(() => { expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]); }, { timeout: 10000 });
@@ -188,7 +188,7 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
 
   it('Durdur: pencerede "Yine de başlat" yok, iş başlamaz', async () => {
     const { istekler, atlama } = kur({ [TALIMAT]: 'durdur' }, 20, ONCE);
-    expect(await screen.findByRole('button', { name: '1 zorunlu madde eksik' }, { timeout: 10000 })).toBeTruthy();
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('ORN aparatı bağla'); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' });
@@ -203,7 +203,7 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
   // 4273 madde 6 (Test O4, O4b): Gerekçeyle geç'te talimat penceresi gerekçe ister; gövde kural ve eylemi taşır.
   it('Gerekçeyle geç: başlatırken gerekçe ister, gerekçe CORE\'a yazılınca başlar (talimat-eksigi, baslat)', async () => {
     const { istekler, atlama, gecisler } = kur({ [TALIMAT]: 'sor' }, 20, ONCE);
-    expect(await screen.findByRole('button', { name: '1 zorunlu madde eksik' }, { timeout: 10000 })).toBeTruthy();
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('ORN aparatı bağla'); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' });

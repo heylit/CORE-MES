@@ -10,7 +10,7 @@ import { yeniKimlik } from './useRotaDuzeni.ts';
 import { bagMetni, fasonAdi, renkSinifi, type RotaEkrani } from './ortak.tsx';
 import { SablonSecici } from './SablonSecici.tsx';
 import { OperasyonSeridi } from './OperasyonSeridi.tsx';
-import type { Operasyon } from './kurallar.ts';
+import { istasyonBos, terminBos, type EksikAlani, type Operasyon } from './kurallar.ts';
 import { TalimatIsareti, useTalimatIsareti } from './AdimTalimati.tsx';
 import type { TalimatKaynagi } from '../sartnameler/kurallar.ts';
 import { SureSeridi, sureGirdisi, type YmSatiri } from './SureSeridi.tsx';
@@ -143,14 +143,21 @@ function HatKarti({ r, d, a, t, secili, suruk, talimat }: {
   const miktar = d.adimlar.find((x) => x.a.id === a.id)?.miktar ?? d.miktar;
   const dk = sureGirdisi(r, d)(a).dk;
   const yer = fason ? `Fason: ${a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : 'firma seçilmedi'}` : ist ? `${ist.code} ${ist.name}` : 'İstasyon seçilmedi';
+  // Karttaki eksik yazısına dokunmak imleci doğrudan o alana götürür; klavyeden aynı yol "Eksikler" listesidir.
+  const yerEksigi: EksikAlani | undefined = fason ? (a.fasonId ? undefined : 'firma') : istasyonBos(a) ? 'istasyon' : undefined;
+  const sureEksigi: EksikAlani | undefined = terminBos(a) ? 'termin' : islemSuresiBos(a) ? 'sure' : istasyonBos(a) ? 'istasyon' : undefined;
   return (
     <button
       type="button" data-hk={a.id}
       className={`tc-rr1-hk ${ist ? renkSinifi(ist.id) : 'tc-rr1-renk-yok'}${secili ? ' tc-rr1-secili' : ''}${t?.kritik ? ' tc-rr1-hk-kritik' : ''}${fason ? ' tc-rr1-hk-fason' : ''}`}
-      onClick={() => { r.sec({ tur: 'adim', urunId: d.id, adimId: a.id, seq: a.seq, miktar }); }}
+      onClick={(e) => {
+        const alan = (e.target as HTMLElement).closest<HTMLElement>('[data-eksik]')?.dataset.eksik as EksikAlani | undefined;
+        if (alan) r.eksigeGit(d.id, a.id, alan);
+        else r.sec({ tur: 'adim', urunId: d.id, adimId: a.id, seq: a.seq, miktar });
+      }}
       aria-label={`${adimAdi(a)} ${op?.name ?? 'Operasyon seç'}`} aria-pressed={secili}
       draggable={suruk !== null}
-      onDragStart={suruk ? (e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(d.id, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); suruk.basla(a.id); } : undefined}
+      onDragStart={suruk ? (e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(r.duzen, d.id, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); suruk.basla(r.duzen.satirKimligi(d.id, a.id)); } : undefined}
       onDragEnd={suruk ? () => { r.surukleBitti(); suruk.bitir(); } : undefined}
     >
       <span className="tc-rr1-hk-bar">
@@ -158,10 +165,10 @@ function HatKarti({ r, d, a, t, secili, suruk, talimat }: {
         <span className="tc-rr1-oseq" title={a.opNo === null ? 'Yeni adım; numarayı sistem kayıtta verir' : undefined}>{a.opNo === null ? 'yeni' : `OP ${String(a.opNo)}`}</span>
       </span>
       <b className="tc-rr1-hk-ad">{op?.name ?? 'Operasyon seç'}</b>
-      <small className="tc-rr1-hk-ist" title={yer}>{yer}</small>
-      <small className="tc-rr1-hk-sure">
+      <small className="tc-rr1-hk-ist" title={yerEksigi ? `${yer}: girmek için dokun` : yer} data-eksik={yerEksigi}>{yer}</small>
+      <small className="tc-rr1-hk-sure" data-eksik={sureEksigi} title={sureEksigi ? 'Girmek için dokun' : undefined}>
         {fason ? `Termin ${a.terminGun !== null && a.terminGun > 0 ? `${String(a.terminGun)} gün` : 'girilmedi'}`
-          : dk !== null ? `${sayi(Math.round((dk / 60) * 10) / 10)} sa` : islemSuresiBos(a) ? 'Süre yok' : 'Süre yok: istasyon yok'}
+          : islemSuresiBos(a) ? 'Süre yok' : dk !== null ? `${sayi(Math.round((dk / 60) * 10) / 10)} sa` : 'Süre yok: istasyon yok'}
         {a.rejectPct > 0 && `, ret %${sayi(a.rejectPct)}`}
       </small>
       <TalimatIsareti k={talimat} />
@@ -198,7 +205,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
   const sonId = liste.at(-1)?.id ?? null;
   const seciliAdimi = seciliAdim === null ? undefined : liste.find((x) => x.id === seciliAdim);
   const sn = (a: Adim) => kok.adimlar.find((x) => x.a.id === a.id);
-  const surukAdimi = suruklenen ? liste.find((x) => x.id === suruklenen) ?? null : null;
+  const surukAdimi = suruklenen ? liste.find((x) => r.duzen.satirKimligi(kok.id, x.id) === suruklenen) ?? null : null;
   // Açık yarı mamul akışları hattın üstünde birer satırdır; akış tükettiği adımın sütununda biter.
   const ymBantlari = liste.flatMap((a) => (sn(a)?.girenler ?? []).filter(({ dugum: alt }) => acikYm.has(alt.nid) && alt.adimlar.length > 0 && !alt.dongu)
     .flatMap(({ x, dugum: alt }) => { const gm = h.malzeme.get(x.itemId); return gm ? [{ a, alt, gm, c: y.kolon.get(a.id) ?? 0 }] : []; }));
@@ -207,7 +214,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
   // Bırakma: hattın adımı yalnız kendi şeridinde yer değiştirir; paletteki operasyon bırakılan yerin ardına (o adımın şeridine) eklenir.
   const birak = (sonraId: string | null, v: string) => {
     r.surukleBitti(); setSuruklenen(null); setBirakYeri(null);
-    const c = surukleCoz(v);
+    const c = surukleCoz(r.duzen, v);
     const geriAl = { etiket: 'Geri al', yap: () => { r.duzen.geriAl(kok.id, 'geri'); } };
     if (c?.tur === 'adim' && c.urunId === kok.id) {
       const tasinan = liste.find((x) => x.id === c.adimId);
@@ -239,11 +246,14 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
   // 4631: paletten dokunulan operasyon seçili adımın ardına, seçim yoksa ana hattın son adımının ardına girer.
   const paletYeri = seciliAdimi ?? [...liste].reverse().find((x) => adimDali(x) === null) ?? liste.at(-1);
   const paletHedefi = paletYeri ? `${adimAdi(paletYeri)} ardına` : 'rotanın başına';
-  const paletEkle = (op: Operasyon) => {
-    const yeni = yeniAdim(op, yeniKimlik());
+  const adimiEkle = (yeni: Adim, op: Operasyon): boolean => {
     const l2 = kolaEkle(r.duzen.adimlar(kok.id), paletYeri?.id ?? null, yeni);
-    if (r.duzen.degistir(kok.id, () => l2, `${op.abbr ?? op.code} adımı eklendi`)) {
-      r.sec({ tur: 'adim', urunId: kok.id, adimId: yeni.id, seq: l2.find((x) => x.id === yeni.id)?.seq ?? 0, miktar: kok.miktar });
+    if (!r.duzen.degistir(kok.id, () => l2, `${op.abbr ?? op.code} adımı eklendi`)) return false;
+    r.sec({ tur: 'adim', urunId: kok.id, adimId: yeni.id, seq: l2.find((x) => x.id === yeni.id)?.seq ?? 0, miktar: kok.miktar });
+    return true;
+  };
+  const paletEkle = (op: Operasyon) => {
+    if (adimiEkle(yeniAdim(op, yeniKimlik()), op)) {
       bildir('tamam', `${op.name} eklendi.`, { eylem: { etiket: 'Geri al', yap: () => { r.duzen.geriAl(kok.id, 'geri'); } } });
     }
   };
@@ -298,8 +308,8 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
       {liste.length > 0 && !kok.dongu && (
         <div className="tc-rr1-hat-cubuk">
           {/* 4631: seçili adımın hızlı satırı yerine operasyon seçimi (4688: açılır liste); istasyon ve süre alttaki panelin temel satırındadır. */}
-          {duzen ? <OperasyonSeridi r={r} yer={{ urunId: kok.id, sonraId: paletYeri?.id ?? null }} hedef={paletHedefi} ekle={paletEkle} />
-            : <span className="tc-rr1-ipucu tc-rr1-hat-surukipucu"><Simge ad="sort" boyut="k" /> Değiştirmek için Düzenle&apos;ye bas.</span>}
+          {duzen ? <OperasyonSeridi r={r} yer={{ urunId: kok.id, sonraId: paletYeri?.id ?? null }} hedef={paletHedefi} ekle={paletEkle} hizliEkle={adimiEkle} />
+            : <span className="tc-rr1-ipucu tc-rr1-hat-surukipucu"><Simge ad="lock" boyut="k" /> {r.duzen.kilitNedeni(kok.id)}</span>}
           <HatHaritasi hat={kap} hatId={hatId} kutular={haritaKutulari} kolon={Math.max(1, y.kolonSayisi)} satir={Math.max(1, ymBantlari.length + y.seritler.length)}
             imza={`${String(liste.length)}|${String(ymBantlari.length)}`} />
         </div>
@@ -398,7 +408,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
                     </button>
                   )}
                 </div>,
-                <div key={`k${a.id}`} className={`tc-rr1-hat-hucre tc-rr1-dalserit-${String(Math.min(seritNo(a), 7))}${birakYeri === `k${a.id}` ? ' tc-rr1-hat-hucre-ustunde' : ''}`}
+                <div key={`k${r.duzen.satirKimligi(kok.id, a.id)}`} className={`tc-rr1-hat-hucre tc-rr1-dalserit-${String(Math.min(seritNo(a), 7))}${birakYeri === `k${a.id}` ? ' tc-rr1-hat-hucre-ustunde' : ''}`}
                   data-k={sut(c)} data-s={sat(a, 1)}
                   // 3295: şeritteki bir adımın üstüne bırakılan adım onun yerini alır; ilk adımın yerine de böyle taşınır (artı yalnız "ardına" idi).
                   onDragOver={(surukAdimi && surukAdimi.id !== a.id && adimDali(surukAdimi) === dal) || (!surukAdimi && r.surukleniyor && duzen) ? (e) => {

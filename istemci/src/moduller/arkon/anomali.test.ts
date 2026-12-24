@@ -48,8 +48,8 @@ describe('Üretim anomalisi panosu (kart #1149)', () => {
     const cevap = {
       tarih: '2026-10-13', hesaplama: '2026-10-13T07:00:00.000Z', esikler: { girisYokDk: 60, adetToleransYuzde: 0 },
       toplam: { beklenen: 60, uretilen: 45, oran: 0.75, hurda: 2, performans: 0.9, planDisi: 0 }, istasyonlar: [ist('A', { uretilen: 45, oran: 0.75, adetEksik: true })],
-      makineler: [{ makineId: 2, kod: 'M1', ad: 'Tezgah', istasyonId: 1, beklenen: 60, uretilen: 45, hurda: 2, fark: -15, durum: 'isaret' }],
-      kisiler: [{ kisiId: 3, ad: 'Deneme Kişi', beklenen: 0, uretilen: null, hurda: null, fark: null, durum: 'izinli', performans: null, emekVerimi: null }], atlanan: 0,
+      makineler: [{ makineId: 2, kod: 'M1', ad: 'Tezgah', istasyonId: 1, beklenen: 60, uretilen: 45, hurda: 2, planDisi: 30, fark: -15, durum: 'isaret' }],
+      kisiler: [{ kisiId: 3, ad: 'Deneme Kişi', beklenen: 0, uretilen: null, hurda: null, planDisi: null, fark: null, durum: 'izinli', performans: null, emekVerimi: null }], atlanan: 0,
     } satisfies AnomaliCevabi;
     const yollar: string[] = [];
     const istemci = { get: async <T,>(yol: string) => { yollar.push(yol); return cevap as T; }, post: async () => { throw new Error('yazma yok'); } } as unknown as Istemci;

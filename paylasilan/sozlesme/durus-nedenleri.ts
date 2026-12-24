@@ -32,6 +32,9 @@ export const durusNedeniGuncelleGovdesi = durusAlanlari.extend({ aktif: z.boolea
 export const hurdaNedeniOlusturGovdesi = z.object({ kod, ad });
 export const hurdaNedeniGuncelleGovdesi = hurdaNedeniOlusturGovdesi.extend({ aktif: z.boolean(), ...beklenenSurum });
 
+// Bir basamak: ekran yalnız yön gönderir, yeri sunucu bulur; aynı anda taşınan iki neden birbirinin yerini ezmez.
+export const nedenTasiGovdesi = z.object({ yon: z.enum(['yukari', 'asagi']) });
+
 export const durusNedeniSemasi = z.object({
   id: z.number().int(),
   kod: z.string(),
@@ -58,12 +61,18 @@ export const hurdaNedeniSemasi = z.object({
 export const durusNedenleriCevabi = z.object({ nedenler: z.array(durusNedeniSemasi), onerilenKod: z.string() });
 export const hurdaNedenleriCevabi = z.object({ nedenler: z.array(hurdaNedeniSemasi), onerilenKod: z.string() });
 
+// Son NEDEN_KULLANIM_GUNU günde: duruşta kayıt sayısı, hurdada parça. Kullanılmamış neden listede yoktur.
+const kullanimSatirlari = z.array(z.object({ nedenId: z.number().int(), adet: z.number().int() }));
+export const nedenKullanimiCevabi = z.object({ durus: kullanimSatirlari, hurda: kullanimSatirlari });
+
+export type NedenKullanimiCevabi = z.output<typeof nedenKullanimiCevabi>;
 export type Kategori = (typeof KATEGORILER)[number];
 export type CagriEkibi = (typeof CAGRI_EKIPLERI)[number];
 export type DurusNedeni = z.output<typeof durusNedeniSemasi>;
 export type HurdaNedeni = z.output<typeof hurdaNedeniSemasi>;
 export type DurusNedenleriCevabi = z.output<typeof durusNedenleriCevabi>;
 export type HurdaNedenleriCevabi = z.output<typeof hurdaNedenleriCevabi>;
+export type NedenTasiGovdesi = z.input<typeof nedenTasiGovdesi>;
 export type DurusNedeniOlusturGovdesi = z.input<typeof durusNedeniOlusturGovdesi>;
 export type DurusNedeniGuncelleGovdesi = z.input<typeof durusNedeniGuncelleGovdesi>;
 export type HurdaNedeniOlusturGovdesi = z.input<typeof hurdaNedeniOlusturGovdesi>;

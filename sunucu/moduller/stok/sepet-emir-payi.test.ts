@@ -982,6 +982,17 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
     assert.deepEqual([await rezerv(ana), await rezerv(kol), await yerde(freze.konum), await urunu(freze.konum)], [6, 2, [2, 0], [2, 0]]);
     await denge();
   });
+  test('4868: kolun önüne düşen, üstün yoldaki parçasından yalnız kolun payıdır; üst bütününü görür', async () => {
+    const { ana, kol } = await kolUstle();
+    const yolda = async (e: Emir) => {
+      const c = isMalzemeleriCevabi.parse((await istek('yonetici', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(freze.id)}`)).govde);
+      const m = c.isler.find((x) => x.uretimEmriId === e.id && x.opNo === 20)!.malzemeler.find((x) => x.malzemeId === hm)!;
+      return [Number(m.gereken), Number(m.istasyonda), Number(m.yolda ?? 0)];
+    };
+    assert.deepEqual(await yolda(kol), [4, 2, 0]);
+    await yolla(ana, 8);
+    assert.deepEqual([await yolda(kol), (await yolda(ana))[2]], [[4, 2, 2], 8]);
+  });
   test('4756: kol sayarken aynı satırdan başka emrin parçası gönderilir; kilitlenme olmaz', async () => {
     const { ana, kol, yonetici } = await kolUstle();
     const x = await emir(3, { ist: ana.ist, parti: ana.parti });
@@ -1388,6 +1399,32 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
     assert.equal(d.durum, 200, JSON.stringify(d.govde));
     assert.equal((await istek('yonetici', 'POST', `/stok/teslimler/${String(d.govde.teslim.id)}/teslim-al`, { surum: d.govde.teslim.surum, alinan: '1' })).durum, 403);
     assert.ok(!(await gelenler('yonetici')).includes(d.govde.teslim.id));
+  });
+
+  // 4808: bitiş özeti biten emrin istasyon sepetini okur; Teslim al düğmesi okunan sürüm ve miktarla gider.
+  test('4808: biten işin yoldaki teslimi istasyon sepetinde durur; gönderen operatör oradan kendisi alır', async () => {
+    hm = await kart('hammadde');
+    freze = await istasyon('talasli');
+    await terminalKipi('gec');
+    const e = await emir(3);
+    await girisSec(e);
+    const g = await istek<TeslimCevabi>('operator', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: hm, miktar: '3', statuId: statu.get(10), partiId: e.parti, kaynak: { istasyonId: e.ist.id }, hedef: { istasyonId: freze.id }, uretimEmriId: e.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    await op20Baslat(e);
+    await terminalSay(e, { tur: 'saglam', adet: 3 });
+    await o().vt.tx(async (db) => emirBitir(db, await kisi('operator'), e.id, undefined));
+    const yolda = async () => {
+      const c = await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(freze.id)}&uretimEmriId=${String(e.id)}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return istasyonSepetleriCevabi.parse(c.govde).gelen.yolda;
+    };
+    const [t, ...baska] = await yolda();
+    assert.deepEqual([t?.id, baska.length], [g.govde.teslim.id, 0]);
+    const al1 = await istek<TeslimCevabi>('operator', 'POST', `/stok/teslimler/${String(t!.id)}/teslim-al`, { surum: t!.surum, alinan: t!.miktar });
+    assert.equal(al1.durum, 200, JSON.stringify(al1.govde));
+    assert.deepEqual(await yolda(), []);
+    assert.deepEqual([await yerde(freze.konum), await urunu(freze.konum)], [[0, 0], [3, 0]], 'sayılmış parçanın eksisi kapanır');
   });
 
   // Kol, üst emrin parçasını kullanır (4756); teslim üstün adıyla gelir.

@@ -76,6 +76,15 @@ describe('Tezgâh deneme sayfası eşleme (gerçek PostgreSQL)', () => {
   const kaydet = (cihaz: string, payload: Record<string, unknown>) =>
     app.inject({ method: 'POST', url: `/api/tezgah-baglantisi/deneme/esleme/${cihaz}/kaydet`, headers: { cookie: yonetici }, payload });
 
+  test('4969: hesap sayfaları sayım yazımı kipini ayardan okur; oturumsuz okunmaz', async () => {
+    const oku = (cerez = yonetici) => app.inject({ method: 'GET', url: '/api/tezgah-baglantisi/deneme/sayim-yazimi', headers: { cookie: cerez } });
+    assert.deepEqual((await oku()).json(), { kip: 'onayla' });
+    await vt().sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('tezgah-baglantisi.sayim-yazimi', '\"dogrudan\"', (SELECT min(id) FROM kisi))");
+    assert.deepEqual((await oku()).json(), { kip: 'dogrudan' });
+    await vt().sorgu("DELETE FROM ayar WHERE anahtar = 'tezgah-baglantisi.sayim-yazimi'");
+    assert.equal((await oku('')).statusCode, 401);
+  });
+
   before(async () => {
     ortam = await testVeritabaniKur('tezdnm');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz });

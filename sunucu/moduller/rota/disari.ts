@@ -9,6 +9,8 @@ export type { DurumRotaAdimi, DurumRotaRevizyonu, RotaAdimi, RotaRevizyonu } fro
 export type { EtkinAdimSuresi } from './kurallar.ts';
 export { yururluktekiRevizyonId, yururluktekiRevizyonIdleri } from './sorgular.ts';
 export { yururlukteOperasyonlar } from './sorgular.ts';
+// 4991: parçanın numara defterindeki bütün operasyonlar (rotadan kalkanlar dahil); yetki denetlemez.
+export { operasyonDefteri } from './sorgular.ts';
 export type { OperasyonKimligi, YururlukteOperasyon } from './sorgular.ts';
 // 4072: Markalama istasyonundaki operasyonlar; bağı kablolama/markalama.ts kurar. Yetki denetlemez.
 export { yururlukteKaynakAdimlari } from './sorgular.ts';

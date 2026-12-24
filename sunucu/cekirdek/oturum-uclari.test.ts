@@ -92,6 +92,8 @@ const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'POST /profil/menu-sec': { sahiplik: 'kendi' },
   'POST /profil/mini-pano-sec': { sahiplik: 'kendi' },
   'POST /profil/tema-sec': { sahiplik: 'kendi' },
+  // Deneme kopyası mı: kurulumun kendi bilgisi, kişiye ait değil (4867).
+  'GET /saglik/deneme-kopyasi': { sahiplik: 'yok' },
   // Ekran hatası bildirimi: her oturum kendi ekranının hatasını yazar; kişi oturumdan alınır, gövdeden seçilemez (3668 C).
   'POST /saglik/ekran-hatalari': { sahiplik: 'yok' },
   // Ekran açılış ölçüsü: her oturum kendi ekranının süresini yazar; kişi tutulmaz (kart 4625 a, plan 4.2 "yetki oturum").

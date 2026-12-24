@@ -10,8 +10,9 @@ import { GecmisDugmesi } from '../denetim/disari.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { gozdekiStokAra } from './goz-stogu-arama.ts';
 import { HareketTablosu } from './Hareketler.tsx';
+import { serbestSatirMi } from './okutarak-sayim.ts';
 import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
-import { useSayimOnaylayani } from './SayimOnaylari.tsx';
+import { useOnayaGidenFark, useSayimOnaylayani } from './SayimOnaylari.tsx';
 
 // 4592: kabul alanında yalnız kullanılabilir (serbest, şartlı) lot rafa yerleşir; karar bekleyen ve red kalite akışındadır.
 const RAFA_KALITELERI: readonly string[] = ['serbest', 'sartli'];
@@ -62,7 +63,9 @@ function KonumHareketleri({ id }: { id: number }) {
 
 // Sayım fazlası ve eksiği iki ayrı hareket türüdür; konumun son 50'şeri birlikte, yeniden eskiye.
 function KonumSayimlari({ id, sonSayim, saymayaBasla }: { id: number; sonSayim: string | null; saymayaBasla: (() => void) | null }) {
-  const onaylayan = useSayimOnaylayani(useIslem('stok.sayim'));
+  const sayabilir = useIslem('stok.sayim');
+  const onaylayan = useSayimOnaylayani(sayabilir);
+  const onayaGiden = useOnayaGidenFark(sayabilir);
   const al = (tur: string) => api.get<HareketlerCevabi>(`/stok/hareketler?konumId=${id}&tur=${tur}&sayfaBoyu=50`);
   const h = useQuery({ queryKey: [...anahtarlar.hepsi, 'konum-sayim', id], queryFn: async () => {
     const [f, e] = await Promise.all([al('sayim_fazla'), al('sayim_eksik')]);
@@ -70,7 +73,7 @@ function KonumSayimlari({ id, sonSayim, saymayaBasla }: { id: number; sonSayim: 
   } });
   return (
     <Kart baslik={`Sayımlar · son sayım ${zamanMetni(sonSayim)}`} sag={saymayaBasla && <Dugme tur="birincil" simge="list" onClick={saymayaBasla}>Kör sayım</Dugme>}>
-      <p className="tc-stok-not">Kör sayımda sistem miktarı gizlenir; deponun eşiğini aşan fark {onaylayan} onaylayınca stoğa yazılır.</p>
+      <p className="tc-stok-not">Kör sayımda sistem miktarı gizlenir; {onayaGiden} {onaylayan} onaylayınca stoğa yazılır.</p>
       {h.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(h.error)} yenile={() => void h.refetch()} />
         : h.isPending ? <DurumKutusu durum="yukleniyor" />
         : h.data.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu konumda sayım farkı kaydı yok." />
@@ -79,7 +82,7 @@ function KonumSayimlari({ id, sonSayim, saymayaBasla }: { id: number; sonSayim: 
   );
 }
 
-// Kör sayım (1279 a): sayım kipinde sistem miktarı gizlenir ve sunucuya gitmez; sunucu kendisi okur. Deponun eşiğini aşan fark stoğa
+// Kör sayım (1279 a): sayım kipinde sistem miktarı gizlenir ve sunucuya gitmez; sunucu kendisi okur. Onaya giden fark stoğa
 // yazılmaz, Sayım onaylarında onay bekler.
 export function KonumAyrinti() {
   const id = Number(useParams().id);
@@ -101,13 +104,16 @@ export function KonumAyrinti() {
   const k = useQuery({ queryKey: anahtarlar.ayrinti('konum', id), queryFn: () => api.get<KonumAyrintiCevabi>(`/stok/konumlar/${id}`) });
   const { komut } = useStokKomutu(async (g: SayimGovdesi) => {
     const c = await korumaliPost<SayimCevabi>('/stok/sayim', g);
-    if (c.onayaGiden > 0) bildir('bilgi', `${c.onayaGiden} fark eşiği aştı; ${onaylayan} onaylayınca stoğa yazılır.`);
+    if (c.onayaGiden > 0) bildir('bilgi', `${c.onayaGiden} fark onaya gitti; ${onaylayan} onaylayınca stoğa yazılır.`);
     return c;
   }, 'Sayım kaydedildi.', () => { setSayilan({}); setSayiyor(false); });
   if (k.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (k.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(k.error)} yenile={() => void k.refetch()} />;
   const { konum, bakiyeler, haritaYeri, zemin } = k.data;
   const pasif = tanimlar ? k.data.pasif : null;
+  // Statü ya da kalite yazmadan sayılan parça serbest stoğa ikinci kez yazılır (5003): sayımda yalnız serbest satırlar durur.
+  const sayilacak = bakiyeler.filter(serbestSatirMi);
+  const satirlar = sayiyor ? sayilacak : bakiyeler;
   const sutunlar: Sutun<BakiyeSatiri>[] = [
     { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: (b) => <Link to={`/stok/malzemeler/${b.malzemeId}`}>{b.malzemeAd ?? `Kart ${b.malzemeId}`}</Link>, csv: (b) => b.malzemeAd ?? `Kart ${b.malzemeId}` },
     { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => b.partiEtiketi ?? 'Parti bilinmiyor' },
@@ -122,7 +128,7 @@ export function KonumAyrinti() {
   ];
   const gonder = () => komut.mutate({
     konumId: id,
-    satirlar: bakiyeler.filter((b) => (sayilan[b.id] ?? '') !== '').map((b) => ({ malzemeId: b.malzemeId, partiId: b.partiId, sayilanMiktar: miktarGirdisi(sayilan[b.id] ?? '') })),
+    satirlar: sayilacak.filter((b) => (sayilan[b.id] ?? '') !== '').map((b) => ({ malzemeId: b.malzemeId, partiId: b.partiId, sayilanMiktar: miktarGirdisi(sayilan[b.id] ?? '') })),
   });
   return (
     <section className="tc-stok">
@@ -136,12 +142,13 @@ export function KonumAyrinti() {
         ...(sayabilir ? [{ anahtar: 'sayim' as const, baslik: 'Sayım' }] : []),
       ] satisfies Sekme<KonumBolumu>[]} />
       {bolum === 'hareketler' && <KonumHareketleri id={id} />}
-      {bolum === 'sayim' && <KonumSayimlari id={id} sonSayim={konum.sonSayim} saymayaBasla={bakiyeler.length > 0 ? () => { bolumSec('malzemeler'); setSayiyor(true); } : null} />}
-      {bolum === 'malzemeler' && <Kart baslik="Gözdeki stok" sag={sayabilir && bakiyeler.length > 0 && (sayiyor
+      {bolum === 'sayim' && <KonumSayimlari id={id} sonSayim={konum.sonSayim} saymayaBasla={sayilacak.length > 0 ? () => { bolumSec('malzemeler'); setSayiyor(true); } : null} />}
+      {bolum === 'malzemeler' && <Kart baslik="Gözdeki stok" sag={sayabilir && (sayiyor || sayilacak.length > 0) && (sayiyor
         ? <><Dugme simge="x" onClick={() => { setSayilan({}); setSayiyor(false); }}>Vazgeç</Dugme><Dugme tur="birincil" simge="check" yukleniyor={komut.isPending} onClick={gonder}>Sayımı kaydet</Dugme></>
         : <Dugme simge="list" onClick={() => setSayiyor(true)}>Kör sayım</Dugme>)}>
-        <Tablo etiket="Gözdeki stok" kip="kaydir" sutunlar={sutunlar} satirlar={gozdekiStokAra(bakiyeler, ara)} satirAnahtari={(b) => b.id} bosMesaj={bakiyeler.length > 0 ? 'Aramaya uyan stok yok.' : 'Bu konum boş.'}
-          {...(bakiyeler.length > 1 || ara !== '' ? { arac: { arama: { deger: ara, degistir: setAra, etiket: 'Gözdeki stokta ara', yerTutucu: 'Malzeme ya da lot' } } } : {})} />
+        {sayiyor && sayilacak.length < bakiyeler.length && <p className="tc-stok-not">Yalnız serbest parçaları sayın. İşlem görmüş ve kalite kararı bekleyen parça bu sayıma girmez.</p>}
+        <Tablo etiket="Gözdeki stok" kip="kaydir" sutunlar={sutunlar} satirlar={gozdekiStokAra(satirlar, ara)} satirAnahtari={(b) => b.id} bosMesaj={satirlar.length > 0 ? 'Aramaya uyan stok yok.' : 'Bu konum boş.'}
+          {...(satirlar.length > 1 || ara !== '' ? { arac: { arama: { deger: ara, degistir: setAra, etiket: 'Gözdeki stokta ara', yerTutucu: 'Malzeme ya da lot' } } } : {})} />
       </Kart>}
       </div>
       {turAc && elleTurMu(konum) && <TurPenceresi konum={konum} kapat={() => setTurAc(false)} />}

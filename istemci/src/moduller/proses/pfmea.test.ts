@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { PfmeaAksiyonu, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
-import { adimDurumlari, grupDegistir, kontrolPlaniAdaylari, listeKur, olcutBul, pfmeaSuz, pfmeaUyarilari, sayac, yayinKapisi } from './pfmea.ts';
+import type { PfmeaAksiyonKaydi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
+import { adimDurumlari, aksiyonGecikti, bosOperasyonlar, grupDegistir, kontrolPlaniAdaylari, listeKur, olcutBul, pfmeaSuz, pfmeaUyarilari, sayac, sonYayin, yayinKapisi, type RotaAdimi } from './pfmea.ts';
 import { sinifTonu } from './kontrol-plani.ts';
 
 const satir = (sira: number, ek: Partial<PfmeaSatiri> = {}): PfmeaSatiri => ({
-  sira, zincirNo: sira, opNo: 10, islev: null, hataTuru: `Hata ${String(sira)}`, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null,
+  sira, zincirNo: sira, operasyonId: 1, opNo: 10, islev: null, hataTuru: `Hata ${String(sira)}`, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null,
   tespitPuani: null, balonNo: null, nedenIsOgesiSira: null, aksiyonlar: [], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, gerekce: null, oncelik: null, sonraOncelik: null, ...ek,
 });
-const op = { opNo: 10, ad: 'Torna', fason: false } as ProsesOperasyonu;
-const aks = (metin: string, durum: PfmeaAksiyonu['durum'] = 'acik'): PfmeaAksiyonu => ({ tur: 'onleme', metin, sorumlu: null, sonGun: null, durum, tamamlanma: null, kanit: null });
+const op = { operasyonId: 1, opNo: 10, ad: 'Torna', fason: false } as ProsesOperasyonu;
+const aks = (metin: string, durum: PfmeaAksiyonKaydi['durum'] = 'acik'): PfmeaAksiyonKaydi => ({ tur: 'onleme', metin, sorumlu: null, sorumluKisiId: null, gorevId: null, gorevDurumu: null, sonGun: null, durum, tamamlanma: null, kanit: null });
 
 describe('PFMEA yardımcıları (3848-2)', () => {
   const liste = [satir(1, { oncelik: 'dusuk' }), satir(2), satir(3, { oncelik: 'yuksek', aksiyonlar: [aks('A', 'tamam')] }), satir(4, { oncelik: 'yuksek', aksiyonlar: [aks('B'), aks('C', 'iptal')] })];
@@ -18,15 +18,16 @@ describe('PFMEA yardımcıları (3848-2)', () => {
     expect(pfmeaSuz(liste, 'acik').map((x) => x.sira)).toEqual([4]);
     expect(pfmeaSuz(liste, 'hepsi').map((x) => x.sira)).toEqual([1, 2, 3, 4]);
     expect(sayac(liste)).toEqual({ yuksek: 2, acik: 1, fason: 0, hepsi: 4 });
-    expect(pfmeaSuz(liste, 'fason', new Set([10]))).toHaveLength(4);
-    expect(pfmeaSuz(liste, 'fason', new Set([20]))).toEqual([]);
+    expect(pfmeaSuz(liste, 'fason', new Set(['k1']))).toHaveLength(4);
+    expect(pfmeaSuz(liste, 'fason', new Set(['k2']))).toEqual([]);
   });
   it('PFM-2 uyarılar: Yüksek ve aksiyonsuz; Yüksek ve sınıfsız balon (kritik değil); rotada olmayan operasyon', () => {
     const balonlar = [{ no: 1, nominal: 'Ø10', sinif: null, kritik: false }, { no: 2, nominal: 'Ø20', sinif: 'CC' as const, kritik: false }, { no: 3, nominal: 'Ø30', sinif: null, kritik: true }];
     expect(pfmeaUyarilari(satir(1, { oncelik: 'yuksek', balonNo: 1 }), balonlar, [op])).toEqual(['aksiyonsuz-yuksek', 'sinifsiz-yuksek']);
     expect(pfmeaUyarilari(satir(1, { oncelik: 'yuksek', balonNo: 2, aksiyonlar: [aks('A')] }), balonlar, [op])).toEqual([]);
     expect(pfmeaUyarilari(satir(1, { oncelik: 'yuksek', balonNo: 3, aksiyonlar: [aks('A')] }), balonlar, [op])).toEqual([]);
-    expect(pfmeaUyarilari(satir(1, { oncelik: 'orta', balonNo: 1, opNo: 30 }), balonlar, [op])).toEqual(['rotada-yok']);
+    expect(pfmeaUyarilari(satir(1, { oncelik: 'orta', balonNo: 1, operasyonId: 3, opNo: 30 }), balonlar, [op])).toEqual(['rotada-yok']);
+    expect(pfmeaUyarilari(satir(1, { oncelik: 'orta', balonNo: 1, operasyonId: null }), balonlar, [op]), 'aynı numarada operasyon olsa da belirsiz').toEqual(['belirsiz']);
     expect(pfmeaUyarilari(satir(1, { oncelik: 'yuksek', aksiyonlar: [aks('A', 'iptal')] }), balonlar, [op]), 'iptal aksiyon sayılmaz').toEqual(['aksiyonsuz-yuksek']);
   });
   it('PFM-3 liste: düzenlenen satır yerinde değişir, yeni sona eklenir, silinen çıkar; sira ve öncelik gönderilmez', () => {
@@ -66,11 +67,13 @@ describe('PFMEA yayın kapısı ve kontrol planı adayları (3923-4)', () => {
 describe('PFMEA rehberli ekran yardımcıları (4182)', () => {
   type P = Parameters<typeof adimDurumlari>[0];
   const bos: P = {
-    surum: 2, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN', satirlar: [], yayinlar: [], kapsam: null, baslangic: null, hedefTarih: null, ekip: [],
+    surum: 2, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN', satirlar: [], yayinlar: [], bosOperasyonlar: [], rotadanKalkanlar: [], kapsam: null, baslangic: null, hedefTarih: null, ekip: [],
     isOgeleri: [], islevler: [],
   };
-  const adim = (opNo: number, rotadaYok = false) => ({ opNo, ad: `OP ${String(opNo)}`, fason: false, tezgah: null, rotadaYok });
-  const eksik = (p: P, adimlar = [adim(10), adim(20)], ap = true) => adimDurumlari(p, adimlar, ap).map((d) => d.eksik);
+  const adim = (opNo: number, kalkan = false): RotaAdimi => ({
+    anahtar: `k${String(opNo / 10)}`, operasyonId: opNo / 10, opNo, ad: `OP ${String(opNo)}`, fason: false, tezgah: null, durum: kalkan ? 'kalkan' : 'rotada',
+  });
+  const eksik = (p: P, adimlar = [adim(10), adim(20)], ap = true) => adimDurumlari(p, adimlar, ap, '2026-12-10').map((d) => d.eksik);
   it('RH-1 boş PFMEA: her adım eksiğini söyler', () => {
     expect(eksik(bos)).toEqual(['Kapsam yok', '2 adımda 4M öğe yok', '2 adımda işlev yok', '2 adımda zincir yok', null, null, 'Yayın kapısında 2 eksik']);
     expect(eksik({ ...bos, kapsam: 'ORN' })[0]).toBe('Ekip yok');
@@ -80,7 +83,7 @@ describe('PFMEA rehberli ekran yardımcıları (4182)', () => {
   it('RH-2 dolu PFMEA: rotadan kalkan adım sayılmaz; puan eksik zincir; yayınlanmamış ve yayında sürüm', () => {
     const dolu: P = {
       ...bos, kapsam: 'ORN', ekip: [{ ad: 'ORN', gorev: null }],
-      isOgeleri: [{ sira: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }], islevler: [{ sira: 1, opNo: 10, isOgesiSira: null, metin: 'ORN', balonNo: null }],
+      isOgeleri: [{ sira: 1, operasyonId: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }], islevler: [{ sira: 1, operasyonId: 1, opNo: 10, isOgesiSira: null, metin: 'ORN', balonNo: null }],
       satirlar: [satir(1, { oncelik: 'dusuk', siddet: 3, olasilik: 2, tespitPuani: 2 }), satir(2, { siddet: 5 })],
     };
     const a = [adim(10), adim(30, true)];
@@ -91,6 +94,30 @@ describe('PFMEA rehberli ekran yardımcıları (4182)', () => {
     expect(eksik({ ...dolu, satirlar: [satir(1, { oncelik: 'yuksek', siddet: 9, olasilik: 5, tespitPuani: 5 })] }, a)[5]).toBe('1 Yüksek aksiyonsuz');
     expect(eksik({ ...tam, satirlar: [satir(1, { oncelik: 'dusuk', siddet: 3, olasilik: 2, tespitPuani: null })] }, a)[4], 'yalnız D boş').toBe('1 zincirde puan eksik');
     expect(eksik({ ...tam, yayinlar: [{ revizyon: 1, pfmeaSurum: 1 } as P['yayinlar'][number]] }, a)[6], 'son yayın eski sürümde').toBe('Yayınlanmadı');
+  });
+  it('son yayında gerekçesi yazılan operasyon 4. adımda eksik sayılmaz; gerekçesiz olan sayılır (4967 PR-1)', () => {
+    const p: P = { ...bos, satirlar: [satir(1)], bosOperasyonlar: [{ operasyonId: 2, gerekce: 'ORN' }] };
+    const a = [adim(10), adim(20), adim(30)];
+    expect(eksik(p, a)[3]).toBe('1 adımda zincir yok');
+    expect(bosOperasyonlar(a, p).map((o) => o.opNo), 'yayında ikisi de gerekçe ister').toEqual([20, 30]);
+  });
+  it('son yayın en yeni revizyondur: sunucu yayınları yeniden eskiye verir', () => {
+    const yayin = (revizyon: number, pfmeaSurum: number) => ({ revizyon, pfmeaSurum }) as P['yayinlar'][number];
+    const p: P = { ...bos, kapsam: 'ORN', ekip: [{ ad: 'ORN', gorev: null }], satirlar: [satir(1, { oncelik: 'dusuk', siddet: 3, olasilik: 2, tespitPuani: 2 })], yayinlar: [yayin(2, 2), yayin(1, 1)] };
+    expect(sonYayin(p)?.revizyon).toBe(2);
+    expect(eksik(p, [adim(10)])[6]).toBeNull();
+  });
+  it('RH-2b açık aksiyon 6. ve 7. adımı tamam göstermez, geciken ayrıca sayılır; bugün gecikme değildir; tamam ve iptal sayılmaz (4967)', () => {
+    const yayinda = (aksiyonlar: PfmeaAksiyonKaydi[]): P => ({
+      ...bos, kapsam: 'ORN', ekip: [{ ad: 'ORN', gorev: null }], yayinlar: [{ revizyon: 1, pfmeaSurum: 2 } as P['yayinlar'][number]],
+      satirlar: [satir(1, { oncelik: 'yuksek', siddet: 9, olasilik: 5, tespitPuani: 5, aksiyonlar })],
+    });
+    const son = (l: PfmeaAksiyonKaydi[]) => eksik(yayinda(l), [adim(10)]).slice(5);
+    const tarihli = (sonGun: string, durum: PfmeaAksiyonKaydi['durum'] = 'acik') => ({ ...aks('ORN', durum), sonGun });
+    expect(son([aks('ORN', 'tamam')])).toEqual([null, null]);
+    expect(son([aks('ORN'), tarihli('2026-12-10')])).toEqual(['2 açık aksiyon', '2 aksiyonun sonucu bekleniyor']);
+    expect(son([tarihli('2026-12-09'), tarihli('2026-12-10'), tarihli('2026-12-01', 'iptal')])).toEqual(['2 açık aksiyon, 1 gecikti', '2 aksiyonun sonucu bekleniyor']);
+    expect(aksiyonGecikti(tarihli('2026-12-09', 'tamam'), '2026-12-10')).toBe(false);
   });
   it('RH-3 ölçüt bandı sınırları; boş puan ölçütsüz', () => {
     expect(olcutBul('siddet', 9)?.metin).toBe('Güvenlik ya da yasal şart');

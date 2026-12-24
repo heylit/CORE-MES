@@ -16,7 +16,7 @@ function EmirlerYonlendirme() {
 const YONLENDIRMELER: readonly [string, string][] = [
   ['/rota', '/recete-rota/schema'], ['/rota/:urunId', '/recete-rota/schema'], ['/rota/operator', '/recete-rota/schema'],
   ['/rota/operasyonlar', '/recete-rota/schema'], ['/rota/sablonlar', '/recete-rota/rota-sablonlari'],
-  ['/rota/stok', '/recete-rota/stock'], ['/rota/malzemeler', '/recete-rota/items'], ['/rota/kaynaklar', '/recete-rota/res'],
+  ['/rota/stok', '/stok/malzemeler?gorunum=sahipsiz'], ['/rota/malzemeler', '/malzemeler'], ['/rota/kaynaklar', '/istasyonlar'],
   ['/rota/plan', '/recete-rota/plan'], ['/rota/plan-studyosu', '/recete-rota/studio'], ['/rota/kanban', '/recete-rota/kanban'],
   ['/cizelge', '/recete-rota/plan'], ['/matris', '/recete-rota/plan'],
 ];

@@ -16,7 +16,7 @@ import { adimliEmirListesi, emirDurumlari, emirMalzemeleri, emirNolari, fasondaA
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   adayListede, alimKabulleri, alimSatirlari, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, faturaliIsIhlali, kabulluAsama, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, kalemsizKabuller, serbestBirakmaIhlali, tasimaIhlali,
-  kalanSevk, sevkKalanlari, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, type AlimKalemi, type KalemsizKabul, type SevkKalani,
+  kalanSevk, sevkKalanlari, urunKalemiFarki, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, type AlimKalemi, type KalemsizKabul, type SevkKalani,
 } from './kurallar.ts';
 import { fazlaSevkDenetle, kalemlerinSatisSatirlari } from './fazla-sevk.ts';
 import { ANA_KALEMI_ACIK, CIKAN_ADET_GEREKLI, FASON_GIDISI_ACIK, gidisYeri, UST_KAYIT_KALEMI, UST_KAYIT_PARTISIZ, ustKayitBirakildi } from './kurallar.ts';
@@ -624,6 +624,17 @@ export async function depoCikisiYaz(db: Db, kisiId: number, id: number, cikan: s
   if (k.kaynak === 'siparis' && cikan !== null) await sorgu.kalemAdediYaz(db, id, cikan);
   await sorgu.depoYaz(db, id, kisiId, null, true);
   await fazlaSevkDenetle(db, kisiId, [id], fazlaOnayi);
+}
+// 4726: çıkmış kalemin fazla yazılmış adedi stoktan çıkana iner; emrin yazılmamış kalan yükü sevke döner (4695 kuralı, urunKalemiFarki). Emri çağıran kilitler.
+export const cikmisUrunKalemleri = (db: Db, emirIdleri: readonly number[] | null = null): Promise<sorgu.EmirUrunKalemi[]> => sorgu.cikmisUrunKalemleri(db, emirIdleri);
+export const urunKalemleriniKilitle = async (db: Db, uretimEmriId: number): Promise<void> => { await sorgu.emrinUrunKalemleri(db, uretimEmriId); };
+export async function cikmisKalemleriDuzelt(db: Db, uretimEmriId: number, saglam: string, cikan: ReadonlyMap<number, string>): Promise<void> {
+  const kalemler = (await sorgu.emrinUrunKalemleri(db, uretimEmriId)).map((k) => ({ ...k, adet: cikan.get(k.id) ?? k.adet }));
+  for (const [id, adet] of cikan) await sorgu.kalemAdediYaz(db, id, adet);
+  if (kalanSevk(saglam, kalemler) === null) return;
+  const f = urunKalemiFarki(kalemler, saglam);
+  for (const k of f.adetler) await sorgu.kalemAdediYaz(db, k.id, k.adet);
+  if (f.yeni !== null) await sorgu.kalanKalemiAc(db, kalemler[0]!.id, f.yeni);
 }
 // Çıkışın geri alınması: stok hareketini geri alan çağırır, kalem yeniden depoda bekler (tetik durur). Emri süren ürünün adedi yeniden
 // bilinmez olur; emir bitince dolar.

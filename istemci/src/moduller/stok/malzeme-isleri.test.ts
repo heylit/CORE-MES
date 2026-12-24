@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GelecekSepetCevabi, IsMalzemeleriCevabi, MalzemeIstegi } from '#paylasilan/sozlesme/stok.ts';
 import { kontrolFarki, type KontrolIsi, type KontrolSatiri } from './kontrol-kurallar.ts';
 import {
-  BURADA, durumSayilari, EKSIK, GELDI, gelenBolumleri, girdiHali, iseGore, isleriSuz, ISSIZ, ISTENDI, istekVerilir, satirdaYazilan, topluEylem, yereGore, type KartEylemi, type MalzemeKarti,
+  BURADA, durumSayilari, EKSIK, GELDI, gelenBolumleri, girdiHali, iseGore, isleriSuz, ISSIZ, ISTENDI, istekVerilir, satirdaYazilan, topluEylem, yereGore, YOLDA, type KartEylemi, type MalzemeKarti,
 } from './malzeme-isleri.ts';
 import { ornekTeslim } from './test-ortak.tsx';
 
@@ -90,6 +90,14 @@ describe('4843 işin girdisinin hâli', () => {
     expect(girdiHali(m(), 1, [yolda('8.000')], [])).toEqual({ hal: 'gelende', yolda: 8 });
     expect(girdiHali(m(), 1, [yolda('4.000')], [bekleyen('4.000')])).toEqual({ hal: 'gelende', yolda: 8 });
     expect(girdiHali(m(), 1, [yolda('4.000')], [])).toEqual({ hal: 'eksik', yolda: 4 });
+    // Satırın kendi `yolda`sı aynı teslimdir; eksiğe ikinci kez sayılmaz (4868).
+    expect(girdiHali(m({ yolda: '4.000' }), 1, [yolda('4.000')], []).hal).toBe('eksik');
+  });
+  it('eksiği karşılayan teslim gelenlerde görünmüyorsa Yolda yazar, istenmez; açık istek önce gelir, bir kısmı yoldaysa eksik kalır (4868)', () => {
+    expect(girdiHali(m({ yolda: '8.000' }), 1, [], [])).toEqual({ hal: 'yolda', yolda: 0 });
+    expect(girdiHali(m({ yolda: '8.000', istek: { id: 1, no: 'MI-1', durum: 'acik' } }), 1, [], []).hal).toBe('istendi');
+    expect(girdiHali(m({ yolda: '7.999' }), 1, [], []).hal).toBe('eksik');
+    expect(gelenBolumleri(iseGore([kart(1, null, { durum: YOLDA })]))).toMatchObject([{ anahtar: 'eksik' }]);
   });
   it('başka işin ya da başka malzemenin teslimi sayılmaz', () => {
     expect(girdiHali(m(), 1, [yolda('8.000', 2), yolda('8.000', 1, 9)], [])).toEqual({ hal: 'eksik', yolda: 0 });
