@@ -33,7 +33,7 @@ const zaman = (t: string): string => new Date(t).toLocaleString('tr-TR', { dateS
 
 // Programın operasyonu (4077 a): rota OP'si (rotadan kalkanın numarası yazılmaz, 4996), yoksa ön rota (eBOM) OP'si, hiçbiri yoksa kütüphanede seçilmeyi bekler.
 const opMetni = (p: KutuphaneSatiri): string =>
-  (p.operasyonDurumu === 'kalkan' ? 'Rotadan kalktı' : p.opNo !== null ? `${p.operasyonDurumu === 'belirsiz' ? 'Eski ' : ''}OP ${String(p.opNo)}` : p.onRota !== null ? `Ön rota OP ${String(p.onRota.opNo)}` : 'Seçilmedi');
+  (p.operasyonDurumu === 'kalkan' ? 'Rotadan kalktı' : p.opNo !== null ? p.operasyonDurumu === 'belirsiz' ? `Eski OP ${String(p.opNo)} · belirsiz` : `OP ${String(p.opNo)}` : p.onRota !== null ? `Ön rota OP ${String(p.onRota.opNo)}` : 'Seçilmedi');
 
 const SUTUNLAR: Sutun<KutuphaneSatiri>[] = [
   {
