@@ -2,10 +2,11 @@ import type { Db } from '#cekirdek/db.ts';
 import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinBirlesmisKollari, emrinBirlesmisKollari } from '../uretim-emirleri/disari.ts';
-import { DEPODAKI_ADIM_PARCASI, RAFA_HEDEF_TURLERI, akisDuzeltBilgisi, binde, bindenMetin, eksiKapanisiMi, parcaninCiktigiAdim } from './kurallar.ts';
+import { DEPODAKI_ADIM_PARCASI, RAFA_HEDEF_TURLERI, akisDuzeltBilgisi, binde, bindenMetin, parcaninCiktigiAdim } from './kurallar.ts';
 import type { AkisDuzeltBilgisi } from './kurallar.ts';
 import { adimRotaYerleri } from './servis/rota-yeri.ts';
 import * as adimOkumasi from './servis/adim-okumasi.ts';
+import { geriAlinmazKapanislar } from './servis/geri-alma-engeli.ts';
 import { teslimRotasi } from './servis/teslim-rotasi.ts';
 import * as servis from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
@@ -23,12 +24,12 @@ export interface StokAkisSatiri extends StokAkisKaynakSatiri {
 export type { AkisDuzeltBilgisi } from './kurallar.ts';
 
 // Teslimin taşıması transferdir; hareket satırında tür durum sütunundadır.
-function satirDuzeltmesi(s: StokAkisKaynakSatiri): AkisDuzeltBilgisi | null {
+function satirDuzeltmesi(s: StokAkisKaynakSatiri, kapanislar: ReadonlySet<number>): AkisDuzeltBilgisi | null {
   return akisDuzeltBilgisi({
     hareketId: s.hareketId, teslimId: s.teslimId, teslimDurumu: s.teslimDurumu,
     hareketTuru: s.tur === 'hareket' ? s.durum : s.hareketId !== null ? 'transfer' : null,
     cikisNedeni: s.cikisNedeni, girisKaynagi: s.girisKaynagi, statuDegisti: s.statuDegisti,
-    geriAlindi: s.geriAlindi, malKabulSatiriMi: s.malKabulSatiriMi, kaliteKarari: s.kaliteKarari, eksiKapanisi: s.tur === 'hareket' && eksiKapanisiMi(s.neden),
+    geriAlindi: s.geriAlindi, malKabulSatiriMi: s.malKabulSatiriMi, kaliteKarari: s.kaliteKarari, eksiKapanisi: s.tur === 'hareket' && s.hareketId !== null && kapanislar.has(s.hareketId),
   });
 }
 
@@ -54,11 +55,12 @@ async function ciktigiAdimlar(db: Db, satirlar: StokAkisKaynakSatiri[]): Promise
 export async function stokAkisKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<StokAkisSatiri[]> {
   const satirlar = await ciktigiAdimlar(db, await uretimAkisiStokKayitlari(db, p));
   const kartlar = await malzemeOzetleri(db, satirlar.map((s) => s.malzemeId));
+  const kapanislar = await geriAlinmazKapanislar(db, satirlar.flatMap((s) => (s.tur === 'hareket' && s.hareketId !== null ? [{ id: s.hareketId, aciklama: s.neden }] : [])));
   return satirlar.map((s) => {
     const k = kartlar.get(s.malzemeId);
     return {
       ...s, malzeme: { id: s.malzemeId, ad: [k?.kod, k?.ad].filter(Boolean).join(' ') || `Malzeme ${String(s.malzemeId)}`, birim: k?.birim ?? null },
-      duzelt: satirDuzeltmesi(s),
+      duzelt: satirDuzeltmesi(s, kapanislar),
     };
   });
 }
