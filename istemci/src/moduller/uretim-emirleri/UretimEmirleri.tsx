@@ -2,11 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
-import type { AdimMatrisiCevabi, BitenEmirlerCevabi, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimMatrisiCevabi, BitenEmirlerCevabi, BitenEmirlerSorgusu, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
   Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, uretimGirisiVarMi, UretimGirisiYuvasi, useIzgaraListesi, Yenile, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { tarihMetni, zamanMetni as kisaZaman } from '../../ortak/veri/zaman-metni.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { SmartesEksikTablosu, smartesEksikSayisi, useSmartesEksik } from '../smartes/disari.ts';
@@ -87,6 +88,7 @@ const SIRA_DEGERLERI: Readonly<Record<string, (e: IzlemeEmri) => string | number
   planBaslangic: (e) => e.planBaslangic ?? null, planBitis: (e) => e.planBitis ?? null, termin: (e) => e.termin ?? null, kapanis: (e) => e.kapanis ?? null,
   saglam: bitenSayisi, hurda: hurdaSayisi, hatali: hataliSayisi, durum: (e) => durumGosterimi(e).etiket, parca: (e) => e.parcaNo,
 };
+const BITEN_SIRALANAN: ReadonlySet<string> = new Set(['emirNo', 'parca', 'termin', 'adet', 'saglam'] satisfies NonNullable<BitenEmirlerSorgusu['sirala']>[]);
 type MatrisEmri = AdimMatrisiCevabi['emirler'][number];
 // 4626: açık emirde "Adım durumu" (ilk bitmemiş adım ve statüsü, biten / toplam) ve "Son durum" notu; ikisi Adım Durumu matrisinden okunur.
 function adimDurumuHucresi(m: MatrisEmri | undefined): ReactNode {
@@ -219,6 +221,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const [durum, setDurum] = useState<EmirDurumu | ''>('');
   const [cip, setCip] = useState<AcikCip>('');
   const [sayfa, setSayfa] = useState(1);
+  const [bitenSirasi, setBitenSirasi] = useState<Siralama | null>(null);
   const araGirdi = adres.get('ara') ?? '';
   const araHam = araGirdi.trim();
   // 4284: tablo araması adreste tutulur; açık ve biten emirler aynı aramayı paylaşır ("Bitenlerde ara").
@@ -245,11 +248,12 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     enabled: gorunum === 'acik',
   });
   const bitenler = useQuery({
-    queryKey: anahtarlar.bitenler(durum, araHam, sayfa),
+    queryKey: anahtarlar.bitenler(durum, araHam, sayfa, bitenSirasi),
     queryFn: () => {
       const q = new URLSearchParams({ istasyonsuz: '1', sayfa: String(sayfa) });
       if (durum !== '') q.set('durum', durum);
       if (araHam !== '') q.set('ara', araHam);
+      if (bitenSirasi !== null) { q.set('sirala', bitenSirasi.alan); q.set('yon', bitenSirasi.yon); }
       return api.get<BitenEmirlerCevabi>(`/uretim-emirleri/bitenler?${q.toString()}`);
     },
     enabled: gorunum === 'bitenler',
@@ -386,10 +390,12 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
         </>
       )}
       {gorunum === 'bitenler' && bitenler.data && (
-        // Bitenler sunucuda sayfalıdır: sıralama ve sütun süzgeci yalnız görünen sayfaya uyacağı için yoktur; düzen açık listeyle ortaktır.
-        <Tablo etiket="Biten üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={sutunlar(resimler, smartes, false)} satirlar={bitenler.data.satirlar} satirAnahtari={(e) => e.id}
+        // Bitenler sunucuda sayfalıdır: sıralama da sunucuda, yalnız kabul ettiği sütunlardadır. Sütun süzgeci yalnız görünen sayfaya uyacağı için yoktur;
+        // düzen açık listeyle ortaktır.
+        <Tablo etiket="Biten üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={sutunlar(resimler, smartes, false).map((s) => ({ ...s, sirala: BITEN_SIRALANAN.has(s.anahtar) }))} satirlar={bitenler.data.satirlar} satirAnahtari={(e) => e.id}
           izgara={{ anahtar: IZGARA }} arac={{ sol: bitenCipler, gorunum: { anahtar: IZGARA }, arama: { deger: araGirdi, degistir: araYaz, etiket: 'Bitenlerde ara', yerTutucu: 'Emir no, malzeme' } }}
           satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }} bosMesaj="Biten emir yok" mesgul={bitenler.isPlaceholderData}
+          siralama={bitenSirasi} siralamaDegistir={(s) => { setBitenSirasi(s); setSayfa(1); }}
           sayfalama={{ sayfa: bitenler.data.sayfa, sayfaBoyu: bitenler.data.sayfaBoyu, toplam: bitenler.data.toplam, degistir: setSayfa, etiket: 'Biten emir sayfaları' }} />
       )}
     </Kart>

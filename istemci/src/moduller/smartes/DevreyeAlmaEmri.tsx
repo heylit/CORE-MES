@@ -100,7 +100,7 @@ function Adetler({ salt, veri, secim, sec, gecersizYaz }: BolumOzellikleri) {
   ];
   return (
     <Kart baslik="Adetler">
-      <Tablo etiket="Adım adetleri" sutunlar={sutunlar} satirlar={veri.adimlar} satirAnahtari={(a) => a.isEmriId} />
+      <Tablo etiket="Adım adetleri" sabitSira sutunlar={sutunlar} satirlar={veri.adimlar} satirAnahtari={(a) => a.isEmriId} />
     </Kart>
   );
 }

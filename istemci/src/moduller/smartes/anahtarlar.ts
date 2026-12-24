@@ -1,4 +1,5 @@
 import type { SmartesEslemeTuru, SmartesGelenAdTuru } from '#paylasilan/sozlesme/smartes.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 
 export const anahtarlar = {
   kok: ['smartes'] as const,
@@ -11,7 +12,7 @@ export const anahtarlar = {
   gelenler: ['smartes', 'gelenler'] as const,
   hesaplar: ['smartes', 'hesaplar'] as const,
   ham: (tur: string, id: number) => ['smartes', 'ham', tur, id] as const,
-  devreyeListesi: (sayfa: number, ara: string) => ['smartes', 'devreye-alma', 'liste', sayfa, ara] as const,
+  devreyeListesi: (sayfa: number, ara: string, siralama: Siralama | null) => ['smartes', 'devreye-alma', 'liste', sayfa, ara, siralama] as const,
   devreyeOnizlemesi: (emirId: number, secim: string) => ['smartes', 'devreye-alma', emirId, secim] as const,
   devreyeKayitlari: (emirId: number) => ['smartes', 'devreye-alma', emirId, 'kayitlar'] as const,
   devreyeGeriAlma: (emirId: number) => ['smartes', 'devreye-alma', emirId, 'geri-alma'] as const,
@@ -22,5 +23,5 @@ export const anahtarlar = {
   gecis: ['smartes', 'gecis'] as const,
   onay: (gorunum: 'bekliyor' | 'karar' | 'yazilamayan' | 'cakisan', emir: string | null = null) => ['smartes', 'adet-onaylari', gorunum, emir] as const,
   surenIsler: ['smartes', 'suren-isler'] as const,
-  liste: (ad: string, sayfa: number) => ['smartes', 'liste', ad, sayfa] as const,
+  liste: (ad: string, sayfa: number, siralama: Siralama | null = null) => ['smartes', 'liste', ad, sayfa, siralama] as const,
 };

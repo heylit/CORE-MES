@@ -496,7 +496,7 @@ function RotasizAdimlar({ durum: d, emir: o, adimlar, yetki, komut }: {
     <div className="tc-rr3-rotasiz">
       <h4>Adımlar <small>Rotasız emir: adımlar bu emre aittir.</small></h4>
       <Tablo
-        etiket={`${o.no} adımları`} sutunlar={sutunlar} satirlar={adimlar} satirAnahtari={(a) => a.opNo}
+        etiket={`${o.no} adımları`} sabitSira sutunlar={sutunlar} satirlar={adimlar} satirAnahtari={(a) => a.opNo}
         bosMesaj="Bu emrin henüz adımı yok. Adım eklenene kadar plana ve terminale gitmez."
       />
       {acik && (

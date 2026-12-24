@@ -30,6 +30,8 @@ type Ozellikler<S> = Omit<TabloOzellikleri<S>, 'kip' | 'izgara'> & {
   gizle?: (sutun: string) => void;
   // Ekran CSV'yi kendisi indiriyorsa (sunucudan bütün liste) araç çubuğunda ikinci CSV düğmesi çıkmaz.
   csvYok?: boolean;
+  // Ekranın kendi sıralaması bütün listeye uygulanıyorsa değeri olan her sütun sıralanır.
+  butunListe?: boolean;
   // Kayıt listesi telefonda kart olur (Tablo 'kayit'); varsayılan her genişlikte yana kayan tablo.
   kip?: 'kaydir' | 'kayit';
 };
@@ -41,7 +43,7 @@ const TUMU: readonly HazirGorunum[] = [{ ad: 'Tümü', deger: null, etkin: true 
 const nesneMi = (d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null && !Array.isArray(d);
 const metinKaydi = (d: unknown): d is SutunSuzgeci => nesneMi(d) && Object.values(d).every((v) => typeof v === 'string');
 
-export function StokIzgarasi<S>({ anahtar, gorunumler, sayfali = false, gizle, csvYok = false, kip = 'kaydir', arac, sutunlar, satirlar, ...tablo }: Ozellikler<S>) {
+export function StokIzgarasi<S>({ anahtar, gorunumler, sayfali = false, gizle, csvYok = false, butunListe = false, kip = 'kaydir', arac, sutunlar, satirlar, ...tablo }: Ozellikler<S>) {
   const [duzen, duzenYaz] = useTabloDuzeni(anahtar);
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS);
   const suzulen = useMemo(
@@ -76,6 +78,7 @@ export function StokIzgarasi<S>({ anahtar, gorunumler, sayfali = false, gizle, c
         kip={kip}
         izgara={{
           anahtar,
+          butunListe,
           ...(gizle ? { gizle } : {}),
           ...(!sayfali ? { suzgec: { degerler: sutunSuzgeci, degistir: (a: string, v: string) => { sutunSuzgeciYaz((o) => ({ ...o, [a]: v })); } } } : {}),
         }}

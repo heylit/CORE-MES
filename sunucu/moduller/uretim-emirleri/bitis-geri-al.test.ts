@@ -220,7 +220,7 @@ describe('uretim-emirleri bitişi geri alma (gerçek PostgreSQL)', () => {
 
   const kapanis = async (id: number) => (await o().sahip.tek<{ durum: string; surum: number }>(
     'SELECT durum, surum FROM uretim_emirleri_kapanis WHERE uretim_emri_id = $1', [id]))!;
-  const listede = async (id: number) => (await tx((db) => kapanislar(db, { sayfa: 1, sayfaBoyu: 200, ara: undefined }))).satirlar.some((x) => x.uretimEmriId === id);
+  const listede = async (id: number) => (await tx((db) => kapanislar(db, { sayfa: 1, sayfaBoyu: 200, ara: undefined, yon: 'artan' }))).satirlar.some((x) => x.uretimEmriId === id);
 
   test('D3 son adımıyla biten emir açılır: 8, geri al, 2 daha, bitir: emir 10; kapanış tek kayıt, arada listede durmaz ve onaylanmaz', async () => {
     const { id, ie: [ie1] } = await kur(8, 1) as { id: number; ie: [number] };

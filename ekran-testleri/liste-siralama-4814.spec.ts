@@ -12,6 +12,13 @@ const LISTELER = [
   { yol: '/projeler', uc: '/api/projeler', tablo: 'Projeler', kayit: 'proje', alanlar: ['kod', 'kategori', 'ad', 'firma', 'firmaKodu', 'baslangic', 'bitis', 'durum'] },
   { yol: '/musteri-tedarikci/musteriler', uc: '/api/musteri-tedarikci/firmalar', tablo: 'Firmalar', alanlar: ['kod', 'ad', 'il', 'adres'] },
   { yol: '/finans/firmalar', uc: '/api/musteri-tedarikci/firmalar', tablo: 'Firmalar', alanlar: ['kod', 'tur', 'il'], acilis: 'Ad' },
+  { yol: '/uretim-emirleri?gorunum=bitenler', uc: '/api/uretim-emirleri/bitenler', tablo: 'Biten üretim emirleri', alanlar: ['emirNo', 'parca', 'termin', 'adet', 'saglam'] },
+  { yol: '/stok/malzemeler', uc: '/api/stok/malzemeler', tablo: 'Malzeme stokları', alanlar: ['serbest', 'toplam', 'kritik', 'son'] },
+  { yol: '/stok/depo', uc: '/api/stok/konumlar', tablo: 'Konumlar', alanlar: ['kod', 'tur', 'ad', 'satir', 'sayim'] },
+  { yol: '/stok/mal-kabul?sekme=yapilanlar', uc: '/api/stok/mal-kabul-satirlari', tablo: 'Mal kabulü yapılanlar', alanlar: ['zaman', 'kisi', 'irsaliye', 'lot', 'tedarikciParti', 'gkk', 'belge', 'tur'] },
+  { yol: '/stok?bolum=yapilanlar', uc: '/api/stok/hareketler', tablo: 'Yapılan depo işleri', alanlar: ['zaman'] },
+  { yol: '/stok?pencere=belgeler', uc: '/api/stok/malzeme-fisleri', tablo: 'Belgeler', alanlar: ['acilis'] },
+  { yol: '/stok?pencere=istekler', uc: '/api/stok/malzeme-istekleri', tablo: 'Malzeme istekleri', alanlar: ['no', 'durum', 'kim', 'acilis'] },
 ] as const;
 
 for (const l of LISTELER) {

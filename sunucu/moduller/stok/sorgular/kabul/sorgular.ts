@@ -1,8 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
-import { siralamaSql } from '#cekirdek/liste.ts';
+import { adSirasi, adSirasiBirlesimi, durumSirasi, siralamaSql } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru, MalKabulBelgeTuru } from '#paylasilan/sozlesme/stok.ts';
+import { MAL_KABUL_BELGE_TURLERI } from '#paylasilan/sozlesme/stok.ts';
+import type { MalKabulSatirlariSorgusu } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
 import { S, icinde } from '../ortak/sorgular.ts';
 
 // ---- Mal kabulü yapılanlar (2890): satır düzeyi liste ve lotların bugünkü bakiyeleri -----------------------------------------
@@ -17,7 +19,19 @@ const suzgec = (s: MalKabulSatirSuzgeci) => ({
           AND ($6::text IS NULL OR ${S('m.no')} LIKE $6 OR ${S('m.irsaliye_no')} LIKE $6 OR ${S('p.lot_no')} LIKE $6 OR ${S('p.tedarikci_parti_no')} LIKE $6)`,
   p: [s.malzemeId ?? null, s.tur ?? null, s.logoDurumu ?? null, s.baslangic ?? null, s.bitis ?? null, icinde(s.metin)],
 });
-export const MAL_KABUL_SATIRI_SIRALAMASI: SiralamaTanimi<'zaman'> = { sutunlar: { zaman: 'm.zaman' }, ikincil: 's.id', varsayilan: { sutun: 'm.zaman', yon: 'azalan' } };
+// Giriş kontrolü: satırın hareketi karar bekleyen kaliteyle girmiştir (h: satırın hareketi).
+const GKK = "COALESCE(h.tur = 'giris' AND h.giris_kaynagi = 'mal_kabul' AND h.hedef_kalite_durumu = 'karar_bekliyor', false)";
+type MalKabulSatiriSiralamasi = NonNullable<MalKabulSatirlariSorgusu['sirala']>;
+export const MAL_KABUL_SATIRI_SIRALAMASI: SiralamaTanimi<MalKabulSatiriSiralamasi> = {
+  sutunlar: {
+    zaman: 'm.zaman', kisi: adSirasi('kisi_sirasi'), irsaliye: { sql: 'm.irsaliye_no', tur: 'metin', bosOlabilir: true },
+    lot: { sql: 'p.lot_no', tur: 'metin', bosOlabilir: true }, tedarikciParti: { sql: 'p.tedarikci_parti_no', tur: 'metin', bosOlabilir: true },
+    // Ekran düzeltilmiş belgede "Kontrollü" yazmaz; sıra da onu boş sayar.
+    gkk: { sql: `CASE WHEN ${GKK} AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id) THEN 1 END`, tur: 'sayi', bosOlabilir: true },
+    belge: { sql: 'm.no', tur: 'metin' }, tur: durumSirasi('m.tur', MAL_KABUL_BELGE_TURLERI),
+  },
+  ikincil: 's.id', varsayilan: { sutun: 'm.zaman', yon: 'azalan' },
+};
 export async function malKabulSatiriSay(db: Db, s: MalKabulSatirSuzgeci): Promise<number> {
   const f = suzgec(s);
   return (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam ${KAYNAK} ${f.sql}`, f.p))?.toplam ?? 0;
@@ -28,19 +42,20 @@ export interface MalKabulListeSatiriHam {
   ilkKonumKod: string | null; siparisSatirId: number | null; fasonMalzemeId: number | null; gkk: boolean;
   logoDurumu: 'irsaliye_bekleniyor' | 'eslesti' | 'fark_var'; duzeltenId: number | null;
 }
-export function malKabulListeSatirlari(db: Db, s: MalKabulSatirSuzgeci, sira: SiralamaIstegi<'zaman'>, d: Dilim): Promise<MalKabulListeSatiriHam[]> {
+export function malKabulListeSatirlari(db: Db, s: MalKabulSatirSuzgeci, sira: SiralamaIstegi<MalKabulSatiriSiralamasi>, kisiSirasi: readonly number[], d: Dilim): Promise<MalKabulListeSatiriHam[]> {
   const f = suzgec(s);
   return db.sorgu(
     `SELECT s.id, m.id AS "malKabulId", m.no AS "belgeNo", m.tur, m.irsaliye_no AS "irsaliyeNo", ${zamanMetni('m.zaman')} AS zaman, m.kisi_id AS "kisiId",
        s.sira, s.malzeme_id AS "malzemeId", s.sayilan_miktar::text AS "sayilanMiktar", s.parti_id AS "partiId", p.lot_no AS "lotNo",
        p.tedarikci_parti_no AS "tedarikciPartiNo", k.kod AS "ilkKonumKod", s.siparis_satir_id AS "siparisSatirId", fh.malzeme_id AS "fasonMalzemeId",
-       COALESCE(h.tur = 'giris' AND h.giris_kaynagi = 'mal_kabul' AND h.hedef_kalite_durumu = 'karar_bekliyor', false) AS gkk,
+       ${GKK} AS gkk,
        s.logo_durumu AS "logoDurumu", (SELECT d.id FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id) AS "duzeltenId"
      ${KAYNAK} LEFT JOIN stok_konum k ON k.id = s.konum_id LEFT JOIN stok_hareketi h ON h.id = s.hareket_id
        LEFT JOIN stok_hareketi fh ON fh.id = s.fason_cikis_hareket_id
+       ${adSirasiBirlesimi('kisi_sirasi', 9, 'm.kisi_id')}
      ${f.sql}
      ORDER BY ${siralamaSql(MAL_KABUL_SATIRI_SIRALAMASI, sira)} LIMIT $7 OFFSET $8`,
-    [...f.p, d.sinir, d.atla],
+    [...f.p, d.sinir, d.atla, [...kisiSirasi]],
   );
 }
 export interface LotYeriHam { partiId: number; konumId: number; konumKod: string; konumTur: KonumTuru; miktar: string; kaliteDurumu: KaliteDurumu }
