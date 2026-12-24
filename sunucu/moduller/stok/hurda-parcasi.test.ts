@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { emirSayim } from '../uretim-emirleri/disari.ts';
+import { emirSayim, hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { rezerveKaldir } from './servis.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
@@ -116,6 +116,19 @@ for (const paket of ['gelen', 'baskasi', 'sinir'] as const) describe(`stok: hurd
   });
   }
   if (paket === 'baskasi') {
+  test('Test 4: adedin hepsi ayrılıp biri kabul edilince kalanın hurda kararı, işin ayrılmış kabul parçasını harcamaz', async () => {
+    const [x] = await ikiEmir();
+    await gonder(x, 3);
+    await basla(x.id);
+    const k = await ayir(x.id, 3);
+    assert.equal(k.kol, x.id, 'bütün parça ayrılınca kol açılmaz');
+    const yonetici = await kisi('yonetici');
+    const kararVer = (ne: 'kabul' | 'hurda', adet: number, beklenenAdet: number) => tx((db) => hataliKarariVer(db, yonetici, k.kayit, { karar: ne, not: 'ORN not', ncrKimlik: null, adet, beklenenAdet }));
+    await kararVer('kabul', 1, 3);
+    await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND statu_id = $3', [yer.hm, x.id, statu.get(10)]);
+    await kararVer('hurda', 2, 2);
+    assert.equal(await duran(), 'OP10/eksi=-3 OP20/serbest=1');
+  });
   for (const yol of ['karar', 'terminal', 'saglam', 'makine'] as const) {
     test(`${yol}: gelen hâlde duran başka emrin şartlı ve serbest parçasına dokunulmaz; emir eksiye düşer, kendi teslimiyle kapanır`, async () => {
       const [x, y] = await ikiEmir();
