@@ -92,10 +92,20 @@ async function hesapla(db: Db, tarih: string, simdi: number, kayitlar: readonly 
   return { g, satirlar: gunlukHedefler(g) };
 }
 
+// Gün başı planı ve ondan sonra bugünün planına giren işler (Sapmalar'ın gün kaydı): gün içinde eklenip aynı gün plandan kalkan iş iki ekranda da
+// plandadır; gün başı hedefi olmadığı için burada hedefsizdir (4978).
+async function gununKaydi(db: Db, tarih: string): Promise<GunlukHedefKaydi[]> {
+  const sabah = (await sorgular.gunlukHedefKayitlari(db, tarih)).filter((k) => k.tur === 'planlanan');
+  const sabahtaki = new Set(sabah.map((k) => k.isEmriId));
+  const sonradan = (await sorgular.anomaliSatirlari(db, tarih, tarih, ['is_emri'])).flatMap((r): GunlukHedefKaydi[] => (sabahtaki.has(r.kimlik) || r.kaynakId === null || (r.kaynakTur !== 'makine' && r.kaynakTur !== 'kisi') ? []
+    : [{ kaynakTur: r.kaynakTur, kaynakId: r.kaynakId, isEmriId: r.kimlik, tur: 'planlanan', hedef: null, neden: null }]));
+  return [...sabah, ...sonradan];
+}
+
 export async function gunlukHedefleri(db: Db, sorgu: GunlukHedefSorgusu, simdi: number = Date.now()): Promise<GunlukHedefCevabi> {
   const tarih = sorgu.tarih ?? tesisGunu(simdi);
   if (tarih >= tesisGunu(simdi)) {
-    const sabahPlani = tarih === tesisGunu(simdi) ? (await sorgular.gunlukHedefKayitlari(db, tarih)).filter((k) => k.tur === 'planlanan') : [];
+    const sabahPlani = tarih === tesisGunu(simdi) ? await gununKaydi(db, tarih) : [];
     const { satirlar } = await hesapla(db, tarih, simdi, [], sabahPlani);
     return { tarih, an: new Date(simdi).toISOString(), hesap: 'canli', kaynaklar: satirlar };
   }

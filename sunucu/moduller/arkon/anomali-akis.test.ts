@@ -575,6 +575,47 @@ describe('arkon üretim anomalisi (gerçek PostgreSQL)', () => {
     assert.deepEqual(yarin.isler, []);
   });
 
+  for (const basta of [true, false]) test(`4978: başka güne planlı iş bugün üretilirse iki ekranda da plan dışıdır; bugünden kaydırılan iş plandadır (${basta ? 'gün başında planlı' : 'gün içinde eklenmiş'})`, async () => {
+    const o = await ortamKur(3);
+    const kisi = await kisiKur(`erken${(sayac += 1)}`, ['sayfa.arkon']);
+    const bugunku = await isEmriKur(o.makineler[0]!, { birimSureDk: '2', bas: 8, bit: 12 });
+    const yarinki = await isEmriKur(o.makineler[1]!, { birimSureDk: '2', bas: 32, bit: 36 });
+    const kayan = await isEmriKur(o.makineler[2]!, { birimSureDk: '2', bas: 8, bit: 12 });
+    for (const m of o.makineler) await kisiAta(m, kisi.id, 30);
+    await kaydet();
+    // Gün başı görüntüsü günde bir alınır; satır doğrudan yazılır ki sıra öteki testlere bağlı kalmasın.
+    if (basta) await sahip().sorgu(`INSERT INTO arkon_gunluk_hedef (tarih, kaynak_tur, kaynak_id, is_emri_id, tur, hedef) VALUES ($1::date, 'makine', $2, $3, 'planlanan', 120)`, [tesisGunu(simdi), o.makineler[2]!, kayan.isEmriId]);
+    for (const [n, is] of [bugunku, yarinki, kayan].entries()) {
+      await sahip().sorgu(
+        `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama)
+         VALUES ($1, $2, $3, $4, $5, to_timestamp($6::double precision / 1000))`, [is.emirId, is.isEmriId, o.istasyonId, o.makineler[n]!, kisi.id, gunBasi + 8 * SAAT]);
+    }
+    await sayimYaz(bugunku.emirId, kisi.id, o.istasyonId, 9, 5);
+    await sayimYaz(yarinki.emirId, kisi.id, o.istasyonId, 9, 20);
+    await sayimYaz(kayan.emirId, kisi.id, o.istasyonId, 9, 7);
+    await sahip().sorgu("UPDATE plan_yerlesimi SET baslangic = baslangic + interval '1 day', bitis = bitis + interval '1 day' WHERE is_emri_id = $1", [kayan.isEmriId]);
+
+    const olc = async () => {
+      const s = await hesapla();
+      const x = (r: { uretilen: number | null; planDisi: number | null }) => [r.uretilen, r.planDisi];
+      const ist = s.istasyonlar.find((i) => i.istasyonId === o.istasyonId)!;
+      return { ist: x(ist), makine: o.makineler.map((id) => x(s.makineler.find((m) => m.makineId === id)!)), kisi: x(s.kisiler!.find((k) => k.kisiId === kisi.id)!) };
+    };
+    const beklenen = { ist: [12, 20], makine: [[5, 0], [0, 20], [7, 0]], kisi: [12, 20] };
+    assert.deepEqual(await olc(), beklenen);
+    // Gün kaydı yenilenince erken üretilen iş kayda "plandaki" diye girmez; sonraki okuma ve istatistik aynıdır.
+    await kaydet();
+    assert.deepEqual(await olc(), beklenen);
+    const gun = (await istek<AnomaliIstatistikCevabi>(yonetici, 'GET', `/arkon/anomali-istatistik?donem=gun&tarih=${tesisGunu(simdi)}`)).govde.istasyonlar.find((i) => i.istasyonId === o.istasyonId)!;
+    assert.deepEqual([gun.uretilen, gun.planDisi], [12, 20]);
+
+    const kaynaklar = (await vt().tx((db) => gunlukHedefleri(db, {}, simdi))).kaynaklar.filter((k) => k.tur === 'makine' && o.makineler.includes(k.id));
+    const say = hedefSayaci(kaynaklar, 'makine');
+    const kayanHedefli = kaynaklar.find((k) => k.id === o.makineler[2])!.isler[0]!.planlanan !== null;
+    assert.equal(kayanHedefli, basta, 'gün başı kaydı olan işin hedefi vardır, gün içinde eklenen hedefsizdir');
+    assert.deepEqual(o.makineler.map((id) => { const t = say(kaynaklar.find((k) => k.id === id)!.isler); return [t.yapilan + t.hedefsiz, t.planDisi]; }), beklenen.makine);
+  });
+
   test('4962: makine ve kişi satırında da plan dışı iş ayrıdır; açığı gizlemez, gün kaydına plandaki üretim yazılır', async () => {
     const o = await ortamKur(2);
     const kisi = await kisiKur(`plandisi${(sayac += 1)}`, ['sayfa.arkon']);
@@ -778,6 +819,32 @@ describe('arkon üretim anomalisi (gerçek PostgreSQL)', () => {
         "SELECT uretilen FROM arkon_anomali_satiri WHERE tarih = $1::date AND kirilim = 'istasyon' AND kimlik = $2", [gun, o.istasyonId]))?.uretilen, 14);
     } finally {
       await sahip().sorgu('DELETE FROM plan_yerlesimi WHERE is_emri_id = $1', [ie.isEmriId]);
+    }
+  });
+
+  test('4978 K5: gece vardiyası sürerken gece yarısından sonraki iş günün planındadır, ertesi gündüzün işi değildir', async () => {
+    const ileri = 20 * 24;
+    const gun = gunEkle(tesisGunu(gunBasi), 20);
+    const o = await ortamKur(2, { vardiya: false });
+    const gece = (await sahip().tek<{ id: number }>("INSERT INTO vardiya (ad, baslangic, bitis) VALUES ($1, '22:00', '06:00') RETURNING id", [`Gece ${(sayac += 1)}`]))!.id;
+    await sahip().sorgu('INSERT INTO vardiya_matrisi (is_merkezi_id, gun, vardiya_id) SELECT $1, g, $2 FROM generate_series(1, 7) g', [o.merkezId, gece]);
+    const geceki = await isEmriKur(o.makineler[0]!, { birimSureDk: '2', bas: ileri + 25, bit: ileri + 29 });
+    const ertesi = await isEmriKur(o.makineler[1]!, { birimSureDk: '2', bas: ileri + 46, bit: ileri + 50 });
+    try {
+      await sayimYaz(geceki.emirId, yoneticiId, o.istasyonId, ileri + 25.5, 6);
+      await sayimYaz(ertesi.emirId, yoneticiId, o.istasyonId, ileri + 25.5, 9);
+      const an = gunBasi + (ileri + 26) * SAAT;
+      const olc = async () => {
+        const s = await vt().tx(async (db) => anomaliler(db, (await kullaniciYukle(db, yoneticiId))!, undefined, an));
+        assert.equal(s.tarih, gun);
+        const ist = s.istasyonlar.find((i) => i.istasyonId === o.istasyonId)!;
+        return [ist.uretilen, ist.planDisi];
+      };
+      assert.deepEqual(await olc(), [6, 9]);
+      await kaydet(an);
+      assert.deepEqual(await olc(), [6, 9]);
+    } finally {
+      await sahip().sorgu('DELETE FROM plan_yerlesimi WHERE is_emri_id = ANY($1)', [[geceki.isEmriId, ertesi.isEmriId]]);
     }
   });
 });
