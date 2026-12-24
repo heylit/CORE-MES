@@ -1,7 +1,7 @@
 name: test-gecesi
 
 # Test robotu (ADR 0019, kart 4861) her gece ana dalda, boş veritabanı ve örnek veriyle bütün rollerin işini baştan sona yapar.
-# Turlar ayrı makinede, ayrı veritabanında yan yana koşar: robot, tarayıcıda tıklayan operatör, hata yapan insan, sayfa yerleşimi, telefon ve tablet.
+# Turlar ayrı makinede, ayrı veritabanında yan yana koşar: robot, tarayıcıda tıklayan operatör, hata yapan insan, sayfa yerleşimi, telefon ve tablet, zorlama.
 # Birleştirmeyi durdurmaz; sonuç koşunun özet sayfasındadır. Düşen ya da denenmeyen adım varsa iş kırmızı olur. İstenince elle de başlar.
 on:
   schedule:
@@ -63,6 +63,15 @@ jobs:
             komut: npx playwright test -c ekran-testleri/benzetim/telefon --grep uzun --trace off
             rapor: --bos-kural-serbest
             haber: true
+          # Rastgele iş dizileri ve kesintiler; sınavı, bilerek bozulan sürümde denetçinin neyi gördüğünü ölçer. Her dizi veritabanının kopyasında koşar.
+          - ad: zorlama
+            komut: node ekran-testleri/benzetim/zorlama/zorla.ts
+            rapor: --bos-kural-serbest
+            haber: true
+          - ad: zorlama-sinavi
+            komut: node ekran-testleri/benzetim/zorlama/zorla.ts sinav
+            rapor: --bos-kural-serbest
+            haber: true
     continue-on-error: ${{ matrix.haber == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -73,6 +82,9 @@ jobs:
       TMIV2_ROBOT_TOHUM: ${{ inputs.tohum || github.run_number }}
       TMIV2_ROBOT_DENETCI_PAROLASI: gece-denetci-parolasi
       TMIV2_ROBOT_SONUC: /tmp/tmiv2-robot
+      # Zorlama kopyayı veritabanı açabilen kullanıcıyla alır; süresi tur adımının sınırından kısadır ki raporunu yazabilsin.
+      TMIV2_ROBOT_VT_KURUCU_PAROLASI: postgres
+      TMIV2_ROBOT_ZORLAMA_DK: 35
       # Senaryonun kendi açtığı yerel taklitler; gerçek servise istek gitmez.
       TMIV2_SMARTES_ADRESI: http://127.0.0.1:4197/Servis.asmx
       TMIV2_LOGO_KOPRU_ADRESI: http://127.0.0.1:4198
