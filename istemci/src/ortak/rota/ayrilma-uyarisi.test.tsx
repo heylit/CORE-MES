@@ -232,6 +232,7 @@ describe('kabuğun kendi bağlantıları', () => {
         <Link to="/form?no=2">Menü başka kayıt</Link>
         <button type="button" onClick={() => { void gezin('/son', { replace: true }); }}>Arama son</button>
         <button type="button" onClick={() => { void gezin('/form'); }}>Arama form</button>
+        <button type="button" onClick={() => { void gezin('/form?no=2'); }}>Arama başka kayıt</button>
         <button type="button" onClick={() => { cik(cikti); }}>Çıkış yap</button>
       </>
     );
@@ -293,6 +294,18 @@ describe('kabuğun kendi bağlantıları', () => {
     bas('Menü liste');
     expect(soru()).toBeNull();
     expect(yer()).toBe('/liste');
+  });
+
+  it('süzgeçli adres açıkken de kendi bağlantısında sormaz', () => {
+    bas('Menü başka kayıt');
+    yaz('Fiyat', '41');
+    for (const ad of ['Menü başka kayıt', 'Arama başka kayıt']) {
+      bas(ad);
+      expect(soru()).toBeNull();
+    }
+    expect(window.location.search).toBe('?no=2');
+    bas('Menü form');
+    expect(soru()).not.toBeNull();
   });
 
   it('sayfanın kendi gidişi (kayıttan sonra) sorulmaz', () => {
