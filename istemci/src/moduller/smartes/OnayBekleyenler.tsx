@@ -138,11 +138,11 @@ export function OnayBekleyenler() {
             {s.bekleme !== null && <span className="tc-sm-not">{beklemeNotu(s)}</span>}
             {s.emirId === null && <span className="tc-sm-not">CORE iş emriyle eşleşmedi; onaylanamaz.</span>}
             <span className="tc-sm-not">{s.istasyonKodu ?? YOK} · {s.makineKodu ?? YOK}</span>
+            <span className="tc-sm-not">{`Geldi: ${zamanMetni(s.olusma)}`}</span>
           </span>
         );
       },
     },
-    { anahtar: 'geldi', baslik: 'Geldi', hucre: (s) => zamanMetni(s.olusma), kirilmaz: true },
     ...(onaylayabilir ? [{
       anahtar: 'eylem', baslik: 'Karar', csv: false as const, sabit: 'sag' as const,
       hucre: (s: OnaySatiri) => (s.bekleme === 'terminal-isi' ? (

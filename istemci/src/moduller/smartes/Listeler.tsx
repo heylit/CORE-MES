@@ -7,6 +7,7 @@ import type {
 import { Bant, Dugme, DurumKutusu, Kart, Pencere, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { useGenis } from './genis.ts';
 import { YOK, sayiMetni, zamanMetni } from './gosterim.ts';
 
 export { Giden } from './GidenEmirler.tsx';
@@ -40,7 +41,9 @@ function SayfaliListe<S, V extends Sayfa<S> = Sayfa<S>>({ ad, yol, baslik, acikl
 }) {
   const [sayfa, sayfaYaz] = useState(1);
   const [acik, acikYaz] = useState<number | null>(null);
-  // Bilgisayarda tablo kalır, telefonda kart bütün sütunları gösterir.
+  // Tablette sağdaki sütunlar ekran dışında kalırdı; orada da kart kullanılır.
+  const kip = useGenis() ? 'kayit' : 'uyarlanir';
+  // Bilgisayarda tablo kalır, kart bütün sütunları gösterir.
   const kartli = verilen.map((s) => ({ kartta: true, ...s }));
   const sutunlar: readonly Sutun<S>[] = ham
     ? [...kartli, {
@@ -62,7 +65,7 @@ function SayfaliListe<S, V extends Sayfa<S> = Sayfa<S>>({ ad, yol, baslik, acikl
         {liste.data && ust?.(liste.data)}
         {liste.data && (
           <Tablo
-            etiket={baslik} kip="kayit"
+            etiket={baslik} kip={kip}
             sutunlar={sutunlar}
             satirlar={liste.data.satirlar}
             satirAnahtari={anahtar}
