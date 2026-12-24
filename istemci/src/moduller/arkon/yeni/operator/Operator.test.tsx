@@ -997,7 +997,7 @@ describe('A1 Üretim Terminali Hatalı −1 (4637 D6b)', () => {
     fireEvent.click(tus);
     await waitFor(() => { expect(iptaller).toHaveLength(1); });
     expect(iptaller[0]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await screen.findByText(/Hatalı −1 · 2 adet geri alındı \(Takım kırılması\) · lot UL-2600009-K1 iptal/)).toBeTruthy();
+    expect(await screen.findByText(/Hatalı −1 · 2 adet geri alındı · sayılmadı durumunda, sağlamsa İyi \+1 ile sayın · Takım kırılması · lot UL-2600009-K1 iptal/)).toBeTruthy();
     expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı1');
     await waitFor(() => { expect((screen.getByRole('button', { name: 'Hatalı eksi bir, geri alınacak hatalı kaydı yok' }) as HTMLButtonElement).disabled).toBe(true); }, { timeout: 10000 });
   }, 40000);
