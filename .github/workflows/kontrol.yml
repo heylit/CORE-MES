@@ -170,7 +170,6 @@ jobs:
           retention-days: 7
 
   tip:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -195,7 +194,6 @@ jobs:
       - run: npm run tip
 
   denetim:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -306,7 +304,6 @@ jobs:
   # Tip bilgili eslint tek süreçte bütün tsconfig programlarını kurar ve 4 GB yığını aşıyordu (#143). Dosyalar programa ve
   # modül klasörüne göre parçalanır (araclar/lint-parcala.ts); her parça ayrı makinede kendi programını kurar.
   lint:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -335,8 +332,8 @@ jobs:
       - run: node --max-old-space-size=6144 araclar/lint-parcala.ts --parca ${{ matrix.parca }}/5
 
   istemci-test:
-    if: false
     needs: kapsam
+    if: needs.kapsam.outputs.istemci == 'true' && (github.event_name != 'push' || needs.kapsam.outputs.tam == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -376,8 +373,8 @@ jobs:
   # Parçalar ölçülmüş dosya süresiyle bölünür (araclar/ci-plan.ts, 3310 a): node --test-shard sırayla dağıtıyordu, aynı koşuda en
   # kısa parça 6:09, en uzunu 9:39 sürdü (16.11 ölçümü). Parça sayısı üst sınırı araçtadır (PARCA).
   sunucu-test:
-    if: false
     needs: kapsam
+    if: needs.kapsam.outputs.sunucu == 'true' && (github.event_name != 'push' || needs.kapsam.outputs.tam == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -494,6 +491,7 @@ jobs:
   # İki tohumlu koşu ayrı makinede, aynı anda (4243-4): sırayla ikisi büyük trende 30 dk sınırını aşıyordu (#3031).
   sira:
     needs: kapsam
+    if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && (needs.kapsam.outputs.sunucu == 'true' || needs.kapsam.outputs.istemci == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -558,8 +556,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          git fetch -q --depth=1 origin c5305325bcf7db5b336998a848576ffb8efd1b77 8e4208a5a422cc76c0551e3b4909ec37129c3d3a
-          degisenler=$(git diff --name-only --no-renames c5305325bcf7db5b336998a848576ffb8efd1b77 8e4208a5a422cc76c0551e3b4909ec37129c3d3a)
+          degisenler=$(git diff --name-only --no-renames HEAD^1 HEAD)
           printf '%s\n' "$degisenler" > "$RUNNER_TEMP/degisenler.txt"
           psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
             -c "DROP DATABASE IF EXISTS $TMIV2_PG_TEST_DATABASE WITH (FORCE)" -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
@@ -575,8 +572,8 @@ jobs:
   # parçada yeniden koşar. Playwright'ın kendi bölmesi sayıya göreydi (en kısa parça 4:28, en uzunu 9:20; 16.11): parçalar artık
   # dosya olarak ve ölçülmüş süreyle bölünür, her parça kendi dosyalarını üç genişlikte koşar (araclar/ci-plan.ts, 3310 a).
   ekran:
-    if: false
     needs: kapsam
+    if: needs.kapsam.outputs.ekran == 'true' && (github.event_name != 'push' || needs.kapsam.outputs.tam == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -873,8 +870,8 @@ jobs:
   # birleşir: bu koşuda ölçülmeyen dosyanın eski ölçüsü kalır. Yalnız ana dalda yazılır; çekme isteği okur, yazmaz.
   # Kırmızı ya da atlanan parçanın süresi yoktur; o dosyalar eski ölçüyle kalır. Sonuç kapıya girmez.
   sureler:
-    if: false
     needs: [sunucu-test, ekran, windows]
+    if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -916,7 +913,7 @@ jobs:
   # Toplayıcı her koşuda koşar; kapsam düşerse çıktı boştur ve kırmızı biter. Ana dal gönderiminde yeşil "hızlı işler ve Windows
   # yeşil" demektir (4339); tam küme saat diliminin ilk birleşmesinde, zamanlı ve elle koşudadır, etiketi o koyar.
   kontrol:
-    if: false
+    if: always()
     needs: [kapsam, tip, denetim, lint, istemci-test, sunucu-test, sira, ekran, windows, windows-butunluk]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -945,8 +942,13 @@ jobs:
   # (`sira` ana dalda hep atlanır, `kontrol` onu bekler) yanlış döner ve iş yeşil koşuda da atlanır. Tam olmayan gönderim koşusu etiket
   # koymaz: Linux'taki ağır işleri koşmaz, canlı paket yalnız tam yeşilden çıkar.
   windows-yesil:
-    if: false
     needs: [kapsam, windows, windows-butunluk, kontrol]
+    if: >-
+      !cancelled()
+      && needs.windows.result == 'success' && needs['windows-butunluk'].result == 'success' && needs.kontrol.result == 'success'
+      && github.ref == 'refs/heads/main'
+      && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        || (github.event_name == 'push' && needs.kapsam.outputs.tam == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Yalnız bu iş etiket yazar; öteki işler üst düzeydeki okuma yetkisiyle kalır.
