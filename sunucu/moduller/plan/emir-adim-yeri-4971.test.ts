@@ -42,7 +42,7 @@ const calisma = (a: Alan = {}): Alan => ({
   rrSavedAt: 9, dataVer: 1, down: [], ekMesai: [], locks: {}, gercek: {}, w: { famK: 0.3, mat: 'sert', dondurma: 0, fasonGun: 7 },
   param: { tampon: false, tamponZ: 0, acilPay: 0 }, kapali: [], olaylar: [], plan: null, ...a,
 });
-type Is = { S: number; C: number; m: string; fas?: unknown; aparat?: unknown };
+type Is = { S: number; C: number; m: string; run?: number; fas?: unknown; aparat?: unknown };
 interface Sonuc { S: Alan & { dataVer: number; D: { siparisler: Alan[]; urunler: Alan[] } }; ops: Record<string, Is>; fail: string[] }
 function kokpit(d: Durum, c: Alan = calisma()): Sonuc {
   const g = planGirdisi({ calisma: c, kayit: KAYIT, kaynak: kaynak(d), bugun: '2026-10-19' });
@@ -251,6 +251,40 @@ describe('4971: emirde istasyonu, süresi ya da beklemesi değişen adım', () =
     const calisanAdimlar = [{ anahtar: 'E-1|10', makineId: '100', baslangic: '2026-10-19T05:00:00Z', sayimAni: null, kalanVerimliDk: 60, saglam: 2, adet: 4 }];
     const r = kokpit({ opStatus: { '1|root|1': 'calisiyor' }, opYer: { '1|root|1': yer({ stationId: '30', setup: 0, cycle: 30 }) }, ekDurum: { calisanAdimlar } });
     assert.equal(r.ops['1.10']!.m, '100');
+  });
+});
+
+describe('4971: eski yerin kilidi ve boş süre', () => {
+  test('dondurulan fason adımın firması değişince ya da adım içeri alınınca iş ve ardılı plansız kalmaz', () => {
+    const dondur = calisma({ locks: { '1.20': { m: '@7', S: 34, gun: 1 } } });
+    const m = (item: string, x?: Alan): unknown[] => {
+      const r = kokpit({ orders: [emir('1', item)], ...(x ? { opYer: { '1|root|2': x } } : {}) }, dondur);
+      assert.deepEqual((r.S as unknown as Alan)['locks'], { '1.20': { m: '@7', S: 34, gun: 1 } }, 'çalışmadaki kayıt durur');
+      return [r.fail, r.ops['1.20']?.m, r.ops['1.30']?.m];
+    };
+    assert.deepEqual(m('60'), [[], '@7', '100']);
+    assert.deepEqual(m('60', yer({ fasonId: '8', terminGun: 2 })), [[], '@8', '100']);
+    assert.deepEqual(m('60', yer({ stationId: '20', setup: 0, cycle: 60 })), [[], '200', '100']);
+    assert.deepEqual(m('50'), [[], '200', '100'], 'fasondan geri alınan adım');
+    assert.deepEqual(m('50', yer({ kontrolDisi: true, terminGun: 2 })), [[], '@~dis-kontrol', '100']);
+  });
+
+  test('reçetede süresi boş adım emirde süre girilince plana girer', () => {
+    const rotalar = { ...ROTALAR, 50: [adim('50', 10, '10', 30), adim('50', 20, '20', 0, { cycle: null, proc: null, chg: null }), adim('50', 30, '10', 30)] };
+    assert.ok(kokpit({ rotalar }).fail.includes('1.20'));
+    for (const [ist, mak] of [['20', '200'], ['30', '300']] as const) {
+      const r = kokpit({ rotalar, opYer: { '1|root|2': yer({ stationId: ist, setup: 0, cycle: 15 }) } });
+      assert.deepEqual([r.fail, r.ops['1.20']!.m, r.ops['1.20']!.run], [[], mak, 1]);
+    }
+  });
+
+  test('emirde el işi istasyonuna alınan adımın eski kişi kilidi kişinin o istasyondaki tezgâhına çevrilir', () => {
+    const rotalar = { ...ROTALAR, 50: [adim('50', 10, '10', 30), adim('50', 20, '30', 60), adim('50', 30, '10', 30)] };
+    const k = kaynak({ rotalar, opYer: { '1|root|2': yer({ stationId: '40', setup: 0, cycle: 30 }) }, ekDurum: { people: [{ id: '5', name: 'Ornek kisi', code: 'K5', skills: ['20', '40'], machines: [], wcId: '', stationId: '', active: true }] } });
+    const g = planGirdisi({ calisma: calisma({ locks: { '1.20': { m: 'kisi-5', S: 34 } } }), kayit: KAYIT, bugun: '2026-10-19',
+      kaynak: { ...k, ek: { ...k.ek, takvim: { ...k.ek.takvim, kisiVardiyasi: { 5: '3' } }, insanliIstasyonlar: ['20', '40'] } } } as never);
+    assert.ok(g);
+    assert.equal((g.st as unknown as { locks: Record<string, { m: string }> }).locks['1.20']!.m, 'kisi-5-40');
   });
 });
 

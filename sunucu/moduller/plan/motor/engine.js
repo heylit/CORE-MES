@@ -325,8 +325,10 @@ function compile(st){olcekKur(st.w);
     const due=parseT(D,j.termin),rel=parseT(D,j.serbest);
     jobs[j.id]={...j,due,rel,gelisSira:sira,ops:[]};
     for(const rotaAdimi of u.rota){const o=emirAdimi(j,rotaAdimi),id=j.id+'.'+o.k,x=(st.sapma&&st.sapma[id])||1;
-      /* emirde fasona alınan adımın eski tezgâhındaki kilit ve tezgâh isteği geçmez, iş hiç yerleşemezdi; çalışmadaki kayıt durur, adım içeri dönünce yine geçer */
-      if(o!==rotaAdimi&&o.fason)for(const t of [st.locks,st.pref]){const y=t&&t[id];if(y&&!String(y.m||y).startsWith('@'))delete t[id];}
+      /* yeri artık olmayan kilit ve tezgâh isteği geçmez, iş ve ardılları hiç yerleşemezdi: emirde fasona alınan adımın tezgâhı, firması değişen ya
+         da içeri alınan adımın eski fason hattı (dondurulan gün fason işi de kilitler). Çalışmadaki kayıt durur, adım o yere dönünce yine geçer */
+      const talasHatti=o.fasonIzin&&A.fasonTalas&&FS[A.fasonTalas]?'@'+A.fasonTalas:null,fasonHatti=o.fason?'@'+fasonFirmasi(o,id):null;
+      for(const t of [st.locks,st.pref]){const y=t&&t[id];if(!y)continue;const m=String(y.m||y);if(m.startsWith('@')?m!==fasonHatti&&m!==talasHatti:o!==rotaAdimi&&o.fason)delete t[id];}
       /* 3335-3b: adıma bildirilen ek süre (saat); çarpan değil, koşu süresine eklenir: hangi tezgâha yerleşirse yerleşsin aynı saat */
       const ekS=st.adimEk&&st.adimEk[id]&&isFinite(+st.adimEk[id].ekSaat)?Math.max(0,+st.adimEk[id].ekSaat):0;
       /* biten adım (st.bitti, sunucunun iş emri durumu) plana girmez; ardılı onu beklemez, malzemesi o adımda alınmıştır. 4366 a: beklemesi
@@ -378,7 +380,7 @@ function compile(st){olcekKur(st.w);
         if(st.kontrolGecen&&st.kontrolGecen[id]>0)c[0].gecen=st.kontrolGecen[id];}
       else for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar){const mm=M[t.id];const cyc=(+t.cevrim||0)/60*x/(1-mm.pay);
         c.push({m:t.id,run:sureAdedi(os,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(os,tb,true)*cyc/mm.verim,pay:mm.pay});}
-      if(o.fasonIzin&&A.fasonTalas&&FS[A.fasonTalas])c.push({m:'@'+A.fasonTalas,fas:1,opt:1});
+      if(talasHatti)c.push({m:talasHatti,fas:1,opt:1});
       const lr=(st.ogren||{})[j.urun+' '+o.k];const sig=lr&&lr.n>=3&&lr.v!=null?Math.sqrt(lr.v)/Math.max(.3,lr.f):(+st.w.mcSigma||0);
       const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t==='o'&&lotKarariBekler(D,j.id+'.'+k)?'b':t]),prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||bekleme[p]);
       const ik=D.opKaynak&&Array.isArray(D.opKaynak[id])&&D.opKaynak[id].length?D.opKaynak[id]:null;
