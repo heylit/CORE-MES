@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
 import {
-  AYAR_ANAHTARI, EN_ENAZ, adimDurumu, ayarCoz, bolmeEni, bolmeSinirla, farkEnAz, farkKisaParcalari, farkOlustur, ilerleme, ilerlemeYazisi, olcumBirlestir, olcuSablonu, sablon, siralaGecikme, siralaPlan, sutunlariDuzenle, suAn, tarihSaat,
+  AYAR_ANAHTARI, EN_ENAZ, adimDurumu, aralikYazisi, ayarCoz, bitisYazisi, bolmeEni, bolmeSinirla, farkEnAz, farkKisaParcalari, farkOlustur, ilerleme, ilerlemeYazisi, olcumBirlestir, olcuSablonu, sablon, siralaGecikme, siralaPlan, sutunlariDuzenle, suAn, tarihSaat,
   varsayilanSutunlar,
 } from './tablo.ts';
 import { olcuAdaylari } from './Tablo.tsx';
@@ -185,5 +185,13 @@ describe('ölçülecek satırların seçimi (3570)', () => {
   it('3660: adım satırlarında yalnız verilen sütunlar sayılır; uzun adım adı satırı seçtirmez', () => {
     const l = Array.from({ length: 6 }, (_, i) => satir({ emir: i === 0 ? '9. Çok uzun bir adım adı burada' : '1. Adım', ilerleme: i === 4 ? 'Bekliyor' : 'Bitti' }));
     expect(olcuAdaylari(l, 1, new Set(['ilerleme']))).toEqual([l[4]]);
+  });
+});
+
+describe('bitisYazisi (PL-5)', () => {
+  const zaman = (t: number) => `${String(24 + Math.floor(t / 24))}.12 Per ${String(t % 24).padStart(2, '0')}:00`;
+  it('aynı günde yalnız saat, başka günde günüyle yazılır; 24 saat sonraki aynı saat de günlüdür', () => {
+    expect([bitisYazisi(zaman, 8, 14), bitisYazisi(zaman, 8, 30), bitisYazisi(zaman, 8, 32)]).toEqual(['14:00', '25.12 Per 06:00', '25.12 Per 08:00']);
+    expect([aralikYazisi(zaman, 8, 14), aralikYazisi(zaman, 8, 30)]).toEqual(['Per 08:00–14:00', '24.12 Per 08:00–25.12 Per 06:00']);
   });
 });

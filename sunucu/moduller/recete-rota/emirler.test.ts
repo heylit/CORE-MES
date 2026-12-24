@@ -365,6 +365,8 @@ describe('recete-rota emir dilimi (gerçek PostgreSQL)', () => {
     assert.equal(kolBol.durum, 200, JSON.stringify(kolBol.govde));
     const k = (await siparis(kolBol.govde.altEmirId)).emir;
     assert.deepEqual([k.parentId, k.kol, k.qty], [String(ana), { n: 1, m: 3 }, 3], '2. adımdan ayrılıp 3. adımda ana emre katılır');
+    const yerler = Object.keys((await durum('planlama_proje')).emirler?.opYer ?? {}).filter((x) => x.startsWith(`${String(kolBol.govde.altEmirId)}|`));
+    assert.deepEqual(yerler, [`${String(kolBol.govde.altEmirId)}|root|2`], 'kolun tek adımı rotanın 2. adımıdır');
   });
 
   test('EMR-4: emir dilimi her açık emri tek sorgu setiyle verir ve emir yetkisi olmayana null gelir; yetkili kişide dolu', async () => {
@@ -579,6 +581,23 @@ describe('recete-rota emir dilimi (gerçek PostgreSQL)', () => {
     assert.deepEqual(c.orders[1]!.kol, { n: 1, m: 4 });
     assert.deepEqual(c.opStatus, { '1|root|1': 'tamam', '2|root|2': 'tamam' }, 'kolun OP20\'si rotanın 2. adımıdır');
     assert.deepEqual(Object.keys(c.opYer ?? {}).filter((k) => k.startsWith('2|')), ['2|root|3'], 'kolun OP30\'u rotanın 3. adımı');
+  });
+
+  test('4971: yeni kolun iş emri sırası ana emrin sırasından başlar; anahtarı yine rotadaki yeridir, kolun kolu da ona göre ayrılır', () => {
+    const adim = (sira: number, durum: 'bekliyor' | 'calisiyor' = 'bekliyor') => ({
+      sira, opNo: sira * 10, durum, saglamAdet: null, canliAdet: null, ad: 'A', operasyonTipiId: 1, istasyonId: 4, ayarSuresiDk: '5', birimSureDk: '2',
+    });
+    const emir = (id: number, ust: number | null, bolunmeSira: number | null, birlesmeOpNo: number | null, isEmirleri: EmirKaydi['isEmirleri']): EmirKaydi => ({
+      malzemeNo: 1, adet: 2, baslangic: null, teslim: null, oncelik: 3, aciklama: null, kaynakRotaRevizyonId: 8, durum: 'planli', emirTuru: 'seri', acilma: '2030-01-01T00:00:00Z',
+      bitis: null, birlestigiEmirId: null, surum: 0, id, emirNo: `E${String(id)}`, ustEmirId: ust, bolunmeSira, birlesmeOpNo, isEmirleri,
+    });
+    // Rota OP10-20-30-40. 2, 1'den OP20'de; 3, 2'den OP30'da ayrılır.
+    const c = emirleriCevir([
+      emir(1, null, null, null, [adim(1), adim(2), adim(3), adim(4)]), emir(2, 1, 2, 40, [adim(2, 'calisiyor'), adim(3)]), emir(3, 2, 3, null, [adim(3, 'calisiyor')]),
+    ]);
+    assert.deepEqual(c.orders.map((x) => x.kol), [null, { n: 1, m: 4 }, { n: 2, m: 4 }]);
+    assert.deepEqual(c.opStatus, { '2|root|2': 'calisiyor', '3|root|3': 'calisiyor' });
+    assert.deepEqual(Object.keys(c.opYer ?? {}).filter((k) => !k.startsWith('1|')), ['2|root|2', '2|root|3', '3|root|3']);
   });
 
   test('5006: iş emri sırası ana emirdekiyle süren parti kaymaz; yeri ana emirdeki op numarasından gelir', () => {

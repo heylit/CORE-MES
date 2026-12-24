@@ -21,6 +21,7 @@ export const anahtarlar = {
   gozKalemleri: (salonId: number | null) => ['atolye', 'goz-kalemleri', salonId] as const,
   // Hangi makinede hangi parça: bütün emirler (üretim emirleri modülünün ucu); anahtar bu ekranın.
   tumEmirler: ['atolye', 'tum-emirler'] as const,
+  aramaEmirleri: ['atolye', 'arama-emirleri'] as const,
   // null: fabrika krokisi.
   kroki: (kapsam: number | null) => ['atolye', 'kroki', kapsam] as const,
   // Ortak kroki saydamlığı (fabrika ve bütün bölümler).

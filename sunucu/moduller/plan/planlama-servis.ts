@@ -104,7 +104,7 @@ export function kilitKaldirmaDenetimi(kullanici: Kullanici, onceki: unknown, yen
   if (!islemVarMi(kullanici, 'plan.kilitle') && kaldirilanKilitler(onceki, yeni).length > 0) throw yetkiYok('Kilidi kaldırmak plan kilitleme yetkisi ister.');
 }
 
-export async function planlamaYaz(db: Db, kullanici: Kullanici, g: PlanlamaYazGovdesi): Promise<YazCevabi> {
+export async function planlamaYaz(db: Db, kullanici: Kullanici, g: PlanlamaYazGovdesi, gonderim = false): Promise<YazCevabi> {
   planlamaYazmaDenetimi(kullanici, g.anahtar);
   if (!degerBicimeUyarMi(g.bicim, g.deger)) throw dogrulama('Metin biçimli değer dize olmalıdır.', 'deger');
   // 2747: çalışma yalnız json yazılır; metin biçimi süzgeçten (2601 a, 2728 a) geçmeden saklanırdı.
@@ -122,7 +122,7 @@ export async function planlamaYaz(db: Db, kullanici: Kullanici, g: PlanlamaYazGo
   const deger = calisma ? bitisAkisiEkle(saklanmayanAlanlariCikar(gelen), onceki, kullanici.ad, Date.now()) : g.deger;
   if (deger !== g.deger && degerCokBuyukMu(deger)) throw cokBuyuk(BUYUK_ILETISI);
   const satir = { anahtar: g.anahtar, bicim: g.bicim, deger, kisiId: kullanici.id };
-  const kayit = mevcut === null ? await sorgular.planlamaKaydiEkle(db, satir) : await sorgular.planlamaKaydiGuncelle(db, satir);
+  const kayit = mevcut === null ? await sorgular.planlamaKaydiEkle(db, satir) : await sorgular.planlamaKaydiGuncelle(db, { ...satir, gonderim });
   // Eşzamanlı ilk yazmada öteki kazandı.
   if (kayit === null) throw cakisma(CAKISMA_ILETISI);
   if (calisma) {

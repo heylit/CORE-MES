@@ -1,7 +1,7 @@
 import { bitenler, planOku, plandanBitenler, simdiSaati as motorSimdiSaati } from '../motor/kurallar.ts';
 import type { PlanlamaCalismasi, PlanVerisi, Siparis, Tezgah } from '../tipler.ts';
-import { ufukGunu } from '../ufuk-olcegi.ts';
-import { fasonAdimGunu, planDisi } from '../tipler.ts';
+import { atolyeTakvimi, kapanisVeMesailer, type Pencere } from '../tezgah-takvimi.ts';
+import { fasonAdimGunu, guncelGecikme, planDisi, siparisRotasi } from '../tipler.ts';
 
 // P3'ün saf hesapları (205 a): maliyet, genel gider, ek mesai ve fason. Bugünkü sayfanın hesaplarının aynısıdır (cerceve/planlama/parca
 // zu-yan-sayfalar, zz6-maliyet-mesai, zv-termin; motor/durum.betik ymAyar, wipAyar, agBedel; motor/engine.betik compile ve matAlloc'un
@@ -216,42 +216,15 @@ export function planIsleri(c: PlanlamaCalismasi): PlanIsi[] {
 }
 export function planSonucu(c: PlanlamaCalismasi, job: string): { C: number | null; T: number | null } | null {
   const j = alan(alan(c.plan, 'J'), job);
-  return nesneMi(j) ? { C: sayiOku(j.C), T: sayiOku(j.T) } : null;
+  if (!nesneMi(j)) return null;
+  const C = sayiOku(j.C);
+  return { C, T: guncelGecikme(saatOku(c.D, c.D.siparisler.find((s) => s.id === job)?.termin), C, sayiOku(j.T)) };
 }
 export const urunAdi = (D: PlanVerisi, id: string): string => D.urunler.find((u) => u.id === id)?.ad ?? (id || YOK);
 export const aktifSiparisler = (D: PlanVerisi): Siparis[] => D.siparisler.filter((s) => !planDisi(s));
 
 // ---------- takvim: tezgâhın çalışabilir pencereleri (engine.betik compile) ----------
-export type Aralik = [number, number];
-function birlestir(W: Aralik[]): Aralik[] {
-  const s = [...W].sort((a, b) => a[0] - b[0]);
-  const o: Aralik[] = [];
-  for (const w of s) {
-    if (w[1] <= w[0]) continue;
-    const son = o[o.length - 1];
-    if (son && w[0] <= son[1] + 1e-9) son[1] = Math.max(son[1], w[1]);
-    else o.push([w[0], w[1]]);
-  }
-  return o;
-}
-function cikar(W: Aralik[], D: Aralik[]): Aralik[] {
-  if (!D.length) return W;
-  const o: Aralik[] = [];
-  for (const [a, b] of W) {
-    let p: Aralik[] = [[a, b]];
-    for (const [c, d] of D) {
-      const n: Aralik[] = [];
-      for (const [x, y] of p) {
-        if (d <= x || c >= y) { n.push([x, y]); continue; }
-        if (c > x) n.push([x, c]);
-        if (d < y) n.push([d, y]);
-      }
-      p = n;
-    }
-    o.push(...p);
-  }
-  return o;
-}
+export type Aralik = Pencere;
 // Pencerelerin [a, b) içindeki toplam saati (engine.betik workIn).
 export function calisilir(W: readonly Aralik[], a: number, b: number): number {
   let s = 0;
@@ -284,58 +257,27 @@ export const EK_MESAI_KISIYE_YOK = 'Ek mesai makine tezgâhına açılır; kişi
 // (kisi-) yalnız kendi vardiyasında; makine "Tezgâhın kendi vardiyası" kısıtı açıksa yalnız kendi listesinde çalışır. Kapalı kısıt motorun
 // gevşetmesini izler: 'tatil' kapalıyken tatil çalışılır, 'calismaGunu' kapalıyken haftası olmayan tezgâh her gün bütün vardiyalarda.
 export function normalVardiyadaMi(c: Pick<PlanlamaCalismasi, 'D' | 'kapali'>, m: string, gun: number, vardiya: string): boolean {
-  const D = c.D;
-  const t = D.tezgahlar.find((x) => x.id === m);
-  if (!t) return false;
-  const tatil = new Set((D.tatiller ?? []).map((x) => saatOku(D, x)).filter((x): x is number => x !== null).map((x) => Math.floor(x / 24)));
-  if (!c.kapali.includes('tatil') && tatil.has(gun)) return false;
-  const wd = haftaGunu(D, gun);
-  const cg = D.calismaGunleri ?? {};
-  const acik: unknown = nesneMi(t['hafta']) ? t['hafta'][wd] : c.kapali.includes('calismaGunu') ? Object.values(cg).flatMap((x) => (Array.isArray(x) ? x : [])) : cg[wd];
-  if (!Array.isArray(acik) || !acik.map(metin).includes(vardiya)) return false;
-  const kendi = (t.vardiyalar ?? []).map(String);
-  if (m.startsWith('kisi-')) return kendi.includes(vardiya);
-  return c.kapali.includes('tvardiya') || kendi.length === 0 || kendi.includes(vardiya);
+  const t = c.D.tezgahlar.find((x) => x.id === m);
+  return t !== undefined && atolyeTakvimi(c.D, new Set(c.kapali)).tezgahGunu(t, gun).includes(vardiya);
 }
 export interface TezgahTakvimi { tezgah: Tezgah; rw: Aralik[]; pay: number; verim: number; ucret: number | null; opOran: number }
-export interface Takvim { gunler: { wd: GunAnahtari; vard: string[] }[]; M: Record<string, TezgahTakvimi> }
-export function takvimKur(c: PlanlamaCalismasi, ek: EkMesai[] = ekMesailer(c)): Takvim {
+export interface Takvim { M: Record<string, TezgahTakvimi> }
+export function takvimKur(c: PlanlamaCalismasi): Takvim {
   const D = c.D;
-  const vs = new Map(vardiyalar(D).map((v) => [v.id, { bas: hm(v.bas), bit: hm(v.bit), mol: v.molalar.map((x) => [hm(x.bas), hm(x.bit)] as const) }]));
-  const tatil = new Set((D.tatiller ?? []).map((s) => saatOku(D, s)).filter((t): t is number => t !== null).map((t) => Math.floor(t / 24)));
-  const gunler: Takvim['gunler'] = [];
-  for (let d = 0; d < ufukGunu(); d++) {
-    const wd = haftaGunu(D, d);
-    const cg = D.calismaGunleri?.[wd];
-    gunler.push({ wd, vard: tatil.has(d) ? [] : (Array.isArray(cg) ? cg.map(metin) : []) });
-  }
-  const inst = (d: number, sid: string): Aralik | null => { const v = vs.get(sid); if (!v) return null; const a = d * 24 + v.bas; let b = d * 24 + v.bit; if (b <= a) b += 24; return [a, b]; };
-  const molalar = (d: number, sid: string): Aralik[] => {
-    const v = vs.get(sid);
-    if (!v) return [];
-    return v.mol.map(([x, y]) => { let a = d * 24 + x; if (a < d * 24 + v.bas) a += 24; let b = d * 24 + y; if (b <= a) b += 24; return [a, b] as Aralik; });
-  };
+  const takvim = atolyeTakvimi(D, new Set(c.kapali)), ek = kapanisVeMesailer(c, simdiSaati(c));
   const Y = ymAyar(D);
   const tampon = Boolean(c.param.tampon);
   const acilPay = sayiOku(c.param.acilPay) ?? 0;
   const M: Record<string, TezgahTakvimi> = {};
   for (const m of D.tezgahlar) {
-    const own = m.vardiyalar?.length ? new Set(m.vardiyalar) : null;
-    let sw: Aralik[] = [];
-    gunler.forEach((g, d) => { for (const sid of g.vard) if (!own || own.has(sid)) { const w = inst(d, sid); if (w) sw.push(...cikar([w], molalar(d, sid))); } });
-    for (const e of ek) if (e.m === m.id) { const w = inst(e.gun, e.vardiya); if (w) sw.push(...cikar([w], molalar(e.gun, e.vardiya))); }
-    sw = birlestir(sw);
-    let rw = sw;
-    if (m.isiksiz) { const l: Aralik[] = []; gunler.forEach((g, d) => { if (g.vard.length) l.push([d * 24, d * 24 + 24]); }); rw = birlestir([...l, ...sw]); }
-    const dn = c.down.filter((x) => metin(x.m) === m.id).map((x) => [sayiOku(x.from) ?? 0, sayiOku(x.to) ?? 0] as Aralik);
-    rw = cikar(rw, dn);
+    const { rw } = takvim.pencereler(m, ek);
     const ariza = sayiOku(m.arizaGun) ?? 0;
     const pay = tampon ? Math.min(0.35, (ariza > 0 ? (sayiOku(m.onarimSaat) ?? 0) / (ariza * 24) : 0) + acilPay) : 0;
     const opOran = m.opOran === undefined || m.opOran === null ? 1 : m.opOran;
     const u = m.ucret ?? null;
     M[m.id] = { tezgah: m, rw, pay, verim: m.verim || 1, opOran, ucret: u !== null && Y.operatorUcret !== null ? u + Y.operatorUcret * opOran : u };
   }
-  return { gunler, M };
+  return { M };
 }
 
 // ---------- adımlar: rotadan (engine.betik compile işlemler) ----------
@@ -359,7 +301,7 @@ export function isTanimlari(c: PlanlamaCalismasi, T: Takvim): Map<string, IsTani
   const sapma = sureSapmasi(c);
   for (const j of aktifSiparisler(D)) {
     const u = D.urunler.find((x) => x.id === j.urun);
-    for (const o of u?.rota ?? []) {
+    for (const o of siparisRotasi(j, u)) {
       const id = `${j.id}.${o.k}`;
       const ad = sayiOku(opAdet[id]) ?? j.adet;
       const sec: IsTanimi['secenekler'] = [];
@@ -657,10 +599,11 @@ export function bitenAdimMaliyeti(c: PlanlamaCalismasi, s: Siparis): number | nu
   const u = D.urunler.find((x) => x.id === s.urun);
   if (!nesneMi(bitti) || !u) return 0;
   let t = 0;
-  for (const o of u.rota ?? []) {
+  for (const o of siparisRotasi(s, u)) {
     const id = `${s.id}.${o.k}`;
     if (!bitti[id]) continue;
     const ad = sayiOku(alan(D.opAdet, id)) ?? s.adet;
+    if (disKontrolIsi(D, { m: `@${o.fason ?? ''}`, fas: o.fason })) continue;
     if (o.fason) { const f = fasoncular(D).find((x) => x.id === o.fason); if (!f || f.fiyat === null) return null; t += f.fiyat * ad; continue; }
     const a = (o.tezgahlar ?? []).find((x) => D.tezgahlar.some((m) => m.id === x.id));
     const m = a ? D.tezgahlar.find((x) => x.id === a.id) : undefined;
@@ -681,6 +624,7 @@ export function katkiPayi(c: PlanlamaCalismasi, s: Siparis): number | null {
   const ops = planIsleri(c).filter((r) => r.job === s.id);
   if (!ops.length) return null;
   for (const r of ops) {
+    if (disKontrolIsi(D, r)) continue;
     if (r.fas) { const f = fasoncular(D).find((x) => `@${x.id}` === r.m); if (!f || f.fiyat === null) return null; t += f.fiyat * s.adet; continue; }
     const m = D.tezgahlar.find((x) => x.id === r.m);
     if (!m || m.ucret === null || m.ucret === undefined) return null;
@@ -889,7 +833,7 @@ function bitenIsler(c: PlanlamaCalismasi, T: Takvim, I: Map<string, IsTanimi>, o
   const planda = new Set(ops.map((r) => r.id));
   const out: PlanIsi[] = [];
   for (const s of aktifSiparisler(c.D)) {
-    for (const o of c.D.urunler.find((u) => u.id === s.urun)?.rota ?? []) {
+    for (const o of siparisRotasi(s, c.D.urunler.find((u) => u.id === s.urun))) {
       const id = `${s.id}.${o.k}`;
       const t = I.get(id);
       if (!biten.has(id) || planda.has(id) || !t) continue;
@@ -994,10 +938,11 @@ export function fasonIsleri(c: PlanlamaCalismasi, I: Map<string, IsTanimi>): Fas
     const due = saatOku(D, j.termin);
     if (ger === null) ger = due;
     const C = planSonucu(c, r.job)?.C ?? null;
+    // Termini olmayan işte gecikecek sipariş yoktur: en geç dönüş boş kalır, geç dönüş yalnız plandan geçtir.
     const bol = due !== null && C !== null ? Math.max(0, due - C) : 0;
     const f = FS.find((x) => `@${x.id}` === r.m) ?? null;
     out.push({
-      id: r.id, r, tanim: o, f, ger, enGec: ger === null ? null : ger + bol, T: saatOku(D, k[r.id]), tahmini: r.S + fasonSuresi(f, fasonAdimGunu(o?.fasonGun, f, c.w.fasonGun), o?.adet ?? j.adet, A),
+      id: r.id, r, tanim: o, f, ger, enGec: ger === null || due === null ? null : ger + bol, T: saatOku(D, k[r.id]), tahmini: r.S + fasonSuresi(f, fasonAdimGunu(o?.fasonGun, f, c.w.fasonGun), o?.adet ?? j.adet, A),
       yakin: r.S <= now + A.esik * 24, ref: saatOku(D, ref[r.id]),
     });
   }

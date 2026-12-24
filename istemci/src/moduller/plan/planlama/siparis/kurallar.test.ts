@@ -43,6 +43,21 @@ describe('P2 saf hesapları', () => {
     expect(fasonDurumu(L[0]!)[1]).not.toBe('tamam');
   });
 
+  it('termini olmayan siparişin fasonu geç dönünce gecikecek sipariş gösterilmez: en geç dönüş boş, durum plandan geç (PL-11)', () => {
+    const gecDonus = (termin: string | null) => {
+      const c = calismaKur((x) => { Object.assign(x.D.siparisler[0]!, { termin }); Object.assign(x.D, { fasonTermin: { 'S1.a2': '2027-01-04' } }); });
+      return fasonSatirlari(c, kayitliPlan(c)!)[0]!;
+    };
+    expect(fasonDurumu(gecDonus('2026-10-20'))[0]).toBe('Siparişi geciktirir');
+    const yok = gecDonus(null);
+    expect([yok.enGec, fasonDurumu(yok)[0]]).toEqual([null, 'Plandan geç']);
+  });
+
+  it('gecikme bugünkü terminle sayılır; plan kurulduktan sonra ertelenen termin siparişi zamanına alır (PL-12)', () => {
+    const T = (termin: string | null) => kayitliPlan(calismaKur((x) => { Object.assign(x.D.siparisler[0]!, { termin }); Object.assign(x.plan, { J: { S1: { C: 60, T: 7 } } }); }))!.J.S1!.T;
+    expect([T('2026-10-20 12:00'), T('2027-01-04'), T(null)]).toEqual([24, 0, 7]);
+  });
+
   it('fason termini 16:00 yazılır; ilk girişte planın dönüşü referans olur, boş giriş terminini siler', () => {
     const c = calismaKur();
     fasonTerminiYaz(c, 'S1.a2', '2026-10-22');
@@ -92,7 +107,7 @@ describe('P2 saf hesapları', () => {
 
   it('Terminler özeti eski sayımla: tahmini dönüşü olan fason kalemi tarihsiz sayılmaz (486/3 a)', () => {
     const c = calismaKur();
-    expect(terminIsisi(c, fasonKalemleri(c.D, fasonSatirlari(c, kayitliPlan(c)!))).ust.metin).toMatch(/ 0 kalemin geliş tarihi yok;/);
+    expect(terminIsisi(c, fasonKalemleri(c.D, fasonSatirlari(c, kayitliPlan(c)!))).ust.metin).toMatch(/: dönüş tarihi girilmedi, plan .* istiyor\. 1 kalemin dönüş tarihi girilmedi\.$/);
   });
 
   // Eski çerçeve (zz30-isi ISI.terminler, zz29-gorsel gvTmKalemler) malzeme kalemini satın alma listesinden çizer; 44ef834'teki yeni ekran yerine
@@ -107,13 +122,14 @@ describe('P2 saf hesapları', () => {
     const k = kaynakKur(c.D, taban, null);
     const g = motorGirdisi({ D: c.D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler: planIslemleri(c.plan), biten: { siparis: new Set(), adim: new Set() }, simdi: calismaSimdisi(c), taban });
     const K = malzemeKalemleri(c.D, alimPlani(g, taban), calismaSimdisi(c));
+    expect(malzemeKalemleri(c.D, alimPlani(g, taban), calismaSimdisi(c), (j) => j, (no) => (no === '7' ? 'ORN-M7' : null)).map((x) => x.ad)).toEqual(['ORN-M7']);
     expect(K.map((x) => [x.ad, x.durum, x.ger, x.son, x.tahmini, x.alt])).toEqual([['7', 'Sipariş geç kaldı', 8, 8, true, 'Deneme cubuk · 15 kg']]);
     const V = terminIsisi(c, [...K, ...fasonKalemleri(c.D, fasonSatirlari(c, kayitliPlan(c)!))]);
     // Yeni: malzeme satırı gerçek kalemdir, kapalı yer tutucu yoktur.
     expect(V.satirlar.map((r) => [r.k, r.simge])).toEqual([['m:0:7', 'box'], ['f:S1.a2', 'truck']]);
     expect(V.satirlar.some((r) => Object.values(r.h).some((h) => h.kapali))).toBe(false);
     expect(V.satirlar[0]!.h['g0']).toMatchObject({ sm: 'box', iyi: true, bayrak: true, tahmin: 'Satın Alma termini bekleniyor, olması gereken tarih' });
-    expect(V.ust.metin).toBe('En koyu satır 7: plan 19.10 Pzt istiyor, geliş 19.10 Pzt (0 gün bekleme). 0 kalem gerekenden geç geliyor, 0 kalemin geliş tarihi yok; 2 kalem işi kaydırıyor.');
+    expect(V.ust.metin).toBe('En koyu satır 7: plan 19.10 Pzt istiyor, geliş 19.10 Pzt (zamanında). 1 kalemin sipariş günü geçti, 1 kalemin dönüş tarihi girilmedi.');
   });
 
   // 554 a: tedarik süresi olmayan malzemenin de geliş tarihi vardır (olması gereken); eski "!" hücresi (geliş tarihi yok) malzemede çıkmaz.
@@ -127,7 +143,7 @@ describe('P2 saf hesapları', () => {
     const g = motorGirdisi({ D: c.D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler: planIslemleri(c.plan), biten: { siparis: new Set(), adim: new Set() }, simdi: calismaSimdisi(c), taban });
     const V = terminIsisi(c, malzemeKalemleri(c.D, alimPlani(g, taban), calismaSimdisi(c)));
     expect(V.satirlar[0]!.h['g0']).toMatchObject({ sm: 'box', iyi: true, bayrak: true });
-    expect(V.ust.metin).toMatch(/ 0 kalemin geliş tarihi yok; 0 kalem işi kaydırıyor\.$/);
+    expect(V.ust.metin).not.toMatch(/geliş tarihi yok|geç geliyor/);
   });
 });
 

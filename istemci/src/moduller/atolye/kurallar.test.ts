@@ -330,6 +330,11 @@ describe('parça listesi ve makineler', () => {
     expect(l.map((p) => [p.kod, p.gozler.map((g) => g.adres)])).toEqual([['MM-1', ['ORNA1']]]);
   });
 
+  it('4963: kodu stok kodundan farklı yazılmış görünümde stok, görünümün kartından bulunur', () => {
+    const l = parcaListesi([stoklu(1, 7, 'STK-7')], [{ kod: 'GR-7', malzeme: { no: 7, stokKodu: 'STK-7', ad: null }, model: null, ambalaj: 'levha', rafta: 'paket' }], []);
+    expect(l.map((p) => [p.kod, p.gozler.map((g) => g.adres)])).toEqual([['GR-7', ['ORNA1']]]);
+  });
+
   it('4963: aynı kart hem görünümde hem emirde olsa da göz satıra bir kez yazılır; kodu bilinmeyen kart da listeden düşmez', () => {
     const gorunum = { kod: 'KP-1', malzeme: { no: 7, stokKodu: 'KP-1', ad: null }, model: null, ambalaj: 'levha' as const, rafta: 'paket' as const };
     const l = parcaListesi([stoklu(1, 7, 'KP-1'), stoklu(2, 9, null)], [gorunum], [{ ...emir(5, null), parcaNo: 'KP-1', malzemeNo: 7 }]);

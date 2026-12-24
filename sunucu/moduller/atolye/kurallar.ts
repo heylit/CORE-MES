@@ -204,6 +204,12 @@ export function noktaKutudaMi(x: number, z: number, k: Kutu, pay = 0): boolean {
   return Math.abs(yx) <= k.genislik / 2 + pay && Math.abs(yz) <= k.derinlik / 2 + pay;
 }
 
+// İki alandan biri ötekinin bütününü içine alıyor (1 cm pay): haritada altta kalan görünmez.
+export const tamUstUsteMi = (a: Kutu, b: Kutu): boolean => {
+  const icinde = (ic: Kutu, dis: Kutu) => koseler(ic).every(([x, z]) => noktaKutudaMi(x, z, dis, CAKISMA_PAYI + 1e-9));
+  return icinde(a, b) || icinde(b, a);
+};
+
 export function duvarKutusu(d: Pick<DuvarKaydi, 'basX' | 'basZ' | 'sonX' | 'sonZ' | 'kalinlik'>): Kutu {
   const dx = d.sonX - d.basX;
   const dz = d.sonZ - d.basZ;
@@ -324,6 +330,8 @@ export interface DenetimBaglami {
   istasyonlar: ReadonlyMap<number, IstasyonBilgisi>;
   // Bu salonda zaten yeri olan istasyonlar: pasife alınmış istasyonun yeri kalır (ATL-17).
   yerlesikIstasyonlar: ReadonlySet<number>;
+  // Bu salondaki istasyonların kayıttan önceki yerleri: önceden tam üst üste duran çift yeni kaydı durdurmaz (ATL-46).
+  kayitliIstasyonYerleri?: ReadonlyMap<number, Kutu>;
   // Başka salonda yeri olan istasyonlar (istasyon kimliği -> salon kodu): bir istasyonun tek yeri vardır (ATL-04).
   baskaSalondakiler: ReadonlyMap<number, string>;
   // Bu salonun kayıtlı rafları: kayıtta olmayan raf silinir (ATL-13).
@@ -616,10 +624,17 @@ function uretimAlanlariniDenetle(
       });
     }
   }
-  // ATL-45 (uyarı): iki istasyon alanı aynı kareleri tutuyor (istasyon katı değildir, kayıt durmaz).
+  // ATL-46: bir istasyon başkasının tam üstüne konmaz, altta kalan tezgâhın durumu haritadan okunamaz. Kısmi binişme uyarıdır (ATL-45):
+  // istasyon katı değildir. Kayıtlı eski çift de uyarı kalır, yoksa o bölümde ilgisiz bir değişiklik bile kaydedilemezdi.
+  const oncedenUstUste = (a: number, c: number): boolean => {
+    const [ya, yc] = [b.kayitliIstasyonYerleri?.get(a), b.kayitliIstasyonYerleri?.get(c)];
+    return ya !== undefined && yc !== undefined && tamUstUsteMi(ya, yc);
+  };
   k.istasyonYerleri.forEach((y, i) => {
     for (const d of k.istasyonYerleri.slice(i + 1)) {
-      if (cakisirMi(y, d)) {
+      if (y.istasyonId !== d.istasyonId && tamUstUsteMi(y, d) && !oncedenUstUste(y.istasyonId, d.istasyonId)) {
+        ihlal('ATL-46', `${istasyonAdi(y.istasyonId)} ve ${istasyonAdi(d.istasyonId)} tam üst üste; biri haritada görünmez. Birini boş bir yere taşıyın.`, [`istasyon:${y.istasyonId}`, `istasyon:${d.istasyonId}`]);
+      } else if (cakisirMi(y, d)) {
         uyarilar.push({ kural: 'ATL-45', mesaj: `${istasyonAdi(y.istasyonId)} ve ${istasyonAdi(d.istasyonId)} istasyon alanları üst üste biniyor.`, ogeler: [`istasyon:${y.istasyonId}`, `istasyon:${d.istasyonId}`] });
       }
     }

@@ -282,13 +282,20 @@ export function calismaPlani(istek: GirdiIstegi, simdi: number = Date.now()): Ca
   return sonuc === null ? null : structuredClone(sonuc);
 }
 
-// Girdiler kopyalanır, çağıranın nesneleri değişmez. Çalışma yoksa null.
-export function cozumGirdisi(g: Omit<GirdiIstegi, 'bugun'> & { istek: CozumIstegi }): CozumGirdisi | null {
-  const { sunucuCozumGirdisi } = baglamla<{
-    sunucuCozumGirdisi: (calisma: unknown, kayit: unknown, kaynak: KaynakOkumasi | null, istek: CozumIstegi, bugun: string) => CozumGirdisi | null;
-  }>(cozumKodu(), 'plan-cozumu.js', g.kaynakDilimi);
-  const kopya = <T>(x: T): T => (x === undefined ? x : (JSON.parse(JSON.stringify(x)) as T));
-  const sonuc = sunucuCozumGirdisi(kopya(g.istek.ekMesai ? taslakEkMesaisi(g.calisma, g.istek.ekMesai) : g.calisma), kopya(g.kayit), kopya(g.kaynak), kopya(g.istek), tesisGunu(Date.parse(g.istek.simdi)));
+// Çözüm girdisinin hazırlığı: betik ve değişkenleri. Çözümün iş parçacığı (plan-motoru.ts hazirlaVeCoz) girdiyi bundan kurar; kurmak
+// yüzlerce ms sürer ve ana iş parçacığında bütün istekleri bekletirdi.
+export interface CozumHazirligi { kod: string; girdiler: [calisma: unknown, kayit: unknown, kaynak: KaynakOkumasi | null, istek: CozumIstegi, bugun: string]; kaynakDilimi: KaynakDilimiOkumasi | null }
+export type CozumKaynakIstegi = Omit<GirdiIstegi, 'bugun'> & { istek: CozumIstegi };
+export const cozumHazirligi = (g: CozumKaynakIstegi): CozumHazirligi => ({
+  kod: cozumKodu(), kaynakDilimi: g.kaynakDilimi ?? null,
+  girdiler: [g.istek.ekMesai ? taslakEkMesaisi(g.calisma, g.istek.ekMesai) : g.calisma, g.kayit, g.kaynak, g.istek, tesisGunu(Date.parse(g.istek.simdi))],
+});
+
+// Aynı hazırlığın çağıranın iş parçacığındaki sonucu. Girdiler kopyalanır, çağıranın nesneleri değişmez. Çalışma yoksa null.
+export function cozumGirdisi(g: CozumKaynakIstegi): CozumGirdisi | null {
+  const h = cozumHazirligi(g);
+  const { sunucuCozumGirdisi } = baglamla<{ sunucuCozumGirdisi: (...x: CozumHazirligi['girdiler']) => CozumGirdisi | null }>(h.kod, 'plan-cozumu.js', h.kaynakDilimi);
+  const sonuc = sunucuCozumGirdisi(...(h.girdiler.map(jsonKopya) as CozumHazirligi['girdiler']));
   return sonuc === null ? null : structuredClone(sonuc);
 }
 

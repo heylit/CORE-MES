@@ -9,11 +9,11 @@ import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
 import {
   SON_KAYIT_SAYISI, TAKVIM_ALET_DURUMU, VARSAYILAN_PERIYOT_GUN, aramayaUyar, belirleyenKayit, cokEskiTarihMi, gelecekTarihMi, kalibrasyonEtkisi, ozetSay,
-  olcumdeKullanilabilirMi, takvimdeMi, turdeGecerliAletVarMi, turet, vadeyeGoreSirala,
+  olcumdeKullanilabilirMi, takvimdeMi, turdeGecerliAletVarMi, turet, vadeyeGoreSirala, yenidenKullanilabilirMi,
 } from './kurallar.ts';
 import {
   aktifTurleriGetir, aletEkle, aletGuncelle, aletSil, aletSurumunuArtir, aletVarMi, aletiKilitle, aletinTuru, aletleriGetir, bugunuGetir,
-  iptalEkle, kayitBul, kayitEkle, kayitSayisi, kayitSiralari, kullanimDisiMi, kullanimDurumuYaz, sonKayitlarHepsi, sonKayitlariGetir, turBul, turEkle, turGuncelle, turleriGetir,
+  iptalEdilenUygunsuzVarMi, iptalEkle, kayitBul, kayitEkle, kayitSayisi, kayitSiralari, kullanimDisiMi, kullanimDurumuYaz, sonKayitlarHepsi, sonKayitlariGetir, turBul, turEkle, turGuncelle, turleriGetir,
 } from './sorgular.ts';
 import type { AletAlanlari, AletSatiri } from './sorgular.ts';
 
@@ -55,6 +55,15 @@ export async function aletOzeti(db: Db): Promise<OzetCevabi> {
   return ozetSay((await aletleriGetir(db)).map(aleteCevir));
 }
 
+async function yenidenKullanilabilir(db: Db, s: AletSatiri): Promise<boolean> {
+  if (!s.kullanim_disi) return false;
+  return yenidenKullanilabilirMi({
+    kullanimDisi: s.kullanim_disi, neden: s.kullanim_disi_nedeni, iptalEdilenUygunsuzVar: await iptalEdilenUygunsuzVarMi(db, s.id),
+    belirleyenSonuc: belirleyenKayit(await kayitSiralari(db, s.id))?.sonuc ?? null,
+    sonUygunTarih: s.son_uygun, periyotGun: s.periyot_gun, bugun: s.bugun,
+  });
+}
+
 export async function aletAyrintisi(db: Db, id: number): Promise<AletAyrintiCevabi> {
   const [satir] = await aletleriGetir(db, { id });
   if (satir === undefined) throw bulunamadi(ALET_YOK);
@@ -68,6 +77,7 @@ export async function aletAyrintisi(db: Db, id: number): Promise<AletAyrintiCeva
   };
   return {
     ...aleteCevir(satir),
+    yenidenKullanilabilir: await yenidenKullanilabilir(db, satir),
     sonKayitlar: kayitlar.map((k) => ({
       id: k.id, tarih: k.tarih, sonuc: k.sonuc, sertifikaNo: k.sertifika_no, aciklama: k.aciklama, kisiAd: ad(k.kisi_id, k.id),
       iptal: k.iptal_nedeni === null || k.iptal_kisi_id === null ? null : { neden: k.iptal_nedeni, kisiAd: ad(k.iptal_kisi_id, k.id) },
@@ -155,6 +165,17 @@ export async function kayitIptalEt(db: Db, kisiId: number, aletId: number, kayit
   await iptalEkle(db, kayitId, kisiId, neden);
   await aletSurumunuArtir(db, aletId);
   return aletAyrintisi(db, aletId);
+}
+
+// 4977: koşul kilit altında yeniden okunur; o arada girilen uygunsuz kayıt ya da elle kapatma varken alet açılmaz.
+export async function yenidenKullanimaAl(db: Db, id: number): Promise<AletAyrintiCevabi> {
+  if (!(await aletiKilitle(db, id))) throw bulunamadi(ALET_YOK);
+  const [satir] = await aletleriGetir(db, { id });
+  if (satir === undefined) throw bulunamadi(ALET_YOK);
+  if (!satir.kullanim_disi) throw cakisma('Alet zaten kullanımda.');
+  if (!(await yenidenKullanilabilir(db, satir))) throw cakisma('Alet bu yoldan açılamaz: geçerli uygun kaydı yok ya da başka nedenle kapatılmış. Yeni bir uygun kalibrasyon kaydı girin.');
+  await kullanimDurumuYaz(db, id, false, null);
+  return aletAyrintisi(db, id);
 }
 
 export async function kullanimDisiBirak(db: Db, id: number, neden: string): Promise<AletAyrintiCevabi> {

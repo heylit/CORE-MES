@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { KokpitModeli } from './kurallar.ts';
 import type { BosYer } from './yerlestirme.ts';
+import { bitisYazisi } from './tablo.ts';
 
 // Operasyona odaklı tezgâh paneli (3318 a): seçili operasyonu yapabilen tezgâhlar kısa bir zaman çizgisinde durur; dolu işler, kapalı
 // saatler ve duruşlar, boş yer ve satırda seçilen yer aynı satırda görünür. Boş yere basınca çağıran tablodaki satırı doldurur.
@@ -86,7 +87,7 @@ export function OdakPaneli({ m, ad, isId, tezgahlar, yerler, secilen, zaman, fii
                 {isler.filter((x) => x.m === t.id).map((x) => {
                   const k = kesit(x.S, x.C);
                   return k && (
-                    <span key={x.id} className="tc-pyq-odak-is" data-kendi={x.id === isId ? '' : undefined} title={`${emirNo.get(x.job) ?? x.job} · ${x.ad} · ${zaman(x.S)} → ${zaman(x.C).slice(-5)}`} ref={(el) => { konum(el, k[0], k[1]); }}>
+                    <span key={x.id} className="tc-pyq-odak-is" data-kendi={x.id === isId ? '' : undefined} title={`${emirNo.get(x.job) ?? x.job} · ${x.ad} · ${zaman(x.S)} → ${bitisYazisi(zaman, x.S, x.C)}`} ref={(el) => { konum(el, k[0], k[1]); }}>
                       <small>{emirNo.get(x.job) ?? x.job}</small>
                     </span>
                   );

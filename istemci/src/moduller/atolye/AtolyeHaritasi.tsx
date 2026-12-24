@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import type { AramaCevabi, AramaSonucu, YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
+import type { AramaCevabi, YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import {
   Dugme, DurumKutusu, Girdi, Kart, KuyrukKarti, KuyrukListesi, Rozet, Secim, Simge, useBildirim,
 } from '../../ortak/arayuz/index.ts';
@@ -21,8 +21,9 @@ import { RafOdagi } from './RafOdagi.tsx';
 import type { RafOdakSecimi } from './RafOdagi.tsx';
 import { SalonPenceresi } from './SalonPenceresi.tsx';
 import { SonHareketler } from './SonHareketler.tsx';
-import { CANLI_ARALIK_MS, rotaGetir, stokOkurMu, turkiyeyiGorurMu, useArama, useStokMalzemeAramasi, useCanliDurum, useFabrika, useGozKalemleri, useKalemGorunumleri, useMakineArizalari, useMalzemeModelleri, useStokKonumuOlmayanYer, useTumEmirler, useYerlesmemisIstasyonlar } from './veri.ts';
+import { CANLI_ARALIK_MS, rotaGetir, stokOkurMu, turkiyeyiGorurMu, useArama, useAramaEmirleri, useStokMalzemeAramasi, useCanliDurum, useFabrika, useGozKalemleri, useKalemGorunumleri, useMakineArizalari, useMalzemeModelleri, useStokKonumuOlmayanYer, useTumEmirler, useYerlesmemisIstasyonlar } from './veri.ts';
 import { useRafOzetleri } from './depo-ozeti.ts';
+import { EN_AZ_HARF, isAra, type IsYeri } from './is-aramasi.ts';
 import { SIFIR_KONUM, bolumeCevir, fabrikayaCevir, konumOku, ogeninBolumu } from './fabrika.ts';
 import type { BolumYerlesimi } from './sahne/motor.ts';
 import { YerlesimDuzenleyici } from './YerlesimDuzenleyici.tsx';
@@ -77,7 +78,8 @@ function hafifSakla(acik: boolean): void {
   try { localStorage.setItem(HAFIF_ANAHTARI, acik ? 'acik' : 'kapali'); } catch { /* depo kapalı: bu sayfada bellekte kalır */ }
 }
 
-function aramaAnahtari(s: AramaSonucu, y: YerlesimCevabi | undefined): { anahtar: string | null; adres: string | null } {
+function aramaAnahtari(s: IsYeri, y: YerlesimCevabi | undefined): { anahtar: string | null; adres: string | null } {
+  if (s.nesne) return { anahtar: s.nesne, adres: null };
   if (s.tur === 'istasyon') return { anahtar: y ? istasyonNesnesi([y], s.kimlik) : `istasyon:${s.kimlik}`, adres: null };
   if (s.tur === 'raf') return { anahtar: `raf:${s.kimlik}`, adres: null };
   if (s.tur === 'alan') return { anahtar: `alan:${s.kimlik}`, adres: null };
@@ -179,7 +181,7 @@ export function AtolyeHaritasi() {
   const stokOkur = oturum.data?.islemler.some(stokOkurMu) === true;
   const stokAramasi = useStokMalzemeAramasi(gecikmeliArama, stokOkur);
   // Görünmeyen bölümdeki sonuç seçilince seçim, o bölüm görünür olunca uygulanır.
-  const [bekleyenSecim, bekleyenSecimYaz] = useState<AramaSonucu | null>(null);
+  const [bekleyenSecim, bekleyenSecimYaz] = useState<IsYeri | null>(null);
 
   const yerler = useMemo(() => gorunen.flatMap((b) => b.istasyonYerleri), [gorunen]);
   const raflar = useMemo(() => gorunen.flatMap((b) => b.raflar), [gorunen]);
@@ -188,6 +190,10 @@ export function AtolyeHaritasi() {
     [gorunen, kapsam],
   );
   const tumEmirler = useTumEmirler();
+  const isAraniyor = gecikmeliArama.trim().length >= EN_AZ_HARF;
+  const aramaEmirleri = useAramaEmirleri(isAraniyor);
+  const islerOkunuyor = isAraniyor && aramaEmirleri.isPending;
+  const { sonuclar: isler, fazla: fazlaIs } = useMemo(() => isAra(gecikmeliArama, aramaEmirleri.data?.emirler ?? [], tumBolumler), [gecikmeliArama, aramaEmirleri.data, tumBolumler]);
   const siradakiler = useMemo(() => siradakiEmirler(tumEmirler.data?.emirler ?? []), [tumEmirler.data]);
   const siradaIstasyonlar = useMemo(() => new Set(siradakiler.keys()), [siradakiler]);
   const durumlar = useMemo(() => new Map<number, MakineDurumu>(yerler.map((i) => [i.istasyonId, istasyonGorunumu(i, canli.emirler.get(i.istasyonId)).durum])), [yerler, canli.emirler]);
@@ -278,7 +284,7 @@ export function AtolyeHaritasi() {
     }
   }, []);
 
-  const aramaSec = (s: AramaSonucu) => {
+  const aramaSec = (s: IsYeri) => {
     aramaAcikYaz(false);
     yuruyusYaz(false);
     const b = gorunen.find((o) => o.salon.id === s.salon.id);
@@ -292,6 +298,24 @@ export function AtolyeHaritasi() {
     vurguAdresYaz(adres);
     odakla(sayi(s.x), sayi(s.z), b.salon.id);
   };
+
+  // Aranan metin bir işi tutuyorsa iş listesi üsttedir; yalnız makine tuttuysa istasyon ve gözlerin altındadır.
+  const isUstte = isler.some((s) => s.tur === 'emir');
+  const ilkIs = isler.find((s) => s.yer !== null)?.yer ?? undefined;
+  const ilkSonuc = (isUstte ? ilkIs : undefined) ?? aramaSorgusu.data?.sonuclar[0] ?? ilkIs;
+  const isListesi = isler.length > 0 && (
+    <>
+      <p className="tc-atolye-stok-sonuc-baslik">İş ve makine</p>
+      {isler.map((s) => (
+        <Dugme key={s.anahtar} className="tc-atolye-sonuc" role="option" aria-selected={false} disabled={s.yer === null} onClick={() => { if (s.yer) aramaSec(s.yer); }}>
+          <span className="mono">{s.etiket}</span>
+          <span>{s.ayrinti}</span>
+          <small>{s.alt}</small>
+        </Dugme>
+      ))}
+      {fazlaIs > 0 && <p className="tc-atolye-ipucu">{`${fazlaIs} sonuç daha var; aramayı daraltın.`}</p>}
+    </>
+  );
 
   // Stoktaki yer seçilince gözü haritadaki aramayla bulur (stok konum kodu göz adresidir); haritada yoksa söyler.
   const stokYeriSec = async (kod: string) => {
@@ -498,23 +522,25 @@ export function AtolyeHaritasi() {
           )}
 
           {!yuruyus && !rafOdak && (
-            <div className="tc-atolye-arama">
+            <div className="tc-atolye-arama" data-acik={sonuclarAcik ? 'evet' : undefined}>
               <Girdi
                 etiket="Ara"
                 type="search"
-                placeholder={stokOkur ? 'Göz, raf, istasyon, malzeme (R1-02-3-1, CNC)' : 'Göz, raf, istasyon, alan (R1-02-3-1, CNC)'}
+                placeholder={stokOkur ? 'İş, ürün, makine, malzeme, göz (R1-02-3-1)' : 'İş, ürün, makine, istasyon, göz (R1-02-3-1)'}
                 value={arama}
                 onChange={(o) => { aramaYaz(o.target.value); aramaAcikYaz(true); }}
                 onFocus={() => aramaAcikYaz(true)}
-                onKeyDown={(o) => { if (o.key === 'Escape') aramaAcikYaz(false); if (o.key === 'Enter' && aramaSorgusu.data?.sonuclar[0]) aramaSec(aramaSorgusu.data.sonuclar[0]); }}
+                onKeyDown={(o) => { if (o.key === 'Escape') aramaAcikYaz(false); if (o.key === 'Enter' && ilkSonuc) aramaSec(ilkSonuc); }}
                 aria-controls={sonuclarAcik ? 'tc-atolye-sonuclar' : undefined}
               />
               {sonuclarAcik && (
                 <div id="tc-atolye-sonuclar" className="tc-atolye-sonuclar" role="listbox" aria-label="Arama sonuçları">
                   {aramaSorgusu.isError && <p className="tc-atolye-hata">{hataIletisi(aramaSorgusu.error, 'Arama yapılamadı')}</p>}
-                  {aramaSorgusu.data?.sonuclar.length === 0 && (stokAramasi.data?.length ?? 0) === 0 && (
+                  {islerOkunuyor && <p className="tc-atolye-ipucu">İşler okunuyor…</p>}
+                  {aramaSorgusu.data?.sonuclar.length === 0 && !islerOkunuyor && !aramaEmirleri.isError && isler.length === 0 && (stokAramasi.data?.length ?? 0) === 0 && (
                     <p className="tc-atolye-ipucu">{stokOkur ? 'Sonuç yok.' : 'Sonuç yok. Malzeme araması için stok görme yetkisi gerekir.'}</p>
                   )}
+                  {isUstte && isListesi}
                   {aramaSorgusu.data?.sonuclar.map((s) => (
                     <Dugme key={`${s.tur}:${s.kimlik}`} className="tc-atolye-sonuc" role="option" aria-selected={false} onClick={() => aramaSec(s)}>
                       <span className="mono">{s.etiket}</span>
@@ -522,11 +548,13 @@ export function AtolyeHaritasi() {
                       <small>{s.salon.kod} · {s.hucre}</small>
                     </Dugme>
                   ))}
+                  {aramaEmirleri.isError && <p className="tc-atolye-hata">Üretim emirleri okunamadı; iş ve ürün aranamıyor.</p>}
+                  {!isUstte && isListesi}
                   {stokAramasi.data && stokAramasi.data.length > 0 && (
                     <>
                       <p className="tc-atolye-stok-sonuc-baslik">Stokta</p>
                       {stokAramasi.data.map((y) => (
-                        <Dugme key={`stok:${String(y.malzemeId)}:${y.konumKod}:${y.partiEtiketi ?? ''}`} className="tc-atolye-sonuc tc-atolye-stok-sonuc" role="option" aria-selected={false} onClick={() => { void stokYeriSec(y.konumKod); }}>
+                        <Dugme key={`stok:${String(y.malzemeId)}:${y.konumKod}:${y.partiEtiketi ?? ''}`} className="tc-atolye-sonuc" role="option" aria-selected={false} onClick={() => { void stokYeriSec(y.konumKod); }}>
                           <span className="mono">{y.konumKod}</span>
                           <span>{y.malzemeAd}</span>
                           <small>{sayiMetni(Number(y.miktar))}{y.birim ? ` ${y.birim}` : ''}{y.partiEtiketi ? ` · ${y.partiEtiketi}` : ''}</small>

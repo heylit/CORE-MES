@@ -1,3 +1,4 @@
+import { TESIS_SAAT_DILIMI } from '#paylasilan/tesis-zamani.ts';
 import { Rozet, SayiKarti, Simge } from '../../../../../ortak/arayuz/index.ts';
 import { MOTOR_NOTU, YOK_NOTU, degisken } from '../../motor/ortak.tsx';
 import type { CalismaKomutu } from '../../kayit.ts';
@@ -16,7 +17,7 @@ import { KucukDugme, Serit, VeriKarti, sayiYazi, type Sutun, VeriTablosu } from 
 // (223 a: veri.yaz kalkar). Bedel hesabı motor ister (357 b); kayıttaki bedel aynı veri sürümündeyse gösterilir.
 
 const saat = (h: number) => `${sayiYazi(h, 1)} sa`;
-const zamanYaz = (ms: number | null) => (ms === null ? '' : new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
+const zamanYaz = (ms: number | null) => (ms === null ? '' : new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: TESIS_SAAT_DILIMI }));
 
 export function ParametreGirdisi({ p, c, yaz }: { p: Parametre; c: PlanlamaCalismasi; yaz: ((p: Parametre, girdi: string) => void) | null }) {
   const v = parametreDegeri(c, p.yer, p.k);

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dugme } from '../../../../ortak/arayuz/index.ts';
 import { planaAlOnizle, type PlanaAlOnizlemesi } from './plana-al.ts';
 import { adimSecimleri, baslamaSaatleri, bugunBasi, fasonMu, sureYaz, tasimaSaati, type AdimSecimi, type KokpitEmri, type KokpitModeli, type TurAdayi } from './kurallar.ts';
+import { bitisYazisi } from './tablo.ts';
 
 // Plansız emrin adım adım plana alınması (3229 a): her adımın karşısında rotadaki tezgâhları ve başlama saati. Seçilmeyeni sistem doldurur;
 // yerleri ve bitişi sunucu önizlemesi verir. İlk adımın tezgâhı seçilmediyse adayları sırayla denenir, emri en erken bitiren alınır.
@@ -78,7 +79,7 @@ export function AdimAdim({ m, e, zaman, uygula, surum, bekle = false }: AdimAdim
                     {saatler.map((t) => <option key={t} value={String(t)}>{zaman(t).slice(6)}</option>)}
                   </select>
                   <small data-sonuc="">
-                    {y ? <><b>{kod(y.tezgah)}</b> {an(y.S)} – {zaman(y.C).slice(-5)} <span className="tc-pyq-aa-rozet" data-siz={s.tezgah !== undefined || s.baslangic !== undefined ? '' : undefined}>{s.tezgah !== undefined && s.baslangic !== undefined ? 'tezgâhı ve saati siz seçtiniz' : s.tezgah !== undefined ? 'tezgâhı siz seçtiniz' : s.baslangic !== undefined ? 'saati siz seçtiniz' : 'sistem seçti'}</span></> : sonuc === null ? 'hesaplanıyor' : oz?.gecerli ? 'yeri plan dizilince belli olur' : ''}
+                    {y ? <><b>{kod(y.tezgah)}</b> {an(y.S)} – {bitisYazisi(zaman, y.S, y.C)} <span className="tc-pyq-aa-rozet" data-siz={s.tezgah !== undefined || s.baslangic !== undefined ? '' : undefined}>{s.tezgah !== undefined && s.baslangic !== undefined ? 'tezgâhı ve saati siz seçtiniz' : s.tezgah !== undefined ? 'tezgâhı siz seçtiniz' : s.baslangic !== undefined ? 'saati siz seçtiniz' : 'sistem seçti'}</span></> : sonuc === null ? 'hesaplanıyor' : oz?.gecerli ? 'yeri plan dizilince belli olur' : ''}
                     {y && s.baslangic !== undefined && y.S > s.baslangic + 0.01 && <em> {(onceki?.C ?? Number.NEGATIVE_INFINITY) > s.baslangic + 0.01 ? 'İstediğiniz saatte önceki adım bitmemiş' : 'Seçtiğiniz saatte tezgâh dolu'}; en erken {an(y.S)}</em>}
                   </small>
                 </>

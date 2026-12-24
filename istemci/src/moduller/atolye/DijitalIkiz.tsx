@@ -6,8 +6,9 @@ import { DurumKutusu, Dugme } from '../../ortak/arayuz/index.ts';
 import { pikselOku } from '../../ortak/tasarim/olcu.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import {
-  calismaOrani, canliAni, cerceveKur, etiketleriYerlestir, ekranda, gecisler, gecmisAni, gunBasi, ikizKaydi, ikizPlani, isabet, nesneKutusu, saatDakika,
+  calismaOrani, canliAni, cerceveKur, etiketleriYerlestir, kutuKumeleri, ekranda, gecisler, gecmisAni, gunBasi, ikizKaydi, ikizPlani, isabet, nesneKutusu, saatDakika,
 } from './ikiz.ts';
+import { kumeMetni } from './etiket-kumeleri.ts';
 import type { Cerceve, Gecis, IkizDurumu, IkizNesnesi, IkizPlani, NesneAni } from './ikiz.ts';
 import type { NesneCanli } from './kurallar.ts';
 import { sayiMetni } from './kurallar.ts';
@@ -163,21 +164,25 @@ function ciz(x: CanvasRenderingContext2D, W: number, H: number, an: number, v: C
     }
   }
 
-  // Adlar kutunun altında; çakışan ad yazılmaz (ipucunda görünür). Okunsun diye altında zemin rengi plaka.
-  const adaylar = v.plan.nesneler.map((n) => ({
-    anahtar: n.anahtar, genislik: x.measureText(n.kod).width + 8, kutu: nesneKutusu(c, n, enAz), zorunlu: v.uzerinde === n.anahtar,
-  }));
-  const yerler = etiketleriYerlestir(adaylar, p.yaziBoy);
-  for (const n of v.plan.nesneler) {
-    const yer = yerler.get(n.anahtar);
+  // Adlar kutunun altında; binişen nesneler tek ad taşır, yandaki adla çakışan ad yazılmaz (ipucunda görünür). Okunsun diye altında
+  // zemin rengi plaka.
+  const adlar = kutuKumeleri(v.plan.nesneler.map((n) => ({ n, kutu: nesneKutusu(c, n, enAz) }))).map((k) => {
+    const metin = kumeMetni(k.uyeler.map((u) => u.n.kod));
+    return {
+      anahtar: k.uyeler.map((u) => u.n.anahtar).join('|'), metin, genislik: x.measureText(metin).width + 8, kutu: k.kutu,
+      zorunlu: k.uyeler.some((u) => u.n.anahtar === v.uzerinde),
+    };
+  });
+  const yerler = etiketleriYerlestir(adlar, p.yaziBoy, W);
+  for (const { anahtar, metin, genislik: g } of adlar) {
+    const yer = yerler.get(anahtar);
     if (!yer) continue;
-    const g = x.measureText(n.kod).width + 8;
     x.fillStyle = p.renk('--panel-solid');
     x.globalAlpha = 0.85;
     x.fillRect(yer.x - g / 2, yer.y - p.yaziBoy * 0.65, g, p.yaziBoy * 1.3);
     x.globalAlpha = 1;
     x.fillStyle = p.renk('--ink');
-    x.fillText(n.kod, yer.x, yer.y);
+    x.fillText(metin, yer.x, yer.y);
   }
 
   // Parçalar: geçişte olan emir kaynaktan hedefe akar; hareket yoksa yolun ortasında durur.
@@ -231,6 +236,7 @@ export function DijitalIkiz({ bolumler, fabrika, baslik, canli, tumEmirler }: Oz
   const [secilen, secilenYaz] = useState(simdi);
   const [isi, isiYaz] = useState(false);
   const [uzerinde, uzerindeYaz] = useState<string | null>(null);
+  const [ayniYer, ayniYerYaz] = useState('');
   const hareketli = useHareketli();
   const bas = gunBasi(simdi);
   const t = canliMi ? simdi : Math.min(Math.max(secilen, bas), simdi);
@@ -318,6 +324,8 @@ export function DijitalIkiz({ bolumler, fabrika, baslik, canli, tumEmirler }: Oz
     const n = isabet(c, plan.nesneler, enAzRef.current, px, py);
     imlecKonumu.current = { x: px, y: py };
     uzerindeYaz(n?.anahtar ?? null);
+    const kume = n && kutuKumeleri(plan.nesneler.map((o) => ({ n: o, kutu: nesneKutusu(c, o, enAzRef.current) }))).find((k) => k.uyeler.some((u) => u.n === n));
+    ayniYerYaz(kume ? kume.uyeler.filter((u) => u.n !== n).map((u) => u.n.kod).join(', ') : '');
     ipucuYerlestir();
   };
 
@@ -341,7 +349,9 @@ export function DijitalIkiz({ bolumler, fabrika, baslik, canli, tumEmirler }: Oz
           role="img"
           aria-label={`Dijital ikiz · ${baslik} · ${saatDakika(t)}`}
           onPointerMove={imlec}
-          onPointerLeave={() => uzerindeYaz(null)}
+          // Dokunmatikte üstüne gelme yoktur: dokununca açılır, parmak kalkınca kalır, boş yere dokununca kapanır.
+          onPointerDown={imlec}
+          onPointerLeave={(o) => { if (o.pointerType !== 'touch') uzerindeYaz(null); }}
         />
         <div className="tc-ikiz-ust">
           <div className="tc-ikiz-rozetler">
@@ -357,6 +367,7 @@ export function DijitalIkiz({ bolumler, fabrika, baslik, canli, tumEmirler }: Oz
             <b>{hedef.kod} · {hedef.ad}</b>
             <span className="tc-ikiz-ipucu-durum" data-durum={hedefAni.durum}>{hedefAni.metin}</span>
             <span className="mono">{hedefAni.emirNo ? `Emir ${hedefAni.emirNo}${hedefAni.op ? ` · ${hedefAni.op}` : ''}` : 'İş yok'}</span>
+            {ayniYer && <span className="tc-ikiz-ipucu-ayni">Aynı yerde: {ayniYer}</span>}
             {hedefAni.neden && <span className="mono">{hedefAni.neden}</span>}
             <span className="mono">Hücre {hedef.bolumKod}·{hedef.hucre} · kuyruk {hedefAni.kuyruk === null ? '—' : sayiMetni(hedefAni.kuyruk)}</span>
             {isi && <span className="mono">Çalışma payı {(() => { const o = oranlar?.get(hedef.anahtar); return o === null || o === undefined ? '—' : `%${Math.round(o * 100)}`; })()}</span>}
