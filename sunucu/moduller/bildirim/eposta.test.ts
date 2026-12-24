@@ -286,7 +286,8 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
       assert.deepEqual(await tur(), { gonderilen: 0, hata: 0, atlanan: 0, ertelenen: 0 });
       assert.equal(posta.iletiler.length, 0);
       assert.deepEqual(await kuyruk(), []);
-      assert.equal(await gonder(TUR, ['mudur']), 0);
+      // 5046: onay sonucu kapalıyken de Gelenler'e yazılır, e-posta kuyruğuna girmez.
+      assert.equal(await gonder(TUR, ['mudur']), 1);
       assert.deepEqual(await kuyruk(), []);
       // Görev sınıfı (onay bekliyor) kapalıyken yalnız Gelenler'e yazılır: e-posta kuyruğuna girmez.
       await o().sahip.sorgu('UPDATE bildirim_olay_acik SET acik = false WHERE tur = $1', [ONAY]);

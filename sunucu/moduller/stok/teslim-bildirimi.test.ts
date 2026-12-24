@@ -142,7 +142,7 @@ describe('stok: teslim ve istek bildirimleri (gerçek PostgreSQL)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
-  test('kapalıyken beş türün hiçbiri yazılmaz; yolda görevi de Gelenler\'e düşmez (3478-2 a, 3619 b)', async () => {
+  test('kapalıyken teslim reddi yalnız gönderene düşer (5046), öteki dört tür yazılmaz; yolda görevi de Gelenler\'e düşmez (3478-2 a, 3619 b)', async () => {
     await tabanAl();
     const a = await istasyon(['op_a']);
     const { h, t } = await depodanIstasyona(a);
@@ -150,7 +150,8 @@ describe('stok: teslim ve istek bildirimleri (gerçek PostgreSQL)', () => {
     await al('op_a', t, '2');
     await reddet(await gonder('depo', { malzemeId: h, miktar: '1', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a } }));
     await dogrudanTeslim(await hazirla(await istekAc('kalite', h)), a);
-    for (const tur of BES_TUR) assert.deepEqual(await satirlar(tur), [], `${tur} kapalıyken yazılmaz`);
+    for (const tur of BES_TUR.filter((x) => x !== 'stok.teslim-reddedildi')) assert.deepEqual(await satirlar(tur), [], `${tur} kapalıyken yazılmaz`);
+    assert.deepEqual((await satirlar('stok.teslim-reddedildi')).map((s) => s.kisiId), [id('depo')]);
     assert.equal((await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM stok_teslim WHERE malzeme_id = $1 AND durum IN ('teslim', 'red')", [h]))!.n, 2,
       'olaylar gerçekten oldu: biri alındı, biri reddedildi');
   });
@@ -290,7 +291,7 @@ describe('stok: teslim ve istek bildirimleri (gerçek PostgreSQL)', () => {
 
       const iptal = async (kim: string) => {
         const x = await istekAc(kim, h);
-        const r = await istek('depo', 'POST', `/stok/malzeme-istekleri/${x.id}/iptal`, { surum: x.surum });
+        const r = await istek('depo', 'POST', `/stok/malzeme-istekleri/${x.id}/iptal-et`, { surum: x.surum });
         assert.equal(r.durum, 200, JSON.stringify(r.govde));
         return (await satirlar('stok.istek-reddedildi', x.no)).map((s) => [s.kisiId, s.metin]);
       };
