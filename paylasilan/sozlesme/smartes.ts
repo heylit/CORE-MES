@@ -119,6 +119,8 @@ export const isEmriDurumlariCevabi = listeCevapSemasi(z.object({
 })).extend({
   // Bütün listede adıma bağlanamayan satır sayısı (sayfadan bağımsız).
   baglanamayan: z.number().int().nonnegative().optional(),
+  // Sayımın CORE'a nasıl yazıldığı, bugünkü ayarla tek cümle; anlatan her ekran bunu gösterir.
+  sayimIslenisi: z.string().optional(),
 });
 
 export const duruslarCevabi = listeCevapSemasi(z.object({
@@ -221,6 +223,8 @@ export const smartesHazirlikCevabi = z.object({
     yon: z.enum(SMARTES_AKIS_YONLERI),
     baslik: z.string(),
     aciklama: z.string(),
+    // Servisteki komut adları; ekranda "Ayrıntı" altında durur.
+    teknik: z.string().nullable().optional(),
     durum: z.enum(SMARTES_AKIS_DURUMLARI),
     // Akışın kendi Sistem Ayarları anahtarı; yoksa yalnız ana bağlantı anahtarına bağlıdır. Alan sonradan eklendi, eski istemci görmezden gelir.
     ayar: z.string().nullable().optional(),
@@ -556,6 +560,7 @@ export const adetOnaylariCevabi = listeCevapSemasi(z.object({
 })).extend({
   // 4277 D5: ekran metni ve "Yazılamayan sayımlar" kartı kipe göredir ("SmartES: sayım yazımı").
   kip: z.enum(['dogrudan', 'onayla']),
+  sayimIslenisi: z.string().optional(),
 });
 
 const onayKimlikleri = z.array(z.number().int().positive()).min(1).max(200);

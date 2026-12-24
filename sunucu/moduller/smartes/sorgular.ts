@@ -1431,10 +1431,13 @@ export async function yazilmamisDogrudanVar(db: Db, smartesId: number): Promise<
   return r?.var ?? false;
 }
 
+// "Onay bekliyor" sayfasında duran satır: menü ve Geçiş sayısı aynı koşulu okur.
+const sayfadaDuran = (kip: 'dogrudan' | 'onayla'): string => `(${gorunumKosulu('bekliyor', kip)} OR ${gorunumKosulu('yazilamayan', kip)})`;
+
 // Menü sayısı: kişi kararı bekleyenler ile yazılamayanlar (4761). Onayla kipinde iki koşul örtüşür; satır bir kez sayılır.
 export async function menuOnaySayisi(db: Db, kip: 'dogrudan' | 'onayla'): Promise<number> {
   const r = await db.tek<{ n: number }>(
-    `SELECT count(*)::int AS n FROM smartes_adet_onayi o WHERE (${gorunumKosulu('bekliyor', kip)}) OR (${gorunumKosulu('yazilamayan', kip)})`);
+    `SELECT count(*)::int AS n FROM smartes_adet_onayi o WHERE ${sayfadaDuran(kip)}`);
   return r?.n ?? 0;
 }
 
@@ -1789,24 +1792,26 @@ export interface MakineIzlemesi {
   kisiBekleyen: number; hataliHareket: number;
   sonSayimZamani: Date | null; sonSayimAdedi: number | null;
   sonHurdaZamani: Date | null; sonHurdaAdedi: number | null;
-  bekleyenOnay: number;
+  // bekleyenOnay: yazılmamış bütün adetler; listedeOnay: "Onay bekliyor" sayfasında duranlar (menü sayısıyla aynı koşul).
+  bekleyenOnay: number; listedeOnay: number;
 }
 
 // SmartES makine kodu başına son yazılan hareket, duruş, onaylanan ya da doğrudan yazılan sayım ve hurda, yazılmamış adet ve hareket sayıları.
-export function makineIzlemeleri(db: Db): Promise<MakineIzlemesi[]> {
+export function makineIzlemeleri(db: Db, kip: 'dogrudan' | 'onayla'): Promise<MakineIzlemesi[]> {
   return db.sorgu<MakineIzlemesi>(
     `WITH h AS (
        SELECT d.makine_kodu, h.tur, h.durum, h.yazilma, h.aktivite_adi FROM smartes_hareket h JOIN smartes_is_emri_durumu d USING (smartes_id)
         WHERE d.makine_kodu IS NOT NULL),
      o AS (
-       SELECT d.makine_kodu, o.tur, o.adet, o.durum, o.karar_zamani FROM smartes_adet_onayi o ${ONAY_KAYNAGI} WHERE d.makine_kodu IS NOT NULL),
+       SELECT d.makine_kodu, o.tur, o.adet, o.durum, o.karar_zamani, ${sayfadaDuran(kip)} AS listede FROM smartes_adet_onayi o ${ONAY_KAYNAGI} WHERE d.makine_kodu IS NOT NULL),
      kodlar AS (SELECT makine_kodu FROM h UNION SELECT makine_kodu FROM o)
      SELECT k.makine_kodu AS "makineKodu",
        sh.yazilma AS "sonHareketZamani", sh.tur AS "sonHareketTuru", sd.yazilma AS "sonDurusZamani", sd.aktivite_adi AS "sonDurusAdi",
        (SELECT count(*)::int FROM h WHERE h.makine_kodu = k.makine_kodu AND h.durum = 'kisi-bekliyor') AS "kisiBekleyen",
        (SELECT count(*)::int FROM h WHERE h.makine_kodu = k.makine_kodu AND h.durum = 'hata') AS "hataliHareket",
        ss.karar_zamani AS "sonSayimZamani", ss.adet AS "sonSayimAdedi", su.karar_zamani AS "sonHurdaZamani", su.adet AS "sonHurdaAdedi",
-       (SELECT count(*)::int FROM o WHERE o.makine_kodu = k.makine_kodu AND o.durum IN ('bekliyor', 'hata')) AS "bekleyenOnay"
+       (SELECT count(*)::int FROM o WHERE o.makine_kodu = k.makine_kodu AND o.durum IN ('bekliyor', 'hata')) AS "bekleyenOnay",
+       (SELECT count(*)::int FROM o WHERE o.makine_kodu = k.makine_kodu AND o.listede) AS "listedeOnay"
      FROM kodlar k
      LEFT JOIN LATERAL (SELECT yazilma, tur FROM h WHERE h.makine_kodu = k.makine_kodu AND h.durum = 'yazildi' ORDER BY yazilma DESC LIMIT 1) sh ON true
      LEFT JOIN LATERAL (SELECT yazilma, aktivite_adi FROM h WHERE h.makine_kodu = k.makine_kodu AND h.durum = 'yazildi' AND h.tur = 'durdur'
@@ -1822,13 +1827,13 @@ export interface GecisOzeti {
   bekleyenSaglam: number; bekleyenHurda: number; bekleyenDuzeltme: number; bekleyenHatali: number;
   eslenmemisDurus: number; eslenmemisFire: number; eslenmemisKullanici: number; kisiBekleyenHareket: number;
 }
-export async function gecisOzeti(db: Db): Promise<GecisOzeti> {
+export async function gecisOzeti(db: Db, kip: 'dogrudan' | 'onayla'): Promise<GecisOzeti> {
   const r = await db.tek<GecisOzeti>(
     `SELECT
-       (SELECT count(*)::int FROM smartes_adet_onayi WHERE durum = 'bekliyor' AND tur = 'saglam') AS "bekleyenSaglam",
-       (SELECT count(*)::int FROM smartes_adet_onayi WHERE durum = 'bekliyor' AND tur IN ('hurda', 'red')) AS "bekleyenHurda",
-       (SELECT count(*)::int FROM smartes_adet_onayi WHERE durum = 'bekliyor' AND tur = 'sayim-duzeltme') AS "bekleyenDuzeltme",
-       (SELECT count(*)::int FROM smartes_adet_onayi WHERE durum = 'bekliyor' AND tur = 'hatali') AS "bekleyenHatali",
+       (SELECT count(*)::int FROM smartes_adet_onayi o WHERE ${sayfadaDuran(kip)} AND o.tur = 'saglam') AS "bekleyenSaglam",
+       (SELECT count(*)::int FROM smartes_adet_onayi o WHERE ${sayfadaDuran(kip)} AND o.tur IN ('hurda', 'red')) AS "bekleyenHurda",
+       (SELECT count(*)::int FROM smartes_adet_onayi o WHERE ${sayfadaDuran(kip)} AND o.tur = 'sayim-duzeltme') AS "bekleyenDuzeltme",
+       (SELECT count(*)::int FROM smartes_adet_onayi o WHERE ${sayfadaDuran(kip)} AND o.tur = 'hatali') AS "bekleyenHatali",
        (SELECT count(DISTINCT aktivite_adi)::int FROM smartes_hareket WHERE durus_eslenmemis) AS "eslenmemisDurus",
        (SELECT count(DISTINCT r.neden)::int FROM smartes_adet_onayi o JOIN smartes_red r ON r.smartes_id = o.red_id
          WHERE o.durum = 'bekliyor' AND r.neden IS NOT NULL

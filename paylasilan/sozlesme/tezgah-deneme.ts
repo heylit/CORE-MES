@@ -16,6 +16,10 @@ const makineSemasi = z.object({ id: z.number().int(), kod: z.string(), ad: z.str
 const eksiklerSemasi = z.array(z.string());
 
 /* ---------------- Eşleme ---------------- */
+// 4289: örnek terminalin sayım yazım kipi; hesap sayfaları tezgâh adedinin üretim emrine geçip geçmediğini buna göre söyler.
+export const tezgahSayimYazimiCevabi = z.object({ kip: z.enum(['kapali', 'onayla', 'dogrudan']) });
+export type TezgahSayimYazimiCevabi = z.output<typeof tezgahSayimYazimiCevabi>;
+
 export const tezgahEslemeCevabi = z.object({
   makineler: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })),
   cihazlar: z.array(z.object({

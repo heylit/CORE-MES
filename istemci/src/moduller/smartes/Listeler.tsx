@@ -34,18 +34,20 @@ function TumAlanlar({ tur, id, kapat }: { tur: string; id: number; kapat: () => 
 }
 
 function SayfaliListe<S, V extends Sayfa<S> = Sayfa<S>>({ ad, yol, baslik, aciklama, sutunlar: verilen, anahtar, bos, ham = true, ust }: {
-  ad: string; yol: string; baslik: string; aciklama: string; sutunlar: readonly Sutun<S>[]; anahtar: (s: S) => number; bos: string; ham?: boolean;
+  ad: string; yol: string; baslik: string; aciklama: string | ((veri: V | undefined) => string); sutunlar: readonly Sutun<S>[]; anahtar: (s: S) => number; bos: string; ham?: boolean;
   // Listenin üstünde, verinin bütününe dair satır (ör. 4622 D2 bağlanamayan sayısı).
   ust?: (veri: V) => ReactNode;
 }) {
   const [sayfa, sayfaYaz] = useState(1);
   const [acik, acikYaz] = useState<number | null>(null);
+  // Bilgisayarda tablo kalır, telefonda kart bütün sütunları gösterir.
+  const kartli = verilen.map((s) => ({ kartta: true, ...s }));
   const sutunlar: readonly Sutun<S>[] = ham
-    ? [...verilen, {
-      anahtar: 'tum', baslik: 'Tüm alanlar', csv: false,
+    ? [...kartli, {
+      anahtar: 'tum', baslik: 'Tüm alanlar', csv: false, sabit: 'sag',
       hucre: (s) => <Dugme simge="list" aria-label="SmartES’ten gelen tüm alanları göster" onClick={() => { acikYaz(anahtar(s)); }} />,
     }]
-    : verilen;
+    : kartli;
   const liste = useQuery({
     queryKey: anahtarlar.liste(ad, sayfa),
     queryFn: () => api.get<V>(`${yol}?sayfa=${sayfa}`),
@@ -54,13 +56,13 @@ function SayfaliListe<S, V extends Sayfa<S> = Sayfa<S>>({ ad, yol, baslik, acikl
   return (
     <Kart baslik={baslik}>
       <div className="tc-smartes">
-        <p className="tc-smartes-aciklama">{aciklama}</p>
+        <p className="tc-smartes-aciklama">{typeof aciklama === 'string' ? aciklama : aciklama(liste.data)}</p>
         {liste.isPending && <DurumKutusu durum="yukleniyor" />}
         {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Liste alınamadı')} yenile={() => { void liste.refetch(); }} />}
         {liste.data && ust?.(liste.data)}
         {liste.data && (
           <Tablo
-            etiket={baslik}
+            etiket={baslik} kip="kayit"
             sutunlar={sutunlar}
             satirlar={liste.data.satirlar}
             satirAnahtari={anahtar}
@@ -111,7 +113,7 @@ const URETIM_SUTUNLARI: readonly Sutun<UretimSatiri>[] = [
 export const UretimSayilari = () => (
   <SayfaliListe
     ad="uretim" yol="/smartes/is-emri-durumlari" baslik="Üretim sayıları"
-    aciklama="SmartES’ten okunan makine gerçekleşenleri. Sayım kaynağı SmartES olan istasyonun sağlam adedi “Onay bekliyor”a düşer ve onaylanınca üretim emrine işlenir; terminalden sayılan istasyonun satırı yalnız burada durur. SmartES’teki veri değiştirilmez."
+    aciklama={(v) => `SmartES’ten okunan makine gerçekleşenleri. ${v?.sayimIslenisi === undefined ? '' : `${v.sayimIslenisi} `}Terminalden sayılan istasyonun satırı yalnız burada durur. SmartES’teki veri değiştirilmez.`}
     sutunlar={URETIM_SUTUNLARI} anahtar={(s) => s.smartesId} bos="Henüz okunan kayıt yok."
     ust={(v: IsEmriDurumlariCevabi) => ((v.baglanamayan ?? 0) > 0
       ? <Bant ton="uyari" baslik={baglanamayanBasligi(v.baglanamayan ?? 0)}>{BAGLANAMAYAN_NOTU}</Bant>

@@ -13,7 +13,7 @@ import {
   ORTUSME_MS, pencereAtlanmaliMi, redOku, smartesAkisDurumu, smartesMakineleri, sonucBilinmiyorMu, tanimEylemi, tanimKoduUygunMu, bugunDilimleri,
   DURUM_KODLARI, HAM_ORNEK_SINIRI, hamMakineOrnegi, hamOrnekEkle, ilerlemeOku, ISTEGE_BAGLI_METOTLAR, makineBilgisiOku, makineDurumu, turSirasi, yasakMetotMu, MAKINE_BILGI_METODU, ILERLEME_METODU,
   adBenzerligi, adDurumu, adNormali, BENZERLIK_ESIGI, kodOnerileri, LISTE_METOTLARI, LISTE_TURLERI, listeKaydiOku, listeKayitlari, listeOkunmaliMi,
-  listeParametreleri, nedenOnerisi, cevrimOku, cevrimSaniyesi, gelenKalemleri, hamAlanlari, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
+  listeParametreleri, nedenOnerisi, type SayimIslenisi, cevrimOku, cevrimSaniyesi, gelenKalemleri, hamAlanlari, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
   hesapParametreleri, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, adetOnayFarklari, onayaGirerMi, FAULT_SINIRI, gonderimEylemi, kesinRetMi,
   adimRozeti, emirRozeti, GUNCELLEME_ONEKI, PROJE_BEKLEME_IMI, rozetNedeni, ROZET_NEDENI_AZAMI,
   isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
@@ -560,12 +560,24 @@ describe('SmartES listeleri ve eşleme önerisi (SME-30, SME-31)', () => {
 describe('SmartES’ten gelen bilgiler ve SmartES hesapları (SME-32, SME-33)', () => {
   test('özet: koşulu kapalı okuma "kapalı", CORE’un okumadığı bilgi "okunmuyor"; birden çok ize dayanan satırda en eski okuma gösterilir', () => {
     const izler = new Map<string, string | null>([['liste:fire', '2026-11-12T10:00:00+03:00'], ['liste:durus', '2026-11-12T08:00:00+03:00'], ['red', null]]);
-    const k = gelenKalemleri({ baglantiAcik: true, kaliteAmbarAcik: false, izler, sayilar: new Map([['adlar', 4]]) });
+    const k = gelenKalemleri({ baglantiAcik: true, kaliteAmbarAcik: false, izler, sayilar: new Map([['adlar', 4]]), islenis: 'dogrudan' });
     const al = (a: string) => k.find((x) => x.anahtar === a)!;
     assert.deepEqual([al('adlar').durum, al('adlar').sonOkuma, al('adlar').sayi], ['okunuyor', '2026-11-12T08:00:00+03:00', 4]);
     assert.deepEqual([al('fire').durum, al('fire').sonOkuma, al('fire').sayi], ['kapali', null, 0]);
     assert.deepEqual([al('makine').durum, al('makine').sayi, al('makine').yol], ['okunmuyor', null, null]);
     assert.equal(al('oee').yol, '/smartes/hesaplar');
+  });
+
+  test('sayım ve fire satırı CORE\'a nasıl yazıldığını ayara göre söyler (4969)', () => {
+    const metin = (islenis: SayimIslenisi) => ['uretim', 'fire', 'durus'].map((a) =>
+      gelenKalemleri({ baglantiAcik: true, kaliteAmbarAcik: true, izler: new Map(), sayilar: new Map(), islenis }).find((x) => x.anahtar === a)!.kullanim);
+    assert.match(metin('dogrudan')[0]!, /onay beklemeden üretim emrine ve stoğa yazılır/);
+    assert.match(metin('dogrudan')[1]!, /^Sayım gibi onay beklemeden yazılır; /);
+    assert.match(metin('onayla')[0]!, /“Onay bekliyor” sayfasına düşer; onaylanınca/);
+    assert.match(metin('onayla')[1]!, /^Sayım gibi onaylanınca yazılır; /);
+    assert.match(metin('kapali')[0]!, /ayarı kapalı: adetler yalnız gösterilir/);
+    assert.match(metin('kapali')[1]!, /^Yalnız gösterilir; /);
+    assert.equal(metin('kapali')[2], metin('dogrudan')[2]);
   });
 
   test('ham alanlar ad sırasıyla; boş değer null, metin olmayan değer JSON yazımıyla', () => {

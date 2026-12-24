@@ -214,7 +214,7 @@ describe('SmartES kalite, hurda, ambar okuması ve tanım gönderimi (gerçek Po
       assert.equal(akis(h, 'kalite-ambar')?.ayar, 'smartes.kalite-ambar-okumasi');
       assert.equal(akis(h, 'tanimlar')?.ayar, 'smartes.tanim-gonderimi');
       assert.equal(akis(h, 'is-emri-durumu')?.durum, 'hazir', 'var olan akışlar etkilenmez');
-      assert.equal(akis(h, 'uretim-kaydi')?.durum, 'baglanmadi');
+      assert.equal(akis(h, 'uretim-kaydi')?.durum, 'kapali');
       assert.equal(akis(h, 'isaret'), undefined, 'TMI işaret akışı tanımlamaz (346 a)');
 
       await ayar('smartes.kalite-ambar-okumasi', true);
@@ -233,7 +233,7 @@ describe('SmartES kalite, hurda, ambar okuması ve tanım gönderimi (gerçek Po
       assert.equal(akis(h, 'tanimlar')?.durum, 'hazir');
       const adressiz = await vt().okumaTx((db) => hazirlik(db, null, { adres: null, adAlani: null }));
       assert.equal(akis(adressiz, 'kalite-ambar')?.durum, 'ayar-eksik');
-      assert.equal(akis(adressiz, 'uretim-kaydi')?.durum, 'baglanmadi');
+      assert.equal(akis(adressiz, 'uretim-kaydi')?.durum, 'ayar-eksik');
     });
   });
 

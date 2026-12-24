@@ -1,11 +1,12 @@
 import { uc } from '#cekirdek/uc.ts';
 import { tezgahAyrintisiCevabi, tezgahBaglantisiDurumCevabi, tezgahParametresi, tezgahTakimTablosuCevabi, tezgahTuruCevabi, tezgahTuruGovdesi } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import {
-  denemeSorgusu, makineKoduParametresi, makineSeridiCevabi, terminalDurdurGovdesi, terminalDurumCevabi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, terminalYenidenDeneCevabi, tezgahAlanSecimiGovdesi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
+  denemeSorgusu, makineKoduParametresi, makineSeridiCevabi, terminalDurdurGovdesi, terminalDurumCevabi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, terminalYenidenDeneCevabi, tezgahAlanSecimiGovdesi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi, tezgahSayimYazimiCevabi,
 } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { ortamIstemcisi } from './baglanti.ts';
 import * as deneme from './deneme-servis.ts';
 import { lsv2Bellegi, turBellegi } from './isler.ts';
+import { kipOku } from './sayim-yazimi.ts';
 import * as servis from './servis.ts';
 import { makineSeridi } from './serit.ts';
 import { terminalDurumu, terminalKomutu, yenidenDene } from './terminal-komut.ts';
@@ -45,6 +46,13 @@ export const uclar = [
     isle: ({ db, parametre, govde }) => servis.turAta(db, parametre.cihazAdi, govde.tur),
   }),
   // Deneme sayfası (kart 3811): eşleme ve makine başına deneme ayarları; yalnız bu modülün tablosuna yazar.
+  uc({
+    yontem: 'GET',
+    yol: '/tezgah-baglantisi/deneme/sayim-yazimi',
+    yetki: { biri: ['sayfa.tezgah-baglantisi'] },
+    cevap: tezgahSayimYazimiCevabi,
+    isle: async ({ db }) => ({ kip: await kipOku(db) }),
+  }),
   uc({
     yontem: 'GET',
     yol: '/tezgah-baglantisi/deneme/esleme',
