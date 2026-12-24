@@ -430,7 +430,7 @@ test('4878 baska urunden adim al', async ({ page, ac }) => {
   await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Akış tablosu' }).click();
   const satirlar = sema.locator('tr[data-adim]');
   const ilk = await satirlar.count();
-  await sema.getByRole('button', { name: 'Başka üründen al' }).first().click();
+  await sema.getByRole('button', { name: 'Başka üründen adım al' }).first().click();
   const p = page.getByRole('dialog', { name: 'Başka üründen adım al' });
   const secimler = p.getByRole('radiogroup', { name: 'Rotası olan ürünler' }).getByRole('radio');
   // Urun satirlari ezilmez: icerik satirin icinde kalir.

@@ -6,7 +6,7 @@ import {
   acikMi, acikRevizyon, adimSil, ayniIcerik, catalFarki, islemSuresiEksik, kaydetGovdesi, revizyonlari, rotaEksikleri, rotaHataMetni, sirali, statuNo, topluSil, yenidenNumarala, yururlukteki,
   type Adim, type IsMerkezi, type Istasyon, type Makine, type Malzeme, type Operasyon, type Revizyon,
 } from './kurallar.ts';
-import { sablonAdimlari, sablonuYerlestir, urundenAdimlar, type EklemeKonumu, type RotaSablonu } from './sablonSecimi.ts';
+import { kapaliyiCikar, sablonAdimlari, sablonuYerlestir, urundenAdimlar, type AcikKaynaklar, type EklemeKonumu, type RotaSablonu } from './sablonSecimi.ts';
 
 // Rota düzenlemesi bugünkü bağlı ekranın yoludur (208 a): değişiklik yerel taslakta tutulur, 800 ms sonra sırayla rota modülüne yazılır
 // (açık revizyon yoksa önce taslak açılır; onaydaki revizyon kilitlidir, kayıt onu geri çekmez). Eski sürümde yerel taslak atılır, ekran sunucudakini gösterir.
@@ -63,16 +63,24 @@ export interface Haritalar {
   istasyon: ReadonlyMap<string, Istasyon>;
   isMerkezi: ReadonlyMap<string, IsMerkezi>;
   makineler: (istasyonId: string | null) => Makine[];
+  acik: AcikKaynaklar;
 }
 
 export function haritalarKur(d: RrDurumu): Haritalar {
   const makineler = d.machines ?? [];
+  const kimlikler = (l: readonly { id: string }[] | null | undefined) => (l === null || l === undefined ? null : new Set(l.map((x) => x.id)));
   return {
     malzeme: new Map((d.items ?? []).map((m) => [m.id, m])),
     op: new Map((d.opdefs ?? []).map((o) => [o.id, o])),
     istasyon: new Map((d.stations ?? []).map((s) => [s.id, s])),
     isMerkezi: new Map((d.wcs ?? []).map((w) => [w.id, w])),
     makineler: (sid) => (sid === null ? [] : makineler.filter((m) => m.stationId === sid)),
+    // Durum makine, kişi, firma, malzeme ve yerin yalnız kullanımdakini verir; istasyonu hepsini verir. Kesik malzeme listesinde olmayan
+    // kart kapalı sayılmaz.
+    acik: {
+      istasyon: kimlikler(d.stations?.filter((x) => x.aktif)), makine: kimlikler(d.machines), kisi: kimlikler(d.people), firma: kimlikler(d.fasonFirms),
+      malzeme: d.malzemeKesildi === true ? null : kimlikler(d.items), yer: kimlikler(d.adimYerleri),
+    },
   };
 }
 
@@ -542,7 +550,7 @@ export function useRotaDuzeni(
   };
 
   // Gösterilen rota başka ürüne taslak olarak kopyalanır; adımlar yeni adım olur (OP numarasını sunucu verir).
-  const kopyala = (kaynakId: string, hedefId: string): boolean => {
+  const kopyala = (kaynakId: string, hedefId: string, ss = sirali(adimlar(kaynakId))): boolean => {
     const hedef = h.malzeme.get(hedefId);
     const kaynak = h.malzeme.get(kaynakId);
     if (!hedef || !kaynak) { bildir('hata', 'Hedef ürünü seç.'); return false; }
@@ -551,22 +559,25 @@ export function useRotaDuzeni(
       bildir('hata', `${hedef.code} için zaten açık bir taslak var; önce onu onayla ya da sil.`);
       return false;
     }
-    const ss = sirali(adimlar(kaynakId));
     if (ss.length === 0) { bildir('hata', 'Kopyalanacak rota yok.'); return false; }
-    const yeni = urundenAdimlar(ss, null, { hedefId, malzeme: true, dallar: true }, yeniKimlik);
+    const yeni = urundenAdimlar(ss, null, { hedefId, malzeme: true, dallar: true, acik: h.acik }, yeniKimlik);
     gecmisler.current.set(hedefId, { u: [adimlar(hedefId)], r: [] });
     revSecimi.current.delete(hedefId);
     taslakYaz(hedefId, yeni, { not: `${kaynak.code} rotasından kopyalandı`, kaynakRevId: null, bilerek: true });
-    bildir('tamam', `${hedef.code} taslağı ${kaynak.code} rotasından kopyalandı. Değiştir ve onayla.`);
+    const eksilen = ss.filter((a) => kapaliyiCikar(a, h.acik).notlar.length > 0).length;
+    bildir('tamam', `${hedef.code} taslağı ${kaynak.code} rotasından kopyalandı. ${eksilen > 0 ? `${String(eksilen)} adımda kapalı istasyon, makine ya da firma boş geldi; tamamla` : 'Değiştir'} ve onayla.`);
     return true;
   };
 
-  // Adımın alınacağı rota yürürlükteki revizyondur; hiç yürürlüğe girmemiş üründe gösterilen taslaktır.
-  const kaynakAdimlari = (id: string): Adim[] => yururlukteki(revler(id))?.data.steps ?? adimlar(id);
+  // Adımın alınacağı rota, o üründe o an hangi rotaya bakıldığından bağımsız olarak Standart rotanın yürürlükteki revizyonudur; hiç
+  // yürürlüğe girmemiş üründe taslağıdır.
+  const kaynakRev = (id: string): Revizyon | null => yururlukteki(revizyonlari(d.routeRevs, id, null));
+  const kaynakAdimlari = (id: string): Adim[] => kaynakRev(id)?.data.steps
+    ?? (aktifRota(id) === null ? adimlar(id) : acikRevizyon(revizyonlari(d.routeRevs, id, null))?.data.steps ?? []);
   const urundenAl = (urunId: string, kaynakId: string, idler: ReadonlySet<string>, o: { malzeme: boolean; konum: EklemeKonumu; seciliId: string | null }): boolean => {
     const ss = kaynakAdimlari(kaynakId);
     const bos = adimlar(urunId).length === 0;
-    const yeni = urundenAdimlar(ss, idler, { hedefId: urunId, malzeme: o.malzeme, dallar: bos && idler.size === ss.length }, yeniKimlik);
+    const yeni = urundenAdimlar(ss, idler, { hedefId: urunId, malzeme: o.malzeme, dallar: bos && idler.size === ss.length, acik: h.acik }, yeniKimlik);
     const kod = h.malzeme.get(kaynakId)?.code ?? '';
     const metin = `${kod} rotasından ${String(yeni.length)} adım alındı`;
     if (yeni.length === 0 || !degistir(urunId, (l) => (bos ? yenidenNumarala(yeni) : sablonuYerlestir(l, yeni, o.konum, o.seciliId)), metin)) return false;
@@ -612,7 +623,7 @@ export function useRotaDuzeni(
     revler: (id: string) => revler(id), gorulen, seciliRev, adimlar, taslakVar, duzenlenebilir, kilitNedeni, acilanTaslak,
     kayitHatasi: (id: string) => hatalar.current.get(id) ?? null,
     satirKimligi: (id: string, adimId: string) => satirAdi(id, gorulen(id)?.id ?? null, adimId),
-    degistir, adimiSil, adimlariSil, yenidenDene, vazgec, tasi, tasimaOnayi, tasimaKarari, geriAl, geriAlinabilir, yinelenebilir, revSec, revEylemi, yeniTaslak, ilkRevizyonaCevir, kopyala, kaynakAdimlari, urundenAl, sablonEkle, sablondanBasla,
+    degistir, adimiSil, adimlariSil, yenidenDene, vazgec, tasi, tasimaOnayi, tasimaKarari, geriAl, geriAlinabilir, yinelenebilir, revSec, revEylemi, yeniTaslak, ilkRevizyonaCevir, kopyala, kaynakAdimlari, kaynakRev, urundenAl, sablonEkle, sablondanBasla,
     aktifRota, rotaSec,
     // Sekmedeki rotanın revizyonları (null: Standart); sekme özeti ve yeni rotanın kaynağı için.
     rotaRevleri: (id: string, rotaId: string | null) => revizyonlari(d.routeRevs, id, rotaId),
