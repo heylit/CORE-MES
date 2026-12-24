@@ -90,15 +90,32 @@ describe('F3 Gelir tablosu', () => {
 });
 
 describe('F3 Karar araçları', () => {
-  it('girdi kesinleşince (alan bırakılınca) başabaş yeniden hesaplanır, uca istek gitmez', async () => {
+  const yaz = (ad: string, v: string) => { const a = screen.getByLabelText(ad); fireEvent.change(a, { target: { value: v } }); fireEvent.blur(a); };
+  it('alanlar boş açılır, sonuç ve yargı yoktur; ilk eksik alan adıyla istenir', async () => {
+    sunucuKur(OKUYAN);
+    finansAc('/finans/karar-araclari');
+    await screen.findByLabelText('Aylık sabit gider');
+    expect(screen.getAllByRole('spinbutton').map((a) => (a as HTMLInputElement).value)).toEqual(Array(12).fill(''));
+    for (const m of ['Aylık sabit gideri yazın.', 'Yatırım tutarını yazın.', 'Kredi tutarını yazın.']) expect(screen.getByText(m)).toBeTruthy();
+    for (const m of ['Başabaş adedi', 'Net bugünkü değer', 'Aylık taksit']) expect(screen.queryByText(m)).toBeNull();
+    expect(screen.queryByText(/rahat taşınabilir|değer yaratıyor|Satışlar başabaş/)).toBeNull();
+    expect(screen.getByText('Son 3 ay ort. net nakit akışı')).toBeTruthy();
+  });
+
+  it('dolan aracın sonucu alan bırakılınca çıkar, ötekiler bekler; alan silinince sonuç kalkar; uca istek gitmez', async () => {
     const istekler = sunucuKur(OKUYAN);
     finansAc('/finans/karar-araclari');
     const sabit = await screen.findByLabelText('Aylık sabit gider');
-    expect(screen.getByText('1.072 adet')).toBeTruthy();
+    yaz('Birim satış fiyatı', '1200'); yaz('Birim değişken maliyet', '780'); yaz('Aylık satış adedi', '1300');
+    expect(screen.getByText('Aylık sabit gideri yazın.')).toBeTruthy();
     fireEvent.change(sabit, { target: { value: '840000' } });
-    expect(screen.getByText('1.072 adet')).toBeTruthy();
+    expect(screen.queryByText('2.000 adet')).toBeNull();
     fireEvent.blur(sabit);
     expect(screen.getByText('2.000 adet')).toBeTruthy();
+    expect(screen.getByText('Yatırım tutarını yazın.')).toBeTruthy();
+    yaz('Birim satış fiyatı', '');
+    expect(screen.queryByText('Başabaş adedi')).toBeNull();
+    expect(screen.getByText('Birim satış fiyatını yazın.')).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(0);
   });
 });

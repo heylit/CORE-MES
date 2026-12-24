@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { adimEksigi, bosIcerik, formAdimlari, kararEksigi, terminalFormKaydi, useKaliteKarari, useKaliteKuyrugu, useTerminalFormlari, type HataliBekleyeni, type TerminalFormu } from './terminal.ts';
+import { adimEksigi, bosIcerik, formAdimlari, kararEksigi, terminalFormKaydi, useKaliteKarari, useKaliteKuyrugu, useTerminalFormlari, type GirisBekleyeni, type HataliBekleyeni, type TerminalFormu } from './terminal.ts';
 import { dslCoz } from './yeni/formlar/dsl.ts';
 import { formListesi } from './yeni/formlar/sablonlar.ts';
 import { MUAYENECI, MUHENDIS, sunucuKur, type TestKayitlari, type TestKullanicisi } from './yeni/test-ortak.tsx';
@@ -63,6 +63,10 @@ describe('terminal form adımları', () => {
     expect(kararEksigi('hurda', '')).toBeNull();
     expect(kararEksigi('kabul', '')).toBeNull();
     expect(kararEksigi('rework', '')).toBeNull();
+    expect(kararEksigi('hurda', ' ', 'iade')).toMatch(/gerekçe/);
+    expect(kararEksigi('hurda', 'ORN', 'iade')).toBeNull();
+    expect(kararEksigi('onay', ' ', 'ilk-parca')).toMatch(/Gerekçe seçin/);
+    expect(kararEksigi('onay', 'ORN', 'ilk-parca')).toBeNull();
   });
 });
 
@@ -94,6 +98,13 @@ describe('terminal karar kuyruğu', () => {
     const y = yazmalar.find((x) => x.yol === '/kalite-merkezi/hatali/7/karar');
     expect(y?.govde).toMatchObject({ karar: 'sartli_kabul', ciddiyet: 'Majör', not: 'Montajda seçilerek' });
     expect(y?.govde).not.toHaveProperty('ncrNo');
+  });
+
+  it('4892: müşteri iadesinin kararı bekleyen adedin tamamıyla adetli uca gider', async () => {
+    const { result, yazmalar } = kanca(MUHENDIS, {}, () => useKaliteKarari());
+    const kayit = { malKabulSatirId: 9, iadeKarari: { bekleyen: '2', yenidenIslenen: '1', ozet: null, satirlar: [] } } as unknown as GirisBekleyeni;
+    await act(async () => { await result.current.iade(kayit, { karar: 'hurda', ciddiyet: 'Majör', not: ' ORN ' }).catch(() => undefined); });
+    expect(yazmalar.find((x) => x.yol === '/kalite-merkezi/giris/9/iade-karari')?.govde).toEqual({ ciddiyet: 'Majör', satirlar: [{ karar: 'hurda', miktar: '2', not: 'ORN', irsaliyeNo: null }] });
   });
 
   it('ilk parça kararı iş emri adımıyla gider (2196-1 a)', async () => {

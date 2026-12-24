@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import {
-  gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, ozetle, planRiski, raporBildirimi, raporKaynagi, raporZamaniGeldi, sapmaGunu, sonrakiHafta, hedefOrani, suruyorMu,
+  gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, ozetle, planBitisGunu, planRiski, raporBildirimi, raporKaynagi, raporZamaniGeldi, sapmaGunu, sonrakiHafta, hedefOrani, suruyorMu,
 } from './kurallar.ts';
 
 // 4318: hafta sınırları. An hep dışarıdan verilir.
@@ -59,8 +59,12 @@ describe('haftalık rapor kuralları (4318)', () => {
       { saglam: 5, hurda: 1, termin: '2030-01-09', bitis: t('2030-01-09', 9) },
       { saglam: null, hurda: 2, termin: '2030-01-08', bitis: t('2030-01-09', 1) },
     ]), { tamamlanan: 2, zamaninda: 0.5, terminiYok: 0, saglam: 5, hurda: 3 });
-    assert.equal(planRiski(t('2030-01-16', 1), '2030-01-15'), true);
-    assert.equal(planRiski(t('2030-01-15', 23), '2030-01-15'), false);
+    // Gün tesis saatindendir: UTC'de hâlâ ayın 15'i olan 16'sı 01:00 termini aşar.
+    assert.equal(planBitisGunu([t('2030-01-14', 9), t('2030-01-16', 1), undefined]), '2030-01-16', 'en geç biten adım');
+    assert.equal(planBitisGunu([undefined, undefined]), null, 'planda yeri olmayan emirde gün uydurulmaz');
+    assert.equal(planBitisGunu([]), null);
+    assert.equal(planRiski('2030-01-16', '2030-01-15'), true);
+    assert.equal(planRiski('2030-01-15', '2030-01-15'), false);
     assert.equal(planRiski(null, '2030-01-15'), false);
   });
 

@@ -1757,6 +1757,35 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
       await duraklat(e, 20);
     });
 
+    test('4874: aktarım kapalıyken devreye almayla yazılan adet açılınca reddedilirse CORE\'da bir kez durur, fark 0 kalır', async () => {
+      const u = await kendiUrunu('ORN-C-KAPALI');
+      const e = await al('ORN-CKAPALI', u.kod, [['TRX10', 100], ['ORNFB10', 60], ['TRX20', 0]]);
+      const aktarim = (deger: boolean) => tamam(c.yazan, 'POST', '/ayarlar/smartes.sayim-aktarimi/degistir', { deger });
+      const sayim = (ok: number) => oku('ORN-CKAPALI', [{ id: 47_661, op: 'ORNFB10', makine: 'b', ok }]);
+      const adim = async () => { const a = (await onizle(e)).adimlar[1]; return [a?.smartes, a?.core, a?.bekleyen, a?.reddedilen, a?.terminalde, a?.fark, a?.engel]; };
+      await baslat(e, 20);
+      await sayim(5);
+      await aktarim(false);
+      try {
+        await ilerlet(e, [100, 69, 0]);
+        assert.deepEqual(await adim(), [69, 65, 0, 0, 0, 4, null]);
+        await yaz(e, { hammadde: 'dusme' });
+        await aktarim(true);
+        await sayim(9);
+        const bekleyen = await o().sahip.sorgu<{ id: number; bekleme: string }>("SELECT id::int AS id, bekleme FROM smartes_adet_onayi WHERE smartes_id = 47661 AND durum = 'bekliyor'");
+        assert.deepEqual(bekleyen.map((x) => x.bekleme), ['terminal-isi']);
+        await tamam(c.yazan, 'POST', '/smartes/adet-onaylari/reddet', { idler: bekleyen.map((x) => x.id), neden: 'Terminalde sayıldı' });
+        // Reddin ardından SmartES'in emir adedi yeniden okunur: sayım artık o adedin içindedir.
+        await o().sahip.sorgu('UPDATE smartes_is_emri SET son_okuma = now() WHERE smartes_id = ANY($1::bigint[])', [e.satirlar]);
+        await o().sahip.sorgu("UPDATE smartes_okuma SET son_bitis = now() WHERE kaynak = 'is-emri-durumu'");
+        assert.deepEqual(await adim(), [69, 69, 0, 0, 0, 0, null]);
+        await duraklat(e, 20);
+      } finally {
+        await aktarim(true);
+        await o().sahip.sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");
+      }
+    });
+
     test('kabul 5: yazılamayan sayım nedeniyle döner ve devreye almayı geri çevirmez', async () => {
       const u = await kendiUrunu('ORN-C-2');
       const e = await al('ORN-C2', u.kod, [['TRX10', 40], ['ORNFB10', 10], ['TRX20', 0]]);

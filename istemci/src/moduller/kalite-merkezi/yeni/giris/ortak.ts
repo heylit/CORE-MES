@@ -1,4 +1,4 @@
-import type { KmFasonGkkSatiri, KmGirisKaydi, KmGirisKarari, KmGkkTuru, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmFasonGkkSatiri, KmGirisKaydi, KmGirisKarari, KmGkkTuru, KmIadeKarari, KmIadeKararSatiri, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { YOK } from '../bicim.ts';
 
@@ -15,12 +15,21 @@ export const miktarMetni = (m: string | null): string => (m === null || m.trim()
 
 export const GKK_TURU_ADI: Record<KmGkkTuru, string> = { hammadde: 'Hammadde', yari_mamul: 'Yarı mamul', mamul: 'Mamul', sarf: 'Sarf' };
 
+// 4892: adetli kararda stoktan çıkan (hurda, geri gönderme) ve depoda kalan ayrı ayrı bakılır; biri ötekini gizlemesin.
+function iadeSonucu(kabul: string | null, l: readonly KmIadeKararSatiri[]): GkkSonucu {
+  const adet = (k: readonly KmIadeKarari[]): number => l.reduce((t, s) => t + (s.karar !== null && k.includes(s.karar) ? Number(s.miktar) : 0), 0);
+  if (adet(['sartli_kabul']) > 0) return 'sartli';
+  if (adet(['hurda', 'geri_gonder']) === 0) return 'kabul';
+  return Number(kabul ?? 0) + adet(['kabul']) + l.reduce((t, s) => t + Number(s.saglam ?? 0), 0) > 0 ? 'kismi' : 'ret';
+}
+
 // Dört sonuç ayrı tutulmaz; kabul ve hatalı miktarıyla hatalının kararından çıkar (1251 a, 1252, 1253 a).
 export type GkkSonucu = 'kabul' | 'kismi' | 'sartli' | 'ret';
 export const SONUC_ADI: Record<GkkSonucu, string> = { kabul: 'Kabul', kismi: 'Kısmi kabul', sartli: 'Şartlı kabul', ret: 'Ret' };
-export function gkkSonucu(k: Pick<KmGirisKaydi, 'kabulMiktar' | 'hataliMiktar' | 'karar'>): GkkSonucu | null {
+export function gkkSonucu(k: Pick<KmGirisKaydi, 'kabulMiktar' | 'hataliMiktar' | 'karar' | 'iadeKarari'>): GkkSonucu | null {
   if (k.hataliMiktar === null) return null;
   if (Number(k.hataliMiktar) <= 0) return 'kabul';
+  if (k.karar !== null && k.iadeKarari && k.iadeKarari.satirlar.length > 0) return iadeSonucu(k.kabulMiktar, k.iadeKarari.satirlar);
   if (k.karar === 'sartli_kabul') return 'sartli';
   if (k.karar === 'red') return Number(k.kabulMiktar ?? 0) > 0 ? 'kismi' : 'ret';
   if (k.karar === 'kabul') return 'kabul';
@@ -31,11 +40,48 @@ export function sonucMetni(k: KmGirisKaydi): string {
   if (k.durum !== 'kapandi') return YOK;
   const s = gkkSonucu(k);
   if (s === null) return YOK;
+  if (k.iadeKarari?.ozet) return SONUC_ADI[s];
   if (s === 'kabul' && k.karar === 'kabul') return `Kabul (${miktarMetni(k.hataliMiktar)} hatalı olduğu gibi)`;
   if (s === 'kismi') return `Kısmi kabul (${miktarMetni(k.hataliMiktar)} ret)`;
   if (s === 'sartli') return `Şartlı kabul (${miktarMetni(k.hataliMiktar)})`;
   return SONUC_ADI[s];
 }
+
+// 4892: müşteri iadesinin adetli kararı (adlar ve sınırlar sunucudaki iade-karari-kurallar.ts ile aynı).
+export const IADE_KARARI_ADI: Record<KmIadeKarari, string> = {
+  kabul: 'Olduğu gibi kabul', sartli_kabul: 'Şartlı kabul', yeniden_isle: 'Yeniden işle', hurda: 'Hurda', geri_gonder: 'Müşteriye geri gönder',
+};
+// Verilmiş karar listede olmuş iş gibi okunur; karar adı ("yeniden işle") yapılacak iş sanılmasın.
+const IADE_KARARI_VERILDI: Record<KmIadeKarari, string> = {
+  kabul: 'olduğu gibi kabul edildi', sartli_kabul: 'şartlı kabul edildi', yeniden_isle: 'yeniden işlemeye ayrıldı', hurda: 'hurdaya ayrıldı', geri_gonder: 'müşteriye geri gönderildi',
+};
+export const stoktanCikaran = (k: KmIadeKarari | ''): boolean => k === 'hurda' || k === 'geri_gonder';
+export interface IadeKararGirdisi { no: number; karar: KmIadeKarari | ''; miktar: string; not: string; irsaliyeNo: string }
+const girdiMetni = (m: string): string => m.replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1').replace('.', ',');
+export const bosIadeSatiri = (no: number, miktar: string): IadeKararGirdisi => ({ no, karar: '', miktar: Number(miktar) > 0 ? girdiMetni(miktar) : '', not: '', irsaliyeNo: '' });
+export const noktali = (m: string): string => m.trim().replace(',', '.');
+const bindeOku = (m: string): number | null => (/^\d+(?:[.,]\d{1,3})?$/.test(m.trim()) ? Math.round(Number(noktali(m)) * 1000) : null);
+const bindeToplam = (l: readonly string[]): number | null => l.reduce<number | null>((t, x) => { const b = bindeOku(x); return t === null || b === null ? null : t + b; }, 0);
+export function iadeKalani(l: readonly IadeKararGirdisi[], bekleyen: string): string | null {
+  const [t, b] = [bindeToplam(l.map((s) => s.miktar)), bindeOku(bekleyen)];
+  return t === null || b === null ? null : String((b - t) / 1000);
+}
+export function iadeKarariIhlali(l: readonly IadeKararGirdisi[], bekleyen: string): string | null {
+  if (l.some((s) => s.karar === '')) return 'Karar seçin.';
+  if (l.some((s) => (bindeOku(s.miktar) ?? 0) <= 0)) return 'Her karara sıfırdan büyük miktar yazın.';
+  const kalan = iadeKalani(l, bekleyen);
+  if (kalan === null || Number(kalan) < 0) return `Karar verilen miktar bekleyeni (${miktarMetni(bekleyen)}) aşıyor.`;
+  if (l.some((s) => s.karar === 'geri_gonder' && s.irsaliyeNo.trim() === '')) return 'Müşteriye geri göndermede irsaliye no yazın.';
+  return l.some((s) => s.not.trim() === '') ? 'Her kararın gerekçesini yazın.' : null;
+}
+export function yenidenKontrolIhlali(saglam: string, hatali: string, islenen: string): string | null {
+  const toplam = bindeToplam([saglam.trim() || '0', hatali.trim() || '0']);
+  if (toplam === null) return 'Miktar en çok üç ondalıklı sayı olur.';
+  if (toplam === 0) return 'Sağlam ya da hatalı miktarı girin.';
+  return toplam > (bindeOku(islenen) ?? 0) ? `Kontrol edilen miktar yeniden işleneni (${miktarMetni(islenen)}) aşıyor.` : null;
+}
+export const iadeSatiriMetni = (s: { karar: KmIadeKarari; miktar: string; irsaliyeNo?: string | null | undefined }, birim: string, verildi = false): string =>
+  `${miktarMetni(s.miktar)} ${birim} ${verildi ? IADE_KARARI_VERILDI[s.karar] : IADE_KARARI_ADI[s.karar].toLocaleLowerCase('tr-TR')}${s.irsaliyeNo ? ` (irsaliye ${s.irsaliyeNo})` : ''}`;
 
 // Arama mal kabul no, malzeme, lot, tedarikçi ve siparişte; Türkçe harf duyarsız.
 const sadeles = (m: string): string => m.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { Bekleyen, BekleyenKaynagi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Girdi, OnayPenceresi, Pencere, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { miktarMetni, sayiMetni, tarihMetni } from './bicim.ts';
+import { miktarMetni, tarihMetni } from './bicim.ts';
 import { useBekleyenBol, useBekleyenKaldir } from './veri.ts';
 
 const KAYNAK_ADI: Record<BekleyenKaynagi, string> = { urun: 'Sevke hazır', fason: 'Fasona gidecek', 'fason-donus': 'Fasondan gelecek', alim: 'Satın alınan malzeme', elle: 'Elle iş', siparis: 'Satış kalemi' };
@@ -59,7 +59,7 @@ export function BeklemeListesi({ bekleyenler, isYazabilir, iseCevir, secim, basl
               {isYazabilir && (
                 <span className="tc-sevkiyat-satir">
                   <Dugme simge="plus" onClick={() => iseCevir(b)} title="Gün, nokta ve yükü verip sevkiyat havuzuna ekler">{secim && b.noktaId === null ? 'Nokta seç' : 'İşe çevir'}</Dugme>
-                  {b.kaynak === 'urun' && b.adet !== null && (
+                  {(b.kaynak === 'urun' || b.kaynak === 'siparis') && b.adet !== null && (
                     <Dugme simge="layers" onClick={() => setBolunecek({ b, adet: '' })} title="Adedin bir kısmını ayrı kayda ayırır; kısımlar ayrı günlerde gönderilebilir">Böl</Dugme>
                   )}
                   <Dugme simge="x" onClick={() => setKaldirilacak(b)} title="İşe çevirmeden listeden çıkarır (ör. müşteri kendisi aldı)">Kaldır</Dugme>
@@ -74,12 +74,12 @@ export function BeklemeListesi({ bekleyenler, isYazabilir, iseCevir, secim, basl
           onClick={() => {
             if (!bolunecek) return;
             bol.mutate({ id: bolunecek.b.id, govde: { adet: bolunecek.adet } }, {
-              onSuccess: () => { bildir('tamam', `${sayiMetni(bolunecek.adet)} adet ayrı kayda ayrıldı.`); setBolunecek(null); },
+              onSuccess: () => { bildir('tamam', `${miktarMetni(bolunecek.adet, bolunecek.b.birim)} ayrı kayda ayrıldı.`); setBolunecek(null); },
               onError: (h) => { bildir('hata', hataIletisi(h, 'Kayıt bölünemedi')); },
             });
           }}>Ayır</Dugme></>}>
-        <p><b>{bolunecek ? bekleyenBasligi(bolunecek.b) : ''}</b>: {bolunecek?.b.adet ? sayiMetni(bolunecek.b.adet) : ''} adetten ayrılacak kısım ayrı kayıt olur; kalan bu kayıtta bekler.</p>
-        <Girdi etiket="Ayrılacak adet" type="number" min={0} step="any" inputMode="decimal" value={bolunecek?.adet ?? ''}
+        <p><b>{bolunecek ? bekleyenBasligi(bolunecek.b) : ''}</b>: {bolunecek?.b.adet ? miktarMetni(bolunecek.b.adet, bolunecek.b.birim) : ''} içinden ayrılacak kısım ayrı kayıt olur; kalan bu kayıtta bekler.</p>
+        <Girdi etiket={`Ayrılacak ${bolunecek?.b.birim?.trim() || 'adet'}`} type="number" min={0} step="any" inputMode="decimal" value={bolunecek?.adet ?? ''}
           onChange={(e) => setBolunecek((x) => (x ? { ...x, adet: e.target.value } : x))} />
       </Pencere>
       <OnayPenceresi acik={kaldirilacak !== null} baslik="Listeden kaldırılsın mı?" onayMetni="Kaldır" tehlikeli yukleniyor={kaldir.isPending}

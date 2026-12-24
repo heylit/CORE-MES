@@ -1,6 +1,7 @@
 import type { Db, Veritabani } from '#cekirdek/db.ts';
 import { kayitNoktasi } from '#cekirdek/db.ts';
 import { bulunamadi, gecersiz, UygulamaHatasi } from '#cekirdek/hata.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
 import { LOGO_AYARLARI } from '#paylasilan/ayarlar/logo.ts';
 import { LOGO_CRM_DENETIM_SINIRI } from '#paylasilan/sozlesme/logo-gecisi-sabitleri.ts';
 import type { BirimSetleriCevabi, LogoBaglanabilirTur, LogoBelgeAramaCevabi, LogoBelgeAramaTuru, LogoCariHazirlikCevabi, LogoCrmCevabi, LogoCrmDenetimiCevabi, LogoCrmKodCevabi, LogoBaglantiDurumu, LogoGidenIzlemeCevabi, LogoRozetCevabi, LogoRozetTuru, LogoHazirlikCevabi, LogoKontrolCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
@@ -29,6 +30,7 @@ import {
 import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoHizmetKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
 import { LOGO_MESGUL_ILETISI, MALZEME_ARAMA_KUYRUK, aramaAnahtari, atilacakAnahtarlar, kisiGidisleri, kisiSiniriDolu, onbellekTaze } from './kurallar.ts';
 import type { DevreyeFisiBilgisi, DevreyeFisiSorusu, LogoyaGidenFis, FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
+import { eksikKartYollari, gidenKayitlari } from './giden-kaydi.ts';
 import * as s from './sorgular.ts';
 import { otomatikAlinanlar } from './otomatik-alma/sorgular.ts';
 import { BELGE_ARAMA_GIDEN_TURU, BELGE_ARAMA_TURU, gonderilemiyorDurumu, crmDurumu, crmKodlari, crmSorguyuKeser, crmSorunu, seciliCrmEngeli, crmSorulurMu, PROJE_AYARI, ROZET_BELGELERI, belgeRozetDurumu, teklifBeklerkenSiparisRozeti, bekleyenTaze, projeBekliyorMetni, projeBekliyorNedeni, projeliGovde, satisSiparisiProjesi } from './kurallar.ts';
@@ -596,13 +598,13 @@ async function satirKartlari(db: Db, b: Parameters<typeof belgeStokKodlari>[0]):
 }
 // Eksik kartta belge gitmez, deneme sayılmaz; neden sahibine bir kez yazılır (sahibinin ekranında görünür).
 // İzleme ekranı için süreç belleği: sunucu yeniden açılınca ilk turlarda yeniden dolar; bir saattir görülmeyen kayıt eskimiş sayılır.
-const kartBekleyenBelgeler = new Map<string, { belge: BelgeTuru; no: number; ileti: string; goruldu: Date; durum: 'kart-bekliyor' | 'proje-bekliyor' }>();
+const kartBekleyenBelgeler = new Map<string, { belge: BelgeTuru; no: number; ileti: string; goruldu: Date; durum: 'kart-bekliyor' | 'proje-bekliyor'; eksik?: readonly string[] }>();
 const kartKaydiAnahtari = (belge: BelgeTuru, no: number): string => `${belge}:${no}`;
 async function kartBekliyor(
   db: Db, o: TurOrtami, belge: BelgeTuru, no: number, anahtar: number, eksik: readonly string[], bildir: Bildir<SiparisLogoSonucu>,
 ): Promise<void> {
   const ileti = kartBekliyorMetni(eksik);
-  kartBekleyenBelgeler.set(kartKaydiAnahtari(belge, no), { belge, no, ileti, goruldu: o.saat(), durum: 'kart-bekliyor' });
+  kartBekleyenBelgeler.set(kartKaydiAnahtari(belge, no), { belge, no, ileti, goruldu: o.saat(), durum: 'kart-bekliyor', eksik: [...new Set(eksik)] });
   await bekleyeniBildir(db, o, anahtar, ileti, bildir);
 }
 async function bekleyeniBildir(db: Db, o: TurOrtami, anahtar: number, ileti: string, bildir: Bildir<{ hata: string }> | null): Promise<void> {
@@ -1445,16 +1447,24 @@ export async function duranlariYenidenGonder(
   return { sirada, durmayan: belgeler.length - sirada };
 }
 
-// 3313: bağlantı izleme ekranının Logo giden bölümü. Yalnız okur; tutar, fiyat ve firma adı taşımaz (belge türü ve CORE numarası yeter).
+// 3313: bağlantı izleme ekranının Logo giden bölümü. Yalnız okur; tutar ve fiyat taşımaz. 4947: belgenin firması ve yeri okuyanın işlemlerine göre
+// gelir; işlem verilmezse kimseye gelmez.
 const IZLEME_SINIRI = 500;
 // 3315 madde 7: proje kodu açıldıktan sonra değişmez; kart kaydedilince proje kendiliğinden yeniden gider.
 const PROJE_DURDU_NE_YAPMALI = 'Logo reddetti. Proje kartını düzeltip kaydedin; yeniden gider (ya da "Yeniden gönder").';
 const DEVREYE_NE_YAPMALI = 'Üretim emrinin Fişler sekmesinde nedeni düzeltip yeniden gönderin.';
-export async function gidenIzleme(db: Db, simdi: Date): Promise<LogoGidenIzlemeCevabi> {
+type KayitsizGiden = Omit<LogoGidenIzlemeCevabi['belgeler'][number], 'kayit' | 'eksikKartlar'> & { eksik: readonly string[] };
+// Bellekten eklenen bekleyenler de listeye girdikten sonra çağrılır: numara ve yer onlarda da dolar.
+async function kayitlariEkle(db: Db, belgeler: readonly KayitsizGiden[], islemler: readonly Islem[]): Promise<LogoGidenIzlemeCevabi['belgeler']> {
+  const kaydi = await gidenKayitlari(db, belgeler, islemler);
+  const kart = await eksikKartYollari(db, belgeler.flatMap((b) => b.eksik), islemler);
+  return belgeler.map(({ eksik, ...b }) => ({ ...b, kayit: kaydi(b), eksikKartlar: eksik.map((kod) => ({ kod, yol: kart.get(kod) ?? null })) }));
+}
+export async function gidenIzleme(db: Db, simdi: Date, islemler: readonly Islem[] = []): Promise<LogoGidenIzlemeCevabi> {
   const satirlar = await s.gidenIzlemeSatirlari(db, IZLEME_SINIRI + 1);
   const kesildi = satirlar.length > IZLEME_SINIRI;
   const zaman = (d: Date | null): string | null => (d === null ? null : d.toISOString());
-  const belgeler: LogoGidenIzlemeCevabi['belgeler'] = satirlar.slice(0, IZLEME_SINIRI).map((g) => {
+  const belgeler: KayitsizGiden[] = satirlar.slice(0, IZLEME_SINIRI).map((g) => {
     const durum = gidenIzlemeDurumu(g);
     return {
       belge: g.belgeTuru, belgeAdi: gidenBelgeAdi(g.belgeTuru, g.islem), no: g.belgeNo, islem: g.islem, durum, neden: g.sonHata,
@@ -1463,7 +1473,7 @@ export async function gidenIzleme(db: Db, simdi: Date): Promise<LogoGidenIzlemeC
         : durum === 'yeniden-denenecek' && elleOneAlinabilirMi(g.sonSonuc) ? BEKLEYEN_ELLE_NE_YAPMALI : GIDEN_NE_YAPMALI[durum],
       yenidenGonderilebilir: !devreyeBelgesiMi(g.belgeTuru) && !kontrolEdilebilirMi(g) && (durum === 'durdu' || (durum === 'yeniden-denenecek' && elleOneAlinabilirMi(g.sonSonuc))),
       kontrolEdilebilir: kontrolEdilebilirMi(g), denemeSayisi: g.denemeSayisi,
-      sonDeneme: zaman(g.sonDeneme), sonrakiDeneme: durum === 'durdu' ? null : zaman(g.sonrakiDeneme),
+      sonDeneme: zaman(g.sonDeneme), sonrakiDeneme: durum === 'durdu' ? null : zaman(g.sonrakiDeneme), eksik: [],
     };
   });
   for (const [k, v] of kartBekleyenBelgeler) {
@@ -1472,7 +1482,7 @@ export async function gidenIzleme(db: Db, simdi: Date): Promise<LogoGidenIzlemeC
     const satir = {
       belge: v.belge, belgeAdi: gidenBelgeAdi(v.belge, 'gonder'), no: v.no, islem: 'gonder' as const, durum: v.durum, neden: v.ileti,
       neYapmali: GIDEN_NE_YAPMALI[v.durum], yenidenGonderilebilir: false, kontrolEdilebilir: false,
-      denemeSayisi: i >= 0 ? belgeler[i]!.denemeSayisi : null, sonDeneme: i >= 0 ? belgeler[i]!.sonDeneme : null, sonrakiDeneme: null,
+      denemeSayisi: i >= 0 ? belgeler[i]!.denemeSayisi : null, sonDeneme: i >= 0 ? belgeler[i]!.sonDeneme : null, sonrakiDeneme: null, eksik: v.eksik ?? [],
     };
     if (i >= 0) belgeler[i] = satir;
     else belgeler.push(satir);
@@ -1480,7 +1490,7 @@ export async function gidenIzleme(db: Db, simdi: Date): Promise<LogoGidenIzlemeC
   const say = (d: GidenIzlemeDurumu): number => belgeler.filter((b) => b.durum === d).length;
   return {
     sayac: { durdu: say('durdu'), yenidenDenenecek: say('yeniden-denenecek'), kartBekliyor: say('kart-bekliyor'), projeBekliyor: say('proje-bekliyor'), sirada: say('sirada') },
-    belgeler, kesildi,
+    belgeler: await kayitlariEkle(db, belgeler, islemler), kesildi,
   };
 }
 

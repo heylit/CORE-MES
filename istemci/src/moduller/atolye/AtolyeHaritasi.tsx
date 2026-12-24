@@ -229,7 +229,8 @@ export function AtolyeHaritasi() {
     [gorunen, canli.emirler, kalemler, malzemeModelleri, siradakiler],
   );
   // 3012 a: 3B raf yükü Stok'tan (Depo sekmesiyle aynı okuma ve aynı yetki); stok görme yetkisi yoksa yük çizilmez.
-  const yukluRafIdler = useMemo(() => raflar.filter((r) => r.aktif).map((r) => r.id), [raflar]);
+  // Pasif rafın stoğu 3B'de çizilmez ama Depo ve Parçalar sekmesinde görünür.
+  const yukluRafIdler = useMemo(() => raflar.map((r) => r.id), [raflar]);
   // 3202 B: göz özeti malzemeyi gerçek biçimiyle (yayında modeli varsa) ve miktarıyla çizer; modelsiz malzeme ambalajıyla.
   const rafOzetleri = useRafOzetleri(yukluRafIdler);
   const rafYukleri = useMemo(() => depoYukleri(raflar, rafOzetleri.raflar, malzemeModelleri), [raflar, rafOzetleri.raflar, malzemeModelleri]);
@@ -716,17 +717,17 @@ export function AtolyeHaritasi() {
         />
       )}
       {!tamEkran.acik && sekme === 'parcalar' && (
-        (gozKalemleri.isPending && !gozKalemleri.isError) || kalemGorunumleri.isPending
+        kalemGorunumleri.isPending
           ? <DurumKutusu durum="yukleniyor" />
           : (
             <ParcaListesi
-              gozKalemleri={gozKalemListesi ?? []}
+              stok={rafOzetleri}
               gorunumler={kalemler ?? []}
               emirler={tumEmirler.data?.emirler ?? []}
               emirHatasi={tumEmirler.isError}
-              gozHatasi={gozKalemleri.isError}
+              tekBolum={!fabrikaGorunumu && tumBolumler.length > 1}
               yazabilir={kalemYazar}
-              gozeGit={(g) => depodaAc(g.raf.id, g.bolme, g.kat, g.goz)}
+              gozeGit={(g) => depodaAc(g.rafId, g.bolme, g.kat, g.goz)}
               istasyonaGit={istasyonaGit}
             />
           )

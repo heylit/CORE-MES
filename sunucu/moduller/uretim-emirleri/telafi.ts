@@ -3,12 +3,12 @@ import { bulunamadi, cakisma, UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { TelafiAcCevabi, TelafiAcYazimi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denemeIsaretiniDevret } from '../ayarlar/disari.ts';
-import { EMIR_YOK, TELAFI_ROTA_YURURLUKTE_DEGIL, telafiEngeli, telafiFazlaIletisi, telafiOnceligi, telafiOnerisi } from './kurallar.ts';
+import { EMIR_YOK, TELAFI_KAYNAK_DEGISTI, TELAFI_ROTA_YURURLUKTE_DEGIL, telafiEngeli, telafiFazlaIletisi, telafiFazlasi, telafiOnceligi, telafiOnerisi } from './kurallar.ts';
 import { bolmeCozuculeri } from './siparis-acilisi.ts';
 import * as s from './sorgular.ts';
 import type { UstEmirSatiri } from './sorgular.ts';
 
-// 4322 a: hurda ve red kararlarıyla eksik kalan adet için Telafi emri. Kaynak kök emirdir (kolun ya da partinin kararı köke sayılır);
+// 4322 a, 4923: hurda ve redle (ofis, terminal, SmartES, fason dönüşü, kalite kararı) eksik kalan adet için Telafi emri. Kaynak kök emirdir (kolun ya da partinin kararı köke sayılır);
 // aynı ürün, aynı rotanın yürürlükteki revizyonu, proje ve sipariş satırı kaynaktan; teslim kaynağın teslimi (değiştirilebilir),
 // öncelik bir üst. Sipariş kalemi ve partileri değişmez (Risk x2).
 // Kilitli okuma (Risk x3): eşzamanlı iki açılış aynı önceki telafileri saymaz, ikincisi birincinin emrini görür.
@@ -16,7 +16,23 @@ async function kaynak(db: Db, emirId: number, kilit = false): Promise<UstEmirSat
   const kokId = await s.telafiKoku(db, emirId);
   const e = kokId === null ? null : await s.ustEmirBul(db, kokId, kilit);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
+  // Kök kilitsiz bulundu: kilit beklerken emir başka emirle birleştiyse kaynak artık odur, eski kök kendi telafisini görür, ötekini görmez.
+  if (kilit && (await s.telafiKoku(db, emirId)) !== e.id) throw cakisma(TELAFI_KAYNAK_DEGISTI);
   return e;
+}
+
+// Fason dönüşünün giriş kalitesinde reddedilen adet (stok defterindeki kararlar); stok bu modülü okuduğu için bağ kablolamada kurulur.
+export type FasonGkkReddiCozucusu = (db: Db, isEmriId: number) => Promise<number>;
+let fasonGkkReddi: FasonGkkReddiCozucusu | null = null;
+export function fasonGkkReddiCozucusuKaydet(c: FasonGkkReddiCozucusu | null): void { fasonGkkReddi = c; }
+
+async function telafiHesabi(db: Db, e: UstEmirSatiri) {
+  const { hurda, red: sayilanRed, onceki, ...bitis } = await s.telafiSayimi(db, e.id);
+  let red = sayilanRed;
+  if (fasonGkkReddi !== null) for (const isEmriId of await s.telafiDonenFasonlari(db, e.id)) red += await fasonGkkReddi(db, isEmriId);
+  const fazla = telafiFazlasi({ hurda, red, ...bitis });
+  const onerilen = telafiOnerisi({ hurda, red, onceki, fazla });
+  return { hurda, red, onceki, fazla, onerilen, engel: telafiEngeli(e, onerilen) };
 }
 
 async function telafiKaynagi(db: Db, e: UstEmirSatiri): Promise<{ id: number; emirNo: string } | null> {
@@ -26,18 +42,16 @@ async function telafiKaynagi(db: Db, e: UstEmirSatiri): Promise<{ id: number; em
 
 export async function telafiDurumu(db: Db, emirId: number): Promise<TelafiDurumuCevabi> {
   const e = await kaynak(db, emirId);
-  const sayim = await s.telafiSayimi(db, e.id);
   return {
-    kaynak: { id: e.id, emirNo: e.emirNo }, ...sayim, onerilen: telafiOnerisi(sayim), teslim: e.teslim, engel: telafiEngeli(e),
+    kaynak: { id: e.id, emirNo: e.emirNo }, ...(await telafiHesabi(db, e)), teslim: e.teslim,
     telafiler: await s.kokunTelafileri(db, e.id), telafiKaynagi: await telafiKaynagi(db, e),
   };
 }
 
 export async function telafiAc(db: Db, kullanici: Kullanici, emirId: number, g: TelafiAcYazimi): Promise<TelafiAcCevabi> {
   const e = await kaynak(db, emirId, true);
-  const engel = telafiEngeli(e);
+  const { engel, onerilen } = await telafiHesabi(db, e);
   if (engel !== null) throw cakisma(engel);
-  const onerilen = telafiOnerisi(await s.telafiSayimi(db, e.id));
   // Uyarıyla geç: önerilenden fazlası onay ister; onay isteğin gövdesiyle denetim kaydına girer (iz).
   if (g.adet > onerilen && g.fazlaOnay !== true) throw new UygulamaHatasi('CAKISMA', telafiFazlaIletisi(onerilen), { alan: 'fazlaOnay' });
   const rota = bolmeCozuculeri();

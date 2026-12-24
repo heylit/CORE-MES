@@ -395,13 +395,17 @@ function SabitAlanlari(p: GovdeOzellikleri) {
         <h3 className="tc-fy-alt-baslik">Bu ayın düzenli ödemeleri ({ymLong(ym)})</h3>
         {motor.durum.recurring.length === 0 && <p className="tc-fy-not">Henüz düzenli ödeme tanımlanmadı. Ayarlar &gt; Nakit ve düzenli ödemeler'den tanımlanır.</p>}
         {motor.durum.recurring.map((r) => {
-          const gecti = motor.durum.tx.find((t) => t.type === 'gider' && t.date.slice(0, 7) === ym && (t.recId === r.id || t.cat === r.cat));
+          const gecikme = motor.duzenliGecikmesi(r), kayit = gecikme === null ? motor.duzenliKaydi(r, ym) : undefined;
+          const dovizli = r.paraBirimi !== undefined && r.paraBirimi !== 'TRY';
           return (
-            <div key={r.id} className="tc-fy-satir">
-              <span><b>{r.name}</b><small>Her ayın {r.day}. günü · {r.cat}</small></span>
-              <b className="tc-fy-tutar">{tl(r.amount)}</b>
-              {gecti ? <Rozet ton="tamam">Ödendi {kisaTarih(gecti.date)}</Rozet>
-                : r._duzenliId !== undefined && <Dugme simge="check" yukleniyor={komut.isPending} onClick={() => odendi(r._duzenliId!)}>Ödendi</Dugme>}
+            <div key={r.id} className="tc-fy-satir tc-fy-odeme">
+              <span><b>{r.name}</b><small>Her ayın {r.day}. günü · {r.cat}{gecikme !== null && ` · vadesi ${kisaTarih(gecikme)} geçti`}</small></span>
+              <span className="tc-fy-odeme-sag">
+                <b className="tc-fy-tutar">{r.kursuz ? 'Kur gerekir' : tl(r.amount)}</b>
+                {kayit ? <Rozet ton="tamam">Ödendi {kisaTarih(kayit.date)}</Rozet>
+                  : dovizli ? <small className="tc-fy-not">Dövizli, faturasını girin</small>
+                  : r._duzenliId !== undefined && <Dugme simge="check" yukleniyor={komut.isPending} onClick={() => odendi(r._duzenliId!)}>Ödendi</Dugme>}
+              </span>
             </div>
           );
         })}

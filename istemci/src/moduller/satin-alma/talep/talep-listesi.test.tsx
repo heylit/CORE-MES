@@ -677,6 +677,30 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     expect(ikinci.some((c) => c.yol.startsWith('/logo/'))).toBe(false);
   });
 
+  it('4898: Emir durumu sütunu yalnız emri iptal edilmiş talep varken; CSV ekrandaki metin, arama ve sayfadaki bant iptal emri bulur', async () => {
+    const kalem = talep(1).kalemler[0]!;
+    liste = [talep(1, { uretimEmriNo: 'UE-ORN-1', emirIptali: { iptal: 1, emirli: 1 }, kalemler: [{ ...kalem, uretimEmriNo: 'UE-ORN-1', iptalEmirNo: 'UE-ORN-1' }] }),
+      talep(2, { durum: 'siparis_verildi', emirIptali: { iptal: 1, emirli: 2 }, kalemler: [{ ...kalem, iptalEmirNo: 'UE-ORN-2' }, { ...kalem, ad: 'Deneme pul', uretimEmriNo: 'UE-ORN-3' }] }), talep(3)];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const t = await tablo();
+    await within(t).findByText('ST-2026-001');
+    expect(sutunlar(t).slice(0, 5)).toEqual(['no', 'tarih', 'durum', 'emir-iptali', 'talep']);
+    expect(['ST-2026-001', 'ST-2026-002', 'ST-2026-003'].map((n) => hucre(satir(t, n), 'emir-iptali'))).toEqual(['Emri iptal edildi', 'Emri iptal: 1/2 kalem', '—Girilmemiş']);
+    fireEvent.click(within(t).getByText('ST-2026-002'));
+    const bant = (await screen.findByText('Talebin üretim emri iptal edildi')).closest('.tc-bant')!;
+    expect(bant.textContent).toContain('UE-ORN-2. Sipariş verildi; malzeme gerekmiyorsa tedarikçiyle görüşün.');
+    const kalemler = screen.getByRole('table', { name: 'ST-2026-002 kalemleri' });
+    expect([...kalemler.querySelectorAll('tbody td[data-sutun="emir"]')].map((e) => e.textContent)).toEqual(['UE-ORN-2iptal edildi', 'UE-ORN-3']);
+    cleanup();
+    liste = [talep(1), talep(3)];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, OKUYAN);
+    const t2 = await tablo();
+    await within(t2).findByText('ST-2026-001');
+    expect(sutunlar(t2)).not.toContain('emir-iptali');
+  });
+
   it('4507 madde 1: Proje sütunu Talep sütunundan hemen sonra, yalnız projeli talep varken; projesiz satırda Girilmemiş', async () => {
     liste = [talep(1, { proje: { id: 5, kod: 'ORN-PRJ-5', ad: 'ORN proje' } }), talep(2)];
     sunucuKur();

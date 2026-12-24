@@ -16,8 +16,8 @@ const GOZLER = {
   sayfaBoyu: 200,
 } satisfies GozlerCevabi;
 const DOLU = {
-  gozler: [{ gozId: 101, konumId: 56, malzemeler: [{ malzemeId: 5, ad: 'Örnek çubuk', birim: 'KG', miktar: '12.500', ambalaj: null }] },
-    { gozId: 100, konumId: 55, malzemeler: [{ malzemeId: 4, ad: 'Örnek braket', birim: 'Adet', miktar: '240.000', ambalaj: null }] }],
+  gozler: [{ gozId: 101, konumId: 56, malzemeler: [{ malzemeId: 5, stokKodu: 'ORN-5', ad: 'Örnek çubuk', birim: 'KG', miktar: '12.500', ambalaj: null }] },
+    { gozId: 100, konumId: 55, malzemeler: [{ malzemeId: 4, stokKodu: 'ORN-4', ad: 'Örnek braket', birim: 'Adet', miktar: '240.000', ambalaj: null }] }],
 } satisfies GozOzetleriCevabi;
 const kisi = (islemler: string[]) => ({ id: 1, kullaniciAdi: 'k', ad: 'K', roller: [], islemler }) as unknown as Kullanici;
 

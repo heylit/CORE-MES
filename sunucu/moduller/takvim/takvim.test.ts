@@ -192,6 +192,12 @@ describe('takvim (gerçek PostgreSQL)', () => {
 
   test('TK-07 (1846, TKV-2 a): işaretsiz geçmiş vergi günü geciken ve "Kaçırıldı"; "verildi" işaretlenince kapanır ve gecikenden düşer', async () => {
     const vergiler = async () => (await gecikenOku(c.yonetici)).govde.kayitlar.filter((k) => k.kaynak === 'vergi');
+    // İlk finans kaydının ayından önceki dönemler geciken sayılmaz; kayıt yokken hiçbiri sayılmaz.
+    assert.deepEqual(await vergiler(), []);
+    const gun200 = gunOnce(200);
+    await tamam(c.yonetici, 'POST', '/finans/belgeler/ekle', {
+      yon: 'gider', tur: 'faturasiz', kategori: 'personel', firmaId: null, belgeNo: null, aciklama: 'Deneme gider', belgeTarihi: gun200, vade: gun200, tutar: 100, kdvOrani: 0,
+    }, { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() });
     const ilk = (await vergiler())[0]!;
     assert.equal(ilk.durum, 'Kaçırıldı');
     const [sonGun, kod] = [ilk.tarih, ilk.kimlik.slice(11)];

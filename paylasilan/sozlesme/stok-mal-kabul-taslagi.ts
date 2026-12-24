@@ -13,6 +13,8 @@ export const malKabulTaslakFormu = z.object({
   irsaliye: z.string().max(30),
   // 3142: formdaki irsaliye tarihi (GGGG-AA-GG ya da boş); eski taslakta yoktur.
   irsaliyeTarihi: z.string().max(10).optional(),
+  // 4892: müşteri iadesinde seçilen müşteri; öteki türlerde ve eski taslakta yoktur.
+  musteri: z.object({ id: z.number().int().positive(), ad: z.string().max(300) }).nullable().optional(),
   satirlar: z.array(z.record(z.string(), z.unknown())).max(TASLAK_AZAMI_SATIR),
 });
 export type MalKabulTaslakFormu = z.output<typeof malKabulTaslakFormu>;

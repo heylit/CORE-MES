@@ -1,5 +1,6 @@
 // 4414: Talepler'de talebe basınca listenin yerine gelen talep sayfası: başlık ve özet, sayılı adım şeridi, altta Kalemler, Teklifler,
 // Siparişler ve Geçmiş (hepsi ortak Tablo). Firma, fiyat, tutar ve onay notu sunucudan yalnız satın almaya gelir (öteki okuyucuda alan null).
+import { EmirIptaliBandi } from './EmirIptali.tsx';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -225,6 +226,7 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
         ['Sipariş no', siparisNolari.length ? <span key="s" className="mono">{siparisNolari.join(', ')}</span> : null],
       ]} />
       </div>
+      <EmirIptaliBandi emirler={t.kalemler.flatMap((k) => (k.iptalEmirNo === undefined ? [] : [k.iptalEmirNo]))} siparisVerildi={t.durum === 'siparis_verildi'} />
       {t.durum === 'talep_onayda' && (kararBandi === null ? <TalepOnayiBandi t={t} /> : ONAY_KARARI_YERI === 'ust' ? kararBandi : null)}
       {t.guncellemeGrubu && (
         <p className="sa-talep-not sa-ts-kilit">

@@ -656,6 +656,13 @@ test('kimlik çözücü veritabanına ulaşamayınca açık ve korumalı uç 503
   const dolu = await yaz();
   assert.equal(dolu.statusCode, 503);
   assert.equal(dolu.json().kod, 'MESGUL');
+
+  // Bağlantı sınırının dolması ulaşılamama sayılmaz: beklenmeyen hatadır (ADR 0004 madde 7).
+  cozucu = async () => { throw vtHatasi('53300'); };
+  for (const cevap of [await acik(), await yaz()]) {
+    assert.equal(cevap.statusCode, 500);
+    assert.deepEqual(cevap.json(), SUNUCU_GOVDESI);
+  }
 });
 
 test('veritabanına ulaşılamayınca yalnız transaction dışı açık uç kimliksiz koşar; öbür açık uç ve transaction dışı işlem ucu 503 alır', async () => {
@@ -701,6 +708,15 @@ test('veritabanına ulaşılamayınca yalnız transaction dışı açık uç kim
   assert.deepEqual(kusur.json(), SUNUCU_GOVDESI);
   cozucu = async () => { throw mesgul(); };
   assert.equal((await iste('/disarida')).json().kod, 'MESGUL');
+  assert.deepEqual(cagrilar, ['/disarida']);
+
+  // Dolu bağlantı sınırı da yutulmaz.
+  cozucu = async () => { throw Object.assign(new pg.DatabaseError('sınır dolu', 0, 'error'), { code: '53300' }); };
+  for (const yol of ['/disarida', '/iceride', '/yonetim']) {
+    const cevap = await iste(yol);
+    assert.equal(cevap.statusCode, 500, yol);
+    assert.deepEqual(cevap.json(), SUNUCU_GOVDESI, yol);
+  }
   assert.deepEqual(cagrilar, ['/disarida']);
 });
 

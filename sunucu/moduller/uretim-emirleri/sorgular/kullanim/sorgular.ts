@@ -353,18 +353,46 @@ export function smartesKullanimlari(db: Db, makineIdleri: readonly number[]): Pr
   );
 }
 
-// 4851: adım bu makineden ayrılmış (kullanımı kapanmış) ve makinede sonradan terminal işi açılmamış mı. Terminal işi açıldıysa SmartES'in
-// geç gelen adedi o işin parçası olabilir.
+// 4851 D6: boş makinelere dönebilecek SmartES işleri: SmartES'in başlattığı, süren (duruşta olmayan) ve bu makineden ayrılmış adımlar.
+// sonKapanis: makinenin boşaldığı an. Makineyi son bırakan terminal işi bitmemiş ve başka makinede de çalışmıyorsa (mola, duruş) makine
+// boş sayılmaz: iş kaldığı yerden sürecektir.
+export interface DonebilecekIs { emirId: number; isEmriId: number; makineId: number; istasyonId: number; kisiId: number; sonKapanis: Date }
+export function donebilecekIsler(db: Db, makineIdleri: readonly number[]): Promise<DonebilecekIs[]> {
+  if (makineIdleri.length === 0) return Promise.resolve([]);
+  const sahip = (adim: string) => `(SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = ${adim} AND u.olay = 'baslat' ORDER BY u.zaman DESC, u.id DESC LIMIT 1)`;
+  return db.sorgu<DonebilecekIs>(
+    `SELECT k.emir_id AS "emirId", k.is_emri_id AS "isEmriId", m.id AS "makineId", k.istasyon_id AS "istasyonId", k.kisi_id AS "kisiId", b.bitis AS "sonKapanis"
+       FROM unnest($1::int[]) m (id)
+       JOIN LATERAL (SELECT x.is_emri_id, x.bitis FROM uretim_emirleri_makine_kullanimi x WHERE x.makine_id = m.id
+                      ORDER BY COALESCE(x.bitis, 'infinity') DESC, x.id DESC LIMIT 1) b ON b.bitis IS NOT NULL
+       JOIN LATERAL (SELECT DISTINCT ON (x.is_emri_id) x.emir_id, x.is_emri_id, x.istasyon_id, x.kisi_id
+                       FROM uretim_emirleri_makine_kullanimi x JOIN uretim_emirleri_is_emri i ON i.id = x.is_emri_id AND i.durum = 'calisiyor'
+                      WHERE x.makine_id = m.id ORDER BY x.is_emri_id, x.id DESC) k ON ${sahip('k.is_emri_id')} = 'smartes'
+      WHERE COALESCE((SELECT o.olay FROM uretim_olayi o WHERE o.is_emri_id = k.is_emri_id AND o.olay <> 'ayar' ORDER BY o.zaman DESC, o.id DESC LIMIT 1), 'devam') = 'devam'
+        AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.id = b.is_emri_id AND s.durum = 'calisiyor' AND ${sahip('s.id')} IS DISTINCT FROM 'smartes'
+                           AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_makine_kullanimi y WHERE y.is_emri_id = s.id AND y.bitis IS NULL))
+      ORDER BY k.emir_id, k.is_emri_id`,
+    [[...makineIdleri]],
+  );
+}
+
+// 4851: adım bu makineden ayrılmış (kullanımı kapanmış) mı.
 export async function makinedenAyrilmisMi(db: Db, isEmriId: number, makineId: number): Promise<boolean> {
   const r = await db.tek<{ var: boolean }>(
-    `SELECT s.son IS NOT NULL AND NOT EXISTS (
-              SELECT 1 FROM uretim_emirleri_makine_kullanimi x WHERE x.makine_id = $2 AND x.is_emri_id IS DISTINCT FROM $1 AND COALESCE(x.bitis, 'infinity') > s.son
-                 AND (SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = x.is_emri_id AND u.olay = 'baslat' AND u.zaman <= x.baslama
-                       ORDER BY u.zaman DESC, u.id DESC LIMIT 1) IS DISTINCT FROM 'smartes') AS var
-       FROM (SELECT max(bitis) AS son FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND makine_id = $2) s`,
-    [isEmriId, makineId],
-  );
+    'SELECT EXISTS (SELECT 1 FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND makine_id = $2 AND bitis IS NOT NULL) AS var', [isEmriId, makineId]);
   return r?.var === true;
+}
+
+// 4851 D4: verilen aralıkta makinede çalışmış, SmartES'in başlatmadığı başka adım (en son başlayan); yoksa null. Uçta bitişen iş kesişmez.
+export async function araliktakiTerminalIsi(db: Db, g: { isEmriId: number; makineId: number; bas: Date; bit: Date }): Promise<number | null> {
+  const r = await db.tek<{ id: number }>(
+    `SELECT x.is_emri_id AS id FROM uretim_emirleri_makine_kullanimi x
+      WHERE x.makine_id = $2 AND x.is_emri_id <> $1 AND x.baslama < $4 AND COALESCE(x.bitis, 'infinity') > $3
+        AND (SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = x.is_emri_id AND u.olay = 'baslat' AND u.zaman <= x.baslama
+              ORDER BY u.zaman DESC, u.id DESC LIMIT 1) IS DISTINCT FROM 'smartes'
+      ORDER BY x.baslama DESC, x.id DESC LIMIT 1`,
+    [g.isEmriId, g.makineId, g.bas, g.bit]);
+  return r?.id ?? null;
 }
 
 // Devamda iş, son kapanan makinelerinde sürer: aynı anda kapanan (son duraklatma ya da durdurmanın kapattığı) satırlar.
@@ -422,6 +450,11 @@ export function katilimAc(db: Db, emirId: number, isEmriId: number | null, kisiI
     `INSERT INTO uretim_emirleri_katilim (emir_id, is_emri_id, kisi_id, istasyon_id, giris) VALUES ($1, $2, $3, $4, $5::timestamptz)`,
     [emirId, isEmriId, kisiId, istasyonId, an],
   );
+}
+
+export async function adimdaAcikKatilimVar(db: Db, isEmriId: number, kisiId: number): Promise<boolean> {
+  return (await db.tek<{ var: boolean }>(
+    'SELECT EXISTS (SELECT 1 FROM uretim_emirleri_katilim WHERE is_emri_id = $1 AND kisi_id = $2 AND cikis IS NULL) AS var', [isEmriId, kisiId]))?.var ?? false;
 }
 
 // Kişinin emrin çalışan adımında (iş emirsiz emirde emrin kendisinde) başlatma ya da katılma aralığı var mı; aralık kapanmış olabilir.

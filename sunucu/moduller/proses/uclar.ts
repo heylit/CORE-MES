@@ -1,7 +1,7 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
   ncKutuphaneCevabi, ncProgramCevabi, ncProgramEkleGovdesi, ncProgramOnRotaBaglaGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
-  pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
+  pfmeaOperasyonTasiGovdesi, pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
   pfmeaYayinCevabi, pfmeaYayinlaCevabi, pfmeaYayinlaGovdesi, pfmeaYayinSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
 import {
@@ -28,7 +28,7 @@ import { operasyonOnerileri } from './oneri.ts';
 import { parcaSop } from './sop.ts';
 import { sureOnerileri } from './sure-onerisi.ts';
 import { takimOnerileri } from './takim-onerisi.ts';
-import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
+import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaOperasyonTasi, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaMaddeleriGetir, onRotaMaddeleriKaydet, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
 
 export const uclar = [
@@ -271,6 +271,16 @@ export const uclar = [
     govde: pfmeaYapiGovdesi,
     cevap: pfmeaYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => pfmeaYapiKaydet(db, kullanici.id, parametre.malzemeNo, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/pfmea/:malzemeNo/operasyon-tasi',
+    yetki: 'proses.pfmea-yaz',
+    tekrarKorumali: true,
+    parametre: pfmeaParametresi,
+    govde: pfmeaOperasyonTasiGovdesi,
+    cevap: pfmeaYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => pfmeaOperasyonTasi(db, kullanici.id, parametre.malzemeNo, govde),
   }),
   // Adım 7 sonuç (3923-4): okunan sürüm donmuş revizyon olarak yayınlanır; yetki PFMEA yazmayla aynı.
   uc({

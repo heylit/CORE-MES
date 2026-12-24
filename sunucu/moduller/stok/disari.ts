@@ -69,7 +69,17 @@ export const karantinadanBirak = (db: Db, kisiId: number, g: Parameters<typeof s
 // şartlı kabul mal kabul alanına, hatalı karantinada red, kalitenin reddi tedarikçiye iade; 1252, 1253 a). Çağıranın transaction'ında
 // yürür; yetkiyi çağıran korur.
 export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null) => servis.girisKontroluSatirlari(db, idler);
-export type { GirisKontroluSatiri } from './servis.ts';
+export type { GirisKontroluSatiri, GirisKontroluSonucu } from './servis.ts';
+// 4892: müşteri iadesinin müşterisi, nedeni ve geldiği sevk (giriş kontrolü gösterir); kabul ve düzeltme olayını Kalite Merkezi dinler.
+export const iadeSatirlari = (db: Db, satirIdler: readonly number[]) => servis.iadeSatirlari(db, satirIdler);
+export const musteriIadesiDinle = (d: servis.MusteriIadesiDinleyicisi | null): void => servis.musteriIadesiDinleyicisiKaydet(d);
+export const partilerinIadeSatirlari = (db: Db, partiIdler: readonly number[]) => servis.partilerinIadeSatirlari(db, partiIdler);
+// Kararı bitmemiş iade lotları; karantinadan elle çıkış onları almaz.
+export const iadeKarariBekleyenCozucusu = (c: servis.IadeKarariBekleyenCozucusu | null): void => servis.iadeKarariBekleyenCozucusuKaydet(c);
+// Müşterinin açık şikâyetleri ve iadenin bağlandığı şikâyet Kalite Merkezi'ndendir.
+export const acikSikayetCozucusu = (c: servis.AcikSikayetCozucusu | null): void => servis.acikSikayetCozucusuKaydet(c);
+export const iadeSikayetBagiCozucusu = (c: servis.IadeSikayetBagiCozucusu | null): void => servis.iadeSikayetBagiCozucusuKaydet(c);
+export type { IadeSatiri, IadeUygunsuzlugu, MusteriIadesiOlayi } from './servis.ts';
 // 4686: kontrol satırının mal kabul belgesi ve kontrol satırları; belge kilitlenir (belge, sonra lot). Yetkiyi çağıran korur.
 export { gkkBelgesi } from './servis/gkk-bildirimi.ts';
 // 3809: fason dönüşünün GKK'sı (karantinada karar bekleyen, fason adımı başına) ve Kalite Merkezi'nin adet kararı (serbest ve şartlı
@@ -450,6 +460,7 @@ export async function refakatPartisi(db: Db, id: number): Promise<RefakatPartisi
 export type { FisDegisikligi, LogoDurumuSorusu, LogoIcinFis, MalzemeFisiLogoCozucusu } from './malzeme-fisi.ts';
 export const malzemeFisiDegisiklikleri = (db: Db, a: { zaman: string | null; id: number; sinir: number }) => malzemeFisi.malzemeFisiDegisiklikleri(db, a);
 export const logoIcinMalzemeFisleri = (db: Db, idler: readonly number[]) => malzemeFisi.logoIcinFisler(db, idler);
+export const malzemeFisiBasliklari = (db: Db, idler: readonly number[]) => malzemeFisi.fisBasliklari(db, idler);
 export const emirlerinMalzemeFisleri = (db: Db, emirIdler: readonly number[]) => malzemeFisi.emirlerinFisKimlikleri(db, emirIdler);
 // 4760 D4: devreye alma fişinin Logo durumu ve bekleyen gönderimin kapatılması.
 export const devreyeLogoCozucusu = (c: devreyeFisi.DevreyeLogoCozucusu): void => devreyeFisi.devreyeLogoCozucusuKaydet(c);
@@ -491,7 +502,7 @@ export async function isEmriMalzemeHazirliklari(db: Db, isEmriIdleri: readonly n
   const kollar = await emirlerinBirlesmisKollari(db, [...planlar.values()].map((p) => p.uretimEmriId));
   const elle = await servis.elleVerilenleriOku(db, [...new Set([...planlar.values()].map((p) => p.uretimEmriId))]);
   const sonuc = new Map<number, { durum: 'yok' | 'tamam'; secildi: boolean }>();
-  const anahtarlar: (sorgular.GirdiKaynagiAnahtari & { isEmriId: number })[] = [];
+  const anahtarlar: (sorgular.GirdiKaynagiAnahtari & { isEmriId: number; uretimEmriId: number })[] = [];
   for (const [id, p] of planlar) {
     const girdiler = [...new Set((bilgiler.get(id)?.girdiler ?? []).map((g) => g.malzemeNo))].filter((m) => stoklanirMi(kartlar.get(m)?.tur ?? ''));
     if (girdiler.length === 0) { sonuc.set(id, { durum: 'yok', secildi: false }); continue; }
@@ -501,7 +512,9 @@ export async function isEmriMalzemeHazirliklari(db: Db, isEmriIdleri: readonly n
     if (konumId === undefined) continue;
     for (const malzemeId of beklenen) anahtarlar.push({ isEmriId: id, malzemeId, statuId: null, uretimEmriId: p.uretimEmriId, kollar: kollar.get(p.uretimEmriId) ?? [], istasyonKonumId: konumId });
   }
-  const istasyonda = await sorgular.uretimGirdiKaynaklariToplu(db, anahtarlar, 0, false, true);
+  const satirlar = await sorgular.uretimGirdiKaynaklariToplu(db, anahtarlar, 0, false, true);
+  // 4866: başka emir için getirilen hammadde bu emri hazır göstermez.
+  const istasyonda = await servis.emreDusenHammadde(db, anahtarlar.map((a, n) => ({ malzemeId: a.malzemeId, emirler: [a.uretimEmriId, ...(a.kollar ?? [])], kaynaklar: satirlar[n]! })));
   for (const [n, a] of anahtarlar.entries()) if (istasyonda[n]!.every((k) => binde(k.serbest) <= 0n)) sonuc.set(a.isEmriId, { durum: 'yok', secildi: true });
   return sonuc;
 }

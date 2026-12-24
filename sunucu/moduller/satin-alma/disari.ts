@@ -74,6 +74,7 @@ export const talepNoSayiKimligiyle = (db: Db, sayiId: number): Promise<string | 
 export type { AlimDinleyicisi, AlimOlayi, AlimTasimasi } from './alim-olayi.ts';
 // 3256-1: açık siparişin gelişi ya da elle tedarik termini değişti (plan canlı planı eskidi işaretler).
 export { terminDinle } from './termin-olayi.ts';
+export { emirIptalYansit, emirleKapatilabilirTalepler, emirleTalepleriKapat, talepleriEmirIcinKilitle } from './servis.ts';
 export type { TerminDinleyicisi, TerminOlayi } from './termin-olayi.ts';
 // D7 (2986 a): Logo'da düzeltilmek istenen sipariş CORE MES'in kendi siparişi mi; yalnız evet/hayır döner, sipariş verisi çıkmaz (G3).
 export const coreSiparisiMi = (db: Db, no: string, logoKayitNo: number): Promise<boolean> => sorgu.coreSiparisiMi(db, no.trim(), String(logoKayitNo));
@@ -342,3 +343,15 @@ export async function fasonSiparisTedarikcileri(db: Db, isEmriIdleri: readonly n
 export type { FasonIsEmriSiparisi } from './sorgular.ts';
 export const fasonIsEmriSiparisleri = (db: Db, isEmriIdleri: readonly number[]): Promise<sorgu.FasonIsEmriSiparisi[]> =>
   isEmriIdleri.length === 0 ? Promise.resolve([]) : sorgu.fasonIsEmriSiparisleriOku(db, isEmriIdleri);
+
+// 4947: Logo'ya gitmeyen belgenin numarası, firması, günü ve ekrandaki yeri; yetki ve fiyat çağıranda (tutar hiç okunmaz).
+export type { LogoBelgeBasligiTuru } from './sorgular.ts';
+export async function logoBelgeBasliklari(
+  db: Db, tur: sorgu.LogoBelgeBasligiTuru, idler: readonly number[],
+): Promise<Map<number, { no: string; tarih: string | null; firmaId: number | null; yol: string | null }>> {
+  if (idler.length === 0) return new Map();
+  return new Map((await sorgu.logoBelgeBasliklari(db, tur, idler)).flatMap((b) => (b.no === null ? [] : [[b.id, {
+    no: b.no, tarih: b.tarih, firmaId: b.firmaId,
+    yol: b.talepId === null ? null : b.teklifId === null ? `/satin-alma/talepler?talep=${b.talepId}` : `/satin-alma/siparisler?talep=${b.talepId}&siparis=${b.teklifId}`,
+  }] as const])));
+}

@@ -212,7 +212,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
 
   test('4399 şerit iskeleti: makine kodu onaylı eşlemeyle tezgâha bağlanır; bilinmeyen makine eşlenmemiş, değerler boş; yetkisiz 403', async () => {
     const serit = async (kim: string, kod: string) => app.inject({ method: 'GET', url: `/api/tezgah-baglantisi/makine-seridi/${encodeURIComponent(kod)}`, headers: { cookie: cerez.get(kim) ?? '' } });
-    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false, dusulebilir: false, durus: null, smartesEmirsiz: null };
+    const bos = { durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false, sonCevrimSn: null, isEmriId: null, yazilabilir: false, dusulebilir: false, durus: null, smartesEmirsiz: null, smartesBaska: null };
     const esli = await serit('operator4289', 'ORN-M-1');
     assert.equal(esli.statusCode, 200, esli.body);
     assert.deepEqual(esli.json<MakineSeridiCevabi>(), { esli: true, cihazAdi: 'ORN-T01', ...bos });
@@ -356,11 +356,13 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
       await satir(462702, 'ORN-YOK-2', 'ORN-SM-M2', new Date(an.getTime() - 6 * 60_000));
       const s = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(an.getTime() + 5000)));
       assert.deepEqual(s.smartesEmirsiz, { isEmriNo: 'ORN-YOK-1', baslangic: an.toISOString() });
+      assert.deepEqual(s.smartesBaska, { isEmriNo: 'ORN-YOK-1', emirNo: null, opNo: null }, '4851: makinede terminal işi çalışıyor');
       const b = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-B4B', new Date(an.getTime() + 5000)));
       assert.equal(b.esli, false);
       assert.equal(b.smartesEmirsiz, null, '5 dakikadan eski okuma sorulmaz');
       await o().sahip.sorgu('UPDATE smartes_is_emri_durumu SET son_okuma = $2 WHERE smartes_id = $1', [462702, an]);
       assert.equal((await o().vt.tx((db) => makineSeridi(db, 'ORN-M-B4B', new Date(an.getTime() + 5000)))).smartesEmirsiz?.isEmriNo, 'ORN-YOK-2', 'eşlemesiz makinede de');
+      assert.equal(b.smartesBaska, null, '4851: iş olmayan makinede uyarı yok');
     } finally {
       await o().sahip.sorgu('DELETE FROM smartes_is_emri_durumu WHERE smartes_id IN (462701, 462702)');
       await o().sahip.sorgu("DELETE FROM smartes_esleme WHERE tur = 'makine' AND smartes_kod IN ('ORN-SM-M1', 'ORN-SM-M2')");
@@ -378,7 +380,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     const s = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date('2026-04-10T08:56:05Z')));
     assert.deepEqual(s, {
       esli: true, cihazAdi: 'ORN-T01', durum: 'calisiyor', program: 'ORN-P-1-OP10.H', alarm: 'ORN-ILETI 1', tezgah: d.tezgah, terminal: d.terminal, fark: d.fark,
-      durumSn: 65, okunduSn: 5, eski: false, sonCevrimSn: 1, isEmriId, yazilabilir: true, dusulebilir: false, durus: null, smartesEmirsiz: null,
+      durumSn: 65, okunduSn: 5, eski: false, sonCevrimSn: 1, isEmriId, yazilabilir: true, dusulebilir: false, durus: null, smartesEmirsiz: null, smartesBaska: null,
     });
     const gec = await o().vt.tx((db) => makineSeridi(db, 'ORN-M-1', new Date(z('09:00'))));
     assert.equal(gec.eski, true);

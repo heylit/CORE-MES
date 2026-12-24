@@ -632,7 +632,12 @@ const ayniDogru = (a: Dogru, b: Dogru): boolean =>
 const eksenNoktasi = (d: Dogru, t: number): V3 => [d.nokta[0] + t * d.yon[0], d.nokta[1] + t * d.yon[1], d.nokta[2] + t * d.yon[2]];
 
 // Silindir ya da koninin eksen doğrusu üzerindeki aralığı: t0 < t1, r0 ve r1 o uçlardaki yarıçap.
-interface Parca { dogru: Dogru; tur: 'silindir' | 'koni'; t0: number; t1: number; r0: number; r1: number; yariAci: number | null; yuzler: number[]; kapsam: number }
+// Yuvarlak dip: silindirin ucundan dibe kalan pay; yuz düz dibin yeri, bilya uçta null.
+interface YuvarlakDip { yuz: number | null; pay: number }
+interface Parca {
+  dogru: Dogru; tur: 'silindir' | 'koni'; t0: number; t1: number; r0: number; r1: number; yariAci: number | null; yuzler: number[]; kapsam: number;
+  altDip?: YuvarlakDip | null; ustDip?: YuvarlakDip | null;
+}
 
 function parca(y: TanimaYuzu, i: number): Parca | null {
   const z = y.yuz;
@@ -684,9 +689,10 @@ export function ozellikleriTani(yuzler: readonly TanimaYuzu[], kenarlar: readonl
   const kullanilan = new Set<number>();
 
   // Delik: içe bakan, tam tur silindir ve koni parçaları aynı eksen doğrusunda sıralanır. Değen parçalar (kademe ve havşa basamağı
-  // eksen boyunca sıfır kalınlıktadır) ve aynı yarıçaplı iki silindir arasındaki boşluk (çapraz delikle kesilen delik) tek deliktir.
+  // eksen boyunca sıfır kalınlıktadır) ve aynı yarıçaplı iki silindir arasındaki boşluk (çapraz delikle kesilen delik) tek deliktir;
+  // boşluğa bakan uçlardan birinde dip varsa arası doludur: iki uçtan açılmış iki kör deliktir.
   const icParcalar = parcalariBirlestir(yuzler.flatMap((y, i) => (y.yan === 'ic' ? [parca(y, i)].filter((p): p is Parca => p !== null) : [])))
-    .filter((p) => p.kapsam >= TAM_TUR);
+    .filter((p) => p.kapsam >= TAM_TUR).map(dipPayiyla);
   const dogrular: Parca[][] = [];
   for (const p of icParcalar) {
     const g = dogrular.find((x) => ayniDogru(x[0]!.dogru, p.dogru));
@@ -699,13 +705,42 @@ export function ozellikleriTani(yuzler: readonly TanimaYuzu[], kenarlar: readonl
       const z = zincirler[zincirler.length - 1];
       const son = z?.[z.length - 1];
       const deger = son !== undefined && p.t0 <= Math.max(...z!.map((x) => x.t1)) + UZ_TOL;
-      const kopru = son !== undefined && son.tur === 'silindir' && p.tur === 'silindir' && Math.abs(son.r0 - p.r0) < UZ_TOL;
+      const kopru = son !== undefined && son.tur === 'silindir' && p.tur === 'silindir' && Math.abs(son.r0 - p.r0) < UZ_TOL
+        && dipBul([son], false) === null && dipBul([p], true) === null;
       if (z !== undefined && (deger || kopru)) z.push(p); else zincirler.push([p]);
     }
     for (const z of zincirler) deligiYaz(z);
   }
 
-  function dipBul(z: Parca[], alt: boolean): { dip: GeometriDelikDibi; yuz: number | null; aci: number | null; t: number } | null {
+  // Dibi radyüslü ya da bilya uçlu delik: silindirin ucuna teğet yüz, deliğe bakan düz dibe ya da küreye geçer. Dibe kadar olan pay
+  // deliğin boyuna girer: derinlik dibe kadardır, radyüslü kademe de altındaki deliğe değer. Yarıçapı deliğin yarısını aşan dip
+  // radyüsünü bazı programlar torus değil dönel yüzey yazar; bu yüzden yüzün türüne değil arkasındaki dibe bakılır.
+  function yuvarlakDip(p: Parca, disari: 1 | -1): YuvarlakDip | null {
+    const t = disari === 1 ? p.t1 : p.t0;
+    const uzaklik = (konum: V3): number => (ic(konum, p.dogru.yon) - t) * disari;
+    for (const i of p.yuzler) for (const k of komsu[i]!) {
+      const d = yuzler[k.diger]!;
+      if (k.tur !== 'teget' || d.yuz.tur === 'silindir' || d.yuz.tur === 'koni' || d.yuz.tur === 'duzlem') continue;
+      if (d.yuz.tur === 'kure') {
+        if (d.yan === 'ic' && d.yuz.konum !== null && Math.abs(uzaklik(d.yuz.konum)) < UZ_TOL) return { yuz: null, pay: d.yuz.yaricapMm ?? 0 };
+        continue;
+      }
+      for (const b of komsu[k.diger]!) {
+        const y = yuzler[b.diger]!;
+        if (b.tur !== 'teget' || y.yuz.tur !== 'duzlem' || y.normal === null || y.yuz.konum === null || ic(birim(y.normal), p.dogru.yon) * disari > -(1 - YON_TOL)) continue;
+        const pay = uzaklik(y.yuz.konum);
+        if (pay > 0 && pay < p.r0 + UZ_TOL) return { yuz: b.diger, pay };
+      }
+    }
+    return null;
+  }
+  function dipPayiyla(p: Parca): Parca {
+    if (p.tur !== 'silindir') return p;
+    const alt = yuvarlakDip(p, -1), ust = yuvarlakDip(p, 1);
+    return { ...p, t0: p.t0 - (alt?.pay ?? 0), t1: p.t1 + (ust?.pay ?? 0), altDip: alt, ustDip: ust };
+  }
+
+  function dipBul(z: Parca[], alt: boolean): { dip: GeometriDelikDibi | null; yuz: number | null; aci: number | null; t: number } | null {
     const uc = alt ? z[0]! : z[z.length - 1]!;
     const t = alt ? Math.min(...z.map((p) => p.t0)) : Math.max(...z.map((p) => p.t1));
     // Matkap ucu: uçtaki koni dışa doğru daralır ve zincir dışında komşusu yoktur (tepe noktası yüz sınırı değildir).
@@ -714,6 +749,9 @@ export function ozellikleriTani(yuzler: readonly TanimaYuzu[], kenarlar: readonl
     if (uc.tur === 'koni' && daralir && uc.yuzler.every((i) => komsu[i]!.every((k) => zincirde.has(k.diger)))) {
       return { dip: 'matkap', yuz: null, aci: r4(2 * (uc.yariAci ?? 0)), t: alt ? uc.t1 : uc.t0 };
     }
+    // Bilya uçta dip türü null'dır: delik kördür, dibi düz ya da matkap ucu değildir.
+    const yuvarlak = alt ? uc.altDip : uc.ustDip;
+    if (yuvarlak != null) return { dip: yuvarlak.yuz === null ? null : 'duz', yuz: yuvarlak.yuz, aci: null, t };
     for (const i of uc.yuzler) for (const k of komsu[i]!) {
       const d = yuzler[k.diger]!;
       if (k.tur !== 'icbukey' || d.yuz.tur !== 'duzlem' || d.normal === null || d.yuz.konum === null) continue;

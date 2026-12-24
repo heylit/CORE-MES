@@ -150,11 +150,11 @@ export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hede
 export const geriAlTelafi = (emirNo: string): string => `Eksik adet için telafi emri açık (${emirNo}); adım yeniden açılırsa parça iki kez üretilir.`;
 export const geriAlSonrakiBitti = (opNo: number): string => `OP ${opNo} bitmiş; yeni parçalar oradan geçecekse onu da yeniden açın.`;
 export function bitisiGeriAlIhlali(
-  emir: { durum: EmirDurumu; arsiv: boolean }, adim: { durum: string }, sayi: { hedef: number; sayilan: number }, kapanis: GeriAlinanKapanis | null = null,
+  emir: { durum: EmirDurumu; arsiv: boolean }, adim: { durum: string }, sayi: { hedef: number; sayilan: number } | null, kapanis: GeriAlinanKapanis | null = null,
 ): string | null {
   if (emir.arsiv || emir.durum === 'iptal' || emir.durum === 'taslak') return GERI_AL_EMIR_KAPALI;
   if (adim.durum !== 'tamam') return GERI_AL_BITMEDI;
-  if (sayi.sayilan >= sayi.hedef) return geriAlTamam(sayi.hedef);
+  if (sayi !== null && sayi.sayilan >= sayi.hedef) return geriAlTamam(sayi.hedef);
   if (kapanis === null) return null;
   if (kapanis.onayVar) return GERI_AL_KAPANIS_ONAYLI;
   if (kapanis.elleKapandi) return GERI_AL_ELLE_KAPANDI;
@@ -652,14 +652,26 @@ export const TELAFI_IPTAL = 'İptal edilmiş emre telafi açılmaz.';
 export const TELAFI_ARSIV = 'Arşivdeki emre telafi açılmaz.';
 export const TELAFI_ROTASIZ = 'Kaynak emrin rotası yok; telafi emri aynı rotayla açılır. Emri Üretim Emirleri\'nden elle açın.';
 export const TELAFI_ROTA_YURURLUKTE_DEGIL = 'Kaynak emrin rotasının yürürlükte revizyonu yok; önce rotayı yürürlüğe alın.';
+export const TELAFI_SMARTES = 'Emir SmartES\'ten geldi; telafisi CORE\'da açılmaz, eksiği için SmartES\'te emir açın.';
+export const TELAFI_PARTIDE = 'Emir partilere dağıtıldı; partide çıkan hurdanın telafisi partinin sayfasından açılır.';
+export const TELAFI_KAYNAK_DEGISTI = 'Emir bu sırada başka emirle birleşti; sayfayı yenileyip yeniden deneyin.';
 export const telafiFazlaIletisi = (onerilen: number): string =>
-  `Adet önerilenden (${String(onerilen)}) fazla: hurda ve red kararlarıyla eksik kalandan çok. Onaylayıp yeniden gönderin.`;
-export const telafiOnerisi = (x: { hurda: number; red: number; onceki: number }): number => Math.max(0, x.hurda + x.red - x.onceki);
-export function telafiEngeli(e: { durum: string; arsiv: boolean; kaynakRotaRevizyonId: number | null }): string | null {
+  `Adet önerilenden (${String(onerilen)}) fazla: hurda ve redle eksik kalandan çok. Onaylayıp yeniden gönderin.`;
+// 4923: hurdanın yerine zaten üretilmiş adet. Yalnız emir (ve açık kalan kolları) bitince bilinir; süren emirde sonraki adımlarda ne çıkacağı
+// belli değildir, düşülmez.
+export const telafiFazlasi = (x: { hurda: number; red: number; bitti: boolean; hedef: number; saglam: number }): number =>
+  (x.bitti ? Math.max(0, x.hurda + x.red - Math.max(0, x.hedef - x.saglam)) : 0);
+export const telafiOnerisi = (x: { hurda: number; red: number; onceki: number; fazla: number }): number =>
+  Math.max(0, x.hurda + x.red - x.fazla - x.onceki);
+// Dağıtılmış ana emir yalnız kendi hurdasının (dağıtımdan önce çıkan) kaynağıdır; kendi eksiği yoksa telafi partilerdedir.
+export function telafiEngeli(
+  e: { durum: string; arsiv: boolean; kaynakRotaRevizyonId: number | null; acilisKaynagi?: string | null; ustKayit?: boolean }, onerilen: number,
+): string | null {
   if (e.durum === 'iptal') return TELAFI_IPTAL;
   if (e.arsiv) return TELAFI_ARSIV;
+  if (e.acilisKaynagi === 'smartes') return TELAFI_SMARTES;
   if (e.kaynakRotaRevizyonId === null) return TELAFI_ROTASIZ;
-  return null;
+  return e.ustKayit === true && onerilen === 0 ? TELAFI_PARTIDE : null;
 }
 // Telafi bir öncelik üstte açılır (1 en yüksek); 1'deki kaynak 1'de kalır.
 export const telafiOnceligi = (oncelik: number): number => Math.max(1, oncelik - 1);
@@ -1484,6 +1496,7 @@ export const ROTALI_EMIR_ADIMI = 'Rotalı emrin adımları rotadan gelir.';
 export const ROTASIZ_ADIM_BASLAMIS = 'Yalnız başlamamış adım düzenlenir ya da silinir.';
 export const IS_EMRI_SIPARISE_BAGLI = 'Bu iş emri bir satın alma siparişine bağlı; önce siparişteki iş emri bağını kaldırın.';
 export const IS_EMRI_STOK_HAREKETLI = 'Bu iş emrinin stok hareketi var, silinemez.';
+export const IS_EMRI_SMARTESE_BAGLI = "SmartES'teki iş emrine bağlı adım silinmez; SmartES adedi bu adıma yazılır.";
 export const IS_EMRI_MALIYETI_DONDURULMUS = 'Bu iş emrinin maliyeti projede dondurulmuş, silinemez.';
 export const IS_EMRI_BAGLI_KAYIT = 'Bu iş emrine başka bir kayıt bağlı; önce o bağı kaldırın.';
 
@@ -2555,6 +2568,7 @@ export const HATALI_ADIMSIZ = 'Hatalı parça yalnız adımlı emirde ayrılır.
 export const HATALI_NEDEN_YOK = 'Hatalı nedeni bulunamadı ya da pasif; aktif bir neden seçin.';
 export const HATALI_AYRILAMAZ = 'Sonraki adım başladığı için hatalı parça bu adımdan ayrılamıyor; planlamaya bildirin.';
 export const HATALI_ADET = 'Hatalı adet bu adımda henüz sayılmamış adedi aşamaz.';
+export const HATALI_SAYILMAMIS = 'Bu adımda o kadar sayılmış parça yok; parça henüz sayılmadıysa "Sayılmadı" seçin.';
 export const HATALI_ROTASIZ = 'Rotasız emirde hatalı parça yalnız adımdaki bütün parça hatalıysa ayrılır; planlamaya bildirin.';
 export const HATALI_OP_YERI = 'Kalite ve rework adımlarına op numarası açılamıyor: komşu adımların arasında boş numara yok; planlamaya bildirin.';
 export const HATALI_KALITE_TIPI_YOK = 'Kalite kararı adımı için aktif kalite (KAL) operasyon tipi yok; Operasyon Tipleri\'nden ekleyin.';
@@ -2850,6 +2864,19 @@ export function emirIlerlemesi(
     esas, rota,
     adimlar: satirlar.map((x) => ({ opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde })),
   };
+}
+// 4924: birleşen kolun bütün adedi ayrıldıysa ana emre parça dönmemiştir; kol "birleşti" değil hurda (hepsi reddedildiyse red) sayılır.
+export const ayrilanKol = (k: { adet: number; hurda: number; red: number }): 'hurda' | 'red' | null =>
+  (k.hurda + k.red < k.adet || k.hurda + k.red <= 0 ? null : k.hurda > 0 ? 'hurda' : 'red');
+
+// 4710, 4922: biten ürün emrin kendi (dalsız) son adımından çıkan sağlamdır; o anki adımın sayacı biten ürün değildir. Biten emirde kapanış adedi,
+// iş emri olmayan emirde sayaçtır (başlamamışsa bilinmez).
+export function bitenUrun(
+  e: { durum: EmirDurumu; saglamAdet: number | null }, sayac: number | null, ilerleme: EmirIlerlemesi | null,
+): { adet: number | null; opNo: number | null } {
+  if (e.durum === 'bitti') return { adet: e.saglamAdet, opNo: null };
+  const son = ilerleme?.adimlar.filter((a) => a.dal === null && a.durum !== 'iptal').at(-1);
+  return son === undefined ? { adet: e.durum === 'basladi' ? sayac : null, opNo: null } : { adet: son.yapilan, opNo: son.opNo };
 }
 
 // 1979 (2003 c): plandaki pay terminalde izindir; sayaç adımda tektir. Payın ilerlemesi payın sahibinin bu adımda saydığıdır (sağlam ve
@@ -3304,7 +3331,7 @@ export function kalemProjesiFarkiUyarisi(kalemProjeId: number | null, emirProjeI
 export const ADET_KAPALI = 'Kapalı emrin adedi değişmez.';
 export const ADET_PARTI = 'Ana emre geri katıp yeniden bölün.';
 export const ADET_TAKVIM = 'Adet teslim takviminden gelir.';
-export const ADET_BASLAMIS = 'Üretim başladı; adet değişmez. Eksik için telafi, fazla için bölme kullanın.';
+export const ADET_BASLAMIS = 'Üretim başladı; adet değişmez. Hurda ve red için telafi, fazla için bölme kullanın.';
 export const adetTerminalde = (opNo: number): string => `Op ${String(opNo)} terminalde; önce Üretim'den geri çekin.`;
 export const ADET_MALZEME = 'Emre malzeme çıkmış; önce geri alın.';
 export interface AdetDegisimDurumu {

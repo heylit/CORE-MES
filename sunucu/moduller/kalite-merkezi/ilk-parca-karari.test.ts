@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -14,6 +14,10 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { adimKararSayaclari, adimliEmirAyrintisi, emirBaslat, emirBitir, emirNolari, emirSayim, kararSayaclari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { adimIlkParcaKararlari, ilkParcaKarari, ilkParcaKararlari } from './disari.ts';
 import { ilkParcaBekleyenListesi } from './servis.ts';
+import { numuneIste, olcumYaz } from './studyo.ts';
+
+// Bu dosyadaki emirlerin kontrol planı yoktur; ölçüsüz onay ve her ret gerekçe ister (4901).
+const GEREKCE = 'Deneme gerekçesi';
 
 // 229 a: ilk parça kararı Kalite Merkezi'nden çıkar; emrin karar bekleyen sayımı onayda sağlama, retde redde geçer.
 describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
@@ -23,6 +27,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
   let planlama: Kullanici;
   let tipId = 0;
   let urunNo = 0;
+  let urunSirasi = 0;
   let sayac = 0;
   let revizyonId = 0;
   let denemeProjeId = 0;
@@ -45,7 +50,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     return k!;
   }
 
-  async function baslamisEmir(ikinciAdim = false): Promise<number> {
+  async function baslamisEmir(ikinciAdim = false, urun = { no: urunNo, revizyonId }): Promise<number> {
     sayac += 1;
     const im = await o().sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`KMF${sayac}`, 'Deneme Merkezi']);
     const ist = await o().sahip.tek<{ id: number }>(
@@ -54,7 +59,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi', [ist?.id]);
     const m = await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`KMFM${sayac}`, 'Tezgah', ist?.id]);
     const { uretimEmriId } = await o().vt.tx((db) => uretimEmriAc(db, planlama, {
-      projeId: denemeProjeId, malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyonId,
+      projeId: denemeProjeId, malzemeNo: urun.no, adet: 10, teslim: null, kaynakRotaRevizyonId: urun.revizyonId,
       isEmirleri: [1, ...(ikinciAdim ? [2] : [])].map((sira) => ({
         sira, opNo: sira * 10, ad: `Adım ${sira}`, operasyonTipiId: tipId, kaynak: { tur: 'makine' as const, id: m!.id }, ayarSuresiDk: '10', birimSureDk: '1',
         terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
@@ -63,6 +68,51 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     await o().vt.tx((db) => emirBaslat(db, operator, uretimEmriId));
     return uretimEmriId;
   }
+
+  async function urunKur(): Promise<{ no: number; revizyonId: number }> {
+    const sira = (urunSirasi += 1);
+    const { no } = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($3, 'mamul', 'KMF-DNM-', $4, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: `kmf-dnm-${sira}`, com: { ad: 'Deneme mamul' } }), yoneticiId, `kmf-dnm-${sira}`, sira],
+    ))!;
+    // Emrin kaynak revizyonu gerçek bir rota revizyonu olmalıdır; iptal durumu açık revizyonun tekil dizinine çakışmaz.
+    const revizyon = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme) VALUES ($1, 'mamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id",
+      [no, yoneticiId],
+    ))!.id;
+    return { no, revizyonId: revizyon };
+  }
+
+  // 4901: üç balonlu (ikisi sınırlı, biri nitel) resim ve Op 10 ile Op 20'de kapılı ilk parça planı; değerler uydurmadır.
+  async function planliUrun(): Promise<{ no: number; revizyonId: number; balonlar: [number, number, number] }> {
+    const urun = await urunKur();
+    const ozet = createHash('sha256').update(`km-ilk-${urun.no}`).digest('hex');
+    await o().sahip.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 10, 'pdf', $2)", [ozet, yoneticiId]);
+    const belge = (await o().sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('Deneme resmi', 'teknik-resim', $1) RETURNING id", [yoneticiId]))!.id;
+    const resim = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO kalite_merkezi_resim (malzeme_no, tur, merkez_belge_id, ozet, ad, ekleyen_id, guncelleyen_id) VALUES ($1, 'resim', $2, $3, 'Deneme resmi', $4, $4) RETURNING id",
+      [urun.no, belge, ozet, yoneticiId]))!.id;
+    const balon = async (sira: number, alt: string | null, ust: string | null) => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) VALUES ($1, $2, 'Ø10', $3, $4, $5) RETURNING id", [resim, sira, alt, ust, yoneticiId]))!.id;
+    for (const op of [10, 20]) {
+      await o().sahip.sorgu(
+        `INSERT INTO kalite_merkezi_numune_plani (malzeme_no, op_no, kurallar, guncelleyen_id)
+         VALUES ($1, $2, '[{"kimlik":"i","ne":"ilk","kapi":true,"kim":["kalite"],"balonlar":"hepsi"}]'::jsonb, $3)`, [urun.no, op, yoneticiId]);
+    }
+    return { ...urun, balonlar: [await balon(1, '9.95', '10.05'), await balon(2, '4.9', '5.1'), await balon(3, null, null)] };
+  }
+  // Ölçüm, terminalin ve Kalite Merkezi'nin yazdığı uçla: opun numunesine girilir.
+  async function olc(emir: number, opNo: number, degerler: readonly { balonId: number; deger?: string; nitel?: 'gecer' | 'gecmez' }[]): Promise<void> {
+    await o().vt.tx(async (db) => {
+      const { id } = await numuneIste(db, yoneticiId, { uretimEmriId: emir, opNo, balonlar: degerler.map((d) => d.balonId), neden: 'İlk parça' });
+      await olcumYaz(db, yoneticiId, 'kalite', { uretimEmriId: emir, numuneId: id, olcumler: [...degerler] });
+    });
+  }
+  const sonKarar = (emir: number) => o().vt.tek<{ karar: string; adet: number; gerekce: string | null; durum: string | null; eksik: number | null; sinirDisi: number | null }>(
+    `SELECT karar, adet, gerekce, olcu_durumu AS durum, eksik_olcu AS eksik, sinir_disi_olcu AS "sinirDisi"
+       FROM kalite_merkezi_ilk_parca_karari WHERE uretim_emri_id = $1 ORDER BY id DESC LIMIT 1`, [emir]);
+  const listedekiOlcu = async (emir: number) => (await o().vt.tx((db) => ilkParcaBekleyenListesi(db))).emirler.find((e) => e.uretimEmriId === emir)?.olcu;
 
   const kararBekleyen = (id: number, adet: number) =>
     o().vt.tx((db) => emirSayim(db, operator, id, { tur: 'saglam', adet }, { kararBekliyor: true }));
@@ -78,16 +128,9 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('KMF-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('KMF-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
-    urunNo = (await ortam.sahip.tek<{ no: number }>(
-      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
-       VALUES ('kmf-dnm-1', 'mamul', 'KMF-DNM-', 1, 'aktif', $1, $2, $2) RETURNING no`,
-      [JSON.stringify({ id: 'kmf-dnm-1', com: { ad: 'Deneme mamul' } }), yoneticiId],
-    ))!.no;
-    // Emrin kaynak revizyonu gerçek bir rota revizyonu olmalıdır; iptal durumu açık revizyonun tekil dizinine çakışmaz.
-    revizyonId = (await ortam.sahip.tek<{ id: number }>(
-      "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme) VALUES ($1, 'mamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id",
-      [urunNo, yoneticiId],
-    ))!.id;
+    const urun = await urunKur();
+    urunNo = urun.no;
+    revizyonId = urun.revizyonId;
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
@@ -95,13 +138,13 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     const onaylanan = await baslamisEmir();
     await kararBekleyen(onaylanan, 4);
     assert.deepEqual(await sayaclar(onaylanan), { kararBekliyor: 4, red: 0 });
-    assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, onaylanan, 'onay')), { adet: 4 });
+    assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, onaylanan, 'onay', null, GEREKCE)), { adet: 4 });
     assert.deepEqual(await sayaclar(onaylanan), { kararBekliyor: 0, red: 0 });
-    assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, onaylanan, 'onay')), { adet: 0 }, 'bekleyen kalmadı');
+    assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, onaylanan, 'onay', null, GEREKCE)), { adet: 0 }, 'bekleyen kalmadı');
 
     const reddedilen = await baslamisEmir();
     await kararBekleyen(reddedilen, 3);
-    assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, reddedilen, 'ret')), { adet: 3 });
+    assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, reddedilen, 'ret', null, GEREKCE)), { adet: 3 });
     assert.deepEqual(await sayaclar(reddedilen), { kararBekliyor: 0, red: 3 });
   });
 
@@ -124,7 +167,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     assert.equal((await karar(opr, { karar: 'onay' })).statusCode, 403);
     assert.equal((await karar(kalite, { karar: 'belki' })).statusCode, 400);
     assert.deepEqual(await sayaclar(emir), { kararBekliyor: 2, red: 0 }, 'reddedilen istek sayımı değiştirmez');
-    const r = await karar(kalite, { karar: 'ret' });
+    const r = await karar(kalite, { karar: 'ret', gerekce: GEREKCE });
     assert.equal(r.statusCode, 200, r.body);
     assert.deepEqual(r.json(), { adet: 2 });
     assert.deepEqual(await sayaclar(emir), { kararBekliyor: 0, red: 2 });
@@ -138,7 +181,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     const emir = await baslamisEmir();
     await kararBekleyen(emir, 3);
     const gonder = (kimlik?: string) => app.inject({
-      method: 'POST', url: `/api/kalite-merkezi/ilk-parca/${emir}/karar`, payload: { karar: 'onay' },
+      method: 'POST', url: `/api/kalite-merkezi/ilk-parca/${emir}/karar`, payload: { karar: 'onay', gerekce: GEREKCE },
       headers: { cookie: kalite, ...(kimlik === undefined ? {} : { [ISTEK_KIMLIGI_BASLIGI]: kimlik }) },
     });
     assert.equal((await gonder()).statusCode, 400);
@@ -155,8 +198,8 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     const emir = await baslamisEmir();
     const kararsiz = await baslamisEmir();
     assert.deepEqual(await o().vt.tx((db) => ilkParcaKararlari(db, [])), new Map());
-    await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'ret'));
-    await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'onay'));
+    await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'ret', null, GEREKCE));
+    await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'onay', null, GEREKCE));
     const kararlar = await o().vt.tx((db) => ilkParcaKararlari(db, [emir, kararsiz]));
     assert.deepEqual([...kararlar.keys()], [emir]);
     const son = kararlar.get(emir)!;
@@ -195,7 +238,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     assert.equal((await bekleyenler(opr)).statusCode, 403);
     assert.equal((await app.inject({ method: 'GET', url: '/api/kalite-merkezi/ilk-parca/bekleyenler' })).statusCode, 401);
     const karar = await app.inject({
-      method: 'POST', url: `/api/kalite-merkezi/ilk-parca/${bekleyen}/karar`, headers: { cookie: kalite, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, payload: { karar: 'onay' },
+      method: 'POST', url: `/api/kalite-merkezi/ilk-parca/${bekleyen}/karar`, headers: { cookie: kalite, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, payload: { karar: 'onay', gerekce: GEREKCE },
     });
     assert.equal(karar.statusCode, 200, karar.body);
     const sonra = (await bekleyenler(kalite)).json() as { emirler: { uretimEmriId: number }[] };
@@ -228,7 +271,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
       const bitmisBekleyensiz = await baslamisEmir();
       await o().vt.tx((db) => emirBitir(db, operator, bitmisBekleyensiz));
       assert.deepEqual(await listede(bitmisBekleyensiz), [], 'bekleyeni olmayan bitmiş emir listede yok');
-      assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'ret')), { adet: 2 });
+      assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'ret', null, GEREKCE)), { adet: 2 });
       assert.deepEqual(await sayaclar(emir), { kararBekliyor: 0, red: 2 });
       assert.deepEqual(await listede(emir), [], 'karar verilince düşer');
     } finally { await ayar('durdur'); }
@@ -251,7 +294,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     const bekleyen = async () => (await o().vt.tx((db) => adimKararSayaclari(db, [emir]))).get(emir)?.map((x) => [x.opNo, x.kararBekliyor]);
 
     await say(2);
-    const r10 = await karar({ karar: 'onay', isEmriId: op10 });
+    const r10 = await karar({ karar: 'onay', isEmriId: op10, gerekce: GEREKCE });
     assert.deepEqual([r10.statusCode, r10.json()], [200, { adet: 2 }]);
     await o().vt.tx((db) => emirBitir(db, operator, emir, undefined, undefined, op10));
     await o().vt.tx((db) => emirBaslat(db, operator, emir, undefined, undefined, op20));
@@ -262,19 +305,131 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     };
     assert.deepEqual(liste.emirler.filter((e) => e.uretimEmriId === emir).map((e) => [e.isEmriId, e.opNo, e.kararBekleyenAdet]), [[op20, 20, 3]]);
     assert.deepEqual((await o().vt.tx((db) => adimIlkParcaKararlari(db, [op10, op20]))).get(op20), undefined, 'Op10 onayı Op20 kararı değildir');
-    assert.equal((await karar({ karar: 'onay', isEmriId: baskaOp10 })).statusCode, 400, 'başka emrin adımı');
-    assert.equal((await karar({ karar: 'onay', isEmriId: 0 })).statusCode, 400);
+    assert.equal((await karar({ karar: 'onay', isEmriId: baskaOp10, gerekce: GEREKCE })).statusCode, 400, 'başka emrin adımı');
+    assert.equal((await karar({ karar: 'onay', isEmriId: 0, gerekce: GEREKCE })).statusCode, 400);
     assert.deepEqual(await bekleyen(), [[10, 0], [20, 3]], 'reddedilen karar sayımı değiştirmez');
-    const r20 = await karar({ karar: 'ret', isEmriId: op20 });
+    const r20 = await karar({ karar: 'ret', isEmriId: op20, gerekce: GEREKCE });
     assert.deepEqual([r20.statusCode, r20.json()], [200, { adet: 3 }]);
     const kararlar = await o().vt.tx((db) => adimIlkParcaKararlari(db, [op10, op20, op10]));
     assert.deepEqual([...kararlar].map(([id, k]) => [id, k.karar, k.kisiId !== null]).sort(), [[op10, 'onay', true], [op20, 'ret', true]].sort());
     assert.equal((await o().vt.tx((db) => adimIlkParcaKararlari(db, []))).size, 0);
     // 756 a: iş emirsiz (eski) karar hiçbir adıma sayılmaz.
-    await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, baska, 'onay'));
+    await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, baska, 'onay', null, GEREKCE));
     assert.equal((await o().vt.tx((db) => adimIlkParcaKararlari(db, [baskaOp10]))).size, 0);
     assert.deepEqual(await o().vt.sorgu<{ isEmriId: number | null; karar: string }>(
       'SELECT is_emri_id AS "isEmriId", karar FROM kalite_merkezi_ilk_parca_karari WHERE uretim_emri_id = $1 ORDER BY id', [emir]),
     [{ isEmriId: op10, karar: 'onay' }, { isEmriId: op20, karar: 'ret' }]);
+  });
+
+  // 4901: kapılı ilk parça ölçüleri tam ve uygunsa onay tek dokunuştur; değilse gerekçe ister ve gerekçe kayıtta kalır.
+  test('4901 ölçü durumu: eksik ve sınır dışı onay gerekçesiz 400 ve hiçbir şey yazmaz; tam olunca gerekçesiz geçer; liste durumu ve ölçeni gösterir', async () => {
+    const urun = await planliUrun();
+    const [cap, boy, dis] = urun.balonlar;
+    const emir = await baslamisEmir(false, urun);
+    await kararBekleyen(emir, 4);
+    const onayla = (gerekce: string | null = null) => o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'onay', null, gerekce));
+    assert.deepEqual(await listedekiOlcu(emir), { durum: 'eksik', beklenen: 3, girilen: 0, sinirDisi: 0, gerekceGerekli: true, olcen: null });
+    await assert.rejects(onayla(), /0\/3 ölçü girildi: onay için gerekçe yazın/);
+    await olc(emir, 10, [{ balonId: cap, deger: '10.30' }, { balonId: boy, deger: '5.0' }]);
+    await assert.rejects(onayla(), /2\/3 ölçü girildi, 1 ölçü sınır dışı/);
+    assert.deepEqual(await sayaclar(emir), { kararBekliyor: 4, red: 0 }, 'reddedilen onay sayımı değiştirmez');
+    assert.equal(await sonKarar(emir), null, 'reddedilen onay deftere yazılmaz');
+    await olc(emir, 10, [{ balonId: cap, deger: '10.01' }, { balonId: dis, nitel: 'gecer' }]);
+    assert.deepEqual(await listedekiOlcu(emir), { durum: 'tam', beklenen: 3, girilen: 3, sinirDisi: 0, gerekceGerekli: false, olcen: 'Deneme Yönetici' });
+    assert.deepEqual(await onayla(), { adet: 4 });
+    assert.deepEqual(await sonKarar(emir), { karar: 'onay', adet: 4, gerekce: null, durum: 'tam', eksik: 0, sinirDisi: 0 });
+
+    const gerekceli = await baslamisEmir(false, urun);
+    await kararBekleyen(gerekceli, 2);
+    await olc(gerekceli, 10, [{ balonId: cap, deger: '10.30' }]);
+    assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, gerekceli, 'onay', null, 'Müşteri kabul etti')), { adet: 2 });
+    assert.deepEqual(await sonKarar(gerekceli), { karar: 'onay', adet: 2, gerekce: 'Müşteri kabul etti', durum: 'sinirDisi', eksik: 2, sinirDisi: 1 });
+  });
+
+  test('4901 dönem: karardan önceki ölçü yeni ilk parçaya sayılmaz; bekleyeni olmayan karar dönem başlatmaz; göçten önceki kararda sınır zamandır', async () => {
+    const urun = await planliUrun();
+    const tam = urun.balonlar.map((balonId, i) => (i === 2 ? { balonId, nitel: 'gecer' as const } : { balonId, deger: i === 0 ? '10' : '5' }));
+    const emir = await baslamisEmir(false, urun);
+    await olc(emir, 10, tam);
+    assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'ret', null, GEREKCE)), { adet: 0 });
+    await kararBekleyen(emir, 1);
+    assert.equal((await listedekiOlcu(emir))?.durum, 'tam', 'adedi 0 olan karar ölçüyü eskitmez');
+    await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'ret', null, GEREKCE));
+    await kararBekleyen(emir, 1);
+    assert.deepEqual([(await listedekiOlcu(emir))?.durum, (await listedekiOlcu(emir))?.girilen], ['eksik', 0], 'reddedilen parçanın ölçüsü yeni parçanın değildir');
+    await olc(emir, 10, tam);
+    assert.equal((await listedekiOlcu(emir))?.durum, 'tam');
+
+    const eski = await baslamisEmir(false, urun);
+    await olc(eski, 10, tam);
+    await o().sahip.sorgu("INSERT INTO kalite_merkezi_ilk_parca_karari (uretim_emri_id, karar, adet, kisi_id) VALUES ($1, 'ret', 3, $2)", [eski, yoneticiId]);
+    await kararBekleyen(eski, 1);
+    assert.equal((await listedekiOlcu(eski))?.girilen, 0);
+    await olc(eski, 10, tam);
+    assert.equal((await listedekiOlcu(eski))?.durum, 'tam');
+  });
+
+  test('4901 adım: Op 10 numunesindeki ölçü Op 20 onayına yetmez', async () => {
+    const urun = await planliUrun();
+    const emir = await baslamisEmir(true, urun);
+    const [op10, op20] = (await o().vt.tx((db) => adimliEmirAyrintisi(db, emir)))!.isEmirleri.map((i) => i.id) as [number, number];
+    const say = (adet: number) => o().vt.tx((db) => emirSayim(db, operator, emir, { tur: 'saglam', adet }, { ilkParca: 'gerekli' }));
+    await olc(emir, 10, [{ balonId: urun.balonlar[0], deger: '10' }, { balonId: urun.balonlar[1], deger: '5' }, { balonId: urun.balonlar[2], nitel: 'gecer' }]);
+    await say(2);
+    assert.deepEqual(await o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'onay', op10)), { adet: 2 });
+    await o().vt.tx((db) => emirBitir(db, operator, emir, undefined, undefined, op10));
+    await o().vt.tx((db) => emirBaslat(db, operator, emir, undefined, undefined, op20));
+    await say(1);
+    await assert.rejects(o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, 'onay', op20)), /0\/3 ölçü girildi/);
+  });
+
+  test('4901 ayar: Durdurur ölçüsüz onayı gerekçeyle de reddeder, planı olmayan işi gerekçeyle geçirir; Sormadan geçer gerekçe istemez; ret her değerde gerekçe ister', async () => {
+    const ayar = (deger: string | null) => (deger === null ? o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'kalite-merkezi.ilk-parca-olcusuz'") : o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('kalite-merkezi.ilk-parca-olcusuz', to_jsonb($1::text), $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [deger, yoneticiId]));
+    const urun = await planliUrun();
+    const planli = await baslamisEmir(false, urun), plansiz = await baslamisEmir();
+    await kararBekleyen(planli, 1);
+    await kararBekleyen(plansiz, 1);
+    const karar = (emir: number, k: 'onay' | 'ret', gerekce: string | null) => o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, emir, k, null, gerekce));
+    try {
+      await ayar('durdur');
+      await assert.rejects(karar(planli, 'onay', GEREKCE), (e: { durum?: number; message: string }) => /ilk parça onaylanamaz.*ilk parça numunesine girin/.test(e.message));
+      await assert.rejects(karar(plansiz, 'onay', null), /Kontrol planında ilk parça ölçüsü yok: onay için gerekçe yazın/);
+      assert.deepEqual(await karar(plansiz, 'onay', GEREKCE), { adet: 1 });
+      await ayar('gec');
+      await assert.rejects(karar(planli, 'ret', null), /reddi için gerekçe/);
+      assert.deepEqual(await karar(planli, 'onay', null), { adet: 1 });
+      assert.equal((await sonKarar(planli))?.durum, 'eksik', 'sorulmayan onayda da durum kayda geçer');
+    } finally { await ayar(null); }
+  });
+
+  // İki gerçek bağlantı: ölçü durumu emir kilidinden sonra okunur.
+  test('4901 eşzamanlı: ikinci onay ölçü sorulmadan adet 0 döner; yazılmakta olan sınır dışı ölçüyü beklemeden onay verilmez', async () => {
+    const urun = await planliUrun();
+    const tam = [{ balonId: urun.balonlar[0], deger: '10' }, { balonId: urun.balonlar[1], deger: '5' }, { balonId: urun.balonlar[2], nitel: 'gecer' as const }];
+    const emir = await baslamisEmir(false, urun);
+    await kararBekleyen(emir, 3);
+    await olc(emir, 10, tam);
+    const onayla = (id: number) => o().vt.tx((db) => ilkParcaKarari(db, yoneticiId, id, 'onay'));
+    const ikisi = await Promise.all([onayla(emir), onayla(emir)]);
+    assert.deepEqual(ikisi.map((x) => x.adet).sort(), [0, 3]);
+
+    const yarisan = await baslamisEmir(false, urun);
+    await kararBekleyen(yarisan, 2);
+    await olc(yarisan, 10, tam);
+    let birak = (): void => undefined, yazildi = (): void => undefined;
+    const kapi = new Promise<void>((r) => { birak = r; }), yazdi = new Promise<void>((r) => { yazildi = r; });
+    const olcen = o().vt.tx(async (db) => {
+      await olcumYaz(db, yoneticiId, 'operator', { uretimEmriId: yarisan, olcumler: [{ balonId: urun.balonlar[0], deger: '10.4' }] });
+      yazildi();
+      await kapi;
+    });
+    await yazdi;
+    const karar = onayla(yarisan).then(() => null, (e: Error) => e.message);
+    await new Promise((r) => { setTimeout(r, 300); });
+    birak();
+    await olcen;
+    assert.match(String(await karar), /1 ölçü sınır dışı/, 'karar, ölçümü yazan işlemi bekleyip sonucunu görür');
+    assert.deepEqual(await sayaclar(yarisan), { kararBekliyor: 2, red: 0 });
   });
 });

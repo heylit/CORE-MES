@@ -218,6 +218,7 @@ export async function partiIzi(db: Db, id: number): Promise<PartiIziCevabi> {
       emirId: e, isId: x.isId, kalemId: x.kalemId, gun: x.tarih, durum: x.durum, adet: x.adet, firmaId: x.firmaId, firmaAdi: x.firmaAdi,
     }))),
     kartlar, ...(await kartlarinCiktiVeSevkleri(db, kartlar.map((k) => k.id))),
+    iadeninLotu: await sorgular.iadeninAsilLotu(db, id), iadeler: await sorgular.lotunIadeleri(db, id),
   };
 }
 

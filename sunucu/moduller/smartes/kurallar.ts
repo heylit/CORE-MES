@@ -2467,7 +2467,29 @@ export const HAREKET_ILETILERI = {
   topluKisiEslemesi: 'Kullanıcı eşlemesi toplu onaylanmaz; her kişi ayrı seçilir.',
   // 4623 B7: çalışmanın sahibi CORE'a önce kaydedendir; terminal önce başlattıysa SmartES hareketi yazılmaz.
   ikiYerde: 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.',
+  kisiBitirdi: 'Adımı CORE’da bir kişi bitirdi; SmartES’in yeni satırı onu kendiliğinden açmaz.',
+  eskiSatir: 'Adım bitmiş ve SmartES satırı 12 saatten eski ya da ardından yenisi açılmış; adım yeniden açılmaz.',
 } as const;
+
+// 4915: biten adımı yalnız güncel satır açar: bitmiş satırda bitişe, açık satırda son okumaya bakılır.
+export const YENIDEN_ACMA_SINIRI_MS = 12 * 3_600_000;
+export const eskiSatirMi = (k: Pick<IsEmriDurumuKaydi, 'bitis'>, sonOkuma: Date, zaman: Date): boolean =>
+  zaman.getTime() - (k.bitis ?? sonOkuma).getTime() > YENIDEN_ACMA_SINIRI_MS;
+export const ADIM_YENIDEN_ACILDI_TURU = 'smartes.adim-yeniden-acildi' as const;
+// Kişi açarken pencerede gördüğünü SmartES açınca planlamacı bildirimde görür; ikisi de yoksa haber verilmez.
+export function yenidenAcilmaMetni(emirBitmisti: boolean, acikTelafi: string | null): string | null {
+  const parcalar = [
+    emirBitmisti ? 'Emir bitmişti, SmartES üretimi sürdürüyor. Malzeme ayırması emir bitince kalkmıştı; gerekiyorsa malzemeyi yeniden isteyin.' : null,
+    acikTelafi === null ? null : `Telafi emri ${acikTelafi} açık; SmartES asıl emirde üretmeye devam ettiği için telafi adedini gözden geçirin.`,
+  ].filter((x) => x !== null);
+  return parcalar.length === 0 ? null : parcalar.join(' ');
+}
+// Aynı adımda bir satırın bitişi ile ötekinin başlangıcı birlikte beklerse önce bitiş yazılır; satır kimliğinin sırası zamanı göstermeyebilir.
+export function bitisiOnce<T extends { tur: string; adimId: number | null }>(liste: readonly T[]): T[] {
+  const baslayan = new Set(liste.filter((h) => h.tur === 'baslat' || h.tur === 'ayar').map((h) => h.adimId));
+  const once = (h: T): boolean => h.tur === 'bitir' && h.adimId !== null && baslayan.has(h.adimId);
+  return [...liste.filter(once), ...liste.filter((h) => !once(h))];
+}
 
 export type HareketTuru = 'ayar' | 'baslat' | 'duraklat' | 'devam' | 'durdur' | 'bitir';
 // CORE'daki iş durumu, yazılmış hareketlerden: planlı, hazırlıkta (ayar yazıldı), çalışıyor, duraklı, durdu, bitti.

@@ -16,7 +16,7 @@ const KAYNAK_ADI: Record<KalemKaynagi, string> = { urun: 'Ürün', fason: 'Fason
 // Çıkışta stoğun gittiği yer; kabulde yazılan fişler.
 const CIKIS_YERI: Record<KalemKaynagi, string> = {
   urun: 'Stoktan sevk çıkışıyla düşer', fason: 'Yarı parça firmanın fason konumuna geçer', 'fason-donus': '', alim: '', elle: 'Parça firmanın konumuna geçer',
-  siparis: 'Stoktan sevk çıkışıyla düşer; ayırma isteği teslim olur',
+  siparis: 'Stoktan sevk çıkışıyla düşer; ayrılan stok çıkan kadar teslim olur',
 };
 const KABUL_FISI: Record<KalemKaynagi, string> = {
   urun: '', fason: '', 'fason-donus': 'Karantinaya giriş; kararı GKK verir', alim: 'Sipariş satırına giriş fişi', elle: 'Giriş fişi', siparis: '',
@@ -35,8 +35,8 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   const { bildir } = useBildirim();
   const yonlendir = useNavigate();
   const cikisYap = (s: DepoSevkSatiri) => {
-    // 4708, 4746: fason gidişinde ve ürün çıkışında adet pencerede yazılır.
-    if (s.kaynak === 'fason' || s.kaynak === 'urun') { fason.ac(sevkSatirindanGonderim(s)); return; }
+    // 4708, 4746, 4935: fason gidişinde, ürün ve sipariş kalemi çıkışında miktar pencerede yazılır.
+    if (s.kaynak !== 'elle') { fason.ac(sevkSatirindanGonderim(s)); return; }
     cikis.mutate(s.kalemId, {
       onSuccess: (c) => {
         if (c === null) return;

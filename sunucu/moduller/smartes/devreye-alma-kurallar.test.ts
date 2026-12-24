@@ -3,10 +3,14 @@ import { describe, test } from 'node:test';
 import { bitmisSecimi, CORE_FAZLA, farkSecimi, GECMIS_OKUNUYOR, girdiSecimi, onSecimi, SAYIM_ESKI, sayimFarki, sonrakiAralik, yetmeyenIletisi } from './devreye-alma-kurallar.ts';
 
 describe('devreye alma: sayım farkı (4760)', () => {
-  const g = { smartes: 130, core: 100, dusen: 0, telafi: 0, bekleyen: 12, sonradan: { enAz: 0, enCok: 0 }, gecmisBitti: true, gecmisHata: null, sayimGuncel: true };
+  const g = { smartes: 130, core: 100, dusen: 0, telafi: 0, bekleyen: 12, terminalde: 0, sonradan: { enAz: 0, enCok: 0 }, gecmisBitti: true, gecmisHata: null, sayimGuncel: true };
   test('fark SmartES eksi CORE eksi bekleyendir', () => {
     assert.deepEqual(sayimFarki(g), { fark: 18, engel: null });
     assert.deepEqual(sayimFarki({ ...g, smartes: null }), { fark: null, engel: null }, 'SmartES satırı olmayan adım');
+  });
+  test('4851: terminalde sayıldığı için yazılmayan adet fark sayılmaz; SmartES adedi ondan önce okunduysa da uydurulmaz', () => {
+    assert.deepEqual(sayimFarki({ ...g, smartes: 15, core: 10, bekleyen: 0, terminalde: 5 }), { fark: 0, engel: null });
+    assert.deepEqual(sayimFarki({ ...g, smartes: 10, core: 10, bekleyen: 0, terminalde: 5, sonradan: { enAz: 0, enCok: 5 } }), { fark: 0, engel: null });
   });
   test('4770 K31b: telafi SmartES farkı sayılmaz; azı ve fazlası', () => {
     assert.deepEqual(sayimFarki({ ...g, smartes: 50, core: 45, telafi: -5, bekleyen: 0 }), { fark: 0, engel: null });

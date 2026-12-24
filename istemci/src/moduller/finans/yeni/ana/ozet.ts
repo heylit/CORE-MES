@@ -42,7 +42,20 @@ export function nakitHukmu(motor: FinansMotoru, A: Analiz): Hukum {
   return { ton: 'tamam', metin: 'Önümüzdeki 13 hafta nakit yeterli görünüyor.' };
 }
 
-// "Günün özeti" (prototip briefing): bu haftanın tahsilat ve ödemesi, gecikmiş tahsilat, en sıkışık hafta, öncelikli öneri.
+// Günü geçmiş ödemelerin toplamı (fatura, çek, düzenli ödeme). Hâlâ yapılacaktır; "bu hafta ödeme yok" tek başına
+// yanıltırdı.
+export const gunuGecmisOdeme = (ib: readonly IsKalemi[]): number => sum(ib.filter((x) => x.g === 0 && x.kind !== 'in'), (x) => x.tutar);
+
+// "Borcum" kutusunun alt satırı: günü geçmiş ödeme varsa önce o.
+export function borcAltMetni(s: AnaSayilar, gecmis: number): string {
+  return [
+    gecmis > 0 ? `Günü geçmiş ${fmt(gecmis)}` : s.borcHafta ? `${fmt(s.borcHafta)} bu hafta ödenecek` : 'Bu hafta ödeme yok',
+    ...(s.borcCek ? [`${fmt(s.borcCek)} çek`] : []),
+    ...(s.siparisHafta.adet ? [`siparişten ${fmt(s.siparisHafta.tutar)} tahmini`] : []),
+  ].join(' · ');
+}
+
+// "Günün özeti" (prototip briefing): bu haftanın tahsilat ve ödemesi, gecikmiş tahsilat ve ödeme, en sıkışık hafta, öncelikli öneri.
 export function gununOzeti(motor: FinansMotoru, A: Analiz, ib: readonly IsKalemi[]): Parca[][] {
   const wk = ib.filter((x) => x.g === 1), late = ib.filter((x) => x.g === 0);
   const inW = sum(wk.filter((x) => x.kind === 'in'), (x) => x.tutar), outW = sum(wk.filter((x) => x.kind === 'out'), (x) => x.tutar);
@@ -55,6 +68,8 @@ export function gununOzeti(motor: FinansMotoru, A: Analiz, ib: readonly IsKalemi
     const ilk = lateIn[0]!;
     parts.push(['Gecikmiş tahsilat toplamı ', { kalin: fmt(sum(lateIn, (x) => x.tutar)), olumsuz: true }, `; en büyüğü ${ilk.baslik.replace(' ödemesi gecikti', '')} (${fmt(ilk.tutar)}).`]);
   }
+  const gecmis = gunuGecmisOdeme(ib);
+  if (gecmis > 0) parts.push(['Günü geçmiş ödeme toplamı ', { kalin: fmt(gecmis), olumsuz: true }, '.']);
   if (mc) {
     parts.push(mc.pBelow >= 0.25
       ? ['Nakdin en sıkışık olacağı dönem ', { kalin: fmtD(addDays(motor.bugun, mc.dipWeek * 7)) }, ` haftası; o hafta en olası bakiye ${fmt(mc.bands[mc.dipWeek]!.p50)}.`]

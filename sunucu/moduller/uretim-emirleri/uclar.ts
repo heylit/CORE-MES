@@ -13,7 +13,7 @@ import {
   arsivOnizlemeCevabi, arsiveAlCevabi, arsiveAlGovdesi, emirKapatGovdesi, kapanisCevabi, kapanisGeriAcGovdesi, kapanisListeCevabi, kapanislarSorgusu, kapanisMuafGovdesi, kapanisOnayGovdesi, kapanisRetGovdesi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hazirlikOneriUygulaCevabi, hazirlikOneriUygulaGovdesi, hazirlikSablonTuruParametresi, hazirlikSablonuCevabi, hazirlikSablonuOzelCevabi, hazirlikSablonuOzelParametresi, hazirlikSablonuOzelYazGovdesi, hazirlikSablonuYazCevabi, hazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { ADIM_DURUMU_OKUMA_ISLEMLERI, KAPANIS_OKUMA_ISLEMLERI, TERMINAL_KURALI_ISLEMI } from './kurallar.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, KAPANIS_OKUMA_ISLEMLERI, SAYIM_DUZELTME_ISLEMI, TERMINAL_KURALI_ISLEMI } from './kurallar.ts';
 import { emrinTerminOnerisi, siparisinTerminOnerileri, terminKarariVer } from './termin-onerisi.ts';
 import { adimDurumu, adimDurumuTerminal, adimMatrisi, sonDurumGecmisiOku, sonDurumYaz, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
 import { aramaUclari } from './arama/uclar.ts';
@@ -747,14 +747,15 @@ const adimliUclar = [
   }),
   uc({
     yontem: 'POST',
+    kilitlenmedeYinele: true,
     yol: '/adimli-emirler/:id/iptal',
     yetki: 'uretim-emirleri.iptal',
     parametre: emirParametresi,
     govde: adimliIptalGovdesi,
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
-      if (govde.altlariyla === true) await altlariylaIptal(db, kullanici, parametre.id, { surum: govde.surum, altEmirIdleri: govde.altEmirIdleri ?? [] });
-      else await isEmri.adimliIptal(db, kullanici, parametre.id, govde.surum);
+      if (govde.altlariyla === true) await altlariylaIptal(db, kullanici, parametre.id, { surum: govde.surum, altEmirIdleri: govde.altEmirIdleri ?? [], talepler: govde.kapatilacakTalepler ?? [] });
+      else await isEmri.adimliIptal(db, kullanici, parametre.id, govde.surum, govde.kapatilacakTalepler ?? []);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
@@ -1094,6 +1095,7 @@ const adimliUclar = [
     yol: '/adimli-emirler/:id/elle-duzeltme',
     yetki: 'uretim-emirleri.uretim-ekle',
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: emirParametresi,
     govde: elleDuzeltmeGovdesi,
     cevap: elleHareketCevabi,
@@ -1105,6 +1107,7 @@ const adimliUclar = [
     yol: '/adimli-emirler/:id/elle-yeniden-yaz',
     yetki: 'uretim-emirleri.uretim-ekle',
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: emirParametresi,
     govde: elleYenidenYazGovdesi,
     cevap: elleHareketCevabi,
@@ -1115,6 +1118,7 @@ const adimliUclar = [
     yol: '/adimli-emirler/:id/gecmis-giris/geri-al',
     yetki: 'uretim-emirleri.gecmis-giris',
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: emirParametresi,
     govde: gecmisGeriAlGovdesi,
     cevap: gecmisGirisCevabi,
@@ -1433,7 +1437,7 @@ const hataliUclari = [
     parametre: emirParametresi,
     govde: hataliGovdesi,
     cevap: hataliCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => hataliKaydet(db, kullanici.id, parametre.id, govde),
+    isle: ({ db, kullanici, parametre, govde }) => hataliKaydet(db, kullanici.id, parametre.id, govde, islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI)),
   }),
   // 4637 D6 (Hatalı −1): operatörün kendi son kaydı; tuş adaydan açılır, komut aynı koşulları kilit altında yeniden okur.
   uc({

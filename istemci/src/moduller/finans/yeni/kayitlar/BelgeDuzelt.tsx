@@ -8,7 +8,7 @@ import { tl, YOK } from '../bicim.ts';
 import type { Belge, Odeme } from '../donustur.ts';
 import { useFinansKomutu, type FinansVerisi, type FinansYetkisi } from '../veri.ts';
 import {
-  belgeIptalKomutu, iptalUyarisi, cariIpucu, cariOnerileri, duzeltIlkDegerleri, duzeltKomutu, kategoriSecenekleri, kdvKilitli, kdvSecenekleri, odemeIptalKomutu,
+  belgeIptalKomutu, iptalUyarisi, cariIpucu, cariOnerileri, duzeltIlkDegerleri, duzeltKomutu, kategoriSecenekleri, kdvKilitli, kdvSecenekleri, NO_EN_COK, noKilidi, noVar, odemeIptalKomutu,
   tutarKilitli, type DuzeltDegerleri,
 } from './kurallar-duzelt.ts';
 
@@ -16,7 +16,7 @@ import {
 // avans ya da ödeme satırı düzenleme formu açmaz (Soru 844/4). İptal finans.iptal ister; asıl denetim uçtadır.
 
 const SUNUCU_ALANLARI: Record<string, keyof DuzeltDegerleri> = {
-  belgeTarihi: 'date', vade: 'due', tutar: 'amount', aciklama: 'desc', firmaId: 'party', kategori: 'cat', kdvOrani: 'kdv',
+  belgeNo: 'no', belgeTarihi: 'date', vade: 'due', tutar: 'amount', aciklama: 'desc', firmaId: 'party', kategori: 'cat', kdvOrani: 'kdv',
 };
 
 export function KayitPenceresi({ txId, finans, yetki, kapat }: { txId: string; finans: FinansVerisi; yetki: FinansYetkisi; kapat: () => void }) {
@@ -66,11 +66,15 @@ function BelgeDuzelt({ belge: b, finans, yetki, kapat }: { belge: Belge; finans:
   const tutar = Number(d.amount) || 0, kdv = Number(d.kdv) || 0;
   const ipucu = cariIpucu(motor, b.yon, d.party);
   const gelir = b.yon === 'gelir';
+  const noKilitli = noKilidi(b);
 
   return (
     <FormPenceresi acik kapat={kapat} baslik="Kaydı düzenle" form={form} kaydetMetni="Değişiklikleri kaydet">
       <div className="tc-fk-form">
-        <p className="tc-fk-not">{gelir ? 'Gelir (satış)' : 'Gider (alış / ödeme)'}{b.belgeNo ? ` · belge no ${b.belgeNo}` : ''}</p>
+        <p className="tc-fk-not">{gelir ? 'Gelir (satış)' : 'Gider (alış / ödeme)'}</p>
+        {noVar(b) && (
+          <Girdi etiket="Fatura no" maxLength={NO_EN_COK} placeholder="İsteğe bağlı" disabled={noKilitli !== null} {...(noKilitli === null ? {} : { ipucu: noKilitli })} {...form.alan('no')} />
+        )}
         <Girdi etiket="Belge tarihi" type="date" required {...form.alan('date')} />
         <Secim etiket="Kategori" secenekler={kategoriSecenekleri(b).map((k) => ({ deger: k, baslik: k }))} {...form.alan('cat')} />
         {b.firmaId !== null && (
@@ -82,7 +86,7 @@ function BelgeDuzelt({ belge: b, finans, yetki, kapat }: { belge: Belge; finans:
             {ipucu && <p className="tc-fk-not" data-ton={ipucu.ton ?? undefined}>{ipucu.metin}</p>}
           </>
         )}
-        <Girdi etiket="Açıklama" placeholder="Fatura numarası veya not" {...form.alan('desc')} />
+        <Girdi etiket="Açıklama" placeholder="Not" {...form.alan('desc')} />
         <Girdi
           etiket={`Tutar (KDV hariç${b.paraBirimi !== 'TRY' ? `, ${b.paraBirimi}` : ''})`} type="number" min="0" step="0.01" inputMode="decimal" required
           disabled={tutarKilitli(b)} {...(tutarKilitli(b) ? { ipucu: 'Döviz belgesinde tutar ve kur değişmez; yanlışsa belgeyi iptal edip yeniden girin.' } : {})}

@@ -1189,6 +1189,11 @@ export async function projeKodAdlari(db: Db, idler: number[]): Promise<Map<numbe
   return new Map((await sorgular.projeKodAdlari(db, tekil)).map((s) => [s.id, { kod: s.kod, ad: s.ad }]));
 }
 
+export async function projeKodFirmalari(db: Db, idler: readonly number[]): Promise<Map<number, { kod: string; firmaId: number | null }>> {
+  if (idler.length === 0) return new Map();
+  return new Map((await sorgular.projeKodFirmalari(db, idler)).map((s) => [s.id, { kod: s.kod, firmaId: s.firmaId }]));
+}
+
 // 4611: kod -> proje (kod CORE biçiminde saklanır); Logo'daki projelerin CORE karşılığı için.
 export async function projeKodHaritasi(db: Db): Promise<Map<string, { id: number; kod: string; ad: string }>> {
   return new Map((await sorgular.tumProjeKodlari(db)).map((p) => [p.kod, p]));

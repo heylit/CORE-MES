@@ -2539,7 +2539,8 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
       await x.say(1, e);
       sayilar.push(await isMalzemesiSorgusu(x.a.id));
     }
-    assert.equal(new Set(sayilar.slice(2)).size, 1, sayilar.join(' '));
+    // Hammaddesi gelmemiş emir başlayınca malzeme isteği açılır (4866); isteklerin teslimi tek sorguyla okunur.
+    assert.equal(new Set(sayilar.slice(3)).size, 1, sayilar.join(' '));
   });
 
   test('4852 bölünen emir: iki kolun işlediği de aynı rafta durur, ikisinin satırından düşer', async () => {

@@ -107,6 +107,14 @@ describe('4665 talep onayı bandı', () => {
     expect(kapali()).toEqual([false, false]);
   });
 
+  it('4918: sürüm gelmediyse karar gönderilmez, neden yazılı', () => {
+    const l = yazilan();
+    bant(talep({ benim: false, surum: undefined }));
+    expect(['Onayla', 'Reddet'].map((ad) => (screen.getByRole('button', { name: ad }) as HTMLButtonElement).disabled)).toEqual([true, true]);
+    expect(screen.getByRole('status').textContent).toContain('şu an karar verilemez');
+    expect(l).toEqual([]);
+  });
+
   it('T13: dört göz açıkken kendi talebinde düğmeler kapalı ve neden yazılı; kapalıyken kendi talebi ayrıca sorulur (4661 D2)', async () => {
     const l = yazilan();
     bant(talep({ benim: true, kendiOnaylayamaz: true }));
@@ -169,6 +177,40 @@ describe('4557 Talepler tablosunda Onayla ve Reddet', () => {
     onayciIle(<TalepListesi talepler={[talep({ benim: true })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
     await screen.findAllByText('ST-2026-001');
     expect(screen.queryAllByRole('button', { name: /talebi (onayla|reddet)|İncele ve onayla/ })).toEqual([]);
+  });
+
+  it('4918: sürüm gelmediyse fiyat kararı gönderilmez, neden yazılı', async () => {
+    const yazmalar: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => { if (i?.method === 'POST') yazmalar.push(adres); return json(200, degerlendirme); }));
+    onayciIle(<TalepListesi talepler={[talep({ benim: false, durum: 'onayda', statu: undefined, kararOnayli: false, surum: undefined })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined}
+      sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'ST-2026-001 fiyatı onayla' }))[0]!);
+    const onayla = within(await screen.findByRole('dialog')).getByRole<HTMLButtonElement>('button', { name: 'Onayla' });
+    await waitFor(() => { expect(onayla.disabled).toBe(false); });
+    fireEvent.click(onayla);
+    expect((await screen.findByRole('alert')).textContent).toContain('şu an karar verilemez');
+    expect(yazmalar).toEqual([]);
+  });
+
+  it('4920: pencere yeniden açılınca tutar baştan okunur; okunurken eski tutar görünmez ve Onayla kapalıdır', async () => {
+    const bekleyen: ((r: Response) => void)[] = [];
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((coz) => { bekleyen.push(coz); })));
+    onayciIle(<TalepListesi talepler={[talep({ benim: false, durum: 'onayda', statu: undefined, kararOnayli: false })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined}
+      sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
+    const ac = async () => { fireEvent.click((await screen.findAllByRole('button', { name: 'ST-2026-001 fiyatı onayla' }))[0]!); return screen.findByRole('dialog'); };
+    const onaylaKapali = (d: HTMLElement) => within(d).getByRole<HTMLButtonElement>('button', { name: 'Onayla' }).disabled;
+    const ilk = await ac();
+    expect(onaylaKapali(ilk)).toBe(true);
+    await waitFor(() => { expect(bekleyen).toHaveLength(1); });
+    bekleyen[0]!(json(200, degerlendirme));
+    await waitFor(() => { expect(ilk.textContent).toContain('120,00 TL'); });
+    expect(onaylaKapali(ilk)).toBe(false);
+    fireEvent.click(within(ilk).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    const ikinci = await ac();
+    await waitFor(() => { expect(bekleyen).toHaveLength(2); });
+    expect(ikinci.textContent).not.toContain('120,00');
+    expect(onaylaKapali(ikinci)).toBe(true);
   });
 
   it('fiyat onayında pencere kararın tedarikçisini, tutarını ve en düşük teklifi gösterir; Reddet notla karar-onayi ucuna gider', async () => {

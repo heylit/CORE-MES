@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { PartiIziCevabi, RefakatCiktisi, RefakatPartisi, RefakatSevki } from '#paylasilan/sozlesme/stok.ts';
+import type { IadeLotu, PartiIziCevabi, RefakatCiktisi, RefakatPartisi, RefakatSevki } from '#paylasilan/sozlesme/stok.ts';
 import { DurumKutusu, Kart, Pencere, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -44,6 +44,14 @@ const CIKIS_SUTUNLARI: Sutun<RefakatSevki>[] = [
   { anahtar: 'emir', baslik: 'Emir', mono: true, hucre: (x) => x.emirNo ?? '—' },
 ];
 
+// 4892: iadenin lotu ayrıdır; geldiği sevkin lotuyla iki yönlü bağlanır.
+const IADE_SUTUNLARI: Sutun<IadeLotu>[] = [
+  { anahtar: 'lot', baslik: 'Lot', mono: true, sabit: 'sol', hucre: (x) => <Link to={`/stok?bolum=yapilanlar&partiId=${x.partiId}`}>{x.lotNo ?? `#${x.partiId}`}</Link>, csv: (x) => x.lotNo ?? `#${x.partiId}` },
+  { anahtar: 'belge', baslik: 'İade belgesi', mono: true, hucre: (x) => <Link to={`/stok/mal-kabul/${x.malKabulId}`}>{x.malKabulNo}</Link> },
+  { anahtar: 'zaman', baslik: 'Zaman', hucre: (x) => zamanMetni(x.zaman) },
+  { anahtar: 'miktar', baslik: 'Miktar', hucre: (x) => miktarMetni(x.miktar) },
+];
+
 // İleri iz (bulgu 40, refakat kartı Dal 9): partinin girdiği ya da çıktığı emirler ve sevk işleri; lotun refakat kartları, kartlarla
 // üretilen partiler ve eldekileri, bu partilerden yapılmış sevk çıkışları. Lot okutulan her yerden açılır.
 export function PartiIziPenceresi({ partiId, lotNo, kapat }: { partiId: number; lotNo: string; kapat: () => void }) {
@@ -54,6 +62,16 @@ export function PartiIziPenceresi({ partiId, lotNo, kapat }: { partiId: number; 
     <Pencere acik kapat={kapat} baslik={`${lotNo} izi`} tur="yan">
       {iz.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(iz.error)} yenile={() => void iz.refetch()} /> : (
         <>
+          {iz.data?.iadeninLotu && (
+            <Kart baslik="Müşteri iadesiyle geldi">
+              <Tablo kip="kaydir" etiket="Sevk edildiği lot" sutunlar={IADE_SUTUNLARI} satirlar={[iz.data.iadeninLotu]} satirAnahtari={(x) => x.partiId} />
+            </Kart>
+          )}
+          {(iz.data?.iadeler?.length ?? 0) > 0 && (
+            <Kart baslik="Bu lottan dönen iadeler">
+              <Tablo kip="kaydir" etiket="Dönen iadeler" sutunlar={IADE_SUTUNLARI} satirlar={iz.data!.iadeler!} satirAnahtari={(x) => `${x.malKabulId}-${x.partiId}`} />
+            </Kart>
+          )}
           <Kart baslik="Refakat kartları">
             <Tablo kip="kaydir" etiket="Refakat kartları" sutunlar={KART_SUTUNLARI} satirlar={kartlar} satirAnahtari={(k) => k.id}
               mesgul={iz.isPending} bosMesaj="Bu lotla açılmış refakat kartı yok." />

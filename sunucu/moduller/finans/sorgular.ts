@@ -64,7 +64,7 @@ const HESAP = `id, ad, tur, rtrim(para_birimi) AS "paraBirimi", acilis_bakiyesi 
 const VIRMAN = `id, kaynak_hesap_id AS "kaynakHesapId", hedef_hesap_id AS "hedefHesapId", ${tarihMetni('tarih')} AS tarih, tutar, aciklama,
   iptal_zamani IS NOT NULL AS iptal, surum`;
 const DUZENLI = `id, ad, kategori, firma_id AS "firmaId", hesap_id AS "hesapId", rtrim(para_birimi) AS "paraBirimi", tutar, kdv_orani AS "kdvOrani",
-  ayin_gunu AS "ayinGunu", aktif, surum`;
+  ayin_gunu AS "ayinGunu", aktif, ${zamanMetni('olusturma')} AS olusturma, surum`;
 const AYAR = `sirket_adi AS "sirketAdi", sektor, nakit_esigi AS "nakitEsigi", beklenen_aylik_satis AS "beklenenAylikSatis",
   beklenen_tahsil_gunu AS "beklenenTahsilGunu", risk_toleransi AS "riskToleransi", simulasyon_sayisi AS "simulasyonSayisi",
   cek_karsiliksiz_olasiligi AS "cekKarsiliksizOlasiligi", batik_gunu AS "batikGunu", anomali_esigi AS "anomaliEsigi",
@@ -611,6 +611,10 @@ export const aylikGelirGider = (db: Db, ilkAy: string, sonAy: string) => db.sorg
     GROUP BY a.ay ORDER BY a.ay`, [ilkAy, sonAy]);
 export const ilkBelgeAyi = async (db: Db): Promise<string | null> => (await db.tek<{ ay: string | null }>(
   "SELECT to_char(min(belge_tarihi), 'YYYY-MM') AS ay FROM finans_belge WHERE durum <> 'iptal' AND tur <> 'acilis'"))?.ay ?? null;
+// Açılış bakiyesi dışındaki ilk kaydın (belge ya da ödeme) ayı; iptaller sayılmaz, kayıt yoksa null.
+export const ilkKayitAyi = async (db: Db): Promise<string | null> => (await db.tek<{ ay: string | null }>(
+  `SELECT to_char(least((SELECT min(belge_tarihi) FROM finans_belge WHERE durum <> 'iptal' AND tur <> 'acilis'),
+                        (SELECT min(tarih) FROM finans_odeme WHERE iptal_zamani IS NULL)), 'YYYY-MM') AS ay`))?.ay ?? null;
 
 export async function menuSayaclari(db: Db): Promise<{ firmalar: number; cekler: number }> {
   const s = await db.tek<{ firmalar: number; cekler: number }>(

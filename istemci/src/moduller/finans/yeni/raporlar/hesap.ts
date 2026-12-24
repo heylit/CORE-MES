@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import type { ayarGuncelleGovdesi } from '#paylasilan/sozlesme/finans.ts';
 import type { MakineDurumu, RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import type { FinansAyari } from '../donustur.ts';
-import { AMORT, CATS, irr, isPnl, npv, PNL_GIDER, sum, ymAdd, ymLong, type Bilanco, type Derece, type FinansMotoru, type MotorDurumu } from '../motor.ts';
+import { AMORT, CATS, irr, isPnl, npv, PNL_GIDER, sum, ymAdd, ymLong, type Bilanco, type Derece, type FinansMotoru } from '../motor.ts';
 import type { SekmeAnahtari } from '../sekmeler.ts';
 
 // Raporlar bölümünün saf hesapları (prototipte VIEWS.durum, gelirtab, arac, aysonu, karne). Ekran yalnız bunları çizer.
@@ -117,7 +117,50 @@ export function gelirCsvSatirlari(motor: FinansMotoru, n: number): { basliklar: 
 }
 
 /* ---------- Karar araçları ---------- */
-export type Araclar = MotorDurumu['tools'];
+export interface Araclar {
+  be: { fixed: number; price: number; varCost: number; units: number };
+  inv: { cost: number; cash: number; years: number; rate: number; salvage: number };
+  loan: { amount: number; rate: number; months: number };
+}
+export type AracGirdisi<G extends keyof Araclar> = Record<keyof Araclar[G], string>;
+export interface AracAlani<K extends string> { k: K; ad: string; istek: string; adim: number; gecerli: (n: number) => boolean }
+const arti = (n: number): boolean => n > 0;
+const sifirdan = (n: number): boolean => n >= 0;
+// Ömür ve vade satır satır hesaplanır: tam sayı ve sınırlı olmalı.
+const sure = (enCok: number) => (n: number): boolean => Number.isInteger(n) && n >= 1 && n <= enCok;
+export const ARAC_ALANLARI: { [G in keyof Araclar]: readonly AracAlani<keyof Araclar[G] & string>[] } = {
+  be: [
+    { k: 'fixed', ad: 'Aylık sabit gider', istek: 'Aylık sabit gideri yazın.', adim: 1000, gecerli: arti },
+    { k: 'price', ad: 'Birim satış fiyatı', istek: 'Birim satış fiyatını yazın.', adim: 1, gecerli: arti },
+    { k: 'varCost', ad: 'Birim değişken maliyet', istek: 'Birim değişken maliyeti yazın.', adim: 1, gecerli: sifirdan },
+    { k: 'units', ad: 'Aylık satış adedi', istek: 'Aylık satış adedini yazın.', adim: 1, gecerli: arti },
+  ],
+  inv: [
+    { k: 'cost', ad: 'Yatırım tutarı', istek: 'Yatırım tutarını yazın.', adim: 10000, gecerli: arti },
+    { k: 'cash', ad: 'Yıllık net nakit katkısı', istek: 'Yıllık net nakit katkısını yazın.', adim: 10000, gecerli: () => true },
+    { k: 'years', ad: 'Ekonomik ömür (yıl)', istek: 'Ekonomik ömrü yıl olarak yazın (1-50).', adim: 1, gecerli: sure(50) },
+    { k: 'rate', ad: 'İskonto oranı %', istek: 'İskonto oranını yazın.', adim: 1, gecerli: sifirdan },
+    { k: 'salvage', ad: 'Hurda değeri', istek: 'Hurda değerini yazın (yoksa 0).', adim: 10000, gecerli: sifirdan },
+  ],
+  loan: [
+    { k: 'amount', ad: 'Kredi tutarı', istek: 'Kredi tutarını yazın.', adim: 10000, gecerli: arti },
+    { k: 'rate', ad: 'Aylık faiz %', istek: 'Aylık faizi yazın.', adim: 0.01, gecerli: sifirdan },
+    { k: 'months', ad: 'Vade (ay)', istek: 'Vadeyi ay olarak yazın (1-360).', adim: 1, gecerli: sure(360) },
+  ],
+};
+export const bosGirdiler = (): { [G in keyof Araclar]: AracGirdisi<G> } => ({
+  be: { fixed: '', price: '', varCost: '', units: '' }, inv: { cost: '', cash: '', years: '', rate: '', salvage: '' }, loan: { amount: '', rate: '', months: '' },
+});
+// Bütün alanlar geçerliyse sayılar, değilse ilk eksiğin isteği: yazılan 0 ile boş alan ayrıdır.
+export function aracDegerleri<G extends keyof Araclar>(g: G, girdi: AracGirdisi<G>): { degerler: Araclar[G] } | { eksik: string } {
+  const sonuc: Record<string, number> = {};
+  for (const a of ARAC_ALANLARI[g] as readonly AracAlani<keyof Araclar[G] & string>[]) {
+    const metin = girdi[a.k].trim(), n = Number(metin);
+    if (metin === '' || !Number.isFinite(n) || !a.gecerli(n)) return { eksik: a.istek };
+    sonuc[a.k] = n;
+  }
+  return { degerler: sonuc as unknown as Araclar[G] };
+}
 
 export function basabas(be: Araclar['be']) {
   const katki = be.price - be.varCost;

@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { KAYNAK_BOS } from '../istasyonlar/disari.ts';
 import { emirBaslat, emirBitir, emirDevam, emirDuraklat, emirIptalEt, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
-import { smartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
+import { smartesEmirDurumlariCevabi, type SmartesGidenIzlemeCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { ESLESMEMIS_ILETISI, IS_EMRI_PROJE_METODU, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, SURE_PARAMETRELERI, TANIM_LISTE_METOTLARI, TANIM_METOTLARI, yasakMetotMu } from './kurallar.ts';
 import type { IsEmriDurumuKaydi } from './kurallar.ts';
 import { aynayiBastanOku } from './yonetim.ts';
@@ -28,7 +28,7 @@ import { sahteSmartesAc, SERVIS_IS_EMRI_ADLARI, SERVIS_NUMARA_ADLARI, SERVIS_OKU
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
 const SURE_ADLARI_SERVIS = SURE_PARAMETRELERI;
 const MEVCUT_SURE_SUTUNLARI = ['ESTIMATED_PREPARATION_TIME', 'ESTIMATED_RUN_TIME', 'ESTIMATED_RESET_TIME'];
-import { adetOnayinaAl, aynaTuru, hesapTuru, hesaplar, emirDurumlari, numaraOnizlemesi, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { adetOnayinaAl, aynaTuru, hesapTuru, hesaplar, emirDurumlari, numaraOnizlemesi, rotaSureCozucusuKaydet, ESLENMEMIS_DURUS, gidenIzleme, gonderimTuru, hareketleriAl, hareketleriYaz, hurdaOnayinaAl, kaliteAmbarTuru, okumaTuru, sayimGecerliligi, tanimTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -525,6 +525,25 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await temizle(uretimEmriId);
   });
 
+  test("4850: SmartES'ten devralınan emirden bölünen parti SmartES'e gönderilmez; CORE emrinden bölünen gönderilir", async () => {
+    const [kok, parti] = [await emirKur(), await emirKur()];
+    const bagla = (acilis: string) => ortam!.sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+      await db.sorgu(`UPDATE uretim_emri SET ${acilis} WHERE id = $1`, [kok.uretimEmriId]);
+      await db.sorgu('UPDATE uretim_emri SET ust_emir_id = $2, bolunme_sira = 1 WHERE id = $1', [parti.uretimEmriId, kok.uretimEmriId]);
+      await db.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    });
+    const giden = () => ortam!.sahip.sorgu('SELECT is_emri_id FROM smartes_giden WHERE is_emri_id = ANY($1::int[])', [[kok.ilk, kok.ikinci, parti.ilk, parti.ikinci]]);
+    await bagla("acilis_kaynagi = 'smartes', smartes_no = 'ORN-4850', smartes_yonetim = 'core', smartes_sayimi = 'durdur'");
+    sahte.cagrilar.length = 0;
+    assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 0, kapanan: 0, hatali: 0 });
+    assert.deepEqual([await giden(), sahte.cagrilar.some((c) => c.metot === 'WorkOrdersCreateUpdate')], [[], false]);
+    await bagla("acilis_kaynagi = NULL, smartes_no = NULL, smartes_yonetim = NULL, smartes_sayimi = NULL");
+    assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 2, kapanan: 0, hatali: 0 });
+    await temizle(parti.uretimEmriId);
+    await temizle(kok.uretimEmriId);
+  });
+
   test('3705: bitmiş adımın durmuş kaydı yeniden gönderilemez (409), kayıt yerinde kalır; numaralı tip kodunun birleşik kodu SmartES listesindeyse gönderilir', async () => {
     const saat = simdi;
     const { uretimEmriId, ilk, tipKodu } = await emirKur();
@@ -714,8 +733,13 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await iptalEt(uretimEmriId);
     sahte.isleyiciler.set('WorkOrdersCreateUpdate', () => ({ tur: 'skaler', etkilenen: 0, hata: 'Kilitli' }));
     assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 0, kapanan: 0, hatali: 1 });
-    const izlenen = ((await istek('GET', '/smartes/giden/sorunlar')).json() as { belgeler: { isEmriId: number; durdu: boolean }[] }).belgeler;
+    const izlenen = ((await istek('GET', '/smartes/giden/sorunlar')).json() as SmartesGidenIzlemeCevabi).belgeler;
     assert.deepEqual(izlenen.filter((b) => b.isEmriId === ilk).map((b) => b.durdu), [true]);
+    // 4947: satır emrin numarasını taşır; yer yalnız Üretim Emirleri'ni görebilene.
+    const emirNo = (await vt().tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [uretimEmriId]))!.no;
+    assert.deepEqual(izlenen.find((b) => b.isEmriId === ilk)?.kayit, { no: emirNo, tarih: null, firma: null, yol: `/uretim-emirleri/${String(uretimEmriId)}` });
+    const goremeyen = (await vt().tx((db) => gidenIzleme(db, ['saglik.ayrinti-oku']))).belgeler.find((b) => b.isEmriId === ilk);
+    assert.deepEqual(goremeyen?.kayit, { no: emirNo, tarih: null, firma: null, yol: null });
     simdi += 3 * 3_600_000;
     sahte.isleyiciler.delete('WorkOrdersCreateUpdate');
     sahte.cagrilar.length = 0;
@@ -1822,7 +1846,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       await db.sorgu(
         `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, saglam, baslangic, ham, ilk_okuma, son_okuma) VALUES ($1, $2, $3, $4, '{}', now(), now())
          ON CONFLICT (smartes_id) DO NOTHING`, [k.smartesId, k.isEmriNo, k.saglam, k.baslangic]);
-      const g = await sayimGecerliligi(db, k, new Date(simdi));
+      const g = await sayimGecerliligi(db, k);
       return [g !== null, await adetOnayinaAl(db, k, new Date(simdi), g)] as const;
     });
     assert.deepEqual(await dene(kayit(7601, 'ORN-ORTAK')), [false, 0], 'ortak kodda sayım ilk eşlenen istasyona yazılmaz');

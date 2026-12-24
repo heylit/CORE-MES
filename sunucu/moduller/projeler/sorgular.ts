@@ -106,6 +106,10 @@ export function projeKodAdlari(db: Db, idler: number[]): Promise<{ id: number; k
   return db.sorgu<{ id: number; kod: string; ad: string }>('SELECT id, kod, ad FROM projeler_proje WHERE id = ANY($1::int[])', [idler]);
 }
 
+export function projeKodFirmalari(db: Db, idler: readonly number[]): Promise<{ id: number; kod: string; firmaId: number | null }[]> {
+  return db.sorgu<{ id: number; kod: string; firmaId: number | null }>('SELECT id, kod, firma_id AS "firmaId" FROM projeler_proje WHERE id = ANY($1::int[])', [idler]);
+}
+
 export function siparisProjeleri(db: Db, siparisId: number): Promise<ProjeSatiri[]> {
   return db.sorgu<ProjeSatiri>(
     `${SECIM} WHERE EXISTS (SELECT 1 FROM projeler_proje_siparis ps WHERE ps.proje_id = p.id AND ps.siparis_id = $1) ORDER BY p.id`, [siparisId],

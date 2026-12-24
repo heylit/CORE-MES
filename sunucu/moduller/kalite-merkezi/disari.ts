@@ -5,6 +5,8 @@ import * as servis from './servis.ts';
 export { ozet } from './servis.ts';
 // İlk parça kararı (229 a): Arkon numune kararı buradan verir; yetkiyi Arkon'un ucu denetler.
 export { ilkParcaKarari } from './servis.ts';
+// 4901: bekleyenin ilk parça mı periyodik numune kararını mı beklediğini terminal modülü söyler (kablolama).
+export { adimKapilariCozucusuKaydet, type AdimKapilari } from './ilk-parca-olcusu/servis.ts';
 // Arkon'un ilk parça kapısı kararı buradan okur (denetim #12): emir başına son karar; kararsız emir haritada yoktur. Yetki denetlemez.
 export { adimIlkParcaKararlari, ilkParcaKararlari } from './servis.ts';
 // 3689-2: ilk parça onayının tek kaynağı numune planıdır. Arkon ilk parça kapısını ve sayım kilidini parça ve OP başına buradan okur;
@@ -70,6 +72,9 @@ export { malzemeKartiIzleri } from './sorgular.ts';
 export { uretimAkisiKaliteKayitlari, type KaliteAkisSatiri, type KaliteAkisTuru } from './uretim-akisi/sorgular.ts';
 // 3148: mal kabul satırlarının GKK özeti (GKK no, zaman, kabul/hatalı miktar, karar, NCR no, not); GKK'sız satır haritada yok. Yetki denetlemez.
 export { girisDurumlari, girisOzetleri } from './servis.ts';
+// 4892: müşteri iadesinin kabulü uygunsuzluğu açar, düzeltmesi kapatır; stok çağırır (bağ kablolamada), aynı işlemde.
+export { iadeKarariBekleyenPartiler } from './servis.ts';
+export { acikSikayetler, musteriIadesiYansit, sikayetBaglari } from './iade-sikayeti.ts';
 export type { GirisOzeti } from './servis.ts';
 export { fasonTamamlandiYansit } from './fason-giris.ts';
 // 3975-1: PPAP dosyası proses parça dosyasının halkalarını (rota, kontrol planı, ilk parça, bağlama) okur; Proses bu modülü ithal ettiği

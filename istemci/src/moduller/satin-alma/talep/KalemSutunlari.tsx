@@ -53,13 +53,16 @@ export const KARSILIK_SUTUNU: Sutun<Kalem> = { anahtar: 'karsilik', baslik: 'Kar
   csv: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null), hucre: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null) };
 export const KALEM_EK_SUTUNLARI: readonly Sutun<Kalem>[] = [
   { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kirilmaz: true, kartta: true, bossaGizle: true,
-    csv: (x) => (rezervesiz(x) ? `${x.uretimEmriNo!} (rezerve edilmez)` : x.uretimEmriNo ?? null),
-    hucre: (x) => (rezervesiz(x) ? <span className="sa-talep-kalem-hucre"><span>{x.uretimEmriNo}</span><span className="sa-talep-not">rezerve edilmez</span></span> : x.uretimEmriNo ?? null) },
+    csv: (x) => { const n = emirNotu(x); return n === null ? emirNosu(x) : `${emirNosu(x) ?? ''} (${n})`; },
+    hucre: (x) => { const n = emirNotu(x); return n === null ? emirNosu(x) : <span className="sa-talep-kalem-hucre"><span>{emirNosu(x)}</span><span className={x.iptalEmirNo === undefined ? 'sa-talep-not' : 'sa-talep-uyari'}>{n}</span></span>; } },
   { anahtar: 'kabul', baslik: 'Kabul sınırı', kes: true, bossaGizle: true, csv: (x) => (x.kabul ? kabulOzeti(x.kabul) : null), hucre: (x) => (x.kabul ? kabulOzeti(x.kabul) : null) },
   { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (x) => x.aciklama || null },
   { anahtar: 'alternatif', baslik: 'Alternatif', bossaGizle: true, csv: (x) => (bekleyen(x) > 0 ? 'Onayınızda' : null),
     hucre: (x) => (bekleyen(x) > 0 ? <Rozet ton="uyari">Onayınızda</Rozet> : null) },
 ];
+// 4898: iptal emir birleşen kaynağın ya da fason adımın emri olabilir; kalemin kendi emir alanı o zaman boştur.
+const emirNosu = (x: Kalem): string | null => x.iptalEmirNo ?? x.uretimEmriNo ?? null;
+const emirNotu = (x: Kalem): string | null => (x.iptalEmirNo !== undefined ? 'iptal edildi' : rezervesiz(x) ? 'rezerve edilmez' : null);
 // 4680: emre bağlı ama gelen malzemesi emre ayrılmayacak kalem.
 const rezervesiz = (x: Kalem) => x.emreRezerve === false && x.uretimEmriNo != null;
 const bekleyen = (x: Kalem) => (x.sartliAlternatifler ?? []).filter((s) => s.izin === null).length;

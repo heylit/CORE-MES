@@ -9,7 +9,7 @@ import { kararEksisiOrtami, type Emir } from './karar-eksisi-ortak.test.ts';
 
 // 4865: teslim alınmadan sayılan işte hurdanın parçası adıma gelen hâldedir. Sayılmış, şartlı ya da başka emrin parçası yerinde kalır.
 // Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
-for (const paket of ['gelen', 'sinir'] as const) describe(`stok: hurda yalnız hurda edilen parçayı düşürür, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+for (const paket of ['gelen', 'baskasi', 'sinir'] as const) describe(`stok: hurda yalnız hurda edilen parçayı düşürür, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   const { yer, alindi, ayir, basla, bitir, denge, durum, ekle, emirAc, gonder, hareketleri, istasyon, karar, kisi, kisiler, kolAyir, makineEkle, o, op10, op30, say, statu, tx, yeniFreze } = kararEksisiOrtami(`stok_hurda_parcasi_${paket}`);
 
   // Freze istasyonunda duran: hâl/kalite=miktar. eksi: gelen hâlin lotsuz eksisi. Sıra veritabanının harf sıralamasına bağlı değildir.
@@ -28,8 +28,8 @@ for (const paket of ['gelen', 'sinir'] as const) describe(`stok: hurda yalnız h
     await op10(y, adet);
     return [x, y];
   };
-  const kaliteYap = (e: Emir, miktar: number, hedef: 'sartli' | 'red', emirli = true) => tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, {
-    malzemeId: yer.hm, konumId: yer.freze.konum, partiId: e.parti, statuId: statu.get(10)!, kaynak: 'serbest', hedef, miktar: BigInt(miktar) * 1000n, uretimEmriId: emirli ? e.id : null, aciklama: 'ORN' }));
+  const kaliteYap = (e: Emir, miktar: number, hedef: 'sartli' | 'red', emirli = true, konumId = yer.freze.konum) => tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, {
+    malzemeId: yer.hm, konumId, partiId: e.parti, statuId: statu.get(10)!, kaynak: 'serbest', hedef, miktar: BigInt(miktar) * 1000n, uretimEmriId: emirli ? e.id : null, aciklama: 'ORN' }));
   const hurdaEt = async (yol: 'karar' | 'terminal', id: number, adet: number): Promise<void> => { if (yol === 'karar') await karar(await ayir(id, adet), 'hurda'); else await say(id, adet, 'hurda'); };
   // Makineden gelen sayım: operatör terminali değildir, eksik malzemede eksiye düşmez.
   const makineSay = async (id: number, adet: number, tur: 'saglam' | 'hurda'): Promise<void> => {
@@ -84,6 +84,16 @@ for (const paket of ['gelen', 'sinir'] as const) describe(`stok: hurda yalnız h
       assert.equal(await duran(), 'OP20/serbest=2');
     }
   });
+  test('gelen payı önceki istasyonda red duran emrin doğrudan hurdası sayılmış parçadan düşer; kapanmayacak eksi doğmaz', async () => {
+    const [x] = await ikiEmir();
+    await kaliteYap(x, 1, 'red', true, x.ist.konum);
+    await alindi(await gonder(x, 2), 2);
+    await basla(x.id);
+    await say(x.id, 2);
+    await say(x.id, 1, 'hurda');
+    assert.equal(await duran(), 'OP20/serbest=1');
+    await denge();
+  });
   test('gelen parçaların hepsi sayılmışsa doğrudan hurda sayılmış parçadan düşer, eksi doğmaz; karar ise sayılmışa dokunmaz', async () => {
     const [x] = await ikiEmir();
     await alindi(await gonder(x, 3), 3);
@@ -104,6 +114,8 @@ for (const paket of ['gelen', 'sinir'] as const) describe(`stok: hurda yalnız h
     await hurdaEt('karar', z.id, 1);
     assert.equal(await duran(), 'OP20/serbest=2');
   });
+  }
+  if (paket === 'baskasi') {
   for (const yol of ['karar', 'terminal', 'saglam', 'makine'] as const) {
     test(`${yol}: gelen hâlde duran başka emrin şartlı ve serbest parçasına dokunulmaz; emir eksiye düşer, kendi teslimiyle kapanır`, async () => {
       const [x, y] = await ikiEmir();

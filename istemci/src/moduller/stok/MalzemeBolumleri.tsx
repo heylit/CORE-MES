@@ -23,7 +23,7 @@ export function MalzemeOzetSeridi({ m }: { m: MalzemeAyrintiCevabi }) {
   const rezerve = m.rezerveler.reduce((t, r) => t + Number(r.miktar), 0);
   const kutular: [string, ReactNode][] = [
     ['Toplam', birimliMiktar(s.toplam, s.birim)],
-    ['Kullanılabilir', birimliMiktar(s.serbest, s.birim)],
+    ['Serbest', birimliMiktar(s.serbest, s.birim)],
     ['Rezerve', birimliMiktar(String(rezerve), s.birim)],
     ['Kritik seviye', s.kritikSeviye === null ? '—' : birimliMiktar(s.kritikSeviye, s.birim)],
     ['Konum', String(s.konumSayisi)],

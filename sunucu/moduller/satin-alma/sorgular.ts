@@ -1332,7 +1332,8 @@ export function siparisBirimFiyatlariOku(db: Db, emirIdler: readonly number[], p
   );
 }
 export interface SonAlisFiyatiSatiri { malzemeNo: number; birimFiyat: string; paraBirimi: string; tryBirimFiyat: string | null; zaman: string }
-export function sonAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[], hizmetNolar: readonly number[]): Promise<SonAlisFiyatiSatiri[]> {
+// yalnizMalzeme: iş emrine ya da kalıba (DIE) bağlı satır sayılmaz; orada fiyat parçanın değil, üstüne yapılan işin fiyatıdır.
+export function sonAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[], hizmetNolar: readonly number[], yalnizMalzeme = false): Promise<SonAlisFiyatiSatiri[]> {
   return db.sorgu<SonAlisFiyatiSatiri>(
     `SELECT DISTINCT ON (x.malzeme_no) x.malzeme_no AS "malzemeNo", (round(x.net_fiyat, 4))::text AS "birimFiyat", x.para_birimi AS "paraBirimi",
         (round(x.net_fiyat * x.kur, 4))::text AS "tryBirimFiyat", ${ISO('x.zaman')} AS zaman
@@ -1340,12 +1341,12 @@ export function sonAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[], hiz
          SELECT ${ALTERNATIF_KARTI('s')} AS malzeme_no, ${ALIS_BIRIM_FIYATI} * ${KART_BIRIMINE} AS net_fiyat, q.para_birimi::text AS para_birimi, ${TRY_KURU} AS kur,
                 max(m.zaman) FILTER (WHERE m.miktar > 0) AS zaman, max(m.id) FILTER (WHERE m.miktar > 0) AS id
            FROM satin_alma_teslim m ${TESLIM_FIYATI_BAGI}
-          WHERE ${ALTERNATIF_KARTI('s')} = ANY($1::int[])
+          WHERE ${ALTERNATIF_KARTI('s')} = ANY($1::int[]) AND (NOT $3::bool OR (s.is_emri_id IS NULL AND k.is_emri_id IS NULL AND k.die_id IS NULL))
           GROUP BY ${ALTERNATIF_KARTI('s')}, m.mal_kabul_satiri_id, m.siparis_satiri_id, ${ETKIN_TESLIM_FIYATI}, f.iskonto_yuzdesi, q.iskonto_yuzdesi, sk.kur, q.kur, q.para_birimi
          HAVING sum(m.miktar) > 0) x
       WHERE x.net_fiyat IS NOT NULL
       ORDER BY x.malzeme_no, x.zaman DESC, x.id DESC`,
-    [malzemeNolar, hizmetNolar],
+    [malzemeNolar, hizmetNolar, yalnizMalzeme],
   );
 }
 // Stokun mal kabul satırı başına net TRY birim fiyatı (stok hareketli ortalaması ve son alışı için). Teslimi olmayan satır yoktur.
@@ -1363,17 +1364,19 @@ export function malKabulFiyatlariOku(db: Db, malKabulSatirIdler: readonly number
 
 // 197 a: iş emrine bağlı sipariş satırlarının KDV hariç tutarı, iş emri ve teklif para birimi başına. İskonto teklif başına yüzde
 // olduğundan satıra düşer; nakliye ve diğer masraf teklif başınadır, iş emrine dağıtılmaz. İptal edilen talebin satırı sayılmaz.
+// İş emri bağı talep kalemindedir; sipariş satırındaki bağ (varsa) önce gelir. Birleştirilmiş talebin siparişi birleşen taleptedir.
 export interface IsEmriFasonTutari { isEmriId: number; tutar: string; paraBirimi: string }
 export function isEmriFasonTutarlari(db: Db, isEmriIdler: readonly number[]): Promise<IsEmriFasonTutari[]> {
   return db.sorgu<IsEmriFasonTutari>(
-    `SELECT s.is_emri_id AS "isEmriId", round(sum(s.miktar * ${etkin('f', 's.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100)), 2)::text AS tutar, q.para_birimi::text AS "paraBirimi"
+    `SELECT coalesce(s.is_emri_id, k.is_emri_id) AS "isEmriId", round(sum(s.miktar * ${etkin('f', 's.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100)), 2)::text AS tutar, q.para_birimi::text AS "paraBirimi"
        FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
        JOIN satin_alma_talep t ON t.id = s.talep_id
        JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id
        JOIN satin_alma_teklif_satiri f ON f.talep_id = s.talep_id AND f.teklif_id = s.teklif_id AND f.kalem_id = s.kalem_id
-      WHERE s.is_emri_id = ANY($1::int[]) AND t.durum <> 'iptal'
-      GROUP BY s.is_emri_id, q.para_birimi
-      ORDER BY s.is_emri_id, q.para_birimi`,
+      WHERE coalesce(s.is_emri_id, k.is_emri_id) = ANY($1::int[]) AND t.durum <> 'iptal' AND t.birlesen_talep_id IS NULL
+      GROUP BY 1, q.para_birimi
+      ORDER BY 1, q.para_birimi`,
     [isEmriIdler],
   );
 }
@@ -1840,6 +1843,24 @@ export function kalemBaglariOku(db: Db, talepIdleri: readonly string[]): Promise
         AND (uygulanan_malzeme_no IS NOT NULL OR is_emri_id IS NOT NULL OR die_id IS NOT NULL OR satis_siparis_satiri_id IS NOT NULL)
       ORDER BY talep_id, sira`,
     [talepIdleri],
+  );
+}
+
+// 4898: kalemin emri (KALEM_EMRI) ve fason iş emri; ikisi de olmayan kalem dönmez.
+export function kalemEmirBaglariOku(db: Db, talepIdleri: readonly string[]): Promise<{ kalemId: string; emirId: number | null; isEmriId: number | null }[]> {
+  return db.sorgu(
+    `SELECT k.id AS "kalemId", ${KALEM_EMRI} AS "emirId", k.is_emri_id AS "isEmriId"
+       FROM satin_alma_talep_kalemi k JOIN satin_alma_talep t ON t.id = k.talep_id LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+      WHERE k.talep_id = ANY($1::uuid[]) AND (${KALEM_EMRI} IS NOT NULL OR k.is_emri_id IS NOT NULL) ORDER BY k.talep_id, k.sira`,
+    [talepIdleri],
+  );
+}
+// 4898: emre ya da emrin fason adımına bağlı, iptal edilmemiş talepler. Teslimi tamamlanan talep de gelir; onu çağıran ayıklar.
+export function emreBagliTalepler(db: Db, emirId: number, isEmriIdleri: readonly number[]): Promise<{ id: string }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT t.id FROM satin_alma_talep_kalemi k JOIN satin_alma_talep t ON t.id = k.talep_id LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+      WHERE t.durum <> 'iptal' AND (${KALEM_EMRI} = $1 OR k.is_emri_id = ANY($2::int[])) ORDER BY t.id`,
+    [emirId, isEmriIdleri],
   );
 }
 
@@ -3538,6 +3559,12 @@ export async function talepOnayiEkle(
   await db.sorgu('INSERT INTO satin_alma_talep_onayi (talep_id, tur, kisi_id, notlar, vekalet_id, dort_gozsuz) VALUES ($1, $2, $3, $4, $5, $6)',
     [talepId, tur, kisiId, notlar, vekaletId, dortGozsuz]);
 }
+// 4898: talep yalnız iptal edilir, başka alanı değişmez; iptalden önceki durum "İptali geri al" için saklanır.
+export function talepIptalYaz(db: Db, id: string, surum: number, neden: string): Promise<{ id: string } | null> {
+  return db.tek<{ id: string }>(
+    `UPDATE satin_alma_talep SET iptal_oncesi_durum = durum, durum = 'iptal', iptal_nedeni = $3, durum_zamani = now(), surum = surum + 1, guncelleme = now()
+      WHERE id = $1 AND surum = $2 AND durum <> 'iptal' RETURNING id`, [id, surum, neden]);
+}
 // Sürüm çağıranın kilidiyle (talepSurumuArttir) aynı işlemde artmıştır; burada yalnız durum yazılır.
 export async function talepOnayiDurumuYaz(db: Db, talepId: string, durum: 'taslak'): Promise<void> {
   await db.sorgu("UPDATE satin_alma_talep SET durum = $2, durum_zamani = now(), guncelleme = now() WHERE id = $1 AND durum = 'talep_onayda'", [talepId, durum]);
@@ -3804,3 +3831,24 @@ export function fasonSiparisTedarikcileriOku(db: Db, isEmriIdleri: readonly numb
     [isEmriIdleri],
   );
 }
+
+// ---- 4947: Logo'ya gitmeyen belgenin numarası, firması ve günü. Tutar ve fiyat okunmaz. ----
+export type LogoBelgeBasligiTuru = 'siparis' | 'siparis-satiri' | 'siparis-grubu' | 'talep';
+export interface LogoBelgeBasligi { id: number; no: string | null; tarih: string | null; firmaId: number | null; talepId: string | null; teklifId: string | null }
+const SIPARIS_BASLIGI = `coalesce(p.no, nullif(p.siparis_no, '')) AS no, p.siparis_tarihi::text AS tarih, q.firma_id AS "firmaId", p.talep_id AS "talepId", p.teklif_id AS "teklifId"`;
+const BASLIK_SORGUSU: Readonly<Record<LogoBelgeBasligiTuru, string>> = {
+  siparis: `SELECT p.id, ${SIPARIS_BASLIGI} FROM satin_alma_siparis p
+     JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id WHERE p.id = ANY($1::int[])`,
+  'siparis-satiri': `SELECT s.id, ${SIPARIS_BASLIGI} FROM satin_alma_siparis_satiri s
+     JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+     JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id WHERE s.id = ANY($1::int[])`,
+  // Grubun kendi sayfası yoktur; ilk üyesi açılır. Üyesi kalmamış grupta yer yoktur.
+  'siparis-grubu': `SELECT g.sayi_id AS id, g.no, (g.olusturma AT TIME ZONE 'Europe/Istanbul')::date::text AS tarih, g.firma_id AS "firmaId",
+       u.talep_id AS "talepId", u.teklif_id AS "teklifId" FROM satin_alma_siparis_grubu g
+     LEFT JOIN LATERAL (SELECT p.talep_id, p.teklif_id FROM satin_alma_siparis p WHERE p.grup_id = g.id ORDER BY p.id LIMIT 1) u ON true
+     WHERE g.sayi_id = ANY($1::int[])`,
+  talep: `SELECT t.sayi_id AS id, t.no, (t.olusturma AT TIME ZONE 'Europe/Istanbul')::date::text AS tarih, NULL::int AS "firmaId", t.id AS "talepId", NULL::uuid AS "teklifId"
+     FROM satin_alma_talep t WHERE t.sayi_id = ANY($1::int[])`,
+};
+export const logoBelgeBasliklari = (db: Db, tur: LogoBelgeBasligiTuru, idler: readonly number[]): Promise<LogoBelgeBasligi[]> =>
+  db.sorgu<LogoBelgeBasligi>(BASLIK_SORGUSU[tur], [idler]);

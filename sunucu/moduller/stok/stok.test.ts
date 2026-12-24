@@ -2680,8 +2680,8 @@ describe('stok (gerçek PostgreSQL)', () => {
     // haritadaki göze bağlı aktif konumdaki bakiyeyi sayar (K3); kabuldeki malzeme sayılmaz.
     const go = await depo<GozOzetleriCevabi>('GET', `/stok/goz-ozetleri?gozIdler=${gozIdleri.join(',')}`);
     assert.equal(go.durum, 200, JSON.stringify(go.govde));
-    assert.deepEqual(go.govde.gozler.map((g) => [g.gozId, g.konumId, g.malzemeler.map((x) => [x.malzemeId, Number(x.miktar), typeof x.ad, x.ambalaj])]),
-      [[gozIdleri[0], ilkGoz!.id, [[m, 2, 'string', null]]]]);
+    assert.deepEqual(go.govde.gozler.map((g) => [g.gozId, g.konumId, g.malzemeler.map((x) => [x.malzemeId, x.stokKodu, Number(x.miktar), typeof x.ad, x.ambalaj])]),
+      [[gozIdleri[0], ilkGoz!.id, [[m, (await o().sahip.tek<{ kod: string }>('SELECT stok_kodu AS kod FROM malzeme_katalog_karti WHERE no = $1', [m]))!.kod, 2, 'string', null]]]]);
     assert.equal((await depo('GET', '/stok/goz-ozetleri?gozIdler=1,x')).durum, 400);
     assert.equal((await istek('operator', 'GET', `/stok/goz-ozetleri?gozIdler=${gozIdleri[0]}`)).durum, 403);
     assert.equal((await istek(null, 'GET', `/stok/goz-ozetleri?gozIdler=${gozIdleri[0]}`)).durum, 401);

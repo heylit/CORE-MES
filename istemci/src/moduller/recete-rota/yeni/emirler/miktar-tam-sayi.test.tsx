@@ -22,12 +22,12 @@ async function formAc() {
 describe('yeni emir miktarı (2565)', () => {
   it('Miktar kutusu sayı klavyesi ister', async () => {
     const { form } = await formAc();
-    expect((await within(form).findByLabelText('Miktar')).getAttribute('inputmode')).toBe('numeric');
+    expect((await within(form).findByLabelText('Miktar *')).getAttribute('inputmode')).toBe('numeric');
   });
 
   it('kesirli miktar emir açmaz ve "Miktar tam sayı olmalı." der; tam sayı açar', async () => {
     const { istekler, form } = await formAc();
-    const miktar = await within(form).findByLabelText('Miktar');
+    const miktar = await within(form).findByLabelText('Miktar *');
     fireEvent.change(miktar, { target: { value: '12,5' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     expect(await within(form).findByText('Miktar tam sayı olmalı.')).toBeTruthy();

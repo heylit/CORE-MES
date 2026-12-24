@@ -670,9 +670,11 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
     { anahtar: 'ad', baslik: 'Malzeme', hucre: (e) => e.ad },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (e) => miktar(Number(e.miktar), e.birim) },
   ];
+  const hedefNo = d.emirler?.orders.find((x) => x.id === o.birlestigiId)?.no;
   const ipuclari = [
     ...(o.status === 'taslak' ? ['Taslak emirler plana girmez. Plana alınca yerleşir.'] : []),
-    ...(o.status === 'iptal' ? ['Bu emir iptal edildi.'] : []),
+    ...(o.birlestigiId !== null ? [`Bu emir ${hedefNo === undefined ? 'başka bir emirle' : `${hedefNo} emriyle`} birleşti; adedi o emre geçti.`]
+      : o.status === 'iptal' ? ['Bu emir iptal edildi.'] : []),
     ...(o.kol && planda ? ['Bu kol ana emre bağlıdır; ana emirle birlikte stoğa işlenir.'] : []),
     ...(plan.tur === 'plan' && plan.gecikiyor ? [`Plan bitişi teslimden sonra (${tarih(plan.bitis)}, teslim ${tarih(o.due)}).`] : []),
     ...(plan.tur === 'planlanamiyor' ? plan.adimlar.map((a) => `OP ${String(a.opNo)} planlanamadı: ${a.neden}`) : []),

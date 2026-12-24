@@ -60,7 +60,10 @@ describe('haftalık rapor (4318)', () => {
     expect(await screen.findByText('%50')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'ORN-UE-1, 2 gün geç' }).textContent).toBe('+2');
     expect(screen.getAllByText('+2 gün').length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/termin sonrası/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/12.12.2026 · termin sonrası/).length).toBeGreaterThan(0);
+    // 4924: uyarı kapalı ayrıntı tablosunu açmadan, karttaki emirde de görünür.
+    expect(screen.getByText('1 emir · 1 emrin planı termin sonrası')).toBeTruthy();
+    expect(within(screen.getByRole('link', { name: /ORN-UE-2.*3 adım kaldı/ })).getByText('Plan 12.12.2026')).toBeTruthy();
     expect(screen.getByText(/1 işin nedeni girilmedi/)).toBeTruthy();
   });
 

@@ -19,6 +19,11 @@ describe('Kayıtlar', () => {
     finansAc(ADRES);
     await hammaddeSatiri();
     expect(screen.getByRole('button', { name: /Excel'e aktar/ })).toBeTruthy();
+    // 4947: numara kendi sütununda; açıklaması olmayan belgede açıklama sütununda yinelenmez.
+    expect(screen.getByRole('columnheader', { name: 'Fatura no' })).toBeTruthy();
+    const s1 = screen.getAllByRole('row').filter((r) => (r as HTMLTableRowElement).cells[2]?.textContent === 'S-1');
+    expect(s1.length).toBeGreaterThan(0);
+    for (const r of s1) expect((r as HTMLTableRowElement).cells[3]?.textContent).toBe('');
     const suzgec = screen.getByRole('group', { name: 'Kayıt süzgeci' });
     fireEvent.click(within(suzgec).getByRole('button', { name: /^Satışlar/ }));
     await waitFor(() => expect(screen.queryAllByRole('row', { name: /Hammadde/ })).toHaveLength(0));
@@ -57,6 +62,24 @@ describe('Kayıtlar', () => {
     const yazma = istekler.find(kayitYazmasi)!;
     expect(yazma.yol).toBe('/finans/belgeler/2/duzelt');
     expect(yazma.govde).toMatchObject({ aciklama: 'Duzeltilen not', firmaId: 2, tutar: 1000, surum: 1 });
+  });
+
+  it('4947: fatura no yazılır; aynı numara reddi alanın altında görünür ve pencere açık kalır', async () => {
+    const ham = ornekHamVeri();
+    const istekler = sunucuKur(YAZAN, {
+      'GET /finans/belgeler': () => json(200, { belgeler: ham.belgeler.map((b) => (b.id === 2 ? { ...b, kapanan: '0.00', kalan: b.toplam } : b)) }),
+      'POST /finans/belgeler/2/duzelt': () => json(409, { kod: 'CAKISMA', mesaj: 'Bu belge no bu firmada zaten var.', alan: 'belgeNo' }),
+    });
+    finansAc(ADRES);
+    fireEvent.click(await hammaddeSatiri());
+    const pencere = await screen.findByRole('dialog', { name: 'Kaydı düzenle' });
+    const alan = within(pencere).getByLabelText('Fatura no') as HTMLInputElement;
+    expect(alan.disabled).toBe(false);
+    fireEvent.change(alan, { target: { value: 'A-77' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    await waitFor(() => expect(istekler.find(kayitYazmasi)?.govde).toMatchObject({ belgeNo: 'A-77' }));
+    await waitFor(() => expect(within(pencere).getByLabelText('Fatura no').getAttribute('aria-invalid')).toBe('true'));
+    expect(within(pencere).getAllByText('Bu belge no bu firmada zaten var.').length).toBeGreaterThan(0);
   });
 
   it('3165 a: iptal eylemi dışındaki yedi yönetim eylemi belgede "İptal et" düğmesini açmaz', async () => {

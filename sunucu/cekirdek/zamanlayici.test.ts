@@ -5,13 +5,13 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { setTimeout as bekle } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { veritabaniAc } from './db.ts';
+import { BAGLANTI_PAYI, veritabaniAc } from './db.ts';
 import { etkinIz } from './istek-izi.ts';
 import type { Db, Veritabani } from './db.ts';
 import { testSemasiAc } from './test-vt.ts';
 import type { TestVeritabani } from './test-vt.ts';
 import {
-  EN_KISA_ARALIK_MS, NEDEN_EN_UZUN, OTURUMSUZ_VERITABANI, isBekliyor, isDurumlari, isHavuzuBoyutu, isTanimi, isiBirKezCalistir, modulIsleriniKesfet,
+  BASLANGIC_ARASI_MS, EN_COK_TUR, EN_KISA_ARALIK_MS, NEDEN_EN_UZUN, OTURUMSUZ_VERITABANI, isBekliyor, isDurumlari, ilkGecikmeler, isHavuzuBoyutu, isTanimi, isiBirKezCalistir, modulIsleriniKesfet,
   zamanlayiciKur,
 } from './zamanlayici.ts';
 import type { IsCalisi, IsTanimi, TxDisiIs } from './zamanlayici.ts';
@@ -43,6 +43,29 @@ test('tanım: geçerli tanım kabul edilir ve donar; boş ya da biçimsiz ad, 1 
   for (const aralikMs of [EN_KISA_ARALIK_MS - 1, 0, -5, 1500.5, Number.NaN]) {
     assert.throws(() => isTanimi({ ad: 'x', aralikMs, calis: bos }), /aralığı/, String(aralikMs));
   }
+});
+
+test('iş havuzu: gerçek işlerle ve önerilen istek havuzuyla (30) toplam, PostgreSQL varsayılanında (100, 3 ayrılmış) pay bırakır', async () => {
+  const isler = await modulIsleriniKesfet();
+  assert.ok(isler.length > EN_COK_TUR);
+  assert.ok(30 + isHavuzuBoyutu(isler) + BAGLANTI_PAYI <= 100 - 3);
+});
+
+test('ilk turlar: aralığı eşit işler birbirinden ayrılır, kayma bir aralığı aşmaz; ilk gecikmesi yazılı iş kaymaz', async () => {
+  const is = (ad: string, aralikMs: number, ilkGecikmeMs?: number): IsTanimi =>
+    isTanimi({ ad, aralikMs, ...(ilkGecikmeMs === undefined ? {} : { ilkGecikmeMs }), calis: bos });
+  assert.deepEqual(
+    ilkGecikmeler([is('a', 60_000), is('b', 5000), is('c', 60_000), is('d', 60_000, 0), is('e', 60_000)]),
+    [60_000, 5000, 60_000 + BASLANGIC_ARASI_MS, 0, 60_000 + 2 * BASLANGIC_ARASI_MS],
+  );
+  const sik = ilkGecikmeler(Array.from({ length: 10 }, (_, i) => is(`sik-${String(i)}`, 1000)));
+  assert.equal(new Set(sik).size, 10);
+  assert.ok(Math.max(...sik) < 2000);
+  // Gerçek işlerde hiçbir iki kaymamış iş aynı aralıkta aynı anda gelmez.
+  const isler = await modulIsleriniKesfet();
+  const gecikmeler = ilkGecikmeler(isler);
+  const anlar = isler.flatMap((x, i) => (x.ilkGecikmeMs === undefined ? [`${String(x.aralikMs)}:${String(gecikmeler[i])}`] : []));
+  assert.equal(new Set(anlar).size, anlar.length);
 });
 
 test('tanım: ilk gecikme 0 ile aralık arasında tam sayıdır; verilmezse tanımda yoktur', () => {
@@ -404,7 +427,7 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
       [`${sema}:is-${ad}`],
     );
 
-  test('iş havuzu: bütün txDisi işleri aynı anda kilit oturumu tutup sorgu isteyince iş sayısı kadar havuz tıkanır; iş sayısı + 1 yeter', async () => {
+  test('iş havuzu: bütün txDisi işleri aynı anda kilit oturumu tutup sorgu isteyince tur sayısı kadar havuz tıkanır; bir fazlası tıkanmaz', async () => {
     if (!ayar) throw new Error('Test veritabanı açılamadı.');
     const adet = 3;
     // Her tur kilit oturumunu tutarken öteki turların da girmesini bekler, sonra ikinci bağlantıdan sorgu ister.
@@ -418,7 +441,6 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
           ad: `havuz-${String(havuzBoyutu)}-${String(i)}`, aralikMs: 5000,
           txDisi: async (v) => { giren += 1; await olana(() => giren === adet, 2000); await v.tek('SELECT 1'); },
         }));
-        assert.equal(isHavuzuBoyutu(isler), adet + 1);
         return await Promise.allSettled(isler.map((is) => isiBirKezCalistir(havuz, is)));
       } finally {
         await havuz.kapat();
@@ -427,7 +449,7 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
     const tikali = await kos(adet, 300);
     // Boş bağlantı yokken turlar birbirini bekler; süresi dolan tur hata alıp oturumunu bırakınca ötekiler sürebilir.
     assert.ok(tikali.some((s) => s.status === 'rejected'), 'iş sayısı kadar havuzda en az bir tur süre dolup hata alır');
-    // Tıkanan havuzda tur ayardaki süre dolunca hata alır; iş sayısı + 1 yetmeseydi bu koşu da hata verirdi.
+    // Tıkanan havuzda tur ayardaki süre dolunca hata alır; bir boş bağlantı yetmeseydi bu koşu da hata verirdi.
     const yeter = await kos(adet + 1, ayar.pg.baglantiSureMs);
     assert.deepEqual(yeter.map((s) => (s.status === 'fulfilled' ? s.value : String(s.reason))), ['tamam', 'tamam', 'tamam']);
   });
