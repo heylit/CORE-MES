@@ -4,7 +4,6 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { UretimEtiketiCevabi, UretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { kapsamDisiysaReddet } from '#cekirdek/kapsam.ts';
 import { istasyonGetir } from '../../istasyonlar/disari.ts';
-import { emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, etiketsizKalan, uretimEtiketiAdedi, URETIM_ETIKETI_KALANI } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { belgeNo, korumali } from './ortak.ts';
@@ -38,14 +37,13 @@ async function etiketBas(db: Db, k: Kullanici, g: UretimEtiketiGovdesi): Promise
       throw dogrulama(URETIM_ETIKETI_SATIR_YOK, 'malzemeId');
     }
     const anahtar = { konumId: bulunan.konumId, ...a };
-    const kollar = await emrinBirlesmisKollari(db, a.uretimEmriId);
     await sorgular.uretimEtiketiSatiriniKilitle(db, anahtar);
     // Kilidi bekleyen eşzamanlı aynı istek, ilkinin yazdığı kaydı burada bulur (UNIQUE ihlaline düşmez).
     const kilittenSonra = onceki ?? await sorgular.uretimEtiketiKaynaktan(db, kaynakKimligi);
-    const acik = async (): Promise<string> => bindenMetin((await sorgular.satirinAcikEtiketPaylari(db, anahtar, kollar)).reduce((t, e) => t + binde(e.acik), 0n));
+    const acik = async (): Promise<string> => bindenMetin((await sorgular.satirinAcikEtiketPaylari(db, anahtar)).reduce((t, e) => t + binde(e.acik), 0n));
     if (kilittenSonra) { const p = await acik(); return cevap(kilittenSonra, p, bindenMetin(etiketsizKalan(bulunan.satir.miktar, p))); }
     if (g.yeniden === true) {
-      const son = await sorgular.sonUretimEtiketi(db, anahtar, kollar);
+      const son = await sorgular.sonUretimEtiketi(db, anahtar);
       if (!son) throw dogrulama(URETIM_ETIKETI_YENIDEN_YOK, 'yeniden');
       const p = await acik();
       return cevap(son, p, bindenMetin(etiketsizKalan(bulunan.satir.miktar, p)));

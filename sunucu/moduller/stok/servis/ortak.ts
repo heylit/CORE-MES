@@ -8,7 +8,7 @@ import type { BakiyeSatiri, KaliteDurumu, Hareket } from '#paylasilan/sozlesme/s
 import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { emirNolari, emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
+import { emirNolari } from '../../uretim-emirleri/disari.ts';
 import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, teslimAdimiBul } from '../kurallar.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import * as sorgular from '../sorgular.ts';
@@ -219,7 +219,7 @@ export async function teslimYaz(db: Db, t: TeslimYenisi): Promise<number | null>
   if (id === null || t.uretimEmriId === null || t.kaliteDurumu !== 'serbest') return id;
   const anahtar = { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, uretimEmriId: t.uretimEmriId };
   await sorgular.uretimEtiketiSatiriniKilitle(db, anahtar);
-  const acik = (await sorgular.satirinAcikEtiketPaylari(db, anahtar, await emrinBirlesmisKollari(db, t.uretimEmriId))).map((e) => ({ etiketId: e.etiketId, acik: binde(e.acik) }));
+  const acik = (await sorgular.satirinAcikEtiketPaylari(db, anahtar)).map((e) => ({ etiketId: e.etiketId, acik: binde(e.acik) }));
   await sorgular.uretimEtiketiTeslimeBagla(db, etiketPayiDagit(binde(t.miktar), acik).baglar.map((b) => ({ etiketId: b.etiketId, teslimId: id, miktar: bindenMetin(b.miktar) })));
   return id;
 }

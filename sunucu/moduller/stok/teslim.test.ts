@@ -2497,7 +2497,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const it2 = await istek<TeslimCevabi & Hata>(itirazci, 'POST', `/stok/teslimler/${t2.govde.teslim.id}/itiraz`, { surum: surum2, neden: 'ORN ikinci itiraz' });
     assert.equal(it2.durum, 200, JSON.stringify(it2.govde));
     await al(teslimCevabi.parse(it2.govde).teslim.itiraz!.iadeTeslimId!, '30', itirazci);
-    const paylar = await o().vt.tx((db) => sorgular.satirinAcikEtiketPaylari(db, { konumId: konum, malzemeId: ym, partiId: parti, statuId: s10, uretimEmriId: e }, []));
+    const paylar = await o().vt.tx((db) => sorgular.satirinAcikEtiketPaylari(db, { konumId: konum, malzemeId: ym, partiId: parti, statuId: s10, uretimEmriId: e }));
     assert.deepEqual(paylar.map((x) => [x.etiketId, x.acik]), [[e1.etiket.id, '0.000'], [e2.etiket.id, '30.000']]);
     assert.equal((await satir()).etiketlenen, '30');
   });

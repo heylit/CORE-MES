@@ -1208,18 +1208,6 @@ function yoldaSonraki(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number
   return sonraki.istasyonId === null ? { yok: 'fason', adim, cikisOpNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
-// 4909: planlı birleşmeli kolun son adımından çıkan parça üst emirdeki birleşme adımına gider; kol bitmeden de yeri odur. Oraya varan parça kol
-// katılana kadar kolun emrinde görünür, kolun rotasında o istasyon yoktur: burada işlenecektir. Birleşme adımı fason ya da istasyonsuzsa yer
-// kol katılınca belli olur, son adım sayılır.
-export function kolunSonrakiYeri(s: SonrakiIstasyon, adimlar: readonly SepetAdimi[], birlesme: SepetAdimi | null, buradakiIstasyonId: number): SonrakiIstasyon {
-  if (birlesme === null || birlesme.istasyonId === null || !('yok' in s) || (s.yok !== 'son-adim' && s.yok !== 'rota-disi')) return s;
-  if (s.yok === 'rota-disi' && adimlar.some((a) => a.istasyonId === buradakiIstasyonId)) return s;
-  if (birlesme.istasyonId === buradakiIstasyonId) {
-    return { yok: 'ayni-istasyon', adim: { opNo: birlesme.opNo, ad: birlesme.ad ?? null }, cikisOpNo: [...adimlar].sort((a, b) => a.sira - b.sira).at(-1)?.opNo ?? birlesme.opNo };
-  }
-  return s.yok === 'son-adim' ? { istasyonId: birlesme.istasyonId, opNo: birlesme.opNo } : s;
-}
-
 // 4842: işlenmemiş hammadde son işlenmiş hâl değildir. Buradaki adımı onu girdi alan ilk adımdır (girdiOpNolari; rotada hiçbiri almıyorsa buradaki
 // ilk adım); sonraki yer o adımla başlayan aynı istasyondaki kesintisiz sıranın ardıdır. İstasyona rotada ikinci kez dönülüyorsa ilk
 // işlemden sonraki fason adım böyle görünür. Buradaki yer istasyon değilse (depo) sonraki yer o adımın kendisidir.
