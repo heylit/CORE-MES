@@ -184,4 +184,4 @@ export const ONAY_OLAYLARI: ReadonlySet<string> = new Set<BildirimTuru>([
 ]);
 export const ONAYLAR_SUZGECI = ':onaylar';
 // 5046: bu listedeki olay kapalıyken de bekleyen iş ve kararın sonucu Bildirim Merkezi'ne düşer (sunucuda `olayYazimi`).
-export const KAPALIYKEN_GELENLERE = 'Kapalıyken yalnız Bildirim Merkezi\'ne düşer; e-posta ve telefon gitmez.';
+export const KAPALIYKEN_GELENLERE = 'Kapalıyken yalnız Bildirim Merkezi\'ne düşer.';

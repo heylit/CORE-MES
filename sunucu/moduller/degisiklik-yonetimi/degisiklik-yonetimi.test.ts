@@ -341,12 +341,14 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.deepEqual([geriHaberi?.[0], geriHaberi?.[2]], [acanId, `/degisiklik-yonetimi/degisiklikler/emirler/${e.id}`]);
     assert.match(String(geriHaberi?.[1]), /Neden: Özet eksik$/);
     assert.equal(x.durum, 'revizyon_hazirlaniyor');
-    x = await tamam(acan, 'POST', `${K}/emirler/${e.id}/yayina-gonder`, { surum: x.surum });
+    // 5046: yayının sonucu ilk değil, son gönderene gider.
+    x = await tamam(tekIslemli.get('degisiklik-yonetimi.revizyon-hazirla') ?? '', 'POST', `${K}/emirler/${e.id}/yayina-gonder`, { surum: x.surum });
     await kod(onaylayan, `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'seri', sonUrunMalzemeId: 2147480000, ilkSeri: 120 }, surum: x.surum }, 400, /Son ürün/);
     x = await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'seri', sonUrunMalzemeId: mil, ilkSeri: 120 }, surum: x.surum });
     // Etki kaynağı bağlı (1644); bu parçanın açık emri ve stoğu yok: karar yok, kararlar koşulu tamam, ilk parça şartları bekler.
     assert.equal(x.durum, 'uygulamada');
-    assert.deepEqual((await haberler('emir-yayinlandi', e.id)).map((h) => h[0]), [acanId]);
+    assert.deepEqual((await haberler('emir-yayinlandi', e.id)).map((h) => h[0]), [x.gecmis.findLast((g) => g.olay === 'yayina_gonderildi')?.kisiId]);
+    assert.notEqual(x.gecmis.findLast((g) => g.olay === 'yayina_gonderildi')?.kisiId, acanId);
     assert.deepEqual(x.gecerlilik?.tur === 'seri' ? [x.gecerlilik.sonUrun.malzemeId, x.gecerlilik.ilkSeri] : null, [mil, 120]);
     assert.deepEqual(x.fai.map((f) => [f.kalemId, f.tur, f.durum, f.kanitVar]), [[k1.id, 'tam', 'bekliyor', false], [k2.id, 'kismi', 'bekliyor', false]]);
     assert.equal(x.kararlar.length, 0);
