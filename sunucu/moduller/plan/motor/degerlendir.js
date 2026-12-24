@@ -889,7 +889,7 @@ function tekHesap(calisma, kayit, kaynak, bugun, an, istek) {
   /* Kayıtlı plan büyümüş takvimle kurulmuş olabilir. Takvim onu kapsamasaydı plan kaydı döndürmeyen yollar (iyileştirmede daha iyisi yok,
      hamlenin eski gecikmesi) ötedeki adımı sessizce düşürüp eksik planla ölçerdi. */
   takvimPlanaGore(S.w, S.plan && S.plan.ops);
-  DG_BITEN = tmiBitenler((kaynak && kaynak.durum && kaynak.durum.emirler) || k, S.D);
+  DG_BITEN = tmiBitenler((kaynak && kaynak.durum && kaynak.durum.emirler) || k, S.D, (kaynak && kaynak.durum) || k);
   const n = tmiSaat(S.D, an); if (n != null && n >= 0) S.simdi = Math.floor(n * 4) / 4;
   saatSabitle(an, cxAl().ops.length);
   const zarf = sonuc => ({ dataVer: S.dataVer, baslangic: (S.D.meta && S.D.meta.baslangic) || null, simdi: cxAl().st.now, sonuc: { tur: istek.tur, ...sonuc } });

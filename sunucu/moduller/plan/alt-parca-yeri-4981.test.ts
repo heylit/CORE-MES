@@ -125,9 +125,9 @@ describe('4981: alt parça adımının emirdeki yeri', () => {
     }
   });
 
-  test('K4: dış kontrole alınan adım tezgâh tutmaz; geçen gün canlı çözümde düşülür', () => {
+  test('K4: dış kontrole alınan adım tezgâh tutmaz; geçen gün düşülür', () => {
     const y = yer(20, { stationId: null, setup: null, cycle: null, kontrolDisi: true, terminGun: 4, gecenGun: 1 }), x = kokpit(y).ops['1-Y1.20']!, c = canli(y);
-    assert.deepEqual([x.m, x.C - x.S], ['@~dis-kontrol', 96]);
+    assert.deepEqual([x.m, x.C - x.S], ['@~dis-kontrol', 72]);
     assert.deepEqual([c.adim('1-Y1', 20).tezgahlar, c.gun('1-Y1', 20)], [[], 3]);
   });
 
@@ -262,6 +262,23 @@ describe('4981: alt parça adımının emirdeki yeri', () => {
     for (const [op, a] of [[20, { stationId: '40', setup: 10, cycle: 20 }], [20, { setup: 15 }], [20, { cycle: 45 }], [30, ICERIDE]] as const) {
       const y = yer(op, a), k = kokpit(y).S.D.siparisler.find((s) => s.id === '1-Y1')!.adimYeri![String(op)] as RotaAdimi;
       assert.deepEqual(sure(k), sure(canli(y).adim('1-Y1', op)).filter((t) => t[0] !== '100'), JSON.stringify([op, a]));
+    }
+  });
+});
+
+describe('4984: alt parçada biten adımın yeri ve dış kontrolde geçen gün', () => {
+  test('K5: biten adımın yeri plana girmez, siparişin farkında kalır; canlı çözüm onu okumaz', () => {
+    const y: Adimlar = { 10: { durum: 'tamam', yer: undefined, bitenYer: { ...ROTADAKI[10], stationId: '40', setup: 10, cycle: 20 } } };
+    const r = kokpit(y), yersiz = kokpit({ 10: { durum: 'tamam', yer: undefined } });
+    assert.deepEqual(r.ops, yersiz.ops);
+    assert.deepEqual(sure(r.S.D.siparisler.find((s) => s.id === '1-Y1')!.adimYeri!['10'] as RotaAdimi)[0], ['400', 10, 20]);
+    assert.equal(canli(y).urun('1-Y1'), '60');
+  });
+
+  test('K7, K8, K10, K12: dış kontrolde geçen gün iki yolda aynı düşer', () => {
+    for (const [gecenGun, saat] of [[undefined, 96], [3, 24], [9, 0]] as const) {
+      const y = yer(20, { stationId: null, setup: null, cycle: null, kontrolDisi: true, terminGun: 4, ...(gecenGun === undefined ? {} : { gecenGun }) });
+      for (const [ad, o] of [['Kokpit', kokpit(y).ops], ['canlı', canli(y).coz()]] as const) assert.equal(o['1-Y1.20']!.C - o['1-Y1.20']!.S, saat, `${ad} ${String(gecenGun)}`);
     }
   });
 });

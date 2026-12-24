@@ -370,6 +370,7 @@ export function dugumleriCevir(e: EmirKaydi): NonNullable<DurumEmirleri['orders'
     gruplar.set(i.dugum.ad, [...(gruplar.get(i.dugum.ad) ?? []), i]);
   }
   if (gruplar.size === 0) return undefined;
+  const acik = acikEmirMi(e);
   const carpan = (d: string): number | null => {
     if (d === '0') return 1;
     const n = Number(gruplar.get(d)?.[0]?.dugum?.birimCarpani);
@@ -388,7 +389,7 @@ export function dugumleriCevir(e: EmirKaydi): NonNullable<DurumEmirleri['orders'
         opNo: a.opNo, kaynakOpNo: a.dugum!.kaynakOpNo, durum: a.durum,
         // 2694: firmasız fason emre gitmez (rota reddeder); gitse de "null" firma kimliği yazılmasın.
         ...(a.durum !== 'tamam' && a.kaynak?.tur === 'fason' && a.kaynak.id != null ? { fasonId: String(a.kaynak.id), terminGun: a.terminGun ?? null, ...(a.fasonSiparis != null ? { fasonSiparis: a.fasonSiparis } : {}) } : {}),
-        ...(a.durum !== 'tamam' ? { yer: emirYeri(a) } : {}),
+        ...(a.durum !== 'tamam' ? { yer: emirYeri(a) } : acik ? { bitenYer: emirYeri(a) } : {}),
         // 4375 a (Risk k1): yalnız sonlu ve sıfırdan büyük kalan yazılır; sözleşme pozitif ister, bozuk değer bütün cevabı düşürmesin.
         ...(a.durum === 'tamam' && a.beklemeKalanSaat !== undefined && Number.isFinite(a.beklemeKalanSaat) && a.beklemeKalanSaat > 0 ? { beklemeKalanSaat: a.beklemeKalanSaat } : {}),
       })),
@@ -517,7 +518,9 @@ export function fasonSiparisleriniYaz(
   }) }));
 }
 
-// Bitmemiş adımın emirdeki yeri: kök adımda opYer, alt düğüm adımında yer (1559 a).
+// Biten ya da iptal emir plana girmez: biten adımının yeri gönderilmez.
+const acikEmirMi = (e: EmirKaydi): boolean => e.durum !== 'bitti' && e.durum !== 'iptal';
+// Adımın emirdeki yeri: kök adımda opYer, alt düğüm adımında yer (1559 a); biten adımda opBitenYer ve bitenYer (4984).
 function emirYeri(i: EmirKaydi['isEmirleri'][number]): NonNullable<DurumEmirleri['opYer']>[string] {
   // 2694: firmasız fason emre gitmez (rota reddeder); gitse de "null" firma kimliği yazılmasın.
   const fason = i.kaynak?.tur === 'fason' && i.kaynak.id != null ? String(i.kaynak.id) : null;
@@ -550,6 +553,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
   const opProg: DurumEmirleri['opProg'] = {};
   const opSaglam: NonNullable<DurumEmirleri['opSaglam']> = {};
   const opYer: NonNullable<DurumEmirleri['opYer']> = {};
+  const opBitenYer: NonNullable<DurumEmirleri['opBitenYer']> = {};
   const opBekleme: NonNullable<DurumEmirleri['opBekleme']> = {};
   const orders = emirler.map((e): DurumEmirleri['orders'][number] => {
     // Sayfa kolu kol (n, m) geçerliyse rotanın n+1. adımından kurar; kol değilse emir kendi sırasıyla rotanın başından yürür.
@@ -564,8 +568,9 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       if (i.durum === 'calisiyor' && i.canliAdet !== null && i.canliAdet > 0) opProg[anahtar] = i.canliAdet;
       if (i.durum === 'tamam' && i.saglamAdet !== null) opSaglam[anahtar] = i.saglamAdet;
       if (i.durum === 'tamam' && i.beklemeKalanSaat !== undefined && Number.isFinite(i.beklemeKalanSaat) && i.beklemeKalanSaat > 0) opBekleme[anahtar] = i.beklemeKalanSaat;
-      if (e.kaynakRotaRevizyonId !== null && i.durum !== 'tamam') {
-        opYer[anahtar] = emirYeri(i);
+      if (e.kaynakRotaRevizyonId !== null) {
+        if (i.durum !== 'tamam') opYer[anahtar] = emirYeri(i);
+        else if (acikEmirMi(e)) opBitenYer[anahtar] = emirYeri(i);
       }
     }
     const dugumler = e.kaynakRotaRevizyonId === null ? undefined : dugumleriCevir(e);
@@ -586,7 +591,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       ...(e.besleme === undefined ? {} : { besleme: e.besleme }),
     };
   });
-  return { orders, opStatus, opProg, opSaglam, opYer, ...(Object.keys(opBekleme).length === 0 ? {} : { opBekleme }) };
+  return { orders, opStatus, opProg, opSaglam, opYer, ...(Object.keys(opBitenYer).length === 0 ? {} : { opBitenYer }), ...(Object.keys(opBekleme).length === 0 ? {} : { opBekleme }) };
 }
 
 const beklemeDakikasi = (x: string | null): number | null => { const n = metindenSayi(x); return n !== null && n > 0 ? n : null; };

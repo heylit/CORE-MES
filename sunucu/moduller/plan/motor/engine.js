@@ -80,8 +80,9 @@ const FASON_BEKLEME_AD='Bekleme';
 const satinAlinmazHatMi=f=>disKontrolHattiMi(f)||!!(f&&(f.satinAlinmaz||f.id===FASON_BEKLEME));
 function fasonBelirsizi(w){const g=w&&+w.fasonGun>0?+w.fasonGun:FASON_VARSAYILAN_GUN;return {id:FASON_BELIRSIZ,ad:FASON_BELIRSIZ_AD,hemen:true,sureGun:g,kapasite:null};}
 /* 4381 a: fasonun dönüş süresi (gün) adımındır: işlemin günü (c.gun: adımın termin günü, yoksa ayarın fason günü), yoksa hattın süresi
-   (sunucu çözümünün adım başına hattı), yoksa yok; firmaya senaryoda eklenen gecikme (ekGun, olay 'fason') üstüne eklenir */
-function donusGunu(c,f,yok){return (+(c&&c.gun)||+(f&&f.sureGun)||yok)+(+(f&&f.ekGun)||0);}
+   (sunucu çözümünün adım başına hattı), yoksa yok; dış kontrolde geçen gün (c.gecen) düşülür (emirler.js disKontrolGunu); firmaya senaryoda
+   eklenen gecikme (ekGun, olay 'fason') üstüne eklenir */
+function donusGunu(c,f,yok){return Math.max(0,(+(c&&c.gun)||+(f&&f.sureGun)||yok)-(+(c&&c.gecen)||0))+(+(f&&f.ekGun)||0);}
 function mesaiCarpani(D){const c=D&&D.planTL?+D.planTL.mesaiCarpan:NaN;return c>0?c:MESAI_CARPANI;}
 /* B-2483-12: ek mesai haftası pazartesi başlar (sunucu kurallar.ts haftaBasi ile aynı); gün plan başlangıcından sayılır */
 function haftaNo(D,gun){return Math.floor((gun+GUN.indexOf(wdOf(D,0)))/7);}
@@ -118,6 +119,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {string[]} [beklemeKilit]
     @property {any} [bitti]
     @property {Record<string, number>} [bekleKalan]
+    @property {Record<string, number>} [kontrolGecen] 4362: bitmemiş dış kontrol adımında geçen gün
     @property {any} [wipP]
     @property {any} [sabitYer]
     @property {Record<string, string>} [yersiz] 4869: sunucuda vardiyası tanımsız tezgâhın kuyruğundaki iş -> tezgâhı
@@ -372,7 +374,8 @@ function compile(st){olcekKur(st.w);
       /* 4381 a: firmalı fason (çıkış günlü hat) da adımın gününü taşır: termin günü, yoksa ayarın fason günü; firmanın süresi okunmaz.
          Hemen çıkan hat (firmasız, dış kontrol, sunucu çözümünün adım başına hattı) gününü kendi taşır */
       if(o.fason){const f=fasonFirmasi(o,id),h=FS[f];c.push((f===FASON_BELIRSIZ||f===FASON_DIS_KONTROL)&&+o.fasonGun>0?{m:'@'+f,fas:1,gun:+o.fasonGun}
-        :h&&!h.hemen?{m:'@'+f,fas:1,gun:+o.fasonGun>0?+o.fasonGun:FS[FASON_BELIRSIZ].sureGun}:{m:'@'+f,fas:1});}
+        :h&&!h.hemen?{m:'@'+f,fas:1,gun:+o.fasonGun>0?+o.fasonGun:FS[FASON_BELIRSIZ].sureGun}:{m:'@'+f,fas:1});
+        if(st.kontrolGecen&&st.kontrolGecen[id]>0)c[0].gecen=st.kontrolGecen[id];}
       else for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar){const mm=M[t.id];const cyc=(+t.cevrim||0)/60*x/(1-mm.pay);
         c.push({m:t.id,run:sureAdedi(os,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(os,tb,true)*cyc/mm.verim,pay:mm.pay});}
       if(o.fasonIzin&&A.fasonTalas&&FS[A.fasonTalas])c.push({m:'@'+A.fasonTalas,fas:1,opt:1});
@@ -1245,7 +1248,7 @@ function slack(plan,cx){
 
 /* 1379 a: kâr ve katkı payı siparişin bütün adımlarının maliyetini düşer; biten adım (st.bitti) plana girmediği için burada sayılır, yoksa yarı
    bitmiş sipariş tam gelirine karşı kalan maliyetle kârlı görünür. Hangi tezgâhta işlendiği motor verisinde yok: rotadaki ilk tanımlı tezgâh
-   (rotanın tercihi), sapmasız süre ve saat ücretiyle; fasonda fiyat × adet. Bilinmeyen kalem miss'e yazılır. Dönen: { mc, sc, fc, miss }. */
+   (rotanın tercihi; emirde yeri değiştiyse emirdeki), sapmasız süre ve saat ücretiyle; fasonda fiyat × adet, dış kontrol satın alınmaz. Bilinmeyen kalem miss'e yazılır. Dönen: { mc, sc, fc, miss }. */
 function bitenAdimMaliyeti(D, bitti, j) {
   const y = { mc: 0, sc: 0, fc: 0, miss: [] }; if (!bitti || !D) return y;
   const u = (D.urunler || []).find(x => x.id === j.urun); if (!u) return y;
@@ -1253,7 +1256,7 @@ function bitenAdimMaliyeti(D, bitti, j) {
   for (const adim of u.rota || []) {
     const o = emirAdimi(j, adim), id = j.id + '.' + o.k; if (!bitti[id]) continue;
     const ad = D.opAdet && D.opAdet[id] != null && isFinite(+D.opAdet[id]) ? +D.opAdet[id] : j.adet;
-    if (o.fason) { const f = (D.fasoncular || []).find(x => x.id === o.fason); if (!f || f.fiyat == null) y.miss.push('fason fiyatı'); else y.fc += f.fiyat * ad; continue; }
+    if (o.fason) { const f = (D.fasoncular || []).find(x => x.id === o.fason); if (o.fason === FASON_DIS_KONTROL || satinAlinmazHatMi(f)) continue; if (!f || f.fiyat == null) y.miss.push('fason fiyatı'); else y.fc += f.fiyat * ad; continue; }
     const t = (o.tezgahlar || []).find(x => (D.tezgahlar || []).some(m => m.id === x.id)); const m = t && D.tezgahlar.find(x => x.id === t.id);
     if (!m || m.ucret == null) { y.miss.push((m ? m.id : o.k) + ' saat ücreti'); continue; }
     y.mc += ad * (+t.cevrim || 0) / 60 / (m.verim || 1) * m.ucret; y.sc += (+t.ayar || 0) / 60 * (m.ucret + (+A.ayarciUcret || 0));
