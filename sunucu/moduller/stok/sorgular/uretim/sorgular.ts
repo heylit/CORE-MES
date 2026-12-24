@@ -605,19 +605,22 @@ export async function emrinStatuCevirmeleri(
   return { ileri, geriCevrilen: geri!.m };
 }
 // 4883: konumda bu hâldeki parçadan her emrin payı: emrin buraya getirdiği (çevirme, taşıma, geri alma) eksi buradan çıkardığı ve yola verdiği.
-// Aynı lot birden çok emrin olabilir; bakiye payı söylemez. partiler: emrin buraya getirdiği partiler. Emirsiz hareket kimsenin payı değildir.
+// Aynı lot birden çok emrin olabilir; bakiye payı söylemez. partiler: emrin burada hâlâ payı olan partiler (bütünü çıkmış parti emrin değildir:
+// satırda duran başkasınındır). Emirsiz hareket kimsenin payı değildir.
 export const statudekiEmirPaylari = (db: Db, a: { malzemeId: number; konumId: number; statuId: number | null }): Promise<{ uretimEmriId: number; miktar: string; partiler: (number | null)[] }[]> =>
   db.sorgu(
-    `SELECT x.emir AS "uretimEmriId", sum(x.miktar)::text AS miktar, COALESCE(array_agg(DISTINCT x.parti::float8) FILTER (WHERE x.giren), '{}') AS partiler
-       FROM (SELECT h.uretim_emri_id AS emir, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.miktar, true AS giren FROM stok_hareketi h
+    `SELECT n.emir AS "uretimEmriId", sum(n.net)::text AS miktar, COALESCE(array_agg(n.parti::float8) FILTER (WHERE n.net > 0), '{}') AS partiler
+       FROM (SELECT x.emir, x.parti, sum(x.miktar) AS net FROM (
+             SELECT h.uretim_emri_id AS emir, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.miktar FROM stok_hareketi h
               WHERE h.malzeme_id = $1 AND h.hedef_konum_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int AND h.uretim_emri_id IS NOT NULL
              UNION ALL
-             SELECT h.uretim_emri_id, h.parti_id, -h.miktar, false FROM stok_hareketi h
+             SELECT h.uretim_emri_id, h.parti_id, -h.miktar FROM stok_hareketi h
               WHERE h.malzeme_id = $1 AND h.kaynak_konum_id = $2 AND h.kaynak_statu_id IS NOT DISTINCT FROM $3::int AND h.uretim_emri_id IS NOT NULL
              UNION ALL
-             SELECT t.uretim_emri_id, t.parti_id, -t.miktar, false FROM stok_teslim t
+             SELECT t.uretim_emri_id, t.parti_id, -t.miktar FROM stok_teslim t
               WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.kaynak_konum_id = $2 AND t.statu_id IS NOT DISTINCT FROM $3::int AND t.uretim_emri_id IS NOT NULL) x
-      GROUP BY x.emir`, [a.malzemeId, a.konumId, a.statuId]);
+              GROUP BY x.emir, x.parti) n
+      GROUP BY n.emir`, [a.malzemeId, a.konumId, a.statuId]);
 // 4883: emrin adım hâline çevirdiği net miktar, istasyon başına.
 export const emrinNetCevirmeleri = (
   db: Db, a: { uretimEmriId: number; malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null },

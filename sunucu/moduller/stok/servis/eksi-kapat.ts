@@ -90,12 +90,13 @@ export async function eksiKapanisiHazirla(
     if (!karsiliklar.has(birim.id) && cevirmeVarMi(eksiler)) karsiliklar.set(birim.id, await kilitliKarsilik(db, t, birim, aile, eksiler[0]!.konumId));
     kapanis.push({ uretimEmriId, birim, aile, eksiler, kaynaklar: karsiliklar.get(birim.id) ?? [] });
   }
-  await eksiYerleriniKilitle(db, t, kapanis);
+  await eksiYerleriniKilitle(db, t.malzemeId, kapanis.flatMap((x) => x.eksiler.map((e) => ({ konumId: e.konumId, statuId: t.statuId }))));
   return kapanis;
 }
 // 4940: öteki emrin parçası eksiyi tam örtünce lotsuz satır yoktur, bakiye kilidi kapanışları sıraya koymaz: yer başına ayrı kilit. Bakiyeden önce.
-async function eksiYerleriniKilitle(db: Db, t: Pick<Gelen, 'malzemeId' | 'statuId'>, kapanis: EksiKapanisi): Promise<void> {
-  for (const konumId of [...new Set(kapanis.flatMap((x) => x.eksiler.map((e) => e.konumId)))].sort((a, b) => a - b)) await islemKilidiAl(db, `stok_eksi_kapanis:${String(konumId)}:${String(t.statuId ?? '')}`, t.malzemeId);
+async function eksiYerleriniKilitle(db: Db, malzemeId: number, yerler: readonly { konumId: number; statuId: number | null }[]): Promise<void> {
+  const sirali = [...yerler].sort((a, b) => a.konumId - b.konumId || (a.statuId ?? 0) - (b.statuId ?? 0));
+  for (const ad of new Set(sirali.map((y) => `stok_eksi_kapanis:${String(y.konumId)}:${String(y.statuId ?? '')}`))) await islemKilidiAl(db, ad, malzemeId);
 }
 const cevirmeVarMi = (eksiler: readonly sorgular.AcikEksi[]): boolean => eksiler.some((e) => e.cikis === null);
 type Dallar = Map<number, Awaited<ReturnType<typeof kollarinDallari>>>;
@@ -419,7 +420,7 @@ async function duranlaKapat(
     await etiketleriKilitle(db, malzemeId, eksi.kaynaklar);
     isler.push(...lotlar.map((l) => ({ gelen: { ...yerinde, partiId: l.partiId, uretimEmriId: l.sahip }, eksi })));
   }
-  for (const x of isler) await eksiYerleriniKilitle(db, x.gelen, [x.eksi]);
+  await eksiYerleriniKilitle(db, malzemeId, isler.flatMap((x) => x.eksi.eksiler.map((e) => ({ konumId: e.konumId, statuId: x.gelen.statuId }))));
   await siraliKilitle(db, ...isler.flatMap((x) => eksiKapanisiKilitleri(x.gelen, [x.eksi])));
   for (const x of isler) await eksiyiKapat(db, kisiId, x.gelen, 0n, [x.eksi]);
 }

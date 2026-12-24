@@ -184,6 +184,19 @@ describe('stok: ortak lotsuz satırda iki emrin parçası (gerçek PostgreSQL)',
     await alindi(t, 2);
     assert.deepEqual([await net(e), await net(c.e)], [{ op10: [2, 0], op20: [2, 0], ham: 0 }, YERINDE(3)]);
   });
+  test('eksisi lotuyla kapanmış emrin sayımı düşürülünce kendi lotlu ürünü geri çevrilir, öteki emrin lotsuz ürünü yerinde kalır', async () => {
+    await yeniFreze();
+    // D önce sayar: lotsuz satır, A nın lotlu satırından eskidir ve sırada öndedir.
+    const d = await eksili(2);
+    const a = await eksili(2);
+    await alindi(a.t, 2);
+    assert.deepEqual([await net(a.e), await net(d.e)], [KAPALI(2), ACIK(2)]);
+    await say(a.e.id, -1);
+    assert.deepEqual([await net(a.e), await net(d.e)], [{ op10: [1, 0], op20: [1, 0], ham: 0 }, ACIK(2)]);
+    await alindi(d.t, 2);
+    assert.deepEqual(await net(d.e), KAPALI(2));
+    await denge();
+  });
   test('H6: üretim etiketi basılmış parça örtülü satırda da lotsuz kalır', async () => {
     const x = await ortak(2, 3);
     await o().sahip.sorgu(
