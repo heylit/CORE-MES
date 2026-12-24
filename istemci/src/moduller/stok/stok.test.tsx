@@ -1251,7 +1251,7 @@ describe('Mal kabul', () => {
     const b = (id: number, malzemeId: number, partiId: number, etiket: string, miktar: string) => ({ ...BAKIYE, id, malzemeId, konumId: 77, konumKod: 'FSN-01', partiId, partiEtiketi: etiket, miktar });
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/konumlar': () => json(200, { satirlar: [konum], toplam: 1, sayfa: 1, sayfaBoyu: 200 } satisfies KonumlarCevabi),
-      'GET /stok/konumlar/77': () => json(200, { konum, raf: null, bakiyeler: [b(1, 905, 7, 'FP-1', '10.000'), b(2, 905, 8, 'FP-2', '4.000'), b(3, 906, 9, 'FP-3', '1.000')], haritaYeri: null, zemin: null, pasif: null } satisfies KonumAyrintiCevabi),
+      'GET /stok/konumlar/77': () => json(200, { konum, raf: null, bakiyeler: [b(1, 905, 7, 'FP-1', '10.000'), b(2, 905, 8, 'FP-2', '4.000'), b(3, 906, 9, 'FP-3', '1.000')], haritaYeri: null, zemin: null, pasif: null, sonHareketId: 90 } satisfies KonumAyrintiCevabi),
       'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
       'GET /stok/acik-siparis-satirlari': () => json(200, acik),
       'GET /stok/malzemeler/903/ozet': () => json(200, ozet(903, 'hizmet', 'Deneme kaplama hizmeti')),
@@ -1883,7 +1883,7 @@ describe('Lot etiketi ve LOT okutma (#1060)', () => {
 describe('Konum türü (#1304)', () => {
   const konum = (o: Partial<KonumAyrintiCevabi['konum']>): KonumAyrintiCevabi => ({
     konum: { id: 31, kod: 'HRD-01', tur: 'depo_zemini', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 3, ...o },
-    raf: null, bakiyeler: [], haritaYeri: null, zemin: null, pasif: null,
+    raf: null, bakiyeler: [], haritaYeri: null, zemin: null, pasif: null, sonHareketId: 90,
   });
   it('DEP-62: elle açılan konumun türü hurdaya çevrilir ve gövdeye yazılır', async () => {
     const istekler = sunucuKur(MUDUR, { 'GET /stok/konumlar/31': () => json(200, konum({})), 'POST /stok/konumlar/31/duzenle': () => json(200, { konum: konum({ tur: 'hurda' }).konum }) });
@@ -1952,7 +1952,7 @@ describe('Zemin ızgarası (#1304)', () => {
     const konum = { id: 41, kod: 'ALAN-9', tur: 'hurda', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 2, haritaGozId: null, haritaAlanId: 9, surum: 1 } as const;
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.etiket-merkezi'] }, {
       ...yollar,
-      'GET /stok/konumlar/41': () => json(200, { konum, raf: null, bakiyeler: [{ ...BAKIYE, id: 1, konumId: 41, konumKod: 'ALAN-9', miktar: '4.000' }, { ...BAKIYE, id: 2, malzemeAd: 'Deneme mil', konumId: 41, konumKod: 'ALAN-9', miktar: '1.500' }], haritaYeri: 'Hurda kasası', zemin: null, pasif: null } satisfies KonumAyrintiCevabi),
+      'GET /stok/konumlar/41': () => json(200, { konum, raf: null, bakiyeler: [{ ...BAKIYE, id: 1, konumId: 41, konumKod: 'ALAN-9', miktar: '4.000' }, { ...BAKIYE, id: 2, malzemeAd: 'Deneme mil', konumId: 41, konumKod: 'ALAN-9', miktar: '1.500' }], haritaYeri: 'Hurda kasası', zemin: null, pasif: null, sonHareketId: 90 } satisfies KonumAyrintiCevabi),
     });
     ac('/stok/depo?bolum=zemin');
     fireEvent.click(await screen.findByRole('button', { name: /Kare B2/ }));

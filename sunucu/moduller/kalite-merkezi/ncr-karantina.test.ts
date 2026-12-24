@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirNolari, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { partiKaliteDurumuYap } from '../stok/disari.ts';
@@ -197,12 +203,51 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     assert.deepEqual(await kalite(c.id), [['serbest', '2.000']]);
   });
 
+  // 4997: sayım red kararı vermez; sayımda bulunan red parça NCR'nin bırakmasını durdurmaz ama söylenir.
+  const redSay = async (emirId: number, sayilan: string): Promise<void> => {
+    const b = (await o().vt.tek<{ k: number; z: number; p: number; m: string }>(
+      "SELECT malzeme_id AS k, konum_id AS z, parti_id AS p, miktar::text AS m FROM stok_bakiye WHERE parti_id = $1 AND kalite_durumu = 'red'", [await parti(emirId)]))!;
+    const app = await uygulamaKur({ vt: o().vt, ayar: o().ayar, kimlik: kimlikCozucu(o().vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' } });
+    const yolla = async (yol: string, payload: object): Promise<void> => {
+      const c = await app.inject({ method: 'POST', url: `/api/stok/${yol}`, payload, headers: { cookie: String(giris.headers['set-cookie']).split(';')[0], [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } });
+      assert.equal(c.statusCode, 200, c.body);
+    };
+    await yolla('sayim', { konumId: b.z, satirlar: [{ malzemeId: b.k, partiId: b.p, kaliteDurumu: 'red', beklenenMiktar: b.m, sayilanMiktar: sayilan }] });
+    const f = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_sayim_farki WHERE durum = 'bekliyor'"))!;
+    await yolla(`sayim-farklari/${f.id}/onayla`, { surum: 1 });
+  };
+  test('4997 sayımdan sonra kapanış: eksikte duran kadar bırakılır; fazlada bırakılır, uyarı döner ve harekette yazar; yalnız sayımda bulunan red kalır', async () => {
+    const mrb = { mrb: 'Tamir (müşteri onaylı)', mrbGerekce: 'Müşteri onayı MO-1' };
+    const a = await stokluEmir(5), n1 = await ncr('ncr_y1', { emir: a.no, lot: '' });
+    await redSay(a.id, '4');
+    assert.equal((await kapat('ncr_y1', { emir: a.no, lot: '', ...mrb }, n1.surum)).uyari, undefined);
+    assert.deepEqual(await kalite(a.id), [['serbest', '4.000']]);
+
+    const b = await stokluEmir(5), n2 = await ncr('ncr_y2', { emir: b.no, lot: '' });
+    await redSay(b.id, '6');
+    assert.deepEqual((await o().vt.tx((db) => servis.karantinaPartileri(db, 'ncr_y2'))).partiler.map((x) => [x.redMiktar, x.sayimdaBulunan]), [['6', '1']]);
+    assert.match((await kapat('ncr_y2', { emir: b.no, lot: '', ...mrb }, n2.surum)).uyari ?? '', /sayımda bulunan parça da vardı/);
+    assert.deepEqual(await kalite(b.id), [['serbest', '6.000']]);
+    const son = await o().vt.tek<{ a: string }>('SELECT aciklama AS a FROM stok_hareketi WHERE parti_id = $1 ORDER BY id DESC LIMIT 1', [await parti(b.id)]);
+    assert.match(son!.a, /MRB kararı.*\(1 parça sayımda bulundu\)/);
+
+    const c = await stokluEmir(5), n3 = await ncr('ncr_y3', { emir: c.no, lot: '' });
+    // Hepsi eksik sayılmış; sonra gözde bir red parça bulunmuş (satır sayımda boş duruyordu).
+    await redSay(c.id, '0');
+    await o().sahip.sorgu(
+      "INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) SELECT malzeme_id, COALESCE(hedef_konum_id, kaynak_konum_id), parti_id, 'red', 1, now() FROM stok_hareketi WHERE parti_id = $1 ORDER BY id DESC LIMIT 1 ON CONFLICT DO NOTHING", [await parti(c.id)]);
+    await redSay(c.id, '3');
+    assert.match((await kapat('ncr_y3', { emir: c.no, lot: '', ...mrb }, n3.surum)).uyari ?? '', /sayımda bulunmuş, bu uygunsuzluğa bağlı değil/);
+    assert.deepEqual(await kalite(c.id), [['red', '3.000']]);
+  });
+
   // 320 a: kapanış parti başına serbest bırakılan miktarı alır; kalan red ve yerinde kalır.
   test('KM-K91 kısmi serbest bırakma: liste partinin red miktarını verir; verilen miktar serbest olur, kalan redde kalır; aşan miktar ve başka parti kapanışı yazdırmaz', async () => {
     const a = await stokluEmir(5);
     const n = await ncr('ncr_k1', { emir: a.no, lot: '' });
     const partiId = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_parti WHERE uretim_emri_id = $1', [a.id]))!.id;
-    assert.deepEqual(await o().vt.tx((db) => servis.karantinaPartileri(db, 'ncr_k1')), { partiler: [{ partiId, lotNo: a.lot, redMiktar: '5' }] });
+    assert.deepEqual(await o().vt.tx((db) => servis.karantinaPartileri(db, 'ncr_k1')), { partiler: [{ partiId, lotNo: a.lot, redMiktar: '5', sayimdaBulunan: null }] });
     assert.deepEqual(await o().vt.tx((db) => servis.karantinaPartileri(db, 'ncr_yok_k')), { partiler: [] });
     const kapatMiktarla = (miktarlar: { partiId: number; miktar: string }[]) => o().vt.tx((db) => servis.onayla(
       db, yonetici, 'ncr', 'ncr_k1', { no: 'ncr_k1', durum: 'Kapalı', emir: a.no, lot: '', mrb: 'Tamir (müşteri onaylı)', mrbGerekce: 'Müşteri onayı MO-1' }, n.surum, null, miktarlar));
@@ -231,7 +276,7 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu(
       `INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris, statu_id, kalite_durumu)
        SELECT malzeme_id, $2, parti_id, 2, ilk_giris, statu_id, kalite_durumu FROM stok_bakiye WHERE id = $1`, [b.id, krn]);
-    assert.deepEqual(await o().vt.tx((db) => servis.karantinaPartileri(db, 'ncr_k2')), { partiler: [{ partiId: b.parti, lotNo: a.lot, redMiktar: '5' }] });
+    assert.deepEqual(await o().vt.tx((db) => servis.karantinaPartileri(db, 'ncr_k2')), { partiler: [{ partiId: b.parti, lotNo: a.lot, redMiktar: '5', sayimdaBulunan: null }] });
     await o().vt.tx((db) => servis.onayla(
       db, yonetici, 'ncr', 'ncr_k2', { no: 'ncr_k2', durum: 'Kapalı', emir: a.no, lot: '', mrb: 'Tamir (müşteri onaylı)', mrbGerekce: 'Müşteri onayı MO-1' }, n.surum, b.konum, [{ partiId: b.parti, miktar: '4' }]));
     const yerler = await o().vt.sorgu<{ k: number; q: string; m: string }>(

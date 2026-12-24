@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BakiyeSatiri, KodCozCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { adetMi, aktarimKodlari, eksikMiktar, miktarDegistir, okutmaUygula, okutulmayanlar, SAYIM_BASI, sayimGovdesi, type SayimDurumu } from './okutarak-sayim.ts';
+import { adetMi, aktarimKodlari, eksikMiktar, gozuBirak, miktarDegistir, okutmaUygula, okutulmayanlar, SAYIM_BASI, sayimGovdesi, type SayimDurumu } from './okutarak-sayim.ts';
 
 // Okutarak sayım kuralları (1905): sentetik kayıtlar.
 const bakiye = (malzemeId: number, partiId: number | null): BakiyeSatiri => ({
@@ -8,7 +8,7 @@ const bakiye = (malzemeId: number, partiId: number | null): BakiyeSatiri => ({
   miktar: '10.000', ilkGiris: '2026-10-28T09:00:00+03:00', ambalaj: null, statuId: null, kaliteDurumu: 'serbest',
 });
 const konum = (id: number, kod: string, bakiyeler: BakiyeSatiri[]): KodCozCevabi => ({
-  tur: 'konum', bakiyeler,
+  tur: 'konum', bakiyeler, sonHareketId: 90,
   konum: { id, kod, tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: bakiyeler.length, haritaGozId: null, haritaAlanId: null, surum: 1 },
 });
 const ozet = (id: number, birim: string | null) => ({ id, tur: 'hammadde' as const, kod: `HM-${id}`, ad: `Deneme ${id}`, onayDurumu: 'onayli', kullanilabilir: true, birim });
@@ -74,34 +74,60 @@ describe('okutarak sayım', () => {
   });
 
   it('gövde: okutulan satırlar ve sistemde olup okutulmayanlar 0; aynı malzeme ve parti tek satır', () => {
-    const d = uygula(SAYIM_BASI, konum(41, 'A-01-1', [bakiye(1, 7), bakiye(2, 8), { ...bakiye(2, 8), id: 999, statuId: 3 }]), lot(1, 7), lot(1, 7));
+    const d = uygula(SAYIM_BASI, konum(41, 'A-01-1', [bakiye(1, 7), bakiye(2, 8)]), lot(1, 7), lot(1, 7));
     const g = d.gozler[0]!;
-    expect(okutulmayanlar(g)).toEqual([{ malzemeId: 2, partiId: 8 }]);
+    expect(okutulmayanlar(g).map((s) => [s.malzemeId, s.partiId])).toEqual([[2, 8]]);
     expect(sayimGovdesi(miktarDegistir(d, 41, 0, '3,5').gozler[0]!)).toEqual({
-      konumId: 41,
+      konumId: 41, okunanHareketId: 90,
       satirlar: [{ malzemeId: 1, partiId: 7, sayilanMiktar: '3.5' }, { malzemeId: 2, partiId: 8, sayilanMiktar: '0' }],
     });
   });
 
-  it('5003: gözde yalnız işlem görmüş ya da kararı bekleyen parçası olan lot sayılmaz; serbesti de varsa yalnız serbest satır yazılır', () => {
+  it('4997: lot gözde tek durumdaysa okutma o duruma yazılır; gövde durumu ve okunan miktarı taşır', () => {
     const islenmis = { ...bakiye(1, 7), statuId: 3 }, karantina = { ...bakiye(2, 8), kaliteDurumu: 'karar_bekliyor' as const };
-    const d = uygula(SAYIM_BASI, konum(41, 'A-01-1', [islenmis, karantina, bakiye(4, 9)]));
-    for (const c of [lot(1, 7), malzeme(1), lot(2, 8), malzeme(2)]) {
+    const d = uygula(SAYIM_BASI, konum(41, 'A-01-1', [islenmis, karantina]), lot(1, 7), malzeme(1), lot(2, 8));
+    expect(sayimGovdesi(d.gozler[0]!).satirlar).toEqual([
+      { malzemeId: 1, partiId: 7, statuId: 3, kaliteDurumu: 'serbest', sayilanMiktar: '2', beklenenMiktar: '10.000' },
+      { malzemeId: 2, partiId: 8, statuId: null, kaliteDurumu: 'karar_bekliyor', sayilanMiktar: '1', beklenenMiktar: '10.000' },
+    ]);
+  });
+
+  it('4997: lotun iki durumu varsa okutma hepsini açar, adet elle yazılır; yazılmadan kayıt olmaz', () => {
+    const d = uygula(SAYIM_BASI, konum(41, 'A-01-1', [{ ...bakiye(1, 7), statuId: 3 }, bakiye(1, 7)]));
+    const r = okutmaUygula(d, 'LOT:LT-7', lot(1, 7));
+    expect(r.sonuc).toMatchObject({ ton: 'uyari', baslik: 'Deneme 1: 2 durumu ayrı yaz' });
+    expect(r.durum.gozler[0]!.satirlar.map((s) => [s.statuId, s.elle, s.miktar])).toEqual([[null, true, ''], [3, true, '']]);
+    expect(eksikMiktar(r.durum.gozler[0]!)).toHaveLength(2);
+    // İkinci okutma yazılanı değiştirmez, satır çoğaltmaz.
+    const yazili = miktarDegistir(r.durum, 41, 1, '4');
+    expect(okutmaUygula(yazili, 'LOT:LT-7', lot(1, 7)).durum.gozler[0]!.satirlar).toEqual(yazili.gozler[0]!.satirlar);
+  });
+
+  it('4997: lotu bilinmeyen işlenmiş yığın aynı malzemenin okutulan lotuyla birlikte açılır; başka malzeme tek satır kalır', () => {
+    const d = uygula(SAYIM_BASI, konum(41, 'A-01-1', [{ ...bakiye(1, null), statuId: 3 }, bakiye(4, 9)]));
+    expect(okutmaUygula(d, 'LOT:LT-7', lot(1, 7)).durum.gozler[0]!.satirlar.map((s) => [s.partiId, s.statuId])).toEqual([[7, null], [null, 3]]);
+    expect(okutmaUygula(d, 'LOT:LT-9', lot(4, 9)).durum.gozler[0]!.satirlar.map((s) => [s.partiId, s.elle])).toEqual([[9, false]]);
+  });
+
+  it('4997: firmada yalnız serbest satır sayılır; öteki durumdaki lot okutulunca eklenmez, 0 da yazılmaz (reddedilen)', () => {
+    const firma = konum(41, 'FSN-01', [{ ...bakiye(1, 7), statuId: 3 }, bakiye(4, 9)]);
+    const d = uygula(SAYIM_BASI, { ...firma, konum: { ...(firma as Extract<KodCozCevabi, { tur: 'konum' }>).konum, tur: 'fason' } } as KodCozCevabi);
+    for (const c of [lot(1, 7), malzeme(1)]) {
       const r = okutmaUygula(d, 'KOD', c);
       expect(r.sonuc.ton).toBe('hata');
       expect(r.durum).toBe(d);
     }
-    // Gözde duran, sayılmayan satır "okutulmadı" da sayılmaz: serbest satıra 0 yazılmaz.
     expect(sayimGovdesi(d.gozler[0]!).satirlar).toEqual([{ malzemeId: 4, partiId: 9, sayilanMiktar: '0' }]);
-    const iki = okutmaUygula(uygula(SAYIM_BASI, konum(41, 'A-01-1', [islenmis, bakiye(1, 7)])), 'LOT:LT-7', lot(1, 7));
-    expect(iki.sonuc).toMatchObject({ ton: 'tamam' });
-    expect(iki.sonuc.alt).toContain('işlem görmüş ya da kararı bekleyen parçayı katma');
-    expect(sayimGovdesi(iki.durum.gozler[0]!).satirlar).toEqual([{ malzemeId: 1, partiId: 7, sayilanMiktar: '1' }]);
-    const baskaLot = okutmaUygula(uygula(SAYIM_BASI, konum(41, 'A-01-1', [islenmis, bakiye(1, 8)])), 'MLZ:1', malzeme(1));
-    expect(baskaLot.sonuc).toMatchObject({ ton: 'tamam', alt: 'Göz A-01-1 · işlem görmüş ya da kararı bekleyen parçayı katma' });
-    // Eksi satır parça değildir; gözde bulunan başka lot da eskisi gibi eklenir.
-    expect(okutmaUygula(uygula(SAYIM_BASI, konum(41, 'A-01-1', [{ ...islenmis, miktar: '-3.000' }])), 'LOT:LT-7', lot(1, 7)).sonuc.ton).toBe('tamam');
-    expect(okutmaUygula(d, 'LOT:LT-5', lot(1, 5)).sonuc.ton).toBe('tamam');
+  });
+
+  it('4997: hafızadan aktarılan sayım okunan son hareketi göndermez; bırakılan göz yeniden okutulunca güncel açılır', () => {
+    const elle = uygula(SAYIM_BASI, konum(41, 'A-01-1', [bakiye(1, 7)]));
+    const aktarilan = okutmaUygula(elle, 'LOT:LT-7', lot(1, 7), true).durum;
+    expect(sayimGovdesi(elle.gozler[0]!).okunanHareketId).toBe(90);
+    expect(sayimGovdesi(aktarilan.gozler[0]!).okunanHareketId).toBeUndefined();
+    const birakilan = gozuBirak(aktarilan, 41);
+    expect(birakilan).toEqual({ gozler: [], acik: null });
+    expect(uygula(birakilan, konum(41, 'A-01-1', [])).gozler[0]!.sistem.satirlar).toEqual([]);
   });
 
   it('hafıza aktarımı: her satır bir okutma, boş satır ve CR atılır', () => {

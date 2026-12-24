@@ -8,7 +8,7 @@ const bakiye = (malzemeId: number, partiId: number | null, konumId: number, konu
   miktar, ilkGiris: '2026-10-28T09:00:00+03:00', ambalaj: null, statuId: null, kaliteDurumu: 'serbest',
 });
 const goz = (id: number, kod: string): KodCozCevabi => ({
-  tur: 'konum', bakiyeler: [],
+  tur: 'konum', bakiyeler: [], sonHareketId: 90,
   konum: { id, kod, tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 1 },
 });
 const ozet = (id: number) => ({ id, tur: 'hammadde' as const, kod: `HM-${id}`, ad: `Deneme ${id}`, onayDurumu: 'onayli' as const, kullanilabilir: true, birim: 'adet' });

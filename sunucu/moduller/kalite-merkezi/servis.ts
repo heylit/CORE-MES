@@ -27,7 +27,7 @@ import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri }
 import { gkkTalepBilgileri, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { fasonDonusunuIsle, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri, iadeSatirlari, partilerinIadeSatirlari } from '../stok/disari.ts';
+import { fasonDonusunuIsle, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri, partilerinSayimdaBulunanRedi, iadeSatirlari, partilerinIadeSatirlari } from '../stok/disari.ts';
 import {
   acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
 } from '../uretim-emirleri/disari.ts';
@@ -341,12 +341,17 @@ async function karantinadanSerbestBirak(
   const { partiler, kalanlar } = await birakilacakPartiler(db, kimlik, govde);
   const miktarlar = new Map(serbestMiktarlar.map((m) => [m.partiId, m.miktar]));
   if ([...miktarlar.keys()].some((p) => !partiler.includes(p))) throw dogrulama(ILETILER.serbestMiktarParti, 'serbestMiktarlar');
-  const aciklama = `Uygunsuzluk ${ncrNo(kimlik, govde)} MRB kararı: ${metinAlani(govde.mrb) ?? ''}`;
+  const karar = `Uygunsuzluk ${ncrNo(kimlik, govde)} MRB kararı: ${metinAlani(govde.mrb) ?? ''}`;
+  // 4997: miktar sorulmadan bırakılan lotta sayımda bulunan parça varsa hem kapatana hem stok hareketine yazılır.
+  const sayimda = new Map((await partilerinSayimdaBulunanRedi(db, partiler)).map((x) => [x.partiId, x.miktar]));
   const fasonAdimlari = await fasonAdimlariniKilitle(db, partiler);
   let kontrolsuz = false;
   const redler = miktarlar.size === 0 ? new Map() : await partilerinRedBakiyeleri(db, [...miktarlar.keys()]);
   for (const partiId of partiler) {
     const miktar = miktarlar.get(partiId);
+    const bulunan = miktar === undefined ? sayimda.get(partiId) : undefined;
+    const aciklama = bulunan === undefined ? karar : `${karar} (${bulunan} parça sayımda bulundu)`;
+    if (bulunan !== undefined) kalanlar.add(ILETILER.sayimdaBulunanBirakildi);
     if (miktar === undefined) {
       kontrolsuz = (await karantinadanBirak(db, kisiId, { partiId, hedefKonumId, aciklama, fasonDonusu: true })).some((t) => t.fason?.kontrolsuz === true) || kontrolsuz;
       await partiKaliteDurumuYap(db, kisiId, { partiId, hedef: 'serbest', aciklama, fasonBekleyeniKalsin: true });
@@ -379,10 +384,12 @@ async function birakilacakPartiler(db: Db, kimlik: string, govde: Govde): Promis
     for (const p of (await ncrPartileri(db, a)).partiler) tutulan.add(p);
   }
   const redGirisleri = await partilerinRedGirisleri(db, adaylar);
+  const sayimda = new Set((await partilerinSayimdaBulunanRedi(db, adaylar)).map((x) => x.partiId));
   const partiler: number[] = [];
   for (const partiId of adaylar) {
     const sonuc = serbestBirakmaSonucu(redGirisleri.get(partiId) ?? [], birakilabilen, tutulan.has(partiId));
     if (sonuc === 'acikNcr') kalanlar.add(ILETILER.karantinadaAcikNcr);
+    if (sonuc === 'redYok' && sayimda.has(partiId)) kalanlar.add(ILETILER.karantinadaSayim);
     if (sonuc === 'ncrDisiRed') kalanlar.add(ILETILER.karantinadaNcrDisiRed);
     if (sonuc === 'birak') partiler.push(partiId);
   }
@@ -396,8 +403,11 @@ export async function karantinaPartileri(db: Db, kimlik: string): Promise<KmKara
   const { partiler } = await birakilacakPartiler(db, kimlik, govde);
   const redler = await partilerinRedBakiyeleri(db, partiler);
   const girisler = await partiGirisZamanlari(db, partiler);
+  const sayimda = new Map((await partilerinSayimdaBulunanRedi(db, partiler)).map((x) => [x.partiId, x.miktar]));
   return {
-    partiler: partiler.map((partiId) => ({ partiId, lotNo: girisler.get(partiId)?.lotNo ?? null, redMiktar: redToplami(redler.get(partiId) ?? []) })),
+    partiler: partiler.map((partiId) => ({
+      partiId, lotNo: girisler.get(partiId)?.lotNo ?? null, redMiktar: redToplami(redler.get(partiId) ?? []), sayimdaBulunan: sayimda.get(partiId) ?? null,
+    })),
   };
 }
 

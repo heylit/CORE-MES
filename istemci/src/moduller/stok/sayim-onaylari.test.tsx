@@ -12,12 +12,13 @@ const bakiye: BakiyeSatiri = {
 };
 const KONUM: KonumAyrintiCevabi = {
   konum: { id: 41, kod: 'A-01-1', tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 3 },
-  raf: null, bakiyeler: [bakiye], haritaYeri: null, zemin: null, pasif: null,
+  raf: null, bakiyeler: [bakiye], haritaYeri: null, zemin: null, pasif: null, sonHareketId: 90,
 };
 const fark = (o: Partial<SayimFarki>): SayimFarki => ({
   id: 9, konumId: 41, konumKod: 'A-01-1', depoId: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', partiId: 77, partiEtiketi: 'LOT-DENEME-77', sistemMiktar: '10.000',
   sayilanMiktar: '7.000', fark: '-3', guncelMiktar: '8.000', sayanKisiId: 5, sayanAd: 'Deneme Depocu', sayimZamani: '2026-11-01T09:00:00+03:00', durum: 'bekliyor',
-  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null, dortGozsuz: false, acikEmirNo: null, baskaDurumda: false, ...o,
+  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null, dortGozsuz: false, acikEmirNo: null, baskaDurumda: false,
+  statuId: null, kaliteDurumu: 'serbest', yalnizRet: false, ayiranlar: [], notlar: [], ...o,
 });
 // Dört göz açık: 1279 a'nın eski davranışı.
 const LISTE: SayimFarklariCevabi = {
@@ -43,14 +44,32 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     expect(screen.queryByRole('button', { name: /Kör sayım/ })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /^Sayım/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Kör sayım/ }));
-    const sayim = await screen.findByRole('table', { name: 'Gözdeki stok' });
+    const sayim = await screen.findByRole('table', { name: 'Sayılacak satırlar' });
     expect(within(sayim).queryByText('10')).toBeNull();
     expect(within(sayim).queryByText('Sistemde')).toBeNull();
-    fireEvent.change(within(sayim).getByLabelText('Sayılan Deneme flanş'), { target: { value: '7' } });
+    fireEvent.change(within(sayim).getByLabelText('Sayılan Deneme flanş LOT-DENEME-77'), { target: { value: '7' } });
     fireEvent.click(screen.getByRole('button', { name: /Sayımı kaydet/ }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')).toBe(true));
-    expect(istekler.find((i) => i.yol === '/stok/sayim')!.govde).toEqual({ konumId: 41, satirlar: [{ malzemeId: 921, partiId: 77, sayilanMiktar: '7' }] });
+    expect(istekler.find((i) => i.yol === '/stok/sayim')!.govde).toEqual({ konumId: 41, okunanHareketId: 90, satirlar: [{ malzemeId: 921, partiId: 77, sayilanMiktar: '7' }] });
     expect(await screen.findByText(/1 fark onaya gitti; onay yetkisi olan biri onaylayınca/)).toBeTruthy();
+  });
+
+  it('4997: farkın durumu, ayıran emir ve notlar yazar; yalnız reddedilebilen fark onaylanamaz', async () => {
+    sunucuKur(ONAYCI, {
+      'GET /stok/sayim-farklari': () => json(200, { ...LISTE, farklar: [
+        fark({ id: 21, malzemeAd: 'Deneme burç', kaliteDurumu: 'karar_bekliyor', ayiranlar: [{ emirNo: 'ORN-UE-9', miktar: '2.000' }], notlar: ['Deneme notu'] }),
+        fark({ id: 22, malzemeAd: 'Deneme kovan', yalnizRet: true }),
+      ] }),
+    });
+    ac('/stok/sayim-onaylari');
+    const burc = (await screen.findByText(/Deneme burç/)).closest('tr')!;
+    expect(burc.textContent).toContain('Karar bekliyor');
+    expect(burc.textContent).toContain('Ayıran: ORN-UE-9 (2)');
+    expect(burc.textContent).toContain('Deneme notu');
+    expect(within(burc).getByRole<HTMLButtonElement>('button', { name: /Onayla/ }).disabled).toBe(false);
+    const kovan = screen.getByText(/Deneme kovan/).closest('tr')!;
+    expect(within(kovan).getByRole<HTMLButtonElement>('button', { name: /Onayla/ }).disabled).toBe(true);
+    expect(within(kovan).getByRole<HTMLButtonElement>('button', { name: /Reddet/ }).disabled).toBe(false);
   });
 
   it('onaylayan başkasının farkını onaylar, kendi sayımını onaylayamaz; red nedensiz gitmez; eşik sürümle kaydedilir', async () => {

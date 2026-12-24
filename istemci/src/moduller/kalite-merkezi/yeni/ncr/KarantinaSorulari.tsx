@@ -49,7 +49,7 @@ function MiktarPenceresi({ partiler, bitir }: { partiler: KarantinaPartisi[]; bi
       alt={<><Dugme onClick={() => bitir(null)}>Vazgeç</Dugme><Dugme tur="birincil" onClick={tamam}>NCR'yi kapat</Dugme></>}>
       <p>Kalan miktar karantinada kalır.</p>
       {partiler.map((p, i) => (
-        <Girdi key={p.partiId} etiket={`Lot ${p.lotNo ?? p.partiId} (red: ${p.redMiktar})`} inputMode="decimal" value={degerler[i] ?? ''}
+        <Girdi key={p.partiId} {...(p.sayimdaBulunan === null ? {} : { ipucu: `${p.sayimdaBulunan} parçası sonradan sayımda bulundu.` })} etiket={`Lot ${p.lotNo ?? p.partiId} (red: ${p.redMiktar})`} inputMode="decimal" value={degerler[i] ?? ''}
           onChange={(o) => degerlerYaz((d) => d.map((x, j) => (j === i ? o.target.value : x)))} />
       ))}
     </Pencere>

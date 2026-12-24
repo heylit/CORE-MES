@@ -1,5 +1,6 @@
 import type { BakiyeSatiri, KodCozCevabi, SayimGovdesi, SeriSatiri, TasimaGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
+import type { SayimYigini } from '#paylasilan/sayim-yigini.ts';
 import { miktarDegistir, okutmaUygula, SAYIM_BASI, sayimGovdesi } from './okutarak-sayim.ts';
 
 // Seri liste (1915): telefonda seçimsiz toplanan okutmalar bilgisayarda anlamlandırılır. Saf: satırlar ve kod çözümleri girer,
@@ -70,13 +71,16 @@ export function sayimPlani(b: SeriBlogu, secili: ReadonlySet<number>, coz: Coz):
   if (!b.goz) return { hata: 'Göz okutulmadan sayım olmaz' };
   const goz = coz(b.goz.kod);
   if (!goz || goz.tur !== 'konum') return { hata: 'Göz çözülemedi' };
-  let d = okutmaUygula(SAYIM_BASI, b.goz.kod, goz).durum;
+  // Telefonda toplanan liste gözden sonra çözülür: okunan son hareket sayımın başını göstermez.
+  let d = okutmaUygula(SAYIM_BASI, b.goz.kod, goz, true).durum;
+  const haric: SayimYigini[] = [];
   const satirIdler = [b.goz.id], atlanan: Atlanan[] = [];
   for (const s of b.satirlar.filter((x) => secili.has(x.id) && secilebilir(x))) {
     const c = coz(s.kod);
     if (!c) { atlanan.push({ satirId: s.id, neden: 'Kod çözülemedi' }); continue; }
     const r = okutmaUygula(d, s.kod, c);
     if (r.sonuc.ton === 'hata') { atlanan.push({ satirId: s.id, neden: r.sonuc.baslik }); continue; }
+    if (r.acilan.length > 1) { atlanan.push({ satirId: s.id, neden: 'Gözde birden çok durumu var; Göz say\'dan sayın' }); haric.push(...r.acilan); continue; }
     d = r.durum;
     const g = d.gozler[0]!;
     const st = stoklu(c)!;
@@ -84,7 +88,7 @@ export function sayimPlani(b: SeriBlogu, secili: ReadonlySet<number>, coz: Coz):
     d = miktarDegistir(d, g.konumId, i, s.adet ?? '0');
     satirIdler.push(s.id);
   }
-  return { govde: sayimGovdesi(d.gozler[0]!), satirIdler, atlanan };
+  return { govde: sayimGovdesi(d.gozler[0]!, haric), satirIdler, atlanan };
 }
 
 export function csvMetni(satirlar: readonly SeriSatiri[], ad: (s: SeriSatiri) => string): string {
