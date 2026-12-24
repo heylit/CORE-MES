@@ -243,7 +243,7 @@ export function kurulumTezgahEngeli(durum: unknown, makineler: readonly TezgahMa
   if (typeof kimlik !== 'string' || kimlik === '') return 'Tezgâh seçilmedi; tezgâhı seçip yeniden deneyin.';
   const m = makineler.find((x) => tezgahKimligi({ makineId: x.id, kod: x.kod }) === kimlik);
   if (m === undefined) return 'Seçili tezgâh İstasyonlar\'daki makinelerde yok; tezgâhı yeniden seçin.';
-  const { engel } = tezgahUyumu({ ad: `${m.kod} · ${m.ad}`, istasyonId: m.istasyonId }, istasyon);
+  const { engel } = tezgahUyumu({ ad: m.kod, istasyonId: m.istasyonId }, istasyon);
   if (engel !== null) return engel;
   return nesneMi(d['tools']) && Array.isArray(d['tools'][kimlik]) ? null : 'Tezgâhın magazini kaydedilmedi; ekranı yenileyip yeniden deneyin.';
 }
