@@ -9,12 +9,13 @@ const satir = (i: number, belgeId: number | string, otif: 'evet' | 'hayir' | 'be
   anahtar: `s${String(i)}`, belgeId, belgeNo: `ORN-TP-${String(i)}`, kalemSira: 1, takvimSira: i === 1 ? 2 : null,
   firma: { id: 1, ad: 'ORN-Firma uzun adlı örnek' }, malzeme: { no: null, kod: 'ORN-KOD-0001', ad: null }, miktar: '1250', termin: '2026-11-05',
   fiiliGun: otif === 'beklemede' ? null : '2026-11-07', teslimEdilen: otif === 'beklemede' ? '0' : '1250', sapmaGun: otif === 'beklemede' ? null : 2,
-  otd: otif === 'evet' ? 'evet' : otif, inFull: otif === 'beklemede' ? 'beklemede' : 'evet', otif, kokNeden: null,
+  otd: otif === 'evet' ? 'evet' : otif, inFull: otif === 'beklemede' ? 'beklemede' : 'evet', otif, suruyor: false, kokNeden: null,
 });
 const govde = (belge: (i: number) => number | string) => ({
   rapor: '2026-12-10',
-  satirlar: [satir(1, belge(1), 'hayir'), satir(2, belge(2), 'evet'), satir(3, belge(3), 'beklemede')],
-  ozet: { otd: oran(1, 2), inFull: oran(2, 2), otif: oran(1, 2), degerlendirilen: 2, beklemede: 1 },
+  satirlar: [satir(1, belge(1), 'hayir'), satir(2, belge(2), 'evet'), satir(3, belge(3), 'beklemede'),
+    { ...satir(4, belge(4), 'beklemede'), fiiliGun: '2026-11-03', teslimEdilen: '500', suruyor: true }],
+  ozet: { otd: oran(1, 2), inFull: oran(2, 2), otif: oran(1, 2), degerlendirilen: 2, beklemede: 2 },
   pareto: { nedenler: [], secilmedi: 1 },
 });
 const ARALIK = 'donem=aralik&baslangic=2026-11-01&bitis=2026-11-30';
@@ -33,6 +34,7 @@ async function denetle(page: Page): Promise<void> {
   await expect(page.getByText('Termin 05.11.2026').first()).toBeVisible();
   await expect(page.getByText('Son sevk 07.11.2026').first()).toBeVisible();
   await page.getByText('OTIF: Beklemede').first().scrollIntoViewIfNeeded();
+  await expect(page.getByText('OTIF: Sürüyor').first()).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 }
 

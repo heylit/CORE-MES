@@ -63,8 +63,27 @@ describe('OTD, In-Full, OTIF (4324, kullanıcının tarifi)', () => {
     assert.deepEqual([o.otd.payda, o.otd.oran], [1, 1]);
   });
 
-  test('beklemede, kismi teslim gelmis ama termin gelmedi: fiili gun var oldugu icin olculur', () => {
-    assert.deepEqual(sonuc(satir('10', '2026-12-15', ['2026-12-09', '4'])), ['evet', 'hayir', 'hayir']);
+  test('suruyor (4935): kismi teslim, termin gelmedi ya da bugun -> Beklemede x3, orana girmez; fiili gun ve adet gorunur', () => {
+    for (const termin of ['2026-12-15', '2026-12-10']) {
+      const r = otifSatiri(satir('10', termin, ['2026-12-09', '4']), AYAR);
+      assert.deepEqual(r, { fiiliGun: '2026-12-09', teslimEdilen: '4', otd: 'beklemede', inFull: 'beklemede', otif: 'beklemede', sapmaGun: null, terminYok: false, suruyor: true }, termin);
+      assert.deepEqual([otifOzeti([r]).otd.payda, otifOzeti([r]).inFull.payda, otifOzeti([r]).otif.payda, otifOzeti([r]).beklemede], [0, 0, 0, 1]);
+    }
+  });
+
+  test('suruyor biter: termin gecince kismi satir 4324 tarifiyle olculur; miktar tamamlaninca termin beklenmeden olculur', () => {
+    const gecti = otifSatiri(satir('10', '2026-12-09', ['2026-12-08', '4']), AYAR);
+    assert.deepEqual([gecti.otd, gecti.inFull, gecti.otif, gecti.sapmaGun, gecti.suruyor], ['evet', 'hayir', 'hayir', -1, false]);
+    const tam = otifSatiri(satir('10', '2026-12-15', ['2026-12-08', '4'], ['2026-12-09', '6']), AYAR);
+    assert.deepEqual([tam.otd, tam.inFull, tam.otif, tam.suruyor], ['evet', 'evet', 'evet', false]);
+  });
+
+  test('suruyor: iade tamamlanmis satiri yeniden acar; erken sinirin disindaki kismi teslim de surer; teslimsiz ve terminsiz satir surmez', () => {
+    assert.equal(otifSatiri(satir('10', '2026-12-15', ['2026-12-08', '10'], ['2026-12-09', '-3']), AYAR).suruyor, true);
+    assert.deepEqual(sonuc(satir('10', '2026-12-15', ['2026-12-01', '4']), { ...AYAR, erkenSinirGun: 3 }), ['beklemede', 'beklemede', 'beklemede']);
+    assert.equal(otifSatiri(satir('10', '2026-12-15'), AYAR).suruyor, false);
+    assert.equal(otifSatiri(satir('10', '2026-12-15', ['2026-12-08', '4'], ['2026-12-09', '-4']), AYAR).suruyor, false);
+    assert.equal(otifSatiri(satir('10', null, ['2026-12-08', '4']), AYAR).suruyor, false);
   });
 
   test('fazla teslim: In-Full Evet', () => {
