@@ -1,5 +1,6 @@
 import type { BelirsizPersonel, KartDurumu, KartTuru, KimlikTuru, Neden, YoklamaPlani, Ziyaret } from '#paylasilan/sozlesme/nizamiye.ts';
-import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { saatMetni as saat } from '../../ortak/veri/zaman-metni.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 
@@ -24,9 +25,18 @@ export const ZIYARET_DURUM_ADLARI: Record<Ziyaret['durum'], string> = { beklenen
 
 // Ön kayıtlı ziyaretçi bu kadar gecikince satırda uyarı çıkar.
 export const GECIKME_DK = 15;
+const ONERILEN_SAAT = 10;
 
-export const saat = (zaman: string | null): string => (zaman === null ? '—' : tesisSaati(Date.parse(zaman)).slice(11));
-export const tarihSaat = (zaman: string | null): string => (zaman === null ? '—' : tesisSaati(Date.parse(zaman)));
+export { saatMetni as saat, tarihSaatMetni as tarihSaat } from '../../ortak/veri/zaman-metni.ts';
+
+// Ön kaydın önerilen günü ve saati: sabah 10:00; o saat geçtiyse sıradaki tam saat, gün bittiyse ertesi sabah. Geçmiş saat önerilmez.
+export function onerilenBeklenen(simdi: number): { gun: string; saat: string } {
+  const gun = tesisGunu(simdi);
+  const sonraki = Number(tesisSaati(simdi).slice(11, 13)) + 1;
+  if (sonraki <= ONERILEN_SAAT) return { gun, saat: `${String(ONERILEN_SAAT)}:00` };
+  if (sonraki > 23) return { gun: tesisGunu(tesisGunBasi(gun) + 86_400_000), saat: `${String(ONERILEN_SAAT)}:00` };
+  return { gun, saat: `${String(sonraki)}:00` };
+}
 
 export function sureMetni(zaman: string, simdi: number): string {
   return sureYazisi(Math.max(0, Math.round((simdi - Date.parse(zaman)) / 60_000)));
@@ -62,8 +72,8 @@ export function uyari(z: Ziyaret, simdi: number): string | null {
 const PLAN_ADLARI: Record<YoklamaPlani['durum'], string> = {
   vardiyada: 'Şu an vardiyada', 'is-gunu': 'Bugün iş günü', bilinmiyor: 'Vardiyası bilinmiyor', 'vardiya-disi': 'Şu an vardiyası yok', izinli: 'Bugün izinli',
 };
-export const planMetni = (p: YoklamaPlani): string =>
-  (p.baslangic === null || p.bitis === null ? PLAN_ADLARI[p.durum] : `${PLAN_ADLARI[p.durum]} (${saat(p.baslangic)}-${saat(p.bitis)})`);
+export const planAdi = (p: YoklamaPlani): string => PLAN_ADLARI[p.durum];
+export const planAraligi = (p: YoklamaPlani): string | null => (p.baslangic === null || p.bitis === null ? null : `(${saat(p.baslangic)}-${saat(p.bitis)})`);
 
 export const sonKayitMetni = (h: BelirsizPersonel['sonHareket'], simdi: number): string =>
   (h === null ? 'Kaydı yok' : `${h.yon === 'giris' ? 'Giriş' : 'Çıkış'} ${kapiZamani(h.zaman, simdi)}`);

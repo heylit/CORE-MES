@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { BenimZiyaretcim, Neden, OnKayitGovdesi, ZiyaretcilerimCevabi } from '#paylasilan/sozlesme/nizamiye.ts';
-import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EvetHayir } from './EvetHayir.tsx';
 import { useKomut } from './komut.ts';
-import { NEDENLER, NEDEN_ADLARI, NEDEN_SIMGELERI, ZIYARET_DURUM_ADLARI, adi, saat, tarihSaat } from './gorunum.ts';
+import { NEDENLER, NEDEN_ADLARI, NEDEN_SIMGELERI, ZIYARET_DURUM_ADLARI, adi, onerilenBeklenen, saat, tarihSaat } from './gorunum.ts';
 import './nizamiye.css';
 
 const DURUM_TONU: Record<BenimZiyaretcim['durum'], RozetTonu> = { beklenen: 'bilgi', iceride: 'tamam', cikti: 'pasif', iptal: 'pasif' };
@@ -24,8 +24,11 @@ function YeniZiyaretci({ bitti, vazgec }: { bitti: (z: BenimZiyaretcim) => void;
   const [telefon, telefonYaz] = useState('');
   const [neden, nedenYaz] = useState<Neden | null>(null);
   const [aciklama, aciklamaYaz] = useState('');
-  const [gun, gunYaz] = useState(() => tesisGunu(Date.now()));
-  const [zaman, zamanYaz] = useState('10:00');
+  const [oneri] = useState(() => onerilenBeklenen(Date.now()));
+  const [gun, gunYaz] = useState(oneri.gun);
+  // Saat elle yazılmadıysa güne göre önerilir: başka gün seçilince bugünün geç saati taşınmaz.
+  const [yazilanSaat, zamanYaz] = useState<string | null>(null);
+  const zaman = yazilanSaat ?? (gun === oneri.gun ? oneri.saat : '10:00');
   const [yemek, yemekYaz] = useState(false);
   const kaydet = useKomut<OnKayitGovdesi, BenimZiyaretcim>('Ön kayıt açılamadı.', { tekrarKorumali: true });
   const eksik = [ad.trim() === '' && 'ad', neden === null && 'neden', (gun === '' || zaman === '') && 'gün ve saat'].filter(Boolean);
