@@ -60,7 +60,7 @@ describe('Engeller (3457-1 A)', () => {
   it("takım ve aparat uyarısı Takımhane'deki kapasite bölümüne gider (4967 RT-1)", () => {
     const { p, m, cx } = kur((plan) => { plan.warn = [{ t: 'takim', j: '2', txt: '2: takım ömrü yetmiyor' }, { t: 'ikincil', j: '2', txt: '2: aparat dolu' }]; });
     const u = engeller(p, m, cx, 1e9, zaman).find((x) => x.tur === 'uyari')?.engeller ?? [];
-    expect(u.flatMap((e) => e.duzelt.map((d) => d.tur === 'adres' ? [d.baslik, d.yol] : []))).toEqual([['Aparat kapasitesini aç', '/takimhane/aparat'], ['Aparat kapasitesini aç', '/takimhane/aparat']]);
+    expect(u.flatMap((e) => e.duzelt.map((d) => d.tur === 'adres' ? [d.baslik, d.yol, d.islem] : []))).toEqual(Array(2).fill(['Aparat kapasitesini aç', '/takimhane/aparat', 'sayfa.takimhane']));
   });
 
   it('ufka taşan adım, plana hiç girmeyen sipariş, termini ufuk dışındaki emir ve adayı olmayan adım kendi grubundadır', () => {
@@ -76,7 +76,7 @@ describe('Engeller (3457-1 A)', () => {
     expect(bul('ufuk')[0]?.neOldu).toBe('Adım planlama ufkundan sonra bitiyor; ufuk bu emir için uzadı, 6 sa ufuk sonrasında.');
     expect(bul('siparis')[0]).toMatchObject({ emir: null, baslik: 'ORN-Dolgu · 5 adet', neOldu: 'Sipariş plana girmedi.' });
     expect(bul('termin').map((e) => e.neden)).toContain('Termin planlama süresinin dışında; plan t1 tarihine kadar.');
-    expect(bul('aday')[0]?.duzelt.map((d) => d.baslik)).toEqual(['İstasyonları aç']);
+    expect(bul('aday')[0]?.duzelt).toMatchObject([{ baslik: 'İstasyonları aç', yol: '/istasyonlar', islem: 'sayfa.istasyonlar' }]);
     expect(engelOzeti(p, g).metin).toMatch(/^1 engel, toplam 1 adım plana girmedi, 1 sipariş plana hiç girmedi, 1 adım planlama süresini aşıyor, \d+ emrin termini planlama süresinin dışında$/);
   });
 
