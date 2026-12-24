@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
@@ -260,6 +261,8 @@ export const fazlaMesaiSemasi = z.object({
   surum: surumSemasi,
   yazan: z.string().nullable(),
   yazildi: zamanSemasi,
+  // Yalnız listede gelir (5047).
+  iz: kayitIziSemasi.optional(),
 });
 export const fazlaMesaiCevabi = z.object({ fazlaMesai: fazlaMesaiSemasi });
 // Tarih aralığındaki kayıtlar, iptaller dahil; tarihe ve başlangıca göre.
@@ -327,6 +330,8 @@ export const planliDurusSemasi = z.object({
   // Yazan kişinin adı ve yazma anı sunucudan; kişi silinemez, ad yoksa null.
   yazan: z.string().nullable(),
   yazildi: zamanSemasi,
+  // Yalnız listede gelir (5047).
+  iz: kayitIziSemasi.optional(),
 });
 export const planliDurusCevabi = z.object({ durus: planliDurusSemasi });
 export const planliDurusListeCevabi = listeCevapSemasi(planliDurusSemasi);
