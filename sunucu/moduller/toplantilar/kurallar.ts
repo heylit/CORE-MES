@@ -26,6 +26,11 @@ export function goreveCevirmeReddi(a: { aksiyonDurumu: AksiyonDurumu; gorevVar: 
   return a.gorevVar ? GOREVI_VAR : null;
 }
 
+// TOP-28 (4973): görevi olan aksiyon görevle birlikte kapanır; görevi bitmiş aksiyon toplantıdan geri açılmaz, görev açılınca açılır.
+export const GOREVI_BITTI = 'Bu aksiyonun görevi bitti; aksiyon yalnız görevi yeniden açılınca açılır.';
+export const aksiyonDurumuReddi = (yeni: AksiyonDurumu, gorevDurumu: string | null): string | null =>
+  (yeni !== 'bitti' && gorevDurumu === 'bitti' ? GOREVI_BITTI : null);
+
 // TOP-6 (3448-2 a): düzenleyen ve katılımcı kendi toplantısını görür; `toplantilar.oku` bütünü görür.
 export const goruntulerMi = (k: { id: number; islemler: readonly string[] }, duzenleyenId: number, katilimci: boolean): boolean =>
   k.islemler.includes('toplantilar.oku') || k.id === duzenleyenId || katilimci;

@@ -313,6 +313,16 @@ export function aksiyonDurumYaz(db: Db, aksiyonId: number, durum: AksiyonDurumu,
     [aksiyonId, durum, surum],
   );
 }
+// Görevi izleyen aksiyon: yalnız açık ile bitti arasında geçer, iptal edilen aksiyon olduğu gibi kalır.
+export function aksiyonuGoreveEsitle(db: Db, aksiyonId: number, bitti: boolean): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    'UPDATE toplantilar_aksiyon SET durum = $2, guncelleme = now(), surum = surum + 1 WHERE id = $1 AND durum = $3 RETURNING id',
+    [aksiyonId, bitti ? 'bitti' : 'acik', bitti ? 'acik' : 'bitti'],
+  );
+}
+export async function acikAksiyonIdleri(db: Db): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>("SELECT id FROM toplantilar_aksiyon WHERE durum = 'acik' ORDER BY id")).map((r) => r.id);
+}
 // Göreve çevirme aksiyonun sürümünü artırır: aynı anda iki çevirme ikinci görevi açmaz (projelerdeki tekil dizin de tutar).
 export function aksiyonSurumArtir(db: Db, aksiyonId: number, surum: number): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(

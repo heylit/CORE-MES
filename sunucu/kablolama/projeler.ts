@@ -6,7 +6,7 @@ import { projeyeBagliDosyaVarMi } from '../moduller/ortak-dosyalar/disari.ts';
 import { projedeMaliyetKaydiVarMi } from '../moduller/proje-maliyet/disari.ts';
 import { onRotaOzeti, parcaDosyasi as prosesParcaDosyasi, parcaninPfmeaYayinlari } from '../moduller/proses/disari.ts';
 import { projeyeBagliSatinAlmaVarMi } from '../moduller/satin-alma/disari.ts';
-import { projeyeBagliToplantiVarMi } from '../moduller/toplantilar/disari.ts';
+import { aksiyonuGoreveEsitle, projeyeBagliToplantiVarMi } from '../moduller/toplantilar/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { Bag } from './bag.ts';
@@ -59,6 +59,7 @@ export function projelerBaglari(): Bag[] {
     bag('proses ön rota özeti -> projeler APQP kanıtı', projeler.apqpOnRotaCozucusuKaydet, onRotaOzeti),
     // 3975-2: APQP sekmesi parçanın Kalite PPAP dosyasını gösterir.
     bag('kalite PPAP dosyası -> projeler APQP parçası', projeler.apqpPpapCozucusuKaydet, parcaninSonPpapDosyasi),
+    bag('toplantı görevi bitti ya da yeniden açıldı -> toplantı aksiyonu', projeler.toplantiGoreviDinle, aksiyonuGoreveEsitle),
     bag('proje açıldı -> ortak dosyalar proje klasörü', projeler.projeAcildiDinle, (db: Db, o: { projeId: number; kisiId: number }) => projeEsitle(db, o.kisiId, o.projeId)),
     bag('proje değişti -> ortak dosyalar proje klasörü', projeler.projeDegistiDinle, (db: Db, o: { projeId: number; kisiId: number }) => projeEsitle(db, o.kisiId, o.projeId)),
     // 3315 madde 7: proje kartı kaydedilince Logo'nun reddettiği proje yeniden sıraya girer.

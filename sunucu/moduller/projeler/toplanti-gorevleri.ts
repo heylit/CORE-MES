@@ -1,6 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
+import { cakisma } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
-import { atamaBildir, projeKilitle, YONETIM_KISITLARI } from './servis.ts';
+import { bildirimKapat } from '../bildirim/disari.ts';
+import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
+import { toplantidanBitirmeReddi } from './kurallar.ts';
+import { atamaBildir, atamaKapat, kanitVeBelgeReddi, projeKilitle, YONETIM_KISITLARI } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
 // 3448: projeli toplantının aksiyonu bu projenin görevi olur; 3842-1 b: projesiz toplantınınki projesiz görev olur.
@@ -21,4 +25,31 @@ export async function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly nu
   const tekil = [...new Set(aksiyonIdler)];
   if (tekil.length === 0) return new Map();
   return new Map((await sorgular.toplantiAksiyonGorevleri(db, tekil)).map((r) => [r.aksiyonId, { id: r.id, durum: r.durum }]));
+}
+
+// Aksiyon yazmasından önce çağrılır: görev tarafı önce görevi, sonra aksiyonu kilitler; ters sıra karşılıklı beklemeye düşerdi.
+export async function toplantiGoreviKilitle(db: Db, aksiyonId: number): Promise<{ durum: string } | null> {
+  const g = await sorgular.toplantiGoreviKilitli(db, aksiyonId);
+  return g === null ? null : { durum: g.durum };
+}
+
+export const AKSIYON_IPTAL_GEREKCESI = 'Toplantıdaki aksiyon iptal edildi.';
+// 4973: aksiyon toplantıda kapanınca açık görevi de kapanır. Yetki çağıran toplantılar ucundadır. Kapalı projenin görevi de kapanır:
+// aksiyon kapanırken görev açık kalmasın.
+export async function toplantiGoreviKapat(db: Db, kisiId: number, aksiyonId: number, sonuc: 'bitti' | 'iptal'): Promise<void> {
+  const g = await sorgular.toplantiGoreviKilitli(db, aksiyonId);
+  if (g === null || g.durum === 'bitti') return;
+  if (sonuc === 'bitti') {
+    const ret = toplantidanBitirmeReddi({ durum: g.durum, kontrolKisiId: g.kontrol_kisi_id, kontrolRolId: g.kontrol_rol_id }) ?? await kanitVeBelgeReddi(db, g);
+    if (ret !== null) throw cakisma(ret);
+    await sorgular.acikAdimlariIsaretle(db, g.id, kisiId);
+    await sorgular.gorevBitir(db, g.id, 'bitti', kisiId, g.surum);
+    await sorgular.gorevOlayiEkle(db, g.id, 'bitti', kisiId, null);
+  } else {
+    await sorgular.gorevIptal(db, g.id, kisiId, g.surum);
+    await sorgular.gorevOlayiEkle(db, g.id, 'iptal', kisiId, AKSIYON_IPTAL_GEREKCESI);
+    await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(g.id) });
+  }
+  await atamaKapat(db, g.id);
+  await kademeBildirimleriniKapat(db, g.id);
 }

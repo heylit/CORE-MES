@@ -979,6 +979,13 @@ export function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]
   );
 }
 
+export async function gorevinToplantiAksiyonu(db: Db, gorevId: number): Promise<number | null> {
+  return (await db.tek<{ aksiyonId: number | null }>('SELECT toplanti_aksiyon_id AS "aksiyonId" FROM projeler_gorev WHERE id = $1', [gorevId]))?.aksiyonId ?? null;
+}
+export function toplantiGoreviKilitli(db: Db, aksiyonId: number): Promise<GorevSatiri | null> {
+  return db.tek<GorevSatiri>(`${GOREV_SECIMI} WHERE toplanti_aksiyon_id = $1 AND durum <> 'iptal' FOR UPDATE`, [aksiyonId]);
+}
+
 // --- 3458: görevin adımları ve notları ---
 
 export interface AdimSatiri { id: number; gorev_id: number; sira: number; ad: string; yapildi: boolean; yapan_id: number | null; an: string | null }
