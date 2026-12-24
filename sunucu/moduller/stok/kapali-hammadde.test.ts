@@ -109,6 +109,16 @@ describe('stok: kapanmış işin hammadde eksisi (gerçek PostgreSQL)', { timeou
     await olur(istek('yonetici', 'POST', `/stok/teslimler/${String(t.id)}/iptal-et`, { surum: t.surum }));
     assert.deepEqual(await kartlar(e.id), ['acik']);
   });
+  test('Test 1: açık işe giden hammadde reddedilir ya da iptal edilirse işin kartı açık kalır, yeniden gönderim aynı kartla olur', async () => {
+    const e = await isAc(3, await istasyon('talasli'));
+    for (const [kim, yol, govdesi] of [['alan', 'reddet', { neden: 'ORN neden' }], ['yonetici', 'iptal-et', {}]] as const) {
+      const t = await gecti(yolla(e, 3));
+      await olur(istek(kim, 'POST', `/stok/teslimler/${String(t.id)}/${yol}`, { surum: t.surum, ...govdesi }));
+      assert.deepEqual(await kartlar(e.id), ['acik']);
+    }
+    await alindi(await gecti(yolla(e, 3)), 3);
+    assert.deepEqual(await kartlar(e.id), ['acik']);
+  });
   test('K21: kesirli eksik son grama kadar gönderilir, binde biri fazlası gitmez', async () => {
     const e = await kapanan(3);
     await alindi(await gecti(yolla(e, '1.667')), '1.667');
