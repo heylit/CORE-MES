@@ -3081,6 +3081,13 @@ export async function adetReddet(db: Db, kisiId: number, idler: readonly number[
 
 // Tezgah bağlantısı denemesi (3373): makine başına son okunan değerler, yalnız okuma.
 export const smartesMakineDegerleri = (db: Db): Promise<s.MakineDegeri[]> => s.makineDegerleri(db);
+// Ana sayfanın makine kartları: SmartES'in şu an çalışıyor okuduğu makineler (onaylı kod eşlemesiyle); 5 dakikadan eski okuma sayılmaz.
+export async function smartesCalisanMakineler(db: Db, simdi: Date): Promise<number[]> {
+  const calisan = (await s.makineDegerleri(db)).filter((m) => m.durum === 'calisiyor' && simdi.getTime() - Date.parse(m.okundu) <= ACIK_IS_ESKI_MS);
+  if (calisan.length === 0) return [];
+  const eslemeler = await s.eslemeler(db, 'makine');
+  return calisan.flatMap((m) => koddanTekKayit(eslemeler, m.makineKodu) ?? []);
+}
 // Sayaç karşılaştırması (4128): makinenin pencere içindeki örnekleri (zaman, sayaç); yalnız okur.
 export const smartesSayacOrnekleri = (db: Db, makineKodu: string, bas: Date, son: Date): Promise<s.OrnekSatiri[]> => s.ornekler(db, makineKodu, bas, son);
 

@@ -184,7 +184,7 @@ describe('istasyonlar (gerçek PostgreSQL)', () => {
     assert.deepEqual([ayarYazma.durum, hataKodu(ayarYazma)], [403, 'YETKI_YOK'], 'plan ayarı yazması kapalı kalır');
   });
 
-  test('IS16: pano özeti (#483): yalnız sayı; terminal, vardiya ya da istasyonlar sayfası olan okur, olmayan 403; yalnız durumu çalışır girilen makine çalışır; personel Vardiya > Personel ile aynı kaynaktan', async () => {
+  test('IS16: pano özeti (#483): yalnız sayı; terminal, vardiya ya da istasyonlar sayfası olan okur, olmayan 403; işi olmayan makine boştur, elle girilen çalışır onu çalışan yapmaz; personel Vardiya > Personel ile aynı kaynaktan', async () => {
     const rolKimligi = async (kod: string): Promise<number> => {
       const rol = await vt().tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [kod]);
       if (!rol) throw new Error(`${kod} rolü yok`);
@@ -206,7 +206,7 @@ describe('istasyonlar (gerçek PostgreSQL)', () => {
     assert.equal((await istek(await girisCerezi('bakimci1'), 'GET', '/istasyonlar/pano-ozeti')).durum, 200);
 
     const once = await ozet();
-    await makineKur(); // durum satırı yok: çalışır sayılmaz
+    await makineKur(); // durum satırı yok: boş
     const calisan = await makineKur();
     const arizali = await makineKur();
     const bakimda = await makineKur();
@@ -236,7 +236,7 @@ describe('istasyonlar (gerçek PostgreSQL)', () => {
     const sonra = await ozet();
 
     assert.deepEqual(sonra.makine, {
-      toplam: once.makine.toplam + 4, calisir: once.makine.calisir + 1, ariza: once.makine.ariza + 1, bakim: once.makine.bakim + 1,
+      toplam: once.makine.toplam + 4, calisiyor: once.makine.calisiyor, duruyor: once.makine.duruyor, bos: once.makine.bos + 2, ariza: once.makine.ariza + 1, bakim: once.makine.bakim + 1,
     });
     assert.deepEqual(sonra.personel, { kisi: once.personel.kisi + 1, isMerkezi: once.personel.isMerkezi + 2 });
     const vardiya = await istek<{ personel: unknown[] }>(yonetici, 'GET', '/vardiya-personeli');

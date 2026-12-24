@@ -29,7 +29,7 @@ rect.tc-seri-1, rect.tc-seri-2, rect.tc-seri-3 { stroke: none; }
 .tc-gp-okuma-deger { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-gp-okuma-deger b { color: var(--ink); font-size: var(--yazi-s); }
 .tc-gp-okuma-deger[data-ton="ariza"] { color: var(--stop); }
-.tc-gp-okuma-deger[data-ton="bakim"] { color: var(--hold); }
+.tc-gp-okuma-deger:is([data-ton="bakim"], [data-ton="duruyor"]) { color: var(--hold); }
 .tc-gp-okuma-deger[data-ton="calisiyor"] { color: var(--run); }
 .tc-gp-cizim { min-width: 0; }
 .tc-gp-svg { display: block; max-inline-size: 100%; overflow: visible; }
@@ -69,7 +69,7 @@ a.tc-gp-yatay-etiket { color: var(--ink); }
 .tc-makine-kutusu { --c: var(--idle); display: flex; }
 .tc-makine-kutusu[data-ton="calisiyor"] { --c: var(--run); }
 .tc-makine-kutusu[data-ton="ariza"] { --c: var(--stop); }
-.tc-makine-kutusu[data-ton="bakim"] { --c: var(--hold); }
+.tc-makine-kutusu:is([data-ton="bakim"], [data-ton="duruyor"]) { --c: var(--hold); }
 .tc-makine-ic {
   display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; padding: var(--b-2); border-radius: var(--yari-1);
   border: 1px solid var(--edge); border-block-start: var(--b-1) solid var(--c); background: var(--panel2); color: var(--ink); text-decoration: none;
