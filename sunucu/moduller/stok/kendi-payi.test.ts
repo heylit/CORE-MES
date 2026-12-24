@@ -19,7 +19,7 @@ test('5059 girdiSec: hak yalnız ortak parçayı sınırlar; kendi payından al�
 // 5059: A teslim almadan fazla sayıp eksiye düşer; hâlin toplamı o kadar azalır. B ile C, kendilerine ayrılmış ve gerçekten duran parçalarını yine
 // sayar ve gönderir. Rota: OP 10 torna, OP 20 freze. Veriler uydurmadır (ORN-).
 describe('stok: başka işin eksisi işin kendi payını azaltmaz (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, almadanSay, ayrilan, bakiye, basla, bitir, denge, emirAc, gecti, isAc, istasyon, istek, kisi, lotAc, makineEkle, o, rezerve, say, tx, yeniFreze, yolla } = kapaliEmirOrtami('stokkendipayi');
+  const { yer, alindi, almadanSay, ayrilan, bakiye, basla, bitir, denge, emirAc, gecti, isAc, istasyon, istek, kisi, kolAyir, lotAc, makineEkle, o, rezerve, say, tx, yeniFreze, yolla } = kapaliEmirOrtami('stokkendipayi');
   // Emrin frezeden çıkışları: [lotlu, lotsuz].
   const cikan = async (e: Emir): Promise<[number, number]> => {
     const r = await o().vt.tek<{ l: number; s: number }>(`SELECT COALESCE(sum(miktar) FILTER (WHERE parti_id IS NOT NULL), 0)::float AS l, COALESCE(sum(miktar) FILTER (WHERE parti_id IS NULL), 0)::float AS s
@@ -73,10 +73,25 @@ describe('stok: başka işin eksisi işin kendi payını azaltmaz (gerçek Postg
     const x = await kur('hicbiri');
     assert.equal((await yolla(x.b.id, 4, x.l, { istasyonId: x.ist.id })).durum, 400);
     await alindi(await gecti(yolla(x.b.id, 3, x.l, { istasyonId: x.ist.id })), 3);
-    assert.equal((await yolla(x.b.id, 3, x.l, { istasyonId: x.ist.id })).durum, 400, 'payı artık frezede; burada C nin üçü durur');
+    assert.equal((await yolla(x.b.id, 3, x.l, { istasyonId: x.ist.id })).durum, 400, 'payı artık frezede; burada C nin üçü durur')
+    await gecti(yolla(x.c.id, 3, x.l, { istasyonId: x.ist.id }));
     await alindi(await gecti(yolla(x.b.id, 3, x.l, { istasyonId: yer.freze.id }, { hedef: x.ist.id })), 3);
     assert.deepEqual([await frezede(x.l), await bakiye(x.ist.konum, x.l), await ayrilan(x.c.id)], [[0, -2], 7, 3]);
     await denge();
+  });
+  test('K9: kol payından fazlasını sayınca üst işin payını almaz, A nın eksisi olsun olmasın', async () => {
+    for (const eksik of [true, false]) {
+      await yeniFreze();
+      const ist = await istasyon('talasli');
+      const l = await lotAc(ist.konum, 12);
+      const [a, u, c] = [await isAc(2, ist, l, [1]), await isAc(6, ist, l), await isAc(3, ist, l)];
+      for (const [e, n] of [[u, 6], [c, 3]] as const) await alindi(await gecti(yolla(e.id, n, l, { istasyonId: ist.id })), n);
+      const kol = { ...u, id: await kolAyir(u.id, 2) };
+      if (eksik) await almadanSay(a, 2);
+      await basla(kol.id);
+      await say(kol.id, 4);
+      assert.deepEqual([await cikan(kol), await ayrilan(u.id), await ayrilan(c.id)], [[2, 2], 4, 3], `eksik ${String(eksik)}`);
+    }
   });
   test('K5, K6: payından fazla sayan işin fazlası eksidir; ortak parça C ye yetmek için gerekliyse alınmaz', async () => {
     const ist = await istasyon('talasli');
