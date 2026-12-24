@@ -15,7 +15,7 @@ import { projeKodAdlari } from '../../projeler/disari.ts';
 import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, alisFiyatlari, emirsizCikisTutari as cikisTutari, DEGER_GRUPLARI, stoklanirMi, ihtiyacToplami, adetMiktari, fasonGonderimiEksikMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
-import { fasonYariParcasi } from './dis-akis.ts';
+import { fasonaGidenParcalar } from './dis-akis.ts';
 import { ihtiyacaVerilen } from './verilen.ts';
 import { siparisSatiriProjeleri } from './giris.ts';
 import { malKabullerinIrsaliyeleri } from './irsaliye.ts';
@@ -63,12 +63,12 @@ export async function fasonEksikGonderimSayisi(db: Db): Promise<number> {
     if (!kartlar.has(emir.malzemeNo)) kartlar.set(emir.malzemeNo, await malzemeOzeti(db, emir.malzemeNo));
     const o = kartlar.get(emir.malzemeNo)!;
     if (!o || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) continue;
-    const yari = await fasonYariParcasi(db, x.uretimEmriId, emir.malzemeNo, x.isEmriId);
-    const malzemeId = yari?.malzemeId ?? emir.malzemeNo;
-    const miktar = yari ? adetMiktari(BigInt(x.gonderilen!) * 1000n, yari.birim) : BigInt(x.gonderilen!) * 1000n;
-    const anahtar = `${String(x.uretimEmriId)}:${String(x.firmaId)}:${String(malzemeId)}`;
-    const onceki = beklenen.get(anahtar);
-    beklenen.set(anahtar, { emirId: x.uretimEmriId, firmaId: x.firmaId, malzemeId, miktar: (onceki?.miktar ?? 0n) + miktar });
+    for (const { malzemeId, birim } of await fasonaGidenParcalar(db, x.uretimEmriId, emir.malzemeNo, x.isEmriId)) {
+      const miktar = adetMiktari(BigInt(x.gonderilen!) * 1000n, birim);
+      const anahtar = `${String(x.uretimEmriId)}:${String(x.firmaId)}:${String(malzemeId)}`;
+      const onceki = beklenen.get(anahtar);
+      beklenen.set(anahtar, { emirId: x.uretimEmriId, firmaId: x.firmaId, malzemeId, miktar: (onceki?.miktar ?? 0n) + miktar });
+    }
   }
   let n = 0;
   const yoldalar = new Map<number, Awaited<ReturnType<typeof sorgular.firmaKonumu>>>();
