@@ -8,6 +8,9 @@ const DURUM_SIRASI: readonly LogoGidenIzlemeDurumu[] = ['durdu', 'kart-bekliyor'
 export const sirala = (belgeler: readonly GitmeyenBelge[]): GitmeyenBelge[] =>
   [...belgeler].sort((a, b) => DURUM_SIRASI.indexOf(a.durum) - DURUM_SIRASI.indexOf(b.durum));
 
+// Sıradaki belge kendiliğinden gider; gitmeyen sayılmaz.
+export const gitmeyenSayisi = (belgeler: readonly GitmeyenBelge[]): number => belgeler.filter((b) => b.durum !== 'sirada').length;
+
 const DURDU_ADIMI: Readonly<Record<GitmeyenNedeni, string>> = {
   cari: 'Firmanın Logo cari kodunu denetleyin.',
   birim: 'Malzeme kartının birimini denetleyin.',
@@ -27,5 +30,7 @@ export function neYapmali(b: Pick<GitmeyenBelge, 'durum' | 'neden'>): string {
     case 'sirada': return 'Sırada; bir şey yapmanız gerekmez.';
   }
 }
-export const altMetni = (b: GitmeyenBelge): string => (b.kayit === null ? [`CORE no ${String(b.no)}`]
-  : [b.belgeAdi, b.kayit.firma, b.kayit.tarih === null ? null : tarihMetni(b.kayit.tarih)]).filter((p) => p !== null).join(' · ');
+// Aynı kaydın birden çok belgesi (bir siparişin parçaları) aynı metinle durur; onları CORE no ayırır.
+export const altMetni = (b: GitmeyenBelge, hepsi: readonly GitmeyenBelge[]): string => (b.kayit === null ? [`CORE no ${String(b.no)}`]
+  : [b.belgeAdi, b.kayit.firma, b.kayit.tarih === null ? null : tarihMetni(b.kayit.tarih),
+    hepsi.some((x) => x !== b && x.belgeAdi === b.belgeAdi && x.kayit?.no === b.kayit?.no) ? `CORE no ${String(b.no)}` : null]).filter((p) => p !== null).join(' · ');

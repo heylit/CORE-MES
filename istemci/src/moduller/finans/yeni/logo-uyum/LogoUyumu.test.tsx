@@ -308,6 +308,11 @@ describe('Logo uyumu: ekran', () => {
     ciz();
     await screen.findByRole('list', { name: 'Fatura karşılaştırması' });
     expect(izinsiz.some((i) => i.yol === '/logo/gitmeyen-belgeler')).toBe(false);
+    cleanup();
+    gitmeyen = [{ durum: 'durdu' }, { durum: 'durdu' }];
+    sunucuKur(gorur);
+    ciz();
+    expect(await screen.findByText('2 belge Logo\'ya gitmedi; hepsi durdu.')).toBeTruthy();
   });
 
   it('Cari kodu yok sayacı seçilince açıklama gelir (ayrı uyarı şeridi yok)', async () => {
