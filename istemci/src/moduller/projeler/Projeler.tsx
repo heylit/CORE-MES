@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { Proje, ProjeDurumu, ProjeKategorisi, ProjeListesiCevabi, ProjeListesiSorgusu, StatuListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { PROJE_KATEGORILERI, PROJE_KATEGORI_KODLARI, kategoriAdi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
 import {
-  Dugme, DurumKutusu, IsaretKutusu, KademeRozeti, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Sekmeler, Tablo, useLogoRozetleri, type Sekme, type Sutun,
+  Dugme, DurumKutusu, IsaretKutusu, KademeRozeti, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Sekmeler, Tablo, kayitIziSutunu, useLogoRozetleri, useTelefon, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
@@ -18,7 +18,7 @@ import { StatuCipi } from './StatuPenceresi.tsx';
 import './projeler.css';
 
 const SUTUNLAR: Sutun<Proje>[] = [
-  { anahtar: 'kod', baslik: 'Proje no', sirala: true, mono: true, kirilmaz: true, hucre: (p) => p.kod },
+  { anahtar: 'kod', baslik: 'Proje no', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', hucre: (p) => p.kod },
   // 4613 a: kategori kodu (kod önekiyle aynı), adı ipucunda.
   {
     anahtar: 'kategori', baslik: 'Kategori', sirala: true, kirilmaz: true,
@@ -27,6 +27,8 @@ const SUTUNLAR: Sutun<Proje>[] = [
   },
   { anahtar: 'ad', baslik: 'Ad', sirala: true, hucre: (p) => p.ad },
   { anahtar: 'firma', baslik: 'Müşteri', sirala: true, hucre: (p) => p.firmaAd ?? '—' },
+  // Sona konmaz: tablo yana kayarken 1280'de kaydırmadan görünsün.
+  kayitIziSutunu((p) => p.iz),
   { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, hucre: (p) => p.firmaKodu ?? '—' },
   { anahtar: 'baslangic', baslik: 'Başlangıç', sirala: true, mono: true, kirilmaz: true, hucre: (p) => tarihMetni(p.baslangic) },
   {
@@ -53,6 +55,7 @@ export function Projeler() {
   const yazabilir = oturum.data?.islemler.includes('projeler.yaz') === true;
   const dagitir = oturum.data?.islemler.includes(GOREV_ISLEMI) === true;
   const yonlendir = useNavigate();
+  const telefon = useTelefon();
   // 4611: "Logo'da ara" kalktı; Logo'daki projeler "Logo'da eksik" sekmesinde ortak tabloda, satırda Al/Bağla (projeler.yaz).
   const [logoSekme, logoSekmeYaz] = useState(false);
   const logoEksik = logoProjeEksikSayisi(useLogoProjeOzeti().data);
@@ -130,6 +133,8 @@ export function Projeler() {
             <div className="tc-prj-liste-tablo">
               <Tablo
                 etiket="Projeler"
+                // Sütunlar 1280'e sığmayınca satırlar karta dönmesin: telefon dışında tablo kalır, yana kayar.
+                kip={telefon ? 'uyarlanir' : 'kaydir'}
                 sutunlar={sutunlar}
                 satirlar={l.data?.satirlar ?? []}
                 satirAnahtari={(p) => p.id}

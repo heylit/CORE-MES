@@ -26,7 +26,9 @@ export interface ProjeSatiri {
   bitis: string | null;
   bitis_bagli: boolean;
   aciklama: string | null;
+  olusturan_id: number;
   olusturma: string;
+  guncelleyen_id: number | null;
   guncelleme: string | null;
   surum: number;
 }
@@ -35,7 +37,7 @@ const SECIM = `SELECT p.id, p.kod, p.ad, p.durum, p.firma_id, p.firma_kodu, p.ka
                       ARRAY(SELECT ps.siparis_id FROM projeler_proje_siparis ps WHERE ps.proje_id = p.id
                              ORDER BY ps.ana DESC, ps.eklenme, ps.siparis_id) AS siparis_idleri,
                       p.butce_tutari, p.butce_para_birimi, p.baslangic, p.bitis, p.bitis_bagli,
-                      p.aciklama, ${zamanMetni('p.olusturma')} AS olusturma, ${zamanMetni('p.guncelleme')} AS guncelleme, p.surum
+                      p.aciklama, p.olusturan_id, p.guncelleyen_id, ${zamanMetni('p.olusturma')} AS olusturma, ${zamanMetni('p.guncelleme')} AS guncelleme, p.surum
                  FROM projeler_proje p`;
 
 export type ProjeSiralamasi = NonNullable<ProjeListesiSuzgeci['sirala']>;

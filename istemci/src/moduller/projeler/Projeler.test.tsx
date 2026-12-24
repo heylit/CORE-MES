@@ -111,6 +111,21 @@ describe('Projeler', () => {
     await waitFor(() => { expect(cagrilar.some((c) => c.yol.startsWith('/projeler?') && c.yol.includes('kategori=URT') && c.yol.includes('arsiv=1'))).toBe(true); });
   });
 
+  it('5047: açan ve son düzenleyen tek sütunda görünür; izi gelmeyen projede çizgi', async () => {
+    const iz = { acan: { ad: 'ORN Açan', zaman: '2026-10-12T09:00:00+03:00' }, duzenleyen: { ad: 'ORN Düzenleyen', zaman: '2026-10-13T10:00:00+03:00' } };
+    sunucuKur(OKUR, undefined, { ...LISTE, satirlar: [{ ...P1, iz }, P2] } satisfies ProjeListesiCevabi);
+    ac();
+    await screen.findByText('PRJ.01');
+    expect(screen.getByRole('columnheader', { name: 'Açan / düzenleyen' })).toBeTruthy();
+    expect(screen.getByTitle('Açan: ORN Açan, 12.10.2026 09:00')).toBeTruthy();
+    expect(screen.getByTitle('Düzenleyen: ORN Düzenleyen, 13.10.2026 10:00')).toBeTruthy();
+    expect(screen.getAllByTitle(/^Açan:/)).toHaveLength(1);
+    const basliklar = screen.getAllByRole('columnheader').map((b) => b.textContent);
+    expect(basliklar.indexOf('Açan / düzenleyen')).toBe(basliklar.findIndex((b) => b.startsWith('Müşteri')) + 1);
+    // Sütun eklenince geniş ekranda satırlar karta dönmesin: tablo yana kayar.
+    expect(screen.getByRole('table', { name: 'Projeler' }).closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
+  });
+
   it('4612 a: Sonuç sütunu teklifin sonucunu ve numarasını gösterir; teklifsiz projede çizgi', async () => {
     const liste = { ...LISTE, satirlar: [{ ...P1, sonuc: { metin: 'Teklif reddedildi', teklifNo: 'TK-2026-0021' } }, { ...P2, sonuc: null }] } satisfies ProjeListesiCevabi;
     sunucuKur(OKUR, undefined, liste);
