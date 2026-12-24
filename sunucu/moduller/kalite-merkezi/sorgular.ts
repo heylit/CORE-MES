@@ -6,6 +6,7 @@ import type { NcrAramaSatiri } from './kurallar.ts';
 import type { KmProsesSatiri } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { HataliKokNedeni } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
+import { SAYILAN } from './olcum-cevabi/sorgular.ts';
 
 export interface DegisiklikSatiri {
   koleksiyon: string;
@@ -439,7 +440,7 @@ export interface OlcumSatiri {
   kaynak: 'operator' | 'kalite' | 'cmm'; parcaSayisi: number | null; kisiId: number; zaman: string;
 }
 const OLCUM_SECIMI = `SELECT id::int AS id, balon_id AS "balonId", uretim_emri_id AS "uretimEmriId", numune_id::int AS "numuneId", deger::text AS deger, nitel, uygun,
-    kaynak, parca_sayisi AS "parcaSayisi", kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman FROM kalite_merkezi_olcum`;
+    kaynak, parca_sayisi AS "parcaSayisi", kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman FROM kalite_merkezi_olcum o WHERE ${SAYILAN('o')}`;
 
 export async function olcumleriEkle(
   db: Db, satirlar: readonly { balonId: number; uretimEmriId: number; numuneId: number | null; deger: string | null; nitel: string | null; uygun: boolean; kaynak: string; parcaSayisi: number | null; kisiId: number; isEmriId: number | null; makineId: number | null; aletId: number | null }[],
@@ -457,10 +458,10 @@ export async function olcumleriEkle(
 }
 
 export function numuneOlcumleri(db: Db, numuneIdler: readonly number[]): Promise<OlcumSatiri[]> {
-  return db.sorgu(`${OLCUM_SECIMI} WHERE numune_id = ANY($1::bigint[]) ORDER BY zaman, id`, [numuneIdler]);
+  return db.sorgu(`${OLCUM_SECIMI} AND numune_id = ANY($1::bigint[]) ORDER BY zaman, id`, [numuneIdler]);
 }
 export function emirOlcumleri(db: Db, uretimEmriId: number, sinir: number): Promise<OlcumSatiri[]> {
-  return db.sorgu(`${OLCUM_SECIMI} WHERE uretim_emri_id = $1 ORDER BY zaman DESC, id DESC LIMIT $2`, [uretimEmriId, sinir]);
+  return db.sorgu(`${OLCUM_SECIMI} AND uretim_emri_id = $1 ORDER BY zaman DESC, id DESC LIMIT $2`, [uretimEmriId, sinir]);
 }
 
 /* ---------------- stüdyo yazma: resim alma ve kaldırma, kontrol planı, numune planı (603 a) ---------------- */
@@ -891,7 +892,7 @@ export function emirOlcumSayaclari(
                   FROM kalite_merkezi_numune n LEFT JOIN kalite_merkezi_numune_karari k ON k.numune_id = n.id
                  WHERE n.uretim_emri_id = ANY($1::int[]) GROUP BY n.uretim_emri_id),
           o AS (SELECT uretim_emri_id, count(*)::int AS olcum, count(*) FILTER (WHERE NOT uygun)::int AS uygunsuz
-                  FROM kalite_merkezi_olcum WHERE uretim_emri_id = ANY($1::int[]) GROUP BY uretim_emri_id)
+                  FROM kalite_merkezi_olcum o WHERE uretim_emri_id = ANY($1::int[]) AND ${SAYILAN('o')} GROUP BY uretim_emri_id)
      SELECT coalesce(n.uretim_emri_id, o.uretim_emri_id) AS "uretimEmriId", coalesce(n.numune, 0) AS numune, coalesce(n.kararsiz, 0) AS kararsiz,
             coalesce(n.ret, 0) AS ret, coalesce(o.olcum, 0) AS olcum, coalesce(o.uygunsuz, 0) AS "uygunsuzOlcum"
        FROM n FULL JOIN o ON o.uretim_emri_id = n.uretim_emri_id`,

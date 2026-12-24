@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import { SAYILAN } from '../olcum-cevabi/sorgular.ts';
 import type { PpapElleDurumu, PpapMusteriGeregi, PpapMusteriKarari, PpapNedeni, PpapPswDurumu } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 
 export interface DosyaSatiri {
@@ -203,7 +204,7 @@ export function numuneOlcumleri(db: Db, resimId: number, numuneIdler: readonly n
        SELECT DISTINCT ON (o.numune_id, o.balon_id) o.numune_id::int AS "numuneId", b.no AS "balonNo", b.nominal, b.tolerans, b.alt::text AS alt,
               b.ust::text AS ust, o.deger::text AS deger, o.nitel, o.uygun, ${zamanMetni('o.zaman')} AS zaman
          FROM kalite_merkezi_olcum o JOIN kalite_merkezi_balon b ON b.id = o.balon_id AND b.resim_id = $1
-        WHERE o.numune_id = ANY($2::bigint[])
+        WHERE o.numune_id = ANY($2::bigint[]) AND ${SAYILAN('o')}
         ORDER BY o.numune_id, o.balon_id, o.zaman DESC, o.id DESC
      ) s ORDER BY "numuneId", "balonNo"`,
     [resimId, numuneIdler],
