@@ -4,7 +4,9 @@
 // uzun iş de sayılmaz, hareketi azaltmak onu kısaltmaz. Geçiş yokken kare istenmez.
 export const DUSUK_KARE_HIZI = 30;
 export const HAREKET_OLCUSU_MS = 3000;
-export const DURGUN_OLCUSU_MS = 1000;
+export const DURGUN_KARE = 15;
+// Geçişler art arda gelip kuyruk hiç dolmasa da ölçü bu aralıkla toplanır.
+export const TOPLAMA_MS = 1000;
 export const DURGUN_KUYRUK_MS = 400;
 export const ISINMA_MS = 5000;
 // Bundan uzun kare arası cihazın hızı değildir: sekme arka plandaydı ya da bilgisayar uyudu.
@@ -15,9 +17,15 @@ interface Aralik { bas: number; son: number }
 
 export const kareHizi = (o: Olcu): number => (o.ms <= 0 ? 0 : (o.kare * 1000) / o.ms);
 
+// Durgun hız ortanca kareden okunur: tek uzun kare ortalamayı yarıya indirir, akıcı cihaz yavaş görünür.
+export function durgunHiz(sureler: readonly number[]): number {
+  const ortanca = [...sureler].sort((a, b) => a - b)[Math.floor(sureler.length / 2)];
+  return ortanca === undefined || ortanca <= 0 ? 0 : 1000 / ortanca;
+}
+
 // Geçişte hız hem 30'un altında hem durgun hızın yarısından azsa takılmadır.
-export const takiliyorMu = (hareket: Olcu, durgun: Olcu): boolean =>
-  kareHizi(hareket) < Math.min(DUSUK_KARE_HIZI, kareHizi(durgun) / 2);
+export const takiliyorMu = (hareket: Olcu, durgunKareleri: readonly number[]): boolean =>
+  kareHizi(hareket) < Math.min(DUSUK_KARE_HIZI, durgunHiz(durgunKareleri) / 2);
 
 interface Ortam {
   kare: (geri: (an: number) => void) => number;
@@ -69,9 +77,10 @@ export function takilmaIzle(tetik: () => void, o: Ortam = TARAYICI): () => void 
   const olcuBasi = o.simdi() + ISINMA_MS;
   const isler = o.uzunIsler();
   let hareket: Olcu = { kare: 0, ms: 0 };
-  let durgun: Olcu = { kare: 0, ms: 0 };
+  let durgun: number[] = [];
   let araliklar: (Aralik & { hareketli: boolean })[] = [];
   let son: number | null = null;
+  let oncekiHareketli = false;
   let sonHareket = 0;
   let no: number | null = null;
   let bitti = false;
@@ -87,15 +96,14 @@ export function takilmaIzle(tetik: () => void, o: Ortam = TARAYICI): () => void 
     const uzun = isler.al();
     for (const a of araliklar) {
       if (uzun.some((u) => u.bas < a.son && u.son > a.bas)) continue;
-      const hedef = a.hareketli ? hareket : durgun;
-      hedef.kare += 1;
-      hedef.ms += a.son - a.bas;
+      const ms = a.son - a.bas;
+      if (a.hareketli) { hareket.kare += 1; hareket.ms += ms; } else durgun.push(ms);
     }
     araliklar = [];
-    if (hareket.ms < HAREKET_OLCUSU_MS || durgun.ms < DURGUN_OLCUSU_MS) return;
+    if (hareket.ms < HAREKET_OLCUSU_MS || durgun.length < DURGUN_KARE) return;
     const takildi = takiliyorMu(hareket, durgun);
     hareket = { kare: 0, ms: 0 };
-    durgun = { kare: 0, ms: 0 };
+    durgun = [];
     if (takildi) { bitir(); tetik(); }
   };
   const adim = (an: number) => {
@@ -103,10 +111,15 @@ export function takilmaIzle(tetik: () => void, o: Ortam = TARAYICI): () => void 
     if (bitti) return;
     const hareketli = o.hareketVar();
     if (hareketli) sonHareket = an;
-    if (son !== null && !o.gizli() && an > son && an - son <= KOPUKLUK_MS) araliklar.push({ bas: son, son: an, hareketli });
+    if (son !== null && !o.gizli() && an > son && an - son <= KOPUKLUK_MS) {
+      // Geçişin son karesi takılırsa ancak geçiş bittikten sonra gelir; geçiş oynarken başlayan aralık da geçişindir.
+      araliklar.push({ bas: son, son: an, hareketli: hareketli || oncekiHareketli });
+    }
     son = an;
+    oncekiHareketli = hareketli;
     if (an - sonHareket >= DURGUN_KUYRUK_MS) { son = null; topla(); return; }
-    no = o.kare(adim);
+    if (an - (araliklar[0]?.bas ?? an) >= TOPLAMA_MS) topla();
+    if (!bitti) no = o.kare(adim);
   };
   const dinlemeyiBirak = o.hareketBaslayinca(() => {
     if (bitti || no !== null || o.gizli() || o.simdi() < olcuBasi) return;
