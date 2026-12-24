@@ -93,7 +93,7 @@ describe('formlar kuralları', () => {
       { anahtar: 'not', baslik: 'Not', tur: 'alan', tip: 'metin' },
     ] });
     assert.deepEqual(baglamCevaplari(ic, { tur: 'emir', id: 55, ad: 'ORN-E-0055' }), { emir: { bagli: { id: 55, ad: 'ORN-E-0055' } } });
-    assert.deepEqual(baglamCevaplari(ic, { tur: 'ncr', id: 7, ad: 'ORN-NCR-7' }), {});
+    assert.deepEqual(baglamCevaplari(ic, { tur: 'ncr', kimlik: '7', ad: 'ORN-NCR-7' }), {});
     assert.deepEqual(baglamCevaplari(ic, null), {});
   });
 

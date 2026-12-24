@@ -153,12 +153,12 @@ export async function kayitNoVarMi(db: Db, no: string): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM formlar_kayit WHERE no = $1', [no])) !== null;
 }
 
-export interface BaglamSatiri { tur: string; id: number; ad: string }
+export interface BaglamSatiri { tur: string; id: number | null; kimlik: string | null; ad: string }
 export async function kayitEkle(db: Db, no: string, surumId: number, kisiId: number, baglam: BaglamSatiri | null, cevaplar: unknown): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO formlar_kayit (no, sablon_surumu_id, hazirlayan_id, baglam_tur, baglam_id, baglam_ad, cevaplar)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) RETURNING id`,
-    [no, surumId, kisiId, baglam?.tur ?? null, baglam?.id ?? null, baglam?.ad ?? null, JSON.stringify(cevaplar)],
+    `INSERT INTO formlar_kayit (no, sablon_surumu_id, hazirlayan_id, baglam_tur, baglam_id, baglam_kimlik, baglam_ad, cevaplar)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb) RETURNING id`,
+    [no, surumId, kisiId, baglam?.tur ?? null, baglam?.id ?? null, baglam?.kimlik ?? null, baglam?.ad ?? null, JSON.stringify(cevaplar)],
   );
   return (satir as { id: number }).id;
 }
@@ -167,10 +167,10 @@ export type KayitDurumu = 'taslak' | 'onay-bekliyor' | 'geri-gonderildi' | 'onay
 export interface KayitSatiri {
   id: number; no: string; sablon_surumu_id: number; durum: KayitDurumu; cevaplar: unknown; hazirlayan_id: number;
   olusturma: string; guncelleme: string | null; onaylayan_id: number | null; onay_zamani: string | null; surum: number;
-  baglam_tur: string | null; baglam_id: number | null; baglam_ad: string | null;
+  baglam_tur: string | null; baglam_id: number | null; baglam_kimlik: string | null; baglam_ad: string | null;
 }
 const KAYIT_SUTUNLARI = `id, no, sablon_surumu_id, durum, cevaplar, hazirlayan_id, ${zamanMetni('olusturma')} AS olusturma,
-  ${zamanMetni('guncelleme')} AS guncelleme, onaylayan_id, ${zamanMetni('onay_zamani')} AS onay_zamani, surum, baglam_tur, baglam_id, baglam_ad`;
+  ${zamanMetni('guncelleme')} AS guncelleme, onaylayan_id, ${zamanMetni('onay_zamani')} AS onay_zamani, surum, baglam_tur, baglam_id, baglam_kimlik, baglam_ad`;
 
 export function kayit(db: Db, id: number): Promise<KayitSatiri | null> {
   return db.tek<KayitSatiri>(`SELECT ${KAYIT_SUTUNLARI} FROM formlar_kayit WHERE id = $1`, [id]);
@@ -256,23 +256,23 @@ export function sonGeriGonderme(db: Db, kayitId: number): Promise<{ neden: strin
 
 export interface KayitListeSatiri {
   id: number; no: string; sablon_id: number; kod: string; ad: string; rev_no: string; durum: KayitDurumu; hazirlayan_id: number;
-  olusturma: string; guncelleme: string | null; baglam_tur: string | null; baglam_id: number | null; baglam_ad: string | null;
+  olusturma: string; guncelleme: string | null; baglam_tur: string | null; baglam_id: number | null; baglam_kimlik: string | null; baglam_ad: string | null;
 }
 export const KAYIT_LISTE_EN_COK = 200;
 // Okunamayan kayıt sınırdan önce elenir: sonradan elenirse okunabilen eski kayıtlar listeye hiç girmez. sablonIdleri: bütün kayıtları okunan şablonlar.
 export interface KayitListeSuzgeci {
-  sablonId: number | null; durum: KayitDurumu | null; baglamTur: string | null; baglamId: number | null; kisiId: number; sablonIdleri: readonly number[];
+  sablonId: number | null; durum: KayitDurumu | null; baglamTur: string | null; baglamId: number | null; baglamKimlik: string | null; kisiId: number; sablonIdleri: readonly number[];
 }
 export function kayitlar(db: Db, s: KayitListeSuzgeci): Promise<KayitListeSatiri[]> {
   return db.sorgu<KayitListeSatiri>(
     `SELECT k.id, k.no, v.sablon_id, v.kod, v.ad, v.rev_no, k.durum, k.hazirlayan_id,
-            ${zamanMetni('k.olusturma')} AS olusturma, ${zamanMetni('k.guncelleme')} AS guncelleme, k.baglam_tur, k.baglam_id, k.baglam_ad
+            ${zamanMetni('k.olusturma')} AS olusturma, ${zamanMetni('k.guncelleme')} AS guncelleme, k.baglam_tur, k.baglam_id, k.baglam_kimlik, k.baglam_ad
        FROM formlar_kayit k JOIN formlar_sablon_surumu v ON v.id = k.sablon_surumu_id
       WHERE ($1::int IS NULL OR v.sablon_id = $1) AND ($2::text IS NULL OR k.durum = $2)
-        AND ($3::text IS NULL OR (k.baglam_tur = $3 AND k.baglam_id = $4))
+        AND ($3::text IS NULL OR (k.baglam_tur = $3 AND (k.baglam_id = $4 OR k.baglam_kimlik = $8)))
         AND (k.hazirlayan_id = $6 OR k.onaylayan_id = $6 OR v.sablon_id = ANY($7::int[]))
       ORDER BY k.olusturma DESC, k.id DESC LIMIT $5`,
-    [s.sablonId, s.durum, s.baglamTur, s.baglamId, KAYIT_LISTE_EN_COK + 1, s.kisiId, s.sablonIdleri],
+    [s.sablonId, s.durum, s.baglamTur, s.baglamId, KAYIT_LISTE_EN_COK + 1, s.kisiId, s.sablonIdleri, s.baglamKimlik],
   );
 }
 

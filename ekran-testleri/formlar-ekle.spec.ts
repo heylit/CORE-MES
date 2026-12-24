@@ -58,3 +58,19 @@ test.describe('form yetkisi olmayan', () => {
     expect(istenen).toEqual([]);
   });
 });
+
+test('uygunsuzluk penceresinde "Form ekle": form uygunsuzluğa metin kimliğiyle bağlanır', async ({ page, ac }) => {
+  let verildi = false;
+  await page.route('**/api/kalite-merkezi/degisiklikler*', async (r) => {
+    const cevap = await r.fetch();
+    const govde = await cevap.json() as { degisiklikler: { surum: number }[] };
+    if (!verildi) {
+      verildi = true;
+      govde.degisiklikler.unshift({ koleksiyon: 'ncr', kimlik: 'orn-ncr-1', surum: 1, govde: { no: 'ORN-NCR-1', tarih: '2026-12-24', durum: 'Açık', parcaNo: 'ORN-P-1', tanim: 'ORN-Çap ölçü dışı', mrb: 'Karar bekliyor' } } as { surum: number });
+    }
+    return r.fulfill({ response: cevap, json: govde });
+  });
+  await ac('/kalite-merkezi/uygunsuzluklar');
+  await page.getByRole('row', { name: /ORN-NCR-1/ }).getByRole('button', { name: /Düzenle/ }).click();
+  expect(await formEkle(page)).toEqual({ tur: 'ncr', kimlik: 'orn-ncr-1', ad: 'ORN-NCR-1' });
+});

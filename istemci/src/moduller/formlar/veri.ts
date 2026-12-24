@@ -46,10 +46,10 @@ export const useKayitlar = (sablonId: number | null, durum: string | null) => us
 });
 export const useKayit = (id: number) => useQuery({ queryKey: anahtarlar.kayit(id), queryFn: () => api.get<KayitCevabi>(`/formlar/kayitlar/${String(id)}`) });
 // Kayda bağlı formlar: başka modülün kaydından açılmış formlar, en yeni önce.
-export const useBaglamKayitlari = (b: Pick<KayitBaglami, 'tur' | 'id'>, etkin = true) => useQuery({
-  queryKey: anahtarlar.baglamKayitlari(b.tur, b.id),
+export const useBaglamKayitlari = (b: KayitBaglami, etkin = true) => useQuery({
+  queryKey: anahtarlar.baglamKayitlari(b.tur, b.tur === 'ncr' ? b.kimlik : b.id),
   enabled: etkin,
-  queryFn: () => api.get<KayitListesiCevabi>(`/formlar/kayitlar?${new URLSearchParams({ baglamTur: b.tur, baglamId: String(b.id) }).toString()}`),
+  queryFn: () => api.get<KayitListesiCevabi>(`/formlar/kayitlar?${new URLSearchParams({ baglamTur: b.tur, ...(b.tur === 'ncr' ? { baglamKimlik: b.kimlik } : { baglamId: String(b.id) }) }).toString()}`),
 });
 // 4102: bölümler (doldurma tarafı da okur), sıradaki numara ve şirket öneki (tasarımcı).
 export const useKategoriler = () => useQuery({ queryKey: anahtarlar.kategoriler, queryFn: () => api.get<KategorilerCevabi>('/formlar/kategoriler') });

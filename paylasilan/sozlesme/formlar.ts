@@ -218,11 +218,12 @@ const kisiAdi = z.object({ id: z.number().int(), ad: z.string() }).nullable();
 const kayitTuruSemasi = z.enum(KAYIT_TURU_SIRASI as readonly KayitTuru[] as [KayitTuru, ...KayitTuru[]], { error: 'Kayıt türü tanınmıyor.' });
 
 // Kayda bağlı form: başka modülün kaydından açılan form o kaydı anar. Tür genel aramanın kayıt türü, ad o anki kopya.
-export const baglamSemasi = z.object({
-  tur: kayitTuruSemasi,
-  id: z.number().int().positive().max(2147483647),
-  ad: metin(200),
-});
+// Uygunsuzluğun kimliği metindir, öteki kayıtlarınki sayı.
+const baglamKimligi = z.string().trim().min(1, 'Boş olamaz.').max(200, 'En çok 200 karakter.');
+export const baglamSemasi = z.union([
+  z.object({ tur: kayitTuruSemasi.exclude(['ncr']), id: z.number().int().positive().max(2147483647), ad: metin(200) }),
+  z.object({ tur: z.literal('ncr'), kimlik: baglamKimligi, ad: metin(200) }),
+]);
 export type KayitBaglami = z.output<typeof baglamSemasi>;
 
 export const kayitOzetiSemasi = z.object({
@@ -246,7 +247,9 @@ export const kayitListesiSorgusu = z.object({
   durum: z.enum(KAYIT_DURUMLARI).optional(),
   baglamTur: kayitTuruSemasi.optional(),
   baglamId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
-}).refine((s) => (s.baglamTur === undefined) === (s.baglamId === undefined), { message: 'Bağlam türü ve kimliği birlikte verilir.', path: ['baglamId'] });
+  baglamKimlik: baglamKimligi.optional(),
+}).refine((s) => (s.baglamTur === undefined ? s.baglamId === undefined && s.baglamKimlik === undefined : (s.baglamId === undefined) !== (s.baglamKimlik === undefined)),
+  { message: 'Bağlam türü ve kimliği birlikte verilir.', path: ['baglamId'] });
 
 // Forma eklenen dosyalar, öğenin anahtarıyla. Kaydın sürümünü değiştirmez: yazılmamış cevaplar varken de eklenir.
 const formEkiSemasi = z.object({

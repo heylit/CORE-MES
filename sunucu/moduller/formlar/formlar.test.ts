@@ -302,6 +302,15 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal((await istek(onaylayici, 'GET', '/formlar/kayitlar?baglamTur=emir&baglamId=56')).json().kayitlar.length, 0);
     // Tür ve kimlik birlikte verilir; tanınmayan tür ve boş ad reddedilir.
     assert.equal((await istek(salt, 'GET', '/formlar/kayitlar?baglamTur=emir')).statusCode, 400);
+    // Uygunsuzluğun kimliği metindir; sayıyla ya da iki kimlikle gelen bağ reddedilir.
+    const ncr = { tur: 'ncr', kimlik: 'ncr-1a|2', ad: 'NCR-26-0007' };
+    const bagli = (await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam: ncr })).json() as { id: number; baglam: unknown };
+    assert.deepEqual(bagli.baglam, ncr);
+    const ncrListesi = async (kimlik: string) => ((await istek(onaylayici, 'GET', `/formlar/kayitlar?${new URLSearchParams({ baglamTur: 'ncr', baglamKimlik: kimlik }).toString()}`)).json() as { kayitlar: { id: number; baglam: unknown }[] }).kayitlar.map((x) => [x.id, x.baglam]);
+    assert.deepEqual([await ncrListesi(ncr.kimlik), await ncrListesi('ncr-1a')], [[[bagli.id, ncr]], []]);
+    assert.equal((await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam: { tur: 'ncr', id: 5, ad: 'x' } })).statusCode, 400);
+    assert.equal((await istek(salt, 'GET', '/formlar/kayitlar?baglamTur=ncr&baglamId=1&baglamKimlik=a')).statusCode, 400);
+    await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET baglam_id = 5 WHERE id = $1`, [bagli.id])), /formlar_kayit_baglam_butun/);
     assert.equal((await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam: { tur: 'yok', id: 1, ad: 'x' } })).statusCode, 400);
     assert.equal((await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam: { tur: 'emir', id: 1, ad: ' ' } })).statusCode, 400);
     // Veritabanı yarım bağı reddeder.

@@ -107,7 +107,8 @@ export type KayitDurumu = 'taslak' | 'onay-bekliyor' | 'geri-gonderildi' | 'onay
 // Kayda bağlı açılan formda kaynağı o kaydın türü olan bağlı alanlar o kayıtla dolu gelir (iş emrinden açılan formda "İş emri").
 export function baglamCevaplari(icerik: SablonIcerigi, baglam: KayitBaglami | null): Record<string, OgeCevabi> {
   const sonuc: Record<string, OgeCevabi> = {};
-  if (baglam === null) return sonuc;
+  // Uygunsuzluğu seçen bağlı alan yoktur.
+  if (baglam === null || baglam.tur === 'ncr') return sonuc;
   for (const o of icerik.ogeler) {
     if (o.tur === 'bagli-alan' && BAGLI_TUR[o.kaynak] === baglam.tur) sonuc[o.anahtar] = { bagli: { id: baglam.id, ad: baglam.ad } };
   }
