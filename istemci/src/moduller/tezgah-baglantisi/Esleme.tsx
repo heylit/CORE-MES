@@ -4,7 +4,7 @@ import { AlanFormu, seciliSayisi } from './AlanSecimi.tsx';
 import type { TezgahEslemeCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { Dugme, Kart, Pencere, Rozet, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { GOLGE_NOTU, Kirilmaz, SorguDurumu } from './deneme-ortak.tsx';
+import { DenemeNotu, Kirilmaz, SorguDurumu } from './deneme-ortak.tsx';
 import { gunSaatMetni } from './gosterim.ts';
 import './tezgah-baglantisi.css';
 
@@ -114,7 +114,7 @@ export function Esleme() {
   return (
     <Kart baslik="Makine eşleme">
       <div className="tc-tzb">
-        <p className="tc-tzb-not">{GOLGE_NOTU}</p>
+        <DenemeNotu />
         <p className="tc-tzb-not">Her tezgâh cihazı bir CORE makinesine bağlanır. Ad benzerse (“CNC002” ile “CNC-002”) öneri kendiliğinden gelir; onaylanmayan eşleme hiçbir hesapta kullanılmaz. Çevrimde parça sayaç artışını adede çevirir; duruş eşiğinin altındaki beklemeler kısa duruş sayılır. Tezgâh birden çok parça sayacı gönderiyorsa (iki kanal, hedef ya da kalan sayaç) sayılacak olanı seçin; seçim değişince sayaç yeniden tabandan başlar, o an artış sayılmaz.</p>
         <SorguDurumu sorgu={sorgu} baslik="Eşleme" />
         {v && <Tablo etiket="Makine eşleme" sutunlar={sutunlar} satirlar={v.cihazlar} satirAnahtari={(c) => c.cihazAdi} bosMesaj="Henüz okunan tezgâh yok." />}

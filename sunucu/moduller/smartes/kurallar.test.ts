@@ -13,8 +13,8 @@ import {
   ORTUSME_MS, pencereAtlanmaliMi, redOku, smartesAkisDurumu, smartesMakineleri, sonucBilinmiyorMu, tanimEylemi, tanimKoduUygunMu, bugunDilimleri,
   DURUM_KODLARI, HAM_ORNEK_SINIRI, hamMakineOrnegi, hamOrnekEkle, ilerlemeOku, ISTEGE_BAGLI_METOTLAR, makineBilgisiOku, makineDurumu, turSirasi, yasakMetotMu, MAKINE_BILGI_METODU, ILERLEME_METODU,
   adBenzerligi, adDurumu, adNormali, BENZERLIK_ESIGI, kodOnerileri, LISTE_METOTLARI, LISTE_TURLERI, listeKaydiOku, listeKayitlari, listeOkunmaliMi,
-  listeParametreleri, nedenOnerisi, cevrimOku, cevrimSaniyesi, gelenKalemleri, hamAlanlari, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
-  hesapParametreleri, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, adetOnayFarklari, onayaGirerMi, FAULT_SINIRI, gonderimEylemi, kesinRetMi,
+  listeParametreleri, nedenOnerisi, type SayimIslenisi, cevrimOku, cevrimSaniyesi, gelenKalemleri, hamAlanlari, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
+  hesapParametreleri, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, adetOnayFarklari, onayaGirerMi, sayimSiniri, surenIsMi, FAULT_SINIRI, gonderimEylemi, kesinRetMi,
   adimRozeti, emirRozeti, GUNCELLEME_ONEKI, PROJE_BEKLEME_IMI, rozetNedeni, ROZET_NEDENI_AZAMI,
   isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
   smartesOperasyonKodu, korunanKod, turIciNumaralar, rotaSmartesKodlari, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
@@ -560,12 +560,24 @@ describe('SmartES listeleri ve eşleme önerisi (SME-30, SME-31)', () => {
 describe('SmartES’ten gelen bilgiler ve SmartES hesapları (SME-32, SME-33)', () => {
   test('özet: koşulu kapalı okuma "kapalı", CORE’un okumadığı bilgi "okunmuyor"; birden çok ize dayanan satırda en eski okuma gösterilir', () => {
     const izler = new Map<string, string | null>([['liste:fire', '2026-11-12T10:00:00+03:00'], ['liste:durus', '2026-11-12T08:00:00+03:00'], ['red', null]]);
-    const k = gelenKalemleri({ baglantiAcik: true, kaliteAmbarAcik: false, izler, sayilar: new Map([['adlar', 4]]) });
+    const k = gelenKalemleri({ baglantiAcik: true, kaliteAmbarAcik: false, izler, sayilar: new Map([['adlar', 4]]), islenis: 'dogrudan' });
     const al = (a: string) => k.find((x) => x.anahtar === a)!;
     assert.deepEqual([al('adlar').durum, al('adlar').sonOkuma, al('adlar').sayi], ['okunuyor', '2026-11-12T08:00:00+03:00', 4]);
     assert.deepEqual([al('fire').durum, al('fire').sonOkuma, al('fire').sayi], ['kapali', null, 0]);
     assert.deepEqual([al('makine').durum, al('makine').sayi, al('makine').yol], ['okunmuyor', null, null]);
     assert.equal(al('oee').yol, '/smartes/hesaplar');
+  });
+
+  test('sayım ve fire satırı CORE\'a nasıl yazıldığını ayara göre söyler (4969)', () => {
+    const metin = (islenis: SayimIslenisi) => ['uretim', 'fire', 'durus'].map((a) =>
+      gelenKalemleri({ baglantiAcik: true, kaliteAmbarAcik: true, izler: new Map(), sayilar: new Map(), islenis }).find((x) => x.anahtar === a)!.kullanim);
+    assert.match(metin('dogrudan')[0]!, /onay beklemeden üretim emrine ve stoğa yazılır/);
+    assert.match(metin('dogrudan')[1]!, /^Sayım gibi onay beklemeden yazılır; /);
+    assert.match(metin('onayla')[0]!, /“Onay bekliyor” sayfasına düşer; onaylanınca/);
+    assert.match(metin('onayla')[1]!, /^Sayım gibi onaylanınca yazılır; /);
+    assert.match(metin('kapali')[0]!, /ayarı kapalı: adetler yalnız gösterilir/);
+    assert.match(metin('kapali')[1]!, /^Yalnız gösterilir; /);
+    assert.equal(metin('kapali')[2], metin('dogrudan')[2]);
   });
 
   test('ham alanlar ad sırasıyla; boş değer null, metin olmayan değer JSON yazımıyla', () => {
@@ -1189,5 +1201,29 @@ describe('4676: SmartES kullanıcısı ve kaydın kişisi', () => {
     assert.equal(smartesYedekKisiNotu(null), 'SmartES kullanıcısı yok');
     const t = new Date('2026-12-01T08:00:00Z');
     assert.deepEqual([60_000, 60_001].map((ms) => beklemisSayimMi(t, new Date(t.getTime() + ms))), [false, true]);
+  });
+});
+
+describe('4894 sayım sınırı ve süren iş', () => {
+  const an = (saat: number) => new Date(Date.UTC(2026, 10, 2, saat));
+  const sinir = (ek: Partial<Parameters<typeof sayimSiniri>[0]> = {}) =>
+    sayimSiniri({ aktarim: an(5), izli: false, smartesEmri: null, makineBelirsiz: false, etkin: { kaynak: 'smartes', gecerlilik: an(1) }, ...ek })?.getTime() ?? null;
+
+  test('sınır açılış, senkron ve kaynak geçişinin geç olanıdır; izli satırda açılış, tabanı açılışta donmuş adımda aktarım sınır değildir', () => {
+    const emir = (senkron: Date | null, tabanAcilista = false) => ({ smartesEmri: { senkron, tabanAcilista, yonetim: null } });
+    assert.deepEqual([sinir(), sinir({ izli: true }), sinir({ etkin: { kaynak: 'ikisi', gecerlilik: an(7) }, izli: true }), sinir({ etkin: { kaynak: 'smartes', gecerlilik: null } })],
+      [an(5), an(1), an(7), an(5)].map((x) => x.getTime()));
+    assert.deepEqual([sinir(emir(an(3))), sinir(emir(an(6))), sinir(emir(an(3), true)), sinir({ ...emir(an(3)), izli: true })], [an(5), an(6), an(3), an(3)].map((x) => x.getTime()));
+    assert.deepEqual([sinir(emir(null)), sinir(emir(null, true)), sinir({ makineBelirsiz: true }), sinir({ etkin: { kaynak: 'terminal', gecerlilik: an(1) } })], [null, null, null, null]);
+  });
+
+  test('4850: devralınan emirde sınır devralma anıdır, Durdur\'da hiçbir satır girmez; izli satır da sınırı aşamaz', () => {
+    const emir = (sayim: 'al' | 'durdur', devirAni: Date | null) => ({ smartesEmri: { senkron: an(3), tabanAcilista: true, yonetim: { devralindi: true, sayim, sinir: devirAni, esitlemeAni: null, sahip: null, durakladi: false } } });
+    assert.deepEqual([sinir(emir('al', an(8))), sinir({ ...emir('al', an(8)), izli: true }), sinir(emir('al', null)), sinir(emir('durdur', null))], [an(8).getTime(), an(8).getTime(), an(3).getTime(), null]);
+  });
+
+  test('biten satır adedi ya da reddi varsa listededir; ikisi de sıfırsa değildir, bilinmeyen sıfır sayılmaz', () => {
+    const suren = (saglam: number | null, red: number | null) => surenIsMi({ baslangic: an(4), bitti: true, bitis: an(6), sonOkuma: an(6), saglam, red }, an(5), an(8));
+    assert.deepEqual([suren(3, 0), suren(0, 2), suren(null, null), suren(0, 0), suren(0, null)], [true, true, true, false, false]);
   });
 });

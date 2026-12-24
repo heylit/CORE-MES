@@ -17,7 +17,7 @@ const KONUM: KonumAyrintiCevabi = {
 const fark = (o: Partial<SayimFarki>): SayimFarki => ({
   id: 9, konumId: 41, konumKod: 'A-01-1', depoId: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', partiId: 77, partiEtiketi: 'LOT-DENEME-77', sistemMiktar: '10.000',
   sayilanMiktar: '7.000', fark: '-3', guncelMiktar: '8.000', sayanKisiId: 5, sayanAd: 'Deneme Depocu', sayimZamani: '2026-11-01T09:00:00+03:00', durum: 'bekliyor',
-  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null, dortGozsuz: false, acikEmirNo: null, ...o,
+  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null, dortGozsuz: false, acikEmirNo: null, baskaDurumda: false, ...o,
 });
 // Dört göz açık: 1279 a'nın eski davranışı.
 const LISTE: SayimFarklariCevabi = {
@@ -94,6 +94,22 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     ],
   };
   const satiri = (tablo: HTMLElement, metin: string) => within(tablo).getByText(metin).closest('tr')!;
+
+  it('5003: gözde işlem görmüş ya da kararı bekleyen parça varken fazla seçilemez ve onaylanamaz, reddedilebilir; eksikte uyarı durur, onay açıktır', async () => {
+    sunucuKur(ONAYCI, { 'GET /stok/sayim-farklari': () => json(200, { ...KAPALI, farklar: [
+      fark({ sayilanMiktar: '12.000', fark: '2', baskaDurumda: true }), fark({ id: 10, malzemeAd: 'Deneme mil', baskaDurumda: true }), fark({ id: 11, malzemeAd: 'Deneme burç' })] }) });
+    ac('/stok/sayim-onaylari');
+    const bekleyen = await screen.findByRole('table', { name: 'Onay bekleyen sayım farkları' });
+    const [fazla, eksik, yalin] = ['Deneme flanş', 'Deneme mil', 'Deneme burç'].map((m) => satiri(bekleyen, m));
+    const onay = (s: HTMLElement) => (within(s).getByRole('button', { name: /Onayla/ }) as HTMLButtonElement).disabled;
+    expect(within(fazla!).queryByRole('checkbox')).toBeNull();
+    expect([onay(fazla!), onay(eksik!), onay(yalin!)]).toEqual([true, false, false]);
+    expect(within(fazla!).getByText(/onaylanmaz, reddedip yeniden saydırın/)).toBeTruthy();
+    expect((within(fazla!).getByRole('button', { name: /Reddet/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect(within(eksik!).getByRole('checkbox')).toBeTruthy();
+    expect(within(eksik!).getByText(/eksiği ona göre denetleyin/)).toBeTruthy();
+    expect(within(yalin!).queryByText(/kararı bekleyen/)).toBeNull();
+  });
 
   it('4745 kapalıyken kendi satırı: rozet durur, Onayla penceresi yazılacak satırı ve açık emri gösterir; vazgeçilince gitmez, onaylanınca sürümle gider', async () => {
     const istekler = sunucuKur(ONAYCI, { 'GET /stok/sayim-farklari': () => json(200, KAPALI), 'POST /stok/sayim-farklari/10/onayla': () => json(200, KAPALI) });

@@ -28,7 +28,7 @@ const SMARTES: SmartesHazirlikCevabi = {
   baglanti: 'ortam-degiskeni-yok',
   ortam: { adres: null, adAlani: null },
   akislar: [
-    { anahtar: 'is-emri', yon: 'tmi-smartes', baslik: 'İş emri gönderimi', aciklama: 'A', durum: 'ayar-eksik', islenen: 0, hatali: 0, sonDeneme: null, sonHata: null },
+    { anahtar: 'is-emri', yon: 'tmi-smartes', baslik: 'İş emri gönderimi', aciklama: 'A', teknik: 'ORNKomut', durum: 'ayar-eksik', islenen: 0, hatali: 0, sonDeneme: null, sonHata: null },
     { anahtar: 'durus', yon: 'smartes-tmi', baslik: 'Duruşlar', aciklama: 'A', durum: 'ayar-eksik', islenen: 3, hatali: null, sonDeneme: '2026-10-15T09:00:00.000+03:00', sonHata: 'SmartES süresinde cevap vermedi.' },
   ],
 };
@@ -86,6 +86,15 @@ describe('Bağlantı hazırlığı', () => {
     expect(screen.getAllByText('Ortam değişkeni eksik')).toHaveLength(3);
     expect(screen.queryByText('Ayar eksik')).toBeNull();
     expect(istekler.filter((y) => y.endsWith('/kontrol'))).toEqual([]);
+  });
+
+  it('4969: servis komutu açıklamada değil kapalı "Ayrıntı" bölümündedir; komutu olmayan akışta bölüm yoktur', async () => {
+    sunucuKur();
+    cizdir(<BaglantiHazirligi />);
+    const komut = await screen.findByText('SmartES komutu: ORNKomut');
+    expect(komut.closest('details')?.open).toBe(false);
+    // Sistem kartlarının kendi "Ayrıntı"sı ayrıdır; burada yalnız akış satırlarındakiler sayılır.
+    expect(screen.getAllByText('Ayrıntı').filter((x) => x.closest('li') !== null)).toHaveLength(1);
   });
 
   it('"Bağlantıyı dene" yalnız o sistemin denemesini ister; ulaşılamazsa hazır akış "Bağlantı yok" olur', async () => {

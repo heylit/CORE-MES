@@ -84,6 +84,7 @@ export {
   teslimFisleriBul, toplamalarBul, hareketFisleriBul, belgeNoBul, malKabullerBul, emirlerinMalzemeFisleri, degisenMalzemeFisleri, type MalzemeFisiSatirHam,
   malzemeFisiSatirlari, malzemeFisininHareketleri, gonderimIstegiYaz, gonderimIstegiKapat, type DevreyeFisiHam, devreyeFisleriBul, devreyeFisleriKilitle, almaninDevreyeFisleri, emrinDevreyeFisleri, malzemeFisiVarMi, type KaliteEtiketiHam, kaliteEtiketleri,
 } from './sorgular/malzeme-fisi/sorgular.ts';
+export { gozdeBaskaDurumVar } from './sorgular/sayim/sorgular.ts';
 export {
   konumunSayimEsigi, type SayimFarkiYeni, sayimFarkiEkle, type SayimFarkiHam, sayimFarklari, sayimFarkiBul, sayimFarkiVarMi, bekleyenSayimFarkiSayisi, kisininBekleyenSayimFarkiSayisi,
   sayimFarkiKarar, sayimEsikleri, sayimEsigiYaz, type PartiBakiyesi, malzemePartiBakiyeleri, sonDefterKarsilastirmasi, defterKarsilastirmaZamaniMi,

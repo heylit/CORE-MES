@@ -35,7 +35,7 @@ const ADAYLAR: SifirlamaAdaylariCevabi = {
 const fark = (o: Partial<SayimFarki>): SayimFarki => ({
   id: 9, konumId: 41, konumKod: 'A-01-1', depoId: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', partiId: 77, partiEtiketi: 'LOT-DENEME-77', sistemMiktar: '10.000',
   sayilanMiktar: '0.000', fark: '-10', guncelMiktar: '10.000', sayanKisiId: 5, sayanAd: 'Deneme Depocu', sayimZamani: '2026-11-18T09:00:00+03:00', durum: 'bekliyor',
-  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sifirlama', neden: 'kayip', aciklama: 'ORN açıklama', dortGozsuz: false, acikEmirNo: null, ...o,
+  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sifirlama', neden: 'kayip', aciklama: 'ORN açıklama', dortGozsuz: false, acikEmirNo: null, baskaDurumda: false, ...o,
 });
 const FARKLAR: SayimFarklariCevabi = {
   dortGoz: true,

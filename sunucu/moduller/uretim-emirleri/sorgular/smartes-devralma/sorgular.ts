@@ -15,13 +15,16 @@ export interface AdimYonetimi {
   sahip: CalismaSahibi | null; durakladi: boolean;
 }
 // Adımın emri SmartES'ten geldiyse kimin yönettiği; başka emirde null.
-export async function adimYonetimi(db: Db, isEmriId: number): Promise<AdimYonetimi | null> {
-  return db.tek<AdimYonetimi>(
-    `SELECT e.smartes_yonetim IS NOT DISTINCT FROM 'core' AS devralindi, e.smartes_sayimi AS sayim, e.smartes_sayim_siniri AS sinir, e.smartes_esitleme_ani AS "esitlemeAni",
+export async function adimYonetimleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, AdimYonetimi>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const r = await db.sorgu<AdimYonetimi & { id: number }>(
+    `SELECT i.id, e.smartes_yonetim IS NOT DISTINCT FROM 'core' AS devralindi, e.smartes_sayimi AS sayim, e.smartes_sayim_siniri AS sinir, e.smartes_esitleme_ani AS "esitlemeAni",
             CASE WHEN e.smartes_yonetim = 'core' THEN ${SAHIP('i.id')} END AS sahip,
             CASE WHEN e.smartes_yonetim = 'core' AND i.durum = 'calisiyor' THEN COALESCE(${SON_OLAY('i.id')} = 'duraklat', false) ELSE false END AS durakladi
-       FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE i.id = $1 AND e.acilis_kaynagi = 'smartes'`, [isEmriId]);
+       FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE i.id = ANY($1::int[]) AND e.acilis_kaynagi = 'smartes'`, [isEmriIdleri]);
+  return new Map(r.map(({ id, ...y }) => [id, y]));
 }
+export const adimYonetimi = async (db: Db, isEmriId: number): Promise<AdimYonetimi | null> => (await adimYonetimleri(db, [isEmriId])).get(isEmriId) ?? null;
 
 // Son devrin sahibi bir kez yazılır; devri olmayan çalışmada satır eklenmez.
 export async function calismaSahibiYaz(db: Db, g: { isEmriId: number; kaynak: 'terminal' | 'smartes' | 'elle'; kisiId: number }): Promise<void> {

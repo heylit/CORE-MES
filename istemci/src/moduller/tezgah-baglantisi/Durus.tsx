@@ -1,6 +1,6 @@
 import type { TezgahDurusCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
-import { adetMetni, Eksikler, GOLGE_NOTU, Kirilmaz, makineMetni, PencereSecimi, SorguDurumu, sureMetni, useDeneme, usePencere } from './deneme-ortak.tsx';
+import { DenemeNotu, Eksikler, Kirilmaz, PencereSecimi, SorguDurumu, adetMetni, makineMetni, sureMetni, useDeneme, usePencere } from './deneme-ortak.tsx';
 import { saatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { gunSaatMetni, YOK } from './gosterim.ts';
 import './tezgah-baglantisi.css';
@@ -95,7 +95,7 @@ export function Durus() {
   return (
     <Kart baslik="Duruş ve alarm">
       <div className="tc-tzb">
-        <p className="tc-tzb-not">{GOLGE_NOTU}</p>
+        <DenemeNotu />
         <PencereSecimi secili={pencere} sec={pencereSec} />
         <SorguDurumu sorgu={sorgu} baslik="Duruşlar" />
         {v && <Eksikler eksikler={v.eksikler} />}
