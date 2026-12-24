@@ -20,7 +20,7 @@ import { olcumIsleri } from './olcum-isleri/servis.ts';
 import { numuneOlcumleri as ppapNumuneOlcumleri } from './ppap/sorgular.ts';
 import { ilkParcaBekleyenListesi } from './servis.ts';
 import { emirOlcumleri, emirOlcumSayaclari } from './sorgular.ts';
-import { numuneIste, olcumYaz } from './studyo.ts';
+import { numuneIste, numuneKarari, olcumYaz } from './studyo.ts';
 import { resimOlcumleri } from './yeterlilik/sorgular.ts';
 
 // Bu dosyadaki emirlerin kontrol planı yoktur; ölçüsüz onay ve her ret gerekçe ister (4901).
@@ -736,6 +736,28 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('KM-OC2b yazılmakta olan karar bitmeden cevap yazılmaz: numune kararı numuneyi, ilk parça kararı emri kilitler; karar yazılınca cevap 409', async () => {
+    const kalite = istekler(await girisYap('kaliteci4877'));
+    const urun = await planliUrun();
+    const [b1] = urun.balonlar;
+    for (const numuneli of [true, false]) {
+      const emir = await baslamisEmir(false, urun);
+      if (!numuneli) await kararBekleyen(emir, 1);
+      const numuneId = numuneli ? (await o().vt.tx((db) => numuneIste(db, yoneticiId, { uretimEmriId: emir, opNo: 10, balonlar: [b1], neden: 'Her 20 parça' }))).id : undefined;
+      const [olcum] = await o().vt.tx((db) => olcumYaz(db, yoneticiId, 'kalite', { uretimEmriId: emir, ...(numuneId === undefined ? {} : { numuneId }), olcumler: [{ balonId: b1, deger: '11' }] }));
+      let bitti = false;
+      const { cevap } = await o().vt.tx(async (db) => {
+        if (numuneId === undefined) await ilkParcaKarari(db, yoneticiId, emir, 'ret', null, GEREKCE);
+        else await numuneKarari(db, yoneticiId, numuneId, 'ret', GEREKCE);
+        const istek = cevapla(kalite, olcum!.id, 'yanlis-yazim').then((r) => { bitti = true; return r; });
+        await new Promise((r) => { setTimeout(r, 400); });
+        assert.equal(bitti, false, 'cevap kararı bekler');
+        return { cevap: istek };
+      });
+      assert.equal((await cevap).statusCode, 409, (await cevap).body);
+    }
+  });
+
   test('KM-OC3 kararı verilmiş ölçü cevap beklemez; CMM ölçüsünü yalnız kalite cevaplar; kapanmış emirde yalnız "doğru" yazılır; alet izinden önceki ölçü sorulmaz', async () => {
     const [olcen, kalite] = [await olcenKisi('olcen3'), istekler(await girisYap('kaliteci4877'))];
     const olcenId = (await o().vt.tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'olcen3'"))!.id;
@@ -767,7 +789,8 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
       const r = await cevapla(k, kapaliOlcum!.id, cevap);
       assert.deepEqual([r.statusCode, /Emir kapandı/.test(r.json().mesaj)], [409, true]);
     }
-    assert.equal((await cevapla(kalite, kapaliOlcum!.id, 'dogru')).statusCode, 200);
+    const ikisi = await Promise.all([1, 2, 3].map(() => cevapla(kalite, kapaliOlcum!.id, 'dogru')));
+    assert.deepEqual(ikisi.map((x) => x.statusCode).sort(), [200, 409, 409], 'kilitsiz yolda da tek cevap yazılır');
     assert.deepEqual(await bekleyenleri(kalite, kapanan), []);
   });
 

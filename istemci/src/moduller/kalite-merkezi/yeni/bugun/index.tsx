@@ -20,8 +20,9 @@ import { ALET_ETKILERI_ANAHTARI, AletEtkisiPaneli, aletMetni, etkiAraligi, etkiO
 import { FormOnayi } from './FormOnayi.tsx';
 import { GIRIS_ANAHTARI } from './GirisKarari.tsx';
 import { ILK_PARCA_ANAHTARI, ilkParcaAnahtari, useIlkParcaKarari, type IlkParcaEmri } from './IlkParcaKarari.tsx';
+import { cevapBasligi, OLCUM_CEVAPLARI_ANAHTARI, OlcumCevabiPaneli, useCevapBekleyenler } from './OlcumCevabi.tsx';
 import { OLCUM_ISLERI_ANAHTARI, OlcumIsiPaneli, useOlcumIsleri } from './OlcumIsi.tsx';
-import { beklemeMetni, gosterilenOlcumIsleri, olcuOzeti } from './olcum-kurallari.ts';
+import { beklemeMetni, gosterilenOlcumIsleri, olculenMetni, olcuOzeti, olcuSiniri } from './olcum-kurallari.ts';
 import { bugunGorevleri, bugunOzeti, type BugunOzeti, type Gorev, type GorevEylemi } from './gorevler.ts';
 import { kategori, kategoriCipleri, TUMU, type KategoriAnahtari } from './kategoriler.ts';
 import './bugun.css';
@@ -29,7 +30,7 @@ import './bugun.css';
 const YOKLAMA_MS = 15_000;
 // Sıradaki işe geçmeden liste yenilenir ki başkasının bitirdiği iş açılmasın; cevap gelmezse eldeki listeyle geçilir.
 const YENILEME_EN_COK_MS = 4000;
-const IS_KAYNAKLARI = [ILK_PARCA_ANAHTARI, OLCUM_ISLERI_ANAHTARI, HATALI_ANAHTARI, GIRIS_ANAHTARI, ALET_ETKILERI_ANAHTARI] as const;
+const IS_KAYNAKLARI = [ILK_PARCA_ANAHTARI, OLCUM_ISLERI_ANAHTARI, HATALI_ANAHTARI, GIRIS_ANAHTARI, ALET_ETKILERI_ANAHTARI, OLCUM_CEVAPLARI_ANAHTARI] as const;
 
 // Bölüm sayacı uygulamanın "Bugün" rozetidir: acil (öncelik 0-1) iş sayısı.
 export const BugunSayaci: KmSayaci = (veri) => {
@@ -110,6 +111,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   const ilk = useIlkParcaKarari(yetki.onayla, yetki.yaz, (e) => { ac(ilkAnahtari(e)); });
   const olcumler = useOlcumIsleri();
   const aletler = useAletEtkileri();
+  const cevaplar = useCevapBekleyenler();
   const hatali = useQuery({
     queryKey: HATALI_ANAHTARI, queryFn: () => api.get<KmHataliBekleyenCevabi>('/kalite-merkezi/hatali/bekleyenler'),
     refetchInterval: YOKLAMA_MS, enabled: yetki.onayla,
@@ -199,12 +201,21 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { ac(`alet:${String(e.kayitId)}`); }}>Aç</Dugme></span>,
       panel: (a) => <AletEtkisiPaneli etki={e} kapatabilir={yetki.onayla} {...a} />,
     })),
+    // Başkasının cevaplayacağı ölçü iş listesinde yer tutmaz.
+    ...(cevaplar.data?.olcumler ?? []).filter((o) => o.cevaplayabilir).map((o): BugunSatiri => ({
+      anahtar: `cevap:${String(o.olcumId)}`, oncelik: 1, kategori: 'olcum', altTur: 'Sınır dışı ölçü', baslik: cevapBasligi(o),
+      uyari: <><Rozet ton="hata">{`Balon ${String(o.balonNo)}: ${olculenMetni(o)}`}</Rozet>{o.emirKapandi && <Rozet ton="uyari">Emir kapandı</Rozet>}</>,
+      ayrinti: [`${o.nominal}, sınır ${olcuSiniri(o)}`, o.yanlisSayisi > 0 ? `${String(o.yanlisSayisi)} kez yanlış yazıldı` : null].filter(Boolean).join(' · '),
+      kayit: o.emirNo, parca: o.parcaNo, lot: null, miktar: null, kisi: o.kisi, tarih: saat(o.zaman), gun: gunFarki(o.zaman), gunEtiketi: beklemeMetni(o.zaman, Date.now()),
+      islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { ac(`cevap:${String(o.olcumId)}`); }}>Cevapla</Dugme></span>,
+      panel: (a) => <OlcumCevabiPaneli olcum={o} {...a} />,
+    })),
     ...gorevler.map((g, i): BugunSatiri => ({
       anahtar: `g:${g.grup}:${String(i)}`, oncelik: g.oncelik, kategori: g.kategori, altTur: g.altTur ?? null, baslik: g.baslik, ayrinti: bos(g.alt),
       kayit: bos(g.kayit), parca: bos(g.parca), lot: bos(g.lot), miktar: bos(g.miktar), kisi: bos(g.kisi), tarih: g.tarih ? trd(g.tarih) : null,
       gun: g.gun ?? null, gunEtiketi: g.gunEtiketi ?? null, islem: gorevIslemi(g),
     })),
-  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, olcumler.data, hatali.data, giris.data, aletler.data, gorevler]);
+  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, olcumler.data, hatali.data, giris.data, aletler.data, cevaplar.data, gorevler]);
 
   // 4644 (kullanıcı 21.12, 4591 karar B'nin ayrı tablolarının yerine): bütün işler tek tabloda; kategori çipleri süzer, sıra öncelik.
   const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (s: BugunSatiri) => s.islem }], []);
