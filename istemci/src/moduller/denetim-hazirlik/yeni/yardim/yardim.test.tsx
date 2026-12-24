@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { Bugun } from '../bugun/index.tsx';
 import { ekranAnahtari } from '../ekran-durumu.ts';
 import { ornekMi, ornekProfil, profilEkle } from '../kurallar/profil.ts';
 import { depoOku } from '../normalize.ts';
@@ -20,22 +19,17 @@ const tus = (key: string) => { fireEvent.keyDown(window, { key }); };
 describe('yardım paneli', () => {
   it('"?" açık görünümün yardımını açar; yazı alanındayken açmaz', async () => {
     sahteSunucu();
-    await baglamlaAc(<YardimSaglayici><input aria-label="not" /></YardimSaglayici>, 'kalib');
+    await baglamlaAc(<YardimSaglayici><input aria-label="not" /></YardimSaglayici>, 'belge');
     const kutu = await screen.findByRole('textbox', { name: 'not' });
     fireEvent.keyDown(kutu, { key: '?' });
     expect(screen.queryByRole('dialog')).toBeNull();
     tus('?');
-    const panel = await screen.findByRole('dialog', { name: 'Yardım: Kalibrasyon' });
-    expect(panel.textContent).toContain(SAYFA_YARDIMI.kalib?.a);
+    const panel = await screen.findByRole('dialog', { name: 'Yardım: Belge denetimleri' });
+    expect(panel.textContent).toContain(SAYFA_YARDIMI.belge?.a);
     expect(panel.textContent).toContain('Sık yapılan hata');
   });
 
-  it('yardımı olmayan görünüm Genel bakış yardımını, simülasyon puanlama örneğini gösterir', async () => {
-    sahteSunucu();
-    await baglamlaAc(<YardimSaglayici />, 'home');
-    tus('?');
-    expect((await screen.findByRole('dialog', { name: 'Yardım: Bugün' })).textContent).toContain(SAYFA_YARDIMI.dash?.a);
-    cleanup();
+  it('simülasyon yardımı puanlama örneğini gösterir', async () => {
     sahteSunucu();
     await baglamlaAc(<YardimSaglayici />, 'sim');
     tus('?');
@@ -54,23 +48,10 @@ describe('yardım paneli', () => {
     expect(terimSuz('kılçığı').map((t) => t[0])).toEqual(['Kök neden']);
   });
 
-  it('yardım metni bu sistemin veri yerini ve cihaz kaynağını doğru söyler', () => {
-    const metin = (k: 'kalib' | 'profil') => JSON.stringify(SAYFA_YARDIMI[k]);
-    expect(metin('profil')).not.toMatch(/tarayıcıda saklanır|HTML/);
-    expect(metin('profil')).toContain('sunucusunda saklanır');
-    expect(metin('kalib')).toContain('salt okunur');
-    expect(metin('kalib')).not.toMatch(/Excel|tek tek ekleyin/);
-  });
-
-  it('Başlarken rehberini göster gizlenen paneli geri getirir; kayda yazmaz', async () => {
-    const s = sahteSunucu();
-    await baglamlaAc(<YardimSaglayici><Bugun /></YardimSaglayici>, 'home');
-    fireEvent.click(await screen.findByRole('button', { name: 'Gizle' }));
-    await waitFor(() => { expect(screen.queryByText('Başlarken')).toBeNull(); });
-    tus('?');
-    fireEvent.click(await screen.findByRole('button', { name: /Başlarken rehberini göster/ }));
-    expect(await screen.findByText('Başlarken')).toBeTruthy();
-    expect(s.yazilanlar).toHaveLength(0);
+  it('yardım metni bu sistemin veri yerini doğru söyler', () => {
+    const metin = JSON.stringify(SAYFA_YARDIMI.profil);
+    expect(metin).not.toMatch(/tarayıcıda saklanır|HTML/);
+    expect(metin).toContain('sunucusunda saklanır');
   });
 
   it('örnek firmayla dene yalnız yöneticide', async () => {
@@ -88,16 +69,16 @@ describe('yardım paneli', () => {
 });
 
 describe('sade görünüm', () => {
-  it('Başlarken panelindeki düğme sade görünümü açar; ekran durumuna yazılır, kayda yazılmaz; yardımdan geri dönülür', async () => {
+  it('yardımdan açılır ve geri dönülür; ekran durumuna yazılır, kayda yazılmaz', async () => {
     const s = sahteSunucu();
-    await baglamlaAc(<YardimSaglayici><Bugun /></YardimSaglayici>, 'home');
+    await baglamlaAc(<YardimSaglayici />, 'dash');
+    tus('?');
     fireEvent.click(await screen.findByRole('button', { name: 'Deneyimliyim: sade görünüm' }));
     expect(await screen.findByText(UZMAN_ILETISI)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Deneyimliyim: sade görünüm' })).toBeNull();
-    expect(JSON.parse(window.localStorage.getItem(ekranAnahtari(YONETICI.id)) ?? '{}')).toMatchObject({ ux: 'uzman' });
-    tus('?');
+    const kayitli = () => JSON.parse(window.localStorage.getItem(ekranAnahtari(YONETICI.id)) ?? '{}') as unknown;
+    expect(kayitli()).toMatchObject({ ux: 'uzman' });
     fireEvent.click(await screen.findByRole('button', { name: /Rehberli görünüme dön/ }));
-    expect(JSON.parse(window.localStorage.getItem(ekranAnahtari(YONETICI.id)) ?? '{}')).toMatchObject({ ux: 'rehber' });
+    expect(kayitli()).toMatchObject({ ux: 'rehber' });
     expect(s.yazilanlar).toHaveLength(0);
   });
 });

@@ -42,7 +42,7 @@ export function ProgramBandi({ r, ek }: { r: PuanSonucu; ek?: ReactNode }) {
       <p className="tc-dhp-bant-satir">
         <Simge ad="clock" boyut="k" />
         <span>{na ? denetimSatiri(d.kb) : 'Denetim tarihi girilmedi'}</span>
-        <button type="button" className="tc-dhp-baglanti" onClick={() => { d.git('takvim'); }}>{na ? 'Değiştir' : 'Denetim tarihi ekle'}</button>
+        {d.yetki.yazabilir && <button type="button" className="tc-dhp-baglanti" onClick={() => { d.git('takvim'); }}>{na ? 'Değiştir' : 'Denetim tarihi ekle'}</button>}
       </p>
       <div className="tc-dhp-bant-sag">
         {ek}
