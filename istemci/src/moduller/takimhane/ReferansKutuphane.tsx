@@ -127,7 +127,7 @@ export function ReferansKutuphane() {
           {genis
             ? (
               <Tablo
-                etiket="Takım kütüphanesi" kip="kaydir" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(r) => r.kimlik}
+                etiket="Takım kütüphanesi" kip="kaydir" sutunlar={sutunlar} satirlar={gorunen} butunSatirlar={liste} satirAnahtari={(r) => r.kimlik}
                 satirSec={(r) => { seciliYaz(r.kimlik); }} bosMesaj="Bu süzgeçte takım yok."
                 sayfalama={{ sayfa, sayfaBoyu: SAYFA_BOYU, toplam: liste.length, degistir: sayfaYaz }}
               />

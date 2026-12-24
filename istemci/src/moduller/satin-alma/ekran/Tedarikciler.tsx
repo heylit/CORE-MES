@@ -25,6 +25,7 @@ const varsayilanSira = (a: Satir, b: Satir) => (b.st.spendTRY - a.st.spendTRY) |
 const DEGER: Record<string, (s: Satir) => string | number> = {
   ad: (s) => norm(s.s.name), perf: (s) => s.p ?? -1, teklif: (s) => s.st.quotes, cevap: (s) => s.st.responseRate ?? -1,
   uzaklik: (s) => s.st.avgGap ?? Infinity, zamaninda: (s) => s.st.onTimeRate ?? -1, kalite: (s) => s.st.qualityRate ?? -1, harcama: (s) => s.st.spendTRY,
+  durum: (s) => durumAdi(s.s),
 };
 
 export function Tedarikciler() {
@@ -50,7 +51,7 @@ export function Tedarikciler() {
       hucre: (x) => <span className="sa-ekran-govde"><b>{x.s.name}</b>{yer(x.s) && <small>{yer(x.s)}</small>}</span>,
     },
     {
-      anahtar: 'durum', baslik: 'Kalite onayı', kirilmaz: true, kartRozet: true, csv: (x) => durumAdi(x.s),
+      anahtar: 'durum', baslik: 'Kalite onayı', kirilmaz: true, sirala: true, kartRozet: true, csv: (x) => durumAdi(x.s),
       hucre: (x) => <Rozet ton={DURUM_TONU[x.s.status] ?? 'pasif'}>{durumAdi(x.s)}</Rozet>,
     },
     {

@@ -403,7 +403,7 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
             <Dugme simge="chev-right" onClick={sagaKaydir}>Sağdaki sütunlar</Dugme>
           </div>
         )}
-        <Tablo<Satir> etiket="Operasyonlar ve maddeler" kip="kaydir" sutunlar={SUT} satirlar={satirlar} satirAnahtari={(y) => y.k}
+        <Tablo<Satir> etiket="Operasyonlar ve maddeler" sabitSira kip="kaydir" sutunlar={SUT} satirlar={satirlar} satirAnahtari={(y) => y.k}
           grup={{ yol: grupYolu, baslik: grupBasligi }} toplu={toplu}
           serit={(y) => ((y.tur === 'op' ? opH.hucre.has(y.o.k) : mH.has(y.t.anahtar)) ? 'hata' : y.tur === 'op' ? 'bilgi' : null)}
           bosMesaj="Operasyon ve madde yok. Aşağıdan ekleyin." />
