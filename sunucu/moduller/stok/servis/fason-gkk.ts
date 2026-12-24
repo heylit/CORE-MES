@@ -2,7 +2,7 @@ import { type Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { bildirimKapat } from '../../bildirim/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { emirAdimlari, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, fasonYoluOku, isEmriOzeti, karantinaGkkAdimiMi } from '../../uretim-emirleri/disari.ts';
+import { emirAdimlari, fasonDonusuBeklenir, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, fasonYoluOku, isEmriOzeti, karantinaGkkAdimiMi } from '../../uretim-emirleri/disari.ts';
 import { FASON_GKK_GOREVI, FASON_OLCEK, binde, bindenMetin, fasonAdedi, fasonKusurati, gkkKararMiktari, fasonGkkBekleyeni, fasonGkkKarariEngeli, fasonGkkKaynagi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonDonenKartlari, fasonDonusMiktari, fasonYariMiktari } from './dis-akis.ts';
@@ -138,6 +138,14 @@ export async function fasonGkkOzeti(db: Db, isEmriId: number): Promise<{
   return { bekleyenAdet, serbest: toplam('serbest'), sartli: toplam('sartli'), red: toplam('red'), redDonen, ncrSerbest, son: son === undefined ? null : { kisiId: son.kisiId, zaman: son.zaman } };
 }
 
+// Emrin karantinadaki bekleyeni yalnız red kararından kalan yuvarlama küsuratı mı: karar listesinde görünmez, emrin kapanışını da durdurmaz.
+export async function yalnizGkkKusurati(db: Db, uretimEmriId: number, malzemeId: number, bekleyen: bigint): Promise<boolean> {
+  const idler = (await emirAdimlari(db, [uretimEmriId])).filter((a) => a.fason).map((a) => a.isEmriId);
+  const donen = await fasonDonenKartlari(db, idler);
+  for (const id of idler) if (donen.get(id) === malzemeId && fasonKusurati(bekleyen, await fasonDonusMiktari(db, id, FASON_OLCEK))) return true;
+  return false;
+}
+
 // Kararın yazılmış hareketleri (Yapılan sekmesi): en yeni önce.
 export const fasonGkkKararHareketleri = (db: Db, a: { baslangic: string; bitis: string; sinir: number }) => sorgular.fasonGkkKararlari(db, a);
 
@@ -172,8 +180,8 @@ export async function fasonGkkKarari(db: Db, kisiId: number, g: { isEmriId: numb
   const istenen = gkkKararMiktari({
     red: g.sonuc === 'red', adet: g.adet, bekleyenAdet, bekleyen: toplam, kabul: await saglamToplami(db, is.uretimEmriId, is.opNo, anahtarlar), olcekli: adetBasina!,
     oncekiRed: (await sorgular.fasonGkkAdimKararlari(db, is.uretimEmriId, is.opNo)).filter((k) => k.hedef === 'red').reduce((t, k) => t + binde(k.miktar), 0n),
-    // Adım kapanmadıkça firmaya henüz gitmemiş parça da dönebilir; küsurat ona kalır.
-    gelecekVar: is.durum !== 'tamam',
+    // Firmaya henüz gitmemiş parça da dönebilir; küsurat ona kalır. Adımı kapatacak son karar küsuratı alır.
+    gelecekVar: await fasonDonusuBeklenir(db, g.isEmriId),
   });
   if (istenen <= 0n || istenen > toplam) throw cakisma('Karar adedinin stok miktarı bekleyeni aşıyor.');
   const aciklama = kararAciklamasi(is.emirNo, is.opNo, g.not);

@@ -906,6 +906,7 @@ export const fasonHareketiOzeti = isEmri.fasonHareketiOzeti;
 export const donmusFasonGidisleri = isEmri.donmusFasonGidisleri;
 export const fasonDonusuKaydet = isEmri.fasonDonusuKaydet;
 export const fasonFirmadaki = isEmri.fasonFirmadaki;
+export const fasonDonusuBeklenir = isEmri.fasonDonusuBeklenir;
 // 3708: kaynağında muayene ve kontrolsüz geçişte fason adımını sonraki firmaya aktarım kaydıyla kapatır (stok hareketi yok).
 export const fasonAktarimiKaydet = isEmri.fasonAktarimiKaydet;
 export const fasonYoluOku = isEmri.fasonYoluOku;

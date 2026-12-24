@@ -1451,6 +1451,25 @@ async function ustekiOncekiAdim(db: Db, isEmriId: number): Promise<number | null
   }
   return null;
 }
+async function fasonDurumuOku(db: Db, e: UstEmirSatiri, hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri): Promise<FasonDurumu> {
+  const ozetler = fasonOzeti(await s.fasonHareketleriGetir(db, [isEmri.id]));
+  const gkk = hepsi.filter((i) => i.sira > isEmri.sira).sort((a, b) => a.sira - b.sira)[0];
+  return {
+    durum: isEmri.durum, fason: fasonMu(isEmri), firmaBekleniyor: isEmri.fasonFirmasiz, siradaki: await fasonSirasinda(db, e.kontrolModeli, hepsi, isEmri),
+    onculBitti: fasonSirasindaMi(hepsi, isEmri), ...ozetler,
+    gonderilebilir: (await adimaGiren(db, e.id, hepsi, isEmri)) ?? await emirdenGiren(db, e, hepsi, isEmri),
+    firmadaHatali: gkk === undefined ? 0 : (await gkkHesabi(db, hepsi, gkk))?.firmadaHatali ?? 0,
+  };
+}
+// 5027: fason adımına daha parça dönebilir mi: adımı bitirmeye engel (firmada kalan, gönderilecek ya da öncülü süren) var. Kilitsiz okur.
+export async function fasonDonusuBeklenir(db: Db, isEmriId: number): Promise<boolean> {
+  const bu = await s.isEmriBul(db, isEmriId);
+  const e = bu === null || bu.durum === 'tamam' ? null : await s.ustEmirBul(db, bu.uretimEmriId);
+  if (e === null) return false;
+  const hepsi = await s.isEmirleriGetir(db, [e.id]);
+  const isEmri = hepsi.find((i) => i.id === isEmriId);
+  return isEmri !== undefined && fasonTamamIhlali(await fasonDurumuOku(db, e, hepsi, isEmri)) !== null;
+}
 // 2721 2/3 b: arşive alınan emrin fasondaki parçası açık kalır; yalnız dönüşü yazılır (gidiş ve tamamlama açık emirde).
 export async function fasonBaglami(db: Db, emirId: number, isEmriId: number, donus = false) {
   const e = await kilitliUstEmir(db, emirId, isEmriId);
@@ -1461,14 +1480,7 @@ export async function fasonBaglami(db: Db, emirId: number, isEmriId: number, don
   const isEmri = hepsi.find((i) => i.id === isEmriId);
   if (isEmri === undefined) throw bulunamadi(IS_EMRI_YOK);
   const onceki = oncekiAdim(hepsi, isEmri);
-  const ozetler = fasonOzeti(await s.fasonHareketleriGetir(db, [isEmriId]));
-  const gkk = hepsi.filter((i) => i.sira > isEmri.sira).sort((a, b) => a.sira - b.sira)[0];
-  const durum: FasonDurumu = {
-    durum: isEmri.durum, fason: fasonMu(isEmri), firmaBekleniyor: isEmri.fasonFirmasiz, siradaki: await fasonSirasinda(db, e.kontrolModeli, hepsi, isEmri),
-    onculBitti: fasonSirasindaMi(hepsi, isEmri), ...ozetler,
-    gonderilebilir: (await adimaGiren(db, emirId, hepsi, isEmri)) ?? await emirdenGiren(db, e, hepsi, isEmri),
-    firmadaHatali: gkk === undefined ? 0 : (await gkkHesabi(db, hepsi, gkk))?.firmadaHatali ?? 0,
-  };
+  const durum = await fasonDurumuOku(db, e, hepsi, isEmri);
   const sonraki = hepsi.filter((i) => i.sira > isEmri.sira && i.tur === 'rota').sort((a, b) => a.sira - b.sira)[0];
   return { e, isEmri, hepsi, durum, oncekiIsEmriId: onceki?.id ?? await ustekiOncekiAdim(db, isEmriId), sonraki, yol: await emrinFasonYolu(db, e.kontrolModeli, hepsi, isEmri, sonraki) };
 }

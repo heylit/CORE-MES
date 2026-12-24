@@ -4,6 +4,7 @@ import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinMalzemeIhtiyaci, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import { girmeyenBitmisler } from './devreye-girmeyen.ts';
 import { binde, ihtiyacToplami, kapanisFasonu, kapanisIzlenebilirligi, kapanisStoguIslendi, stoklanirMi } from './kurallar.ts';
+import { yalnizGkkKusurati } from './servis/fason-gkk.ts';
 import { istasyonArtilari, istasyonEksileri } from './servis/lotsuz-eksi.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -75,6 +76,7 @@ export async function fasonDurumlari(db: Db, emirIdleri: readonly number[]): Pro
   const satirlar = await sorgular.emirlerinFasonParcalari(db, idler);
   const kartlar = await malzemeOzetleri(db, [...new Set(satirlar.map((x) => x.malzemeId))]);
   const emrinSatirlari = grupla(satirlar);
+  for (const x of satirlar) if (binde(x.kararBekliyor) > 0n && await yalnizGkkKusurati(db, x.uretimEmriId, x.malzemeId, binde(x.kararBekliyor))) x.kararBekliyor = '0';
   return new Map(idler.map((id) => [id, kapanisFasonu((emrinSatirlari.get(id) ?? []).map((x) => ({
     malzeme: kartlar.get(x.malzemeId)?.kod ?? `#${String(x.malzemeId)}`, birim: kartlar.get(x.malzemeId)?.birim ?? null,
     firmada: binde(x.firmada), kararBekliyor: binde(x.kararBekliyor),
