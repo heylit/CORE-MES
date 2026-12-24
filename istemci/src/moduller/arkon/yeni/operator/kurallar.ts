@@ -944,6 +944,10 @@ export const tmiIsEmriId = (p: unknown): number | null => {
   const id = t && typeof t === 'object' ? t.isEmriId : undefined;
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
 };
+export const tmiOpNo = (p: unknown): number | null => {
+  const no = (p as { tmi?: { opNo?: unknown } | null } | null | undefined)?.tmi?.opNo;
+  return typeof no === 'number' ? no : null;
+};
 // 4695 (kullanıcı 22.12): eksik adetle bitirilmiş CORE işine devam edilebilir; son adımıyla biten emir de açılır, kapanışı onaylıysa CORE reddeder.
 export const eksikBittiMi = (o: Pick<Is, 'state' | 'target' | 'good' | 'pkg'>, hatali: number | null | undefined): boolean =>
   o.state === 'done' && tmiIsEmriId(o.pkg) !== null && bitirmeEksigi(o, hatali) > 0;
