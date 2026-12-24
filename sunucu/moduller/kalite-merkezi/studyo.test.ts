@@ -376,8 +376,8 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
        SELECT id, 'ORN- tezgahi durdur, son parcalari ayir', $2 FROM kalite_merkezi_balon WHERE resim_id = $1 AND no = 2`, [eskiId, yonId]);
     // 3970 a: proses karakteristiği satırları da sırasıyla taşınır.
     await o().sahip.sorgu(
-      `INSERT INTO kalite_merkezi_proses_karakteristigi (resim_id, sira, op_no, karakteristik, numune, zincir_no, guncelleyen_id)
-       VALUES ($1, 1, 10, 'ORN- takim omru', '1', 4, $2), ($1, 2, 10, 'ORN- sogutma', NULL, NULL, $2)`, [eskiId, yonId]);
+      `INSERT INTO kalite_merkezi_proses_karakteristigi (resim_id, sira, operasyon_id, op_no, karakteristik, numune, zincir_no, guncelleyen_id)
+       VALUES ($1, 1, $3, 10, 'ORN- takim omru', '1', 4, $2), ($1, 2, NULL, 20, 'ORN- sogutma', NULL, NULL, $2)`, [eskiId, yonId, opId]);
     const eskiTablo = await yaz(kalite, `/kalite-merkezi/studyo/resimler/${eskiId}/kontrol-tablosu`, { surum: 1, planSurum: 1, asama: 'seri', tepkiler: [] });
     assert.deepEqual([eskiTablo.statusCode, ileti(eskiTablo)], [400, STUDYO_ILETILER.resimEski]);
     // 3693: hedefte plan kopyalanmadan açılmış grup varsa kopya sessizce bozulmaz, açık hata verir.
@@ -392,8 +392,8 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await parca()).resimler.find((x) => x.id === eskiId)?.balonlar.length, 2, 'eski plan yerinde kalır');
     assert.deepEqual(kopya.balonlar.map((x) => [x.no, x.sinif, x.olusturanOperasyonId]), [[1, 'CC', opId], [2, null, null]], 'karakteristik tanımı taşınır');
     assert.deepEqual([kopya.kontrolAsamasi, ...kopya.balonlar.map((x) => x.tepkiPlani)], ['on_seri', null, 'ORN- tezgahi durdur, son parcalari ayir'], 'kontrol tablosu taşınır');
-    assert.deepEqual(kopya.prosesKarakteristikleri?.map((x) => [x.opNo, x.karakteristik, x.numune, x.zincirNo]),
-      [[10, 'ORN- takim omru', '1', 4], [10, 'ORN- sogutma', null, null]], 'proses karakteristikleri taşınır');
+    assert.deepEqual(kopya.prosesKarakteristikleri?.map((x) => [x.operasyonId, x.kayitliOpNo, x.opNo, x.karakteristik, x.numune, x.zincirNo]),
+      [[opId, 10, null, 'ORN- takim omru', '1', 4], [null, 20, null, 'ORN- sogutma', null, null]], 'operasyon kimliği ve kayıtlı numara taşınır; bu parçanın rotası yoktur');
     const kopyaGrup = await o().sahip.sorgu<{ ad: string; no: number; operasyon_id: number }>(
       `SELECT g.ad, b.no, go.operasyon_id FROM kalite_merkezi_balon_grubu g
          JOIN kalite_merkezi_balon_grubu_uye u ON u.grup_id = g.id JOIN kalite_merkezi_balon b ON b.id = u.balon_id

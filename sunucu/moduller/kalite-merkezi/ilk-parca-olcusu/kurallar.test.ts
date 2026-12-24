@@ -8,7 +8,7 @@ const olcum = (balonId: number, id: number, ek: Partial<IlkParcaOlcumu> = {}): I
   ({ balonId, id, deger: '10.00', nitel: null, numuneOpNo: 10, kisiId: 7, ...ek });
 const KAPILI = { ne: 'ilk', kapi: true, balonlar: 'hepsi' as const };
 const girdi = (ek: Partial<IlkParcaOlcuGirdisi> = {}): IlkParcaOlcuGirdisi => ({
-  opNo: 10, kurallar: [KAPILI], resimler: [{ balonlar: [balon(1), balon(2)], gruplar: [] }], opNolari: [10], olcumler: [], numuneBalonlari: [], ...ek,
+  opNo: 10, operasyon: 101, kurallar: [KAPILI], resimler: [{ balonlar: [balon(1), balon(2)], gruplar: [] }], operasyonlar: [101], olcumler: [], numuneBalonlari: [], ...ek,
 });
 const ozet = (g: IlkParcaOlcuGirdisi) => { const o = ilkParcaOlcuDurumu(g); return [o.durum, o.girilen, o.beklenen, o.sinirDisi]; };
 
@@ -40,7 +40,7 @@ describe('4901 ilk parça ölçü durumu', () => {
     assert.equal(ozet(girdi({ resimler, kurallar: [{ ...KAPILI, balonlar: [1, 3] }] }))[2], 2);
     for (const kurallar of [[], [{ ...KAPILI, kapi: false }], [{ ...KAPILI, ne: 'her' }]]) assert.deepEqual(ozet(girdi({ kurallar })), ['plansiz', 0, 0, 0]);
     assert.equal(ozet(girdi({ kurallar: [{ ...KAPILI, balonlar: 'kritik' }] }))[0], 'plansiz');
-    assert.equal(ozet(girdi({ opNo: null }))[0], 'plansiz');
+    assert.equal(ozet(girdi({ opNo: null, operasyon: null }))[0], 'plansiz');
     const ikiResim = [{ balonlar: [balon(1)], gruplar: [] }, { balonlar: [balon(2)], gruplar: [] }];
     assert.equal(ozet(girdi({ resimler: ikiResim }))[2], 2, 'birden çok güncel resmin balonları birlikte beklenir');
   });
@@ -52,14 +52,14 @@ describe('4901 ilk parça ölçü durumu', () => {
   });
 
   test('op ayrımı: başka opun numune ölçüsü sayılmaz; numunesiz ölçü yalnız balon tek opa düşüyorsa sayılır', () => {
-    const iki = { opNolari: [10, 20] };
+    const iki = { operasyonlar: [101, 102] };
     const tam = (numuneOpNo: number | null) => [olcum(1, 1, { numuneOpNo }), olcum(2, 2, { numuneOpNo })];
     assert.equal(ozet(girdi({ ...iki, olcumler: tam(10) }))[0], 'tam');
     assert.equal(ozet(girdi({ ...iki, olcumler: tam(20) }))[0], 'eksik');
     assert.equal(ozet(girdi({ ...iki, olcumler: tam(null) }))[0], 'eksik', 'hangi opta ölçüldüğü bilinmiyor');
     assert.equal(ozet(girdi({ olcumler: tam(null) }))[0], 'tam', 'tek op');
-    const gruplu = [{ balonlar: [balon(1), balon(2)], gruplar: [{ balonlar: [1], opNolari: [10] }, { balonlar: [2], opNolari: [20] }] }];
-    assert.deepEqual(opunBalonlari(gruplu[0]!, 20).map((b) => b.id), [2]);
+    const gruplu = [{ balonlar: [balon(1), balon(2)], gruplar: [{ balonlar: [1], operasyonlar: [101] }, { balonlar: [2], operasyonlar: [102] }] }];
+    assert.deepEqual(opunBalonlari(gruplu[0]!, 102).map((b) => b.id), [2]);
     assert.deepEqual(ozet(girdi({ ...iki, resimler: gruplu, olcumler: tam(null) })), ['tam', 1, 1, 0]);
   });
 
