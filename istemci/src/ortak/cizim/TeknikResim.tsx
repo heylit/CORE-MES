@@ -32,6 +32,9 @@ import './cizim.css';
 // önerileri (metin katmanı ve OCR), balonlar, ölçüm, operatör notları ve 3B görünüm. Her kullanan (Hazırlık, Operatör, Kalite, Çizim
 // stüdyosu) bir `kontrol` verir: dosyalar, balonlar ve ölçümler kullananındır, görüntüleyici yalnız gösterir ve değişikliği bildirir.
 
+// Girilmekte olan ölçü ve not kullanan ekranda durur; `anahtar` (iş, kişi) değişince açık girişler o anahtarın taslağına geçer.
+export interface NotTaslagi { x: number; y: number; text: string; tags: string[] }
+export interface CizimTaslagi { anahtar: string; olcu: (id: number) => { oku: () => string; yaz: (v: string) => void }; notOku: () => NotTaslagi | null; notYaz: (n: NotTaslagi | null) => void }
 export interface ResimNotu { id: string | number; x: number; y: number; text: string; status?: string; by?: string; at: number; reply?: string }
 export interface TaniBilgisi {
   C?: PdfKaydi; dims?: OlcuListesi; diag?: PdfKaydi['diag']; ocrDiag?: PdfKaydi['ocrDiag']; needOcr?: boolean; model?: ModelKaydi; ms?: number;
@@ -68,6 +71,7 @@ export interface TeknikResimKontrolu {
   olcumBildir?: (mesaj: string, uygun: boolean) => void;
   parcayiAyir?: ((metin: string, id: number) => void) | undefined;
   olcuDuzeltildi?: ((id: number, ilk: number | string) => void) | undefined;
+  taslak?: CizimTaslagi | undefined;
   siradaki?: readonly number[]; // due
   secildi?: (id: number) => void; // onSelect
   notlar?: readonly ResimNotu[]; // pins
@@ -176,7 +180,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   const [model3d, setModel3d] = useState<{ data: Gorunum3B; fa: number } | null>(null);
   const [fs, setFs] = useState(false);
   const [pinMode, setPinMode] = useState(false);
-  const [pinEdit, setPinEdit] = useState<{ x: number; y: number; text: string; tags: string[] } | null>(null), [pinSel, setPinSel] = useState<ResimNotu['id'] | null>(null);
+  const [pinEdit, setPinEdit] = useState<NotTaslagi | null>(() => ctl.taslak?.notOku() ?? null), [pinSel, setPinSel] = useState<ResimNotu['id'] | null>(null);
   const [props, setProps] = useState<OneriListesi | null>(null);
   const [sel, setSel] = useState<number | null>(null), [edit, setEdit] = useState<Duzenleme | null>(null);
   const [drag, setDrag] = useState(false);
@@ -216,6 +220,12 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setFs(false); };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [fs]); // kullananın odak işlevi her çizimde yenidir; yalnız kip değişince bildirilir (eskisi gibi)
+  const taslakAnahtari = ctl.taslak?.anahtar;
+  const oncekiTaslak = useRef(taslakAnahtari);
+  useEffect(() => {
+    if (oncekiTaslak.current !== taslakAnahtari) { oncekiTaslak.current = taslakAnahtari; setPinEdit(ctl.taslak?.notOku() ?? null); }
+    else ctl.taslak?.notYaz(pinEdit);
+  }, [taslakAnahtari, pinEdit]);
   useEffect(() => {
     if (ctl.odak) { setMode3d(false); setSel(ctl.odak.id); setEdit(null); setDrawer(null); }
   }, [ctl.odak?.n]); // odak numarası değişince açılır
@@ -1190,7 +1200,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
           {m && <div className={`tc-ay5-karar${m.ok ? ' tc-ay5-uygun' : ' tc-ay5-red'}`}><Simge ad={m.ok ? 'check' : 'alert'} />{m.ok ? 'Uygun' : 'Tolerans dışı'} · {ondalikYazi(m.v)}</div>}
           {ctl.olcumYok && !(ctl.operatorOlcer || []).includes(b.id)
             ? <div className="tc-ay5-bilgi-kutu"><Simge ad="target" /><span>Bu ölçü <b>kalite istasyonunda</b> yapılır{b.freq ? ' · ' + b.freq : ''}.</span></div>
-            : <OlcuGirisi key={b.id} olcu={b} engel={olcuEngeli} kaydet={saveMeasure} parcayiAyir={ctl.parcayiAyir ? (m) => ctl.parcayiAyir?.(m, b.id) : undefined} duzeltildi={(v) => ctl.olcuDuzeltildi?.(b.id, v)} odaklan />}
+            : <OlcuGirisi key={`${ctl.taslak?.anahtar ?? ''}:${String(b.id)}`} taslak={ctl.taslak?.olcu(b.id)} olcu={b} engel={olcuEngeli} kaydet={saveMeasure} parcayiAyir={ctl.parcayiAyir ? (m) => ctl.parcayiAyir?.(m, b.id) : undefined} duzeltildi={(v) => ctl.olcuDuzeltildi?.(b.id, v)} odaklan />}
         </div>
       )}
 

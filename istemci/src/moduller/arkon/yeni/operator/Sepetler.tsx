@@ -95,12 +95,16 @@ export function SayacTupleri({ istasyon, emirId, urunKodu, hedef, etiketli = tru
         { c: 'bekleyen', ad: 'Bekliyor', n: s?.cikanAdet ?? null },
       ]} />
       {etiketli ? <SayacEtiketi istasyon={istasyon} emirId={emirId} urunKodu={urunKodu} /> : null}
-      {acik !== null && istasyonId !== null ? (
-        <Pencere acik kapat={() => setAcik(null)} baslik={TUP_YONU[acik].eylem} tur="yan">
-          <IstasyonSepetleri istasyonId={istasyonId} uretimEmriId={emirId} once={acik} />
-        </Pencere>
-      ) : null}
+      {acik !== null && istasyonId !== null ? <SepetPenceresi yon={acik} istasyonId={istasyonId} emirId={emirId} kapat={() => setAcik(null)} /> : null}
     </div>
+  );
+}
+
+export function SepetPenceresi({ yon, istasyonId, emirId, kapat }: { yon: 'gelen' | 'cikan'; istasyonId: number; emirId: number; kapat: () => void }) {
+  return (
+    <Pencere acik kapat={kapat} baslik={TUP_YONU[yon].eylem} tur="yan">
+      <IstasyonSepetleri istasyonId={istasyonId} uretimEmriId={emirId} once={yon} />
+    </Pencere>
   );
 }
 

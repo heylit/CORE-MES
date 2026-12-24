@@ -7,7 +7,7 @@ import {
   uzakKendiligindenAcilir, sekmeKarari,
   acilisIsSirasi, isBasladiMi, basladiIletisi, sahaDevriIletisi,
   numuneBildirimi, bildirimGorevi, pencereBildirimleri, hazirlikMetni, hazirlikYarimdanAz,
-  mobilGorunumler, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
+  gorunumSekmesi, isAdimlari, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 import { bildirimAdedi, gecerliIletiler, rozetYazisi, tekilIletiler, vardiyaHedefi, vardiyaHedefiMetni, vardiyaBasiKayittan, sunucuIsEmriId, olcumuGeriAl, devirBasligi, devirNotuAnahtari, gosterilecekDevir, yuzenBildirimVarMi, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
@@ -419,25 +419,39 @@ describe('operatör hazırlığı sayacı (4272-1, Test B2)', () => {
   });
 });
 
-// 4637 F2: telefonda alt rıhtım Resim (varsa), Talimat, İşler, Rota, Daha; Bildirimler rıhtımda değil (zil); Daha kalanları taşır.
+// 4870: telefon ve dik tablette dört sekme; sekme eksilmez, rozetin sayısı adında okunur.
 describe('telefon sekmeleri', () => {
-  const D: KontrolTakvimi = { due: [], next: null, who: {}, why: {} };
-  const tum = (ozet: boolean, panel: boolean) => {
-    const l = mobilGorunumler(is(), ozet, panel, 'Tur', 'gauge', D, 2);
-    l.splice(l.findIndex((x) => x.id === 'steps'), 0, { id: 'tl', l: 'Talimat', simge: 'flag', n: 3 });
-    return l;
-  };
-  it.each([[false, false], [true, false], [false, true], [true, true]])('özetim %s, tur paneli %s', (ozet, panel) => {
-    const { sekmeler, daha } = telefonSekmeleri(tum(ozet, panel));
-    expect(sekmeler.map((x) => x.l)).toEqual([...(panel ? [] : ['Resim']), 'Talimat', 'İşler', 'Rota', 'Daha']);
-    expect(daha.map((x) => x.id)).toEqual([...(ozet ? ['ozet'] : []), ...(panel ? ['st'] : []), 'ana']);
-    expect(daha.some((x) => ['prod', 'queue', 'steps', 'draw', 'tl'].includes(x.id))).toBe(false);
+  it('dört sekme hep aynı sırada; sayı rozette ve adında, sıfırda ikisi de yok', () => {
+    const l = telefonSekmeleri({ olcu: 2, isler: 0, bildirim: 1 });
+    expect(l.map((x) => [x.id, x.l, x.n, x.ad])).toEqual([
+      ['prod', 'İşim', null, 'İşim'], ['draw', 'Resim ve ölçü', 2, 'Resim ve ölçü, 2 ölçü bekliyor'], ['queue', 'Sıradaki', null, 'Sıradaki'], ['bild', 'Bildirim', 1, 'Bildirim, 1 bildirim'],
+    ]);
   });
-  it('rozetler: İşler yeni iş sayısı, Talimat talimat sayısı; Bildirimler rıhtımda yok', () => {
-    const { sekmeler } = telefonSekmeleri(tum(false, false));
-    expect(sekmeler.find((x) => x.id === 'queue')?.n).toBe(2);
-    expect(sekmeler.find((x) => x.id === 'tl')?.n).toBe(3);
-    expect(sekmeler.some((x) => x.l === 'Bildirimler')).toBe(false);
+  it('talimat, rota, tür paneli, Özetim ve Analiz İşim sekmesindedir', () => {
+    expect(['prod', 'tl', 'steps', 'st', 'ozet', 'ana'].map(gorunumSekmesi)).toEqual(Array(6).fill('prod'));
+    expect(['draw', 'queue', 'bild'].map(gorunumSekmesi)).toEqual(['draw', 'queue', 'bild']);
+  });
+});
+
+describe('iş adımları (4870)', () => {
+  const g: Parameters<typeof isAdimlari>[0] = {
+    durum: 'queued', emirli: true, malzeme: 'tamam', gelen: 0, hazirlikEksigi: 2, ilk: 'bekliyor', olcu: 0, planli: true, cikan: 0, gonderildi: false, eylem: 'madde',
+  };
+  const hal = (ek: Partial<typeof g>) => isAdimlari({ ...g, ...ek }).map((x) => `${x.id}:${x.hal}${x.n ? `:${String(x.n)}` : ''}`);
+  it('sıradaki iş Şimdi satırınınkidir; biten işaretli, eksik sayılı', () => {
+    expect(hal({})).toEqual(['malzeme:bitti', 'hazirlik:simdi:2', 'ilk:sonra', 'uretim:sonra', 'olcum:sonra', 'gonder:sonra']);
+    expect(hal({ durum: 'running', hazirlikEksigi: 0, ilk: 'tamam', olcu: 3, eylem: 'measure' })).toEqual(['malzeme:bitti', 'hazirlik:bitti', 'ilk:bitti', 'uretim:sonra', 'olcum:simdi:3', 'gonder:sonra']);
+  });
+  it('ilk parça onaylanmadan ölçüm görevi İlk parça adımıdır', () => {
+    expect(hal({ durum: 'running', hazirlikEksigi: 0, eylem: 'sample' })).toContain('ilk:simdi');
+  });
+  it('görev yokken iş sürüyorsa Üretim, bitmişse ilk bitmeyen adım açıktır', () => {
+    expect(hal({ durum: 'running', hazirlikEksigi: 0, eylem: null })).toContain('uretim:simdi');
+    expect(hal({ durum: 'done', hazirlikEksigi: 0, ilk: 'tamam', cikan: 4, eylem: 'next' })).toEqual(['malzeme:bitti', 'hazirlik:bitti', 'ilk:bitti', 'uretim:bitti', 'olcum:bitti', 'gonder:simdi:4']);
+  });
+  it('okunamayan malzeme ve hazırlık bitmiş görünmez; emirsiz, plansız işte olmayan adım çizilmez', () => {
+    expect(hal({ durum: 'running', malzeme: null, hazirlikEksigi: null, eylem: 'finish' })).toEqual(['malzeme:sonra', 'hazirlik:sonra', 'ilk:sonra', 'uretim:simdi', 'olcum:sonra', 'gonder:sonra']);
+    expect(hal({ emirli: false, planli: false, ilk: 'yok', hazirlikEksigi: 0, eylem: 'start' })).toEqual(['hazirlik:sonra', 'uretim:simdi']);
   });
 });
 

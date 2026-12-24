@@ -162,21 +162,23 @@ export const rozetMetni = (sayi: number): string => (sayi > 99 ? '99+' : String(
 /* Üst çubuk yuvası (2052-1 a): sayfa kendi şeridini kabuğun üst çubuğuna koyar, üç şerit (başlık, tek maddelik ikinci menü, sayfa
    şeridi) tek satıra iner. Yuva doluyken arama, iş paneli ve üst eylemler gizlenir ama bağlı kalır (Ctrl+K, bildirim sayımı sürer);
    geri/ileri, başlık ve hesap menüsü (çıkış) kalır. Kabuk dışında (test, önizleme) içerik yerinde çizilir. */
-interface UstYuva { yer: HTMLElement | null; doldur: (dolu: boolean) => void }
+interface UstYuva { yer: HTMLElement | null; doldur: (dolu: boolean, altMenusuz: boolean) => void }
 const UstYuvaBaglami = createContext<UstYuva | null>(null);
 
 // Kalıcı ekran (Üretim Terminali) başka sayfada gizlenir ama kurulu kalır; şeridi o sürede üst çubukta kalırsa başka sayfanın
 // başlığını kaplar ve arama, iş paneli, üst eylemler gizli kalır. Gizliyken yuva boşaltılır, şerit çizilmez.
-export function KabukUstYuvasi({ children }: { children: ReactNode }) {
+// `altMenusuz`: sayfanın telefonda kendi alt sekmeleri vardır; genel alt menü yalnız o sayfa görünürken çizilmez, "Tüm sayfalar" Hesap
+// menüsünden açılır.
+export function KabukUstYuvasi({ children, altMenusuz = false }: { children: ReactNode; altMenusuz?: boolean }) {
   const yuva = useContext(UstYuvaBaglami);
   const gorunur = useEkranGorunur();
   const doldur = yuva?.doldur;
   const yer = yuva?.yer ?? null;
   useEffect(() => {
     if (!doldur || yer === null || !gorunur) return undefined;
-    doldur(true);
-    return () => { doldur(false); };
-  }, [doldur, yer, gorunur]);
+    doldur(true, altMenusuz);
+    return () => { doldur(false, altMenusuz); };
+  }, [doldur, yer, gorunur, altMenusuz]);
   if (!gorunur) return null;
   if (yer === null) return <>{children}</>;
   return createPortal(children, yer);
@@ -262,7 +264,12 @@ export function Kabuk({
   const [menuDuzenleAcik, menuDuzenleYaz] = useState(false);
   const [ustYuvaYeri, ustYuvaYeriYaz] = useState<HTMLDivElement | null>(null);
   const [ustYuvaSayisi, ustYuvaSayisiYaz] = useState(0);
-  const ustYuvaDoldur = useCallback((dolu: boolean) => { ustYuvaSayisiYaz((n) => Math.max(0, n + (dolu ? 1 : -1))); }, []);
+  const [altMenusuzSayisi, altMenusuzSayisiYaz] = useState(0);
+  const ustYuvaDoldur = useCallback((dolu: boolean, altMenusuz: boolean) => {
+    const f = (n: number) => Math.max(0, n + (dolu ? 1 : -1));
+    ustYuvaSayisiYaz(f);
+    if (altMenusuz) altMenusuzSayisiYaz(f);
+  }, []);
   const ustYuva = useMemo<UstYuva>(() => ({ yer: ustYuvaYeri, doldur: ustYuvaDoldur }), [ustYuvaYeri, ustYuvaDoldur]);
   const anaBaglanti = useMemo<BaglantiSayfasi>(() => ({ yol: anaSayfa, baslik: ANA_SAYFA_BASLIGI, simge: 'home' }), [anaSayfa]);
   const sayfalar = useMemo(() => tumSayfalar.filter((s) => !yolKapaliMi(s.yol, kapali)), [tumSayfalar, kapali]);
@@ -512,6 +519,7 @@ export function Kabuk({
         data-ikinci={ikinci ? '' : undefined}
         data-ikinci-tek={ikinci && TELEFONDA_SERITSIZ.has(ikinci.kok) && menuMaddeleri(ikinci).length === 1 ? '' : undefined}
         data-ust-yuva={ustYuvaSayisi > 0 ? '' : undefined}
+        data-alt-menusuz={altMenusuzSayisi > 0 ? '' : undefined}
         data-cerceveli={cerceveli ? '' : undefined}
         data-tam-ekran={tamEkranAcik ? '' : undefined}
         data-menu-dar={menuDar ? '' : undefined}
@@ -643,6 +651,7 @@ export function Kabuk({
               )}
               ogeler={[
                 { anahtar: 'profil', baslik: 'Profilim', simge: 'user', sec: () => { void gezin(PROFIL_YOLU); } },
+                ...(altMenusuzSayisi > 0 ? [{ anahtar: 'tum-sayfalar', baslik: 'Tüm sayfalar', simge: 'dash' as const, sec: () => { tumuYaz(true); } }] : []),
                 ...hesapMaddeleri.map(({ anahtar, hesapMaddesi }) => ({
                   anahtar: `eylem-${anahtar}`, baslik: hesapMaddesi.baslik, simge: hesapMaddesi.simge,
                   sec: () => { acmaIstekleriYaz((o) => ({ ...o, [anahtar]: (o[anahtar] ?? 0) + 1 })); },

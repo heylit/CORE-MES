@@ -16,7 +16,11 @@ export interface OlcuGirisiOzellikleri {
   // Sorudaki değer yanlış yazılmış çıktı (silindi ya da öneriyle değişti): çağıran ilk değeri ölçüm saymadan saklar.
   duzeltildi?: ((ilk: number | string) => void) | undefined;
   odaklan?: boolean;
+  // Yarım değer çağıranda durur: sekme değişince ya da ekran dönünce giriş yeniden kurulur, yazılan kaybolmaz.
+  taslak?: { oku: () => string; yaz: (v: string) => void } | undefined;
 }
+// Ölçü kutusuna düşen kart okutmasını işleyen ekran bu olayla (detail: okunan ham yazı) kutuyu okutmadan önceki değerine döndürür.
+export const OLCU_OKUTMASI_GERI = 'tc-olcu-okutmasi-geri';
 
 // Çift basışın ikincisi, birincisinin açtığı soruya ya da sonraki ölçüye düşebilir; bu yüzden aralık parçaya değil ekrana aittir ve hem
 // kayıttan hem sorunun açılmasından ve kapanmasından sonra işler. Cihaz saati geri alınınca kilitlenmesin diye duvar saati okunmaz.
@@ -24,8 +28,18 @@ const CIFT_BASIS_MS = 400;
 let sonBasis = Number.NEGATIVE_INFINITY;
 const erkenBasis = (): boolean => performance.now() - sonBasis < CIFT_BASIS_MS;
 
-export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, duzeltildi, odaklan = false }: OlcuGirisiOzellikleri) {
-  const [deger, degerYaz] = useState('');
+export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, duzeltildi, odaklan = false, taslak }: OlcuGirisiOzellikleri) {
+  const [deger, degerDurumu] = useState(() => taslak?.oku() ?? '');
+  const degerRef = useRef(deger);
+  const degerYaz = (v: string) => { degerRef.current = v; degerDurumu(v); taslak?.yaz(v); };
+  const kok = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = kok.current;
+    if (!el) return undefined;
+    const geri = (e: Event) => { const ham = String((e as CustomEvent).detail); if (degerRef.current.endsWith(ham)) { degerYaz(degerRef.current.slice(0, -ham.length)); hataYaz(null); } };
+    el.addEventListener(OLCU_OKUTMASI_GERI, geri);
+    return () => { el.removeEventListener(OLCU_OKUTMASI_GERI, geri); };
+  }, []);
   const [soru, soruYaz] = useState<{ v: number | string; alt: number | null } | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const kutu = useRef<HTMLDivElement>(null);
@@ -69,7 +83,7 @@ export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, duzeltildi, odakl
     if (yaz({ v, ok: false })) parcayiAyir?.(`${olcu.nom ? `${olcu.nom}: ` : ''}${yazi(v)}${!olcu.gauge && sinir ? ` (${yazi(sinir)})` : ''}`);
   };
   return (
-    <div className="tc-olcu-giris">
+    <div className="tc-olcu-giris" data-olcu-girisi="" ref={kok}>
       {soru ? (
         <div className="tc-olcu-soru" role="alert" tabIndex={-1} ref={kutu}>
           <p><Simge ad="alert" /><span>{olcu.nom ? `${olcu.nom}: ` : ''}<b>{yazi(soru.v)}</b> {olcu.gauge ? 'işaretlendi' : 'sınır dışında'}{!olcu.gauge && sinir ? ` (${yazi(sinir)})` : ''}. Doğru mu?</span></p>

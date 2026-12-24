@@ -5,9 +5,9 @@ import type { SayimTusu } from './Parcalar.tsx';
 // 4294 (M14): telefonda tam ekran işin alt bölgesi. Üstte "şimdi ne yapılır" geniş tuşu (4649 a: yuvarlak Duraklat yok), altında
 // ikincil küçük düğmeler; düzeni tekTusDuzeni verir. Bitir basılı tutulur (4160); erken bırakınca "basılı tut" söylenir.
 // Üretim SmartES'ten yapılıyorsa (pasif) düğme yoktur, nedeni yazar.
-export function TekTus({ duzen, pasif, iyi, hurda, bilgi, not = null, eylem, erken }: {
+export function TekTus({ duzen, pasif, iyi, hurda, bilgi, not = null, eylem, erken, cagir = null }: {
   duzen: TekTusDuzeni; pasif: boolean; iyi: SayimTusu | null; hurda: SayimTusu | null; bilgi?: string | undefined; not?: string | null;
-  eylem: (d: DurumDugmesi) => void; erken: (etiket: string) => void;
+  eylem: (d: DurumDugmesi) => void; erken: (etiket: string) => void; cagir?: (() => void) | null;
 }) {
   const bilgiYazisi = bilgi === undefined ? null : <span className="tc-ay1-cubuk-bilgi" role="status"><Simge ad="laptop" />{bilgi}</span>;
   if (pasif) return bilgiYazisi && <div className="tc-ay1-tektus" role="group" aria-label="İş eylemleri"><div className="tc-ay1-tektus-ust">{bilgiYazisi}</div></div>;
@@ -25,7 +25,8 @@ export function TekTus({ duzen, pasif, iyi, hurda, bilgi, not = null, eylem, erk
   );
   // 1034: emir bağlı işte "Hatalı" parçayı kaliteye ayırır (emre yazılır); Hurda +1 emir bağsız işin sayımıdır (Arayüz 2b b2).
   const hurdaIpucu = hurda?.etiket === 'Hatalı' ? 'Hatalı parça kaydı (emre yazılır)' : undefined;
-  const oge = (x: TekTusOgesi) => (x.tur === 'durum' ? durum(x.d) : x.tur === 'iyi' ? iyi && sayim(iyi) : x.tur === 'hurda' ? hurda && sayim(hurda, hurdaIpucu) : bilgiYazisi);
+  const sorun = cagir && <button key="cagri" type="button" className="tc-ay1-tektus-dugme" data-tur="cagri" onClick={cagir} title="Çağrı: bakım, kalite, amir"><Simge ad="help" />Sorun bildir</button>;
+  const oge = (x: TekTusOgesi) => (x.tur === 'cagri' ? sorun : x.tur === 'durum' ? durum(x.d) : x.tur === 'iyi' ? iyi && sayim(iyi) : x.tur === 'hurda' ? hurda && sayim(hurda, hurdaIpucu) : bilgiYazisi);
   const alt = duzen.alt.map(oge).filter(Boolean);
   if (!duzen.genis && !duzen.yuvarlak && !alt.length) return null;
   return (

@@ -49,10 +49,13 @@ export function IsKimligi({ is, oz, since, ac, rota, adim = null, sira = null, s
             <small>Üretim emri</small><h2 className="tc-ay1-mono">{is.no}</h2>
             {sira && !telefon ? <Isaret ad="Sıradaki işler" simge="list" ac={sira.ac} {...(sira.n ? { sayi: sira.n } : {})} /> : null}
           </div>
-          <div className="tc-ik-alan">
-            <small>Operasyon{telefon && adim ? ` · adım ${String(adim.sira)}/${String(adim.toplam)}` : ''}</small><b>{is.op || '—'}</b>
-            {telefon ? null : <Isaret ad={rota.metin ? `Rota ${rota.metin}` : 'Rota'} simge="route" ac={rota.ac} />}
-          </div>
+          {telefon ? (
+            <button type="button" className="tc-ik-alan tc-ik-alan-dugme" onClick={rota.ac} aria-label={`Operasyon ${is.op || '—'} · rotayı aç`}>
+              <small>Operasyon{adim ? ` · adım ${String(adim.sira)}/${String(adim.toplam)}` : ''}</small><b>{is.op || '—'}<Simge ad="chev-right" boyut="k" /></b>
+            </button>
+          ) : <div className="tc-ik-alan">
+            <small>Operasyon</small><b>{is.op || '—'}</b><Isaret ad={rota.metin ? `Rota ${rota.metin}` : 'Rota'} simge="route" ac={rota.ac} />
+          </div>}
           {telefon ? null : <div className="tc-ik-alan"><small>Hedef</small><b>{is.target > 0 || hedefiSifirMi(is) ? `${sayi(is.target)} adet` : '—'}</b></div>}
         </div>
       </div>

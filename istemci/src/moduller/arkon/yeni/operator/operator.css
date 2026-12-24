@@ -1799,8 +1799,8 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 /* 4271: alışma kipi işareti (dar: üst çubuğun altında tam yazı). Uyarı tonu: kip güvenlik engellerini geçirir. */
 .tc-ay1-alisma-serit { display: flex; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-1) var(--b-3); border-radius: var(--yari-3); font-size: var(--yazi-s); font-weight: 700; color: var(--hold); background: color-mix(in srgb, var(--hold) 14%, transparent); }
 
-/* 4294 (sürüm 3 a): telefon ve dik tablet uygulama düzeni. Şerit kabuğun üst çubuğunda (tek çubuk); alt sekmeler İşler, Rota, Bildirimler, Daha;
-   öteki sekmelerde şimdiki iş çubuğu; Daha bir penceredir. İçeriğin alt payı alt bölgenin ölçülen boyudur (--tc-ay1-alt-pay). */
+/* 4294 (sürüm 3 a): telefon ve dik tablet uygulama düzeni. Şerit kabuğun üst çubuğunda (tek çubuk); dört sekme (4870);
+   İşim dışında şimdiki iş çubuğu. İçeriğin alt payı alt bölgenin ölçülen boyudur (--tc-ay1-alt-pay). */
 .tc-ay1-kabukta.tc-ay1-dar { block-size: auto; padding: 0; gap: 0; overflow: visible; }
 .tc-ay1-kabukta.tc-ay1-dar .tc-ay1-mobil-ust { position: static; flex: 1 1 auto; min-inline-size: 0; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .tc-ay1-kabukta.tc-ay1-dar .tc-ay1-istasyon { flex: 1 1 auto; min-inline-size: 0; min-block-size: var(--dokunma); }
@@ -1815,6 +1815,11 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   .tc-ay1-kabukta.tc-ay1-dar .tc-ay1-cagri-cip > .tc-ay1-mono { grid-row: 1; }
   .tc-ay1-kabukta.tc-ay1-dar .tc-ay1-cagri-cip > span:not(.tc-ay1-mono) { grid-column: 2 / 4; }
 }
+/* Açık çağrıda üst şeritte yalnız ad kalır: simge ve ikinci satır adı kesiyordu; kayıt riski yine yazar. Tam ad düğmenin adında ve penceresinde. */
+.tc-ay1-kabukta.tc-ay1-dar .tc-ay1-mobil-ust:has(.tc-ay1-cagri-cip) .tc-ay1-istasyon > svg,
+.tc-ay1-kabukta.tc-ay1-dar .tc-ay1-mobil-ust:has(.tc-ay1-cagri-cip) .tc-ay1-istasyon small:not([data-bekler]) { display: none; }
+.tc-ay1-kabukta.tc-ay1-dar .tc-ay1-mobil-ust:has(.tc-ay1-cagri-cip) .tc-ay1-istasyon { padding-inline: var(--b-1); }
+.tc-ay1-dar[data-uygulama].tc-ay1-kabukta .tc-ay1-mobil-ust:has(.tc-ay1-cagri-cip) .tc-ay1-istasyon-yazi b { font-size: var(--yazi-xs); }
 /* Bağlıyken rozet yer kaplamaz; Yerel, Kayıt riski, gönderiliyor ve bekleyen kayıt çipi olduğu gibi görünür. */
 .tc-ay1-kabukta.tc-ay1-dar .tc-ay-baglanti:has(.tc-rozet-tamam) { display: none; }
 .tc-ay1-dar[data-uygulama]:not(.tc-ay1-kabukta) { padding-block-end: calc(var(--tc-ay1-alt-pay, calc(var(--dokunma-ana) * 2.1 + var(--dokunma-ana) * 0.25 + var(--b-4) - var(--b-2))) + var(--b-2)); }
@@ -2058,20 +2063,11 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 .tc-ay1-isaret:focus-visible { outline: var(--cizgi-ince) solid var(--done); outline-offset: var(--b-1); }
 .tc-ay1-isaret em { min-inline-size: var(--b-4); padding-inline: var(--b-1); border-radius: var(--yari-tam); background: var(--done); color: var(--panel-solid); font-style: normal; font-size: var(--yazi-xs); text-align: center; }
 
-/* 4637 F2 (D3) telefon ve dik tablet: iş kartında rota şeridi yerine işaretler; işin bildirimleri saatin yanındaki zilde; sayım kartındaki
+/* 4637 F2 (D3) telefon ve dik tablet: iş kartında rota şeridi yerine işaretler; sayım kartındaki
    −1 ve Toplu giriş "Düzelt" başlıklı ayrı grup. */
 
-.tc-ay1-kisi-serit-zil {
-  position: relative; display: inline-grid; place-items: center; flex: none; inline-size: var(--dokunma); block-size: var(--dokunma);
-  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel2); color: var(--ink); cursor: pointer;
-}
-/* 4637 telefonda tek zil: terminal şeridi üst çubuktayken kabuğun sistem zili gizlenir (kurulu kalır, Daha > Sistem bildirimleri açar). */
+/* 4637 telefonda tek zil: terminal şeridi üst çubuktayken kabuğun sistem zili gizlenir (kurulu kalır, Bildirim > Sistem bildirimleri açar). */
 .tc-kabuk:has(.tc-ay1-kabukta.tc-ay1-dar) .tc-bildirim-zil { display: none; }
-.tc-ay1-kisi-serit-zil[aria-current='page'] { border-color: var(--done); color: var(--done); }
-.tc-ay1-kisi-serit-zil em {
-  position: absolute; inset-block-start: calc(var(--b-1) * -1); inset-inline-end: calc(var(--b-1) * -1); min-inline-size: var(--b-5); padding-inline: var(--b-1);
-  border-radius: var(--yari-tam); box-shadow: 0 0 0 var(--cizgi-orta) var(--panel2); background: var(--stop); color: var(--panel-solid); font-style: normal; font-size: var(--yazi-xs); font-weight: 800; text-align: center;
-}
 /* Telefonda "Düzelt" başlığı satır yemesin (sayaç ve Toplu giriş ilk ekranda, M15): grup adı ekran okuyucuda, ayrım kesik çizgiyle. */
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] { padding-block-start: var(--cizgi-orta); border-block-start: var(--cizgi-ince) dashed var(--edge2); }
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] > .tc-ay1-tuslar-baslik { display: none; }
