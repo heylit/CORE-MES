@@ -28,10 +28,10 @@ const GELEN: Teslim = ornekTeslim({ id: 41, no: 'TS-41', malzemeAd: 'ORN Artan',
 const KUTU: TeslimKutusuCevabi = { gelenler: [GELEN], gonderdiklerim: [], isteklerim: [], istasyonlar: [], hedefIstasyonlar: [{ id: 4, kod: 'T1', ad: 'ORN Torna' }], depoKonumlari: [{ id: 5, kod: 'KABUL', ad: 'Mal kabul' }], araAlanlar: [], buradakiIstasyonId: null, harita: null, zemin: null };
 
 type Yollar = Parameters<typeof sunucuKur>[1];
-interface Hal { istekler: GoturulecekIstek[]; sepet?: SepetSatiri[]; yolda?: number; gizli?: number }
+interface Hal { istekler: GoturulecekIstek[]; sepet?: SepetSatiri[]; yolda?: number; gizli?: number; kisi?: Kullanici }
 let tazele: () => Promise<void> = () => Promise.resolve();
-async function ac(hal: Hal, ek: Yollar = {}): Promise<{ istekler: Istek[]; panel: HTMLElement }> {
-  const istekler = sunucuKur(DEPOCU, {
+async function paneliAc(hal: Hal, ek: Yollar = {}): Promise<{ istekler: Istek[]; panel: HTMLElement }> {
+  const istekler = sunucuKur(hal.kisi ?? DEPOCU, {
     'GET /stok/teslim-kutusu/sayac': () => json(200, { gelen: 1 }),
     'GET /stok/teslim-kutusu': () => json(200, KUTU),
     'GET /stok/teslim-kutusu/son-islemlerim': () => json(200, { islemler: [] }),
@@ -48,9 +48,13 @@ async function ac(hal: Hal, ek: Yollar = {}): Promise<{ istekler: Istek[]; panel
   render(<QueryClientProvider client={istemci}><MemoryRouter><BildirimSaglayici><Dugme /></BildirimSaglayici></MemoryRouter></QueryClientProvider>);
   fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
   const panel = await screen.findByRole('dialog', { name: 'Okut' });
-  await within(panel).findByRole('button', { name: /^Götürülecek/ });
-  await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/goturulecekler')).toBe(true));
   return { istekler, panel };
+}
+async function ac(hal: Hal, ek: Yollar = {}): Promise<{ istekler: Istek[]; panel: HTMLElement }> {
+  const c = await paneliAc(hal, ek);
+  await within(c.panel).findByRole('button', { name: /^Götürülecek/ });
+  await waitFor(() => expect(c.istekler.some((i) => i.yol === '/stok/goturulecekler')).toBe(true));
+  return c;
 }
 const okut = (panel: HTMLElement, kod: string) => {
   fireEvent.change(within(panel).getAllByLabelText(/^Kod/)[0]!, { target: { value: kod } });
@@ -307,5 +311,92 @@ describe('4868 depocu: liste okunamamışken ve araya girenler', () => {
     fireEvent.click(await within(panel).findByRole('button', { name: /^Gelecek/ }));
     fireEvent.click(await within(panel).findByRole('button', { name: 'Gelenlerin hepsini al (2)' }));
     expect(kontrolSatirlari(await kontrolKutusu())).toHaveLength(2);
+  });
+});
+
+describe('4868 depocu: açılış, kutunun kapanması ve pencereler', () => {
+  it('kayıtlı modu olan depocu o modla açılır, Götürülecek bir dokunuştadır', async () => {
+    localStorage.setItem('tmiv2.okut-modu', 'bilgi');
+    const { panel } = await ac({ istekler: [istek(1)] });
+    expect(within(panel).queryByRole('region', { name: 'Götürülecek' })).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: /^Götürülecek/ }));
+    expect(await within(panel).findByRole('button', { name: /^Arabaya al/ })).toBeTruthy();
+  });
+
+  it('bir istasyondaki depocu operatörün panelini görür; Götürülecek açılmaz ve okunmaz', async () => {
+    const { istekler, panel } = await paneliAc({ istekler: [istek(1)] }, { 'GET /stok/teslim-kutusu': () => json(200, { ...KUTU, istasyonlar: [{ id: 4, kod: 'T1', ad: 'ORN Torna' }], buradakiIstasyonId: 4 }) });
+    await within(panel).findByRole('button', { name: /^Elimde/ });
+    expect(within(panel).queryByRole('button', { name: /^Götürülecek/ })).toBeNull();
+    expect(within(panel).queryByRole('region', { name: 'Götürülecek' })).toBeNull();
+    expect(istekler.some((i) => i.yol === '/stok/teslim-kutusu')).toBe(true);
+  });
+
+  it('kişi değişince açık onay kutusu yazmadan kapanır', async () => {
+    const kisi = { ...DEPOCU };
+    const { istekler, panel } = await ac({ istekler: [arabada(1, 50)], kisi });
+    fireEvent.click(await within(panel).findByRole('button', { name: /^ORN Torna: arabadaki/ }));
+    await kontrolKutusu();
+    Object.assign(kisi, { id: 8, ad: 'ORN Diğer' });
+    await tazele();
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Kontrol et' })).toBeNull());
+    expect(yaz(istekler)).toEqual([]);
+  });
+
+  it('"Arabadan çıkar" kutuyu kapatır; satır listeden düşünce "kaydedilmedi" denmez', async () => {
+    const { istekler, panel } = await ac({ istekler: [arabada(1, 50)] }, { 'POST /stok/sepet/satirlar/50/sil': () => json(200, { satirlar: [] }) });
+    fireEvent.click(await within(panel).findByRole('button', { name: /^Değiştir: ORN Malzeme 1/ }));
+    fireEvent.click(within(await kontrolKutusu()).getByRole('button', { name: 'Arabadan çıkar' }));
+    expect(screen.queryByRole('list', { name: 'Kontrol et' })).toBeNull();
+    await waitFor(() => expect(yazilan(istekler, '/stok/sepet/satirlar/50/sil')).toHaveLength(1));
+  });
+
+  it('bırakınca reçete dışı açılan kart söylenir', async () => {
+    const { panel } = await ac({ istekler: [arabada(1, 50)] }, { 'POST /stok/sepet/gonder': () => json(200, { teslimler: [{ satirId: 50, teslimNo: 'TS-9' }], kalanlar: [], acilanKartlar: [{ id: 7, etiket: 'RP-ORN-7', uyari: 'ORN lot reçetede yok.' }] }) });
+    fireEvent.click(await within(panel).findByRole('button', { name: /^ORN Torna: arabadaki/ }));
+    await kontrolKutusu(); await onayla();
+    await yazdi(/ORN lot reçetede yok\. Refakat kaydı RP-ORN-7 bu teslimle açıldı ve gidiyor\./);
+  });
+
+  it('P14: kişiye istek "Kişiye teslim" başlığındadır; düğmesi bugünkü teslim penceresini açar, arabaya alınmaz', async () => {
+    const { panel } = await ac({ istekler: [istek(1, { istasyonId: null, istasyonAd: null })] });
+    const yer = await within(panel).findByRole('region', { name: 'Kişiye teslim' });
+    expect(within(yer).queryByRole('button', { name: /^Arabaya al/ })).toBeNull();
+    fireEvent.click(within(yer).getByRole('button', { name: 'Teslim et: ORN Malzeme 1' }));
+    const pencere = await screen.findByRole('dialog', { name: 'MI-1 · kişiye teslim' });
+    // Pencere açıkken okutulan etiket arabaya mal almaz.
+    okut(panel, 'PRT:1');
+    await yazdi(/İşlenmedi: önce açık pencereyi bitir\./);
+    expect(pencere.isConnected).toBe(true);
+  });
+
+  it('sana gelmeyen teslimin etiketi kutu açmaz, nedeni söylenir', async () => {
+    const { istekler, panel } = await ac({ istekler: [istek(1)] }, { 'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A77': () => json(200, { tur: 'teslim', teslim: { ...GELEN, id: 77, no: 'TS-77' } }) });
+    await within(panel).findByRole('button', { name: /^Arabaya al/ });
+    okut(panel, 'TS:77');
+    await yazdi(/TS-77: sana gelen açık bir teslim değil\./);
+    expect(screen.queryByRole('list', { name: 'Kontrol et' })).toBeNull();
+    expect(yaz(istekler)).toEqual([]);
+  });
+
+  it('kutu açan okutma yazılmış gibi görünmez: vazgeçilince de "soruldu" yazar', async () => {
+    const { istekler, panel } = await ac({ istekler: [arabada(1, 50)] });
+    await within(panel).findByRole('button', { name: /^ORN Torna: arabadaki/ });
+    okut(panel, 'LOC:IST-4');
+    await kontrolKutusu();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    const son = within(panel).getByRole('list', { name: 'Son okutmalar' }).querySelector('li')!;
+    expect(son.textContent).toContain('1 kalem soruldu, onaylayınca bırakılır');
+    expect(son.outerHTML).not.toContain('tamam');
+    expect(yaz(istekler)).toEqual([]);
+  });
+
+  it('iş varken geri konacaklar tek satıra katlanır; iş yoksa açıktır', async () => {
+    const hal: Hal = { istekler: [istek(1)], sepet: [satir(60, 7)] };
+    const { panel } = await ac(hal);
+    const bosta = await within(panel).findByRole('region', { name: 'Depoya geri koy' });
+    expect(bosta.querySelector('details')!.open).toBe(false);
+    expect(bosta.querySelector('summary')!.textContent).toMatch(/depoya geri koy.*1/);
+    hal.istekler = []; await tazele();
+    await waitFor(() => expect(bosta.querySelector('details')!.open).toBe(true));
   });
 });
