@@ -7,7 +7,7 @@ import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { aktifHesaplar, cekDurumKomutu, duzenliOdendiKomutu, type KomutSonucu } from '../akislar.ts';
 import { paraMetni, tl } from '../bicim.ts';
 import { firmaEtiketi, HESAP_TURU_ADI, type HazirVeri, type SunucuCeki } from '../donustur.ts';
-import { grades, NOT_ADI, openFindings, type Not } from '../gorunum.ts';
+import { grades, NOT_ADI, openFindings, YENI_SATIS_YOK, type Not } from '../gorunum.ts';
 import { D, fmtDY, fmtK, MON, pct } from '../motor.ts';
 import type { EkranOzellikleri, SekmeAnahtari } from '../sekmeler.ts';
 import { yeniYol } from '../sekmeler.ts';
@@ -143,9 +143,9 @@ function AnaSayfaIci({ finans, yetki, kayitGir }: { finans: FinansVerisi } & Omi
               {hukum && <p className="tc-fa-hukum" data-ton={hukum.ton}>{hukum.metin}</p>}
               <NakitYelpazesi mc={mc} bugun={motor.bugun} />
               <p className="tc-fa-not">Koyu çizgi en olası seyir, gölge olası aralık, kesikli çizgi güvenlik eşiğiniz ({fmtK(mc.th)}).</p>
-              {mc.profile.lowData && !mc.profile.assumed && (
+              {!mc.profile.yeniSatis && (
                 <div className="tc-fa-ipucu">
-                  <span>Satış geçmişi az; tahmine yeni satış katılmadı.</span>
+                  <span>{YENI_SATIS_YOK}</span>
                   {yetki.ayar && <Dugme onClick={() => sekme('ayarlar', 'sekme=nakit')}>Aylık satışı gir</Dugme>}
                 </div>
               )}
