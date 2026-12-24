@@ -71,6 +71,10 @@ export function malzemeNotu(l: readonly MalzemeSatiri[] | undefined): string | n
   return l!.some((x) => x.durum === 'eksik') ? 'Malzemesi eksik ve siparişi yok; plan zamanında gelmiş saydı' : 'Malzemesi siparişte ama termini yok; plan zamanında gelmiş saydı';
 }
 
+// İpucu olmayan kart görünümünde işaretin yanında yazar.
+export const malzemeKisaNotu = (l: readonly MalzemeSatiri[] | undefined): 'malzeme eksik' | 'termini yok' | null =>
+  (!malzemeVarsayimi(l) ? null : l!.some((x) => x.durum === 'eksik') ? 'malzeme eksik' : 'termini yok');
+
 // Canlıya almadan önceki uyarı. Yalnız bu planda yerleşmiş işi olan emirler sayılır; eksik yoksa null.
 export function malzemeEksigiYazisi(satirlar: EmirMalzemeleri['satirlar'], p: Pick<OkunanPlan, 'ops'>): string | null {
   const planda = new Set(Object.values(p.ops).map((r) => r.job));

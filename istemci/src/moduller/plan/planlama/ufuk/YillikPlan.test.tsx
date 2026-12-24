@@ -50,7 +50,7 @@ describe('Yıllık plan', () => {
     expect(cozumler.map((c) => c.sure)).toEqual([30, 60, 30]);
     expect(cozumler[1]?.lp).toContain('Subject To');
     expect(document.querySelector('.tc-isi-ust h2')?.textContent).toContain('Tezgâh grubu × dönem, kapasite kullanımı');
-    expect(document.querySelector('.tc-isi-durum')?.textContent).toBe('En sıcak blok Torna, 05.10–Eyl 27: en çok %0 dolu. Bütün yük karşılanıyor.Yeniden çöz');
+    expect(document.querySelector('.tc-isi-durum')?.textContent).toBe('En sıcak blok Torna, 05.10 haftası – Eyl 2027: en çok %0 dolu. Bütün yük karşılanıyor.Yeniden çöz');
     expect(screen.getAllByRole('button', { name: 'Yeniden çöz' })).toHaveLength(2);
     expect(within(izgara).getAllByRole('button')[0]?.getAttribute('aria-label')).toMatch(/^Torna, .+: %\d+ dolu \(/);
     expect(screen.getByText('Tüm satırlar')).toBeTruthy();
@@ -68,6 +68,17 @@ describe('Yıllık plan', () => {
     expect(cozumler[1]?.lp).not.toMatch(/ 0 <= o_g0_0 <= 0\n/);
     expect(screen.queryByTitle('Mesai bedeli bilinmiyor, ek mesai önerilmedi')).toBeNull();
     expect(screen.getByLabelText('Geç teslim bedeli, değerin %/gün')).toBeTruthy();
+  }, 20000);
+
+  it('kişi sınırlı grup satırda kişi ve tezgâh saatini, açılımda tam cümleyi yazar (4950 PL-7)', async () => {
+    sunucuKur(YONETICI, calismaKaydi({ personel: [{ id: 'P1', vardiya: 'V1', gruplar: ['torna', 'freze'] }] }, { kisitSurum: 2 }));
+    cozucuKur();
+    ac('/plan/yillik');
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Isı haritası' }, BEKLE)).getByRole('button', { name: 'Yıllık planı çöz' }));
+    const izgara = await screen.findByRole('group', { name: 'Tezgâh grubu × dönem, kapasite kullanımı' });
+    expect(within(izgara).getAllByTitle('kişi 20 / tezgâh 34,1 sa').length).toBeGreaterThan(0);
+    fireEvent.click(within(izgara).getAllByRole('button')[0] as HTMLElement);
+    expect(screen.getByText(/Kişi sınırlı: haftada kişiyle 20 sa, tezgâhla 34,1 sa çalışılabilir\.$/)).toBeTruthy();
   }, 20000);
 
   it('hücre açılımı: neden, Kapasite adımından açılan varsayım sihirbazı (Geri yok); kayıt yalnız yıllık ayara yazılır, plan eskir ve kayıt kartı kalır', async () => {

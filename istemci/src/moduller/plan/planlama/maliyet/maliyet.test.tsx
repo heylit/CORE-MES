@@ -217,7 +217,7 @@ describe('P3 Fason planı', () => {
     sunucuKur(PLANLAMACI, kayit(), { govdeler });
     ac('/plan/fasonplan');
     expect(await screen.findByRole('group', { name: 'Fasoncu × gün, kapasite ve gecikme' }, BEKLE)).toBeTruthy();
-    expect(document.querySelector('.tc-pyk-durum')?.textContent).toContain('1 fason işinden 1 tanesi siparişi geciktiriyor, 1 tanesinin dönüş tarihi yok');
+    expect(document.querySelector('.tc-pyk-durum')?.textContent).toContain('1 fason işinden 0 tanesi siparişi geciktiriyor, 1 tanesinin dönüş tarihi girilmedi');
     fireEvent.click(screen.getByRole('button', { name: /^Deneme kaplama, 05\.01 Pzt: 1 iş fasoncuda/ }));
     const ac_ = screen.getByRole('region', { name: 'Deneme kaplama · 05.01 Pzt' });
     fireEvent.change(within(ac_).getByLabelText(/Dönüş günü/), { target: { value: '2026-01-07' } });

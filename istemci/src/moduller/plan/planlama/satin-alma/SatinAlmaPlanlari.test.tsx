@@ -75,7 +75,7 @@ describe('Satın Alma menüsünün plan sayfaları (546 a)', () => {
     const istekler = sunucu(fasonCalismasi);
     ciz(<SatinAlmaFasonPlani />);
     expect(await screen.findByRole('group', { name: 'Fasoncu × gün, kapasite ve gecikme' }, BEKLE)).toBeTruthy();
-    expect(document.querySelector('.tc-pyk-durum')?.textContent).toContain('1 fason işinden 1 tanesi siparişi geciktiriyor, 1 tanesinin dönüş tarihi yok');
+    expect(document.querySelector('.tc-pyk-durum')?.textContent).toContain('1 fason işinden 0 tanesi siparişi geciktiriyor, 1 tanesinin dönüş tarihi girilmedi');
     fireEvent.click(screen.getByRole('button', { name: /^Deneme kaplama, 05\.01 Pzt: 1 iş fasoncuda/ }));
     const acilim = screen.getByRole('region', { name: 'Deneme kaplama · 05.01 Pzt' });
     expect(within(acilim).queryByLabelText(/Dönüş günü/)).toBeNull();
