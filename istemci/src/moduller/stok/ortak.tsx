@@ -1,9 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
-import type { KabulAsimi, KaliteDurumu, MalKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KabulAsimi, KaliteDurumu, MalKabulCevabi, OlagandisiMiktar } from '#paylasilan/sozlesme/stok.ts';
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { OnayPenceresi, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { AraDugmesi, AramaPenceresi, useAramaKisayolu } from './Arama.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -14,6 +15,7 @@ import { BelirsizMiktarHatasi, belirsizMiktarVar, miktarMetni } from './gorunum.
 import { KartOnayiPenceresi, kartOnayiBilgisi } from './KartOnayi.tsx';
 import type { KartOnayi } from './KartOnayi.tsx';
 import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
+import { OlagandisiMiktarPenceresi, olagandisiMiktarBilgisi } from './OlagandisiMiktar.tsx';
 import { receteDisiMi } from './KartsizTeslim.tsx';
 import { EmirSecimiPenceresi, emirSecimiBilgisi, type EmirSecimi } from './EmirSecimi.tsx';
 
@@ -38,6 +40,12 @@ export async function korumaliPost<T>(yol: string, govde: unknown): Promise<T> {
 
 export function useIslem(islem: Islem): boolean {
   return (useOturum().data?.islemler ?? []).includes(islem);
+}
+// Emir numarası; emir sayfasını açamayan kişide (depocu) düz yazıdır, bağlantı yetki hatasına götürmez.
+export function EmirBagi({ id, no }: { id: number; no: string | null }) {
+  const acar = useIslem('sayfa.uretim-emirleri');
+  const metin = no ?? `#${id}`;
+  return acar ? <Link className="tc-stok-bag" to={`/uretim-emirleri/${id}`}>{metin}</Link> : <>{metin}</>;
 }
 // Haritadan eşleme raf, konum ya da depo haritası eyleminden biriyle koşar (3165 a; sunucudaki ESLEME ile aynı).
 const ESLEME: readonly Islem[] = ['stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz'];
@@ -122,7 +130,8 @@ export function useIzleyenGirdi(guncel: string): [deger: string, yaz: (deger: st
 const KAYDEDILEMEDI = 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.';
 // Yetersiz stokta sunucu ONAY_GEREKLI döner (DEP-02); kullanıcı onaylarsa aynı komut `eksiOnay: true` ile yinelenir (DEP-03).
 // Emre giden malzemenin kartı (632 a) aynı yolla sorulur; onay `kartOnayi: true` ile yinelenir.
-// 4820: siparişi aşan mal kabul de sorulur; onay görülen sayıyla (`asimOnayi`) yinelenir. asimBekliyor: komut hatayla değil soruyla durdu.
+// 4820: siparişi aşan mal kabul de sorulur; onay görülen sayıyla (`asimOnayi`) yinelenir; siparişsiz satırın alışılmıştan çok
+// büyük miktarı da (`miktarOnayi`, 4927). soruBekliyor: komut hatayla değil bu sorulardan biriyle durdu.
 // sessiz: ekran sonucu kendi gösteriyorsa (tam ekran akış) hata ve başarı bildirimi çıkmaz; eski hata bildirimi her yeni denemede kapanır.
 // Kayıt yazıldı ama bir eksik kaldı (4828: siparişe bağlanamayan fason dönüşü); mal kabul dışındaki cevaplarda yoktur.
 export const kabulUyarilari = (cevap: unknown): readonly string[] => (cevap as Pick<MalKabulCevabi, 'uyarilar'> | null | undefined)?.uyarilar ?? [];
@@ -138,6 +147,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
   const [skt, setSkt] = useState<{ govde: G; sonKullanma: string | null } | null>(null);
   const sktOnaylayabilir = useIslem('stok.skt-onayla');
   const [asim, setAsim] = useState<{ govde: G; asimlar: readonly KabulAsimi[] } | null>(null);
+  const [miktarSorusu, setMiktarSorusu] = useState<{ govde: G; satirlar: readonly OlagandisiMiktar[] } | null>(null);
   const komut = useMutation({
     onMutate: eskiHatayiKapat,
     mutationFn: (govde: G) => (belirsizMiktarVar(govde) ? Promise.reject(new BelirsizMiktarHatasi()) : gonder(govde)),
@@ -147,6 +157,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       setEmirSecimi(null);
       setSkt(null);
       setAsim(null);
+      setMiktarSorusu(null);
       if (basarili !== null && sessiz?.() !== true) bildir('tamam', basarili);
       for (const u of kabulUyarilari(cevap)) bildir('uyari', u);
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
@@ -154,11 +165,14 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
     },
     onError: (hata, govde) => {
       const asimlar = kabulAsimiBilgisi(hata);
-      if (asimlar) { setOnay(null); setAsim({ govde, asimlar }); return; }
+      if (asimlar) { setOnay(null); setMiktarSorusu(null); setAsim({ govde, asimlar }); return; }
+      const buyuk = olagandisiMiktarBilgisi(hata);
+      if (buyuk) { setOnay(null); setAsim(null); setMiktarSorusu({ govde, satirlar: buyuk }); return; }
       // Onaylı kabulün sonucu bilinmiyorsa (bağlantı koptu) pencere açık kalır: yeniden basış aynı gövdeyi aynı kimlikle gönderir, kabul iki
       // kez yazılmaz.
-      if ('asimOnayi' in govde && yenidenDenenebilirMi(hata)) { hataBildirimi.current = bildir('hata', hataIletisi(hata, KAYDEDILEMEDI)); return; }
+      if (('asimOnayi' in govde || 'miktarOnayi' in govde) && yenidenDenenebilirMi(hata)) { hataBildirimi.current = bildir('hata', hataIletisi(hata, KAYDEDILEMEDI)); return; }
       setAsim(null);
+      setMiktarSorusu(null);
       const kart = kartOnayiBilgisi(hata);
       if (kart) { setKartOnayi({ govde, bilgi: kart }); return; }
       setKartOnayi(null);
@@ -220,7 +234,14 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
     <KabulAsimiPenceresi asimlar={asim?.asimlar ?? null} yukleniyor={komut.isPending}
       onayla={(asimOnayi) => { if (asim) komut.mutate({ ...asim.govde, asimOnayi }); }} vazgec={() => { setAsim(null); komut.reset(); }} />
   );
-  return { komut, asimBekliyor: asim !== null, onayPenceresi: <>{onayPenceresi}{kartPenceresi}{emirSecimiPenceresi}{sktPenceresi}{asimPenceresi}</> };
+  const miktarPenceresi = (
+    <OlagandisiMiktarPenceresi satirlar={miktarSorusu?.satirlar ?? null} yukleniyor={komut.isPending}
+      onayla={(miktarOnayi) => { if (miktarSorusu) komut.mutate({ ...miktarSorusu.govde, miktarOnayi }); }} vazgec={() => { setMiktarSorusu(null); komut.reset(); }} />
+  );
+  return {
+    komut, soruBekliyor: asim !== null || miktarSorusu !== null,
+    onayPenceresi: <>{onayPenceresi}{kartPenceresi}{emirSecimiPenceresi}{sktPenceresi}{asimPenceresi}{miktarPenceresi}</>,
+  };
 }
 
 // Komut ikinci bir onay ya da seçim istiyor (yetersiz stok, kart, emir seçimi, SKT); penceresini useStokKomutu açar.

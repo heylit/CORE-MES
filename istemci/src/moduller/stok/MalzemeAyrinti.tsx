@@ -8,7 +8,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, CIKIS_NEDENI, CIKIS_NEDENLERI, DURUM_ETIKETI, MALZEME_TURU, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { HareketTablosu } from './Hareketler.tsx';
 import { useKonumSecenekleri } from './MalKabul.tsx';
-import { hataMetni, KaliteRozeti, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
+import { EmirBagi, hataMetni, KaliteRozeti, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
 import { SepeteEklePenceresi } from './SepeteEkle.tsx';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
@@ -35,22 +35,50 @@ const PARTI_SUTUNLARI: Sutun<SonParti>[] = [
   { anahtar: 'belge', baslik: 'Sertifika', hucre: (p) => (p.belgeler.length === 0 ? '—' : <PartiBelgeleri partiId={p.partiId} belgeler={p.belgeler} />) },
 ];
 
-// Kartın son partileri ve bağlı sertifikaları (#1013); hammadde izlenebilirliği.
+const URETILEN_SUTUNLARI: Sutun<SonParti>[] = [
+  PARTI_SUTUNLARI[0]!,
+  { anahtar: 'emir', baslik: 'Emir', mono: true, hucre: (p) => (p.uretim ? <EmirBagi id={p.uretim.emirId} no={p.uretim.emirNo} /> : '—') },
+  { anahtar: 'zaman', baslik: 'Üretim', hucre: (p) => zamanMetni(p.kayitZamani) },
+  { anahtar: 'durum', baslik: 'Durum', hucre: (p) => (p.uretim?.geriAlindi ? <Rozet ton="pasif">Girişi geri alındı</Rozet> : 'Üretildi') },
+];
+const PARTI_SINIRI = 50;
+
+// Malzemenin son partileri: satın alınanlar bağlı sertifikalarıyla (#1013), üretilenler emriyle (4927). İkisi ayrı okunur; üretilen partiler
+// satın alınanı listenin sınırından düşürmez.
 export function SonPartiler({ malzemeId }: { malzemeId: number }) {
-  const p = useQuery({ queryKey: [...anahtarlar.hepsi, 'son-partiler', malzemeId], queryFn: () => api.get<SonPartilerCevabi>(`/stok/malzemeler/${malzemeId}/son-partiler`) });
-  // Kaybolan ya da yıpranan etiket buradan yeniden basılır (#1060).
+  const oku = (uretilen: boolean) => ({
+    queryKey: [...anahtarlar.hepsi, 'son-partiler', malzemeId, uretilen],
+    queryFn: () => api.get<SonPartilerCevabi>(`/stok/malzemeler/${malzemeId}/son-partiler?sinir=${PARTI_SINIRI}${uretilen ? '&uretilen=1' : ''}`),
+  });
+  const alinan = useQuery(oku(false)), uretilen = useQuery(oku(true));
   const [iz, setIz] = useState<SonParti | null>(null);
-  const sutunlar: Sutun<SonParti>[] = [...PARTI_SUTUNLARI, { anahtar: 'etiket', baslik: '', sabit: 'sag', hucre: (x) => <>
+  // Başka modül lotun izini adresle açar (?bolum=partiler&iz=<parti>).
+  const [adres, setAdres] = useSearchParams();
+  const adresIzi = Number(adres.get('iz'));
+  // Kaybolan ya da yıpranan etiket buradan yeniden basılır (#1060).
+  const eylem: Sutun<SonParti> = { anahtar: 'etiket', baslik: '', sabit: 'sag', hucre: (x) => <>
     <Dugme tur="ikincil" simge="truck" onClick={() => setIz(x)}>İz</Dugme>
     <EtiketMerkeziDugmesi tur="lot" idler={[x.partiId]}>Lot etiketi</EtiketMerkeziDugmesi>
-  </> }];
-  if (p.isError) return <Kart baslik="Partiler ve sertifikalar"><DurumKutusu durum="hata" mesaj={hataMetni(p.error)} yenile={() => void p.refetch()} /></Kart>;
-  if (p.data && p.data.partiler.length === 0) return null;
+  </> };
+  const liste = (baslik: string, l: typeof alinan, sutunlar: Sutun<SonParti>[]) => {
+    if (l.isError) return <Kart baslik={baslik}><DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /></Kart>;
+    if (!l.data || l.data.partiler.length === 0) return null;
+    return (
+      <Kart baslik={baslik}>
+        <Tablo etiket={baslik} kip="kaydir" sutunlar={[...sutunlar, eylem]} satirlar={l.data.partiler} satirAnahtari={(x) => x.partiId} />
+        {l.data.partiler.length === PARTI_SINIRI && <p className="tc-stok-not">En yeni {PARTI_SINIRI} parti gösteriliyor.</p>}
+      </Kart>
+    );
+  };
   return (
-    <Kart baslik="Partiler ve sertifikalar">
-      <Tablo etiket="Partiler ve sertifikalar" kip="kaydir" sutunlar={sutunlar} satirlar={p.data?.partiler ?? []} satirAnahtari={(x) => x.partiId} mesgul={p.isPending} />
+    <>
+      {alinan.data?.partiler.length === 0 && uretilen.data?.partiler.length === 0 && <DurumKutusu durum="bos" mesaj="Bu malzemenin partisi yok." />}
+      {(alinan.isPending || uretilen.isPending) && <DurumKutusu durum="yukleniyor" />}
+      {liste('Üretilen partiler', uretilen, URETILEN_SUTUNLARI)}
+      {liste('Partiler ve sertifikalar', alinan, PARTI_SUTUNLARI)}
       {iz && <PartiIziPenceresi partiId={iz.partiId} lotNo={iz.lotNo} kapat={() => setIz(null)} />}
-    </Kart>
+      {!iz && Number.isSafeInteger(adresIzi) && adresIzi > 0 && <PartiIziPenceresi partiId={adresIzi} lotNo={null} kapat={() => { const y = new URLSearchParams(adres); y.delete('iz'); setAdres(y, { replace: true }); }} />}
+    </>
   );
 }
 

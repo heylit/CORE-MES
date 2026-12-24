@@ -6,6 +6,7 @@ import { binde, bindenMetin, emreVerilen, ihtiyacToplami, kartKalani, kartPayi, 
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
 import { satirlariPaylaraBol } from './kol-emri.ts';
+import { emirlereVerilen } from './elle-payi.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 
@@ -84,7 +85,7 @@ export async function kartKalanlari(db: Db, kartlar: readonly RefakatPartisiHam[
   const emirler = [...new Set([...agaclar.values()].flat().map((e) => e.id))];
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, emirler);
   const adetler = await uretimEmriOzetleri(db, emirler);
-  const sarflar = await sorgular.emirlerinNetSarfi(db, emirler);
+  const sarflar = await emirlereVerilen(db, emirler);
   // Verilen emir ve lot başınadır: aynı emrin aynı lottaki kapanmış ve açık kartı aynı toplamı taşır, bir kez sayılır.
   const verilenler = new Map((await sorgular.emirlerinRefakatPartileri(db, emirler)).map((k) => [`${k.uretimEmriId}:${k.partiId}`, k]));
   const topla = (l: readonly bigint[]): bigint => l.reduce((t, x) => t + x, 0n);

@@ -35,6 +35,8 @@ export async function stokMiktarlari(db: Db, malzemeIdler: number[]): Promise<Ma
   const satirlar = await sorgular.stokMiktarlari(db, [...new Set(malzemeIdler)]);
   return new Map(satirlar.map(({ malzemeId, ...m }) => [malzemeId, m]));
 }
+// Bütün konumlardaki toplamı sıfırdan büyük malzemeler; listeyi "stoğu olan önce" sıralayan ekranlar için.
+export const stoguOlanMalzemeler = (db: Db): Promise<number[]> => sorgular.stoguOlanMalzemeler(db);
 
 // 3201: Logo ambarıyla eşli depolarda malzemenin miktarı (malzeme kartının "Logo'da" bölümü karşılaştırır); yetki denetlemez.
 export type { LogoEsliDepoMiktari } from './sorgular.ts';
@@ -103,6 +105,7 @@ export const karantinaDisiKonumlar = (db: Db) => sorgular.karantinaDisiKonumlar(
 export const hareketPartileri = (db: Db, hareketIdler: readonly number[]): Promise<Map<number, number>> => sorgular.hareketPartileri(db, hareketIdler);
 // NCR'nin kapsamadığı red (ör. ilk parça reddi) olan parti NCR kapanışında serbest kalmasın diye: parti -> şu anki redi oluşturan giriş hareketleri.
 export const partilerinRedGirisleri = (db: Db, partiIdler: readonly number[]): Promise<Map<number, number[]>> => sorgular.partilerinRedGirisleri(db, partiIdler);
+export const partilerinSayimdaBulunanRedi = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; miktar: string }[]> => sorgular.partilerinSayimdaBulunanRedi(db, partiIdler);
 // Etiket Merkezi: partinin ya da mal kabul belgesinin lot etiketleri (LotEtiketleriCevabi.etiketler biçimi); olmayan kayıt boş dizi.
 export type { LotEtiketi } from '#paylasilan/sozlesme/stok.ts';
 export const lotEtiketleri = (db: Db, a: { partiId: number } | { malKabulId: number }) => servis.lotEtiketleri(db, a);
@@ -130,6 +133,12 @@ export const emrinPartileri = (db: Db, uretimEmriId: number) => sorgular.emrinPa
 export type { EmirFisSatiri } from './servis.ts';
 export const emirMalzemeFisleri = (db: Db, emirIdler: readonly number[]) => servis.emirMalzemeFisleri(db, emirIdler);
 export const emirlerinNetSarfi = (db: Db, emirIdler: readonly number[]) => sorgular.emirlerinNetSarfi(db, emirIdler);
+// 5010: emre verilen, planlama gözüyle: net sarf ve elle verilenin bölmede geçen payı. Maliyet emirlerinNetSarfi okur.
+export const emirlereVerilen = (db: Db, emirIdler: readonly number[]) => servis.emirlereVerilen(db, emirIdler);
+// 5023: ihtiyaçtan düşülecek verilen: sarf ile işlenmiş hâlde emre ayrılan; bölünmüş işte ham malzemeyi çeken emre yazılır. Okuma yetkisini
+// çağıran korur.
+export const ihtiyacaVerilen = (db: Db, emirIdler: readonly number[]) => servis.ihtiyacaVerilen(db, emirIdler);
+export const emirdeKullanilan = (db: Db, emirId: number, malzemeId: number) => servis.emirdeKullanilan(db, emirId, malzemeId);
 // 2727-1 (2613-3 a): proje maliyetinin siparişsiz sarfı. emirlerinNetSarfi ile aynı çift ve miktar; tutar geri alınmamış her çıkışın
 // miktarı x çıkış anındaki son alış (TL kuruşlu metin, emirsizCikisTutari ile aynı hesap); çiftte son alışı bilinmeyen çıkış varsa null.
 // ilkZaman (2739-2): çiftin geri alınmamış ilk sarf ya da fire çıkışının anı; yoksa null.
@@ -140,8 +149,8 @@ export const emirSarfSonAlisTutarlari = (db: Db, emirIdler: readonly number[]): 
 export async function emrinRezerveleri(db: Db, emirId: number): Promise<Map<number, string>> {
   return new Map((await sorgular.emrinRezerveToplamlari(db, emirId)).map((r) => [r.malzemeId, r.miktar]));
 }
-// B-2482-8: emrin statü zincirinde duran hammaddesi (ilk adımın çevirmesi, statüden sarf düşülmüş). Malzeme ihtiyacında verilene eklenir:
-// verilen = emirlerinNetSarfi + bu. Okuma yetkisini çağıran korur.
+// B-2482-8: emrin statü zincirinde duran hammaddesi (ilk adımın çevirmesi, statüden sarf düşülmüş). İhtiyaçtan düşülen
+// verilen `ihtiyacaVerilen`dir. Okuma yetkisini çağıran korur.
 export const emirlerinZincirdekiMiktari = (db: Db, emirIdler: readonly number[]) => sorgular.emirlerinZincirdekiMiktari(db, emirIdler);
 // 2547 a (B-2482-12): statüde durup açık hiçbir emre ayrılmamış stok; plan aynı ürün ve OP'nin emrine kullanılabilir sayar. Yalnız
 // kullanılabilir kalite (serbest, şartlı) döner; karar bekleyen ve red plana stok sayılmaz. Okuma yetkisini çağıran korur.
@@ -322,6 +331,8 @@ export const hataliKayitLotlari = (db: Db, idler: readonly number[]): ReturnType
 export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typeof servis.karantinaAyir> => akistan(db, 'terminal', () => servis.karantinaAyir(db, g));
 // 4637 D6: hatalı kaydı iptali -K lotunu iptal eder (stok yazılmaz); çağıranın işleminde.
 export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: number }): ReturnType<typeof servis.karantinaIptal> => akistan(db, 'terminal', () => servis.karantinaIptal(db, g));
+// 4877: kısmi kararda hatalı lotu ikiye bölünür (stok yazılmaz); çağıranın işleminde.
+export const karantinaBol = (db: Db, g: Parameters<typeof servis.karantinaBol>[1]): Promise<void> => akistan(db, 'kalite', () => servis.karantinaBol(db, g));
 // 4620 D5d: Kalite Merkezi kararı -K lotunu kapatır, hurdada -H, reworkte -W doğurur; çağıranın işleminde, kalite sayımından önce.
 export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarari> => akistan(db, 'kalite', () => servis.karantinaKarari(db, g));
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.

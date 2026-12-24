@@ -60,6 +60,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 4620 D5c: yeni akışta hatalı parça -K lotuyla ayrılır (hatalı kaydıyla aynı işlemde).
     bag('hatalı parça -> stok -K lotu', uretimEmirleri.karantinaCozucusuKaydet, stok.karantinaAyir),
     bag('kalite kararı -> stok -K lotu (-H, -W)', uretimEmirleri.karantinaKarariCozucusuKaydet, stok.karantinaKarari),
+    bag('kısmi kalite kararı -> stok -K lotu bölünür', uretimEmirleri.karantinaBolmeCozucusuKaydet, stok.karantinaBol),
     bag('hatalı kaydı iptali -> stok -K lotu iptal', uretimEmirleri.karantinaIptalCozucusuKaydet, stok.karantinaIptal),
     // 4923: fason dönüşünün GKK'sında reddedilen parça sayıma girmez, kararı stok defterindedir (salt okunur).
     bag('telafi hesabı -> fason GKK reddi', uretimEmirleri.fasonGkkReddiCozucusuKaydet, async (db: Db, isEmriId: number) => (await stok.fasonGkkOzeti(db, isEmriId)).red ?? 0),
@@ -94,7 +95,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     }),
     // 4280 D4: emirde elle alternatif seçimi ve geri alma önce emirdeki kullanımı (net sarf + ayrılan) sorar.
     bag('stok emir kart kullanımı -> emirde alternatif seçimi', uretimEmirleri.ikameKullanimCozucusu, async (db: Db, emirId: number, malzemeNo: number) =>
-      Number((await stok.emirlerinNetSarfi(db, [emirId])).find((x) => x.malzemeId === malzemeNo)?.miktar ?? '0') + Number((await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0')),
+      Number(await stok.emirdeKullanilan(db, emirId, malzemeNo)) + Number((await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0')),
     // 4280 D6a: emirde alternatif seçiminde PPAP uyarısı (kalite merkezi) ve koşula uymayan alternatif siparişi (satın alma, Risk r5).
     bag('kalite merkezi PPAP durumu -> emirde alternatif seçimi', uretimEmirleri.ppapDurumuCozucusu, kaliteMerkezi.parcaninOnayliPpapDurumu),
     bag('satın alma alternatif siparişleri -> emirde alternatif seçimi', uretimEmirleri.emirAlternatifSiparisleriCozucusu, emrinAlternatifSiparisleri),

@@ -7,6 +7,8 @@ import {
   kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmIadeKarariGovdesi, kmIadeYenidenKontrolGovdesi, kmGirisParametresi, kmGirisPdfSorgusu,
   kmGeriYukleCevabi, kmGeriYukleGovdesi, kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { kmIlkParcaOlculeriCevabi, kmIlkParcaOlculeriParametresi, kmIlkParcaOlculeriSorgusu, kmOlcumIsiCevabi, kmOlcumIsiParametresi, kmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
+import * as olcumIsleri from './olcum-isleri/servis.ts';
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
 import * as iadeKarari from './iade-karari.ts';
@@ -372,6 +374,31 @@ export const uclar: Uc[] = [
     cevap: kmIlkParcaBekleyenCevabi,
     isle: ({ db }) => servis.ilkParcaBekleyenListesi(db),
   }),
+  // 4877: ölçü işini okuyan herkes görür, karar düğmesi onay yetkisindedir; ilk parçanın ölçüleri bekleyen listesiyle aynı yetkidedir.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/olcum-isleri',
+    yetki: 'kalite-merkezi.oku',
+    cevap: kmOlcumIsleriCevabi,
+    isle: ({ db }) => olcumIsleri.olcumIsleri(db),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/olcum-isleri/:numuneId',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmOlcumIsiParametresi,
+    cevap: kmOlcumIsiCevabi,
+    isle: ({ db, parametre }) => olcumIsleri.olcumIsi(db, parametre.numuneId),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ilk-parca/:uretimEmriId/olculer',
+    yetki: 'kalite-merkezi.onayla',
+    parametre: kmIlkParcaOlculeriParametresi,
+    sorgu: kmIlkParcaOlculeriSorgusu,
+    cevap: kmIlkParcaOlculeriCevabi,
+    isle: ({ db, parametre, sorgu }) => olcumIsleri.ilkParcaninOlculeri(db, parametre.uretimEmriId, sorgu.isEmriId),
+  }),
   // Hatalı parça (1034, 1038 a): terminalde ayrılan parçanın kararı ilk parça kararıyla aynı yetkidedir; bekleyenleri kararı veren görür.
   uc({
     yontem: 'GET',
@@ -569,7 +596,7 @@ export const uclar: Uc[] = [
     parametre: kmIlkParcaParametresi,
     govde: kmIlkParcaGovdesi,
     cevap: kmIlkParcaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.ilkParcaKarari(db, kullanici.id, parametre.uretimEmriId, govde.karar, govde.isEmriId ?? null, govde.gerekce ?? null),
+    isle: ({ db, kullanici, parametre, govde }) => servis.ilkParcaKarari(db, kullanici.id, parametre.uretimEmriId, govde.karar, govde.isEmriId ?? null, govde.gerekce ?? null, govde.sonOlcumId),
   }),
   uc({
     yontem: 'POST',
@@ -879,7 +906,7 @@ export const uclar: Uc[] = [
     govde: kmNumunePlaniGovdesi,
     cevap: kmNumunePlaniCevabi,
     isle: async ({ db, kullanici, parametre, govde }) =>
-      ({ plan: await studyo.numunePlaniYaz(db, kullanici.id, parametre.malzemeNo, parametre.opNo, govde.surum, govde.kurallar) }),
+      ({ plan: await studyo.numunePlaniYaz(db, kullanici.id, parametre.malzemeNo, parametre.opNo, govde.surum, govde.kurallar, govde.operasyonId) }),
   }),
   uc({
     yontem: 'POST',
@@ -941,7 +968,7 @@ export const uclar: Uc[] = [
     govde: kmNumuneKarariGovdesi,
     cevap: kmNumuneCevabi,
     isle: async ({ db, kullanici, parametre, govde }) =>
-      ({ numune: (await servis.numuneKarariVer(db, kullanici, parametre.numuneId, govde.karar, govde.not ?? null)).numune }),
+      ({ numune: (await servis.numuneKarariVer(db, kullanici, parametre.numuneId, govde.karar, govde.not ?? null, govde.sonOlcumId)).numune }),
   }),
   // 3975-1: PPAP dosyası. Okuma herkese; açma, seviye ve öğe işareti kalite kaydı yazanın; PSW durumu kalite onayında.
   uc({

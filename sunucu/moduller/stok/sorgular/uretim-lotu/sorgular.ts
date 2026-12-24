@@ -211,6 +211,11 @@ export const stokluKapananLotlar = async (db: Db, uretimEmriId: number): Promise
 // ---- D5d: -K lotunun hatalı kaydı ve kalite kararı ------------------------------------------------------------------------------
 export const karantinaBagla = (db: Db, lotId: number, hataliKaydiId: number): Promise<unknown> =>
   db.sorgu('UPDATE stok_refakat_partisi SET hatali_kaydi_id = $2 WHERE id = $1', [lotId, hataliKaydiId]);
+// 4877: bölünen -K kaydını bırakır (bir kaydın tek lotu olur), yerine geçen lotlar onu gösterir.
+export const karantinaBaginiCoz = (db: Db, lotId: number): Promise<unknown> =>
+  db.sorgu('UPDATE stok_refakat_partisi SET hatali_kaydi_id = NULL WHERE id = $1', [lotId]);
+export const bolunenLotuYaz = (db: Db, lotId: number, eskiId: number): Promise<unknown> =>
+  db.sorgu('UPDATE stok_refakat_partisi SET bolunen_refakat_partisi_id = $2 WHERE id = $1', [lotId, eskiId]);
 export const karantinaLotuBul = async (db: Db, hataliKaydiId: number): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE hatali_kaydi_id = $1', [hataliKaydiId]))?.id ?? null;
 // Bağsız (D5c'de doğmuş) kararsız -K'ler: karantina soyunun üst lotu verilen emirlerden birinin. Hatalı kaydının zamanı verilirse yalnız

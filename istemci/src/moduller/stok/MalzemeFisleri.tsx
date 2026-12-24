@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { ListeFisiTuru, LogoFisBilgisi, MalzemeFisiListeSatiri, MalzemeFisleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Secim, Simge, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, IsaretKutusu, Kart, Rozet, Secim, Simge, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -62,12 +62,14 @@ function csvIndir(satirlar: MalzemeFisiListeSatiri[]) {
 // 4470 D8c: Depo işleri > Yapılanlar > Belgeler listesi (eski /stok/malzeme-fisleri buraya yönlenir).
 export function MalzemeFisleri() {
   const liste = useListeDurumu({
-    suzgecler: { tur: '' as '' | ListeFisiTuru, logoDurumu: '' as '' | (typeof LOGO_FIS_SUZGECLERI)[number], metin: '', uretimEmriId: '' as number | '' },
-    suzgecDegerleri: { tur: LISTE_FISI_TURLERI, logoDurumu: LOGO_FIS_SUZGECLERI }, suzgecTurleri: { uretimEmriId: 'sayi' }, siralamaAlanlari: ['acilis'], adres: true,
+    suzgecler: { tur: '' as '' | ListeFisiTuru, logoDurumu: '' as '' | (typeof LOGO_FIS_SUZGECLERI)[number], metin: '', uretimEmriId: '' as number | '', bos: '' as '' | 'goster' },
+    suzgecDegerleri: { tur: LISTE_FISI_TURLERI, logoDurumu: LOGO_FIS_SUZGECLERI, bos: ['goster'] }, suzgecTurleri: { uretimEmriId: 'sayi' }, siralamaAlanlari: ['acilis'], adres: true,
   });
   const [arama, setArama] = useState(liste.suzgecler.metin);
   useEffect(() => { const t = setTimeout(() => { if (arama !== liste.suzgecler.metin) liste.suzgecDegistir({ metin: arama }); }, 300); return () => clearTimeout(t); }, [arama]);
-  const l = useQuery({ queryKey: anahtarlar.liste('malzeme-fisleri', liste.sorgu), queryFn: () => api.get<MalzemeFisleriCevabi>(`/stok/malzeme-fisleri${sorguMetni(liste.sorgu)}`) });
+  const { bos, ...suzulen } = liste.sorgu;
+  const sorgu = { ...suzulen, ...(bos === 'goster' ? {} : { bosHaric: '1' }) };
+  const l = useQuery({ queryKey: anahtarlar.liste('malzeme-fisleri', sorgu), queryFn: () => api.get<MalzemeFisleriCevabi>(`/stok/malzeme-fisleri${sorguMetni(sorgu)}`) });
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
   const sekmeler = [{ anahtar: '' as const, baslik: 'Tümü' }, ...LISTE_FISI_TURLERI.map((t) => ({ anahtar: t, baslik: LISTE_FISI_ETIKETI[t] }))];
   const sutunlar: Sutun<MalzemeFisiListeSatiri>[] = [
@@ -93,11 +95,11 @@ export function MalzemeFisleri() {
           <StokIzgarasi anahtar="stok:belgeler" sayfali csvYok etiket="Belgeler" sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []}
             arac={{
               arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Belge no' },
-              sag: <Secim etiket="Logo durumu" value={liste.suzgecler.logoDurumu} bosSecenek="Tümü"
+              sag: <><IsaretKutusu etiket="Boş fişleri de göster" checked={liste.suzgecler.bos === 'goster'} onChange={(e) => liste.suzgecDegistir({ bos: e.target.checked ? 'goster' : '' })} /><Secim etiket="Logo durumu" value={liste.suzgecler.logoDurumu} bosSecenek="Tümü"
                 secenekler={LOGO_FIS_SUZGECLERI.map((d) => ({ deger: d, baslik: LOGO_FIS_ETIKETI[d] }))}
-                onChange={(e) => liste.suzgecDegistir({ logoDurumu: e.target.value as '' | (typeof LOGO_FIS_SUZGECLERI)[number] })} />,
+                onChange={(e) => liste.suzgecDegistir({ logoDurumu: e.target.value as '' | (typeof LOGO_FIS_SUZGECLERI)[number] })} /></>,
             }}
-            satirAnahtari={(f) => `${ayriKaynak.has(f.tur) ? f.tur : 'fis'}-${f.id}`} yukleniyor={l.isPending} bosMesaj="Bu süzgece uyan belge yok."
+            satirAnahtari={(f) => `${ayriKaynak.has(f.tur) ? f.tur : 'fis'}-${f.id}`} yukleniyor={l.isPending} bosMesaj={bos === 'goster' ? 'Bu süzgece uyan belge yok.' : 'Bu süzgece uyan belge yok; boş fişler gösterilmiyor.'}
             grup={{ yol: (f) => [gunAnahtari(f.acilis)], baslik: (yol) => gunBasliklari.get(yol[0] ?? '') ?? yol[0] }}
             gorunumler={{
               hazir: sekmeler.map((t) => ({ ad: t.baslik, deger: t.anahtar, etkin: liste.suzgecler.tur === t.anahtar })),

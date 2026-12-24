@@ -28,6 +28,8 @@ export async function canliPaylar(db: Db, isEmriIdleri: readonly number[]): Prom
 // ADR 0018: ortak plan motoru (Reçete ve Rota) asıl plana yazan komutlarda saatleri verir; bağı kablolama.ts kurar, kayıtsızken Motor A.
 export const planMotoruCozucusu = (cozucu: PlanMotoruCozucusu | null): void => planMotoruCozucusuKaydet(cozucu);
 export type { PlanMotoruCozucusu, PlanMotoruIstegi };
+// Canlı planın satın almaya yazılan malzeme ihtiyacı. Yetki denetlemez.
+export { canliPlanIhtiyaclari } from './plan-ihtiyaci.ts';
 export type { Kaynak } from './kurallar.ts';
 export { PLAN_OKUMA_ISLEMLERI } from './kurallar.ts';
 export type { YerlesimSatiri } from './sorgular.ts';
@@ -56,10 +58,6 @@ export { acilSiparisOnaylandi } from './servis.ts';
 export const tabanPlani = (db: Db, g: { uretimEmriIdleri?: readonly number[]; isEmriIdleri?: readonly number[] }): Promise<TabanSatiri[]> =>
   tabanOku(db, g);
 export type { TabanSatiri };
-
-// 4890: canlı planın bugünkü malzeme eksiği (stok, sarf ve açık emirler okunduğu andaki haliyle). Satın almanın ön talebi kablolamadan okur;
-// yetki denetlemez, çağıran korur.
-export { canliPlanIhtiyaclari } from './plan-ihtiyaci.ts';
 
 // 781 a: plandan sapma plan modülünde hesaplanır (ADR 0006: plan Arkon'u okumaz); Arkon okur, kendi eşiğiyle olaya çevirir.
 export { planSapmalari } from './sapma.ts';

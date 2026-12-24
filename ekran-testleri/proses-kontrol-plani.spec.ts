@@ -17,7 +17,7 @@ const RESIM = {
     balon(3, { sinif: 'SC', alet: 'ORN- mikrometre', yontem: 'elle', olusturanOperasyonId: 101, siklik: 'Her 20 parça', tepkiPlani: 'ORN- takımı değiştir, son 10 parçayı ölç' }),
   ],
   gruplar: [{ id: 5, ad: 'Çaplar', balonlar: [1, 2, 3], operasyonlar: [{ operasyonId: 101, opNo: 10 }, { operasyonId: 102, opNo: 20 }] }],
-  prosesKarakteristikleri: [{ opNo: 20, karakteristik: 'ORN- kesme hızı', spesifikasyon: '180 ±10 m/dk', olcum: 'Tezgâh ekranı', numune: '1', siklik: 'Vardiya başı', tepki: 'ORN- programı yükle', zincirNo: 3 }],
+  prosesKarakteristikleri: [{ operasyonId: 102, kayitliOpNo: 20, opNo: 20, karakteristik: 'ORN- kesme hızı', spesifikasyon: '180 ±10 m/dk', olcum: 'Tezgâh ekranı', numune: '1', siklik: 'Vardiya başı', tepki: 'ORN- programı yükle', zincirNo: 3 }],
 };
 const PARCA = {
   resimler: [RESIM], alinmamis: 0,

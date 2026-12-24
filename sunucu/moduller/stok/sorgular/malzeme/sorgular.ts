@@ -153,6 +153,13 @@ export const malKabulSatiriYaz = async (db: Db, s: {
     [s.malKabulId, s.sira, s.malzemeId, s.miktar, s.partiId, s.konumId, s.hareketId, s.siparisSatirId, s.fasonCikisHareketId, s.fasonIsEmriId ?? null, s.hedefKonumId ?? null,
       s.iade?.sevkHareketId ?? null, s.iade?.neden ?? null, s.iade?.aciklama ?? null],
   ))!.id;
+// 4927: malzemenin tek satırda gelen en büyük miktarı; geri alınmış giriş, başlangıç stoğu, iade ve fason dönüşü alım ölçüsü değildir.
+export const enBuyukKabuller = (db: Db, malzemeIdler: readonly number[], haricBelgeId: number): Promise<{ malzemeId: number; miktar: string }[]> => db.sorgu(
+  `SELECT s.malzeme_id AS "malzemeId", max(h.miktar)::text AS miktar
+     FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id JOIN stok_hareketi h ON h.id = s.hareket_id
+    WHERE s.malzeme_id = ANY($1::int[]) AND m.id <> $2 AND m.tur IN ('satin_alma', 'diger') AND s.fason_cikis_hareket_id IS NULL
+      AND h.tur = 'giris' AND h.giris_kaynagi = 'mal_kabul' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+    GROUP BY s.malzeme_id`, [[...malzemeIdler], haricBelgeId]);
 // 4682 b: lotların mal kabulde seçilen hedef rafı. Lot birden çok kabulde geldiyse düzeltilmemiş son satır geçerlidir (GKK özeti de son
 // satırdan okunur); o satırda hedef yoksa lotun hedefi yoktur.
 export interface LotHedefiHam { partiId: number; konumId: number; kod: string; aktif: boolean; tur: KonumTuru; baskaMalzemeVar: boolean; farkliHedefVar: boolean }

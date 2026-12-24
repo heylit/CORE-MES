@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { Db, Veritabani } from './db.ts';
 import { UygulamaHatasi } from './hata.ts';
-import { SAYIM_TAVANI, korumaliSil, kullanimIletisi, kullanimYerleriniSay, yerAdi } from './kullanim-yerleri.ts';
+import { SAYIM_TAVANI, bagliTablolariSay, korumaliSil, kullanimIletisi, kullanimYerleriniSay, yerAdi } from './kullanim-yerleri.ts';
 import { testSemasiAc } from './test-vt.ts';
 import type { TestVeritabani } from './test-vt.ts';
 
@@ -126,6 +126,35 @@ describe('kullanım yerleri (gerçek PostgreSQL)', () => {
       return [o, (await db.tek<{ d: string }>("SELECT current_setting('statement_timeout') AS d"))!.d];
     });
     assert.equal(sonra, once);
+  });
+
+  test('bagliTablolariSay: istenen sütuna bağlı tabloları ham adıyla sayar; hariç tutulan, CASCADE ve başka sütunun bağı gelmez', async () => {
+    const s = ortam!.sahip;
+    await s.sorgu("INSERT INTO ana (id, kod) VALUES (7, 'G')");
+    await s.sorgu('INSERT INTO rota_adimi (ana_id) VALUES (7), (7)');
+    await s.sorgu('INSERT INTO stok_malzeme_istegi (ana_id, kaynak_ana_id) VALUES (7, 7)');
+    await s.sorgu('INSERT INTO baska_kayit (ana_id) VALUES (7)');
+    await s.sorgu('INSERT INTO ayar_satiri (ana_id) VALUES (7)');
+    await s.sorgu("INSERT INTO kod_bagi (ana_kod) VALUES ('G')");
+    const say = (sutun: string, deger: number | string, haric: string[] = []) => vt().tx((db) => bagliTablolariSay(db, { tablo: 'ana', sutun, deger, haric }));
+    assert.deepEqual(await say('id', 7, ['baska_kayit']), [{ tablo: 'rota_adimi', sayi: 2, enAz: false }, { tablo: 'stok_malzeme_istegi', sayi: 2, enAz: false }]);
+    assert.deepEqual(await say('kod', 'G'), [{ tablo: 'kod_bagi', sayi: 1, enAz: false }]);
+    assert.deepEqual(await say('id', 999), []);
+    assert.deepEqual(await say('kod', 'G', ['kod_bagi']), []);
+  });
+
+  test('bagliTablolariSay: tavanda "en az" der; okunamayan tablo boş sayılmaz, hata fırlatılır', async () => {
+    await ortam!.sahip.sorgu(`INSERT INTO ana (id, kod) VALUES (8, 'H')`);
+    await ortam!.sahip.sorgu(`INSERT INTO rota_adimi (ana_id) SELECT 8 FROM generate_series(1, ${String(SAYIM_TAVANI + 5)})`);
+    const say = () => vt().tx((db) => bagliTablolariSay(db, { tablo: 'ana', sutun: 'id', deger: 8, haric: [] }));
+    assert.deepEqual(await say(), [{ tablo: 'rota_adimi', sayi: SAYIM_TAVANI, enAz: true }]);
+    const kullanici = (await ortam!.vt.tek<{ k: string }>('SELECT current_user AS k'))!.k;
+    await ortam!.sahip.sorgu(`REVOKE SELECT ON yasak FROM ${kullanici}`);
+    try {
+      await assert.rejects(say(), { code: '42501' });
+    } finally {
+      await ortam!.sahip.sorgu(`GRANT SELECT ON yasak TO ${kullanici}`);
+    }
   });
 
   test('bağlı kaydı olmayan silinir (true), olmayan kimlik false döner', async () => {

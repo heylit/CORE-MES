@@ -13,6 +13,8 @@ export * from './servis/araba.ts';
 export * from './servis/takim.ts';
 export * from './servis/toplama.ts';
 export * from './servis/uretim.ts';
+export { emirdeKullanilan, emirlereVerilen } from './servis/elle-payi.ts';
+export { ihtiyacaVerilen } from './servis/verilen.ts';
 export * from './servis/rezerve-paylastir.ts';
 export * from './servis/dis-akis.ts';
 export * from './servis/lot-reddi.ts';

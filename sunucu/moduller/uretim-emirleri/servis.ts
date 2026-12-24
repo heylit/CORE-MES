@@ -21,7 +21,7 @@ import {
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sahipReddiMetni, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
-  MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
+  MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
@@ -31,7 +31,7 @@ import { grupla, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsim
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
-import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
@@ -202,6 +202,8 @@ export async function operatorTerminaliyle<T>(db: Db, is: () => Promise<T>): Pro
 export const operatorTerminalSayimiMi = (db: Db): boolean =>
   operatorTerminalleri.has(db) && sayimKanallari.get(db) === 'terminal' && !kayitKaynaklari.has(db) && !elleKanalindaMi(db);
 
+// SmartES kaydı yazılıyor: karşısında soru sorulacak kişi yoktur.
+export const smartesKaynaginda = (db: Db): boolean => kayitKaynaklari.has(db);
 export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: () => Promise<T>, sonOkuma?: Date): Promise<T> {
   if (kayitKaynaklari.has(db)) throw new Error('Sayım kaynağı kapsamı iç içe açılamaz.');
   kayitKaynaklari.set(db, kaynakKimligi);
@@ -710,20 +712,20 @@ async function eksiyleBitisUyarisi(db: Db, hepsi: readonly IsEmriSatiri[], adim:
   const sonraki = hepsi.find((i) => i.id !== adim.id && (i.onculler === null
     ? oncekiParalelAdim(hepsi, i)?.id === adim.id : adimOnculleri(hepsi, i).some((o) => o.adim.id === adim.id)));
   if (sonraki === undefined || sonraki.durum === 'bekliyor') return null;
-  return gorunurUyari(db, 'eksi-bakiye', eksiyleBitirmeUyarisi(kapanis, { opNo: sonraki.opNo, sayilan: adimTuketimi((await sorgular.adimSayaclariGetir(db, [sonraki.id]))[0]) }));
+  const [sayac] = await sorgular.adimSayaclariGetir(db, [sonraki.id]);
+  const ayrilan = sayac === undefined ? 0 : sayac.hatali - sayac.hataliEmirde;
+  return gorunurUyari(db, 'eksi-bakiye', eksiyleBitirmeUyarisi(kapanis, { opNo: sonraki.opNo, sayilan: adimTuketimi(sayac), ayrilan }, adim.opNo));
 }
 
-// Emir eksi bakiyeyle biterse uyarır (tasarım 639 §5): her adımın girdisi adimaGiren ile, sayılanı adım sayacından.
+// Emir eksi bakiyeyle biterse uyarır (tasarım 639 §5): her adımın girdisi ve sayılanı adimAciklari ile.
 async function emirEksiBitisUyarisi(db: Db, emir: EmirSatiri): Promise<string | null> {
   if (emir.malzemeNo === null) return null;
   const hepsi = await sorgular.isEmirleriGetir(db, [emir.id]);
-  const sayac = new Map((await sorgular.adimSayaclariGetir(db, hepsi.map((i) => i.id))).map((x) => [x.isEmriId, x]));
-  const adimlar: { opNo: number; eksik: number | null }[] = [];
-  for (const i of hepsi) {
-    if (i.bagimlilik === 'bagimsiz') continue;
-    adimlar.push({ opNo: i.opNo, eksik: adimEksigi(await adimaGiren(db, emir.id, hepsi, i), adimTuketimi(sayac.get(i.id))) });
-  }
-  return gorunurUyari(db, 'eksi-bakiye', emirEksiUyarisi(adimlar));
+  const aciklar = await adimAciklari(db, hepsi, hepsi);
+  return gorunurUyari(db, 'eksi-bakiye', emirEksiUyarisi(hepsi.flatMap((i) => {
+    const a = aciklar.get(i.id);
+    return a === undefined ? [] : [{ opNo: i.opNo, eksik: a.giren - a.tuketim, onceki: a.onceki }];
+  })));
 }
 
 // 4282: üst kayıt açık emir değildir (işi partilerdedir); Arkon paketi, takımhane, stok panosu, kalite, atölye, markalama, toplantı ve plan

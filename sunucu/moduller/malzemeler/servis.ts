@@ -4,6 +4,7 @@ import { kayitNoktasi } from '#cekirdek/db.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { LogoSeciciAramaCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { bagimliKayit, bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
+import { bagliTablolariSay, yerAdi } from '#cekirdek/kullanim-yerleri.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import { denemeIsaretiKalkmaAni, denemeIsaretliKimlikler, firmaKoduSecenekleri, firmaKoduSecimi, sistemAyariOku, varsayilanFirmaKodu } from '../ayarlar/disari.ts';
@@ -42,6 +43,7 @@ import type { OlcuDegeri } from './kurallar.ts';
 import type { KategoriAgaciDugumu, KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import { arsivdenDonusDurumu, arsivIzAdetleri, arsivKaliciSilmeEngeli, type ArsivIzi } from './kurallar.ts';
 import { kartKullanimAyrintisiKur, kartKullanimIletisi, type KartKullanimOkumasi } from './kurallar.ts';
+import { BIRIM_KILITLEMEYEN_TABLOLAR, birimKilidiAyrintisi, birimKilidiIletisi, stokBirimiDegisimi, talepDortGozEngeli } from './kurallar.ts';
 import type { MalzemeKartiKullanimOkumasi } from '#paylasilan/malzeme-karti-kullanimi.ts';
 import type { MalzemeKartiAnahtari, MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 import { logoEslestirmeReddi, logoGecisAdayligi, logoGelenDurumu, logoKullanimEsigi, logoKullanimNedenleri, logoKartFarklari, logoKodBicimi, logoKoduTureUyar, logoyaGidecekFarklar, logoyaGonderilebilirMi } from './kurallar.ts';
@@ -220,8 +222,9 @@ export function kullanilanKaliteler(db: Db): Promise<s.KullanilanKaliteSatiri[]>
 export const ARAMA_SAYFA_BOYU = 50;
 // İptal edilmiş kart aranmaz; boş metin bütün kartları sayfalar. Sayfa 1'den başlar, sayfa boyu 1-200.
 // `hizmetYonu` verilirse yalnız o yöndeki hizmet kartları döner (satın alma alınan hizmeti seçer).
+// `once` verilirse bu kimlikler listenin başına gelir (stoğu olanlar önce); süzmez.
 export async function malzemeAra(
-  db: Db, g: { metin: string | null; turler?: readonly KatalogTuru[]; yalnizAktif?: boolean; hizmetYonu?: HizmetYonu; sayfa: number; sayfaBoyu?: number },
+  db: Db, g: { metin: string | null; turler?: readonly KatalogTuru[]; yalnizAktif?: boolean; hizmetYonu?: HizmetYonu; once?: readonly number[]; sayfa: number; sayfaBoyu?: number },
 ): Promise<SayfaliListe<KatalogMalzemeOzeti>> {
   const sayfa = Math.max(1, Math.trunc(g.sayfa));
   const sayfaBoyu = Math.min(200, Math.max(1, Math.trunc(g.sayfaBoyu ?? ARAMA_SAYFA_BOYU)));
@@ -230,6 +233,7 @@ export async function malzemeAra(
   const r = await s.katalogMalzemeAra(db, {
     metin, turler: g.turler ?? [], yalnizAktif: g.yalnizAktif ?? false, hizmetYonu: g.hizmetYonu ?? null,
     gizli: await denemeIsaretliKimlikler(db, 'malzeme'), sinir: sayfaBoyu, atla: (sayfa - 1) * sayfaBoyu,
+    ...(g.once ? { once: g.once } : {}),
   });
   return { satirlar: r.satirlar, toplam: r.toplam, sayfa, sayfaBoyu };
 }
@@ -758,21 +762,26 @@ export async function katalogKartiKaydet(
     ),
     kim,
   ), kayitli?.kayit ?? null), alet?.no ?? null);
+  const onayAkisiAcik = katalogOnayAkisiAcikMi(await katalogGenelAyari(db));
   const hata = katalogGecisiDenetle({
     onceki, yeni: yeniDurum, islemler: kullanici.islemler, kisiId: kullanici.id,
     acanKisiId: kayitli?.acanKisiId ?? null, gonderenKisiId: kayitli?.gonderenKisiId ?? null, dortGozAcik,
-    onayAkisiAcik: katalogOnayAkisiAcikMi(await katalogGenelAyari(db)),
+    onayAkisiAcik,
     icerikDegisti: kayitli ? katalogIcerigiDegistiMi(kayitli, { ...gelen, kayit }, true) : false, onaysizIcerikDegisti,
     hicOnaylanmadi: kayitli ? katalogHicOnaylanmadiMi(kayitli.kayit) : true,
   });
   if (hata) throw hata.kod === 'YETKI_YOK' ? yetkiYok(hata.mesaj) : gecersiz(hata.mesaj);
+  const dortGozEngeli = kayitli && talepDortGozEngeli({ kayitli: kayitli.kayit, talepOnaylandi, kisiId: kullanici.id, dortGozAcik, onayAkisiAcik });
+  if (dortGozEngeli) throw yetkiYok(dortGozEngeli);
   if (kayitli && !smartesKoduEtkinMi(kayitli.onayDurumu) && smartesKoduEtkinMi(yeniDurum)) await smartesKoduEngeli(db, kimlik);
   if (gonderildi || (yeniDurum === 'aktif' && onceki !== 'aktif')) {
     const eksik = katalogOnayEksigi(kayit, malzemeAyari, tur, g.ozet.uygulanmayan_zorunlu ?? []);
     if (eksik) throw dogrulama(eksik.mesaj, eksik.alan);
   }
   // MKL-3: Logo'ya gitmiş kartın birimi değişmez (stok kodu ve tür aktif kilidinde; üçünü tetikleyici de tutar).
-  if (kayitli?.logoKayitNo && logoBirimiDegistiMi(kayitli.kayit, kayit)) throw gecersiz('Logo\'ya gönderilmiş kartın birimi değişmez.');
+  const birimDegisimi = kayitli ? stokBirimiDegisimi(kayitli.kayit, kayit) : null;
+  if (kayitli?.logoKayitNo && (birimDegisimi || logoBirimiDegistiMi(kayitli.kayit, kayit))) throw gecersiz('Logo\'ya gönderilmiş kartın birimi değişmez.');
+  if (kayitli && birimDegisimi) await birimKilidiDenetle(db, kullanici, kayitli, birimDegisimi);
   // SH4 a: yeni kart ya da birimi değişen kart yalnız listedeki seçilebilir birimi alır; birimi değişmeyen eski kart olduğu gibi kaydedilir.
   const birim = kartBirimi(kayit);
   if (birim !== null && (!kayitli || kartBirimi(kayitli.kayit) !== birim) && !(await s.birimSecilebilirMi(db, birim))) {
@@ -915,9 +924,24 @@ async function kayitNoktasindaOku<T>(db: Db, oku: () => Promise<T>): Promise<T |
   }
 }
 
-async function kartKullanimdaHatasi(db: Db, kullanici: Kullanici, kart: s.KatalogKartiSatiri, ek: readonly { tur: string; adet: number }[] = []): Promise<UygulamaHatasi> {
+async function kartKullanimOkumalari(db: Db, kartNo: number): Promise<KartKullanimOkumasi[]> {
   const okumalar: KartKullanimOkumasi[] = [];
-  for (const [modul, oku] of Object.entries(kartKullanimOkuyuculari())) okumalar.push({ modul, okuma: await kayitNoktasindaOku(db, () => oku(db, kart.no)) });
+  for (const [modul, oku] of Object.entries(kartKullanimOkuyuculari())) okumalar.push({ modul, okuma: await kayitNoktasindaOku(db, () => oku(db, kartNo)) });
+  return okumalar;
+}
+
+// 4946: kartın satırı kilitliyken koşar. Bitmemiş bir stok girişi yabancı anahtarıyla satırı tuttuğundan önce o beklenir, sonra sayılır.
+// Kararı veritabanındaki bağlar verir (hiçbir modülün listesine bağlı değildir); modül okuyucuları yalnız iletiyi adlandırır. Bağlar
+// okunamazsa hata yutulmaz: istek geri alınır, süre aşımında kullanıcı "yeniden deneyin" görür, neden günlüğe düşer.
+async function birimKilidiDenetle(db: Db, kullanici: Kullanici, kart: s.KatalogKartiSatiri, degisim: { eski: string; yeni: string | null }): Promise<void> {
+  const bagli = await bagliTablolariSay(db, { tablo: 'malzeme_katalog_karti', sutun: 'no', deger: kart.no, haric: BIRIM_KILITLEMEYEN_TABLOLAR });
+  if (bagli.length === 0) return;
+  const ayrinti = birimKilidiAyrintisi({ okumalar: await kartKullanimOkumalari(db, kart.no), bagli, yerAdi, islemler: kullanici.islemler });
+  throw new UygulamaHatasi('BAGIMLI_KAYIT', birimKilidiIletisi(kart.stokKodu, degisim, ayrinti), { alan: 'kayit.com.birim', ayrinti });
+}
+
+async function kartKullanimdaHatasi(db: Db, kullanici: Kullanici, kart: s.KatalogKartiSatiri, ek: readonly { tur: string; adet: number }[] = []): Promise<UygulamaHatasi> {
+  const okumalar = await kartKullanimOkumalari(db, kart.no);
   const sayim = kartIzleri;
   const izler = sayim === null ? null : await kayitNoktasindaOku(db, () => sayim(db, [{ no: kart.no, kimlik: kart.kimlik, stokKodu: kart.stokKodu }]));
   const ayrinti = kartKullanimAyrintisiKur({ okumalar, izler, islemler: kullanici.islemler, ek });

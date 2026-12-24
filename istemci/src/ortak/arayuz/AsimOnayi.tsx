@@ -6,7 +6,8 @@ export interface AsimSatiri {
   anahtar: string;
   ad: string;
   alt?: string;
-  siparis: AsimSayisi;
+  // Siparişi olmayan satırda yazılmaz.
+  siparis?: AsimSayisi;
   onceki: AsimSayisi;
   simdiki: AsimSayisi;
   // null: sipariş aşılmadı, neden `not`ta yazar.
@@ -30,6 +31,9 @@ interface Ozellikler {
 
 const sayi = (x: AsimSayisi): string => Number(x).toLocaleString('tr-TR', { maximumFractionDigits: 4 });
 
+// Fazla satırı yoksa ve sipariş yazılmıyorsa birim sayıların yanındadır; öbür hâlde yalnız fazlada.
+const birimli = (x: AsimSayisi, s: AsimSatiri): string => (s.siparis === undefined && s.birim ? `${sayi(x)} ${s.birim}` : sayi(x));
+
 // Siparişi aşan sevk ve kabulün onayı: kişi onayı kararın dayandığı sayılarla birlikte görür.
 export function AsimOnayi({
   acik, baslik, aciklama, satirlar, sutunlar = { onceki: 'Daha önce', simdiki: 'Şimdi' }, onayMetni, vazgecMetni, yukleniyor, onayla, vazgec,
@@ -43,9 +47,9 @@ export function AsimOnayi({
             <li key={s.anahtar} className="tc-asim-satir">
               <div className="tc-asim-ad"><strong>{s.ad}</strong>{s.alt && <span>{s.alt}</span>}</div>
               <dl className="tc-asim-sayilar">
-                <div><dt>Sipariş</dt><dd>{sayi(s.siparis)}</dd></div>
-                <div><dt>{sutunlar.onceki}</dt><dd>{sayi(s.onceki)}</dd></div>
-                <div><dt>{sutunlar.simdiki}</dt><dd>{sayi(s.simdiki)}</dd></div>
+                {s.siparis !== undefined && <div><dt>Sipariş</dt><dd>{sayi(s.siparis)}</dd></div>}
+                <div><dt>{sutunlar.onceki}</dt><dd>{birimli(s.onceki, s)}</dd></div>
+                <div><dt>{sutunlar.simdiki}</dt><dd>{birimli(s.simdiki, s)}</dd></div>
                 {s.fazla !== null && <div data-fazla><dt>Fazla</dt><dd>{sayi(s.fazla)} {s.birim ?? 'adet'}</dd></div>}
               </dl>
               {s.not && <p className="tc-asim-not">{s.not}</p>}

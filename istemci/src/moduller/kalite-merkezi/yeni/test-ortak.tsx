@@ -35,7 +35,7 @@ export interface Yazma { yol: string; govde: unknown }
 // `studyo`: Resim ve modeller uçları; parça malzeme kartı numarasıyla, ölçüm ve numune üretim emri kimliğiyle; `ozetler` parça listesi.
 export interface StudyoVerisi { msa?: KmMsaCevabi; yeterlilik?: KmYeterlilikCevabi; ozetler?: KmStudyoOzeti[]; parcalar?: Record<number, KmStudyoParcaCevabi>; olcumler?: Record<number, KmOlcum[]>; numuneler?: Record<number, KmNumune[]>; pfmea?: Record<number, KmPfmeaCevabi> }
 // `uc`: görünümün kendi uçları (PPAP gibi); null dönerse ortak sahte sunucu cevaplar.
-export interface SunucuSecenegi { uc?: (yontem: string, yol: string, govde: unknown) => Response | null; ret?: (yol: string) => boolean; cakisma?: (yol: string) => boolean; planGecmisi?: KmNumunePlaniGecmisiCevabi['kayitlar']; emirler?: KmEmirKaynagi[] | null; parcalar?: KmParcaKaynagi[]; studyo?: StudyoVerisi }
+export interface SunucuSecenegi { uc?: (yontem: string, yol: string, govde: unknown) => Response | Promise<Response> | null; ret?: (yol: string) => boolean; cakisma?: (yol: string) => boolean; planGecmisi?: KmNumunePlaniGecmisiCevabi['kayitlar']; emirler?: KmEmirKaynagi[] | null; parcalar?: KmParcaKaynagi[]; studyo?: StudyoVerisi }
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 

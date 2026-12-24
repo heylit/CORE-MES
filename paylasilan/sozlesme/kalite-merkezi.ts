@@ -55,9 +55,9 @@ export const kmOnaylaGovdesi = kmYazGovdesi.extend({
   karantinaHedefKonumId: z.number().int().positive().nullish(),
   serbestMiktarlar: z.array(serbestMiktar).max(50).refine((l) => new Set(l.map((m) => m.partiId)).size === l.length, 'Her parti bir kez verilir.').optional(),
 });
-// Kapanışta serbest bırakılabilecek partiler ve red miktarları (kullanılabilir: yoldaki teslime ayrılan düşülmüş).
+// Kapanışta serbest bırakılabilecek partiler ve red miktarları (kullanılabilir: yoldaki teslime ayrılan düşülmüş). 4997: redin sayımda bulunan bölümü.
 export const kmKarantinaPartileriCevabi = z.object({
-  partiler: z.array(z.object({ partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string() })),
+  partiler: z.array(z.object({ partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string(), sayimdaBulunan: z.string().nullable() })),
 });
 export type KmKarantinaPartileriCevabi = z.output<typeof kmKarantinaPartileriCevabi>;
 // Serbest bırakılacak konum seçimi: karantina, hurda, fason ve yolda dışındaki aktif konumlar.
@@ -103,9 +103,11 @@ export const kmTedarikciFirmalariCevabi = z.object({
 // İlk parça (FAI) kararı (229 a): emrin karar bekleyen sayımı onayda sağlama, retde redde geçer; `adet` geçen parça sayısıdır.
 export const kmIlkParcaParametresi = z.object({ uretimEmriId: z.coerce.number<number>().int().positive() });
 // isEmriId (744 a): kararın ait olduğu adım; iş emirsiz emirde verilmez.
+// sonOlcumId (4877): ekranda görülen en yeni ölçü; arada yeni ölçü girildiyse karar yazılmaz.
 // gerekce (4901): rette ve ölçüsü tam olmayan ilk parçanın onayında istenir; gerekip gerekmediğine sunucu karar verir.
 export const kmIlkParcaGovdesi = z.object({
   karar: z.enum(KALITE_KARARLARI), isEmriId: z.number().int().positive().max(2147483647).nullish(), gerekce: z.string().trim().min(1).max(500).optional(),
+  sonOlcumId: z.number().int().positive().max(2147483647).nullable().optional(),
 });
 export const KM_ILK_PARCA_OLCU_DURUMLARI = ['tam', 'eksik', 'sinirDisi', 'plansiz'] as const;
 export type KmIlkParcaOlcuDurumu = (typeof KM_ILK_PARCA_OLCU_DURUMLARI)[number];
@@ -126,7 +128,7 @@ export const kmIlkParcaBekleyenCevabi = z.object({
     // 4901: ilk parçanın ölçü durumu; olcen ölçüyü girenlerin adı. bekledigi: parçaları hangi karar kapatır.
     olcu: z.object({
       durum: z.enum(KM_ILK_PARCA_OLCU_DURUMLARI), beklenen: z.number().int().nonnegative(), girilen: z.number().int().nonnegative(),
-      sinirDisi: z.number().int().nonnegative(), gerekceGerekli: z.boolean(), olcen: z.string().nullable(),
+      sinirDisi: z.number().int().nonnegative(), gerekceGerekli: z.boolean(), olcen: z.string().nullable(), sonOlcumId: z.number().int().nullable().optional(),
     }).optional(),
     bekledigi: z.enum(['ilk_parca', 'periyodik']).optional(),
   })),
@@ -236,8 +238,15 @@ export const kmHataliKararGovdesi = z.object({
   not: z.string().trim().max(500, 'Gerekçe en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
   // 4694: formdaki kaydedilmemiş inceleme kararla aynı işlemde yazılır; kısa yoldan (terminal) verilen kararda yoktur.
   inceleme: kmHataliIncelemeGovdesi.optional(),
-}).strict();
-export const kmHataliKararCevabi = z.object({ kayit: hataliKaydiSemasi, uyari: z.string().nullable(), ncrNo: z.string() });
+  // 4877: kararın yazılacağı adet; verilmezse kaydın tamamı. beklenenAdet ekranda görülen adettir, kayıttaki farklıysa hiçbir şey yazılmaz.
+  adet: z.number().int().positive('Adet 1 ya da daha büyük olmalı.').max(2147483647).optional(),
+  beklenenAdet: z.number().int().positive().max(2147483647).optional(),
+}).strict().refine((g) => g.adet === undefined || g.beklenenAdet !== undefined, { path: ['beklenenAdet'], message: 'Kısmi kararda ekranda görülen adet de gönderilir.' });
+// kalan: kısmi karardan sonra kararını bekleyen kayıt ve adedi; bütün adede karar verildiyse null.
+export const kmHataliKararCevabi = z.object({
+  kayit: hataliKaydiSemasi, uyari: z.string().nullable(), ncrNo: z.string(),
+  kalan: z.object({ kayitId: z.number().int().positive(), adet: z.number().int().positive() }).nullable().optional(),
+});
 // inceleniyor: kayda en az bir inceleme yazılmış.
 export const kmHataliSatiri = hataliKaydiSemasi.extend({ inceleniyor: z.boolean().optional() });
 export const kmHataliBekleyenCevabi = z.object({ kayitlar: z.array(kmHataliSatiri) });

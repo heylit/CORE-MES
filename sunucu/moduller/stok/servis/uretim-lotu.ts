@@ -8,7 +8,7 @@ import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { revizyonKunyeleri } from '../../rota/disari.ts';
 import { emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { binde, bindenMetin, istekListeEngeli, lotlariSec } from '../kurallar.ts';
+import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
@@ -274,7 +274,7 @@ type LotOzeti = { id: number; lotNo: string };
 export interface BolunenLot { id: number; lotNo: string; partiId: number; miktar: string }
 export async function lotuBol(db: Db, kisiId: number, ust: RefakatPartisiHam, s: { malzemeId: number; partiId: number; konumId: number; statuId: number | null; kalite: KaliteDurumu; miktar: bigint }): Promise<BolunenLot> {
   if (ust.uretimLotNo === null) throw dogrulama('Yalnız numaralı üretim lotu bölünür.', 'refakatPartisiId');
-  if (ust.durum === 'iptal') throw dogrulama('Malzeme kartı iptal edilmiş; geçerli kartı okutun.', 'refakatPartisiId');
+  if (ust.durum === 'iptal') throw dogrulama(iptalKartIletisi(ust), 'refakatPartisiId');
   const kokId = (await sorgular.lotunKoku(db, ust.id)) ?? ust.id;
   const kok = await sorgular.kokSayaclariKilitle(db, kokId);
   if (kok === null) throw dogrulama('Lotun kökü bulunamadı.', 'refakatPartisiId');
@@ -364,7 +364,7 @@ export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<{ lot: 
     if (r === null) throw dogrulama('Malzeme kartı bulunamadı.', 'refakatPartisiId');
     if (r.uretimLotNo === null) return yok;
     if (!emirdenMi(r)) throw dogrulama('Bu üretim lotu başka bir emrin; işin lot kartını okutun.', 'refakatPartisiId');
-    if (r.durum === 'iptal') throw dogrulama('Malzeme kartı iptal edilmiş; geçerli kartı okutun.', 'refakatPartisiId');
+    if (r.durum === 'iptal') throw dogrulama(iptalKartIletisi(r), 'refakatPartisiId');
     const kalite = kaliteLotu(r.uretimLotNo, r.kaliteKarari);
     if (kalite === 'kalitede') throw dogrulama('Bu lot zaten kalite kararı bekliyor; hatalı parça çalışılan lotun kartıyla girilir.', 'refakatPartisiId');
     if (kalite === 'kapandi' || kalite === 'hurda') throw dogrulama(kaliteLotuEngeli(r.uretimLotNo, r.kaliteKarari)!.ileti, 'refakatPartisiId');
@@ -392,7 +392,7 @@ export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<{ lot: 
   }
   const ust = await lotKilitle(db, lotId);
   if (ust === null || ust.uretimLotNo === null) throw dogrulama('Malzeme kartı bulunamadı.', 'refakatPartisiId');
-  if (ust.durum === 'iptal') throw dogrulama('Malzeme kartı iptal edilmiş; geçerli kartı okutun.', 'refakatPartisiId');
+  if (ust.durum === 'iptal') throw dogrulama(iptalKartIletisi(ust), 'refakatPartisiId');
   if (ust.birlestigiRefakatPartisiId !== null) throw cakisma(BIRLESMIS_LOT);
   const kokId = (await sorgular.lotunKoku(db, ust.id)) ?? ust.id;
   const kok = await sorgular.kokSayaclariKilitle(db, kokId);
@@ -493,6 +493,7 @@ export async function kapananLotStogunuTasi(db: Db, kisiId: number, uretimEmriId
 // -K stok taşımaz ve doğarken kaynağın adedinden düşmez: iptal yalnız -K'yi kapatır; kaynağa adet ve stok hareketi yazılmaz, soy kalır,
 // kökün K sayacı geri alınmaz (numara yeniden verilmez). Kararlı ya da izli -K reddedilir: bütün iptal geri alınır.
 export const KARANTINA_IPTAL_EDILEMEZ = (lotNo: string): string => `${lotNo} lotunda kalite kararı ya da hareket var; hatalı kaydı kaliteden düzeltilir.`;
+export const KARANTINA_BOLUNEMEZ = (lotNo: string): string => `${lotNo} lotunda karar ya da hareket var; bütün adede tek karar verilir.`;
 export async function karantinaIptal(db: Db, g: { hataliKaydiId: number; kisiId: number }): Promise<{ lot: { id: number; lotNo: string } | null }> {
   const kId = await sorgular.karantinaLotuBul(db, g.hataliKaydiId);
   if (kId === null) return { lot: null };
@@ -501,6 +502,35 @@ export async function karantinaIptal(db: Db, g: { hataliKaydiId: number; kisiId:
   if (k.kaliteKarari !== null || k.durum !== 'acik' || (await sorgular.karantinaIzVar(db, k.id))) throw cakisma(KARANTINA_IPTAL_EDILEMEZ(k.uretimLotNo));
   if ((await sorgular.refakatPartisiIptal(db, k.id, k.surum, g.kisiId)) === null) throw cakisma(KARANTINA_IPTAL_EDILEMEZ(k.uretimLotNo));
   return { lot: { id: k.id, lotNo: k.uretimLotNo } };
+}
+
+// ---- 4877: hatalı partinin bir kısmına karar: -K bölünür --------------------------------------------------------------------------------
+// Eski lot iptal olur; ayrılan ve kalan adet aynı üst lottan yeni numara alır. -K stok taşımadığı için hareket yazılmaz, üst lotun numarası ve
+// kalanı değişmez. Kaydın lotu yoksa (lotsuz iş, elle iptal edilmiş lot) kayıt lotsuz bölünür. Kilit sırası: kök -> -K -> üst lot -> kök sayacı.
+export async function karantinaBol(db: Db, g: { hataliKaydiId: number; ayrilanKayitId: number; ayrilan: number; kalan: number; kisiId: number }): Promise<void> {
+  const kId = await sorgular.karantinaLotuBul(db, g.hataliKaydiId);
+  if (kId === null) return;
+  const k = await lotKilitle(db, kId);
+  if (k === null || k.uretimLotNo === null || !karantinaLotuMu(k.uretimLotNo) || k.durum !== 'acik') return;
+  if (k.kaliteKarari !== null || k.adet !== g.ayrilan + g.kalan || (await sorgular.karantinaIzVar(db, k.id))) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));
+  // Üst lot, bugünkü numarası değil ayrıldığı lottur: yeni lotlar kalan hesabında eskisinin yerini tutar.
+  const ustId = (await sorgular.lotUstleri(db, [k.id]))[0]?.ust ?? null;
+  const kokId = await sorgular.lotunKoku(db, k.id);
+  if (ustId === null || kokId === null) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));
+  await sorgular.refakatPartisiBul(db, ustId, true);
+  if ((await sorgular.refakatPartisiIptal(db, k.id, k.surum, g.kisiId)) === null) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));
+  await sorgular.karantinaBaginiCoz(db, k.id);
+  for (const [kayitId, adet] of [[g.ayrilanKayitId, g.ayrilan], [g.hataliKaydiId, g.kalan]] as const) {
+    const kok = await sorgular.kokSayaclariKilitle(db, kokId);
+    if (kok === null) throw cakisma(KARANTINA_BOLUNEMEZ(k.uretimLotNo));
+    const ek = sonrakiEk(kok, 'karantina');
+    if (!ek.tamam) throw dogrulama(ek.neden, 'adet');
+    await sorgular.kokSayaclariYaz(db, kokId, ek.sayaclar);
+    const id = await sorgular.cocukLotAc(db, { ustId, kokId, ek: ek.ek, lotNo: lotNoEkli(kok.lotNo, ek.ek), kisiId: g.kisiId, adet, uretimEmriId: k.uretimEmriId });
+    await sorgular.soyYaz(db, { ustId, altId: id, tur: 'karantina', miktar: String(adet), kisiId: g.kisiId });
+    await sorgular.karantinaBagla(db, id, kayitId);
+    await sorgular.bolunenLotuYaz(db, id, k.id);
+  }
 }
 
 // ---- D5d: -K lotunda kalite kararı (KURGU 4620 madde 5, T5; Risk D5d koşul 4-5) ------------------------------------------------------

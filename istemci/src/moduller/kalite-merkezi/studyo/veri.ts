@@ -12,6 +12,7 @@ import type { KmMsaCalismasi, KmMsaCevabi, KmMsaGovdesi } from '#paylasilan/sozl
 import type { KmYeterlilikCevabi } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
 import { api, ApiHatasi, OTURUM_BITTI } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
+import { opunPlani } from './gruplar.ts';
 
 // Stüdyonun verisi Kalite Merkezi uçlarındandır (595 1 b, 597 a, 600 a): parçanın resimleri ve balonları, numune planı, numuneler ve ölçümler.
 export const studyoAnahtari = {
@@ -58,14 +59,14 @@ export function useNumunePlaniGecmisi(malzemeNo: number | null, opNo: number | n
 export function useNumunePlaniYaz(malzemeNo: number | null) {
   const istemci = useQueryClient();
   return useMutation({
-    mutationFn: ({ opNo, surum, kurallar }: { opNo: number; surum: number | null; kurallar: KmNumunePlaniGovdesi['kurallar'] }) => tekrarKorumaliGonder((d) => api.post<{ plan: KmNumunePlani }>(
-      `/kalite-merkezi/studyo/parcalar/${String(malzemeNo)}/numune-planlari/${String(opNo)}`, { surum, kurallar } satisfies KmNumunePlaniGovdesi,
+    mutationFn: ({ opNo, operasyonId, surum, kurallar }: { opNo: number; operasyonId: number; surum: number | null; kurallar: KmNumunePlaniGovdesi['kurallar'] }) => tekrarKorumaliGonder((d) => api.post<{ plan: KmNumunePlani }>(
+      `/kalite-merkezi/studyo/parcalar/${String(malzemeNo)}/numune-planlari/${String(opNo)}`, { surum, kurallar, operasyonId } satisfies KmNumunePlaniGovdesi,
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
     )),
-    onSuccess: ({ plan }) => {
+    onSuccess: ({ plan }, { opNo, operasyonId }) => {
       if (malzemeNo === null) return;
       istemci.setQueryData<KmStudyoParcaCevabi>(studyoAnahtari.parca(malzemeNo), (o) => o && {
-        ...o, numunePlanlari: [...o.numunePlanlari.filter((p) => p.opNo !== plan.opNo), plan].sort((a, b) => a.opNo - b.opNo),
+        ...o, numunePlanlari: [...o.numunePlanlari.filter((p) => p !== opunPlani(o.numunePlanlari, { opNo, operasyonId })), plan].sort((a, b) => a.opNo - b.opNo),
       });
     },
     onSettled: (_c, _h, { opNo }) => {

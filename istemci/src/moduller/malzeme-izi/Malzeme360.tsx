@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { GelecekSatiri, Malzeme360Cevabi, MalzemeAramaCevabi, MalzemeAramaSatiri, PartiSatiri } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Sayfalama, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GRUP, ONAY_ADI, TUR_ADI, miktarMetni, paraMetni, siparisToplamlari, tarihMetni, zamanMetni } from './gorunum.ts';
 import './malzeme-izi.css';
@@ -22,6 +23,7 @@ const ARAMA_SUTUNLARI: readonly Sutun<MalzemeAramaSatiri>[] = [
   { anahtar: 'kod', baslik: 'Kod', mono: true, kirilmaz: true, hucre: (m) => <Link to={`/malzeme-izi/${String(m.id)}`}>{m.kod}</Link> },
   { anahtar: 'ad', baslik: 'Ad', hucre: (m) => m.ad ?? '—' },
   { anahtar: 'tur', baslik: 'Tür', hucre: (m) => TUR_ADI[m.tur] ?? m.tur },
+  { anahtar: 'stok', baslik: 'Stok', hizala: 'sag', hucre: (m) => (m.stok === null || Number(m.stok) === 0 ? '—' : miktarMetni(m.stok, null)) },
   { anahtar: 'birim', baslik: 'Birim', hucre: (m) => m.birim ?? '—' },
 ];
 
@@ -82,8 +84,9 @@ const gelecekSutunlari = (birim: string | null): readonly Sutun<SiraliGelecek>[]
   { anahtar: 'miktar', baslik: 'Kalan', hizala: 'sag', hucre: (g) => miktarMetni(g.miktar, g.birim || birim) },
   { anahtar: 'tarih', baslik: 'Beklenen', kirilmaz: true, hucre: (g) => tarihMetni(g.tarih) },
 ];
-const PARTI_SUTUNLARI: readonly Sutun<PartiSatiri>[] = [
-  { anahtar: 'lot', baslik: 'Lot', mono: true, kirilmaz: true, hucre: (p) => p.lotNo },
+// Lotun izi Stok'tadır; stok sayfasını açamayana lot düz yazıdır.
+const partiSutunlari = (malzemeId: number, stokAcar: boolean): readonly Sutun<PartiSatiri>[] => [
+  { anahtar: 'lot', baslik: 'Lot', mono: true, kirilmaz: true, hucre: (p) => (stokAcar ? <Link className="tc-miz-bag" to={`/stok/malzemeler/${String(malzemeId)}?bolum=partiler&iz=${String(p.partiId)}`}>{p.lotNo}</Link> : p.lotNo) },
   { anahtar: 'tedarikci', baslik: 'Tedarikçi parti', mono: true, hucre: (p) => p.tedarikciPartiNo ?? '—' },
   { anahtar: 'zaman', baslik: 'Kayıt', kirilmaz: true, hucre: (p) => zamanMetni(p.kayitZamani) },
   { anahtar: 'kalite', baslik: 'Kalite', hucre: (p) => (p.acikNcr ? <Rozet ton="hata">Açık NCR</Rozet> : <Rozet ton="pasif">Açık NCR yok</Rozet>) },
@@ -105,6 +108,7 @@ function Para({ v }: { v: Malzeme360Cevabi }) {
 export function Malzeme360() {
   const { id } = useParams();
   const no = Number(id);
+  const yetki = useYetki();
   const v = useQuery({ queryKey: anahtarlar.malzeme(no), queryFn: () => api.get<Malzeme360Cevabi>(`/malzeme-izi/malzemeler/${String(no)}`), enabled: Number.isInteger(no) && no > 0 });
   if (!Number.isInteger(no) || no <= 0) return <DurumKutusu durum="bos" mesaj="Malzeme bulunamadı." />;
   if (v.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -120,8 +124,8 @@ export function Malzeme360() {
         </div>
         <div className="tc-miz-eylemler">
           <Link to="/malzeme-izi"><Dugme simge="search">Başka malzeme</Dugme></Link>
-          <Link to={`/stok/malzemeler/${String(k.id)}`}><Dugme simge="box">Stok</Dugme></Link>
-          <Link to="/malzemeler"><Dugme simge="tag">Malzeme kartı</Dugme></Link>
+          {yetki.var('sayfa.stok') && <Link to={`/stok/malzemeler/${String(k.id)}`}><Dugme simge="box">Stok</Dugme></Link>}
+          {yetki.var('sayfa.malzemeler') && <Link to={`/malzemeler/kart/${encodeURIComponent(k.kimlik)}`}><Dugme simge="tag">Malzeme kartı</Dugme></Link>}
         </div>
       </header>
       <Serit v={d} />
@@ -136,7 +140,7 @@ export function Malzeme360() {
         </Kart>
         <Kart baslik="Para" simge="lira"><Para v={d} /></Kart>
         <Kart baslik="Kalite ve son partiler" simge="lab">
-          <Tablo etiket="Son partiler" sutunlar={PARTI_SUTUNLARI} satirlar={d.partiler} satirAnahtari={(p) => p.partiId} bosMesaj="Parti kaydı yok." />
+          <Tablo etiket="Son partiler" sutunlar={partiSutunlari(k.id, yetki.var('sayfa.stok'))} satirlar={d.partiler} satirAnahtari={(p) => p.partiId} bosMesaj="Parti kaydı yok." />
         </Kart>
       </div>
     </section>

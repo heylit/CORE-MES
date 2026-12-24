@@ -25,18 +25,19 @@ import { bildirimGonder } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
+import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinKatildigi, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
 import {
-  binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
+  binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli, kapananEmrinIstegiDuserMi,
   istekKalani, istegeKalan, arabayaAlmaEngeli, arabadanBirakmaEngeli, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
-  kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi,
+  iptalKartIletisi, kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
 import { hurdaLotuMu, islenmisLotMetni, kaliteLotuEngeli, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
+import { elleVerilebilirMi } from './elle-payi.ts';
 import { hareketinAkisTeslimi } from '../sorgular/uretim-akisi/sorgular.ts';
 import * as malzemeFisi from '../malzeme-fisi.ts';
 import type { BakiyeHam, IstekHam, RefakatPartisiHam, TeslimHam } from '../sorgular.ts';
@@ -44,7 +45,7 @@ import { zeminDurumu, say, anaDepo } from './depo.ts';
 import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, tersCevir } from './hareket.ts';
 import { emirleriyle, katildigiEmir, kollarinLotlari, lotuEmriyle } from './kol-emri.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
-import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
+import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import { refakatPartileriCevir, refakatPartisiAc, refakatPartisiOku } from './refakat.ts';
 import { eksisiDuranKapaliIsler, kapaliEmrinPayi, kapaliIslerleBol } from './kapali-is.ts';
@@ -382,6 +383,7 @@ export async function stoktanDus(db: Db, kisiId: number, g: StoktanDusKomutu): P
   await sevkCikisiniDenetle(db, [...new Set(ayirmalar.map((a) => a.malzemeId))], g.cikisNedeni);
   const emir = g.uretimEmriId ?? null;
   await sarfEmriDenetle(db, kisiId, emir === null ? null : Number(emir));
+  await elleVerilebilirMi(db, emir === null ? null : Number(emir), g.cikisNedeni);
   return korumali(async () => {
     const hareketler: number[] = [];
     for (const a of ayirmalar) {
@@ -424,9 +426,14 @@ async function lotCoz(db: Db, lotNo: string): Promise<KodCozCevabi | null> {
     toplam: bindenMetin(b.reduce((t, x) => t + binde(x.miktar), 0n)), bakiyeler: b.map((x) => bakiyeSatiri(x, ad, nolar)),
   };
 }
+// 4877: bölünmüş hatalı lotunun etiketi okutulunca, yerine geçen etiketler söylenir.
+function bolunmusEtiketiReddet(r: RefakatPartisiHam | null): void {
+  if (r !== null && (r.bolunenler ?? []).length > 0) throw dogrulama(iptalKartIletisi(r), 'kod');
+}
 // Refakat kartı: lotun çözümü ve kartın partisi.
 async function refakatCoz(db: Db, id: number): Promise<KodCozCevabi | null> {
   const r = await sorgular.etkinRefakatPartisiBul(db, id);
+  bolunmusEtiketiReddet(r);
   // Lot bekleyen (istisna) kartın lot satırı yok; kodu tanınmaz, kart Lot bekleyen kartlar listesinden açılır.
   // 4620 D3: üretim lotunun stoğu kendi partisindedir (numarası UL no); kaynak lota (LT) hiç düşülmez (Risk D3 koşul 1).
   const lotNo = r === null ? null : r.uretimLotNo === null ? r.lotNo : (await sorgular.uretimLotuHmPartisi(db, r.id, r.malzemeId)) === null ? null : r.uretimLotNo;
@@ -437,9 +444,9 @@ async function refakatCoz(db: Db, id: number): Promise<KodCozCevabi | null> {
 async function konumCoz(db: Db, kod: string): Promise<KodCozCevabi | null> {
   const k = await sorgular.konumKoduyla(db, kod);
   if (!k) return null;
-  const b = await sorgular.konumBakiyeleri(db, k.id);
+  const { sonHareketId, bakiyeler: b } = await gozBakiyeleri(db, k.id);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
-  return { tur: 'konum', konum: k, bakiyeler: b.map((x) => bakiyeSatiri(x, new Map(), nolar)) };
+  return { tur: 'konum', konum: k, sonHareketId, bakiyeler: b.map((x) => bakiyeSatiri(x, new Map(), nolar)) };
 }
 async function malzemeCoz(db: Db, no: number): Promise<KodCozCevabi | null> {
   const o = await malzemeOzeti(db, no);
@@ -620,9 +627,14 @@ async function istekTeslimEdildiBildir(db: Db, yapanKisiId: number, i: IstekHam,
 }
 // Kısmi karşılanan isteğin kalanı aynı kişiye, istasyona ve emre yeni istekle açılır; kimliği kapanan isteğe bağlıdır, ikinci kez açılmaz.
 export const kalanKimligi = (i: IstekHam): string => `${i.kaynakKimligi.slice(0, 100)}~k${i.id}`;
+// Emrin o anki durumu okunur: bitişi geri alınan emrin isteği yaşar (4927).
+export async function emriKapananIstekMi(db: Db, uretimEmriId: number | null): Promise<boolean> {
+  const e = uretimEmriId === null ? null : await uretimEmriOzeti(db, uretimEmriId);
+  return e !== null && kapananEmrinIstegiDuserMi(e, (await emirlerinKatildigi(db, [e.id])).get(e.id)?.emirId ?? null);
+}
 export async function kalaniAc(db: Db, i: IstekHam, karsilanan: string): Promise<void> {
   const miktar = istekKalani(i.miktar, karsilanan);
-  if (miktar === null) return;
+  if (miktar === null || await emriKapananIstekMi(db, i.uretimEmriId)) return;
   await sorgular.istekAc(db, {
     no: await belgeNo(db, 'stok.malzeme-istegi-no', 'stok_malzeme_istegi'), kaynakKimligi: kalanKimligi(i), malzemeId: i.malzemeId, miktar, istasyonId: i.istasyonId,
     uretimEmriId: i.uretimEmriId, aciklama: `${i.no} kalanı`, kisiId: i.kisiId, kaynakIstasyonId: i.kaynakIstasyonId,
@@ -1112,6 +1124,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
       // Lot bekleyen (istisna) kartın lotu yok: okutma ekranı onu Dal 8'de gösterir; burada kod tanınmaz.
       // Soru 128: kartın satırları her okutana gelir; istisna kartı (lotsuz) da okutulur, alınacak yeri yoktur.
       const lot = await lotunGuncelKarti(db, Number(t.deger));
+      bolunmusEtiketiReddet(lot);
       const r = lot === null ? null : await lotuEmriyle(db, lot);
       // 4620 D3: üretim lotunda okunan parti lotun kendi hammadde partisidir; yoksa (lotsuz kaynak, ya da henüz yok) yerler boş kalır,
       // kaynak lota (r.partiId, LT) düşülmez: yoksa LT'nin kalanı lot stoğu gibi görünür ve Teslim et yanlış partiden yazar (Risk D3 koşul 1).
@@ -1605,7 +1618,7 @@ async function okutulanMalzeme(db: Db, ham: string): Promise<{ malzemeId: number
   const t = kodTuru(ham);
   if (t.tur === 'lot') { const p = await sorgular.lotNoylaParti(db, t.deger); return p ? { malzemeId: p.malzemeId, partiId: p.id } : null; }
   if (t.tur === 'malzeme') return { malzemeId: Number(t.deger), partiId: null };
-  if (t.tur === 'refakat-partisi') { const r = await sorgular.etkinRefakatPartisiBul(db, Number(t.deger)); return r ? { malzemeId: r.malzemeId, partiId: r.partiId } : null; }
+  if (t.tur === 'refakat-partisi') { const r = await sorgular.etkinRefakatPartisiBul(db, Number(t.deger)); bolunmusEtiketiReddet(r); return r ? { malzemeId: r.malzemeId, partiId: r.partiId } : null; }
   if (t.tur === 'konum') return null;
   const no = geriDusmeKodlari(ham).kartNo ?? await katalogEtiketiKartNo(db, ham);
   return no === null ? null : { malzemeId: no, partiId: null };
@@ -1747,7 +1760,7 @@ export async function kartlaAl(db: Db, k: Kullanici, id: number, g: KartlaAlGovd
   if (onceki) return teslimOku(db, onceki.id);
   const r = await sorgular.etkinRefakatPartisiBul(db, id);
   if (!r) throw bulunamadi('Malzeme kartı bulunamadı.');
-  if (r.durum !== 'acik') throw cakisma('Malzeme kartı iptal edilmiş.');
+  if (r.durum !== 'acik') throw cakisma((r.bolunenler ?? []).length > 0 ? iptalKartIletisi(r) : 'Malzeme kartı iptal edilmiş.');
   const statuId = g.statuId === null ? null : Number(g.statuId);
   const partiId = Number(g.partiId);
   const satir = (await refakatKartSatirlari(db, r.id)).find((x) => x.konumId === Number(g.konumId) && x.partiId === partiId && x.statuId === statuId && x.kaliteDurumu === 'serbest');

@@ -905,6 +905,8 @@ export type { EmirHurdasi } from './is-emri-servis.ts';
 export const fasonHareketiOzeti = isEmri.fasonHareketiOzeti;
 export const donmusFasonGidisleri = isEmri.donmusFasonGidisleri;
 export const fasonDonusuKaydet = isEmri.fasonDonusuKaydet;
+export const fasonFirmadaki = isEmri.fasonFirmadaki;
+export const fasonDonusuBeklenir = isEmri.fasonDonusuBeklenir;
 // 3708: kaynağında muayene ve kontrolsüz geçişte fason adımını sonraki firmaya aktarım kaydıyla kapatır (stok hareketi yok).
 export const fasonAktarimiKaydet = isEmri.fasonAktarimiKaydet;
 export const fasonYoluOku = isEmri.fasonYoluOku;
@@ -922,7 +924,7 @@ export const karantinaGkkAdimiMi = isEmri.karantinaGkkAdimiMi;
 // kalmayınca adımı kapatır; kaynağında muayene onayı belge kapısından geçer ve 3708 kuralıyla adımı kapatır. Listeler Kalite Merkezi'nin
 // Giriş kontrolü ekranı içindir. Çağıranın transaction'ında yürür; fasonGkkKarariniIsle yetki denetlemez (çağıran korur).
 export {
-  fasonEmriniKilitle, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, kaynaktaMuayeneOnayla, kaynaktaMuayeneGorevleri, fasonGkkBaglamlari, fasonGkkAnahtari,
+  fasonEmriniKilitle, fasonEmirleriniKilitle, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, kaynaktaMuayeneOnayla, kaynaktaMuayeneGorevleri, fasonGkkBaglamlari, fasonGkkAnahtari,
   type KaynaktaMuayeneGorevi, type FasonGkkBaglami,
 } from './kontrol-adimi.ts';
 // Satın alma dış operasyonlar (#542 U3); yetki denetlemez, çağıran korur.
@@ -982,7 +984,7 @@ export const kisininAcikIsleri = (db: Db, kisiId: number): Promise<KisiAcikIsSat
 export { hurdaSayimDinle, kaliteKarariDinle, saglamSayimDinle, stokYansimasiDinle } from './sayim-olayi.ts';
 export { hataliLotlariCozucusuKaydet, type HataliLotlariCozucusu } from './hatali-parca.ts';
 export { fasonGkkReddiCozucusuKaydet, type FasonGkkReddiCozucusu } from './telafi.ts';
-export { karantinaCozucusuKaydet, karantinaIptalCozucusuKaydet, karantinaKarariCozucusuKaydet, type KarantinaCozucusu, type KarantinaIstegi, type KarantinaKarariCozucusu, type KarantinaKarariIstegi } from './hatali-parca.ts';
+export { karantinaCozucusuKaydet, karantinaBolmeCozucusuKaydet, karantinaIptalCozucusuKaydet, karantinaKarariCozucusuKaydet, type KarantinaCozucusu, type KarantinaIstegi, type KarantinaKarariCozucusu, type KarantinaKarariIstegi } from './hatali-parca.ts';
 export type { LotSoyuBagi } from './lot-siniri-kurallar.ts';
 export { lotSoyuCozucusuKaydet, lotluSayimCozucusuKaydet, sayimEmriCozucusuKaydet, sayimLotuCozucusuKaydet, type LotluSayimCozucusu, type SayimEmriCozucusu, type SayimLotuCozucusu } from './sayim-olayi.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
@@ -1090,6 +1092,8 @@ export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly num
 export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]): Promise<Map<number, { emirId: number; opNo: number | null }>> =>
   new Map((await katildigiEmirler(db, emirIdleri)).map(({ id, ...k }) => [id, k]));
 export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle, emriStoktanOnceKilitle, ustleriyleStoktanOnceKilitle, ustleriPaylas } from './sorgular/ust-emir/sorgular.ts';
+// Stok lot izi: düşümü başka emirde kalan (bölünen, birleşen) parçanın emirleri. Yetki denetlemez.
+export { parcaninEmirleri } from './sorgular.ts';
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
 export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari, emirlerinTasinanGirdisi } = isEmri;
 
@@ -1336,7 +1340,7 @@ export { type AcikEmirCiktisi, acikEmirCiktilariGetir as acikEmirCiktilari } fro
 export { projeyeBagliEmirVarMi } from './sorgular.ts';
 
 // 4620 D7a: üretim lotlarının son biten adımı (sağlam sayımı artıda kalan, rota sırası en büyük adım); stok lot listesi okur.
-export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular.ts';
+export { type LotSonAdimiHam, lotlarinSonAdimi, adimdakiLotSayimlari } from './sorgular.ts';
 
 // 4658 D2 (Risk): siparişi düzenlemeye açılan fason adımın firması boşalır ("firma bekleniyor"); yetki denetlemez, çağıran (satın alma) korur.
 export const fasonFirmasiniSiparisIptalindeBosalt = isEmri.fasonFirmasiniSiparisIptalindeBosalt;

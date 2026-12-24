@@ -25,7 +25,7 @@ vi.mock('../../../cizimler/disari.ts', async (asil) => ({
 }));
 
 // jsdom kaydırma yapmaz; adım değişince sayfanın başına dönülmesi burada sınanmaz.
-beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
+beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const ac = (sorgu = '') => yeniEkranAc(`/malzemeler/yeni${sorgu}`);
@@ -205,6 +205,37 @@ describe('M1 yeni kart sihirbazı', () => {
     expect(govde.kayit.id).toBe('mdnm1');
     expect(govde.ozet.tur).toBe('sarf');
     expect(govde.surum).toBe(1);
+  });
+
+  test('4927 MLZ-2: aynı adlı ürün kartı onay kutusu ve gerekçe olmadan kaydedilmez; gerekçe kayda yazılır', async () => {
+    const govdeler: { kayit: { mukerrerOnay?: { neden: string; kartlar: string[] } }; ozet: { mukerrer_gerekcesi: string | null } }[] = [];
+    const taslak = {
+      ...ornekKayit('', '', '', 'mamul'), id: undefined, fam: null, cls: null, grade: null, form: null, dims: {},
+      g: { ad: 'DENEME Kapak' }, ops: [], onay: { durum: 'taslak' }, com: { kod: '', ad: '', std: '', ted: '', birim: 'ADET', sertifika: [], not: '' },
+    };
+    localStorage.setItem('tmi-malzemeler-yarim-taslak', JSON.stringify({ d: taslak, adim: 5 }));
+    sunucuKur(YAZAN, { 'GET /malzeme-katalogu-kartlari': kartlarYaniti({ kimlik: 'mdnm9', kayit: { ...ornekKayit('mdnm9', 'MM-DNM-00009', 'Deneme Kapak', 'mamul'), g: { ad: 'Deneme Kapak' }, onay: { durum: 'aktif' } } }) });
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      if (/\/malzeme-katalogu-kartlari\/[^/]+\/kaydet$/.test(adres) && secenek?.method === 'POST') {
+        govdeler.push(JSON.parse(String(secenek.body)) as (typeof govdeler)[number]);
+        return json(200, { id: 'yeni', stok_kodu: 'MM-DNM-00010', surum: 1 });
+      }
+      return asil(adres, secenek);
+    }));
+    ac();
+    const kaydet = await screen.findByRole('button', { name: 'Kataloğa kaydet' });
+    fireEvent.click(kaydet);
+    expect(await screen.findByText(/Aynı kart katalogda var: MM-DNM-00009/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Bu farklı bir malzeme/ }));
+    fireEvent.click(kaydet);
+    expect(await screen.findByText('Mükerrer kaydetmek için gerekçe yaz.')).toBeTruthy();
+    expect(govdeler).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText(/Gerekçe \(zorunlu\)/), { target: { value: 'Müşteriye özel ayrı kapak' } });
+    fireEvent.click(kaydet);
+    await waitFor(() => { expect(govdeler).toHaveLength(1); });
+    expect(govdeler[0]!.ozet.mukerrer_gerekcesi).toBe('Müşteriye özel ayrı kapak');
+    expect(govdeler[0]!.kayit.mukerrerOnay?.kartlar).toEqual(['MM-DNM-00009']);
   });
 
   test('kategori reddi: ayar yazabilen "Kategorileri aç" görür (izinli), yazamayan yetkili kişiye yönlendirilir (reddedilen)', async () => {

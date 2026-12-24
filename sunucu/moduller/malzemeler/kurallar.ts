@@ -107,11 +107,11 @@ export function katalogGecisiDenetle(g: KatalogGecisi): { kod: 'YETKI_YOK' | 'GE
     return { kod: 'YETKI_YOK', mesaj: 'Aktif ya da onaydaki kartı taslağa çekmek için onay yetkisi gerekir.' };
   }
   if (g.onceki === 'aktif' && g.yeni === 'onayda' && !onaylar) {
-    return { kod: 'YETKI_YOK', mesaj: 'Aktif kartı onaya düşürmek için onay yetkisi gerekir; değişikliği talep olarak gönder.' };
+    return { kod: 'YETKI_YOK', mesaj: 'Aktif kartı onaya düşürmek için onay yetkisi gerekir. Sayfayı yenileyip değişikliği yeniden kaydedin; kaydettiğiniz onaya talep olarak gider.' };
   }
   // MKK-13: onay akışı açıkken aktif kartın içeriği onaysız değişmez; değişiklik talep olarak bekler.
   if (g.onayAkisiAcik && g.onceki === 'aktif' && g.yeni === 'aktif' && g.icerikDegisti && !onaylar) {
-    return { kod: 'YETKI_YOK', mesaj: 'Aktif kartın içeriğini değiştirmek için onay yetkisi gerekir; değişikliği talep olarak gönder.' };
+    return { kod: 'YETKI_YOK', mesaj: 'Aktif kartın içeriğini değiştirmek için onay yetkisi gerekir. Sayfayı yenileyip değişikliği yeniden kaydedin; kaydettiğiniz onaya talep olarak gider.' };
   }
   // MKK-13: pasif kartın içeriği de onay yetkisi olmadan değişmez.
   if (g.onceki === 'pasif' && g.yeni === 'pasif' && g.icerikDegisti && !onaylar) {
@@ -151,12 +151,28 @@ function kararliMetin(d: unknown): string {
   return JSON.stringify(d);
 }
 
+// Boş alan bilgi taşımaz. Ekran, eksik biçimli kartı (Logo'dan alınan, sunucuda kurulan) boş alanlarla tamamlayıp yazar; alanın hiç olmaması
+// ile boş durması aynıdır. Dolu alanın boşaltılması yine değişikliktir. Sıfır değerdir, boş sayılmaz.
+const bosMu = (d: unknown): boolean => d === undefined || d === null || d === '' || d === false
+  || (Array.isArray(d) ? d.every(bosMu) : nesneMi(d) && Object.values(d).every(bosMu));
+// Dizide sıra bilgidir: boş eleman yerinde durur, yalnız içi boşalan dizi bütünüyle düşer.
+function boslariAt(d: unknown): unknown {
+  if (Array.isArray(d)) return d.map(boslariAt);
+  if (nesneMi(d)) return Object.fromEntries(Object.entries(d).filter(([, v]) => !bosMu(v)).map(([k, v]) => [k, boslariAt(v)]));
+  return d;
+}
+// Ekranın tamamlama kuralı (istemci `kayitTamamla`): işaret yoksa yazılı kod ve ad elle girilmiş sayılır. Kod her kartta vardır (veritabanı verir).
+function bicimiTamamla(kayit: Nesne): Nesne {
+  const com = nesneMi(kayit['com']) ? kayit['com'] : {};
+  return { ...kayit, kodManual: kayit['kodManual'] ?? true, adManual: kayit['adManual'] ?? !bosMu(com['ad']) };
+}
+
 // Stok kodunu veritabanı verir (`com.kod` her yazmada ona çekilir); içerik karşılaştırması kodu aynı sayar.
 function katalogIcerigi(kayit: Nesne, stokKodu: string, onayDahil: boolean): string {
   const haric = onayDahil ? ICERIK_DISI_ALANLAR : [...ICERIK_DISI_ALANLAR, 'onay'];
-  const ic = Object.fromEntries(Object.entries(kayit).filter(([k]) => !haric.includes(k)));
+  const ic = Object.fromEntries(Object.entries(bicimiTamamla(kayit)).filter(([k]) => !haric.includes(k)));
   if (nesneMi(ic['com'])) ic['com'] = { ...ic['com'], kod: stokKodu };
-  return kararliMetin(ic);
+  return kararliMetin(boslariAt(ic));
 }
 
 export interface KatalogIcerigi { kayit: Nesne; benzersizAnahtar: string | null; mukerrerGerekcesi: string | null }
@@ -803,6 +819,7 @@ function yapraklariTopla(d: unknown, yol: string[], cikti: Map<string, Yaprak>):
   cikti.set(JSON.stringify(yol), { ad, karsilastir: kararliMetin(d), goster: typeof d === 'string' ? d : kararliMetin(d) });
 }
 
+// Bayat talep denetimi ham kartı karşılaştırır; onaycıya gösterilen fark, boş alanları ve ekranın tamamladığı işaretleri saymaz.
 function kartYapraklari(kayit: Nesne): Map<string, Yaprak> {
   const ic = Object.fromEntries(Object.entries(kayit).filter(([k]) => !FARK_DISI_ALANLAR.includes(k)));
   const cikti = new Map<string, Yaprak>();
@@ -824,10 +841,22 @@ function tamFark(taban: Nesne, oneri: Nesne): KatalogFarki[] {
 // Bayat talep denetimi kesilmiş farka değil bunun özetine bakar: taşan alanın tabanı değişse de görülür.
 const farkOzeti = (taban: Nesne, oneri: Nesne): string => createHash('sha256').update(kararliMetin(tamFark(taban, oneri))).digest('hex');
 
+// Ekranın kartın içeriğinden kurduğu metinler (istemci `kodlariSabitle`). Eski kartta hiç yoksa kişi değil ekran doldurmuştur.
+const KURULAN_ALANLAR: Record<string, { ad: string; elle?: number }> = {
+  'com.tkod': { ad: 'Teknik kod' }, 'com.ac1': { ad: 'Açıklama 1', elle: 0 }, 'com.ac2': { ad: 'Açıklama 2', elle: 1 }, 'com.ac3': { ad: 'Açıklama 3', elle: 2 },
+};
+export const KURULAN_FARK_ADI = 'Ekranın doldurduğu alanlar';
+
 // Eski kartla önerilen kart arasındaki gerçek fark, alan yolu sırasıyla; ekran en çok 30 satır gösterdiği için fazlası son satırda adı, eski ve yeni
-// değeriyle (`alan: değer; ...`) toplanır: onaycı hiçbir değişikliği değerini görmeden onaylamaz.
+// değeriyle (`alan: değer; ...`) toplanır: onaycı hiçbir değişikliği değerini görmeden onaylamaz. Ekranın doldurdukları da değeriyle tek satırdadır.
 export function katalogFarki(taban: Nesne, oneri: Nesne): KatalogFarki[] {
-  const fark = tamFark(taban, oneri);
+  const fark = tamFark(boslariAt(bicimiTamamla(taban)) as Nesne, boslariAt(bicimiTamamla(oneri)) as Nesne);
+  const elle = Array.isArray(oneri['acManual']) ? oneri['acManual'] : [];
+  const kurulan = fark.filter((x) => { const k = KURULAN_ALANLAR[x.f]; return k !== undefined && x.a === '—' && !(k.elle !== undefined && elle[k.elle] === true); });
+  if (kurulan.length === 0) return kes(fark);
+  return kes([...fark.filter((x) => !kurulan.includes(x)), { f: KURULAN_FARK_ADI, a: '—', b: kurulan.map((x) => `${KURULAN_ALANLAR[x.f]!.ad}: ${x.b}`).join('; ') }]);
+}
+function kes(fark: KatalogFarki[]): KatalogFarki[] {
   if (fark.length <= FARK_EN_COK_SATIR) return fark;
   const tasan = fark.slice(FARK_EN_COK_SATIR - 1);
   const topla = (deger: (x: KatalogFarki) => string): string => tasan.map((x) => `${x.f}: ${deger(x)}`).join('; ');
@@ -868,8 +897,10 @@ export function katalogTalepUygulamaDenetle(kayitli: Nesne, gelen: Nesne): { kod
   if (farkOzeti(kayitli, yeni) !== talep['farkOzeti']) {
     return { kod: 'CAKISMA', mesaj: 'Talep açıldıktan sonra kart değişti; talebi reddet ve değişikliği yeniden talep et.' };
   }
-  // Onaycının ekranda gördüğü kayıtlı farktır; taşan alanları yalnız adıyla anan eski biçimli talep değer göstermeden onaylatmasın.
-  if (kararliMetin(talep['farklar']) !== kararliMetin(katalogFarki(kayitli, yeni))) {
+  // Onaycının ekranda gördüğü kayıtlı farktır; taşan alanları yalnız adıyla anan eski biçimli talep değer göstermeden onaylatmasın. Boş alanları da
+  // tek tek yazan önceki biçim daha azını göstermez, açık talep onunla da onaylanır.
+  const gorulen = kararliMetin(talep['farklar']);
+  if (gorulen !== kararliMetin(katalogFarki(kayitli, yeni)) && gorulen !== kararliMetin(kes(tamFark(kayitli, yeni)))) {
     return { kod: 'CAKISMA', mesaj: 'Talepte görünen fark güncel değil; talebi reddet ve değişikliği yeniden talep et.' };
   }
   return null;
@@ -1020,7 +1051,7 @@ export function kartKullanimAyrintisiKur(g: {
   return { kullanim, diger: { adet, moduller } };
 }
 
-export function kartKullanimIletisi(a: KartKullanimAyrintisi): string {
+const kullanimMetni = (a: KartKullanimAyrintisi): string => {
   const parcalar = a.kullanim.map((k) => {
     if (k.yetkisiz) return `${String(k.adet)} ${k.tur} (yetkiniz dışında)`;
     if (k.ornekler.length === 0) return `${String(k.adet)} ${k.tur}`;
@@ -1031,7 +1062,73 @@ export function kartKullanimIletisi(a: KartKullanimAyrintisi): string {
     const nerede = a.diger.moduller.length > 0 ? ` (${a.diger.moduller.join(', ')})` : '';
     parcalar.push(a.diger.adet === null ? `diğer kayıtlar${nerede}` : `${String(a.diger.adet)} diğer kayıt${nerede}`);
   }
-  return `Kart başka kayıtlarda kullanılıyor. Kullanıldığı yerler: ${parcalar.join(', ')}. Silinemez, pasife alın.`;
+  return parcalar.join(', ');
+};
+
+export function kartKullanimIletisi(a: KartKullanimAyrintisi): string {
+  return `Kart başka kayıtlarda kullanılıyor. Kullanıldığı yerler: ${kullanimMetni(a)}. Silinemez, pasife alın.`;
+}
+
+/* ---- 4946: kullanılan kartın stok birimi değişmez ----
+   Miktarlar birimsiz sayıdır ve yanlarına kartın bugünkü birimi yazılır: birim değişince eski bütün miktarların anlamı değişirdi. */
+
+// Kartı tutan ama miktar taşımayan tablolar. Burada olmayan her bağ kilitler: yeni bağlanan tablo kendiliğinden sayılır.
+export const BIRIM_KILITLEMEYEN_TABLOLAR: readonly string[] = [
+  'degisiklik_yonetimi_emir', 'degisiklik_yonetimi_emir_kalemi', 'degisiklik_yonetimi_konfigurasyon', 'degisiklik_yonetimi_talep_kalemi',
+  'geometri_kalibrasyon_disarida', 'kalite_merkezi_numune_plani', 'kalite_merkezi_resim',
+  'malzeme_alternatif_kosulu', 'malzeme_esdeger_bagi', 'malzeme_katalog_karti', 'malzeme_secili_alternatif',
+  'proses_nc_aparati', 'proses_nc_takimi', 'proses_pfmea', 'recete_rota_statu_karti', 'rota_kopya_istegi',
+  'satin_alma_ihtiyac_izi', 'satin_alma_tedarik_termini', 'toplantilar_ilgili', 'uretim_emirleri_ders',
+];
+
+// Modül okuyucusunun numarasıyla adlandırdığı tablolar; okuyucu cevap verdiyse "diğer kayıtlar"da ikinci kez yazılmaz.
+const OKUYUCU_TABLOLARI: Readonly<Record<string, readonly string[]>> = {
+  'Stok': ['stok_hareketi'],
+  'Üretim emirleri': ['uretim_emri', 'uretim_emirleri_is_emri', 'uretim_emirleri_is_emri_bileseni'],
+  'Reçete-rota': ['recete_rota_adim_bagi', 'recete_rota_giren_statusu'],
+  'Rota': ['rota_tanimi', 'rota_revizyonu', 'rota_op_numarasi', 'rota_patlatma', 'rota_bileseni'],
+  'Satın alma': ['satin_alma_talep_kalemi', 'satin_alma_siparis_kart_kopyasi'],
+  'Siparişler': ['siparisler_siparis_satiri', 'siparisler_teklif_satiri'],
+};
+
+// Kaydın değiştirdiği stok birimi: karta yazılan ya da bu kayıtla açılan (içeriği değişen) talebin önerdiği. Birimi boş kart birimini
+// alabilir: çevrilecek eski birim yoktur. İçeriği değişmeyen bekleyen talep yeniden denetlenmez; onayda karta yazılırken denetlenir.
+export function stokBirimiDegisimi(kayitli: Nesne, yeni: Nesne): { eski: string; yeni: string | null } | null {
+  const eski = kartBirimi(kayitli);
+  if (eski === null) return null;
+  const yazilan = kartBirimi(yeni);
+  if (yazilan !== eski) return { eski, yeni: yazilan };
+  const [t, eskiTalep] = [yeni['talep'], kayitli['talep']];
+  if (!nesneMi(t) || !nesneMi(t['yeni']) || (nesneMi(eskiTalep) && talepGovdesi(eskiTalep) === talepGovdesi(t))) return null;
+  const onerilen = kartBirimi(t['yeni']);
+  return onerilen === eski ? null : { eski, yeni: onerilen };
+}
+
+export function birimKilidiAyrintisi(g: {
+  okumalar: readonly KartKullanimOkumasi[];
+  bagli: readonly { tablo: string; sayi: number; enAz: boolean }[];
+  yerAdi: (tablo: string) => string;
+  islemler: readonly string[];
+}): KartKullanimAyrintisi {
+  const { kullanim } = kartKullanimAyrintisiKur({ okumalar: g.okumalar, izler: [], islemler: g.islemler });
+  const adli = new Set(g.okumalar.filter((o) => o.okuma !== null && o.okuma.kullanim.some((k) => k.adet > 0)).flatMap((o) => OKUYUCU_TABLOLARI[o.modul] ?? []));
+  const kalan = g.bagli.filter((b) => !adli.has(b.tablo));
+  if (kalan.length === 0) return { kullanim, diger: null };
+  return {
+    kullanim,
+    diger: { adet: kalan.some((b) => b.enAz) ? null : kalan.reduce((t, b) => t + b.sayi, 0), moduller: [...new Set(kalan.map((b) => g.yerAdi(b.tablo)))] },
+  };
+}
+
+export const birimKilidiIletisi = (stokKodu: string, d: { eski: string; yeni: string | null }, a: KartKullanimAyrintisi): string =>
+  `${stokKodu} kartının stok birimi "${d.eski}" yerine ${d.yeni === null ? 'boş' : `"${d.yeni}"`} yapılamaz; kart kullanılıyor: ${kullanimMetni(a)}. `
+  + 'Miktarlar çevrilmez, yalnız yanlarındaki birim değişirdi. Doğru birimle yeni kart açın, eldeki stoğu yeni karta geçirin, bu kartı pasife alın.';
+
+// Dört göz açıkken değişiklik talebini gönderen kişi onu onaylayamaz (MKK-4'ün talep karşılığı); geri çekmek ve reddetmek serbesttir.
+export function talepDortGozEngeli(g: { kayitli: Nesne; talepOnaylandi: boolean; kisiId: number; dortGozAcik: boolean; onayAkisiAcik: boolean }): string | null {
+  const talep = g.kayitli['talep'];
+  if (!g.talepOnaylandi || !g.dortGozAcik || !g.onayAkisiAcik || !nesneMi(talep) || talep['by'] !== g.kisiId) return null;
+  return 'Kendi gönderdiğin değişiklik talebini onaylayamazsın.';
 }
 
 // MKK-7: sürüm, okunan sürümle aynı olmalı; değilse başkası yazmıştır.

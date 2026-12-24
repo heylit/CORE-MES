@@ -395,8 +395,15 @@ test.describe('M4 Logo gönderimi ve kılavuz', () => {
   test('Kılavuz: bölümler ve tablolar çizilir, sayfa yatay taşmaz', async ({ page, ac, ag }) => {
     await ac('/malzemeler/kilavuz');
     await expect(page.getByRole('heading', { name: 'Kart nasıl açılır?' })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Arama örnekleri' })).toBeAttached();
-    await expect(page.getByRole('table', { name: 'Roller ve yetkiler' })).toBeAttached();
+    // Telefonda bölümler kapalı başlar (4927); tablolar bölüm açılınca görünür.
+    const kapali = page.locator('details.tc-ml-acilir');
+    if ((page.viewportSize()?.width ?? 0) < 768) {
+      await expect(kapali).toHaveCount(9);
+      await expect(page.getByRole('table')).toHaveCount(0);
+      for (const ad of ['Arama kutusuna nasıl yazmalıyım?', 'Roller']) await kapali.locator('summary').filter({ hasText: ad }).click();
+    } else await expect(kapali).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Arama örnekleri' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Roller ve yetkiler' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
   });

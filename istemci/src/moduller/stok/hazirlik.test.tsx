@@ -337,6 +337,20 @@ describe('Hazırlık: malzeme istekleri', () => {
     expect(kartlar(istekler)).toEqual([]);
   });
 
+  it('4927: emri kapandığı için düşen istek liste kapanınca söylenir', async () => {
+    const AYRINTI = {
+      toplama: { id: 3, no: 'TL-000003', ad: 'Torna 1 hazırlığı', durum: 'topluyor', acilis: '2026-10-14T09:00:00+03:00', kapanis: null, kisiAd: 'D', kapatanKisiAd: null, adimSayisi: 0, toplanan: 0, eksikVar: false, surum: 1, malzemeSayisi: 0, malzemeAd: null, istenen: null, birim: null },
+      kalemler: [], adimlar: [], hedef: null, istekler: [],
+    };
+    sunucuKur(DEPOCU, {
+      'GET /stok/toplamalar/3': () => json(200, AYRINTI),
+      'POST /stok/toplamalar/3/kapat': () => json(200, { ...AYRINTI, dusenIstekler: [{ no: 'MI-000007', emirNo: 'ORN-UE-7' }] }),
+    });
+    ac('/stok/hazirlik/3');
+    fireEvent.click(await screen.findByRole('button', { name: 'İptal' }));
+    expect(await screen.findByText('Emri kapandığı için iptal olan istek: MI-000007 (ORN-UE-7).')).toBeTruthy();
+  });
+
   it('4706: kişiye teslimde doğan lotun kartı basılır', async () => {
     teslimYazicisi();
     const istekler = sunucuKur(KART_BASAN, {
