@@ -876,6 +876,17 @@ describe('toplu işlem, çoklu ekle ve süzgeç (#1296)', () => {
     expect(POSTLAR(asil)).toHaveLength(0);
   });
 
+  it('4967: yalnız pasif istasyon seçiliyken "Pasife al" kapalıdır', async () => {
+    const liste = structuredClone(ISTASYONLAR);
+    liste.istasyonlar[0]!.aktif = false;
+    sunucuKur(YONETICI, { '/istasyonlar?pasifler=true': liste });
+    goster(<Istasyonlar />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Pasifleri göster' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'T-01 seç' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pasife al' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Aktif yap' }).disabled).toBe(false);
+  });
+
   it('4967: kapatılan istasyon "Pasifleri göster" kapalıyken de Pasif rozetiyle yerinde kalır', async () => {
     const liste = structuredClone(ISTASYONLAR);
     const asil = sunucuKur(YONETICI, { '/istasyonlar?pasifler=true': liste });
