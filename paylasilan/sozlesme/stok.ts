@@ -629,7 +629,8 @@ export const partiBelgesi = z.object({
 export type PartiBelgesi = z.output<typeof partiBelgesi>;
 export const partiBelgeParametresi = z.object({ id: buyukKimlik, belgeId: kimlik });
 // Kartın son partileri ve bağlı sertifikaları (#960, #1001); satın alma da okur (Malzemeler'de hammadde sertifikası).
-export const sonPartilerSorgusu = z.object({ sinir: z.coerce.number<number>().int().min(1).max(50).prefault(10) });
+// uretilen verilirse yalnız üretilen partiler (emriyle) döner; verilmezse yalnız satın alınanlar.
+export const sonPartilerSorgusu = z.object({ sinir: z.coerce.number<number>().int().min(1).max(50).prefault(10), uretilen: z.literal('1').optional() });
 export type SonPartilerSorgusu = z.input<typeof sonPartilerSorgusu>;
 export const sonParti = z.object({
   partiId: z.number().int(),
@@ -639,6 +640,8 @@ export const sonParti = z.object({
   sertifikaNo: z.string().nullable(),
   kayitZamani: zamanSemasi,
   belgeler: z.array(partiBelgesi),
+  // Yalnız üretilen partide. geriAlindi: üretim girişi geri alınmış, partide üretilmiş parça yok.
+  uretim: z.object({ emirId: z.number().int(), emirNo: z.string().nullable(), geriAlindi: z.boolean() }).optional(),
 });
 export type SonParti = z.output<typeof sonParti>;
 export const sonPartilerCevabi = z.object({ partiler: z.array(sonParti) });
@@ -1370,9 +1373,27 @@ export const iadeLotu = z.object({
   partiId: z.number().int(), lotNo: z.string().nullable(), malKabulId: z.number().int(), malKabulNo: z.string(), zaman: zamanSemasi, miktar: ondalikMetinSemasi,
 });
 export type IadeLotu = z.output<typeof iadeLotu>;
+// yapildigi: üretilen partinin malzemesi, satın alınan partide null. Satır lot ve emir başınadır; kaynak düşümün emriyle bağı söyler: partinin
+// emri, ona katılan emir (birlesen), bölünmeden önceki üst emir ya da lotun devralındığı emir. kart: lot partiyi üreten kartındır; miktar null:
+// kartın lotu bağlı, düşüm yazılmamış. partiId null: lotsuz düşüm.
+export const YAPILDIGI_KAYNAKLARI = ['emir', 'birlesen', 'ust', 'devir'] as const;
+export const yapildigiMalzeme = z.object({
+  partiId: z.number().int().nullable(), lotNo: z.string().nullable(), malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
+  tedarikciPartiNo: z.string().nullable(), dokumNo: z.string().nullable(), sertifikaNo: z.string().nullable(),
+  miktar: ondalikMetinSemasi.nullable(), emirId: z.number().int(), emirNo: z.string().nullable(), kaynak: z.enum(YAPILDIGI_KAYNAKLARI), kart: z.boolean(),
+});
+export type YapildigiMalzeme = z.output<typeof yapildigiMalzeme>;
+// Lotun düşüldüğü emirlerden çıkan partiler; hangi partiye girdiğini kart söylemiyorsa emrin bütün partileri gelir.
+export const emirCiktisi = z.object({
+  partiId: z.number().int(), lotNo: z.string(), malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
+  eldeki: ondalikMetinSemasi, emirId: z.number().int(), emirNo: z.string().nullable(),
+});
+export type EmirCiktisi = z.output<typeof emirCiktisi>;
 export const partiIziCevabi = z.object({
   parti, hareketler: z.array(hareket), emirler: z.array(z.number().int()), sevkler: z.array(partiSevki),
   kartlar: z.array(refakatPartisi), ciktilar: z.array(refakatCiktisi), sevkCikislari: z.array(refakatSevki),
+  yapildigi: z.array(yapildigiMalzeme).nullable(), emirCiktilari: z.array(emirCiktisi), emirCiktilariKesildi: z.boolean(),
+  emirNolari: z.array(z.object({ id: z.number().int(), emirNo: z.string().nullable() })),
   // 4892: lot müşteri iadesiyle açıldıysa geldiği sevkin lotu; bu lottan sevk edilip geri dönen lotlar.
   iadeninLotu: iadeLotu.nullable().optional(), iadeler: z.array(iadeLotu).optional(),
 });
