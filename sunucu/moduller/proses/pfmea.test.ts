@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import type { FastifyInstance } from 'fastify';
-import { pfmeaYayinGetir } from './servis.ts';
+import { pfmeaGetir, pfmeaYayinGetir } from './servis.ts';
 import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
 import type { OrnekVeriTanimi } from '#cekirdek/ornek-veri.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -158,6 +158,12 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
   const aksiyon = (ek: Partial<PfmeaAksiyonu> = {}): PfmeaAksiyonu => ({
     tur: 'onleme', metin: 'ORN aksiyon', sorumlu: 'ORN Proses', sorumluKisiId: null, gorevId: null, sonGun: null, durum: 'acik', tamamlanma: null, kanit: null, ...ek,
   });
+  // Zinciri olmayan her operasyona gerekçe yazılmış yayın gövdesi.
+  const yayinGovdesi = async (surum: number) => {
+    const rota = await o().vt.tx((db) => yururlukteOperasyonlar(db, [parca]));
+    const dolu = new Set((await oku('yonetici')).pfmea!.satirlar.map((s) => s.opNo));
+    return { surum, bosOperasyonlar: rota.filter((x) => !dolu.has(x.opNo)).map((x) => ({ opNo: x.opNo, gerekce: 'ORN zincir gerekmez' })) };
+  };
   const satir = (ek: Partial<PfmeaSatirGirdisi> = {}): PfmeaSatirGirdisi => ({
     zincirNo: null, opNo, islev: 'Çap işleme', hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, neden: 'Takım aşınması', olasilik: 4, onleme: 'Takım ömrü',
     tespit: 'Ölçüm', tespitPuani: 5, balonNo: 1, nedenIsOgesiSira: null, aksiyonlar: [], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, gerekce: null, ...ek,
@@ -457,43 +463,45 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     const yy = (): string => `/proses/pfmea/${String(parca)}/yayinla`;
     let surum = (await oku('yonetici')).pfmea!.surum;
     surum = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum, satirlar: [] })).surum;
-    assert.equal((await istek('proses', 'POST', yy(), { surum })).durum, 400, 'zincirsiz');
+    assert.equal((await istek('proses', 'POST', yy(), await yayinGovdesi(surum))).durum, 400, 'zincirsiz');
     surum = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum, satirlar: [satir(), satir({ siddet: null })] })).surum;
-    const red = await istek<{ mesaj: string }>('proses', 'POST', yy(), { surum });
+    const red = await istek<{ mesaj: string }>('proses', 'POST', yy(), await yayinGovdesi(surum));
     assert.equal(red.durum, 400);
     assert.match(JSON.stringify(red.govde), /gerekçesi/);
     assert.match(JSON.stringify(red.govde), /Önceliği hesaplanmamış/);
     surum = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum, satirlar: [satir({ gerekce: ' ' })] })).surum;
-    assert.equal((await istek('proses', 'POST', yy(), { surum })).durum, 400, 'boş gerekçe yok sayılır');
+    assert.equal((await istek('proses', 'POST', yy(), await yayinGovdesi(surum))).durum, 400, 'boş gerekçe yok sayılır');
     surum = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum, satirlar: [satir({ aksiyonlar: [aksiyon({ durum: 'iptal' })] })] })).surum;
-    assert.match(JSON.stringify((await istek('proses', 'POST', yy(), { surum })).govde), /gerekçesi yok/, 'iptal aksiyon sayılmaz');
+    assert.match(JSON.stringify((await istek('proses', 'POST', yy(), await yayinGovdesi(surum))).govde), /gerekçesi yok/, 'iptal aksiyon sayılmaz');
     const planlamaYolu = `/proses/pfmea/${String(parca)}/planlama`;
     const plan = { kapsam: 'ORN kapsam', baslangic: null, hedefTarih: null, ekip: [] };
     surum = (await tamam<{ surum: number }>('proses', 'POST', planlamaYolu, { surum, ...plan })).surum;
     surum = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum, satirlar: [satir({ aksiyonlar: [aksiyon()] })] })).surum;
-    assert.match(JSON.stringify((await istek('proses', 'POST', yy(), { surum })).govde), /kapsam ya da ekip/, 'ekipsiz planlama');
+    assert.match(JSON.stringify((await istek('proses', 'POST', yy(), await yayinGovdesi(surum))).govde), /kapsam ya da ekip/, 'ekipsiz planlama');
     surum = (await tamam<{ surum: number }>('proses', 'POST', planlamaYolu, { surum, ...plan, ekip: [{ ad: 'ORN Proses', gorev: null }] })).surum;
     surum = (await tamam<{ surum: number }>('proses', 'POST', yol(), {
       surum, satirlar: [satir({ gerekce: 'ORN mevcut kontrol yeterli' }), satir({ hataTuru: 'ORN çapak', siddet: 3 })],
     })).surum;
-    for (const kim of ['operator', 'planlama']) assert.equal((await istek(kim, 'POST', yy(), { surum })).durum, 403, kim);
-    assert.equal((await istek('kalite', 'POST', yy(), { surum: surum - 1 })).durum, 409, 'eski sürüm');
-    assert.deepEqual(await tamam('kalite', 'POST', yy(), { surum }), { revizyon: 1 });
-    assert.equal((await istek('mudur', 'POST', yy(), { surum })).durum, 409, 'aynı sürüm ikinci kez');
+    for (const kim of ['operator', 'planlama']) assert.equal((await istek(kim, 'POST', yy(), await yayinGovdesi(surum))).durum, 403, kim);
+    assert.equal((await istek('kalite', 'POST', yy(), await yayinGovdesi(surum - 1))).durum, 409, 'eski sürüm');
+    assert.deepEqual(await tamam('kalite', 'POST', yy(), await yayinGovdesi(surum)), { revizyon: 1 });
+    assert.equal((await istek('mudur', 'POST', yy(), await yayinGovdesi(surum))).durum, 409, 'aynı sürüm ikinci kez');
     const d = (await oku('planlama')).pfmea!;
     assert.deepEqual(d.yayinlar.map((y) => [y.revizyon, y.pfmeaSurum, y.yayinlayan]), [[1, surum, 'Deneme kalite']]);
     assert.deepEqual(d.satirlar.map((x) => x.gerekce), ['ORN mevcut kontrol yeterli', null]);
     const yeni = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum, satirlar: [satir({ hataTuru: 'ORN değişti', aksiyonlar: [aksiyon({ sorumluKisiId: kaliteNo, sonGun: '2099-01-10' })] })] })).surum;
-    assert.deepEqual(await tamam('proses', 'POST', yy(), { surum: yeni }), { revizyon: 2 });
+    assert.deepEqual(await tamam('proses', 'POST', yy(), await yayinGovdesi(yeni)), { revizyon: 2 });
     const r2 = pfmeaYayinCevabi.parse(await tamam('planlama', 'GET', `/proses/pfmea/yayin?malzemeNo=${String(parca)}&revizyon=2`));
     assert.deepEqual(r2.icerik.pfmea.satirlar[0]?.aksiyonlar.map((a) => [a.sorumluKisiId, a.gorevId, a.gorevDurumu]), [[kaliteNo, null, null]], 'yayın görevi taşımaz (4967)');
     // 4967 öncesi yayında kişi ve görev alanları yoktur; yine açılır.
     await assert.rejects(o().vt.tx(async (db) => {
       const { sorumluKisiId: _k, gorevId: _g, gorevDurumu: _d, ...eskiAksiyon } = r2.icerik.pfmea.satirlar[0]!.aksiyonlar[0]!;
-      const eski = { ...r2.icerik, pfmea: { ...r2.icerik.pfmea, satirlar: [{ ...r2.icerik.pfmea.satirlar[0], aksiyonlar: [eskiAksiyon] }] } };
+      const { bosOperasyonlar: _b, ...eskiIcerik } = r2.icerik;
+      const eski = { ...eskiIcerik, pfmea: { ...r2.icerik.pfmea, satirlar: [{ ...r2.icerik.pfmea.satirlar[0], aksiyonlar: [eskiAksiyon] }] } };
       await db.sorgu('INSERT INTO proses_pfmea_yayin (malzeme_id, revizyon, pfmea_surum, yayinlayan_kisi_id, icerik) VALUES ($1, 90, 9999, $2, $3)', [parca, kaliteNo, JSON.stringify(eski)]);
       const a = (await pfmeaYayinGetir(db, parca, 90)).icerik.pfmea.satirlar[0]?.aksiyonlar[0];
       assert.deepEqual([a?.metin, a?.sorumluKisiId, a?.gorevId], [eskiAksiyon.metin, null, null]);
+      assert.deepEqual([(await pfmeaYayinGetir(db, parca, 90)).icerik.bosOperasyonlar, (await pfmeaGetir(db, parca)).pfmea?.bosOperasyonlar], [[], []], 'gerekçe öncesi yayın');
       throw new Error('geri al');
     }), /geri al/);
     const r1 = pfmeaYayinCevabi.parse(await tamam('planlama', 'GET', `/proses/pfmea/yayin?malzemeNo=${String(parca)}&revizyon=1`));
@@ -505,6 +513,33 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await istek('operator', 'GET', `/proses/pfmea/yayin?malzemeNo=${String(parca)}&revizyon=1`)).durum, 403);
     await assert.rejects(o().vt.tx((db) => db.sorgu("UPDATE proses_pfmea_yayin SET icerik = '{}'::jsonb")), 'yayın defteri değişmez');
     await assert.rejects(o().vt.tx((db) => db.sorgu('DELETE FROM proses_pfmea_yayin')), 'yayın defteri silinmez');
+  });
+  test('PF-12 zinciri olmayan operasyon gerekçesiz yayınlanmaz; gerekçe revizyonda donar ve sonraki yayına önerilir (4967 PR-1)', async () => {
+    const yy = `/proses/pfmea/${String(parca)}/yayinla`;
+    const rota = await o().vt.tx((db) => yururlukteOperasyonlar(db, [parca]));
+    const bos = rota.filter((x) => x.opNo !== opNo);
+    assert.ok(bos.length >= 2, 'örnek parçada en az üç operasyon');
+    const p = (await oku('proses')).pfmea!;
+    const surum = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum: p.surum, satirlar: [satir({ gerekce: 'ORN mevcut kontrol yeterli' })] })).surum;
+    const liste = bos.map((x, i) => ({ opNo: x.opNo, gerekce: `ORN neden ${String(i)}` }));
+    const dene = (bosOperasyonlar: unknown) => istek('proses', 'POST', yy, { surum, bosOperasyonlar });
+    const red = await dene([]);
+    assert.equal(red.durum, 400);
+    for (const x of bos) assert.match(JSON.stringify(red.govde), new RegExp(`OP ${String(x.opNo)}\\b`));
+    const eksik = await dene(liste.slice(1));
+    assert.equal(eksik.durum, 400);
+    assert.match(JSON.stringify(eksik.govde), new RegExp(`OP ${String(bos[0]!.opNo)}\\b`));
+    assert.doesNotMatch(JSON.stringify(eksik.govde), new RegExp(`OP ${String(bos[1]!.opNo)}\\b`));
+    assert.equal((await dene(liste.map((x) => ({ ...x, gerekce: '  ' })))).durum, 400, 'boşluk gerekçe değildir');
+    assert.equal((await dene([...liste, { opNo, gerekce: 'ORN' }])).durum, 400, 'zinciri olan operasyona gerekçe');
+    assert.equal((await dene([...liste, liste[0]])).durum, 400, 'yinelenen operasyon');
+    assert.equal((await dene(undefined)).durum, 400, 'alanı göndermeyen eski istemci');
+    assert.deepEqual((await oku('proses')).pfmea!.yayinlar, p.yayinlar, 'reddedilen yayın kayıt bırakmaz');
+    const { revizyon } = await tamam<{ revizyon: number }>('proses', 'POST', yy, { surum, bosOperasyonlar: liste });
+    const y = pfmeaYayinCevabi.parse(await tamam('planlama', 'GET', `/proses/pfmea/yayin?malzemeNo=${String(parca)}&revizyon=${String(revizyon)}`));
+    assert.deepEqual(y.icerik.bosOperasyonlar, bos.map((x, i) => ({ opNo: x.opNo, gerekce: `ORN neden ${String(i)}`, ad: x.ad })));
+    const sonra = (await oku('proses')).pfmea!;
+    assert.deepEqual([sonra.yayinlar[0]?.revizyon, sonra.bosOperasyonlar], [revizyon, liste]);
   });
   test('PF-10 zincir no (3966): yeni zincir sayaçtan numara alır, düzenlemede korunur, silinen numara yeniden verilmez; verilmemiş ya da yinelenen numara 400, alanı göndermeyen eski istemci 400; kontrol planı kaynağı numarayla ve yalnız son yayından', async () => {
     const ilk = (await oku('proses')).pfmea!;
@@ -524,7 +559,7 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok(once !== null && !once.zincirler.some((x) => x.hataTuru === 'ORN C'), 'kontrol planına taslak verilmez, son yayın verilir');
     const gerekceli = s.map((x) => satir({ hataTuru: x.hataTuru, zincirNo: x.zincirNo, gerekce: 'ORN gerekçe' }));
     const yeni = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum: (await oku('proses')).pfmea!.surum, satirlar: gerekceli })).surum;
-    const { revizyon } = await tamam<{ revizyon: number }>('proses', 'POST', `/proses/pfmea/${String(parca)}/yayinla`, { surum: yeni });
+    const { revizyon } = await tamam<{ revizyon: number }>('proses', 'POST', `/proses/pfmea/${String(parca)}/yayinla`, await yayinGovdesi(yeni));
     const kaynak = await o().vt.tx((db) => pfmeaKontrolKaynagi(db, parca));
     assert.deepEqual([kaynak?.yayinliRevizyon, kaynak?.surum], [revizyon, yeni]);
     assert.deepEqual(kaynak?.zincirler.map((x) => [x.zincirNo, x.hataTuru, x.balonNo, x.oncelik]),
@@ -543,12 +578,12 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     const sorulan: ProsesEcoKapisiGirdisi[] = [];
     let geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); return false; });
     try {
-      assert.equal((await istek('proses', 'POST', yy, { surum })).durum, 400);
+      assert.equal((await istek('proses', 'POST', yy, await yayinGovdesi(surum))).durum, 400);
     } finally { geri(); }
     assert.deepEqual(await o().vt.tx((db) => parcaninPfmeaYayinlari(db, parca)), once, 'reddedilen yayın kayıt bırakmaz');
     geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); return true; });
     try {
-      const { revizyon } = await tamam<{ revizyon: number }>('proses', 'POST', yy, { surum });
+      const { revizyon } = await tamam<{ revizyon: number }>('proses', 'POST', yy, await yayinGovdesi(surum));
       const beklenen = (once[0]?.revizyon ?? 0) + 1;
       assert.equal(revizyon, beklenen);
       assert.deepEqual(sorulan.map((g) => [g.tur, g.malzemeId, g.revizyonId, g.surum, g.ilk]),
