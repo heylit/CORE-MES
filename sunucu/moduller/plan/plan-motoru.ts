@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { Worker } from 'node:worker_threads';
 import { mesgul } from '#cekirdek/hata.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
-import { BIRLESTIRME_ADRESI, ISCI_TIPLI_KAYNAK } from './girdi/birlestirme.ts';
+import { BIRLESTIRME_ADRESI } from './girdi/birlestirme.ts';
 import type { CozumGirdisi, CozumHazirligi } from './plan-girdisi.ts';
 import { motorGirdisiDenetle, motorPlaniDenetle, type MotorPlani } from './motor-sinir.ts';
 import { hataSonucu, hesapBasladi, isciSinirlari, type HesapSonucu } from './isci-izleme.ts';
@@ -64,12 +64,12 @@ const BUYUME_PAYI = 0.75;
 const ISCI = `
 const { parentPort, workerData } = require('node:worker_threads');
 const vm = require('node:vm');
-${ISCI_TIPLI_KAYNAK}
 // Girdi kendi bağlamında kurulur: hazırlığın betikleri motorun bağlamındakilerle karışmaz. Girdi çözümden önce gider; çözüm onu değiştirebilir.
 async function hazirla({ kod, girdiler, kaynakDilimi }) {
   const h = vm.createContext({ GIRDI_SAAT_DILIMI: workerData.dilim });
   const { sunucuCozumGirdisi } = vm.runInContext(kod, h, { filename: 'plan-cozumu.js' });
-  await tipliKaynakBagla(h, kaynakDilimi, workerData.birlestirmeAdresi);
+  // Yüklenemezse çözüm hatayla biter: eski kaynakla kurulan plan sessizce kaydedilmez.
+  if (kaynakDilimi) h.kaynakBirlestir = (await import(workerData.birlestirmeAdresi)).tipliKaynakBirlestir(h.kaynakBirlestir, kaynakDilimi);
   const sonuc = sunucuCozumGirdisi(...girdiler.map((x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)))));
   return sonuc === null ? null : structuredClone(sonuc);
 }

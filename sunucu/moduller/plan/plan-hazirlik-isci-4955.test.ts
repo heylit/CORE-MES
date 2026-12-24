@@ -81,6 +81,14 @@ describe('çözümün girdisi iş parçacığında kurulur (4955)', () => {
     assert.ok((await sonraki).plan);
   });
 
+  test('hazırlanan girdi bozuksa plan kurulmaz; bozuk kaynak dilimi eski kaynağa düşmez', async () => {
+    const h = cozumHazirligi(istek(ISLER));
+    const bozuk = { ...h, kod: "({ sunucuCozumGirdisi: () => ({ st: { D: null }, taban: { ops: {} }, sira: ['x'] }) })" };
+    await assert.rejects(hazirlaVeCoz({ hazirlik: bozuk, kip: 'yeni' }), /Plan motorunun girdisi geçersiz, plan kurulmadı/);
+    await assert.rejects(hazirlaVeCoz({ hazirlik: { ...h, kaynakDilimi: {} as NonNullable<CozumHazirligi['kaynakDilimi']> }, kip: 'yeni' }), TypeError);
+    assert.ok((await hazirlaVeCoz({ hazirlik: h, kip: 'yeni' })).plan);
+  });
+
   test('hesap süresi hazırlığı da kapsar: hazırlıkta dolan süre çözümü durdurur', async () => {
     const h = cozumHazirligi(istek(ISLER));
     await assert.rejects(hazirlaVeCoz({ hazirlik: { ...h, kod: `while (true);\n${h.kod}` }, kip: 'yeni' }, 1000), /Plan hesabı 1 sn'de bitmedi\..*Plan değişmedi\./);
