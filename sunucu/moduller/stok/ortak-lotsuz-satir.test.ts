@@ -432,15 +432,13 @@ describe('stok: ortak lotsuz satırda iki emrin parçası (gerçek PostgreSQL)',
     }
   });
   test('birleşme planı olmayan kolun iptali ile üstün sayımı aynı anda; eksi bir kez kapanır, toplam doğru', async () => {
-    // Bu iki iş ayrılanın taşınmasında birbirini kilitleyebilir (kapanıştan bağımsız): düşen iş, ekrandaki gibi yeniden denenir.
-    const yinele = (f: () => Promise<unknown>) => async (): Promise<unknown> => { try { return await f(); } catch { return f(); } };
     for (const i of turlar) {
       const { e, kol } = await kollu();
       await o().sahip.sorgu('UPDATE uretim_emri SET birlesme_op_no = NULL WHERE id = $1', [kol[0]]);
       await alindi(await gonder(e, 2), 2);
       await alindi(await gonder(e, 2, { uretimEmriId: kol[0]! }), 2);
       await basla(e.id);
-      const isler = [yinele(() => iptal(kol[0]!)), yinele(() => say(e.id, 4))];
+      const isler = [() => iptal(kol[0]!), () => say(e.id, 4)];
       await birlikte(i % 2 === 0 ? isler : isler.reverse());
       const s = await freze();
       const topla = (op: number) => s.filter((x) => x[0] === op).reduce((n, x) => n + Number(x[2]), 0);
