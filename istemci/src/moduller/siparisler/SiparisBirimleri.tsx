@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SiparisBirimi, SiparisBirimiEkleGovdesi, SiparisBirimiGuncelleGovdesi, SiparisBirimleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Simge, Tablo, kayitIziSutunu, useBildirim, useListeKipi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni, sayiGirdisi } from './gorunum.ts';
@@ -82,13 +82,15 @@ function BirimFormu({ form, temelBirimler, bitti }: { form: Form; temelBirimler:
 export function SiparisBirimleri() {
   const sorgu = useQuery({ queryKey: anahtarlar.siparisBirimleri, queryFn: () => api.get<SiparisBirimleriCevabi>('/siparisler/siparis-birimleri') });
   const [form, setForm] = useState<Form | null>(null);
+  const kip = useListeKipi();
   const sutunlar: readonly Sutun<SiparisBirimi>[] = [
     { anahtar: 'ad', baslik: 'Birim', hucre: (b) => <b>{b.ad}</b> },
     { anahtar: 'karsilik', baslik: 'Karşılığı', kirilmaz: true, hucre: (b) => <span className="tc-sb-esit">{karsilik(b)}</span> },
     { anahtar: 'kullanim', baslik: 'Kullanım', hizala: 'sag', kirilmaz: true, hucre: (b) => `${String(b.kalemSayisi)} kalem` },
     { anahtar: 'durum', baslik: 'Durum', hucre: (b) => (b.aktif ? <Rozet ton="tamam">Aktif</Rozet> : <Rozet ton="pasif">Pasif</Rozet>) },
+    kayitIziSutunu((b) => b.iz),
     {
-      anahtar: 'islem', baslik: 'İşlem',
+      anahtar: 'islem', baslik: 'İşlem', sabit: 'sag',
       hucre: (b) => <Dugme simge="edit" aria-label={`${b.ad} düzenle`} onClick={() => { setForm({ kip: 'duzenle', kayit: b }); }}>Düzenle</Dugme>,
     },
   ];
@@ -103,7 +105,7 @@ export function SiparisBirimleri() {
           : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Sipariş birimleri alınamadı')} yenile={() => { void sorgu.refetch(); }} />
             : (
               <Tablo
-                etiket="Satış birimleri" sutunlar={sutunlar} satirlar={sorgu.data.birimler} satirAnahtari={(b) => String(b.id)}
+                etiket="Satış birimleri" kip={kip} sutunlar={sutunlar} satirlar={sorgu.data.birimler} satirAnahtari={(b) => String(b.id)}
                 bosMesaj="Satış birimi yok. Kalemler kartın birimiyle girilir."
               />
             )}

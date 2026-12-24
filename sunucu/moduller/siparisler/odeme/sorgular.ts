@@ -1,5 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { OdemeSecenegiTuru } from '#paylasilan/sozlesme/siparisler.ts';
+import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { KayitIziHam } from '../../kisiler/disari.ts';
 
 // 4341: ödeme seçenekleri tablosu; yalnız siparisler modülü yazar ve okur.
 
@@ -9,6 +11,12 @@ const SECIM = 'SELECT id, tur, ad, vadeli, aktif, sira, surum FROM siparisler_od
 
 export function odemeSecenekleri(db: Db): Promise<OdemeSecenegiSatiri[]> {
   return db.sorgu<OdemeSecenegiSatiri>(`${SECIM} ORDER BY tur, sira, id`);
+}
+
+// Seçeneğin açanı ve son düzenleyeni (5047).
+export function odemeSecenegiIzleri(db: Db): Promise<(KayitIziHam & { id: number })[]> {
+  return db.sorgu(
+    `SELECT id, olusturan_id AS "acanId", ${zamanMetni('olusturma')} AS acilis, guncelleyen_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme FROM siparisler_odeme_secenegi`);
 }
 
 export function odemeSecenegiGetir(db: Db, id: number): Promise<OdemeSecenegiSatiri | null> {

@@ -5,7 +5,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { OdemeSecenegi, OdemeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { OdemeSecenegi, OdemeSecenekleriCevabi, SiparisBirimleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
@@ -128,6 +128,20 @@ describe('4341: ödeme seçenekleri', () => {
     assert.equal((await gonder(yonetici, '/siparisler/odeme-secenekleri/ekle', { tur: 'yontem', ad: '  ', vadeli: false })).statusCode, 400);
     assert.equal((await gonder(yonetici, '/siparisler/odeme-secenekleri/ekle', { tur: 'yontem', ad: 'x'.repeat(61), vadeli: false })).statusCode, 400);
     assert.equal((await gonder(yonetici, '/siparisler/odeme-secenekleri/ekle', { tur: 'baska', ad: 'x', vadeli: false })).statusCode, 400);
+  });
+
+  test('ODM-4 (5047): seçenek ve satış birimi listesi kaydı açanı verir; düzenleyen yalnız düzenlenince gelir', async () => {
+    const s = await ekle('yontem', 'ORN İz');
+    const once = (await liste()).find((x) => x.id === s.id)?.iz;
+    assert.notEqual(once?.acan.ad ?? null, null);
+    assert.equal(once?.duzenleyen, null);
+    const g = await gonder(yonetici, `/siparisler/odeme-secenekleri/${s.id}/guncelle`, { ad: 'ORN İz 2', vadeli: false, aktif: true, surum: s.surum });
+    assert.equal(g.statusCode, 200, g.body);
+    assert.equal((await liste()).find((x) => x.id === s.id)?.iz?.duzenleyen?.ad, once?.acan.ad);
+    const b = await gonder(yonetici, '/siparisler/siparis-birimleri/ekle', { ad: 'ORN iz seti', katsayi: '4', temelBirim: 'adet' });
+    assert.equal(b.statusCode, 200, b.body);
+    const iz = b.json<SiparisBirimleriCevabi>().birimler.find((x) => x.ad === 'ORN iz seti')?.iz;
+    assert.deepEqual([iz?.acan.ad, iz?.duzenleyen], [once?.acan.ad, null]);
   });
 
   test('T7 (göç B): teklif satırı satış birimi sütunları boş başlar; yarım doldurulamaz; sürüm fiyatına satış birimi fiyatı sütunu eklendi', async () => {

@@ -3,6 +3,7 @@ import { adSirasi, adSirasiBirlesimi, durumSirasi, siralamaSql } from '#cekirdek
 import type { Dilim, SiralamaIstegi, SiralamaSutunu, SiralamaTanimi } from '#cekirdek/liste.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { KayitIziHam } from '../kisiler/disari.ts';
 import { SIPARIS_DURUMLARI, TEKLIF_DURUMLARI } from '#paylasilan/sozlesme/siparisler.ts';
 import { LOGO_BEKLEYEN_HALLERI, type LogoBekleyenHali } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import type { FormTuru, KarsilamaYolu, SiparisDurumu, SiparisListesiSuzgeci, TeklifArsivNedeni, TeklifDurumu, TeklifFormuMetni, TeklifListesiSuzgeci, TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
@@ -2406,6 +2407,12 @@ const BIRIM_SECIMI = `SELECT b.id, b.ad, b.katsayi::text AS katsayi, b.temel_bir
 
 export function siparisBirimleri(db: Db): Promise<SiparisBirimiSatiri[]> {
   return db.sorgu<SiparisBirimiSatiri>(`${BIRIM_SECIMI} ORDER BY b.aktif DESC, lower(b.ad), b.id`);
+}
+
+// Tanımın açanı ve son düzenleyeni (5047).
+export function siparisBirimiIzleri(db: Db): Promise<(KayitIziHam & { id: number })[]> {
+  return db.sorgu(
+    `SELECT id, olusturan_id AS "acanId", ${zamanMetni('olusturma')} AS acilis, guncelleyen_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme FROM siparisler_siparis_birimi`);
 }
 
 export function siparisBirimiGetir(db: Db, id: number): Promise<SiparisBirimiSatiri | null> {
