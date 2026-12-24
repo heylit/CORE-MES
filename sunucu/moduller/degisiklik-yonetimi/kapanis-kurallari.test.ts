@@ -11,7 +11,7 @@ const ONCE = '2026-12-09T08:00:00+03:00';
 const SONRA = '2026-12-10T05:00:00Z';
 // 1, 2 ve 4 Standart rotanın, 3 öteki rotanın revizyonu; 2 yayınla birlikte yürürlüğe girdi, 4 hiç girmedi.
 const rota: KanitOgesi = { tip: 'rota', yeniId: 2, rotaIdleri: new Map([[1, 10], [2, 10], [3, 11], [4, 10]]), yururluk: new Map([[1, ONCE], [2, YAYIN], [4, null]]) };
-const cizim: KanitOgesi = { tip: 'cizim', yeniId: 22, siralar: new Map([[21, 1], [22, 2], [20, 3]]) };
+const cizim: KanitOgesi = { tip: 'cizim', yeniId: 22, siralar: new Map([[21, 1], [22, 2], [20, 3]]), yayin: new Map([[21, ONCE], [22, ONCE], [20, SONRA]]) };
 const iz = (ek: Partial<UretimIzi> = {}): UretimIzi => ({
   id: 1, emirNo: 'UE-1', malzemeNo: 7, bitti: true, ustKayit: false, rotasiDegisir: true, acilma: ONCE, baslamaGunu: '2026-12-09', rotaRevizyonId: 2, cizimRevizyonId: 22, sonBitenBaslama: SONRA, yarimKaldi: false, ...ek,
 });
@@ -23,9 +23,12 @@ describe('ECO kapanış kanıtı kuralları', () => {
       ['eski', 'yeni', 'yeni', 'ilgisiz', 'bilinmiyor', 'bilinmiyor']);
     // Çizimde sıra revizyon sırasıdır, kimlik değil.
     assert.deepEqual([21, 22, 20, null, 99].map((id) => ogeHali(cizim, iz({ rotaRevizyonId: null, cizimRevizyonId: id }), true)), ['eski', 'yeni', 'yeni', 'bilinmiyor', 'bilinmiyor']);
-    // Emre sabitlenen çizim sonradan değişmez: yeni çizimli emrin işi yayından önce de olsa yenidir. Biten iş yoksa revizyon yeter.
+    // Yeni çizim yayındayken açılan emrin işi yayından önce de olsa yenidir. Biten iş yoksa revizyon yeter.
     assert.deepEqual([rota, cizim].map((o) => [true, null].map((s) => ogeHali(o, iz(), s))), [['yeni', 'yeni'], ['yeni', 'yeni']]);
     assert.equal(ogeHali(cizim, iz({ sonBitenBaslama: ONCE }), false), 'yeni');
+    // Çizimsiz açılan emre revizyon işi bittikten sonra yazılmışsa iş eskidir.
+    const d8 = '2026-12-08T08:00:00+03:00';
+    assert.deepEqual([d8, ONCE].map((is) => ogeHali(cizim, iz({ acilma: d8, sonBitenBaslama: is }), false)), ['eski', 'bilinmiyor']);
     assert.deepEqual([true, false, null].map((s) => ogeHali({ tip: 'zaman' }, iz(), s)), ['yeni', 'eski', 'bilinmiyor']);
     assert.equal(ogeHali({ tip: 'yayinlanmadi' }, iz(), true), 'eski');
   });

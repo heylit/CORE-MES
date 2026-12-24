@@ -46,9 +46,10 @@ async function kanitKalemleri(
       if (!SABITLENEN_OGELER.includes(o.tur)) kendi.push({ tip: 'zaman' });
       else if (o.tur === 'rota') kendi.push({ tip: 'rota', yeniId, rotaIdleri, yururluk });
       else {
-        const siralar = new Map<number, number>((cizimler.get(k.malzemeId)?.revizyonlar ?? []).map((r: { revizyonId: number; sira: number }) => [r.revizyonId, r.sira]));
+        const revizyonlar: { revizyonId: number; sira: number; yayinlandi: string }[] = cizimler.get(k.malzemeId)?.revizyonlar ?? [];
+        const siralar = new Map(revizyonlar.map((r) => [r.revizyonId, r.sira]));
         // Emre sabitlenen çizim kartın tek parça çizimidir; başka bir teknik resim değiştiyse ölçü yayınlanmış olması ve zamandır.
-        if (siralar.has(yeniId)) kendi.push({ tip: 'cizim', yeniId, siralar });
+        if (siralar.has(yeniId)) kendi.push({ tip: 'cizim', yeniId, siralar, yayin: new Map(revizyonlar.map((r) => [r.revizyonId, r.yayinlandi])) });
         else {
           const taslak = (await malzemeninTeknikResimleri(db, k.malzemeId)).some((r) => r.revizyonId === yeniId && r.durum === 'taslak');
           kendi.push({ tip: taslak ? 'yayinlanmadi' : 'zaman' });

@@ -32,7 +32,8 @@ export interface UretimIzi {
 export type KanitOgesi =
   // yururluk: revizyonun yürürlüğe alındığı an; hiç alınmadıysa null.
   | { tip: 'rota'; yeniId: number; rotaIdleri: ReadonlyMap<number, number>; yururluk: ReadonlyMap<number, string | null> }
-  | { tip: 'cizim'; yeniId: number; siralar: ReadonlyMap<number, number> }
+  // yayin: revizyonun yayınlandığı an.
+  | { tip: 'cizim'; yeniId: number; siralar: ReadonlyMap<number, number>; yayin: ReadonlyMap<number, string | null> }
   | { tip: 'zaman' }
   | { tip: 'yayinlanmadi' };
 
@@ -40,9 +41,9 @@ export const SABITLENEN_OGELER: readonly OgeTuru[] = ['rota', 'cizim'];
 
 export const sonraMi = (an: string, esik: string): boolean => Date.parse(an) >= Date.parse(esik);
 
-// Yeni rotayı taşıyan emrin yayından önce yapılmış işi hangi rotayla yapıldı. Rota yürürlüğe girdikten sonra ama yayından önce yapılmış
+// Yeni rotayı ya da çizimi taşıyan emrin yayından önce yapılmış işi hangi revizyonla yapıldı. Revizyon yürürlüğe girdikten sonra ama yayından önce yapılmış
 // iş, emir daha önce açıldıysa geçişten önce de sonra da olabilir: geçiş anı kayıtlı değildir.
-function oncekiIsinRotasi(yururluk: string | null | undefined, e: Pick<UretimIzi, 'acilma' | 'sonBitenBaslama'>): RevizyonHali {
+function oncekiIsinRevizyonu(yururluk: string | null | undefined, e: Pick<UretimIzi, 'acilma' | 'sonBitenBaslama'>): RevizyonHali {
   if (yururluk == null || e.sonBitenBaslama === null) return 'bilinmiyor';
   if (sonraMi(e.acilma, yururluk)) return 'yeni';
   return sonraMi(e.sonBitenBaslama, yururluk) ? 'bilinmiyor' : 'eski';
@@ -57,13 +58,15 @@ export function ogeHali(o: KanitOgesi, e: Pick<UretimIzi, 'rotaRevizyonId' | 'ci
       if (kendi !== yeni) return 'ilgisiz';
       // Aynı rotada sonradan açılan revizyon değişikliği de taşır.
       if (e.rotaRevizyonId < o.yeniId) return 'eski';
-      return yayindanSonra === false ? oncekiIsinRotasi(o.yururluk.get(e.rotaRevizyonId), e) : 'yeni';
+      return yayindanSonra === false ? oncekiIsinRevizyonu(o.yururluk.get(e.rotaRevizyonId), e) : 'yeni';
     }
     case 'cizim': {
       const kendi = e.cizimRevizyonId === null ? undefined : o.siralar.get(e.cizimRevizyonId);
       const yeni = o.siralar.get(o.yeniId);
-      // Emre sabitlenen çizim açılıştan sonra değişmez (3755): revizyonu yeniyse emir baştan yenidir.
-      return kendi === undefined || yeni === undefined ? 'bilinmiyor' : kendi >= yeni ? 'yeni' : 'eski';
+      if (e.cizimRevizyonId === null || kendi === undefined || yeni === undefined) return 'bilinmiyor';
+      if (kendi < yeni) return 'eski';
+      // Sabitlenen çizim değişmez, ama çizimsiz açılan emre işi bittikten sonra da yazılabilir (3755).
+      return yayindanSonra === false ? oncekiIsinRevizyonu(o.yayin.get(e.cizimRevizyonId), e) : 'yeni';
     }
     case 'zaman': return yayindanSonra === null ? 'bilinmiyor' : yayindanSonra ? 'yeni' : 'eski';
     case 'yayinlanmadi': return 'eski';
