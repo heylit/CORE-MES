@@ -12,7 +12,7 @@ import type {
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
 import { planlamaAnahtariMi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import {
   aktifMakineler, istasyonKisileri, istasyonYetkinlikleri, istasyonlar, isMerkezleri, kisiTezgahSinirlari, makineDurumlari, makineYetkinlikleri, operasyonTipleri, planAyarlari,
 } from '../istasyonlar/disari.ts';
@@ -338,7 +338,8 @@ export async function statuluKarsilastirmaKaynagi(db: Db, kullanici: Kullanici):
   if (!yetkiliMi(kullanici, EMIR_OKUMA)) return { statuler, surec: null };
   const kayitlar: EmirKaydi[] = await emirDilimi(db);
   const adimAdetleri = adimAdetleriCevir(await planlanacakIsEmirleri(db));
-  return { statuler, surec: surectekiMalzeme({ kayitlar, orders: emirleriCevir(kayitlar).orders, revizyonlar, adimAdetleri }) };
+  const tasinanlar = await emirlerinTasinanGirdisi(db, kayitlar.filter((e) => e.durum === 'planli' || e.durum === 'basladi').map((e) => e.id));
+  return { statuler, surec: surectekiMalzeme({ kayitlar, tasinanlar, orders: emirleriCevir(kayitlar).orders, revizyonlar, adimAdetleri }) };
 }
 
 // Planın satın alma eki ve sunucu çözücüsü aktif malzemeleri durumdaki biçimiyle okur; malzeme okuma yetkisi yoksa null (stok alanları boş).

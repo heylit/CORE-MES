@@ -1085,7 +1085,7 @@ export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]):
   new Map((await katildigiEmirler(db, emirIdleri)).map(({ id, ...k }) => [id, k]));
 export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle, emriStoktanOnceKilitle, ustleriyleStoktanOnceKilitle, ustleriPaylas } from './sorgular/ust-emir/sorgular.ts';
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
-export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari } = isEmri;
+export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari, emirlerinTasinanGirdisi } = isEmri;
 
 // Plan, rotadan önizlediği emirde de aynı fason varsayılanını kullanır.
 export { FASON_VARSAYILAN_GUN } from './kurallar.ts';

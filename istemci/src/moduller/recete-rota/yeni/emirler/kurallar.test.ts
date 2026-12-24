@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { DurumRotaAdimi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
-import type { StokOkumasi } from '../../kopru.ts';
 import { planMetni } from './gorunum.ts';
 import { ucKatOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import {
-  adimDurumu, dagitimHedefi, aramaUyar, ayriEmirOzeti, cokKatmanGonderimi, kesilenSatirlar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
-  emirRotasi, partiRotaSecimi, yeniEmirAnaRotasi, emirTalepTaslagi, seriRotasiNotu, turRotasi, miktarOku, planOzeti, planSirasi, rotaFarki, sahipsizEkle, statuluSatirlar, stokSurecSirala, seritNo, stokSatirlari, stokVeSurec, surectekiMalzeme, talepGunu, tamponDurumu, yeniOpNo, type Emir, sureOzetiNedenleri,
+  adimDurumu, aramaUyar, ayriEmirOzeti, cokKatmanGonderimi, kesilenSatirlar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
+  emirRotasi, partiRotaSecimi, yeniEmirAnaRotasi, emirTalepTaslagi, seriRotasiNotu, turRotasi, miktarOku, planOzeti, planSirasi, rotaFarki, seritNo, talepGunu, tamponDurumu, yeniOpNo, type Emir, sureOzetiNedenleri,
 } from './kurallar.ts';
 
 // Uydurma veri: bir mamul (üç adımlı rota), bir yarı mamul (tek adımlı rota), bir hammadde ve bir hurda kartı.
@@ -316,49 +315,11 @@ describe('bölme', () => {
 
 });
 
-describe('tarih ve stok', () => {
+describe('tarih', () => {
   it('iş günü hafta içi ve tatil dışıdır', () => {
     // 2026-10-30 cuma; 2026-11-02 pazartesi tatil.
     expect(isGunuEkle('2026-10-31', 0, [])).toBe('2026-11-02');
     expect(isGunuEkle('2026-10-30', 1, ['2026-11-02'])).toBe('2026-11-03');
-  });
-
-  it('serbest stok okunabildiyse kırılımdan, değilse durumdan; minimum altı yalnız minimumu olan', () => {
-    const items = [kart('1', 'ham', 8, 10), kart('2', 'ham', null, null)];
-    const okuma = { statuler: [], malzemeler: { 1: { kirilim: [{ statuId: null, miktar: '12' }, { statuId: 7, miktar: '3' }], bakiyeler: [] }, 2: null } };
-    expect(stokSatirlari(items, null).map((s) => [s.serbest, s.minimumAlti])).toEqual([[8, true], [null, false]]);
-    expect(stokSatirlari(items, okuma).map((s) => [s.serbest, s.minimumAlti])).toEqual([[12, false], [null, false]]);
-    expect(statuluSatirlar(items, okuma).map((s) => [s.malzeme.id, s.statuId, s.miktar])).toEqual([['1', 7, 3]]);
-  });
-
-  it('süreçteki malzeme: biten adımın çıktısı sonraki adımın sağlam sayacı kadar tüketilir', () => {
-    const o = emir('1', { qty: 10 });
-    const d = durum([o], {
-      emirler: { orders: [o], opStatus: { '1|root|1': 'tamam' }, opProg: { '1|root|2': 4 } },
-      adimAdetleri: { 'UE-1|20': 9 },
-    });
-    const s = surectekiMalzeme(d);
-    expect(s.map((x) => [x.urun, x.opNo, x.miktar])).toEqual([['1', 10, 5], ['1', 20, 4]]);
-    expect(s[0]!.emirler).toBe('UE-1: 5');
-  });
-
-  it('süreçteki malzeme: bağımsız adım önceki çıktıyı tüketmez, sonraki bağımlı adım tüketir', () => {
-    const o = emir('1', { qty: 10, rev: null });
-    const d = durum([o], {
-      routes: { 1: { base: null, steps: [adim(10), adim(20, { dep: 'bagimsiz' }), adim(30), adim(40)] } },
-      emirler: { orders: [o], opStatus: { '1|root|1': 'tamam' }, opProg: { '1|root|2': 7, '1|root|3': 3 } },
-      adimAdetleri: { 'UE-1|20': 10 },
-    });
-    expect(surectekiMalzeme(d).filter((x) => x.opNo === 10).map((x) => x.miktar)).toEqual([7]);
-  });
-
-  it('5006: süreçteki malzeme bölünen partide de adımın rotadaki yerinden okunur', () => {
-    const o = emir('5', { qty: 6, rev: null, status: 'uretimde', kol: { n: 1, m: 5 } });
-    const d = durum([o], {
-      routes: { 1: { base: null, steps: [adim(10), adim(20), adim(30), adim(40)] } },
-      emirler: { orders: [o], opStatus: { '5|root|2': 'tamam' }, opProg: { '5|root|3': 2 } }, adimAdetleri: {},
-    });
-    expect(surectekiMalzeme(d).map((x) => [x.opNo, x.miktar])).toEqual([[20, 4], [30, 2]]);
   });
 });
 
@@ -384,73 +345,6 @@ describe('liste süzgeci ve arama (1101 a)', () => {
     expect(aramaUyar(o, urun, 'ACİL')).toBe(true);
     expect(aramaUyar(o, null, 'mil')).toBe(false);
     expect(aramaUyar(o, urun, 'flanş')).toBe(false);
-  });
-});
-
-describe('2553 statülü stok ve süreçteki malzeme tek tablo', () => {
-  const kart = { id: '12', kayitNo: 12, code: 'HM-0001', name: 'Örnek çubuk', type: 'ham', unit: 'adet', cost: null, stock: 0, min: null,
-    aktif: true, kategori: null, kategoriAdi: null, girdiOlabilir: true } as unknown as Malzeme;
-  const okuma = (kaynakAdim: string): StokOkumasi => ({ statuler: [{ id: 7, malzemeNo: 'HM-0001', urunKodu: 'MM-0001', kaynakAdim, ad: 'OP 10 Tornalama' }], malzemeler: {} });
-  const d = { routes: { 11: { base: null, steps: [{ id: 'o10', opNo: 10 }] } }, routeRevs: [], emirler: null, adimAdetleri: {} } as unknown as Parameters<typeof stokVeSurec>[0];
-
-  it('emir verisi okunmuyorsa emir tarafı ve fark bilinmez; sıfır uydurulmaz', () => {
-    expect(stokVeSurec(d, [{ malzeme: kart, statuId: 7, miktar: 5 }], okuma('11-o10'))).toMatchObject([
-      { urunId: '11', opNo: 10, depoda: 5, emirlere: null, fark: null },
-    ]);
-  });
-
-  it('adımı rotada bulunmayan statü kendi satırıdır; emir verisi olsa da eşleşmez', () => {
-    const e = { ...d, emirler: { orders: [], opStatus: {}, opProg: {} } } as unknown as Parameters<typeof stokVeSurec>[0];
-    expect(stokVeSurec(e, [{ malzeme: kart, statuId: 7, miktar: 5 }], okuma('11-o99'))).toMatchObject([
-      { anahtar: 's7', opNo: null, depoda: 5, emirlere: null, fark: null },
-    ]);
-    expect(stokVeSurec(e, [{ malzeme: kart, statuId: 7, miktar: 5 }], okuma('11-o10'))).toMatchObject([{ depoda: 5, emirlere: 0, fark: 5 }]);
-  });
-});
-
-describe('2547 eki, 2561 a: sahipsiz statülü stok tabloya eklenir', () => {
-  const kart = { id: '12', kayitNo: 12, code: 'HM-0001', name: 'Örnek çubuk' } as unknown as Malzeme;
-  const satir = (statuIdler: number[], k: Malzeme | null = kart) => ({
-    anahtar: 'a', urunId: '11', opNo: 10, kart: k, statuIdler, statu: 'OP 10', depoda: statuIdler.length ? 5 : null, emirlere: 5, fark: 0, emirler: '',
-  });
-  const ss = (statuId: number, sahipsiz: string, ek: Record<string, unknown> = {}) => ({
-    malzemeId: 12, malzemeKod: 'HM-0001', malzemeAd: 'Örnek çubuk', statuId, kaliteDurumu: 'serbest' as const, miktar: sahipsiz, ayrilan: '0', sahipsiz, konumlar: [], ...ek,
-  });
-  const okuma = { statuler: [{ id: 9, malzemeNo: 'X', urunKodu: null, kaynakAdim: '1-o', ad: 'Eski statü' }], malzemeler: {} } as unknown as StokOkumasi;
-
-  it('liste okunmadıysa alanlar null kalır; statüsüz satırda null, eşleşmeyen statülü satırda 0', () => {
-    expect(sahipsizEkle([satir([7])], null, okuma)[0]).toMatchObject({ sahipsiz: null, kaynakEmir: null, sonHareket: null });
-    expect(sahipsizEkle([satir([])], [], okuma)[0]).toMatchObject({ sahipsiz: null });
-    expect(sahipsizEkle([satir([7])], [], okuma)[0]).toMatchObject({ sahipsiz: 0, kaynakEmir: null, sonHareket: null });
-  });
-
-  it('serbest ve şartlı toplanır, karar bekleyen ayrı; kaynak emir ve son hareket en yeni hareketli satırdandır; başka malzemenin satırı eşleşmez', () => {
-    const r = sahipsizEkle([satir([7])], [
-      ss(7, '2', { kaynakEmirId: 1, kaynakEmirNo: 'UE-1', sonHareket: '2026-11-01T00:00:00.000Z' }),
-      ss(7, '1.5', { kaliteDurumu: 'karar_bekliyor', kaynakEmirId: 2, kaynakEmirNo: 'UE-2', sonHareket: '2026-11-03T00:00:00.000Z' }),
-      ss(7, '4', { malzemeId: 99 }),
-    ], okuma);
-    expect(r[0]).toMatchObject({ sahipsiz: 2, kararBekleyen: 1.5, kaynakEmir: { id: 2, no: 'UE-2' }, sonHareket: '2026-11-03T00:00:00.000Z' });
-    expect(sahipsizEkle([satir([7])], [ss(7, '1', { kaliteDurumu: 'sartli' }), ss(7, '2')], okuma)[0]).toMatchObject({ sahipsiz: 3, kararBekleyen: 0 });
-    expect(r[1]).toMatchObject({ anahtar: 'x99|7', kart: null, sahipsiz: 4, depoda: null });
-  });
-
-  it('tabloda karşılığı olmayan statü adıyla kendi satırı olur', () => {
-    const r = sahipsizEkle([], [ss(9, '3')], okuma);
-    expect(r).toMatchObject([{ anahtar: 'x12|9', statu: 'Eski statü', malzemeMetni: 'HM-0001 Örnek çubuk', sahipsiz: 3, kaynakEmir: null, sonHareket: null }]);
-  });
-});
-
-describe('2547 eki v2: stok tablosu sıralaması (Atölye notu)', () => {
-  const s = (anahtar: string, sonHareket: string | null, sahipsiz: number | null) => ({
-    anahtar, urunId: null, opNo: null, kart: null, statuIdler: [], statu: '', depoda: null, emirlere: null, fark: null, emirler: '', sonHareket, sahipsiz,
-  });
-  const l = [s('a', '2026-11-02T00:00:00.000Z', 1), s('b', null, null), s('c', '2026-11-05T00:00:00.000Z', 4)];
-  it('son harekete göre iki yönde sıralar, boş her yönde sondadır; sıralama yoksa sıra değişmez', () => {
-    expect(stokSurecSirala(l, { alan: 'sonHareket', yon: 'azalan' }).map((x) => x.anahtar)).toEqual(['c', 'a', 'b']);
-    expect(stokSurecSirala(l, { alan: 'sonHareket', yon: 'artan' }).map((x) => x.anahtar)).toEqual(['a', 'c', 'b']);
-    expect(stokSurecSirala(l, { alan: 'sahipsiz', yon: 'azalan' }).map((x) => x.anahtar)).toEqual(['c', 'a', 'b']);
-    expect(stokSurecSirala(l, null).map((x) => x.anahtar)).toEqual(['a', 'b', 'c']);
   });
 });
 

@@ -164,6 +164,33 @@ describe('4967 statülü stok ile emirlerin karşılaştırması (gerçek Postgr
     assert.deepEqual([(await satir(20))?.depoda, (await satir(20))?.fark], ['0', '-4'], 'statüsü açılmış, stoğu olmayan adımda depo sıfırdır');
   });
 
+  test('parça başı 5 kg taşıyan emirde emir tarafı da kg yazılır; partiye bölününce değişmez', async () => {
+    await urunKur();
+    sayac += 1;
+    const ham = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'hammadde', 'KR-DNM-', $2, 'aktif', $3, $4, $4) RETURNING no`,
+      [`kr-ham-${sayac}`, sayac, JSON.stringify({ id: `kr-ham-${sayac}`, com: { ad: 'Deneme ham', birim: 'kg' } }), yoneticiId]))!.no;
+    await statuEkle(10);
+    const id = await ac(9);
+    await o().sahip.sorgu(`INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar)
+      SELECT id, $2, '5' FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10`, [id, ham]);
+    // Ham madde ilk istasyondadır; sayım onu statüye kendisi taşır, karşılaştırılan miktar stoğun yazdığıdır.
+    await o().sahip.sorgu(`WITH k AS (
+        INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id)
+        SELECT z.depo_id, 'KR-IST-' || m.istasyon_id, 'istasyon', m.istasyon_id FROM stok_konum z, uretim_emirleri_is_emri i JOIN makine m ON m.id = i.makine_id
+         WHERE z.id = $2 AND i.uretim_emri_id = $1 AND i.op_no = 10 RETURNING id)
+      INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) SELECT $3, id, 'serbest', '45', now() FROM k`, [id, konumId, ham]);
+    await isle(id, 9);
+    const hamSatiri = async () => (await oku()).satirlar.find((s) => s.malzemeId === ham && s.opNo === 10);
+    const s = await hamSatiri();
+    assert.deepEqual([s?.depoda, s?.emirlere, s?.fark, s?.birim, s?.emirler.map((e) => e.miktar)], ['45', '45', '0', 'kg', ['45']]);
+    const c = await istek('planlama', 'POST', `/adimli-emirler/${id}/partilere-dagit`, { surum: await surum(id), partiler: [{ adet: 6 }, { adet: 3 }] });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const p = await hamSatiri();
+    assert.deepEqual([p?.fark, p?.emirler.map((e) => e.miktar)], ['0', ['30', '15']]);
+  });
+
   test('rotasız emirde biten adımın hurdası düşülür', async () => {
     await urunKur();
     const id = await ac(10, true);
