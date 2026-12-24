@@ -69,7 +69,7 @@ export function gecisHatasi(d: GecisDurumu, islem: YilButcesiOlayi): string | nu
     if (bittiMi) return `${d.yil} bitti; bitmiş yılın onayı geri alınmaz.`;
     if (d.zincir.acik !== null) return 'Bu sürümden sonra açılmış bir sürüm var; önce o kapanmalı.';
     if (d.zincir.gecerli?.id !== d.id) return 'Geçerli olan daha yeni bir sürüm var; önce onun onayı geri alınır.';
-    return d.bitmisAyDegisir ? 'Bu sürüm bitmiş bir ayın tutarını belirledi; onayı geri alınırsa o ay da değişir. Kalan ayları "Bütçeyi değiştir" ile düzeltin.' : null;
+    return d.bitmisAyDegisir ? 'Onay geri alınırsa bitmiş ayın bütçesi de değişir. Kalan ayları "Bütçeyi değiştir" ile düzeltin.' : null;
   }
   if (d.durum !== 'onayda') return 'Bütçe onayda değil.';
   if (islem !== 'onayla') return null;

@@ -420,17 +420,33 @@ describe('Yıl bütçesi değişikliğinde ay ve yıl dönümü', () => {
     expect(screen.getByText(/aynı olduğu için onaylanabilir/)).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onayla' }).disabled).toBe(false);
   });
-  it('5053: bitmiş ayı belirlemiş revizyonun onayı geri alınmaz; ayı bitmemişse alınır', async () => {
+  it('5053: geri alınınca bitmiş ayın bütçesi değişecekse onay geri alınmaz: revizyonda ve ilk bütçede', async () => {
     const onayli = (degisebilenIlkAy: number) => { const v = acik('taslak', degisebilenIlkAy), hucreler = [h(null, 'personel', 7, '5.00')]; return { ...v, gecerliSurumNo: 2, butce: { ...v.butce!, durum: 'onayli' as const, hucreler }, surumler: v.surumler.map((s) => ({ ...s, durum: 'onayli' as const })) }; };
     sunucu(onayli(8));
     await ac(ONAYLAYAN);
     expect(screen.queryByRole('button', { name: 'Onayı geri al' })).toBeNull();
-    expect(screen.getByText(/bitmiş bir ayın tutarını belirledi/)).toBeTruthy();
+    expect(screen.getByText(/onay geri alınmaz/)).toBeTruthy();
     cleanup();
     sunucu(onayli(7));
     await ac(ONAYLAYAN);
     expect(screen.getByRole('button', { name: 'Onayı geri al' })).toBeTruthy();
-    expect(screen.queryByText(/bitmiş bir ayın tutarını belirledi/)).toBeNull();
+    expect(screen.queryByText(/onay geri alınmaz/)).toBeNull();
+    // Yılın ilk bütçesi: geri alınsa yıl bütçesiz kalırdı.
+    for (const [ilkAcikAy, sayi] of [[1, 1], [2, 0]] as const) {
+      cleanup();
+      sunucu(cevap(butce({ durum: 'onayli' }), { degisebilenIlkAy: ilkAcikAy }));
+      await ac(ONAYLAYAN);
+      expect(screen.queryAllByRole('button', { name: 'Onayı geri al' })).toHaveLength(sayi);
+      expect(screen.queryAllByText(/onay geri alınmaz/)).toHaveLength(1 - sayi);
+    }
+    // Onaylayan, geri dönüşü olmayan onayı pencerede okur.
+    for (const [ilkAcikAy, metin] of [[1, /ocak bitmeden onayı geri alırsanız/], [2, /bitmiş ay olduğu için bu onay geri alınmaz/]] as const) {
+      cleanup();
+      sunucu(cevap(butce({ durum: 'onayda' }), { degisebilenIlkAy: ilkAcikAy }));
+      await ac(ONAYLAYAN);
+      fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+      expect(within(screen.getByRole('dialog')).getByText(metin)).toBeTruthy();
+    }
   });
   it('5053: onayı geri alınan yılın yeni bütçesinde bitmiş ay yazılmaz; ay dönünce başlangıç alınır, yıl bitince yeni sürüm açılmaz', async () => {
     const yeni = (degisebilenIlkAy: number) => cevap(butce({ id: 6, surumNo: 2, baslangicAyi: 6, onceki: { surumNo: 1, hucreler: butce().hucreler } }), { surumler: [{ surumNo: 2, durum: 'taslak', tur: 'ilk', baslangicAyi: 6 }, { surumNo: 1, durum: 'geri_alindi', tur: 'ilk', baslangicAyi: null }], degisebilenIlkAy });
@@ -453,6 +469,7 @@ describe('Yıl bütçesi değişikliğinde ay ve yıl dönümü', () => {
       await ac(GIREN);
       expect(screen.queryAllByRole('button', { name: 'Yeni sürüm aç' })).toHaveLength(sayi);
       expect(screen.queryAllByText(/taşınır\. Bitmiş ayların tutarı değişmez/)).toHaveLength(sayi);
+      expect(screen.queryAllByText(/Bitmiş yıla yeni sürüm açılmaz/)).toHaveLength(1 - sayi);
     }
   });
   it('bitmiş yılda değişiklik açılmaz, açık kalandan yalnız vazgeçilir', async () => {

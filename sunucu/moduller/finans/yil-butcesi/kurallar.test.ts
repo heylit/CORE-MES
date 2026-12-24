@@ -74,7 +74,7 @@ test('bitmiş ayın tutarını değiştirecek onay ve geri alma durur; değişti
   assert.match(gecis('onayda', 'onayla', { baslangicAyi: 6, oncekiId: 9, bitmisAyDegisir: true })!, /Onay beklerken ay bitti/);
   const geriAl = (bitmisAyDegisir: boolean) => rev('onayli', 'onay_geri_al', { bitmisAyDegisir });
   assert.equal(geriAl(false), null);
-  assert.match(geriAl(true)!, /bitmiş bir ayın tutarını belirledi/);
+  assert.match(geriAl(true)!, /bitmiş ayın bütçesi de değişir/);
 });
 
 test('onayı geri alınan yılın yeni ilk bütçesi de geçen ayla gönderilmez; değişmeden ve gerekçesiz gönderilir', () => {

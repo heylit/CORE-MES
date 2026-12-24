@@ -216,11 +216,11 @@ export function durumDegistir(db: Db, k: Kullanici, id: number, surum: number, i
     await (islem === 'onayla' || islem === 'onay_geri_al' ? islemKilidiAl : ortakIslemKilidiAl)(db, BUTCE_KILIDI);
     const b = await kilitliButce(db, id, surum);
     const z = zincir(await yilinSurumleri(db, b.yil));
-    // Geri almada kıyaslanan, yeniden geçerli olacak sürümdür; o yoksa bitmiş ayları yeni sürüm korur.
+    // Geri almada kıyaslanan, yeniden geçerli olacak sürümdür; o yoksa yıl bütçesiz kalır, bitmiş her ay değişmiş olur.
     const kiyasId = islem === 'onay_geri_al' ? z.donulecek?.id ?? null : islem === 'gonder' || islem === 'onayla' ? b.oncekiId : null;
     const h = islem === 'gonder' || kiyasId !== null ? await sorgular.hucreler(db, id) : [], eski = kiyasId === null ? [] : await sorgular.hucreler(db, kiyasId);
     const hata = gecisHatasi({
-      id, durum: b.durum, tur: b.tur, yil: b.yil, baslangicAyi: b.baslangicAyi, oncekiId: b.oncekiId, bugun, zincir: z, bitmisAyDegisir: kiyasId !== null && bitmisAyFarkiVar(eski, h, b.yil, bugun),
+      id, durum: b.durum, tur: b.tur, yil: b.yil, baslangicAyi: b.baslangicAyi, oncekiId: b.oncekiId, bugun, zincir: z, bitmisAyDegisir: kiyasId !== null ? bitmisAyFarkiVar(eski, h, b.yil, bugun) : islem === 'onay_geri_al' && enErkenAy(b.yil, bugun) !== 1,
       hucreSayisi: h.length, degisen: hucreMetni(h) !== hucreMetni(eski), turHatasi: turHatasi(b.tur, eski, h), gerekce: neden,
     }, islem);
     if (hata !== null) throw gecersiz(hata);
