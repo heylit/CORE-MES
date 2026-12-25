@@ -103,6 +103,13 @@ describe('5026 çıktısı yarı mamul kartı olan adımda malzeme ihtiyacı (ge
     assert.equal((await o().sahip.tek<{ m: number }>('SELECT miktar::float8 AS m FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2', [k.kart, k.id]))?.m, 4, 'işin parçası ona ayrılıdır');
     const depo = (await o().sahip.tek<{ d: number }>('SELECT depo_id AS d FROM stok_konum WHERE id = $1', [k.depo]))!.d;
     const fason = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) VALUES ($1, 'EP-FSN-5026', 'fason') RETURNING id", [depo]))!.id;
+    // Gidiş gibi: işin adıyla hareket yazılır, fasondaki parçanın işi oradan bilinir (4889).
+    await o().sahip.sorgu(
+      `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id, akis) VALUES ('transfer', pg_current_xact_id(), $5, 'fason') RETURNING id),
+         h AS (INSERT INTO stok_hareketi (tur, malzeme_id, miktar, kisi_id, uretim_emri_id, kaynak_konum_id, hedef_konum_id, kaynak_kalite_durumu, hedef_kalite_durumu, parti_id, parti_secimi)
+           SELECT 'transfer', malzeme_id, miktar, $5, $4, $2, $3, kalite_durumu, kalite_durumu, parti_id, CASE WHEN parti_id IS NULL THEN NULL ELSE 'kisi' END
+             FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND miktar > 0 RETURNING id)
+       INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [k.kart, k.konum, fason, k.id, t.yonetici()]);
     await o().sahip.sorgu('UPDATE stok_bakiye SET konum_id = $3 WHERE malzeme_id = $1 AND konum_id = $2', [k.kart, k.konum, fason]);
     assert.deepEqual(await ihtiyac(k), { [k.id]: [30, 20, 10, 0] });
   });
