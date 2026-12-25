@@ -134,6 +134,18 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
   return sayilan;
 }
 
+// Dal başındaki hatalı adımın yerine tekrarı geçince yolda yalnız tekrar durur; sayılanı hatalı adımın numarasında toplanmıştır.
+function tekraraTasi(sayilan: ElleZinciri['sayilan'], yolda: ReadonlySet<number>, kendi: readonly AdimBilgisi[]): (opNo: number) => number {
+  const yeri = new Map(kendi.flatMap((b) => (b.zincirDisi || b.yerineOpNo === null || yolda.has(b.yerineOpNo) || !yolda.has(b.opNo) ? [] : [[b.yerineOpNo, b.opNo] as const])));
+  for (const [opNo, tekrar] of yeri) {
+    const s = sayilan.get(opNo);
+    if (s === undefined) continue;
+    sayilan.delete(opNo);
+    sayimEkle(sayilan, tekrar, s);
+  }
+  return (opNo) => yeri.get(opNo) ?? opNo;
+}
+
 // Üst işin zinciri aynı dalın yoludur.
 const dalEki = (z: ElleZinciri): { fasonda?: true; dalOp?: number } => (z.dalOp === null ? {} : { fasonda: true, dalOp: z.dalOp });
 
@@ -194,7 +206,7 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
   for (const [i, a] of yolAdimlari.entries()) {
     const adim = kendi.find((b) => b.opNo === a.opNo);
     if (asilHal !== undefined && eklenen(a.opNo)) {
-      adimlar.push({ opNo: a.opNo, zincirde: true, kaynak: asilHal, hedef: asilHal, girdiler: a.girdiler });
+      adimlar.push({ opNo: a.opNo, zincirde: true, kaynak: asilHal, hedef: asilHal, girdiler: a.girdiler, ...(yol === null ? {} : { oran: gelenOrani(yol.adimlar[0]!, a) }) });
       continue;
     }
     const son = i === (sonSira < 0 ? yolAdimlari.length - 1 : sonSira) && (yol?.birlesir === true || miras === null || !katilacak);
@@ -213,15 +225,15 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
   }
   const ilkOpNo = adimlar.find((a) => kendi.find((b) => b.opNo === a.opNo)?.zincirDisi !== true)?.opNo ?? null;
   const cocuklar = (await bolunmeAileleri(db, birim, true)).filter((u) => u.ustId !== null && birim.includes(u.ustId) && !birim.includes(u.id) && !u.iptal);
-  // Bölünen işle paylaşım emrin adedinden hesaplanır; parça sayısı yolda değişiyorsa o adet parçanınki değildir.
-  if (yol !== null && (ustler.length > 0 || cocuklar.length > 0) && yol.adimlar.some((a) => (a.adetCarpani ?? 1) !== (yol.adimlar[0]!.adetCarpani ?? 1))) return null;
   const firePayi = kendiIhtiyaci === null ? 0n : ((await hamIhtiyaci(db, uretimEmriId)).get(malzemeId) ?? 0n) - kendiIhtiyaci;
   let ihtiyac = kendiIhtiyaci ?? 0n;
   // Üstün adımları hammaddeyi hâl değiştirmeden geçirdiyse bölünen işin kopyasında ihtiyaç yazmaz (üstünkündedir); adedinden bulunur.
   if (miras !== null) { if (miras.havuz === null) ihtiyac += adetMiktari(await uretilecek(db, uretimEmriId), tasinan.miktar, tasinan.bolen); }
   else for (const c of cocuklar) if (await hamGecer(db, c.id, adimlar)) ihtiyac -= adetMiktari(await altiylaUretilecek(db, c.id), tasinan.miktar, tasinan.bolen);
+  const sayilan = await sayilanlar(db, birim, bilgiler);
+  const yeri = yol === null ? (opNo: number): number => opNo : tekraraTasi(sayilan, new Set(adimlar.map((a) => a.opNo)), kendi);
   return {
-    uretimEmriId, malzemeId, tasinan, opNo: (bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo, ilkOpNo, adimlar, sayilan: await sayilanlar(db, birim, bilgiler), birim, ustler, cocuklu: cocuklar.length > 0,
+    uretimEmriId, malzemeId, tasinan, opNo: yeri((bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo), ilkOpNo, adimlar, sayilan, birim, ustler, cocuklu: cocuklar.length > 0,
     elle, ihtiyac: sifirdan(ihtiyac), fireli: sifirdan(ihtiyac + firePayi), gelen, giden, miras, dalOp: yol?.adimlar[0]!.opNo ?? null,
   };
 }
@@ -510,7 +522,8 @@ export async function bolunendenCek(db: Db, g: { uretimEmriId: number; malzemeId
 // Elle verilen hammadde stoktan çıkmıştır; ondan üretilen parça sayımda mahsupla ilerler, stokta görünmez. Atölyede bu yeter, fasonda yetmez:
 // firmaya giden, dönen, karantinaya giren ve hurdaya düşen parça stoktan izlenir. Fasona giden kısım bu yüzden gerçek stoğa döner: elle verme o
 // kadar geri alınır, parça geçtiği adımların hâlinden geçirilir.
-export interface ElleStogu { urunNo: number; z: ElleZinciri; statuId: number; kendi: bigint; ustte: { emirId: number; olan: bigint }[]; olan: bigint }
+// sayimda: kendi içinde, dallı işin sayımında üst işlerin elle verileninden karşılanmış ama payı yazılmamış kısım.
+export interface ElleStogu { urunNo: number; z: ElleZinciri; statuId: number; kendi: bigint; sayimda: { emirId: number; olan: bigint }[]; ustte: { emirId: number; olan: bigint }[]; olan: bigint }
 interface ElleLotu { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }
 
 // Adımın parçasının elle verileni varsa havuz kilidi bakiyelerden önce alınır.
@@ -535,15 +548,30 @@ async function statudekiElle(db: Db, z: ElleZinciri | null, g: { malzemeId: numb
   const durumlar = await emirDurumlari(db, [z.uretimEmriId, ...z.ustler]);
   const acik = (id: number): boolean => acikMi(durumlar.get(id));
   // Kolun elle verileni üstlerden de gelmiş olabilir: kapalı üst varsa yalnız kendisine verilen sayılır.
-  const kendi = z.ustler.every(acik) ? kullanilmayan(z, d) : enAzi(kullanilmayan(z, d), binde((await sorgular.emrinStatusuzSarfi(db, z.birim, z.malzemeId)).elle));
+  const kayitli = z.ustler.every(acik) ? kullanilmayan(z, d) : enAzi(kullanilmayan(z, d), binde((await sorgular.emrinStatusuzSarfi(db, z.birim, z.malzemeId)).elle));
+  const sayimda = z.miras?.havuz === g.statuId ? [] : siraylaAl(sifirdan(d.gecen - kullanilan(d) - kayitli), (await sayimdaUstten(db, z, g.urunNo)).filter((u) => acik(u.emirId))).map((u) => ({ emirId: u.emirId, olan: u.miktar }));
+  const kendi = kayitli + sayimda.reduce((t, u) => t + u.olan, 0n);
   const verilebilen = acik(z.uretimEmriId) ? kendi : 0n;
   const acikUstte = ustte.filter((u) => acik(u.emirId));
-  return { urunNo: g.urunNo, z, statuId: g.statuId, kendi: verilebilen, ustte: acikUstte, olan: verilebilen + acikUstte.reduce((t, u) => t + u.olan, 0n) };
+  return { urunNo: g.urunNo, z, statuId: g.statuId, kendi: verilebilen, sayimda, ustte: acikUstte, olan: verilebilen + acikUstte.reduce((t, u) => t + u.olan, 0n) };
+}
+// Dallı işin sayımı elle verileni emir geneli birikimle düşer, üst işten aldığı payı yazmaz: bölünen iş üstte sayılmış parçayı ilerlettiyse
+// stoktan çekmediği kadarı üst işlerin elle verilenindendir.
+async function sayimdaUstten(db: Db, z: ElleZinciri, urunNo: number): Promise<{ emirId: number; olan: bigint }[]> {
+  const havuz = z.miras?.havuz ?? null;
+  const d = z.dalOp === null || havuz === null ? null : await havuzDurumu(db, z, havuz, true);
+  if (havuz === null || d === null) return [];
+  return siraylaAl(sifirdan(kullanilan(d) - mirasElle(z, havuz)), await usttekiKullanilmayan(db, z, havuz, urunNo, false, true)).map((u) => ({ emirId: u.emirId, olan: u.miktar }));
 }
 // Elle verilenin `miktar`ı bu hâldeki parça olarak hedefe girer; giren döner. Son hareket emrindir: firmadaki parçanın sahibi ondan okunur.
 export async function elleyiStogaGecir(db: Db, e: ElleStogu, g: { kisiId: number; miktar: bigint; hedefKonumId: number; aciklama: string }): Promise<bigint> {
   const y = { kisiId: g.kisiId, aciklama: `Elle verilen stoğa alındı · emir ${(await emirNolari(db, [e.z.uretimEmriId])).get(e.z.uretimEmriId) ?? e.z.uretimEmriId}`, urunNo: e.urunNo };
-  const lotlar = await halineGetir(db, y, e.z, e.statuId, enAzi(g.miktar, e.kendi));
+  const kendinden = enAzi(g.miktar, e.kendi);
+  const kayitli = e.kendi - e.sayimda.reduce((t, u) => t + u.olan, 0n);
+  await paylariYaz(db, siraylaAl(kendinden - kayitli, e.sayimda).map((u) => ({
+    malzemeId: e.z.malzemeId, statuId: e.z.miras!.havuz, kaynakEmirId: u.emirId, hedefEmirId: e.z.uretimEmriId, miktar: u.miktar, geri: false, neden: 'Sayımda üst işe elle verilenden', kisiId: g.kisiId,
+  })));
+  const lotlar = await halineGetir(db, y, e.z, e.statuId, kendinden);
   for (const u of siraylaAl(g.miktar - lotToplami(lotlar), e.ustte)) {
     const ust = await zinciriKur(db, u.emirId, e.urunNo, { malzemeId: e.z.malzemeId, kilitle: false, yalnizOku: false, fasonda: true, ...dalEki(e.z) });
     if (ust !== null) lotlar.push(...await usttenGetir(db, y, e.z, ust, e.statuId, u.miktar));
