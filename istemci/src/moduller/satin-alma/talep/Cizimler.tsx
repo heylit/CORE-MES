@@ -15,7 +15,7 @@ export type SecilenCizim =
   | { tur: 'yuklendi'; ozet: string; ad: string }
   | { tur: 'cizim-merkezi'; belgeId: number; revizyonId: number; ad: string; revKodu: string | null }
   | { tur: 'ortak-dosyalar'; dosyaId: number; surumSirasi: number; ad: string; klasorYolu: string[]; dar: boolean };
-const secimAnahtari = (c: SecilenCizim): string =>
+export const secimAnahtari = (c: SecilenCizim): string =>
   c.tur === 'yuklendi' ? c.ozet : c.tur === 'cizim-merkezi' ? `cm:${String(c.belgeId)}:${String(c.revizyonId)}` : `od:${String(c.dosyaId)}:${String(c.surumSirasi)}`;
 const secimGovdesi = (c: Exclude<SecilenCizim, { tur: 'yuklendi' }>): TalepCizimiSecimi =>
   c.tur === 'cizim-merkezi' ? { kaynak: 'cizim-merkezi', belgeId: c.belgeId, revizyonId: c.revizyonId } : { kaynak: 'ortak-dosyalar', dosyaId: c.dosyaId, surumSirasi: c.surumSirasi };
@@ -133,7 +133,7 @@ const darAbone = (f: () => void) => {
   m.addEventListener('change', f);
   return () => { m.removeEventListener('change', f); };
 };
-const useDarEkran = () => useSyncExternalStore(darAbone, () => typeof window.matchMedia === 'function' && window.matchMedia(DAR).matches);
+export const useDarEkran = () => useSyncExternalStore(darAbone, () => typeof window.matchMedia === 'function' && window.matchMedia(DAR).matches);
 
 function SeciciSatiri({ ad, alt, pdf, secili, degistir, uyari }: { ad: string; alt: string; pdf: boolean; secili: boolean; degistir: () => void; uyari?: string | null }) {
   return (

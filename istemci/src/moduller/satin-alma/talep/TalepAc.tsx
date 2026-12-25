@@ -9,7 +9,7 @@ import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { OneriliGirdi } from '../../../ortak/arayuz/OneriliGirdi.tsx';
 import { BELIRSIZ_MIKTAR, belirsizMiktarVar, miktarGirdisi } from '../../../ortak/veri/miktar.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
-import { CizimSecici, TalepCizimleri, cizimBagla, useCizimOnerileri, type OneriBaglari, type SecilenCizim } from './Cizimler.tsx';
+import { CizimSecici, TalepCizimleri, cizimBagla, secimAnahtari, useCizimOnerileri, type OneriBaglari, type SecilenCizim } from './Cizimler.tsx';
 import { AlternatifKartlari, useVarsayilanIsaretler } from './AlternatifKartlari.tsx';
 import { KabulSinirlari, useKabulZarfi } from './KabulSinirlari.tsx';
 import { LogoHizmetBolumu } from './LogoHizmetBolumu.tsx';
@@ -637,7 +637,11 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     emirIdler: [emirId, ...kalemler.map((k) => k.emirId)].filter((x) => x !== '').map(Number),
     projeId: projeEmri === '' && projeId !== '' ? Number(projeId) : null,
   };
-  const oneriSayisi = useCizimOnerileri(undefined, yeniCizim ? oneriBaglari : undefined).length;
+  const cizimOnerileri = useCizimOnerileri(undefined, yeniCizim ? oneriBaglari : undefined);
+  const ekliCizimler = new Set(cizimler.map(secimAnahtari));
+  const kalanOneri = cizimOnerileri.filter((o) => !ekliCizimler.has(secimAnahtari(o.secim))).length;
+  // Bölümdeki "Çizim ekle" menü açar; buradaki yalnız oraya götürdüğü için başka ad taşır.
+  const cizimDugmesi = [cizimler.length > 0 ? `${String(cizimler.length)} çizim eklendi` : null, kalanOneri > 0 ? `${String(kalanOneri)} çizim önerisi` : null].filter(Boolean).join(' · ') || 'Çizime git';
   // Çizim bölümü kalemlerin altında, çoğu ekranda görünür alanın dışındadır.
   const cizimBolumu = useRef<HTMLElement>(null);
   const cizimeGit = () => { cizimBolumu.current?.scrollIntoView({ block: 'center' }); cizimBolumu.current?.focus({ preventScroll: true }); };
@@ -831,8 +835,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
           <div className="sa-talep-serit">
             <span className="sa-talep-serit-ad">Kalemler <span className="sa-talep-not">Tarih ve emir üstten gelir; kalemde değiştirilebilir.</span></span>
             <span className="sa-talep-serit-eylem">
-              {yeniCizim && <Dugme simge="file" onClick={cizimeGit}>{cizimler.length > 0 ? `${String(cizimler.length)} çizim eklendi` : oneriSayisi > 0 ? `${String(oneriSayisi)} çizim önerisi` : 'Çizim ekle'}</Dugme>}
-              <Dugme simge="calendar" onClick={tumuneUygula} disabled={kalemler.length < 2}>Tümüne uygula</Dugme>
+              {yeniCizim && <Dugme simge="file" onClick={cizimeGit}>{cizimDugmesi}</Dugme>}
+              {kalemler.length > 1 && <Dugme simge="calendar" onClick={tumuneUygula}>Tümüne uygula</Dugme>}
             </span>
           </div>
           {tur === 'malzeme' && kalemler.length > 1 && <div className="sa-talep-serit"><TeslimleriTopla kalemSayisi={kalemler.length} plan={toplamaPlanla} uygula={toplamaUygula} /></div>}

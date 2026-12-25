@@ -24,7 +24,10 @@ test('5128 talep açarken çizim: öneri sayısı kalemlerin başında, düğme 
   await expect(oneriler).toBeInViewport();
   for (const m of ['Rev B · Malzeme kartı', 'Rev A · ORN-UE-0031 parçası', 'Sürüm 2 · Proje ORN-PRJ-01', 'Talebi gören herkes görür']) await expect(oneriler.getByText(m)).toBeVisible();
   await oneriler.getByRole('button', { name: 'ORN bağlantı flanşı: ekle' }).click();
-  await expect(page.getByRole('button', { name: '1 çizim eklendi' })).toBeAttached();
+  await expect(page.getByRole('button', { name: '1 çizim eklendi · 2 çizim önerisi' })).toBeAttached();
   await expect(page.getByRole('button', { name: 'ORN bağlantı flanşı.pdf: kaldır' })).toBeVisible();
+  // Düğme çubuğu pencerenin dibine oturur; altından formun devamı görünmez.
+  const alt = (e: Element) => Math.round(e.getBoundingClientRect().bottom);
+  expect(await page.getByRole('dialog').locator('.tc-feylem').evaluate(alt)).toBeGreaterThanOrEqual(await page.getByRole('dialog').locator('.tc-pencere-govde').evaluate(alt) - 1);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });
