@@ -6,7 +6,7 @@ import { hurdaAzaltmaOrtami, type Girdi } from './hurda-sonra-azaltma-ortak.test
 const h = 'hurda' as const;
 const DOGRU: readonly Girdi[] = [[-1], [1, h]], ONCE_HURDA: readonly Girdi[] = [[1, h], [-1]];
 describe('5153 hurdadan sonra sağlam azaltmanın sınırları (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { o, kur, dagit, uyarilar, sayimYaz, basla, bitir, say, hal, hatali, karar, yonetici } = hurdaAzaltmaOrtami('stok_hurda_azaltma_sinir');
+  const { o, kur, dagit, verildi, stok, uyarilar, sayimYaz, basla, bitir, say, hal, hatali, karar, yonetici } = hurdaAzaltmaOrtami('stok_hurda_azaltma_sinir');
   const ayar = (anahtar: string, deger: unknown) => o().sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, (SELECT min(id) FROM kisi))
     ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [`uretim-emirleri.${anahtar}`, JSON.stringify(deger)]);
   before(() => ayar('uyari-girenden-fazla', true));
@@ -119,5 +119,25 @@ describe('5153 hurdadan sonra sağlam azaltmanın sınırları (gerçek PostgreS
     };
     const sirali = await kos(false);
     for (let i = 0; i < 3; i += 1) assert.deepEqual(await kos(true), sirali);
+  });
+  test('azaltmada hurdanın yeniden düşmesi, daha önce bildirilen eksiği ikinci kez uyarmaz', async () => {
+    const k = await kur({ adimlar: [
+      { op: 5, dal: 'B', oncul: [], ikinci: '2' }, { op: 10, dal: 'A', oncul: [], ham: '6', carpan: 3 }, { op: 12, dal: 'A', oncul: [10], carpan: 3 }, { op: 30, oncul: [5, 12] }], adet: 4, stok: '24' });
+    await verildi(k, '24');
+    await say(k.id, 4, 0, 5);
+    await say(k.id, 12, 0, 10);
+    const isler = await dagit(k.id, [2, 1, 1]) as [number, number, number];
+    for (const [i, id] of isler.entries()) await say(id, [6, 3, 3][i]!, 0, 12);
+    await basla(isler[0], 30);
+    await sayimYaz(isler[0], 1, 'hurda');
+    uyarilar.splice(0);
+    await sayimYaz(isler[0], 2);
+    assert.equal(uyarilar.splice(0).length, 1);
+    for (const id of isler.slice(1)) await basla(id, 30);
+    uyarilar.splice(0);
+    await sayimYaz(isler[0], -1);
+    assert.deepEqual(uyarilar.splice(0), []);
+    await sayimYaz(isler[0], -1, 'hurda');
+    assert.deepEqual([uyarilar.splice(0), await stok(k.ham)], [[], {}]);
   });
 });

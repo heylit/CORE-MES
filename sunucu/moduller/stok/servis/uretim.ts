@@ -1818,8 +1818,8 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
         }
         if (duzeltme !== null && duzeltme.miktarlar.size > 0) {
           const azalan = -fark, sayilan = await oncekiSayilan(db, g.uretimEmriId, g.isEmriId!, 'hurda', 0n);
-          const { uyari } = await hurdayiYaz(db, { ...hurda, fark: bindenMetin(sayilan < azalan ? sayilan : azalan) }, { ...duzeltme, asama: 'yaz' });
-          if (uyari !== null) y.uyarilar!.add(uyari);
+          // Yerine konan kadarı düşer: varsa eksiği hurda girilirken bildirilmiştir, azaltmada yinelenmez.
+          await hurdayiYaz(db, { ...hurda, fark: bindenMetin(sayilan < azalan ? sayilan : azalan) }, { ...duzeltme, asama: 'yaz' });
         }
         await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId);
       });

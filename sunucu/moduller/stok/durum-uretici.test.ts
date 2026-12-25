@@ -20,6 +20,8 @@ const NOBET: Nobet[] = [
   { senaryo: elleSenaryo({ adet: 4 }, ['hatali 0 1', 'karar 0 2', 'say 1 0', 'bitir 0 0', 'hepsiHatali 1 0', 'karar 0 4']), yumusak: [] },
   { senaryo: elleSenaryo({ adet: 4, fason: true }, ['say 0 0', 'bitir 0 0', 'gidis 0 0', 'gidisDuzelt 0 0', 'donus 0 0']), yumusak: [] },
   { senaryo: elleSenaryo({}, ['dagit 0 0', 'fazla 1 0', 'fazlaGeri 0 0']), yumusak: [] },
+  { senaryo: elleSenaryo({ rota: 'dalli', elle: 'kismi' }, ['fazlaHurda 0 0', 'fazlaGeri 0 0']), yumusak: ['K5 fazlaHurda: fazla hurda stoktan düşmedi', 'K5 fazlaHurda: fazla hurda sağlam parçadan düştü'] },
+  { senaryo: elleSenaryo({ adet: 3, elle: 'kismi' }, ['say 206 373', 'hurda 863 769', 'azalt 596 475', 'hurda 863 0'], 2208), yumusak: [] },
 ];
 
 test('aynı tohum aynı sırayı verir, kapalı işlem üretilmez', () => {
