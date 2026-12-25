@@ -143,7 +143,7 @@ describe('5099 SmartES\'e elle gönderim (gerçek PostgreSQL, sahte SmartES)', (
     assert.equal((await tur() as { gonderilen: number }).gonderilen, 0);
     assert.equal((await rozet(e.id)).toplam.durum, 'gonderildi');
     const tarihli = (await onizle(e.id)).adimlar[0]!;
-    assert.deepEqual([tarihli.hal, tarihli.farklar], ['kucuk-degisim', [{ alan: 'Termin', eski: '2026-12-01', yeni: '2026-12-15' }]]);
+    assert.deepEqual([tarihli.hal, tarihli.farklar], ['kucuk-degisim', [{ alan: 'Termin', eski: '01.12.2026', yeni: '15.12.2026' }]]);
 
     await o().sahip.sorgu('UPDATE uretim_emri SET adet = 50 WHERE id = $1', [e.id]);
     assert.equal((await tur() as { gonderilen: number }).gonderilen, 0);

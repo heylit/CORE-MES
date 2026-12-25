@@ -30,7 +30,7 @@ function alanlar(ozet: string): Map<string, string | null> {
   return m;
 }
 
-// `gun`: gönderilen günün tesis tarihi metni (yyyy-aa-gg). `baslangicPlanli` değilse iş emrinin tarihi yalnız "bugün"dür; gün dönmesi fark sayılmaz.
+// `gun`: gönderilen günün tesis tarihi metni (gg.aa.yyyy). `baslangicPlanli` değilse iş emrinin tarihi yalnız "bugün"dür; gün dönmesi fark sayılmaz.
 export function gonderimFarklari(eski: string, yeni: string, baslangicPlanli: boolean, gun: (iso: string) => string): GonderimFarki[] {
   const e = alanlar(eski);
   const y = alanlar(yeni);

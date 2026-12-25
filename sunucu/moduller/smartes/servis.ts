@@ -15,6 +15,7 @@ import { SMARTES_GIDEN_EMIR_SAYFA_BOYU, type EksikEmirAlCevabi, type EksikEmirle
 import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
+import { tarihMetni } from '#paylasilan/etiket-kodu.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ayarSonlari, sistemAyariOku } from '../ayarlar/disari.ts';
 import { durusNedenleriEkle, durusNedenleriniListele, hataNedenleriEkle, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
@@ -612,6 +613,8 @@ export async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false,
 // emrinde boş (4664), var olanda gönderimden hemen önce SmartES'ten okunur.
 // Elle kipinde SmartES'e gitmiş iş emri SmartES'teki numarasıyla güncellenir: adımın CORE numarası değişince (adım araya girdi, iş bölündü)
 // yeni numara ikinci bir iş emri açar, eskisi açık kalırdı.
+export const farkGunu = (iso: string): string => tarihMetni(smartesTarihi(new Date(iso)));
+
 export function gonderimDegeri(a: GidecekAday, g: s.GidenSatiri | null, bugun: string, sureAcik: boolean, elle: boolean) {
   const no = elle && g?.ozet != null ? g.smartesIsEmriNo : smartesIsEmriNo(a.emirNo, a.opNo);
   const kur = (x: GidecekIsEmri, sureler_: SmartesSureleri): Parametreler =>
@@ -768,7 +771,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     let { kod, i, p, ozet } = deger;
     if (!gonderilebilir(a.isEmriId)) {
       if (g?.ozet == null || g.durum === 'kapandi') continue;
-      const farklar = gonderimFarklari(g.ozet, ozet, a.baslangicPlanli, (t) => smartesTarihi(new Date(t)).slice(0, 10));
+      const farklar = gonderimFarklari(g.ozet, ozet, a.baslangicPlanli, farkGunu);
       if (!isDeepStrictEqual(farklar, g.fark ?? [])) await vt.tx((db) => farkYaz(db, a.isEmriId, farklar));
       continue;
     }
