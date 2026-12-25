@@ -161,10 +161,10 @@ export async function servisTanimi(istemci: SmartesIstemcisi, metot: string, sim
 const TARIH_TASMASI = /SqlDateTime|1753/i;
 
 // Okuma çağrısı: adlar servise uydurulur; tarih taşması hatasında iletiye gönderilen ve beklenen adlar eklenir (kullanıcı ayarda hangi ad tutmadı görür).
-export async function okumaCagrisi(istemci: SmartesIstemcisi, metot: string, p: Parametreler, simdi: Date): Promise<IstemciSonucu<TabloCevabi>> {
+export async function okumaCagrisi(istemci: SmartesIstemcisi, metot: string, p: Parametreler, simdi: Date, oku: SmartesIstemcisi['liste'] = istemci.liste): Promise<IstemciSonucu<TabloCevabi>> {
   const servis = await servisParametreleri(istemci, metot, simdi);
   const u = servis === null ? null : parametreAdlariniUydur(p, servis);
-  const r = await istemci.liste(metot, u?.parametreler ?? p);
+  const r = await oku(metot, u?.parametreler ?? p);
   if (r.tur !== 'fault' || !TARIH_TASMASI.test(r.ileti)) return r;
   const gonderilen = (u?.parametreler ?? p).map(([ad]) => ad).join(', ');
   const parcalar = [`${metot} gönderilen: ${gonderilen}`];
@@ -241,7 +241,7 @@ export async function okumaTuru(vt: Veritabani, kaynak: OkumaKaynagi, o: TurOrta
     hatali: (db, zaman, ileti) => s.okumaHatali(db, kaynak, zaman, ileti),
     atlandi: (db, sonBitis, zaman, ileti) => s.okumaAtlandi(db, kaynak, sonBitis, zaman, ileti),
     yaz: (db, satir, zaman) => satirYaz(db, kaynak, satir, zaman),
-    aktarilan: kaynak === 'is-emri-durumu',
+    aktarilan: kaynak === 'is-emri-durumu' ? { sutun: 'smartes_id', kimlik: (x) => isEmriDurumuOku(x)?.smartesId ?? null } : null,
   }).then(async (r) => {
     // 4277: sayım hareketlerden önce yazılır; yazılmamış sayımı olan satırın "bitir" hareketi bekler (Risk k3).
     if (kaynak === 'is-emri-durumu' && r.tur === 'okundu') {
@@ -386,8 +386,8 @@ interface OkumaIslemleri {
   atlandi: (db: Db, sonBitis: Date, zaman: Date, ileti: string) => Promise<void>;
   // Satırı yazar; kimliği olmadığı için yazılamayan satırda false.
   yaz: (db: Db, satir: TabloSatiri, zaman: Date) => Promise<boolean>;
-  // Satırları sayım ya da hareket kuyruğuna giren kaynak: ilk satırdan önce aktarım sırası alınır.
-  aktarilan: boolean;
+  // Satırları sayım ya da hareket kuyruğuna giren kaynak: ilk satırdan önce aktarım sırası alınır. `sutun` kuyruktaki, `kimlik` satırdaki kaydı verir.
+  aktarilan: { sutun: s.SayimKaynagiSutunu; kimlik: (satir: TabloSatiri) => number | null } | null;
 }
 
 type PencereSonucu = Exclude<OkumaSonucu, Engel>;
@@ -413,12 +413,13 @@ async function pencereliOkuma(vt: Veritabani, o: TurOrtami, istemci: SmartesIste
   }
   // Yazılamayan satır (kimliksiz ya da veri biçimi reddi) sayılır; tur düşmez, öteki satırlar ve pencere ilerler.
   const kimliksiz = await vt.tx(async (db) => {
-    if (k.aktarilan) await s.aktarimSirasiAl(db);
+    if (k.aktarilan !== null) await s.aktarimSirasiAl(db);
     // 5099: kişinin istediği okuma bu okuma sürerken satırın yeni adedini yazmışsa eldeki adet eskidir; yazılsa aradaki fark eksi sayım olurdu.
-    const taze = k.aktarilan ? await s.sonraSayilanlar(db, r.deger.flatMap((x) => isEmriDurumuOku(x)?.smartesId ?? []), okumaBasi) : new Set<number>();
+    const kimlik = k.aktarilan?.kimlik ?? (() => null);
+    const taze = k.aktarilan === null ? new Set<number>() : await s.sonraSayilanlar(db, k.aktarilan.sutun, r.deger.flatMap((x) => kimlik(x) ?? []), okumaBasi);
     let n = 0;
     for (const satir of r.deger) {
-      if (taze.size > 0 && taze.has(isEmriDurumuOku(satir)?.smartesId ?? 0)) continue;
+      if (taze.size > 0 && taze.has(kimlik(satir) ?? 0)) continue;
       if (!(await satirYazKorumali(db, () => k.yaz(db, satir, zaman)))) n++;
     }
     await k.basarili(db, pencere.son, zaman, r.deger.length, n);
@@ -524,7 +525,7 @@ export async function kaliteAmbarTuru(vt: Veritabani, kaynak: KaliteAmbarKaynagi
     hatali: (db, zaman, ileti) => s.akisHatali(db, kaynak, zaman, ileti),
     atlandi: (db, sonBitis, zaman, ileti) => s.akisAtlandi(db, kaynak, sonBitis, zaman, ileti),
     yaz,
-    aktarilan: kaynak === 'red',
+    aktarilan: kaynak === 'red' ? { sutun: 'red_id', kimlik: (x) => redOku(x)?.smartesId ?? null } : null,
   }).then(async (r) => {
     // 4277: doğrudan kipte okunan fire aynı turda yazılır.
     if (kaynak === 'red' && r.tur === 'okundu') await vt.tx((db) => sayimlariYaz(db, o.saat()));

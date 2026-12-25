@@ -5,7 +5,7 @@ import type { SmartesGonderCevabi, SmartesGonderimOnizlemesi } from '#paylasilan
 import type { SmartesSayilarCevabi, SmartesSayilariAlCevabi } from '#paylasilan/sozlesme/smartes-elle-sayim.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
-import { useSmartesPlanBildirimi } from './SmartesIslemleri.tsx';
+import { SmartesIslemMenusu, useSmartesPlanBildirimi } from './SmartesIslemleri.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 5099: SmartES rozeti menü açar; gönderme yetkisi olmayan rozeti düğmesiz görür. Veriler uydurmadır.
@@ -163,15 +163,20 @@ describe('5099 SmartES üretim sayıları', () => {
   ] };
   const alCevabi = (ek: Partial<SmartesSayilariAlCevabi>): SmartesSayilariAlCevabi =>
     ({ okunan: '2026-12-25T09:00:00.000Z', devam: null, hata: null, hataliOkundu: true, yazilan: 0, onayda: 0, bekleyen: 0, yazilamayan: 0, ...ek });
-  const sayilarKur = async (kisi: typeof OKUYUCU, sayilar: Partial<SmartesSayilarCevabi> = {}, cevaplar: SmartesSayilariAlCevabi[] = []) => {
+  const sayilarKur = async (kisi: typeof OKUYUCU, sayilar: Partial<SmartesSayilarCevabi> = {}, cevaplar: (SmartesSayilariAlCevabi | null)[] = [], adimdan = false) => {
     const istekler = sunucuKur(kisi, {
       'GET /uretim-emirleri': () => json(200, { emirler: [{ ...PLANLI, id: 1, emirNo: 'EM-1' }] }),
       'GET /smartes/emir-durumlari': () => json(200, { emirler: DURUMLAR } satisfies SmartesEmirDurumlariCevabi),
       'GET /smartes/sayilar/1': () => json(200, { ...SAYILAR, ...sayilar }),
-      'POST /smartes/sayilari-al': () => json(200, cevaplar.shift()),
+      'POST /smartes/sayilari-al': () => { const c = cevaplar.shift(); return c == null ? json(500, { kod: 'SUNUCU', mesaj: 'ORN kopma' }) : json(200, c); },
     });
-    ac(ekran, '/uretim-emirleri');
-    await menuAc('EM-1');
+    if (adimdan) {
+      ac([{ yol: '/uretim-emirleri', ekran: () => <SmartesIslemMenusu bilgi={{ emirId: 1, adimlar: [DURUMLAR[0]!.adimlar[1]!] }} opNo={20} rozet={() => 'Rozet'} /> }], '/uretim-emirleri');
+      fireEvent.click(await screen.findByRole('button', { name: 'OP 20 SmartES işlemleri' }));
+    } else {
+      ac(ekran, '/uretim-emirleri');
+      await menuAc('EM-1');
+    }
     fireEvent.click(await screen.findByRole('menuitem', { name: /Üretim sayılarını göster/ }));
     const pencere = await screen.findByRole('dialog', { name: /EM-1: SmartES üretim sayıları/ });
     return { istekler, pencere };
@@ -195,6 +200,43 @@ describe('5099 SmartES üretim sayıları', () => {
     expect(istekler.filter((i) => i.yol === '/smartes/sayilari-al').map((i) => i.govde)).toEqual([{ emirId: 1, devam: null }, { emirId: 1, devam: '2026-12-20T09:00:00.000Z' }]);
   });
 
+  it('adım rozetinden açılsa da alınacak bütün adımlar listelenir', async () => {
+    const { istekler, pencere } = await sayilarKur(ALAN, {}, [alCevabi({ yazilan: 4 })], true);
+    for (const op of ['OP 10', 'OP 20', 'OP 30']) expect(satir(pencere, op)).toContain('Torna');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sayıları CORE\'a al' }));
+    await within(pencere).findByText('4 adet CORE\'a yazıldı.');
+    expect(istekler.filter((i) => i.yol === '/smartes/sayilari-al').map((i) => i.govde)).toEqual([{ emirId: 1, devam: null }]);
+  });
+
+  it('sonraki parça düşerse o ana kadar yazılan söylenir; ilk istek düşerse yalnız hata çıkar', async () => {
+    const { pencere } = await sayilarKur(ALAN, {}, [alCevabi({ yazilan: 3, devam: '2026-12-20T09:00:00.000Z' }), null, null]);
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Sayıları CORE\'a al' }));
+    await within(pencere).findByText('3 adet CORE\'a yazıldı.');
+    expect(within(pencere).getByText(/anına kadar okundu, sonrası okunamadı: ORN kopma/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sayıları CORE\'a al' }));
+    await within(pencere).findByText('ORN kopma');
+    expect(within(pencere).queryByText(/adet CORE'a yazıldı/)).toBeNull();
+  });
+
+  it('hatalı adet bilinmiyorsa eşit sağlam "Aynı" sayılmaz', async () => {
+    const { pencere } = await sayilarKur(ALAN, { adimlar: [sayi(11, 10, { smartes: { saglam: 20, hatali: null } })] });
+    expect(satir(pencere, 'OP 10')).toMatch(/Sağlam aynı/);
+  });
+
+  it('telefonda farkı ya da notu olan adım önce gelir', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const ayni = { smartes: { saglam: 5, hatali: 0 }, core: { saglam: 5, hatali: 0 } };
+    const { pencere } = await sayilarKur(ALAN, { adimlar: [sayi(11, 10, ayni), sayi(12, 20, { ...ayni, neden: 'ORN not' }), sayi(13, 30)] }, [], true);
+    expect(within(pencere).getAllByRole('row').flatMap((r) => /OP \d+/.exec(r.textContent ?? '')?.[0] ?? [])).toEqual(['OP 20', 'OP 30', 'OP 10']);
+  });
+
+  it('azalan adet düşüldü diye, kapalı hatalı okuması ayrıca söylenir', async () => {
+    const { pencere } = await sayilarKur(ALAN, {}, [alCevabi({ yazilan: -2, hataliOkundu: false })]);
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Sayıları CORE\'a al' }));
+    await within(pencere).findByText('SmartES adedi azalmış: CORE\'dan 2 adet düşüldü.');
+    expect(within(pencere).getByText('Hatalı adet okuması kapalı; hatalılar alınmadı.')).toBeTruthy();
+  });
+
   it('okuma yarıda kalırsa nereye kadar okunduğu yazılır', async () => {
     const { pencere } = await sayilarKur(ALAN, {}, [alCevabi({ yazilan: 2, hata: 'SmartES yanıt vermedi' })]);
     fireEvent.click(await within(pencere).findByRole('button', { name: 'Sayıları CORE\'a al' }));
@@ -205,6 +247,7 @@ describe('5099 SmartES üretim sayıları', () => {
     const { pencere } = await sayilarKur(ALAN, { alinmaz: 'SmartES sayım aktarımı kapalı' });
     expect((await within(pencere).findByRole<HTMLButtonElement>('button', { name: 'Sayıları CORE\'a al' })).disabled).toBe(true);
     expect(await within(pencere).findByText(/Sayılar alınamaz: SmartES sayım aktarımı kapalı/)).toBeTruthy();
+    expect(within(pencere).queryByText(/yazılmamış adedi alınır/)).toBeNull();
     cleanup();
     const okuyan = await sayilarKur(OKUYUCU);
     await within(okuyan.pencere).findByText(/OP 10/);

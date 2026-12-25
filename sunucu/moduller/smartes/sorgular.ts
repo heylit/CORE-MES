@@ -1274,12 +1274,15 @@ export async function sonraOkunanlar(db: Db, durum: readonly number[], red: read
   return { durum: await oku('smartes_is_emri_durumu', durum), red: await oku('smartes_red', red) };
 }
 
-// 5099: verilen andan sonra sayım farkı yazılmış durum satırları.
-export async function sonraSayilanlar(db: Db, smartesIdleri: readonly number[], an: Date): Promise<Set<number>> {
+// 5099: verilen andan sonra sayım farkı yazılmış kayıtlar; durum satırı smartes_id, red satırı red_id ile bağlıdır.
+export type SayimKaynagiSutunu = 'smartes_id' | 'red_id';
+export async function sonraSayilanlar(db: Db, sutun: SayimKaynagiSutunu, smartesIdleri: readonly number[], an: Date): Promise<Set<number>> {
   if (smartesIdleri.length === 0) return new Set();
-  const r = await db.sorgu<{ id: number }>('SELECT DISTINCT smartes_id::float8 AS id FROM smartes_adet_onayi WHERE smartes_id = ANY($1::bigint[]) AND olusma > $2', [smartesIdleri, an]);
+  const r = await db.sorgu<{ id: number }>(`SELECT DISTINCT ${sutun}::float8 AS id FROM smartes_adet_onayi WHERE ${sutun} = ANY($1::bigint[]) AND olusma > $2`, [smartesIdleri, an]);
   return new Set(r.map((x) => x.id));
 }
+
+export const baglantiyiYokla = async (db: Db): Promise<void> => { await db.sorgu('SELECT 1'); };
 
 export async function ilkGonderimAni(db: Db, isEmriIdleri: readonly number[]): Promise<Date | null> {
   return (await db.tek<{ an: Date | null }>('SELECT min(olusma) AS an FROM smartes_giden WHERE is_emri_id = ANY($1::int[])', [isEmriIdleri]))?.an ?? null;
@@ -1626,12 +1629,14 @@ export function yazilamayanSayimlar(db: Db, isEmriIdleri: readonly number[] | nu
       ORDER BY x.id`, [isEmriIdleri]);
 }
 
-// 4770: adımların CORE'a yazılmamış bütün satırları (yazılamayan ve bekleyen); ayrım `yazilamayanSayimlar` ile aynı koşuldur.
-export type AcikSayimSatiri = Omit<YazilamayanSatir, 'olusma'> & { dogrudan: boolean; yazilamayan: boolean };
+// 4770: adımların CORE'a yazılmamış bütün satırları (yazılamayan ve bekleyen); ayrım `yazilamayanSayimlar` ile, kişi kararı
+// bekleyenler doğrudan kipin "Onay bekliyor" görünümüyle aynı koşuldur.
+export type AcikSayimSatiri = Omit<YazilamayanSatir, 'olusma'> & { dogrudan: boolean; yazilamayan: boolean; karar: boolean };
 export async function acikSayimlar(db: Db, isEmriIdleri: readonly number[]): Promise<AcikSayimSatiri[]> {
   if (isEmriIdleri.length === 0) return [];
   return db.sorgu<AcikSayimSatiri>(
-    `SELECT x."isEmriId", x.tur, x.adet, x.bekleme, x.hata, o.smartes_kullanici AS "kullaniciKodu", x.dogrudan, (${gorunumKosulu('yazilamayan', 'dogrudan')}) AS yazilamayan
+    `SELECT x."isEmriId", x.tur, x.adet, x.bekleme, x.hata, o.smartes_kullanici AS "kullaniciKodu", x.dogrudan, (${gorunumKosulu('yazilamayan', 'dogrudan')}) AS yazilamayan,
+            (${gorunumKosulu('bekliyor', 'dogrudan')}) AS karar
        FROM (${ONAY_SECIMI} WHERE o.durum IN ('bekliyor', 'hata') AND ${adimKosulu('$1')}) x
        JOIN smartes_adet_onayi o ON o.id = x.id
       ORDER BY x.id`, [[...isEmriIdleri]]);
