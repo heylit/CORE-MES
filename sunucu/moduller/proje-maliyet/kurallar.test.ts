@@ -244,6 +244,7 @@ describe('proje-maliyet kuralları', () => {
     // Kalem 98: kaynağın 97 sağlamı önce sayılır, telafiye 1 kalır; kalemi dolduran kaynakta telafiye hiç kalmaz.
     assert.deepEqual(plan(98, [e(1, 'bitti', 100, 97)], [t(1, 'planli', 3)]), [[1, 97], [90, 1]]);
     assert.deepEqual(plan(95, [e(1, 'bitti', 100, 97)], [t(1, 'planli', 3)]), [[1, 95]]);
+    assert.deepEqual(plan(98, [e(1, 'bitti', 100, 97)], [t(1, 'planli', 1, null, 91), t(1, 'planli', 2, null, 92)]), [[1, 97], [91, 1]], 'kalan 1 adet iki telafiye birden yazılmaz');
   });
 
   test('PM-39 (1398 a): faturalanan oran sipariş tutarına oranla; iade düşülür, oran 1\'i geçmez; tutar bilinmezse bilinmez', () => {

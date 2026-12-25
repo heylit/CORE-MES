@@ -161,6 +161,14 @@ describe('plan kaynak okuması: sipariş bedeli (gerçek PostgreSQL, 1460 a, 146
       return [kaynak, telafi, rework].map((id) => g[String(id)]?.gelir);
     };
     assert.deepEqual(await gelirler(), [1000, 0, 0], 'kaynak açık: gelir kaynakta');
+    // Alt parça kolu (adedi parça, mamulü üst emrin adedinde) da ayrıca gelir almaz.
+    const { emir_turu: tur } = (await ortam!.sahip.tek<{ emir_turu: string }>('SELECT emir_turu FROM uretim_emri WHERE id = $1', [kaynak]))!;
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET emir_turu = $3, ust_emir_id = $2, bolunme_sira = 1, parca_emir_id = $2, parca_carpani = 2 WHERE id = $1', [rework, kaynak, tur]);
+    // Kalemde boş yer varken de: 20'lik kalemin 10'u kaynaktadır, kolun adedi kalanı doldurmaz.
+    const satirMiktari = (m: number) => ortam!.sahip.sorgu('UPDATE siparisler_siparis_satiri SET miktar = $2 WHERE id = (SELECT siparis_satiri_id FROM uretim_emri WHERE id = $1)', [kaynak, m]);
+    await satirMiktari(20);
+    assert.deepEqual(await gelirler(), [1000, 0, 0], 'alt parça kolu');
+    await satirMiktari(10);
     // Kaynak 8 sağlamla biter ve plandan düşer: eksik 2 adedin geliri telafidedir (telafi 3 adet, fazlası gelir taşımaz).
     await ortam!.sahip.tx(async (db) => {
       await db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '2 hours', bitis = now() - interval '1 hour', saglam_adet = 8 WHERE id = $1", [acilan[0]]);
