@@ -55,10 +55,10 @@ describe('Şimdi satırı (4870 T2)', () => {
       if (state !== 'setup') expect(sira.indexOf('olc')).toBeGreaterThanOrEqual(0);
       expect(sira.indexOf('olc')).toBeLessThan(sira.indexOf('Malzeme geldi [Teslim al]'));
     });
-    it('biten parça hedef dolunca Bitir\'den sonra, iş bitince sıradaki işten önce gönderilir', () => {
+    it('biten parça hedef dolunca Bitir\'den sonra, iş bitince sıradaki işten önce teslim edilir', () => {
       expect(l({ good: 6 }, { malzemeIsleri: [GONDER] })).toEqual(['surer']);
-      expect(l({ good: 20 }, { malzemeIsleri: [ISTE, GONDER], hedefDolu: true })).toEqual(['Malzeme eksik [İste (2)]', 'hedef', 'Biten parçayı gönder [Gönder]']);
-      expect(l({ state: 'done', good: 20 }, { malzemeIsleri: [AL, GONDER] })).toEqual(['Biten parçayı gönder [Gönder]', 'bitti']);
+      expect(l({ good: 20 }, { malzemeIsleri: [ISTE, GONDER], hedefDolu: true })).toEqual(['Malzeme eksik [İste (2)]', 'hedef', 'Biten parçayı teslim et [Teslim et]']);
+      expect(l({ state: 'done', good: 20 }, { malzemeIsleri: [AL, GONDER] })).toEqual(['Biten parçayı teslim et [Teslim et]', 'bitti']);
       expect(l({ state: 'done', good: 20 }, { malzemeIsleri: [] })).toEqual(['bitti']);
     });
     it('okunmadıysa söylenmez; yetki yoksa cümle düğmesiz kalır', () => {

@@ -112,7 +112,7 @@ test.describe('sağdaki panel', () => {
 test.describe('yatay telefon', () => {
   test.use({ hesap: 'ornek.operator1' });
   for (const [en, boy, buyuk] of [[740, 360, false], [667, 375, false], [844, 390, false], [844, 390, true]] as const) {
-    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: iş ve sayaç solda, tuşlar ve sekmeler sağda; ölçü kutusu ve Kaydet kaydırmadan görünür`, async ({ page, ac }, bilgi) => {
+    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: sekmeler, iş ve sayaç solda, tuşlar ve iş akışı sağda; ölçü kutusu ve Kaydet kaydırmadan görünür`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g360', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       if (buyuk) await yazi130(page);

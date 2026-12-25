@@ -43,8 +43,9 @@ export function yerdenAlinacak(m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | '
 
 export const acikIstek = (d: string): boolean => d !== 'teslim' && d !== 'iptal';
 
-export function isMalzemeDurumu(c: IsMalzemeleriCevabi, gelenler: readonly Teslim[], istasyonId: number, uretimEmriId: number): IsMalzemeDurumu {
-  const isler = c.isler.filter((x) => x.uretimEmriId === uretimEmriId);
+// Aynı istasyonda emrin birden çok adımı olabilir: opNo verilince girdi yalnız o adımındır; bilinmiyorsa (null) emrin buradaki bütün adımlarının.
+export function isMalzemeDurumu(c: IsMalzemeleriCevabi, gelenler: readonly Teslim[], istasyonId: number, uretimEmriId: number, opNo: number | null = null): IsMalzemeDurumu {
+  const isler = c.isler.filter((x) => x.uretimEmriId === uretimEmriId && (opNo === null || x.opNo === opNo));
   const malzemeler = isler.flatMap((x) => x.malzemeler);
   let eksik = 0;
   let istendi = 0;
@@ -107,20 +108,26 @@ export const useIsMalzemeleri = (istasyonId: number | null, uretimEmriId: number
   retry: false,
 });
 
-// İstasyon kodla gelir (terminal istasyonu koduyla bilir); kişinin kapsamındaki istasyonlardan kimliğe çevrilir. Kapsamda değilse null.
-export function useIsMalzemeDurumu(istasyonKodu: string | null, uretimEmriId: number | null): { durum: IsMalzemeDurumu | null; istasyonId: number | null } {
+// Kişinin kapsamındaki istasyonlar ve bekleyen teslimler; malzeme yetkisi yoksa okunmaz.
+export function useTeslimKutusu(gerekli: boolean) {
   const yetkili = (useOturum().data?.islemler ?? []).includes('stok.istek');
   const kutu = useQuery({
     queryKey: TESLIM_KUTUSU,
     queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu'),
-    enabled: yetkili && istasyonKodu !== null && uretimEmriId !== null,
+    enabled: yetkili && gerekli,
     refetchInterval: 60_000,
     retry: false,
   });
+  return { kutu, yetkili };
+}
+
+// İstasyon kodla gelir (terminal istasyonu koduyla bilir); kişinin kapsamındaki istasyonlardan kimliğe çevrilir. Kapsamda değilse null.
+export function useIsMalzemeDurumu(istasyonKodu: string | null, uretimEmriId: number | null, opNo: number | null = null): { durum: IsMalzemeDurumu | null; istasyonId: number | null } {
+  const { kutu } = useTeslimKutusu(istasyonKodu !== null && uretimEmriId !== null);
   const istasyonId = kutu.data?.istasyonlar.find((i) => i.kod === istasyonKodu)?.id ?? null;
   const liste = useIsMalzemeleri(istasyonId, uretimEmriId);
   if (istasyonId === null || uretimEmriId === null || !kutu.data || !liste.data) return { durum: null, istasyonId };
-  return { durum: isMalzemeDurumu(liste.data, kutu.data.gelenler, istasyonId, uretimEmriId), istasyonId };
+  return { durum: isMalzemeDurumu(liste.data, kutu.data.gelenler, istasyonId, uretimEmriId, opNo), istasyonId };
 }
 
 export function useBaslatmaMalzemesi(istasyonKodu: string | null, uretimEmriId: number | null): { durum: BaslatmaMalzemesi; istasyonId: number | null } {

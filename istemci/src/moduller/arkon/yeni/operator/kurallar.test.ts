@@ -424,7 +424,7 @@ describe('telefon sekmeleri', () => {
   it('dört sekme hep aynı sırada; sayı rozette ve adında, sıfırda ikisi de yok', () => {
     const l = telefonSekmeleri({ olcu: 2, isler: 0, bildirim: 1 });
     expect(l.map((x) => [x.id, x.l, x.n, x.ad])).toEqual([
-      ['prod', 'İşim', null, 'İşim'], ['draw', 'Resim ve ölçü', 2, 'Resim ve ölçü, 2 ölçü bekliyor'], ['queue', 'Sıradaki', null, 'Sıradaki'], ['bild', 'Bildirim', 1, 'Bildirim, 1 bildirim'],
+      ['prod', 'İşim', null, 'İşim'], ['draw', 'Resim', 2, 'Resim ve ölçü, 2 ölçü bekliyor'], ['queue', 'Sıradaki', null, 'Sıradaki'], ['bild', 'Bildirim', 1, 'Bildirim, 1 bildirim'],
     ]);
   });
   it('talimat, rota, tür paneli, Özetim ve Analiz İşim sekmesindedir', () => {

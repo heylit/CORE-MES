@@ -40,6 +40,9 @@ const ekran = async () => screen.findByRole('region', { name: 'Aktif iş emri' }
 // 4637: genişte iş ayrıntısı (panel, talimatlar, teknik resim) sağ kenardaki açılır sekmelerden pencerede açılır.
 const acilirDugme = async (ad: RegExp) => within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, { timeout: 10000 })).findByRole('button', { name: ad }, { timeout: 10000 });
 const acilirAc = async (ad: RegExp) => { fireEvent.click(await acilirDugme(ad)); };
+// 5114: emir bağı olan işte talimatlar alttaki iş akışının Hazırlık adımından açılır.
+const hazirlikAdimi = async () => within(await screen.findByRole('navigation', { name: /^İşin adımları: / }, { timeout: 10000 })).findByRole('button', { name: /^Hazırlık/ }, { timeout: 10000 });
+const hazirlikAc = async () => { fireEvent.click(await hazirlikAdimi()); };
 // 4637 F: sıra şeridi yok; işler alttaki rıhtımın "İşler" düğmesinden İş ayrıntısı penceresinde açılır.
 const islerPenceresi = async () => { await acilirAc(/^Sıradaki/); return screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, { timeout: 10000 }); };
 const isSatirlari = (p: HTMLElement) => within(p).getAllByRole('row').filter((r) => /IE-/.test(r.textContent ?? ''));
@@ -1307,7 +1310,7 @@ describe('A1 Üretim Terminali hazırlık listesi (2079-1 b)', () => {
     expect(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }).getAttribute('aria-disabled')).not.toBe('true');
     expect(screen.queryByRole('tab', { name: /^Hazırlık/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Hazırlık' })).toBeNull();
-    await acilirAc(/^Talimatlar/);
+    await hazirlikAc();
     expect(screen.queryByRole('tab', { name: /^Hazırlık/ })).toBeNull();
     expect(screen.getByRole('tab', { name: /^Talimatlar/ })).toBeTruthy();
   }, 40000);
@@ -1361,7 +1364,7 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
     expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
   }, 40000);
 
-  it('talimat gerekmiyorsa Başlat tam sayfa açmaz; Talimatlar sekmesindeki "Tam sayfa" onaysız açılır', async () => {
+  it('talimat gerekmiyorsa Başlat tam sayfa açmaz; Hazırlık adımındaki "Tam sayfa" onaysız açılır', async () => {
     const { okundu } = kur('gerekmez');
     await ekran();
     // 4168: Başlat iş ve tesis okumaları bitene dek pasiftir; tek başına ya da ilk koşan test pasif düğmeye basıyordu.
@@ -1371,7 +1374,7 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
     expect(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Malzeme kartını okut' })).getAllByRole('button', { name: /Kapat|Vazgeç|İptal/ })[0]!);
-    await acilirAc(/^Talimatlar/);
+    await hazirlikAc();
     fireEvent.click(await screen.findByRole('button', { name: 'Tam sayfa' }));
     const p = await screen.findByRole('dialog', { name: 'Talimat · UE-DENEME-97' });
     expect(within(p).queryByRole('button', { name: /Okudum, anladım/ })).toBeNull();
@@ -1440,7 +1443,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     const { istekler, atlama } = talimatliIs([adim(1, 'ORN aparatı bağla', 'on_hazirlik', true, true), adim(2, 'Talaşı temizle', 'bitis', true)]);
     await ekran();
     const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
-    expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
+    expect(await hazirlikAdimi()).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     expect(screen.queryByRole('dialog', { name: /zorunlu madde eksik/ })).toBeNull();
@@ -1465,7 +1468,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     talimatliIs([adim(2, 'Talaşı temizle', 'bitis', true)], false);
     await ekran();
     const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
-    expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
+    expect(await hazirlikAdimi()).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     await kartlaBaslat();
@@ -1481,7 +1484,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     talimatliIs([]);
     await ekran();
     const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
-    expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
+    expect(await hazirlikAdimi()).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     await kartlaBaslat();
@@ -1510,7 +1513,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
       ? (isaretler.push(JSON.parse(String(istek?.body))), new Promise<Response>((r) => { birak = r; }))
       : asil(adres, istek)));
     await ekran();
-    await acilirAc(/^Talimatlar/);
+    await hazirlikAc();
     fireEvent.click(await screen.findByRole('button', { name: 'ORN aparatı bağla · zorunlu' }, { timeout: 10000 }));
     const isaretli = await screen.findByRole('button', { name: 'ORN aparatı bağla · zorunlu · işareti kaldır' });
     fireEvent.click(isaretli);
@@ -2673,9 +2676,9 @@ describe('A1 Üretim Terminali telefonda bildirim (4870)', () => {
   }, 40000);
 });
 
-// 4637 D5c, 4698: telefonda sayım alanında önce tüpler (Teslim al, Teslim et), sonra Düzelt, en sonda etiket satırı.
+// 4637 D5c, 5114: telefonda sayım alanında yalnız Düzelt kalır; malzeme sayıları iş akışının açtığı görünümdedir.
 describe('A1 Üretim Terminali telefonda Düzelt (4637 D5c)', () => {
-  it('telefonda Düzelt grubu iş kartının hemen altında, Teslim al ve Teslim et ondan sonra; sayacın altında ayrıca çizilmez (4696 a)', async () => {
+  it('telefonda Düzelt grubu iş kartının hemen altında, malzeme tüpü yok; sayacın altında ayrıca çizilmez (4696 a)', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
     try {
@@ -2684,8 +2687,8 @@ describe('A1 Üretim Terminali telefonda Düzelt (4637 D5c)', () => {
       arkonAc('/uretim-terminali');
       const grup = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-sp-alan .tc-ay1-duzelt-yuva .tc-ay1-tuslar[data-grup]'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
       expect(within(grup).getByRole('button', { name: /Toplu giriş/ })).toBeTruthy();
-      const tup = await waitFor(() => { const e = document.querySelector('.tc-sp-alan .tc-sp-tupler'); expect(e).not.toBeNull(); return e; }, { timeout: 10000 });
-      expect(grup.compareDocumentPosition(tup!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(await screen.findByRole('navigation', { name: 'İşin adımları: UE-DENEME-78' })).toBeTruthy();
+      expect(document.querySelector('.tc-sp-tupler')).toBeNull();
       expect(document.querySelector('.tc-ik')!.compareDocumentPosition(grup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(document.querySelector('.tc-ay1-sayac > .tc-ay1-tuslar')).toBeNull();
     } finally {
@@ -2848,10 +2851,10 @@ describe('4320 D4 önceki üretimden notlar şeridi', () => {
     return seritIstekleri;
   };
 
-  it('terminalde Talimatlar sekmesinde işin adımına ait şerit ve Okudum düğmesi çizilir', async () => {
+  it('terminalde Hazırlık adımında işin adımına ait şerit ve Okudum düğmesi çizilir', async () => {
     const seritIstekleri = kur(ISTASYONLU, '/uretim-terminali');
     await ekran();
-    await acilirAc(/^Talimatlar/);
+    await hazirlikAc();
     const serit = await screen.findByRole('region', { name: 'Önceki üretimden notlar' }, { timeout: 10000 });
     expect(within(serit).getByRole('button', { name: 'Okudum, uygulanacak' })).toBeTruthy();
     expect(seritIstekleri.some((a) => a.endsWith('/uretim-emirleri/98/is-emirleri/980/ders-seridi'))).toBe(true);

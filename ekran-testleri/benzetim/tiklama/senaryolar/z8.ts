@@ -32,7 +32,7 @@ export const z8: TiklamaSenaryosu = {
     const [t1, t2] = s.tesisler as [typeof s.tesis, typeof s.tesis];
     type Is = Awaited<ReturnType<typeof terminaldeEmir>>;
     let tabletIsi!: Is, telefonIsi!: Is, tablet!: Terminal, telefon!: Terminal, kopuk!: Kopukluk;
-    const iyi = (ne: string, t: () => Terminal, adet: number): Promise<void> => s.esit(ne, adet, async () => (await t().sayilar()).iyi);
+    const iyi = (ne: string, t: () => Terminal, adet: number): Promise<void> => s.esit(ne, adet, () => t().iyi());
     const sunucuda = (is: Is, adet: number): Promise<void> => s.esit('Sunucuda OP 10', adet, async () => (await sayimlar(i, is.emir.id))[10] ?? 0);
     const say = async (t: Terminal, is: Is): Promise<Kopukluk> => {
       await t.baslat();

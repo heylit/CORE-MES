@@ -52,6 +52,8 @@
 }
 .tc-ay1-diger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-ay1-diger > .tc-ay1-ust-yazi { flex: none; }
+/* Tek düğme: telefonda da tek satırdır, yarısı alt bölgenin arkasında kalmaz. */
+.tc-ay1-dar .tc-ay1-uretim .tc-ay1-diger > .tc-orb { flex-direction: row; gap: var(--b-2); padding: 0 var(--b-3); }
 .tc-ay1-resim-isi { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-2); margin: 0; font-size: var(--yazi-s); color: var(--muted); }
 .tc-ay1-resim-isi b { color: var(--ink); }
 .tc-ay1-ust-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
@@ -64,7 +66,7 @@
 .tc-ay1-mini-gorev em { flex: none; font-style: normal; }
 .tc-ay1-dar .tc-ay1-alt > .tc-ay1-geri-al { margin: var(--b-2) var(--b-2) 0; }
 .tc-ay1-neden[data-suren] { border-color: var(--sig); }
-/* Malzeme ve Gönder: işin satırları üstte, seçili işin olmayanlar "Diğer"de. */
+/* Malzeme: işin satırları üstte, seçili işin olmayanlar "Diğer"de. */
 .tc-ay1-malzeme { display: grid; align-content: start; gap: var(--b-4); min-inline-size: 0; }
 .tc-ay1-malzeme > section { display: grid; gap: var(--b-2); min-inline-size: 0; padding-block-start: var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge2); }
 .tc-ay1-malzeme h3 { margin: 0; }

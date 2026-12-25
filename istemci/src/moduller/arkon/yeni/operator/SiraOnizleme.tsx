@@ -27,10 +27,11 @@ export function SiraOnizleme({ is, don, gec, sayac }: { is: Is; don: () => void;
 }
 
 // Önizleme açıkken alttaki düğmelerin üstünde durur: düğmeler seçilen işe değil ekrandaki işe yazar; adı yazmazsa operatör seçtiği işe saydığını sanır.
-export function YazilanIs({ is }: { is: Is }) {
+// Düğme yokken (biten iş, yetkisiz kişi) alttaki iş akışı yine ekrandaki işindir; adı o zaman da yazar.
+export function YazilanIs({ is, yazar }: { is: Is; yazar: boolean }) {
   return (
     <p className="tc-ik-yazilan" role="note">
-      <span className="tc-ik-yazilan-ad">Düğmeler bu işe yazar: <b>{is.part || is.no}</b></span>
+      <span className="tc-ik-yazilan-ad">{yazar ? 'Düğmeler bu işe yazar' : 'Adımlar bu işin'}: <b>{is.part || is.no}</b></span>
       {is.part || is.op ? <span className="tc-ik-ikincil">{is.part ? <span className="tc-ay1-mono">{is.no}</span> : null}{is.op ? <span>{is.op}</span> : null}</span> : null}
     </p>
   );

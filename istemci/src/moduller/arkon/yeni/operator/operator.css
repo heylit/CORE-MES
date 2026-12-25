@@ -2043,6 +2043,11 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   --s: var(--b-5); --orb-hale: var(--pay-ince); position: relative; grid-template-columns: auto; justify-items: center; row-gap: var(--b-1);
   min-block-size: var(--dokunma-ana); padding: calc(var(--yazi-xs) + var(--b-2)) var(--b-1);
 }
+/* Simge ve yazı satırları üç düğmede ortaktır: "İşi Başlat" iki satıra inince simgesi yandakilerden yukarı kaymaz. */
+.tc-ay1-genis .tc-ay1-f-sag .tc-orblar { grid-template-rows: auto auto; }
+.tc-ay1-genis .tc-ay1-f-sag .tc-orblar > .tc-orb { grid-row: span 2; grid-template-rows: subgrid; }
+.tc-ay1-genis .tc-ay1-f-sag .tc-orblar > .tc-orb > .tc-orb-yuz { grid-row: 1; align-self: end; }
+.tc-ay1-genis .tc-ay1-f-sag .tc-orblar > .tc-orb > .tc-orb-etiket { grid-row: 2; align-self: start; }
 .tc-ay1-genis .tc-ay1-f-sag .tc-orb > .tc-orb-yuz { grid-row: auto; inline-size: var(--s); block-size: var(--s); border: 0; background: none; box-shadow: none; }
 .tc-ay1-genis .tc-ay1-f-sag .tc-orb .tc-orb-yuz .tc-simge { inline-size: 100%; block-size: 100%; }
 .tc-ay1-genis .tc-ay1-f-sag .tc-orb .tc-orb-etiket { justify-self: center; font-size: var(--yazi-m); }
@@ -2088,32 +2093,6 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 /* Telefonda "Düzelt" başlığı satır yemesin (sayaç ve Toplu giriş ilk ekranda, M15): grup adı ekran okuyucuda, ayrım kesik çizgiyle. */
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] { padding-block-start: var(--cizgi-orta); border-block-start: var(--cizgi-ince) dashed var(--edge2); }
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar[data-grup] > .tc-ay1-tuslar-baslik { display: none; }
-
-/* 4637 F (D4): bekleyen malzeme sol alanın altında. Özet satırı her genişte ("Gelen n · Çıkan m", dokununca sepet penceresi); tablo ancak
-   pencere boyu 900 px ve üstündeyken (sayaç ve tuşlar ilk ekranda kalsın). Satırın eylemi aynı pencereyi açar. */
-.tc-ay1-bekleyen-malzeme { display: none; }
-.tc-ay1-genis .tc-ay1-f-sol > .tc-ay1-bekleyen-malzeme {
-  display: flex; flex-direction: column; gap: var(--b-2); flex: 0 0 auto; padding-block-start: var(--b-2); border-block-start: var(--cizgi-ince) solid var(--edge2);
-}
-.tc-ay1-bekleyen-ozet {
-  display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); padding-inline: var(--b-2); border: var(--cizgi-ince) solid var(--edge2);
-  border-radius: var(--yari-3); background: var(--panel-solid); color: var(--ink); font: inherit; text-align: start;
-}
-.tc-ay1-bekleyen-ozet > span { flex: 1 1 auto; color: var(--muted); white-space: nowrap; }
-.tc-ay1-bekleyen-tablo { display: none; inline-size: 100%; border-collapse: collapse; font-size: var(--yazi-s); }
-@media (min-height: 900px) {
-  .tc-ay1-genis .tc-ay1-bekleyen-tablo { display: table; }
-}
-.tc-ay1-bekleyen-tablo th { padding: var(--b-1); font-size: var(--yazi-xs); font-weight: 700; text-align: start; text-transform: uppercase; color: var(--muted); }
-.tc-ay1-bekleyen-tablo td { padding: var(--b-1); border-block-start: var(--cizgi-ince) solid var(--edge2); vertical-align: middle; }
-.tc-ay1-bekleyen-tablo td:first-child { white-space: nowrap; }
-.tc-ay1-bekleyen-yon { display: inline-flex; align-items: center; gap: var(--b-1); }
-.tc-ay1-bekleyen-tablo td:last-child { text-align: end; }
-.tc-ay1-bekleyen-eylem {
-  min-block-size: var(--dokunma); padding-inline: var(--b-3); border: var(--cizgi-orta) solid var(--done); border-radius: var(--yari-3);
-  background: var(--panel-solid); color: var(--done); font: inherit; font-weight: 700; white-space: nowrap;
-}
-.tc-ay1-bekleyen-tablo tr[data-yon="cikan"] .tc-ay1-bekleyen-eylem { border-color: var(--run); color: var(--run); }
 
 /* 4637 F2 a (D5): duraklamış ya da durmuş işte sayım tuşlarının yerinde tek büyük Devam et (mavi: İyi +1 yeşilinden ayrı, çift dokunuş sayılmasın); son sayımın Geri al'ı tuşların altında. */
 .tc-ay1-genis .tc-ay1-f-sag > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus[data-tur="devam"] {
