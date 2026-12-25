@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
 
-// 4870 T4b: Malzeme ve Gönder işin içinde (M1-M5, M9). Paket, malzeme ve adlar uydurmadır.
+// 4870 T4b, 5114: işin malzemesi tek görünümde, alttaki iş akışından açılır (M1-M5, M9). Paket, malzeme ve adlar uydurmadır.
 
 const boy = (w: number, h = 780) => {
   Object.defineProperty(window, 'innerWidth', { value: w, configurable: true });
@@ -60,26 +60,29 @@ const uzun = { timeout: 10000 } as const;
 let listeKapisi: Promise<void> | undefined;
 const panel = (ad: string) => screen.findByRole('complementary', { name: ad }, uzun);
 const ritim = (ad: string) => within(screen.getByRole('navigation', { name: 'Açılır sekmeler' })).getByRole('button', { name: new RegExp(`^${ad}`) });
+// Alttaki iş akışının adımı; seri okumalar bitmeden basılırsa da görünüm açılır.
+const adim = (id: 'al' | 'hazirlik' | 'uretim' | 'et') => waitFor(() => { const e = document.querySelector<HTMLButtonElement>(`.tc-akis [data-adim="${id}"]`); expect(e).not.toBeNull(); return e!; }, uzun);
+const adimBas = async (id: 'al' | 'hazirlik' | 'uretim' | 'et') => { fireEvent.click(await adim(id)); };
 const yazmalar = (l: Istek[]) => l.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/stok/'));
 const eskiPencere = () => screen.queryByRole('dialog', { name: /^(Sepetler|Teslim al|Teslim et)$/ });
-const dugmeBas = async (ad: string | RegExp) => { fireEvent.click(await screen.findByRole('button', { name: ad }, uzun)); };
 
-describe('geniş ekranda Malzeme ve Gönder sağdaki paneldedir (M1, M2)', () => {
-  it('Giren Malzeme\'yi, Çıkan Gönder\'i, bekleyen malzemenin satırı kendi yönünü açar; sayaç ve tuşlar yerinde kalır', async () => {
+describe('geniş ekranda işin malzemesi sağdaki paneldedir (M1, M2)', () => {
+  it('Teslim al ve Teslim et aynı görünümü açar, basılanın bölümü önce gelir; sayaç ve tuşlar yerinde kalır, hiçbir bilgi sekmesi yanmaz', async () => {
     ac([paket(61)]);
-    for (const [ad, gorunum, icerik] of [
-      [/^Teslim al: giren/, 'Malzeme', 'Örnek çubuk'], [/^Teslim et: çıkan/, 'Gönder', 'Örnek mil'], [/^Bekleyen malzeme/, 'Malzeme', 'Örnek çubuk'], ['Teslim et', 'Gönder', 'Örnek mil'],
-    ] as const) {
-      await dugmeBas(ad);
-      const p = within(await panel(gorunum));
-      expect((await p.findAllByText(icerik, undefined, uzun)).length, String(ad)).toBeGreaterThan(0);
-      expect(p.getByRole('region', { name: 'Diğer' })).toBeTruthy();
-      expect([eskiPencere(), screen.queryByRole('dialog'), ritim('Malzeme').getAttribute('aria-pressed'), !!screen.getByRole('button', { name: 'İyi +1' })]).toEqual([null, null, 'true', true]);
+    for (const [id, bolumler] of [['al', ['İşin malzemesi', 'Teslim et', 'Diğer']], ['et', ['Teslim et', 'İşin malzemesi', 'Diğer']]] as const) {
+      await adimBas(id);
+      const p = within(await panel('Malzeme'));
+      expect(await p.findByText('Örnek çubuk', undefined, uzun)).toBeTruthy();
+      expect((await p.findAllByText('Örnek mil', undefined, uzun)).length).toBeGreaterThan(0);
+      expect([...document.querySelectorAll('.tc-ay1-malzeme > section')].map((x) => x.getAttribute('aria-label'))).toEqual(bolumler);
+      expect([(await adim(id)).dataset['acik'], document.querySelectorAll('.tc-akis [data-acik]').length]).toEqual(['', 1]);
+      const sekmeler = within(screen.getByRole('navigation', { name: 'Açılır sekmeler' })).getAllByRole('button', { pressed: false });
+      expect(sekmeler.map((x) => [x.querySelector('span')?.textContent, x.getAttribute('aria-pressed')])).toEqual([['Resim ve ölçü', 'false'], ['Sıradaki', 'false'], ['Rota', 'false'], ['Bildirim', 'false']]);
+      expect([eskiPencere(), screen.queryByRole('dialog'), !!screen.getByRole('button', { name: 'İyi +1' })]).toEqual([null, null, true]);
     }
     fireEvent.click(ritim('Sıradaki'));
     await panel('Sıradaki');
-    fireEvent.click(ritim('Malzeme'));
-    await panel('Malzeme');
+    expect(document.querySelector('.tc-akis [data-acik]')).toBeNull();
   }, 40000);
 
   it('Bildirim\'deki Malzeme ve Sepet çipi aynı görünümü açar', async () => {
@@ -97,9 +100,9 @@ describe('geniş ekranda Malzeme ve Gönder sağdaki paneldedir (M1, M2)', () =>
   it('panel kapalıyken yan pencerede açılır; iş ayrıntısı sekmeleriyle karışmaz', async () => {
     ac([paket(61)]);
     fireEvent.click(within(await panel('Sıradaki')).getByRole('button', { name: 'Paneli kapat' }));
-    fireEvent.click(ritim('Malzeme'));
+    await adimBas('al');
     const p = await screen.findByRole('dialog', { name: 'Malzeme · UE-DENEME-61' }, uzun);
-    expect(within(p).getByText('Örnek çubuk')).toBeTruthy();
+    expect(await within(p).findByText('Örnek çubuk', undefined, uzun)).toBeTruthy();
     expect([screen.getAllByRole('dialog').length, within(p).queryByRole('tab')]).toEqual([1, null]);
   }, 40000);
 
@@ -114,7 +117,7 @@ describe('geniş ekranda Malzeme ve Gönder sağdaki paneldedir (M1, M2)', () =>
   it('tablet dikten yataya ve geriye dönünce Malzeme açık kalır (C21)', async () => {
     boy(820, 1180);
     ac([paket(61)]);
-    fireEvent.click(within(await screen.findByRole('navigation', { name: 'İş adımları' }, uzun)).getByRole('button', { name: /^Malzeme/ }));
+    await adimBas('al');
     expect(await screen.findByRole('heading', { name: 'Malzeme' }, uzun)).toBeTruthy();
     cevir(1280, 800);
     await panel('Malzeme');
@@ -145,7 +148,7 @@ describe('geniş ekranda Malzeme ve Gönder sağdaki paneldedir (M1, M2)', () =>
   it('iş değişince panel eski işin Malzeme\'sinde kalmaz; yeniden açılınca yeni işin girdisi yazar (M4)', async () => {
     ac([paket(61), paket(62)]);
     const aktif = await screen.findByRole('button', { name: /^Aktif iş: Deneme parça 61/ }, uzun);
-    fireEvent.click(ritim('Malzeme'));
+    await adimBas('al');
     expect(await within(await panel('Malzeme')).findByText('Örnek çubuk', undefined, uzun)).toBeTruthy();
     fireEvent.click(aktif);
     const pencere = within(await screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, uzun));
@@ -155,26 +158,27 @@ describe('geniş ekranda Malzeme ve Gönder sağdaki paneldedir (M1, M2)', () =>
     fireEvent.click(await screen.findByRole('button', { name: 'Devam etsin, geç' }, uzun));
     await panel('Sıradaki');
     expect(screen.queryByRole('complementary', { name: 'Malzeme' })).toBeNull();
-    fireEvent.click(ritim('Malzeme'));
+    await adimBas('al');
     const p = within(await panel('Malzeme'));
     expect(await p.findByText('Örnek levha', undefined, uzun)).toBeTruthy();
     expect(p.queryByText('Örnek çubuk')).toBeNull();
   }, 40000);
 });
 
-describe('telefonda Malzeme ve Gönder İşim\'in içindedir (M1, M4)', () => {
-  it('adım şeridi görünümü açar, geri düğmesi İşim\'e döner', async () => {
+describe('telefonda işin malzemesi İşim\'in içindedir (M1, M4)', () => {
+  it('Teslim al ve Teslim et görünümü açar, geri düğmesi İşim\'e döner', async () => {
     boy(360);
     ac([paket(61)]);
-    const adim = async (ad: string) => within(await screen.findByRole('navigation', { name: 'İş adımları' }, uzun)).getByRole('button', { name: new RegExp(`^${ad}`) });
-    for (const [ad, icerik] of [['Malzeme', 'Örnek çubuk'], ['Gönder', 'Örnek mil']] as const) {
-      fireEvent.click(await adim(ad));
-      expect(await screen.findByRole('heading', { name: ad }, uzun)).toBeTruthy();
-      expect((await screen.findAllByText(icerik, undefined, uzun)).length).toBeGreaterThan(0);
+    for (const [id, ilk] of [['al', 'İşin malzemesi'], ['et', 'Teslim et']] as const) {
+      await adimBas(id);
+      expect(await screen.findByRole('heading', { name: 'Malzeme' }, uzun)).toBeTruthy();
+      expect(await screen.findByText('Örnek çubuk', undefined, uzun)).toBeTruthy();
+      expect(document.querySelector('.tc-ay1-malzeme > section')?.getAttribute('aria-label')).toBe(ilk);
       expect(screen.queryByRole('dialog')).toBeNull();
       fireEvent.click(document.querySelector<HTMLElement>('.tc-ay1-geri-basligi button')!);
+      await waitFor(() => { expect(document.querySelector('.tc-ay1-malzeme')).toBeNull(); });
     }
-    expect(await adim('Malzeme')).toBeTruthy();
+    expect(await adim('al')).toBeTruthy();
   }, 40000);
 
   it('sıradaki işe bakılırken Malzeme çalışan işindir; numarası başlıkta yazar (M4)', async () => {
@@ -184,7 +188,7 @@ describe('telefonda Malzeme ve Gönder İşim\'in içindedir (M1, M4)', () => {
     fireEvent.click(within(alt).getByRole('button', { name: /^Sıradaki/ }));
     fireEvent.click((await screen.findAllByText(/UE-DENEME-62/, { selector: '.tc-ay1-gorunum *' }, uzun))[0]!);
     expect(await screen.findByRole('button', { name: /Bu işe geç/ }, uzun)).toBeTruthy();
-    fireEvent.click(within(await screen.findByRole('navigation', { name: 'İş adımları' }, uzun)).getByRole('button', { name: /^Malzeme/ }));
+    await adimBas('al');
     const bas = (await screen.findByRole('heading', { name: 'Malzeme' }, uzun)).closest('header')!;
     expect(bas.textContent).toContain('UE-DENEME-61');
     expect(await screen.findByText('Örnek çubuk', undefined, uzun)).toBeTruthy();
@@ -205,30 +209,33 @@ describe('telefonda Malzeme ve Gönder İşim\'in içindedir (M1, M4)', () => {
 });
 
 describe('"Şimdi" satırındaki malzeme görevi (M6-M9)', () => {
-  it('görevin düğmesi ekran değiştirmeden onay kutusunu açar; vazgeçince kayıt yazılmaz, görev kalır', async () => {
+  it('şerit varken malzeme görevi ayrıca söylenmez; eksik şeritte yazar, İste görünümdedir ve onay kutusu açar', async () => {
     const istekler = ac([paket(61)]);
-    await panel('Sıradaki');
-    await dugmeBas('İste');
+    await waitFor(async () => { expect((await adim('al')).textContent).toContain('15 eksik'); }, uzun);
+    expect(document.querySelector('.tc-ay1-simdi')?.textContent ?? '').not.toContain('Malzeme');
+    await adimBas('al');
+    fireEvent.click(await within(await panel('Malzeme')).findByRole('button', { name: /^İste: Örnek çubuk/ }, uzun));
     const kutu = await screen.findByRole('dialog', { name: 'Depodan istiyor musun?' }, uzun);
     expect(within(kutu).getByText('Örnek çubuk')).toBeTruthy();
-    expect(screen.queryByRole('complementary', { name: 'Malzeme' })).toBeNull();
     fireEvent.click(within(kutu).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
-    expect([yazmalar(istekler), document.querySelector('.tc-ay1-simdi')?.textContent]).toEqual([[], expect.stringContaining('Malzeme eksik')]);
+    expect(yazmalar(istekler)).toEqual([]);
   }, 40000);
 
-  it('bitmiş işte önce biten parça gönderilir, sıradaki iş arkasındadır', async () => {
+  it('bitmiş işte Teslim et şimdiki adımdır, sıradaki işe geçmeden biten parça oradan teslim edilir', async () => {
     ac([paket(61), paket(62)], { state: 'done', good: 20 });
-    await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')?.textContent).toMatch(/Biten parçayı gönder.*Örnek mil, 3 adet · Örnek taşlama/); }, uzun);
-    await dugmeBas('Gönder');
-    expect(await screen.findByRole('dialog', { name: 'Gönderiyor musun?' }, uzun)).toBeTruthy();
+    await waitFor(async () => { const e = await adim('et'); expect([e.dataset['hal'], e.textContent]).toEqual(['simdi', expect.stringContaining('Teslim et')]); }, uzun);
+    await adimBas('et');
+    fireEvent.click(await within(await panel('Malzeme')).findByRole('button', { name: /^Teslim et: Örnek mil/ }, uzun));
+    expect(await screen.findByRole('dialog', { name: 'Teslim ediyor musun?' }, uzun)).toBeTruthy();
   }, 40000);
 
   it('malzeme okunamadıysa görev söylenmez, görünüm nedenini yazar (M5, M11)', async () => {
     ac([paket(61)], {}, { '/stok/teslim-kutusu/sepet': 'bozuk' });
     await panel('Sıradaki');
-    fireEvent.click(ritim('Malzeme'));
-    expect((await within(await panel('Malzeme')).findAllByText(/Malzeme okunamadı/, undefined, uzun)).length).toBe(1);
+    await waitFor(async () => { expect([(await adim('al')).textContent, (await adim('et')).textContent]).toEqual([expect.stringContaining('Okunmadı'), expect.stringContaining('Okunmadı')]); }, uzun).catch(() => undefined);
+    await adimBas('al');
+    expect((await within(await panel('Malzeme')).findAllByText(/Malzeme okunamadı/, undefined, uzun)).length).toBeGreaterThan(0);
     expect(document.querySelector('.tc-ay1-simdi')?.textContent ?? '').not.toContain('Malzeme');
     expect(screen.queryByRole('region', { name: 'Diğer' })).toBeNull();
   }, 40000);

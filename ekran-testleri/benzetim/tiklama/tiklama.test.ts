@@ -22,12 +22,12 @@ describe('tıklama: hatanın yorumu', () => {
   });
 });
 
-describe('tıklama: tüp düğmesindeki sayı', () => {
+describe('tıklama: tüpteki sayı', () => {
   it('eksi, ondalık ve binlik okunur; okunamayan sayı null döner, eksik alan senaryoyu eskitir', () => {
-    const ad = 'Teslim al: giren, elde -12,5, gelecek 1.250';
+    const ad = 'Giren: elde -12,5 (3 eksik), gelecek 1.250';
     assert.deepEqual([tupSayisi(ad, 'elde'), tupSayisi(ad, 'gelecek')], [-12.5, 1250]);
-    assert.equal(tupSayisi('Teslim al: giren, elde okunamadı, gelecek 0', 'elde'), null);
-    assert.throws(() => tupSayisi('Teslim al', 'elde'), EskimisSenaryo);
+    assert.equal(tupSayisi('Giren: elde okunamadı, gelecek 0', 'elde'), null);
+    assert.throws(() => tupSayisi('Giren', 'elde'), EskimisSenaryo);
   });
 });
 

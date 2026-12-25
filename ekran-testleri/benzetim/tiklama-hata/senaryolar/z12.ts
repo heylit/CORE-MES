@@ -50,7 +50,7 @@ export const z12: TiklamaSenaryosu = {
       await planaAl(i, b.id);
       await terminaleGonder(i, b.isEmirleri);
       await s.esit('Plan yayınından sonra A', { saglam: 4, calisma: 'calisiyor' }, () => hal(a.emir.id));
-      await s.esit('Terminalde A', 4, async () => (await t.sayilar()).iyi);
+      await s.esit('Terminalde A', 4, () => t.iyi());
     });
     await s.adim(B_BITER, async () => {
       await durdurVeGec(t.sayfa, b.no);
@@ -63,7 +63,7 @@ export const z12: TiklamaSenaryosu = {
     });
     await s.adim(A_SURER, async () => {
       await t.emreGec(a.emir.no, 10);
-      await s.esit('Dönünce A sayacı', 4, async () => (await t.sayilar()).iyi);
+      await s.esit('Dönünce A sayacı', 4, () => t.iyi());
       await t.calistir();
       await t.iyiArti(6);
       await t.bitir();

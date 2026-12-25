@@ -14,7 +14,7 @@ const OLCME_SURESI = 3_000;
 const makineDolu = (red: unknown): boolean => alan(red, 'makineDolu') !== undefined;
 
 // null: ekran sayıyı "okunamadı" diye gösteriyor.
-export interface TerminalSayilari { op: number; iyi: number; elde: number | null; gelecek: number | null; edildi: number | null; bekliyor: number | null }
+export interface MalzemeSayilari { elde: number | null; gelecek: number | null; edildi: number | null; bekliyor: number | null }
 
 const sayiBul = (metin: string, desen: RegExp, ne: string): number => {
   const m = desen.exec(metin)?.[1];
@@ -22,7 +22,7 @@ const sayiBul = (metin: string, desen: RegExp, ne: string): number => {
   return Number(m.replace(/\./g, '').replace(',', '.'));
 };
 
-// Tüp düğmesinin adı: "Teslim al: giren, elde 10, gelecek 0".
+// Tüpün adı: "Giren: elde 10 (2 eksik), gelecek 0".
 export function tupSayisi(ad: string, alan: string): number | null {
   if (new RegExp(`${alan} okunamadı`).test(ad)) return null;
   return sayiBul(ad, new RegExp(`${alan} (-?[\\d.,]*\\d)`), alan);
@@ -46,17 +46,34 @@ export class Terminal {
     return await (await bekleGorunsun(ne, l)).getAttribute('aria-label') ?? '';
   }
 
-  async sayilar(): Promise<TerminalSayilari> {
-    const [iyi, al, et, is] = await Promise.all([
-      bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-sp-sayi')).then((l) => l.innerText()),
-      this.ad('Teslim al', dugme(this.sayfa, /^Teslim al: /)),
-      this.ad('Teslim et', dugme(this.sayfa, /^Teslim et: /)),
-      this.op(),
-    ]);
-    return {
-      op: is, iyi: sayiBul(iyi, /(-?[\d.,]+)/, 'İyi parça'), elde: tupSayisi(al, 'elde'), gelecek: tupSayisi(al, 'gelecek'),
-      edildi: tupSayisi(et, 'edildi'), bekliyor: tupSayisi(et, 'bekliyor'),
-    };
+  async iyi(): Promise<number> {
+    return sayiBul(await (await bekleGorunsun('İyi parça sayacı', this.sayfa.locator('.tc-sp-sayi'))).innerText(), /(-?[\d.,]+)/, 'İyi parça');
+  }
+
+  // Tüpler ve malzeme satırları işin Malzeme görünümündedir. Teslim et adımı onu her zaman açar; Teslim al tek teslim varken onay sorar.
+  private async malzemeAc(): Promise<Locator> {
+    const gorunum = this.sayfa.locator('.tc-ay1-malzeme');
+    if (await gorunum.filter({ visible: true }).count() === 0) await tikla('Teslim et adımı', this.adim('et'));
+    return await bekleGorunsun('Malzeme görünümü', gorunum);
+  }
+
+  private async malzemeKapat(): Promise<void> {
+    await pencereleriKapat(this.sayfa);
+    await tikla('Üretim adımı', this.adim('uretim'));
+  }
+
+  private adim(id: 'uretim' | 'et'): Locator { return this.sayfa.locator(`.tc-akis [data-adim="${id}"]`); }
+
+  private async tupler(): Promise<MalzemeSayilari> {
+    const g = await this.malzemeAc();
+    const [al, et] = await Promise.all([this.ad('Giren', g.getByRole('group', { name: /^Giren: / })), this.ad('Çıkan', g.getByRole('group', { name: /^Çıkan: / }))]);
+    return { elde: tupSayisi(al, 'elde'), gelecek: tupSayisi(al, 'gelecek'), edildi: tupSayisi(et, 'edildi'), bekliyor: tupSayisi(et, 'bekliyor') };
+  }
+
+  async malzemeSayilari(): Promise<MalzemeSayilari> {
+    const s = await this.tupler();
+    await this.malzemeKapat();
+    return s;
   }
 
   // Sayacın yanındaki "/ 7 adet": hatalı ayrılınca iner.
@@ -156,28 +173,22 @@ export class Terminal {
     await pencereleriKapat(this.sayfa);
   }
 
-  // Tüp, işin malzeme satırlarını açar (yanda ya da telefonda pencerede); satırın düğmesi tüpünkiyle aynı sözle başlar.
-  private async malzemeSatiri(tup: RegExp, satir: RegExp, ne: string): Promise<Locator> {
-    await tikla(ne, dugme(this.sayfa, tup));
-    return await bekleGorunsun(`${ne} satırı`, this.sayfa.locator('.tc-isim').filter({ visible: true }).getByRole('button', { name: satir }).first());
-  }
-
   // Bekleyen parçanın hepsi teslim edilir. Sayım çıkana birkaç saniyede düşer; operatör kutudaki adedi görmeden basmaz. Teslim yeri döner.
   async teslimEt(adet: number): Promise<string> {
-    await sayiyiBekle('Teslim et: bekliyor', adet, async () => (await this.sayilar()).bekliyor);
-    await tikla('Gönder', await this.malzemeSatiri(/^Teslim et: /, /^Gönder: /, 'Teslim et'));
-    const p = await bekleGorunsun('Gönderiyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Gönderiyor musun?' }));
-    await sayiyiBekle('Gönderilen adet', String(adet), () => p.getByRole('textbox').first().inputValue(), BULMA_SURESI);
+    await sayiyiBekle('Teslim et: bekliyor', adet, async () => (await this.tupler()).bekliyor);
+    await tikla('Teslim et', dugme(await this.malzemeAc(), /^Teslim et: /));
+    const p = await bekleGorunsun('Teslim ediyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim ediyor musun?' }));
+    await sayiyiBekle('Teslim edilen adet', String(adet), () => p.getByRole('textbox').first().inputValue(), BULMA_SURESI);
     const yer = await this.ad('Teslim yeri', dugme(p, /^Teslim yeri: /));
-    await yazmayiBekle('Gönder ve etiket bas', this.sayfa, TESLIM, () => tikla('Gönder ve etiket bas', dugme(p, 'Gönder ve etiket bas')));
-    await pencereleriKapat(this.sayfa);
+    await yazmayiBekle('Teslim et ve etiket bas', this.sayfa, TESLIM, () => tikla('Teslim et ve etiket bas', dugme(p, 'Teslim et ve etiket bas')));
+    await this.malzemeKapat();
     return yer.replace(/^Teslim yeri: /, '');
   }
 
   async teslimAl(): Promise<void> {
-    const al = await this.malzemeSatiri(/^Teslim al: /, /^Teslim al: /, 'Teslim al');
+    const al = await bekleGorunsun('Teslim al satırı', dugme(await this.malzemeAc(), /^Teslim al: /));
     await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, async () => { await tikla('Teslim al', al); await teslimiOnayla(this.sayfa); });
-    await pencereleriKapat(this.sayfa);
+    await this.malzemeKapat();
   }
 
   async bitir(): Promise<void> {

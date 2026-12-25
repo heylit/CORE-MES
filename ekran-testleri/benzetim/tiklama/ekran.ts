@@ -148,10 +148,10 @@ export async function listedenSec(sayfa: Page, ne: string, metinler: readonly (s
 // "Bana gelen" listesinde kapalı satırın düğmesi satırın bütün teslimlerini alır ("Al, 2 malzeme"); açık satırda her kartın kendi düğmesi vardır.
 export const AL_DUGMESI = /^Teslim al, |: Al(, \d+ malzeme)?$/;
 
-// Stok yer değiştirmeden önce ekran bir kez sorar ("Gönderiyor musun?", "Teslim alıyor musun?", 4868); operatör özeti görüp onaylar.
+// Stok yer değiştirmeden önce ekran bir kez sorar ("Teslim ediyor musun?", "Teslim alıyor musun?", 4868); operatör özeti görüp onaylar.
 // Soruyu bilmeyen eski sürümde pencere çıkmaz, senaryo orada da koşar (E1).
 export async function teslimiOnayla(sayfa: Page): Promise<void> {
-  const p = sayfa.getByRole('dialog', { name: /^(Gönderiyor|Teslim alıyor) musun\?$/ });
+  const p = sayfa.getByRole('dialog', { name: /^(Gönderiyor|Teslim ediyor|Teslim alıyor) musun\?$/ });
   if (!await p.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) return;
   await tikla('Teslim onayı', p.getByRole('button', { name: /^(?!Vazgeç$|Kapat$)/ }).last());
 }

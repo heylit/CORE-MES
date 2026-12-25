@@ -39,7 +39,7 @@ export const z9: TiklamaSenaryosu = {
     await s.adim(BIRLIKTE, async () => {
       await Promise.all([tablet.iyiArti(), telefon.iyiArti()]);
       await sunucuda(5);
-      await s.esit('Tablette iyi parça', 5, async () => (await tablet.sayilar()).iyi);
+      await s.esit('Tablette iyi parça', 5, () => tablet.iyi());
       await s.esit('Telefonda iyi parça', 5, () => telefon.iyi());
     });
     await s.adim(DURUS, async () => {
