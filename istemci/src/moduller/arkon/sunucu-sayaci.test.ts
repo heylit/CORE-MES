@@ -48,7 +48,7 @@ describe('4754 açılışta bekleyen sayım', () => {
 
   const kayit = (pkgId: string, delta: number, at: number, ek: { kind?: string; durum?: string; tur?: string; onceki?: number } = {}) =>
     ({ ...(ek.onceki === undefined ? {} : { onceki: ek.onceki }), tur: ek.tur ?? 'counts', durum: ek.durum ?? 'bekliyor', satir: { pkgId, delta, at, kind: ek.kind ?? 'good' } });
-  const ac = (kuyruk: ReturnType<typeof kayit>[], p: Pkg[], r: Record<string, Result>) => paketleriBirlestir([], p, r, 'ORN-IST', null, null, null, new Set(), bekleyenSayimlar(kuyruk));
+  const ac = (kuyruk: ReturnType<typeof kayit>[], p: Pkg[], r: Record<string, Result>) => paketleriBirlestir([], p, r, 'ORN-IST', null, null, new Set(), bekleyenSayimlar(kuyruk));
 
   it('yalnız belgeden sonra basılmış, bu işin, gönderilmeyi bekleyen adedi eklenir; hurda ayrı toplanır', () => {
     const r = { a: { ...R('a', 13), scrap: 1, at: 100 }, b: { ...R('b', 5), at: 100 } };
@@ -70,7 +70,7 @@ describe('4754 açılışta bekleyen sayım', () => {
   it('sonuç belgesi hiç yazılmamış işte bekleyenin tamamı görünür; ekranda açık işin sayısına dokunulmaz', () => {
     const ilk = ac([kayit('a', 3, 1)], [P('a', 0)], {});
     expect(iyi(ilk, 'a')).toBe(3);
-    expect(iyi(paketleriBirlestir(ilk, [P('a', 0)], {}, 'ORN-IST', null, null, null, new Set(), bekleyenSayimlar([kayit('a', 3, 1)])), 'a')).toBe(3);
+    expect(iyi(paketleriBirlestir(ilk, [P('a', 0)], {}, 'ORN-IST', null, null, new Set(), bekleyenSayimlar([kayit('a', 3, 1)])), 'a')).toBe(3);
   });
 
   it('kuyruk boşalınca yalnız sayısını CORE’un tuttuğu iş yeniden okunur; hurdası ya da CORE sayısı olmayan iş ekrandaki sayıyı korur', () => {

@@ -5,7 +5,7 @@ import {
   bekletmeGorevi, bekletmeNotu, bitirmeEksigi, bitisOzeti, siradakiGorev, tmiIlkParcaGerekli,
   cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
-  acilisIsSirasi, isBasladiMi, basladiIletisi, sahaDevriIletisi,
+  acilisIsSirasi, acilistaKisininIsi, isBasladiMi, basladiIletisi, sahaDevriIletisi,
   numuneBildirimi, bildirimGorevi, pencereBildirimleri, hazirlikMetni, hazirlikYarimdanAz,
   gorunumSekmesi, isAdimlari, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
 } from './kurallar.ts';
@@ -322,20 +322,21 @@ describe('3718 a: numune yolu ve okutma', () => {
     expect(okutulanNumuneler(l, [6, 9]).map((x) => x.id)).toEqual(['b']);
     expect(okutulanNumuneler(l, [])).toEqual([]);
   });
-  it('3784 sahaDevriIletisi: Hazırlık başka yere verdiyse eski yer söyler; hedefte ve atamasız işte ileti yok', () => {
+  it('3784 sahaDevriIletisi: Hazırlık başka yere verdiyse eski yer söyler; hedefte, makinesi bilinmeyen ve atamasız işte ileti yok', () => {
     const saha = (tur: 'makine' | 'kisi', id: number, hedef: string) => ({ tmi: { isEmriId: 1, plan: { canli: true, sira: 1, eslesiyor: true,
       saha: { tur, id, hedef, neden: 'ariza', aciklama: null, kisi: 'Deneme', zaman: '2026-11-27T07:00:00Z', plan: 'ORN-M1' } } } });
     expect(sahaDevriIletisi(saha('makine', 6, 'ORN-M2'), { makine: 'ORN-M1', kisiId: '7' })).toBe('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin');
     expect(sahaDevriIletisi(saha('makine', 6, 'ORN-M2'), { makine: 'ORN-M2', kisiId: '7' })).toBeNull();
+    expect(sahaDevriIletisi(saha('makine', 6, 'ORN-M2'), { makine: null, kisiId: '7' })).toBeNull();
     expect(sahaDevriIletisi(saha('kisi', 7, 'ORN Kişi'), { makine: null, kisiId: '7' })).toBeNull();
     expect(sahaDevriIletisi(saha('kisi', 8, 'ORN Kişi'), { makine: null, kisiId: '7' })).toContain('(ORN Kişi)');
     expect(sahaDevriIletisi({ tmi: { isEmriId: 1, plan: { canli: true, sira: 1, eslesiyor: true } } }, { makine: 'ORN-M1', kisiId: '7' })).toBeNull();
     expect(sahaDevriIletisi(null, { makine: null, kisiId: null })).toBeNull();
   });
 
-  it('4675 acilisIsSirasi: cihazın tezgâhtaki son işi, sonra bu makinenin işi, sonra duraklatılan son iş, yoksa kuyruğun ilki', () => {
-    const is = (no: string, state: string, mc = '') => ({ no, state, pkg: { mc } });
-    const sec = (l: ReturnType<typeof is>[], son: string | null = null, makine: string | null = null) => l[acilisIsSirasi(l, (x) => x.no, son, makine)]?.no;
+  it('4675 acilisIsSirasi: cihazın tezgâhtaki son işi, sonra istasyonun işi, sonra duraklatılan son iş, yoksa kuyruğun ilki', () => {
+    const is = (no: string, state: string) => ({ no, state });
+    const sec = (l: ReturnType<typeof is>[], son: string | null = null, cokMakineli = false) => l[acilisIsSirasi(l, (x) => x.no, son, cokMakineli)]?.no;
     const kuyruk = [is('A', 'queued'), is('B', 'running'), is('C', 'stopped'), is('D', 'paused')];
     expect(sec(kuyruk)).toBe('B');
     // Aynı istasyonda iki cihaz: her biri kendi işine döner.
@@ -347,14 +348,26 @@ describe('3718 a: numune yolu ve okutma', () => {
     expect(sec([is('A', 'queued'), is('D', 'paused')], 'D')).toBe('D');
     expect(sec([is('A', 'queued'), is('D', 'paused')])).toBe('A');
     expect(sec([is('A', 'queued'), is('C', 'setup')])).toBe('C');
-    // Makineye bağlı cihaz komşu makinenin çalışan işini seçmez; kendi makinesininkini seçer.
-    const iki = [is('A', 'queued', 'M-2'), is('B', 'running', 'M-1'), is('C', 'stopped', 'M-2')];
-    expect(sec(iki, null, 'M-2')).toBe('C');
-    expect(sec(iki.slice(0, 2), null, 'M-2')).toBe('A');
+    // Çok makineli istasyonda yandaki tezgâhın çalışan işi kendiliğinden açılmaz; cihazın kendi işi açılır.
+    expect(sec(kuyruk, null, true)).toBe('A');
+    expect(sec([is('B', 'running'), is('C', 'stopped'), is('A', 'queued')], null, true)).toBe('A');
+    expect(sec(kuyruk, 'C', true)).toBe('C');
+    expect(sec(kuyruk, 'D', true)).toBe('D');
+    expect(sec([is('B', 'running')], null, true)).toBe('B');
     // Listeden düşmüş son iş ve biten iş.
     expect(sec([is('Z', 'done'), is('B', 'running')], 'YOK')).toBe('B');
     expect(sec([is('A', 'queued'), is('Z', 'done')], 'Z')).toBe('A');
-    expect(acilisIsSirasi([], () => '', null, null)).toBe(0);
+    expect(acilisIsSirasi([], () => '', null)).toBe(0);
+  });
+
+  it('5172 acilistaKisininIsi: tezgâhta iş varken kişinin buradaki en yeni işi; yoksa liste; tezgâhta iş yoksa soru yok', () => {
+    const is = (isEmriId: number, state: Is['state']) => ({ state, pkg: { tmi: { emirId: 1, isEmriId } } as unknown as Is['pkg'] });
+    const sat = (isEmriId: number, giris: string, istasyon = 'ORN-1') => ({ emirId: 1, isEmriId, istasyon, giris });
+    const liste = [is(10, 'queued'), is(20, 'running'), is(30, 'running')];
+    expect(acilistaKisininIsi(liste, [sat(20, '2026-12-25T06:00:00Z'), sat(30, '2026-12-25T08:00:00Z')], 'ORN-1')).toBe(2);
+    expect(acilistaKisininIsi(liste, [sat(20, '2026-12-25T06:00:00Z', 'ORN-2')], 'ORN-1')).toBe('liste');
+    expect(acilistaKisininIsi(liste, [], 'ORN-1')).toBe('liste');
+    expect(acilistaKisininIsi([is(10, 'queued')], [], 'ORN-1')).toBeNull();
   });
 
   it('3744 isBasladiMi: sıradaki ve biten iş başlamamış sayılır, ötekiler başlamış', () => {

@@ -12,7 +12,7 @@ const PAKET = {
   id: 'tmi-ie-77', no: 'UE-DENEME-77', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
   target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '',
   plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
-  status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 77, isEmriId: 770 },
+  status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', mc: 'MK-1', tmi: { emirId: 77, isEmriId: 770 },
 };
 const TESIS = {
   wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }],
@@ -53,24 +53,30 @@ function kur(
 const AYRIM = 'uretim-emirleri.terminal-makine-ayrimi';
 const CNC = 'madde:cnc';
 
-// 4693 D2: cihazın makinesi emirde seçili değil ve emrin makinesi başka.
-const EMIR_DISI = 'uretim-emirleri.terminal-emir-makinesi-disi';
-
-async function bagliCihazdaBaslat(kip: string): Promise<Istek[]> {
+async function ayrilmisMakinedeBaslat(kip: string): Promise<Istek[]> {
   window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
-  window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
   const { istekler, ayrimOkundu } = kur({ [AYRIM]: kip });
+  // Ayrım listesi makine seçildikten sonra gelir.
+  let birak = () => undefined as void;
+  const secildi = new Promise<void>((r) => { birak = r; });
+  const asil = globalThis.fetch;
+  vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => { if (String(adres).includes('/arkon/makine-ayrimlari')) await secildi; return asil(adres, istek); });
   arkonAc('/uretim-terminali');
   expect(await screen.findByRole('heading', { name: /UE-DENEME-77/ }, { timeout: 10000 })).toBeTruthy();
+  fireEvent.click(await screen.findByTitle('Makine · dokununca seçilir', undefined, { timeout: 10000 }));
+  const p = await screen.findByRole('dialog', { name: 'İstasyon ve makine' });
+  fireEvent.click(within(p).getByRole('radio', { name: /MK-2/ }));
+  birak();
   await waitFor(() => { expect(ayrimOkundu()).toBe(true); }, { timeout: 10000 });
+  fireEvent.click(within(p).getByRole('button', { name: /Kapat/ }));
   await new Promise((r) => setTimeout(r, 300));
   fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
   return istekler;
 }
 
 describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
-  it('makine ayrımı Durdur: cihazın makinesi başka işe ayrılmışsa başlatılmaz, ayrım yazılır', async () => {
-    const istekler = await bagliCihazdaBaslat('durdur');
+  it('makine ayrımı Durdur: seçilen makine sonradan başka işe ayrıldıysa başlatılmaz, ayrım yazılır', async () => {
+    const istekler = await ayrilmisMakinedeBaslat('durdur');
     expect(await screen.findByText(/UE-DENEME-88/, undefined, { timeout: 10000 })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 700));
     expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull();
@@ -78,7 +84,7 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
   }, 40000);
 
   it.each(['sor', 'gec'])('makine ayrımı %s: ayrılmış makine kilitlenmez, başlatma kart sorusuna geçer (son söz sunucunun)', async (kip) => {
-    await bagliCihazdaBaslat(kip);
+    await ayrilmisMakinedeBaslat(kip);
     expect(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText(/UE-DENEME-88/)).toBeNull();
   }, 40000);
@@ -237,19 +243,4 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     expect(gidenler).toHaveLength(2);
   }, 40000);
 
-  // Ayardaki iş başka makineye bağlı cihazda da görünür. Kural soracaksa "Plan başka makinede" ayrıca sorulmaz; kural Direkt geç'teyse eski soru kalır.
-  it.each([['sor', false], ['gec', true]])('4693 D2: emirde seçili olmayan bağlı makinede kip %s iken plan farkı penceresi: %s', async (kip, acilir) => {
-    window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
-    window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
-    kur({ [EMIR_DISI]: kip, [AYRIM]: 'gec', 'uretim-emirleri.terminal-kartsiz-baslatma': 'sor' }, undefined, undefined, { mc: 'MK-1' }, 'setup');
-    arkonAc('/uretim-terminali');
-    expect(await screen.findByRole('heading', { name: /UE-DENEME-77/ }, { timeout: 10000 })).toBeTruthy();
-    await new Promise((r) => setTimeout(r, 500));
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat|Üretime/ }));
-    if (acilir) expect(await screen.findByRole('dialog', { name: 'Plan başka makinede' }, { timeout: 10000 })).toBeTruthy();
-    else {
-      await new Promise((r) => setTimeout(r, 700));
-      expect(screen.queryByRole('dialog', { name: 'Plan başka makinede' })).toBeNull();
-    }
-  }, 40000);
 });
