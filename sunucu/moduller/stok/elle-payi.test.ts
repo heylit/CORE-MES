@@ -61,7 +61,10 @@ describe('5010 elle verilen malzemenin payı: iş bölününce (gerçek PostgreS
       await basla(a); await sayimYaz(a, 1, 'hurda'); await sayimYaz(a, 3);
       const dolu = [await stok(k.ham), await pay(a, k.ham)];
       assert.equal(dolu[1], 5.556);
-      await sayimYaz(a, -1, 'hurda'); await sayimYaz(a, -2);
+      const hurdadanOnce = Object.values(await stok(k.ham)).reduce((x, y) => x + y, 0);
+      await sayimYaz(a, -1, 'hurda');
+      assert.deepEqual([Object.values(await stok(k.ham)).reduce((x, y) => x + y, 0) - hurdadanOnce, await pay(a, k.ham)], [5, 5.556], 'parça stoğa döner, elle verilenin payı ikinci kez dönmez');
+      await sayimYaz(a, -2);
       assert.equal(await pay(a, k.ham), 0, 'kullanılmayan pay üstte durur');
       await sayimYaz(a, 1, 'hurda'); await sayimYaz(a, 2);
       assert.deepEqual([await stok(k.ham), await pay(a, k.ham)], dolu, 'aynı sırayla yeniden sayılınca aynı yer');

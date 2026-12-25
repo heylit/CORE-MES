@@ -22,8 +22,14 @@ const ISLER: readonly (readonly [Is, readonly Sira[]])[] = [
   [['düz', 20, '5', [3]], TEK], [['düz', 30, '3', [3]], TEK], [['dallı', 50, '5', [3]], TEK],
   [['düz', 30, '3', [2, 1]], PARTILI.slice(0, 1)], [['düz', 20, '5', [1, 1, 1]], PARTILI], [['düz', 30, '5', [1, 1, 1]], PARTILI], [['dallı', 50, '3', [1, 1, 1]], PARTILI],
 ];
-for (const kanal of ['terminal', 'ret'] as const) describe(`elle malzemeli işte sayım sırası, ${kanal} kanalı (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
-  const { kanalSec, kur, dagit, verildi, uyarilar, sayimYaz, basla, say, hal } = hurdaAzaltmaOrtami(`stok_fazla_sayim_sirasi_${kanal}`);
+const BOLUMLER: readonly (readonly [ad: string, isler: typeof ISLER])[] = [
+  ['düz, bölünmemiş', ISLER.filter(([[rota, , , p]]) => rota === 'düz' && p.length === 1)],
+  ['düz, partili, OP 20', ISLER.filter(([[rota, op, , p]]) => rota === 'düz' && op === 20 && p.length > 1)],
+  ['düz, partili, OP 30', ISLER.filter(([[rota, op, , p]]) => rota === 'düz' && op === 30 && p.length > 1)],
+  ['dallı', ISLER.filter(([[rota]]) => rota === 'dallı')],
+];
+for (const kanal of ['terminal', 'ret'] as const) for (const [no, [ad, isler]] of BOLUMLER.entries()) describe(`elle malzemeli işte sayım sırası, ${ad}, ${kanal} kanalı (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  const { kanalSec, kur, dagit, verildi, uyarilar, sayimYaz, basla, say, hal } = hurdaAzaltmaOrtami(`stok_fazla_sayim_sirasi_${kanal}_${String(no)}`);
   const ac = async ([rota, op, elle, partiler]: Is) => {
     kanalSec(kanal);
     const adimlar = rota === 'düz' ? duz : dalli;
@@ -42,7 +48,7 @@ for (const kanal of ['terminal', 'ret'] as const) describe(`elle malzemeli işte
     };
     return { yaz };
   };
-  for (const [is, siralar] of ISLER) for (const [ne, sira, dogrusu, yalnizTerminal] of siralar) {
+  for (const [is, siralar] of isler) for (const [ne, sira, dogrusu, yalnizTerminal] of siralar) {
     if (yalnizTerminal === true && kanal === 'ret') continue;
     test(`${is[0]} OP ${String(is[1])}, ${is[2]} kg elle, ${is[3].join(' + ')} parça: ${ne}`, async () => {
       const dogru = await (await ac(is)).yaz(dogrusu);
@@ -50,6 +56,7 @@ for (const kanal of ['terminal', 'ret'] as const) describe(`elle malzemeli işte
       assert.deepEqual([await yaz(sira), uyarilar.splice(0)], [dogru, []]);
     });
   }
+  if (ad !== 'düz, partili, OP 20') return;
   // Partinin tek parçası hurda olmuştur; bir sağlam daha yazmak baştan yazılan fazla sağlam gibi karşılanır.
   test('hurdası yazılıp sağlamı geri alınan partiye bir sağlam daha: elle girişte durur, terminalde eksiyle yazılır', async () => {
     const { yaz } = await ac(['düz', 20, '5', [1, 1, 1]]);
