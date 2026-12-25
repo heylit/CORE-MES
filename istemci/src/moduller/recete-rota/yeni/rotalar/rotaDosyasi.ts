@@ -68,6 +68,9 @@ const adimSatiri = (a: Adim, kod: { op: (id: string) => string | null; ist: (id:
   };
 };
 
+// Dosyada seçilebilen giren malzemeler. Rotada olup burada bulunmayan malzeme dolu dosyaya yazılmaz; indirmeden önce söylenir.
+const girebilenler = (items: RrDurumu['items'] | undefined) => (items ?? []).filter((m) => m.aktif && m.girdiOlabilir && m.code !== null);
+
 // Listeler yalnız kullanımdaki kayıtlardandır. `adimlar` dolu indirmenin satırlarıdır.
 export function rotaDosyasiTanimi(d: RrDurumu, adimlar: readonly Adim[] = [], urunId: string | null = null): ExcelTanimi {
   const kodu = (l: readonly { id: string; code: string | null }[] | null | undefined) => { const m = new Map((l ?? []).map((x) => [x.id, x.code])); return (id: string) => m.get(id) ?? null; };
@@ -75,6 +78,7 @@ export function rotaDosyasiTanimi(d: RrDurumu, adimlar: readonly Adim[] = [], ur
   const istKodu = kodu(d.stations);
   const makineler = new Map((d.machines ?? []).map((m) => [m.code, m.stationId]));
   const malKodu = kodu(d.items);
+  const giren = new Set(girebilenler(d.items).map((m) => m.id));
   const l = sirali(adimlar);
   return {
     ad: 'rota', baslik: 'Rota',
@@ -115,7 +119,7 @@ export function rotaDosyasiTanimi(d: RrDurumu, adimlar: readonly Adim[] = [], ur
       ],
     }), sayfaTanimi<{ sira: number; id: string; qty: number; scrap: number }>({
       ad: MALZEME_SAYFASI, kayitTuru: 'giren malzeme', anahtarSutun: '', anahtar: (k) => `${String(k.sira)}-${k.id}`,
-      kayitlar: l.flatMap((a, i) => a.ins.map((x) => ({ sira: i + 1, id: x.itemId, qty: x.qty, scrap: x.scrap }))),
+      kayitlar: l.flatMap((a, i) => a.ins.filter((x) => giren.has(x.itemId)).map((x) => ({ sira: i + 1, id: x.itemId, qty: x.qty, scrap: x.scrap }))),
       satir: (k) => ({ adim: k.sira, malzeme: malKodu(k.id), miktar: k.qty, fire: k.scrap > 0 ? k.scrap : null }),
       denetle: (v) => {
         const [n, m, f] = [sayi(v['adim']), sayi(v['miktar']), sayi(v['fire'])];
@@ -125,7 +129,7 @@ export function rotaDosyasiTanimi(d: RrDurumu, adimlar: readonly Adim[] = [], ur
       },
       sutunlar: [
         { anahtar: 'adim', baslik: 'Kaçıncı adım', tur: 'sayi', zorunlu: true },
-        { anahtar: 'malzeme', baslik: 'Malzeme', tur: 'liste', zorunlu: true, liste: secenekler(d.items?.filter((m) => m.aktif && m.girdiOlabilir && m.id !== urunId)), genislik: 40 },
+        { anahtar: 'malzeme', baslik: 'Malzeme', tur: 'liste', zorunlu: true, liste: secenekler(girebilenler(d.items).filter((m) => m.id !== urunId)), genislik: 40 },
         { anahtar: 'miktar', baslik: 'Miktar (1 ürün için)', tur: 'sayi', zorunlu: true },
         { anahtar: 'fire', baslik: 'Fire (%)', tur: 'sayi' },
       ],
@@ -137,7 +141,7 @@ export function rotaDosyasiTanimi(d: RrDurumu, adimlar: readonly Adim[] = [], ur
 export const dolusuIner = (l: readonly Adim[]): boolean => l.length > 0 && !dalliMi(l.map((a) => ({ dal: a.dal ?? null, birlesen: a.birlesen ?? [] })));
 
 // Dosyanın taşımadığı ve bu rotada dolu olan bilgiler; dolu indirmeden önce yazılır.
-export function dosyadaOlmayanlar(l: readonly Adim[], d: Pick<RrDurumu, 'machines' | 'fasonFirms'> | null = null): string[] {
+export function dosyadaOlmayanlar(l: readonly Adim[], d: Pick<RrDurumu, 'machines' | 'fasonFirms' | 'items'> | null = null): string[] {
   const kapali = (liste: readonly { id: string }[] | null | undefined, id: string | null): boolean => id !== null && liste !== null && liste !== undefined && !liste.some((x) => x.id === id);
   const biri = (f: (a: Adim) => boolean) => l.some(f);
   return [
@@ -147,6 +151,7 @@ export function dosyadaOlmayanlar(l: readonly Adim[], d: Pick<RrDurumu, 'machine
     ...(biri((a) => (a.girisYeriId ?? null) !== null || (a.cikisYeriId ?? null) !== null) ? ['giriş ve çıkış yeri'] : []),
     ...(d !== null && biri((a) => !fasonMu(a) && kapali(d.machines, a.machineId)) ? ['kullanımda olmayan makine'] : []),
     ...(d !== null && biri((a) => kapali(d.fasonFirms, a.fasonId)) ? ['kullanımda olmayan fason firma'] : []),
+    ...(d !== null && biri((a) => a.ins.some((x) => !girebilenler(d.items).some((m) => m.id === x.itemId))) ? ['kullanımda ya da listede olmayan giren malzeme'] : []),
     ...(biri((a) => a.kisiId !== null) ? ['adımı yapan kişi'] : []),
     ...(biri((a) => a.outs.length > 0) ? ['yan ürün'] : []),
     ...(biri((a) => (a.ciktiId ?? null) !== null) ? ['ara çıktı'] : []),

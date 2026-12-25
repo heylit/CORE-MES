@@ -34,7 +34,7 @@ const oku = async (f: File, urunId: string | null = '11', d = D) => {
   let n = 0;
   return rotaDosyasiniCoz(d, await dosyaOku(rotaDosyasiTanimi(d, [], urunId), f), { urunId, malzeme: urunId !== null }, () => `y${String(++n)}`);
 };
-const dosyasi = async (adimlar: Adim[]) => new File([await sablonYaz(rotaDosyasiTanimi(D, adimlar, '11'), { dolu: true })], 'rota.xlsx');
+const dosyasi = async (adimlar: Adim[], d = D) => new File([await sablonYaz(rotaDosyasiTanimi(d, adimlar, '11'), { dolu: true })], 'rota.xlsx');
 const TOR = { Operasyon: 'TOR' };
 
 describe('5089 rota dosyası: gidiş dönüş', () => {
@@ -160,6 +160,7 @@ describe('5089 rota dosyası: giren malzemeler', () => {
   });
 });
 
+const girenle = (itemId: string) => ({ itemId, qty: 2, scrap: 0 });
 describe('5089 rota dosyası: şablonla alışveriş', () => {
   it('rotadan inen dosya şablona, şablondan inen dosya ürüne yüklenince değerler aynıdır', async () => {
     const l: Adim[] = [
@@ -176,6 +177,24 @@ describe('5089 rota dosyası: şablonla alışveriş', () => {
   it('kullanımda olmayan makine ve firma dolu dosyada boş kalır; indirmeden önce yazar', () => {
     expect(dosyadaOlmayanlar([adimOrnegi({ machineId: '99' }), adimOrnegi({ id: 'b', fason: true, fasonId: '98' })], D)).toEqual(['kullanımda olmayan makine', 'kullanımda olmayan fason firma']);
     expect(dosyadaOlmayanlar([adimOrnegi({ machineId: '8' })], D)).toEqual([]);
+  });
+  it('kullanımda ya da listede olmayan giren malzeme indirmeden önce yazar; dosya kalan malzemeyle geri yüklenir', async () => {
+    for (const yok of ['14', '97']) {
+      const l = [adimOrnegi({ opId: '1', stationId: '5', ins: [girenle('12'), girenle(yok)] })];
+      expect(dosyadaOlmayanlar(l, D)).toEqual(['kullanımda ya da listede olmayan giren malzeme']);
+      const s = await oku(await dosyasi(l));
+      expect(s.hatalar).toEqual([]);
+      expect(s.adimlar[0]!.ins.map((x) => x.itemId)).toEqual(['12']);
+    }
+    expect(dosyadaOlmayanlar([adimOrnegi({ ins: [girenle('12')] })], D)).toEqual([]);
+  });
+  it('fasonda çevrimde parça ve bir adımda 30 malzemeden fazlası reddedilir', async () => {
+    expect((await adimla([{ Operasyon: 'FSN', Fason: 'Evet', 'Çevrimde parça': 2 }])).hatalar[0]?.metin).toMatch(/^Fason adımda/);
+    const cok = Array.from({ length: 31 }, (_, i) => madde(String(100 + i), `HM-C${String(i)}`));
+    const genis = { ...D, items: cok } as unknown as RrDurumu;
+    const yaz = async (n: number) => oku(await dosyasi([adimOrnegi({ opId: '1', stationId: '5', ins: cok.slice(0, n).map((m) => girenle(m.id)) })], genis), '11', genis);
+    expect((await yaz(30)).adimlar[0]?.ins).toHaveLength(30);
+    expect((await yaz(31)).hatalar).toEqual([{ yer: 'Giren malzemeler, 32. satır', metin: 'Bir adıma en çok 30 malzeme girer.' }]);
   });
 });
 

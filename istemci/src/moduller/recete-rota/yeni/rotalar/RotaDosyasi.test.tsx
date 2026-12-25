@@ -52,6 +52,11 @@ const doluPencere = async () => {
 const IKI = [{ Operasyon: 'TOR', 'Adım adı': 'Kaba', 'Hazırlık (dk)': 10, 'Ayar (dk)': 20, 'İşlem (dk)': 4.5, 'Değişim (dk)': 0.5 }, { Operasyon: 'TOR', 'Adım adı': 'İnce', 'Bağımlılık': 'Bağımsız' }];
 
 describe('5089 boş rotaya dosyadan başlama', () => {
+  it.each([[true, 1], [false, 0]])('malzeme listesi kesilmişse (%s) pencere bunu yazar', async (kesildi, sayi) => {
+    sunucuKur(YONETICI, { durum: () => json(200, { ...rotaDurumu([]), malzemeKesildi: kesildi }), yazmalar: { 'GET /rota/sablonlar': () => json(200, { sablonlar: [] }) } });
+    expect(within(await bosPencere()).queryAllByText(/Malzeme listesi eksik/)).toHaveLength(sayi);
+  });
+
   it('önizleme yazılan her değeri adıyla, katalogdan dolanı ayrı gösterir; onaylayınca bir kez yazılır', async () => {
     const kayitlar = kur([]);
     const p = await bosPencere();

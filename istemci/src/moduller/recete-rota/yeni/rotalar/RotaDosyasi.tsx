@@ -63,6 +63,7 @@ export function RotaDosyasiPenceresi({ durum, urunId, dolu, ad, kimlik, kapat, e
       {ileti !== null && <p className="tc-xl-uyari" role="alert"><Simge ad="alert" /> {ileti}</p>}
       {s === null && (
         <div className="tc-xl-secenekler">
+          {urunId !== null && durum.malzemeKesildi && <p className="tc-xl-ipucu">Malzeme listesi eksik: kart sayısı sınırı aştı. Listede olmayan malzeme dosyada reddedilir; yükledikten sonra ekrandan eklenir.</p>}
           <button type="button" className="tc-xl-secenek" disabled={mesgul} onClick={() => { void indir([]); }}>
             <b><Simge ad="download" /> Boş dosya indir</b>
             <span>{urunId === null ? 'Operasyon, istasyon, makine, firma ve bağımlılık hücrede listeden seçilir.' : 'Operasyon, istasyon, makine, firma, bağımlılık ve malzeme hücrede listeden seçilir.'}</span>
