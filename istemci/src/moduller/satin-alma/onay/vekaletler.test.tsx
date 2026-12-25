@@ -55,7 +55,10 @@ function ac(adres: string, vekaletler: VekaletlerCevabi, gonderilen: { yol: stri
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 const SECENEKLER: VekaletSecenekleriCevabi = {
   verenler: [{ id: 7, ad: 'Deneme Onaycı', islemler: ['satin-alma.onayla'] }, { id: 9, ad: 'Deneme Müdür', islemler: ['satin-alma.onayla'] }],
-  vekiller: [{ id: 7, ad: 'Deneme Onaycı' }, { id: 8, ad: 'Deneme Vekil' }, { id: 9, ad: 'Deneme Müdür' }],
+  vekiller: [
+    { id: 7, ad: 'Deneme Onaycı', islemler: ['satin-alma.onayla'] }, { id: 8, ad: 'Deneme Vekil', islemler: ['satin-alma.onayla', 'belge-merkezi.yonetim-yayimla'] },
+    { id: 9, ad: 'Deneme Müdür', islemler: ['satin-alma.onayla'] },
+  ],
 };
 const BOS: VekaletlerCevabi = { vekaletler: [], yeniVerebilir: true, herkesAdina: false, benId: 7 };
 
@@ -117,6 +120,8 @@ describe('4421: Vekaletler sekmesi', () => {
     const alma = within(pencere).getByRole('checkbox', { name: islemAdi('satin-alma.onayla') }) as HTMLInputElement;
     expect(alma.checked).toBe(true);
     fireEvent.click(alma);
+    // Yalnız prosedürleri okuyabilen vekil olabilir.
+    expect(within(within(pencere).getByRole('combobox', { name: /Vekil/ })).getAllByRole('option').map((o) => o.textContent)).toEqual(['Kişi seçin', 'Deneme Vekil']);
     fireEvent.change(within(pencere).getByRole('combobox', { name: /Vekil/ }), { target: { value: '8' } });
     fireEvent.click(within(pencere).getByRole('button', { name: /Vekalet ver/ }));
     await waitFor(() => expect(gonderilen.map((g) => g.govde)).toMatchObject([{ islemler: ['belge-merkezi.yonetim-yayimla'] }]));
