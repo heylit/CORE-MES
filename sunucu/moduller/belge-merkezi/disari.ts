@@ -11,12 +11,14 @@ export {
   yayindakiOnizleme, yayindakiOnizlemeKaresi,
 } from './servis.ts';
 // Arkon (2520-3): Çizim Merkezi'nden eklenen dosyanın okunması; özet yayındaki bir belgenin dosyası mı. Yetki denetlemez.
+// 4951: yayın penceresi açık emirleri sorar; üretim emirleri bu modülü ithal ettiği için bağı kablolama kurar.
+export { emirCizimiCozucusuKaydet } from './servis.ts';
 export { yayindaOzetMi } from './servis.ts';
 // Liste ekranları (ör. üretim emirleri) satıra küçük resim koymak için: kayıt başına seçilmiş revizyon, tek sorguda (kart #688).
 // Kare dosyası herkese açık ortak uçtan okunur (`GET /cizimler/kucuk-resim/:revizyonId/:kare`); yetki denetlemez.
 export { kayitlarinKucukResimleri } from './servis.ts';
 // 3755: emre sabitlenen parça revizyonunun seçenekleri (kartın çizimi ve yayına girmiş revizyonları); yetki denetlemez.
-export { malzemelerinParcaCizimleri, malzemeninTeknikResimleri, type TeknikResimRevizyonu } from './servis.ts';
+export { cizimiTaslakKalanlar, malzemeBelgesininRevizyonlari, malzemelerinParcaCizimleri, malzemeninTeknikResimleri, type TeknikResimRevizyonu } from './servis.ts';
 // 3998-5: Değişiklik Yönetimi'nin parça revizyonları ve konfigürasyon kilidi için 3B model revizyonları; yetki denetlemez.
 export { malzemeninModelRevizyonlari, type ModelRevizyonu } from './servis.ts';
 // 3908: Değişiklik Yönetimi'nin ECO kapısı parça çizimi yayınlanırken sorulur; bağı kablolama.ts kurar.

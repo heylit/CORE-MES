@@ -451,6 +451,20 @@ describe('bildirim ve uyarı yönetimi: olaylar (3435-3, 3456)', () => {
     expect(within(panel).getByRole('switch', { name: 'Talep onayı: Açık' }).getAttribute('aria-checked')).toBe('false');
   });
 
+  it('5046: kapalı onay olayı yalnız Bildirim Merkezi\'ne düştüğünü yazar; açıkken ve öteki olayda yazmaz', async () => {
+    const not = /Kapalıyken yalnız Bildirim Merkezi'ne düşer/;
+    matrisSunucusu(undefined, { acik: false });
+    ac();
+    await screen.findByRole('table', { name: 'Bildirim olayları' });
+    expect(anahtar('Satın alma talebi onay bekliyor: Açık').closest('tr')?.textContent).toMatch(not);
+    expect(anahtar('Makine durdu: Açık').closest('tr')?.textContent).not.toMatch(not);
+    cleanup();
+    matrisSunucusu();
+    ac();
+    await screen.findByRole('table', { name: 'Bildirim olayları' });
+    expect(screen.queryByText(not)).toBeNull();
+  });
+
   it('3478: kapalı olay tek anahtarla sürümüyle açılır; modülün toplu açması önce sorar', async () => {
     const { yazilanlar } = matrisSunucusu(undefined, { acik: false });
     ac();

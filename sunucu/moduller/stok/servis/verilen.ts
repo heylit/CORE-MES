@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinBirlesmisKollari, emirlerinMalzemeIhtiyaci } from '../../uretim-emirleri/disari.ts';
 import { EMIR_BITTI_NEDENI, binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { agactaVerilen, kapananIhtiyac, type AgacUyesi } from '../verilen-kurallar.ts';
+import { acikAdimIhtiyaci, agactaVerilen, kapananIhtiyac, type AgacUyesi } from '../verilen-kurallar.ts';
 
 type Miktarlar = Omit<AgacUyesi, 'id' | 'ustId' | 'ihtiyac'> & { bitende: bigint; elle: bigint };
 const BOS: Miktarlar = { cekilen: 0n, elde: 0n, birakilan: 0n, bitende: 0n, elle: 0n };
@@ -10,7 +10,35 @@ const BOS: Miktarlar = { cekilen: 0n, elde: 0n, birakilan: 0n, bitende: 0n, elle
 // 5023: emirlere verilmiş malzeme, ihtiyaçla karşılaştırmak için: ham malzemeyi çeken emre yazılır (kural verilen-kurallar.ts). Emrin bütün
 // bölünme ağacı okunur (bitmiş işler dahil); katılmış kol katıldığı emirle bir sayılır. Yalnız istenen emirler döner. Yetki denetlemez.
 // miktar ihtiyaçtan düşülendir; kapanan, içinde gerçekten verilmemiş ama çeken adım bittiği için artık istenmeyen kısımdır.
-export async function ihtiyacaVerilen(db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; miktar: string; kapanan: string }[]> {
+export const ihtiyacaVerilen = async (db: Db, emirIdler: readonly number[]): Promise<Verilen[]> => (await verilenHesabi(db, emirIdler)).verilenler;
+
+// 5028: emre serbest stoktan ayrılacak ham malzeme (malzeme -> emir -> miktar). Karşılanmamış ihtiyacı aşmaz ve yalnız bitmemiş adımların henüz
+// çekmediği kadardır: malzemeyi çeken adımı bitmiş işte (dağıtılmış ana emir dahil) kaybolan işlenmiş parçadır, ham malzemeyi kimse çekmez.
+// Ayrılan önce okunur: arada sayılan parça iki okumada da görünür, bekleyen fazla değil az çıkar.
+export async function hamBekleyenler(db: Db, emirIdler: readonly number[], malzemeId?: number): Promise<Map<number, Map<number, bigint>>> {
+  const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, emirIdler);
+  const malzemeler = [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((x) => x.malzemeNo)))].filter((m) => malzemeId === undefined || m === malzemeId);
+  const sonuc = new Map<number, Map<number, bigint>>();
+  if (malzemeler.length === 0) return sonuc;
+  const ham = new Map((await sorgular.rezerveler(db, malzemeler)).filter((r) => r.statuId === null).map((r) => [`${String(r.uretimEmriId)}:${String(r.malzemeId)}`, binde(r.miktar)]));
+  const { verilenler, acikAdimlarin } = await verilenHesabi(db, emirIdler);
+  const verilen = new Map(verilenler.map((v) => [`${String(v.emirId)}:${String(v.malzemeId)}`, binde(v.miktar)]));
+  for (const [emirId, l] of ihtiyaclar) {
+    // Tamamlamadaki ihtiyaçla aynı yuvarlanır; yoksa tam rezerve görünen emir tamamlamada 0,001 eksik çıkar.
+    for (const [m, gereken] of ihtiyacToplami((l ?? []).map((x) => ({ malzemeId: x.malzemeNo, brut: x.brut })))) {
+      if (malzemeId !== undefined && m !== malzemeId) continue;
+      const anahtar = `${String(emirId)}:${String(m)}`;
+      const kalan = gereken - (verilen.get(anahtar) ?? 0n);
+      const acik = acikAdimlarin(emirId, m);
+      const bekleyen = (kalan < acik ? kalan : acik) - (ham.get(anahtar) ?? 0n);
+      if (bekleyen > 0n) sonuc.set(m, (sonuc.get(m) ?? new Map<number, bigint>()).set(emirId, bekleyen));
+    }
+  }
+  return sonuc;
+}
+
+interface Verilen { emirId: number; malzemeId: number; miktar: string; kapanan: string }
+async function verilenHesabi(db: Db, emirIdler: readonly number[]): Promise<{ verilenler: Verilen[]; acikAdimlarin: (emirId: number, malzemeId: number) => bigint }> {
   const aile = await bolunmeAileleri(db, emirIdler, true);
   const ustler = new Map(aile.map((u) => [u.id, u.ustId]));
   const idler = [...new Set([...emirIdler, ...ustler.keys()])];
@@ -68,7 +96,7 @@ export async function ihtiyacaVerilen(db: Db, emirIdler: readonly number[]): Pro
   const ihtiyac = (id: number, malzemeId: number, yalnizBiten: boolean): bigint => ihtiyacToplami((ihtiyaclar.get(id) ?? [])
     .filter((s) => !yalnizBiten || bitenOplar.has(`${String(id)}:${String(s.opNo)}`)).map((s) => ({ malzemeId: s.malzemeNo, brut: s.brut }))).get(malzemeId) ?? 0n;
   const istenen = new Set(emirIdler);
-  return agaclar.flatMap(({ malzemeId, uyeler }) => {
+  const verilenler = agaclar.flatMap(({ malzemeId, uyeler }) => {
     const verilen = agactaVerilen(uyeler.map((u) => ({ ...u, ihtiyac: ihtiyac(u.id, malzemeId, false) })));
     return uyeler.filter((u) => istenen.has(u.id)).flatMap((u) => {
       const kapanan = kapananIhtiyac(ihtiyac(u.id, malzemeId, true), u.bitende, u.elle);
@@ -76,4 +104,9 @@ export async function ihtiyacaVerilen(db: Db, emirIdler: readonly number[]): Pro
       return miktar === 0n ? [] : [{ emirId: u.id, malzemeId, miktar: bindenMetin(miktar), kapanan: bindenMetin(kapanan) }];
     });
   });
+  const acikAdimlarin = (id: number, malzemeId: number): bigint => {
+    const { cekilen: c, bitende, elle } = miktarlar.get(malzemeId)?.get(id) ?? BOS;
+    return acikAdimIhtiyaci({ ihtiyac: ihtiyac(id, malzemeId, false), biten: ihtiyac(id, malzemeId, true), cekilen: c, bitende, elle });
+  };
+  return { verilenler, acikAdimlarin };
 }

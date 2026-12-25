@@ -1270,11 +1270,12 @@ describe('R3 Üretim emirleri: adımın süre özeti (2571)', () => {
 // 3755 (Test1 B1): parça revizyonu uyarısı yalnız Reçete ve Rota'nın emir panelindedir; emir sayfasına gömülü "Adımlar" bölümü
 // çizmez (emir sayfası kendi şeridini çizer), sayfada tek uyarı kalır.
 describe('R3 parça revizyonu uyarısı (3755)', () => {
-  const liste = () => json(200, {
+  const LISTE_GOVDESI = {
     cizim: { belgeId: 9, ad: 'Deneme cizim' },
     revizyonlar: [{ revizyonId: 12, kod: '01', durum: 'yayinda', yayinlandi: '2026-11-20T08:00:00+00:00', rotaUyarisi: null }],
     varsayilanRevizyonId: 12, rotaCizimRevizyonId: null, rotaHarfi: null,
-  });
+  };
+  const liste = () => json(200, LISTE_GOVDESI);
   it('panelde tek uyarı ve emir sayfasına bağlantı; emir sayfasının adım bölümünde uyarı yok', async () => {
     sunucuKur(YONETICI, { yazmalar: { 'GET /adimli-emirler/parca-revizyonlari': liste } });
     rrAc(EMIR_LISTESI);
@@ -1288,5 +1289,26 @@ describe('R3 parça revizyonu uyarısı (3755)', () => {
     await within(s).findByRole('button', { name: 'Plana al' });
     await new Promise((r) => { setTimeout(r, 100); });
     expect(within(s).queryByText('Parça revizyonu seçilmemiş.')).toBeNull();
+  });
+
+  it('4945 sabit emirde kartın yeni çizimi sunucudan gelir; kodu yazılmamış emirde de çıkar, biten emirde çıkmaz', async () => {
+    const yeniyle = () => json(200, { ...LISTE_GOVDESI, yeniCizim: { kod: '01', yayinlandi: '2026-11-20T08:00:00+00:00', ayniKod: false, geri: false } });
+    const goster = async (ek: Record<string, unknown>, suzgec?: RegExp) => {
+      const d = ornekDurum();
+      d.emirler = { ...d.emirler!, orders: d.emirler!.orders.map((x) => ({ ...x, parcaRevId: '11', parcaRev: '00', ...ek })) };
+      sunucuKur(YONETICI, { durum: d, yazmalar: { 'GET /adimli-emirler/parca-revizyonlari': yeniyle } });
+      rrAc(EMIR_LISTESI);
+      if (suzgec) fireEvent.click(within(await within(await bolum('Üretim emirleri')).findByRole('group', { name: 'Durum' })).getByRole('button', { name: suzgec }));
+      return emirAc();
+    };
+    expect(await within(await goster({})).findByText('Kartta yeni revizyon var: Rev 01.')).toBeTruthy();
+    cleanup();
+    const kodsuz = within(await goster({ parcaRev: null }));
+    expect(await kodsuz.findByText(/revizyon kodu yazılmamış bir çizimle açıldı/)).toBeTruthy();
+    expect(kodsuz.getByText('Rev kodu yok')).toBeTruthy();
+    cleanup();
+    const biten = await goster({ status: 'tamam' }, /Tümü/);
+    await new Promise((r) => { setTimeout(r, 100); });
+    expect(within(biten).queryByText(/Kartta yeni/)).toBeNull();
   });
 });

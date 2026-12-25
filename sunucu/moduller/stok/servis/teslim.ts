@@ -21,7 +21,7 @@ import { kodTuru, type KodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { aktifIstasyonlar, istasyonAdlari, istasyonGetir, istasyonKisiAtamalari, istasyondakiKisiler, istasyonlar as tumIstasyonlar, kisininIzinliIsMerkezleri, makineGetir, makineKisiAtamalari } from '../../istasyonlar/disari.ts';
-import { bildirimGonder } from '../../bildirim/disari.ts';
+import { bildirimGonder, kararMetni } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
@@ -604,6 +604,7 @@ export async function malzemeIstegiGecir(db: Db, k: IstekKisisi, id: number, gec
   });
   if (i && gecis === 'teslim') await kalaniAc(db, i, g.karsilanan!);
   if (i && gecis === 'hazirla') await istekHazirBildir(db, k.id, i);
+  if (i && gecis === 'iptal') await istekKarsilanmadiBildir(db, k.id, i, null);
   if (i && gecis === 'teslim') await istekTeslimEdildiBildir(db, k.id, i, g.karsilanan!);
   return malzemeIstegiOku(db, id);
 }
@@ -614,6 +615,14 @@ async function istekHazirBildir(db: Db, yapanKisiId: number, i: IstekHam): Promi
   await bildirimGonder(db, {
     tur: 'stok.istek-hazir', kayitNo: i.no, baslik: `${i.no}: ${o?.ad ?? o?.kod ?? 'malzeme'} hazırlanıyor`.slice(0, 200),
     metin: `${bindenMetin(binde(i.miktar))}${o?.birim ? ` ${o.birim}` : ''} isteğin hazırlanmaya başladı.`, kisiler: [i.kisiId], haric: yapanKisiId, kaynakKimlik: i.no,
+  });
+}
+// 5046: istasyonun reddettiği (nedenli) ya da deponun iptal ettiği istek isteyene; kendi isteğini iptal eden almaz.
+async function istekKarsilanmadiBildir(db: Db, yapanKisiId: number, i: IstekHam, neden: string | null): Promise<void> {
+  const o = await malzemeOzeti(db, i.malzemeId);
+  await bildirimGonder(db, {
+    tur: 'stok.istek-reddedildi', kayitNo: i.no, baslik: `${i.no}: ${o?.ad ?? o?.kod ?? 'malzeme'} isteğin ${neden === null ? 'iptal edildi' : 'reddedildi'}`,
+    metin: kararMetni(`${bindenMetin(binde(i.miktar))}${o?.birim ? ` ${o.birim}` : ''}`, neden), kisiler: [i.kisiId], haric: yapanKisiId, kaynakKimlik: i.no,
   });
 }
 async function istekTeslimEdildiBildir(db: Db, yapanKisiId: number, i: IstekHam, karsilanan: string): Promise<void> {
@@ -1607,11 +1616,12 @@ export async function istekKabulEt(db: Db, k: Kullanici, id: number, g: IstekKab
   return acilanKart === null ? cevap : { ...cevap, acilanKartlar: [acilanKart] };
 }
 export async function istekReddet(db: Db, k: Kullanici, id: number, g: IstekReddetGovdesi): Promise<MalzemeIstegiCevabi> {
-  await istasyonIstegiAl(db, k, id);
+  const i = await istasyonIstegiAl(db, k, id);
   await surumluGuncelle({
     guncelle: () => sorgular.istekReddet(db, id, g.surum, { neden: g.neden, kisiId: k.id }),
     varMi: () => sorgular.istekVarMi(db, id), bulunamadiIletisi: 'Malzeme isteği bulunamadı.',
   });
+  await istekKarsilanmadiBildir(db, k.id, i, g.neden);
   return malzemeIstegiOku(db, id);
 }
 // Okutulan malzeme ya da lot (okutCoz ile aynı çözüm sırası); konum ve bilinmeyen kod malzeme değildir.

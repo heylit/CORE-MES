@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { emrinParcaRevYazisi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { EmirAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { AdetDegisimiOlayi, Bekletme, BekletmeOlayi, EmirAyrintiCevabi, EmirIlerlemesi, UretimKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { AdimListesi, Dugme, DurumKutusu, Kart, Menu, Rozet, Sekmeler, Simge, Tablo, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -36,7 +37,7 @@ import { iplikDuraklari, konumDuraklari } from './iplik.ts';
 import { ParcaGecmisi } from './Ogrenilenler.tsx';
 import { EmirDersSeridi } from './DersSeridi.tsx';
 import { TelafiBagi, TelafiPenceresi, useTelafiOgesi } from './Telafi.tsx';
-import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, bitenUrun, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, parcaRevMetni, zamanMetni } from './gorunum.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, bitenUrun, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, zamanMetni } from './gorunum.ts';
 import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
 import './emir-sayfasi.css';
@@ -263,6 +264,9 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   const kontrolAdimlari = ayrinti.data?.adimlar ?? [];
   const malzemeNo = emir?.malzemeNo ?? null;
   const resim = useKucukResimler('malzemeler', malzemeNo === null ? [] : [malzemeNo]);
+  // Emrin sabit çizimi varsa resim ondan gelir: kartın yeni çizimi değil, üretilen parça görünür. Önizlemesi yoksa resim kutusu boş kalır.
+  const sabitRevizyonId = emir?.parcaCizimRevizyonId ?? null;
+  const emrinResmi = sabitRevizyonId !== null ? { revizyonId: sabitRevizyonId } : malzemeNo === null ? null : resim.get(malzemeNo);
   const sekmeHam = adres.get('sekme');
   // Açılış sekmesi emrin durumuna göre: üretimi biten emirde iş stok ve kapanıştadır, öncesinde adımlardadır.
   const acilis: SekmeAdi = emir?.durum === 'bitti' ? 'stok' : 'adimlar';
@@ -324,7 +328,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
       {emir && ayrinti.data && (
         <>
           <header className="tc-emir-bas">
-            {malzemeNo !== null && <KucukResimKutusu resim={resim.get(malzemeNo)} ad={emir.parcaAd} boy="orta" />}
+            {malzemeNo !== null && <KucukResimKutusu resim={emrinResmi} ad={emir.parcaAd} boy="orta" />}
             <div className="tc-emir-bas-metin">
               <div className="tc-emir-bas-no">
                 <h2>{emir.emirNo}</h2>
@@ -335,7 +339,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
               </div>
               <span className="tc-emir-bas-parca">
                 <b>{emir.parcaNo}</b> {emir.parcaAd}
-                {emir.parcaRevizyonu !== undefined && <> <span className="tc-emir-rev" data-bos={emir.parcaRevizyonu === null ? '' : undefined}>{emir.parcaRevizyonu === null ? 'Rev seçilmemiş' : parcaRevMetni(emir.parcaRevizyonu)}</span></>}
+                {emir.parcaRevizyonu !== undefined && <> <span className="tc-emir-rev" data-bos={emir.parcaRevizyonu === null ? '' : undefined}>{emrinParcaRevYazisi(emir)}</span></>}
                 {emir.ustKayit === true && <small>Üst kayıt, partilerde üretilir</small>}
               </span>
             </div>
@@ -358,6 +362,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
             <ParcaRevizyonuSeridi
               emirId={emir.id} emirNo={emir.emirNo} malzemeNo={emir.malzemeNo} surum={emir.surum}
               parcaRevizyonu={emir.parcaRevizyonu} secimGerekli={emir.parcaRevizyonuSecimGerekli === true}
+              acik={emir.durum === 'taslak' || emir.durum === 'planli' || emir.durum === 'basladi'}
             />
           )}
           {emir.malzemeNo != null && <GecmisGirisSeridi emirId={emir.id} />}

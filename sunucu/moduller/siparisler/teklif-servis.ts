@@ -15,7 +15,7 @@ import type {
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { TEKLIF_KUMELERI, type BirlesikTeklifCevabi, type BirlesikTeklifSuzgeci, type TeklifKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { firmaKoduSecimi, numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
-import { bildirimGonder, bildirimKapat, kalanGun } from '../bildirim/disari.ts';
+import { bildirimGonder, bildirimKapat, kalanGun, kararMetni } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kdvSecenekleri } from '../finans/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
@@ -429,7 +429,19 @@ export async function notluGecis(
     hedef: teklifHedefi(komut), surum: g.surum, kisiId: kullanici.id, not: g.not, kabulSurumu: null, siparisId: null,
   }));
   if (komut === 'red') await yerTutaniKaldir(db, id);
-  return teklifAyrintisi(db, id);
+  const t = await teklifAyrintisi(db, id);
+  if (komut === 'red') {
+    // Onay bekleyen teklif reddedilince onaycıda bekleyen iş de kalmaz.
+    for (const tur of ['siparisler.iskonto-onay-bekliyor', 'siparisler.termin-onay-bekliyor'] as const) await bildirimKapat(db, { tur, kaynakKimlik: String(id) });
+    const veren = await sorgular.sonSurumuVeren(db, id);
+    if (veren !== null) {
+      await bildirimGonder(db, {
+        tur: 'siparisler.teklif-reddedildi', kayitNo: t.no, baslik: `Reddedilen teklif: ${t.no}`, metin: kararMetni(null, g.not), yol: `/siparisler/teklifler/${id}`,
+        kaynakKimlik: String(id), kisiler: [veren], haric: kullanici.id,
+      });
+    }
+  }
+  return t;
 }
 
 // 3328: teklife özel form metni; fiyat ve kalem değişmez, yalnız basılan metin. Kabul, red ve siparişte kapalı; null şablona döner.

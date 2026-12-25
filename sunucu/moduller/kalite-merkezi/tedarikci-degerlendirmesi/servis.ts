@@ -6,6 +6,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { TD_MUAFIYET_ADLARI, type TdDurumu, type TdFirmaDurumu, type TdMuafiyetTuru } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import type { TdAyrintiCevabi, TdBelgeCevabi, TdCevapGovdesi, TdElleDurumGovdesi, TdListeCevabi, TdMuafiyetGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { bildirimGonder, kararMetni } from '../../bildirim/disari.ts';
 import { dosyaTutamagi } from '../../dosya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaOzeti } from '../../musteri-tedarikci/disari.ts';
@@ -180,6 +181,19 @@ export async function gonder(db: Db, kullanici: Kullanici, id: number, surum: nu
   return s;
 }
 
+// 5046: kararın sonucu onaya gönderene ya da muafiyeti önerene; firma adı yalnız uygulama içi metindedir.
+const SONUC_BASLIGI = {
+  'degerlendirme-onaylandi': 'Tedarikçi değerlendirmen onaylandı', 'degerlendirme-geri-gonderildi': 'Tedarikçi değerlendirmen geri gönderildi',
+  'muafiyet-onaylandi': 'Muafiyet önerin onaylandı', 'muafiyet-reddedildi': 'Muafiyet önerin reddedildi',
+} as const;
+async function sonucuBildir(db: Db, kullanici: Kullanici, olay: keyof typeof SONUC_BASLIGI, g: { id: number; firmaId: number; isteyenId: number | null; neden: string | null }): Promise<void> {
+  if (g.isteyenId === null) return;
+  await bildirimGonder(db, {
+    tur: `kalite-merkezi.${olay}`, kayitNo: null, baslik: SONUC_BASLIGI[olay], metin: kararMetni((await firmaOzeti(db, g.firmaId))?.ad ?? null, g.neden),
+    yol: '/kalite-merkezi/tedarikciler', kaynakKimlik: String(g.id), kisiler: [g.isteyenId], haric: kullanici.id,
+  });
+}
+
 async function onayBekleyen(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<sorgular.DegerlendirmeSatiri> {
   const d = await sorgular.degerlendirmeKilitle(db, id);
   if (d === null) throw bulunamadi(TD_ILETILERI.degerlendirmeYok);
@@ -201,6 +215,7 @@ export async function onayla(db: Db, kullanici: Kullanici, id: number, surum: nu
   const s = await sorgular.onayla(db, id, { puan: p.puan, kaliteRiskli: p.kaliteRiskli, sonuc: k.sonuc, kisiId: kullanici.id }, d.surum);
   if (s === null) throw eskiSurum();
   await sorgular.durumYaz(db, d.firmaId, { durum: k.sonuc, sonraki: k.sonraki, dfBitis: k.dfBitis, gerekce: null, kisiId: kullanici.id });
+  await sonucuBildir(db, kullanici, 'degerlendirme-onaylandi', { id, firmaId: d.firmaId, isteyenId: d.gonderenId, neden: null });
   return s;
 }
 
@@ -210,6 +225,7 @@ export async function geriGonder(db: Db, kullanici: Kullanici, id: number, surum
   const s = await sorgular.geriGonder(db, id, gerekce, d.surum);
   if (s === null) throw eskiSurum();
   if (!(await durumKorunuyor(db, d.firmaId))) await sorgular.durumYaz(db, d.firmaId, { durum: 'aday', sonraki: null, dfBitis: null, gerekce, kisiId: kullanici.id });
+  await sonucuBildir(db, kullanici, 'degerlendirme-geri-gonderildi', { id, firmaId: d.firmaId, isteyenId: d.gonderenId, neden: gerekce });
   return s;
 }
 
@@ -261,6 +277,7 @@ export async function muafiyetKarari(db: Db, kullanici: Kullanici, id: number, s
   }
   const s = await sorgular.muafiyetKarar(db, id, karar === 'onayla' ? 'onaylandi' : 'reddedildi', kullanici.id, m.surum);
   if (s === null) throw eskiSurum();
+  await sonucuBildir(db, kullanici, karar === 'onayla' ? 'muafiyet-onaylandi' : 'muafiyet-reddedildi', { id, firmaId: m.firmaId, isteyenId: m.onerenId, neden: null });
   return s;
 }
 

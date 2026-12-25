@@ -274,6 +274,9 @@ describe('kalıcı silme, dört göz, müşteri ve proje (kart 3443; gerçek Pos
     assert.equal(indir.statusCode, 200);
   });
 
+  const silmeHaberleri = () => vt().sorgu<{ kisi_id: number; tur: string; metin: string; yol: string }>(
+    "SELECT kisi_id, tur, metin, yol FROM bildirim_kaydi WHERE tur LIKE 'ortak-dosyalar.silme-%' ORDER BY id");
+
   test('OD-36 dört göz açık: doğrudan silme 409; istek, kendi isteği onaylanamaz, ikinci kişi ad yazarak siler; ret ve geri çekme', async () => {
     // K1: ayarı Yönetir düzeyi değil, ayar yazma işlemi değiştirir.
     assert.equal((await gonder(birinci, `/ayarlar/${AYAR}/degistir`, { deger: true })).statusCode, 403);
@@ -301,6 +304,9 @@ describe('kalıcı silme, dört göz, müşteri ve proje (kart 3443; gerçek Pos
     const onay = await gonder(ikinci, yol(d, 'silme-onayla'), { surum: d.surum, ad: d.ad });
     assert.equal(onay.statusCode, 204, onay.body);
     assert.equal(await dosyaVarMi(d.id), false);
+    // 5046: sonuç yalnız isteyene; yukarıdaki 400 ve 403'ler haber bırakmadı.
+    const haber = (sonuc: string, ad: string) => ({ kisi_id: birinci.id, tur: `ortak-dosyalar.silme-${sonuc}`, metin: ad, yol: '/ortak-dosyalar/arsiv' });
+    assert.deepEqual(await silmeHaberleri(), [haber('onaylandi', d.ad)]);
     const defter = await vt().tek<{ durum: string; isteyen_kisi_id: number; sonuclayan_kisi_id: number }>(
       'SELECT durum, isteyen_kisi_id, sonuclayan_kisi_id FROM ortak_dosyalar_silme WHERE dosya_id = $1', [d.id],
     );
@@ -314,6 +320,7 @@ describe('kalıcı silme, dört göz, müşteri ve proje (kart 3443; gerçek Pos
     assert.equal((await gonder(birinci, yol(r, 'silme-iste'), { surum: r.surum })).statusCode, 200);
     assert.equal((await gonder(birinci, yol(r, 'silme-geri-cek'), { surum: r.surum })).statusCode, 200);
     assert.equal(await dosyaVarMi(r.id), true);
+    assert.deepEqual(await silmeHaberleri(), [haber('onaylandi', d.ad), haber('reddedildi', r.ad)], 'geri çekme haber vermez');
     const gecmis = (await oku(gorur, `/ortak-dosyalar/klasorler/${klasor.id}/gecmis`)).json<GecmisCevabi>().olaylar.map((o) => o.olay);
     for (const o of ['silme-istendi', 'silindi', 'silme-reddedildi', 'silme-geri-cekildi'] as const) assert.ok(gecmis.includes(o), o);
     await dortGoz(false);

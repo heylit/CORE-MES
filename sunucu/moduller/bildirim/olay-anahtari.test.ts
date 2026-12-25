@@ -84,6 +84,32 @@ describe('3478 olay anahtarı (gerçek PostgreSQL)', () => {
     assert.equal(await gonder({ tur: 'arkon.ekip-cagrisi', kayitNo: null, baslik: 'Bakım çağrısı', yol: null, kaynakKimlik: 'c1', kisiler: [yoneticiId] }), 1);
   });
 
+  test('5046: kapalı olayda onay ve ret sonucu isteyenin Gelenler\'ine düşer, ekran ortasına ve e-posta kuyruğuna girmez; karar veren almaz', async () => {
+    const kuyruk = async () => (await o().sahip.tek<{ adet: number }>('SELECT count(*)::int AS adet FROM bildirim_eposta_kuyrugu'))?.adet;
+    const once = await kuyruk();
+    const olay = { tur: 'malzemeler.kart-reddedildi', kayitNo: 'ORN-1', baslik: 'Malzeme kartın reddedildi: ORN-1', metin: 'Neden: ölçü eksik', yol: '/malzemeler', kaynakKimlik: 'k1' } as const;
+    assert.equal(await gonder({ ...olay, kisiler: [operatorId], haric: yoneticiId }), 1);
+    assert.deepEqual(await satirlar(olay.tur), [{ kisi_id: operatorId, ortada: false }]);
+    assert.equal(await gonder({ ...olay, metin: 'Neden: birim yanlış', kisiler: [operatorId], haric: yoneticiId }), 1);
+    assert.deepEqual(await o().sahip.sorgu('SELECT metin, tekrar_sayisi FROM bildirim_kaydi WHERE tur = $1', [olay.tur]),
+      [{ metin: 'Neden: birim yanlış', tekrar_sayisi: 2 }], 'ilk haber okunmamışken ikinci ret son nedeni gösterir');
+    assert.equal(await gonder({ ...olay, tur: 'malzemeler.kart-onaylandi', kisiler: [operatorId], haric: operatorId }), 0);
+    assert.deepEqual(await satirlar('malzemeler.kart-onaylandi'), []);
+    assert.equal(await kuyruk(), once);
+    // Bildirim yönetimi'nde seçilmiş alıcı olay kapalıyken almaz, açılınca alır.
+    const secili = ['malzemeler.kart-onaylandi', 'siparisler.siparis-onaylandi'] as const;
+    await o().sahip.sorgu('INSERT INTO bildirim_tur_ayari (tur, degistiren_kisi_id) SELECT t, $1 FROM unnest($2::text[]) t ON CONFLICT DO NOTHING', [yoneticiId, [...secili]]);
+    await o().sahip.sorgu('INSERT INTO bildirim_tur_kisisi (tur, kisi_id) SELECT t, $1 FROM unnest($2::text[]) t', [yoneticiId, [...secili]]);
+    for (const tur of secili) {
+      await gonder({ tur, kayitNo: null, baslik: 'Sonuç', yol: null, kaynakKimlik: 'e1', kisiler: [operatorId] });
+      assert.deepEqual((await satirlar(tur)).map((s) => s.kisi_id), [operatorId], tur);
+      await o().sahip.sorgu('INSERT INTO bildirim_olay_acik (tur, acik, degistiren_id) VALUES ($1, true, $2)', [tur, yoneticiId]);
+      await gonder({ tur, kayitNo: null, baslik: 'Sonuç', yol: null, kaynakKimlik: 'e2', kisiler: [operatorId] });
+      assert.equal((await satirlar(tur)).length, 3, `${tur}: açıkken seçilen de alır`);
+    }
+    await o().sahip.sorgu('DELETE FROM bildirim_olay_acik WHERE tur = ANY($1)', [[...secili]]);
+  });
+
   test('anahtar açılınca olay gider; eski sürümle 409; ayar işlemi olmayan 403; toplu kapatma', async () => {
     assert.equal((await istek('operator', 'POST', '/bildirimler/olaylar/istasyonlar.makine-durdu/degistir', { acik: true, surum: null })).durum, 403);
     const ac = await istek('yonetici', 'POST', '/bildirimler/olaylar/istasyonlar.makine-durdu/degistir', { acik: true, surum: null });

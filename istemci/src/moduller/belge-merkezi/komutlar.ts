@@ -17,6 +17,6 @@ export const komutlar: readonly Komut[] = [
   },
   {
     anahtar: 'cizimler-yeni-sertifika', sira: 40, baslik: 'Yeni sertifika yükle', aciklama: 'Tür sertifika seçili açılır',
-    sozcukler: ['malzeme sertifikası', 'belge'], simge: 'check', yol: '/cizimler/sertifika?yeni=1', islem: 'belge-merkezi.yaz',
+    sozcukler: ['malzeme sertifikası', 'belge'], simge: 'check', yol: '/cizimler/digerleri?tur=sertifika&yeni=1', islem: 'belge-merkezi.yaz',
   },
 ];

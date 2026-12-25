@@ -260,10 +260,11 @@ describe('EmirAyrintisi', () => {
   it('4484: Emir bilgileri formu rota ve parça revizyonunu yazar; tablo emirdekini şu an geçerliyle karşılaştırır', async () => {
     const ROTA = { ad: 'Standart', standart: true, harf: 'A', yururlugeAlma: '2026-11-20T09:30:00+00:00', yururlukteHarf: 'B' };
     const EMIR = { ...BASLAMIS, malzemeNo: 9, parcaRevizyonu: '01', parcaRevizyonuSecimGerekli: false, rota: ROTA } as Emir;
-    const kart = (kod: string) => () => json(200, { cizim: { belgeId: 4, ad: 'Deneme çizim' }, revizyonlar: [
+    const kart = (kod: string, yeni = false) => () => json(200, { cizim: { belgeId: 4, ad: 'Deneme çizim' }, revizyonlar: [
       { revizyonId: 12, kod, durum: 'yayinda', yayinlandi: '2026-12-01T08:00:00+00:00', rotaUyarisi: null },
-    ], varsayilanRevizyonId: 12, rotaCizimRevizyonId: null, rotaHarfi: null } satisfies ParcaRevizyonlariCevabi);
-    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti(EMIR), 'GET /adimli-emirler/parca-revizyonlari': kart('02') });
+    ], varsayilanRevizyonId: 12, rotaCizimRevizyonId: null, rotaHarfi: null,
+    yeniCizim: yeni ? { kod, yayinlandi: '2026-12-01T08:00:00+00:00', ayniKod: false, geri: false } : null } satisfies ParcaRevizyonlariCevabi);
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti(EMIR), 'GET /adimli-emirler/parca-revizyonlari': kart('02', true) });
     ac(ekran, '/uretim-emirleri/2?sekme=bilgi');
     const bolum = within(await screen.findByRole('region', { name: 'Emir bilgileri' }));
     const deger = (ad: string) => bolum.getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent;
@@ -402,6 +403,14 @@ describe('malzeme resmi (kart #688)', () => {
     ac(ekran, '/uretim-emirleri/1');
     // 3039: resim emrin kimlik satırındadır.
     expect((await screen.findByRole('img', { name: 'Deneme mil' })).getAttribute('src')).toBe('/api/cizimler/kucuk-resim/6/0');
+    cleanup();
+    // 4951: çizimi sabit emirde kartın yeni resmi (6) değil, emrin revizyonunun resmi görünür.
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri/1': () => json(200, { emir: { ...KARTLI, parcaRevizyonu: null, parcaCizimRevizyonId: 5 }, kayitlar: [] } satisfies EmirAyrintiCevabi),
+      'GET /cizimler/kucuk-resimler': () => resimler([{ hedefId: 40, belgeId: 2, revizyonId: 6, harf: 'B', kareSayisi: 8, revUyumu: true }]),
+    });
+    ac(ekran, '/uretim-emirleri/1');
+    expect((await screen.findByRole('img', { name: 'Deneme mil' })).getAttribute('src')).toBe('/api/cizimler/kucuk-resim/5/0');
     cleanup();
     const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => json(200, { emir: KARTSIZ, kayitlar: [] } satisfies EmirAyrintiCevabi) });
     ac(ekran, '/uretim-emirleri/2');

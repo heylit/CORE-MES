@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { emirAcildiYansit, rezerveListesi, uretimSayimiYansit } from './servis.ts';
+import { bekleyenlereDagit } from './servis/uretim.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4309 D2 (Risk r1): seviyede patlatılan emrin kesilen parçası için açılan emrin çıktısı, beslediği emre ayrılır. Veriler uydurmadır.
@@ -130,6 +131,69 @@ describe('4309 D2 stok: alt parça emrinin çıktısı beslediği emre (gerçek 
     const bagsiz = await emirAc(ym, 2, istAlt.makine, []);
     await sayim(bagsiz.id, bagsiz.adim, istAlt.id, '2');
     assert.deepEqual([...await rezerve(ym)], [[ana.id, 2]]);
+  });
+
+  test('5028 (K8): beslenen emir başlamadan dağıtılmışsa çıktı partilerine eksikleri kadar ayrılır; üretimi süren girişte sırayla', async () => {
+    const ym = await kart('yarimamul');
+    const anaUrun = await kart('yarimamul');
+    const ist = await istasyon();
+    const istAlt = await istasyon();
+    const ana = await emirAc(anaUrun, 9, ist.makine, [{ malzemeNo: ym, miktar: '1' }]);
+    const alt = await emirAc(ym, 12, istAlt.makine, [], { besledigiEmirId: ana.id, besledigiDugum: '0.1' });
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [ana.id]))!.surum;
+    const c = await istek<{ altEmirIdleri: number[] }>('planlama_proje', 'POST', `/adimli-emirler/${ana.id}/partilere-dagit`, { surum, partiler: [{ adet: 6 }, { adet: 3 }] });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const [a, b] = c.govde.altEmirIdleri as [number, number];
+    // Depodaki başka serbest parça girişin yerine seçilmez.
+    await malKabul(ym, '20');
+    await sayim(alt.id, alt.adim, istAlt.id, '7');
+    assert.deepEqual(new Map([...await rezerve(ym)]), new Map([[a, 6], [b, 1]]));
+    await sayim(alt.id, alt.adim, istAlt.id, '5');
+    assert.deepEqual(new Map([...await rezerve(ym)]), new Map([[a, 6], [b, 3]]), 'fazlası serbest');
+  });
+
+  test('5028: giriş ikisine yetmezse önce beslenen emrin kendisine, sonra kolu öncelikli de olsa ona ayrılır', async () => {
+    const ym = await kart('yarimamul');
+    const anaUrun = await kart('yarimamul');
+    const ist = await istasyon();
+    const istAlt = await istasyon();
+    const ana = await emirAc(anaUrun, 6, ist.makine, [{ malzemeNo: ym, miktar: '1' }], { oncelik: 4 });
+    const kol = await emirAc(anaUrun, 3, ist.makine, [{ malzemeNo: ym, miktar: '1' }], { oncelik: 1 });
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 1 WHERE id = $2', [ana.id, kol.id]);
+    const alt = await emirAc(ym, 9, istAlt.makine, [], { besledigiEmirId: ana.id, besledigiDugum: '0.1' });
+    await sayim(alt.id, alt.adim, istAlt.id, '7');
+    assert.deepEqual(new Map([...await rezerve(ym)]), new Map([[ana.id, 6], [kol.id, 1]]));
+  });
+
+  test('5028: mal kabul ile alt emrin girişi aynı anda gelirse beslenen emre ayrılan ihtiyacı aşmaz', async () => {
+    const ym = await kart('yarimamul');
+    const anaUrun = await kart('yarimamul');
+    const ist = await istasyon();
+    const istAlt = await istasyon();
+    const ana = await emirAc(anaUrun, 9, ist.makine, [{ malzemeNo: ym, miktar: '1' }]);
+    const alt = await emirAc(ym, 9, istAlt.makine, [], { besledigiEmirId: ana.id, besledigiDugum: '0.1' });
+    await malKabul(ym, '20');
+    let birak!: () => void;
+    const kapi = new Promise<void>((r) => { birak = r; });
+    let ayirdi!: () => void;
+    const ayrildi = new Promise<void>((r) => { ayirdi = r; });
+    const kabul = o().vt.tx(async (db) => {
+      await bekleyenlereDagit(db, kisiler.get('yonetici')!, [ym], { onde: new Map([[ym, new Set([ana.id])]]), haric: new Map() });
+      ayirdi();
+      await kapi;
+    });
+    await ayrildi;
+    const giris9 = sayim(alt.id, alt.adim, istAlt.id, '9');
+    // Giriş ayırma kilidinde beklerken kabul yazar.
+    let bekliyor = false;
+    for (let i = 0; i < 100 && !bekliyor; i += 1) {
+      await new Promise((r) => { setTimeout(r, 20); });
+      bekliyor = (await o().sahip.tek<{ v: boolean }>("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())) AS v"))!.v;
+    }
+    birak();
+    await Promise.all([kabul, giris9]);
+    assert.ok(bekliyor);
+    assert.deepEqual([...await rezerve(ym)], [[ana.id, 9]]);
   });
 
   test('4514 b: sınırlı yansımada beslenen emre ayrılan stoğa giren kadardır (sayım farkı değil)', async () => {

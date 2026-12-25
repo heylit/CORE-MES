@@ -31,9 +31,8 @@ import { dosyaTutamagi, denetimSatiri } from '../dosya/disari.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { MuayeneBelgeBaglaGovdesi, MuayeneBelgeleriCevabi, IsEmriDuzenleGovdesi, EmirDuzenleGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denemeIsaretliKimlikler, numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
-import { kayitlarinKucukResimleri } from '../belge-merkezi/disari.ts';
-import { acilisParcaRevizyonu, parcaRevizyonuDurumu } from './parca-revizyonu.ts';
-import { malzemeOzeti, malzemeOzetleri, malzemeResimAnahtarlari, revizyonBilgileri } from '../malzemeler/disari.ts';
+import { acilisParcaRevizyonu, emirlerinBaskiRevizyonlari, parcaRevizyonuDurumu } from './parca-revizyonu.ts';
+import { malzemeOzeti, malzemeOzetleri, revizyonBilgileri } from '../malzemeler/disari.ts';
 import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
 import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gorevi.ts';
 import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
@@ -3775,17 +3774,6 @@ export async function emrinIstasyonu(db: Db, emirId: number): Promise<number | n
   return baslamis?.istasyonId ?? kendi.find((i) => i.istasyonId !== null)?.istasyonId ?? null;
 }
 
-// Refakat kartındaki revizyon kodu (2907 D4): ekranlardaki kodun aynısı (yayındaki resmin anteti, yoksa kartın revizyonu; 2887 a).
-// Revizyonu seçilmemiş emirde kart basıldığı andaki değerdir (3755: seçilmişse emirdeki); rota harfi değildir. Kaynak yalnız burada seçilir.
-// Seçim 3B modelin taslağına düştüyse (yayına girmiş resim yok) taslağın anteti kâğıda basılmaz: kartın revizyonu, o da yoksa boş.
-async function refakatRevizyonu(db: Db, malzemeNo: number | null): Promise<string | null> {
-  if (malzemeNo === null) return null;
-  const resim = (await kayitlarinKucukResimleri(db, 'malzemeler', [malzemeNo])).get(malzemeNo);
-  if (resim === undefined) return null;
-  if (resim.taslak !== true) return resim.revKodu ?? null;
-  return (await malzemeResimAnahtarlari(db, [malzemeNo])).get(malzemeNo)?.revizyon ?? null;
-}
-
 // Refakat kartları listesi (3716): basım kuralını uygulamaz; iptal emir de okunur. Emir okunamazsa (yok, arşivde ürünsüz) null döner, liste düşmez.
 export interface RefakatEmirOzeti { urun: { kod: string; ad: string }; adet: number; teslim: string | null; adimSayisi: number; iptal: boolean }
 export async function refakatEmirOzeti(db: Db, id: number): Promise<RefakatEmirOzeti | null> {
@@ -3805,9 +3793,7 @@ export async function refakatKarti(db: Db, id: number): Promise<RefakatKartiCeva
   if (ihlal !== null) throw cakisma(ihlal);
   const ustId = e.parti?.ustEmirId ?? null;
   const ustEmirNo = ustId === null ? null : (await s.emirNolariGetir(db, [ustId]))[0]?.emirNo ?? null;
-  // 3755: emre sabitlenen parça revizyonu basılır; seçilmemiş emirde kartın güncel çizimi (bugünkü kural). Tek gösterim kuralıyla ("R00" -> "00").
-  const satir = await s.ustEmirBul(db, id);
-  const rev = parcaRevizyonuMetni(satir?.parcaCizimRevizyonId != null ? satir.parcaRevizyonKodu : await refakatRevizyonu(db, satir?.malzemeNo ?? null));
+  const rev = (await emirlerinBaskiRevizyonlari(db, [id])).get(id) ?? null;
   return {
     emirId: e.id, qr: refakatQrMetni(e.id), emirNo: e.emirNo, urun: { kod: e.urun.kod, ad: e.urun.ad }, revizyon: rev, adet: e.adet, teslim: e.teslim,
     parti: { ustEmirNo, bolunmeSira: e.parti?.bolunmeSira ?? null },

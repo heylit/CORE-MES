@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { BILDIRIM_BASLIK_EN_COK, BILDIRIM_METIN_EN_COK, BILDIRIM_TUR_ANAHTARLARI } from '#paylasilan/sozlesme/bildirim.ts';
+import { modulAdi } from '../../../istemci/src/moduller/bildirim/gorunum.ts';
+import { ONAY_OLAYLARI } from '../../../istemci/src/moduller/ayarlar/bildirim-ne-zaman.ts';
+import { BILDIRIM_BASLIK_EN_COK, BILDIRIM_METIN_EN_COK, BILDIRIM_TUR_ANAHTARLARI, BILDIRIM_TURLERI, turSinifi, type BildirimTuru, type BildirimTuruTanimi } from '#paylasilan/sozlesme/bildirim.ts';
 import {
+  kararMetni,
   alicilariSec, ekAlicilariEkle, olayYazimi, epostaSecilebilir, hemenMi, kaynakModulu, kuyrukSablonu, metniHazirla, olmayanKimlikler, otomatikGosterim, otomatikOrtadaMi, varsayilanMi, tekilAnahtar, YAYIN_ONEMI,
   yayinAlicilari, yayiniGorurMu, yayinZamaniHatasi, yolTureUyar,
 } from './kurallar.ts';
@@ -163,6 +166,32 @@ test('BIL-17: türün gösterim ayarı varsayılanın yerine geçer; varsayılan
   assert.equal(varsayilanMi({ onem: 'bilgi', onayIstenir: true }, { ortada: false, onayIstenir: true }), true);
 });
 
+test('5046: ekrandaki "kapalıyken de düşer" listesi sunucunun yazdığıyla aynıdır; onay sonucu kayda bağlı bilgidir', () => {
+  const turler = Object.entries(BILDIRIM_TURLERI) as [BildirimTuru, BildirimTuruTanimi][];
+  const sonuclar = turler.filter(([, t]) => t.onaySonucu === true).map(([t]) => t);
+  assert.ok(sonuclar.length > 0);
+  assert.deepEqual(turler.filter(([t, x]) => x.onaySonucu === true && (x.alanIslemler.length > 0 || turSinifi(t) !== 'bilgi')), []);
+  assert.deepEqual([...ONAY_OLAYLARI].filter((t) => turSinifi(t as BildirimTuru) !== 'gorev').sort(), [...sonuclar].sort());
+});
+
+test('5046: bildirim gönderen her modülün ekranda adı vardır', () => {
+  assert.deepEqual([...new Set(BILDIRIM_TUR_ANAHTARLARI.map((t) => kaynakModulu(t)))].filter((m) => modulAdi(m) === m), []);
+});
+
+test('5046: uzun neden kesilir, kayıt adı kalır', () => {
+  const m = metniHazirla('Reddedildi', kararMetni('S-1', `satır\n${'x'.repeat(BILDIRIM_METIN_EN_COK * 2)}`)).metin ?? '';
+  assert.ok(m.length <= BILDIRIM_METIN_EN_COK);
+  assert.match(m, /^S-1 · Neden: satır/);
+});
+
+test('5046: karar metni kaydı ve nedeni birleştirir; boş neden yazılmaz', () => {
+  assert.equal(kararMetni('S-1', ' Fiyat yüksek '), 'S-1 · Neden: Fiyat yüksek');
+  assert.equal(kararMetni('S-1', '  '), 'S-1');
+  assert.equal(kararMetni('S-1'), 'S-1');
+  assert.equal(kararMetni(null, 'Fiyat yüksek'), 'Neden: Fiyat yüksek');
+  assert.equal(kararMetni(null, null), null);
+});
+
 describe('ek alıcı (3597 a)', () => {
   const islemler = new Map<number, Islem[]>([[1, ['siparisler.oku']], [2, []], [3, ['siparisler.oku']]]);
   test('asıl alıcılar kalır; seçilen yalnız görme işlemiyle eklenir (listedeki tetikleyen de alır, 3639)', () => {
@@ -189,5 +218,10 @@ describe('kuyruk şablonu önceliği (3639)', () => {
     assert.equal(olayYazimi({ ...gorev, acik: true, kapaliykenYazilmaz: true }), 'tam');
     assert.equal(olayYazimi({ anahtarli: false, acik: false, sinif: 'gorev', onayIstenir: false, kapaliykenYazilmaz: true }), 'tam');
     assert.equal(olayYazimi({ anahtarli: true, acik: false, sinif: 'bilgi', onayIstenir: false }), 'yok');
+    const sonuc = { anahtarli: true, sinif: 'bilgi', onayIstenir: false, onaySonucu: true };
+    assert.equal(olayYazimi({ ...sonuc, acik: false }), 'yalniz-gelenler', 'onay sonucu kapalıyken de Gelenler\'e düşer (5046)');
+    assert.equal(olayYazimi({ ...sonuc, onaySonucu: false, acik: false }), 'yok');
+    assert.equal(olayYazimi({ ...sonuc, acik: true }), 'tam');
+    assert.equal(olayYazimi({ ...sonuc, acik: false, kapaliykenYazilmaz: true }), 'yok');
   });
 });

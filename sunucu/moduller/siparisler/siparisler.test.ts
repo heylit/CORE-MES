@@ -257,9 +257,9 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await gonder(onaylayan.cerez, `/siparisler/${s.id}/onayla`, { surum: s.surum })).statusCode, 200);
     assert.equal(await acik(), 0, 'onaylanan siparişin onay bildirimi kapandı');
     assert.ok(!(await o().vt.tx((db) => onayBekleyenSiparisler(db))).some((x) => x.id === s.id), 'onaylanan sipariş kademeli onay takibinden düşer');
-    const sonuc = (tur: string, kisiId: number, id: number) => o().sahip.sorgu<{ baslik: string }>(
-      'SELECT baslik FROM bildirim_kaydi WHERE tur = $1 AND kisi_id = $2 AND yol = $3', [tur, kisiId, `/siparisler/${id}`]);
-    assert.deepEqual(await sonuc('siparisler.siparis-onaylandi', acan.id, s.id), [{ baslik: `Onaylanan sipariş: ${s.no}` }], 'açan onayı öğrenir');
+    const sonuc = (tur: string, kisiId: number, id: number) => o().sahip.sorgu<{ baslik: string; metin: string | null }>(
+      'SELECT baslik, metin FROM bildirim_kaydi WHERE tur = $1 AND kisi_id = $2 AND yol = $3', [tur, kisiId, `/siparisler/${id}`]);
+    assert.deepEqual(await sonuc('siparisler.siparis-onaylandi', acan.id, s.id), [{ baslik: `Onaylanan sipariş: ${s.no}`, metin: null }], 'açan onayı öğrenir');
     assert.deepEqual(await sonuc('siparisler.siparis-onaylandi', onaylayan.id, s.id), [], 'onaylayan kendi kararını almaz');
     // Risk N1: onayı geri alınan sipariş yeniden onay bekler.
     const onayli = (await oku(acan.cerez, `/siparisler/${s.id}`)).json<SiparisAyrintisi>();
@@ -268,6 +268,8 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok((await acik() ?? 0) >= 1, 'onaylayanlara yeniden düştü');
     assert.deepEqual((await o().sahip.sorgu<{ n: number }>(
       "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'siparisler.onay-bekliyor' AND yol = $1 AND kisi_id = $2 AND okundu IS NULL", [`/siparisler/${s.id}`, onaylayan.id]))[0]?.n, 0, 'geri alan almaz');
+    assert.deepEqual(await sonuc('siparisler.siparis-onayi-geri-alindi', acan.id, s.id), [{ baslik: `Onayı geri alınan sipariş: ${s.no}`, metin: 'Neden: Deneme geri alma' }]);
+    assert.deepEqual(await sonuc('siparisler.siparis-onayi-geri-alindi', onaylayan.id, s.id), []);
     const iptalEdilen = (await gonder(acan.cerez, '/siparisler/ekle', govde())).json<SiparisAyrintisi>();
     const acikIptal = async () => (await o().sahip.tek<{ n: number }>(
       "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'siparisler.onay-bekliyor' AND yol = $1 AND okundu IS NULL", [`/siparisler/${iptalEdilen.id}`]))?.n;
@@ -275,7 +277,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const ip = await gonder(onaylayan.cerez, `/siparisler/${iptalEdilen.id}/iptal`, { surum: iptalEdilen.surum, neden: 'Deneme iptali' });
     assert.equal(ip.statusCode, 200, ip.body);
     assert.equal(await acikIptal(), 0, 'iptal edilen siparişin onay bildirimi kapandı');
-    assert.deepEqual(await sonuc('siparisler.siparis-iptal-edildi', acan.id, iptalEdilen.id), [{ baslik: `İptal edilen sipariş: ${iptalEdilen.no}` }]);
+    assert.deepEqual(await sonuc('siparisler.siparis-iptal-edildi', acan.id, iptalEdilen.id), [{ baslik: `İptal edilen sipariş: ${iptalEdilen.no}`, metin: 'Neden: Deneme iptali' }]);
   });
 
   test('SIP-11 (201 a): planlama kalemi fiyatsız açar, fiyat gönderirse 403; fiyatsız sipariş onaylanmaz (409); müdür fiyatı girer, planlamanın düzenlemesi fiyatı silmez', async () => {

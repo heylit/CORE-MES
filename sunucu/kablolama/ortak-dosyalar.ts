@@ -1,4 +1,5 @@
 import { sistemAyariOku } from '../moduller/ayarlar/disari.ts';
+import { bildirimGonder } from '../moduller/bildirim/disari.ts';
 import { cizimdekiYerler, kaydaBagliBelgeler, kayitAramaKaynaklari as cizimAramasi } from '../moduller/belge-merkezi/disari.ts';
 import { gkkOrtakDosyayaYaz } from '../moduller/kalite-merkezi/disari.ts';
 import { kayitAramaKaynaklari as malzemeAramasi } from '../moduller/malzemeler/disari.ts';
@@ -255,6 +256,12 @@ export function ortakDosyalarBaglari(): Bag[] {
       await gkkOrtakDosyayaYaz(...a);
     }),
     bag('ayar -> ortak dosyalar kalıcı silme dört göz', ortakDosyalar.silmeDortGozOkuyucuKaydet, (db: Db) => sistemAyariOku(db, 'ortak-dosyalar.silme-dort-goz')),
+    bag('ortak dosyalar kalıcı silme kararı -> isteyene bildirim', ortakDosyalar.silmeSonucuDinleyiciKaydet, async (db: Db, o: ortakDosyalar.SilmeSonucu) => {
+      await bildirimGonder(db, {
+        tur: `ortak-dosyalar.silme-${o.sonuc}`, kayitNo: null, baslik: `Kalıcı silme isteğin ${o.sonuc === 'onaylandi' ? 'onaylandı' : 'reddedildi'}`, metin: o.dosyaAdi,
+        yol: '/ortak-dosyalar/arsiv', kaynakKimlik: String(o.istekId), kisiler: [o.isteyenId], haric: o.kararVerenId,
+      });
+    }),
     bag('üretim emri dosyaları -> ortak dosyalar hazır liste', (f: () => ortakDosyalar.HazirSaglayici) => { ortakDosyalar.hazirSaglayiciKaydet('uretim-emri', f()); }, () => uretimEmriSaglayicisi()),
     bag('üretim kaydı dosyaları -> ortak dosyalar hazır liste', (f: () => ortakDosyalar.HazirSaglayici) => { ortakDosyalar.hazirSaglayiciKaydet('uretim-kaydi', f()); }, () => uretimEmriSaglayicisi(URETIM_EMRI_KAYNAKLARI, 'uretim-kaydi')),
     bag('plan dosyaları -> ortak dosyalar hazır liste', (f: () => ortakDosyalar.HazirSaglayici) => { ortakDosyalar.hazirSaglayiciKaydet('plan', f()); }, () => uretimEmriSaglayicisi(URETIM_EMRI_KAYNAKLARI, 'plan')),

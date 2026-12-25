@@ -56,6 +56,9 @@ describe('Tedarikçi değerlendirmesi onayı (gerçek PostgreSQL, gerçek giriş
     assert.equal(c.statusCode, 200, c.body);
     return { id, surum: (c.json() as { surum: number }).surum };
   }
+  const haberler = (tur: string, id: number) => vt().sorgu<{ kullanici_adi: string; metin: string; yol: string }>(
+    `SELECT k.kullanici_adi, b.metin, b.yol FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id
+     WHERE b.tur = $1 AND b.tekil_anahtar LIKE '%' || $2 ORDER BY b.id`, [`kalite-merkezi.${tur}`, `:${String(id)}`]);
   const yol = (id: number, eylem: string) => `/kalite-merkezi/tedarikci-degerlendirmeleri/${String(id)}/${eylem}`;
 
   before(async () => {
@@ -89,8 +92,10 @@ describe('Tedarikçi değerlendirmesi onayı (gerçek PostgreSQL, gerçek giriş
     assert.equal((await istek('satin_alma', 'POST', yol(id, 'onayla'), { surum: s2 })).statusCode, 403);
     assert.equal((await istek('planlama_proje', 'POST', yol(id, 'onayla'), { surum: s2 })).statusCode, 403);
     assert.equal((await istek('kalite', 'POST', yol(id, 'onayla'), { surum: s2 + 3 })).statusCode, 409);
+    assert.deepEqual(await haberler('degerlendirme-onaylandi', id), [], '403 ve 409 haber bırakmaz');
     const o = await istek('kalite', 'POST', yol(id, 'onayla'), { surum: s2 });
     assert.equal(o.statusCode, 200, o.body);
+    assert.deepEqual(await haberler('degerlendirme-onaylandi', id), [{ kullanici_adi: 'tdo-satin-alma', metin: 'Deneme Onaylı', yol: '/kalite-merkezi/tedarikciler' }]);
     const a = await ayrinti(firma, 'planlama_proje');
     // Belge soruları Hayır: Kalite 9/10, Tasarım 12/13, Tesis 3/6, Bilişim 3/4 -> 70 üstü, Kalite RİSKLİ değil.
     assert.deepEqual([a.durum, a.kaynak, a.degerlendirme?.asama], ['onayli', 'degerlendirme', 'onaylandi']);
@@ -128,6 +133,7 @@ describe('Tedarikçi değerlendirmesi onayı (gerçek PostgreSQL, gerçek giriş
     assert.equal((await istek('kalite', 'POST', yol(id, 'geri-gonder'), { surum: s2, gerekce: '' })).statusCode, 400);
     const gg = await istek('kalite', 'POST', yol(id, 'geri-gonder'), { surum: s2, gerekce: 'Deneme: ISO belgesi eksik' });
     assert.equal(gg.statusCode, 200, gg.body);
+    assert.deepEqual(await haberler('degerlendirme-geri-gonderildi', id), [{ kullanici_adi: 'tdo-satin-alma', metin: 'Deneme Şartlı · Neden: Deneme: ISO belgesi eksik', yol: '/kalite-merkezi/tedarikciler' }]);
     const a = await ayrinti(firma);
     assert.deepEqual([a.durum, a.degerlendirme?.asama, a.degerlendirme?.aciklama], ['aday', 'geri_gonderildi', 'Deneme: ISO belgesi eksik']);
     const s3 = (gg.json() as { surum: number }).surum;

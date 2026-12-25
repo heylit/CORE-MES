@@ -185,6 +185,15 @@ describe('3639 alıcı grubu (kayda bağlı olay, gerçek PostgreSQL)', () => {
       await gonder();
       const yollar = await o().sahip.sorgu<{ k: number; yol: string | null }>('SELECT kisi_id AS k, yol FROM bildirim_eposta_kuyrugu WHERE kisi_id = ANY ($1) ORDER BY kisi_id', [[yoneticiId, kim('okur')]]);
       assert.deepEqual(yollar, [{ k: yoneticiId, yol: '/siparisler/1' }, { k: kim('okur'), yol: null }]);
+      // 5046: ret nedeni yalnız uygulama içindedir; e-posta kuyruğuna hiçbir sütunda girmez.
+      await bosalt();
+      await o().vt.tx((db) => bildirimGonder(db, {
+        tur: 'siparisler.siparis-iptal-edildi', kayitNo: 'ORN-9', baslik: 'İptal edilen sipariş: ORN-9', metin: 'ORN-9 · Neden: ORN-GIZLI-NEDEN', yol: '/siparisler/1', kaynakKimlik: '9', kisiler: [yoneticiId],
+      }));
+      assert.match((await o().sahip.tek<{ metin: string }>('SELECT metin FROM bildirim_kaydi'))?.metin ?? '', /ORN-GIZLI-NEDEN/);
+      const kuyrukta = await o().sahip.sorgu<{ s: string }>('SELECT to_jsonb(q)::text AS s FROM bildirim_eposta_kuyrugu q');
+      assert.equal(kuyrukta.length, 1);
+      assert.doesNotMatch(kuyrukta[0]?.s ?? '', /GIZLI/);
     } finally {
       for (const k of Object.keys(process.env)) if (!(k in eski)) delete process.env[k];
       Object.assign(process.env, eski);

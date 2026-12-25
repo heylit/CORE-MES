@@ -1522,20 +1522,22 @@ export function tasinanAdet(tasinan: bigint, adet: number, birimMiktar: string, 
 // 5027: parça parça hareketin miktarı toplamın farkıdır; ayrı ayrı yuvarlanmış (eski) hareketler ise hareket başına bir binde kadar kayar.
 // Pay bu kaymadır (onda bir binde), yarım parçayı aşmaz: gerçekten eksik parça var görünmez. Üç haneli birimde yuvarlama yoktur, pay sıfırdır.
 function kayma(birimMiktar: string, hareket: number): bigint {
-  const onBinde = onBindeOku(birimMiktar);
-  if (hareket <= 0 || onBinde <= 0n || onBinde % 10n === 0n) return 0n;
+  const b = birimOku(birimMiktar);
+  if (hareket <= 0 || b.onBinde <= 0n || b.onBinde % (10n * b.payda) === 0n) return 0n;
   const pay = BigInt(hareket) * 10n;
-  return pay < onBinde / 2n ? pay : onBinde / 2n;
+  const yarim = b.onBinde / (2n * b.payda);
+  return pay < yarim ? pay : yarim;
 }
 export const yuvarlamaPayi = (birimMiktar: string, hareket: number): bigint => kayma(birimMiktar, hareket) / 10n;
 // Miktarın karşıladığı tam adet. Adedin miktarı toplamda yukarı yuvarlanır; bir adedin yuvarlanmışına bölmek kesirli birimde adet düşürür.
 export function tamAdetSayisi(miktar: bigint, birimMiktar: string, hareket = 0): bigint {
-  const onBinde = onBindeOku(birimMiktar);
-  return miktar <= 0n || onBinde <= 0n ? 0n : (miktar * 10n + kayma(birimMiktar, hareket)) / onBinde;
+  const { onBinde, payda } = birimOku(birimMiktar);
+  return miktar <= 0n || onBinde <= 0n ? 0n : ((miktar * 10n + kayma(birimMiktar, hareket)) * payda) / onBinde;
 }
 // 5027: hurda, hasar ve red aşağı yuvarlanır; küsurat sağlamda kalır, sonraki adımın sayımı eksik malzemeyle durmaz.
 export function kayipMiktari(adetBinde: bigint, birimMiktar: string, onceki = 0n): bigint {
-  const taban = (a: bigint): bigint => (a * onBindeOku(birimMiktar)) / 10000n;
+  const { onBinde, payda } = birimOku(birimMiktar);
+  const taban = (a: bigint): bigint => (a * onBinde) / (10000n * payda);
   return taban(onceki + adetBinde) - taban(onceki);
 }
 // 5027: firmadan çıkacak miktar. Gereken bulunandan çoksa bulunan çıkar (adedi tamAdetSayisi sınırlar); firmadaki son parçalar da
@@ -1545,8 +1547,8 @@ export function firmadanCikan(g: { gereken: bigint; firmada: bigint; sonu: boole
   return artan <= 0n || (g.sonu && artan <= yuvarlamaPayi(g.birim, g.hareket)) ? (g.firmada > 0n ? g.firmada : 0n) : g.gereken;
 }
 export function adetMiktari(adetBinde: bigint, birimMiktar: string, bolen = 1, onceki = 0n): bigint {
-  const b = BigInt(Math.max(1, bolen));
-  const onBinde = onBindeOku(birimMiktar);
+  const { onBinde, payda } = birimOku(birimMiktar);
+  const b = BigInt(Math.max(1, bolen)) * payda;
   const tavan = (a: bigint): bigint => (a * onBinde + 10000n * b - 1n) / (10000n * b);
   const o = onceki > 0n ? onceki : 0n;
   return tavan(o + adetBinde) - tavan(o);
@@ -1574,6 +1576,25 @@ function onBindeOku(birimMiktar: string): bigint {
   if (!p) throw new Error(`Reçete miktarı biçimi geçersiz: ${birimMiktar}`);
   return BigInt(p[1] ?? '0') * 10000n + BigInt((p[2] ?? '').padEnd(4, '0'));
 }
+// 5064: fasona giden parçanın birimi dal çarpanıyla tam ondalık olmayabilir (3 parçaya 2 kg). Yuvarlanırsa adetle çarpımı eldekini aşar, son
+// parça gidemez; bu yüzden "2.0000/3" biçiminde kesir olarak taşınır. Kesirsiz miktar da geçerli birimdir.
+const birimOku = (birim: string): { onBinde: bigint; payda: bigint } => {
+  const [miktar = '', payda = '1'] = birim.split('/');
+  return { onBinde: onBindeOku(miktar), payda: BigInt(payda) };
+};
+export const birimSayisi = (birim: string): number => { const b = birimOku(birim); return Number(b.onBinde) / 10000 / Number(b.payda); };
+const birimMetni = (onBinde: bigint, payda: bigint): string => {
+  const m = (x: bigint): string => `${String(x / 10000n)}.${String(x % 10000n).padStart(4, '0')}`;
+  return onBinde % payda === 0n ? m(onBinde / payda) : `${m(onBinde)}/${String(payda)}`;
+};
+// Adımın bir adedine öncülden giren stok miktarı: reçete miktarı, dal çarpanı bölenine bölünür, öncülle adımın çarpan oranıyla çarpılır.
+export const gelenBirimi = (miktar: string, bolen: number | undefined, oran: GelenOrani | undefined): string =>
+  birimMetni(onBindeOku(miktar) * BigInt(oran?.pay ?? 1), BigInt(Math.max(1, bolen ?? 1)) * BigInt(oran?.payda ?? 1));
+// Oranlı adette sayım planı bindelik adedi aşağı yuvarlar (oranliAdet); kesirli birimin miktarından bu kadar ayrılabilir.
+export const planPayi = (birim: string, hareket: number): bigint => {
+  const { onBinde, payda } = birimOku(birim);
+  return yuvarlamaPayi(birim, hareket) + (payda === 1n ? 0n : onBinde / 10000n + 1n);
+};
 const onBindeCarp = (adetBinde: bigint, onBinde: bigint): bigint => (adetBinde * onBinde + 9999n) / 10000n;
 
 // Başlatmadan önce adımın girdileri (kart #1289): istasyonda en az bir adetlik girdi yoksa eksiktir. İstenecek, emrin bütün adedi
@@ -3979,9 +4000,12 @@ export function malzemeAdimlari(satirlar: readonly { malzemeNo: number; opNo: nu
 }
 // Depodan istasyona verilen kart türleri; hizmet, demirbaş ve sarf adıma verilmez (ilk adım kuralı yalnız hammaddeye bakar).
 export const ADIMA_VERILEN_TURLER: ReadonlySet<string> = new Set(['hammadde', 'yarimamul', 'ticari_mal']);
-// Emre verilen toplam, malzemeyi isteyen adımlara OP sırasıyla sayılır: önceki adımların ihtiyacından artan bu adımındır.
+// Emre verilen toplam, malzemeyi isteyen adımlara OP sırasıyla sayılır: önceki adımların ihtiyacından artan bu adımındır,
+// ihtiyacını aşanı da aynı malzemeyi isteyen sonraki adıma kalır.
 export function adimaVerilen(verilen: bigint, adimlar: readonly MalzemeAdimi[], opNo: number, malzemeId: number): bigint {
   const artan = verilen - adimlar.filter((a) => a.opNo < opNo).reduce((t, a) => t + (a.ihtiyac.get(malzemeId) ?? 0n), 0n);
+  const kendi = adimlar.find((a) => a.opNo === opNo)?.ihtiyac.get(malzemeId) ?? 0n;
+  if (artan > kendi && adimlar.some((a) => a.opNo > opNo && a.ihtiyac.has(malzemeId))) return kendi;
   return artan > 0n ? artan : 0n;
 }
 // Aynı malzemeyi birden çok adım istiyorsa istek, istasyonu tutan adımındır; tutan yoksa ilkinindir.
@@ -4044,13 +4068,14 @@ export function emirSiparisiDurumu(s: { tur: 'satis' | 'malzeme' | 'fason'; mikt
   const durum = kismi ? (s.tur === 'satis' ? 'Kısmi gitti' : 'Kısmi geldi') : s.tur === 'satis' ? 'Sevk bekliyor' : 'Bekleniyor';
   return { kalan, durum: gecikti ? `${durum}, gecikti` : durum, ton: gecikti ? 'hata' : kismi ? 'uyari' : 'bilgi' };
 }
-export interface BolunenEmir { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean; ihtiyac: bigint; verilen: bigint }
+// cekilen: emrin ağaçta çektiği (verilen-kurallar.ts); üstün dağıtılmadan önce kullandığı partisine geçmez.
+export interface BolunenEmir { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean; ihtiyac: bigint; verilen: bigint; cekilen?: bigint }
 export function bolunenVerilenler(l: readonly BolunenEmir[]): Map<number, bigint> {
   const kimlikler = new Set(l.map((e) => e.id));
   const sonuc = new Map(l.map((e) => [e.id, e.verilen]));
   const sirali = [...l].sort((a, b) => a.id - b.id);
   const paylastir = (ust: BolunenEmir): void => {
-    let artan = sonuc.get(ust.id)! - (ust.ustKayit || ust.iptal ? 0n : ust.ihtiyac);
+    let artan = sonuc.get(ust.id)! - (ust.ustKayit || ust.iptal ? ust.cekilen ?? 0n : ust.ihtiyac);
     for (const p of sirali.filter((e) => e.ustId === ust.id)) {
       const eksik = p.iptal ? 0n : p.ihtiyac - p.verilen;
       const pay = artan <= 0n || eksik <= 0n ? 0n : artan < eksik ? artan : eksik;
@@ -4080,7 +4105,10 @@ export function ilkAdimaGiren(
   return enAz === null || enAz === 0n ? null : Number(enAz);
 }
 // engel: depoda verilecek serbest malzeme yok ve nedeni belli (malzemeEngeli). ustteIstenen: bölünmeden önce ana emre açılmış isteklerden bu partiye düşen, daha verilmemiş miktar.
-export interface EmirMalzemesi { malzemeId: number; ad: string | null; birim: string | null; ihtiyac: bigint; verilen: bigint; rezerve: bigint; ustteIstenen?: bigint; engel?: string | null }
+export interface EmirMalzemesi { malzemeId: number; ad: string | null; birim: string | null; ihtiyac: bigint; verilen: bigint; rezerve: bigint; ustteIstenen?: bigint; engel?: string | null;
+  // verilenin gerçekte verilmemiş, çeken adım bittiği için artık istenmeyen kısmı (kısa biten adım); ekranda verilen diye yazılmaz.
+  kapanan?: bigint;
+}
 export interface EmirIsiGirdisi {
   emirId: number; emirNo: string; acilma: string; opNo: number; istasyonAd: string | null; malzemeler: readonly EmirMalzemesi[];
   // Emrin ilk adım malzemelerinden açık (teslim edilmemiş, iptal edilmemiş) ilk istek.
@@ -4114,7 +4142,7 @@ export function emirIsi(g: EmirIsiGirdisi): IsSatiri | null {
   const ustte = g.istek === null && eksikler.every((m) => (m.ustteIstenen ?? 0n) >= m.ihtiyac - m.verilen);
   const engelli = g.istek === null && !ustte && eksikler.every((m) => (m.engel ?? null) !== null);
   const durum = yolda > 0n ? (kalan > 0n ? 'Kısmen yolda' : 'Yolda') : g.istek !== null ? ISTEKLI_DURUM[g.istek.durum] ?? 'İstek açık' : ustte ? 'Ana emirde istendi' : engelli ? 'Depoda yok' : rezerve > 0n ? 'Rezerve var' : 'Malzeme bekliyor';
-  const verilenMetni = tek === null ? eksikler.length < g.malzemeler.length ? `Eksik: ${eksikler.map((m) => m.ad ?? '—').join(', ')}` : `${eksikler.length} malzeme bekliyor` : `Verilen ${bindenMetin(tek.verilen)}`;
+  const verilenMetni = tek === null ? eksikler.length < g.malzemeler.length ? `Eksik: ${eksikler.map((m) => m.ad ?? '—').join(', ')}` : `${eksikler.length} malzeme bekliyor` : `Verilen ${bindenMetin(tek.verilen - (tek.kapanan ?? 0n))}`;
   const rezerveMetni = rezerve === 0n ? '' : tek === null ? ' · Rezerve var' : ` · Rezerve ${bindenMetin(tek.rezerve)}${tek.birim ? ` ${tek.birim}` : ''}`;
   return {
     anahtar: `emir:${g.emirId}`, tur: 'uretim', no: g.emirNo, ozet: `İlk HM adımı OP ${g.opNo}`,

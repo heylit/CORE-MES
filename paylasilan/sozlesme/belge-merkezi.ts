@@ -81,6 +81,8 @@ export const belgeOlusturGovdesi = z.object({
   ...dosyaGirdisi,
   // 3468-2: verilirse belge bu kaynağın türevi olarak açılır (PDF düzenleyici, "Türev ekle").
   turev: turevGirdisi.nullish(),
+  // 4951: verilirse belge açılırken bu malzeme kartına bağlanır.
+  malzemeNo: kimlik.nullish(),
 });
 export const belgeGuncelleGovdesi = z.object({ ad: zorunluMetin('Belge adı zorunlu.', 120), aciklama: istege(500), resimNo, ...beklenenSurum });
 export const revizyonEkleGovdesi = z.object({ ...dosyaGirdisi, ...beklenenSurum });
@@ -88,6 +90,14 @@ export const surumGovdesi = z.object({ ...beklenenSurum });
 // 3468-2: var olan belgeyi türev olarak bağlar ("Türev olarak bağla"; bugüne kadar ayrı belge açılmış düzenlemeler) ya da bağı kaldırır.
 export const turevBagGovdesi = turevGirdisi.extend({ ...beklenenSurum });
 export const bagGovdesi = z.object({ hedefModul: z.enum(BAG_MODULLERI), hedefId: z.number().int().positive(), ...beklenenSurum });
+
+// 4951: yayın penceresinin sorusu; revizyon yayınlanırsa etkilenecek açık emirler, emir numarası sırasında.
+export const yayinEtkisiCevabi = z.object({
+  // Emir açıldığı çizimde kalır.
+  eskideKalan: z.array(z.object({ emirId: z.number().int(), emirNo: z.string(), revizyon: z.string().nullable() })),
+  // Revizyonu seçilmemiş emir: etiket ve refakat kartı yayından sonra yeni revizyonu basar.
+  secilmemis: z.array(z.object({ emirId: z.number().int(), emirNo: z.string() })),
+});
 
 export const belgeSatiri = z.object({
   id: z.number().int(),
@@ -194,7 +204,7 @@ export const malzemeSecimiCevabi = z.object({
 
 /* ---------------- Malzeme kartından yükleme ve küçük resim (kart #688) ---------------- */
 
-// Malzeme kartından açılan belge türleri. Foto ve teknik resim doğrudan yayına girer (1991 b); 3B model taslak girer, resmi
+// Malzeme kartından açılan belge türleri. Foto doğrudan, teknik resim yalnız yayınlayabilen kişide yayına girer (4951 a); 3B model taslak girer, resmi
 // yüklenince üretilir, yayını merkez yapar (1990 a; yayındaki çizim atölyeye gider).
 export const MALZEME_BELGE_TURLERI = ['fotograf', 'teknik-resim', '3b-model'] as const;
 export type MalzemeBelgeTuru = (typeof MALZEME_BELGE_TURLERI)[number];
@@ -293,6 +303,7 @@ export type TurevGirdisi = z.input<typeof turevGirdisi>;
 export type TurevBagGovdesi = z.input<typeof turevBagGovdesi>;
 export type TurevOzeti = z.output<typeof turevOzeti>;
 export type TurevKaynagi = z.output<typeof turevKaynagi>;
+export type YayinEtkisiCevabi = z.output<typeof yayinEtkisiCevabi>;
 export type BelgeSatiri = z.output<typeof belgeSatiri>;
 export type Revizyon = z.output<typeof revizyonSemasi>;
 export type Bag = z.output<typeof bagSemasi>;

@@ -353,7 +353,7 @@ export async function aktifMalzemeListesi(db: Db, kullanici: Kullanici): Promise
 // stok okuma yetkisi yoksa ara adım stoğu okunmaz, serbest stok durumdaki kuralla gelir. Emir verilip planda değilse boş liste döner.
 export async function malzemeIhtiyaci(db: Db, kullanici: Kullanici, emirId?: number): Promise<MalzemeIhtiyaciCevabi> {
   if (!yetkiliMi(kullanici, EMIR_OKUMA)) throw yetkiYok();
-  const { durum: d } = await durumVeEmirler(db, kullanici);
+  const { durum: d, emirKayitlari } = await durumVeEmirler(db, kullanici);
   const emirler = d.emirler?.orders ?? [];
   if (emirId !== undefined && !emirler.some((o) => o.kayitNo === emirId)) throw bulunamadi('Üretim emri bulunamadı.');
   const kayitlar = emirler.map((o) => o.kayitNo);
@@ -362,11 +362,16 @@ export async function malzemeIhtiyaci(db: Db, kullanici: Kullanici, emirId?: num
   const kartNo = new Map((d.items ?? []).map((i) => [i.code.trim().toLocaleUpperCase('tr-TR'), i.kayitNo]));
   const statuKartlari = [...new Set(statuler.flatMap((x) => { const no = kartNo.get(x.malzemeNo.trim().toLocaleUpperCase('tr-TR')); return no === undefined ? [] : [no]; }))];
   const sarflar = await ihtiyacaVerilen(db, kayitlar);
+  // Çıktısı kart olan adım yoksa okunmaz; taşınan girdi yalnız statülü satırlar içindir.
+  const kartli = [...(d.routeRevs ?? []).map((r) => r.data.steps), ...Object.values(d.routes ?? {}).map((r) => r.steps)].some((l) => l.some((s) => (s.ciktiId ?? null) !== null));
+  const kartUretimi = stokGorunur && kartli && emirKayitlari !== null
+    ? surectekiMalzeme({ kayitlar: emirKayitlari, tasinanlar: new Map(), orders: emirler, revizyonlar: await durumRevizyonlari(db, null, true), adimAdetleri: d.adimAdetleri ?? {} }).kartlar : undefined;
   const sonuclar = emirMalzemeIhtiyaclari({
     durum: d,
     kopyalar: await emirlerinMalzemeIhtiyaci(db, kayitlar),
     sarflar,
     araStok: stokGorunur ? araStokHavuzuKur(statuler, await statuluStoklar(db, statuKartlari)) : new Map(),
+    ...(kartUretimi === undefined ? {} : { kartUretimi }),
   }).filter((x) => emirId === undefined || x.emirId === emirId);
   const kartlar = await malzemeOzetleri(db, [...new Set(sonuclar.flatMap((x) => [...x.hammadde.map((h) => h.malzemeNo), ...x.yanUrun.map((y) => y.malzemeNo)]))]);
   const kart = (no: number) => { const k = kartlar.get(no); return { malzemeNo: no, kod: k?.kod ?? null, ad: k?.ad ?? null, birim: k?.birim ?? null }; };
