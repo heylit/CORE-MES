@@ -24,8 +24,9 @@ const alet = (ek: Partial<Alet> & Pick<Alet, 'id' | 'no'>): Alet => ({
   sonKalibrasyon: null, vade: null, kalanGun: null, durum: 'kayit-yok', surum: 1, ...ek,
 });
 
+const IZ = { acan: { ad: 'Örnek Açan', zaman: '2025-01-02T08:00:00Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2025-01-10T08:00:00Z' } };
 const GECMIS = alet({
-  id: 1, no: 'DNM-1', ad: 'Dış çap', olcmeAraligi: '0-25', yer: 'Dolap A', sonKalibrasyon: '2025-01-10', vade: '2026-01-10', kalanGun: -270, durum: 'gecmis', surum: 2,
+  id: 1, no: 'DNM-1', ad: 'Dış çap', olcmeAraligi: '0-25', yer: 'Dolap A', sonKalibrasyon: '2025-01-10', vade: '2026-01-10', kalanGun: -270, durum: 'gecmis', surum: 2, iz: IZ,
 });
 const KAYITSIZ = alet({ id: 2, no: 'DNM-2' });
 const YAKLASAN = alet({ id: 3, no: 'DNM-3', sonKalibrasyon: '2025-10-20', vade: '2026-10-20', kalanGun: 14, durum: 'yaklasan' });
@@ -37,7 +38,7 @@ const LISTE = {
 
 const TURLER: Tur[] = [
   { id: 1, ad: 'Mikrometre', aktif: true, aletSayisi: 0, surum: 1 },
-  { id: 2, ad: 'Kumpas', aktif: true, aletSayisi: 3, surum: 4 },
+  { id: 2, ad: 'Kumpas', aktif: true, aletSayisi: 3, surum: 4, iz: IZ },
   { id: 3, ad: 'Eski tür', aktif: false, aletSayisi: 0, surum: 1 },
 ];
 
@@ -117,6 +118,7 @@ describe('Ölçü aletleri listesi', () => {
     const [gecmis, yaklasan, kayitsiz] = satirlar() as [HTMLElement, HTMLElement, HTMLElement];
     expect(hucre(gecmis, 'Durum')).toBe('270 gün geçti');
     expect(hucre(gecmis, 'Vade')).toBe('10.01.2026');
+    expect(hucre(gecmis, 'Açan / düzenleyen')).toMatch(/Örnek Açan.*Örnek Düzenleyen/s);
     expect(hucre(yaklasan, 'Durum')).toBe('14 gün kaldı');
     expect(hucre(kayitsiz, 'Durum')).toBe('Kalibrasyon kaydı yok');
     expect(hucre(kayitsiz, 'Vade')).toBe('—Girilmemiş');
@@ -155,7 +157,7 @@ describe('Ölçü aletleri listesi', () => {
     ac();
     await listeBekle();
     const basliklar = within(screen.getByRole('table', { name: 'Ölçü aletleri' })).getAllByRole('columnheader').map((h) => h.textContent);
-    expect(basliklar).toEqual(['Alet no', 'Tür / periyot', 'Ad / yer', 'Son kalibrasyon', 'Vade', 'Durum']);
+    expect(basliklar).toEqual(['Alet no', 'Tür / periyot', 'Ad / yer', 'Son kalibrasyon', 'Vade', 'Durum', 'Açan / düzenleyen']);
     const [satir] = satirlar() as [HTMLElement];
     const hucre = (baslik: string) => within(satir).getAllByRole('cell').find((h) => h.getAttribute('data-baslik') === baslik);
     expect(hucre('Alet no')?.classList.contains('tc-tablo-kirilmaz')).toBe(true);
@@ -440,7 +442,7 @@ describe('türler', () => {
     ac('turler');
     const tablo = await screen.findByRole('table', { name: 'Alet türleri' });
     expect(within(tablo).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([
-      'Mikrometre0Aktif', 'Kumpas3Aktif', 'Eski tür0Pasif',
+      'Mikrometre0Aktif—', 'Kumpas3AktifAçan: Örnek Açan02.01.2025Düzenleyen: Örnek Düzenleyen10.01.2025', 'Eski tür0Pasif—',
     ]);
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('table', { name: 'Ölçü aletleri' })).toBeNull();

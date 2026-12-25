@@ -32,6 +32,7 @@ import { saglikBaglari } from './kablolama/saglik.ts';
 import { tezgahBaglantisiBaglari } from './kablolama/tezgah-baglantisi.ts';
 import { akisBaglari } from './kablolama/akis.ts';
 import { oeeBaglari } from './kablolama/oee.ts';
+import { kalibrasyonBaglari } from './kablolama/kalibrasyon.ts';
 import { kisilerBaglari } from './kablolama/kisiler.ts';
 import { nizamiyeBaglari } from './kablolama/nizamiye.ts';
 import { denetimBaglari } from './kablolama/denetim.ts';
@@ -84,6 +85,7 @@ export function sunucununBaglari(): Bag[] {
     ...tezgahBaglantisiBaglari(),
     ...akisBaglari(),
     ...oeeBaglari(),
+    ...kalibrasyonBaglari(),
     ...kisilerBaglari(),
     ...nizamiyeBaglari(),
     ...denetimBaglari(),
