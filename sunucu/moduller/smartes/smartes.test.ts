@@ -95,6 +95,9 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.equal((await istek('POST', '/ayarlar/smartes.sayim-aktarimi/degistir', { deger: acik })).statusCode, 200);
     if (acik) await vt().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");
   };
+  const gonderimKipi = async (deger: 'elle' | 'otomatik') => {
+    assert.equal((await istek('POST', '/ayarlar/smartes.gonderim-kipi/degistir', { deger })).statusCode, 200);
+  };
   const hepsiSmartes = () => vt().sorgu("UPDATE istasyon SET sayim_kaynagi = 'smartes', sayim_kaynagi_gecerlilik = '2026-01-01'");
   const isEmriDurumu = (id: number) => vt().tek<{ saglam: number | null; red: number | null }>(
     'SELECT saglam, red FROM smartes_is_emri_durumu WHERE smartes_id = $1', [id]);
@@ -113,7 +116,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     // 4277: bu dosya onay yolunu (Onayla kipi) sınar; doğrudan yazım dogrudan-sayim.test.ts'tedir. Onayla kipinde davranış değişmez.
     assert.equal((await istek('POST', '/ayarlar/smartes.sayim-yazimi/degistir', { deger: 'onayla' })).statusCode, 200);
     // 5099: bu dosya kendiliğinden gönderimi (Otomatik kipi) sınar; elle gönderim elle-gonderim.test.ts'tedir.
-    assert.equal((await istek('POST', '/ayarlar/smartes.gonderim-kipi/degistir', { deger: 'otomatik' })).statusCode, 200);
+    await gonderimKipi('otomatik');
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
   beforeEach(async () => {
@@ -883,8 +886,11 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const c1 = await cevir([{ isEmriId: ilk, smartesNo: smrt.get(ilk) }, { isEmriId: ikinci, smartesNo: smrt.get(ikinci) }]);
     assert.equal(c1.statusCode, 200, c1.body);
     assert.deepEqual(c1.json(), { sirada: 2, atlanan: 0 });
+    // Numara düzeltmesi gönderim isteği beklemez: gönderim elleyken de sıradaki turda işlenir.
+    await gonderimKipi('elle');
     sahte.cagrilar.length = 0;
     const r = await gonderimTuru(vt(), turOrtami());
+    await gonderimKipi('otomatik');
     assert.equal(r.tur === 'islendi' ? r.cevrilen : null, 1);
     const numara = sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersNumberErpIDUpdate').map((c) => c.parametreler);
     const ilkOzet = new Map(JSON.parse(satirlar[0]!.ozet) as [string, unknown][]);
