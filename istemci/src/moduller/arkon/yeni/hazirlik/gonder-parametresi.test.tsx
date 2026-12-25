@@ -26,6 +26,9 @@ const adres = () => `${screen.getByTestId('adres').textContent ?? ''}${screen.ge
 const HAZIRLIKCI: Deneme = { rol: 'prep', kullanici: { id: 7, ad: 'Deneme Hazırlıkçı', islemler: ['sayfa.arkon', 'arkon.hazirlik', YENI_EKRAN_ISLEMI] } };
 const GONDERMESIZ = { kimlik: 'perms', surum: 1, govde: { v: { prep: ['page.op', 'page.prep', 'pkg.edit'] } } };
 
+const LISTE = '/uretim-emirleri/hazirlik-listesi';
+const URETIM_TABLOSU = '/arkon/uretim?bolum=tablo&sutunlar=hazirlik';
+
 describe('4711 işle açılan gönderme penceresi', () => {
   it('liste yalnız yinelenmeyen pozitif tam sayılar, en çok 200; işlerin gönderilebilir paketleri, bölünmüş işte hepsi, bitmiş ve başka iş dışında', () => {
     expect(['11', '12,15', '0', '-1', '1.5', 'x', '', '12,', '12,,15', '12,12', ' 12', null].map(isListesiOku)).toEqual([[11], [12, 15], null, null, null, null, null, null, null, null, null, null]);
@@ -35,12 +38,11 @@ describe('4711 işle açılan gönderme penceresi', () => {
     expect(islerinGonderilecekleri(l, { e: { state: 'done' } as unknown as Result }, [11, 13]).map((p) => p.id)).toEqual(['a', 'b', 'f']);
   });
 
-  it('pencere yalnız o işle açılır, parametre adresten silinir; kendiliğinden gönderilmez', async () => {
+  it('pencere yalnız o işle açılır, kendiliğinden gönderilmez', async () => {
     const istekler = kur('/arkon/hazirlik?gonder=61', [paket('G1', 61), paket('G2', 62)]);
     const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' }, { timeout: 15000 });
     expect(within(p).getAllByText(/ORN-UE-G1/).length).toBeGreaterThan(0);
     expect(within(p).queryByText(/ORN-UE-G2/)).toBeNull();
-    await waitFor(() => { expect(adres()).toBe('/arkon/hazirlik'); });
     expect(istekler.filter((i) => /\/yayinla|\/pkgs\/G1\/yaz/.test(i.yol) && JSON.stringify(i.govde).includes('"published"'))).toEqual([]);
   });
 
@@ -50,33 +52,32 @@ describe('4711 işle açılan gönderme penceresi', () => {
     expect(screen.queryByRole('dialog', { name: /^Terminale gönder/ })).toBeNull();
   });
 
-  it('gönderilecek paketi olmayan iş söylenir; geçersiz değer yok sayılır; ikisinde de pencere açılmaz', async () => {
+  it('gönderilecek paketi olmayan iş söylenir; geçersiz değer yok sayılır; ikisinde de pencere açılmaz, Üretim tablosuna dönülür', async () => {
     kur('/arkon/hazirlik?gonder=61', [paket('G3', 61, { status: 'published', dirty: false, version: 1, publishedAt: 2 })]);
     expect(await screen.findByText(/Bu işin gönderilecek paketi yok/, {}, { timeout: 15000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: /^Terminale gönder/ })).toBeNull();
     cleanup();
     kur('/arkon/hazirlik?gonder=hepsi', [paket('G4', 61)]);
-    await waitFor(() => { expect(adres()).toBe('/arkon/hazirlik'); }, { timeout: 15000 });
+    await waitFor(() => { expect(adres()).toBe(URETIM_TABLOSU); }, { timeout: 15000 });
     expect(screen.queryByRole('dialog', { name: /^Terminale gönder/ })).toBeNull();
     expect(screen.getByText(/iş listesi okunamadı/)).toBeTruthy();
   });
 
-  const LISTE = '/uretim-emirleri/hazirlik-listesi';
   const pencere = () => screen.findByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' }, { timeout: 15000 });
   const gonderVeOnayla = async (p: HTMLElement) => {
     for (const k of within(p).queryAllByRole('checkbox')) if (!(k as HTMLInputElement).checked) fireEvent.click(k);
     fireEvent.click(await within(p).findByRole('button', { name: /gönder/i }));
   };
 
-  it('vazgeçince düğmenin olduğu sayfaya dönülür; doğrudan açılan adreste sayfada kalınır', async () => {
+  it('vazgeçince düğmenin olduğu sayfaya dönülür; doğrudan açılan adreste Üretim tablosuna gidilir', async () => {
     kur('/arkon/hazirlik?gonder=61', [paket('G6', 61)], YONETICI, [], LISTE);
     fireEvent.click(within(await pencere()).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => { expect(adres()).toBe(LISTE); });
     cleanup();
     kur('/arkon/hazirlik?gonder=61', [paket('G7', 61)]);
     fireEvent.click(within(await pencere()).getByRole('button', { name: 'Vazgeç' }));
-    await waitFor(() => { expect(screen.queryByRole('dialog', { name: /^Terminale gönder/ })).toBeNull(); });
-    expect(adres()).toBe('/arkon/hazirlik');
+    await waitFor(() => { expect(adres()).toBe(URETIM_TABLOSU); });
+    expect(screen.queryByRole('dialog', { name: /^Terminale gönder/ })).toBeNull();
   });
 
   it('iş gidince düğmenin olduğu sayfaya dönülür ve sonuç orada yazar', async () => {
@@ -86,18 +87,26 @@ describe('4711 işle açılan gönderme penceresi', () => {
     expect(await screen.findByText(/1 iş terminale gönderildi/)).toBeTruthy();
   });
 
-  it('iş gidemezse sayfada kalınır: paketi burada düzeltilir', async () => {
-    kur('/arkon/hazirlik?gonder=61', [paket('G9', 61, { from: 'tmi', malzemeNo: 7, kmResim: { id: 9, surum: 1 }, malzemeCizimleri: [{ belgeId: 41, ad: 'ORN resim', tip: 'pdf' }] })], YONETICI, [], LISTE);
+  const gitmez = (id: string, isEmriId: number) => paket(id, isEmriId, { from: 'tmi', malzemeNo: 7, kmResim: { id: 9, surum: 1 }, malzemeCizimleri: [{ belgeId: 41, ad: 'ORN resim', tip: 'pdf' }] });
+
+  it('K9: gidemeyen tek işin paketi düzeltilsin diye açılır; "Üretim tablosu" tabloya götürür', async () => {
+    kur('/arkon/hazirlik?gonder=61', [gitmez('G9', 61)], YONETICI, [], LISTE);
     await gonderVeOnayla(await pencere());
     expect(await screen.findByText(/1 iş atlandı: çizim alınamadı/, {}, { timeout: 15000 })).toBeTruthy();
-    expect(adres()).toBe('/arkon/hazirlik');
-    // Aynı sayfada sonradan elle açılan pencere geri götürmez.
-    fireEvent.click(screen.getByRole('button', { name: 'Toplu seç' }));
-    fireEvent.click(within(screen.getByRole('table', { name: 'Hazırlık listesi' })).getAllByRole('checkbox', { name: /seç$/ })[0]!);
-    fireEvent.click(screen.getByRole('button', { name: /^1 işi gönder$/ }));
-    fireEvent.click(within(await pencere()).getByRole('button', { name: 'Vazgeç' }));
-    await waitFor(() => { expect(screen.queryByRole('dialog', { name: /^Terminale gönder/ })).toBeNull(); });
-    expect(adres()).toBe('/arkon/hazirlik');
+    await waitFor(() => { expect(adres()).toBe('/arkon/hazirlik/G9'); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Üretim tablosu' }, { timeout: 15000 }));
+    await waitFor(() => { expect(adres()).toBe(URETIM_TABLOSU); });
+  });
+
+  it('K9: gidemeyen iş birden çoksa kalanlar bağlantılarıyla listelenir, giden iş listede yoktur', async () => {
+    kur('/arkon/hazirlik?gonder=61,62,63', [gitmez('K1', 61), gitmez('K2', 62), paket('K3', 63)], YONETICI, [], LISTE);
+    await gonderVeOnayla(await screen.findByRole('dialog', { name: 'Terminale gönder · 3 iş seçildi' }, { timeout: 15000 }));
+    const l = await screen.findByRole('region', { name: 'Kalan işler' }, { timeout: 15000 });
+    expect(within(l).getByText('2 paket kaldı; açıp eksiğini giderin')).toBeTruthy();
+    expect(within(l).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/arkon/hazirlik/K1', '/arkon/hazirlik/K2']);
+    fireEvent.click(within(l).getAllByRole('link')[1]!);
+    await waitFor(() => { expect(adres()).toBe('/arkon/hazirlik/K2'); });
+    expect(await screen.findByRole('heading', { level: 1, name: /ORN-UE-K2/ }, { timeout: 15000 })).toBeTruthy();
   });
 
   /* ---- 4714: Üretim tablosundan toplu gelen işler ---- */
@@ -112,6 +121,9 @@ describe('4711 işle açılan gönderme penceresi', () => {
     const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 2 iş, 3 paket seçildi' }, { timeout: 15000 });
     expect(within(p).queryByText(/ORN-UE-T[345]/)).toBeNull();
     expect(await screen.findByText('4 iş atlandı: 1 zaten gönderilmiş, 1 başlamış, 1 bitmiş, 1 paketi yok')).toBeTruthy();
+    // Bölünmüş iş varken pencere paketle sayar.
+    expect(within(p).getByRole('region', { name: 'Onayınız gerekiyor' }).querySelector('h3')!.textContent).toMatch(/3 paket$/);
+    expect(p.textContent).toContain('0 paket terminale');
     fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => { expect(adres()).toBe(TABLO); });
   });
@@ -140,7 +152,7 @@ describe('4711 işle açılan gönderme penceresi', () => {
     kur(`/arkon/hazirlik?${sorgu}`, [paket('X1', 61)]);
     expect(await screen.findByText(/iş listesi okunamadı/, {}, { timeout: 15000 })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    await waitFor(() => { expect(adres()).toBe('/arkon/hazirlik'); });
+    await waitFor(() => { expect(adres()).toBe(URETIM_TABLOSU); });
   });
 
   it('4714: düzenleme yetkisi olmayana doldurma penceresi açılmaz', async () => {

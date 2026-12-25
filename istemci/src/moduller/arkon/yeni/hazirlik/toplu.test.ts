@@ -88,6 +88,8 @@ describe('3362-1 toplu gönderim kapıları', () => {
     expect(gonderimSayilari(l, ikisi)).toEqual({ terminal: 2 });
     expect(gonderDugmesi({ terminal: 3 })).toBe('3 işi gönder');
     expect(gonderDugmesi({ terminal: 0 })).toBe('Gönderilecek iş yok');
+    expect(gonderDugmesi({ terminal: 3 }, true)).toBe('3 paketi gönder');
+    expect(gonderDugmesi({ terminal: 0 }, true)).toBe('Gönderilecek paket yok');
   });
 });
 

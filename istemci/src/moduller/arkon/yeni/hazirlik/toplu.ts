@@ -80,8 +80,8 @@ export function gonderimSayilari(l: readonly { p: Pick<Pkg, 'id'>; h: GonderimHa
   for (const { p, h } of l) if (gidecekMi(p.id, h, onaylar, gerekceler)) { terminal++; if (gerekceIster(h)) eksikle++; }
   return { terminal, ...(eksikle ? { eksikle } : {}) };
 }
-export function gonderDugmesi(s: GonderimSayilari): string {
-  return s.terminal ? `${String(s.terminal)} işi gönder` : 'Gönderilecek iş yok';
+export function gonderDugmesi(s: GonderimSayilari, paketle = false): string {
+  return s.terminal ? `${String(s.terminal)} ${paketle ? 'paketi' : 'işi'} gönder` : `Gönderilecek ${paketle ? 'paket' : 'iş'} yok`;
 }
 
 // 3362-2: benzer paketten doldurma. Aday yalnız en az bir kez gönderilmiş pakettir (V4); sıra: aynı parça ve aynı OP, aynı parça
@@ -215,8 +215,11 @@ export const TOPLU_UYAN: Readonly<Record<TopluIslem, (p: Pkg) => boolean>> = { b
 export const islerinDoldurulacaklari = (paketler: readonly Pkg[], isler: readonly number[], islem: TopluIslem): Pkg[] => isinPaketleri(paketler, isler).filter(TOPLU_UYAN[islem]);
 const isKimligi = (p: Pkg): string => String(p.tmi?.isEmriId ?? p.id);
 // Bölünmüş işin payları ayrı pakettir; iş ve paket sayısı farklıysa ikisi de yazılır.
+const isSayisi = (l: readonly Pkg[]): number => new Set(l.map(isKimligi)).size;
+// Bölünmüş işin payları ayrı pakettir: iş ve paket sayısı ayrılınca pencere paketle sayar.
+export const paketleSayilir = (l: readonly Pkg[]): boolean => isSayisi(l) !== l.length;
 export function secilenMetni(l: readonly Pkg[]): string {
-  const n = new Set(l.map(isKimligi)).size;
+  const n = isSayisi(l);
   return n === l.length ? `${String(n)} iş seçildi` : `${String(n)} iş, ${String(l.length)} paket seçildi`;
 }
 

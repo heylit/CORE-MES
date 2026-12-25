@@ -858,7 +858,7 @@ describe('807 üst çubuk kısayolları', () => {
     sunucuKur({ ...YONETICI, istasyon: 'IST-1' }, sunucu());
     arkonAc('/uretim-terminali');
     await ekran();
-    expect(screen.queryByRole('button', { name: 'Üretim Terminali Hazırlık' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Üretim tablosu' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Kalite ölçüm istasyonu' })).toBeNull();
   }, 40000);
 });

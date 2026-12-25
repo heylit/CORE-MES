@@ -6,7 +6,7 @@ import type { Pkg } from './tipler.ts';
 import type { Plant } from '../cekirdek/tipler.ts';
 import { GONDERME_MADDELERI } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 
-// 3362: Üretim Hazırlık takip tablosundan toplu terminale gönderme ve benzer paketten doldurma, yazmaya kadar.
+// 3362: Üretim tablosundan toplu terminale gönderme ve benzer paketten doldurma, yazmaya kadar.
 // Arkon deposu dosya içinde paylaşılır: her test kendi kimlikleriyle. Adlar ve sayılar uydurmadır (ORN-).
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
@@ -18,7 +18,7 @@ const paket = (id: string, no: string, opNo: number, isEmriId: number, ek: Parti
   due: '', priority: 'normal', material: '', note: '', files: [], primary: 'r.pdf', plan: PLAN, steps: [{ id: 's1', t: 'Bağla', d: '', r: false }],
   status: 'draft', version: 0, dirty: true, createdAt: 1, updatedAt: 2, by: 'ORN', malzemeNo: 7, tmi: { emirId: 7, isEmriId, opNo }, ...ek,
 } as Pkg);
-function kur(d: Deneme, paketler: Pkg[], belgeler: { kimlik: string; surum: number; govde: unknown }[] = [], kv: { kimlik: string; surum: number; govde: unknown }[] = [], etki?: 'durdur' | 'sor' | 'gec') {
+function kur(d: Deneme, paketler: Pkg[], belgeler: { kimlik: string; surum: number; govde: unknown }[] = [], kv: { kimlik: string; surum: number; govde: unknown }[] = [], etki?: 'durdur' | 'sor' | 'gec', adres = `/arkon/hazirlik?gonder=${paketler.map((p) => String(p.tmi?.isEmriId)).join(',')}`) {
   belgeler.push(...paketler.map((p) => ({ kimlik: p.id, surum: 1, govde: p as unknown })));
   const istekler = sunucuKur(d, {
     belgeler: {
@@ -30,38 +30,23 @@ function kur(d: Deneme, paketler: Pkg[], belgeler: { kimlik: string; surum: numb
       ...(etki ? { 'GET /arkon/gonderme-kurallari': { etkiler: Object.fromEntries(GONDERME_MADDELERI.map((m) => [m, etki])) } } : {}),
     },
   });
-  arkonAc('/arkon/hazirlik');
+  arkonAc(adres);
   return istekler;
 }
 const yazim = (l: Istek[], id: string) => l.filter((i) => i.yol === `/arkon/belgeler/pkgs/${id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde);
-// Liste paketler okunmadan da çizilir: ilk paket satırı gelene kadar beklenir.
-const tablo = async () => {
-  const t = await screen.findByRole('table', { name: 'Hazırlık listesi' }, { timeout: 10000 });
-  await waitFor(() => { expect(t.querySelector('[data-satir^="p:"]')).not.toBeNull(); }, { timeout: 10000 });
-  // 4487: Seç sütunu toplu seçimde açılır.
-  fireEvent.click(screen.getByRole('button', { name: 'Toplu seç' }));
-  return t;
-};
 
 describe('3362-1 toplu terminale gönder', () => {
-  it('emir kutusu gönderilebilirleri seçer; uyarı kutusu işaretlenmeden gitmez; eksik paket yazılmaz', async () => {
+  it('uyarı kutusu işaretlenmeden gitmez; eksik paket yazılmaz', async () => {
     const a = paket('tmi-ie-T1', 'ORN-UE-T', 10, 11);
     const b = paket('tmi-ie-T2', 'ORN-UE-T', 20, 12, { plan: [] });
     const c = paket('tmi-ie-T3', 'ORN-UE-T', 30, 13, { primary: null });
     const istekler = kur(YONETICI, [a, b, c], [], [], 'durdur');
-    const t = await tablo();
-    fireEvent.click(within(t).getByRole('checkbox', { name: 'ORN-UE-T işlerinin hepsini seç' }));
-    fireEvent.click(screen.getByRole('button', { name: '3 işi gönder' }));
-    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 3 iş seçildi' });
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 3 iş seçildi' }, { timeout: 10000 });
     expect(within(p).getByRole('region', { name: 'Gönderilemez' }).textContent).toContain('Op 30 · Gönderilemez, eksik: Teknik resim');
     const uyari = within(p).getByRole('region', { name: 'Onayınız gerekiyor' });
     expect(within(p).getByRole('button', { name: '1 işi gönder' })).toBeTruthy();
     fireEvent.click(within(uyari).getByRole('checkbox'));
-    const ozet = () => istekler.filter((i) => i.yol === '/adimli-emirler/hazirlik-ozeti').length;
-    const ozetOnce = ozet();
     fireEvent.click(within(p).getByRole('button', { name: '2 işi gönder' }));
-    // Gönderim paketin durumunu değiştirir: hazırlık özeti sayfa yenilenmeden yeniden okunur ("1 eksik" kalmaz, ekran denemesi K10).
-    await waitFor(() => { expect(ozet()).toBeGreaterThan(ozetOnce); }, { timeout: 10000 });
     await waitFor(() => {
       expect(yazim(istekler, a.id).some((x) => x.status === 'published' && !x.dirty)).toBe(true);
       expect(yazim(istekler, b.id).some((x) => x.status === 'published' && (x.history?.at(-1) as Record<string, unknown> | undefined)?.['planYok'] === true)).toBe(true);
@@ -73,10 +58,7 @@ describe('3362-1 toplu terminale gönder', () => {
   it('vazgeçince hiçbir paket yazılmaz', async () => {
     const a = paket('tmi-ie-V1', 'ORN-UE-V', 10, 21);
     const istekler = kur(YONETICI, [a]);
-    const t = await tablo();
-    fireEvent.click(within(t).getByRole('checkbox', { name: /Op 10 seç/ }));
-    fireEvent.click(screen.getByRole('button', { name: '1 işi gönder' }));
-    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' });
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' }, { timeout: 10000 });
     fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
     await new Promise((r) => { setTimeout(r, 300); });
     expect(yazim(istekler, a.id)).toEqual([]);
@@ -112,6 +94,15 @@ describe('4691 onayın toplu işaretlenmesi', () => {
     expect((gonder.mock.calls[0]![1] as Set<string>).size).toBe(14);
   });
 
+  it('bölünmüş işin payları varken pencere paketle sayar; iş ve paket sayısı eşitse işle', () => {
+    const payli = ac([paket('tmi-ie-P1', 'ORN-UE-P', 10, 91), paket('tmi-ie-P1-p1', 'ORN-UE-P', 10, 91), paket('tmi-ie-P2', 'ORN-UE-P', 20, 92, { machine: '' })]);
+    expect(payli.p.getAttribute('aria-label') ?? payli.p.textContent).toContain('2 iş, 3 paket seçildi');
+    expect(within(payli.p).getByRole('button', { name: '2 paketi gönder' })).toBeTruthy();
+    expect(within(payli.p).getAllByRole('heading', { level: 3 }).map((h) => /\d+ paket$/.test(h.textContent))).not.toContain(false);
+    cleanup();
+    expect(within(ac([paket('tmi-ie-P3', 'ORN-UE-P', 10, 93)]).p).getByRole('button', { name: '1 işi gönder' })).toBeTruthy();
+  });
+
   it('tek nedenin işaretlenmesi öteki nedeni onaylamaz; tek tek çıkarılan iş gitmez, üst kutular yarım görünür', () => {
     const { p, gonder, kutu } = ac(ikiNedenli(3));
     fireEvent.click(kutu(/^Kontrol planı yok/));
@@ -143,10 +134,7 @@ describe('4471 toplu gönderim Üretim kuralları satırıyla', () => {
     const a = paket('tmi-ie-E1', 'ORN-UE-E', 10, 41, { primary: null });
     const b = paket('tmi-ie-E2', 'ORN-UE-E', 20, 42, { primary: null, machine: '' });
     const istekler = kur(YONETICI, [a, b], [], [], 'sor');
-    const t = await tablo();
-    fireEvent.click(within(t).getByRole('checkbox', { name: 'ORN-UE-E işlerinin hepsini seç' }));
-    fireEvent.click(screen.getByRole('button', { name: '2 işi gönder' }));
-    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 2 iş seçildi' });
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 2 iş seçildi' }, { timeout: 10000 });
     await waitFor(() => { expect(within(p).getByRole('region', { name: 'Eksikle gönderilebilir' }).textContent).toContain('Teknik resim'); }, { timeout: 10000 });
     expect(within(p).getByRole('region', { name: 'Gönderilemez' }).textContent).toContain('Op 20 · Planlamada kaynak bekliyor');
     const grup = within(p).getByRole('region', { name: 'Eksikle gönderilebilir' });
@@ -164,10 +152,7 @@ describe('4471 toplu gönderim Üretim kuralları satırıyla', () => {
   it('kurulum Uyarır: resimsiz iş doğrudan gider, satırda uyarıyla gideceği yazar; gerekçe sorulmaz', async () => {
     const a = paket('tmi-ie-U1', 'ORN-UE-U', 10, 51, { primary: null });
     const istekler = kur(YONETICI, [a]);
-    const t = await tablo();
-    fireEvent.click(within(t).getByRole('checkbox', { name: /Op 10 seç/ }));
-    fireEvent.click(screen.getByRole('button', { name: '1 işi gönder' }));
-    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' });
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' }, { timeout: 10000 });
     expect(p.textContent).toContain('uyarıyla gider, eksik: Teknik resim');
     expect(within(p).queryByRole('region', { name: 'Eksikle gönderilebilir' })).toBeNull();
     fireEvent.click(within(p).getByRole('button', { name: '1 işi gönder' }));
@@ -180,10 +165,7 @@ describe('3362-1 Test bakışı ekleri', () => {
     const a = paket('tmi-ie-W1', 'ORN-UE-W', 10, 41), b = paket('tmi-ie-W2', 'ORN-UE-W', 20, 42), c = paket('tmi-ie-W3', 'ORN-UE-W', 30, 43);
     const belgeler: { kimlik: string; surum: number; govde: unknown }[] = [];
     const istekler = kur(YONETICI, [a, b, c], belgeler);
-    const t = await tablo();
-    fireEvent.click(within(t).getByRole('checkbox', { name: 'ORN-UE-W işlerinin hepsini seç' }));
-    fireEvent.click(screen.getByRole('button', { name: '3 işi gönder' }));
-    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 3 iş seçildi' });
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 3 iş seçildi' }, { timeout: 10000 });
     belgeler[1] = { kimlik: b.id, surum: 2, govde: { ...b, updatedAt: 99 } };
     belgeler[2] = { kimlik: c.id, surum: 2, govde: { ...c, plan: [] } };
     fireEvent.click(within(p).getByRole('button', { name: '3 işi gönder' }));
@@ -201,10 +183,7 @@ describe('3362-1 Test bakışı ekleri', () => {
       if (String(adres).endsWith('/yaz')) await new Promise((r) => { setTimeout(r, 400); });
       return asil(adres, ayar);
     });
-    const t = await tablo();
-    fireEvent.click(within(t).getByRole('checkbox', { name: 'ORN-UE-Z işlerinin hepsini seç' }));
-    fireEvent.click(screen.getByRole('button', { name: '3 işi gönder' }));
-    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 3 iş seçildi' });
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 3 iş seçildi' }, { timeout: 10000 });
     fireEvent.click(within(p).getByRole('button', { name: '3 işi gönder' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Kalanları durdur' }, { timeout: 10000 }));
     expect(await screen.findByText(/1 iş terminale gönderildi · 2 iş atlandı/, undefined, { timeout: 10000 })).toBeTruthy();
@@ -231,8 +210,7 @@ describe('3362-2 benzer paketten al', () => {
   const hedef = paket('tmi-ie-B2', 'ORN-UE-B1', 20, 32, { rev: 'C', steps: [], plan: [], primary: null, updatedAt: 9 });
 
   it('boş taslakta şerit çıkar; revizyon farkında resim ve plan kilitli; alınan alanlar yazılır', async () => {
-    const istekler = kur(YONETICI, [kaynak, hedef]);
-    // En son güncellenen paket (hedef) açılışta seçilidir.
+    const istekler = kur(YONETICI, [kaynak, hedef], [], [], undefined, `/arkon/hazirlik/${hedef.id}`);
     const serit = await screen.findByRole('note', undefined, { timeout: 10000 });
     expect(serit.textContent).toContain('Rev B');
     fireEvent.click(within(serit).getByRole('button', { name: 'Benzer paketten al' }));

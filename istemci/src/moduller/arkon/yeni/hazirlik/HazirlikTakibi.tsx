@@ -4,7 +4,9 @@ import { tmiBitti } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { hazirlikSatirlari, type HazirlikSatiri } from '../operator/HazirlikListesi.tsx';
-import type { Pkg } from './tipler.ts';
+import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
+import { isHali, paketKartDurumu, type IsHali } from './kurallar.ts';
+import type { Pkg, Result } from './tipler.ts';
 
 // 2227: hazırlık matrisi (2060 a) Üretim Hazırlık listesinde. Kaynak emir ayrıntısındakiyle aynı uçtur; burada yalnız görünür,
 // başlatma kuralı sunucuda değişmeden durur. Okunamazsa (yetki, ağ) çip çizilmez.
@@ -29,11 +31,16 @@ export function hazirlikEmirleri(paketler: readonly Pkg[]): number[] {
   return [...l].sort((a, b) => a - b);
 }
 
-export const hazirlikBeklenir = (p: Pkg): boolean => !bitti(p) && tmiEmirId(p) !== null;
 export function paketHazirligi(harita: ReadonlyMap<number, HazirlikCevabi>, p: Pkg): HazirlikSatiri[] | null {
   const emir = bitti(p) ? null : tmiEmirId(p);
   const v = emir === null ? undefined : harita.get(emir);
   return v ? hazirlikSatirlari(v, paketIsEmriId(p)) : null;
+}
+
+// Paketin iş durumu ve hazırlık sayısı; hazırlığı beklenmeyen ya da okunmamış pakette sayı yoktur.
+export function isPaketiHali(harita: ReadonlyMap<number, HazirlikCevabi>, p: Pkg, sonuc: Result | null): IsHali {
+  const durum = paketKartDurumu(p, sonuc ?? undefined);
+  return isHali({ paket: p, sonuc, durum, bitti: durum === 'done' }, paketHazirligi(harita, p), (m) => HAZIRLIK_MADDE_BILGISI[m as HazirlikMaddesi].ad);
 }
 
 export function useHazirlikOzeti(paketler: readonly Pkg[]): { harita: ReadonlyMap<number, HazirlikCevabi>; zaman: number | null; yenile: () => void } {
