@@ -1306,6 +1306,7 @@ const sonrakiAlanlari = (s: SonrakiIstasyon, adlar: ReadonlyMap<number, { kod: s
   const ad = adlar.get(s.istasyonId);
   return { sonraki: { istasyonId: s.istasyonId, kod: ad?.kod ?? null, ad: ad?.ad ?? `#${s.istasyonId}`, opNo: s.opNo }, sonrakiYok: null, sonrakiAdim: null };
 };
+// Yalnız hız içindir: tek geçişte iki kural aynı yeri verir; uğramadığı adım geçiş sayılmaz.
 const cokGecer = (rota: readonly SepetAdimi[], istasyonId: number): boolean => rota.filter((a) => a.istasyonId === istasyonId && a.ugramaz !== true).length > 1;
 async function ciktiAdimlari(db: Db, uretimEmriId: number, malzemeNo: number, rota: readonly SepetAdimi[], malzemeId: number): Promise<ReadonlySet<number>> {
   const opNolar = new Set<number>();
@@ -1340,11 +1341,10 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
     if (e.birlesme !== null) birlesmeler.set(emirId, { sira: e.birlesme.sira, opNo: e.birlesme.opNo, ad: e.birlesme.ad, istasyonId: e.birlesme.istasyon?.id ?? null, statuId: null });
     const rota: SepetAdimi[] = [];
     for (const i of e.adimlar) {
-      rota.push({ sira: i.sira, opNo: i.opNo, ad: i.ad, istasyonId: i.istasyon?.id ?? null, statuId: adimStatusu === null ? null : await adimStatusu(db, { malzemeNo, opNo: i.opNo, uretimEmriId: emirId }), ugramaz: i.ugramaz });
+      rota.push({ sira: i.sira, opNo: i.opNo, ad: i.ad, istasyonId: i.istasyon?.id ?? null, statuId: adimStatusu === null ? null : await adimStatusu(db, { malzemeNo, opNo: i.opNo, uretimEmriId: emirId }), ugramaz: i.ugramaz, onculler: i.onculler });
     }
     adimlar.set(emirId, rota);
   }
-  // Rotada bir kez geçen istasyonda çıkış adımı tektir, kartına bakmak gerekmez.
   const ciktiYerleri = new Map<BakiyeHam, SonrakiIstasyon>();
   for (const x of b) {
     const rota = x.uretimEmriId === null ? undefined : adimlar.get(x.uretimEmriId);
