@@ -97,7 +97,11 @@ export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOp
 // öncül listeleri) yer almaz. Yoksa kolun ya da tekrarın kopya adımı kendinden önce adım var sanır ve taşınan hammaddeyi girdi diye bir
 // kez daha düşer.
 const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
-const YERINE_OP_NO = (o: string) => `(SELECT a.op_no FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri a ON a.id = h.is_emri_id
+// 5083: tekrar işlenen parça yeniden hatalı ayrılırsa tekrar adımının da tekrarı olur; malzemesi ve yerine geçtiği adım en baştaki hatalı adımdır.
+const TEKRARIN_KOKU = (id: string) => `(WITH RECURSIVE t(id, derinlik) AS (
+               SELECT ${id}, 0 UNION ALL SELECT hk.is_emri_id, t.derinlik + 1 FROM t JOIN uretim_emirleri_hatali_kaydi hk ON hk.tekrar_is_emri_id = t.id)
+             SELECT t.id FROM t ORDER BY t.derinlik DESC, t.id LIMIT 1)`;
+const YERINE_OP_NO = (o: string) => `(SELECT a.op_no FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri a ON a.id = ${TEKRARIN_KOKU('h.is_emri_id')}
                WHERE h.tekrar_is_emri_id = ${o}.id OR (h.kalite_is_emri_id = ${o}.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL) LIMIT 1)`;
 // 4641 D2: kolun önceki adımları, üst emirlerin bölünmeden önceki adımlarıyla başlar (iç içe kolda en üstten aşağı). Kol, parçayı üst
 // emrin o adımlarından geçmiş hâliyle alır; yoksa kolun ilk adımı rotanın ilk adımı sanılır ve hammaddeyi taşınan diye çeker (parça yerine).
@@ -131,7 +135,7 @@ export function adimUretimSatiriGetir(db: Db, isEmriId: number): Promise<AdimUre
               AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
             ${YERINE_OP_NO('i')} AS "yerineOpNo",
-            COALESCE((SELECT h.is_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = i.id LIMIT 1), i.id) AS "girdiIsEmriId"
+            ${TEKRARIN_KOKU('i.id')} AS "girdiIsEmriId"
        FROM uretim_emirleri_is_emri i WHERE i.id = $1`,
     [isEmriId],
   );
@@ -487,7 +491,7 @@ export function adimUretimSatirlariGetir(db: Db, isEmriIdleri: readonly number[]
               AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
             ${YERINE_OP_NO('i')} AS "yerineOpNo",
-            COALESCE((SELECT h.is_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = i.id LIMIT 1), i.id) AS "girdiIsEmriId"
+            ${TEKRARIN_KOKU('i.id')} AS "girdiIsEmriId"
        FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[]) ORDER BY i.id`,
     [[...new Set(isEmriIdleri)]],
   );
