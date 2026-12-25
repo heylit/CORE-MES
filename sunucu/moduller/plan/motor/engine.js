@@ -188,6 +188,9 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {Record<string, string[]>} [otoBolunen]
     @property {Record<string, string>} [bekleme] adım -> adımdan sonraki bekleme işlemi (4366 a; bağ kancaları okur, 4375 a)
     @property {Record<string, string[]>} [bolunen] bölünen adım -> payları
+    @property {Map<string, { st: any, cx: any }>} [bolmesiz] bölünmeyen adım kümesi -> derlemesi (5194)
+    @property {Record<string, any>} [kesik] pencere aramasının çözdüğü işler
+    @property {Record<string, string[]>} [pencerePaylari] penceredeki bölünmüş adımların payları
     @property {any[]} ops
     @property {any} byId
     @property {Record<string, any>} jobs
@@ -454,7 +457,7 @@ function compile(st){olcekKur(st.w);
   const mat=matAlloc(st,jobs);
   // program
   const progRel=A.programSaat?adv(gen,openAt(gen,st.now),A.programSaat):st.now;
-  return {st,D,A,M,days,gen,capTot,capAyar,ayarTanim,capG,PK,FS,AP,IK,IKK,ops,byId,jobs,succ,mat,progRel,bolme,otoBolunen,bekleme,bolunen};
+  return {st,D,A,M,days,gen,capTot,capAyar,ayarTanim,capG,PK,FS,AP,IK,IKK,ops,byId,jobs,succ,mat,progRel,bolme,otoBolunen,bekleme,bolunen,bolmesiz:new Map()};
 }
 /* 4375 a: emirler arası, kol ve montaj bağı tek yoldan kurulur. Öncül adımın beklemesi varsa (rotadaki ya da bitmiş adımın kalanı,
    c.bekleme: adım -> bekleme işlemi) ardıl beklemeyi bekler; bölünen adımın (c.bolunen) bütün payları bağlanır. Planda olmayan öncül
@@ -1067,10 +1070,29 @@ function takvimliCoz(st,mode,base,opt){
     if(isFinite(son)&&Date.now()+(Date.now()-t0)*Math.min(TAKVIM_ENCOK,gun*2)/gun>son){p.buyumeKesildi=true;return p;}
     if(!takvimBuyut())return p;}
 }
+/* 5194: bütün payları tek kaynağa düşen adımlar (st.tekPay) için bölünmemiş derleme. Arama her adayda aynı kümeyle yeniden dizer; derleme takvimi
+   baştan kurduğu için aynı küme bir kez derlenir ve ilk derlemenin yanında (cx.bolmesiz) saklanır. Derlemenin okuduğu durum değişmişse saklanan
+   kullanılmaz: durum alan alan kıyaslanır, dondurma süresini derleme okumaz (pencere araması yalnız onu değiştirir). Arama pencereyi çözüyorsa
+   (cx.kesik) iş listesi yine o pencereye kesilir, yoksa her aday bütün planı dizer. */
+const BOLMESIZ_SINIRI=4;
+const ayniDurum=(/** @type {any} */a,/** @type {any} */b)=>{
+  const esit=(/** @type {any} */x,/** @type {any} */y,/** @type {string[]} */haric)=>[...new Set([...Object.keys(x),...Object.keys(y)])].every(k=>haric.includes(k)||x[k]===y[k]);
+  return a===b||esit(a,b,['w','tekPay'])&&esit(a.w,b.w,['dondurma']);
+};
+/** @param {MotorDurumu} st @param {any} cx0 @returns {any} */
+function bolmesizDerle(st,cx0){
+  olcekKur(st.w);
+  const kume=Object.keys(st.tekPay||{}).sort().join('\n')+'\n'+HDAYS,sakli=cx0.bolmesiz;let e=sakli.get(kume);
+  if(!e||!ayniDurum(e.st,st)){sakli.delete(kume);if(sakli.size>=BOLMESIZ_SINIRI)sakli.delete(sakli.keys().next().value);
+    e={st:{...st,w:{...st.w}},cx:compile(st)};sakli.set(kume,e);}
+  const cx={...e.cx,st,bolmesiz:sakli},k=cx0.kesik;if(!k)return cx;
+  const pay={...cx0.pencerePaylari,...cx0.otoBolunen};
+  return {...cx,kesik:k,pencerePaylari:pay,ops:cx.ops.filter((/** @type {any} */o)=>k[o.id]||(pay[o.id]||[]).some((/** @type {string} */p)=>k[p]))};
+}
 /** @param {MotorDurumu} [st] @param {any} [mode] @param {any} [base] @param {any} [opt] */
 function schedule(st,mode,base,opt={}){
   /* 3793: tek kaynağa düştüğü için bölünmeyen adım (st.tekPay) eski derlemede hâlâ paylıysa yeniden derlenir */
-  const cx0=opt.cx||compile(st),cx=st.tekPay&&Object.keys(cx0.otoBolunen||{}).some(id=>st.tekPay[id])?compile(st):cx0;
+  const cx0=opt.cx||compile(st),cx=st.tekPay&&Object.keys(cx0.otoBolunen||{}).some(id=>st.tekPay[id])?bolmesizDerle(st,cx0):cx0;
   const ctx={P:{},av:{},lastFam:{},lastId:{},ver:{},cache:{},u:newUse(cx),fas:{},kilit:{},kisi:{},rnd:rng(opt.seed||7),fail:[],neden:{},ayarciRet:{},bitissiz:new Set()};
   const all=cx.ops.filter(o=>o.c.length);let ps=0,ss=0,n=0;for(const o of all){const c=o.c.find(x=>!x.fas);if(c){ps+=c.su+c.run;ss+=c.su;n++;}}
   ctx.pbar=n?ps/n:4;ctx.sbar=n?Math.max(.1,ss/n):.5;
@@ -1252,7 +1274,7 @@ function schedule(st,mode,base,opt={}){
      durumla sonraki dizmeler de bölmez) */
   if(!opt.tekPayTuru){
     const tek=Object.entries(cx.otoBolunen||{}).filter(([,l])=>{const ms=l.map(p=>ctx.P[p]&&ctx.P[p].m);return ms.length>1&&ms.every(m=>m!=null&&m===ms[0]);}).map(([id])=>id);
-    if(tek.length){st.tekPay={...(st.tekPay||{}),...Object.fromEntries(tek.map(id=>[id,1]))};return schedule(st,mode,base,{...opt,cx:compile(st),tekPayTuru:1});}
+    if(tek.length){st.tekPay={...(st.tekPay||{}),...Object.fromEntries(tek.map(id=>[id,1]))};return schedule(st,mode,base,{...opt,cx:bolmesizDerle(st,cx),tekPayTuru:1});}
   }
   if(!opt.noSlack)slack(plan,cx);
   plan.cx=undefined;Object.defineProperty(plan,'cx',{value:cx,enumerable:false,writable:true});
