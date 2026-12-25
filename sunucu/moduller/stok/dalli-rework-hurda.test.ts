@@ -77,7 +77,7 @@ describe('5112 dallı rotada rework\'ün ara adımında hurda (gerçek PostgreSQ
     { op: 10, dal: 'A', oncul: [], ham: '5' }, { op: 20, dal: 'A', oncul: [10] }, { op: 40, dal: 'B', oncul: [], ikinci: '2' }, { op: 50, dal: 'B', oncul: [40] }, { op: 60, oncul: [20, 50] },
   ];
   const KESIRLI = '1.6666';
-  const hepsi = async (g: { op: number; hurda: number; elle: string; parti?: true; kesirli?: true }): Promise<{ ham: number[]; ikinci: number[] }> => {
+  const hepsi = async (g: { op: number; hurda: number; elle: string; parti?: true; kesirli?: true; karar?: true }): Promise<{ ham: number[]; ikinci: number[] }> => {
     const x = await t.kur(g.kesirli
       ? { birAdet: KESIRLI, stok: '15', adimlar: HEPSI.map((a) => ({ ...a, ...(a.ham === undefined ? {} : { ham: KESIRLI }), ...(a.ikinci === undefined ? {} : { ikinci: KESIRLI }) })) }
       : { adimlar: HEPSI });
@@ -90,6 +90,12 @@ describe('5112 dallı rotada rework\'ün ara adımında hurda (gerçek PostgreSQ
       const is = await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [e, op]);
       const basla = async (id?: number): Promise<void> => { await t.makineVer(e); await t.yolla((db) => emirBaslat(db, t.kim('operator'), e, undefined, undefined, id)); };
       await basla(is!.id);
+      if (g.karar) {
+        const [hurda, rework] = [await t.hatali(e, g.hurda), await t.hatali(e, kalan)];
+        await t.karar(hurda, 'hurda'); await t.karar(rework, 'rework');
+        await t.say(e, kalan); await t.say(e, kalan);
+        continue;
+      }
       const h = await t.hatali(e, adet);
       assert.equal(h.kolAcildi, false);
       await t.karar(h, 'rework');
@@ -117,6 +123,10 @@ describe('5112 dallı rotada rework\'ün ara adımında hurda (gerçek PostgreSQ
         assert.deepEqual(son, op === 50 ? { ham: [3.333], ikinci: [] } : { ham: [], ikinci: [3.333] });
       } finally { t.kanalSec('ret'); }
     });
+  // Hatalı adım da tekrarı da işin kendisindedir; adet iki kez sayılsaydı yuvarlama eksiği 0,001 kg eksiye yazılırdı (5139).
+  test('1,6666 kg, OP 10: hepsi ayrılır, 2\'si kalite kararıyla hurda, 7\'si rework, malzemenin tamamı elle', async () => {
+    assert.deepEqual(await hepsi({ op: 10, hurda: 2, elle: '15', kesirli: true, karar: true }), { ham: [], ikinci: [3.333] });
+  });
   // Depoda işin olmayan 15 kg boşta: üst işte elle verilenle yapılmış parçanın hurdası oradan düşmez.
   for (const [elle, gecince, sonra] of [['5', 55, 50], ['45', 15, 15]] as const) for (const yol of ['karar', 'rework'] as const)
     test(`${elle} kg elle verilmiş, OP 20'de ayrılan 2 parça ${yol === 'karar' ? 'kalite kararıyla' : 'rework\'te'} hurda: boştaki hammadde yerinde kalır`, async () => {
