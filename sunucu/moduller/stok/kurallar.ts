@@ -1948,19 +1948,27 @@ export function kaynaklardanAl<T extends { serbest: string }>(kaynaklar: readonl
 // Sayımın girdisi kaynak sırasıyla alınır; serbest olmayan (karar bekleyen, red) istasyondaki parça rezerve dışıdır ve uyarıyla
 // kullanılır (135), serbestten yalnız emrin kullanabileceği kadarı (serbestHakki) alınır. kendi (5059): işin kendi payı; hak hâlin toplamından
 // gelir ve başka işin eksisi kadar azdır, o eksi işin orada duran parçasını elinden almaz. Kendi payından alınan ortak hakkı da azaltır.
-export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu; kendi?: true }>(kaynaklar: readonly T[], istenen: bigint, serbestHakki: bigint): (T & { miktar: bigint })[] {
+// aileHakki (5092): bölünmüş işte emrin, ailenin emirsiz lotta duran parçasından alabileceği; fazla sayan emir stokta boş parça dururken ya da üstü
+// parçasını getirmişken ötekilerin parçasını almaz. Kimseye ayrılmamış (ortak) parça ve ailenin emirlere bölünmeyen kendi lotu buna girmez.
+export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu; kendi?: true; ortak?: true; partiEmriId?: number | null }>(
+  kaynaklar: readonly T[], istenen: bigint, serbestHakki: bigint, aileHakki: bigint | null = null,
+): (T & { miktar: bigint })[] {
   const alinan: (T & { miktar: bigint })[] = [];
   let kalan = istenen;
   let hak = serbestHakki;
+  let aile = aileHakki;
   for (const k of kaynaklar) {
     if (kalan <= 0n) break;
+    const aileden = aile !== null && k.kaliteDurumu === 'serbest' && k.ortak !== true && (k.partiEmriId ?? null) === null;
     let s = binde(k.serbest);
     if (k.kaliteDurumu === 'serbest' && k.kendi !== true && s > hak) s = hak;
+    if (aileden && s > aile!) s = aile!;
     if (s <= 0n) continue;
     const al = s < kalan ? s : kalan;
     alinan.push({ ...k, miktar: al });
     kalan -= al;
     if (k.kaliteDurumu === 'serbest') hak = al < hak ? hak - al : 0n;
+    if (aileden) aile = aile! - al;
   }
   return alinan;
 }
