@@ -51,8 +51,9 @@ export interface IsEmriSatiri {
   // 1248 a: dal satırı olmayan iş emrinde ikisi de null (eski kural); satırı olanda onculler dizidir (boş: dal başı).
   dal: string | null;
   onculler: AdimOnculu[] | null;
-  // 1257 a: bir mamul için bu adımda işlenen adet; boş 1.
+  // 1257 a: bir mamul için bu adımda işlenen adet; boş 1. Hatalı parçanın kolunda 1 (5069), yazılı değer yaziliCarpan'dadır (kopya onu taşır).
   adetCarpani: number | null;
+  yaziliCarpan: number | null;
 }
 
 const IS_EMRI = `i.id, i.uretim_emri_id AS "uretimEmriId", i.sira, i.op_no AS "opNo", i.operasyon_tipi_id AS "operasyonTipiId", i.ad,
