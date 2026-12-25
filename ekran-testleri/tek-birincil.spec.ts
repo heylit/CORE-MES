@@ -15,15 +15,16 @@ const BORC: Readonly<Record<string, number>> = {
   // Motor'un borcu; kök adres (/plan) Kokpit'tir ve sınırdadır.
   '/plan/plan': 3,
   // Planlama'nın ikinci menü görünümleri (B-2483-48): ekranlar teslim olduğu gibidir; sayı yalnız düşebilir.
-  // Malzeme ve Maliyet sekmeli sayfadır (4246): sayfa adresi açılış sekmesini, eski adres kendi sekmesini açar. Satış siparişleri'nin
-  // yerine geçtiği eski ekranlar kendi adresiyle ölçülür (5121).
+  // Maliyet sekmeli sayfadır (4246): sayfa adresi açılış sekmesini, eski adres kendi sekmesini açar. Satış siparişleri
+  // ile Malzeme ve fason'un yerine geçtiği eski ekranlar kendi adresiyle ölçülür (5121).
   '/plan/siparisler?eski=ysiparis': 3,
-  '/plan/terminler': 3,
+  '/plan/malzeme?eski=terminler': 3,
   '/plan/siparisler?eski=denge': 3,
   '/plan/maliyetler': 2,
   '/plan/giderler': 2,
-  '/plan/malzeme': 2,
-  // Ek mesai, Fason, Yıllık plan ve Ufuk tek Kapasite sayfasıdır (3038); açılış bölümü Yük haritası, bugünkü Ufuk borcuyla aynı.
+  '/plan/malzeme?eski=malzplan': 2,
+  '/plan/malzeme?eski=fasonplan': 2,
+  // Ek mesai, Yıllık plan ve Ufuk tek Kapasite sayfasıdır (3038); açılış bölümü Yük haritası, bugünkü Ufuk borcuyla aynı.
   '/plan/kapasite': 2,
   '/plan/siparisler?eski=sevkiyat': 2,
   '/recete-rota/plan': 3,
@@ -76,9 +77,10 @@ for (let parca = 0; parca < PARCA; parca += 1) {
     )]);
     expect(planlama.length).toBeGreaterThan(6);
     // Sekmeli sayfaların (4246) açılış dışındaki sekmeleri menüde bağlantı değildir: eski adresleriyle ölçülür (adres sekmesine yönlenir).
-    const sekmeler = ['/plan/terminler', '/plan/giderler', '/plan/plan-sagligi', '/plan/analiz'];
-    // Motor menüde değildir (4246), Kokpit'in Diğer menüsünden; eski sipariş ekranları Satış siparişleri'nin Diğer menüsünden açılır.
-    const menuDisi = ['/plan/plan', '/plan/siparisler?eski=ysiparis', '/plan/siparisler?eski=sevkiyat', '/plan/siparisler?eski=denge', '/plan/siparisler?bakis=maliyet'];
+    const sekmeler = ['/plan/giderler', '/plan/plan-sagligi', '/plan/analiz'];
+    // Motor menüde değildir (4246), Kokpit'in Diğer menüsünden; eski ekranlar yeni sayfalarının Diğer menüsünden açılır.
+    const menuDisi = ['/plan/plan', '/plan/siparisler?eski=ysiparis', '/plan/siparisler?eski=sevkiyat', '/plan/siparisler?eski=denge', '/plan/siparisler?bakis=maliyet',
+      '/plan/malzeme?bakis=takvim', '/plan/malzeme?eski=malzplan', '/plan/malzeme?eski=terminler', '/plan/malzeme?eski=fasonplan'];
     for (const y of [...planlama, ...sekmeler, ...menuDisi]) if (!yollar.includes(y)) yollar.push(y);
 
     const asan: string[] = [];

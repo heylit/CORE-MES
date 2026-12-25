@@ -64,7 +64,7 @@ describe('PlanlamaYeni', () => {
 
   it('plan şeridi motor dışındaki her sayfanın üstündedir; ekran sekmesi taşımaz, motorda tek şerit vardır (497/10 a, 3308-2 a)', async () => {
     sunucuKur(YONETICI);
-    ac('/plan/malzeme');
+    ac('/plan/kapasite');
     const cubuk = await screen.findByRole('toolbar', { name: 'Plan çubuğu' }, { timeout: 10000 });
     for (const ad of ['Motor', 'Stüdyo', 'Veri', 'Geçmiş']) expect(within(cubuk).queryByRole('button', { name: ad })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
@@ -74,27 +74,20 @@ describe('PlanlamaYeni', () => {
     expect(screen.getAllByRole('toolbar', { name: 'Plan çubuğu' })).toHaveLength(1);
   }, 20000);
 
-  it('4246: Malzeme ve Maliyet sekmeli maddedir; eski adres yeni sekmesini açar, sekme adresi değiştirir', async () => {
+  it('4246: Maliyet sekmeli maddedir; eski adres yeni sekmesini açar, sekme adresi değiştirir', async () => {
     for (const eski of ['ysiparis', 'sevkiyat', 'malzplan', 'terminler', 'maliyet', 'giderler', 'denge']) expect(MENU.map((m) => m.anahtar as string)).not.toContain(eski);
     sunucuKur(YONETICI);
-    ac('/plan/terminler');
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/malzeme'); }, { timeout: 10000 });
-    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('terminler'); }, { timeout: 10000 });
-    const sekmeler = await screen.findByRole('tablist', { name: 'Malzeme bölümleri' }, { timeout: 10000 });
-    expect(within(sekmeler).getByRole('tab', { name: /Malzeme ve fason terminleri/ }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(within(sekmeler).getByRole('tab', { name: /İhtiyaç ve satın alma/ }));
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/malzeme'); }, { timeout: 10000 });
-    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('malzplan'); }, { timeout: 10000 });
-    cleanup(); vi.unstubAllGlobals();
-    sunucuKur(YONETICI);
     ac('/plan/giderler');
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/maliyetler'); }, { timeout: 10000 });
     await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('giderler'); }, { timeout: 10000 });
-    expect(await screen.findByRole('tablist', { name: 'Maliyet bölümleri' }, { timeout: 10000 })).toBeTruthy();
+    const sekmeler = await screen.findByRole('tablist', { name: 'Maliyet bölümleri' }, { timeout: 10000 });
+    fireEvent.click(within(sekmeler).getByRole('tab', { name: /^Maliyetler/ }));
+    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('maliyet'); }, { timeout: 10000 });
   }, 30000);
 
   // 4246: Plan Kokpit'te kurulur; boş sayfalardaki "Planı kur" salt okunur Motor'a değil Kokpit'e gider.
   it("4246: Siparişler, Terminler ve Termin ve kâr'da Planı kur Kokpit'i açar", async () => {
-    for (const [adres, parca] of [['/plan/siparisler?eski=ysiparis', 'ysiparis'], ['/plan/malzeme?bolum=terminler', 'terminler'], ['/plan/siparisler?eski=denge', 'denge']] as const) {
+    for (const [adres, parca] of [['/plan/siparisler?eski=ysiparis', 'ysiparis'], ['/plan/malzeme?eski=terminler', 'terminler'], ['/plan/siparisler?eski=denge', 'denge']] as const) {
       sunucuKur(YONETICI);
       ac(adres);
       const kap_ = await waitFor(() => { const e = document.querySelector<HTMLElement>(`[data-parca="${parca}"]`); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
@@ -108,7 +101,7 @@ describe('PlanlamaYeni', () => {
     }
   }, 40000);
 
-  it('3038: Kapasite tek menü maddesidir; eski Ek mesai, Fason, Ufuk ve Yıllık plan adresleri onun bölümünü açar, bölüm sekmeyle değişir', async () => {
+  it('3038: Kapasite tek menü maddesidir; eski Ek mesai, Ufuk ve Yıllık plan adresleri onun bölümünü açar, bölüm sekmeyle değişir', async () => {
     expect(MENU.map((m) => m.anahtar)).toContain('kapasite');
     for (const eski of ['mesaiplan', 'fasonplan', 'ufuk', 'yillik']) expect(MENU.map((m) => m.anahtar as string)).not.toContain(eski);
     sunucuKur(YONETICI, [CALISMA_KAYDI]);

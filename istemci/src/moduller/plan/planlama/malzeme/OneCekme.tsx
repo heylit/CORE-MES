@@ -29,8 +29,10 @@ const Baslik = () => (
   <span className="tc-pyz-baslik"><Simge ad="truck" boyut="k" />Malzeme öne çekme<span className="tc-pyz-kucuk">hangi açık siparişi erken istemeli</span></span>
 );
 
-export function OneCekme({ surum, acik = ONE_CEKME_ACIK, malzemeAdi, dar = false }: {
+export function OneCekme({ surum, acik = ONE_CEKME_ACIK, malzemeAdi, dar = false, pencerede }: {
   surum: number | null; acik?: boolean; malzemeAdi: (kod: string) => string; dar?: boolean;
+  // Malzeme ve fason sayfasının penceresinde: başlık pencerenindir, malzeme ve iş kullanıcının bildiği kod ve numarayla yazar.
+  pencerede?: { kod: (no: string) => string; emirNo: (j: string) => string };
 }) {
   const [durum, durumYaz] = useState<Durum>({ tur: 'bos' });
   const calisir = acik && surum !== null;
@@ -44,6 +46,8 @@ export function OneCekme({ surum, acik = ONE_CEKME_ACIK, malzemeAdi, dar = false
       },
     );
   };
+  const kodu = pencerede?.kod ?? ((no: string) => no); const isNo = pencerede?.emirNo ?? ((j: string) => j);
+  const bas = pencerede ? {} : { baslikEki: <Baslik /> };
   const dugme = (
     <Dugme simge="rotate" onClick={hesapla} disabled={!calisir} yukleniyor={durum.tur === 'hesap'} title={calisir ? undefined : SURUM_YOK}>
       {durum.tur === 'bitti' ? 'Yeniden hesapla' : 'Hesapla'}
@@ -52,13 +56,13 @@ export function OneCekme({ surum, acik = ONE_CEKME_ACIK, malzemeAdi, dar = false
   const acikla = <p className="tc-pyz-kucuk">{ACIKLAMA}</p>;
 
   if (!calisir) {
-    return <Kart baslikEki={<Baslik />} sag={dugme}><p className="tc-pyz-kucuk">{SURUM_YOK}</p>{acikla}</Kart>;
+    return <Kart {...bas} sag={dugme}><p className="tc-pyz-kucuk">{SURUM_YOK}</p>{acikla}</Kart>;
   }
-  if (durum.tur === 'hesap') return <Kart baslikEki={<Baslik />} sag={dugme}><p className="tc-pyz-kucuk">Hesaplanıyor: her sipariş için üç deneme.</p></Kart>;
+  if (durum.tur === 'hesap') return <Kart {...bas} sag={dugme}><p className="tc-pyz-kucuk">Hesaplanıyor: her sipariş için üç deneme.</p></Kart>;
   if (durum.tur === 'hata') {
-    return <Kart baslikEki={<Baslik />} sag={dugme}><p className="tc-pyz-uyari"><Simge ad="alert" boyut="k" />{` Hesap tamamlanamadı: ${durum.ileti}`}</p></Kart>;
+    return <Kart {...bas} sag={dugme}><p className="tc-pyz-uyari"><Simge ad="alert" boyut="k" />{` Hesap tamamlanamadı: ${durum.ileti}`}</p></Kart>;
   }
-  if (durum.tur === 'bos') return <Kart baslikEki={<Baslik />} sag={dugme}>{acikla}</Kart>;
+  if (durum.tur === 'bos') return <Kart {...bas} sag={dugme}>{acikla}</Kart>;
 
   const { cevap } = durum;
   const fg = cevap.maliyetGorunur;
@@ -78,11 +82,11 @@ export function OneCekme({ surum, acik = ONE_CEKME_ACIK, malzemeAdi, dar = false
   };
   const ust = satirlar.filter((r) => anlamli(k(r, 3))).slice(0, 3);
   return (
-    <Kart baslikEki={<Baslik />} sag={dugme}>
+    <Kart {...bas} sag={dugme}>
       <p className="tc-pyz-mo-ozet">
         <Simge ad={ust.length ? 'flag' : 'check'} boyut="k" />
         <span>{ust.length
-          ? `${ust.map((r) => `${r.kod} (${r.tedarikci ?? '—'}) 3 gün önce gelirse ${fg ? `${tlYaz(k(r, 3)?.tl ?? null)} kazanılır, ` : ''}toplam gecikme ${sayiYaz(k(r, 3)?.saat ?? 0, 1)} sa azalır`).join('; ')}.`
+          ? `${ust.map((r) => `${kodu(r.kod)} (${r.tedarikci ?? '—'}) 3 gün önce gelirse ${fg ? `${tlYaz(k(r, 3)?.tl ?? null)} kazanılır, ` : ''}toplam gecikme ${sayiYaz(k(r, 3)?.saat ?? 0, 1)} sa azalır`).join('; ')}.`
           : 'Hiçbir açık siparişi öne çekmek planı belirgin iyileştirmiyor; malzeme bu planda darboğaz değil.'}</span>
       </p>
       <div className="tc-tablo-kap" data-kip={dar ? 'kart' : undefined}>
@@ -95,10 +99,10 @@ export function OneCekme({ surum, acik = ONE_CEKME_ACIK, malzemeAdi, dar = false
             {satirlar.length === 0 && <tr><td colSpan={4 + cevap.sonuc.gunler.length} className="tc-pyz-kucuk">Plandaki işlere bağlı açık satın alma siparişi yok.</td></tr>}
             {satirlar.map((r) => (
               <tr key={r.satinalmaSira} data-ton={anlamli(k(r, 3)) ? 'uyari' : undefined}>
-                <td data-baslik="Malzeme"><b className="mono">{r.kod}</b> <span className="tc-pyz-kucuk">{malzemeAdi(r.kod)}</span></td>
+                <td data-baslik="Malzeme"><b className="mono">{kodu(r.kod)}</b> <span className="tc-pyz-kucuk">{malzemeAdi(r.kod)}</span></td>
                 <td data-baslik="Tedarikçi">{r.tedarikci ?? '—'}</td>
                 <td data-baslik="Söz verilen geliş"><span className="mono">{gunYaz(taban, r.soz)}</span></td>
-                <td data-baslik="Bağlı işler"><span className="mono">{r.isler.slice(0, 3).join(', ')}</span>{r.isler.length > 3 && <span className="tc-pyz-kucuk">{` +${r.isler.length - 3}`}</span>}</td>
+                <td data-baslik="Bağlı işler"><span className="mono">{r.isler.slice(0, 3).map(isNo).join(', ')}</span>{r.isler.length > 3 && <span className="tc-pyz-kucuk">{` +${r.isler.length - 3}`}</span>}</td>
                 {cevap.sonuc.gunler.map((g) => <td key={g} data-baslik={`${g} gün önce`} className="tc-pyz-num">{hucre(k(r, g))}</td>)}
               </tr>
             ))}

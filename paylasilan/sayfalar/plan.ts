@@ -7,8 +7,8 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 // menüsünden açılır, adresi `/plan/plan` kalır (planlama/gorunumler.ts menü dışı görünüm).
 // Sekmeli maddeler (3038 Kapasite, 4246): aynı işi gören ya da aynı yetkiyi isteyen eski sayfalar tek maddenin sekmeleridir; sekme anahtarı
 // eski sayfanın anahtarıdır, eski adres o sekmeyi açar (planlama/gorunumler.ts). İlk sekme maddenin kendi yoludur. Maliyet sekmeleri aynı
-// yetkidedir, ayrı maddede kalır. Satış siparişleri (5121) sekmesizdir: alt maddeleri sayfanın görünümleridir, genel arama onları
-// bulur; maliyet görünümü yalnız birim maliyet okuyanındır.
+// yetkidedir, ayrı maddede kalır. Satış siparişleri ile Malzeme ve fason (5121) sekmesizdir: alt maddeleri sayfanın görünümleridir,
+// genel arama onları bulur; maliyet görünümü yalnız birim maliyet okuyanındır.
 export const PLAN_SAYFALARI = [
   { yol: '/plan', islem: 'sayfa.plan', baslik: 'Planlama', simge: 'dash', grup: 'Planlama', sira: 10 },
 ] as const satisfies readonly SayfaTanimi[];
@@ -25,14 +25,14 @@ export const PLAN_IKINCI_MENU = {
         { anahtar: 'siparis-takvimi', baslik: 'Sipariş takvimi', yol: '/plan/siparisler?bakis=takvim', simge: 'clock' },
         { anahtar: 'siparis-maliyeti', baslik: 'Sipariş maliyeti ve kârı', yol: '/plan/siparisler?bakis=maliyet', simge: 'lira', islem: 'finans.maliyet-oku' },
       ] },
-      { anahtar: 'malzeme', baslik: 'Malzeme', yol: '/plan/malzeme', simge: 'box', islem: 'plan.planlama-oku', bolumler: [
-        { anahtar: 'malzplan', baslik: 'İhtiyaç ve satın alma', yol: '/plan/malzeme', simge: 'box' },
-        { anahtar: 'terminler', baslik: 'Malzeme ve fason terminleri', yol: '/plan/malzeme?bolum=terminler', simge: 'flag' },
+      { anahtar: 'malzeme', baslik: 'Malzeme ve fason', yol: '/plan/malzeme', simge: 'box', islem: 'plan.planlama-oku', bolumler: [
+        { anahtar: 'malzeme-listesi', baslik: 'Malzeme ihtiyacı', yol: '/plan/malzeme', simge: 'box' },
+        { anahtar: 'fason-listesi', baslik: 'Fasondaki işler', yol: '/plan/malzeme?liste=fason', simge: 'truck' },
+        { anahtar: 'malzeme-gunleri', baslik: '14 günlük malzeme ve fason', yol: '/plan/malzeme?bakis=takvim', simge: 'clock' },
       ] },
       { anahtar: 'kapasite', baslik: 'Kapasite', yol: '/plan/kapasite', simge: 'gauge', islem: 'plan.planlama-oku', bolumler: [
         { anahtar: 'ufuk', baslik: 'Yük haritası', yol: '/plan/kapasite', simge: 'gauge' },
         { anahtar: 'mesaiplan', baslik: 'Ek mesai', yol: '/plan/kapasite?bolum=mesaiplan', simge: 'clock' },
-        { anahtar: 'fasonplan', baslik: 'Fason', yol: '/plan/kapasite?bolum=fasonplan', simge: 'truck' },
         { anahtar: 'yillik', baslik: 'Yıllık plan', yol: '/plan/kapasite?bolum=yillik', simge: 'chart' },
       ] },
       { anahtar: 'maliyetler', baslik: 'Maliyet', yol: '/plan/maliyetler', simge: 'lira', islem: 'finans.maliyet-oku', bolumler: [
