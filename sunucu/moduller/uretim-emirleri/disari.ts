@@ -941,6 +941,7 @@ export const fasonGonderimleri = isEmri.fasonGonderimleri;
 export type { FasonGonderimi } from './is-emri-servis.ts';
 // 4708: siparişin fason sekmesi ve stokun dönüş belgesi eşliği; yetki denetlemez, çağıran korur.
 export { fasondaAdet, siradakiIsEmri } from './kurallar.ts';
+export { adimaGelenSonUretim, emirlerinSonUretimi, sonFasonGidisleri, type SonKayit } from './son-uretim.ts';
 export { acikFasonAdimlari, fasonDonusIslemleri, fasonHareketleriGetir, type FasonHareketiSatiri } from './sorgular.ts';
 export const fasonOzeti = isEmri.fasonOzeti;
 // Fason iş emri belgesi (FİE): stok depo çıkışında basar; yetki denetlemez, çağıran korur. Fason olmayan adımda null, iptal emirde CAKISMA.

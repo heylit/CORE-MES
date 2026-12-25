@@ -226,6 +226,17 @@ export function sonGirisleriGetir(db: Db, kirilim: SayimKirilimi, idler: readonl
   );
 }
 
+// 5136: adımın son sağlam girişi (an ve yazan). Eksilten düzeltme parça getirmez, geçmiş girişin anı üretim anı değildir; ikisi de sayılmaz.
+export interface SonSaglamSatiri { isEmriId: number; kisiId: number; zaman: string }
+export function sonSaglamGirisleriGetir(db: Db, isEmriIdleri: readonly number[]): Promise<SonSaglamSatiri[]> {
+  return db.sorgu<SonSaglamSatiri>(
+    `SELECT DISTINCT ON (s.is_emri_id) s.is_emri_id AS "isEmriId", s.kisi_id AS "kisiId", ${ISO('s.zaman')} AS zaman
+       FROM ${CANLI_SAYIM} s WHERE s.is_emri_id = ANY($1::int[]) AND s.tur = 'saglam' AND s.adet > 0
+      ORDER BY s.is_emri_id, s.zaman DESC, s.id DESC`,
+    [[...isEmriIdleri]],
+  );
+}
+
 export interface CalisanIsEmriSatiri {
   emirId: number;
   id: number;

@@ -24,7 +24,7 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     await screen.findByText('ORN sac kabul');
     const basliklar = within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim());
     // 4643 Arayüz: emir sütunları Malzeme/Kalite/Ölçü/Miktar'dan sonra; 768'de İş ve Durum, 1280'de malzeme bilgisi ilk ekranda.
-    expect(basliklar.slice(0, 3)).toEqual(['No', 'İş', 'Durum']);
+    expect(basliklar.filter((b) => b !== 'Tarih, kimden').slice(0, 3)).toEqual(['No', 'İş', 'Durum']);
     expect(basliklar.indexOf('Üretim emri')).toBeGreaterThan(basliklar.indexOf('Malzeme'));
     expect(basliklar[basliklar.indexOf('Üretim emri') + 1]).toBe('İş emri');
     const sutun = (no: string, ad: string) => within(tablo()).getByText(no).closest('tr')!.querySelector(`td[data-sutun="${ad}"]`)!;
@@ -248,10 +248,10 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     ac('/stok');
     await screen.findByText('ORN sac kabul');
     expect(within(tablo()).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual(
-      ['No', 'İş', 'Durum', 'Malzeme', 'Miktar', 'Konu', 'Nereden', 'Nereye', 'Bekleme', 'Açıklama', 'İşlem']);
+      ['No', 'Tarih, kimden', 'İş', 'Durum', 'Malzeme', 'Miktar', 'Konu', 'Nereden', 'Nereye', 'Bekleme', 'Açıklama', 'İşlem']);
     const satir = within(tablo()).getAllByRole('row')[1]!;
     expect(within(satir).getAllByRole('cell').map((h) => h.textContent)).toEqual(
-      ['SA-000007', 'Mal kabul', 'Bekliyor', 'ORN sac', '12,5 kg', 'ORN sac kabul', 'ORN-SA-7', 'Kabul alanı', expect.any(String), 'Açıklama', 'Kabul et']);
+      ['SA-000007', '14.12.2026 11:00', 'Mal kabul', 'Bekliyor', 'ORN sac', '12,5 kg', 'ORN sac kabul', 'ORN-SA-7', 'Kabul alanı', expect.any(String), 'Açıklama', 'Kabul et']);
     cleanup();
     sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
     ac('/stok');
@@ -330,6 +330,26 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     const sevk = within(screen.getByRole('group', { name: 'Depo işleri özeti' })).getByText('Sevk').closest('button')!;
     expect(within(sevk).getByText('Veri yok')).toBeTruthy();
   });
+  it('5136: Tarih, kimden sütunu; liste son gelen üstte açılır, tarihsiz iş sonda', async () => {
+    const is = (no: string, zaman: string | null, kimden: string | null) => isSatiri({ anahtar: `istek:${no}`, tur: 'istek', no, zaman, kimden });
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([is('ORN-ESKI', '2026-12-01T08:00:00Z', 'Deneme Operatör'), is('ORN-TARIHSIZ', null, null), is('ORN-YENI', '2026-12-14T08:05:00Z', 'ORN Torna')])),
+      'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('ORN-YENI');
+    const satirlar = (): string[] => within(tablo()).getAllByRole('row').slice(1).map((r) => /ORN-[A-ZİI]+/.exec(r.textContent ?? '')?.[0] ?? '').filter(Boolean);
+    expect(satirlar()).toEqual(['ORN-YENI', 'ORN-ESKI', 'ORN-TARIHSIZ']);
+    expect(within(tablo()).getByRole('columnheader', { name: /^Tarih/ }).getAttribute('aria-sort')).toBe('descending');
+    const yeni = within(tablo()).getByText('ORN-YENI').closest('tr')!;
+    expect(within(yeni).getByText('14.12.2026 11:05')).toBeTruthy();
+    expect(within(yeni).getByText('ORN Torna')).toBeTruthy();
+    expect(screen.queryByText(/yalnız son gelenler/)).toBeNull();
+  });
+  it('5136: satır sınırı aşılınca eksik işler sayısıyla söylenir', async () => {
+    const c = islerCevabi([ISTEK]);
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, { ...c, sayilar: { ...c.sayilar, istek: 230 } }), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    expect((await screen.findByText(/yalnız son gelenler/)).textContent).toBe('Listede yalnız son gelenler var: Malzeme isteği 1/230.');
+  });
   it('özet satırında sayı belge no gibi yazılmaz, zamansız satırda "bekliyor" yok', async () => {
     const ozet = isSatiri({ anahtar: 'pano:kritik', tur: 'uyari', no: '4', ozet: '4 malzeme kritik seviyede', zaman: null, eylemler: [{ anahtar: 'incele', kayitId: null }] });
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -340,8 +360,8 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     await screen.findByText('4 malzeme kritik seviyede');
     expect(within(tablo()).queryByText('4', { exact: true })).toBeNull();
     expect(within(tablo()).getByText('MI-000005')).toBeTruthy();
-    // Bekleme kendi sütunundadır; zamansız (özet) satırın hücresi boştur.
-    expect(Array.from(tablo().querySelectorAll('tbody time'), (e) => e.textContent)).toEqual(['2 sa']);
+    // Tarih ile Bekleme kendi sütunundadır; zamansız (özet) satırın hücreleri boştur.
+    expect(Array.from(tablo().querySelectorAll('tbody time'), (e) => e.textContent)).toEqual(['14.12.2026 11:00', '2 sa']);
     expect(within(tablo()).getByRole('button', { name: 'Aç' })).toBeTruthy();
   });
   it('4592: lotun "Rafa yerleştir" satırı pencereyi açar; göz önerisi seçili, kalite yazılı; Yerleştir bakiye satırıyla komutu yollar', async () => {
