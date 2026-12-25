@@ -96,3 +96,27 @@ describe('stok: parçası taşınmış kolun reddi (gerçek PostgreSQL)', { time
     for (const ad of d.sira) assert.equal(await alinan(e[ad].id), kalan[ad], `${ad} yalnız kendi payını alır`);
   });
 });
+
+// 5137: ana emrin adıyla kolların parçası da durur; yine de red bulunmayan yere kendi adıyla getirdiği sağlamı sayabilir.
+describe('stok: parçası taşınmış ana emir (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
+  const { alinan, hm, isiKur, istasyon, o, ret, say, statu, tasi } = ortam('stok_bolunmus_red_ana_tasima');
+  const uretilen = async (emirId: number): Promise<number> => (await o().vt.tek<{ m: number }>(
+    'SELECT COALESCE(sum(miktar), 0)::float AS m FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND hedef_statu_id = $3 AND kaynak_statu_id IS DISTINCT FROM hedef_statu_id',
+    [emirId, hm(), statu.get(20)]))!.m;
+  for (const d of [
+    { tasima: 2, red: 4, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 1, sira: ['ust', 'kol', 'kardes', 'b'] }, { tasima: 4, red: 4, sira: ['ust', 'b', 'kardes', 'kol'] },
+    { tasima: 4, red: 2, sira: ['b', 'ust', 'kol', 'kardes'], fazla: true },
+  ] as const) test(`ana emrin ${d.tasima} parçası taşınır, eski istasyonda adına ${d.red} ret; sayım ${d.sira.join(', ')}${'fazla' in d ? '; ana emir 1 fazla sayar' : ''}`, async () => {
+    const yeni = await istasyon('talasli');
+    const e = await isiKur({ ust: yeni });
+    const kalan: Record<Ad, number> = { ...PAY, ust: d.tasima };
+    await tasi(e.ust, d.tasima, e.b.kal, yeni);
+    assert.equal(await ret({ ...e.ust, kal: e.b.kal }, d.red), String(d.red));
+    for (const ad of d.sira) {
+      await say(e[ad], kalan[ad]);
+      if ('fazla' in d && ad === 'ust') await assert.rejects(say(e.ust, 1), /yetmiyor|ayrılı/);
+    }
+    for (const ad of d.sira) assert.equal(await uretilen(e[ad].id), kalan[ad], `${ad} adedini sayar`);
+    for (const ad of ['kol', 'kardes', 'b'] as const) assert.equal(await alinan(e[ad].id), kalan[ad], `${ad} yalnız kendi payını alır`);
+  });
+});
