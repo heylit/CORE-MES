@@ -68,7 +68,7 @@ export function BelgeTopluIs({ kip, secilen, kapat }: { kip: TopluKip; secilen: 
         )}
         {!durum.calisiyor && sonuclar.size > 0 && <p role="status">{`${y.oldu}: ${String(olan)}${sonuclar.size > olan ? ` · ${y.olmadi}: ${String(sonuclar.size - olan)}` : ''}`}</p>}
         {!durum.calisiyor && durum.kesildi && <Bant ton="uyari">{`Bağlantı ya da oturum kesildi; ${String(bekleyen.length)} belge kaldı.`}</Bant>}
-        <Tablo<Satir> etiket="Seçilen belgeler" satirlar={satirlar.toSorted((a, b) => sira(a) - sira(b))} satirAnahtari={(x) => x.b.id} sutunlar={sutunlar} kip="kayit" />
+        {secilen.length === 0 ? <Bant ton="uyari" rol="note">Seçilenlerde belge yok. Form ve mevzuat bu işleme girmez.</Bant> : <Tablo<Satir> etiket="Seçilen belgeler" satirlar={satirlar.toSorted((a, b) => sira(a) - sira(b))} satirAnahtari={(x) => x.b.id} sutunlar={sutunlar} kip="kayit" />}
       </div>
     </Pencere>
   );

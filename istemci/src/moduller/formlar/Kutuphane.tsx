@@ -156,7 +156,7 @@ export function FormListesi() {
   const eylemler = [
     ...(yazar && belgeHazirlar ? [{ anahtar: 'yeni-belge', baslik: 'Yeni prosedür, talimat', simge: 'plus' as const, sec: () => { pencereYaz('yeni-belge'); } }] : []),
     ...(belgeHazirlar ? [{ anahtar: 'yeni-mevzuat', baslik: 'Yeni mevzuat, standart', simge: 'plus' as const, sec: () => { pencereYaz('yeni-mevzuat'); } }] : []),
-    ...(yazar ? [{ anahtar: 'al', baslik: 'Klasörden toplu al', simge: 'upload' as const, sec: () => { pencereYaz('al'); } }] : []),
+    ...(yazar ? [{ anahtar: 'al', baslik: 'Klasörden form al', simge: 'upload' as const, sec: () => { pencereYaz('al'); } }] : []),
     ...(belgeHazirlar ? [{ anahtar: 'belge-al', baslik: 'Klasörden belge al (PDF)', simge: 'upload' as const, sec: () => { pencereYaz('belge-al'); } }] : []),
   ];
   const GECTI = 'Gözden geçirme ya da kontrol günü geçenler';

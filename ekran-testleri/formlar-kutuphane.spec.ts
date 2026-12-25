@@ -53,10 +53,10 @@ test('klasörden toplu alma: dosyalar sınıflanır, alınan sayılır; pencere 
   await page.route('**/api/formlar/tasarim/al', (r) => r.fulfill({ json: { durum: 'alindi', id: 40, not: null } }));
   await ac('/formlar');
   await page.getByRole('button', { name: /diğer işlemler/ }).first().click();
-  await page.getByRole('menuitem', { name: 'Klasörden toplu al' }).click();
+  await page.getByRole('menuitem', { name: 'Klasörden form al' }).click();
   const belge = (no: string, tur: string) => JSON.stringify({ bicim: 'core-form-1', tur, no, ad: `ORN-${no}`, bolumKodu: 'KAL', bolumAdi: 'ORN-Kalite', revNo: '01', revTarihi: '2026-01-02', yon: 'dikey', icerik: { ogeler: [] } });
   const dosyalar = [['a', belge('ORN.KAL.FR.050', 'form')], ['b', belge('ORN.KAL.FR.002', 'form')], ['c', belge('ORN.KAL.PR.001', 'prosedur')], ['d', '{']];
-  const pencere = page.getByRole('dialog', { name: 'Klasörden toplu al' });
+  const pencere = page.getByRole('dialog', { name: 'Klasörden form al' });
   const girdi = pencere.getByLabel(/Klasör seç/);
   await expect(girdi).toHaveAttribute('webkitdirectory', '');
   // Chromium klasörü 360 genişlikte setInputFiles ile almaz (yalın sayfada da askıda kalır); dosyalar kutuya tarayıcıda konur.

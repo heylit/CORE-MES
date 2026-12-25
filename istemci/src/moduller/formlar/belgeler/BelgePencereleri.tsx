@@ -76,7 +76,7 @@ export function YeniBelge({ bolumId, sonra, kapat }: { bolumId: number | null; s
   return (
     <KomutPenceresi baslik="Yeni belge" dugme="Taslak ekle" hazir={hazir} bekliyor={ac.isPending} hata={ac.isError ? komutHatasi(ac.error, 'Belge eklenemedi.') : null}
       gonder={() => { if (tam !== null && dosya !== null) ac.mutate({ bilgi: tam, dosya }); }} kapat={kapat}>
-      <PdfAlani dosya={dosya} sec={sec} bos="Numara ve ad dosya adından okunur; düzeltebilirsiniz." />
+      <PdfAlani zorunlu dosya={dosya} sec={sec} bos="PDF zorunludur. Numara ve ad dosya adından okunur; düzeltebilirsiniz." />
       <BilgiAlanlari bilgi={bilgi} yaz={bilgiYaz} />
       <SurumAlanlari surum={surum} yaz={surumYaz} sonraki={false} />
     </KomutPenceresi>
@@ -117,7 +117,7 @@ export function SurumPenceresi({ veri, kapat }: { veri: YonetimBelgesiAyrintisi;
   return (
     <KomutPenceresi baslik={acik === null ? 'Yeni sürüm' : 'Taslağı düzenle'} dugme={acik === null ? 'Taslak ekle' : 'Kaydet'} hazir={dosya === null ? acik !== null : pdfReddi(dosya) === null}
       bekliyor={kaydet.isPending} hata={kaydet.isError ? komutHatasi(kaydet.error, 'Kaydedilemedi.') : null} gonder={() => kaydet.mutate(undefined)} kapat={kapat}>
-      <PdfAlani dosya={dosya} sec={(d) => { if (d !== null) dosyaYaz(d); }} bos={acik === null ? 'Yeni sürümün PDF dosyası.' : `Dosya: ${acik.dosyaAdi}. Seçmezseniz aynı kalır.`} />
+      <PdfAlani zorunlu={acik === null} dosya={dosya} sec={(d) => { if (d !== null) dosyaYaz(d); }} bos={acik === null ? 'Yeni sürümün PDF dosyası zorunludur.' : `Dosya: ${acik.dosyaAdi}. Seçmezseniz aynı kalır.`} />
       <SurumAlanlari surum={surum} yaz={surumYaz} sonraki={b.durum === 'yayinda'} />
     </KomutPenceresi>
   );
