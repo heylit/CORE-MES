@@ -17,7 +17,8 @@ import { gonderimIste, gonderimOnizle } from '../elle-gonderim/servis.ts';
 import { smartesIstemcisiKur } from '../istemci.ts';
 import { listeKayitlari } from '../kurallar.ts';
 import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc, type SahteCagri, type SahteSmartes } from '../sahte-smartes.ts';
-import { emirDurumlari, gonderimTuru, type TurOrtami, yeniBekleyenBellegi, yeniOkumaBellegi } from '../servis.ts';
+import { aynaTuru, emirDurumlari, gonderimTuru, type TurOrtami, yeniBekleyenBellegi, yeniOkumaBellegi } from '../servis.ts';
+import { istekKapat } from '../elle-gonderim/sorgular.ts';
 import { smartesTarihi } from '../soap.ts';
 import { listeYaz } from '../sorgular.ts';
 import { BASKASINDA, silmeEngeli, silmePencereleri } from './kurallar.ts';
@@ -471,6 +472,94 @@ describe('5099 SmartES\'te pasife alma ve silme (gerçek PostgreSQL, sahte Smart
     assert.equal(kayitli(yeni)!.pasif, true);
   });
 
+  test('sil: numarası okunamayan liste ya da çalışma satırı silmeyi durdurur; eski çalışma, bağ kopup yeniden gidince de aranır', async () => {
+    const durumlar: [string, (k: Kurulum) => unknown, RegExp][] = [
+      ['listede kimliksiz satır', (k) => { sahte.isleyiciler.set('WorkordersList', (p) => ({ sutunlar: SUTUNLAR, ...tablo([...isler.filter((x) => x.no.includes(p['WorkOrderNo'] ?? '')).map(satirlastir), { ...satirlastir(kayitli(k)!), ID: '' }]) })); }, /okunamadı/],
+      ['numarasız çalışma', (k) => { kayitlar = [{ ...kayit(k, 7501, 0), WORKORDER_NO: '' }]; }, /çalışma/],
+      ['bağ kopup yeniden gitti, çalışma eski', async (k) => {
+        await o().sahip.sorgu("INSERT INTO smartes_bag_olayi (is_emri_id, tur, smartes_is_emri_no, gerekce, kisi_id, zaman) VALUES ($1, 'koparildi', $2, 'ORN', $3, $4)", [k.adimId, k.no, yoneticiId, new Date(simdi - 5 * GUN)]);
+        await o().sahip.sorgu('UPDATE uretim_emri SET acilma = $2 WHERE id = $1', [k.emirId, new Date(simdi - 10 * GUN)]);
+        kayitlar = [{ ...kayit(k, 7502, 0, 8 * GUN), END_DATETIME: an(-8 * GUN + SAAT) }];
+      }, /çalışma/],
+    ];
+    const asil = new Map(sahte.isleyiciler);
+    for (const [ad, boz, neden] of durumlar) {
+      for (const [m, i] of asil) sahte.isleyiciler.set(m, i);
+      [kayitlar, isler] = [[], []];
+      const k = await gonderilmis();
+      await kapat('sil', k);
+      await boz(k);
+      await tur();
+      const [, durum, ileti] = await sonuc(k);
+      assert.deepEqual([durum, say('WorkOrdersDelete')], ['hata', 0], ad);
+      assert.match(ileti ?? '', neden, ad);
+    }
+  });
+  test('kapatma sırasındayken adım eşlenmez; koparılıp pasife alınan kayıt, adım başka kayda eşlenince ERP numarasıyla geri bağlanmaz', async () => {
+    const k = await gonderilmis();
+    // Sahte servisin 90000'den başlayan kimliği önceki testlerin silinen kaydıyla çakışır; gerçek SmartES kimliği yinelemez.
+    const id = kayitli(k)!.id = 7600;
+    const ayna = async () => { simdi += 6 * DK; await aynaTuru(o().vt, ortamKur()); };
+    await ayar('smartes.is-emri-senkronu', true);
+    await ayna();
+    await kopar(k);
+    kaydet(k, 7601, { no: 'ORN-DIGER' });
+    await kapat('pasif', k);
+    await assert.rejects(esle_({ ...k, no: 'ORN-DIGER' }, 7601), /pasife alınıyor/);
+    await tur();
+    simdi += DK;
+    await esle_({ ...k, no: 'ORN-DIGER' }, 7601);
+    await ayna();
+    assert.equal((await kimlik<{ e: number | null }>('SELECT is_emri_id AS e FROM smartes_is_emri WHERE smartes_id = $1', [id])).e, null);
+    await ayar('smartes.is-emri-senkronu', false);
+  });
+  test('pasif ve silinen iş aynaya hemen yazılır (ayna turu beklenmez)', async () => {
+    const k = await gonderilmis();
+    const id = kayitli(k)!.id = 7611;
+    await ayar('smartes.is-emri-senkronu', true);
+    simdi += 6 * DK;
+    await aynaTuru(o().vt, ortamKur());
+    const ayna = () => kimlik<{ pasif: boolean; silindi: boolean }>('SELECT pasif, silindi FROM smartes_is_emri WHERE smartes_id = $1', [id]);
+    assert.deepEqual(await ayna(), { pasif: false, silindi: false });
+    await kapat('pasif', k);
+    await tur();
+    assert.deepEqual(await ayna(), { pasif: true, silindi: false });
+    await kapat('sil', k);
+    await tur();
+    assert.deepEqual(await ayna(), { pasif: true, silindi: true });
+    await ayar('smartes.is-emri-senkronu', false);
+  });
+  test('gönderim isteğini kapatan işlem bekleyen kapatmaya dokunmaz', async () => {
+    const k = await gonderilmis();
+    await kapat('pasif', k);
+    await o().vt.tx((db) => istekKapat(db, [k.adimId], { durum: 'dustu', ileti: 'ORN' }, new Date(simdi)));
+    assert.equal((await sonuc(k))[1], 'bekliyor');
+    await tur();
+    assert.equal((await sonuc(k))[1], 'tamam');
+  });
+  test('sil: pasife alındıktan sonra aynı numarada başka kimlikli kayıt çıkarsa silinmez', async () => {
+    const k = await gonderilmis();
+    await kapat('sil', k);
+    let pasifOkuma = 0;
+    sahte.cagriOncesi = async (c) => {
+      // İlki pasif olduğunu doğrulayan okumadır; kayıt ikinci denetim okumasından önce değişir.
+      if (c.metot === 'WorkordersList' && kayitli(k)?.pasif === true && ++pasifOkuma === 2) kayitli(k)!.id = 7621;
+    };
+    await tur();
+    assert.deepEqual([say('WorkOrdersDelete'), await sonuc(k)], [0, ['sil', 'hata', "SmartES'teki kayıt değişmiş; SmartES'te pasif kaldı"]]);
+  });
+  test('SmartES\'ten alınmış emrin işi ve eski biçim kayıt buradan kapatılmaz', async () => {
+    const [alinan, eski] = [await gonderilmis(), await gonderilmis()];
+    await o().sahip.sorgu('UPDATE smartes_giden SET ozet = $2 WHERE is_emri_id = $1', [eski.adimId, JSON.stringify([['WorkOrderNo', eski.no]])]);
+    // Alım turunun açtığı emir gibi görünsün; kaynağı yalnız senkron yazabildiği için tetik bu yazımda kapalıdır.
+    await o().sahip.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE uretim_emri SET smartes_no = $2, acilis_kaynagi = 'smartes' WHERE id = $1", [alinan.emirId, alinan.no]);
+    await o().sahip.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    for (const islem of ['pasif', 'sil'] as const) {
+      await assert.rejects(kapat(islem, alinan), /SmartES'ten alınan/);
+      await assert.rejects(kapat(islem, eski), /eşleşmedi/);
+    }
+  });
   test('uçlar: pasif emir-ac, sil ayarlar.yaz ister; gerekçesiz silme 400; işlem denetim kaydına yazılır', async () => {
     const k = await gonderilmis();
     const adimlar = [{ isEmriId: k.adimId, no: k.no }];
