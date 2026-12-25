@@ -86,6 +86,30 @@ const onayaGonder = () => within(secimBolumu()).getByRole('button', { name: /ona
 const digerAc = () => { fireEvent.click(screen.getByRole('button', { name: /^Diğer ayrıntılar/ })); };
 
 describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
+  it('5125: sayfanın üstünde talep ve kalem bilgisi; uygulanacak malzeme, işlem, tarih ve notlar, tedarikçi yokken de', () => {
+    kur(talep({ requester: 'ORN Kişi', needDate: '2026-12-30', priority: 'urgent', notes: 'ORN talep notu', uretimEmriNo: 'ORN-UE-1', rfqs: [], items: [
+      { id: 'k1', materialId: null, name: 'ORN kaplama', spec: 'ORN kalem notu', qty: 1200, unit: 'adet', istenenTermin: '2027-01-05',
+        parca: { no: 9, kod: 'ORN-9', ad: 'ORN flanş', revizyon: 'B' }, fason: { emirNo: 'ORN-UE-1', opNo: 30, adim: 'Kaplama', firmaAdi: 'ORN Firma' } },
+      { id: 'k2', materialId: null, name: 'ORN taşlama', spec: '', qty: null, unit: 'adet', fason: { emirNo: null, opNo: 40, adim: 'Taşlama', firmaAdi: null } },
+    ] }));
+    ciz();
+    const kart = screen.getByRole('region', { name: 'Talep ve kalem bilgisi' });
+    expect(kart.querySelector('details')!.open).toBe(true);
+    for (const m of ['ORN Kişi', 'Acil', 'ORN talep notu', 'ORN-UE-1']) expect(within(kart).getByText(m)).toBeTruthy();
+    const satir = within(kart).getByText('ORN kaplama').closest('tr')!.textContent!;
+    for (const m of ['ORN flanş · ORN-9 · Rev B', 'ORN-UE-1 · Op 30 · Kaplama', '1.200 adet', '05.01.2027', 'ORN kalem notu']) expect(satir).toContain(m);
+    expect(within(kart).getByText('ORN taşlama').closest('tr')!.textContent).toContain('Belirtilmedi');
+    expect(kart.textContent).not.toContain('ORN Firma');
+  });
+
+  it('5125: malzeme talebinde hizmet sütunları ve boş bilgiler çizilmez', () => {
+    kur(talep());
+    ciz();
+    const kart = screen.getByRole('region', { name: 'Talep ve kalem bilgisi' });
+    expect(within(kart).getAllByRole('columnheader').map((x) => x.textContent)).toEqual(['Kalem', 'Miktar']);
+    for (const m of ['Talep notu', 'Üretim emri', 'Belirtilmedi']) expect(kart.textContent).not.toContain(m);
+  });
+
   it('hiç tedarikçi yok: sırada "Tedarikçi seç", ana düğme Tedarikçi ekle penceresini açar, Teklifleri gir yok, tablo yerine boş metin (T11)', async () => {
     kur(talep({ status: 'draft', rfqs: [], quotes: [] }));
     ciz();

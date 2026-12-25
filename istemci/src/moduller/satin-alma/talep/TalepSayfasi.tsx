@@ -16,7 +16,7 @@ import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { TalepCizimleri } from './Cizimler.tsx';
 import { SartliAlternatifler } from './SartliAlternatifler.tsx';
 import { Beklenen, MusteriTermini, Noktalar } from './KalemHucreleri.tsx';
-import { KALEM_BAG_SUTUNLARI, KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, type Duzenleme } from './KalemSutunlari.tsx';
+import { KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, UYGULANACAK, kalemBagSutunlari, uygulananMetni, type Duzenleme } from './KalemSutunlari.tsx';
 import { SiparisinLogoEksikleri } from '../../logo/disari.ts';
 import { SATIN_ALMA_OKUR, TalepDurumu, kalemOzeti, logoEklemeDurumu } from './TalepListesi.tsx';
 import { Merkez } from '../ekran/Merkez.tsx';
@@ -71,7 +71,7 @@ function Kalemler({ t, r, satinAlma, cizimEkler }: { t: Talebim; r: PurchaseRequ
   const sutunlar: Sutun<Kalem>[] = [
     { anahtar: 'kalem', baslik: 'Kalem', kes: true, kartta: true, hucre: (k) => k.ad },
     // Bugünkü kalem tablosunun bilgisi (işlenen malzeme, fason adım, karşılık, emir, kabul, not, alternatif): bütün kalemlerde boşsa gizli.
-    ...KALEM_BAG_SUTUNLARI,
+    ...kalemBagSutunlari(t.benim === true || r !== null),
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => miktar(k.miktar, k.birim) },
     KARSILIK_SUTUNU,
     { anahtar: 'gelen', baslik: 'Gelen', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => miktar(k.gelenMiktar ?? null, k.birim) },
@@ -192,6 +192,8 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
   const islemMenusu = r === null ? [] : satinAlmaMenusu(r, yazar, kendiDuzenler);
   // Notu yalnız sahibi ve satın alma görür (başkasının talebinde sunucu göndermez, merkezin kaydından gelir).
   const not = t.benim || satinAlma ? t.aciklama || r?.notes || null : null;
+  // Hizmetin yapılacağı malzeme kalem tablosuna inmeden üst bilgide de okunur; çok kalemde ilk ikisi yazılır.
+  const uygulananlar = [...new Set(satinAlmaKalemleri(t.kalemler, r).flatMap((k) => uygulananMetni(k) ?? []))];
   const eylemler = [
     ...(is ? [{ etiket: is.etiket, simge: is.simge, yap: () => { void git(is.adres); } }] : []),
     ...(!is && satinAlma && siparisNolari.length > 0 ? [{ etiket: 'Siparişi aç', simge: 'cart' as const, yap: () => { void git(adres(t, 'order')); } }] : []),
@@ -222,6 +224,7 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
       ]} />
       <BilgiListesi satirlar={[
         ['Kalemler', kalemOzeti(t)],
+        ...(uygulananlar.length > 0 ? [[UYGULANACAK, <b key="u">{uygulananlar.slice(0, 2).join(', ')}{uygulananlar.length > 2 ? ` ve ${String(uygulananlar.length - 2)} malzeme daha` : ''}</b>] as const] : []),
         ['RFQ no', t.rfqNo ? (satinAlma ? <Link key="r" className="sa-tl-bag mono" to={adres(t, 'quotes')}>{t.rfqNo}</Link> : <span key="r" className="mono">{t.rfqNo}</span>) : null],
         ['Sipariş no', siparisNolari.length ? <span key="s" className="mono">{siparisNolari.join(', ')}</span> : null],
       ]} />

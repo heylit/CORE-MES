@@ -1,5 +1,17 @@
 /* 4418 D4: teklif toplama sayfası; yalnız tasarım değişkenleri. */
 .sa-teklif-toplama { display: grid; gap: var(--b-3); }
+.sa-tb { padding: 0 var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); min-width: 0; }
+.sa-tb-ic { display: grid; gap: var(--b-3); padding-block-end: var(--b-3); min-width: 0; }
+.sa-tb-kalem { display: grid; gap: var(--cizgi-kalin); }
+.sa-tb-kalem small { color: var(--muted); }
+/* Teklif matrisinin sabit sütun genişlikleri bu küçük tabloya uygulanmaz: sütunlar içeriği kadar yer tutar, metin sarar. */
+.sa-teklif-toplama .sa-tb .tc-tablo-kap[data-kaydir] tr > :nth-child(n) { inline-size: auto; max-inline-size: none; }
+.sa-teklif-toplama .sa-tb .tc-tablo-kap[data-kaydir] .tc-tablo :is(th, td):not([data-sutun="miktar"], [data-sutun="tarih"]) { white-space: normal; }
+.sa-teklif-toplama .sa-tb .tc-tablo-kap[data-kaydir] .tc-tablo { inline-size: 100%; }
+.sa-tb-ust { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-5); margin: 0; }
+.sa-tb-ust > div { min-width: 0; }
+.sa-tb-ust dt { color: var(--muted); font-size: var(--yazi-xs); }
+.sa-tb-ust dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .sa-tt-ust { display: grid; gap: var(--b-2); }
 .sa-tt-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
 .sa-tt-firma-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-1); }

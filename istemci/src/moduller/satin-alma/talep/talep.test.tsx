@@ -156,7 +156,7 @@ describe('Ana sayfadan talep (#375)', () => {
     fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '3,5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kalem ekle' }));
     adiylaYaz();
-    expect(screen.getByText('Kart seçilmedi')).toBeTruthy();
+    expect(screen.getByText('Kartsız kalem')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'Deneme serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(screen.getAllByLabelText(/^Miktar/)[1]!, { target: { value: '2' } });
@@ -590,9 +590,11 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     const form = formPenceresi();
     expect(form.getByRole('button', { name: 'Hizmet' }).getAttribute('aria-pressed')).toBe('true');
     expect((form.getByRole('button', { name: 'Malzeme' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(form.getByRole('button', { name: /^Kalem 1 ayrıntı/ }));
+    // 5123: ayrıntı açılmadan uygulanacak malzeme görünür; adım adı kutuyu doldurmaz, istenen işlem olarak ayrı yazar.
     expect(form.getByText('Deneme flanş')).toBeTruthy();
-    expect((form.getByLabelText(/Kalem adı/) as HTMLInputElement).value).toBe('Deneme ısıl işlem');
+    expect((form.getByRole('combobox', { name: 'Hizmet' }) as HTMLInputElement).value).toBe('');
+    expect(form.getByText('İstenen işlem').parentElement?.textContent).toBe('İstenen işlem Deneme ısıl işlem');
+    expect(form.getByText('Kart seçilmedi')).toBeTruthy();
     expect(form.getByText(/Siparişe gitmesi için hizmet kartını şimdi seçin/), '3984: kartsız fason kalemi uyarısı').toBeTruthy();
     expect((form.getByLabelText('İhtiyaç tarihi') as HTMLInputElement).value).toBe('2026-11-03');
     await waitFor(() => expect((form.getByLabelText(/Üretim emri/) as HTMLSelectElement).value).toBe('31'));

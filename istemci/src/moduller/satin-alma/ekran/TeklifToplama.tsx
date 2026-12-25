@@ -30,6 +30,7 @@ import { onaylayabilir } from '../merkez/roles.ts';
 import { YeniRfqPenceresi } from './YeniRfqPenceresi.tsx';
 import { KalemleriDuzenlePenceresi } from './KalemleriDuzenlePenceresi.tsx';
 import { SiparisDuzenlemePenceresi } from './SiparisDuzenlemePenceresi.tsx';
+import { TalepBilgisi } from './TalepBilgisi.tsx';
 import './teklif-toplama.css';
 
 // Teklif toplama (4418): talebin teklif adımları tek sayfada: aşama şeridi ve tek ortak teklif tablosu (D9, kullanıcı 06:17 "b"):
@@ -411,6 +412,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       )}
       {baslikli && <EmirIptaliBandi emirler={(r.iptalEmirler ?? []).map((x) => x.emirNo)} siparisVerildi={r.status === 'ordered'} />}
       {r.siparisIptalUyarisi && <p className="sa-tt-uyari" role="alert"><Rozet ton="uyari">Logo</Rozet> {r.siparisIptalUyarisi}</p>}
+      <TalepBilgisi r={r} />
       {kilit && <KilitliSutunNotu ne="Fiyatlar" yetki={YETKI_ADI.satinAlmaFiyati} />}
       {firmalar.length === 0 && (
         <p className="sa-tt-not sa-tt-bos-tablo">Henüz tedarikçi eklenmedi.{tedarikciDegisir && <Dugme tur="birincil" simge="user-plus" onClick={() => { ekleYaz(true); }}>Tedarikçi ekle</Dugme>}

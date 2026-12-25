@@ -38,15 +38,19 @@ export function KartAyrintisi({ m, ad }: { m: Ozellik; ad?: string }) {
 }
 
 // 4086: kalemin her değeri kendi sütunundadır (işlenen malzeme, fason adım, karşılık, kabul sınırı, not); bütün kalemlerde boşsa gizli.
-const islenenMetni = (x: Kalem) => (x.uygulanan ? [x.uygulananKod, x.uygulananAd].filter(Boolean).join(' ') || x.uygulanan : null);
-export const KALEM_BAG_SUTUNLARI: readonly Sutun<Kalem>[] = [
-  { anahtar: 'islenen', baslik: 'İşlenen malzeme', kes: true, bossaGizle: true, csv: islenenMetni, hucre: (x) => (x.uygulanan ? (
+export const UYGULANACAK = 'Uygulanacak malzeme';
+export const uygulananMetni = (x: Kalem): string | null =>
+  (x.uygulanan ? [x.uygulananAd, x.uygulananKod, revYaz(x.uygulananRevizyon)].filter(Boolean).join(' · ') || x.uygulanan : null);
+const hizmetMi = (x: Kalem): boolean => x.malzeme?.kart?.tur === 'hizmet' || x.uygulanan !== null || x.fasonAdim !== null;
+// `bilinir`: kalemin bağları bu kişiye geldi. Gelmediyse hizmet kalemi "Belirtilmedi" diye yazılmaz; sütun çizilmez.
+export const kalemBagSutunlari = (bilinir: boolean): readonly Sutun<Kalem>[] => [
+  { anahtar: 'islenen', baslik: UYGULANACAK, kartta: true, kartTamSatir: true, bossaGizle: true, csv: uygulananMetni, hucre: (x) => (x.uygulanan ? (
     <span className="sa-talep-kalem-hucre">
-      <span>{x.uygulananAd || x.uygulananKod || x.uygulanan}</span>
+      <b>{x.uygulananAd || x.uygulananKod || x.uygulanan}</b>
       {(x.uygulananKod && x.uygulananAd) || x.uygulananRevizyon
         ? <span className="sa-talep-not">{[x.uygulananAd ? x.uygulananKod : null, revYaz(x.uygulananRevizyon)].filter(Boolean).join(' · ')}</span> : null}
     </span>
-  ) : null) },
+  ) : bilinir && hizmetMi(x) ? <span className="sa-talep-uyari">Belirtilmedi</span> : null) },
   { anahtar: 'fason', baslik: 'Fason adım', bossaGizle: true, hucre: (x) => x.fasonAdim },
 ];
 export const KARSILIK_SUTUNU: Sutun<Kalem> = { anahtar: 'karsilik', baslik: 'Karşılık', hizala: 'sag', mono: true, kirilmaz: true, bossaGizle: true,
