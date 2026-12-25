@@ -1316,6 +1316,10 @@ export interface BolmeDurumu {
   bolunenIslenen?: number;
   // 5069: adedi parça olan kollar; katilanYapti onların bu adımda yapmadığını mamulle içerir.
   parcaKollari?: readonly ParcaKolu[];
+  // 5180: bu adımı kendisi yapmayan partilerin adedi: emrin adedinden düşmüştür, parçası bu adımda hâlâ emrin elindedir. bolunenHurda: bu adımda sayılmış hurda, ana işin payındandır. kolParcasi: emir de parça koludur.
+  kolIcin?: number;
+  bolunenHurda?: number;
+  kolParcasi?: boolean;
 }
 
 // Elde kalan: öncül adım(lar) bitmişse sağlamı (birden çok öncülde en az gelen, mamul birimiyle) ve bu adımda katılan kolların sağlamı,
@@ -1326,42 +1330,85 @@ export function eldekiAdet(d: BolmeDurumu, sira: number): number {
 }
 const adimCarpani = (d: BolmeDurumu, sira: number): number => d.isEmirleri.find((i) => i.sira === sira)?.adetCarpani ?? 1;
 // 5069: elde kalan, adımın parçasıyla. Hatalı ayırma parça sayar; mamul adediyle sınırlansa 27 parçalık adımda 9 parça "bütün iş" sanılırdı.
-export function eldekiParca(d: BolmeDurumu, sira: number): number {
+export function eldekiParca(d: BolmeDurumu, sira: number, kolIcin = 0): number {
   const adim: { sira: number; opNo?: number; adetCarpani?: number | null } = d.isEmirleri.find((i) => i.sira === sira) ?? { sira };
   const carpan = adim.adetCarpani ?? 1;
   const kollar = d.parcaKollari ?? [];
   const onculler = adetOnculleri(d.isEmirleri, adim);
-  const adet = tamParca((d.adet - (d.katilanYapti ?? 0)) * carpan);
+  const adet = tamParca((beklenenMamul(d, adim) + kolIcin - (d.katilanYapti ?? 0)) * carpan);
   const gelen = onculler.length === 0 || onculler.some((o) => o.durum !== 'tamam')
     ? adet
     : Math.min(...onculler.map((o) => onculdenGelen((o.saglamAdet ?? 0) + kolunGetirdigi(kollar, adim, o), o, adim)))
       + (d.birlesenGelen ?? 0) - d.ayniSiradanBolunen * carpan - kolaAyrilan(kollar, adim);
   return Math.min(adet, gelen);
 }
+// Parça kolu emrin adedini düşürmez; öncülde ayrılıp henüz dönmemiş (ya da hurda olmuş) parça bu adımda bölünecek adede girmez. Dallarda en az gelen belirler.
+const beklenenMamul = (d: BolmeDurumu, adim: { sira: number }): number => Math.min(d.adet, ...adetOnculleri(d.isEmirleri, adim).map((o) => beklenenMamul(d, o)
+  - (d.parcaKollari ?? []).reduce((t, k) => t + (k.kaynak && sonYaptigi(k) === o.sira ? Math.max(0, k.adet - (k.cikan ?? 0)) / k.carpan : 0), 0)));
 // Mamulün üçte biri gibi paylar toplanırken 23,999... çıkmasın.
 const tamParca = (n: number): number => Math.round(n * 1e6) / 1e6;
 
-// 5069: adedi parça olan hatalı kolu (sorgudaki tanımıyla, parcaKollariGetir). Parça hatalı adımdan ayrılır ve o adımın ardılına katılır.
-export interface ParcaKolu { kaynak: boolean; gelir: boolean; sira: number | null; birlesmeOpNo: number | null; adet: number; carpan: number; acik: boolean; cikan: number | null }
+// 5069, 5164: adedi parça olan kol (sorgudaki tanımıyla, parcaKollariGetir): dalın bir adımından ayrılır, dalın parçasını ardıldaki birleşme
+// adımına getirir. siralar: üstteki adımlardan kolun yaptıkları (ayrıldığı adım dahil); hatalı parçada tek adımdır, planlamanın kolunda dalın kalanı.
+export interface ParcaKolu {
+  kaynak: boolean; gelir: boolean; sira: number | null; birlesmeOpNo: number | null; adet: number; carpan: number; acik: boolean; cikan: number | null; siralar?: readonly number[];
+}
+const sonYaptigi = (k: ParcaKolu): number | null => (k.sira === null ? null : Math.max(k.sira, ...(k.siralar ?? [])));
 // Bu adımda emirden ayrılmış parça (adımın birimiyle); kol nerede olursa olsun bu adımda işlenmez.
 export const kolaAyrilan = (kollar: readonly ParcaKolu[], adim: { sira: number }): number =>
   kollar.reduce((t, k) => t + (k.kaynak && k.sira === adim.sira ? k.adet : 0), 0);
 // Bu adıma katılmış kolların öncülün yerine getirdiği parça, öncülün birimiyle: öncülün sağlamına eklenir, mamule ondan sonra çevrilir (26 sağlam
 // ve 1 kabul 9 mamuldür; ayrı yuvarlansa 8 çıkardı). Öteki dalın öncülüne eklenmez.
 export const kolunGetirdigi = (kollar: readonly ParcaKolu[], adim: { opNo?: number }, oncul: { sira: number }): number =>
-  kollar.reduce((t, k) => t + (k.gelir && k.cikan !== null && k.birlesmeOpNo === adim.opNo && k.sira === oncul.sira ? k.cikan : 0), 0);
-// adimAdetleri'nin okuduğu biçim: ayrılan parça yalnız hatalı adımda işlenmez, gelmeyeni (kararı bekleyen, hurda, red) o adımın kaybıdır.
+  kollar.reduce((t, k) => t + (k.gelir && k.cikan !== null && k.birlesmeOpNo === adim.opNo && sonYaptigi(k) === oncul.sira ? k.cikan : 0), 0);
+// adimAdetleri'nin okuduğu biçim: ayrılan parça kolun yaptığı adımlarda işlenmez, gelmeyeni (yolda, hurda, red) son yaptığı adımın kaybıdır.
 export const parcaKollariYaptigi = (kollar: readonly ParcaKolu[]): KatilanKol[] => kollar.flatMap((k) => (k.sira === null ? [] : [{
-  ilkSira: k.sira, katilmaSira: k.sira + 1, adet: k.kaynak ? k.adet / k.carpan : 0, kayip: Math.max(0, k.adet - (k.cikan ?? 0)) / k.carpan, adimKaybi: true,
+  ilkSira: k.sira, katilmaSira: sonYaptigi(k)! + 1, siralar: k.siralar ?? [k.sira], adet: k.kaynak ? k.adet / k.carpan : 0, kayip: Math.max(0, k.adet - (k.cikan ?? 0)) / k.carpan, adimKaybi: true,
 }]));
-// Hatalı parçanın kolu parça sayar mı: çarpanı 1'den büyük adımda evet. Kolun kendisinden ayrılan aynı emrin parçasıdır; onda kolun adedi düşer.
+// Kol parça sayar mı: hatalı parçada çarpanı 1'den büyük adımda ve dalın içinde kalan her kolda evet (5164: öteki dal o mamulün parçasını yine
+// yapar, mamul adedi düşerse iki dal birden eksilirdi). Adım ileride ayrılmış partiler için de yapılıyorsa hatalı parça
+// yine parça sayar (5180): emrin kalan adedi kadar parça hatalıysa adet sıfıra inerdi. Kolun kendisinden ayrılan aynı emrin parçasıdır; onda kolun adedi düşer.
 export const acilanParcaKolu = (
-  e: { id: number; parcaEmirId: number | null; parcaCarpani: number | null }, adim: { adetCarpani: number | null } | undefined, hatali: boolean,
+  e: { id: number; parcaEmirId: number | null; parcaCarpani: number | null },
+  adimlar: readonly { id: number; sira: number; opNo: number; adetCarpani: number | null; onculler: readonly { id: number }[] | null }[],
+  g: { adimSira: number; birlesmeOpNo: number | null; hatali: boolean; kolIcin?: number | undefined },
 ): { emirId: number; carpan: number } | null => {
   if (e.parcaEmirId !== null && e.parcaCarpani !== null) return { emirId: e.parcaEmirId, carpan: e.parcaCarpani };
+  const adim = adimlar.find((i) => i.sira === g.adimSira);
   const carpan = adim?.adetCarpani ?? 1;
-  return hatali && carpan > 1 ? { emirId: e.id, carpan } : null;
+  if (g.hatali && (carpan > 1 || (g.kolIcin ?? 0) > 0)) return { emirId: e.id, carpan };
+  const birlesmeSira = adimlar.find((i) => i.opNo === g.birlesmeOpNo)?.sira;
+  if (adim === undefined || birlesmeSira === undefined) return null;
+  const kolda = kolAdimlari(adimlar, g.adimSira, birlesmeSira);
+  return dalIcindeMi(adimlar, kolda) && kolda.every((i) => (i.adetCarpani ?? 1) === carpan) ? { emirId: e.id, carpan } : null;
 };
+// Adımlar bir dalın parçası mı: ileride onlarla birleşen başka dal var ve ilki dışında dışarıdan parça almıyorlar (birleşme adımı mamulü yapar).
+// Hatalı parçanın adımları konunca hatalı adım kimseye parça vermez; hiçbir yerde birleşmediği için dal sayılmaz.
+export function dalIcindeMi(adimlar: readonly { id: number; sira: number; onculler: readonly { id: number }[] | null }[], bunlar: readonly { id: number; sira: number }[]): boolean {
+  const ilk = adimlar.find((i) => i.id === bunlar[0]?.id);
+  if (ilk === undefined || adimlar.some((i) => i.onculler === null)) return false;
+  const gez = (bas: number, komsular: (id: number) => number[]): Set<number> => {
+    const gorulen = new Set([bas]);
+    for (const id of gorulen) for (const k of komsular(id)) gorulen.add(k);
+    return gorulen;
+  };
+  const oncesi = gez(ilk.id, (id) => adetOnculleri(adimlar, adimlar.find((i) => i.id === id)!).map((o) => o.id));
+  const ardil = (id: number): number[] => adimlar.filter((i) => adetOnculleri(adimlar, i).some((o) => o.id === id)).map((i) => i.id);
+  const sonrasi = gez(ilk.id, ardil);
+  const icinde = new Set(bunlar.map((i) => i.id));
+  return adimlar.some((i) => !oncesi.has(i.id) && !sonrasi.has(i.id) && [...gez(i.id, ardil)].some((id) => sonrasi.has(id)))
+    && bunlar.slice(1).every((b) => adetOnculleri(adimlar, adimlar.find((i) => i.id === b.id)!).every((o) => icinde.has(o.id)));
+}
+// Bu adımın çıkanını kullanan (doğrudan ya da arada) bir adım başladıysa ondan parça ayrılmaz. Dallı rotada öteki dalın başlamış olması
+// engel değildir (5164).
+export function ardiliBasladi(adimlar: readonly { id?: number; sira: number; durum: IsEmriDurumu; onculler?: readonly { id: number }[] | null }[], adimSira: number): boolean {
+  const gelen = new Set([adimSira]);
+  return [...adimlar].sort((a, b) => a.sira - b.sira).some((a) => {
+    if (a.sira <= adimSira || !adetOnculleri(adimlar, a).some((o) => gelen.has(o.sira))) return false;
+    gelen.add(a.sira);
+    return a.durum !== 'bekliyor';
+  });
+}
 
 // Soru 121 a (UE-PB1, UE-PB3'ün yerine): bölünen adım çalışıyor olabilir, yalnız orada henüz üretilmemiş adet bölünür; bitmiş adımdan
 // bölünmez, sonraki adımlar başlamamış olmalı. Önceki adımların bitmesi gerekmez. Planlı birleşme adımı bölünen adımdan sonra gelir (UE-PB8).
@@ -1370,7 +1417,7 @@ export function bolmeIhlali(d: BolmeDurumu, adimSira: number, adet: number, birl
   if (acik !== null) return acik;
   const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
   if (bolunen === undefined) return BOLME_ADIM_YOK;
-  if (bolunen.durum === 'tamam' || d.isEmirleri.some((i) => i.sira > adimSira && i.durum !== 'bekliyor')) return BOLME_BASLAMIS;
+  if (bolunen.durum === 'tamam' || ardiliBasladi(d.isEmirleri, adimSira)) return BOLME_BASLAMIS;
   if (birlesmeOpNo !== null && !d.isEmirleri.some((i) => i.opNo === birlesmeOpNo && i.sira > adimSira)) return BOLME_BIRLESME_ADIMI;
   const elde = eldekiAdet(d, adimSira);
   if (!Number.isInteger(adet) || adet < 1 || adet >= elde) return BOLME_ADET;
@@ -1617,6 +1664,14 @@ export function birlesmePlaniIhlali(
   return sirali.slice(0, kesim).some((i) => i.durum !== 'tamam') ? null : BIRLESME_KOL_ILERLEDI;
 }
 
+// Dalın içinden ayrılan kol (5164) ayrı ilerlerse mamul adediyle sürer: birleşme adımını kendisi yapar, öteki dalın parçasını üst emirden alır.
+// Üstte en az bir mamul kalmalıdır. Döner: kolun mamul adedi ya da ret.
+export const DAL_KOLU_AYRILAMAZ = 'Bu kol işin yalnız bir dalının parçasını taşıyor ve ana işte onsuz tamamlanacak parça kalmıyor; ana işe katılması gerekir.';
+export function ayriIlerleyenAdet(kol: { adet: number; parcaCarpani: number | null }, ustAdet: number): number | string {
+  const mamul = kol.adet / (kol.parcaCarpani ?? 1);
+  return Number.isInteger(mamul) && mamul < ustAdet ? mamul : DAL_KOLU_AYRILAMAZ;
+}
+
 // ustteAdimVar: kol birleşme adımı ve sonrasını üstten kopyalar; adım üstte yoksa kol o işi görmeden biterdi.
 export function birlesmePlaniKaldirIhlali(k: KolDurumu, ustteAdimVar: boolean): string | null {
   if (k.ustEmirId === null) return BIRLESME_PLANI_KOLDA;
@@ -1849,7 +1904,7 @@ export const katilmaIhlali = (durum: EmirDurumu, calisma: CalismaDurumu, acikVar
 
 // Katılmış kolların bu adımda kendilerinin yaptığı adet (bölündüğü adım dahil, katıldığı adım hariç).
 export const katilaninYaptigi = (katilanlar: readonly KatilanKol[], sira: number): number =>
-  katilanlar.reduce((t, k) => t + (k.ilkSira <= sira && sira < k.katilmaSira ? k.adet : 0), 0);
+  katilanlar.reduce((t, k) => t + ((k.siralar === undefined ? k.ilkSira <= sira && sira < k.katilmaSira : k.siralar.includes(sira)) ? k.adet : 0), 0);
 
 // Her adımın işleyeceği adet: taban (emir adedi ve bu adımı birlikte yapan kollar) önceki bitmiş adımın kaybı kadar azalır. Kayıp,
 // bitmiş adımın tabanı ile sağlamı arasındaki farktır ve bitmemiş adımlardan sonrakilere taşınır; adet tabanı aşmaz (deneme "sonraki
@@ -1859,19 +1914,22 @@ export const katilaninYaptigi = (katilanlar: readonly KatilanKol[], sira: number
 // İlk parça kararı bekleyen adet (kararBekleyen) kayıp değildir: karar gelince sağlam ya da red olur; o zamana kadar sonraki adıma sayılır.
 // Katılmış kolun adedi emrin adedindedir (PB-K5), ama kol bölündüğü adımdan katıldığı adıma kadarki işi kendisi yapmıştır (4694): o
 // adımların tabanından düşer; kolun getirmediği adet (hurda, red) katıldığı adımda kayıptır.
-// adimKaybi (5069): kayıp katıldığı adımda değil, parçanın ayrıldığı adımda doğar; birleşmede öteki dalın kaybıyla toplanmaz.
-export interface KatilanKol { ilkSira: number; katilmaSira: number; adet: number; kayip: number; adimKaybi?: boolean }
+// adimKaybi (5069): kayıp katıldığı adımda değil, kolun son yaptığı adımda doğar; birleşmede öteki dalın kaybıyla toplanmaz.
+// siralar: kolun yaptığı adımlar. Dallı rotada aradaki sıralarda öteki dalın adımı da vardır; kol onu yapmaz.
+export interface KatilanKol { ilkSira: number; katilmaSira: number; adet: number; kayip: number; adimKaybi?: boolean; siralar?: readonly number[] }
 // Başka partiden gelen (kardeş) kolda ortak adım yoktur: katıldığı adımdan önceki hiçbir adımı bu emir onun için yapmamıştır. Katıldığı
 // adımı emirde olmayan kol sayılmaz.
 export const katilanKollar = (
-  emirId: number, adimlar: readonly { sira: number; opNo: number }[],
+  emirId: number, adimlar: readonly { id?: number; sira: number; opNo: number; onculler?: readonly { id: number }[] | null }[],
   kollar: readonly { ustEmirId: number | null; bolunmeSira: number | null; birlesmeOpNo: number | null; adet: number; cikis: number | null; parcaKolu?: boolean }[],
   parcaKollari: readonly ParcaKolu[] = [],
 ): KatilanKol[] => [...parcaKollariYaptigi(parcaKollari), ...kollar.flatMap((k) => {
   if (k.parcaKolu === true) return [];
   const katilmaSira = adimlar.find((a) => a.opNo === k.birlesmeOpNo)?.sira;
   if (katilmaSira === undefined) return [];
-  return [{ ilkSira: k.ustEmirId === emirId ? (k.bolunmeSira ?? 0) : 0, katilmaSira, adet: k.adet, kayip: Math.max(0, k.adet - (k.cikis ?? k.adet)) }];
+  const ilkSira = k.ustEmirId === emirId ? (k.bolunmeSira ?? 0) : 0;
+  const dalli = k.ustEmirId === emirId && adimlar.some((a) => a.onculler != null);
+  return [{ ilkSira, katilmaSira, ...(dalli ? { siralar: kolAdimlari(adimlar, ilkSira, katilmaSira).map((a) => a.sira) } : {}), adet: k.adet, kayip: Math.max(0, k.adet - (k.cikis ?? k.adet)) }];
 })];
 export function adimAdetleri(
   adimlar: readonly {
@@ -1896,7 +1954,7 @@ export function adimAdetleri(
       + katilanlar.reduce((n, k) => n + (k.katilmaSira === a.sira && k.adimKaybi !== true ? k.kayip : 0), 0);
     sonuc.set(a.sira, Math.min(t, Math.max(0, Math.floor(t - kayip * carpan + 1e-9))));
     kayipCikan.set(a.sira, (a.durum === 'tamam' && a.saglamAdet !== null ? Math.max(0, t - a.saglamAdet - (a.kararBekleyen ?? 0)) / carpan : kayip)
-      + katilanlar.reduce((n, k) => n + (k.adimKaybi === true && k.ilkSira === a.sira ? k.kayip : 0), 0));
+      + katilanlar.reduce((n, k) => n + (k.adimKaybi === true && k.katilmaSira - 1 === a.sira ? k.kayip : 0), 0));
   }
   return sonuc;
 }
@@ -2711,8 +2769,10 @@ export function hataliDurduMu(
   kayitlar: readonly { uretimEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; karar: string | null }[],
   besleyenOplar: readonly number[],
   adimId?: number,
+  parcasizGecilen: readonly number[] = [],
 ): boolean {
   const kok = new Set(kayitlar.filter((k) => k.hedefEmirId === k.uretimEmriId && (k.karar === 'hurda' || k.karar === 'red')).map((k) => k.kaliteIsEmriId));
+  for (const id of parcasizGecilen) if (!besleyenOplar.includes(adimlar.find((a) => a.id === id)?.opNo ?? -1)) kok.add(id);
   if (kok.size === 0) return false;
   const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
   for (const a of sirali) {
@@ -2728,6 +2788,14 @@ export function hataliDurduMu(
     return adetOnculleri(adimlar, a).some((o) => o.durum === 'tamam' && (o.saglamAdet ?? 0) === 0 && kok.has(o.id));
   });
 }
+// 5180: ayrılmış partisi yoldayken payının tamamı hatalıda kaybolan işin sonraki adımı parçasız geçilir. Aday, hurda ya da reddedilmiş hatalı kolun
+// çıktığı adımın sağlamsız bitmiş ardılıdır; üstünde sayım yoksa (çağıran bakar) parti gelmeyince iş durmuştur.
+export const parcasizAdaylar = <A extends { id: number; sira: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }>(
+  adimlar: readonly A[], kayitlar: readonly { uretimEmriId: number; hedefEmirId: number; isEmriId: number; karar: string | null }[],
+): number[] => {
+  const kayip = new Set(kayitlar.filter((k) => k.hedefEmirId !== k.uretimEmriId && (k.karar === 'hurda' || k.karar === 'red')).map((k) => k.isEmriId));
+  return adimlar.filter((a) => a.durum === 'tamam' && (a.saglamAdet ?? 0) === 0 && adetOnculleri(adimlar, a).some((o) => kayip.has(o.id))).map((a) => a.id);
+};
 export const HATALI_EMIR_DURDU = 'Emir durdu: bütün parça hurda ya da red oldu. Planlama yeniden başlatır ya da kapatır.';
 export const HATALI_KALITE_ADIMI = 'Bu adım kalite kararıyla kapanır; kararı Kalite Merkezi\'nde verin.';
 export const HATALI_KAYIT_YOK = 'Hatalı parça kaydı bulunamadı.';
@@ -2863,13 +2931,19 @@ export function hataliIhlali(d: BolmeDurumu, adimSira: number, adet: number, rot
   const adim = d.isEmirleri.find((i) => i.sira === adimSira);
   if (adim === undefined) return BOLME_ADIM_YOK;
   if (adim.durum !== 'calisiyor') return ADIM_ACIK_DEGIL;
-  if (d.isEmirleri.some((i) => i.sira > adimSira && i.durum !== 'bekliyor')) return HATALI_AYRILAMAZ;
-  const elde = eldekiParca(d, adimSira);
+  if (ardiliBasladi(d.isEmirleri, adimSira)) return HATALI_AYRILAMAZ;
+  const elde = eldekiParca(d, adimSira, d.kolIcin);
   if (!Number.isInteger(adet) || adet < 1 || adet > elde - Math.max(d.bolunenIslenen ?? 0, 0)) return HATALI_ADET;
+  if ((d.kolIcin ?? 0) > 0 && adet > hataliPayi(d, adimSira)) return hataliPayIletisi(hataliPayi(d, adimSira));
   return adet < elde && !rotali ? HATALI_ROTASIZ : null;
 }
 
-export const hataliYolu = (d: BolmeDurumu, adimSira: number, adet: number): HataliYolu => (adet < eldekiParca(d, adimSira) ? 'kol' : 'kok');
+// Ayrılmış partinin payı hatalıya buradan geçmez: hangi partinin eksileceğini planlama belirler. Parça kolunun adedi hatalı kadar düşer, sıfıra inemez.
+export const hataliPayi = (d: BolmeDurumu, adimSira: number): number => Math.max(0, Math.floor(eldekiParca(d, adimSira, d.kolIcin)
+  - (d.kolIcin ?? 0) * adimCarpani(d, adimSira) - (d.bolunenHurda ?? 0) + 1e-9) - (d.kolParcasi === true ? 1 : 0));
+export const hataliPayIletisi = (pay: number): string =>
+  `${pay === 0 ? 'Bu işten hatalı ayrılacak parça kalmadı' : `Bu işten en çok ${String(pay)} hatalı ayrılır`}; öteki parçalar ayrılmış partinindir. Fazlası için önce partiyi bu işe katın ya da planlamaya bildirin.`;
+export const hataliYolu = (d: BolmeDurumu, adimSira: number, adet: number): HataliYolu => (adet < eldekiParca(d, adimSira, d.kolIcin) ? 'kol' : 'kok');
 
 // 4877: kararı bekleyen hatalı partinin bir kısmına karar. Ayrılan adet kendi koluna geçer; kalanı eski kayıtta kararını bekler.
 export const KISMI_ADET = 'Adet 1 ile kayıttaki adet arasında tam sayı olmalı.';
@@ -2887,16 +2961,16 @@ export function gorulenAdetIhlali(kayit: { adet: number; ilkAdet: number | null 
 // kolda: kayıt kendi kolunda (kol yolu); değilse hatalı adım emrin kendisindedir ve bitmiştir.
 export function kismiKararIhlali(
   kayit: { adet: number; isEmriId: number }, hedef: { adet: number; durum: EmirDurumu; arsiv: boolean; kaynakRotaRevizyonId: number | null },
-  adimlar: readonly { id: number; sira: number; durum: IsEmriDurumu; adetCarpani?: number | null }[], adet: number, kolda: boolean,
+  adimlar: readonly { id: number; sira: number; durum: IsEmriDurumu; adetCarpani?: number | null; onculler?: readonly { id: number }[] | null }[], adet: number, kolda: boolean,
 ): string | null {
   if (acikEmirIhlali(hedef.durum, hedef.arsiv) !== null) return KISMI_ARSIVDE;
   if (hedef.kaynakRotaRevizyonId === null) return KISMI_ROTASIZ;
   if (!Number.isInteger(adet) || adet < 1 || adet >= kayit.adet) return KISMI_ADET;
   const hatali = adimlar.find((i) => i.id === kayit.isEmriId);
-  const sonraki = kolda ? adimlar : adimlar.filter((i) => hatali !== undefined && i.sira > hatali.sira);
+  const ilerledi = kolda ? adimlar.some((i) => i.durum !== 'bekliyor') : hatali !== undefined && ardiliBasladi(adimlar, hatali.sira);
   // Emrin adedi kayıttan büyük olabilir (önceki operasyonun hurdası, geri katılan kol); kolunki kaydın adedidir.
   const adetTutar = kolda ? hedef.adet === kayit.adet : hatali !== undefined && hedef.adet * (hatali.adetCarpani ?? 1) >= kayit.adet;
-  return !adetTutar || sonraki.some((i) => i.durum !== 'bekliyor') ? KISMI_AYRILAMAZ : null;
+  return !adetTutar || ilerledi ? KISMI_AYRILAMAZ : null;
 }
 
 // Yeni kolun adımlarının okunduğu liste: hatalı kayıtların kalite, rework ve tekrar adımları (cikan) kola kopyalanmaz. Listede onlara bağlı
