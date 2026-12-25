@@ -65,6 +65,8 @@ export default {
   },
   // `npm run baslat` derlenmiş sürümü aynı kapıdan sunar; vekil server.proxy'den gelir. Ağa açılması TMIV2_ONIZLEME_ADRESI ile (kart #1280).
   preview: { port: 4101, strictPort: true, headers: ONIZLEME_BASLIKLARI },
+  // Hata yığınında işlev adları kalır: aynı hata her sürümde aynı sorun kaydına düşer (kart 5110). Dosya adı ve satır her derlemede değişir.
+  esbuild: { keepNames: true },
   build: { outDir: 'dist', emptyOutDir: true },
   test: {
     // Arkon testleri Arkon kaynağını göreli yolla dinamik ithal eder; vitest 4 kök (istemci) dışına çıkan yolu kökten başlayan
