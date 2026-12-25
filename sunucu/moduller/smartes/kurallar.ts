@@ -693,8 +693,8 @@ export function adimRozeti(a: {
   if (bag?.kapatma != null) return { durum: 'sirada', gonderilmez: null, smartesNo: g?.smartesIsEmriNo ?? bag.kopanNo, neden: bag.kapatma };
   if (g !== null && bag?.pasif === true && a.elle?.istek !== true) return { durum: 'pasif', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: null };
   if (g !== null && a.gidecek && bag?.sorun != null) return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(bag.sorun) };
-  // Elle eşlenen kaydı CORE kapatmaz: adım bitince ya da iptal edilince kişi SmartES'te kapatır.
-  if (g !== null && !a.gidecek && bag?.acik === true) return { durum: 'acik-kaldi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: 'Kayıt SmartES\'te açık kaldı; elle eşlendiği için orada kapatılır' };
+  // Elle eşlenen kaydı CORE kapatmaz: adım bitince ya da iptal edilince kişi pasife alır.
+  if (g !== null && !a.gidecek && bag?.acik === true) return { durum: 'acik-kaldi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: 'Elle eşlendiği için kendiliğinden kapanmaz; SmartES\'te pasife alın' };
   if (a.gidecek && a.eslemeli && bag?.kopanNo != null && a.elle?.istek !== true) return { durum: 'kopuk', gonderilmez: null, smartesNo: bag.kopanNo, neden: null };
   if (g !== null && g.durum !== 'kapandi' && eskiBicimOzetMi(g.ozet ?? null)) {
     return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: ESLESMEMIS_ILETISI };

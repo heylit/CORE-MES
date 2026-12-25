@@ -11,7 +11,7 @@ export function ozetAdedi(ozet: string | null): number | null {
 export const bagOncesiMi = (bagZamani: Date | null, bas: Date | null): boolean => bagZamani !== null && (bas === null || bas.getTime() < bagZamani.getTime());
 
 export const numaraBaskasindaIletisi = (no: string): string => `${no} numarası SmartES'te başka bir adıma eşlenmiş; gönderilirse o kayıt değişirdi`;
-export const KOPAN_ACIK = 'Bağı koparılan aynı numaralı kayıt SmartES\'te açık; gönderilirse o kayda yazılırdı. Yeniden eşleyin ya da SmartES\'te kapatın';
+export const KOPAN_ACIK = 'Bağı koparılan aynı numaralı kayıt SmartES\'te açık; gönderilirse o kayda yazılırdı. Yeniden eşleyin ya da SmartES\'te pasife alın';
 export const IKINCI_KAYIT = 'SmartES\'te bu numara ve operasyonla ikinci kayıt var; sayım yazılmıyor. Fazla kaydı SmartES\'te silin ya da bağı koparıp doğru kaydı eşleyin';
 
 export const ayniIs = (a: Pick<AynaSatiri, 'no' | 'operasyon'>, b: Pick<AynaSatiri, 'no' | 'operasyon'>): boolean => a.no === b.no && bilgiKodu(a.operasyon) === bilgiKodu(b.operasyon);

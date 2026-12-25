@@ -4,6 +4,7 @@ import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts
 import type { SmartesGonderCevabi, SmartesGonderimOnizlemesi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
 import type { SmartesSayilarCevabi, SmartesSayilariAlCevabi } from '#paylasilan/sozlesme/smartes-elle-sayim.ts';
 import type { SmartesAdaylariCevabi, SmartesBagCevabi } from '#paylasilan/sozlesme/smartes-elle-esleme.ts';
+import type { SmartesKapatmaDurumu, SmartesKapatmaOnizlemesi } from '#paylasilan/sozlesme/smartes-kapatma.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { SmartesIslemMenusu, useSmartesPlanBildirimi } from './SmartesIslemleri.tsx';
@@ -374,8 +375,9 @@ describe('5099 SmartES\'ten eşleme ve bağı koparma', () => {
     expect(screen.queryByRole('button', { name: /SmartES'e gitmeyen/ })).toBeNull();
     await menuAc('EM-1');
     const adlar = (await screen.findAllByRole('menuitem')).map((m) => [m.textContent, m.getAttribute('aria-disabled') === 'true']);
-    expect(adlar.map(([, pasif]) => pasif)).toEqual([false, false, true, true]);
-    expect(adlar[1]![0]).toMatch(/SmartES'teki işle yeniden eşle/);
+    expect(adlar.map(([, pasif]) => pasif)).toEqual([false, true, false, false, true, false]);
+    expect(adlar[1]![0]).toMatch(/Üretim sayılarını göster.*Bağı koparıldı/);
+    expect(adlar[2]![0]).toMatch(/SmartES'teki işle yeniden eşle/);
   });
 
   it('CORE\'da biten, SmartES\'te açık kalan adım öne çıkar; gönderilmez, bağı koparılabilir', async () => {
@@ -385,5 +387,83 @@ describe('5099 SmartES\'ten eşleme ve bağı koparma', () => {
     const gonder = await screen.findByRole('menuitem', { name: /Değişikliği gönder/ });
     expect([gonder.getAttribute('aria-disabled'), gonder.textContent?.includes('Adım CORE\'da bitti')]).toEqual(['true', true]);
     expect(screen.getByRole('menuitem', { name: /Bağı kopar/ }).getAttribute('aria-disabled')).not.toBe('true');
+  });
+});
+
+describe('5099 SmartES\'te pasife alma ve silme', () => {
+  const YONETEN = { ...GONDEREN, islemler: [...GONDEREN.islemler, 'ayarlar.yaz' as const] };
+  const kapatilan = (isEmriId: number, ek: Partial<SmartesKapatmaOnizlemesi['adimlar'][number]> = {}): SmartesKapatmaOnizlemesi['adimlar'][number] =>
+    ({ isEmriId, opNo: (isEmriId - 10) * 10, ad: 'Torna', smartesNo: `EM-1-${String((isEmriId - 10) * 10)}`, kopuk: false, uretilen: 0, calisiyor: false, pasifEngeli: null, silmeEngeli: null, ...ek });
+  const BAGLI = emir(1, 'gonderildi', [adim(11, 10, 'gonderildi', { smartesNo: 'EM-1-10' }), adim(12, 20, 'gonderildi', { smartesNo: 'EM-1-20' })]);
+  type Durum = SmartesKapatmaDurumu['adimlar'][number];
+  // Sonuç yoklaması sırayla verilen cevapları döner, sonuncusu kalır.
+  const kapatKur = (adimlar: SmartesKapatmaOnizlemesi['adimlar'], sonuclar: Durum[][] = [], ek: { kisi?: typeof OKUYUCU; durum?: Emir; okunamadi?: string } = {}) => {
+    let n = 0;
+    const istekler = sunucuKur(ek.kisi ?? YONETEN, {
+      'GET /uretim-emirleri': () => json(200, { emirler: [{ ...PLANLI, id: 1, emirNo: 'EM-1' }] }),
+      'GET /smartes/emir-durumlari': () => json(200, { emirler: [ek.durum ?? BAGLI] } satisfies SmartesEmirDurumlariCevabi),
+      'GET /smartes/kapatma/1': () => json(200, { emirId: 1, emirNo: 'EM-1', okunamadi: ek.okunamadi ?? null, adimlar } satisfies SmartesKapatmaOnizlemesi),
+      'GET /smartes/kapatma-durumu/1': () => json(200, { adimlar: sonuclar[Math.min(n++, sonuclar.length - 1)] ?? [] } satisfies SmartesKapatmaDurumu),
+      'POST /smartes/pasife-al': () => json(200, { istenen: 1 }), 'POST /smartes/sil': () => json(200, { istenen: 1 }),
+    });
+    ac(ekran, '/uretim-emirleri');
+    return istekler;
+  };
+  const pencereAc = async (ad: RegExp) => {
+    await menuAc('EM-1');
+    fireEvent.click(await screen.findByRole('menuitem', { name: ad }));
+    return screen.findByRole('dialog', { name: ad });
+  };
+  const yazilan = (istekler: ReturnType<typeof sunucuKur>) => istekler.filter((i) => i.yontem === 'POST').map((i) => [i.yol, i.govde]);
+  const sonuc = (isEmriId: number, islem: Durum['islem'], durum: Durum['durum'], ileti: string | null = null): Durum => ({ isEmriId, opNo: (isEmriId - 10) * 10, islem, durum, ileti });
+
+  it('pasife alma yalnız seçilen adımı gösterilen numarayla ister, sonucu bekler ve bitince kapanır', async () => {
+    const istekler = kapatKur([kapatilan(11, { uretilen: 1250, calisiyor: true }), kapatilan(12)], [[sonuc(11, 'pasif', 'bekliyor')], [sonuc(11, 'pasif', 'tamam')]]);
+    const pencere = await pencereAc(/SmartES'te pasife al/);
+    fireEvent.click(await within(pencere).findByRole('checkbox', { name: 'OP 10 Torna' }));
+    expect([within(pencere).getByText('1.250'), within(pencere).getByText('Kayıt yok'), within(pencere).getByText(/OP 10 Torna: SmartES'te şu an tezgâhta çalışılıyor/)]).toHaveLength(3);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Pasife al (1 adım)' }));
+    expect(await within(pencere).findByText(/Pencereyi kapatabilirsiniz/)).toBeTruthy();
+    expect(yazilan(istekler)).toEqual([['/smartes/pasife-al', { adimlar: [{ isEmriId: 11, no: 'EM-1-10' }] }]]);
+    expect(await screen.findByText('1 adım SmartES\'te pasife alındı.', undefined, { timeout: 5_000 })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('üretimi olan adım silinemez, nedeni yazar; silme gerekçe ister, olmazsa neden pencerede kalır', async () => {
+    const istekler = kapatKur([kapatilan(11, { uretilen: 50, silmeEngeli: 'üretim kaydı var' }), kapatilan(12)], [[sonuc(12, 'sil', 'hata', 'çalışma ya da duruş kaydı var; SmartES\'te pasif kaldı')]]);
+    const pencere = await pencereAc(/SmartES'ten sil/);
+    expect(await within(pencere).findByText('Silinemez: üretim kaydı var')).toBeTruthy();
+    expect(within(pencere).queryByRole('checkbox', { name: 'OP 10 Torna' })).toBeNull();
+    // Silinebilen tek adım seçili gelir.
+    fireEvent.click(within(pencere).getByRole('button', { name: 'SmartES\'ten sil (1 adım)' }));
+    expect(await within(pencere).findByText('Gerekçe yazın.')).toBeTruthy();
+    expect(yazilan(istekler)).toEqual([]);
+    fireEvent.change(within(pencere).getByRole('textbox', { name: /Gerekçe/ }), { target: { value: 'ORN yanlış iş' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'SmartES\'ten sil (1 adım)' }));
+    expect(await within(pencere).findByText(/Silinemedi\. OP 20: çalışma ya da duruş kaydı var; SmartES'te pasif kaldı/)).toBeTruthy();
+    expect(yazilan(istekler)).toEqual([['/smartes/sil', { adimlar: [{ isEmriId: 12, no: 'EM-1-20' }], gerekce: 'ORN yanlış iş' }]]);
+    expect(within(pencere).getByRole<HTMLButtonElement>('button', { name: 'Vazgeç' }).disabled).toBe(false);
+  });
+
+  it('SmartES okunamazsa nedeni yazar, seçim ve düğme açılmaz', async () => {
+    kapatKur([kapatilan(11, { uretilen: null, pasifEngeli: 'SmartES okunamadı', silmeEngeli: 'SmartES okunamadı' })], [], { okunamadi: 'SmartES bağlantısı kapalı' });
+    const pencere = await pencereAc(/SmartES'ten sil/);
+    expect(await within(pencere).findByText('SmartES bağlantısı kapalı')).toBeTruthy();
+    expect(within(pencere).getByRole<HTMLButtonElement>('button', { name: 'Adım seçin' }).disabled).toBe(true);
+  });
+
+  it('silme yalnız yöneticide; gönderen pasife alır; SmartES\'te işi olmayan ya da zaten pasif adımda maddeler nedeniyle kapalıdır', async () => {
+    kapatKur([], [], { kisi: GONDEREN, durum: emir(1, 'pasif', [adim(11, 10, 'pasif', { smartesNo: 'EM-1-10' })]) });
+    await menuAc('EM-1');
+    const pasif = await screen.findByRole('menuitem', { name: /SmartES'te pasife al/ });
+    expect([pasif.getAttribute('aria-disabled'), pasif.textContent?.includes('Zaten pasif')]).toEqual(['true', true]);
+    expect(screen.queryByRole('menuitem', { name: /SmartES'ten sil/ })).toBeNull();
+    cleanup();
+    kapatKur([], [], { durum: emir(1, 'gonderilmedi', [adim(11, 10, 'gonderilmedi')]) });
+    await menuAc('EM-1');
+    for (const ad of [/SmartES'te pasife al/, /SmartES'ten sil/]) {
+      const m = await screen.findByRole('menuitem', { name: ad });
+      expect([m.getAttribute('aria-disabled'), m.textContent?.includes('SmartES\'te iş emri yok')]).toEqual(['true', true]);
+    }
   });
 });

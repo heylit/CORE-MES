@@ -96,10 +96,10 @@ export function EslePenceresi({ adimlar, kapat }: PencereGirdisi) {
           : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'SmartES kayıtları okunamadı.')} yenile={() => { void sorgu.refetch(); }} />
             : (
               <>
-                {aday !== undefined && aday.uyarilar.length > 0 && <Bant ton="uyari" rol="status">{aday.uyarilar.join('. ')}. Doğru kayıt olduğundan emin olun.</Bant>}
-                {aday !== undefined && (aday.uretilen ?? 0) > 0 && <Bant ton="bilgi" rol="status">SmartES'te önceden üretilmiş {sayi(aday.uretilen)} adet var. Kendiliğinden yazılmaz; eşledikten sonra Üretim sayılarını göster'den alınır.</Bant>}
                 {sorgu.data.fazlasiVar && <Bant ton="bilgi" rol="note">Çok kayıt var, ilk {sayi(sorgu.data.adaylar.length)} kayıt listelendi. İş emri numarasıyla arayın.</Bant>}
                 <Tablo etiket="SmartES iş emirleri" sutunlar={adaySutunlari(secili, seciliYaz)} satirlar={sorgu.data.adaylar} satirAnahtari={(a) => a.smartesId} bosMesaj={`"${sorgu.data.ara}" için SmartES'te iş emri bulunamadı.`} />
+                {aday !== undefined && aday.uyarilar.length > 0 && <Bant ton="uyari" rol="status">{aday.uyarilar.join('. ')}. Doğru kayıt olduğundan emin olun.</Bant>}
+                {aday !== undefined && (aday.uretilen ?? 0) > 0 && <Bant ton="bilgi" rol="status">SmartES'te önceden üretilmiş {sayi(aday.uretilen)} adet var. Kendiliğinden yazılmaz; eşledikten sonra Üretim sayılarını göster'den alınır.</Bant>}
               </>
             )}
       </div>
@@ -165,7 +165,7 @@ export function BagKoparPenceresi({ adimlar, kapat }: PencereGirdisi) {
       </>
     )}>
       <div className="tc-si">
-        <Bant ton="uyari" rol="note">Yalnız CORE'daki bağ kalkar; CORE'a yazılmış adetler kalır. O işin sonraki sayımları bu emre yazılmaz, yazılmamış olanlar kapanır. Yeniden eşlenebilir.</Bant>
+        <Bant ton="uyari" rol="note">Yalnız CORE'daki bağ kalkar; CORE'a yazılmış adetler kalır. O işin sonraki sayımları bu emre yazılmaz, bekleyen yazılmamış adetler de yazılmaz. İş yeniden eşlenirse bu adetler "Üretim sayılarını göster" penceresinden alınır.</Bant>
         <Tablo etiket="Bağlı adımlar" sutunlar={koparSutunlari(secilen, cevir)} satirlar={satirlar} satirAnahtari={(a) => a.isEmriId} />
         <CokSatir etiket="Gerekçe" required maxLength={GEREKCE_AZAMI} value={gerekce} hata={gerekceHatasi} ipucu="SmartES'teki iş açık kalır."
           onChange={(o) => { gerekceYaz(o.target.value); gerekceHatasiYaz(undefined); }} />
