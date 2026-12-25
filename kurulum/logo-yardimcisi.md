@@ -233,7 +233,7 @@ Türler: malzeme, malzeme-fisi, alinan-hizmet, verilen-hizmet, satin-alma-sipari
 
 CORE projeleri Logo'ya proje kartı olarak açılır (3315). Logo Objects'te proje kartının veri türü numarası sabit bilinmez; kurumdaki Logo'da
 ölçülür ve ayar dosyasına `proje_nesnesi` olarak yazılır. Yazılmadan proje uçları 501 döner, CORE proje kartında "Logo yardımcısında proje
-kartı kurulu değil (proje_nesnesi)" yazar ve proje kodlu belgeler bekler. Doğrulanmamış numara yazılmaz: yanlış numarayla proje açma başka
+kartı kurulu değil (proje_nesnesi)" yazar; satış teklifi ve siparişi projesiz gider, öteki proje kodlu belgeler bekler. Doğrulanmamış numara yazılmaz: yanlış numarayla proje açma başka
 türde kayıt yazabilir.
 
 1. Logo'da elle açılmış bir proje kartı seçin ve kayıt numarasını (logicalRef) bulun. Yardımcı çalışırken proje araması bunu verir
@@ -313,6 +313,7 @@ yalnız bu koşuda açılan ve numarası SQL'den yeniden okunup önekle başlad�
   (firma kartında seçilen kod) kod bu cariye bağlıysa onu Logo'daki yazımıyla kullanır, bağlı değilse teklifi reddeder. CORE seçili kodu yalnız
   `salesCustomerCodeAccepted` gelirse gönderir. Eski yardımcı listeyi vermez, CORE yalnız "CRM" rozeti gösterir. Satış siparişi tekliften açılır (`POST /api/SalesOffer/{ref}/toOrder`).
 - 4636: `AddRich` isteğe bağlı `projectCode` alır; `teklif_proje_alani` yazılıysa başlığa yazılır, SQL'den (`PURCHOFFER.PROJECTREF`) geri okunur ve cevapta `projectCode` olarak döner. `POST /api/SalesOffer/{ref}/project` `{ projectCode, expectedProjectCode }` var olan teklifin yalnız proje kodunu yazar: Logo'daki kod `expectedProjectCode`'dan farklıysa (elle değişmiş) yazmaz, proje Logo'da yoksa reddeder, iptal teklife yazmaz, yazdıktan sonra geri okur. `--deneme` teklif durumu 4'ü ve (ayar varsa) proje kodunu da dener.
+- 5126: `POST /api/SalesOrder/{ref}/project` `{ number, projectCode, expectedProjectCode }` var olan satış siparişinin yalnız başlık proje kodunu (`PROJECT_CODE`) yazar; yeni sipariş açmaz. Kayıttaki sipariş numarası `number` değilse (dönem değişmiş), sipariş iptal, sevk edilmiş ya da faturalanmışsa, Logo'daki kod `expectedProjectCode`'dan farklıysa (elle değişmiş) ya da proje Logo'da yoksa yazmaz, nedenini döner. Kod zaten aynıysa yazmadan başarı döner. Yazdıktan sonra SQL ile geri okur. Var olan siparişe başlık proje kodu yazmak gerçek Logo'da ölçülmedi; ilk kullanımda deneme siparişiyle Logo ekranından bakılır.
 - 4153: teklif kendi anahtarıyla gider ("Logo: satış teklifi gönderimi", kapalı gelir). Teklifi Logo'ya gönderilmeyecek siparişi
   "Logo: teklifsiz satış siparişi gönderimi" (kapalı gelir) açıkken `POST /api/SalesOrder/AddRich` teklif bağı olmadan açar: gövde teklifle
   aynı adlarda (`number`, `date`, `arpCode`, `orderStatus`, `customerOrderNo`, `note`, `projectCode`, `currencyCode`, `rate`, satırda `type`,
