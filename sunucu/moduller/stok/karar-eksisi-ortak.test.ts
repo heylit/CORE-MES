@@ -23,7 +23,7 @@ import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { hareketYaz } from './sorgular.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet } from './servis.ts';
-import { hareket } from './servis/ortak.ts';
+import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
@@ -36,6 +36,16 @@ export interface Teslim { id: number; surum: number }
 export async function lotuBagla(sahip: TestVeritabani['sahip'], partiId: number, uretimEmriId: number): Promise<void> {
   await sahip.sorgu('ALTER TABLE stok_parti DISABLE TRIGGER USER');
   try { await sahip.sorgu('UPDATE stok_parti SET uretim_emri_id = $2 WHERE id = $1', [partiId, uretimEmriId]); } finally { await sahip.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER'); }
+}
+
+// Serbest parça satırdan işin adı yazılmadan eksilir: işin kaydı ile yerdeki parçası ayrılır.
+export async function isizCikar(vt: TestVeritabani['vt'], x: { malzemeId: number; konumId: number; partiId: number; statuId: number }, adet: number, kisiId: number): Promise<void> {
+  await vt.tx(async (db) => {
+    await hareketYaz(db, hareket({
+      tur: 'cikis', cikisNedeni: 'diger', aciklama: 'ORN', malzemeId: x.malzemeId, partiId: x.partiId, partiSecimi: 'kisi', miktar: String(adet), kisiId, kaynakKonumId: x.konumId, kaynakStatuId: x.statuId, kaynakKaliteDurumu: 'serbest',
+    }));
+    await bakiyeDegistir(db, { ...x, kaliteDurumu: 'serbest', fark: BigInt(adet) * -1000n });
+  });
 }
 
 // Bitmiş işten artan işlenmiş parça o işin adıyla durur ve onaysız kullanılmaz (4985). Hiçbir işin olmayan parçayı ölçen test, işin yerde kalanını
