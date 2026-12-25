@@ -179,6 +179,19 @@ describe('Firma listesi', () => {
     expect(screen.getByText('Ornek Duzenleyen')).toBeTruthy();
   });
 
+  it('5047: geniş ekranda karta dönmez, yana kayar; tablette kart olur', async () => {
+    const kayar = async () => (await screen.findByRole('table', { name: 'Firmalar' })).closest('.tc-tablo-kap')?.hasAttribute('data-kaydir');
+    sunucuKur(OKUYUCU);
+    ac('/musteri-tedarikci');
+    expect(await kayar()).toBe(true);
+    cleanup();
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      ac('/musteri-tedarikci');
+      expect(await kayar()).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('5047: telefonda kart bütün alanları ve açanı gösterir', async () => {
     vi.stubGlobal('matchMedia', (sorgu: string) => ({ matches: sorgu.includes('max-width'), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     try {
@@ -186,6 +199,7 @@ describe('Firma listesi', () => {
       ac('/musteri-tedarikci');
       await screen.findByText('Ornek Musteri Ltd');
       expect(document.querySelector('.tc-tablo-kap[data-kompakt]')).toBeNull();
+      expect(document.querySelector('.tc-tablo-kap[data-kaydir]')).toBeNull();
       expect(screen.getByText('Ornek Acan')).toBeTruthy();
     } finally { vi.unstubAllGlobals(); }
   });
