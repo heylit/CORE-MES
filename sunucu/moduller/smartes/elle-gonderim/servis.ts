@@ -5,7 +5,7 @@ import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { type EmirAdimi, emirAdimlari, emirNolari, isEmriOzetleri, smartesKaynakliEmirler } from '../../uretim-emirleri/disari.ts';
 import type { SmartesIstemcisi } from '../istemci.ts';
 import { ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimDurduMu, SURE_AYARI, PROJE_AYARI } from '../kurallar.ts';
-import { baglantiDurumu, type GidecekAday, gidecekIsEmirleri, gonderimDegeri } from '../servis.ts';
+import { baglantiDurumu, farkGunu, type GidecekAday, gidecekIsEmirleri, gonderimDegeri } from '../servis.ts';
 import { gidenSatirlari, type GidenSatiri } from '../sorgular.ts';
 import { smartesTarihi } from '../soap.ts';
 import { adimGidebilirMi, anaFarkVar, elleMi, GONDERIM_KIPI_AYARI, gonderimFarklari, type GonderimFarki } from './kurallar.ts';
@@ -13,8 +13,6 @@ import { acikIstekler, denemeyiSifirla, istekYaz } from './sorgular.ts';
 
 type Adim = SmartesGonderimOnizlemesi['adimlar'][number];
 const ALINMIS = 'SmartES\'ten alınan emir SmartES\'e gönderilmez';
-
-export const farkGunu = (iso: string): string => smartesTarihi(new Date(iso)).slice(0, 10);
 
 function gitmezNedeni(a: EmirAdimi): string {
   if (a.emirDurumu === 'taslak') return 'Emir plana alınmadı';

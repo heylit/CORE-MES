@@ -28,7 +28,7 @@ const DURUMLAR: Emir[] = [
 const satir = (isEmriId: number, opNo: number, hal: SmartesGonderimOnizlemesi['adimlar'][number]['hal'], ek: object = {}) =>
   ({ isEmriId, opNo, ad: 'Torna', hal, smartesNo: null, farklar: [], neden: null, ...ek });
 const ONIZLEME: SmartesGonderimOnizlemesi = { emirId: 1, emirNo: 'EM-1', baglantiAcik: true, elle: true, adimlar: [
-  satir(11, 10, 'kucuk-degisim', { smartesNo: 'EM-1-10', farklar: [{ alan: 'Termin', eski: '2026-12-01', yeni: '2026-12-15' }] }),
+  satir(11, 10, 'kucuk-degisim', { smartesNo: 'EM-1-10', farklar: [{ alan: 'Termin', eski: '01.12.2026', yeni: '15.12.2026' }] }),
   satir(12, 20, 'degisti', { smartesNo: 'EM-1-20', farklar: [{ alan: 'Adet', eski: '40', yeni: '50' }] }),
   satir(13, 30, 'yeni', { farklar: [{ alan: 'Adet', eski: null, yeni: '50' }] }),
   satir(14, 40, 'gitmez', { neden: 'Fason adım' }),
@@ -60,7 +60,7 @@ describe('5099 SmartES rozetinden gönderme', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: /Değişikliği gönder/ }));
     const pencere = await screen.findByRole('dialog', { name: /EM-1: SmartES'e gönder/ });
     await within(pencere).findByText('Adet 40 → 50');
-    expect(within(pencere).getByText('Termin 2026-12-01 → 2026-12-15')).toBeTruthy();
+    expect(within(pencere).getByText('Termin 01.12.2026 → 15.12.2026')).toBeTruthy();
     expect(within(pencere).getByText('Adet 50')).toBeTruthy();
     expect(within(pencere).getByText('Fason adım')).toBeTruthy();
     const kutu = (ad: string) => within(pencere).getByRole<HTMLInputElement>('checkbox', { name: ad });

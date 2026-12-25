@@ -3,6 +3,9 @@
 .tc-smartes-islem > .tc-dugme { padding: 0; border: 0; background: none; box-shadow: none; min-width: 0; max-width: 100%; }
 /* Dar ekranda yazı rozetten taşmaz, alt satıra iner. */
 .tc-smartes-islem .tc-rozet { white-space: normal; height: auto; text-align: left; }
-.tc-smartes-ok { display: inline-flex; transform: rotate(90deg); }
+@media (max-width: 480px) {
+  .tc-smartes-islem .tc-rozet { letter-spacing: normal; text-transform: none; }
+}
+.tc-smartes-ok { flex: none; display: inline-flex; transform: rotate(90deg); }
 .tc-si { display: grid; gap: var(--b-3); min-width: 0; }
 .tc-si-adim { color: var(--muted); }
