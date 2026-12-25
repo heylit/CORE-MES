@@ -24,7 +24,7 @@ import { useTalimatYok } from './AdimTalimati.tsx';
 import { UrunListesi } from './UrunListesi.tsx';
 import { RotaExcelPenceresi } from './ExcelGirisi.tsx';
 import { useKalanBoy } from './kalanBoy.ts';
-import { KaynakPenceresi, SablonSaklaPenceresi, SablonSecici } from './SablonSecici.tsx';
+import { KaynakPenceresi, SablonSaklaPenceresi, SablonSecici, UrunDosyaPenceresi } from './SablonSecici.tsx';
 
 // Akış tablosunun satırında yazılan eksik alanlar (hücrenin data-alan adı); ötekiler düzenleme panelindedir.
 const TABLO_ALANI: Partial<Record<EksikAlani, string>> = { sure: 'proc', istasyon: 'istasyon', firma: 'firma', termin: 'termin' };
@@ -58,6 +58,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const [excelAcik, setExcelAcik] = useState(false);
   // Dolu taslağa şablon ya da üründen adım ekleme (5088) ve gösterilen rotayı şablon olarak saklama (3273 a).
   const [alinacak, setAlinacak] = useState<string | null>(null);
+  const [dosyaUrunu, setDosyaUrunu] = useState<string | null>(null);
   const [saklaAcik, setSaklaAcik] = useState(false);
   const [gorunumTercihi, setGorunum] = useState(() => tercihOku('gorunum', 'hat'));
   // 3248: açılış yatay hattır; eski dikey şema 'dikey' adıyla seçilince açılır (eski 'sema' tercihi hatta düşer). Patlamış rota (1476-F)
@@ -172,7 +173,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     kapaliDegistir: (nid) => { const y = new Set(kapali); if (y.has(nid)) y.delete(nid); else y.add(nid); setKapali(y); },
     // Açık kalma tercihi yalnız üst çubuktaki düğmeyle yazılır (1111 b); "Araya adım" paleti yalnız bu oturumda açar.
     paletAc: () => { setAdimPaneli(true); if (darKap()) setPanelAcik(false); },
-    urundenAc: setAlinacak,
+    urundenAc: setAlinacak, exceldenAc: setDosyaUrunu,
     eksigeGit: (urunId, adimId, alan) => { eksigeGit(urunId, adimId, alan); },
     alanIstegi, alanaGidildi,
     surukleniyor,
@@ -226,7 +227,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const digerIslemler: MenuOgesi[] = [
     { anahtar: 'liste', baslik: liste ? 'Şemaya dön' : 'Rota listesi', simge: 'list', sec: () => { setListe(!liste); } },
     ...(yeniRotaAcar(o.yetki) ? [{ anahtar: 'yeni', baslik: 'Yeni ürün rotası', simge: 'plus' as const, sec: () => { setListe(false); secimYaz({ tur: 'yeniRota' }); } }] : []),
-    ...(duzenlemeAcar(o.yetki, taslakAcik) ? [{ anahtar: 'excel', baslik: 'Excel ile rota adımları', simge: 'file' as const, sec: () => { setExcelAcik(true); } }] : []),
+    ...(duzenlemeAcar(o.yetki, taslakAcik) ? [{ anahtar: 'excel', baslik: 'Birçok ürünü Excel ile güncelle', simge: 'file' as const, sec: () => { setExcelAcik(true); } }] : []),
     // 4521: yatay hattaki rota başlığı satırı kalktı; ürün kartı ve rota özeti buradan açılır.
     ...(!liste && hatli && dugum ? [{ anahtar: 'urun', baslik: 'Ürün kartı ve rota özeti', simge: 'box' as const,
       sec: () => { secimYaz({ tur: 'urun', urunId: dugum.id, nid: dugum.nid, miktar: dugum.miktar }); } }] : []),
@@ -349,6 +350,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const sablonVar = revId !== null && duzen.adimlar(revId).length > 0;
   const duzenleme: Duzenleme | null = revSatiri && gorunum !== 'patlamis' ? {
     kaynakEkle: duzenlemeAcar(o.yetki, taslakAcik) && sablonVar ? () => { setAlinacak(revId); } : null,
+    exceldenEkle: revId !== null && duzen.duzenlenebilir(revId) && sablonVar ? () => { setDosyaUrunu(revId); } : null,
     sablonSakla: o.yetki.sablonYaz && sablonVar ? () => { setSaklaAcik(true); } : null,
     panelDugmesi: hatli ? null : panelDugmesi,
   } : null;
@@ -436,6 +438,10 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
       {alinacak !== null && (
         <KaynakPenceresi r={r} urunId={alinacak} kapat={() => { setAlinacak(null); }}
           seciliId={secim?.tur === 'adim' && secim.urunId === alinacak ? secim.adimId : null} />
+      )}
+      {dosyaUrunu !== null && (
+        <UrunDosyaPenceresi r={r} durum={o.veri.durum} urunId={dosyaUrunu} kapat={() => { setDosyaUrunu(null); }}
+          seciliId={secim?.tur === 'adim' && secim.urunId === dosyaUrunu ? secim.adimId : null} />
       )}
       {revId && <SablonSaklaPenceresi r={r} urunId={revId} acik={saklaAcik} kapat={() => { setSaklaAcik(false); }} />}
     </>

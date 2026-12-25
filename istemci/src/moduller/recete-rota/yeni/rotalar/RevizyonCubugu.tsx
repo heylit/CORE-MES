@@ -36,7 +36,7 @@ function KayitHatasiEylemleri({ duzen, urunId }: { duzen: RotaDuzeni; urunId: st
 // Revizyon çubuğu (bugünkü ekranın revBar'ı): gösterilen revizyon, onay akışı, fark, geçmiş ve kopyalama.
 // Şablon işleri UrunVeRotalar'dandır; panelDugmesi yalnız şema ve tabloda (yatay hatta düzenleme alanı alttadır).
 export interface Duzenleme {
-  kaynakEkle: (() => void) | null; sablonSakla: (() => void) | null; panelDugmesi: ReactNode;
+  kaynakEkle: (() => void) | null; exceldenEkle: (() => void) | null; sablonSakla: (() => void) | null; panelDugmesi: ReactNode;
 }
 
 // 4878: üst alan iki satırdır; tek satırda ürün adı ve düğme adları sığmıyordu. bas ürün seçimi, son emir düğmesi (ilk satır); alt
@@ -121,6 +121,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
     ...(rotalar.ayarAc ? [{ anahtar: 'ayar', baslik: 'Rotanın adı ve emir türleri', simge: 'edit' as const, sec: rotalar.ayarAc }] : []),
     ...(fark.length > 0 ? [{ anahtar: 'fark', baslik: `Yürürlükteki ile farkı (${String(fark.length)})`, simge: 'list' as const, sec: () => { setPanel('fark'); } }] : []),
     ...(duzenleme?.kaynakEkle ? [{ anahtar: 'kaynak-ekle', baslik: 'Şablon ya da üründen ekle', simge: 'layers' as const, sec: duzenleme.kaynakEkle }] : []),
+    ...(duzenleme?.exceldenEkle ? [{ anahtar: 'excelden', baslik: "Bu rotayı Excel'den yükle ya da indir", simge: 'file' as const, sec: duzenleme.exceldenEkle }] : []),
     ...(duzenleme?.sablonSakla ? [{ anahtar: 'sablon-sakla', baslik: 'Şablon olarak sakla', simge: 'check' as const, sec: duzenleme.sablonSakla }] : []),
     ...(yeniTaslakAcilir ? [{ anahtar: 'yeni-taslak', baslik: `Rev ${V.no}'dan yeni taslak aç`, simge: 'plus' as const, sec: () => { void duzen.yeniTaslak(urunId, V); } }] : []),
     ...(yetki.rotaYaz && (O || taslak) && revs.length > 0

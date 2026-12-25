@@ -6,6 +6,10 @@ import { acikRevizyon, sirali } from './kurallar.ts';
 import type { RotaEkrani } from './ortak.tsx';
 import { KONUM_ADI, type EklemeKonumu } from './sablonSecimi.ts';
 import { useRotaSablonKomutu } from './sablonVerisi.ts';
+import type { RrDurumu } from '../veri.ts';
+import { RotaDosyasiPenceresi } from './RotaDosyasi.tsx';
+import { dosyadaOlmayanlar } from './rotaDosyasi.ts';
+import { yeniKimlik } from './useRotaDuzeni.ts';
 
 // 3273 a (D), 5088: boş rotada önerilen kaynak seçili gelir; "Başla" tek dokunuştur, ardından "Geri al" bildirimi gelir.
 export function SablonSecici({ r, urunId }: { r: RotaEkrani; urunId: string }) {
@@ -34,6 +38,7 @@ function RotayaBasla({ r, urunId }: { r: RotaEkrani; urunId: string }) {
         <header className="tc-rr1-sb-baslik">
           <h3>Bu ürünün rotası yok. Nasıl başlayalım?</h3>
           <span className="tc-rr1-sb-dugmeler">
+            <Dugme tur="ikincil" simge="file" onClick={() => { r.exceldenAc(urunId); }}>Excel'den yükle</Dugme>
             <Dugme tur="ikincil" simge="plus" onClick={() => { r.sec({ tur: 'adimEkle', urunId, sonraId: null }); r.paletAc(); }}>Boş başla</Dugme>
           </span>
         </header>
@@ -47,6 +52,39 @@ function RotayaBasla({ r, urunId }: { r: RotaEkrani; urunId: string }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function KonumSecimi({ konum, setKonum, seciliId, varOlan, dosyadan = false, silinecek = [] }: {
+  konum: EklemeKonumu; setKonum: (k: EklemeKonumu) => void; seciliId: string | null; varOlan: number; dosyadan?: boolean;
+  // Var olan rotada olup yeni adımlarda bulunmayacak bilgiler.
+  silinecek?: readonly string[];
+}) {
+  return (
+    <fieldset className="tc-rr1-sb-konum">
+      <legend>Nereye eklensin?</legend>
+      {(Object.keys(KONUM_ADI) as EklemeKonumu[]).map((x) => (
+        <label key={x}>
+          <input type="radio" name="ekleme-konumu" value={x} checked={konum === x} disabled={x === 'sonra' && seciliId === null} onChange={() => { setKonum(x); }} /> {KONUM_ADI[x]}
+        </label>
+      ))}
+      {seciliId === null && <p className="tc-rr1-ipucu">Seçili adımdan sonraya eklemek için önce tabloda adımın adına dokunup panelini açın.</p>}
+      {konum === 'yerine' && <p className="tc-rr1-ua-uyari" role="status">{`Var olan ${String(varOlan)} adım silinir; Geri al ile döner.${silinecek.length > 0 ? ` Dosyada olmadığı için birlikte silinecek: ${silinecek.join(', ')}.` : ''}${dosyadan ? ' Silinen adımların talimat, şartname ve ekipmanı yeni adımlara geçmez.' : ''}`}</p>}
+    </fieldset>
+  );
+}
+
+// 5089: Excel dosyasındaki rota ürünün taslağına girer.
+export function UrunDosyaPenceresi({ r, durum, urunId, kapat, seciliId }: { r: RotaEkrani; durum: RrDurumu; urunId: string; kapat: () => void; seciliId: string | null }) {
+  const { duzen } = r;
+  const dolu = duzen.adimlar(urunId);
+  const [secilenKonum, setKonum] = useState<EklemeKonumu>(seciliId === null ? 'sona' : 'sonra');
+  const konum = dolu.length === 0 ? 'yerine' : secilenKonum;
+  return (
+    <RotaDosyasiPenceresi durum={durum} urunId={urunId} dolu={dolu} ad={duzen.h.malzeme.get(urunId)?.code ?? 'rota'} kimlik={yeniKimlik} kapat={kapat}
+      eylemAdi={(n) => (dolu.length === 0 ? `${String(n)} adımla başla` : konum === 'yerine' ? `${String(n)} adımla değiştir` : `${String(n)} adımı ekle`)} uygula={(l) => duzen.dosyadanAl(urunId, l, konum, seciliId)}>
+      {dolu.length > 0 && <div className="tc-rr1-ua"><KonumSecimi konum={konum} setKonum={setKonum} seciliId={seciliId} varOlan={dolu.length} dosyadan silinecek={dosyadaOlmayanlar(dolu)} /></div>}
+    </RotaDosyasiPenceresi>
   );
 }
 
@@ -77,16 +115,7 @@ export function KaynakPenceresi({ r, urunId, kapat, seciliId }: { r: RotaEkrani;
         <KaynakListesi k={k} />
         <KaynakAyrintisi k={k}>
           {!bos && (
-            <fieldset className="tc-rr1-sb-konum">
-              <legend>Nereye eklensin?</legend>
-              {(Object.keys(KONUM_ADI) as EklemeKonumu[]).map((x) => (
-                <label key={x}>
-                  <input type="radio" name="ekleme-konumu" value={x} checked={konum === x} disabled={x === 'sonra' && seciliId === null} onChange={() => { setKonum(x); }} /> {KONUM_ADI[x]}
-                </label>
-              ))}
-              {seciliId === null && <p className="tc-rr1-ipucu">Seçili adımdan sonraya eklemek için önce tabloda adımın adına dokunup panelini açın.</p>}
-              {konum === 'yerine' && <p className="tc-rr1-ua-uyari" role="status">{`Var olan ${String(varOlan)} adım silinir; Geri al ile döner.`}</p>}
-            </fieldset>
+            <KonumSecimi konum={konum} setKonum={setKonum} seciliId={seciliId} varOlan={varOlan} />
           )}
         </KaynakAyrintisi>
       </div>
