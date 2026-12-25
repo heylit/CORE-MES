@@ -69,4 +69,13 @@ describe('gorunenHizliIsler', () => {
     const dar = [{ gruplar: [{ maddeler: [{ yol: '/stok/mal-kabul', islem: 'stok.tanim' }] }] }];
     expect(gorunenHizliIsler([is('mal-kabul')], { sayfalar: SAYFALAR, menuler: dar, islemler: ['stok.giris'] })).toEqual([]);
   });
+
+  it('4714: yolun sorgusu sayfa ve yetki eslemesini degistirmez; olay sorgulu yoluyla acilir', () => {
+    const sorgulu = is('sorgulu', { yol: '/stok/mal-kabul?bolum=liste' });
+    expect(topla(dosya(sorgulu))).toEqual([sorgulu]);
+    expect(yanlis({ yol: '/stok/boyle-ekran-yok?bolum=liste' })).toThrow(/sayfa ya da menü maddesi değil/);
+    const gorunen = (islemler: string[]) => gorunenHizliIsler([sorgulu], { sayfalar: SAYFALAR, menuler: MENULER, islemler }).flatMap((g) => g.isler.map((x) => x.yol));
+    expect(gorunen(['stok.giris'])).toEqual(['/stok/mal-kabul?bolum=liste']);
+    expect(gorunen(['stok.tanim'])).toEqual([]);
+  });
 });

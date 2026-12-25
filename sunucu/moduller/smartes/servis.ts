@@ -7,6 +7,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type {
   AlarmlarCevabi, CanliMakineAyrintisiCevabi, MakineBulgulariCevabi, CanliMakinelerCevabi, DurumCevabi, DuruslarCevabi, EslemeCevabi, EslemelerCevabi,
+  AlarmlarSorgusu, AmbarHareketleriSorgusu, DuruslarSorgusu, FireHareketleriSorgusu, IsEmriDurumlariSorgusu, KaliteOlcumleriSorgusu,
   GidenCevabi, SmartesEmirDurumlariCevabi, SmartesGidenIzlemeCevabi, IsEmriDurumlariCevabi, SmartesBaglantiDurumu, GelenAdEsleGovdesi, GelenAdKaldirGovdesi, GelenAdlarCevabi, GelenAdOnerileriOnaylaGovdesi, GelenAdAktarimCevabi, GelenAdAktarSonucu, GidenEmirleriCevabi,
   OnerileriOnaylaCevabi, OnerileriOnaylaGovdesi, SmartesHazirlikCevabi, SmartesKontrolCevabi, AmbarHareketleriCevabi, FireHareketleriCevabi, GelenlerCevabi,
   HamKayitCevabi, KaliteOlcumleriCevabi, HesaplarCevabi, AdetKarariCevabi, AdetOnaylariCevabi, GecisCevabi, GecisDegistirCevabi, GecisDegistirGovdesi,
@@ -1925,15 +1926,15 @@ export async function gelenAdAktar(
 type Sayfa = { sayfa: number; sayfaBoyu?: number | undefined };
 type Satir<C extends { satirlar: unknown[] }> = C['satirlar'][number];
 
-export const isEmriDurumlari = async (db: Db, q: Sayfa): Promise<IsEmriDurumlariCevabi> => ({
-  ...await sayfaliListe(q, { say: () => s.isEmriDurumuSay(db), satirlar: (d) => s.isEmriDurumuSatirlari<Satir<IsEmriDurumlariCevabi>>(db, d) }),
+export const isEmriDurumlari = async (db: Db, q: Sayfa & IsEmriDurumlariSorgusu): Promise<IsEmriDurumlariCevabi> => ({
+  ...await sayfaliListe(q, { say: () => s.isEmriDurumuSay(db), satirlar: (d) => s.isEmriDurumuSatirlari<Satir<IsEmriDurumlariCevabi>>(db, q, d) }),
   baglanamayan: await s.baglanamayanSay(db),
   sayimIslenisi: SAYIM_ISLENIS_METNI[await sayimIslenisi(db)],
 });
-export const duruslar = (db: Db, q: Sayfa): Promise<DuruslarCevabi> =>
-  sayfaliListe(q, { say: () => s.durusSay(db), satirlar: (d) => s.durusSatirlari<Satir<DuruslarCevabi>>(db, d) });
-export const alarmlar = (db: Db, q: Sayfa): Promise<AlarmlarCevabi> =>
-  sayfaliListe(q, { say: () => s.alarmSay(db), satirlar: (d) => s.alarmSatirlari<Satir<AlarmlarCevabi>>(db, d) });
+export const duruslar = (db: Db, q: Sayfa & DuruslarSorgusu): Promise<DuruslarCevabi> =>
+  sayfaliListe(q, { say: () => s.durusSay(db), satirlar: (d) => s.durusSatirlari<Satir<DuruslarCevabi>>(db, q, d) });
+export const alarmlar = (db: Db, q: Sayfa & AlarmlarSorgusu): Promise<AlarmlarCevabi> =>
+  sayfaliListe(q, { say: () => s.alarmSay(db), satirlar: (d) => s.alarmSatirlari<Satir<AlarmlarCevabi>>(db, q, d) });
 // 3313: bağlantı izleme ekranının SmartES giden bölümü; yalnız okur.
 const IZLEME_SINIRI = 500;
 export async function gidenIzleme(db: Db, islemler: readonly Islem[] = []): Promise<SmartesGidenIzlemeCevabi> {
@@ -1974,12 +1975,12 @@ export async function duranlariYenidenGonder(db: Db, isEmirleri: readonly number
 }
 export const giden = (db: Db, q: Sayfa): Promise<GidenCevabi> =>
   sayfaliListe(q, { say: () => s.gidenSay(db), satirlar: (d) => s.gidenListeSatirlari<Satir<GidenCevabi>>(db, d) });
-export const fireHareketleri = (db: Db, q: Sayfa): Promise<FireHareketleriCevabi> =>
-  sayfaliListe(q, { say: () => s.redSay(db), satirlar: (d) => s.redSatirlari<Satir<FireHareketleriCevabi>>(db, d) });
-export const ambarHareketleri = (db: Db, q: Sayfa): Promise<AmbarHareketleriCevabi> =>
-  sayfaliListe(q, { say: () => s.ambarSay(db), satirlar: (d) => s.ambarSatirlari<Satir<AmbarHareketleriCevabi>>(db, d) });
-export const kaliteOlcumleri = (db: Db, q: Sayfa): Promise<KaliteOlcumleriCevabi> =>
-  sayfaliListe(q, { say: () => s.kaliteSay(db), satirlar: (d) => s.kaliteSatirlari<Satir<KaliteOlcumleriCevabi>>(db, d) });
+export const fireHareketleri = (db: Db, q: Sayfa & FireHareketleriSorgusu): Promise<FireHareketleriCevabi> =>
+  sayfaliListe(q, { say: () => s.redSay(db), satirlar: (d) => s.redSatirlari<Satir<FireHareketleriCevabi>>(db, q, d) });
+export const ambarHareketleri = (db: Db, q: Sayfa & AmbarHareketleriSorgusu): Promise<AmbarHareketleriCevabi> =>
+  sayfaliListe(q, { say: () => s.ambarSay(db), satirlar: (d) => s.ambarSatirlari<Satir<AmbarHareketleriCevabi>>(db, q, d) });
+export const kaliteOlcumleri = (db: Db, q: Sayfa & KaliteOlcumleriSorgusu): Promise<KaliteOlcumleriCevabi> =>
+  sayfaliListe(q, { say: () => s.kaliteSay(db), satirlar: (d) => s.kaliteSatirlari<Satir<KaliteOlcumleriCevabi>>(db, q, d) });
 
 export async function hamKayit(db: Db, tur: s.HamTuru, smartesId: number): Promise<HamKayitCevabi> {
   const ham = await s.hamKayit(db, tur, smartesId);

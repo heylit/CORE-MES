@@ -89,6 +89,10 @@ export const uretimLotuPartileri = async (db: Db, partiIdler: readonly number[])
   partiIdler.length === 0 ? new Set() : new Set((await db.sorgu<{ id: number }>(
     `SELECT p.id FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
       WHERE p.id = ANY($1::bigint[]) AND r.lot_no IS NOT NULL`, [partiIdler])).map((x) => Number(x.id)));
+// Emirlerin parça partileri ve lotlarının kalite kararı.
+export const emirPartiLotlari = (db: Db, emirIdler: readonly number[]): Promise<{ lotNo: string; kaliteKarari: string | null }[]> =>
+  db.sorgu(`SELECT p.lot_no AS "lotNo", r.kalite_karari AS "kaliteKarari" FROM stok_parti p LEFT JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+             WHERE p.uretim_emri_id = ANY($1::int[]) ORDER BY p.id`, [emirIdler]);
 // Üretim lotu partilerinin emri (parti -> emir); lot olmayan parti yoktur.
 export const hammaddeLotEmirleri = async (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> =>
   partiIdler.length === 0 ? new Map() : new Map((await db.sorgu<{ id: number; emirId: number }>(

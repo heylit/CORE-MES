@@ -6,7 +6,7 @@ import type { MakineBolumu, SapmaBolumu } from '#paylasilan/sozlesme/uretim-pano
 import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { panoOzeti } from '#paylasilan/uretim-hedefi.ts';
 import {
-  acikCagrilar, bakimBolumuKur, bolumAcikMi, hazirlikSay, isDikkati, isSirasi, istasyonDikkati, kaydinYeri, makineDikkati, makineDurumu, plansizDurusTopla, sapmaBolumuKur, siradakiPlanliDurus,
+  acikCagrilar, bakimBolumuKur, bolumAcikMi, hazirlikSay, isDikkati, isPaketDurumu, isSirasi, istasyonDikkati, kaydinYeri, makineDikkati, makineDurumu, plansizDurusTopla, sapmaBolumuKur, siradakiPlanliDurus,
   type DurumGirdisi, type PanoYerleri,
 } from './uretim-panosu-kurallar.ts';
 
@@ -138,7 +138,7 @@ describe('üretim panosu: çağrı, bakım, sapma, hazırlık', () => {
 });
 
 describe('üretim panosu: sıra, dikkat ve özet', () => {
-  const hazirlik = (ek: object) => ({ isler: [{ isEmriId: 5, maddeler: [], eksik: 0, uyari: 0, tamam: 0, gerekli: 0, paket: null, gonderilecek: null, uyariylaGitti: false, kontrolPlani: null, ilkParca: null, ...ek }] });
+  const hazirlik = (ek: object) => ({ isler: [{ isEmriId: 5, maddeler: [], eksik: 0, uyari: 0, tamam: 0, gerekli: 0, paket: null, gonderilecek: null, uyariylaGitti: false, eksikleGitti: false, acikNot: 0, planlanmadi: false, kontrolPlani: null, ilkParca: null, ...ek }] });
   const sapma: SapmaBolumu = sapmaBolumuKur([olay({})], []);
 
   test('sıra: çalışan, kuyruk sırası, plan, termin; plansız iş sonda', () => {
@@ -198,4 +198,17 @@ describe('üretim panosu: plansız duruş süresi', () => {
     assert.deepEqual(plansizDurusTopla([d(1, -30, 10), d(1, 5, 20), d(1, 50, 100), d(2, 0, 30), d(3, 70, 80), d(5, 0, 30)], calisma), [{ istasyonId: 1, dakika: 40 }]);
     assert.deepEqual(plansizDurusTopla([], calisma), []);
   });
+});
+
+test('4714: bölünmüş işin paket durumu paylarınınkidir; eksik ya da gönderilmemiş tek pay işi taslak bırakır', () => {
+  assert.equal(isPaketDurumu(null, [], 1), null);
+  assert.equal(isPaketDurumu('published', [], 2), 'published');
+  assert.equal(isPaketDurumu('published', ['draft'], 1), 'published');
+  assert.equal(isPaketDurumu('published', ['published', 'draft'], 2), 'draft');
+  assert.equal(isPaketDurumu(null, ['published'], 2), 'draft');
+  assert.equal(isPaketDurumu(null, ['published', 'published'], 2), 'published');
+  assert.equal(isPaketDurumu('draft', ['published', 'done'], 2), 'published');
+  assert.equal(isPaketDurumu('draft', ['done', 'done'], 2), 'done');
+  assert.equal(isPaketDurumu(null, [null, 'published'], 2), 'draft');
+  assert.equal(isPaketDurumu('bilinmeyen', [], 1), null);
 });

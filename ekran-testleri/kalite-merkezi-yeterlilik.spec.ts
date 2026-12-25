@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
+import { expect, kesilenBasliklar, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // Proses yeterliliği penceresi (3848-5): Resim ve modeller ekranında araç çubuğundan açılır; tablo üç genişlikte yatay taşmaz,
 // başlık kesilmez; salt okumadır, yazma isteği gitmez.
@@ -77,3 +77,30 @@ test('Proses yeterliliği tablosu açılır; yatay taşma yok; kesilen başlık 
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'salt okuma').toEqual([]);
 });
+
+// 4877 D4b: Ölçüm analizi aynı ölçümlerden okur; seçilen karakteristiğin grafiği tablonun altında açılır.
+for (const buyuk of [false, true]) {
+  test(`Ölçüm analizi emir ölçümleri${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    await sahte(page);
+    const sinirli = { ...RESIM, balonlar: RESIM.balonlar.map((b) => (b.no === 2 ? { ...b, alt: '9.95', ust: '10.05' } : b)) };
+    await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: { ...PARCA, resimler: [sinirli] } }));
+    await page.route('**/api/kalite-merkezi/studyo/parcalar', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, resim: 1, model: 0, balon: 3, numunePlani: 1, merkezde: 1 }] } }));
+    await ac('/kalite-merkezi/olcum-analizi');
+    const alan = page.getByRole('region', { name: 'Emirlerde girilen ölçümler' });
+    await alan.getByRole('button', { name: /^Parça/ }).click();
+    await page.getByRole('option', { name: /ORN-PRC-1042/ }).click();
+    const tablo = alan.getByRole('table', { name: 'Proses yeterliliği' });
+    const satir = (ad: string) => tablo.getByRole('row').filter({ hasText: ad });
+    await expect(satir('1 · Ø10')).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await satir('1 · Ø10').click();
+    await expect(alan.getByRole('heading', { name: 'ORN-PRC-1042: 1 · Ø10' })).toBeInViewport({ ratio: 1 });
+    await expect(alan.getByText('Bireysel değerler (I) grafiği')).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await satir('2 · Ø20').click();
+    await expect(alan.getByText(/yetersiz veri\. 12 ölçüm var, en az 25 gerekir/)).toBeInViewport({ ratio: 1 });
+    await expect(alan.getByText('Bireysel değerler (I) grafiği')).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge).toBe(0);
+  });
+}

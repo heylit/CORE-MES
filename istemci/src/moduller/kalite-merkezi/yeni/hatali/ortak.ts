@@ -33,6 +33,8 @@ export const KARAR_TONU = { rework: 'bilgi', kabul: 'tamam', sartli_kabul: 'uyar
 export const KARAR_SONUCU: Record<HataliKarari, string> = {
   rework: 'reworke gönderildi', kabul: 'kabul edildi', sartli_kabul: 'şartlı kabul edildi', hurda: 'hurdaya ayrıldı', red: 'reddedildi',
 };
+// 4871: kabul edilen parçaya yeni etiket basılmaz; üstünde kalan hatalı etiketi parçayı yeniden ayırtır.
+export const sokmeUyarisi = (karar: HataliKarari): string | null => (karar === 'kabul' || karar === 'sartli_kabul' ? 'Parçadaki hatalı etiketini sökün' : null);
 export const eksikBirakir = (karar: HataliKarari): boolean => karar === 'hurda' || karar === 'red';
 // 4019: parçanın çıktığı makine; 4019 öncesi kayıtta ya da makinesi bilinmeyen adımda yoktur, uydurulmaz.
 export const makineMetni = (k: Pick<KmHataliSatiri, 'makine'>): string => (k.makine ? `${k.makine.kod} ${k.makine.ad}` : '—');

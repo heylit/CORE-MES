@@ -74,7 +74,7 @@ export function MalzemeFisleri() {
   const sekmeler = [{ anahtar: '' as const, baslik: 'Tümü' }, ...LISTE_FISI_TURLERI.map((t) => ({ anahtar: t, baslik: LISTE_FISI_ETIKETI[t] }))];
   const sutunlar: Sutun<MalzemeFisiListeSatiri>[] = [
     { anahtar: 'no', baslik: 'Belge no', mono: true, sabit: 'sol', hucre: (f) => <Link to={ayrintiYolu(f)}>{f.no}</Link>, csv: (f) => f.no },
-    { anahtar: 'saat', baslik: 'Saat', kirilmaz: true, hucre: (f) => SAAT.format(new Date(f.acilis)) },
+    { anahtar: 'acilis', baslik: 'Saat', sirala: true, kirilmaz: true, hucre: (f) => SAAT.format(new Date(f.acilis)) },
     { anahtar: 'tur', baslik: 'Tür', hucre: (f) => <FisTuruRozeti tur={f.tur} /> },
     { anahtar: 'kaynak', baslik: 'Kaynak', hucre: kaynakMetni },
     { anahtar: 'satir', baslik: 'Satır', hizala: 'sag', hucre: (f) => f.satirSayisi },
@@ -100,6 +100,7 @@ export function MalzemeFisleri() {
                 onChange={(e) => liste.suzgecDegistir({ logoDurumu: e.target.value as '' | (typeof LOGO_FIS_SUZGECLERI)[number] })} /></>,
             }}
             satirAnahtari={(f) => `${ayriKaynak.has(f.tur) ? f.tur : 'fis'}-${f.id}`} yukleniyor={l.isPending} bosMesaj={bos === 'goster' ? 'Bu süzgece uyan belge yok.' : 'Bu süzgece uyan belge yok; boş fişler gösterilmiyor.'}
+            siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir}
             grup={{ yol: (f) => [gunAnahtari(f.acilis)], baslik: (yol) => gunBasliklari.get(yol[0] ?? '') ?? yol[0] }}
             gorunumler={{
               hazir: sekmeler.map((t) => ({ ad: t.baslik, deger: t.anahtar, etkin: liste.suzgecler.tur === t.anahtar })),

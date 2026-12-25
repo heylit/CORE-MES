@@ -282,6 +282,23 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     ]);
   });
 
+  test('4714: eksikle giden son sürüm, parçalarla toplanan açık resim notu, canlı planda olmayan iş', async () => {
+    const y = await yerKur();
+    const [eksikli, tamamlanan, notlu, planli] = [await emirAc(y), await emirAc(y), await emirAc(y), await emirAc(y)];
+    const yaz = (depo: 'pkgs' | 'results', e: Emir, govde: object, ek = '') => tx((db) => sorgular.belgeYaz(db, depo, `tmi-ie-${String(e.isEmriId)}${ek}`, { id: `tmi-ie-${String(e.isEmriId)}${ek}`, ...govde }, 1, yonetici.id));
+    const eksikle = { m: ['NC programı'], g: 'ORN gerekçe' };
+    await yaz('pkgs', eksikli, { status: 'published', history: [{ v: 1 }, { v: 2, eksikle }] });
+    await yaz('pkgs', tamamlanan, { status: 'published', history: [{ v: 1, eksikle }, { v: 2, eksikle: null }] });
+    await yaz('results', notlu, { pins: [{ id: 'a', status: 'open' }, { id: 'b', status: 'done' }] }, '-p1');
+    await yaz('results', notlu, { pins: [{ id: 'c' }] }, '-p2');
+    await yaz('results', planli, { pins: [{ id: 'd', status: 'done' }] });
+    await o().sahip.sorgu("INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, now(), now() + interval '1 hour', $3)", [planli.isEmriId, y.makineId, yonetici.id]);
+    const p = await pano();
+    assert.deepEqual([eksikli, tamamlanan, notlu, planli].map((e) => p.hazirlik!.isler.find((i) => i.isEmriId === e.isEmriId)!).map((h) => [h.eksikleGitti, h.acikNot, h.planlanmadi]), [
+      [true, 0, true], [false, 0, true], [false, 2, true], [false, 0, false],
+    ]);
+  });
+
   test('4714: biten payın eskimiş paketi "değişti" saydırmaz, süren payınki saydırır; payın durumu bütün işin yerine yazılmaz', async () => {
     const y = await yerKur();
     const [biten, suren] = [await emirAc(y), await emirAc(y)];

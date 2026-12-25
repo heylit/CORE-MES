@@ -3,7 +3,7 @@ import { bulunamadi, cakisma, eskiSurum } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import { DIS_KAPANIS_MADDELERI, KAPANIS_MADDELERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { DIS_KAPANIS_MADDELERI, KAPANIS_MADDELERI, KAPANIS_ONAYLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   DisKapanisMaddesi, KapanisCevabi, KapanisGeriAcGovdesi, KapanisListeSatiri, KapanislarSorgusu, KapanisMaddeBilgisi, KapanisMaddesi,
   KapanisMuafGovdesi, KapanisOlayi, KapanisOnayGovdesi, KapanisOnayi, KapanisRetGovdesi, KapanisSonucu,
@@ -121,19 +121,23 @@ function listeSatiri(e: KapanisEmirSatiri, l: readonly Madde[]): KapanisListeSat
   };
 }
 
+// Aşama sırası: önce belge kontrolü (çok eksikten aza), sonra onay bekleyen (iki onaydan bire).
+const kalanIs = (r: KapanisListeSatiri): number => (r.asama === 'belge' ? KAPANIS_ONAYLARI.length + 1 + r.eksikMadde : r.bekleyenOnaylar.length);
+
 // Açık kapanışın aşaması maddelerden hesaplanır; bu yüzden açıklar bellekte süzülüp sayfalanır (VARSAYIM: açık kapanış sayısı yüzlerle sınırlı).
 export async function kapanislar(db: Db, q: KapanislarSorgusu): Promise<SayfaliListe<KapanisListeSatiri>> {
   const ara = q.ara ?? null;
   if (q.asama === 'tamam') {
-    return sayfaliListe(q, { say: () => s.tamamKapanisSay(db, ara), satirlar: async (d) => (await s.tamamKapanislar(db, ara, d)).map((e) => listeSatiri(e, [])) });
+    return sayfaliListe(q, { say: () => s.tamamKapanisSay(db, ara), satirlar: async (d) => (await s.tamamKapanislar(db, ara, q, d)).map((e) => listeSatiri(e, [])) });
   }
   const satirlar: KapanisListeSatiri[] = [];
-  const acik = await s.acikKapanislar(db, ara);
+  const acik = await s.acikKapanislar(db, ara, q.sirala === 'asama' ? {} : { sirala: q.sirala, yon: q.yon });
   const maddeleri = await emirlerinMaddeleri(db, acik);
   for (const e of acik) {
     const r = listeSatiri(e, maddeleri.get(e.uretimEmriId)!);
-    if (q.asama === undefined || r.asama === q.asama) satirlar.push(r);
+    if ((q.asama === undefined || r.asama === q.asama) && (q.onay === undefined || r.bekleyenOnaylar.includes(q.onay))) satirlar.push(r);
   }
+  if (q.sirala === 'asama') satirlar.sort((a, b) => (kalanIs(b) - kalanIs(a)) * (q.yon === 'azalan' ? -1 : 1));
   return sayfaliListe(q, { say: () => Promise.resolve(satirlar.length), satirlar: (d) => Promise.resolve(satirlar.slice(d.atla, d.atla + d.sinir)) });
 }
 

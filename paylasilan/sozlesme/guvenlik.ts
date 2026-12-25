@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { mesaiPenceresiHatasi } from '../mesai-penceresi.ts';
@@ -55,7 +55,7 @@ export const alarmSemasi = z.object({
 });
 
 export const alarmListeSorgusu = z.object({
-  ...sayfaSorguAlanlari,
+  ...listeSorguAlanlari(['son']),
   gorunum: z.enum(ALARM_GORUNUMLERI).prefault('etkin'),
 });
 export const alarmListeCevabi = listeCevapSemasi(alarmSemasi);
@@ -85,7 +85,7 @@ export const ozetCevabi = z.object({
 });
 
 export const girisListeSorgusu = z.object({
-  ...sayfaSorguAlanlari,
+  ...listeSorguAlanlari(['zaman']),
   sonuc: z.enum(DENEME_SONUCLARI).optional(),
   ara: z.string().trim().max(80).optional(),
 });
@@ -111,14 +111,14 @@ export const oturumSatiri = z.object({
 });
 // Açık oturumlar sayfalıdır; arama kişi adı, cihaz adresi ya da tarayıcıda geçer (GUV-4).
 export const oturumListeSorgusu = z.object({
-  ...sayfaSorguAlanlari,
+  ...listeSorguAlanlari(['kisi', 'acildi', 'son', 'ip']),
   ara: z.string().trim().max(80).optional(),
 });
 export const oturumlarCevabi = listeCevapSemasi(oturumSatiri);
 
 // Reddedilen istekler (1370 a): en yeni önce; süzgeç nedene göre ya da metinle (yol ya da cihaz adresi).
 export const retListeSorgusu = z.object({
-  ...sayfaSorguAlanlari,
+  ...listeSorguAlanlari(['zaman']),
   neden: z.enum(RET_NEDENLERI).optional(),
   ara: z.string().trim().max(80).optional(),
 });
@@ -222,7 +222,7 @@ export const engelSemasi = z.object({
   kaldiranAdi: metinVeyaYok,
   kaldirildi: zamanSemasi.nullable(),
 });
-export const engelListeSorgusu = z.object({ ...sayfaSorguAlanlari, gorunum: z.enum(ENGEL_GORUNUMLERI).prefault('etkin') });
+export const engelListeSorgusu = z.object({ ...listeSorguAlanlari(['basladi', 'bitis']), gorunum: z.enum(ENGEL_GORUNUMLERI).prefault('etkin') });
 export const engelListeCevabi = listeCevapSemasi(engelSemasi);
 // Kaldırma durum komutudur (kilit açma gibi): yinelenen istek kaldıracak engel bulamaz, 404 alır.
 export const engelKaldirGovdesi = z.object({}).strict();

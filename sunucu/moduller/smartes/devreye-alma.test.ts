@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import { turkceKarsilastir } from '#paylasilan/siralama.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -2017,6 +2018,26 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
       }
       await duraklat(e, 10);
     });
+  });
+
+  test('4814 sıra: her sütun bütün listede iki yönde dizilir; izinsiz sütun 400', async () => {
+    await al('ORN-D120', 'ORN-DZ-1', DUZ);
+    await al('ORN-D99', 'ORN-DZ-1', DUZ);
+    const hepsi = (await listesi()).satirlar;
+    assert.ok(hepsi.length >= 2);
+    const degerler: Record<string, (x: (typeof hepsi)[number]) => string | number> = {
+      emir: (x) => x.emirNo, smartes: (x) => x.smartesNo ?? '', fark: (x) => x.fark, gecmis: (x) => x.gecmis, durum: (x) => (x.onayBekliyor ? 2 : x.engel !== null ? 3 : x.kalan ? 1 : 0),
+    };
+    for (const [alan, deger] of Object.entries(degerler)) {
+      const beklenen = hepsi.map(deger).sort((a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : turkceKarsilastir(String(a), String(b))));
+      const artan = (await listesi(`&sirala=${alan}`)).satirlar;
+      assert.deepEqual(artan.map(deger), beklenen, alan);
+      assert.deepEqual((await listesi(`&sirala=${alan}&yon=azalan`)).satirlar.map(deger), [...beklenen].reverse(), `${alan} azalan`);
+      assert.deepEqual(artan.map((x) => x.uretimEmriId).sort(), hepsi.map((x) => x.uretimEmriId).sort(), `${alan}: kayıp ya da yinelenen satır yok`);
+    }
+    const nolar = (await listesi('&sirala=smartes')).satirlar.map((x) => x.smartesNo);
+    assert.ok(nolar.indexOf('ORN-D99') < nolar.indexOf('ORN-D120'), 'sayı değeriyle');
+    assert.equal((await istek(c.yazan, 'GET', '/smartes/devreye-alma?sirala=urun')).statusCode, 400);
   });
 
   test('liste sorgu sayısı emir sayısıyla büyümez', async () => {

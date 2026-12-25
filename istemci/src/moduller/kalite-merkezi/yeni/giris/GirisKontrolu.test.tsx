@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmGirisAyrintisi, KmGirisBekleyenCevabi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { cihazYazicisiKaydet } from '../../../etiket-merkezi/disari.ts';
 import { kmAc, kmAdresi, MUAYENECI, MUHENDIS, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
@@ -609,6 +610,17 @@ describe('GKK lot etiketi düğmesi (3713)', () => {
     expect(baglanti).toHaveLength(1);
     expect(baglanti[0]?.querySelector('button')).toBeNull();
     expect(baglanti[0]?.getAttribute('href')).toBe('/etiket-merkezi?tur=lot&id=4');
+  });
+
+  it('4871: bu cihazda yazıcı seçiliyse düğme sayfa değiştirmeden lot etiketini basar', async () => {
+    cihazYazicisiKaydet('lot', { yaziciId: 3, yaziciAd: 'ORN-YAZICI-1', sablonAnahtar: 'malzeme-etiketi-100x100', sablonAd: 'Malzeme etiketi' });
+    const s = ac({ ...ETIKETCI, kullanici: { ...ETIKETCI.kullanici, islemler: [...ETIKETCI.kullanici.islemler, 'etiket-merkezi.bas'] } }, 'giris-kontrolu', [GKK]);
+    fireEvent.click(await screen.findByRole('button', { name: /^Yapılan/ }));
+    const tablo = await screen.findByRole('table', { name: 'Yapılan GKK' });
+    expect(within(tablo).queryByRole('link', { name: /etiketini bas/ })).toBeNull();
+    fireEvent.click(within(tablo).getByRole('button', { name: 'LT-000123 etiketini bas' }));
+    await waitFor(() => { expect(s.yazmalar.find((y) => y.yol.endsWith('/etiket-merkezi/sablonlar/malzeme-etiketi-100x100/bas'))?.govde).toMatchObject({ yaziciId: 3, adet: 1, kayit: { tur: 'lot', idler: [4] } }); });
+    expect(screen.getByRole('table', { name: 'Yapılan GKK' })).toBeTruthy();
   });
 
   it('Etiket Merkezi sayfa yetkisi olmayan kişi düğmeyi görmez', async () => {
