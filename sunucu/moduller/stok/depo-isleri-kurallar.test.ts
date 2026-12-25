@@ -232,12 +232,12 @@ test('T5: eylem işlemi tek tabloda; depocu kendi eylemini görür, yalnız sayf
     assert.deepEqual(tablo[`${t}/kabul-et`], t === 'fason' ? ['stok.giris', 'stok.fason-donus'] : ['stok.giris']);
     assert.deepEqual([tablo[`${t}/sevk-et`], tablo[`${t}/transfer-et`], tablo[`${t}/teslim-et`], tablo[`${t}/say`], tablo[`${t}/rafa-yerlestir`], tablo[`${t}/incele`]],
       [['stok.cikis'], ['stok.transfer'], ['stok.transfer'], ['stok.sayim'], ['stok.transfer'], null]);
-    assert.deepEqual([tablo[`${t}/malzeme-hazirla`], tablo[`${t}/uretime-ver`], tablo[`${t}/fasona-gonder`], tablo[`${t}/sevkiyata-birak`]], [['stok.transfer'], ['stok.transfer'], ['stok.transfer'], ['stok.transfer']]);
+    assert.deepEqual([tablo[`${t}/malzeme-hazirla`], tablo[`${t}/uretime-ver`], tablo[`${t}/fasona-gonder`], tablo[`${t}/alana-al`], tablo[`${t}/sevkiyata-birak`]], [['stok.transfer'], ['stok.transfer'], ['stok.transfer'], ['stok.transfer'], ['stok.transfer']]);
   }
   const satir = (tur: IsSatiri['tur']): IsSatiri => ({ ...siparisIsi(siparis, '2026-12-14'), tur, eylemler: IS_EYLEMLERI.map((anahtar) => ({ anahtar, kayitId: 1 })) });
   const kalan = (tur: IsSatiri['tur'], islemler: string[]): string[] => isEylemleriniSuz(satir(tur), islemler).eylemler.map((e) => e.anahtar);
-  // 4638 D3: Malzeme hazırla ve Üretime ver (4682) stok.istek de ister (DEPOCU listesinde yok).
-  assert.deepEqual(kalan('mal_kabul', DEPOCU), IS_EYLEMLERI.filter((e) => e !== 'malzeme-hazirla' && e !== 'parca-hazirla' && e !== 'uretime-ver'));
+  // 4638 D3: Malzeme hazırla, Üretime ver (4682) ve Sevkiyat alanına al (5031) stok.istek de ister (DEPOCU listesinde yok).
+  assert.deepEqual(kalan('mal_kabul', DEPOCU), IS_EYLEMLERI.filter((e) => e !== 'malzeme-hazirla' && e !== 'parca-hazirla' && e !== 'uretime-ver' && e !== 'alana-al'));
   assert.deepEqual(kalan('mal_kabul', [...DEPOCU, 'stok.istek']), [...IS_EYLEMLERI]);
   assert.deepEqual(kalan('mal_kabul', ['sayfa.stok']), ['incele']);
   assert.deepEqual(kalan('fason', ['sayfa.stok', 'stok.fason-donus']), ['kabul-et', 'incele']);
@@ -313,6 +313,9 @@ test('4699: gidecek kadar satır; sipariş no, firma ve adet; siparişsiz ve fir
   assert.deepEqual([firmasiz.durum, firmasiz.ton, firmasiz.nereye, firmasiz.eylemler], ['Firma seçilmedi', 'uyari', null, []]);
   const iki = fasonaIsi(gidis4699({ firmaAd: null, siparisler: [{ no: 'ORN-SA-1', firma: 'ORN A', miktar: '6.5', birim: null }, { no: 'ORN-SA-2', firma: 'ORN B', miktar: '4', birim: 'adet' }] }))!;
   assert.deepEqual([iki.no, iki.nereye, iki.aciklama], ['ORN-SA-1 +1', 'ORN A / ORN B', 'ORN-SA-1 · ORN A · 6,5 adet; ORN-SA-2 · ORN B · 4 adet']);
+  // 5031: alanda olmayan parça varken aynı satırdan alana alınır; firma seçilmemişken de.
+  assert.deepEqual(fasonaIsi(gidis4699({}), 'Depo', true)!.eylemler, [{ anahtar: 'fasona-gonder', kayitId: null }, { anahtar: 'alana-al', kayitId: 77 }]);
+  assert.deepEqual(fasonaIsi(gidis4699({ asama: 'firma-yok', birak: null }), 'Depo', true)!.eylemler.map((e) => e.anahtar), ['alana-al']);
   assert.equal(fasonaIsi(gidis4699({ asama: 'sevkiyatta', birak: null }))!.durum, 'Sevk bekliyor');
   assert.equal(fasonaIsi(gidis4699({ asama: 'depoda', birak: null })), null, 'depoda son çıkış bekleyen sevk satırıdır, ikinci satır yok');
   assert.equal(fasonaIsi(gidis4699({ gonderilen: 5, gidecek: 0, fasonda: 5, asama: null, birak: null })), null, 'hepsi gitti: satır yok');

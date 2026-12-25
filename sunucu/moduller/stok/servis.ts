@@ -48,3 +48,4 @@ export { ilkAdimGireni, type IlkGirenIstegi } from './servis/emir-isleri.ts';
 export * from './servis/smartes-kopma.ts';
 export { artanOnayiIste } from './servis/artan-istegi.ts';
 export { artanDevriGeriAl, artanHedefleri, artaniVer, artanParcalar } from './servis/artan-devri.ts';
+export { fasonTasimaOku, fasonuAlanaTasi } from './servis/fason-tasima.ts';

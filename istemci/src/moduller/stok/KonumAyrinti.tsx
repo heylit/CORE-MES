@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { BakiyeSatiri, ElleKonumTuru, HareketlerCevabi, Konum, KonumAyrintiCevabi, KonumDuzenleGovdesi, KonumPasifGovdesi, SayimCevabi, SayimGovdesi } from '#paylasilan/sozlesme/stok.ts';
@@ -83,6 +83,32 @@ function KonumSayimlari({ id, sonSayim, saymayaBasla }: { id: number; sonSayim: 
   );
 }
 
+type AlanFasonu = NonNullable<KonumAyrintiCevabi['fasonlar']>[number];
+// 5031: aynı satırda bitmiş ürün ve fasona gidecek parça birlikte durabilir; parça iki bölümde birden görünmez, toplamları satırınkidir.
+export function fasonsuzKalan(bakiyeler: readonly BakiyeSatiri[], fasonlar: readonly AlanFasonu[]): BakiyeSatiri[] {
+  return bakiyeler.flatMap((b) => {
+    const kendi = fasonlar.filter((f) => f.bakiyeId === b.id);
+    if (kendi.length === 0) return [b];
+    const kalan = Math.round((Number(b.miktar) - kendi.reduce((t, f) => t + Number(f.miktar), 0)) * 1000) / 1000;
+    return kalan > 0 ? [{ ...b, miktar: String(kalan) }] : [];
+  });
+}
+function FasonaGidecekler({ fasonlar, bakiyeler, malzemeBagi }: { fasonlar: readonly AlanFasonu[]; bakiyeler: readonly BakiyeSatiri[]; malzemeBagi: (b: BakiyeSatiri) => ReactNode }) {
+  const satiri = (f: AlanFasonu) => bakiyeler.find((b) => b.id === f.bakiyeId);
+  const sutunlar: Sutun<AlanFasonu>[] = [
+    { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: (f) => { const b = satiri(f); return b === undefined ? '—' : malzemeBagi(b); } },
+    { anahtar: 'emir', baslik: 'Üretim emri', kirilmaz: true, hucre: (f) => f.emirNo ?? '—' },
+    { anahtar: 'fason', baslik: 'Fason', kes: true, hucre: (f) => (f.kapali ? <Rozet ton="uyari">Fasonu kalktı, geri alın</Rozet> : `OP ${String(f.opNo)}${f.adim === null ? '' : ` ${f.adim}`}`) },
+    { anahtar: 'firma', baslik: 'Firma', kes: true, hucre: (f) => (f.kapali ? '—' : f.firmaAd ?? 'Seçilmedi') },
+    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (f) => <strong>{miktarMetni(f.miktar)}</strong> },
+  ];
+  return (
+    <Kart baslik="Fasona gidecek">
+      <Tablo etiket="Fasona gidecek" kip="kaydir" sutunlar={sutunlar} satirlar={fasonlar} satirAnahtari={(f) => `${String(f.bakiyeId)}:${f.emirNo ?? ''}:${String(f.opNo)}`} />
+    </Kart>
+  );
+}
+
 // Kör sayım (1279 a): sayım kipinde sistem miktarı gizlenir ve sunucuya gitmez; sunucu kendisi okur. Onaya giden fark stoğa
 // yazılmaz, Sayım onaylarında onay bekler.
 export function KonumAyrinti() {
@@ -115,6 +141,8 @@ export function KonumAyrinti() {
   if (k.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(k.error)} yenile={() => void k.refetch()} />;
   const { konum, bakiyeler, haritaYeri, zemin } = k.data;
   const pasif = tanimlar ? k.data.pasif : null;
+  const fasonlar = k.data.fasonlar ?? [];
+  const oteki = sayiyor ? bakiyeler : fasonsuzKalan(bakiyeler, fasonlar);
   const malzemeBagi = (b: BakiyeSatiri) => <Link to={`/stok/malzemeler/${b.malzemeId}`}>{b.malzemeAd ?? `Kart ${b.malzemeId}`}</Link>;
   const sutunlar: Sutun<BakiyeSatiri>[] = [
     { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: malzemeBagi, csv: (b) => b.malzemeAd ?? `Kart ${b.malzemeId}` },
@@ -139,9 +167,10 @@ export function KonumAyrinti() {
       ] satisfies Sekme<KonumBolumu>[]} />
       {bolum === 'hareketler' && <KonumHareketleri id={id} />}
       {bolum === 'sayim' && !sayiyor && <KonumSayimlari id={id} sonSayim={konum.sonSayim} saymayaBasla={bakiyeler.length > 0 ? () => setSayiyor(true) : null} />}
-      {bolum === 'malzemeler' && <Kart baslik="Gözdeki stok" sag={sayiyor && <Dugme simge="list" onClick={() => bolumSec('sayim')}>Sayıma dön</Dugme>}>
+      {bolum === 'malzemeler' && !sayiyor && fasonlar.length > 0 && <FasonaGidecekler fasonlar={fasonlar} bakiyeler={bakiyeler} malzemeBagi={malzemeBagi} />}
+      {bolum === 'malzemeler' && <Kart baslik={!sayiyor && fasonlar.length > 0 ? 'Müşteriye gidecek' : 'Gözdeki stok'} sag={sayiyor && <Dugme simge="list" onClick={() => bolumSec('sayim')}>Sayıma dön</Dugme>}>
         {sayiyor && <p className="tc-stok-not">Sayım sürüyor; sistem miktarı sayım bitince görünür.</p>}
-        <Tablo etiket="Gözdeki stok" kip="kaydir" sutunlar={sutunlar} satirlar={gozdekiStokAra(bakiyeler, ara)} satirAnahtari={(b) => b.id} bosMesaj={bakiyeler.length > 0 ? 'Aramaya uyan stok yok.' : 'Bu konum boş.'} {...arac(bakiyeler.length)} />
+        <Tablo etiket="Gözdeki stok" kip="kaydir" sutunlar={sutunlar} satirlar={gozdekiStokAra(oteki, ara)} satirAnahtari={(b) => b.id} bosMesaj={oteki.length > 0 ? 'Aramaya uyan stok yok.' : 'Bu konum boş.'} {...arac(bakiyeler.length)} />
       </Kart>}
       {bolum === 'sayim' && sayiyor && <Kart baslik="Kör sayım" sag={<>
         <Dugme simge="x" onClick={() => { komut.reset(); sayimiBitir(); }}>Vazgeç</Dugme>

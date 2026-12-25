@@ -1,0 +1,63 @@
+import { useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { FasonTasiCevabi, FasonTasiGovdesi, FasonTasimaCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { Dugme, DurumKutusu, Girdi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
+import { api } from '../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
+import { useTeslimEtiketi } from './teslim-etiketi.tsx';
+
+const kaynakAdi = (k: FasonTasimaCevabi['kaynaklar'][number]): string => `${k.ad}${k.dallar.length > 0 ? ` · OP ${k.dallar.join(', ')} parçası` : ''} · ${String(k.kalan)} adet`;
+
+// 5031: fasona gidecek parça sevkiyat alanında bekler. Depo ve terminal aynı pencereyle taşır; adet, ekranın gördüğü kalanla birlikte gider,
+// o arada başkası taşıdıysa sunucu reddeder ve pencere yeni kalanı gösterir.
+export function FasonTasimaPenceresi({ isEmriId, kapat }: { isEmriId: number; kapat: () => void }) {
+  const b = useQuery({ queryKey: anahtarlar.ayrinti('fason-tasima', isEmriId), queryFn: () => api.get<FasonTasimaCevabi>(`/stok/fason-adimlari/${String(isEmriId)}/tasima`) });
+  const [kaynakSirasi, setKaynakSirasi] = useState(0);
+  const [alan, setAlan] = useState<string | null>(null);
+  const [adet, setAdet] = useState<string | null>(null);
+  const [kaynakKimligi] = useState(() => yeniIstekKimligi());
+  const yazilan = useRef<FasonTasiCevabi | null>(null);
+  const etiketle = useTeslimEtiketi();
+  const { komut, onayPenceresi } = useStokKomutu(
+    (g: FasonTasiGovdesi) => korumaliPost<FasonTasiCevabi>(`/stok/fason-adimlari/${String(isEmriId)}/alana-tasi`, g).then((c) => { yazilan.current = c; return c; })
+      .catch((h: unknown) => { setAdet(null); void b.refetch(); throw h; }),
+    'Parça sevkiyat alanına alındı.', () => { if (yazilan.current !== null) etiketle(yazilan.current.teslimler); kapat(); });
+  const d = b.data;
+  const kaynaklar = d?.kaynaklar.filter((k) => k.alinir) ?? [];
+  const kaynak = kaynaklar[kaynakSirasi] ?? kaynaklar[0];
+  const hedef = alan ?? (d?.alanlar.length === 1 ? String(d.alanlar[0]!.konumId) : '');
+  const girilen = adet ?? (kaynak ? String(kaynak.kalan) : '');
+  const sayi = /^\d+$/.test(girilen.trim()) ? Number(girilen) : 0;
+  const fazla = kaynak !== undefined && sayi > kaynak.kalan;
+  const engel = !d ? null
+    : d.alanlar.length === 0 ? 'Fabrika Haritası’nda sevkiyat alanı tanımlı değil. Parça yerinde kalır, fasona oradan da gönderilir.'
+    : d.kaynaklar.length === 0 ? (d.alanda > 0 ? `Gidecek ${String(d.alanda)} adet zaten sevkiyat alanında.` : 'Taşınacak parça yok; az önce taşınmış ya da gönderilmiş olabilir.')
+    : kaynak === undefined ? `Parça ${d.kaynaklar.map((k) => k.ad).join(', ')} yerinde; oradan taşımaya yetkiniz yok.` : null;
+  return (
+    <Pencere acik kapat={kapat} baslik={d ? `Sevkiyat alanına al: ${d.emirNo}` : 'Sevkiyat alanına al'} tur="yan"
+      alt={<Dugme tur="birincil" simge="pallet" disabled={!d || engel !== null || hedef === '' || sayi <= 0 || fazla} yukleniyor={komut.isPending}
+        onClick={() => { if (kaynak) komut.mutate({ kaynakKonumId: kaynak.konumId, malzemeId: kaynak.malzemeId, statuId: kaynak.statuId, hedefKonumId: Number(hedef), adet: sayi, gorulenKalan: kaynak.kalan, kaynakKimligi }); }}>Sevkiyat alanına al</Dugme>}>
+      {b.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(b.error)} yenile={() => void b.refetch()} />
+        : !d ? <DurumKutusu durum="yukleniyor" />
+        : (
+          <div className="tc-stok-form">
+            <dl className="tc-stok-okunan-liste">
+              <div><dt>Fason</dt><dd>OP {d.opNo}{d.adim === null ? '' : ` ${d.adim}`}</dd></div>
+              <div><dt>Firma</dt><dd>{d.firmaAd ?? 'Seçilmedi'}</dd></div>
+              <div><dt>Alanda</dt><dd>{d.alanda} adet</dd></div>
+            </dl>
+            {engel !== null || kaynak === undefined ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{engel}</p> : <>
+              {kaynaklar.length === 1 ? <dl className="tc-stok-okunan-liste"><div><dt>Nereden</dt><dd>{kaynakAdi(kaynak)}</dd></div></dl>
+                : <Secim etiket="Nereden" value={String(kaynaklar.indexOf(kaynak))} onChange={(e) => { setKaynakSirasi(Number(e.target.value)); setAdet(null); }} secenekler={kaynaklar.map((k, i) => ({ deger: String(i), baslik: kaynakAdi(k) }))} />}
+              {d.alanlar.length === 1 ? <dl className="tc-stok-okunan-liste"><div><dt>Nereye</dt><dd>{d.alanlar[0]!.ad}</dd></div></dl>
+                : <Secim etiket="Nereye" value={hedef} onChange={(e) => setAlan(e.target.value)} secenekler={[{ deger: '', baslik: 'Sevkiyat alanı seçin' }, ...d.alanlar.map((a) => ({ deger: String(a.konumId), baslik: a.ad }))]} />}
+              <Girdi etiket="Adet" inputMode="numeric" value={girilen} onChange={(e) => setAdet(e.target.value)} {...(fazla ? { hata: `Burada ${String(kaynak.kalan)} adet var.` } : {})} />
+            </>}
+          </div>
+        )}
+      {onayPenceresi}
+    </Pencere>
+  );
+}
