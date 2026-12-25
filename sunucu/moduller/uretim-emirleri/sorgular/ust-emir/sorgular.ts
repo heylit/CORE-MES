@@ -388,12 +388,19 @@ export function hataliKoluIptalYaz(db: Db, id: number, surum: number): Promise<{
       WHERE id = $1 AND surum = $2 AND durum IN ('taslak', 'planli') RETURNING id`, [id, surum]);
 }
 
-// Birleşme adımının op numarası kaynakta kalır: hedef o adıma gelen sağlamı buradan sayar (UE-PB7).
-export function birlesenPartiyiKapat(db: Db, id: number, hedefId: number, surum: number, birlesmeOpNo: number): Promise<{ id: number } | null> {
+// Dalın parçasını taşıyan kol ayrı ilerleyince adedi mamule çevrilir; sürümünü birleşme planının yazımı artırır.
+export function parcaKolunuMamuleCevir(db: Db, id: number, adet: number): Promise<unknown> {
+  return db.sorgu('UPDATE uretim_emri SET adet = $2, parca_emir_id = NULL, parca_carpani = NULL WHERE id = $1', [id, adet]);
+}
+
+// Birleşme adımının op numarası kaynakta kalır: hedef o adıma gelen sağlamı buradan sayar (UE-PB7). parcaKalir: kol dalda iş yapıp üste döndü,
+// parçası üstün parçasıdır; yapmadan dönen ya da kardeşine katılan kolun ayrılığı biter.
+export function birlesenPartiyiKapat(db: Db, id: number, hedefId: number, surum: number, birlesmeOpNo: number, parcaKalir: boolean): Promise<{ id: number } | null> {
   return db.tek(
-    `UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2, birlesme_op_no = $4, surum = surum + 1
+    `UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2, birlesme_op_no = $4, surum = surum + 1,
+            parca_emir_id = CASE WHEN $5 THEN parca_emir_id END, parca_carpani = CASE WHEN $5 THEN parca_carpani END
       WHERE id = $1 AND surum = $3 RETURNING id`,
-    [id, hedefId, surum, birlesmeOpNo],
+    [id, hedefId, surum, birlesmeOpNo, parcaKalir],
   );
 }
 
@@ -464,19 +471,23 @@ export function emirlereBirlesenKollar(db: Db, hedefIdleri: readonly number[]): 
   );
 }
 
-// 5069: adedi parça olan hatalı kolları emir başına. kaynak: parça bu emirden ayrıldı (adımı burada yapılmadı); gelir: kol bu emre katılır.
-// Kolun son adımından ayrılan parça kardeş koldur: kaynağı kol, katılacağı yer üst emirdir. sira: hatalı adımın bu emirdeki sırası. cikan: kolun
-// getirdiği parça, katılana kadar null. Hatalı kaydı koldan sonra yazılır; o ana kadar adım kolun kopyasından okunur. Kaydı iptal edilen kolun
-// parçası emre dönmüştür, gelmez.
+// 5069, 5164: adedi parça olan kollar emir başına. kaynak: parça bu emirden ayrıldı (adımı burada yapılmadı); gelir: kol bu emre katılır.
+// Kolun son adımından ayrılan parça kardeş koldur: kaynağı kol, katılacağı yer üst emirdir. sira: ayrıldığı adımın bu emirdeki sırası: hatalı
+// parçada hatalı adım, planlamanın kolunda bölünme sırası. siralar: bu emrin adımlarından kolun yaptıkları. cikan: kolun getirdiği parça, katılana
+// kadar null. Hatalı kaydı koldan sonra yazılır; o ana kadar adım kolun kopyasından okunur. Kaydı iptal edilen kolun parçası emre dönmüştür, gelmez.
 export interface ParcaKoluSatiri {
   emirId: number; id: number; kaynak: boolean; gelir: boolean; sira: number | null; birlesmeOpNo: number | null; adet: number; carpan: number; acik: boolean; cikan: number | null;
+  siralar: number[];
 }
 export function parcaKollariGetir(db: Db, emirIdleri: readonly number[]): Promise<ParcaKoluSatiri[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<ParcaKoluSatiri>(
-    `SELECT x.id AS "emirId", k.id, k.parca_emir_id = x.id AS kaynak, COALESCE(k.birlestigi_emir_id, k.ust_emir_id) = x.id AS gelir,
-            (SELECT a.sira FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = x.id AND a.op_no = COALESCE(h.op_no,
-              (SELECT i.op_no FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = k.id ORDER BY i.sira DESC LIMIT 1))) AS sira,
+    `SELECT p.*, ARRAY(SELECT a.sira FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = p."emirId" AND (a.sira = p.sira OR (a.tur = 'rota' AND a.sira > p.sira
+                         AND (p."birlesmeOpNo" IS NULL OR a.op_no < p."birlesmeOpNo") AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = p.id AND i.op_no = a.op_no)))
+                        ORDER BY a.sira) AS siralar
+       FROM (SELECT x.id AS "emirId", k.id, k.parca_emir_id = x.id AS kaynak, COALESCE(k.birlestigi_emir_id, k.ust_emir_id) = x.id AS gelir,
+            CASE WHEN h.op_no IS NULL AND k.ust_emir_id = x.id THEN k.bolunme_sira ELSE (SELECT a.sira FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = x.id AND a.op_no = COALESCE(h.op_no,
+              (SELECT i.op_no FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = k.id ORDER BY i.sira DESC LIMIT 1))) END AS sira,
             k.birlesme_op_no AS "birlesmeOpNo", k.adet, k.parca_carpani AS carpan, k.durum NOT IN ('iptal', 'bitti') AS acik,
             CASE WHEN k.birlestigi_emir_id IS NOT NULL THEN COALESCE((SELECT i.saglam_adet FROM uretim_emirleri_is_emri i
               WHERE i.uretim_emri_id = k.id AND i.durum = 'tamam' ORDER BY i.sira DESC LIMIT 1), k.adet) END AS cikan
@@ -484,7 +495,7 @@ export function parcaKollariGetir(db: Db, emirIdleri: readonly number[]): Promis
        JOIN unnest($1::int[]) x(id) ON x.id IN (k.parca_emir_id, COALESCE(k.birlestigi_emir_id, k.ust_emir_id))
        LEFT JOIN LATERAL (SELECT i.op_no, h.iptal_zamani FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
                            WHERE h.hedef_emir_id = k.id AND h.uretim_emri_id <> k.id ORDER BY h.id LIMIT 1) h ON true
-      WHERE k.parca_emir_id IS NOT NULL AND h.iptal_zamani IS NULL ORDER BY k.id`,
+      WHERE k.parca_emir_id IS NOT NULL AND h.iptal_zamani IS NULL) p ORDER BY p.id`,
     [[...new Set(emirIdleri)]],
   );
 }
