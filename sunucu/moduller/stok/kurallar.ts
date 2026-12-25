@@ -500,8 +500,9 @@ export function kaliteKarariHareketiMi(h: { kaynakKaliteDurumu: KaliteDurumu | n
   return h.kaynakKaliteDurumu !== null && h.hedefKaliteDurumu !== null && h.kaynakKaliteDurumu !== h.hedefKaliteDurumu;
 }
 // Ürün sevkinin hareket açıklaması (235 a); iş kimliği açıklamadan okunur.
+export const URUN_SEVKI = 'Ürün sevki · iş ';
 export const sevkAciklamasi = (isId: number, emirNo: string, adim: 'yola' | 'teslim'): string =>
-  `Ürün sevki · iş ${String(isId)} · emir ${emirNo} · ${adim === 'yola' ? 'yola çıktı' : 'teslim edildi'}`;
+  `${URUN_SEVKI}${String(isId)} · emir ${emirNo} · ${adim === 'yola' ? 'yola çıktı' : 'teslim edildi'}`;
 const SEVK_TESLIMI = /^Ürün sevki · iş (\d+) · emir .+ · teslim edildi(?: · red parça)?$/;
 // Hareket bir ürün sevkinin teslim çıkışıysa işin kimliği; değilse null.
 export function sevkTeslimIsi(h: { tur: string; cikisNedeni: string | null; aciklama: string | null }): number | null {
@@ -2398,27 +2399,57 @@ export function sevkAdediBinde(adet: string): bigint | null {
   return kesir.length > 3 ? null : binde(kesir === '' ? p[1]! : `${p[1]!}.${kesir}`);
 }
 
+// Fasona giden parçanın istasyondan sonra arandığı yerler. Sevkiyat alanı ayrı bir liste ister: rafa yerleştirme, öneri ve ayırma orayı yer saymaz.
+export interface FasonKaynakYerleri { turler: readonly KonumTuru[]; istasyonlar: readonly number[]; konumlar: readonly number[] }
+export const FASON_ALANI: FasonKaynakYerleri = { turler: ['sevkiyat'], istasyonlar: [], konumlar: [] };
+
+// 5031: açık fason adımının gideceği parça müşteriye çıkmaz. gidecek: önceki adımın sağlamından firmaya gitmeyen (stok miktarı, binde). Satırlar
+// adımın partilerinin duran parçasıdır; işin kendi parçası üst işinkinden önce, sonra sıra: önceki adımın yeri, sevkiyat alanı, depo.
+// Parça son hâldeki ürünle aynı görünüyorsa (biten verilir) duranın bitmiş kısmı ayrılmaz; bitmiş olan önce, fasona gidecek parçanın duramayacağı
+// yerde sayılır. Yalnız gidebilecek kalite (serbest, şartlı) ayrılır, karantinadaki parça gitmez.
+export interface FasonaAyrilacakSatir { kendi: boolean; sira: 0 | 1 | 2 | null; kaliteDurumu: KaliteDurumu; konumTuru: KonumTuru; serbest: bigint }
+export function fasonaAyir<T extends FasonaAyrilacakSatir>(satirlar: readonly T[], gidecek: bigint, biten: bigint | null): { satir: T; miktar: bigint }[] {
+  const gidebilir = satirlar.filter((s) => s.serbest > 0n && s.konumTuru !== 'karantina' && (s.kaliteDurumu === 'serbest' || s.kaliteDurumu === 'sartli'));
+  const adaylar = gidebilir.filter((s) => s.sira !== null);
+  const topla = (l: readonly T[]): bigint => l.reduce((t, s) => t + s.serbest, 0n);
+  // Gidemeyen parça (red, karar bekleyen, karantina) bitmişlerden sayılır: hangisinden olduğu bilinmez, fasona gidecek müşteriye çıkmasın.
+  const bitenBurada = biten === null ? 0n : biten - topla(satirlar.filter((s) => s.serbest > 0n && !gidebilir.includes(s))) - topla(gidebilir.filter((s) => s.sira === null));
+  const duran = topla(adaylar) - (bitenBurada > 0n ? bitenBurada : 0n);
+  let kalan = duran < gidecek ? duran : gidecek;
+  const sonuc: { satir: T; miktar: bigint }[] = [];
+  for (const satir of [...adaylar].sort((a, b) => Number(b.kendi) - Number(a.kendi) || a.sira! - b.sira!)) {
+    if (kalan <= 0n) break;
+    const miktar = satir.serbest < kalan ? satir.serbest : kalan;
+    sonuc.push({ satir, miktar });
+    kalan -= miktar;
+  }
+  return sonuc;
+}
+
 // 147 b: karar bekleyen ve karantinadaki parça sevk edilmez; red parça uyarıyla çıkar. 1222 a: açık uygunsuzluğu (NCR) olan parti
 // sevk edilmez; red parça serbest ve şartlı bitmeden alınmaz. Bunun dışında bakiyeler verilen sırayla (öncelik çağıranda) tüketilir;
-// yolda teslime ayrılan dokunulmaz. Yetmezse eksik, kalite yüzünden ve açık NCR yüzünden alınamayan miktar döner.
-export interface SevkBakiyesi { konumId: number; konumTuru: KonumTuru; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string }
+// yolda teslime ayrılan dokunulmaz. Yetmezse eksik; kalite, açık NCR ve fasona gidecek olduğu için alınamayan miktar döner.
+export interface SevkBakiyesi { konumId: number; konumTuru: KonumTuru; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; fasonaAyrilan?: bigint }
 export function sevkKaynaklariSec(
   bakiyeler: readonly SevkBakiyesi[], istenen: bigint, acikNcrPartileri: ReadonlySet<number> = new Set(),
-): { secim: (SevkBakiyesi & { alinan: bigint })[]; eksik: bigint; engelli: bigint; ncrEngelli: bigint } {
+): { secim: (SevkBakiyesi & { alinan: bigint })[]; eksik: bigint; engelli: bigint; ncrEngelli: bigint; fasonaAyrilan: bigint } {
   const secim: (SevkBakiyesi & { alinan: bigint })[] = [];
-  let kalan = istenen, engelli = 0n, ncrEngelli = 0n;
+  let kalan = istenen, engelli = 0n, ncrEngelli = 0n, fasonaAyrilan = 0n;
   const sirali = [...bakiyeler.filter((b) => b.kaliteDurumu !== 'red'), ...bakiyeler.filter((b) => b.kaliteDurumu === 'red')];
   for (const b of sirali) {
     const serbest = binde(b.miktar) - binde(b.ayrilan);
     if (serbest <= 0n) continue;
     if (b.partiId !== null && acikNcrPartileri.has(b.partiId)) { ncrEngelli += serbest; continue; }
     if (b.kaliteDurumu === 'karar_bekliyor' || b.konumTuru === 'karantina') { engelli += serbest; continue; }
-    if (kalan === 0n) continue;
-    const alinan = serbest < kalan ? serbest : kalan;
+    const ayrilan = b.fasonaAyrilan ?? 0n;
+    fasonaAyrilan += ayrilan;
+    const bos = serbest - ayrilan;
+    if (kalan === 0n || bos <= 0n) continue;
+    const alinan = bos < kalan ? bos : kalan;
     secim.push({ ...b, alinan });
     kalan -= alinan;
   }
-  return { secim, eksik: kalan, engelli, ncrEngelli };
+  return { secim, eksik: kalan, engelli, ncrEngelli, fasonaAyrilan };
 }
 
 // ---- Kişi kodu (299 b): teslim alacak kişinin gösterdiği, sunucu anahtarıyla imzalı ve kısa süre geçerli kod ------------------

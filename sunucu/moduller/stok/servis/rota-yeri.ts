@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { ADIM_YERI_TURLERI, isEmriYerleri } from '../../rota/disari.ts';
 import { adimKokleri, emirAdimlari, type EmirAdimi, kabulEdilenKaliteAdimlari, usttenGelenOnculler } from '../../uretim-emirleri/disari.ts';
 import * as sorgular from '../sorgular.ts';
+import { akisAraAlanlari } from '../sorgular/uretim-akisi/sorgular.ts';
 
 // 4248 R (D7c), 4338: adımın rota yerleri, emrin rota kopyasından (rota_is_emri_yeri). Rotada seçilen yer her zaman geçer.
 // - Giriş: adımın giriş yeri; yoksa tek öncülü (fason değilse) parçayı bıraktığı yerden verir: öncülün çıkış yeri, yoksa istasyonu.
@@ -95,4 +96,11 @@ export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: numb
     });
   });
   return sonuc;
+}
+// Önceki adımın parçasının istasyonu dışında bırakıldığı yerler: rotada seçilen yer (istasyon, ara alan) ve akıştan bırakılan ara alan.
+export async function birakilanYerler(db: Db, adim: { isEmriId: number; uretimEmriId: number }): Promise<number[]> {
+  const rota = (await adimRotaYerleri(db, [adim])).get(adim.isEmriId);
+  const araAlanlar: number[] = [];
+  for (const id of [adim.uretimEmriId, ...rota?.ustEmirler ?? []]) araAlanlar.push(...await akisAraAlanlari(db, id));
+  return [...new Set([...rota?.tuketimKonumlari ?? [], ...araAlanlar])];
 }
