@@ -29,7 +29,7 @@ import { siparisKalemiKilidi } from './sorgular.ts';
 // Fazlayı kuran sevkler gerçek uçla, sorulan soru onaylanarak ya da (eski kayıt) onay satırı silinerek yazılır. Veriler uydurmadır (ORN-).
 const PAROLA = 'dogru-parola-1';
 const GOC_KLASORU = fileURLToPath(new URL('../../gocler/', import.meta.url));
-const GOC = '20261225090503_sevkiyat_fazla_onayi_aciklama.sql';
+const GOC = '20261225160626_sevkiyat_fazla_onayi_aciklama.sql';
 interface Cevap { kod?: string; mesaj?: string; ayrinti?: unknown; is?: { id: number } }
 interface Yanit<T = Cevap> { durum: number; govde: T }
 
