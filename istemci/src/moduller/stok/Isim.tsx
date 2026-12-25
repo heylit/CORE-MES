@@ -277,7 +277,7 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
     gonder: govde((g) => <Gonder parcalar={g.gonder} isVar={uretimEmriId !== null} bas={bas} kapali={eski} />),
     // Okunamadıysa nedeni yukarıdaki bölümde yazar.
     diger: okuma.hal === 'var' ? <Diger g={okuma.gorunum} bas={bas} kapali={eski} /> : null,
-    pencere: <>{alanaGiden !== null && <FasonTasimaPenceresi isEmriId={alanaGiden} kapat={() => { setAlanaGiden(null); }} />}{teslim.pencere}{kontrol.pencere}{cek.onayPenceresi}{iste.onayPenceresi}{kabulden.onayPenceresi}{gonderim.onayPenceresi}{iptal.onayPenceresi}</>,
+    pencere: <>{alanaGiden !== null && <FasonTasimaPenceresi soz="götür" isEmriId={alanaGiden} kapat={() => { setAlanaGiden(null); }} />}{teslim.pencere}{kontrol.pencere}{cek.onayPenceresi}{iste.onayPenceresi}{kabulden.onayPenceresi}{gonderim.onayPenceresi}{iptal.onayPenceresi}</>,
   };
 }
 

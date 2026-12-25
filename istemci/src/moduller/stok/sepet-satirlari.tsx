@@ -347,7 +347,7 @@ function FasonAlanaGotur({ x, kilitli }: { x: IstasyonSepetiSatiri; kilitli: boo
   return (
     <>
       <Dugme tur="ikincil" simge="pallet" disabled={kilitli} onClick={() => { setAcik(true); }}>Sevkiyat alanına götür</Dugme>
-      {acik && <FasonTasimaPenceresi isEmriId={isEmriId} kapat={() => { setAcik(false); }} />}
+      {acik && <FasonTasimaPenceresi soz="götür" isEmriId={isEmriId} kapat={() => { setAcik(false); }} />}
     </>
   );
 }

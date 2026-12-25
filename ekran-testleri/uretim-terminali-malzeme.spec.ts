@@ -124,11 +124,11 @@ test.describe('işin malzemesi', () => {
       const ad = `fason-${String(en)}${buyuk ? '-130' : ''}`;
       await page.screenshot({ path: bilgi.outputPath(`${ad}.png`) });
       await dugme.click();
-      const pencere = page.getByRole('dialog', { name: /^Sevkiyat alanına al/ });
+      const pencere = page.getByRole('dialog', { name: /^Sevkiyat alanına götür/ });
       await expect(pencere.getByLabel('Adet')).toHaveValue('4');
       expect(await tasma()).toBeLessThanOrEqual(0);
       await page.screenshot({ path: bilgi.outputPath(`${ad}-pencere.png`) });
-      await pencere.getByRole('button', { name: 'Sevkiyat alanına al' }).click();
+      await pencere.getByRole('button', { name: 'Sevkiyat alanına götür' }).click();
       await expect(pencere).toHaveCount(0);
       expect(govdeler).toMatchObject([{ kaynakKonumId: 40, hedefKonumId: 90, adet: 4, gorulenKalan: 4 }]);
     });

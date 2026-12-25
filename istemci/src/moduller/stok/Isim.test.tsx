@@ -152,7 +152,7 @@ describe('4868 İşim ekranı', () => {
     expect(ekran!.acik).toBe(true);
     await act(async () => { expect(await ekran!.okut('TS:1')).toMatchObject({ hal: 'once-malzeme' }); });
     expect(yazilan(i)).toEqual([]);
-    fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına al' }));
+    fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına götür' }));
     await waitFor(() => { expect(ekran!.acik).toBe(false); });
     expect(yazilan(i)).toMatchObject([['/stok/fason-adimlari/70/alana-tasi', { kaynakKonumId: 23, hedefKonumId: 90, adet: 12, gorulenKalan: 12 }]]);
   });

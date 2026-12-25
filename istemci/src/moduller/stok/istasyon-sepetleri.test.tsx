@@ -267,7 +267,7 @@ describe('çıkan sepet tek başına (1337 a)', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Sevkiyat alanına götür' }));
       const p = within(await screen.findByRole('dialog'));
       expect((await p.findByLabelText<HTMLInputElement>('Adet')).value).toBe('4');
-      fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına al' }));
+      fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına götür' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(istekler.find((i) => i.yontem === 'POST')).toMatchObject({ yol: '/stok/fason-adimlari/70/alana-tasi', govde: { hedefKonumId: 90, adet: 4, gorulenKalan: 4 } });
     });

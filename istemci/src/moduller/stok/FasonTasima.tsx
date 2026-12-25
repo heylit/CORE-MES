@@ -12,7 +12,9 @@ const kaynakAdi = (k: FasonTasimaCevabi['kaynaklar'][number]): string => `${k.ad
 
 // 5031: fasona gidecek parça sevkiyat alanında bekler. Depo ve terminal aynı pencereyle taşır; adet, ekranın gördüğü kalanla birlikte gider,
 // o arada başkası taşıdıysa sunucu reddeder ve pencere yeni kalanı gösterir.
-export function FasonTasimaPenceresi({ isEmriId, kapat }: { isEmriId: number; kapat: () => void }) {
+// soz: açan düğmenin sözü; depo parçayı alana alır, operatör götürür.
+export function FasonTasimaPenceresi({ isEmriId, kapat, soz = 'al' }: { isEmriId: number; kapat: () => void; soz?: 'al' | 'götür' }) {
+  const ad = `Sevkiyat alanına ${soz}`;
   const b = useQuery({ queryKey: anahtarlar.ayrinti('fason-tasima', isEmriId), queryFn: () => api.get<FasonTasimaCevabi>(`/stok/fason-adimlari/${String(isEmriId)}/tasima`) });
   const [kaynakSirasi, setKaynakSirasi] = useState(0);
   const [alan, setAlan] = useState<string | null>(null);
@@ -36,9 +38,9 @@ export function FasonTasimaPenceresi({ isEmriId, kapat }: { isEmriId: number; ka
     : d.kaynaklar.length === 0 ? (d.alanda > 0 ? `Gidecek ${String(d.alanda)} adet zaten sevkiyat alanında.` : 'Taşınacak parça yok; az önce taşınmış ya da gönderilmiş olabilir.')
     : kaynak === undefined ? `Parça ${d.kaynaklar.map((k) => k.ad).join(', ')} yerinde; oradan taşımaya yetkiniz yok.` : null;
   return (
-    <Pencere acik kapat={kapat} baslik={d ? `Sevkiyat alanına al: ${d.emirNo}` : 'Sevkiyat alanına al'} tur="yan"
+    <Pencere acik kapat={kapat} baslik={d ? `${ad}: ${d.emirNo}` : ad} tur="yan"
       alt={<Dugme tur="birincil" simge="pallet" disabled={!d || engel !== null || hedef === '' || sayi <= 0 || fazla} yukleniyor={komut.isPending}
-        onClick={() => { if (kaynak) komut.mutate({ kaynakKonumId: kaynak.konumId, malzemeId: kaynak.malzemeId, statuId: kaynak.statuId, hedefKonumId: Number(hedef), adet: sayi, gorulenKalan: kaynak.kalan, kaynakKimligi }); }}>Sevkiyat alanına al</Dugme>}>
+        onClick={() => { if (kaynak) komut.mutate({ kaynakKonumId: kaynak.konumId, malzemeId: kaynak.malzemeId, statuId: kaynak.statuId, hedefKonumId: Number(hedef), adet: sayi, gorulenKalan: kaynak.kalan, kaynakKimligi }); }}>{ad}</Dugme>}>
       {b.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(b.error)} yenile={() => void b.refetch()} />
         : !d ? <DurumKutusu durum="yukleniyor" />
         : (
@@ -46,7 +48,7 @@ export function FasonTasimaPenceresi({ isEmriId, kapat }: { isEmriId: number; ka
             <dl className="tc-stok-okunan-liste">
               <div><dt>Fason</dt><dd>OP {d.opNo}{d.adim === null ? '' : ` ${d.adim}`}</dd></div>
               <div><dt>Firma</dt><dd>{d.firmaAd ?? 'Seçilmedi'}</dd></div>
-              <div><dt>Sevk alanında</dt><dd>{d.alanda} adet</dd></div>
+              <div><dt>Sevkiyat alanında</dt><dd>{d.alanda} adet</dd></div>
             </dl>
             {engel !== null || kaynak === undefined ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{engel}</p> : <>
               {kaynaklar.length === 1 ? <dl className="tc-stok-okunan-liste"><div><dt>Nereden</dt><dd>{kaynakAdi(kaynak)}</dd></div></dl>
