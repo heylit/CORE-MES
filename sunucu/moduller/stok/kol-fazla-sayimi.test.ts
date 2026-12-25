@@ -172,6 +172,20 @@ describe('stok: bölünen işte fazla sayımın eksisi yalnız sayanındır (ger
     assert.deepEqual([await alinan(e.kol), await alinan(e.ust), await alinan(e.kardes)], [[3, 0], [3, 0], [2, 0]]);
     await denge();
   });
+  test('boşta kalan parça iki bölünmüş işe birden sayılmaz; ikinci işin fazla sayan kolu kardeşini kesmez', async () => {
+    const { e, ist, l } = await kur({ girisli: true });
+    const b = await isAc(8, ist, l);
+    const bKol = { ...b, id: await kolAyir(b.id, 3) };
+    const bKardes = { ...b, id: await kolAyir(b.id, 2) };
+    await olur(istek('yonetici', 'POST', '/stok/rezerve-kaldir', { malzemeId: yer.hm, statuId: statu.get(10), uretimEmriId: e.c.id, miktar: '1', neden: 'Deneme' }));
+    await tx((db) => rezerveDegistir(db, { malzemeId: yer.hm, statuId: statu.get(10)!, uretimEmriId: e.kardes.id, fark: 1000n }));
+    await almadanSay(e.kol, 4);
+    await almadanSay(bKol, 4);
+    for (const [x, n] of [[e.ust, 3], [e.kardes, 2], [b, 3], [bKardes, 2]] as const) { await getir(x, n, ist, l); await almadanSay(x, n); }
+    assert.deepEqual([await alinan(e.ust), await alinan(e.kol), await alinan(e.kardes)], [[3, 0], [3, 1], [2, 0]]);
+    assert.deepEqual([await alinan(b), await alinan(bKol), await alinan(bKardes)], [[3, 0], [3, 1], [2, 0]]);
+    await denge();
+  });
   test('K5, K6, E6: payı kadar almadan sayan kolun eksisi üstün parçası gelince kapanır; kardeşinin fazlası kapanmaz', async () => {
     const { e, ist, l } = await kur({ girisli: true });
     await almadanSay(e.kol, 3);
