@@ -11,7 +11,7 @@ import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, ty
 import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOrani, gelenOrani, havuzAkisi, havuzGeriPayi, havuzPayi, ihtiyacToplami } from '../kurallar.ts';
 import type { ElleVerilen, ReceteGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { type AdimBilgisi, acikRezerveler, adimBilgileri, adimCiktisi, adimStatusu, ayrilaniDevret, cikislariGeriAl, statuTasi, tasinanStatusu } from './uretim.ts';
+import { type AdimBilgisi, acikRezerveler, adimBilgileri, adimCiktisi, adimStatusu, ayrilaniDevret, cikislariGeriAl, statuTasi, tasinanStatusu, reworkYerleri } from './uretim.ts';
 import { lotaDevret } from './uretim-lotu.ts';
 
 // ---- 4235 (2522 a): doğrusal rotada elle verilen taşınanın havuz hesabı ---------------------------------------------------------------
@@ -176,7 +176,9 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
     const sonraki = !yabanci ? undefined : bilgi.emirAdimlari.slice(bilgi.emirAdimlari.findIndex((a) => a.opNo === bilgi.opNo) + 1)
       .flatMap((a) => [...bilgiler].filter(([, b]) => b.uretimEmriId === bilgi.uretimEmriId && b.opNo === a.opNo && !b.zincirDisi))[0]
       ?? anaAdimlar.find(([, b]) => !bilgi.oncekiOpNolari.includes(b.opNo));
-    const opNo = yabanci ? (sonraki === undefined ? bilgi.opNo : isteki.get(sonraki[0]) ?? sonraki[1].opNo)
+    // Tekrar adımından yeniden ayrılan parçanın önünde hatalı adım da görünür; hurdası yine o adımındır (5118).
+    const hataliOp = yabanci && (adetler.get(id)?.hurda ?? 0) > 0 ? (await reworkYerleri(db, birim))(id, bilgi) : null;
+    const opNo = yabanci ? hataliOp ?? (sonraki === undefined ? bilgi.opNo : isteki.get(sonraki[0]) ?? sonraki[1].opNo)
       : isteki.get(id) ?? (bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo;
     const k = kararlar.find((x) => x.isEmriId === id);
     const a = adetler.get(id);
