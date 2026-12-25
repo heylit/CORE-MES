@@ -251,7 +251,7 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
       return s;
     };
     // Yerde bitmiş işin parçası dururken artanın hesabı (4985) sabit sayıda okuma ekler; sayı parçayla ve işle büyümez.
-    assert.deepEqual([await olc(b.id, true), await olc(b.id, false)], [9, 8]);
+    assert.deepEqual([await olc(b.id, true), await olc(b.id, false)], [13, 12]);
     await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND statu_id = $3', [yer.hm, b.id, statu.get(10)]);
     await ret(yolla(a.id, 2, l1, { istasyonId: ist.id }), 1);
     const t = await gecti(yolla(a.id, 1, l1, { istasyonId: ist.id }));

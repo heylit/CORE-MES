@@ -44,6 +44,15 @@ describe('stok: artan parçanın öteki yolları (gerçek PostgreSQL)', { timeou
     const n = await tx((db) => numuneTeslimi(db, { uretimEmriId: b.id, isEmriId, istasyonId: ist.id, kisiId: kisiler.get('operator')!, adet: 1, kaynakKimligi: randomUUID(), hedefIstasyonId: yer.freze.id }));
     assert.deepEqual([Object.keys(n), await artanlar()], [['atlandi'], [[a.id, ist.konum, l1, 3]]]);
   });
+  test('5077 numune: artanın yanındaki açık işin parçası üçüncü işin numunesi olmaz', async () => {
+    const { a, b, ist, l1, l2 } = await artanli({ uretilen: 3 });
+    const c = await isAc(3, ist, l2, []);
+    const numune = async (e: number) => {
+      const isEmriId = await isEmriNo(e, 10);
+      return Object.keys(await tx((db) => numuneTeslimi(db, { uretimEmriId: e, isEmriId, istasyonId: ist.id, kisiId: kisiler.get('operator')!, adet: 1, kaynakKimligi: randomUUID(), hedefIstasyonId: yer.freze.id })));
+    };
+    assert.deepEqual([await numune(c.id), await numune(b.id), await artanlar()], [['atlandi'], ['teslim'], [[a.id, ist.konum, l1, 3]]]);
+  });
   test('K27 fason: B kendi parçasını gönderir, yetmeyeni artandan almaz', async () => {
     const { a, b, ist, l1, l2 } = await ayriLotlu();
     const gonder = async (adet: number) => {

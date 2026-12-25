@@ -57,6 +57,49 @@ describe('stok: bitmiş işten artan parçanın kapıları (gerçek PostgreSQL)'
     assert.deepEqual([await bakiye(freze().konum, l1), await bakiye(freze().konum, null), await artanlar()], [3, -1, [[a.id, freze().konum, l1, 3]]]);
     await denge();
   });
+  test('5077: artanın yanında başka açık işin parçası da durursa üçüncü iş artanı onaysız gönderemez; onlar kendi parçasını gönderir', async () => {
+    const { a, b, l1, l2, ist } = await artanli({ nerede: 'freze', uretilen: 3 });
+    await alindi(await gecti(yolla(b.id, 3, l1, { istasyonId: ist.id })), 3);
+    const c = await isAc(3, ist, l2, []);
+    const gonder = (e: number, adet: number) => yolla(e, adet, l1, { istasyonId: freze().id }, { hedef: ist.id });
+    for (const adet of [1, 3]) await reddedildi(gonder(c.id, adet), 400, ARTAN_ILETISI);
+    // Kendi payından fazlasında ileti emir seçtirir.
+    assert.equal((await gonder(b.id, 4)).durum, 400);
+    assert.deepEqual([await artanlar(), await bakiye(freze().konum, l1)], [[[a.id, freze().konum, l1, 3]], 6]);
+    await olur(ver(a.id, c.id, 1, { konum: freze().konum, parti: l1 }));
+    await gecti(gonder(b.id, 3));
+    assert.equal((await gonder(c.id, 2)).durum, 400, 'yalnız onaylanan kadar');
+    await gecti(gonder(c.id, 1));
+    assert.deepEqual(await artanlar(), [[a.id, freze().konum, l1, 2]]);
+    await denge();
+  });
+  test('5077: teslim almadan sayan işin yerde duran parçası da korunur; ayrılanı düşmüş olsa da', async () => {
+    const { a, b, l1, l2, ist } = await artanli({ uretilen: 3 });
+    const c = await isAc(3, ist, l2, []);
+    await almadanSay(b, 3);
+    assert.equal(await ayrilan(b.id), 0);
+    await reddedildi(yolla(c.id, 1, l1, { istasyonId: ist.id }), 400, ARTAN_ILETISI);
+    assert.deepEqual(await artanlar(), [[a.id, ist.konum, l1, 3]]);
+    await gecti(yolla(b.id, 3, l1, { istasyonId: ist.id }));
+  });
+  test('5077: onaylı eksi yazılmayan eski sayımda da öteki işin duran parçası korunur', async () => {
+    const { a: k, b, l1, l2, ist } = await artanli({ nerede: 'freze', uretilen: 3 });
+    await alindi(await gecti(yolla(b.id, 3, l1, { istasyonId: ist.id })), 3);
+    const [k0, c] = [await isAc(1, ist, l2), await isAc(3, ist, l2, [])];
+    await durumYaz(k0.id, 'bitti');
+    // B, bitmiş K0'ın lotsuz 3 parçasını saymış; kendi 3 parçası lotta durur, ayrılanı düşmüştür.
+    await tx(async (db) => {
+      const y = { malzemeId: yer.hm, miktar: '3', kisiId: kisiler.get('yonetici')!, partiId: null, partiSecimi: null };
+      const konumda = { malzemeId: yer.hm, konumId: freze().konum, partiId: null, statuId: statu.get(10)!, kaliteDurumu: 'serbest' } as const;
+      await hareketYaz(db, hareket({ ...y, tur: 'giris', girisKaynagi: 'uretim', uretimEmriId: k0.id, hedefKonumId: freze().konum, hedefStatuId: statu.get(10)!, hedefKaliteDurumu: 'serbest' }));
+      await bakiyeDegistir(db, { ...konumda, fark: 3000n });
+      await hareketYaz(db, hareket({ ...y, tur: 'cikis', cikisNedeni: 'uretime_sarf', uretimEmriId: b.id, kaynakKonumId: freze().konum, kaynakStatuId: statu.get(10)!, kaynakKaliteDurumu: 'serbest', onayliEksi: false }));
+      await bakiyeDegistir(db, { ...konumda, fark: -3000n });
+    });
+    await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = ANY($1::int[]) AND statu_id = $2', [[k0.id, k.id, b.id], statu.get(10)]);
+    await reddedildi(yolla(c.id, 1, l1, { istasyonId: freze().id }, { hedef: ist.id }), 400, ARTAN_ILETISI);
+    assert.deepEqual((await artanlar()).filter((x) => x[0] === k.id), [[k.id, freze().konum, l1, 3]]);
+  });
   test('K8: aynı yerdeki iki lotun artanı ayrı satırdır, seçilen lottan verilir', async () => {
     const ist = await istasyon('talasli');
     const [l1, l2] = [await lotAc(ist.konum, 2), await lotAc(ist.konum, 4)];

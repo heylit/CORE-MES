@@ -322,7 +322,9 @@ for (const paket of ['sepet', 'sayim'] as const) describe(`stok: şartlı kabul 
     const z = await emir(4, { ist: eski.ist, parti: eski.parti, baslamaz: true });
     const artan = await gonder(z, 2, { ...SARTLI, hedef: { istasyonId: freze.id } });
     assert.deepEqual([artan.durum, /işinden arttı; Planlama onayı gerekir/u.test(JSON.stringify(artan.govde))], [400, true]);
-    await sahipsizBirak(o().vt, eski.id, kisiler.get('yonetici')!);
+    // Şartlı parça ayrılan kolun adına yazılıdır; kolunki sahipsiz bırakılmazsa biri yine onay ister (5077).
+    const kol = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emri WHERE birlestigi_emir_id = $1', [eski.id]))!.id;
+    for (const e of [eski.id, kol]) await sahipsizBirak(o().vt, e, kisiler.get('yonetici')!);
     const y = await sartliEmir(3, 1, { ist: eski.ist, parti: eski.parti });
     assert.deepEqual((await hepsi(y.ist.id)).filter((x) => x[1] === 'sartli'), [[y.id, 'sartli', 1], [null, 'sartli', 2]]);
     secimIster(await gonder(z, 3, { ...SARTLI, hedef: { istasyonId: freze.id } }));
