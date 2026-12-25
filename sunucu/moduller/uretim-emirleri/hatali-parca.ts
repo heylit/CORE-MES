@@ -14,7 +14,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
 import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir, sayilmisAyrildiBildir } from './emir-olaylari.ts';
 import {
-  adimAciklari, adimlariKoy, bekleyeniSil, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, hataliDurdu, hataliKolAyir, kilitliEmriBol, kolSonuysaKatil, siradakiIstasyonuYaz, ustuOnceKilitle,
+  adimAciklari, adimlariKoy, bekleyeniSil, birlesmeyiKaydir, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, hataliDurdu, hataliKolAyir, katilacagiYeriDuzelt, kilitliEmriBol, kolSonuysaKatil, kolYerleriniTasi, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
 import type { EklenenAdim } from './is-emri-servis.ts';
 import {
@@ -216,6 +216,10 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
   } else {
     const oplar = kokOpNolari(adim.opNo, sonraki?.opNo ?? null);
     if (oplar === null) throw cakisma(HATALI_OP_YERI);
+    // 5161: hatalı adımda beklenen kol, bu parçanın adımları konmadan ileri kayar; sonra sıradaki bitmemiş adım kalite adımı olurdu. Kaymıyorsa
+    // karar aşağıdaki bitirmenindir.
+    await s.kollariKilitle(db, emirId);
+    await birlesmeyiKaydir(db, emirId, adim, kisiId);
     // Kalite adımı bağımsızdır: hatalı adım sağlamsız biter, kalite kararı ona giren adede bağlı değildir.
     idler = await adimlariKoy(db, kisiId, emirId, adim.opNo, [
       { ...kalite, opNo: oplar[0]!, bagimlilik: 'bagimsiz' }, { ...rework, opNo: oplar[1]! },
@@ -273,6 +277,8 @@ export async function hataliKarariVer(
   // Kısmi kararda kardeş kol açılabilir: kol numarası üst emrin kilidi altında verilir.
   if (g.adet === undefined) await ustuOnceKilitle(db, ilk.hedefEmirId);
   else await ustuKilitle(db, ilk.hedefEmirId);
+  const kilitsiz = await s.ustEmirBul(db, ilk.hedefEmirId);
+  if (kilitsiz !== null) await katilacagiYeriDuzelt(db, kilitsiz, kullanici.id);
   const hedef = await s.ustEmirBul(db, ilk.hedefEmirId, true);
   const kayit = await s.hataliKaydiBul(db, kayitId, true);
   if (kayit === null) throw bulunamadi(HATALI_KAYIT_YOK);
@@ -428,7 +434,9 @@ async function emirdeSonAdim(db: Db, kayit: HataliKaydiSatiri, hedef: { id: numb
 // parça ayrıldı (hurda, red), emir sağlamsız kalabilir; kabulde parça sağlam geçtiği için emir durmaz.
 async function ayrilaniKapat(db: Db, kayit: HataliKaydiSatiri, hedefId: number, kisiId: number, an: string, durur: boolean): Promise<string | null> {
   const kolda = hedefId !== kayit.uretimEmriId;
-  const adimlar = kolda ? await s.isEmirleriGetir(db, [hedefId]) : [];
+  await s.kollariKilitle(db, hedefId);
+  const hepsi = await s.isEmirleriGetir(db, [hedefId]);
+  const adimlar = kolda ? hepsi : [];
   const tekrarSirasi = adimlar.find((i) => i.opNo === kayit.opNo)?.sira;
   // 4694-1 a: kabul edilen parça hatalı adımı geçmiş sayılır; kolda ondan sonraki rota adımları (birleşme ileri kaydıysa) yapılacak iştir, kalır.
   const kalir = (i: IsEmriSatiri): boolean => !durur && tekrarSirasi !== undefined && i.tur === 'rota' && i.sira > tekrarSirasi;
@@ -438,6 +446,7 @@ async function ayrilaniKapat(db: Db, kayit: HataliKaydiSatiri, hedefId: number, 
   for (const id of kalkan) await bekleyeniSil(db, id);
   const kalan = await s.isEmirleriGetir(db, [hedefId]);
   for (const [n, i] of [...kalan].sort((a, b) => a.sira - b.sira).entries()) if (i.sira !== n + 1) await s.isEmriSirasiYaz(db, i.id, n + 1);
+  await kolYerleriniTasi(db, hedefId, hepsi);
   if (siradakiIsEmri(kalan) !== null) {
     await siradakiIstasyonuYaz(db, hedefId);
     return !kolda && durur && await hataliDurdu(db, hedefId) ? HATALI_EMIR_DURDU : null;

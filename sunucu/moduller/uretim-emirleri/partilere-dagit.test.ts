@@ -16,6 +16,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { acikIsEmirleri, emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, planlanacakIsEmirleri, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
+import { adimlariKoy } from './is-emri-servis.ts';
 import { UST_KAYIT_ISLEM } from './kurallar.ts';
 
 // 4282 (kullanıcı kararı 08.12): partilere bölmede emrin üretilmemiş bütün adedi tek istekte 2-20 partiye dağıtılır; ana emir başlamamışsa
@@ -321,6 +322,19 @@ describe('4282 partilere bütün adedi dağıtma (gerçek PostgreSQL)', () => {
     assert.equal(bekleyen, 1, 'dağıtım ayırma kilidini bekliyor');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.deepEqual(await Promise.all([id, ...c.govde.altEmirIdleri].map(ayrilan)), [[], [[m, '30.000']], [[m, '30.000']]]);
+  });
+
+  test('5164 dağıtılmış işin başına adım girince partiler baştan başlayan parti kalır; bölünmüş kol adımıyla kayar, sürümü artmaz', async () => {
+    const id = await ac(10, 2);
+    const c = await dagit(id, [4, 3, 3]);
+    const kol = c.govde.altEmirIdleri[2]!;
+    await o().sahip.sorgu('UPDATE uretim_emri SET bolunme_sira = 2, birlesme_op_no = 90 WHERE id = $1', [kol]);
+    const oku = () => o().sahip.sorgu<{ id: number; sira: number; surum: number }>('SELECT id, bolunme_sira AS sira, surum FROM uretim_emri WHERE ust_emir_id = $1 ORDER BY id', [id]);
+    const once = await oku();
+    assert.deepEqual(once.map((x) => x.sira), [1, 1, 2]);
+    const ek = await o().sahip.tek<{ tip: number; istasyon: number }>('SELECT operasyon_tipi_id AS tip, istasyon_id AS istasyon FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 LIMIT 1', [id]);
+    await tx((db) => adimlariKoy(db, yoneticiId, id, null, [{ opNo: 5, tur: 'ek', ad: 'Ek işlem', ekAciklama: null, operasyonTipiId: ek!.tip, istasyonId: ek!.istasyon, bagimlilik: 'bekleyen' }]));
+    assert.deepEqual(await oku(), once.map((x) => (x.id === kol ? { ...x, sira: 3 } : x)));
   });
 
   test('yetkisiz 403, eski sürüm 409; aynı istek kimliği ikinci kez dağıtmaz', async () => {
