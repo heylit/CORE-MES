@@ -185,9 +185,12 @@ test('belge sayfası: onay bekleyen sürüm, eski sürümde GEÇERSİZ, yayımla
   await page.getByRole('button', { name: /Rev 01/ }).click();
   await expect(page.getByText('GEÇERSİZ', { exact: true })).toBeVisible();
   await tasmaYok(page);
-  await page.getByRole('button', { name: 'Yayımla', exact: true }).click();
   const pencere = page.getByRole('dialog', { name: 'Yayımlansın mı?' });
-  await expect(pencere.getByText(/Rev 02 geçersiz olur/)).toBeVisible();
+  // Chrome'un PDF görüntüleyicisi o anda yükleniyorsa sayfaya yapılan tıklamayı yutabilir; pencere açılmadıysa yeniden tıklanır.
+  await expect(async () => {
+    if (!await pencere.isVisible()) await page.getByRole('button', { name: 'Yayımla', exact: true }).click({ timeout: 2_000 });
+    await expect(pencere.getByText(/Rev 02 geçersiz olur/)).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await tasmaYok(page);
 });
 
