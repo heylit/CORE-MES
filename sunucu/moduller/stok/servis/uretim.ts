@@ -28,7 +28,7 @@ import type { AcikAdimKalani, ParcaninAdimi } from '../../uretim-emirleri/disari
 import type { RezerveSecimi } from '../kurallar.ts';
 import {
   binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani, LOT_PARCASI_YERINDE_DEGIL,
-  istekliTeslimEngeli, istegeKalan, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
+  istekliTeslimEngeli, istegeKalan, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar, bolunmePayi, gelenBirimi,
   isMalzemesiYeterli, istenecekGirdi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, oranliGirdi, type GelenOrani, type ReceteGirdisi, type MirasParca, type PlanMirasi, mirasEksigi, mirasEksigiUyarisi, parcaMirasi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
   rezerveSiniri, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, type RedKaydi, havuzAkisi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, enKotuKalite, kaliteSirasi, girdiSec, satirBasinaTek, kendiHaldenHurda, kapaliIsIletisi, gelecekHamPayi, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
   rezerveSecimi, sahipsizStatuluHesapla, refakatEtiketi, ayrilanEngeli, ayrilanSiniri, konumdakiPay, ayrilanUyarisi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir,
@@ -1902,7 +1902,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
     const adaylar = havuzdan !== null ? [havuz ?? null] : [...new Set(p.statuler)];
     const kendiHali = havuzdan === null && kendiAyri ? { gelen, kendi: statuId, karar: parca !== undefined } : null;
     await korumali(async () => {
-      if (fark > 0n) await hurdaHmDus(db, y, miktar, adaylar, p.tasinan, kendiHali, p.miras === undefined ? undefined : { ...p.miras, miktar: p.miktar, ...(p.bolen === undefined ? {} : { bolen: p.bolen }), oncekiIstenen: await hurdadanOnceIstenen(db, g, p, onceki) });
+      if (fark > 0n) await hurdaHmDus(db, y, miktar, adaylar, p.tasinan, kendiHali, p.miras === undefined ? undefined : { ...p.miras, miktar: p.miktar, ...(p.bolen === undefined ? {} : { bolen: p.bolen }), oncekiIstenen: await hurdadanOnceIstenen(db, g, p, onceki) }, gelenBirimi(p.miktar, p.bolen, p.oran));
       else { await hurdaHmGeriAl(db, y, isEmriId, miktar); await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId); }
     });
   }
@@ -1932,7 +1932,7 @@ async function hurdadanOnceIstenen(db: Db, g: HurdaSayimiYansimasi, p: { miktar:
 }
 async function hurdaHmDus(
   db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari: readonly (number | null)[], tasinan: boolean, kendiHali: { gelen: number | null; kendi: number; karar: boolean } | null,
-  miras?: PlanMirasi,
+  miras?: PlanMirasi, birim?: string,
 ): Promise<void> {
   let kalan = miktar;
   if (tasinan) await ustPayiniGecir(db, kolunAdimi(y), statuAdaylari.map((statuId) => ({ malzemeId: y.malzemeId, statuId, miktar })));
@@ -1964,6 +1964,7 @@ async function hurdaHmDus(
   };
   for (const statuId of statuAdaylari) await dus(statuId, kendiHali !== null && statuId === kendiHali.kendi ? kendiHaldenHurda(miktar, kalan, gelenPayi) : kalan);
   if (miras !== undefined) kalan -= await mirastaKabulEdilen(db, y, { malzemeId: y.malzemeId, statuId: statuAdaylari[0] ?? null, hedefStatuId: kendiHali?.kendi ?? null, miras }, kalan, miktar - kalan);
+  kalan = await yuvarlamaDisi(db, y, birim, kalan);
   // Kart 3340: istasyonda yetmeyen hurda payı eksiye yazılmaz; hurda sayımı yazılmaz. Elle girişte Uyarıyla geç'te (4275 D2c) ve operatör
   // terminalinde "Malzeme istasyonda yok" Uyarır iken (4390, kurulum) eksiye düşer.
   if (kalan > 0n && !(await elleEksiyeDus(db, y, y.malzemeId, statuAdaylari[0] ?? null, kalan, 'fire', (statuAdaylari[0] ?? null) === null))) {
@@ -2392,6 +2393,11 @@ async function mirastaKabulEdilen(
   }
   return eksik;
 }
+// 5072: eksik, işlerin ve hurdanın ayrı ayrı yuvarlanmasından doğuyorsa sayım durmaz, eksiye ve uyarıya da yazılmaz: olan kadar düşülür.
+async function yuvarlamaDisi(db: Db, y: UretimYazimi, birim: string | undefined, eksik: bigint): Promise<bigint> {
+  if (eksik <= 0n || birim === undefined) return eksik;
+  return eksik <= bolunmePayi(birim, (await bolunmeAilesi(db, y.uretimEmriId)).length) ? 0n : eksik;
+}
 // Artış: girdiler yalnız istasyondan emre sarf edilir, taşınan malzeme adımın statüsüne istasyonda çevrilir; çıktılı
 // ve son adımda çıktı (son adımda emrin ürünü) emir partisiyle istasyona girer. Yetmeyen girdi varsa sayım yazılmaz (kart 3340).
 // Döner: konuma giren son hareket (çıktı girişi ya da statü çevirme); yalnız sarf varsa null.
@@ -2433,7 +2439,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     // Kart 3340: istasyonda yetmeyen hammadde ya da önceki adımın parçası eksiye düşülmez; sayım yazılmaz. Elle girişte Uyarıyla
     // geç'te statüsüz hammadde eksiye düşer (4275 D2c).
     if (dusulen < istenen) {
-      const eksik = istenen - dusulen - await mirastaKabulEdilen(db, y, { ...s, hedefStatuId: null }, istenen - dusulen, dusulen);
+      const eksik = await yuvarlamaDisi(db, y, s.birim, istenen - dusulen - await mirastaKabulEdilen(db, y, { ...s, hedefStatuId: null }, istenen - dusulen, dusulen));
       if (eksik > 0n) {
         if (await elleEksiyeDus(db, y, s.malzemeId, s.statuId, eksik, 'uretime_sarf', s.statuId === null)) pay(hedefPay, null, eksik);
         else await eksikGirdiReddi(db, y, s.malzemeId, s.statuId, eksik, s.statuId === null);
@@ -2465,7 +2471,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     // Kart 3340: istasyonda yetmeyen parça eksiden çevrilmez; sayım yazılmaz. Elle girişte Uyarıyla geç'te (4275 D2c) ve terminalde
     // Uyarır'da (4390) hammadde ya da önceki adımın parçası, bütün adaylar (öncülün istasyonu dahil) düşüldükten sonra kalan kadar,
     // istasyonda kendi statüsünde partisiz eksiden çevrilir.
-    const eksik = c.miktar - cevrilen - await mirastaKabulEdilen(db, y, { ...c, statuId: c.kaynakStatuId }, c.miktar - cevrilen, cevrilen);
+    const eksik = await yuvarlamaDisi(db, y, c.birim, c.miktar - cevrilen - await mirastaKabulEdilen(db, y, { ...c, statuId: c.kaynakStatuId }, c.miktar - cevrilen, cevrilen));
     if (eksik > 0n && await eksikGirdiyiGec(db, y, c.malzemeId, c.kaynakStatuId, eksik, c.tasinan !== true, 'sayim')) {
       giren = await statuTasi(db, y.kisiId, {
         malzemeId: c.malzemeId, partiId: null, kaynakKonumId: y.konumId, hedefKonumId: y.konumId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId,
