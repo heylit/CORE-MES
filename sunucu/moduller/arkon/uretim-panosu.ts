@@ -8,7 +8,7 @@ import { aktifMakineler, istasyonlar, kisininIzinliIsMerkezleri, makineDurumlari
 import { adimIlkParcaKararlari } from '../kalite-merkezi/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { panoOeesi } from '../oee/disari.ts';
-import { canliPlan } from '../plan/disari.ts';
+import { canliPaylar, canliPlan } from '../plan/disari.ts';
 import { emirlerinHazirliklari, hedefAdimlari, makineKullanimAraliklari, makinelerdekiIsler, makineSayimAnlari, plansizDurusAraliklari, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri, panoPlanliDuruslari, takvimAnahtari, type MakineDurusu } from '../vardiya/disari.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
@@ -171,7 +171,12 @@ async function hazirlikBolumu(db: Db, isler: readonly AcikIs[], istasyonById: Re
   const degisen = new Set(gonderilenler.filter((p) => p.degisti).map((p) => p.isEmriId));
   const uyariyla = new Set(gonderilenler.filter((p) => p.uyari).map((p) => p.isEmriId));
   const eksikle = new Set(gonderilenler.filter((p) => p.eksikle).map((p) => p.isEmriId));
-  const notlar = new Map((await sorgular.acikResimNotlari(db, idler)).map((n) => [n.isEmriId, n.adet]));
+  // Bölmesi kaldırılmış ya da değişmiş işin eski parçası paket sayfasında açılmaz; notu da sayılmaz.
+  const parcalar = await canliPaylar(db, idler);
+  const notlar = new Map<number, number>();
+  for (const n of await sorgular.acikResimNotlari(db, idler)) {
+    if (n.parcaNo === null || parcalar.get(n.isEmriId)?.some((p) => p.no === n.parcaNo)) notlar.set(n.isEmriId, (notlar.get(n.isEmriId) ?? 0) + n.adet);
+  }
   const isteyen = await ilkParcaIsteyenler(db, isler.map((i) => ({ id: i.id, malzemeNo: i.malzemeNo, opNo: i.opNo, kaynakRotaRevizyonId: i.kaynakRotaRevizyonId, istasyonTipi: (i.istasyonId === null ? undefined : istasyonById.get(i.istasyonId))?.tip ?? null })));
   const kararlar = await adimIlkParcaKararlari(db, idler);
   return {

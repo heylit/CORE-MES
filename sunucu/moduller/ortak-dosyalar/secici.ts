@@ -97,6 +97,8 @@ export interface KayitKlasoruDosyasi {
   boyut: number;
   yukleyenId: number;
   zaman: string;
+  // Klasörü göremeyen en az bir rol var (SecilebilirDosya.dar ile aynı anlam).
+  dar: boolean;
 }
 
 // 3829 dilim 4b: kayda bağlı klasörün (örnek: satış RFQ) ve alt klasörlerinin, kişinin gördüğü etkin dosyaları ve son sürümleri.
@@ -124,10 +126,12 @@ export async function kisininKayitKlasoruDosyalari(db: Db, k: Kullanici, kaynakT
     }
   }
   const okunur = [...yollar.keys()].filter((id) => enAzMi(g.duzey(id), 'gorur'));
+  const darMi = await darlikCozucu(db, g);
   const dosyalar: KayitKlasoruDosyasi[] = [];
   for (const id of okunur) {
+    const dar = darMi(id);
     for (const d of await s.klasorDosyalari(db, id, null)) {
-      dosyalar.push({ dosyaId: d.id, ad: d.ad, altYol: yollar.get(id) ?? [], surumSirasi: d.surumSirasi, boyut: d.boyut, yukleyenId: d.yukleyenId, zaman: d.zaman });
+      dosyalar.push({ dosyaId: d.id, ad: d.ad, altYol: yollar.get(id) ?? [], surumSirasi: d.surumSirasi, boyut: d.boyut, yukleyenId: d.yukleyenId, zaman: d.zaman, dar });
     }
   }
   return dosyalar;

@@ -1,0 +1,50 @@
+import { expect, tasmaOlc, test } from './ortak.ts';
+import { HIZMET_TALEBI, hizmetVerisi } from './satin-alma-hizmet-5123.veri.ts';
+
+// 5123: hizmet talebinde uygulanacak malzeme formda ve talep sayfasında ayrıntı açılmadan görünür; seçilmemiş hizmet kartı seçilmiş gibi durmaz.
+// 5125: teklif sayfasının üstünde talebin ve kalemlerin bilgisi. Yazma gitmez.
+test.use({ hesap: 'ornek.satinalma' });
+test.beforeEach(async ({ page }) => { await hizmetVerisi(page); });
+
+test('5123 yeni hizmet talebi: hizmet kutusu boş, istenen işlem ayrı, uygulanacak malzeme satırda; öneri adımın adıyla gelir', async ({ page, ac }) => {
+  await ac('/satin-alma/talepler');
+  await page.getByRole('button', { name: 'Talebe çevir' }).first().click();
+  const kalem = page.getByRole('listitem', { name: 'Kalem 1' });
+  const hizmet = kalem.getByRole('combobox', { name: 'Hizmet' });
+  await expect(hizmet).toHaveValue('');
+  await expect(kalem.getByText('İstenen işlem:')).toBeVisible();
+  await expect(kalem.getByText('Kart seçilmedi')).toBeVisible();
+  await expect(kalem.getByText('ORN bağlantı flanşı')).toBeVisible();
+  await hizmet.click();
+  await expect(page.getByRole('listbox', { name: 'Bulunan hizmet kartları' }).getByRole('option')).toHaveCount(1);
+  await page.getByRole('option', { name: /ORN-HZ-0011/ }).click();
+  await expect(kalem.getByText('ORN çinko nikel kaplama')).toBeVisible();
+  await expect(kalem.getByText('Kart seçilmedi')).toBeHidden();
+  await kalem.getByRole('button', { name: 'Kalem 1: uygulanacak malzemeyi değiştir' }).click();
+  await expect(kalem.getByRole('combobox', { name: 'Uygulanacak malzeme' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+});
+
+test('5123 talep sayfası: uygulanacak malzeme üst bilgide ve her kalemde; seçilmemişse "Belirtilmedi"', async ({ page, ac }) => {
+  await ac(`/satin-alma/talepler?talep=${HIZMET_TALEBI}`);
+  const tablo = page.getByRole('table', { name: 'ST-ORN-0512 kalemleri' });
+  await expect(tablo.getByText('ORN bağlantı flanşı')).toBeVisible({ timeout: 15_000 });
+  await expect(tablo.getByText('ORN tahrik mili')).toBeVisible();
+  await expect(tablo.getByText('Belirtilmedi')).toBeVisible();
+  await expect(page.getByText('ORN bağlantı flanşı · ORN-YM-0009 · Rev B, ORN tahrik mili · ORN-YM-0010')).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+});
+
+test('5125 teklif sayfası: talep ve kalem bilgisi teklif tablosunun üstünde, kapatılabilir', async ({ page, ac }) => {
+  await ac(`/satin-alma/teklifler?talep=${HIZMET_TALEBI}`);
+  const kart = page.getByRole('region', { name: 'Talep ve kalem bilgisi' });
+  await expect(kart.getByText('ORN bağlantı flanşı · ORN-YM-0009 · Rev B')).toBeVisible({ timeout: 15_000 });
+  for (const m of ['Deneme talep', '8-12 mikron, tuz testi raporu ile', 'ORN-PRJ-01 · ORN pompa projesi']) await expect(kart.getByText(m)).toBeVisible();
+  // Kartın tablosu tablette de yana kaymaz: miktar görünür kalır.
+  expect(await kart.locator('.tc-tablo-kap').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  const ust = async (l: typeof kart) => (await l.boundingBox())?.y ?? -1;
+  expect(await ust(kart)).toBeLessThan(await ust(page.getByRole('table', { name: 'Teklif tablosu' })));
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await kart.getByText('Talep ve kalem bilgisi').click();
+  await expect(kart.getByText('Deneme talep')).toBeHidden();
+});

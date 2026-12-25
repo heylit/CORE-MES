@@ -10,6 +10,7 @@ import { lateBy, payText, terminMetni, supName, supplierStats, validity, vsLast,
 import { kilitMetni, kurFarkiHTML, odemeAyrintisi } from "./karar-ayrintisi.ts";
 import { secilemezAlternatif } from "./alternatif.ts";
 import { addDays, deltaHTML, esc, fmtDate, isNum, money, nf0, nfx, numIn, parseNum, pct, todayStr } from "./util.ts";
+import { gecikme, oneriDurumu } from "./onay-farki.ts";
 import { alternatifRozeti, kademeRozeti, stars } from "./views.ts";
 
 export const simge = (ad: keyof typeof SIMGELER): string =>
@@ -167,18 +168,25 @@ export function teklifKartlariHTML(r: PurchaseRequest, ev: Evaluation, secilen: 
 /** Onaylayanın dikkat etmesi gerekenler: önce sorunlar, en sonda iyi durum (Arayüz 3466 11). */
 export function onayUyarilari(r: PurchaseRequest, ev: Evaluation, secilen: ReadonlySet<string>, butceYuzde: number | null): string[] {
   const kotu: string[] = [], iyi: string[] = [];
-  const top = ev.ranking[0];
   const items = (r.items || []).length;
-  for (const x of ev.ranking) {
-    const ad = esc(supName(x.q)), g = lateBy(r, x.q), v = validity(x.q);
-    if (g) kotu.push(`<span class="flag ${secilen.has(x.q.id) ? "bad" : "warn"}">${simge("alert")} ${ad} ihtiyaç tarihini ${g} gün kaçırır</span>`);
-    if (v !== null && v < 0) kotu.push(`<span class="flag bad">${simge("clock")} ${ad} teklifinin geçerliliği doldu</span>`);
-    else if (v !== null && v <= 5) kotu.push(`<span class="flag warn">${simge("clock")} ${ad} teklifinin geçerliliği ${v} gün</span>`);
-    if (x.c.covered < items) kotu.push(`<span class="flag warn">${simge("box")} ${ad} ${items - x.c.covered} kaleme teklif vermedi</span>`);
+  const oneri = oneriDurumu(r, ev);
+  if (oneri?.tur === "secilmedi") kotu.push(`<span class="flag warn">${simge("flag")} ${esc(oneri.metin)}</span>`);
+  // Yalnız kararı ilgilendiren teklifler; öteki tekliflerin termini, geçerliliği ve eksik kalemi karşılaştırma tablosunda kendi sütunundadır.
+  const karardakiler = ev.all.filter((x) => secilen.has(x.q.id));
+  for (const x of karardakiler) {
+    const kim = karardakiler.length > 1 ? `${esc(supName(x.q))}: ` : "", g = gecikme(r, x), v = validity(x.q);
+    if (g !== null && g > 0) {
+      const digerleri = ev.elig.filter((y) => !secilen.has(y.q.id)).map((y) => gecikme(r, y));
+      const hepsiGec = digerleri.length > 0 && digerleri.every((d) => d !== null && d > 0);
+      kotu.push(`<span class="flag bad">${simge("alert")} ${kim || "Seçilen teklif "}istenen terminden ${g} gün geç${hepsiGec ? "; yetişen teklif yok" : ""}</span>`);
+    }
+    if (v !== null && v < 0) kotu.push(`<span class="flag bad">${simge("clock")} ${kim || "Seçilen "}teklifin geçerliliği doldu</span>`);
+    else if (v !== null && v <= 5) kotu.push(`<span class="flag warn">${simge("clock")} ${kim || "Seçilen "}teklifin geçerliliği ${v} gün</span>`);
+    if (karardakiler.length === 1 && x.c.covered < items) kotu.push(`<span class="flag warn">${simge("box")} Seçilen teklif ${items - x.c.covered} kalemi içermiyor</span>`);
   }
-  if (r.award?.mode === "single" && top && !secilen.has(top.q.id)) kotu.unshift(`<span class="flag warn">${simge("flag")} Önerilen teklif (${esc(supName(top.q))}) seçilmedi</span>`);
   if (ev.ranking.length === 1) kotu.push(`<span class="flag warn">${simge("list")} Tek teklif değerlendirildi</span>`);
   if (butceYuzde !== null) (butceYuzde > 100 ? kotu : iyi).push(`<span class="flag ${butceYuzde > 100 ? "bad" : "info"}">${simge("lira")} ${esc(r.department)} bütçesi bu alımla ${pct(butceYuzde)}</span>`);
-  if (r.award?.mode === "single" && top && secilen.has(top.q.id)) iyi.push(`<span class="flag good">${simge("check")} Önerilen teklif seçildi</span>`);
+  if (oneri?.tur === "esit") iyi.push(`<span class="flag info">${esc(oneri.metin)}</span>`);
+  if (oneri?.tur === "secildi") iyi.push(`<span class="flag good">${simge("check")} ${esc(oneri.metin)}</span>`);
   return [...kotu, ...iyi];
 }

@@ -64,7 +64,6 @@
 .sa-ot-yoksay > summary { cursor: pointer; color: var(--muted); font-size: var(--yazi-s); min-height: var(--dokunma); display: flex; align-items: center; }
 .sa-talep-kaynak { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3);
   background: var(--panel2); border-left: 3px solid var(--hazard); border-radius: var(--yari-1); font-size: var(--yazi-s); }
-.sa-talep-uygulanan { display: grid; gap: var(--b-2); min-width: 0; }
 /* Taleplerim tablosu: durum hücresinde rozetler ve beş parçalı ince ilerleme; talep hücresinde başlık ve kalem özeti. */
 .sa-taleplerim { min-width: 0; }
 .sa-talep-baslik { display: flex; flex-direction: column; gap: var(--cizgi-kalin); min-width: 0; }
@@ -156,11 +155,19 @@
 .sa-cizim-kaldirilan li { display: flex; align-items: center; gap: var(--b-1); overflow-wrap: anywhere; }
 .sa-cizim-oneri { display: flex; flex-direction: column; gap: var(--b-1); padding: var(--b-2); border: 1px dashed var(--edge2); border-radius: var(--yari-1); }
 .sa-cizim-oneri-baslik { display: inline-flex; align-items: center; gap: var(--b-1); font-size: var(--yazi-s); color: var(--muted); }
-.sa-cizim-oneri ul { display: flex; gap: var(--b-2); margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+.sa-cizim-oneri ul { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
 .sa-cizim-oneri li { display: flex; align-items: center; gap: var(--b-2); flex: none; max-width: 22rem; padding: var(--b-1) var(--b-2); border: 1px solid var(--edge); border-radius: var(--yari-1); }
 .sa-cizim-oneri-ad { display: flex; flex-direction: column; min-width: 0; }
 .sa-cizim-oneri-ad b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-cizim-oneri-ad small { color: var(--muted); font-size: var(--yazi-xs); }
+.sa-cizim-oneri-ad small.sa-secici-uyari { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--uyari-ink); }
+/* Telefonda öneriler alt alta tam satır. */
+@media (max-width: 479px) {
+  .sa-cizim-oneri ul { flex-direction: column; gap: var(--b-1); }
+  .sa-cizim-oneri li { max-width: none; }
+  .sa-cizim-oneri-ad { flex: 1; }
+  .sa-cizim-oneri-ad b { white-space: normal; overflow-wrap: anywhere; }
+}
 .sa-secici-govde { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; padding-top: var(--b-2); }
 .sa-secici-ara { display: flex; align-items: center; gap: var(--b-2); min-height: var(--dokunma); padding: 0 var(--b-2); border: 1px solid var(--edge2); border-radius: var(--yari-1); }
 .sa-secici-ara input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
@@ -205,6 +212,7 @@
 .sa-talep .tc-kt-hucre .tc-alan-kutu[aria-invalid], .sa-talep-malzeme:has(> .sa-talep-alan-hata) .tc-alan-kutu { border-color: var(--stop); }
 .sa-talep-malzeme { display: grid; gap: var(--b-1); min-width: 0; }
 .sa-talep-malzeme .sa-talep-ara { gap: var(--b-2); }
+.sa-talep-istenen { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-1); min-width: 0; overflow-wrap: anywhere; }
 .sa-talep-secili-ad { display: flex; align-items: center; gap: var(--b-2); min-height: var(--alan-boy); min-width: 0; }
 .sa-talep-secili-metin { min-width: 0; overflow-wrap: anywhere; }
 .sa-talep-secili-ad > .tc-dugme { flex: none; inline-size: var(--dugme-boy); min-inline-size: 0; padding-inline: 0; justify-content: center; }
@@ -270,7 +278,6 @@
 .sa-secili-malzeme dt { color: var(--muted); font-size: var(--yazi-s); align-self: center; }
 .sa-secili-malzeme dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
 .sa-talep-ayrinti-alanlar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--b-3); align-items: start; }
-.sa-talep-uygulanan { display: grid; gap: var(--b-1); min-width: 0; }
 @media (max-width: 767px) {
   .sa-secili-malzeme dl { grid-template-columns: minmax(0, 1fr); }
   .sa-secili-malzeme dd { margin-bottom: var(--b-1); }
@@ -383,6 +390,7 @@
 .sa-talep-serit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); padding: var(--b-2) var(--b-3); background: var(--panel2); border-bottom: var(--cizgi-ince) solid var(--edge); }
 .sa-talep-serit-ad { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); font-weight: 700; }
 .sa-talep-serit-ad > .sa-talep-not { font-weight: 400; }
+.sa-talep-serit-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .sa-talep-serit > .sa-talep-topla { flex: 1 1 100%; margin: 0; }
 /* Kalem tablosu: başlık ve satır hücreleri çizgiyle ayrılır; satır yüksekliği en uzun hücreyle eşitlenir. */
 .sa-talep-kalemler .tc-kt-satir { gap: var(--cizgi-ince); align-items: stretch; background: var(--edge); }

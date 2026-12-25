@@ -4490,6 +4490,65 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual(tamam<Liste>(await istek(c.talep2, 'GET', `/satin-alma-talepleri/${t3.id}/cizimler`)).cizimler.map((x) => x.ad), ['ORN-ikinci.pdf'], 'kaynakta kalır');
   });
 
+  test('5128: öneri işlenecek parçadan, emrin parçasından ve proje klasöründen gelir; taslak ve eski revizyon, çizim olmayan belge ve görülmeyen klasör önerilmez', async () => {
+    type Belge = { id: number; surum: number; revizyonlar: { id: number; durum: string }[] };
+    const parca = await kartNo('HM-SAT-00001'), mamul = await kartNo('HM-SAT-00005');
+    const cizim = async (ad: string, malzemeNo: number, yayinla = true): Promise<Belge> => {
+      const b = tamam<Belge>(await istek(c.yonetici, 'POST', '/cizimler', { ad, tur: 'teknik-resim', ozet: (await belgeYukle(c.yonetici)).ozet, dosyaAdi: 'orn.pdf' }));
+      const bagli = tamam<Belge>(await istek(c.yonetici, 'POST', `/cizimler/${b.id}/bag-ekle`, { hedefModul: 'malzemeler', hedefId: malzemeNo, surum: b.surum }));
+      return yayinla ? tamam<Belge>(await istek(c.yonetici, 'POST', `/cizimler/${b.id}/revizyonlar/${b.revizyonlar[0]!.id}/yayinla`, { surum: bagli.surum })) : bagli;
+    };
+    const cParca = await cizim('ORN-CZ-5128 Parca', parca), cMamul = await cizim('ORN-CZ-5128 Mamul', mamul);
+    await cizim('ORN-CZ-5128 Taslak', parca, false);
+    const p = await projeEkle('P5128A'), e = await emirAc();
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET proje_id = $2, malzeme_no = $3 WHERE id = $1', [e, p, mamul]);
+
+    // Proje klasörü: kalite rolü (talep eden) görür; alt klasörlerden biri yalnız yöneticinindir.
+    const klasor = async (ustId: number | null, ad: string) => tamam<{ id: number }>(await istek(c.yonetici, 'POST', '/ortak-dosyalar/klasorler', { ustId, ad })).id;
+    const yetkiYaz = async (id: number, satirlar: { rolId: number; duzey: string }[]) => {
+      const y = tamam<{ surum: number }>(await istek(c.yonetici, 'GET', `/ortak-dosyalar/klasorler/${id}/yetki`));
+      tamam(await istek(c.yonetici, 'POST', `/ortak-dosyalar/klasorler/${id}/yetki`, { surum: y.surum, ozelYetki: true, satirlar }));
+    };
+    const kaliteRol = (await vt().tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'kalite'"))!.id;
+    const kok = await klasor(null, 'ORN-Proje 5128');
+    await yetkiYaz(kok, [{ rolId: kaliteRol, duzey: 'gorur' }]);
+    await ortam!.sahip.sorgu("UPDATE ortak_dosyalar_klasor SET kaynak_tur = 'proje', kaynak_id = $2 WHERE id = $1", [kok, p]);
+    const cizimler = await klasor(kok, 'Çizim ve model'), gizli = await klasor(kok, 'Gizli çizim');
+    await yetkiYaz(gizli, []);
+    const yukle = async (id: number, ad: string) => tamam<{ id: number }>(await istek(c.yonetici, 'POST', `/ortak-dosyalar/klasorler/${id}/yukle`, { ad, ozet: (await belgeYukle(c.yonetici)).ozet })).id;
+    const montaj = await yukle(cizimler, 'ORN-montaj.pdf');
+    await yukle(kok, 'ORN-sozlesme.pdf');
+    await yukle(gizli, 'ORN-gizli.pdf');
+
+    const sor = async (cerez: string, sorgu: string) => tamam<CizimSeciciCevabi>(await istek(cerez, 'GET', `/satin-alma-cizim-secici/cizimler?${sorgu}`));
+    const ozet = (x: CizimSeciciCevabi) => [x.oneriler.map((o) => [o.belgeId, o.emirNo !== null]).sort(), x.projeCizimleri.map((d) => [d.dosyaId, d.klasorYolu, d.projeKodu, d.dar])];
+    const projeli = [[montaj, ['Çizim ve model'], 'P5128A', true]];
+    const beklenen = [[[cParca.id, false], [cMamul.id, true]].sort(), projeli];
+    // Açılmamış talep: bağlar sorguyla gelir; emirsiz talepte seçilen proje aynı klasörü verir.
+    assert.deepEqual(ozet(await sor(c.talep, `malzeme=${parca}&emir=${e}`)), beklenen);
+    assert.deepEqual(ozet(await sor(c.talep, `proje=${p}`)), [[], projeli]);
+    assert.deepEqual(ozet(await sor(c.talep, `malzeme=${parca},${mamul}&emir=${e}`))[0], [[cParca.id, false], [cMamul.id, false]].sort(), 'kalemde yazan parça kalemin önerisidir');
+    // Kayıtlı talep: aynı bağları sunucu talepten okur.
+    const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ uretimEmriId: e })));
+    await ortam!.sahip.sorgu('UPDATE satin_alma_talep_kalemi SET uygulanan_malzeme_no = $2 WHERE id = $1', [t.kalemler[0]!.id, parca]);
+    assert.deepEqual(ozet(await sor(c.talep, `talep=${t.id}`)), beklenen);
+    // Emir yalnız kalemde, proje yalnız talepte yazılı olsa da bağ okunur.
+    const kalemden = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
+    await ortam!.sahip.sorgu('UPDATE satin_alma_talep_kalemi SET uretim_emri_id = $2 WHERE id = $1', [kalemden.kalemler[0]!.id, e]);
+    assert.deepEqual(ozet(await sor(c.talep, `talep=${kalemden.id}`)), [[[cMamul.id, true]], projeli]);
+    const projeden = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ projeId: p })));
+    assert.deepEqual(ozet(await sor(c.talep, `talep=${projeden.id}`)), [[], projeli]);
+    // Yöneticinin gördüğü gizli klasör ona önerilir; talep edene önerilmedi (üstte).
+    assert.equal((await sor(c.yonetici, `proje=${p}`)).projeCizimleri.length, 2);
+    // Önerilen dosya aynı kimlikle eklenir; yeni revizyon yayınlanınca eskisi önerilmez.
+    tamam(await istek(c.talep, 'POST', `/satin-alma-talepleri/${t.id}/cizim-sec`, { kaynak: 'ortak-dosyalar', dosyaId: montaj, surumSirasi: 1 }));
+    const yb = tamam<Belge>(await istek(c.yonetici, 'POST', `/cizimler/${cParca.id}/revizyon-ekle`, { ozet: (await belgeYukle(c.yonetici)).ozet, dosyaAdi: 'orn-b.pdf', surum: cParca.surum }));
+    const rev2 = yb.revizyonlar.find((r) => r.durum === 'taslak')!.id;
+    tamam(await istek(c.yonetici, 'POST', `/cizimler/${cParca.id}/revizyonlar/${rev2}/yayinla`, { surum: yb.surum }));
+    assert.deepEqual((await sor(c.talep, `malzeme=${parca}`)).oneriler.map((o) => o.revizyonId), [rev2]);
+    assert.equal((await istek(c.talep, 'GET', '/satin-alma-cizim-secici/cizimler?proje=x')).statusCode, 400);
+  });
+
   test('3571 K1: güncelleme talebi eski talebin çizimlerini (bilgisayardan yüklenen dahil) kopyasız alır; kaynak talep numarası yazılmaz', async () => {
     const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
     const { ozet } = await belgeYukle(c.talep);

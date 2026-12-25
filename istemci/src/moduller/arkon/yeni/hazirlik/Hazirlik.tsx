@@ -56,6 +56,7 @@ import { TalimatVeAdimlar, talimatSayisi, useTalimatOkuma } from './TalimatSekme
 import { NumuneSekmesi } from './NumuneSekmesi.tsx';
 import { EksiklePenceresi } from './EksiklePenceresi.tsx';
 import type { EksikleGonderim } from '../../../../../../arkon/shared/model.ts';
+import { parcaEtiketi } from '../../../../../../arkon/web/src/data/parca.ts';
 import { ParcaListesi } from './ParcaListesi.tsx';
 import { GeriCekPenceresi } from './GeriCekPenceresi.tsx';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
@@ -229,14 +230,17 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
 
   const okuma = useRef(sonOkumaSayaci()).current;
   const yenile = useCallback(async (): Promise<Pkg[]> => {
+    // Yerine yenisi başlamış okuma sonucunu yazmaz: sayfa ancak son okuma bitince hazırdır, yoksa bağlantıdaki işler boş listede aranırdı.
     const k = okuma.baslat();
-    const hepsi = ((await depo.DB.all('pkgs')) as Pkg[]).sort((a, b) => b.updatedAt - a.updatedAt);
-    if (okuma.gecerli(k)) paketlerYaz(hepsi);
-    const rs = (await depo.DB.all('results')) as Result[];
-    if (okuma.gecerli(k)) sonuclarYaz(Object.fromEntries(rs.map((r) => [r.id, r])));
-    const ist = (await depo.DB.all('requests').catch(() => [])) as SampleRequest[];
-    if (okuma.gecerli(k)) isteklerYaz(ist);
-    return hepsi;
+    try {
+      const hepsi = ((await depo.DB.all('pkgs')) as Pkg[]).sort((a, b) => b.updatedAt - a.updatedAt);
+      if (okuma.gecerli(k)) paketlerYaz(hepsi);
+      const rs = (await depo.DB.all('results')) as Result[];
+      if (okuma.gecerli(k)) sonuclarYaz(Object.fromEntries(rs.map((r) => [r.id, r])));
+      const ist = (await depo.DB.all('requests').catch(() => [])) as SampleRequest[];
+      if (okuma.gecerli(k)) isteklerYaz(ist);
+      return hepsi;
+    } finally { if (okuma.gecerli(k)) hazirYaz(true); }
   }, [depo, okuma]);
   // 4214 (KOK-NEDEN Dilim 2): gönderimden sonra liste yerinde güncellenir ve sonuç hemen söylenir; bütün paket, sonuç ve istek okuması
   // arka planda gelir (büyük listede gönderen ekran saniyelerce beklemesin). Okuma düşerse sonraki ileti ya da açılış yeniden okur.
@@ -247,7 +251,6 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
     void (async () => {
       const hepsi = await yenile().catch(() => [] as Pkg[]);
       if (!canli) return;
-      hazirYaz(true);
       const bulunan = kimlik ? hepsi.find((x) => x.id === kimlik) : undefined;
       if (bulunan) seciliYaz(bulunan);
       if (Folder) {
@@ -771,7 +774,7 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
               <div>
                 <span className="tc-ay2-ust-yazi">İş paketi · v{p.version || 0} {p.dirty ? '· kaydedildi (terminale gönderilmedi)' : '· terminalde'}</span>
                 <h1 ref={baslik} tabIndex={-1}>{p.no}<span className="tc-ay2-rev">Rev {p.rev}</span></h1>
-                <p>{p.part || 'Parça adı girilmedi'} · {p.op} · {p.machine}</p>
+                <p>{[parcaEtiketi(p), p.part || 'Parça adı girilmedi', p.op, p.machine].filter(Boolean).join(' · ')}</p>
                 <BeklemeCipi neden={tmiBekletme(p)} />
               </div>
               <div className="tc-ay2-emir-sayilar">

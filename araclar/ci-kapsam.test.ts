@@ -178,6 +178,8 @@ test('kontrol.yml: sıra denetimi yalnız çekme isteğinde, iki tohumla, her to
   // Sıra işi testleri tek tek ve sırayla koşar; denetim noktası sunucu-test işindeki gibi seyrek tutulur (4339).
   assert.match(blok, /-c "ALTER SYSTEM SET max_wal_size = '4GB'"/);
   assert.match(blok, /TMIV2_TESLIM_SIRA_TOHUMU=\$tohum node araclar\/ci-sira\.ts \$\{\{ matrix\.parca \}\} < "\$RUNNER_TEMP\/degisenler\.txt"/);
+  assert.match(blok, /\n {10}tohum=\$\(\( \(GITHUB_RUN_ID \* 2 \+ \$\{\{ matrix\.kosu \}\}\) % 1073741824 \)\)\n/, 'bir koşunun iki parçası aynı tohumu alır');
+  assert.doesNotMatch(blok, /\bRANDOM\b/, 'tohum makinede üretilmez');
   assert.match(isBlogu(is, 'kontrol'), /\n {4}needs: \[[^\]]*\bsira\b[^\]]*\]\n/, 'toplayıcı sıra işini bekler');
 });
 

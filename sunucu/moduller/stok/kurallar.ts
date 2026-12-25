@@ -1317,7 +1317,7 @@ export function istekKarsilamalari(istekler: readonly { id: number; malzemeId: n
 // ve sonuç o adımı adıyla söyler (4565); fason sonucu da adımı taşır ki ileti gerçek sonraki adımı yazsın.
 // 4755: ugramaz adım (hatalı parçanın kalite ve rework adımı, yerine tekrar adımı geçen adım) sonraki yer değildir ve parçanın çıktığı adım
 // sayılmaz; parça yalnız böyle bir adımın istasyonundaysa (elle taşınmış) bütün rotaya bakılır.
-export interface SepetAdimi { sira: number; opNo: number; istasyonId: number | null; statuId: number | null; ad?: string | null; ugramaz?: boolean }
+export interface SepetAdimi { sira: number; opNo: number; istasyonId: number | null; statuId: number | null; ad?: string | null; ugramaz?: boolean; onculler?: readonly number[] | null }
 export interface SonrakiAdim { opNo: number; ad: string | null }
 export type SonrakiIstasyon = { istasyonId: number; opNo: number } | { yok: 'son-adim' | 'rota-disi' } | { yok: 'fason' | 'ayni-istasyon'; adim: SonrakiAdim; cikisOpNo: number };
 export function sonrakiIstasyon(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number, parcaStatuId: number | null): SonrakiIstasyon {
@@ -1368,6 +1368,39 @@ export function hammaddeninSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiI
   const sonraki = dogrudan ? ilk : yol[i + 1];
   if (sonraki === undefined) return { yok: 'son-adim' };
   return sonraki.istasyonId === null ? { yok: 'fason', adim: { opNo: sonraki.opNo, ad: sonraki.ad ?? null }, cikisOpNo: yol[baskaAlan === undefined ? i : Math.max(0, i - 1)]!.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+}
+
+// Dallı rotada adımın ardı, onu öncül gösteren adımdır; öncül listesi olmayan adım (null) rotada kendinden hemen önceki adımı izler.
+// Uğramadığı adımın yerine onun ardı gelir. Birden çok ardıl varsa sırası önde olan yazılır.
+function ardil(adimlar: readonly SepetAdimi[], a: SepetAdimi): SepetAdimi | undefined {
+  const sirali = [...adimlar].sort((x, y) => x.sira - y.sira || x.opNo - y.opNo);
+  const bekleyenler = [a];
+  for (const x of bekleyenler) {
+    const sonra = sirali.filter((y, n) => (y.onculler == null ? sirali[n - 1] === x : y.onculler.includes(x.opNo) && sirali.indexOf(x) < n));
+    const sonraki = sonra.find((y) => y.ugramaz !== true);
+    if (sonraki !== undefined) return sonraki;
+    bekleyenler.push(...sonra);
+  }
+  return undefined;
+}
+// 5115: kendi kartına çıkan ara parça statü taşımaz; hangi adımdan çıktığı kartından bilinir (ciktiOpNolari: bu kartı çıkaran adımlar). Buradan
+// çıktıysa sonraki yer o adımın ardıdır. Başka yerde çıkıp buraya geldiyse ondan sonraki buradaki adımda işlenecektir, sonraki yer onun
+// ardıdır. Kartı hiçbir adım çıkarmıyorsa ya da buradan sonrasında adım yoksa null: sonrakiIstasyon geçerlidir.
+export function ciktininSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number, ciktiOpNolari: ReadonlySet<number>): SonrakiIstasyon | null {
+  const cikaran = adimlar.filter((a) => a.ugramaz !== true && ciktiOpNolari.has(a.opNo)).sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
+  const burada = (a: SepetAdimi | undefined): boolean => a?.istasyonId === buradakiIstasyonId;
+  let adim = cikaran.findLast(burada);
+  if (adim === undefined) {
+    adim = cikaran.at(-1);
+    while (adim !== undefined && !burada(adim)) adim = ardil(adimlar, adim);
+    if (adim === undefined) return null;
+    for (let s = ardil(adimlar, adim); s !== undefined && burada(s); s = ardil(adimlar, s)) adim = s;
+  }
+  const sonraki = ardil(adimlar, adim);
+  if (sonraki === undefined) return { yok: 'son-adim' };
+  const yazilan = { opNo: sonraki.opNo, ad: sonraki.ad ?? null };
+  if (burada(sonraki)) return { yok: 'ayni-istasyon', adim: yazilan, cikisOpNo: adim.opNo };
+  return sonraki.istasyonId === null ? { yok: 'fason', adim: yazilan, cikisOpNo: adim.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
 // 4750: üretim lotunun hammaddesi emrin partisindedir, bu yüzden rotada görünür; istasyonda henüz işlenmemişse sonraki istasyona gitmez.

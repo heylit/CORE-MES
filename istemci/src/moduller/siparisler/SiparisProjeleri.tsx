@@ -9,7 +9,7 @@ import { yenidenDenenebilirMi, yeniIstekKimligi } from '../../ortak/veri/istek-k
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { tarihMetni } from './gorunum.ts';
-import { AcilisTablosu, DagitimUyarisi, eksikVar, useEksikleriAc, useSiparisAcilisi } from './SiparisAcilisi.tsx';
+import { acilacaklar, AcilisTablosu, DagitimUyarisi, useEksikleriAc, useSiparisAcilisi } from './SiparisAcilisi.tsx';
 
 // Proje no sınırı Projeler sözleşmesindeki PROJE_KODU_EN_COK'tur (istemci sözleşmeden değer ithal etmez); aşan girdiyi sunucu reddeder.
 const PROJE_KODU_EN_COK = 24;
@@ -30,16 +30,15 @@ const SUTUNLAR: Sutun<Proje>[] = [
   { anahtar: 'durum', baslik: 'Durum', hucre: (p) => <Rozet ton={DURUM[p.durum].ton}>{DURUM[p.durum].metin}</Rozet> },
 ];
 
-// 176 a: sipariş açılır, siparişten proje, projeden üretim emri. Proje yalnız onaylı siparişten açılır (Projeler PRJ-07).
-// 3272: onayda proje ve emirler kendiliğinden açılır; kart ikisini birlikte gösterir. Eksik kalan (ayar kapalıyken onaylanmış sipariş,
-// yeni kalem) "Proje ve emirleri aç" ile açılır; onaydaki kural ve ileti aynıdır.
+// Proje ve emirler onayda kendiliğinden açılır; düğme yalnız eksik kalan varken çıkar (ayar kapalıyken ya da ayardan önce onaylanmış
+// sipariş, iptal edilmiş emir) ve yalnız eksiğin adını taşır. Siparişe bilerek ikinci proje Projeler'den açılır.
 const EMIR_ACMA = ['uretim-emirleri.emir-ac', 'rota.emre-kopyala'] as const;
 export function SiparisProjeleri({ siparis }: { siparis: SiparisAyrintisi }) {
   const islemler = useOturum().data?.islemler ?? [];
   const okur = PROJE_OKUMA.some((i) => islemler.includes(i));
   const onayli = siparis.durum === 'onayli';
   const acabilir = islemler.includes('projeler.yaz') && onayli;
-  const emirAcabilir = acabilir && EMIR_ACMA.some((i) => islemler.includes(i));
+  const emirYetkisi = EMIR_ACMA.some((i) => islemler.includes(i));
   const [form, formYaz] = useState(false);
   const sorgu = useQuery({
     queryKey: anahtarlar.siparisProjeleri(siparis.id),
@@ -48,19 +47,22 @@ export function SiparisProjeleri({ siparis }: { siparis: SiparisAyrintisi }) {
   });
   const acilis = useSiparisAcilisi(siparis.id, onayli || siparis.durum === 'kapandi');
   const eksikleriAc = useEksikleriAc(siparis.id);
+  const acikProjeYok = acilis.data !== undefined && acilis.data.proje.id === null;
+  const emirEksik = acilis.data !== undefined && acilacaklar(acilis.data).length > 0;
+  // Biten proje de siparişin projesidir: açılacak emir yoksa yenisi önerilmez. Liste gelmeden "projesiz" denmez.
+  const projesiz = acikProjeYok && (!okur || (sorgu.data !== undefined && sorgu.data.projeler.every((p) => p.durum === 'iptal')));
+  const eksikMetni = emirEksik ? (acikProjeYok ? 'Proje ve emirleri aç' : 'Eksik emirleri aç') : projesiz ? 'Proje aç' : null;
   const emirliSatirlar = (acilis.data?.satirlar ?? []).filter((s) => s.emir !== null || s.atlama !== null);
   if (!okur && acilis.data === undefined) return null;
 
   return (
     <Kart
       baslik="Proje ve emirler"
-      sag={(acabilir || emirAcabilir) ? (
-        <span className="tc-sp-kart-dugmeleri">
-          {emirAcabilir && eksikVar(acilis.data) && (
-            <Dugme tur="birincil" simge="layers" yukleniyor={eksikleriAc.isPending} onClick={() => { eksikleriAc.mutate(); }}>Proje ve emirleri aç</Dugme>
-          )}
-          {acabilir && <Dugme simge="plus" onClick={() => formYaz(true)}>Siparişten proje aç</Dugme>}
-        </span>
+      sag={acabilir && eksikMetni !== null && (emirYetkisi || projesiz) ? (
+        // Emir açma yetkisi olmayan kişi yalnız projeyi, numarasını yazarak açar.
+        emirYetkisi
+          ? <Dugme tur="birincil" simge="layers" yukleniyor={eksikleriAc.isPending} onClick={() => { eksikleriAc.mutate(); }}>{eksikMetni}</Dugme>
+          : <Dugme simge="plus" onClick={() => formYaz(true)}>Proje aç</Dugme>
       ) : undefined}
     >
       <div className="tc-sp-yigin">
@@ -106,6 +108,7 @@ function ProjeAcmaFormu({ siparis, kapat }: { siparis: SiparisAyrintisi; kapat: 
     } satisfies SiparistenProjeGovdesi, { istekKimligi }),
     onSuccess: (p) => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparis.id) });
+      void istemci.invalidateQueries({ queryKey: anahtarlar.siparisAcilisi(siparis.id) });
       bildir('tamam', `${p.kod} projesi açıldı.`);
       kapat();
     },

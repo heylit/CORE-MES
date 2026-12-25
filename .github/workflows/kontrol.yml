@@ -564,7 +564,8 @@ jobs:
             -c "DROP DATABASE IF EXISTS $TMIV2_PG_TEST_DATABASE WITH (FORCE)" -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
           psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
             -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
-          tohum=$(( (RANDOM << 15) | RANDOM ))
+          # Koşunun iki parçası aynı tohumu almalı; ayrı tohumla parçalar birbirini tamamlamaz, bazı dosyalar iki kez koşar, bazıları hiç.
+          tohum=$(( (GITHUB_RUN_ID * 2 + ${{ matrix.kosu }}) % 1073741824 ))
           echo "Koşu ${{ matrix.kosu }}, parça ${{ matrix.parca }}, tohum $tohum"
           TMIV2_TESLIM_SIRA_TOHUMU=$tohum node araclar/ci-sira.ts ${{ matrix.parca }} < "$RUNNER_TEMP/degisenler.txt"
 

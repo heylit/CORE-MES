@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
 import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
+import { depoModulu } from '../veri/depo.ts';
 import { isListesiOku, islerinGonderilecekleri } from './toplu.ts';
 import type { Pkg, Result } from './tipler.ts';
 
@@ -88,6 +89,31 @@ describe('4711 işle açılan gönderme penceresi', () => {
   });
 
   const gitmez = (id: string, isEmriId: number) => paket(id, isEmriId, { from: 'tmi', malzemeNo: 7, kmResim: { id: 9, surum: 1 }, malzemeCizimleri: [{ belgeId: 41, ad: 'ORN resim', tip: 'pdf' }] });
+
+  it('açılış okuması sürerken gelen ileti ikinci okuma başlatırsa pencere o okumayı bekler', async () => {
+    const { Bus, DB } = (await depoModulu()) as unknown as { Bus: { yerel(m: { type: string }): void }; DB: { all(d: string): Promise<unknown[]> } };
+    const asil = DB.all.bind(DB);
+    let birak = () => undefined as void, okuma = 0, ilkBitti = false;
+    const ikinci = new Promise<void>((r) => { birak = r; });
+    const casus = vi.spyOn(DB, 'all').mockImplementation(async (d) => {
+      const sira = d === 'pkgs' ? ++okuma : 0;
+      const l = await asil(d);
+      if (sira === 1) Bus.yerel({ type: 'progress' });
+      if (sira >= 2) await ikinci;
+      if (d === 'requests') ilkBitti = true;
+      return l;
+    });
+    try {
+      kur('/arkon/hazirlik?gonder=61', [paket('Y1', 61)], YONETICI, [], LISTE);
+      await waitFor(() => { expect(ilkBitti).toBe(true); }, { timeout: 15000 });
+      await new Promise((r) => { setTimeout(r, 50); });
+      expect(okuma).toBe(2);
+      expect(screen.queryByText(/gönderilecek paketi yok|Gönderilecek iş yok/)).toBeNull();
+      expect(adres()).toBe('/arkon/hazirlik?gonder=61');
+      birak();
+      await pencere();
+    } finally { birak(); casus.mockRestore(); }
+  }, 40000);
 
   it('K9: gidemeyen tek işin paketi düzeltilsin diye açılır; "Üretim tablosu" tabloya götürür', async () => {
     kur('/arkon/hazirlik?gonder=61', [gitmez('G9', 61)], YONETICI, [], LISTE);

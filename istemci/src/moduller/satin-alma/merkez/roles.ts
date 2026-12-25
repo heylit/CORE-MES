@@ -276,11 +276,10 @@ export function viewApproval(r: PurchaseRequest): string {
   if (r.status === "reqApproval" && talepOnayiHali(r) === "bekliyor") return back + head + `<div class="panel"><p class="small muted" role="status">Talep onayı talebin sayfasında verilir; sayfa açılıyor.</p></div>`;
   if (r.status === "reqApproval") return back + head + talepOnayiGovdesi(r);
   if (!r.award || !tt) return back + head + `<div class="panel">${empty("Bu talepte henüz karar yok", "Satın alma karar verip onaya gönderdiğinde burada görünür.")}</div>`;
-  const ev = tt.ev, top = ev.ranking[0];
+  const ev = tt.ev;
   const req = requiredApprover(tt.totalTRY);
   const bu = r.department ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
   const orders = awardOrders(r);
-  const chosenIsTop = r.award.mode === "single" && !!top && r.award.quoteId === top.q.id;
   const status = aps.state === "approved" ? '<div class="nextline done"><span class="nd"></span><span class="nt"><b>Onaylandı</b> <span>' + esc(aps.last ? kararVeren(aps.last) : "") + ", " + fmtTs(aps.last?.at ?? 0) + (aps.last?.note ? `: “${esc(aps.last.note)}”` : "") + "</span></span></div>"
     : aps.state === "rejected" ? '<div class="nextline bad"><span class="nd"></span><span class="nt"><b>Reddedildi</b> <span>' + esc(aps.last?.note || "") + "</span></span></div>"
     : r.status !== "approval" ? `<div class="nextline"><span class="nd"></span><span class="nt"><b>${esc(stLabel(r.status))}</b></span></div>` : "";
@@ -298,5 +297,5 @@ export function viewApproval(r: PurchaseRequest): string {
     : siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id);
   return back + baslikKisa + oneri + status + yeniden + (uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "")
     + onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, bekliyor, baskaOnayBekler: bekliyor && settings().dortGoz !== false && kendiKarariMi(r, S.me?.id), gerekenOnay: req?.role || "Limit tanımlı değil",
-      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, onerilenSecildi: chosenIsTop, gelis, sonOnayUstte: aps.state === "approved" });
+      onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, gelis, sonOnayUstte: aps.state === "approved" });
 }
