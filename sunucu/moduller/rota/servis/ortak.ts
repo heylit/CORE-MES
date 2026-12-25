@@ -1,8 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { fasonTuruVarsayilani } from '#paylasilan/fason-kontrol.ts';
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
-import type { AdimKaynagiCevabi, AdimKaynakOzeti, Bagimlilik, GerceklesenTuru, KomutCevabi, MakineKullanimi, RevizyonAyrintisi, RevizyonDurumu, KaynakOzeti, RevizyonKomutu, UrunOzeti, ParametreDegerleri, SartnameSurumu, TalimatAdimi } from '#paylasilan/sozlesme/rota.ts';
+import type { AdimKaynagiCevabi, AdimKaynakOzeti, Bagimlilik, GerceklesenTuru, KomutCevabi, MakineKullanimi, RevizyonAyrintisi, RevizyonDurumu, KaynakOzeti, RevizyonKomutu, SablonAdimDegeri, UrunOzeti, ParametreDegerleri, SartnameSurumu, TalimatAdimi } from '#paylasilan/sozlesme/rota.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { firmaOzetleri } from '../../musteri-tedarikci/disari.ts';
@@ -10,7 +11,7 @@ import { aktifIstasyonlar, istasyonKisiAtamalari, istasyonlar as istasyonListesi
 import { kisiAdlari, kisileriListele } from '../../kisiler/disari.ts';
 import { aletTurleri } from '../../kalibrasyon/disari.ts';
 import { malzemeOperasyonlari, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { PATLATMA_AZAMI_KATMAN, patlatmaOzeti, rotaPatlat, isEmriKaynagi, karttanAdimlar, kisiIstasyonlari, adimMiktarlari, kontrolListesi, akisiCikar, donguBul, komutDenetle, ondalikMetin, isEmriBagimliligi, oncullerCikar, OP_ARALIGI, revizyonHarfi, sayiyaCevir, teorikSure, bekleyenOlcum, degisenTurler, degisimOrani, teorikAyrim, cozulmusDegerler, eksikZorunlular, kapsamUyarMi, sartnameOnayEngeli, adimliKontrolListesi, kontrolKur } from '../kurallar.ts';
+import { PATLATMA_AZAMI_KATMAN, patlatmaOzeti, rotaPatlat, isEmriKaynagi, karttanAdimlar, kisiIstasyonlari, adimMiktarlari, kontrolListesi, akisiCikar, donguBul, komutDenetle, ondalikMetin, isEmriBagimliligi, oncullerCikar, OP_ARALIGI, revizyonHarfi, sayiyaCevir, teorikSure, bekleyenOlcum, degisenTurler, degisimOrani, teorikAyrim, cozulmusDegerler, eksikZorunlular, kapsamUyarMi, sartnameOnayEngeli, adimliKontrolListesi, cevrimSuresi, ilkAdimiDuzenle, kaynakAnahtari, kontrolKur, sablonDegeriBosMu } from '../kurallar.ts';
 import type { AdimSureleri, GerceklesenSatiri, KesilenParca, PatlamisSatir, PatlatmaRotasi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import type { AdimKaynagi, Icerik, Kaynak, RevizyonSatiri } from '../sorgular.ts';
@@ -429,9 +430,52 @@ function katalogdanAdim(t: KatalogTipi | undefined, a: { opNo: number | null; op
   };
 }
 
+// Şablon satırının değerleri; adımın kendi değeri yoksa null.
+export function sablonSatirDegeri(x: s.SablonAdimSatiri): SablonAdimDegeri | null {
+  const d: SablonAdimDegeri = {
+    istasyonId: x.istasyonId, makineId: x.makineId, fason: x.fason, fasonFirmaId: x.fasonFirmaId, terminGun: x.terminGun,
+    hazirlikDk: sayiyaCevir(x.hazirlikDk), ayarDk: sayiyaCevir(x.ayarDk), islemSuresiDk: sayiyaCevir(x.islemSuresiDk), degisimSuresiDk: sayiyaCevir(x.degisimSuresiDk),
+    beklemeDk: sayiyaCevir(x.beklemeDk), bagimlilik: x.bagimlilik, devirAdedi: x.devirAdedi, firePayiYuzde: sayiyaCevir(x.firePayiYuzde), cevrimdeParca: x.cevrimdeParca,
+  };
+  return sablonDegeriBosMu(d) ? null : d;
+}
+
+const sablonKaynagi = (d: SablonAdimDegeri): AdimKaynagi | null => (d.fason ? { tur: 'fason', id: d.fasonFirmaId }
+  : d.makineId !== null ? { tur: 'makine', id: d.makineId } : d.istasyonId !== null ? { tur: 'istasyon', id: d.istasyonId } : null);
+
+// Şablonda yazılı değer şablondan, boş olan katalogdan gelir. Kullanımdan kalkmış istasyon ya da makine boş gelir ve katalogdan dolmaz
+// (şablonu yazan başka bir yer seçmişti); kullanımdan kalkmış firma firmasız fasondur. Fason adım katalogdan istasyon ve süre almaz.
+function sablondanAdim(t: KatalogTipi | undefined, st: s.SablonAdimSatiri, d: SablonAdimDegeri, kapaliMi: (k: AdimKaynagi) => boolean): YeniAdim {
+  const k = katalogdanAdim(t, { opNo: null, operasyonTipiId: st.operasyonTipiId, ad: st.ad });
+  const kaynak = sablonKaynagi(d);
+  const hazirlikVar = d.hazirlikDk !== null || d.ayarDk !== null;
+  const ortak: YeniAdim = {
+    ...k, bagimlilik: d.bagimlilik ?? 'bekleyen', devirAdedi: d.devirAdedi, firePayiYuzde: d.firePayiYuzde ?? 0, beklemeDk: d.beklemeDk, cevrimdeParca: d.cevrimdeParca ?? 1,
+  };
+  if (d.fason) {
+    return {
+      ...ortak, kaynak: kaynak === null || kapaliMi(kaynak) ? { tur: 'fason', id: null } : kaynak, terminGun: d.terminGun,
+      ayarSuresiDk: null, hazirlikDk: null, ayar: false, ayarDk: null, islemSuresiDk: null, fasonTuru: fasonTuruVarsayilani(t),
+    };
+  }
+  return {
+    ...ortak, kaynak: kaynak === null ? k.kaynak : kapaliMi(kaynak) ? null : kaynak,
+    ...(hazirlikVar ? { ayarSuresiDk: (d.hazirlikDk ?? 0) + (d.ayarDk ?? 0), hazirlikDk: d.hazirlikDk, ayar: d.ayarDk !== null, ayarDk: d.ayarDk } : {}),
+    ...(d.islemSuresiDk !== null ? { islemSuresiDk: d.islemSuresiDk, degisimSuresiDk: d.degisimSuresiDk, birimSureDk: cevrimSuresi(d.islemSuresiDk, d.degisimSuresiDk) } : {}),
+  };
+}
+
 export async function sablonAdimlariniKur(db: Db, sablonId: number): Promise<YeniAdim[]> {
   const tipler = new Map((await operasyonTipleri(db)).map((t) => [t.id, t]));
-  return (await s.sablonAdimlari(db, [sablonId])).map((st) => katalogdanAdim(tipler.get(st.operasyonTipiId), { opNo: null, operasyonTipiId: st.operasyonTipiId, ad: st.ad }));
+  const satirlar = (await s.sablonAdimlari(db, [sablonId])).map((st) => ({ st, d: sablonSatirDegeri(st) }));
+  const kaynaklar = satirlar.flatMap(({ d }) => { const k = d === null ? null : sablonKaynagi(d); return k !== null && secilmisMi(k) ? [k] : []; });
+  const kapali = new Set<string>();
+  if (kaynaklar.length > 0) {
+    const kb = await kaynakBaglami(db);
+    for (const k of kaynaklar) if (!(await kaynakOzetiAl(db, kb, k)).aktif) kapali.add(kaynakAnahtari(k));
+  }
+  return ilkAdimiDuzenle(satirlar.map(({ st, d }) => (d === null ? katalogdanAdim(tipler.get(st.operasyonTipiId), { opNo: null, operasyonTipiId: st.operasyonTipiId, ad: st.ad })
+    : sablondanAdim(tipler.get(st.operasyonTipiId), st, d, (k) => kapali.has(kaynakAnahtari(k))))));
 }
 
 // Kartın operasyonlarından ilk taslak: şablon adımıyla aynı katalog kuralı (4310: kartta istasyon yoktur, operasyon tipinin
