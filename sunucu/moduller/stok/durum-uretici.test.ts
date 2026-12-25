@@ -22,6 +22,9 @@ const NOBET: Nobet[] = [
   { senaryo: elleSenaryo({ adet: 4 }, ['hatali 0 0', 'karar 0 0', 'dagit 0 1']), yumusak: [] },
   { senaryo: elleSenaryo({ adet: 5 }, ['kol 0 0', 'say 1 0', 'bitir 0 0', 'dagit 0 1']), yumusak: [] },
   { senaryo: elleSenaryo({ adet: 4, fason: true }, ['say 0 0', 'bitir 0 0', 'gidis 0 0', 'gidisDuzelt 0 0', 'donus 0 0']), yumusak: [] },
+  { senaryo: elleSenaryo({}, ['hatali 0 0', 'hepsiHatali 0 0', 'karar 1 0', 'hepsiHatali 0 0', 'karar 1 0', 'say 0 0', 'bitir 0 0', 'karar 0 2']), yumusak: [] },
+  { senaryo: elleSenaryo({ rota: 'dalli' }, ['hepsiHatali 0 0', 'hatali 0 0', 'karar 0 0', 'say 0 0', 'karar 0 2']), yumusak: [] },
+  { senaryo: elleSenaryo({ rota: 'derin', aralik: 100, adet: 4, fason: true }, ['hepsiHatali 164 454', 'hatali 419 569', 'say 646 287'], 890_016), yumusak: [] },
   { senaryo: elleSenaryo({ kanal: 'terminal', bosta: 40 }, ['say 0 0', 'bitir 0 0', 'say 0 0', 'fazlaHurda 0 0', 'yasak 0 0']), yumusak: [] },
   { senaryo: elleSenaryo({ adet: 4, komsu: true }, ['say 0 0', 'bitir 0 0', 'kol 0 1', 'kolIptal 0 0'], 3), yumusak: [] },
 ];
