@@ -661,6 +661,25 @@ describe('istasyonlar ekranı (#1109, IS25)', () => {
     expect(hucre(screen.getByRole('row', { name: 'F-01' })).textContent).toBe('Açan / düzenleyen—');
   });
 
+  it('iş merkezi, makine, ekip ve operasyon tipi listesi de açanı ve son düzenleyeni yazar (5047)', async () => {
+    const iz = { acan: { ad: 'Deneme Açan', zaman: '2026-12-01T09:00:00+03:00' }, duzenleyen: { ad: 'Deneme Düzenleyen', zaman: '2026-12-02T10:30:00+03:00' } };
+    const tip = { id: 1, kod: 'TRN', ad: 'Torna', grup: 'TAL', aktif: true, surum: 1, kisaltma: null, varsayilanAyarDk: null, varsayilanBirimDk: null, varsayilanIstasyonId: null, iz } as const;
+    const izli = <T extends object>(kayitlar: readonly T[]) => kayitlar.map((k) => ({ ...k, iz }));
+    const ekranlar = [
+      [MERKEZ_SEKMESI, { '/is-merkezleri?pasifler=true': { isMerkezleri: izli(IS_MERKEZLERI.isMerkezleri) } }],
+      ['/istasyonlar/makineler', { '/makineler?pasifler=true': { makineler: izli(MAKINELER.makineler) } }],
+      ['/istasyonlar/personel', { '/ekipler?pasifler=true': { ekipler: izli(EKIPLER.ekipler) } }],
+      ['/istasyonlar/operasyon-tipleri', { '/operasyon-tipleri?pasifler=true': { operasyonTipleri: [tip] } }],
+    ] as const;
+    for (const [adres, cevaplar] of ekranlar) {
+      sunucuKur(OKUYUCU, cevaplar);
+      goster(<Istasyonlar />, adres);
+      expect((await screen.findAllByTitle('Açan: Deneme Açan, 01.12.2026 09:00')).length, adres).toBeGreaterThan(0);
+      expect(screen.getAllByTitle('Düzenleyen: Deneme Düzenleyen, 02.12.2026 10:30').length, adres).toBeGreaterThan(0);
+      cleanup();
+    }
+  });
+
   it('arama kod, ad ya da sorumluda bulur; CSV görünen satırları plan ayarı ve makine sayısıyla aktarır', async () => {
     sunucuKur(OKUYUCU, {
       '/istasyonlar?pasifler=true': { istasyonlar: [...ISTASYONLAR.istasyonlar, { ...ISTASYONLAR.istasyonlar[0]!, id: 12, kod: 'F-01', ad: 'Freze', sorumluAd: 'Deneme Şef' }] },

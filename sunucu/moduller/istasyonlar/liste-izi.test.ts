@@ -4,8 +4,9 @@ import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
-import { istasyonKayitlari } from './servis.ts';
-import { planAyariYaz } from './sorgular.ts';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
+import { ekipKayitlari, isMerkeziKayitlari, istasyonKayitlari, makineKayitlari, operasyonTipiKayitlari } from './servis.ts';
+import { makineDurumuYaz, planAyariYaz } from './sorgular.ts';
 
 describe('5047: istasyon listesinde açan ve düzenleyen (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
@@ -59,5 +60,34 @@ describe('5047: istasyon listesinde açan ve düzenleyen (gerçek PostgreSQL)', 
     await ortam!.sahip.sorgu('ALTER TABLE denetim_degisiklik DISABLE TRIGGER USER');
     await ortam!.sahip.sorgu("DELETE FROM denetim_degisiklik WHERE tablo = 'istasyon' AND anahtar = jsonb_build_object('id', $1::int)", [id]);
     assert.deepEqual(await izi(id), [null, null]);
+  });
+
+  // Dördünde de satır kişi tutmaz; göç 20261225014500 eklemeyi ve güncellemeyi deftere bağlar.
+  const listeler: Record<string, { tablo: string; kayitlar: (db: Db) => Promise<{ id: number; iz?: KayitIzi | undefined }[]>; sutunlar?: string; degerler?: string }> = {
+    'iş merkezi': { tablo: 'is_merkezi', kayitlar: (db) => isMerkeziKayitlari(db, true) },
+    makine: { tablo: 'makine', kayitlar: (db) => makineKayitlari(db, { pasiflerDahil: true, istasyonId: null }) },
+    ekip: { tablo: 'ekip', kayitlar: (db) => ekipKayitlari(db, true) },
+    'operasyon tipi': { tablo: 'istasyonlar_operasyon_tipi', kayitlar: (db) => operasyonTipiKayitlari(db, true), sutunlar: ', grup', degerler: ", 'TAL'" },
+  };
+  const listeIzi = async (liste: (typeof listeler)[string], id: number) => {
+    const iz = (await ortam!.vt.tx(liste.kayitlar)).find((k) => k.id === id)!.iz;
+    return [iz?.acan.ad ?? null, iz?.duzenleyen?.ad ?? null];
+  };
+  const listeyeEkle = ({ tablo, sutunlar = '', degerler = '' }: (typeof listeler)[string], kod: string) => kisiyle(acan, async (db) =>
+    (await db.tek<{ id: number }>(`INSERT INTO ${tablo} (kod, ad${sutunlar}) VALUES ($1, 'Deneme'${degerler}) RETURNING id`, [kod]))!.id);
+
+  for (const [ad, liste] of Object.entries(listeler)) {
+    test(`${ad} listesinde açan eklemeden, düzenleyen son güncellemeden gelir`, async () => {
+      const id = await listeyeEkle(liste, 'ORN-L1');
+      assert.deepEqual(await listeIzi(liste, id), ['Deneme Açan', null]);
+      await kisiyle(duzenleyen, (db) => db.sorgu(`UPDATE ${liste.tablo} SET ad = 'Deneme iki' WHERE id = $1`, [id]));
+      assert.deepEqual(await listeIzi(liste, id), ['Deneme Açan', 'Deneme Düzenleyen']);
+    });
+  }
+
+  test('makineyi arızaya almak düzenleme sayılmaz', async () => {
+    const id = await listeyeEkle(listeler.makine!, 'ORN-L2');
+    await kisiyle(planci, (db) => makineDurumuYaz(db, id, { durum: 'ariza', aciklama: null, surum: null }, planci));
+    assert.deepEqual(await listeIzi(listeler.makine!, id), ['Deneme Açan', null]);
   });
 });

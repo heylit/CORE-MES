@@ -63,6 +63,7 @@
 .tc-ist-panel-bas { display: flex; flex-wrap: wrap; gap: var(--b-3); align-items: center; }
 .tc-ist-panel-bas > .tc-ist-genis { flex: 1 1 calc(var(--b-6) * 8); min-width: 0; }
 .tc-ist-panel-bas > .tc-ist-h:not(.tc-ist-genis) { flex: 0 1 calc(var(--b-6) * 5); }
+.tc-ist-panel-bas > .tc-ist-h-iz.tc-ist-h { flex-basis: calc(var(--b-6) * 6); }
 .tc-ist-panel-bas > .tc-ist-islemler { margin-left: auto; }
 .tc-ist-grup { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .tc-ist-grup-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
@@ -89,7 +90,7 @@
 /* İstasyon sütunu kod ve adı birlikte okutacak genişliktedir; dar sütunda seçili istasyonun adı kesiliyordu. */
 /* Durum seçicisi en uzun seçeneği ("Girilmemiş") kesmeden gösterir (IST-5). */
 .tc-ist-g-mk > .tc-ist-tablo-bas, .tc-ist-g-mk .tc-ist-tablo-satir {
-  grid-template-columns: var(--b-5) var(--b-3) calc(var(--b-6) * 3.6) minmax(calc(var(--b-6) * 3.5), 1.3fr) calc(var(--b-6) * 3) minmax(calc(var(--b-6) * 6), 1.2fr) calc(var(--b-6) * 4.2) minmax(calc(var(--b-6) * 3), 1fr) calc(var(--b-6) * 5.4);
+  grid-template-columns: var(--b-5) var(--b-3) calc(var(--b-6) * 3.6) minmax(calc(var(--b-6) * 3.5), 1.3fr) calc(var(--b-6) * 3) minmax(calc(var(--b-6) * 6), 1.2fr) calc(var(--b-6) * 4.2) minmax(calc(var(--b-6) * 3), 1fr) calc(var(--b-6) * 5.6) calc(var(--b-6) * 5.4);
 }
 .tc-ist-hucre { min-block-size: calc(var(--dokunma) - var(--b-2)); padding: var(--b-1) var(--b-2); inline-size: 100%; min-width: 0; }
 .tc-ist-hucre.tc-ist-mono { font-family: var(--font-mono); }
@@ -227,21 +228,23 @@
 .tc-ist-acik-isler > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); padding: var(--b-2) 0; border-top: 1px solid var(--edge); }
 .tc-ist-acik-is-ad { flex: 1 1 calc(var(--b-6) * 4); min-width: 0; overflow-wrap: anywhere; }
 
-/* Makine tablosu ekranın değil kendi yerinin genişliğine göre dizilir: menü ve ağaç açıkken bilgisayarda da daralır. Dokuz sütun sığmayınca
-   tür adın, not durumun altına iner; o da sığmayınca telefondaki gibi iki sütunlu kart olur. Durum hiçbir boyda kaymanın arkasında kalmaz. */
+/* Makine tablosu ekranın değil kendi yerinin genişliğine göre dizilir: menü ve ağaç açıkken bilgisayarda da daralır. On sütun sığmayınca
+   tür adın, not durumun, açan ve düzenleyen ikisinin altına iner; o da sığmayınca telefondaki gibi iki sütunlu kart olur. Durum hiçbir boyda kaymanın arkasında kalmaz. */
 .tc-ist-g-mk { container: tc-ist-mk / inline-size; }
-@container tc-ist-mk (max-width: 1023px) {
+@container tc-ist-mk (max-width: 1199px) {
   .tc-ist-g-mk > .tc-ist-tablo-bas, .tc-ist-g-mk .tc-ist-tablo-satir {
     grid-template-columns: var(--b-5) var(--b-3) calc(var(--b-6) * 3.6) minmax(0, 1.2fr) minmax(0, 1.2fr) calc(var(--b-6) * 4.2) calc(var(--b-6) * 5.8);
     row-gap: var(--b-1);
   }
-  .tc-ist-g-mk > .tc-ist-tablo-bas > *, .tc-ist-g-mk .tc-ist-tablo-satir > * { grid-row: 1 / span 2; }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > *, .tc-ist-g-mk .tc-ist-tablo-satir > * { grid-row: 1 / span 3; }
   .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(4), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(4) { grid-area: 1 / 4; }
   .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(5), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(5) { grid-area: 2 / 4; }
-  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(6), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(6) { grid-column: 5; }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(6), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(6) { grid-area: 1 / 5 / span 2; }
   .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(7), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(7) { grid-area: 1 / 6; }
   .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(8), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(8) { grid-area: 2 / 6; }
-  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(9), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(9) { grid-column: 7; }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(9), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(9) { grid-area: 3 / 4 / auto / 7; }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(10), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(10) { grid-column: 7; }
+  .tc-ist-g-mk .tc-kayit-izi { flex-flow: row wrap; column-gap: var(--b-3); }
 }
 @container tc-ist-mk (max-width: 719px) {
   .tc-ist-g-mk > .tc-ist-tablo-bas, .tc-ist-g-mk .tc-ist-tablo-satir > .tc-ist-led { display: none; }
@@ -254,7 +257,8 @@
   .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(6) { grid-area: 2 / 3; }
   .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(7) { grid-area: 3 / 2; }
   .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(8) { grid-area: 3 / 3; }
-  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(9) { grid-area: 4 / 2 / auto / -1; justify-content: flex-start; }
+  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(9) { grid-area: 4 / 2 / auto / -1; }
+  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(10) { grid-area: 5 / 2 / auto / -1; justify-content: flex-start; }
   .tc-ist-g-mk .tc-ist-tablo-satir .tc-ist-h-baslik { display: block; }
   .tc-ist-g-mk .tc-ist-tablo-satir > .tc-ist-h-bos { display: none; }
 }
