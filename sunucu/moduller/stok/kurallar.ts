@@ -1431,6 +1431,27 @@ export function kolEksisiUstten(netler: ReadonlyMap<number, bigint>, ustleri: (e
   }
   return m;
 }
+// 5109: emri olmayan red ya da karar bekleyen satırdan emrin alabileceği. netler: satırdaki emirler, bu kaliteye ilk giren önce; red bu kalitedeki,
+// acik serbest ve şartlıdaki neti. acik (satır): serbest ve şartlı bakiye, eksiyse eksi.
+// Netler satırı aşıyorsa fazlası başkasının harcadığı eski parçadır, ilk girenden düşer. Emirsiz hareketle (uygunsuzluk) red olan parçanın sahibi
+// yazmaz: işlerin serbestteki neti orada duranı aşıyorsa aşan kısım onlarındır ve parçası olan işlerin hepsi ona uzanabilir; kalan sahipsizdir.
+export interface RedSatiri { red: bigint; acik: bigint; netler: readonly { uretimEmriId: number; red: bigint; acik: bigint }[] }
+export function reddenAlinabilir(s: RedSatiri, emirler: readonly number[]): bigint {
+  const arti = (x: bigint): bigint => (x > 0n ? x : 0n);
+  const enAz = (x: bigint, y: bigint): bigint => (x < y ? x : y);
+  let fazla = arti(s.netler.reduce((t, n) => t + arti(n.red), 0n) - s.red);
+  let [sahipli, kendi] = [0n, 0n];
+  for (const n of s.netler) {
+    const dusen = enAz(arti(n.red), fazla);
+    fazla -= dusen;
+    sahipli += arti(n.red) - dusen;
+    if (emirler.includes(n.uretimEmriId)) kendi += arti(n.red) - dusen;
+  }
+  const yazmayan = s.red - sahipli;
+  const islerin = enAz(yazmayan, arti(s.netler.reduce((t, n) => t + n.acik, 0n) - s.acik));
+  const bendeki = s.netler.reduce((t, n) => (emirler.includes(n.uretimEmriId) ? t + arti(n.acik) : t), 0n);
+  return kendi + (yazmayan - islerin) + enAz(islerin, bendeki);
+}
 export function emirsizStatuPaylari(
   satirlar: readonly { id: number; miktar: bigint; artan?: bigint }[], rezervler: readonly (EmirPayi & { eksi?: bigint })[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
 ): Map<number, EmirPayi[]> {
