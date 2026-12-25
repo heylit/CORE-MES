@@ -14,6 +14,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
+import { belgeTakipGunleri } from '../disari.ts';
 import { ILETILER } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -213,6 +214,16 @@ describe('yönetim belgeleri (4886 D4a)', () => {
     assert.deepEqual([await gorevliler(surumId), await haber('belge-merkezi.yonetim-yayimlandi')], [[], [kim.kalite]]);
   });
 
+  test('madde 18: onaya gönderilmemiş taslak yayımlanmaz ve geri çevrilmez; veritabanı da taslaktan doğrudan yayına geçirmez', async () => {
+    const a = await ac();
+    await ret(409, komut('gmy', a, 'yayimla', { gozdenGecirme: null }), ILETILER.onaydaDegil);
+    await ret(409, komut('gmy', a, 'geri-cevir', { neden: 'ORN-Eksik' }), ILETILER.onaydaDegil);
+    const yayinaAl = () => sahip().sorgu(
+      `UPDATE belge_merkezi_yonetim_surumu SET durum = 'yayinda', numara = 'x', ad = 'x', yayimlayan_id = $2, yayimlandi = now() WHERE id = $1`, [a.belge.acik!.surumId, kim.gmy]);
+    await assert.rejects(yayinaAl(), /Sürüm bu yöne geçmez/);
+    assert.equal((await tamam<A>(oku('gmy', a.belge.id))).belge.durum, 'taslak');
+  });
+
   test('madde 1: numara başka belgede, formda ve kaldırılmış belgede doluysa alınmaz; boşluk ve büyük, küçük harf fark etmez', async () => {
     const a = await yayinda({ numara: 'ORN.İST.PR.900' });
     const dene = async (numara: string, ileti: string, durum = 409) => ret(durum, istek('kalite', 'POST', '/yonetim-belgeleri', { bilgi: bilgi({ numara }), ...await surumVerisi('kalite') }), ileti);
@@ -244,7 +255,8 @@ describe('yönetim belgeleri (4886 D4a)', () => {
       const istekler = { form: () => formEkle('mudur', numara), belge: () => istek('kalite', 'POST', '/yonetim-belgeleri', govde) };
       const bekleyen: Promise<Cevap>[] = [];
       const bekler = async (n: number) => {
-        for (;;) {
+        for (const son = Date.now() + 10_000; ;) {
+          if (Date.now() > son) assert.fail(`${String(n)} istek numara kilidinde beklemedi`);
           const r = await sahip().tek<{ n: number }>(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`);
           if ((r?.n ?? 0) >= n) return;
           await new Promise((c) => { setTimeout(c, 10); });
@@ -312,6 +324,12 @@ describe('yönetim belgeleri (4886 D4a)', () => {
     await ret(404, dosya('operator', a.belge.id, surumId));
     await tamam(bilgiYaz('yon', b, { gorenRoller: [rol.get('satis')!] }));
     assert.equal((await dosya('satis', a.belge.id, surumId)).statusCode, 200);
+  });
+
+  test('madde 9: gözden geçirme günü olan kısıtlı belge Denetim okumasında yalnız seçilen role gelir', async () => {
+    const a = await tamam<A>(komut('gmy', await gonder(await ac('kalite', { kisitli: true, gorenRoller: [rol.get('operator')!] })), 'yayimla', { gozdenGecirme: gunEkle(30) }));
+    const gunler = async (k: Kisi) => (await vt().tx((db) => belgeTakipGunleri(db, { id: kim[k], islemler: ['belge-merkezi.yonetim-oku'] }))).filter((t) => t.tur === 'belge' && t.id === a.belge.id).map((t) => t.gun);
+    assert.deepEqual([await gunler('operator'), await gunler('satis')], [[gunEkle(30)], []]);
   });
 
   test('yayımlanan ad kopyadır: bekleyen ad değişikliğini okuyan görmez', async () => {
