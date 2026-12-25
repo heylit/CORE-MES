@@ -931,6 +931,28 @@ export const sepetTakimi = (paket: SepetPaketi): void => void describe(`stok: is
     await teslimAlindi(c.govde.teslim, 3);
     assert.deepEqual([await yerde(freze.konum), await sahipsizSatir(ana, lot), await rezerv(ana)], [[0, 0], [[y.id, 10]], 2]);
   });
+  test('5059, 5042: kol üstün lotundan yalnız oradan karşılanan payını taşır; payı başka satırdaysa ya da yola çıktıysa üstün parçasını alamaz', async () => {
+    const gonderir = (kol: Emir, lot: number) => (adet: number) => gonder(kol, adet, { partiId: lot, hedef: { istasyonId: freze.id } });
+    const baskaIse = async (ana: Emir) => rezervYaz(await emir(5, { ist: ana.ist, parti: ana.parti }), 10);
+    // Üstün lotunda 3 parça: 2'si üstün ayrılanı, 1'i kolun; kolun kalan 2'si sahipsiz satırdadır.
+    const { ana, kollar: [kol], lot } = await ustLotunda(5, [3], 3);
+    await girisSec(kol!);
+    await op20Baslat(kol!);
+    await terminalSay(kol!, { tur: 'saglam', adet: 3 });
+    await baskaIse(ana);
+    const cek = gonderir(kol!, lot);
+    assert.equal((await cek(2)).durum, 400);
+    const c = await cek(1);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    // Kolun üç parçası da üstün lotunda ve yoldayken üstün iki parçası kalır.
+    const iki = await ustLotunda(5, [3]);
+    await girisSec(iki.kollar[0]!);
+    await op20Baslat(iki.kollar[0]!);
+    await terminalSay(iki.kollar[0]!, { tur: 'saglam', adet: 3 });
+    await baskaIse(iki.ana);
+    const cek2 = gonderir(iki.kollar[0]!, iki.lot);
+    for (const [adet, durum] of [[2, 200], [2, 400], [1, 200], [1, 400]] as const) assert.equal((await cek2(adet)).durum, durum, `${String(adet)} ${String(durum)}`);
+  });
   test('5042: üstün lotundaki şartlı parça kolu karşılar; üst iş kapansa da karşılar', async () => {
     const { ana, kollar: [kol], lot } = await ustLotunda(5, [3]);
     const kolunPayi = async () => (await sahipsizSatir(ana, lot)).filter((x) => x[0] === kol!.id);
