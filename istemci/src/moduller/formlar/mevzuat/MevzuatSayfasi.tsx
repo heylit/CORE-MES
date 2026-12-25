@@ -48,22 +48,24 @@ function Kayit({ veri }: { veri: DisKaynakAyrintisi }) {
       {k.gecti && veri.hazirlar && <Bant ton="uyari" rol="note">{`Kontrol günü geçti: ${tarihMetni(k.sonrakiKontrol)}`}</Bant>}
       <div className="tc-frm-belge">
         <Kart>
-          <BilgiListesi satirlar={[
-            ['Yayımlayan', veri.yayimlayan],
-            ['Yayın bilgisi', k.yayin],
-            ['İlgili bölümler', veri.bolumAdlari.length === 0 ? 'Bütün şirket' : veri.bolumAdlari.join(', ')],
-            ['Kontrol aralığı', k.aralikAy === null ? 'Aralık yok' : `${String(k.aralikAy)} ay`],
-            ['Son kontrol', k.sonKontrol === null ? 'Henüz bakılmadı' : tarihMetni(k.sonKontrol)],
-            ...(k.sonrakiKontrol === null ? [] : [['Sonraki kontrol', tarihMetni(k.sonrakiKontrol)] as const]),
-          ]} />
-          {adres === null ? <p className="tc-frm-soluk">Resmî sayfanın bağlantısı yazılmamış.</p>
-            : <a className="tc-dugme tc-dugme-ikincil tc-dugme-normal" href={adres} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Resmî sayfayı aç<span className="tc-gizli-etiket"> (yeni sekmede açılır)</span></a>}
+          <div className="tc-frm-yigin">
+            <BilgiListesi satirlar={[
+              ['Yayımlayan', veri.yayimlayan],
+              ['Yayın bilgisi', k.yayin],
+              ['İlgili bölümler', veri.bolumAdlari.length === 0 ? 'Bütün şirket' : veri.bolumAdlari.join(', ')],
+              ['Kontrol aralığı', k.aralikAy === null ? 'Aralık yok' : `${String(k.aralikAy)} ay`],
+              ['Son kontrol', k.sonKontrol === null ? 'Henüz bakılmadı' : tarihMetni(k.sonKontrol)],
+              ...(k.sonrakiKontrol === null ? [] : [['Sonraki kontrol', tarihMetni(k.sonrakiKontrol)] as const]),
+            ]} />
+            {adres === null ? <p className="tc-frm-soluk">Resmî sayfanın bağlantısı yazılmamış.</p>
+              : <span className="tc-frm-satir"><a className="tc-dugme tc-dugme-ikincil tc-dugme-normal" href={adres} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Resmî sayfayı aç<span className="tc-gizli-etiket"> (yeni sekmede açılır)</span></a></span>}
+          </div>
         </Kart>
         <Kart baslik="Kontroller">
           {veri.kontroller.length === 0 ? <p className="tc-frm-soluk">Henüz kontrol yok.</p> : (
             <ul className="tc-frm-liste">
               {veri.kontroller.map((s) => (
-                <li key={s.id} className="tc-frm-satir">
+                <li key={s.id} className="tc-frm-kontrol">
                   <span>{tarihMetni(s.tarih)}</span>
                   <Rozet ton={SONUC[s.sonuc].ton}>{SONUC[s.sonuc].ad}</Rozet>
                   <span className="tc-frm-soluk">{s.kisi ?? '—'}</span>
