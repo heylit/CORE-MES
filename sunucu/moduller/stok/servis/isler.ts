@@ -108,7 +108,11 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     return c.satirlar.map((t) => ({ ...toplamaIsi(t), gelis: adGelisi(t.kisiAd) }));
   },
   // Gelenler yalnız yoldaki teslimdir (sorgu durum = 'yolda'); alınan teslim kaynakta düşer. 4656: kişinin kendi gönderdiği de.
-  teslim: async (db, k) => (await yoldakiTeslimIsleri(db, k)).map((t) => ({ ...teslimIsi(t), emirId: t.uretimEmriId, malzemeId: t.malzemeId, gelis: adGelisi(t.gonderenAd) })),
+  teslim: async (db, k, sinirAsildi) => {
+    const l = await yoldakiTeslimIsleri(db, k, OKUMA_SINIRI + 1);
+    if (l.length > OKUMA_SINIRI) sinirAsildi?.();
+    return l.slice(0, OKUMA_SINIRI).map((t) => ({ ...teslimIsi(t), emirId: t.uretimEmriId, malzemeId: t.malzemeId, gelis: adGelisi(t.gonderenAd) }));
+  },
   sayim: async (db, _k, sinirAsildi) => {
     const s = await sayimBekleyenler(db, OKUMA_SINIRI + 1);
     if (s.gozler.length > OKUMA_SINIRI) sinirAsildi?.();
