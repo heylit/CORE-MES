@@ -27,7 +27,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, uretimPartisi } from './ortak.ts';
 import { type FasonAdimi, FASON_KALITELERI, firmadakiPay, firmadakiYariSatirlari, fasonPartiEmirleri, fasonUrunSatirlari, fasonYariSatirlari, kendiEmirleri } from './fason-payi.ts';
-import { elleHavuzunuOnceKilitle, elleyiStogaGecir, fasonaElleVerilen } from './elle-payi.ts';
+import { elleHavuzunuOnceKilitle, elleyiStogaGecir, fasonaElleVerilen, type ElleStogu } from './elle-payi.ts';
 import { elleTamamlama } from '../elle-payi-kurallar.ts';
 import { depoIstasyonlari } from './rafa.ts';
 import { sartliPaylari } from './sartli-pay.ts';
@@ -504,11 +504,12 @@ async function gitmeyeneGereken(db: Db, p: YariParca, d: FasonAdimi): Promise<bi
   }
   return toplam;
 }
+const ortakElle = (e: ElleStogu): bigint => e.ustte.reduce((t, u) => t + u.olan, 0n);
 // Firmada olması gereken adet stokta yetmiyorsa eksiği, işin elle verileninden (kullanılmamış kadar) hedefe girer; giren döner.
 async function elledenTamamla(db: Db, kisiId: number, p: YariParca, d: FasonAdimi & { adet: bigint; onceki: bigint; mevcut: bigint; hedef: number; aciklama: string }): Promise<bigint> {
   const e = await fasonaElleVerilen(db, { ...d, malzemeId: p.malzemeId, statuId: p.statuId, ...(p.dalOp === undefined ? {} : { dalOp: p.dalOp }) });
   if (e === null) return 0n;
-  const miktar = elleTamamlama({ adet: d.adet, onceki: d.onceki, birim: p.birim, mevcut: d.mevcut, olan: e.olan, digerleri: await gitmeyeneGereken(db, p, d) });
+  const miktar = elleTamamlama({ adet: d.adet, onceki: d.onceki, birim: p.birim, mevcut: d.mevcut, olan: e.olan, ortak: ortakElle(e), digerleri: await gitmeyeneGereken(db, p, d) });
   return miktar <= 0n ? 0n : elleyiStogaGecir(db, e, { kisiId, miktar, hedefKonumId: d.hedef, aciklama: d.aciklama });
 }
 // Firmadan dönen ya da sonraki firmaya geçen adet oradaki stoktan çoksa: gidişinde taşınamamış parça elle verilenden firmaya girer (gidişten
@@ -535,7 +536,7 @@ async function firmadakiniElledenTamamla(
     if (eksik <= 0n) continue;
     const e = await fasonaElleVerilen(db, { ...d, malzemeId: p.malzemeId, statuId: p.statuId, ...(p.dalOp === undefined ? {} : { dalOp: p.dalOp }) });
     if (e === null) break;
-    const gereken = elleTamamlama({ adet: istenen, onceki, birim: p.birim, mevcut, olan: e.olan, digerleri: await gitmeyeneGereken(db, p, d) });
+    const gereken = elleTamamlama({ adet: istenen, onceki, birim: p.birim, mevcut, olan: e.olan, ortak: ortakElle(e), digerleri: await gitmeyeneGereken(db, p, d) });
     const miktar = gereken < eksik ? gereken : eksik;
     if (miktar <= 0n) break;
     mevcut += await elleyiStogaGecir(db, e, { kisiId, miktar, hedefKonumId: yolda, aciklama: `${sorgular.FASON_GONDERIMI} · emir ${d.emirNo} · gidis ${String(g.id)}` });

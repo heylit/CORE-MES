@@ -67,12 +67,15 @@ export function siraylaAl(miktar: bigint, kaynaklar: readonly { emirId: number; 
 }
 // 5020: stokta bulunan, istenen adede yetmiyorsa elle verilenden eklenecek miktar. Yalnız adedi tamamlayan kadar eklenir: tam adet etmeyen
 // elle verilen işte kalır, stokta sahipsiz küsurat bırakmaz. Kesirli birimde sayım bir binde kadar fazla çekmiş olabilir (yuvarlamaPayi).
-// digerleri: ortak elle verilenden bölünmüş işin öteki partilerine gerekecek. Hepsi ayrı ayrı yukarı yuvarlanınca verilen yetmiyorsa parti
-// adedini bozmayan bir bindeyi almaz; yoksa yuvarlamalar birikir, son partinin parçası fasona gidemez (5087).
-export function elleTamamlama(g: { adet: bigint; birim: string; mevcut: bigint; olan: bigint; onceki?: bigint; digerleri?: bigint }): bigint {
+// ortak: olanın üst işlerde duran, öteki partilerin de alacağı kısmı; digerleri: onlara ondan gerekecek. Hepsi ayrı ayrı yukarı yuvarlanınca
+// ortak kısım yetmiyorsa parti adedini bozmayan bir bindeyi almaz; yoksa yuvarlamalar birikir, son partinin parçası fasona gidemez (5087).
+// Partinin kendi payıyla tamamlanan adet ötekilerden bir şey almaz, kısılmaz: kısılırsa dönüşten sonra bir binde eksik kalır (5101).
+export function elleTamamlama(g: { adet: bigint; birim: string; mevcut: bigint; olan: bigint; onceki?: bigint; ortak?: bigint; digerleri?: bigint }): bigint {
   const n = tasinanAdet(g.mevcut + sifirdan(g.olan), Number(g.adet / 1000n), g.birim, g.onceki, 1);
   const tam = sifirdan(adetMiktari(BigInt(n) * 1000n, g.birim, 1, g.onceki) - g.mevcut);
-  const kisa = g.digerleri !== undefined && g.digerleri > 0n && tam + g.digerleri > g.olan ? yuvarlamaPayi(g.birim, 1) : 0n;
+  const ortak = g.ortak ?? 0n;
+  const ortaktan = sifirdan(tam - sifirdan(g.olan - ortak));
+  const kisa = ortaktan > 0n && (g.digerleri ?? 0n) > 0n && ortaktan + (g.digerleri ?? 0n) > ortak ? yuvarlamaPayi(g.birim, 1) : 0n;
   return enAzi(sifirdan(g.olan), sifirdan(tam - kisa));
 }
 // 5070: bütünüyle dağıtılmış ana işin sayımda kullandığından iptal edilmemiş partilere ve ana işin hurda ve redlerine (kayip) düşen (kalan) ile partilere
