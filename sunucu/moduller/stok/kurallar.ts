@@ -1598,9 +1598,12 @@ export const planPayi = (birim: string, hareket: number): bigint => {
 // ihtiyacını o kadar aşar. Bu paydan büyük olmayan eksik, eksik malzeme değildir. adetler: işlerin bugüne kadar saydığı (binde), ayrı ayrı.
 export function bolunmePayi(birim: string | undefined, adetler: readonly bigint[]): bigint {
   if (birim === undefined) return 0n;
+  return adetler.reduce((t, a) => t + tekSeferdekiMiktar(birim, a), 0n) - tekSeferdekiMiktar(birim, adetler.reduce((t, a) => t + a, 0n));
+}
+// Adedin (binde) yukarı yuvarlanan miktarı.
+export function tekSeferdekiMiktar(birim: string, adet: bigint): bigint {
   const { onBinde, payda } = birimOku(birim);
-  const miktari = (adet: bigint): bigint => (adet * onBinde + 10000n * payda - 1n) / (10000n * payda);
-  return adetler.reduce((t, a) => t + miktari(a), 0n) - miktari(adetler.reduce((t, a) => t + a, 0n));
+  return (adet * onBinde + 10000n * payda - 1n) / (10000n * payda);
 }
 const yuvarlanan = (miktar: string, bolen?: number, oran?: GelenOrani): { birim?: string } => {
   const birim = gelenBirimi(miktar, bolen, oran);
