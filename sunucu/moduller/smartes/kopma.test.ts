@@ -258,6 +258,21 @@ describe('4850 SmartES bağını koparıp baştan alma (gerçek PostgreSQL, saht
     await ortam?.kaldir();
   });
 
+  test('5122 T10: ara parça son kullanma tarihi geçmiş lottaysa pencerede yazar, yeni emirde yazmaz', async () => {
+    const e = await al(await duzUrun());
+    const satir = async (x: Emir) => (await onizle(x)).kaybolanlar.filter((m) => m.includes('son kullanma tarihi'));
+    assert.deepEqual(await satir(e), []);
+    const lotlar = await o().sahip.sorgu<{ lot: string }>(
+      `WITH y AS (INSERT INTO stok_parti_son_kullanma (parti_id, son_kullanma, kisi_id) SELECT DISTINCT b.parti_id, '2020-01-01'::date, $2::int FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+                   WHERE k.istasyon_id = $1 AND b.statu_id IS NOT NULL AND b.miktar > 0 RETURNING parti_id)
+       SELECT p.lot_no AS lot FROM y JOIN stok_parti p ON p.id = y.parti_id`, [e.urun.b.istasyonId, yoneticiId]);
+    assert.equal(lotlar.length, 1);
+    const s = await onizle(e);
+    assert.deepEqual([s.engeller, s.kaybolanlar], [[], [10, 20].map((op) =>
+      `OP ${String(op)} çıktısı ${s.araParcalar[0]!.ad}: 40, son kullanma tarihi geçmiş ${lotlar[0]!.lot} lotundan; yeni emrin lotunda tarih yazmaz.`)]);
+    const y = await kopart(e);
+    assert.deepEqual([await araParca(y), await satir(y)], [80, []]);
+  });
   test('T15, T19, T35, T59: baştan al: yeni emir SmartES\'in adediyle açılır, eskisi arşive gider ve ara parçası sıfırlanır; süren satırın yalnız sonraki artışı yeni emre yazılır, sonraki turlar bir şey değiştirmez', async () => {
     const e = await al(await duzUrun());
     const d = ac(e);

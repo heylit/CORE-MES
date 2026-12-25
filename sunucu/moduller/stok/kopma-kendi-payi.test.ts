@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { artanOrtami } from './artan-ortak.test.ts';
-import { lotuBagla, sahipsizBirak } from './karar-eksisi-ortak.test.ts';
+import { isizCikar, lotuBagla, sahipsizBirak } from './karar-eksisi-ortak.test.ts';
 import { DEVREYE_STOK_DEGISTI } from './servis/devreye-alma.ts';
 import { kopmaAraParcaCikar } from './servis/smartes-kopma.ts';
 import { emrinStatuNeti } from './sorgular.ts';
@@ -16,7 +16,6 @@ describe('stok: SmartES kopmasında işin kendi payı (gerçek PostgreSQL)', { t
     onler: [{ isEmriId: (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [e]))!.id, oncekiOpNo: 10, istasyonId: freze().id }],
   });
   const kopar = async (e: number): Promise<void> => { const g = { ...await kopma(e), kisiId: (await kisi('yonetici')).id }; await o().vt.tx((db) => kopmaAraParcaCikar(db, g)); };
-  const gecmis = async (parti: number): Promise<void> => { await o().sahip.sorgu("INSERT INTO stok_parti_son_kullanma (parti_id, son_kullanma, kisi_id) VALUES ($1, '2020-01-01', $2)", [parti, (await kisi('yonetici')).id]); };
 
   test('T1: başka işin parçası eski lotta ve başka istasyondadır; işin kendi yerinden ve lotundan çıkar', async () => {
     const [cYeri, bYeri] = [await istasyon('talasli'), await istasyon('talasli')];
@@ -87,9 +86,9 @@ describe('stok: SmartES kopmasında işin kendi payı (gerçek PostgreSQL)', { t
     await sahipsizBirak(o().vt, x.id, (await kisi('yonetici')).id);
     await durumYaz(x.id, 'iptal');
     await durumYaz(a.id, 'bitti');
-    await gecmis(l2);
+    await isizCikar(o().vt, { malzemeId: yer.hm, konumId: ist.konum, partiId: l2, statuId: statu.get(10)! }, 2, (await kisi('yonetici')).id);
     await kopar(b.id);
-    assert.deepEqual([await bakiye(dYeri.konum, l1), await bakiye(ist.konum, l2), await bakiye(ist.konum, l3)], [5, 2, 3], 'işin üçü ve sahipsiz ikisi ortak lottan çıkar');
+    assert.deepEqual([await bakiye(dYeri.konum, l1), await bakiye(ist.konum, l2), await bakiye(ist.konum, l3)], [5, 0, 3], 'işin üçü ve sahipsiz ikisi ortak lottan çıkar');
     assert.deepEqual([await net(c.id), await net(d.id)], [2, 5]);
     await denge();
   });
@@ -126,16 +125,6 @@ describe('stok: SmartES kopmasında işin kendi payı (gerçek PostgreSQL)', { t
     await assert.rejects(o().vt.tx((db) => kopmaAraParcaCikar(araya(db), g)), new RegExp(DEVREYE_STOK_DEGISTI, 'u'));
     assert.equal(kilit, 1);
     assert.deepEqual(await oku(), [2, 3, 5, 5]);
-    await denge();
-  });
-  test('T12: kendi parçasının son kullanma tarihi geçmişse kopma onu almaz', async () => {
-    const [cYeri, bYeri] = [await istasyon('talasli'), await istasyon('talasli')];
-    const [l1, l2] = [await lotAc(cYeri.konum, 5), await lotAc(bYeri.konum, 5)];
-    await isAc(5, cYeri, l1);
-    const b = await isAc(5, bYeri, l2);
-    await gecmis(l2);
-    await kopar(b.id);
-    assert.equal(await bakiye(bYeri.konum, l2), 5);
     await denge();
   });
 });
