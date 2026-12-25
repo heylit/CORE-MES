@@ -104,7 +104,7 @@ function Liste({ v, o }: { v: SatisVerisi; o: PlanlamaEkranOzellikleri }) {
   const bos = aramada ? 'Aramaya uyan kayıt yok.' : secili === 'siparissiz' ? (v.bagYok ? 'Açık iş emri yok.' : 'Siparişsiz iş emri yok.') : 'Bu listede sipariş yok.';
   return (
     <Sayfa<Suzgec> baslik="Satış siparişleri" o={o} suzgecler={suzgecler} secili={aramada ? null : secili} sec={suzgecSec}
-      ara={ara} araYaz={araYaz} araYeri="Sipariş, müşteri, ürün, iş emri ara" diger={diger}
+      ara={ara} araYaz={araYaz} araYeri="Sipariş, müşteri, ürün ara" diger={diger}
       sag={<Gecis<Bakis> etiket="Görünüm" secili={bakis} sec={(b) => { kapat(); adres({ bakis: b }); }} l={[['liste', 'Liste', 'list'], ['takvim', 'Takvim', 'clock']]} />}
       panel={x === null ? null : { ad: kayitAdi(x), icerik: <SatisPaneli key={x.id} x={x} v={v} o={o} /> }} kapat={kapat}>
       {v.bagYok && <p className="tc-yp-soluk" role="status">Sipariş bilgisi okunamadı; iş emirleri tek tek listelenir.</p>}

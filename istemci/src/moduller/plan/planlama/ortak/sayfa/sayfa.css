@@ -1,6 +1,5 @@
-/* Yeni düzenin sayfa kalıbı (tc-yp-). Kaydırma kabı sayfadır: arada overflow olursa yapışkan panel tutmaz. */
-:is(.tc-py-gorunum, .tc-kabuk-icerik):has(.tc-yp) { overflow: visible; }
-.tc-py:has(.tc-yp) { block-size: auto; background: none; }
+/* Yeni düzenin sayfa kalıbı (tc-yp-). Kaydırma öteki planlama sayfaları gibi görünüm alanındadır; panel onun içinde yapışır. */
+.tc-py:has(.tc-yp) { background: none; }
 .tc-yp { display: grid; gap: var(--b-3); padding: var(--b-4) var(--b-5) var(--b-6); min-inline-size: 0; }
 .tc-yp h1, .tc-yp h2, .tc-yp h3, .tc-yp p, .tc-yp-panel-ic p { margin: 0; }
 .tc-yp h1 { font-size: var(--yazi-xl); line-height: 1.2; }
@@ -31,8 +30,8 @@ button.tc-yp-plan { cursor: pointer; }
 .tc-yp[data-panel] .tc-yp-govde { grid-template-columns: minmax(0, 1fr) 360px; }
 .tc-yp-ana { container-type: inline-size; display: grid; gap: var(--b-3); min-inline-size: 0; }
 .tc-yp-panel, .tc-yp-panel-ic { display: grid; gap: var(--b-3); }
-/* Üstte kabuğun çubuğu, altta sayfa payı kalır; uzun ayrıntı panelin içinde kayar. */
-.tc-yp-panel { position: sticky; inset-block-start: calc(var(--ust-cubuk) + var(--b-3)); max-block-size: calc(100vh - var(--ust-cubuk) - var(--b-6)); overflow: auto; padding: var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-3); background: var(--panel); }
+/* Kabuğun üst çubuğu ile ikinci menüsünün payı düşülür; uzun ayrıntı panelin içinde kayar. */
+.tc-yp-panel { position: sticky; inset-block-start: var(--b-3); max-block-size: calc(100vh - var(--ust-cubuk) * 3); overflow: auto; padding: var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-3); background: var(--panel); }
 .tc-yp-panel-ust { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-yp-panel-ust button { display: grid; place-items: center; flex: none; inline-size: var(--dokunma); block-size: var(--dokunma); border: 0; background: none; color: inherit; cursor: pointer; }
 .tc-yp-bilgi { display: grid; margin: 0; }
@@ -46,6 +45,8 @@ button.tc-yp-plan { cursor: pointer; }
 .tc-yp-hal[data-ton='uyari'] { color: var(--hold); background: color-mix(in srgb, var(--hold) 12%, transparent); }
 .tc-yp-hal[data-ton='tamam'] { color: var(--run); }
 
+/* Arama, son süzgecin yanındaki boşluğa sığsın. */
+@media (min-width: 768px) { .tc-yp-cipler { display: contents; } }
 @media (max-width: 767px) {
   .tc-yp { padding: var(--b-3) var(--b-3) var(--b-6); }
   .tc-yp-ust h1 { flex: 1 0 60%; }

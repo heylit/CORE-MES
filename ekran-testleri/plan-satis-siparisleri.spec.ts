@@ -22,11 +22,17 @@ const CALISMA = {
     J: { 10: { C: 80, T: 10 }, 20: { C: 30, T: 0 } },
   },
 };
-const BAG = Object.fromEntries(['10', '20', '30'].map((id, i) => [id, { siparis: String(i + 7), no: `ORN-SS-${String(i + 7)}`, musteri: 'ORNEK Müşteri', kalem: 1 }]));
 
-async function kur(page: Page): Promise<unknown[]> {
-  const yazilan: unknown[] = [];
-  await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: CALISMA, surum: 1 } }));
+// ek: listeyi uzatan, zamanında biten sipariş sayısı.
+async function kur(page: Page, ek = 0): Promise<unknown[]> {
+  const yazilan: unknown[] = []; const ekler = Array.from({ length: ek }, (_, i) => String(100 + i));
+  const calisma = {
+    ...CALISMA, D: { ...CALISMA.D, siparisler: [...CALISMA.D.siparisler, ...ekler.map((id) => ({ id, urun: 'U2', adet: 4, termin: '2099-03-25 17:00' }))] },
+    plan: { ...CALISMA.plan, ops: { ...CALISMA.plan.ops, ...Object.fromEntries(ekler.map((id) => [`${id}.b1`, { job: id, m: 'M1', S: 30, C: 40 }])) }, J: { ...CALISMA.plan.J, ...Object.fromEntries(ekler.map((id) => [id, { C: 40, T: 0 }])) } },
+  };
+  const idler = ['10', '20', '30', ...ekler];
+  const bag = Object.fromEntries(idler.map((id, i) => [id, { siparis: String(i + 7), no: `ORN-SS-${String(i + 7)}`, musteri: 'ORNEK Müşteri', kalem: 1 }]));
+  await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma, surum: 1 } }));
   await page.route('**/api/plan/planlama-kayitlari/yaz', (r) => {
     const g = r.request().postDataJSON() as { anahtar: string; bicim: string; deger: unknown; beklenenSurum: number | null };
     yazilan.push(g);
@@ -34,7 +40,7 @@ async function kur(page: Page): Promise<unknown[]> {
   });
   await page.route('**/api/plan/planlama-kaynagi', async (r) => {
     const c = await r.fetch(); const g = (await c.json()) as Record<string, unknown>;
-    await r.fulfill({ response: c, json: { ...g, siparisBaglari: BAG, emirler: { orders: ['10', '20', '30'].map((id) => ({ id, no: `ORN-${id}`, status: 'serbest' })), opStatus: {} } } });
+    await r.fulfill({ response: c, json: { ...g, siparisBaglari: bag, emirler: { orders: idler.map((id) => ({ id, no: `ORN-${id}`, status: 'serbest' })), opStatus: {} } } });
   });
   await page.clock.setSystemTime(new Date('2099-03-02T07:00:00+03:00'));
   return yazilan;
@@ -65,6 +71,18 @@ test('liste geç siparişle açılır, nedeni yazar; ayrıntı, süzgeç ve takv
   await tasmaz(page);
   expect(ag.yazmalar).toEqual([]);
   expect(ag.hatalar).toEqual([]);
+});
+
+test('uzun liste kabuğun içinde kayar: sonda üst çubuk, ikinci menü ve telefonun alt menüsü yerinde ve basılabilir', async ({ page, ac }) => {
+  await kur(page, 30); await ac('/plan/siparisler?liste=hepsi');
+  const satirlar = page.locator('main').getByRole('table').first().getByRole('rowheader');
+  await expect(satirlar).toHaveCount(33, { timeout: 15_000 });
+  await satirlar.last().getByRole('button').click();
+  await page.keyboard.press('Escape');
+  // trial: basılmaz, yalnız o noktada gerçekten bu öğenin durduğu sınanır.
+  await page.getByRole('navigation', { name: 'Planlama menüsü' }).getByRole('link', { name: /^Kokpit/ }).click({ trial: true });
+  if ((page.viewportSize()?.width ?? 0) < 768) await page.getByRole('button', { name: 'Tümü' }).click({ trial: true });
+  await expect(satirlar.last()).toBeInViewport();
 });
 
 test('ayrıntıda fasondan geliş günü girilir: neden kalkar, plan eskir, kayda yazılır', async ({ page, ac }) => {

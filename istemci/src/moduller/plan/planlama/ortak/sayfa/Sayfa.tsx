@@ -28,6 +28,12 @@ export interface SayfaOzellikleri<K extends string> {
 
 export function Sayfa<K extends string>({ baslik, o, suzgecler, secili, sec, ara, araYaz, araYeri, sag, diger, panel, kapat: kapatHam, children }: SayfaOzellikleri<K>) {
   const genis = useGenis(); const govde = useRef<HTMLDivElement>(null); const acik = panel !== null;
+  // Dar ekranda süzgeçler yana kayar; seçili olan görünür yerde durur.
+  const suzgecKutusu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const k = suzgecKutusu.current, b = k?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (k && b) k.scrollLeft = b.offsetLeft - k.offsetLeft - (k.clientWidth - b.offsetWidth) / 2;
+  }, [secili]);
   // Kapanınca odak ayrıntısı açık olan kayda döner; pencere bunu kendisi yapar.
   const kapat = useCallback((): void => {
     const kayit = govde.current?.querySelector<HTMLElement>('[data-acik] button, button[data-acik]');
@@ -48,7 +54,7 @@ export function Sayfa<K extends string>({ baslik, o, suzgecler, secili, sec, ara
         <div className="tc-yp-sag">{sag}<Menu etiket="Diğer işlemler" ogeler={diger} /></div>
       </header>
       <div className="tc-yp-suz">
-        <div role="group" aria-label="Süzgeç" className="tc-yp-cipler">
+        <div role="group" aria-label="Süzgeç" ref={suzgecKutusu} className="tc-yp-cipler">
           {suzgecler.map((s) => (
             <button key={s.k} type="button" aria-pressed={s.k === secili} data-ton={s.n > 0 ? s.ton : undefined} onClick={() => { sec(s.k); }}>
               {s.ad} <b>{s.n}</b>{s.ek !== undefined && <em> {s.ek}</em>}
