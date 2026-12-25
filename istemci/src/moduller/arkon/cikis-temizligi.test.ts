@@ -157,8 +157,8 @@ describe('Arkon çıkışında yerel veri temizliği', () => {
     expect(ls('server')).toBe('http://sunucu.test');
     expect(ls('theme')).toBe('dark');
     expect(ls('station')).toBe('CNC-1');
-    // 3392 a: cihazın makine bağı ve kimliği kişi değişince kalır.
-    expect(ls('machine')).toBe('CNC-1-M2');
+    // Eski sürümden kalan makine bağı çıkışta silinir; cihazın kimliği kişi değişince kalır.
+    expect(ls('machine')).toBeNull();
     expect(ls('cihaz')).toBe('0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b');
     // 4398 D2: tezgâh duruşunun amir çağrısı makinenindir; vardiya değişip kişi çıkınca aynı duruş için ikinci çağrı açılmaz.
     expect(ls('tezgahCagrisi:IST-1')).toBe('ORN-T01|2026-04-10T09:00:00.000Z');

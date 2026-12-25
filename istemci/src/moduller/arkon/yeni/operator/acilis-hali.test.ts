@@ -9,7 +9,7 @@ const paket = (hal?: unknown, ek: Record<string, unknown> = {}) =>
   ({ id: 'p1', no: 'ORN-1', machine: 'IST-1', status: 'published', version: 1, target: 20, cycle: 30, tmi: { ...(hal === undefined ? {} : { hal }), ...ek } }) as unknown as Pkg;
 const sonuc = (state: string) => ({ id: 'p1', state, good: 3, scrap: 1 }) as unknown as Result;
 const ac = (p: Pkg, r: Result | null, ek: { gitmemis?: Set<string>; onizleme?: string; once?: Is[] } = {}) =>
-  paketleriBirlestir(ek.once ?? [], [p], r === null ? {} : { p1: r }, 'IST-1', ek.onizleme ?? null, null, null, ek.gitmemis)[0]!;
+  paketleriBirlestir(ek.once ?? [], [p], r === null ? {} : { p1: r }, 'IST-1', ek.onizleme ?? null, null, ek.gitmemis)[0]!;
 
 describe('4727 açılışta işin hâli', () => {
   it.each([['queued', 'running'], ['stopped', 'running'], ['running', 'stopped'], ['running', 'queued'], ['paused', 'stopped']])('belgede %s, CORE’da %s: CORE’daki gösterilir, sayı kalır', (belge, core) => {
@@ -28,7 +28,7 @@ describe('4727 açılışta işin hâli', () => {
   it('gönderilmeyi bekleyen son durum kaydı belgeden yeniyse iş o hâlle açılır (4754)', () => {
     const k = (state: string, at: number, ek: { pkgId?: string; durum?: string; tur?: string } = {}) => ({ tur: ek.tur ?? 'events', durum: ek.durum ?? 'bekliyor', satir: { pkgId: ek.pkgId ?? 'p1', state, at } });
     const hal = (kuyruk: ReturnType<typeof k>[], belge: Result | null = { ...sonuc('running'), at: 100 } as Result) =>
-      paketleriBirlestir([], [paket('running')], belge === null ? {} : { p1: belge }, 'IST-1', null, null, null, new Set(['p1']), [], bekleyenHaller(kuyruk))[0]!.state;
+      paketleriBirlestir([], [paket('running')], belge === null ? {} : { p1: belge }, 'IST-1', null, null, new Set(['p1']), [], bekleyenHaller(kuyruk))[0]!.state;
     expect(hal([k('paused', 101), k('stopped', 102)])).toBe('stopped');
     expect(hal([k('stopped', 102, { durum: 'gonderiliyor' })])).toBe('stopped');
     expect(hal([k('stopped', 1)], null)).toBe('stopped');

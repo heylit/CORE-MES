@@ -7,11 +7,11 @@ const ONEK = 'arkon:';
 const KUYRUK = 'outbox';
 const VT_ADI = 'arkon-mes';
 
-/* Silinmeyen anahtarlar. Cihaz ayarı: sunucu adresi, tema, istasyon seçimi, performans ve görünüm ayarları. Cihazın makine bağı ve
-   kimliği (3392 a) de cihazındır: kart okutulup kişi değişince bağ kalır.
+/* Silinmeyen anahtarlar. Cihaz ayarı: sunucu adresi, tema, istasyon seçimi, performans ve görünüm ayarları. Cihazın kimliği de
+   cihazındır: kart okutulup kişi değişince kalır.
    Aşağıdaki "emin olunmayan" gruplar kişiye ait olmayan ekran tercihi sayıldı; silinmesi kararı ayrıca istenir. */
 const KALAN_ANAHTARLAR: ReadonlySet<string> = new Set([
-  'server', 'theme', 'station', 'machine', 'cihaz', 'lite', 'feat', 'scale', 'cihazKipi',
+  'server', 'theme', 'station', 'cihaz', 'lite', 'feat', 'scale', 'cihazKipi',
   'readCfg', 'pvStation', 'labOpen', 'setTab', 'planTab', 'maintTab', 'repRange', 'prepGrup', 'prepSuzAcik', 'planWc', 'boardWc', 'yanPanel',
 ]);
 // tezgahCagrisi: tezgâh duruşu başına açılan amir çağrısı (4398 D2) makinenindir; kişi değişince aynı duruş yeniden çağrılmaz.

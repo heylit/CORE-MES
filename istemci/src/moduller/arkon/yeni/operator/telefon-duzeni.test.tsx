@@ -288,12 +288,12 @@ describe('4294 telefon uygulama düzeni', () => {
   }, 40000);
 
   // P2: istasyon seçilmemiş cihazda üst çubuk bunu yazar; dokununca yer seçimi açılır.
-  it('istasyon seçilmemişse üst çubuk "İstasyon seçilmedi" yazar; istasyon bağlayan kişi dokununca istasyon seçimi açılır', async () => {
-    // İstasyonu yalnız istasyon yönetimi olan bağlar (3392 a V2); seçilecek iki istasyon var.
+  it('istasyon seçilmemişse üst çubuk "İstasyon seçilmedi" yazar; istasyon yönetimi olan kişi dokununca istasyon seçimi açılır', async () => {
+    // Cihazın istasyonunu yalnız istasyon yönetimi olan kaydeder; seçilecek iki istasyon var.
     kur([paket(1)], [], { kisi: YONETICI, tesis: { ...TESIS, sts: [...TESIS.sts, { id: 'IST-2', name: 'Deneme tezgah 2', wc: 'TAL', t: 'cnc' }] } });
     const kutu = await waitFor(() => { const k = document.querySelector<HTMLElement>('.tc-ay1-kabukta .tc-ay1-istasyon'); expect(k?.textContent).toMatch(/İstasyon seçilmedi/); return k!; }, { timeout: 10000 });
     // Açılışta yer seçimi kendiliğinden gelir; kapatılınca üst çubuktaki kutudan yeniden açılır.
-    const yer = () => screen.queryByRole('dialog', { name: /Bu cihazı yere bağla/ });
+    const yer = () => screen.queryByRole('dialog', { name: 'Cihazın istasyonu' });
     const ilk = await waitFor(() => { expect(yer()).not.toBeNull(); return yer()!; }, { timeout: 10000 });
     fireEvent.keyDown(ilk, { key: 'Escape' });
     await waitFor(() => { expect(yer()).toBeNull(); });
