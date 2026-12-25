@@ -2578,6 +2578,13 @@ export function yenidenIlkParcaAcik(paket: unknown, karar: { karar: string; zama
   return !(karar?.karar === 'onay' && typeof an === 'number' && Date.parse(karar.zaman) > an);
 }
 
+// Hazırlığın yeniden ilk parça istediği an; istenmediyse ya da damgasızsa null.
+export function yenidenIlkParcaAni(paket: unknown): number | null {
+  const k = alanOku(paket, 'fpRe');
+  const an = alanOku(k, 'at');
+  return alanOku(k, 'on') === true && typeof an === 'number' ? an : null;
+}
+
 // B-006 kritik ölçüde ikinci kontrol: paket kuralı `critTwice` açıksa (varsayılan kapalı, kurallar.ts `RULES0`) ve istekte kritik ölçü varsa kalite
 // onayı ikinci kontrol işaretini (`c2: true`) taşır; tablette işaret yokken Onayla kapalıdır (kalite.ts `needC2`). Yalnız onaya geçişte bakılır;
 // red ve sapma ile onay tablette de bu işareti istemez. İşaret kalitenin kendi beyanıdır: sunucu beyanın verildiğini denetler, ikinci kişiyi değil.

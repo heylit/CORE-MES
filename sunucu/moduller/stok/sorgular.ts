@@ -36,7 +36,7 @@ export {
   sevkCikislariniKilitle, sevkinIadeNolari,
 } from './sorgular/iade/sorgular.ts';
 export {
-  isKutusuSayilari, stokMiktarlari, stoguOlanMalzemeler, malzemeToplamlari, serbestRevizyonBakiyeleri, dusukStokSayisi, emirlerinNetSarfi, emirlerinSarfCikislari, emirlerinZincirdekiMiktari, emirlerinHamdanCekileni, emirlerinKapanistaBirakilani, statuluStoklar, statuSonHareketleri, emrinStatuAkisi, emirlerinFisHareketleri, emrinPartileri, type AkisHareketi,
+  isKutusuSayilari, stokMiktarlari, stoguOlanMalzemeler, malzemeToplamlari, serbestRevizyonBakiyeleri, dusukStokSayisi, emirlerinNetSarfi, emirlerinSarfCikislari, emirlerinZincirdekiMiktari, sonBitisteKalkanAyrilan, emirlerinHamdanCekileni, emirlerinKapanistaBirakilani, statuluStoklar, statuSonHareketleri, emrinStatuAkisi, emirlerinFisHareketleri, emrinPartileri, type AkisHareketi,
   emrinAkisHareketleri, refakatCiktiPartiIdleri, type KartTeslimi, kartTeslimleri, type EmirTeslimSatiri, emirTeslimleri, type EmirIstekSatiri,
   emirIstekleri, emirlerinTeslimAlinani, emrinNetTeslimi, emirlerinSonRezerveFisi, partiGirisZamanlari, partiKimlikleri, sonPartiler, emirTamamlamaKilidi, emirUretimGirisi, emirlerinUretimGirisi, konumKodlari, bakiyeDefterFarki,
   type EmirHareketiHam, emrinHareketleri, type EmirRezerveKaydi, emrinRezerveKayitlari, emrinRezerveToplamlari, emrinRezerveSatirlari, emirRezerveIstegiSil,
@@ -62,7 +62,7 @@ export {
   istasyondakiEmirBakiyeleri, kabuldekiEmirBakiyeleri, emrinKabuldekiNeti, emrinKararBekleyeni, emirlerinFasonParcalari, alinabilirDonenler, alinmisDonenler, DONEN_ALINDI, DONEN_GERI, konumFirmasi, konumdakiParcaBakiyeleri, emrinDepodakiKonumlari, netStatuDonusumleri, konumdanTeslimEdilen, geriAlinmamisUretimGirisleri, firmaKonumu,
   firmaKonumuAc, firmadakiEmirler, emrinSevkBakiyeleri, geriAlinmamisSevkAdedi, geriAlinmamisSevkAdetleri, geriAlinmamisSevkHareketleri, malzemeninSevkBakiyeleri, emirlerinDuranParcalari, emirlerdenCikan, sevkiyatAlanindakiler, geriAlinmamisEmirsizSevkHareketleri, uretimGirdiKaynaklari, kartPartiKaynaklari, gozdekiKullanilamazKalite,
   konumKaliteToplamlari, kaliteBekleyenIstasyonKonumu, kaliteBakiyeleri, emirlerinEksiIstasyonlari, statulerinIstasyonlari, emirlerinIstasyonNetleri, emrinKonumdakiNeti, emrinStatuCevirmeleri, emrinEksiCevirmesi, emrinNetCevirmeleri, statudekiEmirPaylari, type GeriAlinacakCikis, geriAlinmamisSarflar, emrinStatusuzSarfi, emrinHavuzAkisi, emirlerinElleAkisi, emirlerinStatuNeti,
-  geriAlinmamisHurdaCikislari, type RezerveSatiri, rezerveKilidi, rezerveArtir, rezerveAzalt, emrinStatudenTukettigi, eksiliStatuAyrilani, rezerveler, tumRezerveler, statuToplami, emrinRezerveleriniSil,
+  geriAlinmamisHurdaCikislari, type RezerveSatiri, rezerveKilidi, rezerveArtir, rezerveAzalt, emrinStatudenTukettigi, emrinStatudenIlerlettigi, eksiliStatuAyrilani, rezerveler, tumRezerveler, statuToplami, emrinRezerveleriniSil,
   emirRezerveIstegiYaz, rezerveIsteyenEmirler, emrinNetSarfi, rezerveKaydiYaz, fasonaTasinan, sartliDonenToplami, fasonGidisKaynaklari, FASON_GONDERIMI, FASON_GIDIS_DUZELTMESI, etiketsizGidisTasimasiVar, type GidisLotu, fasonGidisLotlari, konumlardakiKart, type GirdiKaynagiAnahtari, uretimGirdiKaynaklariToplu, saltOkunurMu,
 } from './sorgular/uretim/sorgular.ts';
 export { type EmirParcaYeri, emirlerinParcaYerleri, URETIM_SAYIMI } from './sorgular/uretim/sorgular.ts';
@@ -146,7 +146,7 @@ export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, 
   type BirlesmeLotuHam, birlesmeLotlari, lotPartileri, lotSoyu, type LotSoyuHam } from './sorgular/uretim-lotu/sorgular.ts';
 export { type UretimLotuStokHam, emirlerinAcikLotlari, uretimLotlariStogu, uretimLotlariYoldaki } from './sorgular/uretim-lotu/sorgular.ts';
 // 4620 D7a
-export { emrinLotAdedi, lotKalanAdetleri, numaraDevirAdedi, partininUretimLotNo, sahipsizAdayLotlar, stokluKapananLotlar } from './sorgular/uretim-lotu/sorgular.ts';
+export { emirPartiLotlari, emrinLotAdedi, lotKalanAdetleri, numaraDevirAdedi, partininUretimLotNo, sahipsizAdayLotlar, stokluKapananLotlar } from './sorgular/uretim-lotu/sorgular.ts';
 export { lotEmirleri, lotUstleri, type SayimLotuBagiHam, sayimLotuSoyu, partiLotlari, tuketimSoyuGeriAl, tuketimSoyuYaz } from './sorgular/uretim-lotu/sorgular.ts';
 export { sepetLotuTasi } from './sorgular/toplama/sorgular.ts';
 export { kartlaGidenler, lotunGelisi, lotunSonSarfi, tuketenLot } from './sorgular/uretim-lotu/sorgular.ts';

@@ -256,7 +256,7 @@ describe('4414 Talepler tek sayfa: liste', () => {
     sar(<TaleplerimSayfasi />, SATIN_ALMA);
     const tablo = within(await screen.findByRole('table', { name: 'Talepler' }));
     await tablo.findByText('ST-2026-001');
-    expect(tablo.getAllByRole('columnheader').map((th) => th.getAttribute('data-sutun')).filter(Boolean).slice(0, 4)).toEqual(['no', 'tarih', 'durum', 'talep']);
+    expect(tablo.getAllByRole('columnheader').map((th) => th.getAttribute('data-sutun')).filter(Boolean).slice(0, 5)).toEqual(['no', 'kaynak', 'tarih', 'durum', 'talep']);
   });
 });
 
@@ -626,6 +626,30 @@ describe('4417 iş tuşları', () => {
   });
 });
 
+describe('5050 talebin kaynağı', () => {
+  it('Logo\'dan alınan talep listede ve kendi sayfasında aynı işaretle durur; ön talepte kaynak yazılmaz; süzgeç ayırır', async () => {
+    liste = [talep(1, { logodanAlindi: true }), talep(2, { logodanAlindi: false })];
+    sunucuKur();
+    sar(<TaleplerimSayfasi />, SATIN_ALMA);
+    const tablo = await screen.findByRole('table', { name: 'Talepler' });
+    await within(tablo).findByText('ST-2026-001');
+    const kaynaklar = () => [...document.querySelectorAll('table[aria-label="Talepler"] tbody tr')].map((r) => [r.querySelector('td[data-sutun="no"]')?.textContent, r.querySelector('td[data-sutun="kaynak"]')?.textContent] as const);
+    expect(kaynaklar().filter(([no]) => no?.startsWith('ST-')).sort()).toEqual([['ST-2026-001', "Logo'dan"], ['ST-2026-002', 'CORE']]);
+    const cip = (ad: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Kaynak' })).getByRole('button', { name: ad }));
+    // Telefonda çip satırı yalnız süzgeç basılıyken durur.
+    const dardaGizli = () => screen.getByRole('group', { name: 'Kaynak' }).closest('[data-darda-gizli]') !== null;
+    expect(dardaGizli()).toBe(true);
+    cip("CORE'da açılan");
+    expect(dardaGizli()).toBe(false);
+    await waitFor(() => expect(screen.queryByText('ST-2026-001')).toBeNull());
+    expect(screen.getByText('ST-2026-002')).toBeTruthy();
+    cip("Logo'dan gelen");
+    await waitFor(() => expect(screen.queryByText('ST-2026-002')).toBeNull());
+    fireEvent.click(screen.getByText('ST-2026-001'));
+    expect((await screen.findAllByText("Logo'dan")).some((e) => e.closest('table') === null)).toBe(true);
+  });
+});
+
 describe('4433 sütunlar ve ortak ızgara', () => {
   const OKUYAN = ['sayfa.satin-alma', 'satin-alma.oku'];
   const tablo = () => screen.findByRole('table', { name: 'Talepler' });
@@ -645,7 +669,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t)).toEqual(['no', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'logo', 'islem']);
+    expect(sutunlar(t)).toEqual(['no', 'kaynak', 'tarih', 'durum', 'talep', 'kalem', 'ihtiyac', 'eden', 'oncelik', 'sebep', 'kategori', 'rfq', 'teklif', 'siparis', 'logo', 'islem']);
     const r = satir(t, 'ST-2026-001');
     expect(hucre(r, 'talep')).toBe('Deneme talep 1');
     expect(hucre(r, 'kalem')).toBe('2 kalem · 2 açık');
@@ -685,7 +709,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t).slice(0, 5)).toEqual(['no', 'tarih', 'durum', 'emir-iptali', 'talep']);
+    expect(sutunlar(t).slice(0, 6)).toEqual(['no', 'kaynak', 'tarih', 'durum', 'emir-iptali', 'talep']);
     expect(['ST-2026-001', 'ST-2026-002', 'ST-2026-003'].map((n) => hucre(satir(t, n), 'emir-iptali'))).toEqual(['Emri iptal edildi', 'Emri iptal: 1/2 kalem', '—Girilmemiş']);
     fireEvent.click(within(t).getByText('ST-2026-002'));
     const bant = (await screen.findByText('Talebin üretim emri iptal edildi')).closest('.tc-bant')!;
@@ -707,7 +731,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
     await within(t).findByText('ST-2026-001');
-    expect(sutunlar(t).slice(3, 6)).toEqual(['talep', 'proje', 'kalem']);
+    expect(sutunlar(t).slice(4, 7)).toEqual(['talep', 'proje', 'kalem']);
     expect([hucre(satir(t, 'ST-2026-001'), 'proje'), hucre(satir(t, 'ST-2026-002'), 'proje')]).toEqual(['ORN-PRJ-5', '—Girilmemiş']);
     cleanup();
     liste = [talep(2)];
@@ -793,7 +817,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     const t = await tablo();
     await within(t).findByText('ST-2026-003');
     await waitFor(() => satir(t, 'HM-00007 · Deneme rulman'));
-    expect(sutunlar(t).slice(0, 2)).toEqual(['no', 'tarih']);
+    expect(sutunlar(t).slice(0, 3)).toEqual(['no', 'kaynak', 'tarih']);
     expect(nolar(t)).toEqual(['ST-2026-002', 'ST-2026-003', 'ST-2026-001', '—']);
     expect(hucre(satir(t, 'ST-2026-002'), 'tarih')).toBe('14.12.2026');
     expect(hucre(satir(t, 'ST-2026-001'), 'tarih')).toBe('01.12.2026');

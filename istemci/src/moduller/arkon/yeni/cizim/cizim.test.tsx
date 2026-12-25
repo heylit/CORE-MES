@@ -42,8 +42,8 @@ describe('A5 Çizim', () => {
     await dosyalar();
     expect(screen.getByText('PDF · 3B okuma')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Operatör ekranı' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Üretim Terminali Hazırlık' }));
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/arkon/hazirlik'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Üretim tablosu' }));
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/arkon/uretim'); });
   }, 30000);
 
   it('planlamacı stüdyoyu kullanır ama kayıtlı çizimi silemez', async () => {

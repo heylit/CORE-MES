@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { zamanSemasi } from '../zaman.ts';
 
 // 4760: SmartES'te ilerlemiş emrin CORE'a eşitlenmesi. Önizleme hiçbir şey yazmaz; yazma, kişinin gördüğü önizlemeyi onaylar. engel dolu satır seçilemez, nedeni metindedir.
@@ -7,7 +7,7 @@ import { zamanSemasi } from '../zaman.ts';
 
 const tam = z.number().int();
 
-export const devreyeListeSorgusu = z.object({ ...sayfaSorguAlanlari, ara: z.string().trim().max(60).optional() });
+export const devreyeListeSorgusu = z.object({ ...listeSorguAlanlari(['emir', 'smartes', 'fark', 'gecmis', 'durum']), ara: z.string().trim().max(60).optional() });
 export type DevreyeListeSorgusu = z.input<typeof devreyeListeSorgusu>;
 export const devreyeListeSatiri = z.object({
   uretimEmriId: tam, emirNo: z.string(), smartesNo: z.string().nullable(), urunKod: z.string().nullable(), urunAd: z.string().nullable(),

@@ -975,6 +975,20 @@ export const emrinStatudenTukettigi = async (db: Db, uretimEmriId: number, malze
                        - CASE WHEN h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int THEN h.miktar ELSE 0 END), 0)::text AS m
        FROM stok_hareketi h WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2`, [uretimEmriId, malzemeId, statuId]))?.m ?? '0';
 
+// 5092: emrin o hâlden ileriye götürdüğü. Kendi ürettiği tüketimden düşülmez: karşı hâl başına net çıkan tüketimdir, net giren üretimdir.
+export const emrinStatudenIlerlettigi = async (db: Db, uretimEmriId: number, malzemeId: number, statuId: number): Promise<string> =>
+  (await db.tek<{ m: string }>(
+    `SELECT COALESCE(sum(GREATEST(x.net, 0)), 0)::text AS m FROM (
+       SELECT sum(y.m) AS net FROM (
+         SELECT h.hedef_statu_id AS karsi, h.hedef_konum_id IS NULL AS disari, h.miktar AS m FROM stok_hareketi h
+          WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id IS NOT NULL AND h.kaynak_statu_id = $3::int
+            AND (h.hedef_konum_id IS NULL OR h.hedef_statu_id IS DISTINCT FROM $3::int)
+         UNION ALL
+         SELECT h.kaynak_statu_id, h.kaynak_konum_id IS NULL, -h.miktar FROM stok_hareketi h
+          WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id = $3::int
+            AND (h.kaynak_konum_id IS NULL OR h.kaynak_statu_id IS DISTINCT FROM $3::int)) y
+        GROUP BY y.karsi, y.disari) x`, [uretimEmriId, malzemeId, statuId]))?.m ?? '0';
+
 export const rezerveler = (db: Db, malzemeIdler: readonly number[]): Promise<RezerveSatiri[]> => db.sorgu(
   `SELECT malzeme_id AS "malzemeId", statu_id AS "statuId", uretim_emri_id AS "uretimEmriId", miktar::text AS miktar
      FROM stok_rezerve WHERE malzeme_id = ANY($1::int[]) ORDER BY malzeme_id, statu_id, uretim_emri_id`, [malzemeIdler]);

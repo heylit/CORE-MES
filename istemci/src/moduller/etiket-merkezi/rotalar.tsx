@@ -1,27 +1,24 @@
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { Navigate, useLocation } from 'react-router-dom';
-import { EskiBasAdresi, SablonKatalogu, YaziciDenemesi } from './EtiketMerkezi.tsx';
-import { EtiketTablosu } from './EtiketTablosu.tsx';
-import { OtomatikBaskilar } from './Otomatik.tsx';
-import { Pano } from './Pano.tsx';
-import { Yazicilar } from './Yazicilar.tsx';
+import { EtiketBas } from './EtiketBas.tsx';
+import { YaziciSayfasi } from './Yazicilar.tsx';
 
-// Diğer modüllerin düğmeleri `/etiket-merkezi?tur=…&id=…` adresine gelir; seçimli adres Etiket bas'a taşınır, seçimsiz kök Pano'dur (2992 a).
-// 4603: Etiket bas, Basılacaklar ve Baskı geçmişi tek tablodur; eski adresler seçimiyle oraya taşınır.
-const Tasi = ({ durum }: { durum?: string }) => {
+// Eski adresler (yer imi, başka modülün düğmesi) seçimiyle tek sayfaya taşınır.
+const Tasi = ({ basilan = false }: { basilan?: boolean }) => {
   const a = new URLSearchParams(useLocation().search);
-  if (durum) a.set('durum', durum);
-  return <Navigate replace to={`/etiket-merkezi/etiketler?${a.toString()}`} />;
+  if (basilan) a.set('liste', 'basilan');
+  const s = a.toString();
+  return <Navigate replace to={`/etiket-merkezi${s === '' ? '' : `?${s}`}`} />;
 };
-const Kok = () => <EskiBasAdresi pano={() => <Pano />} />;
+const Yazicilara = () => <Navigate replace to="/etiket-merkezi/yazicilar" />;
 
 export const rotalar: ModulRotasi[] = [
-  { yol: '/etiket-merkezi', ekran: Kok },
+  { yol: '/etiket-merkezi', ekran: EtiketBas },
+  { yol: '/etiket-merkezi/yazicilar', ekran: YaziciSayfasi },
   { yol: '/etiket-merkezi/bas', ekran: () => <Tasi /> },
-  { yol: '/etiket-merkezi/etiketler', ekran: EtiketTablosu },
-  { yol: '/etiket-merkezi/otomatik', ekran: OtomatikBaskilar },
-  { yol: '/etiket-merkezi/sablonlar', ekran: SablonKatalogu },
-  { yol: '/etiket-merkezi/deneme', ekran: YaziciDenemesi },
-  { yol: '/etiket-merkezi/yazicilar', ekran: Yazicilar },
-  { yol: '/etiket-merkezi/baskilar', ekran: () => <Tasi durum="basildi" /> },
+  { yol: '/etiket-merkezi/etiketler', ekran: () => <Tasi /> },
+  { yol: '/etiket-merkezi/baskilar', ekran: () => <Tasi basilan /> },
+  { yol: '/etiket-merkezi/otomatik', ekran: Yazicilara },
+  { yol: '/etiket-merkezi/sablonlar', ekran: Yazicilara },
+  { yol: '/etiket-merkezi/deneme', ekran: Yazicilara },
 ];

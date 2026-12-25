@@ -210,9 +210,23 @@ describe('4681 talep sayfasında satın alma işlemleri', () => {
     });
     await ac(t, OKUYAN);
     for (const m of ['ORN talep notu', 'ORN kalem notu', 'ORN flanş', 'ORN-UE-1, Op 30 Kaplama']) expect(await screen.findByText(m)).toBeTruthy();
+    // 5123: üst bilgide de tek adla yazar.
+    expect(screen.getByText('ORN flanş · ORN-9').closest('.tc-bilgi-satir')?.textContent).toBe('Uygulanacak malzemeORN flanş · ORN-9');
     cleanup();
     await ac(t, TALEP_ACAN);
-    for (const m of ['ORN talep notu', 'ORN kalem notu', 'ORN flanş']) expect(screen.queryByText(m)).toBeNull();
+    for (const m of ['ORN talep notu', 'ORN kalem notu', 'ORN flanş', 'Uygulanacak malzeme', 'Belirtilmedi']) expect(screen.queryByText(m)).toBeNull();
+  });
+
+  it('5123: malzemesi seçilmemiş hizmet kaleminde satın alma "Belirtilmedi" görür; bağı göremeyen talep açana yazılmaz', async () => {
+    const t = kayit(11, 'teklif_isteniyor', {
+      kalemler: [{ id: K1, katalogId: null, ad: 'ORN kalem', ozellik: '', miktar: '3', birim: 'adet', kategori: '' }],
+      kalemBaglari: [{ kalemId: K1, uygulanan: null, fason: { emirNo: 'ORN-UE-1', opNo: 30, adim: 'Kaplama', firmaAdi: null } }] as never,
+    });
+    await ac(t, OKUYAN);
+    expect(await screen.findByText('Belirtilmedi')).toBeTruthy();
+    cleanup();
+    await ac(t, TALEP_ACAN);
+    expect(screen.queryByText('Belirtilmedi')).toBeNull();
   });
 
   it('sipariş verilmiş talepte Siparişi aç başlıkta; öğrenilenleri yazan kaydeder, okuyan yalnız görür; açık talepte alan yok', async () => {

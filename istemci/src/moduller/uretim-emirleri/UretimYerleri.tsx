@@ -156,7 +156,7 @@ function Adimlar({ emirId, yazar, izleme }: { emirId: number; yazar: boolean; iz
           {(d.data.emir.kontrolUyarilari ?? []).map((u) => (
             <p key={u} className="tc-emir-not" role="status"><Simge ad="alert" boyut="k" /><span>{u}</span></p>
           ))}
-          <Tablo etiket="Operasyon adımları" sutunlar={sutunlar} satirlar={d.data.emir.isEmirleri} satirAnahtari={(a) => a.id} bosMesaj="Adım yok" />
+          <Tablo etiket="Operasyon adımları" sabitSira sutunlar={sutunlar} satirlar={d.data.emir.isEmirleri} satirAnahtari={(a) => a.id} bosMesaj="Adım yok" />
           {yazar && <p className="tc-emir-not">Değişiklik yalnız bu emri etkiler; rota aynı kalır. Başlamış adım değiştirilemez.</p>}
           {secili && <YerPenceresi emirId={emirId} surum={d.data.emir.surum} adim={secili} kapat={() => seciliYaz(null)} kismi={kismiFasonBilgisi(d.data.emir, secili)} />}
         </>

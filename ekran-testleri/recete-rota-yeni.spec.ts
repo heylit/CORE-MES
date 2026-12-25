@@ -198,17 +198,17 @@ const bosRotaAc = async (page: Page): Promise<boolean> => {
 test.describe('3273 rota şablonları', () => {
   test.describe('rota yazan (planlama)', () => {
     test.use({ hesap: 'ornek.planlama' });
-    test('boş rotada şablon kartları ve Bütün şablonlar; şablon sayfası düzenlenebilir; yatay taşma yok, yazma yok', async ({ page, ag, ac }) => {
+    test('boş rotada şablon ve ürün rotaları aranır; şablon sayfası düzenlenebilir; yatay taşma yok, yazma yok', async ({ page, ag, ac }) => {
       await ac('/recete-rota/schema');
       expect(await bosRotaAc(page)).toBe(true);
       const secici = page.getByRole('region', { name: 'Rotaya başla' });
       await expect(secici.getByRole('button', { name: 'Boş başla' })).toBeVisible();
       await expect(secici.getByRole('button', { name: 'Başla' }).first()).toBeVisible({ timeout: 15_000 });
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-      await secici.getByRole('button', { name: /^Bütün şablonlar/ }).click();
-      const pencere = page.getByRole('dialog', { name: 'Bütün şablonlar' });
-      await expect(pencere.getByRole('radiogroup', { name: 'Şablonlar' })).toBeVisible();
-      await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+      await secici.getByRole('searchbox', { name: 'Şablon ya da ürün ara' }).fill('standart');
+      await expect(secici.getByRole('radio', { name: /Standart rota/ })).toHaveAttribute('aria-checked', 'true');
+      await expect(secici.getByRole('region', { name: 'Seçilen: Standart rota' })).toBeVisible();
+      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
       await ac('/recete-rota/rota-sablonlari');
       const liste = page.getByRole('list', { name: 'Rota şablonları' });
       await liste.locator('.tc-rs-oge').getByRole('button', { name: /^Düzenle/ }).first().click({ timeout: 15_000 });

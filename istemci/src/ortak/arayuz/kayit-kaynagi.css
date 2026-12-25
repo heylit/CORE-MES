@@ -1,0 +1,13 @@
+/* 5050: durum rozetleriyle ("Logo'da" gibi) karışmasın diye köşeli ve koyu dolgulu etiket. */
+.tc-kaynak-logo {
+  display: inline-block; padding: 0 var(--b-2); border-radius: var(--yari-1);
+  background: var(--ink); color: var(--panel-solid); font-family: var(--font-ana); font-size: var(--yazi-s); font-weight: 700; white-space: nowrap;
+}
+.tc-kaynak-core { color: var(--muted); font-size: var(--yazi-s); }
+.tc-kaynak-suzgec { min-width: 0; }
+/* İlk sütunu geniş listede Kaynak sütunu telefonda ekran dışında kalır; işaret numaranın yanında yazılır. */
+.tc-kaynak-dar { display: none; }
+@media (max-width: 767px) {
+  .tc-kaynak-suzgec[data-darda-gizli] { display: none; }
+  .tc-kaynak-dar { display: inline; margin-inline-start: var(--b-2); }
+}

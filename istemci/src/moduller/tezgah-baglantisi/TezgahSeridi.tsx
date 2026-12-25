@@ -7,7 +7,7 @@ import { api } from '../../ortak/veri/api.ts';
 import './tezgah-seridi.css';
 
 // 4399: Üretim Terminali'nin üretim bölümünde, Şimdi satırının altında tezgâhın canlı bilgisi. Terminalin düzeni değişmez: şerit her
-// ölçüde tek satırdır; makine tezgâhla eşlenmemişse ya da tezgâhın okuması yoksa hiç çizilmez. Tezgâha hiçbir şey gönderilmez.
+// ölçüde tek satırdır; makine tezgâhla eşlenmemişse, tezgâhın okuması hiç yoksa ya da kesikken uyarısı kapalıysa çizilmez. Tezgâha hiçbir şey gönderilmez.
 export const SERIT_YENILEME_MS = 5000;
 
 type Durum = NonNullable<MakineSeridiCevabi['durum']>;
@@ -109,6 +109,8 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
   const d = DURUM[s.durum];
   // Okuma eski ya da bağlantı yoksa tezgâhın son durumu bugünü anlatmaz: durum ve süresi yazılmaz, yalnız son okumanın zamanı.
   const bagSiz = s.durum === 'baglanti-yok' || s.eski;
+  // Kesik okuma operatörün işini değiştirmez; yalnız ayarı açıksa yazılır (yönetici kesintiyi Tezgâh bağlantısı ekranında görür).
+  if (bagSiz && s.okumaUyarisi !== true) return null;
   const fark = s.fark === null ? null : s.fark - bekleyenAdet;
   const taze = q.dataUpdatedAt >= kuyrukDegisti;
   const acikFark = !bagSiz && taze && (yazilan === null || yansidi) && fark !== null && isEmriId !== null && isEmriId === s.isEmriId;

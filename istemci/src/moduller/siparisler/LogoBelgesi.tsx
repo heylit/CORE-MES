@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { BilgiListesi, DurumKutusu, Dugme, Kart, KilitliDeger, Rozet, SayfaBasligi, YETKI_ADI, useBildirim } from '../../ortak/arayuz/index.ts';
+import { BilgiListesi, DurumKutusu, Dugme, Kart, KilitliDeger, LogodanIsareti, Rozet, SayfaBasligi, YETKI_ADI, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { BEKLEYEN_HALI, LogoBelgeEksikleri, aynaParaMetni, eksikOzeti, useLogoBelgesi } from '../logo/disari.ts';
 import { tarihMetni } from './gorunum.ts';
@@ -58,6 +58,7 @@ export function LogoBelgesi({ tur = 'satis-siparisi' }: { tur?: keyof typeof TUR
         geri={{ etiket: t.don, yap: listeye }}
         alt={(
           <span className="tc-sp-ic-rozetler">
+            <LogodanIsareti />
             <Rozet ton={hal.ton}>{hal.metin}</Rozet>
             {eksikOzeti(b.eksik) !== null && <Rozet ton="uyari" gorunum="cizgi">{`Eksik: ${eksikOzeti(b.eksik) ?? ''}`}</Rozet>}
           </span>

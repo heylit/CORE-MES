@@ -417,4 +417,10 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Terminal iş başlamadan sayım gönderince; sayım iş başlayınca yazılır. Açıkken terminal ve elle giriş cevabında görünür.',
     degistirenEkran: UYARILAR_EKRANI,
   },
+  'uretim-emirleri.uyari-tezgah-okuma-yok': {
+    modul: 'uretim-emirleri', tur: 'boolean', varsayilan: false,
+    baslik: 'Operatöre uyarı: Tezgâhtan okuma yok',
+    aciklama: 'Tezgâhın okuması kesilince terminalde "Okuma yok, sayım terminalden sürer" şeridi. Kapalıyken şerit çizilmez; sayım yine terminalden sürer, okuma gelince tezgâh şeridi kendiliğinden döner. Kesinti Tezgâh bağlantısı ekranında her zaman görünür.',
+    degistirenEkran: UYARILAR_EKRANI,
+  },
 } as const satisfies Record<string, AyarTanimi>;

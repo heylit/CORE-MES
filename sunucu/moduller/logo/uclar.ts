@@ -3,7 +3,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { bulunamadi, yetkiYok } from '#cekirdek/hata.ts';
 import { uc } from '#cekirdek/uc.ts';
 import { disDuzeltmeCevabi, disDuzeltmelerCevabi, disSiparisCevabi, disSiparisDuzeltGovdesi, disSiparisSorgusu } from '#paylasilan/sozlesme/logo.ts';
-import { logoCariHazirlikCevabi, logoCariHazirlikSorgusu, logoCrmCevabi, logoCrmDenetimiCevabi, logoCrmKodCevabi, logoCrmKodSorgusu, logoCrmSorgusu, logoGidenIzlemeCevabi, logoProjeDurumuCevabi, logoRozetCevabi, logoRozetSorgusu, logoProjeParametresi, logoYenidenGonderCevabi, logoYenidenGonderGovdesi } from '#paylasilan/sozlesme/logo.ts';
+import { logoCariHazirlikCevabi, logoCariHazirlikSorgusu, logoCrmCevabi, logoCrmDenetimiCevabi, logoCrmKodCevabi, logoCrmKodSorgusu, logoCrmSorgusu, logoGidenIzlemeCevabi, logoProjeDurumuCevabi, logodakiSatirlarCevabi, logoRozetCevabi, logoRozetSorgusu, logoProjeParametresi, logoYenidenGonderCevabi, logoYenidenGonderGovdesi } from '#paylasilan/sozlesme/logo.ts';
 import { logoBelirsizKontrolCevabi, logoKontrolluGonderCevabi, logoKontrolluGonderGovdesi, logoBelirsizKontrolSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logoTekKayitCevabi, logoTekKayitGovdesi, logoTekKayitSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { tekKayitYaz } from './tek-kayit.ts';
@@ -24,6 +24,7 @@ import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCeva
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaListesiCevabi, logoAynaListesiSorgusu, logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi, logoAynaIcerikCevabi, logoAynaIcerikGovdesi, logoSipariseEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
+import { siparisinLogodakiSatirlari } from './logodaki-durum.ts';
 import { bekleyenAyrintisi, bekleyenler, siparisinLogoEksigi } from './otomatik-alma/bekleyen.ts';
 import {
   logoBagAdaylariCevabi, logoBekleyenlerCevabi, logoBelgeAyrintisiCevabi, logoFarkGorulduGovdesi, logoVarOlanaBaglaCevabi, logoVarOlanaBaglaGovdesi, siparisinLogoEksigiCevabi,
@@ -299,6 +300,16 @@ export const uclar = [
       if (kullanici === null || !ROZET_YETKISI[sorgu.tur].some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
       return belgeRozetleri(db, sorgu.tur, sorgu.id, new Date());
     },
+  }),
+  // 4635 D3: siparişin satır satır Logo'daki hali; aynadan okunur, Logo'ya istek atılmaz.
+  uc({
+    yontem: 'GET',
+    yol: '/logo/satis-siparisleri/:id/logodaki-satirlar',
+    yetki: 'siparisler.oku',
+    parametre: logoProjeParametresi,
+    cevap: logodakiSatirlarCevabi,
+    isle: async ({ db, parametre }) =>
+      siparisinLogodakiSatirlari(db, parametre.id, (await belgeRozetleri(db, 'satis-siparisi', [parametre.id], new Date())).durumlar[0] ?? null),
   }),
   // 3359 ek: teklifi ya da satış siparişini görebilen okur; Logo'ya yazmaz. GET olduğu halde okuduğu CRM durumunu saklar: müşteri
   // araması yardımcıya sormadan bu kopyayı gösterir, tek okuma da onu tazeler (cari-crm).

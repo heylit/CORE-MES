@@ -67,11 +67,25 @@ export const emirlerinHamdanCekileni = (db: Db, emirIdler: readonly number[]): P
         OR (a.tur = 'transfer' AND (a.kaynak_statu_id IS NULL) <> (a.hedef_statu_id IS NULL)))
     GROUP BY 1, 2, 3 HAVING sum((CASE WHEN h.id = a.id THEN 1 ELSE -1 END) * (CASE WHEN a.kaynak_statu_id IS NULL THEN 1 ELSE -1 END) * h.miktar) <> 0
     ORDER BY 1, 2, 3`, [[...emirIdler]]);
-// 5023: işlenmiş hâlde ayrılıp emir kapanınca kendiliğinden bırakılan miktar.
-export const emirlerinKapanistaBirakilani = (db: Db, emirIdler: readonly number[], neden: string): Promise<{ emirId: number; malzemeId: number; miktar: string }[]> => db.sorgu(
-  `SELECT uretim_emri_id AS "emirId", malzeme_id AS "malzemeId", sum(miktar)::text AS miktar FROM stok_rezerve_kaydi
-    WHERE uretim_emri_id = ANY($1::int[]) AND statu_id IS NOT NULL AND tur = 'kaldir' AND neden = $2
-    GROUP BY 1, 2 ORDER BY 1, 2`, [[...emirIdler], neden]);
+// 5098: emrin son bitişinde kalkan ayrılanı, malzeme ve statü başına; bitişi daha önce geri alınmışsa (geriNedeni) o bitişinki gelmez. Emrin
+// kapalıyken kendi kullandığı (karar bekleyenin hurdası gibi) düşülür.
+export const sonBitisteKalkanAyrilan = (db: Db, emirId: number, neden: string, geriNedeni: string): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> => db.sorgu(
+  `WITH k AS (SELECT * FROM stok_rezerve_kaydi WHERE uretim_emri_id = $1),
+        b AS (SELECT * FROM k WHERE tur = 'kaldir' AND neden = $2 AND id > COALESCE((SELECT max(id) FROM k WHERE tur = 'ayir' AND neden = $3), 0)),
+        s AS (SELECT malzeme_id, statu_id, zaman, sum(miktar) AS miktar FROM b WHERE zaman = (SELECT max(zaman) FROM b) GROUP BY 1, 2, 3),
+        n AS (SELECT s.malzeme_id, s.statu_id, s.miktar - greatest(0, COALESCE((
+                SELECT sum(CASE WHEN h.kaynak_konum_id IS NOT NULL AND h.kaynak_statu_id IS NOT DISTINCT FROM s.statu_id THEN h.miktar ELSE 0 END
+                         - CASE WHEN h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id IS NOT DISTINCT FROM s.statu_id THEN h.miktar ELSE 0 END)
+                  FROM stok_hareketi h WHERE h.uretim_emri_id = $1 AND h.malzeme_id = s.malzeme_id AND h.zaman > s.zaman), 0)) AS miktar FROM s)
+   SELECT malzeme_id AS "malzemeId", statu_id AS "statuId", miktar::text AS miktar FROM n WHERE miktar > 0 ORDER BY 1, 2 NULLS FIRST`, [emirId, neden, geriNedeni]);
+// 5023: işlenmiş hâlde ayrılıp emir kapanınca kendiliğinden bırakılan miktar. Bitişi geri alınınca geri yazılan (5098) düşülür; boşta kalmayan
+// kısmı yine bırakılmış sayılır.
+export const emirlerinKapanistaBirakilani = (
+  db: Db, emirIdler: readonly number[], n: { bitti: string; geri: string; kalmadi: string },
+): Promise<{ emirId: number; malzemeId: number; miktar: string }[]> => db.sorgu(
+  `SELECT uretim_emri_id AS "emirId", malzeme_id AS "malzemeId", sum(CASE WHEN tur = 'kaldir' THEN miktar ELSE -miktar END)::text AS miktar FROM stok_rezerve_kaydi
+    WHERE uretim_emri_id = ANY($1::int[]) AND statu_id IS NOT NULL AND ((tur = 'kaldir' AND neden = ANY($2::text[])) OR (tur = 'ayir' AND neden = $3))
+    GROUP BY 1, 2 HAVING sum(CASE WHEN tur = 'kaldir' THEN miktar ELSE -miktar END) > 0 ORDER BY 1, 2`, [[...emirIdler], [n.bitti, n.kalmadi], n.geri]);
 // 2547 a: statüdeki stok, malzeme, statü ve kalite başına (toplamı artı olan), bulunduğu konumların kodlarıyla. Emre ayrılanı ve redi
 // kurallar.sahipsizStatuluHesapla düşer (açık emir süzmesi uretim-emirlerinin durumuyla).
 // malzemeIdler verilirse yalnız o malzemeler (2610 a önizlemesi); verilmezse bütün statülü stok.

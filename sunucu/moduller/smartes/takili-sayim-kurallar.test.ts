@@ -6,7 +6,7 @@ import { AKTARIM_KAPALI, SIRADA, takiliSayimOzetleri } from './takili-sayim-kura
 
 type Satir = Parameters<typeof takiliSayimOzetleri>[0][number];
 const RET = 'Parça (ORN-1) bu istasyonda yetmiyor; 281 eksik. Teslim ettirin.';
-const satir = (ek: Partial<Satir> = {}): Satir => ({ isEmriId: 1, tur: 'saglam', adet: 5, bekleme: null, hata: null, kullaniciKodu: null, dogrudan: true, yazilamayan: false, ...ek });
+const satir = (ek: Partial<Satir> = {}): Satir => ({ isEmriId: 1, tur: 'saglam', adet: 5, bekleme: null, hata: null, kullaniciKodu: null, dogrudan: true, yazilamayan: false, karar: false, ...ek });
 const DOGRUDAN = { kip: 'dogrudan', aktarimAcik: true } as const;
 const ozet = (l: Satir[], ayar: Parameters<typeof takiliSayimOzetleri>[1] = DOGRUDAN, gecmis = new Map<number, { metin: string; kendiliginden: boolean }>()) => takiliSayimOzetleri(l, ayar, gecmis).get(1)!;
 

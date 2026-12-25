@@ -1,10 +1,11 @@
 // SmartES bağlantısının saf kuralları (kart #778): satır eşleme, okuma penceresi, işaretleme ve iş emri gönderimi.
 // Kural kodları SME-n; testleri KURAL-TEST.md'de.
+import { farkMetni, type GonderimFarki } from './elle-gonderim/kurallar.ts';
 import { createHash } from 'node:crypto';
 import { SMARTES_LISTE_TURLERI, SMARTES_OKUMA_KAYNAKLARI } from '#paylasilan/sozlesme/smartes.ts';
 import type { SMARTES_KOD_NEDENLERI, SmartesEslemeTuru, SmartesMakineDurumu } from '#paylasilan/sozlesme/smartes.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import type { AdimYonetimi } from '../uretim-emirleri/disari.ts';
+import type { AdimYonetimi, AyirmaSonucu } from '../uretim-emirleri/disari.ts';
 import { devirSiniri } from './devralma-kurallar.ts';
 import { BOS_DEGER, mantiksal, metinAlani, tamSayi, tarihAlani } from './soap.ts';
 import type { ParametreDegeri, Parametreler, TabloSatiri } from './soap.ts';
@@ -668,7 +669,10 @@ export function gonderimEylemi(
 
 // 3346: üretim emrinde SmartES gönderim rozeti. Adım SmartES'e gidiyorsa izi (smartes_giden) durumunu verir; izi yoksa gidecek mi bakılır.
 // "—" (durum null) nedenini taşır: istasyonun SmartES eşlemesi yok, adım gönderilecek durumda değil (taslak, bitmiş, fason) ya da bağlantı kapalı.
-export type SmartesRozetDurumu = 'gonderildi' | 'sirada' | 'yeniden-denenecek' | 'guncelleme-bekliyor' | 'proje-bekliyor' | 'durdu';
+export type SmartesRozetDurumu = 'gonderildi' | 'gonderilmedi' | 'degisti' | 'pasif' | 'sirada' | 'yeniden-denenecek' | 'guncelleme-bekliyor' | 'proje-bekliyor' | 'durdu' | 'kopuk' | 'acik-kaldi';
+// 5099: sorun: elle eşlemenin sayımı durduran nedeni; acik: eşlenen kayıt SmartES'te açık; kopanNo: bağı koparılmış kaydın numarası;
+// kapatma: süren pasife alma ya da silmenin metni; pasif: kişi pasife aldı ve yeniden göndermedi.
+export interface BagHali { sorun: string | null; acik: boolean; kopanNo: string | null; kapatma: string | null; pasif: boolean }
 // 4664: daha önce kabul edilmiş (özeti olan) iş emri SmartES'te vardır; gidemeyen yalnız son değişikliktir. Kendiliğinden yinelenen adım
 // "Güncelleme bekliyor" olur; duran adım "Durdu" kalır (eylem ister), ikisinde de açıklama bu önekle başlar.
 export const GUNCELLEME_ONEKI = 'İş emri SmartES\'te var, son değişiklik gitmedi: ';
@@ -679,11 +683,32 @@ export type GonderilmezNedeni = 'esleme-yok' | 'adim-disi' | 'baglanti-kapali';
 export interface AdimRozeti { durum: SmartesRozetDurumu | null; gonderilmez: GonderilmezNedeni | null; smartesNo: string | null; neden: string | null }
 export function adimRozeti(a: {
   eslemeli: boolean; gidecek: boolean; baglantiAcik: boolean;
-  giden: { durum: 'gonderildi' | 'hata' | 'kapandi'; sonrakiDeneme: Date | null; sonHata: string | null; smartesIsEmriNo: string; ozet?: string | null } | null;
+  giden: { durum: 'gonderildi' | 'hata' | 'kapandi'; sonrakiDeneme: Date | null; sonHata: string | null; smartesIsEmriNo: string; ozet?: string | null; fark?: GonderimFarki[] | null } | null;
+  // 5099: gönderim elleyken adımın açık isteği var mı; otomatikte null.
+  elle?: { istek: boolean } | null;
+  bag?: BagHali | null;
 }): AdimRozeti {
   const g = a.giden;
+  const bag = a.bag ?? null;
+  if (bag?.kapatma != null) return { durum: 'sirada', gonderilmez: null, smartesNo: g?.smartesIsEmriNo ?? bag.kopanNo, neden: bag.kapatma };
+  if (g !== null && bag?.pasif === true && a.elle?.istek !== true) return { durum: 'pasif', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: null };
+  if (g !== null && a.gidecek && bag?.sorun != null) return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(bag.sorun) };
+  // Elle eşlenen kaydı CORE kapatmaz: adım bitince ya da iptal edilince kişi pasife alır.
+  if (g !== null && !a.gidecek && bag?.acik === true) return { durum: 'acik-kaldi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: 'Elle eşlendiği için kendiliğinden kapanmaz; SmartES\'te pasife alın' };
+  if (a.gidecek && a.eslemeli && bag?.kopanNo != null && a.elle?.istek !== true) return { durum: 'kopuk', gonderilmez: null, smartesNo: bag.kopanNo, neden: null };
   if (g !== null && g.durum !== 'kapandi' && eskiBicimOzetMi(g.ozet ?? null)) {
     return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: ESLESMEMIS_ILETISI };
+  }
+  const elle = a.elle ?? null;
+  // Elle kipinde istek açıkken adım sıradadır; açık istek yoksa gitmemiş olan kendiliğinden gitmez, kişiyi bekler. Duran adım nedeniyle durur.
+  if (elle !== null && a.gidecek && g !== null && !gonderimDurduMu(g)) {
+    if (elle.istek && g.durum !== 'hata') return { durum: 'sirada', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: null };
+    if (!elle.istek) {
+      if (g.durum === 'kapandi') return { durum: 'pasif', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: null };
+      if (g.durum === 'hata' && g.ozet == null) return { durum: 'gonderilmedi', gonderilmez: null, smartesNo: null, neden: null };
+      const ana = (g.fark ?? []).filter((x) => x.ana);
+      return { durum: ana.length > 0 ? 'degisti' : 'gonderildi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: ana.length > 0 ? rozetNedeni(farkMetni(ana)) : null };
+    }
   }
   if (g !== null) {
     if (g.durum !== 'hata') return { durum: 'gonderildi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: null };
@@ -696,8 +721,9 @@ export function adimRozeti(a: {
     return { durum, gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden };
   }
   // Gönderilecek durumda olmayan adım (taslak, bitmiş, fason) eşlemesinden bağımsız gitmez; fason adımın istasyonu da yoktur.
-  const gonderilmez: GonderilmezNedeni | null = !a.gidecek ? 'adim-disi' : !a.eslemeli ? 'esleme-yok' : !a.baglantiAcik ? 'baglanti-kapali' : null;
-  return { durum: gonderilmez === null ? 'sirada' : null, gonderilmez, smartesNo: null, neden: null };
+  // Elle kipinde bağlantı kapalıyken de gidecek adım kişiyi bekler: gitmemiş emir listeden düşmez, kapalılığı gönderme penceresi yazar.
+  const gonderilmez: GonderilmezNedeni | null = !a.gidecek ? 'adim-disi' : !a.eslemeli ? 'esleme-yok' : !a.baglantiAcik && elle === null ? 'baglanti-kapali' : null;
+  return { durum: gonderilmez !== null ? null : elle !== null && !elle.istek ? 'gonderilmedi' : 'sirada', gonderilmez, smartesNo: null, neden: null };
 }
 
 // SmartES'in ham hata metni emri okuyan herkese gider (Bağlantı izlemeden geniş kitle): tek satır ve en çok 200 karakter.
@@ -708,9 +734,9 @@ export function rozetNedeni(m: string | null): string | null {
   return tek.length > ROZET_NEDENI_AZAMI ? `${tek.slice(0, ROZET_NEDENI_AZAMI - 1)}…` : tek;
 }
 
-// Emrin rozeti adımlarının toplamıdır; öncelik Durdu > Yeniden denenecek > Güncelleme bekliyor > Proje açılıyor > Sırada > Gönderildi. Neden ve OP ilk öne çıkan adımdandır.
+// Emrin rozeti adımlarının toplamıdır; öncelik ROZET_ONCELIGI sırasıdır (önce kişinin bir şey yapması gerekenler). Neden ve OP ilk öne çıkan adımdandır.
 // Hiç adımı SmartES'e gitmeyen emirde durum null; neden bağlantı kapalı > eşleme yok (hepsi eşlemesiz) > adım dışı.
-const ROZET_ONCELIGI: readonly SmartesRozetDurumu[] = ['durdu', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'sirada', 'gonderildi'];
+const ROZET_ONCELIGI: readonly SmartesRozetDurumu[] = ['durdu', 'yeniden-denenecek', 'guncelleme-bekliyor', 'acik-kaldi', 'degisti', 'gonderilmedi', 'proje-bekliyor', 'sirada', 'kopuk', 'pasif', 'gonderildi'];
 export function emirRozeti(adimlar: readonly (AdimRozeti & { opNo: number })[]): {
   durum: SmartesRozetDurumu | null; gonderilmez: GonderilmezNedeni | null; gonderilen: number; toplam: number; opNo: number | null; neden: string | null;
 } {
@@ -2544,9 +2570,9 @@ export const eskiSatirMi = (k: Pick<IsEmriDurumuKaydi, 'bitis'>, sonOkuma: Date,
   zaman.getTime() - (k.bitis ?? sonOkuma).getTime() > YENIDEN_ACMA_SINIRI_MS;
 export const ADIM_YENIDEN_ACILDI_TURU = 'smartes.adim-yeniden-acildi' as const;
 // Kişi açarken pencerede gördüğünü SmartES açınca planlamacı bildirimde görür; ikisi de yoksa haber verilmez.
-export function yenidenAcilmaMetni(emirBitmisti: boolean, acikTelafi: string | null): string | null {
+export function yenidenAcilmaMetni(emirBitmisti: boolean, acikTelafi: string | null, ayirma: AyirmaSonucu = 'yok'): string | null {
   const parcalar = [
-    emirBitmisti ? 'Emir bitmişti, SmartES üretimi sürdürüyor. Malzeme ayırması emir bitince kalkmıştı; gerekiyorsa malzemeyi yeniden isteyin.' : null,
+    emirBitmisti ? `Emir bitmişti, SmartES üretimi sürdürüyor.${ayirma === 'eksik' ? ' Malzeme ayırmasının tamamı geri gelmedi, arada başka işe gitti; gerekiyorsa malzemeyi yeniden isteyin.' : ''}` : null,
     acikTelafi === null ? null : `Telafi emri ${acikTelafi} açık; SmartES asıl emirde üretmeye devam ettiği için telafi adedini gözden geçirin.`,
   ].filter((x) => x !== null);
   return parcalar.length === 0 ? null : parcalar.join(' ');
@@ -2666,6 +2692,16 @@ export function aynaParametreleri(bas: Date, son: Date): Parametreler {
     ['StartDate', bas], ['EndDate', son], ['IncludeRejectInProducedQuantity', false], ['IncludeEstimatedEndDateTime', true],
     ['TrackingNo', ''], ['WorkOrderNo', ''], ['StockInformation', ''], ['WorkStationInformation', ''], ['OperationInformation', ''], ['MachineInformation', ''],
   ];
+}
+
+// 5099: emrin üretilen adetleri. SmartES hatalıyı ayrı sütunda vermez: aynı liste hatalı dahil ikinci kez okunur, fark hatalıdır.
+export interface UretilenSuzgeci { ad: 'TrackingNo' | 'WorkOrderNo'; deger: string }
+export function uretilenParametreleri(suzgec: UretilenSuzgeci, bas: Date, son: Date, hataliDahil: boolean): Parametreler {
+  return aynaParametreleri(bas, son).map(([ad, d]) => [ad, ad === 'IncludeRejectInProducedQuantity' ? hataliDahil : ad === suzgec.ad ? suzgec.deger : d]);
+}
+export function uretilenOku(s: TabloSatiri): { smartesId: number; no: string; uretilen: number | null } | null {
+  const x = aynaSatiriOku(s, new Map());
+  return x === null ? null : { smartesId: x.smartesId, no: x.no, uretilen: x.uretilen };
 }
 
 // Kimliksiz ya da numarasız satır yazılmaz (anahtar SmartES ID; eski programda numara operasyonlar arasında tekrarlar).

@@ -24,6 +24,8 @@ function adimDurumu(a: Adim): { metin: string; ton: RozetTonu } {
   if (a.durum === 'guncelleme-bekliyor') return { metin: 'Güncelleme bekliyor', ton: 'uyari' };
   if (a.durum === 'proje-bekliyor') return { metin: 'Proje açılıyor', ton: 'bilgi' };
   if (a.durum === 'durdu') return { metin: 'Eylem gerekli', ton: 'hata' };
+  if (a.durum === 'acik-kaldi') return { metin: 'SmartES\'te açık kaldı', ton: 'uyari' };
+  if (a.durum === 'kopuk') return { metin: 'Bağı koparıldı', ton: 'pasif' };
   if (a.durum === 'smartesten') return { metin: 'SmartES\'ten', ton: 'bilgi' };
   return { metin: a.gonderilmez === null ? YOK : GONDERILMEZ[a.gonderilmez], ton: 'pasif' };
 }
@@ -155,7 +157,7 @@ function EmirGrubu({ e, gonderir }: { e: Emir; gonderir: boolean }) {
         <Link className="tc-sg-baglanti" to={`/uretim-emirleri/${String(e.emirId)}`}>Üretim emrine git</Link>
         {gonderir && takilanlar.length > 1 && <YenidenGonder isEmirleri={takilanlar} etiket={`Takılan ${sayiMetni(takilanlar.length)} adımı gönder`} />}
       </h3>
-      {acik && <Tablo etiket={`${e.emirNo} adımları`} kip={genis ? 'kaydir' : 'uyarlanir'} sutunlar={sutunlar} satirlar={e.adimlar} satirAnahtari={(a) => a.isEmriId} bosMesaj="Adım yok." />}
+      {acik && <Tablo etiket={`${e.emirNo} adımları`} sabitSira kip={genis ? 'kaydir' : 'uyarlanir'} sutunlar={sutunlar} satirlar={e.adimlar} satirAnahtari={(a) => a.isEmriId} bosMesaj="Adım yok." />}
       {alanlar !== null && <GonderilenAlanlar adim={alanlar} kapat={() => { alanlarYaz(null); }} />}
     </section>
   );

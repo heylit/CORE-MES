@@ -88,7 +88,9 @@ describe('Onaylar ayrıntısı: tedarikçi kartları (3466-1)', () => {
     const u = [...ciz().querySelectorAll('.sa-oy-uyari .flag')].map((e) => e.textContent ?? '');
     expect(u[0]).toContain('Önerilen teklif');
     expect(u[0]).toContain('seçilmedi');
-    expect(u.some((t) => t.includes('1 kaleme teklif vermedi'))).toBe(true);
+    // Seçilmeyen teklifin eksiği üstte değil, tabloda kendi sütunundadır; şeritte firma adı yazılmaz.
+    expect(u.some((t) => t.includes('ORN-Tedarikçi') || t.includes('kaleme'))).toBe(false);
+    expect(ciz().querySelector('table.sa-oi-kars')!.textContent).toContain('1 kaleme teklif yok');
   });
 
   it('bekleyen kararda sayfada not ve düğmeler, telefon çubuğunda Reddet ret penceresini açar', () => {

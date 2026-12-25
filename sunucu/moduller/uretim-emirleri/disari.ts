@@ -198,7 +198,7 @@ export type SmartesHareketi =
   | { tur: 'durdur'; an: string; durusNedeniId: number };
 export const smartesHareketi = (
   db: Db, kisiId: number, id: number, isEmriId: number, h: SmartesHareketi, kaynakKimligi: number,
-): Promise<{ emir: Emir; olayId?: number; emirBitmisti?: boolean; acikTelafi?: string | null }> => servis.smartesKaynagiyla(db, kaynakKimligi, () => servis.kayitAniyla(db, h.an, async () => {
+): Promise<{ emir: Emir; olayId?: number; emirBitmisti?: boolean; ayirma?: AyirmaSonucu; acikTelafi?: string | null }> => servis.smartesKaynagiyla(db, kaynakKimligi, () => servis.kayitAniyla(db, h.an, async () => {
   switch (h.tur) {
     case 'yeniden-ac': return servis.bitisiGeriAl(db, kisiId, id, isEmriId);
     case 'ayar': return servis.emirAyar(db, kisiId, id, isEmriId);
@@ -231,6 +231,9 @@ export const kararBekleyenAdimlariKilitle = (db: Db, id: number, isEmriId?: numb
 // 3894: adım başına sağlam ve karar bekleyen toplamı (terminal sayacı); sayımı olmayan adım 0 ile gelir.
 export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> => servis.adimSaglamlari(db, isEmriIdleri);
 export const adimSaglamVeRedleri = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; red: number }>> => servis.adimSaglamVeRedleri(db, isEmriIdleri);
+// 5099: SmartES sayılarıyla karşılaştırılan sağlam ve hatalı; emrin açıldığı an (yoksa null).
+export const adimUretilenleri = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; hatali: number }>> => servis.adimUretilenleri(db, isEmriIdleri);
+export const emirAcilmaAni = async (db: Db, id: number): Promise<Date | null> => { const e = await emirBul(db, id); return e === null ? null : new Date(e.acilma); };
 // 4655: Üretim emri işleri sayfasının emir ve adım okuması (yer, sayaç, fason hareketi); üst kayıt ve iptal adım gelmez.
 export { emirYoluEmirleri, type EmirYoluAdimi, type EmirYoluEmri } from './emir-yolu.ts';
 // 4770: Üretim girişi tablosunun emir ve adım okuması ve bir adımın kayıtları; toplu, yetki denetlemez.
@@ -1005,7 +1008,9 @@ export type {
 // Dinleyiciler kendini kaydeder; çağrı sayım olayıyla aynı yönde kurulur (modül döngüsü olmaz).
 export { emirAcildiDinle, emirBirlestiDinle, emirBittiDinle, emirBolunduDinle, kolAdimlariDegistiDinle, kolGeriAlindiDinle, emirDagitildiDinle, emirIptalDinle, fasonHareketiDinle, hazirlikTamamlandiDinle, isEmirleriDegistiDinle, isEmriKopyalandiDinle } from './emir-olaylari.ts';
 // Adım bitti (2497): terminalde çalışan iş emri bitince aynı işlemde; dinleyicinin reddi bitirmeyi geri alır.
-export { adimBittiDinle, adimYenidenAcildiDinle, fasonTamamlandiDinle, sayilmisAyrildiDinle } from './emir-olaylari.ts';
+import type { AyirmaSonucu } from './emir-olaylari.ts';
+export type { AyirmaSonucu } from './emir-olaylari.ts';
+export { adimBittiDinle, adimYenidenAcildiDinle, ayirmayiGeriVerenKaydet, fasonTamamlandiDinle, sayilmisAyrildiDinle } from './emir-olaylari.ts';
 // 4410: fason gidişinin ters kaydı; stok, sevkiyat ve plan aynı işlemde yansıtır, reddi düzeltmeyi geri alır.
 export { fasonGidisiDuzeltildiDinle } from './emir-olaylari.ts';
 export type { FasonGidisiDuzeltildiDinleyicisi, FasonGidisiDuzeltildiOlayi } from './emir-olaylari.ts';
@@ -1088,7 +1093,7 @@ export async function emirDugumleri(db: Db, uretimEmriId: number, zincirle = fal
 }
 // 4335: stok, emrin sarfında ve fason dönüşünü almasında üste birleşmiş kolların partisini de emrinki sayar (kolun parçası birleşmede
 // üstte sürer). Yetki denetlemez.
-export { birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';
+export { ayrildigiKardesKol, birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';
 // Toplu biçimi: kolu olmayan emir haritada yoktur.
 export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number[]>> {
   const m = new Map<number, number[]>();

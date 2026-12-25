@@ -39,7 +39,11 @@ export const kmIsOlcusu = z.object({
   son: z.object({
     deger: z.string().nullable(), nitel: z.enum(KM_NITEL_SONUCLAR).nullable(), uygun: z.boolean(), kisi: z.string().nullable(), zaman: z.string(),
     kaynak: z.enum(KM_OLCUM_KAYNAKLARI),
+    // Sınır dışı değer cevaplanana dek "bekliyor"; yetkili kişi panelden cevaplar.
+    olcumId: z.number().int().positive(), cevap: z.enum(['bekliyor', 'dogru']).nullable(), cevaplayabilir: z.boolean(),
   }).nullable(),
+  // "Yanlış yazdım" denip düşürülen değerler; kararı veren kişi görür.
+  yanlislar: z.array(z.object({ deger: z.string().nullable(), nitel: z.enum(KM_NITEL_SONUCLAR).nullable(), kisi: z.string().nullable(), zaman: z.string() })),
 });
 // sonOlcumId: ekrandaki değerlerin en yenisi. Kararla geri gönderilir; arada yeni ölçü girildiyse karar yazılmaz.
 export const kmOlcumIsiCevabi = z.object({ is: kmOlcumIsi, olculer: z.array(kmIsOlcusu), sonOlcumId: z.number().int().nullable() });

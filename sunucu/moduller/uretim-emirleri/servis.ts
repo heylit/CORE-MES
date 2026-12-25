@@ -43,12 +43,12 @@ import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
 import { gorunurUyari } from './operator-uyarilari.ts';
 import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtkisi, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
-import { adimBittiBildir, adimYenidenAcildiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
+import { adimBittiBildir, adimYenidenAcildiBildir, ayirmayiGeriVer, type AyirmaSonucu, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiAc, ustKaydiKapat } from './ust-kayit.ts';
 import { kararBekleyeniLotlaraDagit, lotSiniriniDenetle, yetenLot } from './lot-siniri.ts';
 import type { SayimTuru } from './lot-siniri-kurallar.ts';
 import * as sorgular from './sorgular.ts';
-import { bitisiGeriAlIhlali, GERI_AL_AYIRMA_KALKTI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
+import { bitisiGeriAlIhlali, GERI_AL_AYIRMA, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
@@ -685,14 +685,15 @@ async function adimGirisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri
 
 // Denetim #31, 647 a: adımın sağlamı ve karar bekleyeni adıma girenle sınırlıdır. Aşım reddedilmez, uyarı döner; iz sayım defterindedir
 // (asimlarGetir). İş emirsiz eski emirde sınır yoktur.
-async function adimGirdisiUyarisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri | null, fark: number): Promise<string | null> {
+async function adimGirdisiUyarisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri | null, fark: number, hurdayla = false): Promise<string | null> {
   if (fark <= 0 || adim === null) return null;
   const sayac = await sayaclar(db, emir.id, adim.id);
+  const mevcut = sayac.saglam + sayac.kararBekliyor + (hurdayla ? sayac.hurda : 0);
   const giren = await adimGirisi(db, emir, hepsi, adim);
   if (giren === null && await sorgular.bolunmusMu(db, emir.id)) {
-    return gorunurUyari(db, 'girenden-fazla', bolunmusAdetAsimiUyarisi(await emirdenGiren(db, emir, hepsi, adim), sayac.saglam + sayac.kararBekliyor, fark, adim.opNo));
+    return gorunurUyari(db, 'girenden-fazla', bolunmusAdetAsimiUyarisi(await emirdenGiren(db, emir, hepsi, adim), mevcut, fark, adim.opNo));
   }
-  return gorunurUyari(db, 'girenden-fazla', sayimAsimiUyarisi(giren, sayac.saglam + sayac.kararBekliyor, fark, adim.opNo));
+  return gorunurUyari(db, 'girenden-fazla', sayimAsimiUyarisi(giren, mevcut, fark, adim.opNo));
 }
 
 // 4672 madde 1 a: hedef aşımı her sayım yolunda (SmartES ve Üretim akışı elle girişi kendi kurallarıyla hariç). Öncüllü adımın girdi
@@ -764,12 +765,12 @@ export async function gizlileriAyikla<T extends { id: number }>(db: Db, satirlar
 
 // Biten (bitmiş ya da iptal) emirler, en yeni önce, sayfalı (kart #1323).
 export async function bitenEmirler(
-  db: Db, suzgec: sorgular.BitenSuzgeci, istasyonsuzDahil: boolean, sayfa: { sayfa: number; sayfaBoyu?: number | undefined },
+  db: Db, suzgec: sorgular.BitenSuzgeci, istasyonsuzDahil: boolean, sayfa: { sayfa: number; sayfaBoyu?: number | undefined } & Parameters<typeof sorgular.bitenEmirleriGetir>[3],
 ): Promise<SayfaliListe<IzlemeEmri>> {
   const s = { ...suzgec, gizli: await denemeIsaretliKimlikler(db, 'uretim_emri') };
   return sayfaliListe(sayfa, {
     say: () => sorgular.bitenEmirSay(db, s, !istasyonsuzDahil),
-    satirlar: async (d) => izlemeyeCevir(db, await sorgular.bitenEmirleriGetir(db, s, !istasyonsuzDahil, d)),
+    satirlar: async (d) => izlemeyeCevir(db, await sorgular.bitenEmirleriGetir(db, s, !istasyonsuzDahil, sayfa, d)),
   });
 }
 
@@ -1515,7 +1516,7 @@ export async function emirBitir(
 // üretiyordur, açılmayan adımın adedi yalnız kaybolur; açık telafi emri çağırana döner.
 export async function bitisiGeriAl(
   db: Db, kisiId: number, id: number, isEmriId: number,
-): Promise<{ emir: Emir; uyari: string | null; emirBitmisti: boolean; acikTelafi: string | null }> {
+): Promise<{ emir: Emir; uyari: string | null; emirBitmisti: boolean; ayirma: AyirmaSonucu; acikTelafi: string | null }> {
   await ustuOnceKilitle(db, id);
   const emir = await kilitliEmir(db, id, true, isEmriId);
   const { hepsi, adim } = await komutAdimi(db, emir, isEmriId);
@@ -1553,10 +1554,11 @@ export async function bitisiGeriAl(
     if (onde && emir.istasyonId !== istasyonId) await sorgular.emirIstasyonunuYaz(db, id, istasyonId);
   }
   await adimYenidenAcildiBildir(db, { isEmriId: adim.id, uretimEmriId: id, kisiId });
+  const ayirma = emir.durum === 'bitti' ? await ayirmayiGeriVer(db, { uretimEmriId: id, kisiId }) : 'yok';
   const biten = hepsi.filter((i) => i.sira > adim.sira && i.durum === 'tamam').sort((a, b) => a.sira - b.sira)[0];
   return { ...(await emirdenCevap(db, id, istasyonId)), uyari: uyarilariBirlestir(
-    biten === undefined ? null : geriAlSonrakiBitti(biten.opNo), emir.durum === 'bitti' ? GERI_AL_AYIRMA_KALKTI : null),
-  emirBitmisti: emir.durum === 'bitti', acikTelafi: telafi };
+    biten === undefined ? null : geriAlSonrakiBitti(biten.opNo), emir.durum === 'bitti' ? GERI_AL_AYIRMA[ayirma] : null),
+  emirBitmisti: emir.durum === 'bitti', ayirma, acikTelafi: telafi };
 }
 
 // Kapanış kaydı kilitlenir ve sürümü artar: açık onay ekranı eski sürümle yazamaz. Emir son adımının bitiş anıyla bitmediyse planlamadan
@@ -1660,11 +1662,13 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
     hurdaNedeniId = govde.hurdaNedeniId;
     const asim = toplamAsimiIhlali((await sayaclar(db, id, adimId)).hurda, govde.adet);
     if (asim !== null) throw cakisma(asim);
+    // 5097: rework ve tekrar adımında parça hazırdır; fazla hurda, bekleyen öteki parçaların malzemesini düşer. Sağlamdaki gibi (647 a) reddedilmez, uyarır.
+    if (adim !== null && adim.tur !== 'rota') asimUyarisi = await adimGirdisiUyarisi(db, emir, hepsi, adim, govde.adet, true);
     // 4620 D5c2 (KURGU T8): üretim lotunda hurda -K ve kalite kararıyla ayrılır. Uyarır'da sayım yazılır ve iz kalır, Durdurur'da ikisi de
     // yazılmaz (sayımdan önce atılır). SmartES ve elle kanal bu satırı okumaz (kendi kanal kuralları).
     if (govde.adet > 0 && !kayitKaynaklari.has(db) && !elleKanalindaMi(db) && await lotluSayimMi(db, { uretimEmriId: id, ustEmirId: (await sorgular.ustEmirBul(db, id))?.ustEmirId ?? null, refakatPartisiId })) {
       await kuralEtkisiyleGec(db, 'lotta-hurda', LOTTA_HURDA, cakisma(LOTTA_HURDA), { uretimEmriId: id, isEmriId: adimId, kisiId, eylem: 'sayim' });
-      asimUyarisi = LOTTA_HURDA_UYARISI;
+      asimUyarisi = uyarilariBirlestir(asimUyarisi, LOTTA_HURDA_UYARISI);
     }
   } else {
     const sayac = await sayaclar(db, id, adimId);
@@ -1756,6 +1760,11 @@ export async function adimSaglamlari(db: Db, isEmriIdleri: readonly number[]): P
 // adimSaglamlari ile aynı sağlam; red: ilk parça kararıyla sağlamdan düşen adet (SmartES onu saymış olabilir, kararı bilmez).
 export async function adimSaglamVeRedleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; red: number }>> {
   return new Map((await sorgular.adimSayaclariGetir(db, isEmriIdleri)).map((x) => [x.isEmriId, { saglam: x.saglam + x.kararBekliyor, red: x.red }]));
+}
+
+// 5099: adımın dış sayaçla karşılaştırılan toplamı; hatali: hurda, ayrılan hatalı parça ve ilk parça reddi. Sayımı olmayan adım haritada yok.
+export async function adimUretilenleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; hatali: number }>> {
+  return new Map((await sorgular.adimSayaclariGetir(db, isEmriIdleri)).map((x) => [x.isEmriId, { saglam: x.saglam + x.kararBekliyor, hatali: x.hurda + x.hatali + x.red }]));
 }
 
 export interface AdimKararSayaci { isEmriId: number | null; opNo: number | null; kararBekliyor: number; red: number }

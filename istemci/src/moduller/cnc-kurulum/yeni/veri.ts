@@ -4,8 +4,10 @@ import type {
   StokKartiBaglaCevabi, StokKartlariCevabi, Tezgah, TezgahAyari, TezgahAyarCevabi,
 } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type { KopruIsleyici } from '../kopru.ts';
+import { save, state } from './depo.ts';
 import { DURUM_ANAHTARI } from './durum.ts';
-import type { KayitYazici } from './kayit.ts';
+import type { IlkKayit, KayitYazici } from './kayit.ts';
+import { machine, magaziniYaz } from './secici.ts';
 
 // Sunucu uçları. Bütün yazmalar kopru.ts'teki işleyiciden geçer (eski ekranla aynı yol ve kurallar); ekran yalnız gizler,
 // asıl denetim sunucudadır.
@@ -46,12 +48,12 @@ export const CncYetkiBaglami = createContext<CncYetkisi>(YETKISIZ);
 export function useCncYetkisi(): CncYetkisi { return useContext(CncYetkiBaglami); }
 
 // Kayıtlar yazma katmanına açılış değeri olarak geçer: json biçimi metne, metin biçimi olduğu gibi (eski ekranla aynı).
-export function yerelDegerler(cevap: KayitlarCevabi): Record<string, { deger: string; surum: number }> {
-  const sonuc: Record<string, { deger: string; surum: number }> = {};
+export function yerelDegerler(cevap: KayitlarCevabi): Record<string, IlkKayit> {
+  const sonuc: Record<string, IlkKayit> = {};
   for (const k of cevap.kayitlar) {
     if (!k.anahtar.startsWith(ONEK)) continue;
     if (k.bicim === 'metin' && typeof k.deger !== 'string') continue;
-    sonuc[k.anahtar] = { deger: k.bicim === 'metin' ? k.deger as string : JSON.stringify(k.deger), surum: k.surum };
+    sonuc[k.anahtar] = { deger: k.bicim === 'metin' ? k.deger as string : JSON.stringify(k.deger), surum: k.surum, ortakSurum: k.ortakSurum, emirSurum: k.emirSurum };
   }
   return sonuc;
 }
@@ -67,6 +69,9 @@ const yazilinca = new Set<(anahtar: string) => void>();
 export function baglantiKur(b: Baglanti | null): void { baglanti = b; }
 // Kabuk yazma katmanının `yazildi` geri çağrısına bağlar.
 export function kayitYazildi(anahtar: string): void { for (const f of yazilinca) f(anahtar); }
+// Odak görünümün dışındayken (iş emri seçilince ekran yeniden kurulur, odak sayfa gövdesine düşer) basılan tuşu ve tekerleği kabuk
+// göremez; görünüm işlediği girdiyi buradan bildirir. Bildirilmeseydi verilen onaylar yazılmadan kaybolurdu.
+export function kisiEylemi(): void { baglanti?.yazici.eylem(); }
 function bag(): Baglanti {
   if (baglanti === null) throw new Error('CNC Kurulum bağlantısı kurulmadı.');
   return baglanti;
@@ -96,17 +101,21 @@ export async function emirSec(isEmriId: number): Promise<void> {
   const b = bag();
   await b.yazici.bosalt();
   b.yazici.durdur();
-  await b.isle('emir-sec', { isEmriId, beklenenSurum: b.yazici.surum(DURUM_ANAHTARI) });
+  await b.isle('emir-sec', { isEmriId });
 }
 
 export const KAYDEDILMEDI_ILETISI = 'Kurulum henüz kaydedilmedi; bir seçim yapıp yeniden deneyin.';
 // "Kurulum tamam": kişi kendi gördüğü durumu tamamlar (sunucu sürümü denetler).
 export async function kurulumTamam(): Promise<KurulumDurumu> {
   const b = bag();
+  // Ekranda görünen tezgâh ve magazin dokunulmadıysa kayıtta yoktur; sunucu takım yükünü kayıttan okur.
+  state.machine = machine().id;
+  magaziniYaz();
+  save();
   await b.yazici.bosalt();
   const surum = b.yazici.surum(DURUM_ANAHTARI);
   if (surum === null) throw Object.assign(new Error(KAYDEDILMEDI_ILETISI), { durum: 400 });
-  return (await b.isle('kurulum-tamam', { beklenenSurum: surum }) as KurulumTamamCevabi).kurulum;
+  return (await b.isle('kurulum-tamam', { beklenenSurum: surum, ...b.yazici.gorunenEmir() }) as KurulumTamamCevabi).kurulum;
 }
 
 // ----- "seçildi" işaretleri (emirle birlikte saklanır) -----

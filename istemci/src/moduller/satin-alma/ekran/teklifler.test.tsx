@@ -94,6 +94,18 @@ describe('Teklifler (4418)', () => {
     expect(deger('ST-ORN-B').slice(0, 2)).toEqual(['–', fmtDate(gun(-4))]);
   });
 
+  it('5050: teklif satırı talebinin kaynağını taşır; Logo süzgeci yalnız Logo\'dan gelen talebinkini bırakır; açılan firma satırında kaynak yazılmaz', () => {
+    S.requests['a'] = { ...S.requests['a']!, logodanAlindi: true };
+    bump();
+    ciz();
+    const kaynak = (no: string) => hucre(satirlar().find((x) => within(x).queryByText(no))!, 'kaynak');
+    expect([kaynak('ST-ORN-A'), kaynak('ST-ORN-B')]).toEqual(["Logo'dan", 'CORE']);
+    fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
+    expect(hucre(firmaSatiri('ORN Bir'), 'kaynak')).toBe('');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kaynak' })).getByRole('button', { name: "CORE'da açılan" }));
+    expect([screen.queryByText('ST-ORN-A'), screen.queryByText('ST-ORN-B') !== null]).toEqual([null, true]);
+  });
+
   it('satıra basınca talebin teklif adımı; karar aşamasında karşılaştırma', () => {
     const git = vi.spyOn(ui, 'go').mockImplementation(() => undefined);
     ciz();
@@ -202,7 +214,7 @@ describe('Teklifler (4418)', () => {
 
   it('4813: sütun sırası; RFQ no solda, İşlem sağda yapışık; firma adı aramada bulunur', () => {
     ciz();
-    expect(sutunBasliklari()).toEqual(['Ayrıntı', 'RFQ no', 'RFQ tarihi', 'Durum', 'Konu', 'Son gün', 'Gecikme', 'Firma', 'Teklif veren', 'Talep no', 'Tedarikçi', 'Kalemler', 'Miktar', 'Fiyatlı kalem', 'Son teklif', 'İşlem']);
+    expect(sutunBasliklari()).toEqual(['Ayrıntı', 'RFQ no', 'Kaynak', 'RFQ tarihi', 'Durum', 'Konu', 'Son gün', 'Gecikme', 'Firma', 'Teklif veren', 'Talep no', 'Tedarikçi', 'Kalemler', 'Miktar', 'Fiyatlı kalem', 'Son teklif', 'İşlem']);
     const tablo = screen.getByRole('table', { name: 'Teklifler' });
     expect([...tablo.querySelectorAll('thead th.tc-tablo-sabit-sag')].map((h) => h.textContent)).toEqual(['İşlem']);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Tekliflerde ara' }), { target: { value: 'ORN İki' } });

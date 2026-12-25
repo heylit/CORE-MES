@@ -36,6 +36,13 @@ export function etkiSayimlari(db: Db, araliklar: readonly EtkiAraligi[]): Promis
   );
 }
 
+// Verilen emirlerin, uygunsuz çıkan aletle alınmış ve kararı verilmemiş ölçümleri; aletsiz ölçüm sayılmaz, hangi aletle alındığı bilinmez.
+export function emirlerinEtkisi(db: Db, araliklar: readonly EtkiAraligi[], emirIdler: readonly number[]): Promise<{ kayitId: number; olcum: number }[]> {
+  return db.sorgu(
+    `SELECT a.kayit_id AS "kayitId", count(*)::int AS olcum FROM ${ARALIKLAR} JOIN kalite_merkezi_olcum o ON o.uretim_emri_id = ANY($6::int[]) AND ${ALETLI}
+      GROUP BY a.kayit_id ORDER BY a.kayit_id`, [...parametreler(araliklar), emirIdler]);
+}
+
 export interface EtkiOlcumu {
   id: number; aletli: boolean; uretimEmriId: number; balonNo: number; nominal: string; deger: string | null; nitel: 'gecer' | 'gecmez' | null;
   uygun: boolean; kaynak: 'operator' | 'kalite' | 'cmm'; kisiId: number; zaman: string;

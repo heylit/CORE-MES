@@ -263,14 +263,26 @@ export const basGovdesi = z.object({
   kayit: kayitSecimiSemasi.optional(),
   // Verilmezse şablonun varsayılan ölçüsü (3306 a), o da yoksa tasarım ölçüsü.
   olcu: olcuSemasi.optional(),
+  // 4871: kayıt az önce basıldıysa hiçbiri basılmaz, 409 ONAY_GEREKLI döner (ayrıntısı azOnceAyrintisi). Verilmezse sorulmadan basılır.
+  azOnceSor: z.boolean().optional(),
 });
+// Son bu kadar dakikada basılmış kayıt "az önce basıldı" sayılır.
+export const AZ_ONCE_DAKIKA = 10;
+export const azOnceAyrintisi = z.object({
+  azOnce: z.array(z.object({ id: z.number().int(), baslik: z.string(), zaman: z.string(), kisi: z.string().nullable(), yazici: z.string().nullable() })),
+});
+export type AzOnceAyrintisi = z.infer<typeof azOnceAyrintisi>;
+// Seçilip basılamayan kayıt: numarası (bilinmiyorsa null) ve nedeni ("iptal edildi", "başka lota birleşti", "bulunamadı").
+export const basilmayanSemasi = z.object({ id: z.number().int(), baslik: z.string().nullable(), neden: z.string() });
+export type Basilmayan = z.infer<typeof basilmayanSemasi>;
 export type BasGovdesi = z.output<typeof basGovdesi>;
-export const basCevabi = z.object({ baskiId: z.number().int(), sonuc: z.enum(['gonderildi', 'hata']), ileti: z.string().nullable() });
+// etiketSayisi: yazıcıya giden kâğıt sayısı.
+export const basCevabi = z.object({ baskiId: z.number().int(), sonuc: z.enum(['gonderildi', 'hata']), ileti: z.string().nullable(), etiketSayisi: z.number().int().optional(), basilmayanlar: z.array(basilmayanSemasi).optional() });
 export type BasCevabi = z.infer<typeof basCevabi>;
 
 // Dosya yazıcısına (USB ya da Windows yazıcısı) komut dosyası iner; indirme de baskı defterine "indirildi" diye yazılır.
 export const indirGovdesi = basGovdesi;
-export const indirCevabi = z.object({ baskiId: z.number().int(), dosyaAdi: z.string(), komut: z.string() });
+export const indirCevabi = z.object({ baskiId: z.number().int(), dosyaAdi: z.string(), komut: z.string(), etiketSayisi: z.number().int().optional(), basilmayanlar: z.array(basilmayanSemasi).optional() });
 export type IndirCevabi = z.infer<typeof indirCevabi>;
 
 // Tarayıcıdan vektörel yazdırma (kart 2904): etiket gerçek mm ölçüsünde SVG sayfası olarak Windows sürücüsüyle basılır, yazıcı seçimi
@@ -287,6 +299,7 @@ export const yazdirCevabi = z.object({
   sayfalar: z.array(z.array(onizlemeOgesiSemasi)),
   kayitlar: z.array(z.object({ id: z.number().int(), baslik: z.string() })).nullable(),
   eksikler: z.array(z.number().int()),
+  basilmayanlar: z.array(basilmayanSemasi).optional(),
 });
 export type YazdirCevabi = z.infer<typeof yazdirCevabi>;
 
@@ -360,7 +373,7 @@ export const bekleyenSemasi = z.object({
   ayrinti: z.string(),
   // Kaydın açıldığı ya da durumunun değiştiği an; liste bu zamana göre yeniden eskiye sıralanır.
   zaman: z.string(),
-  // Basılacak etiket sayısı (mal kabulde basılmamış lot sayısı, öteki türlerde 1).
+  // Kayıt basılınca çıkacak etiket sayısı (mal kabulde bütün lotların etiketi, refakat kartında kopyalar).
   etiketSayisi: z.number().int(),
 });
 export const bekleyenlerCevabi = z.object({ gun: z.number().int(), bekleyenler: z.array(bekleyenSemasi) });
@@ -375,3 +388,15 @@ export const atlaGovdesi = z.object({
 export const atlaCevabi = z.object({ atlanan: z.number().int() });
 export type AtlaGovdesi = z.infer<typeof atlaGovdesi>;
 export type AtlaCevabi = z.infer<typeof atlaCevabi>;
+
+// 4871: tek arama ve okutma kutusu. Okutmak basmaz, yalnız bulur; birden çok tür uyarsa hepsi listelenir. Kayıt yoksa neden yazılıdır.
+export const BUL_SINIRI = 8;
+export const bulSorgusu = z.object({ q: z.string().trim().min(2, 'En az iki harf ya da rakam yazın.').max(300) });
+export const bulunanSemasi = z.object({
+  tur: z.enum(KAYIT_TURLERI), id: z.number().int(), baslik: z.string(), ayrinti: z.string(),
+  // Basılmış sayılan son basım; yoksa null.
+  basim: z.string().nullable(),
+});
+export const bulCevabi = z.object({ kayitlar: z.array(bulunanSemasi), neden: z.string().nullable() });
+export type Bulunan = z.infer<typeof bulunanSemasi>;
+export type BulCevabi = z.infer<typeof bulCevabi>;

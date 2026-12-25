@@ -282,6 +282,27 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     ]);
   });
 
+  test('4714: eksikle giden son sürüm, parçalarla toplanan açık resim notu, canlı planda olmayan iş', async () => {
+    const y = await yerKur();
+    const [eksikli, tamamlanan, notlu, planli, birlesen] = [await emirAc(y), await emirAc(y), await emirAc(y), await emirAc(y), await emirAc(y)];
+    const yaz = (depo: 'pkgs' | 'results', e: Emir, govde: object, ek = '') => tx((db) => sorgular.belgeYaz(db, depo, `tmi-ie-${String(e.isEmriId)}${ek}`, { id: `tmi-ie-${String(e.isEmriId)}${ek}`, ...govde }, 1, yonetici.id));
+    const eksikle = { m: ['NC programı'], g: 'ORN gerekçe' };
+    await yaz('pkgs', eksikli, { status: 'published', history: [{ v: 1 }, { v: 2, eksikle }] });
+    await yaz('pkgs', tamamlanan, { status: 'published', history: [{ v: 1, eksikle }, { v: 2, eksikle: null }] });
+    await yaz('results', notlu, { pins: [{ id: 'a', status: 'open' }, { id: 'b', status: 'done' }] }, '-p1');
+    await yaz('results', notlu, { pins: [{ id: 'c' }] }, '-p2');
+    await yaz('results', planli, { pins: [{ id: 'd', status: 'done' }] });
+    // Bölmesi kaldırılmış işin eski parçası sayılmaz, kendi notu sayılır.
+    await yaz('results', birlesen, { pins: [{ id: 'e' }] });
+    await yaz('results', birlesen, { pins: [{ id: 'f' }, { id: 'g' }] }, '-p1');
+    await o().sahip.sorgu("INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, now(), now() + interval '1 hour', $4), ($3, $2, now() + interval '2 hours', now() + interval '3 hours', $4)", [planli.isEmriId, y.makineId, notlu.isEmriId, yonetici.id]);
+    await o().sahip.sorgu("INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis) SELECT $1, n, 5, $2, now() + interval '2 hours', now() + interval '3 hours' FROM generate_series(1, 2) n", [notlu.isEmriId, y.makineId]);
+    const p = await pano();
+    assert.deepEqual([eksikli, tamamlanan, notlu, planli, birlesen].map((e) => p.hazirlik!.isler.find((i) => i.isEmriId === e.isEmriId)!).map((h) => [h.eksikleGitti, h.acikNot, h.planlanmadi]), [
+      [true, 0, true], [false, 0, true], [false, 2, false], [false, 0, false], [false, 1, true],
+    ]);
+  });
+
   test('4714: biten payın eskimiş paketi "değişti" saydırmaz, süren payınki saydırır; payın durumu bütün işin yerine yazılmaz', async () => {
     const y = await yerKur();
     const [biten, suren] = [await emirAc(y), await emirAc(y)];

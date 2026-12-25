@@ -416,6 +416,20 @@ export const logoRozetSorgusu = z.object({
 export type LogoRozetSorgusu = z.input<typeof logoRozetSorgusu>;
 export type LogoRozetTuru = (typeof LOGO_ROZET_TURLERI)[number];
 export type LogoRozetDurumu = (typeof LOGO_ROZET_DURUMLARI)[number];
+// 4635: satış siparişinin ve teklifinin Logo'daki son okunan hali; yalnız gösterilir, CORE durumunu değiştirmez.
+export const LOGODAKI_HALLER = [
+  'acik', 'kismi', 'kapandi', 'iptal', 'yok', 'oneri', 'sevk-edilemez', 'teklif-oneri', 'onay-bekliyor', 'onaylanmadi', 'onaylandi',
+] as const;
+export const logodakiDurumSemasi = z.object({
+  hal: z.enum(LOGODAKI_HALLER),
+  // Logo'da öneri ve sevk edilemez bekleyen satır sayısı (yalnız sipariş).
+  oneri: z.number().int().nonnegative(), sevkEdilemez: z.number().int().nonnegative(),
+  // Logo'daki hal CORE'daki durumla çelişiyor.
+  farkli: z.boolean(),
+  okuma: zamanSemasi.nullable(),
+});
+export type LogodakiDurum = z.output<typeof logodakiDurumSemasi>;
+export type LogodakiHal = LogodakiDurum['hal'];
 export const logoRozetCevabi = z.object({
   durumlar: z.array(z.object({
     id: z.number().int().positive(),
@@ -427,9 +441,22 @@ export const logoRozetCevabi = z.object({
     neden: z.string().nullable(),
     // 3360-2 a: belge Logo'daki kayda elle bağlandı (CORE göndermedi, bir daha da göndermez).
     elle: z.boolean(),
+    // 4635: yalnız "logoda" olan satış siparişi ve teklifte; null Logo'daki hali bilinmiyor.
+    logodaki: logodakiDurumSemasi.nullable().optional(),
   })),
 });
 export type LogoRozetCevabi = z.output<typeof logoRozetCevabi>;
+
+// 4635: siparişin satırlarının Logo'daki hali. satirId null: Logo'da olup CORE kaleminde karşılığı bulunamayan satır.
+export const logodakiSatirlarCevabi = z.object({
+  logodaki: logodakiDurumSemasi.nullable(),
+  satirlar: z.array(z.object({
+    satirId: z.number().int().positive().nullable(), kod: z.string().nullable(), miktar: z.string(), sevkEdilen: z.string(),
+    kapali: z.boolean(), iptal: z.boolean(), onay: z.enum(['oneri', 'sevk-edilemez', 'sevk-edilebilir']).nullable(),
+  })),
+});
+export type LogodakiSatirlarCevabi = z.output<typeof logodakiSatirlarCevabi>;
+export type LogodakiSatir = LogodakiSatirlarCevabi['satirlar'][number];
 
 // 3359 a: cari Logo'da CRM satış müşterisine bağlı mı (satış teklifi bunu ister, validate 4208). Firma kimliğiyle sorulur; yalnız Logo cari
 // kodu olan ve tedarikçi olmayan firma cevapta yer alır. Okunamazsa neden yazar.

@@ -33,6 +33,7 @@ import type { DevreyeFisiBilgisi, DevreyeFisiSorusu, LogoyaGidenFis, FisDurumSor
 import { eksikKartYollari, gidenKayitlari } from './giden-kaydi.ts';
 import * as s from './sorgular.ts';
 import { otomatikAlinanlar } from './otomatik-alma/sorgular.ts';
+import { logodakiDurumlar } from './logodaki-durum.ts';
 import { BELGE_ARAMA_GIDEN_TURU, BELGE_ARAMA_TURU, gonderilemiyorDurumu, crmDurumu, crmKodlari, crmSorguyuKeser, crmSorunu, seciliCrmEngeli, crmSorulurMu, PROJE_AYARI, ROZET_BELGELERI, belgeRozetDurumu, teklifBeklerkenSiparisRozeti, bekleyenTaze, projeBekliyorMetni, projeBekliyorNedeni, projeliGovde, satisSiparisiProjesi } from './kurallar.ts';
 import { crmListesiAdimi, crmOkumaBaslangici, okunanCrmSakla } from './cari-crm/servis.ts';
 import { projeGetir, siparisinProjeleri } from '../projeler/disari.ts';
@@ -2330,6 +2331,10 @@ export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly
   if (aynaTuru !== undefined) {
     const otomatik = await otomatikAlinanlar(db, aynaTuru, tekil);
     for (const d of durumlar) if (d.durum === 'logoda' && otomatik.has(d.id)) d.neden = LOGODAN_OTOMATIK_ALINDI;
+  }
+  if (tur === 'satis-siparisi' || tur === 'teklif') {
+    const logodaki = await logodakiDurumlar(db, tur, durumlar);
+    for (const d of durumlar) if (d.durum === 'logoda') d.logodaki = logodaki.get(d.id) ?? null;
   }
   return { durumlar };
 }

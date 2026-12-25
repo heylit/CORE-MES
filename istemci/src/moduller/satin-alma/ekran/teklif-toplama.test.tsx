@@ -86,6 +86,30 @@ const onayaGonder = () => within(secimBolumu()).getByRole('button', { name: /ona
 const digerAc = () => { fireEvent.click(screen.getByRole('button', { name: /^Diğer ayrıntılar/ })); };
 
 describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
+  it('5125: sayfanın üstünde talep ve kalem bilgisi; uygulanacak malzeme, işlem, tarih ve notlar, tedarikçi yokken de', () => {
+    kur(talep({ requester: 'ORN Kişi', needDate: '2026-12-30', priority: 'urgent', notes: 'ORN talep notu', uretimEmriNo: 'ORN-UE-1', rfqs: [], items: [
+      { id: 'k1', materialId: null, name: 'ORN kaplama', spec: 'ORN kalem notu', qty: 1200, unit: 'adet', istenenTermin: '2027-01-05',
+        parca: { no: 9, kod: 'ORN-9', ad: 'ORN flanş', revizyon: 'B' }, fason: { emirNo: 'ORN-UE-1', opNo: 30, adim: 'Kaplama', firmaAdi: 'ORN Firma' } },
+      { id: 'k2', materialId: null, name: 'ORN taşlama', spec: '', qty: null, unit: 'adet', fason: { emirNo: null, opNo: 40, adim: 'Taşlama', firmaAdi: null } },
+    ] }));
+    ciz();
+    const kart = screen.getByRole('region', { name: 'Talep ve kalem bilgisi' });
+    expect(kart.querySelector('details')!.open).toBe(true);
+    for (const m of ['ORN Kişi', 'Acil', 'ORN talep notu', 'ORN-UE-1']) expect(within(kart).getByText(m)).toBeTruthy();
+    const satir = within(kart).getByText('ORN kaplama').closest('tr')!.textContent!;
+    for (const m of ['ORN flanş · ORN-9 · Rev B', 'ORN-UE-1 · Op 30 · Kaplama', '1.200 adet', '05.01.2027', 'ORN kalem notu']) expect(satir).toContain(m);
+    expect(within(kart).getByText('ORN taşlama').closest('tr')!.textContent).toContain('Belirtilmedi');
+    expect(kart.textContent).not.toContain('ORN Firma');
+  });
+
+  it('5125: malzeme talebinde hizmet sütunları ve boş bilgiler çizilmez', () => {
+    kur(talep());
+    ciz();
+    const kart = screen.getByRole('region', { name: 'Talep ve kalem bilgisi' });
+    expect(within(kart).getAllByRole('columnheader').map((x) => x.textContent)).toEqual(['Kalem', 'Miktar']);
+    for (const m of ['Talep notu', 'Üretim emri', 'Belirtilmedi']) expect(kart.textContent).not.toContain(m);
+  });
+
   it('hiç tedarikçi yok: sırada "Tedarikçi seç", ana düğme Tedarikçi ekle penceresini açar, Teklifleri gir yok, tablo yerine boş metin (T11)', async () => {
     kur(talep({ status: 'draft', rfqs: [], quotes: [] }));
     ciz();
@@ -119,10 +143,9 @@ describe('TeklifToplama (4418 D4, D9 tek tablo)', () => {
     expect(eylem).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('region', { name: 'Teklif girişi' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'ORN-K1: ORN Bir birim fiyat' })).toBeTruthy();
-    // 4451 T2: girişte yalnız o tedarikçinin sütunu; öteki firmanın kutusu ve düğmeleri yok.
+    // 4451 T2, 5130: yalnız o tedarikçinin kutuları var; öteki tedarikçi yerinde okunur.
     expect(screen.queryByRole('textbox', { name: 'ORN-K1: ORN İki birim fiyat' })).toBeNull();
-    expect(within(tablo()).queryByRole('columnheader', { name: 'ORN İki' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Tedarikçi ekle' })).toBeNull();
+    expect(satiri('Birim fiyat')[1]!.textContent).toBe('Bekleniyor');
   });
 
   it('süresi geçen tedarikçi "Süresi geçti" yazar; Karşılaştır ve seç düğmesi yok, teklifi olan firmada Düzenle', () => {
@@ -598,11 +621,9 @@ describe('TeklifToplama teklif girişi (4442)', () => {
     fireEvent.keyDown(k1, { key: 'Enter' });
     expect(document.activeElement).toBe(kutu('ORN-K2: ORN Bir birim fiyat'));
     fireEvent.keyDown(kutu('ORN-K2: ORN Bir birim fiyat'), { key: 'Enter' });
-    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'ORN Bir: Para birimi' }));
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'ORN Bir: Para birimi' }), { key: 'Enter' });
     expect(document.activeElement).toBe(kutu('ORN Bir: Teslim süresi (gün)'));
     expect(k1.closest('[data-en-iyi]')).toBeNull();
-    const toplam = () => satiri('Toplam (teklif para biriminde)')[0]!.textContent;
+    const toplam = () => satiri('Toplam')[0]!.textContent;
     expect(toplam()).toContain('20,00');
     yazKutu('ORN-K1: ORN Bir birim fiyat', '11');
     expect(toplam()).toContain('22,00');
@@ -665,14 +686,118 @@ describe('TeklifToplama teklif girişi (4442)', () => {
     expect(screen.getByRole('button', { name: 'ORN Bir teklif gir' })).toBeTruthy();
   });
 
+  it('5130: Düzenle tabloyu değiştirmez: aynı satırlar, aynı sütunlar; yalnız o tedarikçinin sütunu işaretli ve kutulu, ötekiler okunur', () => {
+    kur(iki({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10, k2: 20 }), teklif('q2', 'f2', { k1: 12, k2: 18 })] }));
+    ciz();
+    const satirAdlari = () => [...tablo().querySelectorAll('tbody tr')].map((x) => x.querySelectorAll('th, td')[1]?.textContent);
+    const basliklar = () => [...tablo().querySelectorAll('thead th')].map((x) => x.textContent);
+    const [satirlar, sutunlar] = [satirAdlari(), basliklar()];
+    ac('ORN İki');
+    expect(satirAdlari()).toEqual(satirlar);
+    expect(basliklar()).toEqual(sutunlar);
+    const isaretli = [...tablo().querySelectorAll('[data-sutun^="giris-"]')];
+    expect(isaretli).toHaveLength(satirlar.length + 1);
+    expect(isaretli.every((x) => x.getAttribute('data-sutun') === 'giris-f2')).toBe(true);
+    expect(satiri('Birim fiyat')[0]!.textContent).toContain('10,00');
+    expect(satiri('Birim fiyat')[0]!.querySelector('input')).toBeNull();
+    expect(kutu('ORN-K1: ORN İki birim fiyat').value).toBe('12');
+    // Seçim düğmeleri yerinde ama girişte basılmaz; onay bölümü giriş kapanınca döner.
+    expect((screen.getByRole('button', { name: 'ORN-K1: ORN Bir teklifini seç' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('region', { name: 'Seçim ve onay' })).toBeNull();
+  });
+
+  it('5130: yazılan fiyatla o sütunun toplamı ve "En düşük" işareti hemen değişir; öteki teklif ve kayıt değişmez', () => {
+    kur(iki({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10, k2: 20 }), teklif('q2', 'f2', { k1: 12, k2: 20 })] }));
+    ciz();
+    ac('ORN İki');
+    const enDusuk = () => satiri('Bugünkü birim maliyet').map((x) => AVANTAJ.test(x.querySelector('.tc-rozet')?.textContent ?? ''));
+    expect(enDusuk()).toEqual([true, false]);
+    yazKutu('ORN-K1: ORN İki birim fiyat', '8');
+    expect(enDusuk()).toEqual([false, true]);
+    expect(satiri('Toplam')[1]!.textContent).toContain('16,00');
+    expect(satiri('Toplam')[0]!.textContent).toContain('20,00');
+    expect(yaz).not.toHaveBeenCalled();
+    fireEvent.click(within(cubuk()).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(within(cubuk()).getByRole('button', { name: 'Kaydetmeden kapat' }));
+    expect(satiri('Birim fiyat')[1]!.textContent).toContain('12,00');
+    expect(enDusuk()).toEqual([true, false]);
+  });
+
+  it('5130: değişiklik yokken başka tedarikçinin düğmesi o sütuna geçer; değişiklik varken sorar: dön, kaydetmeden geç, kaydet ve geç', () => {
+    kur(iki());
+    ciz();
+    ac('ORN Bir');
+    ac('ORN İki');
+    expect(screen.queryByRole('dialog', { name: 'Kaydedilmemiş teklif' })).toBeNull();
+    yazKutu('ORN-K1: ORN İki birim fiyat', '7');
+    ac('ORN Bir');
+    const pencere = () => screen.getByRole('dialog', { name: 'Kaydedilmemiş teklif' });
+    fireEvent.click(within(pencere()).getByRole('button', { name: 'Girişe dön' }));
+    expect(kutu('ORN-K1: ORN İki birim fiyat').value).toBe('7');
+    ac('ORN Bir');
+    fireEvent.click(within(pencere()).getByRole('button', { name: 'Kaydetmeden geç' }));
+    expect(yaz).not.toHaveBeenCalled();
+    expect(kutu('ORN-K1: ORN Bir birim fiyat').value).toBe('');
+    yazKutu('ORN-K1: ORN Bir birim fiyat', '9');
+    ac('ORN İki');
+    fireEvent.click(within(pencere()).getByRole('button', { name: 'Kaydet ve geç' }));
+    expect(yaz).toHaveBeenCalledTimes(1);
+    expect(S.requests.t1!.quotes!.map((q) => [q.supplierId, q.prices])).toEqual([['f1', { k1: 9 }]]);
+    expect(kutu('ORN-K1: ORN İki birim fiyat').value).toBe('');
+  });
+
+  it('5130: yapıştırılan fiyat da kaydedilmemiş değişikliktir; başka tedarikçiye geçerken sorulur', () => {
+    kur(iki());
+    ciz();
+    ac('ORN Bir');
+    fireEvent.paste(kutu('ORN-K1: ORN Bir birim fiyat'), { clipboardData: { getData: () => '11\n22' } });
+    expect(kutu('ORN-K2: ORN Bir birim fiyat').value).toBe('22');
+    ac('ORN İki');
+    expect(screen.getByRole('dialog', { name: 'Kaydedilmemiş teklif' })).toBeTruthy();
+  });
+
+  it('5130: kursuz döviz yazılınca bugünkü maliyet "kur yok" der', () => {
+    kur(iki({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10, k2: 20 })] }));
+    ciz();
+    ac('ORN İki');
+    yazKutu('ORN-K1: ORN İki birim fiyat', '1');
+    fireEvent.change(screen.getByRole('combobox', { name: 'ORN İki: Para birimi' }), { target: { value: 'GBP' } });
+    expect(satiri('Bugünkü birim maliyet')[1]!.textContent).toBe('kur yok');
+  });
+
+  it('5130: "Kaydet ve geç" hatalı teklifte geçmez, giriş hatayla açık kalır', () => {
+    kur(iki());
+    ciz();
+    ac('ORN Bir');
+    yazKutu('ORN-K1: ORN Bir birim fiyat', '-1');
+    ac('ORN İki');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet ve geç' }));
+    expect(yaz).not.toHaveBeenCalled();
+    expect(kutu('ORN-K1: ORN Bir birim fiyat').getAttribute('aria-invalid')).toBe('true');
+    expect(within(cubuk()).getByText('ORN Bir: Değer eksi olamaz.')).toBeTruthy();
+  });
+
+  it('5130: girişte öteki işlemler kapalı, tablo yerinde: tedarikçi ekle, kaldır, e-posta basılmaz; Kalem kalem uyarır', () => {
+    const ileti = vi.spyOn(ui, 'toast').mockImplementation(() => undefined);
+    kur(iki());
+    ciz();
+    ac('ORN Bir');
+    for (const ad of ['Tedarikçi ekle', 'Kayıtsız tedarikçi teklifi gir', 'ORN İki kaldır', 'ORN İki teklif isteme e-postası']) expect((screen.getByRole('button', { name: ad }) as HTMLButtonElement).disabled, ad).toBe(true);
+    expect((screen.getByRole('button', { name: 'ORN İki teklif gir' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('tab', { name: 'Kalem kalem' }));
+    expect(ileti).toHaveBeenCalledWith('Önce teklifi kaydedin ya da vazgeçin.');
+    expect(kutu('ORN-K1: ORN Bir birim fiyat')).toBeTruthy();
+  });
+
   it('termin iki tabandan sayılır, ikisi de açıklamalı: tablo bugün sipariş verilirse, giriş teklif tarihinden (dar ekran etiketi dahil)', () => {
     kur(talep({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10 })] }));
     ciz();
     expect(screen.getAllByText('bugün sipariş verilirse').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Teslim tarihi (bugün sipariş verilirse)').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'ORN Bir teklifini düzenle' }));
-    expect(screen.getByText('teklif tarihinden')).toBeTruthy();
-    expect(screen.getByText('Teslim tarihi (teklif tarihinden)')).toBeTruthy();
+    expect(satiri('Teslim tarihi')[0]!.textContent).toContain('teklif tarihinden');
+    expect(satiri('Teslim tarihi')[1]!.textContent).not.toContain('teklif tarihinden');
+    expect(screen.getAllByText('bugün sipariş verilirse').length).toBeGreaterThan(0);
   });
 
   it('seritsiz gövde aşama şeridini çizmez (4438 tek sayfa)', () => {

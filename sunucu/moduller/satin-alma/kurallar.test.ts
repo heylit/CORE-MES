@@ -10,7 +10,7 @@ import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kural
 import { bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikBol, sonAlisKgFiyati } from './kurallar.ts';
 import { incelemeDurumu, kalemTerminEmriTuret, onTalepBagiVar, onTalepGorur } from './kurallar.ts';
 import { ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni } from './kurallar.ts';
-import { firmaKartiSec } from './kurallar.ts';
+import { firmaKartiSec, projeCizimiMi } from './kurallar.ts';
 import { agirlikliGecikme, fasonKalani, sonDonusGecikmesi } from './kurallar.ts';
 import { fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planDagilimi, planOnTalepAdaylari, satisBagReddi, uygulananKartReddi } from './kurallar.ts';
 import { onayKademesiReddi, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi } from './kurallar.ts';
@@ -1270,3 +1270,13 @@ test('4661 a: firmaya bağlama yalnız firmasız teklifte; aynı firmanın ikinc
   assert.equal(firmaBaglamaReddi({ ...t, durum: 'iptal' }, 'q', f(2, true), new Set()), ILETILER.firmaBaglaIptal);
 });
 
+
+test('5128: proje klasöründen yalnız çizim klasöründeki ya da adı çizim olan PDF önerilir', () => {
+  const m = (ad: string, ...altYol: string[]) => projeCizimiMi({ ad, altYol });
+  assert.deepEqual([m('ORN-1.pdf', 'Çizim ve model'), m('ORN-1.PDF', 'ÇİZİM VE MODEL', 'Rev B'), m('ORN teknik resim.pdf'), m('ORN-drawing-2.pdf', 'Üretim')], [true, true, true, true]);
+  assert.deepEqual([m('ORN-1.step', 'Çizim ve model'), m('ORN-sozlesme.pdf'), m('ORN-olcum.pdf', 'Kalite (FAI)')], [false, false, false]);
+  // Büyük harf, Türkçe karaktersiz yazım, alt çizgi ve tire öneriyi düşürmez.
+  for (const ad of ['ORN-CIZIM.pdf', 'ORN-ÇİZİM.PDF', 'ORN DRAWING 2.PDF', 'TEKNIK RESIM ORN.pdf', 'TEKNİK RESİM ORN.pdf', 'Teknik_Resim.pdf', 'Teknik-Resim.pdf', 'ORN_DWG_1.pdf']) assert.equal(m(ad), true, ad);
+  for (const klasor of ['DRAWINGS', 'CIZIMLER', 'Teknik_Resim']) assert.equal(m('ORN-1.pdf', klasor), true, klasor);
+  assert.equal(m('ORN-TEKNIK SARTNAME.pdf'), false);
+});

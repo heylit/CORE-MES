@@ -1082,7 +1082,7 @@
   .tc-rr1-hatli > .tc-rr1-adimpanel { position: static; max-height: none; overflow: visible; }
 }
 
-/* 3273 a: hazır rota şablonu seçimi (boş rota, galeri, şablondan ekle). */
+/* 3273 a, 5088: rotaya başlanacak şablon ya da ürün rotası (boş rota ve dolu taslağa ekleme). */
 .tc-rr1-rotayok { display: inline-flex; gap: var(--b-1); align-items: center; }
 .tc-rr1-sb { display: grid; gap: var(--b-2); min-width: 0; }
 .tc-rr1-sb p { margin: 0; }
@@ -1093,14 +1093,7 @@
 .tc-rr1-sb-baslik { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); align-items: baseline; justify-content: space-between; }
 .tc-rr1-sb-baslik h3, .tc-rr1-sb-baslik h4 { margin: 0; font-size: var(--yazi-m); overflow-wrap: anywhere; }
 .tc-rr1-sb-baslik small { color: var(--muted); font-size: var(--yazi-xs); }
-.tc-rr1-sb-kartlar { display: grid; gap: var(--b-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); }
-.tc-rr1-sb-kart {
-  display: grid; gap: var(--b-1); align-content: start; padding: var(--b-2) var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1);
-  background: var(--panel-solid); color: var(--ink); min-width: 0;
-}
-.tc-rr1-sb-kart-secili { border-color: var(--ink); outline: var(--pay-ince) solid var(--hazard); }
 .tc-rr1-sb-ad { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); align-items: center; overflow-wrap: anywhere; }
-.tc-rr1-sb-kod { font-family: var(--font-mono); }
 .tc-rr1-sb-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-1); align-items: center; }
 .tc-rr1-cipler { display: flex; flex-wrap: wrap; gap: var(--b-1); align-items: center; }
 .tc-rr1-cipler > span { display: inline-flex; align-items: center; gap: var(--b-1); }
@@ -1110,20 +1103,12 @@
   background: var(--renk); color: var(--on-sig); font-family: var(--font-mono); font-size: var(--yazi-xs); font-weight: 700; line-height: 1.6;
 }
 .tc-rr1-sb-adimlar { list-style: none; margin: 0; padding: 0; display: grid; }
-.tc-rr1-sb-adimlar li {
-  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: var(--b-1) var(--b-2); align-items: center;
-  padding: var(--b-1) 0; border-bottom: 1px solid var(--edge);
-}
+.tc-rr1-sb-adimlar li { border-bottom: 1px solid var(--edge); }
 .tc-rr1-sb-opno, .tc-rr1-sb-sure { font-family: var(--font-mono); font-size: var(--yazi-xs); white-space: nowrap; }
 .tc-rr1-sb-sure { text-align: right; }
 .tc-rr1-sb-adimad { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .tc-rr1-sb-adimad small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-rr1-sb-adimad i { font-style: normal; opacity: 0.8; }
-@media (max-width: 40rem) {
-  .tc-rr1-sb-adimlar li { grid-template-columns: auto auto minmax(0, 1fr); }
-  .tc-rr1-sb-sure { grid-column: 3; text-align: left; }
-}
-.tc-rr1-sb-pencere { display: grid; gap: var(--b-2); }
 .tc-rr1-sb-liste { display: grid; gap: var(--b-1); }
 .tc-rr1-sb-satir {
   display: grid; gap: var(--b-1); text-align: left; font: inherit; min-height: var(--dokunma); padding: var(--b-1) var(--b-2); cursor: pointer;
@@ -1133,21 +1118,36 @@
 .tc-rr1-sb-konum { display: grid; gap: var(--b-1); border: 1px solid var(--edge); border-radius: var(--yari-1); padding: var(--b-2); }
 .tc-rr1-sb-konum label { display: flex; gap: var(--b-1); align-items: center; min-height: var(--dokunma); }
 
-/* Başka üründen adım al: solda ürünler, sağda adımlar; dar pencerede alt alta. Uzun ürün listesi kendi içinde kayar. */
+/* Solda aranan kaynaklar, sağda seçilenin adımları; dar ekranda alt alta. Uzun liste kendi içinde kayar. */
 .tc-pencere:has(.tc-rr1-ua) { max-width: min(var(--pencere-buyuk), calc(var(--b-6) * 30)); }
 .tc-rr1-ua { display: grid; gap: var(--b-4); grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; }
 .tc-rr1-ua > section { display: grid; gap: var(--b-2); min-width: 0; }
 .tc-rr1-ua p { margin: 0; }
+.tc-rr1-ua-urunler > .tc-rr1-seg { justify-self: start; max-inline-size: 100%; }
 .tc-rr1-ua-urunler > .tc-rr1-sb-liste { grid-auto-rows: max-content; max-block-size: calc(var(--b-6) * 14); overflow-y: auto; padding: var(--pay-ince); }
 .tc-rr1-ua .tc-rr1-sb-konum { display: flex; flex-wrap: wrap; gap: 0 var(--b-3); }
 .tc-rr1-ua .tc-rr1-sb-konum p { flex-basis: 100%; padding-block-end: var(--b-2); }
 .tc-rr1-ua .tc-rr1-ua-uyari { color: var(--stop); }
-.tc-rr1-ua .tc-rr1-sb-adimlar li { display: block; padding: 0; }
-.tc-rr1-ua-adim { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: var(--b-2); align-items: center; min-block-size: var(--dokunma); cursor: pointer; }
+.tc-rr1-ua-adim { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: var(--b-2); align-items: center; min-block-size: var(--dokunma); }
+label.tc-rr1-ua-adim { cursor: pointer; }
+@media (max-width: 1023px) {
+  .tc-rr1-ua-adim { grid-template-columns: auto auto minmax(0, 1fr); padding-block: var(--b-1); }
+  .tc-rr1-ua-adim .tc-rr1-sb-sure { grid-column: 3; text-align: left; white-space: normal; }
+}
 @media (max-width: 767px) {
   .tc-rr1-ua { grid-template-columns: minmax(0, 1fr); }
   .tc-rr1-ua-urunler > .tc-rr1-sb-liste { max-block-size: calc(var(--b-6) * 7); }
 }
+
+/* 5089: adım özeti (dosya önizlemesi, değer taşıyan şablon), Excel dosyasının hata listesi. */
+.tc-rr1-ao-satir { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: var(--b-2); align-items: center; padding-block: var(--b-1); min-block-size: var(--dokunma); }
+.tc-rr1-ao-degerler { display: flex; flex-wrap: wrap; column-gap: var(--b-3); }
+.tc-rr1-ao-deger b { color: var(--ink); }
+.tc-rr1-xl-hatalar { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-1); }
+.tc-rr1-xl-hatalar li { padding: var(--b-1) 0; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
+.tc-rr1-xl-onizleme { display: grid; gap: var(--b-2); }
+.tc-rr1-xl-onizleme p { margin: 0; }
+.tc-rr1-xl-onizleme .tc-rr1-ua { grid-template-columns: minmax(0, 1fr); }
 
 /* 3644: sekme satırındaki "+ Rota" düğmesi sekmelerden kesik çizgiyle ayrılır. */
 .tc-rr1-rotayeni { border-style: dashed; flex-direction: row; align-items: center; justify-content: center; }

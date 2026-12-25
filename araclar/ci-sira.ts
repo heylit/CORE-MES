@@ -35,13 +35,38 @@ export function ciSiraAdimlari(dosyalar: readonly string[], varMi: (yol: string)
   return adimlar;
 }
 
+// CI bir tohumu iki makineye böler; bölmesiz çağrı hepsini koşar. Taraf taraf bölmek yetmedi: geniş pakette sunucu yarısı 6 dk,
+// istemci yarısı 30 dk sürüyordu (#3688). Her adım ikiye bölünür: Node dosyaları karışık sıradan birer atlayarak, vitest kendi
+// bölmesiyle (--shard; adımlardaki --passWithNoTests boş parçayı geçirir).
+export interface SiraParcasi { sira: number; toplam: number }
+
+export function parcaOku(deger: string | undefined): SiraParcasi | null {
+  if (deger === undefined) return null;
+  const [, sira = 0, toplam = 0] = (/^(\d+)\/(\d+)$/.exec(deger) ?? []).map(Number);
+  if (sira < 1 || sira > toplam) throw new Error(`Bilinmeyen parça: "${deger}" (örnek: 1/2)`);
+  return { sira, toplam };
+}
+
+export function parcaninAdimlari(adimlar: readonly KarisikAdim[], parca: SiraParcasi | null): KarisikAdim[] {
+  if (parca === null) return [...adimlar];
+  let dosyaNo = 0;
+  return adimlar.flatMap((a) => {
+    const cagrilar = a.cagrilar.flatMap((c) => {
+      if (!c.includes('--test')) return [[...c, `--shard=${String(parca.sira)}/${String(parca.toplam)}`]];
+      dosyaNo += 1;
+      return (dosyaNo - 1) % parca.toplam === parca.sira - 1 ? [c] : [];
+    });
+    return cagrilar.length > 0 ? [{ ad: `${a.ad} · parça ${String(parca.sira)}/${String(parca.toplam)}`, cagrilar }] : [];
+  });
+}
+
 const dogrudanKosuyor = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (dogrudanKosuyor) {
   const kok = fileURLToPath(new URL('../', import.meta.url));
   // Girdi: değişen dosya listesi (satır başına bir yol), standart girdiden. Tohum ortamdan tek değer; yoksa üretilir.
   const dosyalar = readFileSync(0, 'utf8').split('\n').map((s) => s.trim()).filter(Boolean);
   const [tohum = 0] = siraTohumlari(process.env[SIRA_TOHUMU_DEGISKENI]).slice(0, 1);
-  const adimlar = ciSiraAdimlari(dosyalar, (y) => existsSync(resolve(kok, y)), tohum, dosyaBulucu(kok));
+  const adimlar = parcaninAdimlari(ciSiraAdimlari(dosyalar, (y) => existsSync(resolve(kok, y)), tohum, dosyaBulucu(kok)), parcaOku(process.argv[2]));
   if (adimlar.length === 0) {
     console.log('Değişen yerde rastgele sırayla koşulacak test yok.');
     process.exit(0);

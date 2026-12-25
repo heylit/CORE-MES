@@ -72,6 +72,20 @@ describe('Tablo araç çubuğu', () => {
     expect(screen.queryByRole('button', { name: 'Görünümü kaydet' })).toBeNull();
   });
 
+  it('4714: topluSec menüde "Toplu seç" öğesidir, basınca menü kapanır; verilmeyince yoktur', () => {
+    const toplu = vi.fn();
+    ac({ topluSec: toplu });
+    const kok = screen.getByTitle('Tablo seçenekleri').closest('details')!;
+    kok.open = true;
+    fireEvent(kok, new Event('toggle'));
+    fireEvent.click(screen.getByRole('button', { name: 'Toplu seç' }));
+    expect(toplu).toHaveBeenCalledTimes(1);
+    expect(kok.open).toBe(false);
+    cleanup();
+    ac({ csv: { ad: 'gider' } });
+    expect(screen.queryByRole('button', { name: 'Toplu seç' })).toBeNull();
+  });
+
   it('Tablo seçenekleri açılır açılmaz basılan Esc de menüyü kapatır', () => {
     ac({ csv: { ad: 'gider' } });
     const ozet = screen.getByTitle('Tablo seçenekleri');

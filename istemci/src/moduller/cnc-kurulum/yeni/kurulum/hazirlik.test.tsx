@@ -9,13 +9,15 @@ const adimlar = [
 ];
 const hz = vi.hoisted(() => ({
   PR: { seq: [] as { key: string; g: string; T?: number }[], at: 0, q: {} as Record<string, string>, magP: null, upFocus: false, progKey: '', prog: null },
-  kayit: { done: {} as Record<string, string>, src: 'sh', qty: 10, stk: null, cat: {}, fin: null as { ts: number; sig: string } | null, at: 0 },
+  kayit: { done: {} as Record<string, string>, src: '', qty: 10, stk: null, cat: {}, fin: null as { ts: number; sig: string } | null, at: 0 },
   denetim: [] as { lvl: 'ok' | 'warn' | 'err'; txt: string; go: number | null }[],
   bekleyen: [] as unknown[],
 }));
 vi.mock('../hesap/hazirlik.ts', () => ({
   PR: hz.PR,
   PS: () => hz.kayit,
+  partiAdedi: () => 10,
+  partiElle: () => false,
   PR_GROUPS: [{ g: 'machine', t: 'Tezgâh', ic: '' }, { g: 'prog', t: 'Program', ic: '' }, { g: 'fixture', t: 'Bağlama', ic: '' }, { g: 'final', t: 'Kontrol', ic: '' }, { g: 'trial', t: 'Deneme', ic: '' }],
   PR_DESC: { machine: 'tezgah', prog: 'program', fixture: 'baglama', final: 'son', trial: 'deneme' },
   STK_SRC: { def: 'varsayılan' },
@@ -39,6 +41,8 @@ vi.mock('../hesap/hazirlik.ts', () => ({
   prPk: () => 0,
   prProg: () => null,
   prSrcText: () => null,
+  prKaynak: () => null,
+  prProgAdi: () => 'Program girilmedi',
   prTs: () => [],
   prStk: () => ({ x: 120, y: 80, z: 30, src: 'def', d: 0, l: 0 }),
   prStkKg: () => 2,
@@ -62,6 +66,8 @@ vi.mock('./deneme.ts', () => ({
 }));
 
 const { izinli, kilitli, yazamaz, prMachMain, prCurStep, prEnter } = await import('./hazirlik-eylem.ts');
+const { machine, magaziniYaz, toolById } = await import('../secici.ts');
+const { state } = await import('../depo.ts');
 const { EmirKarti, HazirlikPaneli, gecerliOnaylar, kurulumMetni, adimAdi } = await import('./HazirlikPaneli.tsx');
 
 const yetki = (y: Partial<CncYetkisi>): CncYetkisi => ({
@@ -114,7 +120,7 @@ describe('saf yardımcılar', () => {
       { adim: 'machine', olay: 'onay' as const, imza: 'a', kisi, zaman }, { adim: 'prog', olay: 'onay' as const, imza: 'eski', kisi, zaman },
       { adim: 'final', olay: 'tamam' as const, imza: 'z', kisi, zaman },
     ];
-    expect(gecerliOnaylar({ onaylar, kurulum: null }).map((o) => o.adim)).toEqual(['machine', 'final']);
+    expect(gecerliOnaylar({ onaylar, kurulum: null, istasyon: null }).map((o) => o.adim)).toEqual(['machine', 'final']);
     expect(adimAdi('T3')).toBe('Takım T3'); expect(adimAdi('final')).toBe('Hazırlık tamamlandı');
   });
   it('kurulum durumu metni köprüdekiyle aynıdır', () => {
@@ -149,6 +155,19 @@ describe('Hazırlık paneli düğmeleri (izinli ve reddedilen)', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'Hazırlığı tamamla' }));
     expect(eylem).toHaveBeenCalledWith('ok');
+  });
+  it('özet girilmemiş magazini dolu saymaz, öneriyi takım diye yazmaz; girilince yazar (4957)', () => {
+    const tId = machine().id, ozet = () => [...document.querySelectorAll('.tc-ck-hz-ozet button')].slice(-2).map((x) => x.querySelector('b')!.textContent);
+    hz.PR.seq.splice(3, 0, { key: 'mag', g: 'tools' }, { key: 'T1', g: 'tools', T: 1 });
+    ciz(YAZAR, 0);
+    expect(ozet()).toEqual(['Girilmedi', 'Girilmedi']);
+    cleanup();
+    magaziniYaz();
+    try {
+      ciz(YAZAR, 0);
+      expect(ozet()[0]).toMatch(/^\d+ \/ \d+ dolu$/);
+      expect(ozet()[1]).toBe(toolById(state.tools[tId]![0]!).name);
+    } finally { delete state.tools[tId]; }
   });
   it('salt onayda yalnız tamamla, deneme ve form görünür', () => {
     ciz(SALT_ONAY, 3);

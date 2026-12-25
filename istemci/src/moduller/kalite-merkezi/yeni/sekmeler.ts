@@ -23,7 +23,7 @@ import { Parcalar, ParcalarSayaci } from './parcalar/index.tsx';
 import { PpapDosyalari, PpapDosyalariSayaci } from './ppap/index.tsx';
 import { ResimVeModellerSayaci } from '../studyo/index.tsx';
 import { ResimVeModellerSayfasi } from '../studyo/ResimListesi.tsx';
-import { OlcumAnalizi, OlcumAnaliziSayaci } from './spc/index.tsx';
+import { OlcumAnalizi } from './spc/index.tsx';
 import { Tedarikciler, TedarikcilerSayaci } from './tedarikciler/index.tsx';
 import { Terimler, TerimlerSayaci } from './terimler/index.tsx';
 import type { KmGecis, KmGorunum } from './tipler.ts';
@@ -87,7 +87,7 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'hatali-parcalar', baslik: 'Hatalı parçalar', bolum: 'muayene', ekran: HataliParcalar, sayac: HataliParcalarSayaci },
   { anahtar: 'lot-kabul', baslik: 'Lot kabul (AQL)', bolum: 'muayene', ekran: LotKabul, sayac: LotKabulSayaci },
   { anahtar: 'is-emirleri', baslik: 'İş emirleri', bolum: 'muayene', ekran: IsEmirleri, sayac: IsEmirleriSayaci },
-  { anahtar: 'olcum-analizi', baslik: 'Ölçüm analizi', bolum: 'muayene', ekran: OlcumAnalizi, sayac: OlcumAnaliziSayaci },
+  { anahtar: 'olcum-analizi', baslik: 'Ölçüm analizi', bolum: 'muayene', ekran: OlcumAnalizi, sayac: null },
   { anahtar: 'uygunsuzluklar', baslik: 'Uygunsuzluklar (NCR)', bolum: 'uyg', ekran: Uygunsuzluklar, sayac: UygunsuzluklarSayaci },
   { anahtar: 'vir', baslik: 'VIR (müşteri onayı)', bolum: 'uyg', ekran: VirListesi, sayac: VirSayaci },
   { anahtar: 'dof', baslik: 'DÖF / 8D', bolum: 'uyg', ekran: Dof, sayac: DofSayaci },

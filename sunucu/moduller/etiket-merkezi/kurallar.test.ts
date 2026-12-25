@@ -1,16 +1,17 @@
 import { kodMatrisi } from './kod-matrisi.ts';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { TUR_TASARIMLARI } from '#paylasilan/etiket-sabitleri.ts';
 import { agAraliklariniCoz } from '#paylasilan/ag-araligi.ts';
 import { cm1Coz, kimlikKodu } from '#paylasilan/etiket-kodu.ts';
 import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
-import { KOD_KENAR_MODUL, SATIR_ARALIGI, type Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import { KOD_KENAR_MODUL, SABLON_TURLERI, SATIR_ARALIGI, type Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { yaziciAgiOku } from './ag.ts';
 import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
 import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
 import { malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
-import { BUYUK_KODLU_TABANLAR, DAR_BASMA_ILETISI, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
+import { BUYUK_KODLU_TABANLAR, DAR_BASMA_ILETISI, basimIzi, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { gkkSonucu, malzemeBandi, malzemeEtiketiDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti } from './kurallar.ts';
 import { DENEME_KOD_SAYFALARI, DENEME_TURKCE, kodSayfasinda, pplb, pplbDenemesi, pplbKacir, pplbYaziSecimi, zpl, zplKacir } from './yazici-dili.ts';
@@ -722,10 +723,10 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
   });
 
   test('mal kabul: kabulden sonra basılmamış lot sayılır; önceki basım saymaz; hepsi basılınca liste dışı; yinelenen lot bir kez', () => {
-    const kabul = { malKabulId: 7, no: 'MK-000007', irsaliyeNo: null, zaman: '2026-11-07T10:00:00.000Z', partiIdler: [1, 2, 2, 3] };
+    const kabul = { malKabulId: 7, no: 'MK-000007', irsaliyeNo: null, zaman: '2026-11-07T10:00:00.000Z', partiIdler: [1, 2, 2, 3], etiketSayisi: 5 };
     const basim = new Map([[1, '2026-11-07T10:05:00.000Z'], [2, '2026-11-06T09:00:00.000Z']]);
     assert.deepEqual(malKabulBekleyenleri([kabul], basim), [
-      { tur: 'mal-kabul', id: 7, baslik: 'MK-000007', ayrinti: '2/3 lot etiketi basılmadı', zaman: kabul.zaman, etiketSayisi: 2 },
+      { tur: 'mal-kabul', id: 7, baslik: 'MK-000007', ayrinti: '2/3 lot etiketi basılmadı', zaman: kabul.zaman, etiketSayisi: 5 },
     ]);
     const hepsi = new Map([1, 2, 3].map((p) => [p, '2026-11-07T10:00:00.000Z']));
     assert.deepEqual(malKabulBekleyenleri([kabul], hepsi), [], 'aynı anda basım basılmış sayılır');
@@ -742,7 +743,7 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
   });
 
   test('EM-31 (2223-4 a): basılmayacak işareti olaydan sonraysa kayıt düşer; olay işaretten sonraysa yeniden bekler', () => {
-    const kabul = { malKabulId: 7, no: 'MK-000007', irsaliyeNo: null, zaman: '2026-11-07T10:00:00.000Z', partiIdler: [1] };
+    const kabul = { malKabulId: 7, no: 'MK-000007', irsaliyeNo: null, zaman: '2026-11-07T10:00:00.000Z', partiIdler: [1], etiketSayisi: 1 };
     assert.deepEqual(malKabulBekleyenleri([kabul], new Map(), new Map([[7, '2026-11-07T10:01:00.000Z']])), []);
     assert.equal(malKabulBekleyenleri([kabul], new Map(), new Map([[7, '2026-11-07T09:59:00.000Z']])).length, 1, 'eski işaret yeni kabulü düşürmez');
     assert.equal(malKabulBekleyenleri([kabul], new Map(), new Map([[8, '2026-11-07T10:01:00.000Z']])).length, 1, 'başka kabulün işareti saymaz');
@@ -1119,10 +1120,37 @@ describe('4404 k6: okuması olmayan basma işlemi', () => {
   });
 });
 
-describe('4603 a: Etiketler tek tablo menüsü', () => {
-  test('menüde tek "Etiketler"; Etiket bas, Basılacaklar ve Baskı geçmişi menüden kalkar (eski adresler tabloya taşınır)', () => {
-    const maddeler = ETIKET_MERKEZI_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => [m.baslik, m.yol]));
-    assert.ok(maddeler.some(([b, y]) => b === 'Etiketler' && y === '/etiket-merkezi/etiketler'));
-    for (const eski of ['Etiket bas', 'Basılacaklar', 'Baskı geçmişi']) assert.ok(!maddeler.some(([b]) => b === eski), eski);
+test('4871: menü iki maddedir; Yazıcılar yalnız okuyana ya da yazıcı yazana açılır', () => {
+  const maddeler = ETIKET_MERKEZI_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => [m.baslik, m.yol]));
+  assert.deepEqual(maddeler, [['Etiket bas', '/etiket-merkezi'], ['Yazıcılar', '/etiket-merkezi/yazicilar']]);
+  const yazicilar = ETIKET_MERKEZI_IKINCI_MENU.gruplar[0].maddeler[1];
+  assert.deepEqual([yazicilar.islem, ...yazicilar.veya], ['etiket-merkezi.yazici-yaz', 'etiket-merkezi.oku']);
+});
+
+describe('4871: basım izi', () => {
+  const an = new Date('2026-12-23T11:20:00Z');
+  const once = ['2026-12-20T08:00:00.000Z', '2026-12-22T08:00:00.000Z'];
+  test('tek kâğıtlı türde tekrar basım sayısı ve zamanı; ilk basımda iz yok', () => {
+    assert.equal(basimIzi('teslim', [], null, an), null);
+    assert.equal(basimIzi('teslim', once, null, an), '3. basım 23.12 14:20');
   });
+  test('hatalı parçada karar verilince etiket değişir: önceki basımlar sayılmaz', () => {
+    assert.equal(basimIzi('hatali-parca', once, '2026-12-21T00:00:00.000Z', an), '2. basım 23.12 14:20');
+    assert.equal(basimIzi('hatali-parca', once, '2026-12-23T00:00:00.000Z', an), null);
+  });
+  test('bir kayıttan çok kâğıt çıkan türlerde sayı yazılmaz, yalnız zaman; yer etiketinde ikisi de yok', () => {
+    for (const t of ['lot', 'mal-kabul', 'kalite-durum', 'sevk-koli', 'acilis-satiri'] as const) assert.equal(basimIzi(t, once, null, an), 'Basım 23.12 14:20', t);
+    for (const t of ['konum', 'raf', 'istasyon', 'malzeme'] as const) assert.equal(basimIzi(t, once, null, an), null, t);
+  });
+});
+
+test('4871: istemcinin tür ve ölçü tablosundaki her tasarım sunucuda vardır; türü ve ölçüsü tutar, bütün şablon türleri tablodadır', () => {
+  for (const [tur, olculer] of Object.entries(TUR_TASARIMLARI)) {
+    for (const [olcu, anahtar] of Object.entries(olculer)) {
+      const s = HAZIR_SABLONLAR.find((x) => x.anahtar === anahtar);
+      assert.ok(s, anahtar);
+      assert.deepEqual([s.tur, `${String(s.genislik)}x${String(s.yukseklik)}`], [tur, olcu], anahtar);
+    }
+  }
+  assert.deepEqual(Object.keys(TUR_TASARIMLARI).sort(), [...SABLON_TURLERI].sort());
 });

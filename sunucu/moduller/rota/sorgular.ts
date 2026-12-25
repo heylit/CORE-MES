@@ -4,7 +4,7 @@ import type { DonusKontrolu, FasonKontrol, FasonTuru } from '#paylasilan/fason-k
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { turunRotasiSec, type TurunRotasi, type TurunRotasiAdayi } from './kurallar.ts';
 import type {
-  Bagimlilik, EkipmanAsamasi, EkipmanTuru, GerceklesenKaynagi, GerceklesenTuru, IlkParcaSecimi, MakineKullanimi, ParametreDegeri, ParametreDegerleri, ParametreTuru, RevizyonDurumu, RevizyonOzeti, SablonSahneHareketi, SartnameKapsami, TalimatAsamasi,
+  Bagimlilik, EkipmanAsamasi, EkipmanTuru, GerceklesenKaynagi, GerceklesenTuru, IlkParcaSecimi, MakineKullanimi, ParametreDegeri, ParametreDegerleri, ParametreTuru, RevizyonDurumu, RevizyonOzeti, SablonAdimDegeri, SablonSahneHareketi, SartnameKapsami, TalimatAsamasi,
 } from '#paylasilan/sozlesme/rota.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
@@ -286,7 +286,13 @@ export interface SablonSatiri {
 const SABLON_SUTUNLARI = `s.id, s.ad, s.varsayilan, s.surum, s.aciklama, s.oneri_sozcukleri AS "oneriSozcukleri", s.aktif,
   json_build_object('revizyon', (SELECT count(*) FROM rota_revizyonu r WHERE r.kaynak_sablon_id = s.id)::int,
                     'son', (SELECT to_char(max(r.acilma) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM rota_revizyonu r WHERE r.kaynak_sablon_id = s.id)) AS kullanim`;
-export interface SablonAdimSatiri { sablonId: number; sira: number; operasyonTipiId: number; ad: string }
+// Adımın kendi değerleri (5089); süre ve yüzde sütunları metindir.
+export interface SablonDegerSutunlari {
+  istasyonId: number | null; makineId: number | null; fason: boolean; fasonFirmaId: number | null; terminGun: number | null;
+  hazirlikDk: string | null; ayarDk: string | null; islemSuresiDk: string | null; degisimSuresiDk: string | null; beklemeDk: string | null;
+  bagimlilik: Bagimlilik | null; devirAdedi: number | null; firePayiYuzde: string | null; cevrimdeParca: number | null;
+}
+export interface SablonAdimSatiri extends SablonDegerSutunlari { sablonId: number; sira: number; operasyonTipiId: number; ad: string }
 
 export function sablonlar(db: Db): Promise<SablonSatiri[]> {
   return db.sorgu<SablonSatiri>(`SELECT ${SABLON_SUTUNLARI} FROM rota_sablonu s ORDER BY s.varsayilan DESC, s.aktif DESC, s.ad, s.id`);
@@ -294,7 +300,11 @@ export function sablonlar(db: Db): Promise<SablonSatiri[]> {
 
 export function sablonAdimlari(db: Db, idler: readonly number[]): Promise<SablonAdimSatiri[]> {
   return db.sorgu<SablonAdimSatiri>(
-    `SELECT sablon_id AS "sablonId", sira, operasyon_tipi_id AS "operasyonTipiId", ad FROM rota_sablon_adimi
+    `SELECT sablon_id AS "sablonId", sira, operasyon_tipi_id AS "operasyonTipiId", ad, istasyon_id AS "istasyonId", makine_id AS "makineId", fason,
+            fason_firma_id AS "fasonFirmaId", termin_gun AS "terminGun", hazirlik_dk AS "hazirlikDk", ayar_dk AS "ayarDk", islem_suresi_dk AS "islemSuresiDk",
+            degisim_suresi_dk AS "degisimSuresiDk", bekleme_dk AS "beklemeDk", bagimlilik, devir_adedi AS "devirAdedi", fire_payi_yuzde AS "firePayiYuzde",
+            cevrimde_parca AS "cevrimdeParca"
+       FROM rota_sablon_adimi
       WHERE sablon_id = ANY($1::int[]) ORDER BY sablon_id, sira`,
     [idler],
   );
@@ -325,13 +335,21 @@ export async function sablonAktifYaz(db: Db, id: number, aktif: boolean, surum: 
   return (await db.tek('UPDATE rota_sablonu SET aktif = $2, surum = surum + 1 WHERE id = $1 AND surum = $3 RETURNING id', [id, aktif, surum])) !== null;
 }
 
-export async function sablonAdimlariniYaz(db: Db, id: number, adimlar: readonly { operasyonTipiId: number; ad: string }[]): Promise<void> {
+export interface SablonAdimYazimi { operasyonTipiId: number; ad: string; deger: SablonAdimDegeri | null }
+export async function sablonAdimlariniYaz(db: Db, id: number, adimlar: readonly SablonAdimYazimi[]): Promise<void> {
   await db.sorgu('DELETE FROM rota_sablon_adimi WHERE sablon_id = $1', [id]);
   if (adimlar.length === 0) return;
+  const sutun = <K extends keyof SablonAdimDegeri>(k: K) => adimlar.map((a) => a.deger?.[k] ?? null);
   await db.sorgu(
-    `INSERT INTO rota_sablon_adimi (sablon_id, sira, operasyon_tipi_id, ad)
-     SELECT $1, s.sira, s.tip, s.ad FROM unnest($2::int[], $3::text[]) WITH ORDINALITY AS s (tip, ad, sira)`,
-    [id, adimlar.map((a) => a.operasyonTipiId), adimlar.map((a) => a.ad)],
+    `INSERT INTO rota_sablon_adimi (sablon_id, sira, operasyon_tipi_id, ad, istasyon_id, makine_id, fason, fason_firma_id, termin_gun, hazirlik_dk, ayar_dk,
+                                    islem_suresi_dk, degisim_suresi_dk, bekleme_dk, bagimlilik, devir_adedi, fire_payi_yuzde, cevrimde_parca)
+     SELECT $1, s.sira, s.tip, s.ad, s.istasyon, s.makine, coalesce(s.fason, false), s.firma, s.termin, s.hazirlik, s.ayar, s.islem, s.degisim, s.bekleme, s.bag, s.devir, s.fire, s.cevrimde
+       FROM unnest($2::int[], $3::text[], $4::int[], $5::int[], $6::boolean[], $7::int[], $8::int[], $9::numeric[], $10::numeric[], $11::numeric[], $12::numeric[],
+                   $13::numeric[], $14::text[], $15::int[], $16::numeric[], $17::int[])
+            WITH ORDINALITY AS s (tip, ad, istasyon, makine, fason, firma, termin, hazirlik, ayar, islem, degisim, bekleme, bag, devir, fire, cevrimde, sira)`,
+    [id, adimlar.map((a) => a.operasyonTipiId), adimlar.map((a) => a.ad), sutun('istasyonId'), sutun('makineId'), sutun('fason'), sutun('fasonFirmaId'), sutun('terminGun'),
+      sutun('hazirlikDk'), sutun('ayarDk'), sutun('islemSuresiDk'), sutun('degisimSuresiDk'), sutun('beklemeDk'), sutun('bagimlilik'), sutun('devirAdedi'),
+      sutun('firePayiYuzde'), sutun('cevrimdeParca')],
   );
 }
 

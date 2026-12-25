@@ -95,8 +95,9 @@ test.describe('M1 yeni kart sihirbazı', () => {
     // 3273 a: rotası boş kartta seçici tam genişliktedir; ürün benzer ürün kartından seçilir.
     const benzer = page.getByRole('group', { name: 'Benzer ürün' });
     await benzer.getByRole('button', { name: 'Başka ürün' }).click();
-    await expect(benzer.getByRole('combobox', { name: 'Başka ürün' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Başka ürün ara' })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await page.keyboard.press('Escape');
     await benzer.getByRole('button', { name: 'Kopyala' }).click();
     await expect(page.getByText(/ürününden alınacak\./)).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);

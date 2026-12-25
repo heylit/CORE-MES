@@ -1,4 +1,7 @@
-import { expect, test } from './ortak.ts';
+import type { KayitlarCevabi, TezgahlarCevabi } from '../paylasilan/sozlesme/cnc-kurulum.ts';
+import { tezgahKimligi } from '../paylasilan/sozlesme/cnc-tezgah-kurali.ts';
+import { sahteKayit } from './cnc-sahte-kayit.ts';
+import { ADRES, expect, test } from './ortak.ts';
 
 // CNC Kurulum 3B sahnesinin yazılım çizicisinde zorla çizildiği testler (cnc-kurulum-yeni.spec.ts'den ayrıldı, 1324).
 // Zorlanan sahne tarayıcının GPU sürecini bütün çekirdeklerde koşturur ve bu iş test bittikten sonra da saniyelerce sürer: aynı
@@ -59,6 +62,17 @@ test.describe('3B sahne', () => {
     // Varsayılan 2B'dir; 3D seçilebilir bilgisayarda da kartlı akış gelir (1921 a).
     await expect(page.getByRole('group', { name: 'Çizim modu' }).getByRole('button', { name: '2B' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.tc-cy-sahne-tuval')).toHaveCount(0);
+    // Girilmemiş magazin Takım Ömrü'nde kart vermez (4957): cevapta her tezgâha bir takım girilmiş sayılır, sunucuya yazılmaz.
+    const { tezgahlar } = await (await page.request.get(`${ADRES}/api/cnc-kurulum/tezgahlar`)).json() as TezgahlarCevabi;
+    await page.route('**/api/cnc-kurulum/kayitlar', async (r) => {
+      const cevap = await r.fetch();
+      const { kayitlar } = await cevap.json() as KayitlarCevabi;
+      const durum = kayitlar.find((k) => k.anahtar === 'cnc-kurulum-motoru.v1');
+      const tools = Object.fromEntries(tezgahlar.map((t) => [tezgahKimligi(t), ['em6']]));
+      const deger = { ...(durum?.deger as object | undefined), tools };
+      const yeni = durum === undefined ? { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger, surum: 1 } : { ...durum, deger };
+      await r.fulfill({ response: cevap, json: { kayitlar: [...kayitlar.filter((k) => k !== durum), yeni] } });
+    });
     await ac('/cnc-kurulum/yeni/takim-omru');
     // Sayfa yeniden yüklenir; çizici ve ilk resmin bedeli yeniden ödenir.
     await expect(page.locator('.tc-cy-ka-satir[data-aktif] .tc-cy-ka-resim img').first()).toBeVisible({ timeout: 30_000 });
@@ -70,6 +84,7 @@ test.describe('3B sahne', () => {
   test('2B modda Ham Malzeme çizilir, seçim hatırlanır', async ({ page, ac, ag }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => { (globalThis as { tmiv2Sahne3B?: string }).tmiv2Sahne3B = 'zorla'; });
+    await sahteKayit(page);
     const secici = page.getByRole('group', { name: 'Çizim modu' });
     for (const yol of ['hammadde']) {
       await ac(`/cnc-kurulum/yeni/${yol}`);

@@ -25,8 +25,9 @@ const paketYazimi = (l: Istek[]) => l.filter((i) => i.yol === `/arkon/belgeler/p
 describe('Hazırlık yayını PDF hazır verisi (731 A2)', () => {
   it('yayında PDF ilk sayfası okunur ve okuması paketin hazır verisine girer', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
-    arkonAc('/arkon/hazirlik');
-    const d = await screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 });
+    arkonAc('/arkon/hazirlik/tmi-ue-7');
+    await screen.findByRole('heading', { level: 1 }, { timeout: 10000 });
+    const d = screen.getByRole('region', { name: 'İş paketi' });
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
     fireEvent.click(await within(d).findByRole('button', { name: 'Terminale gönder' }));
     await waitFor(() => { expect(paketYazimi(istekler).some((p) => p.status === 'published')).toBe(true); }, { timeout: 10000 });

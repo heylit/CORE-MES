@@ -35,7 +35,7 @@ describe('Arkon rol panosu kartları', () => {
     await screen.findByText('4');
     expect(kart('Kalite bekleyen adım').textContent).toContain('2');
     expect(kart('Bakım işleri').textContent).toContain('1');
-    expect(kart('Hazırlık bekleyen iş').getAttribute('href')).toBe('/arkon/hazirlik');
+    expect(kart('Hazırlık bekleyen iş').getAttribute('href')).toBe('/arkon/uretim?bolum=tablo&sutunlar=hazirlik');
     expect(kart('Kalite bekleyen adım').getAttribute('href')).toBe('/kalite-merkezi');
     expect(kart('Bakım işleri').getAttribute('href')).toBe('/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim');
     expect(yollar.filter((y) => y.endsWith('/arkon/ozet'))).toHaveLength(1);

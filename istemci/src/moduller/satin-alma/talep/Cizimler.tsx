@@ -68,33 +68,55 @@ const cizimAlti = (c: SeciciCizimi) => [
   c.revKodu === null ? null : `Rev ${c.revKodu}`, c.kullanim === null ? null : `türev · ${KULLANIM[c.kullanim] ?? c.kullanim}`,
 ].filter(Boolean).join(' · ');
 
-// Öneri şeridi: talep kalemlerinin malzemelerine bağlı yayındaki çizimler. Çizim Merkezi'ni okuyamayan kişide istek gitmez
-// (sunucu 404 verirdi; her açılışta konsol hatası), şerit çizilmez.
-function OneriSeridi({ talepId, malzemeNolari, ekli, ekle, yukleniyor }: {
-  talepId?: string; malzemeNolari?: readonly number[]; ekli: ReadonlySet<string>; ekle: (c: SecilenCizim) => void; yukleniyor: boolean;
-}) {
-  const { merkez: merkezOkur } = useKaynaklar();
-  const malzeme = malzemeNolari?.length ? [...new Set(malzemeNolari)].slice(0, 50).join(',') : undefined;
-  const sorgu = useQuery({
-    queryKey: ['satin-alma', 'cizim-onerileri', talepId ?? null, malzeme ?? null],
-    queryFn: () => cagri.get('/satin-alma-cizim-secici/cizimler', { sorgu: { ...(talepId ? { talep: talepId } : {}), ...(malzeme ? { malzeme } : {}) }, ...SURE }),
-    enabled: merkezOkur && (talepId !== undefined || malzeme !== undefined),
+// Önerinin dayandığı bağlar: kalemlerin kartları ve işlenecek parçaları, üretim emirleri ve proje. Kayıtlı talepte sunucu bunları
+// talepten okur, istemci yalnız kimliğini gönderir.
+export interface OneriBaglari { malzemeNolari: readonly number[]; emirIdler: readonly number[]; projeId: number | null }
+const nolarMetni = (l: readonly number[] | undefined) => (l?.length ? [...new Set(l)].slice(0, 50).join(',') : undefined);
+const oneriSorgusu = (talepId: string | undefined, b: OneriBaglari | undefined) => {
+  const malzeme = nolarMetni(b?.malzemeNolari);
+  const emir = nolarMetni(b?.emirIdler);
+  return { ...(talepId ? { talep: talepId } : {}), ...(malzeme ? { malzeme } : {}), ...(emir ? { emir } : {}), ...(b?.projeId ? { proje: String(b.projeId) } : {}) };
+};
+
+interface CizimOnerisi { secim: SecilenCizim; ad: string; alt: string; dar: boolean }
+// Kaynakların hiçbirini okuyamayan kişide istek gitmez (sunucu 404 verirdi; her açılışta konsol hatası).
+export function useCizimOnerileri(talepId?: string, baglar?: OneriBaglari): CizimOnerisi[] {
+  const { merkez, ortak } = useKaynaklar();
+  const sorgu = oneriSorgusu(talepId, baglar);
+  const cevap = useQuery({
+    queryKey: ['satin-alma', 'cizim-onerileri', sorgu],
+    queryFn: () => cagri.get('/satin-alma-cizim-secici/cizimler', { sorgu, ...SURE }),
+    enabled: (merkez || ortak) && Object.keys(sorgu).length > 0,
     retry: false,
   });
-  const oneriler = (sorgu.data?.oneriler ?? []).filter((c) => c.pdf);
+  return [
+    ...(cevap.data?.oneriler ?? []).filter((c) => c.pdf).map((c) => ({
+      secim: merkezSecimi(c), ad: c.ad, alt: [cizimAlti(c), c.emirNo === null ? 'Malzeme kartı' : `${c.emirNo} parçası`].filter(Boolean).join(' · '), dar: false,
+    })),
+    ...(cevap.data?.projeCizimleri ?? []).map((d) => ({
+      secim: { tur: 'ortak-dosyalar' as const, dosyaId: d.dosyaId, surumSirasi: d.surumSirasi, ad: d.ad, klasorYolu: d.klasorYolu, dar: d.dar },
+      ad: d.ad, alt: `Sürüm ${String(d.surumSirasi)} · Proje ${d.projeKodu}`, dar: d.dar,
+    })),
+  ];
+}
+
+function OneriSeridi({ talepId, baglar, ekli, ekle, yukleniyor }: {
+  talepId?: string; baglar?: OneriBaglari; ekli: ReadonlySet<string>; ekle: (c: SecilenCizim) => void; yukleniyor: boolean;
+}) {
+  const oneriler = useCizimOnerileri(talepId, baglar);
   if (oneriler.length === 0) return null;
   return (
-    <div className="sa-cizim-oneri" role="group" aria-label="Bu malzemelerin Çizim Merkezi'ndeki çizimleri">
-      <span className="sa-cizim-oneri-baslik"><Simge ad="list" boyut="k" /> Bu malzemelerin Çizim Merkezi'ndeki çizimleri</span>
+    <div className="sa-cizim-oneri" role="group" aria-label="Önerilen çizimler">
+      <span className="sa-cizim-oneri-baslik"><Simge ad="list" boyut="k" /> Önerilen çizimler</span>
       <ul>
-        {oneriler.map((c) => {
-          const s = merkezSecimi(c);
-          const var_ = ekli.has(secimAnahtari(s));
+        {oneriler.map((o) => {
+          const var_ = ekli.has(secimAnahtari(o.secim));
           return (
-            <li key={secimAnahtari(s)}>
+            <li key={secimAnahtari(o.secim)}>
               <span className="sa-cizim-tur">PDF</span>
-              <span className="sa-cizim-oneri-ad"><b>{c.ad}</b><small>{[cizimAlti(c), var_ ? 'eklendi' : null].filter(Boolean).join(' · ')}</small></span>
-              {var_ ? <Simge ad="check" boyut="k" /> : <Dugme simge="plus" yukleniyor={yukleniyor} aria-label={`${c.ad}: ekle`} onClick={() => ekle(s)}>Ekle</Dugme>}
+              <span className="sa-cizim-oneri-ad"><b title={o.ad}>{o.ad}</b><small>{[o.alt, var_ ? 'eklendi' : null].filter(Boolean).join(' · ')}</small>
+                {o.dar && !var_ && <small className="sa-secici-uyari"><Simge ad="alert" boyut="k" /> Talebi gören herkes görür</small>}</span>
+              {var_ ? <Simge ad="check" boyut="k" /> : <Dugme simge="plus" yukleniyor={yukleniyor} aria-label={`${o.ad}: ekle`} onClick={() => ekle(o.secim)}>Ekle</Dugme>}
             </li>
           );
         })}
@@ -132,16 +154,14 @@ function ListeDurumu({ okunuyor, hata, yenile, bos }: { okunuyor: boolean; hata:
   return bos === null ? null : <p className="sa-talep-not">{bos}</p>;
 }
 
-function MerkezSekmesi({ talepId, malzemeNolari, secim, degistir, ekli }: {
-  talepId?: string; malzemeNolari?: readonly number[]; secim: ReadonlyMap<string, SecilenCizim>; degistir: (c: SecilenCizim) => void; ekli: ReadonlySet<string>;
+function MerkezSekmesi({ talepId, baglar, secim, degistir, ekli }: {
+  talepId?: string; baglar?: OneriBaglari; secim: ReadonlyMap<string, SecilenCizim>; degistir: (c: SecilenCizim) => void; ekli: ReadonlySet<string>;
 }) {
   const [ara, araYaz] = useState('');
-  const malzeme = malzemeNolari?.length ? [...new Set(malzemeNolari)].slice(0, 50).join(',') : undefined;
+  const sorgu = { ...oneriSorgusu(talepId, baglar), ...(ara.trim() ? { ara: ara.trim() } : {}) };
   const q = useQuery({
-    queryKey: ['satin-alma', 'cizim-secici', talepId ?? null, malzeme ?? null, ara.trim()],
-    queryFn: () => cagri.get('/satin-alma-cizim-secici/cizimler', {
-      sorgu: { ...(talepId ? { talep: talepId } : {}), ...(malzeme ? { malzeme } : {}), ...(ara.trim() ? { ara: ara.trim() } : {}) }, ...SURE,
-    }),
+    queryKey: ['satin-alma', 'cizim-secici', sorgu],
+    queryFn: () => cagri.get('/satin-alma-cizim-secici/cizimler', { sorgu, ...SURE }),
     retry: false,
   });
   const grup = (baslik: string, l: readonly SeciciCizimi[]) => (l.length === 0 ? null : (
@@ -231,9 +251,9 @@ function OrtakSekmesi({ secim, degistir }: { secim: ReadonlyMap<string, SecilenC
   );
 }
 
-function CizimSeciciPenceresi({ acik, kapat, sekme, sekmeYaz, kaynaklar, talepId, malzemeNolari, ekli, ekle, yukleniyor }: {
+function CizimSeciciPenceresi({ acik, kapat, sekme, sekmeYaz, kaynaklar, talepId, baglar, ekli, ekle, yukleniyor }: {
   acik: boolean; kapat: () => void; sekme: SeciciSekmesi; sekmeYaz: (s: SeciciSekmesi) => void; kaynaklar: { merkez: boolean; ortak: boolean };
-  talepId?: string; malzemeNolari?: readonly number[]; ekli: ReadonlySet<string>; ekle: (l: SecilenCizim[]) => void; yukleniyor: boolean;
+  talepId?: string; baglar?: OneriBaglari; ekli: ReadonlySet<string>; ekle: (l: SecilenCizim[]) => void; yukleniyor: boolean;
 }) {
   const [secim, secimYaz] = useState<Map<string, SecilenCizim>>(new Map());
   const degistir = (c: SecilenCizim) => secimYaz((m) => { const y = new Map(m); const k = secimAnahtari(c); if (y.has(k)) y.delete(k); else y.set(k, c); return y; });
@@ -261,15 +281,15 @@ function CizimSeciciPenceresi({ acik, kapat, sekme, sekmeYaz, kaynaklar, talepId
       )}>
       {!kaynaklar.merkez && <p className="sa-talep-not">Çizim Merkezi'ni görme yetkiniz yok; yalnız Ortak Dosyalar'dan ya da bilgisayardan eklersiniz.</p>}
       {sekmeler.length > 1 && <Sekmeler etiket="Çizim kaynağı" sekmeler={sekmeler} secili={sekme} sec={sekmeYaz} />}
-      {sekme === 'merkez' && kaynaklar.merkez && <MerkezSekmesi {...(talepId ? { talepId } : {})} {...(malzemeNolari ? { malzemeNolari } : {})} secim={secim} degistir={degistir} ekli={ekli} />}
+      {sekme === 'merkez' && kaynaklar.merkez && <MerkezSekmesi {...(talepId ? { talepId } : {})} {...(baglar ? { baglar } : {})} secim={secim} degistir={degistir} ekli={ekli} />}
       {sekme === 'ortak' && kaynaklar.ortak && <OrtakSekmesi secim={secim} degistir={degistir} />}
     </Pencere>
   );
 }
 
 // "Çizim ekle" menüsü: Bilgisayardan (PDF), Çizim Merkezi'nden, Ortak Dosyalar'dan. Görmediği kaynak menüde yoktur.
-function CizimEkle({ yukleniyor, bilgisayardan, sec, talepId, malzemeNolari, ekli }: {
-  yukleniyor: boolean; bilgisayardan: (d: File[]) => void; sec: (l: SecilenCizim[]) => void; talepId?: string; malzemeNolari?: readonly number[]; ekli: ReadonlySet<string>;
+function CizimEkle({ yukleniyor, bilgisayardan, sec, talepId, baglar, ekli }: {
+  yukleniyor: boolean; bilgisayardan: (d: File[]) => void; sec: (l: SecilenCizim[]) => void; talepId?: string; baglar?: OneriBaglari; ekli: ReadonlySet<string>;
 }) {
   const girdi = useRef<HTMLInputElement>(null);
   const kaynaklar = useKaynaklar();
@@ -287,7 +307,7 @@ function CizimEkle({ yukleniyor, bilgisayardan, sec, talepId, malzemeNolari, ekl
         ? <Dugme simge="upload" yukleniyor={yukleniyor} onClick={() => girdi.current?.click()}>Çizim ekle (PDF)</Dugme>
         : <Menu etiket="Çizim ekle" metin="Çizim ekle" simge="plus" ogeler={ogeler} pasif={yukleniyor} />}
       <CizimSeciciPenceresi acik={acik !== null} kapat={() => acikYaz(null)} sekme={acik ?? 'merkez'} sekmeYaz={acikYaz} kaynaklar={kaynaklar}
-        {...(talepId ? { talepId } : {})} {...(malzemeNolari ? { malzemeNolari } : {})} ekli={ekli} yukleniyor={yukleniyor}
+        {...(talepId ? { talepId } : {})} {...(baglar ? { baglar } : {})} ekli={ekli} yukleniyor={yukleniyor}
         ekle={(l) => { acikYaz(null); sec(l); }} />
     </>
   );
@@ -301,7 +321,7 @@ function KaynakRozeti({ c }: { c: SecilenCizim | TalepCizimi['kaynak'] }) {
 }
 
 // Talep açılmadan seçilen çizimler: bilgisayardan seçilen dosya hemen depoya yüklenir; hepsi talep açılınca bağlanır.
-export function CizimSecici({ secilen, degistir, malzemeNolari }: { secilen: readonly SecilenCizim[]; degistir: (l: SecilenCizim[]) => void; malzemeNolari?: readonly number[] }) {
+export function CizimSecici({ secilen, degistir, baglar }: { secilen: readonly SecilenCizim[]; degistir: (l: SecilenCizim[]) => void; baglar?: OneriBaglari }) {
   const [yukleniyor, yukleniyorYaz] = useState(false);
   const [hata, hataYaz] = useState<string | null>(null);
   const ekli = new Set(secilen.map(secimAnahtari));
@@ -321,9 +341,9 @@ export function CizimSecici({ secilen, degistir, malzemeNolari }: { secilen: rea
     <div className="sa-cizim">
       <div className="sa-cizim-ust">
         <span className="sa-cizim-baslik"><Simge ad="file" boyut="k" /> Çizim{secilen.length > 0 && <small>{String(secilen.length)} çizim</small>}</span>
-        <CizimEkle yukleniyor={yukleniyor} bilgisayardan={(d) => { void sec(d); }} sec={ekle} {...(malzemeNolari ? { malzemeNolari } : {})} ekli={ekli} />
+        <CizimEkle yukleniyor={yukleniyor} bilgisayardan={(d) => { void sec(d); }} sec={ekle} {...(baglar ? { baglar } : {})} ekli={ekli} />
       </div>
-      <OneriSeridi {...(malzemeNolari ? { malzemeNolari } : {})} ekli={ekli} ekle={(c) => ekle([c])} yukleniyor={false} />
+      <OneriSeridi {...(baglar ? { baglar } : {})} ekli={ekli} ekle={(c) => ekle([c])} yukleniyor={false} />
       {secilen.length > 0 && (
         <ul className="sa-cizim-liste">
           {secilen.map((c) => (

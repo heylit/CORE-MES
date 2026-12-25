@@ -95,7 +95,7 @@ export function KuralOnerileriPenceresi({ baslik, girdi, mevcut, ekle, kapat }: 
             </DurumKutusu>
           )
           : (
-            <Tablo etiket="Önerilen operasyonlar" sutunlar={sutunlar} satirlar={oneriler} satirAnahtari={(o) => o.kuralId}
+            <Tablo etiket="Önerilen operasyonlar" sabitSira sutunlar={sutunlar} satirlar={oneriler} satirAnahtari={(o) => o.kuralId}
               bosMesaj="Bu parçaya uyan kural yok." />
           )}
       </div>

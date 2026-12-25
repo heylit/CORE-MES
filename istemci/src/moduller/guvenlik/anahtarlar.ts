@@ -1,13 +1,15 @@
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
+
 export const anahtarlar = {
   kok: ['guvenlik'] as const,
   ozet: ['guvenlik', 'ozet'] as const,
-  alarmlar: (gorunum: string, sayfa: number) => ['guvenlik', 'alarmlar', gorunum, sayfa] as const,
-  girisler: (sayfa: number, sonuc: string, ara: string) => ['guvenlik', 'girisler', sayfa, sonuc, ara] as const,
+  alarmlar: (gorunum: string, sayfa: number, siralama: Siralama | null = null) => ['guvenlik', 'alarmlar', gorunum, sayfa, siralama] as const,
+  girisler: (sayfa: number, sonuc: string, ara: string, siralama: Siralama | null) => ['guvenlik', 'girisler', sayfa, sonuc, ara, siralama] as const,
   oturumlar: ['guvenlik', 'oturumlar'] as const,
-  oturumListesi: (sayfa: number, ara: string) => ['guvenlik', 'oturumlar', sayfa, ara] as const,
-  reddedilen: (sayfa: number, neden: string, ara: string) => ['guvenlik', 'reddedilen', sayfa, neden, ara] as const,
+  oturumListesi: (sayfa: number, ara: string, siralama: Siralama | null) => ['guvenlik', 'oturumlar', sayfa, ara, siralama] as const,
+  reddedilen: (sayfa: number, neden: string, ara: string, siralama: Siralama | null) => ['guvenlik', 'reddedilen', sayfa, neden, ara, siralama] as const,
   kilitler: (sayfa: number) => ['guvenlik', 'kilitler', sayfa] as const,
-  engeller: (gorunum: string, sayfa: number) => ['guvenlik', 'engeller', gorunum, sayfa] as const,
+  engeller: (gorunum: string, sayfa: number, siralama: Siralama | null) => ['guvenlik', 'engeller', gorunum, sayfa, siralama] as const,
   koruma: ['guvenlik', 'koruma'] as const,
   kurallar: ['guvenlik', 'kurallar'] as const,
   sunucuDurumu: ['guvenlik', 'sunucu-durumu'] as const,

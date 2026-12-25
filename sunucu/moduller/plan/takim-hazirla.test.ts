@@ -5,7 +5,7 @@ import type { HazirlikCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { CalismaTaslagiCevabi, DegerlendirmeDurumuCevabi, PlanlamaCalismasiCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { PLANLAMA_ANAHTARI } from './disari.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
-import { isEmriTakimHazirlaDurumlari, takimDegisimliIsler } from './takim-hazirla.ts';
+import { degisimliIsler, isEmriTakimHazirlaDurumlari, kayittaTakimDegisimiVarMi, takimDegisimliIsler } from './takim-hazirla.ts';
 
 // 3199 (D): hazırlığın "Takım hazırla" maddesi. Veriler uydurmadır.
 describe('plan: takım değişimi düşen işler (saf)', () => {
@@ -20,6 +20,22 @@ describe('plan: takım değişimi düşen işler (saf)', () => {
   test('plan yoksa boş', () => {
     assert.equal(takimDegisimliIsler(null).size, 0);
     assert.equal(takimDegisimliIsler({ kimlik: {}, ops: null }).size, 0);
+  });
+});
+
+describe('plan: kayıtta takım değişimi var mı (saf)', () => {
+  const kayit = (ops: unknown) => ({ dataVer: 1, plan: { ops } });
+  test('herhangi bir işlemin herhangi bir takımında n > 0 ise vardır; pay ve biten iş elenmez', () => {
+    const [yok, var_] = [{ id: '7', n: 0 }, { id: '8', n: 1 }];
+    assert.equal(kayittaTakimDegisimiVarMi(kayit({ '1.10': { m: '1' }, '1.20': { takim: [yok] }, '1.30': { takim: [] } })), false);
+    assert.equal(kayittaTakimDegisimiVarMi(kayit({ '1.10': { takim: [yok] }, '1.20': { takim: [yok, var_] } })), true, 'ikinci takım');
+    assert.equal(kayittaTakimDegisimiVarMi(kayit({ '1.10~2': { takim: [var_] } })), true, 'pay');
+    assert.equal(kayittaTakimDegisimiVarMi(kayit({ '1.10': { takim: [var_], bitti: true } })), true, 'biten iş');
+  });
+  test('kaydı boş, planı boş ya da biçimi eski çalışmada yoktur', () => {
+    for (const c of [null, undefined, 'metin', 5, {}, { plan: null }, { plan: {} }, kayit(null), kayit({ a: null }), kayit({ a: { takim: null } }), kayit({ a: { takim: [null] } })]) {
+      assert.equal(kayittaTakimDegisimiVarMi(c), false, JSON.stringify(c));
+    }
   });
 });
 
@@ -84,5 +100,37 @@ describe('plan (gerçek PostgreSQL): "Takım hazırla" yalnız canlıdaki, pland
     assert.equal(h.maddeler.find((m) => m.madde === 'takim-hazirla')?.durum, 'eksik');
     assert.equal(h.isEmirleri.find((i) => i.isEmriId === ilkCanli)?.maddeler.find((m) => m.madde === 'takim-hazirla')?.durum, 'eksik');
     assert.equal(h.isEmirleri.find((i) => i.isEmriId === oteki)?.maddeler.find((m) => m.madde === 'takim-hazirla')?.durum, 'gerekmez');
+  });
+
+  test('takım değişimi olmayan planda planlama girdisi okunmaz; değişimli planda sürüm ve gün başına bir kez okunur', async () => {
+    const { calisma, surum } = await calismaOku();
+    assert.ok(calisma.plan);
+    const ilkAnahtar = Object.keys(calisma.plan.ops)[0]!;
+    const takimli = (n: number | null): Calisma => {
+      const c = structuredClone(calisma);
+      for (const [a, op] of Object.entries(c.plan!.ops)) { if (a === ilkAnahtar && n !== null) op.takim = [{ id: '7', n: 0 }, { id: '8', n, at: op.S }]; else delete op.takim; }
+      return c;
+    };
+    // Kayıt okuması tek sorgudur; planlama girdisi onlarca.
+    const oku = (simdi: number) => vt().tx(async (db) => {
+      let sorgu = 0;
+      const hedef = db as { sorgu: typeof db.sorgu; tek: typeof db.tek };
+      const [asil, asilTek] = [hedef.sorgu, hedef.tek];
+      hedef.sorgu = (sql, deger) => { sorgu += 1; return asil.call(db, sql, deger) as never; };
+      hedef.tek = (sql, deger) => { sorgu += 1; return asilTek.call(db, sql, deger) as never; };
+      const isler = await degisimliIsler(db, simdi);
+      return { isler: isler.size, girdi: sorgu > 1 };
+    });
+    const [bugun, yarin] = [Date.now(), Date.now() + 86_400_000];
+    let son = await calismaKaydet(takimli(null), surum);
+    assert.deepEqual([await oku(bugun), await oku(bugun), await oku(yarin)], [{ isler: 0, girdi: false }, { isler: 0, girdi: false }, { isler: 0, girdi: false }]);
+    son = await calismaKaydet(takimli(1), son);
+    assert.deepEqual([await oku(bugun), await oku(bugun), await oku(bugun)], [{ isler: 1, girdi: true }, { isler: 1, girdi: false }, { isler: 1, girdi: false }]);
+    assert.equal((await oku(yarin)).girdi, true, 'gün dönünce yeniden okunur');
+    son = await calismaKaydet(takimli(0), son);
+    assert.deepEqual(await oku(bugun), { isler: 0, girdi: false }, 'n = 0 değişim değildir');
+    // Uç yalnız JSON yazar; metin biçimi eski satırda kalmış olabilir.
+    await vt().tx((db) => db.sorgu("UPDATE plan_planlama_kaydi SET bicim = 'metin', deger = to_jsonb($2::text), surum = $3 WHERE anahtar = $1", [PLANLAMA_ANAHTARI, JSON.stringify(takimli(1)), son + 1]));
+    assert.deepEqual(await oku(bugun), { isler: 1, girdi: true }, 'metin biçimli kayıt da okunur');
   });
 });

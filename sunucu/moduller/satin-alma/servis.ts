@@ -14,7 +14,7 @@ import type {
   IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepKategorileriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, ErtelemeNotuYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepSureci, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
-  STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, talepKaydetGovdesi, type CizimSeciciCevabi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
+  STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, talepKaydetGovdesi, type CizimSeciciCevabi, type CizimSeciciSorgusu, type ProjeCizimi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
   type TalepCizimiSecimi, type TalepCizimleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { KdvSecenekleriCevabi, SiparisDegistirYazimi, SiparisOnerisi, SiparisOnerisiGeriAlYazimi, SiparisOnerisiKararYazimi, SiparisVerYazimi, TalepOnayiKararYazimi, TeklifFirmasiBaglaYazimi, KalemFormBilgileriYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -37,9 +37,9 @@ import {
   bagliBelgelerinGuncelRevizyonlari, bagliBelgeninYayindakiCizimi, belgeAcVeBagla, kaydaBagliBelgeler, kayitlaraBagliBelgeler, kayittakiBelgeDosyasi, kayittanKaldir, kisininMalzemeCizimleri, kisininSecebildigiCizimler,
   kisininYayindakiCizimi, revizyonKodlari, type BagliBelge,
 } from '../belge-merkezi/disari.ts';
-import { kisininGorebildigiDosya, kisininKlasorDosyalari, kisininSecebildigiKlasorler, satinAlmaTalebiArsivle, satinAlmaTalebineDosyaEkle } from '../ortak-dosyalar/disari.ts';
+import { kisininGorebildigiDosya, kisininKayitKlasoruDosyalari, kisininKlasorDosyalari, kisininSecebildigiKlasorler, satinAlmaTalebiArsivle, satinAlmaTalebineDosyaEkle } from '../ortak-dosyalar/disari.ts';
 import {
-  talepEmirSecenekleri, dieAc, dieIptal, dieListesi, dieOku, emirDurumlari, emirlerinIsEmriIdleri, emirlerinProjeleri, ihtiyaciBitenEmirler, emirMusteriTerminleri, emirNolari, fasonFirmasiniSiparisIptalindeBosalt, fasonFirmasiniSiparistenYaz, fasonGecmisi, fasonGonderimleri, fasonIsEmirleri, isEmriOzetleri,
+  talepEmirSecenekleri, dieAc, dieIptal, dieListesi, dieOku, emirDurumlari, emirlerinIsEmriIdleri, emirlerinProjeleri, ihtiyaciBitenEmirler, emirMusteriTerminleri, emirNolari, fasonFirmasiniSiparisIptalindeBosalt, fasonFirmasiniSiparistenYaz, fasonGecmisi, fasonGonderimleri, fasonIsEmirleri, isEmriOzetleri, uretimEmriOzetleri,
   bilesenIkamesiGeriAl, emirMalzemeIhtiyaci, ikameIcinEmriKilitle, kosulluIkameYap, uretimEmriOzeti, UST_KAYIT_ISLEM, ustKayitAtalari,
 } from '../uretim-emirleri/disari.ts';
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
@@ -61,9 +61,10 @@ import {
   kararTeklifIdleri,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
+import { LOGODAN_TALEP_ONEKI, talepLogodanMi } from './kurallar.ts';
 import { SIPARIS_RET_ONEKI, firmaKartiSec, siparisBekliyorMu, talepOnayiYolu, kendiYetkisi, onTalepBagiVar, onTalepGorur, onayFormuBandi, proformaDosyaAdi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
-import { talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
+import { PROJE_CIZIMI_EN_COK, projeCizimiMi, talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import { gecerliBirimFiyat, type EmirSatinAlmaDurumu, type FasonSiparisTarihi, type GecerliBirimFiyat } from './kurallar.ts';
 import { SIPARIS_ILETILERI, oneriHareketi, oneriKosuluEskiMi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni, type SiparisKosulu } from './siparis-kurallar.ts';
 import { DEGISIKLIK_ILETILERI, degisiklikHareketi, degisiklikOnayNedenleri, siparisDegisikligiKur, type DegisecekSiparis, type SiparisDegisikligiPlani } from './siparis-kurallar.ts';
@@ -303,6 +304,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       })),
       surum: t.surum, olusturma: t.olusturma, guncelleme: t.guncelleme,
       cizimSayisi: cizimSayilari.get(talepCizimiKaydi(t.id)) ?? 0, rfqNo: t.rfqNo,
+      logodanAlindi: talepLogodanMi(t.logoBagli, grup(a.hareketler, t.id), grup(a.siparisler, t.id)),
     };
   }).map((t) => ({ ...t, statu: talepStatusu(t) }));
 }
@@ -3761,22 +3763,42 @@ async function tasinanCizimleriBirak(db: Db, birlesikId: string, kaynakIdler: re
   }
 }
 // 3571 seçici okumaları: yalnız çizim yazabilen (satın almayı yazan ya da talep açan) açar; kaynak kişinin kendi yetkisiyle süzer.
-export async function cizimSecicisi(db: Db, k: Kullanici, q: { ara?: string | undefined; malzeme?: string | undefined; talep?: string | undefined }): Promise<CizimSeciciCevabi> {
+async function projeCizimleri(db: Db, k: Kullanici, projeler: readonly number[]): Promise<ProjeCizimi[]> {
+  const sonuc: ProjeCizimi[] = [];
+  for (const id of projeler) {
+    const dosyalar = (await kisininKayitKlasoruDosyalari(db, k, 'proje', id))?.filter(projeCizimiMi) ?? [];
+    const p = dosyalar.length === 0 ? null : await projeGetir(db, id);
+    if (p === null) continue;
+    sonuc.push(...dosyalar.map((d) => ({ dosyaId: d.dosyaId, surumSirasi: d.surumSirasi, ad: d.ad, klasorYolu: d.altYol, projeKodu: p.kod, dar: d.dar })));
+  }
+  return sonuc.slice(0, PROJE_CIZIMI_EN_COK);
+}
+export async function cizimSecicisi(db: Db, k: Kullanici, q: CizimSeciciSorgusu): Promise<CizimSeciciCevabi> {
   const ara = q.ara === undefined || q.ara === '' ? null : q.ara;
   const bulunan = await kisininSecebildigiCizimler(db, k, ara);
-  if (bulunan === null) throw bulunamadi(ILETILER.cizimKaynakYok);
+  if (bulunan === null && !k.islemler.includes('sayfa.ortak-dosyalar')) throw bulunamadi(ILETILER.cizimKaynakYok);
   let nolar = q.malzeme === undefined ? [] : q.malzeme.split(',').map(Number);
+  let emirler = q.emir === undefined ? [] : q.emir.split(',').map(Number);
+  let projeler = q.proje === undefined ? [] : [Number(q.proje)];
   if (q.talep !== undefined) {
     const t = await cizimTalebi(db, k, q.talep, 'yaz');
     const katalog = t.kalemler.flatMap((x) => (x.katalogId === null ? [] : [x.katalogId]));
     nolar = [...nolar, ...(katalog.length === 0 ? [] : await s.katalogMalzemeNolari(db, katalog)).flatMap((r) => (r.no === null ? [] : [r.no]))];
+    nolar = [...nolar, ...(await s.kalemBaglariOku(db, [t.id])).flatMap((b) => (b.uygulananMalzemeNo === null ? [] : [b.uygulananMalzemeNo]))];
+    emirler = [...emirler, ...[t.uretimEmriId, ...(await s.kalemTerminEmirleriOku(db, [t.id])).map((x) => x.uretimEmriId)].flatMap((e) => (e == null ? [] : [e]))];
+    if (t.projeId != null) projeler = [...projeler, t.projeId];
   }
-  const oneriler = await kisininMalzemeCizimleri(db, k, [...new Set(nolar)]);
+  // Emrin parçası kalemde zaten yazıyorsa öneri kalemin adıyla kalır; emir numarası yalnız emirden gelen parçada görünür.
+  const emirdenGelen = new Map<number, string>();
+  for (const e of (await uretimEmriOzetleri(db, emirler)).values()) if (e.malzemeNo !== null && !nolar.includes(e.malzemeNo)) emirdenGelen.set(e.malzemeNo, e.emirNo);
+  const oneriler = await kisininMalzemeCizimleri(db, k, [...new Set([...nolar, ...emirdenGelen.keys()])]);
+  projeler = [...new Set([...projeler, ...(await emirlerinProjeleri(db, emirler)).values()])];
   return {
+    projeCizimleri: await projeCizimleri(db, k, projeler),
     oneriler: [...oneriler.entries()].flatMap(([no, l]) => l.map((c) => ({
-      belgeId: c.belgeId, revizyonId: c.revizyonId, ad: c.ad, revKodu: c.revKodu, pdf: c.dosyaTuru === 'pdf', malzemeNo: no, kullanim: c.kullanim,
+      belgeId: c.belgeId, revizyonId: c.revizyonId, ad: c.ad, revKodu: c.revKodu, pdf: c.dosyaTuru === 'pdf', malzemeNo: no, kullanim: c.kullanim, emirNo: emirdenGelen.get(no) ?? null,
     }))),
-    bulunan: bulunan.map((b) => ({ belgeId: b.id, revizyonId: b.revizyonId, ad: b.ad, revKodu: b.revKodu, pdf: b.dosyaTuru === 'pdf', malzemeNo: null, kullanim: null })),
+    bulunan: (bulunan ?? []).map((b) => ({ belgeId: b.id, revizyonId: b.revizyonId, ad: b.ad, revKodu: b.revKodu, pdf: b.dosyaTuru === 'pdf', malzemeNo: null, kullanim: null, emirNo: null })),
   };
 }
 export async function seciciKlasorleri(db: Db, k: Kullanici): Promise<SeciciKlasorlerCevabi> {
@@ -4915,7 +4937,7 @@ export async function logodanTalepAc(
   if (!islemVarMi(k, ISLEM.yaz)) throw yetkiYok(ILETILER.yetkiYok);
   if (g.kalemler.length === 0) throw gecersiz('Logo fişinde alınacak satır yok.');
   const kalemler = await logodanKalemler(db, k, g.kalemler);
-  const notlar = `Logo'dan alındı: talep fişi ${g.logoNo}${g.logoTarihi === null ? '' : `, ${g.logoTarihi.split('-').reverse().join('.')}`}${g.kaynak === undefined ? '' : ` (${g.kaynak})`}.`;
+  const notlar = `${LOGODAN_TALEP_ONEKI}${g.logoNo}${g.logoTarihi === null ? '' : `, ${g.logoTarihi.split('-').reverse().join('.')}`}${g.kaynak === undefined ? '' : ` (${g.kaynak})`}.`;
   const t: TalepYazimi = {
     id: randomUUID(), baslik: `Logo talebi ${g.logoNo}`.slice(0, 160), birim: null, talepEdenKisiId: k.id, oncelik: 'normal', ihtiyacTarihi: null,
     notlar, durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [], teklifler: [], karar: null,

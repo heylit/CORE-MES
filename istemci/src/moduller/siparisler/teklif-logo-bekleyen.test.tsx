@@ -52,7 +52,7 @@ const yanit = (g: unknown, durum = 200) => new Response(JSON.stringify(g), { sta
 function Yer() { const l = useLocation(); return <p data-testid="yer" hidden>{l.pathname + l.search}</p>; }
 const yer = () => screen.getByTestId('yer').textContent;
 
-function ac(adres: string, islemler: Islem[], k: { satirlar?: BirlesikTeklifSatiri[]; belge?: LogoBelgeAyrintisiCevabi } = {}) {
+function ac(adres: string, islemler: Islem[], k: { satirlar?: BirlesikTeklifSatiri[]; belge?: LogoBelgeAyrintisiCevabi; teklif?: TeklifAyrintisi } = {}) {
   const istekler: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (a: string, o?: RequestInit) => {
     const yol = a.replace('/api', '');
@@ -67,7 +67,7 @@ function ac(adres: string, islemler: Islem[], k: { satirlar?: BirlesikTeklifSati
     if (yol === '/logo/ayna/satis-teklifi/801/bag-adaylari') return yanit({ adaylar: [] } satisfies LogoBagAdaylariCevabi);
     if (yol === '/logo/ayna/satis-teklifi/801/belge') return yanit(k.belge ?? { siparisId: null, belge: BELGE });
     if (/^\/logo\/ayna\/satis-teklifi\/siparis\/\d+\/eksik$/.test(yol)) return yanit(FARK);
-    if (yol === '/siparisler/teklifler/12') return yanit(TEKLIF);
+    if (yol === '/siparisler/teklifler/12') return yanit(k.teklif ?? TEKLIF);
     if (yol === '/logo/ayna?tur=satis-teklifi') return yanit(SERIT);
     if (yol.startsWith('/logo/ayna/liste?')) return yanit({ satirlar: [ESKI], toplam: 1, sayfa: 1, sayfaBoyu: 25 } satisfies LogoAynaListesiCevabi);
     return yanit({ kod: 'BULUNAMADI', mesaj: 'Yok' }, 404);
@@ -266,5 +266,13 @@ describe('Logo teklifinin belge sayfası (4763 S6)', () => {
     ac('/siparisler/teklifler/logo/801', OKUR, { belge: { siparisId: null, belge: { ...BELGE, net: null } } });
     await screen.findByRole('heading', { name: /TK-2026-0070/ });
     expect(screen.queryByText(/600/)).toBeNull();
+  });
+});
+
+describe('5050: teklifin içinde kaynak', () => {
+  it.each([[true, 1], [false, 0]])('Logo\'dan alınmış teklif (%s) başlıkta işaretli', async (logodanAlindi, sayi) => {
+    ac('/siparisler/teklifler/12', FIYATLI, { teklif: { ...TEKLIF, logodanAlindi } });
+    await screen.findAllByText(/TK-2026-0012/);
+    expect(screen.queryAllByText("Logo'dan")).toHaveLength(sayi);
   });
 });

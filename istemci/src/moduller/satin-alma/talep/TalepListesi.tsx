@@ -5,8 +5,8 @@ import { emirIptaliMetni } from './EmirIptali.tsx';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { FasonOnTalep, OnTalep, PlanOnTalep, Talebim, TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
-import { Dugme, FiltreCipleri, LOGO_DURUM_ADI, LogoRozetHucresi, Pencere, Rozet, Simge, Tablo, useBildirim, useIzgaraListesi, useLogoRozetleri, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
-import type { LogoBekleyenBelge, LogoBekleyenHali, LogoBekleyenlerCevabi, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import { Dugme, FiltreCipleri, KaynakSuzgeci, kaynakSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, Pencere, Rozet, Simge, Tablo, useBildirim, useIzgaraListesi, useLogoRozetleri, type FiltreCipi, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import type { KayitKaynagi, LogoBekleyenBelge, LogoBekleyenHali, LogoBekleyenlerCevabi, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { BEKLEYEN_HALI, LogoAynaTablosu, LogoBelgePenceresi, SiparisinLogoEksikleri, TopluMalzemePenceresi, eksikHucreMetni, eksikHucresi } from '../../logo/disari.ts';
 import { logoBelgeNo, logoCsv, logoHucresi, logoSatiri, type LogoSatiri } from '../ekran/logo-satiri.tsx';
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
@@ -110,6 +110,8 @@ const ILK_SIRALAMA = { alan: 'tarih', yon: 'azalan' } as const;
 const satirAnahtari = (x: TalepSatiri) => (x.tur === 'talep' ? x.t.id : x.tur === 'logo' ? x.b.anahtar : `on-${onTalepAnahtari(x.o)}`);
 // Logo'daki belgenin sebebi bilinmez; talep olunca belli olur.
 const sebebi = (x: TalepSatiri): Sebep | null => (x.tur === 'talep' ? talepSebebi(x.t) : x.tur === 'logo' ? null : x.o.kaynak);
+// Ön talep henüz kayıt değildir, kaynağı yoktur.
+const kaynagi = (x: TalepSatiri): KayitKaynagi | null => (x.tur === 'on' ? null : x.tur === 'logo' || x.t.logodanAlindi === true ? 'logo' : 'core');
 // Taslaktaki talebe Logo'nun eksik satırı kendiliğinden girer; bitmiş ya da iptal talebe girmez.
 export const logoEklemeDurumu = (t: Talebim): 'taslak' | 'islemde' | 'kapali' => (t.durum === 'taslak' ? 'taslak' : ['siparis_verildi', 'teslim_alindi', 'iptal'].includes(t.durum) ? 'kapali' : 'islemde');
 
@@ -176,6 +178,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const [eksigiAcik, eksigiAcikYaz] = useState<TalepSatiri | null>(null);
   const [malzemesiEklenecek, malzemesiEklenecekYaz] = useState<readonly TalepSatiri[] | null>(null);
   const [ara, araYaz] = useState('');
+  const [kaynak, kaynakYaz] = useState<KayitKaynagi | ''>('');
   const hepsi = useMemo<TalepSatiri[]>(() => [...onTalepler.map((o) => ({ tur: 'on' as const, o })), ...talepler.map((t) => ({ tur: 'talep' as const, t })),
     ...(logoVerisi?.belgeler ?? []).map((b) => ({ tur: 'logo' as const, b: logoSatiri(b) }))], [talepler, onTalepler, logoVerisi]);
   const logoEksikleri = useMemo(() => new Map((logoVerisi?.eksikler ?? []).map((x) => [x.siparisId, x.eksik])), [logoVerisi]);
@@ -196,7 +199,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
     ? [onBaslik(x.o), onAlt(x.o), SEBEP_ADI[x.o.kaynak]]
     : [x.t.no, x.t.baslik, x.t.talepEdenAdi ?? '', x.t.rfqNo ?? '', SEBEP_ADI[talepSebebi(x.t)], x.t.uretimEmriNo ?? '', emirIptaliMetni(x.t.emirIptali) ?? '', ...x.t.kalemler.flatMap((k) => [k.ad, k.uretimEmriNo ?? '', k.iptalEmirNo ?? '']), ...(x.t.siparisler ?? []).map((s) => s.no ?? '')]
   ).join(' ').toLocaleLowerCase('tr');
-  const satirlar = kapsamda.filter((x) => uyar(x, durum) && (metin === '' || aranan(x).includes(metin)));
+  const satirlar = kapsamda.filter((x) => uyar(x, durum) && (kaynak === '' || kaynagi(x) === kaynak) && (metin === '' || aranan(x).includes(metin)));
   const say = (d: Durum) => (d === 'logo-gecmis' ? logoVerisi?.senkronOncesi ?? 0 : kapsamda.filter((x) => uyar(x, d)).length);
   const durumlar: FiltreCipi<Durum>[] = [...(['on', 'sizde', 'acik', 'satin', 'yolda', 'geldi', 'iptal', 'hepsi'] as const)
     // Talep açan "Ön talep" süzgecini ön talep kalmasa da görür: Yoksayılanlar o süzgecin altındadır.
@@ -222,6 +225,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const sutunlar: Sutun<TalepSatiri>[] = [
     // Ön talebin numarası yoktur; CSV ve seçim kutusunun adı ön talebin başlığını taşır ("Seç: UE-000031 Op 30 ...").
     { anahtar: 'no', baslik: 'Talep no', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', hucre: talepte((t) => t.no, () => <span className="sa-talep-not">—</span>, 'no'), csv: talepteCsv((t) => t.no, onBaslik, 'no') },
+    { ...kaynakSutunu(kaynagi), sirala: true },
     { anahtar: 'tarih', baslik: 'Talep tarihi', sirala: true, kirilmaz: true, kartta: true, csv: (x) => (x.tur === 'logo' ? gunYaz(x.b.tarih) : talepteCsv(talepGunu, () => null)(x)), suzgecMetni: (x) => (x.tur === 'logo' ? gunYaz(x.b.tarih) : talepteCsv(talepGunu, () => null)(x)),
       hucre: talepte((t) => <time dateTime={t.olusturma}>{talepGunu(t)}</time>, () => null, 'tarih') },
     // 4507 (madde 6), 4665: taslak talep İşlemde; onayda bekleyen talep süre dolunca İşleme alınmadı ve bekleme günü (CSV'de aynı metin).
@@ -319,7 +323,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
         arac={{
           arama: { deger: ara, degistir: araYaz, yerTutucu: 'Talep, kalem, kişi, emir, sipariş no' },
           suzgec: { etiket: 'Durum', secili: durum, sec: (d) => durumYaz(d as Durum), secenekler: durumlar },
-          sol: <FiltreCipleri etiket="Kimin" secenekler={kapsamlar} secili={kapsam} sec={kapsamYaz} />,
+          sol: <><FiltreCipleri etiket="Kimin" secenekler={kapsamlar} secili={kapsam} sec={kapsamYaz} /><KaynakSuzgeci dardaPencerede secili={kaynak} sec={kaynakYaz} /></>,
           csv: { ad: 'talepler' },
           gorunum: izgara.gorunum,
         }}

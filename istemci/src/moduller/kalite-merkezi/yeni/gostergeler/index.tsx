@@ -142,7 +142,7 @@ export function Gostergeler({ veri, yetki, git }: EkranOzellikleri) {
                 ))}
               </ul>
             )
-            : <p className="tc-km4-veri-yok"><b>Uyarı yok</b><br />{g.olculenVar ? 'Ölçülen karakteristikler yetenekli.' : 'Ölçüm serisi girildiğinde Cpk izlenir.'}</p>}
+            : <p className="tc-km4-veri-yok"><b>Uyarı yok</b><br />{g.olculenVar ? 'Ölçülen karakteristikler yetenekli.' : 'Emir ölçümlerinin yeteneği Ölçüm analizi sayfasındadır.'}</p>}
         </Panel>
       </div>
     </div>

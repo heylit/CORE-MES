@@ -4,6 +4,7 @@ import type { AdimOnculu } from '../../kurallar.ts';
 import type { ZincirAdimSatiri } from '../../stok-zinciri-kurallar.ts';
 import { DAL_VE_ONCUL, PARCA_EMRI, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { OlaySatiri } from '../emir/sorgular.ts';
+import { adimBirKez, emirBirKez } from '../ortak/denetim-bellegi.ts';
 
 // Akış süresi (kart #1338): emrin bütün zaman damgaları, yalnız okuma. Olaylar iki defterden (başlat/bitir ve duruş/ayar) zaman sırasıyla birleşir.
 export interface AkisEmirSatiri {
@@ -114,10 +115,18 @@ const TEKRARLARI = (o: string) => `(WITH RECURSIVE tekrar(id) AS (
            SELECT h.tekrar_is_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = ${o}.id AND h.tekrar_is_emri_id IS NOT NULL
            UNION SELECT h.tekrar_is_emri_id FROM tekrar JOIN uretim_emirleri_hatali_kaydi h ON h.is_emri_id = tekrar.id WHERE h.tekrar_is_emri_id IS NOT NULL)
          SELECT a.id, a.uretim_emri_id, a.sira FROM tekrar JOIN uretim_emirleri_is_emri a ON a.id = tekrar.id)`;
+// 5091: hatalı parça kolun son adımında ayrılınca yeni kol onun altına değil yanına açılır; parça üstün bölündüğü yerden değil, o kolun hatalı
+// adımına kadar geçtiklerinden gelir.
+const AYRILDIGI_YER = (e: string) => `(SELECT COALESCE(k.emir_id, ${e}.ust_emir_id) AS emir_id, COALESCE(k.sira, ${e}.bolunme_sira) AS sira
+           FROM (SELECT 1) tek LEFT JOIN LATERAL (
+             SELECT ki.uretim_emri_id AS emir_id, ki.sira FROM uretim_emirleri_hatali_kaydi kh JOIN uretim_emirleri_is_emri ki ON ki.id = kh.is_emri_id
+               JOIN uretim_emri ke ON ke.id = ki.uretim_emri_id
+              WHERE kh.hedef_emir_id = ${e}.id AND ke.id <> ${e}.id AND ke.ust_emir_id = ${e}.ust_emir_id ORDER BY kh.id LIMIT 1) k ON true
+          WHERE ${e}.ust_emir_id IS NOT NULL)`;
 const ONCEKI_OP_NOLARI = (is: string) => `ARRAY(SELECT z.op_no FROM (
          WITH RECURSIVE ata(emir_id, sinir, derinlik, kol_id) AS (
-           SELECT e.ust_emir_id, e.bolunme_sira, 1, e.id FROM uretim_emri e WHERE e.id = ${is}.uretim_emri_id AND e.ust_emir_id IS NOT NULL
-           UNION ALL SELECT u.ust_emir_id, u.bolunme_sira, ata.derinlik + 1, u.id FROM ata JOIN uretim_emri u ON u.id = ata.emir_id WHERE u.ust_emir_id IS NOT NULL)
+           SELECT y.emir_id, y.sira, 1, e.id FROM uretim_emri e CROSS JOIN LATERAL ${AYRILDIGI_YER('e')} y WHERE e.id = ${is}.uretim_emri_id
+           UNION ALL SELECT y.emir_id, y.sira, ata.derinlik + 1, u.id FROM ata JOIN uretim_emri u ON u.id = ata.emir_id CROSS JOIN LATERAL ${AYRILDIGI_YER('u')} y)
          SELECT o.op_no, -ata.derinlik AS d, o.sira FROM ata JOIN uretim_emirleri_is_emri o ON o.uretim_emri_id = ata.emir_id
               AND (o.sira < ata.sinir OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h
                 WHERE h.hedef_emir_id = ata.kol_id AND (h.is_emri_id = o.id OR (o.sira = ata.sinir AND h.uretim_emri_id NOT IN (ata.emir_id, ata.kol_id))) AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL))
@@ -127,12 +136,29 @@ const ONCEKI_OP_NOLARI = (is: string) => `ARRAY(SELECT z.op_no FROM (
           WHERE o.uretim_emri_id = ${is}.uretim_emri_id AND o.sira < ${is}.sira AND NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')}
             AND NOT EXISTS (SELECT 1 FROM ${TEKRARLARI('o')} t WHERE t.id = ${is}.id)) z
        ORDER BY z.d, z.sira)`;
+// 5091: üstün son adımında parça hatalı ayrılınca arkasına kalite, rework ve tekrar adımı eklenir, kolun katılacağı yer de oraya kayar. Üstlerde
+// katılacağı yerden sonra yalnız hatalı parça adımları kaldıysa ve son rota adımı kolun kendisindeyse (ya da parça onu kalite kararıyla geçtiyse)
+// emrin ürünü kolun son adımında çıkar. Son rota adımı kolda değilse (rework'ten bölünen parti) parçanın tekrarı üstte yapılacaktır.
+const HATALI_DISI = (s: string) => `NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${s}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))`;
+const KATILDIGI_YERDE_IS_YOK = (emir: string) => `NOT EXISTS (WITH RECURSIVE katilim(ust_id, op_no) AS (
+                  SELECT e.ust_emir_id, e.birlesme_op_no FROM uretim_emri e WHERE e.id = ${emir} AND e.birlesme_op_no IS NOT NULL
+                  UNION ALL SELECT e.ust_emir_id, e.birlesme_op_no FROM katilim k JOIN uretim_emri e ON e.id = k.ust_id WHERE e.birlesme_op_no IS NOT NULL)
+                SELECT 1 FROM katilim k LEFT JOIN LATERAL (SELECT s.op_no FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = k.ust_id AND ${HATALI_DISI('s')}
+                    ORDER BY s.sira DESC LIMIT 1) son ON true
+                 WHERE EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = k.ust_id AND s.op_no >= k.op_no AND ${HATALI_DISI('s')})
+                    OR NOT (EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${emir} AND s.op_no = son.op_no AND s.tur <> 'rework')
+                         OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri s ON s.id = h.is_emri_id
+                                     WHERE h.hedef_emir_id = ${emir} AND h.uretim_emri_id <> ${emir} AND s.op_no = son.op_no)))`;
+const SON_ADIM = (o: string) => `(NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${o}.uretim_emri_id AND s.sira > ${o}.sira)
+              AND ${KATILDIGI_YERDE_IS_YOK(`${o}.uretim_emri_id`)})`;
+export async function katildigiYerdeIsYok(db: Db, emirId: number): Promise<boolean> {
+  return (await db.tek<{ yok: boolean }>(`SELECT ${KATILDIGI_YERDE_IS_YOK('$1::int')} AS yok`, [emirId]))!.yok;
+}
 export function adimUretimSatiriGetir(db: Db, isEmriId: number): Promise<AdimUretimSatiri | null> {
   return db.tek<AdimUretimSatiri>(
     `SELECT i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo",
             ${ONCEKI_OP_NOLARI('i')} AS "oncekiOpNolari",
-            NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira)
-              AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim",
+            ${SON_ADIM('i')} AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
             ${YERINE_OP_NO('i')} AS "yerineOpNo",
             ${TEKRARIN_KOKU('i.id')} AS "girdiIsEmriId"
@@ -171,12 +197,12 @@ export function zincirAdimlariGetir(db: Db, emirIdleri: readonly number[]): Prom
   );
 }
 export function adimGirdileriGetir(db: Db, isEmriId: number): Promise<{ malzemeNo: number; miktar: string }[]> {
-  return db.sorgu(
+  return adimBirKez(db, 'adimGirdileriGetir', [isEmriId], () => db.sorgu(
     'SELECT malzeme_no AS "malzemeNo", miktar::text AS miktar FROM uretim_emirleri_is_emri_bileseni WHERE is_emri_id = $1 ORDER BY id', [isEmriId],
-  );
+  ));
 }
 export function tasinanGirdiGetir(db: Db, uretimEmriId: number): Promise<{ malzemeNo: number; miktar: string } | null> {
-  return db.tek(
+  return emirBirKez(db, 'tasinanGirdiGetir', [uretimEmriId], () => db.tek(
     `WITH RECURSIVE kok AS (
        SELECT id, ust_emir_id FROM uretim_emri WHERE id = $1
        UNION ALL SELECT e.id, e.ust_emir_id FROM uretim_emri e JOIN kok ON e.id = kok.ust_emir_id
@@ -186,7 +212,7 @@ export function tasinanGirdiGetir(db: Db, uretimEmriId: number): Promise<{ malze
       WHERE kok.ust_emir_id IS NULL
       ORDER BY i.sira, b.id LIMIT 1`,
     [uretimEmriId],
-  );
+  ));
 }
 
 export interface BitenIsEmriSatiri {
@@ -288,10 +314,10 @@ export function isEmriSureleriGetir(db: Db, idler: readonly number[]): Promise<{
 // Hazırlık muafiyeti (264 a): yalnız ekleme; aynı madde aynı yerde bir kez (benzersiz dizin).
 export interface MuafiyetSatiri { madde: 'cnc' | 'ozel-proses'; isEmriId: number | null; kisiId: number; gerekce: string; zaman: string }
 export function muafiyetler(db: Db, uretimEmriId: number): Promise<MuafiyetSatiri[]> {
-  return db.sorgu<MuafiyetSatiri>(
+  return emirBirKez(db, 'muafiyetler', [uretimEmriId], () => db.sorgu<MuafiyetSatiri>(
     `SELECT madde, is_emri_id AS "isEmriId", kisi_id AS "kisiId", gerekce, ${ISO('zaman')} AS zaman FROM uretim_emirleri_hazirlik_muafiyeti
       WHERE uretim_emri_id = $1 ORDER BY id`, [uretimEmriId],
-  );
+  ));
 }
 export function emirlerinMuafiyetleri(db: Db, emirIdleri: readonly number[]): Promise<(MuafiyetSatiri & { uretimEmriId: number })[]> {
   return db.sorgu(
@@ -492,8 +518,7 @@ export function adimUretimSatirlariGetir(db: Db, isEmriIdleri: readonly number[]
   return db.sorgu(
     `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo",
             ${ONCEKI_OP_NOLARI('i')} AS "oncekiOpNolari",
-            NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira)
-              AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim",
+            ${SON_ADIM('i')} AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
             ${YERINE_OP_NO('i')} AS "yerineOpNo",
             ${TEKRARIN_KOKU('i.id')} AS "girdiIsEmriId"
@@ -502,13 +527,13 @@ export function adimUretimSatirlariGetir(db: Db, isEmriIdleri: readonly number[]
   );
 }
 export function adimGirdileriTopluGetir(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; malzemeNo: number; miktar: string }[]> {
-  return db.sorgu(
+  return adimBirKez(db, 'adimGirdileriTopluGetir', isEmriIdleri, () => db.sorgu(
     'SELECT is_emri_id AS "isEmriId", malzeme_no AS "malzemeNo", miktar::text AS miktar FROM uretim_emirleri_is_emri_bileseni WHERE is_emri_id = ANY($1::int[]) ORDER BY is_emri_id, id',
     [[...new Set(isEmriIdleri)]],
-  );
+  ));
 }
 export function tasinanGirdileriGetir(db: Db, emirIdleri: readonly number[]): Promise<{ uretimEmriId: number; malzemeNo: number; miktar: string }[]> {
-  return db.sorgu(
+  return emirBirKez(db, 'tasinanGirdileriGetir', emirIdleri, () => db.sorgu(
     `SELECT e.id AS "uretimEmriId", t.* FROM unnest($1::int[]) AS e(id) CROSS JOIN LATERAL (
        WITH RECURSIVE kok AS (
          SELECT u.id, u.ust_emir_id FROM uretim_emri u WHERE u.id = e.id
@@ -519,5 +544,5 @@ export function tasinanGirdileriGetir(db: Db, emirIdleri: readonly number[]): Pr
         WHERE kok.ust_emir_id IS NULL
         ORDER BY i.sira, b.id LIMIT 1) t`,
     [[...new Set(emirIdleri)]],
-  );
+  ));
 }

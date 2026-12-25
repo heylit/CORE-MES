@@ -3,6 +3,7 @@ import type { DonusKontrolu, FasonKontrol, FasonTuru } from '#paylasilan/fason-k
 import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
 import { DAL_VE_ONCUL, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
+import { adimBirKez, emirBirKez } from '../ortak/denetim-bellegi.ts';
 
 export interface IsEmriSatiri {
   id: number;
@@ -64,14 +65,14 @@ const IS_EMRI = `i.id, i.uretim_emri_id AS "uretimEmriId", i.sira, i.op_no AS "o
   ${NULLU_ISO('i.baslama')} AS baslama, ${NULLU_ISO('i.bitis')} AS bitis, i.saglam_adet AS "saglamAdet", i.surum, ${DAL_VE_ONCUL}`;
 
 export function isEmirleriGetir(db: Db, emirIdleri: readonly number[]): Promise<IsEmriSatiri[]> {
-  return db.sorgu<IsEmriSatiri>(
+  return emirBirKez(db, 'isEmirleriGetir', emirIdleri, () => db.sorgu<IsEmriSatiri>(
     `SELECT ${IS_EMRI} FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) ORDER BY i.uretim_emri_id, i.sira`,
     [[...emirIdleri]],
-  );
+  ));
 }
 
 export function isEmirleriBul(db: Db, idler: readonly number[]): Promise<IsEmriSatiri[]> {
-  return db.sorgu<IsEmriSatiri>(`SELECT ${IS_EMRI} FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[])`, [[...idler]]);
+  return adimBirKez(db, 'isEmirleriBul', idler, () => db.sorgu<IsEmriSatiri>(`SELECT ${IS_EMRI} FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[])`, [[...idler]]));
 }
 
 export function isEmriBul(db: Db, id: number, kilit = false): Promise<IsEmriSatiri | null> {
@@ -368,11 +369,11 @@ export function adaylariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<
 }
 
 export function bilesenleriGetir(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; malzemeNo: number; miktar: string; fireYuzde: string }[]> {
-  return db.sorgu(
+  return adimBirKez(db, 'bilesenleriGetir', isEmriIdleri, () => db.sorgu(
     `SELECT is_emri_id AS "isEmriId", malzeme_no AS "malzemeNo", miktar::text AS miktar, fire_yuzde::text AS "fireYuzde"
        FROM uretim_emirleri_is_emri_bileseni WHERE is_emri_id = ANY($1::int[]) ORDER BY is_emri_id, malzeme_no`,
     [[...isEmriIdleri]],
-  );
+  ));
 }
 
 // Kaynak bir makine ya da kişidir (null: atanmamış); istasyon kaynaktan türer. Yalnız bekleyen ve fason olmayan iş emri. Süre verilirse

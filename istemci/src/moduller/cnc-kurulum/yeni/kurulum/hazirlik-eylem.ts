@@ -1,15 +1,15 @@
 import { save, state, yenile } from '../depo.ts';
 import { D } from '../durum.ts';
-import { clamp, num } from '../bicim.ts';
-import { byId, invKey, machine, material, stockOf, toolById, tools } from '../secici.ts';
+import { clamp, fmtN, num } from '../bicim.ts';
+import { byId, invKey, machine, material, stockOf, toolById, tools, magaziniYaz } from '../secici.ts';
 import { coolHint } from '../hesap/kesme.ts';
 import { onbellekSil } from '../sahne/gl.ts';
 import {
   PR, PS, prAllSig, prChecks, prExportSim, prFixCap, prFixN, prGroup, prInfo, prIsDone, prMachineChanged, prPendOk, prPk, prProg, prSeq,
-  prSig, prStep, prToolEval, type AdimSecenegi, type AdimSecimi, type HamOlcu, type HazirlikAdimi,
+  prSig, prStep, prToolEval, type AdimSecenegi, type AdimSecimi, type HamOlcu, type HazirlikAdimi, prKaynak, programMi,
 } from '../hesap/hazirlik.ts';
 import type { Kalem, Tezgah } from '../veri/tipler.ts';
-import type { CncYetkisi } from '../veri.ts';
+import { seciliEmir, type CncYetkisi } from '../veri.ts';
 import { prtSync, prtToggle } from './deneme.ts';
 import { sahneKirli } from './hazirlik-sahnesi.ts';
 
@@ -141,7 +141,8 @@ export function prRemove(id: string): void {
 export function prConfirm(): 'dosya' | null {
   const st = prCurStep(); if (!st) return null;
   if (st.g === 'trial') { const h = prtToggle(); if (h) prFlash(h, true); else prUI(); return null; }
-  if (st.key === 'prog' && PR.upFocus) return 'dosya';
+  // Program girilmemişken öndeki kart dosya yüklemedir.
+  if (st.key === 'prog' && (PR.upFocus || prKaynak() === null)) return 'dosya';
   if (st.g === 'final') {
     if (prIsDone(st)) { prGo(PR.at + 1); return null; }
     const err = prChecks().filter((c) => c.lvl === 'err'), e0 = err[0];
@@ -151,6 +152,7 @@ export function prConfirm(): 'dosya' | null {
   if (prIsDone(st)) { prGo(PR.at + 1); return null; }
   if (st.T) { const e = prToolEval(st.T); if (!e.t) { prFlash(`⚠ T${String(st.T)}: ${e.msgs[0] ?? ''}`, true); return null; } }
   if (st.key === 'machine') PR.progKey = '';
+  if (st.g === 'tools') magaziniYaz();
   PS().done[st.key] = prSig(st);
   if (st.key === 'prog') { sahneKirli(); PR.seq = prSeq(); PS().done['prog'] = prSig(st); prExportSim(); }
   if (st.T) prExportSim();
@@ -161,7 +163,9 @@ export function prConfirm(): 'dosya' | null {
 }
 
 export function prAccAll(): void {
-  prPendOk().forEach((x) => { PS().done[x.key] = prSig(x); });
+  const bekleyen = prPendOk();
+  if (bekleyen.some((x) => x.g === 'tools')) magaziniYaz();
+  bekleyen.forEach((x) => { PS().done[x.key] = prSig(x); });
   prExportSim(); sahneKirli(); save(); prUI(); prFlash('✓ Bekleyen adımlar onaylandı');
 }
 
@@ -172,15 +176,24 @@ export function prLoadFile(f: File | null | undefined): void {
   rd.onload = () => {
     const txt = typeof rd.result === 'string' ? rd.result : '';
     if (!txt.trim()) { prFlash('⚠ Dosya boş', true); return; }
-    state['gsimText'] = { name: f.name, text: txt.length < ISTEK_SINIRI ? txt : txt.slice(0, ISTEK_SINIRI) };
+    // Takım çağrısı ve hareketi olmayan metin program değildir; önceki program kalır.
+    if (!programMi(txt)) { prFlash('⚠ Bu dosyada program bulunamadı', true); return; }
+    const kisaldi = txt.length > ISTEK_SINIRI;
+    state['gsimText'] = { name: f.name, text: kisaldi ? txt.slice(0, ISTEK_SINIRI) : txt };
     PS().src = 'cur'; PR.upFocus = false; PR.progKey = ''; sahneKirli(); save();
     const p = prProg(); prUI();
+    if (kisaldi) { prFlash(`⚠ ${f.name} uzun: yalnız ilk ${fmtN(ISTEK_SINIRI)} karakteri okundu`, true); return; }
     prFlash(p && !p.err ? `✓ ${f.name} · ${String(p.tools.length)} takım okundu` : '⚠ Program okunamadı', !(p && !p.err));
   };
   rd.readAsText(f);
 }
 
-export function prQty(v: string): void { PS().qty = Math.max(1, Math.round(num(v, 1))); sahneKirli(); save(); prUI(); }
+// Boş bırakılan ya da işin adediyle aynı yazılan adet işe bağlı kalır.
+export function prQty(v: string): void {
+  const p = PS(), n = v.trim() === '' ? null : Math.max(1, Math.round(num(v, 1)));
+  if (n === null || n === seciliEmir()?.adet) { p.qty = null; delete p['qtyEl']; } else { p.qty = n; p['qtyEl'] = true; }
+  sahneKirli(); save(); prUI();
+}
 export function prWcs(v: string): void { state.wcs[machine().ctrl] = v; sahneKirli(); save(); prUI(); }
 export function prStkSet(k: 'd' | 'l' | 'x' | 'y' | 'z', v: string, s0: HamOlcu): void {
   PS().stk = { ...s0, [k]: Math.max(0.1, num(v, 1)), src: 'man' }; sahneKirli(); save(); prUI();

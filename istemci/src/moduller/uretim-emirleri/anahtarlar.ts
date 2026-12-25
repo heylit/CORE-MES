@@ -1,9 +1,10 @@
-import type { EmirDurumu, KapanisAsamasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { EmirDurumu, KapanisAsamasi, KapanisOnayi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 
 export const anahtarlar = {
   hepsi: ['uretim-emirleri'] as const,
   liste: (durum: EmirDurumu | '') => ['uretim-emirleri', 'liste', durum] as const,
-  bitenler: (durum: EmirDurumu | '', ara: string, sayfa: number) => ['uretim-emirleri', 'bitenler', durum, ara, sayfa] as const,
+  bitenler: (durum: EmirDurumu | '', ara: string, sayfa: number, sira: Siralama | null = null) => ['uretim-emirleri', 'bitenler', durum, ara, sayfa, sira] as const,
   ayrinti: (id: number) => ['uretim-emirleri', 'ayrinti', id] as const,
   ozet: ['uretim-emirleri', 'ozet'] as const,
   akis: (id: number) => ['uretim-emirleri', 'akis', id] as const,
@@ -19,7 +20,8 @@ export const anahtarlar = {
   fasonFirmalari: ['uretim-emirleri', 'fason-firmalari'] as const,
   siradakiFason: (id: number) => ['uretim-emirleri', 'siradaki-fason', id] as const,
   muayeneBelgeleri: (id: number, isEmriId: number) => ['uretim-emirleri', 'muayene-belgeleri', id, isEmriId] as const,
-  kapanislar: (asama: KapanisAsamasi | '', ara: string, sayfa: number) => ['uretim-emirleri', 'kapanislar', asama, ara, sayfa] as const,
+  kapanislar: (asama: KapanisAsamasi | '', ara: string, sayfa: number, onay: KapanisOnayi | null = null, sira: Siralama | null = null) =>
+    ['uretim-emirleri', 'kapanislar', asama, ara, sayfa, onay, sira] as const,
   kapanis: (id: number) => ['uretim-emirleri', 'kapanis', id] as const,
   uretimAkisi: (sorgu: string) => ['uretim-emirleri', 'uretim-akisi', sorgu] as const,
 };

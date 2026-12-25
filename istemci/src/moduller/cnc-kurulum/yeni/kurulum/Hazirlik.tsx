@@ -7,10 +7,10 @@ import { useCncSurum, yenile } from '../depo.ts';
 import { clamp, num } from '../bicim.ts';
 import { machine } from '../secici.ts';
 import { fmtT } from '../hesap/gkod.ts';
-import { PR, PR_GROUPS, PS, prFinalDone, prIsDone, prProgress, prStep, type HazirlikAdimi, type AdimSecimi } from '../hesap/hazirlik.ts';
+import { PR, PR_GROUPS, PS, prFinalDone, prIsDone, prProgress, prStep, type HazirlikAdimi, type AdimSecimi, prKaynak } from '../hesap/hazirlik.ts';
 import { gecisSecenegiAl, useGorunum, useTuslar, type HazirlikGecisi } from '../gorunum.ts';
 import { Sahne } from '../sahne/Sahne.tsx';
-import { emirler, seciliEmir, useCncYetkisi, useHazirlikKaydi } from '../veri.ts';
+import { emirler, kisiEylemi, seciliEmir, useCncYetkisi, useHazirlikKaydi } from '../veri.ts';
 import { PRT, PRT_SPEEDS, prtApplyLife, prtFast, prtHedef, prtInit, prtSpeed, prtToggle } from './deneme.ts';
 import {
   PU, izinli, kilitli, prBadges, prConfirm, prCurStep, prEnter, prFlash, prGo, prLoadFile, prMove, prRail, prSelIdx, prSetOpt,
@@ -53,7 +53,7 @@ function Kart({ o, off, sp, on, chk, rozetler, tikla }: {
   return (
     <button type="button" ref={ref} className={`tc-ck-hz-kart${on ? ' on' : ''}${chk ? ' chk' : ''}`} tabIndex={on ? 0 : -1} onClick={tikla}>
       <div className="tc-ck-hz-resim"><KalemSimgesi o={o} /></div>
-      <b>{o.name}</b><small>{o.code ?? ''}</small>
+      <b title={o.name}>{o.name}</b><small title={o.code}>{o.code ?? ''}</small>
       <div className="tc-ck-hz-rozet">{rozetler.map(([m, t]) => <i key={m} className={t}>{m}</i>)}</div>
     </button>
   );
@@ -69,7 +69,7 @@ function SecimCarki({ st, S, kapali, onayla }: { st: HazirlikAdimi; S: AdimSecim
       e.preventDefault(); e.stopPropagation(); if (kapali) return;
       let d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (e.deltaMode === 1) d *= 33;
       accX += d; const now = performance.now(); if (now - last < 70) return;
-      if (Math.abs(accX) >= 40) { prMove(accX > 0 ? 1 : -1); accX = 0; last = now; }
+      if (Math.abs(accX) >= 40) { prMove(accX > 0 ? 1 : -1); accX = 0; last = now; kisiEylemi(); }
     };
     el.addEventListener('wheel', tekerlek, { passive: false });
     return () => { g.disconnect(); el.removeEventListener('wheel', tekerlek); };
@@ -166,7 +166,10 @@ export function Hazirlik() {
   }, [yetki.emirGorebilir]);
 
   const st = prCurStep(), S = prStep(st), kapali = kilitli(yetki), fin = prFinalDone();
-  const onayla = useCallback(() => { if (!izinli(yetki, 'ok')) return; if (prConfirm() === 'dosya') dosya.current?.click(); }, [yetki]);
+  const onayla = useCallback(() => { 
+    if (!izinli(yetki, 'ok') || prConfirm() !== 'dosya') return;
+    if (izinli(yetki, 'file')) dosya.current?.click(); else prFlash('⚠ Program girilmedi; kurulumu yapan kişi yüklemeli', true);
+  }, [yetki]);
   const eylem = useCallback((a: PanelEylemi) => {
     if (!izinli(yetki, a)) return;
     if (a === 'ok') onayla();
@@ -202,8 +205,8 @@ export function Hazirlik() {
       if (kilit && (Math.abs(dx) > Math.abs(dy) || e.shiftKey)) return;
       if (e.shiftKey && Math.abs(dx) < Math.abs(dy)) { dx = dy; dy = 0; }
       const now = performance.now();
-      if (Math.abs(dx) > Math.abs(dy)) { accX += dx; acc = 0; if (now - last > 70 && Math.abs(accX) >= 40) { prMove(accX > 0 ? 1 : -1); accX = 0; last = now; } }
-      else { acc += dy; accX = 0; if (now - last > 160 && Math.abs(acc) >= 60) { prGo(PR.at + (acc > 0 ? 1 : -1)); acc = 0; last = now; } }
+      if (Math.abs(dx) > Math.abs(dy)) { accX += dx; acc = 0; if (now - last > 70 && Math.abs(accX) >= 40) { prMove(accX > 0 ? 1 : -1); accX = 0; last = now; kisiEylemi(); } }
+      else { acc += dy; accX = 0; if (now - last > 160 && Math.abs(acc) >= 60) { prGo(PR.at + (acc > 0 ? 1 : -1)); acc = 0; last = now; kisiEylemi(); } }
     };
     el.addEventListener('wheel', tekerlek, { passive: false });
     return () => { el.removeEventListener('wheel', tekerlek); };
@@ -220,9 +223,10 @@ export function Hazirlik() {
   let alt = '';
   if (st) alt = st.g === 'trial' ? 'Enter: başlat / durdur · ◀ ▶ hız · sürükle: döndür' : prIsDone(st) ? '✓ Onaylandı — Enter ile sonraki adım' : st.g === 'final' ? 'Kontrol listesini inceleyin' : '◀ ▶ seç · Enter onayla · ▲ ▼ adım';
   if (kapali) alt = alt.replace('◀ ▶ seç · ', '');
+  const dosyaSecer = st?.key === 'prog' && (PR.upFocus || prKaynak() === null) && izinli(yetki, 'file');
   const okMetni = !st ? '' : st.g === 'trial' ? (PRT.playing ? 'Durdur' : PRT.done ? 'Yeniden dene' : 'Denemeyi başlat')
-    : st.g === 'final' ? (prIsDone(st) ? 'Hazırlık tamam' : 'Hazırlığı tamamla') : st.key === 'prog' && PR.upFocus ? 'Dosya seç' : prIsDone(st) ? 'Sonraki adım' : 'Onayla ve devam';
-  const okSimge: SimgeAdi = !st ? 'check' : st.g === 'trial' ? (PRT.playing ? 'pause' : PRT.done ? 'rotate' : 'play') : st.key === 'prog' && PR.upFocus ? 'upload' : st.g !== 'final' && prIsDone(st) ? 'down' : 'check';
+    : st.g === 'final' ? (prIsDone(st) ? 'Hazırlık tamam' : 'Hazırlığı tamamla') : dosyaSecer ? 'Dosya seç' : prIsDone(st) ? 'Sonraki adım' : 'Onayla ve devam';
+  const okSimge: SimgeAdi = !st ? 'check' : st.g === 'trial' ? (PRT.playing ? 'pause' : PRT.done ? 'rotate' : 'play') : dosyaSecer ? 'upload' : st.g !== 'final' && prIsDone(st) ? 'down' : 'check';
   const carkVar = !!S && S.kind !== 'none' && S.opts.length > 0;
 
   return (
@@ -256,8 +260,8 @@ export function Hazirlik() {
         </div>
         <Gosterge />
         {fin && <div className="tc-ck-hz-damga">HAZIR</div>}
-        {PU.flash && <div key={PU.flash.n} className={`tc-ck-hz-flas${PU.flash.kotu ? ' kotu' : ''}`} role="status">{PU.flash.metin}</div>}
         <div className="tc-ck-hz-dok" ref={dok}>
+          {PU.flash && <div key={PU.flash.n} className={`tc-ck-hz-flas${PU.flash.kotu ? ' kotu' : ''}`} role="status">{PU.flash.metin}</div>}
           {st && S && carkVar && <SecimCarki st={st} S={S} kapali={kapali} onayla={onayla} />}
           {S && S.kind !== 'none' && !S.opts.length && <div className="tc-ck-hz-bos">Bu adımda seçilecek kalem yok</div>}
           {st?.g === 'trial' && <DenemeCubugu />}

@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
 import type { KmIlkParcaOlculeriCevabi, KmIsOlcusu, KmOlcumIsi, KmOlcumIsiCevabi, KmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
@@ -7,7 +8,8 @@ import { isEmriOzeti, isEmriOzetleri, kapanisSonuclari, uretimEmriOzetleri } fro
 import { enYeni, ilkParcaSatirlari } from '../ilk-parca-olcusu/kurallar.ts';
 import { ilkParcaGirdileri } from '../ilk-parca-olcusu/servis.ts';
 import { STUDYO_ILETILER, sonOlcumler } from '../kurallar.ts';
-import { etkinBalonlar, ilkParcaSonKararZamanlari, numuneKarariYaz } from '../sorgular.ts';
+import { olcuCevaplari } from '../olcum-cevabi/servis.ts';
+import { etkinBalonlar, ilkParcaSonKararZamanlari, numuneKarariYaz, numuneOlcumleri } from '../sorgular.ts';
 import { numuneOku, numuneleriOku } from '../studyo.ts';
 import { type AcikNumune, ILK_PARCA_NEDENI, type IlkParcaKararAni, IS_BITTI, ilkParcaNumunesiMi, kapanisNotu, kararinKapattiklari, olcumIsiMi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -63,22 +65,26 @@ export async function olcumIsleri(db: Db): Promise<KmOlcumIsleriCevabi> {
 }
 
 // Kararı verilmiş ya da emri kapanmış iş açılmaz: başkası bitirdiyse ekran bunu söyler, eski değerlerle karar istemez.
-export async function olcumIsi(db: Db, numuneId: number): Promise<KmOlcumIsiCevabi> {
+export async function olcumIsi(db: Db, kullanici: Kullanici, numuneId: number): Promise<KmOlcumIsiCevabi> {
   const numune = await numuneOku(db, numuneId);
   const is = numune.karar !== null ? undefined : (await acikIsler(db, [{ id: numune.id, uretimEmriId: numune.uretimEmriId, opNo: numune.opNo, neden: numune.neden, istendi: numune.istendi }]))[0];
   if (is === undefined) throw bulunamadi(IS_BITTI);
-  const son = sonOlcumler(numune.olcumler);
+  const son = sonOlcumler(await numuneOlcumleri(db, [numuneId]));
+  const adlar = await kisiAdlari(db, [...new Set([...son.values()].map((o) => o.kisiId))]);
+  const cevaplar = await olcuCevaplari(db, kullanici, [...son.values()], { numuneId });
   const olculer = (await etkinBalonlar(db, numune.balonlar)).sort((a, b) => a.no - b.no).map((b): KmIsOlcusu => {
-    const o = son.get(b.id);
+    const o = son.get(b.id) ?? null;
+    const c = cevaplar(b.id, o);
     return {
       balonId: b.id, no: b.no, nominal: b.nominal, alt: b.alt, ust: b.ust, kritik: b.kritik,
-      son: o === undefined ? null : { deger: o.deger, nitel: o.nitel, uygun: o.uygun, kisi: o.kisi, zaman: o.zaman, kaynak: o.kaynak },
+      son: o === null || c.son === null ? null : { deger: o.deger, nitel: o.nitel, uygun: o.uygun, kisi: adlar.get(o.kisiId) ?? null, zaman: o.zaman, kaynak: o.kaynak, ...c.son },
+      yanlislar: c.yanlislar,
     };
   });
   return { is, olculer, sonOlcumId: enYeni(numune.olcumler) };
 }
 
-export async function ilkParcaninOlculeri(db: Db, uretimEmriId: number, isEmriId: number): Promise<KmIlkParcaOlculeriCevabi> {
+export async function ilkParcaninOlculeri(db: Db, kullanici: Kullanici, uretimEmriId: number, isEmriId: number): Promise<KmIlkParcaOlculeriCevabi> {
   const adim = await isEmriOzeti(db, isEmriId);
   if (adim === null || adim.uretimEmriId !== uretimEmriId) throw bulunamadi(STUDYO_ILETILER.emirYok);
   const malzemeNo = (await uretimEmriOzetleri(db, [uretimEmriId])).get(uretimEmriId)?.malzemeNo ?? null;
@@ -86,12 +92,17 @@ export async function ilkParcaninOlculeri(db: Db, uretimEmriId: number, isEmriId
   const satirlar = ilkParcaSatirlari(girdi!);
   const adlar = await kisiAdlari(db, satirlar.flatMap((s) => (s.son === null ? [] : [s.son.kisiId])));
   const numuneler = kararinKapattiklari(await sorgular.emrinAcikNumuneleri(db, uretimEmriId), adim.opNo, await acikIstekler(db));
+  const cevaplar = await olcuCevaplari(db, kullanici, satirlar.flatMap((s) => s.son ?? []), { uretimEmriId, opNo: adim.opNo });
   return {
     malzemeNo, opNo: adim.opNo, numuneId: numuneler.at(-1) ?? null, sonOlcumId: enYeni(satirlar.flatMap((s) => (s.son === null ? [] : [s.son]))),
-    olculer: satirlar.map(({ balon, son }) => ({
-      balonId: balon.id, no: balon.no, nominal: balon.nominal, alt: balon.alt, ust: balon.ust, kritik: balon.kritik,
-      son: son === null ? null : { deger: son.deger, nitel: son.nitel, uygun: son.uygun, kisi: adlar.get(son.kisiId) ?? null, zaman: son.zaman, kaynak: son.kaynak },
-    })),
+    olculer: satirlar.map(({ balon, son }) => {
+      const c = cevaplar(balon.id, son);
+      return {
+        balonId: balon.id, no: balon.no, nominal: balon.nominal, alt: balon.alt, ust: balon.ust, kritik: balon.kritik,
+        son: son === null || c.son === null ? null : { deger: son.deger, nitel: son.nitel, uygun: son.uygun, kisi: adlar.get(son.kisiId) ?? null, zaman: son.zaman, kaynak: son.kaynak, ...c.son },
+        yanlislar: c.yanlislar,
+      };
+    }),
   };
 }
 
