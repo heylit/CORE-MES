@@ -12,7 +12,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
   logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
-  logoSirasiniGeriAl, siparisLogoProjeKodu, siparisProjeBeklemesi, teklifLogoProjeKodu, teklifProjeBeklemesi,
+  logoSirasiniGeriAl, logoyaGidecekProjeler, siparisLogoProjeKodu, siparisProjeBeklemesi, teklifLogoProjeKodu, teklifProjeBeklemesi,
 } from '../siparisler/disari.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
 import type { KopruIstemcisi } from './kopru.ts';
@@ -20,7 +20,7 @@ import { sahteKopruAc } from './sahte-kopru.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 import { SATIS_PROJE_BEKLEME_MS } from './kurallar.ts';
 import { satisTuru, yeniSurecBellegi } from './servis.ts';
-import type { SatisKaynagi, SatisTurOrtami } from './servis.ts';
+import type { SatisKaynagi, SatisTurOrtami, TxAcan } from './servis.ts';
 import { SIPARIS_PROJESI_RET_BEKLEMESI_MS, TEKLIF_PROJESI_KAPALI, TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS, teklifProjesiTuru } from './teklif-projesi.ts';
 
 // 5126: proje Logo'da yokken satış siparişi durmaz; projesiz gider, proje açılınca kodu aynı siparişe yazılır. Ağ yalnız 127.0.0.1'deki sahte
@@ -280,9 +280,79 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
     assert.equal((await sira(s.sira)).kod, s.projeKodu);
   });
 
-  test('SP-13 Logo bağı kaldırılınca proje bilgisi de silinir: eski kaydın kodu yeni kayda taşınmaz', async () => {
-    const s = await projesizGitmis(350);
-    await projeTuru(351);
+  test('SP-13 cevabı kaybolan ilk gönderim elle bağlanınca da kod yazılır: sipariş "eskiden gitmiş" sayılmaz', async () => {
+    const s = await siparis();
+    const k: KopruIstemcisi = { ...kopru(), satisSiparisiAc: () => Promise.resolve({ tur: 'belirsiz', ileti: 'ORN cevap kayboldu' }) };
+    const o: SatisTurOrtami = { kopru: k, bellek: yeniSurecBellegi(), saat: () => sonra(360), kaynak, projeKurulumu: { son: KURULUM_YOK } };
+    for (let i = 0; i < 4; i += 1) await satisTuru(ortam.vt, o);
+    assert.equal((await sira(s.sira)).ref, null, 'cevap gelmedi');
+    const ref = (refSayac += 1) + 50_000;
+    // Kişi Logo'da açılmış siparişi arayıp bağlar (elle-bag.ts belgeBagla aynı sonucu yazar).
+    await ortam.vt.tx((db) => satisSiparisiLogoSonucu(db, s.sira, { kayitNo: String(ref), satirlar: [] }));
+    await projeLogoda(s.projeId);
+    const yazilan: unknown[] = [];
+    await projeTuru(361, { ...kopru(), satisSiparisiProjesiYaz: (r, g) => { yazilan.push([r, g]); return Promise.resolve({ tur: 'basarili', logicalRef: r, projeKodu: g.projectCode }); } });
+    assert.deepEqual(yazilan, [[ref, { number: s.no, projectCode: s.projeKodu, expectedProjectCode: null }]]);
+    assert.equal((await sira(s.sira)).kod, s.projeKodu);
+  });
+
+  test('SP-14 işi bitmiş sipariş çoğalınca turun sorgusu artmaz ve satırı kilitlenmez; kapanan siparişe yazılmaz', async () => {
+    const say = async (dk: number): Promise<number> => {
+      let n = 0;
+      const vt: TxAcan = { tx: (f) => ortam.vt.tx((db) => f(new Proxy(db, {
+        get: (h, ad, alici) => {
+          const d: unknown = Reflect.get(h, ad, alici);
+          if (typeof d !== 'function') return d;
+          return (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+        },
+      }))) };
+      await teklifProjesiTuru(vt, kopru(), sonra(dk));
+      return n;
+    };
+    const biten = [await projesizGitmis(370)];
+    await projeTuru(371);
+    const once = await say(372);
+    for (let i = 0; i < 5; i += 1) biten.push(await projesizGitmis(373));
+    await projeTuru(374);
+    for (const b of biten) assert.equal((await sira(b.sira)).kod, b.projeKodu);
+    assert.equal(await say(375), once);
+
+    const kapanan = await projesizGitmis(376);
+    const yazilacak = await projesizGitmis(376);
+    await ortam.sahip.sorgu("UPDATE siparisler_siparis SET durum = 'kapandi' WHERE id = $1", [kapanan.siparisId]);
+    const alinan = await ortam.vt.tx(async (db) => {
+      const x = await logoyaGidecekProjeler(db, 'siparis', sonra(377), (adaylar) => Promise.resolve(adaylar.map((a) => {
+        const b = [...biten, kapanan, yazilacak].find((y) => y.projeId === a.projeId);
+        return { ...a, kod: b?.projeKodu ?? 'ORN.HEDEF' };
+      })), 20);
+      // Başka bağlantı biten siparişin satırını beklemeden kilitleyebilir.
+      await ortam.sahip.sorgu('SELECT 1 FROM siparisler_logo_gonderim WHERE id = $1 FOR UPDATE NOWAIT', [biten[0]!.sira]);
+      return x.map((y) => y.id);
+    });
+    assert.equal(alinan.includes(yazilacak.sira), true);
+    assert.deepEqual([...biten, kapanan].filter((b) => alinan.includes(b.sira)), []);
+  });
+
+  test('SP-15 başlığında projesi olmayan sipariş tek bağlı projesiyle bulunur; bağlı proje birden çoksa yazılmaz', async () => {
+    const tek = await projesizGitmis(380);
+    const cok = await projesizGitmis(380);
+    const baslikProjesiniSil = (id: number) => ortam.sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE siparisler_siparis DISABLE TRIGGER USER');
+      await db.sorgu('UPDATE siparisler_siparis SET proje_id = NULL WHERE id = $1', [id]);
+      await db.sorgu('ALTER TABLE siparisler_siparis ENABLE TRIGGER USER');
+    });
+    await baslikProjesiniSil(tek.siparisId);
+    await baslikProjesiniSil(cok.siparisId);
+    await ortam.sahip.sorgu('INSERT INTO projeler_proje_siparis (proje_id, siparis_id, ana) VALUES ($1, $2, false)', [tek.projeId, cok.siparisId]);
+    await projeTuru(381);
+    assert.deepEqual(projeIstekleri(tek.ref).map((g) => (g as { projectCode: string }).projectCode), [tek.projeKodu]);
+    assert.deepEqual(projeIstekleri(cok.ref), []);
+  });
+
+  // Son test: sırası geri alınan sipariş kuyrukta kalır (giden kaydını elle bağ kaldırma siler).
+  test('SP-16 Logo bağı kaldırılınca proje bilgisi de silinir: eski kaydın kodu yeni kayda taşınmaz', async () => {
+    const s = await projesizGitmis(390);
+    await projeTuru(391);
     assert.equal(await ortam.vt.tx((db) => logoSirasiniGeriAl(db, 'siparis', s.sira)), true);
     const g = await sira(s.sira);
     assert.deepEqual([g.ref, g.kod, g.bekleme], [null, null, null]);

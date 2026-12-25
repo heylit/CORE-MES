@@ -1,7 +1,7 @@
 // Başka modüller (üretim emirleri: emir numarasındaki proje no) projeyi buradan alır. Fonksiyonlar çağıranın db'sini
 // kullanır, transaction açmaz, yetki denetlemez (denetim çağıran modülün ucundadır).
 export {
-  projeAdlari, projeKodAdlari, projeKodFirmalari, projeKodHaritasi, projeKoduIleBul, projeNo, projeOzeti as projeGetir, projeSecenekleri, siparisinProjeleri, siparisTerminiYansit as projeBitisiniSiparisTermineKaydir,
+  projeAdlari, projeKodAdlari, projeKodFirmalari, projeKodHaritasi, projeKoduIleBul, projeNo, projeOzeti as projeGetir, projeSecenekleri, siparisinProjeleri, siparisProjeBaglari, siparisTerminiYansit as projeBitisiniSiparisTermineKaydir,
   siparistenProjeAcDisari as siparistenProjeAc, projeyeSiparisEkleDisari as projeyeSiparisEkle,
 } from './servis.ts';
 export type { ProjeAyrintiOzeti, ProjeOzeti } from './servis.ts';

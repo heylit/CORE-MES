@@ -181,35 +181,25 @@ export async function teklifLogoBeklenenleri(db: Db, teklifIdler: readonly numbe
 export const teklifProjeBeklemesi = (db: Db, id: number, simdi: Date): Promise<Date> => sorgular.logoProjeBeklemesi(db, 'teklif', id, simdi);
 export const teklifLogoProjeKodu = (db: Db, id: number, kod: string | null): Promise<void> => sorgular.logoProjeKoduYaz(db, 'teklif', id, kod);
 export const siparisProjeBeklemesi = (db: Db, id: number, simdi: Date): Promise<Date> => sorgular.logoProjeBeklemesi(db, 'siparis', id, simdi);
-// Projesiz giden siparişin bekleme anı da yazılır: kodu sonradan yazılacak siparişi, Logo'daki projesi bilinmeyen eski siparişten bu ayırır.
-export async function siparisLogoProjeKodu(db: Db, id: number, kod: string | null, simdi: Date): Promise<void> {
-  if (kod === null) await sorgular.logoProjeBeklemesi(db, 'siparis', id, simdi);
-  await sorgular.logoProjeKoduYaz(db, 'siparis', id, kod);
-}
+export const siparisLogoProjeKodu = (db: Db, id: number, kod: string | null): Promise<void> => sorgular.logoProjeKoduYaz(db, 'siparis', id, kod);
 
 export interface SiparislerLogoProjesi {
   id: number; logoKayitNo: number; no: string;
   // Yazılacak kod (proje Logo'da) ve CORE'un Logo'daki belgede bildiği kod (yoksa projesiz).
   kod: string; bilinen: string | null; sonIstek: Date | null; hata: string | null;
 }
-// Proje kodu Logo'daki belgeden farklı olan satırlar (B3). hedef: belgenin projesinin Logo'da açılmış kodu (yoksa null; o satır atlanır).
-// Ayırmada en çok `sinir` satır "gönderimde" işaretlenir (A-1 kalıbı); işaretlenen her satır bu turda gönderilir.
-export type LogoProjeHedefi = (b: { projeId: number | null; siparisId: number | null }) => Promise<string | null>;
-export async function logoyaGidecekProjeler(
-  db: Db, tur: 'teklif' | 'siparis', simdi: Date, hedef: LogoProjeHedefi, ayir: { sinir: number } | null,
-): Promise<SiparislerLogoProjesi[]> {
-  const sonuc: SiparislerLogoProjesi[] = [];
-  const satirlar = await (tur === 'teklif' ? sorgular.logoTeklifProjeSatirlari : sorgular.logoSiparisProjeSatirlari)(db, simdi, ayir !== null);
-  for (const r of satirlar) {
-    const logoKayitNo = Number(r.logo_kayit_no);
-    if (!Number.isInteger(logoKayitNo) || logoKayitNo <= 0) continue;
-    const kod = await hedef({ projeId: r.proje_id, siparisId: r.siparis_id });
-    if (kod === null || kod === r.bilinen) continue;
-    if (ayir !== null && sonuc.length >= ayir.sinir) break;
-    if (ayir !== null) await sorgular.logoProjeGonderiliyor(db, tur, r.id, kod);
-    sonuc.push({ id: r.id, logoKayitNo, no: r.no, kod, bilinen: r.bilinen, sonIstek: r.son_istek, hata: r.hata });
-  }
-  return sonuc;
+// Proje kodu Logo'daki belgeden farklı olan satırlar (B3). hedef: sorulan projelerin Logo'da açılmış kodu (açılmamış olan dönmez, satırı atlanır).
+// Sorgu sayısı belge sayısından bağımsızdır; işi bitmiş belge kilitlenmez. En çok `sinir` satır "gönderimde" işaretlenir (A-1 kalıbı);
+// işaretlenen her satır bu turda gönderilir.
+export type LogoProjeAdayi = sorgular.LogoProjeAdayi;
+export type LogoProjeHedefi = (adaylar: readonly LogoProjeAdayi[]) => Promise<(LogoProjeAdayi & { kod: string })[]>;
+export async function logoyaGidecekProjeler(db: Db, tur: 'teklif' | 'siparis', simdi: Date, hedef: LogoProjeHedefi, sinir: number): Promise<SiparislerLogoProjesi[]> {
+  const adaylar = await sorgular.logoProjeAdaylari(db, tur, simdi);
+  const kodlar = adaylar.length === 0 ? [] : await hedef(adaylar);
+  if (kodlar.length === 0) return [];
+  const satirlar = await sorgular.logoProjeYazilacaklar(db, tur, simdi, kodlar, sinir);
+  for (const r of satirlar) await sorgular.logoProjeGonderiliyor(db, tur, r.id, r.kod);
+  return satirlar.map((r) => ({ id: r.id, logoKayitNo: Number(r.logo_kayit_no), no: r.no, kod: r.kod, bilinen: r.bilinen, sonIstek: r.son_istek, hata: r.hata }));
 }
 export const logoProjesiIstegi = (db: Db, tur: 'teklif' | 'siparis', id: number, simdi: Date): Promise<void> => sorgular.logoProjeIstegi(db, tur, id, simdi);
 export const logoProjesiSonucu = (
