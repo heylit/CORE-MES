@@ -17,6 +17,7 @@ import {
   katsayi, saatOku, saatYaz, sayi, simdi, terminAyari,
   taramaKapsami, taramaSecenekSayisi, tl, type KayitliPlan,
 } from './kurallar.ts';
+import { sureYaz } from '../satis/kurallar.ts';
 import type { EmirNo } from '../ortak/emir-no.ts';
 
 // Plan motorunu isteyen kartlar (zw-denge sDenge, zz10 ebFormHtml, zz11 btKart, zv-termin sTerminler). Kart eski düzeniyle yerinde durur;
@@ -161,7 +162,7 @@ export function PlanSecenekleriKarti({ degerlendir, yenile, ...o }: { degerlendi
   return (
     <DegerlendirmeKarti
       baslik="Plan seçenekleri" simge="layers" dugme="Seçenekleri hesapla" yeniden="Yeniden hesapla" yer="baslik" birincil
-      aciklama="Aynı veriyle termin önce, dengeli ve kâr önce üç plan kurulur; sonuçlar yan yana görünür. Müdür birini seçerse çubuk o konuma gelir ve plan çalışmaya alınır."
+      aciklama="Aynı veriyle termin önce, dengeli ve kâr önce üç plan kurulur; sonuçlar yan yana görünür. Müdür birini seçerse o plan çalışmaya alınır."
       istek={{ tur: 'plan-secenekleri' }} degerlendir={degerlendir} yenile={yenile}
     >
       {(c) => <PlanSecenekleri cevap={c} {...o} />}
@@ -360,7 +361,7 @@ export function PartiBolmeKarti({ c, p, degerlendir, yenile, emirNo = (j) => j, 
           ))}
         </div>
         <p className="tc-pys-kucuk">
-          {emirNo(s.id)}: {s.adet} adet, termin {gunYaz(D, saatOku(D, s.termin))}{T > 0.05 ? `, şimdi ${sayi(T, 1)} sa gecikiyor` : ', zamanında'}.
+          {emirNo(s.id)}: {s.adet} adet, termin {gunYaz(D, saatOku(D, s.termin))}{T > 0.05 ? `, şimdi ${sureYaz(T)} gecikiyor` : ', zamanında'}.
           {dar && ` Darboğaz adımı ${adim(dar.k)} (${yer(dar.m)}).`} Partiler {emirNo(s.id)}/1, /2 … adıyla ayrı iş emri olur; termin, öncelik ve malzeme oranı aynı kalır.
         </p>
         <p className="tc-pys-kucuk"><Simge ad="ruler" boyut="k" /> {adim(kural.k)} adımında en küçük parti {kural.qmin} adet{kural.kasa > 1 ? `, kasa ${String(kural.kasa)} adet` : ''}.</p>
