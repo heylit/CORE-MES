@@ -107,6 +107,10 @@ describe('5073 son adımda hepsi hatalı, kısmi karar, elle malzeme (gerçek Po
         await basla(k.id); await sayimYaz(k.id, 4); await sayimYaz(k.id, -5);
         assert.deepEqual(Object.values(await stok(k.ham)), elle === '45' ? [] : [elle === null ? 45 : 35], `elle ${String(elle)}, sayım geri alındı`);
         await sayimYaz(k.id, 9);
+        // Bir parçalık düzeltme önce elle verileni açar; stoğa yalnız elle malzemesiz işte döner.
+        await sayimYaz(k.id, -1);
+        assert.deepEqual(Object.values(await stok(k.ham)), elle === null ? [5] : [], `elle ${String(elle)}, bir parça geri alındı`);
+        await sayimYaz(k.id, 1);
         await bitir(k.id);
         await denkMi(k);
       }
