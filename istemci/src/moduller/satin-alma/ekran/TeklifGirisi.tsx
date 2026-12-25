@@ -1,4 +1,4 @@
-import { useReducer, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useReducer, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Dugme } from '../../../ortak/arayuz/index.ts';
 import { useAyrilmaUyarisi } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { otomatikKur, terminGunu, terminTabani, terminTarihi } from '../merkez/calc.ts';
@@ -54,6 +54,10 @@ const yeniSurum = (): number => { sonSurum += 1; return sonSurum; };
  *  kalmışsa tablo yana kayar, telefonda sütun tam görünür. */
 function sutunuGoster(kutu: HTMLElement): void {
   kutu.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  yanaKaydir(kutu);
+}
+// Tab, Enter ya da dokunmayla odaklanan kutu da yapışık sütunun altında kalmaz; dikeyde tarayıcının kendi kaydırması yeter.
+function yanaKaydir(kutu: HTMLElement): void {
   const kap = kutu.closest<HTMLElement>('.tc-tablo-kap'), hucre = kutu.closest<HTMLElement>('td');
   const yapisik = [...(hucre?.parentElement?.children ?? [])].filter((x) => x !== hucre && getComputedStyle(x).position === 'sticky');
   if (kap && hucre && yapisik.length) {
@@ -167,7 +171,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
         <input key={`${String(kurulum)}-f-${kalemId}`} className="tc-alan-kutu sa-tt-sayi" inputMode="decimal" defaultValue={numIn(sutun.prices[kalemId] ?? null)}
           aria-label={`${k?.name ?? ''}: ${ad} birim fiyat`} aria-invalid={hatali('fiyat', kalemId)} placeholder="Fiyat yok"
           data-tg-sutun={0} data-tg-alan="fiyat" data-tg-kalem={kalemId}
-          onKeyDown={gecis} onPaste={(e) => { yapistir(e, kalemId); }}
+          onKeyDown={gecis} onFocus={(e) => { yanaKaydir(e.currentTarget); }} onPaste={(e) => { yapistir(e, kalemId); }}
           onChange={(e) => { const v = parseNum(e.target.value); if (v === null) delete sutun.prices[kalemId]; else sutun.prices[kalemId] = v; dokunuldu(); }} />
         {kademe > 0 && <small>{`${String(kademe)} kademe, ayrıntıda`}</small>}
       </>
@@ -175,6 +179,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
   };
   const ortak = (alan: string, satirAdi: string) => ({
     key: `${String(kurulum)}-${alan}`, 'aria-label': `${ad}: ${satirAdi}`, 'aria-invalid': hatali(alan), 'data-tg-sutun': 0, 'data-tg-alan': alan, onKeyDown: gecis,
+    onFocus: (e: FocusEvent<HTMLElement>) => { yanaKaydir(e.currentTarget); },
   });
   const yaz = (alan: GirisAlani, deger: string | boolean) => { alanaYaz(sutun, alan, deger, parseNum); dokunuldu(); };
   const paraKutusu = (): ReactNode => {
@@ -223,7 +228,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
     <section className="sa-tt-giris-cubuk" aria-label="Teklif girişi">
       <span className={hata && !iptalUyarisi ? 'sa-tt-not sa-tt-giris-hata' : 'sa-tt-not'} aria-live="polite">
         {iptalUyarisi ? 'Kaydedilmemiş fiyatlar var. Kapatmak için tekrar basın.' : hata ? (hata.sutun >= 0 ? `${ad}: ${hata.mesaj.replace(/^\d+\. sütun(da|:) /, '')}` : hata.mesaj)
-          : <>{`${ad}: fiyatları ve şartları girin.`}<span className="sa-tt-giris-ipucu"> Excel'den kopyalanan fiyat bloğu bir fiyat kutusuna yapıştırılır.</span></>}
+          : <>{`${ad}: fiyatları KDV hariç girin.`}<span className="sa-tt-giris-ipucu"> Excel'den kopyalanan fiyat bloğu bir fiyat kutusuna yapıştırılır.</span></>}
       </span>
       <span className="sa-tt-eylem">
         <Dugme simge="file" onClick={pdfOku}>PDF'ten oku</Dugme>

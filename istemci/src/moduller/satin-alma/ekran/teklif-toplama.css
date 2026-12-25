@@ -51,6 +51,8 @@
 /* Odaklanan kutu yapışık başlığın ve alttaki kaydet çubuğunun altında kalmaz. */
 .sa-tt-giris [data-tg-sutun] { scroll-margin-block: calc(var(--menu-serit) * 1.5); }
 .sa-tt-giris .tc-alan-kutu { background: var(--panel-solid); inline-size: 100%; min-inline-size: var(--kart-baslik-enaz); }
+/* Girişte tek renkli sütun yazılandır; seçili tedarikçide yalnız kenar çizgisi kalır. */
+.sa-teklif-toplama .sa-tt-giris .tc-tablo-kap[data-kaydir] .tc-tablo td[data-sutun^="f-"]:has(> .sa-tt-secili) { background: var(--panel-solid); }
 .sa-tt-giris-hucre, .sa-tt-giris-alan { inline-size: 100%; }
 .sa-tt-giris-alan { display: grid; }
 .sa-tt-giris-alan small { color: var(--muted); }

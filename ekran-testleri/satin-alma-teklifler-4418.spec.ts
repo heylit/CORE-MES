@@ -142,6 +142,10 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await tasmaYok(page);
     await page.getByRole('textbox', { name: 'ORN-MIL-Ø40: ORN Çelik Ticaret birim fiyat' }).fill('412,5');
     await page.getByRole('textbox', { name: 'ORN-LAMA-20x5: ORN Çelik Ticaret birim fiyat' }).fill('96');
+    // Tablo elle kaydırılmışken odaklanan kutu da ekrana gelir.
+    await tablo.evaluate((t) => { const k = t.closest('.tc-tablo-kap')!; (document.activeElement as HTMLElement).blur(); k.scrollLeft = k.scrollWidth; });
+    await page.getByRole('textbox', { name: 'ORN Çelik Ticaret: Vade (gün)' }).evaluate((k: HTMLElement) => { k.focus({ preventScroll: true }); });
+    await sutunGorunur(page);
     await cubuk.getByRole('button', { name: 'Teklifi kaydet' }).click();
     await expect(cubuk).toHaveCount(0);
     await expect.poll(() => yazilan.length).toBe(1);
