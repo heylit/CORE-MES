@@ -1544,6 +1544,12 @@ export async function adimdakiAdet(db: Db, isEmriId: number, emirAdedi: number):
   return adim === undefined ? emirAdedi : dalBasiAdedi(emirAdedi, adim);
 }
 
+// Adımda hatalı ayrılıp kolu henüz kapanmamış parça (parça sayan kolda emrin adedi düşmez; acilanParcaKolu).
+export async function acikKolaAyrilan(db: Db, isEmriId: number): Promise<number> {
+  const [adim] = await s.isEmirleriBul(db, [isEmriId]);
+  return adim === undefined ? 0 : kolaAyrilan((await s.parcaKollariGetir(db, [adim.uretimEmriId])).filter((k) => k.acik), adim);
+}
+
 // adimaGiren'in okumaları. Tekil: her çağrı kendi sorgusunu atar (yazan komut güncel hâli görür). Toplu: verilen emirlerin hepsi ilk
 // istekte bir kez okunur; yalnız arada yazmayan okuma (liste, emir ayrıntısı) kullanır, sorgu sayısı emir ve adım sayısıyla büyümez.
 interface GirenOkumasi {
