@@ -284,7 +284,8 @@ describe('siparisler liste araması (gerçek PostgreSQL, gerçek giriş)', () =>
       return x;
     };
     const t1 = await donustur(await komut(await ver(ilk, '90'), 'kabul', { surumNo: 1 }), 'ORN-S-10');
-    const t2 = await donustur(await komut(await ver(await ver(orta, '1200'), '5'), 'kabul', { surumNo: 1 }), 'ORN-S-2');
+    // Fiyatı düşen sürüm onay ister (4935).
+    const t2 = await donustur(await komut(await komut(await ver(await ver(orta, '1200'), '5'), 'iskonto-onayla', {}), 'kabul', { surumNo: 1 }), 'ORN-S-2');
     const rfq = async (no: string) => (await tamam<{ id: number }>(gonder('/siparisler/rfq/ekle', { firmaId: g, musteriRfqNo: no, konu: 'Deneme', kalemler: [{ tanim: 'Deneme', miktar: '1' }] }))).id;
     for (const [x, p, r] of [[t1, zimba.id, await rfq('ORN-R-10')], [t2, cizgi.id, await rfq('ORN-R-2')], [t3, null, null]] as const) {
       await o().sahip.sorgu('UPDATE siparisler_teklif SET proje_id = $2, rfq_id = $3 WHERE id = $1', [x.id, p, r]);

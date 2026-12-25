@@ -85,3 +85,17 @@ export async function hazirligiTamamlananEmirler(db: Db, emirIdleri: readonly nu
   );
   return new Set(satirlar.map((r) => r.id));
 }
+
+// 4895: sipariş adedi değişirken kalemlere bağlı bütün emirler (iptal, telafi ve rework dahil) kimlik sırasıyla kilitlenir.
+export function kalemlerinEmirleriniKilitle(db: Db, satirIdleri: readonly number[]): Promise<{ id: number }[]> {
+  return db.sorgu('SELECT id FROM uretim_emri WHERE siparis_satiri_id = ANY($1::int[]) ORDER BY id FOR UPDATE', [[...satirIdleri]]);
+}
+
+// 4309 D2: verilen emirleri besleyen, iptal olmayan alt parça emirleri.
+export function besleyenAcikEmirler(db: Db, emirIdleri: readonly number[]): Promise<{ besledigiEmirId: number; no: string; adet: number }[]> {
+  return db.sorgu(
+    `SELECT besledigi_emir_id AS "besledigiEmirId", emir_no AS no, adet FROM uretim_emri
+      WHERE besledigi_emir_id = ANY($1::int[]) AND durum <> 'iptal' ORDER BY id`,
+    [[...emirIdleri]],
+  );
+}

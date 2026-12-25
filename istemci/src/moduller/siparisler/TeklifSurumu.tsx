@@ -1,6 +1,7 @@
 import type { TeklifAyrintiCevabi, TeklifSurumuCevabi as Surum } from '#paylasilan/sozlesme/siparisler.ts';
 import { Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni } from './gorunum.ts';
+import { KalemAdi } from './KalemAdi.tsx';
 import { girilenFiyat, kalemMiktarMetni, satisBirimiKisa, satisIskontolu } from './satis-birimi.ts';
 
 const birimli = (metin: string, s: { siparisBirimi: { ad: string } | null }): string => (s.siparisBirimi === null || metin === '—' ? metin : `${metin} / ${satisBirimiKisa(s.siparisBirimi.ad)}`);
@@ -68,7 +69,7 @@ export function SurumKosullari({ surum, fiyatGorur, gecerlilikYok = false }: { s
 export function TeklifSurumu({ teklif, surum, kabul }: { teklif: TeklifAyrintiCevabi; surum: Surum; kabul: boolean }) {
   const fiyatGorur = useFiyatGorur();
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'tanim', baslik: 'Kalem', hucre: (s) => s.tanim },
+    { anahtar: 'tanim', baslik: 'Kalem', hucre: (s) => <KalemAdi s={s} /> },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (s) => kalemMiktarMetni(s) },
     ...surumFiyatSutunlari(teklif, surum, fiyatGorur),
   ];

@@ -82,7 +82,7 @@ describe('Hazırla adımı: sevke hazır liste', () => {
     await waitFor(() => expect(yazmalar(istekler).length).toBe(1));
     const yazma = yazmalar(istekler)[0]!;
     expect(yazma.yol).toBe('/sevkiyat/bekleyenler/8/ise-cevir');
-    expect(yazma.govde).toMatchObject({ tarih: TARIH, tur: 'teslimat', birakisNoktasiId: 3, alisNoktasiId: null, paletSayisi: 1, agirlikKilogram: 0 });
+    expect(yazma.govde).toMatchObject({ tarih: TARIH, tur: 'teslimat', birakisNoktasiId: 3, alisNoktasiId: null, paletSayisi: null, agirlikKilogram: null });
   });
 
   it('4734: siparişli ürün müşterisi ve noktasıyla seçilir, formda nokta dolu gelir; müşterinin noktası yoksa nedeni yazar, siparişsiz üründe yazmaz', async () => {

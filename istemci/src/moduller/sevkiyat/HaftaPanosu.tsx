@@ -161,7 +161,8 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
       if (o && o.anahtar === e.dataTransfer.getData(SURUKLE_TURU)) tasi(o, g);
     },
   });
-  const acikSayisi = (y: KalemYonu) => (veri?.ogeler ?? []).filter((o) => o.yon === y && o.durum !== 'tamamlandi').length;
+  // Gün sütunu tamamlananı da sayar; başlık ikisini ayrı yazar ki sayılar tutsun.
+  const yonSayisi = (y: KalemYonu, biten: boolean) => (veri?.ogeler ?? []).filter((o) => o.yon === y && (o.durum === 'tamamlandi') === biten).length;
 
   const baslik = (gun: HaftaGunu, i: number, gidis: number, gelis: number, dugme: boolean) => {
     const ic = (
@@ -201,7 +202,7 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
         <div className="tc-hf-yonler" role="group" aria-label="Yön">
           {YONLER.map((y) => (
             <Dugme key={y} className="tc-hf-cip" data-yon={y} aria-pressed={yonler.has(y)} simge={YON[y].simge} onClick={() => yonAc(y)}>
-              {YON[y].ad} <span className="mono">{veri ? acikSayisi(y) : '–'}</span>
+              {YON[y].ad} <span className="mono">{veri ? yonSayisi(y, false) : '–'}</span>{yonSayisi(y, true) > 0 && <span className="tc-hf-biten">{`${String(yonSayisi(y, true))} tamamlandı`}</span>}
             </Dugme>
           ))}
         </div>

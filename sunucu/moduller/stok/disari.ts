@@ -629,6 +629,8 @@ export async function emrinPartiBelgeleri(db: Db, emirId: number): Promise<Sipar
 // (kablolama.ts). Sipariş verisini çağıran verir; yetkiyi siparişin komutu korur.
 export const siparisAyirmalariniEsitle = (db: Db, kisiId: number, g: servis.SiparisAyirmaGirdisi) => servis.siparisAyirmalariniEsitle(db, kisiId, g);
 export type { SiparisAyirmaGirdisi } from './servis.ts';
+// 4895: sipariş adedi penceresinin okuması; yazmaz.
+export const siparisSatirininAyirmasi = (db: Db, siparisSatiriId: number) => servis.siparisSatirininAyirmasi(db, siparisSatiriId);
 
 // ---- Takımhane (kart 3613) -----------------------------------------------------------------------------------------------------
 // Takım bakiyesi Stok'tadır; Takımhane yalnız bu işlevlerle okur ve çıkış, iade yazar. Yetkiyi çağıran korur.

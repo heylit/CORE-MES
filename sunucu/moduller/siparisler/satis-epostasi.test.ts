@@ -132,12 +132,12 @@ describe('SIP-EP-1 (4686) satış teklifi ve siparişi e-postaları (gerçek Pos
     assert.equal(t.durum, 'onay-bekliyor');
     assert.deepEqual(await satirlar('teklif-verildi'), []);
     const bekleyen = await satirlar('iskonto-onay-bekliyor');
-    assert.deepEqual([bekleyen[0]?.baslik, bekleyen[0]?.kayitNo, bekleyen[0]?.ayrinti?.firma, bekleyen[0]?.ayrinti?.islemYapan], ['Satış teklifi iskonto onayı bekliyor', t.no, 'ORN Müşteri', hazirlayan.ad]);
+    assert.deepEqual([bekleyen[0]?.baslik, bekleyen[0]?.kayitNo, bekleyen[0]?.ayrinti?.firma, bekleyen[0]?.ayrinti?.islemYapan], ['Satış teklifi onay bekliyor', t.no, 'ORN Müşteri', hazirlayan.ad]);
     assert.doesNotMatch(JSON.stringify(bekleyen), /777|"15|%15/);
     t = await komut(mudur, t, 'iskonto-onayla');
     assert.equal(t.durum, 'verildi');
     assert.deepEqual((await satirlar('teklif-verildi')).map((x) => [x.kisiId, x.ayrinti?.islemYapan]), [[hazirlayan.id, mudur.ad], [satis.id, mudur.ad]]);
-    assert.deepEqual((await satirlar('iskonto-onaylandi')).map((x) => [x.kisiId, x.baslik]), [[hazirlayan.id, 'Satış teklifinin iskontosu onaylandı']]);
+    assert.deepEqual((await satirlar('iskonto-onaylandi')).map((x) => [x.kisiId, x.baslik]), [[hazirlayan.id, 'Satış teklifi onaylandı']]);
   });
 
   test('teklif siparişe dönünce haber siparişin numarasıyla gider, teklif no bağlı kayıttır; onay, iptal kalemleriyle gider, iptal nedeni yazılmaz', async () => {

@@ -4,7 +4,7 @@ import { uc } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
-  aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, dagitGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
+  aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, belgeNolariCevabi, belgeNolariGovdesi, dagitGovdesi, durakPaletiGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
   isBelgeNoGovdesi, isDurumuGovdesi, isGovdesi, isGuncelleGovdesi, iseCevirGovdesi, kaydetGovdesi, firmaAramaCevabi, firmaAramaSorgusu, konumOnerisiCevabi, konumOnerisiSorgusu, noktaCevabi, noktaGovdesi, noktaGuncelleGovdesi, noktalarCevabi, onayGovdesi, ozetCevabi, tarihParametresi, tekRotaCevabi, tekRotaSorgusu,
   trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi,
   tumIslerCevabi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
@@ -13,6 +13,8 @@ import { fazlaAyrintisiCevabi, satisFazlaDogruGovdesi, satisFazlaSorgusu } from 
 import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { aracMaliyetsiz, DEPO_SERBEST_ISLEMI, gunPlaniMaliyetsiz, korunanOranlar, MALIYET_OKUMA, SERBEST_BIRAKMA_ISLEMLERI, tekRotaMaliyetsiz } from './kurallar.ts';
 import { kisiselVeriAnahtari } from './kimlik-sifre.ts';
+import { eksikListelerCevabi, kontrolKaydedildiCevabi, kontrolKaydiGovdesi, kontrolListesiCevabi, kontrolListesiSorgusu, kontrolMaddeleriCevabi, kontrolMaddeleriGovdesi, kontrolMaddeleriSorgusu } from '#paylasilan/sozlesme/sevkiyat-kontrol.ts';
+import * as kontrol from './kontrol-listesi.ts';
 import * as servis from './servis.ts';
 import type { HaritaKaynagi } from './servis.ts';
 import * as tumIsler from './tum-isler.ts';
@@ -176,13 +178,41 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
       isle: async ({ db, parametre, govde }) => ({ is: await servis.isBelgeNoYaz(db, parametre.id, govde) }),
     }),
     uc({
+      yontem: 'POST', yol: '/sevkiyat/isler/belge-no', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, govde: belgeNolariGovdesi, cevap: belgeNolariCevabi,
+      isle: async ({ db, govde }) => ({ isler: await servis.belgeNolariYaz(db, govde.isler) }),
+    }),
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/isler/durak-paleti', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, govde: durakPaletiGovdesi, cevap: belgeNolariCevabi,
+      isle: async ({ db, govde }) => ({ isler: await servis.durakPaletiYaz(db, govde) }),
+    }),
+    uc({
       yontem: 'POST', yol: '/sevkiyat/isler/:id/iptal-et', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: idParametresi, cevap: isCevabi,
-      isle: async ({ db, parametre }) => ({ is: await servis.isIptalEt(db, parametre.id) }),
+      isle: async ({ db, parametre }) => {
+        const is = await servis.isIptalEt(db, parametre.id), uyarilar = await servis.ortakIrsaliyeUyarisi(db, parametre.id);
+        return { is, ...(uyarilar.length > 0 ? { uyarilar } : {}) };
+      },
     }),
 
     uc({
-      yontem: 'POST', yol: '/sevkiyat/isler/:id/durum', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, parametre: idParametresi, govde: isDurumuGovdesi, cevap: isCevabi,
-      isle: ({ db, parametre, govde, kullanici }) => servis.isDurumuDegistir(db, parametre.id, govde, kullanici.id),
+      yontem: 'POST', yol: '/sevkiyat/isler/:id/durum', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: idParametresi, govde: isDurumuGovdesi, cevap: isCevabi,
+      isle: ({ db, parametre, govde, kullanici, gunluk }) => servis.isDurumuDegistir(db, parametre.id, govde, kullanici.id, gunluk),
+    }),
+
+    // ---------- kontrol listesi (4935, SVK-6 a) ----------
+    uc({
+      yontem: 'GET', yol: '/sevkiyat/kontrol-listesi', yetki: 'sevkiyat.oku', sorgu: kontrolListesiSorgusu, cevap: kontrolListesiCevabi,
+      isle: ({ db, sorgu }) => kontrol.kontrolListesi(db, sorgu),
+    }),
+    uc({ yontem: 'GET', yol: '/sevkiyat/kontrol-listesi/eksikler', yetki: 'sevkiyat.oku', cevap: eksikListelerCevabi, isle: ({ db }) => kontrol.eksikListeler(db) }),
+    // Listeyi durakta teslimi yazan (sevkiyat.is-yaz) ya da kapıdan malı veren depocu (stok.cikis) doldurur.
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/kontrol-listesi', yetki: { biri: ['sevkiyat.is-yaz', 'stok.cikis'] }, tekrarKorumali: true, kilitlenmedeYinele: true, govde: kontrolKaydiGovdesi, cevap: kontrolKaydedildiCevabi,
+      isle: async ({ db, kullanici, govde, gunluk }) => { await kontrol.kontrolKaydet(db, kullanici.id, govde, gunluk); return { kaydedildi: true as const }; },
+    }),
+    uc({ yontem: 'GET', yol: '/sevkiyat/kontrol-maddeleri', yetki: { biri: ['sevkiyat.oku', 'stok.cikis'] }, sorgu: kontrolMaddeleriSorgusu, cevap: kontrolMaddeleriCevabi, isle: ({ db, sorgu }) => kontrol.kontrolMaddeleri(db, sorgu.kalemId) }),
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/kontrol-maddeleri', yetki: 'sevkiyat.tanim-yaz', tekrarKorumali: true, govde: kontrolMaddeleriGovdesi, cevap: kontrolMaddeleriCevabi,
+      isle: ({ db, kullanici, govde }) => kontrol.kontrolMaddeleriniKaydet(db, kullanici.id, govde),
     }),
 
     uc({ yontem: 'GET', yol: '/sevkiyat/ozet', yetki: 'sevkiyat.oku', cevap: ozetCevabi, isle: ({ db }) => servis.ozet(db) }),

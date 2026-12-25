@@ -9,7 +9,7 @@ afterEach(cleanup);
 const satir = (x: Partial<TeslimPerformansiSatiri>): TeslimPerformansiSatiri => ({
   anahtar: 's1', belgeId: 9, belgeNo: 'ORN-SIP-1', kalemSira: 1, takvimSira: null, firma: { id: 4, ad: 'ORN-Müşteri A' },
   malzeme: { no: 3, kod: 'ORN-GOVDE', ad: null }, miktar: '100', termin: '2026-12-01', fiiliGun: '2026-11-29', teslimEdilen: '100',
-  sapmaGun: -2, otd: 'evet', inFull: 'evet', otif: 'evet', kokNeden: null, ...x,
+  sapmaGun: -2, otd: 'evet', inFull: 'evet', otif: 'evet', suruyor: false, kokNeden: null, ...x,
 });
 const oran = (evet: number, payda: number) => ({ evet, payda, oran: payda === 0 ? null : evet / payda });
 const CEVAP: TeslimPerformansiCevabi = {
@@ -63,6 +63,16 @@ describe('Teslim performansı görünümü', () => {
     expect(screen.getAllByText('60,5 / 100').length).toBeGreaterThan(0);
     expect(screen.getAllByText('+3 gün').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Müşteri').length).toBeGreaterThan(0);
+  });
+
+  it('4935: termini gelmemiş kısmi sevk üç ölçüde "Sürüyor" yazar, "Beklemede" yazmaz; kök neden istenmez', () => {
+    const cevap = { ...CEVAP, satirlar: [satir({ teslimEdilen: '40', termin: '2026-12-20', sapmaGun: null, otd: 'beklemede', inFull: 'beklemede', otif: 'beklemede', suruyor: true })] };
+    render(<TeslimPerformansiGorunumu cevap={cevap} yukleniyor={false} hata={null} firmaBasligi="Müşteri" />);
+    expect(screen.getAllByText('OTIF: Sürüyor').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Sürüyor')).toHaveLength(2);
+    expect(screen.queryByText(/: Beklemede/)).toBeNull();
+    expect(screen.queryByText('Seçilmedi')).toBeNull();
+    expect(screen.getAllByText('40 / 100').length).toBeGreaterThan(0);
   });
 
   it('satıra basınca satır verilir; boş dönemde ileti, değerlendirilen yoksa oranlar tire', () => {

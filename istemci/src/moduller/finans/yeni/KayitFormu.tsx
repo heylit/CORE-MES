@@ -295,6 +295,10 @@ function SiparisAlanlari({ d, dg, V }: GovdeOzellikleri) {
   const DURUM: Record<string, string> = { onayli: 'Onaylı', kapandi: 'Kapandı' };
   const SEVK: Record<string, string> = { havuzda: 'Bekliyor', planlandi: 'Planlandı', yolda: 'Yolda', tamamlandi: 'Teslim edildi' };
   // 4720: firmanın depodan aldığı ürünün işi yoktur; faturası kalemine bağlanır.
+  // 4935: aynı irsaliyeyle giden iki sevk, miktarı ve kalemiyle ayırt edilir; dar ekranda satırın sonu kesilir, ikisi başta yazar.
+  const kalemi = (s: { adet: string | null; malzemeAd: string | null; birim: string | null }) => [
+    s.adet === null ? null : `${Number(s.adet).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} ${s.birim ?? 'adet'}`, s.malzemeAd,
+  ].filter(Boolean).map((x) => ` · ${x}`).join('');
   const sevkFaturasi = (s: { id: number | null; kalemId: number | null }) =>
     V.belgeler.find((b) => b.tur === 'fatura' && b.durum !== 'iptal' && (s.id === null ? b.sevkKalemiId === s.kalemId : b.sevkiyatIsiId === s.id)) ?? null;
   return (
@@ -311,7 +315,7 @@ function SiparisAlanlari({ d, dg, V }: GovdeOzellikleri) {
           const deger = s.id === null ? firmaSevkiDegeri(s.kalemId!) : String(s.id);
           return (
             <option key={deger} value={deger} disabled={fat !== null}>
-              {`${kisaTarih(s.tarih)}${s.belgeNo ? ' · ' + s.belgeNo : ''} · ${s.id === null ? `Firma aldı · ${Number(s.adet).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} adet` : SEVK[s.durum] ?? s.durum}${fat ? ' · Faturalandı' + (fat.belgeNo ? ` (${fat.belgeNo})` : '') : ''}`}
+              {`${kisaTarih(s.tarih)}${s.belgeNo ? ' · ' + s.belgeNo : ''}${kalemi(s)} · ${s.id === null ? 'Firma aldı' : SEVK[s.durum] ?? s.durum}${fat ? ' · Faturalandı' + (fat.belgeNo ? ` (${fat.belgeNo})` : '') : ''}`}
             </option>
           );
         })}

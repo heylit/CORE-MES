@@ -5,7 +5,7 @@ import type { LogodakiSatirlarCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { SiparisAyrintisi, SiparisSatiri } from '#paylasilan/sozlesme/siparisler.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import {
-  AsamaSeridi, BilgiListesi, GitBaglantisi, LogoBagi, LogodanIsareti, CokSatir, Dugme, DurumKutusu, Kart, KilitliDeger, KilitliSutunNotu, KlasorBaglantisi, OnayPenceresi, Rozet, SayfaBasligi as TamBaslik, Sekmeler, Tablo, YETKI_ADI,
+  AsamaSeridi, BilgiListesi, GitBaglantisi, LogoBagi, LogodanIsareti, CokSatir, Dugme, DurumKutusu, Kart, KilitliDeger, KilitliSutunNotu, KlasorBaglantisi, OnayPenceresi, Rozet, SayfaBasligi as TamBaslik, Sekmeler, Tablo, YETKI_ADI, Bant,
   useBildirim, type MenuOgesi, type Sekme, type Sutun, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -18,7 +18,7 @@ import { LogodakiSatirBilgisi } from './LogodakiSatir.tsx';
 import { SiparisCrmUyarisi, SiparisLogoRozeti } from './MusteriCrm.tsx';
 import { SiparisCarpani } from './SiparisCarpani.tsx';
 import { SiparisProjeleri } from './SiparisProjeleri.tsx';
-import { AkisTablosu, AsamaRozeti, KalemFazlasi, SiparisFazlasi, adimlar, sevkiIzlenir, useSiparisAkisi, type FazlaKalem } from './SiparisAkisi.tsx';
+import { AkisTablosu, AsamaRozeti, KalemFazlasi, SEVKI_BILINMEYEN, SiparisFazlasi, adimlar, sevkiIzlenir, teslimatBiliniyor, useSiparisAkisi, type FazlaKalem } from './SiparisAkisi.tsx';
 import { IptalEngeli } from './IptalEngeli.tsx';
 import { SiparisSurumleri, useSiparisSurumleri } from './SiparisSurumleri.tsx';
 import { SiparisFormuPenceresi } from './SiparisFormuPenceresi.tsx';
@@ -68,8 +68,10 @@ const GEREKCELI: ReadonlySet<Komut> = new Set(['iptal', 'onay-geri-al']);
 // SIP-41: eksik listesi ve gerekçe. Eksikler okunamadıysa gerekçe alanı yine açıktır; kapatmada sunucu denetler.
 function KapanisEksikleri({ akis, neden, nedenYaz }: { akis: ReturnType<typeof useSiparisAkisi>; neden: string; nedenYaz: (n: string) => void }) {
   const eksik = akis.data?.kapanisEksikleri;
-  if (eksik !== undefined && eksik.length === 0) {
-    return <p className="tc-sp-bildirim tc-sp-bildirim-tamam" role="status"><strong>Teslimat ve fatura tamam</strong> Sipariş doğrudan kapanır.</p>;
+  if (akis.data !== undefined && akis.data.kapanisEksikleri.length === 0) {
+    return teslimatBiliniyor(akis.data)
+      ? <p className="tc-sp-bildirim tc-sp-bildirim-tamam" role="status"><strong>Teslimat ve fatura tamam</strong> Sipariş doğrudan kapanır.</p>
+      : <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status"><strong>Fatura tamam</strong> {SEVKI_BILINMEYEN}</p>;
   }
   return (
     <>
@@ -238,6 +240,7 @@ export function SiparisAyrinti() {
   const geriAlGorunur = !arsivde && s.durum === 'onayli' && (onaylayabilir || yazabilir);
   const akisVeri = akis.data;
   const iptalEngelli = komut === 'iptal' && akisVeri != null && akisVeri.iptalEngeli !== null;
+  const kapanisHazir = s.durum === 'onayli' && !arsivde && akisVeri?.fatura === 'tam' && akisVeri.kapanisEksikleri.length === 0;
   const akisKalemi = new Map((akisVeri?.kalemler ?? []).map((k) => [k.id, k]));
   // Sevki ölçülen kalem (kapanış eksikleriyle aynı kural): üretilen kart ya da stoktan / satın alınarak karşılanan kalem.
   const sevki = (m: SiparisSatiri) => {
@@ -368,12 +371,18 @@ export function SiparisAyrinti() {
           <strong>Taslak sipariş</strong>{' '}
           {emreBagliVar
             ? 'Üretim emri, satın alma talebi ya da sevk işi açılmış kalemlerde yalnız termin değişir; yeniden onaylanana kadar bu siparişten proje ya da emir açılmaz.'
-            : 'Onaylanana kadar düzenlenebilir; onaylanınca satırlar değişmez.'}
+            : 'Onaylanana kadar düzenlenebilir; onaydan sonra değişiklik yeni sürümle yapılır.'}
           {!onaylayabilir && <> {ONAYLAYAN_BILGISI}</>}
         </p>
       )}
       {s.durum === 'onayli' && !arsivde && logodakiHal?.hal === 'kapandi' && (
         <p className="tc-sp-ipucu" role="status"><strong>Logo'da kapandı</strong> Burada açık kalır; iş bittiyse "Tamamlandı olarak kapat" ile kapatılır.</p>
+      )}
+      {kapanisHazir && (
+        <Bant ton="tamam" baslik={teslimatBiliniyor(akisVeri) ? 'Teslimat ve fatura tamam' : 'Fatura tamam'}>
+          {!teslimatBiliniyor(akisVeri) && `${SEVKI_BILINMEYEN} `}
+          {onaylayabilir ? 'Sipariş “Tamamlandı olarak kapat” ile kapatılabilir; o zamana kadar açık siparişlerde kalır.' : 'Siparişi, onay yetkisi olan kişi kapatır; o zamana kadar açık siparişlerde kalır.'}
+        </Bant>
       )}
       {arsivde && s.arsiv && <p className="tc-sp-ipucu" role="status"><strong>Sipariş arşivde</strong> Listede yalnız Arşiv sekmesinde görünür.</p>}
       {s.durum === 'iptal'

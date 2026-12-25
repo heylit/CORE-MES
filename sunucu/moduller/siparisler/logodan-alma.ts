@@ -164,8 +164,8 @@ export async function logodanTeklifAc(
   const fiyatlar = acilan.satirlar.map((s, i) => ({ satirId: s.id, birimFiyat: g.birimFiyatlar[i] ?? '0' }));
   const teklif = await surumVer(db, kullanici, acilan.id, {
     surum: acilan.surum, fiyatlar, iskontoOrani: '0', kdvOrani: g.kdvOrani, teslimGun: null, odemeKosulu: null, gecerlilik: g.gecerlilik,
-    aciklama: g.aciklama, terminTarihi: null, planTaslagi: null,
-  });
+    aciklama: g.aciklama, terminTarihi: null, gerekce: null, planTaslagi: null,
+  }, true);
   const surumNo = teklif.sonSurumNo ?? 1;
   const refler = Object.fromEntries(acilan.satirlar.map((s, i) => [String(s.id), String(g.satirKayitNolari[i])]));
   const sira = await kisitKorumali({ siparisler_logo_gonderim_alinan_kayit: LOGODAN_ALINMIS },

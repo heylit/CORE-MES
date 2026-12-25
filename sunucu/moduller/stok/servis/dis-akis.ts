@@ -1,4 +1,5 @@
 import { type Db } from '#cekirdek/db.ts';
+import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
@@ -9,7 +10,7 @@ import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { acikSevkFaturaNolari } from '../../finans/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
-import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, kalemlerinSatirlariniKilitle, urunKalemininEmri } from '../../sevkiyat/disari.ts';
+import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, kalemlerinSatirlariniKilitle, ortakIrsaliyeUyarisi, urunKalemininEmri } from '../../sevkiyat/disari.ts';
 import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
 import { bolunmeAilesi, dogrudanSevkHedefi, emirAdimlari, firmadaYetmez, emirDurumlari, emriStoktanOnceKilitle, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonFirmadaki, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari, fasonDonusAcigi } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
@@ -1379,7 +1380,7 @@ async function urunEmriniKilitle(db: Db, kalemId: number): Promise<void> {
   if (emirId !== null) await sevkIcinEmriKilitle(db, emirId);
 }
 // 4819: satış satırının kilidi kalemden ve stoktan önce alınır; sipariş düzenlemesi de aynı sırayla yürür (kablolama/siparisler.ts).
-export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: DepoCikisGovdesi = {}): Promise<DepoCikisCevabi> {
+export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: DepoCikisGovdesi = {}, gunluk?: Gunluk): Promise<DepoCikisCevabi> {
   const gorulenAdet = g.adet;
   const fasonAdimi = await hareketsizFasonAdimi(db, kalemId);
   if (fasonAdimi !== null) await fasonEmriniKilitle(db, fasonAdimi);
@@ -1403,7 +1404,7 @@ export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: 
     } else if (gorulenAdet !== undefined && k.adet !== null && gorulenAdet !== Number(k.adet)) throw cakisma(FASON_CIKIS_SABIT(String(gorulenAdet), String(Number(k.adet))));
     await fasonGidisiniTasi(db, kisiId, hareketId, true, 'Depo çıkışı, fasona');
   }
-  await depoCikisiYaz(db, kisiId, kalemId, sonuc.cikan ?? null, g.fazlaOnayi);
+  await depoCikisiYaz(db, kisiId, kalemId, sonuc.cikan ?? null, g.fazlaOnayi, g.kontrol, gunluk);
   return { kalemId, hareketIdler: sonuc.hareketIdler, ...(sonuc.uyarilar.length ? { uyarilar: sonuc.uyarilar } : {}) };
 }
 
@@ -1522,7 +1523,8 @@ export async function depoCikisiniGeriAlYap(db: Db, kisiId: number, kalemId: num
     for (const id of idler) hareketIdler.push(await tersCevir(db, kisiId, id, false, geri));
     if (idler.length > 0) await siparisAyirmaTesliminiGeriAl(db, kisiId, k.satisSiparisSatiriId);
   }
-  return { kalemId, hareketIdler };
+  const uyarilar = await ortakIrsaliyeUyarisi(db, k.isId);
+  return { kalemId, hareketIdler, ...(uyarilar.length > 0 ? { uyarilar } : {}) };
 }
 
 // Mal kabul satırının sevkiyat kalemi (944, 957 a): yalnız geliş; fason dönüşünde aynı fason adımı, alımda aynı sipariş satırı.

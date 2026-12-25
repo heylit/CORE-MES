@@ -1,10 +1,11 @@
-import type { TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { ISKONTO_ONAY_ESIGI, kdvDegeri, kdvKutuMetni, miktarMetni } from './gorunum.ts';
+import type { TeklifAyrintiCevabi, TeklifOnaySiniriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import { ISKONTO_ONAY_ESIGI, kdvDegeri, kdvKutuMetni, miktarMetni, paraMetni, tarihMetni } from './gorunum.ts';
 import { odemeSecimi, type OdemeListeleri } from './odeme-kosulu.ts';
 import type { KosulDegerleri } from './TeklifKosullari.tsx';
 import { bugun, teslimGunu } from './teslim-suresi.ts';
 
 type Satir = TeklifAyrintiCevabi['satirlar'][number];
+type Surum = TeklifAyrintiCevabi['surumler'][number];
 
 // Sürümün kendi kalemleri: kalemleri sonradan değişmiş teklifte eski sürümün satırları `eskiSatirlar`dadır.
 export function surumKalemleri(t: TeklifAyrintiCevabi, surum: { fiyatlar: readonly { satirId: number }[] }): Satir[] {
@@ -16,10 +17,41 @@ export function surumKalemleri(t: TeklifAyrintiCevabi, surum: { fiyatlar: readon
 export const kabulSonrasiMi = (t: TeklifAyrintiCevabi): boolean => t.durum === 'kabul' || t.durum === 'siparis';
 // Sürümü menü de açılan sayfa da bununla sorar; ayrı listeler ayrışınca menüdeki iş kapalı sayfaya götürüyordu.
 export const surumVerilir = (t: TeklifAyrintiCevabi): boolean => t.arsiv === null && t.durum !== 'red';
-export function iskontoOnayiBekler(t: TeklifAyrintiCevabi): boolean {
+// 4935: onay gerektiğini sunucu söyler; ekran iskonto, fiyat ya da tutardan kendisi çıkarmaz.
+const onaysiz = (v: Surum): boolean => v.onay.gerekir && v.iskontoOnayAni === null;
+export function surumOnayiBekler(t: TeklifAyrintiCevabi): boolean {
   const son = t.surumler.at(-1);
-  return (t.durum === 'onay-bekliyor' || kabulSonrasiMi(t)) && son !== undefined && son.iskontoOnaylayan === null
-    && son.iskontoOrani !== null && Number(son.iskontoOrani) > ISKONTO_ONAY_ESIGI;
+  return (t.durum === 'onay-bekliyor' || kabulSonrasiMi(t)) && son !== undefined && onaysiz(son);
+}
+// Sürüm müşteriye verilemez: kendi onayı eksik ya da teklif son sürümünün termin onayını bekliyor.
+export const surumVerilmez = (t: TeklifAyrintiCevabi, v: Surum): boolean =>
+  onaysiz(v) || (t.durum === 'onay-bekliyor' && v.surumNo === t.sonSurumNo);
+
+// Sürümün onay istemesinin nedenleri, sayısıyla; fiyat görmeyene sunucu neden göndermez (boş liste).
+export function onayNedenleri(v: Surum, paraBirimi: string): string[] {
+  const { indirim, tutar } = v.onay;
+  return [
+    ...(v.iskontoOrani !== null && Number(v.iskontoOrani) > ISKONTO_ONAY_ESIGI ? [`iskonto %${miktarMetni(v.iskontoOrani)}, sınır %${String(ISKONTO_ONAY_ESIGI)}`] : []),
+    ...(indirim === null ? [] : [`fiyat önceki sürüme göre %${miktarMetni(indirim)} düşük, sınır %${String(ISKONTO_ONAY_ESIGI)}`]),
+    ...(tutar === null ? [] : [tutarNedeni(tutar, paraBirimi)]),
+  ];
+}
+function tutarNedeni(n: NonNullable<Surum['onay']['tutar']>, paraBirimi: string): string {
+  const sinir = `sınır ${paraMetni(n.sinir, n.paraBirimi)}`;
+  const toplam = `iskontosuz toplam ${paraMetni(n.tutar, paraBirimi)}`;
+  if (n.paraBirimi === paraBirimi) return `${toplam}, ${sinir}`;
+  const kursuz = [n.kur === null ? paraBirimi : null, n.sinirKuru === null ? n.paraBirimi : null].filter((p) => p !== null);
+  if (kursuz.length > 0) return `${kursuz.join(' ve ')} kuru kayıtlı değil; ${toplam}, ${sinir} ile karşılaştırılamadı`;
+  const gun = tarihMetni(n.kurGunu);
+  return n.kurEski ? `son kur ${gun} tarihli, bir haftadan eski; ${toplam}, ${sinir} ile karşılaştırılamadı` : `${toplam}, ${sinir} (${gun} alış kuruyla)`;
+}
+// Yeni sürümü verirken onaya ne zaman gideceği; sınır henüz okunmadıysa yalnız bilinen yazılır.
+export function onayKuraliMetni(sinir: TeklifOnaySiniriCevabi | undefined): string {
+  const oran = `%${String(ISKONTO_ONAY_ESIGI)} üstü iskonto ya da önceki fiyata göre %${String(ISKONTO_ONAY_ESIGI)} üstü indirim`;
+  if (sinir === undefined) return `Müdür onayına gider: ${oran}.`;
+  return sinir.tutar === null
+    ? `Tutar sınırı girilmedi; yalnız ${oran} müdür onayına gider.`
+    : `Müdür onayına gider: ${oran}, iskontosuz ve KDV hariç toplamı ${paraMetni(sinir.tutar, sinir.paraBirimi)} üstü teklif.`;
 }
 
 // Yeni sürümün dolacağı sürüm: geçerli kalemlerle verilmiş son sürüm. Kalemleri farklı daha yeni bir sürüm varken eskisi kabul
@@ -43,5 +75,6 @@ export function sonSurumKosullari(t: TeklifAyrintiCevabi, odemeListeleri: OdemeL
     odeme: odemeSecimi(son?.odemeKosulu ?? null, odemeListeleri),
     gecerlilik: son?.gecerlilik ?? '',
     musteriNotu: son?.aciklama ?? '',
+    gerekce: '',
   };
 }

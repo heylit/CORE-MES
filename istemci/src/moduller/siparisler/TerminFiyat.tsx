@@ -8,9 +8,9 @@ import { anahtarlar } from './anahtarlar.ts';
 import { girilenFiyat, kalemMiktarMetni, satisBirimiKisa } from './satis-birimi.ts';
 import { BELIRSIZ_SAYI, belirsizSayi, fiyatMetni, miktarMetni, paraMetni, sayiGirdisi } from './gorunum.ts';
 import type { OdemeListeleri } from './odeme-kosulu.ts';
-import { GonderimHatasi } from './GonderimHatasi.tsx';
+import { CubukHatasi, GonderimHatasi } from './GonderimHatasi.tsx';
 import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
-import { fiyatGirdisi, iskontoOnayiBekler, oncekiSurum, sonSurumKosullari } from './surum-kosullari.ts';
+import { fiyatGirdisi, oncekiSurum, sonSurumKosullari, surumOnayiBekler } from './surum-kosullari.ts';
 import { eskiyseYenile } from './yazma.ts';
 
 interface Degerler extends KosulDegerleri {
@@ -42,7 +42,7 @@ function dogrula(odemeListeleri: OdemeListeleri) {
       if (f.trim() === '') hata[`fiyatlar.${i}.birimFiyat`] = 'Birim fiyat zorunlu.';
       else if (belirsizSayi(f)) hata[`fiyatlar.${i}.birimFiyat`] = BELIRSIZ_SAYI;
     });
-    return { ...hata, ...kosulHatalari(d, odemeListeleri) };
+    return { ...hata, ...kosulHatalari(d, d.fiyatlar, odemeListeleri) };
   };
 }
 
@@ -79,7 +79,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
       void istemci.invalidateQueries({ queryKey: anahtarlar.planTaslaklari(cevap.id) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.atolyeTaslaklari });
       const no = cevap.sonSurumNo === null ? 'Sürüm verildi' : `Sürüm ${cevap.sonSurumNo} verildi`;
-      bildir('tamam', cevap.durum === 'onay-bekliyor' || iskontoOnayiBekler(cevap) ? `${no}; onay bekliyor.` : `${no}.`);
+      bildir('tamam', cevap.durum === 'onay-bekliyor' || surumOnayiBekler(cevap) ? `${no}; onay bekliyor.` : `${no}.`);
       verildi(cevap);
     },
     hatada: (hata) => eskiyseYenile(istemci, anahtarlar.teklif(teklif.id), hata),
@@ -128,7 +128,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
             ))}
           </ol>
           <div id="teklif-kosullar" className="tc-sp-izgara tc-sp-kosullar" role="group" aria-label="Koşullar">
-            <KosulAlanlari form={form} kdvOranlari={teklif.kdvSecenekleri.oranlar} istenenTarih={teklif.istenenTarih} odemeListeleri={odemeListeleri} />
+            <KosulAlanlari form={form} kdvOranlari={teklif.kdvSecenekleri.oranlar} istenenTarih={teklif.istenenTarih} fiyatlar={d.fiyatlar} odemeListeleri={odemeListeleri} />
           </div>
           {/* Dar ekranda çubuktan çıkan tutar ve iskontolu tutar burada da yazar. */}
           <dl className="tc-sp-tutar-ozet" aria-label="Tutar özeti">
@@ -138,8 +138,9 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
         </Kart>
       </section>
 
+      <GonderimHatasi form={form} cubuklu etiket={(yol) => { const i = /^fiyatlar\.(\d+)\./.exec(yol)?.[1]; return i === undefined ? null : (teklif.satirlar[Number(i)]?.tanim ?? null); }} />
       <div className="tc-sp-kademe-cubuk">
-        <GonderimHatasi form={form} etiket={(yol) => { const i = /^fiyatlar\.(\d+)\./.exec(yol)?.[1]; return i === undefined ? null : (teklif.satirlar[Number(i)]?.tanim ?? null); }} />
+        <CubukHatasi form={form} />
         {gecilmez !== null && <p className="tc-sp-ipucu" role="status">{gecilmez}</p>}
         <div className="tc-sp-alt-cubuk">
           <dl className="tc-sp-cubuk-tutar" aria-label="Tutar">

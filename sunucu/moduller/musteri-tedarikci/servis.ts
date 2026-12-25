@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { kayitNoktasi } from '#cekirdek/db.ts';
 import type { KayitNoktasiSonucu } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, onayGerekli } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { KisitEslemesi } from '#cekirdek/kisit.ts';
 import { bellekteSirala, sayfaliListe } from '#cekirdek/liste.ts';
@@ -37,7 +37,7 @@ import {
   FASON_SECIM_SINIRI, FASON_TUR_ILETISI, LOGO_KILIDI_ILETISI, tedarikciOlabilirMi, adresSiniriHatasi, gecikmeOzetleri, agirlikSurumHatasi, karneDonemi, karneHesapla, karneYazmaHatasi, zamanindaMi, aramaSiniri, defterFarki, durumGecisiHatasi, firmaAramaSonucu, firmaKaydiHatasi, koordinatHatasi, logoKilidiIhlali, logoKoduCakismasi, musteriSinifiTuru, turKapsami,
 } from './kurallar.ts';
 import type { DefterSatiri, FirmaDurumu, GecikmeOrnegi, GecikmeOzeti, KarneSayilari, LogoCariBilgisi } from './kurallar.ts';
-import { faaliyetTurleriHatasi, faaliyetZorunluMu, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
+import { benzerFirmalar, faaliyetTurleriHatasi, faaliyetZorunluMu, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
 import { aynaCariDurumu, aynadaAranir, firmaCrmDurumu, logoCariBellegiGecerliMi, logoCariEslesmesi, logoCariKoduHatasi, logoCariOnerisi, logoyaBaglanabilir } from './kurallar.ts';
 import { firmaDegistiBildir } from './firma-olaylari.ts';
 import * as sorgular from './sorgular.ts';
@@ -197,10 +197,16 @@ function kimligiDenetle(k: FirmaKimligi): void {
 }
 
 // Kayıt zamanı ve kişi sunucudan yazılır (MT-4): gövdede gelse de şema onları geçirmez.
-export async function firmaEkle(db: Db, kullanici: Kullanici, govde: FirmaKimligi): Promise<Firma> {
-  const k = { ...govde, musteriSinifi: musteriSinifiTuru(govde.tur, govde.musteriSinifi) };
+export async function firmaEkle(db: Db, kullanici: Kullanici, govde: FirmaKimligi & { benzerOnayi?: number[] | undefined }): Promise<Firma> {
+  const { benzerOnayi, ...kimlik } = govde;
+  const k = { ...kimlik, musteriSinifi: musteriSinifiTuru(govde.tur, govde.musteriSinifi) };
   kimligiDenetle(k);
   if (k.kod === null || k.kod.trim() === '') k.kod = await firmaKoduVer(db, k.tur);
+  // Koddan sonra bakılır: kod sayacı işlem bitene kadar kilitlidir, aynı anda aynı adla ve kodsuz açılan ikinci firma öncekini görür.
+  const benzerler = benzerFirmalar(k.ad, await sorgular.firmaAdListesi(db));
+  if (benzerler.some((f) => !(benzerOnayi ?? []).includes(f.id))) {
+    throw onayGerekli(`Bu adla kayıtlı firma var: ${benzerler.map((f) => (f.kod === null ? f.ad : `${f.kod} ${f.ad}`)).join(', ')}.`, { benzerFirmalar: benzerler });
+  }
   const firma = await firmaKaydet(db, k, kullanici.id);
   if (!firma) throw new Error('Firma eklenemedi.');
   await firmaDegistiBildir(db, { firmaId: firma.id, kaldirilanAdresId: null, kisiId: kullanici.id });

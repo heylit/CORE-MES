@@ -6,6 +6,7 @@ import '../../../ortak/arayuz/index.ts';
 import type { PurchaseRequest, Quote } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
+import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { S, backend, bump } from '../merkez/store.ts';
 import '../merkez/tasiyici.ts';
 import { kayitsizFirmaKur, kayitsizSecilenler, kayitsizsaDurdur, type KayitsizFirmaAcilisi } from '../merkez/kayitsiz-firma-kopru.ts';
@@ -115,6 +116,19 @@ describe('4661 kayıtsız firma', () => {
     expect(ekle.mock.calls[0]![1]).toEqual({ ad: 'ORN Kayitsiz', vergiNo: '1234567890', il: '', telefon: '', ePosta: '' });
     expect(bagla).toHaveBeenCalledWith('t1', 'qk', 9);
     expect(screen.getByText('ORN Kayitsiz firmasına bağlandı')).toBeTruthy();
+  });
+
+  it('4935 MUS-1: aynı adlı firma varsa ona bağlanabilir; yeni firma açılmaz', async () => {
+    const firma = { id: 5, kod: 'T-5', ad: 'ORN Kayitsiz A.Ş.', tur: 'tedarikci', vergiNo: null, il: null, aktif: true };
+    const ekle = vi.spyOn(backend, 'firmaEkle').mockRejectedValue(new ApiHatasi(409, { kod: 'ONAY_GEREKLI', mesaj: 'Bu adla kayıtlı firma var.', ayrinti: { benzerFirmalar: [firma] } }));
+    const bagla = vi.spyOn(backend, 'teklifFirmasiBagla').mockResolvedValue(null);
+    ciz({ talepId: 't1', teklifIdler: ['qk'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni firma aç' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Firmayı aç ve bağla' })); });
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'ORN Kayitsiz A.Ş.: Buna bağla' })); });
+    expect(ekle).toHaveBeenCalledTimes(1);
+    expect(bagla).toHaveBeenCalledWith('t1', 'qk', 5);
+    expect(await screen.findByText('ORN Kayitsiz A.Ş. firmasına bağlandı')).toBeTruthy();
   });
 
   it('Siparişler: kayıtlı olmayan firmaya verilmiş eski sipariş rozetle görünür; Firmaya bağla pencereyi o teklifle açar', async () => {

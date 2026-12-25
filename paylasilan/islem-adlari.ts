@@ -230,7 +230,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'siparisler.yaz': 'Satış siparişi açma ve düzenleme',
   'siparisler.onayla': 'Satış siparişini onaylama, kapatma ve iptal',
   'siparisler.fiyat-oku': 'Sipariş ve teklif fiyatını, tutarı ve kârı görme',
-  'siparisler.iskonto-onayla': 'Teklifte %10 üstü iskontoyu onaylama',
+  'siparisler.iskonto-onayla': 'Teklifi onaylama (%10 üstü iskonto ya da indirim, tutar sınırı)',
   'siparisler.termin-dene': 'Teklifi plana deneyip termin görme, satış taslağı açma',
   'siparisler.maliyet-oku': 'Teklif denemesinin maliyet dökümünü görme',
   'siparisler.termin-onayla': 'Başka siparişi geciktiren teklif terminini onaylama',

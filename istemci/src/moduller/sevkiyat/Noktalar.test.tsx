@@ -230,6 +230,15 @@ describe('Noktalar adresten açılan form (1239)', () => {
     expect(screen.queryByRole('button', { name: 'Yeni nokta' })).toBeNull();
   });
 
+  it('4935 MUS-4: ?firma= konumu eksik firmayla dolu açar; noktası olan ya da bilinmeyen firmada form boş açılır', async () => {
+    sunucuKur(TANIMCI, undefined, { ...NOKTALAR, konumsuzFirmalar: [KONUMSUZ] });
+    ac('/sevkiyat/noktalar?yeni=1&firma=21');
+    expect((await screen.findByLabelText(/^Ad/) as HTMLInputElement).value).toBe('Örnek Konumsuz Firma');
+    cleanup();
+    ac('/sevkiyat/noktalar?yeni=1&firma=999');
+    expect((await screen.findByLabelText(/^Ad/) as HTMLInputElement).value).toBe('');
+  });
+
   it('reddedilen: yalnız okuyana form açılmaz', async () => {
     sunucuKur(OKUYUCU);
     ac('/sevkiyat/noktalar?yeni=1');

@@ -216,9 +216,7 @@ export const yerdekiEmirNetleri = (
 // kararı) net serbestte kalır, o zaman emrin partideki netinin kullanılabilir kalanı aşan kısmı. Partinin kullanılamayanını aşmaz. Emri yazılmadan
 // çıkan kullanılamayan parça (iade) ayrılanı düşürmediğinden burada durmaya devam eder.
 export interface EmirKullanilamayani { malzemeId: number; statuId: number; uretimEmriId: number; miktar: string }
-export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<EmirKullanilamayani[]> =>
-  db.sorgu(
-    `WITH k AS (
+const KULLANILAMAYAN_SQL = `WITH k AS (
        SELECT y.malzeme, y.statu, y.parti, p.uretim_emri_id AS emir, sum(y.acik) AS acik, sum(y.kapali) AS kapali FROM (
          SELECT b.malzeme_id AS malzeme, b.statu_id AS statu, b.parti_id AS parti, CASE WHEN b.${KULLANILABILIR_SQL} THEN b.miktar ELSE 0 END AS acik,
                 CASE WHEN b.${KULLANILABILIR_SQL} THEN 0 ELSE b.miktar END AS kapali
@@ -230,15 +228,26 @@ export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[]
          LEFT JOIN stok_parti p ON p.id = y.parti
         GROUP BY 1, 2, 3, 4 HAVING sum(y.kapali) > 0),
      n AS (
+       SELECT g.*, sum(GREATEST(g.kapali, 0)) OVER (PARTITION BY g.malzeme, g.statu, g.parti) AS yazili FROM (
        SELECT a.emir, a.malzeme, a.statu, a.parti, sum(a.m) AS hepsi, COALESCE(sum(a.m) FILTER (WHERE a.kalite IN ('red', 'karar_bekliyor')), 0) AS kapali
          FROM (${EMIRLI_AKIS_SQL}) a
-        WHERE (SELECT count(*) FROM k WHERE k.emir IS NULL) > 0 AND a.id IS NOT NULL AND a.emir = ANY($2::int[]) AND a.statu IS NOT NULL GROUP BY 1, 2, 3, 4)
-     SELECT x.malzeme AS "malzemeId", x.statu AS "statuId", x.emir AS "uretimEmriId", sum(x.m)::text AS miktar FROM (
-       SELECT k.malzeme, k.statu, k.emir, k.kapali AS m FROM k WHERE k.emir = ANY($2::int[])
+        WHERE (SELECT count(*) FROM k WHERE k.emir IS NULL) > 0 AND a.id IS NOT NULL AND a.statu IS NOT NULL GROUP BY 1, 2, 3, 4) g),
+     x AS (
+       SELECT k.malzeme, k.statu, k.parti, k.emir, k.kapali, k.kapali AS m FROM k WHERE k.emir IS NOT NULL AND ($2::int[] IS NULL OR k.emir = ANY($2::int[]))
        UNION ALL
-       SELECT k.malzeme, k.statu, n.emir, LEAST(k.kapali, GREATEST(n.kapali, n.hepsi - k.acik))
-         FROM k JOIN n ON n.malzeme = k.malzeme AND n.statu = k.statu AND n.parti IS NOT DISTINCT FROM k.parti WHERE k.emir IS NULL) x
+       SELECT k.malzeme, k.statu, k.parti, n.emir, k.kapali, LEAST(k.kapali, GREATEST(n.kapali, LEAST(n.hepsi - k.acik, k.kapali - n.yazili + GREATEST(n.kapali, 0))))
+         FROM k JOIN n ON n.malzeme = k.malzeme AND n.statu = k.statu AND n.parti IS NOT DISTINCT FROM k.parti WHERE k.emir IS NULL AND ($2::int[] IS NULL OR n.emir = ANY($2::int[])))`;
+// emirler null: malzemelerin bütün emirleri.
+export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[], emirler: readonly number[] | null): Promise<EmirKullanilamayani[]> =>
+  db.sorgu(
+    `${KULLANILAMAYAN_SQL}
+     SELECT x.malzeme AS "malzemeId", x.statu AS "statuId", x.emir AS "uretimEmriId", sum(x.m)::text AS miktar FROM x
       WHERE x.m > 0 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [malzemeIdler, emirler]);
+// 5116: emirlerin birlikte kullanılamayanı. Emirsiz hareketle red olan partide emirlerin tek tek tahmini aynı parçayı iki kez sayabilir; partide durandan
+// çok olamaz.
+export const birlikteKullanilamayan = async (db: Db, malzemeId: number, statuId: number, emirler: readonly number[]): Promise<string> => (await db.tek<{ miktar: string }>(
+  `${KULLANILAMAYAN_SQL}
+   SELECT COALESCE(sum(z.m), 0)::text AS miktar FROM (SELECT LEAST(max(x.kapali), sum(x.m)) AS m FROM x WHERE x.m > 0 AND x.statu = $3 GROUP BY x.parti) z`, [[malzemeId], emirler, statuId]))!.miktar;
 // Emrin depodaki verilen kalitedeki payı, konum ve parti başına (en eski giriş önce): raf ve zemin gibi kalıcı yerler ile depo istasyonları. Pay net
 // kadardır; bakiyeyi ve yoldaki teslimlere ayrılanı çağıran düşer.
 export const emrinDepodakiPaylari = (
@@ -273,6 +282,26 @@ export const satirdakiOtekiNetler = (db: Db, a: { malzemeId: number; konumId: nu
     `SELECT a.emir AS "uretimEmriId", sum(a.m)::text AS net FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.konum = $2 AND a.parti IS NOT DISTINCT FROM $3::int AND a.statu IS NOT DISTINCT FROM $4::int AND a.kalite = 'serbest' AND a.emir <> ALL($5::int[])
       GROUP BY a.emir HAVING sum(a.m) <> 0 ORDER BY a.emir`, [[a.malzemeId], a.konumId, a.partiId, a.statuId, [...a.emirler]]);
+// 5109: red ya da karar bekleyen satırlarda duran emirlerin o kalitedeki ve serbest ile şartlıdaki neti; satırın kendi bakiyesi (redBakiye) ve serbest
+// ile şartlı bakiyesi (acikBakiye). Hepsinden yola çıkan düşülmüştür. Kaliteye ilk giren önce. Emri yazan hareket yoksa satır tek kayıtla, emirsiz
+// gelir. Bakiye netlerle aynı okumadadır: arada sayan işin parçası sahipsiz görünmesin.
+export interface RedSatiriNeti { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; redBakiye: string; acikBakiye: string; uretimEmriId: number | null; red: string; acik: string }
+const DURAN_SQL = (kalite: (sutun: string) => string): string =>
+  `(COALESCE((SELECT sum(b.miktar) FROM stok_bakiye b WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id = $2 AND b.konum_id = y.konum AND b.parti_id IS NOT DISTINCT FROM y.parti AND ${kalite('b.kalite_durumu')}), 0)
+             - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.malzeme_id = ANY($1::int[]) AND t.statu_id = $2 AND t.kaynak_konum_id = y.konum AND t.parti_id IS NOT DISTINCT FROM y.parti
+                            AND ${kalite('t.kalite_durumu')}), 0))::text`;
+const ACIK_KALITE_SQL = (sutun: string): string => `${sutun} IN ('serbest', 'sartli')`;
+export const redSatiriNetleri = (db: Db, malzemeId: number, statuId: number, yerler: readonly { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu }[]): Promise<RedSatiriNeti[]> =>
+  db.sorgu(
+    `SELECT y.konum AS "konumId", y.parti::int AS "partiId", y.kalite AS "kaliteDurumu", ${DURAN_SQL((k) => `${k} = y.kalite`)} AS "redBakiye", ${DURAN_SQL(ACIK_KALITE_SQL)} AS "acikBakiye",
+            n.emir AS "uretimEmriId", COALESCE(n.red, 0)::text AS red, COALESCE(n.acik, 0)::text AS acik
+       FROM unnest($3::int[], $4::bigint[], $5::text[]) AS y(konum, parti, kalite)
+       LEFT JOIN LATERAL (
+         SELECT a.emir, COALESCE(sum(a.m) FILTER (WHERE a.kalite = y.kalite), 0) AS red, COALESCE(sum(a.m) FILTER (WHERE ${ACIK_KALITE_SQL('a.kalite')}), 0) AS acik,
+                min(a.id) FILTER (WHERE a.kalite = y.kalite AND a.m > 0) AS ilk
+           FROM (${EMIRLI_AKIS_SQL}) a WHERE a.statu = $2 AND a.konum = y.konum AND a.parti IS NOT DISTINCT FROM y.parti GROUP BY a.emir) n ON true
+      ORDER BY 1, 2, 3, n.ilk NULLS LAST, n.emir`,
+    [[malzemeId], statuId, yerler.map((y) => y.konumId), yerler.map((y) => y.partiId), yerler.map((y) => y.kaliteDurumu)]);
 // 4822, 4975: en az bir emrin eksiye düştüğü lotsuz serbest satırlar, satırdaki bütün emirlerin netiyle (kapanmış emrinki de orada durur). Bakiye
 // satırı yoksa 0'dır: birinin parçası ötekinin eksisini tam örtmüştür. Yola çıkan parça alınana kadar satırdadır. halsiz: hammadde satırları da.
 export interface LotsuzNet { malzemeId: number; konumId: number; konumKod: string; statuId: number | null; bakiye: string; uretimEmriId: number; net: string }

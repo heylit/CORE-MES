@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { Is, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { fazlaSevkSorusu, GUN_PLANI } from './test-verisi.ts';
-import { CikisOnayi, DurakBitir, useYukDuraklari, useYukleSayisi, type YukDuragi } from './disari.ts';
-import { kodaUyanKalem } from './TerminalYukle.tsx';
+import { CikisOnayi, DurakBitir, DurakKalemleri, useYukDuraklari, useYukleSayisi, type YukDuragi } from './disari.ts';
+import { kodaUyanKalemler } from './TerminalYukle.tsx';
+import { durakIrsaliyeleri, type Durak } from './duraklar.ts';
 
 // 3389 a: depo terminalinde yükleme. Değerler uydurmadır; uçlar Sevkiyat sayfasının Yükle adımıyla aynıdır.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -19,16 +20,16 @@ const kalem = (k: Partial<TumIsSatiri>): TumIsSatiri => ({
   depo: null, erken: null, sonYazan: null, bagliAnahtar: null, ...k,
 }) as TumIsSatiri;
 
-function kur(k: { kullanici?: Kullanici; onayli?: boolean; cikis?: () => Promise<Response> } = {}) {
+function kur(k: { kullanici?: Kullanici; onayli?: boolean; cikis?: () => Promise<Response>; numara?: () => Response; satirlar?: TumIsSatiri[] } = {}) {
   const istekler: { yontem: string; yol: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
     istekler.push({ yontem: ayar?.method ?? 'GET', yol, govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined });
     if (yol === '/oturum') return json(200, { kullanici: k.kullanici ?? DEPOCU });
     if (yol.startsWith('/sevkiyat/planlar/')) return json(200, { ...GUN_PLANI, onaylandi: k.onayli === false ? null : '2026-10-08T07:00:00+03:00' });
-    if (yol.startsWith('/sevkiyat/tum-isler')) return json(200, { satirlar: [kalem({})] });
+    if (yol.startsWith('/sevkiyat/tum-isler')) return json(200, { satirlar: k.satirlar ?? [kalem({})] });
     if (yol === '/stok/depo-sevk/31/cikis') return k.cikis ? k.cikis() : json(200, { uyarilar: [] });
-    if (yol === '/sevkiyat/isler/3/belge-no') return json(200, { is: GUN_PLANI.isler[2] });
+    if (yol === '/sevkiyat/isler/belge-no') return k.numara ? k.numara() : json(200, { isler: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
@@ -38,25 +39,37 @@ function Sayi() { const n = useYukleSayisi(); return <output aria-label="sayı">
 
 function Duraklar() {
   const v = useYukDuraklari();
-  return <output aria-label="duraklar">{v.plansiz ?? (v.duraklar ?? []).map((d) => `${d.arac} ${String(d.sira)} ${d.baslik} ${String(d.cikan)}/${String(d.toplam)}${d.bitti ? ' bitti' : ''}${d.irsaliye ? ' irsaliye' : ''}`).join(' | ')}</output>;
+  return <output aria-label="duraklar">{v.plansiz ?? (v.duraklar ?? []).map((d) => `${d.arac} ${String(d.sira)} ${d.baslik} ${String(d.cikan)}/${String(d.toplam)}${d.bitti ? ' bitti' : ''}${d.irsaliyeler.length > 0 ? ` irsaliye ${String(d.irsaliyeler.filter((i) => i.eksik).length)}/${String(d.irsaliyeler.length)}` : ''}`).join(' | ')}</output>;
 }
-const DURAK: YukDuragi = {
-  is: GUN_PLANI.isler[2] as YukDuragi['is'], arac: 'Kamyonet 1', sira: 1, durakSayisi: 3, baslik: 'Örnek Fason B', kalemler: [], bekleyen: [], toplam: 0, cikan: 0, irsaliye: true, bitti: false,
-};
+// Bir durağın işleri ve kalemleri; irsaliye grupları ekrandakiyle aynı kuraldan çıkar.
+function durakKur(isler: Partial<Is>[], kalemler: TumIsSatiri[], ek: Partial<YukDuragi> = {}): YukDuragi {
+  const d: Durak = { anahtar: '3', alis: false, noktaId: 2, siralar: isler.map((_, i) => i), isler: isler.map((i) => ({ ...GUN_PLANI.isler[0], belgeNo: null, ...i }) as Is) };
+  const isKalemleri = new Map(kalemler.map((k) => [k.is!.id, [k]]));
+  const bekleyen = kalemler.filter((k) => k.asama === 'depoda');
+  return {
+    durak: d, arac: 'Kamyonet 1', sira: 1, durakSayisi: 3, baslik: 'Örnek Müşteri A', kalemler, isKalemleri, bekleyen, toplam: kalemler.length, cikan: kalemler.length - bekleyen.length,
+    irsaliyeler: durakIrsaliyeleri(d, isKalemleri), kalan: [], bitti: false, liste: null, ...ek,
+  };
+}
+const satis = (id: number, k: Partial<TumIsSatiri> = {}): TumIsSatiri =>
+  kalem({ anahtar: `kalem:${String(30 + id)}`, kalemId: 30 + id, kaynak: 'siparis', emirNo: null, uretimEmriId: null, siparisNo: 'ORN-SIP-1', malzemeNo: 8, birim: 'adet', firmaId: 1, firmaAd: 'ORN Müşteri', asama: 'tamamlandi', is: { id, tarih: GUN_PLANI.tarih, durum: 'yolda', tetiklendi: '2026-10-08T08:00:00+03:00' }, ...k });
+const DURAK = durakKur([{ id: 3 }], []);
+const bitir = (durak: YukDuragi, bitti: (m: string) => void = () => undefined) => sar(<DurakBitir durak={durak} eksik={0} irsaliyeYazar vazgec={() => undefined} bitti={bitti} />);
+const yazVeBitir = () => fireEvent.click(screen.getByRole('button', { name: /İrsaliyeyi yaz, bitir/ }));
+const gonderilen = (istekler: { yol: string; govde: unknown }[]) => istekler.filter((i) => i.yol === '/sevkiyat/isler/belge-no').map((i) => (i.govde as { isler: { id: number; belgeNo: string }[] }).isler.map((x) => [x.id, x.belgeNo]));
 
 describe('terminalde yükleme (3389 a)', () => {
   it('kod yalnız durağın çıkış bekleyen kalemiyle eşlenir', () => {
-    expect(kodaUyanKalem([kalem({})], ' orn-ue-1 ')?.kalemId).toBe(31);
-    expect(kodaUyanKalem([kalem({})], 'ORN-UE-2')).toBeNull();
-    expect(kodaUyanKalem([kalem({})], '')).toBeNull();
+    expect(kodaUyanKalemler([kalem({})], ' orn-ue-1 ').map((k) => k.kalemId)).toEqual([31]);
+    expect([kodaUyanKalemler([kalem({})], 'ORN-UE-2'), kodaUyanKalemler([kalem({})], '')]).toEqual([[], []]);
   });
 
-  it('duraklar aracın sırasıyla; kalemsiz alım durağı biter, irsaliyesi yazılmamış aktarma bitmez', async () => {
+  it('duraklar aracın sırasıyla; alış durakları biter, aktarmanın irsaliyesi bırakıştadır; aynı adrese art arda iki iş tek duraktır', async () => {
     kur();
     sar(<Duraklar />);
     await waitFor(() => expect(screen.getByLabelText('duraklar').textContent).not.toBe(''));
     expect(screen.getByLabelText('duraklar').textContent!.split(' | ')).toEqual([
-      'Kamyonet 1 1 Örnek Fason B → Örnek Müşteri A 0/0 irsaliye', 'Kamyonet 1 2 Örnek Tedarikçi C 0/0 bitti', 'Kamyonet 1 3 Örnek Müşteri A 0/1 irsaliye',
+      'Kamyonet 1 1 Örnek Fason B → Örnek Müşteri A 0/0 bitti', 'Kamyonet 1 2 Örnek Tedarikçi C 0/0 bitti', 'Kamyonet 1 3 Örnek Müşteri A 0/1 irsaliye 1/2',
     ]);
   });
 
@@ -140,8 +153,104 @@ describe('terminalde yükleme (3389 a)', () => {
     for (const t of ['Q', '-', '1', '/', 'X']) fireEvent.click(within(screen.getByRole('group', { name: 'Klavye' })).getByRole('button', { name: t }));
     fireEvent.click(screen.getByRole('button', { name: 'Sil' }));
     fireEvent.click(screen.getByRole('button', { name: /İrsaliyeyi yaz, bitir/ }));
-    await waitFor(() => expect(istekler.find((i) => i.yol === '/sevkiyat/isler/3/belge-no')?.govde).toEqual({ belgeNo: 'Q-1/', surum: 1 }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/sevkiyat/isler/belge-no')?.govde).toEqual({ isler: [{ id: 3, belgeNo: 'Q-1/', surum: 1 }] }));
     await waitFor(() => expect(bitti).toHaveBeenCalledWith('İrsaliye no yazıldı; 1. durak yüklendi.'));
+  });
+
+  it('4935: aynı firmanın iki kalemi tek numarayla biter; istenirse her birine ayrı numara yazılır, boş kalan söylenir', async () => {
+    const istekler = kur();
+    const bitti = vi.fn();
+    const durak = durakKur([{ id: 1 }, { id: 3 }], [satis(1, { adet: '4.0000' }), satis(3, { adet: '6.0000' })]);
+    const { unmount } = bitir(durak, bitti);
+    expect(screen.getByLabelText('İrsaliye no').closest('label')!.textContent).toContain('2 kaleme');
+    for (const t of ['A', '1']) fireEvent.click(within(screen.getByRole('group', { name: 'Klavye' })).getByRole('button', { name: t }));
+    yazVeBitir();
+    await waitFor(() => expect(bitti).toHaveBeenCalledWith('İrsaliye no yazıldı; 1. durak yüklendi.'));
+    expect(gonderilen(istekler)).toEqual([[[1, 'A1'], [3, 'A1']]]);
+    unmount();
+    bitir(durak, bitti);
+    fireEvent.click(screen.getByRole('button', { name: 'Kalemlere ayrı numara yaz' }));
+    const [ilk, ikinci] = screen.getAllByLabelText<HTMLInputElement>(/^İrsaliye no: ORN mamul/);
+    fireEvent.change(ilk!, { target: { value: 'A2' } });
+    yazVeBitir();
+    expect(screen.getByRole('alert').textContent).toBe('İrsaliye no girin: ORN mamul · 6 adet · ORN-SIP-1.');
+    // Ekran klavyesi dokunulan alana yazar.
+    fireEvent.focus(ikinci!);
+    for (const t of ['A', '3']) fireEvent.click(within(screen.getByRole('group', { name: 'Klavye' })).getByRole('button', { name: t }));
+    expect([ilk!.value, ikinci!.value]).toEqual(['A2', 'A3']);
+    yazVeBitir();
+    await waitFor(() => expect(gonderilen(istekler).at(-1)).toEqual([[1, 'A2'], [3, 'A3']]));
+  });
+
+  it('4935: kargo noktasında iki firma, fason ve elle iş ayrı alandır; adlarıyla sorulur', () => {
+    kur();
+    bitir(durakKur([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4, aciklama: 'ORN numune' }], [satis(1), satis(2, { firmaId: 2, firmaAd: 'ORN Öteki' }), satis(3, { kaynak: 'fason' })]));
+    expect(screen.getAllByRole('textbox').map((x) => x.getAttribute('aria-label'))).toEqual([
+      'İrsaliye no: ORN Müşteri · satış', 'İrsaliye no: ORN Öteki', 'İrsaliye no: ORN Müşteri · fason', 'İrsaliye no: ORN numune',
+    ]);
+    expect(screen.queryByRole('button', { name: 'Kalemlere ayrı numara yaz' })).toBeNull();
+  });
+
+  it('4935: biri yazılmışsa öteki kaleme aynı numara önerilir ve yalnız ona yazılır; sunucunun reddi pencerede kalır', async () => {
+    const istekler = kur({ numara: () => json(409, { kod: 'CAKISMA', mesaj: 'Bu sırada değişti; hiçbir numara yazılmadı.' }) });
+    const bitti = vi.fn();
+    bitir(durakKur([{ id: 1, belgeNo: 'A1' }, { id: 3 }], [satis(1), satis(3)]), bitti);
+    expect(screen.getByLabelText<HTMLInputElement>('İrsaliye no').value).toBe('A1');
+    yazVeBitir();
+    expect((await screen.findByRole('alert')).textContent).toContain('hiçbir numara yazılmadı');
+    expect([gonderilen(istekler), bitti.mock.calls.length]).toEqual([[[[3, 'A1']]], 0]);
+  });
+
+  it('4935: önceki seferden kalan numara önerilmez, günüyle söylenir; istenirse tek dokunuşla kullanılır', async () => {
+    const istekler = kur();
+    bitir(durakKur([{ id: 1, belgeNo: 'A1', yapilamadiSayisi: 1, sonYapilamadiTarihi: '2026-10-07' }, { id: 3 }], [satis(1), satis(3, { siparisNo: 'ORN-SIP-2' })]));
+    expect(screen.getByLabelText<HTMLInputElement>('İrsaliye no').value).toBe('');
+    expect(screen.getByText(/Önceki seferden \(.*2026\) kalan numara: A1 \(ORN mamul · 25 adet · ORN-SIP-1\)/)).toBeTruthy();
+    expect(screen.getByText('ORN mamul · 25 adet · ORN-SIP-2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Aynı numarayı kullan' }));
+    yazVeBitir();
+    await waitFor(() => expect(gonderilen(istekler)).toEqual([[[3, 'A1']]]));
+  });
+
+  it('4935: eksik numara yalnız sonucu girilmiş işteyse yazılmaz, nedeni söylenir', () => {
+    kur();
+    bitir(durakKur([{ id: 1, durum: 'tamamlandi' }], [satis(1)]));
+    expect(screen.getByRole('alert').textContent).toContain('sonucu geri alın');
+    expect(screen.getByRole('button', { name: /bitir/ }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('4935: kısmi çıkışın bu araçta olmayan kalanı bitirirken yazılır; başka malzemenin bekleyeni yazılmaz', async () => {
+    const isSiz = (malzemeNo: number, adet: string) => satis(9, { anahtar: `siparis:${String(malzemeNo)}`, kalemId: null, asama: 'yolda', malzemeNo, adet, is: null });
+    kur({ satirlar: [satis(1, { adet: '4.0000' }), isSiz(8, '6.0000'), isSiz(9, '7.0000')] });
+    function Bitir() {
+      const d = (useYukDuraklari().duraklar ?? []).at(-1);
+      return d ? <DurakBitir durak={d} eksik={0} irsaliyeYazar vazgec={() => undefined} bitti={() => undefined} /> : null;
+    }
+    sar(<Bitir />);
+    expect((await screen.findByText('Bu araçta değil')).nextSibling!.textContent).toBe('6 adet ORN mamul · ORN-SIP-1 (kalan)');
+    cleanup();
+    // Çıkışı daha yazılmamış kalemin bekleyeni kısmi çıkıştan kalan değildir.
+    kur({ satirlar: [satis(1, { adet: '4.0000', asama: 'depoda' }), isSiz(8, '6.0000')] });
+    sar(<Bitir />);
+    expect(await screen.findByRole('button', { name: /bitir/i })).toBeTruthy();
+    expect(screen.queryByText('Bu araçta değil')).toBeNull();
+  });
+
+  it('4935: okutulan kod iki kaleme uyarsa hangisi olduğu miktarıyla sorulur; tek uyanda doğrudan açılır', () => {
+    kur();
+    const cikisAc = vi.fn(), bildir = vi.fn();
+    const okut = (kod: string) => { const a = screen.getByLabelText('Okutulan kod'); fireEvent.change(a, { target: { value: kod } }); fireEvent.submit(a); };
+    sar(<DurakKalemleri durak={durakKur([{ id: 1 }, { id: 3 }], [satis(1, { asama: 'depoda', adet: '4.0000' }), satis(3, { asama: 'depoda', adet: '6.0000', siparisNo: 'ORN-SIP-2' })])} cikisAc={cikisAc} bildir={bildir} />);
+    okut('8');
+    const secim = screen.getByRole('group', { name: 'Okutulan koda uyan kalemler' });
+    expect([within(secim).getAllByRole('button').map((b) => b.textContent), cikisAc.mock.calls.length]).toEqual([['4 adet · ORN mamul · ORN-SIP-1', '6 adet · ORN mamul · ORN-SIP-2'], 0]);
+    fireEvent.click(within(secim).getAllByRole('button')[1]!);
+    expect(cikisAc.mock.calls.map(([k]) => (k as TumIsSatiri).kalemId)).toEqual([33]);
+    expect(screen.queryByRole('group', { name: 'Okutulan koda uyan kalemler' })).toBeNull();
+    okut('orn-sip-1');
+    expect(cikisAc.mock.calls.map(([k]) => (k as TumIsSatiri).kalemId)).toEqual([33, 31]);
+    okut('ORN-YOK');
+    expect(bildir).toHaveBeenCalledWith('Bu durakta yok: ORN-YOK');
   });
 
   it('irsaliye yetkisi olmayan irsaliyeli durağı bitiremez', () => {

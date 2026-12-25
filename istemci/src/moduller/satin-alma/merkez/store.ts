@@ -206,7 +206,7 @@ export interface Backend {
   /** TMI: tedarikçi eklerken finanstaki firma adla aranır (firma finansta açılır, burada seçilir) */
   firmaAra(metin: string): Promise<{ id: string; ad: string; tedarikci: boolean }[]>;
   /** Satın alma da firma açar: kart finansın ortak firma listesine tedarikçi olarak girer (kopya tutulmaz). Kimlik pencere başınadır. */
-  firmaEkle(kimlik: string, g: { ad: string; vergiNo: string; il: string; telefon: string; ePosta: string }): Promise<{ id: string; ad: string }>;
+  firmaEkle(kimlik: string, g: { ad: string; vergiNo: string; il: string; telefon: string; ePosta: string }, benzerOnayi?: number[]): Promise<{ id: string; ad: string }>;
   /** SA2: katalog kalemi eklerken malzeme kartı adla ya da kodla aranır (kart "Malzeme Kartları"nda açılır) */
   malzemeAra(metin: string): Promise<MalzemeSecenegi[]>;
   /** 3574-1: sipariş satırları (pay, firma, fiyat, satır termini, başlık) tek komutla gider. 'onayda': onaylı tutarı aşan ya da yeni

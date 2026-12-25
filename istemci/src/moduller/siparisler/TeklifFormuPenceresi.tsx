@@ -17,7 +17,7 @@ import { FORM_SOZLERI, alanBasilir, alanEtiketi, kdvOraniOku, type FormVerisi } 
 import { teklifDosyaAdi, teklifKagidi } from './teklif-pdf.ts';
 import { TeklifEpostasiPenceresi, type TeklifEpostasiIstegi } from './TeklifEpostasiPenceresi.tsx';
 import { girilenFiyat, satisIskontolu } from './satis-birimi.ts';
-import { surumKalemleri } from './surum-kosullari.ts';
+import { surumKalemleri, surumVerilmez } from './surum-kosullari.ts';
 import { eskiyseYenile, useKorumaliGonderim, useYazabilir, yazmaIletisi } from './yazma.ts';
 import './teklif-formu.css';
 
@@ -109,6 +109,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
     musteriVergiNo: veri.data.musteri.vergiNo, teklifTur: FORM_SOZLERI[metin.dil].satisTeklifi, teklifKonu: teklif.baslik,
   };
 
+  const onayBekler = surumVerilmez(teklif, surum);
   const formVerisi = useMemo<FormVerisi | null>(() => {
     if (!veri.data) return null;
     const fiyat = new Map(surum.fiyatlar.map((f) => [f.satirId, f]));
@@ -118,16 +119,17 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
       satirlar: surumKalemleri(teklif, surum).map((s) => ({
         // 4341: satış birimli kalem müşteriye satış biriminde yazılır (miktar, birim, fiyat); tutar aynıdır.
         id: s.id, kod: s.malzemeKodu, ad: s.tanim, miktar: s.siparisBirimi?.miktar ?? s.miktar, birim: s.siparisBirimi?.ad ?? s.birim, yerlilik: s.yerlilikOrani,
+        aciklama: s.aciklama ?? null, musteriKodu: s.musteriKodu ?? null,
         birimFiyat: girilenFiyat(fiyat.get(s.id)), iskontoluFiyat: satisIskontolu(fiyat.get(s.id)?.iskontoluFiyat ?? null, s), tutar: fiyat.get(s.id)?.tutar ?? null,
       })),
       musteri: veri.data.musteri, ilgili,
-      onaylayan: surum.iskontoOnaylayan, hazirlayan: veri.data.hazirlayan, musteriReferansi: veri.data.musteriReferansi,
+      onaylayan: surum.iskontoOnaylayan, onayBekler, hazirlayan: veri.data.hazirlayan, musteriReferansi: veri.data.musteriReferansi,
       toplam: {
         araToplam: veri.data.araToplam, iskontoTutari: veri.data.iskontoTutari, kdvHaric: veri.data.kdvHaric,
         kdvOrani: veri.data.kdvOrani, kdvTutari: veri.data.kdvTutari, genelToplam: veri.data.genelToplam,
       },
     };
-  }, [veri.data, teklif, surum, ilgili]);
+  }, [veri.data, teklif, surum, ilgili, onayBekler]);
 
   // 4026 a: PDF fiyatlıdır; yalnız satış fiyatını gören yükler.
   const yetki = useYetki();
@@ -201,7 +203,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
               Bu teklif için kaydet
             </Dugme>
           )}
-          {teklif.arsiv === null && (
+          {teklif.arsiv === null && !onayBekler && (
             <Dugme simge="mail" onClick={() => { void epostaAc(); }} yukleniyor={epostaHazirlaniyor} disabled={!hazir || veri.isFetching || kdvOrani === null}>E-posta</Dugme>
           )}
           <Dugme tur={yazabilir && kaydedilmedi ? 'ikincil' : 'birincil'} simge="download" onClick={() => { void indir(); }} yukleniyor={indiriliyor} disabled={!hazir || veri.isFetching || kdvOrani === null}>PDF indir</Dugme>
@@ -228,6 +230,9 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
             hata={kdvOrani === null ? 'KDV oranı 0 ile 100 arasında, en çok iki ondalıklı bir sayıdır.' : undefined}
           />
         </div>
+        {onayBekler && (
+          <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status"><strong>Onay bekliyor.</strong> Bu sürüm onaylanmadan müşteriye verilmez; e-postayla gönderilmez, forma da bu yazılır.</p>
+        )}
         {formKdvSapti && (
           <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">{`Bu formda %${kdvGirdi.trim()} yazacak; teklif sürümünde %${surumKdv}.`}</p>
         )}

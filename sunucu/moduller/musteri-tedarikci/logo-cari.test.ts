@@ -280,6 +280,30 @@ describe('Logo\'dan cari arama ve alma (gerçek PostgreSQL, sahte köprü)', () 
     assert.equal(await firmaSayisi(), once + 2);
   });
 
+  test('LCA-17 aynı adlı cari (4935): tek alma sorar, onayla açar; toplu almada yalnız o satır reddedilir', async () => {
+    const kayitli = await firmaKur({ kod: 'LCA17.K', ad: 'LCA17 Aynı Ad' });
+    logodakiler = [cari('LCA17.001', { logoKayitNo: 1701, ad: 'LCA17 Aynı Ad' }), cari('LCA17.002', { logoKayitNo: 1702, ad: 'LCA17 Başka Ad' })];
+    await ara('yazan', 'LCA17');
+    const once = await firmaSayisi();
+    const c = await toplu('yazan', { bagla: [], al: [{ logoKodu: 'LCA17.001' }, { logoKodu: 'LCA17.002' }] });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(c.govde.sonuclar.map((r) => [r.logoKodu, r.tamam]), [['LCA17.001', false], ['LCA17.002', true]]);
+    assert.match(c.govde.sonuclar[0]?.ileti ?? '', /Bu adla kayıtlı firma var/);
+    assert.equal(await firmaSayisi(), once + 1);
+
+    await oku('yazan', 'LCA17.001');
+    const sorulan = await istek<{ kod: string; ayrinti: { benzerFirmalar: { id: number }[] } }>(
+      'yazan', 'POST', '/musteri-tedarikci/logo-cari/al', { logoKodu: 'LCA17.001', ad: 'LCA17 Aynı Ad', tur: 'musteri' });
+    assert.equal(sorulan.durum, 409, JSON.stringify(sorulan.govde));
+    assert.equal(sorulan.govde.kod, 'ONAY_GEREKLI');
+    assert.deepEqual(sorulan.govde.ayrinti.benzerFirmalar.map((f) => f.id), [kayitli.id]);
+    assert.equal(await firmaSayisi(), once + 1);
+
+    const acilan = await al('yazan', { logoKodu: 'LCA17.001', ad: 'LCA17 Aynı Ad', tur: 'musteri', benzerOnayi: [kayitli.id] });
+    assert.equal(acilan.durum, 200, JSON.stringify(acilan.govde));
+    assert.equal(await firmaSayisi(), once + 2);
+  });
+
   test('LCA-9 toplu: yetki, boş, yinelenen ve sınırı aşan seçim reddedilir; başkasının aramasıyla alınmaz', async () => {
     logodakiler = [cari('LCA9.001', { logoKayitNo: 901 })];
     await ara('yazan', 'LCA9');
