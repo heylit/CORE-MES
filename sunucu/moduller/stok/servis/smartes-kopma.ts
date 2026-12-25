@@ -2,11 +2,12 @@ import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { type KopmaAraParcaIstegi, type KopmaAraParcasi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
-import { type KaynakAdayi, kaynaktanSec } from '../devreye-alma-kurallar.ts';
+import { type KaynakAdayi, kendiPayindanSec } from '../devreye-alma-kurallar.ts';
 import { bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { DEVREYE_STOK_DEGISTI, girdiAdaylari, istasyonKonumu, onParcalari, statuNeti } from './devreye-alma.ts';
+import { DEVREYE_STOK_DEGISTI, type GirdiAdayi, girdiAdaylari, istasyonKonumu, onParcalari, statuNeti } from './devreye-alma.ts';
 import { bakiyeDegistir, hareket, kilitliEksik, korumali } from './ortak.ts';
+import { kaynakPaylari } from './rezerv-emri.ts';
 import { rezerveyiAsmasin, statuler } from './uretim.ts';
 
 // 4850: SmartES bağı koparılan emrin istasyonlardaki ara parçası. Aynı fiziksel parçayı baştan alınan emir kendi açılış devriyle yazar; eskisi
@@ -14,6 +15,18 @@ import { rezerveyiAsmasin, statuler } from './uretim.ts';
 export const KOPMA_CIKISI = 'SmartES bağı koptu';
 interface Satir extends KopmaAraParcasi { malzemeId: number; statuId: number | null; kaynaklar: (KaynakAdayi & { alinan: bigint })[] }
 
+// Lotu işe bağlı satır işindir; bağlı olmayan hâlli satır açık işlere sepetteki gibi bölünür. Hâlsiz satır bölünmez, sırası değişmez.
+// Bölme artanı ve öteki işlerin payını kendi düşer; onlar çıkarılmış serbest verilirse iki kez düşülür.
+async function payliAdaylar(db: Db, g: { malzemeId: number; statuId: number | null; uretimEmriId: number }, adaylar: readonly GirdiAdayi[]): Promise<(GirdiAdayi & { kendi: bigint; sahipsiz: bigint })[]> {
+  const kaynak = (x: GirdiAdayi) => ({ malzemeId: g.malzemeId, statuId: g.statuId, konumId: x.konumId, partiId: x.partiId, serbest: bindenMetin(x.duran) });
+  const bolunur = (x: GirdiAdayi): boolean => g.statuId !== null && x.partiEmriId === null;
+  const paylar = await kaynakPaylari(db, adaylar.filter(bolunur).map(kaynak));
+  return adaylar.map((x) => {
+    if (!bolunur(x)) return { ...x, kendi: x.partiEmriId === g.uretimEmriId ? x.serbest : 0n, sahipsiz: x.partiEmriId === g.uretimEmriId ? 0n : x.serbest };
+    const topla = (emir: number | null): bigint => paylar(kaynak(x)).reduce((t, p) => (p.uretimEmriId === emir ? t + p.miktar : t), 0n);
+    return { ...x, kendi: topla(g.uretimEmriId), sahipsiz: topla(null) };
+  });
+}
 async function satirlar(db: Db, g: KopmaAraParcaIstegi): Promise<Satir[]> {
   const urunNo = (await uretimEmriOzeti(db, g.uretimEmriId))?.malzemeNo ?? null;
   if (urunNo === null) return [];
@@ -29,7 +42,7 @@ async function satirlar(db: Db, g: KopmaAraParcaIstegi): Promise<Satir[]> {
       const net = await statuNeti(db, g.uretimEmriId, p);
       if (net <= 0n) continue;
       const adaylar = await girdiAdaylari(db, { malzemeId: p.malzemeId, statuId: p.statuId, konumId: await istasyonKonumu(db, o.istasyonId), uretimEmriId: g.uretimEmriId, heryer: true });
-      const k = kaynaktanSec(adaylar, net, net);
+      const k = kendiPayindanSec(await payliAdaylar(db, { malzemeId: p.malzemeId, statuId: p.statuId, uretimEmriId: g.uretimEmriId }, adaylar), net);
       const m = await malzemeOzeti(db, p.malzemeId);
       l.push({
         isEmriId: o.isEmriId, oncekiOpNo: p.opNo, malzemeId: p.malzemeId, statuId: p.statuId, ad: m?.kod ?? m?.ad ?? '', statu: p.statuId === null ? null : statuAdlari.get(p.statuId) ?? null,
