@@ -12,3 +12,13 @@
 }
 .tc-sayfalama-boy .tc-alan-etiket { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tc-sayfalama-boy .tc-alan-kutu { min-height: var(--dugme-boy); }
+/* Telefonda büyük yazı ya da çok basamaklı sayfa sayısı düğmeleri karttan taşırıp sayfayı yana kaydırıyordu: önce aralık daralır, sonra sayfa
+   sayısı düğmelerin üstüne çıkar. Düğmeler küçülmez. */
+@media (max-width: 767px) { .tc-sayfalama { container: tc-sayfalama / inline-size; inline-size: 100%; } }
+@container tc-sayfalama (max-width: 20rem) {
+  .tc-sayfalama-dugmeler { gap: var(--b-1); }
+}
+@container tc-sayfalama (max-width: 15rem) {
+  .tc-sayfalama-dugmeler { flex-wrap: wrap; justify-content: flex-end; }
+  .tc-sayfalama-yer { order: -1; flex: 1 0 100%; text-align: end; }
+}
