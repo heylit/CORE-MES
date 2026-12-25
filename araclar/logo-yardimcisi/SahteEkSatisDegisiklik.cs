@@ -11,6 +11,8 @@ namespace LogoYardimcisi
 
         // Doluyken Post başarılı görünür ama SQL'de iptal görünmez (geri okuma tutmazlığı benzetimi).
         public bool IptalGeriOkunmaz;
+        // Aynı benzetim başlık proje kodu için (5126).
+        public bool ProjeGeriOkunmaz;
 
         public SatisSiparisiIcerigi SatisSiparisiRefIle(int kayit)
         {
@@ -25,6 +27,7 @@ namespace LogoYardimcisi
             c.Baslik.Iptal = f.Iptal && !IptalGeriOkunmaz;
             c.Baslik.DovizTuru = f.DovizTuru;
             c.Baslik.Kur = f.Kur;
+            c.Baslik.Proje = ProjeGeriOkunmaz ? null : f.Proje;
             var sira = 0;
             foreach (var s in f.Satirlar)
             {

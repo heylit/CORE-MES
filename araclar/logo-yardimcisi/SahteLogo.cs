@@ -414,6 +414,7 @@ namespace LogoYardimcisi
                 f.No = (string)baslik.Deger("NUMBER");
                 f.Cari = (string)baslik.Deger("ARP_CODE");
                 f.Durum = I(baslik.Deger("ORDER_STATUS"));
+                if (baslik.Var("PROJECT_CODE")) f.Proje = (string)baslik.Deger("PROJECT_CODE");
                 var dusur = baslik.Var("OFFER_REFERENCE");
                 if (!dusur)
                     foreach (var s in satirlar)
@@ -492,7 +493,7 @@ namespace LogoYardimcisi
             if (baslik.Var("ORDER_STATUS")) f.Durum = I(baslik.Deger("ORDER_STATUS"));
             if (baslik.Var("STATUS")) f.Durum = I(baslik.Deger("STATUS"));
             if (baslik.Var("CANCELLED")) f.Iptal = I(baslik.Deger("CANCELLED")) == 1;
-            if (nesne == Nesne.SatisTeklifi && baslik.Var("PROJECT_CODE")) f.Proje = (string)baslik.Deger("PROJECT_CODE");
+            if ((nesne == Nesne.SatisTeklifi || nesne == Nesne.SatisSiparisi) && baslik.Var("PROJECT_CODE")) f.Proje = (string)baslik.Deger("PROJECT_CODE");
             var siparis = nesne == Nesne.SatinAlmaSiparisi || nesne == Nesne.SatisSiparisi;
             if (siparis && baslik.Var("DATE")) f.Tarih = LogoTarihi(baslik.Deger("DATE"));
             foreach (var x in f.Satirlar)
