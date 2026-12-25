@@ -6,8 +6,8 @@ type Adim = SmartesSayilarCevabi['adimlar'][number];
 const GUN_MS = 86_400_000;
 
 // WorkordersList iş emrini planlanan başlangıcıyla süzer: aralık gönderilmiş en erken ve en geç başlangıcı kapsar, emir açıldığından bugüne uzanır.
-export function uretilenAraligi(ozetler: readonly (string | null)[], acilma: Date, simdi: Date): { bas: Date; son: Date } {
-  const anlar = [acilma.getTime(), simdi.getTime()];
+export function uretilenAraligi(ozetler: readonly (string | null)[], acilma: Date, simdi: Date, tarihler: readonly (Date | null)[] = []): { bas: Date; son: Date } {
+  const anlar = [acilma.getTime(), simdi.getTime(), ...tarihler.flatMap((t) => t?.getTime() ?? [])];
   for (const o of ozetler) {
     const an = Date.parse(/"WorkOrdersDate","([^"]+)"/.exec(o ?? '')?.[1] ?? '');
     if (!Number.isNaN(an)) anlar.push(an);
@@ -21,10 +21,11 @@ export const SMARTESTE_YOK = 'İş emri SmartES listesinde bulunamadı';
 interface UretilenSatiri { smartesId: number; no: string; uretilen: number | null }
 
 // Hatalı, iki okumanın farkıdır; arada üretim sürdüyse eksiye düşebilir, sıfırdan az gösterilmez. Biri bilinmiyorsa hatalı da bilinmez.
-export function uretilenler(saglamlar: readonly UretilenSatiri[], toplamlar: readonly UretilenSatiri[]): (no: string) => { adet: UretilenAdet | null; neden: string | null } {
+export function uretilenler(saglamlar: readonly UretilenSatiri[], toplamlar: readonly UretilenSatiri[]): (no: string, smartesId?: number | null) => { adet: UretilenAdet | null; neden: string | null } {
   const toplam = new Map(toplamlar.map((x) => [x.smartesId, x.uretilen]));
-  return (no) => {
-    const kendi = saglamlar.filter((x) => x.no === no);
+  // Elle eşlenen kayıt SmartES kimliğiyle bulunur: numarası orada operasyonlar arasında yinelenebilir.
+  return (no, smartesId = null) => {
+    const kendi = saglamlar.filter((x) => (smartesId === null ? x.no === no : x.smartesId === smartesId));
     if (kendi.length > 1) return { adet: null, neden: AYNI_NUMARA };
     const x = kendi[0];
     if (x === undefined) return { adet: null, neden: SMARTESTE_YOK };
@@ -47,6 +48,13 @@ export const AL_PENCERE_SINIRI = 6;
 const AL_ISTEK_SURESI_MS = 30_000;
 export const pencereSigar = (gecenMs: number): boolean => gecenMs + 2 * ANLIK_SURESI_MS <= AL_ISTEK_SURESI_MS;
 // İstemcinin verdiği an emrin ilk gönderiminden eski ya da gelecekte olamaz.
+// Emrin kayıtlarını SmartES'te bulan süzgeç: CORE'un gönderdiği iş emirleri emir numarasıyla (takip no) gelir, elle eşlenenler kendi numarasıyla.
+export type SayimSuzgeci = { ad: 'TrackingNo' | 'WorkorderNo' | null; deger: string };
+export function sayimSuzgeci(emirNo: string, elleNolar: readonly string[], coreVar: boolean): SayimSuzgeci {
+  const nolar = [...new Set(elleNolar)];
+  if (nolar.length === 0) return { ad: 'TrackingNo', deger: emirNo };
+  return nolar.length === 1 && !coreVar ? { ad: 'WorkorderNo', deger: nolar[0]! } : { ad: null, deger: '' };
+}
 export const alBaslangici = (ilk: Date, devam: Date | null, simdi: Date): Date =>
   new Date(Math.min(simdi.getTime(), Math.max(ilk.getTime(), devam?.getTime() ?? 0)));
 

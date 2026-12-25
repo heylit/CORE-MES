@@ -4,17 +4,19 @@ import type { SmartesGonderCevabi, SmartesGonderimHali, SmartesGonderimOnizlemes
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { type EmirAdimi, emirAdimlari, emirNolari, isEmriOzetleri, smartesKaynakliEmirler } from '../../uretim-emirleri/disari.ts';
 import type { SmartesIstemcisi } from '../istemci.ts';
-import { ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimDurduMu, SURE_AYARI, PROJE_AYARI } from '../kurallar.ts';
+import { ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimDurduMu, smartesIsEmriNo, SURE_AYARI, PROJE_AYARI } from '../kurallar.ts';
 import { baglantiDurumu, farkGunu, type GidecekAday, gidecekIsEmirleri, gonderimDegeri } from '../servis.ts';
 import { gidenSatirlari, type GidenSatiri } from '../sorgular.ts';
 import { smartesTarihi } from '../soap.ts';
 import { adimGidebilirMi, anaFarkVar, elleMi, GONDERIM_KIPI_AYARI, gonderimFarklari, type GonderimFarki } from './kurallar.ts';
+import { KOPAN_ACIK, numaraBaskasindaIletisi } from '../elle-esleme/kurallar.ts';
+import { kopukBaglar, numarasiBaskasinda } from '../elle-esleme/sorgular.ts';
 import { acikIstekler, denemeyiSifirla, istekYaz } from './sorgular.ts';
 
 type Adim = SmartesGonderimOnizlemesi['adimlar'][number];
 const ALINMIS = 'SmartES\'ten alınan emir SmartES\'e gönderilmez';
 
-function gitmezNedeni(a: EmirAdimi): string {
+export function gitmezNedeni(a: EmirAdimi): string {
   if (a.emirDurumu === 'taslak') return 'Emir plana alınmadı';
   if (a.emirDurumu !== 'planli' && a.emirDurumu !== 'basladi') return 'Emir kapalı';
   if (a.durum === 'tamam') return 'Adım bitti';
@@ -24,14 +26,15 @@ function gitmezNedeni(a: EmirAdimi): string {
   return 'İstasyonun SmartES kodu yok';
 }
 
-function adimHali(a: EmirAdimi, aday: GidecekAday | undefined, g: GidenSatiri | null, istek: boolean, o: { bugun: string; sureAcik: boolean; elle: boolean }): Adim {
+function adimHali(a: EmirAdimi, aday: GidecekAday | undefined, g: GidenSatiri | null, istek: boolean, o: { bugun: string; sureAcik: boolean; elle: boolean; engel: string | null }): Adim {
   const smartesNo = g !== null && (g.ozet !== null || g.durum !== 'hata') ? g.smartesIsEmriNo : null;
   const sonuc = (hal: SmartesGonderimHali, farklar: readonly GonderimFarki[] = [], neden: string | null = null): Adim => ({
     isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, hal, smartesNo, farklar: farklar.map(({ alan, eski, yeni }) => ({ alan, eski, yeni })), neden,
   });
   if (g !== null && g.durum !== 'kapandi' && eskiBicimOzetMi(g.ozet)) return sonuc('gitmez', [], ESLESMEMIS_ILETISI);
   if (aday === undefined) return sonuc('gitmez', [], gitmezNedeni(a));
-  if (aday.operasyonTipi === null) return sonuc('gitmez', [], 'Adımın operasyon tipi yok');
+  if (o.engel !== null) return sonuc('gitmez', [], o.engel);
+  if (aday.operasyonTipi === null && g?.smartesId == null) return sonuc('gitmez', [], 'Adımın operasyon tipi yok');
   const { ozet } = gonderimDegeri(aday, g, o.bugun, o.sureAcik, o.elle);
   const sonHata = g?.durum === 'hata' && (istek || gonderimDurduMu(g)) ? g.sonHata : null;
   if (g?.ozet == null) return sonuc(istek ? 'sirada' : 'yeni', gonderimFarklari('[]', ozet, aday.baslangicPlanli, farkGunu).filter((x) => x.ana), sonHata);
@@ -55,8 +58,18 @@ async function adimHalleri(db: Db, emirIdleri: readonly number[], simdi: Date): 
   const idler = adimlar.map((a) => a.isEmriId);
   const gidenler = new Map((await gidenSatirlari(db, idler)).map((g) => [g.isEmriId, g]));
   const istekler = await acikIstekler(db, idler);
+  const nolar = new Map([...adaylar.values()].map((i) => [i.isEmriId, smartesIsEmriNo(i.emirNo, i.opNo)]));
+  const cakisan = await numarasiBaskasinda(db, [...nolar].map(([isEmriId, no]) => ({ isEmriId, no })));
+  const kopuk = await kopukBaglar(db, idler);
+  // Yalnız CORE numarasıyla yeni kayıt açacak adımda: numara SmartES'te başka kaydı değiştirirdi.
+  const engel = (id: number): string | null => {
+    const no = nolar.get(id);
+    if (no === undefined || gidenler.get(id)?.ozet != null) return null;
+    const k = kopuk.get(id);
+    return k?.acik === true && k.smartesNo === no ? KOPAN_ACIK : cakisan.has(id) ? numaraBaskasindaIletisi(no) : null;
+  };
   return adimlar.sort((a, b) => a.uretimEmriId - b.uretimEmriId || a.opNo - b.opNo)
-    .map((a) => ({ emirId: a.uretimEmriId, ...adimHali(a, adaylar.get(a.isEmriId), gidenler.get(a.isEmriId) ?? null, istekler.has(a.isEmriId), { bugun, sureAcik, elle }) }));
+    .map((a) => ({ emirId: a.uretimEmriId, ...adimHali(a, adaylar.get(a.isEmriId), gidenler.get(a.isEmriId) ?? null, istekler.has(a.isEmriId), { bugun, sureAcik, elle, engel: engel(a.isEmriId) }) }));
 }
 
 export async function gonderimOnizle(db: Db, emirId: number, istemci: SmartesIstemcisi | null, simdi: Date = new Date()): Promise<SmartesGonderimOnizlemesi> {

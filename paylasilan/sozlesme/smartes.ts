@@ -536,7 +536,7 @@ export const SMARTES_ONAY_GORUNUMLERI = ['bekliyor', 'karar', 'yazilamayan', 'ca
 export const adetOnaySorgusu = z.object({
   ...sayfaSorguAlanlari, gorunum: z.enum(SMARTES_ONAY_GORUNUMLERI).prefault('bekliyor'), emir: z.coerce.number().int().positive().max(2_147_483_647).optional(),
 });
-export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark', 'terminal-isi'] as const;
+export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark', 'terminal-isi', 'bag-oncesi'] as const;
 
 // 4894: sayım aktarımı açılmadan (ya da istasyon SmartES'e geçmeden) önce başlamış, sonrasında da çalışmış işler; adetleri CORE'a girmez.
 export const surenIslerCevabi = z.object({
@@ -617,7 +617,7 @@ export type AdetKarariCevabi = z.output<typeof adetKarariCevabi>;
 // 4619: SmartES'ten alınan emir SmartES'e gitmez; adımı SmartES satırına bağlıysa 'smartesten' (emir toplamı da), bağsızsa gönderilmez
 // nedeni 'core-adimi' (CORE'da sayılır).
 // 4850: CORE'a devralınan emrin toplamı 'core-yonetir' (SmartES sayımı durmuş) ya da 'core-yonetir-al'; adımları 'smartesten' kalır.
-export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'gonderilmedi', 'degisti', 'pasif', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'smartesten', 'core-yonetir', 'core-yonetir-al'] as const;
+export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'gonderilmedi', 'degisti', 'pasif', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'kopuk', 'acik-kaldi', 'smartesten', 'core-yonetir', 'core-yonetir-al'] as const;
 export type SmartesRozetDurumu = (typeof SMARTES_ROZET_DURUMLARI)[number];
 export const SMARTES_GONDERILMEZ_NEDENLERI = ['esleme-yok', 'adim-disi', 'baglanti-kapali', 'core-adimi'] as const;
 export const SMARTES_EMIR_DURUMU_AZAMI = 200;

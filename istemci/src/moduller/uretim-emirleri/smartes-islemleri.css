@@ -7,7 +7,9 @@
   .tc-smartes-rozet .tc-rozet { letter-spacing: normal; text-transform: none; }
 }
 .tc-smartes-ok { flex: none; display: inline-flex; transform: rotate(90deg); }
-.tc-si { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-si { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
 .tc-si-adim { color: var(--muted); }
 .tc-si-sonuc { margin: 0; padding: 0; list-style: none; }
 .tc-smartes-cip { white-space: nowrap; }
+.tc-si-ara { display: flex; gap: var(--b-2); align-items: center; }
+.tc-si-ara > .tc-aramakutusu { flex: 1; min-width: 0; }

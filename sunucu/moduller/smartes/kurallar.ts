@@ -669,7 +669,9 @@ export function gonderimEylemi(
 
 // 3346: üretim emrinde SmartES gönderim rozeti. Adım SmartES'e gidiyorsa izi (smartes_giden) durumunu verir; izi yoksa gidecek mi bakılır.
 // "—" (durum null) nedenini taşır: istasyonun SmartES eşlemesi yok, adım gönderilecek durumda değil (taslak, bitmiş, fason) ya da bağlantı kapalı.
-export type SmartesRozetDurumu = 'gonderildi' | 'gonderilmedi' | 'degisti' | 'pasif' | 'sirada' | 'yeniden-denenecek' | 'guncelleme-bekliyor' | 'proje-bekliyor' | 'durdu';
+export type SmartesRozetDurumu = 'gonderildi' | 'gonderilmedi' | 'degisti' | 'pasif' | 'sirada' | 'yeniden-denenecek' | 'guncelleme-bekliyor' | 'proje-bekliyor' | 'durdu' | 'kopuk' | 'acik-kaldi';
+// 5099: sorun: elle eşlemenin sayımı durduran nedeni; acik: eşlenen kayıt SmartES'te açık; kopanNo: bağı koparılmış kaydın numarası.
+export interface BagHali { sorun: string | null; acik: boolean; kopanNo: string | null }
 // 4664: daha önce kabul edilmiş (özeti olan) iş emri SmartES'te vardır; gidemeyen yalnız son değişikliktir. Kendiliğinden yinelenen adım
 // "Güncelleme bekliyor" olur; duran adım "Durdu" kalır (eylem ister), ikisinde de açıklama bu önekle başlar.
 export const GUNCELLEME_ONEKI = 'İş emri SmartES\'te var, son değişiklik gitmedi: ';
@@ -683,8 +685,14 @@ export function adimRozeti(a: {
   giden: { durum: 'gonderildi' | 'hata' | 'kapandi'; sonrakiDeneme: Date | null; sonHata: string | null; smartesIsEmriNo: string; ozet?: string | null; fark?: GonderimFarki[] | null } | null;
   // 5099: gönderim elleyken adımın açık isteği var mı; otomatikte null.
   elle?: { istek: boolean } | null;
+  bag?: BagHali | null;
 }): AdimRozeti {
   const g = a.giden;
+  const bag = a.bag ?? null;
+  if (g !== null && a.gidecek && bag?.sorun != null) return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(bag.sorun) };
+  // Elle eşlenen kaydı CORE kapatmaz: adım bitince ya da iptal edilince kişi SmartES'te kapatır.
+  if (g !== null && !a.gidecek && bag?.acik === true) return { durum: 'acik-kaldi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: 'Kayıt SmartES\'te açık kaldı; elle eşlendiği için orada kapatılır' };
+  if (a.gidecek && a.eslemeli && bag?.kopanNo != null && a.elle?.istek !== true) return { durum: 'kopuk', gonderilmez: null, smartesNo: bag.kopanNo, neden: null };
   if (g !== null && g.durum !== 'kapandi' && eskiBicimOzetMi(g.ozet ?? null)) {
     return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: ESLESMEMIS_ILETISI };
   }
@@ -725,7 +733,7 @@ export function rozetNedeni(m: string | null): string | null {
 
 // Emrin rozeti adımlarının toplamıdır; öncelik ROZET_ONCELIGI sırasıdır (önce kişinin bir şey yapması gerekenler). Neden ve OP ilk öne çıkan adımdandır.
 // Hiç adımı SmartES'e gitmeyen emirde durum null; neden bağlantı kapalı > eşleme yok (hepsi eşlemesiz) > adım dışı.
-const ROZET_ONCELIGI: readonly SmartesRozetDurumu[] = ['durdu', 'yeniden-denenecek', 'guncelleme-bekliyor', 'degisti', 'gonderilmedi', 'proje-bekliyor', 'sirada', 'pasif', 'gonderildi'];
+const ROZET_ONCELIGI: readonly SmartesRozetDurumu[] = ['durdu', 'yeniden-denenecek', 'guncelleme-bekliyor', 'acik-kaldi', 'degisti', 'gonderilmedi', 'proje-bekliyor', 'sirada', 'kopuk', 'pasif', 'gonderildi'];
 export function emirRozeti(adimlar: readonly (AdimRozeti & { opNo: number })[]): {
   durum: SmartesRozetDurumu | null; gonderilmez: GonderilmezNedeni | null; gonderilen: number; toplam: number; opNo: number | null; neden: string | null;
 } {
@@ -2684,8 +2692,9 @@ export function aynaParametreleri(bas: Date, son: Date): Parametreler {
 }
 
 // 5099: emrin üretilen adetleri. SmartES hatalıyı ayrı sütunda vermez: aynı liste hatalı dahil ikinci kez okunur, fark hatalıdır.
-export function uretilenParametreleri(takipNo: string, bas: Date, son: Date, hataliDahil: boolean): Parametreler {
-  return aynaParametreleri(bas, son).map(([ad, d]) => [ad, ad === 'IncludeRejectInProducedQuantity' ? hataliDahil : ad === 'TrackingNo' ? takipNo : d]);
+export interface UretilenSuzgeci { ad: 'TrackingNo' | 'WorkOrderNo'; deger: string }
+export function uretilenParametreleri(suzgec: UretilenSuzgeci, bas: Date, son: Date, hataliDahil: boolean): Parametreler {
+  return aynaParametreleri(bas, son).map(([ad, d]) => [ad, ad === 'IncludeRejectInProducedQuantity' ? hataliDahil : ad === suzgec.ad ? suzgec.deger : d]);
 }
 export function uretilenOku(s: TabloSatiri): { smartesId: number; no: string; uretilen: number | null } | null {
   const x = aynaSatiriOku(s, new Map());
