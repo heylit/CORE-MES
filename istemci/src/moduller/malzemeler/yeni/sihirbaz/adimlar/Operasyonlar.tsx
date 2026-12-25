@@ -290,8 +290,10 @@ function SablonGalerisi({ acik, kapat }: { acik: boolean; kapat: () => void }) {
         </>
       )}
       >
-        <Girdi etiket="Şablon ara" type="search" value={ara} onChange={(e) => { araYaz(e.target.value); }} placeholder="ad ya da operasyon" />
-        {liste.length === 0 && <p className="tc-my-kucuk">Aramaya uyan şablon yok.</p>}
+        <div className="tc-my-sb-arama">
+          <Girdi etiket="Şablon ara" type="search" value={ara} onChange={(e) => { araYaz(e.target.value); }} placeholder="ad ya da operasyon" />
+          {liste.length === 0 && <p className="tc-my-kucuk">Aramaya uyan şablon yok.</p>}
+        </div>
         <div className="tc-my-sb-liste" role="radiogroup" aria-label="Şablonlar">
           {liste.map((x) => (
             <button key={x.sablon.id} type="button" role="radio" aria-checked={s?.id === x.sablon.id} className="tc-my-sb-satir" onClick={() => { seciliYaz(x.sablon.id); }}>
