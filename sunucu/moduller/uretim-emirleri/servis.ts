@@ -685,14 +685,15 @@ async function adimGirisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri
 
 // Denetim #31, 647 a: adımın sağlamı ve karar bekleyeni adıma girenle sınırlıdır. Aşım reddedilmez, uyarı döner; iz sayım defterindedir
 // (asimlarGetir). İş emirsiz eski emirde sınır yoktur.
-async function adimGirdisiUyarisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri | null, fark: number): Promise<string | null> {
+async function adimGirdisiUyarisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri | null, fark: number, hurdayla = false): Promise<string | null> {
   if (fark <= 0 || adim === null) return null;
   const sayac = await sayaclar(db, emir.id, adim.id);
+  const mevcut = sayac.saglam + sayac.kararBekliyor + (hurdayla ? sayac.hurda : 0);
   const giren = await adimGirisi(db, emir, hepsi, adim);
   if (giren === null && await sorgular.bolunmusMu(db, emir.id)) {
-    return gorunurUyari(db, 'girenden-fazla', bolunmusAdetAsimiUyarisi(await emirdenGiren(db, emir, hepsi, adim), sayac.saglam + sayac.kararBekliyor, fark, adim.opNo));
+    return gorunurUyari(db, 'girenden-fazla', bolunmusAdetAsimiUyarisi(await emirdenGiren(db, emir, hepsi, adim), mevcut, fark, adim.opNo));
   }
-  return gorunurUyari(db, 'girenden-fazla', sayimAsimiUyarisi(giren, sayac.saglam + sayac.kararBekliyor, fark, adim.opNo));
+  return gorunurUyari(db, 'girenden-fazla', sayimAsimiUyarisi(giren, mevcut, fark, adim.opNo));
 }
 
 // 4672 madde 1 a: hedef aşımı her sayım yolunda (SmartES ve Üretim akışı elle girişi kendi kurallarıyla hariç). Öncüllü adımın girdi
@@ -1660,11 +1661,13 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
     hurdaNedeniId = govde.hurdaNedeniId;
     const asim = toplamAsimiIhlali((await sayaclar(db, id, adimId)).hurda, govde.adet);
     if (asim !== null) throw cakisma(asim);
+    // 5097: rework ve tekrar adımında parça hazırdır; fazla hurda, bekleyen öteki parçaların malzemesini düşer. Sağlamdaki gibi (647 a) reddedilmez, uyarır.
+    if (adim !== null && adim.tur !== 'rota') asimUyarisi = await adimGirdisiUyarisi(db, emir, hepsi, adim, govde.adet, true);
     // 4620 D5c2 (KURGU T8): üretim lotunda hurda -K ve kalite kararıyla ayrılır. Uyarır'da sayım yazılır ve iz kalır, Durdurur'da ikisi de
     // yazılmaz (sayımdan önce atılır). SmartES ve elle kanal bu satırı okumaz (kendi kanal kuralları).
     if (govde.adet > 0 && !kayitKaynaklari.has(db) && !elleKanalindaMi(db) && await lotluSayimMi(db, { uretimEmriId: id, ustEmirId: (await sorgular.ustEmirBul(db, id))?.ustEmirId ?? null, refakatPartisiId })) {
       await kuralEtkisiyleGec(db, 'lotta-hurda', LOTTA_HURDA, cakisma(LOTTA_HURDA), { uretimEmriId: id, isEmriId: adimId, kisiId, eylem: 'sayim' });
-      asimUyarisi = LOTTA_HURDA_UYARISI;
+      asimUyarisi = uyarilariBirlestir(asimUyarisi, LOTTA_HURDA_UYARISI);
     }
   } else {
     const sayac = await sayaclar(db, id, adimId);
