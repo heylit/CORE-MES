@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Dugme, OnayPenceresi, Pencere, Rozet, Secim, Simge } from '../../../../../ortak/arayuz/index.ts';
+import { AramaliSecim, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Simge } from '../../../../../ortak/arayuz/index.ts';
 import * as K from '../../kurallar/index.ts';
+import { sadelestir } from '../../katalog/arama.ts';
 import * as S from '../../sabitler/index.ts';
 import { sablonOnerisi, useKartRotasi, useRotaliUrunler, useRotaSablonlari, type SecilebilirSablon } from '../../veri.ts';
 import { useSihirbaz } from '../baglam.ts';
@@ -273,7 +274,12 @@ function SablonGalerisi({ acik, kapat }: { acik: boolean; kapat: () => void }) {
   const sablonlar = useRotaSablonlari();
   const { dolu, uygula, onay } = useSablonUygula();
   const [secili, seciliYaz] = useState<number | null>(null);
-  const liste = sablonOnerisi(sablonlar.data ?? [], String(K.finalAd(d, b)), Number.MAX_SAFE_INTEGER);
+  const [ara, araYaz] = useState('');
+  const aranan = sadelestir(ara).split(/\s+/).filter((x) => x !== '');
+  const liste = sablonOnerisi(sablonlar.data ?? [], String(K.finalAd(d, b)), Number.MAX_SAFE_INTEGER).filter((x) => {
+    const metin = sadelestir([x.sablon.ad, ...x.sablon.adimlar.flatMap((a) => [a.kod, a.ad])].join(' '));
+    return aranan.every((s) => metin.includes(s));
+  });
   const s = liste.find((x) => x.sablon.id === secili)?.sablon ?? liste[0]?.sablon;
   return (
     <>
@@ -284,6 +290,8 @@ function SablonGalerisi({ acik, kapat }: { acik: boolean; kapat: () => void }) {
         </>
       )}
       >
+        <Girdi etiket="Şablon ara" type="search" value={ara} onChange={(e) => { araYaz(e.target.value); }} placeholder="ad ya da operasyon" />
+        {liste.length === 0 && <p className="tc-my-kucuk">Aramaya uyan şablon yok.</p>}
         <div className="tc-my-sb-liste" role="radiogroup" aria-label="Şablonlar">
           {liste.map((x) => (
             <button key={x.sablon.id} type="button" role="radio" aria-checked={s?.id === x.sablon.id} className="tc-my-sb-satir" onClick={() => { seciliYaz(x.sablon.id); }}>
@@ -308,7 +316,6 @@ function SablonSecici({ bosBasla }: { bosBasla: () => void }) {
   const { uygula, onay } = useSablonUygula();
   const [bak, bakYaz] = useState<number | null>(null);
   const [galeri, galeriYaz] = useState(false);
-  const [baska, baskaYaz] = useState(false);
   const [kaynak, kaynakYaz] = useState<string | null>(null);
   const l = sablonlar.data ?? [];
   // Ad kaydedilirken üretilen addır (elle yazılmadıysa parça adı ve tipinden).
@@ -362,8 +369,8 @@ function SablonSecici({ bosBasla }: { bosBasla: () => void }) {
                 {benzer && secilen.no === benzer.no && <Rozet ton="pasif" gorunum="cizgi">benzer ürün</Rozet>}
               </span>
               <span className="tc-my-kucuk">{secilen.ad} · yürürlükteki rota; kart kaydedilince Reçete ve Rota'da taslak açılır</span>
-              {baska && (
-                <Secim etiket="Başka ürün" value={String(secilen.no)} onChange={(e) => { kaynakYaz(e.target.value); }}
+              {rotalilar.length > 1 && (
+                <AramaliSecim etiket="Başka ürün" deger={String(secilen.no)} sec={kaynakYaz}
                   secenekler={rotalilar.map((u) => ({ deger: String(u.no), baslik: urunAdi(u) }))} />
               )}
               <span className="tc-my-ops-sablon">
@@ -373,7 +380,6 @@ function SablonSecici({ bosBasla }: { bosBasla: () => void }) {
                 }}
                 >Kopyala
                 </Dugme>
-                <Dugme simge="down" aria-expanded={baska} onClick={() => { baskaYaz(!baska); }}>Başka ürün</Dugme>
               </span>
             </div>
           )}
@@ -441,7 +447,7 @@ function UrundenAl() {
   const ad = (u: typeof sec) => (u ? (u.kod ? `${u.kod} · ${u.ad}` : u.ad) : '');
   return (
     <div className="tc-my-ops-sablon">
-      <Secim etiket="Reçete ve rotası alınacak ürün" value={sec ? String(sec.no) : ''} onChange={(e) => { seciliYaz(e.target.value); }}
+      <AramaliSecim etiket="Reçete ve rotası alınacak ürün" deger={sec ? String(sec.no) : ''} sec={seciliYaz}
         secenekler={l.map((u) => ({ deger: String(u.no), baslik: ad(u) }))} />
       <Dugme onClick={() => {
         if (!sec) return;
