@@ -160,7 +160,7 @@ export function zincirAdimlariGetir(db: Db, emirIdleri: readonly number[]): Prom
             CASE WHEN d.is_emri_id IS NULL THEN NULL
                  ELSE ARRAY(SELECT o.oncul_is_emri_id FROM uretim_emirleri_is_emri_onculu o WHERE o.is_emri_id = i.id ORDER BY o.oncul_is_emri_id) END AS onculler,
             COALESCE((SELECT json_agg(json_build_object('malzemeNo', b.malzeme_no, 'miktar', b.miktar::text) ORDER BY b.id)
-                        FROM uretim_emirleri_is_emri_bileseni b WHERE b.is_emri_id = CASE WHEN y.tekrar THEN y.is_emri_id ELSE i.id END), '[]'::json) AS girdiler,
+                        FROM uretim_emirleri_is_emri_bileseni b WHERE b.is_emri_id = CASE WHEN y.tekrar THEN ${TEKRARIN_KOKU('i.id')} ELSE i.id END), '[]'::json) AS girdiler,
             y.is_emri_id AS "hataliAdimId"
        FROM ata a JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = a.emir_id
        LEFT JOIN LATERAL (SELECT h.is_emri_id, h.tekrar_is_emri_id IS NOT DISTINCT FROM i.id AS tekrar FROM uretim_emirleri_hatali_kaydi h
