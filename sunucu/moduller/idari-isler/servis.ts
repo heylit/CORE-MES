@@ -15,9 +15,10 @@ import {
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
 import { bildirimGonder, kararMetni } from '../bildirim/disari.ts';
+import { defterIzleri } from '../denetim/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { gununFazlaMesaisi, hesapsizCalisanlar, izinliKisiler, kisilerinDepartmanlari } from '../ik/disari.ts';
-import { kisiAdlari, kisiSecenekleri, kisileriListele, kisilerinIslemleri } from '../kisiler/disari.ts';
+import { izleriEkle, kisiAdlari, kisiSecenekleri, kisileriListele, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { basladigiGunTakvimleri, calismaTakvimleri, departmanIsGunleri, gununKisiVardiyalari, kisilerinIsGunleri, vardiyaKadrosu } from '../vardiya/disari.ts';
 import {
@@ -157,7 +158,7 @@ export async function talepAtanabilirKisiler(db: Db): Promise<KisiSecenekleriCev
 export async function bugun(db: Db, kullanici: Kullanici): Promise<BugunCevabi> {
   const talepler = (await cevir(db, await sorgular.bugunTalepleri(db, kullanici.id, BUGUN_EN_COK))).filter((t) => senden(t, kullanici.id));
   const kontroller = await kontrolCevir(db, await sorgular.yaklasanKontroller(db, BUGUN_GUN, BUGUN_EN_COK));
-  const tumAraclar = await araclar(db);
+  const tumAraclar = await araclarOku(db);
   const isler: BugunIsi[] = [
     ...talepler.map((t) => ({ tur: 'talep' as const, talep: t })),
     ...kontroller.map((k) => ({ tur: 'kontrol' as const, kontrol: k })),
@@ -187,7 +188,7 @@ export async function menuSayaclari(db: Db, kullanici: Kullanici): Promise<Recor
   if (!okur && !acar) return { bugun: null, talepler: null, taleplerim: null, periyodik: null, yemek: null, filo: null, ...gorevSayaclari };
   const s = await sorgular.menuSayilari(db, kullanici.id);
   const k = okur ? await sorgular.kontrolSayilari(db, YAKIN_GUN, BUGUN_GUN) : null;
-  const a = okur ? await araclar(db) : null;
+  const a = okur ? await araclarOku(db) : null;
   return {
     bugun: k === null || a === null ? null : s.bugun + k.bugun + a.filter((x) => aracBugundeMi(x.uyarilar)).length,
     talepler: okur ? s.acik : null,
@@ -301,8 +302,18 @@ export async function bitir(db: Db, kullanici: Kullanici, id: number, surum: num
   return kontrol(db, id);
 }
 
+// Görev ve zimmet aracın km'sini ve durumunu, demirbaşın durumunu kendiliğinden değiştirir: kaydın düzenlenmesi sayılmaz (5047).
+const DUZENLEME_SAYILMAYAN = {
+  idari_isler_kontrol: [], idari_isler_arac: ['km', 'durum'], idari_isler_demirbas: ['durum'],
+} as const satisfies Record<sorgular.IzliTablo, readonly string[]>;
+async function izliListe<T extends { id: number }>(db: Db, tablo: sorgular.IzliTablo, liste: readonly T[]): Promise<T[]> {
+  const acanlar = await sorgular.kayitAcanlari(db, tablo, liste.map((s) => s.id));
+  const defter = await defterIzleri(db, tablo, acanlar.map((a) => ({ id: a.id })), DUZENLEME_SAYILMAYAN[tablo]);
+  return izleriEkle(db, liste, acanlar.map((a, i) => ({ ...defter[i]!, ...a })));
+}
+
 export async function kontroller(db: Db): Promise<Kontrol[]> {
-  return kontrolCevir(db, await sorgular.etkinKontroller(db, KONTROL_EN_COK));
+  return izliListe(db, 'idari_isler_kontrol', await kontrolCevir(db, await sorgular.etkinKontroller(db, KONTROL_EN_COK)));
 }
 
 // Bitirilen kalem listeden düşer; geçmişine bu listeden ulaşılır (en yeni biten önce).
@@ -431,8 +442,11 @@ async function arac(db: Db, id: number): Promise<Arac> {
   return a;
 }
 
-export async function araclar(db: Db): Promise<Arac[]> {
+async function araclarOku(db: Db): Promise<Arac[]> {
   return aracCevir(db, await sorgular.araclar(db, ARAC_EN_COK));
+}
+export async function araclar(db: Db): Promise<Arac[]> {
+  return izliListe(db, 'idari_isler_arac', await araclarOku(db));
 }
 
 // IDR-20: plaka biçimlenir ve tekildir.
@@ -671,7 +685,7 @@ async function zimmet(db: Db, id: number): Promise<Zimmet> {
 }
 
 export async function demirbaslar(db: Db): Promise<Demirbas[]> {
-  return demirbasCevir(db, await sorgular.demirbaslar(db, DEMIRBAS_EN_COK));
+  return izliListe(db, 'idari_isler_demirbas', await demirbasCevir(db, await sorgular.demirbaslar(db, DEMIRBAS_EN_COK)));
 }
 
 export async function demirbasZimmetleri(db: Db, id: number): Promise<Zimmet[]> {

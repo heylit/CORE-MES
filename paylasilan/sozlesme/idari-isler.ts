@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
@@ -165,6 +166,8 @@ export const kontrolSemasi = z.object({
   aciklama: z.string().nullable(),
   aktif: z.boolean(),
   surum: surumSemasi,
+  // 5047: açan ve son düzenleyen; yalnız liste cevabında.
+  iz: kayitIziSemasi.optional(),
 });
 export const kontrolCevabi = z.object({ kontrol: kontrolSemasi });
 // gecmise: kalemin daha yeni kontrolü var; kayıt yalnız geçmişe yazıldı, durum ve sonraki tarih değişmedi (IDR-36).
@@ -246,6 +249,8 @@ export const aracSemasi = z.object({
   aciklama: z.string().nullable(),
   uyarilar: z.array(aracUyarisiSemasi),
   surum: surumSemasi,
+  // 5047: açan ve son düzenleyen; yalnız liste cevabında.
+  iz: kayitIziSemasi.optional(),
 });
 export const aracCevabi = z.object({ arac: aracSemasi });
 export const ARAC_EN_COK = 500;
@@ -424,6 +429,8 @@ export const demirbasSemasi = z.object({
   aciklama: z.string().nullable(),
   acikZimmet: zimmetSemasi.nullable(),
   surum: surumSemasi,
+  // 5047: açan ve son düzenleyen; yalnız liste cevabında.
+  iz: kayitIziSemasi.optional(),
 });
 export const demirbasCevabi = z.object({ demirbas: demirbasSemasi });
 // Kişinin kendi üzerindeki (iade edilmemiş) zimmetler; değer ve durum gibi yönetim alanları yoktur.

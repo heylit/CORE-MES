@@ -678,6 +678,20 @@ const ANAHTAR = { ...LAPTOP, id: 52, no: 'DB-00052', tur: 'anahtar', markaModel:
 const MONITOR = { ...LAPTOP, id: 53, no: 'DB-00053', tur: 'monitor', markaModel: 'Deneme monitör', seriNo: 'DNM-MN-1', durum: 'bosta', acikZimmet: null, surum: 2 } satisfies Demirbas;
 const ZIMMETCI: Kullanici = { ...IDARI, islemler: [...IDARI.islemler, 'idari-isler.zimmet-yaz'] };
 
+describe('5047: açan ve düzenleyen', () => {
+  const IZ = { acan: { ad: 'Örnek Açan', zaman: '2026-12-01T08:00:00Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-12-02T08:00:00Z' } };
+  it.each([
+    ['/idari-isler/zimmet', '/idari-isler/demirbaslar', () => ({ demirbaslar: [{ ...LAPTOP, iz: IZ }] })],
+    ['/idari-isler/filo', '/idari-isler/araclar', () => ({ araclar: [{ ...KAMYON, iz: IZ }] })],
+  ])('%s listesinde sütun açanı ve düzenleyeni gösterir', async (adres, uc, govde) => {
+    sunucuKur(MUDUR, (yontem, yol) => (yontem === 'GET' && yol === uc ? json(200, govde()) : undefined));
+    ac(adres);
+    expect((await screen.findAllByText(/Örnek Açan/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Örnek Düzenleyen/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('columnheader', { name: 'Açan / düzenleyen' })).toBeTruthy();
+  });
+});
+
 describe('Demirbaş ve zimmet', () => {
   it('okuyan listeyi, kişisiz zimmet uyarısını ve geçmişi görür; düğme görmez; arama süzer', async () => {
     sunucuKur(MUDUR);

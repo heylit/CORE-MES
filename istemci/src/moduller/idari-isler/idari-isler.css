@@ -110,6 +110,7 @@ button.tc-ii-talep:hover { border-color: var(--ink); }
   min-height: var(--dokunma); padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700;
   text-decoration: underline; cursor: pointer;
 }
+.tc-ii-tablo .tc-ii-bag { white-space: nowrap; }
 
 @media (max-width: 1099px) {
   .tc-ii-pano, .tc-ii-yemek { grid-template-columns: minmax(0, 1fr); }

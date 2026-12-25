@@ -26,3 +26,4 @@ export async function kisilerinAcikZimmetleri(db: Db, kisiIdleri: number[]): Pro
   }
   return harita;
 }
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';
