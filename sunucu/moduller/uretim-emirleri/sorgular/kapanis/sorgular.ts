@@ -253,6 +253,14 @@ export async function parcaninUgramadigiAdimlar(db: Db, emirIdleri: readonly num
   return new Set(l.map((x) => x.id));
 }
 
+// 5091: hatalı parçası için kendi altına değil yanına (aynı üste) açılan kolun ayrıldığı kol.
+export function ayrildigiKardesKol(db: Db, emirId: number): Promise<{ id: number; katildi: boolean } | null> {
+  return db.tek(
+    `SELECT k.id, k.birlestigi_emir_id IS NOT NULL AS katildi FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id = h.hedef_emir_id
+       JOIN uretim_emri k ON k.id = h.uretim_emri_id AND k.id <> e.id AND k.ust_emir_id = e.ust_emir_id
+      WHERE h.hedef_emir_id = $1 ORDER BY h.id LIMIT 1`, [emirId]);
+}
+
 // 4735: hatalı adımdan kardeş açılan kola (üstü hatalı kaydın emri değil) ayrılan adet. Kol ağaçta emrin altı değildir, adıma girenden
 // buradan düşer.
 export function kardeseAyrilanHatalilar(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; adet: number }[]> {
