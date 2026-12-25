@@ -152,7 +152,7 @@ export async function bildirimKapat(db: Db, k: BildirimKapanisi): Promise<number
 }
 
 // Elle yayının künyesi (tür, simge, gönderen, görsel, geri çekilme) satıra eklenir; otomatik satırda null.
-async function kunyeEkle(db: Db, satirlar: readonly s.BildirimSatiri[]): Promise<Bildirim[]> {
+export async function kunyeEkle(db: Db, satirlar: readonly s.BildirimSatiri[]): Promise<Bildirim[]> {
   const kunyeler = await s.yayinKunyeleri(db, satirlar.flatMap((r) => (r.yayinId === null ? [] : [r.yayinId])));
   const adlar = await kisiAdlari(db, kunyeler.map((k) => k.yazanKisiId));
   const yayinlar = new Map(kunyeler.map((k) => [k.id, k]));

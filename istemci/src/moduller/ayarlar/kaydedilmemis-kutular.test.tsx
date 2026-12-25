@@ -10,7 +10,8 @@ import type { BelgeSablonlariCevabi, BelgeSablonu } from '#paylasilan/sozlesme/b
 import type { MesaiDisiCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
-import { EpostaSayfasi, SistemAyarlari } from './SistemAyarlari.tsx';
+import { BildirimYonetimi } from './BildirimYonetimi.tsx';
+import { SistemAyarlari } from './SistemAyarlari.tsx';
 
 // Kart 4970 AYR-1: yazılanı Kaydet'le giden her kutu, sekmesinden ayrılırken adıyla sorulur.
 const METIN: Ayar = { anahtar: 'deneme.metin', baslik: 'Deneme metni', aciklama: 'A', tur: 'metin', deger: 'eski', enUzun: 50 };
@@ -37,6 +38,8 @@ function ac(adres: string, ekran: ReactElement) {
     return new Response(JSON.stringify(cevap ?? { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' }), { status: cevap === undefined ? 404 : 200 });
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Koruma sayfanın yolunu tarayıcı adresinden okur; aynı sayfada kalan geçiş ancak böyle gerçekteki gibi denenir.
+  window.history.replaceState(null, '', adres);
   istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 1, ad: 'Deneme', islemler: ISLEMLER });
   render(
     <QueryClientProvider client={istemci}><BildirimSaglayici>
@@ -47,9 +50,10 @@ function ac(adres: string, ekran: ReactElement) {
 
 const soru = () => screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' });
 const sekmeyeGec = (ad: string) => { fireEvent.click(screen.getByRole('tab', { name: ad })); };
+const maddeyeGec = (ad: string) => { fireEvent.click(screen.getByRole('button', { name: ad })); };
 const yaz = async (kutu: string | RegExp, deger: string) => { fireEvent.change(await screen.findByLabelText(kutu), { target: { value: deger } }); };
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
 
 describe('Sistem Ayarları: Kaydet isteyen her kutu ayrılırken sorulur', () => {
   const KUTULAR: readonly { ad: string; sekme: string; degistir: () => Promise<void>; yazan: string }[] = [
@@ -80,26 +84,26 @@ describe('Sistem Ayarları: Kaydet isteyen her kutu ayrılırken sorulur', () =>
     sekmeyeGec('Onay kuralları');
     expect(soru()).toBeNull();
     cleanup();
-    ac('/bildirim-merkezi/yonetim?sekme=eposta', <EpostaSayfasi />);
-    sekmeyeGec('Belge e-postası');
+    ac('/bildirim-merkezi/yonetim?sekme=belge', <BildirimYonetimi />);
     await yaz('Varsayılan CC', 'a@ornek.local,b@ornek.local');
-    sekmeyeGec('Sunucu');
+    maddeyeGec('Sunucu');
     expect(soru()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sunucu' }).getAttribute('aria-current')).toBe('page');
   });
 });
 
 describe('E-posta ayarları: belge şablonu', () => {
   const sablonuAc = async () => {
-    ac('/bildirim-merkezi/yonetim?sekme=eposta', <EpostaSayfasi />);
-    sekmeyeGec('Belge e-postası');
+    ac('/bildirim-merkezi/yonetim?sekme=belge', <BildirimYonetimi />);
     await screen.findByRole('group', { name: 'Teklif talebi şablonu' });
   };
 
-  it.each(['Konu', 'Metin', 'Varsayılan CC'])('%s değişince sekme, belge türü ve sayfanın kendi adresi sorar', async (kutu) => {
+  it.each(['Konu', 'Metin', 'Varsayılan CC'])('%s değişince ayar maddesi, dar ekrandaki seçim, belge türü ve sayfanın kendi adresi sorar', async (kutu) => {
     await sablonuAc();
     await yaz(kutu, 'yeni');
     for (const git of [
-      () => { sekmeyeGec('Sunucu'); },
+      () => { maddeyeGec('Sunucu'); },
+      () => { fireEvent.change(screen.getByLabelText('Ayar'), { target: { value: 'olaylar' } }); },
       () => { fireEvent.click(screen.getByRole('button', { name: 'Sipariş emri' })); },
       () => { fireEvent.click(screen.getByRole('link', { name: 'Aynı sayfanın başka sekmesi' })); },
     ]) {

@@ -592,6 +592,23 @@ describe('Kabuk', () => {
     expect(tekMi('/uretim-terminali', ['ornek.oku', 'ornek.ek'])).toEqual([true, false]);
     expect(tekMi('/stok', ['ornek.oku'])).toEqual([true, false]);
   });
+  it('4875: Bildirim Merkezi şeridi tek maddede hiç çizilmez; ikinci madde görülünce ve başka sayfada çizilir', () => {
+    const madde = (anahtar: string, yol: `/${string}`, islem: string) => ({ anahtar, baslik: anahtar, yol, simge: 'list' as const, islem });
+    const menu = (kok: `/${string}`): IkinciMenu => ({ kok, baslik: 'Örnek Modül', simge: 'cube', gruplar: [{ maddeler: [madde('ana', kok, 'ornek.oku'), madde('ek', `${kok}/ek`, 'ornek.ek')] }] });
+    const serit = (kok: `/${string}`, islemler: string[]) => {
+      const r = render(
+        <MemoryRouter initialEntries={[kok]}>
+          <Kabuk sayfalar={SAYFALAR} kullaniciAdi="Deneme Kişi" cikis={() => undefined} islemler={islemler} ikinciMenuler={[menu(kok)]}><p>icerik</p></Kabuk>
+        </MemoryRouter>,
+      );
+      const sonuc = [r.container.querySelector('.tc-kabuk')?.hasAttribute('data-ikinci'), r.container.querySelector('.tc-ikinci-kap') !== null];
+      r.unmount();
+      return sonuc;
+    };
+    expect(serit('/bildirim-merkezi', ['ornek.oku'])).toEqual([false, false]);
+    expect(serit('/bildirim-merkezi', ['ornek.oku', 'ornek.ek'])).toEqual([true, true]);
+    expect(serit('/stok', ['ornek.oku'])).toEqual([true, true]);
+  });
   it('menuyu daralt dugmesi ve Ctrl+B ana menuyu simge seridine daraltir, geri acar; tercih tarayicida kalir (682 a)', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(min-width: 1024px)', media: q }));
     try {

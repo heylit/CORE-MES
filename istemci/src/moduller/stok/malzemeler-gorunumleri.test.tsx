@@ -51,6 +51,47 @@ const gorunum = (ad: RegExp) => screen.findByRole('button', { name: ad });
 describe('Malzemeler tablosu: tür cipi ve görünümler (4470 D5, T13)', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+  it('telefonda malzeme karttır; Sütunlar ve sayfa boyu tablonun "..." menüsündedir, Rahat yoktur (4867)', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const istekler = sunucuKur(OKUYUCU, YOLLAR);
+    ac('/stok/malzemeler');
+    const kart = (await screen.findByText('Deneme sac')).closest('tr')!;
+    expect(kart.closest('.tc-tablo-kap')?.getAttribute('data-kip')).toBe('kart');
+    expect(kart.querySelector('td[data-baslik="Serbest"]:not([data-kart-gizli])')?.textContent).toContain('3');
+    for (const ad of ['Sütunlar', 'Rahat']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Sayfa boyu' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sayfada 100 kayıt göster', hidden: true }));
+    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/stok/malzemeler') && i.yol.includes('sayfaBoyu=100'))).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Kartta görünenler', hidden: true }));
+    const pencere = await screen.findByRole('dialog', { name: 'Kartta görünenler' });
+    expect(within(pencere).getAllByRole('checkbox').map((k) => k.closest('label')?.textContent)).toEqual(['Serbest', 'Durum', 'Konumlar']);
+    fireEvent.click(within(pencere).getByRole('checkbox', { name: 'Serbest' }));
+    await waitFor(() => expect(document.querySelector('td[data-baslik="Serbest"]')).toBeNull());
+    fireEvent.click(within(pencere).getByRole('checkbox', { name: 'Serbest' }));
+  });
+
+  it('telefonda tür listesinin araçları tek "..." menüsündedir', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    sunucuKur(OKUYUCU, YOLLAR);
+    ac('/stok/malzemeler?tur=kimyasal');
+    const kart = (await screen.findByText('Deneme bor yağı')).closest('tr')!;
+    expect(kart.closest('.tc-tablo-kap')?.getAttribute('data-kip')).toBe('kart');
+    expect(screen.queryByRole('button', { name: 'Sütunlar' })).toBeNull();
+    const menu = document.querySelectorAll('.tc-tablo-arac .tc-tablo-gorunum');
+    expect(menu).toHaveLength(1);
+    expect(within(menu[0] as HTMLElement).getByRole('button', { name: 'Kartta görünenler', hidden: true })).toBeTruthy();
+    expect(within(menu[0] as HTMLElement).getByRole('button', { name: 'CSV dışa aktar', hidden: true })).toBeTruthy();
+  });
+
+  it('geniş ekranda Sütunlar, Rahat ve Sayfa boyu ayrı ayrı durur', async () => {
+    sunucuKur(OKUYUCU, YOLLAR);
+    ac('/stok/malzemeler');
+    await screen.findByText('Deneme sac');
+    for (const ad of ['Sütunlar', 'Rahat']) expect(screen.getByRole('button', { name: ad })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Sayfa boyu' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Kartta görünenler', hidden: true })).toBeNull();
+  });
+
   it('Kimyasal cipi aynı sayfada eski Kimyasallar listesini açar (aynı uç, SKT sütunu); arama taşınır, Bütün türler geri döner', async () => {
     const istekler = sunucuKur(OKUYUCU, YOLLAR);
     ac('/stok/malzemeler?metin=bor');

@@ -107,7 +107,7 @@ interface Baglam {
   katkilar: Map<number, string | null>;
   // 4370 D2: emrin gelire giren adedi (kalem en ilerideki emirden dağıtılır, PM-36a), üretim emri kimliğiyle; çözücü kayıtsızken ya da
   // emir haritada yoksa emrin adedi.
-  gelirAdetleri?: Map<number, number>;
+  gelirAdetleri?: Map<number, number> | null;
   // Bedel ayarı (209 a) taslakta da canlı plan ayarından okunur: senaryo bedeli değiştirmez.
   bedelAyari: BedelAyari;
   // 1383 a: finansın bugünkü TRY faizinin günlük yüzdesi; yoksa null ve bedel ayarındaki elle oran kullanılır.
@@ -490,16 +490,21 @@ export function malzemeMaliyetiCozucusuKaydet(cozucu: MalzemeMaliyetiCozucusu | 
 export type GelirAdetleriCozucusu = (db: Db, siparisSatiriIdleri: readonly number[]) => Promise<Map<number, number>>;
 let gelirAdetleriCozucu: GelirAdetleriCozucusu | null = null;
 export function gelirAdetleriCozucusuKaydet(cozucu: GelirAdetleriCozucusu | null): void { gelirAdetleriCozucu = cozucu; }
-export async function gelirAdetleriOku(db: Db, siparisSatiriIdleri: readonly number[]): Promise<Map<number, number>> {
-  return gelirAdetleriCozucu === null || siparisSatiriIdleri.length === 0 ? new Map() : gelirAdetleriCozucu(db, [...new Set(siparisSatiriIdleri)]);
+// Kayıtsızken null: pay bilinmez, emrin adedi geçerlidir.
+export async function gelirAdetleriOku(db: Db, siparisSatiriIdleri: readonly number[]): Promise<Map<number, number> | null> {
+  if (gelirAdetleriCozucu === null) return null;
+  return siparisSatiriIdleri.length === 0 ? new Map() : gelirAdetleriCozucu(db, [...new Set(siparisSatiriIdleri)]);
 }
+// Gelire giren adet (5146): dağıtımda yeri olmayan emir (eksik kapatmayan telafi, rework) gelir taşımaz, kaleminin geliri asıl emirdedir.
+export const tutarAdedi = (gelirler: ReadonlyMap<number, number> | null | undefined, emirId: number, adet: number): number => (gelirler == null ? adet : gelirler.get(emirId) ?? 0);
+// Gecikme ağırlığının adedi: gelir taşımayan telafi ve rework de kendi adediyle gecikir.
 const gelirAdedi = (b: Pick<Baglam, 'gelirAdetleri'>, i: Pick<Is, 'uretimEmriId' | 'adet'>): number => b.gelirAdetleri?.get(i.uretimEmriId) ?? i.adet;
 
 // 225: emrin bedel satırı, satırın tutarı yerine emrin payıyla (birim fiyat × emrin adedi; 4370 D2: gelire giren adedi).
 // 1397 a: satırın plan günündeki kuru da taşınır; kuru olmayan döviz satırda null (bedeli bilinmez).
 function emirSatiri(b: Pick<Baglam, 'siparisSatirlari' | 'kurlar' | 'gelirAdetleri'>, i: Pick<Is, 'siparisSatiriId' | 'adet' | 'uretimEmriId'>) {
   const satir = i.siparisSatiriId == null ? null : b.siparisSatirlari.get(i.siparisSatiriId) ?? null;
-  return satir && { ...satir, tutar: emirTutari(satir, gelirAdedi(b, i)), kur: b.kurlar.get(satir.paraBirimi) ?? null };
+  return satir && { ...satir, tutar: emirTutari(satir, tutarAdedi(b.gelirAdetleri, i.uretimEmriId, i.adet)), kur: b.kurlar.get(satir.paraBirimi) ?? null };
 }
 
 // 815 (699/3 a): plana yalnız emrin önceliği girer; gecikme bedelinin çarpanı da emrin öncelik çarpanıdır. Siparişin elle çarpanı ve

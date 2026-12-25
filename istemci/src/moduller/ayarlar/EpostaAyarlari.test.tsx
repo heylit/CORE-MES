@@ -84,15 +84,13 @@ function sunucuKur(kurumLogosu: string | null = null, defter: EpostaDefterCevabi
   return { yazilanlar, okunanlar };
 }
 
-function ac({ gonderimAyarlari = () => <p>Gönderim ayarları listesi</p> }: Partial<ComponentProps<typeof EpostaAyarlari>> = {}) {
+function ac({ bolum = 'sunucu', gonderimAyarlari = () => <p>Gönderim ayarları listesi</p> }: Partial<ComponentProps<typeof EpostaAyarlari>> = {}) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={istemci}>
-      <BildirimSaglayici><EpostaAyarlari gonderimAyarlari={gonderimAyarlari} /></BildirimSaglayici>
+      <BildirimSaglayici><EpostaAyarlari bolum={bolum} gonderimAyarlari={gonderimAyarlari} /></BildirimSaglayici>
     </QueryClientProvider>,
   );
-  // 3456: ilk sekme Şablonlar; sunucu sınamaları Sunucu sekmesinden başlar.
-  fireEvent.click(screen.getByRole('tab', { name: /Sunucu/ }));
 }
 // Konu şablonunun düzenleyicisi; ekran ilk olay şablonuyla açılır (4686, EpostaSablonlari.test.tsx).
 async function sablonAc() {
@@ -104,7 +102,6 @@ async function sablonAc() {
   );
   fireEvent.click(await screen.findByRole('button', { name: /^Satın alma\s*Sistem şablonu/ }));
 }
-const sekme = (ad: string) => { fireEvent.click(screen.getByRole('tab', { name: new RegExp(ad) })); };
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -119,7 +116,6 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
     expect(screen.getByText(/kuyrukta bekler/)).toBeTruthy();
     expect(screen.getByText('Gönderim ayarları listesi')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: /Sunucu adresi/ })).toBeNull();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Şablonlar', 'Belge e-postası', 'Sunucu', 'Gönderim defteri']);
   });
 
   it('4686: ayrıntıyı dış posta servisine açmak onay ister, kapatmak istemez', async () => {
@@ -290,8 +286,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
 
   it('4814: sütun başlığı sırayı sunucuya sorar; ikinci sayfadan birinciye döner, ikinci basış yönü çevirir', async () => {
     const { okunanlar } = sunucuKur(null, { ...DEFTER, toplam: 120 });
-    ac();
-    sekme('Gönderim defteri');
+    ac({ bolum: 'defter' });
     await screen.findAllByText('ORN-TLP-0042');
     const son = () => okunanlar.filter((y) => y.startsWith('/bildirimler/eposta/defter')).at(-1);
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
@@ -305,8 +300,7 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
 
   it('defter sonuçları ve nedenleri gösterir; süzgeç sunucuya gider', async () => {
     const { okunanlar } = sunucuKur();
-    ac();
-    sekme('Gönderim defteri');
+    ac({ bolum: 'defter' });
     expect(await screen.findAllByText('ORN-TLP-0042')).not.toHaveLength(0);
     expect(screen.getAllByText('İK\'da iş e-postası yok')).not.toHaveLength(0);
     fireEvent.click(within(screen.getByRole('group', { name: 'Sonuç' })).getByRole('button', { name: 'Atlandı' }));

@@ -722,6 +722,7 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     const telafi = await emri((await isEmriAc(p.id, { adet: 3, siparisSatiriId: satirId })).isEmriId);
     await sh.sorgu("UPDATE uretim_emri SET emir_turu = 'telafi', telafi_kaynak_emir_id = $2 WHERE id = $1", [telafi, emir]);
     assert.deepEqual(await gelir(), [25000, null]);
+    assert.deepEqual([...await vt().tx((db) => emirlerinGelirAdetleri(db, [satirId]))], [[emir, 97], [telafi, 3]], 'planda eksiğin payı telafidedir');
     await bitir(telafi, 2);
     assert.deepEqual(await gelir(), [24750, null]);
     await sh.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE id = $1", [telafi]);

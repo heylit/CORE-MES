@@ -31,6 +31,7 @@ test('5123 talep sayfası: uygulanacak malzeme üst bilgide ve her kalemde; seç
   await expect(tablo.getByText('ORN bağlantı flanşı')).toBeVisible({ timeout: 15_000 });
   await expect(tablo.getByText('ORN tahrik mili')).toBeVisible();
   await expect(tablo.getByText('Belirtilmedi')).toBeVisible();
+  await expect(tablo.getByText('ORN-UE-0031 · Op 30 · Kaplama')).toBeVisible();
   await expect(page.getByText('ORN bağlantı flanşı · ORN-YM-0009 · Rev B, ORN tahrik mili · ORN-YM-0010')).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });
@@ -38,6 +39,12 @@ test('5123 talep sayfası: uygulanacak malzeme üst bilgide ve her kalemde; seç
 test('5125 teklif sayfası: talep ve kalem bilgisi teklif tablosunun üstünde, kapatılabilir', async ({ page, ac }) => {
   await ac(`/satin-alma/teklifler?talep=${HIZMET_TALEBI}`);
   const kart = page.getByRole('region', { name: 'Talep ve kalem bilgisi' });
+  await expect(kart.getByRole('link', { name: '2 çizim' })).toBeVisible({ timeout: 15_000 });
+  // Telefonda kalemler kapalı gelir; teklif tablosu aşağı itilmez.
+  if ((page.viewportSize()?.width ?? 0) < 480) {
+    await expect(kart.getByText('ORN bağlantı flanşı · ORN-YM-0009 · Rev B')).toBeHidden();
+    await kart.getByText('Kalemler', { exact: true }).click();
+  }
   await expect(kart.getByText('ORN bağlantı flanşı · ORN-YM-0009 · Rev B')).toBeVisible({ timeout: 15_000 });
   for (const m of ['Deneme talep', '8-12 mikron, tuz testi raporu ile', 'ORN-PRJ-01 · ORN pompa projesi']) await expect(kart.getByText(m)).toBeVisible();
   // Kartın tablosu tablette de yana kaymaz: miktar görünür kalır.

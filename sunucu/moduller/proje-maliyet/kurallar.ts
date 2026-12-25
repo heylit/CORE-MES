@@ -307,10 +307,11 @@ export function kalemGelirPaylari(miktar: number, emirler: readonly KalemEmri[])
 // kaynağınınkini, artanı kalemin öteki biten emirlerininkini (kimlik sırasıyla). Telafi açıkken adediyle, bitince sağlamıyla sayılır ve ayrıca pay
 // almaz. Açık emir ve sağlamı bilinmeyen eski emir (saglam null) adediyle girer.
 export interface UretimEmri extends KalemEmri { saglam?: number | null }
-export interface KalemTelafisi { kaynakEmirId: number; durum: string; adet: number; saglam: number | null }
+export interface KalemTelafisi { emirId: number; kaynakEmirId: number; durum: string; adet: number; saglam: number | null }
 const beklenenAdet = (e: { durum: string; adet: number; saglam?: number | null }): number =>
   (e.durum === 'bitti' && typeof e.saglam === 'number' ? Math.min(e.adet, e.saglam) : e.adet);
-export function telafiliAdetler(emirler: readonly UretimEmri[], telafiler: readonly KalemTelafisi[]): Map<number, number> {
+export interface TelafiDolgusu { telafiEmirId: number; emirId: number; adet: number }
+export function telafiliAdetler(emirler: readonly UretimEmri[], telafiler: readonly KalemTelafisi[], dolgular: TelafiDolgusu[] = []): Map<number, number> {
   const sonuc = new Map(emirler.map((e) => [e.emirId, beklenenAdet(e)]));
   for (const t of telafiler) {
     let kalan = beklenenAdet(t);
@@ -318,6 +319,7 @@ export function telafiliAdetler(emirler: readonly UretimEmri[], telafiler: reado
       const simdiki = sonuc.get(e.emirId) ?? 0;
       const ek = Math.min(kalan, e.adet - simdiki);
       sonuc.set(e.emirId, simdiki + ek);
+      if (ek > 0) dolgular.push({ telafiEmirId: t.emirId, emirId: e.emirId, adet: ek });
       kalan -= ek;
     }
   }
@@ -328,6 +330,24 @@ export function kalemGelirleri(miktar: number, emirler: readonly UretimEmri[], t
   const adetler = telafiliAdetler(emirler, telafiler);
   const adet = (id: number): number => adetler.get(id) ?? 0;
   return new Map([...kalemGelirPaylari(miktar, emirler.map((e) => ({ ...e, adet: adet(e.emirId) })))].map(([id, pay]) => [id, { adet: adet(id), pay }]));
+}
+// Planın emir payları (5146): biten kaynak planda değildir; telafinin kapattığı adet kaynağın payından telafi emrine geçer. Toplam, kalemGelirleri
+// toplamıyla aynıdır. Kaynağın kendi sağlamı önce sayılır; kapattığı eksik olmayan telafi haritada yoktur.
+export function planGelirPaylari(miktar: number, emirler: readonly UretimEmri[], telafiler: readonly KalemTelafisi[]): Map<number, number> {
+  const dolgular: TelafiDolgusu[] = [];
+  telafiliAdetler(emirler, telafiler, dolgular);
+  const paylar = new Map([...kalemGelirleri(miktar, emirler, telafiler)].map(([id, g]) => [id, g.pay]));
+  for (const e of emirler) {
+    let telafinin = Math.max(0, (paylar.get(e.emirId) ?? 0) - beklenenAdet(e));
+    for (const d of dolgular.filter((x) => x.emirId === e.emirId)) {
+      const gecen = Math.min(d.adet, telafinin);
+      if (gecen <= 0) break;
+      paylar.set(d.telafiEmirId, (paylar.get(d.telafiEmirId) ?? 0) + gecen);
+      paylar.set(e.emirId, (paylar.get(e.emirId) ?? 0) - gecen);
+      telafinin -= gecen;
+    }
+  }
+  return paylar;
 }
 export function gelirAdedi(p: Pick<GelirPayi, 'adet' | 'kalemPayi'>): number {
   return p.kalemPayi ?? p.adet;

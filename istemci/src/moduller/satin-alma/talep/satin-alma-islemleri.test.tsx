@@ -209,7 +209,7 @@ describe('4681 talep sayfasında satın alma işlemleri', () => {
       kalemBaglari: [{ kalemId: K1, uygulanan: { no: 9, kod: 'ORN-9', ad: 'ORN flanş' }, fason: { emirNo: 'ORN-UE-1', opNo: 30, adim: 'Kaplama', firmaAdi: null } }] as never,
     });
     await ac(t, OKUYAN);
-    for (const m of ['ORN talep notu', 'ORN kalem notu', 'ORN flanş', 'ORN-UE-1, Op 30 Kaplama']) expect(await screen.findByText(m)).toBeTruthy();
+    for (const m of ['ORN talep notu', 'ORN kalem notu', 'ORN flanş', 'ORN-UE-1 · Op 30 · Kaplama']) expect(await screen.findByText(m)).toBeTruthy();
     // 5123: üst bilgide de tek adla yazar.
     expect(screen.getByText('ORN flanş · ORN-9').closest('.tc-bilgi-satir')?.textContent).toBe('Uygulanacak malzemeORN flanş · ORN-9');
     cleanup();

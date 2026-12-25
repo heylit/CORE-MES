@@ -113,6 +113,9 @@ describe('4088 Yeni talep formu düzeni', () => {
     expect(within(bolum('Talep bilgisi')).getByLabelText('Açıklama')).toBeTruthy();
     expect(within(bolum('Talep bilgisi')).getByLabelText('İhtiyaç tarihi')).toBeTruthy();
     expect(within(bolum('Talep bilgisi')).getByLabelText('Üretim emri')).toBeTruthy();
+    // Tek kalemde uygulanacak başka kalem yoktur; düğme ikinci kalemle gelir.
+    expect(within(bolum('Kalemler')).queryByRole('button', { name: 'Tümüne uygula' })).toBeNull();
+    fireEvent.click(within(bolum('Kalemler')).getByRole('button', { name: 'Kalem ekle' }));
     expect(within(bolum('Kalemler')).getByRole('button', { name: 'Tümüne uygula' })).toBeTruthy();
   });
 

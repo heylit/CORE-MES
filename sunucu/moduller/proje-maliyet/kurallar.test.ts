@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   defteriUygula, dondurulacaklar, eksikKalemler, isEmriKaydi, gecikmeCezasi, gecikmeGunu, gercekBilesenFiyatlari, gercekCiftTutarlari, bilesenTutariBilinmiyor, gostergeler, haftaBasi, haftalikBirikim, iscilikTutari, kalemKirilimi, karRiski,
-  faturaDurumu, gelirAdedi, kalemdenFazlaAdet, kalemGelirPaylari, kalemGelirleri, projeGeliri, saatTutari, sapanIsEmirleri, tahminiBitis, tamamlanmaOrani, MASRAF_IPTAL, MASRAF_KATEGORI, MASRAF_SATIN_ALMA, MASRAF_YOK, masrafSayilmaz, TABAN_EMIRSIZ, TABAN_GEREKCE, aramaKalibi, maliyetFarki, masrafReddi, tabanKarari,
+  faturaDurumu, gelirAdedi, kalemdenFazlaAdet, kalemGelirPaylari, kalemGelirleri, planGelirPaylari, projeGeliri, saatTutari, sapanIsEmirleri, tahminiBitis, tamamlanmaOrani, MASRAF_IPTAL, MASRAF_KATEGORI, MASRAF_SATIN_ALMA, MASRAF_YOK, masrafSayilmaz, TABAN_EMIRSIZ, TABAN_GEREKCE, aramaKalibi, maliyetFarki, masrafReddi, tabanKarari,
 } from './kurallar.ts';
 import { fasonEksikleri, faturalananTutar } from './kurallar.ts';
 import type { FaturaDurumu, FaturaPayi, GelirPayi, IsEmriGirdisi, MaliyetKaydi } from './kurallar.ts';
@@ -209,7 +209,7 @@ describe('proje-maliyet kuralları', () => {
 
   test('PM-36b (4675): biten emir gelire kapanış sağlamıyla girer; telafi eksiği kapatır ve ayrıca pay almaz; fazla, sağlam adetten ölçülür', () => {
     const e = (emirId: number, durum: string, adet: number, saglam: number | null = null) => ({ emirId, durum, adet, saglam });
-    const t = (kaynakEmirId: number, durum: string, adet: number, saglam: number | null = null) => ({ kaynakEmirId, durum, adet, saglam });
+    const t = (kaynakEmirId: number, durum: string, adet: number, saglam: number | null = null, emirId = 90) => ({ emirId, kaynakEmirId, durum, adet, saglam });
     const paylar = (miktar: number, emirler: ReturnType<typeof e>[], telafiler: ReturnType<typeof t>[] = []) =>
       [...kalemGelirleri(miktar, emirler, telafiler)].map(([id, g]) => [id, g.adet, g.pay]);
     // 100 siparişin 97'si sağlam: gelir 97 x 250; eksik 3 "fazla" görünmez.
@@ -235,6 +235,16 @@ describe('proje-maliyet kuralları', () => {
     assert.deepEqual(paylar(100, [e(1, 'bitti', 50, 48), e(2, 'bitti', 50, 49)], [t(2, 'bitti', 3, 3)]), [[1, 50, 50], [2, 50, 50]]);
     // İki biten emir de eksikken telafi önce kendi kaynağını doldurur, kimliği küçük olanı değil.
     assert.deepEqual(paylar(100, [e(1, 'bitti', 50, 48), e(2, 'bitti', 50, 49)], [t(2, 'bitti', 1, 1)]), [[1, 48, 48], [2, 50, 50]]);
+    // 5146: planda telafi, kapattığı adedin payını kaynaktan alır; toplam aynı kalır. Kapattığı eksik yoksa haritada yoktur.
+    const plan = (miktar: number, emirler: ReturnType<typeof e>[], telafiler: ReturnType<typeof t>[]) => [...planGelirPaylari(miktar, emirler, telafiler)];
+    assert.deepEqual(plan(100, [e(1, 'bitti', 100, 97)], [t(1, 'planli', 5)]), [[1, 97], [90, 3]]);
+    assert.deepEqual(plan(100, [e(1, 'basladi', 100)], [t(1, 'planli', 3)]), [[1, 100]]);
+    assert.deepEqual(plan(100, [e(1, 'bitti', 50, 48), e(2, 'bitti', 50, 49)], [t(2, 'planli', 3)]), [[1, 48], [2, 49], [90, 3]], 'artanı öteki partiden');
+    assert.deepEqual(plan(100, [e(1, 'bitti', 100, 90)], [t(1, 'bitti', 4, 4, 91), t(1, 'planli', 6, null, 92)]), [[1, 90], [91, 4], [92, 6]]);
+    // Kalem 98: kaynağın 97 sağlamı önce sayılır, telafiye 1 kalır; kalemi dolduran kaynakta telafiye hiç kalmaz.
+    assert.deepEqual(plan(98, [e(1, 'bitti', 100, 97)], [t(1, 'planli', 3)]), [[1, 97], [90, 1]]);
+    assert.deepEqual(plan(95, [e(1, 'bitti', 100, 97)], [t(1, 'planli', 3)]), [[1, 95]]);
+    assert.deepEqual(plan(98, [e(1, 'bitti', 100, 97)], [t(1, 'planli', 1, null, 91), t(1, 'planli', 2, null, 92)]), [[1, 97], [91, 1]], 'kalan 1 adet iki telafiye birden yazılmaz');
   });
 
   test('PM-39 (1398 a): faturalanan oran sipariş tutarına oranla; iade düşülür, oran 1\'i geçmez; tutar bilinmezse bilinmez', () => {

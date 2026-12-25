@@ -66,10 +66,10 @@ test('ci-kapsam: taşımada eski ve yeni yol birlikte gelir, kontrol.yml farkı 
   assert.match(is, /degisenler=\$\(git diff --name-only --no-renames "\$taban" HEAD\)/);
 });
 
-test('kontrol.yml: ana dalda hiçbir iş iptal edilmez; gönderimde hızlı işler ve Windows, tam küme saatlik ve elle koşuda (4339)', () => {
+test('kontrol.yml: ana dalda hiçbir iş iptal edilmez; gönderimde hızlı işler ve Windows, tam küme üç saatte bir ve elle koşuda (4339, 5102)', () => {
   const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
   assert.match(is, /^concurrency:\n {2}group: kontrol-\$\{\{ github\.ref == 'refs\/heads\/main' && format\('\{0\}-\{1\}', github\.event_name, github\.sha\) \|\| github\.ref \}\}\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
-  assert.match(is, /\n {2}schedule:\n {4}- cron: '17 \* \* \* \*'\n/, 'tam küme saatte bir');
+  assert.match(is, /\n {2}schedule:\n {4}- cron: '17 \* \* \* \*'\n/, 'yedek tetik saatte bir');
   assert.match(is, /\n {2}workflow_dispatch:\n/);
   for (const ad of ['kapsam', 'tip', 'denetim', 'lint', 'istemci-test', 'sunucu-test', 'ekran', 'windows', 'windows-butunluk', 'kontrol']) {
     assert.ok(!isBlogu(is, ad).includes('concurrency:'), `${ad} iş düzeyinde iptal grubu taşımamalı`);
@@ -85,7 +85,7 @@ test('kontrol.yml: ana dalda hiçbir iş iptal edilmez; gönderimde hızlı işl
   assert.match(kontrol, /any\(\.\[\]; \.result == "cancelled"\)/, 'elle iptal de kırmızı');
 });
 
-test('kontrol.yml: gönderimde saat diliminin ilk birleşmesi tam koşar; zamanlı koşu ucu etiketliyse atlar, etiket okunamazsa düşer (4339)', () => {
+test('kontrol.yml: gönderimde üç saatlik dilimin ilk birleşmesi tam koşar; zamanlı koşu ucu etiketliyse atlar, etiket okunamazsa düşer (4339)', () => {
   const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
   const satirlar = isBlogu(is, 'kapsam').split('\n');
   const bas = satirlar.findIndex((s) => s === '      - id: sec');
@@ -112,8 +112,8 @@ test('kontrol.yml: gönderimde saat diliminin ilk birleşmesi tam koşar; zamanl
     const yerel = join(kok, 'yerel');
     git(kok, 'init', '-q', '--bare', uzak);
     git(kok, 'init', '-q', yerel);
-    commit(yerel, 'bir', '2026-01-01T10:05:00Z');
-    commit(yerel, 'iki', '2026-01-01T10:40:00Z');
+    commit(yerel, 'bir', '2026-01-01T09:05:00Z');
+    commit(yerel, 'iki', '2026-01-01T11:40:00Z');
     git(yerel, 'remote', 'add', 'origin', uzak);
     const dosya = join(kok, 'sec.sh');
     writeFileSync(dosya, `set -eo pipefail\n${karar}\n`);
@@ -124,9 +124,9 @@ test('kontrol.yml: gönderimde saat diliminin ilk birleşmesi tam koşar; zamanl
       const r = spawnSync('bash', [dosya], { cwd: yerel, encoding: 'utf8', env: { ...process.env, OLAY: olay, SHA: sha, GITHUB_OUTPUT: cikti } });
       return { status: r.status, cikti: readFileSync(cikti, 'utf8') };
     };
-    assert.deepEqual(kos('push'), { status: 0, cikti: 'tam=false\nsunucu=true\nistemci=true\nekran=true\n' }, 'aynı saat diliminde ikinci birleşme tam koşmaz');
-    commit(yerel, 'uc', '2026-01-01T11:02:00Z');
-    assert.deepEqual(kos('push'), { status: 0, cikti: 'tam=true\nsunucu=true\nistemci=true\nekran=true\n' }, 'yeni saat diliminin ilk birleşmesi tam koşar');
+    assert.deepEqual(kos('push'), { status: 0, cikti: 'tam=false\nsunucu=true\nistemci=true\nekran=true\n' }, 'aynı üç saatlik dilimde ikinci birleşme tam koşmaz');
+    commit(yerel, 'uc', '2026-01-01T12:02:00Z');
+    assert.deepEqual(kos('push'), { status: 0, cikti: 'tam=true\nsunucu=true\nistemci=true\nekran=true\n' }, 'yeni dilimin ilk birleşmesi tam koşar');
     sha = git(yerel, 'rev-parse', 'HEAD');
     assert.deepEqual(kos('schedule'), { status: 0, cikti: 'sunucu=true\nistemci=true\nekran=true\n' }, 'etiketsiz uç tam koşar');
     git(yerel, 'tag', '-a', 'windows-yesil/20990101-0000-x', '-m', 'm', sha);

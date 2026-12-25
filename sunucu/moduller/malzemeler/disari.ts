@@ -14,6 +14,8 @@ export { malzemeKesiti } from './servis.ts';
 // Bağlama tur 1 (kart #163): toplu özet (olmayan kimlik haritada yok), metinle sayfalı arama (stok ve rota için tek imza),
 // ölçü birimi listesi (SH4 a; pasif birim eski kartta durur, yeni kayıtta seçilemez).
 export { aktifMalzemelerSinirli, malzemeOzetleri, malzemeAra, malzemeYerlilikOranlari, olcuBirimleri, satisBirimleri } from './servis.ts';
+// 4854: kart numaraları stok koduna göre sıralı (başka modülün listesini malzemeye göre dizmek için). Yetki denetlemez.
+export { malzemeKodSirasi } from './sorgular.ts';
 // 4515 (2 a): Logo'dan alınmış onay bekleyen kartlar (satış kalemine uyarıyla girer) ve aramaları. Yetki denetlemez.
 export { logoTaslakKartAra, logoTaslakKartDurumlari } from './servis.ts';
 // 4701 a: satın alma talebine giren onaysız kartlar (Logo taslağı ve onaydaki hizmet kartı) ve aramaları. Yetki denetlemez.

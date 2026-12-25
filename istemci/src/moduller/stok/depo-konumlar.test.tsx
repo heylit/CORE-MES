@@ -59,6 +59,18 @@ const basiliCip = (etiket: string) => within(screen.getByRole('group', { name: e
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Depo ve konumlar (4604: iki sekme)', () => {
+  it('telefonda konum karttır: kod başlık, ad, yer ve malzeme görünür (4867)', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const satir = { ...KONUM.konum, ad: 'Deneme göz', yer: 'ORN-DEPO A1', malzemeSayisi: 2, ilkMalzemeAd: 'Deneme flanş' };
+    sunucuKur(OKUYUCU, { ...DEPO_YOLLARI, 'GET /stok/konumlar': () => json(200, sayfa([satir])) });
+    ac('/stok/depo');
+    const kart = (await screen.findByText('A-01-1')).closest('tr')!;
+    expect(kart.closest('.tc-tablo-kap')?.getAttribute('data-kip')).toBe('kart');
+    const gorunur = (b: string) => kart.querySelector(`td[data-baslik="${b}"]:not([data-kart-gizli])`)?.textContent;
+    expect([gorunur('Kod'), gorunur('Ad'), gorunur('Yer'), gorunur('Malzeme')]).toEqual(['A-01-1', 'Deneme göz', 'ORN-DEPO A1', 'Deneme flanş +1']);
+    expect(gorunur('Son sayım')).toBeUndefined();
+  });
+
   it('şeritte yalnız Konumlar ve Depo haritası; tanım yetkilisinde de Raflar ve Ayarlar yok, Konumlar tek tablo (cip yok)', async () => {
     sunucuKur(OKUYUCU, DEPO_YOLLARI);
     ac('/stok/depo');

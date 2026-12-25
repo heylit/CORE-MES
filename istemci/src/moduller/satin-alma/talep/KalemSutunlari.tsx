@@ -51,7 +51,7 @@ export const kalemBagSutunlari = (bilinir: boolean): readonly Sutun<Kalem>[] => 
         ? <span className="sa-talep-not">{[x.uygulananAd ? x.uygulananKod : null, revYaz(x.uygulananRevizyon)].filter(Boolean).join(' · ')}</span> : null}
     </span>
   ) : bilinir && hizmetMi(x) ? <span className="sa-talep-uyari">Belirtilmedi</span> : null) },
-  { anahtar: 'fason', baslik: 'Fason adım', bossaGizle: true, hucre: (x) => x.fasonAdim },
+  { anahtar: 'fason', baslik: 'Fason adım', kartta: true, bossaGizle: true, hucre: (x) => x.fasonAdim },
 ];
 export const KARSILIK_SUTUNU: Sutun<Kalem> = { anahtar: 'karsilik', baslik: 'Karşılık', hizala: 'sag', mono: true, kirilmaz: true, bossaGizle: true,
   csv: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null), hucre: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null) };

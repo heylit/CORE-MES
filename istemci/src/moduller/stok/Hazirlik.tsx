@@ -6,7 +6,7 @@ import type {
   ToplamaAyrintiCevabi, ToplamaKapatGovdesi, ToplamalarCevabi, YerdekiStokCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  Dugme, DurumKutusu, Girdi, KodOkuyucu, Kart, Menu, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, Yenile, useBildirim, useOkutmaGecmisi,
+  Dugme, DurumKutusu, Girdi, KodOkuyucu, Kart, Menu, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, Yenile, useBildirim, useOkutmaGecmisi, useTelefon,
   type KomutIsleyici, type OkutmaGecmisi, type OkutmaTonu, type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
@@ -340,34 +340,37 @@ function Istekler() {
   const secililer = Object.values(secim);
   const degistir = (i: MalzemeIstegi) => setSecim((s) => { const y = { ...s }; if (y[i.id]) delete y[i.id]; else y[i.id] = i; return y; });
   const malzemeAdi = (i: MalzemeIstegi) => i.malzemeAd ?? `Kart ${i.malzemeId}`;
+  const telefon = useTelefon();
+  const secimKutusu = (i: MalzemeIstegi) => <input type="checkbox" aria-label={`${i.no} seç`} checked={secim[i.id] !== undefined} onChange={() => degistir(i)} />;
+  const islemler = (i: MalzemeIstegi) => teslimEdilir(i) && (
+    <span className="tc-stok-dugmeler">
+      <Dugme simge="truck" onClick={() => setTeslim(i)}>Teslim et</Dugme>
+      {secilebilir(i) && <Menu etiket={`${i.no}: diğer işlemler`} ipucu="Diğer işlemler"
+        ogeler={[{ anahtar: 'iptal', baslik: 'İsteği iptal et', simge: 'x', ton: 'tehlike', sec: () => setIptalEdilecek(i) }]} />}
+    </span>
+  );
   const yerAdi = (i: MalzemeIstegi) => i.istasyonAd ?? `${i.kisiAd ?? '—'} (kişiye)`;
-  // Seçim kutusu kendi ilk sütunundadır; ızgara sola sabitleri başa topladığı için o da sabittir, yana kayınca İstek'le birlikte solda kalır.
+  // Geniş ekranda seçim kutusu kendi ilk sütunundadır; ızgara sola sabitleri başa topladığı için o da sabittir, yana kayınca İstek'le birlikte solda kalır.
+  const durumSutunu: Sutun<MalzemeIstegi> = { anahtar: 'durum', baslik: 'Durum', sirala: true, csv: (i) => istekDurumu(i).etiket, hucre: (i) => <Rozet ton={istekDurumu(i).ton}>{istekDurumu(i).etiket}</Rozet> };
   const sutunlar: Sutun<MalzemeIstegi>[] = [
-    ...(yazabilir ? [{ anahtar: 'sec', kartta: true, baslik: '', sabit: 'sol' as const, csv: false as const, hucre: (i: MalzemeIstegi) => (secilebilir(i)
-      ? <input type="checkbox" aria-label={`${i.no} seç`} checked={secim[i.id] !== undefined} onChange={() => degistir(i)} /> : <span />) }] : []),
+    ...(yazabilir && !telefon ? [{ anahtar: 'sec', baslik: '', sabit: 'sol' as const, csv: false as const, hucre: (i: MalzemeIstegi) => (secilebilir(i) ? secimKutusu(i) : <span />) }] : []),
     // Teslim et istek no ile aynı yapışık hücrede: yana kaydırınca da satırın kimliğiyle birlikte görünür, sona gidilmez.
-    { anahtar: 'no', baslik: 'İstek', sirala: true, kirilmaz: true, sabit: 'sol', csv: (i) => i.no, hucre: (i) => (
-      <span className="tc-stok-istek-hucre">
-        <span className="mono">{i.no}</span>
-        {teslimEdilir(i) && (
-          <span className="tc-stok-dugmeler">
-            <Dugme simge="truck" onClick={() => setTeslim(i)}>Teslim et</Dugme>
-            {secilebilir(i) && <Menu etiket={`${i.no}: diğer işlemler`} ipucu="Diğer işlemler"
-              ogeler={[{ anahtar: 'iptal', baslik: 'İsteği iptal et', simge: 'x', ton: 'tehlike', sec: () => setIptalEdilecek(i) }]} />}
-          </span>
-        )}
-      </span>
-    ) },
+    // Telefonda satır karttır, yana kayma yoktur: kart başlığında seçim kutusu ve no, düğme kartın altında tam endedir.
+    { anahtar: 'no', baslik: 'İstek', sirala: true, kirilmaz: true, sabit: 'sol', csv: (i) => i.no, hucre: (i) => (telefon
+      ? (yazabilir && secilebilir(i) ? <label className="tc-stok-istek-sec">{secimKutusu(i)}<span className="mono">{i.no}</span></label> : <span className="mono">{i.no}</span>)
+      : <span className="tc-stok-istek-hucre"><span className="mono">{i.no}</span>{islemler(i)}</span>) },
+    ...(telefon ? [durumSutunu] : []),
     { anahtar: 'malzeme', kartta: true, baslik: 'Malzeme', kes: true, csv: malzemeAdi, hucre: (i) => <strong>{malzemeAdi(i)}</strong> },
     { anahtar: 'miktar', kartta: true, baslik: 'Miktar', hizala: 'sag', hucre: (i) => miktarMetni(i.miktar) },
     { anahtar: 'karsilanan', baslik: 'Karşılanan', hizala: 'sag', hucre: (i) => (i.karsilanan === null ? '—' : miktarMetni(i.karsilanan)) },
-    { anahtar: 'durum', baslik: 'Durum', sirala: true, csv: (i) => istekDurumu(i).etiket, hucre: (i) => <Rozet ton={istekDurumu(i).ton}>{istekDurumu(i).etiket}</Rozet> },
-    { anahtar: 'yer', baslik: 'Nereye', kes: true, hucre: yerAdi },
+    ...(telefon ? [] : [durumSutunu]),
+    { anahtar: 'yer', kartta: true, baslik: 'Nereye', kes: true, hucre: yerAdi },
     { anahtar: 'kim', baslik: 'İsteyen', sirala: true, kes: true, hucre: (i) => i.kisiAd ?? '—' },
     { anahtar: 'acilis', baslik: 'Açılış', sirala: true, hucre: (i) => zamanMetni(i.acilis) },
     { anahtar: 'aciklama', baslik: 'Açıklama', kes: true, hucre: (i) => i.aciklama ?? '—' },
     { anahtar: 'toplama', baslik: 'Toplama listesi', mono: true, csv: (i) => i.toplamaNo ?? '',
       hucre: (i) => (i.toplamaId !== null ? <Link to={`/stok/hazirlik/${i.toplamaId}`}>{i.toplamaNo}</Link> : '—') },
+    ...(telefon && yazabilir ? [{ anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (i: MalzemeIstegi) => <div className="tc-stok-istek-islem">{islemler(i)}</div> }] : []),
   ];
   return (
     <Kart baslik="Bekleyen istekler" sag={<Yenile sorgu={l} ad="Malzeme istekleri" />}>
@@ -382,7 +385,7 @@ function Istekler() {
         )}
         {l.isError && !l.data ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
           : l.isPending ? <DurumKutusu durum="yukleniyor" />
-          : <StokIzgarasi anahtar="stok:malzeme-istekleri" sayfali etiket="Malzeme istekleri" serit={(i) => istekDurumu(i).ton} sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(i) => i.id} bosMesaj={durum === 'acik' ? 'Bekleyen malzeme isteği yok. İstekler üretimden, Okut panelindeki "Malzeme iste" ile gelir.' : 'Bu durumda istek yok.'}
+          : <StokIzgarasi anahtar="stok:malzeme-istekleri" kip="kayit" sayfali etiket="Malzeme istekleri" serit={(i) => istekDurumu(i).ton} sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(i) => i.id} bosMesaj={durum === 'acik' ? 'Bekleyen malzeme isteği yok. İstekler üretimden, Okut panelindeki "Malzeme iste" ile gelir.' : 'Bu durumda istek yok.'}
             siralama={siralama} siralamaDegistir={(y) => { setSiralama(y); setSayfa(1); }}
             gorunumler={{
               hazir: sekmeler.map((k) => ({ ad: k.baslik, deger: k.anahtar, etkin: durum === k.anahtar, sayi: 'sayi' in k && k.sayi ? k.sayi : null })),
