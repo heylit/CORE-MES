@@ -7,7 +7,7 @@ import type { IsDurumu } from '#cekirdek/zamanlayici.ts';
 import { varsayilanGunlukDizini } from '#cekirdek/gunluk-dosyasi.ts';
 import { bulunamadi, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
-import { sorunAyrintisiSemasi, sorunDurumGovdesi, sorunNotGovdesi, sorunPaketiCevabi, sorunPaketiGovdesi, sorunPaketiSorgusu, sorunParametresi, sorunlarCevabi, sorunlarSorgusu } from '#paylasilan/sozlesme/sorun.ts';
+import { sorunAyrintisiSemasi, sorunDurumGovdesi, sorunNotGovdesi, sorunPaketiCevabi, sorunPaketiGovdesi, sorunPaketiSorgusu, sorunParametresi, sorunlarCevabi, sorunlarSorgusu, surumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import { ayrintiCevabi, denemeKopyasiCevabi, disBaglantilarCevabi, ekranAcilisGovdesi, ekranAcilisYazildiCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, olculerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
 import type { SaatOzeti } from '#paylasilan/sozlesme/saglik.ts';
 import { disBaglantilar, SUREC_DIS_BAGLANTI_KAYNAGI } from './dis-baglanti.ts';
@@ -23,7 +23,7 @@ import { SUREC_SU_AN_KAYNAGI, SU_AN_UCU_ADRESI, suAnTopla } from './su-an.ts';
 import type { SuAnKaynagi } from './su-an.ts';
 import type { CalisanSurum } from './sorun/kurallar.ts';
 import { surecKuyrugu, type SorunKuyrugu } from './sorun/kuyruk.ts';
-import { sorunAyrintisi, sorunDurumuYaz, sorunNotuYaz, sorunPaketi, sorunlarListesi, surecYazici } from './sorun/servis.ts';
+import { sorunAyrintisi, sorunDurumuYaz, sorunNotuYaz, sorunPaketi, sorunlarListesi, surecYazici, surumler } from './sorun/servis.ts';
 import { surecYuku } from './yuk.ts';
 import type { YukToplayici } from './yuk.ts';
 import type { YedekBilgisi } from './kurallar.ts';
@@ -78,6 +78,7 @@ const SUREC_KAYNAGI: SaglikKaynagi = {
 export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi = SUREC_KAYNAGI) {
   const simdi = kaynak.simdi ?? (() => new Date());
   const kuyruk = kaynak.sorunKuyrugu ?? surecKuyrugu;
+  const calisanSurum = kaynak.calisanSurum ?? (() => surecYazici.calisan());
   const gitOkuyucu = onbellekliOkuyucu(kaynak.gitOku);
   const olayDongusu = olayDongusuOlceri();
   const otomatikAcilisOku = kaynak.gorevSorgula === undefined ? undefined : onbellekliOtomatikAcilis(kaynak.gorevSorgula);
@@ -187,6 +188,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       cevap: sorunlarCevabi,
       isle: ({ db, sorgu }) => sorunlarListesi(db, sorgu, simdi(), kuyruk),
     }),
+    uc({ yontem: 'GET', yol: '/saglik/surumler', yetki: 'saglik.ayrinti-oku', cevap: surumlerCevabi, isle: ({ db }) => surumler(db, calisanSurum()) }),
     uc({
       yontem: 'GET',
       yol: '/saglik/sorunlar/:id',
@@ -205,7 +207,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       cevap: sorunAyrintisiSemasi,
       isle: ({ db, kullanici, parametre, govde }) => {
         if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
-        return sorunDurumuYaz(db, parametre.id, govde, kullanici.id, simdi(), (kaynak.calisanSurum ?? (() => surecYazici.calisan()))());
+        return sorunDurumuYaz(db, parametre.id, govde, kullanici.id, simdi(), calisanSurum());
       },
     }),
     uc({

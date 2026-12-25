@@ -14,7 +14,7 @@ import { uclariKaydet } from '#cekirdek/uc.ts';
 import { hataYonetiminiKur, uygulamaKur } from '#cekirdek/uygulama.ts';
 import { isTanimi, zamanlayiciKur } from '#cekirdek/zamanlayici.ts';
 import { HATA_KODU_BASLIGI } from '#paylasilan/hata.ts';
-import type { SorunAyrintisi, SorunPaketi, SorunlarCevabi } from '#paylasilan/sozlesme/sorun.ts';
+import type { SorunAyrintisi, SorunPaketi, SorunlarCevabi, SurumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
@@ -23,7 +23,7 @@ import { surumBilgisiOku, type SurumBilgisi } from './calisan-surum.ts';
 import { COMMIT_LISTESI_DOSYASI, ekranGorulmesi, isGorulmesi, sunucuGorulmesi } from './kurallar.ts';
 import type { CalisanSurum, Gorulme } from './kurallar.ts';
 import { DERLEME_EN_COK, KUYRUK_EN_COK, SorunKuyrugu } from './kuyruk.ts';
-import { SorunYazici, sorunTemizligi } from './servis.ts';
+import { SorunYazici, acikSorunSayisi, sorunTemizligi } from './servis.ts';
 import { SORUN_EN_COK } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -316,13 +316,44 @@ describe('sorun kaydı (gerçek PostgreSQL)', () => {
     await acik().vt.sorgu("UPDATE saglik_sorun SET durum = 'geri', baslik = 'Oran 5% hata' WHERE id = (SELECT min(id) FROM saglik_sorun)");
     const l = await liste('');
     assert.equal(l.satirlar[0]?.durum, 'geri');
-    assert.deepEqual(l.sayilar, { acik: 3, geri: 1, bekleyen: 0 });
+    assert.deepEqual(l.sayilar, { acik: 3, geri: 1, bekleyen: 0, bakilacak: 3 });
+    await acik().vt.sorgu("UPDATE saglik_sorun SET durum = 'bakiliyor' WHERE durum = 'yeni'");
+    assert.deepEqual((await liste('')).sayilar, { acik: 3, geri: 1, bekleyen: 0, bakilacak: 1 }, 'birinin baktığı sorun bekleyen iş değildir');
     assert.equal(l.son24Saat, 3);
     assert.equal((await liste('?ara=5%25')).satirlar.length, 1);
     assert.equal((await liste('?ara=%25')).satirlar.length, 1);
     assert.equal((await liste('?suzgec=geri')).satirlar.length, 1);
     assert.equal(l.satirlar[0]?.gunler.length, 14);
     assert.equal(l.satirlar[0]?.gunler.at(-1), 1);
+  });
+
+  test('kurulumlar: yeni sorun ilk görüldüğü sürüme yazılır, çalışan sürümde düzelen ve geri gelen sayılır; menü sayısı açık sorundur', async () => {
+    const surumler = async (cookie = yonetici) => uyg.inject({ method: 'GET', url: '/api/saglik/surumler', headers: { cookie } });
+    assert.equal((await surumler('')).statusCode, 401);
+    calisan = { commit: null, yayin: null, commitler: null, ilkAcilis: null };
+    assert.deepEqual((await surumler()).json(), { calisan: null, geriGelen: null, duzelen: null, satirlar: [] }, 'sürüm bilinmiyorsa sayı uydurulmaz');
+    let y = await ac(surum(S1, [S1]));
+    ilerle(1000);
+    for (const h of ['Error: a', 'Error: b', 'Error: c']) await gorul(y, ekran({ hata: h, commit: S1 }));
+    const [a, b, c] = (await liste()).satirlar.map((x) => x.id).sort((x, z) => x - z) as [number, number, number];
+    ilerle(1000);
+    await duzelt(a, S2);
+    await duzelt(b, S2);
+    await yaz(`/${String(c)}/durum`, { eylem: 'yok-say', neden: 'Deneme', surum: (await ayrinti(c)).surum });
+    ilerle(GUN);
+    y = await ac(surum(S2, [S1, S2]));
+    ilerle(1000);
+    await gorul(y, ekran({ hata: 'Error: b', commit: S2 }));
+    await gorul(y, ekran({ hata: 'Error: d', commit: S2 }));
+    const v = (await surumler()).json<SurumlerCevabi>();
+    assert.deepEqual({ ...v, satirlar: v.satirlar.map((x) => [x.commit, x.yayin, x.yeniSorun]) }, {
+      calisan: S2, geriGelen: 1, duzelen: 1, satirlar: [[S2, 'yayin-2', 1], [S1, 'yayin-1', 2]],
+    });
+    ilerle(GUN);
+    await ac(surum(S3, [S1, S2, S3]));
+    const { geriGelen, duzelen } = (await surumler()).json<SurumlerCevabi>();
+    assert.deepEqual([geriGelen, duzelen], [0, 0], 'önceki sürümde olan yeni kuruluma yazılmaz');
+    assert.equal(await acik().vt.tx((db) => acikSorunSayisi(db)), 2, 'geri gelen ile yeni; izlenen ve yok sayılan girmez');
   });
 
   test('dolu liste: en eski kapanmış sorun yer açar; hepsi açıksa yeni sorun yazılmaz, sayılır ve söylenir', async () => {

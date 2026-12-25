@@ -427,7 +427,7 @@ export async function esikleriIsle(
 ): Promise<{ acilan: string[]; kapanan: string[] }> {
   const g = izleyici.gecisler(dakikalar);
   for (const k of g.acilan) {
-    await bildirimGonder(db, { tur: 'saglik.esik-uyarisi', kayitNo: null, baslik: k.baslik, metin: k.ileti, yol: '/ayarlar', kaynakKimlik: k.kod });
+    await bildirimGonder(db, { tur: 'saglik.esik-uyarisi', kayitNo: null, baslik: k.baslik, metin: k.ileti, yol: '/sistem/performans', kaynakKimlik: k.kod });
   }
   izleyici.uygula(g);
   for (const k of g.acilan) cikis.olay('asildi', k.ileti);

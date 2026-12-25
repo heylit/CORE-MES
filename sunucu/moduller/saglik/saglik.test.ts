@@ -574,7 +574,7 @@ describe('sağlık (gerçek PostgreSQL)', () => {
     });
     const isle = (d: ReturnType<typeof dakika>[]) => vt.tx((db) => esikleriIsle(db, izleyici, d, cikis));
     const sayi = async () => (await vt.tek<{ n: number }>(
-      "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'saglik.esik-uyarisi' AND tekil_anahtar = 'saglik.esik-uyarisi:yanit-suresi'",
+      "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'saglik.esik-uyarisi' AND tekil_anahtar = 'saglik.esik-uyarisi:yanit-suresi' AND yol = '/sistem/performans'",
     ))?.n;
     const yavas = Array.from({ length: 5 }, () => dakika(2500));
     assert.deepEqual(await isle(yavas), { acilan: ['yanit-suresi'], kapanan: [] });

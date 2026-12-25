@@ -17,7 +17,7 @@ export { kapanmaAcilisKancasi } from './kapanma.ts';
 // Sorunlar (5110): çekirdeğin bildirdiği hatalar kuyruğa girer, kapanışta bekleyen yazılır.
 // Kurulum paketi içerdiği commit'leri bu dosyada taşır: araç yazar, sorun kaydı okur.
 export { COMMIT_LISTESI_DOSYASI, commitListesiCoz } from './sorun/kurallar.ts';
-export { isHatasiniKuyrugaEkle, sorunKapanisKancasi, sunucuHatasiniKuyrugaEkle } from './sorun/servis.ts';
+export { acikSorunSayisi, isHatasiniKuyrugaEkle, sorunKapanisKancasi, sunucuHatasiniKuyrugaEkle } from './sorun/servis.ts';
 
 // Şu an ve dış bağlantılar ekranının okumaları (3668 B): başka modüllerin durumunu `kablolama.ts` bu kayıtlarla bağlar.
 export { oturumSayisiOkuyucusuKaydet, planHesapOkuyucusuKaydet } from './su-an.ts';

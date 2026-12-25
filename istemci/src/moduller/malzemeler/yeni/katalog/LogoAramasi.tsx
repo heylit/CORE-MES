@@ -227,7 +227,7 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartlar, kartAc, katal
           <Dugme simge="rotate" onClick={() => basla(sonuc.metin)}>Tekrar dene</Dugme>
           <Dugme onClick={() => sonucYaz(null)}>Gizle</Dugme>
         </span>
-        <p className="tc-mk-logo-not">Sürerse Sistem ve Güvenlik &gt; Bağlantı izleme'de Logo yardımcısını deneyin.</p>
+        <p className="tc-mk-logo-not">Sürerse Sistem Merkezi &gt; Bakım &gt; Bağlantı izleme'de Logo yardımcısını deneyin.</p>
       </>
     );
   } else if (sonuc?.tur === 'yok' && bulunan === 0) {

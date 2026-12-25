@@ -33,6 +33,8 @@ export const BOS_MESAJ: Record<SorunSuzgeci, string> = {
 };
 
 export const SURUM_BILINMIYOR = 'Sürüm bilinmiyor';
+// Güncelleyicinin yayın adı; elle kurulumda commit'in başı.
+export const surumAdi = (s: { commit: string; yayin: string | null }): string => s.yayin ?? s.commit.slice(0, 7);
 const SAYI = new Intl.NumberFormat('tr-TR');
 export const kezMetni = (kez: number): string => `${SAYI.format(kez)} kez`;
 
@@ -64,7 +66,7 @@ const OZEL: Record<string, { ne: string; yap: string }> = {
   },
   mesgul: {
     ne: 'Sunucu aynı anda gelen işlere yetişemedi ve bazı istekleri geri çevirdi.',
-    yap: 'Son görülme saatinde toplu aktarım ya da yedek olup olmadığına bakın. Sürüyorsa Şu an sekmesinde süren isteklere bakın.',
+    yap: 'Son görülme saatinde toplu aktarım ya da yedek olup olmadığına bakın. Sürüyorsa Performans > Şu an bölümünde süren isteklere bakın.',
   },
   'disk-dolu': {
     ne: 'Sunucunun diskinde yer kalmadı; yeni kayıt yazılamıyor.',
@@ -76,15 +78,15 @@ const OZEL: Record<string, { ne: string; yap: string }> = {
   },
   'sure-doldu': {
     ne: 'Veritabanı sorgusu süre sınırını aştı ve kesildi.',
-    yap: 'Sık yineleniyorsa Veritabanı sekmesinde en çok süre alan sorgulara bakın.',
+    yap: 'Sık yineleniyorsa Performans > Veritabanı bölümünde en çok süre alan sorgulara bakın.',
   },
   'bozuk-sorgu': {
     ne: 'Veritabanı sorgusu çalışmadı.',
     yap: `Son kurulumun göç adımının bittiğine bakın. Bittiyse: ${DUZELTMEYE_VER}`,
   },
-  'bellek-tasmasi': { ne: 'Sunucunun belleği doldu ve sunucu kapandı.', yap: 'Kapanmalar sekmesinde o sırada süren isteklere bakın.' },
+  'bellek-tasmasi': { ne: 'Sunucunun belleği doldu ve sunucu kapandı.', yap: 'Bakım > Kapanmalar bölümünde o sırada süren isteklere bakın.' },
   'yakalanmamis-hata': { ne: 'Sunucu, kodun karşılamadığı bir hatayla kapandı.', yap: DUZELTMEYE_VER },
-  donma: { ne: 'Sunucu cevap vermeyi bıraktı; bekçi kapatıp yeniden açtı.', yap: 'Kapanmalar sekmesinde o sırada süren isteklere bakın.' },
+  donma: { ne: 'Sunucu cevap vermeyi bıraktı; bekçi kapatıp yeniden açtı.', yap: 'Bakım > Kapanmalar bölümünde o sırada süren isteklere bakın.' },
   bilinmiyor: { ne: 'Sunucu kapandı; nedeni bulunamadı.', yap: 'Sunucu bilgisayarının o saatte kapanıp kapanmadığına ya da elektrik kesilip kesilmediğine bakın.' },
   'is-dustu': { ne: 'Zamanlanmış iş hatayla durdu ve sonucunu yazamadı.', yap: `Sayı artmıyorsa iş sonraki denemede geçmiştir. Artıyorsa: ${DUZELTMEYE_VER}` },
 };
@@ -116,7 +118,7 @@ export interface SorunMetni { ne: string; etki: string; yap: string }
 
 export const sorunMetni = (s: SorunSatiri): SorunMetni => ({
   ne: neOldu(s), etki: kimiEtkiledi(s),
-  yap: s.tur === 'takilma' ? 'Sık yineleniyorsa Yük ve davranış sekmesinde takılmalara bakın.' : OZEL[s.neden]?.yap ?? DUZELTMEYE_VER,
+  yap: s.tur === 'takilma' ? 'Sık yineleniyorsa Performans > Yük ve davranış bölümünde takılmalara bakın.' : OZEL[s.neden]?.yap ?? DUZELTMEYE_VER,
 });
 
 export const nedenTaninmadiMi = (s: Pick<SorunSatiri, 'neden'>): boolean => s.neden === 'beklenmeyen';

@@ -26,6 +26,26 @@ export async function yayinAdi(db: Db, commit: string): Promise<string | null> {
   return (await db.tek<{ yayin: string | null }>('SELECT yayin FROM saglik_surum WHERE commit = $1', [commit]))?.yayin ?? null;
 }
 
+export interface SurumHam { commit: string; yayin: string | null; ilkAcilis: string; yeniSorun: number }
+export function surumleriOku(db: Db, enCok: number): Promise<SurumHam[]> {
+  return db.sorgu<SurumHam>(
+    `SELECT v.commit, v.yayin, ${zamanMetni('v.ilk_acilis')} AS "ilkAcilis",
+            (SELECT count(*)::int FROM saglik_sorun s
+              WHERE s.durum <> 'yok' AND s.ilk_an >= v.ilk_acilis AND (v.sonraki IS NULL OR s.ilk_an < v.sonraki)) AS "yeniSorun"
+       FROM (SELECT commit, yayin, ilk_acilis, lead(ilk_acilis) OVER (ORDER BY ilk_acilis, commit) AS sonraki FROM saglik_surum) v
+      ORDER BY v.ilk_acilis DESC, v.commit DESC LIMIT $1`, [enCok],
+  );
+}
+
+export async function surumdenBeri(db: Db, ilkAcilis: Date): Promise<{ geriGelen: number; duzelen: number }> {
+  const s = await db.tek<{ geriGelen: number; duzelen: number }>(
+    `SELECT count(*) FILTER (WHERE s.durum = 'geri')::int AS "geriGelen",
+            count(*) FILTER (WHERE s.durum IN ('izleniyor', 'cozuldu') AND NOT s.surum_sorusu)::int AS duzelen
+       FROM saglik_sorun s WHERE s.durum_an >= $1`, [ilkAcilis],
+  );
+  return s ?? { geriGelen: 0, duzelen: 0 };
+}
+
 // ---- Yazma ----
 export interface SorunKaydi extends SorunDurumBilgisi { id: number; surum: number; not: string | null }
 
@@ -189,15 +209,16 @@ export function sorunlariOku(db: Db, suzgec: SorunSuzgeci, ara: string, bugun: s
   );
 }
 
-export interface SorunSayilari { acik: number; geri: number; bekleyen: number; son24Saat: number; hepsi: number; kapali: number }
+export interface SorunSayilari { acik: number; geri: number; bekleyen: number; bakilacak: number; son24Saat: number; hepsi: number; kapali: number }
 export async function sorunSayilari(db: Db, son24: Date): Promise<SorunSayilari> {
   const s = await db.tek<SorunSayilari>(
     `SELECT count(*) FILTER (WHERE ${SUZGECLER.acik})::int AS acik, count(*) FILTER (WHERE ${SUZGECLER.geri})::int AS geri,
             count(*) FILTER (WHERE ${SUZGECLER.bekleyen})::int AS bekleyen, count(*) FILTER (WHERE s.son_an >= $1 AND s.durum <> 'yok')::int AS "son24Saat",
+            count(*) FILTER (WHERE ${ACIK} AND (s.durum <> 'bakiliyor' OR s.surum_sorusu))::int AS bakilacak,
             count(*)::int AS hepsi, count(*) FILTER (WHERE s.durum IN ('cozuldu', 'yok'))::int AS kapali
        FROM saglik_sorun s`, [son24],
   );
-  return s ?? { acik: 0, geri: 0, bekleyen: 0, son24Saat: 0, hepsi: 0, kapali: 0 };
+  return s ?? { acik: 0, geri: 0, bekleyen: 0, bakilacak: 0, son24Saat: 0, hepsi: 0, kapali: 0 };
 }
 
 export type SorunAyrintiHam = SorunHam & { not: string | null; duzeltmeAn: string | null; duzeltmeCommit: string | null; izlenenGun: number; yokEsik: number | null; surum: number };

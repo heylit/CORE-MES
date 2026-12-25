@@ -1,0 +1,224 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { IKINCI_MENULER } from '#paylasilan/sayfalar.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
+import type { AlarmListeCevabi, KorumaCevabi, OzetCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
+import type { Ayrinti, KapanmalarCevabi, MetriklerCevabi, SaglikCevabi, YukCevabi } from '#paylasilan/sozlesme/saglik.ts';
+import type { SorunlarCevabi, SorunSatiri, SurumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
+import type { Kullanici } from '../../ortak/veri/oturum.ts';
+import { alarmKarari } from './karar.ts';
+import { hukum, konular, merkezKutulari, type Kaynaklar } from './merkez.ts';
+import { rotalar } from './rotalar.tsx';
+
+const SIMDI = Date.parse('2099-10-14T10:00:00.000Z');
+const T = new Date(SIMDI - 3_600_000).toISOString();
+const GB = 1024 ** 3;
+const disk = { bosBayt: 50 * GB, toplamBayt: 100 * GB, az: false };
+
+const AYRINTI: Ayrinti = {
+  veritabaniGecikmeMs: 3, sonGoc: null, commit: 'abcdef1234', calismaSuresiSn: 7200, ortam: 'test', isler: [], uyarilar: [], veritabaniDiski: disk, yedekDiski: disk,
+  geriYuklemeDenemesi: { zaman: T, yedek: 'ORN.yedek', sonuc: 'basarili', sureSn: 5, kisiSayisi: 1, gocSayisi: 1, hata: null },
+  gunIciKoruma: {
+    walArsivi: { acik: true, sonArsivZamani: T, sonArsivWal: '0001', hataSayisi: 0, sonHataZamani: null, sonHataWal: null }, sonDisKopya: null, sonBasariliDisKopya: null, walUyarisi: null, disKopyaUyarisi: null,
+  },
+};
+const sorun = (o: Partial<SorunSatiri>): SorunSatiri => ({
+  id: 1, tur: 'sunucu', durum: 'yeni', surumSorusu: false, neden: 'beklenmeyen', baslik: 'ORN sorun', sayfa: null, uc: 'GET /ornek', kez: 3, kisiSayisi: 2, ilkAn: T, sonAn: T,
+  ilkSurum: null, sonSurum: null, gunler: Array.from({ length: 14 }, () => 0), ...o,
+} as SorunSatiri);
+const sorunlar = (satirlar: SorunSatiri[], o: Partial<SorunlarCevabi> = {}): SorunlarCevabi => ({
+  satirlar, toplam: satirlar.length, sayfa: 1, sayfaBoyu: 50, son24Saat: 0, kaydedilemeyen: 0, dolu: false,
+  sayilar: { acik: satirlar.length, geri: satirlar.filter((s) => s.durum === 'geri').length, bekleyen: 0, bakilacak: satirlar.filter((s) => s.durum !== 'bakiliyor' || s.surumSorusu).length }, ...o,
+});
+const OZET: OzetCevabi = {
+  acikAlarm: { kritik: 0, yuksek: 0, orta: 0 }, onaylanmisAlarm: 0, sonTarama: T, taramaDurdu: false,
+  girisler: { basarili: 3, hatali: 0, kullaniciAdi: 2, cihaz: 2 }, saatlik: [], acikOturum: { oturum: 2, kisi: 1 }, kilitliHesap: 0, sonAlarmlar: [],
+};
+const alarm = (onem: 'orta' | 'kritik') => alarmKarari({
+  id: 5, sinyal: 'hatali-giris-serisi', onem, kullaniciAdi: 'deneme', ip: '10.0.0.9', kisiId: null, kisiAdi: null, gozlenenSayi: 12, tekrarSayisi: 1, ilkGoruldu: T, sonGoruldu: T, durum: 'acik',
+  onaylayanAdi: null, onaylandi: null, kapatanAdi: null, kapandi: null, kapanisNotu: null, surum: 1,
+});
+const guvenlik = (o: Partial<OzetCevabi> = {}, kararlar: ReturnType<typeof alarm>[] = []): Kaynaklar['guvenlik'] =>
+  ({ hal: 'var', veri: { ozet: { ...OZET, ...o }, kararlar, alarmToplam: kararlar.length, alarmGorunen: kararlar.length } });
+const dakika = { istek: { p95Ms: 120 } } as NonNullable<Kaynaklar['sonDakika']>;
+const iyi = (o: Partial<Kaynaklar> = {}): Kaynaklar => ({
+  saglikli: true, ayrinti: { hal: 'var', veri: AYRINTI }, sonDakika: dakika, sorunlar: { hal: 'var', veri: sorunlar([]) }, guvenlik: guvenlik(), ...o,
+});
+const hukumOku = (k: Kaynaklar) => { const { liste, toplam } = konular(k, SIMDI); return hukum(k, merkezKutulari(k), liste, toplam); };
+const kutu = (k: Kaynaklar, anahtar: string) => merkezKutulari(k).find((x) => x.anahtar === anahtar);
+
+describe('Durum hükmü', () => {
+  it('bütün kaynaklar okunduysa ve konu yoksa yeşildir; beş kutu da iyidir', () => {
+    expect(hukumOku(iyi())).toEqual({ ton: 'tamam', baslik: 'Uygulama çalışıyor, bakılacak konu yok', metin: 'Bütün kaynaklar okundu.' });
+    expect(merkezKutulari(iyi()).map((k) => [k.ad, k.ton])).toEqual([['Uygulama', 'tamam'], ['Sorunlar', 'tamam'], ['Hız', 'tamam'], ['Güvenlik', 'tamam'], ['Bakım', 'tamam']]);
+  });
+
+  it('K9: yedek durumu, disk ya da bütün bir kaynak okunamadıysa hüküm yeşil olmaz, okunamayan adıyla yazar', () => {
+    const yedeksiz = iyi({ ayrinti: { hal: 'var', veri: { ...AYRINTI, uyarilar: [{ tur: 'yedek', ileti: 'Yedek durumu okunamadı.' }] } } });
+    expect(kutu(yedeksiz, 'bakim')).toMatchObject({ ton: 'pasif', hukum: 'Bilinmiyor' });
+    expect(hukumOku(yedeksiz)).toMatchObject({ ton: 'uyari' });
+    expect(hukumOku(yedeksiz).metin).toContain('Bilinmeyen: Gece yedeği.');
+    const disksiz = iyi({ ayrinti: { hal: 'var', veri: { ...AYRINTI, yedekDiski: null } } });
+    expect(hukumOku(disksiz)).toEqual({ ton: 'uyari', baslik: 'Uygulama çalışıyor, bazı bilgiler okunamadı', metin: 'Bilinmeyen: Yedek diski.' });
+    for (const [alan, ad] of [['sorunlar', 'Sorunlar'], ['ayrinti', 'Bakım'], ['guvenlik', 'Güvenlik']] as const) {
+      const k = iyi({ [alan]: { hal: 'okunamadi' } });
+      expect(hukumOku(k), alan).toEqual({ ton: 'uyari', baslik: 'Uygulama çalışıyor, bazı bilgiler okunamadı', metin: `Bilinmeyen: ${ad}.` });
+    }
+  });
+
+  it('cevap gelmeden yeşil olmaz; sunucu yanıt vermiyorsa kırmızıdır', () => {
+    expect(hukumOku(iyi({ saglikli: null })).ton).toBe('bilgi');
+    expect(hukumOku(iyi({ sorunlar: { hal: 'bekliyor' } })).ton).toBe('bilgi');
+    expect(hukumOku(iyi({ saglikli: false }))).toMatchObject({ ton: 'hata', baslik: 'Uygulama yanıt vermiyor' });
+  });
+
+  it('listeye yazılamayan hata varken "bakılacak konu yok" denmez', () => {
+    expect(hukumOku(iyi({ sorunlar: { hal: 'var', veri: sorunlar([], { kaydedilemeyen: 4 }) } }))).toMatchObject({ ton: 'uyari' });
+    expect(hukumOku(iyi({ sorunlar: { hal: 'var', veri: sorunlar([], { dolu: true }) } }))).toMatchObject({ ton: 'uyari' });
+  });
+
+  it('konu açmayan ama kutusu sarı olan durumda (kilitli hesap, yavaşlama) yeşil olmaz', () => {
+    expect(hukumOku(iyi({ guvenlik: guvenlik({ kilitliHesap: 1 }) }))).toMatchObject({ ton: 'uyari', baslik: 'Uygulama çalışıyor, Güvenlik dikkat istiyor' });
+    expect(hukumOku(iyi({ sonDakika: { istek: { p95Ms: 1500 } } as Kaynaklar['sonDakika'] }))).toMatchObject({ ton: 'uyari', baslik: 'Uygulama çalışıyor, Hız dikkat istiyor' });
+    // Birinin baktığı sorun açıktır ama yapılacak iş değildir.
+    expect(hukumOku(iyi({ sorunlar: { hal: 'var', veri: sorunlar([sorun({ durum: 'bakiliyor' })]) } })).ton).toBe('tamam');
+  });
+
+  it('yetkisi olmayan bölüm sorunsuz sayılmaz: adıyla yazar, kutusu açılmaz', () => {
+    const k = iyi({ guvenlik: { hal: 'yetkisiz' } });
+    expect(hukumOku(k).metin).toBe('Yetkiniz dışında: Güvenlik.');
+    expect(kutu(k, 'guvenlik')).toMatchObject({ ton: 'pasif', hukum: 'Yetkiniz dışında', yol: null });
+  });
+});
+
+describe('Bakılacaklar', () => {
+  const yedek: Ayrinti = { ...AYRINTI, uyarilar: [{ tur: 'disk', ileti: 'Yedek diskinde 2,0 GB boş yer kaldı.' }, { tur: 'yedek', ileti: 'Hiç yedek alınmamış.' }] };
+
+  it('sıra: geri gelen sorun, önemli kararlar, yeni sorun, geri kalan uyarılar; bakılan sorun girmez', () => {
+    const k = iyi({
+      sorunlar: { hal: 'var', veri: sorunlar([sorun({ id: 1, durum: 'geri' }), sorun({ id: 2 }), sorun({ id: 3, durum: 'bakiliyor' }), sorun({ id: 4, durum: 'izleniyor', surumSorusu: true })]) },
+      ayrinti: { hal: 'var', veri: yedek }, guvenlik: guvenlik({ acikAlarm: { kritik: 1, yuksek: 0, orta: 0 } }, [alarm('kritik')]),
+    });
+    const { liste, toplam } = konular(k, SIMDI);
+    expect(liste.map((x) => x.anahtar)).toEqual(['sorun:1', 'alarm:5', 'saglik:yedek:Hiç yedek alınmamış.', 'sorun:2', 'sorun:4', 'saglik:disk:Yedek diskinde 2,0 GB boş yer kaldı.']);
+    expect(toplam).toBe(6);
+    expect(liste.every((x) => x.yap !== '')).toBe(true);
+    expect(liste[0]?.eylem).toEqual({ metin: 'Sorunu aç', yol: '/sistem/sorunlar?kayit=1' });
+    expect(liste.find((x) => x.anahtar === 'sorun:4')).toMatchObject({ onem: 'Cevabınız bekleniyor' });
+    expect(hukumOku(k)).toMatchObject({ ton: 'uyari', baslik: 'Uygulama çalışıyor, 6 konu bakılmayı bekliyor', metin: 'Önce buna bakın: ORN sorun.' });
+  });
+
+  it('sayı ilk sayfayla sınırlı kalmaz; okunamayan kaynak hükümde yazılır', () => {
+    const k = iyi({
+      sorunlar: { hal: 'var', veri: sorunlar([sorun({})], { sayilar: { acik: 70, geri: 0, bekleyen: 0, bakilacak: 64 } }) }, guvenlik: { hal: 'okunamadi' },
+    });
+    expect(hukumOku(k)).toMatchObject({ baslik: 'Uygulama çalışıyor, 64 konu bakılmayı bekliyor', metin: 'Önce buna bakın: ORN sorun. Bilinmeyen: Güvenlik.' });
+  });
+});
+
+const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
+const TUM: Islem[] = ['sayfa.guvenlik', 'saglik.ayrinti-oku', 'guvenlik.oku', 'guvenlik.yonet'];
+const CEVAPLAR: Record<string, unknown> = {
+  '/saglik': { durum: 'ok' } satisfies SaglikCevabi, '/saglik/ayrinti': AYRINTI, '/saglik/metrikler': { dakikalar: [] } satisfies MetriklerCevabi,
+  '/saglik/sorunlar': sorunlar([sorun({ durum: 'geri' })]), '/saglik/kapanmalar': { kapanmalar: [] } satisfies KapanmalarCevabi,
+  '/saglik/yuk': { donem: '24s', baslangic: T, tekrarEsik: { kez: 5, saniye: 30 }, tekrarlar: [], mesguUclar: [], takilmalar: [], takilmaEsikMs: 2000, ekranlar: [] } satisfies YukCevabi,
+  '/saglik/surumler': { calisan: 'abcdef1234', geriGelen: 1, duzelen: 2, satirlar: [{ commit: 'abcdef1234', yayin: '2099.10.14-1', ilkAcilis: T, yeniSorun: 4 }] } satisfies SurumlerCevabi,
+  '/guvenlik/ozet': OZET, '/guvenlik-alarmlari': { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 } satisfies AlarmListeCevabi, '/guvenlik/koruma': { maddeler: [] } satisfies KorumaCevabi,
+};
+
+const Adres = () => { const a = useLocation(); return <output data-testid="adres">{`${a.pathname}${a.search}`}</output>; };
+const adres = () => screen.getByTestId('adres').textContent;
+
+function ac(yol: string, islemler: Islem[] = TUM, cevaplar: Record<string, unknown> = CEVAPLAR) {
+  const istekler: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (a: string) => {
+    const uc = a.replace('/api', '').split('?')[0]!;
+    istekler.push(uc);
+    return uc in cevaplar ? json(200, cevaplar[uc]) : json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+  }));
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 1, ad: 'Deneme', islemler });
+  render(
+    <QueryClientProvider client={istemci}>
+      <BildirimSaglayici>
+        <MemoryRouter initialEntries={[yol]}>
+          <Routes>{rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}</Routes>
+          <Adres />
+        </MemoryRouter>
+      </BildirimSaglayici>
+    </QueryClientProvider>,
+  );
+  return istekler;
+}
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('Sistem Merkezi sayfası', () => {
+  it('hüküm, kutular, yapılacak iş ve son kurulum görünür; kutu bölümüne, satır sorunun kendisine götürür', async () => {
+    ac('/sistem');
+    expect(await screen.findByText('Uygulama çalışıyor, 1 konu bakılmayı bekliyor')).toBeTruthy();
+    expect(screen.getByText('2099.10.14-1')).toBeTruthy();
+    expect(screen.getByText('Yeni sorun').nextElementSibling?.textContent).toBe('4');
+    const kutular = within(screen.getByRole('list', { name: 'Bölümlerin durumu' })).getAllByRole('button');
+    expect(kutular).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Sorunu aç: ORN sorun' }));
+    expect(adres()).toBe('/sistem/sorunlar?kayit=1');
+    cleanup();
+    ac('/sistem');
+    fireEvent.click(await screen.findByRole('button', { name: /^Bakım/ }));
+    expect(adres()).toBe('/sistem/bakim');
+    expect(await screen.findByRole('table', { name: 'Bakım işleri' })).toBeTruthy();
+  });
+
+  it('yalnız güvenliği okuyanda sağlık istekleri atılmaz; göremediği bölümler adıyla yazar', async () => {
+    const istekler = ac('/sistem', ['sayfa.guvenlik', 'guvenlik.oku']);
+    expect(await screen.findByText('Yetkiniz dışında: Sorunlar ve Bakım.')).toBeTruthy();
+    expect(istekler.filter((i) => i.startsWith('/saglik/'))).toEqual([]);
+    expect((screen.getByRole('button', { name: /^Bakım/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText('Son kurulumdan beri')).toBeNull();
+  });
+
+  it('çalışan sürüm bilinmiyorsa sayı uydurulmaz', async () => {
+    ac('/sistem', TUM, { ...CEVAPLAR, '/saglik/surumler': { calisan: null, geriGelen: null, duzelen: null, satirlar: [] } satisfies SurumlerCevabi });
+    expect(await screen.findByText(/Çalışan sürüm bilinmiyor/)).toBeTruthy();
+  });
+
+  it('bölüm şeridi adresi değiştirir', async () => {
+    ac('/sistem/bakim/kurulumlar');
+    expect(await screen.findByRole('table', { name: 'Kurulumlar' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Kurulumlar' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Kapanmalar' }));
+    await waitFor(() => { expect(adres()).toBe('/sistem/bakim/kapanmalar'); });
+  });
+
+  it('K8: eski dokuz adres sorgusuyla birlikte doğru bölüme gider', () => {
+    const ESKI = {
+      '/guvenlik': '/sistem', '/guvenlik/alarmlar': '/sistem/guvenlik/alarmlar', '/guvenlik/baglantilar': '/sistem/bakim/baglantilar', '/guvenlik/girisler': '/sistem/guvenlik/girisler',
+      '/guvenlik/oturumlar': '/sistem/guvenlik/oturumlar', '/guvenlik/reddedilen': '/sistem/guvenlik/reddedilen', '/guvenlik/koruma': '/sistem/guvenlik/koruma',
+      '/guvenlik/kurallar': '/sistem/guvenlik/kurallar', '/guvenlik/yonetici-islemleri': '/sistem/guvenlik/yonetici-islemleri',
+    };
+    for (const [eski, yeni] of Object.entries(ESKI)) {
+      ac(`${eski}?a=1`);
+      expect(adres(), eski).toBe(`${yeni}?a=1`);
+      cleanup();
+    }
+  });
+
+  it('menüdeki her madde ve bölümün ekranı vardır', () => {
+    const menu = IKINCI_MENULER.find((m) => m.kok === '/sistem');
+    const yollar = (menu?.gruplar ?? []).flatMap((g) => g.maddeler.flatMap((m) => [m.yol as string, ...('bolumler' in m ? m.bolumler.map((b) => b.yol as string) : [])]));
+    expect(yollar.length).toBeGreaterThan(5);
+    const olan = new Set<string>(rotalar.map((r) => r.yol));
+    expect(yollar.filter((y) => !olan.has(y))).toEqual([]);
+  });
+
+  it('yetkisi olmayan bölümün adresi açılırsa neden yazar, istek atılmaz', () => {
+    const istekler = ac('/sistem/guvenlik/alarmlar', ['sayfa.guvenlik', 'saglik.ayrinti-oku']);
+    expect(screen.getByText('Bu bölümü görme yetkiniz yok.')).toBeTruthy();
+    expect(istekler).toEqual([]);
+  });
+});

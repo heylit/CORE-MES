@@ -37,7 +37,8 @@ export const sorunSatiriSemasi = z.object({
 });
 
 export const sorunlarCevabi = listeCevapSemasi(sorunSatiriSemasi).extend({
-  sayilar: z.object({ acik: sayi, geri: sayi, bekleyen: sayi }),
+  // `bakilacak`: henüz bakılmamış, geri gelmiş ya da cevap bekleyen sorun; "Bakılıyor" olan girmez.
+  sayilar: z.object({ acik: sayi, geri: sayi, bekleyen: sayi, bakilacak: sayi }),
   // Son 24 saatte görülen ayrı sorun; yok sayılanlar girmez.
   son24Saat: sayi,
   // Sunucu açıldığından beri kaydedilemeyen görülme sayısı ve listenin yer kalmayacak kadar dolu olup olmadığı.
@@ -103,6 +104,24 @@ export const sorunPaketiCevabi = z.object({
   not: z.string().nullable(),
 });
 
+export const SURUM_LISTESI_EN_COK = 20;
+export const surumlerCevabi = z.object({
+  // Çalışan sürüm; bilinmiyorsa (elle kurulum) null, o zaman aşağıdaki iki sayı da null.
+  calisan: z.string().nullable(),
+  // Çalışan sürümün ilk açılışından beri geri gelen ve düzeltmesi kurulup izlenen sorun.
+  geriGelen: sayi.nullable(),
+  duzelen: sayi.nullable(),
+  // En yeni kurulum üstte.
+  satirlar: z.array(z.object({
+    commit: z.string(),
+    yayin: z.string().nullable(),
+    ilkAcilis: zamanSemasi,
+    // Bu sürümün açılışı ile sonraki sürümün açılışı arasında ilk kez görülen sorun; yok sayılan girmez.
+    yeniSorun: sayi,
+  })),
+});
+
+export type SurumlerCevabi = z.output<typeof surumlerCevabi>;
 export type SorunAdimi = z.output<typeof sorunAdimiSemasi>;
 export type SorunPaketi = z.output<typeof sorunPaketiCevabi>;
 export type SorunPaketiSecimi = z.output<typeof sorunPaketiGovdesi>;

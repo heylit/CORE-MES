@@ -4,7 +4,7 @@ import type { ZamanindaCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 
-// Şu an sekmesi açıkken ve sayfa görünürken 5 sn'de bir tazelenir; Özet ve Dış bağlantılar yalnız açılışta okur.
+// Şu an bölümü açıkken ve sayfa görünürken 5 sn'de bir tazelenir.
 export const SU_AN_TAZELEME_MS = 5_000;
 const useAyrintiGorur = (): boolean => useOturum().data?.islemler.includes('saglik.ayrinti-oku') === true;
 

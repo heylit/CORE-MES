@@ -58,7 +58,7 @@ function SorunListesi({ sec, simdi }: { sec: (id: number) => void; simdi: number
   return (
     <>
       {dolu && <Bant ton="uyari" baslik="Sorun listesi dolu">Yeni sorun eklenemiyor. Biten sorunları “Yok say” ya da “Çözüldü” ile kapatın; en eskileri yer açar.</Bant>}
-      {kaydedilemeyen > 0 && <Bant ton="uyari" baslik={`${kezMetni(kaydedilemeyen)} görülen hata listeye yazılamadı`}>Sunucu açıldığından beri. Sayılar eksik olabilir; sunucu hatalarının ayrıntısı Günlük sekmesindedir.</Bant>}
+      {kaydedilemeyen > 0 && <Bant ton="uyari" baslik={`${kezMetni(kaydedilemeyen)} görülen hata listeye yazılamadı`}>Sunucu açıldığından beri. Sayılar eksik olabilir; sunucu hatalarının ayrıntısı Bakım &gt; Günlük bölümündedir.</Bant>}
       <Tablo
         etiket="Sorunlar" kip="kayit" sutunlar={sutunlar(simdi)} satirlar={q.data.satirlar} satirAnahtari={(s) => s.id} satirSec={(s) => { sec(s.id); }}
         serit={(s) => DURUM_BILGISI[s.durum].ton} mesgul={q.isPlaceholderData}

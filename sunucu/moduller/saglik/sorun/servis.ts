@@ -6,7 +6,8 @@ import { kisininAdimlari } from '#cekirdek/istek-izleme.ts';
 import type { IsHatasi, SunucuHatasi } from '#cekirdek/sorun-bildirimi.ts';
 import type { KapanisBaglami } from '#cekirdek/surec.ts';
 import type { SorunTuru } from '#paylasilan/sorun-degerleri.ts';
-import type { SorunAyrintisi, SorunDurumGovdesi, SorunPaketi, SorunPaketiSecimi, SorunSatiri, SorunlarCevabi, SorunlarSorgusu } from '#paylasilan/sozlesme/sorun.ts';
+import type { SorunAyrintisi, SorunDurumGovdesi, SorunPaketi, SorunPaketiSecimi, SorunSatiri, SorunlarCevabi, SorunlarSorgusu, SurumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
+import { SURUM_LISTESI_EN_COK } from '#paylasilan/sozlesme/sorun.ts';
 import { bilinenUcMu } from '#cekirdek/uc.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { calisanSurumuAc, surumBilgisiOku, type SurumBilgisi } from './calisan-surum.ts';
@@ -149,9 +150,18 @@ export async function sorunlarListesi(db: Db, sorgu: SorunlarSorgusu, simdi: Dat
   });
   const n = await sorgular.sorunSayilari(db, new Date(simdi.getTime() - GUN_MS));
   return {
-    ...liste, satirlar: liste.satirlar.map(satir), sayilar: { acik: n.acik, geri: n.geri, bekleyen: n.bekleyen }, son24Saat: n.son24Saat,
+    ...liste, satirlar: liste.satirlar.map(satir), sayilar: { acik: n.acik, geri: n.geri, bekleyen: n.bekleyen, bakilacak: n.bakilacak }, son24Saat: n.son24Saat,
     kaydedilemeyen: kuyruk.kaydedilemeyen, dolu: n.hepsi >= sorgular.SORUN_EN_COK && n.kapali === 0,
   };
+}
+
+export async function acikSorunSayisi(db: Db): Promise<number> {
+  return sorgular.sorunAdedi(db, 'acik', '');
+}
+
+export async function surumler(db: Db, c: CalisanSurum): Promise<SurumlerCevabi> {
+  const beri = c.ilkAcilis === null ? { geriGelen: null, duzelen: null } : await sorgular.surumdenBeri(db, c.ilkAcilis);
+  return { calisan: c.commit, ...beri, satirlar: await sorgular.surumleriOku(db, SURUM_LISTESI_EN_COK) };
 }
 
 export async function sorunAyrintisi(db: Db, id: number, simdi: Date): Promise<SorunAyrintisi> {

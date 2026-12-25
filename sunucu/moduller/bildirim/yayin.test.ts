@@ -278,7 +278,7 @@ describe('elle bildirim, ekran ortası ve onay (gerçek PostgreSQL, gerçek giri
 
   test('2147-3 a: otomatik acil bildirim ortada çıkar ve onay istemez; acil olmayan ortada çıkmaz', async () => {
     await bosalt();
-    await o().vt.tx((db) => bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', kayitNo: null, baslik: 'Kritik alarm', yol: '/guvenlik' }));
+    await o().vt.tx((db) => bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', kayitNo: null, baslik: 'Kritik alarm', yol: '/sistem/guvenlik' }));
     await o().vt.tx((db) => bildirimGonder(db, { tur: 'saglik.esik-uyarisi', kayitNo: null, baslik: 'Eşik aşıldı', yol: '/ayarlar' }));
     const [b, ...kalan] = await ortada('yonetici');
     assert.equal(kalan.length, 0);
@@ -316,7 +316,7 @@ describe('elle bildirim, ekran ortası ve onay (gerçek PostgreSQL, gerçek giri
     assert.equal((await istek('yonetici', 'POST', `/bildirimler/${b?.id}/onayla`)).durum, 200);
     // Acil türü ortadan kaldırılabilir; varsayılana dönen değer satırı siler.
     assert.equal((await yaz('guvenlik.kritik-alarm', { ortada: false, onayIstenir: false, surum: null })).durum, 200);
-    await o().vt.tx((db) => bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', kayitNo: null, baslik: 'Kritik alarm', yol: '/guvenlik' }));
+    await o().vt.tx((db) => bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', kayitNo: null, baslik: 'Kritik alarm', yol: '/sistem/guvenlik' }));
     assert.deepEqual(await ortada('yonetici'), []);
     assert.equal((await yaz('saglik.esik-uyarisi', { ortada: false, onayIstenir: false, surum: 1 })).durum, 200);
     assert.equal((await satir('saglik.esik-uyarisi'))?.surum, null);

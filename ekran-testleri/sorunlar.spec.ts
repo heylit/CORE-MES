@@ -15,7 +15,7 @@ test('sorunlar: ekranda düşen hata listeye girer, açılır, "Düzeltildi" ile
   const satirlar = page.getByText('Siparişler ekranında hata: beklenmeyen hata').locator('visible=true');
   const pencere = page.getByRole('dialog', { name: /Siparişler ekranında hata/ });
   await expect(async () => {
-    await ac('/siparisler?sistem=sorunlar');
+    await ac('/sistem/sorunlar');
     await page.getByPlaceholder('Ekran, uç ya da hata ara').fill('Siparişler ekranında');
     await expect(satirlar.first()).toBeVisible({ timeout: 2_000 });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
@@ -54,9 +54,9 @@ test.describe('yetkisiz', () => {
   test.use({ hesap: 'ornek.mudur' });
 
   test('sorunlar: sağlık yetkisi olmayan kişi listeyi bağlantıyla da açamaz', async ({ page, ac }) => {
-    await ac('/siparisler?sistem=sorunlar&kayit=1');
-    await expect(page.getByRole('heading', { name: 'Siparişler' }).first()).toBeVisible();
-    await expect(page.getByRole('dialog', { name: 'Sistem izleme' })).toHaveCount(0);
+    await ac('/sistem/sorunlar?kayit=1');
+    await expect(page.getByText('Bu bölümü görme yetkiniz yok.')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /hata|takıldı|kapandı/ })).toHaveCount(0);
     for (const yol of ['/api/saglik/sorunlar', '/api/saglik/sorunlar/1']) expect((await page.request.get(yol)).status(), yol).toBe(403);
   });
 });

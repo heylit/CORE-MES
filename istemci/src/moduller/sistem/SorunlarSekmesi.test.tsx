@@ -32,7 +32,7 @@ let istekler: { yol: string; govde: unknown }[];
 
 beforeEach(() => {
   ayrinti = AYRINTI;
-  cevap = { satirlar: [SATIR], toplam: 1, sayfa: 1, sayfaBoyu: 50, sayilar: { acik: 1, geri: 0, bekleyen: 2 }, son24Saat: 1, kaydedilemeyen: 0, dolu: false };
+  cevap = { satirlar: [SATIR], toplam: 1, sayfa: 1, sayfaBoyu: 50, sayilar: { acik: 1, geri: 0, bekleyen: 2, bakilacak: 0 }, son24Saat: 1, kaydedilemeyen: 0, dolu: false };
   islemler = ['saglik.ayrinti-oku', 'guvenlik.yonet'];
   yazma = () => json(200, ayrinti);
   istekler = [];
@@ -82,7 +82,7 @@ describe('Sorunlar listesi', () => {
   });
 
   it('boş liste ile dolu liste ve yazılamayan kayıt ayrı ayrı söylenir', async () => {
-    cevap = { ...cevap, satirlar: [], toplam: 0, sayilar: { acik: 0, geri: 0, bekleyen: 0 }, kaydedilemeyen: 3, dolu: true };
+    cevap = { ...cevap, satirlar: [], toplam: 0, sayilar: { acik: 0, geri: 0, bekleyen: 0, bakilacak: 0 }, kaydedilemeyen: 3, dolu: true };
     ac();
     expect(await screen.findByText('Açık sorun yok')).toBeTruthy();
     expect(screen.getByText('Sorun listesi dolu')).toBeTruthy();

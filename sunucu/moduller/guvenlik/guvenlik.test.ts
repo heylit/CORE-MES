@@ -119,7 +119,8 @@ describe('guvenlik: alarm defteri, tarama ve uçlar (gerçek PostgreSQL, gerçek
     assert.deepEqual((await istek('mudur', 'GET', '/guvenlik/menu-sayaclari')).govde, {});
     const sayac = await istek<Record<string, number>>('yonetici', 'GET', '/guvenlik/menu-sayaclari');
     assert.equal(sayac.durum, 200);
-    assert.equal(Number.isInteger(sayac.govde.alarmlar), true);
+    assert.deepEqual(Object.keys(sayac.govde).sort(), ['guvenlik', 'sorunlar']);
+    assert.ok(Object.values(sayac.govde).every((n) => Number.isInteger(n)), JSON.stringify(sayac.govde));
   });
 
   test('G-02, G-03, G-20: tarama koşulu taşıyan kaynağa alarm açar, önemiyle; eşiğin altı açmaz; defter yalnız yeni alarmda yazılır (G-16)', async () => {
