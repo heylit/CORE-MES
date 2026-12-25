@@ -185,6 +185,10 @@ export interface IstasyonAlaniSatiri {
   derinlik: string;
 }
 
+export async function istasyonunAlaniVar(db: Db, istasyonId: number, yon: IstasyonAlaniYonu): Promise<boolean> {
+  return (await db.tek<{ v: boolean }>('SELECT EXISTS (SELECT 1 FROM atolye_istasyon_alani WHERE istasyon_id = $1 AND yon = $2) AS v', [istasyonId, yon]))!.v;
+}
+
 export function istasyonAlanlari(db: Db, salonId: number | null): Promise<IstasyonAlaniSatiri[]> {
   return db.sorgu<IstasyonAlaniSatiri>(
     `SELECT istasyon_id AS "istasyonId", yon, salon_id AS "salonId", x, z, genislik, derinlik

@@ -2072,7 +2072,10 @@ export const istasyonSepetiCevabi = z.object({
     sonraki: z.object({ istasyonId: z.number().int(), kod: z.string().nullable(), ad: z.string(), opNo: z.number().int() }).nullable(),
     sonrakiYok: z.enum(SONRAKI_YOK_NEDENLERI).nullable(),
     // 4565: sonrakiYok fason ya da ayni-istasyon iken rotada hemen sonraki adım; ileti onu OP no ve adıyla yazar.
-    sonrakiAdim: z.object({ opNo: z.number().int(), ad: z.string().nullable() }).nullable().optional(),
+    // fason (5031): gidecek parçanın adımı ve istasyonun haritada çıkış alanı çizili mi; yalnız sonrakiYok fason iken gelir.
+    sonrakiAdim: z.object({
+      opNo: z.number().int(), ad: z.string().nullable(), fason: z.object({ isEmriId: z.number().int(), cikisAlani: z.boolean() }).optional(),
+    }).nullable().optional(),
     // 4570: teslimsiz üretim etiketi. etiketlenen, satırın açık etiketli payıdır (etiketler eksi yolda ya da teslim edilmiş teslime bağlanan);
     // sonEtiketId yeniden basılacak son etiket. Etiketi olmayan satırda ikisi de gelmez.
     etiketlenen: ondalikMetinSemasi.optional(),

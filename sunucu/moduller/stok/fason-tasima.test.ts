@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
-import type { FasonTasimaCevabi, IslerCevabi, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonTasimaCevabi, IslerCevabi, IstasyonSepetiCevabi, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { UrunSevkSatiri } from '../sevkiyat/disari.ts';
 import { urunSevkiYansit } from './disari.ts';
 import { type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
@@ -107,6 +107,27 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
     assert.deepEqual([ilk.durum, ikinci.durum], [200, 200], JSON.stringify(ikinci.govde));
     assert.deepEqual(ikinci.govde.teslimler.map((t) => t.id), ilk.govde.teslimler.map((t) => t.id));
     assert.deepEqual(await kalanlar(e), [[4], 3]);
+  });
+
+  test('madde 1: istasyon sepeti fason adımını ve çıkış alanının haritada çizili olup olmadığını söyler; operatör o adımla taşır', async () => {
+    const alan = await alanAc();
+    const e = await uretilen({ firma: await firma() }, 7, 0);
+    const adim = async () => {
+      const c = await istek<IstasyonSepetiCevabi>('operator', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${String(e.ist.id)}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.satirlar.filter((x) => x.uretimEmriId === e.id && x.koken === 'uretim').map((x) => [x.sonrakiYok, x.sonrakiAdim]);
+    };
+    const beklenen = (cikisAlani: boolean) => [['fason', { opNo: 20, ad: beklenenAd, fason: { isEmriId: e.op20, cikisAlani } }]];
+    const beklenenAd = (await oku(e)).adim;
+    assert.deepEqual(await adim(), beklenen(false));
+    const salon = await ekle("INSERT INTO atolye_salon (kod, ad, genislik, derinlik, hucre_boyu, kaydeden_kisi_id) VALUES ('ORN-S' || $1::int, 'ORN Salon', 20, 20, 2, $2) RETURNING id", [n += 1, kisiler.get('yonetici')!]);
+    const ciz = (yon: 'giris' | 'cikis') => o().sahip.sorgu('INSERT INTO atolye_istasyon_alani (istasyon_id, yon, salon_id, x, z, genislik, derinlik) VALUES ($1, $2, $3, 1, 1, 2, 2)', [e.ist.id, yon, salon]);
+    await ciz('giris');
+    assert.deepEqual(await adim(), beklenen(false), 'giriş alanı çıkış sayılmaz');
+    await ciz('cikis');
+    assert.deepEqual(await adim(), beklenen(true));
+    assert.equal((await tasi(e, alan, 7, 7, 'operator')).durum, 200);
+    assert.deepEqual(await adim(), []);
   });
 
   test('iki lottan gelen parça tek istekle taşınır; her lot kendi kaydıyla gider', async () => {

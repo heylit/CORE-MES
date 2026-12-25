@@ -2713,7 +2713,7 @@ export async function emirlerinDugumleri(db: Db, emirIdleri: readonly number[], 
 // 1868: stok sepeti emrin ürününü ve adımlarının sırasını, op numarasını ve istasyonunu okur (adimliAyrinti ile aynı alanlar, aynı
 // istasyon adı kuralı); emir başına ayrıntı yerine tek okuma. Olmayan ya da ürünü olmayan emir haritada yoktur. ugramaz: parça bu adıma
 // gitmez (parcaninUgramadigiAdimlar).
-export interface EmirAdimIstasyonu { sira: number; opNo: number; ad: string; istasyon: { id: number; kod: string | null; ad: string } | null; ugramaz: boolean; onculler: number[] | null }
+export interface EmirAdimIstasyonu { id: number; sira: number; opNo: number; ad: string; istasyon: { id: number; kod: string | null; ad: string } | null; ugramaz: boolean; onculler: number[] | null }
 // birlesme: planlı birleşmeli kol birleşme adımını taşımaz, parçası oradan üst emirde sürer. Kol olmayan, birleşmesi planlanmamış, katılmış ya da
 // üstü kapalı emirde ve birleşme adımı bitmişse ya da parça ona uğramıyorsa null.
 export interface EmirAdimIstasyonlari { urunId: number; adimlar: EmirAdimIstasyonu[]; birlesme: EmirAdimIstasyonu | null }
@@ -2730,7 +2730,7 @@ export async function emirlerinAdimIstasyonlari(db: Db, emirIdleri: readonly num
   const ugramaz = await s.parcaninUgramadigiAdimlar(db, okunan);
   const opNolar = new Map(adimlar.map((i) => [i.id, i.opNo]));
   const cevir = (i: IsEmriSatiri): EmirAdimIstasyonu => ({
-    sira: i.sira, opNo: i.opNo, ad: i.ad, istasyon: i.istasyonId === null ? null : istasyon.get(i.istasyonId) ?? { id: i.istasyonId, kod: null, ad: `#${i.istasyonId}` },
+    id: i.id, sira: i.sira, opNo: i.opNo, ad: i.ad, istasyon: i.istasyonId === null ? null : istasyon.get(i.istasyonId) ?? { id: i.istasyonId, kod: null, ad: `#${i.istasyonId}` },
     ugramaz: ugramaz.has(i.id), onculler: i.onculler?.flatMap((o) => opNolar.get(o.id) ?? []) ?? null,
   });
   return new Map(emirler.map((e) => {
