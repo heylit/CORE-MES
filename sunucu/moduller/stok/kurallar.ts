@@ -2321,9 +2321,11 @@ export const FASON_ALANI: FasonKaynakYerleri = { turler: ['sevkiyat'], istasyonl
 // yerde sayılır. Yalnız gidebilecek kalite (serbest, şartlı) ayrılır, karantinadaki parça gitmez.
 export interface FasonaAyrilacakSatir { kendi: boolean; sira: 0 | 1 | 2 | null; kaliteDurumu: KaliteDurumu; konumTuru: KonumTuru; serbest: bigint }
 export function fasonaAyir<T extends FasonaAyrilacakSatir>(satirlar: readonly T[], gidecek: bigint, biten: bigint | null): { satir: T; miktar: bigint }[] {
-  const adaylar = satirlar.filter((s) => s.sira !== null && s.serbest > 0n && s.konumTuru !== 'karantina' && (s.kaliteDurumu === 'serbest' || s.kaliteDurumu === 'sartli'));
-  const topla = (l: readonly T[]): bigint => l.reduce((t, s) => t + (s.serbest > 0n ? s.serbest : 0n), 0n);
-  const bitenBurada = biten === null ? 0n : biten - topla(satirlar.filter((s) => s.sira === null));
+  const gidebilir = satirlar.filter((s) => s.serbest > 0n && s.konumTuru !== 'karantina' && (s.kaliteDurumu === 'serbest' || s.kaliteDurumu === 'sartli'));
+  const adaylar = gidebilir.filter((s) => s.sira !== null);
+  const topla = (l: readonly T[]): bigint => l.reduce((t, s) => t + s.serbest, 0n);
+  // Gidemeyen parça (red, karar bekleyen, karantina) bitmişlerden sayılır: hangisinden olduğu bilinmez, fasona gidecek müşteriye çıkmasın.
+  const bitenBurada = biten === null ? 0n : biten - topla(satirlar.filter((s) => s.serbest > 0n && !gidebilir.includes(s))) - topla(gidebilir.filter((s) => s.sira === null));
   const duran = topla(adaylar) - (bitenBurada > 0n ? bitenBurada : 0n);
   let kalan = duran < gidecek ? duran : gidecek;
   const sonuc: { satir: T; miktar: bigint }[] = [];
