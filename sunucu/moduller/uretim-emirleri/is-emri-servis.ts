@@ -3080,6 +3080,11 @@ export async function sevkIcinEmriKilitle(db: Db, emirId: number): Promise<void>
 // kolun iş emirlerinde kalır. Kol değilse ya da planı yoksa false: emir olağan yoldan biter.
 export async function kolSonuysaKatil(db: Db, e: Pick<UstEmirSatiri, 'id' | 'ustEmirId' | 'birlesmeOpNo' | 'adet' | 'parcaEmirId'>, kisiId: number): Promise<boolean> {
   if (e.ustEmirId === null || e.birlesmeOpNo === null) return false;
+  // 5096: katılacağı yerde yalnız hatalı parça adımları kaldıysa kol rotayı kendisi bitirmiştir; son adımda ayrılan kol gibi kendi adediyle biter.
+  if (await s.katildigiYerdeIsYok(db, e.id)) {
+    await s.birlesmePlaniKaldir(db, e.id);
+    return false;
+  }
   // Adedi parça olan kol (5069) üstün mamul adedinden düşmemişti; geri de eklenmez.
   await s.adetEkle(db, e.ustEmirId, e.parcaEmirId === null ? e.adet : 0);
   await s.kolKatildi(db, e.id, e.ustEmirId);

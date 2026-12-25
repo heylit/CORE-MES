@@ -23,7 +23,7 @@ export {
 export {
   type UstEmirSatiri, ustEmirler, adimliOzetGruplari, bitenUstEmirSay, bitenUstEmirler, ustEmirBul, ustEmirlerBul, type UstEmirYazisi, ustEmirEkle, besleyenEmirler,
   type DugumSatiri, dugumleriGetir, zincirDugumleriGetir, emrinPatlatmasi, emirNoVarMi, emirIdleri, kolSayisi, planaAlYaz, adetYaz, dagitimYaz, ustKaydinPartileri, ustKaydiKapanisYaz, partisiBaslamisUstKayitlar, type AltPartiSatiri, altPartilerGetir,
-  kontrolListesiGetir, ustIptalYaz, hataliKoluIptalYaz, birlesenPartiyiKapat, kolKatildi, adetEkle, birlesmePlaniYaz, emirSurumunuArtir, surumArtir, type BirlesenKolSatiri,
+  kontrolListesiGetir, ustIptalYaz, hataliKoluIptalYaz, birlesenPartiyiKapat, kolKatildi, adetEkle, birlesmePlaniYaz, birlesmePlaniKaldir, emirSurumunuArtir, surumArtir, type BirlesenKolSatiri,
   birlesenKollarGetir, emirlereBirlesenKollar, birlesmisKolKimlikleri, birlesmisKollar, katildigiEmirler, ustEmirVarMi, planBilgisiYaz, teslimBagla, bagliTeslimleriKaydir, takvimTeslimleriniKaydir, takvimBagla, emrinTakvimSatiri, emirSiparisBaglari, emreBagliTakvimSatirlari, satirlarinEmirleri, terminKararlari, terminKarariYaz, teslimYaz, teslimElleYaz, type SatirEmriSatiri, oncelikYaz, oncelikDegisimiEkle, adetDegisimiEkle, adetDegisimleri, isEmrininUstEmriniPaylas, type AdetDegisimiSatiri, emirTuruYaz, parcaRevizyonuYaz, turDegisimiEkle, emirIstasyonuYaz, emirKaynakRevizyonuYaz, sonrakiIsEmrineGec,
   fasonlaBitir, emirDurumlariGetir, ihtiyaciBitenEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, satirlarinAcikAdetleri, emirNolariGetir, type EtkilenenEmirSatiri, malzemelerinAcikEmirleriGetir, type KonfigurasyonEmriSatiri, malzemeninSonEmirleriGetir,
 } from './sorgular/ust-emir/sorgular.ts';
@@ -68,7 +68,7 @@ export {
 } from './sorgular/sureler/sorgular.ts';
 export {
   type AkisEmirSatiri, type AkisIsEmriSatiri, type AkisOlaySatiri, type AkisSayimSatiri, type AkisFasonSatiri, akisEmriGetir, akisIsEmirleriGetir,
-  akisOlaylariGetir, akisSayimlariGetir, akisFasonGetir, fasondakiAdetler, type AdimUretimSatiri, adimUretimSatiriGetir, zincirAdimlariGetir,
+  akisOlaylariGetir, akisSayimlariGetir, akisFasonGetir, fasondakiAdetler, type AdimUretimSatiri, adimUretimSatiriGetir, katildigiYerdeIsYok, zincirAdimlariGetir,
   adimGirdileriGetir, tasinanGirdiGetir, type BitenIsEmriSatiri, bitenIsEmirleriGetir, type FasonGecmisSatiri, fasonGecmisiGetir, type ProjeIsEmriSatiri,
   projeninIsEmirleriGetir, isEmriSureleriGetir, type MuafiyetSatiri, muafiyetler, emirlerinMuafiyetleri, muafiyetEkle, kartSayimlariGetir, type AdimSayaci, adimSayaclariGetir, andanOnceSayimVarMi,
   adimSonOlayi, emirIstasyonunuYaz, type AdimDurumSatiri, adimDurumlariGetir, type AsimSatiri, asimlarGetir, type TakvimEmirSatiri, takvimEmirSatirlari,
@@ -79,7 +79,7 @@ export {
   hataliKarariYaz, acikKaliteAdimiMi, acikKaliteAdimlari, reworkAdimiKaydi, type KapanisSatiri, kapanisBul, kapanisAc, kapanisOnayYaz, kapanisTamamla, kapanisOnaylariniDusur,
   kapanisSurumuArtir, kapanisGeriAc, type KapanisMuafiyetSatiri, kapanisMuafiyetleri, kapanisMuafiyetiEkle, type KapanisDefterSatiri, kapanisDefteri,
   kapanisDefterineYaz, type KapanisEmirSatiri, kapanisEmriBul, acikKapanislar, tamamKapanisSay, tamamKapanislar, acikKolSayilari, kararsizHataliSayilari, emirlerinKapanisMuafiyetleri, saglamsizBitir,
-  type KapanisDurumSatiri, kapanisDurumlari, listeTarihleri, hataliKayitSayilari, hataliAdimAdetleri, sonHataliKaydi, hataliKaydiIptalYaz, koldaIzVar, kararAdimininHatalisi, kardeseAyrilanHatalilar, parcaninUgramadigiAdimlar,
+  type KapanisDurumSatiri, kapanisDurumlari, listeTarihleri, hataliKayitSayilari, hataliAdimAdetleri, sonHataliKaydi, hataliKaydiIptalYaz, koldaIzVar, kararAdimininHatalisi, ayrildigiKardesKol, kardeseAyrilanHatalilar, parcaninUgramadigiAdimlar,
 } from './sorgular/kapanis/sorgular.ts';
 export {
   type ElleStatuSatiri, type HazirlikOnaySatiri, elleStatuDefteri, elleStatuEkle, hazirlikOnayDefteri, hazirlikOnayiEkle, isEmriKilitle,

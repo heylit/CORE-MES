@@ -49,8 +49,10 @@ const HARIC: Readonly<Record<string, string>> = {
 };
 
 // Bütün sayfalar tek testte 3,5 dakika sürüyor ve ekran işinin sonuna kalınca süreyi tek başına uzatıyordu: sayfalar parçalara
-// bölünür, parçalar yan yana koşar. Her parça listeyi baştan toplar; sırası aynı olduğundan her sayfa tam bir parçadadır.
+// bölünür, parçalar yan yana koşar. Her parça listeyi baştan toplar; sayfanın parçası adresinden hesaplanır,
+// böylece bir parçanın listesi farklı çıksa da öteki sayfalar yerinde kalır ve hiçbiri sessizce atlanmaz.
 const PARCA = 4;
+const parcasi = (yol: string): number => [...yol].reduce((t, h) => t + (h.codePointAt(0) ?? 0), 0) % PARCA;
 for (let parca = 0; parca < PARCA; parca += 1) {
   test(`her sayfada en çok bir birincil düğme; bugünkü aşımlar borç listesindedir ve artmaz (${String(parca + 1)}/${String(PARCA)})`, async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'düğme sayısı genişliğe bağlı değil; bir genişlikte sınanır');
@@ -80,7 +82,7 @@ for (let parca = 0; parca < PARCA; parca += 1) {
 
     const asan: string[] = [];
     const hepsi = ['/', ...yollar.filter((y) => y !== '/')];
-    for (const yol of hepsi.filter((_, i) => i % PARCA === parca)) {
+    for (const yol of hepsi.filter((y) => parcasi(y) === parca)) {
       await ac(yol);
       const say = () => page.evaluate((haric) => {
         const kok = document.querySelector('main.tc-kabuk-icerik') ?? document.body;
