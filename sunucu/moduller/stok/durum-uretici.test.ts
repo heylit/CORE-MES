@@ -15,10 +15,11 @@ const tohum = (t: number, ...yumusak: string[]): Nobet => ({ senaryo: senaryoUre
 interface Nobet { senaryo: Senaryo; yumusak: string[] }
 // yumusak: bugün beklenen, stoku bozmayan bulgular. Eşitlik aranır: yenisi çıkarsa da eskisi düzelirse de test düşer.
 const NOBET: Nobet[] = [
-  tohum(5), tohum(10), tohum(27, 'K7 fazlaGeri: ayrılan ya da elle pay eski hâle dönmedi'), tohum(51), tohum(67, 'K3 hatali rota: Sonraki adım başladığı için hatalı parça bu adımdan ayrılamıyor; planlamaya bildirin.'), tohum(68), tohum(69),
+  tohum(5), tohum(10), tohum(27), tohum(51), tohum(67, 'K3 hatali rota: Sonraki adım başladığı için hatalı parça bu adımdan ayrılamıyor; planlamaya bildirin.'), tohum(68), tohum(69),
   { senaryo: elleSenaryo({ adet: 4 }, ['kol 0 1', 'kolIptal 0 0', 'say 0 0', 'kol 0 0', 'say 0 0']), yumusak: [] },
   { senaryo: elleSenaryo({ adet: 4 }, ['hatali 0 1', 'karar 0 2', 'say 1 0', 'bitir 0 0', 'hepsiHatali 1 0', 'karar 0 4']), yumusak: [] },
   { senaryo: elleSenaryo({ adet: 4, fason: true }, ['say 0 0', 'bitir 0 0', 'gidis 0 0', 'gidisDuzelt 0 0', 'donus 0 0']), yumusak: [] },
+  { senaryo: elleSenaryo({}, ['dagit 0 0', 'fazla 1 0', 'fazlaGeri 0 0']), yumusak: [] },
 ];
 
 test('aynı tohum aynı sırayı verir, kapalı işlem üretilmez', () => {
