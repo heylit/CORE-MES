@@ -815,3 +815,9 @@ export function kisilerinAcikZimmetleri(db: Db, kisiIdleri: number[]): Promise<K
     [kisiIdleri],
   );
 }
+
+// 5047: listede kaydı açan satırdadır; son düzenleyen değişiklik defterinden okunur.
+export type IzliTablo = 'idari_isler_demirbas' | 'idari_isler_arac' | 'idari_isler_kontrol';
+export function kayitAcanlari(db: Db, tablo: IzliTablo, idler: readonly number[]): Promise<{ id: number; acanId: number; acilis: string }[]> {
+  return db.sorgu(`SELECT id, olusturan_kisi_id AS "acanId", ${zamanMetni('olusturma')} AS acilis FROM ${tablo} WHERE id = ANY($1::int[])`, [idler]);
+}

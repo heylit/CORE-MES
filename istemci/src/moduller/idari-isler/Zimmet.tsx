@@ -5,7 +5,7 @@ import type {
   Demirbas, DemirbasCevabi, DemirbasDurumu, DemirbasEkleGovdesi, DemirbaslarCevabi, DemirbasTuru, ElleDurum, IadeDurumu, KisiSecenekleriCevabi,
   Zimmet as ZimmetKaydi, ZimmetCevabi, ZimmetlerCevabi,
 } from '#paylasilan/sozlesme/idari-isler.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, KAYIT_IZI_BASLIGI, Kart, KayitIziHucresi, Pencere, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
@@ -80,7 +80,7 @@ export function Zimmet() {
               <thead>
                 <tr>
                   <th scope="col">No</th><th scope="col">Tür</th><th scope="col">Marka ve model</th><th scope="col">Seri no</th><th scope="col">Durum</th>
-                  <th scope="col">Kimde</th><th scope="col">Veriliş</th>
+                  <th scope="col">Kimde</th><th scope="col">Veriliş</th><th scope="col">{KAYIT_IZI_BASLIGI}</th>
                 </tr>
               </thead>
               <tbody>
@@ -98,6 +98,7 @@ export function Zimmet() {
                       {d.acikZimmet?.kisiPasif === true && <> <Rozet ton="uyari">Pasif kişi</Rozet></>}
                     </td>
                     <td className="mono">{d.acikZimmet?.verilis == null ? '—' : tarihMetni(d.acikZimmet.verilis)}</td>
+                    <td><KayitIziHucresi iz={d.iz} /></td>
                   </tr>
                 ))}
               </tbody>

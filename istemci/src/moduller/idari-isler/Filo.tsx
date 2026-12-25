@@ -4,7 +4,7 @@ import type {
   Arac, AracCevabi, AracDurumu, AracEkleGovdesi, AracTuru, AraclarCevabi, Sahiplik,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import { PLAKA_GECERSIZ, plakaBicimle } from '#paylasilan/plaka.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, KAYIT_IZI_BASLIGI, Kart, KayitIziHucresi, Pencere, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
@@ -58,7 +58,7 @@ export function Filo() {
               <thead>
                 <tr>
                   <th scope="col">Plaka</th><th scope="col"><span className="tc-gizli-etiket">Masraf</span></th><th scope="col">Araç</th><th scope="col">Sahiplik</th><th scope="col">Durum</th><th scope="col">Km</th>
-                  <th scope="col">Sonraki bakım</th><th scope="col">Muayene</th><th scope="col">Sigorta</th><th scope="col">Sevkiyatta</th>
+                  <th scope="col">Sonraki bakım</th><th scope="col">Muayene</th><th scope="col">Sigorta</th><th scope="col">Sevkiyatta</th><th scope="col">{KAYIT_IZI_BASLIGI}</th>
                 </tr>
               </thead>
               <tbody>
@@ -78,6 +78,7 @@ export function Filo() {
                     <td className="mono">{a.muayeneTarihi === null ? '—' : tarihMetni(a.muayeneTarihi)}</td>
                     <td className="mono">{a.sigortaTarihi === null ? '—' : tarihMetni(a.sigortaTarihi)}</td>
                     <td>{a.sevkiyatta ? 'Evet' : 'Hayır'}</td>
+                    <td><KayitIziHucresi iz={a.iz} /></td>
                   </tr>
                 ))}
               </tbody>
