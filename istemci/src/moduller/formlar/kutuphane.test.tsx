@@ -161,7 +161,7 @@ describe('klasörden toplu alma', () => {
   const ozet = () => screen.getByText(/Alınacak: |Alındı: /).textContent;
   async function klasorSec(dosyalar: File[]) {
     fireEvent.click(await screen.findByRole('button', { name: /diğer işlemler/ }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Klasörden toplu al' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Klasörden form al' }));
     fireEvent.change(await screen.findByLabelText(/Klasör seç/), { target: { files: dosyalar } });
     return tablo('Klasördeki belgeler');
   }

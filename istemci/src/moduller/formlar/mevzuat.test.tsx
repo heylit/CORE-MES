@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { DisKaynakAyrintisi, DisKaynakSatiri } from '#paylasilan/sozlesme/dis-kaynak.ts';
+import type { YonetimBelgesiSatiri } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { FormListesi } from './Kutuphane.tsx';
@@ -29,9 +30,13 @@ const ayrinti = (ek: Partial<DisKaynakAyrintisi> = {}): DisKaynakAyrintisi => ({
   kaynak: kaynak(1), yayimlayan: 'ORN-Kurum', baglanti: 'https://ornek.test/metin', bolumAdlari: ['ORN-Kalite'], kaldirma: null,
   kontroller: [{ id: 9, sonuc: 'ayni', tarih: '2026-02-03', aciklama: null, kisi: 'ORN-Kalite Kişisi', zaman: '2026-02-03T09:00:00+03:00' }], hazirlar: true, ...ek,
 });
+const BELGE: YonetimBelgesiSatiri = {
+  id: 5, numara: 'ORN.KAL.PR.005', ad: 'ORN-Prosedür 5', tur: 'prosedur', bolumId: 1, bolum: 'ORN-Kalite', durum: 'yayinda', kisitli: false, revNo: '01', revTarihi: '2026-01-02',
+  yayimlandi: '2026-01-02T09:00:00+03:00', gozdenGecirme: null, gozdenGecirmeGecti: false, acik: null, surum: 1,
+};
 
 let istekler: { adres: string; govde: Record<string, unknown>; kimlik: string | undefined }[] = [];
-function kur(ilkAdres: string, s: { kaynaklar?: DisKaynakSatiri[]; ayrinti?: DisKaynakAyrintisi; listeHatasi?: boolean } = {}) {
+function kur(ilkAdres: string, s: { kaynaklar?: DisKaynakSatiri[]; ayrinti?: DisKaynakAyrintisi; listeHatasi?: boolean; belgeler?: YonetimBelgesiSatiri[] } = {}) {
   istekler = [];
   vi.stubGlobal('fetch', vi.fn(async (tam: string, secenek?: RequestInit) => {
     const adres = tam.replace(/^.*\/api/, '');
@@ -41,7 +46,7 @@ function kur(ilkAdres: string, s: { kaynaklar?: DisKaynakSatiri[]; ayrinti?: Dis
     }
     if (adres === '/dis-kaynaklar') return s.listeHatasi === true ? json(500, { kod: 'SUNUCU', mesaj: 'ORN-Mevzuat okunamadı' }) : json(200, { kaynaklar: s.kaynaklar ?? [], hazirlar: true });
     if (adres.startsWith('/dis-kaynaklar/')) return json(200, s.ayrinti ?? ayrinti());
-    if (adres === '/yonetim-belgeleri') return json(200, { belgeler: [], yetki: { hazirlar: false, yayimlar: false }, yayimlayanVar: true });
+    if (adres === '/yonetim-belgeleri') return json(200, { belgeler: s.belgeler ?? [], yetki: { hazirlar: false, yayimlar: false }, yayimlayanVar: true });
     if (adres === '/yonetim-belgeleri/secenekler') return json(200, { bolumler: BOLUMLER, roller: [] });
     if (adres === '/formlar/sablonlar') return json(200, { sablonlar: [{ id: 9, kod: 'ORN.KAL.FR.009', ad: 'ORN-Form 9', kategori: 'ORN-Kalite', kategoriId: 1, durum: 'yayinda', yon: 'dikey', revNo: '01', revTarihi: '2026-01-02', guncelleme: null, surum: 1 }] });
     if (adres === '/formlar/kategoriler') return json(200, { kategoriler: BOLUMLER.map((b) => ({ ...b, sablonSayisi: 1, surum: 1 })) });
@@ -86,6 +91,18 @@ describe('kütüphanede mevzuat', () => {
     const yazi = (await tablo()).textContent;
     expect(yazi).toMatch(/Kontrol günü geçti: 05\.01\.2026/);
     expect(yazi.indexOf('ORN-Z')).toBeLessThan(yazi.indexOf('ORN-A'));
+  });
+
+  it('yalnız mevzuat seçilip belge işi açılınca pencere boş kalmaz, nedenini yazar', async () => {
+    yetki.liste = HAZIRLAR;
+    kur('/formlar', { kaynaklar: [kaynak(1)], belgeler: [BELGE] });
+    const satir = within(await tablo()).getByText('ORN-Kanun 1').closest('tr');
+    if (satir === null) throw new Error('satır yok');
+    fireEvent.click(within(satir).getByRole('checkbox'));
+    fireEvent.click(await screen.findByRole('button', { name: /Belgeleri onaya gönder/ }));
+    const p = await screen.findByRole('dialog', { name: 'Belgeleri onaya gönder' });
+    expect(within(p).getByText(/Seçilenlerde belge yok/)).toBeTruthy();
+    expect(within(p).queryByRole('table')).toBeNull();
   });
 
   it('mevzuat alınamazsa formlar görünür ve bunu söyler', async () => {

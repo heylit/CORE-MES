@@ -66,11 +66,13 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
       {acik?.geriNeden != null && <Bant ton="uyari" rol="note" baslik={`${surumAdi(acik)} geri çevrildi`}>{`${acik.geriNeden} (${acik.geriCeviren ?? '—'})`}</Bant>}
       {acik?.durum === 'taslak' && b.acik?.eksik != null && <Bant ton="uyari" rol="note">{`Onaya gönderilemez: ${b.acik.eksik}`}</Bant>}
       {!veri.yayimlayanVar && acik !== null && <Bant ton="uyari" rol="note">Yayımlayabilecek etkin kişi yok. Genel Müdür Yardımcısı rolü verilene kadar belge yayımlanamaz.</Bant>}
-      {b.gozdenGecirmeGecti && <Bant ton="uyari" rol="note">{`Gözden geçirme günü geçti: ${tarihMetni(b.gozdenGecirme)}`}</Bant>}
+      {b.gozdenGecirmeGecti && yetki.hazirlar && <Bant ton="uyari" rol="note">{`Gözden geçirme günü geçti: ${tarihMetni(b.gozdenGecirme)}`}</Bant>}
       <div className="tc-frm-belge">
         <div className="tc-frm-yigin">
           <Kart>
             <BilgiListesi satirlar={[
+              // Başlık dar ekranda kısalır; tam ad burada okunur.
+              ['Ad', b.ad],
               ['Durum', <Rozet key="d" ton={durum.ton}>{durum.ad}</Rozet>],
               ['Yürürlükteki sürüm', yururlukte === null ? null : `${surumAdi(yururlukte)} · ${tarihMetni(yururlukte.revTarihi)}`],
               ['Gözden geçirme', b.gozdenGecirme === null ? null : tarihMetni(b.gozdenGecirme)],

@@ -78,7 +78,7 @@ export function TopluAl({ sablonlar, kapat }: { sablonlar: readonly SablonOzeti[
   const alinan = sayi('alindi');
   const bitti = satirlar !== null && !durum.calisiyor && kalan === 0;
   return (
-    <Pencere acik kapat={() => { durdur(); kapat(); }} tur="yan" baslik="Klasörden toplu al"
+    <Pencere acik kapat={() => { durdur(); kapat(); }} tur="yan" baslik="Klasörden form al"
       alt={satirlar === null ? null : durum.calisiyor ? <Dugme onClick={durdur}>Durdur</Dugme> : bitti
         ? <Dugme tur="birincil" simge="check" onClick={kapat}>Bitti</Dugme>
         : <Dugme tur="birincil" simge="download" onClick={() => { void al(); }}>{`${String(kalan)} formu taslak al`}</Dugme>}>

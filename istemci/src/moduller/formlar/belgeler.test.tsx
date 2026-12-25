@@ -131,6 +131,16 @@ describe('belge sayfası', () => {
     expect(await screen.findByTitle('ORN.KAL.PR.001 Rev 01')).toBeTruthy();
   });
 
+  it('gözden geçirme günü yalnız hazırlayana söylenir', async () => {
+    const gecen = belge(1, { gozdenGecirme: '2026-01-02', gozdenGecirmeGecti: true });
+    for (const hazirlar of [false, true]) {
+      kur('/formlar/belge/1', [], (a) => (a === '/yonetim-belgeleri/1' ? json(200, ayrinti({ belge: gecen, yetki: { hazirlar, yayimlar: false } })) : undefined));
+      await screen.findByTitle('ORN.KAL.PR.001 Rev 02');
+      expect(screen.queryAllByText(/Gözden geçirme günü geçti/)).toHaveLength(hazirlar ? 1 : 0);
+      cleanup();
+    }
+  });
+
   it('kaldırılan belge nedeniyle okunur, işlem verilmez', async () => {
     kur('/formlar/belge/1', [], (a) => (a === '/yonetim-belgeleri/1' ? json(200, ayrinti({
       belge: belge(1, { durum: 'kaldirildi' }), kaldirma: { neden: 'ORN-Birleşti', kaldiran: 'ORN-Yayımlayan', zaman: '2026-06-01T09:00:00+03:00' }, yetki: { hazirlar: true, yayimlar: true },

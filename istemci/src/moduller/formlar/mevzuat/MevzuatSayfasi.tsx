@@ -50,6 +50,8 @@ function Kayit({ veri }: { veri: DisKaynakAyrintisi }) {
         <Kart>
           <div className="tc-frm-yigin">
             <BilgiListesi satirlar={[
+              // Başlık dar ekranda kısalır; tam ad burada okunur.
+              ['Ad', k.ad],
               ['Yayımlayan', veri.yayimlayan],
               ['Yayın bilgisi', k.yayin],
               ['İlgili bölümler', veri.bolumAdlari.length === 0 ? 'Bütün şirket' : veri.bolumAdlari.join(', ')],

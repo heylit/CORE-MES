@@ -81,7 +81,7 @@ export function TopluYayin({ secilen, kapat }: { secilen: readonly SablonOzeti[]
           </div>
         )}
         {!durum.calisiyor && durum.kesildi && <Bant ton="uyari">{`Bağlantı ya da oturum kesildi: ${String(yayimlanan)} form yayımlandı, ${String(bekleyen.length)} form kaldı.`}</Bant>}
-        <Tablo<Satir> etiket="Seçilen formlar" satirlar={satirlar.toSorted((a, b) => sira(a) - sira(b))} satirAnahtari={(x) => x.s.id} sutunlar={sutunlar} kip="kayit" />
+        {secilen.length === 0 ? <Bant ton="uyari" rol="note">Seçilenlerde form yok. Prosedür, talimat ve mevzuat bu işleme girmez.</Bant> : <Tablo<Satir> etiket="Seçilen formlar" satirlar={satirlar.toSorted((a, b) => sira(a) - sira(b))} satirAnahtari={(x) => x.s.id} sutunlar={sutunlar} kip="kayit" />}
       </div>
     </Pencere>
   );
