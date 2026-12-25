@@ -177,6 +177,30 @@ export function adimKokleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ 
        FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id WHERE z.derinlik > 0 ORDER BY z.adim, z.derinlik`, [[...isEmriIdleri]]);
 }
 
+// 5085: katılmış kolun adımının verilen işteki karşılığı: kolun ayrıldığı adım; o bir tekrar adımıysa yerine geçtiği, en baştaki hatalı adım. Op
+// numarası kolunkinden ayrı olabilir. Kabul kararının kalite adımı hatalı adımın yerine geçer. Karşılığı olmayan adım listede yoktur. Derinlik
+// sınırı bozuk veride (döngü) sorguyu durdurur.
+export function istekiAdimlar(db: Db, emirId: number, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; opNo: number }[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE z(adim, id, derinlik) AS (
+       SELECT i.id, i.id, 0 FROM uretim_emirleri_is_emri i WHERE i.id = ANY($2::int[])
+       UNION
+       SELECT z.adim, k.id, z.derinlik + 1 FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id JOIN uretim_emri e ON e.id = i.uretim_emri_id
+         CROSS JOIN LATERAL (
+           SELECT h.is_emri_id AS id FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = i.id
+           UNION ALL
+           SELECT h.is_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.kalite_is_emri_id = i.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL
+           UNION ALL
+           SELECT a.id FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri a ON a.id = h.is_emri_id
+            WHERE h.hedef_emir_id = e.id AND h.uretim_emri_id <> e.id AND a.op_no = i.op_no
+           UNION ALL
+           SELECT u.id FROM uretim_emirleri_is_emri u WHERE u.uretim_emri_id = e.ust_emir_id AND u.sira >= e.bolunme_sira AND u.op_no = i.op_no) k
+        WHERE z.derinlik < 20)
+     SELECT DISTINCT ON (z.adim) z.adim AS "isEmriId", i.op_no AS "opNo"
+       FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id WHERE i.uretim_emri_id = $1 ORDER BY z.adim, z.derinlik DESC, z.id`, [emirId, [...isEmriIdleri]]);
+}
+
 // Kalite kararı adımının ait olduğu hatalı adım; öteki adımlarda null.
 export async function kararAdimininHatalisi(db: Db, isEmriId: number): Promise<number | null> {
   return (await db.tek<{ id: number }>('SELECT is_emri_id AS id FROM uretim_emirleri_hatali_kaydi WHERE kalite_is_emri_id = $1', [isEmriId]))?.id ?? null;

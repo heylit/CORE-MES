@@ -54,7 +54,8 @@ function devral(ust: readonly Dugum[], alt: readonly Dugum[], g: { bolunmeSira: 
   koy(Infinity);
   const kaynaklar = new Map(ust.flatMap((x) => { const k = kopya.get(x.id); return k === undefined ? [] : [[k.id, x] as const]; }));
   return sonuc.map((x) => {
-    const eksik = (kaynaklar.get(x.id)?.onculler ?? []).filter((o) => kalanlar.has(o));
+    const kaynak = kaynaklar.get(x.id);
+    const eksik = (kaynak?.onculler ?? []).filter((o) => kalanlar.has(o));
     return x.onculler === null || eksik.length === 0 ? x : { ...x, onculler: [...x.onculler, ...eksik] };
   });
 }

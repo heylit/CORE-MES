@@ -2664,6 +2664,9 @@ export const HATALI_ADET = 'Hatalı adet bu adımda henüz sayılmamış adedi a
 export const HATALI_SAYILMAMIS = 'Bu adımda o kadar sayılmış parça yok; parça henüz sayılmadıysa "Sayılmadı" seçin.';
 export const HATALI_ROTASIZ = 'Rotasız emirde hatalı parça yalnız adımdaki bütün parça hatalıysa ayrılır; planlamaya bildirin.';
 export const HATALI_OP_YERI = 'Kalite ve rework adımlarına op numarası açılamıyor: komşu adımların arasında boş numara yok; planlamaya bildirin.';
+// Rework adımının parçası hatalı adımdan geçmemiştir; oradan ayrılan kolun malzemesi hiçbir adımın hâlinden bulunamazdı (5085).
+export const HATALI_REWORK_ADIMI = 'Rework adımında parçanın bir kısmı ayrılmaz: adımı bitirip parçayı sonraki adımda ayırın; kurtulmayacak parçayı burada hurda sayın.';
+export const KISMI_REWORK_ADIMI = 'Rework adımında ayrılan parça bölünmez; bütün adede tek karar verilir.';
 export const HATALI_KALITE_TIPI_YOK = 'Kalite kararı adımı için aktif kalite (KAL) operasyon tipi yok; Operasyon Tipleri\'nden ekleyin.';
 // 1045 b: emrin kendisinde (4 a) bütün parça hurda ya da red olduysa emir durur. Ayrı durum yoktur: bekleyen adımın önceki adımı bu
 // kararın sağlamsız kalite adımıdır. adimId verilirse yalnız o adımın başlaması sorulur. besleyenOplar (5015): sağlamla katılmış ya da daha
@@ -2797,6 +2800,22 @@ export function araOpNolari(alt: number, ust: number | null, n: number): number[
   const ilk = ust === null ? alt + 5 : Math.min(alt + Math.ceil((ust - alt) / 2), ust - n);
   if (ilk <= alt || n < 1) return null;
   return Array.from({ length: n }, (_, i) => ilk + i);
+}
+
+// Bütün parçası hatalı adımın arkasına giren kalite, rework ve tekrar. Tekrar da hatalı çıkabilir: ortaya konunca kalan boşluk ikinci üçlüye
+// yetmiyorsa önceki adımın hemen arkasına konur (OP 20 ile 30 arasında 21-23, 24-26, 27-29). Emrin adımları op numarasıyla da sıralı okunur.
+export function kokOpNolari(alt: number, ust: number | null): number[] | null {
+  const orta = araOpNolari(alt, ust, 3);
+  return orta === null || ust === null || ust - orta[2]! > 3 ? orta : [alt + 1, alt + 2, alt + 3];
+}
+// Kolun başına giren kalite ve rework. Önceki adım kolda yoktur; hemen önünde yer kalmamışsa daha küçük boş numaralar alınır. dolu: kolun ve
+// üst emrin numaraları; aynı numara stok izinde başka emrin adımıyla eşleşirdi. Rework'ün kendisinde bütün parça yeniden hatalı çıkabilir: önce
+// arkasında üç numara (kokOpNolari) bırakan çift aranır.
+export function kolOpNolari(alt: number, adimOpNo: number, dolu: readonly number[]): number[] | null {
+  const ara = araOpNolari(alt, adimOpNo, 2);
+  if (ara !== null && ara.every((n) => !dolu.includes(n))) return ara;
+  for (const ilk of [adimOpNo - 5, adimOpNo - 2]) for (let n = ilk; n >= 1; n -= 1) if (!dolu.includes(n) && !dolu.includes(n + 1)) return [n, n + 1];
+  return null;
 }
 
 export type HataliYolu = 'kol' | 'kok';

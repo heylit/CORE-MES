@@ -2162,7 +2162,13 @@ const isEmriYazisi = (i: IsEmriSatiri, kaynak: KopyaKaynagi, sira = i.sira): IsE
 // yeniden yapar ('istasyon'); makinesi boş işin makine adayı anlamsızdır, kopyalanmaz (4639 ile aynı).
 async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: readonly IsEmriSatiri[], ilkSira: number, ilkKaynak: KopyaKaynagi = 'bos', koldakiOnculler: ReadonlyMap<number, number> = new Map()): Promise<void> {
   const idler = kaynak.map((i) => i.id);
-  const [adaylar, bilesenler, liste] = [await s.adaylariGetir(db, idler), await s.bilesenleriGetir(db, idler), await s.kontrolListesiGetir(db, idler)];
+  // 5085: hatalı parçanın tekrar adımından ayrılan kolda o adım asıl işin kendisidir: malzemesini ve rota kimliğini hatalı adımdan alır. Yoksa
+  // kolun parçası adımın hâline geçmez, malzemesi kola ayrılmaz. Kopya rework adımından başlıyorsa parça oraya hammadde olarak girer; tekrar
+  // adımı malzemeyi de taşırsa iki kez çekilir.
+  const asillar = new Map((await s.tekrarlarinAsillari(db, idler.slice(0, 1))).map((a) => [a.isEmriId, a.asilId]));
+  const asilId = (id: number): number => asillar.get(id) ?? id;
+  const kimlikler = new Map((await s.isEmriOperasyonlari(db, idler.map(asilId))).map((x) => [x.isEmriId, x.operasyonId]));
+  const [adaylar, bilesenler, liste] = [await s.adaylariGetir(db, idler), await s.bilesenleriGetir(db, idler.map(asilId)), await s.kontrolListesiGetir(db, idler)];
   const kopyalar: { kaynak: IsEmriSatiri; yeniId: number }[] = [];
   // 4304: çok katmanlı emirde kopya adım düğümünü taşır; tek katmanlıda harita boştur.
   const dugumler = new Map((await s.dugumleriGetir(db, [...new Set(kaynak.map((i) => i.uretimEmriId))])).map((d) => [d.isEmriId, d]));
@@ -2170,9 +2176,9 @@ async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: re
     const d = dugumler.get(i.id);
     const dugum = d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
     const kopyaKaynagi = n === 0 ? ilkKaynak : 'atama';
-    const yeni = await s.isEmriEkle(db, kolId, { ...isEmriYazisi(i, kopyaKaynagi, ilkSira + n), dugum });
+    const yeni = await s.isEmriEkle(db, kolId, { ...isEmriYazisi(i, kopyaKaynagi, ilkSira + n), dugum, operasyonId: kimlikler.get(asilId(i.id)) ?? null });
     for (const a of adaylar.filter((x) => x.isEmriId === i.id && (kopyaKaynagi !== 'istasyon' || x.makineId === null))) await s.adayEkle(db, yeni, a);
-    for (const b of bilesenler.filter((x) => x.isEmriId === i.id)) await s.bilesenEkle(db, yeni, b);
+    for (const b of bilesenler.filter((x) => x.isEmriId === asilId(i.id))) await s.bilesenEkle(db, yeni, b);
     for (const m of liste.filter((x) => x.isEmriId === i.id)) await s.adimEkle(db, kolId, m.sira, m.ad, m.aciklama, yeni, m.asama, m.kontrol, m.zorunlu);
     kopyalar.push({ kaynak: i, yeniId: yeni });
   }
@@ -2492,8 +2498,9 @@ export async function kilitliEmriBol(
 
 // 4877: kararı bekleyen hatalı partinin bir kısmı kendi koluna ayrılır. Hatalı adım bitmiş ya da kaynak kolun kendisi olabildiği için
 // bolmeIhlali'nin yerine çağıranın denetimi geçer (kismiKararIhlali); kaynak: kolun alacağı adımların okunduğu liste (kismiKolKaynagi).
+// adimSira kaynak listenin, bolunmeSira emrin sırasıdır: listede eski hatalı kayıtların adımları yoktur (5085).
 export async function hataliKolAyir(
-  db: Db, kisiId: number, e: UstEmirSatiri, kaynak: readonly IsEmriSatiri[], g: { adimSira: number; adet: number; birlesmeOpNo: number | null; kardes: boolean },
+  db: Db, kisiId: number, e: UstEmirSatiri, kaynak: readonly IsEmriSatiri[], g: { adimSira: number; bolunmeSira: number; adet: number; birlesmeOpNo: number | null; kardes: boolean },
 ): Promise<number> {
   const kolEmirId = await altPartiyiAc(db, kisiId, e, kaynak, { ...g, ilkKaynak: 'istasyon', hatali: true });
   const parca = acilanParcaKolu(e, kaynak.find((i) => i.sira === g.adimSira), true);
@@ -2505,12 +2512,12 @@ export async function hataliKolAyir(
 // Alt partiyi (ya da kolu) açar ve adımlarını kopyalar; ana emrin adedine dokunmaz (çağıran yazar).
 async function altPartiyiAc(
   db: Db, acanId: number, e: UstEmirSatiri, kendi: readonly IsEmriSatiri[],
-  g: { adimSira: number; adet: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined; ilkKaynak?: KopyaKaynagi; kardes?: boolean; hatali?: boolean },
+  g: { adimSira: number; adet: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined; ilkKaynak?: KopyaKaynagi; kardes?: boolean; hatali?: boolean; bolunmeSira?: number },
 ): Promise<number> {
   const id = e.id;
   const birlesmeOpNo = g.birlesmeOpNo ?? null;
   const yer = g.kardes === true && e.ustEmirId !== null && e.bolunmeSira !== null
-    ? { ustEmirId: e.ustEmirId, bolunmeSira: e.bolunmeSira, birlesmeOpNo: e.birlesmeOpNo } : { ustEmirId: id, bolunmeSira: g.adimSira, birlesmeOpNo };
+    ? { ustEmirId: e.ustEmirId, bolunmeSira: e.bolunmeSira, birlesmeOpNo: e.birlesmeOpNo } : { ustEmirId: id, bolunmeSira: g.bolunmeSira ?? g.adimSira, birlesmeOpNo };
   const ustNo = yer.ustEmirId === id ? e.emirNo : (await s.ustEmirBul(db, yer.ustEmirId))?.emirNo ?? e.emirNo;
   if (e.malzemeNo === null || e.kaynakRotaRevizyonId === null) throw bulunamadi(EMIR_YOK);
   const altEmirId = await s.ustEmirEkle(db, {
@@ -3543,16 +3550,19 @@ export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly numb
   const carpanlar = new Map((await s.dugumleriGetir(db, ids)).map((d) => [d.isEmriId, Number(d.birimCarpani)]));
   const agac = await s.altPartilerGetir(db, ids);
   const parcaKollari = grupla(await s.parcaKollariGetir(db, ids), (k) => k.emirId);
+  // 5085: tekrar adımından ayrılan kol hatalı adımın işini kendisi yineler; malzemesi üstte bir daha sayılmaz.
+  const asillar = new Map((await s.tekrarlarinAsillari(db, isEmirleri.map((i) => i.id))).map((a) => [a.isEmriId, a.asilId]));
   for (const e of emirler) {
     const kendi = isEmirleri.filter((i) => i.uretimEmriId === e.id);
+    const isinSirasi = (sira: number): number => { const asil = asillar.get(kendi.find((i) => i.sira === sira)?.id ?? 0); return kendi.find((i) => i.id === asil)?.sira ?? sira; };
     const kendiIdleri = new Set(kendi.map((i) => i.id));
     sonuc.set(e.id, malzemeIhtiyaci(
       (adetler?.get(e.id) ?? e.adet) / (e.parcaCarpani ?? 1),
       kendi.map((i) => ({ id: i.id, sira: i.sira, opNo: i.opNo, firePayiYuzde: firesiz ? 0 : Number(i.firePayiYuzde), onculler: i.onculler, birimCarpani: carpanlar.get(i.id) ?? null })),
       bilesenler.filter((b) => kendiIdleri.has(b.isEmriId)).map((b) => ({ isEmriId: b.isEmriId, malzemeNo: b.malzemeNo, miktar: Number(b.miktar), fireYuzde: firesiz ? 0 : Number(b.fireYuzde) })),
-      birlesmeSiralari(dogrudanAltPartiler(agac, e.id).filter((p) => !p.parcaKolu), kendi),
+      birlesmeSiralari(dogrudanAltPartiler(agac, e.id).filter((p) => !p.parcaKolu), kendi).map((p) => ({ ...p, bolunmeSira: isinSirasi(p.bolunmeSira) })),
       // Katılmış kolun malzemesi emrin ihtiyacına dönmüştür; açık kolunki kolun kendi ihtiyacıdır.
-      parcaKollariYaptigi((parcaKollari.get(e.id) ?? []).filter((k) => k.acik)),
+      parcaKollariYaptigi((parcaKollari.get(e.id) ?? []).filter((k) => k.acik).map((k) => ({ ...k, sira: k.sira === null ? null : isinSirasi(k.sira) }))),
     ).map((m) => ({ malzemeNo: m.malzemeNo, opNo: m.opNo, brut: m.brut.toFixed(4) })));
   }
   return sonuc;
