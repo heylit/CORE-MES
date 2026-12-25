@@ -359,3 +359,15 @@ export async function roluSecenSablonSayisi(db: Db, rolId: number): Promise<numb
     `SELECT count(*)::int AS n FROM formlar_sablon WHERE durum <> 'arsiv' AND ($1 = ANY(dolduran_roller) OR $1 = ANY(onaylayan_roller) OR $1 = ANY(goren_roller))`, [rolId]);
   return r?.n ?? 0;
 }
+
+// Yönetim belgesiyle ortak numara (4886): boşluk ve büyük, küçük harf ayırmaz. Alınan formun paketteki numarası da tutulur.
+export async function formNumarasiVarMi(db: Db, numara: string): Promise<boolean> {
+  return (await db.tek(
+    `SELECT 1 AS var FROM formlar_sablon WHERE replace(public.arama_sade($1), ' ', '') IN (replace(public.arama_sade(kod), ' ', ''), replace(public.arama_sade(asil_no), ' ', '')) LIMIT 1`,
+    [numara],
+  )) !== null;
+}
+
+export function bolumler(db: Db): Promise<{ id: number; kod: string; ad: string }[]> {
+  return db.sorgu('SELECT id, kod, ad FROM formlar_kategori ORDER BY kod, id');
+}

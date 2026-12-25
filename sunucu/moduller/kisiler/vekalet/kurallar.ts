@@ -11,10 +11,15 @@ export const VEKIL_OKUMA_ISLEMI: Readonly<Partial<Record<VekaletAdayIslemi, stri
   'satin-alma.onayla': 'satin-alma.talep-ac',
   // 4879: izin onayının vekili de izin onaylayabilen kişidir; vekalet ona yeni yetki değil, verenin onay sırasını açar.
   'ik.izin-onay': 'ik.izin-onay',
+  'belge-merkezi.yonetim-yayimla': 'belge-merkezi.yonetim-oku',
 };
 export const VEKIL_ISLEMI = VEKIL_OKUMA_ISLEMI['satin-alma.onayla'] as string;
-// KIS-V1 (Risk k3): etkin satın alma vekaleti vekile yalnız bunları ekler, öteki onayın vekaleti işlem eklemez; sayfa işlemi sayfası olmayan vekilin Onaylar'ı açabilmesi içindir.
-export const VEKALET_EKI = [VEKALET_ISLEMI, 'sayfa.satin-alma'] as const;
+// KIS-V1 (Risk k3): etkin vekalet vekile yalnız kendi onayının satırındakileri ekler, burada adı olmayan onayın vekaleti işlem eklemez.
+// Satın almada sayfa işlemi, sayfası olmayan vekilin Onaylar'ı açabilmesi içindir.
+export const VEKALET_EKI: Readonly<Partial<Record<VekaletAdayIslemi, readonly string[]>>> = {
+  'satin-alma.onayla': [VEKALET_ISLEMI, 'sayfa.satin-alma'],
+  'belge-merkezi.yonetim-yayimla': ['belge-merkezi.yonetim-yayimla'],
+};
 
 export const ILETILER = {
   baskasiAdina: 'Onaycı yalnız kendi adına vekalet verir.',

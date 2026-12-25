@@ -37,3 +37,5 @@
 }
 .sa-onay-durum { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); }
 [data-kip="kart"] .sa-onay-durum { flex-direction: row; flex-wrap: wrap; }
+.sa-vekalet-onaylar { display: grid; gap: var(--b-1); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.sa-vekalet-onaylar legend { font-weight: 700; margin-block-end: var(--b-1); }

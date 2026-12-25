@@ -108,6 +108,7 @@ const ZODSUZ = [
   'sozlesme/uretim-girisi-sabitleri',
   'sozlesme/uretim-kaynagi-sabitleri',
   'sozlesme/ust-kayit-listesi',
+  'sozlesme/yonetim-belgesi-sabitleri',
   'tarih-araligi',
   'tedarikci-degerlendirme-sorulari',
   'teklif-uyarisi',

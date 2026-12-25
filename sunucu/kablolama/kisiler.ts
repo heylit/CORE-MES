@@ -1,4 +1,5 @@
 import { sistemAyariOku } from '../moduller/ayarlar/disari.ts';
+import { roluSecenBelgeSayisi } from '../moduller/belge-merkezi/disari.ts';
 import { roluSecenKuralSayisi } from '../moduller/bildirim/disari.ts';
 import { roluSecenSablonSayisi } from '../moduller/formlar/disari.ts';
 import { kisilerinAcikZimmetleri } from '../moduller/idari-isler/disari.ts';
@@ -20,6 +21,8 @@ export function kisilerBaglari(): Bag[] {
     bag('açık zimmetler -> kişiyi pasife alma sorusu', kisiZimmetCozucusu, kisilerinAcikZimmetleri),
     bag('form şablonu rolleri -> rol silme', yer('Form şablonları'), typeof roluSecenSablonSayisi === 'function'
       ? (db: Db, rol: { id: number }) => roluSecenSablonSayisi(db, rol.id) : undefined),
+    bag('prosedür ve talimatı gören roller -> rol silme', yer('Prosedür ve talimatlar'), typeof roluSecenBelgeSayisi === 'function'
+      ? (db: Db, rol: { id: number }) => roluSecenBelgeSayisi(db, rol.id) : undefined),
     bag('bildirim kuralı alıcıları -> rol silme', yer('Bildirim kuralları'), typeof roluSecenKuralSayisi === 'function'
       ? (db: Db, rol: { id: number }) => roluSecenKuralSayisi(db, rol.id) : undefined),
     bag('mesai dışı muaf roller -> rol silme', yer('Mesai dışı muaf roller'), typeof sistemAyariOku === 'function'

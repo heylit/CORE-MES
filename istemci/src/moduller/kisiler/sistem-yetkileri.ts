@@ -7,7 +7,7 @@ export type IsTuru = 'onay' | 'uygulama';
 
 // Onaylama işleri tek listede durur; adında "onay" geçip onay olmayanlar (eşik ayarı, onaya gönderme) bilerek dışarıdadır.
 export const ONAY_ISLEMLERI: readonly VeriIslemi[] = [
-  'belge-merkezi.yayinla', 'cnc-kurulum.hazirlik-onayla', 'degisiklik-yonetimi.musteri-onayi', 'degisiklik-yonetimi.yayinla',
+  'belge-merkezi.yayinla', 'belge-merkezi.yonetim-yayimla', 'cnc-kurulum.hazirlik-onayla', 'degisiklik-yonetimi.musteri-onayi', 'degisiklik-yonetimi.yayinla',
   'degisiklik-yonetimi.fai-onayla', 'degisiklik-yonetimi.konfigurasyon-kilitle', 'ik.izin-onay', 'ik.devam-onay', 'ik.pozisyon-onay',
   'finans.onay', 'kalite-merkezi.onayla', 'malzemeler.onayla', 'proses.nc-onayla', 'proses.sop-onayla', 'plan.kilitle', 'plan.canliya-al',
   'rota.onayla', 'rota.sartname-yayinla', 'satin-alma.onayla', 'sevkiyat.onayla', 'siparisler.onayla', 'siparisler.iskonto-onayla',

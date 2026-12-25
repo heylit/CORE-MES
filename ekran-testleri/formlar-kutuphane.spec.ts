@@ -43,7 +43,7 @@ test('kütüphane: bölüm seçilir, durum yana kaydırmadan görünür, formun 
   } else await page.getByRole('combobox', { name: 'Bölüm' }).selectOption('2');
   await expect(form).toHaveCount(0);
   await expect(page.getByText('Kişisel bilgi', { exact: true })).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Form ara' }).fill('bakiye');
+  await page.getByRole('searchbox', { name: 'Form ya da belge ara' }).fill('bakiye');
   await expect(page.getByText('İçinde: ORN-Yıllık izin bakiyesi')).toBeVisible();
   await tasmaYok(page);
 });
@@ -101,4 +101,52 @@ test.describe('form hazırlama yetkisi olmayan hesap', () => {
     await expect(page.getByRole('checkbox')).toHaveCount(0);
     await tasmaYok(page);
   });
+});
+
+const BELGE_ORTAK = { bolumId: 1, bolum: 'ORN-Kalite', kisitli: false, gozdenGecirme: null, gozdenGecirmeGecti: false, acik: null, surum: 3, durum: 'yayinda', revNo: '02', revTarihi: '2026-05-06', yayimlandi: '2026-05-07T09:00:00+03:00' };
+const BELGELER = [
+  { ...BELGE_ORTAK, id: 61, numara: 'ORN.KAL.PR.001', ad: 'ORN-Doküman ve kayıtların kontrolü, dağıtımı ve saklanması ile ilgili uzun adlı prosedür', tur: 'prosedur', acik: { surumId: 72, durum: 'onay-bekliyor', revNo: '03', revTarihi: '2026-12-01', ilk: false, eksik: null, geriCevrildi: false } },
+  { ...BELGE_ORTAK, id: 62, numara: 'ORN.IKY.TL.002', ad: 'ORN-Ziyaretçi karşılama talimatı', tur: 'talimat', bolumId: 2, bolum: 'ORN-İnsan Kaynakları', gozdenGecirme: '2026-01-02', gozdenGecirmeGecti: true },
+  { ...BELGE_ORTAK, id: 63, numara: 'ORN.KAL.LS.003', ad: 'ORN-Güncel doküman listesi', tur: 'liste', durum: 'taslak', revNo: null, revTarihi: null, yayimlandi: null, acik: { surumId: 73, durum: 'taslak', revNo: '00', revTarihi: null, ilk: true, eksik: 'Revizyon tarihi girin.', geriCevrildi: false } },
+];
+const SURUM = { id: 71, durum: 'yayinda', revNo: '02', revTarihi: '2026-05-06', neDegisti: 'ORN-Dağıtım listesi yenilendi', ozet: 'a'.repeat(64), dosyaAdi: 'ORN.KAL.PR.001.pdf', boyut: 900, hazirlayan: 'ORN-Hazırlayan', hazirlandi: '2026-05-06T09:00:00+03:00',
+  gonderen: null, gonderildi: null, geriCeviren: null, geriNeden: null, yayimlayan: 'ORN-Yayımlayan', adina: null, yayimlandi: '2026-05-07T09:00:00+03:00' };
+const AYRINTI = {
+  belge: BELGELER[0], gizlilik: null, gorenRoller: [], kaldirma: null, yetki: { hazirlar: true, yayimlar: true }, yayimlayanVar: true,
+  surumler: [{ ...SURUM, id: 72, durum: 'onay-bekliyor', revNo: '03', revTarihi: '2026-12-01', neDegisti: 'ORN-Saklama süreleri eklendi', yayimlayan: null, yayimlandi: null }, SURUM, { ...SURUM, id: 70, durum: 'eski', revNo: '01', neDegisti: null }],
+};
+// En küçük geçerli PDF: tek boş sayfa.
+const PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n';
+async function sahteBelgeler(page: Page): Promise<void> {
+  await sahteUclar(page);
+  await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: BELGELER, yetki: { hazirlar: true, yayimlar: true }, yayimlayanVar: true } }));
+  await page.route('**/api/yonetim-belgeleri/secenekler', (r) => r.fulfill({ json: { bolumler: BOLUMLER.kategoriler.map(({ id, kod, ad }) => ({ id, kod, ad })), roller: [{ id: 5, ad: 'ORN-Müdür' }] } }));
+  await page.route('**/api/yonetim-belgeleri/61', (r) => r.fulfill({ json: AYRINTI }));
+  await page.route('**/api/yonetim-belgeleri/61/surumler/*/dosya', (r) => r.fulfill({ contentType: 'application/pdf', body: PDF }));
+}
+
+test('prosedür ve talimatlar formlarla aynı kütüphanede: tür süzgeci ayırır, günü geçen üsttedir, sayfa taşmaz', async ({ page, ac }) => {
+  await sahteBelgeler(page);
+  await ac('/formlar');
+  await expect(page.getByText('ORN-Uygunsuzluk Formu')).toBeVisible();
+  await expect(page.getByText('Gözden geçirme günü geçenler')).toBeVisible();
+  await tasmaYok(page);
+  await page.getByRole('combobox', { name: 'Tür' }).selectOption('prosedur');
+  await expect(page.getByText('ORN-Uygunsuzluk Formu')).toHaveCount(0);
+  await expect(page.getByText('Rev 03 onay bekliyor')).toBeVisible();
+  await tasmaYok(page);
+});
+
+test('belge sayfası: onay bekleyen sürüm, eski sürümde GEÇERSİZ, yayımlama penceresi; sayfa taşmaz', async ({ page, ac }) => {
+  await sahteBelgeler(page);
+  await ac('/formlar/belge/61');
+  await expect(page.getByText(/henüz yayımlanmadı/)).toBeVisible();
+  await tasmaYok(page);
+  await page.getByRole('button', { name: /Rev 01/ }).click();
+  await expect(page.getByText('GEÇERSİZ', { exact: true })).toBeVisible();
+  await tasmaYok(page);
+  await page.getByRole('button', { name: 'Yayımla', exact: true }).click();
+  const pencere = page.getByRole('dialog', { name: 'Yayımlansın mı?' });
+  await expect(pencere.getByText(/Rev 02 geçersiz olur/)).toBeVisible();
+  await tasmaYok(page);
 });

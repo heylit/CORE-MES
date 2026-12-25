@@ -10,6 +10,7 @@ import { ayniDosyaCevabi, ayniDosyaSorgusu } from '#paylasilan/sozlesme/dosya.ts
 import { AYNI_DOSYA_YETKISI, ayniDosyaYerleri } from './ayni-dosya.ts';
 import { katmanUclari } from './katman/uclar.ts';
 import * as servis from './servis.ts';
+import { yonetimUclari } from './yonetim/uclar.ts';
 
 // Sayfası olan rol okur; `belge-merkezi.oku` sayfasız okuma için ayrı verilebilir (başka ekranda belge gösteren rol).
 const OKUMA = { biri: ['sayfa.cizimler', 'belge-merkezi.oku'] } as const;
@@ -280,4 +281,5 @@ export const uclar = [
   }),
   // 4184: kök revizyonun katmanları.
   ...katmanUclari,
+  ...yonetimUclari,
 ];

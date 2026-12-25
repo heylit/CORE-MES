@@ -110,7 +110,7 @@ describe('Onaylar ve Vekaletler, Bekleyen (4455 B Pano)', () => {
 
   it('satın alma onayı olmayan onaycıda vekalet listesi istenmez', async () => {
     const c = kur(<BekleyenOnaylar />, { bekleyen: [], islemler: ['malzemeler.onayla', 'sayfa.onaylar'] });
-    expect(await screen.findByText('Şimdilik yalnız satın alma onayı devredilir.')).toBeTruthy();
+    expect(await screen.findByText('Şimdilik yalnız satın alma, izin ve prosedür yayımlama onayları devredilir.')).toBeTruthy();
     expect(c.includes('/kisiler/vekaletler')).toBe(false);
   });
 });
@@ -118,7 +118,7 @@ describe('Onaylar ve Vekaletler, Bekleyen (4455 B Pano)', () => {
 describe('Onaylar ve Vekaletler, Geçmiş (4455)', () => {
   it('ONY-2: Vekaletler sekmesi yalnız satın alma onayının devredildiğini söyler', () => {
     kur(<OnayVekaletleri />, {});
-    expect(screen.getByText(/Şimdilik yalnız satın alma onayı devredilir; öteki onaylar devredilmez\./)).toBeTruthy();
+    expect(screen.getByText(/Şimdilik yalnız satın alma, izin ve prosedür yayımlama onayları devredilir\./)).toBeTruthy();
   });
 
   it('dönem cipi gün sınırını gönderir; kararı bilinmeyen kapanış "Kapandı"', async () => {

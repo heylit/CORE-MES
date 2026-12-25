@@ -64,7 +64,7 @@ const BOS_SORGUDA_OLAY = 8;
 // Çekirdekten gelen kaydın simgesi türünden, eski kaynaktan gelenin simgesi sayfasındandır.
 const KAYIT_SIMGESI: Record<KayitTuru, SimgeAdi> = {
   emir: 'list', malzeme: 'tag', parti: 'box', konum: 'target', firma: 'building', kisi: 'user', talep: 'edit', alim: 'truck',
-  siparis: 'download', sevk: 'route', ncr: 'alert', hatali: 'wrench', cizim: 'fit', rota: 'tool', olcuAleti: 'ruler', istasyon: 'cpu',
+  siparis: 'download', sevk: 'route', ncr: 'alert', hatali: 'wrench', cizim: 'fit', belge: 'file', rota: 'tool', olcuAleti: 'ruler', istasyon: 'cpu',
   seri: 'pin',
 };
 

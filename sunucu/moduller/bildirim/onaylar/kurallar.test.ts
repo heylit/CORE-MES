@@ -10,6 +10,7 @@ const BEKLENEN = [
   'siparisler.termin-onay-bekliyor', 'ik.izin-onay-bekliyor', 'stok.gkk-bekliyor', 'stok.fason-gkk-bekliyor', 'kalite-merkezi.gkk-karar-bekliyor',
   'uretim-emirleri.kaynakta-muayene-bekliyor', 'projeler.gorev-kontrol-bekliyor',
   'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor', 'formlar.kayit-onay-bekliyor', 'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',
+  'belge-merkezi.yonetim-onay-bekliyor',
 ];
 
 test('ONY-1 onay türleri: beklenen liste, GKK içeride', () => {
@@ -38,6 +39,8 @@ test('ONY-2 bugün görür mü: onay işlemi yoksa görev görünmez', () => {
   assert.equal(bugunGorurMu('malzemeler.kart-onay-bekliyor', ['malzemeler.onayla']), true);
   assert.equal(bugunGorurMu('malzemeler.kart-onay-bekliyor', ['malzemeler.oku']), false);
   assert.equal(bugunGorurMu('stok.gkk-bekliyor', ['kalite-merkezi.onayla']), true);
+  assert.equal(bugunGorurMu('belge-merkezi.yonetim-onay-bekliyor', ['belge-merkezi.yonetim-yayimla']), true);
+  assert.equal(bugunGorurMu('belge-merkezi.yonetim-onay-bekliyor', ['belge-merkezi.yonetim-yaz']), false);
   assert.equal(bugunGorurMu('bilinmeyen.tur', ['malzemeler.onayla']), false);
 });
 

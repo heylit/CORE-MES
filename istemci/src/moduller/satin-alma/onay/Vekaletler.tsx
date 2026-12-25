@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Vekalet, VekaletDurumu, VekaletEkleCevabi, VekaletEkleGovdesi, VekaletIptalGovdesi, VekaletlerCevabi, VekaletSecenekleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
-import { CokSatir, Dugme, Girdi, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, useIzgaraListesi, type Sutun } from '../../../ortak/arayuz/index.ts';
+import type { Vekalet, VekaletAdayIslemi, VekaletDurumu, VekaletEkleCevabi, VekaletEkleGovdesi, VekaletIptalGovdesi, VekaletlerCevabi, VekaletSecenekleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
+import { islemAdi } from '#paylasilan/islem-adlari.ts';
+import { CokSatir, Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, useIzgaraListesi, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { addDays, todayStr } from '../merkez/util.ts';
 import './onay.css';
@@ -11,6 +12,7 @@ const DURUM: Record<VekaletDurumu, { ad: string; ton: 'bilgi' | 'tamam' | 'pasif
 };
 const gun = (t: string) => new Date(`${t}T00:00:00`).toLocaleDateString('tr-TR');
 const ANAHTAR = ['kisiler', 'vekaletler'] as const;
+const SATIN_ALMA: VekaletAdayIslemi = 'satin-alma.onayla';
 
 // 4421 (4415 a): onaycı kendi adına, satın alma yöneticisi herkes adına vekalet verir. Tarih ve vekil kuralları sunucudadır (KIS-V4, V5);
 // form yalnız boş alanı göndermez.
@@ -22,17 +24,21 @@ function YeniVekalet({ acik, kapat, herkesAdina, benId }: { acik: boolean; kapat
   const [bas, basYaz] = useState(bugun);
   const [son, sonYaz] = useState(addDays(bugun, 7));
   const [aciklama, aciklamaYaz] = useState('');
+  const [secilen, secilenYaz] = useState<readonly VekaletAdayIslemi[]>([SATIN_ALMA]);
   const { bildir } = useBildirim();
   const qc = useQueryClient();
+  const verenler = data?.verenler ?? [];
+  // Verenin kendi onayları; tek onayı varsa sorulmaz, o devredilir.
+  const onaylar = verenler.find((k) => String(k.id) === veren)?.islemler ?? [];
+  const islemler = onaylar.length === 1 ? [...onaylar] : onaylar.filter((i) => secilen.includes(i));
   const kaydet = useMutation({
     mutationFn: () => api.post<VekaletEkleCevabi>('/kisiler/vekaletler/ekle', {
-      verenKisiId: Number(veren), vekilKisiId: Number(vekil), baslangic: bas, bitis: son, aciklama, islemler: ['satin-alma.onayla'],
+      verenKisiId: Number(veren), vekilKisiId: Number(vekil), baslangic: bas, bitis: son, aciklama, islemler,
     } satisfies VekaletEkleGovdesi),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ANAHTAR }); bildir('tamam', 'Vekalet tanımlandı.'); kapat(); },
     onError: (hata) => { bildir('hata', hataIletisi(hata, 'Vekalet kaydedilemedi.')); },
   });
-  const verenler = data?.verenler ?? [];
-  const eksik = vekil === '' || veren === '' || bas === '' || son === '';
+  const eksik = islemler.length === 0 || vekil === '' || veren === '' || bas === '' || son === '';
   return (
     <Pencere acik={acik} kapat={kapat} baslik="Yeni vekalet" tur="yan"
       alt={<><Dugme onClick={kapat}>Vazgeç</Dugme><Dugme tur="birincil" simge="check" disabled={eksik} yukleniyor={kaydet.isPending} onClick={() => kaydet.mutate()}>Vekalet ver</Dugme></>}>
@@ -42,7 +48,13 @@ function YeniVekalet({ acik, kapat, herkesAdina, benId }: { acik: boolean; kapat
           : <Girdi etiket="Vekalet veren" value={verenler.find((k) => k.id === benId)?.ad ?? 'Siz'} readOnly ipucu="Onaycı yalnız kendi adına vekalet verir." />}
         <Secim etiket="Vekil" required bosSecenek="Kişi seçin" value={vekil} onChange={(e) => vekilYaz(e.target.value)}
           secenekler={(data?.vekiller ?? []).filter((k) => String(k.id) !== veren).map((k) => ({ deger: String(k.id), baslik: k.ad }))}
-          ipucu="Vekil bu aralıkta veren yerine satın alma onayı ve reddi verir; kararda “vekaleten” yazar." />
+          ipucu="Vekil bu aralıkta veren yerine karar verir; kararda “vekaleten” yazar." />
+        {onaylar.length > 1 && (
+          <fieldset className="sa-vekalet-onaylar">
+            <legend>Hangi onaylar</legend>
+            {onaylar.map((i) => <IsaretKutusu key={i} etiket={islemAdi(i)} checked={secilen.includes(i)} onChange={(e) => secilenYaz(e.target.checked ? [...secilen, i] : secilen.filter((x) => x !== i))} />)}
+          </fieldset>
+        )}
         <div className="sa-vekalet-tarih">
           <Girdi etiket="Başlangıç" type="date" required min={bugun} value={bas} onChange={(e) => basYaz(e.target.value)} />
           <Girdi etiket="Bitiş" type="date" required min={bas || bugun} value={son} onChange={(e) => sonYaz(e.target.value)} />
@@ -58,6 +70,7 @@ function sutunlar(iptalEt: (v: Vekalet) => void): Sutun<Vekalet>[] {
   return [
     { anahtar: 'veren', baslik: 'Veren', kes: true, sirala: true, csv: (v) => v.veren.ad, hucre: (v) => v.veren.ad },
     { anahtar: 'vekil', kartta: true, baslik: 'Vekil', kes: true, sirala: true, csv: (v) => v.vekil.ad, hucre: (v) => v.vekil.ad },
+    { anahtar: 'onay', kartta: true, baslik: 'Onay', kes: true, csv: (v) => islemAdi(v.islem), hucre: (v) => islemAdi(v.islem) },
     { anahtar: 'bas', kartta: true, baslik: 'Başlangıç', mono: true, kirilmaz: true, sirala: true, csv: (v) => v.baslangic, hucre: (v) => gun(v.baslangic) },
     { anahtar: 'son', kartta: true, baslik: 'Bitiş', mono: true, kirilmaz: true, sirala: true, csv: (v) => v.bitis, hucre: (v) => gun(v.bitis) },
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartRozet: true, csv: (v) => DURUM[v.durum].ad, hucre: (v) => <Rozet ton={DURUM[v.durum].ton}>{DURUM[v.durum].ad}</Rozet> },
