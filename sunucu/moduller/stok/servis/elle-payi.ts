@@ -5,7 +5,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  adimdakiAdet, adimKararSayaclari, ayrildigiKardesKol, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, isEmriOzeti, uretimEmriOzeti, UST_KAYIT_ISLEM,
+  adimdakiAdet, adimKararSayaclari, ayrildigiKardesKol, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, isEmriOzeti, istekiAdimlar, uretimEmriOzeti, UST_KAYIT_ISLEM,
 } from '../../uretim-emirleri/disari.ts';
 import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, type EllePayi } from '../elle-payi-kurallar.ts';
 import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOrani, gelenOrani, havuzAkisi, havuzGeriPayi, havuzPayi, ihtiyacToplami } from '../kurallar.ts';
@@ -108,10 +108,13 @@ async function tekrardaCekilecek(db: Db, uretimEmriId: number): Promise<Map<numb
   const sonuc = new Map<number, bigint>();
   const bilgiler = await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId) ?? []);
   const kendi = new Set([...bilgiler.values()].map((b) => b.opNo));
+  let yazili: { malzemeNo: number; opNo: number }[] | undefined;
   for (const [id, b] of bilgiler) {
     if (b.zincirDisi || b.yerineOpNo === null || kendi.has(b.yerineOpNo)) continue;
+    yazili ??= (await emirlerinFiresizIhtiyaci(db, [uretimEmriId])).get(uretimEmriId) ?? [];
     const adet = await uretilecek(db, uretimEmriId) * BigInt(await adimdakiAdet(db, id, 1));
-    for (const g of b.girdiler) sonuc.set(g.malzemeNo, (sonuc.get(g.malzemeNo) ?? 0n) + adetMiktari(adet, g.miktar, g.bolen));
+    // 5085: hatalı parçanın kolunda tekrar adımı malzemesini taşır, ihtiyacı zaten kolundur.
+    for (const g of b.girdiler.filter((x) => !yazili!.some((y) => y.malzemeNo === x.malzemeNo && y.opNo === b.opNo))) sonuc.set(g.malzemeNo, (sonuc.get(g.malzemeNo) ?? 0n) + adetMiktari(adet, g.miktar, g.bolen));
   }
   return sonuc;
 }
@@ -160,18 +163,21 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
   const adetler = await aralikAdetleri(db, 'is_emri', [...bilgiler.keys()], '-infinity', 'infinity');
   const kararlar = [...(await adimKararSayaclari(db, birim)).values()].flat();
   const sayilan: ElleZinciri['sayilan'] = new Map();
-  const anaAdimlar = [...bilgiler.values()].filter((b) => b.uretimEmriId === birim[0] && !b.zincirDisi && b.yerineOpNo === null).sort((a, b) => a.opNo - b.opNo);
   // Kola elle eklenen adım, ana işin hatalı parça için açılan adımıyla aynı numarayı almış olabilir: o adımın sayılanı değildir (5103).
   const anaEklenen = new Set([...bilgiler.values()].filter((b) => b.uretimEmriId === birim[0] && (b.zincirDisi || b.yerineOpNo !== null)).map((b) => b.opNo));
+  const anaAdimlar = [...bilgiler].filter(([, b]) => b.uretimEmriId === birim[0] && !b.zincirDisi && b.yerineOpNo === null).sort(([, a], [, b]) => a.opNo - b.opNo);
+  // 5085: katılmış kolun adımı işin hangi adımıysa onun sayımıdır; tekrar adımından ayrılan kolun op numarası asıl adımınkinden ayrıdır.
+  const isteki = new Map(birim.length < 2 ? [] : (await istekiAdimlar(db, birim[0]!, [...bilgiler].filter(([, b]) => b.uretimEmriId !== birim[0]).map(([id]) => id))).map((a) => [a.isEmriId, a.opNo]));
   for (const [id, bilgi] of bilgiler) {
     if (bilgi.uretimEmriId !== birim[0] && !bilgi.zincirDisi && bilgi.yerineOpNo === null && anaEklenen.has(bilgi.opNo)) continue;
     // Katılmış kolun kalite ve rework adımı birimin adımı değildir (op numarası çakışabilir); hurdası parçanın geldiği hâldendir: sonraki adımın.
     // Hepsi hurda olan kolda sonraki adım kalmaz: ana işin, parçanın geçtiklerinden sonraki ilk adımınındır (5090).
     const yabanci = bilgi.zincirDisi && bilgi.uretimEmriId !== birim[0];
     const sonraki = !yabanci ? undefined : bilgi.emirAdimlari.slice(bilgi.emirAdimlari.findIndex((a) => a.opNo === bilgi.opNo) + 1)
-      .find((a) => ![...bilgiler.values()].some((b) => b.uretimEmriId === bilgi.uretimEmriId && b.opNo === a.opNo && b.zincirDisi))
-      ?? anaAdimlar.find((b) => !bilgi.oncekiOpNolari.includes(b.opNo));
-    const opNo = yabanci ? sonraki?.opNo ?? bilgi.opNo : (bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo;
+      .flatMap((a) => [...bilgiler].filter(([, b]) => b.uretimEmriId === bilgi.uretimEmriId && b.opNo === a.opNo && !b.zincirDisi))[0]
+      ?? anaAdimlar.find(([, b]) => !bilgi.oncekiOpNolari.includes(b.opNo));
+    const opNo = yabanci ? (sonraki === undefined ? bilgi.opNo : isteki.get(sonraki[0]) ?? sonraki[1].opNo)
+      : isteki.get(id) ?? (bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo;
     const k = kararlar.find((x) => x.isEmriId === id);
     const a = adetler.get(id);
     const saglam = BigInt((a?.saglam ?? 0) + (k?.kararBekliyor ?? 0) + (k?.red ?? 0)) * 1000n;
