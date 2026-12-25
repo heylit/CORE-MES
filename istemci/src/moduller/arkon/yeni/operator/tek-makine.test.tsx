@@ -177,6 +177,50 @@ describe('5172 makine belli değilken başlatma', () => {
     expect(baslatmalar(istekler)).toHaveLength(0);
   }, 40000);
 
+  it('Vazgeç yapılan seçimi de geri alır; sonraki Başlat yine sorar', async () => {
+    const istekler = kur(ISTASYONLU, MAKINESIZ);
+    arkonAc('/uretim-terminali');
+    await screen.findByText('Başlatınca makine sorulur', undefined, { timeout: 10000 });
+    baslat();
+    const p = await soru();
+    fireEvent.click(makine(p, 'MK-2'));
+    fireEvent.click(within(p).getAllByRole('button', { name: /Vazgeç/ }).at(-1)!);
+    expect(await screen.findByText('Başlatınca makine sorulur', undefined, { timeout: 10000 })).toBeTruthy();
+    baslat();
+    await soru();
+    expect(baslatmalar(istekler)).toHaveLength(0);
+  }, 40000);
+
+  it('seçilen makine sonradan ayrılırsa planın makinesi yazmaz; Başlat nedeniyle başka makine sorar, seçilince başlatma sürer', async () => {
+    const istekler = kur(ISTASYONLU, { ...PAKET, tmi: { emirId: 77, isEmriId: 770 } });
+    let ayrildi = () => undefined as void;
+    const kapi = new Promise<void>((r) => { ayrildi = r; });
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', async (a: string, i?: RequestInit) => {
+      if (!String(a).includes('/arkon/makine-ayrimlari')) return asil(a, i);
+      await kapi;
+      return new Response(JSON.stringify({ planMakinesi: 'MK-1', ayrimlar: [{ mc: 'MK-3', emirNo: 'UE-ORNEK-9', opNo: 10, baslangic: '2026-12-25T06:00:00Z' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    arkonAc('/uretim-terminali');
+    fireEvent.click(await screen.findByTitle('Makine · dokununca seçilir', undefined, { timeout: 10000 }));
+    const yer = await screen.findByRole('dialog', { name: 'İstasyon ve makine' });
+    fireEvent.click(makine(yer, 'MK-3'));
+    fireEvent.click(within(yer).getByRole('button', { name: /Kapat/ }));
+    expect(await screen.findByText("MK-3'te başlayacak")).toBeTruthy();
+    ayrildi();
+    expect(await screen.findByText("MK-3'te başlatılamaz", undefined, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByText(/MK-1'de/)).toBeNull();
+    baslat();
+    const p = await soru();
+    expect(p.textContent).toContain("MK-3'te başlatılamaz; başka makine seçin");
+    expect(p.textContent).toContain('UE-ORNEK-9');
+    expect(baslatmalar(istekler)).toHaveLength(0);
+    fireEvent.click(makine(p, 'MK-2'));
+    fireEvent.click(within(p).getByRole('button', { name: "MK-2'de başlat" }));
+    expect(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.getByText("MK-2'de başlayacak")).toBeTruthy();
+  }, 40000);
+
   it('insanlı işte makine sorulmaz', async () => {
     const istekler = kur(ISTASYONLU, { ...MAKINESIZ, opType: 'montaj' });
     arkonAc('/uretim-terminali');
@@ -219,6 +263,65 @@ describe('5172 açılış ve yazılan makine', () => {
     calisan(TMI, [satir('MK-3')]);
     arkonAc('/uretim-terminali');
     expect((await screen.findAllByText(/İş MK-3'te başladı/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+  }, 40000);
+
+  // Duruştaki iş: makine değiştirilip ya da değiştirilmeden sürdürülür. `yeni` verilene kadar liste eski girişi gösterir.
+  const durustan = async (makineSec: string | null, yeni: string, eski = 'MK-1') => {
+    window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
+    window.localStorage.setItem('arkon:lastState:IST-1', JSON.stringify({ no: PAKET.no, anahtar: PAKET.id, state: 'stopped', at: Date.now() }));
+    let giris = satir(eski);
+    const uclar = { get 'GET /arkon/islerim'() { return { isler: [giris] }; } } as Record<string, unknown>;
+    const istekler = sunucuKur(ISTASYONLU, {
+      belgeler: {
+        pkgs: [{ kimlik: PAKET.id, surum: 1, govde: { ...TMI, tmi: { ...TMI.tmi, calisilanMakineler: ['MK-1'] } } }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+        results: [{ kimlik: PAKET.id, surum: 1, govde: { machine: 'IST-1', id: PAKET.id, pkgId: PAKET.id, orderNo: PAKET.no, state: 'stopped', good: 3, scrap: 0, at: Date.now() } }],
+      }, uclar,
+    });
+    arkonAc('/uretim-terminali');
+    await screen.findByRole('heading', { name: /IE-ORNEK-1/ }, { timeout: 10000 });
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/islerim')).toBe(true); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 300));
+    if (makineSec !== null) {
+      fireEvent.click(await screen.findByTitle('Makine · dokununca seçilir', undefined, { timeout: 10000 }));
+      const p = await screen.findByRole('dialog', { name: 'İstasyon ve makine' });
+      fireEvent.click(makine(p, makineSec));
+      fireEvent.click(within(p).getByRole('button', { name: /Kapat/ }));
+    }
+    const gorulen: string[] = [];
+    const goz = new MutationObserver(() => { const m = /İş MK-\d'[a-zçğışöü]+ başladı/.exec(document.body.textContent ?? '')?.[0]; if (m && !gorulen.includes(m)) gorulen.push(m); });
+    goz.observe(document.body, { childList: true, subtree: true, characterData: true });
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getAllByRole('button', { name: /Devam|Başlat|Üretim/ })[0]!);
+    await waitFor(() => { expect(baslatmalar(istekler)).toHaveLength(1); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 700));
+    const once = [...gorulen];
+    giris = { ...satir(yeni), giris: '2026-12-25T07:00:00Z' };
+    await new Promise((r) => setTimeout(r, 31_000));
+    goz.disconnect();
+    return { once, sonra: gorulen };
+  };
+
+  it('duruştaki işin makinesini operatör değiştirdiyse "plan değişti" denmez; ne eski ne yeni listeyle', async () => {
+    expect(await durustan('MK-3', 'MK-3')).toEqual({ once: [], sonra: [] });
+  }, 60000);
+
+  it('seçim yapılmadan sürdürülen işte eski giriş fark sayılmaz; sunucu başka makineye yazdıysa yeni girişle söylenir', async () => {
+    expect(await durustan(null, 'MK-2', 'MK-3')).toEqual({ once: [], sonra: ["İş MK-2'de başladı"] });
+  }, 60000);
+
+  it('geç gelen açılış cevabı operatörün başlattığı işi değiştirmez', async () => {
+    calisan(TMI, [satir('MK-1')], [{ ...SIRADAKI, tmi: undefined }]);
+    let birak = () => undefined as void;
+    const kapi = new Promise<void>((r) => { birak = r; });
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', async (a: string, i?: RequestInit) => { if (String(a).includes('/arkon/islerim')) await kapi; return asil(a, i); });
+    arkonAc('/uretim-terminali');
+    await screen.findByRole('heading', { name: /IE-ORNEK-2/ }, { timeout: 10000 });
+    baslat();
+    await new Promise((r) => setTimeout(r, 500));
+    birak();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(screen.getAllByRole('heading', { name: /IE-ORNEK-2/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('heading', { name: /IE-ORNEK-1/ })).toBeNull();
   }, 40000);
 
   it('adet penceresinde işin emri, adımı ve makinesi yazar', async () => {

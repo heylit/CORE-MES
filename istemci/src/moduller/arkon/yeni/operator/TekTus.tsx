@@ -7,10 +7,11 @@ import { BaslayacakMakine } from './BaslayacakMakine.tsx';
 // 4294 (M14): telefonda tam ekran işin alt bölgesi. Üstte "şimdi ne yapılır" geniş tuşu (4649 a: yuvarlak Duraklat yok), altında
 // ikincil küçük düğmeler; düzeni tekTusDuzeni verir. Bitir basılı tutulur (4160); erken bırakınca "basılı tut" söylenir.
 // Üretim SmartES'ten yapılıyorsa (pasif) düğme yoktur, nedeni yazar.
-export function TekTus({ duzen, pasif, iyi, hurda, bilgi, not = null, makine, eylem, erken, cagir = null }: {
+export function TekTus({ duzen, pasif, iyi, hurda, bilgi, not = null, makine, makineKilitli, eylem, erken, cagir = null }: {
   duzen: TekTusDuzeni; pasif: boolean; iyi: SayimTusu | null; hurda: SayimTusu | null; bilgi?: string | undefined; not?: string | null; 
   // Başlamamış işte geniş tuşun içinde yazan makine; null: sorulacak, verilmezse yazmaz.
   makine?: string | null;
+  makineKilitli?: boolean;
   eylem: (d: DurumDugmesi) => void; erken: (etiket: string) => void; cagir?: (() => void) | null;
 }) {
   const makineKimligi = useId();
@@ -22,7 +23,7 @@ export function TekTus({ duzen, pasif, iyi, hurda, bilgi, not = null, makine, ey
     <button key={d.key} type="button" className="tc-ay1-tektus-dugme" data-durum={tonDurumu(d.ton)} disabled={!!d.kapali} onClick={() => eylem(d)}
       {...(makineli ? { 'data-iki-satir': '', 'aria-label': d.etiket, 'aria-describedby': makineKimligi } : {})}>
       {makineli && makine !== undefined
-        ? <><span className="tc-ay1-tektus-ad"><Simge ad={d.simge} />{d.etiket}</span><BaslayacakMakine makine={makine} kimlik={makineKimligi} /></>
+        ? <><span className="tc-ay1-tektus-ad"><Simge ad={d.simge} />{d.etiket}</span><BaslayacakMakine makine={makine} kilitli={makineKilitli} kimlik={makineKimligi} /></>
         : <><Simge ad={d.simge} />{d.etiket}</>}
     </button>
   ));
