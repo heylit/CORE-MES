@@ -12,7 +12,7 @@ export function bulunmaEki(kod: string): string {
   // Harfle biten kod harf harf okunur (be, ce, de); yalnız kalın ünlü ve K, H "a" ile okunur.
   return /[AIOUKHaıouk]$/.test(kod) ? 'da' : 'de';
 }
-export const baslayacakMetni = (makine: string | null): string =>
-  (makine === null ? 'Başlatınca makine sorulur' : `${makine}'${bulunmaEki(makine)} başlayacak`);
+export const baslayacakMetni = (makine: string | null, kilitli = false): string =>
+  (makine === null ? 'Başlatınca makine sorulur' : `${makine}'${bulunmaEki(makine)} ${kilitli ? 'başlatılamaz' : 'başlayacak'}`);
 export const planDegistiIletisi = (makine: string): string => `İş ${makine}'${bulunmaEki(makine)} başladı; ekranda yazan makine plan değiştiği için farklıydı`;
 export const baslatEtiketi = (makine: string): string => `${makine}'${bulunmaEki(makine)} başlat`;
