@@ -154,7 +154,7 @@ export const eksiToplamlari = (yerler: readonly LotsuzEksi[]): Map<number, bigin
   for (const y of yerler) for (const [emir, eksi] of y.eksiler) m.set(emir, (m.get(emir) ?? 0n) + eksi);
   return m;
 };
-interface EmirPaylari { netler: EmirNetleri; sartli: SartliPaylar; paylar: Map<number, EmirPayi[]>; dagitilan: { yer: PaySatiri; pay: EmirPayi }[]; toplamlar: StatuPayi[] }
+interface EmirPaylari { netler: EmirNetleri; sartli: SartliPaylar; paylar: Map<number, EmirPayi[]>; dagitilan: { yer: PaySatiri; pay: EmirPayi }[]; toplamlar: StatuPayi[]; ustLotunda: Map<string, bigint> }
 // 4822: bölünen adımın parçası üst emrin adıyla durur (4748). Kol onu teslim almadan saymışsa eksi kolundur; payı, üstün o satırlarda duran ve
 // üstün kendi payına (ayrılanı, eksisi) girmeyen parçasından gelir. 4980: kolun almadığı parçası da üstün satırlarında kolun adına ayrılır, yoksa
 // üst kendi aldığını değil kolun bıraktığını kullanır görünür. Sıra: kolun yola çıkardığı, hatalı ayrıldığı istasyon, üretildiği yerde duran, en son
@@ -244,7 +244,7 @@ async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemel
   const sartliDuran = [...bakiyeler].filter(([, b]) => b.some((x) => sartliAday(x) && binde(x.miktar) > 0n)).map(([id]) => id);
   // Rezerv şartlı parçayı da kapsar: emrin serbest satırlardaki payından düşülür, yoksa aynı parça iki satırda birden pay olur.
   const sartli = await sartliPaylari(db, [...sartliMalzemeler, ...sartliDuran]);
-  const c: EmirPaylari = { netler, sartli, paylar: new Map(), dagitilan: [], toplamlar: [] };
+  const c: EmirPaylari = { netler, sartli, paylar: new Map(), dagitilan: [], toplamlar: [], ustLotunda: new Map() };
   for (const [malzemeId, hepsi] of bakiyeler) {
     for (const statuId of new Set(acik.filter((r) => r.malzemeId === malzemeId).map((r) => r.statuId))) {
       const serbest = hepsi.filter((x) => x.statuId === statuId && x.kaliteDurumu === 'serbest');
@@ -272,6 +272,11 @@ async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemel
         if (x.length > 0) c.paylar.set(yer.id, x);
         c.dagitilan.push(...x.map((y) => ({ yer, pay: y })));
         for (const y of x) pay.set(y.uretimEmriId, (pay.get(y.uretimEmriId) ?? 0n) + y.miktar);
+      }
+      // Kolun üst lotlarından yola çıkardığı, teslim alınana kadar eksisini açık tutar; aynı parça ikinci kez gönderilmesin diye payından düşülür.
+      for (const [e, m] of ustLotundan) {
+        const kalan = hepsi.reduce((t, x) => (x.statuId === statuId && x.uretimEmriId !== null && aile.ustleri(e).includes(x.uretimEmriId) ? t - netler(x, e).yolda : t), m);
+        c.ustLotunda.set([malzemeId, statuId, e].join(':'), kalan > 0n ? kalan : 0n);
       }
       c.toplamlar.push(...emirler.map(({ uretimEmriId }) => ({ malzemeId, statuId, uretimEmriId, pay: pay.get(uretimEmriId)!, eksi: eksiler.get(uretimEmriId) ?? 0n })));
     }
@@ -342,6 +347,12 @@ export async function kaynakPaylari(db: Db, kaynaklar: readonly EmirsizKaynak[])
 export async function emrinSatirPayi(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, k: { konumId: number; partiId: number | null; kalite: KaliteDurumu }): Promise<bigint> {
   const satir = (await konumdakiSerbest(db, k.konumId)).filter((x) => x.malzemeId === malzemeId && x.partiId === k.partiId && x.statuId === statuId && x.kaliteDurumu === k.kalite);
   if (satir.length === 0) return 0n;
+  // Üst işin kendi lotu emirlere bölünmez; kol oradan yalnız o lottan karşılanan payını taşır (5042).
+  const sahibi = satir[0]!.uretimEmriId;
+  if (sahibi !== null && sahibi !== uretimEmriId && (await emirAilesi(db, [uretimEmriId])).ustleri(uretimEmriId).includes(sahibi)) {
+    const [pay, duran] = [(await emirPaylari(db, [malzemeId]))?.ustLotunda.get([malzemeId, statuId, uretimEmriId].join(':')) ?? 0n, satir.reduce((t, x) => t + binde(x.miktar), 0n)];
+    return pay < duran ? pay : duran;
+  }
   const burada = (await emirsizSatirlariBol(db, satir)).reduce((t, x) => (x.uretimEmriId === uretimEmriId ? t + binde(x.miktar) : t), 0n);
   if (burada <= 0n) return 0n;
   // Kendi lotu ayrılmasa da işin satırında görünür; ayrılanı kaldırılmış ya da kapanmış işin payı yoktur.
