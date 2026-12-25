@@ -34,7 +34,7 @@ export const z1: TiklamaSenaryosu = {
         await sayfa.makineSec(15, s.tesis.torna.makineKod);
       });
     });
-    const no = (): string => kurulan.parca.mamulAd;
+    const no = (): string => kurulan.emir.no;
     await s.adim(OP10_BASLAT, async () => {
       t = await s.terminal('ornek.operator1', s.tesis.torna);
       await s.esit('Açılan operasyon', 10, () => t.op());
