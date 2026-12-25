@@ -19,6 +19,7 @@ import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
 import { binde, bindenMetin, birimTopla, BIRLESTIRME_AKTARILMAZ, BIRLESTIRME_DOGRUDAN_SEVK, birlestirmeEksikDal, dalYolu, gelenBirimi, planPayi, stoklanirMi, kaynaklardanAl, adetMiktari, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli } from '../kurallar.ts';
 import type { SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { baskasininArtani } from './artan-kapisi.ts';
 import { siparisAyirmasiniTeslimEt, siparisAyirmaTesliminiGeriAl } from './kontrol.ts';
 import { anaDepo, karantinaEksigiNedeni } from './depo.ts';
 import { dusumDenetle, kaliteDegistir, tersCevir } from './hareket.ts';
@@ -105,8 +106,11 @@ export async function numuneTeslimi(db: Db, g: NumuneTeslimi): Promise<NumuneTes
   const parca = await adimParcasi(db, g.uretimEmriId, g.isEmriId, binde(String(g.adet)));
   if (kaynak === null || parca === null) return { atlandi: 'Bu adımın parçası stokta izlenmiyor; numunenin teslimi stoğa yazılmadı.' };
   const id = await korumali(async () => {
+    // Başka bitmiş işin artanı onaysız numune olmaz (4985); ayrılan kilidi altında okunur, aynı anda verilen onayla çakışmaz.
+    await sorgular.rezerveKilidi(db, parca.malzemeId);
+    const artan = await baskasininArtani(db, parca.malzemeId, parca.statuId, g.uretimEmriId);
     const yer = (await sorgular.uretimGirdiKaynaklari(db, parca.malzemeId, parca.statuId, kaynak, g.uretimEmriId))
-      .find((x) => x.konumId === kaynak && binde(x.serbest) >= parca.miktar);
+      .find((x) => x.konumId === kaynak && binde(x.serbest) - artan({ ...x, kaliteDurumu: 'serbest' }) >= parca.miktar);
     if (!yer) return null;
     const emir = await uretimEmriOzeti(db, g.uretimEmriId);
     return teslimYaz(db, {

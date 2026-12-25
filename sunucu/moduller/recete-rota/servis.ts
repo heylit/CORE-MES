@@ -24,7 +24,7 @@ import { ADIM_YERI_TURLERI, durumRevizyonlari, patlatmaDugumleri, patlatmaRevizy
 import type { AraHalCozumu, DurumRotaRevizyonu, OpNumaralariDizildi } from '../rota/disari.ts';
 import type { malzemeAra } from '../malzemeler/disari.ts';
 import { aktifMalzemelerSinirli, malzemeOzetleri, olcuBirimleri } from '../malzemeler/disari.ts';
-import { emirlerinZincirdekiMiktari, emrinRezerveleri, ihtiyacaVerilen, malzemeStokDurumlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
+import { emirlerinZincirdekiMiktari, emrinRezerveleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
 import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, malzemeMaliyetHaritasi, maliyetCevir,
@@ -258,6 +258,7 @@ export async function durumVeEmirler(
 
   const { kartlar, kesildi } = malzemeOkur ? await aktifMalzemeler(db, sinir) : { kartlar: [], kesildi: false };
   const stoklar = malzemeOkur && stokOkur ? await malzemeStokDurumlari(db, kartlar.map((k) => k.id)) : new Map();
+  const disarida = malzemeOkur && stokOkur ? await islerinDisaridakiMalzemesi(db, kartlar.map((k) => k.id)) : new Map<number, string>();
   const birimler = malzemeOkur ? await olcuBirimleri(db) : null;
   const tipler = istasyonOkur ? await operasyonTipleri(db) : [];
   const merkezler = istasyonOkur ? await isMerkezleri(db, { pasiflerDahil: false }) : [];
@@ -303,7 +304,7 @@ export async function durumVeEmirler(
   const kisiSiniri = new Map(tezgahSinirlari.map((t) => [t.kisiId, t.enCok]));
 
   const durum: ReceteRotaDurumCevabi = {
-    items: malzemeOkur ? kartlar.map((k) => malzemeCevir(k, stoklar.get(k.id))) : null,
+    items: malzemeOkur ? kartlar.map((k) => malzemeCevir(k, stoklar.get(k.id), disarida.get(k.id))) : null,
     units: birimler,
     opdefs: istasyonOkur ? tipler.map(operasyonCevir) : null,
     wcs: istasyonOkur ? merkezler.map(isMerkeziCevir) : null,
@@ -398,7 +399,7 @@ export async function malzemeIhtiyaci(db: Db, kullanici: Kullanici, emirId?: num
     satinAlmaGorunur,
     emirler: sonuclar.map((x) => {
       const hammadde = x.hammadde.map((h) => ({
-        ...kart(h.malzemeNo), brut: metin(h.brut), verilen: metin(verilen(x.emirId, h.malzemeNo, h.verilen)), stoktan: metin(h.stoktan), alinacak: metin(h.alinacak),
+        ...kart(h.malzemeNo), brut: metin(h.brut), verilen: metin(verilen(x.emirId, h.malzemeNo, h.verilen)), stoktan: metin(h.stoktan), disaridan: metin(h.disaridan), alinacak: metin(h.alinacak),
         rezerve: rezerve(h.malzemeNo), satinAlma: satinAlma(h.malzemeNo),
       }));
       return {

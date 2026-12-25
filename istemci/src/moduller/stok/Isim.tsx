@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  GelecekSepetCevabi, IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, OkutCozCevabi, Teslim, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi,
+  ArtanOnayiIsteGovdesi, GelecekSepetCevabi, IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, OkutCozCevabi, Teslim, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { AcilirBolum, Dugme, DurumKutusu, okutmaSesi, Rozet, useBildirim, useMiktardaOkutma } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
@@ -26,8 +26,8 @@ import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { tasinanSayi, type TeslimSonucu } from './teslim-onayi-kurallar.ts';
 import { siraCevabi, useTeslimOnayi, type OkutmaCevabi } from './teslim-onayi.tsx';
 
-// `al` teslim onayının kutusunu açar; ötekiler aşağıdaki tek kutudan sorulur.
-type KutuEylemi = Exclude<ParcaEylemi, 'al'>;
+// `al` teslim onayının kutusunu açar, `bildir` stok yazmadığından sorulmadan gider; ötekiler aşağıdaki tek kutudan sorulur.
+type KutuEylemi = Exclude<ParcaEylemi, 'al' | 'bildir'>;
 const DUGME: Record<ParcaEylemi, { ad: string; simge: SimgeAdi; ikincil?: true }> = {
   al: { ad: 'Teslim al', simge: 'check' },
   cek: { ad: 'Teslim al', simge: 'check' },
@@ -35,6 +35,7 @@ const DUGME: Record<ParcaEylemi, { ad: string; simge: SimgeAdi; ikincil?: true }
   gonder: { ad: 'Gönder', simge: 'tag' },
   geri: { ad: 'Geri ver', simge: 'back', ikincil: true },
   'geri-cek': { ad: 'Geri çek', simge: 'back', ikincil: true },
+  bildir: { ad: 'Planlamaya bildir', simge: 'bell', ikincil: true },
 };
 const KUTU: Record<KutuEylemi, { baslik: string; dugme: string }> = {
   cek: { baslik: 'Teslim alıyor musun?', dugme: 'Teslim al' },
@@ -116,13 +117,15 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
   }, null, undefined, sessiz);
   const iptal = useStokKomutu((g: { teslimId: number; surum: number }) => korumaliPost(`/stok/teslimler/${String(g.teslimId)}/iptal-et`, { surum: g.surum }), 'Teslim geri çekildi.', undefined, sessiz);
 
+  const bildirim = useStokKomutu((g: ArtanOnayiIsteGovdesi) => korumaliPost<IsMalzemeleriCevabi>('/stok/artan-parcalar/onay-iste', g), 'Planlamaya bildirildi.');
+
   // Tek depo varsa geri verilen oraya gider; birden çoksa kişi seçer.
   const tekDepo = kutu?.depoKonumlari.length === 1 ? yerDegeri({ konumId: kutu.depoKonumlari[0]!.id }) : '';
   const hedefi = (x: IstasyonSepetiSatiri, e: ParcaEylemi, secilen: string | undefined): string => secilen ?? (e === 'gonder' && x.sonraki ? yerDegeri({ istasyonId: x.sonraki.istasyonId }) : tekDepo);
   // Kutunun satırı: kişinin yazdığı sayı ve seçtiği yerle. Gösterilen, yazılacak olandır.
   const isi = (p: Parca, girdi: string | undefined, secilenYer: string | undefined): KontrolIsi | null => {
     const k = p.kaynak;
-    if (p.eylem === null || p.eylem === 'al') return null;
+    if (p.eylem === null || k.tur === 'artan' || p.eylem === 'al' || p.eylem === 'bildir') return null;
     const burasi = { istasyonId: id };
     if (k.tur === 'girdi') return { ...depodanIsteIsi(id, buradaki, k.is, k.m, (g) => iste.komut.mutateAsync(g)), anahtar: p.anahtar, hedefYer: burasi };
     if (k.tur === 'kabul') {
@@ -197,6 +200,11 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
     const e = l[0]?.eylem ?? null;
     if (e === null || eski) return;
     if (e === 'al') { teslim.sor(l.flatMap((p) => (p.kaynak.tur === 'teslim' ? [p.kaynak.t] : []))); return; }
+    if (e === 'bildir') {
+      const k = l[0]!.kaynak;
+      if (k.tur === 'artan' && !bildirim.komut.isPending) bildirim.komut.mutate({ istasyonId: id, uretimEmriId: k.is.uretimEmriId, opNo: k.is.opNo, malzemeId: k.m.malzemeId });
+      return;
+    }
     toplu.current = l.length > 1;
     gidenler.current = [];
     setEylem(e);

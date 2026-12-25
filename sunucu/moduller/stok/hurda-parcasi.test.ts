@@ -146,7 +146,7 @@ for (const paket of ['gelen', 'baskasi', 'sinir'] as const) describe(`stok: hurd
       assert.equal(await duran(), `OP10/serbest=2 OP20/sartli=2 OP20/serbest=${urun === '' ? '1' : '2'}`, 'X kendi üçünü harcar');
     });
   }
-  test('emir kendi şartlısını, sahipsiz ve kapanmış emrin şartlısını bugünkü gibi harcar; yoldaki şartlı kimseye düşmez', async () => {
+  test('emir kendi şartlısını ve sahipsiz şartlıyı harcar, kapanmış emrinkini onaysız harcamaz (4985); yoldaki şartlı kimseye düşmez', async () => {
     const [x, y] = await ikiEmir();
     await alindi(await gonder(x, 3), 3);
     await kaliteYap(x, 3, 'sartli');
@@ -168,7 +168,7 @@ for (const paket of ['gelen', 'baskasi', 'sinir'] as const) describe(`stok: hurd
       else await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = $1', [a.id]);
       await basla(b.id);
       await say(b.id, 1);
-      assert.equal(await duran(), 'OP10/sartli=2 OP20/sartli=1', `kapalı ${String(kapali)}`);
+      assert.equal(await duran(), kapali ? 'OP10/eksi=-1 OP10/sartli=3 OP20/serbest=1' : 'OP10/sartli=2 OP20/sartli=1', `kapalı ${String(kapali)}`);
     }
   });
   }

@@ -146,6 +146,42 @@ export const AYRILMIS_KONUM_TURLERI = ['hurda', 'karantina', 'sevkiyat', ...TAKI
 // Kullanılabilir stok (rezerve, öneri, kritik seviye) yalnız serbest ve şartlı kalitedir; karar bekleyen ve red parça üretimde uyarıyla
 // ilerler ama rezerveye girmez (134 a, 135).
 export const KULLANILABILIR_KALITE = ['serbest', 'sartli'] as const satisfies readonly KaliteDurumu[];
+// 4889: serbest stok yalnız depo ve istasyondadır; ayrılmış, dışarıdaki ve bilemedeki sayılmaz. Her tür yazılır: yeni tür burada yerini almadan derlenmez.
+export const SERBEST_YERLER: Readonly<Record<KonumTuru, boolean>> = {
+  raf_gozu: true, kabul: true, depo_zemini: true, palet: true, oda: true, cam_oda: true, bolge: true, istasyon: true, ara_alan: true, uretim_cikisi: true, kisi: true,
+  hurda: false, karantina: false, sevkiyat: false, yolda: false, fason: false, bileme_bekler: false, bilemede: false,
+};
+// 4890: satın alınan malın geldiği mal kabul türleri; iade gelişi satın alınan mal değildir.
+export const SATIN_ALINAN_KABULLER: readonly string[] = ['satin_alma', 'diger'];
+// 4889: işlerin dışarıdaki malzemesi. Bir yer ve lottaki işlerin neti; kabuldeBekleyen: bakiyenin satın alınıp girişte kalite kararı bekleyen kısmı.
+export interface DisaridakiSatiri { malzemeId: number; konumId: number; partiId: number | null; revizyon: string | null; uretimEmriId: number | null; net: string; bakiye: string; kabuldeBekleyen: string }
+export interface DisaridakiMiktar { revizyon: string | null; miktar: bigint }
+// isi: satırdaki emrin bugünkü açık işi (katılmış kolda katıldığı iş) ve o işin ürünü; işi kapalı ya da bilinmeyen null. Bir lottaki işlerin
+// toplamı orada gerçekten duranı aşmaz: iş adı yazılmadan alınan malzeme işin netinden düşmez, yalnız bakiyeden bilinir. İşin kendi ürünü
+// kalan çıktısında sayıldığından girmez.
+export function disaridakiMalzeme(
+  satirlar: readonly DisaridakiSatiri[], isi: (uretimEmriId: number) => { id: number; urun: number | null } | null, kabuldeBekleyenHaric: boolean,
+): Map<number, DisaridakiMiktar[]> {
+  const yerler = new Map<string, { malzemeId: number; revizyon: string | null; tavan: bigint; isler: Map<number, bigint> }>();
+  for (const x of satirlar) {
+    const k = `${String(x.malzemeId)}:${String(x.konumId)}:${String(x.partiId)}`;
+    const y = yerler.get(k) ?? { malzemeId: x.malzemeId, revizyon: x.revizyon, tavan: binde(x.bakiye) - (kabuldeBekleyenHaric ? binde(x.kabuldeBekleyen) : 0n), isler: new Map<number, bigint>() };
+    yerler.set(k, y);
+    const is = x.uretimEmriId === null ? null : isi(x.uretimEmriId);
+    if (is !== null && is.urun !== x.malzemeId) y.isler.set(is.id, (y.isler.get(is.id) ?? 0n) + binde(x.net));
+  }
+  const sonuc = new Map<number, DisaridakiMiktar[]>();
+  for (const y of yerler.values()) {
+    const isin = [...y.isler.values()].reduce((t, n) => (n > 0n ? t + n : t), 0n);
+    const miktar = isin < y.tavan ? isin : y.tavan;
+    if (miktar <= 0n) continue;
+    const l = sonuc.get(y.malzemeId) ?? [];
+    sonuc.set(y.malzemeId, l);
+    const ayni = l.find((r) => r.revizyon === y.revizyon);
+    if (ayni === undefined) l.push({ revizyon: y.revizyon, miktar }); else ayni.miktar += miktar;
+  }
+  return sonuc;
+}
 
 // 2547 a (B-2482-12): statüde durup açık hiçbir emre ayrılmamış stok, malzeme, statü ve kalite başına (miktarlar binde). Red sayılmaz.
 // Açık emirlere ayrılan önce kullanılabilir kalemden (serbest, sonra şartlı) düşülür, artarsa karar bekleyenden: rezerve kullanılabilir
@@ -1396,7 +1432,7 @@ export function kolEksisiUstten(netler: ReadonlyMap<number, bigint>, ustleri: (e
   return m;
 }
 export function emirsizStatuPaylari(
-  satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly (EmirPayi & { eksi?: bigint })[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
+  satirlar: readonly { id: number; miktar: bigint; artan?: bigint }[], rezervler: readonly (EmirPayi & { eksi?: bigint })[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
 ): Map<number, EmirPayi[]> {
   const satirKalani = satirlar.map((x) => (x.miktar > 0n ? x.miktar : 0n));
   const kendisi = (satirId: number, emir: number): bigint => kendi.get(satirId)?.find((k) => k.uretimEmriId === emir)?.miktar ?? 0n;
@@ -1408,10 +1444,10 @@ export function emirsizStatuPaylari(
     return { id: r.uretimEmriId, ayrilan, kalan: ayrilan + (ek > 0n ? ek : 0n) };
   });
   const paylar = satirlar.map(() => new Map<number, bigint>());
-  const dagit = (istenen: (satirId: number, e: { id: number; kalan: bigint }) => bigint): void => {
+  const dagit = (istenen: (satirId: number, e: { id: number; kalan: bigint }, kalan: bigint, artan: bigint) => bigint): void => {
     for (const e of emirler) {
       for (const [i, x] of satirlar.entries()) {
-        const al = [istenen(x.id, e), satirKalani[i]!, e.kalan].reduce((a, b) => (b < a ? b : a));
+        const al = [istenen(x.id, e, satirKalani[i]!, x.artan ?? 0n), satirKalani[i]!, e.kalan].reduce((a, b) => (b < a ? b : a));
         if (al <= 0n) continue;
         satirKalani[i] = satirKalani[i]! - al;
         e.kalan -= al;
@@ -1421,6 +1457,8 @@ export function emirsizStatuPaylari(
   };
   dagit((satirId, e) => kendisi(satirId, e.id));
   for (const e of emirler) if (e.kalan > e.ayrilan) e.kalan = e.ayrilan;
+  // Bitmiş işten artan parça (4985) onaysız kullanılmaz: yeri bilinmeyen ayrılan önce öteki parçalarda aranır.
+  dagit((_, e, kalan, artan) => (kalan - artan < e.kalan ? kalan - artan : e.kalan));
   dagit((_, e) => e.kalan);
   return new Map(satirlar.flatMap((x, i) => (paylar[i]!.size === 0 ? []
     : [[x.id, [...paylar[i]!].map(([uretimEmriId, miktar]) => ({ uretimEmriId, miktar })).sort((a, b) => a.uretimEmriId - b.uretimEmriId)] as const])));

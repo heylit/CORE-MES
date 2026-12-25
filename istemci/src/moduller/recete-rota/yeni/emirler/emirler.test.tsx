@@ -179,7 +179,7 @@ describe('R3 Üretim emirleri: plan bitiş', () => {
   });
 
   it('4702: planda olan emirden açılan talebin gereken günü planın ilk başlangıcıdır, emrin teslimi değil', async () => {
-    const eksik = { malzemeNo: 12, kod: 'HM-0001', ad: 'Örnek çubuk', birim: 'adet', brut: '105', verilen: '5', stoktan: '0', alinacak: '100', rezerve: null, satinAlma: null };
+    const eksik = { malzemeNo: 12, kod: 'HM-0001', ad: 'Örnek çubuk', birim: 'adet', brut: '105', verilen: '5', stoktan: '0', disaridan: '0', alinacak: '100', rezerve: null, satinAlma: null };
     const canli = canliOzet([{ anahtar: 'UE-0001|10', dondurulmus: false, sabit: false, baslangic: '2026-11-04T07:00:00.000Z', bitis: '2026-11-05T09:00:00.000Z' }]);
     sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'satin-alma.talep-ac' as const] }, { durum: { ...planli('2026-11-09'), planCanli: canli }, motorYerlesimi: motor,
       yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': () => json(200, { stokGorunur: true, satinAlmaGorunur: false,
@@ -1044,7 +1044,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     return d;
   };
   const satir = (alinacak: string, ek: { rezerve?: string | null; satinAlma?: unknown } = {}) => ({
-    malzemeNo: 12, kod: 'HM-0001', ad: 'Örnek çubuk', birim: 'adet', brut: '105', verilen: '5', stoktan: '0', alinacak, rezerve: null, satinAlma: null, ...ek,
+    malzemeNo: 12, kod: 'HM-0001', ad: 'Örnek çubuk', birim: 'adet', brut: '105', verilen: '5', stoktan: '0', disaridan: '0', alinacak, rezerve: null, satinAlma: null, ...ek,
   });
   const cevap = (stokGorunur: boolean, alinacak: string, satinAlmaGorunur = false) => () => json(200, {
     stokGorunur, satinAlmaGorunur,
@@ -1064,6 +1064,17 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     const adres = vi.mocked(fetch).mock.calls.map((c) => String(c[0])).find((x) => x.includes('/recete-rota/malzeme-ihtiyaci'));
     expect(adres).toMatch(new RegExp(`\\?emir=${String(ornekDurum().emirler!.orders[0]!.kayitNo)}$`));
     expect(istekler.some((i) => i.yol.startsWith('/stok/'))).toBe(false);
+  });
+
+  it('4889: stoktan karşılananın fasonda duran kısmı hücrede ayrı yazar; yoksa yazmaz', async () => {
+    const veri = (disaridan: string) => () => json(200, {
+      stokGorunur: false, satinAlmaGorunur: false,
+      emirler: [{ emirId: ornekDurum().emirler!.orders[0]!.kayitNo, hammadde: [{ ...satir('0'), stoktan: '100', disaridan }], yanUrun: [], eksikler: [], uyarilar: [] }],
+    });
+    sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': veri('60') } });
+    rrAc(EMIR_LISTESI);
+    const b = await emirAc();
+    expect((await within(b).findByRole('table', { name: /malzeme ihtiyacı/ })).textContent).toContain('(fasonda 60)');
   });
 
   // 3175: Rezerve ve Satın alma sütunları sunucunun görünürlüğüyle çizilir; yetkisize sütun yoktur.

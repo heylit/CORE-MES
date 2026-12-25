@@ -36,6 +36,10 @@ export const emrinKabuldekiNeti = (
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
         WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND (CASE WHEN $5::int IS NULL THEN k.tur = 'kabul' ELSE k.id = $5 END)
           AND h.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+       UNION ALL
+       SELECT d.konum, d.parti, d.statu, d.kalite, d.m
+         FROM ${ARTAN_DEVRI_AKISI_SQL} d JOIN stok_konum k ON k.id = d.konum
+        WHERE d.emir = ANY($2::int[]) AND d.malzeme = $1 AND (CASE WHEN $5::int IS NULL THEN k.tur = 'kabul' ELSE k.id = $5 END)
      )
      SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", sum(m)::text AS miktar
        FROM h WHERE kalite IN ('serbest', 'sartli') AND ($3::boolean OR statu IS NOT DISTINCT FROM $4::int)
@@ -141,6 +145,11 @@ export const emrinDepodakiKonumlari = async (
       WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND p.uretim_emri_id = $3 AND b.kalite_durumu = $6 AND b.miktar > 0
         AND (k.tur = ANY($4::text[]) OR (k.tur = 'istasyon' AND k.istasyon_id = ANY($5::int[])))
       GROUP BY b.konum_id ORDER BY min(b.ilk_giris), b.konum_id`, [malzemeId, statuId, uretimEmriId, [...RAFA_HEDEF_TURLERI], depoIstasyonlari, kaliteDurumu])).map((x) => x.k);
+// 4985: bitmiş işten artan parçanın onayla iş değiştirmesi, aynı satırda eski işten çıkış ve yeni işe giriş olarak. Hareket yazılmadığından
+// işin yerdeki netini toplayan her okuma bunu da ekler. id: devirden önceki son hareketin arkası; aynı yere yazılan devirler kendi sırasıyla.
+export const ARTAN_DEVRI_AKISI_SQL = `(
+         SELECT v.son_hareket_id + v.id::numeric / 10000000000 AS id, v.malzeme_id AS malzeme, y.emir, v.konum_id AS konum, v.parti_id AS parti, v.statu_id AS statu, v.kalite_durumu AS kalite, y.m
+           FROM stok_artan_devri v CROSS JOIN LATERAL (VALUES (v.eski_emir_id, -v.miktar), (v.yeni_emir_id, v.miktar)) AS y(emir, m))`;
 // 4685: malzemenin emirli hareketleriyle yerlere giren eksi çıkan, emrin yoldaki teslimi düşülmüş ($1 malzemeler). Geri alma satırı emrini ve
 // ters yönünü taşıdığından kendiliğinden düşer. Satın alma lotundaki parçanın emri yalnız hareketlerinden bilinir. tasima (4980): parça hâli
 // değişmeden başka yerden gelmiştir; geri alınan taşıma eksi satırıyla.
@@ -155,7 +164,9 @@ export const EMIRLI_AKIS_SQL = `
          FROM stok_hareketi h WHERE h.malzeme_id = ANY($1::int[]) AND h.uretim_emri_id IS NOT NULL AND h.kaynak_konum_id IS NOT NULL
        UNION ALL
        SELECT NULL, t.malzeme_id, t.uretim_emri_id, t.kaynak_konum_id, t.parti_id, t.statu_id, t.kalite_durumu, -t.miktar, false
-         FROM stok_teslim t WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND t.uretim_emri_id IS NOT NULL`;
+         FROM stok_teslim t WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND t.uretim_emri_id IS NOT NULL
+       UNION ALL
+       SELECT d.id, d.malzeme, d.emir, d.konum, d.parti, d.statu, d.kalite, d.m, false FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.malzeme = ANY($1::int[])`;
 // 4866: malzemelerin istasyonlarda duran hâlsiz satırları, kalite kalite (yoldaki düşülmüş), ilk giren önce.
 export const istasyonHamSatirlari = (
   db: Db, malzemeIdler: readonly number[],
@@ -318,7 +329,9 @@ export const emirlerinParcaYerleri = (db: Db, emirIdler: readonly number[]): Pro
          FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.hedef_konum_id IS NOT NULL
        UNION ALL
        SELECT h.uretim_emri_id, h.malzeme_id, h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar
-         FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.kaynak_konum_id IS NOT NULL),
+         FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.kaynak_konum_id IS NOT NULL
+       UNION ALL
+       SELECT d.emir, d.malzeme, d.konum, d.parti, d.statu, d.kalite, d.m FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.emir = ANY($1::int[])),
      satir AS (
        SELECT p.uretim_emri_id AS emir, b.malzeme_id AS malzeme, b.konum_id AS konum, b.parti_id AS parti, b.statu_id AS statu, b.kalite_durumu AS kalite, b.miktar, b.ilk_giris, false AS net,
               b.id, b.konuma_gelis
@@ -351,7 +364,9 @@ export const sartliHareketler = (db: Db, malzemeIdler: readonly number[]): Promi
           AND y.konum IS NOT NULL AND y.kalite = 'sartli' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
        UNION ALL
        SELECT NULL, t.malzeme_id, t.uretim_emri_id, t.kaynak_konum_id, t.parti_id, t.statu_id, -t.miktar
-         FROM stok_teslim t WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND t.kalite_durumu = 'sartli') a
+         FROM stok_teslim t WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND t.kalite_durumu = 'sartli'
+       UNION ALL
+       SELECT d.id, d.malzeme, d.emir, d.konum, d.parti, d.statu, d.m FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.malzeme = ANY($1::int[]) AND d.kalite = 'sartli') a
        LEFT JOIN stok_parti p ON p.id = a.parti
       WHERE a.statu IS NOT NULL AND p.uretim_emri_id IS NULL
       ORDER BY a.id NULLS LAST, a.emir NULLS LAST, a.m`, [malzemeIdler]);
@@ -594,7 +609,9 @@ export const emirlerinIstasyonNetleri = (
          FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.hedef_konum_id IS NOT NULL
        UNION ALL
        SELECT h.uretim_emri_id, h.kaynak_konum_id, h.malzeme_id, h.parti_id, h.kaynak_statu_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar
-         FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.kaynak_konum_id IS NOT NULL)
+         FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.kaynak_konum_id IS NOT NULL
+       UNION ALL
+       SELECT d.emir, d.konum, d.malzeme, d.parti, d.statu, d.kalite, d.m FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.emir = ANY($1::int[]))
      SELECT n.emir AS "uretimEmriId", n.konum_id AS "konumId", n.kod AS "konumKod", n.malzeme_id AS "malzemeId", n.statu_id AS "statuId",
             n.parti_id IS NULL AND n.kalite = 'serbest' AS ortak, n.net::text AS net, COALESCE(b.miktar, 0)::text AS bakiye
        FROM (SELECT a.emir, a.konum_id, k.kod, a.malzeme_id, a.parti_id, a.statu_id, a.kalite, sum(a.miktar) AS net
@@ -619,7 +636,10 @@ export const emrinKonumdakiNeti = (
           WHERE h.uretim_emri_id = ANY($1::int[] || $5::int[]) AND h.kaynak_konum_id = $2 AND h.malzeme_id = $3 AND h.kaynak_statu_id IS NOT DISTINCT FROM $4
          UNION ALL
          SELECT t.uretim_emri_id, t.parti_id, t.kalite_durumu, -t.miktar FROM stok_teslim t
-          WHERE t.durum = 'yolda' AND t.uretim_emri_id = ANY($1::int[] || $5::int[]) AND t.kaynak_konum_id = $2 AND t.malzeme_id = $3 AND t.statu_id IS NOT DISTINCT FROM $4) a
+          WHERE t.durum = 'yolda' AND t.uretim_emri_id = ANY($1::int[] || $5::int[]) AND t.kaynak_konum_id = $2 AND t.malzeme_id = $3 AND t.statu_id IS NOT DISTINCT FROM $4
+         UNION ALL
+         SELECT d.emir, d.parti, d.kalite, d.m FROM ${ARTAN_DEVRI_AKISI_SQL} d
+          WHERE d.emir = ANY($1::int[] || $5::int[]) AND d.konum = $2 AND d.malzeme = $3 AND d.statu = $4) a
          LEFT JOIN unnest($5::int[], $6::int[]) AS x(emir, birim) ON x.emir = a.emir
         GROUP BY 1, a.parti_id, a.kalite)
      SELECT e.parti_id AS "partiId", e.kalite AS "kaliteDurumu", sum(CASE WHEN e.birim IS NULL THEN e.miktar ELSE LEAST(e.miktar, 0) END)::text AS miktar
@@ -656,7 +676,9 @@ export const statudekiEmirPaylari = (db: Db, a: { malzemeId: number; konumId: nu
               WHERE h.malzeme_id = $1 AND h.kaynak_konum_id = $2 AND h.kaynak_statu_id IS NOT DISTINCT FROM $3::int AND h.uretim_emri_id IS NOT NULL
              UNION ALL
              SELECT t.uretim_emri_id, t.parti_id, -t.miktar FROM stok_teslim t
-              WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.kaynak_konum_id = $2 AND t.statu_id IS NOT DISTINCT FROM $3::int AND t.uretim_emri_id IS NOT NULL) x
+              WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.kaynak_konum_id = $2 AND t.statu_id IS NOT DISTINCT FROM $3::int AND t.uretim_emri_id IS NOT NULL
+             UNION ALL
+             SELECT d.emir, d.parti, d.m FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.malzeme = $1 AND d.konum = $2 AND d.statu = $3::int) x
               GROUP BY x.emir, x.parti) n
       GROUP BY n.emir`, [a.malzemeId, a.konumId, a.statuId]);
 // 4989: konumdaki adım hâlinde, verilen partilerin (ve lotsuzun) hareketleri yazılış sırasıyla; emri yazılmamış olan da gelir. Geri alınan hareket ile
@@ -672,7 +694,9 @@ export const konumdakiPartiHareketleri = (
         AND h.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
      UNION ALL
      SELECT NULL, t.parti_id, t.kalite_durumu, t.uretim_emri_id, -t.miktar FROM stok_teslim t
-      WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.kaynak_konum_id = $2 AND t.statu_id IS NOT DISTINCT FROM $3::int) a
+      WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.kaynak_konum_id = $2 AND t.statu_id IS NOT DISTINCT FROM $3::int
+     UNION ALL
+     SELECT d.id, d.parti, d.kalite, d.emir, d.m FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.malzeme = $1 AND d.konum = $2 AND d.statu = $3::int) a
     WHERE a.parti IS NULL OR a.parti = ANY($4::int[]) ORDER BY a.id NULLS LAST, a.emir NULLS LAST, a.m`, [a.malzemeId, a.konumId, a.statuId, [...a.partiler]]);
 // 4883: emrin adım hâline çevirdiği net miktar, istasyon başına. Parça çevrildikten sonra durduğu yere yazılır: önceki istasyondan doğrudan
 // alınan parça aynı harekette yer de değiştirir.
@@ -776,7 +800,10 @@ export const birimlerinLotsuzUrunleri = (
            FROM u JOIN stok_hareketi h ON h.uretim_emri_id = u.emir WHERE h.malzeme_id = ANY($1::int[]) AND h.parti_id IS NULL AND h.kaynak_statu_id IS NOT NULL
          UNION ALL
          SELECT u.birim, u.sira, t.kaynak_konum_id, t.statu_id, t.kalite_durumu, -t.miktar
-           FROM u JOIN stok_teslim t ON t.uretim_emri_id = u.emir WHERE t.durum = 'yolda' AND t.malzeme_id = ANY($1::int[]) AND t.parti_id IS NULL AND t.statu_id IS NOT NULL),
+           FROM u JOIN stok_teslim t ON t.uretim_emri_id = u.emir WHERE t.durum = 'yolda' AND t.malzeme_id = ANY($1::int[]) AND t.parti_id IS NULL AND t.statu_id IS NOT NULL
+         UNION ALL
+         SELECT u.birim, u.sira, d.konum, d.statu, d.kalite, d.m
+           FROM u JOIN ${ARTAN_DEVRI_AKISI_SQL} d ON d.emir = u.emir WHERE d.malzeme = ANY($1::int[]) AND d.parti IS NULL),
        n AS (SELECT birim, sira, konum, statu, kalite, sum(m) AS net FROM akis WHERE konum IS NOT NULL GROUP BY 1, 2, 3, 4, 5),
        d AS (SELECT n.*, n.net + CASE WHEN n.sira = 0 THEN COALESCE((SELECT sum(LEAST(x.net, 0)) FROM n x WHERE x.sira > 0 AND x.konum = n.konum AND x.statu = n.statu AND x.kalite = n.kalite), 0) ELSE 0 END AS duran FROM n)
      SELECT d.birim AS "birimId", d.konum AS "konumId", k.tur AS "konumTuru", d.statu AS "statuId", d.kalite AS "kaliteDurumu", d.duran::text AS emrinki

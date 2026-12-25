@@ -11,6 +11,7 @@ import {
 import { binde, bindenMetin, birikimliMiktar, elleSarfMahsubu, type GelenOrani, sktGecmisMi } from '../kurallar.ts';
 import { devreyeGonderiminiKapat, devreyeLogoUyarilari } from '../devreye-fisi.ts';
 import * as sorgular from '../sorgular.ts';
+import { baskasininArtani } from './artan-kapisi.ts';
 import { birlesenDallar, fasonYariParcasi } from './dis-akis.ts';
 import { firesizIhtiyac } from './elle-payi.ts';
 import { tersCevir } from './hareket.ts';
@@ -55,12 +56,14 @@ async function kaynakSatirlari(db: Db, secilen: readonly Yer[]): Promise<Kaynak[
   return secilen.map((x) => ({ ...ad(x), malzemeId: x.malzemeId, statuId: x.statuId, miktar: bindenMetin(x.alinan) }));
 }
 
-// Kullanılabilir adaylar (tüketim sırasıyla); son kullanma tarihi geçmiş lot müdür onayı ister, önerilmez.
+// Kullanılabilir adaylar (tüketim sırasıyla); son kullanma tarihi geçmiş lot müdür onayı ister, önerilmez. Başka bitmiş işin
+// artanı da onay ister (4985): satırda o kadarı aday değildir.
 export async function girdiAdaylari(db: Db, g: { malzemeId: number; statuId: number | null; konumId: number; uretimEmriId: number; heryer: boolean }): Promise<KaynakAdayi[]> {
   const l = await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, g.konumId, g.uretimEmriId, g.heryer);
   const { partiler } = await sorgular.konumPartiEtiketleri(db, [], l.flatMap((x) => (x.partiId === null ? [] : [x.partiId])));
+  const artan = await baskasininArtani(db, g.malzemeId, g.statuId, g.uretimEmriId);
   return l.filter((x) => x.partiId === null || !sktGecmisMi(partiler.get(x.partiId)?.sonKullanma ?? null, sktBugun()))
-    .map((x) => ({ konumId: x.konumId, partiId: x.partiId, serbest: binde(x.serbest) })).filter((x) => x.serbest > 0n);
+    .map((x) => ({ konumId: x.konumId, partiId: x.partiId, serbest: binde(x.serbest) - artan({ ...x, kaliteDurumu: 'serbest' }) })).filter((x) => x.serbest > 0n);
 }
 
 // Adımın verilen adet için depodan alacağı malzemeler. Pay, önceki adımdan gelen parçayı da taşır; reçetenin statüsüz girdisi depodan gelendir.
@@ -321,7 +324,7 @@ export async function devreyeStokYaz(db: Db, g: DevreyeStokYazimi): Promise<void
   const aciklama = (ek: string): string => `Devreye alma · emir ${emir?.emirNo ?? String(g.uretimEmriId)} · ${ek}`;
   const cikar = async (isEmriId: number, k: Kaynak, sarf: boolean, ek: string): Promise<void> => {
     const miktar = binde(k.miktar);
-    await rezerveyiAsmasin(db, k.malzemeId, k.statuId, g.uretimEmriId, miktar);
+    await rezerveyiAsmasin(db, k.malzemeId, k.statuId, g.uretimEmriId, miktar, { alinan: { konumId: k.konumId, partiId: k.partiId, kalite: 'serbest' } });
     if (await kilitliEksik(db, k, miktar) > 0n) throw cakisma(DEVREYE_STOK_DEGISTI);
     const id = await sorgular.hareketYaz(db, hareket({
       tur: 'cikis', malzemeId: k.malzemeId, miktar: k.miktar, kisiId: g.kisiId, partiId: k.partiId, partiSecimi: k.partiId === null ? null : 'en_eski', kaynakKonumId: k.konumId,

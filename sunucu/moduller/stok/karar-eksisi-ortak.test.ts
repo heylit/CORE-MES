@@ -10,7 +10,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { IstasyonTipi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import type { TeslimCevabi, TeslimGonderGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, TeslimCevabi, TeslimGonderGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi, type HataliKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -20,8 +20,10 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { hareketYaz } from './sorgular.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet } from './servis.ts';
+import { hareket } from './servis/ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
@@ -34,6 +36,28 @@ export interface Teslim { id: number; surum: number }
 export async function lotuBagla(sahip: TestVeritabani['sahip'], partiId: number, uretimEmriId: number): Promise<void> {
   await sahip.sorgu('ALTER TABLE stok_parti DISABLE TRIGGER USER');
   try { await sahip.sorgu('UPDATE stok_parti SET uretim_emri_id = $2 WHERE id = $1', [partiId, uretimEmriId]); } finally { await sahip.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER'); }
+}
+
+// Bitmiş işten artan işlenmiş parça o işin adıyla durur ve onaysız kullanılmaz (4985). Hiçbir işin olmayan parçayı ölçen test, işin yerde kalanını
+// çıkarıp aynı yere işsiz geri yazar; bakiye değişmez.
+export async function sahipsizBirak(vt: TestVeritabani['vt'], uretimEmriId: number, kisiId: number): Promise<void> {
+  // Kalite kararı işin adıyla yazılmamış olabilir; kalanın kalitesi yerdeki satırdan okunur.
+  const l = await vt.sorgu<{ malzemeId: number; konumId: number; partiId: number | null; statuId: number; kalite: KaliteDurumu; miktar: string }>(
+    `WITH net AS (SELECT malzeme_id, konum_id, parti_id, statu_id, sum(m) AS m FROM (
+       SELECT malzeme_id, hedef_konum_id AS konum_id, COALESCE(hedef_parti_id, parti_id) AS parti_id, hedef_statu_id AS statu_id, miktar AS m FROM stok_hareketi WHERE uretim_emri_id = $1
+       UNION ALL SELECT malzeme_id, kaynak_konum_id, parti_id, kaynak_statu_id, -miktar FROM stok_hareketi WHERE uretim_emri_id = $1) x
+     WHERE konum_id IS NOT NULL AND statu_id IS NOT NULL GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0),
+     satir AS (SELECT n.*, b.kalite_durumu, LEAST(b.miktar, n.m - COALESCE(sum(b.miktar) OVER (PARTITION BY b.malzeme_id, b.konum_id, b.parti_id, b.statu_id ORDER BY b.kalite_durumu ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)) AS al
+       FROM net n JOIN stok_bakiye b ON b.malzeme_id = n.malzeme_id AND b.konum_id = n.konum_id AND b.parti_id IS NOT DISTINCT FROM n.parti_id AND b.statu_id = n.statu_id AND b.miktar > 0)
+     SELECT malzeme_id::int AS "malzemeId", konum_id::int AS "konumId", parti_id::int AS "partiId", statu_id::int AS "statuId", kalite_durumu AS kalite, al::text AS miktar FROM satir WHERE al > 0`, [uretimEmriId]);
+  assert.ok(l.length > 0, 'işin yerde kalan parçası yok');
+  await vt.tx(async (db) => {
+    for (const x of l) {
+      const ortak = { malzemeId: x.malzemeId, partiId: x.partiId, miktar: x.miktar, kisiId };
+      await hareketYaz(db, hareket({ ...ortak, tur: 'cikis', cikisNedeni: 'diger', aciklama: 'ORN', uretimEmriId, partiSecimi: x.partiId === null ? null : 'kisi', kaynakKonumId: x.konumId, kaynakStatuId: x.statuId, kaynakKaliteDurumu: x.kalite }));
+      await hareketYaz(db, hareket({ ...ortak, tur: 'giris', girisKaynagi: 'mal_kabul', partiSecimi: x.partiId === null ? null : 'giris', hedefKonumId: x.konumId, hedefStatuId: x.statuId, hedefKaliteDurumu: x.kalite }));
+    }
+  });
 }
 
 // describe içinde bir kez çağrılır: before ve after'ı kendisi kurar.

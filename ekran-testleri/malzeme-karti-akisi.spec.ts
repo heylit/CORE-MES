@@ -47,6 +47,15 @@ test('4706: eski etiketle malzeme alınır, iş kart sormadan başlar ve sayım 
   await page.route('**/api/adimli-emirler/9904/is-emirleri/*/giren-siniri', yanit({ giren: null, sayilan: 0, kesin: false }));
   await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', yanit({ isler: [] }));
   await page.route('**/api/stok/teslim-kutusu/kod-coz?**', yanit(kartCevabi));
+  // Terminal her üretim kaydından sonra listeyi yeniden okur (başka testin aynı istasyondaki kaydı dahil). Sunucunun listesinde ORN teslim
+  // yoktur; açık kutu onu "artık bu listede değil" sayar ve "Teslim al" düğmesi "Tamam" olur.
+  let listeOkundu = 0;
+  await page.route((u) => u.pathname === '/api/stok/teslim-kutusu', async (r) => {
+    const c = await r.fetch();
+    const govde = await c.json() as { gelenler: unknown[] };
+    await r.fulfill({ response: c, json: { ...govde, gelenler: alinan.length === 0 ? [teslim] : [] } });
+    listeOkundu += 1;
+  });
   await page.route('**/api/stok/teslimler/72/teslim-al', (r) => { alinan.push(r.request().postDataJSON()); return r.fulfill({ json: { teslim: { ...teslim, durum: 'teslim', alinan: '10', surum: 2 } } }); });
 
   await ac('/uretim-terminali');
@@ -57,6 +66,9 @@ test('4706: eski etiketle malzeme alınır, iş kart sormadan başlar ve sayım 
   const kutu = page.getByRole('dialog', { name: 'Teslim alıyor musun?' });
   await expect(kutu).toBeVisible();
   expect(alinan, 'okutmak teslim almaz').toEqual([]);
+  const once = listeOkundu;
+  await page.evaluate(() => { window.dispatchEvent(new CustomEvent('arkon-kuyruk-bitti')); });
+  await expect.poll(() => listeOkundu, 'kutu açıkken liste yeniden okunur').toBeGreaterThan(once);
   await kutu.getByRole('button', { name: 'Teslim al', exact: true }).click();
   await expect(page.getByText(/10 adet alındı · İş emri açıldı/).first()).toBeVisible();
   expect(alinan).toEqual([{ surum: 1, alinan: '10' }]);
@@ -71,4 +83,6 @@ test('4706: eski etiketle malzeme alınır, iş kart sormadan başlar ve sayım 
   await expect(page.getByText(/refakat/i)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
+  // Terminal listeyi son kayıttan sonra da okur; bitişte yoldaki okuma denemeyi düşürmesin.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

@@ -10,7 +10,7 @@ import { type PartiBelgesi, type SiparisIrsaliyeleriCevabi, type SonParti } from
 import { kayitlaraBagliBelgeler, kayittakiBelgeDosyasi } from '../../belge-merkezi/disari.ts';
 import { malzemeAra, malzemeOzeti } from '../../malzemeler/disari.ts';
 import { degerlemeKgFiyatlari, malKabulFiyatlari } from '../../satin-alma/disari.ts';
-import { acikEmirler, emirDurumlari, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, fasonIsEmirleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { acikEmirKimlikleri, emirDurumlari, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, fasonIsEmirleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../../projeler/disari.ts';
 import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, alisFiyatlari, emirsizCikisTutari as cikisTutari, DEGER_GRUPLARI, stoklanirMi, ihtiyacToplami, adetMiktari, fasonGonderimiEksikMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -101,7 +101,7 @@ export async function stokOzeti(db: Db, islemler: readonly string[]): Promise<St
 // Emirler aynı malzemeleri paylaşır: bakiye ve kart özeti tek okuma işleminde bir kez okunur (hesap aynı, sorgu azalır).
 async function eksikEmirSayisi(db: Db): Promise<number> {
   const onbellek: TamamlamaOnbellegi = { bakiye: new Map(), ozet: new Map() };
-  const ids = (await acikEmirler(db)).map((e) => e.id);
+  const ids = (await acikEmirKimlikleri(db)).map((e) => e.id);
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, ids);
   const verilenler = await ihtiyacaVerilen(db, ids);
   let n = 0;

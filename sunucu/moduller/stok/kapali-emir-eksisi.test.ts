@@ -84,7 +84,7 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
     await ret(yolla(a.id, 1, l, { istasyonId: ist.id }), 0);
     await alindi(t, 1);
     await ret(yolla(a.id, 1, l, { istasyonId: ist.id }), 0);
-    assert.deepEqual([await bakiye(yer.freze.konum, null), await paylar(l, ist.konum)], [-1, [[b.id, 3], [null, 1]]]);
+    assert.deepEqual([await bakiye(yer.freze.konum, null), await paylar(l, ist.konum)], [-1, [[b.id, 3], [c.id, 1]]]);
   });
   test('K6: aynı satırda eksisi olan iki bitmiş iş kendi parçasını gönderir, ikisinin eksisi de kapanır', async () => {
     const ist = await istasyon('talasli');
@@ -127,10 +127,11 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
     for (const e of [a.id, kol]) await durumYaz(e, 'bitti');
     assert.equal(await bakiye(yer.freze.konum, null), -4);
     await ret(yolla(kol, 1, l3, { istasyonId: ist.id }), 0);
-    // Geldiği işin parçası başka satırdadır; bu satırdaki sahipsiz parça kolun değildir.
+    // Geldiği işin parçası başka satırdadır; bu satırdaki parça başka bitmiş işin artanıdır.
     const l4 = await lotAc(ist.konum, 1);
-    await durumYaz((await isAc(1, ist, l4)).id, 'iptal');
-    assert.deepEqual(await paylar(l4, ist.konum), [[null, 1]]);
+    const oteki = await isAc(1, ist, l4);
+    await durumYaz(oteki.id, 'iptal');
+    assert.deepEqual(await paylar(l4, ist.konum), [[oteki.id, 1]]);
     assert.equal(await kapaliEmrinPayi(o().vt, yer.hm, statu.get(10)!, kol, { konumId: ist.konum, partiId: l4, kalite: 'serbest' }), 0n);
     await alindi(await gecti(yolla(a.id, 2, l1, { istasyonId: ist.id })), 2);
     await alindi(await gecti(yolla(kol, 2, l2, { istasyonId: ist.id })), 2);
@@ -238,7 +239,7 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
       await denge();
     });
   }
-  test('K13, K14: açık işte tek ek okuma; bitmiş iş başka ayrılan yokken de eksisi durdukça fazlasını gönderemez; eksi kapanınca artanı gidebilir', async () => {
+  test('K13, K14: açık işte sabit sayıda ek okuma; bitmiş iş başka ayrılan yokken de eksisi durdukça fazlasını gönderemez; eksi kapanınca artanı gidebilir', async () => {
     const { a, b, ist, l1 } = await kapaliVeAcik({ a: 3, sayilan: 1 });
     const olc = async (e: number, yer2: boolean): Promise<number> => {
       let s = 0;
@@ -246,10 +247,11 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
         const d = Reflect.get(h, ad, alici) as unknown;
         return typeof d !== 'function' ? d : (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') s += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
       } });
-      await rezerveyiAsmasin(sayan, yer.hm, statu.get(10)!, e, 1000n, yer2 ? { yerDegistirir: { konumId: ist.konum, partiId: l1, kalite: 'serbest' } } : {});
+      await rezerveyiAsmasin(sayan, yer.hm, statu.get(10)!, e, 1000n, { [yer2 ? 'yerDegistirir' : 'alinan']: { konumId: ist.konum, partiId: l1, kalite: 'serbest' } } as Parameters<typeof rezerveyiAsmasin>[5]);
       return s;
     };
-    assert.equal(await olc(b.id, true), await olc(b.id, false) + 1);
+    // Yerde bitmiş işin parçası dururken artanın hesabı (4985) sabit sayıda okuma ekler; sayı parçayla ve işle büyümez.
+    assert.deepEqual([await olc(b.id, true), await olc(b.id, false)], [13, 12]);
     await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND statu_id = $3', [yer.hm, b.id, statu.get(10)]);
     await ret(yolla(a.id, 2, l1, { istasyonId: ist.id }), 1);
     const t = await gecti(yolla(a.id, 1, l1, { istasyonId: ist.id }));
@@ -330,7 +332,7 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
   });
   test('E10: yer değiştirmeyen çıkışta bitmiş işin sınırı değişmez', async () => {
     const { a, ist, l1 } = await kapaliVeAcik();
-    await assert.rejects(rezerveyiAsmasin(o().vt, yer.hm, statu.get(10)!, a.id, 1000n), /ayrılmamış 0 var/u);
+    await assert.rejects(rezerveyiAsmasin(o().vt, yer.hm, statu.get(10)!, a.id, 1000n, { alinan: { konumId: ist.konum, partiId: l1, kalite: 'serbest' } }), /ayrılmamış 0 var/u);
     await rezerveyiAsmasin(o().vt, yer.hm, statu.get(10)!, a.id, 1000n, { yerDegistirir: { konumId: ist.konum, partiId: l1, kalite: 'serbest' } });
   });
   test('K11, Z1: iki ekran aynı anda gönderir; biri geçer, öteki işin parçası çıkmaz', async () => {

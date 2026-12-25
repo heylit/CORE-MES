@@ -12,19 +12,19 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const RAPOR: MrpIhtiyaciCevabi = {
   hesaplanan: '2026-11-01T09:00:00.000Z', stokGorunur: true, satinAlmaGorunur: true, urunsuzEmir: 1,
   satirlar: [
-    { malzeme: { id: 1, kod: 'YM-1', ad: 'Gövde', tur: 'yarimamul', birim: 'adet' }, brut: 24, serbest: 8, acikSiparis: 0, net: 16, emniyetPayi: null,
+    { malzeme: { id: 1, kod: 'YM-1', ad: 'Gövde', tur: 'yarimamul', birim: 'adet' }, brut: 24, serbest: 8, disarida: 0, acikSiparis: 0, net: 16, emniyetPayi: null,
       ihtiyacTarihi: '2026-11-04', eksikTarihi: '2026-11-04', emirler: ['E-1', 'E-2'], acilanlar: [], acildi: true,
       revizyon: { yururlukte: 'C', farkli: 4, farkliRevizyonlar: ['B'], bilinmiyor: 2 }, hazirLotlar: [] },
-    { malzeme: { id: 2, kod: 'HM-1', ad: 'Çubuk', tur: 'hammadde', birim: 'kg' }, brut: 186.5, serbest: 42, acikSiparis: 100, net: 44.5, emniyetPayi: 0,
+    { malzeme: { id: 2, kod: 'HM-1', ad: 'Çubuk', tur: 'hammadde', birim: 'kg' }, brut: 186.5, serbest: 42, disarida: 0, acikSiparis: 100, net: 44.5, emniyetPayi: 0,
       ihtiyacTarihi: '2026-11-03', eksikTarihi: '2026-11-05', emirler: ['E-1'], acilanlar: [{ id: 1, kod: 'YM-1' }], acildi: false, revizyon: null, hazirLotlar: [] },
-    { malzeme: { id: 3, kod: 'TM-1', ad: 'Rulman', tur: 'ticari_mal', birim: 'adet' }, brut: 4, serbest: 10, acikSiparis: 0, net: 0, emniyetPayi: null,
+    { malzeme: { id: 3, kod: 'TM-1', ad: 'Rulman', tur: 'ticari_mal', birim: 'adet' }, brut: 4, serbest: 10, disarida: 0, acikSiparis: 0, net: 0, emniyetPayi: null,
       ihtiyacTarihi: null, eksikTarihi: null, emirler: ['E-3'], acilanlar: [], acildi: false, revizyon: null, hazirLotlar: [] },
   ],
 };
 
 // 1545 a: sunucu görmeyene alanları null yollar.
 const gizle = (stok: boolean, sa: boolean): MrpIhtiyaciCevabi => ({ ...RAPOR, stokGorunur: stok, satinAlmaGorunur: sa, satirlar: RAPOR.satirlar.map((s) => ({
-  ...s, serbest: stok ? s.serbest : null, emniyetPayi: stok ? s.emniyetPayi : null, acikSiparis: sa ? s.acikSiparis : null,
+  ...s, serbest: stok ? s.serbest : null, disarida: stok ? s.disarida : null, emniyetPayi: stok ? s.emniyetPayi : null, acikSiparis: sa ? s.acikSiparis : null,
   net: stok && sa ? s.net : null, eksikTarihi: stok && sa ? s.eksikTarihi : null, revizyon: stok ? s.revizyon : null,
 })) });
 
@@ -63,6 +63,15 @@ describe('malzeme ihtiyacı ekranı', () => {
     const not = screen.getByText(/UL-ORN-1 OP20'de 40 adet hazır, brütten düşüldü/).closest('.tc-mrp-sayi-not')!;
     expect(not.querySelector('.tc-mrp-sayi-not-ek')?.textContent).toBe('E-1');
     expect(screen.getAllByText(/UL-ORN-1/).length).toBe(1);
+    expect(document.querySelectorAll('.tc-mrp-sayi-not').length).toBe(3);
+  });
+
+  it('4889 F31: işlerin fasonda duran malzemesi serbestin altında "Ayrıca fasonda 10" yazar; stok görmeyende yok', async () => {
+    const r = { ...RAPOR, satirlar: RAPOR.satirlar.map((s, i) => (i === 1 ? { ...s, disarida: 10 } : s)) };
+    ciz(r);
+    await ac();
+    await screen.findByText('HM-1');
+    expect(screen.getByText('Ayrıca fasonda 10')).toBeTruthy();
     expect(document.querySelectorAll('.tc-mrp-sayi-not').length).toBe(3);
   });
 
