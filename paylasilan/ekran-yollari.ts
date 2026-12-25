@@ -18,7 +18,7 @@ const MENUDE_OLMAYAN_YOLLAR: readonly string[] = [
   '/degisiklik-yonetimi/degisiklikler/emirler/:id', '/degisiklik-yonetimi/degisiklikler/talepler/:id', '/degisiklik-yonetimi/emirler/:id',
   '/degisiklik-yonetimi/konfigurasyon/:malzemeId', '/degisiklik-yonetimi/talepler/:id',
   '/denetim-hazirlik/yeni', '/denetim-hazirlik/yeni/:gorunum',
-  '/etiket-merkezi/bas', '/etiket-merkezi/baskilar', '/etiket-merkezi/deneme',
+  '/etiket-merkezi/bas', '/etiket-merkezi/baskilar', '/etiket-merkezi/deneme', '/etiket-merkezi/etiketler', '/etiket-merkezi/otomatik', '/etiket-merkezi/sablonlar',
   '/finans/kayitlar/fatura-eslemesi/:belgeId', '/finans/yeni', '/finans/yeni/:bolum',
   '/formlar/:id', '/formlar/kayitlar/:id',
   '/geometri/:calisma',
