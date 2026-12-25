@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { before, describe, test } from 'node:test';
+import type { DalAdimi } from './elle-payi-ortak.test.ts';
+import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.ts';
+
+// 5072: adet başına miktarı üç haneye sığmayan malzemede (1,6666 kg; 5 kg / 3 parça) bölünen her iş kendi toplamını yukarı yuvarlar. Stok işin
+// ihtiyacı kadarsa son sayım 0,001 kg eksik diye durmaz, eksi yazılmaz, uyarı çıkmaz.
+const ADET = 9;
+const DAL: DalAdimi[] = [
+  { op: 10, dal: 'A', oncul: [], ham: '5', carpan: 3 }, { op: 20, dal: 'A', oncul: [10], carpan: 3 },
+  { op: 40, dal: 'B', oncul: [], ikinci: '2' }, { op: 60, oncul: [20, 40] },
+];
+describe('5072 bölünmüş işte yuvarlama eksiği (gerçek PostgreSQL)', () => {
+  const t = hataliElleOrtami('stok_yuvarlama_eksigi');
+  const { kanalSec, kur, dagit, kalaniSay, karar, hataliylaBitir, say, sayimYaz, basla, bitir, denkMi, verildi, stok, toplam } = t;
+  before(() => { kanalSec('ret'); });
+
+  for (const kanal of ['ret', 'terminal'] as const) for (const bol of [[2, 2, 5], [1, 1, 1, 6], [4, 5]]) test(`${bol.join(' + ')} partiye dağıtılır (${kanal})`, async () => {
+    kanalSec(kanal);
+    try {
+      const x = await kur({ birAdet: '1.6666', stok: '15' });
+      const p = await dagit(x.id, bol);
+      for (const [i, e] of p.entries()) await kalaniSay(e, bol[i]!);
+      await denkMi(x);
+    } finally { kanalSec('ret'); }
+  });
+  for (const k of ['kabul', 'rework'] as const) for (const n of [1, 2, 4]) test(`${String(n)} hatalı parça kola ayrılır, ${k}`, async () => {
+    const x = await kur({ birAdet: '1.6666', stok: '15' });
+    const [h] = await hataliylaBitir(x.id, ADET - n, n) as [Ayrilan];
+    await karar(h, k);
+    if (k === 'rework') await kalaniSay(h.kol, n);
+    await kalaniSay(x.id, ADET);
+    await denkMi(x);
+  });
+  for (const k of ['kabul', 'rework'] as const) for (const n of [1, 10]) test(`dallı işte 27 parçanın ${String(n)} tanesi, ${k}`, async () => {
+    const x = await kur({ adimlar: DAL });
+    const [h] = await hataliylaBitir(x.id, 27 - n, n) as [Ayrilan];
+    await karar(h, k);
+    if (k === 'rework') await kalaniSay(h.kol, n);
+    await say(x.id, 27, 0, 20); await say(x.id, ADET, 0, 40); await say(x.id, ADET, 0, 60);
+    await denkMi(x); await denkMi(x, 0, x.ikinci);
+  });
+  test('hammadde elle verilmiş, 2 + 2 + 5 parti', async () => {
+    const x = await kur({ birAdet: '1.6666', stok: '15' });
+    await verildi(x, '15');
+    const p = await dagit(x.id, [2, 2, 5]);
+    for (const [i, e] of p.entries()) await kalaniSay(e, [2, 2, 5][i]!);
+    await denkMi(x);
+  });
+  test('hurda ayrı yuvarlanır: bölünmemiş işte 7 sağlam 2 hurda, dağıtılmış işte her partide 1 hurda', async () => {
+    const x = await kur({ birAdet: '1.6666', stok: '15' });
+    await say(x.id, 7, 2);
+    assert.equal((await stok(x.ham)).null, undefined);
+    await kalaniSay(x.id, 7);
+    await denkMi(x);
+    const y = await kur({ birAdet: '1.6666', stok: '15' });
+    for (const [i, e] of (await dagit(y.id, [2, 2, 5])).entries()) { const n = [2, 2, 5][i]! - 1; await say(e, n, 1); await kalaniSay(e, n); }
+    await denkMi(y);
+  });
+  test('son partinin sayımı azaltılır ve yeniden sayılır: stok aynı yere döner', async () => {
+    const x = await kur({ birAdet: '1.6666', stok: '15' });
+    const [a, b, c] = await dagit(x.id, [2, 2, 5]) as [number, number, number];
+    await say(a, 2); await say(b, 2);
+    await basla(c); await sayimYaz(c, 4);
+    const once = await stok(x.ham);
+    await sayimYaz(c, -3); await sayimYaz(c, 3);
+    assert.deepEqual(await stok(x.ham), once);
+    await bitir(c);
+    for (const [e, n] of [[a, 2], [b, 2], [c, 5]] as const) await kalaniSay(e, n);
+    await denkMi(x);
+  });
+
+  test('gerçek eksik durdurur: birimi kesirli malzemede 0,01 kg, birimi tam olan malzemede 0,001 kg', async () => {
+    const eksik = async (g: { birAdet: string; stok: string }, bol: number[] | null): Promise<void> => {
+      const x = await kur(g);
+      const p = bol === null ? [x.id] : await dagit(x.id, bol);
+      await assert.rejects(async () => { for (const [i, e] of p.entries()) await kalaniSay(e, bol?.[i] ?? ADET); }, /eksik/);
+      assert.ok(await toplam(x.ham) >= 0);
+    };
+    await eksik({ birAdet: '1.6666', stok: '14.99' }, [2, 2, 5]);
+    await eksik({ birAdet: '1.6666', stok: '14.99' }, null);
+    await eksik({ birAdet: '5', stok: '44.999' }, [2, 2, 5]);
+  });
+});
