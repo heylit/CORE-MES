@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { describe, test } from 'node:test';
-import { Worker } from 'node:worker_threads';
+import { promisify } from 'node:util';
 import { ISCI_BELLEK_SINIRI_MB, ISCI_HAVUZU, beklerkenBitti, hataSonucu, hesapBasladi, isciSinirlari, isciYeriIste, planHesapDurumu, yerHavuzu } from './isci-izleme.ts';
 import { teklifDenemesi } from './teklif-denemesi.ts';
 
@@ -20,9 +21,16 @@ describe('plan iş parçacığı izlemesi', () => {
   });
 
   test('bellek sınırını aşan iş parçacığı yalnız kendisi ölür, süreç sürer ve hata bellek olarak sınıflanır', async () => {
-    const isci = new Worker('const a = []; for (;;) a.push(new Array(1e6).fill(1));', { eval: true, resourceLimits: { ...isciSinirlari(), maxOldGenerationSizeMb: 32 } });
-    const hata = await new Promise<unknown>((coz) => { isci.once('error', coz); });
-    assert.equal(hataSonucu(hata), 'bellek');
+    // Süreç düzeyindeki --max-old-space-size işçinin kendi sınırını geçersiz kılar; ortamdan gelmesin diye deneme ayrı süreçte koşar.
+    const { NODE_OPTIONS: _, ...ortam } = process.env;
+    const deneme = `
+      import { Worker } from 'node:worker_threads';
+      import { hataSonucu, isciSinirlari } from ${JSON.stringify(new URL('./isci-izleme.ts', import.meta.url).href)};
+      const isci = new Worker('const a = []; for (;;) a.push(new Array(1e6).fill(1));', { eval: true, resourceLimits: { ...isciSinirlari(), maxOldGenerationSizeMb: 32 } });
+      const hata = await new Promise((coz) => { isci.once('error', coz); });
+      console.log('süreç sürüyor: ' + hataSonucu(hata));`;
+    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', deneme], { env: ortam });
+    assert.equal(stdout.trim(), 'süreç sürüyor: bellek');
     assert.equal(hataSonucu(new Error('x')), 'hata');
     assert.equal(ISCI_BELLEK_SINIRI_MB, 2048);
   });
