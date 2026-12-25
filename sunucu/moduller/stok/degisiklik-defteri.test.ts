@@ -61,7 +61,8 @@ describe('stok ayarı ve konum değişiklik defteri (göç 20261030169000) (ger�
   test('konum pasife alma düşer', async () => {
     await kisiyle((db) => db.sorgu('UPDATE stok_konum SET aktif = false WHERE id = $1', [konum]));
     const satirlar = await defter('stok_konum', { id: konum });
-    assert.deepEqual(satirlar.map((s) => [s.islem, s.kisi_id]), [['guncelle', yonetici]]);
-    assert.deepEqual(satirlar[0]?.alanlar.aktif, { eski: true, yeni: false });
+    // Açılış da deftere düşer (5047); kurulumdaki ekleme kişisizdir.
+    assert.deepEqual(satirlar.map((s) => [s.islem, s.kisi_id]), [['ekle', null], ['guncelle', yonetici]]);
+    assert.deepEqual(satirlar[1]?.alanlar.aktif, { eski: true, yeni: false });
   });
 });

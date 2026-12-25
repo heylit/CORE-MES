@@ -84,6 +84,14 @@ describe('Depo ve konumlar (4604: iki sekme)', () => {
     expect(await sekmeAdlari('Depo ve konumlar bölümleri')).toEqual(['Konumlar', 'Depo haritası']);
   });
 
+  it('5047: Konumlar tablosu konumu açanı ve son düzenleyeni yazar', async () => {
+    const satir = { ...KONUM.konum, yer: null, ilkMalzemeAd: null, malzemeSayisi: 0, iz: { acan: { ad: 'Deneme Açan', zaman: '2026-12-01T09:00:00+03:00' }, duzenleyen: { ad: 'Deneme Düzenleyen', zaman: '2026-12-02T10:30:00+03:00' } } };
+    sunucuKur(OKUYUCU, { ...DEPO_YOLLARI, 'GET /stok/konumlar': () => json(200, sayfa([satir])) });
+    ac('/stok/depo');
+    expect(await screen.findByTitle('Açan: Deneme Açan, 01.12.2026 09:00')).toBeTruthy();
+    expect(screen.getByTitle('Düzenleyen: Deneme Düzenleyen, 02.12.2026 10:30')).toBeTruthy();
+  });
+
   it.each([
     ['fason', 'Konumlar', '/stok/konumlar?tur=fason'],
     ['malzemeler', 'Konumlar', '/stok/konumlar'],

@@ -16,7 +16,9 @@ import {
   zemin as haritaZemini, bolumHucreBoylari,
 } from '../../atolye/disari.ts';
 import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, konumKapatmaRetNedeni, konumPasifEngeli, SON_KARANTINA_UYARISI, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI } from '../kurallar.ts';
+import { defterIzleri } from '../../denetim/disari.ts';
 import { aktifIstasyonlar } from '../../istasyonlar/disari.ts';
+import { kayitIzleri } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import * as sorgular from '../sorgular.ts';
 import { istasyonKonumunuSil } from '../sorgular/depo/sorgular.ts';
@@ -45,6 +47,9 @@ export async function depoAmbariDegistir(
   return { depolar: await sorgular.depolar(db), uyari };
 }
 
+// 5047: konum satırı kişi tutmaz, açan ve düzenleyen defterden okunur. Sayım konumu düzenlemek değildir (Son sayım sütunu ayrıdır).
+const DUZENLEME_SAYILMAYAN = ['son_sayim'] as const;
+
 export function konumListesi(db: Db, s: KonumlarListesi): Promise<SayfaliListe<KonumListeSatiri>> {
   const suzgec = { tur: s.tur, rafId: s.rafId, metin: s.metin };
   return sayfaliListe(s, {
@@ -55,9 +60,10 @@ export function konumListesi(db: Db, s: KonumlarListesi): Promise<SayfaliListe<K
       const { konumKaresi } = await zeminDurumu(db);
       const ilk = new Map((await sorgular.konumIlkMalzemeleri(db, satirlar.map((k) => k.id))).map((m) => [m.konumId, m]));
       const ad = await adlar(db, [...new Set([...ilk.values()].map((m) => m.malzemeId))]);
-      return satirlar.map((k) => {
+      const izler = await kayitIzleri(db, await defterIzleri(db, 'stok_konum', satirlar.map((k) => ({ id: k.id })), DUZENLEME_SAYILMAYAN));
+      return satirlar.map((k, i) => {
         const y = konumKaresi.get(k.id), m = ilk.get(k.id);
-        return { ...k, yer: y ? `${y.bolumKod} ${y.aralik}` : null, ilkMalzemeAd: m ? ad.get(m.malzemeId) ?? `Kart ${m.malzemeId}` : null, malzemeSayisi: m?.sayi ?? 0 };
+        return { ...k, yer: y ? `${y.bolumKod} ${y.aralik}` : null, ilkMalzemeAd: m ? ad.get(m.malzemeId) ?? `Kart ${m.malzemeId}` : null, malzemeSayisi: m?.sayi ?? 0, iz: izler[i] };
       });
     },
   });
