@@ -313,6 +313,13 @@ export const hurdaKararlari = (db: Db, emirIdleri: readonly number[]): Promise<{
        FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri k ON k.id = h.kalite_is_emri_id
       WHERE k.uretim_emri_id = ANY($1::int[]) AND h.karar = 'hurda' AND h.iptal_zamani IS NULL`, [[...emirIdleri]]);
 
+// Hatalı parça için eklenen kalite ve rework adımları ile parçanın ayrıldığı hatalı adım (kol açılmadıysa ikisi aynı emirdedir).
+export const araAdimKokleri = (db: Db, emirIdleri: readonly number[]): Promise<{ isEmriId: number; hataliIsEmriId: number }[]> =>
+  db.sorgu(
+    `SELECT DISTINCT k.id AS "isEmriId", h.is_emri_id AS "hataliIsEmriId"
+       FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri k ON k.id IN (h.kalite_is_emri_id, h.rework_is_emri_id)
+      WHERE k.uretim_emri_id = ANY($1::int[]) AND h.iptal_zamani IS NULL ORDER BY 1, 2`, [[...emirIdleri]]);
+
 // 4823: verilen kollar ve onlardan ayrılanlar: kolun kolu ya da kolda yine hatalı çıkanın kolu (son adımda kardeş açılır, üstü kol değildir).
 export const kollarVeAltlari = async (db: Db, kollar: readonly number[]): Promise<number[]> =>
   kollar.length === 0 ? [] : (await db.sorgu<{ id: number }>(
