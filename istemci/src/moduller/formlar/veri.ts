@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { FormAraCevabi, TasarimRolleriCevabi, FormAyariCevabi, KategorilerCevabi, KayitBaglami, KayitCevabi, KayitListesiCevabi, NumaraCevabi, SablonListesiCevabi, SablonTasarimCevabi, TemelSablonlarCevabi, YayinlanmisSablonCevabi } from '#paylasilan/sozlesme/formlar.ts';
+import type { DisKaynakAyrintisi, DisKaynaklarCevabi } from '#paylasilan/sozlesme/dis-kaynak.ts';
 import type { YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimSecenekleri } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -63,5 +64,8 @@ export const useSiradakiNo = (kategoriId: number | null) => useQuery({
 export const useBelgeler = (etkin = true) => useQuery({ queryKey: anahtarlar.belgeler, queryFn: () => api.get<YonetimBelgeleriCevabi>('/yonetim-belgeleri'), enabled: etkin });
 export const useBelge = (id: number) => useQuery({ queryKey: anahtarlar.belge(id), queryFn: () => api.get<YonetimBelgesiAyrintisi>(`/yonetim-belgeleri/${String(id)}`) });
 export const useBelgeSecenekleri = () => useQuery({ queryKey: anahtarlar.belgeSecenekleri, queryFn: () => api.get<YonetimSecenekleri>('/yonetim-belgeleri/secenekler') });
+// 4886 D4b: mevzuat ve standart; tam metin tutulmaz, resmî sayfanın adresi ve kontrolleri vardır.
+export const useDisKaynaklar = (etkin = true) => useQuery({ queryKey: anahtarlar.disKaynaklar, queryFn: () => api.get<DisKaynaklarCevabi>('/dis-kaynaklar'), enabled: etkin });
+export const useDisKaynak = (id: number) => useQuery({ queryKey: anahtarlar.disKaynak(id), queryFn: () => api.get<DisKaynakAyrintisi>(`/dis-kaynaklar/${String(id)}`) });
 
 export const useFormAyari = () => useQuery({ queryKey: anahtarlar.ayar, queryFn: () => api.get<FormAyariCevabi>('/formlar/tasarim/ayar') });

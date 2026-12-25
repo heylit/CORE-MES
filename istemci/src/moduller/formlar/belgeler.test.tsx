@@ -113,7 +113,7 @@ describe('kütüphanede belgeler', () => {
     yetki.liste = HAZIRLAR;
     kur('/formlar', [belge(1, { ad: 'ORN-A' }), belge(2, { ad: 'ORN-Z', gozdenGecirme: '2026-01-02', gozdenGecirmeGecti: true, bolumId: 2, bolum: 'ORN-Üretim' })]);
     const yazi = (await tablo()).textContent;
-    expect(yazi.indexOf('Gözden geçirme günü geçenler')).toBeGreaterThan(-1);
+    expect(yazi.indexOf('Gözden geçirme ya da kontrol günü geçenler')).toBeGreaterThan(-1);
     expect(yazi.indexOf('ORN-Z')).toBeLessThan(yazi.indexOf('ORN-A'));
   });
 });

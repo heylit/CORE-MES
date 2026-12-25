@@ -115,12 +115,26 @@ const AYRINTI = {
   belge: BELGELER[0], gizlilik: null, gorenRoller: [], kaldirma: null, yetki: { hazirlar: true, yayimlar: true }, yayimlayanVar: true,
   surumler: [{ ...SURUM, id: 72, durum: 'onay-bekliyor', revNo: '03', revTarihi: '2026-12-01', neDegisti: 'ORN-Saklama süreleri eklendi', yayimlayan: null, yayimlandi: null }, SURUM, { ...SURUM, id: 70, durum: 'eski', revNo: '01', neDegisti: null }],
 };
+const MEVZUAT_ORTAK = { yayin: 'ORN-RG 04.01.2003 / 1', durum: 'yururlukte', aralikAy: 6, sonKontrol: null, sonrakiKontrol: '2027-02-03', gecti: false, etkiBekliyor: false, surum: 2 };
+const MEVZUAT = [
+  { ...MEVZUAT_ORTAK, id: 81, tur: 'yonetmelik', numara: 'ORN-25311', ad: 'ORN-Makine ve iş ekipmanlarının güvenli kullanımı ile ilgili uzun adlı yönetmelik', bolumler: [1, 2], sonKontrol: '2026-01-02', sonrakiKontrol: '2026-07-02', gecti: true, etkiBekliyor: true },
+  { ...MEVZUAT_ORTAK, id: 82, tur: 'standart', numara: 'ORN-9001', ad: 'ORN-Kalite yönetim sistemi standardı', bolumler: [] },
+];
+const MEVZUAT_AYRINTISI = {
+  kaynak: MEVZUAT[0], yayimlayan: 'ORN-Kurum', baglanti: `https://ornek.test/${'mevzuat/'.repeat(20)}metin`, bolumAdlari: ['ORN-Kalite', 'ORN-İnsan Kaynakları'], kaldirma: null, hazirlar: true,
+  kontroller: [
+    { id: 92, sonuc: 'degismis', tarih: '2026-01-02', aciklama: 'ORN-Ek 2 değişti: yıllık muayene aralığı kısaldı, kayıt süresi uzadı', kisi: 'ORN-Kontrol Eden', zaman: '2026-01-02T09:00:00+03:00' },
+    { id: 91, sonuc: 'ayni', tarih: '2025-07-02', aciklama: null, kisi: 'ORN-Kontrol Eden', zaman: '2025-07-02T09:00:00+03:00' },
+  ],
+};
 // En küçük geçerli PDF: tek boş sayfa.
 const PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n';
 async function sahteBelgeler(page: Page): Promise<void> {
   await sahteUclar(page);
   await page.route('**/api/yonetim-belgeleri', (r) => r.fulfill({ json: { belgeler: BELGELER, yetki: { hazirlar: true, yayimlar: true }, yayimlayanVar: true } }));
   await page.route('**/api/yonetim-belgeleri/secenekler', (r) => r.fulfill({ json: { bolumler: BOLUMLER.kategoriler.map(({ id, kod, ad }) => ({ id, kod, ad })), roller: [{ id: 5, ad: 'ORN-Müdür' }] } }));
+  await page.route('**/api/dis-kaynaklar', (r) => r.fulfill({ json: { kaynaklar: MEVZUAT, hazirlar: true } }));
+  await page.route('**/api/dis-kaynaklar/81', (r) => r.fulfill({ json: MEVZUAT_AYRINTISI }));
   await page.route('**/api/yonetim-belgeleri/61', (r) => r.fulfill({ json: AYRINTI }));
   await page.route('**/api/yonetim-belgeleri/61/surumler/*/dosya', (r) => r.fulfill({ contentType: 'application/pdf', body: PDF }));
 }
@@ -129,7 +143,7 @@ test('prosedür ve talimatlar formlarla aynı kütüphanede: tür süzgeci ayır
   await sahteBelgeler(page);
   await ac('/formlar');
   await expect(page.getByText('ORN-Uygunsuzluk Formu')).toBeVisible();
-  await expect(page.getByText('Gözden geçirme günü geçenler')).toBeVisible();
+  await expect(page.getByText('Gözden geçirme ya da kontrol günü geçenler')).toBeVisible();
   await tasmaYok(page);
   await page.getByRole('combobox', { name: 'Tür' }).selectOption('prosedur');
   await expect(page.getByText('ORN-Uygunsuzluk Formu')).toHaveCount(0);
@@ -148,5 +162,23 @@ test('belge sayfası: onay bekleyen sürüm, eski sürümde GEÇERSİZ, yayımla
   await page.getByRole('button', { name: 'Yayımla', exact: true }).click();
   const pencere = page.getByRole('dialog', { name: 'Yayımlansın mı?' });
   await expect(pencere.getByText(/Rev 02 geçersiz olur/)).toBeVisible();
+  await tasmaYok(page);
+});
+
+test('mevzuat formlarla aynı kütüphanede ve kendi sayfasında: bağlantı, kontroller, kontrol penceresi; sayfa taşmaz', async ({ page, ac }) => {
+  await sahteBelgeler(page);
+  await ac('/formlar');
+  await page.getByRole('combobox', { name: 'Tür' }).selectOption('standart');
+  await expect(page.getByText('ORN-Kalite yönetim sistemi standardı')).toBeVisible();
+  await expect(page.getByText('ORN-Uygunsuzluk Formu')).toHaveCount(0);
+  await tasmaYok(page);
+  await ac('/formlar/mevzuat/81');
+  await expect(page.getByRole('link', { name: /Resmî sayfayı aç/ })).toBeVisible();
+  await expect(page.getByText('Metin değişti, etkisi değerlendirilecek')).toBeVisible();
+  await tasmaYok(page);
+  await page.getByRole('button', { name: 'Kontrol ettim' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Kontrol ettim' });
+  await pencere.getByLabel(/Sonuç/).selectOption('degismis');
+  await expect(pencere.getByLabel(/Ne değişmiş/)).toBeVisible();
   await tasmaYok(page);
 });

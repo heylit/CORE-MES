@@ -8,6 +8,7 @@ import {
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { ayniDosyaCevabi, ayniDosyaSorgusu } from '#paylasilan/sozlesme/dosya.ts';
 import { AYNI_DOSYA_YETKISI, ayniDosyaYerleri } from './ayni-dosya.ts';
+import { disKaynakUclari } from './dis-kaynak/uclar.ts';
 import { katmanUclari } from './katman/uclar.ts';
 import * as servis from './servis.ts';
 import { yonetimUclari } from './yonetim/uclar.ts';
@@ -282,4 +283,5 @@ export const uclar = [
   // 4184: kök revizyonun katmanları.
   ...katmanUclari,
   ...yonetimUclari,
+  ...disKaynakUclari,
 ];

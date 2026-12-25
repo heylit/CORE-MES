@@ -69,6 +69,7 @@ const ZODSUZ = [
   'sozlesme/cnc-alan-farki',
   'sozlesme/cnc-tezgah-kurali',
   'sozlesme/degisiklik-yonetimi-sabitleri',
+  'sozlesme/dis-kaynak-sabitleri',
   'sozlesme/durus-nedenleri-sabitleri',
   'sozlesme/emir-durumu',
   'sozlesme/emir-turleri',
