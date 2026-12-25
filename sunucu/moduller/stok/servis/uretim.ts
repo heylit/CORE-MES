@@ -2356,24 +2356,6 @@ function planMahsubu(db: Db, y: UretimYazimi, plan: UretimAdimPlani, z: ElleZinc
     return onceki === undefined ? havuzdan(x.malzemeId, x.statuId, x.miktar) : dogrusal(x.malzemeId, x.miktar, onceki);
   };
 }
-// Emrin verilen adımlarının sağlam akışında sayılanı (binde, oncekiSayilan'ın toplamı), op no başına.
-async function adimlarinSayilani(db: Db, uretimEmriId: number, opNolari: readonly number[]): Promise<Map<number, bigint>> {
-  const sonuc = new Map<number, bigint>();
-  if (opNolari.length === 0) return sonuc;
-  const idler = (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId) ?? [];
-  const oplar = new Map<number, number>();
-  for (const id of idler) { const o = await isEmriOzeti(db, id); if (o !== null && opNolari.includes(o.opNo)) oplar.set(id, o.opNo); }
-  if (oplar.size === 0) return sonuc;
-  const adetler = await aralikAdetleri(db, 'is_emri', [...oplar.keys()], '-infinity', 'infinity');
-  const kararlar = (await adimKararSayaclari(db, [uretimEmriId])).get(uretimEmriId) ?? [];
-  // 4514 b: sınıra girmiş adımın stoğa yansıyanı sayılanın yerine geçer (dal payı ve mahsup stoktaki parça üzerinden).
-  const yansiyan = await stogaYansiyanlari(db, [...oplar.keys()]);
-  for (const [id, opNo] of oplar) {
-    const k = kararlar.find((x) => x.isEmriId === id);
-    sonuc.set(opNo, BigInt(yansiyan.get(id) ?? (adetler.get(id)?.saglam ?? 0) + (k?.kararBekliyor ?? 0) + (k?.red ?? 0)) * 1000n);
-  }
-  return sonuc;
-}
 // 5019: bölünen işe üst emirden gelen parça stokta eksikse sayım durmaz, eksiye de yazılmaz: bölmeden önce eski kuralla sayılmış iş o parçayı hiç
 // bırakmamış olabilir ve canlıda yürüyen iş durmamalıdır. Döner: kabul edilen eksik. Eksik elle verilenle açıklanıyorsa (elle verilen kadar
 // parça o adımda çevrilmez) uyarı da yoktur. yazilan: bu sayımın düştüğü; hareketleri okunan akışın içindedir.
@@ -2385,7 +2367,7 @@ async function mirastaKabulEdilen(
     if (k.statuId === null) return 0n;
     const emirler = [y.uretimEmriId, ...await emrinBirlesmisKollari(db, y.uretimEmriId)];
     const akis = (await sorgular.emrinHavuzAkisi(db, emirler, k.malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) }));
-    const sayilan = (await adimlarinSayilani(db, y.uretimEmriId, [k.miras.opNo])).get(k.miras.opNo) ?? 0n;
+    const sayilan = [...(await adimSayilanlari(db, emirler, k.miras.opNo)).values()].reduce((x, s) => x + s.saglam, 0n);
     const kabul = mirasEksigi({
       beklenen: adetMiktari(sayilan, k.miras.miktar, k.miras.bolen), akis, statuId: k.statuId, hedefStatuId: k.hedefStatuId, oncekiIstenen: k.miras.oncekiIstenen + yazilan,
     });
