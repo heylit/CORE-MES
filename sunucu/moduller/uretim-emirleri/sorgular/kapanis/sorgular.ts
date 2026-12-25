@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import type { EmirDurumu, EmirTuru, HataliKarari, KapanislarSorgusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ASLI } from '../akis/sorgular.ts';
 import { ARAMA, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 
 /* ---------------- hatalı parça (1034) ---------------- */
@@ -312,6 +313,15 @@ export const hurdaKararlari = (db: Db, emirIdleri: readonly number[]): Promise<{
     `SELECT DISTINCT h.kalite_is_emri_id AS "isEmriId", h.is_emri_id AS "hataliIsEmriId"
        FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri k ON k.id = h.kalite_is_emri_id
       WHERE k.uretim_emri_id = ANY($1::int[]) AND h.karar = 'hurda' AND h.iptal_zamani IS NULL`, [[...emirIdleri]]);
+
+// Hatalı parça için eklenen kalite, rework ve tekrar adımları ile parçanın ayrıldığı hatalı adım (kol açılmadıysa ikisi aynı emirdedir). Bölünen
+// partinin kopya adımı üst emirdeki aslından okunur (5103).
+export const araAdimKokleri = (db: Db, emirIdleri: readonly number[]): Promise<{ isEmriId: number; hataliIsEmriId: number }[]> =>
+  db.sorgu(
+    `SELECT DISTINCT k.id AS "isEmriId", h.is_emri_id AS "hataliIsEmriId"
+       FROM uretim_emirleri_is_emri k CROSS JOIN LATERAL (SELECT ${ASLI('k')} AS id) asli
+       JOIN uretim_emirleri_hatali_kaydi h ON asli.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id)
+      WHERE k.uretim_emri_id = ANY($1::int[]) AND h.iptal_zamani IS NULL ORDER BY 1, 2`, [[...emirIdleri]]);
 
 // 4823: verilen kollar ve onlardan ayrılanlar: kolun kolu ya da kolda yine hatalı çıkanın kolu (son adımda kardeş açılır, üstü kol değildir).
 export const kollarVeAltlari = async (db: Db, kollar: readonly number[]): Promise<number[]> =>

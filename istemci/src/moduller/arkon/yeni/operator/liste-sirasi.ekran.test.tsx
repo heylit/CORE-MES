@@ -16,7 +16,7 @@ const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1'
 // Kuyruktaki yeri dizideki yeridir.
 const paketler = (nolar: readonly number[]) => nolar.map((n, i) => ({
   id: `tmi-ie-${String(n)}`, no: `UE-DENEME-${String(n)}`, opType: 'cnc', st: {}, partNo: 'DN-1', part: `Deneme parça ${String(n)}`, rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
-  target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [{ kind: 'pdf', name: 'orn.pdf', size: 3, bytes: { $ta: 'u8', b: 'JVBE' } }], primary: '', plan: [], samp: [], steps: [], seq: i + 1,
+  target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], samp: [], steps: [], seq: i + 1,
   tmi: { emirId: n, isEmriId: n, opNo: 10, kuyruk: { sira: i + 1, kisi: 'Deneme Hazırlık', zaman: '2026-03-04T07:00:00Z' } },
   status: 'published', version: 1, dirty: false, createdAt: n, updatedAt: n + 1, publishedAt: n + 1, by: 'Deneme',
 }));
