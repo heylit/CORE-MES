@@ -337,6 +337,19 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_kapanis WHERE uretim_emri_id = $1', [y.emirId]))!.n, 1);
     });
 
+    test('K5b: ayrılanın tamamı stokta boşta değilse planlamacının bildirimi bunu söyler (5098)', async () => {
+      await sahip().sorgu("INSERT INTO bildirim_olay_acik (tur, acik) VALUES ('smartes.adim-yeniden-acildi', true) ON CONFLICT (tur) DO UPDATE SET acik = true");
+      const k = await kur();
+      const y = coreIsi(k);
+      await sahip().sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) SELECT malzeme_no, id, 30 FROM uretim_emri WHERE id = $1', [y.emirId]);
+      await biten(k, y);
+      const once = await bildirimler();
+      await oku([st(k, y, yeniId(), 0, simdi)]);
+      const yeni = (await bildirimler()).filter((m) => !once.includes(m));
+      assert.equal(yeni.length, 1);
+      assert.match(yeni[0]!, /Malzeme ayırmasının tamamı geri gelmedi/);
+    });
+
     test('K7: hazırlıkla açılan satır adımı duraklı açar, üretime geçince sürdürür', async () => {
       const k = await kur();
       const y = await op10(k);
