@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import type { BirlesikTeklifSatiri, TeklifListeKalemi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { LogoRozetHucresi, LogodanIsareti, Rozet, kaynakSutunu, type LogoRozetBilgisi, type Sutun, logoRozetAdi } from '../../ortak/arayuz/index.ts';
-import type { Teklif } from '#paylasilan/sozlesme/siparisler.ts';
 import { eksikHucreMetni, eksikHucresi } from '../logo/disari.ts';
 import { TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, miktarMetni, paraMetni, tarihMetni, zamanMetni } from './gorunum.ts';
 import { kalemSayisiHucresi, projeAdi, projeHucresi } from './liste-hucreleri.tsx';
