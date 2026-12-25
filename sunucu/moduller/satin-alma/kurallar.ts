@@ -2096,7 +2096,7 @@ export function fasonOnTalepAdaylari(
 export interface PlanEmirPayiGirdisi { emirId: number; emirNo: string; miktar: number; gerekenTarih: string }
 export interface PlanOnTalepGirdisi {
   ihtiyaclar: readonly {
-    malzemeNo: number; miktar: string; gerekenTarih: string; emirler: readonly string[]; dagilim?: readonly PlanEmirPayiGirdisi[]; stokBilinmiyor: boolean;
+    malzemeNo: number; miktar: string; gerekenTarih: string; emirler: readonly string[]; dagilim?: readonly PlanEmirPayiGirdisi[]; stokBilinmiyor: boolean; hazirParca?: number;
   }[];
   birimler: ReadonlyMap<number, string | null>;
   siparisler: readonly { malzemeNo: number; birim: string; miktar: string }[];
@@ -2112,6 +2112,8 @@ export interface PlanOnTalepAdayi {
   // Yoksaymadan önceki kalan; yoksayma bunu saklar.
   kalan: number;
   hesap: { eksik: number; siparis: number; talep: number; yoksayilan: number };
+  // 5151: eksikten önce düşülmüş hazır parça adedi; yoksa alan yoktur.
+  hazirParca?: number;
 }
 const dortHane = (n: number): number => Math.round(n * 10_000) / 10_000;
 
@@ -2168,6 +2170,7 @@ export function planOnTalepAdaylari(g: PlanOnTalepGirdisi): PlanOnTalepAdayi[] {
       malzemeNo: i.malzemeNo, miktar, kalan, gerekenTarih: i.gerekenTarih, emirler: [...i.emirler], stokBilinmiyor: i.stokBilinmiyor,
       dagilim: planDagilimi(i.dagilim ?? [], eksik, siparis + talep, bagli, yoksayilan, miktar),
       hesap: { eksik, siparis: dortHane(siparis), talep: dortHane(talep), yoksayilan },
+      ...(i.hazirParca === undefined ? {} : { hazirParca: i.hazirParca }),
     }];
   });
 }

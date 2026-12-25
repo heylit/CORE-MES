@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirDurumlari, emirlerinKatildigi, emirMalzemeleri } from '../../uretim-emirleri/disari.ts';
-import { SATIN_ALINAN_KABULLER, bindenMetin, disaridakiMalzeme, revizyonUyusmuyor } from '../kurallar.ts';
+import { SATIN_ALINAN_KABULLER, binde, bindenMetin, disaridakiMalzeme, revizyonUyusmuyor } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 
 // Emirlerin bugünkü açık işi: üste katılmış kol katıldığı emirdir (kol katılıp o da katılmış olabilir). Kapalı ve iptal emir haritada yoktur.
@@ -26,17 +26,32 @@ async function acikIsler(db: Db, emirIdleri: readonly number[]): Promise<Map<num
 // yururlukte: dışarıda malzemesi olan kartların yürürlükteki revizyonunu verir (revizyonu ayrılmayan kart haritada yoktur); farklı revizyondaki miktar sayılmaz (serbestRevizyonlari gibi). Miktarı olmayan
 // kart haritada yoktur. Yetki denetlemez.
 export async function islerinDisaridakiMalzemesi(
-  db: Db, malzemeIdler: readonly number[], secenek: { kabuldeBekleyenHaric?: boolean; yururlukte?: (malzemeIdler: readonly number[]) => Promise<ReadonlyMap<number, string>> } = {},
+  db: Db, malzemeIdler: readonly number[], secenek: { kabuldeBekleyenHaric?: boolean; yururlukte?: YururlukteOkuru } = {},
 ): Promise<Map<number, string>> {
   if (malzemeIdler.length === 0) return new Map();
   const satirlar = await sorgular.disaridakiNetler(db, [...new Set(malzemeIdler)], SATIN_ALINAN_KABULLER);
   if (satirlar.length === 0) return new Map();
   const isler = await acikIsler(db, satirlar.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])));
   const miktarlar = disaridakiMalzeme(satirlar, (id) => isler.get(id) ?? null, secenek.kabuldeBekleyenHaric === true);
-  const yururlukte = secenek.yururlukte === undefined || miktarlar.size === 0 ? null : await secenek.yururlukte([...miktarlar.keys()]);
+  return yururluktekiler(miktarlar, secenek.yururlukte);
+}
+type YururlukteOkuru = (malzemeIdler: readonly number[]) => Promise<ReadonlyMap<number, string>>;
+async function yururluktekiler(miktarlar: ReadonlyMap<number, readonly { revizyon: string | null; miktar: bigint }[]>, oku: YururlukteOkuru | undefined): Promise<Map<number, string>> {
+  const yururlukte = oku === undefined || miktarlar.size === 0 ? null : await oku([...miktarlar.keys()]);
   return new Map([...miktarlar].flatMap(([malzemeId, l]) => {
     const rev = yururlukte?.get(malzemeId) ?? null;
     const m = l.reduce((t, x) => (rev !== null && revizyonUyusmuyor(x.revizyon, rev) === true ? t : t + x.miktar), 0n);
     return m > 0n ? [[malzemeId, bindenMetin(m)] as const] : [];
   }));
+}
+
+// 4890: satın alınıp gelmiş, girişte kalite kararı bekleyen miktar (kart -> numeric metin); bekleyeni olmayan kart haritada yoktur. İade
+// gelişi satın alınan mal değildir, sayılmaz. yururlukte: yukarıdaki gibi; kabul edilse de serbestte sayılmayacak eski revizyon sayılmaz.
+export async function girisKontroluBekleyenleri(db: Db, malzemeIdler: readonly number[], yururlukte?: YururlukteOkuru): Promise<Map<number, string>> {
+  if (malzemeIdler.length === 0) return new Map();
+  const miktarlar = new Map<number, { revizyon: string | null; miktar: bigint }[]>();
+  for (const s of await sorgular.girisKontroluBekleyenToplamlari(db, [...new Set(malzemeIdler)], SATIN_ALINAN_KABULLER)) {
+    miktarlar.set(s.malzemeId, [...miktarlar.get(s.malzemeId) ?? [], { revizyon: s.revizyon, miktar: binde(s.bekleyen) }]);
+  }
+  return yururluktekiler(miktarlar, yururlukte);
 }

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as TepkiTusu, type PointerEvent as TepkiIsaretci, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as TepkiTusu, type PointerEvent as TepkiIsaretci, type ReactNode, type SetStateAction } from 'react';
 import { ESKI_CIZIM, type EskiCizim } from './cekirdek/cizim-merkezi.ts';
 import { ALET_ZORUNLU_ILETISI, aletSecimAnahtari, olcumAletDamgasi, seciliAlet } from './cekirdek/olcum-aleti.ts';
 import { Bant, DurumKutusu, Dugme, Girdi, Menu, Secim, Simge, useBildirim, type BildirimTonu, type MenuOgesi } from '../arayuz/index.ts';
@@ -169,7 +169,11 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false, ucBoyutElle = false }
 
   const [doc, setDoc] = useState<ResimBelgesi>(BOS_BELGE);
   const [mode3d, setMode3d] = useState(false);
-  const [busy, setBusy] = useState<Mesgul | null>(null);
+  const [busy, busyYaz] = useState<Mesgul | null>(null);
+  // Dosya açma ve okuma ekrandan uzun sürebilir: ekran kapandıktan sonra ilerleme yazılmaz.
+  const kapali = useRef(false);
+  useEffect(() => { kapali.current = false; return () => { kapali.current = true; }; }, []);
+  const setBusy = useCallback((b: SetStateAction<Mesgul | null>) => { if (!kapali.current) busyYaz(b); }, []);
   const [drawer, setDrawer] = useState<'lib' | 'insp' | 'balon' | null>(null);
   const [tasinan, setTasinan] = useState<{ id: number; x: number; y: number } | null>(null);
   const tasima = useRef<{ id: number; dx: number; dy: number; x: number; y: number; oynadi: boolean } | null>(null), tasindi = useRef(false);

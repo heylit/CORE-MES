@@ -60,3 +60,16 @@ export function dalDenetle(adimlar: readonly Pick<DalAdimi, 'dal' | 'birlesen'>[
   if (acik.length > 0) return { alan: 'adimlar', ileti: `${acik.join(', ')} dalı hiçbir adımda birleşmiyor; birleştirme adımında seçilmeli.` };
   return null;
 }
+
+// Başka bir adımla sırası belli olmayan (öncülü de ardılı da olmadığı bir adım bulunan) adımların op numaraları: dalın içindekiler ve onunla
+// yan yana yürüyen ana hat adımları. Orada duran parça rotanın yalnız kendi hattını geçmiştir; op numarası küçük diye öteki dal yapılmış
+// sayılmaz. Öncül listesi olmayan adımın öncülü sırada kendinden öncekidir; tek hatta sonuç boştur.
+export function paralelOpNolari(adimlar: readonly { opNo: number; onculler: readonly number[] | null }[]): Set<number> {
+  const atalar = new Map<number, Set<number>>();
+  adimlar.forEach((a, i) => {
+    const onculler = a.onculler ?? (i === 0 ? [] : [adimlar[i - 1]!.opNo]);
+    atalar.set(a.opNo, new Set(onculler.flatMap((o) => [o, ...atalar.get(o) ?? []])));
+  });
+  const sirali = (x: number, y: number) => x === y || atalar.get(x)!.has(y) || atalar.get(y)!.has(x);
+  return new Set(adimlar.filter((a) => adimlar.some((b) => !sirali(a.opNo, b.opNo))).map((a) => a.opNo));
+}

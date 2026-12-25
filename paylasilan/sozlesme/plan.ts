@@ -738,12 +738,12 @@ export const mrpIhtiyaciCevabi = z.object({
       yururlukte: z.string().nullable(), farkli: z.number(), farkliRevizyonlar: z.array(z.string()), bilinmiyor: z.number(),
     }).strict().nullable(),
     // 4620 D7d2a (9 a): bu satırın emirlerine atanan sahipsiz üretim lotları. dusulen: brütten düşen lot adedi (opNo'ya kadar olan
-    // adımların payı); neden 'sartli' (kalite şartlı) ya da 'belirsiz' (son adım bilinmiyor) ise yalnız görünür, düşmez (dusulen 0).
+    // adımların payı); neden 'sartli' (kalite şartlı), 'belirsiz' (son adım bilinmiyor) ya da 'dalda' (dallı rotada bir dalın içinde) ise yalnız görünür, düşmez (dusulen 0).
     // D7d2b: emri olmayan, ağaçta düşen lotta emirId, emirNo, emirAdet null; dugum lotun ürünü (açılan ürün ya da ara YM). Emirli lotta
     // dugum null. Stok görünmeyende boş.
     hazirLotlar: z.array(z.object({
       lotNo: z.string(), emirId: KIMLIK.nullable(), emirNo: z.string().nullable(), emirAdet: z.number().nullable(), opNo: z.number().int().nullable(),
-      adet: z.number(), dusulen: z.number(), neden: z.enum(['sartli', 'belirsiz']).nullable(),
+      adet: z.number(), dusulen: z.number(), neden: z.enum(['sartli', 'belirsiz', 'dalda']).nullable(),
       dugum: z.object({ id: KIMLIK, kod: z.string().nullable() }).strict().nullable(),
     }).strict()),
   })),

@@ -65,6 +65,7 @@ describe('malzeme ihtiyacı kuralları', () => {
     expect(lotNotlari({ hazirLotlar: [{ ...h, adet: 40, dusulen: 25 }] })).toEqual([{ metin: "UL-ORN-1 OP20'de 25 adet hazır, brütten düşüldü; Planlama onayı bekliyor", ek: 'E-1' }]);
     expect(lotNotlari({ hazirLotlar: [{ ...h, dusulen: 0, neden: 'sartli' }] })).toEqual([{ metin: "UL-ORN-1 OP20'de 40 adet şartlı, düşülmedi", ek: 'E-1' }]);
     expect(lotNotlari({ hazirLotlar: [{ ...h, opNo: null, dusulen: 0, neden: 'belirsiz' }] })).toEqual([{ metin: 'UL-ORN-1 40 adet, son adımı belirsiz, düşülmedi', ek: 'E-1' }]);
+    expect(lotNotlari({ hazirLotlar: [{ ...h, dusulen: 0, neden: 'dalda' }] })).toEqual([{ metin: "UL-ORN-1 OP20'de 40 adet, bir dalın içinde, düşülmedi", ek: 'E-1' }]);
     expect(lotNotlari({ hazirLotlar: [] })).toEqual([]);
     const agacta = { ...h, emirId: null, emirNo: null, emirAdet: null, dusulen: 6, adet: 6, dugum: { id: 9, kod: 'YM-1' } };
     expect(lotNotlari({ hazirLotlar: [agacta] })).toEqual([{ metin: "UL-ORN-1 OP20'de 6 adet hazır, brütten düşüldü; Planlama onayı bekliyor", ek: 'ağaçta (YM-1)' }]);

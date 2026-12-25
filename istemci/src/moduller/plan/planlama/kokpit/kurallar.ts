@@ -809,27 +809,32 @@ export function mesaiButcesi(c: PlanlamaCalismasi, gun: number): { kullanilan: n
 // gun: firma tarihinin 'GG.AA' yazısı; planın dönüş günüyle kıyaslanır (plan tarih girilmeden önce dizildiyse farklıdır).
 export interface FirmaYazisi { yazi: string; gecti: boolean; gun: string }
 const gunAy = (t: string): string => `${t.slice(8, 10)}.${t.slice(5, 7)}`;
-export function firmaYazilari(c: PlanlamaCalismasi, emirler: unknown, bugun: string): Record<string, FirmaYazisi> {
-  const y: Record<string, FirmaYazisi> = {};
+// Adım kimliğiyle firma tarihi ('GGGG-AA-GG') ve siparişin numarası; siparişi ya da tarihi olmayan adım haritada yoktur.
+export function firmaSiparisleri(c: PlanlamaCalismasi, emirler: unknown): Record<string, { tarih: string; no: string | null }> {
+  const y: Record<string, { tarih: string; no: string | null }> = {};
   const yer = nesneMi(emirler) && nesneMi(emirler['opYer']) ? emirler['opYer'] : {};
-  const elle = nesneMi(c.D['fasonTermin']) ? c.D['fasonTermin'] : {};
   const urun = new Map(c.D.urunler.map((u) => [u.id, u]));
   for (const s of c.D.siparisler) {
     const dugum = s['dugum'] ? (nesneMi(s['dugumFirma']) ? s['dugumFirma'] : {}) : null;
     (urun.get(s.urun)?.rota ?? []).forEach((a, i) => {
-      const id = `${s.id}.${a.k}`, kok = dugum ? null : yer[`${s.id}|root|${String(i + 1)}`];
+      const kok = dugum ? null : yer[`${s.id}|root|${String(i + 1)}`];
       const fs = nesneMi(kok) && nesneMi(kok['fasonSiparis']) ? kok['fasonSiparis'] : null;
       const tarih = dugum ? dugum[a.k] : fs?.['tarih'];
       if (typeof tarih !== 'string' || tarih.length < 10) return;
-      const no = typeof fs?.['siparisNo'] === 'string' ? fs['siparisNo'] : null, e = elle[id];
-      const elleGun = typeof e === 'string' && e.slice(0, 10) !== tarih ? e.slice(0, 10) : null;
-      y[id] = {
-        yazi: elleGun !== null ? `Firma ${gunAy(tarih)} · elle ${gunAy(elleGun)}, plan firma tarihine göre` : `Firma tarihi ${gunAy(tarih)}${no !== null ? ` · sipariş ${no}` : ''}`,
-        gecti: tarih < bugun, gun: gunAy(tarih),
-      };
+      y[`${s.id}.${a.k}`] = { tarih, no: typeof fs?.['siparisNo'] === 'string' ? fs['siparisNo'] : null };
     });
   }
   return y;
+}
+export function firmaYazilari(c: PlanlamaCalismasi, emirler: unknown, bugun: string): Record<string, FirmaYazisi> {
+  const elle = nesneMi(c.D['fasonTermin']) ? c.D['fasonTermin'] : {};
+  return Object.fromEntries(Object.entries(firmaSiparisleri(c, emirler)).map(([id, { tarih, no }]): [string, FirmaYazisi] => {
+    const e = elle[id], elleGun = typeof e === 'string' && e.slice(0, 10) !== tarih ? e.slice(0, 10) : null;
+    return [id, {
+      yazi: elleGun !== null ? `Firma ${gunAy(tarih)} · elle ${gunAy(elleGun)}, plan firma tarihine göre` : `Firma tarihi ${gunAy(tarih)}${no !== null ? ` · sipariş ${no}` : ''}`,
+      gecti: tarih < bugun, gun: gunAy(tarih),
+    }];
+  }));
 }
 
 // --- 3681: bölünmüş adımın payları ---

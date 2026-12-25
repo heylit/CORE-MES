@@ -22,7 +22,7 @@ import { hesapSuresiMs } from './hesap-suresi.ts';
 import { kurlar } from '../finans/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirlerinProjeleri, emirlerinSonDurumu, planAcikEmirleri, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirlerinProjeleri, emirlerinSonDurumu, emirSiparisBaglari, planAcikEmirleri, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { calismaTakvimleri, isMerkeziKisiPaylari, makinePlanliDuruslari, planDuzenleri } from '../vardiya/disari.ts';
 import { bakimAraliklariOku } from './bakim/servis.ts';
@@ -188,7 +188,7 @@ async function planlamaKaynagiKur(db: Db, kullanici: Kullanici): Promise<DurumCe
     calisanAdimlar: emirKayitlari === null ? null : calisanAdimlariCevir(await calisanAdimlar(db), emirKayitlari, durum.adimAdetleri ?? {}),
     settings: ayarCevir(await sorgular.ayarOku(db, null)),
     planCanli: await canliOzeti(db),
-    siparisBaglari: await siparisBaglari(db, kullanici),
+    siparisBaglari: await siparisBaglari(db, kullanici, emirKayitlari?.map((e) => e.id) ?? null),
     sonDurumlar: await sonDurumlar(db, kullanici, emirKayitlari?.map((e) => e.id) ?? null),
     emirProjeleri: await emirProjeleri(db, emirKayitlari?.map((e) => e.id) ?? null),
   };
@@ -212,14 +212,12 @@ export async function emirProjeleri(db: Db, emirIdleri: readonly number[] | null
 
 // 3297-5 a: Kokpit kartları müşteri siparişine göre toplanır. Bağ yalnız gruplama içindir: motorun okuduğu `ek`e girmez (kişiye göre değişen
 // ad plan girdisini değiştirmesin), veri sürümünü artırmaz. Sipariş no, müşteri adı ve kalem sırası yalnız siparişi okuyabilene gelir;
-// okuyamayan kişi yalnız hangi emirlerin aynı siparişte olduğunu görür. Siparişe bağlı olmayan emir listede yoktur.
+// okuyamayan kişi yalnız hangi emirlerin aynı siparişte olduğunu görür. Siparişe bağlı olmayan emir listede yoktur. Bağ adıma bakmaz (5121):
+// kaynaktaki her emirde gelir, kalan adımı yalnız fason olan emir siparişsiz görünmesin.
 const SIPARIS_OKUMA: readonly Islem[] = ['siparisler.oku'];
-export async function siparisBaglari(db: Db, kullanici: Kullanici): Promise<DurumCevabi['siparisBaglari']> {
-  if (!yetkiliMi(kullanici, KAYNAK_OKUMA.emir)) return null;
-  const emirler = new Map<number, number>();
-  for (const i of await planlanacakIsler(db, { taslakDahil: true })) {
-    if (i.siparisSatiriId != null && !emirler.has(i.uretimEmriId)) emirler.set(i.uretimEmriId, i.siparisSatiriId);
-  }
+export async function siparisBaglari(db: Db, kullanici: Kullanici, emirIdleri: readonly number[] | null): Promise<DurumCevabi['siparisBaglari']> {
+  if (emirIdleri === null || !yetkiliMi(kullanici, KAYNAK_OKUMA.emir)) return null;
+  const emirler = new Map((await emirSiparisBaglari(db, emirIdleri)).map((e) => [e.id, e.siparisSatiriId]));
   const satirlar = await siparisSatiriOzetleri(db, [...emirler.values()]);
   const takvimler = await dagitilmamisTakvimler(db, [...emirler.keys()]);
   const okur = yetkiliMi(kullanici, SIPARIS_OKUMA);

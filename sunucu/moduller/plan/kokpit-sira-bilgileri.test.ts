@@ -34,10 +34,10 @@ describe('plan kaynak okuması: plan sırası bilgileri (gerçek PostgreSQL, 436
       const satir = (await db.tek<{ id: number }>('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 25, 100) RETURNING id', [sp, bir.malzemeNo]))!.id;
       await db.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $1 WHERE id = ANY($2::int[])', [satir, [bir.id, iki.id]]);
     });
-    const gorur = await ortam!.vt.tx((db) => siparisBaglari(db, kisi(['siparisler.oku'])));
+    const gorur = await ortam!.vt.tx((db) => siparisBaglari(db, kisi(['siparisler.oku']), [bir.id, iki.id]));
     assert.equal(gorur?.[String(bir.id)]?.miktar, '25.000');
     assert.equal(gorur?.[String(iki.id)]?.miktar, '25.000');
-    const gormez = await ortam!.vt.tx((db) => siparisBaglari(db, kisi([])));
+    const gormez = await ortam!.vt.tx((db) => siparisBaglari(db, kisi([]), [bir.id, iki.id]));
     assert.equal(gormez?.[String(bir.id)]?.miktar, null);
   });
 

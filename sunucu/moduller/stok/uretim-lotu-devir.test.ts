@@ -8,7 +8,9 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { mrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { malzemeIstegiCevabi, sahipsizUretimLotlariCevabi, URETIM_LOTU_YENIDEN_BASIM_NEDENLERI, toplamaAyrintiCevabi, uretimLotuEmreBaglaCevabi, uretimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { OnTalepleriCevabi, PlanOnTalep } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { ArtanParcalarCevabi, ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { canliPlanIhtiyaclari } from '../plan/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -563,6 +565,118 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     assert.deepEqual([sonra?.brut, sonra?.hazirLotlar.length], [4, 0], 'A6: bağlı lot zincirde (S20 +6), ikinci düşüm yok');
   });
 
+  // 5151: satın almanın ön talebi (canlı plandaki işler) sahipsiz lotu MRP gibi düşer. İş 10 adet, 1 HM/adet; lot 6 adet OP20'de; rafta HM yok.
+  const canliyaKoy = async (emir: number): Promise<void> => {
+    await o().sahip.sorgu(`INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, yazan_kisi_id)
+      SELECT i.id, i.makine_id, now(), now() + interval '1 hour', $2 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 AND i.makine_id IS NOT NULL`, [emir, (await yonetici()).id]);
+  };
+  const girisYap = async (kim: string): Promise<void> => {
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: kim, parola: PAROLA } });
+    cerezler.set(kim, String(g.headers['set-cookie']).split(';')[0] ?? '');
+  };
+  const onTalep = async (hm: number, kim = 'yonetici'): Promise<[number, number | undefined]> => {
+    const c = await istek<OnTalepleriCevabi>(kim, 'GET', '/satin-alma-on-talepleri');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const x = c.govde.onTalepler.find((y): y is PlanOnTalep => y.kaynak === 'plan' && y.malzeme.no === hm);
+    return [x?.miktar ?? 0, x?.hazirParca];
+  };
+  const mrpNeti = async (hm: number) => mrpIhtiyaciCevabi.parse((await istek('yonetici', 'GET', '/plan/mrp-ihtiyaci')).govde).satirlar.find((s) => s.malzeme.id === hm)?.net;
+  const raftakiniSil = (hm: number) => o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL', [hm]);
+
+  test('5151 A1, A2, A10: ön talep MRP ile aynı; lot işe bağlanınca ikinci kez düşmez; red olan lot ihtiyacı geri getirir; stok görmeyen de aynı sayıyı görür', async () => {
+    const x = await kurulum();
+    await girisYap('yonetici');
+    await raftakiniSil(x.hm);
+    await canliyaKoy(x.b);
+    assert.deepEqual([await mrpNeti(x.hm), await onTalep(x.hm)], [4, [4, 6]]);
+    const r = (await o().vt.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('alim_stoksuz', 'alim_stoksuz') RETURNING id"))!.id;
+    for (const i of ['satin-alma.oku', 'satin-alma.on-talep']) await o().vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [r, i]);
+    await kisiEkle('alim_stoksuz');
+    assert.deepEqual(await onTalep(x.hm, 'alim_stoksuz'), [4, 6]);
+    const kalite = (q: string) => o().sahip.sorgu('UPDATE stok_bakiye SET kalite_durumu = $2 WHERE parti_id = $1', [x.ulParti, q]);
+    for (const q of ['red', 'sartli']) {
+      await kalite(q);
+      assert.deepEqual(await onTalep(x.hm), [10, undefined], q);
+    }
+    await kalite('serbest');
+    assert.equal((await bagla(x.ul.id, x.b)).durum, 200);
+    assert.deepEqual([await mrpNeti(x.hm), await onTalep(x.hm)], [4, [4, undefined]]);
+  });
+
+  test('5151 A3: lot canlı planda olmayan erken teslimli işe sayılır, canlıdaki işten düşmez; o iş kapanınca düşer', async () => {
+    const x = await kurulum();
+    await girisYap('yonetici');
+    const erken = await emirAc(x.mm, x.hm, x.a.makine, 3, '1');
+    await o().sahip.sorgu("UPDATE uretim_emri SET teslim = CASE WHEN id = $1 THEN DATE '2027-01-10' ELSE DATE '2027-02-10' END WHERE id IN ($1, $2)", [erken, x.b]);
+    await raftakiniSil(x.hm);
+    await canliyaKoy(x.b);
+    assert.deepEqual(await onTalep(x.hm), [10, undefined]);
+    await emirDurumu(erken, 'iptal');
+    assert.deepEqual(await onTalep(x.hm), [4, 6]);
+  });
+
+  test('5151 A14: hazır lot varken satın alma ihtiyacının sorgu sayısı açık işle büyümez', async () => {
+    const x = await kurulum();
+    const say = () => o().vt.tx(async (db) => {
+      let n = 0;
+      const sayan = new Proxy(db, {
+        get: (h, ad, al) => {
+          const d = Reflect.get(h, ad, al) as unknown;
+          if (typeof d !== 'function') return d;
+          return (...y: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...z: unknown[]) => unknown).apply(h, y); };
+        },
+      });
+      assert.ok((await canliPlanIhtiyaclari(sayan)).some((i) => i.malzemeNo === x.hm));
+      return n;
+    });
+    await raftakiniSil(x.hm);
+    await canliyaKoy(x.b);
+    const once = await say();
+    for (let i = 0; i < 3; i += 1) await canliyaKoy(await emirAc(x.mm, x.hm, x.a.makine, 3, '1'));
+    assert.equal(await say(), once);
+  });
+
+  test('5151: dallı rotada dalın içinde duran lot ne MRP\'de ne ön talepte düşer, MRP satırında nedeni görünür', async () => {
+    const x = await kurulum();
+    await girisYap('yonetici');
+    await raftakiniSil(x.hm);
+    await canliyaKoy(x.b);
+    // OP10 ve OP20 ayrı dallar, OP30 birleştirir: lot OP20'dedir, OP10'un işi yapılmamıştır.
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_dali (is_emri_id) SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [x.e]);
+    await o().sahip.sorgu(`INSERT INTO uretim_emirleri_is_emri_onculu (is_emri_id, oncul_is_emri_id, tur)
+      SELECT s.id, i.id, 'bekleyen' FROM uretim_emirleri_is_emri s JOIN uretim_emirleri_is_emri i USING (uretim_emri_id) WHERE uretim_emri_id = $1 AND s.op_no = 30 AND i.op_no < 30`, [x.e]);
+    assert.deepEqual([await mrpNeti(x.hm), await onTalep(x.hm)], [10, [10, undefined]]);
+    const satir = mrpIhtiyaciCevabi.parse((await istek('yonetici', 'GET', '/plan/mrp-ihtiyaci')).govde).satirlar.find((s) => s.malzeme.id === x.hm);
+    assert.deepEqual(satir?.hazirLotlar.map((h) => [h.lotNo, h.dusulen, h.neden]), [[x.ul.lotNo, 0, 'dalda']]);
+  });
+
+  test('5151: dal yalnız rota revizyonunda yazılıysa da dalın içindeki lot düşmez; aynı rota tek hatlıyken düşer', async () => {
+    const x = await kurulum();
+    await girisYap('yonetici');
+    await raftakiniSil(x.hm);
+    await canliyaKoy(x.b);
+    const revizyon = revizyonlar.get(x.mm);
+    // Emrin açıldığı revizyon kapalıdır; adımları yazılırken taslağa çevrilir.
+    const kapat = async (kapali: boolean) => {
+      await o().sahip.sorgu('ALTER TABLE rota_revizyonu DISABLE TRIGGER USER');
+      await o().sahip.sorgu(`UPDATE rota_revizyonu SET durum = CASE WHEN $2 THEN 'iptal' ELSE 'taslak' END, iptal_eden_kisi_id = CASE WHEN $2 THEN acan_kisi_id END,
+        iptal_etme = CASE WHEN $2 THEN now() END WHERE id = $1`, [revizyon, kapali]);
+      await o().sahip.sorgu('ALTER TABLE rota_revizyonu ENABLE TRIGGER USER');
+    };
+    await kapat(false);
+    for (const [i, op] of [10, 20, 30].entries()) {
+      await o().sahip.sorgu('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, $2, $3)', [x.mm, op, revizyon]);
+      await o().sahip.sorgu('INSERT INTO rota_adimi (revizyon_id, malzeme_id, op_no, sira, operasyon_tipi_id, ad) VALUES ($1, $2, $3, $4, $5, $6)', [revizyon, x.mm, op, i + 1, tip, `Adım ${String(op)}`]);
+    }
+    await kapat(true);
+    assert.deepEqual([await mrpNeti(x.hm), await onTalep(x.hm)], [4, [4, 6]]);
+    await kapat(false);
+    await o().sahip.sorgu(`INSERT INTO rota_adim_dali (adim_id, dal, birlesen)
+      SELECT id, CASE op_no WHEN 10 THEN 'A' WHEN 20 THEN 'B' END, CASE op_no WHEN 30 THEN ARRAY['A', 'B'] ELSE '{}' END FROM rota_adimi WHERE revizyon_id = $1`, [revizyon]);
+    await kapat(true);
+    assert.deepEqual([await mrpNeti(x.hm), await onTalep(x.hm)], [10, [10, undefined]]);
+  });
+
   test('D7d2a MRP Risk 1: son OP\'yi bitirmiş ya da statüsüz lot düşmez (D7d1 serbestinde sayılır)', async () => {
     const x = await kurulum({ adimlar: 2 });
     const c = await istek('yonetici', 'GET', '/plan/mrp-ihtiyaci');
@@ -627,6 +741,8 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
       assert.deepEqual(l.find((s) => s.malzeme.id === x.mm)?.hazirLotlar.map((h) => [h.lotNo, h.emirNo, h.opNo, h.dusulen, h.dugum?.id]), [[x.ul.lotNo, null, 20, 6, x.mm]]);
       assert.deepEqual(l.find((s) => s.malzeme.id === ha)?.hazirLotlar.map((h) => h.lotNo), [x.ul.lotNo], 'yaprak satırı lotu gösterir');
       assert.deepEqual(l.find((s) => s.malzeme.id === hc)?.hazirLotlar, []);
+      await canliyaKoy((await o().vt.tek<{ id: number }>('SELECT max(id) AS id FROM uretim_emri WHERE malzeme_no = $1', [p]))!.id);
+      assert.deepEqual([await onTalep(ha), await onTalep(hc)], [[4, 6], [10, undefined]], '5151 A8: ağaçta da ön talep MRP ile aynı');
       if (!cerezler.has('mrp_stoksuz')) {
         const r = (await o().vt.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('mrp_stoksuz', 'mrp_stoksuz') RETURNING id"))!.id;
         await o().vt.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'plan.planlama-oku')", [r]);

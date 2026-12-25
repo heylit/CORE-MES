@@ -5,7 +5,7 @@ import {
   basaAl, elleSira, elleSirayiKaldir, emirBilgileri, emirTasi, kartTasi, ortadanKisalt, satirYonu, secimEmirleri, secimOzeti, siraDegeri, siraIpucu, siraSatirlari, siraliKartlar, takvimMetni, yonKomutlari,
   type SiraSatiri,
 } from './plan-sirasi.ts';
-import type { SiraKarti } from './yerlestirme.ts';
+import { siraKartlari, type SiraKarti } from './yerlestirme.ts';
 
 // 4211 plan sırası kuralları. Uydurma örnek (ORN-): ORN-SP-1 (A1, A2), ORN-SP-2 (B1), siparişsiz C1, plansız D1.
 const emir = (id: string, ek: Partial<KokpitEmri> = {}): KokpitEmri => ({ id, no: `ORN-UE-${id}`, urun: `ORN-Mil ${id}`, adet: 10, termin: 100, bitis: 50, durum: 'iyi', gecikme: null, adimlar: [{ id: `${id}.10`, ad: 'Torna', adaylar: ['T1'] }], ...ek });
@@ -39,6 +39,16 @@ describe('plan sırası: dizilim', () => {
     expect(r.map((s) => [s.anahtar, s.sira])).toEqual([['k:C1', '1'], ['e:A2', '2.1'], ['e:A1', '2.2'], ['e:B1', '3.1'], ['k:D1', null]]);
     expect(r.find((s) => s.anahtar === 'e:A1')?.siparis).toEqual({ no: 'ORN-SP-1', musteri: 'ORN-Musteri' });
     expect(r.find((s) => s.anahtar === 'k:C1')?.siparis).toBeNull();
+  });
+
+  it('elle sıradaki tek emrin siparişi öğrenilince kart siparişe toplanır ve emrin yerinde durur; hiçbir şey taşınmadan sıra komutu çıkmaz (5121)', () => {
+    const m = { emirler: [B1, A2, A1], isler: ISLER }; const elle = ['A1', 'B1'];
+    const bag = (l: string[]) => Object.fromEntries(l.map((id) => [id, { siparis: '1', no: 'ORN-SP-1', musteri: 'ORN-Musteri', kalem: 1 }]));
+    const once = siraliKartlar(siraKartlari(m, bag(['A2'])), ISLER, elle), sonra = siraliKartlar(siraKartlari(m, bag(['A1', 'A2'])), ISLER, elle);
+    expect(once.map((s) => s.emirler.map((e) => e.id))).toEqual([['A1'], ['B1'], ['A2']]);
+    expect(sonra.map((s) => s.emirler.map((e) => e.id))).toEqual([['A1', 'A2'], ['B1']]);
+    expect(sonra.map((s) => s.elle)).toEqual([true, true]);
+    expect(kartTasi(sonra, ISLER, sonra[0]!.k.kok, 0)).toBeNull();
   });
 
   it('çalışmadaki sıra okunur; geçersiz satır ve tekrar düşer', () => {

@@ -90,7 +90,10 @@ export function OnTalepAyrintisi({ o, talepler, talepteGit }: { o: OnTalep; tale
   const bagli = talepler.filter((t) => t.benim !== false && ACIK_DURUM(t) && t.kalemler.some((k) => k.malzemeNo === o.malzeme.no));
   return (
     <>
-      <small className="sa-ot-hesap">{hesapMetni(o)}{o.stokBilinmiyor && <> <Rozet ton="uyari">Stok kaydı yok</Rozet></>}</small>
+      <small className="sa-ot-hesap">
+        {hesapMetni(o)}{o.stokBilinmiyor && <> <Rozet ton="uyari">Stok kaydı yok</Rozet></>}
+        {o.hazirParca !== undefined && <span>{sayi(o.hazirParca)} hazır parça düşüldü; Planlama onayı bekliyor</span>}
+      </small>
       {bagli.length > 0 && (
         <span className="sa-ot-bagli">
           {bagli.map((t) => (

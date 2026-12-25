@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ONERILEN_IKINCI_MENU } from '../planlama-menusu.ts';
-import { BOLUMLU_SAYFALAR, GORUNUM_KAYITLARI, bolumMu, bolumOku, bolumluSayfaMi, gorunumAdresi, gorunumOku, menuGorunumu, type BolumluSayfa, type SayfaBolumu } from './gorunumler.ts';
+import { BOLUMLU_SAYFALAR, GORUNUM_KAYITLARI, bolumMu, bolumOku, bolumluSayfaMi, gorunumAdresi, gorunumOku, menuGorunumu, siparisYonlendirmesi, type BolumluSayfa, type SayfaBolumu } from './gorunumler.ts';
 
 const SAYFALAR = Object.keys(BOLUMLU_SAYFALAR) as BolumluSayfa[];
 
@@ -49,5 +49,25 @@ describe('bölümlü sayfalar (3038, 4246)', () => {
     expect(bolumMu('kokpit')).toBe(false);
     expect(bolumMu(null)).toBe(false);
     expect(menuGorunumu('kokpit')).toBe('kokpit');
+  });
+});
+
+describe('Satış siparişleri adresleri (5121)', () => {
+  const git = (parca: string, q = ''): string | null => siparisYonlendirmesi(parca, new URLSearchParams(q));
+  it('eski adres yeni sayfaya gider, öteki sorgular korunur; yeni sayfanın kendi adresi yönlenmez', () => {
+    expect(git('ysiparis')).toBe('/plan/siparisler');
+    expect(git('sevkiyat')).toBe('/plan/siparisler?bakis=takvim');
+    expect(git('sevkiyat', 'x=1')).toBe('/plan/siparisler?x=1&bakis=takvim');
+    expect(git('siparisler', 'bolum=sevkiyat&liste=gec')).toBe('/plan/siparisler?liste=gec&bakis=takvim');
+    expect(git('siparisler', 'bolum=ysiparis')).toBe('/plan/siparisler');
+    for (const [p, q] of [['siparisler', ''], ['siparisler', 'liste=gec'], ['siparisler', 'eski=sevkiyat'], ['malzeme', 'bolum=terminler'], ['kokpit', '']] as const) expect(git(p, q)).toBeNull();
+  });
+  it('eski ekranın adıyla geçiş yeni sayfanın adresini verir; menüdeki alt maddeler de aynı adreslerdir', () => {
+    expect(gorunumAdresi('ysiparis')).toBe('/plan/siparisler');
+    expect(gorunumAdresi('sevkiyat')).toBe('/plan/siparisler?bakis=takvim');
+    expect(menuGorunumu('sevkiyat')).toBe('siparisler');
+    const m = ONERILEN_IKINCI_MENU.gruplar[0].maddeler.find((x) => x.anahtar === 'siparisler');
+    expect(m?.baslik).toBe('Satış siparişleri');
+    expect(m && 'bolumler' in m ? m.bolumler.map((b) => b.yol) : []).toEqual(['/plan/siparisler', '/plan/siparisler?bakis=takvim']);
   });
 });

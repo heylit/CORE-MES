@@ -1,9 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
-import { adimliEmirAyrintisi, emirlerinParcaRevizyonlari, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { emirAdimlari, emirlerinMalzemeIhtiyaci, emirlerinParcaRevizyonlari, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { artanSatirlari } from './artan-kapisi.ts';
 import { satirEngeli } from './artan-istegi.ts';
-import { emirBrutu } from './refakat.ts';
-import { adimStatusu } from './uretim.ts';
+import { adimlariHazirla, adimStatusu } from './uretim.ts';
 
 // 4985: üretim lotunda olmayan (satın alma lotunda ya da lotsuz) artan parça, Malzeme İhtiyacı'nın sahipsiz lot biçiminde. Üretim lotundaki artan
 // sahipsizUretimLotlari'ndadır. id eksidir: lot kimliğiyle karışmaz.
@@ -17,12 +16,14 @@ export async function artanIhtiyacParcalari(db: Db): Promise<ArtanIhtiyacParcasi
   if (satirlar.length === 0) return [];
   const emirler = [...new Set(satirlar.map((x) => x.eskiEmirId))];
   const [ozetler, revizyonlar] = [await uretimEmriOzetleri(db, emirler), await emirlerinParcaRevizyonlari(db, emirler)];
+  const [adimlar, ihtiyaclar] = [await emirAdimlari(db, emirler), await emirlerinMalzemeIhtiyaci(db, emirler)];
+  await adimlariHazirla(db, adimlar.map((a) => a.isEmriId));
   const oplar = new Map<number, Map<number, number>>();
   for (const id of emirler) {
     const m = new Map<number, number>();
     const urun = ozetler.get(id)?.malzemeNo ?? null;
     if (urun !== null && adimStatusu !== null) {
-      for (const i of (await adimliEmirAyrintisi(db, id)).isEmirleri) { const s = await adimStatusu(db, { malzemeNo: urun, opNo: i.opNo, uretimEmriId: id }); if (s !== null) m.set(s, i.opNo); }
+      for (const i of adimlar.filter((a) => a.uretimEmriId === id)) { const s = await adimStatusu(db, { malzemeNo: urun, opNo: i.opNo, uretimEmriId: id }); if (s !== null) m.set(s, i.opNo); }
     }
     oplar.set(id, m);
   }
@@ -39,8 +40,8 @@ export async function artanIhtiyacParcalari(db: Db): Promise<ArtanIhtiyacParcasi
   for (const x of gruplar.values()) {
     const e = ozetler.get(x.eskiEmirId);
     if (e === undefined) continue;
-    const brut = x.malzemeId === e.malzemeNo ? null : await emirBrutu(db, e.id, x.malzemeId);
-    const birim = x.malzemeId === e.malzemeNo ? 1000 : brut === null || e.adet <= 0 ? null : brut * 1000 / e.adet;
+    const brut = (ihtiyaclar.get(e.id) ?? []).filter((m) => m.malzemeNo === x.malzemeId).reduce((t, m) => t + Number(m.brut), 0);
+    const birim = x.malzemeId === e.malzemeNo ? 1000 : brut <= 0 || e.adet <= 0 ? null : brut * 1000 / e.adet;
     sonuc.push({
       id: -1 - sonuc.length, lotNo: `${x.lotNo ?? 'Lotsuz'} (${e.emirNo} artanı)`, uretimEmriId: e.id, urunMalzemeNo: e.malzemeNo, rotaRevizyonuId: e.kaynakRotaRevizyonId,
       mamulRevizyonu: revizyonlar.get(e.id)?.kod ?? null, sonOpNo: oplar.get(e.id)!.get(x.statuId) ?? null, belirsiz: false,

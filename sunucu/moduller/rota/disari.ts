@@ -44,7 +44,17 @@ export { emirRotaKunyeleri, revizyonYururlukleri } from './servis.ts';
 export async function revizyonRotalari(db: Db, idler: readonly number[]): Promise<Map<number, number>> {
   return idler.length === 0 ? new Map() : new Map((await revizyonRotalariOku(db, idler)).map((r) => [r.id, r.rotaId]));
 }
-import { revizyonRotalari as revizyonRotalariOku } from './sorgular.ts';
+// 5151: revizyonun yan yana yürüyen (dal içi) op numaraları; tek hatlı revizyonda boş küme. Yetki denetlemez.
+export async function revizyonParalelOplari(db: Db, idler: readonly number[]): Promise<Map<number, Set<number>>> {
+  const adimlar = new Map<number, Awaited<ReturnType<typeof adimGirenSayilari>>>();
+  if (idler.length > 0) for (const a of await adimGirenSayilari(db, [...new Set(idler)])) adimlar.set(a.revizyonId, [...adimlar.get(a.revizyonId) ?? [], a]);
+  return new Map([...adimlar].map(([id, l]) => {
+    const onculler = oncullerCikar(l.map((a) => ({ ...a, devirAdedi: null })));
+    return [id, paralelOpNolari(l.map((a, i) => ({ opNo: a.opNo, onculler: onculler[i]?.map((o) => o.opNo) ?? null })))];
+  }));
+}
+import { oncullerCikar, paralelOpNolari } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
+import { adimGirenSayilari, revizyonRotalari as revizyonRotalariOku } from './sorgular.ts';
 // 1476-E: çok katmanlı emirde düğümün patlatmadaki rota revizyonu ve malzemesi; yetki denetlemez.
 export { patlatmaDugumleri, patlatmaRevizyonu } from './servis.ts';
 // 4498 D2: patlatmanın düğüm satırları tüketen düğüm ve adımla; yetki denetlemez.

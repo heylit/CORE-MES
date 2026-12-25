@@ -1,0 +1,48 @@
+import type { TumIsSatiri, TumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { yerlesimKusurlari } from './benzetim/tiklama-hata/yerlesim.ts';
+import { expect, test } from './ortak.ts';
+
+// 5158: uzun iş emri numarası Sevk talepleri kartını genişletmez; yön etiketi, miktar, seçme kutusu ve düğme kartın içinde kalır,
+// birbirini örtmez. Kısa numara bölünmez. Satırlar ağ katmanında uydurmadır (ORN- veri); veritabanına yazılmaz.
+test.use({ hesap: 'ornek.yonetici' });
+
+const satir = (n: number, emirNo: string, ek: Partial<TumIsSatiri>): TumIsSatiri => ({
+  anahtar: `urun:${String(n)}`, kaynak: 'urun', yon: 'gidis', asama: 'hazir', kalemId: null, hazirTarihi: null, istenenTarih: null, uretimEmriId: n,
+  emirNo, isEmriId: null, opNo: null, adim: null, ilerleme: null, siparisNo: 'ORN-SIP-1', malzemeNo: 5, malzemeAd: 'ORN-PARCA-SEVK-KARTI-01', adet: '412.5', birim: 'adet',
+  firmaId: 9, firmaAd: 'ORN Uzun Adlı Müşteri Sanayi ve Ticaret Firması', noktaId: 3, tasima: null, elleTuru: null, aciklama: null, is: null, depo: null,
+  erken: null, sonYazan: null, bagliAnahtar: null, ...ek,
+});
+
+test('uzun iş emri numarası kartı ve satırı taşırmaz', async ({ page, ag, ac }) => {
+  const uzun = 'ORN.P.UZUNNO.Y15D7-MM-ORN-00001-26-12-005';
+  const cevap: TumIslerCevabi = { satirlar: [satir(1, uzun, {}), satir(2, 'ORN-26-12', {}), satir(3, uzun.replaceAll(/[.-]/g, ''), {})] };
+  await page.route('**/api/sevkiyat/tum-isler?*', (r) => r.fulfill({ json: cevap }));
+  await ac('/sevkiyat/tum-isler');
+  const satirlar = page.getByRole('table', { name: 'Karar bekleyen kalemler' }).locator('tr[data-is]');
+  await expect(satirlar).toHaveCount(3);
+  await expect(satirlar.first()).toContainText(uzun);
+  const kusurlar = () => satirlar.evaluateAll((l) => l.flatMap((tr, i) => {
+    const kap = tr.getBoundingClientRect();
+    const gorunur = (e: Element) => e.getBoundingClientRect().width > 0;
+    const hucreler = [...tr.querySelectorAll('td')].filter(gorunur);
+    const icerik = (h: Element) => [...h.querySelectorAll('*')].filter((e) => gorunur(e) && !(e instanceof SVGElement)).map((e) => e.getBoundingClientRect());
+    const tasan = hucreler.filter((h) => {
+      const k = h.getBoundingClientRect();
+      return [k, ...icerik(h)].some((r) => r.left < kap.left - 1 || r.right > kap.right + 1) || icerik(h).some((r) => r.right > k.right + 1);
+    }).map((h) => `${String(i)} taştı: ${h.dataset['baslik'] ?? ''}`);
+    const kutular = hucreler.flatMap((h) => icerik(h).map((r) => ({ h, r })));
+    const orten = kutular.filter((a) => kutular.some((b) => a.h !== b.h && a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1))
+      .map((a) => `${String(i)} örtüştü: ${a.h.dataset['baslik'] ?? ''}`);
+    return [...new Set([...tasan, ...orten])];
+  }));
+  await expect.poll(kusurlar).toEqual([]);
+  expect(await yerlesimKusurlari(page), 'yerleşim turunun ölçüsü').toEqual([]);
+  const kisa = satirlar.nth(1).locator('.tc-ti-nolar .mono', { hasText: 'ORN-26-12' });
+  expect(await kisa.evaluate((e) => e.getClientRects().length), 'kısa numara tek satır').toBe(1);
+  const en = page.viewportSize()!;
+  if (en.width >= 1280) {
+    await page.setViewportSize({ width: 1024, height: en.height });
+    await expect.poll(async () => (await kusurlar()).filter((k) => k.endsWith('Parça ve iş')), 'sıkışık tabloda numara kendi sütununda').toEqual([]);
+  }
+  expect(ag.hatalar).toEqual([]);
+});

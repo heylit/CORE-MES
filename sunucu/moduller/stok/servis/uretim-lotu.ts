@@ -6,7 +6,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { revizyonKunyeleri } from '../../rota/disari.ts';
-import { emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, kapananAileler, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, kapananAileler, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -959,8 +959,17 @@ export async function hataliSaglamLotu(db: Db, kayitId: number): Promise<{ lotNo
 // Kilit sırası (D6, D7c2b ile aynı): iki emir artan (paylaşımlı) -> kök -> lot -> kök sayacı -> bakiye satırları -> rezerve (malzeme artan)
 // -> emir işlem kilidi.
 const ACIK_DURUMLAR: readonly string[] = EMIR_DURUMLARI.filter((d) => d !== 'bitti' && d !== 'iptal');
-async function devirLotu(db: Db, lotId: number): Promise<{ ham: BirlesecekLot; lot: DevredilecekLot; adet: number | null; partiler: { partiId: number; malzemeId: number }[] } | null> {
-  const [h] = await sorgular.birlesmeLotlari(db, [lotId]);
+// Lotların toplu okunabilen bilgisi: sahipsiz lot listesi satın almanın ön talebinde ve emrin sayfasında da okunur (5151), lot başına sorgu azalır.
+async function devirOnbilgisi(db: Db, lotIdler: readonly number[]) {
+  const hamlar = new Map((await sorgular.birlesmeLotlari(db, lotIdler)).map((h) => [h.id, h]));
+  const emirler = [...hamlar.values()].map((h) => h.uretimEmriId);
+  return {
+    hamlar, ozetler: await uretimEmriOzetleri(db, emirler), durumlar: await emirDurumlari(db, emirler), adetler: await sorgular.lotKalanAdetleri(db, [...hamlar.keys()]),
+  };
+}
+async function devirLotu(db: Db, lotId: number, onbilgi?: Awaited<ReturnType<typeof devirOnbilgisi>>): Promise<{ ham: BirlesecekLot; lot: DevredilecekLot; adet: number | null; partiler: { partiId: number; malzemeId: number }[] } | null> {
+  const { hamlar, ozetler, durumlar, adetler } = onbilgi ?? await devirOnbilgisi(db, [lotId]);
+  const h = hamlar.get(lotId);
   if (h === undefined) return null;
   const partiler = await sorgular.lotPartileri(db, h.id);
   const stok = [];
@@ -973,21 +982,20 @@ async function devirLotu(db: Db, lotId: number): Promise<{ ham: BirlesecekLot; l
     stok.push({ malzemeId: p.malzemeId, satirlar });
   }
   const yoldaki = (await sorgular.uretimLotuYoldakiTeslimi(db, h.id))?.no ?? null;
-  const emir = await uretimEmriOzeti(db, h.uretimEmriId);
-  const durum = (await emirDurumlari(db, [h.uretimEmriId])).get(h.uretimEmriId);
+  const durum = durumlar.get(h.uretimEmriId);
   const ham: BirlesecekLot = { ...h, yoldaki, stok, hazirlikta: false };
   return {
-    ham, adet: (await sorgular.lotKalanAdetleri(db, [h.id])).get(h.id) ?? null, partiler,
+    ham, adet: adetler.get(h.id) ?? null, partiler,
     lot: {
       lotNo: h.lotNo, durum: h.durum, birlesti: h.birlesti, kaliteKarari: h.kaliteKarari, yoldaki, rezerveli, stok,
-      emirAcik: durum === undefined ? null : ACIK_DURUMLAR.includes(durum), urunMalzemeNo: emir?.malzemeNo ?? null,
+      emirAcik: durum === undefined ? null : ACIK_DURUMLAR.includes(durum), urunMalzemeNo: ozetler.get(h.uretimEmriId)?.malzemeNo ?? null,
       rotaRevizyonuId: h.rotaRevizyonuId, mamulRevizyonu: h.mamulRevizyonu,
     },
   };
 }
 const opNolari = async (db: Db, emirId: number): Promise<number[]> => (await emirAdimlari(db, [emirId])).map((a) => a.opNo);
-const devirAdimi = async (db: Db, lotId: number) => {
-  const a = (await lotSonAdimlari(db, [lotId])).get(lotId);
+const devirAdimi = async (db: Db, lotId: number, sonAdimlar?: Awaited<ReturnType<typeof lotSonAdimlari>>) => {
+  const a = (sonAdimlar ?? await lotSonAdimlari(db, [lotId])).get(lotId);
   return { opNo: a?.sonAdim?.opNo ?? null, belirsiz: a?.belirsiz ?? false };
 };
 
@@ -995,13 +1003,19 @@ const devirAdimi = async (db: Db, lotId: number) => {
 // engeli (null: bağlanabilir). Emri açık lot sahipsiz değildir, listede yoktur (bağlanan lot hedef emirde açık olduğundan bir daha görünmez).
 export const SAHIPSIZ_LOT_SINIRI = 500;
 export async function sahipsizUretimLotlari(db: Db, urunMalzemeNo?: number | null): Promise<SahipsizUretimLotlariCevabi> {
-  const lotlar = [];
-  for (const { id } of await sorgular.sahipsizAdayLotlar(db, SAHIPSIZ_LOT_SINIRI)) {
-    const d = await devirLotu(db, id);
+  const lotlar: SahipsizUretimLotlariCevabi['lotlar'] = [];
+  const adaylar = (await sorgular.sahipsizAdayLotlar(db, SAHIPSIZ_LOT_SINIRI)).map((x) => x.id);
+  if (adaylar.length === 0) return { lotlar };
+  const onbilgi = await devirOnbilgisi(db, adaylar);
+  const sonAdimlar = await lotSonAdimlari(db, adaylar);
+  const oplar = new Map<number, number[]>();
+  for (const a of await emirAdimlari(db, [...onbilgi.hamlar.values()].map((h) => h.uretimEmriId))) oplar.set(a.uretimEmriId, [...oplar.get(a.uretimEmriId) ?? [], a.opNo]);
+  for (const id of adaylar) {
+    const d = await devirLotu(db, id, onbilgi);
     if (d === null || d.lot.emirAcik !== false) continue;
     if (urunMalzemeNo != null && d.lot.urunMalzemeNo !== urunMalzemeNo) continue;
-    const adim = await devirAdimi(db, id);
-    const engel = lotDevirEngeli(d.lot, adim, await opNolari(db, d.ham.uretimEmriId));
+    const adim = await devirAdimi(db, id, sonAdimlar);
+    const engel = lotDevirEngeli(d.lot, adim, oplar.get(d.ham.uretimEmriId) ?? []);
     const dolu = d.lot.stok.flatMap((s) => s.satirlar.filter((b) => b.miktar > 0n).map((b) => ({ ...b, malzemeId: s.malzemeId })));
     const kart = dolu.filter((b) => b.malzemeId === d.ham.malzemeId);
     const kaliteler = new Set(dolu.map((b) => b.kaliteDurumu));
