@@ -401,6 +401,9 @@ export function adetEkle(db: Db, id: number, ek: number): Promise<unknown> {
   return db.sorgu('UPDATE uretim_emri SET adet = adet + $2, surum = surum + 1 WHERE id = $1', [id, ek]);
 }
 
+export function birlesmePlaniKaldir(db: Db, id: number): Promise<unknown> {
+  return db.sorgu('UPDATE uretim_emri SET birlesme_op_no = NULL, surum = surum + 1 WHERE id = $1', [id]);
+}
 export function birlesmePlaniYaz(db: Db, id: number, opNo: number | null, surum: number): Promise<{ id: number } | null> {
   return db.tek('UPDATE uretim_emri SET birlesme_op_no = $2, surum = surum + 1 WHERE id = $1 AND surum = $3 RETURNING id', [id, opNo, surum]);
 }
