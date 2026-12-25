@@ -78,16 +78,29 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
-| `mudur` | Müdür | `sayfa.cizimler` | `belge-merkezi.oku` |
-| `genel_mudur` | Genel Müdür | `sayfa.cizimler` | `belge-merkezi.oku` |
-| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.cizimler` | `belge-merkezi.oku` |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` `belge-merkezi.yaz` |
-| `planlama_proje` | Planlama ve Proje | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yaz` `belge-merkezi.yayinla` |
-| `kalite` | Kalite | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` |
-| `cam` | CAM | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yaz` |
-| `proses_muhendisi` | Proses Mühendisi | `sayfa.cizimler` | `belge-merkezi.oku` |
-| `satin_alma` | Satın Alma | `sayfa.cizimler` | `belge-merkezi.oku` |
-| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.cizimler` | `belge-merkezi.oku` |
+| `mudur` | Müdür | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `genel_mudur` | Genel Müdür | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` `belge-merkezi.yonetim-yayimla` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` `belge-merkezi.yaz` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `planlama_proje` | Planlama ve Proje | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` `belge-merkezi.yaz` `belge-merkezi.yonetim-oku` |
+| `kalite` | Kalite | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `cam` | CAM | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yaz` `belge-merkezi.yonetim-oku` |
+| `proses_muhendisi` | Proses Mühendisi | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` |
+| `satin_alma` | Satın Alma | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` |
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `bakim` | Bakım | - | `belge-merkezi.yonetim-oku` |
+| `depo` | Depo | - | `belge-merkezi.yonetim-oku` |
+| `guvenlik_gorevlisi` | Güvenlik Görevlisi | - | `belge-merkezi.yonetim-oku` |
+| `idari_isler` | İdari İşler | - | `belge-merkezi.yonetim-oku` |
+| `insan_kaynaklari` | İnsan Kaynakları | - | `belge-merkezi.yonetim-oku` |
+| `markalama_gorevlisi` | Markalama Görevlisi | - | `belge-merkezi.yonetim-oku` |
+| `muhasebe_finans` | Muhasebe ve Finans | - | `belge-merkezi.yonetim-oku` |
+| `operator` | Operatör | - | `belge-merkezi.yonetim-oku` |
+| `satis` | Satış | - | `belge-merkezi.yonetim-oku` |
+| `sevkiyat` | Sevkiyat | - | `belge-merkezi.yonetim-oku` |
+| `takimhane_operatoru` | Takımhane Operatörü | - | `belge-merkezi.yonetim-oku` |
+| `uretim_muduru` | Üretim Müdürü | - | `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `vardiya_sorumlusu` | Vardiya Sorumlusu | - | `belge-merkezi.yonetim-oku` |
 
 ### Bildirim merkezi (`bildirim`)
 

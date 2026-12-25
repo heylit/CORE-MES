@@ -292,11 +292,12 @@ export const vekaletlerCevabi = z.object({
 export type VekaletlerCevabi = z.output<typeof vekaletlerCevabi>;
 
 // Yeni vekalet penceresinin seçenekleri: veren (yöneticiye onay işlemini kendisi taşıyanlar, onaycıya yalnız kendisi) ve vekil
-// (etkin, girişli, kendi satin-alma.talep-ac'ı olan kişiler; karar onayı talep kaydet ucundan gider).
+// (etkin, girişli, verilebilecek onaylardan en az birinin okuma işlemini kendisi taşıyan kişiler).
 // 4456: verenin yanında kendi (vekaletle gelmeyen) devredilebilir onayları durur; pencere yalnız bunları listeler.
 export const vekaletSecenekleriCevabi = z.object({
   verenler: z.array(kisiOzeti.extend({ islemler: z.array(z.enum(VEKALET_ADAY_ISLEMLERI)) })),
-  vekiller: z.array(kisiOzeti),
+  // Vekilin devralabileceği onaylar: ekranını kendisi açabildikleri.
+  vekiller: z.array(kisiOzeti.extend({ islemler: z.array(z.enum(VEKALET_ADAY_ISLEMLERI)) })),
 });
 export type VekaletSecenekleriCevabi = z.output<typeof vekaletSecenekleriCevabi>;
 

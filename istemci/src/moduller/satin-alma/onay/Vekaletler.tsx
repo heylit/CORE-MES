@@ -31,6 +31,7 @@ function YeniVekalet({ acik, kapat, herkesAdina, benId }: { acik: boolean; kapat
   // Verenin kendi onayları; tek onayı varsa sorulmaz, o devredilir.
   const onaylar = verenler.find((k) => String(k.id) === veren)?.islemler ?? [];
   const islemler = onaylar.length === 1 ? [...onaylar] : onaylar.filter((i) => secilen.includes(i));
+  const vekiller = (data?.vekiller ?? []).filter((k) => String(k.id) !== veren && islemler.every((i) => k.islemler.includes(i)));
   const kaydet = useMutation({
     mutationFn: () => api.post<VekaletEkleCevabi>('/kisiler/vekaletler/ekle', {
       verenKisiId: Number(veren), vekilKisiId: Number(vekil), baslangic: bas, bitis: son, aciklama, islemler,
@@ -38,7 +39,7 @@ function YeniVekalet({ acik, kapat, herkesAdina, benId }: { acik: boolean; kapat
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ANAHTAR }); bildir('tamam', 'Vekalet tanımlandı.'); kapat(); },
     onError: (hata) => { bildir('hata', hataIletisi(hata, 'Vekalet kaydedilemedi.')); },
   });
-  const eksik = islemler.length === 0 || vekil === '' || veren === '' || bas === '' || son === '';
+  const eksik = islemler.length === 0 || !vekiller.some((k) => String(k.id) === vekil) || veren === '' || bas === '' || son === '';
   return (
     <Pencere acik={acik} kapat={kapat} baslik="Yeni vekalet" tur="yan"
       alt={<><Dugme onClick={kapat}>Vazgeç</Dugme><Dugme tur="birincil" simge="check" disabled={eksik} yukleniyor={kaydet.isPending} onClick={() => kaydet.mutate()}>Vekalet ver</Dugme></>}>
@@ -47,7 +48,7 @@ function YeniVekalet({ acik, kapat, herkesAdina, benId }: { acik: boolean; kapat
           ? <Secim etiket="Vekalet veren (onaycı)" required value={veren} onChange={(e) => verenYaz(e.target.value)} secenekler={verenler.map((k) => ({ deger: String(k.id), baslik: k.ad }))} />
           : <Girdi etiket="Vekalet veren" value={verenler.find((k) => k.id === benId)?.ad ?? 'Siz'} readOnly ipucu="Onaycı yalnız kendi adına vekalet verir." />}
         <Secim etiket="Vekil" required bosSecenek="Kişi seçin" value={vekil} onChange={(e) => vekilYaz(e.target.value)}
-          secenekler={(data?.vekiller ?? []).filter((k) => String(k.id) !== veren).map((k) => ({ deger: String(k.id), baslik: k.ad }))}
+          secenekler={vekiller.map((k) => ({ deger: String(k.id), baslik: k.ad }))}
           ipucu="Vekil bu aralıkta veren yerine karar verir; kararda “vekaleten” yazar." />
         {onaylar.length > 1 && (
           <fieldset className="sa-vekalet-onaylar">
