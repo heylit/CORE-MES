@@ -148,8 +148,13 @@ describe('4868 İşim ekranı', () => {
     expect(ekran!.siradaki.hal === 'var' && ekran!.siradaki.isler.some((x) => x.eylem === 'gonder')).toBe(false);
     bas(/^Sevkiyat alanına götür/, 'Teslim et');
     const p = within(await screen.findByRole('dialog'));
-    await p.findByLabelText('Adet');
+    const adet = await p.findByLabelText<HTMLInputElement>('Adet');
     expect(ekran!.acik).toBe(true);
+    // Adet kutusu odaktayken okuyucunun yazdığı etiket sayıya girmez, nedeni söylenir.
+    adet.focus();
+    for (const key of [...'TS:1', 'Enter']) fireEvent.keyDown(adet, { key });
+    expect(await screen.findByText('Etiket işlenmedi: önce sevkiyat alanı penceresini bitir ya da kapat.')).toBeTruthy();
+    expect(adet.value).toBe('12');
     await act(async () => { expect(await ekran!.okut('TS:1')).toMatchObject({ hal: 'once-malzeme' }); });
     expect(yazilan(i)).toEqual([]);
     fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına götür' }));

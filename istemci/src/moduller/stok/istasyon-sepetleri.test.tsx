@@ -256,6 +256,14 @@ describe('çıkan sepet tek başına (1337 a)', () => {
         cleanup();
       }
     });
+    it.each([false, true])('başka yerden alınan, burada işlenmemiş parçada yer ve düğme yoktur (sade: %s)', async (sade) => {
+      sunucuKur(OPERATOR, { 'GET /stok/teslim-kutusu': () => json(200, { gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [], hedefIstasyonlar: [], depoKonumlari: [], araAlanlar: [] }), 'GET /stok/statuler': () => json(200, { statuler: [] }) });
+      const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(<QueryClientProvider client={istemci}><BildirimSaglayici><ul><SepetSatiri istasyonId={2} x={satir({ koken: 'teslim' })} emirler={[]} emirli sade={sade} /></ul></BildirimSaglayici></QueryClientProvider>);
+      expect(await screen.findByText(sade ? 'Sıradaki: OP 30 Isıl işlem, fason.' : 'Teslim alındı; burada işlenince teslim edilir.')).toBeTruthy();
+      expect(screen.queryByText(/çıkış alanına koyun/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sevkiyat alanına götür' })).toBeNull();
+    });
     it('operatör deponun penceresiyle götürür: kalan hazır gelir, gövde fason adımına yazılır', async () => {
       const istekler = kur(satir(), {
         'GET /stok/fason-adimlari/70/tasima': () => json(200, {
