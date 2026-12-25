@@ -5,7 +5,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  adimdakiAdet, adimKararSayaclari, ayrildigiKardesKol, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, hataliKolKokleri, isEmriOzeti, uretimEmriOzeti, UST_KAYIT_ISLEM,
+  adimdakiAdet, adimKararSayaclari, ayrildigiKardesKol, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, isEmriOzeti, uretimEmriOzeti, UST_KAYIT_ISLEM,
 } from '../../uretim-emirleri/disari.ts';
 import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, type EllePayi } from '../elle-payi-kurallar.ts';
 import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOrani, gelenOrani, havuzAkisi, havuzGeriPayi, havuzPayi, ihtiyacToplami } from '../kurallar.ts';
@@ -394,12 +394,11 @@ async function fazlaninSiniri(db: Db, z: ElleZinciri, havuz: number | null, urun
   const hakki = enAzi(h.q, sifirdan(await havuzIhtiyaci(db, z, havuz) - h.sayilanOnce));
   if (hakki === h.q) return h.q;
   const aile = (await bolunmeAileleri(db, [z.uretimEmriId], true)).filter((u) => !u.iptal && !z.birim.includes(u.id)).map((u) => u.id);
-  const hatalilar = new Set((await hataliKolKokleri(db, aile)).map((k) => k.emirId));
   const durumlar = await emirDurumlari(db, aile);
   const ayrilanlar = await acikRezerveler(db, z.malzemeId, havuz);
   let beklenen = 0n;
   for (const id of aile) {
-    if (hatalilar.has(id) || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(id) ?? '')) continue;
+    if (!(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(id) ?? '')) continue;
     const o = await zinciriKur(db, id, urunNo, { malzemeId: z.malzemeId, kilitle: false, yalnizOku: true, ...dalEki(z) });
     if (o === null) continue;
     const kendi = o.miras?.havuz === havuz ? mirasElle(o, havuz) : 0n;
