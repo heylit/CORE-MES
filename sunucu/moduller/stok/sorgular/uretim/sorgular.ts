@@ -780,16 +780,19 @@ export const emrinNetCevirmeleri = (
     GROUP BY c.konum`, [a.uretimEmriId, a.malzemeId, a.kaynakStatuId, a.hedefStatuId]);
 // Sayım düşünce geri alınabilecek çıkış; onayliEksi: istasyonda yetmeyen girdinin onaylı eksi çıkışı (4492: açık eksi önce kapanır).
 export interface GeriAlinacakCikis { id: number; isEmriId?: number | null; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; onayliEksi: boolean }
-// 4492: emrin bu istasyonda kaynak statüden adım statüsüne onaylı eksiyle çevirdiği partisiz miktar, aynı yerde partisiz geri çevrilen düşülmüş
-// (en az 0). Partisiz gerçek stokun geri çevirmesi de düşülür: pay eksik çıkabilir, fazla çıkmaz.
-// konumId null: bütün istasyonlar.
+// 4492: emrin bu istasyonda kaynak statüden adım statüsüne onaylı eksiyle çevirdiği partisiz miktar, sonradan aynı yerde partisiz geri çevrilen
+// düşülmüş (en az 0; eksiden önceki geri çevirme onu kapatmaz). Partisiz gerçek stokun geri çevirmesi de düşülür: pay eksik çıkabilir, fazla
+// çıkmaz. konumId null: bütün istasyonlar.
 export const emrinEksiCevirmesi = async (
   db: Db, a: { uretimEmriId: number; malzemeId: number; konumId: number | null; kaynakStatuId: number | null; hedefStatuId: number | null },
 ): Promise<string> => (await db.tek<{ m: string }>(
-  `SELECT GREATEST(COALESCE(sum(h.miktar) FILTER (WHERE h.onayli_eksi AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND h.hedef_statu_id IS NOT DISTINCT FROM $5::int), 0)
-                 - COALESCE(sum(h.miktar) FILTER (WHERE h.kaynak_statu_id IS NOT DISTINCT FROM $5::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int), 0), 0)::text AS m
-     FROM stok_hareketi h
-    WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = h.hedef_konum_id AND ($3::int IS NULL OR h.kaynak_konum_id = $3::int) AND h.parti_id IS NULL`,
+  `WITH h AS (
+     SELECT h.id, CASE WHEN h.kaynak_statu_id IS NOT DISTINCT FROM $5::int THEN -h.miktar WHEN h.onayli_eksi THEN h.miktar ELSE 0 END AS fark
+       FROM stok_hareketi h
+      WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = h.hedef_konum_id AND ($3::int IS NULL OR h.kaynak_konum_id = $3::int) AND h.parti_id IS NULL
+        AND ((h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND h.hedef_statu_id IS NOT DISTINCT FROM $5::int) OR (h.kaynak_statu_id IS NOT DISTINCT FROM $5::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int))),
+     t AS (SELECT sum(fark) OVER (ORDER BY id) AS toplam, id FROM h)
+   SELECT COALESCE((SELECT toplam FROM t ORDER BY id DESC LIMIT 1) - LEAST((SELECT min(toplam) FROM t), 0), 0)::text AS m`,
   [a.uretimEmriId, a.malzemeId, a.konumId, a.kaynakStatuId, a.hedefStatuId]))!.m;
 // 4748: emrin bir statüden lotsuz eksiye düşüp kapanmamış payları, eskiden yeniye. cikis: geri alınmamış eksi sarf ya da hurda çıkışı (hareket
 // başına); null: eksiden statü çevirme (istasyon başına net, geri çevrilen düşülmüş). Lot bekleyen karta bağlı düşüm kartın işidir, gelmez.
