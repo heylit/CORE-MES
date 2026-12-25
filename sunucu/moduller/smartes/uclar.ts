@@ -19,8 +19,18 @@ import { devreyeGeriAl, devreyeGeriAlmaOnizle, devreyeIstegiBirak, devreyeIstegi
 import { devral, devralmaOnizle, sayimiDegistir, yonetimKayitlari } from './devralma.ts';
 import { kopar, kopmaOnizle } from './kopma.ts';
 import { koparCevabi, koparGovdesi, kopmaOnizlemesi, devralGovdesi, devralmaCevabi, devralmaOnizlemesi, devralmaParametresi, sayimDegistirGovdesi, yonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
+import { smartesGonderCevabi, smartesGonderGovdesi, smartesGonderimOnizlemesi, smartesGonderimParametresi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
+import { gonderimIste, gonderimOnizle } from './elle-gonderim/servis.ts';
 import * as servis from './servis.ts';
+import { smartesSayilarCevabi, smartesSayilariAlCevabi, smartesSayilariAlGovdesi, smartesSayilarParametresi } from '#paylasilan/sozlesme/smartes-elle-sayim.ts';
+import { sayilariAl, sayilariGoster } from './elle-sayim/servis.ts';
+import {
+  smartesAdayParametresi, smartesAdaylariCevabi, smartesAdaySorgusu, smartesBagCevabi, smartesBagKoparCevabi, smartesBagKoparGovdesi, smartesEsleCevabi, smartesEsleGovdesi,
+} from '#paylasilan/sozlesme/smartes-elle-esleme.ts';
+import { bagiKopar, bagOku, esle, eslemeAdaylari } from './elle-esleme/servis.ts';
 import { gonderimiTetikle } from './isler.ts';
+import { smartesKapatmaCevabi, smartesKapatmaDurumu, smartesKapatmaOnizlemesi, smartesKapatmaParametresi, smartesPasifGovdesi, smartesSilGovdesi } from '#paylasilan/sozlesme/smartes-kapatma.ts';
+import { kapatmaDurumu, kapatmaIste, kapatmaOnizle } from './kapatma/servis.ts';
 import { surenIsler } from './suren-isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { aynayiBastanOku, baglantiTesti, gunlukListesi, simdiOku, yonetimOzeti } from './yonetim.ts';
@@ -337,10 +347,146 @@ export const uclar = [
     tekrarKorumali: true,
     govde: smartesYenidenGonderGovdesi,
     cevap: smartesYenidenGonderCevabi,
-    isle: async ({ db, govde }) => {
-      const r = await servis.duranlariYenidenGonder(db, govde.isEmirleri);
+    isle: async ({ db, kullanici, govde }) => {
+      const r = await servis.duranlariYenidenGonder(db, kullanici.id, govde.isEmirleri);
       // 4651: sıraya giren adım 5 dk yedek turu beklemez (işaret yalnız bayraktır; tur commit'ten sonraki tikte).
       if (r.sirada > 0) gonderimiTetikle();
+      return r;
+    },
+  }),
+  // 5099: iş emri SmartES'e kişi isteyince gider. Emri açabilen gönderir; önizlemeyi emri okuyan görür.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/gonderim/:emirId',
+    yetki: { biri: ADIMLI_OKUMA_ISLEMLERI },
+    parametre: smartesGonderimParametresi,
+    cevap: smartesGonderimOnizlemesi,
+    isle: ({ db, parametre }) => gonderimOnizle(db, parametre.emirId, ortamIstemcisi),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/gonder',
+    yetki: 'uretim-emirleri.emir-ac',
+    tekrarKorumali: true,
+    govde: smartesGonderGovdesi,
+    cevap: smartesGonderCevabi,
+    isle: async ({ db, kullanici, govde }) => {
+      const r = await gonderimIste(db, kullanici.id, govde.isEmirleri, ortamIstemcisi);
+      gonderimiTetikle();
+      return r;
+    },
+  }),
+  // 5099: emrin SmartES üretim sayıları. Göster yalnız okur; istek sürerken transaction açık kalmasın diye dışında koşar. Al, adet onaylayanın yetkisidir.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/sayilar/:emirId',
+    yetki: { biri: ADIMLI_OKUMA_ISLEMLERI },
+    txDisi: true,
+    parametre: smartesSayilarParametresi,
+    cevap: smartesSayilarCevabi,
+    isle: ({ db, parametre }) => sayilariGoster(db, parametre.emirId, ortamIstemcisi),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/sayilari-al',
+    yetki: 'smartes.adet-onayla',
+    tekrarKorumali: true,
+    govde: smartesSayilariAlGovdesi,
+    cevap: smartesSayilariAlCevabi,
+    isle: ({ db, govde }) => sayilariAl(db, { emirId: govde.emirId, devam: govde.devam === null ? null : new Date(govde.devam) }, ortamIstemcisi),
+  }),
+  // 5099: SmartES'te var olan kayda eşleme ve bağı koparma. Adaylar yalnız okunur, istek sürerken transaction açık kalmasın diye dışında koşar.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/esleme-adaylari/:isEmriId',
+    yetki: 'uretim-emirleri.emir-ac',
+    txDisi: true,
+    parametre: smartesAdayParametresi,
+    sorgu: smartesAdaySorgusu,
+    cevap: smartesAdaylariCevabi,
+    isle: ({ db, parametre, sorgu }) => eslemeAdaylari(db, parametre.isEmriId, sorgu.ara, ortamIstemcisi),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/esle',
+    yetki: 'uretim-emirleri.emir-ac',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    govde: smartesEsleGovdesi,
+    cevap: smartesEsleCevabi,
+    isle: async ({ db, kullanici, govde, denetimEki }) => {
+      const r = await esle(db, kullanici.id, govde, ortamIstemcisi);
+      denetimEki([{ olay: 'SmartES kaydına eşlendi', emirNo: r.emirNo, opNo: r.opNo, smartesNo: r.smartesNo, smartesId: govde.smartesId, oncekiAdet: r.bekleyen }]);
+      return r;
+    },
+  }),
+  // 5099: işi SmartES'te pasife alma ve silme. Komutlar yalnız istek yazar; önizleme SmartES'ten okur, işlem dışında koşar.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/kapatma/:emirId',
+    yetki: 'uretim-emirleri.emir-ac',
+    txDisi: true,
+    parametre: smartesKapatmaParametresi,
+    cevap: smartesKapatmaOnizlemesi,
+    isle: ({ db, parametre }) => kapatmaOnizle(db, parametre.emirId, ortamIstemcisi),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/kapatma-durumu/:emirId',
+    yetki: 'uretim-emirleri.emir-ac',
+    parametre: smartesKapatmaParametresi,
+    cevap: smartesKapatmaDurumu,
+    isle: ({ db, parametre }) => kapatmaDurumu(db, parametre.emirId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/pasife-al',
+    yetki: 'uretim-emirleri.emir-ac',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    govde: smartesPasifGovdesi,
+    cevap: smartesKapatmaCevabi,
+    isle: async ({ db, kullanici, govde, denetimEki }) => {
+      const { satirlar, istenen } = await kapatmaIste(db, kullanici.id, { islem: 'pasif', adimlar: govde.adimlar, gerekce: null }, ortamIstemcisi);
+      denetimEki(satirlar.map((x) => ({ olay: 'SmartES\'te pasife alma istendi', ...x })));
+      gonderimiTetikle();
+      return { istenen };
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/sil',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    govde: smartesSilGovdesi,
+    cevap: smartesKapatmaCevabi,
+    isle: async ({ db, kullanici, govde, denetimEki }) => {
+      const { satirlar, istenen } = await kapatmaIste(db, kullanici.id, { islem: 'sil', ...govde }, ortamIstemcisi);
+      denetimEki(satirlar.map((x) => ({ olay: 'SmartES\'ten silme istendi', ...x, gerekce: govde.gerekce })));
+      gonderimiTetikle();
+      return { istenen };
+    },
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/bag/:isEmriId',
+    yetki: 'ayarlar.yaz',
+    parametre: smartesAdayParametresi,
+    cevap: smartesBagCevabi,
+    isle: ({ db, parametre }) => bagOku(db, parametre.isEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/bag-kopar',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    govde: smartesBagKoparGovdesi,
+    cevap: smartesBagKoparCevabi,
+    isle: async ({ db, kullanici, govde, denetimEki }) => {
+      const r = await bagiKopar(db, kullanici.id, govde);
+      denetimEki([{ olay: 'SmartES bağı koparıldı', ...r, gerekce: govde.gerekce }]);
       return r;
     },
   }),

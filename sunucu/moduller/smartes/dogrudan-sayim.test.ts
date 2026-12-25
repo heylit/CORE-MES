@@ -230,6 +230,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     sahte = await sahteSmartesAc();
     sahte.isleyiciler.set('OperationList', () => tablo(opKodlari.map((CODE) => ({ CODE, NAME: 'ORN' }))));
     await ayar('smartes.baglanti', true);
+    await ayar('smartes.gonderim-kipi', 'otomatik');
     await ayar('smartes.sayim-aktarimi', true);
     await vt().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");
     await ata('kullanici', operatorId, 'ORN-OP1');

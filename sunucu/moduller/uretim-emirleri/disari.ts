@@ -231,6 +231,9 @@ export const kararBekleyenAdimlariKilitle = (db: Db, id: number, isEmriId?: numb
 // 3894: adım başına sağlam ve karar bekleyen toplamı (terminal sayacı); sayımı olmayan adım 0 ile gelir.
 export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> => servis.adimSaglamlari(db, isEmriIdleri);
 export const adimSaglamVeRedleri = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; red: number }>> => servis.adimSaglamVeRedleri(db, isEmriIdleri);
+// 5099: SmartES sayılarıyla karşılaştırılan sağlam ve hatalı; emrin açıldığı an (yoksa null).
+export const adimUretilenleri = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; hatali: number }>> => servis.adimUretilenleri(db, isEmriIdleri);
+export const emirAcilmaAni = async (db: Db, id: number): Promise<Date | null> => { const e = await emirBul(db, id); return e === null ? null : new Date(e.acilma); };
 // 4655: Üretim emri işleri sayfasının emir ve adım okuması (yer, sayaç, fason hareketi); üst kayıt ve iptal adım gelmez.
 export { emirYoluEmirleri, type EmirYoluAdimi, type EmirYoluEmri } from './emir-yolu.ts';
 // 4770: Üretim girişi tablosunun emir ve adım okuması ve bir adımın kayıtları; toplu, yetki denetlemez.

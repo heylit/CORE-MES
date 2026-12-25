@@ -1,10 +1,68 @@
-import type { Sablon } from '#paylasilan/sozlesme/rota.ts';
-import { adimDali, kolaEkle, sirali, sureSayisi, yeniAdim, yenidenNumarala, type Adim, type Malzeme, type Operasyon } from './kurallar.ts';
+import type { Sablon, SablonAdimDegeri } from '#paylasilan/sozlesme/rota.ts';
+import type { KatalogAlani, KatalogAlanlari } from './AdimOzeti.tsx';
+import { adimDali, cevrimToplami, fasonaCevir, fasonMu, hazirlikBolumu, hazirlikYaz, kolaEkle, sirali, sureSayisi, yeniAdim, yenidenNumarala, type Adim, type Bagimlilik, type Malzeme, type Operasyon } from './kurallar.ts';
 
 // 3273 a (D): hazır rota şablonu seçimi. Öneri sırası: ürün adında öneri sözcüğü geçen önce, sonra çok kullanılan, sonra varsayılan.
 // Karşılaştırma büyük-küçük harf ve Türkçe harf farkına bakmaz: atölyede "MIL" ve "Mil" aynı yazılır. Kullanımdan kalkan şablon önerilmez.
 
 export type RotaSablonu = Sablon;
+
+// Şablon adımının kendi değerleri (5089); null alan katalogdan gelir. Alan yalnız rota okuyana döner.
+export type SablonDegeri = SablonAdimDegeri;
+type SablonAdimi = Sablon['adimlar'][number];
+export const sablonDegeri = (x: SablonAdimi): SablonDegeri | null => x.deger ?? null;
+const BAG: Readonly<Record<NonNullable<SablonDegeri['bagimlilik']>, Bagimlilik>> = { bekleyen: 'bagimli', akisli: 'ortulu', bagimsiz: 'bagimsiz' };
+const SUNUCU_BAGI: Readonly<Record<Bagimlilik, SablonDegeri['bagimlilik']>> = { bagimli: null, ortulu: 'akisli', bagimsiz: 'bagimsiz' };
+
+export interface SablonKaynaklari { acik: AcikKaynaklar; makineIstasyonu: (makineId: string) => string | null }
+export interface SablondanAdim { adim: Adim; katalogdan: KatalogAlanlari; notlar: string[] }
+
+// Şablon adımı rota adımına çevrilir (sunucunun taslak açmasıyla aynı): yazılı değer şablondan, boş olan katalogdan gelir. Kullanımdan
+// kalkmış istasyon ya da makine boş gelir ve katalogdan dolmaz, kullanımdan kalkmış firma firmasız fasondur.
+export function sablonAdimindan(x: SablonAdimi, op: Operasyon, id: string, { acik, makineIstasyonu }: SablonKaynaklari): SablondanAdim {
+  const v = sablonDegeri(x);
+  let a: Adim = { ...yeniAdim(op, id), name: x.ad };
+  if (v === null) return { adim: a, katalogdan: new Set<KatalogAlani>(['istasyon', 'hazirlik', 'islem']), notlar: [] };
+  const kimlik = (n: number | null): string | null => (n === null ? null : String(n));
+  const makine = kimlik(v.makineId);
+  const yazili = v.istasyonId !== null || makine !== null;
+  a = {
+    ...a, ...(yazili ? { stationId: makine === null ? kimlik(v.istasyonId) : makineIstasyonu(makine), machineId: makine } : {}),
+    dep: v.bagimlilik === null ? 'bagimli' : BAG[v.bagimlilik], depQty: v.devirAdedi ?? 1, rejectPct: v.firePayiYuzde ?? 0, beklemeDk: v.beklemeDk, cevrimdeParca: v.cevrimdeParca ?? 1,
+  };
+  if (v.fason) {
+    const { adim, notlar } = kapaliyiCikar({ ...fasonaCevir(a, kimlik(v.fasonFirmaId), op, true), terminGun: v.terminGun, setup: null, proc: null, cycle: null }, acik);
+    return { adim, katalogdan: new Set(), notlar };
+  }
+  const notlar: string[] = [];
+  if (yazili && kapaliyiCikar(a, acik).notlar.length > 0) {
+    a = { ...a, stationId: null, machineId: null };
+    notlar.push(makine === null ? 'istasyon kapalı, boş gelir' : 'makine kapalı, boş gelir');
+  }
+  const hazirlikVar = v.hazirlikDk !== null || v.ayarDk !== null;
+  if (hazirlikVar) a = hazirlikYaz(a, { hazirlik: v.hazirlikDk, ayarli: v.ayarDk !== null, ayarDk: v.ayarDk });
+  if (v.islemSuresiDk !== null) a = { ...a, proc: v.islemSuresiDk, chg: v.degisimSuresiDk, cycle: cevrimToplami(v.islemSuresiDk, v.degisimSuresiDk) };
+  return { adim: a, notlar, katalogdan: new Set<KatalogAlani>([
+    ...(yazili ? [] : ['istasyon' as const]), ...(hazirlikVar ? [] : ['hazirlik' as const]), ...(v.islemSuresiDk === null ? ['islem' as const] : []),
+  ]) };
+}
+
+// Dosyadan gelen adımın şablona yazılacak değerleri; katalogdan dolan alan boş yazılır ve her kullanımda katalogdan gelir.
+export function sablonaYazilacak(a: Adim, katalogdan: KatalogAlanlari): SablonDegeri {
+  const n = (id: string | null): number | null => (id === null ? null : Number(id));
+  const fason = fasonMu(a);
+  const h = hazirlikBolumu(a);
+  const hazirlik = !fason && !katalogdan.has('hazirlik');
+  const islem = !fason && !katalogdan.has('islem');
+  return {
+    istasyonId: fason || katalogdan.has('istasyon') || a.machineId !== null ? null : n(a.stationId), makineId: fason ? null : n(a.machineId),
+    fason, fasonFirmaId: fason ? n(a.fasonId) : null, terminGun: fason ? a.terminGun : null,
+    hazirlikDk: hazirlik ? h.hazirlik : null, ayarDk: hazirlik ? h.ayarDk : null, islemSuresiDk: islem ? a.proc : null, degisimSuresiDk: islem ? a.chg : null,
+    beklemeDk: a.beklemeDk ?? null, bagimlilik: SUNUCU_BAGI[a.dep], devirAdedi: a.dep === 'ortulu' ? a.depQty ?? 1 : null,
+    firePayiYuzde: a.rejectPct > 0 ? a.rejectPct : null, cevrimdeParca: fason || (a.cevrimdeParca ?? 1) === 1 ? null : a.cevrimdeParca ?? null,
+  };
+}
+export const katalogsuz = (op: Operasyon): Operasyon => ({ ...op, stationId: null, setup: null, cycle: null });
 export type EklemeKonumu = 'basa' | 'sonra' | 'sona' | 'yerine';
 export const KONUM_ADI: Readonly<Record<EklemeKonumu, string>> = {
   basa: 'Başa', sonra: 'Seçili adımdan sonra', sona: 'Sona (ana hat)', yerine: 'Var olan adımların yerine',
@@ -129,17 +187,21 @@ export function urundenAdimlar(
   }));
 }
 
-// Şablon adımı katalogdaki operasyon tipiyle adım olur: istasyon, hazırlık ve süre katalogdandır (sunucunun taslak açmasıyla aynı).
-// Katalogda bulunmayan (kullanımdan kalkmış) tip eklenmez, adı döner.
-export function sablonAdimlari(s: RotaSablonu, opBul: (id: string) => Operasyon | undefined, kimlik: () => string): { adimlar: Adim[]; eksik: string[] } {
+// Katalogda bulunmayan (kullanımdan kalkmış) tip eklenmez, adı döner. `kapali`: kapalı istasyon, makine ya da firması boş gelen adım sayısı.
+export function sablonAdimlari(
+  s: RotaSablonu, opBul: (id: string) => Operasyon | undefined, kimlik: () => string, kaynaklar: SablonKaynaklari,
+): { adimlar: Adim[]; eksik: string[]; kapali: number } {
+  let kapali = 0;
   const adimlar: Adim[] = [];
   const eksik: string[] = [];
   for (const x of [...s.adimlar].sort((a, b) => a.sira - b.sira)) {
     const op = opBul(String(x.operasyonTipi.id));
     if (!op) { eksik.push(x.ad); continue; }
-    adimlar.push({ ...yeniAdim(op, kimlik()), name: x.ad });
+    const { adim, notlar } = sablonAdimindan(x, op, kimlik(), kaynaklar);
+    if (notlar.length > 0) kapali += 1;
+    adimlar.push(adim);
   }
-  return { adimlar, eksik };
+  return { adimlar, eksik, kapali };
 }
 
 // Dolu taslağa ekleme: "sona" ana hattın son adımından sonradır (dalın ucuna değil); "sonra" seçili adımın hattında kalır.
@@ -160,6 +222,7 @@ export function sablonuYerlestir(var_: readonly Adim[], yeni: readonly Adim[], k
 
 // Ön izlemede adımın süresi: katalog değeri tahminidir (ekran ayrıca "katalogdan, tahmini" yazar); değer yoksa sıfır gösterilmez.
 const dk = (x: number): string => x.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+export const sureNotu = (s: RotaSablonu, kapali: number): string => `${s.adimlar.some((x) => sablonDegeri(x) !== null) ? 'şablonda yazılı olmayan süreler' : 'süreler'} katalogdan, tahmini.${kapali > 0 ? ` ${String(kapali)} adımda kapalı istasyon, makine ya da firma boş geldi.` : ''}`;
 export function katalogSuresi(op: Operasyon | undefined): string {
   const islem = sureSayisi(op?.cycle ?? null);
   const ayar = sureSayisi(op?.setup ?? null);

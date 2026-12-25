@@ -7,21 +7,21 @@ import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { state, useCncSurum } from '../depo.ts';
 import { D } from '../durum.ts';
 import { fint, fmt, pad2 } from '../bicim.ts';
-import { byId, holderIdFor, invKey, machine, material, stockOf, toolById, tools } from '../secici.ts';
+import { byId, holderIdFor, invKey, machine, magazinDolulugu, material, stockOf, toolById, tools } from '../secici.ts';
 import { coolHint, cutData, holderOf } from '../hesap/kesme.ts';
 import { openDefs, useGorunum, useTuslar } from '../gorunum.ts';
 import { Sahne } from '../sahne/Sahne.tsx';
 import { akisModu, useAkisModu } from '../akis-modu.tsx';
 import { KartAkisi } from './KartAkisi.tsx';
 import type { Kalem } from '../veri/tipler.ts';
-import { emirSec, emirler, hazirlikKaydi, kurulumTamam, seciliEmir, useCncYetkisi } from '../veri.ts';
+import { emirSec, emirler, hazirlikKaydi, kisiEylemi, kurulumTamam, seciliEmir, useCncYetkisi } from '../veri.ts';
 import { carkBasildi, carkBirak, carkBirakildi, carkCikti, carkCiz, carkKaydi, sonKartaIn } from './cark.ts';
 import { exportCSV, exportJSON, printSheet } from './disa-aktarim.ts';
 import { onizlemeBirak, onizlemeCiz, onizlemeSurukle } from './onizleme.ts';
 import {
   GENEL_ADIM, K, focusIdx, goRow, isSel, kurulumDinle, kurulumSifirla, kurulumYenile, metaYaz, moveOpt, rebuildAll, tezgahDuzelt, toggle, type CarkAdimi,
 } from './satirlar.ts';
-import { S, emirAdaylari, etiket, isaretle, isaretlemeyiKur, isaretler, kurulumKaydi, saat, tamamDurumu } from './secim.ts';
+import { S, emirAdaylari, etiket, isaretle, isaretlemeyiKur, hazirlikKaydiGeldi, isaretler, kurulumKaydi, saat, tamamDurumu, tezgahDurumu } from './secim.ts';
 import { Kv, StokMetni, useOran } from './parcalar.tsx';
 import './kurulum.css';
 
@@ -132,7 +132,14 @@ function Ayrinti({ def, opt }: { def: CarkAdimi; opt: Kalem }) {
 function KurulumKarti({ meta }: { meta: boolean }) {
   const m = machine(), mat = material(), arr = tools(), a = isaretler(), secili = (k: string) => (a[k] === true ? ' tc-ck-secildi' : '');
   const takip = useRef(true), aktif = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { if (takip.current) aktif.current?.scrollIntoView?.({ block: 'nearest' }); });
+  // Yalnız panelin kendi listesi kayar: scrollIntoView, dar ekranda alta itilmiş çekmecedeki satırı göstermek için taşması gizli
+  // ekranı da kaydırır ve iş emri satırı dokunmatikte geri dönülmez biçimde ekrandan çıkar.
+  useEffect(() => {
+    const el = aktif.current, liste = el?.closest('.tc-ck-yan-kaydir');
+    if (!takip.current || !el || !liste) return;
+    const s = el.getBoundingClientRect(), l = liste.getBoundingClientRect();
+    if (s.top < l.top) liste.scrollTop -= l.top - s.top; else if (s.bottom > l.bottom) liste.scrollTop += s.bottom - l.bottom;
+  });
   const git = (i: number) => { takip.current = false; goRow(i); setTimeout(() => { takip.current = true; }, 400); };
   const loaded = arr.filter((id) => id !== 'empty').length, gi = GENEL_ADIM + arr.length;
   return (
@@ -154,7 +161,7 @@ function KurulumKarti({ meta }: { meta: boolean }) {
           </button>
         );
       })}
-      <div className="tc-ck-sh">Takımlar <em>{loaded} / {m.pockets} dolu</em></div>
+      <div className="tc-ck-sh">Takımlar <em>{magazinDolulugu(m)}</em></div>
       <div className="tc-ck-tlist">
         {arr.map((id, p) => {
           const t = toolById(id), ri = GENEL_ADIM + p, on = ri === K.active;
@@ -166,7 +173,7 @@ function KurulumKarti({ meta }: { meta: boolean }) {
           return (
             <button type="button" key={p} ref={on ? aktif : undefined} className={`tc-ck-trow${on ? ' tc-ck-on' : ''}${secili(`T${String(p + 1)}`)}`} aria-current={on ? 'step' : undefined} onClick={() => { git(ri); }}>
               <span className="tc-ck-tn">T{pad2(p + 1)}</span>
-              <span className="tc-ck-tt">{t.name}<small>{eksik && <><Simge ad="alert" boyut="k" /> stok yetersiz · </>}{sub}</small></span>
+              <span className="tc-ck-tt">{t.name}<small title={eksik ? `stok yetersiz · ${sub}` : sub}>{eksik && <><Simge ad="alert" boyut="k" /> stok yetersiz · </>}{sub}</small></span>
               <span className="tc-ck-tc">{cd?.warn ? <Simge ad="alert" boyut="k" /> : cdt}</span>
             </button>
           );
@@ -226,15 +233,16 @@ function EmirCubugu({ tamamla, tur }: { tamamla: () => void; tur: boolean }) {
       bildir('hata', h instanceof Error ? h.message : 'İşlem yapılamadı.');
     });
   };
-  const td = tamamDurumu(), k = S.kurulum;
+  const td = tamamDurumu(), k = S.kurulum, { engel, uyari } = tezgahDurumu();
   const tamamSinifi = k?.gecerli === true ? 'tamam' : k !== null ? 'degisti' : td.hazir ? 'hazir' : '';
-  const baslik = k?.gecerli === true ? `Kurulum tamam: ${k.kisi.ad} · ${saat(k.zaman)}`
+  const baslik = e !== null && engel !== null ? engel : k?.gecerli === true ? `Kurulum tamam: ${k.kisi.ad} · ${saat(k.zaman)}`
     : k !== null ? 'Kurulum tamamlandıktan sonra seçimler değişti; yeniden onaylayın.'
       : e === null ? 'Önce üretim emrini seçin.' : td.hazir ? 'Seçimleri onaylayıp kurulumu tamamlayın.' : 'Bütün adımları sırayla seçin.';
   const yer = !yetki.emirGorebilir ? 'Emir listesini görme yetkiniz yok' : listeHatasi ? 'Emir listesi alınamadı'
     : secenekler?.length === 0 ? 'Açık üretim emri yok' : 'Emir no ya da parça no yazın';
   return (
     <div className="tc-ck-emir">
+      {(engel ?? uyari) !== null && <p className={`tc-ck-emir-uyari${engel === null ? '' : ' tc-ck-emir-engel'}`} role="status"><Simge ad="alert" boyut="k" />{engel ?? uyari}</p>}
       <label>
         Üretim emri
         <input
@@ -249,7 +257,7 @@ function EmirCubugu({ tamamla, tur }: { tamamla: () => void; tur: boolean }) {
           <span className="tc-ck-kisi">{k === null ? '' : `${k.kisi.ad} · ${saat(k.zaman)}${k.gecerli ? '' : ' · değişti'}`}</span>
           <Dugme
             className={`tc-ck-tamam ${tamamSinifi ? `tc-ck-tamam-${tamamSinifi}` : ''}`} simge={k?.gecerli === true ? 'check' : 'clipboard-check'}
-            disabled={tur || (!td.hazir && k?.gecerli !== true)} title={baslik} aria-label={baslik} onClick={tamamla}
+            disabled={tur || engel !== null || (!td.hazir && k?.gecerli !== true)} title={baslik} aria-label={baslik} onClick={tamamla}
           >
             <span className="tc-ck-tamam-ad">{k?.gecerli === true ? 'Kurulum tamam' : k !== null ? 'Yeniden onayla' : 'Kurulum tamam'}</span>
             <span className="tc-ck-tamam-kisa">{k?.gecerli === true ? 'Tamam' : k !== null ? 'Yeniden' : 'Tamam'}</span>
@@ -290,8 +298,12 @@ export function Kurulum() {
 
   useEffect(() => {
     rebuildAll();
+    // Adımlar bu etkide kurulur; bildirilmezse ilk açılışta ekran hazırlık cevabı gelene dek (gelmezse hep) boş kalır.
+    kurulumYenile();
     isaretlemeyiKur(yetki.yazabilir && !yetki.saltOnay && seciliEmir() !== null);
-    hazirlikKaydi().then((c) => { kurulumKaydi(c.kurulum); }, () => { /* kayıt alınamazsa durum boş kalır */ });
+    // Önceki iş emrinin istasyonuyla karşılaştırılmaz.
+    S.istasyon = undefined;
+    hazirlikKaydi().then(hazirlikKaydiGeldi, () => { /* kayıt alınamazsa durum boş kalır */ });
     return () => { carkBirak(); onizlemeBirak(); isaretlemeyiKur(false); };
   }, [yetki.yazabilir, yetki.saltOnay]);
 
@@ -335,6 +347,8 @@ export function Kurulum() {
   }, [sondanCik, sonaGit]);
   useTuslar(burada, tus);
 
+  // Adımlar kurulmadan sahne çizilmez; kurulunca dinleyici bağlanmalıdır.
+  const kuruldu = K.defs.length > 0;
   // Tekerlek: adım; Shift+tekerlek ya da yatay: seçim (prototip 17810-17818). Pasif olmayan dinleyici gerekir.
   useEffect(() => {
     const el = sahne.current; if (!el) return;
@@ -347,12 +361,12 @@ export function Kurulum() {
       if (e.shiftKey && Math.abs(dx) < Math.abs(dy)) { dx = dy; dy = 0; }
       if (Math.abs(dx) > Math.abs(dy)) { accX += dx; accY = 0; } else { accY += dy; accX = 0; }
       const now = performance.now(); if (now - lastStep < 85) return;
-      if (Math.abs(accY) >= 40) { goRow(K.active + (accY > 0 ? 1 : -1)); accY = 0; lastStep = now; }
-      else if (Math.abs(accX) >= 40) { moveOpt(accX > 0 ? 1 : -1); accX = 0; lastStep = now; }
+      if (Math.abs(accY) >= 40) { goRow(K.active + (accY > 0 ? 1 : -1)); accY = 0; lastStep = now; kisiEylemi(); }
+      else if (Math.abs(accX) >= 40) { moveOpt(accX > 0 ? 1 : -1); accX = 0; lastStep = now; kisiEylemi(); }
     };
     el.addEventListener('wheel', tekerlek, { passive: false });
     return () => { el.removeEventListener('wheel', tekerlek); };
-  }, [sondanCik, mod]);
+  }, [sondanCik, mod, kuruldu]);
 
   const def = K.defs[K.active], k = focusIdx(K.active), opt = def?.options[k], m = machine();
   const ilerleme = useOran<HTMLSpanElement>(K.defs.length ? (K.active + 1) / K.defs.length : 0);

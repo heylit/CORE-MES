@@ -11,7 +11,7 @@ Uçlar: `GET /smartes/menu-sayaclari` (oturum; sayfayı göremeyene boş), `GET 
 | XML cevabı | DTD ve tanımsız varlık reddedilir (XXE yok); gövde en çok 32 MiB | `SME-5`, `SME-6` |
 | Hata metni | adres taşımaz; SmartES iletisi kırpılır; ekranda React kaçırarak basar | `SME-10`, `SME-11 (ret)` |
 | Kapalı bağlantı | anahtar kapalı ya da adres yok: istek ve yazma yok | `SME-16` |
-| MES verisi | silme metodu yok; yalnız iş emri açma/güncelleme, pasif/bitti (işaret yok, 346 a) | `SME-15` |
+| MES verisi | tek silme `WorkOrdersDelete`, yalnız kapatma turunda, kişi isteği ve üretim denetimiyle (5099, ADR 0013 ek); öteki akışlarda silme yok; iş emri açma/güncelleme, pasif/bitti (işaret yok, 346 a) | `SME-15` |
 | Eşleme uçları | yazma yalnız `smartes.esleme-yaz`; kod 1-50, türde tekil; sürüm | `SME-17` |
 | Okuma uçları | `sayfa.smartes` | `SME-18` |
 | Devreye alma önizlemesi (`GET /smartes/devreye-alma`, `.../:uretimEmriId`) | `ayarlar.yaz` ve yönetici rolü; salt okunur işlemde, SmartES'e istek yok; fark seçimi sunucuda sınırlanır | `devreye-alma.test.ts` yetki ve fark testleri |

@@ -1,0 +1,15 @@
+/* Rozetin kendisi düğmedir: çerçeve ve dolgu rozetten gelir, dokunma yüksekliği düğmeden. */
+.tc-smartes-islem { display: inline-flex; min-width: 0; max-width: 100%; }
+.tc-smartes-islem > .tc-dugme { padding: 0; border: 0; background: none; box-shadow: none; min-width: 0; max-width: 100%; }
+/* Dar ekranda yazı rozetten taşmaz, alt satıra iner. */
+.tc-smartes-islem .tc-rozet { white-space: normal; height: auto; text-align: left; }
+@media (max-width: 480px) {
+  .tc-smartes-rozet .tc-rozet { letter-spacing: normal; text-transform: none; }
+}
+.tc-smartes-ok { flex: none; display: inline-flex; transform: rotate(90deg); }
+.tc-si { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
+.tc-si-adim { color: var(--muted); }
+.tc-si-sonuc { margin: 0; padding: 0; list-style: none; }
+.tc-smartes-cip { white-space: nowrap; }
+.tc-si-ara { display: flex; gap: var(--b-2); align-items: center; }
+.tc-si-ara > .tc-aramakutusu { flex: 1; min-width: 0; }

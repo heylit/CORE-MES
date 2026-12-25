@@ -63,7 +63,7 @@ describe('3273 a: Rota şablonları sayfası', () => {
     await waitFor(() => { expect(yazilar(ist, '/rota/sablonlar/3/kaydet')).toHaveLength(1); }, BEKLE);
     expect(yazilar(ist, '/rota/sablonlar/3/kaydet')[0]?.govde).toEqual({
       ad: 'Mil hattı 2', aciklama: null, oneriSozcukleri: ['MİL'], surum: 1,
-      adimlar: [{ operasyonTipiId: 21, ad: 'Tornalama' }, { operasyonTipiId: 21, ad: 'Ön tornalama' }],
+      adimlar: [{ operasyonTipiId: 21, ad: 'Tornalama', oncekiSira: null, deger: null }, { operasyonTipiId: 21, ad: 'Ön tornalama', oncekiSira: 1, deger: null }],
     });
   });
 

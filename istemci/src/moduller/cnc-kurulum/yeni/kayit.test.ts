@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
-import { BUYUK_ILETISI, CATISMA_ILETISI, KayitYazici, YETKI_ILETISI, type KayitAyari } from './kayit.ts';
+import { ALAN_ILETISI, BUYUK_ILETISI, CATISMA_ILETISI, KayitYazici, YETKI_ILETISI, type KayitAyari } from './kayit.ts';
 
 const ONEK = 'cnc-kurulum-motoru';
 const ANAHTAR = `${ONEK}.v1`;
@@ -93,8 +93,38 @@ describe('KayitYazici', () => {
     }
   });
 
+  it('sunucunun reddettiği kayıt söylenir ve gösterge "kaydedilmedi" der; sonraki yazma kabul edilince "kaydedildi" olur (4957)', async () => {
+    const durumlar: (string | null)[] = [];
+    const cevaplar = [() => Promise.reject(new ApiHatasi(422, { kod: 'GECERSIZ', mesaj: 'Adet eksi olamaz.' })), () => Promise.resolve({ kayit: { surum: 5 } })];
+    const { y, uyarilar } = kur({ isle: () => cevaplar.shift()!(), kayitDurumu: (d) => { if (durumlar.at(-1) !== d) durumlar.push(d); } }, { [ANAHTAR]: { deger: '{"a":0}', surum: 3 } });
+    y.eylem();
+    expect(durumlar).toEqual([]);
+    y.degistir(ANAHTAR, '{"a":1}');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(uyarilar).toEqual(['Kurulum kaydedilmedi: Adet eksi olamaz.']);
+    expect(durumlar).toEqual(['kaydediliyor', 'kaydedilmedi']);
+    y.degistir(ANAHTAR, '{"a":2}');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(uyarilar).toHaveLength(1);
+    expect(durumlar.at(-1)).toBe('kaydedildi');
+  });
+
+  it('sunucuya gitmeyen değişiklikte gösterge "kaydedildi" demez (4957)', async () => {
+    const durumlar: (string | null)[] = [];
+    const cevaplar = [{ kayit: { surum: 3 }, gonderilmedi: true }, { kayit: { surum: 4 } }];
+    const { y } = kur({ isle: () => Promise.resolve(cevaplar.shift()), kayitDurumu: (d) => { durumlar.push(d); } }, { [ANAHTAR]: { deger: '{"a":0}', surum: 3 } });
+    y.eylem();
+    y.degistir(ANAHTAR, '{"a":1}');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(durumlar.at(-1)).toBeNull();
+    y.degistir(ANAHTAR, '{"a":2}');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(durumlar.at(-1)).toBe('kaydedildi');
+  });
+
   it('sınırı aşan kaydı göndermez, bir kez uyarır', async () => {
-    const { y, istekler, uyarilar } = kur({ azamiBayt: 50 });
+    const durumlar: (string | null)[] = [];
+    const { y, istekler, uyarilar } = kur({ azamiBayt: 50, kayitDurumu: (d) => { durumlar.push(d); } });
     y.eylem();
     y.degistir(ANAHTAR, JSON.stringify({ uzun: 'x'.repeat(100) }));
     await vi.advanceTimersByTimeAsync(1000);
@@ -102,6 +132,7 @@ describe('KayitYazici', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(istekler).toHaveLength(0);
     expect(uyarilar).toEqual([BUYUK_ILETISI]);
+    expect(durumlar.at(-1)).toBe('kaydedilmedi');
   });
 
   it('bağlantı hatasında yeniden dener; bosalt bekleyen her yazmayı bitirir', async () => {
@@ -124,5 +155,59 @@ describe('KayitYazici', () => {
     y.hepsiniYaz();
     await vi.advanceTimersByTimeAsync(1000);
     expect(istekler).toHaveLength(0);
+  });
+
+  describe('4957: durum alan alan ve ekrandaki iş emriyle yazılır', () => {
+    const ILK = {
+      [ANAHTAR]: { deger: JSON.stringify({ material: 'c45', inv: { T1: { qty: 1 }, T2: { qty: 2 } } }), surum: 5, ortakSurum: 4, emirSurum: 5 },
+      [EMIR]: { deger: JSON.stringify({ id: 7, uretimEmriId: 3 }), surum: 2 },
+    };
+    const yazdir = async (y: KayitYazici, deger: unknown) => { y.eylem(); y.degistir(ANAHTAR, JSON.stringify(deger)); await vi.advanceTimersByTimeAsync(1000); };
+    const cakisma = (neden: string) => new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Sunucu iletisi', ayrinti: { neden } });
+
+    it('görünen iş emrini, gördüğü sürümleri ve yalnız değişen alanları gönderir; başkasının değiştirdiğini ekrana verir', async () => {
+      const baskasi = vi.fn(), istekler: Record<string, unknown>[] = [];
+      const isle = vi.fn(async (_tip: string, veri: unknown) => {
+        istekler.push(veri as Record<string, unknown>);
+        return { kayit: { surum: 9, ortakSurum: 8, emirSurum: 9 }, baskasi: istekler.length === 1 ? [{ alan: ['inv', 'T2'], deger: { qty: 6 } }] : undefined };
+      });
+      const { y } = kur({ isle, durumAnahtari: ANAHTAR, baskasi }, ILK);
+      await yazdir(y, { material: 'al', inv: { T1: { qty: 0 }, T2: { qty: 2 } } });
+      expect(istekler[0]).toMatchObject({ isEmriId: 7, emirSurum: 5, ortak: { surum: 4, alanlar: [['material'], ['inv', 'T1']] } });
+      expect(baskasi).toHaveBeenCalledWith([{ alan: ['inv', 'T2'], eski: { qty: 2 }, deger: { qty: 6 } }]);
+      // Ekran yeni değeri aldıktan sonra o alan kişinin değişikliği sayılmaz.
+      await yazdir(y, { material: 'ti', inv: { T1: { qty: 0 }, T2: { qty: 6 } } });
+      expect(istekler[1]).toMatchObject({ emirSurum: 9, ortak: { surum: 8, alanlar: [['material']] } });
+    });
+
+    it('aynı alanı başkası da değiştirdiyse değer ekranda kalır, kendiliğinden yazılmaz; kişi yeniden değiştirince güncel sürümle yazılır', async () => {
+      const yazilan: Record<string, unknown>[] = [];
+      const isle = vi.fn(async (tip: string, veri: unknown) => {
+        if (tip === 'kayitlar') return { kayitlar: [{ anahtar: ANAHTAR, bicim: 'json', deger: { material: 'ti', inv: { T1: { qty: 1 }, T2: { qty: 3 } } }, surum: 11, ortakSurum: 11, emirSurum: 5 }] };
+        yazilan.push(veri as Record<string, unknown>);
+        if (yazilan.length === 1) throw cakisma('ALAN_CAKISMASI');
+        return { kayit: { surum: 12, ortakSurum: 12, emirSurum: 5 } };
+      });
+      const baskasi = vi.fn();
+      const { y, uyarilar } = kur({ isle, durumAnahtari: ANAHTAR, baskasi }, ILK);
+      await yazdir(y, { material: 'al', inv: { T1: { qty: 1 }, T2: { qty: 2 } } });
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(uyarilar).toEqual([ALAN_ILETISI]);
+      expect(yazilan).toHaveLength(1);
+      expect(baskasi).toHaveBeenCalledWith([{ alan: ['inv', 'T2'], eski: { qty: 2 }, deger: { qty: 3 } }]);
+      // İlgisiz kayıt çakışan alanı göndermez: ötekinin değeri habersiz silinmez.
+      await yazdir(y, { material: 'al', inv: { T1: { qty: 0 }, T2: { qty: 3 } } });
+      expect(yazilan[1]).toMatchObject({ deger: { material: 'ti' }, ortak: { surum: 11, alanlar: [['inv', 'T1']] } });
+      await yazdir(y, { material: 'cu', inv: { T1: { qty: 0 }, T2: { qty: 3 } } });
+      expect(yazilan[2]).toMatchObject({ deger: { material: 'cu' }, ortak: { surum: 12, alanlar: [['material']] } });
+    });
+
+    it('iş emri başka sekmede değiştiyse sunucunun iletisi gösterilir ve yazma durur', async () => {
+      const isle = vi.fn(async () => { throw cakisma('BASKA_IS_EMRI'); });
+      const { y, uyarilar } = kur({ isle, durumAnahtari: ANAHTAR }, ILK);
+      await yazdir(y, { material: 'al' });
+      expect(uyarilar).toEqual(['Sunucu iletisi']);
+      expect(y.durduMu).toBe(true);
+    });
   });
 });

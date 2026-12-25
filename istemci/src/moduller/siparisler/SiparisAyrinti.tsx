@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
+import type { LogodakiSatirlarCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { SiparisAyrintisi, SiparisSatiri } from '#paylasilan/sozlesme/siparisler.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import {
@@ -13,6 +14,7 @@ import { SiparisinLogoEksikleri } from '../logo/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BAGLI_ROZETI, SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, terminMetni, zamanMetni } from './gorunum.ts';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
+import { LogodakiSatirBilgisi } from './LogodakiSatir.tsx';
 import { SiparisCrmUyarisi, SiparisLogoRozeti } from './MusteriCrm.tsx';
 import { SiparisCarpani } from './SiparisCarpani.tsx';
 import { SiparisProjeleri } from './SiparisProjeleri.tsx';
@@ -133,6 +135,11 @@ export function SiparisAyrinti() {
 
   // 3344: Logo'ya gidiş rozeti başlıkta; nedeni rozetin ipucunda ve listede.
   const logo = useLogoRozetleri('satis-siparisi', Number.isSafeInteger(id) && id > 0 ? [id] : []);
+  // 4635 D3: kalemlerin Logo'daki sevki; yalnız sipariş Logo'dayken sorulur.
+  const logodaki = useQuery({
+    queryKey: ['logo', 'rozet', 'siparis-satirlari', id], staleTime: 30_000, enabled: logo.durum(id)?.durum === 'logoda',
+    queryFn: () => api.get<LogodakiSatirlarCevabi>(`/logo/satis-siparisleri/${String(id)}/logodaki-satirlar`),
+  });
   if (siparis.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (siparis.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(siparis.error, 'Sipariş alınamadı')} yenile={() => { void siparis.refetch(); }} />;
   const s = siparis.data;
@@ -236,15 +243,22 @@ export function SiparisAyrinti() {
     return k === undefined || (!k.uretilir && k.karsilama === 'uret') ? null : k;
   };
   const birimli = (n: number, m: SiparisSatiri) => `${miktarMetni(String(n))}${m.birim ? ` ${m.birim}` : ''}`;
+  const logoSatiri = new Map((logodaki.data?.satirlar ?? []).flatMap((x) => (x.satirId === null ? [] : [[x.satirId, x] as const])));
+  const logodaFazla = (logodaki.data?.satirlar ?? []).filter((x) => x.satirId === null && !x.iptal);
+  const logodakiHal = logodaki.data?.logodaki ?? null;
+  // Esas sayı CORE'unkidir. Kalem başka birimle girildiyse iki sayı aynı birimde değildir, fark aranmaz.
+  const logodakiSevk = (m: SiparisSatiri, coreSevk: number | null) =>
+    logoSatiri.size > 0 && <LogodakiSatirBilgisi satir={logoSatiri.get(m.id) ?? null} coreSevk={m.siparisBirimi === null ? coreSevk : null} />;
   const sevkSutunlari: Sutun<SiparisSatiri>[] = [
     {
       anahtar: 'sevk', baslik: 'Sevk edilen', hizala: 'sag', kirilmaz: true,
       hucre: (m) => {
         const k = sevki(m);
-        return k === null ? null : (
+        return k === null && logoSatiri.size === 0 ? null : (
           <span className="tc-sp-birimli">
-            <span>{birimli(k.sevkEdilen, m)}</span>
-            {k.yolda > 0 && <span className="tc-sp-ipucu">{`${miktarMetni(String(k.yolda))} yolda`}</span>}
+            {k !== null && <span>{birimli(k.sevkEdilen, m)}</span>}
+            {k !== null && k.yolda > 0 && <span className="tc-sp-ipucu">{`${miktarMetni(String(k.yolda))} yolda`}</span>}
+            {logodakiSevk(m, k?.sevkEdilen ?? null)}
           </span>
         );
       },
@@ -351,6 +365,9 @@ export function SiparisAyrinti() {
           {!onaylayabilir && <> {ONAYLAYAN_BILGISI}</>}
         </p>
       )}
+      {s.durum === 'onayli' && !arsivde && logodakiHal?.hal === 'kapandi' && (
+        <p className="tc-sp-ipucu" role="status"><strong>Logo'da kapandı</strong> Burada açık kalır; iş bittiyse "Tamamlandı olarak kapat" ile kapatılır.</p>
+      )}
       {arsivde && s.arsiv && <p className="tc-sp-ipucu" role="status"><strong>Sipariş arşivde</strong> Listede yalnız Arşiv sekmesinde görünür.</p>}
       {s.durum === 'iptal'
         ? <p className="tc-sp-ipucu" role="status"><strong>Sipariş iptal edildi</strong> Kayıt yalnız okunur.</p>
@@ -363,6 +380,10 @@ export function SiparisAyrinti() {
         <div className="tc-sp-yigin">
           {!fiyatGorur && <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} />}
           <Tablo etiket="Sipariş kalemleri" sutunlar={kalemSutunlari} satirlar={s.satirlar} satirAnahtari={(m) => m.id} bosMesaj="Satır yok." />
+          {logodaki.isError && <p className="tc-sp-ipucu" role="status">Kalemlerin Logo'daki sevki okunamadı.</p>}
+          {logodaFazla.length > 0 && (
+            <p className="tc-sp-ipucu" role="status">{`Logo'da bu siparişin kalemleriyle eşleşmeyen ${String(logodaFazla.length)} satır var: ${logodaFazla.map((x) => x.kod ?? 'kodsuz').join(', ')}.`}</p>
+          )}
           {/* 4763: Logo siparişinin eksiği yüzünden bu siparişe girmemiş satırları; taslağa kendiliğinden, onaylıya "Siparişe ekle" ile girer. */}
           <SiparisinLogoEksikleri tur="satis-siparisi" siparisId={s.id} durum={acik && !arsivde ? (s.durum === 'taslak' ? 'taslak' : 'onayli') : 'kapali'} onaylayabilir={onaylayabilir} />
           {!fiyatGorur ? (

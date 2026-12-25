@@ -115,6 +115,7 @@ describe('SmartES iş emri alımı (4531 D3, gerçek PostgreSQL)', () => {
     // Uygulama kablolamayı kurmaz: SmartES bağları burada kurulur.
     for (const b of smartesBaglari()) { assert.ok(!b.eksik, b.ad); b.kur(); }
     await ayar('smartes.baglanti', true);
+    await ayar('smartes.gonderim-kipi', 'otomatik');
     await ayar('smartes.is-emri-senkronu', true);
   });
   after(async () => {

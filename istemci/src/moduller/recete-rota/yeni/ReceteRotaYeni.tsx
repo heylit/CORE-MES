@@ -28,8 +28,8 @@ export const BOLUM_ACIKLAMALARI: Readonly<Record<SekmeAnahtari, string | null>> 
   sureler: 'Her rota adımının teorik süresi ve gerçekleşen ölçümü. Çevrim = işlem + değişim; Değişim % = değişim ÷ işlem × 100 '
     + '(işlem boş ya da 0 ise boş). Plan teorik süreyle hesaplanır. Gerçekleşen değer elle girilir ya da terminalden gelir ve ölçüm olarak bekler; '
     + 'kabul edilince ürünün rota taslağına teorik süre olarak yazılır, taslak yürürlüğe girince plan onu kullanır.',
-  'rota-sablonlari': 'Boş rotada önerilen hazır operasyon sıraları. Ürün adında öneri sözcüğü geçen şablon önce gelir; adımların istasyon ve süresi '
-    + 'her kullanımda operasyon kataloğundan alınır (tahmini). Kullanılmış şablon silinmez, kullanımdan kaldırılır.',
+  'rota-sablonlari': 'Hazır operasyon sıraları; yazılı olmayan istasyon ve süre katalogdan alınır (tahmini). '
+    + 'Ürün adında öneri sözcüğü geçen şablon boş rotada önce önerilir. Kullanılmış şablon silinmez, kullanımdan kaldırılır.',
 };
 // Ürün ve rotalar kendi başlığını çizer.
 const BASLIKSIZ: ReadonlySet<SekmeAnahtari> = new Set(['schema']);

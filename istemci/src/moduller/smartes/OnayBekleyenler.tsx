@@ -45,6 +45,7 @@ const SUZGEC = [
 const BEKLEME_NOTU: Record<NonNullable<OnaySatiri['bekleme']>, string> = {
   'fire-eslenmedi': 'Fire adı eşlenmedi; Eşlemeler > Fire’de eşlenince kendiliğinden yazılır.',
   'eksi-fark': 'SmartES sayacı düştü; onaylanırsa sağlamdan düşer.',
+  'bag-oncesi': 'SmartES kaydı eşlenmeden önce sayılmış. İstenirse emirdeki SmartES rozetinden "Üretim sayılarını göster" ile alınır ya da burada karar verilir.',
   'terminal-isi': 'Bu sırada tezgâhta terminalden başlatılan iş çalışıyordu; aynı parça iki işe yazılmasın diye kararınızı bekliyor.',
   'kisi-eslenmedi': 'SmartES kullanıcısı CORE kişisine eşlenmedi; Eşlemeler > Kullanıcı’da eşleyin.',
 };

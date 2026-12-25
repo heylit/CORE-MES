@@ -2,10 +2,11 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Dugme, Girdi, IsaretKutusu, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
 import { disKontrolMu, fasonMu, sirali, type Adim } from './kurallar.ts';
+import { AdimOzetSatiri } from './AdimOzeti.tsx';
 import { OpCipi, OpSeridi, sablonSeridi, type SeritOgesi } from './OpSeridi.tsx';
 import { fasonAdi, renkSinifi, type RotaEkrani } from './ortak.tsx';
 import {
-  kapaliyiCikar, kaynaklariKur, kaynaklariSuz, katalogSuresi, KAYNAK_TURU_ADI, type KaynakTuru, type RotaKaynagi, type RotaSablonu,
+  kapaliyiCikar, kaynaklariKur, kaynaklariSuz, katalogSuresi, KAYNAK_TURU_ADI, sablonAdimindan, sablonDegeri, type KaynakTuru, type RotaKaynagi, type RotaSablonu,
 } from './sablonSecimi.ts';
 import { useRotaSablonlari } from './sablonVerisi.ts';
 
@@ -108,14 +109,20 @@ export function KaynakListesi({ k }: { k: KaynakSecimi }) {
   );
 }
 
-// Şablonun OP numarası sırasından (10, 20, ...) tahminidir; istasyon ve süre katalogdandır.
+// Şablonun OP numarası sırasından (10, 20, ...) tahminidir; şablonda yazılı olmayan istasyon ve süre katalogdandır.
 function SablonAdimlari({ r, s, baslangic }: { r: RotaEkrani; s: RotaSablonu; baslangic: boolean }) {
+  const degerli = s.adimlar.some((x) => sablonDegeri(x) !== null);
   return (
     <>
       {s.aciklama && <p>{s.aciklama}</p>}
       <ol className="tc-rr1-sb-adimlar" aria-label={`${s.ad} adımları`}>
         {[...s.adimlar].sort((a, b) => a.sira - b.sira).map((x, i) => {
           const op = r.duzen.h.op.get(String(x.operasyonTipi.id));
+          if (op && sablonDegeri(x) !== null) {
+            const { adim, katalogdan, notlar } = sablonAdimindan(x, op, String(x.sira), r.duzen.h);
+            return <AdimOzetSatiri key={x.sira} durum={r.duzen.durum} a={{ ...adim, seq: (i + 1) * 10 }} katalogdan={katalogdan}
+              ek={notlar.map((n) => <small key={n} className="tc-rr1-ua-uyari">{n}</small>)} />;
+          }
           const ist = op?.stationId ? r.duzen.h.istasyon.get(op.stationId) ?? null : null;
           return (
             <li key={x.sira} className="tc-rr1-ua-adim">
@@ -130,7 +137,7 @@ function SablonAdimlari({ r, s, baslangic }: { r: RotaEkrani; s: RotaSablonu; ba
           );
         })}
       </ol>
-      <p className="tc-rr1-ipucu">{`İstasyon ve süreler operasyon kataloğundan gelir; ${baslangic ? 'başladıktan' : 'ekledikten'} sonra değiştirirsin.`}</p>
+      <p className="tc-rr1-ipucu">{`${degerli ? 'Şablonda yazılı olmayan istasyon ve süreler' : 'İstasyon ve süreler'} operasyon kataloğundan gelir; ${baslangic ? 'başladıktan' : 'ekledikten'} sonra değiştirirsin.`}</p>
     </>
   );
 }

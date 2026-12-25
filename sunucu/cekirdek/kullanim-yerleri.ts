@@ -24,7 +24,7 @@ const YER_ADLARI: Readonly<Record<string, string>> = {
   uretim_emirleri_katilim: 'Üretime katılım kayıtları', uretim_emirleri_makine_kullanimi: 'Makine kullanım kayıtları',
   uretim_emirleri_sira_disi_baslatma: 'Sıra dışı başlatmalar', uretim_emirleri_uretim_yeri_degisimi: 'Üretim yeri değişiklikleri',
   uretim_emirleri_hatali_kaydi: 'Hatalı üretim kayıtları', uretim_emirleri_elle_hareket: 'Elle üretim hareketleri',
-  rota_adimi: 'Rota adımları', rota_aday_kaynagi: 'Rota aday kaynakları', rota_gerceklesen_sure: 'Gerçekleşen rota süreleri',
+  rota_adimi: 'Rota adımları', rota_aday_kaynagi: 'Rota aday kaynakları', rota_sablon_adimi: 'Rota şablonları', rota_gerceklesen_sure: 'Gerçekleşen rota süreleri',
   proses_on_rota_operasyonu: 'Ön rota operasyonları', proses_on_rota_makinesi: 'Ön rota makineleri', proses_nc_programi: 'NC programları',
   plan_yerlesimi: 'Plan yerleşimi', plan_yerlesim_parcasi: 'Plan yerleşimi', plan_senaryo_yerlesimi: 'Plan senaryoları',
   plan_senaryo_yerlesim_parcasi: 'Plan senaryoları', plan_senaryo_ek_mesai: 'Plan senaryosu ek mesaileri',

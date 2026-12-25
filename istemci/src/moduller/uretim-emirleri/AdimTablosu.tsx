@@ -171,7 +171,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
   };
   const durumHucresi = ({ opNo, a, is, sm }: AdimSatiri): ReactNode => {
     const statu = a === null ? null : gecerliStatu(a);
-    const smartesDar = sm !== null && (sm.durum === 'durdu' || sm.durum === 'yeniden-denenecek' || sm.durum === 'guncelleme-bekliyor');
+    const smartesDar = sm !== null && (sm.durum === 'yeniden-denenecek' || sm.durum === 'guncelleme-bekliyor');
     return (
       <span className="tc-at-durum">
         {ustKayit ? <Rozet ton="pasif" gorunum="cizgi"><Simge ad="layers" boyut="k" />Partilerde</Rozet> : a !== null && statu !== null ? (
@@ -179,7 +179,8 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
             <Rozet ton={STATU[statu].ton}><Simge ad={STATU[statu].simge} boyut="k" />{STATU[statu].ad}</Rozet>
             {a.elle !== null && <b className="tc-at-elle-e" role="img" aria-label={`Elle yazıldı: ${a.elle.kisiAdi ?? 'kişi'}`} title={`Elle: ${a.elle.kisiAdi ?? 'kişi'}`}>E</b>}
             {/* Telefon kartında SmartES satırı yoktur; yalnız sorunlu gönderim durumun yanında söylenir. */}
-            {telefon && smartesDar && sm?.durum != null && <Rozet ton={SMARTES_DURUM_TONU[sm.durum]}>SmartES: {sm.durum === 'durdu' ? 'Durdu' : 'Yeniden denenecek'}</Rozet>}
+            {telefon && sm !== null && (sm.durum === 'durdu' || sm.durum === 'degisti' || sm.durum === 'pasif' || sm.durum === 'gonderilmedi' || sm.durum === 'kopuk' || sm.durum === 'acik-kaldi') && <SmartesAdimRozeti adim={sm} hata={false} emirId={emirId} />}
+            {telefon && smartesDar && sm?.durum != null && <Rozet ton={SMARTES_DURUM_TONU[sm.durum]}>SmartES: Yeniden denenecek</Rozet>}
           </span>
         ) : ekler.get(opNo)?.yedek}
         {telefon && sm?.yazilamayan != null && <AdimYazilamayani yazilamayan={sm.yazilamayan} />}
@@ -257,7 +258,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
     ...(eki.adimliOkur ? [{ anahtar: 'smartes', baslik: 'SmartES', csv: (s: AdimSatiri) => (s.sm?.durum == null ? null : SMARTES_DURUM_ADI[s.sm.durum]),
       hucre: (s: AdimSatiri) => (s.sm === null || eki.smartes.hata ? null : (
         <span className="tc-smartes-hucre tc-smartes-emir-liste">
-          <SmartesAdimRozeti adim={s.sm} hata={false} />
+          <SmartesAdimRozeti adim={s.sm} hata={false} emirId={emirId} />
           {s.sm.yazilamayan != null && <AdimYazilamayani yazilamayan={s.sm.yazilamayan} />}
         </span>
       )) }] : []),
