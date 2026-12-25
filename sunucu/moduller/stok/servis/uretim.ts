@@ -2249,13 +2249,13 @@ async function fazlaninOrttugu(db: Db, y: UretimYazimi, yer: { malzemeId: number
   const acilan = duran + fazla - alinan;
   return acilan <= 0n ? 0n : [acilan, fazla, eksik].reduce((a, b) => (b < a ? b : a));
 }
-// Emrin o hâlden çeken adımında adedinden fazla saydığının girdisi; stoktan çektiğini aşmaz. sayimda: süren sayımın kendisi, çekilen henüz yazılmamıştır.
+// Emrin o hâlden çeken adımında adedinden (dalda parça adedi) fazla saydığının girdisi; stoktan çektiğini aşmaz. sayimda: süren sayımın kendisi, çekilen henüz yazılmamıştır.
 async function paydanFazlasi(db: Db, uretimEmriId: number, malzemeId: number, statuId: number, sayimda = false): Promise<bigint> {
   const emir = await adimliEmirAyrintisi(db, uretimEmriId);
   const birim = [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)];
   for (const adim of emir.isEmirleri) {
     const payi = async (adet: number): Promise<bigint> => (await adimGirdiPayi(db, uretimEmriId, adim.id, adet) ?? []).filter((x) => x.malzemeId === malzemeId && x.statuId === statuId).reduce((t, x) => (x.miktar > t ? x.miktar : t), 0n);
-    const pay = await payi(emir.adet);
+    const pay = await payi(await adimdakiAdet(db, adim.id, emir.adet));
     if (pay === 0n) continue;
     const sayilan = [...(await adimSayilanlari(db, birim, adim.opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
     const fazla = await payi(Number(sayilan / 1000n)) - pay;
