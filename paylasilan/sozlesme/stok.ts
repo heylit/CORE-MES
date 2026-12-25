@@ -4,6 +4,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { KONTROL_MODELLERI } from '../fason-kontrol.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { fazlaOzeti } from './fazla.ts';
 import { AZAMI_OGE, RAF_KODLAMALARI, rafGovdesi, yerlesimGovdesi } from './atolye.ts';
@@ -263,7 +264,7 @@ export const konumlarSorgusu = z.object({
 export type KonumlarSorgusu = z.input<typeof konumlarSorgusu>;
 // 4604: Konumlar tablosu konumun haritadaki yerini (bölüm kodu ve kare aralığı, "DEPO1 C4-D5") ve içindeki malzemeyi (en çok
 // miktarlı ilk malzeme ve farklı malzeme sayısı) taşır; ekran ikinci istekle birleştirmez. Haritada olmayan konumun yeri null.
-export const konumListeSatiri = konum.extend({ yer: z.string().nullable(), ilkMalzemeAd: z.string().nullable(), malzemeSayisi: z.number().int() });
+export const konumListeSatiri = konum.extend({ yer: z.string().nullable(), ilkMalzemeAd: z.string().nullable(), malzemeSayisi: z.number().int(), iz: kayitIziSemasi.optional() });
 export type KonumListeSatiri = z.output<typeof konumListeSatiri>;
 export const konumlarCevabi = listeCevapSemasi(konumListeSatiri);
 export type KonumlarCevabi = z.output<typeof konumlarCevabi>;
