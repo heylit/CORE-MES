@@ -16,8 +16,8 @@ import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../ureti
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
-import { binde, bindenMetin, birimTopla, BIRLESTIRME_AKTARILMAZ, BIRLESTIRME_DOGRUDAN_SEVK, birlestirmeEksikDal, dalYolu, gelenBirimi, planPayi, stoklanirMi, kaynaklardanAl, adetMiktari, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli, fasonDonusPayi, type FasonDonusPayi, FASON_ALANI, RAFA_HEDEF_TURLERI } from '../kurallar.ts';
-import type { SevkBakiyesi, UretimAdimPlani, FasonKaynakYerleri } from '../kurallar.ts';
+import { binde, bindenMetin, birimTopla, BIRLESTIRME_AKTARILMAZ, BIRLESTIRME_DOGRUDAN_SEVK, birlestirmeEksikDal, dalYolu, gelenBirimi, planPayi, stoklanirMi, kaynaklardanAl, adetMiktari, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli, fasonDonusPayi, type FasonDonusPayi } from '../kurallar.ts';
+import type { SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { baskasininArtani } from './artan-kapisi.ts';
 import { siparisAyirmasiniTeslimEt, siparisAyirmaTesliminiGeriAl } from './kontrol.ts';
