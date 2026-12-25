@@ -2048,6 +2048,11 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   .tc-ay1-genis .tc-ay1-f-sag > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus { flex-direction: row; gap: var(--b-2); }
   .tc-ay1-genis .tc-ay1-f-sag > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus[data-tur="iyi"] { font-size: var(--yazi-2xl); }
 }
+/* Başlamamış işte sayım tuşları kapalıdır: alçak ekranda onlar kısalır, düğmelerin altındaki makine yazısı tuşları üst üste bindirmez. */
+@media (max-height: 900px) {
+  .tc-ay1-genis .tc-ay1-f-sag:has(> .tc-ay1-baslayacak) > .tc-ay1-tuslar:not([data-grup]) { grid-template-rows: minmax(var(--dokunma), 3fr) minmax(var(--dokunma), 2fr); }
+  .tc-ay1-genis .tc-ay1-f-sag:has(> .tc-ay1-baslayacak) > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus { flex-direction: row; gap: var(--b-2); }
+}
 /* İş sürerken (sayım tuşu ya da büyük Devam et açık) durum düğmeleri geri plandadır: ana düğme (Durdur) de öteki ikisi gibi çerçeveli, gölgesiz, halesiz. */
 .tc-ay1-genis .tc-ay1-f-sag:has(.tc-ay1-tus:is([data-tur="iyi"], [data-tur="devam"]):not(:disabled), [data-hedef-doldu]) .tc-orb-ana {
   border-color: color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 10%, var(--panel-solid)); box-shadow: none; color: var(--ink);
