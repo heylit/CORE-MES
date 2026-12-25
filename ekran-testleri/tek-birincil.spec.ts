@@ -44,6 +44,8 @@ const HARIC: Readonly<Record<string, string>> = {
   '/stok/mal-kabul': '.tc-stok-eylem',
   '/stok/sepet': '.tc-stok-eylem',
   '/stok/depo-sevk': '.tc-stok-eylem',
+  // Basılacaklar (4871): bekleyen her etiketin satırında bir birincil (Bas); yandaki etiketin Bas düğmesi sayılır.
+  '/etiket-merkezi': '.tc-etk-kayit-son',
 };
 
 test('her sayfada en çok bir birincil düğme; bugünkü aşımlar borç listesindedir ve artmaz', async ({ page, ac }, bilgi) => {
