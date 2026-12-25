@@ -233,6 +233,6 @@ export function lotReddiOrtami(onek: string) {
 
   return {
     hm: () => hm,
-    acikNcr, basla, bitir, depo, ekle, emir, gider, gonder, hatali, ikiEmir, istek, karar, kart, kilitteBulustur, kisi, kisiler, malKabul, o, op20, ret, reworkBitir, reworkSay, satirlar, say, statu, tasi, yeniHm,
+    acikNcr, basla, bitir, depo, ekle, emir, gider, gonder, hatali, ikiEmir, istasyon, istek, karar, kart, kilitteBulustur, kisi, kisiler, malKabul, o, op20, ret, reworkBitir, reworkSay, satirlar, say, statu, tasi, yeniHm,
   };
 }
