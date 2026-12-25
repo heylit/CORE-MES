@@ -44,6 +44,8 @@ test.describe('karar yetkisi olmayan operatör', () => {
   for (const [en, boy] of [[1280, 1000], [360, 780]] as const) {
     test(`${String(en)}: lot kararı ve kabul adedi yok; sayım yetkisiyle sağlam yazar`, async ({ page, ac }, bilgi) => {
       await page.setViewportSize({ width: en, height: boy });
+      // Sentetik iş sunucuda yoktur: gerçek uç sayımı reddeder, ekran da az sonra sayıyı geri alır.
+      await page.route('**/api/arkon/kayitlar/counts/ekle', (r) => r.fulfill({ json: { eklenen: 1, reddedilen: [], uyarilar: [] } }));
       await baslat(page, bilgi, ac);
       const lot = page.getByRole('region', { name: 'Lot kararı' });
       await expect(lot.getByText('Bu rol lot kararı veremez')).toBeVisible();

@@ -1,4 +1,4 @@
-import { expect, panelKapali, test } from './ortak.ts';
+import { expect, isAdimi, malzemeAc, panelKapali, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // Rota şeridi elle kayar: çok adımlı rotada kartlar sabit genişlikte, yazı kesilmez, bu adım ortada açılır; sayfa yatay taşmaz.
@@ -39,7 +39,7 @@ async function kur(page: Page): Promise<void> {
   await page.route('**/api/adimli-emirler/9902/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   // Malzeme göstergesi: istasyonda 3,6 m, bir adet 0,4 m (9 adetlik), kalan 10 adet.
   await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', (r) => r.fulfill({ json: { isler: [{
-    uretimEmriId: 9902, emirNo: 'UE-ORN', opNo: 60, adimAd: 'Delik delme', calisiyor: false, kalanAdet: 10,
+    uretimEmriId: 9902, emirNo: 'UE-ORN', opNo: 50, adimAd: ADLAR[4], calisiyor: false, kalanAdet: 10,
     malzemeler: [{ malzemeId: 1, kod: 'ORN-CUBUK-40', ad: null, birim: 'm', birAdet: '0.400', gereken: '4.000', istasyonda: '3.600', eksik: false, yerler: [], istek: null, tasinan: false }],
   }] } }));
   await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: { gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [] } }));
@@ -53,9 +53,16 @@ async function kur(page: Page): Promise<void> {
 }
 
 // 4637 F: geniş düzende rota satırı ve sıra şeridi yok; iş kartında Op altındaki "Rota 4/9" işareti Rota penceresini açar.
-// Sayfa yatay taşmaz; Giren tüpü sayı paneline binmez (3986 a, 4564: Elde Giren tüpünde; malzeme 9 adetlik, kalan 10 adet).
-const GIREN = /^Teslim al: giren, elde 9 \(1 eksik\)/;
-const ayri = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x + a.width <= b.x + 1 || a.y >= b.y + b.height - 1;
+// Sayfa yatay taşmaz. Malzeme görünümünde Giren tüpü Elde malzemenin yettiği adedi yazar (3986 a, 4564: 9 adetlik, kalan 10 adet).
+const GIREN = /^Giren: elde 9 \(1 eksik\)/;
+const ayri = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x + a.width <= b.x + 1 || a.y + a.height <= b.y + 1;
+
+async function tuplerAyri(page: Page): Promise<void> {
+  const malzeme = await malzemeAc(page);
+  await expect(malzeme.getByRole('group', { name: GIREN })).toBeVisible();
+  const [giren, cikan] = await Promise.all([malzeme.getByRole('group', { name: GIREN }).boundingBox(), malzeme.getByRole('group', { name: /^Çıkan: / }).boundingBox()]);
+  expect(giren && cikan ? ayri(giren, cikan) : false, 'tüpler birbirine biniyor').toBe(true);
+}
 
 async function genisPanel(page: Page, proje: string): Promise<void> {
   await expect(page.getByRole('region', { name: 'Rota', exact: true })).toHaveCount(0);
@@ -63,15 +70,14 @@ async function genisPanel(page: Page, proje: string): Promise<void> {
   const isaret = page.locator('.tc-ay1-isaret', { hasText: /^Rota 4\/9/ });
   await expect(isaret).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  const [malzeme, kadran] = await Promise.all([page.getByRole('button', { name: GIREN }).boundingBox(), page.locator('.tc-sp').first().boundingBox()]);
-  expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Giren tüpü sayı paneline biniyor').toBe(true);
-  await expect(page.getByRole('button', { name: /^Teslim et: çıkan/ })).toBeVisible();
   const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
   if (klasor) await page.screenshot({ path: `${klasor}/rota-${proje}.png` });
   await isaret.click();
   const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
   await expect(pencere.getByRole('tab', { name: /Rota/ })).toHaveAttribute('aria-selected', 'true');
   await expect(pencere.getByText('4/9 adım tamamlandı')).toBeVisible();
+  await pencere.getByRole('button', { name: 'Kapat', exact: true }).first().click();
+  await tuplerAyri(page);
 }
 
 test.describe('rota şeridi elle kayar', () => {
@@ -88,12 +94,9 @@ test.describe('rota şeridi elle kayar', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'İş ve makine çarkı' })).toHaveCount(0);
-    const [malzeme, kadran] = await Promise.all([page.getByRole('button', { name: GIREN }).boundingBox(), page.locator('.tc-sp').first().boundingBox()]);
-    expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Giren tüpü sayı paneline biniyor').toBe(true);
-    // 4564: sayacın altında iki tüp; Giren'de Elde malzemenin yettiği adet (9, kalan 10 adete 1 eksik).
-    await expect(page.getByRole('button', { name: /^Teslim et: çıkan/ })).toBeVisible();
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     if (klasor) await page.screenshot({ path: `${klasor}/rota-${bilgi.project.name}.png` });
+    await tuplerAyri(page);
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar.filter((y) => !y.includes('/arkon/iletiler'))).toEqual([]);
   });
@@ -102,10 +105,7 @@ test.describe('rota şeridi elle kayar', () => {
     await kur(page);
     await ac('/uretim-terminali');
     await expect(page.locator('.tc-ik')).toContainText(/Rota 4\/9|adım 6\/9/, { timeout: 15_000 });
-    // 4870: telefonda ve dik tablette talimatlar iş adımlarındaki Hazırlık'tan açılır.
-    const talimat = page.getByRole('navigation', { name: 'İş adımları' }).getByRole('button', { name: /^Hazırlık/ });
-    if (await talimat.isVisible()) await talimat.click();
-    else await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Talimatlar/ }).click();
+    await isAdimi(page, 'hazirlik').click();
     const once = page.getByRole('button', { name: /^Başlamadan önce/ });
     await expect(once).toBeVisible();
     await expect(page.getByRole('button', { name: /^Üretim sırasında/ })).toBeVisible();
@@ -114,7 +114,7 @@ test.describe('rota şeridi elle kayar', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     const kutu = await page.getByRole('button', { name: 'Bağlama aparatını ORN-APR-12 ile değiştir · zorunlu' }).boundingBox();
     expect(kutu!.width).toBeGreaterThanOrEqual(44);
-    // Dar düzende alt gezinmenin yazıları kesilmez.
+    // Dar düzende sekmelerin yazıları kesilmez.
     const gezinme = page.getByRole('navigation', { name: 'Terminal görünümleri' });
     if (await gezinme.isVisible()) {
       const tasan = await gezinme.getByRole('button').evaluateAll((l) => l.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent));

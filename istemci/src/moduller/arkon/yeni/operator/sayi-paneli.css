@@ -51,7 +51,6 @@ button.tc-sp-govde { cursor: pointer; }
   display: grid; align-content: start; gap: var(--b-1); min-width: 0; min-block-size: var(--dokunma); padding: var(--b-2);
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel2); color: var(--ink); font: inherit; text-align: start;
 }
-button.tc-sp-tup { cursor: pointer; }
 .tc-sp-tup [data-c='elde'] { --tp: var(--done); }
 .tc-sp-tup [data-c='gelecek'] { --tp: color-mix(in srgb, var(--done) 40%, var(--panel)); }
 .tc-sp-tup [data-c='edilen'] { --tp: var(--sig); }
@@ -61,13 +60,6 @@ button.tc-sp-tup { cursor: pointer; }
   font-size: var(--yazi-xs); font-weight: 800; letter-spacing: var(--harf-aralik-06); text-transform: uppercase; color: var(--muted);
 }
 /* 4698: tüpün eylemi yazıyla (Teslim al, Teslim et); parça varken dolu, yokken sönük. */
-.tc-sp-tup-eylem {
-  display: inline-flex; align-items: center; gap: var(--pay-ince); margin-inline-start: auto; padding: var(--pay-ince) var(--b-1) var(--pay-ince) var(--b-2);
-  border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-tam); background: var(--panel-solid); color: var(--muted);
-  font-size: var(--yazi-s); font-weight: 700; letter-spacing: 0; text-transform: none;
-}
-.tc-sp-tup-eylem[data-hazir] { border-color: var(--done); background: var(--done); color: var(--panel-solid); }
-.tc-sp-tup[data-yon='cikan'] .tc-sp-tup-eylem[data-hazir] { border-color: var(--run); background: var(--run); }
 .tc-sp-tup-cubuk { display: block; block-size: var(--b-2); border-radius: var(--yari-tam); background: var(--panel); border: var(--cizgi-ince) solid var(--edge); overflow: hidden; }
 .tc-sp-tup-cubuk svg { display: block; inline-size: 100%; block-size: 100%; }
 .tc-sp-tup-cubuk rect { fill: var(--tp); }
@@ -82,8 +74,6 @@ button.tc-sp-tup { cursor: pointer; }
 .tc-ay1-dar .tc-sp-tup-cubuk { block-size: var(--b-1); }
 .tc-ay1-dar .tc-sp-tup-lejant { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--b-2); }
 .tc-ay1-dar .tc-sp-tup-lejant b { margin-inline-start: 0; }
-.tc-ay1-dar .tc-sp-tup-eylem { padding-inline: var(--b-2); }
-.tc-ay1-dar .tc-sp-tup-eylem svg { display: none; }
 
 /* Alçak sayaçta (dizüstü, %130 yazı) sütun kaymadan sığar: panel ve tüpler sıkışır.
    Eşikler sayacın gerçek boyudur ve %130 yazıda da sığacak kadar erken düşer; sığmayan içerik tuşların altına binerdi
@@ -117,17 +107,6 @@ button.tc-sp-tup { cursor: pointer; }
     .tc-sp-alt { gap: 0 var(--b-1); font-size: var(--yazi-xs); }
     .tc-sp-yan b { margin-inline-start: var(--pay-ince); font-size: var(--yazi-s); }
   }
-}
-/* 4399/4398: tüpler en son sıkışır; tezgâh şeridi (duruş sorusu dahil) sayacı alçalttığında tüpler önce büyük sayıdan yer alır. */
-@container sp-sayac (max-height: 220px) {
-  .tc-sp-tupler { gap: var(--b-1); }
-  .tc-sp-tup { gap: var(--pay-ince); padding-block: var(--pay-ince); }
-}
-
-/* 4569: en alçak sayaçta (tezgâh şeridi ve %130 yazı, sayaç 220 px) etiket satırı gizlenir; dokunma boyundaki satır tüpleri ve
-   tuşları sayaç kutusundan iterdi (ekran testi ölçer). Sayaç yükselince satır geri gelir. */
-@container sp-sayac (max-height: 220px) {
-  .tc-sp-tupler > .tc-et-satir { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

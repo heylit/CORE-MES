@@ -21,7 +21,7 @@ export const z10: TiklamaSenaryosu = {
     let kurulan!: Awaited<ReturnType<typeof terminaldeEmir>>;
     let t!: Terminal;
     const sayildi = async (adet: number): Promise<void> => {
-      await s.esit('Terminalde iyi parça', adet, async () => (await t.sayilar()).iyi);
+      await s.esit('Terminalde iyi parça', adet, () => t.iyi());
       await s.esit('Sunucuda OP 10', adet, async () => (await sayimlar(i, kurulan.emir.id))[10] ?? 0);
     };
     // Tornada işlenen ve işlenmeyen malzeme ayrı satırdır; biri biterse tek satır kalır.

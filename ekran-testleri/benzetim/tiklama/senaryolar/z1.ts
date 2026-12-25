@@ -22,7 +22,7 @@ export const z1: TiklamaSenaryosu = {
     let kurulan!: Awaited<ReturnType<typeof terminaldeEmir>>;
     let sayfa!: EmirSayfasi;
     const sayildi = (op: number, adet: number) => async (): Promise<void> => {
-      await s.esit(`Terminalde OP ${String(op)}`, adet, async () => (await t.sayilar()).iyi);
+      await s.esit(`Terminalde OP ${String(op)}`, adet, () => t.iyi());
       await s.esit(`Sunucuda OP ${String(op)}`, adet, async () => (await sayimlar(i, kurulan.emir.id))[op] ?? 0);
     };
     await s.adim(HAZIRLIK_ADIMI, async () => {

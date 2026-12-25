@@ -10,6 +10,8 @@ export function parcaAdi({ kaynak: k }: Parca): string {
   if (k.tur === 'teslim') return k.t.malzemeAd ?? k.t.no;
   return k.tur === 'girdi' || k.tur === 'kabul' || k.tur === 'artan' ? k.m.ad ?? k.m.kod ?? `Malzeme #${String(k.m.malzemeId)}` : [k.x.ad ?? k.x.kod ?? `Malzeme #${String(k.x.malzemeId)}`, k.x.kaliteDurumu === 'sartli' ? kaliteAdi('sartli') : null].filter(Boolean).join(' · ');
 }
+// Parçanın üstündeki etiketle karşılaştırılan numara; etiketi olmayan satırda null.
+export const parcaEtiketi = ({ kaynak: k }: Parca): string | null => (k.tur === 'teslim' ? k.t.no : k.tur === 'onceki' || k.tur === 'sepet' ? k.x.partiEtiketi : null);
 // Adetle izlenen satırın birimi kaydında gelmez; burada her satır birimiyle yazılır.
 export function parcaMiktari({ kaynak: k, miktar }: Parca): string {
   if (k.tur === 'girdi' || k.tur === 'kabul' || k.tur === 'artan') return birimliMiktar(miktar, k.m.birim);
@@ -47,8 +49,8 @@ export function parcaNotu(p: Parca): string {
   }
   const { x } = k;
   if (p.eylem === 'geri') return x.uretimEmriId === null ? 'Hiçbir işe bağlı değil' : 'İşi bitti';
-  if (x.kaliteDurumu === 'red') return 'Kalite ayırdı, gönderilmez';
-  if (p.durum === 'Karar bekliyor') return 'Kalite karar verince gönderilir';
+  if (x.kaliteDurumu === 'red') return 'Kalite ayırdı, teslim edilmez';
+  if (p.durum === 'Karar bekliyor') return 'Kalite karar verince teslim edilir';
   if (p.durum === 'Yolda') return 'Sonraki yer alınca düşer';
   const yolda = Number(x.yolda) > 0 ? `; ${adetMetni(x.yolda, x)} yolda` : '';
   return `${x.sonraki ? `Sonraki: ${x.sonraki.ad}` : sonrakiYokIletisi(x) ?? 'Rotada yeri yok; Okut ekranındaki Başka yere teslim et ile gider'}${yolda}`;

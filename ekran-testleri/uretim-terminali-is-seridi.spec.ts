@@ -75,6 +75,12 @@ test.describe('iş kartı', () => {
       await kesilmez(kart, d.genislik < 1024 ? ['Üretim emri', 'Operasyon · adım 1/1'] : ['Üretim emri', 'Operasyon', 'Hedef']);
       expect(await kart.locator('.tc-ik-alan h2').evaluate(satirSay), 'emir no bölünüyor').toBe(1);
       expect(await kart.locator('.tc-ik-ad').evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), 'parça adı').toBeLessThanOrEqual(2.1);
+      // Menü açık dar tablette uzayan kart tuş sütununu ezmez.
+      const binen = await page.locator('.tc-ay1-f-sag button').evaluateAll((l) => {
+        const k = l.map((e) => ({ ad: (e.textContent ?? '').trim(), r: e.getBoundingClientRect() })).filter(({ r }) => r.height > 0);
+        return k.flatMap((a, i) => k.slice(i + 1).filter((b) => a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1).map((b) => `${a.ad} / ${b.ad}`));
+      });
+      expect(binen, 'tuşlar üst üste biniyor').toEqual([]);
       if (d.veri === 'uzun') { await expect(kart).toContainText('Rev 01'); await expect(kart).not.toContainText('Rev Rev'); }
     });
   }

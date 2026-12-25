@@ -700,9 +700,9 @@ export function vardiyaKalaniMetni(v: Pick<AnlikVardiya, 'tanimsiz' | 'name' | '
 // nedenini yazar. Talimat, rota, tür paneli, Özetim ve Analiz İşim'in içinden açılır ve orada İşim seçili kalır.
 export interface TelefonSekmesi { id: 'prod' | 'draw' | 'queue' | 'bild'; l: string; simge: SimgeAdi; n: number | null; ad: string }
 export function telefonSekmeleri(s: { olcu: number; isler: number; bildirim: number }): TelefonSekmesi[] {
-  const sekme = (id: TelefonSekmesi['id'], l: string, simge: SimgeAdi, n: number, birim: string): TelefonSekmesi => ({ id, l, simge, n: n || null, ad: n ? `${l}, ${String(n)} ${birim}` : l });
+  const sekme = (id: TelefonSekmesi['id'], l: string, simge: SimgeAdi, n: number, birim: string, ad = l): TelefonSekmesi => ({ id, l, simge, n: n || null, ad: n ? `${ad}, ${String(n)} ${birim}` : ad });
   return [
-    sekme('prod', 'İşim', 'gauge', 0, ''), sekme('draw', 'Resim ve ölçü', 'ruler', s.olcu, 'ölçü bekliyor'),
+    sekme('prod', 'İşim', 'gauge', 0, ''), sekme('draw', 'Resim', 'ruler', s.olcu, 'ölçü bekliyor', 'Resim ve ölçü'),
     sekme('queue', 'Sıradaki', 'list', s.isler, 'açık iş'), sekme('bild', 'Bildirim', 'bell', s.bildirim, 'bildirim'),
   ];
 }
@@ -727,7 +727,7 @@ export function isAdimlari(s: {
   if (s.ilk !== 'yok') l.push({ id: 'ilk', l: 'İlk parça', simge: 'target', n: null, tamam: s.ilk === 'tamam' });
   l.push({ id: 'uretim', l: 'Üretim', simge: 'gauge', n: null, tamam: bitti });
   if (s.planli) l.push({ id: 'olcum', l: 'Ölçüm', simge: 'ruler', n: s.olcu, tamam: bitti && s.olcu === 0 });
-  if (s.emirli) l.push({ id: 'gonder', l: 'Gönder', simge: 'upload', n: s.cikan, tamam: s.gonderildi });
+  if (s.emirli) l.push({ id: 'gonder', l: 'Teslim et', simge: 'upload', n: s.cikan, tamam: s.gonderildi });
   const simdiki = l.some((x) => x.id === gorevAdimi) ? gorevAdimi : s.durum === 'running' ? 'uretim' : l.find((x) => !x.tamam)?.id ?? null;
   return l.map(({ tamam, ...x }) => ({ ...x, n: x.n || null, hal: x.id === simdiki ? 'simdi' : tamam ? 'bitti' : 'sonra' }));
 }

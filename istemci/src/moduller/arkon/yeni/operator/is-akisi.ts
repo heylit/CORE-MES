@@ -1,0 +1,75 @@
+import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
+import type { IsinMalzemesi, MalzemePayi } from '../../../stok/disari.ts';
+import { sayi } from '../cekirdek/bicim.ts';
+
+// İş akışı: her işte aynı dört adım, aynı sırada. Şimdiki adım en çok birdir; üretim sürerken teslim edilecek parça Teslim et'i ayrıca bekletir.
+export type AkisAdimKimligi = 'al' | 'hazirlik' | 'uretim' | 'et';
+// kapali: kişinin yetkisi yoktur, basılmaz.
+export type AkisHali = 'simdi' | 'bekler' | 'uyari' | 'bitti' | 'sonra' | 'kapali';
+export interface AkisAdimi { id: AkisAdimKimligi; ad: string; simge: SimgeAdi; yazi: string; hal: AkisHali; ayrinti: string | null }
+export interface AkisGirdisi {
+  durum: string; iyi: number; hedef: number;
+  // Eksik zorunlu madde: başlamadan önce baştakiler, hedef dolunca bitirmedekiler de.
+  hazirlik: { hal: 'okunuyor' | 'okunamadi' } | { hal: 'okundu'; eksik: number };
+  // İşi Başlat'ın kapalı olduğu işte (yetki yok, SmartES, beklemede) Üretim şimdiki adım olmaz.
+  uretimAcik: boolean;
+  malzeme: IsinMalzemesi;
+}
+type Yazi = readonly [yazi: string, hal: AkisHali];
+
+const adetli = (p: MalzemePayi, birlikte: string, tek: string): string => (p.adet === null ? tek : `${sayi(p.adet)} ${birlikte}`);
+const OKUNMAYAN: Record<Exclude<IsinMalzemesi['hal'], 'okundu'>, Yazi> = { 'yetki-yok': ['Yetki yok', 'kapali'], okunamadi: ['Okunmadı', 'uyari'], okunuyor: ['Okunuyor', 'sonra'] };
+
+function alYazisi(m: IsinMalzemesi, bitti: boolean): Yazi {
+  if (m.hal !== 'okundu') return OKUNMAYAN[m.hal];
+  const o = m.ozet;
+  if (o.gelen.satir > 0) return [adetli(o.gelen, 'geldi', 'Geldi'), 'bekler'];
+  // Biten adım malzeme listesinden düşer: girdisi varken "Gerekmez" denmez.
+  if (o.girdi === 0) return bitti ? ['Bitti', 'sonra'] : ['Gerekmez', 'bitti'];
+  if (o.elde === null || o.eksik === null) return ['Elde ?', 'sonra'];
+  if (o.eksik > 0) return o.bekleyen === null ? [`${sayi(o.eksik)} eksik`, 'uyari'] : [`${sayi(o.eksik)} ${o.bekleyen}`, 'sonra'];
+  return [`Elde ${sayi(o.elde)}`, 'bitti'];
+}
+function etYazisi(m: IsinMalzemesi, bitti: boolean): Yazi {
+  if (m.hal !== 'okundu') return OKUNMAYAN[m.hal];
+  const o = m.ozet;
+  if (o.hazir.satir > 0) return [adetli(o.hazir, 'hazır', 'Hazır'), 'bekler'];
+  if (o.fason.satir > 0) return [adetli(o.fason, 'fasona', 'Fasona'), 'sonra'];
+  if (o.belirsiz.satir > 0) return ['Yeri belirsiz', 'uyari'];
+  if (o.burada.satir > 0) return [adetli(o.burada, 'burada', 'Burada'), 'sonra'];
+  if (o.kalite.satir > 0) return [adetli(o.kalite, 'kalitede', 'Kalitede'), 'sonra'];
+  return bitti && (o.edilen ?? 0) > 0 ? ['Edildi', 'bitti'] : ['Parça yok', 'sonra'];
+}
+function hazirlikYazisi(g: AkisGirdisi, basladi: boolean): Yazi {
+  if (g.hazirlik.hal === 'okunamadi') return ['Okunmadı', 'uyari'];
+  if (g.durum === 'setup') return ['Sürüyor', 'sonra'];
+  if (g.hazirlik.hal !== 'okundu') return ['Okunuyor', 'sonra'];
+  const { eksik } = g.hazirlik;
+  return eksik > 0 ? [`${sayi(eksik)} madde`, basladi ? 'uyari' : 'sonra'] : ['Tamam', 'bitti'];
+}
+
+export function akisKarari(g: AkisGirdisi): AkisAdimi[] {
+  const basladi = g.durum !== 'queued' && g.durum !== 'setup', bitti = g.durum === 'done', dolu = g.hedef > 0 && g.iyi >= g.hedef;
+  const o = g.malzeme.hal === 'okundu' ? g.malzeme.ozet : null;
+  const maddeEksigi = g.hazirlik.hal === 'okundu' ? g.hazirlik.eksik : 0;
+  const simdi = ((): AkisAdimKimligi | null => {
+    if (o !== null && o.gelen.satir > 0) return 'al';
+    if (!basladi && o !== null && o.elde === 0 && (o.eksik ?? 0) > 0) return 'al';
+    if (g.durum === 'setup' || (!basladi && maddeEksigi > 0)) return 'hazirlik';
+    if (!bitti && !dolu && g.uretimAcik) return 'uretim';
+    if (o !== null && o.hazir.satir > 0) return 'et';
+    return bitti || !g.uretimAcik ? null : 'uretim';
+  })();
+  // Teslim edilecek parça olup olmadığı bilinmiyorken "Bitirin" denmez.
+  const bilinmiyor = g.malzeme.hal === 'okunuyor' || g.malzeme.hal === 'okunamadi';
+  const uretimYazisi = bitti ? 'Bitti' : !basladi ? 'Başlamadı' : g.durum === 'stopped' ? 'Durdu' : g.durum === 'paused' ? 'Ara verildi'
+    : simdi === 'uretim' && dolu && !bilinmiyor ? 'Bitirin' : g.hedef > 0 ? `${sayi(g.iyi)} / ${sayi(g.hedef)}` : sayi(g.iyi);
+  const kalitede = o !== null && o.hazir.satir > 0 && o.kalite.satir > 0 ? adetli(o.kalite, 'kalitede', 'kalitede olan var') : null;
+  const adim = (id: AkisAdimKimligi, ad: string, simge: SimgeAdi, [yazi, hal]: Yazi, ayrinti: string | null = null): AkisAdimi => ({ id, ad, simge, yazi, hal: simdi === id ? 'simdi' : hal, ayrinti });
+  return [
+    adim('al', 'Teslim al', 'download', alYazisi(g.malzeme, bitti)),
+    adim('hazirlik', 'Hazırlık', 'wrench', hazirlikYazisi(g, basladi), g.durum === 'setup' && maddeEksigi > 0 ? `${sayi(maddeEksigi)} madde eksik` : null),
+    adim('uretim', 'Üretim', 'gauge', [uretimYazisi, bitti ? 'bitti' : 'sonra']),
+    adim('et', 'Teslim et', 'upload', etYazisi(g.malzeme, bitti), kalitede),
+  ];
+}

@@ -23,13 +23,20 @@ describe('Telefonda önizleme kartı', () => {
 });
 
 describe('Önizlemede düğmelerin yazdığı iş', () => {
-  const yaz = (ek: Partial<Is>) => { render(<YazilanIs is={{ ...bosIs({ l: 'Deneme' }), empty: false, no: 'UE-1', part: 'Deneme parça', op: 'Op 20', ...ek }} />); return [...screen.getByRole('note').children].map((e) => [...e.childNodes].map((n) => n.textContent)); };
+  const yaz = (ek: Partial<Is>, yazar = true) => {
+    render(<YazilanIs is={{ ...bosIs({ l: 'Deneme' }), empty: false, no: 'UE-1', part: 'Deneme parça', op: 'Op 20', ...ek }} yazar={yazar} />);
+    const [ad, ikincil] = [...screen.getByRole('note').children];
+    return [ad!.textContent, ...(ikincil ? [[...ikincil.children].map((n) => n.textContent)] : [])];
+  };
   it('parça adı, emir no ve operasyon yazar', () => {
-    expect(yaz({})).toEqual([['Düğmeler bu işe yazar: ', 'Deneme parça'], ['UE-1', 'Op 20']]);
+    expect(yaz({})).toEqual(['Düğmeler bu işe yazar: Deneme parça', ['UE-1', 'Op 20']]);
+  });
+  it('kayıt yazan düğme yokken adımların işini söyler', () => {
+    expect(yaz({}, false)[0]).toBe('Adımlar bu işin: Deneme parça');
   });
   it('parça adı yoksa emir no ad yerine bir kez yazar; operasyon da yoksa ikinci satır yok', () => {
-    expect(yaz({ part: '' })).toEqual([['Düğmeler bu işe yazar: ', 'UE-1'], ['Op 20']]);
+    expect(yaz({ part: '' })).toEqual(['Düğmeler bu işe yazar: UE-1', ['Op 20']]);
     cleanup();
-    expect(yaz({ part: '', op: '' })).toEqual([['Düğmeler bu işe yazar: ', 'UE-1']]);
+    expect(yaz({ part: '', op: '' })).toEqual(['Düğmeler bu işe yazar: UE-1']);
   });
 });

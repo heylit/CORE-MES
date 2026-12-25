@@ -10,7 +10,7 @@ import {
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, bolunmePayi, eksilenAdet, hurdaDahaCok, hurdaliIhtiyac, hurdayiCevir, birimTopla, birlestirmeEksikDal, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
-  sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
+  sevkAdediBinde, sevkKaynaklariSec, fasonaAyir, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
   sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, sepetSatiriSec, fasonRedBolumleri,
@@ -892,6 +892,24 @@ describe('stok kuralları: parti etiketi emir numarası (borç #419)', () => {
     assert.deepEqual(r.secim.map((s) => s.partiId), [2]);
     assert.deepEqual([r.eksik, r.engelli, r.ncrEngelli], [6000n, 1000n, 6000n]);
     assert.equal(sevkKaynaklariSec([b(2, 'serbest', '3')], 1000n).ncrEngelli, 0n);
+  });
+  test('5031: fasona ayrılan pay sevke alınmaz, miktarı ayrıca döner', () => {
+    const b = (partiId: number, miktar: string, fasonaAyrilan?: bigint) =>
+      ({ konumId: partiId, konumTuru: 'sevkiyat' as const, partiId, statuId: null, kaliteDurumu: 'serbest' as const, miktar, ayrilan: '0', ...(fasonaAyrilan === undefined ? {} : { fasonaAyrilan }) });
+    const r = sevkKaynaklariSec([b(1, '7', 4000n), b(2, '2', 2000n), b(3, '1')], 5000n);
+    assert.deepEqual(r.secim.map((s) => [s.partiId, s.alinan]), [[1, 3000n], [3, 1000n]]);
+    assert.deepEqual([r.eksik, r.fasonaAyrilan], [1000n, 6000n]);
+  });
+  test('5031: fasona gidecek pay önce adımın yerinden, sonra alandan, sonra depodan ayrılır; bitmiş ürün paydan düşer', () => {
+    const y = (sira: 0 | 1 | 2 | null, serbest: bigint, kaliteDurumu: 'serbest' | 'sartli' | 'red' = 'serbest', konumTuru: 'sevkiyat' | 'karantina' = 'sevkiyat', kendi = true) => ({ kendi, sira, serbest, kaliteDurumu, konumTuru });
+    const pay = (l: readonly ReturnType<typeof y>[], gidecek: bigint, biten: bigint | null = null) => fasonaAyir(l, gidecek, biten).map((x) => [x.satir.sira, x.miktar]);
+    assert.deepEqual(pay([y(2, 5000n), y(1, 3000n), y(0, 2000n)], 6000n), [[0, 2000n], [1, 3000n], [2, 1000n]]);
+    assert.deepEqual(pay([y(1, 7000n)], 4000n, 3000n), [[1, 4000n]]);
+    assert.deepEqual(pay([y(1, 3000n)], 4000n, 3000n), [], 'alandaki yalnız bitmiş ürünse pay yoktur');
+    assert.deepEqual(pay([y(1, 4000n), y(null, 3000n)], 4000n, 3000n), [[1, 4000n]], 'bitmiş ürün başka yerdeyse alandaki paydır');
+    assert.deepEqual(pay([y(1, 2000n, 'red'), y(1, 2000n, 'serbest', 'karantina'), y(1, -1000n), y(1, 1000n, 'sartli')], 9000n), [[1, 1000n]]);
+    assert.deepEqual(pay([y(1, 2000n)], 0n), []);
+    assert.deepEqual(pay([y(0, 1000n, 'serbest', 'sevkiyat', false), y(1, 3000n)], 3000n), [[1, 3000n]], 'işin kendi parçası üst işten artandan önce ayrılır');
   });
   test('sevk adedi dört haneli ondalıktan binde çevrilir; binde sığmayan kesir reddedilir', () => {
     assert.deepEqual([sevkAdediBinde('6.0000'), sevkAdediBinde('2'), sevkAdediBinde('1.2500'), sevkAdediBinde('1.0005'), sevkAdediBinde('x')], [6000n, 2000n, 1250n, null, null]);
