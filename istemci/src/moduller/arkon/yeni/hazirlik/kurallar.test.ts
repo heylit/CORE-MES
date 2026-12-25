@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IS_TURLERI, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, durduranlar, durdurulanMaddeler, eksikleGonderildi, gonderilemezMetni, type GondermeEtkileri, uyarilacakMaddeler, uyariylaGonderildi, sekmeHali, type Denetim, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
-  IS_DURUMLARI_SIRASI, TAKIP_SUZGECLERI, isHali, suzgeceUyar,
+  IS_TURLERI, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, durduranlar, durdurulanMaddeler, eksikleGonderildi, gonderilemezMetni, type GondermeEtkileri, uyarilacakMaddeler, sekmeHali, type Denetim, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
+  isHali,
 } from './kurallar.ts';
 import type { NumuneKurali, Pkg } from './tipler.ts';
 import { GONDERME_MADDELERI } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
@@ -211,15 +211,6 @@ describe('4471 gönderirken eksik bilgi (Üretim kuralları satırı)', () => {
     expect(sekmeHali(v.map((x) => (x.k === 'plan' ? { ...x, ok: false, soft: true } : x)), 'docs')).toBe('bos');
   });
 
-  it('Uyarıyla gönderildi: son yayın satırında uyarı varsa; yeni tam sürüm düşürür', () => {
-    const u = { v: 1, rev: 'A', at: 1, by: 'D', uyari: { m: ['Teknik resim'] } };
-    expect(uyariylaGonderildi(paket({ status: 'published', history: [u] }))).toBe(true);
-    // Geri çekilen iş terminalde değildir (4965).
-    expect(uyariylaGonderildi(paket({ status: 'draft', history: [u] }))).toBe(false);
-    expect(uyariylaGonderildi(paket({ status: 'published', history: [u, { v: 2, rev: 'A', at: 2, by: 'D' }] }))).toBe(false);
-    expect(uyariylaGonderildi(undefined)).toBe(false);
-  });
-
   it('gerekçe boş ya da sınırı aşarsa geçersiz; rozet yalnız son yayın satırı eksikleyse', () => {
     expect(gerekceGecerli('  ')).toBe(false);
     expect(gerekceGecerli('x'.repeat(501))).toBe(false);
@@ -278,26 +269,6 @@ describe('4487 iş durumu ve açıklama', () => {
     expect(durum(satir(pk()), [m('nc', 'tamam'), m('talimat', 'eksik', true), YAYIN])).toBe('uyarili');
     // "Terminale gönderildi" gönderimin kendisidir: taslağı Eksik yapmaz.
     expect(durum(satir(pk()), tamam)).toBe('hazir');
-  });
-
-  it('çip sayıları: her durum çipindeki satırlar toplamı satır sayısıdır; Tümü bitmemiş satırlardır', () => {
-    const satirlar: [ReturnType<typeof satir>, Parameters<typeof isHali>[1]][] = [
-      [satir(null), null], [satir(pk()), [m('nc', 'eksik')]], [satir(pk()), [m('talimat', 'eksik', true)]], [satir(pk()), [m('nc', 'tamam')]],
-      [satir(pk({ status: 'published' }), 'published'), null], [satir(pk(), 'done', true), null],
-    ];
-    const durumlar = satirlar.map(([s, h]) => isHali(s, h, ad).durum);
-    const say = (k: (typeof TAKIP_SUZGECLERI)[number][0]) => durumlar.filter((d) => suzgeceUyar(k, d)).length;
-    expect(IS_DURUMLARI_SIRASI.reduce((a, d) => a + say(d), 0)).toBe(satirlar.length);
-    expect(say('tumu')).toBe(satirlar.length - 1);
-    expect(IS_DURUMLARI_SIRASI.map(say)).toEqual([1, 1, 1, 1, 1, 1]);
-    expect(TAKIP_SUZGECLERI.map(([k]) => k)).toEqual(['tumu', 'hazirlanacak', 'eksik', 'uyarili', 'hazir', 'terminalde', 'biten', 'kmBagsiz', 'uyariyla']);
-  });
-
-  it('Test H10: Plan bağsız ve Uyarıyla gönderildi ek süzgeçleri biten işi göstermez; bitmemiş her durumu gösterir', () => {
-    for (const k of ['kmBagsiz', 'uyariyla'] as const) {
-      expect(suzgeceUyar(k, 'biten')).toBe(false);
-      for (const d of IS_DURUMLARI_SIRASI.filter((x) => x !== 'biten')) expect(suzgeceUyar(k, d)).toBe(true);
-    }
   });
 
   it('açıklama durum başına tek cümle; eksik maddeler adıyla, durduran önce, en çok iki ad; bilinmeyen neden yazılmaz', () => {

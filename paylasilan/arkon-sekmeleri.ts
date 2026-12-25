@@ -1,4 +1,4 @@
-// Üretim Hazırlık (Arkon) sekmeleri (4487). Menü dört maddedir (sayfalar/arkon.ts); eski sayfalar Hazırlık, Üretim ve Raporlar'ın
+// Üretim Hazırlık (Arkon) sekmeleri (4487). Menü üç maddedir (sayfalar/arkon.ts); eski sayfalar Üretim ve Raporlar'ın
 // sekmesidir. Sayfa dosyası yalnız sayfa ve ikinci menü verdiği için (sayfalar.test.ts) sekme kuralları buradadır.
 
 // Pano'yu (ve Raporlar'ı) gören Arkon rolleri; Pano'nun eski menü maddesinin kapısı.
@@ -7,6 +7,7 @@ export const ARKON_PANO_ROLLERI = ['arkon.hazirlik', 'arkon.kalite', 'arkon.amir
 // Eski sayfaların TMI işlem kapısı; her sekme bu kapıyla ve kendi Arkon sayfa yetkisiyle görünür (istemci arkon/yeni/sayfalar.ts
 // sekmeAcikMi). Sekmeli sayfanın menü maddesi sekmelerinin kapılarının birleşimidir; eşitliği ve rol matrisiyle uyumu sunucu arkon/kurallar.test.ts denetler.
 export const ARKON_SEKME_KAPILARI = {
+  // Sekme değildir: iş paketinin sayfasının ve sunucuda tablonun hazırlık sütunlarının kapısı (4714).
   'hazirlik-isler': { islem: 'arkon.hazirlik', veya: ['arkon.planlama', 'arkon.yonetici'] },
   pano: { islem: 'arkon.planlama', veya: ARKON_PANO_ROLLERI },
   // Kuyruk yetkisiyle gören, sıra yetkisi yoksa salt okunur görür (4082; istemci arkon/yeni/sayfalar.ts planKuyruguSaltMi).
@@ -21,6 +22,6 @@ export const ARKON_SEKME_KAPILARI = {
 export type ArkonSekmesi = keyof typeof ARKON_SEKME_KAPILARI;
 // Sekmeli sayfa -> sekmeleri, sekme şeridindeki sırayla.
 export const ARKON_SEKMELI_SAYFALAR = {
-  hazirlik: ['hazirlik-isler'], uretim: ['pano', 'planlama'], raporlar: ['raporlar', 'anomali', 'bakim', 'aktarim'],
+  uretim: ['pano', 'planlama'], raporlar: ['raporlar', 'anomali', 'bakim', 'aktarim'],
 } as const satisfies Readonly<Record<string, readonly ArkonSekmesi[]>>;
 

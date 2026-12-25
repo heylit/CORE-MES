@@ -99,7 +99,7 @@ export function UretimPanosu() {
     if (e === 'ariza' || e === 'bakim') pencereYaz({ tur: 'satir', anahtar: s.anahtar });
     else if (s.is === null) return;
     else if (e === 'geri-cek') { topluCekiliyor.current = false; geriCek.sor([s.is.isEmriId]); }
-    else if (e === 'gonder') void gezin(gonderAdresi([s.is.isEmriId]));
+    else if (e === 'gonder') void gezin(gonderAdresi([s.is.isEmriId]), { state: TABLODAN });
     else void gezin(hazirlikAdresi(s.is.isEmriId), { state: TABLODAN });
   };
   const maddeAc = useCallback((m: HazirlikMaddesi, s: Satir) => { if (s.is !== null) void gezin(hazirlikAdresi(s.is.isEmriId, m), { state: TABLODAN }); }, [gezin]);
@@ -197,8 +197,8 @@ export function UretimPanosu() {
           bosMesaj={kutu === null && !izgara.suzuluyor ? 'Makine ya da açık iş yok.' : 'Seçime uyan iş yok.'}
         />
         {!secimAcik ? null : (
-          <SecimCubugu ozet={secimOzeti(secili, secenek, secimYetkisi)} yetki={secimYetkisi} dar={dar} bitir={() => isaretliYaz(null)} gonder={(l) => { void gezin(gonderAdresi(l)); }}
-            cek={(l) => { topluCekiliyor.current = true; geriCek.sor(l); }} doldur={(islem, l) => { void gezin(topluAdresi(islem, l)); }} />
+          <SecimCubugu ozet={secimOzeti(secili, secenek, secimYetkisi)} yetki={secimYetkisi} dar={dar} bitir={() => isaretliYaz(null)} gonder={(l) => { void gezin(gonderAdresi(l), { state: TABLODAN }); }}
+            cek={(l) => { topluCekiliyor.current = true; geriCek.sor(l); }} doldur={(islem, l) => { void gezin(topluAdresi(islem, l), { state: TABLODAN }); }} />
         )}
         {cevap.makine === null ? null : <p className="tc-up-not"><Simge ad="clock" boyut="k" />OEE bugünün bütün vardiyalarından, OEE sayfasıyla aynı hesapla gelir.</p>}
       </section>

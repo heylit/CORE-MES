@@ -19,17 +19,19 @@ async function tekSerit(page: Page, ad: string, ustCubukta: { genislik: number; 
 }
 
 test.describe('A0 iskelet', () => {
-  test('kök adres Hazırlık\'ı açar (4487); kabuğun şeridi dört madde, sayfa değişir; çerçeve yok, başka kökene istek yok, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
+  test('kök adres Üretim tablosunu açar (4714); kabuğun şeridi üç madde, sayfa değişir; çerçeve yok, başka kökene istek yok, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
     const disari: string[] = [];
     page.on('request', (r) => { if (!r.url().startsWith(ADRES) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) disari.push(r.url()); });
     await ac('/arkon');
-    await expect(page).toHaveURL(/\/arkon\/hazirlik$/);
-    // Sayfalar kabuğun ikinci menü şeridindedir, ekran kendi menü sekmesini çizmez (553 1 a); eski sayfalar Hazırlık, Üretim ve
-    // Raporlar'ın sekmesidir (4487). Üretim Terminali ve Kuyruk eskisi gibi ayrı sayfa (497/5 a): şeritte yok. Her sayfada eski üst bant (497/4 a).
+    await expect(page).toHaveURL(/\/arkon\/uretim/);
+    // Sayfalar kabuğun ikinci menü şeridindedir, ekran kendi menü sekmesini çizmez (553 1 a); eski sayfalar Üretim ve
+    // Raporlar'ın sekmesidir (4487, 4714). Üretim Terminali ve Kuyruk eskisi gibi ayrı sayfa (497/5 a): şeritte yok. Her sayfada eski üst bant (497/4 a).
     const serit = page.getByRole('navigation', { name: 'Üretim menüsü' });
+    await expect(serit.getByRole('link')).toHaveText([/^Üretim/, /^Raporlar/, /^Ayarlar/]);
+    await expect(serit.getByRole('link', { name: /^Üretim/ })).toHaveAttribute('aria-current', 'page');
+    await serit.getByRole('link', { name: /^Raporlar/ }).click();
+    await expect(page).toHaveURL(/\/arkon\/raporlar$/);
     await expect(page.getByRole('tablist', { name: 'Üretim', exact: true })).toHaveCount(0);
-    await expect(serit.getByRole('link')).toHaveText([/^Hazırlık/, /^Üretim/, /^Raporlar/, /^Ayarlar/]);
-    await expect(serit.getByRole('link', { name: /^Hazırlık/ })).toHaveAttribute('aria-current', 'page');
     await serit.getByRole('link', { name: /^Üretim/ }).click();
     await expect(page).toHaveURL(/\/arkon\/uretim$/);
     await expect(serit.getByRole('link', { name: 'Operatör' })).toHaveCount(0);
@@ -39,12 +41,6 @@ test.describe('A0 iskelet', () => {
     await expect(page.locator('.tc-ay-bant')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Tema değiştir' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Üretim', exact: true }).getByRole('tab', { name: 'Tablo' })).toHaveAttribute('aria-selected', 'true');
-    await serit.getByRole('link', { name: /^Hazırlık/ }).click();
-    const hazirlik = page.getByRole('region', { name: 'Hazırlık' });
-    await expect(page).toHaveURL(/\/arkon\/hazirlik$/);
-    await expect(hazirlik.locator('[data-bolum="isler"]')).toBeVisible();
-    // 4713: Kalite onayı kalktı; tek bölümlü Hazırlık'ta sekme şeridi yok.
-    await expect(hazirlik.locator('.tc-uh-merkez-sekmeler')).toHaveCount(0);
     await expect(page.getByText('Kalite onayı')).toHaveCount(0);
     await expect(page.locator('iframe')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -55,19 +51,45 @@ test.describe('A0 iskelet', () => {
 
 test.describe('A2 Hazırlık', () => {
   const tasma = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const TABLO = /\/arkon\/uretim\?bolum=tablo&sutunlar=hazirlik$/;
 
-  // Örnek veride iş paketi yoktur: boş liste ve yöneticinin "Yeni paket" yolu sınanır.
-  test('Hazırlık: liste açılır, açılışta yazma yok, süzgeç açıkken sayfa yatay taşmaz', async ({ page, ag, ac }) => {
-    await ac('/arkon/hazirlik');
-    const liste = page.getByRole('complementary', { name: 'İş paketleri' });
-    await expect(liste.getByRole('textbox', { name: 'İş paketlerinde ara' })).toBeVisible();
-    await expect(liste.getByLabel('Yeni paket')).toBeVisible();
-    expect(await tasma(page)).toBeLessThanOrEqual(0);
-    await liste.getByRole('button', { name: 'Süzgeç ve gruplama' }).click();
-    await expect(liste.getByRole('group', { name: 'Süzgeç' })).toBeVisible();
+  test('kalkan Hazırlık listesinin ve Kalite onayının adresleri Üretim tablosunun hazırlık sütunlarına gider; çerçeve yok, yazma yok, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
+    for (const eski of ['/arkon/hazirlik', '/arkon/kalite', '/arkon/hazirlik?bolum=kalite', '/arkon/eski/kalite']) {
+      await ac(eski);
+      await expect(page, eski).toHaveURL(TABLO);
+      await expect(page.getByRole('region', { name: 'Üretim tablosu' }), eski).toBeVisible();
+    }
+    await expect(page.getByRole('navigation', { name: 'Üretim menüsü' }).locator('[aria-current="page"]')).toHaveText(/^Üretim/);
+    await expect(page.locator('iframe')).toHaveCount(0);
     expect(await tasma(page)).toBeLessThanOrEqual(0);
     expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
     expect(ag.hatalar).toEqual([]);
+  });
+
+  test('olmayan paketin adresi bunu söyler; Üretim tablosu düğmesi tabloya döndürür', async ({ page, ac }) => {
+    await ac('/arkon/hazirlik/ornek-yok');
+    await expect(page.getByText(/Paket bulunamadı/)).toBeVisible();
+    await page.getByRole('button', { name: 'Üretim tablosu' }).click();
+    await expect(page).toHaveURL(TABLO);
+  });
+
+  test.describe('iş paketi yetkisi olmayan kişi', () => {
+    for (const hesap of ['ornek.kalite', 'ornek.operator1'] as const) {
+      test.describe(hesap, () => {
+        test.use({ hesap });
+        test('paketi, önizlemeyi ve gönderme penceresini adresle açamaz', async ({ page, ag, ac }) => {
+          for (const yol of ['/arkon/hazirlik/ornek-1', '/arkon/onizle/ornek-1', '/arkon/hazirlik?gonder=1']) {
+            await ac(yol);
+            // Açamadığı sayfanın adresi kişinin giriş sayfasına gider.
+            await expect(page, yol).toHaveURL(/\/arkon\/uretim(\?|$)/);
+            await expect(page.getByRole('region', { name: 'Üretim', exact: true }), yol).toBeVisible();
+            await expect(page.getByRole('region', { name: 'İş paketi' }), yol).toHaveCount(0);
+            await expect(page.getByRole('dialog'), yol).toHaveCount(0);
+          }
+          expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
+        });
+      });
+    }
   });
 
   // Ekran testleri yazmaz: paket tarayıcıda uydurulur (sentetik), sunucuya hiçbir yazma gitmez; her sekme açılıp taşma ölçülür.
@@ -80,10 +102,7 @@ test.describe('A2 Hazırlık', () => {
     };
     await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
     await page.route('**/api/arkon/belgeler/pkgs/*/yaz', (r) => r.fulfill({ json: { sonuc: 'yazildi', surum: 2 } }));
-    await ac('/arkon/hazirlik');
-    // Liste satırına basınca düzenleyici açılır (dar ekranda listenin yerine).
-    await page.getByRole('table', { name: 'Hazırlık listesi' }).getByRole('button', { name: /^Op 10/ }).click();
-    // 4487 B: geniş ekranda paket tablonun yanındaki paneldedir, dar ekranda listenin yerinde.
+    await ac(`/arkon/hazirlik/${paket.id}`);
     const duzen = page.getByRole('region', { name: 'İş paketi' });
     await expect(duzen.getByRole('heading', { name: /IE-EKRAN-1/ })).toBeVisible();
     const adimlar = duzen.getByRole('list', { name: 'Hazırlık adımları' });
@@ -524,12 +543,12 @@ test.describe('4487 D4 Üretim ortak şeridi', () => {
   }
 });
 
-// 4487 D6 (T22): Raporlar ve Hazırlık eski bantsız; Raporlar'da saat ve bağlantı ortak şeritte bir kez, Hazırlık'ta saat yok.
-test.describe('4487 D6 Raporlar ortak şeridi ve Hazırlık', () => {
+// 4487 D6 (T22): Raporlar eski bantsız; saat ve bağlantı ortak şeritte bir kez.
+test.describe('4487 D6 Raporlar ortak şeridi', () => {
   for (const genislik of GENISLIKLER) {
     test(`${String(genislik)} genişlikte eski bant yok, taşmaz`, async ({ page, ag, ac }) => {
       await page.setViewportSize({ width: genislik, height: 900 });
-      for (const [adres, ad, sekme, saat] of [['raporlar', 'Raporlar', 'raporlar', 1], ['raporlar?bolum=aktarim', 'Raporlar', 'aktarim', 1], ['hazirlik', 'Hazırlık', 'isler', 0]] as const) {
+      for (const [adres, ad, sekme, saat] of [['raporlar', 'Raporlar', 'raporlar', 1], ['raporlar?bolum=aktarim', 'Raporlar', 'aktarim', 1]] as const) {
         await ac(`/arkon/${adres}`);
         const bolum = page.getByRole('region', { name: ad });
         await expect(bolum.locator(`[data-bolum="${sekme}"]`)).toBeVisible();
@@ -696,18 +715,6 @@ test.describe('A6 Ayarlar ve çağrı bandı', () => {
 // Üretim Hazırlık ve Üretim Terminali eski adresine geçti (541, 553 2). Eski çerçeve kalktı (1418, karar 1392 a): `/eski` adresi yer imi
 // için aynı yolun yeni adresine gider.
 test.describe('541 Üretim ve Üretim Terminali eski adreste', () => {
-  test('Hazırlık: kalkan Kalite onayı sayfasının adresleri Hazırlık > İşler\'e gider (4713), çerçeve yok, şeritte Hazırlık seçilidir', async ({ page, ag, ac }) => {
-    for (const eski of ['/arkon/kalite', '/arkon/hazirlik?bolum=kalite', '/arkon/eski/kalite']) {
-      await ac(eski);
-      await expect(page).toHaveURL(/\/arkon\/hazirlik(\?bolum=kalite)?$/);
-      await expect(page.getByRole('region', { name: 'Hazırlık' }).locator('[data-bolum="isler"]'), eski).toBeVisible();
-    }
-    await expect(page.locator('iframe')).toHaveCount(0);
-    const serit = page.getByRole('navigation', { name: 'Üretim menüsü' });
-    await expect(serit.locator('[aria-current="page"]')).toHaveText(/^Hazırlık/);
-    expect(ag.hatalar).toEqual([]);
-  });
-
   test.describe('operatör', () => {
     test.use({ hesap: 'ornek.operator1' });
     test('/uretim-terminali yeni ekrandır; terminal şeridi her genişlikte üst çubukta (2052-1 a, 4294), tek maddelik şerit çizilmez; görünüm geçişi yoktur', async ({ page, ag, ac }) => {
@@ -724,12 +731,12 @@ test.describe('541 Üretim ve Üretim Terminali eski adreste', () => {
 });
 
 // Her rolde görünürlük (553 2): yeni ekranda açılan sayfalar, eski görünümle yapılan eşitlik ölçümünün listesidir; liste değişirse
-// görünürlük değişmiştir (4713: Kalite onayı kalktı, kalite rolü Hazırlık'ı görmez). Eski çerçeve kalktı (1418, karar 1392 a); yönetici, A1-A6'daki gibi her sayfayı açar. Açılmak,
+// görünürlük değişmiştir (4713: Kalite onayı kalktı, kalite rolü iş paketini görmez; 4714: Hazırlık menüden kalktı, kimliksiz adresi Tablo'ya gider). Eski çerçeve kalktı (1418, karar 1392 a); yönetici, A1-A6'daki gibi her sayfayı açar. Açılmak,
 // adresin değişmeden o sayfanın bölümünü açmasıdır. Üretim Terminali ayrı sayfadır: menü satırı yerine kendi adresi denenir.
 // Kuyruk'un ayrı ekranı yoktur; Kuyruk yetkisi İş panosu'nu açar.
 // Ölçü tek genişlikte alınır: görünürlük genişliğe bağlı değildir.
-// 4487: Hazırlık, Üretim ve Raporlar sekmelidir; açılan sekmeler `sayfa:sekme` diye sayılır (eski sayfa -> sekme: pano uretim:tablo,
-// planlama uretim:kuyruk, anomali raporlar:sapmalar, bakim raporlar:guvenilirlik, hazirlik hazirlik:isler,
+// 4487: Üretim ve Raporlar sekmelidir; açılan sekmeler `sayfa:sekme` diye sayılır (eski sayfa -> sekme: pano uretim:tablo,
+// planlama uretim:kuyruk, anomali raporlar:sapmalar, bakim raporlar:guvenilirlik,
 // raporlar raporlar:raporlar; CORE'a yazılamayanlar raporlar:aktarim, eski menüde yalnız arkon.yansima-oku ile görünen TMI ekranı).
 const HAZIRLIK_SAYFALARI = ['hazirlik', 'uretim', 'raporlar', 'cizim', 'ayarlar'] as const;
 const AYRI_SAYFALAR = [['operator', '/uretim-terminali']] as const;
@@ -753,9 +760,9 @@ async function acikSekmeler(page: Page, sayfa: string): Promise<string[]> {
 
 // Operatör Kuyruk yetkisiyle iş panosunu açar (4082, 4705).
 const YENIDE_ACILAN: Readonly<Record<Hesap, readonly string[]>> = {
-  'ornek.yonetici': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:guvenilirlik', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
+  'ornek.yonetici': ['uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:guvenilirlik', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
   'ornek.mudur': ['uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:guvenilirlik', 'raporlar:aktarim', 'ayarlar', 'operator'],
-  'ornek.planlama': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:aktarim', 'cizim', 'ayarlar'],
+  'ornek.planlama': ['uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:aktarim', 'cizim', 'ayarlar'],
   'ornek.operator1': ['uretim', 'uretim:is-panosu', 'operator'],
   'ornek.operator2': ['uretim', 'uretim:is-panosu', 'operator'],
   'ornek.kalite': ['uretim', 'uretim:tablo', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'ayarlar', 'operator'],
@@ -776,7 +783,7 @@ for (const hesap of HESAPLAR) {
         await ac(`/arkon/${s}`);
         if (await yeniAcilan(page, `/arkon/${s}`) !== s) continue;
         yeni.push(s);
-        if (s === 'hazirlik' || s === 'uretim' || s === 'raporlar') yeni.push(...await acikSekmeler(page, s));
+        if (s === 'uretim' || s === 'raporlar') yeni.push(...await acikSekmeler(page, s));
       }
       for (const [s, yol] of AYRI_SAYFALAR) {
         await ac(yol);

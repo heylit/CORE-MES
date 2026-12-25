@@ -17,7 +17,7 @@ import { EksikSatiri } from '../pano/EksikIs.tsx';
 import { OlaySatiri } from '../pano/OlaySatiri.tsx';
 import { PlanliDuruslar } from '../pano/PlanliDuruslar.tsx';
 import { Secmeli, useSoyle } from '../pano/ortak.tsx';
-import { sayfaAdresi } from '../adresler.ts';
+import { KOK, sayfaAdresi } from '../adresler.ts';
 import { planKuyruguSaltMi } from '../cekirdek/yetki.ts';
 import { useArkon, useBelgeler } from '../veri/baglam.ts';
 import { gecenSure, isPaketiMi, oranDisi, planliDurusu, ustBilgisi, yapilanYok, YERSIZ, yuzde, type Satir, type YerBilgisi } from './kurallar.ts';
@@ -167,8 +167,9 @@ export function IsPenceresi({ c, s, kapat, geriCek }: { c: UretimPanosuCevabi; s
 export const hazirlikAdresi = (isEmriId: number, madde?: HazirlikMaddesi): string =>
   `${sayfaAdresi('hazirlik', `tmi-ie-${String(isEmriId)}`)}${madde === undefined ? '' : `?${SEKME_PARAMETRESI}=${maddeSekmesi(madde)}`}`;
 // Gönderme penceresi Hazırlık'ındır (4711): denetimi ve onayları bir yerde kalır, bölünmüş işin bütün paylarını birlikte gönderir.
-export const gonderAdresi = (isler: readonly number[]): string => `${sayfaAdresi('hazirlik')}?${GONDER_PARAMETRESI}=${isler.join(',')}`;
-export const topluAdresi = (islem: TopluIslem, isler: readonly number[]): string => `${sayfaAdresi('hazirlik')}?${TOPLU_PARAMETRESI}=${islem}&${ISLER_PARAMETRESI}=${isler.join(',')}`;
+const PENCERE_ADRESI = `${KOK}/hazirlik`;
+export const gonderAdresi = (isler: readonly number[]): string => `${PENCERE_ADRESI}?${GONDER_PARAMETRESI}=${isler.join(',')}`;
+export const topluAdresi = (islem: TopluIslem, isler: readonly number[]): string => `${PENCERE_ADRESI}?${TOPLU_PARAMETRESI}=${islem}&${ISLER_PARAMETRESI}=${isler.join(',')}`;
 
 /* ---------------- Terminalden geri çekme ---------------- */
 // Bölünmüş işin her parçası ayrı pakettir; pencere hepsini adıyla yazar. Pencere açıkken başlayan iş çekilmez.

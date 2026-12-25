@@ -43,7 +43,8 @@ const yazmalar = (l: Istek[], kimlikler: readonly string[]) => l.filter((i) => {
 });
 const SUNULAN = [P1.id, P2.id];
 const ac = async () => {
-  const d = await screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 });
+  await screen.findByRole('heading', { level: 1 }, { timeout: 10000 });
+  const d = screen.getByRole('region', { name: 'İş paketi' });
   return d;
 };
 
@@ -51,7 +52,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
   it('terminaldeki üç grupla ve sayıyla görünür, işaretleme yok, yazma yok', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler });
     emirKur(istekler, () => json(200, { emir: {}, adimlar: ADIMLAR }));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(`/arkon/hazirlik/${P1.id}`);
     const d = await ac();
     fireEvent.click(await within(d).findByRole('button', { name: /Talimat ve adımlar/ }, { timeout: 10000 }));
     const sekme = await within(d).findByRole('region', { name: 'Talimat ve adımlar' }, { timeout: 10000 });
@@ -73,7 +74,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
   it('okuma yetkisi olmayan rolde "Talimatı görme yetkin yok" der, yetki istemez', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler });
     emirKur(istekler, () => json(403, { error: 'Yetkiniz yok.' }));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(`/arkon/hazirlik/${P1.id}`);
     const d = await ac();
     fireEvent.click(await within(d).findByRole('button', { name: /Talimat ve adımlar/ }, { timeout: 10000 }));
     expect(await within(d).findByText(/Talimatı görme yetkin yok/, {}, { timeout: 10000 })).toBeTruthy();
@@ -82,7 +83,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
   it('talimatı olmayan işte bunu söyler ve pakettaki yerel adımı kendi başlığında gösterir', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler });
     emirKur(istekler, () => json(200, { emir: {}, adimlar: [] }));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(`/arkon/hazirlik/${P1.id}`);
     const d = await ac();
     fireEvent.click(await within(d).findByRole('button', { name: /Talimat ve adımlar/ }, { timeout: 10000 }));
     expect(await within(d).findByText(/Bu işin talimatı yok/, {}, { timeout: 10000 })).toBeTruthy();
@@ -100,7 +101,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
   it('talimatı olmayan işte talimat yazabilen "Talimat şablonları" bağlantısını görür (4472)', async () => {
     const istekler = sunucuKur({ ...YONETICI, kullanici: { ...YONETICI.kullanici, islemler: [...YONETICI.kullanici.islemler, 'rota.talimat-yaz'] } }, { belgeler });
     emirKur(istekler, () => json(200, { emir: {}, adimlar: [] }));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(`/arkon/hazirlik/${P1.id}`);
     const d = await ac();
     fireEvent.click(await within(d).findByRole('button', { name: /Talimat ve adımlar/ }, { timeout: 10000 }));
     expect(await within(d).findByRole('button', { name: 'Talimat şablonları' }, { timeout: 10000 })).toBeTruthy();
@@ -109,7 +110,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
   it('CORE emrine bağlı olmayan pakette "yok" değil "bilinmiyor" der', async () => {
     const bagsiz = { ...P1, id: 'ORN-bagsiz', tmi: undefined };
     const istekler = sunucuKur(YONETICI, { belgeler: { ...belgeler, pkgs: [{ kimlik: bagsiz.id, surum: 1, govde: bagsiz }] } });
-    arkonAc('/arkon/hazirlik');
+    arkonAc(`/arkon/hazirlik/${bagsiz.id}`);
     const d = await ac();
     fireEvent.click(await within(d).findByRole('button', { name: /Talimat ve adımlar/ }, { timeout: 10000 }));
     expect(await within(d).findByText(/talimat bilinmiyor/, {}, { timeout: 10000 })).toBeTruthy();
@@ -121,7 +122,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
     const kendi = { ...structuredClone(P1), id: 'tmi-ie-812' };
     const istekler = sunucuKur(YONETICI, { belgeler: { ...belgeler, pkgs: [{ kimlik: kendi.id, surum: 1, govde: kendi }] } });
     emirKur(istekler, () => json(200, { emir: {}, adimlar: ADIMLAR }));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(`/arkon/hazirlik/${kendi.id}`);
     const d = await ac();
     fireEvent.click(await within(d).findByRole('button', { name: /Talimat ve adımlar/ }, { timeout: 10000 }));
     const sekme = await within(d).findByRole('region', { name: 'Talimat ve adımlar' }, { timeout: 10000 });
@@ -143,7 +144,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
     const yalniz = { ...P1, id: 'tmi-ie-811', steps: [{ id: 's9', t: 'ORN salt okunur adım', d: '', r: 1 }] };
     const istekler = sunucuKur(HAZIRLIKCI, { belgeler: { pkgs: [{ kimlik: yalniz.id, surum: 1, govde: yalniz }], kv: [...belgeler.kv, { kimlik: 'perms', surum: 1, govde: { v: { prep: ['page.op', 'page.prep'] } } }] } });
     emirKur(istekler, () => json(200, { emir: {}, adimlar: ADIMLAR }));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(`/arkon/hazirlik/${yalniz.id}`);
     const d = await ac();
     fireEvent.click(await within(d).findByRole('button', { name: /Talimat ve adımlar/ }, { timeout: 10000 }));
     const sekme = await within(d).findByRole('region', { name: 'Talimat ve adımlar' }, { timeout: 10000 });
@@ -159,7 +160,7 @@ describe('3614 ve 3688 d4 Talimat ve adımlar sekmesi', () => {
   it('önizlemede aynı emrin öteki operasyonu şeritten seçilir; önizleme açıkken CORE\'a yazma gitmez', async () => {
     const istekler = sunucuKur(YONETICI, { belgeler });
     emirKur(istekler, () => json(200, { emir: {}, adimlar: ADIMLAR }));
-    arkonAc('/arkon/hazirlik');
+    arkonAc(`/arkon/hazirlik/${P1.id}`);
     const d = await ac();
     fireEvent.click(within(d).getByRole('button', { name: /Operatör gözüyle/ }));
     const pencere = await screen.findByRole('dialog', { name: 'Operatör gözüyle önizleme' }, { timeout: 10000 });

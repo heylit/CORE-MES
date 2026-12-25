@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { arkonAc, sunucuKur, YONETICI, type Deneme, type Istek } from '../test-ortak.tsx';
 import type { Pkg } from './tipler.ts';
 import { GONDERME_MADDELERI } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
@@ -26,7 +26,7 @@ const paket = (id: string, no: string, opNo: number, isEmriId: number, ek: Parti
   due: '', priority: 'normal', material: '', note: '', files: [], primary: 'r.pdf', plan: PLAN, steps: [{ id: 's1', t: 'Bağla', d: '', r: false }],
   status: 'draft', version: 0, dirty: true, createdAt: 1, updatedAt: 2, by: 'ORN', malzemeNo: 7, tmi: { emirId: 7, isEmriId, opNo }, ...ek,
 } as Pkg);
-function kur(d: Deneme, paketler: Pkg[], belgeler: { kimlik: string; surum: number; govde: unknown }[] = [], kv: { kimlik: string; surum: number; govde: unknown }[] = [], etki?: 'durdur' | 'sor' | 'gec') {
+function kur(d: Deneme, paketler: Pkg[], belgeler: { kimlik: string; surum: number; govde: unknown }[] = [], kv: { kimlik: string; surum: number; govde: unknown }[] = [], etki?: 'durdur' | 'sor' | 'gec', adres = `/arkon/hazirlik?gonder=${paketler.map((p) => String(p.tmi?.isEmriId)).join(',')}`) {
   belgeler.push(...paketler.map((p) => ({ kimlik: p.id, surum: 1, govde: p as unknown })));
   const istekler = sunucuKur(d, {
     belgeler: {
@@ -38,18 +38,10 @@ function kur(d: Deneme, paketler: Pkg[], belgeler: { kimlik: string; surum: numb
       ...(etki ? { 'GET /arkon/gonderme-kurallari': { etkiler: Object.fromEntries(GONDERME_MADDELERI.map((m) => [m, etki])) } } : {}),
     },
   });
-  arkonAc('/arkon/hazirlik');
+  arkonAc(adres);
   return istekler;
 }
 const yazim = (l: Istek[], id: string) => l.filter((i) => i.yol === `/arkon/belgeler/pkgs/${id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde);
-// Liste paketler okunmadan da çizilir: ilk paket satırı gelene kadar beklenir.
-const tablo = async () => {
-  const t = await screen.findByRole('table', { name: 'Hazırlık listesi' }, { timeout: 10000 });
-  await waitFor(() => { expect(t.querySelector('[data-satir^="p:"]')).not.toBeNull(); }, { timeout: 10000 });
-  // 4487: Seç sütunu toplu seçimde açılır.
-  fireEvent.click(screen.getByRole('button', { name: 'Toplu seç' }));
-  return t;
-};
 
 const ONERI = [{ belgeId: 41, ad: 'ORN resim', tip: 'pdf' as const }, { belgeId: 42, ad: 'ORN model', tip: 'model' as const }];
 const cizimsiz = (id: string, opNo: number, isEmriId: number) => paket(id, 'ORN-UE-C', opNo, isEmriId, { from: 'tmi', files: [], primary: null, kmResim: { id: 9, surum: 1 }, malzemeCizimleri: ONERI });
@@ -77,17 +69,10 @@ describe('4526 toplu gönderimde malzeme çizimi', () => {
     const l = [cizimsiz('tmi-ie-C1', 10, 61), cizimsiz('tmi-ie-C2', 20, 62), cizimsiz('tmi-ie-C3', 30, 63)];
     const istekler = kur(YONETICI, l, [], [], 'durdur');
     const alinan = merkezSahte(false);
-    const t = await tablo();
-    // Hazırlık ilk paketi açar ve çizimini kendisi alıp kaydeder (karar 732 a); toplu seçim o kayıttan sonra yapılır.
-    await waitFor(() => { expect(l.some((x) => yazim(istekler, x.id).some((y) => y.files.length === 2))).toBe(true); }, { timeout: 10000 });
-    await new Promise((r) => { setTimeout(r, 500); });
-    fireEvent.click(within(t).getByRole('checkbox', { name: 'ORN-UE-C işlerinin hepsini seç' }));
-    fireEvent.click(screen.getByRole('button', { name: '3 işi gönder' }));
-    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 3 iş seçildi' });
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 3 iş seçildi' }, { timeout: 10000 });
     // "Teknik resim" Durdurur'dayken de paket gönderilebilir: pencere çizimin gönderimde ekleneceğini söyler.
     expect(within(p).queryByRole('region', { name: 'Gönderilemez' })).toBeNull();
-    // Açılan paketin çizimi zaten kondu; öteki ikisi gönderimde alınacak.
-    expect(within(p).getAllByText(/Çizim malzemeden eklenecek/)).toHaveLength(2);
+    expect(within(p).getAllByText(/Çizim malzemeden eklenecek/)).toHaveLength(3);
     fireEvent.click(within(p).getByRole('button', { name: '3 işi gönder' }));
     expect(await screen.findByText(/3 iş terminale gönderildi/, undefined, { timeout: 20000 })).toBeTruthy();
     for (const x of l) {
@@ -97,9 +82,7 @@ describe('4526 toplu gönderimde malzeme çizimi', () => {
       expect(yayin?.plan).toHaveLength(1);
       expect(yayin?.malzemeCizimleri).toBeUndefined();
     }
-    // Hazırlık ilk paketi açınca kendi alımını yapar; toplu gönderim her belgeyi bir kez daha alır, paket başına değil.
-    expect(alinan.filter((x) => x === 41).length).toBeLessThanOrEqual(2);
-    expect(alinan.filter((x) => x === 42).length).toBeLessThanOrEqual(2);
+    expect([41, 42].map((n) => alinan.filter((x) => x === n).length)).toEqual([1, 1]);
     // Aynı dosyalar üç pakette bir kez işlenir; sunucuya hazır veri bir kez sorulur.
     expect(cizim.pdf).toHaveBeenCalledTimes(1);
     expect(cizim.model).toHaveBeenCalledTimes(1);
@@ -110,16 +93,12 @@ describe('4526 toplu gönderimde malzeme çizimi', () => {
     const l = [cizimsiz('tmi-ie-C4', 10, 64), cizimsiz('tmi-ie-C5', 20, 65)];
     const istekler = kur(YONETICI, l);
     const alinan = merkezSahte(true);
-    const t = await tablo();
-    fireEvent.click(within(t).getByRole('checkbox', { name: 'ORN-UE-C işlerinin hepsini seç' }));
-    fireEvent.click(screen.getByRole('button', { name: '2 işi gönder' }));
-    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 2 iş seçildi' });
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 2 iş seçildi' }, { timeout: 10000 });
     fireEvent.click(within(p).getByRole('button', { name: '2 işi gönder' }));
     expect(await screen.findByText(/2 iş atlandı: çizim alınamadı \(ORN-UE-C · Op 10, ORN-UE-C · Op 20\)/, undefined, { timeout: 20000 })).toBeTruthy();
     expect(l.flatMap((x) => yazim(istekler, x.id))).toEqual([]);
-    // İlk belge alınamayınca ikincisi istenmez ve aynı belge ikinci paket için yeniden istenmez (açılıştaki alım dışında).
-    expect(alinan.filter((x) => x === 41).length).toBeLessThanOrEqual(2);
-    expect(alinan.filter((x) => x === 42).length).toBeLessThanOrEqual(1);
+    // İlk belge alınamayınca ikincisi istenmez ve aynı belge ikinci paket için yeniden istenmez.
+    expect(alinan).toEqual([41]);
   }, 60000);
 });
 

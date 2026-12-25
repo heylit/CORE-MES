@@ -10,6 +10,8 @@ export const SEKMEDEKI_SAYFA: Readonly<Partial<Record<string, string>>> = {
   pano: `${KOK}/uretim?bolum=tablo`, planlama: `${KOK}/uretim?bolum=kuyruk`, anomali: `${KOK}/raporlar?bolum=sapmalar`,
   // Arıza ve bakım kayıtları Tablo'dadır; bağlantı makine satırlarını bakım sütunlarıyla açar.
   bakim: `${KOK}/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim`,
+  // Hazırlık listesi Tablo'nun Hazırlık sütunlarıdır; kimlikli adres iş paketinin sayfasıdır (4714).
+  hazirlik: `${KOK}/uretim?bolum=tablo&sutunlar=hazirlik`,
 };
 // Üretim'den kalkan sekmelerin (4714) yer imleri: `bolum` değeri -> yeni yeri.
 export const TASINAN_BOLUMLER: Readonly<Partial<Record<string, string>>> = {
@@ -17,3 +19,10 @@ export const TASINAN_BOLUMLER: Readonly<Partial<Record<string, string>>> = {
 };
 export const sayfaAdresi = (sayfa: string, kimlik?: string | null): string =>
   (!kimlik && (AYRI_ADRES[sayfa] ?? SEKMEDEKI_SAYFA[sayfa])) || `${KOK}/${encodeURIComponent(sayfa)}${kimlik ? `/${encodeURIComponent(kimlik)}` : ''}`;
+// Eski adres yeni yerine gider; sorgu korunur, yeni yerin parametreleri üstündür.
+export function adreseTasi(hedef: string, arama: string): { pathname: string; search: string } {
+  const [pathname, s] = hedef.split('?') as [string, string?];
+  const sorgu = new URLSearchParams(arama);
+  for (const [a, d] of new URLSearchParams(s)) sorgu.set(a, d);
+  return { pathname, search: sorgu.toString() };
+}
