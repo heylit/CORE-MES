@@ -2465,22 +2465,23 @@ async function adimHedefleri(db: Db, emirler: readonly number[], opNo: number): 
   }
   return hedefler;
 }
-// Ailenin bu adıma yetecek malzemesi: bu sayım dahil çektikleri, bu hâlde başka işe ayrılmamış kalan ve önceki hâllerde ona ayrılı duran
-// (öteki partiler geride ya da firmada olabilir; fasona gidişte yuvarlanan birkaç gram da önceki hâlde kalır).
+// Ailenin bu adıma yetecek malzemesi: bu sayım dahil çektikleri (elle verilenin hepsi çekilmiş sayılır), bu hâlde başka işe ayrılmamış kalan ve
+// önceki hâllerde ona ayrılı duran (öteki partiler geride ya da firmada olabilir; fasona gidişte yuvarlanan birkaç gram da önceki hâlde kalır).
 async function aileninMalzemesi(db: Db, aile: readonly number[], k: YuvarlananKalem): Promise<{ cekilen: bigint; toplam: bigint }> {
   const akis = await sorgular.emrinHavuzAkisi(db, aile, k.malzemeId);
-  let toplam = 0n;
-  for (const a of akis) {
-    if (a.kaynakStatuId === k.statuId && (a.tur === 'cikis' || a.hedefStatuId === k.hedefStatuId)) toplam += binde(a.miktar);
-    else if (a.tur === 'transfer' && a.kaynakStatuId === k.hedefStatuId && a.hedefStatuId === k.statuId) toplam -= binde(a.miktar);
-  }
+  const gecen = (kaynak: number | null, hedef: number | null): bigint => akis.reduce((t, a) => (a.tur === 'transfer' && a.kaynakStatuId === kaynak && a.hedefStatuId === hedef ? t + binde(a.miktar) : t), 0n);
+  // Hurdada ve sarfta hedef hâl bilinmez: bu hâlden net çıkış olan hâller sonrakidir.
+  const sonrakiler = new Set(k.hedefStatuId !== null ? [k.hedefStatuId]
+    : akis.flatMap((a) => (a.tur === 'transfer' && a.kaynakStatuId === k.statuId && a.hedefStatuId !== null && gecen(k.statuId, a.hedefStatuId) > gecen(a.hedefStatuId, k.statuId) ? [a.hedefStatuId] : [])));
+  let toplam = akis.reduce((t, a) => (a.elle || (a.tur === 'cikis' && a.kaynakStatuId === k.statuId) ? t + binde(a.miktar) : t), 0n);
+  for (const hal of sonrakiler) toplam += gecen(k.statuId, hal) - gecen(hal, k.statuId);
   const cekilen = toplam;
   const haller = new Set([k.statuId]);
   for (const hal of haller) {
     let ayrili = 0n, eldeki = binde(await sorgular.statuToplami(db, k.malzemeId, hal));
     for (const [emir, m] of await acikRezerveler(db, k.malzemeId, hal)) if (aile.includes(emir)) ayrili += m; else eldeki -= m;
     toplam += hal === k.statuId || eldeki < ayrili ? eldeki : ayrili;
-    for (const a of akis) if (a.tur === 'transfer' && a.hedefStatuId === hal && a.kaynakStatuId !== null && a.kaynakStatuId !== k.hedefStatuId) haller.add(a.kaynakStatuId);
+    for (const a of akis) if (a.tur === 'transfer' && a.hedefStatuId === hal && a.kaynakStatuId !== null && !sonrakiler.has(a.kaynakStatuId)) haller.add(a.kaynakStatuId);
   }
   return { cekilen, toplam };
 }
