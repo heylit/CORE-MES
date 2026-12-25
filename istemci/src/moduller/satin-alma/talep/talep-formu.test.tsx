@@ -224,11 +224,10 @@ describe('4543 düzenlemede kategori', () => {
 });
 
 describe('4540 kalem arama listesi', () => {
-  it('(2) hizmet kalemindeki "Uygulanacak malzeme / parça" listesi formun içinde değil gövdede açılır; (5) seçenekte malzeme cinsi yazar', async () => {
+  it('(2) hizmet kalemindeki "Uygulanacak malzeme" listesi formun içinde değil gövdede açılır; (5) seçenekte malzeme cinsi yazar', async () => {
     kur();
     fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Kalem 1 ayrıntı/ }));
-    const kutu = screen.getByRole('combobox', { name: 'Uygulanacak malzeme / parça' });
+    const kutu = screen.getByRole('combobox', { name: 'Uygulanacak malzeme' });
     fireEvent.focus(kutu);
     const liste = await screen.findByRole('listbox', { name: /Bulunan uygulanacak malzeme/ });
     expect(liste.parentElement).toBe(document.body);
@@ -288,7 +287,7 @@ describe('4463 talep kalem seçicisinde Logo bölümü', () => {
     fireEvent.change(within(pencere).getByLabelText(/^Birim/), { target: { value: 'adet' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Taslak aç' }));
     await waitFor(() => expect((screen.getByLabelText('Kalem adı') as HTMLInputElement).value).toBe('ORN rulman 40'));
-    expect(screen.getByText('Kart seçilmedi')).toBeTruthy();
+    expect(screen.getByText('Kartsız kalem')).toBeTruthy();
     // Alma penceresinin gönderimi talep formunu göndermez (pencere kalem içinden açılır).
     expect(gonderilen).toEqual([]);
     expect(screen.queryByText(/Gönderilmedi/)).toBeNull();
