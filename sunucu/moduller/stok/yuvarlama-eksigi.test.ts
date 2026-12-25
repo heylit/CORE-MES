@@ -55,6 +55,26 @@ describe('5072 bölünmüş işte yuvarlama eksiği (gerçek PostgreSQL)', () =>
     for (const op of [10, 20, 30]) for (const [i, e] of p.entries()) await say(e, bol[i]!, 0, op);
     await denkMi(x);
   });
+  for (const kanal of ['ret', 'terminal'] as const) test(`5095 ilk adım bölünmeden sayılır, son partinin bir parçası ikinci adımda hurda (${kanal})`, async () => {
+    kanalSec(kanal);
+    try {
+      const x = await kur({ birAdet: '1.6666', stok: '15' });
+      await say(x.id, ADET);
+      const p = await dagit(x.id, [2, 2, 5]);
+      for (const [i, e] of p.entries()) await say(e, [2, 2, 4][i]!, i === 2 ? 1 : 0, 20);
+      for (const [i, e] of p.entries()) await say(e, [2, 2, 4][i]!, 0, 30);
+      await denkMi(x);
+    } finally { kanalSec('ret'); }
+  });
+  for (const bol of [[2, 2, 5], [4, 5], [1, 1, 1, 6]]) test(`5095 ${bol.join(' + ')} parti, sonuncunun iki parçası ikinci adımda hurda`, async () => {
+    const x = await kur({ birAdet: '1.6666', stok: '15' });
+    const p = await dagit(x.id, bol);
+    const kalan = bol.map((n, i) => (i === bol.length - 1 ? n - 2 : n));
+    for (const [i, e] of p.entries()) await say(e, bol[i]!, 0, 10);
+    for (const [i, e] of p.entries()) await say(e, kalan[i]!, bol[i]! - kalan[i]!, 20);
+    for (const [i, e] of p.entries()) await say(e, kalan[i]!, 0, 30);
+    await denkMi(x);
+  });
   test('hammaddenin 5 kg\'ı elle verilmiş, son partinin bir parçası ikinci adımda hurda', async () => {
     const x = await kur({ birAdet: '1.6666', stok: '15' });
     await verildi(x, '5');
