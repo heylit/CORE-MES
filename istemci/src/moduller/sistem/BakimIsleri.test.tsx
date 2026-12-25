@@ -6,7 +6,9 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { Ayrinti, SaglikCevabi } from '#paylasilan/sozlesme/saglik.ts';
 import { MemoryRouter } from 'react-router-dom';
+import { bakilacakBakimlar } from '#paylasilan/bakim-isleri.ts';
 import { BakimIsleri } from './BakimIsleri.tsx';
+import { bakimSatirlari } from './bakim.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
 // Operatörün başka işlemleri vardır: ayrıntıyı açan yalnız kendi işlemidir, herhangi bir yetki değil.
@@ -59,6 +61,24 @@ const satirlar = (tablo: HTMLElement) => within(tablo).getAllByRole('row').slice
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Bakım işleri', () => {
+  it('menüdeki sayı ile listedeki sarı ve kırmızı satırlar aynı işlerdir', () => {
+    const [bol, az] = [{ bosBayt: 9, toplamBayt: 10, az: false }, { bosBayt: 1, toplamBayt: 100, az: true }];
+    const dusen = { ad: 'saglik-metrik', siklikMs: 60_000, sonBaslangic: null, sonBitis: null, sonSonuc: 'hata' } as unknown as Ayrinti['isler'][number];
+    const yedek = (...iletiler: string[]): Ayrinti['uyarilar'] => iletiler.map((ileti) => ({ tur: 'yedek', ileti }));
+    const haller: [Ayrinti, number][] = [
+      [AYRINTI, 0],
+      [{ ...AYRINTI, veritabaniDiski: bol, yedekDiski: bol, uyarilar: yedek('Yedek durumu okunamadı.') }, 0],
+      [{ ...AYRINTI, veritabaniDiski: az, yedekDiski: az, uyarilar: [{ tur: 'disk', ileti: 'Disk doluyor.' }] }, 2],
+      [{ ...AYRINTI, isler: [dusen], uyarilar: [{ tur: 'is', ileti: 'İş düştü.' }, { tur: 'esik', ileti: 'Yanıt süresi sınırı geçti.' }] }, 1],
+      [{ ...AYRINTI, uyarilar: yedek('Yedek kapalı: anahtar yok.', 'Yedekten geri yükleme hiç denenmedi.', 'WAL arşivi durdu.', 'Şifreli dış kopya eskidi.', 'Şifreli dış kopya alınmadı.') }, 4],
+    ];
+    for (const [a, sayi] of haller) {
+      const satirda = bakimSatirlari(a).filter((s) => s.ton === 'hata' || s.ton === 'uyari').map((s) => s.anahtar);
+      expect(bakilacakBakimlar(a)).toEqual(satirda);
+      expect(satirda).toHaveLength(sayi);
+    }
+  });
+
   it('her işin durumu, son zamanı ve ne yapılacağı tek tabloda; sorunsuz işte "Bir şey yapmayın"', async () => {
     sunucuKur({ kullanici: YONETICI, ayrinti: ayrintiVer({ ...AYRINTI, uyarilar: [{ tur: 'yedek', ileti: 'Yedek kapalı: yedek şifreleme anahtarı yok.' }] }) });
     ac();

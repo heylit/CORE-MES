@@ -12,6 +12,9 @@ export { denemeUyarisi } from './kurallar.ts';
 export { DIS_KOPYA_KAYDI_DOSYASI, disKopyaSatiri } from './kurallar.ts';
 export type { DisKopyaKaydi } from '#paylasilan/sozlesme/saglik.ts';
 
+// Sistem Merkezi menüsündeki Bakım sayısı (5110).
+export { bakimSayisi } from './bakim-sayisi.ts';
+
 // Önceki kapanışın kaydı (kart 3668): kablolama.ts açılış kancası olarak kaydeder.
 export { kapanmaAcilisKancasi } from './kapanma.ts';
 // Sorunlar (5110): çekirdeğin bildirdiği hatalar kuyruğa girer, kapanışta bekleyen yazılır.

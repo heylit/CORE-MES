@@ -1,5 +1,6 @@
+import { yedekKonusu, yedekOkunamadiMi } from '#paylasilan/bakim-isleri.ts';
 import type { Ayrinti, DiskDurumu, Uyari } from '#paylasilan/sozlesme/saglik.ts';
-import { baytMetni, saglikKararlari, yedekKonusu, yedekOkunamadiMi, type SaglikTonu } from './saglik-ozeti.ts';
+import { baytMetni, saglikKararlari, type SaglikTonu } from './saglik-ozeti.ts';
 
 export interface BakimSatiri {
   anahtar: string;

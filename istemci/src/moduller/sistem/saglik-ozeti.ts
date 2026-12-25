@@ -1,3 +1,4 @@
+import { yedekKonusu, yedekOkunamadiMi } from '#paylasilan/bakim-isleri.ts';
 import type { Ayrinti, MetrikDakikasi, Uyari } from '#paylasilan/sozlesme/saglik.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { isAdi } from './is-adlari.ts';
@@ -46,15 +47,6 @@ export interface SaglikKarari {
 function okunurIleti(u: Uyari, a: Ayrinti): string {
   return a.isler.reduce((metin, i) => metin.replaceAll(`${i.ad} işi`, `"${isAdi(i.ad)}" işi`), u.ileti);
 }
-
-// Sunucu yedekle ilgili dört ayrı şeyi aynı türle bildirir; karışırsa eski dış kopya "yedek alınmıyor" diye okunur.
-export function yedekKonusu(ileti: string): 'yedek' | 'deneme' | 'arsiv' | 'dis-kopya' {
-  if (/dış kopya/.test(ileti)) return 'dis-kopya';
-  if (/^WAL arşivi /.test(ileti)) return 'arsiv';
-  return /geri yükle/i.test(ileti) ? 'deneme' : 'yedek';
-}
-
-export const yedekOkunamadiMi = (ileti: string): boolean => ileti === 'Yedek durumu okunamadı.';
 
 const YEDEK_AYARI = { yol: '/ayarlar', metin: 'Sistem Ayarları', simge: 'gear' } as const;
 

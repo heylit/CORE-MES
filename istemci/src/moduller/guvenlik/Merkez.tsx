@@ -87,7 +87,7 @@ function SonKurulum({ simdi }: { simdi: number }) {
                 ['Sürüm', <span key="surum" className="mono">{surumAdi(calisan)}</span>],
                 ['İlk açılış', gunluSaat(calisan.ilkAcilis, simdi)],
                 ['Yeni sorun', calisan.yeniSorun],
-                ['Geri gelen', q.data.geriGelen],
+                ['Bu sürümde geri gelen', q.data.geriGelen],
                 ['Düzelen, izlenen', q.data.duzelen],
               ]}
               />
