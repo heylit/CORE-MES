@@ -94,23 +94,28 @@ async function kendiParcasiDuraniKoru(db: Db, redler: readonly { malzemeId: numb
   const duran = new Map<string, bigint>();
   const ekle = (n: (typeof netler)[number], m: bigint): void => { if (m > 0n) duran.set(rezervAnahtari(n), (duran.get(rezervAnahtari(n)) ?? 0n) + m); };
   for (const n of netler) if (ustleri(n.uretimEmriId).length > 0) ekle(n, binde(n.net));
-  // Ana emrin adıyla kolların parçası da durur: onda yalnız, red bulunmayan yere kendi adıyla getirilen sayılır; kolların oradan aldığı ve ilk
-  // adımı orada olanların beklediği düşülür.
+  // Ana emrin adıyla kolların parçası da durur: onda yalnız, red bulunmayan yere kendi adıyla getirilen sayılır; kolların oradan aldığı ve
+  // beklediği düşülür. Kol, ana emrin kendi adımına getirdiğini en son bekler: önce ana emrin adıyla başka yerde duran (oradaki red
+  // de kollarındır).
   const adimYerleri = await kollarinAdimYerleri(db, { uyeler, ustleri, ayrildigiIstasyon });
-  const yeri = (n: { malzemeId: number; statuId: number | null; konumId: number }): string => [n.malzemeId, n.statuId, n.konumId].join(':');
+  type Net = (typeof netler)[number];
+  const ayniHal = (x: Net, y: Net): boolean => x.malzemeId === y.malzemeId && x.statuId === y.statuId;
+  const yeri = (n: Net): string => [n.malzemeId, n.statuId, n.konumId].join(':');
+  const topla = (l: readonly bigint[]): bigint => l.reduce((t, m) => t + (m > 0n ? m : 0n), 0n);
   const kollarin = new Map<string, bigint>();
   for (const n of netler) {
     if (ustleri(n.uretimEmriId).length > 0 || redYerleri.has(yeri(n)) || binde(n.net) <= 0n) continue;
     const [net, gelen, anahtar] = [binde(n.net), binde(n.gelen), `${yeri(n)}:${String(n.uretimEmriId)}`];
     const kollari = uyeler.filter((e) => ustleri(e).includes(n.uretimEmriId));
-    const alinan = (): bigint => netler.reduce((t, x) => (kollari.includes(x.uretimEmriId) && yeri(x) === yeri(n) && binde(x.net) < 0n ? t - binde(x.net) : t), 0n);
-    const beklenen = (): bigint => kollari.filter((e) => adimYerleri.get(e) === n.konumId).reduce((t, e) => {
-      const k = rezervAnahtari({ ...n, uretimEmriId: e });
-      const eksik = (ayrilanlar.get(k) ?? 0n) - (duran.get(k) ?? 0n);
-      return eksik > 0n ? t + eksik : t;
-    }, 0n);
-    const dusulen = kollarin.get(anahtar) ?? alinan() + beklenen();
-    const kalan = net - dusulen;
+    const bekledigi = (l: readonly number[]): bigint => topla(l.map((e) => { const k = rezervAnahtari({ ...n, uretimEmriId: e }); return (ayrilanlar.get(k) ?? 0n) - (duran.get(k) ?? 0n); }));
+    const aldigi = (burada: boolean): bigint => topla(netler.filter((x) => kollari.includes(x.uretimEmriId) && ayniHal(x, n) && (x.konumId === n.konumId) === burada).map((x) => -binde(x.net)));
+    const dusulen = (): bigint => {
+      const ustunYeri = kollari.filter((e) => adimYerleri.ust(e, n.uretimEmriId) === n.konumId);
+      const baskaYerde = topla(netler.filter((x) => x.uretimEmriId === n.uretimEmriId && ayniHal(x, n) && x.konumId !== n.konumId).map((x) => binde(x.net)))
+        + topla([n.uretimEmriId, ...kollari].map((e) => kapali.get(rezervAnahtari({ ...n, uretimEmriId: e })) ?? 0n)) - aldigi(false);
+      return aldigi(true) + bekledigi(kollari.filter((e) => !ustunYeri.includes(e) && adimYerleri.kol(e) === n.konumId)) + topla([bekledigi(ustunYeri) - topla([baskaYerde])]);
+    };
+    const kalan = net - (kollarin.get(anahtar) ?? dusulen());
     kollarin.set(anahtar, kalan < 0n ? -kalan : 0n);
     ekle(n, gelen < kalan ? gelen : kalan);
   }
@@ -215,17 +220,18 @@ export const eksiToplamlari = (yerler: readonly LotsuzEksi[]): Map<number, bigin
   return m;
 };
 interface EmirPaylari { netler: EmirNetleri; sartli: SartliPaylar; paylar: Map<number, EmirPayi[]>; dagitilan: { yer: PaySatiri; pay: EmirPayi }[]; toplamlar: StatuPayi[]; ustLotunda: Map<string, bigint> }
-// Kolun, üst emrin adıyla duran parçayı alacağı ilk adımının konumu.
-type AdimYerleri = ReadonlyMap<number, number>;
+// kol: kolun, üst emrin adıyla duran parçayı alacağı ilk adımının konumu; ust: aynı adımın üst emirdeki konumu.
+interface AdimYerleri { kol: (kol: number) => number | undefined; ust: (kol: number, ust: number) => number | undefined }
 async function kollarinAdimYerleri(db: Db, aile: EmirAilesi): Promise<AdimYerleri> {
-  const adimlar = await emirlerinAdimIstasyonlari(db, aile.uyeler.filter((e) => aile.ustleri(e).length > 0));
-  const ilkler = [...adimlar].flatMap(([emir, a]) => {
-    const ilk = a.adimlar.filter((x) => !x.ugramaz).sort((x, y) => x.sira - y.sira)[0];
-    return ilk?.istasyon == null ? [] : [{ emir, istasyonId: ilk.istasyon.id }];
-  });
-  if (ilkler.length === 0) return new Map();
-  const konumlar = new Map((await sorgular.istasyonKonumlari(db, [...new Set(ilkler.map((x) => x.istasyonId))])).map((x) => [x.istasyonId, x.konumId]));
-  return new Map(ilkler.flatMap(({ emir, istasyonId }) => { const k = konumlar.get(istasyonId); return k === undefined ? [] : [[emir, k] as const]; }));
+  const adimlar = await emirlerinAdimIstasyonlari(db, aile.uyeler);
+  const istasyonlar = [...new Set([...adimlar.values()].flatMap((a) => a.adimlar.flatMap((x) => x.istasyon?.id ?? [])))];
+  const konumlar = new Map((istasyonlar.length === 0 ? [] : await sorgular.istasyonKonumlari(db, istasyonlar)).map((x) => [x.istasyonId, x.konumId]));
+  const ilkAdim = (kol: number) => (adimlar.get(kol)?.adimlar ?? []).filter((x) => !x.ugramaz).sort((x, y) => x.sira - y.sira)[0];
+  const ilkler = new Map(aile.uyeler.map((e) => [e, ilkAdim(e)]));
+  return {
+    kol: (kol) => konumlar.get(ilkler.get(kol)?.istasyon?.id ?? 0),
+    ust: (kol, ust) => konumlar.get(adimlar.get(ust)?.adimlar.find((x) => x.opNo === ilkler.get(kol)?.opNo)?.istasyon?.id ?? 0),
+  };
 }
 // 4822: bölünen adımın parçası üst emrin adıyla durur (4748). Kol onu teslim almadan saymışsa eksi kolundur; payı, üstün o satırlarda duran ve
 // üstün kendi payına (ayrılanı, eksisi) girmeyen parçasından gelir. 4980: kolun almadığı parçası da üstün satırlarında kolun adına ayrılır, yoksa
@@ -233,7 +239,7 @@ async function kollarinAdimYerleri(db: Db, aile: EmirAilesi): Promise<AdimYerler
 // üstün teslim aldığı; aynı sıradakilerde yenisinden (eskisi üstte kalır).
 function kollariniPaylastir(
   yerler: readonly PaySatiri[], talepler: { uretimEmriId: number; miktar: bigint; eksi: bigint }[], kendi: ReadonlyMap<number, Map<number, bigint>>, netler: EmirNetleri,
-  aile: EmirAilesi, ayrildigiKonum: (emir: number) => number | null, eksiHaklari: ReadonlyMap<number, bigint>, adimYerleri: AdimYerleri,
+  aile: EmirAilesi, ayrildigiKonum: (emir: number) => number | null, eksiHaklari: ReadonlyMap<number, bigint>, adimYerleri: AdimYerleri | null,
 ): void {
   const { ustleri } = aile;
   const art = (x: bigint): bigint => (x > 0n ? x : 0n);
@@ -279,12 +285,14 @@ function kollariniPaylastir(
     const sinirlar: ((x: PaySatiri, ust: number) => bigint)[] = [
       (x) => netler(x, kol).yolda, (x) => (x.konumId === ayrildigiKonum(kol) ? eksik : 0n), uretilen, () => eksik,
     ];
-    // 5144: üst parçasını başka istasyona taşıdıysa kolunki, kolun adımının istasyonunda bıraktığıdır; en yenisi üstün taşıdığı olurdu.
-    const onceKolunYeri = [...yeniden].sort((a, b) => Number(adimYerleri.get(kol) === b.konumId) - Number(adimYerleri.get(kol) === a.konumId));
     for (const ust of ustleri(kol)) {
+      // 5144: kolunki önce kendi adımının istasyonunda, en son üstün kendi adımına getirdiği parçada aranır; en yeni satır üstün taşıdığı olurdu.
+      const [kolYeri, ustYeri] = [adimYerleri?.kol(kol), adimYerleri?.ust(kol, ust)];
+      const sira = (x: PaySatiri): number => (x.konumId === ustYeri ? 2 : x.konumId === kolYeri ? 0 : 1);
+      const kolunkiOnce = [...yeniden].sort((a, b) => sira(a) - sira(b));
       let kalan = artan(ust) - (talepler.find((t) => t.uretimEmriId === ust)?.eksi ?? 0n) - kollarinAyrilani(ust, kol);
       for (const sinir of sinirlar) {
-        for (const x of sinir === sinirlar.at(-1) ? onceKolunYeri : yeniden) {
+        for (const x of sinir === sinirlar.at(-1) ? kolunkiOnce : yeniden) {
           const al = kucuk(eksik, kalan, sinir(x, ust), duran(x, ust) - netler(x, ust).yolda);
           if (al <= 0n) continue;
           eksik -= al;
@@ -364,7 +372,7 @@ async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemel
   for (const x of await emirleriyle(db, await sorgular.malzemelerinBakiyeleri(db, [...bakiyeler.keys()]))) bakiyeler.get(x.malzemeId)!.push(x);
   // Parça tek yerdeyse kolunkini nereden aldığı değişmez: adımlar okunmaz.
   const cokYerde = [...bakiyeler.values()].some((b) => new Set(b.filter((x) => x.statuId !== null && binde(x.miktar) > 0n).map((x) => x.konumId)).size > 1);
-  const adimYerleri: AdimYerleri = aile.uyeler.length > 0 && cokYerde ? await kollarinAdimYerleri(db, aile) : new Map();
+  const adimYerleri = aile.uyeler.length > 0 && cokYerde ? await kollarinAdimYerleri(db, aile) : null;
   const sartliDuran = [...bakiyeler].filter(([, b]) => b.some((x) => sartliAday(x) && binde(x.miktar) > 0n)).map(([id]) => id);
   // Rezerv şartlı parçayı da kapsar: emrin serbest satırlardaki payından düşülür, yoksa aynı parça iki satırda birden pay olur.
   const sartli = await sartliPaylari(db, [...sartliMalzemeler, ...sartliDuran]);
