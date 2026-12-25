@@ -40,6 +40,13 @@ describe('5072 bölünmüş işte yuvarlama eksiği (gerçek PostgreSQL)', () =>
     await say(x.id, 27, 0, 20); await say(x.id, ADET, 0, 40); await say(x.id, ADET, 0, 60);
     await denkMi(x); await denkMi(x, 0, x.ikinci);
   });
+  test('iki ayrı kolda kabul: 5 sağlam, 2 ve 2 hatalı', async () => {
+    const x = await kur({ birAdet: '1.6666', stok: '15' });
+    const kollar = await hataliylaBitir(x.id, 5, 2, 2);
+    for (const h of kollar) await karar(h, 'kabul');
+    await kalaniSay(x.id, ADET);
+    await denkMi(x);
+  });
   test('hammadde elle verilmiş, 2 + 2 + 5 parti', async () => {
     const x = await kur({ birAdet: '1.6666', stok: '15' });
     await verildi(x, '15');
@@ -70,15 +77,14 @@ describe('5072 bölünmüş işte yuvarlama eksiği (gerçek PostgreSQL)', () =>
     await denkMi(x);
   });
 
-  test('gerçek eksik durdurur: birimi kesirli malzemede 0,01 kg, birimi tam olan malzemede 0,001 kg', async () => {
+  test('gerçek eksik 0,001 kg da olsa durdurur; parti sayısı payı büyütmez', async () => {
     const eksik = async (g: { birAdet: string; stok: string }, bol: number[] | null): Promise<void> => {
       const x = await kur(g);
       const p = bol === null ? [x.id] : await dagit(x.id, bol);
       await assert.rejects(async () => { for (const [i, e] of p.entries()) await kalaniSay(e, bol?.[i] ?? ADET); }, /eksik/);
       assert.ok(await toplam(x.ham) >= 0);
     };
-    await eksik({ birAdet: '1.6666', stok: '14.99' }, [2, 2, 5]);
-    await eksik({ birAdet: '1.6666', stok: '14.99' }, null);
+    for (const bol of [[2, 2, 5], [1, 1, 1, 6], null]) await eksik({ birAdet: '1.6666', stok: '14.999' }, bol);
     await eksik({ birAdet: '5', stok: '44.999' }, [2, 2, 5]);
   });
 });
