@@ -209,7 +209,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     const oplar = araOpNolari(onceki?.opNo ?? 0, adim.opNo, 2);
     if (oplar === null) throw cakisma(HATALI_OP_YERI);
     // Hatalı adım bir kolun son adımıysa kolda katılacak adım yoktur: yeni kol kardeş açılır ve kolun katılacağı yerde üst emre katılır.
-    hedefEmirId = await kilitliEmriBol(db, kisiId, e, { adimSira: adim.sira, adet: g.adet, birlesmeOpNo: ardil?.opNo ?? null, ilkKaynak: 'istasyon', kardes: ardil === null && e.birlesmeOpNo !== null });
+    hedefEmirId = await kilitliEmriBol(db, kisiId, e, { adimSira: adim.sira, adet: g.adet, birlesmeOpNo: ardil?.opNo ?? null, ilkKaynak: 'istasyon', kardes: ardil === null && e.birlesmeOpNo !== null, hatali: true });
     idler = await adimlariKoy(db, kisiId, hedefEmirId, null, [{ ...kalite, opNo: oplar[0]! }, { ...rework, opNo: oplar[1]! }]);
     await siradakiIstasyonuYaz(db, hedefEmirId);
   } else {
@@ -573,7 +573,7 @@ export async function hataliKaydiIptal(
   // Kilitler alındı; durum kilit altında yeniden okunur (Risk D6 koşul 4).
   const { ust, kol, engel } = await iptalDurumu(db, kisiId, kayit, an);
   if (engel !== null || ust === null || kol === null) throw cakisma(engel ?? HATALI_IPTAL_KALITEDEN);
-  if ((await s.adetYaz(db, ust.id, ust.adet + kol.adet, ust.surum)) === null) throw eskiSurum();
+  if ((await s.adetYaz(db, ust.id, kol.parcaEmirId === ust.id ? ust.adet : ust.adet + kol.adet, ust.surum)) === null) throw eskiSurum();
   if ((await s.hataliKoluIptalYaz(db, kol.id, kol.surum)) === null) throw eskiSurum();
   await kolGeriAlindiBildir(db, { uretimEmriId: kol.id, hedefEmirId: ust.id, kisiId });
   if (!(await s.hataliKaydiIptalYaz(db, kayit.id, kisiId, an))) throw cakisma(HATALI_IPTAL_EDILMIS);
