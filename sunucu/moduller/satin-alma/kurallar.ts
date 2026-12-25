@@ -1956,11 +1956,12 @@ export function cizimIzni(islemler: readonly string[], sahip: boolean, duzenleni
 }
 // Proje klasöründe sözleşme ve teklif gibi belgeler de durur; talebi gören herkes ekli dosyayı açtığı için yalnız çizim klasöründeki ya
 // da adı çizim olan PDF önerilir. Ötekiler Ortak Dosyalar seçicisinden bilerek seçilir.
-const CIZIM_ADI = /çizim|cizim|teknik\s*resim|drawing|\bdwg\b/u;
+// Dosya adları büyük harfle, Türkçe karaktersiz ve alt çizgiyle de yazılır; ad bu farklar kaldırılıp aranır.
+const CIZIM_ADI = /cizim|teknik[\s_-]*resim|drawing|(?<![a-z])dwg(?![a-z])/u;
+const duzAd = (x: string): string => x.replace(/[Iıİ]/gu, 'i').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 export const PROJE_CIZIMI_EN_COK = 20;
 export function projeCizimiMi(d: { ad: string; altYol: readonly string[] }): boolean {
-  const ad = d.ad.toLocaleLowerCase('tr-TR');
-  return ad.endsWith('.pdf') && [ad, ...d.altYol.map((x) => x.toLocaleLowerCase('tr-TR'))].some((x) => CIZIM_ADI.test(x));
+  return /\.pdf$/i.test(d.ad) && [d.ad, ...d.altYol].some((x) => CIZIM_ADI.test(duzAd(x)));
 }
 // 3571: talepten gelen çizim, talep edenin (açan ya da adına açılan) eklediği ya da birleşen kaynak talepten taşınan çizimdir; geri
 // kalanı satın almanın ekledigidir.

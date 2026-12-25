@@ -4532,6 +4532,12 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const t = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ uretimEmriId: e })));
     await ortam!.sahip.sorgu('UPDATE satin_alma_talep_kalemi SET uygulanan_malzeme_no = $2 WHERE id = $1', [t.kalemler[0]!.id, parca]);
     assert.deepEqual(ozet(await sor(c.talep, `talep=${t.id}`)), beklenen);
+    // Emir yalnız kalemde, proje yalnız talepte yazılı olsa da bağ okunur.
+    const kalemden = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep()));
+    await ortam!.sahip.sorgu('UPDATE satin_alma_talep_kalemi SET uretim_emri_id = $2 WHERE id = $1', [kalemden.kalemler[0]!.id, e]);
+    assert.deepEqual(ozet(await sor(c.talep, `talep=${kalemden.id}`)), [[[cMamul.id, true]], projeli]);
+    const projeden = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', yeniTalep({ projeId: p })));
+    assert.deepEqual(ozet(await sor(c.talep, `talep=${projeden.id}`)), [[], projeli]);
     // Yöneticinin gördüğü gizli klasör ona önerilir; talep edene önerilmedi (üstte).
     assert.equal((await sor(c.yonetici, `proje=${p}`)).projeCizimleri.length, 2);
     // Önerilen dosya aynı kimlikle eklenir; yeni revizyon yayınlanınca eskisi önerilmez.
