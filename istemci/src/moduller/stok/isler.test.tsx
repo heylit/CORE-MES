@@ -342,13 +342,20 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     const yeni = within(tablo()).getByText('ORN-YENI').closest('tr')!;
     expect(within(yeni).getByText('14.12.2026 11:05')).toBeTruthy();
     expect(within(yeni).getByText('ORN Torna')).toBeTruthy();
-    expect(screen.queryByText(/yalnız son gelenler/)).toBeNull();
+    expect(screen.queryByText(/^Liste doldu/)).toBeNull();
   });
-  it('5136: satır sınırı aşılınca eksik işler sayısıyla söylenir', async () => {
-    const c = islerCevabi([ISTEK]);
-    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, { ...c, sayilar: { ...c.sayilar, istek: 230 } }), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+  it('5136: liste dolunca eksik türler söylenir; gerçek sayı bilinmiyorsa yalnız gösterilen yazılır', async () => {
+    const c = islerCevabi([ISTEK, KABUL]);
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, { ...c, sayilar: { ...c.sayilar, istek: 230 }, sinirAsan: ['mal_kabul'] }), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
     ac('/stok');
-    expect((await screen.findByText(/yalnız son gelenler/)).textContent).toBe('Listede yalnız son gelenler var: Malzeme isteği 1/230.');
+    expect((await screen.findByText(/^Liste doldu/)).textContent).toBe(
+      'Liste doldu, bütün işler görünmüyor: Mal kabul (1 iş gösteriliyor), Malzeme isteği (230 işin 1 tanesi gösteriliyor). Bekleyenler bitince ötekiler gelir.');
+  });
+  it('5136: sayım işinin tarihi sayım süresinin dolduğu gündür; hücrede yazar', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([isSatiri({ anahtar: 'sayim:3', tur: 'sayim', no: 'ORN-A-01', zaman: '2026-12-14T08:00:00Z' })])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    ac('/stok');
+    await screen.findByText('Sayım süresi doldu');
+    expect(within(tablo()).getByText('14.12.2026 11:00')).toBeTruthy();
   });
   it('özet satırında sayı belge no gibi yazılmaz, zamansız satırda "bekliyor" yok', async () => {
     const ozet = isSatiri({ anahtar: 'pano:kritik', tur: 'uyari', no: '4', ozet: '4 malzeme kritik seviyede', zaman: null, eylemler: [{ anahtar: 'incele', kayitId: null }] });

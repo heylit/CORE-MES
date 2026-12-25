@@ -4,18 +4,22 @@ import { after, before, describe, test } from 'node:test';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Db } from '#cekirdek/db.ts';
-import type { IsGelisIzi, IsGelisi } from './kurallar.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import { IS_KAYNAKLARI, type IsGelisIzi, type IsGelisi } from './kurallar.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { gelisleriOku } from './servis/is-gelisi.ts';
+import { IS_OKUYUCULARI, isler, menuSayaclari } from './servis/isler.ts';
 
 // 5136 (kullanıcı 25.12): Depo işlerinde "kimden, ne zaman". Her işin anı ve kişisi kaydın sahibinden okunur; kayıt yoksa boş kalır.
 // Veriler uydurmadır.
+const bosKaynaklar = Object.fromEntries(IS_KAYNAKLARI.map((k) => [k, () => Promise.resolve([])])) as unknown as typeof IS_OKUYUCULARI;
 const AN = (gun: number): string => `2026-12-${String(gun).padStart(2, '0')}T08:00:00.000Z`;
 
 describe('5136: depo işinin gelişi (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let ist = 0, tip = 0, firma = 0, kabul = 0, raf = 0, sira = 0;
   const kisi = { ana: 0, gonderen: 0, sayan: 0 };
+  let yonetici: Kullanici;
   const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
   const ekle = async (sql: string, p: unknown[]): Promise<number> => Number((await o().sahip.tek<{ id: number }>(`${sql} RETURNING id`, p))!.id);
   const oku = async (iz: IsGelisIzi, zaman: string | null = null): Promise<IsGelisi> => {
@@ -28,6 +32,7 @@ describe('5136: depo işinin gelişi (gerçek PostgreSQL)', () => {
     for (const [anahtar, ad] of [['ana', 'Deneme Yönetici'], ['gonderen', 'Deneme Gönderen'], ['sayan', 'Deneme Operatör']] as const) {
       kisi[anahtar] = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad, kullaniciAdi: anahtar, parola: 'dogru-parola-1' }));
     }
+    yonetici = { id: kisi.ana, ad: 'Deneme Yönetici', islemler: ['sayfa.stok', 'stok.giris', 'stok.transfer', 'stok.istek'] } as unknown as Kullanici;
     const im = await ekle("INSERT INTO is_merkezi (kod, ad) VALUES ('ASGM', 'Deneme merkezi')", []);
     ist = await ekle("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ('ASGI', 'Deneme', $1, true)", [im]);
     tip = (await ortam.sahip.tek<{ id: number }>('SELECT id FROM istasyonlar_operasyon_tipi ORDER BY id LIMIT 1'))!.id;
@@ -126,6 +131,52 @@ describe('5136: depo işinin gelişi (gerçek PostgreSQL)', () => {
     assert.equal((await oku({ tur: 'bakiye', id: await bakiye(kabulde, kabul) }, AN(5))).kimden, 'Deneme Operatör');
     assert.equal((await oku({ tur: 'bakiye', id: await bakiye(teslimli, raf) }, AN(5))).kimden, 'Deneme Gönderen');
     assert.deepEqual(await oku({ tur: 'bakiye', id: await bakiye(izsiz, kabul) }, AN(5)), { zaman: AN(5), kimden: null });
+  });
+
+  test('sınır: 201 lotta son gelen 200 gelir, en eskisi düşer ve tür sınırı aşan listesine girer; 200 lotta uyarı yok', async () => {
+    const s = o().sahip;
+    await s.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ASG-SNR-', 0)");
+    await s.sorgu(`WITH m AS (INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+        SELECT 'asg-snr-' || g, 'hammadde', 'ASG-SNR-', g, 'aktif', jsonb_build_object('id', 'asg-snr-' || g, 'com', jsonb_build_object('ad', 'Deneme')), $1, $1 FROM generate_series(1, 201) g RETURNING no, sira_no)
+      INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris, konuma_gelis) SELECT no, $2, 1, now(), '2026-12-20T00:00:00Z'::timestamptz + sira_no * interval '1 minute' FROM m`, [kisi.ana, kabul]);
+    // Önceki testin bakiyeleri sayıyı bozmasın.
+    await s.sorgu("DELETE FROM stok_bakiye WHERE konuma_gelis < '2026-12-20'");
+    const rafa = { ...bosKaynaklar, rafa: IS_OKUYUCULARI.rafa };
+    const c = await o().vt.tx((db) => isler(db, yonetici, rafa));
+    assert.equal(c.satirlar.length, 200);
+    assert.deepEqual(c.sinirAsan, ['mal_kabul']);
+    const enYeni = Date.parse('2026-12-20T00:00:00Z') + 201 * 60_000;
+    assert.deepEqual([Date.parse(c.satirlar[0]!.zaman!), Date.parse(c.satirlar.at(-1)!.zaman!)], [enYeni, enYeni - 199 * 60_000]);
+    await s.sorgu("DELETE FROM stok_bakiye WHERE konum_id = $1 AND konuma_gelis = '2026-12-20T00:01:00Z'", [kabul]);
+    const tam = await o().vt.tx((db) => isler(db, yonetici, rafa));
+    assert.deepEqual([tam.satirlar.length, tam.sinirAsan], [200, []]);
+  });
+
+  test('sınır: 201 açık istekte ve 201 açık toplamada tür sınırı aşan listesine girer; 200 kayıtta girmez', async () => {
+    const s = o().sahip;
+    const mal = (await s.tek<{ no: number }>("SELECT no FROM malzeme_katalog_karti WHERE kimlik = 'asg-snr-1'"))!.no;
+    await s.sorgu("INSERT INTO stok_malzeme_istegi (no, kaynak_kimligi, malzeme_id, miktar, kisi_id) SELECT 'ORN-SNR-' || g, 'orn-snr-' || g, $1, 1, $2 FROM generate_series(1, 201) g", [mal, kisi.ana]);
+    await s.sorgu("INSERT INTO stok_toplama (no, ad, kisi_id) SELECT 'ORN-SNR-' || g, 'Deneme', $1 FROM generate_series(1, 201) g", [kisi.ana]);
+    const asan = async (kaynak: 'istek' | 'toplama') => (await o().vt.tx((db) => isler(db, yonetici, { ...bosKaynaklar, [kaynak]: IS_OKUYUCULARI[kaynak] }))).sinirAsan;
+    assert.deepEqual([await asan('istek'), await asan('toplama')], [['istek'], ['transfer']]);
+    await s.sorgu("DELETE FROM stok_malzeme_istegi WHERE no = 'ORN-SNR-1'");
+    await s.sorgu("DELETE FROM stok_toplama WHERE no = 'ORN-SNR-1'");
+    const fazla = async (t: string) => (await s.tek<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`))!.n;
+    assert.deepEqual([await fazla('stok_malzeme_istegi'), await fazla('stok_toplama')], [200, 200]);
+    assert.deepEqual([await asan('istek'), await asan('toplama')], [[], []]);
+  });
+
+  test('menü sayacı kimden ve ne zaman okumaz; liste okur', async () => {
+    const satir = { anahtar: 'rafa:1', tur: 'mal_kabul' as const, no: 'ORN', ozet: '', malzeme: null, miktar: null, birim: null, nereden: null, nereye: null, aciklama: '', durum: '', ton: 'bilgi' as const,
+      zaman: AN(5), eylemler: [], gelis: [{ tur: 'bakiye' as const, id: 1 }] };
+    const kaynaklar = { ...bosKaynaklar, rafa: () => Promise.resolve([satir]) };
+    const kosulan = async (is: (db: Db) => Promise<unknown>): Promise<boolean> => {
+      const sorgular: string[] = [];
+      await o().vt.tx((db) => is({ ...db, sorgu: ((sql: string, p?: unknown[]) => { sorgular.push(sql); return db.sorgu(sql, p); }) as Db['sorgu'] }));
+      return sorgular.some((q) => q.includes('gonderen_kisi_id AS kisi'));
+    };
+    assert.equal(await kosulan((db) => isler(db, yonetici, kaynaklar)), true);
+    assert.equal(await kosulan(async (db) => { assert.equal((await menuSayaclari(db, yonetici, undefined, kaynaklar))['is-kutusu'], 1); }), false);
   });
 
   test('okunamazsa iş listesi düşmez: satır bildiği anla, kişisiz gelir ve günlüğe yazılır', async () => {

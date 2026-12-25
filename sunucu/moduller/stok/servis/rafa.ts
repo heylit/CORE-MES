@@ -62,9 +62,11 @@ async function hedefRaflar(db: Db, partiIdler: readonly number[]): Promise<Map<n
   }]));
 }
 
+// sinirAsildi: okunandan çok lot varsa çağrılır (en eskiler gelmez).
 // kabulSatirId: lotun mal kabul satırı (4615: depo işinin projesi sipariş satırından okunur); istemciye gitmez.
-export async function rafaIsleri(db: Db): Promise<(IsSatiri & { kabulSatirId: number | null; malzemeId: number })[]> {
-  const okunan = await sorgular.kabuldekiLotlar(db, RAFA_OKUMA_SINIRI, await depoIstasyonlari(db));
+export async function rafaIsleri(db: Db, sinirAsildi?: () => void): Promise<(IsSatiri & { kabulSatirId: number | null; malzemeId: number })[]> {
+  const okunan = await sorgular.kabuldekiLotlar(db, RAFA_OKUMA_SINIRI + 1, await depoIstasyonlari(db));
+  if (okunan.length > RAFA_OKUMA_SINIRI) { okunan.length = RAFA_OKUMA_SINIRI; sinirAsildi?.(); }
   const bekleyen = await adiminiBekleyenler(db, okunan);
   const lotlar = okunan.filter((l) => !bekleyen.has(l.bakiyeId));
   if (lotlar.length === 0) return [];

@@ -2836,6 +2836,8 @@ export const islerCevabi = z.object({
     urunCikisi: z.boolean().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
+  // 5136: kaynağında okunabilenden çok işi olan türler; `sayilar` bu türde okunan kadardır, gerçek sayı daha çoktur.
+  sinirAsan: z.array(z.enum(IS_TURLERI)).optional(),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),
 });
 export type IslerCevabi = z.output<typeof islerCevabi>;

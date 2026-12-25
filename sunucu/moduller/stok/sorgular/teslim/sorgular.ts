@@ -307,11 +307,11 @@ export const konumKayitAra = (db: Db, d: AramaDesenleri): Promise<KonumKaydi[]> 
     ORDER BY (public.arama_sade(r.kod) = $1) DESC, (public.arama_sade(r.kod) LIKE $3) DESC, r.kod LIMIT $4)`, [d.sade, d.icindeDeseni, d.basDeseni, d.sinir]);
 
 // Sayım bekleyen dolu konum: hiç sayılmamış ya da son sayımı süreden eski (DEP-15, STK-9 a).
-export const sayimBekleyenGozler = (db: Db, gun: number): Promise<{ konumId: number; kod: string; sonSayim: string | null }[]> => db.sorgu(
+export const sayimBekleyenGozler = (db: Db, gun: number, sinir = 200): Promise<{ konumId: number; kod: string; sonSayim: string | null }[]> => db.sorgu(
   `SELECT k.id AS "konumId", k.kod, ${zamanMetni('k.son_sayim')} AS "sonSayim" FROM stok_konum k
    WHERE k.tur <> ALL($2::text[]) AND k.aktif AND EXISTS (SELECT 1 FROM stok_bakiye b WHERE b.konum_id = k.id)
      AND (k.son_sayim IS NULL OR k.son_sayim < now() - make_interval(days => $1::int))
-   ORDER BY k.son_sayim NULLS FIRST, k.kod LIMIT 200`, [gun, SAYIM_DISI_KONUMLAR]);
+   ORDER BY k.son_sayim NULLS FIRST, k.kod LIMIT $3`, [gun, SAYIM_DISI_KONUMLAR, sinir]);
 
 // Kart #1124: sipariş satırlarına bağlı mal kabul belgeleri; düzeltilmiş (yerine yenisi gelmiş) belge listede yoktur.
 export const siparisIrsaliyeleri = (db: Db, siparisSatirIdler: readonly number[]): Promise<{ siparisSatirId: number; malKabulId: number; malKabulNo: string; irsaliyeNo: string | null; zaman: string }[]> => db.sorgu(
