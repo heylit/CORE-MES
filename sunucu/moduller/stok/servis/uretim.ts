@@ -1099,6 +1099,8 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   }
   // 4494 D1: emirsiz partinin statülü satırı emre yalnız rezervle bağlıdır; emir verilmezse rezervden bulunur, payı aşan emir yazılmaz.
   if (g.emirsiz === true && g.uretimEmriId != null) throw dogrulama('Emirsiz gönderimde emir verilmez.', 'uretimEmriId');
+  // 5031: fasona gönderim ortak lottaki işlenmiş parçayı sevkiyat alanında yalnız işinin adıyla bulur.
+  if (g.emirsiz === true && statuId !== null && (await sorgular.konumBul(db, hedef))?.tur === 'sevkiyat') throw dogrulama('İşlenmiş parça sevkiyat alanına üretim emriyle taşınır; emri seçin.', 'uretimEmriId');
   const emriCozulur = refakat === null && istekId === null && g.emirsiz !== true;
   if (emriCozulur) {
     const c = await teslimEmriCoz(db, { malzemeId, konumId: kaynak, partiId, statuId, kalite, miktar: binde(g.miktar), uretimEmriId });
@@ -2913,7 +2915,12 @@ export async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: nu
   const toplam = binde(await sorgular.statuToplami(db, malzemeId, statuId));
   const digerleri = [...await acikRezerveler(db, malzemeId, statuId)].filter(([emir]) => emir !== uretimEmriId);
   const sinir = rezerveSiniri(toplam, digerleri.reduce((t, [, m]) => t + m, 0n), istenen);
-  if (sinir >= istenen || statuId === null || digerleri.length === 0) return sinir;
+  if (sinir >= istenen || digerleri.length === 0) return sinir;
+  if (statuId === null) {
+    // 5031: sevkiyat alanı statüsüz toplama girmez; işin orada duran parçası ayrılanında kalırsa öteki işlerin hakkından düşerdi.
+    const alanda = await sorgular.sevkiyatAlanindakiler(db, malzemeId, digerleri.map(([emir]) => emir));
+    return rezerveSiniri(toplam, digerleri.reduce((t, [emir, m]) => { const a = binde(alanda.get(emir) ?? '0'); return t + (a < m ? m - a : 0n); }, 0n), istenen);
+  }
   // Başka emirlerin kullanılamayan parçası yalnız sınır yetmediğinde okunur (4823).
   const kalan = await kullanilabilirRezervler(db, digerleri.map(([emir, m]) => ({ malzemeId, statuId, uretimEmriId: emir, miktar: bindenMetin(m) })));
   return rezerveSiniri(toplam, kalan.reduce((t, r) => t + binde(r.miktar), 0n), istenen);
