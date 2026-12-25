@@ -290,6 +290,7 @@
 .km-st-serit-ad { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .km-st-serit-rev { flex: none; color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
 .km-st-serit-bosluk { flex: 1 1 0; }
+.km-st-serit-bosluk + * { margin-inline-start: auto; }
 .km-st-tek-sekme { flex: none; padding-inline: var(--b-2); }
 /* Seçili resmin adı sayfa şeridinde yazar; resim şeridinde tekrarlanmaz (sayfa ve 3B geçişleri kalır). */
 .km-st .tc-ay5-yatay .tc-ay5-baslik > b { display: none; }
