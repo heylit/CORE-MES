@@ -7,14 +7,15 @@ export interface ZincirAdimSatiri {
   kokEmirId: number; emirId: number; derinlik: number; bolunmeSira: number | null; birlesmeOpNo: number | null; kardes: boolean;
   id: number; sira: number; opNo: number; operasyonTipiId: number; dal: string | null; adetCarpani: number | null;
   kontrolDisi: boolean; hatali: boolean; kabul: boolean; onculler: number[] | null; girdiler: { malzemeNo: number; miktar: string }[];
-  hataliAdimId: number | null;
+  hataliAdimId: number | null; asilId?: number | null;
 }
 // hataliAdimId: kol açılmadan ayrılmış hatalı parçanın kalite adımında ve tekrar adımında, parçanın hatalı bulunduğu adım.
+// asilId: rework ya da tekrar adımından bölünen partide (5103), adımın kopyası olduğu üst emir adımı; kendisi asılsa null.
 // miras: adım bu emirde değil, kimliği verilen üst emirde yapılmıştır.
 export interface StokZinciriAdimi {
   opNo: number; dal: string | null; adetCarpani: number | null; onculOpNolari: number[] | null; girdiler: { malzemeNo: number; miktar: string }[]; miras?: number;
 }
-type Dugum = Pick<ZincirAdimSatiri, 'id' | 'emirId' | 'sira' | 'opNo' | 'operasyonTipiId' | 'dal' | 'adetCarpani' | 'kontrolDisi' | 'hatali' | 'kabul' | 'girdiler' | 'hataliAdimId'> & { onculler: readonly number[] | null; miras: boolean };
+type Dugum = Pick<ZincirAdimSatiri, 'id' | 'emirId' | 'sira' | 'opNo' | 'operasyonTipiId' | 'dal' | 'adetCarpani' | 'kontrolDisi' | 'hatali' | 'kabul' | 'girdiler' | 'hataliAdimId' | 'asilId'> & { onculler: readonly number[] | null; miras: boolean };
 
 const sirali = <T extends { sira: number }>(l: readonly T[]): T[] => [...l].sort((a, b) => a.sira - b.sira);
 
@@ -27,13 +28,13 @@ function ulasilanlar(kendi: readonly Dugum[], bolunmeSira: number): Set<number> 
 
 // Üst emrin zinciri bölünen işin gözüyle: kopyalanan adımın yerine kopyası geçer, bölünmeden önce ya da paralel dalda yapılan adımlar kalır.
 // Kopya, op numarası ve operasyon tipi aynı olan adımdır (bölmeden sonra rotası değişen adım yanlış adıma bağlanmaz); hatalı parçanın kalite
-// ve rework adımı kimsenin kopyası değildir. Bölmeden sonra yalnız bölünen işten kaldırılmış adım zincire girmez; kabul edilen hatalı
+// ve rework adımı, aslı bilinmiyorsa kimsenin kopyası değildir. Bölmeden sonra yalnız bölünen işten kaldırılmış adım zincire girmez; kabul edilen hatalı
 // parçanın adımı girer (parça onu geçmiştir).
 function devral(ust: readonly Dugum[], alt: readonly Dugum[], g: { bolunmeSira: number; birlesmeOpNo: number | null; kardes: boolean }): Dugum[] {
   const ustun = ust.filter((x) => !x.miras);
   const kopya = new Map<number, Dugum>();
   for (const a of alt) {
-    const k = a.hatali ? undefined : ustun.find((x) => !x.hatali && x.sira >= g.bolunmeSira && x.opNo === a.opNo && x.operasyonTipiId === a.operasyonTipiId);
+    const k = a.asilId != null ? ustun.find((x) => x.id === a.asilId || x.asilId === a.asilId) : a.hatali ? undefined : ustun.find((x) => !x.hatali && x.sira >= g.bolunmeSira && x.opNo === a.opNo && x.operasyonTipiId === a.operasyonTipiId);
     if (k !== undefined) kopya.set(k.id, a);
   }
   const birlesmeSira = g.birlesmeOpNo === null ? null : ustun.find((x) => x.opNo === g.birlesmeOpNo)?.sira ?? null;
@@ -61,7 +62,7 @@ function devral(ust: readonly Dugum[], alt: readonly Dugum[], g: { bolunmeSira: 
 // Dış kontrol (parça üretmez, 4368) ile hatalı parçanın kalite ve rework adımı (4641) öncül listesinde kendi öncülleriyle değiştirilir: parça
 // onlardan önceki hâlinde sürer. Kol açılmadan ayrılan parçanın kalite adımı bağımsızdır (öncülü yazılmaz): parça hatalı adımdan gelir.
 // Tekrar adımı hatalı adımın yerine geçer: parça o adımdan geçmiş sayılmaz, onun öncüllerinden gelir.
-function gorunenOnculler(zincir: readonly Dugum[], x: Dugum): number[] | null {
+function gorunenOnculler(zincir: readonly Dugum[], x: Dugum): Dugum[] | null {
   if (x.onculler === null) return null;
   const yer = new Map(zincir.map((a, i) => [a.id, i]));
   const bulunan = new Set<number>();
@@ -80,7 +81,7 @@ function gorunenOnculler(zincir: readonly Dugum[], x: Dugum): number[] | null {
       if (p.kontrolDisi || p.hatali || atlanan.has(o)) kuyruk.push(p); else bulunan.add(i);
     }
   }
-  return [...bulunan].sort((a, b) => a - b).map((i) => zincir[i]!.opNo);
+  return [...bulunan].sort((a, b) => a - b).map((i) => zincir[i]!);
 }
 
 function zinciriTamamla(satirlar: readonly ZincirAdimSatiri[]): Dugum[] {
@@ -99,7 +100,9 @@ function zinciriTamamla(satirlar: readonly ZincirAdimSatiri[]): Dugum[] {
 // Adıma parçasını üst emirden veren öncüller. Parçanın yeri, ayrılanı ve sahibi o emirden aranır.
 export function mirasOnculleri(satirlar: readonly ZincirAdimSatiri[], isEmriId: number): { isEmriId: number; uretimEmriId: number }[] {
   const zincir = zinciriTamamla(satirlar);
-  const onculler = new Set(zincir.find((x) => x.id === isEmriId)?.onculler ?? []);
+  const adim = zincir.find((x) => x.id === isEmriId);
+  // Bölünen işin kendi kalite adımı parçayı taşımaz: ardındaki adımın parçası o adımdan önceki üst emir adımındadır (5103).
+  const onculler = new Set(adim === undefined ? [] : [...adim.onculler ?? [], ...(gorunenOnculler(zincir, adim) ?? []).map((o) => o.id)]);
   return zincir.filter((x) => x.miras && onculler.has(x.id)).map((x) => ({ isEmriId: x.id, uretimEmriId: x.emirId }));
 }
 
@@ -113,6 +116,6 @@ export function stokZinciri(satirlar: readonly ZincirAdimSatiri[], bakilan?: num
   // adım kendi girdisini taşır, kalır.
   const yerineGecilen = new Set(secilen.filter((x) => !x.hatali && x.hataliAdimId !== null).map((x) => x.hataliAdimId));
   return secilen.filter((x) => x.id === bakilan || !yerineGecilen.has(x.id) || (gorunenOnculler(zincir, x)?.length ?? 0) === 0).map((x) => ({
-    opNo: x.opNo, dal: x.dal, adetCarpani: x.adetCarpani, onculOpNolari: gorunenOnculler(zincir, x), girdiler: x.girdiler, ...(x.miras ? { miras: x.emirId } : {}),
+    opNo: x.opNo, dal: x.dal, adetCarpani: x.adetCarpani, onculOpNolari: gorunenOnculler(zincir, x)?.map((o) => o.opNo) ?? null, girdiler: x.girdiler, ...(x.miras ? { miras: x.emirId } : {}),
   }));
 }
