@@ -3,8 +3,9 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, cokBuyuk, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { EMIR_ANAHTARI, EMIR_ANLIK_ONEKI, IS_EMRI_ANLIK_ONEKI, KAYIT_GECMISI_SINIRI, SECIM_ANAHTARI } from '#paylasilan/sozlesme/cnc-kurulum.ts';
-import type { KayitGecmisiCevabi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
+import { ALAN_CAKISMASI, alanOku, ayniMi, BASKA_IS_EMRI } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
+import { EMIR_ANAHTARI, EMIR_ANLIK_ONEKI, IS_EMRI_ANLIK_ONEKI, KAYIT_GECMISI_SINIRI, KISI_EMRI_ONEKI, SECIM_ANAHTARI } from '#paylasilan/sozlesme/cnc-kurulum.ts';
+import type { Kayit, KayitGecmisiCevabi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type {
   BenCevabi, EmirSecCevabi, EmirSecenegi, EmirSecGovdesi, EmirlerCevabi, HazirlikCevabi, HazirlikOnayGovdesi, KayitlarCevabi,
   KurulumDurumu, KurulumTamamCevabi, KurulumTamamGovdesi, SilCevabi, StokDusCevabi, StokDusGovdesi, StokKarti, StokKartiBaglaCevabi, StokKartiBaglaGovdesi,
@@ -20,12 +21,12 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { DURUM_ANAHTARI } from './disari.ts';
 import {
   AZAMI_OLAY, KURULUM_ADIMI, asinmaBindir, degerBicimeUyarMi, elleUretimKaydiVarMi, emirAnligi, emirDurumu, hazirlikAyniMi, hazirlikOlaylari, hazirlikOnaylariDegistiMi,
-  hazirlikOnaylariniBindir, kurulumEksikAdimlari, kurulumIzi, kurulumYukleri, degerCokBuyukMu, nulKarakteriVarMi, onayVarMi, sayimKullanimi, sonOnaySiraDisiMi, stokBindir, surumUyarMi, takimDurumu, takimOlayiSatirlari,
-  paraAlanlariniCikar, paraAlanlariniKoru, hedefSutunu, modelBelgesiSec, modelDosyasiMi, modelKaydi, tezgahKaydi, tezgahListesi, tezgahOlabilirMi,
+  hazirlikOnaylariniBindir, kurulumEksikAdimlari, kurulumIzi, kurulumTezgahEngeli, kurulumYukleri, degerCokBuyukMu, nulKarakteriVarMi, onayVarMi, sayimKullanimi, sonOnaySiraDisiMi, stokBindir, surumUyarMi, takimDurumu, takimOlayiSatirlari,
+  paraAlanlariniCikar, paraAlanlariniKoru, kurulumAlanlari, ortakAlanlar, ortakBirlestir, programAlanlari, hedefSutunu, modelBelgesiSec, modelDosyasiMi, modelKaydi, tezgahKaydi, tezgahListesi, tezgahOlabilirMi, tezgahliDurum,
 } from './kurallar.ts';
 import type { StokKalemi, TakimDurumu } from './kurallar.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { acikEmir, acikIsEmri, acikIsEmirleri, emirlerinParcaRevizyonlari } from '../uretim-emirleri/disari.ts';
+import { acikEmir, acikIsEmri, acikIsEmirleri, emirlerinParcaRevizyonlari, makinelerdekiIsler } from '../uretim-emirleri/disari.ts';
 import { malzemeGeometrisi } from '../geometri/disari.ts';
 import type { AcikIsEmri } from '../uretim-emirleri/disari.ts';
 import * as sorgular from './sorgular.ts';
@@ -39,6 +40,9 @@ const ISLEM_STOK_DUS = 'cnc-kurulum.stok-dus';
 const ISLEM_KART_YAZ = 'malzemeler.yaz';
 const ISLEM_MALIYET = 'finans.maliyet-oku';
 const CAKISMA_ILETISI = 'Kurulum kayıtları siz açtıktan sonra başka bir kişi tarafından değiştirildi; sayfayı yenileyin.';
+const BASKA_EMIR_ILETISI = 'Seçili iş emri değişti; bu değişiklik kaydedilmedi. Sayfayı yenileyin.';
+const baskaEmir = () => cakisma(BASKA_EMIR_ILETISI, { neden: BASKA_IS_EMRI });
+const ALAN_CAKISMASI_ILETISI = 'Aynı bilgiyi siz yazarken başka bir kişi değiştirdi; sizin değeriniz kaydedilmedi.';
 const BUYUK_ILETISI = 'Kurulum kaydı 1 MB sınırını aşıyor ve kaydedilmedi; eski kayıtları silip yeniden deneyin.';
 const ONAY_UCU_ILETISI = 'Hazırlık onayları yalnız hazırlık onayıyla değiştirilir.';
 const URETIM_ADEDI_ILETISI = 'Üretim adedi yalnız Üretim Terminali\'nden girilir.';
@@ -67,13 +71,24 @@ const maliyetGorebilirMi = (k: Kullanici): boolean => k.islemler.includes(ISLEM_
 const kullaniciyaGoster = <T extends { anahtar: string; deger: unknown }>(k: T, kullanici: Kullanici): T =>
   k.anahtar === DURUM_ANAHTARI && !maliyetGorebilirMi(kullanici) ? { ...k, deger: paraAlanlariniCikar(k.deger) } : k;
 
+// Durum, işaretler ve seçim kişinin iş emrine göre kurulur; öteki kayıtlar olduğu gibi gelir.
+const kisiyeGoreMi = (anahtar: string): boolean => anahtar === DURUM_ANAHTARI || anahtar === SECIM_ANAHTARI || anahtar === EMIR_ANAHTARI;
 export async function kayitlar(db: Db, kullanici: Kullanici): Promise<KayitlarCevabi> {
-  const liste = await sorgular.kayitlar(db);
-  const secili = await seciliIsEmri(db);
-  const istasyonId = secili === null ? null : (await acikIsEmri(db, secili.isEmriId))?.istasyonId ?? null;
+  const oteki = (await sorgular.kayitlar(db)).filter((k) => !kisiyeGoreMi(k.anahtar));
+  const g = await ekranDurumu(db, kullanici);
+  const liste = [...oteki];
+  const durum = durumKaydi(g);
+  if (durum !== null) liste.push(durum.bicim === 'json' ? { ...durum, deger: await sayaclariBindir(db, g, durum.deger) } : durum);
+  if (g.secim !== null) liste.push({ anahtar: SECIM_ANAHTARI, bicim: 'json', ...g.secim });
+  if (g.secimKaydi !== null) liste.push({ ...g.secimKaydi, anahtar: EMIR_ANAHTARI });
+  return { kayitlar: liste.map((k) => kullaniciyaGoster(k, kullanici)) };
+}
+
+// Tezgâhtaki takımların kullanımı ve kütüphane adetleri kayıtta değil kendi defterlerindedir.
+async function sayaclariBindir(db: Db, g: EkranDurumu, deger: unknown): Promise<unknown> {
+  const istasyonId = g.secili === null ? null : (await acikIsEmri(db, g.secili.isEmriId))?.istasyonId ?? null;
   const sayaclar = istasyonId === null ? [] : await takimOmruDurumlari(db, [istasyonId]);
-  const stok = await stokKalemleri(db);
-  return { kayitlar: liste.map((k) => kullaniciyaGoster(k.anahtar === DURUM_ANAHTARI && k.bicim === 'json' ? { ...k, deger: stokBindir(asinmaBindir(k.deger, sayaclar), stok) } : k, kullanici)) };
+  return stokBindir(asinmaBindir(deger, sayaclar), await stokKalemleri(db));
 }
 
 // ---- Takım stoğu (153 a, 163 b, 164 b): kalemin adedi stoktan okunur, azalan adet stoktan düşer, bağı kart yazan kurar.
@@ -88,9 +103,9 @@ const stokKarti = (k: { malzemeId: number; kod: string; ad: string | null; birim
 
 // Bağlı olmayan kalem stoktan düşmez (prototipin kendi adedidir); stok yetmezse hiç düşmez, eksiye inilmez.
 export async function stokDus(db: Db, kullanici: Kullanici, g: StokDusGovdesi): Promise<StokDusCevabi> {
+  const emir = await gorunenIsEmri(db, kullanici, g.isEmriId);
   const kart = (await cncKimlikliMalzemeler(db, [g.kimlik])).get(g.kimlik);
   if (kart === undefined) throw gecersiz('Bu kalem stok kartına bağlı değil.');
-  const emir = await seciliIsEmri(db);
   const aciklama = `CNC kurulum · ${g.kimlik}${emir === null ? '' : ` · iş emri ${String(emir.isEmriId)}`}`;
   // K2 (3613): takım önce tezgâhtaki (istasyon konumundaki) bakiyeden düşer; iş emri biliniyorsa yalnız onun istasyonundan.
   const istasyonId = emir === null ? null : (await acikIsEmri(db, emir.isEmriId))?.istasyonId ?? null;
@@ -142,59 +157,248 @@ export async function emirler(db: Db, kullanici: Kullanici): Promise<EmirlerCeva
 }
 
 export async function yaz(db: Db, kullanici: Kullanici, g: YazGovdesi): Promise<YazCevabi> {
-  const c = await kaydet(db, kullanici, g, false);
-  return { kayit: kullaniciyaGoster(c.kayit, kullanici) };
+  if (g.anahtar === DURUM_ANAHTARI) return durumYaz(db, kullanici, g, false);
+  if (g.anahtar === SECIM_ANAHTARI) return isaretYaz(db, kullanici, g);
+  if (emirKaydiMi(g.anahtar)) throw yetkiYok(EMIR_ILETISI);
+  degerDenetle(g.bicim, g.deger);
+  return { kayit: await kaydaYaz(db, g.anahtar, g, kullanici.id) };
+}
+
+function degerDenetle(bicim: YazGovdesi['bicim'], deger: unknown): void {
+  if (!degerBicimeUyarMi(bicim, deger)) throw dogrulama('Metin biçimli değer dize olmalıdır.', 'deger');
+  if (nulKarakteriVarMi(deger)) throw dogrulama('Değer boş karakter (U+0000) içeremez.', 'deger');
+  if (degerCokBuyukMu(deger)) throw cokBuyuk(BUYUK_ILETISI);
+}
+
+async function kaydaYaz(db: Db, anahtar: string, g: Pick<YazGovdesi, 'bicim' | 'deger' | 'beklenenSurum'>, kisiId: number): Promise<Kayit> {
+  const mevcut = await sorgular.surumKilitle(db, anahtar);
+  if (!surumUyarMi(mevcut, g.beklenenSurum)) throw cakisma(CAKISMA_ILETISI);
+  const satir = { anahtar, bicim: g.bicim, deger: g.deger, kisiId };
+  const kayit = mevcut === null ? await sorgular.kayitEkle(db, satir) : await sorgular.kayitGuncelle(db, satir);
+  // Eşzamanlı ilk yazmada öteki kazandı.
+  if (kayit === null) throw cakisma(CAKISMA_ILETISI);
+  return kayit;
+}
+
+// "Seçildi" işaretleri iş emrinin kurulumuyla saklanır.
+async function isaretYaz(db: Db, kullanici: Kullanici, g: YazGovdesi): Promise<YazCevabi> {
+  degerDenetle(g.bicim, g.deger);
+  const e = await yazmayaAc(db, kullanici);
+  if (e.secili === null) return { kayit: await kaydaYaz(db, SECIM_ANAHTARI, g, kullanici.id) };
+  emirDenetle(e, g.isEmriId);
+  if (!surumUyarMi(e.secim?.surum ?? null, g.beklenenSurum)) throw cakisma(CAKISMA_ILETISI);
+  const surum = await sunucuYazar(db, isaretAnahtari(e.secili.isEmriId), g.deger, kullanici.id);
+  if (surum === null) throw dogrulama('Seçim işaretleri okunamadı.', 'deger');
+  return { kayit: { anahtar: SECIM_ANAHTARI, bicim: g.bicim, deger: g.deger, surum } };
 }
 
 // Onay ucu: yalnız onay alanları gelir ve alınır; kayıt açılamaz, durum anahtarı dışına yazılamaz. Yazma işlemi olan kişi de
 // onayını buradan verir (köprü önce bunu, sonra bütün durumu yazar); defterdeki kişi ve zaman sunucunundur.
 export async function hazirlikOnayla(db: Db, kullanici: Kullanici, g: HazirlikOnayGovdesi): Promise<YazCevabi> {
-  const c = await kaydet(db, kullanici, { anahtar: DURUM_ANAHTARI, bicim: 'json', deger: { prep: g.hazirlik }, beklenenSurum: g.beklenenSurum }, true);
-  return { kayit: kullaniciyaGoster(c.kayit, kullanici) };
+  const { hazirlik: prep, ...gorunen } = g;
+  return durumYaz(db, kullanici, { anahtar: DURUM_ANAHTARI, bicim: 'json', deger: { prep }, ...gorunen }, true);
 }
 
-async function kaydet(db: Db, kullanici: Kullanici, g: YazGovdesi, yalnizHazirlik: boolean): Promise<YazCevabi> {
-  if (emirKaydiMi(g.anahtar)) throw yetkiYok(EMIR_ILETISI);
-  if (!degerBicimeUyarMi(g.bicim, g.deger)) throw dogrulama('Metin biçimli değer dize olmalıdır.', 'deger');
-  if (nulKarakteriVarMi(g.deger)) throw dogrulama('Değer boş karakter (U+0000) içeremez.', 'deger');
-  if (degerCokBuyukMu(g.deger)) throw cokBuyuk(BUYUK_ILETISI);
-  const mevcut = await sorgular.surumKilitle(db, g.anahtar);
-  if (!surumUyarMi(mevcut, g.beklenenSurum)) throw cakisma(CAKISMA_ILETISI);
-  const onceki = g.anahtar === DURUM_ANAHTARI && mevcut !== null ? (await sorgular.kayitGetir(db, g.anahtar))?.deger ?? null : null;
-  if (yalnizHazirlik && onceki === null) throw yetkiYok();
+async function durumYaz(db: Db, kullanici: Kullanici, g: YazGovdesi, yalnizHazirlik: boolean): Promise<YazCevabi> {
+  degerDenetle(g.bicim, g.deger);
+  const e = await yazmayaAc(db, kullanici);
+  surumDenetle(e, g);
+  if (yalnizHazirlik && e.durum === null) throw yetkiYok();
+  const onceki = e.durum;
   const gelen = yalnizHazirlik ? hazirlikOnaylariniBindir(onceki, g.deger) : g.deger;
-  const deger = g.anahtar === DURUM_ANAHTARI && !maliyetGorebilirMi(kullanici) ? paraAlanlariniKoru(onceki, gelen) : gelen;
+  const deger = maliyetGorebilirMi(kullanici) ? gelen : paraAlanlariniKoru(onceki, gelen);
   if (deger === null) throw dogrulama('Hazırlık onayı okunamadı.', 'deger');
   if (yalnizHazirlik && sonOnaySiraDisiMi(onceki, deger)) throw gecersiz(SIRA_ILETISI);
-  if (!yalnizHazirlik && g.anahtar === DURUM_ANAHTARI && hazirlikOnaylariDegistiMi(onceki, deger)) throw yetkiYok(ONAY_UCU_ILETISI);
-  if (!yalnizHazirlik && g.anahtar === DURUM_ANAHTARI && elleUretimKaydiVarMi(onceki, deger)) throw yetkiYok(URETIM_ADEDI_ILETISI);
-  if (yalnizHazirlik && hazirlikAyniMi(onceki, deger)) {
-    const kayitli = await sorgular.kayitGetir(db, g.anahtar);
-    if (kayitli !== null) return { kayit: kayitli };
-  }
-  const satir = { anahtar: g.anahtar, bicim: g.bicim, deger, kisiId: kullanici.id };
-  const kayit = mevcut === null ? await sorgular.kayitEkle(db, satir) : await sorgular.kayitGuncelle(db, satir);
-  // Eşzamanlı ilk yazmada öteki kazandı.
-  if (kayit === null) throw cakisma(CAKISMA_ILETISI);
-  if (g.anahtar === DURUM_ANAHTARI) await hazirlikDefterineYaz(db, kullanici, onceki, deger);
-  return { kayit };
+  if (!yalnizHazirlik && hazirlikOnaylariDegistiMi(onceki, deger)) throw yetkiYok(ONAY_UCU_ILETISI);
+  if (!yalnizHazirlik && elleUretimKaydiVarMi(onceki, deger)) throw yetkiYok(URETIM_ADEDI_ILETISI);
+  if (yalnizHazirlik && hazirlikAyniMi(onceki, deger)) return { kayit: kullaniciyaGoster(durumKaydiZorunlu(e), kullanici) };
+  const baskasi = await durumuSakla(db, kullanici, e, g, deger, yalnizHazirlik);
+  await hazirlikDefterineYaz(db, kullanici, onceki, deger, e.secili);
+  const kayit = kullaniciyaGoster(durumKaydiZorunlu(await ekranDurumu(db, kullanici)), kullanici);
+  return baskasi.length === 0 ? { kayit } : { kayit, baskasi };
 }
+
+// Ortak alanlar atölyenin kaydına, kurulum ve program iş emrinin kayıtlarına gider; değişmeyen kayıt yazılmaz (iş emrini değiştiren
+// kişi, ayrı iş emrindeki kişinin sürümünü eskitmez). Döner: ekranın görmediği, başkasının değiştirdiği ortak alanlar.
+async function durumuSakla(
+  db: Db, kullanici: Kullanici, e: EkranDurumu, g: YazGovdesi, deger: unknown, yalnizHazirlik: boolean,
+): Promise<NonNullable<YazCevabi['baskasi']>> {
+  if (e.secili === null || e.emir === null) {
+    await sunucuYazar(db, DURUM_ANAHTARI, deger, kullanici.id, g.bicim);
+    return [];
+  }
+  if (deger === null || typeof deger !== 'object' || Array.isArray(deger)) throw dogrulama('Kurulum durumu nesne olmalıdır.', 'deger');
+  const kurulum = kurulumAlanlari(deger), program = programAlanlari(deger);
+  if (!e.emir.kayitli || !ayniMi(kurulum, e.emir.durum)) {
+    await sunucuYazar(db, emirAnahtari(e.secili.isEmriId), emirAnligi(kurulum, e.emir.gomuluIsaret), kullanici.id);
+  }
+  // İş emrinin ilk kaydında program da açılır (boşsa boş): yoksa eski ortak program bu iş emrininmiş gibi görünürdü.
+  if (!e.emir.kayitli || !ayniMi(program, e.emir.program)) await sunucuYazar(db, programAnahtari(e.secili.isEmriId), program, kullanici.id);
+  if (yalnizHazirlik) return [];
+  const guncel = ortakAlanlar(e.ortak?.deger);
+  if (g.ortak === undefined) {
+    const yeni = ortakAlanlar(deger);
+    if (!ayniMi(yeni, guncel)) await ortagiYaz(db, e, yeni, kullanici.id);
+    return [];
+  }
+  const taban = g.ortak.surum === (e.ortak?.surum ?? null) ? guncel : await gorulenOrtak(db, g.ortak.surum);
+  const b = ortakBirlestir(taban, guncel, ortakAlanlar(deger), g.ortak.alanlar);
+  if (b.cakisan.length > 0) throw cakisma(ALAN_CAKISMASI_ILETISI, { neden: ALAN_CAKISMASI });
+  if (!ayniMi(b.deger, guncel)) await ortagiYaz(db, e, b.deger, kullanici.id);
+  if (b.baskasi.length === 0) return [];
+  const gorunen = paraAlanlariniCikar(await sayaclariBindir(db, e, b.deger));
+  return b.baskasi.map((alan) => ({ alan: [...alan], deger: alanOku(gorunen, alan) }));
+}
+
+async function gorulenOrtak(db: Db, surum: number | null): Promise<Record<string, unknown>> {
+  const eski = surum === null ? null : await sorgular.eskiDeger(db, DURUM_ANAHTARI, surum);
+  if (eski === null) throw cakisma(CAKISMA_ILETISI);
+  return ortakAlanlar(eski);
+}
+
+// Ayrılmadan önceki son program ortak kayıtta kalır: programı ayrılmamış eski iş emirleri onu gösterir.
+const ortagiYaz = (db: Db, e: EkranDurumu, ortak: Record<string, unknown>, kisiId: number): Promise<number | null> =>
+  sunucuYazar(db, DURUM_ANAHTARI, { ...programAlanlari(e.ortak?.deger), ...ortak }, kisiId);
 
 // Kimin ne zaman onayladığı prototipin durumunda yoktur: önceki ve yeni durum karşılaştırılıp deftere yazılır. Olay, onay
 // anında kurulumda seçili iş emriyle kaydedilir.
-async function hazirlikDefterineYaz(db: Db, kullanici: Kullanici, onceki: unknown, yeni: unknown): Promise<void> {
+async function hazirlikDefterineYaz(db: Db, kullanici: Kullanici, onceki: unknown, yeni: unknown, secili: SeciliIsEmri | null): Promise<void> {
   const olaylar = hazirlikOlaylari(onceki, yeni);
   if (olaylar.length === 0) return;
   if (olaylar.length > AZAMI_OLAY) throw dogrulama('Hazırlık adımı sayısı sınırı aşıyor.', 'deger');
-  await sorgular.hazirlikOlaylariEkle(db, olaylar, await seciliIsEmri(db), kullanici.id);
+  await sorgular.hazirlikOlaylariEkle(db, olaylar, secili, kullanici.id);
 }
 
+// ---- Kişinin ekranı: seçtiği iş emrinin kurulumu ve atölyenin ortak alanları. Kurulum iş emri başınadır (266 a), seçim kişiye göredir.
+interface SeciliIsEmri { isEmriId: number; uretimEmriId: number }
+interface EkranDurumu {
+  secili: SeciliIsEmri | null;
+  secimKaydi: Kayit | null;
+  ortak: Kayit | null;
+  // kayitli değilse iş emrinin kurulumu henüz yazılmamıştır; başlangıç hâli görünür. gomuluIsaret: işaretlerin kurulumla aynı
+  // kayıtta durduğu eski biçim.
+  emir: { durum: Record<string, unknown>; program: Record<string, unknown>; surum: number | null; kayitli: boolean; gomuluIsaret: unknown } | null;
+  secim: { deger: unknown; surum: number } | null;
+  durum: unknown;
+}
+const emirAnahtari = (isEmriId: number): string => `${IS_EMRI_ANLIK_ONEKI}${String(isEmriId)}`;
+const isaretAnahtari = (isEmriId: number): string => `${emirAnahtari(isEmriId)}.secim`;
+const programAnahtari = (isEmriId: number): string => `${emirAnahtari(isEmriId)}.program`;
+const alan = (d: unknown, ad: string): unknown => (d !== null && typeof d === 'object' ? (d as Record<string, unknown>)[ad] : undefined);
+
 // 266 a öncesinin seçili kaydı üretim emri kimliği taşır (uretimEmriId alanı yok): seçim yok sayılır, iş emri yeniden seçilir.
-async function seciliIsEmri(db: Db): Promise<{ isEmriId: number; uretimEmriId: number } | null> {
-  const emir = (await sorgular.kayitGetir(db, EMIR_ANAHTARI))?.deger;
-  if (emir === null || typeof emir !== 'object') return null;
-  const { id, uretimEmriId } = emir as { id?: unknown; uretimEmriId?: unknown };
+function secimOku(k: Kayit | null): SeciliIsEmri | null {
+  const id = alan(k?.deger, 'id'), uretimEmriId = alan(k?.deger, 'uretimEmriId');
   return typeof id === 'number' && typeof uretimEmriId === 'number' ? { isEmriId: id, uretimEmriId } : null;
+}
+// Kişiye ayrılmadan önceki seçimin kurulumu ortak durumun içindedir; `ayri` işareti taşındığını söyler.
+const eskiSecimMi = (k: Kayit | null): boolean => secimOku(k) !== null && alan(k?.deger, 'ayri') !== true;
+
+async function kisininSecimi(db: Db, kullanici: Kullanici): Promise<Kayit | null> {
+  const kendi = await sorgular.kayitGetir(db, `${KISI_EMRI_ONEKI}${String(kullanici.id)}`);
+  return secimOku(kendi) === null ? sorgular.kayitGetir(db, EMIR_ANAHTARI) : kendi;
+}
+
+async function ekranDurumu(db: Db, kullanici: Kullanici): Promise<EkranDurumu> {
+  const kayit = await kisininSecimi(db, kullanici), secili = secimOku(kayit);
+  const ortak = await sorgular.kayitGetir(db, DURUM_ANAHTARI);
+  const secimKaydi = kayit === null ? null : { ...kayit, deger: ayriCikar(kayit.deger) };
+  if (secili === null || eskiSecimMi(kayit)) {
+    const secim = await sorgular.kayitGetir(db, SECIM_ANAHTARI);
+    const emir = secili === null ? null : {
+      durum: kurulumAlanlari(ortak?.deger), program: programAlanlari(ortak?.deger), surum: ortak?.surum ?? null, kayitli: true, gomuluIsaret: null,
+    };
+    return { secili, secimKaydi, ortak, emir, secim, durum: ortak?.deger ?? null };
+  }
+  const [anlik, isaret, program] = [
+    await sorgular.kayitGetir(db, emirAnahtari(secili.isEmriId)), await sorgular.kayitGetir(db, isaretAnahtari(secili.isEmriId)),
+    await sorgular.kayitGetir(db, programAnahtari(secili.isEmriId)),
+  ];
+  const gomuluIsaret = alan(anlik?.deger, 'secim') ?? null;
+  const emir = {
+    durum: anlik === null ? await baslangicKurulumu(db, secili.isEmriId, alan(kayit?.deger, 'parcaNo')) : kurulumAlanlari(alan(anlik.deger, 'durum')),
+    program: program === null ? (anlik === null ? {} : programAlanlari(ortak?.deger)) : programAlanlari(program.deger),
+    // Yazmalar ortak kaydın kilidiyle sıralanır, sürüm tek sayaçtandır: büyük olan, ikisinden son değişendir.
+    surum: anlik === null ? null : Math.max(anlik.surum, program?.surum ?? 0), kayitli: anlik !== null, gomuluIsaret,
+  };
+  const secim = isaret !== null ? { deger: isaret.deger, surum: isaret.surum } : gomuluIsaret === null ? null : { deger: gomuluIsaret, surum: 0 };
+  return { secili, secimKaydi, ortak, emir, secim, durum: { ...ortakAlanlar(ortak?.deger), ...emir.durum, ...emir.program } };
+}
+function ayriCikar(deger: unknown): unknown {
+  if (deger === null || typeof deger !== 'object') return deger;
+  const { ayri: _ayri, ...kalan } = deger as Record<string, unknown>;
+  return kalan;
+}
+
+// Kurulumu hiç yazılmamış iş emri: Parça No emirden, tezgâh istasyonun ilk hazır tezgâhı.
+async function baslangicKurulumu(db: Db, isEmriId: number, parcaNo: unknown): Promise<Record<string, unknown>> {
+  const { durum } = emirDurumu(null, null, null, true, typeof parcaNo === 'string' ? parcaNo : '');
+  const istasyonId = (await acikIsEmri(db, isEmriId))?.istasyonId ?? null;
+  return istasyonId === null ? durum : tezgahliDurum(durum, (await tezgahlar(db)).tezgahlar, istasyonId);
+}
+
+const ekranSurumu = (e: EkranDurumu): number | null => (e.ortak === null && e.emir === null ? null : Math.max(e.ortak?.surum ?? 0, e.emir?.surum ?? 0));
+
+function durumKaydi(e: EkranDurumu): Kayit | null {
+  const surum = ekranSurumu(e);
+  if (surum === null) return null;
+  return {
+    anahtar: DURUM_ANAHTARI, bicim: e.emir === null ? e.ortak?.bicim ?? 'json' : 'json', deger: e.durum, surum,
+    ortakSurum: e.ortak?.surum ?? null, emirSurum: e.emir === null ? e.ortak?.surum ?? null : e.emir.surum,
+  };
+}
+function durumKaydiZorunlu(e: EkranDurumu): Kayit {
+  const k = durumKaydi(e);
+  if (k === null) throw new Error('Kurulum durumu okunamadı.');
+  return k;
+}
+
+function emirDenetle(e: EkranDurumu, isEmriId: number | null | undefined): void {
+  if (isEmriId !== undefined && isEmriId !== (e.secili?.isEmriId ?? null)) throw baskaEmir();
+}
+// Ekran iş emrini bildirirse yalnız o iş emrinin sürümüne bakılır; ortak alanlar ayrıca alan alan denetlenir. Bildirmezse durum
+// bütünüyle beklenen sürümde olmalıdır.
+function surumDenetle(e: EkranDurumu, g: { isEmriId?: number | null | undefined; emirSurum?: number | null | undefined; beklenenSurum: number | null }): void {
+  emirDenetle(e, g.isEmriId);
+  const [mevcut, beklenen] = g.isEmriId === undefined ? [ekranSurumu(e), g.beklenenSurum] : [durumKaydi(e)?.emirSurum ?? null, g.emirSurum ?? null];
+  if (!surumUyarMi(mevcut, beklenen)) throw cakisma(CAKISMA_ILETISI);
+}
+
+// Bütün yazmalar ortak kaydın kilidinde sıralanır; eski ortak seçim ilk yazmada iş emrine taşınır.
+async function yazmayaAc(db: Db, kullanici: Kullanici): Promise<EkranDurumu> {
+  await sorgular.surumKilitle(db, DURUM_ANAHTARI);
+  await eskiSecimiTasi(db, kullanici.id);
+  await secimiBagla(db, kullanici);
+  return ekranDurumu(db, kullanici);
+}
+
+// Kendisi seçmeden son seçilen iş emrinde çalışan kişi ilk yazmasıyla o iş emrine bağlanır: başkasının sonraki seçimi ekranını
+// değiştirmez. İş emri seçemeyen ya da listeyi göremeyen kişi bağlanmaz, başka iş emrine kendisi geçemezdi.
+async function secimiBagla(db: Db, kullanici: Kullanici): Promise<void> {
+  if (!kullanici.islemler.includes(ISLEM_YAZ) || !emirGorebilirMi(kullanici)) return;
+  const kendi = `${KISI_EMRI_ONEKI}${String(kullanici.id)}`, son = await sorgular.kayitGetir(db, EMIR_ANAHTARI);
+  if (secimOku(son) !== null && secimOku(await sorgular.kayitGetir(db, kendi)) === null) await sunucuYazar(db, kendi, son?.deger, kullanici.id);
+}
+
+async function eskiSecimiTasi(db: Db, kisiId: number): Promise<void> {
+  const secim = await sorgular.kayitGetir(db, EMIR_ANAHTARI), secili = secimOku(secim);
+  if (secim === null || secili === null || !eskiSecimMi(secim)) return;
+  const ortak = await sorgular.kayitGetir(db, DURUM_ANAHTARI);
+  if (ortak !== null) {
+    const surum = ortak.surum, isaret = await sorgular.kayitGetir(db, SECIM_ANAHTARI);
+    await sorgular.kayitTasi(db, { anahtar: emirAnahtari(secili.isEmriId), deger: emirAnligi(ortak.deger, null), surum, kisiId });
+    await sorgular.kayitTasi(db, { anahtar: programAnahtari(secili.isEmriId), deger: programAlanlari(ortak.deger), surum, kisiId });
+    if (isaret !== null) await sorgular.kayitTasi(db, { anahtar: isaretAnahtari(secili.isEmriId), deger: isaret.deger, surum: isaret.surum, kisiId });
+    await sorgular.kayitTasi(db, { anahtar: DURUM_ANAHTARI, deger: { ...programAlanlari(ortak.deger), ...ortakAlanlar(ortak.deger) }, surum, kisiId });
+  }
+  await sunucuYazar(db, EMIR_ANAHTARI, { ...(secim.deger as Record<string, unknown>), ayri: true }, kisiId);
+}
+
+// Yazılan iz (takım olayı, stok çıkışı) ekranda görünen iş emrinindir; seçim arada değiştiyse yazılmaz.
+async function gorunenIsEmri(db: Db, kullanici: Kullanici, isEmriId: number | null | undefined): Promise<SeciliIsEmri | null> {
+  const secili = secimOku(await kisininSecimi(db, kullanici));
+  if (isEmriId !== undefined && isEmriId !== (secili?.isEmriId ?? null)) throw baskaEmir();
+  return secili;
 }
 
 const kurulumImzasi = (durum: unknown): string => createHash('sha256').update(kurulumIzi(durum)).digest('hex');
@@ -208,88 +412,120 @@ async function kurulumDurumu(db: Db, isEmriId: number | null, durum: unknown): P
 }
 
 // Seçili iş emrinin hazırlık onayları ve "kurulum tamam" kaydı.
-export async function hazirlik(db: Db): Promise<HazirlikCevabi> {
-  const isEmriId = (await seciliIsEmri(db))?.isEmriId ?? null;
+export async function hazirlik(db: Db, kullanici: Kullanici): Promise<HazirlikCevabi> {
+  const e = await ekranDurumu(db, kullanici);
+  const isEmriId = e.secili?.isEmriId ?? null;
   const satirlar = await sorgular.hazirlikSonOnaylari(db, isEmriId);
   const adlar = await kisiAdlari(db, [...new Set(satirlar.map((s) => s.kisiId))]);
   return {
     onaylar: satirlar.map((s) => ({ adim: s.adim, olay: s.olay, imza: s.imza, kisi: { id: s.kisiId, ad: adlar.get(s.kisiId) ?? '' }, zaman: s.zaman })),
-    kurulum: await kurulumDurumu(db, isEmriId, (await sorgular.kayitGetir(db, DURUM_ANAHTARI))?.deger ?? null),
+    kurulum: await kurulumDurumu(db, isEmriId, e.durum),
+    istasyon: isEmriId === null ? null : await isEmriIstasyonu(db, isEmriId),
   };
 }
 
+async function isEmriIstasyonu(db: Db, isEmriId: number): Promise<{ id: number; ad: string } | null> {
+  const id = (await acikIsEmri(db, isEmriId))?.istasyonId ?? null;
+  return id === null ? null : { id, ad: (await istasyonAdlari(db, [id])).get(id) ?? '' };
+}
+
 // Kaydı kilitli okunmuş anahtara yazar (yoksa açar, değer null ise siler).
-async function sunucuYazar(db: Db, anahtar: string, deger: unknown, kisiId: number): Promise<number | null> {
+async function sunucuYazar(db: Db, anahtar: string, deger: unknown, kisiId: number, bicim: Kayit['bicim'] = 'json'): Promise<number | null> {
   const mevcut = await sorgular.surumKilitle(db, anahtar);
   if (deger === null) {
     if (mevcut !== null) await sorgular.kayitSil(db, anahtar);
     return null;
   }
-  const satir = { anahtar, bicim: 'json', deger, kisiId };
+  const satir = { anahtar, bicim, deger, kisiId };
   const kayit = mevcut === null ? await sorgular.kayitEkle(db, satir) : await sorgular.kayitGuncelle(db, satir);
   if (kayit === null) throw cakisma(CAKISMA_ILETISI);
   return kayit.surum;
 }
 
-// İş emri değişince kurulum iş emrine saklanır ve yeni iş emrinin kurulumu açılır (kurulum iş emri başınadır, kullanıcı kararları
-// 17.10.2026 ve 266 a). Durum sürümü kilitli denetlenir: eşzamanlı iki seçimden ikincisi çakışır. İş emrine geri dönüşte defter
-// olayı yazılmaz: onaylar iş emirleriyle defterdedir.
+// Seçim kişiye yazılır: başkasının ekranı ve seçimi değişmez. Kurulum iş emri başınadır (kullanıcı kararları 17.10.2026 ve 266 a), her
+// yazma doğrudan iş emrinin kaydına gider; iş emrine geri dönüşte defter olayı yazılmaz. Hiç iş emri seçilmemişken yapılan seçimler ilk
+// seçilen iş emrine geçer. Son seçim ortak kayıtta da durur: iş emri seçemeyen onaylayan onu görür.
 export async function emirSec(db: Db, kullanici: Kullanici, g: EmirSecGovdesi): Promise<EmirSecCevabi> {
   const e = await acikIsEmri(db, g.isEmriId);
   if (e === null || e.istasyonId === null) throw dogrulama('İş emri açık değil ya da istasyonu yok.', 'isEmriId');
   if (!(await talasliIstasyonlar(db)).has(e.istasyonId)) throw dogrulama('İş emrinin istasyonu talaşlı değil; CNC kurulumu açılmaz.', 'isEmriId');
   const emir = secenek(e, (await istasyonAdlari(db, [e.istasyonId])).get(e.istasyonId) ?? '');
-  const mevcut = await sorgular.surumKilitle(db, DURUM_ANAHTARI);
-  if (!surumUyarMi(mevcut, g.beklenenSurum)) throw cakisma(CAKISMA_ILETISI);
-  await sorgular.surumKilitle(db, EMIR_ANAHTARI);
-  const oncekiId = (await seciliIsEmri(db))?.isEmriId ?? null;
-  if (oncekiId !== emir.id) {
-    const durum = mevcut === null ? null : (await sorgular.kayitGetir(db, DURUM_ANAHTARI))?.deger ?? null;
-    const secim = (await sorgular.kayitGetir(db, SECIM_ANAHTARI))?.deger ?? null;
-    if (oncekiId !== null) await sunucuYazar(db, `${IS_EMRI_ANLIK_ONEKI}${String(oncekiId)}`, emirAnligi(durum, secim), kullanici.id);
-    const hedef = (await sorgular.kayitGetir(db, `${IS_EMRI_ANLIK_ONEKI}${String(emir.id)}`))?.deger ?? null;
-    const yeni = emirDurumu(durum, secim, hedef, oncekiId !== null, emir.parcaNo);
-    // Emirsiz verilen onaylar ilk emre geçmez; düşüşleri kişisiyle deftere girer.
-    if (oncekiId === null) await sorgular.hazirlikOlaylariEkle(db, hazirlikOlaylari(durum, yeni.durum), null, kullanici.id);
-    await sunucuYazar(db, DURUM_ANAHTARI, yeni.durum, kullanici.id);
-    await sunucuYazar(db, SECIM_ANAHTARI, yeni.secim, kullanici.id);
-  }
-  await sunucuYazar(db, EMIR_ANAHTARI, emir, kullanici.id);
+  const once = await yazmayaAc(db, kullanici);
+  if (g.beklenenSurum !== undefined && !surumUyarMi(ekranSurumu(once), g.beklenenSurum)) throw cakisma(CAKISMA_ILETISI);
+  if (once.secili === null) await ilkEmreGec(db, kullanici, once, emir.id, emir.parcaNo);
+  for (const anahtar of [`${KISI_EMRI_ONEKI}${String(kullanici.id)}`, EMIR_ANAHTARI]) await sunucuYazar(db, anahtar, { ...emir, ayri: true }, kullanici.id);
   return { emir };
+}
+
+async function ilkEmreGec(db: Db, kullanici: Kullanici, once: EkranDurumu, isEmriId: number, parcaNo: string): Promise<void> {
+  const secim = once.secim?.deger ?? null;
+  const hedef = (await sorgular.kayitGetir(db, emirAnahtari(isEmriId)))?.deger ?? null;
+  const yeni = emirDurumu(once.durum, secim, hedef, false, parcaNo);
+  // Emirsiz verilen onaylar ilk emre geçmez; düşüşleri kişisiyle deftere girer.
+  await sorgular.hazirlikOlaylariEkle(db, hazirlikOlaylari(once.durum, yeni.durum), null, kullanici.id);
+  if (hedef === null && Object.keys(kurulumAlanlari(once.durum)).length > 0) {
+    await sunucuYazar(db, emirAnahtari(isEmriId), emirAnligi(yeni.durum, null), kullanici.id);
+    await sunucuYazar(db, programAnahtari(isEmriId), programAlanlari(once.durum), kullanici.id);
+    if (yeni.secim !== null) await sunucuYazar(db, isaretAnahtari(isEmriId), yeni.secim, kullanici.id);
+  }
+  await sunucuYazar(db, DURUM_ANAHTARI, { ...programAlanlari(once.durum), ...ortakAlanlar(once.durum) }, kullanici.id);
 }
 
 // "Kurulum tamam": seçili iş emrinin kurulumunu kişi ve saatle deftere yazar; imza seçimlerin izidir (sonra değişirse eskir).
 export async function kurulumTamam(db: Db, kullanici: Kullanici, g: KurulumTamamGovdesi): Promise<KurulumTamamCevabi> {
-  const mevcut = await sorgular.surumKilitle(db, DURUM_ANAHTARI);
-  if (!surumUyarMi(mevcut, g.beklenenSurum)) throw cakisma(CAKISMA_ILETISI);
-  const secili = await seciliIsEmri(db);
+  const e = await yazmayaAc(db, kullanici);
+  surumDenetle(e, g);
+  const { secili, durum } = e;
   if (secili === null) throw dogrulama('Önce iş emrini seçin.', 'emir');
-  const durum = (await sorgular.kayitGetir(db, DURUM_ANAHTARI))?.deger ?? null;
-  const eksik = kurulumEksikAdimlari(durum, (await sorgular.kayitGetir(db, SECIM_ANAHTARI))?.deger ?? null);
+  const eksik = kurulumEksikAdimlari(durum, e.secim?.deger ?? null);
   if (eksik.length > 0) throw gecersiz(`${KURULUM_EKSIK_ILETISI} Eksik: ${eksik.slice(0, 5).join(', ')}${eksik.length > 5 ? ` ve ${String(eksik.length - 5)} adım daha` : ''}.`);
   const imza = kurulumImzasi(durum);
+  // Defterden ve yinelenen istek dönüşünden önce: iş emri arada kapandıysa ya da istasyonu değiştiyse karar o anki haline göredir.
+  const istasyon = await isEmriIstasyonu(db, secili.isEmriId);
+  if (istasyon === null) throw gecersiz('İş emri artık açık değil ya da istasyonu yok; kurulum tamamlanmadı.');
+  const engel = kurulumTezgahEngeli(durum, await makineler(db, { pasiflerDahil: true }), istasyon);
+  if (engel !== null) throw gecersiz(engel);
+  // Takım ömrü (295 a): kurulan magazin iş emrinin istasyonuna yük olarak yazılır. Yinelenen istekte de yazılır: iş emri tamamlandıktan
+  // sonra başka istasyona alındıysa yük orada yoktur.
+  await sorgular.takimYukleriniYaz(db, istasyon.id, kurulumYukleri(durum), kullanici.id);
   // Aynı seçimlerle ikinci "kurulum tamam" (çift tıklama, yinelenen istek) deftere ikinci satır yazmaz: kayıt zaten geçerlidir.
   if ((await sorgular.kurulumSonu(db, secili.isEmriId))?.imza === imza) {
     const mevcut = await kurulumDurumu(db, secili.isEmriId, durum);
     if (mevcut !== null) return { kurulum: mevcut };
   }
   await sorgular.hazirlikOlaylariEkle(db, [{ adim: KURULUM_ADIMI, olay: 'tamam', imza }], secili, kullanici.id);
-  // Takım ömrü (295 a): kurulan magazin iş emrinin istasyonuna yük olarak yazılır; istasyonsuz iş emrinde yük yoktur.
-  const istasyonId = (await acikIsEmri(db, secili.isEmriId))?.istasyonId ?? null;
-  if (istasyonId !== null) await sorgular.takimYukleriniYaz(db, istasyonId, kurulumYukleri(durum), kullanici.id);
   const kurulum = await kurulumDurumu(db, secili.isEmriId, durum);
   if (kurulum === null) throw new Error('Kurulum kaydı okunamadı.');
   return { kurulum };
 }
 
-export async function sil(db: Db, anahtar: string, beklenenSurum: number): Promise<SilCevabi> {
+export async function sil(db: Db, kullanici: Kullanici, anahtar: string, beklenenSurum: number): Promise<SilCevabi> {
   if (emirKaydiMi(anahtar)) throw yetkiYok(EMIR_ILETISI);
+  if (anahtar === DURUM_ANAHTARI) return durumSil(db, kullanici, beklenenSurum);
+  if (anahtar === SECIM_ANAHTARI) {
+    const e = await yazmayaAc(db, kullanici);
+    if (e.secili !== null) {
+      if (e.secim === null) return { silindi: false };
+      if (!surumUyarMi(e.secim.surum, beklenenSurum)) throw cakisma(CAKISMA_ILETISI);
+      await sunucuYazar(db, isaretAnahtari(e.secili.isEmriId), { adimlar: {} }, kullanici.id);
+      return { silindi: true };
+    }
+  }
   const mevcut = await sorgular.surumKilitle(db, anahtar);
   if (mevcut === null) return { silindi: false };
   if (!surumUyarMi(mevcut, beklenenSurum)) throw cakisma(CAKISMA_ILETISI);
-  // Silme onayları defter olayı olmadan düşürürdü; onaylar önce onay ucundan geri alınır.
-  if (anahtar === DURUM_ANAHTARI && onayVarMi((await sorgular.kayitGetir(db, anahtar))?.deger ?? null)) throw yetkiYok(ONAY_UCU_ILETISI);
   return { silindi: await sorgular.kayitSil(db, anahtar) };
+}
+
+async function durumSil(db: Db, kullanici: Kullanici, beklenenSurum: number): Promise<SilCevabi> {
+  const e = await yazmayaAc(db, kullanici), surum = ekranSurumu(e);
+  if (surum === null) return { silindi: false };
+  if (!surumUyarMi(surum, beklenenSurum)) throw cakisma(CAKISMA_ILETISI);
+  // Silme onayları defter olayı olmadan düşürürdü; onaylar önce onay ucundan geri alınır.
+  if (onayVarMi(e.durum)) throw yetkiYok(ONAY_UCU_ILETISI);
+  if (e.secili !== null) for (const a of [emirAnahtari, programAnahtari]) await sorgular.kayitSil(db, a(e.secili.isEmriId));
+  await sorgular.kayitSil(db, DURUM_ANAHTARI);
+  return { silindi: true };
 }
 
 // ---- Takım ömrü (295 a): üretim sayımı istasyondaki her yüklü cebe kullanım yazar. Sayımla aynı işlemde koşar; yükü olmayan
@@ -310,7 +546,7 @@ export async function takimSayimiYansit(db: Db, olay: TakimSayimOlayi): Promise<
 // Değişim ve düzeltme kurulumda seçili iş emrinin istasyonuna yazılır (sayım gibi); seçim yoksa ya da iş emri kapandıysa iz
 // bırakılmaz: ömür yalnız açık kurulumda tutulur.
 export async function takimOlaylari(db: Db, kullanici: Kullanici, g: TakimOlaylariGovdesi): Promise<TakimOlaylariCevabi> {
-  const secili = await seciliIsEmri(db);
+  const secili = await gorunenIsEmri(db, kullanici, g.isEmriId);
   const istasyonId = secili === null ? null : (await acikIsEmri(db, secili.isEmriId))?.istasyonId ?? null;
   if (secili === null || istasyonId === null) return { yazilan: 0 };
   const [yukler, kullanimlar] = [await sorgular.istasyonTakimYukleri(db, [istasyonId]), await sorgular.takimKullanimlari(db, [istasyonId])];
@@ -350,7 +586,8 @@ async function talasliIstasyonlar(db: Db): Promise<Set<number>> {
 export async function tezgahlar(db: Db): Promise<TezgahlarCevabi> {
   const liste = await makineler(db, { pasiflerDahil: true });
   const talasli = await talasliIstasyonlar(db);
-  return { tezgahlar: tezgahListesi(liste, talasli, await sorgular.tezgahAyarlari(db)) };
+  const satirlar = tezgahListesi(liste, talasli, await sorgular.tezgahAyarlari(db));
+  return { tezgahlar: satirlar, calisanMakineler: [...(await makinelerdekiIsler(db, satirlar.map((t) => t.makineId))).keys()] };
 }
 
 export async function tezgahAyarYaz(db: Db, kullanici: Kullanici, makineId: number, g: TezgahAyarGovdesi): Promise<TezgahAyarCevabi> {
@@ -412,9 +649,9 @@ export async function modelDosyasi(db: Db, id: number): Promise<IkiliCevap | nul
 
 // Ham malzeme analizden (1705 a): seçili iş emrinin üretim emrinin ürün kartı, onun yayındaki en yeni modeli ve analizi. Ölçü
 // geometri modülünündür; burada yalnız kurulumun istediği alanlar seçilir.
-export async function hamAnalizi(db: Db): Promise<HamAnaliziCevabi> {
+export async function hamAnalizi(db: Db, kullanici: Kullanici): Promise<HamAnaliziCevabi> {
   const bos = (neden: NonNullable<HamAnaliziCevabi['neden']>, model: HamAnaliziCevabi['model'] = null): HamAnaliziCevabi => ({ neden, model, olcu: null });
-  const secili = await seciliIsEmri(db);
+  const secili = secimOku(await kisininSecimi(db, kullanici));
   if (secili === null) return bos('emir-yok');
   const malzemeNo = (await acikEmir(db, secili.uretimEmriId))?.malzemeNo ?? null;
   if (malzemeNo === null) return bos('malzeme-yok');

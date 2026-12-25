@@ -167,17 +167,19 @@ test('kontrol.yml: ağır işlerin parçaları plandan; Windows birleşimi plana
   assert.match(butun, /sunucu\/cekirdek\/\*\*\/\*\.test\.ts' 'sunucu\/moduller\/stok\/\*\*\/\*\.test\.ts'\n {12}'sunucu\/moduller\/uretim-emirleri\/\*\*\/\*\.test\.ts' 'sunucu\/moduller\/plan\/\*\*\/\*\.test\.ts'\)/, 'aynı desenler');
 });
 
-test('kontrol.yml: sıra denetimi yalnız çekme isteğinde, iki tohumla iki makinede aynı anda, temiz veritabanıyla; toplayıcı bekler (4237, 4243-4)', () => {
+test('kontrol.yml: sıra denetimi yalnız çekme isteğinde, iki tohumla, her tohum iki makinede aynı anda, temiz veritabanıyla; toplayıcı bekler (4237, 4243-4)', () => {
   const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
   const blok = isBlogu(is, 'sira');
   assert.match(blok, /\n {4}if: \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && /, 'ana dalda koşmaz');
   assert.match(blok, /git diff --name-only --no-renames HEAD\^1 HEAD/);
-  assert.match(blok, /\n {6}matrix:\n {8}kosu: \[1, 2\]\n/, 'iki koşu ayrı makinede');
+  assert.match(blok, /\n {6}matrix:\n {8}kosu: \[1, 2\]\n {8}parca: \['1\/2', '2\/2'\]\n/, 'iki koşunun iki parçası ayrı makinede');
   assert.match(blok, /\n {6}fail-fast: false\n/, 'bir koşu kırmızıysa öteki yarıda kesilmez');
   assert.match(blok, /DROP DATABASE IF EXISTS \$TMIV2_PG_TEST_DATABASE WITH \(FORCE\)/);
   // Sıra işi testleri tek tek ve sırayla koşar; denetim noktası sunucu-test işindeki gibi seyrek tutulur (4339).
   assert.match(blok, /-c "ALTER SYSTEM SET max_wal_size = '4GB'"/);
-  assert.match(blok, /TMIV2_TESLIM_SIRA_TOHUMU=\$tohum node araclar\/ci-sira\.ts < "\$RUNNER_TEMP\/degisenler\.txt"/);
+  assert.match(blok, /TMIV2_TESLIM_SIRA_TOHUMU=\$tohum node araclar\/ci-sira\.ts \$\{\{ matrix\.parca \}\} < "\$RUNNER_TEMP\/degisenler\.txt"/);
+  assert.match(blok, /\n {10}tohum=\$\(\( \(GITHUB_RUN_ID \* 2 \+ \$\{\{ matrix\.kosu \}\}\) % 1073741824 \)\)\n/, 'bir koşunun iki parçası aynı tohumu alır');
+  assert.doesNotMatch(blok, /\bRANDOM\b/, 'tohum makinede üretilmez');
   assert.match(isBlogu(is, 'kontrol'), /\n {4}needs: \[[^\]]*\bsira\b[^\]]*\]\n/, 'toplayıcı sıra işini bekler');
 });
 

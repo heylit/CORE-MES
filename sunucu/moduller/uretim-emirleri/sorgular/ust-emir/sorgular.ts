@@ -5,6 +5,7 @@ import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { KontrolModeli } from '#paylasilan/fason-kontrol.ts';
 import { ARAMA, ISO, KALDIRILMAMIS, KAPALI, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { BitenSuzgeci } from '../emir/sorgular.ts';
+import { emirBirKez } from '../ortak/denetim-bellegi.ts';
 
 /* ---------------- iş emirli üretim emri (kart #262) ---------------- */
 
@@ -129,7 +130,7 @@ export function kontrolModelleriGetir(db: Db, idler: readonly number[]): Promise
 }
 
 export function ustEmirlerBul(db: Db, idler: readonly number[]): Promise<UstEmirSatiri[]> {
-  return db.sorgu<UstEmirSatiri>(`SELECT ${UST} FROM uretim_emri e WHERE e.id = ANY($1::int[]) ORDER BY e.id`, [[...idler]]);
+  return emirBirKez(db, 'ustEmirlerBul', idler, () => db.sorgu<UstEmirSatiri>(`SELECT ${UST} FROM uretim_emri e WHERE e.id = ANY($1::int[]) ORDER BY e.id`, [[...idler]]));
 }
 
 // Verilen malzemelerin ya da çizimi verilen belgeye sabit olan açık emirler (4951). Ürünü olan emir arşivlenmez.
@@ -217,7 +218,7 @@ const DUGUMLER = `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId",
                            AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o WHERE o.oncul_is_emri_id = i.id)) AS "dugumSonu", i.sira
    FROM uretim_emirleri_is_emri i WHERE i.dugum IS NOT NULL`;
 export function dugumleriGetir(db: Db, emirIdleri: readonly number[]): Promise<DugumSatiri[]> {
-  return db.sorgu<DugumSatiri>(`${DUGUMLER} AND i.uretim_emri_id = ANY($1::int[]) ORDER BY i.uretim_emri_id, i.sira`, [[...emirIdleri]]);
+  return emirBirKez(db, 'dugumleriGetir', emirIdleri, () => db.sorgu<DugumSatiri>(`${DUGUMLER} AND i.uretim_emri_id = ANY($1::int[]) ORDER BY i.uretim_emri_id, i.sira`, [[...emirIdleri]]));
 }
 
 // 5019: bölünen işin stok zincirindeki üst adımların düğümü de; aynı op numarasında alttaki işinki geçerlidir. emirId: bölünen iş.
@@ -410,6 +411,9 @@ export function adetEkle(db: Db, id: number, ek: number): Promise<unknown> {
   return db.sorgu('UPDATE uretim_emri SET adet = adet + $2, surum = surum + 1 WHERE id = $1', [id, ek]);
 }
 
+export function birlesmePlaniKaldir(db: Db, id: number): Promise<unknown> {
+  return db.sorgu('UPDATE uretim_emri SET birlesme_op_no = NULL, surum = surum + 1 WHERE id = $1', [id]);
+}
 export function birlesmePlaniYaz(db: Db, id: number, opNo: number | null, surum: number): Promise<{ id: number } | null> {
   return db.tek('UPDATE uretim_emri SET birlesme_op_no = $2, surum = surum + 1 WHERE id = $1 AND surum = $3 RETURNING id', [id, opNo, surum]);
 }

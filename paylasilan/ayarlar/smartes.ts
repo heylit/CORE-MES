@@ -9,7 +9,13 @@ export const SMARTES_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'SmartES bağlantısı',
-    aciklama: 'Açıkken makine gerçekleşenleri SmartES\'ten okunur ve SmartES karşılığı olan istasyonların iş emirleri SmartES\'e gönderilir; CORE "ERP\'ye aktarıldı" işaretini koymaz. Servis adresi sunucuda tanımlı değilse açık olsa da istek çıkmaz.',
+    aciklama: 'Açıkken makine gerçekleşenleri SmartES\'ten okunur ve SmartES karşılığı olan istasyonların iş emirleri SmartES\'e gönderilebilir (nasıl gideceği "iş emri gönderimi" ayarında); CORE "ERP\'ye aktarıldı" işaretini koymaz. Servis adresi sunucuda tanımlı değilse açık olsa da istek çıkmaz.',
+  },
+  // 5099 (kullanıcı kararı 25.12).
+  'smartes.gonderim-kipi': {
+    modul: 'smartes', tur: 'secim', varsayilan: 'elle', secenekler: [{ deger: 'elle', etiket: 'Elle' }, { deger: 'otomatik', etiket: 'Otomatik' }],
+    baslik: 'SmartES: iş emri gönderimi',
+    aciklama: 'Elle: yeni iş emri ve değişiklik, biri üretim emrindeki SmartES rozetinden Gönder demeden SmartES\'e gitmez. Otomatik: planlı ve başlamış emrin iş emirleri ve değişiklikleri kendiliğinden gider. İki kipte de CORE\'da biten ya da iptal edilen iş SmartES\'te kendiliğinden kapanır.',
   },
   // 4529 (kullanıcı kararı 16.12), 4664 (21.12, boş süre 0 sayılmaz): CORE süresini kendi hareketlerinden hesaplar; SmartES'e süre yazmak isteğe bağlıdır.
   'smartes.sure-gonderimi': {

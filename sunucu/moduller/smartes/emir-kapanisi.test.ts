@@ -174,6 +174,7 @@ describe('4677 SmartES emrinin kapanışı (gerçek PostgreSQL, sahte SmartES)',
     yonetici = String(g.headers['set-cookie']).split(';')[0] ?? '';
     sahte = await sahteSmartesAc();
     await ayar('smartes.baglanti', true);
+    await ayar('smartes.gonderim-kipi', 'otomatik');
     await ayar('smartes.sayim-aktarimi', true);
     await ayar('smartes.is-emri-senkronu', true);
     await vt().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");

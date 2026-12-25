@@ -44,57 +44,64 @@ const HARIC: Readonly<Record<string, string>> = {
   '/stok/mal-kabul': '.tc-stok-eylem',
   '/stok/sepet': '.tc-stok-eylem',
   '/stok/depo-sevk': '.tc-stok-eylem',
-  // Hazırlık işler tablosu (4487 D2): her operasyon satırında bir birincil (Gönder); sayfada tablo dışı birincil sayılır.
-  '/arkon': 'td',
-  '/arkon/hazirlik': 'td',
+  // Basılacaklar (4871): bekleyen her etiketin satırında bir birincil (Bas); yandaki etiketin Bas düğmesi sayılır.
+  '/etiket-merkezi': '.tc-etk-kayit-son',
 };
 
-test('her sayfada en çok bir birincil düğme; bugünkü aşımlar borç listesindedir ve artmaz', async ({ page, ac }, bilgi) => {
-  test.skip(bilgi.project.name !== 'g1280', 'düğme sayısı genişliğe bağlı değil; bir genişlikte sınanır');
-  test.setTimeout(600_000);
-  await ac('/');
-  const yollar: string[] = await page.evaluate(() => [...new Set(
-    [...document.querySelectorAll('a[href^="/"]')].map((a) => (a.getAttribute('href') ?? '').split(/[?#]/)[0] ?? ''),
-  )].filter((y) => y !== '' && !/cikis|oturum/.test(y)));
-  expect(yollar.length).toBeGreaterThan(20);
-  // Planlama sayfalarındaki birincil sayısı çalışma olup olmamasına bağlıdır: sonuç veritabanındaki duruma ve spec sırasına bağlı
-  // kalmasın diye çalışma her koşuda açılır (var olan çalışmaya dokunmaz).
-  const calisma = await page.request.post(`${ADRES}/api/plan/planlama-calismasi/olustur`, { headers: { 'istek-kimligi': randomUUID() } });
-  expect(calisma.status()).toBe(200);
-  // Planlama'nın alt görünümleri yalnız ikinci menüdedir (B-2483-48): menüden toplanır, kök sayfayla birlikte ölçülür.
-  await ac('/plan');
-  // Planlama kabı (.tc-py) da, içindeki motor tahtası (.tc-pym) da data-gorunum taşır; yalnız kap beklenir.
-  await expect(page.locator('.tc-py[data-gorunum]')).toBeVisible();
-  const planlama = await page.evaluate(() => [...new Set(
-    [...document.querySelectorAll('a[href^="/plan/"]')].map((a) => (a.getAttribute('href') ?? '').split(/[?#]/)[0] ?? ''),
-  )]);
-  expect(planlama.length).toBeGreaterThan(6);
-  // Sekmeli sayfaların (4246) açılış dışındaki sekmeleri menüde bağlantı değildir: eski adresleriyle ölçülür (adres sekmesine yönlenir).
-  const sekmeler = ['/plan/sevkiyat', '/plan/terminler', '/plan/denge', '/plan/giderler', '/plan/plan-sagligi', '/plan/analiz'];
-  // Motor menüde değildir (4246), Kokpit'in Diğer menüsünden açılır: adresiyle ölçülür.
-  const menuDisi = ['/plan/plan'];
-  for (const y of [...planlama, ...sekmeler, ...menuDisi]) if (!yollar.includes(y)) yollar.push(y);
+// Bütün sayfalar tek testte 3,5 dakika sürüyor ve ekran işinin sonuna kalınca süreyi tek başına uzatıyordu: sayfalar parçalara
+// bölünür, parçalar yan yana koşar. Her parça listeyi baştan toplar; sayfanın parçası adresinden hesaplanır,
+// böylece bir parçanın listesi farklı çıksa da öteki sayfalar yerinde kalır ve hiçbiri sessizce atlanmaz.
+const PARCA = 4;
+const parcasi = (yol: string): number => [...yol].reduce((t, h) => t + (h.codePointAt(0) ?? 0), 0) % PARCA;
+for (let parca = 0; parca < PARCA; parca += 1) {
+  test(`her sayfada en çok bir birincil düğme; bugünkü aşımlar borç listesindedir ve artmaz (${String(parca + 1)}/${String(PARCA)})`, async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'düğme sayısı genişliğe bağlı değil; bir genişlikte sınanır');
+    test.setTimeout(300_000);
+    await ac('/');
+    const yollar: string[] = await page.evaluate(() => [...new Set(
+      [...document.querySelectorAll('a[href^="/"]')].map((a) => (a.getAttribute('href') ?? '').split(/[?#]/)[0] ?? ''),
+    )].filter((y) => y !== '' && !/cikis|oturum/.test(y)));
+    expect(yollar.length).toBeGreaterThan(20);
+    // Planlama sayfalarındaki birincil sayısı çalışma olup olmamasına bağlıdır: sonuç veritabanındaki duruma ve spec sırasına bağlı
+    // kalmasın diye çalışma her koşuda açılır (var olan çalışmaya dokunmaz).
+    const calisma = await page.request.post(`${ADRES}/api/plan/planlama-calismasi/olustur`, { headers: { 'istek-kimligi': randomUUID() } });
+    expect(calisma.status()).toBe(200);
+    // Planlama'nın alt görünümleri yalnız ikinci menüdedir (B-2483-48): menüden toplanır, kök sayfayla birlikte ölçülür.
+    await ac('/plan');
+    // Planlama kabı (.tc-py) da, içindeki motor tahtası (.tc-pym) da data-gorunum taşır; yalnız kap beklenir.
+    await expect(page.locator('.tc-py[data-gorunum]')).toBeVisible();
+    const planlama = await page.evaluate(() => [...new Set(
+      [...document.querySelectorAll('a[href^="/plan/"]')].map((a) => (a.getAttribute('href') ?? '').split(/[?#]/)[0] ?? ''),
+    )]);
+    expect(planlama.length).toBeGreaterThan(6);
+    // Sekmeli sayfaların (4246) açılış dışındaki sekmeleri menüde bağlantı değildir: eski adresleriyle ölçülür (adres sekmesine yönlenir).
+    const sekmeler = ['/plan/sevkiyat', '/plan/terminler', '/plan/denge', '/plan/giderler', '/plan/plan-sagligi', '/plan/analiz'];
+    // Motor menüde değildir (4246), Kokpit'in Diğer menüsünden açılır: adresiyle ölçülür.
+    const menuDisi = ['/plan/plan'];
+    for (const y of [...planlama, ...sekmeler, ...menuDisi]) if (!yollar.includes(y)) yollar.push(y);
 
-  const asan: string[] = [];
-  for (const yol of ['/', ...yollar.filter((y) => y !== '/')]) {
-    await ac(yol);
-    const say = () => page.evaluate((haric) => {
-      const kok = document.querySelector('main.tc-kabuk-icerik') ?? document.body;
-      if (kok.querySelector('[aria-busy="true"]')) return -1;
-      return [...kok.querySelectorAll<HTMLElement>('.tc-dugme-birincil')].filter((d) => {
-        const k = d.getBoundingClientRect();
-        return k.width > 0 && k.height > 0 && getComputedStyle(d).visibility !== 'hidden' && (haric === null || d.closest(haric) === null);
-      }).length;
-    }, HARIC[yol] ?? null);
-    // Yükleme sürerken sayı değişir: art arda üç aynı okuma (yarım saniye arayla) beklenir.
-    let okumalar: number[] = [];
-    await expect.poll(async () => {
-      okumalar = [...okumalar, await say()].slice(-3);
-      return okumalar.length === 3 && okumalar[0] !== -1 && okumalar.every((o) => o === okumalar[0]);
-    }, { message: `${yol}: birincil sayısı durulmadı`, intervals: [500], timeout: 20_000 }).toBe(true);
-    const sayi = okumalar[0] ?? 0;
-    const sinir = BORC[yol] ?? 1;
-    if (sayi > sinir) asan.push(`${yol}: ${String(sayi)} birincil (sınır ${String(sinir)})`);
-  }
-  expect(asan).toEqual([]);
-});
+    const asan: string[] = [];
+    const hepsi = ['/', ...yollar.filter((y) => y !== '/')];
+    for (const yol of hepsi.filter((y) => parcasi(y) === parca)) {
+      await ac(yol);
+      const say = () => page.evaluate((haric) => {
+        const kok = document.querySelector('main.tc-kabuk-icerik') ?? document.body;
+        if (kok.querySelector('[aria-busy="true"]')) return -1;
+        return [...kok.querySelectorAll<HTMLElement>('.tc-dugme-birincil')].filter((d) => {
+          const k = d.getBoundingClientRect();
+          return k.width > 0 && k.height > 0 && getComputedStyle(d).visibility !== 'hidden' && (haric === null || d.closest(haric) === null);
+        }).length;
+      }, HARIC[yol] ?? null);
+      // Yükleme sürerken sayı değişir: art arda üç aynı okuma (yarım saniye arayla) beklenir.
+      let okumalar: number[] = [];
+      await expect.poll(async () => {
+        okumalar = [...okumalar, await say()].slice(-3);
+        return okumalar.length === 3 && okumalar[0] !== -1 && okumalar.every((o) => o === okumalar[0]);
+      }, { message: `${yol}: birincil sayısı durulmadı`, intervals: [500], timeout: 20_000 }).toBe(true);
+      const sayi = okumalar[0] ?? 0;
+      const sinir = BORC[yol] ?? 1;
+      if (sayi > sinir) asan.push(`${yol}: ${String(sayi)} birincil (sınır ${String(sinir)})`);
+    }
+    expect(asan).toEqual([]);
+  });
+}

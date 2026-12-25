@@ -324,3 +324,14 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     expect(acilisOku(new URLSearchParams(`talep=${TALEP.id}&siparis=${QA}`))).toEqual({ talep: TALEP.id, bolum: null, siparis: QA });
   });
 });
+
+describe('5050 siparişin sayfasında kaynak', () => {
+  it.each([[true, 1, 'ORN-L1'], [false, 0, 'Logo: gönderildi (ORN-L1)']] as const)('Logo\'dan alınmış sipariş (%s) başlıkta işaretli; alttaki Logo satırında kaynak yinelenmez', async (logodanAlindi, sayi, alttaki) => {
+    const logo = { durum: 'gonderildi' as const, kayitNo: 'ORN-L1', hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null,
+      bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null, logodanAlindi };
+    const { kok, kapat } = await siparisiAc({ talep: { ...TALEP, karar: { ...TALEP.karar!, siparisler: [{ ...TALEP.karar!.siparisler[0]!, logo }] } } });
+    expect(kok.querySelectorAll('.sa-ekran-siparis .sa-tek-bilgi .tc-kaynak-logo')).toHaveLength(sayi);
+    expect(within(kok).getByText('Logo', { selector: 'dt' }).nextElementSibling?.textContent).toBe(alttaki);
+    kapat();
+  });
+});

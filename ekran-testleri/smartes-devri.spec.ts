@@ -109,7 +109,7 @@ test('devralma: menüden açılır, sonuçları yazar, onaylanınca rozet deği�
   await resim(page, 'devral-getir');
   await p.getByText('SmartES adedi yok.').scrollIntoViewIfNeeded();
   await resim(page, 'devral-engelli-adim');
-  await p.getByRole('button', { name: 'Devral' }).click();
+  await p.getByRole('button', { name: 'Devral', exact: true }).click();
   await expect(p).toBeHidden();
   await expect(page.getByText('CORE yönetiyor').first()).toBeVisible();
   expect(yazmalar).toEqual([{ sayim: 'durdur', adet: 'getir', gerekce: 'ORN gerekçe', ozet: 'b'.repeat(64) }]);

@@ -18,6 +18,7 @@ export {
   type IlkParcaBekleyeni, type KaliteKarari, type KaliteKuyrugu, type TerminalFormlari, type TerminalFormu,
 } from './terminal.ts';
 export { ilkParcaGerekceIster, ilkParcaOlcuOzeti, ilkParcaPeriyodikBekliyor, PERIYODIK_BEKLER, PERIYODIK_YERI } from './ilk-parca-olcusu.ts';
+export { sokmeUyarisi } from './yeni/hatali/ortak.ts';
 export { LISTE_YANITLARI, type FormIcerigi, type ListeYaniti } from './yeni/formlar/dsl.ts';
 export type { FormKaydi } from './yeni/tipler.ts';
 // 4524 D3: firma kartının Kalite bilgileri sekmesi; main.tsx musteri-tedarikci yuvasına kurar.

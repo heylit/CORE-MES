@@ -1,5 +1,17 @@
 /* 4418 D4: teklif toplama sayfası; yalnız tasarım değişkenleri. */
 .sa-teklif-toplama { display: grid; gap: var(--b-3); }
+.sa-tb { padding: 0 var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); min-width: 0; }
+.sa-tb-ic { display: grid; gap: var(--b-3); padding-block-end: var(--b-3); min-width: 0; }
+.sa-tb-kalem { display: grid; gap: var(--cizgi-kalin); }
+.sa-tb-kalem small { color: var(--muted); }
+/* Teklif matrisinin sabit sütun genişlikleri bu küçük tabloya uygulanmaz: sütunlar içeriği kadar yer tutar, metin sarar. */
+.sa-teklif-toplama .sa-tb .tc-tablo-kap[data-kaydir] tr > :nth-child(n) { inline-size: auto; max-inline-size: none; }
+.sa-teklif-toplama .sa-tb .tc-tablo-kap[data-kaydir] .tc-tablo :is(th, td):not([data-sutun="miktar"], [data-sutun="tarih"]) { white-space: normal; }
+.sa-teklif-toplama .sa-tb .tc-tablo-kap[data-kaydir] .tc-tablo { inline-size: 100%; }
+.sa-tb-ust { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-5); margin: 0; }
+.sa-tb-ust > div { min-width: 0; }
+.sa-tb-ust dt { color: var(--muted); font-size: var(--yazi-xs); }
+.sa-tb-ust dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .sa-tt-ust { display: grid; gap: var(--b-2); }
 .sa-tt-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
 .sa-tt-firma-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
@@ -33,18 +45,39 @@
   .sa-tt-olcut-dar { display: block; color: var(--muted); font-size: var(--yazi-s); }
   .sa-ekran-govde > .sa-tt-olcut-dar { margin-block-start: var(--b-1); padding-block-start: var(--b-1); border-top: var(--cizgi-ince) solid var(--edge); }
 }
-/* 4442: giriş kipi; bütün tedarikçilerin fiyat ve şartları tablonun içinde, kaydet çubuğu tablonun altında yapışık. */
-.sa-tt-giris .tc-alan-kutu { inline-size: 100%; min-inline-size: var(--kart-baslik-enaz); }
-.sa-tt-giris-hucre { inline-size: 100%; }
-/* Uzun seçenekli açılır kutu sütunu genişletmesin: dar başlar, sütunu doldurur; üç tedarikçi 1280'de yan yana sığar. */
+/* 5130: giriş tablonun içinde. Girilen tedarikçinin sütunu baştan sona renkli ve iki yanı çizgili; öteki sütunlar ve satırlar yerinde. */
+.sa-teklif-toplama .sa-tt-giris .tc-tablo-kap[data-kaydir] .tc-tablo tr > [data-sutun^="giris-"] { background: color-mix(in srgb, var(--bp) 14%, var(--panel-solid)); box-shadow: inset var(--cizgi-kalin) 0 0 var(--bp), inset calc(-1 * var(--cizgi-kalin)) 0 0 var(--bp); }
+.sa-teklif-toplama .sa-tt-giris .tc-tablo-kap[data-kaydir] .tc-tablo thead [data-sutun^="giris-"] { background: var(--bp); color: var(--panel-solid); }
+/* Odaklanan kutu yapışık başlığın ve alttaki kaydet çubuğunun altında kalmaz. */
+.sa-tt-giris [data-tg-sutun] { scroll-margin-block: calc(var(--menu-serit) * 1.5); }
+.sa-tt-giris .tc-alan-kutu { background: var(--panel-solid); inline-size: 100%; min-inline-size: var(--kart-baslik-enaz); }
+/* Girişte tek renkli sütun yazılandır; seçili tedarikçide yalnız kenar çizgisi kalır. */
+.sa-teklif-toplama .sa-tt-giris .tc-tablo-kap[data-kaydir] .tc-tablo td[data-sutun^="f-"]:has(> .sa-tt-secili) { background: var(--panel-solid); }
+.sa-tt-giris-hucre, .sa-tt-giris-alan { inline-size: 100%; }
+.sa-tt-giris-alan { display: grid; }
+.sa-tt-giris-alan small { color: var(--muted); }
+/* Uzun seçenekli açılır kutu sütunu genişletmesin: dar başlar, sütunu doldurur. */
 .sa-tt-giris select.tc-alan-kutu { inline-size: var(--kart-baslik-enaz); min-inline-size: 100%; text-overflow: ellipsis; }
-/* Girişte ölçüt sütunu yok: odak sağdaki tedarikçiye kayınca alan adı sabit sütunda görünür kalır, tedarikçilere yer açılır. */
-.sa-tt-giris .tc-tablo-kap[data-kaydir] th:nth-child(2), .sa-tt-giris .tc-tablo-kap[data-kaydir] td:nth-child(2) { display: none; }
-.sa-tt-giris .sa-tt-olcut-dar { display: block; color: var(--muted); font-size: var(--yazi-s); }
-.sa-tt-giris .sa-ekran-govde > .sa-tt-olcut-dar { margin-block-start: var(--b-1); padding-block-start: var(--b-1); border-top: var(--cizgi-ince) solid var(--edge); }
 .sa-tt-giris .sa-tt-giris-hucre[data-en-iyi] .tc-alan-kutu { border-color: var(--done); }
+/* Ortak tablo, son sütun sığmayınca Kalem sütununu bırakır (büyük yazılı telefon); girişte alan adı kutunun yanında kalmalıdır. Girilen
+   sütun telefonda daralır ki ikisi birlikte sığsın. */
+@media (max-width: 1023px) {
+  .sa-teklif-toplama .sa-tt-giris .tc-tablo-kap[data-kaydir] .tc-tablo tr > .tc-tablo-sabit-sol.tc-tablo-sabit-sol { position: sticky; inset-inline-start: 0; }
+  .sa-teklif-toplama .sa-tt-giris .tc-tablo-kap[data-kaydir] .tc-tablo thead tr > .tc-tablo-sabit-sol.tc-tablo-sabit-sol { z-index: 3; }
+}
+@media (max-width: 599px) { .sa-teklif-toplama .sa-tt-giris .tc-tablo-kap[data-kaydir] .tc-tablo tr > [data-sutun^="giris-"] { inline-size: var(--kart-baslik-enaz); } }
+/* Yana kayınca alan adı görünür kalır: geniş ekranda Ölçüt sütunu da Kalem'in yanında yapışık; orta ekranda (768) ad, telefondaki gibi
+   Kalem sütunundadır, tedarikçilere yer kalır. */
+@media (min-width: 1024px) {
+  .sa-teklif-toplama .sa-tt-giris .tc-tablo-kap[data-kaydir] .tc-tablo tr > :nth-child(2) { position: sticky; inset-inline-start: var(--menu-genis); z-index: 1; }
+  .sa-teklif-toplama .sa-tt-giris .tc-tablo-kap[data-kaydir] .tc-tablo thead tr > :nth-child(2) { z-index: 3; }
+}
+@media (min-width: 600px) and (max-width: 1023px) {
+  .sa-tt-giris .tc-tablo-kap[data-kaydir] tr > :nth-child(2) { display: none; }
+  .sa-tt-giris .sa-tt-olcut-dar { display: block; color: var(--muted); font-size: var(--yazi-s); }
+  .sa-tt-giris .sa-ekran-govde > .sa-tt-olcut-dar { margin-block-start: var(--b-1); padding-block-start: var(--b-1); border-top: var(--cizgi-ince) solid var(--edge); }
+}
 .sa-tt-evet { display: inline-flex; gap: var(--b-1); align-items: center; }
-.sa-teklif-toplama tr[data-tur~="sonuc"] > * { background: var(--panel2); }
 .sa-tt-giris-cubuk { position: sticky; inset-block-end: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; justify-content: space-between; padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid); }
 @media (max-width: 599px) { .sa-tt-giris-ipucu { display: none; } }
 .sa-tt-giris-hata { color: var(--stop); font-weight: 700; }
@@ -57,6 +90,8 @@
 /* 4532: Tedarikçi ekle ve Kayıtsız yan yana; dar sütunda alt alta, metin bölünmez. */
 .sa-tt-firma-ekle { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
 .sa-tt-kayitsiz { white-space: nowrap; }
+/* Telefonda dar Kalem sütununda yandaki tedarikçinin üstüne taşmaz. */
+@media (max-width: 599px) { .sa-tt-firma-ekle .sa-tt-kayitsiz { padding-inline: var(--b-1); font-size: var(--yazi-xs); } }
 .sa-tt-bos-tablo { flex-wrap: wrap; }
 /* 4465: telefonda sabit Kalem sütunu daralır; "Tedarikçi" yazısı kesilmesin, ekle düğmesi alt satıra iner. */
 @media (max-width: 767px) { .sa-tt-firma-baslik { flex-wrap: wrap; white-space: normal; } }
@@ -83,7 +118,9 @@
 .sa-tt-firma-simgeler > .tc-dugme[aria-label$="kaldır"] { margin-inline-start: auto; color: var(--sa-warn); }
 @media (max-width: 767px) { .sa-tt-firma-simgeler { flex-wrap: wrap; } }
 /* 4465: uzun tedarikçi unvanı firma sütununu şişirmesin; başlık iki satıra sarar. Kayan tablonun nowrap kuralını (temel) bu başlıkta açar. Otomatik tablo düzeninde hücre genişliği sütunun üst sınırı olur; daha geniş içerik (düğmeler) yine sığar. */
-.sa-teklif-toplama .tc-tablo-kap .tc-tablo thead th[data-sutun^="f-"] { white-space: normal; inline-size: 24ch; overflow-wrap: anywhere; }
+.sa-teklif-toplama .tc-tablo-kap .tc-tablo thead th:is([data-sutun^="f-"], [data-sutun^="giris-"]) { white-space: normal; inline-size: 24ch; overflow-wrap: anywhere; }
+/* Ölçütün açıklaması dar sütunda alt satıra iner, yandaki tedarikçinin üstüne taşmaz. */
+.sa-teklif-toplama .tc-tablo-kap[data-kaydir] .tc-tablo td:nth-child(2) { white-space: normal; }
 /* 4510: köşede karşılaştırma para birimi; seçilen tedarikçinin kalem hücreleri renkli; tedarikçi satırında avantaj etiketleri. */
 .sa-tt-gorunum-sag { display: inline-flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; margin-inline-start: auto; }
 .sa-teklif-toplama .tc-tablo-kap[data-kaydir] .tc-tablo td:has(> .sa-tt-secili), .sa-teklif-toplama .tc-tablo td:has(> .sa-tt-secili) { background: color-mix(in srgb, var(--bp) 12%, var(--panel-solid)); box-shadow: inset var(--ikinci-vurgu) 0 0 var(--bp); }

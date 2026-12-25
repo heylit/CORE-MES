@@ -6,7 +6,7 @@ import {
   acikMi, acikRevizyon, adimSil, ayniIcerik, catalFarki, islemSuresiEksik, kaydetGovdesi, revizyonlari, rotaEksikleri, rotaHataMetni, sirali, statuNo, topluSil, yenidenNumarala, yururlukteki,
   type Adim, type IsMerkezi, type Istasyon, type Makine, type Malzeme, type Operasyon, type Revizyon,
 } from './kurallar.ts';
-import { kapaliyiCikar, sablonAdimlari, sablonuYerlestir, urundenAdimlar, type AcikKaynaklar, type EklemeKonumu, type RotaSablonu } from './sablonSecimi.ts';
+import { kapaliyiCikar, sablonAdimlari, sablonuYerlestir, sureNotu, urundenAdimlar, type AcikKaynaklar, type EklemeKonumu, type RotaSablonu } from './sablonSecimi.ts';
 
 // Rota düzenlemesi bugünkü bağlı ekranın yoludur (208 a): değişiklik yerel taslakta tutulur, 800 ms sonra sırayla rota modülüne yazılır
 // (açık revizyon yoksa önce taslak açılır; onaydaki revizyon kilitlidir, kayıt onu geri çekmez). Eski sürümde yerel taslak atılır, ekran sunucudakini gösterir.
@@ -63,6 +63,7 @@ export interface Haritalar {
   istasyon: ReadonlyMap<string, Istasyon>;
   isMerkezi: ReadonlyMap<string, IsMerkezi>;
   makineler: (istasyonId: string | null) => Makine[];
+  makineIstasyonu: (makineId: string) => string | null;
   acik: AcikKaynaklar;
 }
 
@@ -75,6 +76,7 @@ export function haritalarKur(d: RrDurumu): Haritalar {
     istasyon: new Map((d.stations ?? []).map((s) => [s.id, s])),
     isMerkezi: new Map((d.wcs ?? []).map((w) => [w.id, w])),
     makineler: (sid) => (sid === null ? [] : makineler.filter((m) => m.stationId === sid)),
+    makineIstasyonu: (id) => makineler.find((m) => m.id === id)?.stationId ?? null,
     // Durum makine, kişi, firma, malzeme ve yerin yalnız kullanımdakini verir; istasyonu hepsini verir. Kesik malzeme listesinde olmayan
     // kart kapalı sayılmaz.
     acik: {
@@ -591,12 +593,20 @@ export function useRotaDuzeni(
     return true;
   };
 
-  // 3273 a: dolu taslağa şablon eklemek yerel düzenlemedir (Geri al ile döner); adımın istasyonu ve süresi katalogdandır.
+  // 5089: Excel dosyasından okunan adımlar; yerel düzenlemedir, tek Geri al ile döner.
+  const dosyadanAl = (urunId: string, yeni: Adim[], konum: EklemeKonumu, seciliId: string | null): boolean => {
+    const metin = `Excel'den ${String(yeni.length)} adım alındı`;
+    if (!degistir(urunId, (l) => (l.length === 0 ? yeni : sablonuYerlestir(l, yeni, konum, seciliId)), metin)) return false;
+    bildir('tamam', `${metin}. Gözden geçirip onaya gönder.`, { eylem: { etiket: 'Geri al', yap: () => { geriAl(urunId, 'geri'); } } });
+    return true;
+  };
+
+  // 3273 a: dolu taslağa şablon eklemek yerel düzenlemedir (Geri al ile döner).
   const sablonEkle = (urunId: string, s: RotaSablonu, konum: EklemeKonumu, seciliId: string | null): boolean => {
-    const { adimlar: yeni, eksik } = sablonAdimlari(s, (x) => h.op.get(x), yeniKimlik);
+    const { adimlar: yeni, eksik, kapali } = sablonAdimlari(s, (x) => h.op.get(x), yeniKimlik, h);
     if (yeni.length === 0) { bildir('hata', `${s.ad} şablonunun operasyonları katalogda yok; eklenmedi.`); return false; }
     if (!degistir(urunId, (l) => sablonuYerlestir(l, yeni, konum, seciliId), `${s.ad} şablonundan ${String(yeni.length)} adım eklendi`)) return false;
-    bildir('tamam', `${s.ad} şablonundan ${String(yeni.length)} adım eklendi; süreler katalogdan, tahmini.${eksik.length ? ` Katalogda olmadığı için eklenmeyen: ${eksik.join(', ')}.` : ''}`,
+    bildir('tamam', `${s.ad} şablonundan ${String(yeni.length)} adım eklendi; ${sureNotu(s, kapali)}${eksik.length ? ` Katalogda olmadığı için eklenmeyen: ${eksik.join(', ')}.` : ''}`,
       { eylem: { etiket: 'Geri al', yap: () => { geriAl(urunId, 'geri'); } } });
     return true;
   };
@@ -620,7 +630,7 @@ export function useRotaDuzeni(
     revSecimi.current.delete(urunId);
     gecmisler.current.set(urunId, { u: [[]], r: [] });
     setSonDegisiklik({ urunId, metin: `${s.ad} şablonuyla başlandı`, zaman: Date.now() });
-    bildir('tamam', `${s.ad} şablonuyla taslak açıldı; süreler katalogdan, tahmini.`, { eylem: { etiket: 'Geri al', yap: () => { geriAl(urunId, 'geri'); } } });
+    bildir('tamam', `${s.ad} şablonuyla taslak açıldı; ${sureNotu(s, sablonAdimlari(s, (x) => h.op.get(x), yeniKimlik, h).kapali)}`, { eylem: { etiket: 'Geri al', yap: () => { geriAl(urunId, 'geri'); } } });
     return true;
   }
 
@@ -629,7 +639,7 @@ export function useRotaDuzeni(
     revler: (id: string) => revler(id), gorulen, seciliRev, adimlar, taslakVar, duzenlenebilir, kilitNedeni, acilanTaslak,
     kayitHatasi: (id: string) => hatalar.current.get(id) ?? null,
     satirKimligi: (id: string, adimId: string) => satirAdi(id, gorulen(id)?.id ?? null, adimId),
-    degistir, adimiSil, adimlariSil, yenidenDene, vazgec, tasi, tasimaOnayi, tasimaKarari, geriAl, geriAlinabilir, yinelenebilir, revSec, revEylemi, yeniTaslak, ilkRevizyonaCevir, kopyala, kaynakAdimlari, kaynakRev, urundenAl, sablonEkle, sablondanBasla,
+    degistir, adimiSil, adimlariSil, yenidenDene, vazgec, tasi, tasimaOnayi, tasimaKarari, geriAl, geriAlinabilir, yinelenebilir, revSec, revEylemi, yeniTaslak, ilkRevizyonaCevir, kopyala, kaynakAdimlari, kaynakRev, urundenAl, dosyadanAl, sablonEkle, sablondanBasla,
     aktifRota, rotaSec,
     // Sekmedeki rotanın revizyonları (null: Standart); sekme özeti ve yeni rotanın kaynağı için.
     rotaRevleri: (id: string, rotaId: string | null) => revizyonlari(d.routeRevs, id, rotaId),

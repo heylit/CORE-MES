@@ -23,7 +23,8 @@ yazma (iş emri gönderimi, IsErp işareti) tek anahtarla birlikte açılır.
    açık VE adres tanımlıyken çıkar. Tek anahtar okuma, işaretleme ve gönderimi birlikte açar (karar 3b). Kapalıyken işler koşar, istek atmaz,
    yazmaz; neden sağlık ayrıntısında görünür.
 6. **MES'teki üretim verisi silinmez, değiştirilmez.** Yazılan yalnız: TMI'ye okunmuş ve bitmiş kaydın "ERP'ye aktarıldı" işareti (IsErpOK,
-   IsErpRED), TMI iş emrinin SmartES'te açılması ve güncellenmesi, plandan düşen emrin pasif ya da bitti yapılması. Silme metodu çağrılmaz.
+   IsErpRED), TMI iş emrinin SmartES'te açılması ve güncellenmesi, plandan düşen emrin pasif ya da bitti yapılması. Silme metodu çağrılmaz
+   (tek istisna: "Ek: kişinin isteğiyle pasife alma ve silme").
 7. **İş zamanlanmış iş kalıbıyla koşar** (ADR 0010). Yeni paket yok: Node'un `fetch`'i ve el yazımı, DTD ve tanımsız varlık reddeden XML okuyucu.
    İşler transaction dışı koşar (ADR 0010, "Ek: transaction dışı iş"); istek beklenirken transaction tutulmaz.
 8. **Okuma tekrarı zararsızdır.** Her kayıt SmartES kimliğiyle bir kez yazılır (UPSERT); okuma penceresi 15 dakika geriden başlar; hata
@@ -73,3 +74,20 @@ not 2); projesiz emir eski metotla, eski alanlarla gider. Kod SmartES'te yoksa (
 `ProjectCreateUpdate` ile açılır (kod, adın ilk 50 karakteri, aktif); proje açılana kadar o emrin iş emri bekler. Açma tanım gönderiminin
 niyet kalkanıyla gider: sonucu bilinmeyen açma yinelenmez. Var olan SmartES projesi güncellenmez, pasife alınmaz, silinmez. Geri alma:
 anahtar kapatılır, açılmış proje SmartES'te elle pasife alınır.
+
+## Ek: kişinin isteğiyle pasife alma ve silme (25.12.2026, kart 5099 a)
+
+Kullanıcının yazılı onayıyla karar 6'daki "Silme metodu çağrılmaz" cümlesine tek istisna eklenir: CORE'un kendisinin SmartES'te açtığı,
+üretimi olmayan iş emri kişinin isteğiyle silinebilir (`WorkOrdersDelete`). Üretim verisi yine silinmez, değiştirilmez.
+
+- **Hiçbir iş kendiliğinden silmez.** İstek üretim emrindeki SmartES menüsünden gelir; silme `ayarlar.yaz` ister, gerekçesi zorunludur.
+  Pasife alma `uretim-emirleri.emir-ac` ister. İkisi de denetim kaydına yazılır.
+- **Silmeden hemen önce SmartES yeniden okunur.** Kayıt tek ve CORE'un açtığı kayıt olmalı; üretilen ve hatalı adet 0 olmalı; çalışma,
+  duruş ya da CORE'a okunmuş hareket bulunmamalı. Biri tutmazsa ya da okunamazsa silinmez, nedeni yazılır.
+- **Önce pasif, sonra sil.** Kayıt pasife alınır, pasif olduğu okunur, denetim yinelenir, sonra silinir. Aradaki sürede tezgahta iş başlamasın diye.
+- **Silme yinelenmez.** Sonucu bilinmeyen silme yeniden gönderilmez; SmartES listesi okunarak sonuç öğrenilir.
+- **Silinmeyenler:** elle eşlenen (geçmişte eşlenmiş dahil) kayıt ve 60 günden eski kayıt; bunlar pasife alınabilir.
+- **Bağlı kalan kural:** bağlantı anahtarı kapalıyken istek çıkmaz (karar 5); okuma ve tanım işlerinde silme metodu yasağı sürer.
+
+Geri alma: pasife alınan ya da silinen iş üretim emrinden yeniden Gönder ile açılır. Silinen kaydın SmartES kimliği geri gelmez.
+Doğrulanmadı: `WorkOrdersDelete` yalnız taklit sunucuda denendi; ilk gerçek deneme `kurulum/smartes.md`'deki deneme emriyle yapılır.

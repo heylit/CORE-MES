@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { gidenBelgeKaydi } from './giden-belge-kaydi.ts';
@@ -93,6 +93,19 @@ export const eslemeKaldirGovdesi = z.object({
 export const eslemeCevabi = z.object({ tmiId: z.number().int(), smartesKod: z.string().nullable(), surum: surumSemasi.nullable() });
 
 export const sayfaSorgusu = z.object({ ...sayfaSorguAlanlari });
+// Sunucuda sıralanan sütunlar; "CORE'a" (hesaplanır) ve ölçüm değeri (serbest metin) sıralanmaz. `yer`: istasyon, sonra makine.
+export const isEmriDurumlariSorgusu = z.object({ ...listeSorguAlanlari(['isEmriNo', 'yer', 'operasyon', 'saglam', 'red', 'zaman']) });
+export const duruslarSorgusu = z.object({ ...listeSorguAlanlari(['makine', 'neden', 'isEmriNo', 'baslangic', 'bitis']) });
+export const alarmlarSorgusu = z.object({ ...listeSorguAlanlari(['makine', 'kod', 'aciklama', 'baslangic', 'bitis']) });
+export const fireHareketleriSorgusu = z.object({ ...listeSorguAlanlari(['isEmriNo', 'yer', 'neden', 'adet', 'zaman']) });
+export const ambarHareketleriSorgusu = z.object({ ...listeSorguAlanlari(['isEmriNo', 'stokNo', 'ambar', 'tur', 'miktar', 'zaman']) });
+export const kaliteOlcumleriSorgusu = z.object({ ...listeSorguAlanlari(['isEmriNo', 'yer', 'olcum', 'sonuc', 'zaman']) });
+export type IsEmriDurumlariSorgusu = z.input<typeof isEmriDurumlariSorgusu>;
+export type DuruslarSorgusu = z.input<typeof duruslarSorgusu>;
+export type AlarmlarSorgusu = z.input<typeof alarmlarSorgusu>;
+export type FireHareketleriSorgusu = z.input<typeof fireHareketleriSorgusu>;
+export type AmbarHareketleriSorgusu = z.input<typeof ambarHareketleriSorgusu>;
+export type KaliteOlcumleriSorgusu = z.input<typeof kaliteOlcumleriSorgusu>;
 
 // 4622 D2: okunan satırın alınmış emrin adımına bağlanamama nedeni.
 export const SMARTES_BAGLANAMAMA_NEDENLERI = ['kod-yok', 'kod-tutmuyor', 'belirsiz'] as const;
@@ -523,7 +536,7 @@ export const SMARTES_ONAY_GORUNUMLERI = ['bekliyor', 'karar', 'yazilamayan', 'ca
 export const adetOnaySorgusu = z.object({
   ...sayfaSorguAlanlari, gorunum: z.enum(SMARTES_ONAY_GORUNUMLERI).prefault('bekliyor'), emir: z.coerce.number().int().positive().max(2_147_483_647).optional(),
 });
-export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark', 'terminal-isi'] as const;
+export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark', 'terminal-isi', 'bag-oncesi'] as const;
 
 // 4894: sayım aktarımı açılmadan (ya da istasyon SmartES'e geçmeden) önce başlamış, sonrasında da çalışmış işler; adetleri CORE'a girmez.
 export const surenIslerCevabi = z.object({
@@ -604,7 +617,7 @@ export type AdetKarariCevabi = z.output<typeof adetKarariCevabi>;
 // 4619: SmartES'ten alınan emir SmartES'e gitmez; adımı SmartES satırına bağlıysa 'smartesten' (emir toplamı da), bağsızsa gönderilmez
 // nedeni 'core-adimi' (CORE'da sayılır).
 // 4850: CORE'a devralınan emrin toplamı 'core-yonetir' (SmartES sayımı durmuş) ya da 'core-yonetir-al'; adımları 'smartesten' kalır.
-export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'smartesten', 'core-yonetir', 'core-yonetir-al'] as const;
+export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'gonderilmedi', 'degisti', 'pasif', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'kopuk', 'acik-kaldi', 'smartesten', 'core-yonetir', 'core-yonetir-al'] as const;
 export type SmartesRozetDurumu = (typeof SMARTES_ROZET_DURUMLARI)[number];
 export const SMARTES_GONDERILMEZ_NEDENLERI = ['esleme-yok', 'adim-disi', 'baglanti-kapali', 'core-adimi'] as const;
 export const SMARTES_EMIR_DURUMU_AZAMI = 200;

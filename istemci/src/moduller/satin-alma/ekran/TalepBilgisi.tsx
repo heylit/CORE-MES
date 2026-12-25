@@ -1,0 +1,49 @@
+import type { ReactNode } from 'react';
+import { AcilirBolum, Rozet, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
+import type { PurchaseRequest, RequestItem } from '../merkez/tipler.ts';
+import { fmtDate, numIn } from '../merkez/util.ts';
+import { revYaz } from '../rev-yaz.ts';
+import { UYGULANACAK } from '../talep/KalemSutunlari.tsx';
+import { kalemKisaOzeti } from './MalzemeSeridi.tsx';
+
+// Teklif toplanırken neyin istendiği sayfadan ayrılmadan okunur: teklif tablosu yalnız kalem adını ve miktarını taşır.
+const ONCELIK_ADI = { low: 'Düşük', normal: 'Normal', urgent: 'Acil' } as const;
+const uygulanan = (k: RequestItem): string | null =>
+  (k.parca ? [k.parca.ad, k.parca.kod, revYaz(k.parca.revizyon)].filter(Boolean).join(' · ') || `kart ${String(k.parca.no)}` : null);
+const fasonAdimi = (k: RequestItem): string | null =>
+  (k.fason ? [k.fason.emirNo, k.fason.opNo === null ? null : `Op ${String(k.fason.opNo)}`, k.fason.adim].filter(Boolean).join(' · ') || null : null);
+const hizmetMi = (k: RequestItem): boolean => k.malzeme?.kart?.tur === 'hizmet' || !!k.fason;
+
+export function TalepBilgisi({ r }: { r: PurchaseRequest }) {
+  const kalemler = r.items ?? [];
+  const bilgiler: [string, ReactNode][] = [
+    ['Talep eden', [r.requester, r.department].filter(Boolean).join(' · ')],
+    ['İhtiyaç tarihi', r.needDate ? fmtDate(r.needDate) : ''],
+    ['Öncelik', r.priority === 'urgent' ? <Rozet key="o" ton="hata" gorunum="cizgi">Acil</Rozet> : ONCELIK_ADI[r.priority]],
+    ['Üretim emri', r.uretimEmriNo ?? ''],
+    ['Proje', r.proje ? `${r.proje.kod} · ${r.proje.ad}` : ''],
+    ['Çizim', r.cizimSayisi ? `${String(r.cizimSayisi)} çizim` : ''],
+    ['Talep notu', r.notes.trim()],
+  ];
+  const sutunlar: Sutun<RequestItem>[] = [
+    { anahtar: 'kalem', baslik: 'Kalem', kartta: true, hucre: (k) => (k.spec.trim() ? <span className="sa-tb-kalem"><b>{k.name}</b><small>{k.spec.trim()}</small></span> : <b>{k.name}</b>) },
+    { anahtar: 'uygulanan', baslik: UYGULANACAK, kartta: true, kartTamSatir: true, bossaGizle: true, hucre: (k) => uygulanan(k) ?? (hizmetMi(k) ? <Rozet ton="uyari" gorunum="cizgi">Belirtilmedi</Rozet> : null) },
+    { anahtar: 'fason', baslik: 'Fason adım', kartta: true, bossaGizle: true, hucre: fasonAdimi },
+    { anahtar: 'kart', baslik: 'Kart bilgisi', kartta: true, bossaGizle: true, hucre: (k) => kalemKisaOzeti(k) || null },
+    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => (k.qty === null ? null : [`${numIn(k.qty)} ${k.unit}`.trim(), k.karsilik].filter(Boolean).join(' ')) },
+    // Talebinkinden farklı günü olan kalem yoksa sütun çizilmez; talebin günü üstte yazar.
+    { anahtar: 'tarih', baslik: 'İhtiyaç tarihi', kirilmaz: true, kartta: true, bossaGizle: true, hucre: (k) => (k.istenenTermin && k.istenenTermin !== r.needDate ? fmtDate(k.istenenTermin) : null) },
+  ];
+  return (
+    <section className="sa-tb" aria-label="Talep ve kalem bilgisi">
+      <AcilirBolum baslik="Talep ve kalem bilgisi" simge="list" sayi={kalemler.length} ilkAcik>
+        <div className="sa-tb-ic">
+          <dl className="sa-tb-ust">
+            {bilgiler.map(([ad, deger]) => (deger === '' ? null : <div key={ad}><dt>{ad}</dt><dd>{deger}</dd></div>))}
+          </dl>
+          <Tablo kip="kayit" etiket="Talebin kalemleri" sutunlar={sutunlar} satirlar={kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
+        </div>
+      </AcilirBolum>
+    </section>
+  );
+}

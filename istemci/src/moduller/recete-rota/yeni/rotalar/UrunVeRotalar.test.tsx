@@ -424,7 +424,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     let bolge = await bolumAc();
     await revizyonPaneli(bolge);
     expect(within(bolge).queryByRole('button', { name: 'Adım ekle' })).toBeNull();
-    expect(menu(bolge)).not.toContain('Excel ile rota adımları');
+    expect(menu(bolge)).not.toContain('Birçok ürünü Excel ile güncelle');
     expect(rotaMenusu(bolge)).not.toContain('Rotayı başka ürüne kopyala');
     expect(rotaMenusu(bolge)).not.toContain("Rev A'dan yeni taslak aç");
     cleanup();
@@ -435,7 +435,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     await revizyonPaneli(bolge);
     expect(within(bolge).getByRole('button', { name: 'Adım ekle' })).toBeTruthy();
     const adlar = menu(bolge);
-    expect(adlar).toContain('Excel ile rota adımları');
+    expect(adlar).toContain('Birçok ürünü Excel ile güncelle');
     expect(adlar).not.toContain('Yeni ürün rotası');
     expect(rotaMenusu(bolge)).not.toContain('Rotayı başka ürüne kopyala');
     cleanup();
@@ -456,7 +456,7 @@ describe('R1 Ürün ve rotalar: reddedilen', () => {
     await revizyonPaneli(bolge);
     expect(within(bolge).getByRole('button', { name: 'Adım ekle' })).toBeTruthy();
     expect(rotaMenusu(bolge)).toContain('Rotayı başka ürüne kopyala');
-    expect(menu(bolge)).toEqual(expect.arrayContaining(['Yeni ürün rotası', 'Excel ile rota adımları']));
+    expect(menu(bolge)).toEqual(expect.arrayContaining(['Yeni ürün rotası', 'Birçok ürünü Excel ile güncelle']));
   }, 30000);
 
   it('3644: ilk rota — ürün seçilince rota türü ve adı aynı formda sorulur; Seri hazır gelir, Seri dışı tür sunucuya yazılır', async () => {

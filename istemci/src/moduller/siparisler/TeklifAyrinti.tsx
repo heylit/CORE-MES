@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { PlanTaslaklariCevabi, SiparisAyrintisi, SiparisDonusumCevabi, TeklifArsivNedeni, TeklifAyrintiCevabi, TeklifDurumu, TeklifSilmeCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
-  BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliDeger, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, SayfaBasligi as TamBaslik, Secim,
+  BilgiListesi, GitBaglantisi, LogoBagi, LogodanIsareti, CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliDeger, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, SayfaBasligi as TamBaslik, Secim,
   Sekmeler, Tablo, YETKI_ADI, panelKimligi, sekmeKimligi, useBildirim, type MenuOgesi, type Sekme, type Sutun, LogoRozeti, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -268,6 +268,7 @@ export function TeklifAyrinti() {
         geri={{ etiket: 'Tekliflere dön', yap: () => { void gezin('/siparisler/teklifler'); } }}
         alt={(
           <span className="tc-tk-rozetler">
+            {t.logodanAlindi === true && <LogodanIsareti />}
             <Rozet ton={durum.ton}>{durum.etiket}</Rozet>
             {arsivde && <Rozet ton="pasif" gorunum="cizgi">Arşivde</Rozet>}
             {kartsiz > 0 && t.durum !== 'siparis' && <Rozet ton="uyari" gorunum="cizgi">{`${kartsiz} kalemde kart yok`}</Rozet>}

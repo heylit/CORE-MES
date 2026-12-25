@@ -79,7 +79,7 @@ export function AcilisTablosu({ satirlar, emirli }: { satirlar: readonly Siparis
   );
 }
 
-const acilacaklar = (c: SiparisAcilisiCevabi) => c.satirlar.filter((s) => s.atlama === null && s.emir === null);
+export const acilacaklar = (c: SiparisAcilisiCevabi) => c.satirlar.filter((s) => s.atlama === null && s.emir === null);
 
 // 3272 B: onay penceresi açılacak projeyi ve emirleri gösterir; proje no burada değişir. Yetki eksikse onay reddedilir (3272-1 b):
 // pencere eksik yetkiyi söyler, düğme pasiftir. Bilgi alınamazsa onay yine gönderilir; kuralı sunucu uygular. Proje ve emirler onayla aynı işlemde açılır; biri açılamazsa onay da yazılmaz.
@@ -233,14 +233,12 @@ export function useEksikleriAc(siparisId: number) {
     onSuccess: (s) => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisAcilisi(siparisId) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparisId) });
-      const acilan = s.acilan + s.baglanan === 0 ? 'Açılacak emir kalmadı.' : `${String(s.acilan + s.baglanan)} emir açıldı.`;
+      const acilan = s.acilan + s.baglanan === 0 ? 'Eksikler tamamlandı; açılacak emir yok.' : `${String(s.acilan + s.baglanan)} emir açıldı.`;
       // 4323 D3c: dağıtılamayan takvim partileri kartta da yazılır; bildirim yalnız haber verir.
       bildir(s.uyarilar?.length ? 'bilgi' : 'tamam', s.uyarilar?.length ? `${acilan} ${String(s.uyarilar.length)} kalemin teslim takvimi partileri açılamadı; nedeni kartta.` : acilan);
     },
   });
 }
-
-export const eksikVar = (c: SiparisAcilisiCevabi | undefined): boolean => c !== undefined && (c.proje.id === null || acilacaklar(c).length > 0);
 
 // 3272-2 (Atölye şartı): onay geri alma ve iptal dokunulmamış emri kilitlemez; talebi ya da tamamlanmış hazırlığı olan emir sessiz geçmez.
 const UYARI_METNI: Record<SiparisAcilisiUyarisi, string> = { talep: 'malzeme talebi var', hazirlik: 'hazırlık maddesi tamamlanmış' };

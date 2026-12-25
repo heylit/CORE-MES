@@ -240,6 +240,7 @@ describe('4850 SmartES bağını koparıp baştan alma (gerçek PostgreSQL, saht
     for (const b of [...smartesBaglari(), ...uretimEmirleriBaglari().filter((x) => x.ad.endsWith('SmartES bağını koparma'))]) { assert.ok(!b.eksik, b.ad); b.kur(); }
     sahte = await sahteSmartesAc();
     for (const a of ['smartes.baglanti', 'smartes.sayim-aktarimi', 'smartes.is-emri-senkronu', 'smartes.kalite-ambar-okumasi']) await ayar(a, true);
+    await ayar('smartes.gonderim-kipi', 'otomatik');
     await ayar('smartes.yeni-emir-sahibi', 'smartes');
     await ortam.sahip.sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");
     await ata('kullanici', onayciId, 'ORN-OP1');

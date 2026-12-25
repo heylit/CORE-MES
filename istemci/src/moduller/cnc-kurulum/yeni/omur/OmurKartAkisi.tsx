@@ -1,3 +1,4 @@
+import { magazinGirildi } from '../secici.ts';
 import { useCallback, useEffect, useRef } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { useAkisKaydirma } from '../akis-kaydirma.ts';
@@ -118,7 +119,7 @@ export function OmurKartAkisi({ cark }: { cark: AkisCarki }) {
             </header>
             {on && (
               <div className="tc-cy-ka-kartlar" data-kartlar role="group" aria-label={`${d.title} takımları`}>
-                {d.cards.length === 0 && <span className="tc-cy-ka-satir-not">Bu grupta takım yok.</span>}
+                {d.cards.length === 0 && <span className="tc-cy-ka-satir-not">{!d.depot && !magazinGirildi(d.m) ? 'Bu tezgâhın magazini girilmedi.' : 'Bu grupta takım yok.'}</span>}
                 {d.cards.map((c, k) => (
                   <button
                     key={c.id} type="button" className="tc-cy-ka-kart" data-st={durumu(c)} data-odak={k === sel ? '1' : undefined} aria-pressed={k === sel}

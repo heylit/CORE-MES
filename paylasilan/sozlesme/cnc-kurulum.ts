@@ -22,6 +22,9 @@ export const kayitSemasi = z.object({
   bicim: z.enum(DEGER_BICIMLERI),
   deger: z.unknown(),
   surum: z.number().int(),
+  // Yalnız durum kaydında: atölyenin ortak alanlarının ve ekrandaki iş emri kurulumunun ayrı sürümleri (null: henüz yazılmadı).
+  ortakSurum: z.number().int().nullable().optional(),
+  emirSurum: z.number().int().nullable().optional(),
 });
 
 export const kayitlarCevabi = z.object({ kayitlar: z.array(kayitSemasi) });
@@ -36,14 +39,23 @@ export const benCevabi = z.object({
   stokKartiBaglayabilir: z.boolean(), emirGorebilir: z.boolean(),
 });
 
+// Yazma ekranda görünen iş emrini taşır (null: seçilmemiş): seçim başka sekmede değiştiyse yazılmaz, kayıt yanlış iş emrine gitmez.
+const gorunenEmir = { isEmriId: z.number().int().positive().nullable().optional(), emirSurum: z.number().int().nullable().optional() };
+const alan = z.union([z.tuple([z.string().min(1).max(200)]), z.tuple([z.string().min(1).max(200), z.string().min(1).max(200)])]);
+
 export const yazGovdesi = z.object({
   anahtar,
   bicim: z.enum(DEGER_BICIMLERI),
   deger: z.unknown().refine((d) => d !== undefined, 'Değer zorunlu.'),
   // Kayıt bu sürümde değilse yazma olmaz (null: kayıt hiç yoksa). Ortak kayıtta başkasının yazdığının üstüne yazılmaz.
   beklenenSurum: z.number().int().nullable(),
-});
-export const yazCevabi = z.object({ kayit: kayitSemasi });
+  ...gorunenEmir,
+  // Durum kaydında, ortak alanların ekranın gördüğü sürümü ve ekranın değiştirdiği alanlar: yalnız bunlar yazılır, başkasının
+  // değiştirdiği öteki alanlar kalır. Verilmezse durum bütünüyle beklenenSurum'da olmalıdır.
+  ortak: z.object({ surum: z.number().int().nullable(), alanlar: z.array(alan).max(5000) }).optional(),
+}).refine((g) => g.ortak === undefined || g.isEmriId !== undefined, 'Alan alan yazmada iş emri gerekir.');
+// baskasi: ekranın gördüğü sürümden sonra başkasının değiştirdiği ortak alanlar ve güncel değerleri (deger yoksa alan kalktı).
+export const yazCevabi = z.object({ kayit: kayitSemasi, baskasi: z.array(z.object({ alan, deger: z.unknown() })).optional() });
 
 export const silGovdesi = z.object({ anahtar, beklenenSurum: z.number().int() });
 export const silCevabi = z.object({ silindi: z.boolean() });
@@ -75,8 +87,10 @@ export const emirlerCevabi = z.object({ emirler: z.array(emirSecenegiSemasi) });
 export const EMIR_ANLIK_ONEKI = `${EMIR_ANAHTARI}.`;
 export const IS_EMRI_ANLIK_ONEKI = `${EMIR_ANLIK_ONEKI}is-emri.`;
 export const SECIM_ANAHTARI = `${ANAHTAR_ONEKI}secim`;
+// Seçim kişiye göredir; hiç seçmemiş kişi (hazırlık onaylayan seçemez) son seçilen iş emrini görür.
+export const KISI_EMRI_ONEKI = `${EMIR_ANLIK_ONEKI}kisi.`;
 // beklenenSurum prototip durumunun sürümüdür (null: durum hiç yazılmadı); emir seçimi durumu değiştirir.
-export const emirSecGovdesi = z.object({ isEmriId: z.number().int().positive(), beklenenSurum: z.number().int().nullable() });
+export const emirSecGovdesi = z.object({ isEmriId: z.number().int().positive(), beklenenSurum: z.number().int().nullable().optional() });
 export const emirSecCevabi = z.object({ emir: emirSecenegiSemasi });
 
 // Hazırlık adımlarının sunucudaki onay defteri: her adımın geçerli onayını kimin, ne zaman verdiği. `imza` prototipin adım
@@ -92,6 +106,7 @@ export const hazirlikOnayGovdesi = z.object({
   }),
   // Onaylayıcı kayıt açamaz: kayıt var olmalı ve bu sürümde olmalı.
   beklenenSurum: z.number().int(),
+  ...gorunenEmir,
 });
 
 export const hazirlikOnayiSemasi = z.object({
@@ -103,9 +118,12 @@ export const hazirlikOnayiSemasi = z.object({
 });
 // "Kurulum tamam": seçili emirde kurulumu kimin ne zaman tamamladığı. gecerli, tamamlandıktan sonra seçimler değiştiyse yanlıştır.
 export const kurulumDurumuSemasi = z.object({ kisi: kisiSemasi, zaman: z.string(), gecerli: z.boolean() });
-export const hazirlikCevabi = z.object({ onaylar: z.array(hazirlikOnayiSemasi), kurulum: kurulumDurumuSemasi.nullable() });
+// istasyon: seçili iş emrinin o anki istasyonu (seçimden sonra değişmiş olabilir); iş emri yoksa ya da artık açık değilse null.
+export const hazirlikCevabi = z.object({
+  onaylar: z.array(hazirlikOnayiSemasi), kurulum: kurulumDurumuSemasi.nullable(), istasyon: z.object({ id: z.number().int(), ad: z.string() }).nullable(),
+});
 // Kişi kendi gördüğü durumu tamamlar: durum bu sürümde değilse kayıt olmaz.
-export const kurulumTamamGovdesi = z.object({ beklenenSurum: z.number().int() });
+export const kurulumTamamGovdesi = z.object({ beklenenSurum: z.number().int(), ...gorunenEmir });
 export const kurulumTamamCevabi = z.object({ kurulum: kurulumDurumuSemasi });
 
 // Takım değişimi ve kullanım düzeltmesi (cnc-kurulum.takim-degistir): kurulumda seçili iş emrinin istasyonunda yüklü takıma
@@ -118,6 +136,7 @@ export const takimOlaylariGovdesi = z.object({
     z.object({ tur: z.literal('degisim'), ...takimCebi }),
     z.object({ tur: z.literal('duzeltme'), ...takimCebi, farkDk: kullanimFarki, farkAdet: kullanimFarki }),
   ])).min(1).max(120),
+  isEmriId: gorunenEmir.isEmriId,
 });
 // yazilan: deftere giren olay sayısı (yüklü olmayan cep ve değişmeyen düzeltme yazılmaz).
 export const takimOlaylariCevabi = z.object({ yazilan: z.number().int().nonnegative() });
@@ -127,7 +146,7 @@ export const takimOlaylariCevabi = z.object({ yazilan: z.number().int().nonnegat
 // elle azaltma) stoktan düşer (164 b); artış stoğa girmez (giriş Stok ekranından).
 export const KUTUPHANE_KIMLIGI = /^[A-Za-z0-9_.-]{1,64}$/;
 const kutuphaneKimligi = z.string().regex(KUTUPHANE_KIMLIGI, 'Geçersiz kütüphane kimliği.');
-export const stokDusGovdesi = z.object({ kimlik: kutuphaneKimligi, miktar: z.number().int().min(1).max(10000) });
+export const stokDusGovdesi = z.object({ kimlik: kutuphaneKimligi, miktar: z.number().int().min(1).max(10000), isEmriId: gorunenEmir.isEmriId });
 export const stokDusCevabi = z.object({ hareketSayisi: z.number().int().nonnegative() });
 export const stokKartlariSorgusu = z.object({ metin: z.string().trim().max(100).optional(), sayfa: z.coerce.number<number>().int().min(1).max(10000).prefault(1) });
 export const stokKartiSemasi = z.object({ malzemeId: z.number().int(), kod: z.string(), ad: z.string().nullable(), birim: z.string().nullable() });
@@ -159,7 +178,8 @@ export const tezgahSemasi = z.object({
   makineId: z.number().int(), kod: z.string(), ad: z.string(), istasyonId: z.number().int().nullable(), aktif: z.boolean(), ayar: tezgahAyariSemasi.nullable(),
   surum: z.number().int().nonnegative(),
 });
-export const tezgahlarCevabi = z.object({ tezgahlar: z.array(tezgahSemasi) });
+// calisanMakineler: üretimde şu an açık çalışması olan makineler (yalnız kimlik; iş bilgisi verilmez).
+export const tezgahlarCevabi = z.object({ tezgahlar: z.array(tezgahSemasi), calisanMakineler: z.array(z.number().int()) });
 export const tezgahParametresi = z.object({ makineId: z.coerce.number<number>().int().positive().max(2147483647) });
 export const tezgahAyarGovdesi = tezgahAyariSemasi.extend({ beklenenSurum: z.number().int().min(0).max(2147483647) })
   .refine((g) => g.canliDevir === null || g.canliTakim === true, { message: 'Canlı takım devri yalnız canlı takımlı tezgâhta girilir.', path: ['canliDevir'] });

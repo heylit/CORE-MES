@@ -37,8 +37,10 @@ export interface RotaEkrani {
   gunSaati: (wcId: string | null) => number;
   // Operasyon paletini açar; eklenecek yer seçimden gelir (seçili adımın ardı ya da adimEkle seçiminin sonraId'si).
   paletAc: () => void;
-  // Başka ürünün rotasından adım alma penceresini açar.
+  // Şablon ya da üründen adım ekleme penceresini açar.
   urundenAc: (urunId: string) => void;
+  // Rotayı Excel dosyasından alma penceresini açar (5089).
+  exceldenAc: (urunId: string) => void;
   // 2558 b/9: odak kipi. Odaktaki adım ortalanır ve yakınlaşır, öteki adımlar solar; Düzenleme paneli onun için açılır. null: odak yok.
   odak: { urunId: string; adimId: string } | null;
   odakla: (o: { urunId: string; adimId: string } | null) => void;

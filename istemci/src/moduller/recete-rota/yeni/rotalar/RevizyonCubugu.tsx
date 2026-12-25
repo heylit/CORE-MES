@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Dugme, Menu, OnayPenceresi, Simge, Tablo, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
+import { AramaliSecim, Dugme, Menu, OnayPenceresi, Simge, Tablo, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { GecmisDugmesi } from '../../../denetim/disari.ts';
 import { tarih } from '../bicim.ts';
 import {
@@ -36,7 +36,7 @@ function KayitHatasiEylemleri({ duzen, urunId }: { duzen: RotaDuzeni; urunId: st
 // Revizyon çubuğu (bugünkü ekranın revBar'ı): gösterilen revizyon, onay akışı, fark, geçmiş ve kopyalama.
 // Şablon işleri UrunVeRotalar'dandır; panelDugmesi yalnız şema ve tabloda (yatay hatta düzenleme alanı alttadır).
 export interface Duzenleme {
-  urundenAl: (() => void) | null; sablonEkle: (() => void) | null; sablonSakla: (() => void) | null; panelDugmesi: ReactNode;
+  kaynakEkle: (() => void) | null; exceldenEkle: (() => void) | null; sablonSakla: (() => void) | null; panelDugmesi: ReactNode;
 }
 
 // 4878: üst alan iki satırdır; tek satırda ürün adı ve düğme adları sığmıyordu. bas ürün seçimi, son emir düğmesi (ilk satır); alt
@@ -120,8 +120,8 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
     { anahtar: 'gecmis', baslik: `Revizyonlar ve geçmiş (${String(revs.length)})`, simge: 'clock', sec: () => { setPanel('gecmis'); } },
     ...(rotalar.ayarAc ? [{ anahtar: 'ayar', baslik: 'Rotanın adı ve emir türleri', simge: 'edit' as const, sec: rotalar.ayarAc }] : []),
     ...(fark.length > 0 ? [{ anahtar: 'fark', baslik: `Yürürlükteki ile farkı (${String(fark.length)})`, simge: 'list' as const, sec: () => { setPanel('fark'); } }] : []),
-    ...(duzenleme?.urundenAl ? [{ anahtar: 'urunden-al', baslik: 'Başka üründen adım al', simge: 'layers' as const, sec: duzenleme.urundenAl }] : []),
-    ...(duzenleme?.sablonEkle ? [{ anahtar: 'sablon-ekle', baslik: 'Şablondan ekle', simge: 'route' as const, sec: duzenleme.sablonEkle }] : []),
+    ...(duzenleme?.kaynakEkle ? [{ anahtar: 'kaynak-ekle', baslik: 'Şablon ya da üründen ekle', simge: 'layers' as const, sec: duzenleme.kaynakEkle }] : []),
+    ...(duzenleme?.exceldenEkle ? [{ anahtar: 'excelden', baslik: "Bu rotayı Excel'den yükle ya da indir", simge: 'file' as const, sec: duzenleme.exceldenEkle }] : []),
     ...(duzenleme?.sablonSakla ? [{ anahtar: 'sablon-sakla', baslik: 'Şablon olarak sakla', simge: 'check' as const, sec: duzenleme.sablonSakla }] : []),
     ...(yeniTaslakAcilir ? [{ anahtar: 'yeni-taslak', baslik: `Rev ${V.no}'dan yeni taslak aç`, simge: 'plus' as const, sec: () => { void duzen.yeniTaslak(urunId, V); } }] : []),
     ...(yetki.rotaYaz && (O || taslak) && revs.length > 0
@@ -321,13 +321,11 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
         <div className="tc-rr1-rv-panel">
           <p className="tc-rr1-ipucu">Gösterilen revizyon ({V ? `Rev ${V.no}` : 'taslak'}) başka bir ürüne taslak revizyon olarak kopyalanır; orada değiştirip onaylarsın.</p>
           <div className="tc-rr1-rv-row">
-            <select className="tc-rr1-secim" value={hedef} aria-label="Hedef ürün" onChange={(e) => { setHedef(e.target.value); }}>
-              <option value="">Seç…</option>
-              {[...h.malzeme.values()].filter((x) => x.id !== urunId && rotaSahibiOlur(x, duzen.adimlar(x.id).length, duzen.revler(x.id).length)).map((x) => (
-                <option key={x.id} value={x.id}>{x.code} {x.name}{duzen.adimlar(x.id).length ? ' (rotası var, yeni revizyon olur)' : ''}</option>
-              ))}
-            </select>
-            <Dugme tur="birincil" onClick={() => { if (duzen.kopyala(urunId, hedef)) { setPanel(null); urunSec(hedef); r.kokSec(hedef); } }}>Kopyala ve aç</Dugme>
+            <AramaliSecim etiket="Hedef ürün" deger={hedef} sec={setHedef} yerTutucu="Ürün seç"
+              secenekler={[...h.malzeme.values()].filter((x) => x.id !== urunId && rotaSahibiOlur(x, duzen.adimlar(x.id).length, duzen.revler(x.id).length))
+                .sort((x, y) => x.code.localeCompare(y.code, 'tr'))
+                .map((x) => ({ deger: x.id, baslik: `${x.code} ${x.name}`, ...(duzen.adimlar(x.id).length ? { alt: 'rotası var, yeni revizyon olur' } : {}) }))} />
+            <Dugme tur="birincil" disabled={hedef === ''} onClick={() => { if (duzen.kopyala(urunId, hedef)) { setPanel(null); urunSec(hedef); r.kokSec(hedef); } }}>Kopyala ve aç</Dugme>
           </div>
           <p className="tc-rr1-ipucu">Listede olmayan malzeme Malzeme Kataloğu&apos;nda açılır; kart onaylanınca burada seçilebilir.</p>
         </div>

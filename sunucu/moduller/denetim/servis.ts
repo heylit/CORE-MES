@@ -106,7 +106,7 @@ export async function kayitListesi(db: Db, sorgu: KayitListesiSorgusuCikti): Pro
     say: (ust) => sorgular.kayitSay(db, s, ust),
     sayimSiniri: SAYIM_SINIRI,
     satirlar: async (dilim) => {
-      const ham = await sorgular.kayitlar(db, s, dilim);
+      const ham = await sorgular.kayitlar(db, s, sorgu, dilim);
       const adlar = await kisiAdlari(db, ham.flatMap((k) => (k.kisi_id === null ? [] : [k.kisi_id])));
       return ham.map((k) => ({
         id: k.id, zaman: k.zaman, kisiId: k.kisi_id, kisiAd: k.kisi_id === null ? null : adlar.get(k.kisi_id) ?? null,
@@ -138,7 +138,7 @@ export async function degisiklikListesi(db: Db, sorgu: DegisiklikListesiSorgusuC
     say: (ust) => sorgular.degisiklikSay(db, s, ust),
     sayimSiniri: SAYIM_SINIRI,
     satirlar: async (dilim) => {
-      const ham = await sorgular.degisiklikler(db, s, dilim);
+      const ham = await sorgular.degisiklikler(db, s, sorgu, dilim);
       const adlar = await kisiAdlari(db, ham.flatMap((d) => (d.kisi_id === null ? [] : [d.kisi_id])));
       const etiketler = await kayitEtiketleri(db, ham);
       return ham.map((d, i) => ({

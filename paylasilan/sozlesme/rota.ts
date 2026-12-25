@@ -207,6 +207,21 @@ export const AZAMI_SABLON_ADI = 120;
 export const sablonParametresi = z.object({ id: yolKimligi });
 export const AZAMI_SABLON_ACIKLAMASI = 500;
 export const AZAMI_ONERI_SOZCUGU = 20;
+// Şablon adımının kendi değerleri (5089): boş alan rota açılırken operasyon kataloğundan gelir. Makine varsa istasyon makineninkidir.
+const SABLON_DEGERI = {
+  istasyonId: KIMLIK.nullable(), makineId: KIMLIK.nullable(), fason: z.boolean(), fasonFirmaId: KIMLIK.nullable(),
+  terminGun: z.number().int().min(1, 'Termin en az 1 gün.').max(AZAMI_TERMIN_GUN, `Termin en çok ${AZAMI_TERMIN_GUN} gün.`).nullable(),
+  hazirlikDk: sure(99_999).nullable(), ayarDk: sure(99_999).nullable(),
+  // Saklanan basamağa yuvarlanınca sıfıra düşen süre alınmaz.
+  islemSuresiDk: z.number().min(0.0001, 'İşlem süresi sıfırdan büyük olmalı.').max(99_999).nullable(),
+  degisimSuresiDk: sure(99_999).nullable(),
+  beklemeDk: z.number().min(0.0001, 'Bekleme süresi sıfırdan büyük olmalı.').max(99_999, 'Bekleme en çok 99.999 dk olabilir.').nullable(),
+  bagimlilik: bagimlilik.nullable(),
+  devirAdedi: z.number().int().positive('Devir adedi sıfırdan büyük olmalı.').max(TAM_SAYI_UST).nullable(),
+  firePayiYuzde: z.number().min(0).max(95, 'Fire payı en çok %95 olabilir.').nullable(),
+  cevrimdeParca: z.number().int('Çevrimde parça tam sayı olmalı.').min(1, 'Çevrimde parça en az 1.').max(1000, 'Çevrimde parça en çok 1000.').nullable(),
+};
+export const sablonAdimDegeri = z.object(SABLON_DEGERI);
 export const sablonYazGovdesi = z.object({
   ad: metin(AZAMI_SABLON_ADI, 'Şablon adı zorunlu.'),
   // 3273 a: verilmezse kayıtlı değer korunur (eklemede boş).
@@ -214,7 +229,13 @@ export const sablonYazGovdesi = z.object({
   // Ürün adında bu sözcüklerden biri geçerse şablon önerilir; büyük-küçük harf ve Türkçe harf farkı karşılaştırmada gözetilmez.
   oneriSozcukleri: z.array(metin(40, 'Öneri sözcüğü boş olamaz.')).max(AZAMI_ONERI_SOZCUGU).optional(),
   // Adımsız şablondan açılan taslak onaya gidemez (ROT-4): şablon en az bir adım taşır.
-  adimlar: z.array(z.object({ operasyonTipiId: KIMLIK, ad: metin(200, 'Adım adı zorunlu.') })).min(1, 'Şablonda en az bir adım olmalı.').max(AZAMI_ADIM),
+  adimlar: z.array(z.object({
+    operasyonTipiId: KIMLIK, ad: metin(200, 'Adım adı zorunlu.'),
+    // Adımın okunan sürümdeki sırası: kayıtlı değer sırayla değil bununla eşleşir. Yeni adım null gönderir.
+    oncekiSira: KIMLIK.nullable().optional(),
+    // Gelmeyen değer kayıtlıyı korur, null siler.
+    deger: sablonAdimDegeri.nullable().optional(),
+  })).min(1, 'Şablonda en az bir adım olmalı.').max(AZAMI_ADIM),
 });
 export const sablonKaydetGovdesi = sablonYazGovdesi.extend({ surum: KIMLIK });
 // Kullanımdan kaldırma ve geri alma (3273 a): kullanılmış şablon silinmez, kullanımdan kalkar.
@@ -413,7 +434,10 @@ export const sablonSemasi = z.object({
   aciklama: z.string().nullable(), oneriSozcukleri: z.array(z.string()), aktif: z.boolean(),
   // Bu şablondan açılan revizyon sayısı ve sonuncusunun açılışı; bağ 3273 göçünden önce tutulmadığı için eski rotalar sayılmaz.
   kullanim: z.object({ revizyon: z.number().int().nonnegative(), son: z.string().nullable() }),
-  adimlar: z.array(z.object({ sira: KIMLIK, operasyonTipi: z.object({ id: KIMLIK, kod: z.string(), ad: z.string(), aktif: z.boolean() }), ad: z.string() })),
+  adimlar: z.array(z.object({ sira: KIMLIK, operasyonTipi: z.object({ id: KIMLIK, kod: z.string(), ad: z.string(), aktif: z.boolean() }), ad: z.string(),
+    // null: adımın kendi değeri yok. Alan yalnız rota okuyana döner.
+    deger: sablonAdimDegeri.nullable().optional(),
+  })),
 });
 export const sablonlarCevabi = z.object({ sablonlar: z.array(sablonSemasi) });
 export const sablonCevabi = z.object({ sablon: sablonSemasi });
@@ -634,6 +658,7 @@ export type OnaylaGovdesi = z.input<typeof onaylaGovdesi>;
 export type KopyalaGovdesi = z.input<typeof kopyalaGovdesi>;
 export type KopyaIsteGovdesi = z.input<typeof kopyaIsteGovdesi>;
 export type KopyaIstegiCevabi = z.output<typeof kopyaIstegiCevabi>;
+export type SablonAdimDegeri = z.output<typeof sablonAdimDegeri>;
 export type SablonYazGovdesi = z.input<typeof sablonYazGovdesi>;
 export type SablonKaydetGovdesi = z.input<typeof sablonKaydetGovdesi>;
 export type SablonDurumGovdesi = z.input<typeof sablonDurumGovdesi>;

@@ -18,7 +18,7 @@ import { TeknikResim, type ResimBelgesi, type TaniBilgisi, type TeknikResimKontr
 import '../../../../ortak/cizim/cizim.css';
 
 // Çizim stüdyosu (cizim-studyosu.ts DrawLabApp): PDF ve 3B okuma ayarlarını dene, tanı katmanıyla önizle, cihaza ya da iş paketine uygula.
-// Kaydedilen çizim (draws) Üretim Terminali Hazırlık › Dokümanlar'da kullanılır. Arkon'un kendi üst çubuğu, teması ve tanıtım verisi yoktur.
+// Kaydedilen çizim (draws) iş paketinin Çizim ve kontrol planı sekmesinde kullanılır. Arkon'un kendi üst çubuğu, teması ve tanıtım verisi yoktur.
 
 type Kip = 'files' | 'view' | 'set';
 type Sekme = 'pdf' | '3d' | 'diag';
@@ -30,9 +30,9 @@ const KATMAN_VARSAYILANI: Katman = { dim: true, table: true, border: true, notes
 const KIPLER: readonly [Kip, string][] = [['files', 'Dosya'], ['view', 'Önizleme'], ['set', 'Ayarlar']];
 const SEKMELER: readonly [Sekme, string][] = [['pdf', 'PDF'], ['3d', '3B model'], ['diag', 'Tanı']];
 const BALON_BOYU: readonly [number, string][] = [[0.8, 'S'], [1, 'M'], [1.25, 'L'], [1.5, 'XL']];
-// Eski LabTop'un sağ ucu: Hazırlık ve operatör ekranına kısayol, saatin altında okuma türü.
+// Eski LabTop'un sağ ucu: üretim tablosu ve operatör ekranına kısayol, saatin altında okuma türü.
 const CIZIM_KISAYOLLARI = [
-  { sayfa: 'hazirlik', simge: 'layers', metin: 'Üretim Terminali Hazırlık' },
+  { sayfa: 'hazirlik', simge: 'grid', metin: 'Üretim tablosu' },
   { sayfa: 'operator', simge: 'gauge', metin: 'Operatör ekranı', yalnizSimge: true },
 ] as const;
 
@@ -139,7 +139,7 @@ export function CizimStudyosu() {
     if (!w.files.length) return;
     const d = cizimKaydi(w, ayarDuzelt(applied), Date.now());
     await depo.DB.put('draws', d); setW((o) => ({ ...o, saved: true, name: d.name })); cizimler.yenile();
-    say('“' + d.name + '” kaydedildi · Üretim Terminali Hazırlık › Dokümanlar\'da hazır');
+    say('“' + d.name + '” kaydedildi · iş paketinin Çizim ve kontrol planı sekmesinde hazır');
   };
   const delDraw = async (d: KayitliCizim) => { await depo.DB.del('draws', d.id); cizimler.yenile(); say('“' + d.name + '” silindi', 'bilgi'); };
   const apply = (fr: boolean) => {
@@ -180,7 +180,7 @@ export function CizimStudyosu() {
     const p = curPkg; if (!p || !send) return;
     await depo.DB.put('pkgs', { ...p, ...paketDegisikligi(p, w, send, ayarDuzelt(applied), Date.now()) });
     depo.Bus.send({ type: 'pkg-draft', id: p.id }); paketler.yenile(); setSend(null);
-    say(p.no + ' paketine aktarıldı · Hazırlıkta terminale gönderince operatöre gider');
+    say(p.no + ' paketine aktarıldı · terminale gönderince operatöre gider');
   };
   const useAll = () => { cihazAyariYaz(yerel, cfg); say('Ayarlar bu cihazda tüm ekranlarda kullanılacak'); };
   const reset = () => setCfg(ayarDuzelt({}));
@@ -335,7 +335,7 @@ export function CizimStudyosu() {
           {w.files.length ? <TeknikResim kontrol={ctl} /> : (
             <div className="tc-ay5-bos">
               <Simge ad="lab" boyut="b" /><b>Çizim stüdyosu</b>
-              <small>Soldan Çizim Merkezi'nden PDF'i ve 3B modeli ekle (ikisi birlikte de olur) ya da bir iş paketini aç. Sağdaki ayarları değiştirip <b>Uygula</b> de: okuma yeniden yapılır, sonucu resim üzerinde renkli kutularla görürsün. <b>Kaydet</b> dediğin çizim Üretim Terminali Hazırlık › Dokümanlar'da hazır olur.</small>
+              <small>Soldan Çizim Merkezi'nden PDF'i ve 3B modeli ekle (ikisi birlikte de olur) ya da bir iş paketini aç. Sağdaki ayarları değiştirip <b>Uygula</b> de: okuma yeniden yapılır, sonucu resim üzerinde renkli kutularla görürsün. <b>Kaydet</b> dediğin çizim iş paketinin Çizim ve kontrol planı sekmesinde hazır olur.</small>
             </div>
           )}
         </section>

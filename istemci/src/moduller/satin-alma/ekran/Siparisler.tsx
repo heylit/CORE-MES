@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
-import type { LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { BilgiListesi, type BilgiSatiri, Dugme, DurumKutusu, Pencere, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Simge, Tablo, YETKI_ADI, type RozetTonu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import type { KayitKaynagi, LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import { BilgiListesi, type BilgiSatiri, Dugme, DurumKutusu, KaynakSuzgeci, Pencere, KilitliSutunNotu, kaynakMi, kaynakSutunu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Simge, Tablo, YETKI_ADI, type RozetTonu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { TopluEylem } from '../../../ortak/arayuz/Tablo.tsx';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
@@ -193,6 +193,7 @@ export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null, yazar 
 }
 
 const EKSIK_YOK: LogoEksigi = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: false, termin: false, diger: false, logodaDegisti: false };
+const kaynagi = (s: ListeSatiri): KayitKaynagi => (logoSatiriMi(s) || s.logo?.logodanAlindi === true ? 'logo' : 'core');
 const satirNo = (s: ListeSatiri): string => (logoSatiriMi(s) ? logoBelgeNo(s) : siparisEtiketi(s) || s.talepNo);
 
 // 4763: ?logo=<Logo kayıt no> henüz sipariş olmamış belgenin sayfasıdır.
@@ -204,6 +205,7 @@ export function Siparisler() {
 function SiparisListesi() {
   const [bolum, bolumYaz] = useState<Bolum>('acik');
   const [ara, araYaz] = useState('');
+  const [kaynak, kaynakYaz] = useState<KayitKaynagi | ''>('');
   const [siralama, siralamaYaz] = useState<Siralama | null>(ILK_SIRALAMA);
   const bugun = todayStr();
   const hepsi = siparisListesi(bugun);
@@ -279,6 +281,7 @@ function SiparisListesi() {
   ];
   const aranan = norm(ara.trim());
   const liste = bolumunSatirlari(bolum, uyar)
+    .filter((s) => kaynak === '' || kaynagi(s) === kaynak)
     .filter((s) => !aranan || (logoSatiriMi(s) ? logoAranan(s) : norm([s.orderNo, s.poNo, s.tedarikci, s.talepNo, s.talepAdi, s.proje?.kod ?? '', s.proje?.ad ?? '', s.kalemAdlari].join(' '))).includes(aranan))
     .sort(varsayilanSira);
 
@@ -290,11 +293,8 @@ function SiparisListesi() {
     {
       anahtar: 'no', baslik: 'Sipariş no', mono: true, sirala: true, sabit: 'sol', kirilmaz: true, csv: (s) => siparisEtiketi(s),
       // Onaylanmış, verilmemiş kararda numara yok: yerinde siparişi veren düğme (talebin Sipariş adımı, kurallar aynen).
-      // 4419: Logo'dan alınan siparişin kaynağı numaranın altında kalır (Logo sütunu dar ekranda dışarıda kalır); rozet değil yazı,
-      // yapışık sütun dar ekranda rozeti harf ortasından böler (kayan-tablo.css).
       // 4547: onaylanmış, verilmemiş kararın "Siparişi ver" düğmesi İşlem sütunundadır; numarası yoktur.
-      hucre: (s) => (s.logo?.logodanAlindi ? <span className="sa-ekran-govde"><span>{s.orderNo || null}</span><small className="sa-sp-kaynak">Logo'dan alındı</small></span>
-        : (s.orderNo || null)),
+      hucre: (s) => s.orderNo || null,
     },
     { anahtar: 'tarih', baslik: 'Sipariş tarihi', sirala: true, kirilmaz: true, kartta: true, csv: (s) => s.siparisTarihi, suzgecMetni: (s) => (s.siparisTarihi ? fmtDate(s.siparisTarihi) : null),
       hucre: (s) => (s.siparisTarihi ? fmtDate(s.siparisTarihi) : null) },
@@ -400,6 +400,7 @@ function SiparisListesi() {
     anahtar: 'eksik', baslik: 'Eksik', sirala: true, bossaGizle: true, kirilmaz: true, kartta: true, csv: (s) => eksikHucreMetni(eksigi(s)) ?? '',
     hucre: (s) => (logoSatiriMi(s) ? (s.logoKalemi === undefined ? eksikHucresi(s) : logoHucresi('eksik', s)) : s.kalemi ? null : eksikHucresi(s)),
   };
+  const kaynakSut: Sutun<ListeSatiri> = { ...kaynakSutunu<ListeSatiri>((s) => ((logoSatiriMi(s) ? s.logoKalemi : s.kalemi) ? null : kaynagi(s))), sirala: true };
   const belgePdfDugmesi = (b: LogoSatiri): ReactNode => (b.logoKalemi !== undefined ? null : (
     <span className="sa-sp-belge">
       <Dugme simge="file" aria-label={`${satirNo(b)} eksik belge PDF`} title="Eksik belge (PDF); tedarikçiye gönderilmez" onClick={(e) => { e.stopPropagation(); belgeYaz(b); }} />
@@ -414,15 +415,16 @@ function SiparisListesi() {
       hucre: (r) => (logoSatiriMi(r) ? (x.anahtar === 'pdf' ? belgePdfDugmesi(r) : logoHucresi(x.anahtar, r))
         : r.kalemi ? (kalemHucresi[x.anahtar]?.(r.kalemi) ?? null) : hucre(r)),
     };
-    return x.anahtar === 'ted' ? [s, eksikSutunu] : [s];
+    return x.anahtar === 'ted' ? [s, eksikSutunu] : x.anahtar === 'no' ? [s, kaynakSut] : [s];
   });
   // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); Sipariş sütunu solda yapışık kalır.
   const izgara = useSaIzgara('satin-alma-siparisler', sutunlar, {
-    simdiki: () => ({ bolum, ara, siralama }),
+    simdiki: () => ({ bolum, ara, kaynak, siralama }),
     uygula: (d) => {
       // Logo okuması kapalıyken "Logo'da fark" seçeneği yoktur; o değeri taşıyan eski görünüm seçimi bozmasın.
       if (typeof d.bolum === 'string' && [...bolumler, ...LOGO_BOLUMLERI].some(([k]) => k === d.bolum)) bolumYaz(d.bolum as Bolum);
       if (typeof d.ara === 'string') araYaz(d.ara);
+      kaynakYaz(kaynakMi(d.kaynak) ? d.kaynak : '');
       if (d.siralama === null) siralamaYaz(null);
       else if (typeof d.siralama === 'object' && typeof (d.siralama as Siralama).alan === 'string') siralamaYaz(d.siralama as Siralama);
     },
@@ -485,6 +487,7 @@ function SiparisListesi() {
         bosMesaj={hepsi.length + belgeler.length === 0 ? 'Henüz verilmiş sipariş yok.' : 'Bu süzgece uyan sipariş yok.'}
         arac={{
           arama: { deger: ara, degistir: araYaz, etiket: 'Siparişlerde ara', yerTutucu: 'No, tedarikçi, talep, proje, kalem' },
+          sol: <KaynakSuzgeci dardaPencerede secili={kaynak} sec={kaynakYaz} />,
           csv: { ad: 'siparisler', satirlar: gorunen },
           gorunum: { anahtar: 'satin-alma-siparisler', gruplar: GRUPLAR, varsayilanGrup: 'yok' },
           // 4547: durum çipleri sayısıyla (Talepler gibi); tedarikçi süzgeci Tedarikçi sütununun başlık menüsünde.

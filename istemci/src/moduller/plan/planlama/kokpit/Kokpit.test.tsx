@@ -1293,8 +1293,17 @@ describe('Kokpit', () => {
       expect(secili('2.20')).toBe(true);
     });
 
+    // jsdom :focus-visible'ı tuş olayına bağlar; test odağı klavyeden gelmiş sayar.
+    const klavyeyle = (c: HTMLElement): HTMLElement => {
+      vi.spyOn(c, 'matches').mockImplementation((q) => q === ':focus-visible' || Element.prototype.matches.call(c, q));
+      return c;
+    };
     it('Enter ile açılan kartın odağı kartın içine geçer; Esc odağı çubuğa geri verir', () => {
       acSecimli();
+      // Yerleşim ölçülmezse çubuk görünmüyor sayılır, kart gizli kalır ve odak alamaz.
+      vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1000);
+      vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function kutu(this: HTMLElement) { return new DOMRect(0, 0, this.classList.contains('tc-pyq-bas') ? 100 : 900, 500); });
       const c = cubuk('3.10');
       c.focus();
       fireEvent.click(c, { detail: 0 });
@@ -1321,7 +1330,7 @@ describe('Kokpit', () => {
 
     it('klavye odağı çubuğa gelince ipucu hemen çıkar, odak gidince kalkar', () => {
       acSecimli();
-      const c = cubuk('3.10');
+      const c = klavyeyle(cubuk('3.10'));
       act(() => { c.focus(); });
       expect(ipucu()?.textContent).toBe(c.getAttribute('aria-label'));
       act(() => { c.blur(); });
@@ -1330,7 +1339,7 @@ describe('Kokpit', () => {
 
     it('kart açıkken ipucu çıkmaz; kart kapanınca yeniden çıkar', () => {
       acSecimli();
-      const c = cubuk('3.10');
+      const c = klavyeyle(cubuk('3.10'));
       fireEvent.click(c);
       expect(kart()).not.toBeNull();
       act(() => { c.focus(); });

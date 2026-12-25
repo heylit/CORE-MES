@@ -286,17 +286,25 @@ describe('4247 a: gruptaki siparişin Logo hücresi grubun durumunu ve grup fiş
 
 
 describe("4419: Logo'dan alınan siparişin liste rozeti", () => {
-  it("Logo'dan alınan sipariş numarasının altında \"Logo'dan alındı\", Logo sütununda kaydı; CORE'un gönderdiği bugünkü gibi", () => {
+  it("Logo'dan alınan sipariş \"Kaynak\" sütununda işaretli, Logo sütununda kaydı; CORE'un gönderdiği sipariş CORE kaynaklı; süzgeç ayırır, basılı çip yeniden basınca kalkar (5050)", () => {
     const alinan = siparisli('f', 'ORN-SP-6', 16, 'fa', { logo: { ...gonderilmis, kayitNo: 'ORN-L6', logodanAlindi: true } });
     S.requests = { ...S.requests, [alinan.id]: alinan };
     bump();
     ciz(['satin-alma.oku']);
     const satir = (no: string) => (screen.getAllByText(no)[0]!.closest('[role="row"]') ?? screen.getAllByText(no)[0]!.closest('tr')) as HTMLElement;
-    expect(within(satir('ORN-SP-6')).getByText("Logo'dan alındı")).toBeTruthy();
-    expect(within(satir('ORN-SP-6')).getAllByText("Logo'dan alındı")).toHaveLength(1);
+    const kaynak = (no: string) => satir(no).querySelector('td[data-sutun="kaynak"]')?.textContent;
+    expect([kaynak('ORN-SP-6'), kaynak('ORN-SP-5')]).toEqual(["Logo'dan", 'CORE']);
+    expect(satir('ORN-SP-6').querySelector('td[data-sutun="no"]')?.nextElementSibling?.getAttribute('data-sutun')).toBe('kaynak');
     // 4438: Logo kaydı rozete basınca açılan pencerede.
     fireEvent.click(satir('ORN-SP-6').querySelector('.sa-sp-logo-dugme')!);
     expect(screen.getByRole('dialog').textContent).toContain('ORN-L6');
-    expect(within(satir('ORN-SP-5')).queryByText("Logo'dan alındı")).toBeNull();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kapat' }));
+    const cip = (ad: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Kaynak' })).getByRole('button', { name: ad }));
+    cip("Logo'dan gelen");
+    expect([screen.queryAllByText('ORN-SP-6').length > 0, screen.queryAllByText('ORN-SP-5').length > 0]).toEqual([true, false]);
+    cip("CORE'da açılan");
+    expect([screen.queryAllByText('ORN-SP-6').length > 0, screen.queryAllByText('ORN-SP-5').length > 0]).toEqual([false, true]);
+    cip("CORE'da açılan");
+    expect([screen.queryAllByText('ORN-SP-6').length > 0, screen.queryAllByText('ORN-SP-5').length > 0]).toEqual([true, true]);
   });
 });

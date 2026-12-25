@@ -1,15 +1,16 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import type { BenCevabi, KayitlarCevabi, TezgahlarCevabi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
-import { DurumKutusu, Dugme, Sekmeler, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Sekmeler, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useEkranGorunur } from '../../../ortak/rota/kalici.tsx';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { kopruKur } from '../kopru.ts';
-import { durumKur, useCncSurum } from './depo.ts';
+import { calisanlariKur } from './ana/ana.ts';
+import { baskasindanAl, durumKur, useCncSurum } from './depo.ts';
 import { DURUM_ANAHTARI } from './durum.ts';
 import { closeDefs, gorunumAdresi, openDefs, useGorunum, useTanimlar, type Gorunum } from './gorunum.ts';
-import { KayitYazici } from './kayit.ts';
+import { KayitYazici, type KayitDurumu } from './kayit.ts';
 import { CizimModuSecici, sahneAlaniKur } from './sahne/Sahne.tsx';
 import { tezgahlariKur, tezgahYok } from './secici.ts';
 import { GORUNUM_KAYITLARI } from './sekmeler.ts';
@@ -23,6 +24,9 @@ import './cnc-yeni.css';
 const OKUMA_ISLEMLERI = ['sayfa.cnc-kurulum', 'cnc-kurulum.oku', 'cnc-kurulum.yaz'];
 // Görünüm şeridine dokunmak eylem sayılmaz: yalnız bakan kişi kayıt yazmaz.
 const SERIT = 'data-cnc-serit';
+
+const KAYIT_METNI: Record<KayitDurumu, string> = { kaydediliyor: 'Kaydediliyor', kaydedildi: 'Kaydedildi', kaydedilmedi: 'Kaydedilmedi' };
+const KAYIT_SIMGESI = { kaydediliyor: 'clock', kaydedildi: 'check', kaydedilmedi: 'alert' } as const;
 
 interface Acilis { yetki: CncYetkisi; kayitlar: KayitlarCevabi; tezgahlar: TezgahlarCevabi['tezgahlar'] }
 
@@ -44,6 +48,7 @@ export function CncYeni() {
   const maliyetGorur = kullanici?.islemler.includes('finans.maliyet-oku') ?? false;
   const gecmisGorebilir = kullanici?.islemler.includes('cnc-kurulum.oku') ?? false;
   const [gecmisAcik, gecmisAcikYaz] = useState(false);
+  const [kayitDurumu, kayitDurumuYaz] = useState<KayitDurumu | null>(null);
 
   useEffect(() => {
     if (!kullanici || !girebilir) return undefined;
@@ -54,7 +59,7 @@ export function CncYeni() {
         const [ben, kayitlar, tezgahlar] = await Promise.all([
           api.get<BenCevabi>('/cnc-kurulum/ben'),
           api.get<KayitlarCevabi>('/cnc-kurulum/kayitlar'),
-          api.get<TezgahlarCevabi>('/cnc-kurulum/tezgahlar').then((c) => c.tezgahlar),
+          api.get<TezgahlarCevabi>('/cnc-kurulum/tezgahlar').then((c) => { calisanlariKur(c.calisanMakineler); return c.tezgahlar; }),
         ]);
         if (!bitti) setAcilis({ yetki: yetkiKur(ben, maliyetGorur), kayitlar, tezgahlar });
       } catch (e) {
@@ -71,13 +76,13 @@ export function CncYeni() {
     const { yetki, kayitlar } = acilis;
     const degerler = yerelDegerler(kayitlar);
     const yenidenKur = (hedef: Gorunum = 'setup'): void => {
-      setAcilis(null); setDeneme((d) => d + 1); git(hedef);
+      setAcilis(null); kayitDurumuYaz(null); setDeneme((d) => d + 1); git(hedef);
     };
     const isle = kopruKur(yetki.saltOnay, degerler[DURUM_ANAHTARI]?.deger, (g) => { yenidenKur(g === 'lib' ? 'lib' : 'setup'); },
-      yetki.takimDegistirebilir, yetki.stokDusebilir);
+      yetki.takimDegistirebilir, yetki.stokDusebilir, (ileti) => { bildir('hata', ileti); });
     const y = new KayitYazici({
-      isle, yazabilir: yetki.yazabilir || yetki.hazirlikOnaylayabilir, maliyetGorur: yetki.maliyetGorur, onek: ONEK, emirAnahtari: EMIR,
-      uyar: (ileti) => { bildir('hata', ileti); }, yazildi: kayitYazildi,
+      isle, yazabilir: yetki.yazabilir || yetki.hazirlikOnaylayabilir, maliyetGorur: yetki.maliyetGorur, onek: ONEK, emirAnahtari: EMIR, durumAnahtari: DURUM_ANAHTARI,
+      uyar: (ileti) => { bildir('hata', ileti); }, yazildi: kayitYazildi, baskasi: baskasindanAl, kayitDurumu: kayitDurumuYaz,
     }, degerler);
     baglantiKur({ yetki, isle, yazici: y });
     tezgahlariKur(acilis.tezgahlar);
@@ -143,6 +148,9 @@ export function CncYeni() {
           )}
           {!yetki.saltOnay && (
             <Dugme simge="edit" onClick={() => { openDefs(); }} title="Tezgâh ve malzeme tanımları">Tanımlar</Dugme>
+          )}
+          {kayitDurumu !== null && (
+            <span className="tc-cy-kayit" data-durum={kayitDurumu} role="status"><Simge ad={KAYIT_SIMGESI[kayitDurumu]} boyut="k" />{KAYIT_METNI[kayitDurumu]}</span>
           )}
         </div>
         <div className="tc-cy-gorunum" ref={alan}>

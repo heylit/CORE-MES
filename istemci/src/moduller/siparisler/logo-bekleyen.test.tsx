@@ -264,7 +264,7 @@ describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
     const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.calls[0]!;
     expect(satirlar).toHaveLength(4);
     const s = (ad: string) => satirlar[0]![basliklar.indexOf(ad)];
-    expect([s('Sipariş'), s('Eksik'), s('Durum'), s('Kalem'), s('Termin')]).toEqual(['SS-2026-0070 (Logo ORN-LS-701) ORN-PO-9', '2 malzeme, firma', 'Eksik belge', '3 kalem', '08.01.2027']);
+    expect([s('Sipariş'), s('Müşteri sipariş no'), s('Eksik'), s('Durum'), s('Kalem'), s('Termin')]).toEqual(['SS-2026-0070 (Logo ORN-LS-701)', 'ORN-PO-9', '2 malzeme, firma', 'Eksik belge', '3 kalem', '08.01.2027']);
     expect(satirlar[1]![basliklar.indexOf('Termin')]).toBe('');
   });
 
@@ -500,5 +500,17 @@ describe('Seçili belgelerin malzemelerini ekle (4763 S5)', () => {
     fireEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Malzemeleri ekle' }));
     expect(await screen.findByText('ORN toplu pencere')).toBeTruthy();
     expect(gelen[0]).toEqual(['ORN-K-1', 'ORN-K-2', 'ORN-K-4']);
+  });
+});
+
+describe('5050: kaydın içinde kaynak', () => {
+  it.each([[true, 1], [false, 0]])('Logo\'dan alınmış sipariş (%s) başlıkta işaretli', async (logodanAlindi, sayi) => {
+    ac('/siparisler/12', FIYATLI, { ayrinti: { ...AYRINTI, logodanAlindi } });
+    await screen.findAllByText(/SS-2026-0012/);
+    expect(screen.queryAllByText("Logo'dan")).toHaveLength(sayi);
+  });
+  it('henüz sipariş olmamış Logo belgesi de aynı işareti taşır', async () => {
+    ac('/siparisler/logo/701', FIYATLI);
+    expect(await screen.findByText("Logo'dan")).toBeTruthy();
   });
 });

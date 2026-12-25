@@ -3,6 +3,7 @@ import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { MakineSeridiCevabi, TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { makineler } from '../istasyonlar/disari.ts';
 import { makineninEmirsizIsi, terminaldekindenBaskaIs } from '../smartes/disari.ts';
+import { operatorUyarisiAcik } from '../uretim-emirleri/disari.ts';
 import { artislar, durusBasi, sonCevrimSaniye } from './deneme-kurallar.ts';
 import { eskiMi } from './kurallar.ts';
 import { sayilmayanProgramlar } from './sayilmayan.ts';
@@ -51,6 +52,7 @@ export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date(
     durumSn: ornek !== null && ornek.durum === ok.durum ? saniye(simdi, ornek.zaman) : null,
     okunduSn: saniye(simdi, ok.okundu),
     eski,
+    okumaUyarisi: (eski || ok.durum === 'baglanti-yok') && await operatorUyarisiAcik(db, 'tezgah-okuma-yok'),
     sonCevrimSn,
     isEmriId: td?.is?.isEmriId ?? null,
     yazilabilir: onayAcik && !tezgahKapali && (td?.fark ?? 0) > 0,

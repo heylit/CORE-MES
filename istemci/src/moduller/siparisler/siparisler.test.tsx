@@ -190,7 +190,11 @@ async function kartSec(ad = 'Deneme Braket', sira = 1) {
 // 4423: kalemin ikincil alanları (termin bağlantısı, üretim çeşidi, takvim, bağlı rozeti) satırın kapalı ayrıntısındadır.
 function ayrintiAc(sira = 1) { fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Kalem ${String(sira)} ayrıntı`) })); }
 
-// 4424: arama sütun başlığındadır; sütun menüsünü açıp süzgeç kutusuna yazar.
+// 5045: arama tablonun üstündeki kutudadır ve sunucuda bütün kayıtlarda arar.
+async function ustteAra(liste: 'Siparişlerde' | 'Tekliflerde', deger: string) {
+  fireEvent.change(await screen.findByRole('searchbox', { name: `${liste} ara` }), { target: { value: deger } });
+}
+// Sütun menüsünü açıp süzgeç kutusuna yazar (yüklü sayfada süzer).
 async function sutunAra(sutun: string, deger: string) {
   fireEvent.click(await screen.findByRole('button', { name: `${sutun} sütunu` }));
   fireEvent.change(screen.getByRole('searchbox', { name: `${sutun} süzgeci` }), { target: { value: deger } });
@@ -256,7 +260,7 @@ describe('Satış siparişleri listesi', () => {
     ac('/siparisler');
     await screen.findByText('SS-2026-0005');
     const satir = within(screen.getAllByRole('row').find((s) => s.textContent?.includes('SS-2026-0005'))!);
-    expect(satir.getByText('Müşteri no: DM-100')).toBeTruthy();
+    expect(satir.getByText('DM-100')).toBeTruthy();
     expect(satir.getByText('Deneme Musteri A')).toBeTruthy();
     expect(satir.getByText('30.10.2026')).toBeTruthy();
     expect(satir.getByText('1.500,00 TRY')).toBeTruthy();
@@ -303,8 +307,7 @@ describe('Satış siparişleri listesi', () => {
     await screen.findByText('SS-2026-0005');
     fireEvent.click(screen.getByRole('tab', { name: 'Onaylı' }));
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/birlesik?') && i.yol.includes('durum=onayli'))).toBe(true));
-    expect(screen.queryByLabelText('Ara')).toBeNull();
-    await sutunAra('Sipariş', 'dm-1');
+    await ustteAra('Siparişlerde', 'dm-1');
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('ara=dm-1'))).toBe(true));
     fireEvent.click(screen.getByRole('tab', { name: 'Tümü' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/birlesik?')).at(-1)!.yol).not.toContain('durum='));
@@ -557,7 +560,7 @@ describe('Satış siparişi ayrıntısı', () => {
     expect(within(tablo).getByText('Taslak')).toBeTruthy();
     expect(within(tablo).getByText('Üretilmez, emir açılmaz')).toBeTruthy();
     expect(within(tablo).getByText('ORN-A-SS_2026_0006-DNM001-26-11-001')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Proje ve emirleri aç' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /emirleri aç|[Pp]roje aç/ })).toBeNull();
   });
 
   it('4323 D3c: "Proje ve emirler" kartı takvimli kalemin teslim aralığını ve satır sayısını, dağıtılamayan kalemin uyarısını gösterir', async () => {
@@ -1135,12 +1138,61 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
     expect(istekler.some((i) => i.yol.startsWith('/projeler'))).toBe(false);
   });
 
-  it('onaylı siparişin projeleri listelenir; siparişten proje açma firmasız gövdeyle gider', async () => {
-    const istekler = sunucuKur(PROJECI, projeler);
+  // Kartın düğmesi eksiğe göre değişir; emirler ve projeler ayrı ayrı verilir.
+  const DOLU_SATIR = { ...ACILIS_SATIRI, emir: { id: 70, no: 'ORN-E1', durum: 'taslak' as const, rotaBekliyor: false } };
+  const ACIK_PROJE = { id: 90, kod: 'PRJ.90', ad: 'Deneme proje', bitis: null };
+  const kart = (acilis: Partial<SiparisAcilisiCevabi>, liste: Proje[]) => (yontem: string, yol: string) => {
+    if (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5') return json(200, { ...ACILIS, ...acilis });
+    if (yontem === 'GET' && yol === '/projeler/siparis/5') return json(200, { projeler: liste } satisfies SiparisProjeleriCevabi);
+    return projeler(yontem, yol);
+  };
+  const EMIRCI: Kullanici = { ...PROJECI, islemler: [...PROJECI.islemler, 'uretim-emirleri.emir-ac'] };
+  const ACMA_DUGMESI = /emirleri aç|[Pp]roje aç/;
+
+  it.each([
+    ['proje ve emirler tam', { proje: ACIK_PROJE, satirlar: [DOLU_SATIR] }, [PROJE]],
+    ['proje bitmiş, açılacak emir yok', { satirlar: [DOLU_SATIR] }, [{ ...PROJE, durum: 'tamamlandi' as const }]],
+  ])('5127: %s: açma düğmesi yoktur', async (_ad, acilis, liste) => {
+    const istekler = sunucuKur(EMIRCI, kart(acilis, liste));
     ac('/siparisler/6');
     await sekmeAc('Proje ve emirler');
     await screen.findByText('PRJ.90');
-    fireEvent.click(screen.getByRole('button', { name: 'Siparişten proje aç' }));
+    await screen.findByRole('table', { name: 'Siparişin emirleri' });
+    await oturumCozuldu(istekler);
+    expect(screen.queryByRole('button', { name: ACMA_DUGMESI })).toBeNull();
+  });
+
+  it.each([
+    ['projesi var, emri eksik', 'Eksik emirleri aç', { proje: ACIK_PROJE }, [PROJE]],
+    ['projesi de emri de yok', 'Proje ve emirleri aç', {}, []],
+    ['projesi yok, açılacak emir yok', 'Proje aç', { satirlar: [ACILIS.satirlar[2]!] }, []],
+    ['tek projesi iptal, açılacak emir yok', 'Proje aç', { satirlar: [ACILIS.satirlar[2]!] }, [{ ...PROJE, durum: 'iptal' as const }]],
+  ])('5127: %s: tek düğme "%s" eksikleri açar', async (_ad, metin, acilis, liste) => {
+    const ozel = kart(acilis, liste);
+    const istekler = sunucuKur(EMIRCI, (yontem, yol) => (yontem === 'POST' && yol === '/uretim-emirleri/siparis-acilisi/5/ac'
+      ? json(200, { projeId: 90, acilan: 0, baglanan: 0, uyarilar: [] }) : ozel(yontem, yol)));
+    ac('/siparisler/6');
+    await sekmeAc('Proje ve emirler');
+    fireEvent.click(await screen.findByRole('button', { name: metin }));
+    expect(screen.getAllByRole('button', { name: ACMA_DUGMESI })).toHaveLength(1);
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]!.yol).toBe('/uretim-emirleri/siparis-acilisi/5/ac');
+  });
+
+  it('5127: emir açma yetkisi olmayan, projesi olan siparişte eksik emir için düğme görmez', async () => {
+    const istekler = sunucuKur(PROJECI, kart({ proje: ACIK_PROJE }, [PROJE]));
+    ac('/siparisler/6');
+    await sekmeAc('Proje ve emirler');
+    await screen.findByText('PRJ.90');
+    await oturumCozuldu(istekler);
+    expect(screen.queryByRole('button', { name: ACMA_DUGMESI })).toBeNull();
+  });
+
+  it('emir açma yetkisi olmayan, projesiz siparişte projeyi formdan açar; gövde firmasız gider', async () => {
+    const istekler = sunucuKur(PROJECI, kart({}, []));
+    ac('/siparisler/6');
+    await sekmeAc('Proje ve emirler');
+    fireEvent.click(await screen.findByRole('button', { name: 'Proje aç' }));
     const pencere = await screen.findByRole('dialog');
     fireEvent.change(within(pencere).getByLabelText(/^Proje no/), { target: { value: 'prj.91' } });
     fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'Deneme proje 2' } });
@@ -1153,10 +1205,10 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
 
   it('4974: "Projeyi aç"a çift basış tek istek gönderir; reddedilince yeniden basış aynı istek kimliğiyle gider', async () => {
     let cevap = () => json(500, { kod: 'SUNUCU', mesaj: 'ORN hata' });
-    const istekler = sunucuKur(PROJECI, (yontem, yol) => (yontem === 'POST' ? cevap() : projeler(yontem, yol)));
+    const istekler = sunucuKur(PROJECI, (yontem, yol) => (yontem === 'POST' ? cevap() : kart({}, [])(yontem, yol)));
     ac('/siparisler/6');
     await sekmeAc('Proje ve emirler');
-    fireEvent.click(await screen.findByRole('button', { name: 'Siparişten proje aç' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Proje aç' }));
     const pencere = await screen.findByRole('dialog');
     const listeSayisi = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/projeler/siparis/5').length;
     const once = listeSayisi();
@@ -1187,7 +1239,7 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
     // 4457 D5: taslakta Proje ve emirler sekmesi yoktur (proje onaylı siparişten açılır).
     await screen.findByText('Taslak sipariş');
     expect(screen.queryByRole('tab', { name: /^Proje ve emirler/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Siparişten proje aç' })).toBeNull();
+    expect(screen.queryByRole('button', { name: ACMA_DUGMESI })).toBeNull();
   });
 });
 
@@ -3372,7 +3424,7 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     await screen.findByText('SS-2026-0005');
     expect(screen.getByRole('button', { name: 'Firma sütunu' })).toBeTruthy();
     expect(screen.getByRole('separator', { name: 'Firma sütun genişliği' })).toBeTruthy();
-    // 4424: Sipariş sütunu sunucuda arar (yerel süzme ve sayfa notu yok); Durum gibi öbür sütunlar yüklü sayfada süzer.
+    // 5045: sütun süzgeçleri yüklü sayfada süzer; üstteki kutu sunucuda bütün kayıtlarda arar (sayfa notu yok).
     await sutunAra('Durum', 'onaylı');
     await waitFor(() => expect(screen.queryByText('SS-2026-0005')).toBeNull());
     expect(screen.getByText('SS-2026-0006')).toBeTruthy();
@@ -3380,7 +3432,7 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     await sutunAra('Durum', 'yok-boyle');
     expect(await screen.findByText('Sütun süzgecine uyan sipariş yok.')).toBeTruthy();
     await sutunAra('Durum', '');
-    await sutunAra('Sipariş', 'yok-boyle');
+    await ustteAra('Siparişlerde', 'yok-boyle');
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/birlesik?') && i.yol.includes('ara=yok-boyle'))).toBe(true));
     expect(screen.queryByText(/bu sayfadaki/)).toBeNull();
     fireEvent.change(await screen.findByRole('combobox', { name: 'Sayfa boyu' }), { target: { value: '100' } });
@@ -3392,7 +3444,7 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     ac('/siparisler/teklifler');
     await screen.findByText('Deneme braket ihtiyacı');
     fireEvent.click(screen.getByRole('tab', { name: 'Müşteride' }));
-    await sutunAra('Teklif', 'braket');
+    await ustteAra('Tekliflerde', 'braket');
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('ara=braket') && i.yol.includes('durum=verildi'))).toBe(true));
     fireEvent.change(await screen.findByRole('combobox', { name: 'Sayfa boyu' }), { target: { value: '100' } });
     // Şerit kayıtlı görünüm yokken kapalıdır; "Tablo seçenekleri" menüsünün ilk öğesi açar (4424).
@@ -3403,22 +3455,22 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Varsayılan' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).not.toContain('ara='));
-    expect(screen.getByRole('columnheader', { name: 'Teklif' }).hasAttribute('data-suzuluyor')).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Tekliflerde ara' }).value).toBe('');
     expect(screen.getByRole('tab', { name: 'Tümü' }).getAttribute('aria-selected')).toBe('true');
     // Sayfa boyu seçimi sayfalamadadır ve sunucunun döndürdüğü boyu gösterir; saklanan boy istekten okunur.
     expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).not.toContain('sayfaBoyu=100');
     fireEvent.click(screen.getByRole('button', { name: 'Verilen braketler' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).toContain('ara=braket'));
-    expect(screen.getByRole('columnheader', { name: 'Teklif' }).hasAttribute('data-suzuluyor')).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Tekliflerde ara' }).value).toBe('braket');
     expect(screen.getByRole('tab', { name: 'Müşteride' }).getAttribute('aria-selected')).toBe('true');
     expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).toContain('sayfaBoyu=100');
   });
 });
 
-describe('4424 liste araç satırı ve sütun araması', () => {
+describe('4424 ve 5045 liste araç satırı ve arama', () => {
   afterEach(() => { tabloTercihleriniSifirla(); });
 
-  it('okuyucu: sekmeler ve Tablo seçenekleri aynı araç satırında; üstte Ara kutusu ve Yeni sipariş yok', async () => {
+  it('okuyucu: arama kutusu, sekmeler ve Tablo seçenekleri aynı araç satırında; Yeni sipariş yok', async () => {
     const istekler = sunucuKur(OKUYUCU);
     ac('/siparisler');
     await screen.findByText('SS-2026-0005');
@@ -3427,8 +3479,7 @@ describe('4424 liste araç satırı ve sütun araması', () => {
     const secenekler = screen.getByRole('group', { name: 'Tablo seçenekleri' });
     expect(sekmeler.closest('.tc-tablo-arac')).not.toBeNull();
     expect(sekmeler.closest('.tc-tablo-arac')).toBe(secenekler.closest('.tc-tablo-arac'));
-    expect(screen.queryByRole('textbox', { name: 'Ara' })).toBeNull();
-    expect(screen.queryByRole('searchbox', { name: 'Ara' })).toBeNull();
+    expect(screen.getByRole('searchbox', { name: 'Siparişlerde ara' }).closest('.tc-tablo-arac')).toBe(sekmeler.closest('.tc-tablo-arac'));
     expect(screen.queryByRole('button', { name: 'Yeni sipariş' })).toBeNull();
   });
 
@@ -3446,8 +3497,7 @@ describe('4424 liste araç satırı ve sütun araması', () => {
     const istekler = sunucuKur(OKUYUCU);
     ac('/siparisler');
     await screen.findByText('SS-2026-0005');
-    fireEvent.click(screen.getByRole('button', { name: 'Sipariş sütunu' }));
-    const kutu = screen.getByRole('searchbox', { name: 'Sipariş süzgeci' });
+    const kutu = screen.getByRole('searchbox', { name: 'Siparişlerde ara' });
     for (const v of ['s', 'ss', 'ss-2']) fireEvent.change(kutu, { target: { value: v } });
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/birlesik?') && i.yol.includes('ara=ss-2'))).toBe(true));
     const aramalar = istekler.filter((i) => i.yol.startsWith('/siparisler/birlesik?') && i.yol.includes('ara='));
@@ -3508,10 +3558,10 @@ describe('4424 liste araç satırı ve sütun araması', () => {
     await screen.findByText('SS-2026-0005');
 
     await ucuncuye();
-    await sutunAra('Sipariş', 'ss');
+    await ustteAra('Siparişlerde', 'ss');
     await waitFor(() => expect(sonIstek().get('ara')).toBe('ss'));
     expect(sonIstek().get('sayfa') ?? '1').toBe('1');
-    await sutunAra('Sipariş', '');
+    await ustteAra('Siparişlerde', '');
     await waitFor(() => expect(sonIstek().get('ara')).toBeNull());
 
     await ucuncuye();

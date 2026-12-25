@@ -22,6 +22,16 @@ const tasmaYok = async (page: Page) => {
   // Kabuğun üst çubuk başlığı geri düğmesi görünürken dar ekranda kısalır; bu sayfanın değil kabuğun yerleşimidir.
   expect((await kesilenBasliklar(page)).filter((b) => b !== 'Satın Alma')).toEqual([]);
 };
+// 5130: girilen tedarikçinin sütunu yapışık Kalem sütununun altında ya da tablonun dışında kalmaz (telefonda tablo o sütuna kayar).
+const sutunGorunur = async (page: Page) => {
+  await expect.poll(() => page.locator('.sa-tt-giris thead [data-sutun^="giris-"]').evaluate((th) => {
+    const kap = th.closest('.tc-tablo-kap')!.getBoundingClientRect(), h = th.getBoundingClientRect();
+    // Başlık hücrelerinin hepsi dikeyde yapışıktır; yatayda yapışık olanlar gövde satırından bulunur.
+    const satir = [...th.closest('table')!.querySelectorAll('tbody tr')].at(-1)!;
+    const sol = Math.max(...[...satir.children].filter((x) => getComputedStyle(x).position === 'sticky').map((x) => x.getBoundingClientRect().right));
+    return h.left >= sol - 1 && h.right <= kap.right + 1;
+  }), 'girilen sütun ekranda').toBe(true);
+};
 
 test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
   test.use({ hesap: 'ornek.satinalma' });
@@ -126,11 +136,16 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
 
     await page.getByRole('button', { name: 'ORN Çelik Ticaret teklif gir' }).click();
     await expect(cubuk).toBeVisible({ timeout: 15_000 });
-    // Girişte yalnız girilen firmanın sütunu çizilir.
-    await expect(tablo.getByRole('columnheader', { name: 'ORN Rulman Ltd.' })).toHaveCount(0);
+    // 5130: girişte öteki tedarikçiler yerinde kalır; girilen sütun işaretli ve ekranda tam görünür.
+    await expect(tablo.getByRole('columnheader', { name: 'ORN Rulman Ltd.' })).toHaveCount(1);
+    await sutunGorunur(page);
     await tasmaYok(page);
     await page.getByRole('textbox', { name: 'ORN-MIL-Ø40: ORN Çelik Ticaret birim fiyat' }).fill('412,5');
     await page.getByRole('textbox', { name: 'ORN-LAMA-20x5: ORN Çelik Ticaret birim fiyat' }).fill('96');
+    // Tablo elle kaydırılmışken odaklanan kutu da ekrana gelir.
+    await tablo.evaluate((t) => { const k = t.closest('.tc-tablo-kap')!; (document.activeElement as HTMLElement).blur(); k.scrollLeft = k.scrollWidth; });
+    await page.getByRole('textbox', { name: 'ORN Çelik Ticaret: Vade (gün)' }).evaluate((k: HTMLElement) => { k.focus({ preventScroll: true }); });
+    await sutunGorunur(page);
     await cubuk.getByRole('button', { name: 'Teklifi kaydet' }).click();
     await expect(cubuk).toHaveCount(0);
     await expect.poll(() => yazilan.length).toBe(1);
@@ -138,6 +153,7 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
 
     await page.getByRole('button', { name: 'ORN Rulman Ltd. teklif gir' }).click();
     await expect(cubuk).toBeVisible();
+    await sutunGorunur(page);
     await page.getByRole('textbox', { name: 'ORN-MIL-Ø40: ORN Rulman Ltd. birim fiyat' }).fill('398');
     await page.getByRole('textbox', { name: 'ORN Rulman Ltd.: Vade (gün)' }).fill('45');
     await tasmaYok(page);

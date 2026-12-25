@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
-import { baskasininTalebi, herkesGorunumu, kalanMiktar, kalemGeleni, surecIzni, talepOlaylari, talepSebebi, teklifOzeti, type KalemBagi, type OlayKaynagi } from './kurallar.ts';
+import { baskasininTalebi, herkesGorunumu, kalanMiktar, kalemGeleni, surecIzni, talepLogodanMi, talepOlaylari, talepSebebi, teklifOzeti, type KalemBagi, type OlayKaynagi } from './kurallar.ts';
 
 const bagsiz: KalemBagi = { uygulanan: null, fasonAdim: null };
 
@@ -13,6 +13,14 @@ test('4414 talep sebebi (T23, T28): fason adım > satış siparişi bağı > ür
   assert.equal(talepSebebi({ uretimEmriId: 7, kalemler }, baglar({})), 'emir');
   assert.equal(talepSebebi({ uretimEmriId: null, kalemler }, baglar({ a: { ...bagsiz, kendi: { ihtiyacTarihi: null, uretimEmriId: 3, uretimEmriNo: 'ORN-UE' } } })), 'emir');
   assert.equal(talepSebebi({ uretimEmriId: null, kalemler }, baglar({ a: { ...bagsiz, satis: false } })), 'elle');
+});
+
+test('5050 talebin kaynağı: alma satırı ve Logo bağı birlikte ya da Logo\'dan alınmış siparişi; yalnız biri, gönderim satırı ve bağsız not Logo\'dan sayılmaz', () => {
+  const alma = [{ metin: 'Logo\'dan alındı: talep fişi ORN-1, 04.12.2026.' }];
+  assert.equal(talepLogodanMi(true, alma, []), true);
+  assert.equal(talepLogodanMi(false, [], [{ logodanAlindi: true }]), true);
+  assert.equal(talepLogodanMi(true, [{ metin: 'ORN onaylandı' }], [{ logodanAlindi: false }]), false);
+  assert.equal(talepLogodanMi(false, alma, []), false);
 });
 
 test('4414 teklif özeti: istek ve elle girilen teklif sayılır, aynı firma bir kez; siparişte açılan firma sayılmaz; hiç yoksa null', () => {
@@ -75,6 +83,10 @@ test('4414 izin listesi (6a, T1): başkasının talebinde açıklama, sürüm, �
   assert.equal(g.benim, false);
   assert.deepEqual([g.rfqNo, g.teklifOzeti, g.siparisler, g.talepEdenAdi, g.oncelik, g.sebep], ['RFQ-2026-001', { soruldu: 2, fiyatVeren: 1 }, [{ no: 'SP-ORN-1', teslimDurumu: 'kismi' }], 'ORN Kişi', 'acil', 'fason']);
   assert.deepEqual(g.kalemler.map((k) => [k.ad, k.miktar, k.gelenMiktar, k.siparisTermini]), [['ORN kalem', '4', '1', '2026-12-22']]);
+});
+
+test('5050 başkasının talebinde de kaynak görünür', () => {
+  assert.deepEqual([true, false].map((logodanAlindi) => herkesGorunumu({ ...ornekTam(), logodanAlindi }).logodanAlindi), [true, false]);
 });
 
 test('4507 (madde 2): başkasının talebinde kart ayrıntısını satın almayı okuyan görür, talep açan görmez; diğer gizli alanlar yine gelmez', () => {

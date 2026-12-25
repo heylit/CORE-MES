@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { degerleriAyir, istatistik, oneriler, seriAnahtari, seriler } from './spc.ts';
+import { istatistik, oneriler, seriAnahtari, seriler } from './spc.ts';
 
 describe('SPC', () => {
-  it('değerleri boşluk, satır ve noktalı virgülle; tek parçada virgülle ayırır', () => {
-    expect(degerleriAyir('1,5 2,5;3')).toEqual([1.5, 2.5, 3]);
-    expect(degerleriAyir('1.1,1.2,1.3')).toEqual([1.1, 1.2, 1.3]);
-    expect(degerleriAyir('')).toEqual([]);
-  });
-
   it('veri yoksa ve azsa durumu yazar; yetenekli süreç Cpk >= 1,33', () => {
     expect(istatistik({ noktalar: [], lo: 0, hi: 1 }).durum.metin).toBe('Veri yok');
     const noktalar = [10.0, 10.01, 9.99, 10.0, 10.01, 9.99, 10.0, 10.01, 9.99, 10.0, 10.01, 9.99].map((v) => ({ v }));

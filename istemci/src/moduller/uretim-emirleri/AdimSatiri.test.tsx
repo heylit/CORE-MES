@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
+import type { SmartesGonderimOnizlemesi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
 import type { AdimDurumuCevabi, AdimliEmirAyrintisi, Emir, EmirAyrintiCevabi, IsEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
@@ -224,6 +225,26 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
     // Başlık ve satırlar tek istekle okunur.
     expect(istekler.filter((i) => i.yol.startsWith('/smartes/emir-durumlari')).map((i) => i.yol)).toEqual(['/smartes/emir-durumlari?emir=5']);
   });
+  it('gönderen kişide başlık ve adım rozeti menü açar; adımın penceresi yalnız o adımı gösterir ve gönderir', async () => {
+    const gonderen = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.emir-ac' as const] };
+    const satiri = (isEmriId: number, opNo: number, ad: string) => ({ isEmriId, opNo, ad, hal: 'degisti' as const, smartesNo: `UE-0005-${String(opNo)}`, farklar: [{ alan: 'Adet', eski: '30', yeni: '40' }], neden: null });
+    const istekler = sunucuKur(gonderen, {
+      ...yollar, 'GET /smartes/emir-durumlari': () => json(200, SMARTES), 'POST /smartes/gonder': () => json(200, { istenen: 1, atlanan: [] }),
+      'GET /smartes/gonderim/5': () => json(200, {
+        emirId: 5, emirNo: 'UE-0005', baglantiAcik: true, elle: true, adimlar: [satiri(51, 10, 'Testere kesim'), satiri(52, 20, 'CNC freze')],
+      } satisfies SmartesGonderimOnizlemesi),
+    });
+    ac(ekran, '/uretim-emirleri/5');
+    const liste = await tabloAl();
+    fireEvent.click((await within(satirAl(liste, 20)).findAllByRole('button', { name: 'OP 20 SmartES işlemleri' }))[0]!);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /SmartES'e gönder|Değişikliği gönder/ }));
+    const pencere = await screen.findByRole('dialog', { name: /UE-0005: SmartES'e gönder/ });
+    await within(pencere).findByRole('checkbox', { name: 'OP 20 CNC freze' });
+    expect(within(pencere).queryByRole('checkbox', { name: 'OP 10 Testere kesim' })).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: '1 adımı gönder' }));
+    await waitFor(() => { expect(istekler.filter((i) => i.yol === '/smartes/gonder').map((i) => i.govde)).toEqual([{ isEmirleri: [52] }]); });
+    expect(screen.getAllByRole('button', { name: 'SmartES işlemleri' }).filter((e) => !liste.contains(e))).toHaveLength(1);
+  });
   it('Test T2: başlıkta gönderilmiş emrin ipucu "N/M adım SmartES\'te"; gönderilmeyen emirde başlık rozeti yok', async () => {
     const gitti = { ...SMARTES.emirler[0]!, toplam: { durum: 'gonderildi', gonderilmez: null, gonderilen: 2, toplam: 3, opNo: null, neden: null } } as const;
     sunucuKur(OKUYUCU, { ...yollar, 'GET /smartes/emir-durumlari': () => json(200, { emirler: [gitti] } satisfies SmartesEmirDurumlariCevabi) });
@@ -254,7 +275,8 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
         { isEmriId: 53, opNo: 30, ad: 'Taşlama', durum: null, gonderilmez: 'core-adimi', smartesNo: null, neden: null, yazilamayan: null },
       ],
     } satisfies SmartesEmirDurumlariCevabi['emirler'][number];
-    sunucuKur(OKUYUCU, { ...yollar, 'GET /smartes/emir-durumlari': () => json(200, { emirler: [alinan] } satisfies SmartesEmirDurumlariCevabi) });
+    // Gönderme yetkisi olan kişide de SmartES'ten gelen emrin rozetleri menü açmaz.
+    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.emir-ac'] }, { ...yollar, 'GET /smartes/emir-durumlari': () => json(200, { emirler: [alinan] } satisfies SmartesEmirDurumlariCevabi) });
     ac(ekran, '/uretim-emirleri/5');
     const liste = await tabloAl();
     const satir = (op: number) => satirAl(liste, op);
@@ -262,6 +284,7 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
     expect(within(satir(20)).getAllByText("SmartES'ten")[0]!.closest('[title]')?.getAttribute('title')).toBe('SmartES iş emri ORN-W4619');
     expect(within(satir(10)).getByText("CORE'da sayılır").getAttribute('title')).toMatch(/SmartES iş emri yok/);
     expect(within(satir(30)).getByText("CORE'da sayılır")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /SmartES işlemleri/ })).toBeNull();
     const baslik = screen.getAllByText('SmartES yönetiyor').filter((e) => !liste.contains(e));
     expect(baslik).toHaveLength(1);
     expect(baslik[0]!.closest('[title]')?.getAttribute('title')).toBe("Emir SmartES'ten alındı; SmartES'e gönderilmez · Geçmiş sayım okunuyor");

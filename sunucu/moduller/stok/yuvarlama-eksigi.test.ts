@@ -55,6 +55,55 @@ describe('5072 bölünmüş işte yuvarlama eksiği (gerçek PostgreSQL)', () =>
     for (const op of [10, 20, 30]) for (const [i, e] of p.entries()) await say(e, bol[i]!, 0, op);
     await denkMi(x);
   });
+  for (const kanal of ['ret', 'terminal'] as const) test(`5095 ilk adım bölünmeden sayılır, son partinin bir parçası ikinci adımda hurda (${kanal})`, async () => {
+    kanalSec(kanal);
+    try {
+      const x = await kur({ birAdet: '1.6666', stok: '15' });
+      await say(x.id, ADET);
+      const p = await dagit(x.id, [2, 2, 5]);
+      for (const [i, e] of p.entries()) await say(e, [2, 2, 4][i]!, i === 2 ? 1 : 0, 20);
+      for (const [i, e] of p.entries()) await say(e, [2, 2, 4][i]!, 0, 30);
+      await denkMi(x);
+    } finally { kanalSec('ret'); }
+  });
+  for (const bol of [[2, 2, 5], [4, 5], [1, 1, 1, 6]]) test(`5095 ${bol.join(' + ')} parti, sonuncunun iki parçası ikinci adımda hurda`, async () => {
+    const x = await kur({ birAdet: '1.6666', stok: '15' });
+    const p = await dagit(x.id, bol);
+    const kalan = bol.map((n, i) => (i === bol.length - 1 ? n - 2 : n));
+    for (const [i, e] of p.entries()) await say(e, bol[i]!, 0, 10);
+    for (const [i, e] of p.entries()) await say(e, kalan[i]!, bol[i]! - kalan[i]!, 20);
+    for (const [i, e] of p.entries()) await say(e, kalan[i]!, 0, 30);
+    await denkMi(x);
+  });
+  // İlk adım bölünmeden sayılınca ayrılan yarı mamul partilere aşağı yuvarlanarak bölünür: bir partide 1 g eksik, ötekinde 1 g fazla durur.
+  const bolunmeden = async (bol: readonly number[], parti: number, adet: number, yol: 'yok' | 'sayım' | 'karar', kanal: 'ret' | 'terminal'): Promise<void> => {
+    kanalSec(kanal);
+    try {
+      const x = await kur({ birAdet: '1.6666', stok: '15' });
+      await say(x.id, ADET);
+      const p = await dagit(x.id, [...bol]);
+      const kalan = bol.map((n, i) => (yol !== 'yok' && i === parti ? n - adet : n));
+      for (const [i, e] of p.entries()) {
+        if (yol === 'karar' && i === parti) { const [h] = await hataliylaBitir(e, kalan[i]!, adet) as [Ayrilan]; await karar(h, 'hurda'); }
+        else await say(e, kalan[i]!, bol[i]! - kalan[i]!, 20);
+      }
+      for (const [i, e] of p.entries()) await say(e, kalan[i]!, 0, 30);
+      const artan = Object.values(await stok(x.ham)).map(Number);
+      assert.ok(artan.every((m) => m > 0 && m <= 0.003), JSON.stringify(artan));
+      assert.deepEqual(t.uyarilar.splice(0), []);
+    } finally { kanalSec('ret'); }
+  };
+  for (const [bol, parti, adet, yol, kanal] of [
+    [[4, 5], 0, 0, 'yok', 'ret'], [[4, 5], 0, 0, 'yok', 'terminal'], [[4, 5], 0, 2, 'sayım', 'ret'], [[4, 5], 1, 1, 'sayım', 'ret'], [[2, 2, 5], 2, 2, 'sayım', 'terminal'],
+    [[1, 1, 1, 6], 3, 2, 'sayım', 'ret'], [[2, 2, 5], 2, 1, 'karar', 'ret'], [[2, 2, 5], 2, 2, 'karar', 'ret'], [[4, 5], 0, 2, 'karar', 'ret'],
+  ] as const) test(`5095 ilk adım bölünmeden, ${bol.join(' + ')} parti, ${yol === 'yok' ? 'hurda yok' : `${String(parti + 1)}. partide ${String(adet)} hurda (${yol})`}, ${kanal}`, () => bolunmeden(bol, parti, adet, yol, kanal));
+  test('5095 ilk adımdan sonra yarı mamul 0,002 kg gerçekten eksilmişse son parti durur', async () => {
+    const x = await kur({ birAdet: '1.6666', stok: '15' });
+    await say(x.id, ADET);
+    const p = await dagit(x.id, [4, 5]);
+    await t.o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 0.002 WHERE malzeme_id = $1 AND miktar > 0.002', [x.ham]);
+    await assert.rejects(async () => { for (const [i, e] of p.entries()) await say(e, [4, 5][i]!, 0, 20); }, /eksik/);
+  });
   test('hammaddenin 5 kg\'ı elle verilmiş, son partinin bir parçası ikinci adımda hurda', async () => {
     const x = await kur({ birAdet: '1.6666', stok: '15' });
     await verildi(x, '5');

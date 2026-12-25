@@ -1,8 +1,10 @@
 import { mkdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from './ortak.ts';
-import type { Page } from '@playwright/test';
+import { sahteKayit } from './cnc-sahte-kayit.ts';
+import { ADRES, expect, test } from './ortak.ts';
+import { oturumDosyasi } from './yollar.ts';
+import type { Locator, Page } from '@playwright/test';
 
 // CNC Kurulum TS ekranı (soru 199 b, 209 a). Ölçüt bugünkü çerçevedir (208 a): her görünümün testi parçasıyla gelir ve
 // eski ekranda bugün çalışan davranışı yeni yolda sınar. İskelet yalnız kabuğu sınar.
@@ -44,6 +46,20 @@ const kayitYazan = test.extend<{ kayitSirasi: undefined }>({
     }
   }, { auto: true }],
 });
+
+// Kayıt kalıcıdır: önceki genişlik ya da yeniden deneme ilk adımları onaylamış olabilir. Onaylı satırda yazacak bir şey yoktur;
+// yine yalnız Enter ile ilk onaysız adıma gelinir.
+async function ilkOnaysizAdim(page: Page): Promise<{ aktifNo: Locator; ilk: number }> {
+  const aktifNo = page.locator('.tc-cy-ka-satir[data-aktif] .tc-cy-ka-no');
+  const ilk = await page.locator('.tc-cy-ka-satir').evaluateAll((l) => l.findIndex((x) => !x.hasAttribute('data-secildi'))) + 1;
+  expect(ilk, 'onaysız adım kalmış').toBeGreaterThan(0);
+  for (let no = Number(await aktifNo.textContent()); no < ilk; no += 1) {
+    await page.keyboard.press('Enter');
+    await expect(aktifNo).toHaveText(String(no + 1).padStart(2, '0'));
+  }
+  await expect(aktifNo).toHaveText(String(ilk).padStart(2, '0'));
+  return { aktifNo, ilk };
+}
 
 const GORUNUMLER = ['Pano', 'Kurulum', 'Hazırlık', 'Kütüphane', 'Ham Malzeme', 'Takım Ömrü'];
 
@@ -91,9 +107,74 @@ test.describe('P1 Kurulum ve Hazırlık', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
+  // 4957: iş emri seçilince ekran yeniden kurulur ve odak sayfa gövdesine düşer; farede dokunmadan verilen onaylar kaybolmaz.
+  kayitYazan('Kurulum: iş emri değişince yalnız Enter ile geçilen adımlar kaydolur, yenilenince durur', async ({ page, ac }) => {
+    await ac('/cnc-kurulum/yeni/kurulum');
+    const alan = page.getByRole('combobox', { name: /Üretim emri/ });
+    const secenek = page.locator('#tc-ck-emirler option');
+    await expect(secenek.nth(1)).toBeAttached();
+    const secili = await alan.inputValue();
+    const degerler = await secenek.evaluateAll((l) => l.map((o) => (o as HTMLOptionElement).value));
+    const hedef = degerler.find((d) => d !== secili)!;
+    const acildi = page.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/emir-sec') && r.ok());
+    await alan.fill(hedef);
+    await acildi;
+    await expect(alan).toHaveValue(hedef);
+    await expect(alan).toBeEnabled();
+    const { aktifNo, ilk } = await ilkOnaysizAdim(page);
+    const yazildi = page.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/kayitlar/yaz') && r.ok());
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(aktifNo).toHaveText(String(ilk + 2).padStart(2, '0'));
+    await yazildi;
+    await page.reload();
+    await expect(page.locator('.tc-cy-ka-satir[data-secildi]')).not.toHaveCount(0);
+    for (const i of [ilk - 1, ilk]) await expect(page.locator(`.tc-cy-ka-satir[data-satir="${String(i)}"]`)).toHaveAttribute('data-secildi', '1');
+  });
+
+  // 4957: seçili iş emri kişiye göredir; biri iş emri değiştirince öteki kendi işinde kalır ve yazmaya devam eder.
+  kayitYazan('Kurulum: iki kişi ayrı iş emrinde çalışır, birinin seçimi ötekinin ekranını ve kaydını bozmaz', async ({ page, ac, browser }) => {
+    const alani = (p: Page) => p.getByRole('combobox', { name: /Üretim emri/ });
+    const emirSec = async (p: Page, deger: string): Promise<void> => {
+      if (await alani(p).inputValue() === deger) return;
+      const acildi = p.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/emir-sec') && r.ok());
+      await alani(p).fill(deger);
+      await acildi;
+      await expect(alani(p)).toHaveValue(deger);
+      await expect(alani(p)).toBeEnabled();
+    };
+    await ac('/cnc-kurulum/yeni/kurulum');
+    const secenek = page.locator('#tc-ck-emirler option');
+    await expect(secenek.nth(1)).toBeAttached();
+    const [birinci, ikinci] = await secenek.evaluateAll((l) => l.map((o) => (o as HTMLOptionElement).value));
+    await emirSec(page, birinci!);
+
+    const oteki = await browser.newContext({ baseURL: ADRES, storageState: oturumDosyasi('ornek.mudur') });
+    try {
+      const sayfa = await oteki.newPage();
+      await sayfa.goto('/cnc-kurulum/yeni/kurulum');
+      await expect(alani(sayfa)).toBeEnabled();
+      await emirSec(sayfa, ikinci!);
+
+      const { ilk } = await ilkOnaysizAdim(page);
+      const satir = (p: Page) => p.locator(`.tc-cy-ka-satir[data-satir="${String(ilk - 1)}"]`);
+      const otekinde = await satir(sayfa).getAttribute('data-secildi');
+      const yazildi = page.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/kayitlar/yaz'));
+      await page.keyboard.press('Enter');
+      expect((await yazildi).status()).toBe(200);
+      await bekle(1000);
+      await page.reload();
+      await expect(alani(page)).toHaveValue(birinci!);
+      await expect(satir(page)).toHaveAttribute('data-secildi', '1');
+      await sayfa.reload();
+      await expect(alani(sayfa)).toHaveValue(ikinci!);
+      expect(await satir(sayfa).getAttribute('data-secildi'), 'onay ötekinin iş emrine geçmez').toBe(otekinde);
+    } finally { await oteki.close(); }
+  });
+
   test('Hazırlık: adımlar sırayla açılır, rayda gruplar vardır, son adım denemedir', async ({ page, ac, ag }) => {
+    await sahteKayit(page);
     await ac('/cnc-kurulum/yeni/hazirlik');
-    // Hazırlık son açık adımı kayda yazar ve kayıt ortaktır: başka genişlikteki koşu adımı ilerletmiş olabilir. Önce raydan ilk adıma gidilir.
     // Kabuğun da Geri düğmesi var; adım düğmeleri Hazırlık'ın eylem çubuğunda aranır.
     const eylem = page.locator('.tc-ck-hz-eylem'), ray = page.locator('.tc-ck-hz-ray');
     await expect(page.getByText(/^HAZIRLIK · ADIM \d+ \//)).toBeVisible();
@@ -106,6 +187,34 @@ test.describe('P1 Kurulum ve Hazırlık', () => {
     await expect(page.getByText('Kesim ve takım ömrü denemesi').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Hazırlık formu' }).or(page.getByText('Onay kaydı')).first()).toBeVisible();
     expect(ag.hatalar).toEqual([]);
+  });
+
+  // 4957: panelin seçili satırı göstermesi ekranı kaydırmaz; iş emri, düğme ve uyarı açılışta birlikte görünür.
+  kayitYazan('Kurulum: iş emri satırı ve tezgâh uyarısı 360, 768 ve 1280 genişlikte ekranda kalır', async ({ page, ac }) => {
+    await page.route('**/api/cnc-kurulum/hazirlik', async (r) => {
+      const c = await r.fetch();
+      await r.fulfill({ response: c, json: { ...await c.json() as object, istasyon: { id: 987_654, ad: 'ORN-CNC-05' } } });
+    });
+    await ac('/cnc-kurulum/yeni/kurulum');
+    const alan = page.getByRole('combobox', { name: /Üretim emri/ });
+    const secenek = page.locator('#tc-ck-emirler option');
+    await expect(secenek.first()).toBeAttached();
+    if (await alan.inputValue() === '') {
+      const acildi = page.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/emir-sec') && r.ok());
+      await alan.fill(await secenek.first().evaluate((o) => (o as HTMLOptionElement).value));
+      await acildi;
+    }
+    for (const genislik of [360, 768, 1280]) {
+      await page.setViewportSize({ width: genislik, height: 800 });
+      await page.reload();
+      await expect(page.locator('.tc-ck-yan-kaydir [aria-current="step"]')).toBeAttached();
+      await bekle(500);
+      await expect(alan).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.tc-ck-tamam')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.tc-ck-emir-uyari')).toContainText('ORN-CNC-05');
+      await expect(page.locator('.tc-ck-emir-uyari')).toBeInViewport({ ratio: 1 });
+      expect(await page.locator('.tc-ck-kurulum').evaluate((e) => e.scrollTop)).toBe(0);
+    }
   });
 
   for (const genislik of [360, 768, 1280]) {
@@ -297,5 +406,57 @@ test.describe('3B sahne', () => {
       await expect(page.getByRole('group', { name: 'Çizim modu' }).getByRole('button', { name: '3D' }), yol).toBeDisabled();
     }
     expect(ag.hatalar).toEqual([]);
+  });
+});
+
+// 4957: hazırlığı yalnız onaylayan kişi program yükleyemez; ekran ona dosya penceresi açmaz, kimin yükleyeceğini söyler.
+test.describe('Yalnız hazırlığı onaylayan kişi', () => {
+  test.use({ hesap: 'ornek.vardiya' });
+  for (const genislik of [360, 1280]) {
+    test(`program girilmemişken Enter dosya penceresi açmaz (${String(genislik)})`, async ({ page, ac }) => {
+      await page.setViewportSize({ width: genislik, height: 800 });
+      await page.route('**/api/cnc-kurulum/kayitlar', (r) => r.fulfill({ json: { kayitlar: [] } }));
+      await page.route('**/api/cnc-kurulum/kayitlar/yaz', (r) => r.abort());
+      let pencere = 0;
+      page.on('filechooser', () => { pencere += 1; });
+      await ac('/cnc-kurulum/yeni/hazirlik');
+      await page.locator('.tc-ck-hz-ray').getByRole('button', { name: /^Program/ }).click();
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(/Program girilmedi; kurulumu yapan kişi yüklemeli/)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Dosya seç' })).toHaveCount(0);
+      expect(pencere).toBe(0);
+    });
+  }
+});
+
+test.describe('Pano düzeni ve işin adedi (4957)', () => {
+  test('sayı kartlarının sıraları dolu, sayfa kenara yapışmaz; parti adedi seçili işten gelir', async ({ page, ac }) => {
+    const emir = { id: 990001, uretimEmriId: 990001, emirNo: 'ORN-UE-90001', opNo: 10, ad: 'Frezeleme', parcaNo: 'ORN-P-1', parcaAd: 'Örnek parça', adet: 30, istasyon: 'ORN-CNC-01' };
+    await sahteKayit(page, [{ anahtar: 'cnc-kurulum-motoru.emir', bicim: 'json', deger: emir, surum: 1 }]);
+    await ac('/cnc-kurulum/yeni/ana-sayfa');
+    const kpi = page.locator('.tc-cl-kpi');
+    await expect(kpi).toBeVisible();
+    const olcu = await kpi.evaluate((k) => {
+      const satir = new Map<number, number>();
+      for (const c of k.children) { const y = Math.round(c.getBoundingClientRect().top); satir.set(y, (satir.get(y) ?? 0) + 1); }
+      const ana = k.closest('.tc-cy-gorunum')!.getBoundingClientRect();
+      return { satirlar: [...satir.values()], sol: k.getBoundingClientRect().left - ana.left, sag: ana.right - k.getBoundingClientRect().right };
+    });
+    expect(new Set(olcu.satirlar).size, JSON.stringify(olcu)).toBe(1);
+    expect(Math.min(olcu.sol, olcu.sag)).toBeGreaterThanOrEqual(8);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await ac('/cnc-kurulum/yeni/hazirlik');
+    await page.getByRole('button', { name: /^Program/ }).last().click();
+    const panel = page.getByRole('button', { name: 'Hazırlık paneli' });
+    if (await panel.isVisible()) await panel.click();
+    const parti = page.getByLabel('Parti adedi');
+    await expect(parti).toHaveValue('30');
+    await expect(page.getByText('Adet işten geldi: ORN-UE-90001, 30 adet.')).toBeVisible();
+    await parti.fill('12');
+    await parti.blur();
+    await expect(page.getByText(/parti elle 12 yazıldı/)).toBeVisible();
+    await parti.fill('');
+    await parti.blur();
+    await expect(parti).toHaveValue('30');
   });
 });

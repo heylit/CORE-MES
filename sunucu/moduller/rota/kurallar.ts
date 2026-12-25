@@ -1,7 +1,7 @@
 import { KONTROL_DISI_TIPI_ILETISI, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
 import { ON_ROTA_KONTROL_DIS_TURLERI } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import { YENI_ADIM_VARSAYILANI } from '#paylasilan/sozlesme/rota.ts';
-import type { Bagimlilik, GerceklesenKaynagi, GerceklesenTuru, KontrolNoktasi, MakineKullanimi, ParametreDegeri, ParametreDegerleri, ParametreTuru, RevizyonDurumu, RevizyonKomutu, SablonSahneHareketi, SartnameKapsami, TalimatAsamasi } from '#paylasilan/sozlesme/rota.ts';
+import type { Bagimlilik, GerceklesenKaynagi, GerceklesenTuru, KontrolNoktasi, MakineKullanimi, ParametreDegeri, ParametreDegerleri, ParametreTuru, RevizyonDurumu, RevizyonKomutu, SablonAdimDegeri, SablonSahneHareketi, SartnameKapsami, TalimatAsamasi } from '#paylasilan/sozlesme/rota.ts';
 import { oncullerCikar } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import type { Oncul } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import { ROTA_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
@@ -206,7 +206,7 @@ export function disKontrolOnculIhlali(adimlar: readonly OnculAdimi[]): { alan: s
 }
 
 // İlk adımın önceki adımı yoktur: bekleyen sayılır ve devir adedi taşımaz.
-export function ilkAdimiDuzenle<A extends TaslakAdimi>(adimlar: readonly A[]): A[] {
+export function ilkAdimiDuzenle<A extends { bagimlilik: Bagimlilik; devirAdedi: number | null }>(adimlar: readonly A[]): A[] {
   return adimlar.map((a, i) => (i === 0 ? { ...a, bagimlilik: 'bekleyen', devirAdedi: null } : a));
 }
 
@@ -1740,4 +1740,53 @@ export function onRotaTersEsle(
   });
   const olculen = sonuc.flatMap((a) => (a.olcumOrtancaDk === null ? [] : [a.olcumOrtancaDk]));
   return { adimlar: sonuc, olcumToplamDk: olculen.length === 0 ? null : Math.round(olculen.reduce((t, x) => t + x, 0) * 10000) / 10000 };
+}
+
+/* ---------------- şablon adımının değerleri (5089) ---------------- */
+
+const DEGERSIZ: SablonAdimDegeri = {
+  istasyonId: null, makineId: null, fason: false, fasonFirmaId: null, terminGun: null, hazirlikDk: null, ayarDk: null, islemSuresiDk: null,
+  degisimSuresiDk: null, beklemeDk: null, bagimlilik: null, devirAdedi: null, firePayiYuzde: null, cevrimdeParca: null,
+};
+// Çevrim işlem ve değişimin toplamıdır (RT-70); saklanan dört basamakta toplanır.
+export const cevrimSuresi = (islem: number, degisim: number | null): number => (Math.round(islem * 10_000) + Math.round((degisim ?? 0) * 10_000)) / 10_000;
+export const sablonDegeriBosMu = (d: SablonAdimDegeri): boolean => (Object.keys(DEGERSIZ) as (keyof SablonAdimDegeri)[]).every((k) => d[k] === DEGERSIZ[k]);
+
+// Veritabanı kısıtlarının okunur iletisi; null: değerler tutarlı.
+export function sablonDegeriCeliskisi(d: SablonAdimDegeri): string | null {
+  if (d.fason) {
+    if ([d.istasyonId, d.makineId, d.hazirlikDk, d.ayarDk, d.islemSuresiDk, d.degisimSuresiDk, d.cevrimdeParca].some((x) => x !== null)) {
+      return 'Fason adımda istasyon, makine ve süre yazılmaz; yalnız firma ve termin yazılır.';
+    }
+  } else if (d.fasonFirmaId !== null || d.terminGun !== null) return 'Firma ve termin yalnız fason adımda yazılır.';
+  if (d.degisimSuresiDk !== null && d.islemSuresiDk === null) return 'Değişim süresi yazılınca işlem süresi de yazılır.';
+  if ((d.bagimlilik === 'akisli') !== (d.devirAdedi !== null)) return 'Devir adedi yalnız örtülü adımda ve o adımda zorunludur.';
+  return null;
+}
+
+export const SABLON_ESKI_SAYFA = 'Şablonun adımlarında istasyon ve süre kayıtlı; bu sayfa onları taşımıyor. Sayfayı yenileyin.';
+
+// Kayıtlı değer adımın sırasıyla değil, okunan sürümdeki sırasıyla eşleşir: yer değiştiren ve araya giren adım değerleri kaydırmaz.
+// Değeri göndermeyen adım kayıtlıyı korur, null siler. Sırayı hiç göndermeyen (alanı bilmeyen) sayfa kayıtlı değeri silemez.
+export function sablonDegerleriniEsle(
+  adimlar: readonly { operasyonTipiId: number; oncekiSira?: number | null | undefined; deger?: SablonAdimDegeri | null | undefined }[],
+  kayitli: readonly { sira: number; operasyonTipiId: number; deger: SablonAdimDegeri | null }[],
+): { hata: { alan: string | null; ileti: string } } | { degerler: (SablonAdimDegeri | null)[] } {
+  if (kayitli.some((k) => k.deger !== null) && adimlar.some((a) => a.oncekiSira === undefined)) return { hata: { alan: null, ileti: SABLON_ESKI_SAYFA } };
+  const sirasi = new Map(kayitli.map((k) => [k.sira, k]));
+  const kullanilan = new Set<number>();
+  const degerler: (SablonAdimDegeri | null)[] = [];
+  for (const [i, a] of adimlar.entries()) {
+    const n = a.oncekiSira ?? null;
+    const eski = n === null ? undefined : sirasi.get(n);
+    if (n !== null) {
+      if (!eski || kullanilan.has(n) || eski.operasyonTipiId !== a.operasyonTipiId) return { hata: { alan: `adimlar.${i}.oncekiSira`, ileti: 'Adım okunan şablondakiyle eşleşmiyor. Sayfayı yenileyin.' } };
+      kullanilan.add(n);
+    }
+    const d = a.deger === undefined ? eski?.deger ?? null : a.deger;
+    const celiski = d === null ? null : sablonDegeriCeliskisi(d);
+    if (celiski !== null) return { hata: { alan: `adimlar.${i}.deger`, ileti: celiski } };
+    degerler.push(d === null || sablonDegeriBosMu(d) ? null : d);
+  }
+  return { degerler };
 }

@@ -17,7 +17,8 @@ const IS: KmOlcumIsi = {
 };
 const olcu = (no: number, deger: string | null, uygun = true): KmIsOlcusu => ({
   balonId: 100 + no, no, nominal: `Ø${String(no * 10)}`, alt: '9.95', ust: '10.05', kritik: no === 1,
-  son: deger === null ? null : { deger, nitel: null, uygun, kisi: 'Deneme Operatör', zaman: '2026-03-04T06:40:00Z', kaynak: 'operator' },
+  son: deger === null ? null : { deger, nitel: null, uygun, kisi: 'Deneme Operatör', zaman: '2026-03-04T06:40:00Z', kaynak: 'operator', olcumId: 900 + no, cevap: null, cevaplayabilir: false },
+  yanlislar: [],
 });
 const EMIR: KmIlkParcaBekleyenCevabi['emirler'][number] = {
   uretimEmriId: 7, isEmriId: 70, opNo: 20, emirNo: 'ORN-UE-0007', parcaNo: 'ORN-P-01', parcaAd: 'Deneme burç', adet: 20, kararBekleyenAdet: 6,
@@ -77,7 +78,7 @@ describe('ölçüm işi kuralları', () => {
     expect(olcuSiniri({ alt: '9.95', ust: '10.05' })).toBe('9,95 – 10,05');
     expect(olcuSiniri({ alt: null, ust: null })).toBe('Geçer / geçmez');
     expect(olculenMetni(null)).toBe('Ölçülmedi');
-    expect(olculenMetni({ deger: null, nitel: 'gecmez', uygun: false, kisi: null, zaman: '', kaynak: 'cmm' })).toBe('Geçmez');
+    expect(olculenMetni({ deger: null, nitel: 'gecmez' })).toBe('Geçmez');
     expect([beklemeMetni('2026-03-04T06:35:00Z', SABIT_AN), beklemeMetni('2026-03-04T02:00:00Z', SABIT_AN), beklemeMetni('2026-03-01T02:00:00Z', SABIT_AN)])
       .toEqual(['25 dk bekliyor', '5 sa bekliyor', '3 gün bekliyor']);
   });

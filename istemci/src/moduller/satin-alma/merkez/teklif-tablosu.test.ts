@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 import type { SartSatiri } from './teklif-sartlari.ts';
-import { girisAlaniGorunur, girisSatirlari, kalemKalemSatirlari, satirBicimi, teklifTablosuSatirlari } from './teklif-tablosu.ts';
+import { girisAlaniGorunur, kalemKalemSatirlari, sartGirisleri, satirBicimi, teklifTablosuSatirlari } from './teklif-tablosu.ts';
 import { teklifSatiri } from './teklif-listesi.ts';
+import { GIRIS_ALANLARI } from './toplu-teklif.ts';
 
 // 4418 D9 ikinci tur: tek ortak teklif tablosunun satır sırası (Test plan bakışı tur 2).
 const teklif = (id: string, firma: string, ek: Partial<Quote> = {}): Quote => ({
@@ -57,21 +58,20 @@ describe('teklif tablosu satırları (4418 D9, 4451)', () => {
   });
 });
 
-describe('teklif tablosunun giriş kipi (4442, 4451)', () => {
-  it('kalem başına fiyat; görünür şartlar para birimi, teslim süresi ve tarihi, teslim şekli, vade; toplam; öteki alanlar Diğer ayrıntılar altında (T8)', () => {
-    const l = girisSatirlari(talep());
-    expect(l.map((x) => x.anahtar)).toEqual(['firma', 'gk-k1', 'gk-k2',
-      'gs-currency', 'gs-leadDays', 'gs-leadDate', 'gs-deliveryTerm', 'gs-payDays', 'gr-toplam', 'diger']);
-    expect(l.at(-1)).toMatchObject({ tur: 'diger', sayi: 13 });
-    expect(l.flatMap((x) => (x.tur === 'giris-sart' ? [x.ad] : []))).toEqual(['Para birimi', 'Teslim süresi (gün)', 'Teslim tarihi', 'Teslim şekli', 'Vade (gün)']);
-    const acik = girisSatirlari(talep(), true);
-    expect(acik.map((x) => x.anahtar).slice(10)).toEqual(['gs-fxRate', 'gs-discountPct', 'gs-advancePct', 'gs-deliveryIncluded', 'gs-shipping',
-      'gs-otherCost', 'gs-warrantyMonths', 'gs-date', 'gs-validUntil', 'gs-compliant', 'gs-note', 'gr-tl', 'gr-net']);
-    expect(l.map(satirBicimi).filter((x) => x.includes('-ilk'))).toEqual(['kalem kalem-ilk kalem-son giris', 'kalem kalem-ilk kalem-son giris', 'genel genel-ilk giris', 'genel genel-ilk sonuc']);
+describe('teklif tablosunda giriş (4442, 4451, 5130)', () => {
+  const SARTLAR = ['toplam', 'toplam-tl', 'net', 'son-alis', 'iskonto', 'nakliye', 'odeme', 'termin', 'teslim-tarihi', 'teslim-sekli', 'garanti', 'gecerlilik', 'uygun', 'gecmis', 'not', 'proforma'];
+  it('her teklif alanı karşılaştırma tablosunun bir satırında bir kez girilir; para birimi tedarikçi satırındadır', () => {
+    const alanlar = SARTLAR.flatMap((s) => sartGirisleri(s, 'EUR').map((x) => x.alan)).filter((x) => x !== 'leadDate');
+    expect([...alanlar, 'currency'].sort()).toEqual(GIRIS_ALANLARI.map(([a]) => a).sort());
+  });
+  it('hesaplanan satırda kutu yok; kur yalnız döviz teklifinde sorulur', () => {
+    expect(['toplam', 'net', 'son-alis', 'gecmis', 'proforma'].flatMap((s) => sartGirisleri(s, 'EUR'))).toEqual([]);
+    expect(sartGirisleri('toplam-tl', 'TRY')).toEqual([]);
+    expect(sartGirisleri('toplam-tl', 'EUR').map((x) => x.alan)).toEqual(['fxRate']);
   });
   it('gizli alandaki hata görünür sayılmaz (kutusu açılsın diye)', () => {
-    expect(['fiyat', 'basamak', 'tarih', 'currency', 'leadDays', 'payDays', 'deliveryTerm'].every(girisAlaniGorunur)).toBe(true);
-    expect(['fxRate', 'discountPct', 'advancePct', 'shipping', 'validUntil'].some(girisAlaniGorunur)).toBe(false);
+    expect(['fiyat', 'basamak', 'tarih', 'currency', 'leadDays', 'payDays', 'advancePct', 'deliveryTerm'].every(girisAlaniGorunur)).toBe(true);
+    expect(['fxRate', 'discountPct', 'shipping', 'validUntil'].some(girisAlaniGorunur)).toBe(false);
   });
 });
 

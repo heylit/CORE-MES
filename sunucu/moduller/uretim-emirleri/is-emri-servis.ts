@@ -44,7 +44,7 @@ import {
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SMARTESE_BAGLI, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri, katilanKollar, katilaninYaptigi, acilanParcaKolu, kolaAyrilan, kolunGetirdigi, parcaKollariYaptigi, BIRLESTIRME_PARCA_KOLU,
   adimEksigi, adimKalani, adimTuketimi, raftakiHatali, hedefiSifirlayanOp, GIREN_BILINMIYOR, girenAsimi, girenSiniri, reworkAdimiIhlali, reworkTermini, adimArdillari, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali, birlesmeKaymasi,
-  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
+  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, kontrolAdimiMi, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
 import { stokZinciri } from './stok-zinciri-kurallar.ts';
 import { kolAdimlariDegistiBildir, emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
@@ -2691,7 +2691,7 @@ export async function emirlerinDugumleri(db: Db, emirIdleri: readonly number[], 
 // 1868: stok sepeti emrin ürününü ve adımlarının sırasını, op numarasını ve istasyonunu okur (adimliAyrinti ile aynı alanlar, aynı
 // istasyon adı kuralı); emir başına ayrıntı yerine tek okuma. Olmayan ya da ürünü olmayan emir haritada yoktur. ugramaz: parça bu adıma
 // gitmez (parcaninUgramadigiAdimlar).
-export interface EmirAdimIstasyonu { sira: number; opNo: number; ad: string; istasyon: { id: number; kod: string | null; ad: string } | null; ugramaz: boolean }
+export interface EmirAdimIstasyonu { sira: number; opNo: number; ad: string; istasyon: { id: number; kod: string | null; ad: string } | null; ugramaz: boolean; onculler: number[] | null }
 // birlesme: planlı birleşmeli kol birleşme adımını taşımaz, parçası oradan üst emirde sürer. Kol olmayan, birleşmesi planlanmamış, katılmış ya da
 // üstü kapalı emirde ve birleşme adımı bitmişse ya da parça ona uğramıyorsa null.
 export interface EmirAdimIstasyonlari { urunId: number; adimlar: EmirAdimIstasyonu[]; birlesme: EmirAdimIstasyonu | null }
@@ -2706,9 +2706,10 @@ export async function emirlerinAdimIstasyonlari(db: Db, emirIdleri: readonly num
   const adimlar = await s.isEmirleriGetir(db, okunan);
   const istasyon = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, { id: i.id, kod: i.kod, ad: i.ad }]));
   const ugramaz = await s.parcaninUgramadigiAdimlar(db, okunan);
+  const opNolar = new Map(adimlar.map((i) => [i.id, i.opNo]));
   const cevir = (i: IsEmriSatiri): EmirAdimIstasyonu => ({
     sira: i.sira, opNo: i.opNo, ad: i.ad, istasyon: i.istasyonId === null ? null : istasyon.get(i.istasyonId) ?? { id: i.istasyonId, kod: null, ad: `#${i.istasyonId}` },
-    ugramaz: ugramaz.has(i.id),
+    ugramaz: ugramaz.has(i.id), onculler: i.onculler?.flatMap((o) => opNolar.get(o.id) ?? []) ?? null,
   });
   return new Map(emirler.map((e) => {
     const ust = kolMu(e) ? ustler.get(e.ustEmirId!) : undefined;
@@ -3080,6 +3081,11 @@ export async function sevkIcinEmriKilitle(db: Db, emirId: number): Promise<void>
 // kolun iş emirlerinde kalır. Kol değilse ya da planı yoksa false: emir olağan yoldan biter.
 export async function kolSonuysaKatil(db: Db, e: Pick<UstEmirSatiri, 'id' | 'ustEmirId' | 'birlesmeOpNo' | 'adet' | 'parcaEmirId'>, kisiId: number): Promise<boolean> {
   if (e.ustEmirId === null || e.birlesmeOpNo === null) return false;
+  // 5096: katılacağı yerde yalnız hatalı parça adımları kaldıysa kol rotayı kendisi bitirmiştir; son adımda ayrılan kol gibi kendi adediyle biter.
+  if (await s.katildigiYerdeIsYok(db, e.id)) {
+    await s.birlesmePlaniKaldir(db, e.id);
+    return false;
+  }
   // Adedi parça olan kol (5069) üstün mamul adedinden düşmemişti; geri de eklenmez.
   await s.adetEkle(db, e.ustEmirId, e.parcaEmirId === null ? e.adet : 0);
   await s.kolKatildi(db, e.id, e.ustEmirId);
@@ -3500,17 +3506,21 @@ export interface EmirAdimi {
   // 3705: adımın kendi operasyon tipi (zorunlu alan); rotasız ve plan dışı adımda da dolu.
   operasyonTipiId: number;
   emirDurumu: UstEmirSatiri['durum'];
+  // Plan ve dış sistem adımı yürütmez: kontrol adımı ya da arşiv, üst kayıt ve ürünsüz emir (planlanacakIsEmirleri kümesi dışında).
+  planDisi: boolean;
+  rotasiz: boolean;
   // 1248 a: öncül listeli adımda öncüllerin iş emri kimlikleri (boş: dal başı); listesiz (eski) adımda null, önceki sıra öncüldür.
   onculIsEmriIdleri: number[] | null;
 }
 export async function emirAdimlari(db: Db, emirIdleri: readonly number[]): Promise<EmirAdimi[]> {
   const tekil = [...new Set(emirIdleri)];
   if (tekil.length === 0) return [];
-  const emirler = new Map((await s.ustEmirlerBul(db, tekil)).map((e) => [e.id, e.durum]));
+  const emirler = new Map((await s.ustEmirlerBul(db, tekil)).map((e) => [e.id, e]));
   if (emirler.size === 0) return [];
-  return (await s.isEmirleriGetir(db, [...emirler.keys()])).map((i) => ({
+  return (await s.isEmirleriGetir(db, [...emirler.keys()])).map((i) => ({ i, e: emirler.get(i.uretimEmriId)! })).map(({ i, e }) => ({
     isEmriId: i.id, uretimEmriId: i.uretimEmriId, opNo: i.opNo, ad: i.ad, durum: i.durum, istasyonId: i.istasyonId,
-    fason: i.fasonFirmaId !== null || i.fasonFirmasiz, operasyonTipiId: i.operasyonTipiId, emirDurumu: emirler.get(i.uretimEmriId)!,
+    fason: i.fasonFirmaId !== null || i.fasonFirmasiz, operasyonTipiId: i.operasyonTipiId, emirDurumu: e.durum,
+    planDisi: kontrolAdimiMi(i) || e.arsiv || e.ustKayit || e.malzemeNo === null, rotasiz: e.kaynakRotaRevizyonId === null,
     onculIsEmriIdleri: i.onculler === null ? null : i.onculler.map((o) => o.id),
   }));
 }

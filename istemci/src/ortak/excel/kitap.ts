@@ -114,12 +114,12 @@ export async function sablonYaz(t: ExcelTanimi, secenek: SablonSecenegi = {}): P
   wb.creator = 'CORE MES';
   const k = wb.addWorksheet(KILAVUZ_SAYFASI);
   k.getColumn(1).width = 110;
-  [`${t.baslik}: Excel ile toplu giriş`, '', ...t.kilavuz, '',
+  [`${t.baslik}: Excel ile toplu giriş`, '', ...t.kilavuz, '', ...(t.genelKilavuz ?? [
     'Başlığında * olan sütun yeni kayıtta zorunludur. Var olan kodlu satır güncellemedir; boş bıraktığınız hücre değişmez.',
     'Seçim sütunlarında hücredeki açılır listeden seçin. Tarih gg.aa.yyyy, ondalık virgülle yazılır.',
     'Yüklediğinizde önce önizleme görünür. Tek hatalı satır varsa hiçbir satır yazılmaz; hata dosyasını indirip düzeltin.',
     'Sayfa adlarını ve başlıkları değiştirmeyin.',
-  ].forEach((m, i) => { const c = k.getCell(i + 1, 1); c.value = m; c.font = i === 0 ? { ...KALIN, size: 12 } : YAZI; c.alignment = { wrapText: true }; });
+  ])].forEach((m, i) => { const c = k.getCell(i + 1, 1); c.value = m; c.font = i === 0 ? { ...KALIN, size: 12 } : YAZI; c.alignment = { wrapText: true }; });
 
   const L = wb.addWorksheet(LISTE_SAYFASI, { state: 'hidden' });
   let listeSayisi = 0;

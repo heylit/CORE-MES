@@ -64,7 +64,7 @@
 .tc-at-acilim-ic { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-3); align-items: start; }
 .tc-at-degerler { margin-block-end: var(--b-3); }
 .tc-at-sag { display: grid; gap: var(--b-3); min-width: 0; }
-.tc-at-kutu { display: grid; gap: var(--b-2); min-width: 0; padding: var(--b-3); background: var(--panel-solid); border: thin solid var(--edge); border-radius: var(--yari-2); }
+.tc-at-kutu { container: tc-at-kutu / inline-size; display: grid; gap: var(--b-2); min-width: 0; padding: var(--b-3); background: var(--panel-solid); border: thin solid var(--edge); border-radius: var(--yari-2); }
 .tc-at-kutu-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-at-kutu-bas h4 { display: inline-flex; align-items: center; gap: var(--b-1); margin: 0; font-size: var(--yazi-s); letter-spacing: var(--harf-aralik-06); text-transform: uppercase; color: var(--muted); }
 .tc-at-kutu-eylem { display: inline-flex; flex-wrap: wrap; gap: var(--b-2); }
@@ -96,12 +96,17 @@
 .tc-at-smartes-hata { display: grid; gap: var(--b-1); padding: var(--b-2); border-left: var(--cizgi-orta) solid var(--stop); font-size: var(--yazi-s); overflow-wrap: anywhere; }
 .tc-at-smartes-hata b { display: inline-flex; gap: var(--b-1); align-items: center; color: var(--stop); }
 
+/* Dar kartta üç sütun sığmaz: eylem ayrıntının altına iner, yazıya binmez. */
+@container tc-at-kutu (max-width: 560px) {
+  .tc-at-madde { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+  .tc-at-madde-eylem { grid-column: 2; justify-content: flex-start; }
+}
 @container tc-at (max-width: 900px) {
   .tc-at-acilim-ic { grid-template-columns: minmax(0, 1fr); }
 }
 @container tc-at (max-width: 640px) {
   .tc-at-madde { grid-template-columns: minmax(0, 1fr); }
-  .tc-at-madde-eylem { justify-content: flex-start; }
+  .tc-at-madde-eylem { grid-column: auto; justify-content: flex-start; }
 }
 .tc-at-sar { display: contents; }
 /* Tablet ve telefon dokunmatik sayılır: satırdaki ve ayrıntıdaki düğmeler parmak boyunda (Arayüz N2). */

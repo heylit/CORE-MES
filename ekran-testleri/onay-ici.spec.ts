@@ -76,4 +76,30 @@ test.describe('4454 onay ici on tablo ve karsilastirma', () => {
     }
     expect(ag.yazmalar).toEqual([]);
   });
+
+  // 5131, 5132: onaylayan farkı kendisi hesaplamaz; rozetler seçilen teklife göredir ve hiçbir ölçüde sayfayı taşırmaz.
+  test('fark rozetleri seçilen teklife göre; şeritte firma adı yok; termin ve puan açılımı tabloda; taşma yok', async ({ page, ag, ac }) => {
+    await page.clock.setFixedTime('2026-12-25T09:00:00+03:00');
+    const uzun = 'ORN Endüstri Malzemeleri Sanayi ve Ticaret Anonim Şirketi';
+    const t = { ...TALEP, ihtiyacTarihi: '2026-12-28', karar: { ...TALEP.karar, gerekce: '' }, teklifler: [
+      { ...teklif(QA, uzun, '90', '112'), terminGun: 9, vadeGun: 75, teslimSekli: 'Fabrikamıza teslim, nakliye dahil' },
+      { ...teklif('00000000-0000-4000-8000-000000444022', 'ORN Tedarik B', '82', '108'), terminGun: 2, vadeGun: 30, teslimSekli: 'Tedarikçi deposu' },
+    ] };
+    await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: { ...ACILIS, talepler: [t] } }));
+    await ac(`/satin-alma/onaylar?talep=${ID}`);
+    const kars = page.locator('table.sa-oi-kars');
+    await expect(kars.locator('thead th.sa-oi-firma').first()).toContainText(uzun, { timeout: 20_000 });
+    const satir = (ad: string) => kars.locator('tfoot tr', { has: page.getByRole('rowheader', { name: ad }) });
+    await expect(satir('Ödeme').locator('.flag.bad')).toHaveText(/45 gün kısa/);
+    await expect(satir('Termin').locator('.flag.good').first()).toHaveText(/7 gün erken/);
+    await expect(satir('Teslim tarihi').locator('.flag.bad')).toHaveText(/istenenden 6 gün geç/);
+    await expect(satir('Toplam puan').locator('.flag')).toHaveText(/puan yüksek/);
+    await expect(page.locator('.sa-oy-uyari')).toContainText('Önerilen teklif seçilmedi: puanı');
+    await expect(page.locator('.sa-oy-uyari')).not.toContainText('ORN');
+    if ((page.viewportSize()?.width ?? 0) >= 1024) {
+      expect(await page.locator('.sa-oi-kars-kap').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(ag.yazmalar).toEqual([]);
+  });
 });
