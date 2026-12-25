@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KisiAlanlari } from './kurallar.ts';
-import { VEKALET_ISLEMI, VEKIL_OKUMA_ISLEMI } from './vekalet/kurallar.ts';
+import { VEKIL_OKUMA_ISLEMI } from './vekalet/kurallar.ts';
 
 // Sınırlı hesap (2158-1 a) bitiş gününden sonra kullanıcı değildir: giremez, oturumu yüklenmez. Bayraklı rol ona bütün işlemleri
 // vermez; atama zaten reddedilir, bu ikinci kilittir. CURRENT_DATE tesis günüdür (veritabanı oturumu tesis dilimindedir).
@@ -69,10 +69,10 @@ export const ETKIN_VEKALET_KOSULU = (vekil: string, bugun: string): string =>
                    AND ${kendiIslemiVar('vr', 'v.islem')})`;
 
 // Pasif kişi ve giriş bilgisi olmayan kişi kullanıcı değildir.
-// Vekalet (KIS-V1, KIS-V3): etkin vekalet vekile yalnız `vekaletEki` işlemlerini ekler, vekile kısıtlanmış olan hariç. Yalnız bu istek yetkisi
+// Vekalet (KIS-V1, KIS-V3): etkin vekalet vekile yalnız `vekaletEki`nde kendi onayının işlemlerini ekler, vekile kısıtlanmış olan hariç. Yalnız bu istek yetkisi
 // sorgusu vekaleti okur (Risk k2): kişi listeleri, bildirim ve kademe seçenekleri vekaletsiz kalır. `bugun` yoksa tesis günüdür.
 export function yetkiKaydiBul(
-  db: Db, kisiId: number, oturumAcildi: string | null = null, vekaletEki: readonly string[] = [], bugun: string | null = null,
+  db: Db, kisiId: number, oturumAcildi: string | null = null, vekaletEki: Readonly<Record<string, readonly string[]>> = {}, bugun: string | null = null,
 ): Promise<YetkiKaydi | null> {
   return db.tek<YetkiKaydi>(
     `SELECT k.id, k.ad, k.sinirli_bitis::text AS sinirli_bitis, k.gizlilik_taahhudu IS NOT NULL AS taahhut,
@@ -91,13 +91,13 @@ export function yetkiKaydiBul(
             -- Rol kodları yalnız istemcinin varsayılan görünümü içindir (1390 a); yetki işlem listesindedir.
             ARRAY(SELECT r.kod FROM kisi_rolu kr JOIN rol r ON r.id = kr.rol_id WHERE kr.kisi_id = k.id ORDER BY r.kod) AS roller,
             ARRAY(SELECT DISTINCT COALESCE(r.gorunum_kodu, r.kod) AS kod FROM kisi_rolu kr JOIN rol r ON r.id = kr.rol_id WHERE kr.kisi_id = k.id ORDER BY kod) AS gorunum_rolleri,
-            ARRAY(SELECT DISTINCT e.islem FROM unnest($3::text[]) e(islem)
+            ARRAY(SELECT DISTINCT e.islem FROM jsonb_each($3::jsonb) o(onay, ekler) CROSS JOIN LATERAL jsonb_array_elements_text(o.ekler) e(islem)
                    WHERE ${kisitsiz('e.islem')}
-                     AND EXISTS (SELECT 1 FROM kisi_vekaleti v WHERE v.vekil_kisi_id = k.id AND v.islem = '${VEKALET_ISLEMI}' AND ${ETKIN_VEKALET_KOSULU('k', 'COALESCE($2::date, CURRENT_DATE)')})
+                     AND EXISTS (SELECT 1 FROM kisi_vekaleti v WHERE v.vekil_kisi_id = k.id AND v.islem = o.onay AND ${ETKIN_VEKALET_KOSULU('k', 'COALESCE($2::date, CURRENT_DATE)')})
                    ORDER BY e.islem) AS vekalet_islemleri
        FROM kisi k
       WHERE k.id = $1 AND k.aktif AND k.kullanici_adi IS NOT NULL AND ${SINIRLI_GECERLI}${oturumAcildi === null ? '' : GECERSIZ_ONCE_SARTI}`,
-    oturumAcildi === null ? [kisiId, bugun, vekaletEki] : [kisiId, bugun, vekaletEki, oturumAcildi],
+    [kisiId, bugun, JSON.stringify(vekaletEki), ...(oturumAcildi === null ? [] : [oturumAcildi])],
   );
 }
 

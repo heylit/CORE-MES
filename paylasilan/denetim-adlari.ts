@@ -1,6 +1,7 @@
 // Değişiklik defterinin (Denetim Kaydı) tablo ve sütun adlarının ekrandaki karşılığı. Deftere yazan her tablonun burada adı vardır
 // (sunucu/moduller/denetim/adlar.test.ts denetler); karşılığı girilmemiş sütun okunur biçimde kendi adıyla görünür.
 export const DENETIM_TABLO_ADLARI: Readonly<Record<string, string>> = {
+  belge_merkezi_yonetim_belgesi: 'Prosedür ve talimat', belge_merkezi_yonetim_surumu: 'Prosedür ve talimat sürümü',
   atolye_goz_kalemi: 'Raf gözü kalemi', atolye_raf: 'Atölye rafı',
   ayar: 'Sistem ayarı',
   denetim_hazirlik_belge_denetimi: 'Belge denetimi', denetim_hazirlik_cevap: 'İç denetim cevabı', denetim_hazirlik_cevap_fotografi: 'İç denetim fotoğrafı',

@@ -25,6 +25,7 @@ import {
   KATEGORI_YOK, KAYIT_YOK, KISISEL_ONAYLAYAN, bolumNotu, bosHucreSayisi, okuyanGenisler, SABLON_YOK, numaraBasi, ortakDosyaAdi, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, kayitOkur, onayReddi, sablonKayitlariniOkur, secimKaynagi, secimSatiri, doldurmaReddi, ekReddi, sablonHatalari, satirSonuclari, yazmaReddi,
 } from './kurallar.ts';
 import type { FormOkuru, SablonGorunurlugu } from './kurallar.ts';
+import { belgedeOlmasin, belgeNumaralariBasiyla, numaraKilidiAl } from './numara-ortakligi.ts';
 import { onayBekliyorBildir, onaySonucuBildir } from './onay-bildirimi.ts';
 import * as sorgular from './sorgular.ts';
 import { TEMEL_SABLONLAR, temelSablon } from './temel-sablonlar.ts';
@@ -101,8 +102,10 @@ export async function sablonTasarimi(db: Db, id: number): Promise<SablonTasarimC
 
 // 4102: doküman no boşsa bölümün sıradaki numarası verilir; yeni şablon taslak açılır.
 export async function sablonEkle(db: Db, k: Kullanici, g: SablonEkleVerisi): Promise<SablonTasarimCevabi> {
+  await numaraKilidiAl(db);
   const bas = await baslangic(g.kaynak);
   const kod = g.bilgi.kod === '' ? await yeniNumara(db, g.bilgi.kategoriId) : g.bilgi.kod;
+  await belgedeOlmasin(db, kod, 'bilgi.kod');
   // Sayfa yönü kaynaktan gelir (takip çizelgesi yatay); boş başlangıçta formdaki seçim geçerlidir.
   const satir = await bilgiSatiri(db, { ...g.bilgi, kod, yon: bas.yon ?? g.bilgi.yon }, g.bilgi.kisisel === true || bas.kisisel);
   const id = await kisitKorumali(KISITLAR, () => sorgular.sablonEkle(db, satir, bas, k.id));
@@ -128,8 +131,10 @@ export async function sablonEkle(db: Db, k: Kullanici, g: SablonEkleVerisi): Pro
 export async function sablonAl(db: Db, k: Kullanici, g: SablonAlVerisi): Promise<SablonAlCevabi> {
   const vardi = (s: { id: number; kod: string }): SablonAlCevabi =>
     ({ durum: 'vardi', id: s.id, not: s.kod === g.kod ? 'Bu numara kütüphanede var.' : `Daha önce alındı, numarası ${s.kod} oldu.` });
+  await numaraKilidiAl(db);
   const once = await sorgular.numaraninFormu(db, g.kod);
   if (once !== null) return vardi(once);
+  await belgedeOlmasin(db, g.kod, 'kod');
   const hatalar = sablonHatalari(g.icerik);
   if (hatalar.length > 0) throw dogrulama(hatalar.join(' '), 'icerik');
   const bolum = await sorgular.kategoriBulYaDaAc(db, g.bolumKodu, g.bolumAdi, k.id);
@@ -144,18 +149,20 @@ export async function sablonAl(db: Db, k: Kullanici, g: SablonAlVerisi): Promise
   return vardi(simdi);
 }
 
+const kullanilanNumaralar = async (db: Db, bas: string): Promise<string[]> => [...await sorgular.numaraBasiylaKodlar(db, bas), ...await belgeNumaralariBasiyla(db, bas)];
+
 async function yeniNumara(db: Db, kategoriId: number): Promise<string> {
   const kat = await sorgular.kategoriKilitle(db, kategoriId);
   if (kat === null) throw dogrulama(KATEGORI_YOK, 'bilgi.kategoriId');
   const onek = (await sorgular.ayar(db))?.numara_oneki ?? null;
-  return siradakiNumara(onek, kat.kod, await sorgular.numaraBasiylaKodlar(db, numaraBasi(onek, kat.kod)));
+  return siradakiNumara(onek, kat.kod, await kullanilanNumaralar(db, numaraBasi(onek, kat.kod)));
 }
 
 export async function siradakiNo(db: Db, kategoriId: number): Promise<NumaraCevabi> {
   const kat = await sorgular.kategori(db, kategoriId);
   if (kat === null) throw bulunamadi(KATEGORI_YOK);
   const onek = (await sorgular.ayar(db))?.numara_oneki ?? null;
-  return { numara: siradakiNumara(onek, kat.kod, await sorgular.numaraBasiylaKodlar(db, numaraBasi(onek, kat.kod))) };
+  return { numara: siradakiNumara(onek, kat.kod, await kullanilanNumaralar(db, numaraBasi(onek, kat.kod))) };
 }
 
 // ---- 4102: bölümler ve ayar ----
@@ -198,8 +205,10 @@ export async function formAyariKaydet(db: Db, k: Kullanici, g: FormAyariVerisi):
 
 // Taslak her zaman kaydedilir; yayındaki şablonun taslağı değişse de doldurulan form son yayınlanan revizyonla açılır.
 export async function sablonKaydet(db: Db, k: Kullanici, id: number, g: SablonKaydetVerisi): Promise<SablonTasarimCevabi> {
+  await numaraKilidiAl(db);
   const once = await sorgular.sablonKilitle(db, id);
   if (once === null) throw bulunamadi(SABLON_YOK);
+  if (g.bilgi.kod !== once.kod) await belgedeOlmasin(db, g.bilgi.kod, 'bilgi.kod');
   const satir = await bilgiSatiri(db, g.bilgi, g.bilgi.kisisel ?? kisiselMi(once));
   await okuyanKapisi(db, k, once, satir);
   await kisitKorumali(KISITLAR, () => surumluGuncelle({

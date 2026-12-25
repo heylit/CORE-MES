@@ -164,6 +164,12 @@ const ELLE_TANIMLI_TURLER = {
   },
   'formlar.kayit-onaylandi': { baslik: 'Form kaydın onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/formlar/kayitlar', varsayilan: { mesaj: false, eposta: true } },
   'formlar.kayit-geri-gonderildi': { baslik: 'Form kaydın geri gönderildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/formlar/kayitlar', varsayilan: { mesaj: false, eposta: true } },
+  // 4886 D4a: onaya giden prosedür ve talimat yayımlayabilene ve vekiline görevdir; karar ya da geri çekme kapatır, sonuç hazırlayana gider.
+  'belge-merkezi.yonetim-onay-bekliyor': {
+    baslik: 'Prosedür ya da talimat yayımlanmayı bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: [], yol: '/formlar/belge', varsayilan: { mesaj: false, eposta: true },
+  },
+  'belge-merkezi.yonetim-yayimlandi': { baslik: 'Hazırladığın belge yayımlandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/formlar/belge', varsayilan: { mesaj: false, eposta: true } },
+  'belge-merkezi.yonetim-geri-cevrildi': { baslik: 'Hazırladığın belge geri çevrildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/formlar/belge', varsayilan: { mesaj: false, eposta: true } },
   'finans.onay-bekliyor': {
     baslik: 'Finans işlemi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['finans.onay'], yol: '/finans/onaylar', varsayilan: { mesaj: false, eposta: true },
   },
@@ -579,6 +585,7 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'malzemeler.kart-onaylandi', 'siparisler.siparis-onaylandi', 'siparisler.siparis-iptal-edildi', 'siparisler.iskonto-onaylandi', 'siparisler.termin-onaylandi',
   'ik.izin-onaylandi', 'ik.izin-reddedildi', 'ik.izin-degisti', 'ik.izin-onay-bekliyor',
   'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi', 'formlar.kayit-onay-bekliyor',
+  'belge-merkezi.yonetim-onay-bekliyor', 'belge-merkezi.yonetim-yayimlandi', 'belge-merkezi.yonetim-geri-cevrildi',
   'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi', 'finans.onaylandi', 'finans.reddedildi', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
   'stok.teslim-yolda', 'stok.teslim-alindi', 'stok.teslim-reddedildi', 'stok.istek-hazir', 'stok.istek-teslim-edildi', 'stok.araba-devralindi',
   'malzemeler.degisiklik-talebi-onaylandi', 'malzemeler.degisiklik-talebi-reddedildi', 'siparisler.siparis-onayi-geri-alindi', 'siparisler.teklif-reddedildi',

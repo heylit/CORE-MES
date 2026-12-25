@@ -30,7 +30,7 @@ export function FormSayfasi() {
   const s = q.data;
   return (
     <div className="tc-frm-sayfa">
-      <SayfaBasligi baslik={s.ad} simge="file" geri={{ etiket: 'Formlar', yap: () => { void git('/formlar'); } }} alt={s.kategori}
+      <SayfaBasligi baslik={s.ad} simge="file" geri={{ etiket: 'Formlar ve Belgeler', yap: () => { void git('/formlar'); } }} alt={s.kategori}
         {...(doldurabilir ? { birincil: { etiket: 'Formu doldur', simge: 'edit', yap: () => { hataYaz(null); ac.mutate(); }, yukleniyor: ac.isPending } } : {})}
         eylemler={[...(yetki.var('formlar.sablon-yaz') ? [{ anahtar: 'duzenle', baslik: 'Düzenle', simge: 'edit' as const, sec: () => { void git(`/formlar/tasarim/${String(s.sablonId)}`); } }] : []), { anahtar: 'kayitlar', baslik: 'Bu formun kayıtları', simge: 'list', sec: () => { void git(`/formlar/kayitlar?sablon=${String(s.sablonId)}`); } }]} />
       {hata !== null && <p className="tc-frm-hata" role="alert">{hata}</p>}

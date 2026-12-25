@@ -1,4 +1,5 @@
 import { BILDIRIM_TURLERI, KADEME_TURLERI, type BildirimTuruTanimi } from '#paylasilan/sozlesme/bildirim.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
 import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
 import { ONAY_ISLEMLERI, type KendiGonderdi } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 
@@ -26,13 +27,16 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).
-const EK_ONAY_TURLERI: readonly string[] = ['formlar.kayit-onay-bekliyor'];
+// Değeri olan türde alıcı ayrıca o işlemi bugün taşımalıdır (vekâleti biten görmez).
+const EK_ONAY_TURLERI: Readonly<Record<string, Islem | null>> = {
+  'formlar.kayit-onay-bekliyor': null, 'belge-merkezi.yonetim-onay-bekliyor': 'belge-merkezi.yonetim-yayimla',
+};
 
 const onayIslemleri = (t: BildirimTuruTanimi): string[] => t.alanIslemler.filter((i) => (ONAY_ISLEMLERI as readonly string[]).includes(i));
 
 function onayTuruMu(tur: string, t: BildirimTuruTanimi): boolean {
   if (t.sinif !== 'gorev') return false;
-  if (EK_ONAY_TURLERI.includes(tur)) return true;
+  if (Object.hasOwn(EK_ONAY_TURLERI, tur)) return true;
   // Kademe gecikmesi aynı kaydın hatırlatmasıdır; kayıt zaten bekleyende.
   if (ONAY_DISI_GOREV_TURLERI.includes(tur) || (KADEME_TURLERI as readonly string[]).includes(tur)) return false;
   return onayIslemleri(t).length > 0;
@@ -43,11 +47,12 @@ const TANIMLAR = BILDIRIM_TURLERI as Readonly<Record<string, BildirimTuruTanimi>
 export const ONAY_TURLERI: readonly string[] = Object.keys(TANIMLAR).filter((tur) => onayTuruMu(tur, TANIMLAR[tur] as BildirimTuruTanimi));
 
 // Bekleyende yalnız kişinin bugün kararını verebildiği görev görünür (vekaleti biten, rolü değişen görmez). Ek türler kayda bağlı
-// kişiye gider; alıcı işlemi yoktur, görünür.
+// kişiye gider; işlemi yazılı değilse görünür.
 export function bugunGorurMu(tur: string, islemler: readonly string[]): boolean {
   const t = TANIMLAR[tur];
   if (t === undefined) return false;
-  const gereken = onayIslemleri(t);
+  const ek = EK_ONAY_TURLERI[tur] ?? null;
+  const gereken = ek === null ? onayIslemleri(t) : [ek];
   return gereken.length === 0 || gereken.some((i) => islemler.includes(i));
 }
 
@@ -79,6 +84,8 @@ export const KENDI_ONAYI: Readonly<Record<string, KendiOnayi>> = {
   'rota.revizyon-onay-bekliyor': 'rota.dort-goz',
   // Hazırlayan kendi formunu onaylayamaz.
   'formlar.kayit-onay-bekliyor': 'yasak',
+  // Karar: yayımlayan kendi hazırladığını da yayımlayabilir.
+  'belge-merkezi.yonetim-onay-bekliyor': 'serbest',
   // Talep eden kendi finans talebine karar veremez.
   'finans.onay-bekliyor': 'yasak',
   'stok.sayim-farki-onay-bekliyor': 'stok.sayim-dort-goz',

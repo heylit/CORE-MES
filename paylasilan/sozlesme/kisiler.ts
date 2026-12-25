@@ -252,9 +252,10 @@ export type RaciKaydetGovdesi = z.input<typeof raciKaydetGovdesi>;
 export const VEKALET_ADAY_ISLEMLERI = [
   'satin-alma.onayla', 'malzemeler.onayla', 'siparisler.onayla', 'siparisler.iskonto-onayla', 'siparisler.termin-onayla', 'ik.izin-onay',
   'projeler.gorev-kontrol', 'plan.canliya-al', 'rota.onayla', 'formlar.onayla', 'kalite-merkezi.onayla', 'finans.onay', 'stok.sayim-onayla',
+  'belge-merkezi.yonetim-yayimla',
 ] as const satisfies readonly Islem[];
 export type VekaletAdayIslemi = (typeof VEKALET_ADAY_ISLEMLERI)[number];
-export const VEKALET_ISLEMLERI = ['satin-alma.onayla', 'ik.izin-onay'] as const satisfies readonly VekaletAdayIslemi[];
+export const VEKALET_ISLEMLERI = ['satin-alma.onayla', 'ik.izin-onay', 'belge-merkezi.yonetim-yayimla'] as const satisfies readonly VekaletAdayIslemi[];
 // Pencerede ayrı satırda durur, açılışta seçili gelmez (4456 Risk koşulu).
 export const AYRI_SECILEN_VEKALETLER: readonly VekaletAdayIslemi[] = ['finans.onay', 'stok.sayim-onayla'];
 export const VEKALET_DURUMLARI = ['planli', 'etkin', 'bitti', 'iptal'] as const;

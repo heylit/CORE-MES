@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { FormAraCevabi, TasarimRolleriCevabi, FormAyariCevabi, KategorilerCevabi, KayitBaglami, KayitCevabi, KayitListesiCevabi, NumaraCevabi, SablonListesiCevabi, SablonTasarimCevabi, TemelSablonlarCevabi, YayinlanmisSablonCevabi } from '#paylasilan/sozlesme/formlar.ts';
+import type { YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimSecenekleri } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
@@ -33,7 +34,7 @@ export const useTasarim = (id: number | null) => useQuery({
   enabled: id !== null,
 });
 // Şablonun dolduran ve onaylayan rolleri rol kimliğiyle tutulur; tasarlayıcı rol adlarını buradan okur.
-export const useRoller = () => useQuery({ queryKey: anahtarlar.roller, queryFn: () => api.get<TasarimRolleriCevabi>('/formlar/tasarim/roller') });
+export const useRoller = (etkin = true) => useQuery({ queryKey: anahtarlar.roller, queryFn: () => api.get<TasarimRolleriCevabi>('/formlar/tasarim/roller'), enabled: etkin });
 export const useKayitlar = (sablonId: number | null, durum: string | null) => useQuery({
   queryKey: anahtarlar.kayitlar(sablonId, durum),
   queryFn: () => {
@@ -58,4 +59,9 @@ export const useSiradakiNo = (kategoriId: number | null) => useQuery({
   queryFn: () => api.get<NumaraCevabi>(`/formlar/tasarim/siradaki-no?kategoriId=${String(kategoriId)}`),
   enabled: kategoriId !== null,
 });
+// 4886 D4a: prosedür, talimat ve öteki yönetim belgeleri. Kaydı Belge Merkezi tutar; ekranı formlarla aynı kütüphanededir.
+export const useBelgeler = (etkin = true) => useQuery({ queryKey: anahtarlar.belgeler, queryFn: () => api.get<YonetimBelgeleriCevabi>('/yonetim-belgeleri'), enabled: etkin });
+export const useBelge = (id: number) => useQuery({ queryKey: anahtarlar.belge(id), queryFn: () => api.get<YonetimBelgesiAyrintisi>(`/yonetim-belgeleri/${String(id)}`) });
+export const useBelgeSecenekleri = () => useQuery({ queryKey: anahtarlar.belgeSecenekleri, queryFn: () => api.get<YonetimSecenekleri>('/yonetim-belgeleri/secenekler') });
+
 export const useFormAyari = () => useQuery({ queryKey: anahtarlar.ayar, queryFn: () => api.get<FormAyariCevabi>('/formlar/tasarim/ayar') });
