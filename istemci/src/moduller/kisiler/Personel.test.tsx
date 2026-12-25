@@ -83,6 +83,17 @@ describe('Personel', () => {
     expect(mehmet.getByText('Yok', { selector: 'td' })).toBeTruthy();
   });
 
+  it('5047: kişiyi açanı ve son düzenleyeni İşlem\'den önceki sütunda yazar; izi olmayanda çizgi kalır', async () => {
+    const iz = { acan: { ad: 'Deneme Açan', zaman: '2026-12-01T09:00:00+03:00' }, duzenleyen: { ad: 'Deneme Düzenleyen', zaman: '2026-12-02T10:30:00+03:00' } };
+    sunucuKur({ kullanici: OKUYUCU, kisiler: [{ ...AYSE, iz }, { ...MEHMET, iz: { acan: { ad: null, zaman: null }, duzenleyen: null } }] });
+    ac();
+    const satir = (await screen.findByText('Ayşe Deneme')).closest('tr')!;
+    expect(screen.getAllByRole('columnheader').map((b) => b.textContent).slice(-2)).toEqual(['Açan / düzenleyen', 'İşlem']);
+    expect(within(satir).getByTitle('Açan: Deneme Açan, 01.12.2026 09:00')).toBeTruthy();
+    expect(within(satir).getByTitle('Düzenleyen: Deneme Düzenleyen, 02.12.2026 10:30')).toBeTruthy();
+    expect(within(screen.getByText('Mehmet Deneme').closest('tr')!).getAllByRole('cell').at(-2)!.textContent).toBe('—');
+  });
+
   it('kisiler.rol-yonet yoksa düğme görünmez (liste geldikten ve oturum çözüldükten sonra bakılır)', async () => {
     const istekler = sunucuKur({ kullanici: OKUYUCU });
     ac();
