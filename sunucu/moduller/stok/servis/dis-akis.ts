@@ -11,7 +11,7 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
 import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, kalemlerinSatirlariniKilitle, urunKalemininEmri } from '../../sevkiyat/disari.ts';
 import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
-import { dogrudanSevkHedefi, emirAdimlari, firmadaYetmez, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonFirmadaki, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
+import { bolunmeAilesi, dogrudanSevkHedefi, emirAdimlari, firmadaYetmez, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonFirmadaki, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
@@ -33,7 +33,7 @@ import { depoIstasyonlari } from './rafa.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { adimRotaYerleri } from './rota-yeri.ts';
 import { istasyonKonumuBul } from './teslim.ts';
-import { adimlariHazirla, teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, statuTasi, uretimAdiminiYaz, rezerveDegistir, ustPayiniGecir, adimBilgileri } from './uretim.ts';
+import { adimlariHazirla, teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, statuTasi, uretimAdiminiYaz, rezerveDegistir, ustPayiniGecir, adimBilgileri, adimHedefleri, acikRezerveler } from './uretim.ts';
 
 // ---- Numune teslimi (karar 115 a, 125 a) -----------------------------------------------------------------------------------------
 // Operatörün kaliteye gönderdiği numune, adımın bir adetlik parçasıdır: ara adımda taşınan malzeme adım statüsüyle, son adımda ya da
@@ -488,11 +488,27 @@ const firmaKonumlari = async (db: Db, firmaId: number): Promise<number[]> => {
   return konumlar;
 };
 
+// Bölünmüş işin bu adıma henüz gitmemiş adedine, işlere ayrılı stoktan sonra gereken miktar.
+async function gitmeyeneGereken(db: Db, p: YariParca, d: FasonAdimi): Promise<bigint> {
+  const adim = yuvarlamaPayi(p.birim, 1) === 0n ? null : await adimBilgisi(db, d.isEmriId);
+  const aile = adim === null ? [] : (await bolunmeAilesi(db, d.uretimEmriId)).map((a) => a.emirId);
+  if (adim === null || aile.length < 2) return 0n;
+  const ayrili = await acikRezerveler(db, p.malzemeId, p.statuId);
+  let toplam = 0n;
+  for (const h of await adimHedefleri(db, aile, adim.opNo)) {
+    const giden = BigInt((await fasonFirmadaki(db, h.isEmriId)).giden) * 1000n;
+    if (h.adet <= giden) continue;
+    const stokta = (ayrili.get(h.uretimEmriId) ?? 0n) - adetMiktari(giden, p.birim);
+    const eksik = adetMiktari(h.adet - giden, p.birim, 1, giden) - (stokta > 0n ? stokta : 0n);
+    if (eksik > 0n) toplam += eksik;
+  }
+  return toplam;
+}
 // Firmada olması gereken adet stokta yetmiyorsa eksiği, işin elle verileninden (kullanılmamış kadar) hedefe girer; giren döner.
 async function elledenTamamla(db: Db, kisiId: number, p: YariParca, d: FasonAdimi & { adet: bigint; onceki: bigint; mevcut: bigint; hedef: number; aciklama: string }): Promise<bigint> {
   const e = await fasonaElleVerilen(db, { ...d, malzemeId: p.malzemeId, statuId: p.statuId, ...(p.dalOp === undefined ? {} : { dalOp: p.dalOp }) });
   if (e === null) return 0n;
-  const miktar = elleTamamlama({ adet: d.adet, onceki: d.onceki, birim: p.birim, mevcut: d.mevcut, olan: e.olan });
+  const miktar = elleTamamlama({ adet: d.adet, onceki: d.onceki, birim: p.birim, mevcut: d.mevcut, olan: e.olan, digerleri: await gitmeyeneGereken(db, p, d) });
   return miktar <= 0n ? 0n : elleyiStogaGecir(db, e, { kisiId, miktar, hedefKonumId: d.hedef, aciklama: d.aciklama });
 }
 // Firmadan dönen ya da sonraki firmaya geçen adet oradaki stoktan çoksa: gidişinde taşınamamış parça elle verilenden firmaya girer (gidişten
@@ -519,7 +535,7 @@ async function firmadakiniElledenTamamla(
     if (eksik <= 0n) continue;
     const e = await fasonaElleVerilen(db, { ...d, malzemeId: p.malzemeId, statuId: p.statuId, ...(p.dalOp === undefined ? {} : { dalOp: p.dalOp }) });
     if (e === null) break;
-    const gereken = elleTamamlama({ adet: istenen, onceki, birim: p.birim, mevcut, olan: e.olan });
+    const gereken = elleTamamlama({ adet: istenen, onceki, birim: p.birim, mevcut, olan: e.olan, digerleri: await gitmeyeneGereken(db, p, d) });
     const miktar = gereken < eksik ? gereken : eksik;
     if (miktar <= 0n) break;
     mevcut += await elleyiStogaGecir(db, e, { kisiId, miktar, hedefKonumId: yolda, aciklama: `${sorgular.FASON_GONDERIMI} · emir ${d.emirNo} · gidis ${String(g.id)}` });
