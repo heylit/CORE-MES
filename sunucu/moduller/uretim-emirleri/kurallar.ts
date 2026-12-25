@@ -154,6 +154,7 @@ export const GERI_AL_AYIRMA: Record<AyirmaSonucu, string> = {
 };
 export const GERI_AL_EMIR_KAPALI = 'İptal edilmiş ya da arşivdeki emrin adımı yeniden açılmaz.';
 export const GERI_AL_TERMINALDEN_DEGIL = 'Bu adım terminalden bitirilmedi; yeniden açılmaz.';
+export const GERI_AL_HURDAYLA_KAPANDI = 'Bu hatalı parçanın hepsi hurda sayılıp kapandı; adım yeniden açılmaz. Parça kurtulduysa planlamaya bildirin.';
 export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hedef} adet) tamamladı; devam edilecek eksik yok.`;
 export const geriAlTelafi = (emirNo: string): string => `Eksik adet için telafi emri açık (${emirNo}); adım yeniden açılırsa parça iki kez üretilir.`;
 export const geriAlSonrakiBitti = (opNo: number): string => `OP ${opNo} bitmiş; yeni parçalar oradan geçecekse onu da yeniden açın.`;
@@ -2788,12 +2789,14 @@ export function hataliDurduMu(
     return adetOnculleri(adimlar, a).some((o) => o.durum === 'tamam' && (o.saglamAdet ?? 0) === 0 && kok.has(o.id));
   });
 }
-// 5180: ayrılmış partisi yoldayken payının tamamı hatalıda kaybolan işin sonraki adımı parçasız geçilir. Aday, hurda ya da reddedilmiş hatalı kolun
+// Parçayı kaybettirebilen karar: rework'te de parçanın hepsi hurda çıkabilir (5166).
+export const kayipKarari = (karar: string | null): boolean => karar === 'hurda' || karar === 'red' || karar === 'rework';
+// 5180: ayrılmış partisi yoldayken payının tamamı hatalıda kaybolan işin sonraki adımı parçasız geçilir. Aday, geri gelmeyebilecek hatalı kolun
 // çıktığı adımın sağlamsız bitmiş ardılıdır; üstünde sayım yoksa (çağıran bakar) parti gelmeyince iş durmuştur.
 export const parcasizAdaylar = <A extends { id: number; sira: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }>(
   adimlar: readonly A[], kayitlar: readonly { uretimEmriId: number; hedefEmirId: number; isEmriId: number; karar: string | null }[],
 ): number[] => {
-  const kayip = new Set(kayitlar.filter((k) => k.hedefEmirId !== k.uretimEmriId && (k.karar === 'hurda' || k.karar === 'red')).map((k) => k.isEmriId));
+  const kayip = new Set(kayitlar.filter((k) => k.hedefEmirId !== k.uretimEmriId && kayipKarari(k.karar)).map((k) => k.isEmriId));
   return adimlar.filter((a) => a.durum === 'tamam' && (a.saglamAdet ?? 0) === 0 && adetOnculleri(adimlar, a).some((o) => kayip.has(o.id))).map((a) => a.id);
 };
 export const HATALI_EMIR_DURDU = 'Emir durdu: bütün parça hurda ya da red oldu. Planlama yeniden başlatır ya da kapatır.';
