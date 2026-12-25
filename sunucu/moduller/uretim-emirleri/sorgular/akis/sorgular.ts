@@ -135,13 +135,19 @@ const ONCEKI_OP_NOLARI = (is: string) => `ARRAY(SELECT z.op_no FROM (
           WHERE o.uretim_emri_id = ${is}.uretim_emri_id AND o.sira < ${is}.sira AND NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')}
             AND NOT EXISTS (SELECT 1 FROM ${TEKRARLARI('o')} t WHERE t.id = ${is}.id)) z
        ORDER BY z.d, z.sira)`;
-// 5091: üstün son adımında parça hatalı ayrılınca arkasına kalite, rework ve tekrar adımı eklenir, kolun katılacağı yer de oraya kayar. Kol o son
-// adımı kendisi yapmıştır: katılacağı yerden sonra üstlerde yalnız hatalı parça adımları kaldıysa emrin ürünü kolun son adımında çıkar.
+// 5091: üstün son adımında parça hatalı ayrılınca arkasına kalite, rework ve tekrar adımı eklenir, kolun katılacağı yer de oraya kayar. Üstlerde
+// katılacağı yerden sonra yalnız hatalı parça adımları kaldıysa ve son rota adımı kolun kendisindeyse (ya da parça onu kalite kararıyla geçtiyse)
+// emrin ürünü kolun son adımında çıkar. Son rota adımı kolda değilse (rework'ten bölünen parti) parçanın tekrarı üstte yapılacaktır.
+const HATALI_DISI = (s: string) => `NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${s}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))`;
 const KATILDIGI_YERDE_IS_YOK = (emir: string) => `NOT EXISTS (WITH RECURSIVE katilim(ust_id, op_no) AS (
                   SELECT e.ust_emir_id, e.birlesme_op_no FROM uretim_emri e WHERE e.id = ${emir} AND e.birlesme_op_no IS NOT NULL
                   UNION ALL SELECT e.ust_emir_id, e.birlesme_op_no FROM katilim k JOIN uretim_emri e ON e.id = k.ust_id WHERE e.birlesme_op_no IS NOT NULL)
-                SELECT 1 FROM katilim k JOIN uretim_emirleri_is_emri s ON s.uretim_emri_id = k.ust_id AND s.op_no >= k.op_no
-                 WHERE NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE s.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id)))`;
+                SELECT 1 FROM katilim k LEFT JOIN LATERAL (SELECT s.op_no FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = k.ust_id AND ${HATALI_DISI('s')}
+                    ORDER BY s.sira DESC LIMIT 1) son ON true
+                 WHERE EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = k.ust_id AND s.op_no >= k.op_no AND ${HATALI_DISI('s')})
+                    OR NOT (EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${emir} AND s.op_no = son.op_no AND s.tur <> 'rework')
+                         OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri s ON s.id = h.is_emri_id
+                                     WHERE h.hedef_emir_id = ${emir} AND h.uretim_emri_id <> ${emir} AND s.op_no = son.op_no)))`;
 const SON_ADIM = (o: string) => `(NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${o}.uretim_emri_id AND s.sira > ${o}.sira)
               AND ${KATILDIGI_YERDE_IS_YOK(`${o}.uretim_emri_id`)})`;
 export async function katildigiYerdeIsYok(db: Db, emirId: number): Promise<boolean> {
