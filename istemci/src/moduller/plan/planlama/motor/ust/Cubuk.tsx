@@ -32,6 +32,8 @@ interface Ozellikler {
   // taşımaz; Planı kur ya da güncelle yerine Kokpit'e götüren ikincil düğme çizer (sayfanın tek birincili kendi işidir).
   kokpiteGit?: (() => void) | null;
   // Plana alınmamış siparişler (4948): sayısı geciken sayısının yanında yazar.
+  // İş emri durumu gelmediyse nedeni; sayılar kayıtlı plana göredir.
+  emirEksigi?: string | null;
   planDisi?: { sayi: number; termin: string; kisa: string; ac: () => void } | null;
 }
 
@@ -91,6 +93,9 @@ export function Cubuk(o: Ozellikler) {
             </button>
             )}
           </div>
+        )}
+        {n && o.emirEksigi != null && (
+          <span className="tc-pym-sb-eksik" role="status" title="Sayılar kayıtlı plana göredir; bekletilen siparişler ayrılamadı."><Simge ad="alert" boyut="k" />{o.emirEksigi}</span>
         )}
         {o.yuva && <span className="tc-pym-sb-yuva" ref={o.yuva.satir} />}
         {o.ek && <span className="tc-pym-sb-yuva">{o.ek.satir}</span>}

@@ -8,6 +8,7 @@ import type {
   Alarm, AlarmListeCevabi, AyarDenetimiCevabi, Engel, EngelListeCevabi, KilitListeCevabi, KorumaCevabi, KurallarCevabi, OturumlarCevabi, OzetCevabi, RetListeCevabi, SunucuDurumuCevabi,
 } from '#paylasilan/sozlesme/guvenlik.ts';
 import type { Ayrinti, MetriklerCevabi, SaglikCevabi } from '#paylasilan/sozlesme/saglik.ts';
+import { herIstegiDusur } from '../../ortak/arayuz/dusen-istek-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import type { Kullanici } from '../../ortak/veri/oturum.ts';
@@ -131,6 +132,31 @@ describe('Sistem ve Güvenlik genel bakış (2231)', () => {
     cizdir(<GuvenlikDurum />, ['sayfa.guvenlik', 'guvenlik.oku']);
     expect(await screen.findByRole('button', { name: 'İncele' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'İncele ve kapat' })).toBeNull();
+  });
+
+  it('alarm, koruma, ayar ya da sağlık isteği düşünce söylenir; "Karar bekleyen konu yok" denmez (5178)', async () => {
+    const saglam: Record<string, unknown> = {
+      '/guvenlik/ozet': ozet(), '/guvenlik-alarmlari': liste([]), '/guvenlik/koruma': korumaCevabi('acik'), '/guvenlik/ayar-denetimi': { zaman: T, maddeler: [] } satisfies AyarDenetimiCevabi,
+      '/saglik': { durum: 'ok' }, '/saglik/ayrinti': { veritabaniGecikmeMs: 4, sonGoc: null, commit: null, calismaSuresiSn: 600, ortam: 'test', isler: [], uyarilar: [] } satisfies Ayrinti,
+      '/saglik/metrikler': { dakikalar: [] },
+    };
+    const adresler = await herIstegiDusur({
+      sunucu: (yol) => { const g = saglam[yol.split('?')[0]!]; return g === undefined ? json(404, { kod: 'BULUNAMADI', mesaj: 'ORN' }) : json(200, g); },
+      ciz: () => { cizdir(<GuvenlikDurum />, [...YONETICI_ISLEMLERI, 'saglik.ayrinti-oku']); },
+      oturdu: () => { expect(screen.getByText('Karar bekleyen konu yok.')).toBeTruthy(); },
+      haric: /^\/(oturum|saglik|saglik\/metrikler|saglik\/kapanmalar|guvenlik\/ayar-denetimi)$/, yasak: /Karar bekleyen konu yok/,
+    });
+    expect(adresler).toEqual(['/guvenlik-alarmlari', '/guvenlik/koruma', '/guvenlik/ozet', '/saglik/ayrinti']);
+  });
+
+  it('ayar denetimi gelmeyince koruma sayacının eksik olduğu yazar (5178)', async () => {
+    sunucuKur({
+      'GET /guvenlik/ozet': () => json(200, ozet()), 'GET /guvenlik-alarmlari': () => json(200, liste([])), 'GET /guvenlik/koruma': () => json(200, korumaCevabi('acik')),
+      'GET /guvenlik/ayar-denetimi': () => json(500, { kod: 'SUNUCU', mesaj: 'ORN' }),
+    });
+    cizdir(<GuvenlikDurum />, YONETICI_ISLEMLERI);
+    expect((await screen.findByRole('alert')).textContent).toContain('Alınamadı: Ayar denetimi. Geri yükleme denemesi listede yok.');
+    expect(screen.getByText('Karar bekleyen konu yok.')).toBeTruthy();
   });
 
   it('sağlık uyarısı karar olur: iş kod adı okunur adla, yedek kararı Sistem Ayarları\'na götürür; kutular ve teknik ayrıntılar görünür', async () => {
