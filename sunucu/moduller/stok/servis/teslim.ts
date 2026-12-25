@@ -1402,8 +1402,8 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
   return { cevap, sonuclar, islenmemisler, konumId };
 }
 async function istasyonEmirleri(db: Db, istasyonId: number, bellek?: SepetBellegi): Promise<{ id: number; emirNo: string }[]> {
-  if (bellek && bellek.dilim === null) bellek.dilim = emirDilimi(db);
-  return (await (bellek?.dilim ?? emirDilimi(db)))
+  if (bellek && bellek.dilim === null) bellek.dilim = emirDilimi(db, 'acik');
+  return (await (bellek?.dilim ?? emirDilimi(db, 'acik')))
     .filter((e) => e.durum !== 'bitti' && e.durum !== 'iptal' && e.durum !== 'taslak' && e.isEmirleri.some((i) => i.istasyonId === istasyonId && i.durum !== 'tamam'))
     .map((e) => ({ id: e.id, emirNo: e.emirNo }));
 }

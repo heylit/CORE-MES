@@ -22,7 +22,7 @@ import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
   acikAdimKalanlari, adimdakiAdet, araAdimKokleri, hurdaKararlari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, adimKokleri, adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, bolunmeAilesi, bolunmeAileleri, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirlerinMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, uretimEmriOzetleri, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri, ustleriyleStoktanOnceKilitle,
   aralikAdetleri, adimKararSayaclari, bilesenIkameleri, adimUretimBilgileri, emirlerinDugumleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, UST_KAYIT_ISLEM, emirlerinBirlesmisKollari,
-  usttenGelenOnculler,
+  usttenGelenOnculler, birlesmeBaglari,
 } from '../../uretim-emirleri/disari.ts';
 import { emriStoktanOnceKilitle, stogaYansiyanlari, ustleriPaylas } from '../../uretim-emirleri/disari.ts';
 import type { AcikAdimKalani, ParcaninAdimi } from '../../uretim-emirleri/disari.ts';
@@ -580,10 +580,10 @@ function yerToplamlari(kaynaklar: readonly { konumId: number; buEmrin: boolean; 
   }
   return [...toplam.values()];
 }
-// Emir başına üste birleşmiş kollar (iç içe dahil; emrinBirlesmisKollari'nın dilimden karşılığı).
-function birlesmisKolHaritasi(dilim: readonly { id: number; birlestigiEmirId: number | null }[]): Map<number, readonly number[]> {
+// Emir başına üste birleşmiş kollar (iç içe dahil; emrinBirlesmisKollari'nın bütün emirlere tek okuması).
+function birlesmisKolHaritasi(baglar: readonly { id: number; birlestigiEmirId: number }[]): Map<number, readonly number[]> {
   const altlar = new Map<number, number[]>();
-  for (const e of dilim) if (e.birlestigiEmirId !== null) altlar.set(e.birlestigiEmirId, [...(altlar.get(e.birlestigiEmirId) ?? []), e.id]);
+  for (const e of baglar) altlar.set(e.birlestigiEmirId, [...(altlar.get(e.birlestigiEmirId) ?? []), e.id]);
   const topla = (id: number, gorulen: Set<number>): number[] =>
     (altlar.get(id) ?? []).filter((k) => !gorulen.has(k)).flatMap((k) => { gorulen.add(k); return [k, ...topla(k, gorulen)]; });
   return new Map([...altlar.keys()].map((id) => [id, topla(id, new Set([id])).sort((a, b) => a - b)]));
@@ -650,13 +650,16 @@ export async function isMalzemeleri(db: Db, k: Kullanici, istasyonId: number): P
   kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
   return { isler: (await istasyonlarinIsMalzemeleri(db, [ist.id])).map(({ istasyonId: _i, ...x }) => x) };
 }
+// Aynı liste komutun içinden (5175): yazma işleminde de toplu okunur, sorgu sayısı istasyondaki işle büyümez.
+export const komuttaIsMalzemeleri = (db: Db, k: Kullanici, istasyonId: number): Promise<IsMalzemeleriCevabi> =>
+  adimOkumasi.topluOkumaKapsaminda(db, () => isMalzemeleri(db, k, istasyonId));
 // 4705: birden çok istasyonun iş malzemeleri aynı okumayla (operatörün iş panosu); sorgu sayısı istasyon sayısıyla büyümez. Yetki ve kapsam
 // denetlemez, çağıran korur.
 export type IstasyonIsMalzemesi = IsMalzemeleriCevabi['isler'][number] & { istasyonId: number };
 export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonly number[]): Promise<IstasyonIsMalzemesi[]> {
   const istenen = new Set(istasyonIdleri);
   if (istenen.size === 0) return [];
-  const dilim = await emirDilimi(db);
+  const dilim = await emirDilimi(db, 'acik');
   const emirler = dilim.filter((e) => e.durum !== 'bitti' && e.durum !== 'iptal' && e.durum !== 'taslak');
   const adimlar = emirler.flatMap((e) => e.isEmirleri.flatMap((i) => (i.istasyonId === null || !istenen.has(i.istasyonId) || i.durum === 'tamam' ? [] : [{ e, i, istasyonId: i.istasyonId }])));
   const kartlar = await malzemeOzetleri(db, [...new Set(adimlar.flatMap(({ e, i }) => [...(e.malzemeNo === null ? [] : [e.malzemeNo]), ...i.bilesenler.map((b) => b.malzemeId)]))]);
@@ -681,9 +684,9 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
     satirlar.push({ e, i, istasyonId, adim: kalanlar.get(i.id) ?? { kalan: e.adet, raftaHatali: 0, redler: [], emirler: [e.id], islenen: null, oncekiler: [] }, birim, tasinanlar });
   }
   // Başka emrin partisi bu iş için kullanılamaz (K2): istasyondaki ve yerler emir başına hesaplanır. Aynı anahtar bir kez okunur.
-  // 4337: üste birleşmiş kolun partisi üstün kendi parçası sayılır (sarf 4335 D2 ile aynı). Kollar okunmuş dilimden çıkar: terminal dakikada
+  // 4337: üste birleşmiş kolun partisi üstün kendi parçası sayılır (sarf 4335 D2 ile aynı). Bütün bağlar tek okumadır: terminal dakikada
   // bir çağırır, emir başına sorgu eklenmez (1868).
-  const kolHaritasi = birlesmisKolHaritasi(dilim);
+  const kolHaritasi = birlesmisKolHaritasi(await birlesmeBaglari(db));
   // 4756: kolun bölündüğü adımda önceki adımın parçası üst emrindir; sayım onu kullanır, ekran da gösterir.
   const adimIdleri = new Map(satirlar.map((x) => [x, (isEmriIdleri.get(x.e.id) ?? []).find((id) => bilgiler.get(id)?.opNo === x.i.opNo)]));
   const kokler = await adimKokleri(db, [...adimIdleri.values()].filter((x) => x !== undefined));
@@ -795,7 +798,7 @@ function beklenenMiktardaMi(beklenen: string | undefined, yazilacak: bigint): vo
 // İşin malzemesini iste (kart #1418): depodan eksik miktarla istek; emrin rotasındaki başka istasyondan teslim kaydıyla alma.
 export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGovdesi): Promise<IsMalzemeleriCevabi> {
   const istasyonId = Number(g.istasyonId), uretimEmriId = Number(g.uretimEmriId), malzemeId = Number(g.malzemeId);
-  const liste = await isMalzemeleri(db, k, istasyonId);
+  const liste = await komuttaIsMalzemeleri(db, k, istasyonId);
   const is = liste.isler.find((x) => x.uretimEmriId === uretimEmriId && x.opNo === g.opNo);
   const m = is?.malzemeler.find((x) => x.malzemeId === malzemeId);
   if (!is || !m) throw dogrulama('Bu istasyonda bu işin böyle bir malzemesi yok.', 'malzemeId');
@@ -822,7 +825,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
       no: await belgeNo(db, 'stok.malzeme-istegi-no', 'stok_malzeme_istegi'), kaynakKimligi: `${kok}${onceki.length + 1}`, malzemeId, miktar, istasyonId, uretimEmriId,
       aciklama: `İş malzemesi · emir ${is.emirNo} · OP ${is.opNo}${yer}`.slice(0, 200), kisiId: k.id, durum: istekAcilisDurumu(await depodakiMiktar(db, malzemeId), miktar),
     });
-    return isMalzemeleri(db, k, istasyonId);
+    return komuttaIsMalzemeleri(db, k, istasyonId);
   }
   // Başka istasyondan alma yalnız emrin rotasındaki istasyondan ve yalnız bu emrin ya da emirsiz partisinden (K2); alma teslim kaydıdır.
   const rota = await adimliEmirAyrintisi(db, uretimEmriId);
@@ -881,7 +884,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
     const t = (await sorgular.teslimBul(db, id, true))!;
     await teslimiKapat(db, k.id, t, miktar, t.surum, 'miktar');
   }
-  return { ...await isMalzemeleri(db, k, istasyonId), ...(acilanKartlar.length > 0 ? { acilanKartlar } : {}) };
+  return { ...await komuttaIsMalzemeleri(db, k, istasyonId), ...(acilanKartlar.length > 0 ? { acilanKartlar } : {}) };
 }
 
 // Karar 110 b: adımın girdisi istasyonda bir adetlik yokken iş yine başlar. Eksik, başlatmayla aynı işlemde istasyona açılan malzeme

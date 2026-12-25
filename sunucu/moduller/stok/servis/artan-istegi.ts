@@ -11,7 +11,7 @@ import * as sorgular from '../sorgular.ts';
 import { dokumunEksileri, type ArtanDokumleri } from './artan-defteri.ts';
 import { verilecekArtanlariOku } from './artan-kapisi.ts';
 import { istasyonEksileri } from './lotsuz-eksi.ts';
-import { isMalzemeleri } from './uretim.ts';
+import { komuttaIsMalzemeleri } from './uretim.ts';
 
 const TUR = 'stok.artan-onayi-istendi';
 
@@ -65,7 +65,7 @@ export async function artanOnayiIste(db: Db, k: Kullanici, g: ArtanOnayiIsteGovd
   const istasyonId = Number(g.istasyonId), uretimEmriId = Number(g.uretimEmriId), malzemeId = Number(g.malzemeId);
   await ustleriyleStoktanOnceKilitle(db, [uretimEmriId]);
   await sorgular.rezerveKilidi(db, malzemeId);
-  const liste = await isMalzemeleri(db, k, istasyonId);
+  const liste = await komuttaIsMalzemeleri(db, k, istasyonId);
   const is = liste.isler.find((x) => x.uretimEmriId === uretimEmriId && x.opNo === g.opNo);
   const m = is?.malzemeler.find((x) => x.malzemeId === malzemeId && x.tasinan);
   if (is === undefined || m === undefined) throw dogrulama('Bu istasyonda bu işin beklediği böyle bir parça yok.', 'malzemeId');
@@ -76,7 +76,7 @@ export async function artanOnayiIste(db: Db, k: Kullanici, g: ArtanOnayiIsteGovd
     tur: TUR, kayitNo: is.emirNo, baslik: `${is.emirNo}: artan parça için onay istendi`, metin: `OP ${String(is.opNo)} parça bekliyor; bitmiş işten artan ${m.artan.miktar} parça var`,
     yol: '/stok/malzemeler?gorunum=sahipsiz', kaynakKimlik: String(id), haric: k.id,
   });
-  return isMalzemeleri(db, k, istasyonId);
+  return komuttaIsMalzemeleri(db, k, istasyonId);
 }
 
 async function kapat(db: Db, istekler: readonly sorgular.ArtanIstegiHam[]): Promise<void> {
