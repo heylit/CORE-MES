@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   araliklaraEkle, araliktanCikar, arkaArkaya, ayarVeGecikme, ekMesaiButcesi, haftaBasi, vardiyaSaati, bosluk, calisilanParcalar, calismaBitisi, dondurulacaklar, enErkenBaslangic, gostergeler, isSuresi, kesisimDk,
-  adetPayi, bolmeAdetleri, kapasiteBollugu, kapasiteKesri, onayGecisiReddi, onayGecisleri, sabitYeri, emirTutari, gecikmeMaliyeti, katkiPaylari, motorUyarilari, PERSONEL_TANIMSIZ, oncelikCarpani, oncelikSinifi, planMaliyeti, personelYuku, sinirdanOnce, sinirliGunSayisi, takvimliBosluk, uyarilar, yukYuzdesi,
+  adetPayi, bolmeAdetleri, kapasiteBollugu, kapasiteKesri, onayGecisiReddi, onayGecisleri, sabitYeri, emirTutari, gecikmeMaliyeti, katkiPaylari, motorUyarilari, PERSONEL_TANIMSIZ, oncelikCarpani, oncelikSinifi, planMaliyeti, personelYuku, sinirdanOnce, sirayaAykiri, sinirliGunSayisi, takvimliBosluk, uyarilar, yukYuzdesi,
 } from './kurallar.ts';
 import type { MaliyetSatiri, PersonelMerkezi } from './kurallar.ts';
 import { gercegeGoreTahmin, kalanBaslangici, kurulumBekliyor, type TahminIsi } from './kurallar.ts';
@@ -35,21 +35,31 @@ describe('plan kuralları', () => {
     assert.deepEqual(arkaArkaya([10, 20], 5), [{ baslangic: 5, bitis: 15 }, { baslangic: 15, bitis: 35 }]);
   });
 
-  test('3662: sıra sınırı yarı açıktır: öncül 12:15 biter, ardıl 12:15 başlar ihlal değildir; bir dakika erken başlarsa ihlaldir (bekleyen, örtüşmeli)', () => {
+  test('3662: sıra sınırı yarı açıktır: öncül 12:15 biter, ardıl 12:15 başlar ihlal değildir; bir dakikadan çok erken başlarsa ihlaldir (bekleyen, örtüşmeli)', () => {
     const SAAT = 12 * 60 + 15;
     const y = (baslangic: number, bitis = baslangic + 30) => ({ baslangic, bitis, kaynak: M1 });
     const ihlal = (u: string[]) => u.filter((x) => /bitmeden \(sıraya aykırı\)/.test(x)).length;
     // Bekleyen bağ: sınır öncülün bitişidir.
     assert.equal(ihlal(uyarilar(y(SAAT), { teslimDk: null, enErken: SAAT, rotaKaynaklari: [] })), 0, 'aynı dakika');
     assert.equal(ihlal(uyarilar(y(SAAT), { teslimDk: null, enErken: SAAT + 0.3, rotaKaynaklari: [] })), 0, 'sınırın saniyeler sonrası: yuvarlama payı');
-    assert.equal(ihlal(uyarilar(y(SAAT - 1), { teslimDk: null, enErken: SAAT, rotaKaynaklari: [] })), 1, 'bir dakika erken');
+    assert.equal(ihlal(uyarilar(y(SAAT - 1), { teslimDk: null, enErken: SAAT, rotaKaynaklari: [] })), 0, 'bir dakika erken: iki yuvarlama üst üste');
+    assert.equal(ihlal(uyarilar(y(SAAT - 2), { teslimDk: null, enErken: SAAT, rotaKaynaklari: [] })), 1, 'iki dakika erken');
     // Örtüşmeli bağ: bitiş öncülün bitişinden önce olamaz; eşit dakika serbesttir.
     const bitis = (b: number, sinir: number) => uyarilar(y(SAAT - 60, b), { teslimDk: null, enErken: null, enErkenBitis: sinir, rotaKaynaklari: [] }).length;
     assert.equal(bitis(SAAT, SAAT), 0, 'bitişler aynı dakika');
     assert.equal(bitis(SAAT, SAAT + 0.3), 0, 'yuvarlama payı');
-    assert.equal(bitis(SAAT - 1, SAAT), 1, 'bir dakika erken biten');
+    assert.equal(bitis(SAAT - 1, SAAT), 0, 'bir dakika erken biten');
+    assert.equal(bitis(SAAT - 2, SAAT), 1, 'iki dakika erken biten');
     assert.equal(sinirdanOnce(SAAT, SAAT), false);
-    assert.equal(sinirdanOnce(SAAT - 1, SAAT), true);
+    assert.equal(sinirdanOnce(SAAT - 1, SAAT), true, 'kuyruk yazılırken bir dakika erken iş itilir');
+  });
+
+  test('5182: aynı fark düğmeye basılan saniyeye göre ayrı hüküm almaz', () => {
+    const SAAT = 12 * 60 + 15;
+    // Değerler "şimdi"den ölçülür: şimdi saniyesiyle birlikte aynı kesri ikisinden de düşürür.
+    for (const [fark, erken] of [[0.5, false], [1, false], [1.5, true], [2, true]] as const) {
+      for (let sn = 0; sn < 60; sn += 1) assert.equal(sirayaAykiri(SAAT - sn / 60, SAAT - sn / 60 + fark), erken, `${String(fark)} dk, ${String(sn)}. saniye`);
+    }
   });
 
   // Gündüz 08:00-16:00 iki gün: [480, 960], [1920, 2400].

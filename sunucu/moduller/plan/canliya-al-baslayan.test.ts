@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { SONRADAN_BASLAYAN, type PlanCevabi, type SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { kullaniciYukle } from '../kisiler/disari.ts';
 import { emirBaslat } from '../uretim-emirleri/disari.ts';
+import { planMotoruCozucusu, sunucuPlanCozucusu, type PlanMotoruIstegi } from './disari.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -45,8 +46,13 @@ describe('plan (gerçek PostgreSQL): taslaktan sonra başlayan iş canlıya alma
 
     // 4998 K11: sunucunun sabitlemesi planlamacının değişikliği değildir; taslağın çalışma sürümü kalır.
     await vt().tx((db) => sorgular.calismaSurumuYaz(db, k.taslak, 4998));
-    const tamamCevap = await canliyaAl(await planOku(k.taslak), { baslayanlar: 'sabitle' });
+    const taslakta = await planOku(k.taslak);
+    const istekler: PlanMotoruIstegi[] = [];
+    planMotoruCozucusu((db, i) => { istekler.push(i); return sunucuPlanCozucusu(db, i); });
+    const tamamCevap = await canliyaAl(taslakta, { baslayanlar: 'sabitle' }).finally(() => { planMotoruCozucusu(sunucuPlanCozucusu); });
     assert.equal(tamamCevap.statusCode, 200, tamamCevap.body);
+    // 5183: yeniden dizilen kuyruk taslaktaki başlangıçlarıyla gider; ortak operatör işlere o sırayla verilir.
+    assert.deepEqual(istekler.flatMap((i) => i.kuyruklar).map((q) => [q.makineId, q.baslangiclar]), [[makineA, [yer(taslakta, e2!).baslangic]]]);
     assert.equal((await vt().tek<{ s: number }>('SELECT calisma_surumu::float8 AS s FROM plan_senaryosu WHERE id = $1', [k.taslak]))!.s, 4998);
     const sonra = await planOku();
     const y1 = yer(sonra, e1!), y2 = yer(sonra, e2!);

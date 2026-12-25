@@ -110,14 +110,15 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   /* arıza denemesindeki makine vardiyasız değildir: 'yeni' kipte işi başka adaya gider, 'sabit' kipte yerleşmez */
   const arizali = new Set((istek.kapaliMakineler || []).map(String));
   const takvimsiz = m => { const M = cx.M[String(m)]; return !arizali.has(String(m)) && !!M && M.rw.length === 0; };
-  const kuyruklar = [...istek.kuyruklar.map(q => ({ m: () => String(q.makineId), anahtarlar: q.anahtarlar })),
+  const kuyruklar = [...istek.kuyruklar.map(q => ({ m: () => String(q.makineId), anahtarlar: q.anahtarlar, baslangiclar: q.baslangiclar })),
     ...(istek.kisiKuyruklari || []).map(q => ({ m: a => kisiYeri(a, q.kisiId), anahtarlar: q.anahtarlar }))];
+  const yerSirasi = kuyrukSirasi(kuyruklar);
   kuyruklar.forEach((q, mi) => q.anahtarlar.forEach((a, i) => {
     const id = opOf[a]; if (kalaniYok.has(id)) return;
     if (!id || !cx.byId[id]) { yerlesmeyen.push(a); return; }
     const m = q.m(a);
     if (takvimsiz(m)) { vardiyasiz.push(a); yersiz[id] = m; return; }
-    const S = frz + 1 + i * 1e-3 + mi * 1e-7;
+    const S = frz + 1 + yerSirasi[mi][i] * 1e-6;
     ops[id] = { id, job: cx.byId[id].job, m, S, C: S + 1e-7 };
     sira.add(id);
   }));
@@ -180,6 +181,20 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   return { st, baslangic: D.meta.baslangic, taban: { ops }, yerlesmeyen, vardiyasiz, kimlik, sira: [...sira], oncul };
 }
 
+/* Kuyrukların bütün işleri tek sıraya dizilir: motor ortak kaynağı (operatör, ayarcı, aparat) tezgâhlara bu sırayla dağıtır. Sıra işin
+   planlamacının gördüğü plandaki başlangıcıdır; tezgâh numarasıyla dağıtılsaydı iki tezgâhın aynı kişiyi bekleyen işleri yer değiştirirdi.
+   Tezgâhın kendi sırası bozulmaz (saat kuyruk boyunca geri gitmez); saati olmayan iş öndekinin saatini alır, kuyruğun başındaysa arkasındakinin.
+   Hiç saati olmayan kuyruklar kuyruk yeri, sonra tezgâh sırasıyla dizilir. */
+function kuyrukSirasi(kuyruklar) {
+  const hepsi = kuyruklar.flatMap((q, mi) => {
+    const an = q.anahtarlar.map((_, i) => { const t = Date.parse((q.baslangiclar || [])[i] ?? ''); return Number.isFinite(t) ? t : null; });
+    let son = an.find(t => t !== null) ?? Infinity;
+    return an.map((t, i) => { if (t !== null && t > son) son = t; return { mi, i, t: son }; });
+  });
+  const yer = kuyruklar.map(() => []);
+  hepsi.sort((a, b) => (a.t === b.t ? 0 : a.t - b.t) || a.i - b.i || a.mi - b.mi).forEach((x, n) => { yer[x.mi][x.i] = n; });
+  return yer;
+}
 /* 669 a, Motor A'nın kuralı (CA-2, #1424): fason adım önceki iç adımın bitişinden rotadaki termin günü kadar sonra döner (termini girilmemiş
    fason uretim-emirleri'nin FASON_VARSAYILAN_GUN'ü, 7 gün); çıkış günü, saati ve kapasitesi beklenmez. Süre firmanın değil adımındır: her
    fason adıma ayrı, hemen çıkan bir fasoncu kurulur. Yalnız sunucu çözümünde; sayfa motoru firmanın çıkış ayarıyla çözmeyi sürdürür. */
