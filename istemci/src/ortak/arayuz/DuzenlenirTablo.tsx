@@ -270,7 +270,7 @@ export function ExcelYapistirPenceresi<T>({ ilk, sutunlar, donustur, hatalar, sa
                 İlk satırda {esleme.tekrarlanan.join(', ')} iki kez geçiyor; başlık sayılmadı, sütunlar tablonun sırasıyla eşlendi. Başlıklardan birini düzeltip yeniden yapıştırın.
               </p>
             ) : null}
-            <Tablo etiket="Yapıştırılan satırlar" sabitSira kip="kaydir" sutunlar={SUT} satirlar={satirlar} satirAnahtari={satirAnahtari} />
+            <Tablo etiket="Yapıştırılan satırlar" kip="kaydir" sutunlar={SUT} satirlar={satirlar} satirAnahtari={satirAnahtari} />
           </>
         )}
       </div>

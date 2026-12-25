@@ -9,13 +9,13 @@ import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { BILDIRIM_TUR_ANAHTARLARI, BILDIRIM_TURLERI, anahtarliTurMu, turSinifi, type BildirimOnemi, type BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
 import {
-  EPOSTA_KONULARI, epostaDuzeni, epostaOrnekDegerleri, turKonusu, turOnayi, type EpostaDefterSatiri, type EpostaDefterSorgusu, type EpostaDenemeCevabi, type EpostaDurumuCevabi, type EpostaKonusu, type EpostaSablonDegistirGovdesi,
+  EPOSTA_KONULARI, epostaDuzeni, epostaOrnekDegerleri, turKonusu, turOnayi, type EpostaDefterSatiri, type EpostaDenemeCevabi, type EpostaDurumuCevabi, type EpostaKonusu, type EpostaSablonDegistirGovdesi,
   type EpostaOzelSablonDegistirGovdesi, type EpostaOzelSablonYeniGovdesi, type EpostaSablonIcerigi, type EpostaSablonlariCevabi, type EpostaSablonu,
   type EpostaOlayKopyalaCevabi, type EpostaOlayKopyalaGovdesi, type EpostaOlayOnizlemeCevabi,
   type EpostaSinamaCevabi, type EpostaSonucu, type EpostaTetikleyiciDegistirGovdesi, type EpostaTetikleyicileriCevabi,
 } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import { varsayilanDeger, type AyarAnahtari, type AyarDegeri } from '#paylasilan/ayarlar.ts';
-import { kisiAdlari, kisiAdSirasi, kisiSecenekleri, kisilerinIslemleri, rolSecenekleri, rollerdekiKisiler } from '../kisiler/disari.ts';
+import { kisiAdlari, kisiSecenekleri, kisilerinIslemleri, rolSecenekleri, rollerdekiKisiler } from '../kisiler/disari.ts';
 import {
   ONEM_ADI, VARSAYILAN_SABLONLAR, bildirimAcikMi, epostaKur, kademeDegeri, sablonIcerigi, sablonYerTutucuHatasi, kayitBaglantisi, kisiEpostaAlir, olmayanKimlikler,
   sessizMi, sonrakiDenemeDk, turKademesi, varsayilanTetikleyici, yukseltmeCumlesi, type EpostaDegerleri, type EpostaTetikleyicisi,
@@ -546,15 +546,12 @@ export async function epostaTetikleyicisiYaz(db: Db, kullanici: Kullanici, tur: 
   return epostaTetikleyicileri(db);
 }
 
-export async function epostaDefteri(
-  db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; sonuc?: EpostaSonucu | undefined } & Pick<EpostaDefterSorgusu, 'sirala' | 'yon'>,
-): Promise<SayfaliListe<EpostaDefterSatiri>> {
+export function epostaDefteri(db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; sonuc?: EpostaSonucu | undefined }): Promise<SayfaliListe<EpostaDefterSatiri>> {
   const sonuc = sorgu.sonuc ?? null;
-  const kisiSirasi = sorgu.sirala === 'kisi' ? await kisiAdSirasi(db) : [];
   return sayfaliListe(sorgu, {
     say: () => s.epostaDefterSayisi(db, sonuc),
     satirlar: async (dilim) => {
-      const r = await s.epostaDefteri(db, sonuc, sorgu, kisiSirasi, dilim);
+      const r = await s.epostaDefteri(db, sonuc, dilim);
       const adlar = await kisiAdlari(db, r.flatMap((x) => (x.kisiId === null ? [] : [x.kisiId])));
       return r.map((x) => ({ ...x, sonuc: x.sonuc as EpostaSonucu, kisiAdi: x.kisiId === null ? null : adlar.get(x.kisiId) ?? null }));
     },

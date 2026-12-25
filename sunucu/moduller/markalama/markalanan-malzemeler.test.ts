@@ -214,23 +214,6 @@ describe('markalanan malzemeler (4527, gerçek PostgreSQL)', () => {
     assert.deepEqual(await ids('?metin=YOK-HIC'), []);
   });
 
-  test('4814 sıra: emir no, ilk seri ve sağlam adet bütün listede iki yönde dizilir; sıra istenmezse son markalanan üstte', async () => {
-    const m = await malzemeAc();
-    const t = await tanim(m);
-    const [a, b, d] = [await emirAc(m), await emirAc(m), await emirAc(m)];
-    await birimler(t, m, a, 'SIR-10', [1, 2], { once: 3 });
-    await birimler(t, m, b, 'SIR-2', [11, 12, 13], { once: 1, durum: { 11: 'hurda', 12: 'red' } });
-    await birimler(t, m, d, 'SIR-30', [21, 22, 23], { once: 2 });
-    const sira = async (s = '') => (await liste('yonetici', `?donem=hepsi&metin=SIR-${s}`)).govde?.satirlar.map((x) => x.uretimEmriId);
-    assert.deepEqual(await sira(), [b, d, a]);
-    assert.deepEqual(await sira('&sirala=emir'), [a, b, d]);
-    assert.deepEqual(await sira('&sirala=emir&yon=azalan'), [d, b, a]);
-    assert.deepEqual(await sira('&sirala=seri'), [b, a, d], 'SIR-2, SIR-10, SIR-30');
-    assert.deepEqual(await sira('&sirala=adet'), [b, a, d], 'sağlam 1, 2, 3');
-    assert.deepEqual([...(await sira('&sirala=adet&sayfaBoyu=2')) ?? [], ...(await sira('&sirala=adet&sayfaBoyu=2&sayfa=2')) ?? []], [b, a, d]);
-    assert.equal((await liste('yonetici', '?sirala=lot')).durum, 400);
-  });
-
   test('4527 sayfa: sayfa boyu ve toplam; taşan sayfa son sayfaya çekilir', async () => {
     const c = (await liste('yonetici', '?donem=hepsi&sayfaBoyu=2&sayfa=999')).govde;
     assert.ok(c);

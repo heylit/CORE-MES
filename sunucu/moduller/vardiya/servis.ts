@@ -9,7 +9,6 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { z } from 'zod';
 import { KAPSAM_DISI_ILETISI } from '#paylasilan/hata.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import { turkceSirala } from '#paylasilan/siralama.ts';
 import type {
   DuzeltmeSatiri, FazlaMesai, FazlaMesaiGirdisi, GunlukMesaiCevabi, OfisMesaisiCevabi, VardiyaGunleriGovdesi, KaynakTakvimi, KisiVardiyasiTopluGovdesi, MatrisKopyalaGovdesi, MatrisTopluGovdesi, TopluRetAyrintisi, TakvimAraligi, KaynakTuru, KisiVardiyasiGovdesi, MatrisGovdesi, PlanliDurus, PlanliDurusGirdisi, TakvimCevabi, TakvimGunuGovdesi,
   Vardiya, VardiyaGirdisi, VardiyaGuncelleGirdisi, VardiyaPersoneliCevabi,
@@ -17,7 +16,7 @@ import type {
 import { AZAMI_TAKVIM_GUNU, takvimGunuGovdesi } from '#paylasilan/sozlesme/vardiya.ts';
 import type { planliDurusListeSorgusu } from '#paylasilan/sozlesme/vardiya.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
-import { durusNedeniGetir, durusNedenleriniListele } from '../durus-nedenleri/disari.ts';
+import { durusNedeniGetir } from '../durus-nedenleri/disari.ts';
 import { cumartesiIsGunu, departmanListesi, kisilerinCikisTarihleri, kisilerinDepartmanlari, kisilerinIzinleri, resmiTatilGunleri } from '../ik/disari.ts';
 import {
   aktifMakineler, calisirMakineler, ekipler, ekipUyeleri, isMerkezleri, istasyonAdlari, istasyonGetir, istasyonKisiAtamalari, istasyonlar, istasyonYetkinlikleri,
@@ -845,11 +844,9 @@ async function duruslaraAdVer(db: Db, satirlar: readonly s.PlanliDurusSatiri[]):
 const kaydiAt = ({ kaynakKimligi: _atilan, ...d }: PlanliDurusKaydi): PlanliDurus => d;
 
 export async function planliDurusListesi(db: Db, sorgu: z.output<typeof planliDurusListeSorgusu>): Promise<SayfaliListe<PlanliDurus>> {
-  const nedenSirasi = sorgu.sirala === 'neden'
-    ? turkceSirala(await durusNedenleriniListele(db, { yalnizAktif: false }), (n) => `${n.kod} ${n.ad}`).map((n) => n.id) : [];
   return sayfaliListe(sorgu, {
     say: () => s.planliDurusSay(db, sorgu.yalnizAktif),
-    satirlar: async (dilim) => (await duruslaraAdVer(db, await s.planliDurusSatirlari(db, sorgu.yalnizAktif, sorgu, nedenSirasi, dilim))).map(kaydiAt),
+    satirlar: async (dilim) => (await duruslaraAdVer(db, await s.planliDurusSatirlari(db, sorgu.yalnizAktif, sorgu, dilim))).map(kaydiAt),
   });
 }
 

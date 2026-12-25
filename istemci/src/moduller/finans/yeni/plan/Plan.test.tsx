@@ -189,8 +189,7 @@ describe('Vergi takvimi', () => {
     expect(within(screen.getByLabelText('KDV özeti')).getByText('Geçen ay ödenecek KDV')).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Yaklaşan beyan ve ödemeler' })).getAllByRole('listitem').length).toBeGreaterThan(0);
     expect(within(screen.getByRole('table', { name: 'KDV dönem tablosu' })).getAllByRole('row').length).toBeGreaterThan(1);
-    // Sıralama başlığı ve CSV veri yazmaz.
-    expect(screen.queryAllByRole('button').filter((b) => b.textContent !== 'CSV' && !b.classList.contains('tc-tablo-sirala'))).toEqual([]);
+    expect(screen.queryAllByRole('button').filter((b) => b.textContent !== 'CSV')).toEqual([]);
   });
 
   it('ayın kaydı yoksa bu ayın tutarları "—" yazar, sıfır uydurmaz', () => {

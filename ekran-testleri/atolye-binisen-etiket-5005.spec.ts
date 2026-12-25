@@ -28,6 +28,8 @@ async function kaydir(page: Page): Promise<() => number> {
 test('binişen istasyonlar tek etikette yazılır, hiçbiri kaybolmaz; +N dokununca açılır', async ({ page, ag, ac }) => {
   const bolum = await kaydir(page);
   await ac('/atolye');
+  // Sayfa açıldığında okuma cevabı henüz gelmemiş olabilir; bölümün kimliği cevapla belli olur.
+  await expect.poll(bolum, { timeout: 30_000 }).toBeGreaterThan(0);
   await page.getByLabel('Bölüm', { exact: true }).selectOption(String(bolum()));
   // Telefonda sahne kısadır, üstünü araçlar kaplar; harita tam ekranda kullanılır.
   if ((page.viewportSize()?.width ?? 0) < 700) await page.getByRole('button', { name: /Tam ekran/ }).first().click();

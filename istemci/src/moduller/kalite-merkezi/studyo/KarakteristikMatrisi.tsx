@@ -150,7 +150,7 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
         ) : null}
         {resim.eski ? <p className="km-st-soluk">Eski revizyon salt okunur; güncel revizyonda düzenlenir.</p> : null}
         {taslak !== null ? (
-          <Tablo etiket="Karakteristik sınıfı ve oluşturan operasyon" sabitSira kip="kayit" sutunlar={taslakSutunlari} satirlar={taslak} satirAnahtari={(t) => t.no} bosMesaj="Resimde balon yok." />
+          <Tablo etiket="Karakteristik sınıfı ve oluşturan operasyon" kip="kayit" sutunlar={taslakSutunlari} satirlar={taslak} satirAnahtari={(t) => t.no} bosMesaj="Resimde balon yok." />
         ) : (
           <Tablo etiket="Karakteristik matrisi" kip="kayit" sutunlar={sutunlar} satirlar={matrisSuz(matris, suzgec)} satirAnahtari={(s) => s.no}
             bosMesaj={matris.satirlar.length === 0 ? 'Resimde balon yok.' : suzgec === 'eksik' ? 'Eksik yok: özel karakteristiklerin hepsi kontrol ediliyor.' : 'Özel karakteristik yok.'}

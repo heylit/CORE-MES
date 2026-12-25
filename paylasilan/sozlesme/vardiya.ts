@@ -306,7 +306,7 @@ export const planliDurusGuncelleGovdesi = planliDurusGovdesi.extend(beklenenSuru
 export const planliDurusKaldirGovdesi = z.object(beklenenSurum);
 export const planliDurusParametresi = z.object({ id: z.coerce.number<number>().pipe(kimlik) });
 export const planliDurusListeSorgusu = z.object({
-  ...listeSorguAlanlari(['baslangic', 'baslik', 'neden', 'tekrar', 'durum']),
+  ...listeSorguAlanlari(['baslangic', 'baslik']),
   yalnizAktif: z.enum(['true', 'false']).optional().transform((d) => d === 'true'),
 });
 export const planliDurusSemasi = z.object({

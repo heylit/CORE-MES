@@ -59,7 +59,7 @@ const DEFTER = {
   toplam: 2, sayfa: 1, sayfaBoyu: 50,
 } satisfies EpostaDefterCevabi;
 
-function sunucuKur(kurumLogosu: string | null = null, defter: EpostaDefterCevabi = DEFTER) {
+function sunucuKur(kurumLogosu: string | null = null) {
   const yazilanlar: { yol: string; govde: unknown }[] = [];
   const okunanlar: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek: { method?: string; body?: string } = {}) => {
@@ -78,7 +78,7 @@ function sunucuKur(kurumLogosu: string | null = null, defter: EpostaDefterCevabi
     if (yol === '/bildirimler/eposta/tetikleyiciler') return json(200, TETIK);
     if (yol.startsWith('/bildirimler/eposta/olay-sablonlari/onizle')) return json(200, { konu: '[CORE MES] ORN', html: '<!doctype html><p>ORN</p>' });
     if (yol === '/bildirimler/eposta/sablonlar') return json(200, SABLONLAR);
-    if (yol.startsWith('/bildirimler/eposta/defter')) return json(200, { ...defter, sayfa: Number(new URL(yol, 'http://x').searchParams.get('sayfa')) });
+    if (yol.startsWith('/bildirimler/eposta/defter')) return json(200, DEFTER);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return { yazilanlar, okunanlar };
@@ -286,21 +286,6 @@ describe('E-posta ayarları (3397, 3435-3)', () => {
     const onizleme = screen.getByRole('region', { name: 'Ön izleme' });
     expect((await within(onizleme).findByRole('img', { name: 'Kurum logosu' })).getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
     expect(screen.queryByText(/Kurum logosu yüklü değil/)).toBeNull();
-  });
-
-  it('4814: sütun başlığı sırayı sunucuya sorar; ikinci sayfadan birinciye döner, ikinci basış yönü çevirir', async () => {
-    const { okunanlar } = sunucuKur(null, { ...DEFTER, toplam: 120 });
-    ac();
-    sekme('Gönderim defteri');
-    await screen.findAllByText('ORN-TLP-0042');
-    const son = () => okunanlar.filter((y) => y.startsWith('/bildirimler/eposta/defter')).at(-1);
-    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
-    await waitFor(() => { expect(son()).toBe('/bildirimler/eposta/defter?sayfa=2'); });
-    const baslik = () => document.querySelector('[data-sutun="kisi"] .tc-tablo-sirala')!;
-    fireEvent.click(baslik());
-    await waitFor(() => { expect(son()).toBe('/bildirimler/eposta/defter?sayfa=1&sirala=kisi&yon=artan'); });
-    fireEvent.click(baslik());
-    await waitFor(() => { expect(son()).toBe('/bildirimler/eposta/defter?sayfa=1&sirala=kisi&yon=azalan'); });
   });
 
   it('defter sonuçları ve nedenleri gösterir; süzgeç sunucuya gider', async () => {

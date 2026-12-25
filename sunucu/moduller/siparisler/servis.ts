@@ -19,7 +19,7 @@ import { bildirimGonder, bildirimKapat, kalanGun, kararMetni } from '../bildirim
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { logoTaslakKartAra, logoTaslakKartDurumlari, malzemeAra, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, revizyonBilgileri, satisBirimleri, type RevizyonBilgisi } from '../malzemeler/disari.ts';
 import { beklenenTahsilatKaldir, beklenenTahsilatYaz } from '../finans/disari.ts';
-import { firmaAdlari, firmaAdSirasi, firmaOzeti } from '../musteri-tedarikci/disari.ts';
+import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { siparisEpostasi } from './satis-epostasi-kurallar.ts';
 import {
@@ -105,22 +105,20 @@ const kalemRevizyonu = (no: number, r: RevizyonBilgisi | undefined): KalemRevizy
   etiket: r.etiket, yururlukte: r.yururlukteki.no === no, yururluktekiNo: r.yururlukteki.no, yururluktekiKodu: r.yururlukteki.stokKodu, yururluktekiEtiketi: r.yururlukteki.etiket,
 });
 
-// `kullanici` yalnız tutara göre sıralamada gerekir; başka modüllerin okuması onsuz çağırır.
-export async function siparisListesi(db: Db, sorgu: SiparisListesiSuzgeci, kullanici?: Kullanici): Promise<SayfaliListe<Siparis>> {
+export async function siparisListesi(db: Db, sorgu: SiparisListesiSuzgeci): Promise<SayfaliListe<Siparis>> {
   const suzgec = {
     kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, gizli: await denemeIsaretliKimlikler(db, 'siparis'),
     arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: sorgu.malzemeNo ?? null,
   };
-  const firmaSirasi = sorgu.sirala === 'firma' ? await firmaAdSirasi(db) : [];
   return sayfaliListe(sorgu, {
     say: () => sorgular.siparisSay(db, suzgec),
-    satirlar: async (dilim) => cevir(db, await sorgular.siparisSatirlari(db, suzgec, sorgu, { firmaSirasi, kullanici }, dilim)),
+    satirlar: async (dilim) => cevir(db, await sorgular.siparisSatirlari(db, suzgec, sorgu, dilim)),
   });
 }
 
 // Satış siparişleri ekranı kalem kalem gösterir (4457); disari'daki liste (finans, kalite, ortak dosyalar) kalem okumaz.
-export async function siparisListesiKalemli(db: Db, sorgu: SiparisListesiSuzgeci, kullanici: Kullanici): Promise<SayfaliListe<SiparisListeSatiri>> {
-  const liste = await siparisListesi(db, sorgu, kullanici);
+export async function siparisListesiKalemli(db: Db, sorgu: SiparisListesiSuzgeci): Promise<SayfaliListe<SiparisListeSatiri>> {
+  const liste = await siparisListesi(db, sorgu);
   return { ...liste, satirlar: await kalemleriyle(db, liste.satirlar) };
 }
 
@@ -160,7 +158,7 @@ export async function logoBekleyenleri(
   return { ...await bekleyenOkuyucu(db, tur, g), eksikler: await logoEksigiOkuyucu(db, tur) };
 }
 
-export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzgeci, fiyatGorur: boolean, kullanici: Kullanici): Promise<BirlesikSiparisCevabi> {
+export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzgeci, fiyatGorur: boolean): Promise<BirlesikSiparisCevabi> {
   const suzgec = {
     kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, gizli: await denemeIsaretliKimlikler(db, 'siparis'),
     arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: null,
@@ -169,16 +167,12 @@ export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzge
   const sekmede = hepsi.filter((b) => bekleyenSekmede(b, suzgec.durum, suzgec.arsiv === true));
   const kaynak = (kume: SiparisKumesi | null): sorgular.BirlesikKaynak => ({
     suzgec, siparislerDahil: kume === null || kume === 'eksik', eksikliler: kume === 'eksik' ? [...eksikler.keys()] : null,
-    belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({
-      logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih, termin: b.termin, hal: b.hal, tutar: b.net, paraBirimi: b.paraBirimi,
-      firmaId: b.coreFirma?.id ?? null, firma: b.cariAdi ?? b.cariKodu,
-    })),
+    belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({ logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih, termin: b.termin })),
   });
   const secilen = kaynak(sorgu.kume ?? null);
-  const firmalar = sorgu.sirala === 'firma' ? await firmaAdlari(db, await firmaAdSirasi(db)) : new Map<number, string>();
   const liste = await sayfaliListe(sorgu, {
     say: () => sorgular.birlesikSay(db, secilen),
-    satirlar: (dilim) => sorgular.birlesikAnahtarlar(db, secilen, sorgu, { firmalar, kullanici }, dilim),
+    satirlar: (dilim) => sorgular.birlesikAnahtarlar(db, secilen, sorgu, dilim),
   });
   const idler = liste.satirlar.filter((a) => a > 0);
   const siparisler = new Map((await kalemleriyle(db, await cevir(db, await sorgular.siparislerKimlikle(db, idler)))).map((s) => [s.id, s]));

@@ -58,8 +58,8 @@ export function PersonelListesi(o: IkEkranOzellikleri) {
     const suzulen = personelSuz(siraliPersonel(tumu, gun), s, {
       gun, yaka: sabit?.collarOf, kademe: sabit?.levelOf, eksikBelge: motor ? (p) => motor.missingDocs(p) : undefined,
     });
-    return sira ? personelSirala(suzulen, sira.alan, sira.yon, { departmanAdi, kalanIzin: (p) => kalan.get(p.id) ?? null, durum: (p) => personelDurumu(p, izinler, gun) }) : suzulen;
-  }, [tumu, izinler, s, sira, motor, kalan]);
+    return sira ? personelSirala(suzulen, sira.alan, sira.yon, { departmanAdi, kalanIzin: (p) => kalan.get(p.id) ?? null }) : suzulen;
+  }, [tumu, s, sira, motor, kalan]);
   const aktifSayisi = tumu.filter((p) => aktifMi(p, gun)).length;
 
   const sutunlar: Sutun<Personel>[] = [
@@ -67,7 +67,7 @@ export function PersonelListesi(o: IkEkranOzellikleri) {
     { anahtar: 'sicil', baslik: 'Sicil', hucre: (p) => p.sicilNo || YOK, sirala: true, mono: true },
     { anahtar: 'dept', baslik: 'Departman', hucre: (p) => departmanAdi(p.departmanId), sirala: true },
     { anahtar: 'giris', baslik: 'İşe giriş', hucre: (p) => tarih(p.iseGiris), sirala: true, kirilmaz: true },
-    { anahtar: 'kidem', baslik: 'Kıdem', sirala: true, hucre: (p) => kidemMetni(p, gun) ?? YOK },
+    { anahtar: 'kidem', baslik: 'Kıdem', hucre: (p) => kidemMetni(p, gun) ?? YOK },
     {
       anahtar: 'izin', baslik: 'Kalan izin', hizala: 'sag', sirala: Boolean(motor),
       hucre: (p) => {
@@ -78,7 +78,7 @@ export function PersonelListesi(o: IkEkranOzellikleri) {
       csv: (p) => (aktifMi(p, gun) ? kalan.get(p.id) ?? null : null),
     },
     {
-      anahtar: 'durum', baslik: 'Durum', sirala: true, csv: (p) => personelDurumu(p, izinler, gun),
+      anahtar: 'durum', baslik: 'Durum', csv: (p) => personelDurumu(p, izinler, gun),
       hucre: (p) => {
         const md = aktifMi(p, gun) ? eksik(p) : [];
         return (

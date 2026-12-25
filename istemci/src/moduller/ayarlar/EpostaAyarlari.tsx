@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   EPOSTA_ALT_BILGI_EN_UZUN, EPOSTA_ALT_SATIR_EN_UZUN, EPOSTA_BASLIK_EN_UZUN, EPOSTA_DUGME_EN_UZUN, EPOSTA_DUGME_RENKLERI, EPOSTA_DUGME_RENK_ADLARI, EPOSTA_SATIR_ADI_EN_UZUN, EPOSTA_UST_BANT_EN_UZUN, EPOSTA_VARSAYILAN_ALT_SATIR, type EpostaDugmeRengi, type EpostaDuzeni, EPOSTA_GOVDE_EN_UZUN, EPOSTA_KIP_ADLARI, EPOSTA_KONU_ADLARI,
   EPOSTA_KONU_EN_UZUN, EPOSTA_SABLON_AD_EN_UZUN, EPOSTA_SERITLERI, EPOSTA_SERIT_ADLARI, EPOSTA_SIMGELERI, EPOSTA_TABLO_ADLARI, EPOSTA_TABLO_ALANLARI,
@@ -16,7 +16,6 @@ import {
   type RozetTonu, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useKurallar } from './BildirimKurallari.tsx';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
@@ -591,19 +590,17 @@ function SablonDuzenleyici({ hedef, icerik, olay, kullananlar, grupSayisi, sonra
 function Defter() {
   const [sayfa, setSayfa] = useState(1);
   const [sonuc, setSonuc] = useState('');
-  const [siralama, setSiralama] = useState<Siralama | null>(null);
   const liste = useQuery({
-    queryKey: ANAHTAR.defter(sayfa, sonuc, siralama),
-    queryFn: () => api.get<EpostaDefterCevabi>(`/bildirimler/eposta/defter?sayfa=${sayfa}${sonuc === '' ? '' : `&sonuc=${sonuc}`}${siralama === null ? '' : `&sirala=${siralama.alan}&yon=${siralama.yon}`}`),
-    placeholderData: keepPreviousData,
+    queryKey: ANAHTAR.defter(sayfa, sonuc),
+    queryFn: () => api.get<EpostaDefterCevabi>(`/bildirimler/eposta/defter?sayfa=${sayfa}${sonuc === '' ? '' : `&sonuc=${sonuc}`}`),
   });
   const durum = useQuery({ queryKey: ANAHTAR.durum, queryFn: () => api.get<EpostaDurumuCevabi>('/bildirimler/eposta/durum') });
   const sutunlar: readonly Sutun<EpostaDefterSatiri>[] = [
-    { anahtar: 'zaman', baslik: 'Zaman', sirala: true, kirilmaz: true, hucre: (s) => zaman(s.zaman), csv: (s) => s.zaman },
-    { anahtar: 'kisi', baslik: 'Kişi', sirala: true, hucre: (s) => s.kisiAdi ?? '—' },
-    { anahtar: 'olay', baslik: 'Olay', sirala: true, hucre: (s) => s.baslik },
-    { anahtar: 'kayit', baslik: 'Kayıt no', sirala: true, mono: true, hucre: (s) => <span className="tc-eposta-kayit-no">{s.kayitNo ?? '—'}</span> },
-    { anahtar: 'sonuc', baslik: 'Sonuç', sirala: true, hucre: (s) => <Rozet ton={SONUC_TONU[s.sonuc]}>{SONUC_ADI[s.sonuc]}</Rozet>, csv: (s) => SONUC_ADI[s.sonuc] },
+    { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (s) => zaman(s.zaman), csv: (s) => s.zaman },
+    { anahtar: 'kisi', baslik: 'Kişi', hucre: (s) => s.kisiAdi ?? '—' },
+    { anahtar: 'olay', baslik: 'Olay', hucre: (s) => s.baslik },
+    { anahtar: 'kayit', baslik: 'Kayıt no', mono: true, hucre: (s) => <span className="tc-eposta-kayit-no">{s.kayitNo ?? '—'}</span> },
+    { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (s) => <Rozet ton={SONUC_TONU[s.sonuc]}>{SONUC_ADI[s.sonuc]}</Rozet>, csv: (s) => SONUC_ADI[s.sonuc] },
     { anahtar: 'neden', baslik: 'Neden', hucre: (s) => s.neden ?? '' },
   ];
   return (
@@ -618,9 +615,6 @@ function Defter() {
           satirlar={liste.data?.satirlar ?? []}
           satirAnahtari={(s) => s.id}
           yukleniyor={liste.isPending}
-          mesgul={liste.isPlaceholderData}
-          siralama={siralama}
-          siralamaDegistir={(s) => { setSiralama(s); setSayfa(1); }}
           bosMesaj="Henüz gönderim yok."
           arac={{
             suzgec: {

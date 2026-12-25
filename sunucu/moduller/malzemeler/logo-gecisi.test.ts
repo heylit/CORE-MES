@@ -148,12 +148,6 @@ describe('Logo geçişi: liste, toplu bağla ve al, geri al (3068 a; gerçek Pos
     assert.deepEqual([l.suzgec, l.kullanim, l.kartlar[0]?.kullanimNedenleri], ['stoklu', false, null], 'kullanım izi okunmadan süzgeç stoğu olanlar');
     const yeni = await tamam<LogoGecisCevabi>('GET', '/malzeme-logo-gecisi?suzgec=yeni&ara=LGY-00002', undefined, okuyucuCerezi);
     assert.deepEqual(yeni.kartlar.map((k) => k.kod), ['HM-LGY-00002']);
-    const sirali = async (s: string) => (await tamam<LogoGecisCevabi>('GET', `/malzeme-logo-gecisi?suzgec=tumu&sirala=${s}`, undefined, okuyucuCerezi)).kartlar.map((k) => k.logoKayitNo);
-    assert.deepEqual(await sirali('logo&yon=azalan'), [203, 202, 201]);
-    assert.deepEqual(await sirali('durum'), [202, 203, 201], 'yeni, sonra bağlanabilir');
-    assert.deepEqual(await sirali('core'), [201, 202, 203], "CORE'da olmayan sonda");
-    assert.deepEqual(await sirali('core&yon=azalan'), [201, 202, 203]);
-    assert.equal((await istek('GET', '/malzeme-logo-gecisi?sirala=islem', undefined, okuyucuCerezi)).statusCode, 400);
     // 3319: katalogdaki canlı aramanın bulduğu kayıtlar süzgeçsiz gelir (stoksuz ve kullanım dışı da); bozuk liste reddedilir.
     const istenen = await tamam<LogoGecisCevabi>('GET', '/malzeme-logo-gecisi?suzgec=stoklu&kayitlar=202,203,999', undefined, okuyucuCerezi);
     assert.deepEqual(istenen.kartlar.map((k) => [k.kod, k.durum, k.aktif]), [['HM-LGY-00002', 'yeni', true], ['HM-LGY-00003', 'yeni', false]]);

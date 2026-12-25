@@ -13,7 +13,7 @@ import { aletKimlikleri, aletNoIleGetir } from '../kalibrasyon/disari.ts';
 import { aparatKapasiteleri, istasyonlar as istasyonListesi, makineGetir, makineler, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { OPERASYON_GRUP_ADLARI } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
-import { KATALOG_TURLERI, LOGO_GECIS_SAYFA_BOYU, LOGO_TUR_KARSILIGI_TURLERI, LOGO_GELEN_DURUMLARI, LOGO_GELEN_SAYFA_BOYU, LOGO_KART_TURLERI, MALZEME_SECIM_SAYFA_BOYU } from '#paylasilan/sozlesme/malzemeler.ts';
+import { KATALOG_TURLERI, LOGO_GECIS_SAYFA_BOYU, LOGO_TUR_KARSILIGI_TURLERI, LOGO_GELEN_SAYFA_BOYU, LOGO_KART_TURLERI, MALZEME_SECIM_SAYFA_BOYU } from '#paylasilan/sozlesme/malzemeler.ts';
 import type {
   DemirbasMakineSecenekleriCevabi, DemirbasTeknikCevabi, demirbasTeknikKaydetGovdesi,
   HizmetYonu, LogoDurumuCevabi, LogoEksik, LogoKarsiligi,
@@ -23,7 +23,7 @@ import type {
   ArsivKarti, ArsivKartiCevabi, ArsivKartlariCevabi, KatalogKartiIptalCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import { bellekteSirala, sayfaliListe } from '#cekirdek/liste.ts';
+import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { z } from 'zod';
 import { bildirimGonder, bildirimKapat, kararMetni } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
@@ -1390,10 +1390,7 @@ export async function logoGecisi(db: Db, q: z.output<typeof logoGecisSorgusu>, b
         : suzgec === 'kullanilan' ? (nedenler(r.k) ?? []).length > 0 || (!kullanim && stokVar(r.k.stok))
           : suzgec === 'kullanim-disi' ? !r.k.aktif
             : r.durum === suzgec));
-  const sirali = bellekteSirala(uyanlar, q, {
-    logo: (r) => r.k.kod, durum: (r) => LOGO_GELEN_DURUMLARI.indexOf(r.durum), core: (r) => r.tmi?.stokKodu ?? null,
-  });
-  const sayfaSatirlari = sirali.slice(q.sayfa * LOGO_GECIS_SAYFA_BOYU, (q.sayfa + 1) * LOGO_GECIS_SAYFA_BOYU);
+  const sayfaSatirlari = uyanlar.slice(q.sayfa * LOGO_GECIS_SAYFA_BOYU, (q.sayfa + 1) * LOGO_GECIS_SAYFA_BOYU);
   const tam = new Map((sayfaSatirlari.length === 0 ? [] : await logoKartAynasi(db, {
     kodlar: sayfaSatirlari.map((r) => r.k.kod), sinir: sayfaSatirlari.length, sonra: 0,
   })).map((k) => [k.logoKayitNo, k]));
