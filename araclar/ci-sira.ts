@@ -35,13 +35,27 @@ export function ciSiraAdimlari(dosyalar: readonly string[], varMi: (yol: string)
   return adimlar;
 }
 
+// CI iki tarafı ayrı makinede koşar; adsız çağrı ikisini de koşar. Node adımı sunucu, vitest adımı istemci tarafıdır.
+export const SIRA_TARAFLARI = ['sunucu', 'istemci'] as const;
+export type SiraTarafi = (typeof SIRA_TARAFLARI)[number];
+
+export function tarafOku(deger: string | undefined): SiraTarafi | null {
+  if (deger === undefined) return null;
+  const taraf = SIRA_TARAFLARI.find((t) => t === deger);
+  if (taraf === undefined) throw new Error(`Bilinmeyen taraf: "${deger}" (${SIRA_TARAFLARI.join(', ')})`);
+  return taraf;
+}
+
+export const tarafinAdimlari = (adimlar: readonly KarisikAdim[], taraf: SiraTarafi | null): KarisikAdim[] =>
+  adimlar.filter((a) => taraf === null || (a.cagrilar.some((c) => c.includes('--test')) ? 'sunucu' : 'istemci') === taraf);
+
 const dogrudanKosuyor = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (dogrudanKosuyor) {
   const kok = fileURLToPath(new URL('../', import.meta.url));
   // Girdi: değişen dosya listesi (satır başına bir yol), standart girdiden. Tohum ortamdan tek değer; yoksa üretilir.
   const dosyalar = readFileSync(0, 'utf8').split('\n').map((s) => s.trim()).filter(Boolean);
   const [tohum = 0] = siraTohumlari(process.env[SIRA_TOHUMU_DEGISKENI]).slice(0, 1);
-  const adimlar = ciSiraAdimlari(dosyalar, (y) => existsSync(resolve(kok, y)), tohum, dosyaBulucu(kok));
+  const adimlar = tarafinAdimlari(ciSiraAdimlari(dosyalar, (y) => existsSync(resolve(kok, y)), tohum, dosyaBulucu(kok)), tarafOku(process.argv[2]));
   if (adimlar.length === 0) {
     console.log('Değişen yerde rastgele sırayla koşulacak test yok.');
     process.exit(0);

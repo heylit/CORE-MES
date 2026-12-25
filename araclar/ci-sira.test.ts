@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ciSiraAdimlari, SIRA_DOSYA_SINIRI, yalnizIstemciMi } from './ci-sira.ts';
+import { ciSiraAdimlari, SIRA_DOSYA_SINIRI, SIRA_TARAFLARI, tarafinAdimlari, tarafOku, yalnizIstemciMi } from './ci-sira.ts';
 
 const bul = (desen: string): string[] => (desen.startsWith('sunucu/moduller/stok/') ? ['sunucu/moduller/stok/a.test.ts', 'sunucu/moduller/stok/b.test.ts', 'sunucu/moduller/stok/c.test.ts'] : []);
 
@@ -41,4 +41,17 @@ test('ciSiraAdimlari (4339): koşu başına en çok 40 Node dosyası', () => {
   const adimlar = ciSiraAdimlari(['sunucu/moduller/stok/kurallar.ts'], () => true, 7, (d) => (d.startsWith('sunucu/moduller/stok/') ? cok : []));
   assert.equal(adimlar[0]?.cagrilar.length, 40);
   assert.match(adimlar[0]?.ad ?? '', /100 dosyadan 40$/);
+});
+
+test('tarafinAdimlari: iki tarafın birleşimi bütün adımlardır, hiçbiri iki kez koşmaz; bilinmeyen taraf hata verir', () => {
+  const dosyalar = ['sunucu/moduller/stok/kurallar.ts', 'istemci/src/moduller/plan/Plan.tsx', 'istemci/src/moduller/stok/Stok.tsx'];
+  const tam = ciSiraAdimlari(dosyalar, () => true, 7, bul);
+  const [sunucu = [], istemci = []] = SIRA_TARAFLARI.map((t) => tarafinAdimlari(tam, t).map((a) => a.ad));
+  assert.ok(sunucu.length > 0 && sunucu.every((a) => a.includes('(sunucu)')), sunucu.join());
+  assert.ok(istemci.length > 1 && istemci.every((a) => a.includes('(istemci)')), istemci.join());
+  assert.deepEqual([...sunucu, ...istemci].sort(), tam.map((a) => a.ad).sort());
+  assert.deepEqual(tarafinAdimlari(tam, null), tam);
+  assert.equal(tarafOku(undefined), null);
+  assert.equal(tarafOku('istemci'), 'istemci');
+  assert.throws(() => tarafOku('ikisi'), /Bilinmeyen taraf/);
 });
