@@ -217,7 +217,9 @@ describe('stok: başka işin eksisi altında duran kendi parçası (gerçek Post
       await basla(x.c.e.id);
       // Kilitten önce okunan satır o arada değiştiyse bugünkü "yeniden sayın" döner, hiçbir şey yazılmaz; kişi yeniden sayar.
       const tekrarla = async (f: () => Promise<void>) => { try { await f(); } catch (h) { if (!(h instanceof UygulamaHatasi) || h.kod !== 'CAKISMA') throw h; await f(); } };
-      const isler = { c: () => tekrarla(() => say(x.c.e.id, 3)), a: () => alindi(x.a.t, 3), d: () => tekrarla(() => say(d.id, 1)) };
+      // `alindi` ayrılanı önce ve sonra karşılaştırır; aynı anda biten sayım ayrılanı değiştirdiği için burada yalnız teslim alınır.
+      const al = () => olur(istek('alan', 'POST', `/stok/teslimler/${String(x.a.t.id)}/teslim-al`, { surum: x.a.t.surum, alinan: '3' }));
+      const isler = { c: () => tekrarla(() => say(x.c.e.id, 3)), a: al, d: () => tekrarla(() => say(d.id, 1)) };
       const sira = once === 'a' ? [isler.a, isler.c, isler.d] : once === 'd' ? [isler.d, isler.c, isler.a] : [isler.c, isler.a, isler.d];
       await Promise.all(sira.map((f) => f()));
       assert.deepEqual([await net(x.a.e), await net(x.c.e), await cevrilenler(d), await satir()], [KAPALI(3), SAYILDI(3), [[1, true]], -1], once);
