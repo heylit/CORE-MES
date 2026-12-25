@@ -27,7 +27,7 @@ import {
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, ayrilanKol, bitenUrun, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
-import { grupla, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
+import { grupla, HURDA_SONRASI_AZALTMA, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
@@ -1663,7 +1663,9 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
     const asim = toplamAsimiIhlali((await sayaclar(db, id, adimId)).hurda, govde.adet);
     if (asim !== null) throw cakisma(asim);
     // 5097: rework ve tekrar adımında parça hazırdır; fazla hurda, bekleyen öteki parçaların malzemesini düşer. Sağlamdaki gibi (647 a) reddedilmez, uyarır.
-    if (adim !== null && adim.tur !== 'rota') asimUyarisi = await adimGirdisiUyarisi(db, emir, hepsi, adim, govde.adet, true);
+    // 5153: rota adımında sayılmış parça sonradan hurdaya çıkmış olabilir; sağlam sayı azaltılmazsa toplam gelenden çok kalır.
+    asimUyarisi = await adimGirdisiUyarisi(db, emir, hepsi, adim, govde.adet, true);
+    if (asimUyarisi !== null && adim?.tur === 'rota') asimUyarisi = `${asimUyarisi} ${HURDA_SONRASI_AZALTMA}`;
     // 4620 D5c2 (KURGU T8): üretim lotunda hurda -K ve kalite kararıyla ayrılır. Uyarır'da sayım yazılır ve iz kalır, Durdurur'da ikisi de
     // yazılmaz (sayımdan önce atılır). SmartES ve elle kanal bu satırı okumaz (kendi kanal kuralları).
     if (govde.adet > 0 && !kayitKaynaklari.has(db) && !elleKanalindaMi(db) && await lotluSayimMi(db, { uretimEmriId: id, ustEmirId: (await sorgular.ustEmirBul(db, id))?.ustEmirId ?? null, refakatPartisiId })) {
