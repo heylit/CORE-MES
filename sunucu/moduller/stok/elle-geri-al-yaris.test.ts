@@ -5,7 +5,7 @@ import { ellePayiOrtami, type Dizi } from './elle-payi-ortak.test.ts';
 
 // 5024 yarışları: elle verilenin geri alınması ile sayım ve iki geri alma aynı anda. Veriler uydurmadır.
 describe('5024 elle verilenin geri alınması, eşanlı (gerçek PostgreSQL)', () => {
-  const { basla, istek, kur, sayimYaz, stok, toplam, verildi } = ellePayiOrtami('stok_elle_geri_al_yaris');
+  const { basla, dagit, istek, kur, say, sayimYaz, stok, toplam, ver, verildi } = ellePayiOrtami('stok_elle_geri_al_yaris');
   const geriAl = (id: number) => istek<{ mesaj?: string }>('yonetici', 'POST', `/stok/hareketler/${String(id)}/geri-al`, {});
   const eksiVar = async (malzemeId: number): Promise<boolean> => Object.values(await stok(malzemeId)).some((m) => m < 0);
 
@@ -42,6 +42,25 @@ describe('5024 elle verilenin geri alınması, eşanlı (gerçek PostgreSQL)', (
       const c = await Promise.all([geriAl(otuz), geriAl(onBes)]);
       assert.deepEqual(c.map((x) => x.durum).sort(), [200, 409], JSON.stringify(c.map((x) => x.govde)));
       assert.equal(await toplam(k.ham), c[0].durum === 200 ? 30 : 15);
+    }
+  });
+
+  test('5070 K22: dağıtılmış işte iki geri alma ve partiye verme aynı anda; karşılığı olan kadar geçer', async () => {
+    for (let i = 0; i < 12; i += 1) {
+      const k = await kur({ stok: '90' });
+      const h25 = await verildi(k, '25'), h20 = await verildi(k, '20');
+      await say(k.id, 9);
+      const [a, b] = await dagit(k.id, [5, 4]) as [number, number];
+      await verildi(k, '25', a);
+      const c = await Promise.all([geriAl(h25), geriAl(h20)]);
+      assert.deepEqual(c.map((x) => x.durum).sort(), [200, 409], JSON.stringify(c.map((x) => x.govde)));
+      // Verme önce yazılırsa bütün pay karşılanmıştır, geri alma geçer; sonra yazılırsa reddedilir.
+      const [v, g] = await Promise.all([ver(k, '20', b), sonra(i * 3).then(() => geriAl(c[0].durum === 200 ? h20 : h25))]);
+      assert.equal(v.durum, 200, JSON.stringify(v.govde));
+      assert.ok(g.durum === 200 || g.durum === 409, JSON.stringify(g.govde));
+      assert.equal(await eksiVar(k.ham), false);
+      for (let op = 20; op <= 30; op += 10) { await say(a, 5); await say(b, 4); }
+      assert.equal(await eksiVar(k.ham), false);
     }
   });
 });

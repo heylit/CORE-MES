@@ -1,17 +1,18 @@
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { emirDurumlari, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
-import { elleSayimdaKullanildi, payToplami } from '../elle-payi-kurallar.ts';
+import { aralikAdetleri, bolunmeAileleri, emirDurumlari, emirlerinIsEmriIdleri, emirlerinKatildigi, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { ellePayiKullanildi, elleSayimdaKullanildi, partilerdeKalan, payToplami, type Parti } from '../elle-payi-kurallar.ts';
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { birimi, birimPaylariOku, bolunendenCek, elleGeriAlmaKilidi, ellePayiniGeriCek, havuzDurumu, kullanilan, zinciriKur } from './elle-payi.ts';
+import { birimi, birimPaylariOku, bolunendenCek, elleGeriAlmaKilidi, ellePayiniGeriCek, firesizIhtiyac, havuzDurumu, kullanilan, zinciriKur } from './elle-payi.ts';
 import { elleKullanimlari } from './elle-sayimi.ts';
+import { adimBilgileri } from './uretim.ts';
 
 const enCok = (l: readonly bigint[]): bigint => l.reduce((t, x) => (x > t ? x : t), 0n);
 
 interface Sarf { uretimEmriId: number; malzemeId: number }
-interface Kullanan extends Sarf { once: bigint; birakilacak: { ham: boolean; kullanilan: bigint }[] }
+interface Kullanan extends Sarf { once: bigint; birakilacak: { ham: boolean; kullanilan: bigint }[]; partilerde: bigint; dagitilmis: boolean }
 // Elle verileni azaltan işi (geri alma, miktar düzeltme) sarar: kilitler bakiyeden önce alınır, iş bitince bölünenlerin payı ve emrin kendi
 // sayımlarında kullanılan denetlenir.
 export async function elleGeriAlmayla<T>(
@@ -29,39 +30,43 @@ export async function elleGeriAlmayla<T>(
   const kullananlar = new Map<string, Kullanan>();
   for (const x of sarflar.values()) {
     const k = { uretimEmriId: kullanan(x.uretimEmriId), malzemeId: x.malzemeId };
-    kullananlar.set(`${String(k.uretimEmriId)}:${String(k.malzemeId)}`, { ...k, once: await elleVerilen(db, k), birakilacak: await birakilacak(db, k) });
+    kullananlar.set(`${String(k.uretimEmriId)}:${String(k.malzemeId)}`, { ...k, once: await elleVerilen(db, k), ...await birakilacak(db, k) });
   }
   const sonuc = await is();
-  for (const x of sarflar.values()) await ellePayiniGeriCek(db, { ...x, kisiId });
-  for (const x of kullananlar.values()) await kullanilaniDenetle(db, { ...x, kisiId });
+  const paylar = new Map<string, NonNullable<Awaited<ReturnType<typeof ellePayiniGeriCek>>>>();
+  for (const x of sarflar.values()) {
+    const p = await ellePayiniGeriCek(db, { ...x, kisiId });
+    if (p !== null) paylar.set(`${String(kullanan(x.uretimEmriId))}:${String(x.malzemeId)}`, p);
+  }
+  for (const [anahtar, x] of kullananlar) await kullanilaniDenetle(db, { ...x, kisiId }, paylar.get(anahtar) ?? null);
   return sonuc;
 }
 const elleVerilen = async (db: Db, x: Sarf): Promise<bigint> => binde((await sorgular.emrinStatusuzSarfi(db, await birimi(db, x.uretimEmriId), x.malzemeId)).elle);
 
 // Sayımda kullanılmış malzeme depoya dönerse stok o kadar fazla görünür (5024). Yalnız bu işlemin büyüttüğü açık reddedilir: açığı önceden olan eski iş kilitlenmez.
-async function kullanilaniDenetle(db: Db, g: Kullanan & { kisiId: number }): Promise<void> {
+// pay: bölünenin sayımda kullandığı için geri çekilemeyen payı; iletisi bölüneni adıyla söyler.
+async function kullanilaniDenetle(db: Db, g: Kullanan & { kisiId: number }, pay: Awaited<ReturnType<typeof ellePayiniGeriCek>>): Promise<void> {
   const azalan = g.once - await elleVerilen(db, g);
-  if (azalan <= 0n) return;
+  if (azalan <= 0n && pay === null) return;
   const birim = await birimi(db, g.uretimEmriId);
   const acik = async (elle: bigint): Promise<bigint> => {
     const { gelen, giden } = await birimPaylariOku(db, birim, g.malzemeId);
-    return enCok(g.birakilacak.map((h) => h.kullanilan - (elle + payToplami(gelen) - (h.ham ? giden.get(null) ?? 0n : payToplami(giden)))));
+    return enCok(g.birakilacak.map((h) => h.kullanilan - (elle + g.partilerde + payToplami(gelen) - (h.ham ? giden.get(null) ?? 0n : payToplami(giden)))));
   };
   const onceki = await acik(g.once);
   const buyuyen = await acik(g.once - azalan) - onceki;
-  if (buyuyen <= 0n) return;
-  const eksik = buyuyen - await bolunendenCek(db, { ...g, birim, acik: buyuyen });
-  if (eksik <= 0n) return;
+  const eksik = buyuyen <= 0n ? 0n : buyuyen - await bolunendenCek(db, { ...g, birim, acik: buyuyen });
+  if (eksik <= 0n && pay === null) return;
   const birimAdi = (await malzemeOzetleri(db, [g.malzemeId])).get(g.malzemeId)?.birim ?? null;
+  if (pay !== null) throw cakisma(ellePayiKullanildi({ kullananlar: pay.kullananlar, enCok: azalan - enCok([eksik, pay.eksik]), birim: birimAdi }));
   const iptal = (await emirDurumlari(db, [g.uretimEmriId])).get(g.uretimEmriId) === 'iptal';
-  throw cakisma(elleSayimdaKullanildi({ kullanilan: enCok(g.birakilacak.map((h) => h.kullanilan)), enCok: azalan - eksik, birim: birimAdi, iptal }));
+  throw cakisma(elleSayimdaKullanildi({ kullanilan: enCok(g.birakilacak.map((h) => h.kullanilan)), enCok: azalan - eksik, birim: birimAdi, iptal, dagitilmis: g.dagitilmis }));
 }
 // Emrin sayımlarında elle verilenden kullanılan, parçanın çekildiği hâl başına. Aynı malzeme sonraki hâllerde yeniden sayılır, toplanmaz. ham:
-// hammadde hâli; sonraki hâlde bölünene geçmiş parça bu hâlde zaten sayılmıştır, ayrıca düşülmez. Bütünüyle dağıtılmış emir üretmez; onda
-// sınır bölünenlerin payıdır (ellePayiniGeriCek).
-async function birakilacak(db: Db, g: Sarf): Promise<Kullanan['birakilacak']> {
+// hammadde hâli; sonraki hâlde bölünene geçmiş parça bu hâlde zaten sayılmıştır, ayrıca düşülmez.
+async function sayimdaKullanilan(db: Db, g: Sarf): Promise<Kullanan['birakilacak']> {
   const e = await uretimEmriOzeti(db, g.uretimEmriId);
-  if (e?.malzemeNo == null || e.ustKayit) return [];
+  if (e?.malzemeNo == null) return [];
   const z = await zinciriKur(db, g.uretimEmriId, e.malzemeNo, { malzemeId: g.malzemeId, kilitle: false, yalnizOku: true });
   if (z === null) return (await elleKullanimlari(db, g.uretimEmriId, e.malzemeNo, g.malzemeId)).map((k) => ({ ham: true, kullanilan: k }));
   const ham = kullanilan((await havuzDurumu(db, z, null))!);
@@ -73,4 +78,48 @@ async function birakilacak(db: Db, g: Sarf): Promise<Kullanan['birakilacak']> {
   // Parçası üstten işlenmiş gelen işte hammadde hâlinden yalnız aynı malzemeli ayrı girdi çekilir; ikisi ayrı malzemedir.
   const ayri = z.miras !== null && z.miras.havuz !== null;
   return [{ ham: true, kullanilan: ham }, ...sonraki.map((k) => ({ ham: false, kullanilan: ayri ? ham + k : k }))];
+}
+// Bütünüyle dağıtılmış emrin sayılmış parçası partilerdedir (5070): kullandığı hammaddenin iptal edilmemiş partilere düşeni kalır. Partiye
+// doğrudan verilip hammadde ihtiyacından artan onun yerini tutar (partilerde): önce doğru lot partilere verilir, sonra ana işinki geri alınır.
+async function birakilacak(db: Db, g: Sarf): Promise<Pick<Kullanan, 'birakilacak' | 'partilerde' | 'dagitilmis'>> {
+  const kullanilanlar = await sayimdaKullanilan(db, g);
+  if ((await uretimEmriOzeti(db, g.uretimEmriId))?.ustKayit !== true) return { birakilacak: kullanilanlar, partilerde: 0n, dagitilmis: false };
+  const ham = enCok(kullanilanlar.filter((h) => h.ham).map((h) => h.kullanilan));
+  if (ham <= 0n) return { birakilacak: [], partilerde: 0n, dagitilmis: true };
+  const uyeler = await bolunmeAileleri(db, [g.uretimEmriId], true);
+  const katilan = await emirlerinKatildigi(db, uyeler.map((u) => u.id));
+  const parti = async (ustId: number, iptal: boolean): Promise<Parti[]> => {
+    const l: Parti[] = [];
+    for (const u of uyeler) {
+      if (u.ustId !== ustId || (katilan.get(u.id) ?? null) !== null) continue;
+      const kalkti = iptal || u.iptal;
+      l.push({
+        adet: u.ustKayit ? 0n : BigInt((await uretimEmriOzeti(db, u.id))?.adet ?? 0) * 1000n, iptal: kalkti,
+        artan: kalkti ? 0n : await ihtiyactanArtan(db, { uretimEmriId: u.id, malzemeId: g.malzemeId }), altlar: await parti(u.id, kalkti),
+      });
+    }
+    return l;
+  };
+  const tamSayi = (await malzemeOzetleri(db, [g.malzemeId])).get(g.malzemeId)?.birim?.toLocaleLowerCase('tr') === 'adet';
+  // Hurda partilere geçmez, ana işin sayımında kalır.
+  const { kalan, partilerde } = partilerdeKalan({ kullanilan: ham, hurda: await kullananHurda(db, g), partiler: await parti(g.uretimEmriId, false), tamSayi });
+  return { birakilacak: [{ ham: true, kullanilan: kalan }], partilerde, dagitilmis: true };
+}
+// Malzemeyi kullanmış hurda, bin katıyla mamul adedi: hammaddenin girdiği ilk adımda ve malzemenin girdiği adımdan sonra yazılan.
+async function kullananHurda(db: Db, g: Sarf): Promise<bigint> {
+  const bilgiler = await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, await birimi(db, g.uretimEmriId))).get(g.uretimEmriId) ?? []);
+  const giren = [...bilgiler.values()].find((b) => b.girdiler.some((x) => x.malzemeNo === g.malzemeId));
+  if (giren === undefined) return 0n;
+  const kullananlar = [...bilgiler].filter(([, b]) => b.oncekiOpNolari.includes(giren.opNo) || (b === giren && b.oncekiOpNolari.length === 0));
+  const adetler = await aralikAdetleri(db, 'is_emri', kullananlar.map(([id]) => id), '-infinity', 'infinity');
+  return kullananlar.reduce((t, [id, b]) => t + BigInt(adetler.get(id)?.hurda ?? 0) * 1000n / BigInt(b.emirAdimlari.find((a) => a.opNo === b.opNo)?.adetCarpani ?? 1), 0n);
+}
+// Partiye doğrudan verilenin hammadde ihtiyacından artanı.
+async function ihtiyactanArtan(db: Db, g: Sarf): Promise<bigint> {
+  const birim = await birimi(db, g.uretimEmriId);
+  const elle = binde((await sorgular.emrinStatusuzSarfi(db, birim, g.malzemeId)).elle);
+  if (elle <= 0n) return 0n;
+  const { gelen, giden } = await birimPaylariOku(db, birim, g.malzemeId);
+  const artan = elle + (gelen.get(null) ?? 0n) - (giden.get(null) ?? 0n) - ((await firesizIhtiyac(db, g.uretimEmriId)).get(g.malzemeId) ?? 0n);
+  return artan <= 0n ? 0n : artan < elle ? artan : elle;
 }
