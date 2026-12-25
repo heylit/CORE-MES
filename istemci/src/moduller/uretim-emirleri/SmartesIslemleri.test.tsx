@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import type { SmartesGonderCevabi, SmartesGonderimOnizlemesi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
 import type { SmartesSayilarCevabi, SmartesSayilariAlCevabi } from '#paylasilan/sozlesme/smartes-elle-sayim.ts';
+import type { SmartesAdaylariCevabi, SmartesBagCevabi } from '#paylasilan/sozlesme/smartes-elle-esleme.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { SmartesIslemMenusu, useSmartesPlanBildirimi } from './SmartesIslemleri.tsx';
@@ -252,5 +253,137 @@ describe('5099 SmartES üretim sayıları', () => {
     const okuyan = await sayilarKur(OKUYUCU);
     await within(okuyan.pencere).findByText(/OP 10/);
     expect(within(okuyan.pencere).queryByRole('button', { name: 'Sayıları CORE\'a al' })).toBeNull();
+  });
+});
+
+describe('5099 SmartES\'ten eşleme ve bağı koparma', () => {
+  const YONETEN = { ...GONDEREN, islemler: [...GONDEREN.islemler, 'ayarlar.yaz' as const] };
+  const aday = (smartesId: number, no: string, ek: Partial<SmartesAdaylariCevabi['adaylar'][number]> = {}): SmartesAdaylariCevabi['adaylar'][number] =>
+    ({ smartesId, no, stok: 'ORN-001', operasyon: 'ORN-FRZ', istasyon: 'ORN Tezgah 1', adet: 50, uretilen: 0, tarih: '2026-12-20T08:00:00.000Z', engel: null, uyarilar: [], ...ek });
+  const ADAYLAR = [aday(71, 'ORN-W1', { uretilen: 5 }), aday(72, 'ORN-W2', { uyarilar: ['Adet farklı: SmartES 40, CORE 50'] }), aday(73, 'ORN-W3', { engel: 'EM-9 OP 10 adımına bağlı' })];
+  const bagKur = (kisi: typeof OKUYUCU, durumlar: Emir[], yazma: { esle?: () => ReturnType<typeof json>; kopar?: () => ReturnType<typeof json> } = {}) => {
+    const cevap = (isEmriId: number) => () => json(200, { isEmriId, emirNo: 'EM-1', opNo: (isEmriId - 10) * 10, ad: 'Torna', stokNo: 'ORN-001', adet: 50, ara: 'ORN-001', fazlasiVar: false, adaylar: ADAYLAR } satisfies SmartesAdaylariCevabi);
+    const bag = (isEmriId: number, smartesNo: string) => () => json(200, { isEmriId, emirNo: 'EM-1', opNo: (isEmriId - 10) * 10, ad: 'Torna', smartesNo, elle: true, bekleyen: 6, hareket: 2 } satisfies SmartesBagCevabi);
+    const istekler = sunucuKur(kisi, {
+      'GET /uretim-emirleri': () => json(200, { emirler: durumlar.map((d) => ({ ...PLANLI, id: d.emirId, emirNo: `EM-${String(d.emirId)}` })) }),
+      'GET /smartes/emir-durumlari': () => json(200, { emirler: durumlar } satisfies SmartesEmirDurumlariCevabi),
+      'GET /smartes/esleme-adaylari/11': cevap(11), 'GET /smartes/esleme-adaylari/13': cevap(13),
+      'GET /smartes/bag/11': bag(11, 'EM-1-10'), 'GET /smartes/bag/12': bag(12, 'EM-1-20'),
+      'POST /smartes/esle': yazma.esle ?? (() => json(200, { emirNo: 'EM-1', opNo: 30, smartesNo: 'ORN-W1', bekleyen: 5 })),
+      'POST /smartes/bag-kopar': yazma.kopar ?? (() => json(200, { emirNo: 'EM-1', opNo: 20, smartesNo: 'EM-1-20', kapananSayim: 6, kapananHareket: 2 })),
+    });
+    ac(ekran, '/uretim-emirleri');
+    return istekler;
+  };
+  const yazilan = (istekler: ReturnType<typeof sunucuKur>, yol: string) => istekler.filter((i) => i.yol === yol).map((i) => i.govde);
+  const EM1 = DURUMLAR[0]!;
+  const kopuk = emir(1, 'kopuk', [adim(11, 10, 'kopuk', { smartesNo: 'ORN-W1' })]);
+
+  it('gitmemiş adım seçilen kayda eşlenir; engelli kayıt seçilemez, önceden üretilen ve uyarı söylenir', async () => {
+    const istekler = bagKur(GONDEREN, [EM1]);
+    await menuAc('EM-1');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /SmartES'teki işle eşle/ }));
+    const pencere = await screen.findByRole('dialog', { name: /EM-1: SmartES'teki işle eşle/ });
+    const kayit = async (no: string) => within(pencere).findByRole<HTMLInputElement>('radio', { name: no });
+    expect((await kayit('ORN-W3')).disabled).toBe(true);
+    expect(within(pencere).getByText('Eşlenemez: EM-9 OP 10 adımına bağlı')).toBeTruthy();
+    expect(within(pencere).getByRole<HTMLButtonElement>('button', { name: 'İş seçin' }).disabled).toBe(true);
+    expect(within(pencere).getAllByText(/^20\.12\.2026 /)).toHaveLength(3);
+    fireEvent.click(await kayit('ORN-W2'));
+    expect(within(pencere).getByText(/Adet farklı: SmartES 40, CORE 50\. Doğru kayıt/)).toBeTruthy();
+    fireEvent.click(await kayit('ORN-W1'));
+    expect(within(pencere).getByText(/önceden üretilmiş 5 adet var/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'ORN-W1 ile eşle' }));
+    await waitFor(() => { expect(yazilan(istekler, '/smartes/esle')).toEqual([{ isEmriId: 13, smartesId: 71, no: 'ORN-W1' }]); });
+    expect(await screen.findByText(/OP 30 SmartES'teki ORN-W1 kaydına eşlendi\. Önceden üretilmiş 5 adet bekliyor/)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('arama yalnız Ara denince okur ve eski seçimi bırakır; reddedilen eşlemede pencere açık kalır', async () => {
+    const istekler = bagKur(GONDEREN, [EM1], { esle: () => json(409, { kod: 'cakisma', mesaj: 'ORN-W1 eşlenemez: ORN neden.' }) });
+    await menuAc('EM-1');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /SmartES'teki işle eşle/ }));
+    const pencere = await screen.findByRole('dialog', { name: /SmartES'teki işle eşle/ });
+    fireEvent.click(await within(pencere).findByRole('radio', { name: 'ORN-W1' }));
+    const okunan = () => istekler.filter((i) => i.yol.startsWith('/smartes/esleme-adaylari/')).length;
+    const once = okunan();
+    fireEvent.change(within(pencere).getByRole('searchbox'), { target: { value: 'ORN-W' } });
+    expect(okunan()).toBe(once);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Ara' }));
+    await waitFor(() => { expect(okunan()).toBe(once + 1); });
+    expect((await within(pencere).findByRole<HTMLInputElement>('radio', { name: 'ORN-W1' })).checked).toBe(false);
+    fireEvent.click(within(pencere).getByRole('radio', { name: 'ORN-W1' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'ORN-W1 ile eşle' }));
+    expect(await screen.findByText(/ORN-W1 eşlenemez: ORN neden/)).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  const koparAc = async () => {
+    await menuAc('EM-1');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Bağı kopar/ }));
+    const pencere = await screen.findByRole('dialog', { name: /SmartES bağını kopar/ });
+    await within(pencere).findByText('EM-1-20');
+    return pencere;
+  };
+  const isaretle = (pencere: HTMLElement, ad: string) => { fireEvent.click(within(pencere).getByRole('checkbox', { name: ad })); };
+
+  it('bağ gerekçesiz koparılmaz; yalnız seçilen adımların gösterilen numarası gider, kapanacak sayım yazılır', async () => {
+    const istekler = bagKur(YONETEN, [EM1]);
+    const pencere = await koparAc();
+    expect(within(pencere).getAllByText('2 kayıt, 6 adet')).toHaveLength(2);
+    expect(within(pencere).getByRole<HTMLButtonElement>('button', { name: 'Adım seçin' }).disabled).toBe(true);
+    isaretle(pencere, 'OP 20 Torna');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Bağı kopar (1 adım)' }));
+    expect(await within(pencere).findByText('Gerekçe yazın.')).toBeTruthy();
+    expect(yazilan(istekler, '/smartes/bag-kopar')).toEqual([]);
+    fireEvent.change(within(pencere).getByRole('textbox', { name: /Gerekçe/ }), { target: { value: 'ORN yanlış iş' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Bağı kopar (1 adım)' }));
+    await waitFor(() => { expect(yazilan(istekler, '/smartes/bag-kopar')).toEqual([{ isEmriId: 12, no: 'EM-1-20', gerekce: 'ORN yanlış iş' }]); });
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  it('ikinci adımın bağı koparılamazsa birincinin koptuğu ve ikincinin nedeni yazılır, pencere açık kalır', async () => {
+    let n = 0;
+    const istekler = bagKur(YONETEN, [EM1], { kopar: () => (n++ === 0 ? json(200, { emirNo: 'EM-1', opNo: 10, smartesNo: 'EM-1-10', kapananSayim: 0, kapananHareket: 0 }) : json(409, { kod: 'cakisma', mesaj: 'ORN bağ değişti.' })) });
+    const pencere = await koparAc();
+    isaretle(pencere, 'OP 10 Torna');
+    isaretle(pencere, 'OP 20 Torna');
+    fireEvent.change(within(pencere).getByRole('textbox', { name: /Gerekçe/ }), { target: { value: 'ORN yanlış iş' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Bağı kopar (2 adım)' }));
+    expect(await screen.findByText(/1 adımın bağı koparıldı\. OP 20: ORN bağ değişti/)).toBeTruthy();
+    expect(yazilan(istekler, '/smartes/bag-kopar')).toHaveLength(2);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('koparma yalnız yöneticide; bağlı adımda eşle, bağsız adımda kopar nedeniyle kapalıdır', async () => {
+    bagKur(GONDEREN, [emir(3, 'gonderildi', [adim(31, 10, 'gonderildi', { smartesNo: 'EM-3-10' })])]);
+    await menuAc('EM-3');
+    const esle = await screen.findByRole('menuitem', { name: /SmartES'teki işle eşle/ });
+    expect([esle.getAttribute('aria-disabled'), esle.textContent?.includes('Eşlenecek adım yok')]).toEqual(['true', true]);
+    expect(screen.queryByRole('menuitem', { name: /Bağı kopar/ })).toBeNull();
+    cleanup();
+    bagKur(YONETEN, [emir(3, 'gonderilmedi', [adim(31, 10, 'gonderilmedi')])]);
+    await menuAc('EM-3');
+    const kopar = await screen.findByRole('menuitem', { name: /Bağı kopar/ });
+    expect([kopar.getAttribute('aria-disabled'), kopar.textContent?.includes('Bağlı adım yok')]).toEqual(['true', true]);
+  });
+
+  it('bağı koparılan adımın menüsü durur ve yeniden eşletir; "SmartES\'e gitmeyen" süzgecine girmez', async () => {
+    bagKur(YONETEN, [kopuk]);
+    await waitFor(() => { expect(within(hucre('EM-1')).getByText('Bağı koparıldı')).toBeTruthy(); });
+    expect(screen.queryByRole('button', { name: /SmartES'e gitmeyen/ })).toBeNull();
+    await menuAc('EM-1');
+    const adlar = (await screen.findAllByRole('menuitem')).map((m) => [m.textContent, m.getAttribute('aria-disabled') === 'true']);
+    expect(adlar.map(([, pasif]) => pasif)).toEqual([false, false, true, true]);
+    expect(adlar[1]![0]).toMatch(/SmartES'teki işle yeniden eşle/);
+  });
+
+  it('CORE\'da biten, SmartES\'te açık kalan adım öne çıkar; gönderilmez, bağı koparılabilir', async () => {
+    bagKur(YONETEN, [emir(1, 'acik-kaldi', [adim(11, 10, 'acik-kaldi', { smartesNo: 'ORN-W1' })])]);
+    await waitFor(() => { expect(within(hucre('EM-1')).getByText('SmartES\'te açık kaldı')).toBeTruthy(); });
+    await menuAc('EM-1');
+    const gonder = await screen.findByRole('menuitem', { name: /Değişikliği gönder/ });
+    expect([gonder.getAttribute('aria-disabled'), gonder.textContent?.includes('Adım CORE\'da bitti')]).toEqual(['true', true]);
+    expect(screen.getByRole('menuitem', { name: /Bağı kopar/ }).getAttribute('aria-disabled')).not.toBe('true');
   });
 });

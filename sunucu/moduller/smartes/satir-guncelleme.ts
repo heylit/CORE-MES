@@ -11,6 +11,7 @@ import {
 } from './satir-guncelleme-kurallar.ts';
 import { engel, type GonderimSonucu, hataMetni, okumaCagrisi, servisTanimi, smartesProjeleri, smartesStoklari, sonucYaz, turBasi, type TurOrtami } from './servis.ts';
 import { smartesinBitirdikleri } from './sorgular.ts';
+import type { SmartesIstemcisi } from './istemci.ts';
 import { aynaYerleri, type AynaYeri, kapanisiBosalt, satirGitmedi, satirGitti, satirIzleri, tabanYaz } from './sorgular/satir-guncelleme/sorgular.ts';
 
 // 4850: devralınmış emrin SmartES'teki var olan satırına adet ve kapanış. Satırlar turun başında SmartES'ten bir kez okunur; numarası orada tek satırda
@@ -46,24 +47,19 @@ async function isleriBul(db: Db, simdi: Date): Promise<Is[]> {
   return isler.map((x) => ({ ...x, yer: yerler.get(x.adim.smartesId) }));
 }
 
-export async function satirGuncellemeTuru(vt: Veritabani, o: TurOrtami): Promise<GonderimSonucu> {
-  const bas = await turBasi(vt, o, 'gonderim', async (db) => await engel(db, o.istemci, GUNCELLEME_AYARI) ?? { tur: 'hazir' as const, isler: await isleriBul(db, o.saat()) });
-  if (bas.tur !== 'hazir') return bas;
-  const istemci = o.istemci;
-  if (istemci === null) return { tur: 'ortam-degiskeni-yok' };
-  const sayac = { gonderilen: 0, kapanan: 0, hatali: 0 };
+// SmartES'teki var olan satıra adet ve kapanış yazar. Bütün satırlar tek okumadan: en eski iş emri tarihinden bugüne (tarihi bilinmeyen 30 gün önce sayılır).
+// Döner: SmartES'e ulaşıldı mı. Ulaşılamadıysa tur durur; öteki satırlar da aynı nedenle gitmezdi.
+export interface SatirIsi extends SatirIstegi { smartesId: number; yer: Pick<AynaYeri, 'no' | 'silindi' | 'ayniNo'> | undefined }
+export type SatirSonucu = { hata: string | null; kapali?: SatirKapanisi; ulasildi: boolean };
+export function satirGondericisi(istemci: SmartesIstemcisi, o: TurOrtami, tarihler: readonly (Date | null)[]): (is: SatirIsi) => Promise<SatirSonucu> {
   let stoklar: SmartesStoklari | string | null = null;
   let projeler: { liste: SmartesProjeleri | null } | null = null;
-  const turdakiler = bas.isler.slice(0, GONDERIM_TUR_SINIRI);
-  // Bütün satırlar tek okumadan: en eski iş emri tarihinden bugüne.
   const listeyiOku = (simdi: Date) => {
-    const enEski = Math.min(...turdakiler.flatMap((x) => (x.neden !== null || x.yer === undefined ? [] : [(x.yer.isEmriTarihi ?? new Date(simdi.getTime() - 30 * GUN)).getTime()])));
-    return okumaCagrisi(istemci, ILERLEME_METODU, aynaParametreleri(new Date(enEski - GUN), simdi), simdi);
+    const anlar = tarihler.map((t) => (t ?? new Date(simdi.getTime() - 30 * GUN)).getTime());
+    return okumaCagrisi(istemci, ILERLEME_METODU, aynaParametreleri(new Date(Math.min(...anlar) - GUN), new Date(Math.max(simdi.getTime(), ...anlar) + (Math.max(...anlar) > simdi.getTime() ? GUN : 0))), simdi);
   };
   let liste: Awaited<ReturnType<typeof listeyiOku>> | null = null;
-
-  // Döner: SmartES'e ulaşıldı mı. Ulaşılamadıysa tur durur; öteki satırlar da aynı nedenle gitmezdi.
-  const gonder = async (is: Is): Promise<{ hata: string | null; kapali?: SatirKapanisi; ulasildi: boolean }> => {
+  return async (is) => {
     const ret = (hata: string, ulasildi = true) => ({ hata, ulasildi });
     if (is.neden !== null) return ret(is.neden);
     if (is.yer === undefined || is.yer.silindi) return ret(SATIR_YOK);
@@ -81,7 +77,7 @@ export async function satirGuncellemeTuru(vt: Veritabani, o: TurOrtami): Promise
     const satirlar = r.deger.flatMap((ham) => { const x = aynaSatiriOku(ham, st); return x !== null && x.no === no ? [x] : []; });
     if (satirlar.length > 1) return ret(SATIR_COK);
     const satir = satirlar[0];
-    if (satir === undefined || satir.smartesId !== is.adim.smartesId) return ret(SATIR_YOK);
+    if (satir === undefined || satir.smartesId !== is.smartesId) return ret(SATIR_YOK);
     if (satir.bitti || satir.pasif) return is.kapanis === null ? ret(SATIR_KAPALI) : { hata: null, kapali: satir.bitti ? 'bitti' : 'pasif', ulasildi: true };
     if (satirProjeIdsi(satir.ham) !== null) projeler ??= { liste: await smartesProjeleri(istemci, simdi) };
     const p = satirParametreleri({ satir: satir.ham, no, semaSutunlari: r.deger.semaSutunlari ?? [], stoklar, projeler: projeler === null ? new Map() : projeler.liste }, is);
@@ -93,9 +89,19 @@ export async function satirGuncellemeTuru(vt: Veritabani, o: TurOrtami): Promise
     if (c.tur !== 'basarili') return ret(hataMetni(c), c.tur !== 'ag' && c.tur !== 'zaman-asimi');
     return skalerBasariliMi(c.deger) ? { hata: null, ulasildi: true } : ret(`SmartES reddetti: ${c.deger.hata ?? ''}`);
   };
+}
+
+export async function satirGuncellemeTuru(vt: Veritabani, o: TurOrtami): Promise<GonderimSonucu> {
+  const bas = await turBasi(vt, o, 'gonderim', async (db) => await engel(db, o.istemci, GUNCELLEME_AYARI) ?? { tur: 'hazir' as const, isler: await isleriBul(db, o.saat()) });
+  if (bas.tur !== 'hazir') return bas;
+  const istemci = o.istemci;
+  if (istemci === null) return { tur: 'ortam-degiskeni-yok' };
+  const sayac = { gonderilen: 0, kapanan: 0, hatali: 0 };
+  const turdakiler = bas.isler.slice(0, GONDERIM_TUR_SINIRI);
+  const gonder = satirGondericisi(istemci, o, turdakiler.flatMap((x) => (x.neden !== null || x.yer === undefined ? [] : [x.yer.isEmriTarihi])));
 
   for (const is of turdakiler) {
-    const r = await gonder(is);
+    const r = await gonder({ ...is, smartesId: is.adim.smartesId });
     const zaman = o.saat();
     const isEmriId = is.adim.isEmriId;
     if (r.hata === null) {

@@ -6,13 +6,15 @@ import { adimUretilenleri, type EmirAdimi, emirAcilmaAni, emirAdimlari, emirNola
 import type { SmartesIstemcisi } from '../istemci.ts';
 import {
   gecmisSayimPenceresi, ILERLEME_METODU, isEmriDurumuOku, KALITE_AMBAR_AYARI, KALITE_AMBAR_METOTLARI, kaliteAmbarParametreleri, OKUMA_METOTLARI, okumaParametreleri,
-  redOku, uretilenOku, uretilenParametreleri,
+  redOku, uretilenOku, uretilenParametreleri, type UretilenSuzgeci,
 } from '../kurallar.ts';
 import { aktarimAcilisi, baglantiDurumu, hataMetni, istasyonSayimiAlinirMi, istenenSayimlariAl, okumaCagrisi, sayimKipi, sayimlariYaz } from '../servis.ts';
 import type { TabloSatiri } from '../soap.ts';
 import { acikSayimlar, aktarimSirasiAl, baglantiyiYokla, dogrudanKaynaklari, gidenSatirlari, type GidenSatiri, ilkGonderimAni, yazilanAdet } from '../sorgular.ts';
+import { IKINCI_KAYIT } from '../elle-esleme/kurallar.ts';
+import { bagHalleri, oncekiSayimlariAc } from '../elle-esleme/sorgular.ts';
 import { takiliSayimlar } from '../takili-sayim.ts';
-import { acikToplamlari, AL_PENCERE_SINIRI, alBaslangici, alinmazNedeni, pencereSigar, uretilenAraligi, uretilenler } from './kurallar.ts';
+import { acikToplamlari, AL_PENCERE_SINIRI, alBaslangici, alinmazNedeni, pencereSigar, sayimSuzgeci, uretilenAraligi, uretilenler } from './kurallar.ts';
 
 const acikMi = (d: EmirAdimi['emirDurumu']): boolean => d === 'planli' || d === 'basladi';
 // SmartES'in kabul ettiği iş emri; hiç kabul edilmemiş adımın numarası yalnız denenmiş numaradır.
@@ -37,14 +39,17 @@ async function emriBul(db: Db, emirId: number): Promise<{ emirNo: string; adimla
 }
 
 type Okunan = { tur: 'okundu'; bul: ReturnType<typeof uretilenler> } | { tur: 'okunamadi'; neden: string };
-async function uretilenleriOku(istemci: SmartesIstemcisi, emirNo: string, aralik: { bas: Date; son: Date }, simdi: Date): Promise<Okunan> {
-  const oku = async (hataliDahil: boolean) => okumaCagrisi(istemci, ILERLEME_METODU, uretilenParametreleri(emirNo, aralik.bas, aralik.son, hataliDahil), simdi, istemci.anlik);
-  const saglam = await oku(false);
-  if (saglam.tur !== 'basarili') return { tur: 'okunamadi', neden: hataMetni(saglam) };
-  const toplam = await oku(true);
-  if (toplam.tur !== 'basarili') return { tur: 'okunamadi', neden: hataMetni(toplam) };
-  const satirlar = (l: readonly TabloSatiri[]) => l.flatMap((x) => uretilenOku(x) ?? []);
-  return { tur: 'okundu', bul: uretilenler(satirlar(saglam.deger), satirlar(toplam.deger)) };
+// Elle eşlenen kaydın takip numarası emrinki değildir: kendi numarasıyla ayrıca okunur.
+async function uretilenleriOku(istemci: SmartesIstemcisi, suzgecler: readonly UretilenSuzgeci[], aralik: { bas: Date; son: Date }, simdi: Date): Promise<Okunan> {
+  const listeler: Record<'saglam' | 'toplam', NonNullable<ReturnType<typeof uretilenOku>>[]> = { saglam: [], toplam: [] };
+  for (const suzgec of suzgecler) {
+    for (const ne of ['saglam', 'toplam'] as const) {
+      const r = await okumaCagrisi(istemci, ILERLEME_METODU, uretilenParametreleri(suzgec, aralik.bas, aralik.son, ne === 'toplam'), simdi, istemci.anlik);
+      if (r.tur !== 'basarili') return { tur: 'okunamadi', neden: hataMetni(r) };
+      listeler[ne].push(...r.deger.flatMap((x) => uretilenOku(x) ?? []));
+    }
+  }
+  return { tur: 'okundu', bul: uretilenler(listeler.saglam, listeler.toplam) };
 }
 
 // SmartES'ten o anda okur, hiçbir şey yazmaz.
@@ -60,11 +65,15 @@ export async function sayilariGoster(db: Db, emirId: number, istemci: SmartesIst
   const kabuller = adimlar.flatMap((a) => kabulEdilmis(gidenler.get(a.isEmriId)) ?? []);
   const okunan: Okunan | null = kabuller.length === 0 ? null
     : istemci === null || !baglantiAcik ? { tur: 'okunamadi', neden: 'SmartES bağlantısı kapalı' }
-      : await uretilenleriOku(istemci, emirNo, uretilenAraligi(kabuller.map((g) => g.ozet), await emirAcilmaAni(db, emirId) ?? simdi, simdi), simdi);
+      : await uretilenleriOku(istemci, [
+        ...(kabuller.some((g) => g.smartesId === null) ? [{ ad: 'TrackingNo' as const, deger: emirNo }] : []),
+        ...new Map(kabuller.flatMap((g) => (g.smartesId === null ? [] : [[g.smartesIsEmriNo, { ad: 'WorkOrderNo' as const, deger: g.smartesIsEmriNo }] as const]))).values(),
+      ], uretilenAraligi(kabuller.map((g) => g.ozet), await emirAcilmaAni(db, emirId) ?? simdi, simdi, kabuller.map((g) => g.smartesTarihi)), simdi);
+  const baglar = await bagHalleri(db, idler);
   const satirlar: SmartesSayilarCevabi['adimlar'] = [];
   for (const a of adimlar) {
     const g = kabulEdilmis(gidenler.get(a.isEmriId));
-    const smartes = g === null || okunan?.tur !== 'okundu' ? null : okunan.bul(g.smartesIsEmriNo);
+    const smartes = g === null || okunan?.tur !== 'okundu' ? null : okunan.bul(g.smartesIsEmriNo, g.smartesId);
     const alinir = g !== null && a.istasyonId !== null && await istasyonSayimiAlinirMi(db, { isEmriId: a.isEmriId, uretimEmriId: a.uretimEmriId, istasyonId: a.istasyonId });
     const t = takili.get(a.isEmriId);
     satirlar.push({
@@ -72,7 +81,7 @@ export async function sayilariGoster(db: Db, emirId: number, istemci: SmartesIst
       core: core.get(a.isEmriId) ?? { saglam: 0, hatali: 0 },
       bekleyen: acik.filter((x) => x.isEmriId === a.isEmriId).reduce((n, x) => n + Math.abs(x.adet), 0),
       bekleyenNedenleri: t === undefined ? [] : [t.ayrinti],
-      neden: g === null ? 'SmartES\'e gönderilmemiş' : smartes?.neden ?? (alinir || await aktarimAcilisi(db) === null ? null : 'Bu istasyonda üretim terminalden sayılıyor; SmartES sayısı alınmaz'),
+      neden: g === null ? 'SmartES\'e gönderilmemiş' : baglar.get(a.isEmriId)?.ikinci === true ? IKINCI_KAYIT : smartes?.neden ?? (alinir || await aktarimAcilisi(db) === null ? null : 'Bu istasyonda üretim terminalden sayılıyor; SmartES sayısı alınmaz'),
       alinir,
     });
   }
@@ -91,9 +100,13 @@ export async function sayilariAl(
   const { emirNo, adimlar } = await emriBul(db, k.emirId);
   if (!adimlar.some((a) => acikMi(a.emirDurumu))) throw cakisma('Emir kapalı; kapalı emre sayım yazılmaz.');
   if (istemci === null || baglantiDurumu(await sistemAyariOku(db, 'smartes.baglanti'), istemci) !== 'acik') throw cakisma('SmartES bağlantısı kapalı; sayılar alınamaz.');
-  if (await aktarimAcilisi(db) === null) throw cakisma('SmartES sayım aktarımı kapalı; sayılar alınamaz.');
+  const acilis = await aktarimAcilisi(db);
+  if (acilis === null) throw cakisma('SmartES sayım aktarımı kapalı; sayılar alınamaz.');
   const idler = adimlar.map((a) => a.isEmriId);
-  const nolar = new Set((await gidenSatirlari(db, idler)).flatMap((g) => kabulEdilmis(g)?.smartesIsEmriNo ?? []));
+  const kabuller = (await gidenSatirlari(db, idler)).flatMap((g) => kabulEdilmis(g) ?? []);
+  const nolar = new Set(kabuller.map((g) => g.smartesIsEmriNo));
+  const elleler = kabuller.filter((g) => g.smartesId !== null);
+  const suzgec = sayimSuzgeci(emirNo, elleler.map((g) => g.smartesIsEmriNo), elleler.length < kabuller.length);
   const ilk = await ilkGonderimAni(db, idler);
   if (nolar.size === 0 || ilk === null) throw cakisma('Emrin SmartES\'te iş emri yok.');
   const hataliOku = (await sistemAyariOku(db, KALITE_AMBAR_AYARI)) === true;
@@ -101,12 +114,13 @@ export async function sayilariAl(
   const okumaBasi = saat();
   const durum: TabloSatiri[] = [];
   const red: TabloSatiri[] = [];
-  let okunan = alBaslangici(ilk, k.devam, okumaBasi);
+  // Aktarım açılmadan önce başlamış çalışma alınmaz: yıllar önce açılmış eşlenen kaydın o günleri okunmaz.
+  let okunan = alBaslangici(new Date(Math.max(ilk.getTime(), elleler.length === 0 ? 0 : acilis.getTime())), k.devam, okumaBasi);
   let bitti = false;
   let hata: string | null = null;
   for (let i = 0; i < AL_PENCERE_SINIRI && !bitti && pencereSigar(saat().getTime() - okumaBasi.getTime()); i++) {
     const p = gecmisSayimPenceresi(okunan, okumaBasi);
-    const d = await yoklayarakBekle(db, okumaCagrisi(istemci, OKUMA_METOTLARI['is-emri-durumu'], okumaParametreleri('is-emri-durumu', p).map(([ad, x]) => [ad, ad === 'TrackingNo' ? emirNo : x]), okumaBasi, istemci.anlik), yoklamaMs);
+    const d = await yoklayarakBekle(db, okumaCagrisi(istemci, OKUMA_METOTLARI['is-emri-durumu'], okumaParametreleri('is-emri-durumu', p).map(([ad, x]) => [ad, ad === suzgec.ad ? suzgec.deger : x]), okumaBasi, istemci.anlik), yoklamaMs);
     const r = d.tur === 'basarili' && hataliOku ? await yoklayarakBekle(db, istemci.anlik(KALITE_AMBAR_METOTLARI.red, kaliteAmbarParametreleri('red', p)), yoklamaMs) : null;
     if (d.tur !== 'basarili') { hata = hataMetni(d); break; }
     if (r !== null && r.tur !== 'basarili') { hata = hataMetni(r); break; }
@@ -121,6 +135,8 @@ export async function sayilariAl(
   await aktarimSirasiAl(db);
   const once = await yazilanAdet(db, idler);
   const alinan = await istenenSayimlariAl(db, { durum, red, okumaBasi, zaman });
+  // Eşlemeden önce üretilmiş adet kişi isteyince yazılır.
+  await oncekiSayimlariAc(db, elleler.map((g) => g.isEmriId));
   const kaynaklar = await dogrudanKaynaklari(db, alinan.smartesIdleri);
   await sayimlariYaz(db, zaman, {
     yeniden: true,

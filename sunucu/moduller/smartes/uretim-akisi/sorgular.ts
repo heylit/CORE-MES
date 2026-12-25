@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { UretimAkisiImleci, UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { gidenKosulu } from '../sorgular.ts';
 
 // 4248 G4: Üretim akışının SmartES satırları: CORE'a yazılmamış ya da duruş nedeni eşlenmeden yazılmış hareketler. Yazılan hareket akışta
 // zaten Üretim satırıdır; burada yalnız kişinin bakması gerekenler. Hata metni dönmez: CORE komutunun ham iletisidir (kısıt ve tablo adı
@@ -39,7 +40,7 @@ export function uretimAkisiHareketleri(db: Db, p: UretimAkisiPenceresi): Promise
             ${AKIS_IMLEC_ANI('h.an')} AS "imlecAni", ${KIMLIK} AS "imlecId"
        FROM smartes_hareket h
        JOIN smartes_is_emri_durumu d USING (smartes_id)
-       LEFT JOIN LATERAL (SELECT x.is_emri_id FROM smartes_giden x WHERE x.smartes_is_emri_no = d.is_emri_no ORDER BY x.is_emri_id LIMIT 1) g ON true
+       LEFT JOIN LATERAL (SELECT x.is_emri_id FROM smartes_giden x WHERE ${gidenKosulu('d.is_emri_no', 'd.operasyon_kodu')} ORDER BY x.is_emri_id LIMIT 1) g ON true
       WHERE (h.durum NOT IN ('yazildi', 'kapandi') OR h.durus_eslenmemis) AND ${AKIS_KOLU('h.an', KIMLIK)}`,
     akisParametreleri(p),
   );
@@ -73,7 +74,7 @@ export function uretimAkisiSayimlari(db: Db, p: UretimAkisiPenceresi): Promise<S
        LEFT JOIN smartes_is_emri_durumu d ON d.smartes_id = o.smartes_id
        LEFT JOIN smartes_red r ON r.smartes_id = o.red_id
        LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN min(x.is_emri_id) END AS is_emri_id FROM smartes_giden x
-                           WHERE x.smartes_is_emri_no = coalesce(d.is_emri_no, r.is_emri_no)) g ON true
+                           WHERE ${gidenKosulu('coalesce(d.is_emri_no, r.is_emri_no)', 'd.operasyon_kodu')}) g ON true
       WHERE o.dogrudan AND (o.durum = 'hata' OR o.bekleme IN ('kisi-eslenmedi', 'fire-eslenmedi'))
         AND ${AKIS_KOLU(SAYIM_ANI, SAYIM_KIMLIGI)}`,
     akisParametreleri(p),

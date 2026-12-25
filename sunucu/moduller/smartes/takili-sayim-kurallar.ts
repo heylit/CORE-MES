@@ -22,6 +22,7 @@ export const AKTARIM_KAPALI = 'Sayım aktarımı kapalı';
 const BEKLEME: Readonly<Partial<Record<string, string>>> = {
   'fire-eslenmedi': 'Fire adı eşlenmedi; Eşlemeler > Fire’de eşlenince kendiliğinden yazılır.',
   'eksi-fark': 'SmartES sayacı düştü; onaylanırsa sağlamdan düşer.',
+  'bag-oncesi': 'SmartES kaydı eşlenmeden önce sayılmış; "Üretim sayılarını göster" penceresinden alınır.',
   'terminal-isi': 'Aynı parçalar terminalde de sayılmış olabilir; onay bekliyor.',
 };
 

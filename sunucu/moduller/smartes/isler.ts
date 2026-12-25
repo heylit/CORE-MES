@@ -14,7 +14,8 @@ import {
   yeniOkumaBellegi,
 } from './servis.ts';
 import { hesapTuru } from './servis.ts';
-import type { TurOrtami } from './servis.ts';
+import type { GonderimSonucu, TurOrtami } from './servis.ts';
+import { bagGuncellemeTuru } from './elle-esleme/guncelleme.ts';
 import { satirGuncellemeTuru } from './satir-guncelleme.ts';
 import { yazilamayanBildirimTuru } from './yazilamayan-bildirimi.ts';
 
@@ -122,9 +123,10 @@ export function gonderimTetiginiSifirla(saat: () => Date = () => new Date()): vo
 async function gonderimVeGuncelleme(vt: Veritabani, o: TurOrtami): ReturnType<typeof gonderimTuru> {
   const r = await gonderimTuru(vt, o);
   if (r.tur === 'islendi' && r.devam === true) gonderimiTetikle();
-  const g = await satirGuncellemeTuru(vt, o);
-  if (g.tur !== 'islendi') return r;
-  return r.tur === 'islendi' ? { ...r, gonderilen: r.gonderilen + g.gonderilen, kapanan: r.kapanan + g.kapanan, hatali: r.hatali + g.hatali } : r;
+  // Elle eşlenen kayıtların adedi de aynı işte gider (5099).
+  const sonrakiler = [await bagGuncellemeTuru(vt, o), await satirGuncellemeTuru(vt, o)];
+  if (r.tur !== 'islendi') return r;
+  return sonrakiler.reduce<Extract<GonderimSonucu, { tur: 'islendi' }>>((t, g) => (g.tur === 'islendi' ? { ...t, gonderilen: t.gonderilen + g.gonderilen, kapanan: t.kapanan + g.kapanan, hatali: t.hatali + g.hatali } : t), r);
 }
 export async function gonderimTiki(vt: Veritabani, saat: () => Date = () => new Date(), o: TurOrtami = ortam): Promise<IsBekliyor | undefined> {
   const simdi = saat().getTime();

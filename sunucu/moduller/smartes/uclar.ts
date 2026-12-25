@@ -24,6 +24,10 @@ import { gonderimIste, gonderimOnizle } from './elle-gonderim/servis.ts';
 import * as servis from './servis.ts';
 import { smartesSayilarCevabi, smartesSayilariAlCevabi, smartesSayilariAlGovdesi, smartesSayilarParametresi } from '#paylasilan/sozlesme/smartes-elle-sayim.ts';
 import { sayilariAl, sayilariGoster } from './elle-sayim/servis.ts';
+import {
+  smartesAdayParametresi, smartesAdaylariCevabi, smartesAdaySorgusu, smartesBagCevabi, smartesBagKoparCevabi, smartesBagKoparGovdesi, smartesEsleCevabi, smartesEsleGovdesi,
+} from '#paylasilan/sozlesme/smartes-elle-esleme.ts';
+import { bagiKopar, bagOku, esle, eslemeAdaylari } from './elle-esleme/servis.ts';
 import { gonderimiTetikle } from './isler.ts';
 import { surenIsler } from './suren-isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
@@ -388,6 +392,53 @@ export const uclar = [
     govde: smartesSayilariAlGovdesi,
     cevap: smartesSayilariAlCevabi,
     isle: ({ db, govde }) => sayilariAl(db, { emirId: govde.emirId, devam: govde.devam === null ? null : new Date(govde.devam) }, ortamIstemcisi),
+  }),
+  // 5099: SmartES'te var olan kayda eşleme ve bağı koparma. Adaylar yalnız okunur, istek sürerken transaction açık kalmasın diye dışında koşar.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/esleme-adaylari/:isEmriId',
+    yetki: 'uretim-emirleri.emir-ac',
+    txDisi: true,
+    parametre: smartesAdayParametresi,
+    sorgu: smartesAdaySorgusu,
+    cevap: smartesAdaylariCevabi,
+    isle: ({ db, parametre, sorgu }) => eslemeAdaylari(db, parametre.isEmriId, sorgu.ara, ortamIstemcisi),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/esle',
+    yetki: 'uretim-emirleri.emir-ac',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    govde: smartesEsleGovdesi,
+    cevap: smartesEsleCevabi,
+    isle: async ({ db, kullanici, govde, denetimEki }) => {
+      const r = await esle(db, kullanici.id, govde, ortamIstemcisi);
+      denetimEki([{ olay: 'SmartES kaydına eşlendi', emirNo: r.emirNo, opNo: r.opNo, smartesNo: r.smartesNo, smartesId: govde.smartesId, oncekiAdet: r.bekleyen }]);
+      return r;
+    },
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/bag/:isEmriId',
+    yetki: 'ayarlar.yaz',
+    parametre: smartesAdayParametresi,
+    cevap: smartesBagCevabi,
+    isle: ({ db, parametre }) => bagOku(db, parametre.isEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/bag-kopar',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    govde: smartesBagKoparGovdesi,
+    cevap: smartesBagKoparCevabi,
+    isle: async ({ db, kullanici, govde, denetimEki }) => {
+      const r = await bagiKopar(db, kullanici.id, govde);
+      denetimEki([{ olay: 'SmartES bağı koparıldı', ...r, gerekce: govde.gerekce }]);
+      return r;
+    },
   }),
   // 4529 D2: bir kerelik numara düzeltmesi. Önizleme SmartES'ten yalnız okur, istek sürerken transaction açık kalmasın diye dışında koşar.
   // Çevirme isteği sıraya alır (yeniden göndermeyle aynı yetki, denetim kaydında adım ve numaralar); çevirme gönderim işinde yürür.

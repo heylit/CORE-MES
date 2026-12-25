@@ -15,7 +15,7 @@ type Gonderilmez = SmartesAdimBilgisi['gonderilmez'];
 const PAKET = 200;
 
 export const SMARTES_DURUM_ADI: Record<SmartesRozetDurumu, string> = {
-  gonderildi: 'SmartES\'te', gonderilmedi: 'Gönderilmedi', degisti: 'Değişti, gönderilmedi', pasif: 'SmartES\'te pasif', sirada: 'Sırada', 'yeniden-denenecek': 'Yeniden denenecek', 'guncelleme-bekliyor': 'Güncelleme bekliyor', 'proje-bekliyor': 'Proje açılıyor', durdu: 'Durdu', smartesten: 'SmartES\'ten', 'core-yonetir': 'CORE yönetiyor',
+  gonderildi: 'SmartES\'te', gonderilmedi: 'Gönderilmedi', degisti: 'Değişti, gönderilmedi', pasif: 'SmartES\'te pasif', sirada: 'Sırada', 'yeniden-denenecek': 'Yeniden denenecek', 'guncelleme-bekliyor': 'Güncelleme bekliyor', 'proje-bekliyor': 'Proje açılıyor', durdu: 'Durdu', kopuk: 'Bağı koparıldı', 'acik-kaldi': 'SmartES\'te açık kaldı', smartesten: 'SmartES\'ten', 'core-yonetir': 'CORE yönetiyor',
   'core-yonetir-al': 'CORE yönetiyor, SmartES sayıyor',
 };
 const GONDERILMEYEN: readonly SmartesRozetDurumu[] = ['smartesten', 'core-yonetir', 'core-yonetir-al'];
@@ -23,7 +23,7 @@ const GONDERILMEYEN: readonly SmartesRozetDurumu[] = ['smartesten', 'core-yoneti
 export const emriYoneten = (durum: SmartesRozetDurumu | null | undefined): 'smartes' | 'core' | null =>
   (durum == null || !GONDERILMEYEN.includes(durum) ? null : durum === 'smartesten' ? 'smartes' : 'core');
 export const SMARTES_DURUM_TONU: Record<SmartesRozetDurumu, RozetTonu> = {
-  gonderildi: 'tamam', gonderilmedi: 'pasif', degisti: 'uyari', pasif: 'pasif', sirada: 'pasif', 'yeniden-denenecek': 'uyari', 'guncelleme-bekliyor': 'uyari', 'proje-bekliyor': 'bilgi', durdu: 'hata', smartesten: 'bilgi', 'core-yonetir': 'tamam', 'core-yonetir-al': 'tamam',
+  gonderildi: 'tamam', gonderilmedi: 'pasif', degisti: 'uyari', pasif: 'pasif', sirada: 'pasif', 'yeniden-denenecek': 'uyari', 'guncelleme-bekliyor': 'uyari', 'proje-bekliyor': 'bilgi', durdu: 'hata', kopuk: 'pasif', 'acik-kaldi': 'uyari', smartesten: 'bilgi', 'core-yonetir': 'tamam', 'core-yonetir-al': 'tamam',
 };
 // "—" tek başına üç ayrı şey diyebilir; ipucu ve ekran okuyucu hangisi olduğunu söyler.
 export function gonderilmezMetni(g: Gonderilmez): string {
@@ -71,20 +71,21 @@ export function SmartesRozeti({ durum, gonderilmez, ipucu, hata = false, baslik 
       <Rozet ton={SMARTES_DURUM_TONU[durum]}>
         {(durum === 'gonderildi' || durum === 'core-yonetir' || durum === 'core-yonetir-al') && <Simge ad="check" boyut="k" />}
         {durum === 'gonderilmedi' && <Simge ad="upload" boyut="k" />}
-        {durum === 'degisti' && <Simge ad="alert" boyut="k" />}
+        {(durum === 'degisti' || durum === 'acik-kaldi') && <Simge ad="alert" boyut="k" />}
         {durum === 'pasif' && <Simge ad="pause" boyut="k" />}
+        {durum === 'kopuk' && <Simge ad="x" boyut="k" />}
         {durum === 'durdu' && <Simge ad="alert" boyut="k" />}
         {(durum === 'yeniden-denenecek' || durum === 'guncelleme-bekliyor') && <Simge ad="rotate" boyut="k" />}
         {(durum === 'sirada' || durum === 'proje-bekliyor') && <Simge ad="clock" boyut="k" />}
         {durum === 'smartesten' && <Simge ad="download" boyut="k" />}
-        {baslik && durum !== 'gonderildi' && durum !== 'pasif' && !GONDERILMEYEN.includes(durum) ? `SmartES: ${ad}` : ad}
+        {baslik && durum !== 'gonderildi' && durum !== 'pasif' && durum !== 'acik-kaldi' && !GONDERILMEYEN.includes(durum) ? `SmartES: ${ad}` : ad}
         {acilir && <span className="tc-smartes-ok"><Simge ad="chev-right" boyut="k" /></span>}
       </Rozet>
     </span>
   );
 }
 
-const onePlan = (d: SmartesRozetDurumu | null) => d === 'durdu' || d === 'yeniden-denenecek' || d === 'guncelleme-bekliyor' || d === 'proje-bekliyor' || d === 'sirada';
+const onePlan = (d: SmartesRozetDurumu | null) => d === 'durdu' || d === 'yeniden-denenecek' || d === 'guncelleme-bekliyor' || d === 'proje-bekliyor' || d === 'sirada' || d === 'acik-kaldi';
 
 // 4760: emir CORE'a eşitlenmeyi bekliyor. Eşitlemeyi yalnız yönetici açar; başkası durumu görür.
 const DEVREYE_METNI: Record<NonNullable<SmartesEmirBilgisi['devreye']>, string> = { bekliyor: 'Devreye alma bekliyor', 'onay-bekliyor': 'Devreye alma onay bekliyor' };
