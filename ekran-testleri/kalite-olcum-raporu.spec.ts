@@ -268,6 +268,7 @@ for (const buyuk of [false, true]) {
     await expect(page).toHaveURL(/\?parca=900001&emir=ue-7$/);
     await expect(page.getByRole('button', { name: /^Kontrol 1 / }).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('complementary', { name: 'Parça ve resimler' })).toHaveCount(0);
+    await expect(page.getByText(`Emir ${EMIR.no}`)).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
   });
 }

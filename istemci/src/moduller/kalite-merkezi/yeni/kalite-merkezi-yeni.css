@@ -141,6 +141,7 @@
 .tc-km-fq-kisa button { flex: 0 1 auto; min-width: 0; min-height: var(--dokunma); padding: var(--b-1) var(--b-3); }
 
 .tc-km-fq-gezinme { display: flex; gap: var(--b-1); margin-left: auto; }
+.tc-km-fq-gezinme .tc-dugme { white-space: nowrap; }
 .tc-km-fq-yanitlar { display: grid; gap: var(--b-2); max-width: calc(var(--b-6) * 24); }
 .tc-km-fq-yanitlar h4 { margin: 0; font-size: var(--yazi-m); }
 .tc-km-fq-grup { display: grid; overflow: hidden; border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel); }
