@@ -104,7 +104,7 @@ async function cikisDuzelt(
   await g.geriAl();
   // Ayrılandan yalnız gerçekten düşen geri gelir.
   if (g.acik) await rezerveDegistir(db, { malzemeId: h.malzemeId, statuId: h.statuId, uretimEmriId: h.uretimEmriId, fark: binde(h.rezerve ?? '0') });
-  await rezerveyiAsmasin(db, yer.malzemeId, h.statuId, h.uretimEmriId, miktar);
+  await rezerveyiAsmasin(db, yer.malzemeId, h.statuId, h.uretimEmriId, miktar, { alinan: { konumId: yer.konumId, partiId: yer.partiId, kalite: 'serbest' } });
   const k = { ...yer, statuId: h.statuId, kaliteDurumu: 'serbest' as const };
   if (await kilitliEksik(db, k, miktar) > 0n) throw cakisma(DEVREYE_STOK_DEGISTI);
   const id = await sorgular.hareketYaz(db, hareket({

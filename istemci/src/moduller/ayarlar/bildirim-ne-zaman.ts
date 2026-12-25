@@ -128,6 +128,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'finans.onaylandi': 'Finans onay talebi onaylanınca, talep edene',
   'finans.reddedildi': 'Finans onay talebi reddedilince, talep edene',
   'stok.sayim-farki-onay-bekliyor': 'Sayım farkı onaya gidince, sayımı onaylayabilenlere',
+  'stok.artan-onayi-istendi': 'Terminalden bitmiş işten artan parça için onay istenince (parça verilince ya da iş kapanınca kapanır)',
   'stok.sayim-farki-onaylandi': 'Sayım farkı onaylanınca, sayana',
   'stok.sayim-farki-reddedildi': 'Sayım farkı reddedilince, sayana',
   'malzemeler.degisiklik-talebi-onaylandi': 'Malzeme kartı değişiklik talebi onaylanınca, talebi açana',

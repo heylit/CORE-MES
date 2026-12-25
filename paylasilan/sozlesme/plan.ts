@@ -722,6 +722,8 @@ export const mrpIhtiyaciCevabi = z.object({
     malzeme: z.object({ id: KIMLIK, kod: z.string().nullable(), ad: z.string().nullable(), tur: z.string().nullable(), birim: z.string().nullable() }),
     brut: z.number(),
     serbest: z.number().nullable(),
+    // 4889: açık işlerin adıyla fasonda (fasona yolda, dönüşte karantinada) duran miktar; serbestte sayılmaz, net bununla düşer.
+    disarida: z.number().nullable(),
     acikSiparis: z.number().nullable(),
     net: z.number().nullable(),
     emniyetPayi: z.number().nullable(),

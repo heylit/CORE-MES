@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { planIhtiyaclariniYaz } from '../satin-alma/disari.ts';
-import { girisKontroluBekleyenleri, ihtiyacaVerilen, malzemeStokDurumlari } from '../stok/disari.ts';
+import { girisKontroluBekleyenleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari } from '../stok/disari.ts';
 import { emirDurumlari, emirlerinMalzemeIhtiyaci, emirNolari, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
 import { arzliAgaclar, uretimArzlariOku } from './mrp.ts';
 import { acilacakUrunler, planIhtiyaclari, type PlanIhtiyaci } from './plan-ihtiyaci-kurallar.ts';
@@ -30,9 +30,11 @@ export async function canliPlanIhtiyaclari(db: Db): Promise<PlanIhtiyaci[]> {
   const bekleyen = await girisKontroluBekleyenleri(db);
   const serbestOku = async (nolar: number[]) => {
     const stok = await malzemeStokDurumlari(db, nolar);
+    // 4889: işin adıyla fasona giden malzeme serbest değildir ama alınmıştır, yeniden istenmez.
+    const disarida = await islerinDisaridakiMalzemesi(db, nolar, { kabuldeBekleyenHaric: true });
     return nolar.flatMap((no) => {
-      const s = stok.get(no)?.serbest, b = bekleyen.get(no);
-      return s === undefined && b === undefined ? [] : [[no, b === undefined ? s! : String(Number(s ?? '0') + Number(b))] as const];
+      const s = stok.get(no)?.serbest, ek = [bekleyen.get(no), disarida.get(no)].filter((x) => x !== undefined);
+      return s === undefined && ek.length === 0 ? [] : [[no, ek.length === 0 ? s! : String(ek.reduce((t, x) => t + Number(x), Number(s ?? '0')))] as const];
     });
   };
   const temel = {

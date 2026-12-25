@@ -4,7 +4,7 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
-import { EMIRSIZ_CIKIS_NEDENLERI, KULLANILABILIR_KONUM_TURLERI, type DegerGrubu } from '../../kurallar.ts';
+import { EMIRSIZ_CIKIS_NEDENLERI, KULLANILABILIR_KONUM_TURLERI, type DegerGrubu, type DisaridakiSatiri } from '../../kurallar.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 import { KART_TOPLAMI_SQL, KRITIKLER_SQL, KRITIK_SAYISI_SQL, KULLANILABILIR_SQL, MAL_KABUL_SECIMI, S, icinde, malzemeKaynagi } from '../ortak/sorgular.ts';
 import type { MalKabulHam } from '../depo/sorgular.ts';
@@ -127,13 +127,49 @@ export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null):
     ORDER BY m.zaman, s.id`, [idler]);
 // 4890: satın alınıp gelmiş, giriş kontrolünde karar bekleyen miktar, malzeme başına. Lotun bakiyesi bir kez sayılır (aynı lota iki kabul
 // yazılabilir); tür süzgeci satın alınmayan girişi (iade) dışarıda tutar.
+const KABULDE_BEKLER = (turler: string): string => `EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+                   WHERE s.parti_id = b.parti_id AND m.tur = ANY(${turler}) AND ${GKK_SATIRI}
+                     AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id))`;
 export const girisKontroluBekleyenToplamlari = (db: Db, turler: readonly string[]): Promise<{ malzemeId: number; bekleyen: string }[]> => db.sorgu(
   `SELECT b.malzeme_id AS "malzemeId", sum(b.miktar)::text AS bekleyen FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
-    WHERE k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.statu_id IS NULL AND b.miktar > 0
-      AND EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
-                   WHERE s.parti_id = b.parti_id AND m.tur = ANY($1::text[]) AND ${GKK_SATIRI}
-                     AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id))
+    WHERE k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.statu_id IS NULL AND b.miktar > 0 AND ${KABULDE_BEKLER('$1::text[]')}
     GROUP BY b.malzeme_id`, [turler]);
+// 4889: işlerin fasonda, fasona yoldaki ve fasondan dönüp karantinada duran hâlsiz malzemesinin yer ve lot başına neti (kurallar disaridakiMalzeme).
+// Sahibi hareketin emri, yoksa lotun emridir. Karantinalar tek yerdir (konumId 0); oraya yalnız dışarıdan ya da fason adımının mal kabulüyle gelen
+// yazılır, içeride ayrılan yazılmaz. Müşteriye sevkin yoldaki adımları girmez. Geri alınan hareket ile geri alması birlikte dışarıdadır.
+const DISARIDAKI_KALITE = (kalite: string, karantina: string): string => `(${kalite} IN ('serbest', 'sartli') OR (${karantina} AND ${kalite} = 'karar_bekliyor'))`;
+export const disaridakiNetler = (db: Db, malzemeIdler: readonly number[], kabulTurleri: readonly string[]): Promise<DisaridakiSatiri[]> => db.sorgu(
+  `WITH yer AS MATERIALIZED (
+     SELECT b.malzeme_id AS malzeme, k.tur = 'karantina' AS karantina, CASE WHEN k.tur = 'karantina' THEN 0 ELSE b.konum_id END AS konum, b.parti_id AS parti,
+            sum(b.miktar) AS bakiye,
+            sum(CASE WHEN k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND ${KABULDE_BEKLER('$2::text[]')} THEN b.miktar ELSE 0 END) AS kabulde
+       FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur IN ('fason', 'yolda', 'karantina') AND b.statu_id IS NULL AND b.miktar > 0
+        AND ${DISARIDAKI_KALITE('b.kalite_durumu', "k.tur = 'karantina'")}
+      GROUP BY 1, 2, 3, 4),
+   h AS (
+     SELECT h.*, kk.tur AS kaynak_tur, hk.tur AS hedef_tur FROM stok_hareketi h
+       LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id
+       LEFT JOIN stok_hareket_fisi_satiri hs ON hs.hareket_id = h.id LEFT JOIN stok_hareket_fisi f ON f.id = hs.fis_id
+      WHERE h.malzeme_id IN (SELECT malzeme FROM yer) AND h.geri_alinan_id IS NULL AND f.akis IS DISTINCT FROM 'sevk'
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)),
+   akis AS (
+     SELECT y.malzeme, y.konum, y.parti, h.uretim_emri_id AS emir, h.miktar AS m
+       FROM yer y JOIN h ON h.malzeme_id = y.malzeme AND COALESCE(h.hedef_parti_id, h.parti_id) IS NOT DISTINCT FROM y.parti
+      WHERE h.hedef_statu_id IS NULL AND ${DISARIDAKI_KALITE("COALESCE(h.hedef_kalite_durumu, 'serbest')", 'y.karantina')}
+        AND CASE WHEN y.karantina THEN h.hedef_tur = 'karantina' AND (h.kaynak_tur IN ('fason', 'yolda', 'karantina')
+                   OR (h.giris_kaynagi = 'uretim' AND EXISTS (SELECT 1 FROM stok_mal_kabul_satiri s WHERE s.hareket_id = h.id)))
+                 ELSE h.hedef_konum_id = y.konum END
+     UNION ALL
+     SELECT y.malzeme, y.konum, y.parti, h.uretim_emri_id, -h.miktar
+       FROM yer y JOIN h ON h.malzeme_id = y.malzeme AND h.parti_id IS NOT DISTINCT FROM y.parti
+      WHERE h.kaynak_statu_id IS NULL AND ${DISARIDAKI_KALITE("COALESCE(h.kaynak_kalite_durumu, 'serbest')", 'y.karantina')}
+        AND CASE WHEN y.karantina THEN h.kaynak_tur = 'karantina' ELSE h.kaynak_konum_id = y.konum END)
+   SELECT a.malzeme AS "malzemeId", a.konum AS "konumId", a.parti AS "partiId", p.parca_revizyonu AS revizyon, COALESCE(a.emir, p.uretim_emri_id) AS "uretimEmriId",
+          sum(a.m)::text AS net, y.bakiye::text AS bakiye, y.kabulde::text AS "kabuldeBekleyen"
+     FROM akis a JOIN yer y ON y.malzeme = a.malzeme AND y.konum = a.konum AND y.parti IS NOT DISTINCT FROM a.parti LEFT JOIN stok_parti p ON p.id = a.parti
+    GROUP BY a.malzeme, a.konum, a.parti, p.parca_revizyonu, COALESCE(a.emir, p.uretim_emri_id), y.bakiye, y.kabulde HAVING sum(a.m) <> 0
+    ORDER BY 1, 2, 3 NULLS FIRST, 5 NULLS FIRST`, [malzemeIdler, kabulTurleri]);
 export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeNo: string | null; irsaliyeTarihi?: string | null; duzeltilenId: number | null; kisiId: number; musteriFirmaId?: number | null }): Promise<number> =>
   (await db.tek<{ id: number }>('INSERT INTO stok_mal_kabul (no, tur, irsaliye_no, irsaliye_tarihi, duzeltilen_id, kisi_id, musteri_firma_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
     [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId, b.musteriFirmaId ?? null]))!.id;

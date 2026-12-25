@@ -8,12 +8,13 @@ import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 type Is = IsMalzemeleriCevabi['isler'][number];
 type Girdi = Is['malzemeler'][number];
 type Onceki = GelecekSepetCevabi['satirlar'][number];
-export type ParcaEylemi = 'al' | 'cek' | 'iste' | 'gonder' | 'geri' | 'geri-cek';
+export type ParcaEylemi = 'al' | 'cek' | 'iste' | 'gonder' | 'geri' | 'geri-cek' | 'bildir';
 export type ParcaKaynagi =
   | { tur: 'teslim'; t: Teslim }
   | { tur: 'onceki'; x: Onceki }
   | { tur: 'girdi'; is: Is; m: Girdi }
   | { tur: 'kabul'; is: Is; m: Girdi; konumId: number; konum: string }
+  | { tur: 'artan'; is: Is; m: Girdi; bildirildi: boolean }
   | { tur: 'sepet'; x: IstasyonSepetiSatiri };
 export interface Parca { anahtar: string; miktar: string; durum: string; ton: RozetTonu; eylem: ParcaEylemi | null; kaynak: ParcaKaynagi }
 // burada: istasyonda ve emre verilmiş; gereken kalan iş içindir. İkisi de okunan sayıdır.
@@ -59,6 +60,15 @@ const artanParcasi = (x: IstasyonSepetiSatiri): Parca => {
     : { ...ortak, durum: x.kaliteDurumu === 'red' ? 'Red' : 'Karar bekliyor', ton: x.kaliteDurumu === 'red' ? 'hata' : 'uyari', eylem: null };
 };
 
+// Bitmiş işten artan parça bu işe yalnız Planlama verir (4985); operatör bir kez bildirir. Sayısı gereken toplamına girmez: henüz bu işin değildir.
+function artanSatiri(is: Is, m: Girdi): Parca[] {
+  if (m.artan === undefined) return [];
+  const bildirildi = m.artan.bildirildi !== null;
+  return [{
+    anahtar: `a${String(is.uretimEmriId)}-${String(is.opNo)}-${String(m.malzemeId)}`, miktar: m.artan.miktar, durum: bildirildi ? 'Planlamaya bildirildi' : 'Onay gerekir', ton: bildirildi ? 'bilgi' : 'uyari',
+    eylem: bildirildi ? null : 'bildir', kaynak: { tur: 'artan', is, m, bildirildi },
+  }];
+}
 // Girdinin parçaları: gereken = burada + gelen + önceki istasyonda bekleyen + istenen + eksik. Aynı teslim iki adıma birden yazılmaz.
 function girdiParcalari(is: Is, m: Girdi, gelenler: readonly Teslim[], onceki: readonly Onceki[]): Parca[] {
   const k = `${String(is.uretimEmriId)}-${String(is.opNo)}-${String(m.malzemeId)}`;
@@ -100,7 +110,7 @@ export function isimKur(v: IsimVerisi): IsimGorunumu {
     });
     const gelen = benim(buraya, (t) => `t${String(t.id)}`);
     const onceki = benim(v.gelecek, (x) => `o${String(x.kaynak.id)}-${satirAnahtari(x)}-${String(x.uretimEmriId ?? 0)}`);
-    return { anahtar: `${String(is.opNo)}-${String(m.malzemeId)}-${m.tasinan ? 't' : 'h'}`, is, m, burada: metin(eldekiMalzeme(m)), parcalar: girdiParcalari(is, m, gelen, onceki) };
+    return { anahtar: `${String(is.opNo)}-${String(m.malzemeId)}-${m.tasinan ? 't' : 'h'}`, is, m, burada: metin(eldekiMalzeme(m)), parcalar: [...girdiParcalari(is, m, gelen, onceki), ...artanSatiri(is, m)] };
   }));
   const acikEmirler = new Set([...v.sepet.emirler.map((e) => e.id), ...v.isler.map((x) => x.uretimEmriId)]);
   const uretilen = v.sepet.satirlar.filter((x) => x.koken === 'uretim' && (Number(x.miktar) > 0 || Number(x.yolda) > 0));
@@ -139,6 +149,8 @@ export function okutulanParcalar(c: OkutCozCevabi, parcalar: readonly Parca[]): 
   if (c.tur === 'teslim') return parcalar.filter((p) => p.kaynak.tur === 'teslim' && p.kaynak.t.id === c.teslim.id);
   if (c.tur !== 'malzeme') return [];
   return parcalar.filter(({ kaynak: k }) => {
+    // Artan parça bu işin değildir: okutmak onu işe almaz, Planlama verir.
+    if (k.tur === 'artan') return false;
     if (k.tur === 'girdi' || k.tur === 'kabul') return k.m.malzemeId === c.malzeme.id;
     const x = k.tur === 'teslim' ? k.t : k.x;
     return x.malzemeId === c.malzeme.id && (c.parti === null || x.partiId === c.parti.id);

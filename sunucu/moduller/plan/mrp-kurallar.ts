@@ -25,6 +25,8 @@ export interface MrpGirdisi {
   kartlar: ReadonlyMap<number, { tur: string }>;
   // Stok kaydı olan kartın serbest miktarı; kaydı olmayan kart haritada yoktur (stoku bilinmiyor).
   serbest: ReadonlyMap<number, string>;
+  // 4889: açık işlerin fasondaki malzemesi. Serbest sayılmaz ama arzdır: önce bu, sonra serbest harcanır; artanı kritik seviyeyi doldurmaz.
+  disarida?: ReadonlyMap<number, string>;
   // Kritik seviye (emniyet stoğu); tanımsız kart haritada yoktur.
   kritik: ReadonlyMap<number, string>;
   // Açık satın alma siparişlerinin kalan miktarı ve beklenen teslim günü (tarihsiz olabilir). null: okuyan satın almayı göremez (1545 a);
@@ -217,6 +219,8 @@ export interface MrpSatiri {
   brut: number;
   // Serbest stok; stok kaydı yoksa null.
   serbest: number | null;
+  // İşlerin fasondaki malzemesi (4889); yoksa 0, stok kaydı yoksa null.
+  disarida: number | null;
   // Açık satın alma siparişlerinin kalan toplamı (geliş günü ne olursa olsun); satın alma görünmüyorsa null.
   acikSiparis: number | null;
   // Stok ve zamanında gelen siparişle karşılanamayan miktar; stok ya da satın alma bilinmiyorsa null.
@@ -242,6 +246,7 @@ interface Netleme { satir: MrpSatiri; acik: Talep[] }
 
 const sayi = (m: string): number => { const n = Number(m); return Number.isFinite(n) ? n : 0; };
 const yuvarla = (n: number): number => Math.round(n * 10_000) / 10_000;
+const arzStogu = (g: Pick<MrpGirdisi, 'serbest' | 'disarida'>, no: number): number => Math.max(0, sayi(g.serbest.get(no) ?? '0') + sayi(g.disarida?.get(no) ?? '0'));
 const zamanSirasi = (a: Talep, b: Talep): number =>
   (a.zaman ?? Infinity) - (b.zaman ?? Infinity) || a.emirNo.localeCompare(b.emirNo, 'tr');
 
@@ -300,7 +305,7 @@ function brutTalepler(g: MrpGirdisi): Talep[] {
 function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, acildi: boolean, grupPayi = 0): Netleme {
   const sirali = [...talepler].sort(zamanSirasi);
   const kayit = g.serbest.get(malzemeNo);
-  let stok = Math.max(0, (kayit === undefined ? 0 : Math.max(0, sayi(kayit))) + grupPayi);
+  let stok = Math.max(0, arzStogu(g, malzemeNo) + grupPayi);
   const gelis = (g.gelisler?.get(malzemeNo) ?? []).map((x) => ({ tarih: x.tarih, kalan: Math.max(0, sayi(x.miktar)) }))
     .sort((a, b) => (a.tarih ?? '9999-12-31').localeCompare(b.tarih ?? '9999-12-31'));
   const acikSiparis = gelis.reduce((t, x) => t + x.kalan, 0);
@@ -330,7 +335,7 @@ function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, aci
   const kritik = g.kritik.get(malzemeNo);
   const emniyetPayi = kayit === undefined || kritik === undefined || g.gelisler === null
     ? null
-    : Math.max(0, sayi(kritik) - stok - [...uretim, ...gelis].reduce((t, x) => t + x.kalan, 0));
+    : Math.max(0, sayi(kritik) - Math.min(stok, Math.max(0, sayi(kayit))) - [...uretim, ...gelis].reduce((t, x) => t + x.kalan, 0));
   const netBilinir = (kayit !== undefined || grupPayi > ESIK) && g.gelisler !== null;
   const ilk = sirali[0]?.zaman ?? null;
   const emirler: string[] = [];
@@ -341,6 +346,7 @@ function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, aci
       malzemeNo,
       brut: yuvarla(sirali.reduce((t, x) => t + x.miktar, 0)),
       serbest: kayit === undefined ? null : yuvarla(sayi(kayit)),
+      disarida: kayit === undefined ? null : yuvarla(sayi(g.disarida?.get(malzemeNo) ?? '0')),
       acikSiparis: g.gelisler === null ? null : yuvarla(acikSiparis),
       net: !netBilinir ? null : yuvarla(eksik + (emniyetPayi ?? 0)),
       emniyetPayi: emniyetPayi === null ? null : yuvarla(emniyetPayi),
@@ -383,7 +389,7 @@ export function mrpSatirlari(g: MrpGirdisi): MrpSatiri[] {
   for (const [no, l] of grupla(brutTalepler(g))) {
     const agac = acilirMi(g, no) ? g.agaclar.get(no) : undefined;
     if (agac === undefined) { yapraklar.push(...l); continue; }
-    acilanKullanim.set(no, Math.min(Math.max(0, sayi(g.serbest.get(no) ?? '0')), l.reduce((t, x) => t + x.miktar, 0)));
+    acilanKullanim.set(no, Math.min(arzStogu(g, no), l.reduce((t, x) => t + x.miktar, 0)));
     const n = netle(no, l, g, true);
     const agacLot = g.agacLotlari?.get(no);
     satirlar.push(agacLot === undefined ? n.satir : { ...n.satir, hazirLotlar: [...n.satir.hazirLotlar, ...agacLot.kok] });
@@ -398,7 +404,8 @@ export function mrpSatirlari(g: MrpGirdisi): MrpSatiri[] {
   const yaprakGrubu = grupla(yapraklar);
   const toplam = new Map(acilanKullanim);
   for (const [no, l] of yaprakGrubu) toplam.set(no, (toplam.get(no) ?? 0) + l.reduce((t, x) => t + x.miktar, 0));
-  const pay = esdegerStokPayi(toplam, g.serbest, g.esdegerler ?? new Map());
+  const arz = new Map([...g.serbest.keys()].map((no) => [no, String(arzStogu(g, no))]));
+  const pay = esdegerStokPayi(toplam, arz, g.esdegerler ?? new Map());
   for (const [no, l] of yaprakGrubu) satirlar.push(netle(no, l, g, false, pay.get(no) ?? 0).satir);
   return satirlar.sort((a, b) =>
     (a.eksikTarihi ?? '9999-12-31').localeCompare(b.eksikTarihi ?? '9999-12-31')

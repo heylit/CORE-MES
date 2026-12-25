@@ -4,7 +4,7 @@ import { hareketlerSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Hareket, KaliteDurumu, MalzemeIstegiAcGirdisi, MalzemeIstegiDurumu, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
 import { hurdaLotuMu, karantinaLotuMu } from './uretim-lotu-kurallar.ts';
-import { binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
+import { SATIN_ALINAN_KABULLER, binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinBirlesmisKollari, emirlerinKatildigi, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
@@ -85,7 +85,7 @@ export type { IadeSatiri, IadeUygunsuzlugu, MusteriIadesiOlayi } from './servis.
 // 4890: satın alınıp gelmiş, girişte kalite kararı bekleyen miktar (kart -> numeric metin); bekleyeni olmayan kart haritada yoktur. İade
 // gelişi satın alınan mal değildir, sayılmaz. Yetkiyi çağıran korur.
 export const girisKontroluBekleyenleri = async (db: Db): Promise<Map<number, string>> =>
-  new Map((await sorgular.girisKontroluBekleyenToplamlari(db, ['satin_alma', 'diger'])).map((x) => [x.malzemeId, x.bekleyen]));
+  new Map((await sorgular.girisKontroluBekleyenToplamlari(db, SATIN_ALINAN_KABULLER)).map((x) => [x.malzemeId, x.bekleyen]));
 // 4686: kontrol satırının mal kabul belgesi ve kontrol satırları; belge kilitlenir (belge, sonra lot). Yetkiyi çağıran korur.
 export { gkkBelgesi } from './servis/gkk-bildirimi.ts';
 // 3809: fason dönüşünün GKK'sı (karantinada karar bekleyen, fason adımı başına) ve Kalite Merkezi'nin adet kararı (serbest ve şartlı
@@ -253,6 +253,9 @@ export async function malzemeStokDurumlari(db: Db, malzemeIdler: number[]): Prom
   const satirlar = await sorgular.malzemeToplamlari(db, [...new Set(malzemeIdler)]);
   return new Map(satirlar.map((x) => [x.malzemeId, { toplam: x.toplam, serbest: x.serbest, kritikSeviye: x.kritikSeviye, durum: stokDurumu(x.serbest, x.kritikSeviye) }]));
 }
+// 4889: serbestte sayılmayan ama açık bir işin adıyla dışarıda duran malzeme (fason, fasona yolda, dönüşte karantina), kart başına. Yalnız ihtiyaç
+// hesapları serbestin yanında arz olarak okur; ekranda serbest diye gösterilmez.
+export { islerinDisaridakiMalzemesi } from './servis/disaridaki.ts';
 // Toplamı kritik seviyesinde ya da altında olan kart sayısı (stok paneliyle aynı sayı).
 export const dusukStokSayisi = (db: Db): Promise<number> => sorgular.dusukStokSayisi(db);
 
@@ -720,6 +723,8 @@ export async function serbestRevizyonlari(db: Db, malzemeIdler: readonly number[
 
 // 4620 D7d3: emri açık olmayan stoklu üretim lotları ve lota ait bağlama engeli (D7d2 MRP okur; hedef emre bağlı koşullar çağıranda).
 export { emrinHazirlananLotuVar, sahipsizUretimLotlari } from './servis/uretim-lotu.ts';
+// 4985: bitmiş işten artan, üretim lotunda olmayan parça; onay beklerken ihtiyaçtan düşer. Okuma yetkisini çağıran korur.
+export { artanIhtiyacParcalari } from './servis/artan-ihtiyac.ts';
 
 // 4705: operatörün iş panosu (Arkon). İstasyonların iş malzemeleri, onlara yoldaki teslimler ve emirlerin
 // istasyonlardan çıkanı; sorgu sayısı emirle büyümez (taşınanın statü çözücüsü dışında). Yetki (stok.istek) ve iş merkezi kapsamı denetlenmez, çağıran korur.

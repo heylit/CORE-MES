@@ -6,7 +6,7 @@ import { DevreyeDuzeltYuvasi, devreyeFisleriVarMi, DevreyeFisleriYuvasi, Dugme, 
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { lotNotlari, MrpNotlu, revizyonNotlari } from '../plan/disari.ts';
+import { lotNotlari, MrpNotlu, serbestNotlari } from '../plan/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 
@@ -80,7 +80,7 @@ const MRP_SUTUNLARI: Sutun<MrpSatiri>[] = [
   { anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', kirilmaz: true, hucre: (m) => <MrpNotlu deger={miktarMetni(m.brut, m.malzeme.birim)} notlar={lotNotlari(m)} /> },
   {
     anahtar: 'serbest', baslik: 'Serbest stok', hizala: 'sag', kirilmaz: true,
-    hucre: (m) => <MrpNotlu deger={miktarMetni(m.serbest, m.malzeme.birim)} notlar={revizyonNotlari(m)} />,
+    hucre: (m) => <MrpNotlu deger={miktarMetni(m.serbest, m.malzeme.birim)} notlar={serbestNotlari(m)} />,
   },
   { anahtar: 'siparis', baslik: 'Açık sipariş', hizala: 'sag', kirilmaz: true, hucre: (m) => miktarMetni(m.acikSiparis, m.malzeme.birim) },
   {
@@ -185,7 +185,7 @@ export function EmirFisleri({ emirId, emirNo, mrpGorur }: { emirId: number; emir
         <section aria-label="MRP fişi" ref={mrpBolumu}>
           <h3 className="tc-emir-bolum">MRP fişi</h3>
           <p className="tc-emir-not">
-            Bu emrin malzemeleri için bütün açık emirlerle yapılan ihtiyaç hesabı: serbest stok ve açık sipariş düşülür, eksik kalanın tarihi yazar.
+            Bu emrin malzemeleri için bütün açık emirlerle yapılan ihtiyaç hesabı: serbest stok, fasondaki malzeme ve açık sipariş düşülür, eksik kalanın tarihi yazar.
             Kayıt değil, hesaptır; Malzeme sekmesindeki ihtiyaç ise bu emre paylaştırılan miktardır, iki sayı farklı olabilir.
           </p>
           {mrp.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(mrp.error, 'MRP hesabı alınamadı.')} yenile={() => { void mrp.refetch(); }} /> : (

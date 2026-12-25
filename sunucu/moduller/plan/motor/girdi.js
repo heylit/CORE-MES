@@ -305,7 +305,7 @@ function rrCevir(st) {
     if (!a || a.ad !== it.name) y.ad = it.name;
     if (!a || (a.birim || '') !== it.unit) y.birim = it.unit;
     /* 1459 a: stok satırı olmayan malzemenin stoku bilinmez (null); 0 sayılmaz. Motor dağıtımda 0 gibi kullanır ve uyarır (engine evaluate) */
-    const stok = it.stock == null || it.stock === '' || !isFinite(+it.stock) ? null : +it.stock;
+    const stok = it.stock == null || it.stock === '' || !isFinite(+it.stock) ? null : +it.stock + (+it.disarida || 0); /* 4889: işlerin fasondaki malzemesi serbest değildir, arzdır */
     if (!a || (a.stok ?? null) !== stok) y.stok = stok;
     if (!a || (+a.birimFiyat || 0) !== it.cost) y.birimFiyat = +it.cost || 0;
     if (!a) Object.assign(y, { tedarikGun: 0, muayeneGun: 0 });
@@ -764,7 +764,7 @@ function sunucuKaydi(kayit, durum, D0, bugun) {
     k.items = d.items.map(s => {
       const o = eski.get(s.id) || {};
       const plan = urun0(s.id) || o.plan;
-      return Object.assign({}, o, { id: s.id, code: s.code, name: s.name, type: s.type, unit: s.unit || '', cost: maliyet(s.id), stock: s.stock == null ? null : s.stock }, plan ? { plan } : {});
+      return Object.assign({}, o, { id: s.id, code: s.code, name: s.name, type: s.type, unit: s.unit || '', cost: maliyet(s.id), stock: s.stock == null ? null : s.stock, disarida: s.disarida }, plan ? { plan } : {});
     });
   }
   if (Array.isArray(d.opdefs)) k.opdefs = d.opdefs.map(s => ({ id: s.id, code: s.code, name: s.name }));

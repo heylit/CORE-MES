@@ -176,6 +176,7 @@ export function metindenSayi(metin: string | null | undefined): number | null {
 export function malzemeCevir(
   ozet: KatalogMalzemeOzeti,
   stok: { serbest: string; kritikSeviye: string | null } | undefined,
+  disarida?: string,
 ): DurumMalzemesi {
   return {
     id: String(ozet.id),
@@ -186,6 +187,7 @@ export function malzemeCevir(
     unit: ozet.birim,
     cost: null,
     stock: metindenSayi(stok?.serbest),
+    ...(disarida === undefined ? {} : { disarida: Number(disarida) }),
     min: metindenSayi(stok?.kritikSeviye),
     aktif: ozet.onayDurumu === 'aktif',
     kategori: ozet.kategori,
@@ -1262,7 +1264,7 @@ export interface IhtiyacGirdisi {
   // 5026: açık işlerin çıktı kartı ürettiği adımlar (surec-kurallar.ts); stok okunamıyorsa yok.
   kartUretimi?: { satirlar: readonly { emirId: number; opNo: number; kartNo: number; uretilen: number; elde: number; disaridan: number; bitti: boolean }[]; ara: readonly { malzemeNo: number; opNo: number; miktar: number }[]; belirsiz: ReadonlySet<number> };
 }
-export interface IhtiyacHamSatiri { malzemeNo: number; brut: number; verilen: number; stoktan: number; alinacak: number }
+export interface IhtiyacHamSatiri { malzemeNo: number; brut: number; verilen: number; stoktan: number; disaridan: number; alinacak: number }
 export interface EmirIhtiyacSonucu { emirId: number; hammadde: IhtiyacHamSatiri[]; yanUrun: { malzemeNo: number; miktar: number }[]; uyarilar: string[] }
 
 const IHTIYAC_EPS = 1e-9;
@@ -1309,7 +1311,15 @@ export function araStokHavuzuKur(statuler: readonly { id: number; kaynakAdim: st
 export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
   const d = g.durum;
   const malzeme = new Map((d.items ?? []).map((i) => [i.id, i]));
-  const havuz = new Map<string, number>((d.items ?? []).map((i) => [i.id, Math.max(0, i.stock ?? 0)]));
+  const havuz = new Map<string, number>((d.items ?? []).map((i) => [i.id, Math.max(0, (i.stock ?? 0) + (i.disarida ?? 0))]));
+  // 4889: işlerin fasondaki malzemesi havuzun ilk harcanan kısmıdır; ne kadarının oradan geldiği satırda yazar.
+  const disHavuz = new Map<string, number>((d.items ?? []).flatMap((i) => (i.disarida === undefined ? [] : [[i.id, i.disarida] as const])));
+  const havuzdanDus = (id: string, eldeki: number, miktar: number): number => {
+    const disHavuzdan = Math.min(disHavuz.get(id) ?? 0, eldeki, miktar);
+    if (disHavuzdan > IHTIYAC_EPS) disHavuz.set(id, (disHavuz.get(id) ?? 0) - disHavuzdan);
+    havuz.set(id, eldeki - miktar);
+    return disHavuzdan;
+  };
   // Açık işin yapıp kullanmadığı kart hazır stok sayılmaz: malzemesi zaten verilendedir. Miktarı hesaplanamayan işin ürettiği kart hiç sayılmaz.
   const kartUretimi = g.kartUretimi?.satirlar ?? [];
   const disaridan = new Map<string, number>();
@@ -1343,9 +1353,9 @@ export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
     const yan = new Map<string, number>();
     const uyarilar: string[] = [];
     const uyar = (m: string) => { if (!uyarilar.includes(m)) uyarilar.push(m); };
-    const hamaYaz = (id: string, brut: number, verilen: number, stoktan: number, alinacak: number) => {
-      const e = ham.get(id) ?? { malzemeNo: Number(id), brut: 0, verilen: 0, stoktan: 0, alinacak: 0 };
-      e.brut += brut; e.verilen += verilen; e.stoktan += stoktan; e.alinacak += alinacak;
+    const hamaYaz = (id: string, brut: number, verilen: number, stoktan: number, disaridan: number, alinacak: number) => {
+      const e = ham.get(id) ?? { malzemeNo: Number(id), brut: 0, verilen: 0, stoktan: 0, disaridan: 0, alinacak: 0 };
+      e.brut += brut; e.verilen += verilen; e.stoktan += stoktan; e.disaridan += disaridan; e.alinacak += alinacak;
       ham.set(id, e);
     };
 
@@ -1356,11 +1366,11 @@ export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
       const ihtiyac = Math.max(0, miktar - verilen);
       const eldeki = havuz.get(urunId) ?? 0;
       const stoktan = Math.min(eldeki, ihtiyac);
-      if (stoktan > IHTIYAC_EPS) havuz.set(urunId, eldeki - stoktan);
+      const disaridan = stoktan > IHTIYAC_EPS ? havuzdanDus(urunId, eldeki, stoktan) : 0;
       const net = ihtiyac - stoktan;
       const ss = kart !== undefined && kart.type !== 'ham' ? d.routes?.[urunId]?.steps ?? null : null;
       if (ss === null || ss.length === 0) {
-        hamaYaz(urunId, miktar, Math.min(verilen, miktar), stoktan, net);
+        hamaYaz(urunId, miktar, Math.min(verilen, miktar), stoktan, disaridan, net);
         if (kart && kart.type !== 'ham' && kart.type !== 'sarf') uyar(`${kart.code} ${kart.name}: rotası yok, satın alınan parça gibi hesaplandı.`);
         return;
       }
@@ -1389,7 +1399,7 @@ export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
         const kullanilmis = is === undefined ? 0 : Math.min(yapilacak[k + 1] ?? 0, disaridan.get(kartIsi(is.emirId, is.opNo)) ?? 0);
         const yapilmamis = is?.bitti === true ? 0 : Math.max(0, (yapilacak[k + 1] ?? 0) - (is?.uretilen ?? 0) - kullanilmis);
         const stoktan = Math.min(kaynak.get(a) ?? 0, yapilmamis);
-        if (stoktan > IHTIYAC_EPS) kaynak.set(a, (kaynak.get(a) ?? 0) - stoktan);
+        if (stoktan > IHTIYAC_EPS) { if (kart === null) araHavuz.set(a, (araHavuz.get(a) ?? 0) - stoktan); else havuzdanDus(kart, havuz.get(kart) ?? 0, stoktan); }
         const kullan = kullanilmis + stoktan;
         const ret = Math.min(0.95, Math.max(0, (sirali[k]?.rejectPct ?? 0) / 100));
         yapilacak[k] = Math.max(0, (yapilacak[k + 1] ?? 0) - Math.max(0, kullan)) / (1 - ret);
@@ -1441,7 +1451,7 @@ export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
     }
     sonuc.push({
       emirId: o.kayitNo,
-      hammadde: [...ham.values()].map((e) => ({ ...e, brut: yuvarla6(e.brut), verilen: yuvarla6(e.verilen), stoktan: yuvarla6(e.stoktan), alinacak: yuvarla6(e.alinacak) })),
+      hammadde: [...ham.values()].map((e) => ({ ...e, brut: yuvarla6(e.brut), verilen: yuvarla6(e.verilen), stoktan: yuvarla6(e.stoktan), disaridan: yuvarla6(e.disaridan), alinacak: yuvarla6(e.alinacak) })),
       yanUrun: [...yan].map(([id, m]) => ({ malzemeNo: Number(id), miktar: yuvarla6(m) })),
       uyarilar,
     });

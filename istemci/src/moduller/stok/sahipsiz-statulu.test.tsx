@@ -14,7 +14,7 @@ describe('Sahipsiz statülü stok (2547 a)', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
   it('statüdeki, emre ayrılan ve sahipsiz miktarı statü adıyla listeler', async () => {
-    sunucuKur(OKUYUCU, { 'GET /stok/sahipsiz-statulu': () => json(200, LISTE), 'GET /stok/statuler': () => json(200, STATULER) });
+    sunucuKur(OKUYUCU, { 'GET /stok/sahipsiz-statulu': () => json(200, LISTE), 'GET /stok/statuler': () => json(200, STATULER), 'GET /stok/artan-parcalar': () => json(200, { satirlar: [], devirler: [] }) });
     ac('/stok/sahipsiz-statulu');
     const tablo = await screen.findByRole('table', { name: 'Sahipsiz statülü stok' });
     expect(tablo.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
@@ -33,7 +33,7 @@ describe('Sahipsiz statülü stok (2547 a)', () => {
   });
 
   it('sahipsiz yoksa sıfır satır uydurmaz, açıkça söyler', async () => {
-    sunucuKur(OKUYUCU, { 'GET /stok/sahipsiz-statulu': () => json(200, { satirlar: [] }), 'GET /stok/statuler': () => json(200, STATULER) });
+    sunucuKur(OKUYUCU, { 'GET /stok/sahipsiz-statulu': () => json(200, { satirlar: [] }), 'GET /stok/statuler': () => json(200, STATULER), 'GET /stok/artan-parcalar': () => json(200, { satirlar: [], devirler: [] }) });
     ac('/stok/sahipsiz-statulu');
     expect(await screen.findByText('Sahipsiz statülü stok yok')).toBeTruthy();
     expect(screen.getByText('Statüdeki bütün stok açık emirlere ayrılı.')).toBeTruthy();

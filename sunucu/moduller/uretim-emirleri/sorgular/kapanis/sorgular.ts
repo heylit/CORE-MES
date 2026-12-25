@@ -398,6 +398,20 @@ export const bolunmeAileleri = (db: Db, emirIdleri: readonly number[], kollariyl
           WHERE x.hedef_emir_id IN (SELECT a.id FROM a) AND x.uretim_emri_id <> x.hedef_emir_id AND x.iptal_zamani IS NULL ORDER BY x.hedef_emir_id, x.id) h ON h.kol = e.id
       ORDER BY e.id`, [[...new Set(emirIdleri)], kollariyla]);
 
+// 4985: verilen emirlerden, kendisi ve bölünme ailesinin (üst, kollar, kolların kolları) tamamı bitmiş ya da iptal edilmiş olanlar; önce kapanan önde.
+// Üst kayıt kendisi üretmez, durumuna bakılmaz.
+export const kapananAileler = async (db: Db, emirIdleri: readonly number[]): Promise<number[]> => emirIdleri.length === 0 ? [] : (await db.sorgu<{ id: number }>(
+  `WITH RECURSIVE a(emir, id) AS (
+     SELECT e.id, e.id FROM uretim_emri e WHERE e.id = ANY($1::int[]) AND e.durum IN ('bitti', 'iptal')
+     UNION
+     SELECT a.emir, k.id FROM a CROSS JOIN LATERAL (
+       SELECT e.ust_emir_id AS id FROM uretim_emri e WHERE e.id = a.id AND e.ust_emir_id IS NOT NULL
+       UNION ALL
+       SELECT e.id FROM uretim_emri e WHERE e.ust_emir_id = a.id) k)
+   SELECT e.id FROM uretim_emri e
+    WHERE e.id IN (SELECT a.emir FROM a JOIN uretim_emri x ON x.id = a.id GROUP BY a.emir HAVING bool_and(x.durum IN ('bitti', 'iptal') OR x.ust_kayit))
+    ORDER BY COALESCE(e.bitis, e.iptal), e.id`, [[...new Set(emirIdleri)]])).map((x) => x.id);
+
 // 4694: inceleme yazılırken satır paylaşımlı kilitlenir: karar (FOR UPDATE) inceleme bitene kadar bekler, önce gelen karar burada görünür.
 export function hataliKaydiDurumuKilitle(db: Db, id: number): Promise<{ kararli: boolean; iptal: boolean } | null> {
   return db.tek('SELECT karar IS NOT NULL AS kararli, iptal_zamani IS NOT NULL AS iptal FROM uretim_emirleri_hatali_kaydi WHERE id = $1 FOR SHARE', [id]);

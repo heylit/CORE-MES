@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { MalzemeIhtiyaciCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { fasonOrtami } from './elle-payi-fason-ortak.test.ts';
 
 // 5020: fasona giden parçanın elle verilen hammaddeden üretilen kısmı firmaya gerçek stok olarak girer; dönen adet eksilmez, iş kapanır.
@@ -176,6 +177,33 @@ describe('stok: elle verilen malzemeyle üretilip fasona giden iş (gerçek Post
     assert.deepEqual(await mrp(), []);
     await gidis(x, 9);
     assert.deepEqual([await elleKalan(x), await mrp()], [0, []]);
+  });
+
+  // 4889 ile kesişim: elle verilip fasona giden malzeme ya verilmiştir ya dışarıdadır. İki kez sayılsaydı ikinci işin 45 kg'lık alımı eksik çıkardı.
+  for (const elle of ['10', '45']) test(`4889: elle ${elle} kg verilip fasona giden malzeme ihtiyaçtan bir kez düşer`, async () => {
+    const x = await isKur(), y = await isKur({ stok: '0' });
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri_bileseni SET malzeme_no = $1 WHERE malzeme_no = $2', [x.k.ham, y.k.ham]);
+    const alim = async (): Promise<unknown[]> => {
+      const mrp = await istek<MrpIhtiyaciCevabi>('yonetici', 'GET', '/plan/mrp-ihtiyaci');
+      const emir = await istek<MalzemeIhtiyaciCevabi>('yonetici', 'GET', '/recete-rota/malzeme-ihtiyaci');
+      assert.deepEqual([mrp.durum, emir.durum], [200, 200]);
+      const satir = mrp.govde.satirlar.find((s) => s.malzeme.id === x.k.ham);
+      return [
+        // Stok kaydı hiç kalmayan kartta net boştur, eksik brütün kendisidir.
+        satir?.net ?? satir?.brut,
+        emir.govde.emirler.flatMap((e) => e.hammadde).filter((h) => h.malzemeNo === x.k.ham).reduce((n, h) => n + Number(h.alinacak), 0),
+      ];
+    };
+    assert.deepEqual(await alim(), [45, 45]);
+    await verildi(x.k, elle);
+    assert.deepEqual(await alim(), [45, 45]);
+    await say(x.k.id, 9);
+    for (const adet of [4, 5]) {
+      assert.equal(await gidis(x, adet), 0);
+      assert.deepEqual(await alim(), [45, 45], `${adet} parça gittikten sonra`);
+    }
+    await donusYazildi(x, 9);
+    assert.deepEqual(await alim(), [45, 45], 'dönüşten sonra');
   });
 
   test('K11: gidiş dokuzdan yediye düzeltilir, iki parça istasyona gerçek stok olarak döner; dokuza çıkınca yeniden gider', async () => {

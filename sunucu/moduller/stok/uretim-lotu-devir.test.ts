@@ -8,7 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { mrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { malzemeIstegiCevabi, sahipsizUretimLotlariCevabi, URETIM_LOTU_YENIDEN_BASIM_NEDENLERI, toplamaAyrintiCevabi, uretimLotuEmreBaglaCevabi, uretimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
-import type { ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { ArtanParcalarCevabi, ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -18,7 +18,8 @@ import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet } from './servis.ts';
-import { parcaRevizyonuCozucusu, sahipsizUretimLotlari } from './disari.ts';
+import { emrinStatuNeti } from './sorgular.ts';
+import { artanIhtiyacParcalari, parcaRevizyonuCozucusu, sahipsizUretimLotlari } from './disari.ts';
 
 // 4620 D7d3: sahipsiz üretim lotu (emri iptal ya da bitmiş) aynı ürün ve revizyondaki açık emre bağlanır (KURGU madde 9 a; Risk D7d3 plan
 // koşul 1-4 ve rezerve koşul 1-4; Test plan bakışı T1-T14).
@@ -238,7 +239,7 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     return { ...x, mm, hm, a, e, b, statu, miktar };
   }
   type Kurulum = Awaited<ReturnType<typeof kurulum>>;
-  const bagla = (lot: number, emir: number, kim = 'depo') =>
+  const bagla = (lot: number, emir: number, kim = 'planlama_proje') =>
     istek<Hata & { yeni: { id: number; lotNo: string }; sonOpNo: number | null; uyari: string }>(kim, 'POST', `/stok/uretim-lotlari/${String(lot)}/emre-bagla`, { uretimEmriId: emir });
   // Bağlamada değişmemesi gerekenler ve değişenler (Test ortak ölçümleri, Risk rezerve koşul 4).
   async function bagliOlc(x: Kurulum, yeniId: number) {
@@ -272,6 +273,8 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
       'SELECT uretim_emri_id AS emir, rota_revizyonu_id AS rev, mamul_revizyonu AS mm FROM stok_refakat_partisi WHERE id = $1', [r.yeni.id]))!;
     assert.deepEqual(yeni, { emir: x.b, rev: olc.lot.rev, mm: olc.lot.mm }, 'yeni lot hedef emirde, revler üstten');
     assert.equal(await sayimlar(x.b), once.sayimB, 'hedef emrin adımlarına sayım yazılmaz');
+    const net = async (uretimEmriId: number): Promise<number> => Number(await emrinStatuNeti(o().vt, { uretimEmriId, malzemeId: x.hm, statuId: s20 }));
+    assert.deepEqual([await net(x.e), await net(x.b)], [0, 6], 'statü neti lotla yeni işe geçer (4985)');
     assert.equal(await toplamStok(x.hm), once.toplam, 'toplam stok değişmez');
     assert.deepEqual(await rezerve(x.e), once.eskiRezerve, 'eski (kapalı) emrin rezervesi değişmez');
     assert.deepEqual(await rezerve(x.b), [{ m: x.hm, s: null, r: '4.000' }, { m: x.hm, s: s20, r: '6.000' }], 'S20 +6, statüsüz -6 (OP10 payı)');
@@ -427,7 +430,7 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
 
   test('T9 aynı istek-kimliği: ilk cevap döner, tek yeni lot, stok bir kez taşınır', async () => {
     const x = await kurulum();
-    const baslik = { cookie: cerezler.get('depo') ?? '', [ISTEK_KIMLIGI_BASLIGI]: randomUUID() };
+    const baslik = { cookie: cerezler.get('planlama_proje') ?? '', [ISTEK_KIMLIGI_BASLIGI]: randomUUID() };
     const gonder = () => app.inject({ method: 'POST', url: `/api/stok/uretim-lotlari/${String(x.ul.id)}/emre-bagla`, headers: baslik, payload: { uretimEmriId: x.b } });
     const a = await gonder();
     const b = await gonder();
@@ -440,9 +443,34 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     const x = await kurulum();
     const once = await satirSayilari();
     assert.equal((await bagla(x.ul.id, x.b, 'operator')).durum, 403);
+    const d = await bagla(x.ul.id, x.b, 'depo');
+    assert.deepEqual([d.durum, d.govde.mesaj], [403, `${x.ul.lotNo}: lot bitmiş işten arttı; Planlama onayı gerekir.`], 'bitmiş işin lotu depodan verilemez (4985)');
     const c = await app.inject({ method: 'POST', url: `/api/stok/uretim-lotlari/${String(x.ul.id)}/emre-bagla`, headers: { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, payload: { uretimEmriId: x.b } });
     assert.equal(c.statusCode, 401);
     assert.deepEqual(await satirSayilari(), once);
+  });
+
+  test('4985: numaralı lottaki artan "Başka işe ver" ile yalnız bütün verilir; yeni işin lotu olur', async () => {
+    const x = await kurulum();
+    const satirlar = async () => (await istek<ArtanParcalarCevabi>('depo', 'GET', '/stok/artan-parcalar')).govde.satirlar.filter((s) => s.malzemeId === x.hm);
+    const s = (await satirlar())[0]!;
+    assert.deepEqual([(await satirlar()).length, s.eskiEmirId, String(Number(s.miktar)), s.butun, s.engel, s.partiId], [1, x.e, '6', true, null, x.ulParti]);
+    const ver = (miktar: string, kim = 'planlama_proje') => istek<Hata>(kim, 'POST', '/stok/artan-parcalar/ver', {
+      malzemeId: s.malzemeId, konumId: s.konumId, partiId: s.partiId, statuId: s.statuId, kaliteDurumu: s.kaliteDurumu, eskiEmirId: x.e, uretimEmriId: x.b, miktar });
+    // Lottaki artan ihtiyaca sahipsiz lot olarak girer; ikinci kez sayılmaz.
+    assert.deepEqual((await artanIhtiyacParcalari(o().vt)).filter((y) => y.uretimEmriId === x.e), []);
+    const once = await satirSayilari();
+    assert.equal((await ver('6', 'depo')).durum, 403);
+    const az = await ver('5');
+    assert.deepEqual([az.durum, az.govde.mesaj], [400, 'Üretim lotu bütün verilir; önce lotu bölün.']);
+    assert.deepEqual(await satirSayilari(), once, 'ret bir şey yazmaz');
+    // Aynı parçayı bekleyen işin açık onay isteği, lot bağlanınca kapanır.
+    await o().sahip.sorgu('INSERT INTO stok_artan_istegi (uretim_emri_id, malzeme_id, statu_id, kisi_id) SELECT $1, $2, $3, min(id) FROM kisi', [x.b, x.hm, s.statuId]);
+    const c = await ver('6');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await o().vt.sorgu('SELECT id FROM stok_artan_istegi WHERE uretim_emri_id = $1 AND kapandi IS NULL', [x.b]), []);
+    assert.deepEqual(await o().vt.sorgu("SELECT p.uretim_emri_id AS e, sum(b.miktar)::int AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE b.malzeme_id = $1 AND b.statu_id = $2 AND b.miktar > 0 GROUP BY 1", [x.hm, s.statuId]), [{ e: x.b, m: 6 }]);
+    assert.deepEqual([await satirlar(), await toplamStok(x.hm)], [[], '40.000']);
   });
 
   test('T11 eşzamanlı iki bağlama, aynı lot, farklı emirler: biri 200, öbürü 409; tek yeni lot, stok korunur', async () => {
