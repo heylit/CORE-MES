@@ -7,7 +7,7 @@ import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
   adimKararSayaclari, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, isEmriOzeti, uretimEmriOzeti, UST_KAYIT_ISLEM,
 } from '../../uretim-emirleri/disari.ts';
-import { birimPaylari, emreVerilenler, ellePayiKullanildi, ellePaylariBol, payToplami, siraylaAl, type EllePayi } from '../elle-payi-kurallar.ts';
+import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, type EllePayi } from '../elle-payi-kurallar.ts';
 import { adetMiktari, binde, bindenMetin, dalYolu, havuzAkisi, havuzGeriPayi, havuzPayi, ihtiyacToplami } from '../kurallar.ts';
 import type { ElleVerilen, ReceteGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -450,13 +450,14 @@ export async function elleGeriAlmaKilidi(db: Db, emirler: readonly number[]): Pr
 }
 // Emre elle verilen azaldı: bölünenlere geçmiş pay açıkta kaldıysa en son bölünenden başlayarak kullanılmamış paylar geri çekilir; yetmezse geri
 // alma yazılmaz. Pay kaydı olmayan emirde bir şey değişmez.
-export async function ellePayiniGeriCek(db: Db, g: { uretimEmriId: number; malzemeId: number; kisiId: number }): Promise<void> {
+export async function ellePayiniGeriCek(db: Db, g: { uretimEmriId: number; malzemeId: number; kisiId: number }): Promise<{ eksik: bigint; kullananlar: { emirNo: string; miktar: string }[] } | null> {
   const birim = await birimi(db, g.uretimEmriId);
   const { gelen, giden } = await birimPaylariOku(db, birim, g.malzemeId);
-  if (payToplami(giden) <= 0n) return;
+  if (payToplami(giden) <= 0n) return null;
   const eldeki = binde((await sorgular.emrinStatusuzSarfi(db, birim, g.malzemeId)).elle) + payToplami(gelen);
   const acik = payToplami(giden) - eldeki;
-  if (acik <= 0n || await bolunendenCek(db, { ...g, birim, acik }) >= acik) return;
+  const eksik = acik <= 0n ? 0n : acik - await bolunendenCek(db, { ...g, birim, acik });
+  if (eksik <= 0n) return null;
   const paylar = new Map<number, bigint>();
   for (const p of await sorgular.ellePaylari(db, birim, g.malzemeId)) {
     if (!p.geri && birim.includes(p.kaynakEmirId) && !birim.includes(p.hedefEmirId)) paylar.set(p.hedefEmirId, (paylar.get(p.hedefEmirId) ?? 0n) + binde(p.miktar));
@@ -464,7 +465,7 @@ export async function ellePayiniGeriCek(db: Db, g: { uretimEmriId: number; malze
   }
   const kullananlar = [...paylar].filter(([, m]) => m > 0n);
   const nolar = await emirNolari(db, kullananlar.map(([id]) => id));
-  throw cakisma(ellePayiKullanildi(kullananlar.map(([id, m]) => ({ emirNo: nolar.get(id) ?? String(id), miktar: bindenMetin(m) }))));
+  return { eksik, kullananlar: kullananlar.map(([id, m]) => ({ emirNo: nolar.get(id) ?? String(id), miktar: bindenMetin(m) })) };
 }
 export async function bolunendenCek(db: Db, g: { uretimEmriId: number; malzemeId: number; kisiId: number; birim: readonly number[]; acik: bigint }): Promise<bigint> {
   const paylar = new Map<string, { kaynak: number; hedef: number; miktar: bigint }>();

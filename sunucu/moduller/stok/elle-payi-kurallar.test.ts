@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { birimPaylari, ellePaylariBol, ellePayiKullanildi, emreVerilenler, payToplami, siraylaAl, type EllePayi } from './elle-payi-kurallar.ts';
+import { birimPaylari, ellePaylariBol, ellePayiKullanildi, emreVerilenler, partilerdeKalan, payToplami, siraylaAl, type Parti, type EllePayi } from './elle-payi-kurallar.ts';
 
 const topla = (l: readonly bigint[]): bigint => l.reduce((t, x) => t + x, 0n);
 const satir = (kaynakEmirId: number, hedefEmirId: number, miktar: bigint, ek: Partial<EllePayi> = {}): EllePayi =>
@@ -65,9 +65,25 @@ describe('5010 elle verilen malzemenin payı (saf kurallar)', () => {
     assert.deepEqual(siraylaAl(0n, kaynaklar), []);
   });
 
+  test('5070: dağıtılmış işin kullandığından partilere kalan; parti yalnız kendi payını karşılar', () => {
+    const parti = (adet: number, artan = 0n, altlar: Parti[] = [], iptal = false): Parti => ({ adet: BigInt(adet) * 1000n, artan, altlar, iptal });
+    const hesap = (kullanilan: bigint, partiler: Parti[], kayip = 0, tamSayi = false) => partilerdeKalan({ kullanilan, kayip: BigInt(kayip) * 1000n, partiler, tamSayi });
+    assert.deepEqual(hesap(45_000n, [parti(5), parti(4)]), { kalan: 45_000n, partilerde: 0n });
+    assert.deepEqual(hesap(45_000n, [parti(5, 45_000n), parti(4)]), { kalan: 45_000n, partilerde: 25_000n });
+    assert.deepEqual(hesap(45_000n, [parti(5), parti(4, 0n, [], true)]), { kalan: 25_000n, partilerde: 0n });
+    assert.deepEqual(hesap(45_000n, [parti(4, 0n, [], true), parti(3, 0n, [], true)], 2), { kalan: 10_000n, partilerde: 0n });
+    // Yeniden bölünmüş partiye verilen, alt partilerinin payını bir kez karşılar.
+    assert.deepEqual(hesap(45_000n, [parti(0, 25_000n, [parti(3, 15_000n), parti(2)]), parti(4)]), { kalan: 45_000n, partilerde: 25_000n });
+    assert.deepEqual(hesap(45_000n, [parti(0, 25_000n, [parti(3), parti(2, 0n, [], true)]), parti(4)]), { kalan: 35_000n, partilerde: 15_000n });
+    // 10 kg'ın 3 + 2 + 2'ye küsuratlı payları toplamı tutar; adet sayılan malzemede pay tam sayıdır.
+    const uc = hesap(10_000n, [parti(3, 4_286n), parti(2, 2_857n), parti(2, 2_857n)]);
+    assert.deepEqual(uc, { kalan: 10_000n, partilerde: 10_000n });
+    assert.deepEqual(hesap(10_000n, [parti(5, 6_000n), parti(4, 4_000n)], 0, true), { kalan: 10_000n, partilerde: 10_000n });
+  });
+
   test('ret metni hangi işin ne kadar kullandığını ve ne yapılacağını söyler', () => {
-    const m = ellePayiKullanildi([{ emirNo: 'ORN-1/1', miktar: '4 kg' }, { emirNo: 'ORN-1/2', miktar: '2 kg' }]);
-    assert.match(m, /ORN-1\/1: 4 kg, ORN-1\/2: 2 kg/);
+    const m = ellePayiKullanildi({ kullananlar: [{ emirNo: 'ORN-1/1', miktar: '4 kg' }, { emirNo: 'ORN-1/2', miktar: '2 kg' }], enCok: 1_500n, birim: 'kg' });
+    assert.match(m, /ORN-1\/1: 4 kg, ORN-1\/2: 2 kg\); en çok 1\.5 kg geri alınabilir\./);
     assert.match(m, /sayımını azaltın/);
   });
 });
