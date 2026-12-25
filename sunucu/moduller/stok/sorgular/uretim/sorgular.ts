@@ -497,13 +497,14 @@ export const emirlerinDuranParcalari = (db: Db, malzemeId: number, emirIdler: re
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.malzeme_id = $1 AND p.uretim_emri_id = ANY($2::int[]) AND b.miktar > 0 AND k.firma_id IS NULL AND k.tur NOT IN ('hurda', ${TAKIM_YERI_SQL})
       ORDER BY b.ilk_giris, b.id`, [malzemeId, emirIdler, [...RAFA_HEDEF_TURLERI], depoIstasyonlari]);
-// İşlerin partisinden müşteriye çıkmış, geri alınmamış son hâl ürünü (binde değil, stok birimi). Müşterinin Yolda'sına geçen çıkmış sayılır; oradan
-// teslimin kendi çıkışı ikinci kez sayılmaz.
-export const emirlerinSevkEdileni = async (db: Db, malzemeId: number, emirIdler: readonly number[], yolaAciklamasi: string): Promise<string> =>
+// İşlerin partisinden kalıcı çıkmış, geri alınmamış son hâl parçası (binde değil, stok birimi): müşteriye giden (Yolda'sına geçen çıkmış sayılır,
+// oradan teslimin kendi çıkışı ikinci kez sayılmaz), hurda, sarf, iade ve sayım eksiği. Fason firmasındaki kayıp burada sayılmaz.
+export const emirlerdenCikan = async (db: Db, malzemeId: number, emirIdler: readonly number[], yolaAciklamasi: string): Promise<string> =>
   (await db.tek<{ m: string }>(
     `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h JOIN stok_parti p ON p.id = h.parti_id JOIN stok_konum k ON k.id = h.kaynak_konum_id
-      WHERE h.malzeme_id = $1 AND p.uretim_emri_id = ANY($2::int[]) AND h.kaynak_statu_id IS NULL AND k.firma_id IS NULL
-        AND ((h.tur = 'cikis' AND h.cikis_nedeni = 'sevk') OR (h.tur = 'transfer' AND h.aciklama LIKE $3 || '%'))
+       LEFT JOIN stok_konum v ON v.id = h.hedef_konum_id
+      WHERE h.malzeme_id = $1 AND p.uretim_emri_id = ANY($2::int[]) AND h.kaynak_statu_id IS NULL AND k.firma_id IS NULL AND k.tur <> 'hurda'
+        AND (h.tur IN ('cikis', 'sayim_eksik') OR (h.tur = 'transfer' AND (v.tur = 'hurda' OR h.aciklama LIKE $3 || '%')))
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirIdler, yolaAciklamasi]))!.m;
 // Emirsiz sevkin (satış siparişi kalemi) geri alınmamış hareketleri, en yeniden.
 export const geriAlinmamisEmirsizSevkHareketleri = async (db: Db, malzemeId: number, aciklama: string, ek: string): Promise<number[]> =>
