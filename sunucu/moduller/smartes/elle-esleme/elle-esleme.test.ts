@@ -355,6 +355,72 @@ describe('5099 SmartES kaydına eşleme ve bağı koparma (gerçek PostgreSQL, s
     await ayar('smartes.is-emri-senkronu', false);
   });
 
+  test('eşlenen kaydın aynası hemen CORE\'un olur, koparılınca çözülür (ayna turu beklenmez)', async () => {
+    const k = await kur();
+    kaydet(k, 3990);
+    await ayar('smartes.is-emri-senkronu', true);
+    simdi += 6 * DK;
+    await aynaTuru(o().vt, ortamKur());
+    const ayna = () => kimlik<{ durum: string; id: number | null }>('SELECT durum, is_emri_id AS id FROM smartes_is_emri WHERE smartes_id = 3990');
+    assert.deepEqual(await ayna(), { durum: 'bekliyor', id: null });
+    await esle_(k, 3990);
+    assert.deepEqual(await ayna(), { durum: 'core', id: k.adimId });
+    await kopar(k);
+    assert.deepEqual(await ayna(), { durum: 'bekliyor', id: null });
+    await ayar('smartes.is-emri-senkronu', false);
+  });
+  test('terminal işiyle çakışan ve eksi adet koparıp yeniden eşleyince yine kendi kararını bekler, "Al" yazmaz', async () => {
+    const t = await kur();
+    for (const [i, bekleme, adet, terminal] of [[1, 'terminal-isi', 5, t.adimId], [2, 'eksi-fark', -2, null]] as const) {
+      const k = await kur();
+      const [is, satir] = [3990 + i, 8990 + i];
+      kaydet(k, is);
+      kayitlar = [kayit(k, satir, 5)];
+      await esle_(k, is);
+      await o().sahip.sorgu('UPDATE smartes_adet_onayi SET bekleme = $2, adet = $3, terminal_is_emri_id = $4 WHERE smartes_id = $1', [satir, bekleme, adet, terminal]);
+      kayitlar[0]!.OK = String(adet);
+      await kopar(k);
+      simdi += DK;
+      await esle_(k, is);
+      await al(k.emirId);
+      assert.deepEqual([(await onaylar(satir)).map((x) => [x.adet, x.durum, x.bekleme]), await sayimlar(k)], [[[adet, 'bekliyor', bekleme]], []]);
+    }
+  });
+  test('gönderim sırasındaki adım eşlenmez', async () => {
+    const k = await kur();
+    kaydet(k, 3994);
+    await o().vt.tx((db) => gonderimIste(db, yoneticiId, [k.adimId], ortamKur().istemci, new Date(simdi)));
+    await assert.rejects(esle_(k, 3994), /sırada/);
+    await gonderimTuru(o().vt, ortamKur());
+  });
+  test('koparmada bekleyen hareket de kapanır', async () => {
+    const k = await kur();
+    kaydet(k, 3995);
+    kayitlar = [kayit(k, 8995, 2)];
+    await esle_(k, 3995);
+    await o().sahip.sorgu("INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, olusma, smartes_kullanici) VALUES (8995, 91, 'bitir', $1, 'bekliyor', $1, 'ORN-OP1')", [new Date(simdi)]);
+    assert.equal((await kopar(k)).kapananHareket, 1);
+    assert.deepEqual(await kimlik('SELECT durum, kapanma FROM smartes_hareket WHERE smartes_id = 8995 AND sira = 91'), { durum: 'kapandi', kapanma: 'bag-koptu' });
+  });
+  test('SmartES\'ten alınmış emrin adımı eşlenmez; eski biçim özetli kaydın bağı koparılmaz', async () => {
+    const [alinan, eski] = [await kur(), await kur()];
+    kaydet(alinan, 3996);
+    // Alım turunun açtığı emir gibi görünsün; kaynağı yalnız senkron yazabildiği için tetik bu yazımda kapalıdır.
+    await o().sahip.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE uretim_emri SET smartes_no = $2, acilis_kaynagi = 'smartes' WHERE id = $1", [alinan.emirId, alinan.no]);
+    await o().sahip.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    await assert.rejects(esle_(alinan, 3996), /zaten SmartES kaydına bağlıdır/);
+    await o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, ozet, durum, son_deneme) VALUES ($1, $2, $3, 'gonderildi', $4)",
+      [eski.adimId, eski.no, JSON.stringify([['WorkOrderNo', eski.no]]), new Date(simdi)]);
+    await assert.rejects(kopar(eski), /eşleşmedi/);
+  });
+  test('SmartES okunurken başlayan çalışma eşlemeden sonra sayılır: bağın anı okumanın başıdır', async () => {
+    const k = await kur();
+    kaydet(k, 3997);
+    let sira = 0;
+    await o().vt.tx((db) => esle(db, yoneticiId, { isEmriId: k.adimId, smartesId: 3997, no: k.no }, ortamKur().istemci, () => new Date(simdi + sira++ * DK)));
+    assert.deepEqual((await kimlik<{ an: Date }>('SELECT bag_zamani AS an FROM smartes_giden WHERE is_emri_id = $1', [k.adimId])).an, new Date(simdi));
+  });
   test('koparılan kayıt yeniden eşlenince yazılmamış adet yine bekler ve "Al" ile bir kez gelir; yazılmış adet ikinci kez gelmez', async () => {
     const [a, b, c] = [await kur(), await kur(), await kur()];
     const bagla = (k: Kurulum, no: string, id: number) => o().vt.tx((db) => esle(db, yoneticiId, { isEmriId: k.adimId, smartesId: id, no }, ortamKur().istemci, () => new Date(simdi)));
