@@ -336,6 +336,7 @@ describe('5099 SmartES\'ten eşleme ve bağı koparma', () => {
     isaretle(pencere, 'OP 20 Torna');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bağı kopar (1 adım)' }));
     expect(await within(pencere).findByText('Gerekçe yazın.')).toBeTruthy();
+    expect(document.activeElement).toBe(within(pencere).getByRole('textbox', { name: /Gerekçe/ }));
     expect(yazilan(istekler, '/smartes/bag-kopar')).toEqual([]);
     fireEvent.change(within(pencere).getByRole('textbox', { name: /Gerekçe/ }), { target: { value: 'ORN yanlış iş' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bağı kopar (1 adım)' }));
@@ -437,6 +438,7 @@ describe('5099 SmartES\'te pasife alma ve silme', () => {
     // Silinebilen tek adım seçili gelir.
     fireEvent.click(within(pencere).getByRole('button', { name: 'SmartES\'ten sil (1 adım)' }));
     expect(await within(pencere).findByText('Gerekçe yazın.')).toBeTruthy();
+    expect(document.activeElement).toBe(within(pencere).getByRole('textbox', { name: /Gerekçe/ }));
     expect(yazilan(istekler)).toEqual([]);
     fireEvent.change(within(pencere).getByRole('textbox', { name: /Gerekçe/ }), { target: { value: 'ORN yanlış iş' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'SmartES\'ten sil (1 adım)' }));

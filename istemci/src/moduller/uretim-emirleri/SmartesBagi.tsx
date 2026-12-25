@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   SmartesAdayi, SmartesAdaylariCevabi, SmartesBagCevabi, SmartesBagKoparCevabi, SmartesBagKoparGovdesi, SmartesEsleCevabi, SmartesEsleGovdesi,
@@ -153,9 +153,10 @@ export function BagKoparPenceresi({ adimlar, kapat }: PencereGirdisi) {
   });
   const cevir = (id: number) => { secilenYaz((s) => { const y = new Set(s); if (!y.delete(id)) y.add(id); return y; }); };
   const kopar = () => {
-    if (gerekce.trim().length < GEREKCE_ASGARI) { gerekceHatasiYaz('Gerekçe yazın.'); return; }
+    if (gerekce.trim().length < GEREKCE_ASGARI) { gerekceHatasiYaz('Gerekçe yazın.'); govde.current?.querySelector('textarea')?.focus(); return; }
     komut.mutate(gerekce.trim());
   };
+  const govde = useRef<HTMLDivElement>(null);
   const emirNo = satirlar.find((a) => a.bag !== null)?.bag?.emirNo;
   return (
     <Pencere acik tur="yan" kapat={kapat} baslik={`${emirNo ?? 'Emir'}: SmartES bağını kopar`} alt={(
@@ -164,7 +165,7 @@ export function BagKoparPenceresi({ adimlar, kapat }: PencereGirdisi) {
         <Dugme tur="tehlike" simge="x" yukleniyor={komut.isPending} disabled={baglar.length === 0} onClick={kopar}>{baglar.length === 0 ? 'Adım seçin' : `Bağı kopar (${String(baglar.length)} adım)`}</Dugme>
       </>
     )}>
-      <div className="tc-si">
+      <div className="tc-si" ref={govde}>
         <Bant ton="uyari" rol="note">Yalnız CORE'daki bağ kalkar; CORE'a yazılmış adetler kalır. O işin sonraki sayımları bu emre yazılmaz, bekleyen yazılmamış adetler de yazılmaz. İş yeniden eşlenirse bu adetler "Üretim sayılarını göster" penceresinden alınır.</Bant>
         <Tablo etiket="Bağlı adımlar" sutunlar={koparSutunlari(secilen, cevir)} satirlar={satirlar} satirAnahtari={(a) => a.isEmriId} />
         <CokSatir etiket="Gerekçe" required maxLength={GEREKCE_AZAMI} value={gerekce} hata={gerekceHatasi} ipucu="SmartES'teki iş açık kalır."

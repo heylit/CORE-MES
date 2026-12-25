@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   SmartesKapatmaCevabi, SmartesKapatmaDurumu, SmartesKapatmaIslemi, SmartesKapatmaOnizlemesi, SmartesPasifGovdesi, SmartesSilGovdesi,
@@ -18,25 +18,26 @@ const adimAdi = (a: { opNo: number; ad: string }): string => `OP ${String(a.opNo
 
 const METIN = {
   pasif: {
-    baslik: 'SmartES\'te pasife al', bant: 'İş SmartES\'te tezgâh listesinden kalkar; kaydı ve sayımları durur. Yeniden göndererek açabilirsiniz.', dugme: 'Pasife al', simge: 'pause', tur: 'birincil',
+    baslik: 'SmartES\'te pasife al', bant: 'İş SmartES\'te tezgâh listesinden kalkar; kaydı ve sayımları silinmez. Yeniden göndererek açabilirsiniz.', dugme: 'Pasife al', simge: 'pause', tur: 'birincil',
     oldu: 'SmartES\'te pasife alındı', suruyor: 'SmartES\'te pasife alınıyor.', olmadi: 'Pasife alınamadı',
   },
   sil: {
-    baslik: 'SmartES\'ten sil', bant: 'İş SmartES\'ten silinir ve geri alınamaz. CORE emri durur; yeniden gönderirseniz SmartES\'te yeni iş açılır.', dugme: 'SmartES\'ten sil', simge: 'trash', tur: 'tehlike',
+    baslik: 'SmartES\'ten sil', bant: 'İş SmartES\'ten silinir ve geri alınamaz. CORE\'daki emir olduğu gibi kalır; yeniden gönderirseniz SmartES\'te yeni iş açılır.', dugme: 'SmartES\'ten sil', simge: 'trash', tur: 'tehlike',
     oldu: 'SmartES\'ten silindi', suruyor: 'SmartES\'ten siliniyor. Önce çalışma kayıtları okunur; bir dakikayı bulabilir.', olmadi: 'Silinemedi',
   },
 } as const;
 const engeli = (islem: SmartesKapatmaIslemi, a: Adim): string | null => (islem === 'sil' ? a.silmeEngeli : a.pasifEngeli);
 const OLMAZ = { pasif: 'Pasife alınamaz', sil: 'Silinemez' } as const;
 
-const sutunlar = (islem: SmartesKapatmaIslemi, secilen: ReadonlySet<number>, cevir: (a: Adim) => void, kilitli: boolean): readonly Sutun<Adim>[] => [
+const sutunlar = (islem: SmartesKapatmaIslemi, secilen: ReadonlySet<number>, cevir: (a: Adim) => void, kilitli: boolean, olmayan: ReadonlyMap<number, string>): readonly Sutun<Adim>[] => [
   { anahtar: 'adim', baslik: 'Adım', sabit: 'sol', hucre: (a) => (engeli(islem, a) === null
     ? <IsaretKutusu etiket={adimAdi(a)} checked={secilen.has(a.isEmriId)} disabled={kilitli} onChange={() => { cevir(a); }} /> : <span className="tc-si-adim">{adimAdi(a)}</span>) },
   { anahtar: 'no', baslik: 'SmartES no', mono: true, kirilmaz: true, hucre: (a) => a.smartesNo },
   { anahtar: 'uretilen', baslik: 'SmartES üretimi', hizala: 'sag', mono: true, kirilmaz: true, hucre: (a) => (a.uretilen === null ? YOK : a.uretilen === 0 ? 'Kayıt yok' : a.uretilen.toLocaleString('tr-TR')) },
   { anahtar: 'durum', baslik: 'Durum', kartTamSatir: true, hucre: (a) => {
     const e = engeli(islem, a);
-    return [e === null ? (islem === 'sil' ? 'Silinebilir' : 'Açık') : `${OLMAZ[islem]}: ${e}`, a.calisiyor ? 'Tezgâhta çalışılıyor' : null, a.kopuk ? 'Bağı koparılmış' : null].filter((x) => x !== null).join('. ');
+    const son = olmayan.get(a.isEmriId);
+    return [e === null && son !== undefined ? `${METIN[islem].olmadi}: ${son}` : e === null ? (islem === 'sil' ? 'Silinebilir' : 'Açık') : `${OLMAZ[islem]}: ${e}`, a.calisiyor ? 'Tezgâhta çalışılıyor' : null, a.kopuk ? 'Bağı koparılmış' : null].filter((x) => x !== null).join('. ');
   } },
 ];
 
@@ -58,6 +59,8 @@ export function KapatmaPenceresi({ islem, emirId, opNo, kapat }: { islem: Smarte
   const durum = useQuery({ queryKey: ['smartes-kapatma-durumu', emirId], queryFn: durumOku, enabled: izlenen.size > 0, refetchInterval: YOKLAMA_MS, staleTime: 0, gcTime: 0 });
   const adimlar = (onizleme.data?.adimlar ?? []).filter((a) => opNo === undefined || a.opNo === opNo);
   const uygun = adimlar.filter((a) => engeli(islem, a) === null);
+  // Telefonda seçilebilen adım listenin altında kalmasın.
+  const sirali = [...uygun, ...adimlar.filter((a) => engeli(islem, a) !== null)];
   // Tek seçenek varsa kişi onu istiyordur.
   const secilen = new Set(uygun.filter((a) => (uygun.length === 1) !== cevrilen.has(a.isEmriId)).map((a) => a.isEmriId));
   const komut = useKorumaliKomut<SmartesPasifGovdesi | SmartesSilGovdesi, SmartesKapatmaCevabi>({
@@ -83,11 +86,12 @@ export function KapatmaPenceresi({ islem, emirId, opNo, kapat }: { islem: Smarte
     void onizleme.refetch();
     // Yalnız işin bitişinde bir kez koşar.
   }, [bitti]);
+  const gerekceAlani = useRef<HTMLDivElement>(null);
   const suruyor = komut.isPending || izlenen.size > 0;
   const uygula = () => {
     const istenen = uygun.filter((a) => secilen.has(a.isEmriId)).map((a) => ({ isEmriId: a.isEmriId, no: a.smartesNo }));
     if (islem === 'pasif') { komut.mutate({ adimlar: istenen }); return; }
-    if (gerekce.trim().length < GEREKCE_ASGARI) { gerekceHatasiYaz('Gerekçe yazın.'); return; }
+    if (gerekce.trim().length < GEREKCE_ASGARI) { gerekceHatasiYaz('Gerekçe yazın.'); gerekceAlani.current?.querySelector('textarea')?.focus(); return; }
     komut.mutate({ adimlar: istenen, gerekce: gerekce.trim() });
   };
   const calisan = uygun.filter((a) => secilen.has(a.isEmriId) && a.calisiyor);
@@ -104,16 +108,16 @@ export function KapatmaPenceresi({ islem, emirId, opNo, kapat }: { islem: Smarte
           : (
             <div className="tc-si">
               <Bant ton={islem === 'sil' ? 'uyari' : 'bilgi'} rol="note">{m.bant}</Bant>
-              <Tablo etiket="SmartES'teki adımlar" sutunlar={sutunlar(islem, secilen, (a) => { cevrilenYaz((s) => { const y = new Set(s); if (!y.delete(a.isEmriId)) y.add(a.isEmriId); return y; }); }, suruyor)}
-                satirlar={adimlar} satirAnahtari={(a) => a.isEmriId} bosMesaj="SmartES'te iş yok." />
+              <Tablo etiket="SmartES'teki adımlar" sutunlar={sutunlar(islem, secilen, (a) => { cevrilenYaz((s) => { const y = new Set(s); if (!y.delete(a.isEmriId)) y.add(a.isEmriId); return y; }); }, suruyor, new Map(olmayan.map((a) => [a.isEmriId, a.ileti ?? YOK])))}
+                satirlar={sirali} satirAnahtari={(a) => a.isEmriId} bosMesaj="SmartES'te iş yok." />
               {calisan.length > 0 && <Bant ton="uyari" rol="status">{calisan.map(adimAdi).join(', ')}: SmartES'te şu an tezgâhta çalışılıyor. Pasife alınca operatör işi listesinde göremez.</Bant>}
               {olmayan.length > 0 && <Bant ton="hata" rol="alert">{m.olmadi}. {olmayan.map((a) => `OP ${String(a.opNo)}: ${a.ileti ?? YOK}`).join('. ')}.</Bant>}
-              {suruyor && <Bant ton="bilgi" rol="status">{m.suruyor} Pencereyi kapatabilirsiniz; sonucu rozette görünür.</Bant>}
+              {suruyor && <Bant ton="bilgi" rol="status">{m.suruyor} Pencereyi kapatabilirsiniz; olmazsa nedeni yalnız burada yazar.</Bant>}
               {islem === 'sil' && (
-                <>
-                  <p className="tc-si-adim">Üretimi olan adımı silmek yerine pasife alın.</p>
+                <div className="tc-si" ref={gerekceAlani}>
+                  <p className="tc-si-adim">Üretimi olan açık adımı silmek yerine pasife alın.</p>
                   <CokSatir etiket="Gerekçe" required maxLength={GEREKCE_AZAMI} value={gerekce} hata={gerekceHatasi} disabled={suruyor} onChange={(o) => { gerekceYaz(o.target.value); gerekceHatasiYaz(undefined); }} />
-                </>
+                </div>
               )}
             </div>
           )}

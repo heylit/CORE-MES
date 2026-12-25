@@ -25,9 +25,13 @@ export interface KapatmaHali {
   // SmartES'te hedef numarayı taşıyan bütün kayıtlar; null: okunamadı.
   kayitlar: readonly Pick<AynaSatiri, 'smartesId' | 'pasif' | 'bitti' | 'erpId' | 'uretilen'>[] | null;
   smartesId: number | null;
+  // Kayıt başka bir adımın SmartES bağında: bağı koparılan adım ona dokunamaz.
+  baskasinda: boolean;
 }
+export const BASKASINDA = 'SmartES\'teki iş başka bir adıma bağlı';
 export type KapatilacakKayit = NonNullable<KapatmaHali['kayitlar']>[number];
 export function hedefKayit(h: KapatmaHali): KapatilacakKayit | string {
+  if (h.baskasinda) return BASKASINDA;
   if (h.kayitlar === null) return 'SmartES okunamadı';
   if (h.kayitlar.length === 0) return 'SmartES\'te bulunamadı';
   if (h.kayitlar.length > 1) return 'SmartES\'te aynı numaralı birden çok kayıt var';
@@ -40,8 +44,12 @@ export function pasifEngeli(h: KapatmaHali): string | null {
   return typeof x === 'string' ? x : x.bitti ? 'SmartES\'te bitmiş' : x.pasif ? 'SmartES\'te zaten pasif' : null;
 }
 
+// Silme çağrısı daha önce atılmış ve kayıt artık yoksa SmartES geç silmiştir: silme tamamlanabilir.
+export const gecSilindiMi = (h: KapatmaHali & { silmeAtilmis: boolean }): boolean => h.silmeAtilmis && !h.baskasinda && h.kayitlar?.length === 0;
+
 // elle: kayıt CORE'un açtığı değil, eşlediği iş. hareket: CORE'un okuduğu çalışma ya da duruş kaydı. pencere: ömrü okunabilecek kadar yeni.
-export function silmeEngeli(h: KapatmaHali & { isEmriId: number; elle: boolean; hareket: boolean; pencere: boolean }): string | null {
+export function silmeEngeli(h: KapatmaHali & { isEmriId: number; elle: boolean; hareket: boolean; pencere: boolean; silmeAtilmis: boolean }): string | null {
+  if (gecSilindiMi(h)) return null;
   if (h.elle) return 'İş SmartES\'te açılmış, CORE silmez';
   const x = hedefKayit(h);
   if (typeof x === 'string') return x;

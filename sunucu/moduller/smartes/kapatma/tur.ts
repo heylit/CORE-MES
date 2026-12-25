@@ -6,15 +6,15 @@ import { type AynaSatiri, gecmisSayimParametreleri, isEmriDurumuOku, kirp, OKUMA
 import { satirGondericisi } from '../satir-guncelleme.ts';
 import { engel, type GonderimSonucu, hataMetni, okumaCagrisi, servisTanimi, sonucYaz, turBasi, type TurOrtami } from '../servis.ts';
 import { gidenDenemesiYaz, gidenSatirlari } from '../sorgular.ts';
-import { hedefKayit, PASIF_KALDI, pasifEngeli, SILME_METODU, silmeEngeli, silmeParametreleri } from './kurallar.ts';
+import { gecSilindiMi, hedefKayit, PASIF_KALDI, pasifEngeli, SILME_METODU, silmeEngeli, silmeParametreleri } from './kurallar.ts';
 import { type Hedef, hedefler, kayitlariOku, omurPencereleri } from './servis.ts';
-import { acikKapatmalar, aynadanSil, aynayiPasifle, eslenmisMi, hareketler, type Kapatma, kapatmaBasladi, kapatmaBitti } from './sorgular.ts';
+import { acikKapatmalar, atilmisSilme, aynadanSil, aynayiPasifle, baskasindaMi, eslenmisMi, hareketler, type Kapatma, kapatmaBasladi, kapatmaBitti } from './sorgular.ts';
 
 // Silme kaydın bütün ömrünü okur (60 pencereye dek): bir tur öteki akışları uzun bekletmesin.
 export const KAPATMA_TUR_SINIRI = 5;
 const SAAT = 3_600_000;
 
-interface Is { k: Kapatma; hedef: Hedef | null; elle: boolean; hareket: boolean; pencereler: { bas: Date; son: Date }[] | null }
+interface Is { k: Kapatma; hedef: Hedef | null; elle: boolean; hareket: boolean; atilmis: number | null; pencereler: { bas: Date; son: Date }[] | null }
 async function isleriBul(db: Db, simdi: Date): Promise<{ isler: Is[]; kalan: boolean }> {
   const acik = await acikKapatmalar(db);
   const isler: Is[] = [];
@@ -22,7 +22,7 @@ async function isleriBul(db: Db, simdi: Date): Promise<{ isler: Is[]; kalan: boo
     const hedef = (await hedefler(db, [k.isEmriId])).get(k.isEmriId) ?? null;
     const o = await isEmriOzeti(db, k.isEmriId);
     isler.push({
-      k, hedef, elle: await eslenmisMi(db, { isEmriId: k.isEmriId, no: k.no, smartesId: hedef?.smartesId ?? null }), hareket: (await hareketler(db, [k.no])).has(k.no),
+      k, hedef, elle: await eslenmisMi(db, { isEmriId: k.isEmriId, no: k.no, smartesId: hedef?.smartesId ?? null }), hareket: (await hareketler(db, [k.no])).has(k.no), atilmis: await atilmisSilme(db, k),
       pencereler: k.islem === 'pasif' || o === null ? null : await omurPencereleri(db, k.isEmriId, o.uretimEmriId, simdi),
     });
   }
@@ -83,22 +83,27 @@ async function sil(vt: Veritabani, o: TurOrtami, istemci: SmartesIstemcisi, is: 
   const { k, hedef, elle, hareket, pencereler } = is;
   const tanim = await servisTanimi(istemci, SILME_METODU, o.saat());
   if (!Array.isArray(tanim) || !tanim.some((x) => x.ad === 'ID')) return olmadi('SmartES servisinde silme metodu bulunamadı');
-  const engeliOku = async (araliklar: readonly { bas: Date; son: Date }[]): Promise<AynaSatiri | string> => {
+  // null: önceki silme çağrısı geç işlemiş, kayıt artık yok.
+  const engeliOku = async (araliklar: readonly { bas: Date; son: Date }[]): Promise<AynaSatiri | string | null> => {
     const simdi = o.saat();
     const kayitlar = await kayitlariOku(istemci, k.no, simdi, istemci.liste);
     if (typeof kayitlar === 'string') return kayitlar;
-    const neden = silmeEngeli({ kayitlar, smartesId: hedef.smartesId, isEmriId: k.isEmriId, elle, hareket, pencere: pencereler !== null });
+    const hal = { kayitlar, smartesId: hedef.smartesId, baskasinda: await baskasindaMi(vt, hedef), silmeAtilmis: is.atilmis !== null };
+    if (gecSilindiMi(hal)) return null;
+    const neden = silmeEngeli({ ...hal, isEmriId: k.isEmriId, elle, hareket, pencere: pencereler !== null });
     if (neden !== null) return neden;
     const calisma = await calismaVar(istemci, k.no, araliklar, simdi);
     return typeof calisma === 'string' ? calisma : calisma ? 'çalışma ya da duruş kaydı var' : kayitlar[0]!;
   };
   const okumaBasi = o.saat();
   const once = await engeliOku(pencereler ?? []);
+  if (once === null) return silindiMi(vt, o, istemci, k, is.atilmis!, null);
   if (typeof once === 'string') return olmadi(once);
   const hata = await pasifle(vt, o, istemci, is, once);
   if (hata !== null) return olmadi(`önce pasife alınamadı: ${hata}`);
   // İki sistemin saati ayrı olabilir: arada başlayan çalışma bir saat payla iki yana aranır.
   const sonra = await engeliOku([{ bas: new Date(okumaBasi.getTime() - SAAT), son: new Date(o.saat().getTime() + SAAT) }]);
+  if (sonra === null) return silindiMi(vt, o, istemci, k, once.smartesId, null);
   if (typeof sonra === 'string' || sonra.smartesId !== once.smartesId) return olmadi(`${typeof sonra === 'string' ? sonra : 'SmartES\'teki kayıt değişmiş'}; ${PASIF_KALDI}`);
   const { smartesId } = sonra;
   await vt.tx((db) => kapatmaBasladi(db, k.isEmriId, smartesId, o.saat()));
@@ -109,7 +114,7 @@ async function sil(vt: Veritabani, o: TurOrtami, istemci: SmartesIstemcisi, is: 
 async function pasif(vt: Veritabani, o: TurOrtami, istemci: SmartesIstemcisi, is: Is & { hedef: Hedef }): Promise<Sonuc> {
   const kayitlar = await kayitlariOku(istemci, is.k.no, o.saat(), istemci.liste);
   if (typeof kayitlar === 'string') return olmadi(kayitlar);
-  const hal = { kayitlar, smartesId: is.hedef.smartesId };
+  const hal = { kayitlar, smartesId: is.hedef.smartesId, baskasinda: await baskasindaMi(vt, is.hedef) };
   const satir = hedefKayit(hal);
   if (typeof satir === 'string') return olmadi(satir);
   // Zaten pasif olan iş isteneni karşılar: CORE'daki iz ona uyar.

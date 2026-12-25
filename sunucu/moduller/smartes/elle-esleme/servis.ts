@@ -13,7 +13,7 @@ import {
   type AynaSatiri, aynaParametreleri, aynaSatiriOku, eskiBicimOzetMi, ESLESMEMIS_ILETISI, gecmisSayimParametreleri, ILERLEME_METODU, isEmriDurumuOku, OKUMA_METOTLARI, stokListesiEksigi,
 } from '../kurallar.ts';
 import { SURUYOR } from '../kapatma/kurallar.ts';
-import { acikKapatmalar } from '../kapatma/sorgular.ts';
+import { acikKapatmalar, numaraninKapatmasi } from '../kapatma/sorgular.ts';
 import { baglantiDurumu, gidecekIsEmirleri, type GidecekAday, gonderimDegeri, hataMetni, istenenSayimlariAl, okumaCagrisi, smartesStoklari } from '../servis.ts';
 import { smartesTarihi, type TabloSatiri } from '../soap.ts';
 import { aktarimSirasiAl, alimGrubuKilidi, eksikKarariYaz, sonEksikKararlari } from '../sorgular.ts';
@@ -123,6 +123,8 @@ export async function esle(db: Db, kisiId: number, g: SmartesEsleGovdesi, istemc
   await ozetliKilitAl(db, alimGrubuKilidi(g.no));
   await aktarimSirasiAl(db);
   await bagsizMi(db, g.isEmriId);
+  const kapanan = await numaraninKapatmasi(db, g.no);
+  if (kapanan !== null) throw cakisma(`${g.no} kaydı ${SURUYOR[kapanan.islem]}; sonucunu bekleyin.`);
   const engel = (await engeller(db, [satir], g.isEmriId, okunan)).get(satir.smartesId) ?? null;
   if (engel !== null) throw cakisma(`${g.no} eşlenemez: ${engel}.`);
   const zaman = saat();

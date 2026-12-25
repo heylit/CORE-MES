@@ -127,7 +127,7 @@ export function SmartesEmirBasligi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi 
       {bilgi !== null && !hata && t !== null && t.durum !== null && emriYoneten(t.durum) === null
         ? <SmartesIslemMenusu bilgi={bilgi} rozet={(acilir) => <SmartesRozeti durum={t.durum} gonderilmez={t.gonderilmez} ipucu={ipucu} emir baslik acilir={acilir} />} />
         : <SmartesRozeti durum={t?.durum ?? null} gonderilmez={t?.gonderilmez ?? 'adim-disi'} ipucu={ipucu} hata={hata} emir baslik />}
-      {!hata && t?.durum === 'smartesten' && t.neden !== null && <small className="tc-smartes-alt">{t.neden}</small>}
+      {!hata && (t?.durum === 'smartesten' || t?.durum === 'sirada') && t.neden !== null && <small className="tc-smartes-alt">{t.neden}</small>}
       {!hata && <DevreyeDurumu bilgi={bilgi} />}
       {!hata && t?.durum === 'durdu' && (izlemeGorur
         ? <Link className="tc-smartes-izleme" to="/guvenlik/baglantilar">Bağlantı izlemede aç</Link>
