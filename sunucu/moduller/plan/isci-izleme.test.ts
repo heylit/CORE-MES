@@ -33,6 +33,7 @@ describe('plan iş parçacığı izlemesi', () => {
     assert.equal(stdout.trim(), 'süreç sürüyor: bellek');
     assert.equal(hataSonucu(new Error('x')), 'hata');
     assert.equal(ISCI_BELLEK_SINIRI_MB, 2048);
+    assert.deepEqual(isciSinirlari(), { maxOldGenerationSizeMb: ISCI_BELLEK_SINIRI_MB });
   });
 
   test('ortak sınır: en çok sınır kadar yer verilir, sıradaki geliş sırasıyla alır, bekleyen vazgeçebilir', async () => {
