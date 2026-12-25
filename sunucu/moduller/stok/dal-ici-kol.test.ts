@@ -1,0 +1,246 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { emirBaslat, hataliKarariVer, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
+import type { DalAdimi, Dizi } from './elle-payi-ortak.test.ts';
+import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.ts';
+
+// 5164: dalın içinden ayrılan kol (planlamanın kolu ya da hatalı parça) yalnız o dalın parçasını taşır; öteki dalın hedefi değişmez, birleşmede
+// az gelen dal belirler, fazla sayım yine uyarır.
+const DALLI: DalAdimi[] = [{ op: 10, dal: 'A', oncul: [], ham: '5' }, { op: 30, dal: 'B', oncul: [], ikinci: '2' }, { op: 50, oncul: [10, 30] }];
+const DERIN: DalAdimi[] = [{ op: 100, dal: 'A', oncul: [], ham: '5' }, { op: 200, dal: 'A', oncul: [100] }, { op: 300, dal: 'B', oncul: [], ikinci: '2' }, { op: 500, oncul: [200, 300] }, { op: 600, oncul: [500] }];
+
+describe('5164 dalın içinden ayrılan kol (gerçek PostgreSQL)', () => {
+  const t = hataliElleOrtami('stok_dal_ici_kol');
+  const sorgu = <T>(sql: string, p: unknown[]): Promise<T[]> => t.o().sahip.sorgu(sql, p) as Promise<T[]>;
+  const adet = async (id: number): Promise<number> => (await sorgu<{ adet: number }>('SELECT adet FROM uretim_emri WHERE id = $1', [id]))[0]!.adet;
+  const durum = async (id: number): Promise<string> => (await sorgu<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [id]))[0]!.durum;
+  const urun = async (id: number): Promise<number> => (await sorgu<{ m: number }>(
+    'SELECT COALESCE(sum(b.miktar), 0)::float8 AS m FROM stok_bakiye b JOIN uretim_emri e ON e.malzeme_no = b.malzeme_id WHERE e.id = $1', [id]))[0]!.m;
+  const ac = async (e: number, op: number): Promise<void> => {
+    await t.makineVer(e);
+    const [a] = await sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [e, op]);
+    await t.yolla((db) => emirBaslat(db, t.kim('operator'), e, undefined, undefined, a!.id));
+  };
+  const say = async (e: number, n: number): Promise<void> => {
+    await t.sayimYaz(e, 1);
+    await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), e, 'onay'));
+    if (n > 1) await t.sayimYaz(e, n - 1);
+  };
+  // Adımdan h parça hatalı ayrılır, s sağlam sayılır, adım biter.
+  const hataliyla = async (e: number, op: number, h: number, s: number): Promise<Ayrilan> => {
+    await ac(e, op);
+    const a = await t.hatali(e, h);
+    if (s > 0) { await say(e, s); await t.bitir(e); }
+    return a;
+  };
+  const son = async (x: Dizi, n: number): Promise<void> => {
+    assert.equal(await durum(x.id), 'bitti');
+    assert.equal(await urun(x.id), n);
+    await t.denkMi(x);
+  };
+
+  for (const kanal of ['ret', 'terminal'] as const) for (const once of ['iş', 'kol'] as const) test(`${kanal}: B'den 1 parça planlamanın kolunda, önce ${once}: A tam adet sayılır, uyarı yok`, async () => {
+    t.kanalSec(kanal);
+    try {
+      const x = await t.kur({ adet: 2, stok: '10', adimlar: DALLI });
+      const kol = await t.kolAyir(x.id, 2, 1, 50);
+      assert.deepEqual([await adet(x.id), await adet(kol)], [2, 1], 'mamul adedi düşmez');
+      if (once === 'kol') await t.say(kol, 1);
+      await t.say(x.id, 2, 0, 10);
+      if (once === 'iş') await t.say(kol, 1);
+      await t.say(x.id, 1, 0, 30);
+      await t.say(x.id, 2);
+      await son(x, 2);
+    } finally { t.kanalSec('ret'); }
+  });
+
+  test('A dalında fazla sayılırsa uyarı yine çıkar', async () => {
+    const x = await t.kur({ adet: 2, stok: '15', adimlar: DALLI });
+    await t.kolAyir(x.id, 2, 1, 50);
+    await ac(x.id, 10);
+    await say(x.id, 3);
+    assert.equal(t.uyarilar.length > 0, true);
+    t.uyarilar.length = 0;
+  });
+
+  for (const [ka, kb, n] of [['kabul', 'kabul', 2], ['kabul', 'hurda', 1], ['hurda', 'kabul', 1], ['hurda', 'hurda', 1], ['rework', 'rework', 2]] as const) for (const elle of [undefined, '10'])
+    test(`A'da 1 (${ka}) ve B'de 1 (${kb}) hatalı${elle === undefined ? '' : ', malzeme elle verilmiş'}: ${String(n)} ürün`, async () => {
+      const x = await t.kur({ adet: 2, stok: '10', adimlar: DALLI });
+      if (elle !== undefined) await t.verildi(x, elle);
+      const a = await hataliyla(x.id, 10, 1, 1), b = await hataliyla(x.id, 30, 1, 1);
+      assert.deepEqual([a.kolAcildi, b.kolAcildi, await adet(x.id)], [true, true, 2]);
+      await t.karar(a, ka); await t.karar(b, kb);
+      if (ka === 'rework') { await t.kalaniSay(a.kol, 1); await t.kalaniSay(b.kol, 1); }
+      await t.say(x.id, n);
+      assert.equal(await durum(x.id), 'bitti');
+      assert.equal(await urun(x.id), n);
+      if (ka === kb) await t.denkMi(x);
+    });
+
+  test("B bitmişken A'dan hatalı ayrılır", async () => {
+    const x = await t.kur({ adet: 3, stok: '15', adimlar: DALLI });
+    await t.say(x.id, 3, 0, 30);
+    const a = await hataliyla(x.id, 10, 2, 1);
+    await t.karar(a, 'kabul');
+    await t.say(x.id, 3);
+    await son(x, 3);
+  });
+
+  test("B başlamışken A'nın hepsi hatalı: iş adedi inmez, kabulde 2 ürün", async () => {
+    const x = await t.kur({ adet: 2, stok: '10', adimlar: DALLI });
+    const kol = await t.kolAyir(x.id, 2, 1, 50);
+    await ac(x.id, 30);
+    await say(x.id, 1); await t.bitir(x.id);
+    const a = await hataliyla(x.id, 10, 2, 0);
+    assert.deepEqual([a.kolAcildi, await adet(x.id)], [false, 2]);
+    await t.karar(a, 'kabul');
+    await t.say(kol, 1);
+    await t.say(x.id, 2);
+    await son(x, 2);
+  });
+
+  test('dalın iki adımını taşıyan kol: aradaki adımın ve birleşmenin hedefi doğru', async () => {
+    const x = await t.kur({ adet: 4, stok: '20', adimlar: DERIN });
+    const kol = await t.kolAyir(x.id, 1, 1, 500);
+    await t.say(x.id, 3, 0, 100);
+    await t.say(x.id, 3, 0, 200);
+    await t.say(x.id, 4, 0, 300);
+    await t.kalaniSay(kol, 1);
+    await t.say(x.id, 4); await t.say(x.id, 4);
+    await son(x, 4);
+  });
+
+  test('öteki dalın hurdası kolla örtülmez', async () => {
+    const x = await t.kur({ adet: 3, stok: '15', adimlar: DALLI });
+    const kol = await t.kolAyir(x.id, 2, 1, 50);
+    await t.say(x.id, 2, 1, 10);
+    await t.say(x.id, 2, 0, 30); await t.say(kol, 1);
+    await t.say(x.id, 2);
+    assert.deepEqual([await durum(x.id), await urun(x.id), t.uyarilar], ['bitti', 2, []]);
+  });
+
+  for (const isYapti of [false, true]) test(`kol ${isYapti ? 'bir adım yapıp' : 'başlamadan'} üst işe döner: adet değişmez`, async () => {
+    const x = await t.kur({ adet: 4, stok: '20', adimlar: DERIN });
+    const kol = await t.kolAyir(x.id, 1, 1, 500);
+    if (isYapti) { await t.say(x.id, 3, 0, 100); await t.say(kol, 1, 0, 100); }
+    const c = await t.istek('planlama', 'POST', `/adimli-emirler/${x.id}/birlestir`, { kaynakEmirId: kol, surum: await t.surum(x.id), kaynakSurum: await t.surum(kol) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal(await adet(x.id), 4);
+    if (!isYapti) await t.say(x.id, 4, 0, 100);
+    await t.say(x.id, 4, 0, 200); await t.say(x.id, 4, 0, 300);
+    await t.say(x.id, 4); await t.say(x.id, 4);
+    await son(x, 4);
+  });
+
+  test('yanlış ayrılan hatalı parça iptal edilir: adet ve hedefler ayrılmadan önceki gibidir', async () => {
+    const x = await t.kur({ adet: 2, stok: '10', adimlar: DALLI });
+    await ac(x.id, 10);
+    const a = await t.hatali(x.id, 1);
+    const c = await t.istek('operator', 'POST', `/uretim-emirleri/${x.id}/hatali-kayitlari/${a.kayit}/iptal`, {});
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal(await adet(x.id), 2);
+    await say(x.id, 2); await t.bitir(x.id);
+    await t.say(x.id, 2, 0, 30); await t.say(x.id, 2);
+    await son(x, 2);
+  });
+
+  test("B bitmişken A'nın hatalısına iki ayrı karar verilir: biri kabul, biri hurda", async () => {
+    const x = await t.kur({ adet: 3, stok: '15', adimlar: DALLI });
+    await t.say(x.id, 3, 0, 30);
+    const a = await hataliyla(x.id, 10, 2, 1);
+    await t.tx((db) => hataliKarariVer(db, t.kim('yonetici'), a.kayit, { karar: 'kabul', not: 'ORN not', ncrKimlik: null, adet: 1, beklenenAdet: 2 }));
+    assert.equal(await adet(x.id), 3);
+    await t.tx((db) => hataliKarariVer(db, t.kim('yonetici'), a.kayit, { karar: 'hurda', not: 'ORN not', ncrKimlik: null, beklenenAdet: 1 }));
+    await t.say(x.id, 2);
+    assert.deepEqual([await durum(x.id), await urun(x.id), t.uyarilar], ['bitti', 2, []]);
+  });
+
+  test('dalın kolu ayrı ilerler: mamul adedi bölünür, öteki dalın hedefi iki iş içindir', async () => {
+    const x = await t.kur({ adet: 3, stok: '15', adimlar: DALLI });
+    const kol = await t.kolAyir(x.id, 2, 1, 50);
+    const c = await t.istek('planlama', 'POST', `/adimli-emirler/${kol}/birlesme-plani`, { birlesmeOpNo: null, surum: await t.surum(kol) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([await adet(x.id), await adet(kol)], [2, 1]);
+    await t.say(x.id, 3, 0, 10); await t.say(x.id, 2, 0, 30);
+    await t.say(kol, 1, 0, 30);
+    await t.say(x.id, 2); await t.kalaniSay(kol, 1);
+    await son(x, 3);
+  });
+
+  test('işin adedinin hepsi dalın kolundaysa kol ayrı ilerlemez', async () => {
+    const x = await t.kur({ adet: 2, stok: '10', adimlar: DALLI });
+    const kol = await t.kolAyir(x.id, 2, 1, 50), iki = await t.kolAyir(x.id, 1, 1, 50);
+    const ayir = async (e: number) => t.istek<{ mesaj?: string }>('planlama', 'POST', `/adimli-emirler/${e}/birlesme-plani`, { birlesmeOpNo: null, surum: await t.surum(e) });
+    assert.equal((await ayir(kol)).durum, 200);
+    const c = await ayir(iki);
+    assert.equal(c.durum, 409);
+    assert.match(c.govde.mesaj ?? '', /ana işe katılması gerekir/);
+  });
+
+  test('güncellemeden önce açılmış dal içi kol eski sayılışıyla iki ürünle biter', async () => {
+    const x = await t.kur({ adet: 2, stok: '10', adimlar: DALLI });
+    const kol = await t.kolAyir(x.id, 2, 1, 50);
+    await sorgu('UPDATE uretim_emri SET parca_emir_id = NULL, parca_carpani = NULL WHERE id = $1', [kol]);
+    await sorgu('UPDATE uretim_emri SET adet = 1 WHERE id = $1', [x.id]);
+    await t.say(x.id, 2, 0, 10); await t.say(x.id, 1, 0, 30); await t.say(kol, 1);
+    await t.say(x.id, 2);
+    await son(x, 2);
+  });
+
+  test('dalsız işte kol ileri adımdan önceden ayrılır: önceki adım kol için de yapılır, uyarı çıkmaz', async () => {
+    const x = await t.kur({ adet: 2, stok: '10' });
+    const kol = await t.kolAyir(x.id, 2, 1, 30);
+    await t.say(x.id, 2);
+    await t.say(x.id, 1); await t.say(kol, 1);
+    await t.say(x.id, 2);
+    await son(x, 2);
+  });
+
+  for (const once of ['A', 'B'] as const) test(`2 parçalık işte iki daldan da birer parça ayrılır, önce ${once}`, async () => {
+    const x = await t.kur({ adet: 2, stok: '10', adimlar: DALLI });
+    const sira = once === 'A' ? [1, 2] : [2, 1];
+    const kollar = [await t.kolAyir(x.id, sira[0]!, 1, 50), await t.kolAyir(x.id, sira[1]!, 1, 50)];
+    assert.equal(await adet(x.id), 2);
+    for (const k of kollar) await t.say(k, 1);
+    await t.say(x.id, 1, 0, 10); await t.say(x.id, 1, 0, 30);
+    await t.say(x.id, 2);
+    await son(x, 2);
+  });
+
+  test('kol açıkken iş adedi değişmez; ret nedeni söylenir', async () => {
+    const x = await t.kur({ adet: 2, stok: '10', adimlar: DALLI });
+    await t.kolAyir(x.id, 2, 1, 50);
+    const c = await t.istek<{ mesaj?: string }>('planlama', 'POST', `/adimli-emirler/${x.id}/adet`, { adet: 4, neden: 'ORN neden', surum: await t.surum(x.id) });
+    assert.equal(c.durum, 409, JSON.stringify(c.govde));
+    assert.equal(await adet(x.id), 2);
+  });
+
+  for (const k of ['kabul', 'hurda'] as const) test(`dağıtılmış partinin dalında 1 hatalı, ${k}: öteki dal ve öteki parti değişmez`, async () => {
+    const x = await t.kur({ adet: 5, stok: '25', adimlar: DALLI });
+    const [a, b] = await t.dagit(x.id, [3, 2]) as [number, number];
+    const h = await hataliyla(a, 10, 1, 2);
+    assert.deepEqual([await adet(a), await adet(b)], [3, 2]);
+    await t.karar(h, k);
+    await t.say(a, 3, 0, 30);
+    await t.say(a, k === 'kabul' ? 3 : 2);
+    await t.say(b, 2, 0, 10); await t.say(b, 2, 0, 30); await t.say(b, 2);
+    if (k === 'kabul') await son(x, 5);
+    else assert.equal(await urun(x.id), 4);
+  });
+
+  test('dalın içinden kısmi fasona ayrılan kol yalnız o dalı eksiltir', async () => {
+    const x = await t.kur({ adet: 3, stok: '15', adimlar: DERIN });
+    await t.say(x.id, 3, 0, 100);
+    const firma = (await sorgu<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) SELECT 'Deneme Fason', 'tedarikci', id, true FROM kisi LIMIT 1 RETURNING id", []))[0]!.id;
+    const [op] = await sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 200', [x.id]);
+    const c = await t.istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${x.id}/is-emirleri/${op!.id}/kismi-fason`, { adet: 1, firmaId: firma, fasonIsaretle: true, surum: await t.surum(x.id) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const kol = c.govde.altEmirId;
+    assert.deepEqual([await adet(x.id), await adet(kol)], [3, 1]);
+    const k = await sorgu<{ op: number; hedef: number }>('SELECT op_no AS op, parca_carpani AS hedef FROM uretim_emirleri_is_emri i JOIN uretim_emri u ON u.id = i.uretim_emri_id WHERE u.id = $1 ORDER BY op_no', [kol]);
+    assert.deepEqual(k, [{ op: 200, hedef: 1 }]);
+    await t.say(x.id, 3, 0, 300);
+    await t.say(x.id, 2, 0, 200);
+    assert.deepEqual(t.uyarilar, []);
+  });
+});
