@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import type { SiparisAkisEmri, SiparisAkisKalemi, SiparisAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
+import { fazlaMetni } from '#paylasilan/fazla-miktari.ts';
+import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { ustKayitAdetMetni } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
-import { Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { FazlaRozeti, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { KARSILAMA_YOLU_ADLARI, SIPARIS_ASAMASI, terminMetni, zamanMetni } from './gorunum.ts';
@@ -34,6 +36,9 @@ function ustKayitSirasi(emirler: readonly SiparisAkisEmri[]): SiparisAkisEmri[] 
   return emirler.filter((e) => !altta(e)).flatMap((e) => [e, ...(ustler.has(e.id) ? emirler.filter((a) => a.ustEmirId === e.id) : [])]);
 }
 
+// Sevki izlenen kalem (kapanış eksikleriyle aynı kural): üretilen ya da stoktan / satın alınarak karşılanan. Ötekinde sayı bilinmez, sıfır yazılmaz.
+export const sevkiIzlenir = (k: Pick<SiparisAkisKalemi, 'uretilir' | 'karsilama'>): boolean => k.uretilir || k.karsilama !== 'uret';
+
 function Emirler({ k }: { k: SiparisAkisKalemi }) {
   if (k.emirler.length === 0) {
     return <span className="tc-sp-soluk">{k.karsilama !== 'uret' ? KARSILAMA_YOLU_ADLARI[k.karsilama] : k.uretilir ? 'Emir yok' : 'Üretilmez'}</span>;
@@ -54,6 +59,16 @@ function Emirler({ k }: { k: SiparisAkisKalemi }) {
   );
 }
 
+// 4827: siparişten fazla sevke alınan kalemler tek rozette. Tek kalemde fazlanın kendisi yazar ve penceresi açılır; birden çoksa sayısı.
+export interface FazlaKalem { satirId: number; ad: string; ozet: FazlaOzeti }
+export const KalemFazlasi = ({ f }: { f: FazlaKalem }) => <FazlaRozeti ozet={f.ozet} hedef={{ satisSatirId: f.satirId }} ad={f.ad} />;
+export const fazlaKalemMetni = (l: readonly FazlaKalem[]): string => (l.length === 1 ? fazlaMetni(l[0]!.ozet) : `Fazla: ${String(l.length)} kalem${l.some((f) => f.ozet.durum === 'acik') ? '' : ', kabul edildi'}`);
+export function SiparisFazlasi({ fazlalar }: { fazlalar: readonly FazlaKalem[] }) {
+  const [tek] = fazlalar;
+  if (tek === undefined) return null;
+  return fazlalar.length === 1 ? <KalemFazlasi f={tek} /> : <Rozet ton={fazlalar.some((f) => f.ozet.durum === 'acik') ? 'uyari' : 'pasif'}>{fazlaKalemMetni(fazlalar)}</Rozet>;
+}
+
 const SUTUNLAR: Sutun<SiparisAkisKalemi>[] = [
   { anahtar: 'sira', baslik: 'No', mono: true, kirilmaz: true, hucre: (k) => k.sira },
   { anahtar: 'kalem', baslik: 'Kalem', hucre: (k) => k.malzemeAdi ?? k.malzemeKodu ?? '—' },
@@ -69,8 +84,8 @@ const SUTUNLAR: Sutun<SiparisAkisKalemi>[] = [
   { anahtar: 'uretilen', baslik: 'Üretilen', hizala: 'sag', kirilmaz: true, hucre: (k) => sayi(k.uretilen) },
   {
     anahtar: 'sevk', baslik: 'Teslim edilen', hizala: 'sag', kirilmaz: true,
-    hucre: (k) => (k.uretilir ? <span className="tc-sp-akis-teslim"><span>{`${sayi(k.sevkEdilen)} / ${sayi(k.miktar)}`}</span>{k.yolda > 0 && <span className="tc-sp-soluk">{`${sayi(k.yolda)} yolda`}</span>}</span> : '—'),
-    csv: (k) => (k.uretilir ? k.sevkEdilen : ''),
+    hucre: (k) => (sevkiIzlenir(k) ? <span className="tc-sp-akis-teslim"><span>{`${sayi(k.sevkEdilen)} / ${sayi(k.miktar)}`}</span>{k.yolda > 0 && <span className="tc-sp-soluk">{`${sayi(k.yolda)} yolda`}</span>}</span> : '—'),
+    csv: (k) => (sevkiIzlenir(k) ? k.sevkEdilen : ''),
   },
 ];
 
@@ -80,17 +95,17 @@ export function adimlar(a: SiparisAkisiCevabi): Adim[] {
   const emirli = uretilen.filter((k) => k.emirler.some((e) => e.durum !== 'iptal')).length;
   const planli = uretilen.filter((k) => k.planBitis !== null || k.emirler.some((e) => e.durum !== 'taslak' && e.durum !== 'iptal')).length;
   const bitmis = uretilen.filter((k) => k.uretilen !== null && k.uretilen >= k.miktar).length;
-  const teslim = uretilen.filter((k) => k.sevkEdilen >= k.miktar).length;
+  const izlenen = a.kalemler.filter(sevkiIzlenir);
+  const teslim = izlenen.filter((k) => k.sevkEdilen >= k.miktar).length;
   // Sayı tamamlanan kalemdir; başlamış ama bitmemiş kalem de adımı "kısmi" gösterir (aşama rozetiyle çelişmesin).
-  const basladi = (kosul: (k: SiparisAkisKalemi) => boolean) => uretilen.some(kosul);
   const hal = (n: number, toplam: number, kismi = false): Adim['hal'] => (toplam === 0 || (n === 0 && !kismi) ? 'bos' : n >= toplam ? 'tam' : 'kismi');
   const t = uretilen.length;
   return [
     { ad: 'Onay', deger: 'Onaylı', hal: 'tam' },
     { ad: 'Emir', deger: `${emirli} / ${t}`, hal: hal(emirli, t) },
     { ad: 'Plan', deger: `${planli} / ${t}`, hal: hal(planli, t) },
-    { ad: 'Üretim', deger: `${bitmis} / ${t}`, hal: hal(bitmis, t, basladi((k) => (k.uretilen ?? 0) > 0)) },
-    { ad: 'Sevk', deger: `${teslim} / ${t}`, hal: hal(teslim, t, basladi((k) => k.sevkEdilen > 0 || k.yolda > 0)) },
+    { ad: 'Üretim', deger: `${bitmis} / ${t}`, hal: hal(bitmis, t, uretilen.some((k) => (k.uretilen ?? 0) > 0)) },
+    { ad: 'Sevk', deger: izlenen.length === 0 ? '—' : `${teslim} / ${izlenen.length}`, hal: hal(teslim, izlenen.length, izlenen.some((k) => k.sevkEdilen > 0 || k.yolda > 0)) },
     { ad: 'Fatura', deger: FATURA[a.fatura], hal: a.fatura === 'tam' ? 'tam' : a.fatura === 'yok' ? 'bos' : 'kismi' },
   ];
 }
@@ -111,8 +126,8 @@ export function AkisTablosu({ akis }: { akis: SiparisAkisiCevabi }) {
   return (
     <div className="tc-sp-yigin">
       <Tablo etiket="Kalemlerin akışı" sutunlar={SUTUNLAR} satirlar={akis.kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />
-      {akis.kalemler.some((k) => !k.uretilir) && (
-        <p className="tc-sp-ipucu">Üretilmeyen, stoktan ya da satın alınarak karşılanan kalemin sevki henüz siparişe bağlı değildir; teslim edilen sütunu boş kalır.</p>
+      {akis.kalemler.some((k) => !sevkiIzlenir(k)) && (
+        <p className="tc-sp-ipucu">Üretilmeyen ve karşılama yolu seçilmemiş kalemin sevki izlenmez; teslim edilen sütunu boş kalır.</p>
       )}
     </div>
   );

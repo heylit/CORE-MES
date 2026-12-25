@@ -1,11 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
-import type { KabulAsimi, KaliteDurumu, MalKabulCevabi, OlagandisiMiktar } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonFazlasiKalemi, KabulAsimi, KaliteDurumu, MalKabulCevabi, MalKabulGovdesi, OlagandisiMiktar } from '#paylasilan/sozlesme/stok.ts';
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { OnayPenceresi, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
+import { FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiOnayliMi, fasonFazlasiSonucu, fasonFazlasiniOnayla, OnayPenceresi, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { AraDugmesi, AramaPenceresi, useAramaKisayolu } from './Arama.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
@@ -143,6 +143,8 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
   const [onay, setOnay] = useState<{ govde: G; mevcut: string } | null>(null);
   const [kartOnayi, setKartOnayi] = useState<{ govde: G; bilgi: KartOnayi } | null>(null);
   const [emirSecimi, setEmirSecimi] = useState<{ govde: G; bilgi: EmirSecimi } | null>(null);
+  // 4827: fason dönüşünde firmada görünenden çok girildi; yalnız mal kabul gövdesinde döner.
+  const [fasonFazlasi, setFasonFazlasi] = useState<{ govde: G; kalemler: FasonFazlasiKalemi[] } | null>(null);
   // 2099-5 a: SKT'si geçmiş lot; onayı yalnız stok.skt-onayla taşıyan verir, öteki kişiye yalnız neden gösterilir.
   const [skt, setSkt] = useState<{ govde: G; sonKullanma: string | null } | null>(null);
   const sktOnaylayabilir = useIslem('stok.skt-onayla');
@@ -153,26 +155,31 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
     mutationFn: (govde: G) => (belirsizMiktarVar(govde) ? Promise.reject(new BelirsizMiktarHatasi()) : gonder(govde)),
     onSuccess: async (cevap) => {
       setOnay(null);
+      setFasonFazlasi(null);
       setKartOnayi(null);
       setEmirSecimi(null);
       setSkt(null);
       setAsim(null);
       setMiktarSorusu(null);
-      if (basarili !== null && sessiz?.() !== true) bildir('tamam', basarili);
+      const fazla = fasonFazlasiSonucu((cevap as Partial<MalKabulCevabi> | null | undefined)?.fasonFazlalari);
+      if (basarili !== null && sessiz?.() !== true) bildir('tamam', fazla === null ? basarili : `${basarili} ${fazla}`);
       for (const u of kabulUyarilari(cevap)) bildir('uyari', u);
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       sonra?.();
     },
     onError: (hata, govde) => {
       const asimlar = kabulAsimiBilgisi(hata);
-      if (asimlar) { setOnay(null); setMiktarSorusu(null); setAsim({ govde, asimlar }); return; }
+      if (asimlar) { setOnay(null); setMiktarSorusu(null); setFasonFazlasi(null); setAsim({ govde, asimlar }); return; }
       const buyuk = olagandisiMiktarBilgisi(hata);
-      if (buyuk) { setOnay(null); setAsim(null); setMiktarSorusu({ govde, satirlar: buyuk }); return; }
+      if (buyuk) { setOnay(null); setAsim(null); setFasonFazlasi(null); setMiktarSorusu({ govde, satirlar: buyuk }); return; }
+      const kalemler = fasonFazlasiBilgisi(hata);
+      if (kalemler) { setOnay(null); setAsim(null); setMiktarSorusu(null); setFasonFazlasi({ govde, kalemler }); return; }
       // Onaylı kabulün sonucu bilinmiyorsa (bağlantı koptu) pencere açık kalır: yeniden basış aynı gövdeyi aynı kimlikle gönderir, kabul iki
       // kez yazılmaz.
-      if (('asimOnayi' in govde || 'miktarOnayi' in govde) && yenidenDenenebilirMi(hata)) { hataBildirimi.current = bildir('hata', hataIletisi(hata, KAYDEDILEMEDI)); return; }
+      if (('asimOnayi' in govde || 'miktarOnayi' in govde || fasonFazlasiOnayliMi(govde)) && yenidenDenenebilirMi(hata)) { hataBildirimi.current = bildir('hata', hataIletisi(hata, KAYDEDILEMEDI)); return; }
       setAsim(null);
       setMiktarSorusu(null);
+      setFasonFazlasi(null);
       const kart = kartOnayiBilgisi(hata);
       if (kart) { setKartOnayi({ govde, bilgi: kart }); return; }
       setKartOnayi(null);
@@ -208,6 +215,10 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
     <KartOnayiPenceresi bilgi={kartOnayi?.bilgi ?? null} yukleniyor={komut.isPending}
       onayla={() => { if (kartOnayi) komut.mutate({ ...kartOnayi.govde, kartOnayi: true }); }} vazgec={() => setKartOnayi(null)} />
   );
+  const fasonFazlasiPenceresi = (
+    <FasonFazlasiPenceresi kalemler={fasonFazlasi?.kalemler ?? null} yukleniyor={komut.isPending} vazgec={() => { setFasonFazlasi(null); komut.reset(); }}
+      onayla={() => { if (fasonFazlasi) komut.mutate(fasonFazlasiniOnayla(fasonFazlasi.govde as G & Pick<MalKabulGovdesi, 'satirlar'>, fasonFazlasi.kalemler)); }} />
+  );
   const emirSecimiPenceresi = (
     <EmirSecimiPenceresi bilgi={emirSecimi?.bilgi ?? null} yukleniyor={komut.isPending} vazgec={() => setEmirSecimi(null)}
       miktar={emirSecimi && 'miktar' in emirSecimi.govde && typeof emirSecimi.govde.miktar === 'string' ? emirSecimi.govde.miktar : null}
@@ -239,8 +250,8 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       onayla={(miktarOnayi) => { if (miktarSorusu) komut.mutate({ ...miktarSorusu.govde, miktarOnayi }); }} vazgec={() => { setMiktarSorusu(null); komut.reset(); }} />
   );
   return {
-    komut, soruBekliyor: asim !== null || miktarSorusu !== null,
-    onayPenceresi: <>{onayPenceresi}{kartPenceresi}{emirSecimiPenceresi}{sktPenceresi}{asimPenceresi}{miktarPenceresi}</>,
+    komut, soruBekliyor: asim !== null || miktarSorusu !== null || fasonFazlasi !== null,
+    onayPenceresi: <>{onayPenceresi}{kartPenceresi}{fasonFazlasiPenceresi}{emirSecimiPenceresi}{sktPenceresi}{asimPenceresi}{miktarPenceresi}</>,
   };
 }
 

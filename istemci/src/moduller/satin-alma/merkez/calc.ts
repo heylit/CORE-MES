@@ -2,7 +2,7 @@ import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
 import type { SiparisGrubuOzeti, SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisDegerlendirmesi } from "#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts";
 import { TALEP_STATU_ADLARI } from "#paylasilan/sozlesme/talep-statu-sabitleri.ts";
-import type { Approval, ApprovalLimit, Currency, ExcessLine, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
+import type { Approval, ApprovalLimit, Currency, ExcessLine, OrderLine, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
 import { COMMITTED, CRIT, OPEN, stLabel, type CritKey } from "./constants.ts";
 import { memo, S, settings, type SiparisFasonOzeti } from "./store.ts";
 import { addDays, clamp, dayDiff, fmtDate, isNum, norm, parseNum, sum, todayStr, tsDate } from "./util.ts";
@@ -256,7 +256,15 @@ export interface PanoSayilari { onayBekleyen: number; acikTalep: number; acikSip
 /** Siparişi verilmiş, teslim alınmamış ve termini geçmiş sipariş sayısı (iş kutusu "Geciken teslim" ve Talepler "Geciken" süzgeci). */
 export function gecikenSiparisSayisi(r: PurchaseRequest, bugun: string = todayStr()): number {
   if (r.status !== "ordered") return 0;
-  return awardOrders(r).filter((o) => { if (o.deliveredDate) return false; const termin = orderDue(o); return !!termin && termin < bugun; }).length;
+  return awardOrders(r).filter((o) => { if (o.deliveredDate) return false; const gun = beklenenGun(orderDue(o), orderLines(r, o.qid)); return !!gun && gun < bugun; }).length;
+}
+const orderLines = (r: PurchaseRequest, qid: string): OrderLine[] => (r.award?.lines ?? []).filter((l) => l.quoteId === qid);
+const eksikMi = (l: OrderLine): boolean => (l.received ?? 0) < (l.qty ?? 0);
+/** 4829: iade edilenin yenisi bekleniyorsa bekleme iade gününden sayılır (sunucu SIPARIS_SATIRI_GELISI ile aynı); termin yazısı değişmez. */
+export const iadeliBekleme = (termin: string, iadeBekleme: string | null | undefined): string => (termin && iadeBekleme && iadeBekleme > termin ? iadeBekleme : termin);
+function beklenenGun(termin: string, hatlar: readonly OrderLine[]): string {
+  const eksik = hatlar.filter(eksikMi);
+  return eksik.length === 0 ? termin : eksik.map((l) => iadeliBekleme(termin, l.iadeBekleme)).sort()[0]!;
 }
 /** İş kutusunun üst şeridi. Tutarlar TL, iskonto ve masraf dahil (harcama satırlarıyla aynı hesap). */
 export function panoSayilari(bugun: string = todayStr()): PanoSayilari {
@@ -727,7 +735,11 @@ export interface SiparisSatiri {
   tutar: number | null;
   siparisTarihi: string; termin: string; teslim: string; kalem: number; gelenKalem: number; kalemAdlari: string;
   /** Tek kalemli siparişte miktarla okunur. */
-  tek: { gelen: number; miktar: number; birim: string } | null;
+  tek: { /** Teslim kaydı olmadan kapanmış eski siparişte null: gelen bilinmiyor. */ gelen: number | null; miktar: number; birim: string } | null;
+  /** 4827: siparişin fazla gelen kalemleri (kabul edilmişler dahil). */
+  fazlalar: ExcessLine[];
+  /** 4829: iade edilip yenisi beklenen kalemler. */
+  iadeler: IadeBekleyen[];
   /** Termini geçmiş, teslimi bitmemiş siparişte geciken gün; değilse null. */
   gecikme: number | null; buHafta: boolean; logo: SiparisLogo | null;
   /** 4217-2: grup birleştirme kuralının ekran aynası için siparişin kendi alanları (sunucu karar verir). */
@@ -751,6 +763,14 @@ function kararPayiTL(r: PurchaseRequest, o: OrderInfo): number | null {
   if (!x) return null;
   return o.items.reduce((t, it) => t + (x.c.lines[it.id]?.line ?? 0) * x.c.unitTRY, 0) + (x.c.ship + x.c.other) * x.c.rate;
 }
+/** Yenisi beklenen iade: kalemin iade edilen miktarı, siparişte açık kalanı aşmaz. */
+export interface IadeBekleyen { itemId: string; kalem: string; miktar: number; birim: string }
+export function iadeBekleyenler(r: PurchaseRequest, o: { qid: string }): IadeBekleyen[] {
+  return orderLines(r, o.qid).flatMap((l) => {
+    const miktar = Math.min(l.iade ?? 0, (l.qty ?? 0) - (l.received ?? 0));
+    return miktar > 0 ? [{ itemId: l.itemId, kalem: r.items.find((it) => it.id === l.itemId)?.name ?? "Kalem", miktar: Number(miktar.toFixed(4)), birim: l.unit ?? "" }] : [];
+  });
+}
 export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
   const satirlar = spendLines();
   return Object.values(S.requests).filter((r) => COMMITTED.includes(r.status) || onayliKarar(r)).flatMap((r) => awardOrders(r).map((o): SiparisSatiri => {
@@ -763,17 +783,19 @@ export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
     const kalemler = o.items.length || !hatlar.length ? o.items : (r.items ?? []).filter((it) => hatlar.some((l) => l.itemId === it.id));
     const tekHat = kalemler.length === 1 ? hatlar.find((l) => l.itemId === kalemler[0]!.id) : undefined;
     const tutarlar = satirlar.filter((l) => l.reqId === r.id && l.supplierId === o.supplierId).map((l) => l.amount);
-    const gecikme = !teslim && termin && termin < bugun ? dayDiff(termin, bugun) : null;
+    const beklenen = beklenenGun(termin, hatlar);
+    const gecikme = !teslim && beklenen && beklenen < bugun ? dayDiff(beklenen, bugun) : null;
     return {
       onaylandi,
       anahtar: `${r.id}:${o.qid}`, talepId: r.id, talepNo: r.no, rfqNo: r.rfqNo ?? null, talepAdi: r.title, talepTarihi: tsDate(r.createdAt || undefined), cizimSayisi: r.cizimSayisi ?? 0, orderNo: o.orderNo, poNo: o.poNo, tedarikci: supName(o.q), supplierId: o.supplierId,
       tutar: onaylandi ? kararPayiTL(r, o) : tutarlar.length ? sum(tutarlar) : null, siparisTarihi: o.orderDate, termin, teslim, kalem: kalemler.length, gelenKalem: kalemler.filter((it) => geldi(it.id)).length,
       kalemAdlari: kalemler.map((it) => it.name).join(', '),
-      tek: tekHat?.qty !== undefined ? { gelen: teslim ? tekHat.qty : tekHat.received ?? 0, miktar: tekHat.qty, birim: tekHat.unit ?? "" } : null,
-      gecikme, buHafta: !teslim && !!termin && termin >= bugun && dayDiff(bugun, termin) <= 6, logo: o.logo,
+      tek: tekHat?.qty !== undefined ? { gelen: tekHat.received ?? (teslim ? null : 0), miktar: tekHat.qty, birim: tekHat.unit ?? "" } : null,
+      fazlalar: o.excess, iadeler: iadeBekleyenler(r, o),
+      gecikme, buHafta: !teslim && !!beklenen && beklenen >= bugun && dayDiff(bugun, beklenen) <= 6, logo: o.logo,
       siparisId: o.siparisId, grup: o.grup, paraBirimi: o.q.currency, projeId: r.projeId ?? null, proje: r.proje ? { kod: r.proje.kod, ad: r.proje.ad } : null,
       sebep: r.sebep ?? null, fason: onaylandi ? null : S.siparisFasonlari?.get(`${r.id}:${o.qid}`) ?? null,
-      teslimVar: teslim !== "" || hatlar.some((l) => (l.received ?? 0) !== 0),
+      teslimVar: teslim !== "" || hatlar.some((l) => (l.received ?? 0) !== 0 || (l.iade ?? 0) > 0),
       degerlendirme: onaylandi ? null : o.degerlendirme,
     };
   }));

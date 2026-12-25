@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { FASON_SIPARISI_YOK, isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { EmirMalzemeHazirlaCevabi, KaliteDurumu, HaritaOzetiCevabi, IsEylemiAnahtari, IsKutusuCevabi, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, FazlaPenceresi, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -34,10 +34,10 @@ import './stok.css';
 
 // Depo işleri tek tabloda (4470): her satır bir bekleyen iştir; eylem düğmesi var olan pencereyi ya da kaydı açar.
 // Pencere verilen eylemde iş bu sayfada yan pencerede yürür (seçim adreste durur); yoksa kaydın kendi sayfası ya da Okut paneli açılır.
-export type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'uretime' | 'parca' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis';
-export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'uretime', 'parca', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis'];
+export type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'uretime' | 'parca' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis' | 'fazla';
+export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'uretime', 'parca', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis', 'fazla'];
 // Pencerenin adres parametreleri; pencere kapanınca hepsi silinir.
-export const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'fasonIsEmri', 'istek', 'bakiye', 'parcaEmri', 'verilecek', 'sekme', 'logoDurumu', 'malzeme'];
+export const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'fasonIsEmri', 'istek', 'bakiye', 'parcaEmri', 'verilecek', 'sekme', 'logoDurumu', 'malzeme', 'fazlaSatiri', 'fazlaIsi'];
 // 4638 D3: "Malzeme hazırla" pencere açmaz, emrin ilk adımı için istek açıp hazırlar (komut).
 // Karar bekleyen lot karantinadadır (kabul ya da karantina alanında, kullanılamaz); kullanıcı dilinde "Karantina".
 export const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ipucu: string }> = {
@@ -54,6 +54,7 @@ export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
   if (kaynak === 'toplama' && id !== null) return { yol: `/stok/hazirlik/${id}` };
   if (kaynak === 'teslim') return { panel: { sekme: 'al' } };
   if (kaynak === 'sayim-farki') return { pencere: 'sayim', ek: { sekme: 'onay' } };
+  if (kaynak === 'fazla') return { pencere: 'fazla', ek: { [alt === 'is' ? 'fazlaIsi' : 'fazlaSatiri']: s.anahtar.split(':')[2] ?? '' } };
   if (kaynak === 'defter') return { yol: '/stok/malzemeler?gorunum=defter' };
   if (kaynak !== 'pano') return null;
   if (alt === 'eksi' || alt === 'kritik') return { yol: `/stok/malzemeler?durum=${alt}` };
@@ -102,20 +103,22 @@ const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
   sayim: { ad: 'Sayım', simge: 'check' },
   uyari: { ad: 'Uyarı', simge: 'alert' },
   uretim: { ad: 'Emir', simge: 'gear' },
+  fazla: { ad: 'Fazla', simge: 'alert' },
 };
 
 // Çip sırası TUR'un sırasıdır; sözleşmedeki liste değer olarak ithal edilmez (istemciye zod girmesin).
 const IS_TURLERI = Object.keys(TUR) as IsTuru[];
 
-const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim' | 'rafa' | 'uretime' | 'parca'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
+const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim' | 'rafa' | 'uretime' | 'parca' | 'fazla'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
   sayim: 'Sayım ve düzeltme', 'seri-listeler': 'Seri listeler', istekler: 'Malzeme istekleri', deger: 'Stok değeri', belgeler: 'Malzeme fişleri ve Logo', akis: 'Malzeme akışı (refakat kartları)' };
 // `ac` verilirse pencere başka pencereye geçebilir (4682: rafa ya da üretime; üretime verilen lot teslim penceresinde seçili gelir).
-export function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, parcaEmri, verilecek = null, kapat, ac }: {
-  pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; bakiye: number | null; parcaEmri: number | null; verilecek?: string | null; kapat: () => void; ac?: (h: IsHedefi) => void;
+export function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, parcaEmri, verilecek = null, fazlaSatiri = null, fazlaIsi = null, kapat, ac }: {
+  pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; bakiye: number | null; parcaEmri: number | null; verilecek?: string | null; fazlaSatiri?: number | null; fazlaIsi?: number | null; kapat: () => void; ac?: (h: IsHedefi) => void;
 }) {
   const uretimeVerir = useIslem('stok.istek');
   if (pencere === 'teslim') return istek === null ? null : <IstekTeslimPenceresi id={istek} kapat={kapat} {...(bakiye === null ? {} : { lot: { bakiyeId: bakiye, enFazla: verilecek } })} />;
   if (pencere === 'rafa') return bakiye === null ? null : <RafaYerlestirPenceresi bakiyeId={bakiye} kapat={kapat} uretimeVer={ac && uretimeVerir ? () => ac({ pencere: 'uretime', ek: { bakiye: String(bakiye) } }) : undefined} />;
+  if (pencere === 'fazla') return fazlaSatiri === null && fazlaIsi === null ? null : <FazlaPenceresi hedef={fazlaSatiri === null ? { isEmriId: fazlaIsi! } : { siparisSatirId: fazlaSatiri }} kapat={kapat} />;
   if (pencere === 'parca') return bakiye === null || parcaEmri === null ? null : <ParcaHazirlaPenceresi bakiyeId={bakiye} emirId={parcaEmri} kapat={kapat} />;
   if (pencere === 'uretime') return bakiye === null || !ac ? null : <UretimeVerPenceresi bakiyeId={bakiye} kapat={kapat} teslimAc={(id, m) => ac({ pencere: 'teslim', ek: { istek: String(id), bakiye: String(bakiye), verilecek: m } })} />;
   return (
@@ -223,7 +226,7 @@ export function Isler() {
       </>}
       {hazirla.onayPenceresi}
       {sevkiyataBirak.pencere}
-      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} parcaEmri={sayi('parcaEmri')} verilecek={p.get('verilecek')} kapat={pencereyiKapat} ac={hedefeGit} />}
+      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} parcaEmri={sayi('parcaEmri')} verilecek={p.get('verilecek')} fazlaSatiri={sayi('fazlaSatiri')} fazlaIsi={sayi('fazlaIsi')} kapat={pencereyiKapat} ac={hedefeGit} />}
     </section>
   );
 }
@@ -238,6 +241,7 @@ const PANO: readonly { tur: IsTuru; baslik: string; alt: string; hep?: boolean; 
   { tur: 'teslim', baslik: 'Teslim', alt: 'Depoya geliyor' },
   { tur: 'sayim', baslik: 'Sayım', alt: 'Sayım ya da fark onayı', ton: 'uyari' },
   { tur: 'fason', baslik: 'Fason', alt: 'Gidecek ve dönecek', ton: 'uyari' },
+  { tur: 'fazla', baslik: 'Fazla', alt: 'Siparişten çok gelen', ton: 'uyari' },
   { tur: 'uyari', baslik: 'Uyarı', alt: 'Eksi, kritik, Logo', ton: 'hata' },
 ];
 function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hata: boolean; tur: IsTuru | ''; turSec: (t: IsTuru | '') => void }) {

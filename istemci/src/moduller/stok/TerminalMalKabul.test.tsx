@@ -7,7 +7,7 @@ import type { AcikSiparisSatirlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { DEPOCU, json, sunucuKur } from './test-ortak.tsx';
 import { BEKLEYEN_SAYFA_BOYU, TerminalMalKabul } from './disari.ts';
-import { donenEksigi, fasonDonusGovdesi, firmadaKalan } from './TerminalFasonDonusu.tsx';
+import { fasonDonusGovdesi, firmadaKalan } from './TerminalFasonDonusu.tsx';
 
 // 2013 a, 2027: terminaldeki mal kabul Stok'un kaydını yazar; stok.giris olmayan kişi listeyi de görmez.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -95,12 +95,8 @@ const FASON_ACIK: AcikSiparisSatirlariCevabi = { satirlar: [
 const IS = { isEmriId: 77, emirNo: 'ORN-UE-1', opNo: 40, adim: 'Kaplama', gonderilen: 60, donen: 10, hurda: 2, donenKart: { malzemeId: 960, kod: 'ORN-FL-K', ad: 'Flanş kaplamalı', birim: 'adet' }, statulu: false, donusYolu: 'gkk' as const };
 
 describe('fason dönüşü kuralları (3388 a)', () => {
-  it('kurallar: firmada kalan, fazla adet ve gövdeler', () => {
+  it('kurallar: firmada kalan ve gövdeler', () => {
     expect(firmadaKalan(IS)).toBe(48);
-    expect(donenEksigi('', 48)).toBe('Dönen adedi girin.');
-    expect(donenEksigi('49', 48)).toContain('en çok 48');
-    expect(donenEksigi('0', 48)).not.toBeNull();
-    expect(donenEksigi('48', 48)).toBeNull();
     const s = FASON_ACIK.satirlar[1]!;
     expect(fasonDonusGovdesi(s, 'dondu', IS, '12')).toEqual({ tur: 'satin_alma', satirlar: [{ malzemeId: 960, miktar: '12', parti: null, siparisSatirId: 41, fasonIsi: { isEmriId: 77 }, ambalaj: null }] });
     expect(fasonDonusGovdesi(s, 'donmedi', null, '')).toEqual({ tur: 'satin_alma', satirlar: [{ malzemeId: 950, miktar: '60.000', siparisSatirId: 41 }] });

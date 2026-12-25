@@ -40,7 +40,7 @@ function talep(id: string, no: string, status: PurchaseRequest['status'], kararl
       mode: 'single', quoteId: QA, reason: X, by: X, decidedAt: '2026-09-02', lessons: X,
       approvals: [{ id: ID(92), at: 2, by: '7', name: X, decision: status === 'approval' ? 'rejected' : 'approved', note: X }],
       orders: status === 'ordered' || status === 'received'
-        ? { [QA]: { orderNo: X, poNo: X, orderDate: '2026-09-02', expectedDate: '2026-09-04', excess: [{ item: X, qty: 1, unit: X }] } }
+        ? { [QA]: { orderNo: X, poNo: X, orderDate: '2026-09-02', expectedDate: '2026-09-04', excess: [{ satirId: 1, item: X, ozet: { istenen: '1', gerceklesen: '2', birim: X, fazla: '1', bildirilen: 0, durum: 'acik', kabul: null } }] } }
         : {},
       orderNo: X, poNo: X, orderDate: '2026-09-02',
     };

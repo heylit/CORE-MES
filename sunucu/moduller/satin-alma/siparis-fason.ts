@@ -3,7 +3,7 @@ import type { AcilisCevabi, SiparisFasonu } from '#paylasilan/sozlesme/satin-alm
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
-import { acikFasonAdimlari, fasondaAdet, fasonHareketleriGetir, fasonOzeti, fasonYoluOku, isEmriOzetleri, type FasonHareketiSatiri } from '../uretim-emirleri/disari.ts';
+import { acikFasonAdimlari, fasondaAdet, fasonGidisFazlalari, fasonHareketleriGetir, fasonOzeti, fasonYoluOku, isEmriOzetleri, type FasonHareketiSatiri } from '../uretim-emirleri/disari.ts';
 import { fasonSeferleri } from './kurallar.ts';
 import { fasonSiparisAdimlariOku, type FasonSiparisAdimi } from './sorgular.ts';
 
@@ -74,6 +74,7 @@ export async function siparisFasonlari(db: Db, talepId: string): Promise<Map<str
   const idler = [...new Set(adimlar.map((a) => a.isEmriId))];
   const { ozetler, durum } = await adimlariOku(db, idler);
   const kisiler = await kisiAdlari(db, [...new Set([...durum.values()].flatMap((d) => d.hareketler.map((h) => h.kisiId)))]);
+  const gidisFazlalari = await fasonGidisFazlalari(db, idler);
   const kabuller = kabulCozucu === null ? new Map<number, string>() : await kabulCozucu(db, idler);
   const yollar = new Map<number, Awaited<ReturnType<typeof fasonYoluOku>>>();
   for (const id of idler) {
@@ -90,10 +91,12 @@ export async function siparisFasonlari(db: Db, talepId: string): Promise<Map<str
       adimlar: l.map((a) => {
         const o = ozetler.get(a.isEmriId);
         const yol = yollar.get(a.isEmriId);
+        const fazla = gidisFazlalari.get(a.isEmriId);
         const sonraki = yol?.sonrakiFirmaId == null ? undefined : firmalar.get(yol.sonrakiFirmaId);
         return {
           isEmriId: a.isEmriId, emirNo: o?.emirNo || null, opNo: o?.opNo ?? null, ad: o?.ad ?? null, acik: durum.get(a.isEmriId)!.acik, siparisSayisi: a.siparisSayisi,
           teslimYeri: yol?.dogrudanSonrakiFirmaya ? sonraki ?? 'Sonraki firma' : null, kaynaktaMuayene: yol?.konanAdim === 'kaynakta',
+          ...(fazla === undefined ? {} : { gidisFazlasi: fazla }),
         };
       }),
       siparisAdedi: l.some((a) => a.siparisAdedi === null) ? null : l.reduce((t, a) => t + a.siparisAdedi!, 0),

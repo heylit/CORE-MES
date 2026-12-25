@@ -148,6 +148,17 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
       } finally { kapat(); document.body.innerHTML = ''; vi.useRealTimers(); }
     }
   });
+  it('4829: malın hepsi gelip bir kısmı iade edildiyse Beklenen teslim kartı geçmiş termine "Bugün" ya da gecikme yazmaz, yenisinin beklendiğini yazar', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-25T09:00:00+03:00'));
+    const s = TALEP.karar!.siparisler[0]!;
+    const { kok, kapat } = await siparisiAc({ talep: { ...TALEP, karar: { ...TALEP.karar!, siparisler: [{ ...s, satirlar: [
+      { ...s.satirlar[0]!, teslimAlinan: '7', iadeEdilen: '3', iadeBekleme: '2026-10-25' }, { ...s.satirlar[1]!, teslimAlinan: '4' }] }] } } });
+    try {
+      expect(kart(kok, 'Beklenen teslim').dataset.ton).toBeUndefined();
+      expect(altMetin(kok, 'Beklenen teslim')).toBe('İade edilenin yenisi bekleniyor');
+      expect(within(kok).getAllByText('İade edildi, 3 adet bekleniyor').length).toBeGreaterThan(0);
+    } finally { kapat(); vi.useRealTimers(); }
+  });
   it('4545: Ödeme kartı vade ve avansı tekliften okur: vadesiz teklif Peşin, avanssız teklif "avanssız"', async () => {
     const pesin: Talep = { ...TALEP, teklifler: [{ ...TALEP.teklifler[0]!, vadeGun: 0, avansYuzdesi: '20' }] };
     let a = await siparisiAc({ talep: pesin });
@@ -215,6 +226,27 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     expect([...bolum(kok).querySelectorAll('.sa-si-ozet > div')].at(-1)?.textContent).toBe('Gönderilecek6');
     for (const m of ['Adım kapandı; 4 adet dönmedi.', 'Henüz gidiş yok.']) expect(bolum(kok).textContent).toContain(m);
     expect(bolum(kok).textContent, 'fabrikaya dönen adımda siparişin teslim yeri yinelenmez').not.toContain('Teslim yeri');
+    kapat();
+  });
+
+  it('4827: gönderilebilenden fazla giden fason parça başlıkta rozet, sekmede sayıları ve onaylayanıyla; onayı yoksa kabul edildi yazmaz', async () => {
+    const adim = { emirNo: 'ORN-UE-1', opNo: 20, ad: null, acik: true, siparisSayisi: 1, teslimYeri: null, kaynaktaMuayene: false };
+    const fason: SiparisFasonu = {
+      adimlar: [
+        { ...adim, isEmriId: 77, gidisFazlasi: { gonderilebilir: 10, giden: 12, fazla: 2, onay: { kisiAd: '<b>ORN</b> Depocu', zaman: '2026-12-23T08:00:00.000Z' } } },
+        { ...adim, isEmriId: 78, opNo: 30, gidisFazlasi: { gonderilebilir: 4, giden: 5, fazla: 1, onay: null } }, { ...adim, isEmriId: 79, opNo: 40 },
+      ],
+      siparisAdedi: 10, giden: 17, donen: 0, hurda: 0, depoda: 0, firmada: 17, donmeyen: 0, hareketler: [],
+    };
+    const { kok, kapat } = await siparisiAc({ takip: { siparisler: [{ ...TAKIP.siparisler[0]!, fason }] } });
+    await vi.waitFor(() => expect([...kok.querySelectorAll('.sa-tek-bilgi .tc-rozet')].map((r) => r.textContent).filter((m) => m?.startsWith('Gidişte')))
+      .toEqual(['Gidişte fazla +2 adet, kabul edildi', 'Gidişte fazla +1 adet']));
+    fireEvent.click(sekme(kok, 'Fason gidiş ve dönüş'));
+    await vi.waitFor(() => expect(bolum(kok).dataset.spBolum).toBe('fason'));
+    expect([...bolum(kok).querySelectorAll('[data-sa-gidis-fazlasi]')].map((p) => p.textContent)).toEqual([
+      'Gidişte fazla +2 adet, kabul edildi ORN-UE-1 · OP 20: Gönderilebilen 10, giden 12. Onaylayan: <b>ORN</b> Depocu, 23.12.2026 11:00. Önceki adımın sayımı girilince kalkar.',
+      'Gidişte fazla +1 adet ORN-UE-1 · OP 30: Gönderilebilen 4, giden 5. Önceki adımın sayımı girilince kalkar.',
+    ]);
     kapat();
   });
 

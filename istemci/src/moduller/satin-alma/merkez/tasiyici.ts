@@ -74,9 +74,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
   // Teslim bilgisi stoktaki mal kabulden (SAT-38): bütün satırlar tam kabul edilince son kabul tarihi; kalite GKK'dan.
   const teslimTarihi = (x: SiparisCikisi): string => (x.teslimDurumu === 'tamam' ? x.satirlar.map((r) => r.sonTeslimTarihi ?? '').sort().at(-1) ?? '' : '');
   const tekSiparis = k?.mod === 'tek' ? siparisi(k.teklifId) : undefined;
-  const fazlasi = (x: SiparisCikisi): ExcessLine[] => x.satirlar.flatMap((r) => r.fazlaTeslim === null ? [] : [{
-    item: t.kalemler.find((i) => i.id === r.kalemId)?.ad ?? '', qty: Number(r.fazlaTeslim), unit: r.birim,
-  }]);
+  const fazlasi = (x: SiparisCikisi): ExcessLine[] => x.satirlar.flatMap((r) => (r.fazla == null ? [] : [{ satirId: r.id, item: t.kalemler.find((i) => i.id === r.kalemId)?.ad ?? '', ozet: r.fazla }]));
   const award: Award | null = k === null ? null : {
     mode: k.mod === 'tek' ? 'single' : 'split',
     quoteId: k.teklifId,
@@ -103,6 +101,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     } : {}),
     lines: k.siparisler.flatMap((x) => x.satirlar.map((r) => ({
       id: r.id, itemId: r.kalemId, quoteId: x.teklifId, qty: Number(r.miktar), unit: r.birim, received: r.teslimAlinan === null ? null : Number(r.teslimAlinan),
+      iade: r.iadeEdilen == null ? null : Number(r.iadeEdilen), iadeBekleme: r.iadeBekleme ?? null,
       parcaRevizyonu: r.parcaRevizyonu ?? null, expectedDate: r.beklenenTeslim ?? null, note: r.notlar ?? '',
       ...((o) => (o ? { malzeme: { kalite: o.kalite, durum: o.durum, islem: o.islem, olcu: o.olcu, aciklama: o.aciklama, ayrinti: o.ayrinti, kayitsiz: o.kayitsiz } } : {}))(
         t.siparisOzellikleri?.find((y) => y.kalemId === r.kalemId && y.teklifId === x.teklifId)),

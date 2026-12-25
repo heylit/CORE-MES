@@ -79,6 +79,8 @@ export { firmaSevkiOzeti } from './servis.ts';
 
 // Satış faturasına sevk seçimi (302 a, Finans): siparişin emirlerini taşıyan işler ve firmanın aldıkları; iptal edilenler `iptal: true` ile döner.
 export { siparisinSevkleri } from './servis.ts';
+// 4929: aynı okuma, satış satırları kilitlenerek (sipariş iptali).
+export { siparisinSevkleriniKilitle } from './servis.ts';
 // 3429-3 F4: emirsiz satış kalemi (sipariş kaynağı): sipariş değişince işe girmemiş kalem kaldırılır; işe girmiş kalem siparişte kilitlidir.
 export { sevkeBagliSiparisSatirlari, siparisDegistiYansit } from './servis.ts';
 export type { SiparisSevki } from './servis.ts';
@@ -133,3 +135,5 @@ export { type SevkIzi, type SevkIziIstegi, sevkIzleri } from './sevk-izi.ts';
 
 // 4707: fabrikanın haritadaki yeri; stok, dışarıda işi olan firmalarla birlikte döner.
 export { fabrikaKonumu } from './servis.ts';
+// 4827: satış satırının siparişten fazla sevke alınan özeti (sipariş akışı) ve fazlası olan siparişler (sipariş listesinin süzgeci, kablolama).
+export { fazlaliSiparisler, satisFazlaOzetleri } from './fazla.ts';

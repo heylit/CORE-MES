@@ -77,7 +77,7 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
         const c = await karar.iade(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not });
         soyle(`${oge.kayit.malKabulNo}: ${secili.ad.toLocaleLowerCase('tr')}${c.kayit.ncrNo === null ? '' : ` · ${c.kayit.ncrNo}`}`, 'ok');
       } else if (oge.tur === 'giris') {
-        const c = await karar.giris(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not });
+        const c = await karar.giris(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not, yenisi: gerekce.yenisi });
         soyle(`${oge.kayit.malKabulNo}: ${secili.ad.toLocaleLowerCase('tr')} · ${c.ncrNo} açıldı`, 'ok');
       } else {
         await karar.formOnayi(oge.kayit, secili.deger === 'onay', not);
@@ -98,7 +98,8 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
       {ozet.kapsam ? <p className="tc-kt-kapsam" role="note">{ozet.kapsam}</p> : null}
       {oge.tur === 'ilk' && ilkParcaPeriyodikBekliyor(oge.kayit) ? <p className="tc-ay1-soluk">{PERIYODIK_YERI}</p> : null}
       {gerekceAcik && secili ? (
-        <KararGerekcesi secenek={secili} ilkParca={oge.tur === 'ilk'} kusurlar={kusurlar} gerekce={gerekce} degistir={gerekceYaz} />
+        <KararGerekcesi secenek={secili} ilkParca={oge.tur === 'ilk'} kusurlar={kusurlar} gerekce={gerekce} degistir={gerekceYaz}
+          iade={oge.tur === 'giris' && secili.deger === 'red' && oge.kayit.iadeLotu ? { lot: oge.kayit.iadeLotu, hatali: oge.kayit.hataliMiktar ?? '0' } : null} />
       ) : (
         <div className="tc-kt-kararlar" role="radiogroup" aria-label="Karar">
           {secenekler.map((s) => (

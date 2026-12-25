@@ -297,11 +297,15 @@ describe('stok: kesirli birimde parça parça fason (gerçek PostgreSQL)', () =>
     await donusYazildi(x, 1);
     await kapat(x, 9);
   });
-  test('K12: firmada gerçekten sekiz parçalık stok varken dokuz yazılırsa sekiz döner, dokuzuncu reddedilir', async () => {
+  test('K12: firmada gerçekten sekiz parçalık stok varken dokuz yazılırsa sorulur (4827); onaylanınca sekiz döner, dokuzuncu reddedilir', async () => {
     const x = await hazir();
     await gidis(x, 9);
     await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 2.667 WHERE malzeme_id = $1 AND miktar = 3', [x.k.ham]);
-    assert.equal((await donus(x, 9)).durum, 200);
+    const soru = await donus(x, 9);
+    assert.equal(soru.durum, 409);
+    assert.match(JSON.stringify(soru.govde), /"islenecek":8,"fazla":0,"tasinmamis":1/);
+    assert.equal(await donen(x), 0, 'onaysız hiçbir şey yazılmaz');
+    assert.equal((await donus(x, 9, { fasonIsi: { isEmriId: x.isEmriId, tasinmamisOnayi: 1 } })).durum, 200);
     assert.equal(await donen(x), 8);
     assert.equal((await donus(x, 1)).durum, 400);
   });
