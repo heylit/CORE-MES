@@ -49,7 +49,8 @@ async function isleriBul(db: Db, simdi: Date): Promise<Is[]> {
 
 // SmartES'teki var olan satıra adet ve kapanış yazar. Bütün satırlar tek okumadan: en eski iş emri tarihinden bugüne (tarihi bilinmeyen 30 gün önce sayılır).
 // Döner: SmartES'e ulaşıldı mı. Ulaşılamadıysa tur durur; öteki satırlar da aynı nedenle gitmezdi.
-export interface SatirIsi extends SatirIstegi { smartesId: number; yer: Pick<AynaYeri, 'no' | 'silindi' | 'ayniNo'> | undefined }
+// ac: kapanis null iken pasif satır da yazılır, yani yeniden açılır; bitmiş satır açılmaz.
+export interface SatirIsi extends SatirIstegi { ac?: boolean; smartesId: number; yer: Pick<AynaYeri, 'no' | 'silindi' | 'ayniNo'> | undefined }
 export type SatirSonucu = { hata: string | null; kapali?: SatirKapanisi; ulasildi: boolean };
 export function satirGondericisi(istemci: SmartesIstemcisi, o: TurOrtami, tarihler: readonly (Date | null)[]): (is: SatirIsi) => Promise<SatirSonucu> {
   let stoklar: SmartesStoklari | string | null = null;
@@ -78,7 +79,7 @@ export function satirGondericisi(istemci: SmartesIstemcisi, o: TurOrtami, tarihl
     if (satirlar.length > 1) return ret(SATIR_COK);
     const satir = satirlar[0];
     if (satir === undefined || satir.smartesId !== is.smartesId) return ret(SATIR_YOK);
-    if (satir.bitti || satir.pasif) return is.kapanis === null ? ret(SATIR_KAPALI) : { hata: null, kapali: satir.bitti ? 'bitti' : 'pasif', ulasildi: true };
+    if (satir.bitti || (satir.pasif && !(is.ac === true && is.kapanis === null))) return is.kapanis === null ? ret(SATIR_KAPALI) : { hata: null, kapali: satir.bitti ? 'bitti' : 'pasif', ulasildi: true };
     if (satirProjeIdsi(satir.ham) !== null) projeler ??= { liste: await smartesProjeleri(istemci, simdi) };
     const p = satirParametreleri({ satir: satir.ham, no, semaSutunlari: r.deger.semaSutunlari ?? [], stoklar, projeler: projeler === null ? new Map() : projeler.liste }, is);
     if (typeof p === 'string') return ret(p);

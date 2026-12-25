@@ -670,8 +670,9 @@ export function gonderimEylemi(
 // 3346: üretim emrinde SmartES gönderim rozeti. Adım SmartES'e gidiyorsa izi (smartes_giden) durumunu verir; izi yoksa gidecek mi bakılır.
 // "—" (durum null) nedenini taşır: istasyonun SmartES eşlemesi yok, adım gönderilecek durumda değil (taslak, bitmiş, fason) ya da bağlantı kapalı.
 export type SmartesRozetDurumu = 'gonderildi' | 'gonderilmedi' | 'degisti' | 'pasif' | 'sirada' | 'yeniden-denenecek' | 'guncelleme-bekliyor' | 'proje-bekliyor' | 'durdu' | 'kopuk' | 'acik-kaldi';
-// 5099: sorun: elle eşlemenin sayımı durduran nedeni; acik: eşlenen kayıt SmartES'te açık; kopanNo: bağı koparılmış kaydın numarası.
-export interface BagHali { sorun: string | null; acik: boolean; kopanNo: string | null }
+// 5099: sorun: elle eşlemenin sayımı durduran nedeni; acik: eşlenen kayıt SmartES'te açık; kopanNo: bağı koparılmış kaydın numarası;
+// kapatma: süren pasife alma ya da silmenin metni; pasif: kişi pasife aldı ve yeniden göndermedi.
+export interface BagHali { sorun: string | null; acik: boolean; kopanNo: string | null; kapatma: string | null; pasif: boolean }
 // 4664: daha önce kabul edilmiş (özeti olan) iş emri SmartES'te vardır; gidemeyen yalnız son değişikliktir. Kendiliğinden yinelenen adım
 // "Güncelleme bekliyor" olur; duran adım "Durdu" kalır (eylem ister), ikisinde de açıklama bu önekle başlar.
 export const GUNCELLEME_ONEKI = 'İş emri SmartES\'te var, son değişiklik gitmedi: ';
@@ -689,6 +690,8 @@ export function adimRozeti(a: {
 }): AdimRozeti {
   const g = a.giden;
   const bag = a.bag ?? null;
+  if (bag?.kapatma != null) return { durum: 'sirada', gonderilmez: null, smartesNo: g?.smartesIsEmriNo ?? bag.kopanNo, neden: bag.kapatma };
+  if (g !== null && bag?.pasif === true && a.elle?.istek !== true) return { durum: 'pasif', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: null };
   if (g !== null && a.gidecek && bag?.sorun != null) return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(bag.sorun) };
   // Elle eşlenen kaydı CORE kapatmaz: adım bitince ya da iptal edilince kişi SmartES'te kapatır.
   if (g !== null && !a.gidecek && bag?.acik === true) return { durum: 'acik-kaldi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: 'Kayıt SmartES\'te açık kaldı; elle eşlendiği için orada kapatılır' };

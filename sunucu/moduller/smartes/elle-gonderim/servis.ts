@@ -11,6 +11,8 @@ import { smartesTarihi } from '../soap.ts';
 import { adimGidebilirMi, anaFarkVar, elleMi, GONDERIM_KIPI_AYARI, gonderimFarklari, type GonderimFarki } from './kurallar.ts';
 import { KOPAN_ACIK, numaraBaskasindaIletisi } from '../elle-esleme/kurallar.ts';
 import { kopukBaglar, numarasiBaskasinda } from '../elle-esleme/sorgular.ts';
+import { SURUYOR } from '../kapatma/kurallar.ts';
+import { acikKapatmalar } from '../kapatma/sorgular.ts';
 import { acikIstekler, denemeyiSifirla, istekYaz } from './sorgular.ts';
 
 type Adim = SmartesGonderimOnizlemesi['adimlar'][number];
@@ -61,8 +63,11 @@ async function adimHalleri(db: Db, emirIdleri: readonly number[], simdi: Date): 
   const nolar = new Map([...adaylar.values()].map((i) => [i.isEmriId, smartesIsEmriNo(i.emirNo, i.opNo)]));
   const cakisan = await numarasiBaskasinda(db, [...nolar].map(([isEmriId, no]) => ({ isEmriId, no })));
   const kopuk = await kopukBaglar(db, idler);
-  // Yalnız CORE numarasıyla yeni kayıt açacak adımda: numara SmartES'te başka kaydı değiştirirdi.
+  const kapatilan = new Map((await acikKapatmalar(db, idler)).map((k) => [k.isEmriId, SURUYOR[k.islem]]));
+  // Numara denetimi yalnız CORE numarasıyla yeni kayıt açacak adımda: numara SmartES'te başka kaydı değiştirirdi.
   const engel = (id: number): string | null => {
+    const suren = kapatilan.get(id);
+    if (suren !== undefined) return suren;
     const no = nolar.get(id);
     if (no === undefined || gidenler.get(id)?.ozet != null) return null;
     const k = kopuk.get(id);

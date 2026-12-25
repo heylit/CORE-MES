@@ -3,7 +3,7 @@ import type { GonderimFarki } from './kurallar.ts';
 
 export async function acikIstekler(db: Db, isEmirleri?: readonly number[]): Promise<Set<number>> {
   const r = await db.sorgu<{ id: number }>(
-    `SELECT is_emri_id AS id FROM smartes_istek WHERE durum = 'bekliyor' AND ($1::int[] IS NULL OR is_emri_id = ANY($1::int[]))`, [isEmirleri ?? null]);
+    `SELECT is_emri_id AS id FROM smartes_istek WHERE durum = 'bekliyor' AND islem = 'gonder' AND ($1::int[] IS NULL OR is_emri_id = ANY($1::int[]))`, [isEmirleri ?? null]);
   return new Set(r.map((x) => x.id));
 }
 
@@ -19,7 +19,7 @@ export async function istekYaz(db: Db, isEmirleri: readonly number[], kisiId: nu
 export async function istekKapat(db: Db, isEmirleri: readonly number[], sonuc: { durum: 'tamam' } | { durum: 'hata' | 'dustu'; ileti: string }, zaman: Date): Promise<void> {
   if (isEmirleri.length === 0) return;
   await db.sorgu(
-    `UPDATE smartes_istek SET durum = $2, ileti = $3, kapanma = $4 WHERE is_emri_id = ANY($1::int[]) AND durum = 'bekliyor'`,
+    `UPDATE smartes_istek SET durum = $2, ileti = $3, kapanma = $4 WHERE is_emri_id = ANY($1::int[]) AND durum = 'bekliyor' AND islem = 'gonder'`,
     [isEmirleri, sonuc.durum, sonuc.durum === 'tamam' ? null : sonuc.ileti, zaman]);
 }
 
