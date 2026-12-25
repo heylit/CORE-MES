@@ -233,11 +233,12 @@ const KULLANILAMAYAN_SQL = `WITH k AS (
          FROM (${EMIRLI_AKIS_SQL}) a
         WHERE (SELECT count(*) FROM k WHERE k.emir IS NULL) > 0 AND a.id IS NOT NULL AND a.statu IS NOT NULL GROUP BY 1, 2, 3, 4) g),
      x AS (
-       SELECT k.malzeme, k.statu, k.parti, k.emir, k.kapali, k.kapali AS m FROM k WHERE k.emir = ANY($2::int[])
+       SELECT k.malzeme, k.statu, k.parti, k.emir, k.kapali, k.kapali AS m FROM k WHERE k.emir IS NOT NULL AND ($2::int[] IS NULL OR k.emir = ANY($2::int[]))
        UNION ALL
        SELECT k.malzeme, k.statu, k.parti, n.emir, k.kapali, LEAST(k.kapali, GREATEST(n.kapali, LEAST(n.hepsi - k.acik, k.kapali - n.yazili + GREATEST(n.kapali, 0))))
-         FROM k JOIN n ON n.malzeme = k.malzeme AND n.statu = k.statu AND n.parti IS NOT DISTINCT FROM k.parti WHERE k.emir IS NULL AND n.emir = ANY($2::int[]))`;
-export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<EmirKullanilamayani[]> =>
+         FROM k JOIN n ON n.malzeme = k.malzeme AND n.statu = k.statu AND n.parti IS NOT DISTINCT FROM k.parti WHERE k.emir IS NULL AND ($2::int[] IS NULL OR n.emir = ANY($2::int[])))`;
+// emirler null: malzemelerin bütün emirleri.
+export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[], emirler: readonly number[] | null): Promise<EmirKullanilamayani[]> =>
   db.sorgu(
     `${KULLANILAMAYAN_SQL}
      SELECT x.malzeme AS "malzemeId", x.statu AS "statuId", x.emir AS "uretimEmriId", sum(x.m)::text AS miktar FROM x
