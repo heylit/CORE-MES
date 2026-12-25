@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import type { LogoRozetCevabi, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
+import type { LogodakiDurum, LogodakiHal, LogoRozetCevabi, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
 import { api } from '../veri/api.ts';
+import { zamanMetni } from '../veri/zaman-metni.ts';
 import type { RozetTonu } from './Rozet.tsx';
 import { AyrintiliRozet } from './AyrintiliRozet.tsx';
 import './logo-rozeti.css';
@@ -13,7 +14,23 @@ export const LOGO_DURUM_ADI: Record<LogoRozetDurumu, string> = {
 export const LOGO_DURUM_TONU: Record<LogoRozetDurumu, RozetTonu> = {
   logoda: 'tamam', sirada: 'pasif', 'yeniden-denenecek': 'uyari', 'kart-bekliyor': 'bilgi', 'proje-bekliyor': 'bilgi', durdu: 'hata', gonderilmeyecek: 'pasif',
 };
+// 4635: Logo'daki belgenin son okunan hali; "Logo'da" rozetinin yerine yazılır. Satış siparişi ve teklifinde dolar.
+const LOGODAKI_HAL: Record<LogodakiHal, { ad: string; kisa: string; ton: RozetTonu }> = {
+  acik: { ad: 'Logo\'da açık', kisa: 'Açık', ton: 'tamam' }, kismi: { ad: 'Logo\'da kısmi sevk', kisa: 'Kısmi sevk', ton: 'bilgi' }, kapandi: { ad: 'Logo\'da kapandı', kisa: 'Kapandı', ton: 'tamam' },
+  iptal: { ad: 'Logo\'da iptal', kisa: 'İptal', ton: 'pasif' }, yok: { ad: 'Logo\'da silinmiş', kisa: 'Silinmiş', ton: 'pasif' }, oneri: { ad: 'Logo\'da öneri', kisa: 'Öneri', ton: 'bilgi' },
+  'sevk-edilemez': { ad: 'Logo\'da sevk edilemez', kisa: 'Sevk edilemez', ton: 'uyari' }, 'teklif-oneri': { ad: 'Logo\'da öneri', kisa: 'Öneri', ton: 'bilgi' },
+  'onay-bekliyor': { ad: 'Logo\'da onay bekliyor', kisa: 'Onay bekliyor', ton: 'bilgi' }, onaylanmadi: { ad: 'Logo\'da onaylanmadı', kisa: 'Onaylanmadı', ton: 'pasif' }, onaylandi: { ad: 'Logo\'da onaylandı', kisa: 'Onaylandı', ton: 'tamam' },
+};
+// Karar ya da sevk bekleyen hal bitmiş gibi okunmasın: rozette onay işareti yok.
+const BEKLEYEN_HAL: ReadonlySet<LogodakiHal> = new Set(['oneri', 'sevk-edilemez', 'teklif-oneri', 'onay-bekliyor']);
 export type LogoRozetBilgisi = LogoRozetCevabi['durumlar'][number];
+export const logoRozetAdi = (b: LogoRozetBilgisi): string => (b.durum === 'logoda' && b.logodaki ? LOGODAKI_HAL[b.logodaki.hal].ad : LOGO_DURUM_ADI[b.durum]);
+const logodakiAyrinti = (d: LogodakiDurum | null): string[] => (d === null ? ['Logo\'daki hali bilinmiyor.'] : [
+  ...(d.farkli ? ['CORE\'daki durumdan farklı.'] : []),
+  ...(d.oneri > 0 ? [`${String(d.oneri)} satır öneri.`] : []),
+  ...(d.sevkEdilemez > 0 ? [`${String(d.sevkEdilemez)} satır sevk edilemez.`] : []),
+  ...(d.okuma === null ? [] : [`Son okuma ${zamanMetni(d.okuma)}; Logo'da sonradan değişmiş olabilir.`]),
+]);
 const GONDERILMEZ = 'Logo\'ya gönderilmez';
 
 // Görünen satırların rozeti tek istekle gelir (en çok 200 kimlik; liste sayfası bunun altındadır). Okunamazsa `hata` döner,
@@ -31,16 +48,20 @@ export function useLogoRozetleri(tur: LogoRozetTuru, idler: readonly number[], e
 }
 
 // Listede rozet; ayrıntı başlığında `baslik` ile "Logo: Durdu" biçimi (yalnız "Durdu" belgenin kendi durumu gibi okunur).
-export function LogoRozeti({ bilgi, hata = false, baslik = false }: { bilgi: LogoRozetBilgisi | null; hata?: boolean; baslik?: boolean }) {
+// `kisa`: sütunun adı zaten "Logo"; Logo'daki hal "Logo'da" önekini almaz.
+export function LogoRozeti({ bilgi, hata = false, baslik = false, kisa = false }: { bilgi: LogoRozetBilgisi | null; hata?: boolean; baslik?: boolean; kisa?: boolean }) {
   if (hata) return <span className="tc-logo-rozet-yok">Okunamadı</span>;
   if (bilgi === null) return baslik ? null : <span className="tc-logo-rozet-yok" title={GONDERILMEZ} aria-label={GONDERILMEZ}>—</span>;
-  const ad = LOGO_DURUM_ADI[bilgi.durum];
-  const ipucu = bilgi.durum === 'logoda' ? (bilgi.kayitNo !== null ? `Logo kayıt ${bilgi.kayitNo}` : undefined) : (bilgi.neden ?? undefined);
-  const simge = bilgi.durum === 'logoda' ? 'check' : bilgi.durum === 'durdu' ? 'alert' : undefined;
+  const logodaki = bilgi.durum === 'logoda' ? bilgi.logodaki ?? null : null;
+  const ad = kisa && logodaki !== null ? LOGODAKI_HAL[logodaki.hal].kisa : logoRozetAdi(bilgi);
+  const satirlar = [...(bilgi.logodaki === undefined ? [] : logodakiAyrinti(logodaki)), ...(bilgi.kayitNo === null ? [] : [`Logo kayıt ${bilgi.kayitNo}`])];
+  const ipucu = bilgi.durum === 'logoda' ? satirlar.join(' ') : bilgi.neden;
+  const ton = logodaki === null ? LOGO_DURUM_TONU[bilgi.durum] : logodaki.farkli ? 'uyari' : LOGODAKI_HAL[logodaki.hal].ton;
+  const simge = bilgi.durum === 'logoda' ? (logodaki === null ? 'check' : logodaki.farkli ? 'alert' : BEKLEYEN_HAL.has(logodaki.hal) ? undefined : 'check') : bilgi.durum === 'durdu' ? 'alert' : undefined;
   // 4468: neden ekranda yazılmaz (satırı uzatır); rozete basınca açılır, dokunmatikte de okunur.
   return (
     <span className="tc-logo-rozet">
-      <AyrintiliRozet ton={LOGO_DURUM_TONU[bilgi.durum]} metin={baslik && bilgi.durum !== 'logoda' && bilgi.durum !== 'gonderilmeyecek' ? `Logo: ${ad}` : ad}
+      <AyrintiliRozet ton={ton} metin={baslik && bilgi.durum !== 'logoda' && bilgi.durum !== 'gonderilmeyecek' ? `Logo: ${ad}` : ad}
         baslik="Logo durumu" {...(simge ? { simge } : {})} {...(ipucu ? { ayrinti: ipucu } : {})} />
     </span>
   );
@@ -50,7 +71,7 @@ export function LogoRozeti({ bilgi, hata = false, baslik = false }: { bilgi: Log
 export function LogoRozetHucresi({ bilgi, hata }: { bilgi: LogoRozetBilgisi | null; hata: boolean }) {
   return (
     <span className="tc-logo-rozet-hucre">
-      <LogoRozeti bilgi={bilgi} hata={hata} />
+      <LogoRozeti bilgi={bilgi} hata={hata} kisa />
     </span>
   );
 }

@@ -3,7 +3,7 @@ import { listeCevapSemasi } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { tarihSemasi } from '../zaman.ts';
 import { LOGO_OTOMATIK_ALMA_TURLERI, logoAynaKalemi } from './logo.ts';
-import { siparisListeSatiriSemasi, siparisListesiSorgusu, teklifListesiSorgusu, teklifSemasi } from './siparisler.ts';
+import { satisProjesiOzetiSemasi, siparisListeSatiriSemasi, siparisListesiSorgusu, teklifListesiSorgusu, teklifSemasi } from './siparisler.ts';
 
 // 4763 S2: satış siparişleri tek listede. "core" gerçek siparişdir; "logo" eksiği yüzünden henüz sipariş olmamış, ayrılmış CORE numarasıyla
 // bekleyen Logo belgesidir (stok, plan ve sevkiyat onu okumaz). Senkron açılmadan önceki tarihli belge listede yoktur, yalnız sayısı gelir.
@@ -53,7 +53,10 @@ export type LogoBekleyenBelge = z.output<typeof logoBekleyenBelgeSemasi>;
 
 export const SIPARIS_KUMELERI = ['eksik', 'oneri', 'cift-sayim'] as const;
 export type SiparisKumesi = (typeof SIPARIS_KUMELERI)[number];
-export const birlesikSiparisSorgusu = siparisListesiSorgusu.omit({ malzemeNo: true }).extend({ kume: z.enum(SIPARIS_KUMELERI).optional() });
+// 5050: listenin kaynak süzgeci. "logo" Logo'dan alınanlar ile sipariş ya da teklif olmayı bekleyen Logo belgeleri, "core" CORE'da açılanlardır.
+export const KAYIT_KAYNAKLARI = ['core', 'logo'] as const;
+export type KayitKaynagi = (typeof KAYIT_KAYNAKLARI)[number];
+export const birlesikSiparisSorgusu = siparisListesiSorgusu.omit({ malzemeNo: true }).extend({ kume: z.enum(SIPARIS_KUMELERI).optional(), kaynak: z.enum(KAYIT_KAYNAKLARI).optional() });
 export type BirlesikSiparisSuzgeci = z.output<typeof birlesikSiparisSorgusu>;
 
 export const birlesikSiparisSatiriSemasi = z.discriminatedUnion('kaynak', [
@@ -71,10 +74,36 @@ export type BirlesikSiparisCevabi = z.output<typeof birlesikSiparisCevabi>;
 // 4763 S6: teklifler ile henüz teklif olmamış Logo teklifleri tek listede. Logo'da teklifin öneri hâli ayrıca süzülmez.
 export const TEKLIF_KUMELERI = ['eksik', 'cift-sayim'] as const;
 export type TeklifKumesi = (typeof TEKLIF_KUMELERI)[number];
-export const birlesikTeklifSorgusu = teklifListesiSorgusu.omit({ malzemeNo: true }).extend({ kume: z.enum(TEKLIF_KUMELERI).optional() });
+export const birlesikTeklifSorgusu = teklifListesiSorgusu.omit({ malzemeNo: true }).extend({ kume: z.enum(TEKLIF_KUMELERI).optional(), kaynak: z.enum(KAYIT_KAYNAKLARI).optional() });
 export type BirlesikTeklifSuzgeci = z.output<typeof birlesikTeklifSorgusu>;
+// 5045: teklif satırının geçerli kalemleri (kabul edilen, yoksa son sürümünki), tutarı ve bağlı belgelerinin numaraları. Alanları taşımayan
+// eski sabit cevaplar (ekran testleri) boş sayılır; sunucu her zaman yazar.
+export const teklifListeKalemiSemasi = z.object({
+  id: z.number().int(),
+  sira: z.number().int(),
+  // Kartsız kalemde null; o kalemi tanımı anlatır.
+  malzemeKodu: z.string().nullable(),
+  malzemeAdi: z.string().nullable(),
+  tanim: z.string(),
+  birim: z.string().nullable(),
+  miktar: ondalikMetinSemasi,
+  siparisBirimi: z.object({ ad: z.string(), miktar: ondalikMetinSemasi }).nullable(),
+  proje: satisProjesiOzetiSemasi.nullable(),
+});
+export type TeklifListeKalemi = z.output<typeof teklifListeKalemiSemasi>;
+export const teklifListeSatiriSemasi = teklifSemasi.extend({
+  kalemler: z.array(teklifListeKalemiSemasi).optional(),
+  // KDV hariç, iskontolu; hangi sürümün tutarı olduğu tutarSurumNo'dadır. Sürümsüz teklifte ve fiyatı görmeyene null.
+  tutar: ondalikMetinSemasi.nullable().optional(),
+  tutarSurumNo: z.number().int().nullable().optional(),
+  musteriRfqNo: z.string().nullable().optional(),
+  siparisNo: z.string().nullable().optional(),
+  musteriSiparisNo: z.string().nullable().optional(),
+  logodanAlindi: z.boolean().optional(),
+});
+export type TeklifListeSatiri = z.output<typeof teklifListeSatiriSemasi>;
 export const birlesikTeklifSatiriSemasi = z.discriminatedUnion('kaynak', [
-  teklifSemasi.extend({ kaynak: z.literal('core'), eksik: logoEksigiSemasi.nullable() }),
+  teklifListeSatiriSemasi.extend({ kaynak: z.literal('core'), eksik: logoEksigiSemasi.nullable() }),
   logoBekleyenBelgeSemasi.extend({ kaynak: z.literal('logo') }),
 ]);
 export type BirlesikTeklifSatiri = z.output<typeof birlesikTeklifSatiriSemasi>;

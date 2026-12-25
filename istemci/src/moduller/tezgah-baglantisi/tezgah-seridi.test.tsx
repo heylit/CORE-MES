@@ -107,8 +107,20 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
     await waitFor(() => expect(serit()?.textContent).toContain('Fark−2'));
     expect(screen.queryByRole('button')).toBeNull();
   });
+  it('5113: okuma kesikken uyarısı kapalıysa şerit çizilmez; okuma gelince döner', async () => {
+    let cevap: MakineSeridiCevabi = { ...CALISAN, eski: true, okunduSn: 259020, okumaUyarisi: false };
+    const { cizildi, istemci } = ac(() => cevap, { isEmriId: 7, iyiYaz: () => true });
+    await cizildi();
+    expect(serit()).toBeNull();
+    cevap = { ...CALISAN, durum: 'baglanti-yok', okumaUyarisi: false };
+    await act(async () => { await istemci.refetchQueries(); });
+    expect(serit()).toBeNull();
+    cevap = CALISAN;
+    await act(async () => { await istemci.refetchQueries(); });
+    await waitFor(() => expect(serit()?.textContent).toContain('Çalışıyor'));
+  });
   it('okuma eskidiyse ya da bağlantı yoksa son okuma ve "sayım terminalden sürer"; düğme yok', async () => {
-    ac({ ...CALISAN, eski: true, okunduSn: 125, fark: 3, yazilabilir: true }, { isEmriId: 7, iyiYaz: () => true });
+    ac({ ...CALISAN, eski: true, okumaUyarisi: true, okunduSn: 125, fark: 3, yazilabilir: true }, { isEmriId: 7, iyiYaz: () => true });
     await waitFor(() => expect(serit()?.textContent).toContain('Son okuma 2 dk önce'));
     expect(serit()?.textContent).toContain('Sayım terminalden sürer');
     expect(serit()?.getAttribute('data-ton')).toBe('idle');
@@ -251,7 +263,7 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
       [{ ...CALISAN, fark: -2, dusulebilir: false }, { isEmriId: 7, ...dus }, 'Fark−2'],
       [{ ...CALISAN, fark: -2, dusulebilir: true }, { isEmriId: 8, ...dus }, 'Fark−2'],
       [{ ...CALISAN, fark: -2, dusulebilir: true }, { isEmriId: 7, ...dus, bekleyenAdet: 1 }, 'Fark−3'],
-      [{ ...CALISAN, fark: -2, dusulebilir: true, eski: true }, { isEmriId: 7, ...dus }, 'Sayım terminalden sürer'],
+      [{ ...CALISAN, fark: -2, dusulebilir: true, eski: true, okumaUyarisi: true }, { isEmriId: 7, ...dus }, 'Sayım terminalden sürer'],
       [{ ...CALISAN, fark: -2, dusulebilir: true }, { isEmriId: 7, duzeltebilir: true }, 'Fark−2'],
     ] as const) {
       ac(cevap, ek);
@@ -289,7 +301,7 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
       [DURAN, { isEmriId: 7, durusSorusu: soru({ sorulur: false }) }],
       [DURAN, { isEmriId: 8, durusSorusu: soru() }],
       [DURAN, { isEmriId: null, durusSorusu: soru() }],
-      [{ ...DURAN, eski: true }, { isEmriId: 7, durusSorusu: soru() }],
+      [{ ...DURAN, eski: true, okumaUyarisi: true }, { isEmriId: 7, durusSorusu: soru() }],
       [{ ...DURAN, durus: null }, { isEmriId: 7, durusSorusu: soru() }],
       [DURAN, { isEmriId: 7 }],
     ] as const) {
@@ -313,7 +325,7 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
       [CALISAN, { isEmriId: 7, durusSorusu: soru({ sorulur: false }) }],
       [{ ...CALISAN, durumSn: 29 }, { isEmriId: 7, durusSorusu: soru({ sorulur: false, surdur: vi.fn() }) }],
       [CALISAN, { isEmriId: 8, durusSorusu: soru({ sorulur: false, surdur: vi.fn() }) }],
-      [{ ...CALISAN, eski: true }, { isEmriId: 7, durusSorusu: soru({ sorulur: false, surdur: vi.fn() }) }],
+      [{ ...CALISAN, eski: true, okumaUyarisi: true }, { isEmriId: 7, durusSorusu: soru({ sorulur: false, surdur: vi.fn() }) }],
       [{ ...DURAN, durus: null }, { isEmriId: 7, durusSorusu: soru({ sorulur: false, surdur: vi.fn() }) }],
     ] as const) {
       const { cizildi } = ac(cevap, ek);
@@ -340,7 +352,7 @@ describe('Üretim Terminali tezgâh şeridi (kart 4399)', () => {
       [{ ...uzun, durus: { ...uzun.durus, sn: DURUS_CAGRI_SN - 1 } }, 7, true],
       [uzun, 7, false],
       [uzun, 8, true],
-      [{ ...uzun, eski: true }, 7, true],
+      [{ ...uzun, eski: true, okumaUyarisi: true }, 7, true],
     ] as const) {
       const cagir = vi.fn();
       const { cizildi } = ac(cevap, { isEmriId, durusSorusu: soru({ sorulur, cagir }) });

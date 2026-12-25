@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { LogoRozetCevabi } from '#paylasilan/sozlesme/logo.ts';
+import type { LogodakiSatirlarCevabi, LogoRozetCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -175,10 +175,10 @@ describe('Logo rozet ucu (3344, gerçek PostgreSQL)', () => {
     assert.deepEqual(t.govde.durumlar, [
       { id: a, durum: 'sirada', kayitNo: null, neden: null, elle: false },
       { id: b, durum: 'durdu', kayitNo: null, neden: 'Deneme ret', elle: false },
-      { id: c, durum: 'logoda', kayitNo: '9003', neden: null, elle: false },
+      { id: c, durum: 'logoda', kayitNo: '9003', neden: null, elle: false, logodaki: null },
     ]);
     const s = await oku('rz-satis', `tur=satis-siparisi&id=${String(sip)},${String(b)}`);
-    assert.deepEqual(s.govde.durumlar, [{ id: sip, durum: 'logoda', kayitNo: '9004', neden: null, elle: false }]);
+    assert.deepEqual(s.govde.durumlar, [{ id: sip, durum: 'logoda', kayitNo: '9004', neden: null, elle: false, logodaki: null }]);
   });
 
   test('RZ-6 teklifi Logo\'ya gitmediği için sırada bekleyen satış siparişinin rozeti teklifin nedenini taşır; Logo sırası olmayan sipariş boş kalır', async () => {
@@ -243,7 +243,7 @@ describe('Logo rozet ucu (3344, gerçek PostgreSQL)', () => {
     assert.deepEqual([...r.govde.durumlar].sort((x, y) => x.id - y.id), [
       { id: sDurdu, durum: 'sirada', kayitNo: null, neden: `Teklif ${durdu.no} Logo'ya gitmedi: Deneme ret`, elle: false },
       { id: sSirada, durum: 'sirada', kayitNo: null, neden: `Teklif ${sirada.no} Logo'ya gitmedi: sırada`, elle: false },
-      { id: sGidenSiz, durum: 'logoda', kayitNo: '9103', neden: null, elle: false },
+      { id: sGidenSiz, durum: 'logoda', kayitNo: '9103', neden: null, elle: false, logodaki: null },
       { id: sKurYok, durum: 'sirada', kayitNo: null, neden: `Teklif ${kurYok.no} Logo'ya gitmedi: USD için 2026-11-17 kuru Finans'ta yok.`, elle: false },
       { id: sSurum2, durum: 'sirada', kayitNo: null, neden: `Teklif ${surumlu.no}-R2 Logo'ya gitmedi: Ret 2`, elle: false },
       { id: sCok, durum: 'sirada', kayitNo: null, neden: `Teklif ${cokSira.no}-R2 Logo'ya gitmedi: Ret çok`, elle: false },
@@ -285,6 +285,74 @@ describe('Logo rozet ucu (3344, gerçek PostgreSQL)', () => {
       { id: otomatik, durum: 'logoda', kayitNo: '9102', neden: "Logo'dan alındı (otomatik)", elle: false },
     ]);
     assert.equal((await oku('rz-satis', `tur=talep&id=${String(sirada)}`)).durum, 403);
+  });
+
+  // 4635 D3-D4: Logo'daki hal aynadan okunur; rozetin gösterdiği Logo kaydının hali gelir ve CORE'daki durum değişmez.
+  test('RZ-9 siparişin ve teklifin Logo\'daki hali, siparişin satırları, CORE ile fark', async () => {
+    const yonetici = cerez.get('rz-yonetici') ?? '';
+    const yaz = async <T>(yol: string, govde: unknown): Promise<T> => {
+      const c = await app.inject({ method: 'POST', url: `/api${yol}`, headers: { cookie: yonetici, 'istek-kimligi': randomUUID() }, payload: govde as object });
+      assert.equal(c.statusCode, 200, `${yol}: ${c.body}`);
+      return c.json() as T;
+    };
+    const { sahip } = ortam!;
+    const firmaId = (await yaz<{ firma: { id: number } }>('/musteri-tedarikci/firmalar/ekle', { ad: 'ORN rozet firma 9', tur: 'musteri', logoCariKodu: 'ORN-C-9' })).firma.id;
+    const kalem = { malzemeNo: mamulNo, miktar: '10', birimFiyat: '50', termin: null, aciklama: null };
+    const sip = await yaz<{ id: number; satirlar: { id: number }[] }>('/siparisler/ekle', {
+      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-11-17', termin: '2026-12-17', kdvOrani: '20', odemeKosulu: null, aciklama: null, satirlar: [kalem, kalem],
+    });
+    const t = await yaz<{ id: number; surum: number; satirlar: { id: number }[] }>('/siparisler/teklifler/ekle', {
+      firmaId, baslik: 'ORN rozet 9', istenenTarih: null, aciklama: null, satirlar: [{ malzemeNo: mamulNo, tanim: 'ORN parça', miktar: '3' }],
+    });
+    await yaz(`/siparisler/teklifler/${String(t.id)}/surum-ver`, { surum: t.surum, fiyatlar: [{ satirId: t.satirlar[0]!.id, birimFiyat: '50' }], iskontoOrani: '0' });
+    const [k1, k2] = sip.satirlar.map((x) => x.id);
+    const baska = await yaz<{ satirlar: { id: number }[] }>('/siparisler/ekle', {
+      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-11-17', termin: '2026-12-17', kdvOrani: '20', odemeKosulu: null, aciklama: null, satirlar: [kalem],
+    });
+    // 77777: taslak düzenlenince silinmiş kalemin eski bağı; 804: başka siparişin kalemi, bu siparişe bağlanmaz.
+    const sSira = (await sahip.tek<{ id: number }>(
+      `INSERT INTO siparisler_logo_gonderim (tur, siparis_id, durum, logo_kayit_no, satir_refleri, gonderildi, logodan_alindi, logo_firma, logo_donem)
+       VALUES ('siparis', $1, 'gonderildi', '9201', $2::jsonb, now(), true, 1, 1) RETURNING id`, [sip.id, JSON.stringify({ [String(k1)]: '801', [String(k2)]: '802', 77777: '803', [String(baska.satirlar[0]!.id)]: '804' })]))!.id;
+    const tSira = (await sahip.tek<{ id: number }>(
+      "UPDATE siparisler_logo_gonderim SET durum = 'gonderildi', logo_kayit_no = '9202', gonderildi = now() WHERE tur = 'teklif' AND teklif_id = $1 RETURNING id", [t.id]))!.id;
+    for (const [tur, no, kayit] of [['siparisler-siparisi', sSira, 9201], ['siparisler-teklifi', tSira, 9202]] as const) {
+      await vt().sorgu("INSERT INTO logo_giden (belge_turu, belge_no, son_deneme, son_sonuc, logo_kayit_no) VALUES ($1, $2, now(), 'gonderildi', $3)", [tur, no, kayit]);
+    }
+    const aynaYaz = (tur: string, kayitNo: number, coreId: number, logoDurumu: number, satirlar: unknown) => sahip.sorgu(
+      `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, durum, core_id, core_no, ilk_gorulme, son_deneme, logo_durumu, logo_satir_durumlari, logo_durum_okuma)
+       VALUES ($1, 1, 1, $2::bigint, 'ORN-L-' || $2::bigint, '2026-12-01', 'bagli', $3, 'ORN-9', now(), now(), $4, $5::jsonb, '2026-12-20T08:00:00Z')`,
+      [tur, kayitNo, coreId, logoDurumu, satirlar === null ? null : JSON.stringify(satirlar)]);
+    const satir = (ref: number, sevkEdilen: string, ek: object = {}) => ({ ref, kod: `ORN-${String(ref)}`, miktar: '10', sevkEdilen, kapali: false, iptal: false, onayDurumu: 4, ...ek });
+    // Aynı siparişe bağlı başka fiş rozetin gösterdiği kayıt değildir, okunmaz.
+    await aynaYaz('satis-siparisi', 9299, sip.id, 4, [satir(1, '10', { kapali: true })]);
+    await aynaYaz('satis-siparisi', 9201, sip.id, 4, [satir(801, '4'), satir(802, '0', { onayDurumu: 2 }), satir(803, '0', { onayDurumu: 0 }), satir(804, '0')]);
+    await aynaYaz('satis-teklifi', 9202, t.id, 4, null);
+    const hal = async (tur: string, id: number) => (await oku('rz-satis', `tur=${tur}&id=${String(id)}`)).govde.durumlar[0]?.logodaki;
+    const ilk = await hal('satis-siparisi', sip.id);
+    assert.deepEqual({ ...ilk, okuma: new Date(ilk?.okuma ?? 0).toISOString() }, { hal: 'kismi', oneri: 0, sevkEdilemez: 1, farkli: false, okuma: '2026-12-20T08:00:00.000Z' });
+    assert.deepEqual([(await hal('teklif', t.id))?.hal, (await hal('teklif', t.id))?.farkli], ['onaylandi', true]);
+    // Teklifin öteki sürümünün fişi daha yeni görülse de rozetin gösterdiği kaydın hali okunur.
+    await aynaYaz('satis-teklifi', 9298, t.id, 2, null);
+    assert.equal((await hal('teklif', t.id))?.hal, 'onaylandi');
+    // Siparişe dönmüş teklif kabul edilmiş sayılır: Logo'da onaylıysa fark yok, öneride kaldıysa fark var.
+    await sahip.sorgu("UPDATE siparisler_teklif SET durum = 'siparis', kabul_surumu = 1, siparis_id = $2 WHERE id = $1", [t.id, sip.id]);
+    assert.equal((await hal('teklif', t.id))?.farkli, false);
+    await sahip.sorgu("UPDATE logo_ayna SET logo_durumu = 0 WHERE tur = 'satis-teklifi' AND logo_kayit_no = 9202");
+    assert.deepEqual([(await hal('teklif', t.id))?.hal, (await hal('teklif', t.id))?.farkli], ['teklif-oneri', true]);
+
+    const satirlar = (kim: string) => app.inject({ method: 'GET', url: `/api/logo/satis-siparisleri/${String(sip.id)}/logodaki-satirlar`, headers: { cookie: cerez.get(kim) ?? '' } });
+    const c = await satirlar('rz-satis');
+    assert.equal(c.statusCode, 200, c.body);
+    const g = c.json<LogodakiSatirlarCevabi>();
+    assert.deepEqual(g.satirlar.map((x) => [x.satirId, x.kod, x.sevkEdilen, x.onay]),
+      [[k1, 'ORN-801', '4', 'sevk-edilebilir'], [k2, 'ORN-802', '0', 'sevk-edilemez'], [null, 'ORN-803', '0', null], [null, 'ORN-804', '0', 'sevk-edilebilir']]);
+    assert.equal(g.logodaki?.hal, 'kismi');
+    assert.deepEqual([(await satirlar('rz-satinalma')).statusCode, (await satirlar('yok')).statusCode], [403, 401]);
+
+    await sahip.sorgu("UPDATE logo_ayna SET logo_satir_durumlari = jsonb_build_array($1::jsonb) WHERE logo_kayit_no = 9201 AND tur = 'satis-siparisi'", [JSON.stringify(satir(801, '10', { kapali: true }))]);
+    const kapali = await hal('satis-siparisi', sip.id);
+    assert.deepEqual([kapali?.hal, kapali?.farkli], ['kapandi', true]);
+    assert.equal((await sahip.tek<{ durum: string }>('SELECT durum FROM siparisler_siparis WHERE id = $1', [sip.id]))?.durum, 'taslak', 'CORE durumu değişmez');
   });
 
   test('RZ-3 yetki türe göre; oturumsuz 401; sınırı aşan ve bozuk kimlik 400', async () => {

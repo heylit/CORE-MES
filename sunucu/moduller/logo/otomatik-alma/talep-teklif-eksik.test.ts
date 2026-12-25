@@ -472,6 +472,8 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     assert.deepEqual(logolar(await liste('tt-acan', '&kume=cift-sayim')), [719]);
     for (const s of ['&durum=verildi', '&arsiv=evet']) assert.deepEqual(logolar(await liste('tt-acan', s)), [], s);
     assert.deepEqual(logolar(await liste('tt-acan', '&ara=TT-702')), [702]);
+    // 5050: bekleyen belge Logo'dan gelendir; CORE süzgecinde yoktur.
+    assert.deepEqual([logolar(await liste('tt-acan', '&kaynak=logo')), logolar(await liste('tt-acan', '&kaynak=core'))], [[702, 703, 704, 719, 721], []]);
     const firmaId = (await bekleyen('tt-acan', 'satis-teklifi', 721))!.coreFirma!.id;
     assert.deepEqual(logolar(await liste('tt-acan', `&firmaId=${String(firmaId)}`)), [721]);
     const fiyatsiz = (await liste('tt-fiyatsiz')).satirlar.find((x) => x.kaynak === 'logo' && x.logoKayitNo === 721);

@@ -39,3 +39,5 @@ export { TELAFI_YETKISI, telafiAdresi } from './Telafi.tsx';
 export { EmirDersSeridi } from './DersSeridi.tsx';
 // 4710: düzenleme pencerelerinde değişmeyen alan; adet penceresi de aynı parçayı çizer.
 export { KilitliAlan } from './KilitliAlan.tsx';
+// 5099: emir plana alınınca işlerin SmartES'e henüz gitmediğini söyler, tek tıkla gönderir.
+export { useSmartesPlanBildirimi } from './SmartesIslemleri.tsx';

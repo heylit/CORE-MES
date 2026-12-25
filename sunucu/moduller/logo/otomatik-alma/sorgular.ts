@@ -467,6 +467,19 @@ export async function logoDurumuYaz(
   return r !== null;
 }
 
+// 4635 D3: CORE kayıtlarının Logo'daki son okunan hali. Logo kayıt no dönem başına tekildir; aynı kayda bağlı birden çok fişte yeni dönem önce.
+export interface LogodakiKayit {
+  coreId: number; logoKayitNo: string; logoDurumu: number | null; iptal: boolean | null; yok: boolean; satirlar: LogoSatirDurumu[] | null; okuma: string | null;
+}
+export function logodakiKayitlar(db: Db, tur: LogoOtomatikAlmaTuru, coreIdler: readonly number[]): Promise<LogodakiKayit[]> {
+  if (coreIdler.length === 0) return Promise.resolve([]);
+  return db.sorgu<LogodakiKayit>(
+    `SELECT core_id AS "coreId", logo_kayit_no::text AS "logoKayitNo", logo_durumu AS "logoDurumu", logo_iptal AS iptal, logoda_yok AS yok,
+            logo_satir_durumlari AS satirlar, ${zamanMetni('COALESCE(logo_durum_okuma, son_deneme)')} AS okuma
+       FROM logo_ayna WHERE tur = $1 AND durum IN ('alindi', 'bagli') AND core_id = ANY($2::int[]) ORDER BY core_id, firma DESC, donem DESC, id DESC`,
+    [tur, coreIdler]);
+}
+
 // Değiştiği tur satırları okunamamış fişin satır durumları sonradan okundu; başlık durumu o tur yazılmıştır.
 export async function logoSatirDurumuYaz(db: Db, id: number, satirlar: readonly LogoSatirDurumu[], simdi: Date): Promise<void> {
   await db.sorgu("UPDATE logo_ayna SET logo_satir_durumlari = $2::jsonb, logo_durum_okuma = $3 WHERE id = $1 AND durum IN ('alindi', 'bagli')", [id, JSON.stringify(satirlar), simdi]);

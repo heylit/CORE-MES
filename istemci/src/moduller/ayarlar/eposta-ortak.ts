@@ -1,12 +1,13 @@
 import type { EpostaSimgesi } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 
 export const ANAHTAR = {
   durum: ['ayarlar', 'eposta', 'durum'] as const,
   tetikleyiciler: ['ayarlar', 'eposta', 'tetikleyiciler'] as const,
   sablonlar: ['ayarlar', 'eposta', 'sablonlar'] as const,
   olayOnizleme: (olay: string) => ['ayarlar', 'eposta', 'olay-onizleme', olay] as const,
-  defter: (sayfa: number, sonuc: string) => ['ayarlar', 'eposta', 'defter', sayfa, sonuc] as const,
+  defter: (sayfa: number, sonuc: string, siralama: Siralama | null) => ['ayarlar', 'eposta', 'defter', sayfa, sonuc, siralama] as const,
 };
 
 // E-posta simgeleri ortak simge setinin adlarıdır; ekranda aynı çizim görünür.

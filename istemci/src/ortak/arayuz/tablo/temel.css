@@ -23,4 +23,6 @@
 }
 .tc-tablo-sirasiz { display: inline-flex; color: var(--faint); }
 .tc-tablo-siralar { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0 0 var(--b-3); }
+/* Yön düğmesi seçim kutusunun boyundadır; üstteki etiketle birlikte uzamaz. */
+.tc-tablo-siralar > .tc-alan ~ * { align-self: flex-end; }
 .tc-tablo-siralar [aria-pressed="true"] { border-color: var(--hazard-ink); }

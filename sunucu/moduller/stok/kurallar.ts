@@ -1317,7 +1317,7 @@ export function istekKarsilamalari(istekler: readonly { id: number; malzemeId: n
 // ve sonuç o adımı adıyla söyler (4565); fason sonucu da adımı taşır ki ileti gerçek sonraki adımı yazsın.
 // 4755: ugramaz adım (hatalı parçanın kalite ve rework adımı, yerine tekrar adımı geçen adım) sonraki yer değildir ve parçanın çıktığı adım
 // sayılmaz; parça yalnız böyle bir adımın istasyonundaysa (elle taşınmış) bütün rotaya bakılır.
-export interface SepetAdimi { sira: number; opNo: number; istasyonId: number | null; statuId: number | null; ad?: string | null; ugramaz?: boolean }
+export interface SepetAdimi { sira: number; opNo: number; istasyonId: number | null; statuId: number | null; ad?: string | null; ugramaz?: boolean; onculler?: readonly number[] | null }
 export interface SonrakiAdim { opNo: number; ad: string | null }
 export type SonrakiIstasyon = { istasyonId: number; opNo: number } | { yok: 'son-adim' | 'rota-disi' } | { yok: 'fason' | 'ayni-istasyon'; adim: SonrakiAdim; cikisOpNo: number };
 export function sonrakiIstasyon(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number, parcaStatuId: number | null): SonrakiIstasyon {
@@ -1368,6 +1368,39 @@ export function hammaddeninSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiI
   const sonraki = dogrudan ? ilk : yol[i + 1];
   if (sonraki === undefined) return { yok: 'son-adim' };
   return sonraki.istasyonId === null ? { yok: 'fason', adim: { opNo: sonraki.opNo, ad: sonraki.ad ?? null }, cikisOpNo: yol[baskaAlan === undefined ? i : Math.max(0, i - 1)]!.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+}
+
+// Dallı rotada adımın ardı, onu öncül gösteren adımdır; öncül listesi olmayan adım (null) rotada kendinden hemen önceki adımı izler.
+// Uğramadığı adımın yerine onun ardı gelir. Birden çok ardıl varsa sırası önde olan yazılır.
+function ardil(adimlar: readonly SepetAdimi[], a: SepetAdimi): SepetAdimi | undefined {
+  const sirali = [...adimlar].sort((x, y) => x.sira - y.sira || x.opNo - y.opNo);
+  const bekleyenler = [a];
+  for (const x of bekleyenler) {
+    const sonra = sirali.filter((y, n) => (y.onculler == null ? sirali[n - 1] === x : y.onculler.includes(x.opNo) && sirali.indexOf(x) < n));
+    const sonraki = sonra.find((y) => y.ugramaz !== true);
+    if (sonraki !== undefined) return sonraki;
+    bekleyenler.push(...sonra);
+  }
+  return undefined;
+}
+// 5115: kendi kartına çıkan ara parça statü taşımaz; hangi adımdan çıktığı kartından bilinir (ciktiOpNolari: bu kartı çıkaran adımlar). Buradan
+// çıktıysa sonraki yer o adımın ardıdır. Başka yerde çıkıp buraya geldiyse ondan sonraki buradaki adımda işlenecektir, sonraki yer onun
+// ardıdır. Kartı hiçbir adım çıkarmıyorsa ya da buradan sonrasında adım yoksa null: sonrakiIstasyon geçerlidir.
+export function ciktininSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number, ciktiOpNolari: ReadonlySet<number>): SonrakiIstasyon | null {
+  const cikaran = adimlar.filter((a) => a.ugramaz !== true && ciktiOpNolari.has(a.opNo)).sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
+  const burada = (a: SepetAdimi | undefined): boolean => a?.istasyonId === buradakiIstasyonId;
+  let adim = cikaran.findLast(burada);
+  if (adim === undefined) {
+    adim = cikaran.at(-1);
+    while (adim !== undefined && !burada(adim)) adim = ardil(adimlar, adim);
+    if (adim === undefined) return null;
+    for (let s = ardil(adimlar, adim); s !== undefined && burada(s); s = ardil(adimlar, s)) adim = s;
+  }
+  const sonraki = ardil(adimlar, adim);
+  if (sonraki === undefined) return { yok: 'son-adim' };
+  const yazilan = { opNo: sonraki.opNo, ad: sonraki.ad ?? null };
+  if (burada(sonraki)) return { yok: 'ayni-istasyon', adim: yazilan, cikisOpNo: adim.opNo };
+  return sonraki.istasyonId === null ? { yok: 'fason', adim: yazilan, cikisOpNo: adim.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
 // 4750: üretim lotunun hammaddesi emrin partisindedir, bu yüzden rotada görünür; istasyonda henüz işlenmemişse sonraki istasyona gitmez.
@@ -1986,19 +2019,27 @@ export function kaynaklardanAl<T extends { serbest: string }>(kaynaklar: readonl
 // Sayımın girdisi kaynak sırasıyla alınır; serbest olmayan (karar bekleyen, red) istasyondaki parça rezerve dışıdır ve uyarıyla
 // kullanılır (135), serbestten yalnız emrin kullanabileceği kadarı (serbestHakki) alınır. kendi (5059): işin kendi payı; hak hâlin toplamından
 // gelir ve başka işin eksisi kadar azdır, o eksi işin orada duran parçasını elinden almaz. Kendi payından alınan ortak hakkı da azaltır.
-export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu; kendi?: true }>(kaynaklar: readonly T[], istenen: bigint, serbestHakki: bigint): (T & { miktar: bigint })[] {
+// aileHakki (5092): bölünmüş işte emrin, ailenin emirsiz lotta duran parçasından alabileceği; fazla sayan emir stokta boş parça dururken ya da üstü
+// parçasını getirmişken ötekilerin parçasını almaz. Kimseye ayrılmamış (ortak) parça ve ailenin emirlere bölünmeyen kendi lotu buna girmez.
+export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu; kendi?: true; ortak?: true; partiEmriId?: number | null }>(
+  kaynaklar: readonly T[], istenen: bigint, serbestHakki: bigint, aileHakki: bigint | null = null,
+): (T & { miktar: bigint })[] {
   const alinan: (T & { miktar: bigint })[] = [];
   let kalan = istenen;
   let hak = serbestHakki;
+  let aile = aileHakki;
   for (const k of kaynaklar) {
     if (kalan <= 0n) break;
+    const aileden = aile !== null && k.kaliteDurumu === 'serbest' && k.ortak !== true && (k.partiEmriId ?? null) === null;
     let s = binde(k.serbest);
     if (k.kaliteDurumu === 'serbest' && k.kendi !== true && s > hak) s = hak;
+    if (aileden && s > aile!) s = aile!;
     if (s <= 0n) continue;
     const al = s < kalan ? s : kalan;
     alinan.push({ ...k, miktar: al });
     kalan -= al;
     if (k.kaliteDurumu === 'serbest') hak = al < hak ? hak - al : 0n;
+    if (aileden) aile = aile! - al;
   }
   return alinan;
 }
@@ -2983,7 +3024,10 @@ export function hareketYazani(akis: string | null): HareketYazani {
 // 3179 a: ayırma kaydını kendiliğinden yazan olaylar (emir açılışı, mal kabul, emrin bitişi, iptali, parti birleşmesi) bu nedenleri yazar;
 // başka nedenli ya da nedensiz kayıt Stok Merkezi'nden elle yapılmıştır. Kayıtta akış tutulmaz, kaynak nedenden okunur.
 export const EMIR_BITTI_NEDENI = 'Emir bitti';
-const REZERVE_SISTEM_NEDENLERI: readonly string[] = ['Emir açılışı', 'Mal kabul', EMIR_BITTI_NEDENI, 'Emir iptal edildi'];
+// 5098: bitişi geri alınan emrin ayırması bütünüyle geri yazılır, boşta kalmayan kısmı ikinci nedenle düşer: her bitiş bir kez karşılanır.
+export const BITIS_GERI_ALINDI_NEDENI = 'Bitiş geri alındı';
+export const BOSTA_KALMADI_NEDENI = 'Bitiş geri alındı, boşta kalmadı';
+const REZERVE_SISTEM_NEDENLERI: readonly string[] = ['Emir açılışı', 'Mal kabul', EMIR_BITTI_NEDENI, BITIS_GERI_ALINDI_NEDENI, BOSTA_KALMADI_NEDENI, 'Emir iptal edildi'];
 export function rezerveYazani(neden: string | null): HareketYazani {
   return neden !== null && (REZERVE_SISTEM_NEDENLERI.includes(neden) || neden.startsWith('Parti birleşti:')) ? 'emir' : 'elle';
 }

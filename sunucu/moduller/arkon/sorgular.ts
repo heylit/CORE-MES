@@ -67,13 +67,13 @@ export function belge(db: Db, depo: ArkonDeposu, kimlik: string): Promise<BelgeS
 
 export interface IsEmriPaketPlani { isEmriId: number; parca: boolean; durum: string | null; plan: unknown; degisti: boolean; cizimsiz: boolean; uyari: boolean; eksikle: boolean; bitti: boolean }
 
-// İşin sonuç kayıtlarındaki çözülmemiş operatör notları; notu olmayan iş gelmez.
-export function acikResimNotlari(db: Db, isEmriIdler: readonly number[]): Promise<{ isEmriId: number; adet: number }[]> {
+// İşin ve parçalarının sonuç kayıtlarındaki çözülmemiş operatör notları; notu olmayan kayıt gelmez. parcaNo null: bütün iş.
+export function acikResimNotlari(db: Db, isEmriIdler: readonly number[]): Promise<{ isEmriId: number; parcaNo: number | null; adet: number }[]> {
   return db.sorgu(
-    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS "isEmriId", count(*)::int AS adet
+    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS "isEmriId", substring(kimlik from '-p([0-9]+)$')::int AS "parcaNo", count(*)::int AS adet
        FROM arkon_belge, jsonb_path_query(govde, '$.pins[*] ? (!(@.status == "done"))')
       WHERE depo = 'results' AND kimlik ~ '^tmi-ie-[0-9]+(-p[0-9]+)?$' AND substring(kimlik from '^tmi-ie-([0-9]+)') = ANY($1::text[])
-      GROUP BY 1`,
+      GROUP BY 1, 2`,
     [isEmriIdler.map(String)],
   );
 }

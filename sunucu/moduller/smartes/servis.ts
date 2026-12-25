@@ -7,6 +7,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type {
   AlarmlarCevabi, CanliMakineAyrintisiCevabi, MakineBulgulariCevabi, CanliMakinelerCevabi, DurumCevabi, DuruslarCevabi, EslemeCevabi, EslemelerCevabi,
+  AlarmlarSorgusu, AmbarHareketleriSorgusu, DuruslarSorgusu, FireHareketleriSorgusu, IsEmriDurumlariSorgusu, KaliteOlcumleriSorgusu,
   GidenCevabi, SmartesEmirDurumlariCevabi, SmartesGidenIzlemeCevabi, IsEmriDurumlariCevabi, SmartesBaglantiDurumu, GelenAdEsleGovdesi, GelenAdKaldirGovdesi, GelenAdlarCevabi, GelenAdOnerileriOnaylaGovdesi, GelenAdAktarimCevabi, GelenAdAktarSonucu, GidenEmirleriCevabi,
   OnerileriOnaylaCevabi, OnerileriOnaylaGovdesi, SmartesHazirlikCevabi, SmartesKontrolCevabi, AmbarHareketleriCevabi, FireHareketleriCevabi, GelenlerCevabi,
   HamKayitCevabi, KaliteOlcumleriCevabi, HesaplarCevabi, AdetKarariCevabi, AdetOnaylariCevabi, GecisCevabi, GecisDegistirCevabi, GecisDegistirGovdesi,
@@ -15,6 +16,7 @@ import { SMARTES_GIDEN_EMIR_SAYFA_BOYU, type EksikEmirAlCevabi, type EksikEmirle
 import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
+import { tarihMetni } from '#paylasilan/etiket-kodu.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ayarSonlari, sistemAyariOku } from '../ayarlar/disari.ts';
 import { durusNedenleriEkle, durusNedenleriniListele, hataNedenleriEkle, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
@@ -30,7 +32,7 @@ import { type AdimYonetimi, adimYonetimi, coreYonetimindeAc, devralinanSayimlari
 import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
 import {
-  ACIK_IS_AKISI, ACIK_IS_ESKI_MS, yeniBaslayanOnce, acikIsBeklemeli, acikIsMi, acikIsPenceresi, adimRozeti, type AdimRozeti, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
+  ACIK_IS_AKISI, ACIK_IS_ESKI_MS, yeniBaslayanOnce, acikIsBeklemeli, acikIsMi, acikIsPenceresi, adimRozeti, type AdimRozeti, type BagHali, emirRozeti, alarmOku, alarmParametreleri, alarmSatiri, ambarOku, MAKINE_LISTESI_METODU, smartesMakineleri, BELIRSIZ_ILETISI, durusOku,
   eksikIstegeBagliMetotlar, eksikMetotlar, CEVAP_ALAN_ADIMI_ADI, KAPANIS_ADIMI_ADI, CEVAP_DENETIMLERI, cevapAlanlari, cevapAlanAdimi, type CevapOkumasi,
   kapanisDenetimi, ozettekiAdet, belgeKapanisNotu, KALITE_AMBAR_KAYNAKLARI, geriCekilmeMs, PARAMETRE_ADIMI_ADI, parametreAdimi, KALITE_AMBAR_METOTLARI, KALITE_AMBAR_AYARI, kaliteAmbarParametreleri, kaliteOku,
   KONTROL_PENCERESI_MS, SMARTES_AKISLARI, smartesAkisDurumu, GONDERIM_TUR_SINIRI, gonderimEylemi, gonderimOzeti, IS_EMRI_METODU, isEmriDurumuOku,
@@ -59,6 +61,13 @@ import type {
 import { smartesTarihi } from './soap.ts';
 import type { Parametreler, TabloCevabi, TabloSatiri, WsdlParametresi, WsdlTanimi } from './soap.ts';
 import * as s from './sorgular.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { acikIstekler, farkYaz, istekKapat, istekYaz } from './elle-gonderim/sorgular.ts';
+import { bagOncesiMi, bagOzeti, IKINCI_KAYIT, numaraBaskasindaIletisi } from './elle-esleme/kurallar.ts';
+import { bagiSil, bagHalleri, bagZamani, kapananSayimlariAc, kopukBaglar, numarasiBaskasinda } from './elle-esleme/sorgular.ts';
+import { SURUYOR } from './kapatma/kurallar.ts';
+import { acikKapatmalar, kapatilanlar } from './kapatma/sorgular.ts';
+import { GONDERIM_KIPI_AYARI, elleMi, gonderimFarklari, kendiligindenKapanirMi } from './elle-gonderim/kurallar.ts';
 import { esitlemedenOnceMi, hareketKapanmasi, kapanmaNedeni } from './devralma-kurallar.ts';
 import { devreyeDurumlari } from './devreye-alma-farklari.ts';
 import { tabanYaz } from './sorgular/satir-guncelleme/sorgular.ts';
@@ -156,10 +165,10 @@ export async function servisTanimi(istemci: SmartesIstemcisi, metot: string, sim
 const TARIH_TASMASI = /SqlDateTime|1753/i;
 
 // Okuma çağrısı: adlar servise uydurulur; tarih taşması hatasında iletiye gönderilen ve beklenen adlar eklenir (kullanıcı ayarda hangi ad tutmadı görür).
-export async function okumaCagrisi(istemci: SmartesIstemcisi, metot: string, p: Parametreler, simdi: Date): Promise<IstemciSonucu<TabloCevabi>> {
+export async function okumaCagrisi(istemci: SmartesIstemcisi, metot: string, p: Parametreler, simdi: Date, oku: SmartesIstemcisi['liste'] = istemci.liste): Promise<IstemciSonucu<TabloCevabi>> {
   const servis = await servisParametreleri(istemci, metot, simdi);
   const u = servis === null ? null : parametreAdlariniUydur(p, servis);
-  const r = await istemci.liste(metot, u?.parametreler ?? p);
+  const r = await oku(metot, u?.parametreler ?? p);
   if (r.tur !== 'fault' || !TARIH_TASMASI.test(r.ileti)) return r;
   const gonderilen = (u?.parametreler ?? p).map(([ad]) => ad).join(', ');
   const parcalar = [`${metot} gönderilen: ${gonderilen}`];
@@ -236,7 +245,7 @@ export async function okumaTuru(vt: Veritabani, kaynak: OkumaKaynagi, o: TurOrta
     hatali: (db, zaman, ileti) => s.okumaHatali(db, kaynak, zaman, ileti),
     atlandi: (db, sonBitis, zaman, ileti) => s.okumaAtlandi(db, kaynak, sonBitis, zaman, ileti),
     yaz: (db, satir, zaman) => satirYaz(db, kaynak, satir, zaman),
-    aktarilan: kaynak === 'is-emri-durumu',
+    aktarilan: kaynak === 'is-emri-durumu' ? { sutun: 'smartes_id', kimlik: (x) => isEmriDurumuOku(x)?.smartesId ?? null } : null,
   }).then(async (r) => {
     // 4277: sayım hareketlerden önce yazılır; yazılmamış sayımı olan satırın "bitir" hareketi bekler (Risk k3).
     if (kaynak === 'is-emri-durumu' && r.tur === 'okundu') {
@@ -381,8 +390,8 @@ interface OkumaIslemleri {
   atlandi: (db: Db, sonBitis: Date, zaman: Date, ileti: string) => Promise<void>;
   // Satırı yazar; kimliği olmadığı için yazılamayan satırda false.
   yaz: (db: Db, satir: TabloSatiri, zaman: Date) => Promise<boolean>;
-  // Satırları sayım ya da hareket kuyruğuna giren kaynak: ilk satırdan önce aktarım sırası alınır.
-  aktarilan: boolean;
+  // Satırları sayım ya da hareket kuyruğuna giren kaynak: ilk satırdan önce aktarım sırası alınır. `sutun` kuyruktaki, `kimlik` satırdaki kaydı verir.
+  aktarilan: { sutun: s.SayimKaynagiSutunu; kimlik: (satir: TabloSatiri) => number | null } | null;
 }
 
 type PencereSonucu = Exclude<OkumaSonucu, Engel>;
@@ -390,7 +399,8 @@ type PencereSonucu = Exclude<OkumaSonucu, Engel>;
 // Okuma SmartES'e yazmaz: sonuç transaction'ı düşerse pencere ilerlemez, satırlar yazılmaz ve sonraki tur aynı pencereyi yeniden okur.
 async function pencereliOkuma(vt: Veritabani, o: TurOrtami, istemci: SmartesIstemcisi, sonBitis: Date | null, k: OkumaIslemleri): Promise<PencereSonucu> {
   const bellek = o.okumalar.get(k.anahtar) ?? { ardisikHata: 0, atlananSon: null };
-  const pencere = okumaPenceresi(sonBitis, o.saat(), bellek.ardisikHata, bellek.atlananSon);
+  const okumaBasi = o.saat();
+  const pencere = okumaPenceresi(sonBitis, okumaBasi, bellek.ardisikHata, bellek.atlananSon);
   const r = await k.oku(pencere);
   const zaman = o.saat();
   if (r.tur !== 'basarili') {
@@ -407,9 +417,13 @@ async function pencereliOkuma(vt: Veritabani, o: TurOrtami, istemci: SmartesIste
   }
   // Yazılamayan satır (kimliksiz ya da veri biçimi reddi) sayılır; tur düşmez, öteki satırlar ve pencere ilerler.
   const kimliksiz = await vt.tx(async (db) => {
-    if (k.aktarilan) await s.aktarimSirasiAl(db);
+    if (k.aktarilan !== null) await s.aktarimSirasiAl(db);
+    // 5099: kişinin istediği okuma bu okuma sürerken satırın yeni adedini yazmışsa eldeki adet eskidir; yazılsa aradaki fark eksi sayım olurdu.
+    const kimlik = k.aktarilan?.kimlik ?? (() => null);
+    const taze = k.aktarilan === null ? new Set<number>() : await s.sonraSayilanlar(db, k.aktarilan.sutun, r.deger.flatMap((x) => kimlik(x) ?? []), okumaBasi);
     let n = 0;
     for (const satir of r.deger) {
+      if (taze.size > 0 && taze.has(kimlik(satir) ?? 0)) continue;
       if (!(await satirYazKorumali(db, () => k.yaz(db, satir, zaman)))) n++;
     }
     await k.basarili(db, pencere.son, zaman, r.deger.length, n);
@@ -456,6 +470,26 @@ async function satirYaz(db: Db, kaynak: OkumaKaynagi, satir: Readonly<Record<str
   return k !== null;
 }
 
+// 5099: kişinin istediği okumanın satırları olağan okumanın yolundan yazılır. Okuma sürerken olağan okumanın yazdığı satır daha yenidir ve ezilmez:
+// eski adet geri yazılsaydı aradaki fark eksi sayım olurdu.
+export async function istenenSayimlariAl(db: Db, k: { durum: readonly TabloSatiri[]; red: readonly TabloSatiri[]; okumaBasi: Date; zaman: Date }): Promise<{ smartesIdleri: number[]; redIdleri: number[] }> {
+  await s.aktarimSirasiAl(db);
+  const yeni = await s.sonraOkunanlar(db, k.durum.flatMap((x) => isEmriDurumuOku(x)?.smartesId ?? []), k.red.flatMap((x) => redOku(x)?.smartesId ?? []), k.okumaBasi);
+  const kip = await sayimKipi(db);
+  const sonuc = { smartesIdleri: [] as number[], redIdleri: [] as number[] };
+  for (const satir of k.durum) {
+    const id = isEmriDurumuOku(satir)?.smartesId;
+    if (id === undefined) continue;
+    if (yeni.durum.has(id) || await satirYazKorumali(db, () => satirYaz(db, 'is-emri-durumu', satir, k.zaman, { gecmis: true }))) sonuc.smartesIdleri.push(id);
+  }
+  for (const satir of k.red) {
+    const r = redOku(satir);
+    if (r === null) continue;
+    if (yeni.red.has(r.smartesId) || await satirYazKorumali(db, async () => { await s.redYaz(db, r, k.zaman); await hurdaOnayinaAl(db, r, k.zaman, kip); return true; })) sonuc.redIdleri.push(r.smartesId);
+  }
+  return sonuc;
+}
+
 /* ---------------- kalite, hurda, ambar okuması (SME-20) ---------------- */
 
 export type KaliteAmbarSonucu = OkumaSonucu;
@@ -495,7 +529,7 @@ export async function kaliteAmbarTuru(vt: Veritabani, kaynak: KaliteAmbarKaynagi
     hatali: (db, zaman, ileti) => s.akisHatali(db, kaynak, zaman, ileti),
     atlandi: (db, sonBitis, zaman, ileti) => s.akisAtlandi(db, kaynak, sonBitis, zaman, ileti),
     yaz,
-    aktarilan: kaynak === 'red',
+    aktarilan: kaynak === 'red' ? { sutun: 'red_id', kimlik: (x) => redOku(x)?.smartesId ?? null } : null,
   }).then(async (r) => {
     // 4277: doğrudan kipte okunan fire aynı turda yazılır.
     if (kaynak === 'red' && r.tur === 'okundu') await vt.tx((db) => sayimlariYaz(db, o.saat()));
@@ -506,7 +540,7 @@ export async function kaliteAmbarTuru(vt: Veritabani, kaynak: KaliteAmbarKaynagi
 /* ---------------- iş emri gönderimi (SME-14, SME-15) ---------------- */
 
 // cevrilen: 4529 D2 numara düzeltmesi (yalnız olduğu turda).
-export type GonderimSonucu = Engel | { tur: 'islendi'; gonderilen: number; kapanan: number; hatali: number; cevrilen?: number } | { tur: 'atlandi'; ileti: string };
+export type GonderimSonucu = Engel | { tur: 'islendi'; gonderilen: number; kapanan: number; hatali: number; cevrilen?: number; devam?: true } | { tur: 'atlandi'; ileti: string };
 
 async function eslemeHaritasi(db: Db, tur: EslemeTuru): Promise<Map<number, string>> {
   return new Map((await s.eslemeler(db, tur)).map((e) => [e.tmiId, e.smartesKod]));
@@ -554,9 +588,10 @@ export const rotaSureCozucusuKaydet = (c: RotaSureCozucusu | null): void => { ro
 
 // degisimSuresiDk yalnız süre gönderimi açıkken okunur (emrin rota revizyonundaki adımdan); kapalıyken null.
 // projeId yalnız proje gönderimi açıkken ve emrin projesi varken dolu (projeKodu ile birlikte).
-type GidecekAday = Omit<GidecekIsEmri, 'operasyonKodu'> & { operasyonTipi: OperasyonTipiKodu | null; numara: number; degisimSuresiDk: number | null; projeId: number | null };
+export type GidecekAday = Omit<GidecekIsEmri, 'operasyonKodu'> & { operasyonTipi: OperasyonTipiKodu | null; numara: number; degisimSuresiDk: number | null; projeId: number | null; baslangicPlanli: boolean };
 
-async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false, projeAcik = false): Promise<GidecekAday[]> {
+// `emirler` verilirse yalnız o emirlerin adımları.
+export async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false, projeAcik = false, emirler?: ReadonlySet<number>): Promise<GidecekAday[]> {
   const tipler = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((x) => [x.id, x.kod]));
   const tipOnekleri = await eslemeHaritasi(db, 'operasyon-tipi');
   const istasyonKodu = await istasyonKoduCozucu(db);
@@ -565,7 +600,7 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false, projeA
   // "Yeniden gönder" ile gider, SmartES'in kabul ettiği adım bitene kadar listede durur (çıksa kapanış bildirimiyle pasif olurdu) (3705).
   const rotasizlar = await rotasizIsEmirleri(db);
   const takilan = new Set((await s.gidenSatirlari(db, rotasizlar.map((i) => i.id))).filter((g) => g.durum !== 'kapandi').map((g) => g.isEmriId));
-  const isler = [...(await planlanacakIsEmirleri(db)), ...rotasizlar.filter((i) => takilan.has(i.id))];
+  const isler = [...(await planlanacakIsEmirleri(db)), ...rotasizlar.filter((i) => takilan.has(i.id))].filter((i) => emirler === undefined || emirler.has(i.uretimEmriId));
   const malzemeler = await malzemeOzetleri(db, isler.map((i) => i.malzemeNo));
   // 4531: kartta SmartES kodu varsa stok o koddur (SmartES'teki eski stok); yoksa CORE stok kodu.
   const stokKodlari = await smartesKodlari(db, isler.map((i) => i.malzemeNo));
@@ -593,7 +628,7 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false, projeA
     if (kod === undefined || malzeme === undefined) continue;
     sonuc.push({
       isEmriId: i.id, emirNo: i.emirNo, opNo: i.opNo, ad: i.ad, durum: i.durum, adet: i.adimAdedi ?? i.adet, oncelik: i.oncelik,
-      teslim: i.teslim, baslangic: i.baslangic ?? bugun, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, istasyonKodu: kod,
+      teslim: i.teslim, baslangic: i.baslangic ?? bugun, baslangicPlanli: i.baslangic != null, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, istasyonKodu: kod,
       makineKodu: makineKoduAlani(i.kaynak?.tur === 'makine' ? (makineKodlari.get(i.kaynak.id) ?? null) : null, (adaylar.get(i.id) ?? []).map((m) => makineKodlari.get(m))), stokNo: stokKodlari.get(i.malzemeNo) ?? malzeme.kod, stokAdi: malzeme.ad,
       // Alan yoksa (planın kendi denediği emir) ya da tip silinmişse adım tipsizdir.
       operasyonTipi: tipKodu(i.operasyonTipiId, tipler, tipOnekleri), numara: numaralar.get(i.id) ?? i.opNo,
@@ -602,6 +637,28 @@ async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false, projeA
     });
   }
   return sonuc;
+}
+
+export const farkGunu = (iso: string): string => tarihMetni(smartesTarihi(new Date(iso)));
+
+// İş emrinin bugün SmartES'e gidecek değeri (operasyon listesi okunmadan) ve özeti. Süreler açıkken CORE'dan; kapalıyken özete girmez, yeni iş
+// emrinde boş (4664), var olanda gönderimden hemen önce SmartES'ten okunur.
+// Elle kipinde SmartES'e gitmiş iş emri SmartES'teki numarasıyla güncellenir: adımın CORE numarası değişince (adım araya girdi, iş bölündü)
+// yeni numara ikinci bir iş emri açar, eskisi açık kalırdı. Elle eşlenen kayıtta yalnız adet CORE'dan gider, özet de yalnız odur.
+export function gonderimDegeri(a: GidecekAday, g: s.GidenSatiri | null, bugun: string, sureAcik: boolean, elle: boolean) {
+  const bagli = g !== null && g.smartesId !== null;
+  const no = g !== null && (bagli || (elle && g.ozet != null)) ? g.smartesIsEmriNo : smartesIsEmriNo(a.emirNo, a.opNo);
+  const kur = (x: GidecekIsEmri, sureler_: SmartesSureleri): Parametreler =>
+    isEmriParametreleri(x, 'yok', bugun, sureler_).map(([ad, d]) => (ad === 'WorkOrdersNo' ? [ad, no] as const : [ad, d] as const));
+  const { operasyonTipi, numara, degisimSuresiDk, projeId: _p, baslangicPlanli: _b, ...cekirdek } = a;
+  const sureler = sureAcik ? acikSureler(a.ayarSuresiDk, a.birimSureDk, degisimSuresiDk) : BOS_SURELER;
+  // 4528 b: gönderilmiş iş emri gönderdiği kodla kalır; liste yeniden aranmaz (SmartES o kodu kabul etmişti).
+  const korunan = korunanKod(ozetAlanlari(g?.ozet ?? null).get('OperationCode'), operasyonTipi);
+  // Tip yoksa kod yoktur: özet boş kodla kurulur, tip sonradan konunca özet değişir ve adım hemen yeniden denenir.
+  const kod = korunan ?? (operasyonTipi === null ? null : smartesOperasyonKodu(numara, operasyonTipi));
+  const i: GidecekIsEmri = { ...cekirdek, operasyonKodu: kod ?? '' };
+  const p = kur(i, sureler);
+  return { no, kur, cekirdek, sureler, korunan, kod, i, p, ozet: bagli ? bagOzeti(a.adet) : gonderimOzeti(p, sureAcik) };
 }
 
 function projeAlani(projeId: number | undefined, kodlar: ReadonlyMap<number, { kod: string }>): { projeId: number | null; projeKodu?: string } {
@@ -627,18 +684,31 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     const bugun = smartesTarihi(o.saat()).slice(0, 10);
     const sureAcik = (await sistemAyariOku(db, SURE_AYARI)) === true;
     const projeAcik = (await sistemAyariOku(db, PROJE_AYARI)) === true;
+    // İstekler adım listesinden önce okunur: tur sürerken plana alınıp gönderilen adımın isteği listede bulunamayıp düşmesin, sonraki tura kalsın.
+    const istekler = await acikIstekler(db);
     const liste = await gidecekIsEmirleri(db, bugun, sureAcik, projeAcik);
     const gidenler = new Map((await s.gidenSatirlari(db, liste.map((i) => i.isEmriId))).map((g) => [g.isEmriId, g]));
     const projeIzleri = new Map(projeAcik ? (await s.tanimIzleri(db, 'proje')).map((i) => [i.tmiId, i]) : []);
-    return { tur: 'hazir' as const, bugun, sureAcik, liste, gidenler, projeIzleri };
+    const elle = elleMi(await sistemAyariOku(db, GONDERIM_KIPI_AYARI));
+    // İstek beklerken biten, iptal edilen, taslağa dönen, fasona çevrilen ya da eşlemesi kalkan adımın isteği nedeniyle kapanır; açık kalsa
+    // adım başına tek açık istek kuralı sonraki göndermeyi kilitlerdi.
+    const listede = new Set(liste.map((i) => i.isEmriId));
+    const dusenler = [...istekler].filter((id) => !listede.has(id));
+    await istekKapat(db, dusenler, { durum: 'dustu', ileti: 'Adım artık gönderilecek durumda değil' }, o.saat());
+    for (const id of dusenler) istekler.delete(id);
+    // Bağı koparılan, pasife alınan ya da silinen adım otomatik kipte de kendiliğinden yeniden gitmez; numarası başka açık adımda olan iş beklemededir.
+    const kopuk = new Set([...await kopukBaglar(db, liste.map((i) => i.isEmriId)), ...await kapatilanlar(db, liste.map((i) => i.isEmriId))].map(([id]) => id));
+    const cakisan = await numarasiBaskasinda(db, liste.map((i) => ({ isEmriId: i.isEmriId, no: smartesIsEmriNo(i.emirNo, i.opNo) })));
+    return { tur: 'hazir' as const, bugun, sureAcik, liste, gidenler, projeIzleri, elle, istekler, kopuk, cakisan };
   });
   if (bas.tur !== 'hazir') return bas;
   const istemci = o.istemci;
   if (istemci === null) return { tur: 'ortam-degiskeni-yok' };
-  const { bugun, sureAcik, liste, gidenler } = bas;
+  const { bugun, sureAcik, liste, gidenler, elle, istekler, kopuk, cakisan } = bas;
+  const gonderilebilir = (id: number): boolean => istekler.has(id) || (!elle && !kopuk.has(id));
   let { projeIzleri } = bas;
   // 4651: SmartES'te açılmamış (izi yok ya da niyette) projesi olan emir varsa proje tanımı 15 dakikalık turu beklemez: bu turda açılır, iş emri hemen ardından gider.
-  if (liste.some((a) => a.projeId !== null && a.projeKodu != null && projeBeklemesi(projeIzleri.get(a.projeId), a.projeKodu)?.aciliyor === true)) {
+  if (liste.some((a) => gonderilebilir(a.isEmriId) && a.projeId !== null && a.projeKodu != null && projeBeklemesi(projeIzleri.get(a.projeId), a.projeKodu)?.aciliyor === true)) {
     await tanimTuru(vt, o, 'proje');
     projeIzleri = new Map((await vt.tx((db) => s.tanimIzleri(db, 'proje'))).map((i) => [i.tmiId, i]));
   }
@@ -685,7 +755,12 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     const r = await istemci.skaler(metot, servisSirasinaDiz(p, d?.tur === 'tamam' ? d.sira : sira), { yinele: true });
     const zaman = o.saat();
     if (r.tur === 'basarili' && skalerBasariliMi(r.deger)) {
-      await sonucYaz(vt, o, 'gonderim', { yaz: (db) => s.gidenDenemesiYaz(db, { isEmriId, smartesIsEmriNo: no, zaman, sonuc: basari }) });
+      await sonucYaz(vt, o, 'gonderim', { yaz: async (db) => {
+        await s.gidenDenemesiYaz(db, { isEmriId, smartesIsEmriNo: no, zaman, sonuc: basari, vardi: gidenler.has(isEmriId) || basari.tur === 'kapandi' });
+        if (basari.tur === 'gonderildi' && !gidenler.has(isEmriId)) await kapananSayimlariAc(db, isEmriId);
+        await istekKapat(db, [isEmriId], { durum: 'tamam' }, zaman);
+      } });
+      istekler.delete(isEmriId);
       if (basari.tur === 'gonderildi') gonderilen++;
       else kapanan++;
       return true;
@@ -694,7 +769,11 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     const kesin = kesinRetMi(r.tur === 'basarili' ? 'ret' : r.tur, ardisik + 1, r.tur === 'http' ? r.durum : undefined);
     const sonraki = kesin ? null : new Date(zaman.getTime() + geriCekilmeMs(ardisik + 1));
     const denenen = gonderimOzeti(p, sureAcik);
-    await sonucYaz(vt, o, 'gonderim', { yaz: (db) => s.gidenDenemesiYaz(db, { isEmriId, smartesIsEmriNo: no, zaman, sonuc: { tur: 'hata', hata, sonraki, denenen } }) });
+    await sonucYaz(vt, o, 'gonderim', { yaz: async (db) => {
+      await s.gidenDenemesiYaz(db, { isEmriId, smartesIsEmriNo: no, zaman, sonuc: { tur: 'hata', hata, sonraki, denenen }, vardi: gidenler.has(isEmriId) || basari.tur === 'kapandi' });
+      // Kesin ret isteği bitirir (yinelemek aynı cevabı getirir); bağlantı hatasında istek açık kalır, tur yeniden dener.
+      if (kesin) await istekKapat(db, [isEmriId], { durum: 'hata', ileti: hata }, zaman);
+    } });
     hatali++;
     return r.tur !== 'ag' && r.tur !== 'zaman-asimi';
   };
@@ -714,25 +793,39 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     // 16.12'de numarasız gitmiş iş emri (SMRT…): numara düzeltmesi eşleyene dek güncellenmez. Bu turda çevrilen, özeti değiştiği için
     // listede eski özetle durur; sonraki turda yeni özetle değerlendirilir.
     if (eskiBicimOzetMi(g?.ozet ?? null)) continue;
-    const no = smartesIsEmriNo(a.emirNo, a.opNo);
+    const deger = gonderimDegeri(a, g, bugun, sureAcik, elle);
+    const { no } = deger;
     // Bekleme nedeni: kayıt hata olarak yazılır, geri çekilmeyle yeniden denenir; öteki adımlar gönderilmeye devam eder.
     const bekle = async (ileti: string, denenen: string): Promise<void> => {
       const zaman = o.saat();
       const sonuc = { tur: 'hata' as const, hata: kirp(ileti), sonraki: new Date(zaman.getTime() + geriCekilmeMs((g?.ardisikHata ?? 0) + 1)), denenen };
-      await sonucYaz(vt, o, 'gonderim', { yaz: (db) => s.gidenDenemesiYaz(db, { isEmriId: a.isEmriId, smartesIsEmriNo: no, zaman, sonuc }) });
+      await sonucYaz(vt, o, 'gonderim', { yaz: (db) => s.gidenDenemesiYaz(db, { isEmriId: a.isEmriId, smartesIsEmriNo: no, zaman, sonuc, vardi: g !== null }) });
       hatali++;
     };
-    const { operasyonTipi, numara, degisimSuresiDk, projeId, ...cekirdek } = a;
-    // Açıkken süreler CORE'dan; kapalıyken özete girmez, yeni iş emrinde boş (4664), var olanda gönderimden hemen önce SmartES'ten okunur.
-    const sureler = sureAcik ? acikSureler(a.ayarSuresiDk, a.birimSureDk, degisimSuresiDk) : BOS_SURELER;
-    // 4528 b: gönderilmiş iş emri gönderdiği kodla kalır; liste yeniden aranmaz (SmartES o kodu kabul etmişti).
-    const korunan = korunanKod(ozetAlanlari(g?.ozet ?? null).get('OperationCode'), operasyonTipi);
-    // Tip yoksa kod yoktur: özet boş kodla kurulur, tip sonradan konunca özet değişir ve adım hemen yeniden denenir.
-    let kod = korunan ?? (operasyonTipi === null ? null : smartesOperasyonKodu(numara, operasyonTipi));
-    let i: GidecekIsEmri = { ...cekirdek, operasyonKodu: kod ?? '' };
-    let p = isEmriParametreleri(i, 'yok', bugun, sureler);
-    let ozet = gonderimOzeti(p, sureAcik);
-    if (gonderimEylemi(g, ozet, o.saat()) !== 'gonder') continue;
+    const { operasyonTipi, numara, projeId } = a;
+    const { cekirdek, sureler, korunan, kur } = deger;
+    let { kod, i, p, ozet } = deger;
+    if (!gonderilebilir(a.isEmriId)) {
+      if (g?.ozet == null || g.durum === 'kapandi') continue;
+      const farklar = gonderimFarklari(g.ozet, ozet, a.baslangicPlanli, farkGunu);
+      if (!isDeepStrictEqual(farklar, g.fark ?? [])) await vt.tx((db) => farkYaz(db, a.isEmriId, farklar));
+      continue;
+    }
+    // Elle eşlenen kaydın adedini bağ güncellemesi gönderir (elle-esleme/guncelleme.ts); isteği orada kapanır.
+    if (g !== null && g.smartesId !== null) continue;
+    const eylem = gonderimEylemi(g, ozet, o.saat());
+    if (eylem === 'atla' && istekler.has(a.isEmriId)) {
+      await vt.tx((db) => istekKapat(db, [a.isEmriId], { durum: 'tamam' }, o.saat()));
+      istekler.delete(a.isEmriId);
+    }
+    if (eylem !== 'gonder') continue;
+    const sahip = g?.ozet == null ? cakisan.get(a.isEmriId) : undefined;
+    if (sahip !== undefined) {
+      // Giden satırı yazılmaz: aynı numaralı ikinci satır, eşlenmiş adımın sayımını belirsiz yapardı.
+      await vt.tx((db) => istekKapat(db, [a.isEmriId], { durum: 'hata', ileti: numaraBaskasindaIletisi(no) }, o.saat()));
+      istekler.delete(a.isEmriId);
+      continue;
+    }
     if (operasyonTipi === null || kod === null) {
       await bekle('Adımın operasyon tipi yok', ozet);
       continue;
@@ -752,7 +845,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       const kurulan = operasyonKoduKur(numara, operasyonTipi, liste_.kodlar);
       kod = smartesOperasyonKodu(numara, operasyonTipi, liste_.kodlar);
       i = { ...cekirdek, operasyonKodu: kurulan.nedenKodu === 'onek-yok' ? '' : (kod ?? '') };
-      p = isEmriParametreleri(i, 'yok', bugun, sureler);
+      p = kur(i, sureler);
       ozet = gonderimOzeti(p, sureAcik);
       if (kurulan.kod === null || kod === null) {
         await bekle(kurulan.neden ?? `SmartES'te ${kod ?? ''} operasyonu yok`, ozet);
@@ -784,22 +877,37 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
         await bekle(m, ozet);
         continue;
       }
-      p = isEmriParametreleri(i, 'yok', bugun, m);
+      p = kur(i, m);
     }
     if (!(await gonder(i.isEmriId, no, p, { tur: 'gonderildi', ozet }, g?.ardisikHata ?? 0))) return { tur: 'islendi', gonderilen, kapanan, hatali };
   }
 
   if (kalan > 0) {
     const sinir = kalan;
-    const kapanislar = await vt.tx(async (db) => {
+    const { sonuc: kapanislar, yeniSahipli } = await vt.tx(async (db) => {
       const sonuc: { g: s.GidenSatiri; kapanis: 'bitti' | 'pasif' }[] = [];
-      for (const g of await s.kapanacaklar(db, liste.map((i) => i.isEmriId), o.saat(), sinir, ESKI_BICIM_IMI)) {
+      const silinen: number[] = [];
+      // Elle kipinde açık kalacak satırlar sınırı doldurmasın diye aday kümesi sınırsız okunur, sınır süzmeden sonra uygulanır.
+      let adaylar = await s.kapanacaklar(db, liste.map((i) => i.isEmriId), o.saat(), elle ? null : sinir, ESKI_BICIM_IMI);
+      if (elle) {
+        const emirIdleri = [...(await isEmriOzetleri(db, adaylar.map((g) => g.isEmriId))).values()].map((x) => x.uretimEmriId);
+        const adimlar = new Map((await emirAdimlari(db, emirIdleri)).map((a) => [a.isEmriId, a]));
+        adaylar = adaylar.filter((g) => kendiligindenKapanirMi(adimlar.get(g.isEmriId))).slice(0, sinir);
+      }
+      for (const g of adaylar) {
         const durum = (await isEmriOzeti(db, g.isEmriId))?.durum;
+        if (durum === undefined) silinen.push(g.isEmriId);
         if (g.ozet !== null) sonuc.push({ g, kapanis: durum === 'tamam' ? 'bitti' : 'pasif' });
       }
-      return sonuc;
+      return { sonuc, yeniSahipli: await s.numarasiYenidenKullanilan(db, silinen) };
     });
     for (const { g, kapanis } of kapanislar) {
+      // Silinip aynı OP ile yeniden eklenen adımın işi SmartES'te yenisinindir: eskisinin kapanışı onu kapatırdı,
+      // kalan izi de sayımı iki adıma bağlardı.
+      if (yeniSahipli.has(g.isEmriId)) {
+        await sonucYaz(vt, o, 'gonderim', { yaz: async (db) => { await bagiSil(db, g.isEmriId); } });
+        continue;
+      }
       const ozet = g.ozet ?? '';
       let sureler: SmartesSureleri | null = null;
       if (!ozetteSureVarMi(ozet)) {
@@ -815,7 +923,9 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       if (!(await gonder(g.isEmriId, g.smartesIsEmriNo, p, { tur: 'kapandi' }, g.ardisikHata))) break;
     }
   }
-  return { tur: 'islendi', gonderilen, kapanan, hatali, ...(cevrilen > 0 ? { cevrilen } : {}) };
+  // Tur sınırı dolduysa kalan istekler 5 dakikalık yedek turu beklemez.
+  const devam = elle && kalan <= 0 && istekler.size > 0;
+  return { tur: 'islendi', gonderilen, kapanan, hatali, ...(cevrilen > 0 ? { cevrilen } : {}), ...(devam ? { devam } : {}) };
 }
 
 /* ---------------- 4529 D2: bir kerelik numara düzeltmesi ---------------- */
@@ -968,6 +1078,16 @@ export function gecmisSayimNedeni(g: s.GecmisSayimDurumu | undefined, sayilan: n
 }
 
 // Yalnız CORE'daki izi okur; SmartES'e istek atmaz. Emir sırası istekteki gibi, olmayan emir cevapta yok.
+// Kontrol adımı ve rotasız emrin yeni adımı gönderim listesine girmez; elle kipinde "Gönderilmedi" yazsa kimse gideremezdi.
+async function bagRozetleri(db: Db, isEmriIdleri: readonly number[], kapatilan: ReadonlyMap<number, 'pasif' | 'silindi'>): Promise<(isEmriId: number) => BagHali> {
+  const haller = await bagHalleri(db, isEmriIdleri);
+  const kopuk = await kopukBaglar(db, isEmriIdleri);
+  const kapatma = new Map((await acikKapatmalar(db, isEmriIdleri)).map((k) => [k.isEmriId, SURUYOR[k.islem]]));
+  return (id) => ({ sorun: haller.get(id)?.ikinci === true ? IKINCI_KAYIT : null, acik: haller.get(id)?.acik === true, kopanNo: kopuk.get(id)?.smartesNo ?? null, kapatma: kapatma.get(id) ?? null, pasif: kapatilan.get(id) === 'pasif' });
+}
+const elleGitmez = (a: { planDisi: boolean; rotasiz: boolean }, g: s.GidenSatiri | null | undefined): boolean =>
+  a.planDisi || (a.rotasiz && (g == null || g.durum === 'kapandi'));
+
 export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istemci: SmartesIstemcisi | null): Promise<SmartesEmirDurumlariCevabi> {
   const adimlar = await emirAdimlari(db, emirIdleri);
   // 4619: SmartES'ten alınan emir gönderimde atlanır; giden kaydı aranmaz. Adım aynadaki bağla (SmartES iş emri no ipucunda) SmartES'ten
@@ -980,6 +1100,10 @@ export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istem
   const istasyonKodu = await istasyonKoduCozucu(db);
   const baglantiAcik = baglantiDurumu(await sistemAyariOku(db, 'smartes.baglanti'), istemci) === 'acik';
   const gidenler = new Map((await s.gidenSatirlari(db, adimlar.filter((a) => !smartesten.has(a.uretimEmriId)).map((a) => a.isEmriId))).map((g) => [g.isEmriId, g]));
+  const elle = elleMi(await sistemAyariOku(db, GONDERIM_KIPI_AYARI));
+  const istekler = await acikIstekler(db, adimlar.map((a) => a.isEmriId));
+  const kapatilan = await kapatilanlar(db, adimlar.map((a) => a.isEmriId));
+  const bag = await bagRozetleri(db, adimlar.filter((a) => !smartesten.has(a.uretimEmriId)).map((a) => a.isEmriId), kapatilan);
   const devreye = await devreyeDurumlari(db, [...smartesten]);
   const devralinan = await devralinanSayimlari(db, [...smartesten]);
   const yazilamayanlar = yazilamayanOzetleri(await s.yazilamayanSayimlar(db, adimlar.map((a) => a.isEmriId)));
@@ -997,8 +1121,8 @@ export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istem
       alinanEmre.set(a.uretimEmriId, [...(alinanEmre.get(a.uretimEmriId) ?? []), { isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, ...r, yazilamayan }]);
       continue;
     }
-    const gidecek = (a.emirDurumu === 'planli' || a.emirDurumu === 'basladi') && a.durum !== 'tamam' && !a.fason;
-    const r = adimRozeti({ eslemeli: istasyonKodu(a.istasyonId) !== undefined, gidecek, baglantiAcik, giden: gidenler.get(a.isEmriId) ?? null });
+    const gidecek = (a.emirDurumu === 'planli' || a.emirDurumu === 'basladi') && a.durum !== 'tamam' && !a.fason && !(elle && elleGitmez(a, gidenler.get(a.isEmriId)));
+    const r = adimRozeti({ eslemeli: istasyonKodu(a.istasyonId) !== undefined, gidecek, baglantiAcik, giden: gidenler.get(a.isEmriId) ?? null, elle: elle || kapatilan.has(a.isEmriId) ? { istek: istekler.has(a.isEmriId) } : null, bag: bag(a.isEmriId) });
     emreGore.set(a.uretimEmriId, [...(emreGore.get(a.uretimEmriId) ?? []), { isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, ...r, yazilamayan }]);
   }
   const acik = new Set(['taslak', 'planli', 'basladi']);
@@ -1015,7 +1139,7 @@ export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istem
       if (liste === undefined) return [];
       // Bitmiş ve iptal emrin rozeti yalnız kapanış bildirimi takıldıysa vardır (durdu ya da yeniden denenecek): SmartES'te iş emri
       // açık kalır (3346 Risk N1). Gerisi rozetsiz; adımlar ayrıntıda izi gösterir.
-      const takilan = liste.filter((a) => a.durum === 'durdu' || a.durum === 'yeniden-denenecek' || a.durum === 'guncelleme-bekliyor');
+      const takilan = liste.filter((a) => a.durum === 'durdu' || a.durum === 'yeniden-denenecek' || a.durum === 'guncelleme-bekliyor' || a.durum === 'acik-kaldi' || a.durum === 'sirada');
       const toplam = acik.has(emirDurumu.get(id) ?? '') ? emirRozeti(liste)
         : takilan.length > 0 ? emirRozeti(takilan) : { ...emirRozeti([]), gonderilmez: 'adim-disi' as const };
       return [{ emirId: id, toplam, devreye: null, adimlar: liste }];
@@ -1065,12 +1189,16 @@ export async function gidenEmirleri(db: Db, q: { sayfa: number; sayfaBoyu?: numb
   const listeSatirlari = await s.listeSatirlari(db, 'operasyon');
   const listedekiler = listeSatirlari.length === 0 ? null : new Set(listeSatirlari.flatMap((k) => (k.var && k.kod !== null ? [k.kod.toLowerCase()] : [])));
   const baglantiAcik = baglantiDurumu(await sistemAyariOku(db, 'smartes.baglanti'), istemci) === 'acik';
+  const elle = elleMi(await sistemAyariOku(db, GONDERIM_KIPI_AYARI));
+  const istekler = await acikIstekler(db, adimlar.map((a) => a.isEmriId));
+  const kapatilan = await kapatilanlar(db, adimlar.map((a) => a.isEmriId));
+  const bag = await bagRozetleri(db, adimlar.map((a) => a.isEmriId), kapatilan);
   const emirler = secilen.map(([emirId, grup]) => {
     const liste = adimlar.filter((a) => a.uretimEmriId === emirId).sort((a, b) => a.opNo - b.opNo).map((a) => {
       const g = gidenler.get(a.isEmriId) ?? null;
       const eslesme = cozucu(a.istasyonId);
-      const gidecek = (a.emirDurumu === 'planli' || a.emirDurumu === 'basladi') && a.durum !== 'tamam' && !a.fason;
-      const r = adimRozeti({ eslemeli: eslesme !== undefined, gidecek, baglantiAcik, giden: g });
+      const gidecek = (a.emirDurumu === 'planli' || a.emirDurumu === 'basladi') && a.durum !== 'tamam' && !a.fason && !(elle && elleGitmez(a, g));
+      const r = adimRozeti({ eslemeli: eslesme !== undefined, gidecek, baglantiAcik, giden: g, elle: elle || kapatilan.has(a.isEmriId) ? { istek: istekler.has(a.isEmriId) } : null, bag: bag(a.isEmriId) });
       const alanlar = ozetAlanlari(g === null ? null : (g.durum === 'hata' ? (g.denenenOzet ?? g.ozet) : (g.ozet ?? g.denenenOzet)));
       // Tip adımın kendi operasyon_tipi_id'sinden gelir (rotasız ve plan dışı adım dahil).
       const tip = tipKodu(a.operasyonTipiId, tipler, tipOnekleri);
@@ -1505,6 +1633,13 @@ export async function eksikProjeSecenekleri(db: Db): Promise<{ projeler: { id: n
   return { projeler: (await projeSecenekleri(db, { yalnizAktif: true })).map((p) => ({ id: p.id, kod: p.kod, ad: p.ad })) };
 }
 
+// Verilen adımlardan emri açık ve bitmemiş olanlar, "emir OP no" biçiminde.
+async function acikAdimlar(db: Db, isEmriIdleri: Iterable<number>): Promise<string[]> {
+  const ozetler = await isEmriOzetleri(db, [...isEmriIdleri]);
+  const acik = (await emirAdimlari(db, [...new Set([...ozetler.values()].map((x) => x.uretimEmriId))])).filter((a) => ozetler.has(a.isEmriId) && ['taslak', 'planli', 'basladi'].includes(a.emirDurumu));
+  return acik.map((a) => `${ozetler.get(a.isEmriId)!.emirNo} OP ${String(a.opNo)}`);
+}
+
 // 4584: "Yok say" ve geri alma; CORE'a al ve turla aynı grup kilidi altında, son karar kilit içinde okunur (Risk tur 1).
 export async function eksikGrubuKarari(db: Db, kisiId: number, grup: string, tur: 'yok-say' | 'geri-al', gerekce: string | null): Promise<void> {
   if (!(await sistemAyariOku(db, AYNA_AYARI))) throw cakisma('SmartES iş emri senkronu kapalı.');
@@ -1512,6 +1647,11 @@ export async function eksikGrubuKarari(db: Db, kisiId: number, grup: string, tur
   const satirlar = await s.alimSatirlari(db, 1, grup);
   if (satirlar.length === 0) throw bulunamadi('SmartES grubu bulunamadı.');
   const son = (await s.sonEksikKararlari(db, [grup])).get(grup)?.tur ?? 'geri-al';
+  // Bağı koparılan işin CORE emri açıkken grup geri alınırsa aynı iş ikinci emir olarak açılırdı.
+  if (tur === 'geri-al') {
+    const acik = await acikAdimlar(db, (await kopukBaglar(db, null, grup)).keys());
+    if (acik.length > 0) throw cakisma(`Bu işin CORE emri açık (${acik.join(', ')}); geri almak yerine emirdeki SmartES rozetinden yeniden eşleyin.`);
+  }
   if (son === tur) throw cakisma(tur === 'yok-say' ? 'Grup zaten yok sayıldı.' : 'Grup yok sayılmamış.');
   if (tur === 'yok-say' && satirlar.some((x) => x.durum === 'alindi' || x.durum === 'core')) throw cakisma('Grup CORE\'da; yok sayılamaz.');
   await s.eksikKarariYaz(db, { grup, tur, gerekce: tur === 'yok-say' ? gerekce : null, kisiId });
@@ -1925,15 +2065,15 @@ export async function gelenAdAktar(
 type Sayfa = { sayfa: number; sayfaBoyu?: number | undefined };
 type Satir<C extends { satirlar: unknown[] }> = C['satirlar'][number];
 
-export const isEmriDurumlari = async (db: Db, q: Sayfa): Promise<IsEmriDurumlariCevabi> => ({
-  ...await sayfaliListe(q, { say: () => s.isEmriDurumuSay(db), satirlar: (d) => s.isEmriDurumuSatirlari<Satir<IsEmriDurumlariCevabi>>(db, d) }),
+export const isEmriDurumlari = async (db: Db, q: Sayfa & IsEmriDurumlariSorgusu): Promise<IsEmriDurumlariCevabi> => ({
+  ...await sayfaliListe(q, { say: () => s.isEmriDurumuSay(db), satirlar: (d) => s.isEmriDurumuSatirlari<Satir<IsEmriDurumlariCevabi>>(db, q, d) }),
   baglanamayan: await s.baglanamayanSay(db),
   sayimIslenisi: SAYIM_ISLENIS_METNI[await sayimIslenisi(db)],
 });
-export const duruslar = (db: Db, q: Sayfa): Promise<DuruslarCevabi> =>
-  sayfaliListe(q, { say: () => s.durusSay(db), satirlar: (d) => s.durusSatirlari<Satir<DuruslarCevabi>>(db, d) });
-export const alarmlar = (db: Db, q: Sayfa): Promise<AlarmlarCevabi> =>
-  sayfaliListe(q, { say: () => s.alarmSay(db), satirlar: (d) => s.alarmSatirlari<Satir<AlarmlarCevabi>>(db, d) });
+export const duruslar = (db: Db, q: Sayfa & DuruslarSorgusu): Promise<DuruslarCevabi> =>
+  sayfaliListe(q, { say: () => s.durusSay(db), satirlar: (d) => s.durusSatirlari<Satir<DuruslarCevabi>>(db, q, d) });
+export const alarmlar = (db: Db, q: Sayfa & AlarmlarSorgusu): Promise<AlarmlarCevabi> =>
+  sayfaliListe(q, { say: () => s.alarmSay(db), satirlar: (d) => s.alarmSatirlari<Satir<AlarmlarCevabi>>(db, q, d) });
 // 3313: bağlantı izleme ekranının SmartES giden bölümü; yalnız okur.
 const IZLEME_SINIRI = 500;
 export async function gidenIzleme(db: Db, islemler: readonly Islem[] = []): Promise<SmartesGidenIzlemeCevabi> {
@@ -1952,7 +2092,7 @@ export async function gidenIzleme(db: Db, islemler: readonly Islem[] = []): Prom
 }
 
 // Duran ya da yeniden denenecek iş emrini yeniden gönderme (4651): yalnız sıraya koyar, SmartES'e istek atmaz; gönderim işi ilk turda gönderir.
-export async function duranlariYenidenGonder(db: Db, isEmirleri: readonly number[]): Promise<{ sirada: number; durmayan: number; listeDisi: number }> {
+export async function duranlariYenidenGonder(db: Db, kisiId: number, isEmirleri: readonly number[]): Promise<{ sirada: number; durmayan: number; listeDisi: number }> {
   const tekil = [...new Set(isEmirleri)];
   // Hiç kabul edilmemiş (özet yok) durmuş adım gönderim listesinde değilse (bitmiş, taslak, fason) yeniden gönderilse de gitmez. Tek adımlı
   // istek 409 ile reddedilir (ekran düğmeyi göstermez); toplu istekte (Bağlantı izleme) o adımlar atlanır ve ayrı sayılır, geçerliler sıraya girer.
@@ -1969,17 +2109,21 @@ export async function duranlariYenidenGonder(db: Db, isEmirleri: readonly number
     throw cakisma(`OP ${[...listeDisi.values()][0]} gönderim listesinde değil (bitmiş, taslak ya da fason); yeniden gönderilse de SmartES'e gitmez.`);
   }
   let sirada = 0;
-  for (const id of tekil) if (!listeDisi.has(id) && (await s.gidenYenidenGonder(db, id))) sirada++;
+  const siradakiler: number[] = [];
+  for (const id of tekil) if (!listeDisi.has(id) && (await s.gidenYenidenGonder(db, id))) siradakiler.push(id);
+  sirada = siradakiler.length;
+  // Elle kipinde adım yalnız isteğiyle gider; bitmiş adımın kapanış bildirimi istek beklemez.
+  await istekYaz(db, siradakiler.filter((id) => { const a = adimlar.get(id); return a !== undefined && (a.emirDurumu === 'planli' || a.emirDurumu === 'basladi') && a.durum !== 'tamam' && !a.fason; }), kisiId);
   return { sirada, durmayan: tekil.length - sirada - listeDisi.size, listeDisi: listeDisi.size };
 }
 export const giden = (db: Db, q: Sayfa): Promise<GidenCevabi> =>
   sayfaliListe(q, { say: () => s.gidenSay(db), satirlar: (d) => s.gidenListeSatirlari<Satir<GidenCevabi>>(db, d) });
-export const fireHareketleri = (db: Db, q: Sayfa): Promise<FireHareketleriCevabi> =>
-  sayfaliListe(q, { say: () => s.redSay(db), satirlar: (d) => s.redSatirlari<Satir<FireHareketleriCevabi>>(db, d) });
-export const ambarHareketleri = (db: Db, q: Sayfa): Promise<AmbarHareketleriCevabi> =>
-  sayfaliListe(q, { say: () => s.ambarSay(db), satirlar: (d) => s.ambarSatirlari<Satir<AmbarHareketleriCevabi>>(db, d) });
-export const kaliteOlcumleri = (db: Db, q: Sayfa): Promise<KaliteOlcumleriCevabi> =>
-  sayfaliListe(q, { say: () => s.kaliteSay(db), satirlar: (d) => s.kaliteSatirlari<Satir<KaliteOlcumleriCevabi>>(db, d) });
+export const fireHareketleri = (db: Db, q: Sayfa & FireHareketleriSorgusu): Promise<FireHareketleriCevabi> =>
+  sayfaliListe(q, { say: () => s.redSay(db), satirlar: (d) => s.redSatirlari<Satir<FireHareketleriCevabi>>(db, q, d) });
+export const ambarHareketleri = (db: Db, q: Sayfa & AmbarHareketleriSorgusu): Promise<AmbarHareketleriCevabi> =>
+  sayfaliListe(q, { say: () => s.ambarSay(db), satirlar: (d) => s.ambarSatirlari<Satir<AmbarHareketleriCevabi>>(db, q, d) });
+export const kaliteOlcumleri = (db: Db, q: Sayfa & KaliteOlcumleriSorgusu): Promise<KaliteOlcumleriCevabi> =>
+  sayfaliListe(q, { say: () => s.kaliteSay(db), satirlar: (d) => s.kaliteSatirlari<Satir<KaliteOlcumleriCevabi>>(db, q, d) });
 
 export async function hamKayit(db: Db, tur: s.HamTuru, smartesId: number): Promise<HamKayitCevabi> {
   const ham = await s.hamKayit(db, tur, smartesId);
@@ -2694,6 +2838,12 @@ export async function aktarimAcilisiniYaz(db: Db, olay: { anahtar: string }): Pr
   if (olay.anahtar === SAYIM_AKTARIMI_AYARI) await s.aktarimAcilisiYaz(db, await sistemAyariOku(db, SAYIM_AKTARIMI_AYARI));
 }
 
+// 5099: istasyonun SmartES sayımı bugün CORE'a yazılır mı (aktarım kapalı ya da üretim terminalden sayılıyorsa yazılmaz). Makineleri farklı
+// kaynaktan üreten istasyonda karar kaydın makinesiyle verilir; burada yazılabilir sayılır.
+export const istasyonSayimiAlinirMi = async (db: Db, ie: { isEmriId: number; uretimEmriId: number; istasyonId: number }): Promise<boolean> =>
+  await aktarimAcilisi(db) !== null && (await karisikIstasyon(db, ie.istasyonId)
+    || await aktarimGecerliligi(db, ie.istasyonId, null, { id: ie.isEmriId, uretimEmriId: ie.uretimEmriId }, () => Promise.resolve(false)) !== null);
+
 // Açılıştan önce başlamış satırın izi sorulur; sonra başlayan zaten içeridedir.
 const satirIzi = (db: Db, k: { smartesId: number; baslangic: Date | null }) => async (acilis: Date): Promise<boolean> =>
   k.baslangic !== null && k.baslangic.getTime() < acilis.getTime() && (await s.aktarimIziOlanlar(db, [k.smartesId])).size > 0;
@@ -2767,6 +2917,7 @@ export async function adetOnayinaAl(db: Db, k: IsEmriDurumuKaydi, zaman: Date, g
   const sonFark = farklar.length === 0 ? null : (await s.sonSaglamFarkAni(db, k.smartesId)) ?? k.baslangic;
   const dogrudan = kip === 'dogrudan';
   const kullanici = farklar.length === 0 ? undefined : kullaniciCoz(k.kullanici, await s.listeSatirlari(db, 'kullanici'));
+  const bag = isEmriId === null || farklar.length === 0 ? null : await bagZamani(db, isEmriId);
   for (const f of farklar) {
     const eksi = dogrudan && eksiFarkBekler(k.saglam, f.adet, toplam);
     const pencereBas = oncekiOkuma ?? k.baslangic;
@@ -2775,7 +2926,7 @@ export async function adetOnayinaAl(db: Db, k: IsEmriDurumuKaydi, zaman: Date, g
       isEmriId, makineKodu: k.makineKodu, bas: pencereBas, bit: dogrudanKayitAni(zaman, k.bitis), adet: f.adet,
       kaynak: { smartesId: k.smartesId, redId: null },
     });
-    const bekleme = eksi ? 'eksi-fark' as const : terminalIsEmriId !== null ? 'terminal-isi' as const : null;
+    const bekleme = eksi ? 'eksi-fark' as const : terminalIsEmriId !== null ? 'terminal-isi' as const : bagOncesiMi(bag, pencereBas) ? 'bag-oncesi' as const : null;
     await s.onaySatiriEkle(db, { smartesId: k.smartesId, ...f, zaman, dogrudan, bekleme, kullanici, terminal: { pencereBas, terminalIsEmriId } });
   }
   return farklar.length;
@@ -3059,7 +3210,8 @@ export async function hurdaOnayinaAl(db: Db, k: RedKaydi, zaman: Date, kip: Sayi
   const terminalIsEmriId = eksi || kapanmaNedeni(yonetim) !== null ? null : await kapaliAradaSayilan(db, { isEmriId, bas: k.zaman, girisBas: is?.baslangic ?? k.zaman, tur: 'hurda' }) ?? await cakisanTerminalIsi(db, {
     isEmriId, makineKodu: k.makineKodu, bas: k.zaman, bit: k.zaman, adet: fark, kaynak: { smartesId: null, redId: k.smartesId },
   });
-  const bekleme = eksi ? 'eksi-fark' as const : terminalIsEmriId !== null ? 'terminal-isi' as const : dogrudan && sonuc === null ? 'fire-eslenmedi' as const : null;
+  const bekleme = eksi ? 'eksi-fark' as const : terminalIsEmriId !== null ? 'terminal-isi' as const
+    : bagOncesiMi(await bagZamani(db, isEmriId), k.zaman) ? 'bag-oncesi' as const : dogrudan && sonuc === null ? 'fire-eslenmedi' as const : null;
   await s.redOnaySatiriEkle(db, {
     redId: k.smartesId, tur: hurdaOnayTuru(sonuc), adet: fark, duzeltme: onceki.satir > 0, zaman, dogrudan, bekleme, terminal: { pencereBas: k.zaman, terminalIsEmriId },
   });
@@ -3182,6 +3334,8 @@ export async function hareketleriAl(db: Db, k: IsEmriDurumuKaydi, zaman: Date, s
   // 4619: geçmiş okumanın başla/bitir hareketi CORE'da bitmiş adımı geri çekmez; 4623 B: dakikalık açık iş okuması da (Risk k3).
   if ((secenek.gecmis === true || secenek.acik === true) && (await isEmriOzeti(db, kapsam.isEmriId))?.durum === 'tamam') return 0;
   const iz = await s.hareketIzi(db, k.smartesId);
+  // Eşlemeden önce bitmiş çalışma CORE adımını başlatıp bitirmez.
+  if (iz.length === 0 && k.bitis !== null && bagOncesiMi(await bagZamani(db, kapsam.isEmriId), k.bitis)) return 0;
   if (iz.length === 0 && await s.dahaYeniSatirVar(db, k)) return 0;
   const yeni = yeniHareketler(iz, k, zaman);
   if (yeni.length > 0) {
@@ -3221,7 +3375,7 @@ async function adimiYenidenAc(
   const k = isEmriDurumuOku(h.ham as Record<string, string>);
   if (k === null || eskiSatirMi(k, h.sonOkuma, zaman) || (acikIsMi(k) && await s.dahaYeniSatirVar(db, k))) throw cakisma(HAREKET_ILETILERI.eskiSatir);
   const r = await smartesHareketi(db, kisiId, kapsam.uretimEmriId, kapsam.isEmriId, { tur: 'yeniden-ac', an: h.an.toISOString() }, h.smartesId);
-  const metin = yenidenAcilmaMetni(r.emirBitmisti === true, r.acikTelafi ?? null);
+  const metin = yenidenAcilmaMetni(r.emirBitmisti === true, r.acikTelafi ?? null, r.ayirma);
   if (metin !== null) {
     const ie = (await isEmriOzeti(db, kapsam.isEmriId))!;
     await bildirimGonder(db, {
@@ -3480,15 +3634,9 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
     const zaman = o.saat();
     const tamBaslangic = is.tur === 'tam' ? (d.tamBaslangic ?? simdi) : null;
     d = await vt.tx(async (db) => {
-      const core = await s.coreGidenleri(db);
-      const coreAdimi = (no: string, erpId: string | null): number | null => {
-        const n = core.noyaGore.get(no.trim());
-        if (n !== undefined) return n;
-        const e = erpId !== null && /^\d{1,9}$/.test(erpId.trim()) ? Number(erpId.trim()) : null;
-        return e !== null && core.kimlikler.has(e) ? e : null;
-      };
+      const coreAdimi = await s.coreAdimBulucu(db);
       const onceki = await s.aynaDurumlari(db, satirlar.map((x) => x.smartesId));
-      await s.aynaYaz(db, satirlar.map((x) => ({ ...x, ...aynaDurumu(x, onceki.get(x.smartesId) ?? null, coreAdimi) })), zaman);
+      await s.aynaYaz(db, satirlar.map((x) => ({ ...x, ...aynaDurumu(x, onceki.get(x.smartesId) ?? null, () => coreAdimi(x)) })), zaman);
       if (is.tur === 'pencere') {
         const y = { ...d, sonPencere: zaman };
         await s.aynaOkumaYaz(db, { ...y, acilisYaz: null, sonHata: null });

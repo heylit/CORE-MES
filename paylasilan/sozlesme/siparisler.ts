@@ -146,7 +146,7 @@ export const iptalGovdesi = z.object({
 });
 
 export const siparisListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['no', 'siparisTarihi', 'termin']),
+  ...listeSorguAlanlari(['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum', 'kaynak', 'musteriSiparisNo', 'proje', 'odemeKosulu', 'aciklama']),
   ara: z.string().trim().max(80).optional(),
   durum: siparisDurumuSemasi.optional(),
   firmaId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
@@ -244,7 +244,9 @@ export const siparisSemasi = z.object({
   proje: satisProjesiOzetiSemasi.nullable().optional(),
 });
 
-export const siparisAyrintiSemasi = siparisSemasi.extend({ satirlar: z.array(siparisSatiriSemasi) });
+// 5050: kayıt Logo'dan alınarak açıldı. İsteğe bağlı: sunucu liste ve ayrıntıda her zaman yazar.
+const logodanAlindi = z.boolean().optional();
+export const siparisAyrintiSemasi = siparisSemasi.extend({ satirlar: z.array(siparisSatiriSemasi), logodanAlindi });
 
 // Listede siparişin kalemleri (kalem kalem görünüm, 4457). Fiyatı görmeyene birimFiyat, tutar ve sipariş birimi fiyatı null.
 export const siparisListeKalemiSemasi = z.object({
@@ -258,9 +260,10 @@ export const siparisListeKalemiSemasi = z.object({
   tutar: ondalikMetinSemasi.nullable(),
   termin: tarihSemasi.nullable(),
   siparisBirimi: z.object({ ad: z.string(), miktar: ondalikMetinSemasi, birimFiyat: ondalikMetinSemasi.nullable() }).nullable(),
+  proje: satisProjesiOzetiSemasi.nullable().optional(),
 });
 // Alanı taşımayan eski sabit cevaplar (ekran testleri) kalemsiz sayılır; sunucu her zaman yazar.
-export const siparisListeSatiriSemasi = siparisSemasi.extend({ kalemler: z.array(siparisListeKalemiSemasi).optional() });
+export const siparisListeSatiriSemasi = siparisSemasi.extend({ kalemler: z.array(siparisListeKalemiSemasi).optional(), logodanAlindi });
 export const siparisListesiCevabi = listeCevapSemasi(siparisListeSatiriSemasi);
 // Alan sözleşmedeki adıdır (termin, birimFiyat ...); kalemSira başlık alanında null. Fiyat görmeyene fiyat değişikliğinin eski ve yeni değeri null.
 export const siparisRevizyonDegisikligiSemasi = z.object({
@@ -468,7 +471,7 @@ export const teklifSatirParametresi = z.object({
 });
 
 export const teklifListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['no', 'olusturma']),
+  ...listeSorguAlanlari(['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma', 'kaynak', 'proje', 'tutar', 'siparis', 'musteriSiparisNo', 'musteriRfqNo']),
   ara: z.string().trim().max(80).optional(),
   durum: teklifDurumuSemasi.optional(),
   firmaId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
@@ -552,6 +555,7 @@ export const teklifSemasi = z.object({
 });
 
 export const teklifAyrintiSemasi = teklifSemasi.extend({
+  logodanAlindi,
   satirlar: z.array(teklifSatiriSemasi),
   // 4687 D2: `satirlar` geçerli kalemlerdir (kabul edilen, yoksa son sürümünki). Kalemleri değişmiş teklifte öteki sürümlerin kalemleri burada;
   // sürümün kalemleri fiyatlar[].satirId ile bulunur. Kalemi hiç değişmemiş teklifte alan yoktur.

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { LogoRozeti, LogoRozetHucresi } from './LogoRozeti.tsx';
+import type { LogodakiHal } from '#paylasilan/sozlesme/logo.ts';
+import { LogoRozeti, LogoRozetHucresi, type LogoRozetBilgisi } from './LogoRozeti.tsx';
 
 afterEach(cleanup);
 
@@ -49,5 +50,40 @@ describe('LogoRozeti (3344)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Logo'ya gönderilmeyecek\. .*ayrıntı/ }));
     expect(screen.getByRole('dialog', { name: 'Logo durumu' }).textContent).toContain('ORN neden');
     expect(screen.getByTestId('b').textContent).toBe('Logo\'ya gönderilmeyecek');
+  });
+  it('4635: Logo\'daki hal "Logo\'da" yerine yazılır; fark, bekleyen satır ve son okuma ayrıntıda; okunmamışsa bilinmiyor', () => {
+    const bilgi = { id: 7, durum: 'logoda', kayitNo: '77', neden: null, elle: false } as const;
+    const { rerender } = render(<LogoRozeti bilgi={{ ...bilgi, logodaki: { hal: 'kapandi', oneri: 0, sevkEdilemez: 0, farkli: true, okuma: '2026-12-20T08:00:00Z' } }} baslik />);
+    fireEvent.click(screen.getByRole('button', { name: /^Logo'da kapandı\. .*ayrıntı/ }));
+    const metin = screen.getByRole('dialog', { name: 'Logo durumu' }).textContent;
+    expect(metin).toContain('CORE\'daki durumdan farklı.');
+    expect(metin).toContain('Son okuma 20.12 11:00');
+    expect(metin).toContain('Logo kayıt 77');
+    rerender(<LogoRozeti bilgi={{ ...bilgi, logodaki: { hal: 'kismi', oneri: 0, sevkEdilemez: 2, farkli: false, okuma: null } }} baslik />);
+    expect(screen.getByRole('button', { name: /^Logo'da kısmi sevk/ })).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).toContain('2 satır sevk edilemez.');
+    expect(screen.getByRole('dialog').textContent).not.toContain('farklı');
+    rerender(<LogoRozeti bilgi={{ ...bilgi, logodaki: null }} baslik />);
+    expect(screen.getByRole('button', { name: /^Logo'da\. / })).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).toContain('hali bilinmiyor');
+  });
+  it('4635: listede hal kısa adıyla, başlıkta tam adıyla; bekleyen halde onay işareti yok, biten halde var', () => {
+    const bilgi = { id: 8, durum: 'logoda', kayitNo: '78', neden: null, elle: false } as const;
+    const hal = (h: LogodakiHal, farkli = false) => ({ ...bilgi, logodaki: { hal: h, oneri: 0, sevkEdilemez: 0, farkli, okuma: null } });
+    const hucre = (b: LogoRozetBilgisi) => {
+      cleanup();
+      const { container } = render(<LogoRozetHucresi bilgi={b} hata={false} />);
+      const rozet = container.querySelector('.tc-rozet')!;
+      return [rozet.textContent, rozet.querySelector('svg') !== null];
+    };
+    expect(hucre(hal('onay-bekliyor'))).toEqual(['Onay bekliyor', false]);
+    expect(hucre(hal('sevk-edilemez'))).toEqual(['Sevk edilemez', false]);
+    expect(hucre(hal('oneri'))).toEqual(['Öneri', false]);
+    expect(hucre(hal('onay-bekliyor', true))).toEqual(['Onay bekliyor', true]);
+    expect(hucre(hal('kapandi'))).toEqual(['Kapandı', true]);
+    expect(hucre({ ...bilgi, logodaki: null })).toEqual(['Logo\'da', true]);
+    cleanup();
+    render(<LogoRozeti bilgi={hal('onay-bekliyor')} baslik />);
+    expect(screen.getByText('Logo\'da onay bekliyor')).toBeTruthy();
   });
 });

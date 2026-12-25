@@ -149,6 +149,20 @@ describe('LogoMalzemeGecisi (3068 a; satır işlemleri 2116)', () => {
     await waitFor(() => expect(istekler.some((i) => i.yol === '/malzeme-logo-gecisi?suzgec=bagli&sayfa=0')).toBe(true));
   });
 
+  it('4814: sütun başlığı sırayı sunucuya sorar; ikinci sayfadan birinciye döner, ikinci basış yönü çevirir', async () => {
+    const istekler = sunucuKur(OKUYUCU, { ...LISTE, uyan: 120, sonrakiSayfa: 1 });
+    ac();
+    await screen.findByText('HM-DEN-00001');
+    const son = () => istekler.filter((i) => i.yol.startsWith('/malzeme-logo-gecisi?')).at(-1)?.yol;
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => expect(son()).toBe('/malzeme-logo-gecisi?sayfa=1'));
+    const baslik = () => document.querySelector('[data-sutun="core"] .tc-tablo-sirala')!;
+    fireEvent.click(baslik());
+    await waitFor(() => expect(son()).toBe('/malzeme-logo-gecisi?sayfa=0&sirala=core&yon=artan'));
+    fireEvent.click(baslik());
+    await waitFor(() => expect(son()).toBe('/malzeme-logo-gecisi?sayfa=0&sirala=core&yon=azalan'));
+  });
+
   it('kullanım izi okunduysa Stoğu olanlar yerine Kullanılanlar; neden satırda yazar (3079 a)', async () => {
     const kartlar = LISTE.kartlar.map((k, i) => (i === 0
       ? { ...k, stok: '0', sonHareket: '2026-09-30', kullanimNedenleri: ['hareket', 'siparis'] as Satir['kullanimNedenleri'] }

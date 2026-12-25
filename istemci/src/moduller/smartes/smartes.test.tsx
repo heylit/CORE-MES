@@ -549,6 +549,25 @@ describe('SmartES listeleri', () => {
     expect(within(pencere).getByText('SHIFT_NAME')).toBeTruthy();
     expect(cagrilar.some((c) => c.yol === '/smartes/ham/fire/3')).toBe(true);
   });
+
+  it('4814: sütun başlığı sırayı sunucuya sorar; ikinci sayfadan birinciye döner, ikinci basış yönü çevirir', async () => {
+    const cagrilar = sunucuKur(IZLEYICI, (yol) => (yol.startsWith('/smartes/fire')
+      ? json(200, {
+        toplam: 120, sayfa: Number(new URL(yol, 'http://x').searchParams.get('sayfa')), sayfaBoyu: 50,
+        satirlar: [{ smartesId: 3, isEmriNo: 'E-1-10', stokNo: null, istasyonKodu: 'IST-01', makineKodu: null, adet: 4, neden: 'Deneme çapak', zaman: null }],
+      } satisfies FireHareketleriCevabi)
+      : null));
+    ac(<FireHareketleri />);
+    const yollar = () => cagrilar.map((c) => c.yol);
+    await screen.findByText('Deneme çapak');
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => { expect(yollar().at(-1)).toBe('/smartes/fire?sayfa=2'); });
+    const baslik = () => screen.getByRole('table').querySelector('[data-sutun="adet"] .tc-tablo-sirala')!;
+    fireEvent.click(baslik());
+    await waitFor(() => { expect(yollar().at(-1)).toBe('/smartes/fire?sayfa=1&sirala=adet&yon=artan'); });
+    fireEvent.click(baslik());
+    await waitFor(() => { expect(yollar().at(-1)).toBe('/smartes/fire?sayfa=1&sirala=adet&yon=azalan'); });
+  });
 });
 
 describe('SmartES hesapları', () => {

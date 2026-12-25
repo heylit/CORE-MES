@@ -33,4 +33,24 @@ Değerler `.env` dosyasına (depoya girmez) ya da sunucu servisinin ortamına ya
 ## Ne yazar
 
 SmartES'teki üretim verisi silinmez, değiştirilmez. Yazılan yalnız: planlı iş emrinin açılması ve
-güncellenmesi, plandan düşen emrin pasif (iptal) ya da bitti yapılması.
+güncellenmesi, biten ya da iptal edilen işin SmartES'te kapatılması. Üretim emrindeki SmartES menüsünden, yalnız kişi isteyince,
+iş pasife alınır; CORE'un açtığı ve hiç üretimi olmayan iş yönetici isteğiyle silinir (ADR 0013).
+
+## İş emri gönderimi: elle ya da otomatik
+
+"SmartES: iş emri gönderimi" ayarı varsayılan `Elle`dir: yeni iş emri ve değişiklik, biri üretim emrindeki SmartES rozetinden ya da
+listedeki "SmartES'e gitmeyen" süzgecinden Gönder demeden gitmez. Biten ve iptal edilen iş iki kipte de kendiliğinden kapanır.
+
+- Sürüm kurulunca: gönderilmeyi bekleyen işler ve bekleyen değişiklikler artık kendiliğinden gitmez; "SmartES'e gitmeyen" süzgecinde durur, oradan topluca gönderilir. SmartES'te açık olan işler açık kalır.
+- `Otomatik`e dönünce: bekleyen bütün işler ve değişiklikler ilk turda (en geç 5 dakika) gider. Dönmeden önce o süzgece bakın.
+
+## Eşleme, pasife alma ve silme
+
+- İlk kullanımda deneme emriyle başlayın: CORE'da deneme emri açın, gönderin, SmartES'te göründüğünü doğrulayın; "SmartES'te pasife al" deyip SmartES'te pasif olduğuna bakın; sonra "SmartES'ten sil" deyip SmartES listesinden kalktığına bakın. Biri beklenen gibi olmazsa gerçek emirde kullanmayın.
+- Pasife alınan ya da silinen iş, üretim emrinden Gönder ile yeniden açılır.
+- Eski sürüme dönmeden önce "SmartES bağlantısı" anahtarını kapatın. Eski sürüm eşlemeyi, koparmayı ve kapatma isteğini bilmez: eşlenen adımı kendi numarasıyla ikinci iş olarak açabilir, koparılan adımı yeniden gönderebilir. Dönmeden önce şu listeyi alın ve anahtarı, bu adımlara elle bakmadan açmayın:
+
+```sql
+SELECT o.is_emri_id, o.tur, o.smartes_is_emri_no, o.zaman FROM smartes_bag_olayi o ORDER BY o.is_emri_id, o.zaman;
+SELECT is_emri_id, islem, durum FROM smartes_istek WHERE islem <> 'gonder' ORDER BY id;
+```

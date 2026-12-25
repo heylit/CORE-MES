@@ -86,6 +86,28 @@ describe('sıfırdan başla örnek veriyle (gerçek PostgreSQL)', () => {
     assert.ok(await say('rota_adimi') > 0, 'geri alınan işlem bir şey silmez');
   });
 
+  test('şablonun yazdığı istasyon, makine ve firma silinince şablon adımı ve fason işareti kalır (işlem geri alınır)', async () => {
+    const k = sifirlamaKapsami({ kullanicilar: true, tanimlar: false });
+    let kalan: unknown[] = [];
+    await assert.rejects(o().vt.tx(async (db) => {
+      const sablon = (await db.tek<{ id: number }>("INSERT INTO rota_sablonu (ad) VALUES ('ORN sıfırlama') RETURNING id"))!.id;
+      await db.sorgu(
+        `INSERT INTO rota_sablon_adimi (sablon_id, sira, operasyon_tipi_id, ad, istasyon_id, makine_id, islem_suresi_dk, fason, fason_firma_id, termin_gun)
+         SELECT $1::int, 1, 1, 'İst', (SELECT min(id) FROM istasyon), NULL::int, 2, false, NULL::int, NULL::int
+         UNION ALL SELECT $1, 2, 1, 'Mak', NULL, (SELECT min(id) FROM makine), 3, false, NULL, NULL
+         UNION ALL SELECT $1, 3, 1, 'Fas', NULL, NULL, NULL, true, (SELECT min(id) FROM musteri_tedarikci_firma), 7`, [sablon]);
+      assert.equal((await db.tek<{ n: number }>('SELECT count(*)::int AS n FROM rota_sablon_adimi WHERE sablon_id = $1 AND num_nonnulls(istasyon_id, makine_id, fason_firma_id) = 1', [sablon]))!.n, 3);
+      await sifirdanBaslat(db, { kalan: k.kalan, kismi: k.kismi, kullanicilar: true, yoneticiId }, SIFIRLAMA_SURE_MS);
+      kalan = await db.sorgu(`SELECT ad, istasyon_id AS ist, makine_id AS mak, islem_suresi_dk::float AS islem, fason, fason_firma_id AS firma, termin_gun AS termin
+        FROM rota_sablon_adimi WHERE sablon_id = $1 ORDER BY sira`, [sablon]);
+      throw new GeriAl();
+    }), GeriAl);
+    assert.deepEqual(kalan, [
+      { ad: 'İst', ist: null, mak: null, islem: 2, fason: false, firma: null, termin: null }, { ad: 'Mak', ist: null, mak: null, islem: 3, fason: false, firma: null, termin: null },
+      { ad: 'Fas', ist: null, mak: null, islem: null, fason: true, firma: null, termin: 7 },
+    ]);
+  });
+
   // Süre sınırı yalnız sıfırlama transaction'ında değişir; aşılınca sunucu ifadeyi keser, işlem bütünüyle geri döner.
   test('sıfırlamanın kendi süre sınırı aşılırsa 57014 ile kesilir, hiçbir satır silinmez', async () => {
     const once = await say('rota_adimi');

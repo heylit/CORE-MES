@@ -327,6 +327,20 @@ describe('R3 Üretim emirleri: komutlar', () => {
     expect(istekler.find((i) => i.yol === '/adimli-emirler/61/plana-al')?.govde).toEqual({ surum: 1 });
   });
 
+  it('"Plana al"dan sonra işlerin SmartES\'e gidip gitmediği sorulur; plana alınamayan emirde sorulmaz', async () => {
+    const dene = async (durum: number) => {
+      const istekler = sunucuKur(YONETICI, { yazmalar: { 'POST /adimli-emirler/61/plana-al': () => json(durum, durum === 200 ? {} : { kod: 'CAKISMA', mesaj: 'Alınamadı.' }) } });
+      fireEvent.click(within(await sayfa()).getByRole('button', { name: 'Plana al' }));
+      return () => istekler.some((i) => i.yol === '/smartes/gonderim/61');
+    };
+    const soruldu = await dene(200);
+    await waitFor(() => { expect(soruldu()).toBe(true); });
+    cleanup();
+    const reddedilen = await dene(409);
+    await screen.findAllByText(/Alınamadı/);
+    expect(reddedilen()).toBe(false);
+  });
+
   it('başkası değiştirdiyse (eski sürüm) uyarı satırı çıkar ve veri yeniden okunur', async () => {
     const istekler = sunucuKur(YONETICI, {
       yazmalar: { 'POST /adimli-emirler/61/plana-al': () => json(409, { kod: 'CAKISMA', mesaj: 'Kayıt başka yerde değişti.', ayrinti: { neden: 'eski-surum' } }) },

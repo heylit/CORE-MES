@@ -72,7 +72,7 @@ describe('4439 Yeni talep formu tek tablo', () => {
     const { gonderilen } = kur();
     fireEvent.focus(arama());
     fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
-    expect(within(kalem(1)).getByText('Kart seçilmedi')).toBeTruthy();
+    expect(within(kalem(1)).getByText('Kartsız kalem')).toBeTruthy();
     fireEvent.change(within(kalem(1)).getByLabelText('Kalem adı'), { target: { value: 'ORN özel parça' } });
     fireEvent.change(within(kalem(1)).getByLabelText('Birim'), { target: { value: 'adet' } });
     fireEvent.change(within(kalem(1)).getByLabelText(/^Miktar/), { target: { value: '2' } });
@@ -111,7 +111,7 @@ describe('4439 Yeni talep formu tek tablo', () => {
     expect(ad().getAttribute('aria-activedescendant')).toBeNull();
     fireEvent.keyDown(ad(), { key: 'Enter' });
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(within(kalem(1)).getByText('Kart seçilmedi')).toBeTruthy();
+    expect(within(kalem(1)).getByText('Kartsız kalem')).toBeTruthy();
     fireEvent.click(ad());
     fireEvent.keyDown(ad(), { key: 'ArrowDown' });
     fireEvent.keyDown(ad(), { key: 'Enter' });
@@ -132,20 +132,37 @@ describe('4439 Yeni talep formu tek tablo', () => {
   it('4848: uygulanacak parçada seçilmeden bırakılan metin talebe eklenmediğini söyler', () => {
     kur();
     fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
-    fireEvent.click(within(kalem(1)).getByRole('button', { name: /^Kalem 1 ayrıntı: .*uygulanacak parça/ }));
-    const parca = within(kalem(1)).getByRole('combobox', { name: 'Uygulanacak malzeme / parça' });
+    const parca = within(kalem(1)).getByRole('combobox', { name: 'Uygulanacak malzeme' });
     fireEvent.change(parca, { target: { value: 'ORN mil' } });
     fireEvent.blur(parca);
     expect(within(kalem(1)).getByText(/Yazdığınız talebe eklenmez/)).toBeTruthy();
   });
 
-  it('hizmet: sütun başlığı Hizmet; uygulanacak parça ayrıntıda', () => {
-    const { container } = kur();
+  it('5123: hizmette uygulanacak malzeme ayrıntı açılmadan kalem satırında; seçilen gövdeye girer, malzeme talebinde yok', async () => {
+    const { container, gonderilen } = kur();
     fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
-    expect(container.querySelector('.tc-kt-baslik')!.textContent).toMatch(/^#Hizmet/);
-    expect(screen.queryByRole('combobox', { name: 'Uygulanacak malzeme / parça' })).toBeNull();
-    fireEvent.click(within(kalem(1)).getByRole('button', { name: /^Kalem 1 ayrıntı: .*uygulanacak parça/ }));
-    expect(within(kalem(1)).getByRole('combobox', { name: 'Uygulanacak malzeme / parça' })).toBeTruthy();
+    expect(container.querySelector('.tc-kt-baslik')!.textContent).toMatch(/^#Hizmet \*Uygulanacak malzemeMiktar/);
+    const parca = within(kalem(1)).getByRole('combobox', { name: 'Uygulanacak malzeme' });
+    fireEvent.focus(parca);
+    fireEvent.click(await screen.findByRole('option', { name: /ORN-MLZ-0007/ }));
+    expect(within(kalem(1)).getByRole('button', { name: 'Kalem 1: uygulanacak malzemeyi değiştir' })).toBeTruthy();
+    fireEvent.change(within(kalem(1)).getByRole('combobox', { name: 'Hizmet' }), { target: { value: 'ORN taşlama' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    fireEvent.change(within(kalem(1)).getByLabelText('Birim'), { target: { value: 'adet' } });
+    fireEvent.change(within(kalem(1)).getByLabelText(/^Miktar/), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]!.kalemler[0]).toMatchObject({ ad: 'ORN taşlama', uygulananMalzemeNo: 7 });
+    cleanup();
+    kur();
+    expect(screen.queryByRole('combobox', { name: 'Uygulanacak malzeme' })).toBeNull();
+  });
+
+  it('5123: kayıtlı hizmet talebine eklenen kalemde uygulanacak malzeme seçtirilmez, nereye yazılacağı söylenir', () => {
+    kur({ ...TALEP, kalemler: [{ ...TALEP.kalemler[1]!, uygulanan: 'ORN parça' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Kalem ekle' }));
+    expect(within(kalem(2)).getByText('Kalem açıklamasına yazın')).toBeTruthy();
+    expect(within(kalem(2)).queryByRole('combobox', { name: 'Uygulanacak malzeme' })).toBeNull();
   });
 
   it('düzenlemede var olan kalemin kartı değişmez; bağlı kalemde miktar kilitli ve silinmez; yeni kalem silinir', () => {

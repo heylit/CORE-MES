@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { PDFDocument } from 'pdf-lib';
 import type { KonumlarCevabi, MalKabulCevabi, MalKabullerCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { depoAyarla, type BekleyenIrsaliye, type IrsaliyeDeposu } from './irsaliye-kuyrugu.ts';
+import { depoAyarla, kuyruguGonder, type BekleyenIrsaliye, type IrsaliyeDeposu } from './irsaliye-kuyrugu.ts';
 import type * as PdfModulu from './irsaliye-pdf.ts';
 import { DEPOCU, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
 
@@ -10,7 +10,8 @@ import { DEPOCU, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
 let ornekPdf: Uint8Array;
 vi.mock('./irsaliye-pdf.ts', async (asil) => ({ ...(await asil<typeof PdfModulu>()), irsaliyePdfi: async () => ornekPdf }));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// Süren gönderim depoyu modül düzeyinde tutar: bitmeden sonraki teste geçilirse sonucunu onun deposuna yazar.
+afterEach(async () => { cleanup(); await kuyruguGonder(DEPOCU.id); vi.unstubAllGlobals(); }, 20000);
 
 function bellek(): IrsaliyeDeposu & { m: Map<string, BekleyenIrsaliye> } {
   const m = new Map<string, BekleyenIrsaliye>();

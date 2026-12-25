@@ -1,7 +1,13 @@
+import type { GonderimFarki } from './elle-gonderim/kurallar.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { TabloSatiri } from './soap.ts';
-import type { Dilim } from '#cekirdek/liste.ts';
+import { siralamaSql } from '#cekirdek/liste.ts';
+import type { Dilim, SiralamaIstegi, SiralamaSutunu, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import { bilgiKodu } from './kurallar.ts';
+import type {
+  AlarmlarSorgusu, AmbarHareketleriSorgusu, DuruslarSorgusu, FireHareketleriSorgusu, IsEmriDurumlariSorgusu, KaliteOlcumleriSorgusu,
+} from '#paylasilan/sozlesme/smartes.ts';
 import type {
   AlarmKaydi, AmbarKaydi, CozulenKullanici, DurusKaydi, EslemeTuru, HareketIzi, YeniHareket, IlerlemeKaydi, IsEmriDurumuKaydi, KaliteKaydi, ListeKaydi, ListeTuru, MakineDurumu, MakineOkumasi,
   OkumaKaynagi, RedKaydi, TanimIzi, TanimKaydi, TanimTuru, CevrimKaydi, HesapTuru, OeeKaydi, AynaDurumu, AynaOkumaDurumu, AynaSatiri, AlimSatiri, KapanisSatiri, TezgahSatiri,
@@ -172,10 +178,17 @@ export interface GidenSatiri {
   ardisikHata: number;
   sonrakiDeneme: Date | null;
   sonHata: string | null;
+  // Gönderilmiş değerle bugünkü değer arasındaki fark; gönderim turu yazar, başarılı gönderim ve kapanış siler.
+  fark: GonderimFarki[] | null;
+  // Elle eşlenmiş kaydın SmartES kimliği, operasyonu ve tarihi; CORE'un açtığı kayıtta null.
+  smartesId: number | null;
+  operasyon: string | null;
+  smartesTarihi: Date | null;
 }
 
 const GIDEN_ALANLARI = `is_emri_id AS "isEmriId", smartes_is_emri_no AS "smartesIsEmriNo", ozet, denenen_ozet AS "denenenOzet", durum,
-  ardisik_hata AS "ardisikHata", sonraki_deneme AS "sonrakiDeneme", son_hata AS "sonHata"`;
+  ardisik_hata AS "ardisikHata", sonraki_deneme AS "sonrakiDeneme", son_hata AS "sonHata", fark,
+  smartes_id::float8 AS "smartesId", operasyon, smartes_tarihi AS "smartesTarihi"`;
 
 export function gidenSatirlari(db: Db, idler: readonly number[]): Promise<GidenSatiri[]> {
   if (idler.length === 0) return Promise.resolve([]);
@@ -183,16 +196,22 @@ export function gidenSatirlari(db: Db, idler: readonly number[]): Promise<GidenS
 }
 
 // Gönderilmiş ama artık gönderim listesinde olmayan (bitmiş, iptal, taslağa dönmüş) iş emirleri: kapanış bildirimi bekler.
-// Özetinde `haric` imi geçen satır (eşleşmemiş eski gönderim) kapanmaz ve sınırı doldurmaz.
-export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Date, sinir: number, haric: string): Promise<GidenSatiri[]> {
+// Özetinde `haric` imi geçen satır (eşleşmemiş eski gönderim) kapanmaz ve sınırı doldurmaz. Elle eşlenen kaydı SmartES'te başkası açmıştır,
+// CORE kapatmaz (5099).
+export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Date, sinir: number | null, haric: string): Promise<GidenSatiri[]> {
   return db.sorgu<GidenSatiri>(
     `SELECT ${GIDEN_ALANLARI} FROM smartes_giden
      WHERE NOT (is_emri_id = ANY($1::int[])) AND (durum = 'gonderildi' OR (durum = 'hata' AND ozet IS NOT NULL AND sonraki_deneme <= $2))
-       AND strpos(coalesce(ozet, ''), $4) = 0
-     ORDER BY son_deneme, is_emri_id LIMIT $3`,
+       AND strpos(coalesce(ozet, ''), $4) = 0 AND smartes_id IS NULL
+     ORDER BY son_deneme, is_emri_id LIMIT $3::int`,
     [listedekiler, simdi, sinir, haric],
   );
 }
+
+// 5099: CORE'da silinmiş adımlardan numarası SmartES'e sonradan başka bir adımla gitmiş olanlar.
+export const numarasiYenidenKullanilan = async (db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> => new Set((await db.sorgu<{ id: number }>(
+  `SELECT g.is_emri_id AS id FROM smartes_giden g WHERE g.is_emri_id = ANY($1::int[])
+      AND EXISTS (SELECT 1 FROM smartes_giden y WHERE y.smartes_is_emri_no = g.smartes_is_emri_no AND y.is_emri_id > g.is_emri_id AND y.ozet IS NOT NULL)`, [isEmriIdleri])).map((x) => x.id));
 
 // 4578: Hazırlık kapanış/adet denetimi için son gönderilen ya da kapatılan iş emirleri (salt okuma).
 export function sonGidenler(db: Db, bas: Date, sinir: number): Promise<{ no: string; durum: 'gonderildi' | 'kapandi'; ozet: string | null }[]> {
@@ -215,11 +234,14 @@ export interface GidenDenemesi {
   zaman: Date;
   // Hatada `sonraki` boşsa iş emri durur (kesin ret); `denenen` reddedilen alanların özetidir.
   sonuc: { tur: 'gonderildi'; ozet: string } | { tur: 'kapandi' } | { tur: 'hata'; hata: string; sonraki: Date | null; denenen: string };
+  // Tur başında satırı vardı: istek sürerken bağ koparıldıysa satır yeniden açılmaz.
+  vardi?: boolean;
 }
 
 // Hatada son başarılı özet korunur: kapanış bildirimi gönderilmiş iş emrini tanır.
 export async function gidenDenemesiYaz(db: Db, d: GidenDenemesi): Promise<void> {
   const s = d.sonuc;
+  if (d.vardi === true && await db.tek('SELECT 1 FROM smartes_giden WHERE is_emri_id = $1 FOR UPDATE', [d.isEmriId]) === null) return;
   await db.sorgu(
     `INSERT INTO smartes_giden AS g (is_emri_id, smartes_is_emri_no, ozet, durum, deneme_sayisi, ardisik_hata, son_deneme, son_hata, sonraki_deneme,
        denenen_ozet)
@@ -228,7 +250,8 @@ export async function gidenDenemesiYaz(db: Db, d: GidenDenemesi): Promise<void> 
        ozet = CASE WHEN EXCLUDED.durum = 'gonderildi' THEN EXCLUDED.ozet ELSE g.ozet END,
        durum = EXCLUDED.durum, deneme_sayisi = g.deneme_sayisi + 1,
        ardisik_hata = CASE WHEN EXCLUDED.durum = 'hata' THEN g.ardisik_hata + 1 ELSE 0 END,
-       son_deneme = EXCLUDED.son_deneme, son_hata = EXCLUDED.son_hata, sonraki_deneme = EXCLUDED.sonraki_deneme, denenen_ozet = EXCLUDED.denenen_ozet`,
+       son_deneme = EXCLUDED.son_deneme, son_hata = EXCLUDED.son_hata, sonraki_deneme = EXCLUDED.sonraki_deneme, denenen_ozet = EXCLUDED.denenen_ozet,
+       fark = CASE WHEN EXCLUDED.durum = 'hata' THEN g.fark END`,
     [d.isEmriId, d.smartesIsEmriNo, s.tur === 'gonderildi' ? s.ozet : null, s.tur, d.zaman, s.tur === 'hata' ? s.hata : null,
       s.tur === 'hata' ? s.sonraki : null, s.tur === 'hata' ? s.denenen : null],
   );
@@ -271,14 +294,28 @@ export function isEmriDurumuSay(db: Db): Promise<number> {
   return db.tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_is_emri_durumu').then((r) => r?.n ?? 0);
 }
 
-export function isEmriDurumuSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+// SmartES'ten gelen kayıtta her alan boş olabilir; boş değer iki yönde de sondadır. Sıra verilmezse en yeni kayıt üsttedir.
+const gelenMetin = (sql: string): SiralamaSutunu => ({ sql, tur: 'metin', bosOlabilir: true });
+const gelenSayi = (sql: string): SiralamaSutunu => ({ sql, tur: 'sayi', bosOlabilir: true });
+const gelenZaman = (sql: string): SiralamaSutunu => ({ sql, tur: 'zaman', bosOlabilir: true });
+const GELEN_YER = gelenMetin("NULLIF(concat_ws(' · ', d.istasyon_kodu, d.makine_kodu), '')");
+type Alan<S extends { sirala?: string | undefined }> = NonNullable<S['sirala']>;
+
+const URETIM_SIRALAMASI: SiralamaTanimi<Alan<IsEmriDurumlariSorgusu>> = {
+  sutunlar: {
+    isEmriNo: gelenMetin('d.is_emri_no'), yer: GELEN_YER, operasyon: gelenMetin('d.operasyon_kodu'), saglam: gelenSayi('d.saglam'), red: gelenSayi('d.red'),
+    zaman: gelenZaman('d.baslangic'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: 'd.son_okuma', yon: 'azalan' },
+};
+export function isEmriDurumuSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<IsEmriDurumlariSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", is_emri_no AS "isEmriNo", erp_id AS "erpId", istasyon_kodu AS "istasyonKodu", operasyon_kodu AS "operasyonKodu",
        makine_kodu AS "makineKodu", stok_no AS "stokNo", saglam, red, makine_saglam AS "makineSaglam", makine_red AS "makineRed",
        ${zamanMetni('baslangic')} AS baslangic, ${zamanMetni('bitis')} AS bitis, ${zamanMetni('son_okuma')} AS "sonOkuma",
        (SELECT o.durum FROM smartes_adet_onayi o WHERE o.smartes_id = d.smartes_id ORDER BY (o.durum = 'bekliyor') DESC, o.id DESC LIMIT 1) AS onay,
        ${baglanamamaSql()} AS baglanamadi
-     FROM smartes_is_emri_durumu d ORDER BY son_okuma DESC, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_is_emri_durumu d ORDER BY ${siralamaSql(URETIM_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -303,11 +340,18 @@ export function durusSay(db: Db): Promise<number> {
   return db.tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_durus').then((r) => r?.n ?? 0);
 }
 
-export function durusSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+const DURUS_SIRALAMASI: SiralamaTanimi<Alan<DuruslarSorgusu>> = {
+  sutunlar: {
+    makine: gelenMetin('d.makine_kodu'), neden: gelenMetin('d.neden_kodu'), isEmriNo: gelenMetin('d.is_emri_no'),
+    baslangic: gelenZaman('d.baslangic'), bitis: gelenZaman('d.bitis'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: gelenZaman('d.baslangic'), yon: 'azalan' },
+};
+export function durusSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<DuruslarSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", makine_kodu AS "makineKodu", neden_kodu AS "nedenKodu", is_emri_no AS "isEmriNo",
        ${zamanMetni('baslangic')} AS baslangic, ${zamanMetni('bitis')} AS bitis
-     FROM smartes_durus ORDER BY baslangic DESC NULLS LAST, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_durus d ORDER BY ${siralamaSql(DURUS_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -316,11 +360,18 @@ export function alarmSay(db: Db): Promise<number> {
   return db.tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_alarm').then((r) => r?.n ?? 0);
 }
 
-export function alarmSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+const ALARM_SIRALAMASI: SiralamaTanimi<Alan<AlarmlarSorgusu>> = {
+  sutunlar: {
+    makine: gelenMetin('d.makine_kodu'), kod: gelenMetin('d.alarm_kodu'), aciklama: gelenMetin('d.aciklama'),
+    baslangic: gelenZaman('d.baslangic'), bitis: gelenZaman('d.bitis'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: gelenZaman('d.baslangic'), yon: 'azalan' },
+};
+export function alarmSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<AlarmlarSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", makine_kodu AS "makineKodu", alarm_kodu AS "alarmKodu", aciklama,
        ${zamanMetni('baslangic')} AS baslangic, ${zamanMetni('bitis')} AS bitis
-     FROM smartes_alarm ORDER BY baslangic DESC NULLS LAST, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_alarm d ORDER BY ${siralamaSql(ALARM_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -743,9 +794,11 @@ export function alarmTekrarlari(db: Db, bas: Date): Promise<AlarmTekrari[]> {
   );
 }
 
+// Birden çok adıma çıkan numara hangisinin olduğu bilinmediği için dönmez.
 export function gidenNolari(db: Db, nolar: readonly string[]): Promise<{ isEmriId: number; no: string }[]> {
   return db.sorgu(
-    'SELECT is_emri_id AS "isEmriId", smartes_is_emri_no AS no FROM smartes_giden WHERE smartes_is_emri_no = ANY($1::text[])',
+    `SELECT min(is_emri_id) AS "isEmriId", smartes_is_emri_no AS no FROM smartes_giden WHERE smartes_is_emri_no = ANY($1::text[])
+      GROUP BY smartes_is_emri_no HAVING count(*) = 1`,
     [[...nolar]],
   );
 }
@@ -938,11 +991,17 @@ export function redSay(db: Db): Promise<number> {
 }
 
 // Fire adı hareket satırında gelir (neden_kodu); ayrı açıklama geldiyse o gösterilir.
-export function redSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+const FIRE_SIRALAMASI: SiralamaTanimi<Alan<FireHareketleriSorgusu>> = {
+  sutunlar: {
+    isEmriNo: gelenMetin('d.is_emri_no'), yer: GELEN_YER, neden: gelenMetin('COALESCE(d.neden, d.neden_kodu)'), adet: gelenSayi('d.adet'), zaman: gelenZaman('d.zaman'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: gelenZaman('d.zaman'), yon: 'azalan' },
+};
+export function redSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<FireHareketleriSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", is_emri_no AS "isEmriNo", stok_no AS "stokNo", istasyon_kodu AS "istasyonKodu", makine_kodu AS "makineKodu",
        adet, COALESCE(neden, neden_kodu) AS neden, ${zamanMetni('zaman')} AS zaman
-     FROM smartes_red ORDER BY zaman DESC NULLS LAST, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_red d ORDER BY ${siralamaSql(FIRE_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -951,11 +1010,18 @@ export function ambarSay(db: Db): Promise<number> {
   return db.tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_ambar_hareketi').then((r) => r?.n ?? 0);
 }
 
-export function ambarSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+const AMBAR_SIRALAMASI: SiralamaTanimi<Alan<AmbarHareketleriSorgusu>> = {
+  sutunlar: {
+    isEmriNo: gelenMetin('d.is_emri_no'), stokNo: gelenMetin('d.stok_no'), ambar: gelenMetin('d.ambar_kodu'), tur: gelenMetin('d.hareket_turu'),
+    miktar: gelenSayi('d.miktar'), zaman: gelenZaman('d.zaman'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: gelenZaman('d.zaman'), yon: 'azalan' },
+};
+export function ambarSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<AmbarHareketleriSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", is_emri_no AS "isEmriNo", stok_no AS "stokNo", ambar_kodu AS "ambarKodu", hareket_turu AS "hareketTuru",
        miktar::float8 AS miktar, ${zamanMetni('zaman')} AS zaman
-     FROM smartes_ambar_hareketi ORDER BY zaman DESC NULLS LAST, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_ambar_hareketi d ORDER BY ${siralamaSql(AMBAR_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -964,11 +1030,17 @@ export function kaliteSay(db: Db): Promise<number> {
   return db.tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_kalite_kontrol').then((r) => r?.n ?? 0);
 }
 
-export function kaliteSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+const KALITE_SIRALAMASI: SiralamaTanimi<Alan<KaliteOlcumleriSorgusu>> = {
+  sutunlar: {
+    isEmriNo: gelenMetin('d.is_emri_no'), yer: GELEN_YER, olcum: gelenMetin('d.olcum_adi'), sonuc: gelenMetin('d.sonuc'), zaman: gelenZaman('d.zaman'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: gelenZaman('d.zaman'), yon: 'azalan' },
+};
+export function kaliteSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<KaliteOlcumleriSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", is_emri_no AS "isEmriNo", stok_no AS "stokNo", istasyon_kodu AS "istasyonKodu", makine_kodu AS "makineKodu",
        olcum_adi AS "olcumAdi", olcum_degeri AS "olcumDegeri", sonuc, ${zamanMetni('zaman')} AS zaman
-     FROM smartes_kalite_kontrol ORDER BY zaman DESC NULLS LAST, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_kalite_kontrol d ORDER BY ${siralamaSql(KALITE_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -1150,7 +1222,7 @@ export async function terminaleBirakilan(db: Db, k: { smartesId: number | null; 
   return r?.id ?? null;
 }
 
-export type DogrudanBekleme = 'kisi-eslenmedi' | 'fire-eslenmedi' | 'eksi-fark' | 'terminal-isi';
+export type DogrudanBekleme = 'kisi-eslenmedi' | 'fire-eslenmedi' | 'eksi-fark' | 'terminal-isi' | 'bag-oncesi';
 
 // 4277: doğrudan kipte doğan satır kendiliğinden yazılır (dogrudan); onay kipinde doğan satır yalnız kişi kararıyla kapanır.
 export async function onaySatiriEkle(
@@ -1173,7 +1245,13 @@ export async function onaySatiriEkle(
 // 4622: aynadaki operasyon "KOD - Ad" (OPERATION_INFORMATION), okunan satırda yalnız kod (OPERATION_CODE); iki taraf koda indirilir.
 // kurallar.ts bilgiKodu ile aynı sonuç (smartes-emri-sayimi.test.ts ikisini aynı örneklerle sınar).
 export const operasyonKoduSql = (x: string): string => `btrim(split_part(coalesce(${x}, ''), ' - ', 1))`;
-const adimKaynaklari = (no: string, operasyon: string) => `SELECT x.is_emri_id AS id FROM smartes_giden x WHERE x.smartes_is_emri_no = ${no}
+// 5099: elle eşlenen kaydın numarası SmartES'te operasyonlar arasında yinelenebilir: numarayla birlikte operasyonu da tutmalıdır. Aynı numara ve
+// operasyonla ikinci kayıt varsa hangisi olduğu bilinmez, eşleşmez. Operasyonu okunmayan (fire) satır yalnız numara tek kayıttaysa eşleşir.
+const IKINCI_KAYIT = (operasyon: string) => `SELECT 1 FROM smartes_is_emri y WHERE y.smartes_no = x.smartes_is_emri_no AND NOT y.silindi AND y.smartes_id <> x.smartes_id
+                       AND (${operasyon} = '' OR ${operasyonKoduSql('y.operasyon')} = ${operasyonKoduSql('x.operasyon')})`;
+export const gidenKosulu = (no: string, operasyon: string): string => `x.smartes_is_emri_no = ${no} AND (x.smartes_id IS NULL
+                       OR (${operasyonKoduSql(operasyon)} IN ('', ${operasyonKoduSql('x.operasyon')}) AND NOT EXISTS (${IKINCI_KAYIT(operasyonKoduSql(operasyon))})))`;
+const adimKaynaklari = (no: string, operasyon: string) => `SELECT x.is_emri_id AS id FROM smartes_giden x WHERE ${gidenKosulu(no, operasyon)}
                     UNION ALL
                     SELECT a.adim_id FROM smartes_is_emri a WHERE a.adim_id IS NOT NULL AND a.smartes_no = ${no}
                        AND (${operasyonKoduSql('a.operasyon')} = ${operasyonKoduSql(operasyon)}
@@ -1210,6 +1288,38 @@ export async function aktarimAcilisiOku(db: Db): Promise<Date | null> {
 // işlemler birbirini bekler. aktarimAcilisiYaz de aynı satırı kilitler: ayar değişikliği süren yazımın bitmesini bekler, yarısında açılış değişmez.
 export async function aktarimSirasiAl(db: Db): Promise<void> {
   await db.sorgu('SELECT 1 FROM smartes_sayim_aktarimi FOR NO KEY UPDATE');
+}
+
+// 5099: verilen andan sonra yeniden okunmuş durum ve red satırları.
+export async function sonraOkunanlar(db: Db, durum: readonly number[], red: readonly number[], an: Date): Promise<{ durum: Set<number>; red: Set<number> }> {
+  const oku = async (tablo: 'smartes_is_emri_durumu' | 'smartes_red', idler: readonly number[]) =>
+    new Set((await db.sorgu<{ id: number }>(`SELECT smartes_id::float8 AS id FROM ${tablo} WHERE smartes_id = ANY($1::bigint[]) AND son_okuma > $2`, [idler, an])).map((x) => x.id));
+  return { durum: await oku('smartes_is_emri_durumu', durum), red: await oku('smartes_red', red) };
+}
+
+// 5099: verilen andan sonra sayım farkı yazılmış kayıtlar; durum satırı smartes_id, red satırı red_id ile bağlıdır.
+export type SayimKaynagiSutunu = 'smartes_id' | 'red_id';
+export async function sonraSayilanlar(db: Db, sutun: SayimKaynagiSutunu, smartesIdleri: readonly number[], an: Date): Promise<Set<number>> {
+  if (smartesIdleri.length === 0) return new Set();
+  const r = await db.sorgu<{ id: number }>(`SELECT DISTINCT ${sutun}::float8 AS id FROM smartes_adet_onayi WHERE ${sutun} = ANY($1::bigint[]) AND olusma > $2`, [smartesIdleri, an]);
+  return new Set(r.map((x) => x.id));
+}
+
+export const baglantiyiYokla = async (db: Db): Promise<void> => { await db.sorgu('SELECT 1'); };
+
+// Adımların SmartES'te en erken çalışmış olabileceği an: gönderildikleri an; elle eşlenende kaydın tarihi ya da okunmuş ilk çalışması.
+export async function ilkGonderimAni(db: Db, isEmriIdleri: readonly number[]): Promise<Date | null> {
+  return (await db.tek<{ an: Date | null }>(
+    `SELECT min(CASE WHEN g.smartes_id IS NULL THEN g.olusma
+                     ELSE least(g.bag_zamani, g.smartes_tarihi, (SELECT min(d.baslangic) FROM smartes_is_emri_durumu d WHERE d.is_emri_no = g.smartes_is_emri_no)) END) AS an
+       FROM smartes_giden g WHERE g.is_emri_id = ANY($1::int[])`, [isEmriIdleri]))?.an ?? null;
+}
+
+// 5099: adımların bugüne dek CORE'a yazılmış SmartES adedi (sağlam ve hatalı birlikte, düzeltme işaretiyle).
+export async function yazilanAdet(db: Db, isEmriIdleri: readonly number[]): Promise<number> {
+  const r = await db.tek<{ adet: number }>(
+    `SELECT coalesce(sum(CASE WHEN x.tur = 'sayim-duzeltme' THEN -x.adet ELSE x.adet END), 0)::float8 AS adet FROM (${ONAY_SECIMI} WHERE o.durum = 'yazildi' AND ${adimKosulu('$1')}) x`, [isEmriIdleri]);
+  return r?.adet ?? 0;
 }
 
 // 4874: aktarımı daha önce başlamış satırlar (kuyruğa girmiş adedi ya da hareketi olanlar).
@@ -1280,7 +1390,7 @@ export interface KilitliOnaySatiri {
 
 // Onay satırının kaynağı: sağlam satırı iş emri durumundan, hurda satırı SmartES red kaydından (3760). İkisi aynı sütun adlarıyla okunur.
 // Fire adı red kaydında REJECT_NAME'dir (neden_kodu); Eşlemeler > Fire bu adla eşler (okunanAdlar).
-const ONAY_KAYNAGI = `LEFT JOIN smartes_is_emri_durumu d0 ON d0.smartes_id = o.smartes_id
+export const ONAY_KAYNAGI = `LEFT JOIN smartes_is_emri_durumu d0 ON d0.smartes_id = o.smartes_id
      LEFT JOIN smartes_red r ON r.smartes_id = o.red_id
      CROSS JOIN LATERAL (SELECT coalesce(d0.is_emri_no, r.is_emri_no) AS is_emri_no, coalesce(d0.makine_kodu, r.makine_kodu) AS makine_kodu,
        coalesce(d0.istasyon_kodu, r.istasyon_kodu) AS istasyon_kodu, d0.operasyon_kodu, d0.saglam, d0.makine_saglam, coalesce(d0.baslangic, r.zaman) AS baslangic,
@@ -1333,7 +1443,7 @@ export const DOGRUDAN_ACIK = "o.dogrudan AND o.durum IN ('bekliyor', 'hata')";
 // Yazılacak satırlar: SmartES satırı (iş emri durumu ya da red kaydı) başına yalnız en eski açık fark (sonraki farklar ondan önce yazılmaz).
 // Hiç denenmemişler ve yeniden denenecekler ayrı sınırla okunur (Risk k4); 24 saatten eski kalıcı hata saatte bir denenir. yeniden: bekleme
 // süresi yok sayılır. 4676: kullanıcı alanı okunamadan bekleyen eski satır (adı da yok) saatlik beklemeye girmez, ilk turda denenir.
-// Terminal işiyle çakışan fark kişi kararı bekler ve sonrakileri tutmaz (4851). Sayaç sıfırlanması (eksi-fark) kendiliğinden denenmez; kişi ya da fire eşlemesi bekleyen satır eşleme gelene dek bekler.
+// Terminal işiyle çakışan fark kişi kararı bekler ve sonrakileri tutmaz (4851); eşlemeden önceki adet de (5099). Sayaç sıfırlanması (eksi-fark) kendiliğinden denenmez; kişi ya da fire eşlemesi bekleyen satır eşleme gelene dek bekler.
 export interface DogrudanKaynaklari { smartesIdleri: readonly number[]; redIdleri: readonly number[] }
 
 export function dogrudanAdaylari(
@@ -1342,7 +1452,7 @@ export function dogrudanAdaylari(
   const ortak = `FROM smartes_adet_onayi o
       WHERE ${DOGRUDAN_ACIK} AND (o.bekleme IS NULL OR o.bekleme IN ('kisi-eslenmedi', 'fire-eslenmedi'))
         AND ($5::bigint[] IS NULL OR o.smartes_id = ANY($5::bigint[]) OR o.red_id = ANY($6::bigint[]))
-        AND NOT EXISTS (SELECT 1 FROM smartes_adet_onayi x WHERE x.dogrudan AND x.durum IN ('bekliyor', 'hata') AND x.id < o.id AND x.bekleme IS DISTINCT FROM 'terminal-isi'
+        AND NOT EXISTS (SELECT 1 FROM smartes_adet_onayi x WHERE x.dogrudan AND x.durum IN ('bekliyor', 'hata') AND x.id < o.id AND coalesce(x.bekleme, '') NOT IN ('terminal-isi', 'bag-oncesi')
                           AND (x.smartes_id = o.smartes_id OR x.red_id = o.red_id))`;
   return db.sorgu<{ id: number }>(
     `(SELECT o.id::int AS id ${ortak} AND o.deneme_sayisi = 0 ORDER BY o.id LIMIT $3)
@@ -1414,7 +1524,7 @@ export type DogrudanSonuc = (
   // yedek: eşli kişi bulunamadı, ayardaki kişiyle yazıldı (4676).
   | { durum: 'yazildi'; kisiId: number; yedek: boolean; elleGiris: boolean; kaynakAni: Date; tur?: OnayTuru }
   | { durum: 'hata'; hata: string }
-  | { durum: 'bekliyor'; bekleme: Exclude<DogrudanBekleme, 'terminal-isi'> }
+  | { durum: 'bekliyor'; bekleme: Exclude<DogrudanBekleme, 'terminal-isi' | 'bag-oncesi'> }
   | { durum: 'bekliyor'; bekleme: 'terminal-isi'; terminalIsEmriId: number }
 ) & { kisiKaynagi?: FireKisiKaynagi | null; kullanici?: CozulenKullanici | null };
 
@@ -1508,7 +1618,7 @@ function gorunumKosulu(g: OnayGorunumu, kip: 'dogrudan' | 'onayla'): string {
   if (g === 'cakisan') return 'o.elle_giris AND o.karar_zamani >= $1';
   if (g === 'yazilamayan') return "o.dogrudan AND (o.durum = 'hata' OR o.bekleme = 'kisi-eslenmedi')";
   return kip === 'onayla' ? "o.durum IN ('bekliyor', 'hata')"
-    : "o.durum = 'bekliyor' AND (NOT o.dogrudan OR o.bekleme IN ('fire-eslenmedi', 'eksi-fark', 'terminal-isi'))";
+    : "o.durum = 'bekliyor' AND (NOT o.dogrudan OR o.bekleme IN ('fire-eslenmedi', 'eksi-fark', 'terminal-isi', 'bag-oncesi'))";
 }
 
 // isEmriIdleri verilirse yalnız o adımların satırları (4761: bir emre süzülmüş liste); null süzgeç yok demektir.
@@ -1546,12 +1656,14 @@ export function yazilamayanSayimlar(db: Db, isEmriIdleri: readonly number[] | nu
       ORDER BY x.id`, [isEmriIdleri]);
 }
 
-// 4770: adımların CORE'a yazılmamış bütün satırları (yazılamayan ve bekleyen); ayrım `yazilamayanSayimlar` ile aynı koşuldur.
-export type AcikSayimSatiri = Omit<YazilamayanSatir, 'olusma'> & { dogrudan: boolean; yazilamayan: boolean };
+// 4770: adımların CORE'a yazılmamış bütün satırları (yazılamayan ve bekleyen); ayrım `yazilamayanSayimlar` ile, kişi kararı
+// bekleyenler doğrudan kipin "Onay bekliyor" görünümüyle aynı koşuldur.
+export type AcikSayimSatiri = Omit<YazilamayanSatir, 'olusma'> & { dogrudan: boolean; yazilamayan: boolean; karar: boolean };
 export async function acikSayimlar(db: Db, isEmriIdleri: readonly number[]): Promise<AcikSayimSatiri[]> {
   if (isEmriIdleri.length === 0) return [];
   return db.sorgu<AcikSayimSatiri>(
-    `SELECT x."isEmriId", x.tur, x.adet, x.bekleme, x.hata, o.smartes_kullanici AS "kullaniciKodu", x.dogrudan, (${gorunumKosulu('yazilamayan', 'dogrudan')}) AS yazilamayan
+    `SELECT x."isEmriId", x.tur, x.adet, x.bekleme, x.hata, o.smartes_kullanici AS "kullaniciKodu", x.dogrudan, (${gorunumKosulu('yazilamayan', 'dogrudan')}) AS yazilamayan,
+            (${gorunumKosulu('bekliyor', 'dogrudan')}) AS karar
        FROM (${ONAY_SECIMI} WHERE o.durum IN ('bekliyor', 'hata') AND ${adimKosulu('$1')}) x
        JOIN smartes_adet_onayi o ON o.id = x.id
       ORDER BY x.id`, [[...isEmriIdleri]]);
@@ -1898,10 +2010,24 @@ export async function aynaHatasiYaz(db: Db, hata: string): Promise<void> {
     `INSERT INTO smartes_is_emri_okuma (tek, son_hata) VALUES (true, $1) ON CONFLICT (tek) DO UPDATE SET son_hata = EXCLUDED.son_hata`, [hata]);
 }
 
-// CORE'un gönderdiği adımlar: SmartES numarası (giden kutusu) ve adım kimliği (ErpID).
-export async function coreGidenleri(db: Db): Promise<{ noyaGore: Map<string, number>; kimlikler: Set<number> }> {
-  const r = await db.sorgu<{ isEmriId: number; no: string }>(`SELECT is_emri_id AS "isEmriId", smartes_is_emri_no AS no FROM smartes_giden`);
-  return { noyaGore: new Map(r.map((x) => [x.no.trim(), x.isEmriId])), kimlikler: new Set(r.map((x) => x.isEmriId)) };
+// SmartES kaydının CORE adımı: elle eşlenen kaydın kimliği, giden kutusundaki numara ya da ErpID'deki adım kimliği. Aynı numara birden çok adımdaysa
+// operasyonu tutan adım, yoksa herhangi biri: kayıt her durumda CORE'undur, yeni emir olarak alınmaz. Bağı koparılan kayıt ErpID'yle geri bağlanmaz.
+export async function coreAdimBulucu(db: Db): Promise<(x: { smartesId: number; no: string; erpId: string | null; operasyon: string | null }) => number | null> {
+  const r = await db.sorgu<{ isEmriId: number; no: string; smartesId: number | null; operasyon: string | null }>(
+    'SELECT is_emri_id AS "isEmriId", btrim(smartes_is_emri_no) AS no, smartes_id::float8 AS "smartesId", operasyon FROM smartes_giden ORDER BY is_emri_id');
+  const kopan = new Set((await db.sorgu<{ id: number }>(
+    `SELECT x.id::float8 AS id FROM (SELECT DISTINCT ON (smartes_id) smartes_id AS id, tur FROM smartes_bag_olayi WHERE smartes_id IS NOT NULL AND tur <> 'pasif' ORDER BY smartes_id, id DESC) x WHERE x.tur = 'koparildi'`)).map((x) => x.id));
+  const kimlikler = new Set(r.map((x) => x.isEmriId));
+  const kaydaGore = new Map(r.flatMap((x) => (x.smartesId === null ? [] : [[x.smartesId, x.isEmriId] as const])));
+  const noyaGore = new Map<string, typeof r>();
+  for (const x of r) noyaGore.set(x.no, [...(noyaGore.get(x.no) ?? []), x]);
+  return (x) => {
+    const ayni = noyaGore.get(x.no.trim()) ?? [];
+    const bulunan = kaydaGore.get(x.smartesId) ?? (ayni.find((y) => y.operasyon !== null && bilgiKodu(y.operasyon) === bilgiKodu(x.operasyon)) ?? ayni.at(-1))?.isEmriId;
+    if (bulunan !== undefined) return bulunan;
+    const e = x.erpId !== null && /^\d{1,9}$/.test(x.erpId.trim()) ? Number(x.erpId.trim()) : null;
+    return e !== null && kimlikler.has(e) && !kopan.has(x.smartesId) ? e : null;
+  };
 }
 
 export async function aynaDurumlari(db: Db, kimlikler: readonly number[]): Promise<Map<number, AynaDurumu>> {

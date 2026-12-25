@@ -89,6 +89,25 @@ describe('5023 emre verilen: biten adım, eksik biten parti, yarım adımda böl
     assert.deepEqual(await satirlar(k.ham, [k.id, a, b]), { [k.id]: [45, 45, 0, 0] });
   });
 
+  test('K32d: eksik biten partinin bitişi geri alınıp yeniden bitince bıraktığı bir kez sayılır (5098)', async () => {
+    for (const gitti of [false, true]) {
+      const k = await kur();
+      await say(k.id, 9);
+      const [a, b] = await dagit(k.id, [6, 3]) as [number, number];
+      await say(a, 5); await say(a, 5);
+      // Bıraktığı parça arada reddedilmişse geri gelmez; yine bırakılmış sayılır.
+      if (gitti) await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'red' WHERE statu_id IS NOT NULL AND miktar > 0 AND malzeme_id = $1", [k.ham]);
+      await bitisiGeriAl(a, 30);
+      await bitir(a);
+      assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [a]))!.durum, 'bitti');
+      assert.deepEqual(await satirlar(k.ham, [k.id, a, b]), { [k.id]: [45, 45, 0, 0] }, gitti ? 'parça gitti' : 'parça duruyor');
+      await elleKaldir(k.ham, b);
+      const c = await oku<{ emirler: { emirId: number; hammadde: { malzemeNo: number; verilen: string }[] }[] }>(`/recete-rota/malzeme-ihtiyaci?emir=${k.id}`);
+      const verilen = c.emirler.find((e) => e.emirId === k.id)!.hammadde.find((h) => h.malzemeNo === k.ham)!.verilen;
+      assert.equal(Number(verilen), 30, 'kardeşin elle kaldırılanını örtmez');
+    }
+  });
+
   test('K32b: eksik biten partinin bıraktığı, kardeşin elle kaldırılan ayrılanını örtmez', async () => {
     const k = await kur();
     const [a, b] = await dagit(k.id, [6, 3]) as [number, number];
@@ -99,11 +118,11 @@ describe('5023 emre verilen: biten adım, eksik biten parti, yarım adımda böl
     assert.deepEqual((await satirlar(k.ham, [b]))[b], [15, 0, 0, 15]);
   });
 
-  test('K32c: eksik biten iş yeniden açılınca bırakılan malzeme yine eksiktir', async () => {
+  test('K32c: eksik biten iş yeniden açılınca bırakılan malzeme boştaysa yine ayrılır, eksik sayılmaz (5098)', async () => {
     const k = await kur();
     await say(k.id, 9); await say(k.id, 9); await say(k.id, 6);
     await bitisiGeriAl(k.id, 30);
-    await olcu(k, [45, 30, 0, 15]);
+    await olcu(k, [45, 45, 0, 0]);
   });
 
   test('K33: ilk adım yarımken kol ayrılır', async () => {

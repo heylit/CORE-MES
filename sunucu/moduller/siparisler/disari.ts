@@ -63,6 +63,8 @@ export {
 export type { SiparislerLogoSiparisi, SiparislerLogoSonucu, SiparislerLogoTeklifi, SiparislerTeklifDurumu, SiparislerLogoProjesi, LogoProjeAdayi, LogoProjeHedefi } from './logo-gonderim.ts';
 // 3360-2 a: Logo'ya elle bağlama ve bağı kaldırma (Logo modülü çağırır; yetki onun ucunda).
 export { logoBaglamaSirasi, logoSirasiniGeriAl, logoSiparisTeklifSiralari } from './logo-gonderim.ts';
+// 4635: Logo'daki halin CORE'la karşılaştırılması (Logo modülü çağırır; yetki onun ucunda).
+export { siparisDurumlari, siparisinLogoSatirBaglari, teklifLogoBeklenenleri } from './logo-gonderim.ts';
 // 4174: Logo'da açılmış satış siparişini onaylı ve Logo kaydına bağlı alma (Logo modülü çağırır; yetki onun ucunda).
 export { LOGODAN_ALINMIS, logodanSiparisAc, logodanTeklifAc, musteriNoluSiparisler } from './logodan-alma.ts';
 // 4763: eksik gelen Logo siparişine numara ayırma, açmadan önce ret nedenleri ve açılmış siparişe tamamlanan satırı ekleme.

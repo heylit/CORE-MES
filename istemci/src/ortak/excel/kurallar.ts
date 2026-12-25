@@ -59,6 +59,8 @@ export interface ExcelTanimi {
   baslik: string;
   sayfalar: readonly ExcelSayfasi[];
   kilavuz: readonly string[];
+  // Kılavuzun sonundaki ortak satırların yerine geçer (kayıt güncellemeyen dosya).
+  genelKilavuz?: readonly string[];
   // Önizlemede yazılacak satırların özeti (örnek: "3 emir stok ayıracak"); yoksa null.
   ozet?: (gidecek: readonly PlanSatiri[]) => string | null;
   // Gönderime plan dışından giren veri (örnek: rota adımlarının revizyon dayanağı); istek kimliğine katılır. Aynı dosya bu veri değişince
@@ -154,7 +156,7 @@ export function hucreCoz(s: ExcelSutunu, h: Hucre, dosyadaki: ReadonlySet<string
       if (bulunan) return { deger: bulunan.kod };
       const kod = kucuk(metin.split(AYRAC)[0] ?? metin);
       if (dosyadaki.has(kod)) return { deger: kod };
-      return hata('listede yok; listeden seçin.');
+      return hata(`"${metin.slice(0, 40)}" listede yok; listeden seçin.`);
     }
   }
 }

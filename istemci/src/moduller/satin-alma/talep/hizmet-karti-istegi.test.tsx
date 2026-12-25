@@ -138,7 +138,7 @@ describe('açılan kart kaleme işlenir', () => {
     expect(await screen.findByText(/HZ-ORN-00020 açıldı ama henüz seçilemiyor/)).toBeTruthy();
     expect((screen.getByLabelText(/Kalem adı/) as HTMLInputElement).value).toBe('ORN taşıma');
     expect((screen.getByLabelText(/^Birim/) as HTMLInputElement).value).toBe('sefer');
-    expect(screen.getByText('Kart seçilmedi')).toBeTruthy();
+    expect(screen.getByText('Kartsız kalem')).toBeTruthy();
     // Aynı kalem için ikinci kart istenmez: bağlantının yerinde açılan kart yazar.
     expect(screen.getByText('HZ-ORN-00020').parentElement?.textContent).toBe('HZ-ORN-00020 açıldı');
     expect(screen.queryByRole('link', { name: 'Yeni kart aç' })).toBeNull();

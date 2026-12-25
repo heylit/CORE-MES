@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Approval, PurchaseRequest, Quote, Supplier } from './tipler.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
@@ -82,8 +82,8 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     expect(firmalar(k).map((f) => f.split(' ').slice(0, 2).join(' '))).toEqual(['Deneme A', 'Deneme B']);
     expect(firmalar(k)[0]).toContain('kararda 2 kalem');
     expect(kars(k)).toEqual([
-      ['Deneme rulman 40 adet', '85,00 ₺ 3.400 ₺ en ucuz', '92,00 ₺ 3.680 ₺'],
-      ['Deneme pul 20 adet', '110,00 ₺ 2.200 ₺', '105,00 ₺ 2.100 ₺ en ucuz'],
+      ['Deneme rulman 40 adet', '85,00 ₺ 3.400 ₺ en ucuz', '92,00 ₺ 3.680 ₺ 7,00 ₺ (%8,2) pahalı'],
+      ['Deneme pul 20 adet', '110,00 ₺ 2.200 ₺', '105,00 ₺ 2.100 ₺ en ucuz 5,00 ₺ (%4,5) ucuz'],
     ]);
     const hucre = (kalem: string, i: number) => k.querySelectorAll(`table.sa-oi-kars tbody tr[data-kalem="${kalem}"] td:not(.sa-oi-miktar)`)[i]!;
     expect(hucre('k2', 0).classList.contains('sa-oi-secilen')).toBe(true);
@@ -91,8 +91,8 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     expect(hucre('k2', 1).classList.contains('sa-oi-enaz')).toBe(true);
     expect(hucre('k2', 1).classList.contains('sa-oi-secilen')).toBe(false);
     const alt = Object.fromEntries(kars(k, 'tfoot tr').map(([ad, ...h]) => [ad, h]));
-    expect(alt['Teklif toplamı']).toEqual(['5.600 ₺', '5.780 ₺']);
-    expect(alt['Termin']).toEqual(['7 gün', '7 gün']);
+    expect(alt['Teklif toplamı']).toEqual(['5.600 ₺', '5.780 ₺ 180 ₺ (%3,2) pahalı']);
+    expect(alt['Termin']).toEqual(['7 gün', '7 gün aynı']);
     expect(alt['Bu karar']).toEqual(['5.600 ₺', '']);
   });
 
@@ -110,7 +110,8 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
 
   it('önerilen teklif seçilmeyip gerekçe yazılmamışsa ön tabloda uyarı; tek teklifte "en ucuz" işareti yok', () => {
     const k = kur(talep({ award: { mode: 'single', quoteId: 'q2', reason: '', by: '', decidedAt: '2026-09-02', approvals: [] } }));
-    expect(k.querySelector('table.sa-oi-bilgi .sa-oi-uyari')?.textContent).toContain('Önerilen teklif seçilmedi');
+    expect(k.querySelector('table.sa-oi-bilgi .sa-oi-uyari')?.textContent).toBe('Yazılmamış');
+    expect([...k.querySelectorAll('.sa-oy-uyari .flag')].filter((f) => f.textContent?.includes('Önerilen teklif seçilmedi'))).toHaveLength(1);
     const tek = kur(talep({ quotes: [teklif('q1', 'f1', { k1: 85, k2: 110 })] }));
     expect(tek.querySelector('table.sa-oi-kars .sa-oi-enaz')).toBeNull();
     expect(kars(tek)).toEqual([['Deneme rulman 40 adet', '85,00 ₺ 3.400 ₺'], ['Deneme pul 20 adet', '110,00 ₺ 2.200 ₺']]);
@@ -218,5 +219,161 @@ describe('4661 D2: kararı veren onay içinde', () => {
     const b = talep();
     k = kur(b);
     expect(k.querySelectorAll('[data-act="approve"]').length).toBe(2);
+  });
+});
+
+describe('5131, 5132: fark rozetleri, termin ve puan açılımı', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T09:00:00') }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const Q1 = { ...teklif('q1', 'f1', { k1: 85, k2: 110 }), leadDays: 2, payDays: 30 };
+  const Q2 = { ...teklif('q2', 'f2', { k1: 85, k2: 110 }), leadDays: 4, payDays: 75 };
+  const karar = (quoteId: string) => ({ mode: 'single' as const, quoteId, reason: '', by: '', decidedAt: '2026-12-25', approvals: [] });
+  const satir = (k: HTMLElement, ad: string) => [...k.querySelectorAll('table.sa-oi-kars tfoot tr')].find((tr) => metin(tr.querySelector('th')).startsWith(ad))!;
+  const hucre = (k: HTMLElement, ad: string, i: number) => satir(k, ad).querySelectorAll('td:not(.sa-oi-miktar)')[i]!;
+  const serit = (k: HTMLElement) => [...k.querySelectorAll('.sa-oy-uyari .flag')].map(metin);
+
+  it('seçilen ilk sütunda ve rozetsiz; ötekinde vade ve termin farkı seçilene göre, renk alıcının yararına göre', () => {
+    const k = kur(talep({ quotes: [Q1, Q2], award: karar('q2') }));
+    expect(firmalar(k)[0]).toContain('Deneme B');
+    expect(satir(k, 'Ödeme').querySelectorAll('td')[1]!.querySelector('.flag')).toBeNull();
+    expect(metin(hucre(k, 'Ödeme', 1))).toBe('30 gün vade 45 gün kısa');
+    expect(hucre(k, 'Ödeme', 1).querySelector('.flag')!.classList.contains('bad')).toBe(true);
+    expect(metin(hucre(k, 'Termin', 1))).toBe('2 gün 2 gün erken');
+    expect(hucre(k, 'Termin', 1).querySelector('.flag')!.classList.contains('good')).toBe(true);
+    expect(metin(k.querySelector('.sa-oi-fark-notu'))).toContain('seçilen teklife (Deneme B) göre');
+  });
+
+  it('teslim tarihi istenen terminle; sipariş verilmemişse ön tabloda tahmini, termin yazıldıysa o gün', () => {
+    const r = talep({ quotes: [Q1, Q2], award: karar('q2'), needDate: '2026-12-27' });
+    const k = kur(r);
+    expect(metin(hucre(k, 'Teslim tarihi', 0))).toBe('29.12.2026 istenenden 2 gün geç');
+    expect(metin(hucre(k, 'Teslim tarihi', 1))).toBe('27.12.2026 istenen günde');
+    expect(bilgi(k)['Sipariş termini']).toBe('29.12.2026 tahmini, bugün sipariş verilirse istenenden 2 gün geç');
+    const s = kur({ ...r, status: 'ordered', award: { ...karar('q2'), orderDate: '2026-12-25', expectedDate: '2026-12-26' } });
+    expect(bilgi(s)['Sipariş termini']).toBe('26.12.2026 istenenden 1 gün erken');
+    expect(metin(hucre(s, 'Teslim tarihi', 0))).toBe('26.12.2026 istenenden 1 gün erken');
+    const terminsiz = kur(talep({ quotes: [Q1, Q2], award: karar('q2') }));
+    expect(hucre(terminsiz, 'Teslim tarihi', 0).querySelector('.flag')).toBeNull();
+  });
+
+  it('şeritte yalnız karar: seçilenin gecikmesi firma adı olmadan; bütün teklifler geçse tek cümlede', () => {
+    const r = talep({ quotes: [Q1, Q2], award: karar('q2'), needDate: '2026-12-27' });
+    expect(serit(kur(r))).toContain('Seçilen teklif istenen terminden 2 gün geç');
+    const hepsi = serit(kur({ ...r, needDate: '2026-12-25' }));
+    expect(hepsi).toContain('Seçilen teklif istenen terminden 4 gün geç; yetişen teklif yok');
+    expect(hepsi.some((t) => t.includes('Deneme'))).toBe(false);
+    // Yalnız seçilmeyen teklif geçse şeritte termin uyarısı yoktur.
+    expect(serit(kur({ ...r, award: karar('q1') })).some((t) => t.includes('geç'))).toBe(false);
+  });
+
+  it('puanlar eşitken öneri uyarısı ve "önerilen" işareti çıkmaz; hangisi seçilirse seçilsin aynı cümle', () => {
+    const es = [Q1, { ...Q1, id: 'q2', supplierId: 'f2' }];
+    for (const q of ['q1', 'q2']) {
+      const k = kur(talep({ quotes: es, award: karar(q) }));
+      expect(serit(k).filter((t) => t.startsWith('Puanlar eşit'))).toHaveLength(1);
+      expect(serit(k).some((t) => t.includes('Önerilen'))).toBe(false);
+      expect(k.querySelector('.sa-oi-uyari')).toBeNull();
+      expect(metin(hucre(k, 'Toplam puan', 1))).toMatch(/aynı$/);
+    }
+  });
+
+  it('ölçüt katkıları toplam puanı verir; ağırlık adı ve payı satırda, verisi olmayan ölçüt "veri yok"', () => {
+    const k = kur(talep({ quotes: [Q1, Q2], award: karar('q2') }));
+    const sayi = (e: Element) => Number(e.firstChild!.textContent!.replace(',', '.'));
+    for (const i of [0, 1]) {
+      const katki = [...k.querySelectorAll('tr.sa-oi-puan')].map((tr) => tr.querySelectorAll('td:not(.sa-oi-miktar)')[i]!).filter((td) => metin(td) !== 'veri yok').map(sayi);
+      expect(Math.abs(katki.reduce((a, b) => a + b, 0) - sayi(hucre(k, 'Toplam puan', i).querySelector('b')!))).toBeLessThanOrEqual(0.2);
+    }
+    expect(metin(satir(k, 'Tedarikçi performansı').querySelector('th'))).toMatch(/%\d+/);
+    expect(metin(hucre(k, 'Tedarikçi performansı', 0))).toBe('veri yok');
+    expect(metin(k.querySelector('.sa-oi-puan-baslik'))).toMatch(/Ağırlık: .+; verisi olmayan/);
+  });
+
+  it('kalemin son alışı ve seçilen fiyatın ona göre değişimi; başka alışı yoksa satır yok', () => {
+    const r = talep({ items: [{ ...KALEMLER[0]!, materialId: 'm1' }, KALEMLER[1]!] });
+    kur(r);
+    S.materials = { m1: { id: 'm1', name: 'Deneme rulman', aliases: [] } as never };
+    const eski = talep({ id: 'b', no: 'T-b', status: 'received', items: [{ ...KALEMLER[0]!, id: 'e1', materialId: 'm1' }],
+      quotes: [{ ...teklif('eq', 'f2', { e1: 80 }), date: '2026-08-01' }],
+      award: { mode: 'single', quoteId: 'eq', reason: '', by: '', decidedAt: '2026-08-02', approvals: [{ id: 'o9', at: 1, by: '9', name: 'Deneme', decision: 'approved', note: '' }] } });
+    S.requests = { a: r, b: eski };
+    bump();
+    const k = document.createElement('div');
+    k.innerHTML = viewApproval(r);
+    const son = [...k.querySelectorAll('.sa-oi-son-alis')];
+    expect(son).toHaveLength(1);
+    expect(son[0]!.closest('tr')!.dataset['kalem']).toBe('k1');
+    expect(metin(son[0])).toMatch(/^son alış 80,00 ₺ \+6,3%$/);
+  });
+
+  it('termini girilmemiş teklifte gün, tarih ve rozet uydurulmaz', () => {
+    const k = kur(talep({ quotes: [Q1, { ...Q2, leadDays: null }], award: karar('q1'), needDate: '2026-12-27' }));
+    expect(metin(hucre(k, 'Termin', 1))).toBe('–');
+    expect(metin(hucre(k, 'Teslim tarihi', 1))).toBe('–');
+  });
+
+  it('rozet ekranda yazan yuvarlanmış sayıların farkıdır', () => {
+    // Ham fark 1,2; ekranda 101 ve 99 yazar.
+    const tek = (id: string, f: string, b: number) => ({ ...teklif(id, f, { k1: b }), payDays: 0 });
+    const k = kur(talep({ items: [{ ...KALEMLER[0]!, qty: 1 }], quotes: [tek('q1', 'f1', 100.6), tek('q2', 'f2', 99.4)], award: karar('q1') }));
+    expect(metin(hucre(k, 'Teklif toplamı', 0))).toBe('101 ₺');
+    expect(metin(hucre(k, 'Teklif toplamı', 1))).toMatch(/^99 ₺ 2 ₺/);
+  });
+
+  it('bölünmüş kararda fark yalnız kalem satırında, o kalemde seçilen teklife göre', () => {
+    const k = kur(talep({ award: { mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' }, reason: '', by: '', decidedAt: '2026-09-02', approvals: [] } }));
+    expect(k.querySelectorAll('tfoot .sa-oi-fark, tfoot .sa-oi-fark-ayni')).toHaveLength(0);
+    expect(k.querySelectorAll('tbody .sa-oi-fark')).toHaveLength(2);
+    expect(metin(k.querySelector('.sa-oi-fark-notu'))).toContain('Karar bölünmüş');
+  });
+
+  it('eksik kalemli teklifte toplam ve net maliyet rozetsiz; kalem satırındaki rozet kalır', () => {
+    const k = kur(talep({ quotes: [Q1, { ...Q2, prices: { k1: 80 } }], award: karar('q1') }));
+    expect(metin(hucre(k, 'Teklif toplamı', 1))).toContain('eksik kalemli: 1 kaleme teklif yok');
+    for (const ad of ['Teklif toplamı', 'Net bugünkü maliyet']) expect(hucre(k, ad, 1).querySelector('.sa-oi-fark, .sa-oi-fark-ayni')).toBeNull();
+    expect(k.querySelectorAll('tbody .sa-oi-fark')).toHaveLength(1);
+  });
+
+  it('toplam aynıyken uzun vade net maliyette ucuzdur', () => {
+    const k = kur(talep({ quotes: [Q1, Q2], award: karar('q1') }));
+    expect(metin(hucre(k, 'Teklif toplamı', 1))).toMatch(/aynı$/);
+    expect(metin(hucre(k, 'Net bugünkü maliyet', 1))).toMatch(/ucuz$/);
+  });
+
+  it('puan hücresindeki çarpım yazılan katkıyı verir', () => {
+    const k = kur(talep({ quotes: [Q1, Q2], award: karar('q2') }));
+    const n = (s: string) => Number(s.replace(',', '.'));
+    for (const td of k.querySelectorAll('tr.sa-oi-puan td:not(.sa-oi-miktar)')) {
+      const m = /^([\d,]+) ([\d,]+) × %([\d,]+)$/.exec(metin(td));
+      if (m) expect(Math.abs(n(m[2]!) * n(m[3]!) / 100 - n(m[1]!))).toBeLessThanOrEqual(0.15);
+      else expect(metin(td)).toBe('veri yok');
+    }
+  });
+
+  it('önerilen seçilmediyse iki puan yazılır; yalnız 3 puandan yakınsa "puanlar yakın"', () => {
+    const q = (id: string, f: string, b: number) => ({ ...teklif(id, f, { k1: b, k2: b }), payDays: 0 });
+    const cumle = (b: number) => serit(kur(talep({ quotes: [q('q1', 'f1', 100), q('q2', 'f2', b)], award: karar('q2') }))).find((t) => t.startsWith('Önerilen'));
+    expect(cumle(101)).toMatch(/^Önerilen teklif seçilmedi: puanı [\d,]+, seçilenin [\d,]+ \(puanlar yakın\)$/);
+    expect(cumle(140)).toMatch(/seçilenin [\d,]+$/);
+  });
+
+  it('avans ve garanti farkı: az avans ve uzun garanti yeşil', () => {
+    const k = kur(talep({ quotes: [{ ...Q1, advancePct: 40, warrantyMonths: 12 }, { ...Q2, advancePct: 0, warrantyMonths: 24 }], award: karar('q1') }));
+    const f = (ad: string) => [...hucre(k, ad, 1).querySelectorAll('.sa-oi-fark')].map((x) => [metin(x), x.classList.contains('good')]);
+    expect(f('Ödeme')).toContainEqual(['%40 az avans', true]);
+    expect(f('Garanti')).toEqual([['12 ay uzun', true]]);
+  });
+
+  it('garantisi girilmemiş teklifte rozet uydurulmaz: ötekinde ya da seçilende boş', () => {
+    const quotes = [{ ...Q1, warrantyMonths: 12 }, Q2];
+    for (const [secilen, yazilar] of [['q1', ['12 ay', '–']], ['q2', ['–', '12 ay']]] as const) {
+      const k = kur(talep({ quotes, award: karar(secilen) }));
+      expect([0, 1].map((i) => metin(hucre(k, 'Garanti', i)))).toEqual(yazilar);
+    }
+  });
+
+  it('seçilen teklif değerlendirme dışındaysa rozet de rozet notu da yok', () => {
+    const k = kur(talep({ quotes: [Q1, { ...Q1, id: 'q3', supplierId: 'f1' }, { ...Q2, compliant: false }], award: karar('q2') }));
+    expect(k.querySelector('.sa-oi-fark, .sa-oi-fark-ayni, .sa-oi-fark-notu')).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { yeniAdim, type Adim, type Malzeme, type Operasyon } from './kurallar.ts';
-import { benzerUrun, eslesenSozcuk, katalogSuresi, onerilenler, sablonAdimlari, sablonuYerlestir, type RotaSablonu } from './sablonSecimi.ts';
+import { benzerUrun, eslesenSozcuk, katalogSuresi, kaynaklariKur, kaynaklariSuz, onerilenler, sablonAdimlari, sablonuYerlestir, sablonAdimindan, sablonaYazilacak, sureNotu, type RotaSablonu, type SablonDegeri, type SablonKaynaklari } from './sablonSecimi.ts';
 
 // Uydurma şablon, kart ve operasyonlar (gerçek veri değil).
 const sablon = (id: number, ad: string, ek: Partial<RotaSablonu> = {}): RotaSablonu => ({
@@ -19,6 +19,10 @@ const malzeme = (id: string, name: string): Malzeme => ({
   kategori: null, kategoriAdi: null, girdiOlabilir: true,
 });
 const adim = (id: string, seq: number, ek: Partial<Adim> = {}): Adim => ({ ...yeniAdim(op('21'), id), seq, opNo: seq, ...ek });
+
+const KAYNAKLAR: SablonKaynaklari = {
+  acik: { istasyon: null, makine: null, kisi: null, firma: null, malzeme: null, yer: null }, makineIstasyonu: (id) => (id === '51' ? '32' : null),
+};
 
 describe('3273 a: şablon önerisi', () => {
   it('öneri sözcüğü büyük-küçük harf ve Türkçe harf farkına bakmadan eşleşir', () => {
@@ -47,12 +51,33 @@ describe('3273 a: şablon önerisi', () => {
   });
 });
 
+describe('5088: başlanacak kaynaklar', () => {
+  const hedef = malzeme('1', 'Mil uzun kapak');
+  const adimlari = (id: string): Adim[] => (id === '1' || id === '4' ? [] : [adim('a', 10, { opId: id === '3' ? '23' : '21', name: 'Ad' })]);
+  const kur = () => kaynaklariKur(hedef, [
+    sablon(1, 'Genel'), sablon(2, 'Mil', { oneriSozcukleri: ['MİL'] }), sablon(3, 'Çok', { kullanim: { revizyon: 5, son: null } }), sablon(4, 'Eski', { aktif: false }),
+  ], [hedef, malzeme('2', 'Pul'), malzeme('3', 'Mil uzun'), malzeme('4', 'Mil rotasız')], adimlari, (id) => op(id, { name: id === '23' ? 'Taşlama' : 'Kesim' }));
+  it('iki şablon ve bir benzer ürün önde durur; kendisi, rotasız ürün ve kalkmış şablon yoktur', () => {
+    expect(kur().map((x) => [x.anahtar, x.oneri !== null])).toEqual([['s-2', true], ['s-3', true], ['u-3', true], ['s-1', false], ['u-2', false]]);
+  });
+  it('her sözcük aranır (ad, kod, operasyon); adı uyan operasyonu uyandan önce gelir', () => {
+    const ara = (m: string, tur: 'hepsi' | 'sablon' | 'urun' = 'hepsi') => kaynaklariSuz(kur(), m, tur).map((x) => x.anahtar);
+    expect(ara('taslama')).toEqual(['u-3']);
+    expect(ara('orn-2')).toEqual(['u-2']);
+    expect(ara('uzun mil')).toEqual(['u-3']);
+    expect(ara('mil pul')).toEqual([]);
+    expect(ara('', 'urun')).toEqual(['u-3', 'u-2']);
+    const l = kaynaklariKur(hedef, [sablon(1, 'Birinci', { kullanim: { revizyon: 3, son: null } }), sablon(2, 'Kesim hattı')], [], adimlari, () => undefined);
+    expect(kaynaklariSuz(l, 'kesim', 'hepsi').map((x) => x.anahtar)).toEqual(['s-2', 's-1']);
+  });
+});
+
 describe('3273 a: şablondan adım', () => {
   let n = 0;
   const kimlik = () => `y-${String(++n)}`;
   it('adımlar sırayla gelir; istasyon ve süre katalogdan, adı şablondan; katalogda olmayan tip eklenmez', () => {
     const ops = new Map([['21', op('21', { stationId: '40', setup: 5, cycle: 2 })]]);
-    const { adimlar, eksik } = sablonAdimlari(sablon(1, 'S'), (id) => ops.get(id), kimlik);
+    const { adimlar, eksik } = sablonAdimlari(sablon(1, 'S'), (id) => ops.get(id), kimlik, KAYNAKLAR);
     expect(adimlar.map((a) => [a.opId, a.name, a.stationId, a.setup, a.proc, a.opNo])).toEqual([['21', 'Kesim', '40', 5, 2, null]]);
     expect(eksik).toEqual(['Tornalama']);
   });
@@ -76,5 +101,55 @@ describe('3273 a: dolu taslağa yerleştirme', () => {
   });
   it('seçili adım yoksa "sonra" sona düşer', () => {
     expect(sira(sablonuYerlestir(var_, yeni, 'sonra', null))).toEqual(['a', 'd1:B', 'b', 'n1', 'n2']);
+  });
+});
+
+// Beklenenler sunucunun aynı durumlarıyla birdir (sunucu/moduller/rota/sablon-degerleri.test.ts): şablon boş rotada sunucuda, dolu
+// taslakta ekranda açılır, ikisi aynı adımı verir.
+describe('5089: değer taşıyan şablondan adım', () => {
+  const BOS: SablonDegeri = {
+    istasyonId: null, makineId: null, fason: false, fasonFirmaId: null, terminGun: null, hazirlikDk: null, ayarDk: null, islemSuresiDk: null,
+    degisimSuresiDk: null, beklemeDk: null, bagimlilik: null, devirAdedi: null, firePayiYuzde: null, cevrimdeParca: null,
+  };
+  const DOLU: SablonDegeri = {
+    ...BOS, istasyonId: 32, hazirlikDk: 10, ayarDk: 20, islemSuresiDk: 1.25, degisimSuresiDk: 0.5, beklemeDk: 30, bagimlilik: 'akisli', devirAdedi: 5, firePayiYuzde: 2.5, cevrimdeParca: 4,
+  };
+  const TIP = op('21', { stationId: '31', setup: 35, cycle: 4.5 });
+  const cevir = (deger: SablonDegeri | null, k: SablonKaynaklari = KAYNAKLAR) =>
+    sablonAdimindan({ sira: 1, operasyonTipi: { id: 21, kod: 'KES', ad: 'Kesim', aktif: true }, ad: 'Ad', deger }, TIP, 'x', k);
+  const ozet = ({ adim: a, katalogdan }: ReturnType<typeof cevir>) => ({
+    yer: a.fason ? `fason:${String(a.fasonId)}` : a.machineId !== null ? `makine:${a.machineId}/${String(a.stationId)}` : a.stationId, termin: a.terminGun, toplam: a.setup, hazirlik: a.hazirlik, ayar: a.ayarDk,
+    islem: a.proc, degisim: a.chg, bag: a.dep, devir: a.dep === 'ortulu' ? a.depQty : null, fire: a.rejectPct, parca: a.cevrimdeParca ?? 1, bekleme: a.beklemeDk ?? null, katalogdan: [...katalogdan],
+  });
+  const KATALOG = { yer: '31', termin: null, toplam: 35, hazirlik: undefined, ayar: undefined, islem: 4.5, degisim: null, bag: 'bagimli', devir: null, fire: 0, parca: 1, bekleme: null, katalogdan: ['istasyon', 'hazirlik', 'islem'] };
+
+  it('yazılı değer şablondan, boş olan katalogdan gelir; fason katalogdan istasyon ve süre almaz', () => {
+    expect(ozet(cevir(null))).toEqual(KATALOG);
+    expect(ozet(cevir(DOLU))).toEqual({ yer: '32', termin: null, toplam: 30, hazirlik: 10, ayar: 20, islem: 1.25, degisim: 0.5, bag: 'ortulu', devir: 5, fire: 2.5, parca: 4, bekleme: 30, katalogdan: [] });
+    // Yazılmamış hazırlığa sıfır uydurulmaz.
+    expect(ozet(cevir({ ...BOS, ayarDk: 15 }))).toEqual({ ...KATALOG, toplam: 15, hazirlik: null, ayar: 15, katalogdan: ['istasyon', 'islem'] });
+    expect(ozet(cevir({ ...BOS, makineId: 51, bagimlilik: 'bagimsiz' }))).toEqual({ ...KATALOG, yer: 'makine:51/32', bag: 'bagimsiz', katalogdan: ['hazirlik', 'islem'] });
+    expect(ozet(cevir({ ...BOS, fason: true, fasonFirmaId: 9, terminGun: 7 }))).toEqual({ ...KATALOG, yer: 'fason:9', termin: 7, toplam: null, islem: null, katalogdan: [] });
+  });
+
+  it('kapalı istasyon ve makine boş gelir, katalogdan dolmaz; kapalı firma firmasız fason olur; ekranda yazar', () => {
+    const k: SablonKaynaklari = { makineIstasyonu: () => null, acik: { ...KAYNAKLAR.acik, istasyon: new Set(['31']), makine: new Set(), firma: new Set() } };
+    for (const [deger, yer, not] of [
+      [{ ...BOS, istasyonId: 32 }, null, 'istasyon kapalı, boş gelir'], [{ ...BOS, makineId: 51 }, null, 'makine kapalı, boş gelir'],
+      [{ ...BOS, fason: true, fasonFirmaId: 9 }, 'fason:null', 'fason firma kullanımda değil, firmasız gelir'],
+    ] as const) {
+      const c = cevir(deger, k);
+      expect([ozet(c).yer, c.notlar, c.katalogdan.has('istasyon')]).toEqual([yer, [not], false]);
+    }
+    const s = sablon(1, 'S', { adimlar: [{ sira: 1, operasyonTipi: { id: 21, kod: 'KES', ad: 'Kesim', aktif: true }, ad: 'Ad', deger: { ...BOS, istasyonId: 32 } }] });
+    expect(sureNotu(s, sablonAdimlari(s, () => TIP, () => 'k', k).kapali)).toBe('şablonda yazılı olmayan süreler katalogdan, tahmini. 1 adımda kapalı istasyon, makine ya da firma boş geldi.');
+    expect(sureNotu(sablon(1, 'S'), 0)).toBe('süreler katalogdan, tahmini.');
+  });
+
+  it('şablondan çevrilen adım şablona aynı değerlerle geri yazılır; katalogdan dolan alan boş kalır', () => {
+    for (const d of [BOS, DOLU, { ...BOS, ayarDk: 15 }, { ...BOS, makineId: 51, islemSuresiDk: 2 }, { ...BOS, fason: true }, { ...BOS, fason: true, fasonFirmaId: 9, terminGun: 7, beklemeDk: 5 }]) {
+      const { adim: a, katalogdan } = cevir(d);
+      expect(sablonaYazilacak(a, katalogdan)).toEqual(d);
+    }
   });
 });

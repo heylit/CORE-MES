@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
-import { Bant, BilgiListesi, DurumKutusu, Dugme, Kart, Rozet, SayfaBasligi } from '../../../ortak/arayuz/index.ts';
+import { Bant, BilgiListesi, DurumKutusu, Dugme, Kart, LogodanIsareti, Rozet, SayfaBasligi } from '../../../ortak/arayuz/index.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { BEKLEYEN_HALI, LogoBelgeEksikleri, eksikOzeti, useLogoBelgesi } from '../../logo/disari.ts';
 import { logoBelgeNo } from '../ekran/logo-satiri.tsx';
@@ -36,6 +36,7 @@ export function LogoTalepBelgesi({ logoKayitNo, talepler, okunuyor, tazele, tale
         geri={{ etiket: 'Taleplere dön', yap: listeye }}
         alt={(
           <span className="sa-tl-durum">
+            <LogodanIsareti />
             <Rozet ton={hal.ton}>{hal.metin}</Rozet>
             {eksik !== null && <Rozet ton="uyari" gorunum="cizgi">{`Eksik: ${eksik}`}</Rozet>}
           </span>
