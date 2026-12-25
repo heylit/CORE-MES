@@ -7,7 +7,7 @@ import { arkonAc, sunucuKur, YONETICI, type Deneme, type Istek } from '../test-o
 // A4 sayfaları: açılışta yazmaz (numune açılınca "Ölçülüyor" yazılmaz, seçilince yazılır), düğmeler yetkiye göre çizilir.
 // Kişi, iş ve ölçü adları uydurmadır.
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 const KALITE: Deneme = { rol: 'quality', kullanici: { id: 7, ad: 'Deneme Kalite', islemler: ['sayfa.arkon', 'arkon.kalite', YENI_EKRAN_ISLEMI] } };
 const AMIR: Deneme = { rol: 'lead', kullanici: { id: 6, ad: 'Deneme Amir', islemler: ['sayfa.arkon', 'arkon.amir', YENI_EKRAN_ISLEMI] } };
@@ -127,6 +127,8 @@ describe('A4 sayfaları', () => {
   }, 20000);
 
   it('4965: çalışması, adedi ve duruşu olmayan istasyon %0 değil "Veri yok"; duruşu yazılı istasyonda %0 kalır', async () => {
+    // Yarım saat önce başlayan duruş gece yarısını geçerse iki güne düşer; saat gün ortasında sabittir.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 24, 12, 0) });
     const bos = { ...olcu(0, 0), hurda: 0, calismaDk: 0, kullanilabilirlik: 0, performans: null, kalite: null };
     sunucuKur(YONETICI, { belgeler, uclar: { 'GET /oee/rapor': { ...raporCevabi, gunler: Array.from({ length: 7 }, () => bos), istasyonlar: ['S1', 'S2'].map((kod) => ({ kod, ...bos })) } }, kayitlar: { events: [{ cid: 'e1', at: Date.now() - 1_800_000, state: 'stopped', machine: 'S2', reason: 'ORN' }] } });
     arkonAc('/arkon/raporlar');
