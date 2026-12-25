@@ -43,6 +43,18 @@ describe('stok: bitişi geri alınan işin malzeme ayırması (gerçek PostgreSQ
   const kaldir = (e: Emir, miktar: string): Promise<unknown> => olur(istek('yonetici', 'POST', '/stok/rezerve-kaldir', { malzemeId: yer.hm, statuId: statu.get(10), uretimEmriId: e.id, miktar, neden: 'Deneme' }));
   const birakilan = async (e: Emir): Promise<number> => Number((await emirlerinKapanistaBirakilani(o().vt, [e.id], { bitti: EMIR_BITTI_NEDENI, geri: BITIS_GERI_ALINDI_NEDENI, kalmadi: BOSTA_KALMADI_NEDENI }))[0]?.miktar ?? 0);
   const eksi = async (): Promise<number> => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0', [yer.hm]))!.n;
+  // Emrin adına, sayım dışında stoktan çıkış.
+  const cik = async (e: Emir, partiId: number | null, konumId: number, statuId: number | null, m: number): Promise<void> => {
+    const kisiId = (await kisi('yonetici')).id;
+    await tx(async (db) => {
+      await akisAyarla(db, 'emir');
+      await hareketYaz(db, hareket({ tur: 'cikis', malzemeId: yer.hm, miktar: String(m), kisiId, partiId, partiSecimi: partiId === null ? null : 'kisi', kaynakKonumId: konumId, kaynakStatuId: statuId, kaynakKaliteDurumu: 'serbest', cikisNedeni: 'fire', uretimEmriId: e.id }));
+      await bakiyeDegistir(db, { malzemeId: yer.hm, konumId, partiId, statuId, kaliteDurumu: 'serbest', fark: BigInt(-m * 1000) });
+      await akisAyarla(db, '');
+    });
+  };
+  const kalkan = async (e: Emir): Promise<[string, number][]> =>
+    (await sonBitisteKalkanAyrilan(o().vt, e.id, EMIR_BITTI_NEDENI, BITIS_GERI_ALINDI_NEDENI)).map((x) => [x.statuId === null ? 'ham' : 'islenmis', Number(x.miktar)]);
 
   test('Y1: sayılmadan biten işin ayrılanı bütünüyle geri gelir; başka iş onu alamaz', async () => {
     const { a, b } = await kur();
@@ -181,14 +193,8 @@ describe('stok: bitişi geri alınan işin malzeme ayırması (gerçek PostgreSQ
     const { a, ist, l } = await kur();
     await eksikBitir(a);
     await isAc(3, ist, l);
-    const kisiId = (await kisi('yonetici')).id;
-    await tx(async (db) => {
-      await akisAyarla(db, 'emir');
-      await hareketYaz(db, hareket({ tur: 'cikis', malzemeId: yer.hm, miktar: '2', kisiId, partiId: l, partiSecimi: 'kisi', kaynakKonumId: ist.konum, kaynakStatuId: statu.get(10)!, kaynakKaliteDurumu: 'serbest', cikisNedeni: 'fire', uretimEmriId: a.id }));
-      await bakiyeDegistir(db, { malzemeId: yer.hm, konumId: ist.konum, partiId: l, statuId: statu.get(10)!, kaliteDurumu: 'serbest', fark: -2000n });
-      await akisAyarla(db, '');
-    });
-    assert.deepEqual((await sonBitisteKalkanAyrilan(o().vt, a.id, EMIR_BITTI_NEDENI, BITIS_GERI_ALINDI_NEDENI)).map((x) => Number(x.miktar)), [4]);
+    await cik(a, l, ist.konum, statu.get(10)!, 2);
+    assert.deepEqual(await kalkan(a), [['islenmis', 4]]);
   });
   test('Y6, E6: ham ve işlenmiş ayrılan birlikte gelir; biri eksikse uyarı eksik der', async () => {
     for (const alinan of [0, 2]) {
@@ -217,5 +223,46 @@ describe('stok: bitişi geri alınan işin malzeme ayırması (gerçek PostgreSQ
     });
     assert.ok((await geriAl(a))?.endsWith(GERI_AL_AYIRMA.eksik));
     assert.equal(await ayrilan(a.id), 2);
+  });
+  test('Y12: statüde başka işin eksisi varken geri gelen o kadar azdır', async () => {
+    const { a, b, ist } = await kur();
+    await eksikBitir(a);
+    await cik(b, null, ist.konum, statu.get(10)!, 2);
+    assert.ok((await geriAl(a))?.endsWith(GERI_AL_AYIRMA.eksik));
+    assert.deepEqual([await ayrilan(a.id), await ayrilan(b.id)], [4, 3]);
+  });
+  test('5023: kapanışta bırakılan ham, işlenmişin sayısına girmez', async () => {
+    const { a } = await kur();
+    await hamAyir(a, '4');
+    await eksikBitir(a);
+    assert.equal(await birakilan(a), 6);
+  });
+  test('E6: ham eksik, işlenmiş tam gelirse uyarı yine eksik der', async () => {
+    const { a, b } = await kur();
+    await hamAyir(a, '4');
+    await eksikBitir(a);
+    await hamAyir(b, '9');
+    assert.ok((await geriAl(a))?.endsWith(GERI_AL_AYIRMA.eksik));
+    assert.deepEqual([await ham(a), await ayrilan(a.id)], [2, 6]);
+  });
+  test('E3: kapalıyken kullanılan ham da düşülür', async () => {
+    const { a, ist, l } = await kur();
+    await hamAyir(a, '4');
+    await eksikBitir(a);
+    await cik(a, l, ist.konum, null, 2);
+    assert.deepEqual(await kalkan(a), [['ham', 2], ['islenmis', 6]]);
+  });
+  test('E3: kapalıyken yalnız yer değiştiren parça düşülmez', async () => {
+    const { a, ist, l } = await kur();
+    await eksikBitir(a);
+    const kisiId = (await kisi('yonetici')).id;
+    const st = statu.get(10)!;
+    await tx(async (db) => {
+      await akisAyarla(db, 'emir');
+      await hareketYaz(db, hareket({ tur: 'transfer', malzemeId: yer.hm, miktar: '4', kisiId, partiId: l, partiSecimi: 'kisi', kaynakKonumId: ist.konum, hedefKonumId: yer.freze.konum, kaynakStatuId: st, hedefStatuId: st, kaynakKaliteDurumu: 'serbest', hedefKaliteDurumu: 'serbest', uretimEmriId: a.id }));
+      for (const [konumId, fark] of [[ist.konum, -4000n], [yer.freze.konum, 4000n]] as const) await bakiyeDegistir(db, { malzemeId: yer.hm, konumId, partiId: l, statuId: st, kaliteDurumu: 'serbest', fark });
+      await akisAyarla(db, '');
+    });
+    assert.deepEqual(await kalkan(a), [['islenmis', 6]]);
   });
 });
