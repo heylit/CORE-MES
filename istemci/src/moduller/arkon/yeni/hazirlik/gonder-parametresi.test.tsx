@@ -104,9 +104,29 @@ describe('4711 işle açılan gönderme penceresi', () => {
     const l = await screen.findByRole('region', { name: 'Kalan işler' }, { timeout: 15000 });
     expect(within(l).getByText('2 paket kaldı; açıp eksiğini giderin')).toBeTruthy();
     expect(within(l).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/arkon/hazirlik/K1', '/arkon/hazirlik/K2']);
+    expect(within(l).getAllByRole('listitem').map((x) => x.querySelector('small')?.textContent)).toEqual(['Çizim alınamadı', 'Çizim alınamadı']);
     fireEvent.click(within(l).getAllByRole('link')[1]!);
     await waitFor(() => { expect(adres()).toBe('/arkon/hazirlik/K2'); });
     expect(await screen.findByRole('heading', { level: 1, name: /ORN-UE-K2/ }, { timeout: 15000 })).toBeTruthy();
+  });
+
+  it('K9: pencerenin baştan göndermediği işler de kalır: engelli ve onaylanmayan iş nedeniyle listelenir', async () => {
+    kur('/arkon/hazirlik?gonder=61,62,63', [paket('E1', 61, { machine: '' }), paket('E2', 62), paket('E3', 63)], YONETICI, [], LISTE);
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 3 iş seçildi' }, { timeout: 15000 });
+    fireEvent.click(within(p).getAllByRole('checkbox')[0]!);
+    fireEvent.click(within(p).getByRole('checkbox', { name: /ORN-UE-E2/ }));
+    fireEvent.click(within(p).getByRole('button', { name: '1 işi gönder' }));
+    const l = await screen.findByRole('region', { name: 'Kalan işler' }, { timeout: 15000 });
+    expect(within(l).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['ORN-UE-E1 · Op 10Planlamada kaynak bekliyor', 'ORN-UE-E2 · Op 10Onaylanmadı: Kontrol planı yok']);
+  });
+
+  it('K9: benzer paketi olmayan taslaklar doldurmadan sonra nedeniyle listelenir', async () => {
+    const kaynak = paket('D0', 60, { status: 'published', dirty: false, version: 1, publishedAt: 2 });
+    const baska = (id: string, is: number) => paket(id, is, { partNo: `ORN-${id}`, opType: 'mark', steps: [], op: 'Op 90', machine: '' });
+    kur('/arkon/hazirlik?toplu=benzer&isler=61,62,63', [kaynak, paket('D1', 61, { steps: [] }), baska('D2', 62), baska('D3', 63)], YONETICI, [], LISTE);
+    fireEvent.click(await screen.findByRole('button', { name: '1 taslağı doldur' }, { timeout: 15000 }));
+    const l = await screen.findByRole('region', { name: 'Kalan işler' }, { timeout: 15000 });
+    expect(within(l).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['ORN-UE-D2 · Op 90Benzer paket bulunamadı', 'ORN-UE-D3 · Op 90Benzer paket bulunamadı']);
   });
 
   /* ---- 4714: Üretim tablosundan toplu gelen işler ---- */

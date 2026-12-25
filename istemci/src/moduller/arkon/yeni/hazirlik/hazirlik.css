@@ -320,12 +320,15 @@
 .tc-ay2-govde { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
 .tc-ay2-ust-satir { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-ay2-kalanlar { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.tc-ay2-kalanlar small { color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
 .tc-ay2-kalanlar > li > a { display: flex; align-items: center; min-block-size: var(--dokunma); }
 /* Dokunmatik tablette araçlar ölçekle büyür (arkon-yeni.css); arama yanlarında ezilmesin diye kendi satırına geçer. */
 .tc-ay2-rev { margin-inline-start: var(--b-2); padding: 0 var(--b-1); border-radius: var(--yari-1); background: var(--panel2); font-size: var(--yazi-xs); font-weight: 800; }
 .tc-ay2-duzen { display: grid; gap: var(--b-3); min-width: 0; }
 .tc-ay2-geri { display: inline-flex; align-items: center; gap: var(--b-2); justify-self: start; min-block-size: var(--dokunma); padding: 0 var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); color: var(--ink); font: inherit; cursor: pointer; }
 .tc-ay2-emir { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-3); padding: var(--b-4); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel); min-width: 0; }
+/* Odak başlığa ekran okuyucu için programla gelir; başlık düğme olmadığı için çerçeve çizilmez. */
+.tc-ay2-emir h1:focus { outline: none; }
 .tc-ay2-emir h1 { margin: var(--b-1) 0; font-size: var(--yazi-2xl); overflow-wrap: anywhere; }
 .tc-ay2-emir p { margin: 0; color: var(--muted); }
 .tc-ay2-emir-sayilar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-4); }
