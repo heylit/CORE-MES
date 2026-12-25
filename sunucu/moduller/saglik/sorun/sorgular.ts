@@ -3,6 +3,7 @@ import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { SORUN_GIDISAT_GUN, SORUN_KISI_EN_COK } from '#paylasilan/sorun-degerleri.ts';
 import type { SorunDurumu, SorunSuzgeci } from '#paylasilan/sorun-degerleri.ts';
+import type { SorunAdimi } from '#paylasilan/sozlesme/sorun.ts';
 import { COZULDU_GUNU, YOK_TABAN_GUN } from './kurallar.ts';
 import type { DurumDegisimi, Gorulme, SorunDurumBilgisi } from './kurallar.ts';
 
@@ -96,8 +97,8 @@ export async function kisileriYaz(db: Db, id: number, kisiler: readonly number[]
 
 export async function ornekYaz(db: Db, id: number, g: Gorulme, surum: string | null): Promise<void> {
   await db.sorgu(
-    'INSERT INTO saglik_sorun_ornek (sorun_id, an, kisi_id, surum, hata_kodu, ileti, yigin) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-    [id, g.an, g.kisiId, surum, g.hataKodu, g.ileti, g.yigin],
+    'INSERT INTO saglik_sorun_ornek (sorun_id, an, kisi_id, surum, hata_kodu, ileti, yigin, adimlar) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+    [id, g.an, g.kisiId, surum, g.hataKodu, g.ileti, g.yigin, g.adimlar === undefined ? null : JSON.stringify(g.adimlar.map((a) => ({ ...a, an: new Date(a.an).toISOString() })))],
   );
   await db.sorgu(
     'DELETE FROM saglik_sorun_ornek WHERE id IN (SELECT id FROM saglik_sorun_ornek WHERE sorun_id = $1 ORDER BY an DESC, id DESC OFFSET $2)', [id, ORNEK_EN_COK],
@@ -208,12 +209,17 @@ export function sorunOku(db: Db, id: number, bugun: string): Promise<SorunAyrint
   );
 }
 
-export interface SorunOrnegiHam { an: string; kisiId: number | null; surum: string | null; hataKodu: string | null; ileti: string | null; yigin: string | null }
+export interface SorunOrnegiHam { an: string; kisiId: number | null; surum: string | null; hataKodu: string | null; ileti: string | null; yigin: string | null; adimlar: SorunAdimi[] | null }
 export function ornekleriOku(db: Db, id: number): Promise<SorunOrnegiHam[]> {
   return db.sorgu<SorunOrnegiHam>(
-    `SELECT ${zamanMetni('o.an')} AS an, o.kisi_id AS "kisiId", o.surum, o.hata_kodu AS "hataKodu", o.ileti, o.yigin
+    `SELECT ${zamanMetni('o.an')} AS an, o.kisi_id AS "kisiId", o.surum, o.hata_kodu AS "hataKodu", o.ileti, o.yigin, o.adimlar
        FROM saglik_sorun_ornek o WHERE o.sorun_id = $1 ORDER BY o.an DESC, o.id DESC`, [id],
   );
+}
+
+// Kısıt ya da dizin adı şemada gerçekten var mı?
+export async function semaAdiMi(db: Db, ad: string): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM pg_constraint WHERE conname = $1 UNION SELECT 1 FROM pg_class WHERE relname = $1', [ad])) !== null;
 }
 
 // ---- Temizlik ----

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // Sorunlar (5110 D1): ekranda gerçekten düşen hata listeye tek satır olarak girer ve durumu her genişlikte değiştirilir.
@@ -29,9 +30,21 @@ test('sorunlar: ekranda düşen hata listeye girer, açılır, "Düzeltildi" ile
   }).toPass({ timeout: 60_000 });
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
+  await pencere.getByRole('button', { name: 'Geliştirme paketi' }).click();
+  const paket = page.getByRole('dialog', { name: /^Geliştirme paketi S-/ });
+  await expect(paket.getByText(/# Sorun S-/)).toBeVisible();
+  await expect(paket.getByText(/## Önceki adımlar/)).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  const inen = page.waitForEvent('download');
+  await paket.getByRole('button', { name: 'İndir' }).click();
+  const dosya = readFileSync(await (await inen).path(), 'utf8');
+  expect(dosya).toContain('Hata türü: Error');
+  expect(dosya, 'hata metni işaretlenmedikçe dosyaya girmez').not.toContain(iz);
+  await paket.getByRole('button', { name: 'Soruna dön' }).click();
+
   await pencere.getByRole('button', { name: 'Düzeltildi' }).click();
-  await expect(pencere.getByLabel('Düzeltmenin kodu (varsa)')).toBeFocused();
-  await expect(pencere.getByLabel('Düzeltmenin kodu (varsa)')).toBeInViewport();
+  await expect(pencere.getByLabel('Düzeltme numarası (varsa)')).toBeFocused();
+  await expect(pencere.getByLabel('Düzeltme numarası (varsa)')).toBeInViewport();
   await pencere.getByRole('button', { name: 'Kaydet' }).click();
   await expect(pencere.getByText('Kurulum bekliyor')).toBeVisible();
   await expect(pencere.getByRole('button', { name: 'Yeniden aç' })).toBeVisible();

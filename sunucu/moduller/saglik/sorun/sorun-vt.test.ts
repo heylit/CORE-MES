@@ -6,6 +6,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { mesgul } from '#cekirdek/hata.ts';
+import { istekBitti, izlemeyiSifirla } from '#cekirdek/istek-izleme.ts';
 import { isHatasiDinle, sunucuHatasiDinle } from '#cekirdek/sorun-bildirimi.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -13,7 +14,7 @@ import { uclariKaydet } from '#cekirdek/uc.ts';
 import { hataYonetiminiKur, uygulamaKur } from '#cekirdek/uygulama.ts';
 import { isTanimi, zamanlayiciKur } from '#cekirdek/zamanlayici.ts';
 import { HATA_KODU_BASLIGI } from '#paylasilan/hata.ts';
-import type { SorunAyrintisi, SorunlarCevabi } from '#paylasilan/sozlesme/sorun.ts';
+import type { SorunAyrintisi, SorunPaketi, SorunlarCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
@@ -263,6 +264,52 @@ describe('sorun kaydı (gerçek PostgreSQL)', () => {
     assert.equal((await oku('/999999')).statusCode, 404);
   });
 
+  test('T10: hatadan önceki adımlar örneğe yazılır; paket görülür, alınınca deftere düşer; iki yetki de aranır', async () => {
+    const y = await ac(surum(S1));
+    izlemeyiSifirla();
+    const kisi = await acik().sahip.tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'yonetici'");
+    const bitir = (yontem: string, kalip: string, durum: number) => { istekBitti(0, { yontem, adres: '/gizli/4123', kisiId: kisi?.id ?? 0, durum, sureMs: 30, hata: 'ORN Metal Sanayi', kalip }); };
+    bitir('GET', '/saglik/sorunlar/:id', 200);
+    bitir('POST', '/saglik/ekran-hatalari', 200);
+    bitir('POST', '/saglik/sorunlar/:id/not', 409);
+    const c = await uyg.inject({ method: 'POST', url: '/api/saglik/ekran-hatalari', headers: { cookie: yonetici }, payload: { sayfa: '/siparisler', hata: 'TypeError: ORN Metal Sanayi yok', yigin: 'TypeError: ORN Metal Sanayi yok\n    at Satir (http://s/assets/a.js:1:2)', surum: '1', commit: null } });
+    assert.equal(c.statusCode, 200, c.body);
+    await y.tur(acik().vt, SESSIZ, true);
+    izlemeyiSifirla();
+    const s = await tek();
+    assert.deepEqual(s.ornekler[0]?.adimlar?.map((a) => [a.yontem, a.uc, a.durum, a.sureMs]), [['GET', '/saglik/sorunlar/:id', 200, 30], ['POST', '/saglik/sorunlar/:id/not', 409, 30]]);
+
+    const yol = `/${String(s.id)}/paket`;
+    const paket = (await oku(yol)).json<SorunPaketi>();
+    assert.ok(paket.metin.includes('POST /saglik/sorunlar/:id/not, sonuç 409') && paket.metin.includes('at Satir (assets/a.js:1:2)'), paket.metin);
+    assert.ok(!paket.metin.includes('ORN') && !paket.metin.includes('4123'), paket.metin);
+    assert.ok((await oku(`${yol}?ileti=1`)).json<SorunPaketi>().metin.includes('ORN Metal Sanayi yok'));
+    const defter = async (): Promise<number> => (await acik().sahip.sorgu("SELECT 1 FROM denetim_kaydi WHERE yol = '/saglik/sorunlar/:id/paket-al' AND kisi_id = $1", [kisi?.id])).length;
+    assert.equal(await defter(), 0, 'görmek deftere yazılmaz');
+    const alinan = await yaz(`${yol}-al`, { ileti: false, not: false });
+    assert.deepEqual([alinan.statusCode, alinan.json<SorunPaketi>().metin], [200, paket.metin], 'alınan, görülenin aynısıdır');
+    assert.equal(await defter(), 1);
+
+    assert.equal((await oku(yol, bakan)).statusCode, 403);
+    assert.equal((await yaz(`${yol}-al`, { ileti: false, not: false }, bakan)).statusCode, 403);
+    for (const istek of [{ method: 'GET' as const, url: `/api/saglik/sorunlar${yol}` }, { method: 'POST' as const, url: `/api/saglik/sorunlar${yol}-al`, payload: { ileti: false, not: false } }]) {
+      assert.equal((await uyg.inject({ ...istek, headers: { cookie: yonetici, 'x-okuyamaz': '1' } })).statusCode, 403, istek.url);
+    }
+    assert.equal((await oku('/999999/paket')).statusCode, 404);
+  });
+
+  test('pakete giren kısıt adı şemada aranır', async () => {
+    const y = await ac(surum(S1));
+    const g = (kisit: string): Gorulme => ({ ...ekran(), tur: 'sunucu', sayfa: null, uc: null, parmakIzi: kisit, ileti: `23505 ${kisit}: duplicate key` });
+    const paketi = async (kisit: string): Promise<string> => {
+      await gorul(y, g(kisit));
+      const id = (await acik().sahip.tek<{ id: string }>('SELECT id FROM saglik_sorun WHERE parmak_izi = $1', [kisit]))?.id ?? '';
+      return (await oku(`/${id}/paket`)).json<SorunPaketi>().metin;
+    };
+    assert.ok((await paketi('saglik_sorun_parmak_benzersiz')).includes('Kısıt: saglik_sorun_parmak_benzersiz'));
+    assert.ok(!(await paketi('orn_metal_sanayi')).includes('orn_metal'));
+  });
+
   test('liste: geri gelen önce, sayılar, arama deseni düz metindir, sayfalama', async () => {
     const y = await ac(surum(S1));
     for (const h of ['Error: a', 'Error: b', 'Error: c']) { ilerle(1000); await gorul(y, ekran({ hata: h })); }
@@ -361,7 +408,7 @@ describe('sorun kuyruğu ve çekirdek bildirimi', () => {
     }
     const [son] = k.siradakiler(0, true);
     assert.deepEqual([son?.sorun.kez, son?.sorun.derlemeler.length, son?.sorun.kisiler.size], [1000, DERLEME_EN_COK, 51]);
-    assert.ok(son?.sorun.derlemeler.some((d) => d.an.getTime() === 499), 'en yeni derleme kalır');
+    assert.deepEqual(son?.sorun.derlemeler.map((d) => d.an.getTime()).sort((a, b) => a - b), Array.from({ length: DERLEME_EN_COK }, (_, i) => 500 - DERLEME_EN_COK + i), 'en eski derlemeler atılır');
   });
 
   test('dolu kuyruk yeni sorunu düşürür ve sayar, var olanın sayısı artar', () => {

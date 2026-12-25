@@ -87,7 +87,7 @@ export function SorunlarSekmesi({ adres, degistir, simdi = Date.now() }: { adres
   return (
     <div className="tc-sorunlar">
       <SorunListesi sec={(kayit) => { degistir({ ...adres, kayit }); }} simdi={simdi} />
-      <p className="tc-sistem-soluk">Aynı hata tek satırdır; farklı tarayıcıda ayrı satır olabilir. Dış izleyicinin ekranından ve dakikada 20'den çok hata gönderen ekrandan kayıt eksik gelebilir. Çözülen ve yok sayılan sorun 90 gün görülmezse silinir.</p>
+      <p className="tc-sistem-soluk" title="Çözülen ve yok sayılan sorun 90 gün görülmezse silinir. Dakikada 20'den çok hata gönderen ekranın sayısı eksik olabilir.">Aynı hata tek satırdır; farklı tarayıcıda ayrı satır olabilir.</p>
       <Dugme tur="ikincil" simge="laptop" onClick={() => { degistir({ sekme: 'sorunlar', kayit: null, suzgec: {}, eski: true }); }}>Eski ekran hataları</Dugme>
       {adres.kayit !== null && <SorunPenceresi id={adres.kayit} kapat={() => { degistir({ ...adres, kayit: null }); }} git={degistir} simdi={simdi} />}
     </div>

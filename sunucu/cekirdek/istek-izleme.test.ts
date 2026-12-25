@@ -3,7 +3,7 @@ import { afterEach, describe, test } from 'node:test';
 import Fastify from 'fastify';
 import { istekKisisiniIsaretle } from './red-kaydi.ts';
 import {
-  VARSAYILAN_IZLEME_AYARI, EKRAN_BILINMIYOR, ekranAdiTemizle, ekranIstegiSay, ekranYukunuAl, istekBasladi, istekBitti, izlemeAyariniKur, izlemeyiSifirla, surenIstekler, takilmaAnlariniAl,
+  ADIM_EN_COK, ADIM_PENCERESI_MS, VARSAYILAN_IZLEME_AYARI, EKRAN_BILINMIYOR, ekranAdiTemizle, ekranIstegiSay, ekranYukunuAl, istekBasladi, istekBitti, izlemeAyariniKur, kisininAdimlari, izlemeyiSifirla, surenIstekler, takilmaAnlariniAl,
   takilmaIzleyiciBaslat, tekrarSerileriniAl,
 } from './istek-izleme.ts';
 import { istekBoyutlari, istekOlcumunuKur, sorguSayildi } from './istek-olcumu.ts';
@@ -12,6 +12,41 @@ const biten = (yontem: string, adres: string, kisiId: number | null, durum: numb
   ({ yontem, adres, kisiId, durum, sureMs: 5, hata });
 
 afterEach(() => { izlemeyiSifirla(); });
+
+describe('kişinin son adımları', () => {
+  const adim = (yontem: string, kalip: string, an: number, kisiId: number | null = 7, durum = 200) => {
+    istekBitti(0, { ...biten(yontem, `${kalip.replace(':id', '4123')}`, kisiId, durum), kalip }, an);
+  };
+
+  test('yalnız kendi istekleri, eskiden yeniye; adresteki kimlik değil kalıp tutulur', () => {
+    adim('GET', '/siparisler/:id', 1000);
+    adim('POST', '/siparisler/:id/onayla', 2000, 7, 409);
+    adim('POST', '/baska', 2500, 8);
+    adim('GET', '/kimliksiz', 2600, null);
+    const l = kisininAdimlari(7, 3000);
+    assert.deepEqual(l.map((a) => [a.yontem, a.uc, a.durum, a.kez]), [['GET', '/siparisler/:id', 200, 1], ['POST', '/siparisler/:id/onayla', 409, 1]]);
+    assert.ok(!JSON.stringify(l).includes('4123'));
+  });
+
+  test('kendiliğinden yenilenen okuma asıl adımları listeden itmez; yazma adımının iki yanındaki okuma ayrı kalır', () => {
+    adim('GET', '/sayac', 1000);
+    adim('POST', '/kaydet', 1500);
+    for (let i = 0; i < 50; i++) adim('GET', '/sayac', 2000 + i);
+    assert.deepEqual(kisininAdimlari(7, 3000).map((a) => [a.uc, a.kez]), [['/sayac', 1], ['/kaydet', 1], ['/sayac', 50]]);
+    adim('POST', '/kaydet', 2500);
+    adim('POST', '/kaydet', 2501);
+    assert.equal(kisininAdimlari(7, 3000).length, 5, 'yinelenen yazma birleşmez');
+  });
+
+  test('en çok 20 adım ve 10 dakika; kişi sayısı sınırlı', () => {
+    for (let i = 0; i < 30; i++) adim('POST', `/u${String(i)}`, 1000 + i);
+    assert.deepEqual([kisininAdimlari(7, 2000).length, kisininAdimlari(7, 2000)[0]?.uc], [ADIM_EN_COK, '/u10']);
+    assert.equal(kisininAdimlari(7, 1030 + ADIM_PENCERESI_MS).length, 0);
+    for (let k = 100; k < 600; k++) adim('POST', '/x', 2000, k);
+    assert.equal(kisininAdimlari(7, 2000).length, 0, 'en uzun süredir istek göndermeyen düşer');
+    assert.equal(kisininAdimlari(599, 2000).length, 1);
+  });
+});
 
 describe('süren istekler', () => {
   test('başlayan istek listede kişi, uç ve süreyle görünür; bitince düşer', () => {

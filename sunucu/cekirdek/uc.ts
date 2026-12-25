@@ -566,6 +566,10 @@ function sakliCevabiCoz(sakli: SakliCevap, istek: TekrarIstegi, ad: string): { c
 
 // Aynı uygulamaya ayrı çağrılarla (modül modül) kayıt yapılsa da çift tanım yakalanır.
 const kayitlilar = new WeakMap<FastifyInstance, Set<string>>();
+const bilinenler = new Set<string>();
+
+// "GET /siparisler/:id" biçimindeki metin gerçekten bir uç mu? Dışarı verilecek metne yalnız bilinen uç adı girer.
+export const bilinenUcMu = (anahtar: string): boolean => bilinenler.has(anahtar);
 
 export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek: KayitSecenegi): void {
   const { vt, kimlik, denetle, tekrar, modul, retYaz, guvenliCerez = false } = secenek;
@@ -576,6 +580,7 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
     const anahtar = `${tanim.yontem} ${tanim.yol}`;
     if (gorulen.has(anahtar)) throw new Error(`Uç iki kez kaydedildi: ${anahtar}`);
     gorulen.add(anahtar);
+    bilinenler.add(anahtar);
 
     app.route({
       method: tanim.yontem,

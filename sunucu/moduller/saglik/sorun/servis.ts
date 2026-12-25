@@ -2,15 +2,18 @@ import { vtUlasilamadi, type Db, type Veritabani } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { UygulamaHatasi, bulunamadi, cakisma, eskiSurum } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
+import { kisininAdimlari } from '#cekirdek/istek-izleme.ts';
 import type { IsHatasi, SunucuHatasi } from '#cekirdek/sorun-bildirimi.ts';
 import type { KapanisBaglami } from '#cekirdek/surec.ts';
 import type { SorunTuru } from '#paylasilan/sorun-degerleri.ts';
-import type { SorunAyrintisi, SorunDurumGovdesi, SorunSatiri, SorunlarCevabi, SorunlarSorgusu } from '#paylasilan/sozlesme/sorun.ts';
+import type { SorunAyrintisi, SorunDurumGovdesi, SorunPaketi, SorunPaketiSecimi, SorunSatiri, SorunlarCevabi, SorunlarSorgusu } from '#paylasilan/sozlesme/sorun.ts';
+import { bilinenUcMu } from '#cekirdek/uc.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { calisanSurumuAc, surumBilgisiOku, type SurumBilgisi } from './calisan-surum.ts';
-import { calisanSurumdenMi, duzeltmeVarMi, eylemSonucu, gecerliEylemler, gorulunceDegisim, isGorulmesi, kurulumBittiMi, sunucuGorulmesi, yokEsigi } from './kurallar.ts';
+import { adimlarlaGorulme, calisanSurumdenMi, duzeltmeVarMi, eylemSonucu, gecerliEylemler, gorulunceDegisim, isGorulmesi, kurulumBittiMi, sunucuGorulmesi, yokEsigi } from './kurallar.ts';
 import type { CalisanSurum, Gorulme } from './kurallar.ts';
 import { surecKuyrugu, type BekleyenSorun, type SorunKuyrugu } from './kuyruk.ts';
+import { gelistirmePaketi, iletiParcala, paketOrnegi } from './paket.ts';
 import * as sorgular from './sorgular.ts';
 
 export const SORUN_SAKLAMA_GUN = 90;
@@ -129,7 +132,10 @@ export class SorunYazici {
 
 export const surecYazici = new SorunYazici();
 
-export const sunucuHatasiniKuyrugaEkle = (h: SunucuHatasi): void => { surecKuyrugu.ekle(sunucuGorulmesi(h, new Date())); };
+export const sunucuHatasiniKuyrugaEkle = (h: SunucuHatasi): void => {
+  const g = sunucuGorulmesi(h, new Date());
+  surecKuyrugu.ekle(h.kisiId === null ? g : adimlarlaGorulme(g, kisininAdimlari(h.kisiId, g.an.getTime())));
+};
 export const isHatasiniKuyrugaEkle = (h: IsHatasi): void => { surecKuyrugu.ekle(isGorulmesi(h, new Date())); };
 export const sorunKapanisKancasi = (b: KapanisBaglami): Promise<void> => surecYazici.tur(b.vt, { hata: (ileti, err) => { b.gunluk.error({ err }, ileti); } }, true);
 
@@ -152,6 +158,12 @@ export async function sorunAyrintisi(db: Db, id: number, simdi: Date): Promise<S
   const s = await sorgular.sorunOku(db, id, tesisGunu(simdi));
   if (s === null) throw bulunamadi('Sorun kaydı bulunamadı.');
   return { ...s, tur: s.tur as SorunTuru, eylemler: gecerliEylemler(s), ornekler: await sorgular.ornekleriOku(db, id) };
+}
+
+export async function sorunPaketi(db: Db, id: number, secim: SorunPaketiSecimi, simdi: Date): Promise<SorunPaketi> {
+  const s = await sorunAyrintisi(db, id, simdi);
+  const ad = iletiParcala(paketOrnegi(s)?.ileti ?? '').kisit;
+  return gelistirmePaketi(s, secim, { bilinenUcMu, kisit: ad !== null && await sorgular.semaAdiMi(db, ad) ? ad : null });
 }
 
 // ---- Kişinin eylemi ----

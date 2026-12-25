@@ -1,7 +1,7 @@
 import { BILINMEYEN_EKRAN, ekranAdi } from '#paylasilan/ekran-yollari.ts';
 import { isAdi } from '#paylasilan/is-adlari.ts';
 import { SORUN_KISI_EN_COK, type SorunDurumu, type SorunSuzgeci, type SorunTuru } from '#paylasilan/sorun-degerleri.ts';
-import { type SorunAyrintisi, type SorunSatiri } from '#paylasilan/sozlesme/sorun.ts';
+import { type SorunAdimi, type SorunAyrintisi, type SorunSatiri } from '#paylasilan/sozlesme/sorun.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 
@@ -55,7 +55,7 @@ const NEDENLER: Record<string, string> = {
   'bozuk-veri': 'gelen veriyi okuyamadığı için',
 };
 
-const DUZELTMEYE_VER = 'Teknik ayrıntıyı düzeltmeyi yapacak kişiye verin. Nedeni bulununca not ekleyin.';
+const DUZELTMEYE_VER = 'Geliştirme paketini düzeltmeyi yapacak kişiye verin. Nedeni bulununca not ekleyin.';
 
 const OZEL: Record<string, { ne: string; yap: string }> = {
   'eski-sekme': {
@@ -149,8 +149,23 @@ const COMMIT = /^[0-9a-f]{7,40}$/;
 export function duzeltmeKodu(metin: string): { commit: string | null } | { hata: string } {
   const kod = metin.trim().toLowerCase();
   if (kod === '') return { commit: null };
-  return COMMIT.test(kod) ? { commit: kod } : { hata: 'Düzeltmenin kodu 7 ile 40 arası harf ve rakamdır (0-9, a-f). Bilmiyorsanız boş bırakın.' };
+  return COMMIT.test(kod) ? { commit: kod } : { hata: 'Düzeltme numarası 7 ile 40 arası harf ve rakamdır (0-9, a-f). Bilmiyorsanız boş bırakın.' };
 }
 
 export const gidisatEtiketi = (gunler: readonly number[]): string =>
   `Son ${String(gunler.length)} günde ${kezMetni(gunler.reduce((a, b) => a + b, 0))}, bugün ${kezMetni(gunler.at(-1) ?? 0)}`;
+
+// Hatadan ne kadar önce: kişi saati değil sırayı ve arayı okur.
+export function adimZamani(hataAni: string, adimAni: string): string {
+  const sn = Math.max(0, Math.round((Date.parse(hataAni) - Date.parse(adimAni)) / 1000));
+  return sn < 60 ? `${String(sn)} sn önce` : `${String(Math.floor(sn / 60))} dk ${String(sn % 60)} sn önce`;
+}
+
+const adimDurumu = (durum: number): string => {
+  if (durum >= 500) return 'sunucu hatası';
+  if (durum === 409) return 'çakışma';
+  if (durum === 403 || durum === 401) return 'yetki yok';
+  return durum >= 400 ? 'kabul edilmedi' : 'tamam';
+};
+export const adimSonucu = (a: SorunAdimi): string =>
+  [`${adimDurumu(a.durum)} (${String(a.durum)})`, `${SAYI.format(a.sureMs)} ms`, ...(a.kez > 1 ? [kezMetni(a.kez)] : [])].join(' · ');
