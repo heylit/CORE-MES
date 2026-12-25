@@ -113,7 +113,7 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
     const s = await sira(t.sira);
     assert.equal((addRich(s!.no)[0]?.govde as { projectCode?: string }).projectCode, t.projeKodu);
     assert.equal(s?.kod, t.projeKodu);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(1));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(1));
     assert.equal(projeIstekleri(s!.ref!).length, 0);
   });
 
@@ -125,10 +125,10 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
     assert.equal(addRich(s!.no).length, 1);
     assert.equal((addRich(s!.no)[0]?.govde as { projectCode?: string }).projectCode, undefined);
     assert.equal(s?.kod, null);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(3));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(3));
     assert.equal(projeIstekleri(s!.ref!).length, 0, 'proje Logo\'da değilken yazılmaz');
     await projeLogoda(t.projeId);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(4));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(4));
     assert.deepEqual(projeIstekleri(s!.ref!).map((i) => i.govde), [{ projectCode: t.projeKodu, expectedProjectCode: null }]);
     assert.equal((await sira(t.sira))?.kod, t.projeKodu);
     assert.equal(addRich(s!.no).length, 1, 'yeni teklif açılmaz');
@@ -166,15 +166,15 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
     const s = await sira(t.sira);
     assert.equal((addRich(s!.no)[0]?.govde as { projectCode?: string }).projectCode, t.projeKodu);
     assert.equal(s?.kod, null);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(31));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(31));
     assert.equal(projeIstekleri(s!.ref!).length, 1);
     const b = await sira(t.sira);
     assert.equal(b?.sonraki?.toISOString(), new Date(sonra(31).getTime() + TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS).toISOString());
     assert.match(b?.hata ?? '', /ölçülmedi/);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(35));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(35));
     assert.equal(projeIstekleri(s!.ref!).length, 1, 'beklemede sorulmaz');
     sahte.teklifProjeAlani = true;
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(42));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(42));
     assert.equal(projeIstekleri(s!.ref!).length, 2);
     assert.equal((await sira(t.sira))?.kod, t.projeKodu);
   });
@@ -191,7 +191,7 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
       [donen.teklifId, sip]);
     await projeLogoda(donen.projeId);
     const d = await sira(donen.sira);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(51));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(51));
     assert.equal(projeIstekleri(d!.ref!).length, 0, 'siparişe dönmüş');
 
     const t = await teklif();
@@ -203,39 +203,41 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
       `INSERT INTO projeler_proje (kod, ad, firma_id, durum, olusturan_id) SELECT kod || '.B', ad || ' B', firma_id, durum, olusturan_id FROM projeler_proje WHERE id = $1 RETURNING id, kod`,
       [t.projeId]))!;
     await ortam.sahip.sorgu('UPDATE siparisler_teklif SET proje_id = $2 WHERE id = $1', [t.teklifId, yeni.id]);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(53));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(53));
     assert.equal(projeIstekleri(s!.ref!).length, 0, 'yeni proje Logo\'da değil');
     await projeLogoda(yeni.id);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(54));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(54));
     assert.deepEqual(projeIstekleri(s!.ref!).map((i) => i.govde), [{ projectCode: yeni.kod, expectedProjectCode: t.projeKodu }]);
     assert.equal((await sira(t.sira))?.kod, yeni.kod);
   });
 
-  test('TB-8 Logo\'da kod elle değişmişse yazılmaz, neden kalır (Risk R1); TB-9 sonucu bilinmeyen yazma kendiliğinden yinelenmez', async () => {
+  test('TB-8 Logo\'da kod elle değişmişse yazılmaz, neden kalır (Risk R1); TB-9 sonucu bilinmeyen yazma 30 dakika sonra yeniden denenir (5147)', async () => {
     sahte.teklifProjeAlani = true;
     const t = await teklif();
     await gonder(60, sonra(59));
     const s = await sira(t.sira);
     sahte.teklifProjeleri.set(s!.ref!, 'ORN-ELLE');
     await projeLogoda(t.projeId);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(61));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(61));
     assert.equal(sahte.teklifProjeleri.get(s!.ref!), 'ORN-ELLE');
     const r = await sira(t.sira);
     assert.deepEqual([r?.kod, r?.gonderiliyor], [null, null]);
     assert.match(r?.hata ?? '', /elle değişmiş/);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(62));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(62));
     assert.equal(projeIstekleri(s!.ref!).length, 1, 'ret sonrası her dakika sorulmaz');
 
     const b = await teklif();
     await gonder(62, sonra(61));
     await projeLogoda(b.projeId);
     const belirsiz: KopruIstemcisi = { ...kopru(), satisTeklifiProjesiYaz: () => Promise.resolve({ tur: 'belirsiz', ileti: 'ORN cevap kayboldu' }) };
-    await teklifProjesiTuru(ortam.vt, belirsiz, sonra(63));
+    await teklifProjesiTuru(ortam.vt, belirsiz, () => sonra(63));
     const x = await sira(b.sira);
     assert.equal(x?.gonderiliyor, b.projeKodu);
     const once = projeIstekleri(x!.ref!).length;
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(64));
-    assert.equal(projeIstekleri(x!.ref!).length, once, 'yinelenmez');
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(64));
+    assert.equal(projeIstekleri(x!.ref!).length, once, 'süre dolmadan yinelenmez');
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(94));
+    assert.deepEqual([(await sira(b.sira))?.kod, projeIstekleri(x!.ref!).length], [b.projeKodu, once + 1]);
   });
 
   test('TB-10 proje kartı gönderimi kapalıyken teklif projesiz gider ve kod sonradan yazılmaz', async () => {
@@ -247,7 +249,7 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
       await gonder(70);
       const s = await sira(t.sira);
       assert.equal((addRich(s!.no)[0]?.govde as { projectCode?: string }).projectCode, undefined);
-      assert.deepEqual(await teklifProjesiTuru(ortam.vt, kopru(), sonra(71)), { durum: 'bekliyor', neden: TEKLIF_PROJESI_KAPALI });
+      assert.deepEqual(await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(71)), { durum: 'bekliyor', neden: TEKLIF_PROJESI_KAPALI });
       assert.equal(projeIstekleri(s!.ref!).length, 0);
     } finally {
       await ayar('logo.proje-gonderimi', true);
@@ -261,7 +263,7 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
     const s = await sira(t.sira);
     assert.equal(s?.kod, t.projeKodu);
     await ortam.sahip.sorgu('UPDATE siparisler_teklif SET proje_id = NULL WHERE id = $1', [t.teklifId]);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(81));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(81));
     assert.equal(projeIstekleri(s!.ref!).length, 0);
     assert.equal(sahte.teklifProjeleri.get(s!.ref!), t.projeKodu);
 
@@ -271,7 +273,7 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
     await ortam.sahip.sorgu(`INSERT INTO siparisler_teklif_surumu (teklif_id, surum_no, olusturan_id, olusturma) SELECT teklif_id, 2, olusturan_id, now()
       FROM siparisler_teklif_surumu WHERE teklif_id = $1 AND surum_no = 1`, [e.teklifId]);
     await projeLogoda(e.projeId);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(83));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(83));
     assert.equal(projeIstekleri(eski!.ref!).length, 0, 'eski sürüm');
   });
   test('TB-12 yardımcı projeyi Logo\'da bulamayıp teklifi reddederse teklif aynı turda projesiz gider; ret döngüsü yok (Risk B)', async () => {
@@ -296,7 +298,7 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
     await gonder(92, sonra(91));
     assert.deepEqual(await not(t.teklifId), [['logoda', { metin: `Projesi (${t.projeKodu}) Logo'da henüz yok; açılınca kodu buraya kendiliğinden yazılır.`, sorun: false }]]);
     await projeLogoda(t.projeId);
-    await teklifProjesiTuru(ortam.vt, kopru(), sonra(93));
+    await teklifProjesiTuru(ortam.vt, kopru(), () => sonra(93));
     assert.equal((await sira(t.sira))?.kod, t.projeKodu);
     assert.deepEqual(await not(t.teklifId), [['logoda', undefined]]);
   });

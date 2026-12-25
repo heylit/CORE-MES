@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { after, before, describe, test } from 'node:test';
+import { after, before, beforeEach, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -80,7 +80,7 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
     .filter((i) => i.yontem === 'POST' && (i.yol.endsWith('/toOrder') || i.yol === '/api/SalesOrder/AddRich') && (i.govde as { number?: string }).number === no)
     .map((i) => (i.govde as { projectCode?: string }).projectCode ?? null);
   const projeIstekleri = (ref: number) => sahte.istekler.filter((i) => i.yol === `/api/SalesOrder/${String(ref)}/project`).map((i) => i.govde);
-  const projeTuru = (dk: number, k: KopruIstemcisi = kopru()) => teklifProjesiTuru(ortam.vt, k, sonra(dk));
+  const projeTuru = (dk: number, k: KopruIstemcisi = kopru()) => teklifProjesiTuru(ortam.vt, k, () => sonra(dk));
   const sira = async (id: number) => (await ortam.sahip.tek<{ siraHatasi: string | null; ref: number | null; kod: string | null; hata: string | null; sonraki: Date | null; bekleme: Date | null; gonderiliyor: string | null }>(
     `SELECT hata AS "siraHatasi", logo_kayit_no::int AS ref, logo_proje_kodu AS kod, logo_proje_hata AS hata, logo_proje_sonraki AS sonraki, logo_proje_bekleme AS bekleme,
             logo_proje_gonderiliyor AS gonderiliyor FROM siparisler_logo_gonderim WHERE id = $1`, [id]))!;
@@ -224,12 +224,14 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
     assert.equal(projeIstekleri(sevkli.ref).length, 2);
   });
 
-  test('SP-8 cevabı kaybolan yazma kendiliğinden yinelenmez', async () => {
+  test('SP-8 cevabı kaybolan yazma 30 dakika dolmadan yinelenmez', async () => {
     const s = await projesizGitmis(210);
     await projeTuru(211, { ...kopru(), satisSiparisiProjesiYaz: () => Promise.resolve({ tur: 'belirsiz', ileti: 'ORN cevap kayboldu' }) });
     assert.equal((await sira(s.sira)).gonderiliyor, s.projeKodu);
-    await projeTuru(300);
+    await projeTuru(240);
     assert.deepEqual(projeIstekleri(s.ref), []);
+    await projeTuru(242);
+    assert.equal((await sira(s.sira)).kod, s.projeKodu, 'süre dolunca yazılır (5147)');
   });
 
   test('SP-9 bu kuraldan önce gitmiş, Logo\'dan alınmış ve iptal edilmiş siparişe istek çıkmaz', async () => {
@@ -306,7 +308,7 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
           return (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
         },
       }))) };
-      await teklifProjesiTuru(vt, kopru(), sonra(dk));
+      await teklifProjesiTuru(vt, kopru(), () => sonra(dk));
       return n;
     };
     const biten = [await projesizGitmis(370)];
@@ -423,6 +425,129 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
     }
     assert.match(belgeProjeNotu({ ...p, hal: 'kismi' }, SIMDI)?.metin ?? '', /Logo'da elle yazın/);
     for (const hal of [null, 'acik', 'sevk-edilemez'] as const) assert.match(belgeProjeNotu({ ...p, hal }, SIMDI)?.metin ?? '', /kendiliğinden yazılır/);
+  });
+
+  // 5147: sonucu bilinmeyen yazma yarım saat sonra yeniden denenir. Saatler önceki testlerin en ilerisinden sonradır.
+  describe('5147 yeniden deneme', () => {
+    const kayip = (ulasir: boolean): KopruIstemcisi => ({
+      ...kopru(), satisSiparisiProjesiYaz: async (ref, g) => {
+        if (ulasir) await kopru().satisSiparisiProjesiYaz(ref, g);
+        return { tur: 'belirsiz', ileti: 'ORN cevap kayboldu' };
+      },
+    });
+    const istekZamani = async (id: number) => (await ortam.sahip.tek<{ z: Date | null }>('SELECT logo_proje_istek AS z FROM siparisler_logo_gonderim WHERE id = $1', [id]))!.z?.getTime() ?? null;
+    // Gönderimde kalmış, son isteği `dk` anında olan sipariş.
+    const kalan = async (dk: number, bilinen: string | null = null, neden: string | null = null) => {
+      const s = await projesizGitmis(dk);
+      await ortam.sahip.sorgu(`UPDATE siparisler_logo_gonderim SET logo_proje_kodu = $2, logo_proje_gonderiliyor = $3, logo_proje_istek = $4, logo_proje_hata = $5 WHERE id = $1`, [s.sira, bilinen, s.projeKodu, sonra(dk), neden]);
+      return s;
+    };
+    const projeyiDegistir = (siparisId: number, projeId: number) => ortam.sahip.sorgu('UPDATE siparisler_siparis SET proje_id = $2 WHERE id = $1', [siparisId, projeId]);
+    // Önceki testlerden kalan satırlar sırayı doldurmasın.
+    beforeEach(() => ortam.sahip.sorgu("UPDATE siparisler_siparis SET durum = 'kapandi' WHERE durum = 'onayli'"));
+
+    test('YD-1 yazma ulaşmış, cevabı kaybolmuş: 30 dakikadan önce istek yok, sonra bir istekle uyarı kalkar', async () => {
+      const s = await projesizGitmis(10_000);
+      await projeTuru(10_001, kayip(true));
+      const not = async (dk: number) => (await ortam.vt.tx((db) => belgeRozetleri(db, 'satis-siparisi', [s.siparisId], sonra(dk)))).durumlar[0]?.projeNotu;
+      assert.match((await not(10_002))?.metin ?? '', /Yarım saatte bir yeniden bakılır/);
+      await projeTuru(10_030);
+      assert.equal(projeIstekleri(s.ref).length, 1);
+      await projeTuru(10_031);
+      assert.equal(projeIstekleri(s.ref).length, 2);
+      const g = await sira(s.sira);
+      assert.deepEqual([g.kod, g.gonderiliyor, g.hata], [s.projeKodu, null, null]);
+      assert.equal(await not(10_032), undefined);
+    });
+
+    test('YD-4 arada Logo\'da elle değişmiş koda dokunulmaz, neden yazılır', async () => {
+      const s = await kalan(10_100);
+      sahte.siparisProjeleri.set(s.ref, 'ORN-ELLE');
+      await projeTuru(10_131);
+      const g = await sira(s.sira);
+      assert.equal(sahte.siparisProjeleri.get(s.ref), 'ORN-ELLE');
+      assert.deepEqual([g.kod, g.gonderiliyor], [null, null]);
+      assert.match(g.hata ?? '', /elle değişmiş/);
+    });
+
+    test('YD-5, YD-9 arada proje değişmiş (eskisine dönmüş olsa da): önce gönderimde kalan kod doğrulanır, sonraki tur bugünkü kod yazılır', async () => {
+      const yeni = await projesizGitmis(10_200);
+      const a = await kalan(10_200);
+      const b = await kalan(10_200, yeni.projeKodu);
+      sahte.siparisProjeleri.set(a.ref, a.projeKodu);
+      sahte.siparisProjeleri.set(b.ref, b.projeKodu);
+      for (const s of [a, b]) await projeyiDegistir(s.siparisId, yeni.projeId);
+      await projeTuru(10_231);
+      assert.deepEqual([(await sira(a.sira)).kod, (await sira(b.sira)).kod], [a.projeKodu, b.projeKodu]);
+      await projeTuru(10_232);
+      for (const s of [a, b]) assert.deepEqual([(await sira(s.sira)).kod, sahte.siparisProjeleri.get(s.ref)], [yeni.projeKodu, yeni.projeKodu]);
+    });
+
+    test('YD-6, YD-10 iptal, bağı kaldırılmış ve bugünkü projesi Logo\'da açılmamış siparişe istek gitmez; istek saati boş kalan alınır', async () => {
+      const iptal = await kalan(10_300);
+      const kopuk = await kalan(10_300);
+      const kapali = await kalan(10_300);
+      const bos = await kalan(10_300);
+      // Aynı turda projesi açık daha yeni satır da var: kapalı projeli satır onunla birlikte alınmasın.
+      const acik = await kalan(10_301);
+      const acilmamis = await siparis();
+      await gonder(10_300, KURULUM_YOK);
+      await ortam.sahip.sorgu("UPDATE siparisler_siparis SET durum = 'iptal', iptal_nedeni = 'ORN' WHERE id = $1", [iptal.siparisId]);
+      await ortam.vt.tx((db) => logoSirasiniGeriAl(db, 'siparis', kopuk.sira));
+      await projeyiDegistir(kapali.siparisId, acilmamis.projeId);
+      await ortam.sahip.sorgu('UPDATE siparisler_logo_gonderim SET logo_proje_istek = NULL WHERE id = $1', [bos.sira]);
+      await projeTuru(10_400);
+      for (const s of [iptal, kopuk, kapali]) assert.deepEqual(projeIstekleri(s.ref), [], s.no);
+      for (const s of [bos, acik]) assert.equal((await sira(s.sira)).kod, s.projeKodu);
+      // Geri alınan sıra kuyrukta kalıp sonraki testlerin gönderimini tutmasın.
+      await ortam.sahip.sorgu("UPDATE siparisler_logo_gonderim SET durum = 'gonderildi', logo_kayit_no = $2, gonderildi = now() WHERE id = $1", [kopuk.sira, String(kopuk.ref)]);
+      await projeLogoda(acilmamis.projeId);
+      await projeTuru(10_401);
+      assert.equal((await sira(kapali.sira)).kod, kapali.projeKodu);
+    });
+
+    test('YD-7 istek saati turun başından değil isteğin hemen öncesinden yazılır', async () => {
+      const l = [await projesizGitmis(10_500), await projesizGitmis(10_500), await projesizGitmis(10_500)];
+      let dk = 10_501;
+      const yavas: KopruIstemcisi = { ...kopru(), satisSiparisiProjesiYaz: () => { dk += 15; return Promise.resolve({ tur: 'belirsiz', ileti: 'ORN cevap kayboldu' }); } };
+      await teklifProjesiTuru(ortam.vt, yavas, () => sonra(dk));
+      const z = await Promise.all(l.map((s) => istekZamani(s.sira)));
+      assert.deepEqual(z, [10_501, 10_516, 10_531].map((x) => sonra(x).getTime()));
+      await projeTuru(10_542);
+      assert.deepEqual(await Promise.all(l.map(async (s) => (await sira(s.sira)).kod)), [l[0]!.projeKodu, null, null], 'yalnız süresi dolan denenir');
+      await projeTuru(10_562);
+    });
+
+    test('YD-8 yardımcı takılıyken sıra kapanmaz: önce yeni satır, turda en çok üç deneme, ilk cevapsızda durur, on dakika ara verilir', async () => {
+      const l = [];
+      for (let i = 0; i < 5; i += 1) l.push(await kalan(10_600 + i));
+      const cagri: number[] = [];
+      const takili: KopruIstemcisi = { ...kopru(), satisSiparisiProjesiYaz: (ref) => { cagri.push(ref); return Promise.resolve({ tur: 'belirsiz', ileti: 'ORN takıldı' }); } };
+      await projeTuru(10_700, takili);
+      assert.deepEqual(cagri, [l[0]!.ref]);
+      assert.equal(await istekZamani(l[1]!.sira), sonra(10_601).getTime(), 'bırakılanın saati değişmez');
+      await projeTuru(10_705, takili);
+      assert.equal(cagri.length, 1, 'ara dolmadan denenmez');
+      const yeni = await projesizGitmis(10_710);
+      await projeTuru(10_711, takili);
+      assert.deepEqual(cagri.slice(1), [yeni.ref], 'yeni satır cevapsızsa eskiler o tur denenmez');
+      const sira3: number[] = [];
+      await projeTuru(10_722, { ...kopru(), satisSiparisiProjesiYaz: (ref, g) => { sira3.push(ref); return kopru().satisSiparisiProjesiYaz(ref, g); } });
+      assert.deepEqual(sira3, l.slice(1, 4).map((s) => s.ref));
+      await projeTuru(10_760);
+      for (const s of [...l, yeni]) assert.equal((await sira(s.sira)).kod, s.projeKodu);
+    });
+
+    test('YD-11 eski proje Logo\'da silinmişse ret gelir, sonraki deneme bugünkü kodla olur', async () => {
+      const yeni = await projesizGitmis(10_800);
+      const s = await kalan(10_800);
+      await projeyiDegistir(s.siparisId, yeni.projeId);
+      await projeTuru(10_831, { ...kopru(), satisSiparisiProjesiYaz: (ref, g) => (g.projectCode === s.projeKodu
+        ? Promise.resolve({ tur: 'reddedildi', ileti: `${s.projeKodu} projesi Logo'da yok` }) : kopru().satisSiparisiProjesiYaz(ref, g)) });
+      assert.equal((await sira(s.sira)).gonderiliyor, null);
+      await projeTuru(10_842);
+      assert.equal((await sira(s.sira)).kod, yeni.projeKodu);
+    });
   });
 
   // Son test: sırası geri alınan sipariş kuyrukta kalır (giden kaydını elle bağ kaldırma siler).

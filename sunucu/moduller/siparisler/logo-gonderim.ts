@@ -199,8 +199,20 @@ export async function logoyaGidecekProjeler(db: Db, tur: 'teklif' | 'siparis', s
   if (kodlar.length === 0) return [];
   const satirlar = await sorgular.logoProjeYazilacaklar(db, tur, simdi, kodlar, sinir);
   for (const r of satirlar) await sorgular.logoProjeGonderiliyor(db, tur, r.id, r.kod, simdi);
-  return satirlar.map((r) => ({ id: r.id, logoKayitNo: Number(r.logo_kayit_no), no: r.no, kod: r.kod, bilinen: r.bilinen, sonIstek: r.son_istek, hata: r.hata }));
+  return satirlar.map(projeSatiri);
 }
+const projeSatiri = (r: sorgular.LogoProjeSatiri): SiparislerLogoProjesi =>
+  ({ id: r.id, logoKayitNo: Number(r.logo_kayit_no), no: r.no, kod: r.kod, bilinen: r.bilinen, sonIstek: r.son_istek, hata: r.hata });
+// 5147: son isteği esik'ten eski, sonucu bilinmeyen tek satır; istek zamanı simdi olur, nedeni sonuç gelene kadar durur.
+export async function yenidenDenenecekProje(db: Db, tur: 'teklif' | 'siparis', simdi: Date, esik: Date, hedef: LogoProjeHedefi): Promise<SiparislerLogoProjesi | null> {
+  const adaylar = await sorgular.logoProjeAdaylari(db, tur, esik, true);
+  const acik = adaylar.length === 0 ? [] : await hedef(adaylar);
+  const r = acik.length === 0 ? null : await sorgular.logoProjeYenidenDenenecek(db, tur, esik, acik);
+  if (r === null) return null;
+  await sorgular.logoProjeIstegi(db, tur, r.id, simdi);
+  return projeSatiri(r);
+}
+export const logoProjeCevapsizVarMi = (db: Db, andan: Date): Promise<boolean> => sorgular.logoProjeCevapsizVarMi(db, andan);
 export const logoProjeDurumlari = (db: Db, tur: 'teklif' | 'siparis', belgeIdler: readonly number[]): Promise<sorgular.LogoProjeDurumu[]> =>
   sorgular.logoProjeDurumlari(db, tur, belgeIdler);
 export const logoProjesiIstegi = (db: Db, tur: 'teklif' | 'siparis', id: number, simdi: Date): Promise<void> => sorgular.logoProjeIstegi(db, tur, id, simdi);

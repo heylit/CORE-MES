@@ -2566,12 +2566,16 @@ const PROJE_BELGESI: Record<LogoSiraTuru, { tablolar: string; kosul: string }> =
 const GONDERIME_ACIK = `g.durum = 'gonderildi' AND g.logo_kayit_no ~ '^[1-9][0-9]*$' AND g.logo_proje_gonderiliyor IS NULL
         AND (g.logo_proje_sonraki IS NULL OR g.logo_proje_sonraki <= $1)`;
 
+// 5147: sonucu bilinmeyen yazma (cevap gelmedi ya da sunucu istek sürerken kapandı), son isteği $1'den eski; hiç istek atılmamış satır da alınır.
+const YENIDEN_DENENIR = `g.durum = 'gonderildi' AND g.logo_kayit_no ~ '^[1-9][0-9]*$' AND g.logo_proje_gonderiliyor IS NOT NULL
+        AND (g.logo_proje_istek IS NULL OR g.logo_proje_istek <= $1)`;
+
 // Kodu sorulacak projeler, tekrarsız. Başlığında projesi olmayan sipariş kendi numarasıyla gelir (projesini Projeler bilir).
 export interface LogoProjeAdayi { projeId: number | null; siparisId: number | null }
-export function logoProjeAdaylari(db: Db, tur: LogoSiraTuru, simdi: Date): Promise<LogoProjeAdayi[]> {
+export function logoProjeAdaylari(db: Db, tur: LogoSiraTuru, simdi: Date, yeniden = false): Promise<LogoProjeAdayi[]> {
   return db.sorgu<LogoProjeAdayi>(
     `SELECT DISTINCT b.proje_id AS "projeId", CASE WHEN b.proje_id IS NULL THEN b.id END AS "siparisId"
-       FROM ${PROJE_BELGESI[tur].tablolar} WHERE ${PROJE_BELGESI[tur].kosul} AND ${GONDERIME_ACIK}`, [simdi]);
+       FROM ${PROJE_BELGESI[tur].tablolar} WHERE ${PROJE_BELGESI[tur].kosul} AND ${yeniden ? YENIDEN_DENENIR : GONDERIME_ACIK}`, [simdi]);
 }
 // Yalnız Logo'daki kodu verilen koddan farklı satırlar kilitlenir; başka turun kilitlediği atlanır. Eşleme anahtarı proje, başlıkta proje
 // yoksa eksi sipariş numarasıdır.
@@ -2585,6 +2589,22 @@ export function logoProjeYazilacaklar(
       WHERE ${PROJE_BELGESI[tur].kosul} AND ${GONDERIME_ACIK} AND g.logo_proje_kodu IS DISTINCT FROM k.kod
       ORDER BY g.id LIMIT $4 FOR UPDATE OF g SKIP LOCKED`,
     [simdi, kodlar.map((k) => k.projeId ?? -(k.siparisId ?? 0)), kodlar.map((k) => k.kod), sinir]);
+}
+
+// 5147: yeniden denenecek en eski satır. Gönderimde kalan kod sorulur: proje arada değiştiyse Logo'daki ilk kod "elle değişmiş" sanılmasın.
+// Belgenin bugünkü projesi Logo'da açık değilse satır alınmaz; ulaşmamış eski kod yanlışlıkla kalmasın.
+export function logoProjeYenidenDenenecek(db: Db, tur: LogoSiraTuru, esik: Date, projeler: readonly LogoProjeAdayi[]): Promise<LogoProjeSatiri | null> {
+  return db.tek<LogoProjeSatiri>(
+    `SELECT g.id, g.logo_kayit_no, b.no, g.logo_proje_gonderiliyor AS kod, g.logo_proje_kodu AS bilinen, g.logo_proje_istek AS son_istek, g.logo_proje_hata AS hata
+       FROM ${PROJE_BELGESI[tur].tablolar}
+      WHERE ${PROJE_BELGESI[tur].kosul} AND ${YENIDEN_DENENIR} AND COALESCE(b.proje_id, -b.id) = ANY($2::int[])
+      ORDER BY g.logo_proje_istek NULLS FIRST, g.id LIMIT 1 FOR UPDATE OF g SKIP LOCKED`,
+    [esik, projeler.map((k) => k.projeId ?? -(k.siparisId ?? 0))]);
+}
+// 5147: bu andan sonra cevabı kaybolan proje yazması var mı (yardımcı takılı olabilir).
+export async function logoProjeCevapsizVarMi(db: Db, andan: Date): Promise<boolean> {
+  return (await db.tek<{ var: boolean }>(
+    'SELECT EXISTS (SELECT 1 FROM siparisler_logo_gonderim WHERE logo_proje_gonderiliyor IS NOT NULL AND logo_proje_hata IS NOT NULL AND logo_proje_istek > $1) AS var', [andan]))?.var === true;
 }
 
 // Rozet için: verilen belgelerin Logo'daki proje kodu ve son yazma denemesi (yazma turuyla aynı belgeler, bekleme süresine bakmadan).
@@ -2606,7 +2626,7 @@ export async function logoProjeIstegi(db: Db, tur: LogoSiraTuru, id: number, sim
 }
 
 // Başarıda yardımcının geri okuduğu kod yazılır; ret ve beklemede gönderim boşalır, neden kalır (bekleme verilirse o ana kadar sorulmaz);
-// sonucu bilinmeyende gönderimdeki kod kalır (kendiliğinden yinelenmez).
+// sonucu bilinmeyende gönderimdeki kod kalır (5147: süresi dolunca aynı kod yeniden sorulur).
 export async function logoProjeSonucuYaz(
   db: Db, tur: LogoSiraTuru, id: number,
   s: { tur: 'basarili'; kod: string } | { tur: 'reddedildi' | 'bilinmiyor'; hata: string } | { tur: 'bekle'; hata: string; sonraki: Date },
