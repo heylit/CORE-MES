@@ -315,6 +315,25 @@ export function projeDurumuKilitli(db: Db, id: number): Promise<{ durum: ProjeDu
   return db.tek<{ durum: ProjeDurumu }>('SELECT durum FROM projeler_proje WHERE id = $1 FOR SHARE', [id]);
 }
 
+// TAK-1: iptal edilen ve arşivdeki proje takvimde yoktur; taşın günü taban tarihidir, gerçek tarihi yazılan taş kapanmıştır.
+export interface TakvimSatiri { proje_id: number; tas_id: number | null; kod: string; ad: string; tas_ad: string | null; firma_id: number | null; tarih: string; bitti: boolean }
+export function takvimProjeleri(db: Db, baslangic: string, bitis: string): Promise<TakvimSatiri[]> {
+  return db.sorgu<TakvimSatiri>(
+    `SELECT id AS proje_id, NULL::int AS tas_id, kod, ad, NULL::text AS tas_ad, firma_id, bitis AS tarih, durum = 'tamamlandi' AS bitti
+       FROM projeler_proje WHERE bitis BETWEEN $1 AND $2 AND durum <> 'iptal' AND NOT arsiv ORDER BY bitis, id`,
+    [baslangic, bitis],
+  );
+}
+export function takvimTaslari(db: Db, baslangic: string, bitis: string): Promise<TakvimSatiri[]> {
+  return db.sorgu<TakvimSatiri>(
+    `SELECT p.id AS proje_id, t.id AS tas_id, p.kod, p.ad, t.ad AS tas_ad, p.firma_id, t.taban_tarih AS tarih,
+            t.gercek_tarih IS NOT NULL OR p.durum = 'tamamlandi' AS bitti
+       FROM projeler_kilometre_tasi t JOIN projeler_proje p ON p.id = t.proje_id
+      WHERE t.taban_tarih BETWEEN $1 AND $2 AND t.etkin AND p.durum <> 'iptal' AND NOT p.arsiv ORDER BY t.taban_tarih, t.sira, t.id`,
+    [baslangic, bitis],
+  );
+}
+
 export interface KilometreTasiSatiri {
   id: number; proje_id: number; ad: string; sira: number; taban_tarih: string; gercek_tarih: string | null; etkin: boolean; surum: number;
 }
@@ -402,6 +421,15 @@ export function gorevler(db: Db, projeId: number): Promise<GorevSatiri[]> {
 
 export function gorevKilitli(db: Db, id: number): Promise<GorevSatiri | null> {
   return db.tek<GorevSatiri>(`${GOREV_SECIMI} WHERE id = $1 FOR UPDATE`, [id]);
+}
+
+// PRJ-59: kimlik sırasıyla kilitlenir; toplu iptalle aynı sıra (3580).
+export function acikGorevlerKilitli(db: Db, projeId: number): Promise<{ id: number; surum: number }[]> {
+  return db.sorgu<{ id: number; surum: number }>(
+    "SELECT id, surum FROM projeler_gorev WHERE proje_id = $1 AND durum NOT IN ('bitti', 'iptal') ORDER BY id FOR UPDATE", [projeId]);
+}
+export async function acikGorevSay(db: Db, projeId: number): Promise<number> {
+  return (await db.tek<{ n: number }>("SELECT count(*)::int AS n FROM projeler_gorev WHERE proje_id = $1 AND durum NOT IN ('bitti', 'iptal')", [projeId]))?.n ?? 0;
 }
 
 export async function gorevVarMi(db: Db, id: number): Promise<boolean> {
@@ -981,9 +1009,9 @@ export async function toplantiGorevEkle(
   return satir.id;
 }
 // İptal edilen görev bağ sayılmaz: aksiyon yeniden göreve çevrilebilir (tekil dizin de iptali dışarıda bırakır).
-export function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]): Promise<{ aksiyonId: number; id: number; durum: string }[]> {
-  return db.sorgu<{ aksiyonId: number; id: number; durum: string }>(
-    `SELECT toplanti_aksiyon_id AS "aksiyonId", id, durum FROM projeler_gorev
+export function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]): Promise<{ aksiyonId: number; id: number; durum: string; sorumluKisiId: number | null; projeId: number | null; kontrolKisiId: number | null; kontrolRolId: number | null }[]> {
+  return db.sorgu(
+    `SELECT toplanti_aksiyon_id AS "aksiyonId", id, durum, sorumlu_kisi_id AS "sorumluKisiId", proje_id AS "projeId", kontrol_kisi_id AS "kontrolKisiId", kontrol_rol_id AS "kontrolRolId" FROM projeler_gorev
       WHERE toplanti_aksiyon_id = ANY($1::int[]) AND durum <> 'iptal' ORDER BY id`,
     [aksiyonIdler],
   );
@@ -1007,6 +1035,20 @@ export async function pfmeaGorevYaz(db: Db, id: number, g: PfmeaGorevYazimi, kis
             guncelleyen_id = $6, guncelleme = now(), surum = surum + 1
       WHERE id = $1`,
     [id, g.ad, g.aciklama, g.sorumluKisiId, g.planBitis, kisiId],
+  );
+}
+export async function gorevinToplantiAksiyonu(db: Db, gorevId: number): Promise<number | null> {
+  return (await db.tek<{ aksiyonId: number | null }>('SELECT toplanti_aksiyon_id AS "aksiyonId" FROM projeler_gorev WHERE id = $1', [gorevId]))?.aksiyonId ?? null;
+}
+export function toplantiGoreviKilitli(db: Db, aksiyonId: number): Promise<GorevSatiri | null> {
+  return db.tek<GorevSatiri>(`${GOREV_SECIMI} WHERE toplanti_aksiyon_id = $1 AND durum <> 'iptal' FOR UPDATE`, [aksiyonId]);
+}
+
+export function toplantiGoreviAc(db: Db, id: number, kisiId: number, ilerleme: number): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE projeler_gorev SET durum = 'suruyor', gercek_bitis = NULL, onaylandi = false, ilerleme = $3, guncelleyen_id = $2, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND durum = 'bitti' RETURNING id`,
+    [id, kisiId, ilerleme],
   );
 }
 
@@ -1060,6 +1102,15 @@ export function adimIsaretle(db: Db, gorevId: number, adimId: number, yapildi: b
 // Bitti denince işaretsiz adımlar bitirenin adına işaretlenir (Risk 3458 K1): biten görevin ilerlemesi 100'dür.
 export async function acikAdimlariIsaretle(db: Db, gorevId: number, kisiId: number): Promise<void> {
   await db.sorgu('UPDATE projeler_gorev_adimi SET yapildi = true, yapan_id = $2, an = now() WHERE gorev_id = $1 AND NOT yapildi', [gorevId, kisiId]);
+}
+
+// "Bitti" geri alınınca yalnız o "bitti" ile işaretlenen adımlar açılır (ikisi aynı işlemde aynı anı alır); önceden yapılan adım kalır.
+export async function bitinceIsaretlenenleriAc(db: Db, gorevId: number): Promise<void> {
+  await db.sorgu(
+    `UPDATE projeler_gorev_adimi SET yapildi = false, yapan_id = NULL, an = NULL
+      WHERE gorev_id = $1 AND yapildi AND an = (SELECT o.an FROM projeler_gorev_olayi o WHERE o.gorev_id = $1 AND o.olay = 'bitti' ORDER BY o.id DESC LIMIT 1)`,
+    [gorevId],
+  );
 }
 
 export function adimSil(db: Db, gorevId: number, adimId: number): Promise<{ yapildi: boolean } | null> {

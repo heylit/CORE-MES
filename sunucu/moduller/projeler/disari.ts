@@ -5,6 +5,8 @@ export {
   siparistenProjeAcDisari as siparistenProjeAc, projeyeSiparisEkleDisari as projeyeSiparisEkle,
 } from './servis.ts';
 export type { ProjeAyrintiOzeti, ProjeOzeti } from './servis.ts';
+// TAK-1: Takvim'in proje bitişi ve kilometre taşı kaynakları; yetkiyi çağıran denetler (sayfa.projeler ya da projeler.oku).
+export { projeTakvimKayitlari } from './takvim.ts';
 // 3905: hazırlık matrisi görev hücrelerini kişinin görebildikleriyle süzer.
 export { gorunenGorevIdleri } from './servis.ts';
 export { projeAcildiDinle, projeDegistiDinle } from './proje-olaylari.ts';
@@ -23,7 +25,8 @@ export type { HazirlikHedefCozucusu, HazirlikHedefleri } from './dagitim.ts';
 export { dagitimHazirlikTasi, emirIptalHazirlikKapat, emirlerinAcikHazirlikSayisi, hazirlikKademeKayitlari, kapaliEmirCozucusuKaydet, projeBitisKademeKayitlari, projeGoreviKademeKayitlari } from './hazirlik-kademe.ts';
 export type { KapaliEmirCozucusu } from './hazirlik-kademe.ts';
 // 3448: projeli toplantının aksiyonu göreve çevrilir; Görevler ekranı görevi her zamanki gibi gösterir.
-export { toplantiAksiyonundanGorevAc, toplantiAksiyonGorevleri } from './toplanti-gorevleri.ts';
+export { toplantiAksiyonundanGorevAc, toplantiAksiyonGorevleri, toplantiGoreviAc, toplantiGoreviKapat, toplantiGoreviKilitle } from './toplanti-gorevleri.ts';
+export { toplantiGoreviDinle } from './toplanti-gorevi-olayi.ts';
 export type { ToplantiGoreviVerisi } from './toplanti-gorevleri.ts';
 // 4967 PR-2: PFMEA aksiyonunun görevi; yalnız Proses çağırır.
 export { pfmeaGoreviAc, pfmeaGoreviGuncelle, pfmeaGoreviKapat, pfmeaGorevleri, pfmeaGorevleriniKilitle } from './pfmea-gorevleri.ts';

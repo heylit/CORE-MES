@@ -14,7 +14,10 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { rfqToplantilari, takvimKayitlari } from './disari.ts';
-import { aksiyonHatirlatmalari } from './servis.ts';
+import { kablola } from '../../kablolama.ts';
+import { onayKarari } from '../../test-ortak.ts';
+import { isler } from './isler.ts';
+import { aksiyonHatirlatmalari, aksiyonuGoreveEsitle } from './servis.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -60,6 +63,7 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
   });
 
   before(async () => {
+    kablola();
     ortam = await testVeritabaniKur('toplantilar');
     // 3478: olaylar varsayılan kapalıdır; bu dosya 3478'den önceki gibi açık olaylarla çalışır.
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
@@ -188,7 +192,7 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
 
   test('projeli toplantının aksiyonu projede görev olur; eşzamanlı iki çevirmeden biri geçer', async () => {
     const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({ konu: { tur: 'proje', id: projeId } }));
-    assert.deepEqual([t.konuTuru, t.konu?.no, t.konu?.durum], ['proje', 'ORN.TOP', 'aktif']);
+    assert.deepEqual([t.konuTuru, t.konu?.no, t.konu?.durum], ['proje', 'ORN.TOP', 'Aktif']);
     const a = (await tamam<Toplanti>(c.yonetici, 'POST', `/toplantilar/${String(t.id)}/aksiyonlar`, {
       metin: 'Fikstür çizimini hazırla', sorumluKisiId: kisi.katilimci, sonTarih: gun(5),
     })).aksiyonlar[0]!;
@@ -559,6 +563,40 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.deepEqual(bos.bloklar.find((x) => x.kod === 'rfq-ozet')!.satirlar.map((x) => x.etiket), ['Konu RFQ değil; RFQ seçilince dolar']);
   });
 
+  test('TOP-30 çakışma: aynı saatte başka toplantısı olan kişi ve dolu yer yalnız ad ve saatle döner; bitişik, iptal ve kendi toplantısı sayılmaz', async () => {
+    const [bas, bit] = [an(gun(40), '10:00'), an(gun(40), '11:00')];
+    const oteki = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({
+      baslik: 'ORN gizli başlık', baslangic: bas, bitis: bit, yer: 'ORN Salon 30', katilimcilar: [{ kisiId: kisi.katilimci, zorunlu: true }],
+    }));
+    const sor = async (s: string, e: string, ek = '', cerez = c.yonetici) => (await tamam<{ cakismalar: { tur: string; ad: string; baslangic: string }[] }>(
+      cerez, 'GET', `/toplantilar/cakismalar?baslangic=${encodeURIComponent(s)}&bitis=${encodeURIComponent(e)}${ek}`)).cakismalar;
+    const icinde = [an(gun(40), '10:30'), an(gun(40), '11:30')] as const;
+    const yazar = await rolluGiris({ giris: app, vt: ortam!.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);
+    const bulunan = await sor(...icinde, `&yer=${encodeURIComponent('orn salon 30')}&kisi=${String(kisi.katilimci)}&kisi=${String(kisi.yabanci)}`, yazar);
+    assert.deepEqual(bulunan.map((x) => [x.tur, Date.parse(x.baslangic)]).sort(), [['kisi', Date.parse(bas)], ['yer', Date.parse(bas)]]);
+    assert.ok(bulunan.every((x) => x.ad !== ''));
+    assert.equal(JSON.stringify(bulunan).includes('gizli'), false, 'öteki toplantının başlığı dönmez');
+    assert.deepEqual((await sor(...icinde)).map((x) => x.tur), ['kisi'], 'kaydeden düzenleyen olarak sayılır');
+    assert.deepEqual(await sor(...icinde, `&toplanti=${String(oteki.id)}&kisi=${String(kisi.katilimci)}`), [], 'değiştirilen toplantı kendisiyle çakışmaz');
+    const komsu = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({ baslangic: an(gun(42), '10:00'), bitis: an(gun(42), '11:00') }));
+    assert.deepEqual((await sor(...icinde, `&toplanti=${String(komsu.id)}`, yazar)).map((x) => x.tur), ['kisi'], 'başkasının toplantısını değiştirirken onun düzenleyeni aranır');
+    assert.deepEqual(await sor(bit, an(gun(40), '12:00'), `&kisi=${String(kisi.katilimci)}`), [], 'bitişik saat çakışma değildir');
+    assert.equal((await istek(c.yonetici, 'GET', `/toplantilar/cakismalar?baslangic=${encodeURIComponent(bit)}&bitis=${encodeURIComponent(bas)}`)).durum, 400);
+    assert.equal((await istek(c.yonetici, 'GET', `/toplantilar/cakismalar?baslangic=${encodeURIComponent(bas)}&bitis=${encodeURIComponent(an(gun(41), '11:00'))}`)).durum, 400, 'aralık tek gündür');
+    await tamam(c.yonetici, 'POST', `/toplantilar/${String(oteki.id)}/iptal`, { neden: 'ORN', surum: oteki.surum });
+    assert.deepEqual(await sor(...icinde, `&kisi=${String(kisi.katilimci)}`), [], 'iptal edilen toplantı yer tutmaz');
+  });
+
+  test('TOP-32 listede katılımcı sayısı düzenleyeni de sayar, düzenleyen katılımcı yazılırsa iki kez sayılmaz', async () => {
+    const say = async (ids: number[]) => {
+      const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({
+        baslangic: an(gun(41), '10:00'), bitis: an(gun(41), '11:00'), katilimcilar: ids.map((kisiId) => ({ kisiId, zorunlu: true })),
+      }));
+      return (await tamam<{ toplantilar: { id: number; katilimciSayisi: number }[] }>(c.yonetici, 'GET', '/toplantilar')).toplantilar.find((x) => x.id === t.id)?.katilimciSayisi;
+    };
+    assert.deepEqual([await say([kisi.katilimci]), await say([kisi.katilimci, kisi.yonetici])], [2, 2]);
+  });
+
   test('RFQ sayfasından toplantı (3904-3): kimlikle tek RFQ okunur; iptal RFQ ne aranır ne bağlanır; rfqToplantilari okuyana göre, en yenisi önce', async () => {
     const [rfqId, iptalId, digerId] = await ortam!.vt.tx(async (db) => {
       const firma = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri 3', 'musteri', $1) RETURNING id", [kisi.yonetici]))!.id;
@@ -900,5 +938,223 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.equal(bir[0]!.tekil_anahtar, `toplantilar.aksiyon-gecikti:${String(gec.id)}`);
     await ortam.vt.tx((db) => aksiyonHatirlatmalari(db));
     assert.equal((await izler()).length, 2, 'ikinci çalışma yeniden göndermez');
+  });
+
+  // --- 4973: aksiyon ile görevi birlikte kapanır ---
+  type Gorev = { id: number; surum: number; durum: string };
+  const gorevSatiri = async (id: number): Promise<Gorev> =>
+    (await ortam.vt.tx((db) => db.tek<Gorev>('SELECT id, surum, durum FROM projeler_gorev WHERE id = $1', [id])))!;
+  const acikBildirim = async (anahtar: string): Promise<number> =>
+    (await ortam.vt.tx((db) => db.tek<{ n: number }>('SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tekil_anahtar = $1 AND okundu IS NULL', [anahtar])))!.n;
+  const acikSayisi = async (id: number): Promise<number | undefined> =>
+    (await tamam<ToplantiListesiCevabi>(c.yonetici, 'GET', '/toplantilar')).toplantilar.find((x) => x.id === id)?.acikAksiyon;
+  // Sorumlusu yönetici olan, göreve çevrilmiş aksiyon; `konu` verilmezse projesizdir.
+  async function gorevliAksiyon(projeli: boolean, sorumluKisiId = kisi.yonetici) {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde(projeli ? { konu: { tur: 'proje', id: projeId } } : {}));
+    const yol = `/toplantilar/${String(t.id)}`;
+    const a = (await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/aksiyonlar`, { metin: 'ORN eş aksiyon', sorumluKisiId, sonTarih: gun(3) })).aksiyonlar[0]!;
+    const b = (await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/aksiyonlar/${String(a.id)}/gorev`, { surum: a.surum })).aksiyonlar[0]!;
+    const oku = async () => (await tamam<Toplanti>(c.yonetici, 'GET', yol)).aksiyonlar[0]!;
+    const durumYaz = async (durum: 'acik' | 'bitti' | 'iptal') => istek<{ mesaj: string }>(c.yonetici, 'POST', `${yol}/aksiyonlar/${String(a.id)}/durum`, { durum, surum: (await oku()).surum });
+    return { t, yol, aksiyonId: a.id, gorevId: b.gorev!.id, oku, durumYaz };
+  }
+  const gorevKomutu = async (gorevId: number, komut: string, ek: object = {}) =>
+    istek<{ mesaj: string }>(c.yonetici, 'POST', `/projeler/gorevler/${String(gorevId)}/${komut}`, { surum: (await gorevSatiri(gorevId)).surum, ...ek });
+
+  test('TOP-28 görev bitince aksiyonu da biter: açık sayısı düşer, aksiyon bildirimi kapanır', async () => {
+    const x = await gorevliAksiyon(true);
+    assert.equal(await acikSayisi(x.t.id), 1);
+    assert.equal((await gorevKomutu(x.gorevId, 'bitir')).durum, 200);
+    assert.equal((await x.oku()).durum, 'bitti');
+    assert.equal(await acikSayisi(x.t.id), 0);
+    // Bitmiş görevin aksiyonu toplantıdan geri açılmaz ya da iptal edilmez.
+    assert.equal((await x.durumYaz('acik')).durum, 409);
+    assert.equal((await x.durumYaz('iptal')).durum, 409);
+    assert.equal((await gorevSatiri(x.gorevId)).durum, 'bitti');
+  });
+
+  test('TOP-33 sorumlu kendi aksiyonunu düzenleme yetkisi olmadan bitirir; iptal, yeniden açma, başkasının aksiyonu ve göremediği toplantı 403', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde());
+    const yol = `/toplantilar/${String(t.id)}`;
+    const ekle = async (sorumluKisiId: number) =>
+      (await tamam<Toplanti>(c.yonetici, 'POST', `${yol}/aksiyonlar`, { metin: 'ORN sorumlu', sorumluKisiId, sonTarih: gun(3) })).aksiyonlar.at(-1)!.id;
+    const [kendi, baskasi, disarida] = [await ekle(kisi.katilimci), await ekle(kisi.yonetici), await ekle(kisi.yabanci)];
+    const aksiyonlar = async (cerez: string) => (await tamam<Toplanti>(cerez, 'GET', yol)).aksiyonlar;
+    const yaz = async (cerez: string, id: number, durum: string) =>
+      (await istek(cerez, 'POST', `${yol}/aksiyonlar/${String(id)}/durum`, { durum, surum: (await aksiyonlar(c.yonetici)).find((a) => a.id === id)!.surum })).durum;
+    assert.deepEqual((await aksiyonlar(c.katilimci)).map((a) => a.bitirebilir), [true, false, false]);
+    assert.deepEqual((await aksiyonlar(c.yonetici)).map((a) => a.bitirebilir), [true, true, true]);
+    assert.deepEqual([await yaz(c.katilimci, kendi, 'iptal'), await yaz(c.katilimci, baskasi, 'bitti'), await yaz(c.yabanci, disarida, 'bitti')], [403, 403, 403]);
+    assert.deepEqual((await aksiyonlar(c.yonetici)).map((a) => a.durum), ['acik', 'acik', 'acik']);
+    assert.equal(await acikBildirim(`toplantilar.aksiyon:${String(kendi)}`), 1);
+    assert.equal(await yaz(c.katilimci, kendi, 'bitti'), 200);
+    assert.deepEqual([(await aksiyonlar(c.katilimci))[0]!.durum, (await aksiyonlar(c.katilimci))[0]!.bitirebilir, await acikBildirim(`toplantilar.aksiyon:${String(kendi)}`)], ['bitti', false, 0]);
+    assert.equal(await yaz(c.katilimci, kendi, 'acik'), 403, 'yeniden açmak düzenleyendedir');
+    // İptal edilen aksiyonu sorumlu "Bitti"ye çeviremez.
+    const iptalli = await ekle(kisi.katilimci);
+    assert.equal(await yaz(c.yonetici, iptalli, 'iptal'), 200);
+    assert.equal(await yaz(c.katilimci, iptalli, 'bitti'), 409);
+  });
+
+  test('TOP-33 sorumlunun bitirdiği aksiyonun kendi görevi de biter; görev başkasına devredildiyse 409 ve ikisi de açık kalır; iptal edilen toplantıda 409', async () => {
+    const bitir = async (x: Awaited<ReturnType<typeof gorevliAksiyon>>) =>
+      istek<{ mesaj: string }>(c.katilimci, 'POST', `${x.yol}/aksiyonlar/${String(x.aksiyonId)}/durum`, { durum: 'bitti', surum: (await x.oku()).surum });
+    const x = await gorevliAksiyon(false, kisi.katilimci);
+    assert.equal((await bitir(x)).durum, 200);
+    assert.deepEqual([(await x.oku()).durum, (await gorevSatiri(x.gorevId)).durum], ['bitti', 'bitti']);
+    const y = await gorevliAksiyon(false, kisi.katilimci);
+    await ortam.vt.tx((db) => db.sorgu('UPDATE projeler_gorev SET sorumlu_kisi_id = $2 WHERE id = $1', [y.gorevId, kisi.yabanci]));
+    const ret = await bitir(y);
+    assert.deepEqual([ret.durum, ret.govde.mesaj], [409, 'Bu aksiyonun görevi başka kişide; görev bitince aksiyon da biter.']);
+    assert.deepEqual([(await y.oku()).durum, (await gorevSatiri(y.gorevId)).durum], ['acik', 'yapilacak']);
+    assert.equal((await tamam<Toplanti>(c.katilimci, 'GET', y.yol)).aksiyonlar[0]!.bitirebilir, false);
+    const z = await gorevliAksiyon(false, kisi.katilimci);
+    await tamam(c.yonetici, 'POST', `${z.yol}/iptal`, { neden: 'ORN ertelendi', surum: z.t.surum });
+    assert.equal((await bitir(z)).durum, 409);
+  });
+
+  test('TOP-29 projesiz görevde yanlış "Bitti" toplantıdan geri alınır: görev sürüyor olur, sorumluya yeniden haber gider, geçmişe yazılır', async () => {
+    const x = await gorevliAksiyon(false, kisi.katilimci);
+    const atandi = `projeler.gorev-atandi:gorev-${String(x.gorevId)}`;
+    assert.equal((await x.durumYaz('bitti')).durum, 200);
+    assert.deepEqual([(await gorevSatiri(x.gorevId)).durum, await acikBildirim(atandi)], ['bitti', 0]);
+    const iptal = await x.durumYaz('iptal');
+    assert.deepEqual([iptal.durum, iptal.govde.mesaj], [409, 'Bu aksiyonun görevi bitti; iptal etmek için önce aksiyonu yeniden açın.']);
+    assert.equal((await x.durumYaz('acik')).durum, 200);
+    const son = await x.oku();
+    assert.deepEqual([son.durum, son.gorev?.durum, await acikBildirim(atandi)], ['acik', 'suruyor', 1]);
+    const g = await ortam.vt.tx((db) => db.tek<{ ilerleme: number; gercek_bitis: string | null }>('SELECT ilerleme, gercek_bitis FROM projeler_gorev WHERE id = $1', [x.gorevId]));
+    assert.deepEqual(g, { ilerleme: 0, gercek_bitis: null });
+    const olaylar = await ortam.vt.tx((db) => db.sorgu<{ olay: string; gerekce: string | null }>('SELECT olay, gerekce FROM projeler_gorev_olayi WHERE gorev_id = $1 ORDER BY id', [x.gorevId]));
+    assert.deepEqual(olaylar, [{ olay: 'bitti', gerekce: null }, { olay: 'geri', gerekce: 'Toplantıdaki aksiyon yeniden açıldı.' }]);
+    assert.equal((await x.durumYaz('bitti')).durum, 200, 'açılan aksiyon yeniden bitirilir');
+    assert.equal((await gorevSatiri(x.gorevId)).durum, 'bitti');
+  });
+
+  test('TOP-29 geri alınan "Bitti" yalnız kendi işaretlediği adımları açar; önceden yapılan adım kalır, ilerleme ona göre yazılır', async () => {
+    const x = await gorevliAksiyon(false, kisi.katilimci);
+    await ortam.vt.tx((db) => db.sorgu(
+      `INSERT INTO projeler_gorev_adimi (gorev_id, sira, ad, yapildi, yapan_id, an)
+       VALUES ($1, 1, 'ORN yapılmış', true, $2, now() - interval '1 hour'), ($1, 2, 'ORN açık', false, NULL, NULL)`, [x.gorevId, kisi.katilimci]));
+    const adimlar = () => ortam.vt.tx((db) => db.sorgu<{ yapildi: boolean }>('SELECT yapildi FROM projeler_gorev_adimi WHERE gorev_id = $1 ORDER BY sira', [x.gorevId]));
+    assert.equal((await x.durumYaz('bitti')).durum, 200);
+    assert.deepEqual((await adimlar()).map((a) => a.yapildi), [true, true]);
+    assert.equal((await x.durumYaz('acik')).durum, 200);
+    assert.deepEqual((await adimlar()).map((a) => a.yapildi), [true, false]);
+    const g = await ortam.vt.tx((db) => db.tek<{ ilerleme: number }>('SELECT ilerleme FROM projeler_gorev WHERE id = $1', [x.gorevId]));
+    assert.equal(g?.ilerleme, 50);
+  });
+
+  test('TOP-28 bitmiş görev proje yönetiminde yeniden açılınca aksiyon da açılır; iptal edilen görev aksiyonu açık bırakır', async () => {
+    const x = await gorevliAksiyon(true);
+    const duzenle = async (durum: string) => gorevKomutu(x.gorevId, 'guncelle', {
+      ad: 'ORN eş aksiyon', planBaslangic: gun(0), planBitis: gun(3), sorumluKisiId: kisi.yonetici, ilerleme: 0, durum,
+      ...(durum === 'bitti' ? { gercekBaslangic: gun(0), gercekBitis: gun(0) } : {}),
+    });
+    assert.equal((await duzenle('bitti')).durum, 200);
+    assert.equal((await x.oku()).durum, 'bitti');
+    const geri = await duzenle('suruyor');
+    assert.equal(geri.durum, 200, JSON.stringify(geri.govde));
+    assert.equal((await x.oku()).durum, 'acik');
+    assert.equal((await gorevKomutu(x.gorevId, 'iptal', { gerekce: 'ORN deneme' })).durum, 200);
+    const son = await x.oku();
+    assert.deepEqual([son.durum, son.gorev], ['acik', null]);
+  });
+
+  test('TOP-28 aksiyon bitince görevi biter, iptal edilince iptal olur; atama bildirimi kapanır, geçmişe yazılır', async () => {
+    for (const [durum, olay] of [['bitti', 'bitti'], ['iptal', 'iptal']] as const) {
+      const x = await gorevliAksiyon(true, kisi.katilimci);
+      assert.equal(await acikBildirim(`projeler.gorev-atandi:gorev-${String(x.gorevId)}`), 1);
+      assert.equal((await x.durumYaz(durum)).durum, 200);
+      assert.equal((await gorevSatiri(x.gorevId)).durum, durum);
+      assert.equal(await acikBildirim(`projeler.gorev-atandi:gorev-${String(x.gorevId)}`), 0);
+      const olaylar = await ortam.vt.tx((db) => db.sorgu<{ olay: string; kisi_id: number }>('SELECT olay, kisi_id FROM projeler_gorev_olayi WHERE gorev_id = $1', [x.gorevId]));
+      assert.deepEqual(olaylar, [{ olay, kisi_id: kisi.yonetici }]);
+    }
+  });
+
+  test('TOP-28 kontrol edeni olan görev toplantıdan bitmez, aksiyon açık kalır; görev kontrole geçince değil onaylanınca aksiyon biter', async () => {
+    const x = await gorevliAksiyon(true);
+    await ortam.vt.tx((db) => db.sorgu('UPDATE projeler_gorev SET kontrol_kisi_id = $2 WHERE id = $1', [x.gorevId, kisi.yabanci]));
+    const ret = await x.durumYaz('bitti');
+    assert.equal(ret.durum, 409);
+    assert.match(ret.govde.mesaj, /kontrol ister/);
+    assert.deepEqual([(await x.oku()).durum, (await gorevSatiri(x.gorevId)).durum], ['acik', 'yapilacak']);
+    assert.equal((await gorevKomutu(x.gorevId, 'bitir')).durum, 200);
+    assert.deepEqual([(await x.oku()).durum, (await gorevSatiri(x.gorevId)).durum], ['acik', 'kontrolde']);
+    // Bitiren kendi işini onaylayamaz: kontrol eden yönetici olsun diye bitiren kişi ve sorumlu başkası yapılır.
+    await ortam.vt.tx(async (db) => {
+      await db.sorgu('UPDATE projeler_gorev SET kontrol_kisi_id = $2, sorumlu_kisi_id = $3 WHERE id = $1', [x.gorevId, kisi.yonetici, kisi.yabanci]);
+      await db.sorgu("INSERT INTO projeler_gorev_olayi (gorev_id, olay, kisi_id, an) VALUES ($1, 'bitti', $2, now() + interval '1 second')", [x.gorevId, kisi.yabanci]);
+    });
+    const onay = await gorevKomutu(x.gorevId, 'onayla');
+    assert.equal(onay.durum, 200, JSON.stringify(onay.govde));
+    assert.equal((await x.oku()).durum, 'bitti');
+  });
+
+  test('TOP-28 kanıt isteyen görev kanıtsız toplantıdan bitmez', async () => {
+    const x = await gorevliAksiyon(true);
+    await ortam.vt.tx((db) => db.sorgu('UPDATE projeler_gorev SET kanit_zorunlu = true WHERE id = $1', [x.gorevId]));
+    assert.equal((await x.durumYaz('bitti')).durum, 409);
+    assert.deepEqual([(await x.oku()).durum, (await gorevSatiri(x.gorevId)).durum], ['acik', 'yapilacak']);
+  });
+
+  // Görev yazan işlem önce görevi, sonra aksiyonu kilitler. Aksiyon komutu görevi beklerken aksiyonu tutuyorsa ikisi birbirini bekler.
+  test('TOP-28 aksiyon komutu görevin kilidini beklerken aksiyonu kilitli tutmaz', async () => {
+    const x = await gorevliAksiyon(true);
+    let komut: Promise<Cevap<{ mesaj: string }>> | undefined;
+    await ortam.vt.tx(async (db) => {
+      await db.sorgu('SELECT 1 FROM projeler_gorev WHERE id = $1 FOR UPDATE', [x.gorevId]);
+      const surum = (await db.tek<{ surum: number }>('SELECT surum FROM toplantilar_aksiyon WHERE id = $1', [x.aksiyonId]))!.surum;
+      komut = istek(c.yonetici, 'POST', `${x.yol}/aksiyonlar/${String(x.aksiyonId)}/durum`, { durum: 'bitti', surum });
+      let bekleyen = 0;
+      for (let i = 0; i < 100 && bekleyen === 0; i += 1) {
+        await db.sorgu('SELECT pg_sleep(0.02)');
+        bekleyen = (await db.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))'))!.n;
+      }
+      assert.equal(bekleyen, 1, 'komut görevin kilidini beklemeliydi');
+      await db.sorgu('SELECT 1 FROM toplantilar_aksiyon WHERE id = $1 FOR UPDATE NOWAIT', [x.aksiyonId]);
+    });
+    assert.equal((await komut!).durum, 200);
+    assert.deepEqual([(await x.oku()).durum, (await gorevSatiri(x.gorevId)).durum], ['bitti', 'bitti']);
+  });
+
+  test('TOP-28 eskiden kalan uyuşmazlık saatlik işte kapanır: görevi bitmiş aksiyon biter, hatırlatma gitmez; görevi süren aksiyon kalır', async () => {
+    const biten = await gorevliAksiyon(true);
+    const suren = await gorevliAksiyon(true);
+    await ortam.vt.tx(async (db) => {
+      await db.sorgu("UPDATE projeler_gorev SET durum = 'bitti', gercek_baslangic = current_date, gercek_bitis = current_date, ilerleme = 100 WHERE id = $1", [biten.gorevId]);
+      await db.sorgu('UPDATE toplantilar_aksiyon SET son_tarih = $2 WHERE id = $1', [biten.aksiyonId, gun(-2)]);
+    });
+    await ortam.vt.tx((db) => isler[0]!.calis!(db, { uyar: () => undefined, hata: () => undefined }));
+    assert.deepEqual([(await biten.oku()).durum, (await suren.oku()).durum], ['bitti', 'acik']);
+    assert.equal(await acikBildirim(`toplantilar.aksiyon-gecikti:${String(biten.aksiyonId)}`), 0);
+  });
+
+  test('TOP-28 aksiyon bitince görevin açık adımları işaretlenir; önceden bitmiş görev ikinci kez bitirilmez', async () => {
+    const x = await gorevliAksiyon(true);
+    await ortam.vt.tx((db) => db.sorgu("INSERT INTO projeler_gorev_adimi (gorev_id, sira, ad) VALUES ($1, 1, 'ORN adım')", [x.gorevId]));
+    assert.equal((await x.durumYaz('bitti')).durum, 200);
+    const adim = await ortam.vt.tx((db) => db.tek<{ yapildi: boolean; yapan_id: number }>('SELECT yapildi, yapan_id FROM projeler_gorev_adimi WHERE gorev_id = $1', [x.gorevId]));
+    assert.deepEqual(adim, { yapildi: true, yapan_id: kisi.yonetici });
+    // Eskiden kalan uyuşmazlık: görev bitmiş, aksiyon açık. Saatlik işten önce toplantıdan "Bitti" denir.
+    await ortam.vt.tx((db) => db.sorgu("UPDATE toplantilar_aksiyon SET durum = 'acik' WHERE id = $1", [x.aksiyonId]));
+    const once = (await gorevSatiri(x.gorevId)).surum;
+    assert.equal((await x.durumYaz('bitti')).durum, 200);
+    assert.deepEqual([(await x.oku()).durum, (await gorevSatiri(x.gorevId)).surum], ['bitti', once]);
+  });
+
+  test('TOP-28 kontrol bekleyen görevin aksiyonu iptal edilince kontrol bildirimi kapanır; iptal edilen aksiyon görevle birlikte bitmez', async () => {
+    const x = await gorevliAksiyon(true);
+    await ortam.vt.tx((db) => db.sorgu('UPDATE projeler_gorev SET kontrol_kisi_id = $2 WHERE id = $1', [x.gorevId, kisi.yabanci]));
+    assert.equal((await gorevKomutu(x.gorevId, 'bitir')).durum, 200);
+    const acik = async () => (await ortam.vt.tx((db) => db.tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tekil_anahtar LIKE 'projeler.gorev-kontrol-bekliyor:' || $1::text || '%' AND okundu IS NULL", [x.gorevId])))!.n;
+    assert.equal(await acik(), 1);
+    assert.equal((await x.durumYaz('iptal')).durum, 200);
+    assert.equal(await acik(), 0);
+    assert.deepEqual(await ortam.vt.tx((db) => onayKarari(db, 'projeler.gorev-kontrol-bekliyor', x.gorevId)), ['geri-cekildi', kisi.yonetici, null]);
+    await ortam.vt.tx((db) => aksiyonuGoreveEsitle(db, { aksiyonId: x.aksiyonId, bitti: true }));
+    assert.equal((await x.oku()).durum, 'iptal');
   });
 });

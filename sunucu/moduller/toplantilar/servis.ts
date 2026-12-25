@@ -7,6 +7,7 @@ import type { BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { ILGILI_EN_COK, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI } from '#paylasilan/sozlesme/toplantilar.ts';
 import type {
+  CakismaCevabi,
   AksiyonDurumu, GirdilerCevabi, IlgiliGovdesi, KonuGovdesi, IlgiliKayitTuru, KatilimDurumu, Toplanti, ToplantiIlgiliKaydi, ToplantiAcVerisi, ToplantiDegistirVerisi, ToplantiDurumu, ToplantiKapsami, ToplantiKonusu, ToplantiListesiCevabi, RfqMaddeleriCevabi,
 } from '#paylasilan/sozlesme/toplantilar.ts';
 import { aramaSade, basDeseni, icindeDeseni, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
@@ -16,12 +17,12 @@ import { bildirimGonder, bildirimKapat, epostaGiderMi } from '../bildirim/disari
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { kayitAramaKaynaklari as malzemeKaynaklari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAra, firmaOzeti } from '../musteri-tedarikci/disari.ts';
-import { gorunenGorevIdleri, projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyonundanGorevAc } from '../projeler/disari.ts';
+import { gorunenGorevIdleri, projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyonundanGorevAc, toplantiGoreviAc, toplantiGoreviKapat, toplantiGoreviKilitle } from '../projeler/disari.ts';
 import { kayitAramaKaynaklari as siparisKaynaklari, siparisAyrintisi, rfqAra, rfqKonuOzeti, rfqMaddeleri, rfqMaddeYaz, rfqMaddeYetkisi } from '../siparisler/disari.ts';
 import { acikEmirler, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { girdileriOku, rfqBloklariniCanliOku } from './girdiler.ts';
 import {
-  BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
+  aksiyonDurumuReddi, kendiAksiyonuMu, sorumluBitirmeReddi, EMIR_DURUM_ADI, PROJE_DURUM_ADI, BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
   goruntulerMi, goruntuyuSuz, hazirlikKaynaklari, hazirlikSatirlariniSuz, gorenKisi, oncekiKaynaklari, oncekiSatirlariniSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, ilgiliListesi, katilimciFarki, konuSutunlari, notDegistirirMi, yeniIlgililer, RFQ_DURUM_ADI,
   notYazilirMi, oncekiGun, planlandiMi, tekGunMu, zamanAraligi, gundemRfqReddi, yeniRfqMaddeleri, rfqDegisirMi, rfqYazabilirMi, rfqTutanakNotu,
   RFQ_MADDESI_BAGSIZ, RFQ_MADDESI_DEGISTI, RFQ_MADDESI_YAZILMAZ, RFQ_MADDESI_YOK,
@@ -106,14 +107,14 @@ async function ilgiliOku(db: Db, k: Kullanici, tur: IlgiliKayitTuru, id: number)
   }
   if (tur === 'proje') {
     const p = await projeGetir(db, id);
-    return p === null ? null : { tur: 'proje', id: p.id, no: p.kod, ad: p.ad, durum: p.durum, tarih: null };
+    return p === null ? null : { tur: 'proje', id: p.id, no: p.kod, ad: p.ad, durum: PROJE_DURUM_ADI[p.durum] ?? p.durum, tarih: null };
   }
   if (tur === 'uretim-emri') {
     const e = await uretimEmriOzeti(db, id);
-    return e === null ? null : { tur: 'uretim-emri', id: e.id, no: e.emirNo, ad: null, durum: e.durum, tarih: e.teslim };
+    return e === null ? null : { tur: 'uretim-emri', id: e.id, no: e.emirNo, ad: null, durum: EMIR_DURUM_ADI[e.durum] ?? e.durum, tarih: e.teslim };
   }
   const f = await firmaOzeti(db, id);
-  return f === null ? null : { tur: 'firma', id: f.id, no: f.kod, ad: f.ad, durum: f.aktif ? 'aktif' : 'pasif', tarih: null };
+  return f === null ? null : { tur: 'firma', id: f.id, no: f.kod, ad: f.ad, durum: f.aktif ? 'Aktif' : 'Pasif', tarih: null };
 }
 
 // Ana kayıt (eski konu): okuyamayan ya da serbest konuda null.
@@ -181,10 +182,16 @@ async function ayrintiKur(db: Db, k: Kullanici, t: ToplantiSatiri): Promise<Topl
       id: x.id, metin: x.metin, gundemSira: x.gundemSira, yazan: { id: x.yazanKisiId, ad: ad(x.yazanKisiId) }, yazildi: x.yazildi,
       degistirebilir: yazarMi(k) && notDegistirirMi(t.durum, x.yazanKisiId, k.id), surum: x.surum,
     })),
-    aksiyonlar: aksiyonlar.map((x) => ({
-      id: x.id, metin: x.metin, sorumlu: { id: x.sorumluKisiId, ad: ad(x.sorumluKisiId) }, sonTarih: x.sonTarih, gundemSira: x.gundemSira, durum: x.durum,
-      gorev: gorevler.get(x.id) ?? null, surum: x.surum,
-    })),
+    aksiyonlar: aksiyonlar.map((x) => {
+      const gorev = gorevler.get(x.id) ?? null;
+      return {
+        id: x.id, metin: x.metin, sorumlu: { id: x.sorumluKisiId, ad: ad(x.sorumluKisiId) }, sonTarih: x.sonTarih, gundemSira: x.gundemSira, durum: x.durum,
+        gorev: gorev === null ? null : { id: gorev.id, durum: gorev.durum, toplantidanAcilir: gorev.toplantidanAcilir },
+        bitirebilir: yazarMi(k) ? t.durum !== 'iptal' && x.durum === 'acik'
+          : kendiAksiyonuMu(k.id, x.sorumluKisiId, 'bitti') && sorumluBitirmeReddi(k.id, { toplantiDurumu: t.durum, aksiyonDurumu: x.durum, gorev }) === null,
+        surum: x.surum,
+      };
+    }),
     izinler: { yaz: yazarMi(k), gorevAc: gorevAcarMi(k) },
     surum: t.surum,
   };
@@ -484,12 +491,19 @@ async function aksiyonKilitli(db: Db, toplantiId: number, aksiyonId: number): Pr
 
 export async function aksiyonDurumuYaz(db: Db, k: Kullanici, id: number, aksiyonId: number, g: { durum: AksiyonDurumu; surum: number }): Promise<Toplanti> {
   const t = await kilitli(db, k, id);
-  await aksiyonKilitli(db, id, aksiyonId);
+  const gorev = await toplantiGoreviKilitle(db, aksiyonId);
+  const a = await aksiyonKilitli(db, id, aksiyonId);
+  if (!yazarMi(k) && !kendiAksiyonuMu(k.id, a.sorumluKisiId, g.durum)) throw yetkiYok();
+  const ret = (yazarMi(k) ? null : sorumluBitirmeReddi(k.id, { toplantiDurumu: t.durum, aksiyonDurumu: a.durum, gorev })) ?? aksiyonDurumuReddi(g.durum, gorev);
+  if (ret !== null) throw cakisma(ret);
   await surumluGuncelle({
     guncelle: () => s.aksiyonDurumYaz(db, aksiyonId, g.durum, g.surum),
     varMi: async () => (await s.aksiyonKilitle(db, id, aksiyonId)) !== null, bulunamadiIletisi: AKSIYON_YOK,
   });
-  if (g.durum !== 'acik') await aksiyonBildirimleriniKapat(db, aksiyonId);
+  if (g.durum !== 'acik') {
+    await toplantiGoreviKapat(db, k.id, aksiyonId, g.durum);
+    await aksiyonBildirimleriniKapat(db, aksiyonId);
+  } else await toplantiGoreviAc(db, k.id, aksiyonId);
   return ayrintiKur(db, k, t);
 }
 
@@ -497,6 +511,24 @@ async function aksiyonBildirimleriniKapat(db: Db, aksiyonId: number): Promise<vo
   for (const tur of ['toplantilar.aksiyon', 'toplantilar.aksiyon-yaklasti', 'toplantilar.aksiyon-gecikti'] as const) {
     await bildirimKapat(db, { tur, kaynakKimlik: String(aksiyonId) });
   }
+}
+
+// TOP-28: aksiyon görevini izler (projeler olayı; sunucu/kablolama/projeler.ts).
+export async function aksiyonuGoreveEsitle(db: Db, o: { aksiyonId: number; bitti: boolean }): Promise<void> {
+  if ((await s.aksiyonuGoreveEsitle(db, o.aksiyonId, o.bitti)) !== null && o.bitti) await aksiyonBildirimleriniKapat(db, o.aksiyonId);
+}
+
+// Görevi 4973'ten önce bitmiş, kendisi açık kalmış aksiyonlar saatlik işte kapanır.
+export async function bitenGorevlerinAksiyonlariniKapat(db: Db): Promise<number> {
+  const biten = [...await toplantiAksiyonGorevleri(db, await s.acikAksiyonIdleri(db))].filter(([, g]) => g.durum === 'bitti').map(([id]) => id);
+  let sayi = 0;
+  for (const aksiyonId of biten) {
+    // Liste okunduktan sonra görev yeniden açılmış olabilir: durum görev kilidi altında yeniden okunur.
+    if ((await toplantiGoreviKilitle(db, aksiyonId))?.durum !== 'bitti') continue;
+    await aksiyonuGoreveEsitle(db, { aksiyonId, bitti: true });
+    sayi += 1;
+  }
+  return sayi;
 }
 
 // Hatırlatma işi (isler.ts): yarın son tarihli ve gecikmiş açık aksiyonun sorumlusuna birer kez bildirim (3842 a).
@@ -568,6 +600,20 @@ export async function konuAra(db: Db, k: Kullanici, tur: IlgiliKayitTuru, q: str
     hepsi = (await firmaAra(db, { metin: q, sinir: KONU_SINIRI + 1 })).map((f) => ({ id: f.id, kod: f.kod ?? '', ad: f.ad, aktif: true, ust: null }));
   }
   return { sonuclar: hepsi.slice(0, KONU_SINIRI), dahaVar: hepsi.length > KONU_SINIRI };
+}
+
+// TOP-30: düzenleyen de sayılır; yeni toplantıda o, kaydeden kişidir. Başkasının toplantısından yalnız ad ve saat döner.
+export async function toplantiCakismalari(
+  db: Db, k: Kullanici, g: { baslangic: string; bitis: string; yer: string; kisi: readonly number[]; toplanti?: number | undefined },
+): Promise<CakismaCevabi> {
+  const duzenleyen = g.toplanti === undefined ? k.id : (await s.toplantiGetir(db, g.toplanti))?.duzenleyenKisiId ?? k.id;
+  const satirlar = await s.cakismalar(db, { ...g, kisiler: [...new Set([duzenleyen, ...g.kisi])], haric: g.toplanti ?? null });
+  const adlar = await kisiAdlari(db, satirlar.flatMap((x) => (x.kisiId === null ? [] : [x.kisiId])));
+  return {
+    cakismalar: satirlar.map((x) => (x.kisiId === null
+      ? { tur: 'yer' as const, ad: x.yer ?? '', baslangic: x.baslangic, bitis: x.bitis }
+      : { tur: 'kisi' as const, ad: adlar.get(x.kisiId) ?? '', baslangic: x.baslangic, bitis: x.bitis })),
+  };
 }
 
 // Takvim kaynağı: tarih toplantının günü, no saat aralığı, ilgili yer. Geçmiş günde "Yapıldı" işaretlenmemiş toplantı gecikmiş görünür.

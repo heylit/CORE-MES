@@ -645,7 +645,7 @@ function DosyalarSekmesi({ klasorId, ara, sec, yeniKlasor }: { klasorId: number;
       )}
       <DosyaTablosu
         dosyalar={dosyalar} klasorSutunu={false} musteriProje={klasor.kaynak === null} duzey={() => klasor.duzey} yukleme={yukleme}
-        bosMesaj={ara.trim() === '' ? 'Bu klasörde dosya yok.' : 'Aramaya uyan dosya yok.'}
+        bosMesaj={ara.trim() === '' ? 'Bu klasörde dosya yok.' : 'Bu klasörde aramaya uyan dosya yok; öteki klasörlere bakılmaz.'}
       />
       {yukleme.soruPenceresi}
     </div>
@@ -978,8 +978,8 @@ export function OrtakDosyalar({ gorunum, liste = null }: { gorunum: Gorunum; lis
     <div className="tc-od-sayfa">
       <div className="tc-od-bas">
         <h1><Simge ad="file" />Ortak Dosyalar</h1>
-        {gorunum !== 'ayarlar' && gorunum !== 'hazir' && (
-          <AramaKutusu className="tc-od-ara" etiket="Dosya ara" deger={ara} degistir={araYaz} />
+        {(gorunum === 'klasorler' || gorunum === 'son') && (
+          <AramaKutusu className="tc-od-ara" etiket={gorunum === 'klasorler' ? 'Bu klasörde ara' : 'Dosya ara'} deger={ara} degistir={araYaz} />
         )}
       </div>
       {gorunum === 'ayarlar' ? govde : (

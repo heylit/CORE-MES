@@ -11,6 +11,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { tamGovde, tamKart } from './test-kart.ts';
 import { surumlu } from './test-surum.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -121,10 +122,12 @@ describe('Malzeme kartı onay bildirimleri (gerçek PostgreSQL, gerçek giriş)'
     assert.equal((await acik(kalite.id)).length, 1);
     assert.equal((await acik(mudur.id)).length, 1);
     await kaydet(kalite, k, 'taslak');
+    assert.deepEqual(await onayKarari(vt(), 'malzemeler.kart-onay-bekliyor', k.kimlik), ['reddedildi', kalite.id, null]);
     assert.deepEqual([(await acik(kalite.id)).length, (await acik(mudur.id)).length], [0, 0]);
     await kaydet(depo, k, 'onayda');
     assert.equal((await acik(mudur.id)).length, 1);
     await kaydet(mudur, k, 'aktif');
+    assert.deepEqual(await onayKarari(vt(), 'malzemeler.kart-onay-bekliyor', k.kimlik), ['onaylandi', mudur.id, null]);
     assert.deepEqual([(await acik(kalite.id)).length, (await acik(mudur.id)).length], [0, 0]);
   });
 

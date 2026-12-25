@@ -29,9 +29,9 @@
 .tc-prj-statu[data-ton="vurgu"] { --c: var(--hazard-ink); }
 .tc-prj-statu[data-serbest="true"] { border-style: dashed; }
 button.tc-prj-statu { cursor: pointer; font: inherit; font-size: var(--yazi-s); font-weight: 700; min-height: var(--dokunma-yogun); }
-.tc-prj-ilerleme { display: inline-flex; align-items: center; gap: var(--b-2); min-width: 0; }
+.tc-prj-ilerleme { display: inline-flex; align-items: center; gap: var(--b-2); min-width: 0; max-width: 100%; }
 .tc-prj-ilerleme-hucre { display: inline-flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
-.tc-prj-ilerleme progress { width: 6em; max-width: 100%; accent-color: var(--hazard); }
+.tc-prj-ilerleme progress { width: 6em; max-width: 100%; min-width: 0; accent-color: var(--hazard); }
 .tc-prj-gec { color: var(--stop); font-weight: 700; }
 .tc-prj-ozet { display: grid; gap: var(--b-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
 .tc-prj-liste { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--b-2); }
@@ -86,6 +86,12 @@ button.tc-prj-pano-kart { cursor: pointer; }
 /* Telefonda proje kartı kısa kalır (PRJ-4): müşteri ve tarihler ayrıntının Genel sekmesindedir. */
 @media (max-width: 767px) {
   .tc-prj-liste-tablo [data-kip="kart"] .tc-tablo td:is([data-baslik="Müşteri"], [data-baslik="Başlangıç"], [data-baslik="Bitiş"]) { display: none; }
+}
+.tc-prj-uyari { margin: 0; color: var(--hold); overflow-wrap: anywhere; }
+.tc-prj-uyari a { color: var(--ink); font-weight: 600; text-decoration: underline; }
+/* Dar bilgisayarda on bir sütun sığmayınca liste karta dönüyordu (PRO-4): bu sütunlar ayrıntıdadır, süzgeci araç satırındadır. */
+@media (min-width: 1024px) and (max-width: 1599px) {
+  .tc-prj-liste-tablo .tc-tablo :is(th, td):is([data-sutun="kategori"], [data-sutun="firmaKodu"], [data-sutun="baslangic"], [data-sutun="sonuc"]) { display: none; }
 }
 /* 3244: bitiş ve kalem termini yanında bağ işareti; sipariş kalemlerinde parti çipleri ve kalemden açılan emirler. */
 .tc-prj-logo-kod { font-family: var(--font-mono); user-select: all; }
@@ -210,6 +216,7 @@ button.tc-prj-pano-kart { cursor: pointer; }
 
 /* 3580: iptal penceresi ve "İptalleri göster" anahtarı */
 .tc-prj-iptal-anahtar { display: inline-flex; align-items: center; gap: var(--b-2); }
+.tc-prj-uyari-metin { margin: 0; color: var(--hold); font-weight: 600; }
 .tc-prj-iptal-liste { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; max-block-size: 40vh; overflow-y: auto; }
 
 /* 3588: bitiş tarihi ve altındaki kademe rozeti; dar sütunda rozet tarihin altına iner. */

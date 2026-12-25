@@ -4,7 +4,7 @@ import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { BelgeCevabi, BenCevabi, KisilerCevabi, OlcuAletleriCevabi } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
+import type { BelgeCevabi, BenCevabi, EksiklerCevabi, KisilerCevabi, OlcuAletleriCevabi } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { rotalar } from '../rotalar.tsx';
@@ -23,6 +23,8 @@ export interface SahteSunucuSecenegi {
   yonetici?: boolean;
   depo?: Depo;
   aletler?: OlcuAletleriCevabi['aletler'];
+  // Eksikler listesi; verilmezse boş, 'hata' ise uç 500 döner. İşlev her okumada yeniden çağrılır.
+  eksikler?: () => EksiklerCevabi | 'hata';
   // Yazma cevabı: verilirse bu durum kodu döner (403 yetki, 409 çakışma).
   yazmaDurumu?: number;
   // Yazma işlendikten sonra cevap kaybolur (bağlantı koptu).
@@ -31,6 +33,8 @@ export interface SahteSunucuSecenegi {
   okunamaz?: boolean;
   // Her belge okumasından önce çalışır; araya giren yazma ya da kişinin yazması taklit edilir.
   okumadan?: () => void;
+  // Bölümün kendi uçları: cevap dönerse o kullanılır, null dönerse ortak uçlara bakılır.
+  ek?: (yontem: string, yol: string, govde: unknown) => { durum: number; govde: unknown } | null;
 }
 
 export interface SahteSunucu {
@@ -58,10 +62,12 @@ export function sahteSunucu(s: SahteSunucuSecenegi = {}): SahteSunucu {
     const yol = adres.replace('/api', '');
     const yontem = secenek?.method ?? 'GET';
     sonuc.istekler.push(`${yontem} ${yol}`);
+    const ek = s.ek?.(yontem, yol, secenek?.body ? JSON.parse(String(secenek.body)) as unknown : null) ?? null;
+    if (ek) return json(ek.durum, ek.govde);
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol === '/kurum') return json(200, { ad: null });
     if (yontem === 'GET' && yol === '/denetim-hazirlik/ben') {
-      return json(200, { kisi: { id: kullanici.id, ad: kullanici.ad }, yazabilir: s.yazabilir ?? true, yonetici: s.yonetici ?? true, kurulumGerekli: false } satisfies BenCevabi);
+      return json(200, { kisi: { id: kullanici.id, ad: kullanici.ad }, yazabilir: s.yazabilir ?? true, yonetici: s.yonetici ?? true, denetimYazabilir: s.yazabilir ?? true, kurulumGerekli: false } satisfies BenCevabi);
     }
     if (yontem === 'GET' && yol.startsWith('/denetim-hazirlik/belge?')) {
       s.okumadan?.();
@@ -82,6 +88,10 @@ export function sahteSunucu(s: SahteSunucuSecenegi = {}): SahteSunucu {
       return json(200, belge());
     }
     if (yontem === 'GET' && yol === '/denetim-hazirlik/olcu-aletleri') return json(200, { aletler: s.aletler ?? [] } satisfies OlcuAletleriCevabi);
+    if (yontem === 'GET' && yol === '/denetim-hazirlik/eksikler') {
+      const e = s.eksikler?.() ?? { bugun: '2030-01-15', belgeler: [], satirlar: [] };
+      return e === 'hata' ? json(500, { kod: 'BEKLENMEYEN', mesaj: 'Beklenmeyen hata.' }) : json(200, e);
+    }
     if (yontem === 'GET' && yol === '/denetim-hazirlik/kisiler') return json(200, { kisiler: [{ id: 1, ad: 'Deneme Kişi' }] } satisfies KisilerCevabi);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -100,12 +110,12 @@ const sarmala = (cocuk: ReactNode, adres: string) => {
 };
 
 // Bütün ekranı adresle açar (yetki, yükleme, kabuk).
-export function ekraniAc(adres = '/denetim-hazirlik/yeni/bugun') {
+export function ekraniAc(adres = '/denetim-hazirlik/yeni/eksikler') {
   return render(sarmala(null, adres));
 }
 
 // Parçayı bağlamla açar: sahte sunucudan yükler, `gorunum` kabuksuz verilir. Önce sahteSunucu() kurulmalıdır.
-export async function baglamlaAc(cocuk: ReactNode, gorunum: GorunumKodu = 'home') {
+export async function baglamlaAc(cocuk: ReactNode, gorunum: GorunumKodu = 'eksik') {
   const yukleme = await yukle();
   return render(sarmala(<DenetimSaglayici yukleme={yukleme} gorunum={gorunum}>{cocuk}</DenetimSaglayici>, '/denetim-hazirlik/yeni'));
 }

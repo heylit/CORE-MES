@@ -98,6 +98,8 @@ const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'POST /saglik/ekran-hatalari': { sahiplik: 'yok' },
   // Ekran açılış ölçüsü: her oturum kendi ekranının süresini yazar; kişi tutulmaz (kart 4625 a, plan 4.2 "yetki oturum").
   'POST /saglik/ekran-acilislari': { sahiplik: 'yok' },
+  // Sorumlu yalnız kendi açık aksiyonunu bitirir, öteki her durum `toplantilar.yaz` ister (kullanıcı kararı 4973 a, 24.12.2026).
+  'POST /toplantilar/:id/aksiyonlar/:aksiyonId/durum': { sahiplik: 'kendi', test: ['toplantilar/toplantilar.test.ts', 'TOP-33 sorumlu kendi aksiyonunu'] },
   'POST /ziyaretcilerim/:id/iptal': { sahiplik: 'kendi', test: ['nizamiye/nizamiye.test.ts', 'NZ-08 çalışan başkasının ziyaretçisini'] },
   'POST /ziyaretcilerim/on-kayit': { sahiplik: 'kendi' },
 };

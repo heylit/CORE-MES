@@ -1,0 +1,56 @@
+/* Denetim: iç denetimler. Önce telefon: sonuç düğmeleri ikişer, soru numaraları sığdığı kadar yan yana. */
+.tc-dhv { display: grid; gap: var(--b-4); min-inline-size: 0; }
+.tc-dhv > * { min-inline-size: 0; }
+.tc-dhv p, .tc-dhv ul, .tc-dhv ol { margin: 0; }
+.tc-dhv p { overflow-wrap: anywhere; }
+.tc-dhv small, .tc-dhv-not { font-size: var(--yazi-s); color: var(--muted); }
+.tc-dhv-icerik, .tc-dhv-form, .tc-dhv-bulgu { display: grid; gap: var(--b-4); min-inline-size: 0; }
+.tc-dhv-icerik > *, .tc-dhv-form > *, .tc-dhv-bulgu > * { min-inline-size: 0; }
+.tc-dhv-dugmeler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-dhv-liste { list-style: none; padding: 0; }
+.tc-dhv-liste li { display: grid; gap: var(--b-2); padding-block: var(--b-3); border-block-end: var(--cizgi-ince) solid var(--edge); }
+.tc-dhv-liste li:last-child { border-block-end: 0; }
+.tc-dhv-satir {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--b-2); inline-size: 100%; min-block-size: var(--dokunma);
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.tc-dhv-satir > .tc-rozet { grid-row: 2; grid-column: 1; justify-self: start; }
+.tc-dhv-satir > :last-child { grid-row: 1 / span 2; grid-column: 2; }
+.tc-dhv-ad { display: grid; gap: var(--b-1); min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-dhv-soru:focus { outline: none; }
+.tc-dhv-soru { font-size: var(--yazi-l); font-weight: 600; }
+.tc-dhv-sonuclar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
+.tc-dhv-sonuclar button, .tc-dhv-numaralar button {
+  min-block-size: var(--dokunma); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel2); color: inherit; font: inherit; font-weight: 600; cursor: pointer;
+}
+.tc-dhv-sonuclar button { min-block-size: calc(var(--dokunma) + var(--b-3)); padding-inline: var(--b-1); }
+.tc-dhv-sonuclar button[aria-pressed='true'], .tc-dhv-numaralar button[aria-current] { outline: var(--cizgi-kalin) solid var(--hazard); outline-offset: var(--cizgi-ince); }
+.tc-dhv-sonuclar button[aria-pressed='true'] { background: color-mix(in srgb, var(--c) 14%, var(--panel2)); color: color-mix(in srgb, var(--c) 70%, var(--ink)); outline-color: var(--c); }
+.tc-dhv-sonuclar button { --c: var(--idle); }
+.tc-dhv-sonuclar button[data-ton='tamam'] { --c: var(--run); }
+.tc-dhv-sonuclar button[data-ton='hata'] { --c: var(--stop); }
+.tc-dhv-sonuclar button[data-ton='uyari'] { --c: var(--hold); }
+.tc-dhv-numaralar { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--dokunma), 1fr)); gap: var(--b-2); }
+.tc-dhv-numaralar button[data-sonuc='uygun'] { background: color-mix(in srgb, var(--run) 12%, var(--panel2)); color: color-mix(in srgb, var(--run) 70%, var(--ink)); }
+.tc-dhv-numaralar button[data-sonuc='uygun_degil'] { background: color-mix(in srgb, var(--stop) 12%, var(--panel2)); color: color-mix(in srgb, var(--stop) 70%, var(--ink)); }
+.tc-dhv-numaralar button[data-sonuc='gozlem'] { background: color-mix(in srgb, var(--hold) 12%, var(--panel2)); color: color-mix(in srgb, var(--hold) 70%, var(--ink)); }
+.tc-dhv-numaralar button[data-sonuc='taslak'] { border: var(--cizgi-kalin) dashed var(--ink); }
+.tc-dhv-numaralar button[data-sonuc='bakilmadi'] { color: var(--muted); }
+.tc-dhv .tc-dhv-hata { color: color-mix(in srgb, var(--stop) 70%, var(--ink)); }
+.tc-dhv-ozet { display: grid; gap: var(--b-1); justify-items: start; }
+.tc-dhv-okuma { display: grid; gap: var(--b-4); padding-inline-start: var(--b-5); }
+.tc-dhv-okuma li > * { display: block; }
+.tc-dhv-okuma li > .tc-dhv-ozet { display: grid; margin-block-start: var(--b-2); }
+.tc-dhv-fotograflar { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--dokunma) * 2), 1fr)); gap: var(--b-2); list-style: none; padding: 0; }
+.tc-dhv-okuma li > .tc-dhv-fotograflar { display: grid; margin-block-start: var(--b-2); }
+.tc-dhv-fotograflar li { display: grid; gap: var(--b-1); justify-items: start; }
+.tc-dhv-fotograflar img { display: block; max-inline-size: 100%; block-size: calc(var(--dokunma) * 2); object-fit: cover; border-radius: var(--yari-2); }
+.tc-dhv-fotograf-ekle { display: grid; gap: var(--b-2); }
+@media (min-width: 768px) {
+  .tc-dhv-liste li { display: flex; align-items: center; gap: var(--b-3); }
+  .tc-dhv-satir { flex: 1; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--b-3); }
+  .tc-dhv-satir > .tc-rozet { grid-row: 1; grid-column: 2; }
+  .tc-dhv-satir > :last-child { grid-row: 1; grid-column: 3; }
+  .tc-dhv-sonuclar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tc-dhv-bulgu { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+}

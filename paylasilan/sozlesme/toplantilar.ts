@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
+import { tesisGunu } from '../tesis-zamani.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
   AKSIYON_DURUMLARI, GIRDI_BLOKLARI, GUNDEM_EN_COK, ILGILI_EN_COK, ILGILI_KAYIT_TURLERI, KATILIM_DURUMLARI, KATILIMCI_EN_COK, KONU_TURLERI, TOPLANTI_DURUMLARI, TOPLANTI_KAPSAMLARI, TOPLANTI_SABLONLARI,
@@ -106,6 +107,21 @@ export const rfqMaddeSorgusu = z.object({
 });
 export const rfqMaddeleriCevabi = z.object({ maddeler: z.array(rfqMaddesiSemasi) });
 export type RfqMaddeleriCevabi = z.output<typeof rfqMaddeleriCevabi>;
+// Aynı saatte başka toplantısı olan kişi ve dolu yer (TOP-30). Yalnız ad ve saat döner; öteki toplantının başlığı ve kimliği dönmez.
+export const cakismaSorgusu = z.object({
+  baslangic: zamanSemasi,
+  bitis: zamanSemasi,
+  yer: z.string().trim().max(120).prefault(''),
+  kisi: z.preprocess((k) => (k === undefined ? [] : Array.isArray(k) ? k : [k]), z.array(z.coerce.number().int().positive().max(2147483647)).max(KATILIMCI_EN_COK)),
+  // Değiştirilen toplantı kendisiyle çakışmaz.
+  toplanti: z.coerce.number().int().positive().max(2147483647).optional(),
+}).refine((g) => Date.parse(g.bitis) > Date.parse(g.baslangic), { path: ['bitis'], error: 'Bitiş başlangıçtan sonra olmalı.' })
+  // Toplantı tek günlüktür; geniş aralıkla kişinin aylık doluluğu okunmasın.
+  .refine((g) => tesisGunu(Date.parse(g.baslangic)) === tesisGunu(Date.parse(g.bitis)), { path: ['bitis'], error: 'Başlangıç ve bitiş aynı gün olmalı.' });
+export const cakismaCevabi = z.object({
+  cakismalar: z.array(z.object({ tur: z.enum(['kisi', 'yer']), ad: z.string(), baslangic: zamanSemasi, bitis: zamanSemasi })),
+});
+export type CakismaCevabi = z.output<typeof cakismaCevabi>;
 export const toplantiListeSorgusu = z.object({ kapsam: z.enum(TOPLANTI_KAPSAMLARI).prefault('yaklasan') });
 export const konuAramaSorgusu = z.object({
   tur: z.enum(ILGILI_KAYIT_TURLERI),
@@ -162,8 +178,10 @@ export const aksiyonSemasi = z.object({
   sonTarih: tarihSemasi,
   gundemSira: z.number().int().nullable(),
   durum: z.enum(AKSIYON_DURUMLARI),
-  // Projeli toplantıda aksiyondan açılan proje görevi; yoksa null.
-  gorev: z.object({ id: z.number().int(), durum: z.string() }).nullable(),
+  // Aksiyondan açılan görev; yoksa null. toplantidanAcilir: bitmiş görev aksiyonla birlikte yeniden açılır (projesiz görev).
+  gorev: z.object({ id: z.number().int(), durum: z.string(), toplantidanAcilir: z.boolean() }).nullable(),
+  // Okuyan "Bitti" yapabilir: düzenleme işlemi olan ya da aksiyonun sorumlusu (sunucu kararı).
+  bitirebilir: z.boolean(),
   surum: surumSemasi,
 });
 export type ToplantiAksiyonu = z.output<typeof aksiyonSemasi>;

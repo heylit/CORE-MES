@@ -1,12 +1,11 @@
 import { OZF, seviyeAdi } from '../icerik/programlar.ts';
 import { siradakiDenetim, kalanGun, onerilenAsama } from '../kurallar/denetim-takvimi.ts';
 import { WKT, haftalariKur } from '../kurallar/hafta.ts';
-import { kalibrasyonIstatistigi } from '../kurallar/kalibrasyon.ts';
 import { kysIstatistigi } from '../kurallar/kys.ts';
 import { ozNotu, ozSonrakiVade, turPuani } from '../kurallar/oz.ts';
 import { aktifSorular, grupYuzdesi, kapananlar, type KuralBaglami, type PuanSonucu } from '../kurallar/puan.ts';
 import { gunEkle, gunFarki, isoTarih, tarihMetni, tariheGore } from '../tarih.ts';
-import type { Cevap, Cihaz, GorunumKodu, Soru } from '../tipler.ts';
+import type { Cevap, GorunumKodu, Soru } from '../tipler.ts';
 
 // P1 ekranlarının saf hesapları (prototip quickRound, simList, vDash adımları, reportText, rubricQ). Kayda yazmaz; çağıran
 // sonucu `degistir` içinde uygular.
@@ -62,16 +61,13 @@ export interface Adim {
 }
 
 // Genel bakışın "Sıradaki adımlar" listesi (prototip vDash steps): en çok 5.
-export function siradakiAdimlar(kb: KuralBaglami, cihazlar: readonly Cihaz[], r: PuanSonucu): Adim[] {
+export function siradakiAdimlar(kb: KuralBaglami, r: PuanSonucu): Adim[] {
   const adimlar: Adim[] = [];
   const w = kb.calisma;
   const o = w.oz;
   const vade = ozSonrakiVade(o);
   const kys = kysIstatistigi(kb.profil, kb.program);
-  const kal = kalibrasyonIstatistigi(cihazlar);
   const dm = kapananlar(kb);
-  if (kal.gec) adimlar.push({ t: `Kalibrasyon: ${String(kal.gec)} cihaz gecikmiş veya kaydı yok`, s: 'Bu cihazlarla yapılan ölçümler geçerli sayılmaz', ic: 'ruler', go: 'kalib', risk: true });
-  else if (kal.yak) adimlar.push({ t: `Kalibrasyon: ${String(kal.yak)} cihazın süresi 30 gün içinde doluyor`, s: 'Laboratuvar randevusunu planlayın', ic: 'ruler', go: 'kalib', risk: false });
   if (kys.late) adimlar.push({ t: `KYS: ${String(kys.late)} yapı taşının gözden geçirmesi gecikti`, s: 'Kalite yönetim sistemi · yapı taşları', ic: 'layers', go: 'kys', risk: true });
   if (o.cur) adimlar.push({ t: 'Açık öz değerlendirme turunu tamamlayın', s: `${tarihMetni(o.cur.date)} · ${String(o.cur.qids.length)} soru`, ic: 'repeat', go: 'kontrol', risk: false });
   else if (vade && gunFarki(vade) <= 3) {

@@ -14,8 +14,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear();
 
 function Gorunum() {
   const d = useDenetim();
-  const { pathname } = useLocation();
-  return <p>{`gorunum:${d.gorunum} adres:${pathname}`}</p>;
+  const { pathname, search } = useLocation();
+  return <p>{`gorunum:${d.gorunum} adres:${pathname}${search}`}</p>;
 }
 
 async function kur(s: SahteSunucuSecenegi = {}) {
@@ -27,8 +27,8 @@ async function kur(s: SahteSunucuSecenegi = {}) {
       <PaletSorgusuBaglami.Provider value={palet}>{c}</PaletSorgusuBaglami.Provider>
     </SayfaKomutBaglami.Provider>
   );
-  await baglamlaAc(sar(<YardimSaglayici><DenetimKomutlari /><Gorunum /></YardimSaglayici>), 'home');
-  await screen.findByText(/^gorunum:home/);
+  await baglamlaAc(sar(<YardimSaglayici><DenetimKomutlari /><Gorunum /></YardimSaglayici>), 'eksik');
+  await screen.findByText(/^gorunum:eksik/);
   return {
     komutlar: () => (kayit.get(KAYNAK) ?? []).map((k) => k.baslik),
     oneriler: () => kayit.get(`${KAYNAK}#oneri`) ?? [],
@@ -41,7 +41,7 @@ describe('Ctrl K katkısı', () => {
     const k = await kur();
     await waitFor(() => { expect(k.komutlar()).toContain('Hızlı tur başlat'); });
     expect(k.komutlar()).toEqual(expect.arrayContaining([
-      'Yeni denetim ekle', 'Yeni cihaz ekle', 'Öz değerlendirme turu başlat', 'İç denetim başlat', 'Tüm verileri yedekle', 'Örnek firmayı aç', 'Yardım',
+      'Belge denetimi ekle', 'Yeni cihaz ekle', 'Öz değerlendirme turu başlat', 'İç denetim başlat (eski kayıt)', 'Tüm verileri yedekle', 'Örnek firmayı aç', 'Yardım',
     ]));
     expect(k.komutlar().some((b) => b.startsWith('Saha turu: '))).toBe(true);
   });
@@ -59,10 +59,10 @@ describe('Ctrl K katkısı', () => {
     const k = await kur({ aletler: [] });
     expect(k.oneriler()).toHaveLength(0);
     k.yaz('takv');
-    await waitFor(() => { expect(k.oneriler().map((o) => o.baslik)).toContain('Takvim'); });
+    await waitFor(() => { expect(k.oneriler().map((o) => o.baslik)).toContain('Takvim, eski kayıt'); });
     expect(k.oneriler().every((o) => o.oneri === true)).toBe(true);
-    act(() => { k.oneriler().find((o) => o.baslik === 'Takvim')?.calistir(); });
-    expect(await screen.findByText('gorunum:home adres:/denetim-hazirlik/yeni/takvim')).toBeTruthy();
+    act(() => { k.oneriler().find((o) => o.baslik === 'Takvim, eski kayıt')?.calistir(); });
+    expect(await screen.findByText('gorunum:eksik adres:/denetim-hazirlik/yeni/takvim')).toBeTruthy();
     k.yaz('pukö');
     await waitFor(() => { expect(k.oneriler().map((o) => o.baslik)).toEqual(['PUKÖ']); });
     act(() => { k.oneriler()[0]?.calistir(); });
@@ -74,14 +74,14 @@ describe('Ctrl K katkısı', () => {
 });
 
 describe('Ctrl K veri önerileri', () => {
-  it('soru, cihaz ve doküman önerir; cihaz Kalibrasyon görünümünü o cihazla süzer', async () => {
+  it('soru, cihaz ve doküman önerir; cihaz Ölçü Aletleri sayfasını o cihazla açar', async () => {
     const alet = { id: 'a1', no: 'DN-77', ad: 'Deneme mastarı', yer: 'Deneme alanı', aralik: '', periyotGun: 360, per: 12, last: '', nx: '', st: 'aktif' as const, res: '' as const, cert: '', hist: [] };
     const k = await kur({ aletler: [alet] });
     k.yaz('dn-77');
     await waitFor(() => { expect(k.oneriler().map((o) => o.baslik)).toEqual(['DN-77 · Deneme mastarı']); });
     expect(k.oneriler()[0]?.aciklama).toMatch(/^Cihazlar · Deneme alanı/);
     act(() => { k.oneriler()[0]?.calistir(); });
-    expect(await screen.findByText(/adres:\/denetim-hazirlik\/yeni\/kalibrasyon$/)).toBeTruthy();
+    expect(await screen.findByText(/adres:\/kalibrasyon\?alet=a1$/)).toBeTruthy();
     k.yaz('ilgili taraflar');
     await waitFor(() => { expect(k.oneriler().some((o) => o.aciklama?.startsWith('Sorular · '))).toBe(true); });
     k.yaz('el kitabı');

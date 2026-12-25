@@ -13,6 +13,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -167,12 +168,14 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
       [{ kisi_id: kalite1.id, metin: `${g.ad} · Neden: Ölçü raporu eksik`, yol: `/proje-gorevlerim/${g.id}` }],
     );
     assert.equal(await okunmamis(operator1.id, 'projeler.gorev-kontrol-bekliyor'), 0, 'geri gönderince kontrol bildirimi kapanır');
+    assert.deepEqual(await onayKarari(vt(), 'projeler.gorev-kontrol-bekliyor', g.id), ['reddedildi', operator1.id, null]);
 
     await basarili(kalite1, g.id, 'bitir');
     const onay = await basarili(operator2, g.id, 'onayla');
     assert.deepEqual([onay.gorev.durum, onay.gorev.onaylandi, onay.gorev.ilerleme], ['bitti', true, 100]);
     assert.deepEqual(await olaylar(g.id), ['ustlen', 'basla', 'bitti', 'geri', 'bitti', 'onay']);
     assert.equal(await okunmamis(operator1.id, 'projeler.gorev-kontrol-bekliyor'), 0);
+    assert.deepEqual(await onayKarari(vt(), 'projeler.gorev-kontrol-bekliyor', g.id), ['onaylandi', operator2.id, null]);
     assert.equal(await okunmamis(kalite1.id, 'projeler.gorev-onaylandi'), 1, '3478: bitiren onayı öğrenir');
     assert.equal(await okunmamis(operator2.id, 'projeler.gorev-onaylandi'), 0, 'onaylayan kendi kararını almaz');
     assert.equal((await komut(kalite1, g.id, 'bitir')).statusCode, 400, 'biten görev yeniden bitmez');
@@ -201,6 +204,25 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     await basarili(kalite1, h.id, 'bitir');
     assert.equal((await komut(operator1, h.id, 'onayla')).statusCode, 403, 'süre dolmadan yedek onaylamaz');
     await basarili(kalite2, h.id, 'onayla');
+  });
+
+  test('PRJ-58 yapan ile kontrol eden aynı kişi olamaz (yedeği yoksa ya da yedeği de kendisiyse); eskiden böyle kalan görev düzenlenebilir', async () => {
+    const p = await projeAc();
+    const kendi = { sorumluKisiId: kalite1.id, kontrolKisiId: kalite1.id };
+    const govdesi = { ad: 'ORN görev', planBaslangic: '2026-12-01', planBitis: '2026-12-02' };
+    const ret = await gonder(planlama, `/projeler/${p}/gorevler`, { ...govdesi, ...kendi });
+    assert.equal(ret.statusCode, 400, ret.body);
+    assert.match(ret.body, /kendi işini onaylayamaz/);
+    assert.equal((await gonder(planlama, `/projeler/${p}/gorevler`, { ...govdesi, ...kendi, yedekKontrolKisiId: kalite1.id })).statusCode, 400);
+
+    const g = await gorevAc(p, { sorumluKisiId: kalite1.id, kontrolKisiId: kalite2.id });
+    const guncelle = (ek: Record<string, unknown>, surum: number) => gonder(planlama, `/projeler/gorevler/${g.id}/guncelle`, {
+      ...govdesi, sorumluKisiId: kalite1.id, gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak', surum, ...ek,
+    });
+    assert.equal((await guncelle({ kontrolKisiId: kalite1.id }, g.surum)).statusCode, 400, 'düzenlemede de kurulmaz');
+    await vt().sorgu('UPDATE projeler_gorev SET kontrol_kisi_id = $2 WHERE id = $1', [g.id, kalite1.id]);
+    const eski = await guncelle({ kontrolKisiId: kalite1.id, planBitis: '2026-12-09' }, g.surum);
+    assert.equal(eski.statusCode, 200, eski.body);
   });
 
   test('dört göz (K2): düzenleme kontrollü görevi bitiremez ve kontrole sokamaz; kontrolsüz görev kontrole geçmez', async () => {
@@ -412,6 +434,7 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     assert.equal(await okunmamis(baskaKontrolcu.id, 'projeler.gorev-kontrol-bekliyor'), 0, 'kontrol bildirimi yalnız kayıttaki kontrol edene');
     await basarili(planlama, k.id, 'iptal', { gerekce: 'Plan değişti' });
     assert.equal(await okunmamis(kalite2.id, 'projeler.gorev-kontrol-bekliyor'), bekleyen - 1, 'kontrol bildirimi kapandı');
+    assert.deepEqual(await onayKarari(vt(), 'projeler.gorev-kontrol-bekliyor', k.id), ['geri-cekildi', planlama.id, null]);
     assert.equal((await komut(kalite2, k.id, 'onayla')).statusCode, 400, 'iptal görev onaylanmaz');
     // Bitmiş görev iptal edilmez.
     const b = await gorevAc(p, { sorumluKisiId: kalite1.id });

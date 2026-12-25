@@ -1,34 +1,27 @@
-import { expect, tasmaOlc, test, type Ag } from './ortak.ts';
+import { expect, tasmaOlc, test } from './ortak.ts';
 
 // Denetim Hazırlığı ekranı (199 b, 1392 a). Her parça yalnız kendi `test.describe` bloğuna yazar (PARCA-SOZLESMESI); iskelet Y0'ındır.
 // Ekran menünün kökünde açılır ve sayfa yetkisi olan her role açıktır; yönetici dışı hesaplar en altta.
 test.use({ hesap: 'ornek.yonetici' });
 
-// Testler aynı kaydı aynı anda açar; araya giren yazma 409 alır, ekran birleştirip yeniden yazar (4902). Yalnız o cevap hata sayılmaz.
-const hatalar = (ag: Ag): string[] => {
-  const araya = ag.hatalar.filter((h) => h === '409 POST /api/denetim-hazirlik/belge/yaz').length;
-  let konsol = araya;
-  return ag.hatalar.filter((h) => !h.startsWith('409 POST /api/denetim-hazirlik/belge/yaz') && !(h.startsWith('konsol:') && h.includes('status of 409') && konsol-- > 0));
-};
-
 test.describe('Y0 iskelet', () => {
   test('bölümler açılır, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
-    await ac('/denetim-hazirlik/yeni/bugun');
+    await ac('/denetim-hazirlik/yeni/eksikler');
     const bolumler = page.getByRole('tablist', { name: 'Bölümler' });
     await expect(bolumler).toBeVisible();
-    for (const ad of ['Denetimler', 'KYS', 'İç denetim', 'Kalibrasyon', 'Takvim', 'Performans', 'Ayarlar', 'Bugün']) {
+    for (const ad of ['İç denetim', 'Belge denetimleri', 'Eski kayıtlar', 'Eksikler']) {
       await bolumler.getByRole('tab', { name: ad }).click();
       await expect(bolumler.getByRole('tab', { name: ad, selected: true })).toBeVisible();
       expect((await tasmaOlc(page)).belge, `${ad}: yatay taşma`).toBeLessThanOrEqual(0);
     }
-    expect(hatalar(ag)).toEqual([]);
+    expect(ag.hatalar).toEqual([]);
   });
 });
 
-test.describe('P1 bugun ve program', () => {
+test.describe('P1 eski hazırlık kayıtları', () => {
   // Her genişlik projesinde (360, 768, 1280) P1 görünümleri açılır, içerik çizilir, sayfa yatay taşmaz.
   const GORUNUMLER: readonly [string, RegExp][] = [
-    ['bugun', /Yapılacaklar/], ['genel-bakis', /Sıradaki adımlar/], ['simulasyon', /Puanınız/], ['oz-degerlendirme', /Kapsama/],
+    ['genel-bakis', /Sıradaki adımlar/], ['simulasyon', /Puanınız/], ['oz-degerlendirme', /Kapsama/],
     ['haftalik-program', /Uçtan uca iz sürme/], ['mulakat-kartlari', /İlerleme/], ['aksiyonlar', /Rapor|Aksiyon planı/], ['rehber', /Bulgu nasıl yazılır/],
   ];
   test('P1 görünümleri açılır, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
@@ -38,7 +31,7 @@ test.describe('P1 bugun ve program', () => {
       await expect(page.getByRole('main').getByText(metin).first(), `${yol}: içerik`).toBeVisible();
       expect((await tasmaOlc(page)).belge, `${yol}: yatay taşma`).toBeLessThanOrEqual(0);
     }
-    expect(hatalar(ag)).toEqual([]);
+    expect(ag.hatalar).toEqual([]);
   });
 
   test('simülasyonda puan ölçeği beş seçenekle çizilir', async ({ page, ac }) => {
@@ -66,48 +59,40 @@ test.describe('P2 KYS', () => {
       await expect(tur.getByRole('tab', { name: ad, selected: true })).toBeVisible();
       expect((await tasmaOlc(page)).belge, `${ad}: yatay taşma`).toBeLessThanOrEqual(0);
     }
-    expect(hatalar(ag)).toEqual([]);
+    expect(ag.hatalar).toEqual([]);
   });
 });
 
-test.describe('P3 ic denetim, takvim, performans, kalibrasyon, ayarlar', () => {
-  test('beş ekran açılır, sayfa yatay taşmaz; yıkıcı ayarlar yöneticide görünür', async ({ page, ag, ac }) => {
-    const ekranlar = [['ic-denetim', 'İç denetim'], ['takvim', 'Takvim'], ['performans', 'Performans'], ['kalibrasyon', 'Kalibrasyon'], ['ayarlar', 'Ayarlar']] as const;
+test.describe('P3 eski iç denetim, takvim, performans, ayarlar', () => {
+  test('dört ekran salt okunur açılır, sayfa yatay taşmaz; yazan düğme ve yıkıcı ayar yöneticide de yoktur', async ({ page, ag, ac }) => {
+    const ekranlar = [['ic-denetim', 'İç denetim'], ['takvim', 'Takvim'], ['performans', 'Performans'], ['ayarlar', 'Ayarlar']] as const;
     for (const [yol, sekme] of ekranlar) {
       await ac(`/denetim-hazirlik/yeni/${yol}`);
-      await expect(page.getByRole('tablist', { name: 'Bölümler' }).getByRole('tab', { name: sekme, selected: true })).toBeVisible();
+      await expect(page.getByRole('tablist', { name: 'Eski kayıt bölümleri' }).getByRole('tab', { name: sekme, selected: true })).toBeVisible();
+      await expect(page.getByText('Eski kayıt yalnız okunur.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^(Yeni denetim|Sonucu gir|Otomatik planla|Kaydet)$/ })).toHaveCount(0);
       expect((await tasmaOlc(page)).belge, `${yol}: yatay taşma`).toBeLessThanOrEqual(0);
     }
-    await expect(page.getByRole('heading', { name: 'Sıfırlama' })).toBeVisible();
-    expect(hatalar(ag)).toEqual([]);
-  });
-});
-
-// Ölçü aletlerinin ana yeri Ölçü Aletleri sayfasıdır (3002 a); bölümün adı Kalibrasyon kalır.
-test.describe('3002 Kalibrasyon bölümü Ölçü Aletleri sayfasını gösterir', () => {
-  test('bölüm adı Kalibrasyon; satırdaki bağlantı Ölçü Aletleri sayfasına götürür', async ({ page, ag, ac }) => {
-    await ac('/denetim-hazirlik/yeni/kalibrasyon');
-    await expect(page.getByRole('tablist', { name: 'Bölümler' }).getByRole('tab', { name: 'Kalibrasyon', selected: true })).toBeVisible();
-    // Örnek veride cihaz vardır: satırdaki bağlantı Ölçü Aletleri'ni açar.
-    await page.getByRole('link', { name: "Ölçü Aletleri'nde aç" }).first().click();
-    await expect(page).toHaveURL(/\/kalibrasyon$/);
+    await expect(page.getByRole('heading', { name: 'Sıfırlama' })).toHaveCount(0);
     expect(ag.yazmalar).toEqual([]);
-    expect(hatalar(ag)).toEqual([]);
+    expect(ag.hatalar).toEqual([]);
   });
 });
 
 test.describe('1418 eski adres ve yardım', () => {
-  test('menünün kökü Bugün\'ü açar; eski görünüm parçası yeni adrese gider; yardım ? ile açılır', async ({ page, ag, ac }) => {
+  test('menünün kökü Eksikler\'i açar; eski Kalibrasyon adresi Ölçü Aletleri sayfasına gider; yardım ? ile açılır', async ({ page, ag, ac }) => {
     await ac('/denetim-hazirlik');
-    await expect(page.getByRole('tablist', { name: 'Bölümler' }).getByRole('tab', { name: 'Bugün', selected: true })).toBeVisible();
+    await expect(page.getByRole('tablist', { name: 'Bölümler' }).getByRole('tab', { name: 'Eksikler', selected: true })).toBeVisible();
     await expect(page).toHaveURL(/\/denetim-hazirlik$/);
     await page.keyboard.press('?');
-    await expect(page.getByRole('dialog', { name: 'Yardım: Bugün' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Yardım: Eksikler' })).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await page.keyboard.press('Escape');
     await ac('/denetim-hazirlik#kalib');
-    await expect(page).toHaveURL(/\/denetim-hazirlik\/yeni\/kalibrasyon$/);
-    expect(hatalar(ag)).toEqual([]);
+    await expect(page).toHaveURL(/\/kalibrasyon$/);
+    await ac('/denetim-hazirlik/yeni/kalibrasyon');
+    await expect(page).toHaveURL(/\/kalibrasyon$/);
+    expect(ag.hatalar).toEqual([]);
   });
 });
 
@@ -121,7 +106,7 @@ test.describe('1418 yönetici dışı rol: kalite', () => {
     await expect(page.getByRole('heading', { name: 'Firma ve denetim bilgileri' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Sıfırlama' })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    expect(hatalar(ag)).toEqual([]);
+    expect(ag.hatalar).toEqual([]);
   });
 });
 
@@ -131,6 +116,6 @@ test.describe('1418 yönetici dışı rol: planlama', () => {
     await ac('/denetim-hazirlik');
     await expect(page.getByRole('tablist', { name: 'Bölümler' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Hızlı tur/ })).toHaveCount(0);
-    expect(hatalar(ag)).toEqual([]);
+    expect(ag.hatalar).toEqual([]);
   });
 });

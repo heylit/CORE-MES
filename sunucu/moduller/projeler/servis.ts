@@ -14,7 +14,7 @@ import type {
   ProjeListesiSuzgeci, ProjeOlusturVerisi, ProjeSiparisEkleGovdesi, ProjeSiparisKalemleriCevabi, ProjeYonetimiCevabi, SiparistenProjeVerisi, Statu, StatuKaydi, StatuListesiCevabi, StatuTonu,
   StatuYazVerisi, TopluGorevIptalCevabi, TopluGorevIptalGovdesi, AdimEkleGovdesi, AdimIsaretleGovdesi, ApqpKanitVerisi, NotEkleGovdesi, KanitBaglaGovdesi, GorevKaniti,
 } from '#paylasilan/sozlesme/projeler.ts';
-import { GENEL_PROJE_EKI, MUSTERI_FIRMASI_ZORUNLU, MUSTERI_KATEGORISI, PROJE_KODU_BICIMI, type ProjeKategorisi } from '#paylasilan/sozlesme/projeler.ts';
+import { ACIK_GOREVLER_DEGISTI, GENEL_PROJE_EKI, IPTAL_GEREKCE_EN_AZ, MUSTERI_FIRMASI_ZORUNLU, MUSTERI_KATEGORISI, PROJE_KODU_BICIMI, type ProjeKategorisi } from '#paylasilan/sozlesme/projeler.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import { firmaKoduSecimi, numaraAl, sabitNumara } from '../ayarlar/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
@@ -26,9 +26,9 @@ import { projeTeklifSonuclari, siparisAyrintisi, siparisKilitliAyrinti, siparisL
 import {
   FIRMA_YOK, GOREV_YOK, SIPARISSIZ_BAGLANMAZ, acilisBitisi, bitisBaglaReddi, KILOMETRE_TASI_YOK, KOD_KULLANILIYOR, ONCEKI_DONGU, PROJE_ARSIVDE_DEGIL, PROJE_YOK, STATU_YOK, aramaKalibi, butce, firmaReddi,
   YENIDEN_ACILDI, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
-  tabanReddi, yenidenAcmaMi, yenidenAcmaReddi, KOD_KALIBI_GECERSIZ, genelVarIletisi, projeOneki,
+  KAPANISTA_GOREV_DEGISTI, acikGorevDamgasi, acikGorevReddi, kapaliMi, tamamlaniyorMu, tabanReddi, yenidenAcmaMi, yenidenAcmaReddi, KOD_KALIBI_GECERSIZ, genelVarIletisi, projeOneki,
   BASKASI_USTLENDI, KENDI_ISIN, KONTROLUN_DEGIL, SABLON_KAPALI, SABLON_YOK, SANA_ATANMADI, USTLENILEMEZ, baslaReddi, bitirSonucu, duzenlemeDurumReddi,
-  cevirReddi, gorevAtamasiCoz, gorevIzinleri, kabulSonu, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
+  cevirReddi, gorevAtamasiCoz, gorevIzinleri, kabulSonu, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kendiKontroluMu, KENDI_KONTROLU, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
   icerikReddi, kanitKaydi, kanitReddi, enGecTermin, siparisCikarReddi, siparisEkleReddi,
   APQP_BAGSIZ, APQP_SATIRI_GOREVLI, APQP_SATIRI_YOK, TESLIMAT_TANIMLARI, apqpBelgeReddi, apqpTeslimatBilinir,
@@ -39,6 +39,7 @@ import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
 import { bagliBitisiYansit, emreBagliSatirlar, emreBagliSatirlarOku } from './siparis-baglari.ts';
 import { projeAcildiBildir, projeDegistiBildir } from './proje-olaylari.ts';
 import * as sorgular from './sorgular.ts';
+import { toplantiGoreviBildir } from './toplanti-gorevi-olayi.ts';
 import type { GorevSatiri, ProjeSatiri, SablonKalemiSatiri, SablonSatiri, StatuKaydiSatiri, StatuSatiri } from './sorgular.ts';
 
 const KISITLAR = {
@@ -136,9 +137,19 @@ export async function projeKoduVer(db: Db, kategori: ProjeKategorisi, firmaId: n
 }
 
 export async function projeDuzenle(db: Db, kisiId: number, id: number, g: ProjeGuncelleVerisi, maliyetGorur: boolean): Promise<Proje> {
+  // Görev önce, proje sonra kilitlenir: görev komutları da bu sırayı izler (akisaHazirla), ters sıra birbirini bekletirdi.
+  const acikGorevler = g.durum === 'tamamlandi' ? await sorgular.acikGorevlerKilitli(db, id) : [];
   // Satır kilitlenir: eşzamanlı düzenlemede firma denetimi güncel bağa göre yapılır.
   const mevcut = await sorgular.projeFirmasi(db, id);
   if (mevcut === null) throw bulunamadi(PROJE_YOK);
+  const tamamlaniyor = tamamlaniyorMu(mevcut.durum, g.durum);
+  if (tamamlaniyor) {
+    const acik = acikGorevReddi(acikGorevler.length, g.acikGorevIptalGerekcesi, IPTAL_GEREKCE_EN_AZ);
+    if (acik !== null) throw dogrulama(acik, 'acikGorevIptalGerekcesi');
+    const gorulen = acikGorevler.length === 0 || g.acikGorevDamgasi === acikGorevDamgasi(acikGorevler.map((x) => x.id));
+    // İki kilit arasında eklenen görev de kapanışa sessizce karışmaz.
+    if (!gorulen || (await sorgular.acikGorevSay(db, id)) !== acikGorevler.length) throw cakisma(KAPANISTA_GOREV_DEGISTI, { neden: ACIK_GOREVLER_DEGISTI });
+  }
   const sabit = siparisFirmasiReddi(mevcut.siparis_id, mevcut.firma_id, g.firmaId);
   if (sabit !== null) throw dogrulama(sabit, 'firmaId');
   const acma = yenidenAcmaReddi(mevcut.durum, g.durum, g.yenidenAcmaGerekcesi);
@@ -156,6 +167,8 @@ export async function projeDuzenle(db: Db, kisiId: number, id: number, g: ProjeG
     varMi: () => sorgular.projeVarMi(db, id),
     bulunamadiIletisi: PROJE_YOK,
   }));
+  // Kapanışın sonucudur: kişinin göremediği görev de iptal olur (açık bırakılsa da listelerden düşerdi), sayısı ekranda yazılır.
+  if (tamamlaniyor) for (const x of acikGorevler) await gorevIptalUygula(db, kisiId, x.id, x.surum, g.acikGorevIptalGerekcesi ?? '');
   // Serbest statü ayarından bağımsızdır: kayıt sistemin yazdığı izdir, kişi ve zaman sunucudan.
   if (yenidenAcmaMi(mevcut.durum, g.durum)) {
     await sorgular.statuKaydiEkle(db, id, { statuId: null, metin: YENIDEN_ACILDI, not: g.yenidenAcmaGerekcesi }, kisiId);
@@ -431,9 +444,11 @@ export async function projeYonetimi(db: Db, kullanici: Kullanici, projeId: numbe
   const adimlar = await sorgular.adimSayilari(db, gorevSatirlari.map((g) => g.id));
   const gorevler = gorevSatirlari.map((g) => gorevCevir(g, { kisiler: adlar, roller, adimlar }));
   const ilerleme = projeIlerlemesi(butunGorevler.map((g) => ({ durum: g.durum, ilerleme: g.ilerleme, planBaslangic: g.plan_baslangic, planBitis: g.plan_bitis })));
+  const acikIdler = butunGorevler.filter((g) => !kapaliMi(g.durum)).map((g) => g.id);
   return {
     statu: gecmis[0] === undefined ? null : guncelStatu(gecmis[0]),
     statuGecmisi, kilometreTaslari, gorevler, ilerleme, gizliGorevVar: gorevSatirlari.length < butunGorevler.length,
+    acikGorevSayisi: acikIdler.length, acikGorevDamgasi: acikGorevDamgasi(acikIdler),
     statuler: etkinler.map(statuCevir), serbestStatu: ayar.serbestStatu,
   };
 }
@@ -502,6 +517,7 @@ export async function gorevEkle(db: Db, kullanici: Kullanici, projeId: number, g
   await projeKilitle(db, projeId, true);
   // 4205 D3: APQP satırına bağlı görev yalnız APQP'si açık projede ve bilinen satıra verilir; satırın ikinci etkin görevi 409 (dizin).
   if (g.apqpTeslimat !== null && (!apqpTeslimatBilinir(g.apqpTeslimat) || !(await sorgular.apqpVarMi(db, projeId)))) throw dogrulama(APQP_SATIRI_YOK, 'apqpTeslimat');
+  if (kendiKontroluMu(g)) throw dogrulama(KENDI_KONTROLU, 'kontrolKisiId');
   const id = await kisitKorumali(YONETIM_KISITLARI, () => sorgular.gorevEkle(db, projeId, g, kisiId));
   await atamaBildir(db, projeId, [{ sorumluKisiId: g.sorumluKisiId, yapanRolId: g.yapanRolId }], kisiId, id);
   return projeYonetimi(db, kullanici, projeId);
@@ -524,6 +540,12 @@ export async function gorevDuzenle(db: Db, kullanici: Kullanici, id: number, g: 
     yedekKontrolKisiId: mevcut.yedek_kontrol_kisi_id, yedekKontrolRolId: mevcut.yedek_kontrol_rol_id,
   }, g);
   if (atamaReddi !== null) throw cakisma(atamaReddi);
+  // Eski kayıt zaten böyleyse öteki alanların düzenlenmesi kilitlenmez; yalnız atama böyle kurulurken durdurulur.
+  const oncedenKendi = kendiKontroluMu({
+    sorumluKisiId: mevcut.sorumlu_kisi_id, kontrolKisiId: mevcut.kontrol_kisi_id,
+    yedekKontrolKisiId: mevcut.yedek_kontrol_kisi_id, yedekKontrolRolId: mevcut.yedek_kontrol_rol_id,
+  });
+  if (kendiKontroluMu(g) && !oncedenKendi) throw dogrulama(KENDI_KONTROLU, 'kontrolKisiId');
   const durumReddi = duzenlemeDurumReddi(mevcut.durum, g.durum, kontrollu);
   if (durumReddi !== null) throw dogrulama(durumReddi, 'durum');
   if (g.oncekiGorevId !== null) {
@@ -547,6 +569,7 @@ export async function gorevDuzenle(db: Db, kullanici: Kullanici, id: number, g: 
     varMi: () => sorgular.gorevVarMi(db, id),
     bulunamadiIletisi: GOREV_YOK,
   }));
+  await toplantiGoreviBildir(db, id, mevcut.durum, g.durum);
   if (g.durum !== 'yapilacak' && g.durum !== 'suruyor' && g.durum !== 'bekliyor') {
     await kademeBildirimleriniKapat(db, id);
     if (g.durum === 'iptal') await atamaKapat(db, id);
@@ -635,21 +658,24 @@ export async function gorevBasla(db: Db, kullanici: Kullanici, gorevId: number, 
   return gorevAyrintisi(db, kullanici, gorevId);
 }
 
+export async function kanitVeBelgeReddi(db: Db, g: GorevSatiri): Promise<string | null> {
+  return kanitReddi(g.kanit_zorunlu, (await kanitTutamagi.bagliDosyalar(db, kanitKaydi(g.id))).length) ?? apqpBelgeReddi(g);
+}
+
 export async function gorevBitir(db: Db, kullanici: Kullanici, gorevId: number, g: GorevKomutuGovdesi): Promise<GorevAyrintisiCevabi> {
   const { g: mevcut, k } = await akisaHazirla(db, kullanici, gorevId);
   const sonuc = bitirSonucu(atamasi(mevcut), k);
   if ('ileti' in sonuc) throw reddet(sonuc.ileti);
   // 3458: görev kilitliyken kanıt sayılır (kaldırma yarışı kapalı); açık adımlar bitirenin adına işaretlenir (Risk K1).
-  const kanitRet = kanitReddi(mevcut.kanit_zorunlu, (await kanitTutamagi.bagliDosyalar(db, kanitKaydi(gorevId))).length);
-  if (kanitRet !== null) throw dogrulama(kanitRet);
-  const belgeRet = apqpBelgeReddi(mevcut);
-  if (belgeRet !== null) throw dogrulama(belgeRet);
+  const eksik = await kanitVeBelgeReddi(db, mevcut);
+  if (eksik !== null) throw dogrulama(eksik);
   await sorgular.acikAdimlariIsaretle(db, gorevId, k.kisiId);
   const adimli = ((await sorgular.adimSayilari(db, [gorevId])).get(gorevId)?.toplam ?? 0) > 0;
   await akisYaz(db, gorevId, () => sorgular.gorevBitir(db, gorevId, sonuc.durum, k.kisiId, g.surum, adimli ? 100 : null));
   await sorgular.gorevOlayiEkle(db, gorevId, 'bitti', k.kisiId, null);
   await kademeBildirimleriniKapat(db, gorevId);
   if (sonuc.durum === 'kontrolde') await kontrolBildir(db, mevcut, k.kisiId);
+  await toplantiGoreviBildir(db, gorevId, mevcut.durum, sonuc.durum);
   return gorevAyrintisi(db, kullanici, gorevId);
 }
 
@@ -665,7 +691,8 @@ export async function gorevOnayla(db: Db, kullanici: Kullanici, gorevId: number,
   const { g: mevcut, k } = await kontrolHazirla(db, kullanici, gorevId);
   await akisYaz(db, gorevId, () => sorgular.gorevOnayla(db, gorevId, k.kisiId, g.surum));
   await sorgular.gorevOlayiEkle(db, gorevId, 'onay', k.kisiId, null);
-  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId) });
+  await toplantiGoreviBildir(db, gorevId, mevcut.durum, 'bitti');
+  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId), karar: { sonuc: 'onaylandi', kisiId: k.kisiId } });
   // 3478: onaylanan görevi bitiren haber alır (olay varsayılan kapalı).
   const bitiren = (await sorgular.sonBitirenler(db, [gorevId])).get(gorevId)?.kisiId ?? null;
   if (bitiren !== null) {
@@ -682,7 +709,7 @@ export async function gorevGeriGonder(db: Db, kullanici: Kullanici, gorevId: num
   const { g: mevcut, k } = await kontrolHazirla(db, kullanici, gorevId);
   await akisYaz(db, gorevId, () => sorgular.gorevGeriGonder(db, gorevId, k.kisiId, g.surum));
   await sorgular.gorevOlayiEkle(db, gorevId, 'geri', k.kisiId, g.gerekce);
-  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId) });
+  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId), karar: { sonuc: 'reddedildi', kisiId: k.kisiId } });
   await atamaBildir(db, mevcut.proje_id, [{ sorumluKisiId: mevcut.sorumlu_kisi_id, yapanRolId: null }], k.kisiId, gorevId);
   // 5046: "görev atandı" sorumluya işi döndürür; nedenini görevi bitiren öğrenir (role atanmış görevde de).
   const bitiren = (await sorgular.sonBitirenler(db, [gorevId])).get(gorevId)?.kisiId ?? null;
@@ -730,9 +757,13 @@ async function gorevIptalYaz(db: Db, kullanici: Kullanici, gorevId: number, suru
   if (!(await gorunenler(db, kullanici, [mevcut])).has(gorevId)) throw bulunamadi(GOREV_YOK);
   const ret = iptalReddi(mevcut.durum);
   if (ret !== null) throw dogrulama(ret);
-  await akisYaz(db, gorevId, () => sorgular.gorevIptal(db, gorevId, kullanici.id, surum));
-  await sorgular.gorevOlayiEkle(db, gorevId, 'iptal', kullanici.id, gerekce);
-  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId) });
+  await gorevIptalUygula(db, kullanici.id, gorevId, surum, gerekce);
+}
+
+async function gorevIptalUygula(db: Db, kisiId: number, gorevId: number, surum: number, gerekce: string): Promise<void> {
+  await akisYaz(db, gorevId, () => sorgular.gorevIptal(db, gorevId, kisiId, surum));
+  await sorgular.gorevOlayiEkle(db, gorevId, 'iptal', kisiId, gerekce);
+  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId), karar: { sonuc: 'geri-cekildi', kisiId } });
   await atamaKapat(db, gorevId);
   await kademeBildirimleriniKapat(db, gorevId);
 }

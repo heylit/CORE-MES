@@ -6,8 +6,52 @@ import type { GorunumKodu } from '../tipler.ts';
 // a: ne işe yarar; s: nasıl kullanılır; e: örnek ("rubric" puanlama örneğini gösterir); m: sık yapılan hata.
 export interface SayfaYardimi { a: string; s: readonly string[]; e: string; m: string }
 
-// Bugün'ün kendi yardımı yoktur; yardımı olmayan görünüm Genel bakış'ın yardımını gösterir (prototip HELP[v]||HELP.dash).
-export const SAYFA_YARDIMI: Partial<Record<GorunumKodu, SayfaYardimi>> = {
+export const SAYFA_YARDIMI: Readonly<Record<GorunumKodu, SayfaYardimi>> = {
+  eksik: {
+    a: 'Denetçi bugün gelse hangi kayıtların eksik olduğunu gösterir. Ölçü aletleri, kalite kayıtları, tedarikçi değerlendirmeleri ve denetim planından okunur.',
+    s: [
+      'Üstteki düğmelerden belgeyi seçin; ortak maddeler her belgede görünür.',
+      'Eksik satırındaki kayda ya da sayfa düğmesine basın, kaydı kendi sayfasında düzeltin.',
+      'Listeye dönün; kayıt düzeldiyse satır kalkmıştır.',
+      'Denetimden önce "Programdan görülemeyenler" başlığını açıp konulara elle bakın.',
+    ],
+    e: 'Kalibrasyon süresi geçen alet "Eksik" satırında numarasıyla görünür. Yeni kalibrasyon kaydı girilince satır kalkar.',
+    m: 'Boş listeyi "her şey tamam" saymak. Program yalnız kendi kayıtlarını görür.',
+  },
+  icy: {
+    a: 'İç denetim burada planlanır, telefonda ya da bilgisayarda soru soru cevaplanır ve bitirilir.',
+    s: [
+      '"Denetim planla" ile bölümü, soru listesini, denetçiyi ve tarihi seçin.',
+      '"Başlat" deyin; her soruda sonuca dokunun. "Uygun" tek dokunuşla kaydedilir ve sıradaki soru gelir.',
+      '"Uygun değil" için ne görüldüğünü, sorumluyu, takip tarihini ve seviyeyi yazın; kaydedince fotoğraf ekleyin.',
+      '"Ara ver" ile çıkın; kaydedilen cevaplar durur, "Sürdür" kaldığınız yerden açar.',
+      'Bütün sorular cevaplanınca "Denetimi bitir" deyin. Biten denetim değiştirilemez.',
+    ],
+    e: 'İki denetçi aynı denetimi ayrı telefonlarda cevaplayabilir. Aynı soruya ikisi de yazarsa ikinci kişi ilkini görür ve hangisinin kalacağını seçer.',
+    m: 'Kendi bölümünü denetlemek. Program denetlenen bölümün çalışanına cevap yazdırmaz.',
+  },
+  belge: {
+    a: 'Belge kuruluşunun ve EYDEP\'in denetim tarihleri ile onlara teslim edilecek işlerin son günleri burada durur. Eksikler ve Takvim bu tarihleri okur.',
+    s: [
+      '"Denetim ekle" ile belgeyi, denetimin adını ve tarihini girin.',
+      'Denetim bitince satırı açıp "Yapıldı" deyin ve sonucu yazın.',
+      'Kuruluşun istediği teslim için "Son gün ekle" deyin; denetim kayarsa bağlı son günler de kayar.',
+      '"Sonrakini planla" bir sonraki denetim için tarih önerir; kaydetmeden önce kuruluşunuzla doğrulayın.',
+    ],
+    e: '1. gözetim 14 Ekim\'de bitti: "Yapıldı" denir, sonuca "2 minör" yazılır, düzeltme planının son günü eklenir, 2. gözetim yaklaşık bir yıl sonrasına planlanır.',
+    m: 'Denetim bittiği hâlde "Yapıldı" dememek. Eksikler listesi sonucu girilmemiş denetimi gösterir.',
+  },
+  soru: {
+    a: 'İç denetimde sorulacak soruları listeler hâlinde tutar. Her listenin yayındaki tek sürümü vardır.',
+    s: [
+      '"Yeni liste" ile listeye ad verin; tek bölüm içinse bölümünü seçin.',
+      '"Taslağı düzenle" ile soruları yazın ya da Excel\'den yapıştırın; ayrıntı okuyla madde numarasını ve sırayı değiştirin.',
+      'Taslak hazır olunca "Yayımla" düğmesine basın.',
+      'Yayımlanan sürüm değişmez. Değişiklik için "Yeni sürüm hazırla" deyin; sorular yeni taslağa kopyalanır.',
+    ],
+    e: 'Bir sorunun madde numarası değişti: yeni sürüm hazırlanır, numara düzeltilir, yayımlanır. Eski denetimler eski soruyla okunur.',
+    m: 'Taslağı yayımlamayı unutmak. Taslak denetimde kullanılmaz.',
+  },
   dash: {
     a: 'Seçili programın denetimine ne kadar hazır olduğunuzu ve sıradaki adımları tek ekranda gösterir.',
     s: [
@@ -98,17 +142,6 @@ export const SAYFA_YARDIMI: Partial<Record<GorunumKodu, SayfaYardimi>> = {
     ],
     e: '"Kalite hedefleri" yapı taşı için doküman üreticide "Kalite hedefleri ve izleme tablosu"nu açın: süreç göstergeleriniz tabloya kendiliğinden gelir. Hedefleri gözden geçirip "Yürürlüğe al" deyince yapı taşı yeşile döner ve yol haritasındaki adım tamamlanır.',
     m: 'Doküman üretip uygulamamak. Denetçi yazılanın sahada yapılıp yapılmadığına bakar.',
-  },
-  kalib: {
-    a: 'Ölçüm cihazlarının kalibrasyon durumunu, geri sayımını ve geçmişini takip eder (ISO 9001 madde 7.1.5).',
-    s: [
-      'Cihazlar Ölçü Aletleri sayfasından salt okunur gelir; ekleme ve düzenleme orada yapılır, burada cihaz eklenmez.',
-      'Son kalibrasyon tarihi ve periyot Ölçü Aletleri sayfasında girilir; sonraki tarih hesaplanır.',
-      'Kalibrasyon yapılınca tarihi, sonucu ve sertifikayı Ölçü Aletleri sayfasında kaydedin.',
-      'Takvim görünümünden ayın planını görün; tarihleri takviminize ekleyin.',
-    ],
-    e: 'Kumpas OC-001: son kalibrasyon 10.10.2025, periyot 12 ay, yani sonraki 10.10.2026. 30 gün kala turuncu, 7 gün kala kırmızı olur. Laboratuvardan "uygun değil" gelirse cihaz kullanım dışına alınır ve son uygun kalibrasyondan beri bu cihazla ölçülen ürünler için geriye dönük değerlendirme hatırlatılır.',
-    m: 'Operatörlerin kişisel ölçü aletlerini listeye almamak. Ürün kabulünde kullanılan her cihaz takipte olmalıdır.',
   },
   takvim: {
     a: 'Tüm firmaların ve programların denetimlerini, son günlerini ve sonraki denetimleri planlar.',

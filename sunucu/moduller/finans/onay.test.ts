@@ -11,6 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 // Firmalar, hesaplar ve tutarlar uydurmadır.
 const PAROLA = 'dogru-parola-1';
@@ -433,6 +434,7 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
       assert.ok((await kuyruk(BEKLIYOR)).every((x) => x.kayitNo === null), 'talebin belge numarası yok; e-postaya tutar girmez');
       tamam(await onayla(t));
       assert.ok((await bildirimler(BEKLIYOR, t.id)).every((b) => b.yapildi), 'karar verilince bekliyor herkeste kapanır');
+      assert.deepEqual(await onayKarari(sahip(), BEKLIYOR, t.id), ['onaylandi', onayci, null], 'geçmiş kararı ve karar vereni taşır (4455)');
       assert.deepEqual((await bildirimler('finans.onaylandi', t.id)).map((b) => b.kisiId), [muhasebe], 'sonuç yalnız açana; onaylayan almaz');
 
       const r = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 4001))).talep;
@@ -440,6 +442,7 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
       const red = await bildirimler('finans.reddedildi', r.id);
       assert.deepEqual(red.map((b) => b.kisiId), [muhasebe]);
       assert.ok(red.every(temizMi), 'karar notu girmez');
+      assert.deepEqual(await onayKarari(sahip(), BEKLIYOR, r.id), ['reddedildi', onayci, null]);
       assert.ok((await kuyruk('finans.reddedildi')).every((x) => !x.baslik.includes('gizli')));
 
       // finans.onay taşıyan yönetici talep açınca kendine görev yazılmaz; öteki onaylayan alır.
@@ -450,6 +453,7 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
       const v = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 4002))).talep;
       tamam(await yaz(`/finans/onay-talepleri/${v.id}/vazgec`, { surum: v.surum }));
       assert.ok((await bildirimler(BEKLIYOR, v.id)).every((b) => b.yapildi), 'vazgeçince görev kapanır');
+      assert.deepEqual(await onayKarari(sahip(), BEKLIYOR, v.id), ['geri-cekildi', muhasebe, null]);
       assert.equal((await bildirimler('finans.onaylandi', v.id)).length + (await bildirimler('finans.reddedildi', v.id)).length, 0);
     });
 

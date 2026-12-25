@@ -6,7 +6,7 @@ import { adimBittiBildir, emirBittiBildir } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
 import { kaynaktaMuayeneKaynagi } from './is-olayi-bildirimi.ts';
 import { fasonBaglami, fasonDonenSaglami, gkkFasonuBul, karantinaGkkKarariniIsle, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
-import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, canliGidisler, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
+import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, canliGidisler, fasonMu, muayeneOnayAdetIhlali, muayeneOnaySonucu, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
@@ -137,7 +137,9 @@ export async function kaynaktaMuayeneOnayla(
   const an = await s.anAl(db);
   if (adim.durum === 'bekliyor') await s.isEmriBaslat(db, adim.id, an);
   await kontrolAdiminiBitir(db, kullanici.id, emirId, adim, g.saglam, an, () => muayeneKarariniYaz(db, kullanici.id, emirId, adim, g.saglam, g.red));
-  await bildirimKapat(db, { tur: 'uretim-emirleri.kaynakta-muayene-bekliyor', kaynakKimlik: kaynaktaMuayeneKaynagi(adim.id) });
+  await bildirimKapat(db, {
+    tur: 'uretim-emirleri.kaynakta-muayene-bekliyor', kaynakKimlik: kaynaktaMuayeneKaynagi(adim.id), karar: { sonuc: muayeneOnaySonucu(g.saglam, g.red), kisiId: kullanici.id },
+  });
   return { uretimEmriId: emirId, fasonIsEmriId: fason.id };
 }
 

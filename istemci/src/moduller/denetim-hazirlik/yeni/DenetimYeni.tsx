@@ -1,22 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
-import { DurumKutusu, Rozet, SayfaBasligi, Sekmeler, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
+import { Bant, DurumKutusu, Rozet, SayfaBasligi, Sekmeler, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import { DenetimSaglayici, useDenetim } from './baglam.tsx';
 import { Cakismalar } from './Cakismalar.tsx';
-import { ALT_BASLIK, BOLUMLER, GORUNUMLER, gorunum, PROGRAM_SEKMELERI, yoldanGorunum, type Bolum, type ProgramSekmesi } from './gorunumler.ts';
+import { ACILIS_GORUNUMU, ALT_BASLIK, BOLUMLER, ESKI_SEKMELERI, IC_DENETIM_SEKMELERI, GORUNUMLER, gorunum, PROGRAM_SEKMELERI, yoldanGorunum, type Bolum, type EskiSekmesi, type ProgramSekmesi } from './gorunumler.ts';
 import { PROGRAMLAR, PROGRAM_SIRASI } from './icerik/programlar.ts';
 import { DenetimKomutlari } from './komutlar.tsx';
-import { gecikmisSayisi } from './kurallar/bugun.ts';
 import { profilAdi } from './kurallar/profil.ts';
 import { OrnekFirmaBandi } from './ornek-firma.tsx';
 import type { GorunumKodu, ProgramKodu } from './tipler.ts';
-import { KOK, yukle, type KayitDurumu, type Yukleme } from './veri.ts';
+import { KOK, OLCU_ALETI_YOLU, yukle, type KayitDurumu, type Yukleme } from './veri.ts';
 import { useYardim, YardimSaglayici } from './yardim/index.tsx';
 import './denetim-yeni.css';
 
-// Denetim ekranı (199 b, 1392 a). Menünün kökü (`/denetim-hazirlik`) yönlenmeden Bugün'ü açar; görünümler
+// Denetim ekranı (199 b, 4881). Menünün kökü (`/denetim-hazirlik`) yönlenmeden Eksikler'i açar; görünümler
 // `/denetim-hazirlik/yeni/<görünüm>` adresindedir. Kök ile görünümler aynı bileşendir: aralarında geçişte ekran yeniden yüklenmez.
 // Eski çerçevenin girişiyle aynı işlemler açar (sayfa, okuma ya da yazma); yazma ve yönetim sınırları sunucudan gelen `ben`dedir.
 const OKUMA_ISLEMLERI = ['sayfa.denetim-hazirlik', 'denetim-hazirlik.oku', 'denetim-hazirlik.yaz'];
@@ -25,8 +24,10 @@ const OKUMA_ISLEMLERI = ['sayfa.denetim-hazirlik', 'denetim-hazirlik.oku', 'dene
 const kokMu = (yol: string): boolean => yol.replace(/\/+$/, '') === KOK;
 
 export function eskiAdresHedefi(yol: string, hash: string): string | null {
+  if (yol.replace(/\/+$/, '') === `${KOK}/yeni/kalibrasyon`) return OLCU_ALETI_YOLU;
   if (!kokMu(yol)) return null;
   const kod = hash.replace(/^#/, '');
+  if (kod === 'kalib') return OLCU_ALETI_YOLU;
   const g = GORUNUMLER.find((x) => x.kod === kod);
   return g ? `${KOK}/yeni/${g.yol}` : null;
 }
@@ -46,7 +47,7 @@ export function DenetimYeni() {
 function Yukleyici() {
   const { gorunum: yol } = useParams();
   const { pathname } = useLocation();
-  const g = kokMu(pathname) ? gorunum('home') : yoldanGorunum(yol);
+  const g = kokMu(pathname) ? gorunum(ACILIS_GORUNUMU) : yoldanGorunum(yol);
   const [yukleme, yuklemeYaz] = useState<Yukleme | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const [deneme, denemeYaz] = useState(0);
@@ -58,7 +59,7 @@ function Yukleyici() {
     return () => { bitti = true; };
   }, [deneme]);
 
-  if (!g) return <Navigate to={`${KOK}/yeni/${gorunum('home').yol}`} replace />;
+  if (!g) return <Navigate to={`${KOK}/yeni/${gorunum(ACILIS_GORUNUMU).yol}`} replace />;
   if (hata) return <DurumKutusu durum="hata" mesaj={hata} yenile={() => { denemeYaz((n) => n + 1); }} />;
   if (!yukleme) return <DurumKutusu durum="yukleniyor" />;
   return (
@@ -79,16 +80,20 @@ function Kabuk() {
   const d = useDenetim();
   const yardim = useYardim();
   const g = gorunum(d.gorunum);
-  const gecikmis = useMemo(() => gecikmisSayisi(d.kb, d.cihazlar), [d.kb, d.cihazlar]);
   // Program sekmesine dönülünce o sekmede son açılan alt görünüm açılır (prototip lastIn; oturum boyunca).
   const sonAlt = useRef<Partial<Record<ProgramSekmesi, GorunumKodu>>>({});
-  const sonDenetim = useRef<GorunumKodu>('dash');
-  if (g.sekme) { sonAlt.current[g.sekme] = g.kod; sonDenetim.current = g.kod; }
+  const sonEski = useRef<Partial<Record<EskiSekmesi, GorunumKodu>>>({});
+  const sonEskiSekme = useRef<EskiSekmesi>('denetim');
+  if (g.sekme) sonAlt.current[g.sekme] = g.kod;
+
+  if (g.eski) { sonEski.current[g.eski] = g.kod; sonEskiSekme.current = g.eski; }
+  const eskiyeGit = (s: EskiSekmesi) => { d.git(sonEski.current[s] ?? ESKI_SEKMELERI.find((x) => x.anahtar === s)?.acilis ?? 'dash'); };
 
   const bolumSekmeleri: Sekme<Bolum>[] = BOLUMLER.map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: b.simge }));
   const bolumSec = (b: Bolum) => {
     const hedef = BOLUMLER.find((x) => x.anahtar === b);
-    if (hedef) d.git(b === 'denetim' ? sonDenetim.current : hedef.acilis);
+    if (b === 'eski') eskiyeGit(sonEskiSekme.current);
+    else if (hedef) d.git(hedef.acilis);
   };
   const programSekmeleri: Sekme<ProgramKodu>[] = PROGRAM_SIRASI.map((k) => ({ anahtar: k, baslik: PROGRAMLAR[k].s }));
   const sekme = PROGRAM_SEKMELERI.find((s) => s.anahtar === g.sekme);
@@ -104,13 +109,12 @@ function Kabuk() {
   return (
     <div className="tc-dhy">
       <SayfaBasligi
-        baslik={g.bolum === 'denetim' ? `${d.pg.n}: ${g.baslik}` : g.baslik}
+        baslik={g.eski === 'denetim' ? `${d.pg.n}: ${g.baslik}` : g.baslik}
         simge={BOLUMLER.find((b) => b.anahtar === g.bolum)?.simge}
         alt={(
           <span className="tc-dhy-alt">
-            <span>{d.kurumAdi ?? profilAdi(d.profil)}</span>
-            <Rozet ton={kayit.ton}>{kayit.metin}</Rozet>
-            {gecikmis > 0 && <Rozet ton="hata">{`${String(gecikmis)} gecikmiş iş`}</Rozet>}
+            {(d.kurumAdi !== null || g.eski) && <span>{d.kurumAdi ?? profilAdi(d.profil)}</span>}
+            {d.yetki.yazabilir && <Rozet ton={kayit.ton}>{kayit.metin}</Rozet>}
           </span>
         )}
         eylemler={eylemler}
@@ -119,7 +123,9 @@ function Kabuk() {
       <Cakismalar />
       <nav className="tc-dhy-gezinme" aria-label="Denetim bölümleri">
         <Sekmeler etiket="Bölümler" sekmeler={bolumSekmeleri} secili={g.bolum} sec={bolumSec} />
-        {g.bolum === 'denetim' && (
+        {g.bolum === 'icd' && <Sekmeler etiket="İç denetim bölümleri" sekmeler={IC_DENETIM_SEKMELERI} secili={g.kod} sec={(k) => { d.git(k); }} />}
+        {g.eski && <Sekmeler etiket="Eski kayıt bölümleri" sekmeler={ESKI_SEKMELERI} secili={g.eski} sec={eskiyeGit} />}
+        {g.eski === 'denetim' && (
           <>
             <Sekmeler etiket="Program" sekmeler={programSekmeleri} secili={d.program} sec={d.programSec} />
             <Sekmeler
@@ -139,6 +145,7 @@ function Kabuk() {
           </>
         )}
       </nav>
+      {g.eski && <Bant ton="bilgi" rol="note">Eski kayıt yalnız okunur. Yeni denetimler İç denetim ve Belge denetimleri bölümlerindedir.</Bant>}
       <section className="tc-dhy-icerik" aria-label={g.baslik}>
         <Ekran />
       </section>

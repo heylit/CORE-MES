@@ -7,13 +7,14 @@ Bütün yazma uçları `toplantilar.yaz`; rol dağılımı yapılmadı, işlem y
 |---|---|---|---|---|
 | GET /toplantilar | oturum | yaklaşan/geçmiş; işlemi olmayan yalnız kendi toplantıları | katılımcı kendi toplantısını listede görür | yabancının listesinde yok |
 | GET /toplantilar/:id | oturum | TOP-6 | katılımcı ve düzenleyen açar | yabancı ve çıkarılan katılımcı 403 |
+| GET /toplantilar/cakismalar | toplantilar.yaz | TOP-30; en çok 50 satır; yalnız kişi ya da yer adı ile saat döner, öteki toplantının başlığı, kimliği ve katılımcıları dönmez | toplantilar.test.ts "TOP-30" | uc-yetkisi; aynı test (bitiş başlangıçtan önce 400) |
 | GET /toplantilar/konu-ara | toplantilar.yaz | yalnız açık kayıt, en çok 20; RFQ, sipariş ve malzeme okuyanın işlemine göre, yoksa boş liste (TOP-24) | uc-yetkisi | uc-yetkisi; toplantilar.test.ts "ilgili kayıt araması (4142-1)" |
 | POST /toplantilar | toplantilar.yaz | TOP-1, konu ve kişi FK; TOP-26 ilgili kayıt: RFQ, sipariş, malzeme okuma işlemi (yoksa 400, varlık sızmaz), tür FK; davet bildirimi | açılır, davet gider | tek gün dışı ve ters süre 400, olmayan proje reddedilir, katılımcı 403 |
 | PUT /toplantilar/:id | toplantilar.yaz | TOP-2, sürüm; TOP-26 yalnız yeni bağlanan ilgili kayıt denetlenir, okuyanın göremediği eski kayıt korunur, göremediği ana kayıt yalnız "gizli" ile kalır (değiştirme 400), gizliler dahil en çok 10; TOP-10 bildirimleri | değişir, sürüm artar | eski sürüm 409, yapılan toplantı 409 |
 | POST /toplantilar/:id/iptal | toplantilar.yaz | TOP-2, neden zorunlu | iptal, katılımcıya bildirim | ikinci iptal 409 |
 | POST /toplantilar/:id/yapildi | toplantilar.yaz | TOP-3 | başlamış toplantı | başlamamış 400 |
 | POST /toplantilar/:id/kararlar, /aksiyonlar | toplantilar.yaz | TOP-4; karar yalnız eklenir (tetikleyici) | yazılır | iptalde 409, katılımcı 403 |
-| POST /toplantilar/:id/aksiyonlar/:aksiyonId/durum | toplantilar.yaz | sürüm | bitti | uc-yetkisi |
+| POST /toplantilar/:id/aksiyonlar/:aksiyonId/durum | oturum, kendi; serviste `toplantilar.yaz` ya da (TOP-33) aksiyonun sorumlusu, yalnız "bitti" | toplantıyı görmek şart; sürüm; sorumluda açık aksiyon, iptal edilmemiş toplantı ve kendi görevi; TOP-28: aksiyonun açık görevi de kapanır (ayrıca `projeler.gorev-yaz` istenmez, aksiyonu kapatabilen görevini de kapatır), kontrol edeni olan ve kanıtı eksik görev kapanmaz | bitti, görevi de biter | uc-yetkisi; kontrollü ve kanıtsız görev 409 |
 | POST /toplantilar/:id/aksiyonlar/:aksiyonId/gorev | toplantilar.yaz | TOP-5, sürüm ve tekil dizin; proje açık olmalı | görev açılır | projesiz 409, ikinci çevirme 409 |
 | GET /toplantilar/:id/cizimler | biri: sayfa.cizimler, belge-merkezi.oku (CIZIM_GOREN_ISLEMLER) | TOP-6 + TOP-22; uç Çizim Merkezi okuma işlemi ister (ADR 0007 madde 4: oturum listesine girmez); servis ayrıca belge-merkezi/disari ile denetler | okuyan katılımcı görür | çizim işlemi olmayan 403 (ekran istek atmaz, yetki cümlesi), yabancı 403 |
 | GET /toplantilar/:id/cizim-secici | toplantilar.yaz | TOP-22; arama ve öneri belge-merkezi/disari ile okuyana göre süzülür | konu emrinin parça çizimi önerilir | okuma işlemi olmayan 403, uc-yetkisi |

@@ -5,7 +5,7 @@ import {
   ilgiliListesi, konuSutunlari, planlandiMi, yeniIlgililer, tekGunMu, zamanAraligi,
   RFQ_MADDESI_KONUSUZ, RFQ_MADDESI_TEKRAR, gundemRfqReddi, rfqDegisirMi, rfqTutanakNotu, rfqYazabilirMi, yeniRfqMaddeleri,
   blokGorurMu, devredenVardiya, goruntuyuSuz, isEtiketi, isleriAyir, mesajSatiri, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde, hazirlikGoruntuBlogu, hazirlikKaynaklari, hazirlikSatirlariniSuz, projeHazirlikBlogu, projesizHazirlikBlogu,
-  rfqDosyaBlogu, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok,
+  rfqDosyaBlogu, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok, GOREVI_BITTI, GOREVI_BITTI_PROJESIZ, aksiyonDurumuReddi
 } from './kurallar.ts';
 import type { GirdiBloguVerisi } from '#paylasilan/sozlesme/toplantilar.ts';
 
@@ -248,4 +248,17 @@ test('TOP-21 (4057 a): RFQ bağı yalnız RFQ konusunda ve tek; önceki bağ yen
     "RFQ'ya yazıldı · Sertifika: Muayene belgesi (3.1)");
   assert.deepEqual([rfqDegisirMi({ deger: 'risk', not: null }, { deger: 'risk', not: null }), rfqDegisirMi({ deger: 'risk', not: null }, { deger: 'risk', not: 'x' })], [false, true]);
   assert.equal(rfqTutanakNotu({ etiket: 'Ödeme', deger: 'x', not: 'y'.repeat(2000), secenekler: [] }).length, 1000);
+});
+
+test('TOP-28 (4973): görevi bitmiş aksiyon toplantıdan açılmaz ve iptal edilmez; görevi olmayan ya da süren serbesttir', () => {
+  for (const yeni of ['acik', 'iptal'] as const) assert.equal(aksiyonDurumuReddi(yeni, { durum: 'bitti', toplantidanAcilir: false }), GOREVI_BITTI);
+  assert.equal(aksiyonDurumuReddi('bitti', { durum: 'bitti', toplantidanAcilir: false }), null);
+  for (const durum of [null, 'yapilacak', 'suruyor', 'kontrolde']) {
+    for (const yeni of ['acik', 'bitti', 'iptal'] as const) assert.equal(aksiyonDurumuReddi(yeni, durum === null ? null : { durum, toplantidanAcilir: false }), null);
+  }
+});
+
+test('TOP-29 (4974): projesiz görevi bitmiş aksiyon yeniden açılır; açılmadan iptal edilmez', () => {
+  const gorev = { durum: 'bitti', toplantidanAcilir: true };
+  assert.deepEqual((['acik', 'bitti', 'iptal'] as const).map((y) => aksiyonDurumuReddi(y, gorev)), [null, null, GOREVI_BITTI_PROJESIZ]);
 });

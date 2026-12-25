@@ -139,6 +139,8 @@ export interface BildirimKapanisi {
   tur: BildirimTuru;
   // `bildirimGonder`'e verilen kaynak kimliğinin aynısı; kimliksiz açılan bildirim kaynağa bağlanamaz, kapatılamaz.
   kaynakKimlik: string;
+  // 4455: onay görevinde karar ve karar veren (vekaletse adına karar verilen kişi) Onay geçmişinde görünür. Verilmezse "Kapandı".
+  karar?: s.OnayKarari;
 }
 
 // "Onay bekliyor" türü bildirim, karar verilince (onay, ret, iptal) kendiliğinden kapanır: kararı yazan modül kendi
@@ -146,7 +148,7 @@ export interface BildirimKapanisi {
 export async function bildirimKapat(db: Db, k: BildirimKapanisi): Promise<number> {
   const anahtar = tekilAnahtar(k.tur, k.kaynakKimlik);
   if (anahtar === null) throw new Error(`Bildirim kapatmak için kaynak kimliği gerekir: ${k.tur}`);
-  return s.kaynaktanOkunduIsaretle(db, anahtar);
+  return s.kaynaktanOkunduIsaretle(db, anahtar, k.karar ?? null);
 }
 
 // Elle yayının künyesi (tür, simge, gönderen, görsel, geri çekilme) satıra eklenir; otomatik satırda null.

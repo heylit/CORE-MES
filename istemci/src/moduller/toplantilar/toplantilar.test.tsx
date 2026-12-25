@@ -37,7 +37,7 @@ function toplanti(t: Partial<Toplanti> = {}): Toplanti {
     ilgililer: [{ tur: 'proje', id: 3, no: 'ORN-PRJ-0042', ad: 'ORN-Proje', durum: 'aktif', tarih: null, ana: true }],
     katilimcilar: [{ kisiId: 2, ad: 'ORN-Şef', zorunlu: true, katilim: null }, { kisiId: 4, ad: 'ORN-Uzman', zorunlu: false, katilim: null }],
     gundem: ['Açık aksiyonlar'], kararlar: [], notlar: [],
-    aksiyonlar: [{ id: 11, metin: 'Planı yayınla', sorumlu: { id: 2, ad: 'ORN-Şef' }, sonTarih: '2026-11-22', gundemSira: null, durum: 'acik', gorev: null, surum: 1 }],
+    aksiyonlar: [{ id: 11, metin: 'Planı yayınla', sorumlu: { id: 2, ad: 'ORN-Şef' }, sonTarih: '2026-11-22', gundemSira: null, durum: 'acik', gorev: null, bitirebilir: true, surum: 1 }],
     izinler: { yaz: true, gorevAc: true }, surum: 1, ...t,
   };
 }
@@ -115,12 +115,70 @@ describe('Toplantılar (3448)', () => {
     vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
       const yol = new URL(adres, 'http://yerel').pathname.replace('/api', '');
       if (init?.method === 'POST') gonderilen.push(`${yol} ${String(init.body)}`);
-      return json(200, toplanti({ aksiyonlar: [{ ...toplanti().aksiyonlar[0]!, gorev: { id: 68, durum: 'yapilacak' }, surum: 2 }] }));
+      return json(200, toplanti({ aksiyonlar: [{ ...toplanti().aksiyonlar[0]!, gorev: { id: 68, durum: 'yapilacak', toplantidanAcilir: false }, surum: 2 }] }));
     }));
     ac(<ToplantiGorunumu t={toplanti()} eposta={false} />);
     expect(screen.queryByRole('button', { name: /Yapıldı işaretle/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Göreve çevir/ }));
     await waitFor(() => expect(gonderilen).toEqual(['/toplantilar/7/aksiyonlar/11/gorev {"surum":1}']));
+  });
+
+  it('TOP-29: biten aksiyon "Yeniden aç" ile açılır; görevi yalnız projeden açılan aksiyonda düğme yoktur', async () => {
+    const gonderilen: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      if (init?.method === 'POST') gonderilen.push(`${new URL(adres, 'http://yerel').pathname.replace('/api', '')} ${String(init.body)}`);
+      return json(200, toplanti());
+    }));
+    const biten = (gorev: Toplanti['aksiyonlar'][number]['gorev']) => toplanti({ aksiyonlar: [{ ...toplanti().aksiyonlar[0]!, durum: 'bitti', gorev }] });
+    ac(<ToplantiGorunumu t={biten({ id: 68, durum: 'bitti', toplantidanAcilir: false })} eposta={false} />);
+    expect(screen.queryByRole('button', { name: 'Yeniden aç' })).toBeNull();
+    cleanup();
+    ac(<ToplantiGorunumu t={{ ...biten(null), izinler: { yaz: false, gorevAc: false } }} eposta={false} />);
+    expect(screen.queryByRole('button', { name: 'Yeniden aç' }), 'yazamayan açamaz').toBeNull();
+    cleanup();
+    ac(<ToplantiGorunumu t={biten({ id: 68, durum: 'bitti', toplantidanAcilir: true })} eposta={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden aç' }));
+    await waitFor(() => expect(gonderilen).toEqual(['/toplantilar/7/aksiyonlar/11/durum {"durum":"acik","surum":1}']));
+  });
+
+  it('TOP-32: katılımcı başlığı düzenleyeni sayar; iptal edilen toplantı yaklaşan sayısına girmez', async () => {
+    ac(<ToplantiGorunumu t={toplanti()} eposta={false} />);
+    expect(screen.getByText('Katılımcılar (3)')).toBeTruthy();
+    cleanup();
+    const satir = (id: number, durum: 'planlandi' | 'iptal') => ({
+      id, baslik: `ORN-${String(id)}`, tur: 'uretim' as const, sablon: null, baslangic: '2030-01-16T06:30:00Z', bitis: '2030-01-16T07:15:00Z', yer: null, durum,
+      duzenleyen: { id: 1, ad: 'ORN-Düzenleyen' }, konuTuru: 'serbest' as const, ilgililer: [], katilimciSayisi: 1, acikAksiyon: 0,
+    });
+    const cevap: ToplantiListesiCevabi = { toplantilar: [satir(1, 'planlandi'), satir(2, 'iptal')], izinler: { yaz: false, eposta: false } };
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, cevap)));
+    ac(<Toplantilar kok="/profil/toplantilarim" />);
+    const cipler = await screen.findByRole('group', { name: 'İlgili kayıt türü' });
+    expect(within(cipler).getAllByRole('button').map((d) => d.textContent)).toEqual(['Tümü (1)', 'Serbest (1)']);
+    expect(screen.getAllByText('ORN-2').length).toBeGreaterThan(0);
+  });
+
+  it('TOP-30, TOP-31: aynı saatteki toplantı ve geçmiş tarih uyarır, Kaydet açık kalır', async () => {
+    const sorulan: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+      const u = new URL(adres, 'http://yerel');
+      if (u.pathname.endsWith('/toplantilar/cakismalar')) {
+        sorulan.push(u.search);
+        return json(200, { cakismalar: [{ tur: 'kisi', ad: 'ORN-Şef', ...SABIT_SAAT }, { tur: 'yer', ad: 'ORN-Salon 1', ...SABIT_SAAT },
+          ...['ORN-A', 'ORN-B', 'ORN-C'].map((ad) => ({ tur: 'kisi', ad, ...SABIT_SAAT }))] });
+      }
+      return json(200, {});
+    }));
+    ac(<ToplantiFormu toplanti={toplanti({ ...SABIT_SAAT })} eposta={false} kapat={() => {}} kaydedildi={() => {}} />);
+    expect(await screen.findByText('ORN-Şef, 09:00-10:00')).toBeTruthy();
+    expect(screen.getByText('Yer: ORN-Salon 1, 09:00-10:00')).toBeTruthy();
+    expect(screen.getByText('3 çakışma daha')).toBeTruthy();
+    expect(screen.queryByText(/ORN-A/)).toBeNull();
+    expect(sorulan[0]).toContain('toplanti=7');
+    expect(sorulan[0]).toContain('kisi=2&kisi=4');
+    expect(screen.queryByText(/Tarih geçmişte/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Tarih/), { target: { value: '2029-01-15' } });
+    expect(await screen.findByText(/Tarih geçmişte/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('projeler.gorev-yaz yoksa (gorevAc false) "Göreve çevir" görünmez; Bitti ve İptal kalır', () => {
@@ -136,9 +194,21 @@ describe('Toplantılar (3448)', () => {
     expect(screen.getByRole('button', { name: /Yapıldı işaretle/ })).toBeTruthy();
   });
 
-  it('yazma izni olmayan katılımcı düğme görmez', () => {
+  it('TOP-33: yazma izni olmayan sorumlu kendi aksiyonunda yalnız "Bitti" düğmesini görür ve bitirir', async () => {
+    const gonderilen: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      if (init?.method === 'POST') gonderilen.push(`${new URL(adres, 'http://yerel').pathname.replace('/api', '')} ${String(init.body)}`);
+      return json(200, toplanti());
+    }));
     ac(<ToplantiGorunumu t={toplanti({ izinler: { yaz: false, gorevAc: false } })} eposta={false} />);
-    expect(screen.queryByRole('button', { name: /Değiştir|Karar ekle|Aksiyon ekle|Göreve çevir/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^İptal$|Göreve çevir|Yeniden aç|Aksiyon ekle/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Bitti' }));
+    await waitFor(() => expect(gonderilen).toEqual(['/toplantilar/7/aksiyonlar/11/durum {"durum":"bitti","surum":1}']));
+  });
+
+  it('yazma izni olmayan katılımcı düğme görmez', () => {
+    ac(<ToplantiGorunumu t={toplanti({ izinler: { yaz: false, gorevAc: false }, aksiyonlar: [{ ...toplanti().aksiyonlar[0]!, bitirebilir: false }] })} eposta={false} />);
+    expect(screen.queryByRole('button', { name: /Değiştir|Karar ekle|Aksiyon ekle|Göreve çevir|Bitti/ })).toBeNull();
     expect(screen.getByText('Zorunlu')).toBeTruthy();
     expect(screen.getByText('Bilgi için')).toBeTruthy();
   });

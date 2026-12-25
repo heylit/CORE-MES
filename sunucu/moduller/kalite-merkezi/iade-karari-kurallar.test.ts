@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { KmIadeKarari } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import {
-  hataliToplami, iadeKarariAsimi, iadeKararMetni, iadeKararOzeti, iadeKarariDurumu, iadeMrbKarari, iadeNcrSurdur, kararSatiriMetni, yenidenKontrolEngeli, type IadeKararSatiri,
+  hataliToplami, iadeKarariAsimi, iadeKararMetni, iadeKararOzeti, iadeKarariDurumu, iadeMrbKarari, iadeNcrSurdur, iadeOnaySonucu, kararSatiriMetni, yenidenKontrolEngeli, type IadeKararSatiri,
 } from './iade-karari-kurallar.ts';
 
 const karar = (k: KmIadeKarari, miktar: string, irsaliyeNo: string | null = null): IadeKararSatiri => ({ asama: 'karar', karar: k, miktar, saglam: null, hatali: null, not: `ORN ${k}`, irsaliyeNo });
@@ -34,6 +34,15 @@ test('iade kararı: uygunsuzluğun tek alanına en çok adedin kararı, eşitlik
   assert.equal(iadeMrbKarari([karar('yeniden_isle', '3'), kontrol('0', '3'), karar('hurda', '3')]), 'Hurda', 'yine hatalı çıkan sonraki kararıyla sayılır');
   assert.equal(iadeKararMetni([karar('yeniden_isle', '2.5'), karar('hurda', '1')], 'kg'), '1 kg hurda, 2,5 kg yeniden işle');
   assert.equal(kararSatiriMetni(karar('geri_gonder', '1', 'ORN-9'), null), '1 adet müşteriye geri gönder (irsaliye ORN-9): ORN geri_gonder');
+});
+
+test('iade kararı: onay geçmişi hepsi ret ise ret, hepsi depoda kaldıysa onay, karışıksa kapandı', () => {
+  assert.equal(iadeOnaySonucu([karar('hurda', '1'), karar('geri_gonder', '2')]), 'reddedildi');
+  assert.equal(iadeOnaySonucu([karar('kabul', '1'), karar('sartli_kabul', '2')]), 'onaylandi');
+  assert.equal(iadeOnaySonucu([karar('hurda', '2'), karar('kabul', '1')]), 'kapandi');
+  assert.equal(iadeOnaySonucu([karar('yeniden_isle', '2'), kontrol('2', '0')]), 'onaylandi');
+  assert.equal(iadeOnaySonucu([karar('yeniden_isle', '2'), kontrol('0', '2'), karar('hurda', '2')]), 'reddedildi', 'yine hatalı çıkan sonraki kararıyla sayılır');
+  assert.equal(iadeOnaySonucu([karar('yeniden_isle', '2'), kontrol('1', '1'), karar('hurda', '1')]), 'kapandi');
 });
 
 test('iade kararı: lot özetinde depoda kalan parçanın kararı öndedir', () => {

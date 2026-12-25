@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { eskiAdresHedefi } from './DenetimYeni.tsx';
@@ -12,15 +12,16 @@ import { yikiciIzinli } from './yonetim.ts';
 
 // Kabuk testi parçaların içeriğinden bağımsızdır: parça ekranları kendi adını yazan sahte bileşenle değiştirilir; parça dosyasını
 // doldurunca bu test kırılmaz.
-vi.mock('./bugun/index.tsx', () => ({ Bugun: () => <p>parca:Bugun</p> }));
+vi.mock('./eksikler/index.tsx', () => ({ Eksikler: () => <p>parca:Eksikler</p> }));
+vi.mock('./belge-denetimleri/index.tsx', () => ({ BelgeDenetimleri: () => <p>parca:BelgeDenetimleri</p> }));
 vi.mock('./program/index.tsx', () => Object.fromEntries(
   ['GenelBakis', 'Simulasyon', 'OzDegerlendirme', 'HaftalikProgram', 'MulakatKartlari', 'Aksiyonlar', 'Rehber'].map((ad) => [ad, () => <p>{`parca:${ad}`}</p>]),
 ));
 vi.mock('./kys/index.tsx', () => ({ Kys: () => <p>parca:Kys</p> }));
 vi.mock('./ic-denetim/index.tsx', () => ({ IcDenetim: () => <p>parca:IcDenetim</p> }));
+vi.mock('./denetimler/index.tsx', () => ({ IcDenetimler: () => <p>parca:IcDenetimler</p> }));
 vi.mock('./takvim/index.tsx', () => ({ Takvim: () => <p>parca:Takvim</p> }));
 vi.mock('./performans/index.tsx', () => ({ Performans: () => <p>parca:Performans</p> }));
-vi.mock('./kalibrasyon/index.tsx', () => ({ Kalibrasyon: () => <p>parca:Kalibrasyon</p> }));
 vi.mock('./ayarlar/index.tsx', () => ({ Ayarlar: () => <p>parca:Ayarlar</p> }));
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); window.localStorage.clear(); });
@@ -49,19 +50,22 @@ describe('DenetimYeni giriş ve kabuk', () => {
     expect(sunucu.istekler.some((i) => i.includes('/denetim-hazirlik/'))).toBe(false);
   });
 
-  it('menünün kökü yönlenmeden Bugün\'ü açar; görünüme geçince ekran yeniden yüklenmez', async () => {
+  it('menünün kökü yönlenmeden Eksikler\'i açar; görünüme geçince ekran yeniden yüklenmez', async () => {
     const sunucu = sahteSunucu();
     ekraniAc('/denetim-hazirlik');
-    expect(await screen.findByText('parca:Bugun')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Bugün', selected: true })).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Takvim' }));
-    expect(await screen.findByText('parca:Takvim')).toBeTruthy();
+    expect(await screen.findByText('parca:Eksikler')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Eksikler', selected: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Belge denetimleri' }));
+    expect(await screen.findByText('parca:BelgeDenetimleri')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Eski kayıtlar' }));
+    expect(await screen.findByText('parca:GenelBakis')).toBeTruthy();
     expect(sunucu.istekler.filter((i) => i === 'GET /denetim-hazirlik/ben')).toHaveLength(1);
   });
 
-  it('eski adresin görünüm parçası (#kalib) yeni görünüm adresine gider', async () => {
-    expect(eskiAdresHedefi('/denetim-hazirlik', '#kalib')).toBe('/denetim-hazirlik/yeni/kalibrasyon');
-    expect(eskiAdresHedefi('/denetim-hazirlik/', '#home')).toBe('/denetim-hazirlik/yeni/bugun');
+  it('eski adresin görünüm parçası yeni görünüm adresine, #kalib Ölçü Aletleri sayfasına gider', async () => {
+    expect(eskiAdresHedefi('/denetim-hazirlik', '#kalib')).toBe('/kalibrasyon');
+    expect(eskiAdresHedefi('/denetim-hazirlik/', '#home')).toBeNull();
+    expect(eskiAdresHedefi('/denetim-hazirlik/yeni/kalibrasyon', '')).toBe('/kalibrasyon');
     expect(eskiAdresHedefi('/denetim-hazirlik', '#yok')).toBeNull();
     expect(eskiAdresHedefi('/denetim-hazirlik/yeni/kys', '#kalib')).toBeNull();
     sahteSunucu();
@@ -69,17 +73,17 @@ describe('DenetimYeni giriş ve kabuk', () => {
     expect(await screen.findByText('parca:Performans')).toBeTruthy();
   });
 
-  it('yöneticide bölümleri, kayıt durumunu ve görünümü açar; kök adres Bugün\'e gider', async () => {
+  it('yöneticide bölümleri, kayıt durumunu ve görünümü açar; kök adres Eksikler\'e gider', async () => {
     sahteSunucu();
     ekraniAc('/denetim-hazirlik/yeni');
     expect(await screen.findByRole('tablist', { name: 'Bölümler' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Bugün' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Eksikler' })).toBeTruthy();
     expect(screen.getByText('Kaydedildi')).toBeTruthy();
-    expect(screen.getByText('parca:Bugun')).toBeTruthy();
+    expect(screen.getByText('parca:Eksikler')).toBeTruthy();
     expect(screen.getByRole('button', { name: /diğer işlemler/ })).toBeTruthy();
   });
 
-  it('Denetimler bölümünde program ve program sekmeleri; alt sekme yalnız iki görünümlü sekmede', async () => {
+  it('eski hazırlık kayıtlarında program ve program sekmeleri; alt sekme yalnız iki görünümlü sekmede', async () => {
     sahteSunucu();
     ekraniAc('/denetim-hazirlik/yeni/simulasyon');
     expect(await screen.findByRole('tablist', { name: 'Program' })).toBeTruthy();
@@ -94,10 +98,41 @@ describe('DenetimYeni giriş ve kabuk', () => {
     expect(screen.queryByRole('tablist', { name: 'Alt sekmeler' })).toBeNull();
   });
 
-  it('bilinmeyen görünüm adresi Bugün\'e döner', async () => {
+  it('İç denetim bölümü yeni denetimlerle açılır; soru listeleri yanındaki sekmededir, eski kayıt Eski kayıtlar bölümündedir', async () => {
+    sahteSunucu();
+    ekraniAc('/denetim-hazirlik/yeni/soru-listeleri');
+    const sekmeler = await screen.findByRole('tablist', { name: 'İç denetim bölümleri' });
+    expect(within(sekmeler).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Yürütme', 'Soru listeleri']);
+    expect(within(sekmeler).getByRole('tab', { name: 'Soru listeleri', selected: true })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('tablist', { name: 'Bölümler' })).getByRole('tab', { name: 'İç denetim' }));
+    expect(await screen.findByText('parca:IcDenetimler')).toBeTruthy();
+  });
+
+  it('Eski kayıtlar salt okunur bandıyla açılır; bölümden çıkıp dönünce son açılan sekme gelir', async () => {
+    sahteSunucu();
+    ekraniAc('/denetim-hazirlik/yeni/kys');
+    const eski = await screen.findByRole('tablist', { name: 'Eski kayıt bölümleri' });
+    expect(within(eski).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Hazırlık', 'KYS', 'İç denetim', 'Takvim', 'Performans', 'Ayarlar']);
+    expect(screen.getByRole('note').textContent).toContain('Eski kayıt yalnız okunur.');
+    fireEvent.click(within(eski).getByRole('tab', { name: 'İç denetim' }));
+    expect(await screen.findByText('parca:IcDenetim')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Eksikler' }));
+    expect(await screen.findByText('parca:Eksikler')).toBeTruthy();
+    expect(screen.queryByRole('note')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Eski kayıtlar' }));
+    expect(await screen.findByText('parca:IcDenetim')).toBeTruthy();
+  });
+
+  it('eski Bugün adresi Eksikler\'e gider', async () => {
+    sahteSunucu();
+    ekraniAc('/denetim-hazirlik/yeni/bugun');
+    expect(await screen.findByText('parca:Eksikler')).toBeTruthy();
+  });
+
+  it('bilinmeyen görünüm adresi Eksikler\'e döner', async () => {
     sahteSunucu();
     ekraniAc('/denetim-hazirlik/yeni/yok-boyle');
-    expect(await screen.findByRole('heading', { name: 'Bugün' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Eksikler' })).toBeTruthy();
   });
 });
 

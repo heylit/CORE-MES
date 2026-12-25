@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
-  FirmaSecenekleriCevabi, Proje, ProjeListesiCevabi, ProjeYonetimiCevabi, SiparisSecenekleriCevabi, StatuListesiCevabi,
+  FirmaSecenekleriCevabi, Gorev, Proje, ProjeListesiCevabi, ProjeYonetimiCevabi, SiparisProjeleriCevabi, SiparisSecenekleriCevabi, StatuListesiCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
 import type { AdimliEmirOzeti, AdimliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -37,14 +38,16 @@ const YONETIM = { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler:
 const STATULER = { statuler: [], serbestStatu: true, ayarSurum: 1 } satisfies StatuListesiCevabi;
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-interface Cagri { yontem: string; yol: string; govde: unknown }
+interface Cagri { yontem: string; yol: string; govde: unknown; kimlik?: string | undefined }
 
-function sunucuKur(kullanici: Kullanici, yazmaCevabi: () => Response = () => json(200, P2), liste: ProjeListesiCevabi = LISTE, emirler: AdimliListeCevabi = EMIRLER) {
+function sunucuKur(kullanici: Kullanici, yazmaCevabi: () => Response = () => json(200, P2), liste: ProjeListesiCevabi = LISTE, emirler: AdimliListeCevabi = EMIRLER, ozel: (yol: string) => Response | undefined = () => undefined) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
     const yontem = ayar?.method ?? 'GET';
-    cagrilar.push({ yontem, yol, govde: typeof ayar?.body === 'string' ? JSON.parse(ayar.body) : undefined });
+    cagrilar.push({ yontem, yol, govde: typeof ayar?.body === 'string' ? JSON.parse(ayar.body) : undefined, kimlik: (ayar?.headers as Record<string, string> | undefined)?.[ISTEK_KIMLIGI_BASLIGI] });
+    const ozelCevap = ozel(yol);
+    if (ozelCevap) return ozelCevap;
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yontem === 'GET' && yol.startsWith('/projeler/firma-secenekleri')) return json(200, FIRMALAR);
     if (yontem === 'GET' && yol.startsWith('/projeler/siparis-secenekleri')) return json(200, SIPARISLER);
@@ -189,6 +192,91 @@ describe('Projeler', () => {
     expect(await screen.findByRole('heading', { name: 'PRJ.02 · İkinci proje' })).toBeTruthy();
   });
 
+  it('4974: Kaydet\'e çift basış tek istek gönderir; kopan bağlantıdan sonraki Kaydet aynı kimlikle gider, yeni pencere yeni kimlik alır', async () => {
+    let kopuk = true;
+    const cagrilar = sunucuKur(YAZAR, () => { if (kopuk) throw new TypeError('ORN bağlantı koptu'); return json(200, P2); });
+    const doldur = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /Proje ekle/ }));
+      const pencere = await screen.findByRole('dialog');
+      fireEvent.change(within(pencere).getByLabelText(/^Kategori/), { target: { value: 'IDR' } });
+      fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'ORN çift basış' } });
+      return pencere;
+    };
+    const kaydet = (pencere: HTMLElement) => within(pencere).getByRole('button', { name: 'Kaydet' });
+    const yazmalar = () => cagrilar.filter((c) => c.yontem === 'POST');
+    ac();
+    const pencere = await doldur();
+    const form = pencere.querySelector('form')!;
+    // Aynı olay turunda iki gönderim: düğme henüz kapanmamıştır.
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(await within(pencere).findByRole('alert')).toBeTruthy();
+    expect(yazmalar()).toHaveLength(1);
+    fireEvent.click(kaydet(pencere));
+    await waitFor(() => expect(yazmalar()).toHaveLength(2));
+    expect(yazmalar()[0]?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
+    expect(yazmalar()[1]?.kimlik).toBe(yazmalar()[0]?.kimlik);
+    kopuk = false;
+    await waitFor(() => expect((kaydet(pencere) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(kaydet(await doldur()));
+    await waitFor(() => expect(yazmalar()).toHaveLength(3));
+    expect(yazmalar()[2]?.kimlik).not.toBe(yazmalar()[0]?.kimlik);
+  });
+
+  it('PRO-3: projesi olan sipariş seçilince var olan proje bağıyla yazar, bağ o projeyi açar; projesi olmayanda yazı yoktur', async () => {
+    let projeler = { projeler: [P1] } satisfies SiparisProjeleriCevabi as SiparisProjeleriCevabi;
+    sunucuKur(YAZAR, undefined, undefined, undefined, (yol) => (yol === '/projeler/siparis/21' ? json(200, projeler) : undefined));
+    const sec = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /Proje ekle/ }));
+      const pencere = await screen.findByRole('dialog');
+      fireEvent.change(within(pencere).getByLabelText(/^Kategori/), { target: { value: 'PRJ' } });
+      await within(pencere).findByRole('option', { name: /SIP-2026-0021/ });
+      expect(within(pencere).queryByText(/Bu siparişin projesi var/)).toBeNull();
+      fireEvent.change(within(pencere).getByLabelText(/^Sipariş\s*\*?$/), { target: { value: '21' } });
+      return pencere;
+    };
+    ac();
+    const pencere = await sec();
+    expect(await within(pencere).findByText(/Bu siparişin projesi var/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('link', { name: 'PRJ.01 Deneme projesi' }));
+    expect(await screen.findByRole('heading', { name: 'PRJ.01 · Deneme projesi' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    cleanup();
+    projeler = { projeler: [] };
+    ac();
+    const ikinci = await sec();
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(within(ikinci).queryByText(/Bu siparişin projesi var/)).toBeNull();
+  });
+
+  it('PRO-1: sonucu bilinmeyen kaydetme listeyi yeniler, sonraki ret yalnız "Proje açılmış olabilir" der; yalnız ret alan kayıtta ve yeniden denenecek hatada bu cümle yoktur', async () => {
+    let cevap: () => Response = () => json(422, { kod: 'GECERSIZ', mesaj: 'ORN ret' });
+    const cagrilar = sunucuKur(YAZAR, () => cevap());
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /Proje ekle/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/^Kategori/), { target: { value: 'IDR' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'ORN belirsiz' } });
+    const kaydet = () => { fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' })); };
+    kaydet();
+    expect(await within(pencere).findByText('ORN ret')).toBeTruthy();
+    expect(within(pencere).queryByText(/Proje açılmış olabilir/)).toBeNull();
+    const listeSayisi = () => cagrilar.filter((c) => c.yontem === 'GET' && /^\/projeler(\?|$)/.test(c.yol)).length;
+    const once = listeSayisi();
+    cevap = () => { throw new TypeError('ORN bağlantı koptu'); };
+    kaydet();
+    expect(await within(pencere).findByText(/Bağlantı gelince yeniden deneyin/)).toBeTruthy();
+    await waitFor(() => expect(listeSayisi()).toBeGreaterThan(once));
+    expect(within(pencere).queryByText(/Proje açılmış olabilir/)).toBeNull();
+    cevap = () => json(422, { kod: 'GECERSIZ', mesaj: 'ORN kimlik reddi' });
+    kaydet();
+    expect(await within(pencere).findByText(/Proje açılmış olabilir/)).toBeTruthy();
+    expect(within(pencere).queryByText('ORN kimlik reddi')).toBeNull();
+  });
+
   it('iç kategoride sipariş ve müşteri sorulmaz; yıllık genel proje işareti gider (4613 a)', async () => {
     const cagrilar = sunucuKur(YAZAR);
     ac();
@@ -217,6 +305,94 @@ describe('Projeler', () => {
     const yazma = cagrilar.find((c) => c.yontem === 'POST');
     expect(yazma?.yol).toBe('/projeler/1/guncelle');
     expect(yazma?.govde).toMatchObject({ durum: 'tamamlandi', surum: 3, firmaId: 7, baslangic: '2026-10-01' });
+  });
+
+  it('PRJ-59: tamamlanırken açık görevler ve görülmeyenlerin sayısı listelenir; gerekçe gövdeyle gider, sunucunun reddi alanda yazar', async () => {
+    let cevap = () => json(400, { kod: 'DOGRULAMA', mesaj: 'ORN gerekçe yazın.', alan: 'acikGorevIptalGerekcesi' });
+    const cagrilar = sunucuKur(YAZAR, () => cevap());
+    const asil = vi.mocked(fetch).getMockImplementation()!;
+    const gorev = (id: number, ad: string, durum: Gorev['durum']) => ({ id, ad, durum, surum: 1, planBitis: '2026-10-05', sorumluAd: 'ORN Kişi', yapanRolAd: null }) as Gorev;
+    vi.mocked(fetch).mockImplementation(async (adres, ayar) => (String(adres) === '/api/projeler/1/yonetim'
+      ? json(200, { ...YONETIM, gorevler: [gorev(1, 'ORN çizim', 'suruyor'), gorev(2, 'ORN biten', 'bitti')], acikGorevSayisi: 3, gizliGorevVar: true }) : asil(adres, ayar)));
+    ac('/projeler/1');
+    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    const pencere = await screen.findByRole('dialog');
+    const durumSec = (d: string) => { fireEvent.change(within(pencere).getByLabelText(/^Durum/), { target: { value: d } }); };
+    const kaydet = () => { fireEvent.click(within(pencere).getByRole('button', { name: 'Görevleri iptal et ve kapat' })); };
+    expect(within(pencere).queryByText(/açık görev iptal/)).toBeNull();
+    durumSec('iptal');
+    expect(within(pencere).queryByText(/açık görev iptal/)).toBeNull();
+    durumSec('tamamlandi');
+    expect(await within(pencere).findByText(/^3 açık görev iptal edilecek/)).toBeTruthy();
+    expect(within(within(pencere).getByRole('list', { name: 'Açık görevler' })).getAllByRole('listitem').map((x) => x.textContent)).toEqual([expect.stringContaining('ORN çizim')]);
+    expect(within(pencere).getByText(/^2 görevi görme yetkiniz yok/)).toBeTruthy();
+    const govdeler = () => cagrilar.filter((c) => c.yontem === 'POST').map((c) => c.govde as { acikGorevIptalGerekcesi?: string });
+    const alan = () => within(pencere).getByLabelText(/iptal gerekçesi/);
+    kaydet();
+    expect(within(pencere).getByText(/^Görevleri iptal etmek için en az 3/)).toBeTruthy();
+    expect(govdeler(), 'gerekçesiz istek gitmez').toHaveLength(0);
+    expect(document.activeElement).toBe(alan());
+    fireEvent.change(alan(), { target: { value: 'ORN' } });
+    expect(within(pencere).queryByText(/^Görevleri iptal etmek için en az 3/)).toBeNull();
+    kaydet();
+    expect(await within(pencere).findByText('ORN gerekçe yazın.')).toBeTruthy();
+    fireEvent.change(within(pencere).getByLabelText(/iptal gerekçesi/), { target: { value: 'ORN gerek kalmadı' } });
+    cevap = () => json(200, { ...P1, durum: 'tamamlandi' });
+    kaydet();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(govdeler()[1]).toMatchObject({ durum: 'tamamlandi', acikGorevIptalGerekcesi: 'ORN gerek kalmadı' });
+  });
+
+  it('PRJ-59: durum geri çevrilince yazılmış gerekçe gönderilmez; görev listesi okunamazsa hata yazar', async () => {
+    const cagrilar = sunucuKur(YAZAR, () => json(200, P1));
+    const asil = vi.mocked(fetch).getMockImplementation()!;
+    let yonetim = () => json(200, { ...YONETIM, gorevler: [], acikGorevSayisi: 1, acikGorevDamgasi: 'damga' });
+    vi.mocked(fetch).mockImplementation(async (adres, ayar) => (String(adres) === '/api/projeler/1/yonetim' ? yonetim() : asil(adres, ayar)));
+    ac('/projeler/1');
+    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    const pencere = await screen.findByRole('dialog');
+    const durumSec = (d: string) => { fireEvent.change(within(pencere).getByLabelText(/^Durum/), { target: { value: d } }); };
+    durumSec('tamamlandi');
+    fireEvent.change(await within(pencere).findByLabelText(/iptal gerekçesi/), { target: { value: 'ORN gerek kalmadı' } });
+    durumSec('aktif');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const govde = cagrilar.filter((c) => c.yontem === 'POST').at(-1)!.govde;
+    expect(govde).not.toHaveProperty('acikGorevIptalGerekcesi');
+    expect(govde).not.toHaveProperty('acikGorevDamgasi');
+    cleanup();
+    yonetim = () => json(500, { kod: 'BEKLENMEYEN', mesaj: 'ORN okunamadı.' });
+    ac('/projeler/1');
+    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText(/^Durum/), { target: { value: 'tamamlandi' } });
+    expect(await within(screen.getByRole('dialog')).findByRole('alert', undefined, { timeout: 5000 })).toBeTruthy();
+  });
+
+  it('PRJ-59: liste boşken araya görev girerse ret görünür, liste yenilenir ve imleç gerekçeye gider; liste yenilenmezse ret genel iletidir', async () => {
+    let cevap = () => json(400, { kod: 'DOGRULAMA', mesaj: 'ORN gerekçe yazın.', alan: 'acikGorevIptalGerekcesi' });
+    const cagrilar = sunucuKur(YAZAR, () => cevap());
+    const asil = vi.mocked(fetch).getMockImplementation()!;
+    let acikGorevSayisi = 0;
+    vi.mocked(fetch).mockImplementation(async (adres, ayar) => (String(adres) === '/api/projeler/1/yonetim' ? json(200, { ...YONETIM, gorevler: [], acikGorevSayisi, acikGorevDamgasi: `damga-${String(acikGorevSayisi)}` }) : asil(adres, ayar)));
+    ac('/projeler/1');
+    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/^Durum/), { target: { value: 'tamamlandi' } });
+    const kaydet = () => { fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' })); };
+    kaydet();
+    expect((await within(pencere).findByRole('alert')).textContent).toBe('ORN gerekçe yazın.');
+    acikGorevSayisi = 1;
+    kaydet();
+    const alan = await within(pencere).findByLabelText(/iptal gerekçesi/);
+    await waitFor(() => expect(document.activeElement).toBe(alan));
+    expect(within(pencere).getAllByText('ORN gerekçe yazın.')).toHaveLength(1);
+    // Açık görevler değiştiyse sunucunun 409'u da listenin yanında yazılır; form gördüğü listenin damgasını gönderir.
+    cevap = () => json(409, { kod: 'CAKISMA', mesaj: 'ORN görevler değişti.', ayrinti: { neden: 'acik-gorevler-degisti' } });
+    fireEvent.change(alan, { target: { value: 'ORN gerek kalmadı' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Görevleri iptal et ve kapat' }));
+    expect(await within(pencere).findByText('ORN görevler değişti.')).toBeTruthy();
+    expect(within(pencere).getAllByText('ORN görevler değişti.')).toHaveLength(1);
+    expect(cagrilar.filter((c) => c.yontem === 'POST').at(-1)!.govde).toMatchObject({ acikGorevDamgasi: 'damga-1' });
   });
 
   it('kapanmış proje gerekçe yazılmadan yeniden açılmaz; gerekçe gövdeyle gider', async () => {

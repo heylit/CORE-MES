@@ -15,7 +15,7 @@ import { DOCT } from './kys/dokuman-sablonlari.ts';
 import { useOrnegeGec } from './ornek-firma.tsx';
 import { useHizliTur, useSoruyaGit } from './program/paylasilan.tsx';
 import type { GorunumKodu, KysSekmesi } from './tipler.ts';
-import { OLCU_ALETI_YOLU } from './veri.ts';
+import { KOK, OLCU_ALETI_YOLU } from './veri.ts';
 import { TERIMLER } from './yardim/icerik.ts';
 import { useYardim } from './yardim/index.tsx';
 
@@ -46,8 +46,8 @@ const PROGRAM_GORUNUMLERI: readonly [GorunumKodu, string, string][] = [
   ['rehber', 'Denetim rehberi', 'Maddeler, bulgu türleri, örnekler'],
 ];
 const FIRMA_GORUNUMLERI: readonly [GorunumKodu, string, string, string][] = [
-  ['kys', 'Kalite yönetim sistemi', 'Yapı taşları, dokümanlar, süreçler, şemalar', 'layers'], ['icd', 'İç denetim', 'Yıllık plan, kontrol listeleri, saha turları', 'clip'],
-  ['kalib', 'Kalibrasyon', 'Cihazlar ve kalibrasyon geri sayımı', 'ruler'], ['takvim', 'Takvim', 'Tüm denetimler ve son günler', 'cal'],
+  ['kys', 'Kalite yönetim sistemi', 'Yapı taşları, dokümanlar, süreçler, şemalar', 'layers'], ['icy', 'İç denetim', 'Planla, başlat, cevapla, bitir', 'clip'], ['icd', 'İç denetim, eski kayıt', 'Yıllık plan, kontrol listeleri, saha turları', 'clip'], ['soru', 'Soru listeleri', 'İç denetimde sorulacak sorular', 'list'],
+  ['belge', 'Belge denetimleri', 'Belge kuruluşunun denetim tarihleri ve son günler', 'award'], ['takvim', 'Takvim, eski kayıt', 'Eski kayıttaki denetim tarihleri', 'cal'],
   ['perf', 'Performans', 'Tüm değerlendirmeler tek grafikte', 'chart'], ['profil', 'Ayarlar ve veriler', 'Firma, yedek, sıfırlama', 'user'],
 ];
 const KYS_SAYFALARI: readonly [KysSekmesi, string][] = [
@@ -86,10 +86,8 @@ export function DenetimKomutlari() {
   const komutlar = useMemo<PaletOgesi[]>(() => {
     const k: PaletOgesi[] = [];
     const ekle = (o: Omit<PaletOgesi, 'grup'>) => { k.push({ ...o, grup: 'Komutlar' }); };
-    if (yaz) {
-      ekle({ anahtar: 'hizli-tur', baslik: 'Hızlı tur başlat', alt: `10 soruluk ölçüm · ${pg.s}`, simge: 'zap', calistir: hizliTur });
-      ekle({ anahtar: 'yeni-denetim', baslik: 'Yeni denetim ekle', alt: 'Takvime denetim tarihi', simge: 'cal', calistir: () => { d.git('takvim', { yeniDenetim: true }); } });
-    }
+    if (yaz) ekle({ anahtar: 'hizli-tur', baslik: 'Hızlı tur başlat', alt: `10 soruluk ölçüm · ${pg.s}`, simge: 'zap', calistir: hizliTur });
+    if (d.yetki.denetimYazabilir) ekle({ anahtar: 'yeni-denetim', baslik: 'Belge denetimi ekle', alt: 'Denetim tarihi ya da son gün', simge: 'cal', calistir: () => { void gezin(`${KOK}/yeni/belge-denetimleri?yeni=1`); } });
     ekle({ anahtar: 'yeni-cihaz', baslik: 'Yeni cihaz ekle', alt: 'Kalibrasyon listesine', simge: 'ruler', calistir: () => { void gezin(OLCU_ALETI_YOLU); } });
     if (yaz) {
       ekle({
@@ -99,7 +97,7 @@ export function DenetimKomutlari() {
         },
       });
       ekle({
-        anahtar: 'ic-denetim', baslik: 'İç denetim başlat', alt: 'Plandaki ya da seçtiğiniz süreç için', simge: 'clip', calistir: () => {
+        anahtar: 'ic-denetim', baslik: 'İç denetim başlat (eski kayıt)', alt: 'Plandaki ya da seçtiğiniz süreç için', simge: 'clip', calistir: () => {
           if (d.profil.ic.cur) d.degistir(null, (t) => { t.ic.cur = ''; });
           d.ekranDegistir((e) => { e.ic.tab = 'yurut'; });
           d.git('icd');
@@ -137,7 +135,7 @@ export function DenetimKomutlari() {
   const oneriler = useMemo<PaletOgesi[]>(() => {
     if (metin.trim() === '') return [];
     const o: PaletOgesi[] = [];
-    o.push({ anahtar: 'sayfa-home', grup: 'Sayfalar', baslik: 'Bugün', alt: 'Tüm işler tek listede', simge: 'home', calistir: () => { d.git('home'); } });
+    o.push({ anahtar: 'sayfa-eksik', grup: 'Sayfalar', baslik: 'Eksikler', alt: 'Denetçi bugün gelse ne eksik', simge: 'alert', calistir: () => { d.git('eksik'); } });
     for (const k of PROGRAM_SIRASI) {
       o.push({ anahtar: `program-${k}`, grup: 'Sayfalar', baslik: PROGRAMLAR[k].n, alt: 'Denetim programı', simge: 'award', sozcuk: PROGRAMLAR[k].s, calistir: () => { d.git('dash', { program: k }); } });
     }
@@ -157,7 +155,7 @@ export function DenetimKomutlari() {
       o.push({
         anahtar: `cihaz-${c.id}`, grup: 'Cihazlar', baslik: `${c.no} · ${c.ad}`, alt: [c.yer, c.sorumlu, cihazDurumu(c).t].filter(Boolean).join(' · '),
         simge: 'ruler', sozcuk: `${c.marka} ${c.seri}`, veri: true,
-        calistir: () => { d.ekranDegistir((e) => { e.kal.q = c.no.slice(0, 80); }); d.git('kalib'); },
+        calistir: () => { void gezin(`${OLCU_ALETI_YOLU}?alet=${encodeURIComponent(c.id)}`); },
       });
     }
     for (const dt of DOCT) {
@@ -167,7 +165,7 @@ export function DenetimKomutlari() {
       o.push({ anahtar: `terim-${ad}`, grup: 'Terimler', baslik: ad, alt: tanim, simge: 'info', veri: true, calistir: () => { yardim.ac('terim', ad); } });
     }
     return paletOnerileri(o, metin);
-  }, [metin, d, pg, soruyaGit, yardim]);
+  }, [metin, d, pg, gezin, soruyaGit, yardim]);
 
   useSayfaKomutlari(KAYNAK, useMemo(() => komutlar.map((o) => komut(o, false)), [komutlar]));
   useSayfaKomutlari(`${KAYNAK}#oneri`, useMemo(() => oneriler.map((o) => komut({ ...o, alt: o.grup === 'Sayfalar' ? o.alt : [o.grup, o.alt].filter(Boolean).join(' · ') }, true)), [oneriler]));

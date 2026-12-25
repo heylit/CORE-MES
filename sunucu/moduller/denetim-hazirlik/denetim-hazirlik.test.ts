@@ -8,7 +8,7 @@ import { AZAMI_EK_BAYT } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { BELGE_SINIRI, KURULUM_ISARETI } from './kurallar.ts';
+import { BELGE_SINIRI, KURULUM_ISARETI, ORTAK_KAYIT_YOLU } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -152,9 +152,12 @@ describe('denetim-hazirlik belge deposu (gerçek PostgreSQL)', () => {
     assert.equal((await yaz(yetkisiz, { yol, kip: 'tam', veri: {} })).statusCode, 403);
     assert.equal((await istek(yetkisiz, 'GET', '/denetim-hazirlik/sorgu?koleksiyon=yerel')).statusCode, 403);
     assert.equal((await istek(okur, 'GET', '/denetim-hazirlik/sorgu?koleksiyon=yerel')).statusCode, 200);
-    const ben = (await istek(yetkisiz, 'GET', '/denetim-hazirlik/ben')).json() as { yazabilir: boolean; yonetici: boolean };
-    assert.deepEqual([ben.yazabilir, ben.yonetici], [false, false]);
-    assert.equal((await istek(yazar, 'GET', '/denetim-hazirlik/ben').then((c) => c.json() as { yazabilir: boolean })).yazabilir, true);
+    const ben = async (cerez: string) => {
+      const b = (await istek(cerez, 'GET', '/denetim-hazirlik/ben')).json() as { yazabilir: boolean; yonetici: boolean; denetimYazabilir: boolean };
+      return [b.yazabilir, b.yonetici, b.denetimYazabilir];
+    };
+    // Eski kayda yönetici de yazmaz; yazma yetkisi yalnız yeni kayıtlar içindir.
+    assert.deepEqual([await ben(yetkisiz), await ben(yazar), await ben(yonetici)], [[false, false, false], [false, false, true], [false, false, true]]);
   });
 
   test('BD-08: kilit başkasına geçerliyken verilmez, aynı sahibe yeniden verilir; kilit gövdesi belgeye birleşir', async () => {
@@ -293,8 +296,8 @@ describe('denetim-hazirlik belge deposu (gerçek PostgreSQL)', () => {
     const ilk = (await istek(yonetici, 'POST', '/denetim-hazirlik/kurulum')).json() as { kurulan: number };
     const ikinci = (await istek(yonetici, 'POST', '/denetim-hazirlik/kurulum')).json() as { kurulan: number };
     assert.equal(ikinci.kurulan, 0);
-    const ben = (await istek(yonetici, 'GET', '/denetim-hazirlik/ben')).json() as { kurulumGerekli: boolean; yonetici: boolean };
-    assert.deepEqual([ben.kurulumGerekli, ben.yonetici], [false, true]);
+    const ben = (await istek(yonetici, 'GET', '/denetim-hazirlik/ben')).json() as { kurulumGerekli: boolean };
+    assert.equal(ben.kurulumGerekli, false);
     if (KURULUM_ISARETI === null) assert.equal(ilk.kurulan, 0);
     else {
       assert.equal(ilk.kurulan > 0, true);
@@ -306,6 +309,25 @@ describe('denetim-hazirlik belge deposu (gerçek PostgreSQL)', () => {
     const ortak = yeniBelge();
     assert.equal((await yaz(yazar, { yol: ortak, kip: 'tam', veri: { deger: '1' } })).statusCode, 200);
     assert.equal((await yaz(ikinciYazar, { yol: ortak, kip: 'tam', veri: { deger: '2' } })).statusCode, 200);
+  });
+
+  test('A14 (4881 D2c): eski denetim kaydı yöneticiye de kapalıdır: yazma, silme ve kilit 403, içerik aynı kalır ve okunur', async () => {
+    const deger = JSON.stringify({ active: 'p', order: ['p'], data: { p: { profile: { firma: 'Deneme' }, audits: [] } } });
+    await vt().sorgu(
+      `INSERT INTO denetim_hazirlik_belge (yol, ust, kimlik, veri, surum, olusturan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'yerel', 'kalite-denetim-v4', jsonb_build_object('deger', $2::text), nextval('denetim_hazirlik_surum'), $3, $3)`, [ORTAK_KAYIT_YOLU, deger, yoneticiId]);
+    const oku = async () => (await istek(okur, 'GET', `/denetim-hazirlik/belge?yol=${ORTAK_KAYIT_YOLU}`)).json() as { belge: Belge };
+    const once = await oku();
+    assert.equal(once.belge.veri['deger'], deger);
+    for (const cerez of [yazar, yonetici]) {
+      const cevaplar = [
+        await yaz(cerez, { yol: ORTAK_KAYIT_YOLU, kip: 'tam', veri: { deger } }), await yaz(cerez, { yol: ORTAK_KAYIT_YOLU, kip: 'birlestir', veri: { not: 'x' } }),
+        await istek(cerez, 'POST', '/denetim-hazirlik/belge/sil', { yol: ORTAK_KAYIT_YOLU }), await istek(cerez, 'POST', '/denetim-hazirlik/belge/kilitle', { yol: ORTAK_KAYIT_YOLU, sahip: 's' }),
+      ];
+      assert.deepEqual(cevaplar.map((c) => c.statusCode), [403, 403, 403, 403]);
+      assert.match(cevaplar[0]?.body ?? '', /salt okunur/);
+    }
+    assert.deepEqual(await oku(), once);
   });
 
   test('BD-15 (B7): genel depo ucu prototip kaydı dışındaki yola yazmaz, silmez, kilitlemez ve okumaz (403)', async () => {

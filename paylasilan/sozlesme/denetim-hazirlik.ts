@@ -81,8 +81,11 @@ export const damgaCevabi = z.object({ damga: z.number().int() });
 export const kisiSemasi = z.object({ id: z.number().int(), ad: z.string() });
 export const benCevabi = z.object({
   kisi: kisiSemasi,
+  // Eski denetim kaydına yazma ve onu yönetme; kayıt salt okunurdur (4881 D2c).
   yazabilir: z.boolean(),
   yonetici: z.boolean(),
+  // İç denetim, soru listeleri ve belge denetimlerine yazma.
+  denetimYazabilir: z.boolean(),
   // Prototipin boş depoda açılması için gereken başlangıç belgeleri eksikse true (yönetici kurar).
   kurulumGerekli: z.boolean(),
 });
@@ -131,3 +134,34 @@ export const olcuAletiSemasi = z.object({
 });
 export const olcuAletleriCevabi = z.object({ aletler: z.array(olcuAletiSemasi) });
 export type OlcuAletleriCevabi = z.output<typeof olcuAletleriCevabi>;
+
+// Eksikler (4881): "denetçi bugün gelse ne eksik" listesi. Satırlar kayıtlardan okunur; elle işaretlenen alan yoktur. Bir satır birden
+// çok belgenin maddesini karşılayabilir.
+export const DENETIM_BELGELERI = ['iso9001', 'as9100', 'iso27001', 'eydep'] as const;
+export type DenetimBelgesi = (typeof DENETIM_BELGELERI)[number];
+// okunamadi: kaynak hata verdi, durum bilinmiyor; gorulemiyor: konu programda tutulmuyor ya da hiç kaydı yok, elle bakılır.
+export const EKSIK_DURUMLARI = ['eksik', 'okunamadi', 'yaklasan', 'gorulemiyor', 'tamam'] as const;
+export type EksikDurumu = (typeof EKSIK_DURUMLARI)[number];
+export const AZAMI_EKSIK_KAYDI = 5;
+
+export const eksikSatiri = z.object({
+  anahtar: z.string(),
+  durum: z.enum(EKSIK_DURUMLARI),
+  // Madde: ISO belgelerinde madde numarası, EYDEP'te alan adı. Belgenin bütününe ait satırda null.
+  maddeler: z.array(z.object({ belge: z.enum(DENETIM_BELGELERI), madde: z.string().nullable() })).min(1),
+  metin: z.string(),
+  aciklama: z.string().nullable(),
+  sorumlu: z.string().nullable(),
+  // En acil kayıtlar (en çok AZAMI_EKSIK_KAYDI); kalanı `fazla`. Kaynağı görme yetkisi olmayana boş gelir. Sayfası kapalı kişide `yol` null.
+  kayitlar: z.array(z.object({ ad: z.string(), aciklama: z.string(), yol: z.string().nullable() })).max(AZAMI_EKSIK_KAYDI),
+  fazla: z.number().int().min(0),
+  sayfa: z.object({ ad: z.string(), yol: z.string() }).nullable(),
+});
+export const eksiklerCevabi = z.object({
+  bugun: z.string(),
+  // Sıradaki belge denetimi takvimden; girilmemişse null.
+  belgeler: z.array(z.object({ belge: z.enum(DENETIM_BELGELERI), denetim: z.object({ tarih: z.string(), tur: z.string(), kalanGun: z.number().int() }).nullable() })),
+  satirlar: z.array(eksikSatiri),
+});
+export type EksikSatiri = z.output<typeof eksikSatiri>;
+export type EksiklerCevabi = z.output<typeof eksiklerCevabi>;

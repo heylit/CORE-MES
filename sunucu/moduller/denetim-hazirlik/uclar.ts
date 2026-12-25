@@ -1,8 +1,12 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  belgeCevabi, belgeParametresi, benCevabi, damgaCevabi, ekCevabi, ekIcerikCevabi, ekParametresi, ekYukleGovdesi, kilitCevabi, kilitGovdesi,
+  belgeCevabi, belgeParametresi, benCevabi, damgaCevabi, ekCevabi, ekIcerikCevabi, ekParametresi, ekYukleGovdesi, eksiklerCevabi, kilitCevabi, kilitGovdesi,
   kisilerCevabi, kurulumCevabi, olcuAletleriCevabi, silCevabi, silGovdesi, sorguCevabi, sorguParametresi, yazGovdesi,
 } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
+import { belgeDenetimiUclari } from './belge-denetimleri/uclar.ts';
+import { eksikler } from './eksikler/servis.ts';
+import { icDenetimUclari } from './ic-denetimler/uclar.ts';
+import { soruUclari } from './sorular/uclar.ts';
 import { belgeOku, belgeSil, belgeYaz, ben, damga, ekOku, ekYukle, kilitle, kisiler, kurulum, olcuAletleri, sorgu } from './servis.ts';
 
 // Çerçevedeki prototipin depo çağrıları bu uçlara gelir (istemci/src/moduller/denetim-hazirlik/kopru.ts). Her yazma uçtan geçer:
@@ -10,6 +14,9 @@ import { belgeOku, belgeSil, belgeYaz, ben, damga, ekOku, ekYukle, kilitle, kisi
 const OKUMA = { biri: ['denetim-hazirlik.oku', 'denetim-hazirlik.yaz'] } as const;
 
 export const uclar = [
+  ...soruUclari,
+  ...icDenetimUclari,
+  ...belgeDenetimiUclari,
   uc({
     yontem: 'GET',
     yol: '/denetim-hazirlik/ben',
@@ -24,6 +31,13 @@ export const uclar = [
     yetki: OKUMA,
     cevap: olcuAletleriCevabi,
     isle: ({ db }) => olcuAletleri(db),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/denetim-hazirlik/eksikler',
+    yetki: OKUMA,
+    cevap: eksiklerCevabi,
+    isle: ({ db, kullanici, gunluk }) => eksikler(db, kullanici, gunluk),
   }),
   uc({
     yontem: 'GET',

@@ -29,7 +29,7 @@ export async function onayBekliyorBildir(db: Db, r: KayitSatiri, sablonAdi: stri
 
 // r komuttan önce kilitlenip okunmuş satırdır; sürümü her gönderim turunda farklıdır.
 export async function onaySonucuBildir(db: Db, r: KayitSatiri, sablonAdi: string, sonuc: 'onaylandi' | 'geri-gonderildi', kararVeren: number): Promise<void> {
-  await bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: String(r.id) });
+  await bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: String(r.id), karar: { sonuc: sonuc === 'onaylandi' ? 'onaylandi' : 'reddedildi', kisiId: kararVeren } });
   if (r.hazirlayan_id === kararVeren) return;
   await bildirimGonder(db, {
     tur: sonuc === 'onaylandi' ? 'formlar.kayit-onaylandi' : 'formlar.kayit-geri-gonderildi',

@@ -24,8 +24,8 @@ describe('proje kodu ve kategori (gerçek PostgreSQL, gerçek giriş)', () => {
     if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
     return ortam.vt;
   };
-  const gonder = (yol: string, govde: unknown): Promise<LightMyRequestResponse> =>
-    app.inject({ method: 'POST', url: `/api${yol}`, payload: govde as object, headers: { cookie: cerez, 'istek-kimligi': randomUUID() } });
+  const gonder = (yol: string, govde: unknown, kimlik: string = randomUUID()): Promise<LightMyRequestResponse> =>
+    app.inject({ method: 'POST', url: `/api${yol}`, payload: govde as object, headers: { cookie: cerez, 'istek-kimligi': kimlik } });
   const oku = (yol: string): Promise<LightMyRequestResponse> => app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: cerez } });
   async function firmaAc(ad: string, kisaltma?: string): Promise<{ id: number; kisaltma: string; surum: number }> {
     const c = await gonder('/musteri-tedarikci/firmalar/ekle', { ad, tur: 'musteri', ...(kisaltma === undefined ? {} : { kisaltma }) });
@@ -137,6 +137,22 @@ describe('proje kodu ve kategori (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await oku('/projeler?kategori=YAT')).json<ProjeListesiCevabi>().toplam, 0, 'arşiv varsayılan listede yok');
     assert.deepEqual((await oku('/projeler?kategori=YAT&arsiv=1')).json<ProjeListesiCevabi>().satirlar.map((s) => s.id), [y.id]);
     assert.equal((await oku('/projeler?kategori=XYZ')).statusCode, 400);
+  });
+
+  test('PRJ-56 (4974) aynı kaydet isteği iki kez gelince tek proje açılır, ikisi de aynı projeyi alır; yeni istek yeni projedir', async () => {
+    const say = async () => (await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM projeler_proje WHERE ad = 'ORN çift basış'"))?.n;
+    const kimlik = randomUUID();
+    const govde = { ad: 'ORN çift basış', kategori: 'IDR' };
+    const [a, b] = await Promise.all([gonder('/projeler', govde, kimlik), gonder('/projeler', govde, kimlik)]);
+    assert.deepEqual([a.statusCode, b.statusCode], [200, 200], `${a.body} ${b.body}`);
+    assert.equal(a.json<Proje>().kod, b.json<Proje>().kod);
+    assert.equal(await say(), 1);
+    assert.equal((await gonder('/projeler', govde)).statusCode, 200);
+    assert.equal(await say(), 2);
+    const duzeltilen = randomUUID();
+    assert.equal((await gonder('/projeler', { ...govde, kategori: 'XYZ' }, duzeltilen)).statusCode, 400);
+    assert.equal((await gonder('/projeler', govde, duzeltilen)).statusCode, 200, 'reddedilen istek kimliği kilitlemez, düzeltilen form geçer');
+    assert.equal(await say(), 3);
   });
 
   test('kategori ve kısaltma kısıtları veritabanında da durur', async () => {

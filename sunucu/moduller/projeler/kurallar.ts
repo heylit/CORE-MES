@@ -1,5 +1,7 @@
 // Saf iş kuralları; veritabanı ve saat yok. Kural numaraları KURAL-TEST.md'de testlerine bağlıdır.
 
+import { createHash } from 'node:crypto';
+
 export const PROJE_YOK = 'Proje bulunamadı.';
 export const PROJE_ARSIVDE_DEGIL = 'Proje arşivde değil.';
 export const KOD_KULLANILIYOR = 'Bu proje kodu kullanılıyor.';
@@ -108,6 +110,20 @@ export function yenidenAcmaMi(eski: string, yeni: string): boolean {
 }
 export function yenidenAcmaReddi(eski: string, yeni: string, gerekce: string | null): string | null {
   return yenidenAcmaMi(eski, yeni) && gerekce === null ? YENIDEN_ACMA_GEREKCESI : null;
+}
+
+// PRJ-59 (4872 madde 16 a): kapanan projenin açık görevi kimsenin listesinde görünmez. Kişi bunları gerekçeyle iptal edip kapatır ya da
+// projeyi açık bırakır; sessiz kapanış yoktur. İptal edilen proje bunun dışındadır (3302 c: görevler olduğu gibi kalır).
+// Kişi yalnız gördüğü görevleri iptal eder: açık görevler formdakinden farklıysa kapanış durur.
+export const KAPANISTA_GOREV_DEGISTI = 'Açık görevler bu sırada değişti; listeye yeniden bakıp kaydedin.';
+export const acikGorevDamgasi = (idler: readonly number[]): string =>
+  createHash('sha256').update([...idler].sort((a, b) => a - b).join(',')).digest('hex');
+export const tamamlaniyorMu = (eski: string, yeni: string): boolean => eski !== 'tamamlandi' && yeni === 'tamamlandi';
+export function acikGorevReddi(acik: number, gerekce: string | null, enAz: number): string | null {
+  if (acik === 0 || (gerekce !== null && gerekce.length >= enAz)) return null;
+  return gerekce === null
+    ? `Projede ${String(acik)} açık görev var. İptal edip kapatmak için gerekçe yazın ya da projeyi açık bırakın.`
+    : `Gerekçe en az ${String(enAz)} karakter olmalı.`;
 }
 
 // PRJ-15: görev ve kilometre taşı yalnız aktif projede yazılır; statü her durumda yazılır (kapanış notu için).
@@ -267,7 +283,7 @@ export function rolKisiReddi(kisiId: number | null, rolId: number | null, roldek
 }
 
 export const kontrolluMu = (g: Pick<GorevAtamasi, 'kontrolKisiId' | 'kontrolRolId'>): boolean => g.kontrolKisiId !== null || g.kontrolRolId !== null;
-const kapaliMi = (durum: string): boolean => durum === 'bitti' || durum === 'iptal';
+export const kapaliMi = (durum: string): boolean => durum === 'bitti' || durum === 'iptal';
 // 3303-1 c: görev silinmez, iptal edilir; iptal görev listede kalır, proje ilerlemesine sayılmaz (PRJ-14). Kontrolde bekleyen de
 // iptal edilebilir: iptal onay değildir, görevi bitmiş saymaz.
 export const IPTAL_EDILEMEZ = 'Bitmiş ya da zaten iptal edilmiş görev iptal edilemez.';
@@ -308,6 +324,13 @@ export function cevirReddi(g: GorevAtamasi, k: Isleyen): string | null {
   return g.durum === 'kontrolde' || kapaliMi(g.durum) ? CEVRILEMEZ : null;
 }
 
+// 4974 PRO-6: yapan ile kontrol eden aynı kişiyse ve onaylayacak başka yedek yoksa görev "Kontrolde" kalır, kimse kapatamaz.
+export const KENDI_KONTROLU = 'Yapan kişi kendi işini onaylayamaz; başka bir kontrol eden ya da yedek kontrol eden seçin.';
+export function kendiKontroluMu(g: Pick<GorevAtamasi, 'sorumluKisiId' | 'kontrolKisiId' | 'yedekKontrolKisiId' | 'yedekKontrolRolId'>): boolean {
+  if (g.sorumluKisiId === null || g.kontrolKisiId !== g.sorumluKisiId) return false;
+  return g.yedekKontrolRolId === null && (g.yedekKontrolKisiId === null || g.yedekKontrolKisiId === g.sorumluKisiId);
+}
+
 // Onay ve geri gönderme: kontrol eden kişi ya da rolündeki kişi. İşi bitiren kişi (son "bitti" olayı) ve göreve atanmış yapan
 // kontrol edemez. Yedek kontrol eden yalnız asıl kontrol eden işi bitiren kişiyse ya da görev YEDEK_GUN gündür kontroldeyse onaylar.
 export function kontrolReddi(g: GorevAtamasi, k: Isleyen, bitirenId: number | null, kontroldeGun: number): string | null {
@@ -328,6 +351,14 @@ export function duzenlemeDurumReddi(eski: string, yeni: string, kontrollu: boole
   if (yeni === 'bitti' && kontrollu) return KONTROLLU_DURUM;
   return null;
 }
+
+// 4973: toplantı aksiyonu "bitti" denince görevi de biter; kontrol edeni olan görev bu yoldan bitmez (dört göz atlanmasın).
+export const TOPLANTI_GOREVI_KONTROLLU = 'Bu aksiyonun görevi kontrol ister; görev onaylanınca aksiyon kendiliğinden biter.';
+export const toplantidanBitirmeReddi = (g: Pick<GorevAtamasi, 'kontrolKisiId' | 'kontrolRolId'> & { durum: string }): string | null =>
+  (kontrolluMu(g) || g.durum === 'kontrolde' ? TOPLANTI_GOREVI_KONTROLLU : null);
+// Projesiz görevin proje yönetiminde yeri yoktur: yanlış basılan "Bitti" yalnız toplantıdan geri alınır. Kontrolden geçmiş iş toplantıdan açılmaz.
+export const toplantidanAcilirMi = (g: Pick<GorevAtamasi, 'kontrolKisiId' | 'kontrolRolId'> & { projeId: number | null }): boolean =>
+  g.projeId === null && !kontrolluMu(g);
 
 export const KONTROLDE_ATAMA = 'Kontrol bekleyen görevin kontrol edeni ve yedeği değişmez; önce onaylanmalı ya da geri gönderilmeli.';
 type KontrolAtamasi = { kontrolKisiId: number | null; kontrolRolId: number | null; yedekKontrolKisiId: number | null; yedekKontrolRolId: number | null };
