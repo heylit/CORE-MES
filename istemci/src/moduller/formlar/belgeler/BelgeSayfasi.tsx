@@ -8,7 +8,7 @@ import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { ikiliOku, kaydet } from '../../../ortak/veri/dosya-aktarimi.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import { tarihMetni, zamanMetni } from '../gorunum.ts';
-import { useBelge } from '../veri.ts';
+import { useBelge, useTelefonProfili } from '../veri.ts';
 import { BilgiPenceresi, KomutPenceresi, SurumPenceresi, belgeYolu, komutHatasi, useBelgeKomutu } from './BelgePencereleri.tsx';
 import { SURUM_DURUMU, belgeDurumu, surumAdi } from './gorunum.ts';
 import '../formlar.css';
@@ -28,7 +28,9 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
   const git = useNavigate();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const { belge: b, surumler, yetki } = veri;
+  const { belge: b, surumler } = veri;
+  const salt = useTelefonProfili();
+  const yetki = salt ? { hazirlar: false, yayimlar: false } : veri.yetki;
   const [islem, islemYaz] = useState<Islem | null>(null);
   const [secilen, secilenYaz] = useState<number | null>(null);
   const acik = surumler.find((s) => s.id === b.acik?.surumId) ?? null;
@@ -66,7 +68,7 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
       {acik?.geriNeden != null && <Bant ton="uyari" rol="note" baslik={`${surumAdi(acik)} geri çevrildi`}>{`${acik.geriNeden} (${acik.geriCeviren ?? '—'})`}</Bant>}
       {acik?.durum === 'taslak' && b.acik?.eksik != null && <Bant ton="uyari" rol="note">{`Onaya gönderilemez: ${b.acik.eksik}`}</Bant>}
       {!veri.yayimlayanVar && acik !== null && <Bant ton="uyari" rol="note">Yayımlayabilecek etkin kişi yok. Genel Müdür Yardımcısı rolü verilene kadar belge yayımlanamaz.</Bant>}
-      {b.gozdenGecirmeGecti && yetki.hazirlar && <Bant ton="uyari" rol="note">{`Gözden geçirme günü geçti: ${tarihMetni(b.gozdenGecirme)}`}</Bant>}
+      {b.gozdenGecirmeGecti && veri.yetki.hazirlar && <Bant ton="uyari" rol="note">{`Gözden geçirme günü geçti: ${tarihMetni(b.gozdenGecirme)}`}</Bant>}
       <div className="tc-frm-belge">
         <div className="tc-frm-yigin">
           <Kart>
@@ -82,20 +84,29 @@ function Belge({ veri }: { veri: YonetimBelgesiAyrintisi }) {
           </Kart>
           <Kart baslik="Sürümler">
             <ul className="tc-frm-liste">
-              {surumler.map((s) => (
-                <li key={s.id}>
-                  <button type="button" className="tc-frm-liste-bag tc-frm-liste-dugme" aria-pressed={s.id === gorunen?.id} onClick={() => secilenYaz(s.id)}>
+              {surumler.map((s) => {
+                const satir = (
+                  <>
                     <span className="tc-frm-liste-no">{surumAdi(s)}</span>
                     <span className="tc-frm-soluk">{tarihMetni(s.revTarihi)}</span>
                     <Rozet ton={SURUM_DURUMU[s.durum].ton}>{kaldirildi && s.durum === 'yayinda' ? 'Kaldırıldı' : SURUM_DURUMU[s.durum].ad}</Rozet>
                     <span className="tc-frm-belge-not">{surumNotu(s)}</span>
-                  </button>
-                </li>
-              ))}
+                  </>
+                );
+                // Telefonda dosya açılmadığı için sürüm seçilmez, yalnız okunur.
+                return (
+                  <li key={s.id}>
+                    {salt ? <div className="tc-frm-liste-bag">{satir}</div>
+                      : <button type="button" className="tc-frm-liste-bag tc-frm-liste-dugme" aria-pressed={s.id === gorunen?.id} onClick={() => secilenYaz(s.id)}>{satir}</button>}
+                  </li>
+                );
+              })}
             </ul>
           </Kart>
         </div>
-        {gorunen !== null && <SurumGoruntusu key={gorunen.id} belge={veri} s={gorunen} />}
+        {gorunen !== null && (salt
+          ? <Kart baslik="Belgenin kendisi"><DurumKutusu durum="bos" mesaj="PDF telefonda açılmaz; bilgisayardan açın." /></Kart>
+          : <SurumGoruntusu key={gorunen.id} belge={veri} s={gorunen} />)}
       </div>
       {islem === 'bilgi' && <BilgiPenceresi veri={veri} kapat={kapat} />}
       {islem === 'surum' && <SurumPenceresi veri={veri} kapat={kapat} />}

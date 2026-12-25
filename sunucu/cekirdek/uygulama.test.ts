@@ -183,6 +183,15 @@ test('indirme denetimi kapsamı: denetime yazılmayan dosya uçları onaylı sab
     'İndirme denetiminin kapsamı değişti: bir dosya ucu deftere yazılmıyor. Bu kullanıcı kararıdır (385 a); karar alınmadan liste güncellenmez.');
 });
 
+// 4886 (kullanıcı 25.12.2026): Telefon profilinde yalnız prosedür ve talimat listesi, sayısı ve belge bilgileri okunur; dosya açılmaz.
+const TELEFONDA_OKUNAN_UCLAR = ['GET /yonetim-belgeleri', 'GET /yonetim-belgeleri/:id', 'GET /yonetim-belgeleri/menu-sayaclari'];
+
+test('telefon kapsamı: modülü telefona kapalıyken tek tek açılan okuma uçları onaylı sabit listeyle aynıdır (4886)', async () => {
+  const acik = ucEnvanteri(await modulUclariniKesfet()).filter((u) => u.telefondaOkunur === true).map((u) => `${u.yontem} ${u.yol}`).sort();
+  assert.deepEqual(acik, TELEFONDA_OKUNAN_UCLAR,
+    'Telefon profilinin kapsamı değişti. Bu kullanıcı kararıdır (4886, ADR 0003); karar alınmadan liste güncellenmez.');
+});
+
 test('denetim kapsamı: gövdesiz ya da denetimsiz uçlar kullanıcı kararıyla onaylanmış sabit listeyle aynıdır (kart #212)', async () => {
   const yazmalar = (await modulUclariniKesfet()).filter((u) => u.yontem !== 'GET');
   // Keşif gerçekten yazma uçlarını getiriyor ve kipi okuyor: boş listede karşılaştırma kendiliğinden geçerdi.

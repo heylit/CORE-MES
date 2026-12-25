@@ -18,12 +18,13 @@ import { SABLON_DURUMU, listeOlabilir, tarihMetni } from './gorunum.ts';
 import { AdHucresi } from './AdHucresi.tsx';
 import { TopluAl } from './TopluAl.tsx';
 import { TopluYayin } from './TopluYayin.tsx';
-import { useBelgeler, useDisKaynaklar, useFormAra, useKategoriler, useSablonlar, useTasarimListesi } from './veri.ts';
+import { useBelgeler, useDisKaynaklar, useFormAra, useKategoriler, useSablonlar, useTasarimListesi, useTelefonProfili } from './veri.ts';
 import './formlar.css';
 
 // Formlar ve Belgeler (4016, 4886): bütün şirket formları, prosedür, talimat ve mevzuat tek kütüphanede; bölüm fihristi, süzgeç ve arama.
 // Hazırlayan taslakları ve arşivi de görür, buradan yenisini açar, klasörden toplu alır ve topluca yayımlar.
 const ARAMA_BEKLEME_MS = 300;
+const FORMSUZ: readonly SablonOzeti[] = [];
 type DurumSuzgeci = 'yayinda' | 'taslak' | 'onay' | 'arsiv';
 const DURUMLAR = [
   { deger: 'hepsi', baslik: 'Hepsi' }, { deger: 'yayinda', baslik: 'Yayında' }, { deger: 'taslak', baslik: 'Taslak' }, { deger: 'onay', baslik: 'Onay bekleyen' }, { deger: 'arsiv', baslik: 'Arşivde' },
@@ -70,23 +71,26 @@ type Pencere = 'al' | 'belge-al' | 'yeni-belge' | 'yeni-mevzuat' | { formlar: re
 export function FormListesi() {
   const git = useNavigate();
   const yetki = useYetki();
-  const yazar = yetki.var('formlar.sablon-yaz');
-  const belgeHazirlar = yetki.var('belge-merkezi.yonetim-yaz');
-  const yayinda = useSablonlar(!yazar);
+  const salt = useTelefonProfili();
+  const yazar = yetki.var('formlar.sablon-yaz') && !salt;
+  const belgeYazar = yetki.var('belge-merkezi.yonetim-yaz');
+  const belgeHazirlar = belgeYazar && !salt;
+  const yayinda = useSablonlar(!yazar && !salt);
   const hepsi = useTasarimListesi(yazar);
   const q = yazar ? hepsi : yayinda;
   const belgeler = useBelgeler(yetki.var('belge-merkezi.yonetim-oku'));
-  const mevzuat = useDisKaynaklar(yetki.var('belge-merkezi.yonetim-oku'));
+  const mevzuat = useDisKaynaklar(yetki.var('belge-merkezi.yonetim-oku') && !salt);
   // Yönetici işlemi taşısa da yayımlayamaz: kararı sunucu verir.
-  const belgeYayimlar = belgeler.data?.yetki.yayimlar === true;
-  const durumVar = yazar || belgeHazirlar || belgeYayimlar;
-  const bolumler = useKategoriler();
+  const yayimlayan = belgeler.data?.yetki.yayimlar === true;
+  const belgeYayimlar = yayimlayan && !salt;
+  const durumVar = yazar || belgeYazar || yayimlayan;
+  const bolumler = useKategoriler(!salt);
   const [adres, adresYaz] = useSearchParams();
   const [girdi, girdiYaz] = useState(adres.get('ara') ?? '');
   const [pencere, pencereYaz] = useState<Pencere | null>(null);
   const telefon = useTelefon();
   const aranan = adres.get('ara') ?? '';
-  const icerikte = useFormAra(aranan);
+  const icerikte = useFormAra(aranan, !salt);
   const suz = (anahtar: string, deger: string) => {
     adresYaz((eski) => {
       const yeni = new URLSearchParams(eski);
@@ -100,7 +104,7 @@ export function FormListesi() {
     return () => { clearTimeout(t); };
   });
 
-  const sablonlar = q.data?.sablonlar;
+  const sablonlar = salt ? FORMSUZ : q.data?.sablonlar;
   const bolum = Number(adres.get('bolum') ?? '') || null;
   const durum = durumVar ? adres.get('durum') ?? 'hepsi' : 'hepsi';
   const tur = adres.get('tur') ?? '';
@@ -119,6 +123,7 @@ export function FormListesi() {
         && (a === '' || sadelestir(`${s.no} ${s.ad}`).includes(a) || (s.form !== null && yazilar.has(s.form.id))))
       .toSorted((x, y) => Number(y.gecti) - Number(x.gecti) || x.bolum.localeCompare(y.bolum, 'tr') || x.no.localeCompare(y.no, 'tr', { numeric: true }));
   }, [tumu, durum, tur, aranan, yazilar]);
+  if (salt && belgeler.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(belgeler.error, 'Prosedür ve talimatlar alınamadı')} yenile={() => { void belgeler.refetch(); }} />;
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Formlar alınamadı')} yenile={() => { void q.refetch(); }} />;
   if (sablonlar === undefined || belgeler.isLoading || mevzuat.isLoading) return <DurumKutusu durum="yukleniyor" mesaj="Formlar ve belgeler yükleniyor" />;
 
@@ -126,7 +131,8 @@ export function FormListesi() {
   const sayi = (id: number | null) => (id === null ? liste.length : liste.filter((s) => s.bolumler.includes(id)).length);
   const fihrist: { id: number | null; ad: string }[] = [
     { id: null, ad: 'Bütün bölümler' },
-    ...(bolumler.data?.kategoriler ?? []).map((k) => ({ id: k.id, ad: k.ad })).toSorted((a, b) => a.ad.localeCompare(b.ad, 'tr')),
+    ...(salt ? [...new Map(tumu.flatMap((s) => (s.belge === null ? [] : [[s.belge.bolumId, { id: s.belge.bolumId, ad: s.belge.bolum }] as const]))).values()]
+      : (bolumler.data?.kategoriler ?? []).map((k) => ({ id: k.id, ad: k.ad }))).toSorted((a, b) => a.ad.localeCompare(b.ad, 'tr')),
   ];
   const varOlanTurler = new Set(tumu.map((s) => s.tur));
   const turler = TURLER.filter((t) => t === tur || varOlanTurler.has(t)).map((t) => ({ deger: t, baslik: TUR_ADLARI[t] }));
@@ -163,7 +169,8 @@ export function FormListesi() {
   return (
     <div className="tc-frm-sayfa">
       <SayfaBasligi baslik="Formlar ve Belgeler" simge="file" eylemler={eylemler} {...(birincil === null ? {} : { birincil })}
-        alt={[`${String(sablonlar.length)} form`, ...(belgeSayisi > 0 ? [`${String(belgeSayisi)} belge`] : []), ...(mevzuatSayisi > 0 ? [`${String(mevzuatSayisi)} mevzuat ve standart`] : []), ...(yazar ? [`${String(taslak)} form taslağı`] : [])].join(' · ')} />
+        alt={[...(salt ? [] : [`${String(sablonlar.length)} form`]), ...(belgeSayisi > 0 ? [`${String(belgeSayisi)} belge`] : []), ...(mevzuatSayisi > 0 ? [`${String(mevzuatSayisi)} mevzuat ve standart`] : []), ...(yazar ? [`${String(taslak)} form taslağı`] : [])].join(' · ')} />
+      {salt && <Bant ton="bilgi" rol="note">Telefonda yalnız prosedür ve talimatların listesi ve bilgileri okunur. Belgenin kendisi, formlar ve mevzuat bilgisayardan açılır.</Bant>}
       {belgeler.isError && <Bant ton="uyari" eylem={<Dugme simge="rotate" onClick={() => { void belgeler.refetch(); }}>Yeniden dene</Dugme>}>{hataIletisi(belgeler.error, 'Prosedür ve talimatlar alınamadı; yalnız formlar gösteriliyor.')}</Bant>}
       {mevzuat.isError && <Bant ton="uyari" eylem={<Dugme simge="rotate" onClick={() => { void mevzuat.refetch(); }}>Yeniden dene</Dugme>}>{hataIletisi(mevzuat.error, 'Mevzuat ve standartlar alınamadı; listede yoklar.')}</Bant>}
       {belgeler.data?.yayimlayanVar === false && belgeSayisi > 0 && <Bant ton="uyari" rol="note">Prosedür ve talimat yayımlayabilecek etkin kişi yok. Hazırlama sürer; yayımlamak için Genel Müdür Yardımcısı rolü verilmelidir.</Bant>}
@@ -185,9 +192,9 @@ export function FormListesi() {
           </div>
           <Tablo<Satir> etiket="Formlar" satirlar={gorunen} satirAnahtari={(s) => s.anahtar} sutunlar={sutunlar} kip="kayit" mesgul={icerikte.isFetching}
             satirSec={(s) => { void git(s.yol); }}
-            bosMesaj={tumu.length === 0 ? (yazar ? 'Henüz form yok. Yeni form açın ya da klasörden toplu alın.' : 'Yayında form ya da belge yok.') : icerikte.isFetching ? 'Formların içinde aranıyor.' : 'Bu seçimde form ya da belge yok.'}
+            bosMesaj={tumu.length === 0 ? (yazar ? 'Henüz form yok. Yeni form açın ya da klasörden toplu alın.' : salt ? 'Yayında prosedür ya da talimat yok.' : 'Yayında form ya da belge yok.') : icerikte.isFetching ? 'Formların içinde aranıyor.' : 'Bu seçimde form ya da belge yok.'}
             arac={{
-              arama: { deger: girdi, degistir: girdiYaz, etiket: 'Form ya da belge ara', yerTutucu: 'No, ad ya da formun içindeki yazı' },
+              arama: { deger: girdi, degistir: girdiYaz, etiket: salt ? 'Belge ara' : 'Form ya da belge ara', yerTutucu: salt ? 'No ya da ad' : 'No, ad ya da formun içindeki yazı' },
               ...(durumVar ? { suzgec: { etiket: 'Durum', secenekler: DURUMLAR, secili: durum, sec: (d: string) => suz('durum', d === 'hepsi' ? '' : d) } } : {}),
               csv: { ad: 'formlar' },
             }}

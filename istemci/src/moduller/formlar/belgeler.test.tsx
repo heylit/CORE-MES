@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimBelgesiSatiri, YonetimSurumu } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { BelgeSayfasi } from './belgeler/BelgeSayfasi.tsx';
@@ -39,13 +40,16 @@ const SECENEKLER = { bolumler: [{ id: 1, kod: 'KAL', ad: 'ORN-Kalite' }, { id: 2
 
 let istekler: { adres: string; govde: Record<string, unknown>; kimlik: string | undefined }[] = [];
 let dosyaOkumalari: string[] = [];
+let okunan: string[] = [];
 type Cevap = (adres: string, govde: Record<string, unknown>) => Response | undefined;
-function kur(ilkAdres: string, belgeler: readonly YonetimBelgesiSatiri[], ozel: Cevap = () => undefined, yayimlar = false) {
+function kur(ilkAdres: string, belgeler: readonly YonetimBelgesiSatiri[], ozel: Cevap = () => undefined, yayimlar = false, profil: Kullanici['cihazProfili'] = 'tam') {
   istekler = [];
   dosyaOkumalari = [];
+  okunan = [];
   vi.stubGlobal('fetch', vi.fn(async (tam: string, secenek?: RequestInit) => {
     const adres = tam.replace(/^.*\/api/, '');
     const govde = secenek?.body === undefined ? {} : JSON.parse(String(secenek.body)) as Record<string, unknown>;
+    if (secenek?.method !== 'POST') okunan.push(adres);
     if (secenek?.method === 'POST') istekler.push({ adres, govde, kimlik: (secenek.headers as Record<string, string>)[ISTEK_KIMLIGI_BASLIGI] });
     const o = ozel(adres, govde);
     if (o !== undefined) return o;
@@ -59,8 +63,11 @@ function kur(ilkAdres: string, belgeler: readonly YonetimBelgesiSatiri[], ozel: 
     return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
   }));
   const Yer = () => <output data-testid="yer">{useLocation().pathname}</output>;
+  // Uygulama oturumu ekrandan önce okur; önbellekte hazırdır.
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  istemci.setQueryData<Kullanici>(['oturum'], { id: 1, ad: 'ORN-Kişi', islemler: [], cihazProfili: profil });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><MemoryRouter initialEntries={[ilkAdres]}>
+    <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[ilkAdres]}>
       <Yer /><Routes><Route path="/formlar" element={<FormListesi />} /><Route path="/formlar/belge/:id" element={<BelgeSayfasi />} /><Route path="*" element={null} /></Routes>
     </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
   );
@@ -258,5 +265,32 @@ describe('topluca yayımlama', () => {
     fireEvent.click(within(p).getByRole('button', { name: '2 belgeyi yayımla' }));
     expect(await within(p).findByText('Yayımlandı: 1 · Yayımlanmadı: 1')).toBeTruthy();
     expect(istekler.filter((i) => i.adres.endsWith('/yayimla')).map((i) => i.govde)).toEqual([{ surumId: 71, surum: 3, gozdenGecirme: null }, { surumId: 72, surum: 8, gozdenGecirme: null }]);
+  });
+});
+
+describe('Telefon profili (4886): yalnız liste ve belge bilgileri', () => {
+  // Sunucunun kapattığı uca istek gitmez: reddedilen istekler güvenlik defterine düşer.
+  const ACIK = /^\/yonetim-belgeleri(\/\d+)?$/;
+
+  it('kütüphane: hazırlayan da yalnız belgeleri okur; fihrist belgelerden çıkar, ekleme ve seçim yoktur', async () => {
+    yetki.liste = [...HAZIRLAR, 'formlar.sablon-yaz'];
+    kur('/formlar?ara=orn', [belge(1), belge(2, { bolumId: 2, bolum: 'ORN-Üretim' })], undefined, true, 'telefon');
+    const uyari = await screen.findByText(/Telefonda yalnız prosedür ve talimatların listesi/);
+    expect(uyari).toBeTruthy();
+    const t = await tablo();
+    expect(within(t).getByText('ORN-Prosedür 1')).toBeTruthy();
+    expect(within(screen.getByRole('navigation', { name: 'Bölümler' })).getAllByRole('button').map((d) => d.textContent)).toEqual(['Bütün bölümler2', 'ORN-Kalite1', 'ORN-Üretim1']);
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    expect(screen.queryAllByRole('button', { name: /Yeni|işlemler/ }).map((d) => d.getAttribute('aria-label') ?? d.textContent)).toEqual([]);
+    expect(okunan.filter((a) => !ACIK.test(a))).toEqual([]);
+  });
+
+  it('belge sayfası: bilgiler ve sürümler okunur, dosya istenmez, komut yoktur', async () => {
+    yetki.liste = HAZIRLAR;
+    kur('/formlar/belge/1', [], (adres) => (adres === '/yonetim-belgeleri/1' ? json(200, ayrinti({ yetki: { hazirlar: true, yayimlar: true } })) : undefined), false, 'telefon');
+    expect(await screen.findByText('PDF telefonda açılmaz; bilgisayardan açın.')).toBeTruthy();
+    expect(screen.getAllByText('Rev 01').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Yeni sürüm|Rev 0|diğer işlemler|İndir/ })).toBeNull();
+    expect(okunan.filter((a) => !ACIK.test(a))).toEqual([]);
   });
 });

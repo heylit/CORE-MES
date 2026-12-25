@@ -387,6 +387,22 @@ describe('App modul rotalari', () => {
     expect(screen.getByText('Stok ekranı')).toBeTruthy();
   });
 
+  it('Telefon profilinde Formlar ve Belgeler acilir; Kayitlar menude yoktur ve adresle de acilmaz (4886)', async () => {
+    const kisi = (profil: 'tam' | 'telefon'): Kullanici => ({ ...OPERATOR, islemler: ['sayfa.formlar', 'sayfa.kuyruk'], cihazProfili: profil });
+    const rota = [{ yol: '/formlar', ekran: () => <p>belge listesi</p> }, { yol: '/formlar/kayitlar', ekran: () => <p>form kayitlari</p> }] satisfies readonly ModulRotasi[];
+    await ac(kisi('tam'), '/formlar', rota);
+    expect(await screen.findByText('belge listesi')).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /Kayıtlar/ }).length).toBeGreaterThan(0);
+    cleanup();
+    await ac(kisi('telefon'), '/formlar', rota);
+    expect(await screen.findByText('belge listesi')).toBeTruthy();
+    expect(screen.queryAllByRole('link', { name: /Kayıtlar/ })).toEqual([]);
+    cleanup();
+    await ac(kisi('telefon'), '/formlar/kayitlar', rota);
+    expect(await screen.findByText('Bu bölüm telefonda açılmaz; bilgisayardan açın.')).toBeTruthy();
+    expect(screen.queryByText('form kayitlari')).toBeNull();
+  });
+
   it('menu yalniz sayfa islemlerinden suzulur: veri islemi sayfayi menuye getirmez, sayfa islemi getirir', async () => {
     await ac(YALNIZ_VERI, '/');
     const menu = () => within(screen.getByRole('navigation', { name: 'Ana menü' }));
