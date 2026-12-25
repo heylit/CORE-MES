@@ -59,7 +59,7 @@ import { istisnayiTekLotaBagla, kartAdedi, receteDenetimi, receteDisiIzi, refaka
 import { hamKullanilir, hamPaylariniOku } from './ham-payi.ts';
 import { geriCevirmePaylari } from './geri-cevirme-payi.ts';
 import { kapaliIseHamGider, kapaliIsFazlaAlmaz, kapaliIsSiniri, type KaynakSatiri } from './kapali-is.ts';
-import { emirSecimiIste, emrinSatirPayi, emrinStatuPayi, kaynakPaylari, kullanilabilirRezervler, sartliPayiniDenetle, teslimEmriCoz, yerdekiPayiniAsmasin } from './rezerv-emri.ts';
+import { emirSecimiIste, emrinDuranEksisi, emrinSatirPayi, emrinStatuPayi, kaynakPaylari, kullanilabilirRezervler, sartliPayiniDenetle, teslimEmriCoz, yerdekiPayiniAsmasin } from './rezerv-emri.ts';
 import {
   kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelenler, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
 } from './teslim.ts';
@@ -2159,10 +2159,10 @@ async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, statuId
   const kollar = await parcaninEmirleri(db, y.uretimEmriId, [adim.uretimEmriId, ...ek.ustEmirler]);
   // Emrin statüdeki payı iki kez kullanılmaz: eksiye düşerek saydığı kadarı ile buradan alınamayan yerlerdeki parçasından büyüğü geride kalır.
   const kalanKendiPayi = async (statu: number): Promise<bigint> => {
-    const { pay, eksi } = await emrinStatuPayi(db, malzemeId, statu, y.uretimEmriId);
+    const { pay, duranEksi } = await emrinDuranEksisi(db, malzemeId, statu, y.uretimEmriId) ?? { pay: 0n, duranEksi: 0n };
     const emirler = [y.uretimEmriId, ...await emrinBirlesmisKollari(db, y.uretimEmriId)];
     const baskaYerde = (await sorgular.emirlerinSatirNetleri(db, [malzemeId], emirler)).reduce((t, n) => (n.statuId === statu && n.konumId !== y.konumId && !ek.konumlar.includes(n.konumId) && binde(n.net) > 0n ? t + binde(n.net) : t), 0n);
-    return adaylar.reduce((t, a) => (a.kendi === true && a.kaliteDurumu === 'serbest' ? t - binde(a.serbest) : t), pay - (eksi > baskaYerde ? eksi : baskaYerde));
+    return adaylar.reduce((t, a) => (a.kendi === true && a.kaliteDurumu === 'serbest' ? t - binde(a.serbest) : t), pay - (duranEksi > baskaYerde ? duranEksi : baskaYerde));
   };
   let kilitli = false;
   for (const konumId of [y.konumId, ...ek.konumlar]) {
