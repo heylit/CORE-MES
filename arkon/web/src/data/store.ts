@@ -20,7 +20,7 @@ import { baskasininKayitSayisi } from './bekleyen-kayit';
 import { bekleyenKararla, diskKopyasi, diskteDurur, kararKuyrukta, karariAyir, kayitsizKarar, kuyrukGonderilir, silinecekler, suresiGecti, SURESI_GECTI_ILETISI, type KararliOge, type Silinme } from './kuyruk';
 import { bekleyenKayitlar, cozulmusEskidi, gecikmeliRet, KAYIT_SONUCU_OLAYI, kararBekler, kararBekleyenKayitMi, KUYRUK_BITTI_OLAYI, logRetleri, SAYIM_YENIDEN_YAZILDI_OLAYI, type BekleyenKayit, type KuyrukReddi } from './biten-is';
 import { oturumKisisi } from './oturum-kisisi';
-import { ORTAK_CIHAZDA_KALAN_DEPOLAR, anahtarKalir, bekleyenKuyrukVar, yerelVeriyiTemizle, type KuyrukOgesi } from './yerel-temizlik';
+import { ORTAK_CIHAZDA_KALAN_DEPOLAR, anahtarKalir, bekleyenKuyrukVar, oturumIziniSil, yerelVeriyiTemizle, type KuyrukOgesi } from './yerel-temizlik';
 import { anilanOzetler, silinecekDosyalar } from './dosya-temizligi';
 import type { DepodakiDosya } from './dosya-temizligi';
 /* Belgeler bu katmanda biçimden bağımsız taşınır (IndexedDB ↔ sunucu); alan tipleri @shared/model'dedir.
@@ -168,6 +168,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   async function cikisTemizligi(): Promise<void> {
     if (!SRV.on) return;
     if (useMem) bellegiTemizle();
+    oturumIziniSil();
     try { await yerelVeriyiTemizle(localStorage, typeof indexedDB === 'undefined' ? undefined : indexedDB, cihazKipi === 'ortak' ? ORTAK_CIHAZDA_KALAN_DEPOLAR : undefined); } catch (e: any) { console.warn('yerel veri temizlenemedi', e); }
   }
   // Bellek kipinde de çıkan kişinin verisi aynı sekmede sonraki kişiye kalmaz; gönderilmemiş kuyruk ve belgesi kalır.

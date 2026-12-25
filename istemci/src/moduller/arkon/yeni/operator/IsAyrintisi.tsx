@@ -11,6 +11,8 @@ import { RotaSekmesi } from './RotaSekmesi.tsx';
 import { BildirimSekmesi, type BildirimSekmesiBilgisi } from './BildirimSekmesi.tsx';
 import { BenimIslerim, seritGerekir } from './BenimIslerim.tsx';
 import { hazirlikMetni } from './kurallar.ts';
+import { BITEN_GRUBU, grupBasligi, isGrubu, isleriGrupla, makineyeGoreMi, type MakineGorunumu } from './is-gruplari.ts';
+import { MakineSuzgeci } from './MakineSuzgeci.tsx';
 import type { IsYeriBilgisi } from './Parcalar.tsx';
 import type { Is, IsDurumu } from './tipler.ts';
 import type { ListeSuzgeci } from './IsListesi.tsx';
@@ -38,7 +40,7 @@ const yok = <span className="tc-ay1-ia-yok" aria-label="Yok">—</span>;
 export const rotaOzeti = (r: RotaCevabi | null | undefined): string | null =>
   r && r.adimlar.length ? `${String(r.adimlar.filter((a) => a.statu === 'bitti').length)}/${String(r.adimlar.length)}` : null;
 
-export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim, sekme, sekmeYaz, aktif, rotaIsi, bildirim, neden }: {
+export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim, sekme, sekmeYaz, aktif, rotaIsi, bildirim, neden, makineler }: {
   istasyon: string;
   sekme: AyrintiSekmesi;
   sekmeYaz: (s: AyrintiSekmesi) => void;
@@ -52,6 +54,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
   ekranda: number;
   siradaki: string | undefined;
   yer: (i: number) => IsYeriBilgisi;
+  makineler?: MakineGorunumu | undefined;
   // Açık işin neden bu sırada olduğu; bilinmiyorsa null.
   neden: (i: number) => string | null;
   // Ekrandaki emrin rotası terminalde zaten okunmuştur; öteki emirler bilgi panelinin okuduğu uçtan pencere açıkken bir kez okunur.
@@ -72,6 +75,8 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
     ...dolu.filter((x) => x.is.state === 'done').map((x) => ({ ...x, sira: null })),
   ];
   const secilen = satirlar.find((s) => siraAnahtari(s.is) === secili) ?? null;
+  const gruplu = makineyeGoreMi(makineler) ? isleriGrupla(isler, (i) => yer(i).makine, makineler) : null;
+  const gorunen = gruplu === null ? satirlar : gruplu.gruplar.flatMap((g) => g.siralar.map((i) => satirlar.find((s) => s.i === i)!));
   const nedenKimligi = useId();
   const gecilir = !onizleme && secilen !== null && secilen.i !== ekranda;
   const suzgecVar = seritGerekir(benim.liste, benim.ortam);
@@ -182,14 +187,17 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
         {sekme !== 'isler' ? null : suzgec === 'benim' ? <BenimIslerim liste={benim.liste} ortam={benim.ortam} gec={(s) => { kapat(); benim.gec(s); }} /> : (
           <>
             {onizleme ? null : <p className="tc-ay1-ia-ipucu"><Simge ad="eye" boyut="k" />Satıra dokun, seç; ekrandaki iş yalnız “Bu işe geç” ile değişir.</p>}
+            {gruplu ? <MakineSuzgeci gorunum={makineler!} gizli={gruplu.gizli} bos={!gruplu.gruplar.some((g) => g.anahtar !== BITEN_GRUBU)} /> : null}
             <Tablo<Satir>
               etiket={`${istasyon} işleri`}
               sutunlar={sutunlar}
-              satirlar={satirlar}
+              satirlar={gorunen}
               satirAnahtari={(s) => `${siraAnahtari(s.is)}:${String(s.i)}`}
               satirSec={(s) => seciliYaz(siraAnahtari(s.is))}
               bosMesaj="Bu istasyonda iş yok"
-              grup={{ yol: (s) => (s.sira === null ? ['biten'] : []), baslik: () => 'Biten işler' }}
+              grup={gruplu
+                ? { yol: (s) => [isGrubu(s.is, yer(s.i).makine)], baslik: (yol) => grupBasligi(yol.at(-1)!, makineler!.makineler) }
+                : { yol: (s) => (s.sira === null ? ['biten'] : []), baslik: () => 'Biten işler' }}
             />
           </>
         )}

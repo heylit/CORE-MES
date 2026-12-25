@@ -3,7 +3,7 @@ import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { isimDurumu, isimEtiketi, isimYeri, type IslerimSatiri, type IsimOrtami } from '../../../../../../arkon/web/src/data/islerim.ts';
 
 // 3392 a madde 6: kişinin çalışan bütün işleri makine adıyla tek şeritte (sunucunun GET /arkon/islerim cevabı, 2125-1 b). Dokununca
-// bu istasyondaki işe geçilir; geçiş çalışan işi durdurmaz. Başka istasyondaki iş yalnız görünür (V6): o istasyonun cihazından açılır.
+// bu istasyondaki işe geçilir; geçiş çalışan işi durdurmaz. Başka istasyondaki iş kişi o istasyona geçebiliyorsa açılır, geçemiyorsa yalnız görünür (V6).
 // Tek iş ekrandaysa düğme çizilmez: bilgi zaten ekrandadır. Liste üst çubuktaki düğmeden açılan penceredir; şerit gibi dikey yer
 // tutmaz (3353: terminal kısa ekranda da kaymaz).
 export const ISLERIM_YENILEME_MS = 30_000;
@@ -33,10 +33,10 @@ export function BenimIslerim({ liste, ortam, gec }: { liste: readonly IslerimSat
         const yer = isimYeri(s);
         // Kodlar tire yerinden bölünmesin: her parça tek parçadır, satır parça arasından alta iner.
         const etiket = [yer.kod, ...isimEtiketi(s).split(' · ')];
-        const not = d === 'ekranda' ? 'ekranda' : d === 'burada' ? 'dokun, geç' : `${s.istasyon} cihazından`;
+        const not = d === 'ekranda' ? 'ekranda' : d === 'burada' ? 'dokun, geç' : d === 'baska' ? `dokun, ${s.istasyon} istasyonuna geç` : `${s.istasyon} cihazından`;
         return (
           <button key={`${String(s.emirId)}:${String(s.isEmriId)}:${s.mc ?? ''}`} type="button" className="tc-ay1-islerim-is" data-durum={d}
-            aria-current={d === 'ekranda' ? 'true' : undefined} disabled={d !== 'burada'} onClick={() => gec(s)}>
+            aria-current={d === 'ekranda' ? 'true' : undefined} disabled={d !== 'burada' && d !== 'baska'} onClick={() => gec(s)}>
             <Simge ad={s.mc ? 'cpu' : 'pin'} boyut="k" /><b>{etiket.map((x, i) => <Fragment key={i}>{i ? ' · ' : null}<span className="tc-ay1-islerim-parca">{x}</span></Fragment>)}</b><small>{not}</small>
           </button>
         );

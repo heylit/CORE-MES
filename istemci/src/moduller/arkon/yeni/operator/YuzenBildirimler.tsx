@@ -55,9 +55,9 @@ export function YuzenBildirimler({ liste, is, ac, yuva, geriAlTusta, gizli = fal
   const kapa = u.kapat ?? (() => kapat(kimlik));
   const kart = (
     <div className={pencerede ? 'tc-bildirimler tc-ay1-yuzen' : 'tc-ay1-yuzen'} data-yuvada={!pencerede && yuva !== null ? '' : undefined} role="region" aria-label="Yeni bildirimler">
-      <div key={kimlik} className="tc-ay1-yuzen-kart" data-durum={u.ton} data-ileti={u.kapat ? '' : undefined} role={u.ton === 'durdu' ? 'alert' : 'status'} aria-label={u.aria ?? u.metin}>
+      <div key={kimlik} className="tc-ay1-yuzen-kart" data-durum={u.ton} data-ileti={u.kapat ? '' : undefined} data-telefonda={u.telefonMetni ? '' : undefined} role={u.ton === 'durdu' ? 'alert' : 'status'} aria-label={u.aria ?? u.metin}>
         <button type="button" className="tc-ay1-yuzen-metin" title={u.metin} onClick={() => { if (!u.kapat) kapat(kimlik); (u.ac ?? ac)(); }}>
-          <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>
+          <Simge ad={u.simge} boyut="k" /><span data-tam="">{u.metin}</span>{u.telefonMetni ? <span data-kisa="">{u.telefonMetni}</span> : null}
         </button>
         {u.eylem ? <button type="button" className="tc-ay1-yuzen-eylem" onClick={() => { kapa(); u.eylem?.yap(); }}>{u.eylem.etiket}</button> : null}
         {kalan > 0 ? <button type="button" className="tc-ay1-yuzen-kalan" data-durum={acik.slice(1).some((x) => x.ton === 'durdu') ? 'durdu' : undefined} onClick={ac} aria-label={`+${String(kalan)} bildirim daha`} title="Bütün bildirimler"><b>+{kalan}</b></button> : null}
