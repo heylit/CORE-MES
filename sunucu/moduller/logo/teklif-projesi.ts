@@ -26,8 +26,9 @@ export const PROJE_YENIDEN_ARASI_MS = 10 * 60_000;
 export const TEKLIF_PROJESI_KAPALI = 'Logo\'ya teklif ve sipariş proje kodu yazımı kapalı (Logo bağlantısı, satış gönderimi ya da proje kartı gönderimi).';
 
 // R2: yardımcıya giden kod proje kodu kuralına uyar (boş değil, en çok PROJE_KODU_EN_COK, denetim karakteri yok).
-const TURLER = ['teklif', 'siparis'] as const;
 const projeKodu = z.string().trim().min(1).max(PROJE_KODU_EN_COK).regex(/^[^\p{Cc}]+$/u);
+
+const TURLER = ['teklif', 'siparis'] as const;
 
 // Rozetteki not da aynı anahtarlara bakar: yazma kapalıyken "kendiliğinden yazılır" denmez.
 export const projeYazimiAcik = async (db: Db): Promise<boolean> => (await sistemAyariOku(db, 'logo.baglanti')) === true && (await sistemAyariOku(db, 'logo.satis-gonderimi')) === true
@@ -52,13 +53,16 @@ async function yenidenDene(vt: TxAcan, kopru: KopruIstemcisi, saat: () => Date):
     const simdi = saat();
     // Tek tek ayrılır: cevapsızda bırakılanların istek zamanı değişmez.
     const s = await vt.tx(async (db) => {
+      const esik = new Date(simdi.getTime() - PROJE_CEVAPSIZ_MS);
+      let en: { tur: 'teklif' | 'siparis'; g: SiparislerLogoProjesi } | null = null;
+      // İki türün en eskisi: sürekli cevapsız kalan teklifler siparişin sırasını almasın.
       for (const tur of TURLER) {
-        const g = await yenidenDenenecekProje(db, tur, simdi, new Date(simdi.getTime() - PROJE_CEVAPSIZ_MS), logodakiKodlar(db));
-        if (g !== null) return { tur, g };
+        const g = await yenidenDenenecekProje(db, tur, esik, logodakiKodlar(db));
+        if (g !== null && (en === null || (g.sonIstek?.getTime() ?? 0) < (en.g.sonIstek?.getTime() ?? 0))) en = { tur, g };
       }
-      return null;
+      return en;
     });
-    if (s === null || !(await birBelge(vt, kopru, s.tur, s.g, simdi))) return;
+    if (s === null || !(await birBelge(vt, kopru, s.tur, s.g, simdi, true))) return;
   }
 }
 
@@ -84,8 +88,9 @@ const logodakiKodlar = (db: Db): LogoProjeHedefi => async (adaylar) => {
   });
 };
 
-// Cevap geldiyse true (başarı ya da ret); sonucu bilinmiyorsa false.
-async function birBelge(vt: TxAcan, kopru: KopruIstemcisi, tur: 'teklif' | 'siparis', g: SiparislerLogoProjesi, simdi: Date): Promise<boolean> {
+// Yardımcı Logo'ya bakıp cevap verdiyse true (başarı ya da ret). yeniden: önceki yazmanın sonucu bilinmiyor; ulaşılamayan ya da kurulmamış
+// yardımcı bunu değiştirmez, gönderimdeki kod unutulmaz (unutulsa Logo'da kalan kod CORE'dan gizlenirdi).
+async function birBelge(vt: TxAcan, kopru: KopruIstemcisi, tur: 'teklif' | 'siparis', g: SiparislerLogoProjesi, simdi: Date, yeniden = false): Promise<boolean> {
   const sonuc = (x: Parameters<typeof logoProjesiSonucu>[3]) => vt.tx((db) => logoProjesiSonucu(db, tur, g.id, x));
   await vt.tx((db) => logoProjesiIstegi(db, tur, g.id, simdi));
   // R1: beklenen, CORE'un Logo'daki belgede bildiği koddur; Logo'da başka kod varsa (elle değişmiş) yardımcı yazmaz.
@@ -97,11 +102,10 @@ async function birBelge(vt: TxAcan, kopru: KopruIstemcisi, tur: 'teklif' | 'sipa
     await sonuc({ tur: 'bilinmiyor', hata: e instanceof Error ? e.message : String(e) });
     return false;
   }
-  const bekle = (hata: string, ms: number) => sonuc({ tur: 'bekle', hata, sonraki: new Date(simdi.getTime() + ms) });
-  if (r.tur === 'basarili') await sonuc({ tur: 'basarili', kod: r.projeKodu ?? g.kod });
-  else if (r.tur === 'belirsiz') { await sonuc({ tur: 'bilinmiyor', hata: r.ileti }); return false; }
+  if (r.tur === 'basarili') { await sonuc({ tur: 'basarili', kod: r.projeKodu ?? g.kod }); return true; }
+  if (r.tur === 'belirsiz' || (yeniden && r.tur !== 'reddedildi')) { await sonuc({ tur: 'bilinmiyor', hata: r.ileti }); return false; }
   // Ret (Logo'da kod elle değişmiş ya da belge yok) her dakika sorulmaz; bekleme sonrası yeniden denenir (Risk B notu).
-  else if (tur === 'siparis' && r.tur === 'reddedildi' && SIPARIS_KALICI_RET.test(r.ileti)) await bekle(r.ileti, SIPARIS_PROJESI_RET_BEKLEMESI_MS);
-  else await bekle(r.ileti, TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS);
-  return true;
+  const ms = tur === 'siparis' && r.tur === 'reddedildi' && SIPARIS_KALICI_RET.test(r.ileti) ? SIPARIS_PROJESI_RET_BEKLEMESI_MS : TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS;
+  await sonuc({ tur: 'bekle', hata: r.ileti, sonraki: new Date(simdi.getTime() + ms) });
+  return r.tur === 'reddedildi';
 }

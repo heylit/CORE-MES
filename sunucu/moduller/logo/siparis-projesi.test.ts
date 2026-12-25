@@ -424,6 +424,10 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
       assert.equal(belgeProjeNotu({ ...p, hal, projeLogoda: true, hata: 'ORN ret' }, SIMDI)?.sorun, true);
     }
     assert.match(belgeProjeNotu({ ...p, hal: 'kismi' }, SIMDI)?.metin ?? '', /Logo'da elle yazın/);
+    // 5147: proje eski hâline dönse de gönderimde kalan kod uyarır; ne zaman bakılacağı projenin Logo'da açık olmasına bağlıdır.
+    const kalan = { ...p, hal: null, bilinen: 'ORN-P', gonderiliyor: 'ORN-B', hata: 'ORN kayıp' };
+    assert.match(belgeProjeNotu({ ...kalan, projeLogoda: true }, SIMDI)?.metin ?? '', /\(ORN-B\).*Yarım saatte bir yeniden/);
+    assert.match(belgeProjeNotu(kalan, SIMDI)?.metin ?? '', /Projesi Logo'da açılınca yeniden/);
     for (const hal of [null, 'acik', 'sevk-edilemez'] as const) assert.match(belgeProjeNotu({ ...p, hal }, SIMDI)?.metin ?? '', /kendiliğinden yazılır/);
   });
 
@@ -471,15 +475,23 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
     });
 
     test('YD-5, YD-9 arada proje değişmiş (eskisine dönmüş olsa da): önce gönderimde kalan kod doğrulanır, sonraki tur bugünkü kod yazılır', async () => {
-      const yeni = await projesizGitmis(10_200);
+      const yeni = await projesizGitmis(10_190);
+      await projeTuru(10_191);
       const a = await kalan(10_200);
       const b = await kalan(10_200, yeni.projeKodu);
       sahte.siparisProjeleri.set(a.ref, a.projeKodu);
       sahte.siparisProjeleri.set(b.ref, b.projeKodu);
       for (const s of [a, b]) await projeyiDegistir(s.siparisId, yeni.projeId);
-      await projeTuru(10_231);
+      // Yeniden deneme anında yardımcı kapalı, sonra kurulmamış: gönderimdeki kod unutulmaz, kalan satır o tur denenmez.
+      for (const [dk, cevap] of [[10_231, { tur: 'ulasilamadi', ileti: 'ORN kapalı' }], [10_262, { tur: 'kurulum-bekliyor', ileti: 'ORN kurulmamış' }], [10_293, { tur: 'yetkisiz', ileti: 'ORN anahtar' }]] as const) {
+        const cagri: number[] = [];
+        await projeTuru(dk, { ...kopru(), satisSiparisiProjesiYaz: (ref) => { cagri.push(ref); return Promise.resolve(cevap); } });
+        assert.ok(cagri.length === 1 && [a.ref, b.ref].includes(cagri[0]!), cevap.tur);
+        for (const s of [a, b]) assert.equal((await sira(s.sira)).gonderiliyor, s.projeKodu, cevap.tur);
+      }
+      await projeTuru(10_330);
       assert.deepEqual([(await sira(a.sira)).kod, (await sira(b.sira)).kod], [a.projeKodu, b.projeKodu]);
-      await projeTuru(10_232);
+      await projeTuru(10_331);
       for (const s of [a, b]) assert.deepEqual([(await sira(s.sira)).kod, sahte.siparisProjeleri.get(s.ref)], [yeni.projeKodu, yeni.projeKodu]);
     });
 
@@ -548,6 +560,28 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
       await projeTuru(10_842);
       assert.equal((await sira(s.sira)).kod, yeni.projeKodu);
     });
+  });
+
+  test('5147 en eski satır iki türün arasından seçilir: cevapsız kalan teklifler siparişi bekletmez', async () => {
+    await ortam.sahip.sorgu("UPDATE siparisler_siparis SET durum = 'kapandi' WHERE durum = 'onayli'");
+    const s = await projesizGitmis(11_000);
+    const t = await yaz<{ id: number; surum: number; satirlar: { id: number }[] }>('/siparisler/teklifler/ekle', {
+      firmaId, baslik: 'ORN teklif', istenenTarih: null, aciklama: null, satirlar: [{ malzemeNo: mamulNo, tanim: 'ORN parça', miktar: '3' }],
+    });
+    await yaz(`/siparisler/teklifler/${String(t.id)}/surum-ver`, { surum: t.surum, fiyatlar: [{ satirId: t.satirlar[0]!.id, birimFiyat: '50' }], iskontoOrani: '0' });
+    const ts = (await ortam.sahip.tek<{ id: number; projeId: number }>(
+      `SELECT g.id, b.proje_id AS "projeId" FROM siparisler_logo_gonderim g JOIN siparisler_teklif b ON b.id = g.teklif_id WHERE g.tur = 'teklif' AND b.id = $1`, [t.id]))!;
+    await projeLogoda(ts.projeId);
+    await ortam.sahip.sorgu("UPDATE siparisler_logo_gonderim SET durum = 'gonderildi', logo_kayit_no = '990001', gonderildi = now() WHERE id = $1", [ts.id]);
+    for (const [id, dk] of [[s.sira, 11_001], [ts.id, 11_002]] as const) {
+      await ortam.sahip.sorgu("UPDATE siparisler_logo_gonderim SET logo_proje_gonderiliyor = 'ORN.K', logo_proje_istek = $2 WHERE id = $1", [id, sonra(dk)]);
+    }
+    const cagri: string[] = [];
+    const cevapsiz = (ad: string) => () => { cagri.push(ad); return Promise.resolve({ tur: 'belirsiz' as const, ileti: 'ORN' }); };
+    const k: KopruIstemcisi = { ...kopru(), satisSiparisiProjesiYaz: cevapsiz('siparis'), satisTeklifiProjesiYaz: cevapsiz('teklif') };
+    await projeTuru(11_040, k);
+    await projeTuru(11_051, k);
+    assert.deepEqual(cagri, ['siparis', 'teklif']);
   });
 
   // Son test: sırası geri alınan sipariş kuyrukta kalır (giden kaydını elle bağ kaldırma siler).
