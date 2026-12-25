@@ -204,14 +204,15 @@
 /* 4715: telefonda liste iki satırlı karttır: ad üstte, altında kod ve stok; onay rozeti yalnız varsa üçüncü satırda. */
 .tc-mk-ana [data-kompakt] .tc-mk-malzeme > .tc-mk-resim { display: none; }
 .tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo tbody { gap: 0; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); overflow: hidden; }
-.tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo tr[data-satir] { grid-template-columns: minmax(0, 1fr) max-content; padding: var(--b-2) var(--b-3); border: 0; border-radius: 0; background: var(--panel-solid); }
+/* Kod ile stok yan yana sığmazsa ("stok takibinde değil", büyük yazı) stok alt satıra iner; üst üste binmezler. */
+.tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo tr[data-satir] { display: flex; flex-wrap: wrap; align-items: center; padding: var(--b-2) var(--b-3); border: 0; border-radius: 0; background: var(--panel-solid); }
 .tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo tr[data-satir] + tr { border-top: var(--cizgi-ince) solid var(--edge); }
 .tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo tr[data-satir] > td { padding: 0; border: 0; }
 .tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo tr[data-satir] > td::before { display: none; }
-.tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo td[data-sutun="ad"] { grid-area: 1 / 1 / auto / -1; justify-content: flex-start; text-align: left; font-weight: 700; }
-.tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo td.tc-tablo-kart-baslik { grid-area: 2 / 1; min-height: 0; font-size: var(--yazi-s); font-weight: 500; }
-.tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo td[data-sutun="stok"] { grid-area: 2 / 2; justify-content: flex-end; }
-.tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo td[data-sutun="onay"] { grid-column: 1 / -1; justify-content: flex-start; }
+.tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo td[data-sutun="ad"] { order: -1; flex: 1 0 100%; justify-content: flex-start; text-align: left; font-weight: 700; }
+.tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo td.tc-tablo-kart-baslik { flex: 0 1 auto; min-height: 0; font-size: var(--yazi-s); font-weight: 500; }
+.tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo td[data-sutun="stok"] { flex: 0 0 auto; margin-inline-start: auto; justify-content: flex-end; }
+.tc-mk-ana [data-kip="kart"][data-kompakt] .tc-tablo td[data-sutun="onay"] { flex: 1 0 100%; justify-content: flex-start; }
 /* 4172-7: Logo'dan anlık okunan birimler */
 .tc-mk-logo-birimler { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); margin: 0; padding: 0; list-style: none; font-size: var(--yazi-s); }
 .tc-mk-logo-birimler > li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }

@@ -3,7 +3,8 @@ import { after, before, describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
-import { bakiyeDegistir } from './servis/ortak.ts';
+import { sayimYap } from './servis/hareket.ts';
+import { aktifKonum, bakiyeDegistir } from './servis/ortak.ts';
 import * as sorgular from './sorgular.ts';
 
 // 4968: aşınmış ve bilemedeki takım kullanılabilir stok değildir. "Şu türlerin dışındaki yerler" diye yazılmış sorgular
@@ -63,6 +64,16 @@ describe('takım bileme yerleri Stok\'un hesaplarına girmez (gerçek PostgreSQL
   test('sayım listesinde bu iki yer durur, ama satırı emre ayrılmış sayılmaz', async () => {
     const satirlar = (await sorgular.sayimListesiBakiyeleri(o().vt)).filter((s) => s.malzemeId === malzeme).map((s) => [s.konumKod, Number(s.miktar), s.ayrilabilir]);
     assert.deepEqual(satirlar, [['TYR-BILEME-BEKLER', 3, false], ['TYR-BILEMEDE', 2, false], ['TYR-RAF-GOZU', 1, true]]);
+  });
+
+  test('bu iki yer sayılır, ama ortak konum denetimi genel yazma yollarına kapalı tutar', async () => {
+    const sayan = { id: kisi, ad: 'Deneme kişi', islemler: ['stok.sayim'] } as never;
+    for (const [tur, sayilanMiktar] of [['bileme_bekler', '3'], ['bilemede', '2']] as const) {
+      const konumId = yerler[tur]!;
+      const c = await o().vt.tx((db) => sayimYap(db, sayan, { konumId, satirlar: [{ malzemeId: malzeme, partiId: null, sayilanMiktar }] } as never));
+      assert.deepEqual(c.hareketIdler, []);
+      await assert.rejects(o().vt.tx((db) => aktifKonum(db, konumId, 'konumId')), /yalnız Takımhane ekranından taşınır/);
+    }
   });
 
   test('stok değerinde fason değil, diğer grubunda görünür', async () => {

@@ -129,6 +129,29 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'stok.sayim-farki-onay-bekliyor': 'Sayım farkı onaya gidince, sayımı onaylayabilenlere',
   'stok.sayim-farki-onaylandi': 'Sayım farkı onaylanınca, sayana',
   'stok.sayim-farki-reddedildi': 'Sayım farkı reddedilince, sayana',
+  'malzemeler.degisiklik-talebi-onaylandi': 'Malzeme kartı değişiklik talebi onaylanınca, talebi açana',
+  'malzemeler.degisiklik-talebi-reddedildi': 'Malzeme kartı değişiklik talebi reddedilince, talebi açana',
+  'siparisler.siparis-onayi-geri-alindi': 'Onaylı siparişin onayı geri alınınca, siparişi açana',
+  'siparisler.teklif-reddedildi': 'Teklif reddedildi olarak kapatılınca, son sürümü verene',
+  'satin-alma.oneri-onaylandi': 'Sipariş önerisi ya da sipariş değişikliği onaylanınca, önerene',
+  'satin-alma.oneri-reddedildi': 'Tedarikçi seçimi, sipariş önerisi ya da sipariş değişikliği reddedilince, önerene',
+  'stok.istek-reddedildi': 'Malzeme isteği reddedilince ya da depo iptal edince, isteyene',
+  'idari-isler.talep-reddedildi': 'İdari işler talebi reddedilince, talebi açana',
+  'idari-isler.arac-talebi-onaylandi': 'Araç talebi onaylanınca, isteyene',
+  'idari-isler.arac-talebi-reddedildi': 'Araç talebi reddedilince, isteyene',
+  'ortak-dosyalar.silme-onaylandi': 'Ortak dosyanın kalıcı silme isteği onaylanınca, isteyene',
+  'ortak-dosyalar.silme-reddedildi': 'Ortak dosyanın kalıcı silme isteği reddedilince, isteyene',
+  'kalite-merkezi.degerlendirme-onaylandi': 'Tedarikçi değerlendirmesi onaylanınca, onaya gönderene',
+  'kalite-merkezi.degerlendirme-geri-gonderildi': 'Tedarikçi değerlendirmesi geri gönderilince, onaya gönderene',
+  'kalite-merkezi.muafiyet-onaylandi': 'Tedarikçi muafiyeti onaylanınca, önerene',
+  'kalite-merkezi.muafiyet-reddedildi': 'Tedarikçi muafiyeti reddedilince, önerene',
+  'smartes.devreye-onaylandi': 'Emrin devreye alma isteği onaylanınca, hazırlayana',
+  'smartes.devreye-reddedildi': 'Emrin devreye alma isteği reddedilince, hazırlayana',
+  'projeler.gorev-geri-gonderildi': 'Kontroldeki proje görevi geri gönderilince, görevi bitirene',
+  'degisiklik-yonetimi.talep-onaylandi': 'Değişiklik talebi (ECR) onaylanınca, talebi açana; müşteri onayı gerekiyorsa o da gelince',
+  'degisiklik-yonetimi.talep-reddedildi': 'Değişiklik talebi (ECR) reddedilince, talebi açana',
+  'degisiklik-yonetimi.emir-yayinlandi': 'Değişiklik emri (ECO) yayınlanınca, yayına gönderene',
+  'degisiklik-yonetimi.emir-geri-gonderildi': 'Değişiklik emri (ECO) hazırlığa geri gönderilince, yayına gönderene',
 };
 export const NE_ZAMAN: Readonly<Partial<Record<string, string>>> = METINLER;
 
@@ -146,6 +169,13 @@ export const ONAY_OLAYLARI: ReadonlySet<string> = new Set<BildirimTuru>([
   'siparisler.onay-bekliyor', 'siparisler.siparis-onaylandi', 'siparisler.siparis-iptal-edildi',
   'siparisler.iskonto-onay-bekliyor', 'siparisler.iskonto-onaylandi', 'siparisler.termin-onay-bekliyor', 'siparisler.termin-onaylandi',
   'ik.izin-onay-bekliyor', 'ik.izin-onaylandi', 'ik.izin-reddedildi', 'projeler.gorev-kontrol-bekliyor', 'projeler.gorev-onaylandi',
+  'stok.teslim-reddedildi',
+  'malzemeler.degisiklik-talebi-onaylandi', 'malzemeler.degisiklik-talebi-reddedildi', 'siparisler.siparis-onayi-geri-alindi', 'siparisler.teklif-reddedildi',
+  'satin-alma.oneri-onaylandi', 'satin-alma.oneri-reddedildi', 'stok.istek-reddedildi',
+  'idari-isler.talep-reddedildi', 'idari-isler.arac-talebi-onaylandi', 'idari-isler.arac-talebi-reddedildi', 'ortak-dosyalar.silme-onaylandi',
+  'ortak-dosyalar.silme-reddedildi', 'kalite-merkezi.degerlendirme-onaylandi', 'kalite-merkezi.degerlendirme-geri-gonderildi', 'kalite-merkezi.muafiyet-onaylandi',
+  'kalite-merkezi.muafiyet-reddedildi', 'smartes.devreye-onaylandi', 'smartes.devreye-reddedildi', 'projeler.gorev-geri-gonderildi',
+  'degisiklik-yonetimi.talep-onaylandi', 'degisiklik-yonetimi.talep-reddedildi', 'degisiklik-yonetimi.emir-yayinlandi', 'degisiklik-yonetimi.emir-geri-gonderildi',
   'plan.taslak-onay-bekliyor', 'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi',
   'rota.revizyon-onay-bekliyor', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi',
   'formlar.kayit-onay-bekliyor', 'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi',
@@ -153,3 +183,5 @@ export const ONAY_OLAYLARI: ReadonlySet<string> = new Set<BildirimTuru>([
   'stok.sayim-farki-onay-bekliyor', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
 ]);
 export const ONAYLAR_SUZGECI = ':onaylar';
+// 5046: bu listedeki olay kapalıyken de bekleyen iş ve kararın sonucu Bildirim Merkezi'ne düşer (sunucuda `olayYazimi`).
+export const KAPALIYKEN_GELENLERE = 'Kapalıyken yalnız Bildirim Merkezi\'ne düşer.';

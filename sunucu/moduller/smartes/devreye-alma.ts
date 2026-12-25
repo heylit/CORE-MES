@@ -9,6 +9,7 @@ import type {
 } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import type { z } from 'zod';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
+import { bildirimGonder, kararMetni } from '../bildirim/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
@@ -232,6 +233,15 @@ export async function devreyeIstegiGonder(db: Db, k: Kullanici, uretimEmriId: nu
   return { id, emirNo: h.kayit.emir.no, satirSayisi: y.satirlar.length };
 }
 
+// 5046: isteğin sonucu hazırlayana; geri çekme karar değildir.
+async function istekSonucunuBildir(db: Db, k: Kullanici, uretimEmriId: number, istek: Pick<BekleyenIstek, 'id' | 'hazirlayanId'>, sonuc: 'onaylandi' | 'reddedildi', neden: string | null): Promise<void> {
+  const no = (await devreyeEmirleri(db, [uretimEmriId]))[0]?.emir.no ?? null;
+  await bildirimGonder(db, {
+    tur: `smartes.devreye-${sonuc}`, kayitNo: no, baslik: `Devreye alma isteğin ${sonuc === 'onaylandi' ? 'onaylandı' : 'reddedildi'}${no === null ? '' : `: ${no}`}`,
+    metin: kararMetni(null, neden), yol: `/smartes/devreye-alma/${uretimEmriId}`, kaynakKimlik: String(istek.id), kisiler: [istek.hazirlayanId], haric: k.id,
+  });
+}
+
 // İstek açıldığı kurala bağlıdır: ayar sonradan kapansa da hazırlayan kendi isteğini onaylayamaz.
 export async function devreyeIstegiOnayla(db: Db, k: Kullanici, uretimEmriId: number, istekId: number, g: { ozet: string }): Promise<DevreyeYazimi & { hazirlayanId: number }> {
   await yoneticiDenetle(db, k);
@@ -246,6 +256,7 @@ export async function devreyeIstegiOnayla(db: Db, k: Kullanici, uretimEmriId: nu
   yazilabilirligiDenetle(h, y, istek);
   const r = await hesabiYaz(db, h, y, { ...istek, kisiId: k.id });
   await devreyeIstegiKapat(db, { id: istekId, durum: 'onaylandi', kisiId: k.id, not: null, devreyeAlmaId: r.id });
+  await istekSonucunuBildir(db, k, uretimEmriId, istek, 'onaylandi', null);
   return { ...r, hazirlayanId: istek.hazirlayanId };
 }
 
@@ -256,6 +267,7 @@ export async function devreyeIstegiBirak(db: Db, k: Kullanici, uretimEmriId: num
   if (istek === null || istek.id !== istekId) throw cakisma(DEVREYE_ISTEK_KAPANDI);
   if ((istek.hazirlayanId === k.id) !== (neden === null)) throw yetkiYok(neden === null ? DEVREYE_BASKASININ_ISTEGI : DEVREYE_KENDI_ISTEGI);
   await devreyeIstegiKapat(db, { id: istekId, durum: neden === null ? 'geri_cekildi' : 'reddedildi', kisiId: k.id, not: neden, devreyeAlmaId: null });
+  if (neden !== null) await istekSonucunuBildir(db, k, uretimEmriId, istek, 'reddedildi', neden);
   return { id: istekId, hazirlayanId: istek.hazirlayanId };
 }
 

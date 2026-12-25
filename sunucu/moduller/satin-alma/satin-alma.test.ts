@@ -2729,6 +2729,9 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual((await bildirimler(c.talep)).map((x) => [x.tur, x.baslik, x.metin, x.yol]),
       [['satin-alma.talep-reddedildi', `Reddedilen talep: ${t.no}`, `${t.baslik}. Gerekçe: Vade kısa`, '/taleplerim']]);
     assert.equal((await bildirimler(c.mudur)).length, 0);
+    // 5046: reddi, talebin sahibi olmayan satın almacı da (seçimi yapan) nedeniyle alır.
+    const secenin = tamam<BildirimListeCevabi>(await istek(c.sa, 'GET', '/bildirimler?sayfaBoyu=100')).satirlar.filter((x) => x.tur === 'satin-alma.oneri-reddedildi' && x.baslik.endsWith(`: ${t.no}`));
+    assert.deepEqual(secenin.map((x) => [x.baslik, x.metin]), [[`Reddedilen tedarikçi seçimi: ${t.no}`, `${t.baslik} · Neden: Vade kısa`]]);
     const yeniden = tamam<Talep>(await kaydet(c.sa, { ...govde(r), durum: 'onayda' }));
     const onay = { ...ret, id: randomUUID(), sonuc: 'onay' as const, notlar: '' };
     tamam<Talep>(await kaydet(c.mudur, { ...govde(yeniden), onaylar: [...yeniden.onaylar, onay] }));

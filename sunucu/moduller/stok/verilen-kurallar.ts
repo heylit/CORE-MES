@@ -47,3 +47,10 @@ export const kapananIhtiyac = (bitenAdimIhtiyaci: bigint, bitenAdimdaCekilen: bi
   const acik = bitenAdimIhtiyaci - bitenAdimdaCekilen - elle;
   return bitenAdimdaCekilen > 0n && acik > 0n ? acik : 0n;
 };
+
+// 5028: bitmemiş adımların henüz çekmediği ham malzeme. Elle verilen önce biten adımın açığını kapatmıştır, artanı süren adımındır.
+export const acikAdimIhtiyaci = (g: { ihtiyac: bigint; biten: bigint; cekilen: bigint; bitende: bigint; elle: bigint }): bigint => {
+  const bitenAcigi = g.biten > g.bitende ? g.biten - g.bitende : 0n;
+  const kalan = g.ihtiyac - g.biten - (g.cekilen - g.bitende - enAzi(g.elle > 0n ? g.elle : 0n, bitenAcigi));
+  return kalan > 0n ? kalan : 0n;
+};

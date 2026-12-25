@@ -19,6 +19,7 @@ export type { AyarOkuyucusu, EpostaAdresCozucusu, EpostaEki } from './eposta.ts'
 export { kademeKaynagiKaydet, enYuksekKademeler, kademeleriIlerlet, kademeTatilCozucusuKaydet, kayitKademeGecmisi } from './kademe.ts';
 export type { KademeKaydi, KademeOkuyucusu, TatilCozucusu } from './kademe.ts';
 // İş günü farkı motorun saydığıdır: kaynak modül ekranda gösterdiği bekleme gününü aynı kuralla sayar (3416-1).
+export { kararMetni } from './kurallar.ts';
 export { isGunuFarki } from './kurallar.ts';
 // 4319: verilen anda açık gecikmeler (kök neden, kaynak grubu); sayılar ve satırlar yalnız okuyanın kaynağı okuyabildiklerinden.
 // 4318 haftalık rapor ve 4324 OTD okur; satır ayrıntısı ve neden Bildirim Merkezi > Açık takipler'dedir.

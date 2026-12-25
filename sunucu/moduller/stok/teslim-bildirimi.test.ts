@@ -142,7 +142,7 @@ describe('stok: teslim ve istek bildirimleri (gerçek PostgreSQL)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
-  test('kapalıyken beş türün hiçbiri yazılmaz; yolda görevi de Gelenler\'e düşmez (3478-2 a, 3619 b)', async () => {
+  test('kapalıyken teslim reddi yalnız gönderene düşer (5046), öteki dört tür yazılmaz; yolda görevi de Gelenler\'e düşmez (3478-2 a, 3619 b)', async () => {
     await tabanAl();
     const a = await istasyon(['op_a']);
     const { h, t } = await depodanIstasyona(a);
@@ -150,7 +150,8 @@ describe('stok: teslim ve istek bildirimleri (gerçek PostgreSQL)', () => {
     await al('op_a', t, '2');
     await reddet(await gonder('depo', { malzemeId: h, miktar: '1', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a } }));
     await dogrudanTeslim(await hazirla(await istekAc('kalite', h)), a);
-    for (const tur of BES_TUR) assert.deepEqual(await satirlar(tur), [], `${tur} kapalıyken yazılmaz`);
+    for (const tur of BES_TUR.filter((x) => x !== 'stok.teslim-reddedildi')) assert.deepEqual(await satirlar(tur), [], `${tur} kapalıyken yazılmaz`);
+    assert.deepEqual((await satirlar('stok.teslim-reddedildi')).map((s) => s.kisiId), [id('depo')]);
     assert.equal((await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM stok_teslim WHERE malzeme_id = $1 AND durum IN ('teslim', 'red')", [h]))!.n, 2,
       'olaylar gerçekten oldu: biri alındı, biri reddedildi');
   });
@@ -272,6 +273,30 @@ describe('stok: teslim ve istek bildirimleri (gerçek PostgreSQL)', () => {
       await dogrudanTeslim(await hazirla(kendi), a);
       assert.equal((await o().vt.tek<{ durum: string }>('SELECT durum FROM stok_malzeme_istegi WHERE id = $1', [kendi.id]))!.durum, 'teslim');
       assert.deepEqual([await alicilar('stok.istek-hazir', kendi.no), await alicilar('stok.istek-teslim-edildi', kendi.no)], [[], []], 'yapan kendisi almaz');
+    });
+
+    test('5046: istasyonun reddi nedeniyle, deponun iptali nedensiz isteyene gider; kendi isteğini iptal eden almaz', async () => {
+      const h = await kart();
+      const [a, b] = [await istasyon(['op_a']), await istasyon(['op_b'])];
+      const c = await istek<MalzemeIstegiCevabi>('op_b', 'POST', '/stok/malzeme-istekleri/ac',
+        { malzemeId: h, miktar: '4', istasyonId: b, kaynakIstasyonId: a, not: null, kaynakKimligi: randomUUID() });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const i = c.govde.istek;
+      const red = (kim: string, surum: number) => istek(kim, 'POST', `/stok/malzeme-istekleri/${i.id}/reddet`, { surum, neden: 'ORN bu işe ayrıldı' });
+      assert.equal((await red('op_b', i.surum)).durum, 403);
+      assert.equal((await red('op_a', i.surum + 5)).durum, 409);
+      assert.deepEqual(await satirlar('stok.istek-reddedildi', i.no), []);
+      assert.equal((await red('op_a', i.surum)).durum, 200);
+      assert.deepEqual((await satirlar('stok.istek-reddedildi', i.no)).map((x) => [x.kisiId, x.metin]), [[id('op_b'), '4 adet · Neden: ORN bu işe ayrıldı']]);
+
+      const iptal = async (kim: string) => {
+        const x = await istekAc(kim, h);
+        const r = await istek('depo', 'POST', `/stok/malzeme-istekleri/${x.id}/iptal-et`, { surum: x.surum });
+        assert.equal(r.durum, 200, JSON.stringify(r.govde));
+        return (await satirlar('stok.istek-reddedildi', x.no)).map((s) => [s.kisiId, s.metin]);
+      };
+      assert.deepEqual(await iptal('kalite'), [[id('kalite'), '4 adet']]);
+      assert.deepEqual(await iptal('depo'), []);
     });
 
     test('istasyondan istek: kabul "hazır" ve "yolda" yayar; yolda teslimle kapanan istek "teslim edildi" yaymaz', async () => {

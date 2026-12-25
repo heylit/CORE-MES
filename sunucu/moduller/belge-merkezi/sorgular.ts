@@ -535,7 +535,7 @@ export interface KucukResimAdayi {
   kareSayisi: number;
 }
 
-// Kayıtlara bağlı etkin belgelerin yayına girmiş (taslak olmayan) revizyonları ve kare sayıları; tek sorguda.
+// Kayıtlara bağlı etkin belgelerin revizyonları ve kare sayıları; tek sorguda. Taslak yalnız 3B model ve teknik resimde gelir.
 export function kucukResimAdaylari(db: Db, hedefModul: BagModulu, hedefIdler: readonly number[]): Promise<KucukResimAdayi[]> {
   return db.sorgu<KucukResimAdayi>(
     `SELECT g.hedef_id AS "hedefId", b.id AS "belgeId", b.tur, b.resim_no AS "resimNo", g.kapak, ${zamanMetni('g.eklendi')} AS eklendi,
@@ -543,7 +543,7 @@ export function kucukResimAdaylari(db: Db, hedefModul: BagModulu, hedefIdler: re
             (SELECT count(*)::int FROM belge_merkezi_onizleme o WHERE o.revizyon_id = r.id) AS "kareSayisi"
        FROM belge_merkezi_bag g
        JOIN belge_merkezi_belge b ON b.id = g.belge_id AND b.aktif
-       JOIN belge_merkezi_revizyon r ON r.belge_id = b.id AND (r.durum <> 'taslak' OR b.tur = '3b-model')
+       JOIN belge_merkezi_revizyon r ON r.belge_id = b.id AND (r.durum <> 'taslak' OR b.tur IN ('3b-model', 'teknik-resim'))
       WHERE g.hedef_modul = $1 AND g.hedef_id = ANY($2::int[])
       ORDER BY g.hedef_id, b.id, r.sira`,
     [hedefModul, [...hedefIdler]],

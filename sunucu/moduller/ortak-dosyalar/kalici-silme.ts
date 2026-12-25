@@ -27,6 +27,12 @@ export function dortGozAcikMi(db: Db): Promise<boolean> {
   return dortGozOkuyucu(db);
 }
 
+// 5046: isteğin sonucu isteyene gider. Bildirim modülü aynı kattadır; dinleyici sunucu/kablolama'da bağlanır.
+export interface SilmeSonucu { istekId: number; dosyaAdi: string; isteyenId: number; kararVerenId: number; sonuc: 'onaylandi' | 'reddedildi' }
+export type SilmeSonucuDinleyici = (db: Db, o: SilmeSonucu) => Promise<void>;
+let silmeSonucuDinleyici: SilmeSonucuDinleyici | null = null;
+export function silmeSonucuDinleyiciKaydet(f: SilmeSonucuDinleyici | null): void { silmeSonucuDinleyici = f; }
+
 // Görünürlük ve düzey (404/403), sonra satır kilidi; kilitli satırda arşiv ve sürüm yeniden denetlenir (Risk S3, K2).
 async function arsivdekiDosya(db: Db, kullanici: Kullanici, klasorId: number, dosyaId: number, surum: number) {
   const g = await gorunumKur(db, kullanici);
@@ -93,6 +99,7 @@ export async function silmeOnayla(
   if (!silmeAdiUyarMi(g.ad, d.ad)) throw dogrulama(ILETILER.silmeAdUyusmuyor, 'ad');
   const surumSayisi = await sil(db, d.id, d.ad, denetimEki);
   await s.istekSonucla(db, i.id, 'silindi', kullanici.id, surumSayisi);
+  await silmeSonucuDinleyici?.(db, { istekId: i.id, dosyaAdi: d.ad, isteyenId: i.isteyenId, kararVerenId: kullanici.id, sonuc: 'onaylandi' });
   return undefined;
 }
 
@@ -101,6 +108,7 @@ export async function silmeReddet(db: Db, kullanici: Kullanici, klasorId: number
   const i = await acikIstek(db, d.id);
   if (!silmeOnaylayabilirMi(i.isteyenId, kullanici.id)) throw yetkiYok(ILETILER.silmeKendiIstegi);
   await s.istekSonucla(db, i.id, 'reddedildi', kullanici.id, null);
+  await silmeSonucuDinleyici?.(db, { istekId: i.id, dosyaAdi: d.ad, isteyenId: i.isteyenId, kararVerenId: kullanici.id, sonuc: 'reddedildi' });
   return dosyaCevabi(db, g, klasorId, d.id);
 }
 

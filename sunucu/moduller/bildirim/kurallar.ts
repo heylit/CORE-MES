@@ -99,6 +99,13 @@ export function metniHazirla(baslik: string, metin: string | null | undefined): 
   };
 }
 
+// 5046: karar bildiriminin metni. Neden kayıtta yoksa yazılmaz; kayıt adı da neden de yoksa metin yoktur.
+export function kararMetni(kayit: string | null, neden?: string | null): string | null {
+  const n = neden?.trim() ?? '';
+  const parcalar = [...(kayit === null || kayit.trim() === '' ? [] : [kayit.trim()]), ...(n === '' ? [] : [`Neden: ${n}`])];
+  return parcalar.length === 0 ? null : parcalar.join(' · ');
+}
+
 // BIL-8: yönlendirmeye ve alıcı ayarına yalnız var olan rol ya da etkin girişli kişi yazılır; olmayan kimlik sessizce
 // düşürülmez, reddedilir.
 export const olmayanKimlikler = (secilen: readonly number[], varOlan: readonly number[]): number[] => {
@@ -157,12 +164,13 @@ export const varsayilanMi = (t: GosterimTanimi, g: Gosterim): boolean => {
 
 // 3478: olayın ana anahtarı. Ekip çağrısı ve kademeli uyarı türleri anahtara bakmaz (kendi ayarları geçer). Kapalı olayda yalnız
 // görev sınıfı ve "Okudum, anladım" isteyen türün satırı Gelenler'e yazılır (Risk K1: onaylayanın iş listesi boşalmaz); zil ortası,
-// telefon ve e-posta gitmez. Öteki türde hiçbir şey yazılmaz. `kapaliykenYazilmaz` taşıyan tür (3619 b) kapalıyken sınıfı ne olursa olsun yazılmaz.
+// telefon ve e-posta gitmez. Onaya gönderenin beklediği sonuç da (`onaySonucu`, 5046) böyledir. Öteki türde hiçbir şey yazılmaz.
+// `kapaliykenYazilmaz` taşıyan tür (3619 b) kapalıyken sınıfı ne olursa olsun yazılmaz.
 export type OlayYazimi = 'tam' | 'yalniz-gelenler' | 'yok';
-export function olayYazimi(t: { anahtarli: boolean; acik: boolean; sinif: string; onayIstenir: boolean; kapaliykenYazilmaz?: boolean }): OlayYazimi {
+export function olayYazimi(t: { anahtarli: boolean; acik: boolean; sinif: string; onayIstenir: boolean; kapaliykenYazilmaz?: boolean; onaySonucu?: boolean }): OlayYazimi {
   if (!t.anahtarli || t.acik) return 'tam';
   if (t.kapaliykenYazilmaz === true) return 'yok';
-  return t.sinif === 'gorev' || t.onayIstenir ? 'yalniz-gelenler' : 'yok';
+  return t.sinif === 'gorev' || t.onayIstenir || t.onaySonucu === true ? 'yalniz-gelenler' : 'yok';
 }
 
 // --- E-posta kanalı (ADR 0015, 3397) ---------------------------------------------------------------------------------

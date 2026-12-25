@@ -6,9 +6,9 @@ import { binde, bindenMetin, emreVerilen, ihtiyacToplami, kartKalani, kartPayi, 
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
 import { satirlariPaylaraBol } from './kol-emri.ts';
-import { emirlereVerilen } from './elle-payi.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
 import { sartliPaylari } from './sartli-pay.ts';
+import { ihtiyacaVerilen } from './verilen.ts';
 
 // 4703: numarasız (eski akış) refakat kartının lotundaki payı ve depodan verilecek kalanı. Üretim lotunun kartı kendi partisini taşır; buraya
 // girmez.
@@ -85,23 +85,26 @@ export async function kartKalanlari(db: Db, kartlar: readonly RefakatPartisiHam[
   const emirler = [...new Set([...agaclar.values()].flat().map((e) => e.id))];
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, emirler);
   const adetler = await uretimEmriOzetleri(db, emirler);
-  const sarflar = await emirlereVerilen(db, emirler);
+  // 5028: istasyondan çekilen de verilendir; ağaçta paylaştırılmış gelir.
+  const cekilenler = await ihtiyacaVerilen(db, emirler);
   // Verilen emir ve lot başınadır: aynı emrin aynı lottaki kapanmış ve açık kartı aynı toplamı taşır, bir kez sayılır.
   const verilenler = new Map((await sorgular.emirlerinRefakatPartileri(db, emirler)).map((k) => [`${k.uretimEmriId}:${k.partiId}`, k]));
   const topla = (l: readonly bigint[]): bigint => l.reduce((t, x) => t + x, 0n);
   for (const r of lotlu) {
     const ihtiyac = (emirId: number): bigint =>
       ihtiyacToplami((ihtiyaclar.get(emirId) ?? []).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut }))).get(r.malzemeId) ?? 0n;
-    // Kol üst karta verilenden sarf edebilir: ağaçta teslim ve sarf ayrı ayrı toplanır, büyüğü alınır.
+    const cekilen = (emirIdler: readonly number[]): bigint => topla(cekilenler.filter((x) => emirIdler.includes(x.emirId) && x.malzemeId === r.malzemeId).map((x) => binde(x.miktar)));
+    // Kol üst karta verilenden sarf edebilir: ağaçta teslim ve çekilen ayrı ayrı toplanır, büyüğü alınır.
     const verilen = (emirIdler: readonly number[]): bigint => emreVerilen(
       topla([...verilenler.values()].filter((k) => emirIdler.includes(k.uretimEmriId) && k.malzemeId === r.malzemeId).map((k) => binde(k.verilen))),
-      topla(sarflar.filter((x) => emirIdler.includes(x.emirId) && x.malzemeId === r.malzemeId).map((x) => binde(x.miktar))));
+      cekilen(emirIdler));
     if (ihtiyac(r.uretimEmriId) <= 0n) continue;
     const agac = agaclar.get(r.uretimEmriId)!;
     sonuc.set(r.id, kartKalani({
       adet: r.adet, emirAdet: adetler.get(r.uretimEmriId)?.adet ?? 0, karta: binde(verilenler.get(`${r.uretimEmriId}:${r.partiId}`)?.verilen ?? r.verilen),
       emir: { ihtiyac: ihtiyac(r.uretimEmriId), verilen: verilen([r.uretimEmriId]) },
-      agac: { ihtiyac: topla(agac.filter((e) => e.uretir).map((e) => ihtiyac(e.id))), verilen: verilen(agac.map((e) => e.id)) },
+      // Dağıtılmış ana işin kullandığı, partilerin ihtiyacını karşılamaz.
+      agac: { ihtiyac: topla(agac.map((e) => (e.uretir ? ihtiyac(e.id) : cekilen([e.id])))), verilen: verilen(agac.map((e) => e.id)) },
     }));
   }
   return sonuc;

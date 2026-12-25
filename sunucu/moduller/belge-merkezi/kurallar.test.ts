@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { BELGE_TURLERI } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { AdayBelge, AdayRevizyon } from './kurallar.ts';
 import {
-  ILETILER, IZINLI_DOSYA_TURLERI, anahtarMetni, kartRevizyonu, kucukResimSec, malzemeBelgesiResimNo, malzemedenYayinda, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinReddi,
+  ILETILER, IZINLI_DOSYA_TURLERI, anahtarMetni, kartRevizyonu, kucukResimSec, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinReddi,
 } from './kurallar.ts';
 
 test('CZ-04 revizyon harfi sıradan türer: A..Z, sonra AA, AB; sıfır ve eksi reddedilir', () => {
@@ -84,10 +84,10 @@ test('CZ-15 kare başına 64 KiB, toplam 512 KiB ve yalnız PNG, JPEG ya da WEBP
   assert.equal(onizlemeBoyutReddi([png(10), { tur: 'jpeg', boyut: 10 }, { tur: 'webp', boyut: 10 }]), null);
   assert.equal(onizlemeBoyutReddi([png(10), { tur: 'pdf', boyut: 10 }]), 'onizlemeKareTuru');});
 
-test('CZ-18 malzeme kartından foto ve teknik resim doğrudan yayına girer (1991 b), 3B model taslak', () => {
-  assert.equal(malzemedenYayinda('fotograf'), true);
-  assert.equal(malzemedenYayinda('teknik-resim'), true);
-  assert.equal(malzemedenYayinda('3b-model'), false);
+test('CZ-18 malzeme kartından foto doğrudan yayına girer, teknik resim yalnız yayınlayabilende (4951 a), 3B model taslak', () => {
+  const turler = ['fotograf', 'teknik-resim', '3b-model'] as const;
+  assert.deepEqual(turler.map((t) => malzemedenYayinda(t, false)), [true, false, false]);
+  assert.deepEqual(turler.map((t) => malzemedenYayinda(t, true)), [true, true, false]);
   assert.deepEqual(IZINLI_DOSYA_TURLERI.fotograf, ['png', 'jpeg', 'webp']);
 });
 
@@ -142,6 +142,28 @@ describe('CZ-19/CZ-20 küçük resim seçimi', () => {
     assert.equal(kucukResimSec([model, foto], null)?.belgeId, 1, '3B önceliği taslakta da geçerli');
     const celiskili = belge(5, '3b-model', [rev(51, 1, 'taslak')], { resimNo: 'TR-1' });
     assert.equal(kucukResimSec([celiskili], { resimNo: 'TR-2', revizyon: null })?.revUyumu, false);
+  });
+
+  test('4945 parça çizimi önizlemeye bakmaz: teknik resim, sonra 3B model; aynı türde kapak, çelişmeyen resim no, ilk bağlanan', () => {
+    const resim = belge(5, 'teknik-resim', [rev(51, 1, 'yayinda', 0)]);
+    const sonrakiResim = belge(4, 'teknik-resim', [rev(41, 1, 'yayinda')], { eklendi: '2026-10-05T08:00:00Z' });
+    const model = belge(2, '3b-model', [rev(21, 1, 'yayinda')], { kapak: true });
+    const foto = belge(3, 'fotograf', [rev(31, 1, 'yayinda')], { kapak: true });
+    assert.equal(parcaCizimiSec([foto, model, sonrakiResim, resim], null), 5);
+    assert.equal(parcaCizimiSec([foto, model], null), 2);
+    assert.equal(parcaCizimiSec([resim, { ...sonrakiResim, kapak: true }], null), 4);
+    assert.equal(parcaCizimiSec([{ ...resim, resimNo: 'ORN-1' }, sonrakiResim], { resimNo: 'orn-2', revizyon: null }), 4);
+    assert.equal(parcaCizimiSec([{ ...resim, kapak: true, resimNo: 'ORN-1' }, sonrakiResim], { resimNo: 'ORN-2', revizyon: null }), 5, 'kapak kullanıcının seçimidir');
+  });
+
+  test('4945 yalnız taslağı olan çizim atlanır; bağlı çizim varken fotoğrafa düşülmez, çizim türü yokken küçük resmin belgesi seçilir', () => {
+    const taslakResim = belge(1, 'teknik-resim', [rev(11, 1, 'taslak')]);
+    const model = belge(2, '3b-model', [rev(21, 1, 'eski', 0)]);
+    const foto = belge(3, 'fotograf', [rev(31, 1, 'yayinda')]);
+    assert.equal(parcaCizimiSec([taslakResim, model, foto], null), 2);
+    assert.equal(parcaCizimiSec([taslakResim, foto], null), null);
+    assert.equal(parcaCizimiSec([foto], null), 3);
+    assert.equal(parcaCizimiSec([], null), null);
   });
 
   test('kartın revizyonuna antet revizyonu uyan yayına girmiş revizyon seçilir; uyan yoksa yayındaki, anteti varsa uyumsuz', () => {

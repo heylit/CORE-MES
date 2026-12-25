@@ -1108,7 +1108,7 @@ export { baslatmaYetkinlikIhlali, makineYetkinlikIhlali } from './kurallar.ts';
 export { emirIdleri } from './sorgular.ts';
 // 3755: emre sabitlenen parça (çizim) revizyonu. Okuma: emir başına kod (gösterim kuralıyla) ya da null; tek kural ve karşılaştırma
 // ("R00" ile "00" aynıdır) buradan. Rota revizyonunun yürürlük anı kablolamada rotadan bağlanır. Yetki denetlemez.
-export { emirlerinBaskiRevizyonlari, emirlerinParcaRevizyonlari, rotaKunyeCozucusuKaydet, rotaYururlukCozucusuKaydet } from './parca-revizyonu.ts';
+export { acikEmirlerinCizimleri, emirlerinBaskiRevizyonlari, emirlerinParcaRevizyonlari, rotaKunyeCozucusuKaydet, rotaYururlukCozucusuKaydet } from './parca-revizyonu.ts';
 export type { EmrinParcaRevizyonu } from './parca-revizyonu.ts';
 export { ayniParcaRevizyonuMu, parcaRevizyonuMetni } from './kurallar.ts';
 // Etiket Merkezi refakat kartını basar: uçtaki kartla aynı veri. Yetki denetlemez, çağıran kendi ucunda denetler; iptal emirde CAKISMA.

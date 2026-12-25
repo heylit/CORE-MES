@@ -104,7 +104,8 @@ export interface CizimRevizyonuGirdisi { kod: string | null; durum: 'yayinda' | 
 
 // Belge Merkezi'nin revizyonlarından seçici listesi: kodsuz revizyon listeye girmez, aynı kod tek satırdır, yeniden eskiye.
 // Yürürlükteki parça revizyonu (Değişiklik Yönetimi) listede işaretlenir; çizimde yoksa da başa eklenir.
-export function revizyonListesi(cizim: readonly CizimRevizyonuGirdisi[], yururlukte: string | null): ProsesRevizyonu[] {
+// Programı olan revizyon, parçanın çizimi başka belgeye geçince de listede kalır; yoksa programı hiçbir revizyonda görünmezdi.
+export function revizyonListesi(cizim: readonly CizimRevizyonuGirdisi[], yururlukte: string | null, programKodlari: readonly (string | null)[] = []): ProsesRevizyonu[] {
   const sonuc: ProsesRevizyonu[] = [];
   for (const r of [...cizim].sort((a, b) => b.sira - a.sira)) {
     if (r.kod === null || r.kod.trim() === '' || sonuc.some((x) => ayniRevizyon(x.kod, r.kod))) continue;
@@ -114,6 +115,9 @@ export function revizyonListesi(cizim: readonly CizimRevizyonuGirdisi[], yururlu
     const i = sonuc.findIndex((x) => ayniRevizyon(x.kod, yururlukte));
     if (i >= 0) sonuc[i] = { kod: sonuc[i]!.kod, durum: 'yururlukte' };
     else sonuc.unshift({ kod: yururlukte.trim(), durum: 'yururlukte' });
+  }
+  for (const kod of programKodlari) {
+    if (kod !== null && kod.trim() !== '' && !sonuc.some((x) => ayniRevizyon(x.kod, kod))) sonuc.push({ kod: kod.trim(), durum: 'eski' });
   }
   return sonuc;
 }

@@ -46,6 +46,21 @@ export function emirDurumuGosterimi(e: { durum: EmirDurumu; kapanisSonucu?: Kapa
 // Modüller kat sırasından bağımsız okusun diye bu zodsuz sözlüktedir.
 export const parcaRevMetni = (kod: string | null | undefined): string => `Rev ${kod ?? '—'}`;
 
+// Emrin parça revizyonu yazıyla: seçilmemiş emir ile kodu yazılmamış çizimle açılmış emir ayrı yazılır (4945).
+export const emrinParcaRevYazisi = (e: { parcaRevizyonu?: string | null; parcaCizimRevizyonId?: number | null }): string =>
+  (e.parcaRevizyonu != null ? parcaRevMetni(e.parcaRevizyonu) : e.parcaCizimRevizyonId != null ? 'Rev kodu yok' : 'Rev seçilmemiş');
+
+// 4945: "kartta yeni çizim var" uyarısının yazısı; Üretim Emirleri ile Reçete ve Rota aynı cümleyi kurar. Kodlar aynıysa revizyonu tarih ayırır.
+export function yeniCizimYazisi(emirKodu: string | null, yeni: { kod: string | null; ayniKod: boolean; geri: boolean }, yayinGunu: string): { baslik: string; metin: string } {
+  const bu = parcaRevMetni(emirKodu);
+  const tarihli = yeni.ayniKod || yeni.kod === null;
+  const yayin = yeni.kod === null ? yayinGunu : `${parcaRevMetni(yeni.kod)}${tarihli ? `, ${yayinGunu}` : ''}`;
+  const baslik = yeni.geri ? `Kartta başka revizyon yayında: ${yayin}.` : `Kartta yeni ${tarihli ? 'çizim' : 'revizyon'} var: ${yayin}.`;
+  if (emirKodu === null) return { baslik, metin: 'Bu emir revizyon kodu yazılmamış bir çizimle açıldı ve onda kalır; refakat kartında revizyon boştur.' };
+  if (yeni.ayniKod) return { baslik, metin: `Bu emir aynı kodu taşıyan önceki çizimle açıldı ve onda kalır; refakat kartı ${bu} basar. İki çizimi karşılaştırın.` };
+  return { baslik, metin: `Bu emir ${bu} ile açıldı ve onda kalır; refakat kartı ${bu} basar.` };
+}
+
 // 4549: iş emri numarası SmartES'e giden numaradır (emir no + op no); ekran ve SmartES aynı işlevi kullanır.
 export const isEmriNumarasi = (emirNo: string, opNo: number): string => `${emirNo}-${String(opNo)}`;
 

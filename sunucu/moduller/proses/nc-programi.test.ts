@@ -225,6 +225,8 @@ describe('proses: NC/CAM programı (gerçek PostgreSQL)', () => {
   test('teknik resimden kalkan revizyonun programı revizyonu değişmeden kaydedilir ve eski yapılır; başka revizyona taşınamaz', async () => {
     const { id } = await tamam<{ id: number }>('yonetici', 'POST', '/proses/nc-programlari/ekle', program({ revizyonKodu: 'B', ad: 'ORN-KALKAN.H' }));
     await o().sahip.sorgu("UPDATE belge_merkezi_revizyon SET antet_rev = 'B1' WHERE belge_id = $1 AND antet_rev = 'B'", [belgeId]);
+    const kalan = (await oku('proses')).revizyonlar.map((r) => r.kod);
+    assert.ok(kalan.includes('B'), `programı olan revizyon listede kalır: ${kalan.join(', ')}`);
     const { malzemeNo: _m, operasyonId: _o, ...govde } = program({ revizyonKodu: 'B', ad: 'ORN-KALKAN.H', durum: 'eski' });
     await tamam('yonetici', 'POST', `/proses/nc-programlari/${String(id)}/kaydet`, { ...govde, surum: 1 });
     const tasi = await istek('yonetici', 'POST', `/proses/nc-programlari/${String(id)}/kaydet`, { ...govde, revizyonKodu: 'Z', surum: 2 });

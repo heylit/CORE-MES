@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ANAHTARLI_TURLER, BILDIRIM_TURLERI, EK_ALICI_GORME_ISLEMLERI, ekAliciTuruMu, type BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
+import { ANAHTARLI_TURLER, BILDIRIM_TURLERI, EK_ALICI_GORME_ISLEMLERI, ekAliciTuruMu, type BildirimTuru, type BildirimTuruTanimi } from '#paylasilan/sozlesme/bildirim.ts';
 import { turKonusu, turOnayi } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import { ekAlicilariEkle, varsayilanTetikleyici } from './kurallar.ts';
 
@@ -65,5 +65,15 @@ describe('onay olayları (4445)', () => {
     assert.equal(EK_ALICI_GORME_ISLEMLERI['stok.sayim-farki-onaylandi'], 'stok.sayim');
     const islemler = new Map<number, readonly ('finans.oku' | 'finans.yaz')[]>([[2, ['finans.oku']], [3, ['finans.yaz']]]);
     assert.deepEqual(ekAlicilariEkle([1], [2, 3], islemler, 'finans.oku'), [1, 2]);
+  });
+
+  test('5046: onay sonucu bayrağı bütün sonuç türlerindedir ve yalnız kayda bağlı bilgi türünde durur', () => {
+    const tanimlar: Record<string, BildirimTuruTanimi> = BILDIRIM_TURLERI;
+    for (const tur of [...SONUC, ...ESKI_SONUC, 'stok.teslim-reddedildi'] as const) assert.equal(tanimlar[tur]?.onaySonucu, true, tur);
+    for (const tur of BEKLIYOR) assert.equal(tanimlar[tur]?.onaySonucu, undefined, tur);
+    for (const [tur, t] of Object.entries(tanimlar)) {
+      if (t.onaySonucu !== true) continue;
+      assert.deepEqual([t.sinif ?? 'bilgi', t.alanIslemler.length, t.kapaliykenYazilmaz], ['bilgi', 0, undefined], tur);
+    }
   });
 });

@@ -30,6 +30,32 @@ describe('4967 süreçteki malzeme', () => {
     assert.equal(s.bilinmeyen.size, 0);
   });
 
+  test('5026: çıktı kartı yazan adımda işin yaptığı, elinde kalan ve dışarıdan kullandığı kart', () => {
+    const r = revizyon([adim(10, { ciktiMalzemeId: 31 }), adim(20), adim(30)]);
+    const kartlar = (isler: IsEmri[], ek: Partial<EmirKaydi> = {}, digerleri: EmirKaydi[] = []) =>
+      hesapla([emir(isler, ek), ...digerleri], r).kartlar.satirlar.filter((x) => x.emirId === 1).map((x) => [x.opNo, x.kartNo, x.uretilen, x.elde, x.disaridan, x.bitti]);
+    assert.deepEqual(kartlar([ie(10, 'calisiyor', { canliAdet: 4 }), ie(20, 'bekliyor')]), [[10, 31, 4, 4, 0, false]]);
+    assert.deepEqual(kartlar([ie(10, 'calisiyor', { canliAdet: 4, canliDiger: { hurda: 2, kararBekliyor: 1, red: 0 } }), ie(20, 'bekliyor')]), [[10, 31, 5, 4, 0, false]], 'karar bekleyen elde değildir');
+    assert.deepEqual(kartlar([ie(10, 'tamam', { saglamAdet: 10 }), ie(20, 'calisiyor', { canliAdet: 3, canliDiger: { hurda: 1, kararBekliyor: 0, red: 0 } })]), [[10, 31, 10, 6, 0, true]]);
+    assert.deepEqual(kartlar([ie(10, 'bekliyor'), ie(20, 'calisiyor', { canliAdet: 3 })]), [[10, 31, 0, 0, 3, false]], 'yapmadan kullandı');
+    assert.deepEqual(kartlar([ie(10, 'calisiyor', { canliAdet: 6 }), ie(20, 'tamam', { saglamAdet: 9 })]), [[10, 31, 6, 0, 3, false]], 'sonraki adım bitti');
+    for (const durum of ['iptal', 'bitti'] as const) assert.deepEqual(kartlar([ie(10, 'tamam', { saglamAdet: 10 }), ie(20, 'bekliyor')], { durum }), [], `T11 (K10): ${durum} işin kartı sahipsizdir`);
+    const kol = emir([ie(20, 'calisiyor', { canliAdet: 3 })], { id: 2, emirNo: 'ORN-2', adet: 3, ustEmirId: 1, birlesmeOpNo: 30 });
+    assert.deepEqual(kartlar([ie(10, 'calisiyor', { canliAdet: 1 }), ie(20, 'calisiyor', { canliAdet: 3 })], {}, [kol]), [[10, 31, 1, 0, 0, false]], 'bölünmüş işte fazlası kolundur');
+  });
+
+  test('5026: karttan sonraki adımın bekleyeni ayrıca verilir, kartsız işinki verilmez', () => {
+    const e = emir([ie(10, 'tamam', { saglamAdet: 10 }), ie(20, 'calisiyor', { canliAdet: 4 }), ie(30, 'bekliyor')]);
+    assert.deepEqual(hesapla([e], revizyon([adim(10, { ciktiMalzemeId: 31 }), adim(20), adim(30)])).kartlar.ara, [{ malzemeNo: 11, opNo: 20, miktar: 4 }]);
+    assert.deepEqual(hesapla([e], revizyon([adim(10), adim(20), adim(30)])).kartlar, { satirlar: [], ara: [], belirsiz: new Set() });
+  });
+
+  test('5026 (Risk 1): dallı rotada kart miktarı hesaplanmaz, kart belirsizdir; başlamadıysa değildir', () => {
+    const r = revizyon([adim(10, { ciktiMalzemeId: 31, dal: 'A' }), adim(20, { dal: 'B' }), adim(30)]);
+    assert.deepEqual([...hesapla([emir([ie(10, 'calisiyor', { canliAdet: 4 }), ie(20, 'bekliyor'), ie(30, 'bekliyor')])], r).kartlar.belirsiz], [31]);
+    assert.deepEqual([...hesapla([emir([ie(10, 'bekliyor'), ie(20, 'bekliyor'), ie(30, 'bekliyor')])], r).kartlar.belirsiz], []);
+  });
+
   test('bağımsız adım önceki çıktıyı tüketmez, sonraki bağımlı adım tüketir', () => {
     const e = emir([ie(10, 'tamam', { saglamAdet: 10 }), ie(20, 'calisiyor', { canliAdet: 7 }), ie(30, 'calisiyor', { canliAdet: 3 }), ie(40, 'bekliyor')]);
     assert.deepEqual(ozet(hesapla([e], revizyon([adim(10), adim(20, { bagimlilik: 'bagimsiz' }), adim(30), adim(40)]))), [[10, 7], [20, 4], [30, 3]]);

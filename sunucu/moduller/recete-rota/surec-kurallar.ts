@@ -16,7 +16,14 @@ export interface SurecSatiri { malzemeNo: number; opNo: number; miktar: number; 
 // Miktarı buradan hesaplanamayan ürün ve OP'ler: alt parçalı emir (alt düğüm kökün rotasında sayılmaz,
 // kökte taşınan malzeme alt parçalara göre değişir) ve dallı rota (adet çarpanla büyür, taşınan malzeme birleşmede değişir). Sıfır yazılmaz.
 export type SurecBilinmeyeni = 'alt-parca' | 'dal';
-export interface Surec { satirlar: SurecSatiri[]; bilinmeyen: Map<string, SurecBilinmeyeni> }
+// Çıktısı kart olan adımın parçası statüsüz stoktadır, süreçteki satırlara girmez; işin payı buradadır (5026). uretilen: adımın verdiği (karar
+// bekleyen dahil); elde: serbest stokta sayılıp sonraki adımın henüz kullanmadığı (karar bekleyen serbestte değildir); disaridan: sonraki
+// adımın bu adımın verdiğinden fazla kullandığı, yani işin yapmadığı kart. Adım bittiyse eksiğini tamamlamaz.
+export interface KartUretimi { emirId: number; opNo: number; kartNo: number; uretilen: number; elde: number; disaridan: number; bitti: boolean }
+// ara: karttan sonraki adımların çıktısı olarak bekleyen (statülü) parça; statü yine o karttadır.
+// belirsiz: miktarı buradan hesaplanamayan işin (dallı rota, alt parçalı emir) üretmeye başladığı kartlar.
+export interface KartUretimleri { satirlar: KartUretimi[]; ara: { malzemeNo: number; opNo: number; miktar: number }[]; belirsiz: Set<number> }
+export interface Surec { satirlar: SurecSatiri[]; bilinmeyen: Map<string, SurecBilinmeyeni>; kartlar: KartUretimleri }
 export const surecAnahtari = (malzemeNo: number, opNo: number): string => `${String(malzemeNo)}|${String(opNo)}`;
 
 type IsEmri = EmirKaydi['isEmirleri'][number];
@@ -31,6 +38,7 @@ export function surectekiMalzeme(d: {
 }): Surec {
   const satir = new Map<string, SurecSatiri>();
   const bilinmeyen: Surec['bilinmeyen'] = new Map();
+  const kartlar: KartUretimleri = { satirlar: [], ara: [], belirsiz: new Set() };
   const kayit = new Map(d.kayitlar.map((e) => [e.id, e]));
   const rotasi = new Map(d.revizyonlar.map((r) => [r.id, r.adimlar]));
   // Emrin adımlarının rotadaki yeri. Bölünen emrin adımı ana emirdeki aynı OP numaralı adımın yerindedir: iş emri sırası ayrıldığı
@@ -74,19 +82,27 @@ export function surectekiMalzeme(d: {
 
     const dalli = adimlar.some((a) => a.dal !== null);
     const katli = e.isEmirleri.some((i) => i.dugum != null);
-    const ciktili = (opNo: number): boolean => adimlar.some((a) => a.opNo === opNo && a.ciktiMalzemeId !== null);
+    const ciktiKarti = (opNo: number): number | null => adimlar.find((a) => a.opNo === opNo)?.ciktiMalzemeId ?? null;
+    const bolunmus = o.kol != null || d.kayitlar.some((x) => x.ustEmirId === e.id && x.durum !== 'iptal');
+    const kartaEkle = (opNo: number, kartNo: number, uretilen: number, tuketilen: number, ek: { kararda: number; kullanilan: number; bitti: boolean }): void => {
+      if (dalli || katli) { if (uretilen > EPS) kartlar.belirsiz.add(kartNo); return; }
+      // Bölünen işte sonraki adım kolların parçasını da kullanır; fazlası dışarıdan sayılmaz.
+      kartlar.satirlar.push({ emirId: e.id, opNo, kartNo, uretilen, elde: Math.max(0, uretilen - ek.kararda - tuketilen), disaridan: bolunmus ? 0 : Math.max(0, ek.kullanilan - uretilen), bitti: ek.bitti });
+    };
     // Çıktı kartı yazılmış adımdan sonra parça o karttır; öncesinde emrin ilk girdisi, girdisi yoksa ürünün kendisi taşınır.
+    const tasinanKart = (opNo: number): number | null =>
+      adimlar.slice(0, adimlar.findIndex((a) => a.opNo === opNo) + 1).findLast((a) => a.ciktiMalzemeId !== null)?.ciktiMalzemeId ?? null;
     const tasinan = (opNo: number): TasinanGirdi => {
-      const yer = adimlar.findIndex((a) => a.opNo === opNo);
-      const cikti = adimlar.slice(0, yer + 1).findLast((a) => a.ciktiMalzemeId !== null)?.ciktiMalzemeId ?? null;
+      const cikti = tasinanKart(opNo);
       if (cikti !== null) return { malzemeNo: cikti, miktar: '1' };
       return d.tasinanlar.get(e.id) ?? { malzemeNo: e.malzemeNo, miktar: '1' };
     };
     const ekle = (opNo: number, uretilen: number, tuketilen: readonly number[] = []): void => {
       const miktar = uretilen - tuketilen.reduce((t, x) => t + x, 0);
       if (dalli) { bilinmeyen.set(surecAnahtari(e.malzemeNo, opNo), 'dal'); return; }
-      if (!(miktar > EPS) || ciktili(opNo)) return;
+      if (!(miktar > EPS) || ciktiKarti(opNo) !== null) return;
       if (katli) { bilinmeyen.set(surecAnahtari(e.malzemeNo, opNo), 'alt-parca'); return; }
+      if (tasinanKart(opNo) !== null) kartlar.ara.push({ malzemeNo: e.malzemeNo, opNo, miktar });
       const k = surecAnahtari(e.malzemeNo, opNo);
       const s = satir.get(k) ?? { malzemeNo: e.malzemeNo, opNo, miktar: 0, emirler: [] };
       s.miktar += miktar;
@@ -106,6 +122,13 @@ export function surectekiMalzeme(d: {
       if (i.durum === 'tamam') return [uretilen];
       if (i.durum !== 'calisiyor') return [];
       return [(i.canliAdet ?? 0) + (i.canliDiger?.kararBekliyor ?? 0) + (i.canliDiger?.red ?? 0), i.canliDiger?.hurda ?? 0].filter((x) => x > 0);
+    };
+    // Sonraki adımın kullandığı kart; adım bittiyse saydığı.
+    const kullanilan = (j: number): number => {
+      let t = j + 1;
+      while (t <= son && adimlar[t - 1]?.bagimlilik === 'bagimsiz') t += 1;
+      const i = t > son ? undefined : yerler.get(t);
+      return i?.durum === 'tamam' ? i.saglamAdet ?? 0 : tuketilen(j, 0).reduce((t, x) => t + x, 0);
     };
     // Adımın işleyeceği adet (önceki adımların hurdası düşülmüş). Sahibi yalnız bitmemiş rotalı adım için verir, emir adedine eşitse vermez.
     const isleyecegi = (j: number): number | null => {
@@ -139,13 +162,21 @@ export function surectekiMalzeme(d: {
       const ana = e.ustEmirId === null ? undefined : kayit.get(e.ustEmirId);
       const ayrildigi = ana === undefined ? undefined : yerlestir(ana).get(n);
       const a = adimlar[n - 1];
-      if (a !== undefined && ayrildigi?.durum === 'tamam') { const u = isleyecegi(ilk) ?? e.adet; ekle(a.opNo, u, tuketilen(n, u)); }
+      if (a !== undefined && ayrildigi?.durum === 'tamam') {
+        const u = isleyecegi(ilk) ?? e.adet, t = tuketilen(n, u), kart = ciktiKarti(a.opNo);
+        if (kart !== null) kartaEkle(a.opNo, kart, u, t.reduce((x, y) => x + y, 0), { kararda: 0, kullanilan: 0, bitti: true });
+        ekle(a.opNo, u, t);
+      }
     }
     for (let j = ilk; j < son; j += 1) {
       const a = adimlar[j - 1];
       if (a === undefined) continue;
       const basladi = yerler.get(j)?.durum === 'calisiyor' || yerler.get(j)?.durum === 'tamam';
-      const u = uretilen(j);
+      const u = uretilen(j), kart = ciktiKarti(a.opNo);
+      if (kart !== null) {
+        const i = yerler.get(j);
+        kartaEkle(a.opNo, kart, u, tuketilen(j, u).reduce((x, y) => x + y, 0), { kararda: i?.durum === 'calisiyor' ? i.canliDiger?.kararBekliyor ?? 0 : 0, kullanilan: kullanilan(j), bitti: i?.durum === 'tamam' });
+      }
       if (basladi) ekle(a.opNo, u, tuketilen(j, u));
     }
     // Katılacak kolun son adımının çıktısı stok değildir: ana emre katılana kadar bekler.
@@ -154,7 +185,7 @@ export function surectekiMalzeme(d: {
       if (a !== undefined && i !== undefined && (i.durum === 'calisiyor' || i.durum === 'tamam')) ekle(a.opNo, i.durum === 'tamam' ? i.saglamAdet ?? e.adet : canli(i));
     }
   }
-  return { satirlar: [...satir.values()].map((s) => ({ ...s, emirler: s.emirler.toSorted((a, b) => a.id - b.id) })).sort((a, b) => a.malzemeNo - b.malzemeNo || a.opNo - b.opNo), bilinmeyen };
+  return { satirlar: [...satir.values()].map((s) => ({ ...s, emirler: s.emirler.toSorted((a, b) => a.id - b.id) })).sort((a, b) => a.malzemeNo - b.malzemeNo || a.opNo - b.opNo), bilinmeyen, kartlar };
 }
 
 // Statünün rotadaki adımı: kaynak adım `<ürün>-o<OP>`; adım ürünün iptal olmayan hiçbir revizyonunda yoksa null.

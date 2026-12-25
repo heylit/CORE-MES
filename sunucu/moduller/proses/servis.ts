@@ -50,7 +50,8 @@ async function tezgahAdlari(db: Db, kaynaklar: readonly { tur: 'makine' | 'kisi'
 async function parcaRevizyonlari(db: Db, malzemeNo: number): Promise<{ liste: ProsesRevizyonu[]; yururlukte: string | null }> {
   const cizim = (await malzemelerinParcaCizimleri(db, [malzemeNo])).get(malzemeNo);
   const yururlukte = (await yururluktekiParcaRevizyonlari(db, [malzemeNo])).get(malzemeNo) ?? null;
-  const liste = revizyonListesi((cizim?.revizyonlar ?? []).map((r) => ({ kod: r.revKodu, durum: r.durum, sira: r.sira })), yururlukte);
+  const liste = revizyonListesi((cizim?.revizyonlar ?? []).map((r) => ({ kod: r.revKodu, durum: r.durum, sira: r.sira })), yururlukte,
+    (await sorgular.parcaninProgramlari(db, malzemeNo)).map((p) => p.revizyonKodu));
   return { liste, yururlukte };
 }
 

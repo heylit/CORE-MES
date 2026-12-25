@@ -70,6 +70,8 @@ export function merkezBagReddi(hedefModul: string, tur: BelgeTuru): string | nul
 
 // İkinci menü madde anahtarı harfle başlar (paylasilan/sayfa-tanimi.ts); sayaç anahtarı menüdekiyle aynı olmalı.
 export const menuAnahtari = (tur: BelgeTuru): string => (tur === '3b-model' ? 'model-3b' : tur);
+// 4951: ikinci menüde tek "Diğer belgeler" maddesinde toplanan türler; istemcide gosterim.ts ile aynı.
+export const DIGER_TURLER: readonly BelgeTuru[] = ['makine', 'sertifika', 'irsaliye', 'rapor', 'kroki', 'diger'];
 
 // Tek dosya üst sınırı `dosya` modülünün sınırıyla aynıdır; merkez ayrıca daraltmaz.
 export const AZAMI_BAYT = 200 * 1024 * 1024;
@@ -135,9 +137,9 @@ export function onizlemeBoyutReddi(dosyalar: readonly { tur: DosyaTuru; boyut: n
   return dosyalar.reduce((t, d) => t + d.boyut, 0) > ONIZLEME_SINIRLARI.toplamBayt ? 'onizlemeToplamBuyuk' : null;
 }
 
-// CZ-18: malzeme kartından açılan belge. Foto ve teknik resim doğrudan yayına girer (1991 b): kartı yazan kişinin yüklediği PDF
-// atölyede geçerli revizyon olur. 3B model taslak girer, yayını `belge-merkezi.yayinla` sahibi merkezden yapar (1990 a).
-export const malzemedenYayinda = (tur: BelgeTuru): boolean => tur === 'fotograf' || tur === 'teknik-resim';
+// CZ-18: malzeme kartından açılan belge. Foto doğrudan yayına girer. Teknik resim yalnız yükleyen `belge-merkezi.yayinla` taşıyorsa
+// yayına girer (4951 a): yayındaki PDF atölyede geçerli revizyondur. 3B model taslak girer (1990 a). Taslağın yayınını merkez yapar.
+export const malzemedenYayinda = (tur: BelgeTuru, yayinlayabilir: boolean): boolean => tur === 'fotograf' || (tur === 'teknik-resim' && yayinlayabilir);
 
 // CZ-21: malzeme kartından açılan belgenin teknik resim no'su boşsa kartınkidir (3242); fotoğrafın numarası olmaz.
 export const malzemeBelgesiResimNo = (girilen: string | null | undefined, tur: BelgeTuru, kartResimNo: string | null | undefined): string | null =>
@@ -232,6 +234,37 @@ export function kucukResimSec(belgeler: readonly AdayBelge[], kart: KartAnahtari
     }
   }
   return null;
+}
+
+// 4945: emrin ve atölyenin çizimi. Küçük resimden ayrı seçilir: önizleme üretilememiş yeni revizyon da çizimdir. Yayına girmiş revizyonu
+// olmayan belge atlanır (taslak model yayındaki resmi gölgelemez). Aynı türde kapak, sonra kartın resim numarasıyla çelişmeyen, sonra ilk
+// bağlanan. Teknik resmi ya da modeli bağlı kartta fotoğraf çizim sayılmaz; ikisi de yoksa küçük resmin belgesi kullanılır.
+export const CIZIM_TURLERI: readonly BelgeTuru[] = ['teknik-resim', '3b-model'];
+export function parcaCizimiSec(belgeler: readonly AdayBelge[], kart: KartAnahtari | null): number | null {
+  const cizimler = belgeler.filter((b) => CIZIM_TURLERI.includes(b.tur));
+  if (cizimler.length === 0) {
+    const s = kucukResimSec(belgeler, kart);
+    return s === null || s.taslak ? null : s.belgeId;
+  }
+  const kartResim = anahtarMetni(kart?.resimNo);
+  const celisir = (b: AdayBelge): boolean => kartResim !== null && anahtarMetni(b.resimNo) !== null && anahtarMetni(b.resimNo) !== kartResim;
+  return cizimler.filter((b) => b.revizyonlar.some((r) => r.durum !== 'taslak')).sort((a, b) =>
+    CIZIM_TURLERI.indexOf(a.tur) - CIZIM_TURLERI.indexOf(b.tur) || Number(b.kapak) - Number(a.kapak) || Number(celisir(a)) - Number(celisir(b))
+    || a.eklendi.localeCompare(b.eklendi) || a.belgeId - b.belgeId)[0]?.belgeId ?? null;
+}
+
+// 4951: revizyon yayınlanırsa açık emirlere ne olur. Belgeye sabit emir açıldığı revizyonda kalır. Yayından sonra bu belge kartın çizimi
+// oluyorsa (`cizimiOlan`) kartın başka belgeye sabit emirleri de eskide kalır, seçilmemiş emirler yeni revizyonu basmaya başlar.
+export interface AcikEmirCizimi { id: number; emirNo: string; malzemeNo: number | null; belgeId: number | null; revizyonId: number | null; kod: string | null }
+export function yayinEtkisi(emirler: readonly AcikEmirCizimi[], belgeId: number, revizyonId: number, cizimiOlan: ReadonlySet<number>): {
+  eskideKalan: { emirId: number; emirNo: string; revizyon: string | null }[]; secilmemis: { emirId: number; emirNo: string }[];
+} {
+  const kartin = (e: AcikEmirCizimi): boolean => e.malzemeNo !== null && cizimiOlan.has(e.malzemeNo);
+  return {
+    eskideKalan: emirler.filter((e) => e.revizyonId !== null && e.revizyonId !== revizyonId && (e.belgeId === belgeId || kartin(e)))
+      .map((e) => ({ emirId: e.id, emirNo: e.emirNo, revizyon: e.kod })),
+    secilmemis: emirler.filter((e) => e.revizyonId === null && kartin(e)).map((e) => ({ emirId: e.id, emirNo: e.emirNo })),
+  };
 }
 
 // 3468-1: aynı dosya uyarısında çizimin satırı. Revizyon antetteki koduyla, yoksa harfiyle yazılır; arşivdeki belge "Arşivde".

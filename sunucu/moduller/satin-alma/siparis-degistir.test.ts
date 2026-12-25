@@ -150,6 +150,8 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
       teklifId: a, satirlar: m.satirlar.map(satir), baslik: { ...m.baslik, ...baslikEk }, gerekce, teyitKisi: 'ORN telefon', teyitTarihi: '2026-11-24', surum: t.surum,
     });
   };
+  const oneriHaberleri = (talepId: string) => ortam!.sahip.sorgu<{ tur: string; kisi: number; metin: string | null; yol: string }>(
+    "SELECT tur, kisi_id AS kisi, metin, yol FROM bildirim_kaydi WHERE tur LIKE 'satin-alma.oneri-%' AND tekil_anahtar LIKE '%' || $1 || '%' ORDER BY id", [talepId]);
   const karar = (kim: string, t: Talep, sonuc: 'onay' | 'ret', notlar = '') =>
     istek(kim, 'POST', `/satin-alma-talepleri/${t.id}/siparis-onerisi-karari`, { sonuc, notlar, surum: t.surum });
   const oku = async (id: string, kim = c.sa) => tamam<AcilisCevabi>(await istek(kim, 'GET', '/satin-alma-acilis')).talepler.find((x) => x.id === id)!;
@@ -287,6 +289,7 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     assert.match(ikinci.body, /bekleyen değişiklik/);
     const onay = tamam<Talep>(await karar(c.mudur, o, 'onay'));
     assert.equal(onay.siparisOnerisi ?? null, null);
+    assert.deepEqual((await oneriHaberleri(t.id)).map((x) => [x.tur, x.kisi, x.metin]), [['satin-alma.oneri-onaylandi', kisi.satinalma, t.baslik]]);
     const s = sip(onay, a);
     assert.equal(s.satirlar.find((x) => x.kalemId === k1)!.miktar, '12');
     assert.equal(s.degisiklikNo, 1);
@@ -306,6 +309,7 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     assert.equal(baskasi.statusCode, 403, baskasi.body);
     const geri = tamam<Talep>(await istek(c.mudur, 'POST', `/satin-alma-talepleri/${t.id}/siparis-onerisi-geri-al`, { surum: o.surum }));
     assert.equal(geri.siparisOnerisi ?? null, null);
+    assert.deepEqual(await oneriHaberleri(t.id), [], 'geri alma karar değildir');
     const [g] = sip(geri, a).degisiklikler!;
     assert.deepEqual([g!.sonuc, g!.degisiklikNo], ['geri-alindi', null]);
     assert.equal(sip(geri, a).degisiklikNo, 0);
@@ -336,6 +340,9 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     const r = tamam<Talep>(await karar(c.mudur, o, 'ret', 'ORN teklifteki vade geçerli'));
     assert.equal(r.siparisOnerisi ?? null, null);
     assert.equal(r.teklifler.find((x) => x.id === a)!.vadeGun, 30);
+    assert.deepEqual(await oneriHaberleri(t.id), [{
+      tur: 'satin-alma.oneri-reddedildi', kisi: kisi.satinalma, metin: `${t.baslik} · Neden: ORN teklifteki vade geçerli`, yol: `/satin-alma/talepler?talep=${encodeURIComponent(t.id)}`,
+    }]);
     const [g] = sip(r, a).degisiklikler!;
     assert.deepEqual([g!.sonuc, g!.degisiklikNo, g!.kararNotu, g!.onaylayanKisiId], ['reddedildi', null, 'ORN teklifteki vade geçerli', kisi.mudur]);
   });

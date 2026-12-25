@@ -24,6 +24,8 @@ describe('4746 D4: emir ayrıntısı kuralları', () => {
     assert.equal(adimaVerilen(4000n, adimlar, 10, 1), 4000n);
     assert.equal(adimaVerilen(4000n, adimlar, 20, 1), 0n);
     assert.equal(adimaVerilen(5500n, adimlar, 20, 1), 1500n);
+    assert.equal(adimaVerilen(5500n, adimlar, 10, 1), 4000n, 'aşanı sonraki adımındır');
+    assert.equal(adimaVerilen(9500n, adimlar, 20, 1), 5500n, 'son adımda aşan görünür');
     assert.equal(adimaVerilen(500n, adimlar, 20, 2), 500n, 'önceki adımın istemediği malzeme düşülmez');
   });
 

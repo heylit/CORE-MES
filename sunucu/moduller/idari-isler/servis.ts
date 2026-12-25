@@ -13,6 +13,7 @@ import {
   type YapildiVerisi, type YemekBildirVerisi, type YemekGunuCevabi,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
+import { bildirimGonder, kararMetni } from '../bildirim/disari.ts';
 import { gununFazlaMesaisi, izinliKisiler } from '../ik/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../musteri-tedarikci/disari.ts';
@@ -95,10 +96,17 @@ export async function birak(db: Db, id: number, surum: number): Promise<Talep> {
 }
 
 export async function kapat(db: Db, kullanici: Kullanici, id: number, surum: number, not: string | null, komut: 'kapat' | 'reddet'): Promise<Talep> {
-  await kilitle(db, id, komut);
+  const mevcut = await kilitle(db, id, komut);
   const hedef = gecisHedefi(komut) as 'kapandi' | 'reddedildi';
   await surumlu(db, id, () => sorgular.kapanisYaz(db, id, surum, hedef, kullanici.id, not));
-  return talep(db, id);
+  const t = await talep(db, id);
+  if (komut === 'reddet') {
+    await bildirimGonder(db, {
+      tur: 'idari-isler.talep-reddedildi', kayitNo: t.no, baslik: `Reddedilen talep: ${t.no}`, metin: kararMetni(t.yer, not), yol: '/idari-isler/taleplerim',
+      kaynakKimlik: String(id), kisiler: [mevcut.acan_kisi_id], haric: kullanici.id,
+    });
+  }
+  return t;
 }
 
 // IDR-03: kendi talebi değilse yok sayılır (başkasının talebinin varlığı sızmaz).
@@ -430,6 +438,15 @@ export async function gorevGeriCek(db: Db, kullanici: Kullanici, id: number, sur
 
 // IDR-25: verilen araç var, pasif ya da serviste değil, muayenesi ve sigortası görev bitmeden bitmiyor ve bu tarihlerde başka onaylı ya da
 // yoldaki görevde değil.
+// 5046: araç talebinin sonucu isteyene; kendi talebine karar veren almaz.
+async function aracKarariniBildir(db: Db, kullanici: Kullanici, g: AracGorevi, sonuc: 'onaylandi' | 'reddedildi', neden: string | null): Promise<void> {
+  await bildirimGonder(db, {
+    tur: `idari-isler.arac-talebi-${sonuc}`, kayitNo: null, baslik: `Araç talebin ${sonuc === 'onaylandi' ? 'onaylandı' : 'reddedildi'}`,
+    metin: kararMetni(sonuc === 'onaylandi' && g.plaka !== null ? `${g.varis} · ${g.plaka}` : g.varis, neden), yol: '/idari-isler/arac-taleplerim',
+    kaynakKimlik: String(g.id), kisiler: [g.talepEdenKisiId], haric: kullanici.id,
+  });
+}
+
 export async function gorevOnayla(db: Db, kullanici: Kullanici, id: number, surum: number, aracId: number): Promise<AracGorevi> {
   const mevcut = await gorevKilitle(db, id, 'onayla');
   const a = await sorgular.aracKilitle(db, aracId);
@@ -440,13 +457,17 @@ export async function gorevOnayla(db: Db, kullanici: Kullanici, id: number, suru
   const aralik = { tarih: mevcut.tarih, donusTarihi: mevcut.donus_tarihi, cikisSaati: mevcut.cikis_saati, donusSaati: mevcut.donus_saati };
   if (await sorgular.aracCakisiyorMu(db, aracId, aralik, id)) throw dogrulama(ARAC_DOLU, 'aracId');
   await gorevSurumlu(db, id, () => sorgular.gorevOnayYaz(db, id, surum, aracId, kullanici.id));
-  return gorev(db, id);
+  const g = await gorev(db, id);
+  await aracKarariniBildir(db, kullanici, g, 'onaylandi', null);
+  return g;
 }
 
 export async function gorevReddet(db: Db, kullanici: Kullanici, id: number, surum: number, neden: string): Promise<AracGorevi> {
   await gorevKilitle(db, id, 'reddet');
   await gorevSurumlu(db, id, () => sorgular.gorevKapanisYaz(db, id, surum, 'reddedildi', kullanici.id, neden));
-  return gorev(db, id);
+  const g = await gorev(db, id);
+  await aracKarariniBildir(db, kullanici, g, 'reddedildi', neden);
+  return g;
 }
 
 // IDR-26: çıkışta araç görevde olur ve km'si çıkış km'sine çıkar; çıkış km'si aracın km'sinden küçük olmaz. Onaydan sonra Filo'da

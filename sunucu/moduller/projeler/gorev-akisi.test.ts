@@ -161,6 +161,11 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     const geri = await basarili(operator1, g.id, 'geri-gonder', { gerekce: 'Ölçü raporu eksik' });
     assert.equal(geri.gorev.durum, 'suruyor');
     assert.equal(geri.olaylar[0]?.gerekce, 'Ölçü raporu eksik');
+    // 5046: nedeni görevi bitiren öğrenir; geri gönderen almaz.
+    assert.deepEqual(
+      await vt().sorgu("SELECT kisi_id, metin, yol FROM bildirim_kaydi WHERE tur = 'projeler.gorev-geri-gonderildi' AND tekil_anahtar LIKE '%gorev-' || $1", [String(g.id)]),
+      [{ kisi_id: kalite1.id, metin: `${g.ad} · Neden: Ölçü raporu eksik`, yol: `/proje-gorevlerim/${g.id}` }],
+    );
     assert.equal(await okunmamis(operator1.id, 'projeler.gorev-kontrol-bekliyor'), 0, 'geri gönderince kontrol bildirimi kapanır');
 
     await basarili(kalite1, g.id, 'bitir');

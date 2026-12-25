@@ -29,7 +29,7 @@ export function useKucukResimler(hedefModul: BagModulu, idler: readonly number[]
 }
 
 // `yenileme` kare yeniden üretilince artar (4365): adres aynı kaldığında tarayıcı aynı sayfada eski kareyi yeniden göstermesin.
-export function KucukResimKutusu({ resim, ad, boy = 'kucuk', yenileme = 0 }: { resim: KucukResim | null | undefined; ad: string; boy?: KucukResimBoyu; yenileme?: number }) {
+export function KucukResimKutusu({ resim, ad, boy = 'kucuk', yenileme = 0 }: { resim: (Pick<KucukResim, 'revizyonId'> & Partial<KucukResim>) | null | undefined; ad: string; boy?: KucukResimBoyu; yenileme?: number }) {
   const [bozuk, bozukYaz] = useState<number | null>(null);
   const goster = resim != null && bozuk !== resim.revizyonId;
   const uyumsuz = resim?.revUyumu === false;

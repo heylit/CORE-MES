@@ -44,11 +44,11 @@ describe('Malzeme kartı onay bildirimleri (gerçek PostgreSQL, gerçek giriş)'
     assert.equal(c.statusCode, 200, c.body);
     return { id, cerez: String(c.headers['set-cookie']).split(';')[0] ?? '' };
   }
-  async function kaydet(o: Oturum, k: Kart, durum: string): Promise<void> {
+  async function kaydet(o: Oturum, k: Kart, durum: string, neden?: string): Promise<void> {
     const kod = k.stokKodu ?? 'HM-BIL-00001';
     const url = `/malzeme-katalogu-kartlari/${k.kimlik}/kaydet`;
     const govde = {
-      kayit: { id: k.kimlik, tur: 'hammadde', fam: 'metal', com: { kod, ad: `Bildirim kart ${k.kimlik}`, birim: 'adet' }, opts: { koruma: ['Koruyucu folyo'] }, onay: { durum } },
+      kayit: { id: k.kimlik, tur: 'hammadde', fam: 'metal', com: { kod, ad: `Bildirim kart ${k.kimlik}`, birim: 'adet' }, opts: { koruma: ['Koruyucu folyo'] }, onay: { durum, ...(neden === undefined ? {} : { red: { neden } }) } },
       ozet: { stok_kodu: kod, tur: 'hammadde', onay_durumu: durum, benzersiz_anahtar: `HM|metal|${k.kimlik}`, mukerrer_gerekcesi: null },
       surum: k.surum,
     };
@@ -91,10 +91,10 @@ describe('Malzeme kartı onay bildirimleri (gerçek PostgreSQL, gerçek giriş)'
     await kaydet(depo, k, 'taslak');
     assert.deepEqual(await bildirimler(kalite.id, 'malzemeler.kart-onay-bekliyor', k), []);
     await kaydet(depo, k, 'onayda');
-    await kaydet(kalite, k, 'taslak');
+    await kaydet(kalite, k, 'taslak', 'Ölçü yanlış');
     const tur = 'malzemeler.kart-reddedildi';
     assert.deepEqual(await bildirimler(depo.id, tur, k), [
-      { baslik: `Malzeme kartın reddedildi: ${k.stokKodu}`, metin: `${k.stokKodu} · Bildirim kart ${k.kimlik}`, yol: '/malzemeler' },
+      { baslik: `Malzeme kartın reddedildi: ${k.stokKodu}`, metin: `${k.stokKodu} · Bildirim kart ${k.kimlik} · Neden: Ölçü yanlış`, yol: `/malzemeler?kart=${encodeURIComponent(k.kimlik)}` },
     ]);
     assert.deepEqual(await bildirimler(kalite.id, tur, k), []);
   });
