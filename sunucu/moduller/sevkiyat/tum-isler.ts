@@ -576,6 +576,9 @@ export async function onayKalkincaTetikGeriAl(db: Db, isIdleri: readonly number[
 }
 
 // ---------- depo (stok çağırır) ----------
+export async function sevkKalemiGonderenleri(db: Db, idler: readonly number[]): Promise<Map<number, number | null>> {
+  return idler.length === 0 ? new Map() : new Map((await sorgu.kalemleriGonderenler(db, [...new Set(idler)])).map((x) => [x.id, x.kisiId]));
+}
 export interface DepoKalemi {
   kalemId: number; is: 'cikis' | 'kabul'; kaynak: KalemSatiri['kaynak']; uretimEmriId: number | null; isEmriId: number | null; malzemeNo: number | null;
   adet: string | null; kabulAdet: string | null; firmaId: number | null; tasima: Tasima; tetiklendi: string; erken: boolean; siparisSatiriId: number | null;

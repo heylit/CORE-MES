@@ -123,7 +123,7 @@ async function emreBagliIsler(db: Db, k: Kullanici, okuyucular: Pick<typeof IS_O
 // Satır istemciye Depo işlerindeki biçimiyle gider; okuyucunun iç alanları (eşleşme ve proje bağları) silinir.
 function isSatiri(x: DepoIsi, e: EmirYoluEmri): IsSatiri {
   const s: DepoIsi & { projeId?: unknown; kabulSatirId?: unknown; malzemeId?: unknown; parcaMiktari?: unknown } = { ...x };
-  delete s.emirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.fasonDonecek; delete s.projeId; delete s.kabulSatirId; delete s.malzemeId; delete s.parcaMiktari;
+  delete s.emirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.fasonDonecek; delete s.projeId; delete s.kabulSatirId; delete s.malzemeId; delete s.parcaMiktari; delete s.gelis;
   return { ...s, emir: { id: e.id, no: e.emirNo, urun: e.parcaAd || null, opNo: x.opNo ?? null }, ust: null };
 }
 

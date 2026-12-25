@@ -6,6 +6,8 @@ import type { EmirMalzemeHazirlaCevabi, KaliteDurumu, HaritaOzetiCevabi, IsEylem
 import { Dugme, DurumKutusu, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
+import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { Hareketler } from './Hareketler.tsx';
@@ -265,13 +267,18 @@ const malzemeKimligi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
     : s.malzemeKod && s.malzemeKod !== s.malzeme ? { metin: s.malzemeKod, ipucu: `Malzeme kodu: ${s.malzemeKod}` } : null;
 
 const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : `${s.miktar.replace('.', ',')}${s.birim ? ` ${s.birim}` : ''}`);
-// Bekleme süresi uzun olan büyük sayıdır; zamanı olmayan (özet, sipariş) sonda kalır.
 const isEmriMetni = (s: IsSatiri): string | null => (s.emir && s.emir.opNo !== null ? isEmriNumarasi(s.emir.no, s.emir.opNo) : null);
 
+const gelisMetni = (s: IsSatiri): string | null => [s.zaman === null ? null : tarihSaatMetni(s.zaman), s.kimden].filter(Boolean).join(' · ') || null;
+
+// Bekleme süresi uzun olan büyük sayıdır; anı bilinmeyen iş sonda kalır.
 const SIRA_DEGERI = {
+  zaman: (s: IsSatiri) => (s.zaman === null ? null : Date.parse(s.zaman)),
   bekleme: (s: IsSatiri) => (s.zaman === null ? null : -Date.parse(s.zaman)),
   miktar: (s: IsSatiri) => (s.miktar === null ? null : Number(s.miktar)),
 };
+
+const SON_GELEN_ONCE: Siralama = { alan: 'zaman', yon: 'azalan' };
 
 const emirParametresi = (p: URLSearchParams): number | null => { const n = Number(p.get('emir')); return Number.isInteger(n) && n > 0 ? n : null; };
 function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTuru | ''; emirId: number | null; tumu: () => void; git: (h: IsHedefi) => void }) {
@@ -304,6 +311,12 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     // Özet satırının (pano:) "no"su kayıt sayısıdır, belge no gibi gösterilmez.
     { anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sabit: 'sol', sirala: true, csv: (s) => (ozetSatiri(s) ? null : s.no),
       hucre: (s) => (ozetSatiri(s) ? <span className="tc-stok-alt">—</span> : s.no) },
+    // 5136 (kullanıcı): iş depoya ne zaman ve kimden düştü; liste son gelen üstte açılır. Tek sütun: 1280'de Malzeme ilk ekranda kalsın.
+    // Sıralama tarihe, değer süzgeci kişiye göredir.
+    { anahtar: 'zaman', baslik: 'Tarih, kimden', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => gelisMetni(s), suzgecMetni: (s) => s.kimden ?? null,
+      hucre: (s) => (gelisMetni(s) === null ? null : (
+        <span className="tc-stok-islenen-hucre">{s.zaman === null ? 'Tarihi yok' : <time dateTime={s.zaman}>{tarihSaatMetni(s.zaman)}</time>}{s.kimden && <small title={`Kimden: ${s.kimden}`}>{s.kimden}</small>}</span>
+      )) },
     // 4615: işin projesi (siparişin talebi ya da emri, emrin projesi); projesiz işte boş, listede projeli iş yoksa sütun çizilmez.
     // No'nun hemen yanında: 768'de ve 1280'in ilk ekranında görünsün diye.
     { anahtar: 'proje', baslik: 'Proje', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.proje?.kod ?? null,
@@ -343,14 +356,19 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       : <EtiketMerkeziDugmesi tur="lot" idler={[s.etiket.partiId]} ad={`${s.etiket.no} etiketi`}>{s.etiket.no}</EtiketMerkeziDugmesi>) },
     { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, hucre: eylemDugmeleri },
   ];
-  const izgara = useIzgaraListesi<IsSatiri>({ anahtar: 'stok-depo-isleri', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI,
+  const izgara = useIzgaraListesi<IsSatiri>({ anahtar: 'stok-depo-isleri', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI, ilkSiralama: SON_GELEN_ONCE,
     arama: { yerTutucu: 'No, emir, iş emri, malzeme adı ya da kodu, proje, konum' } });
+  // Kaynak başına satır sınırı aşılınca en eski işler listede yoktur; sessizce eksilmesin.
+  const fazlasi = IS_TURLERI.filter((t) => c.sayilar[t] > c.satirlar.filter((s) => s.tur === t).length);
   const okunamadi = c.okunamayanlar.length > 0 && (
     <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Okunamadı: {c.okunamayanlar.map((t) => TUR[t].ad).join(', ')}. Diğer işler aşağıda.</p>
   );
   return (
     <>
       {okunamadi}
+      {fazlasi.length > 0 && (
+        <p className="tc-stok-bilgi">Listede yalnız son gelenler var: {fazlasi.map((t) => `${TUR[t].ad} ${String(c.satirlar.filter((s) => s.tur === t).length)}/${String(c.sayilar[t])}`).join(', ')}.</p>
+      )}
       {emirId !== null && (
         <p className="tc-stok-bilgi" role="status">
           <span>{emirNo === null ? 'Bu emrin bekleyen depo işi yok.' : `Yalnız ${emirNo} emrinin ${tur ? `${TUR[tur].ad.toLocaleLowerCase('tr-TR')} ` : ''}işleri gösteriliyor.`}</span>

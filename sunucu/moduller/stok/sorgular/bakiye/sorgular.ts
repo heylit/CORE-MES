@@ -139,7 +139,16 @@ export const kabuldekiLotlar = (db: Db, sinir: number, depoIstasyonlari: readonl
                           AND t.malzeme_id = b.malzeme_id AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id
                           AND t.kapanis >= b.konuma_gelis ORDER BY t.kapanis DESC, t.id DESC LIMIT 1) tz ON true
     WHERE (k.tur = 'kabul' OR tz.no IS NOT NULL OR (k.tur = 'istasyon' AND k.istasyon_id = ANY($2::int[]))) AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar - COALESCE(y.m, 0) > 0
-    ORDER BY b.konuma_gelis NULLS LAST, b.id LIMIT $1`, [sinir, depoIstasyonlari]);
+    ORDER BY b.konuma_gelis DESC NULLS LAST, b.id DESC LIMIT $1`, [sinir, depoIstasyonlari]);
+// 5136: bakiyeyi bugünkü yerine getiren: teslimle geldiyse gönderen, yoksa geliş anındaki hareketi yazan (mal kabul eden, taşıyan).
+export const bakiyeGetirenleri = (db: Db, idler: readonly number[]): Promise<{ id: number; kisiId: number | null }[]> => db.sorgu(
+  `SELECT b.id::int AS id, COALESCE(t.kisi, h.kisi) AS "kisiId" FROM stok_bakiye b
+     LEFT JOIN LATERAL (SELECT x.gonderen_kisi_id AS kisi FROM stok_teslim x WHERE x.durum = 'teslim' AND x.hedef_konum_id = b.konum_id AND x.malzeme_id = b.malzeme_id
+                          AND x.parti_id IS NOT DISTINCT FROM b.parti_id AND x.statu_id IS NOT DISTINCT FROM b.statu_id AND x.kapanis = b.konuma_gelis ORDER BY x.id DESC LIMIT 1) t ON true
+     LEFT JOIN LATERAL (SELECT x.kisi_id AS kisi FROM stok_hareketi x WHERE x.hedef_konum_id = b.konum_id AND x.malzeme_id = b.malzeme_id
+                          AND x.parti_id IS NOT DISTINCT FROM b.parti_id AND x.tur IN ('giris', 'transfer', 'sayim_fazla') AND x.zaman = b.konuma_gelis
+                          AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = x.id) ORDER BY x.id DESC LIMIT 1) h ON true
+    WHERE b.id = ANY($1::bigint[])`, [[...idler]]);
 export const konumBakiyeleri = (db: Db, konumId: number): Promise<BakiyeHam[]> => db.sorgu(`${BAKIYE_SECIMI} WHERE b.konum_id = $1 ORDER BY b.ilk_giris, b.id`, [konumId]);
 export const malzemeBakiyeleri = (db: Db, malzemeId: number): Promise<BakiyeHam[]> =>
   db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 ORDER BY b.ilk_giris, b.id`, [malzemeId]);

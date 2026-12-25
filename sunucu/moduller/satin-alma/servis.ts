@@ -3511,6 +3511,9 @@ export async function malKabulFiyatlari(db: Db, malKabulSatirIdler: readonly num
   const l = await s.malKabulFiyatlariOku(db, [...new Set(malKabulSatirIdler)]);
   return new Map(l.map((x) => [x.malKabulSatirId, x.tryBirimFiyat === null ? null : sade(x.tryBirimFiyat)]));
 }
+export async function siparisVerilisleri(db: Db, idler: readonly number[]): Promise<Map<number, s.SiparisVerilisi>> {
+  return idler.length === 0 ? new Map() : new Map((await s.siparisVerilisleriOku(db, [...new Set(idler)])).map((x) => [x.id, x]));
+}
 export function siparisSatirlari(db: Db, idler?: readonly number[]): Promise<s.SiparisSatiriOkuma[]> {
   if (idler !== undefined && idler.length === 0) return Promise.resolve([]);
   return s.siparisSatirlariOku(db, idler === undefined ? null : [...new Set(idler)]).then((l) => l.map((x) => ({ ...x, miktar: sade(x.miktar), kalanMiktar: sade(x.kalanMiktar) })));

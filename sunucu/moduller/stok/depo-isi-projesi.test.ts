@@ -123,6 +123,11 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     assert.deepEqual(isProjesi(id.emir), { id: p2, kod: 'ORN.4615B', ad: 'Deneme Proje Emir' });
     assert.deepEqual(isProjesi(id.fason, `fason:${fasonAdim}`), { id: p2, kod: 'ORN.4615B', ad: 'Deneme Proje Emir' }, 'fason gidiş ve dönüşünün tek satırında iş emrinin emrinin projesi (4699)');
     assert.equal(isProjesi(id.bos), null);
+    // 5136: siparişin verildiği an ve veren satırda; fason satırı üretim yokken siparişinin anını taşır; son gelen önce.
+    assert.ok(isler.every((s) => s.zaman !== null && s.kimden === 'Deneme Yönetici'), JSON.stringify(isler.map((s) => [s.anahtar, s.zaman, s.kimden])));
+    const anlar = isler.map((s) => Date.parse(s.zaman!));
+    assert.deepEqual(anlar, [...anlar].sort((a, b) => b - a));
+    assert.equal(new Set(anlar).size, anlar.length, 'siparişler ayrı anlarda verildi');
     for (const s of isler) assert.ok(!('projeId' in s) && !('emirId' in s) && !('kabulSatirId' in s), 'iç bağ alanları istemciye gitmez');
   });
 

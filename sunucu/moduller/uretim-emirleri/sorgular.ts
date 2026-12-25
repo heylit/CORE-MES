@@ -59,7 +59,7 @@ export {
 export {
   type SayimKirilimi, aralikAdetleriGetir, gunlukAralikAdetleriGetir, katilimSureleriGetir, makineSureleriGetir, makineKullanimAraliklariGetir,
   type MakineIsAraligiSatiri, makineIsAraliklariGetir,
-  type IstasyonSayimAniSatiri, istasyonSayimAnlariGetir, type MakineSayimAniSatiri, makineSayimAnlariGetir, sonGirisleriGetir, type CalisanIsEmriSatiri, calisanIsEmirleriGetir, type SonOlaySatiri,
+  type IstasyonSayimAniSatiri, istasyonSayimAnlariGetir, type MakineSayimAniSatiri, makineSayimAnlariGetir, sonGirisleriGetir, type SonSaglamSatiri, sonSaglamGirisleriGetir, type CalisanIsEmriSatiri, calisanIsEmirleriGetir, type SonOlaySatiri,
   sonOlaylarGetir, kisininAcikIstasyonu, type KisiAcikIsSatiri, kisininAcikIsleriGetir, type KisiIsEmriSatiri, kisininIsEmirleriGetir,
   kisininGunlukIsEmirleriGetir, kisininHurdalariGetir, standartSureleriGetir, isEmriPlanBilgileriGetir, type IsEmriZamanSatiri, isEmriZamanlariGetir,
   type HedefAdimiSatiri, hedefAdimlariGetir, isEmriMakineAdetleriGetir,
