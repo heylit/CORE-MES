@@ -707,6 +707,8 @@ export const talepSemasi = z.object({
   cizimSayisi: z.number().int().nonnegative().optional(),
   // 4414: ilk teklif isteğinde verilen RFQ numarası (ayar satin-alma.rfq-no); yalnız çıkışta, teklif istenmemiş ya da eski talepte null.
   rfqNo: z.string().nullable().optional(),
+  // 5050: talep Logo'dan alınarak açıldı (talep fişi ya da satın alma siparişi). Yalnız çıkışta.
+  logodanAlindi: z.boolean().optional(),
   birlesme: birlesmeSemasi.nullable().optional(),
   kaynaklar: z.array(talepKaynagiSemasi).optional(),
   guncellemeGrubu: guncellemeGrubuSemasi.optional(),
@@ -1241,6 +1243,8 @@ export const talebimSemasi = z.object({
   // `benim`: oturumdaki kişi talebi açan ya da adına açılan kişidir (düzenleme, alternatif izni ve çizim yalnız onda).
   // 4540 (6): talebin sayı kimliği; Logo rozeti (/logo-rozetleri?tur=talep) bununla sorulur.
   sayi: z.number().int().positive().optional(),
+  // 5050: talep Logo'dan alınarak açıldı; eski sunucu göndermez.
+  logodanAlindi: z.boolean().optional(),
   talepEdenAdi: z.string().nullable().optional(),
   // 4543 a: talebin kategorisi; kategorisiz talepte null, eski sunucu göndermez.
   kategori: z.string().nullable().optional(),

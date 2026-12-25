@@ -317,19 +317,37 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       const stok = async () => (await vt().sorgu<{ x: string }>(
         `SELECT tur || ':' || coalesce(giris_kaynagi, cikis_nedeni, '-') || ':' || coalesce(hedef_kalite_durumu, '-') || ':' || miktar::float8 AS x FROM stok_hareketi WHERE uretim_emri_id = $1 ORDER BY id`, [y.emirId])).map((r) => r.x);
       const sevk = async () => (await vt().sorgu<{ x: string }>("SELECT adet::float8::text AS x FROM sevkiyat_bekleyen WHERE uretim_emri_id = $1 AND kaynak = 'urun' ORDER BY id", [y.emirId])).map((r) => r.x);
+      // Emre 3 adet ayrılmıştır; bitişte kalkar, bitiş geri alınınca stokta boşta duran 3 adetle geri gelir.
+      const m = (await sahip().tek<{ id: number }>('SELECT malzeme_no AS id FROM uretim_emri WHERE id = $1', [y.emirId]))!.id;
+      await sahip().sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 3)', [m, y.emirId]);
+      const ayirma = async () => (await vt().sorgu<{ x: string }>("SELECT tur || ':' || neden AS x FROM stok_rezerve_kaydi WHERE uretim_emri_id = $1 AND malzeme_id = $2 ORDER BY id", [y.emirId, m])).map((r) => r.x);
       await biten(k, y);
       assert.equal((await adim(y)).emir, 'bitti');
       assert.deepEqual([await stok(), await sevk()], [['giris:uretim:karar_bekliyor:3', 'transfer:-:serbest:3'], ['3']]);
       const [b, bBas] = [yeniId(), simdi];
       await oku([st(k, y, b, 0, bBas)]);
       assert.deepEqual([(await adim(y)).emir, (await bildirimler()).length], ['basladi', 1]);
-      assert.match((await bildirimler())[0]!, /Malzeme ayırması emir bitince kalkmıştı/);
+      assert.match((await bildirimler())[0]!, /Emir bitmişti, SmartES üretimi sürdürüyor\.$/);
       await oku([st(k, y, b, 2, bBas)]);
+      assert.deepEqual(await ayirma(), ['kaldir:Emir bitti', 'ayir:Bitiş geri alındı'], 'satır yeniden okununca yinelenmez');
       await oku([st(k, y, b, 2, bBas, simdi)]);
       const s = await adim(y);
       assert.deepEqual([s.emir, s.saglam], ['bitti', 5]);
       assert.deepEqual([await stok(), await sevk()], [['giris:uretim:karar_bekliyor:3', 'transfer:-:serbest:3', 'giris:uretim:serbest:2'], ['5']]);
       assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_kapanis WHERE uretim_emri_id = $1', [y.emirId]))!.n, 1);
+    });
+
+    test('K5b: ayrılanın tamamı stokta boşta değilse planlamacının bildirimi bunu söyler (5098)', async () => {
+      await sahip().sorgu("INSERT INTO bildirim_olay_acik (tur, acik) VALUES ('smartes.adim-yeniden-acildi', true) ON CONFLICT (tur) DO UPDATE SET acik = true");
+      const k = await kur();
+      const y = coreIsi(k);
+      await sahip().sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) SELECT malzeme_no, id, 30 FROM uretim_emri WHERE id = $1', [y.emirId]);
+      await biten(k, y);
+      const once = await bildirimler();
+      await oku([st(k, y, yeniId(), 0, simdi)]);
+      const yeni = (await bildirimler()).filter((m) => !once.includes(m));
+      assert.equal(yeni.length, 1);
+      assert.match(yeni[0]!, /Malzeme ayırmasının tamamı geri gelmedi/);
     });
 
     test('K7: hazırlıkla açılan satır adımı duraklı açar, üretime geçince sürdürür', async () => {

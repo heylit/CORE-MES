@@ -17,7 +17,7 @@ import { rfqFormPdfIndir } from './rfq-pdf-kaydet.ts';
 import './siparisler.css';
 import './rfq.css';
 
-const SIRALAMA_ALANLARI = ['no', 'olusturma'] as const;
+const SIRALAMA_ALANLARI = ['no', 'durum', 'firma', 'musteriRfqNo', 'kalem', 'son', 'olusturma'] as const;
 const DURUMLAR = ['taslak', 'degerlendirmede', 'karar-bekliyor', 'go', 'teklife-dondu', 'no-go', 'beklemede', 'iptal'] as const;
 
 // Arayüz tur 2 b: 360'ta firma hücresi etiketli tek satır (kart kipinde sütun başlığı yazılır).
@@ -36,11 +36,11 @@ const SUTUNLAR: Sutun<Rfq>[] = [
     csv: (r) => `${r.no} · ${r.konu}`,
   },
   // 4424: durum rozeti 1280'de kaydırma arkasında kalmasın; RFQ'dan hemen sonra.
-  { anahtar: 'durum', baslik: 'Durum', hucre: (r) => <Rozet ton={RFQ_DURUMU[r.durum].ton}>{RFQ_DURUMU[r.durum].etiket}</Rozet>, csv: (r) => RFQ_DURUMU[r.durum].etiket },
-  { anahtar: 'firma', baslik: 'Müşteri', hucre: (r) => r.firmaAd ?? `Firma ${r.firmaId}` },
-  { anahtar: 'musteriRfqNo', baslik: 'Müşteri RFQ no', kirilmaz: true, mono: true, hucre: (r) => r.musteriRfqNo ?? '—', csv: (r) => r.musteriRfqNo ?? '' },
-  { anahtar: 'kalem', baslik: 'Kalem', kirilmaz: true, hucre: (r) => String(r.kalemSayisi) },
-  { anahtar: 'son', baslik: 'Teklif son tarihi', kirilmaz: true, hucre: (r) => tarihMetni(r.sonTarih) },
+  { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (r) => <Rozet ton={RFQ_DURUMU[r.durum].ton}>{RFQ_DURUMU[r.durum].etiket}</Rozet>, csv: (r) => RFQ_DURUMU[r.durum].etiket },
+  { anahtar: 'firma', baslik: 'Müşteri', sirala: true, hucre: (r) => r.firmaAd ?? `Firma ${r.firmaId}` },
+  { anahtar: 'musteriRfqNo', baslik: 'Müşteri RFQ no', sirala: true, kirilmaz: true, mono: true, hucre: (r) => r.musteriRfqNo ?? '—', csv: (r) => r.musteriRfqNo ?? '' },
+  { anahtar: 'kalem', baslik: 'Kalem', sirala: true, kirilmaz: true, hucre: (r) => String(r.kalemSayisi) },
+  { anahtar: 'son', baslik: 'Teklif son tarihi', sirala: true, kirilmaz: true, hucre: (r) => tarihMetni(r.sonTarih) },
   { anahtar: 'olusturma', baslik: 'Açılış', sirala: true, kirilmaz: true, hucre: (r) => tarihMetni(r.olusturma) },
 ];
 

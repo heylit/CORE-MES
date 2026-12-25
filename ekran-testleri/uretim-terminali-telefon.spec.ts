@@ -568,7 +568,7 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     await page.setViewportSize({ width: en, height: boy });
     if (serit) await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: { esli: true, cihazAdi: 'ORN-T01', durum: 'baglanti_yok', program: null, alarm: null,
-      tezgah: null, terminal: 8, fark: null, durumSn: null, okunduSn: null, eski: true, sonCevrimSn: null, isEmriId: 99301, yazilabilir: false, dusulebilir: false, durus: null } }));
+      tezgah: null, terminal: 8, fark: null, durumSn: null, okunduSn: null, eski: true, okumaUyarisi: true, sonCevrimSn: null, isEmriId: 99301, yazilabilir: false, dusulebilir: false, durus: null } }));
     await emirliAc(page, git);
     await page.route(/\/api\/stok\/teslim-kutusu\/istasyon-sepetleri(\?.*)?$/, (r) => r.fulfill({ json: { ...SEPET, cikan: [{ ...SEPET.cikan[0], partiEtiketi: null, yolda: '0', uretimEmriId: 9904,
       getiren: null, gelis: null, koken: 'uretim', sonraki: { istasyonId: 9902, kod: 'ORN-FREZE-1', ad: 'ORN Freze 1', opNo: 70 }, sonrakiYok: null }] } }));

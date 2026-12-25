@@ -1,7 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
-import type { Dilim } from '#cekirdek/liste.ts';
+import { adSirasi, adSirasiBirlesimi, durumSirasi, siralamaSql } from '#cekirdek/liste.ts';
+import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { EpostaDuzeni } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
+import { EPOSTA_SONUCLARI } from '#paylasilan/sozlesme/bildirim-eposta.ts';
+import type { EpostaDefterSorgusu } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import { ayrintiOku, type EpostaAyrintisi } from './eposta-ayrinti.ts';
 import type { Bildirim, BildirimListeDurumu, BildirimOnemi, BildirimSinifi } from '#paylasilan/sozlesme/bildirim.ts';
 import type { OnaySonucu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
@@ -340,10 +343,12 @@ export async function yayinSayisi(db: Db, yazanKisiId: number | null): Promise<n
   return r?.toplam ?? 0;
 }
 
-export function yayinlar(db: Db, yazanKisiId: number | null, dilim: Dilim): Promise<YayinSatiri[]> {
+// Sıra istenmemişse en son yazılan üstte; ekrandaki "Zaman" yayın zamanıdır, zamanlanmış duyuruda yazılış anından farklıdır.
+const YAYIN_SIRALAMASI: SiralamaTanimi<'zaman'> = { sutunlar: { zaman: 'y.yayin_zamani' }, ikincil: 'y.id', varsayilan: { sutun: 'y.olusturuldu', yon: 'azalan' } };
+export function yayinlar(db: Db, yazanKisiId: number | null, siralama: SiralamaIstegi<'zaman'>, dilim: Dilim): Promise<YayinSatiri[]> {
   return db.sorgu<YayinSatiri>(
     `SELECT ${YAYIN_SECIM} FROM bildirim_yayini y WHERE $1::int IS NULL OR y.yazan_kisi_id = $1
-      ORDER BY y.olusturuldu DESC, y.id DESC LIMIT $2 OFFSET $3`,
+      ORDER BY ${siralamaSql(YAYIN_SIRALAMASI, siralama)} LIMIT $2 OFFSET $3`,
     [yazanKisiId, dilim.sinir, dilim.atla],
   );
 }
@@ -732,11 +737,22 @@ export async function epostaDefterSayisi(db: Db, sonuc: string | null): Promise<
   const r = await db.tek<{ toplam: number }>('SELECT count(*)::int AS toplam FROM bildirim_eposta_defteri WHERE $1::text IS NULL OR sonuc = $1', [sonuc]);
   return r?.toplam ?? 0;
 }
-export function epostaDefteri(db: Db, sonuc: string | null, dilim: Dilim): Promise<DefterSatiri[]> {
+type DefterSiralamasi = NonNullable<EpostaDefterSorgusu['sirala']>;
+const DEFTER_SIRALAMASI: SiralamaTanimi<DefterSiralamasi> = {
+  sutunlar: {
+    zaman: 'd.zaman', kisi: adSirasi('kisi_sirasi'), olay: { sql: 'd.baslik', tur: 'metin' }, kayit: { sql: 'd.kayit_no', tur: 'metin', bosOlabilir: true },
+    sonuc: durumSirasi('d.sonuc', EPOSTA_SONUCLARI),
+  },
+  ikincil: 'd.id', varsayilan: { sutun: 'd.zaman', yon: 'azalan' },
+};
+export function epostaDefteri(
+  db: Db, sonuc: string | null, siralama: SiralamaIstegi<DefterSiralamasi>, kisiSirasi: readonly number[], dilim: Dilim,
+): Promise<DefterSatiri[]> {
   return db.sorgu<DefterSatiri>(
-    `SELECT id, ${zamanMetni('zaman')} AS zaman, kisi_id AS "kisiId", tur, baslik, kayit_no AS "kayitNo", sonuc, neden
-       FROM bildirim_eposta_defteri WHERE $1::text IS NULL OR sonuc = $1 ORDER BY zaman DESC, id DESC LIMIT $2 OFFSET $3`,
-    [sonuc, dilim.sinir, dilim.atla],
+    `SELECT d.id, ${zamanMetni('d.zaman')} AS zaman, d.kisi_id AS "kisiId", d.tur, d.baslik, d.kayit_no AS "kayitNo", d.sonuc, d.neden
+       FROM bildirim_eposta_defteri d ${adSirasiBirlesimi('kisi_sirasi', 4, 'd.kisi_id')}
+      WHERE $1::text IS NULL OR d.sonuc = $1 ORDER BY ${siralamaSql(DEFTER_SIRALAMASI, siralama)} LIMIT $2 OFFSET $3`,
+    [sonuc, dilim.sinir, dilim.atla, kisiSirasi],
   );
 }
 

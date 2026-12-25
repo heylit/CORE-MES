@@ -11,6 +11,7 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { IstekAdimiSecimi, useIstekAdimi } from './adima-teslim.tsx';
 import { anahtarlar } from './anahtarlar.ts';
@@ -321,11 +322,12 @@ function Istekler() {
   const yazabilir = useIslem('stok.transfer');
   const [durum, setDurum] = useState<Suzgec>('acik');
   const [sayfa, setSayfa] = useState(1);
+  const [siralama, setSiralama] = useState<Siralama | null>(null);
   const [secim, setSecim] = useState<Record<number, MalzemeIstegi>>({});
   const [liste, setListe] = useState(false);
   const [teslim, setTeslim] = useState<MalzemeIstegi | null>(null);
-  const sorgu = new URLSearchParams({ sayfa: String(sayfa), ...(durum === '' ? {} : { durum }) });
-  const l = useQuery({ queryKey: anahtarlar.liste('malzeme-istekleri', { durum, sayfa }), queryFn: () => api.get<MalzemeIstekleriCevabi>(`/stok/malzeme-istekleri?${sorgu}`) });
+  const sorgu = new URLSearchParams({ sayfa: String(sayfa), ...(durum === '' ? {} : { durum }), ...(siralama === null ? {} : { sirala: siralama.alan, yon: siralama.yon }) });
+  const l = useQuery({ queryKey: anahtarlar.liste('malzeme-istekleri', { durum, sayfa, ...siralama }), queryFn: () => api.get<MalzemeIstekleriCevabi>(`/stok/malzeme-istekleri?${sorgu}`) });
   const sayilar = useBekleyenSayilari();
   const sekmeler = SEKMELER.map((k) => (k.anahtar in sayilar ? { ...k, sayi: sayilar[k.anahtar as BekleyenDurum] } : k));
   const [iptalEdilecek, setIptalEdilecek] = useState<MalzemeIstegi | null>(null);
@@ -344,7 +346,7 @@ function Istekler() {
     ...(yazabilir ? [{ anahtar: 'sec', kartta: true, baslik: '', sabit: 'sol' as const, csv: false as const, hucre: (i: MalzemeIstegi) => (secilebilir(i)
       ? <input type="checkbox" aria-label={`${i.no} seç`} checked={secim[i.id] !== undefined} onChange={() => degistir(i)} /> : <span />) }] : []),
     // Teslim et istek no ile aynı yapışık hücrede: yana kaydırınca da satırın kimliğiyle birlikte görünür, sona gidilmez.
-    { anahtar: 'no', baslik: 'İstek', kirilmaz: true, sabit: 'sol', csv: (i) => i.no, hucre: (i) => (
+    { anahtar: 'no', baslik: 'İstek', sirala: true, kirilmaz: true, sabit: 'sol', csv: (i) => i.no, hucre: (i) => (
       <span className="tc-stok-istek-hucre">
         <span className="mono">{i.no}</span>
         {teslimEdilir(i) && (
@@ -359,10 +361,10 @@ function Istekler() {
     { anahtar: 'malzeme', kartta: true, baslik: 'Malzeme', kes: true, csv: malzemeAdi, hucre: (i) => <strong>{malzemeAdi(i)}</strong> },
     { anahtar: 'miktar', kartta: true, baslik: 'Miktar', hizala: 'sag', hucre: (i) => miktarMetni(i.miktar) },
     { anahtar: 'karsilanan', baslik: 'Karşılanan', hizala: 'sag', hucre: (i) => (i.karsilanan === null ? '—' : miktarMetni(i.karsilanan)) },
-    { anahtar: 'durum', baslik: 'Durum', csv: (i) => istekDurumu(i).etiket, hucre: (i) => <Rozet ton={istekDurumu(i).ton}>{istekDurumu(i).etiket}</Rozet> },
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, csv: (i) => istekDurumu(i).etiket, hucre: (i) => <Rozet ton={istekDurumu(i).ton}>{istekDurumu(i).etiket}</Rozet> },
     { anahtar: 'yer', baslik: 'Nereye', kes: true, hucre: yerAdi },
-    { anahtar: 'kim', baslik: 'İsteyen', kes: true, hucre: (i) => i.kisiAd ?? '—' },
-    { anahtar: 'acilis', baslik: 'Açılış', hucre: (i) => zamanMetni(i.acilis) },
+    { anahtar: 'kim', baslik: 'İsteyen', sirala: true, kes: true, hucre: (i) => i.kisiAd ?? '—' },
+    { anahtar: 'acilis', baslik: 'Açılış', sirala: true, hucre: (i) => zamanMetni(i.acilis) },
     { anahtar: 'aciklama', baslik: 'Açıklama', kes: true, hucre: (i) => i.aciklama ?? '—' },
     { anahtar: 'toplama', baslik: 'Toplama listesi', mono: true, csv: (i) => i.toplamaNo ?? '',
       hucre: (i) => (i.toplamaId !== null ? <Link to={`/stok/hazirlik/${i.toplamaId}`}>{i.toplamaNo}</Link> : '—') },
@@ -381,6 +383,7 @@ function Istekler() {
         {l.isError && !l.data ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
           : l.isPending ? <DurumKutusu durum="yukleniyor" />
           : <StokIzgarasi anahtar="stok:malzeme-istekleri" sayfali etiket="Malzeme istekleri" serit={(i) => istekDurumu(i).ton} sutunlar={sutunlar} satirlar={l.data?.satirlar ?? []} satirAnahtari={(i) => i.id} bosMesaj={durum === 'acik' ? 'Bekleyen malzeme isteği yok. İstekler üretimden, Okut panelindeki "Malzeme iste" ile gelir.' : 'Bu durumda istek yok.'}
+            siralama={siralama} siralamaDegistir={(y) => { setSiralama(y); setSayfa(1); }}
             gorunumler={{
               hazir: sekmeler.map((k) => ({ ad: k.baslik, deger: k.anahtar, etkin: durum === k.anahtar, sayi: 'sayi' in k && k.sayi ? k.sayi : null })),
               simdiki: () => durum,
@@ -553,7 +556,7 @@ function ListeAyrintisi({ id }: { id: number }) {
       {acik && sira && yetkili && <SiradakiAdim key={sira.id} id={id} t={t.data} gecmis={gecmis} />}
       {acik && !sira && <DurumKutusu durum="bos" mesaj="Bütün adımlar toplandı; listeyi bitirebilirsin." />}
       <Kart baslik="Rota">
-        <Tablo etiket="Toplama adımları" kip="kaydir" satirlar={adimlar} satirAnahtari={(a) => a.id}
+        <Tablo etiket="Toplama adımları" sabitSira kip="kaydir" satirlar={adimlar} satirAnahtari={(a) => a.id}
           sutunlar={[
             { anahtar: 's', baslik: '#', hizala: 'sag', hucre: (a) => a.sira },
             { anahtar: 'k', baslik: 'Konum', mono: true, hucre: (a) => <Link to={`/stok/konumlar/${a.konumId}`}>{a.konumKod}</Link> },

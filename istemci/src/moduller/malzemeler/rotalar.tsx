@@ -11,7 +11,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/malzemeler/:bolum', ekran: MalzemelerYeni },
   // 3839 a: malzemenin kendi sayfası; katalogdaki eski `?kart=` bağlantıları buraya yönlenir.
   { yol: '/malzemeler/kart/:kimlik', ekran: MalzemeSayfasiEkrani },
-  // 3068 a: Logo geçişi ayrı menü sayfasıdır (Tanımlar); malzeme sekmesi bu modülün, cari sekmesi sonra müşteri-tedarikçiden gelir.
+  // 3068 a, 5111: Logo geçişi ayrı sayfadır, ana menüde görünmez; malzeme sekmesi bu modülün, cari sekmesi sonra müşteri-tedarikçiden gelir.
   { yol: '/logo-gecisi', ekran: LogoGecisi },
   // 3474-1: aynı ekran Logo sayfasının yan menüsünde (Logo > Logo geçişi).
   { yol: '/logo/gecis', ekran: LogoGecisi },

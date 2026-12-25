@@ -282,7 +282,10 @@ describe('4878 geri alma', () => {
     const b = await ac();
     fireEvent.click(within(b).getByRole('button', { name: 'Rota işlemleri' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rotayı başka ürüne kopyala' }));
-    fireEvent.change(within(b).getByLabelText('Hedef ürün'), { target: { value: '13' } });
+    expect(within(b).getByRole<HTMLButtonElement>('button', { name: 'Kopyala ve aç' }).disabled).toBe(true);
+    fireEvent.click(within(b).getByRole('button', { name: 'Hedef ürün' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Hedef ürün ara' }), { target: { value: 'ym-13' } });
+    fireEvent.click(screen.getByRole('option', { name: /ORN-YM-13/ }));
     fireEvent.click(within(b).getByRole('button', { name: 'Kopyala ve aç' }));
     await waitFor(() => { expect(s.ek[1]?.data.steps[0]?.proc).toBe(5); }, BEKLE);
     await waitFor(() => { expect(within(b).getByRole('button', { name: 'Geri al' })).toBeTruthy(); }, BEKLE);

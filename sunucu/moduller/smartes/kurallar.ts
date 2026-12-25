@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { SMARTES_LISTE_TURLERI, SMARTES_OKUMA_KAYNAKLARI } from '#paylasilan/sozlesme/smartes.ts';
 import type { SMARTES_KOD_NEDENLERI, SmartesEslemeTuru, SmartesMakineDurumu } from '#paylasilan/sozlesme/smartes.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import type { AdimYonetimi } from '../uretim-emirleri/disari.ts';
+import type { AdimYonetimi, AyirmaSonucu } from '../uretim-emirleri/disari.ts';
 import { devirSiniri } from './devralma-kurallar.ts';
 import { BOS_DEGER, mantiksal, metinAlani, tamSayi, tarihAlani } from './soap.ts';
 import type { ParametreDegeri, Parametreler, TabloSatiri } from './soap.ts';
@@ -2544,9 +2544,9 @@ export const eskiSatirMi = (k: Pick<IsEmriDurumuKaydi, 'bitis'>, sonOkuma: Date,
   zaman.getTime() - (k.bitis ?? sonOkuma).getTime() > YENIDEN_ACMA_SINIRI_MS;
 export const ADIM_YENIDEN_ACILDI_TURU = 'smartes.adim-yeniden-acildi' as const;
 // Kişi açarken pencerede gördüğünü SmartES açınca planlamacı bildirimde görür; ikisi de yoksa haber verilmez.
-export function yenidenAcilmaMetni(emirBitmisti: boolean, acikTelafi: string | null): string | null {
+export function yenidenAcilmaMetni(emirBitmisti: boolean, acikTelafi: string | null, ayirma: AyirmaSonucu = 'yok'): string | null {
   const parcalar = [
-    emirBitmisti ? 'Emir bitmişti, SmartES üretimi sürdürüyor. Malzeme ayırması emir bitince kalkmıştı; gerekiyorsa malzemeyi yeniden isteyin.' : null,
+    emirBitmisti ? `Emir bitmişti, SmartES üretimi sürdürüyor.${ayirma === 'eksik' ? ' Malzeme ayırmasının tamamı geri gelmedi, arada başka işe gitti; gerekiyorsa malzemeyi yeniden isteyin.' : ''}` : null,
     acikTelafi === null ? null : `Telafi emri ${acikTelafi} açık; SmartES asıl emirde üretmeye devam ettiği için telafi adedini gözden geçirin.`,
   ].filter((x) => x !== null);
   return parcalar.length === 0 ? null : parcalar.join(' ');

@@ -28,6 +28,7 @@
 | `GET /siparisler/odeme-secenekleri` (4341) | `siparisler.oku` ya da `ayarlar.yaz` | yalnız okuma; pasifler de döner (ayar ekranı), seçici aktifleri süzer | `odeme.test.ts` `T10 ...` | `T10 ...` (operatör 403) |
 | `POST /siparisler/odeme-secenekleri/ekle` (4341) | `ayarlar.yaz` | ODM-1, ODM-2; sıra sunucuda; açan sunucudan | `odeme.test.ts` `ekleme ...` | `T10 ...` (satış 403), `T6 ...` (409), `ODM-2 ...` (400) |
 | `POST /siparisler/odeme-secenekleri/:id/guncelle` (4341) | `ayarlar.yaz` | ODM-1, ODM-2, sürüm; silme yok, pasife alınır; güncelleyen sunucudan | `odeme.test.ts` `ekleme ...` | `T10 ...` (403), eski sürüm 409, olmayan 404 |
+| `GET /siparisler`, `/siparisler/birlesik`, `/siparisler/teklifler`, `/siparisler/teklifler/birlesik` araması (5045) | `siparisler.oku` | yalnız okuma; desen kaçırılmış, parametreli SQL; malzeme, firma ve projenin yalnız kodu ve adı eşlenir, fiyatla arama yok; teklif tutarı `siparisler.fiyat-oku` olmayana null | `liste-arama.test.ts` `T7 ve T8 ...` | okuma işlemi olmayan dört uçta 403, fiyatsız kişide tutar null |
 
 | Genel arama kaynağı (`disari.ts` `kayitAramaKaynaklari`, çekirdek `GET /arama`) | `siparisler.oku` (çekirdek denetler) | yalnız okuma; desen kaçırılmış, parametreli SQL; fiyat alanı yok | `arama.test.ts` `sipariş no ...` | `arama.test.ts` `tek kaynak: ...` (yetki listeyle aynı), `% ve _ ...` |
 

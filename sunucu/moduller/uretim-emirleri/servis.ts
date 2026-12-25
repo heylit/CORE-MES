@@ -43,12 +43,12 @@ import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
 import { gorunurUyari } from './operator-uyarilari.ts';
 import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtkisi, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
-import { adimBittiBildir, adimYenidenAcildiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
+import { adimBittiBildir, adimYenidenAcildiBildir, ayirmayiGeriVer, type AyirmaSonucu, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiAc, ustKaydiKapat } from './ust-kayit.ts';
 import { kararBekleyeniLotlaraDagit, lotSiniriniDenetle, yetenLot } from './lot-siniri.ts';
 import type { SayimTuru } from './lot-siniri-kurallar.ts';
 import * as sorgular from './sorgular.ts';
-import { bitisiGeriAlIhlali, GERI_AL_AYIRMA_KALKTI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
+import { bitisiGeriAlIhlali, GERI_AL_AYIRMA, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
@@ -765,12 +765,12 @@ export async function gizlileriAyikla<T extends { id: number }>(db: Db, satirlar
 
 // Biten (bitmiş ya da iptal) emirler, en yeni önce, sayfalı (kart #1323).
 export async function bitenEmirler(
-  db: Db, suzgec: sorgular.BitenSuzgeci, istasyonsuzDahil: boolean, sayfa: { sayfa: number; sayfaBoyu?: number | undefined },
+  db: Db, suzgec: sorgular.BitenSuzgeci, istasyonsuzDahil: boolean, sayfa: { sayfa: number; sayfaBoyu?: number | undefined } & Parameters<typeof sorgular.bitenEmirleriGetir>[3],
 ): Promise<SayfaliListe<IzlemeEmri>> {
   const s = { ...suzgec, gizli: await denemeIsaretliKimlikler(db, 'uretim_emri') };
   return sayfaliListe(sayfa, {
     say: () => sorgular.bitenEmirSay(db, s, !istasyonsuzDahil),
-    satirlar: async (d) => izlemeyeCevir(db, await sorgular.bitenEmirleriGetir(db, s, !istasyonsuzDahil, d)),
+    satirlar: async (d) => izlemeyeCevir(db, await sorgular.bitenEmirleriGetir(db, s, !istasyonsuzDahil, sayfa, d)),
   });
 }
 
@@ -1516,7 +1516,7 @@ export async function emirBitir(
 // üretiyordur, açılmayan adımın adedi yalnız kaybolur; açık telafi emri çağırana döner.
 export async function bitisiGeriAl(
   db: Db, kisiId: number, id: number, isEmriId: number,
-): Promise<{ emir: Emir; uyari: string | null; emirBitmisti: boolean; acikTelafi: string | null }> {
+): Promise<{ emir: Emir; uyari: string | null; emirBitmisti: boolean; ayirma: AyirmaSonucu; acikTelafi: string | null }> {
   await ustuOnceKilitle(db, id);
   const emir = await kilitliEmir(db, id, true, isEmriId);
   const { hepsi, adim } = await komutAdimi(db, emir, isEmriId);
@@ -1554,10 +1554,11 @@ export async function bitisiGeriAl(
     if (onde && emir.istasyonId !== istasyonId) await sorgular.emirIstasyonunuYaz(db, id, istasyonId);
   }
   await adimYenidenAcildiBildir(db, { isEmriId: adim.id, uretimEmriId: id, kisiId });
+  const ayirma = emir.durum === 'bitti' ? await ayirmayiGeriVer(db, { uretimEmriId: id, kisiId }) : 'yok';
   const biten = hepsi.filter((i) => i.sira > adim.sira && i.durum === 'tamam').sort((a, b) => a.sira - b.sira)[0];
   return { ...(await emirdenCevap(db, id, istasyonId)), uyari: uyarilariBirlestir(
-    biten === undefined ? null : geriAlSonrakiBitti(biten.opNo), emir.durum === 'bitti' ? GERI_AL_AYIRMA_KALKTI : null),
-  emirBitmisti: emir.durum === 'bitti', acikTelafi: telafi };
+    biten === undefined ? null : geriAlSonrakiBitti(biten.opNo), emir.durum === 'bitti' ? GERI_AL_AYIRMA[ayirma] : null),
+  emirBitmisti: emir.durum === 'bitti', ayirma, acikTelafi: telafi };
 }
 
 // Kapanış kaydı kilitlenir ve sürümü artar: açık onay ekranı eski sürümle yazamaz. Emir son adımının bitiş anıyla bitmediyse planlamadan

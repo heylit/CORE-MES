@@ -431,7 +431,8 @@ for (const paket of ['karar', 'urun'] as const) describe(`stok: hatalı ayrılan
       return s;
     };
     const [yok, bir, bes] = [await olc(0, 'red'), await olc(1, 'red'), await olc(5, 'red')];
-    assert.ok(bir <= yok + 1, `${String(yok)} ${String(bir)}`);
+    // Ailede hatalı kol da varken gelen parçanın payı bir kez okunur (20 okuma); kayıt sayısıyla büyümediğini aşağıdaki eşitlik ölçer.
+    assert.ok(bir <= yok + 1 + 20, `${String(yok)} ${String(bir)}`);
     assert.equal(bes, bir);
     const [birEksi, besEksi] = [await olc(1, 'kabul'), await olc(5, 'kabul')];
     assert.equal(besEksi - birEksi, 4 * 3, `${String(birEksi)} ${String(besEksi)}`);

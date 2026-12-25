@@ -240,6 +240,8 @@ export const makineSeridiCevabi = z.object({
   durumSn: z.number().int().nonnegative().nullable(),
   okunduSn: z.number().int().nonnegative().nullable(),
   eski: z.boolean(),
+  // Okuma kesikken şerit çizilsin mi (ayar uyari-tezgah-okuma-yok); okuma varken false.
+  okumaUyarisi: z.boolean().optional(),
   // Son iki üretim artışı arası (yükleme ve bekleme dahil); sıfırlama arada kaldıysa ya da iki artış yoksa null.
   sonCevrimSn: z.number().int().nonnegative().nullable(),
   // Farkın ait olduğu iş (makinede süren adım); terminal farkı yalnız ekranındaki iş buysa yazar.

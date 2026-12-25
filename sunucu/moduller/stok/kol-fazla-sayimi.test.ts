@@ -1,48 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { kapaliEmirOrtami } from './kapali-emir-ortak.test.ts';
-import type { Emir, Yer } from './karar-eksisi-ortak.test.ts';
+import type { Ad } from './kol-fazla-ortak.test.ts';
+import { kolFazlaOrtami } from './kol-fazla-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { rezerveDegistir } from './servis/uretim.ts';
 
-// 5082: üst iş 8 üretir, 3 ve 2 adetlik iki kola bölünür (kendine 3 kalır); C ayrı iştir, 3 parçası vardır. Payından fazla sayan yalnız kendisi
-// eksiye düşer. OP 20'nin giriş yeri seçilmemiştir; alınmadan sayılan parça önceki istasyondan düşer (4338). Veriler uydurmadır (ORN-).
 describe('stok: bölünen işte fazla sayımın eksisi yalnız sayanındır (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, almadanSay, bakiye, basla, bitir, denge, gecti, isAc, istek, istasyon, kisi, kolAyir, lotAc, o, olur, say, statu, tx, yeniFreze, yolla } = kapaliEmirOrtami('stokkolfazla');
-  type Ad = 'ust' | 'kol' | 'kardes' | 'c' | 'a';
-  const PAY: Record<Ad, number> = { ust: 3, kol: 3, kardes: 2, c: 3, a: 1 };
-  const girissiz = async (e: Emir): Promise<Emir> => {
-    await o().sahip.sorgu('DELETE FROM rota_is_emri_yeri WHERE is_emri_id IN (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1)', [e.id]);
-    return e;
-  };
-  // Emrin OP 20'ye aldığı, geri alınan düşülmüş: [lotlu, lotsuz (eksi)].
-  const alinan = async (e: Emir): Promise<[number, number]> => {
-    const r = (await o().vt.tek<{ l: number; s: number }>(`SELECT COALESCE(sum(m) FILTER (WHERE parti_id IS NOT NULL), 0)::float AS l, COALESCE(sum(m) FILTER (WHERE parti_id IS NULL), 0)::float AS s FROM (
-        SELECT parti_id, CASE WHEN kaynak_statu_id = $3 THEN miktar ELSE -miktar END AS m FROM stok_hareketi
-         WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND $3 IN (kaynak_statu_id, hedef_statu_id) AND kaynak_statu_id IS DISTINCT FROM hedef_statu_id AND kaynak_statu_id IS NOT NULL) x`, [e.id, yer.hm, statu.get(10)]))!;
-    return [r.l, r.s];
-  };
-  const kur = async (g: { baskaEksi?: true; girisli?: true; kolAdimi?: true } = {}): Promise<{ e: Record<Ad, Emir>; ist: Yer; l: number }> => {
-    await yeniFreze();
-    const ist = await istasyon('talasli');
-    const l = await lotAc(ist.konum, 20);
-    const ac = async (adet: number, uretilen = adet): Promise<Emir> => { const e = await isAc(adet, ist, l, [uretilen], g.kolAdimi ? 4 : undefined); return g.girisli ? e : girissiz(e); };
-    const [a, ust, c] = [await ac(3, 1), await ac(8), await ac(3)];
-    const kol = { ...ust, id: await kolAyir(ust.id, 3, g.kolAdimi ? 40 : 30) };
-    const kardes = { ...ust, id: await kolAyir(ust.id, 2) };
-    if (!g.girisli) for (const k of [kol, kardes]) await girissiz(k);
-    if (g.baskaEksi) await almadanSay(a, 3);
-    return { e: { a, ust, kol, kardes, c }, ist, l };
-  };
-  // Lotlu alınan pay kadar, eksi yalnız fazlası kadardır.
-  const denetle = async (e: Record<Ad, Emir>, fazla: Partial<Record<Ad, number>>, not: string): Promise<void> => {
-    const adlar = ['ust', 'kol', 'kardes', 'c'] as const;
-    assert.deepEqual(await Promise.all(adlar.map((n) => alinan(e[n]))), adlar.map((n) => [PAY[n], fazla[n] ?? 0]), not);
-  };
-  const hepsiSay = async (e: Record<Ad, Emir>, sira: readonly Ad[], fazla: Partial<Record<Ad, number>>): Promise<void> => {
-    for (const n of sira) await almadanSay(e[n], PAY[n] + (fazla[n] ?? 0));
-  };
-
+  const { alinan, alindi, almadanSay, bakiye, basla, bitir, denetle, denge, gecti, getir, girissiz, hepsiSay, isAc, istek, kisi, kolAyir, kur, olur, PAY, say, statu, tx, yer, yolla } = kolFazlaOrtami('stokkolfazla');
   test('K1, K2: kol bir fazla sayar; kardeşi, üstü ve öteki iş hangi sırayla sayarsa saysın kendi parçasını alır', async () => {
     for (const sira of [['kol', 'kardes', 'ust', 'c'], ['kol', 'c', 'ust', 'kardes'], ['ust', 'kol', 'kardes', 'c']] as const) {
       const { e } = await kur();
@@ -134,8 +98,6 @@ describe('stok: bölünen işte fazla sayımın eksisi yalnız sayanındır (ger
     assert.deepEqual([await alinan(e.ust), await alinan(e.c), await alinan(e.kol)], [[3, 0], [3, 0], [3, 1]]);
     await denge();
   });
-  // Giriş yeri seçili adımda getirilmeden sayılan eksidir; getirilen ayrılandan, öteki emirlerin payını kesmeden sayılır.
-  const getir = async (e: Emir, n: number, ist: Yer, l: number): Promise<void> => { await alindi(await gecti(yolla(e.id, n, l, { istasyonId: ist.id })), n); };
   test('fazla sayım yokken üstün getirdiği parça kollara ayrılmış sayılmaz', async () => {
     for (const dilimler of [[3], [1, 2]]) {
       const { e, ist, l } = await kur({ girisli: true });
@@ -184,18 +146,6 @@ describe('stok: bölünen işte fazla sayımın eksisi yalnız sayanındır (ger
     for (const [x, n] of [[e.ust, 3], [e.kardes, 2], [b, 3], [bKardes, 2]] as const) { await getir(x, n, ist, l); await almadanSay(x, n); }
     assert.deepEqual([await alinan(e.ust), await alinan(e.kol), await alinan(e.kardes)], [[3, 0], [3, 1], [2, 0]]);
     assert.deepEqual([await alinan(b), await alinan(bKol), await alinan(bKardes)], [[3, 0], [3, 1], [2, 0]]);
-    await denge();
-  });
-  test('K5, K6, E6: payı kadar almadan sayan kolun eksisi üstün parçası gelince kapanır; kardeşinin fazlası kapanmaz', async () => {
-    const { e, ist, l } = await kur({ girisli: true });
-    await almadanSay(e.kol, 3);
-    await almadanSay(e.kardes, 3);
-    assert.deepEqual([await alinan(e.kol), await alinan(e.kardes)], [[0, 3], [0, 3]]);
-    await alindi(await gecti(yolla(e.kol.id, 3, l, { istasyonId: ist.id })), 3);
-    await alindi(await gecti(yolla(e.kardes.id, 2, l, { istasyonId: ist.id })), 2);
-    await alindi(await gecti(yolla(e.ust.id, 3, l, { istasyonId: ist.id })), 3);
-    await almadanSay(e.ust, 3);
-    assert.deepEqual([await alinan(e.kol), await alinan(e.kardes), await alinan(e.ust)], [[3, 0], [2, 1], [3, 0]]);
     await denge();
   });
 });

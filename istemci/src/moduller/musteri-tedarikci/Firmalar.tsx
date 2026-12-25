@@ -23,7 +23,7 @@ const DURUM_SECENEKLERI = [
   { deger: 'false', baslik: 'Pasif' },
 ] as const;
 
-const SIRALAMA_ALANLARI = ['kod', 'ad'] as const;
+const SIRALAMA_ALANLARI = ['kod', 'ad', 'il', 'adres'] as const;
 
 // Logo bağı: firma Logo kaydına bağlıysa (kayıt no var) cari koduyla "Bağlı"; değilse yazabilene satırda "Logo'ya bağla" (3065).
 // Ayrıntıdaki düğmeyle aynı pencere açılır; bağlama davranışı değişmez. Düğme satırı seçmez.
@@ -85,8 +85,8 @@ const SUTUNLAR: Sutun<FirmaSatiri>[] = [
       );
     },
   },
-  { anahtar: 'il', baslik: 'İl', hucre: (f) => f.il },
-  { anahtar: 'adres', baslik: 'Adres sayısı', hizala: 'sag', hucre: (f) => String(f.adresSayisi) },
+  { anahtar: 'il', baslik: 'İl', sirala: true, hucre: (f) => f.il },
+  { anahtar: 'adres', baslik: 'Adres sayısı', sirala: true, hizala: 'sag', hucre: (f) => String(f.adresSayisi) },
   {
     anahtar: 'konum',
     baslik: 'Koordinat',

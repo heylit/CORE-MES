@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { csvHucresi, GorunumSekmeleri, Rozet, Simge, sutunSuzgeciUygula, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { csvHucresi, GorunumSekmeleri, Rozet, Simge, siraHucresi, sutunaGoreSirala, sutunSuzgeciUygula, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import { duzenCoz, useGizliSutunlar, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
 import type { PatlatmaOnizlemeCevabi } from '#paylasilan/sozlesme/rota.ts';
@@ -168,18 +168,10 @@ export function PatlamisTablo({ c, satirlar, k, ust }: { c: PatlatmaOnizlemeCeva
     const l = sutunSuzgeciUygula(tum, satirlar, suzgec, (s, r) => String(csvHucresi(s, r) ?? ''));
     const sutun = siralama === null ? undefined : tum.find((s) => s.anahtar === siralama.alan);
     if (!sutun || siralama === null) return l;
-    const yon = siralama.yon === 'artan' ? 1 : -1;
     // Sıralama parça içinde yapılır: grup sırası (emir ya da ağaç) korunur.
     const grup = new Map(satirlar.map((x, i) => [x.d.dugum, i] as const));
-    return [...l].sort((x, y) => {
-      const g = (grup.get(x.d.dugum) ?? 0) - (grup.get(y.d.dugum) ?? 0);
-      if (g !== 0) return g;
-      const a = csvHucresi(sutun, x); const b = csvHucresi(sutun, y);
-      if (a === b) return 0;
-      if (a === null || a === undefined || a === '') return 1;
-      if (b === null || b === undefined || b === '') return -1;
-      return (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'tr')) * yon;
-    });
+    return sutunaGoreSirala(l, (x) => siraHucresi(sutun, x), siralama.yon)
+      .sort((x, y) => (grup.get(x.d.dugum) ?? 0) - (grup.get(y.d.dugum) ?? 0));
   }, [tum, satirlar, suzgec, siralama]);
   const simdiki = () => ({ gizli: [...gizli], suzgec, duzen });
   const uygula = (d: unknown) => {
@@ -226,6 +218,7 @@ export function PatlamisTablo({ c, satirlar, k, ust }: { c: PatlatmaOnizlemeCeva
         }}
         izgara={{
           anahtar: PATLAMIS_IZGARA,
+          butunListe: true,
           gizle: (a) => { gizle(a, true); },
           suzgec: { degerler: suzgec, degistir: (a, v) => { suzgecYaz((o) => ({ ...o, [a]: v })); } },
         }}

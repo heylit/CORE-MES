@@ -52,6 +52,46 @@ export function urunleriSirala(hedef: Malzeme, adaylar: readonly Malzeme[]): { u
     .sort((a, b) => b.ortak - a.ortak || a.urun.code.localeCompare(b.urun.code, 'tr'));
 }
 
+// 5088: rotaya başlanacak kaynak, şablon ya da rotası olan başka üründür. `oneri` doluysa listenin başında durur ve nedenini taşır.
+export type KaynakTuru = 'sablon' | 'urun';
+export const KAYNAK_TURU_ADI: Readonly<Record<KaynakTuru, string>> = { sablon: 'Şablonlar', urun: 'Ürün rotaları' };
+interface KaynakOrtak { anahtar: string; oneri: string | null; aranan: string }
+export type RotaKaynagi = KaynakOrtak & ({ tur: 'sablon'; sablon: RotaSablonu } | { tur: 'urun'; urun: Malzeme });
+
+// Öneri iki şablon ve bir benzer üründür; ötekiler şablonlar (öneri sırasıyla), sonra ürünler (adı benzeyen önce). Kullanımdan kalkan
+// şablon ve rotasız ürün listede yoktur.
+export function kaynaklariKur(
+  hedef: Malzeme, sablonlar: readonly RotaSablonu[], urunler: readonly Malzeme[], adimlari: (id: string) => readonly Adim[], opBul: (id: string) => Operasyon | undefined,
+): RotaKaynagi[] {
+  const opMetni = (id: string): string => { const op = opBul(id); return op ? `${op.abbr ?? ''} ${op.code} ${op.name}` : ''; };
+  const onerilen = new Map(onerilenler(sablonlar, hedef.name).map((x) => [x.sablon.id, x.neden]));
+  const benzer = benzerUrun(hedef, urunler, (id) => adimlari(id).length)?.urun.id ?? null;
+  const l: RotaKaynagi[] = [
+    ...onerilenler(sablonlar, hedef.name, Number.MAX_SAFE_INTEGER).map(({ sablon: s }): RotaKaynagi => ({
+      tur: 'sablon', anahtar: `s-${String(s.id)}`, sablon: s, oneri: onerilen.get(s.id) ?? null,
+      aranan: sade([s.ad, s.aciklama ?? '', ...s.oneriSozcukleri, ...s.adimlar.flatMap((x) => [x.ad, x.operasyonTipi.kod, x.operasyonTipi.ad, opMetni(String(x.operasyonTipi.id))])].join(' ')),
+    })),
+    ...urunleriSirala(hedef, urunler.filter((m) => m.id !== hedef.id && adimlari(m.id).length > 0)).map(({ urun }): RotaKaynagi => ({
+      tur: 'urun', anahtar: `u-${urun.id}`, urun, oneri: urun.id === benzer ? 'adı en çok benzeyen ürün' : null,
+      aranan: sade([urun.code, urun.name, ...adimlari(urun.id).flatMap((a) => [a.name, opMetni(a.opId)])].join(' ')),
+    })),
+  ];
+  return [...l.filter((x) => x.oneri !== null), ...l.filter((x) => x.oneri === null)];
+}
+
+// Yazılan her sözcük kaynağın adında, kodunda ya da operasyonlarında geçmelidir. Kodu, adı ya da öneri sözcüğü eşleşen, yalnız
+// operasyonu eşleşenden önce gelir.
+export function kaynaklariSuz(kaynaklar: readonly RotaKaynagi[], aranan: string, tur: KaynakTuru | 'hepsi'): RotaKaynagi[] {
+  const sozcukleri = sade(aranan).split(' ').filter((x) => x !== '');
+  const uyan = kaynaklar.filter((x) => (tur === 'hepsi' || x.tur === tur) && sozcukleri.every((z) => x.aranan.includes(z)));
+  if (sozcukleri.length === 0) return uyan;
+  const kendiAdi = (x: RotaKaynagi): boolean => {
+    const ad = sade(x.tur === 'sablon' ? [x.sablon.ad, ...x.sablon.oneriSozcukleri].join(' ') : `${x.urun.code} ${x.urun.name}`);
+    return sozcukleri.every((z) => ad.includes(z));
+  };
+  return [...uyan.filter(kendiAdi), ...uyan.filter((x) => !kendiAdi(x))];
+}
+
 // Kullanımda olan kaynaklar; null okunamayan listedir (yetki yok ya da kesik), ondaki kaynak olduğu gibi taşınır.
 type Kimlikler = ReadonlySet<string> | null;
 export interface AcikKaynaklar { istasyon: Kimlikler; makine: Kimlikler; kisi: Kimlikler; firma: Kimlikler; malzeme: Kimlikler; yer: Kimlikler }

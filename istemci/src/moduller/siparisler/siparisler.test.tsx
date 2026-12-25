@@ -190,7 +190,11 @@ async function kartSec(ad = 'Deneme Braket', sira = 1) {
 // 4423: kalemin ikincil alanları (termin bağlantısı, üretim çeşidi, takvim, bağlı rozeti) satırın kapalı ayrıntısındadır.
 function ayrintiAc(sira = 1) { fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Kalem ${String(sira)} ayrıntı`) })); }
 
-// 4424: arama sütun başlığındadır; sütun menüsünü açıp süzgeç kutusuna yazar.
+// 5045: arama tablonun üstündeki kutudadır ve sunucuda bütün kayıtlarda arar.
+async function ustteAra(liste: 'Siparişlerde' | 'Tekliflerde', deger: string) {
+  fireEvent.change(await screen.findByRole('searchbox', { name: `${liste} ara` }), { target: { value: deger } });
+}
+// Sütun menüsünü açıp süzgeç kutusuna yazar (yüklü sayfada süzer).
 async function sutunAra(sutun: string, deger: string) {
   fireEvent.click(await screen.findByRole('button', { name: `${sutun} sütunu` }));
   fireEvent.change(screen.getByRole('searchbox', { name: `${sutun} süzgeci` }), { target: { value: deger } });
@@ -256,7 +260,7 @@ describe('Satış siparişleri listesi', () => {
     ac('/siparisler');
     await screen.findByText('SS-2026-0005');
     const satir = within(screen.getAllByRole('row').find((s) => s.textContent?.includes('SS-2026-0005'))!);
-    expect(satir.getByText('Müşteri no: DM-100')).toBeTruthy();
+    expect(satir.getByText('DM-100')).toBeTruthy();
     expect(satir.getByText('Deneme Musteri A')).toBeTruthy();
     expect(satir.getByText('30.10.2026')).toBeTruthy();
     expect(satir.getByText('1.500,00 TRY')).toBeTruthy();
@@ -303,8 +307,7 @@ describe('Satış siparişleri listesi', () => {
     await screen.findByText('SS-2026-0005');
     fireEvent.click(screen.getByRole('tab', { name: 'Onaylı' }));
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/birlesik?') && i.yol.includes('durum=onayli'))).toBe(true));
-    expect(screen.queryByLabelText('Ara')).toBeNull();
-    await sutunAra('Sipariş', 'dm-1');
+    await ustteAra('Siparişlerde', 'dm-1');
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('ara=dm-1'))).toBe(true));
     fireEvent.click(screen.getByRole('tab', { name: 'Tümü' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/birlesik?')).at(-1)!.yol).not.toContain('durum='));
@@ -3372,7 +3375,7 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     await screen.findByText('SS-2026-0005');
     expect(screen.getByRole('button', { name: 'Firma sütunu' })).toBeTruthy();
     expect(screen.getByRole('separator', { name: 'Firma sütun genişliği' })).toBeTruthy();
-    // 4424: Sipariş sütunu sunucuda arar (yerel süzme ve sayfa notu yok); Durum gibi öbür sütunlar yüklü sayfada süzer.
+    // 5045: sütun süzgeçleri yüklü sayfada süzer; üstteki kutu sunucuda bütün kayıtlarda arar (sayfa notu yok).
     await sutunAra('Durum', 'onaylı');
     await waitFor(() => expect(screen.queryByText('SS-2026-0005')).toBeNull());
     expect(screen.getByText('SS-2026-0006')).toBeTruthy();
@@ -3380,7 +3383,7 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     await sutunAra('Durum', 'yok-boyle');
     expect(await screen.findByText('Sütun süzgecine uyan sipariş yok.')).toBeTruthy();
     await sutunAra('Durum', '');
-    await sutunAra('Sipariş', 'yok-boyle');
+    await ustteAra('Siparişlerde', 'yok-boyle');
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/birlesik?') && i.yol.includes('ara=yok-boyle'))).toBe(true));
     expect(screen.queryByText(/bu sayfadaki/)).toBeNull();
     fireEvent.change(await screen.findByRole('combobox', { name: 'Sayfa boyu' }), { target: { value: '100' } });
@@ -3392,7 +3395,7 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     ac('/siparisler/teklifler');
     await screen.findByText('Deneme braket ihtiyacı');
     fireEvent.click(screen.getByRole('tab', { name: 'Müşteride' }));
-    await sutunAra('Teklif', 'braket');
+    await ustteAra('Tekliflerde', 'braket');
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('ara=braket') && i.yol.includes('durum=verildi'))).toBe(true));
     fireEvent.change(await screen.findByRole('combobox', { name: 'Sayfa boyu' }), { target: { value: '100' } });
     // Şerit kayıtlı görünüm yokken kapalıdır; "Tablo seçenekleri" menüsünün ilk öğesi açar (4424).
@@ -3403,22 +3406,22 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Varsayılan' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).not.toContain('ara='));
-    expect(screen.getByRole('columnheader', { name: 'Teklif' }).hasAttribute('data-suzuluyor')).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Tekliflerde ara' }).value).toBe('');
     expect(screen.getByRole('tab', { name: 'Tümü' }).getAttribute('aria-selected')).toBe('true');
     // Sayfa boyu seçimi sayfalamadadır ve sunucunun döndürdüğü boyu gösterir; saklanan boy istekten okunur.
     expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).not.toContain('sayfaBoyu=100');
     fireEvent.click(screen.getByRole('button', { name: 'Verilen braketler' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).toContain('ara=braket'));
-    expect(screen.getByRole('columnheader', { name: 'Teklif' }).hasAttribute('data-suzuluyor')).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Tekliflerde ara' }).value).toBe('braket');
     expect(screen.getByRole('tab', { name: 'Müşteride' }).getAttribute('aria-selected')).toBe('true');
     expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).toContain('sayfaBoyu=100');
   });
 });
 
-describe('4424 liste araç satırı ve sütun araması', () => {
+describe('4424 ve 5045 liste araç satırı ve arama', () => {
   afterEach(() => { tabloTercihleriniSifirla(); });
 
-  it('okuyucu: sekmeler ve Tablo seçenekleri aynı araç satırında; üstte Ara kutusu ve Yeni sipariş yok', async () => {
+  it('okuyucu: arama kutusu, sekmeler ve Tablo seçenekleri aynı araç satırında; Yeni sipariş yok', async () => {
     const istekler = sunucuKur(OKUYUCU);
     ac('/siparisler');
     await screen.findByText('SS-2026-0005');
@@ -3427,8 +3430,7 @@ describe('4424 liste araç satırı ve sütun araması', () => {
     const secenekler = screen.getByRole('group', { name: 'Tablo seçenekleri' });
     expect(sekmeler.closest('.tc-tablo-arac')).not.toBeNull();
     expect(sekmeler.closest('.tc-tablo-arac')).toBe(secenekler.closest('.tc-tablo-arac'));
-    expect(screen.queryByRole('textbox', { name: 'Ara' })).toBeNull();
-    expect(screen.queryByRole('searchbox', { name: 'Ara' })).toBeNull();
+    expect(screen.getByRole('searchbox', { name: 'Siparişlerde ara' }).closest('.tc-tablo-arac')).toBe(sekmeler.closest('.tc-tablo-arac'));
     expect(screen.queryByRole('button', { name: 'Yeni sipariş' })).toBeNull();
   });
 
@@ -3446,8 +3448,7 @@ describe('4424 liste araç satırı ve sütun araması', () => {
     const istekler = sunucuKur(OKUYUCU);
     ac('/siparisler');
     await screen.findByText('SS-2026-0005');
-    fireEvent.click(screen.getByRole('button', { name: 'Sipariş sütunu' }));
-    const kutu = screen.getByRole('searchbox', { name: 'Sipariş süzgeci' });
+    const kutu = screen.getByRole('searchbox', { name: 'Siparişlerde ara' });
     for (const v of ['s', 'ss', 'ss-2']) fireEvent.change(kutu, { target: { value: v } });
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/birlesik?') && i.yol.includes('ara=ss-2'))).toBe(true));
     const aramalar = istekler.filter((i) => i.yol.startsWith('/siparisler/birlesik?') && i.yol.includes('ara='));
@@ -3508,10 +3509,10 @@ describe('4424 liste araç satırı ve sütun araması', () => {
     await screen.findByText('SS-2026-0005');
 
     await ucuncuye();
-    await sutunAra('Sipariş', 'ss');
+    await ustteAra('Siparişlerde', 'ss');
     await waitFor(() => expect(sonIstek().get('ara')).toBe('ss'));
     expect(sonIstek().get('sayfa') ?? '1').toBe('1');
-    await sutunAra('Sipariş', '');
+    await ustteAra('Siparişlerde', '');
     await waitFor(() => expect(sonIstek().get('ara')).toBeNull());
 
     await ucuncuye();

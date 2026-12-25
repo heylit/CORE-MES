@@ -376,6 +376,7 @@ describe('M1 yeni kart sihirbazı', () => {
     const rotalar = { rotalar: [
       { urun: { id: 7, stokKodu: 'MM-DNM-00007', ad: 'Deneme ürün', tur: 'mamul', stokBirimi: null, onayDurumu: 'aktif' }, yururlukte: { id: 70, harf: 'A' }, acik: null, revizyonSayisi: 1 },
       { urun: { id: 8, stokKodu: 'MM-DNM-00008', ad: 'Rotasız ürün', tur: 'mamul', stokBirimi: null, onayDurumu: 'aktif' }, yururlukte: null, acik: null, revizyonSayisi: 0 },
+      { urun: { id: 9, stokKodu: 'MM-DNM-00009', ad: 'Örnek kapak', tur: 'mamul', stokBirimi: null, onayDurumu: 'aktif' }, yururlukte: { id: 90, harf: 'A' }, acik: null, revizyonSayisi: 1 },
     ] };
     const istekler = sunucuKur(YAZAN, {
       'GET /malzeme-katalogu-kartlari': kartlarYaniti({ kimlik: 'mym3', kayit: ymKarti }),
@@ -386,11 +387,18 @@ describe('M1 yeni kart sihirbazı', () => {
     });
     ac('?kart=mym3');
     fireEvent.click(await screen.findByRole('button', { name: /Operasyon/ }));
-    // 3273 a: rotası boş kartta benzer ürün kartı; "Başka ürün" yalnız rotası yürürlükte olan ürünleri listeler.
+    // 3273 a, 5088: rotası boş kartta benzer ürün kartı; "Başka ürün" aranır ve yalnız rotası yürürlükte olan ürünleri listeler.
     const benzer = await screen.findByRole('group', { name: 'Benzer ürün' });
     fireEvent.click(within(benzer).getByRole('button', { name: 'Başka ürün' }));
-    const secim = within(benzer).getByRole('combobox', { name: 'Başka ürün' });
-    expect(within(secim).queryByText(/Rotasız ürün/)).toBeNull();
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(screen.queryByRole('option', { name: /Rotasız ürün/ })).toBeNull();
+    const ara = () => screen.getByRole('combobox', { name: 'Başka ürün ara' });
+    fireEvent.change(ara(), { target: { value: 'kapak' } });
+    fireEvent.click(screen.getByRole('option'));
+    expect(within(benzer).getByText(/^Örnek kapak ·/)).toBeTruthy();
+    fireEvent.click(within(benzer).getByRole('button', { name: 'Başka ürün' }));
+    fireEvent.change(ara(), { target: { value: '00007' } });
+    fireEvent.click(screen.getByRole('option'));
     fireEvent.click(within(benzer).getByRole('button', { name: 'Kopyala' }));
     expect(await screen.findByText(/Reçete ve rota MM-DNM-00007 · Deneme ürün ürününden alınacak/)).toBeTruthy();
     bolumAc(/Özet/);

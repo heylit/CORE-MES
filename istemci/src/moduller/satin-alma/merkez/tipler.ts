@@ -338,6 +338,8 @@ export interface PurchaseRequest {
   proje?: { id: number; kod: string; ad: string } | null;
   /** 4708: talebin sebebi; siparişleri aynı sebebi gösterir. Sunucu yazar, merkez kaydetmez. */
   sebep?: (typeof TALEP_SEBEPLERI)[number];
+  /** 5050: talep Logo'dan alınarak açıldı. */
+  logodanAlindi?: boolean;
   /** 2876: güncelleme grubu (kök önce; tek üyeli grup yok); sunucu yazar, merkez yalnız gösterir. */
   guncellemeGrubu?: { id: string; no: string; status: RequestStatus; kok: boolean }[];
   /** 3590: talebin ayrıldığı talep ve ondan ayrılanlar (kararın bir kısmı onaya gidince kalan kalemler); sunucu yazar. */

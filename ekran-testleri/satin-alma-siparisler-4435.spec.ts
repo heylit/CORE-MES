@@ -69,7 +69,7 @@ test.describe('4435 Siparişler tek liste', () => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: acilisCevabi.parse({ ...acilis(), talepler }) }));
     await page.route('**/api/satin-alma-talepleri/*/siparis-takibi', (r) => r.fulfill({ json: { siparisler: [] } }));
     await ac('/satin-alma/siparisler');
-    await expect(page.locator('tbody tr', { hasText: 'SP-ORN-0106' }).first()).toContainText("Logo'dan alındı", { timeout: 15_000 });
+    await expect(page.locator('tbody tr', { hasText: 'SP-ORN-0106' }).first()).toContainText("Logo'dan", { timeout: 15_000 });
     await page.locator('tbody tr', { hasText: 'SP-ORN-0106' }).first().click();
     await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
     const liste = page.getByRole('menu');

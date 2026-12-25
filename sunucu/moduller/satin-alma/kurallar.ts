@@ -1708,6 +1708,7 @@ export function talebim(
     guncellenebilir: guncellemeReddi(t, t.kalemler.some((k) => bag(k.id).uygulanan !== null || bag(k.id).fasonAdim !== null)) === null,
     ...(t.guncellemeGrubu === undefined ? {} : { guncellemeGrubu: t.guncellemeGrubu }),
     kaynak: t.kalemler.some((k) => bag(k.id).fasonAdim !== null) ? 'fason' : 'elle',
+    ...(t.logodanAlindi === undefined ? {} : { logodanAlindi: t.logodanAlindi }),
     kalemler: t.kalemler.map((k) => ({ id: k.id, aciklama: k.ozellik, ad: k.ad, miktar: k.miktar, birim: k.birim, kartBekliyor: k.katalogId === null,
       uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
       ...(bag(k.id).musteriTermini === undefined ? {} : { musteriTermini: bag(k.id).musteriTermini }),
@@ -1791,9 +1792,15 @@ export function kalanMiktar(miktar: string, gelen: string | null): string {
   return ondalikKiyas(gelen, miktar) >= 0 ? '0' : ondalikTopla([miktar, `-${gelen.replace(/^-/, '')}`]);
 }
 
+// 5050: talep Logo'dan mı geldi. Kanıt, alma işleminin aynı işlemde yazdığı geçmiş satırı ile Logo bağıdır (Logo'ya gönderilen talepte bağ vardır,
+// satır yoktur) ya da talebin Logo'dan alınmış siparişidir.
+export const LOGODAN_TALEP_ONEKI = 'Logo\'dan alındı: talep fişi ';
+export const talepLogodanMi = (logoBagli: boolean, hareketler: readonly { metin: string }[], siparisler: readonly { logodanAlindi: boolean }[]): boolean =>
+  (logoBagli && hareketler.some((h) => h.metin.startsWith(LOGODAN_TALEP_ONEKI))) || siparisler.some((s) => s.logodanAlindi);
+
 // 4414 (6, 6a): başkasının talebi listede ve süreçte izin listesinden kurulur; tam talepten ya da talep eden görünümünden yayılmaz.
 // Gelen alanlar: numara, başlık, durum, öncelik, tarih, emir, sebep, talep eden, birleşme (kimlik, no, durum), kalemlerin adı, miktarı, birimi,
-// terminleri ve geleni, teklif sayıları, RFQ ve sipariş numarası ile teslim durumu, kararın onaylı olduğu (4417). Açıklama, sürüm (4918: kararını verecek onaycı dışında), şartlı alternatif ve izin notu,
+// terminleri ve geleni, Logo'dan gelip gelmediği, teklif sayıları, RFQ ve sipariş numarası ile teslim durumu, kararın onaylı olduğu (4417). Açıklama, sürüm (4918: kararını verecek onaycı dışında), şartlı alternatif ve izin notu,
 // kart ayrıntısı, kabul, uygulanan parça ve fason adımı gelmez.
 export function herkesGorunumu(b: Talebim): Talebim {
   return {
@@ -1805,6 +1812,7 @@ export function herkesGorunumu(b: Talebim): Talebim {
     talepEdenAdi: b.talepEdenAdi ?? null, benim: false, ...(b.oncelik === undefined ? {} : { oncelik: b.oncelik }),
     // 4507 (madde 1): talebin projesi listede herkese görünür (kod ve ad; bedel ve müşteri yok).
     ...(b.proje === undefined ? {} : { proje: b.proje }),
+    ...(b.logodanAlindi === undefined ? {} : { logodanAlindi: b.logodanAlindi }),
     ...(b.inceleme === undefined ? {} : { inceleme: b.inceleme }),
     ...(b.emirIptali === undefined ? {} : { emirIptali: { iptal: b.emirIptali.iptal, emirli: b.emirIptali.emirli } }),
     teklifOzeti: b.teklifOzeti == null ? null : { soruldu: b.teklifOzeti.soruldu, fiyatVeren: b.teklifOzeti.fiyatVeren },

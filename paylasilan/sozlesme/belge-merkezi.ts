@@ -47,7 +47,7 @@ export const onizlemeGovdesi = z.object({
 });
 
 export const belgeListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['ad', 'guncellendi']),
+  ...listeSorguAlanlari(['ad', 'tur', 'dosya', 'revizyon', 'guncellendi']),
   ara: z.string().trim().max(80).optional(),
   tur: z.enum(BELGE_TURLERI).optional(),
   // 3B listesinin iki sekmesi: makine, bir istasyona (makineye) bağlı belge; malzeme, istasyona bağlı olmayan belge (bağsız dahil).

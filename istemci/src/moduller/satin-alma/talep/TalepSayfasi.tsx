@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import type { Talebim, TalepSureci as Surec } from '#paylasilan/sozlesme/satin-alma.ts';
-import { AsamaSeridi, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { AsamaSeridi, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, LogodanIsareti, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
@@ -201,7 +201,7 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
   return (
     <div className="sa-ts">
       <SayfaBasligi baslik={`${t.no} · ${t.baslik}`} geri={{ etiket: geriEtiketi, yap: geri }}
-        alt={<TalepDurumu t={t} />}
+        alt={t.logodanAlindi === true ? <span className="sa-tl-durum"><LogodanIsareti /><TalepDurumu t={t} /></span> : <TalepDurumu t={t} />}
         eylemler={islemMenusu}
         {...(eylemler[0] ? { birincil: eylemler[0] } : {})}
         {...(eylemler.length > 1 ? { ek: eylemler.slice(1).map((e) => <Dugme key={e.etiket} simge={e.simge} onClick={e.yap}>{e.etiket}</Dugme>) } : {})} />

@@ -181,7 +181,9 @@ export async function malzemeFisiListesi(db: Db, s: MalzemeFisleriListesi): Prom
   }
   const durum = s.logoDurumu;
   const adaylar = (await ozetler(db, await sorgular.malzemeFisiKimlikleri(db, suzgec, LOGO_SUZGEC_ADAYI))).ozet.filter((f) => f.logo.durum === durum).map(fisSatiri);
-  return sayfaliListe(s, { say: async () => adaylar.length, satirlar: async (d) => adaylar.slice(d.atla, d.atla + d.sinir) });
+  // Adaylar en yeniden eskiye gelir.
+  const dizili = s.sirala === 'acilis' && s.yon === 'artan' ? adaylar.toReversed() : adaylar;
+  return sayfaliListe(s, { say: async () => dizili.length, satirlar: async (d) => dizili.slice(d.atla, d.atla + d.sinir) });
 }
 
 export async function malzemeFisiAyrintisi(db: Db, id: number, hareketleriCevir: (h: Awaited<ReturnType<typeof sorgular.malzemeFisininHareketleri>>) => Promise<MalzemeFisiAyrintiCevabi['hareketler']>): Promise<MalzemeFisiAyrintiCevabi> {

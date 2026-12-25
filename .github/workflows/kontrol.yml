@@ -489,6 +489,7 @@ jobs:
   # rastgele sırayla, her koşu temiz test veritabanıyla (araclar/ci-sira.ts). Yerel `--vt` hızlı kipte bu tekrarı atlar.
   # Ana dalda koşmaz: daraltılacak fark yoktur; düz sıradaki tam küme ana dal koşusundadır.
   # İki tohumlu koşu ayrı makinede, aynı anda (4243-4): sırayla ikisi büyük trende 30 dk sınırını aşıyordu (#3031).
+  # Her tohumun testleri de iki makineye bölünür: otuz modüle dokunan pakette tek makine aynı sınırı aşıyordu (#3688).
   sira:
     needs: kapsam
     if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && (needs.kapsam.outputs.sunucu == 'true' || needs.kapsam.outputs.istemci == 'true')
@@ -498,6 +499,7 @@ jobs:
       fail-fast: false
       matrix:
         kosu: [1, 2]
+        parca: ['1/2', '2/2']
     # Dosyalar göçlü şablon veritabanından kopyalanır (5018), sunucu test işindeki gibi (4671).
     env:
       TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
@@ -563,8 +565,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
             -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
           tohum=$(( (RANDOM << 15) | RANDOM ))
-          echo "Koşu ${{ matrix.kosu }}, tohum $tohum"
-          TMIV2_TESLIM_SIRA_TOHUMU=$tohum node araclar/ci-sira.ts < "$RUNNER_TEMP/degisenler.txt"
+          echo "Koşu ${{ matrix.kosu }}, parça ${{ matrix.parca }}, tohum $tohum"
+          TMIV2_TESLIM_SIRA_TOHUMU=$tohum node araclar/ci-sira.ts ${{ matrix.parca }} < "$RUNNER_TEMP/degisenler.txt"
 
   # Ekran ve davranış testleri (ekran-testleri/): öncelikli modüllerin sayfaları 360, 768 ve 1280 genişlikte, örnek veriyle.
   # Tarayıcı ağdan indirilmez: çalıştırıcı imajında kurulu Google Chrome kullanılır.
