@@ -38,6 +38,14 @@ describe('gün çipleri (K4)', () => {
     expect(cipSayisi([biten, kalan, bugunBiten], 'bugun', B, ARALIK)).toBe(1);
   });
 
+  it('K2, K4: yüklenip sonucu yazılmayan iş ertesi gün gecikir, teslim yazılana kadar bugünde kalır', () => {
+    const yuklu = (tarih: string) => is('a', tarih, { asama: 'tamamlandi', durum: 'yuklendi', is: { id: 1, tarih, durum: 'yolda', tetiklendi: null } });
+    expect(cipler(yuklu(B))).toEqual(['bugun', 'hepsi']);
+    expect(cipler(yuklu('2026-12-24'))).toEqual(['geciken', 'bugun', 'hepsi']);
+    expect(cipler(yuklu('2026-11-01'))).toEqual(['geciken', 'bugun', 'hepsi']);
+    expect(cipSayisi([yuklu('2026-11-01')], 'geciken', B, ARALIK)).toBe(1);
+  });
+
   it('gece yarısında gün döner: aynı iş 23:59\'da yarında, 00:00\'da bugünde, ertesi gün gecikmiştir', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const r = is('a', '2026-12-26');

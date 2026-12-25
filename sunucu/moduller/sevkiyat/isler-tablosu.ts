@@ -12,7 +12,7 @@ const dolu = <T>(x: readonly (T | null)[]): T[] => x.filter((y): y is T => y !==
 // 5104: sevkiyatın tek tablosu. Tüm işler satırlarına Sevk planında kalemsiz açılmış işler eklenir; araç, yük, saat, ölçü ve yer işten okunur.
 export async function sevkiyatIsleri(db: Db, aralik: { baslangic: string; bitis: string }): Promise<SevkiyatIsi[]> {
   const kalemli = await tumIsler(db, aralik, true);
-  const kalemsiz = await sorgu.kalemsizIsler(db, aralik);
+  const kalemsiz = await sorgu.kalemsizIsler(db, aralik, true);
   const firmalar = await firmaAdlari(db, dolu(kalemsiz.map((i) => i.firmaId)));
   const satirlar = [...kalemli, ...kalemsiz.map((i) => bosSatir({
     anahtar: `is:${String(i.id)}`, kaynak: 'elle', yon: isYonu(i.tur), asama: i.durum, tasima: 'biz', aciklama: i.aciklama, istenenTarih: i.istenenTarih,

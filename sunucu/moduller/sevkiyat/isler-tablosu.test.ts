@@ -91,6 +91,14 @@ test('K2: araca verilen iş araç ve durak numarasıyla gelir; aynı noktanın i
   assert.deepEqual(await ozet('ORN durak 2'), ['onayli', 'ORN Araç', 2, true]);
 });
 
+test('K2: aynı noktada alınan ve bırakılan iş iki duraktır; numara aracın durak listesiyle aynıdır', async () => {
+  const T = '2026-12-19';
+  const a = await planaKoy(await kalem('ORN bırakılan', firmaB), T), b = await planaKoy(await kalem('ORN sonraki'), T);
+  const alim = (await kalemsizIs('ORN alınan', T, { tur: 'alim', alisNoktasiId: noktaB, birakisNoktasiId: null })).id;
+  await planla(T, [{ isId: alim, alis: true }, { isId: a, alis: false }, { isId: b, alis: false }]);
+  assert.deepEqual(await Promise.all(['ORN alınan', 'ORN bırakılan', 'ORN sonraki'].map(async (ad) => (await bul(ad)).arac?.sira)), [1, 2, 3]);
+});
+
 test('K2: depodan çıkan iş yüklüdür; götürülemezse yük araçta kalır, aralık dışında da listede durur, teslimle biter', async () => {
   const T = '2026-12-15';
   const k = await kalem('ORN götürülemeyen');
@@ -120,6 +128,17 @@ test('K2: teslimi geri alınıp havuza dönen iş eski aracında görünmez', as
   await tx((db) => servis.isDurumuDegistir(db, is.id, { durum: 'havuzda', tarih: T, not: null }, kisiId));
   const acilan = await bul('ORN yeniden açılan');
   assert.deepEqual([acilan.durum, acilan.arac], ['arac-bekliyor', null]);
+});
+
+test('K2, K4: onaylanıp sonucu yazılmayan eski iş (yüklü kalemli, kalemsiz) teslimi yazılana kadar her aralıkta gelir', async () => {
+  const T = '2026-12-21', SONRA = { baslangic: '2027-02-01', bitis: '2027-02-28' };
+  const k = await kalem('ORN sonucu yazılmayan', firmaB), isId = await planaKoy(k, T), kalemsiz = (await kalemsizIs('ORN sonucu yazılmayan kalemsiz', T)).id;
+  await planla(T, [{ isId, alis: false }, { isId: kalemsiz, alis: false }]);
+  await onayla(T);
+  await ortam.sahip.sorgu("UPDATE sevkiyat_bekleyen SET depo_zamani = '2026-12-21T06:00:00Z', depo_kisi_id = $2 WHERE id = $1", [k, kisiId]);
+  assert.deepEqual([(await bul('ORN sonucu yazılmayan', SONRA)).durum, (await bul('ORN sonucu yazılmayan kalemsiz', SONRA)).durum], ['yuklendi', 'onayli']);
+  for (const id of [isId, kalemsiz]) await tx((db) => servis.isDurumuDegistir(db, id, { durum: 'tamamlandi', tarih: T, not: null }, kisiId));
+  assert.equal((await oku(SONRA)).filter((x) => x.aciklama?.startsWith('ORN sonucu yazılmayan')).length, 0);
 });
 
 test('K2: görünen durum kuralı', () => {

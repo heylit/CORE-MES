@@ -186,7 +186,7 @@ export function SevkiyatIsleri() {
       hucre: (r) => {
         const z = durumRozeti(r), e = listeEksigi(r);
         return (
-          <span className="tc-si-iki">
+          <span className="tc-si-iki tc-si-durum">
             <Rozet ton={z.ton} {...(z.cizgi ? { gorunum: 'cizgi' as const } : {})}>{z.ad}</Rozet>
             {r.arac !== null && <span className="tc-si-tur"><Simge ad="truck" boyut="k" />{r.arac.ad} · {r.arac.sira}. durak</span>}
             {r.tasima === 'firma' && r.durum !== 'tamamlandi' && <small>{tasimaAdi(r.tasima, r.yon)}</small>}

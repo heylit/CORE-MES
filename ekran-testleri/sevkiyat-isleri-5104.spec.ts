@@ -18,7 +18,7 @@ const cevap: SevkiyatIsleriCevabi = { satirlar: [
   satir(1, { ...HAZIR, anahtar: 'siparis:1', kaynak: 'siparis', emirNo: null, uretimEmriId: null, adet: '412.5' }),
   satir(2, { ...HAZIR, anahtar: 'siparis:2', kaynak: 'siparis', emirNo: null, uretimEmriId: null, adet: '1030' }),
   satir(3, { ...HAZIR, anahtar: 'siparis:3', kaynak: 'siparis', emirNo: null, uretimEmriId: null, adet: '12345.75', birim: 'kg' }),
-  satir(4, { adet: '1234567' }),
+  satir(4, { adet: '1234567', arac: { id: 2, ad: 'ORN Uzun Adlı Kamyonet 06', plaka: null, sira: 12, onayli: false } }),
   // 5158: uzun iş emri numarası telefonda kartı taşırmaz.
   satir(5, { emirNo: 'ORN-UE-2026-000123/12-PARTI-UZUN-NUMARA', kaynak: 'fason', opNo: 40, adim: 'Isıl işlem ve taşlama', asama: 'depoda', durum: 'onayli' }),
   satir(6, { asama: 'tamamlandi', durum: 'yuklendi', aractaKaldi: true, depo: { kisiAd: 'ORN Depo Görevlisi', zaman: '2026-12-01T08:20:00+03:00', kabulAdet: null }, arac: null, yapilamadi: { sayi: 1, not: 'ORN kapalıydı' } }),
@@ -46,10 +46,24 @@ for (const yazi of [100, 130]) {
     await tablo.getByRole('button', { name: /^Aç: / }).first().click();
     await expect(page.getByRole('list', { name: 'İşin yolu' })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'ayrıntı açıkken yatay taşma').toBeLessThanOrEqual(0);
-    expect(await kutusundanTasanlar(page, '.tc-si-iki, .tc-si-eylem, .tc-si-ayrinti, .tc-si-ayrinti section, .tc-si-suzgec > *'), 'kutusundan taşan').toEqual([]);
+    expect(await kutusundanTasanlar(page, '.tc-si-iki, .tc-si-durum *, .tc-si-eylem, .tc-si-ayrinti, .tc-si-ayrinti section, .tc-si-suzgec > *'), 'kutusundan taşan').toEqual([]);
     // Komşu sütunun üstüne binen uzun yazı belge ölçüsünde görünmez.
     expect(await page.locator('.tc-si-ayrinti section').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), 'ayrıntıda taşan bölüm').toEqual([]);
     expect(ag.hatalar).toEqual([]);
+  });
+}
+
+for (const yazi of [100, 130]) {
+  test(`bütün işlem düğmeleri ve üç nokta menüleri tablo kaydırmadan görünür (yazı %${String(yazi)})`, async ({ page, ac }) => {
+    if (yazi === 130) await yazi130(page);
+    await ac('/sevkiyat/tum-isler');
+    const dugmeler = page.getByRole('table', { name: 'Sevkiyat işleri' }).locator('.tc-si-eylem button');
+    await expect(page.getByRole('button', { name: /: diğer işlemler$/ }).first()).toBeAttached();
+    for (const dugme of await dugmeler.all()) {
+      await dugme.scrollIntoViewIfNeeded();
+      const kesik = await dugme.evaluate((d) => { const k = d.closest('.tc-tablo-kap')!; k.scrollLeft = 0; const b = d.getBoundingClientRect(), s = k.getBoundingClientRect(); return Math.round(Math.max(0, b.right - s.right, s.left - b.left)); });
+      expect(kesik, await dugme.evaluate((d) => d.getAttribute('aria-label') ?? d.textContent)).toBe(0);
+    }
   });
 }
 

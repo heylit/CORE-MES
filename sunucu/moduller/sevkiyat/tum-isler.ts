@@ -252,10 +252,10 @@ async function siparisKalanlari(db: Db, kalemler: readonly SevkEdilecekKalem[]):
   return kalemler.flatMap((k) => sevkKalanlari(k, acilan.get(k.siparisSatiriId) ?? []).map((a) => ({ k, a })));
 }
 
-export async function tumIsler(db: Db, aralik: { baslangic: string; bitis: string }, yukluDonen = false): Promise<TumIsSatiri[]> {
+export async function tumIsler(db: Db, aralik: { baslangic: string; bitis: string }, teslimsiz = false): Promise<TumIsSatiri[]> {
   if (aralik.bitis < aralik.baslangic) throw dogrulama('Bitiş başlangıçtan önce olamaz.', 'bitis');
   const fasonlar = await fasonIsEmirleri(db);
-  const kalemler = await sorgu.tumIsKalemleri(db, aralik, yukluDonen);
+  const kalemler = await sorgu.tumIsKalemleri(db, aralik, teslimsiz);
   const kapsanan = await gonderimleKapsananAlimlar(db, kalemler);
   return [...await kalemSatirlari(db, kalemler.filter((k) => !kapsanan.has(k.id)), fasonlar), ...await adaylar(db, aralik.bitis, fasonlar)];
 }

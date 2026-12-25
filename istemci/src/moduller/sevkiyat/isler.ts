@@ -41,8 +41,8 @@ export const paletMetni = (r: SevkiyatIsi): string | null => (r.palet === null ?
 export const noktasiz = (r: SevkiyatIsi): boolean => !bitti(r) && r.firmaId !== null && r.noktaId === null && r.yer === null && r.tasima !== 'firma';
 
 export const adayMi = (r: SevkiyatIsi): boolean => r.asama === 'hazir' || r.asama === 'hazir-degil';
-// Araçta kalan yük bitmiş sayılmaz: depodan çıktı ama firmaya varmadı.
-export const bitti = (r: SevkiyatIsi): boolean => r.asama === 'tamamlandi' && !r.aractaKaldi;
+// Yüklü iş bitmiş sayılmaz: depodan çıktı ama teslimi yazılmadı.
+export const bitti = (r: SevkiyatIsi): boolean => r.durum === 'tamamlandi';
 // Anın tesis günü; UTC metni kesilirse gece yarısından sonraki üç saat dünün işi görünür.
 const tesisGunu = (iso: string): string => tarihSaatMetni(iso).slice(0, 10).split('.').reverse().join('-');
 // Satırın günü: işin günü, yoksa kaynağın hazır olma ya da istenen günü; kapanmışta depo günü. Hiçbiri yoksa tarihsiz.
@@ -74,7 +74,7 @@ export function cipte(r: SevkiyatIsi, cip: GunCipi, bugun: string, aralik: reado
     case 'yarin': return g === gunKaydir(bugun, 1);
     // 4827: tamamlanmış sevkte de görünür, hata çoğunlukla ondadır.
     case 'fazla': return r.fazla?.durum === 'acik';
-    case 'hepsi': return g === null || (g >= aralik[0] && g <= aralik[1]) || geciktiMi(r, bugun) || r.asama === 'hazir' || r.asama === 'depoda' || r.aractaKaldi;
+    case 'hepsi': return g === null || (g >= aralik[0] && g <= aralik[1]) || geciktiMi(r, bugun) || r.asama === 'hazir' || r.asama === 'depoda' || r.durum === 'yuklendi';
   }
 }
 // Çipin sayısı açık işlerdir; biten iş listede görünür ama yapılacak iş sayılmaz.
