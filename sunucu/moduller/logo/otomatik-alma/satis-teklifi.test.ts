@@ -185,7 +185,7 @@ describe('4422 D4: Logo satış teklifi otomatik alma, sahte köprüyle (gerçek
     const satirlar = await ortam.sahip.sorgu<{ id: number }>('SELECT id FROM siparisler_teklif_satiri WHERE teklif_id = $1 ORDER BY sira', [a.core_id]);
     await ortam.vt.tx((db) => surumVer(db, yonetici, a.core_id!, {
       surum: t!.surum, fiyatlar: satirlar.map((x) => ({ satirId: x.id, birimFiyat: '30' })), iskontoOrani: '0', kdvOrani: '20', teslimGun: null,
-      odemeKosulu: null, gecerlilik: null, aciklama: null, terminTarihi: null, planTaslagi: null,
+      odemeKosulu: null, gecerlilik: null, aciklama: null, terminTarihi: null, gerekce: null, planTaslagi: null,
     }));
     const siralar = await ortam.sahip.sorgu<{ surum_no: number; durum: string }>(
       "SELECT surum_no, durum FROM siparisler_logo_gonderim WHERE tur = 'teklif' AND teklif_id = $1 ORDER BY surum_no", [a.core_id]);
@@ -299,5 +299,15 @@ describe('4422 D4: Logo satış teklifi otomatik alma, sahte köprüyle (gerçek
     assert.deepEqual([b?.durum, b?.core_no], ['alindi', tamam.coreNo]);
     const t = await ortam.sahip.tek<{ durum: string }>('SELECT durum FROM siparisler_teklif WHERE id = $1', [tamam.coreId]);
     assert.equal(t?.durum, 'verildi');
+  });
+
+  test('TK-8 (4935) bedelsiz kalemli Logo teklifi gerekçe sorulmadan alınır; fiyat 0 kalır', async () => {
+    ekle(701, 'ORN-TK-B1', [kalem(7011, kartKodu, { amount: 7, price: 0, total: 0 })]);
+    await tur(acanId, sonra(400));
+    const a = await ayna(701);
+    assert.equal(a?.durum, 'alindi', JSON.stringify(a));
+    const f = await ortam.sahip.tek<{ fiyat: string }>(
+      'SELECT f.birim_fiyat::text AS fiyat FROM siparisler_teklif_satiri s JOIN siparisler_teklif_fiyati f ON f.satir_id = s.id WHERE s.teklif_id = $1', [a.core_id]);
+    assert.equal(Number(f?.fiyat), 0);
   });
 });

@@ -100,6 +100,34 @@ describe('3829 Satış RFQ', () => {
     expect(await screen.findByRole('heading', { name: /RFQ-2026-001/ })).toBeTruthy();
   });
 
+  it('yeni RFQ: aynı müşterinin aynı numaralı RFQ\'su söylenir, başka müşterininki ve iptal edilen söylenmez; kayıt durmaz', async () => {
+    const satir = (id: number, no: string, ek: Partial<RfqAyrintisi> = {}) => ({ ...RFQ, id, no, ...ek });
+    const satirlar = [satir(41, 'RFQ-2026-001'), satir(42, 'RFQ-2026-002', { firmaId: 8 }), satir(43, 'RFQ-2026-003', { durum: 'iptal' }), satir(44, 'RFQ-2026-004', { musteriRfqNo: 'ORN-MRFQ-771' })];
+    const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'GET' && yol.startsWith('/siparisler/rfq?ara=') ? json(200, { satirlar, sayfa: 1, sayfaBoyu: 50, toplam: 4 })
+      : yontem === 'POST' && yol === '/siparisler/rfq/ekle' ? json(200, RFQ) : undefined));
+    ac('/siparisler/rfq?yeni=1');
+    await screen.findByRole('form', { name: 'RFQ' });
+    fireEvent.change(screen.getByLabelText(/^Müşteri RFQ no/), { target: { value: 'orn-mrfq-77 ' } });
+    await musteriSec();
+    const uyari = (await screen.findByText("Bu müşterinin aynı numaralı RFQ'su var.")).closest<HTMLElement>('[role="status"]')!;
+    expect(within(uyari).getAllByRole('link').map((b) => [b.textContent, b.getAttribute('href')])).toEqual([['RFQ-2026-001', '/siparisler/rfq/41']]);
+    fireEvent.change(screen.getByLabelText(/^Konu/), { target: { value: 'Deneme braket ailesi' } });
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 tanım/), { target: { value: 'Deneme Mil 20mm' } });
+    fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: "RFQ'yu aç" }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+  });
+
+  it('yeni RFQ: geçmiş tarih yazılınca alanın altında söylenir, ileri tarihte söylenmez', async () => {
+    sunucuKur(YAZAR);
+    ac('/siparisler/rfq?yeni=1');
+    await screen.findByRole('form', { name: 'RFQ' });
+    fireEvent.change(screen.getByLabelText(/^Teklif son tarihi/), { target: { value: '2099-01-10' } });
+    expect(screen.queryByText(/^Tarih geçmiş/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Teklif son tarihi/), { target: { value: '2020-01-10' } });
+    expect(screen.getAllByText(/^Tarih geçmiş/)).toHaveLength(1);
+  });
+
   it('4423: Yeni RFQ listenin sayfasında açılır, Vazgeç listeye döner; yazamayan ?yeni=1 ile de listeyi görür', async () => {
     sunucuKur(OKUYUCU);
     ac('/siparisler/rfq?yeni=1');
@@ -223,7 +251,7 @@ describe('4423 D4 RFQ formu düzeni', () => {
     expect(izgara).not.toBeNull();
     for (const ad of [/^Müşteri RFQ no/, /^Para birimi/, /^İlgili kişi/, /^Teklif son tarihi/]) expect(screen.getByLabelText(ad).closest('.tc-fizgara')).toBe(izgara);
     const kalemler = screen.getByRole('group', { name: 'Kalem' });
-    for (const b of ['Tanım ya da malzeme kartı', 'Miktar', 'Yıllık adet', 'Parti miktarı', 'Birim']) expect(within(kalemler).getAllByText(b)).toHaveLength(1);
+    for (const b of ['Malzeme kodu', 'Ad ya da tanım', 'Miktar', 'Yıllık adet', 'Parti miktarı', 'Birim']) expect(within(kalemler).getAllByText(b)).toHaveLength(1);
     fireEvent.click(within(kalemler).getByRole('button', { name: 'Kalem ekle' }));
     expect(within(kalemler).getAllByText('Yıllık adet')).toHaveLength(1);
     expect(screen.getByLabelText(/^Kalem 2 yıllık adet/)).toBeTruthy();

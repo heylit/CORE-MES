@@ -109,6 +109,7 @@ export function Firmalar() {
   });
   const [arama, aramaYaz] = useState(liste.suzgecler.ara);
   const [secili, seciliYaz] = useState<number | null>(null);
+  const [yeniAcilan, yeniAcilanYaz] = useState<number | null>(null);
   const [yeni, yeniYaz] = useState(false);
   const [baglanan, baglananYaz] = useState<number | null>(null);
   const [logoArama, logoAramaYaz] = useState<string | null>(null);
@@ -224,7 +225,7 @@ export function Firmalar() {
           </div>
         )}
       </Kart>
-      {secili !== null && <FirmaAyrinti id={secili} kapat={() => seciliYaz(null)} />}
+      {secili !== null && <FirmaAyrinti id={secili} yeniAcildi={secili === yeniAcilan} kapat={() => { yeniAcilanYaz(null); seciliYaz(null); }} />}
       {yazabilir && baglanan !== null && <LogoBaglaPenceresi id={baglanan} kapat={() => baglananYaz(null)} />}
       {yazabilir && logoArama !== null && (
         <LogoAramaPenceresi
@@ -241,7 +242,8 @@ export function Firmalar() {
           varsayilanTur={menu.tur ?? (menu.fason ? 'tedarikci' : 'musteri')}
           varsayilanFason={menu.fason === true}
           kapat={() => { yeniYaz(false); logodanYaz(null); }}
-          kaydedildi={(f) => { yeniYaz(false); logodanYaz(null); seciliYaz(f.id); }}
+          kaydedildi={(f) => { yeniYaz(false); logodanYaz(null); yeniAcilanYaz(f.id); seciliYaz(f.id); }}
+          varOlan={{ etiket: 'Kartı aç', yap: (f) => { yeniYaz(false); logodanYaz(null); seciliYaz(f.id); } }}
         />
       )}
     </section>

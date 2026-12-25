@@ -88,6 +88,9 @@ describe('Teklif kalem kümesi göçü (gerçek PostgreSQL)', () => {
     await copyFile(join(GOC_KLASORU, goc), join(klasor, goc));
     assert.deepEqual(await gocleriUygula(o().ayar, klasor, { sema: o().sema }), [goc]);
     assert.deepEqual(await dokum(), once);
+    // Bugünkü sorgular sonradan eklenen onay nedeni tablosunu da okur.
+    for (const ad of (await readdir(GOC_KLASORU)).filter((a) => a.endsWith('_siparisler_teklif_onay_nedeni.sql'))) await copyFile(join(GOC_KLASORU, ad), join(klasor, ad));
+    await gocleriUygula(o().ayar, klasor, { sema: o().sema });
     // %5 iskontoyla elle hesaplanan toplamlar: göçten önceki kayıt bugünkü sorgularla aynı tutarı ve Logo satırlarını verir.
     const [ikiSurumlu, tekSurumlu, logo] = await o().vt.tx(async (db) => [await teklifSurumleri(db, surumlu), await teklifSurumleri(db, donmus), await logoTeklifSatirlari(db, surumlu, 2)]);
     assert.deepEqual([...ikiSurumlu, ...tekSurumlu].map((v) => [v.surum_no, v.toplam]), [[1, '524.28'], [2, '470.25'], [1, '475.00']]);

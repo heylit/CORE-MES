@@ -3,7 +3,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { adimliEmirAyrintisi, emirDurumlari, emirlerinBirlesmisKollari, hataliKolKokleri } from '../../uretim-emirleri/disari.ts';
 import { durandanArtan } from '../artan-kurallar.ts';
-import { binde, bindenMetin, emirsizStatuPaylari, kolEksisiUstten, planaSayilirMi, sartliSatirPaylari, type EmirPayi } from '../kurallar.ts';
+import { binde, bindenMetin, emirsizStatuPaylari, kolEksisiUstten, planaSayilirMi, sartliSatirPaylari, type AileHakki, type EmirPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { BakiyeHam } from '../sorgular.ts';
@@ -63,9 +63,11 @@ export async function kullanilabilirRezervler<T extends Rezerv>(db: Db, rezervle
   const emirler = [...new Set(statulu.map((r) => r.uretimEmriId))];
   const kollar = await hataliKolKokleri(db, emirler);
   const kokler = new Map(kollar.map((x) => [x.emirId, x.kokEmirId]));
-  const kapali = await sorgular.emirlerinKullanilamayani(db, [...new Set(statulu.map((r) => r.malzemeId))], [...new Set([...emirler, ...kokler.values()])]);
+  // Ailenin öteki üyesinin reddi de okunur: karşıladığı üyenin değil, parçası eksik kalan üyenin ayrılanından düşer.
+  const kapali = await sorgular.emirlerinKullanilamayani(db, [...new Set(statulu.map((r) => r.malzemeId))], null);
   if (kapali.length === 0) return [...rezervler];
   const kapaliAdet = new Map(kapali.map((x) => [rezervAnahtari(x), binde(x.miktar)]));
+  await kendiParcasiDuraniKoru(db, kapali, kapaliAdet);
   const kalan = new Map(rezervler.map((r) => {
     const m = binde(r.miktar) - (r.statuId === null ? 0n : kapaliAdet.get(rezervAnahtari(r)) ?? 0n);
     return [r, m > 0n ? m : 0n] as const;
@@ -76,6 +78,39 @@ export async function kullanilabilirRezervler<T extends Rezerv>(db: Db, rezervle
     const m = kalan.get(r)!;
     return m > 0n ? [{ ...r, miktar: bindenMetin(m) }] : [];
   });
+}
+// 5116: kolun kendi adıyla taşınmış sağlam parçası onun ayrılanını karşılar; adına başka yerde yazılan red ondan değil, ailede sağlamı eksik kalan
+// üyeden (önce ana emir) düşer. Yoksa kol önündeki kendi parçasını sayamazdı. Düşülen toplam değişmez; karşılayacak üye yoksa kolda kalır.
+async function kendiParcasiDuraniKoru(db: Db, redler: readonly { malzemeId: number; statuId: number; uretimEmriId: number }[], kapali: Map<string, bigint>): Promise<void> {
+  const { uyeler, ustleri } = await emirAilesi(db, [...new Set(redler.map((x) => x.uretimEmriId))]);
+  const kollar = redler.filter((x) => ustleri(x.uretimEmriId).length > 0);
+  if (kollar.length === 0) return;
+  const malzemeler = [...new Set(kollar.map((x) => x.malzemeId))];
+  const hatalilar = new Set((await hataliKolKokleri(db, uyeler)).map((x) => x.emirId));
+  const duran = new Map<string, bigint>();
+  for (const n of await sorgular.emirlerinSatirNetleri(db, malzemeler, uyeler)) {
+    const [k, m] = [rezervAnahtari(n), binde(n.net)];
+    if (m > 0n && ustleri(n.uretimEmriId).length > 0) duran.set(k, (duran.get(k) ?? 0n) + m);
+  }
+  const ayrilanlar = new Map((await sorgular.rezerveler(db, malzemeler)).filter((r) => uyeler.includes(r.uretimEmriId)).map((r) => [rezervAnahtari(r), binde(r.miktar)]));
+  const kendi = (k: string): bigint => { const [a, d] = [ayrilanlar.get(k) ?? 0n, duran.get(k) ?? 0n]; return d < a ? d : a; };
+  for (const x of kollar) {
+    const k = rezervAnahtari(x);
+    if (hatalilar.has(x.uretimEmriId) || kendi(k) <= 0n) continue;
+    let fazla = kapali.get(k)! - ((ayrilanlar.get(k) ?? 0n) - kendi(k));
+    const kok = ustleri(x.uretimEmriId).at(-1)!;
+    const alacaklar = uyeler.filter((e) => e !== x.uretimEmriId && !hatalilar.has(e) && (e === kok || ustleri(e).at(-1) === kok)).sort((a, b) => Number(b === kok) - Number(a === kok) || a - b);
+    for (const e of alacaklar) {
+      if (fazla <= 0n) break;
+      const y = rezervAnahtari({ ...x, uretimEmriId: e });
+      const yer = (ayrilanlar.get(y) ?? 0n) - kendi(y) - (kapali.get(y) ?? 0n);
+      const m = yer < fazla ? yer : fazla;
+      if (m <= 0n) continue;
+      kapali.set(y, (kapali.get(y) ?? 0n) + m);
+      kapali.set(k, kapali.get(k)! - m);
+      fazla -= m;
+    }
+  }
 }
 // Hatalı ayrılan parçanın ayrılanı kola geçer, stoktaki hareketi ana emirde kalır. Reddedilmiş lottan ayrılıp karar bekleyen parçanın reddi
 // kolundur: ana emirden değil kolun ayrılanından düşülür. Yoksa ayıklanıp kabul edilen lotun parçası ana emirde eksik, kolda fazla görünür ve
@@ -351,25 +386,42 @@ export const emrinDuranEksisi = async (db: Db, malzemeId: number, statuId: numbe
 // 5092: bölünmüş işte bir emrin, ailenin (üstü, kolları, kardeşleri) duran parçasından alabileceği: kendi payı ve hiçbir üyeye düşmeyen artan.
 // Aile dışındaki boş parça buna girmez. Hatalı ayrılan parçanın kolunda reddin düşürdüğü ayrılan da kolundur: red ana emrindir, kararla serbest kalan
 // parça paylaşımda ana emre düşer; sayılmazsa kabul edilenin yerine red parça alınırdı. Bölünmemiş işte null.
-export async function aileSiniri(db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<bigint | null> {
+// kusurlu (5116): ailenin red ve karar bekleyen parçasından alabileceği: reddin onun ayrılanından düşürdüğü ve öteki üyelerin ayrılanı
+// çıkınca artan. Fazla sayan üye ötekinin reddini alsa, son sayan haklı üye eksik kalırdı.
+export async function aileSiniri(db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<AileHakki | null> {
   const { uyeler } = await emirAilesi(db, [uretimEmriId]);
   if (uyeler.length < 2) return null;
   const paylar = ((await emirPaylari(db, [malzemeId]))?.toplamlar ?? []).filter((x) => x.statuId === statuId && uyeler.includes(x.uretimEmriId));
   const kendi = await duranEksisi(db, paylar.find((x) => x.uretimEmriId === uretimEmriId));
-  const satirlar = new Map<string, bigint>();
+  const [satirlar, lotsuzlar] = [new Map<string, bigint>(), new Map<string, bigint>()];
   for (const n of await sorgular.emirlerinSatirNetleri(db, [malzemeId], uyeler)) {
-    if (n.statuId !== statuId || n.partiId === null) continue;
-    const k = [n.konumId, n.partiId].join(':');
-    satirlar.set(k, (satirlar.get(k) ?? 0n) + binde(n.net));
+    if (n.statuId !== statuId) continue;
+    const [hedef, k] = [n.partiId === null ? lotsuzlar : satirlar, [n.konumId, n.partiId].join(':')];
+    hedef.set(k, (hedef.get(k) ?? 0n) + binde(n.net));
   }
-  const artan = [...satirlar.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n) - paylar.reduce((t, x) => t + x.pay, 0n);
-  return (kendi === null ? 0n : kendi.pay - kendi.duranEksi) + await hataliKoldaDusen(db, malzemeId, statuId, uretimEmriId, uyeler) + (artan > 0n ? artan : 0n);
+  const topla = (l: ReadonlyMap<string, bigint>): bigint => [...l.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n);
+  const duran = topla(satirlar);
+  const artan = duran - paylar.reduce((t, x) => t + x.pay, 0n);
+  const { dusen, kusurlu, otekilerden } = await reddinDusurdugu(db, malzemeId, statuId, uretimEmriId, uyeler, duran + topla(lotsuzlar));
+  const hataliKolun = dusen > 0n && (await hataliKolKokleri(db, [uretimEmriId])).length > 0 ? dusen : 0n;
+  const kendiPayi = kendi === null ? 0n : kendi.pay - kendi.duranEksi;
+  const serbest = kendiPayi + (artan > 0n ? artan : 0n);
+  // Reddin düşürdüğü ayrılan hem kabul edilenden hem redden karşılanabilir, ama bir kez; ötekilerin red yüzünden düşen ayrılanı da artan değildir.
+  const birlikte = serbest + kusurlu;
+  const enCok = otekilerden === null || otekilerden > birlikte ? birlikte : otekilerden;
+  return { serbest: serbest + hataliKolun, kusurlu, toplam: enCok > kendiPayi + dusen ? enCok : kendiPayi + dusen };
 }
-async function hataliKoldaDusen(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, uyeler: readonly number[]): Promise<bigint> {
-  if ((await hataliKolKokleri(db, [uretimEmriId])).length === 0) return 0n;
+// dusen: reddin emrin ayrılanından düşürdüğü. otekilerden: duran sağlam ve red parçadan öteki üyelerin ayrılanı çıkınca kalan; red yoksa null.
+async function reddinDusurdugu(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, uyeler: readonly number[], serbestDuran: bigint): Promise<{ dusen: bigint; kusurlu: bigint; otekilerden: bigint | null }> {
+  const kusurlular = binde(await sorgular.birlikteKullanilamayan(db, malzemeId, statuId, uyeler));
+  if (kusurlular <= 0n) return { dusen: 0n, kusurlu: 0n, otekilerden: null };
   const kayitli = (await sorgular.rezerveler(db, [malzemeId])).filter((r) => r.statuId === statuId && uyeler.includes(r.uretimEmriId) && binde(r.miktar) > 0n);
-  const ayrilan = (l: readonly Rezerv[]): bigint => l.reduce((t, r) => (r.uretimEmriId === uretimEmriId ? t + binde(r.miktar) : t), 0n);
-  return ayrilan(kayitli) - ayrilan(await kullanilabilirRezervler(db, kayitli));
+  const kalan = await kullanilabilirRezervler(db, kayitli);
+  const ayrilan = (l: readonly Rezerv[], emir?: number): bigint => l.reduce((t, r) => (emir === undefined || r.uretimEmriId === emir ? t + binde(r.miktar) : t), 0n);
+  const dusen = ayrilan(kayitli, uretimEmriId) - ayrilan(kalan, uretimEmriId);
+  const otekilerden = serbestDuran + kusurlular - (ayrilan(kayitli) - ayrilan(kayitli, uretimEmriId));
+  const sinirli = kusurlular < otekilerden ? kusurlular : otekilerden;
+  return { dusen, kusurlu: sinirli > dusen ? sinirli : dusen, otekilerden };
 }
 // 4985: eksinin artan parçayı gizlediği lotsuz satırlarda, gizlenen de sayılınca açık emirlerin orada duran (yola çıkmamış) payı.
 export async function gizliSatirlarinAcikPayi(db: Db, malzemeler: readonly number[], gizliler: readonly GizliSatir[], defter: ArtanDefteri): Promise<(y: Pick<GizliSatir, 'malzemeId' | 'konumId' | 'statuId'>) => bigint> {

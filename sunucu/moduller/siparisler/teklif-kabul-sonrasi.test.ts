@@ -190,7 +190,7 @@ describe('3637 kabul edilmiş teklife yeni sürüm (gerçek PostgreSQL, gerçek 
     t = c.json<SiparisDonusumCevabi>().teklif;
     const siparisId = t.siparisId ?? 0;
     t = await komut(t, 'surum-ver', { fiyatlar: fiyatlar(t, '8', '16'), kdvOrani: '20', iskontoOrani: '5' });
-    t = await komut(t, 'kabul', { surumNo: 2 });
+    t = await komut(await komut(t, 'iskonto-onayla', {}), 'kabul', { surumNo: 2 });
     let s = (await oku(yonetici, `/siparisler/${siparisId}`)).json<SiparisAyrintisi>();
     assert.equal((await gonder(yonetici, `/siparisler/${siparisId}/onayla`, { surum: s.surum })).statusCode, 200);
     s = (await oku(yonetici, `/siparisler/${siparisId}`)).json<SiparisAyrintisi>();

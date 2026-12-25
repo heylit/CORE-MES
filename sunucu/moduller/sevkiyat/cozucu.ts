@@ -7,6 +7,9 @@ import {
   SEFER_BEDELI_KILOMETRE, SERBEST_HIZ, VARSAYILAN_MALIYET, YUKLEME_DAKIKA,
 } from './kurallar.ts';
 import type { Amac, AracTuru, GunTipi, IsTuru, MaliyetOranlari } from './kurallar.ts';
+import { sayiMetni } from '#paylasilan/sevkiyat-is.ts';
+import { aracYuku, BOS_YUK, durakPaletleri, seferYuku, type Yuk, type YukUgramasi } from '#paylasilan/sevk-yuku.ts';
+import type { DurakPaleti } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { enYakinDugum, saatMetni, sokakBaglantisiDakika, yogunluk } from './yol-agi.ts';
 import type { KenarAdimi, YolAgi } from './yol-agi.ts';
 
@@ -18,13 +21,16 @@ export interface CozucuIsi {
   alisNoktasi: string | null;
   // Teslimat ve al-bırakta yükün bırakıldığı nokta; alımda null (fabrika).
   birakisNoktasi: string | null;
-  kilogram: number; palet: number;
+  // Null: bilinmiyor; arama engel saymaz, sonuçta kaç kalemin bilinmediği söylenir.
+  kilogram: number | null; palet: number | null; durakPaleti?: DurakPaleti | null;
   // Noktada yükleme/boşaltma süresi; null ise noktanın kendi süresi.
   durakSuresiDakika: number | null;
   // Gün içi dakika aralıkları.
   alisPenceresi: [number, number] | null; birakisPenceresi: [number, number] | null;
   sabitArac: string | null;
 }
+
+interface AramaIsi extends CozucuIsi { aramaKilogrami: number; aramaPaleti: number }
 
 export interface CozucuAraci {
   anahtar: string; ad: string; tur: AracTuru; kapasiteKilogram: number; kapasitePalet: number;
@@ -57,14 +63,14 @@ export interface FiloDuragi {
   is: string | null; alis: boolean; nokta: string;
   varis: number; bekleme: number; baslama: number; ayrilis: number;
   // Ayrılırken araçtaki yük.
-  yukKilogram: number; yukPalet: number;
+  yukKilogram: number; yukPalet: number; bilinmeyenKilogram: number; bilinmeyenPalet: number;
   uyarilar: string[];
 }
 // baslangic: yüklemenin başı; cikis: fabrikadan ayrılış; noktalar: ardışık aynı nokta birleşik, durakSureleri onlarla hizalı.
-export interface Sefer { baslangic: number; cikis: number; bitis: number; noktalar: string[]; durakSureleri: number[]; yukKilogram: number; yukPalet: number }
+export interface Sefer { baslangic: number; cikis: number; bitis: number; noktalar: string[]; durakSureleri: number[]; yukKilogram: number; yukPalet: number; bilinmeyenKilogram: number; bilinmeyenPalet: number }
 export interface FiloRotasi {
   arac: string; cikis: number; donus: number; yuklemeDakika: number; bosaltmaDakika: number;
-  enCokKilogram: number; enCokPalet: number;
+  enCokKilogram: number; enCokPalet: number; bilinmeyenKilogram: number; bilinmeyenPalet: number;
   duraklar: FiloDuragi[]; surusDakika: number; beklemeDakika: number; kilometre: number;
   ayaklar: { kenarlar: KenarAdimi[]; metre: number }[];
   seferler: Sefer[];
@@ -253,7 +259,10 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
     const i = oncekiMatris.sira.get(s.anahtar); return i !== undefined && oncekiMatris.noktalar[i]!.boylam === s.boylam && oncekiMatris.noktalar[i]!.enlem === s.enlem;
   }) ? oncekiMatris : matrisKur(ag, siteler, secenek.gun);
   const siraNo = (a: string) => matris.sira.get(a)!, fabrikaSirasi = siraNo(fabrika.anahtar);
-  const isListesi = gecerli, aracListesi = araclar.slice();
+  // Aramada bilinmeyen yük 0 sayılır. Durağa bir kez girilen palet, kalemlerinin hepsi buradaysa ilkine yazılır; gerçek duraklara göre
+  // kesin yük ve uyarılar aşağıda, ayrintili'da kurulur.
+  const aramaPaletleri = durakPaletleri(gecerli);
+  const isListesi = gecerli.map((is, j): AramaIsi => ({ ...is, aramaKilogrami: is.kilogram ?? 0, aramaPaleti: aramaPaletleri[j] ?? 0 })), aracListesi = araclar.slice();
   const ziyaretler: Ziyaret[][] = isListesi.map((is, j) => (is.tur === 'teslimat' ? [{ is: j, alis: false, nokta: siraNo(is.birakisNoktasi!) }]
     : is.tur === 'alim' ? [{ is: j, alis: true, nokta: siraNo(is.alisNoktasi!) }]
     : [{ is: j, alis: true, nokta: siraNo(is.alisNoktasi!) }, { is: j, alis: false, nokta: siraNo(is.birakisNoktasi!) }]));
@@ -291,7 +300,7 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
       let seferSonu = i; while (seferSonu < ziyaretDizisi.length && ziyaretDizisi[seferSonu]!.is >= 0) seferSonu++; // [i, e) bir sefer
       if (++seferSayisi > EN_COK_SEFER) return { uygun: false, bedel: Infinity, bitis: 0, neden: 'musaitlik' };
       let yukKilogrami = 0, yukPaleti = 0, teslimatVar = false, alimVar = false, acikAktarma = 0;
-      for (let q = i; q < seferSonu; q++) { const is = isListesi[ziyaretDizisi[q]!.is]!; if (is.tur === 'teslimat') { yukKilogrami += is.kilogram; yukPaleti += is.palet; teslimatVar = true; } else if (is.tur === 'alim') alimVar = true; }
+      for (let q = i; q < seferSonu; q++) { const is = isListesi[ziyaretDizisi[q]!.is]!; if (is.tur === 'teslimat') { yukKilogrami += is.aramaKilogrami; yukPaleti += is.aramaPaleti; teslimatVar = true; } else if (is.tur === 'alim') alimVar = true; }
       if (yukKilogrami > a.kapasiteKilogram + 1e-6 || yukPaleti > a.kapasitePalet + 1e-6) return { uygun: false, bedel: Infinity, bitis: 0, neden: 'kapasite' };
       if (teslimatVar) t += YUKLEME_DAKIKA;
       for (let q = i; q < seferSonu; q++) {
@@ -304,8 +313,8 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
           ertelemePayi = Math.min(ertelemePayi, bekleme + zamanPenceresi[1] - t);
         }
         const ek = durakEki(v, bulunulanNokta, buradaGecen); buradaGecen = v.nokta === bulunulanNokta ? buradaGecen + ek : ek; t += ek;
-        if (v.alis) { yukKilogrami += is.kilogram; yukPaleti += is.palet; if (is.tur === 'aktarma') acikAktarma++; }
-        else if (is.tur !== 'alim') { yukKilogrami -= is.kilogram; yukPaleti -= is.palet; if (is.tur === 'aktarma') acikAktarma--; }
+        if (v.alis) { yukKilogrami += is.aramaKilogrami; yukPaleti += is.aramaPaleti; if (is.tur === 'aktarma') acikAktarma++; }
+        else if (is.tur !== 'alim') { yukKilogrami -= is.aramaKilogrami; yukPaleti -= is.aramaPaleti; if (is.tur === 'aktarma') acikAktarma--; }
         if (yukKilogrami > a.kapasiteKilogram + 1e-6 || yukPaleti > a.kapasitePalet + 1e-6) return { uygun: false, bedel: Infinity, bitis: 0, neden: 'kapasite' };
         bulunulanNokta = v.nokta;
       }
@@ -343,16 +352,18 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
 
   // İhlalde durmayan değerlendirme: elle dizilmiş rotanın çizelgesi ve uyarıları.
   const ayrintili = (a: CozucuAraci, ziyaretDizisi: Ziyaret[], cikis: number) => {
-    const duraklar: FiloDuragi[] = [], seferler: Sefer[] = [], uyarilar: string[] = [];
+    const duraklar: FiloDuragi[] = [], seferler: Sefer[] = [], uyarilar: string[] = [], tumUgramalar: YukUgramasi[][] = [];
     let t = cikis, bulunulanNokta = fabrikaSirasi, buradaGecen = 0, i = 0, seferSayisi = 0;
     while (i < ziyaretDizisi.length) {
       let seferSonu = i; while (seferSonu < ziyaretDizisi.length && ziyaretDizisi[seferSonu]!.is >= 0) seferSonu++;
       seferSayisi++;
-      let yukKilogrami = 0, yukPaleti = 0, teslimatVar = false, alimVar = false;
-      for (let q = i; q < seferSonu; q++) { const is = isListesi[ziyaretDizisi[q]!.is]!; if (is.tur === 'teslimat') { yukKilogrami += is.kilogram; yukPaleti += is.palet; teslimatVar = true; } else if (is.tur === 'alim') alimVar = true; }
-      if (yukKilogrami > a.kapasiteKilogram + 1e-6 || yukPaleti > a.kapasitePalet + 1e-6) uyarilar.push(`${seferSayisi}. sefer yüklemesi kapasiteyi aşıyor: ${yukKilogrami}/${a.kapasiteKilogram} kg, ${yukPaleti}/${a.kapasitePalet} palet`);
-      if (teslimatVar) { t += YUKLEME_DAKIKA; if (i > 0 && duraklar.length) { const r = duraklar[duraklar.length - 1]!; r.ayrilis = t; r.yukKilogram = yukKilogrami; r.yukPalet = yukPaleti; } }
-      const seferBasi = t - (teslimatVar ? YUKLEME_DAKIKA : 0), ilkKg = yukKilogrami, ilkPalet = yukPaleti, sira: string[] = [], sureler: number[] = [];
+      const isleri = ziyaretDizisi.slice(i, seferSonu).map((v) => isListesi[v.is]!), teslimatVar = isleri.some((is) => is.tur === 'teslimat'), alimVar = isleri.some((is) => is.tur === 'alim');
+      const ugramalar = ziyaretDizisi.slice(i, seferSonu).map((v, k): YukUgramasi => ({ ...isleri[k]!, alis: v.alis, noktaId: v.nokta })), yuk = seferYuku(ugramalar);
+      tumUgramalar.push(ugramalar);
+      const cikistaTasan = tasanYuk(a, yuk.cikista);
+      if (cikistaTasan) uyarilar.push(`${seferSayisi}. sefer yüklemesi kapasiteyi aşıyor: ${cikistaTasan}`);
+      if (teslimatVar) { t += YUKLEME_DAKIKA; if (i > 0 && duraklar.length) { const r = duraklar[duraklar.length - 1]!; r.ayrilis = t; Object.assign(r, durakYuku(yuk.cikista)); } }
+      const seferBasi = t - (teslimatVar ? YUKLEME_DAKIKA : 0), sira: string[] = [], sureler: number[] = [];
       const alinan = new Set<number>();
       for (let q = i; q < seferSonu; q++) {
         const v = ziyaretDizisi[q]!, is = isListesi[v.is]!, uyari: string[] = [];
@@ -361,24 +372,25 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
         if (zamanPenceresi) { if (t < zamanPenceresi[0]) { beklemeDakikasi = zamanPenceresi[0] - t; t = zamanPenceresi[0]; } else if (t > zamanPenceresi[1] + 0.01) uyari.push(`Geç kalıyor: ${saatMetni(t)} (pencere ${saatMetni(zamanPenceresi[0])}-${saatMetni(zamanPenceresi[1])})`); }
         const ek = durakEki(v, bulunulanNokta, buradaGecen); buradaGecen = v.nokta === bulunulanNokta ? buradaGecen + ek : ek;
         const baslama = t; t += ek;
-        if (v.alis) { yukKilogrami += is.kilogram; yukPaleti += is.palet; alinan.add(v.is); }
-        else if (is.tur !== 'alim') { yukKilogrami -= is.kilogram; yukPaleti -= is.palet; if (is.tur === 'aktarma' && !alinan.has(v.is)) uyari.push('Önce alınmalı: aynı seferde alış bırakıştan önce gelmeli'); }
+        if (v.alis) alinan.add(v.is);
+        else if (is.tur === 'aktarma' && !alinan.has(v.is)) uyari.push('Önce alınmalı: aynı seferde alış bırakıştan önce gelmeli');
         if (v.alis && is.tur === 'aktarma' && !ziyaretDizisi.slice(q + 1, seferSonu).some((x) => x.is === v.is && !x.alis)) uyari.push('Bırakış aynı seferde değil');
-        if (yukKilogrami > a.kapasiteKilogram + 1e-6 || yukPaleti > a.kapasitePalet + 1e-6) uyari.push(`Kapasite aşılıyor: araçta ${yukKilogrami}/${a.kapasiteKilogram} kg, ${yukPaleti}/${a.kapasitePalet} palet`);
-        duraklar.push({ is: is.anahtar, alis: v.alis, nokta: matris.noktalar[v.nokta]!.anahtar, varis, bekleme: beklemeDakikasi, baslama, ayrilis: t, yukKilogram: yukKilogrami, yukPalet: yukPaleti, uyarilar: uyari });
+        const kalanYuk = yuk.sonra[q - i]!, tasan = tasanYuk(a, kalanYuk);
+        if (tasan) uyari.push(`Kapasite aşılıyor: araçta ${tasan}`);
+        duraklar.push({ is: is.anahtar, alis: v.alis, nokta: matris.noktalar[v.nokta]!.anahtar, varis, bekleme: beklemeDakikasi, baslama, ayrilis: t, ...durakYuku(kalanYuk), uyarilar: uyari });
         const noktaAnahtari = matris.noktalar[v.nokta]!.anahtar;
         if (sira[sira.length - 1] !== noktaAnahtari) { sira.push(noktaAnahtari); sureler.push(ek); } else sureler[sureler.length - 1]! += ek;
         bulunulanNokta = v.nokta;
       }
       ayak(a, bulunulanNokta, fabrikaSirasi, t); t += ayakDakikasi; bulunulanNokta = fabrikaSirasi; const donus = t;
       if (alimVar) t += BOSALTMA_DAKIKA;
-      seferler.push({ baslangic: seferBasi, cikis: seferBasi + (teslimatVar ? YUKLEME_DAKIKA : 0), bitis: t, noktalar: sira, durakSureleri: sureler, yukKilogram: ilkKg, yukPalet: ilkPalet });
-      if (seferSonu < ziyaretDizisi.length) duraklar.push({ is: null, alis: false, nokta: fabrika.anahtar, varis: donus, bekleme: 0, baslama: donus, ayrilis: t, yukKilogram: 0, yukPalet: 0, uyarilar: [] });
+      seferler.push({ baslangic: seferBasi, cikis: seferBasi + (teslimatVar ? YUKLEME_DAKIKA : 0), bitis: t, noktalar: sira, durakSureleri: sureler, ...durakYuku(yuk.cikista) });
+      if (seferSonu < ziyaretDizisi.length) duraklar.push({ is: null, alis: false, nokta: fabrika.anahtar, varis: donus, bekleme: 0, baslama: donus, ayrilis: t, ...durakYuku(BOS_YUK), uyarilar: [] });
       i = seferSonu + 1;
     }
     if (seferSayisi > EN_COK_SEFER) uyarilar.push(`En çok ${EN_COK_SEFER} sefer yapılabilir (${seferSayisi})`);
     if (t > a.musaitBitis + 0.01) uyarilar.push(`Müsaitlik aşılıyor: dönüş ${saatMetni(t)}, araç ${saatMetni(a.musaitBitis)} saatine kadar müsait`);
-    return { duraklar, seferler, bitis: t, uyarilar };
+    return { duraklar, seferler, bitis: t, uyarilar, enCok: aracYuku(tumUgramalar) };
   };
 
   const CEZA = 100000;
@@ -522,8 +534,8 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
     if (ilkDeger.uygun) {
       for (let s = a.musaitBaslangic + 15; s <= a.musaitBitis; s += 15) { const d = degerlendir(a, vs, s); if (!d.uygun) continue; if (d.bitis - s < sure - 0.5) { sure = d.bitis - s; cikis = s; } }
     }
-    const { duraklar, seferler, bitis, uyarilar } = ayrintili(a, vs, cikis);
-    let t = seferler[0]!.baslangic + (seferler[0]!.yukKilogram + seferler[0]!.yukPalet > 0 ? YUKLEME_DAKIKA : 0), oncekiNokta = fabrikaSirasi, surus = 0, toplamKilometre = 0;
+    const { duraklar, seferler, bitis, uyarilar, enCok } = ayrintili(a, vs, cikis);
+    let t = seferler[0]!.cikis, oncekiNokta = fabrikaSirasi, surus = 0, toplamKilometre = 0;
     const ayaklar: FiloRotasi['ayaklar'] = [];
     [...vs.map((v) => v.nokta), fabrikaSirasi].forEach((nokta, i) => {
       ayak(a, oncekiNokta, nokta, t); const d = ayakDakikasi, tur = ayakYolTuru; surus += d;
@@ -534,8 +546,7 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
     rotalar.push({
       arac: a.anahtar, cikis, donus: bitis,
       yuklemeDakika: icindekiler.some((x) => x.tur === 'teslimat') ? YUKLEME_DAKIKA : 0, bosaltmaDakika: icindekiler.some((x) => x.tur === 'alim') ? BOSALTMA_DAKIKA : 0,
-      enCokKilogram: Math.max(...seferler.map((x) => x.yukKilogram), ...duraklar.map((d) => d.yukKilogram)),
-      enCokPalet: Math.max(...seferler.map((x) => x.yukPalet), ...duraklar.map((d) => d.yukPalet)),
+      enCokKilogram: enCok.kilogram, enCokPalet: enCok.palet, bilinmeyenKilogram: enCok.bilinmeyenKilogram, bilinmeyenPalet: enCok.bilinmeyenPalet,
       duraklar, surusDakika: surus, beklemeDakika: duraklar.reduce((x, d) => x + d.bekleme, 0), kilometre: toplamKilometre, ayaklar, seferler,
       uyarilar, kurallaraUygun: !uyarilar.length && duraklar.every((d) => !d.uyarilar.length), kesin: kesin[r]!,
       maliyet: rotaMaliyeti(oranOf(a), toplamKilometre, bitis - cikis), oranlar: oranOf(a),
@@ -546,7 +557,7 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
   for (const j of kip === 'degerlendir' ? [] : enIyi.atanamayan) {
     const is = isListesi[j]!, adaylar = is.sabitArac ? aracListesi.filter((t) => t.anahtar === is.sabitArac) : aracListesi;
     const nedenler = adaylar.map((a) => degerlendir(a, ziyaretler[j]!, a.musaitBaslangic).neden);
-    const sigar = adaylar.some((a) => is.kilogram <= a.kapasiteKilogram && is.palet <= a.kapasitePalet);
+    const sigar = adaylar.some((a) => is.aramaKilogrami <= a.kapasiteKilogram && is.aramaPaleti <= a.kapasitePalet);
     const neden = is.sabitArac && !adaylar.length ? 'Sabitlendiği araç pasif ya da yok'
       : !aracListesi.length ? 'Aktif araç yok'
       : !sigar ? (is.sabitArac ? 'Sabitlendiği aracın kapasitesi yetmiyor' : 'Hiçbir aracın kapasitesi yetmiyor')
@@ -562,7 +573,12 @@ export function filoPlani(ag: YolAgi, fabrika: CozucuNoktasi, noktalar: readonly
   };
 }
 
-function isZorlugu(is: CozucuIsi): number {
+const durakYuku = (y: Yuk) => ({ yukKilogram: y.kilogram, yukPalet: y.palet, bilinmeyenKilogram: y.bilinmeyenKilogram, bilinmeyenPalet: y.bilinmeyenPalet });
+// Uyarı yalnız bilinen kısımdan çıkar ve yalnız aşanı yazar; bilinmeyen kalem varsa sayı "en az" diye yazılır. Aşan yoksa boştur.
+const tasanYuk = (a: CozucuAraci, y: Yuk): string => [
+  { deger: y.kilogram, kapasite: a.kapasiteKilogram, bilinmeyen: y.bilinmeyenKilogram, birim: 'kg' }, { deger: y.palet, kapasite: a.kapasitePalet, bilinmeyen: y.bilinmeyenPalet, birim: 'palet' },
+].filter((o) => o.deger > o.kapasite + 1e-6).map((o) => `${o.bilinmeyen ? 'en az ' : ''}${sayiMetni(o.deger)} / ${sayiMetni(o.kapasite)} ${o.birim}`).join(', ');
+function isZorlugu(is: AramaIsi): number {
   const pencereDarligi = (x: [number, number] | null) => (x ? 600 - Math.min(600, x[1] - x[0]) : 0);
-  return is.kilogram / 50 + is.palet * 20 + pencereDarligi(is.alisPenceresi) + pencereDarligi(is.birakisPenceresi) + (is.tur === 'aktarma' ? 150 : 0);
+  return is.aramaKilogrami / 50 + is.aramaPaleti * 20 + pencereDarligi(is.alisPenceresi) + pencereDarligi(is.birakisPenceresi) + (is.tur === 'aktarma' ? 150 : 0);
 }

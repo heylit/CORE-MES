@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { LogoSeciciAramaCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { MalzemeSecenegi } from '#paylasilan/sozlesme/siparisler.ts';
@@ -39,7 +39,7 @@ function kur(islemler: string[]) {
 }
 function Deneme({ secildi }: { secildi: (k: SecilenKart | null) => void }) {
   const [deger, degerYaz] = useState<SecilenKart | null>(null);
-  return <KartArama etiket="Kart" deger={deger} degistir={(k) => { degerYaz(k); secildi(k); }} />;
+  return <KartArama etiket="Kart" deger={deger} degistir={(k) => { degerYaz(k); secildi(k); }} ilerle={() => undefined} />;
 }
 function ciz(secildi: (k: SecilenKart | null) => void = () => undefined) {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><Deneme secildi={secildi} /></BildirimSaglayici></QueryClientProvider>);
@@ -65,6 +65,23 @@ describe('4515 D5b sipariş kart araması Logo + Al', () => {
     await waitFor(() => { expect(secildi).toHaveBeenLastCalledWith(expect.objectContaining({ no: 77, kod: 'MM-ORN-00040', onayBekliyor: true })); });
     expect(istekler.some((i) => i.startsWith('POST') && i.endsWith('/al'))).toBe(true);
     expect(await screen.findByText(KART_ONAY_IPUCU)).toBeTruthy();
+  });
+
+  it('5044 T18: ok tuşu listenin sonunda "CORE\'a al"a geçer ve liste açık kalır; Escape kutuya döner', async () => {
+    kur(['siparisler.yaz', 'malzemeler.yaz']);
+    ciz();
+    const kutu = screen.getByRole('combobox', { name: /Kart/ });
+    act(() => { kutu.focus(); });
+    fireEvent.change(kutu, { target: { value: 'mil' } });
+    const al = await screen.findByRole('button', { name: "ORN-LG-1040 CORE'a al" }, { timeout: 3000 });
+    await screen.findByRole('option', { name: /MM-ORN-00005/ });
+    fireEvent.keyDown(kutu, { key: 'ArrowDown' });
+    fireEvent.keyDown(kutu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(al);
+    expect(al.isConnected).toBe(true);
+    fireEvent.keyDown(al, { key: 'Escape' });
+    expect(document.activeElement).toBe(kutu);
+    expect(screen.queryByRole('region', { name: "Logo'da" })).toBeNull();
   });
 
   it('malzeme yazamayan Logo kartını görür ama alamaz; CORE kartı seçilir', async () => {

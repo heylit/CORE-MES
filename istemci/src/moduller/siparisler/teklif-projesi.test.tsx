@@ -128,7 +128,7 @@ describe('4612 a: teklifte proje', () => {
     fireEvent.change(await screen.findByLabelText(/^Kalem 1 tanım/), { target: { value: 'ORN Mil' } });
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '5' } });
     const kalem = screen.getByLabelText(/^Kalem 1 proje/) as HTMLSelectElement;
-    expect(secenekMetinleri(kalem)).toEqual(['Teklifin projesi', 'Ayrı yeni proje', '26-ORN-001 · ORN set talebi', '26-ORN-003 · ORN diger is']);
+    expect(secenekMetinleri(kalem)).toEqual(['Aynı', 'Ayrı yeni proje', '26-ORN-001 · ORN set talebi', '26-ORN-003 · ORN diger is']);
     fireEvent.change(kalem, { target: { value: 'yeni' } });
     fireEvent.click(screen.getByRole('button', { name: 'Talebi aç' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));

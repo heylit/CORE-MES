@@ -131,16 +131,15 @@ export function sevkBagiHatasi(fatura: { firmaId: number | null; siparisId: numb
 
 // 302 a: satış formundaki sevk seçimi. Sevkiyat işi ürün satırı başına verir; iş bir kez, geldiği sırayla gösterilir, iptal edilen gösterilmez.
 // 4720: firmanın depodan aldığı kalem işsizdir; kendi kimliği ve adediyle ayrı satırdır.
-export interface SatisSevkiSatiri { isId: number | null; kalemId: number; tarih: string; belgeNo: string | null; durum: string; adet: string | null; iptal: boolean }
+export interface SatisSevkiSatiri { isId: number | null; kalemId: number; tarih: string; belgeNo: string | null; durum: string; adet: string | null; malzemeAd?: string | null; birim?: string | null; iptal: boolean }
 export function satisSevkleri(satirlar: readonly SatisSevkiSatiri[]):
-  { id: number | null; kalemId: number | null; tarih: string; belgeNo: string | null; durum: string; adet: string | null }[] {
+  { id: number | null; kalemId: number | null; tarih: string; belgeNo: string | null; durum: string; adet: string | null; malzemeAd: string | null; birim: string | null }[] {
   const gorulen = new Set<number>();
   const sonuc = [];
   for (const s of satirlar) {
     if (s.iptal || (s.isId !== null && gorulen.has(s.isId))) continue;
     if (s.isId !== null) gorulen.add(s.isId);
-    const isli = s.isId !== null;
-    sonuc.push({ id: s.isId, kalemId: isli ? null : s.kalemId, tarih: s.tarih, belgeNo: s.belgeNo, durum: s.durum, adet: isli ? null : s.adet });
+    sonuc.push({ id: s.isId, kalemId: s.isId === null ? s.kalemId : null, tarih: s.tarih, belgeNo: s.belgeNo, durum: s.durum, adet: s.adet, malzemeAd: s.malzemeAd ?? null, birim: s.birim ?? null });
   }
   return sonuc;
 }

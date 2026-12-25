@@ -3,6 +3,7 @@ import { secilenFirmaKodu } from './ayarlar.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
+import { TEKLIF_GEREKCESI_EN_COK } from '../teklif-uyarisi.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { PARA_BIRIMLERI } from './satin-alma.ts';
@@ -86,6 +87,8 @@ export const siparisSatiriGovdesi = z.object({
   ayriProje: z.boolean().optional(),
 });
 
+const satirListesi = <T extends z.ZodType>(satir: T) =>
+  z.array(satir).min(1, 'Siparişte en az bir satır olmalı.').max(SATIR_EN_COK, `Siparişte en çok ${SATIR_EN_COK} satır olabilir.`);
 const siparisAlanlari = {
   firmaId: z.number().int().positive(),
   // 3399 a: kendi firma kodumuz; yalnız açılışta okunur (boşsa varsayılan), numara bu kodla verilir, sonra değişmez.
@@ -103,7 +106,7 @@ const siparisAlanlari = {
   // 4612 a: siparişin projesi; seçilmezse müşteri projesi kendiliğinden açılır (tekliften dönüşte teklifin projesi sürer).
   projeId: z.number().int().positive().max(2147483647).nullable().optional(),
   projeAdi: istege(200).optional(),
-  satirlar: z.array(siparisSatiriGovdesi).min(1, 'Siparişte en az bir satır olmalı.').max(SATIR_EN_COK, `Siparişte en çok ${SATIR_EN_COK} satır olabilir.`),
+  satirlar: satirListesi(siparisSatiriGovdesi),
 };
 
 // SIP-07: termin sipariş tarihinden önce olamaz (başlık ve satır; veritabanında başlık kısıtı da var).
@@ -119,10 +122,15 @@ export const logodanSiparisGovdesi = z.object({ ...siparisAlanlari, termin: tari
 // Güncelleme tam kayıttır: satırlar bütün olarak yeniden yazılır (SIP-03: yalnız taslak).
 export const siparisGuncelleGovdesi = z.object({ ...siparisAlanlari, ...beklenenSurum }).refine(tarihSirasi, TARIH_SIRASI);
 // SIP-40 (3427-4 a): onaylı siparişte "Düzenle" yeni sürüm açar; gövde tam kayıttır, gerekçe zorunludur. Değişmeyecek alanlar
-// (müşteri, para birimi, sipariş tarihi, kalem, malzeme, miktar) sunucuda denetlenir.
+// (müşteri, para birimi, sipariş tarihi, kalem, malzeme) sunucuda denetlenir.
 export const REVIZYON_GEREKCESI_EN_AZ = 3;
+const revizyonMiktari = z.string().trim().regex(MIKTAR, 'Miktar en çok üç ondalıklı bir sayı olmalı (örnek: 12.5).')
+  .refine((v) => /[1-9]/.test(v), 'Adet 0 olamaz; siparişin tamamı istenmiyorsa siparişi iptal edin.');
 export const siparisRevizyonGovdesi = z.object({
   ...siparisAlanlari, ...beklenenSurum,
+  satirlar: satirListesi(siparisSatiriGovdesi.extend({ miktar: revizyonMiktari })),
+  // 4895: adet değişince sunucu yazmadan önce etkiyi döner (ONAY_GEREKLI, adetEtkisi); kişi onaylayınca aynı istek etkinin özetiyle gelir.
+  adetOnayi: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   gerekce: z.string().trim().min(REVIZYON_GEREKCESI_EN_AZ, 'Değişiklik gerekçesi zorunlu (en az 3 harf).').max(500, 'En çok 500 karakter.'),
 }).refine(tarihSirasi, TARIH_SIRASI);
 export const durumGovdesi = z.object({ ...beklenenSurum });
@@ -284,6 +292,23 @@ export const siparisRevizyonuSemasi = z.object({
 });
 export const siparisRevizyonlariCevabi = z.object({ revizyonlar: z.array(siparisRevizyonuSemasi) });
 
+// 4895: adet değişikliğinin kaydedilmeden önce sorulan etkisi. Adetler kartın birimindedir; tutar ve para birimi hiç yazılmaz (fiyatı
+// görmeyen de onaylar). ozet kararın özetidir: üretilen adet ve yeni emrin numarası girmez, yalnız karar değişince yeniden sorulur.
+export const ADET_ETKISI_ISLEMLERI = ['buyur', 'kuculur', 'iptal', 'yeni'] as const;
+export const adetEtkisiSemasi = z.object({
+  ozet: z.string(),
+  kalemler: z.array(z.object({
+    satirId: z.number().int(), sira: z.number().int(), malzemeKodu: z.string().nullable(), malzemeAdi: z.string().nullable(), birim: z.string().nullable(),
+    eski: z.number(), yeni: z.number(), sevkEdilen: z.number(),
+    emirler: z.array(z.object({
+      no: z.string().nullable(), tur: z.enum(EMIR_TURLERI), islem: z.enum(ADET_ETKISI_ISLEMLERI), eski: z.number().nullable(), yeni: z.number(), rota: z.string().nullable(),
+    })),
+    notlar: z.array(z.string()),
+  })),
+  uyarilar: z.array(z.string()),
+});
+export type AdetEtkisi = z.output<typeof adetEtkisiSemasi>;
+
 
 export type SiparisDurumu = z.output<typeof siparisDurumuSemasi>;
 export type SiparisEkleGovdesi = z.input<typeof siparisEkleGovdesi>;
@@ -321,6 +346,7 @@ export const iskontoSemasi = z.string().trim().regex(ISKONTO, 'İskonto 0 ile 99
 const YERLILIK = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 export const yerlilikSemasi = z.string().trim().regex(YERLILIK, 'Yerlilik oranı 0 ile 100 arasında, en çok iki ondalıklı olmalı.');
 
+const kalemMetni = (azami: number) => z.string().max(azami, `En çok ${azami} karakter.`).nullable().transform((m) => m?.trim() || null).optional();
 export const teklifSatiriGovdesi = z.object({
   // Kartı henüz açılmamış parça tanımla girilir; siparişe dönüşmeden kart bağlanır (TKL-06).
   malzemeNo: z.number().int().positive().nullish().transform((m) => m ?? null),
@@ -335,6 +361,10 @@ export const teklifSatiriGovdesi = z.object({
   // 4612 a: kalemin projesi; boşsa başlığın projesi. ayriProje kaleme ayrı yeni müşteri projesi açar (projeId yok sayılır).
   projeId: z.number().int().positive().nullable().optional(),
   ayriProje: z.boolean().optional(),
+  // 5044: kişinin yazdığı kalem açıklaması (kartınki değil) ve müşterinin parça kodu; ikisi birlikte sipariş kaleminin açıklamasına
+  // sığar. Alan hiç gelmezse kayıtlı değer kalır (dağıtımdan önce açılmış ekran silmesin); boş ya da null siler.
+  aciklama: kalemMetni(400),
+  musteriKodu: kalemMetni(60),
 });
 
 const teklifAlanlari = {
@@ -394,6 +424,8 @@ const surumKosullari = {
   aciklama: istege(1000),
   // 59-60 a: teklifteki termin günü. Plan taslağıyla verilen sürümde sunucu denemeden yazar; elle (plansız) sürümde buradan gelir.
   terminTarihi: tarihSemasi.nullish().transform((t) => t ?? null),
+  // Sıfır fiyat ya da geçmiş geçerlilikle verilen sürümde zorunlu (paylasilan/teklif-uyarisi.ts); gerekmeyen sürümde yazılmaz.
+  gerekce: istege(TEKLIF_GEREKCESI_EN_COK),
 };
 export const teklifSurumuGovdesi = z.object({
   ...beklenenSurum,
@@ -418,7 +450,7 @@ export const teklifNotGovdesi = z.object({
   ...beklenenSurum,
   not: z.string().trim().min(1, 'Not zorunlu.').max(500, 'En çok 500 karakter.'),
 });
-export const teklifKabulGovdesi = z.object({ ...beklenenSurum, surumNo: z.number().int().min(1).max(99) });
+export const teklifKabulGovdesi = z.object({ ...beklenenSurum, surumNo: z.number().int().min(1).max(99), gerekce: istege(TEKLIF_GEREKCESI_EN_COK) });
 // 3637: kabul edilen teklif sürümünün fiyatlarını siparişe uygular (onaylı siparişin yeni sürümü). `surum` teklifin, `siparisSurum` siparişin
 // okunan sürümüdür; ikisinden biri eskidiyse sunucu çakışma verir. Gerekçe siparişin sürüm gerekçesine teklif no ve sürümle birlikte yazılır.
 export const TEKLIF_UYGULAMA_GEREKCESI_EN_COK = 400;
@@ -501,6 +533,9 @@ export const teklifSatiriSemasi = z.object({
   siparisBirimi: z.object({ id: z.number().int(), ad: z.string(), katsayi: ondalikMetinSemasi, miktar: ondalikMetinSemasi }).nullable(),
   // 4612 a: kalemin projesi; 4612'den önceki teklifte null.
   proje: teklifProjeSecenegiSemasi.nullable().optional(),
+  // 5044: kalemde yazılan açıklama ve müşterinin parça kodu; yazılmadıysa null.
+  aciklama: z.string().nullable().optional(),
+  musteriKodu: z.string().nullable().optional(),
 });
 
 export const teklifSurumuSemasi = z.object({
@@ -525,6 +560,15 @@ export const teklifSurumuSemasi = z.object({
   // 291 a: eşiği aşan iskontoyu onaylayan ve anı; onay gerekmeyen ya da bekleyen sürümde null.
   iskontoOnaylayan: z.string().nullable(),
   iskontoOnayAni: zamanSemasi.nullable(),
+  // 4935 (SIP-5 a): sürüm onay istiyor mu ve iskontodan başka nedeni. Tutar iskonto öncesi, KDV hariç toplamdır. Para birimleri farklıysa kur teklifin,
+  // sinirKuru sınırın TL kurudur; null ise kayıtlı kur yoktur, kurEski ise tutar sınırı aşmaz ama kur eskidir. Fiyat görmeyene yalnız `gerekir` gider.
+  onay: z.object({
+    gerekir: z.boolean(), indirim: ondalikMetinSemasi.nullable(),
+    tutar: z.object({
+      tutar: ondalikMetinSemasi, sinir: ondalikMetinSemasi, paraBirimi: z.string(), kur: ondalikMetinSemasi.nullable(), sinirKuru: ondalikMetinSemasi.nullable(),
+      kurGunu: tarihSemasi.nullable(), kurEski: z.boolean(),
+    }).nullable(),
+  }),
 });
 
 export const teklifSemasi = z.object({
@@ -576,6 +620,7 @@ export type TeklifEkleGovdesi = z.input<typeof teklifEkleGovdesi>;
 export type TeklifEkleVerisi = z.output<typeof teklifEkleGovdesi>;
 export type TeklifGuncelleVerisi = z.output<typeof teklifGuncelleGovdesi>;
 export type TeklifSurumuVerisi = z.output<typeof teklifSurumuGovdesi>;
+export type TeklifDuzenleGovdesi = z.input<typeof teklifDuzenleGovdesi>;
 export type TeklifDuzenleVerisi = z.output<typeof teklifDuzenleGovdesi>;
 export type SiparisDonusumVerisi = z.output<typeof siparisDonusumGovdesi>;
 export type TeklifSiparisUygulaVerisi = z.output<typeof teklifSiparisUygulaGovdesi>;
@@ -594,6 +639,9 @@ export const teklifSurumuCevapSemasi = teklifSurumuSemasi.extend({
   toplam: fiyat,
 });
 export const teklifAyrintiCevabi = teklifAyrintiSemasi.extend({ surumler: z.array(teklifSurumuCevapSemasi) });
+// 4935: sürüm verirken gösterilen tutar sınırı; girilmemişse tutar null.
+export const teklifOnaySiniriCevabi = z.object({ tutar: ondalikMetinSemasi.nullable(), paraBirimi: z.string() });
+export type TeklifOnaySiniriCevabi = z.output<typeof teklifOnaySiniriCevabi>;
 export const siparisDonusumCevabi = z.object({ teklif: teklifAyrintiCevabi, siparisId: z.number().int() });
 export type SiparisDonusumCevabi = z.output<typeof siparisDonusumCevabi>;
 export type TeklifSurumuCevabi = z.output<typeof teklifSurumuCevapSemasi>;

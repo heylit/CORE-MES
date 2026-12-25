@@ -121,7 +121,7 @@ const ELLE_TANIMLI_TURLER = {
   'malzemeler.kart-onaylandi': { baslik: 'Malzeme kartın onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.siparis-onaylandi': { baslik: 'Açtığın sipariş onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.siparis-iptal-edildi': { baslik: 'Açtığın sipariş iptal edildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true } },
-  'siparisler.iskonto-onaylandi': { baslik: 'Teklif iskontosu onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
+  'siparisler.iskonto-onaylandi': { baslik: 'Teklif onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.termin-onaylandi': { baslik: 'Teklif termini onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
   'ik.izin-onaylandi': { baslik: 'İzin talebin onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/ik-islemlerim/izinlerim', varsayilan: { mesaj: false, eposta: true } },
   'ik.izin-reddedildi': { baslik: 'İzin talebin reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/ik-islemlerim/izinlerim', varsayilan: { mesaj: false, eposta: true } },
@@ -136,9 +136,9 @@ const ELLE_TANIMLI_TURLER = {
   'siparisler.teklif-siparise-dondu': {
     baslik: 'Satış teklifi siparişe dönüştü', onem: 'bilgi', alanIslemler: ['siparisler.yaz'], yol: '/siparisler', varsayilan: { mesaj: false, eposta: false },
   },
-  // 291 a: %10 üstü iskontolu teklif sürümü müdür onayını bekler.
+  // 291 a, 4935: %10 üstü iskontolu ya da indirimli, tutar sınırını aşan teklif sürümü müdür onayını bekler.
   'siparisler.iskonto-onay-bekliyor': {
-    baslik: 'Teklif iskonto onayı bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['siparisler.iskonto-onayla'], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true },
+    baslik: 'Teklif onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['siparisler.iskonto-onayla'], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true },
   },
   // 63 b: istenen termini başka siparişi geciktiren satış taslağı termin onayını bekler; bildirim onay yetkilisine gider (871).
   'siparisler.termin-onay-bekliyor': {
@@ -315,9 +315,18 @@ const ELLE_TANIMLI_TURLER = {
   'uretim-emirleri.fason-gidis-duzeltildi': {
     baslik: 'Fason gidişi düzeltildi', onem: 'uyari', alanIslemler: ['sevkiyat.is-yaz'], yol: '/sevkiyat', varsayilan: { mesaj: false, eposta: false },
   },
+  // 4935 (SVK-6 a): mal kontrol listesi doldurulmadan ya da eksik doldurularak gitti; kaliteye, aynı durağın ya da firmanın aldığı malın
+  // tamamı için bir kez. Eksik sonradan tamamlanınca kapanır.
+  'sevkiyat.kontrol-listesi-eksik': {
+    baslik: 'Sevkiyat kontrol listesi eksik', onem: 'uyari', alanIslemler: ['kalite-merkezi.yaz'], yol: '/sevkiyat/tum-isler', varsayilan: { mesaj: false, eposta: false },
+  },
   // 4686: üretim emri açıldı; planlamaya, emir başına bir kez. Açan kendisi almaz.
   'uretim-emirleri.emir-acildi': {
     baslik: 'Üretim emri açıldı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4895: siparişin adedi değişti; emir büyüdü, küçüldü, açıldı, iptal oldu ya da fazlası kaldı. Sürüm başına tek haber; fiyat yazmaz.
+  'uretim-emirleri.siparis-adedi-degisti': {
+    baslik: 'Sipariş adedi değişti', onem: 'uyari', alanIslemler: ['uretim-emirleri.duzenle'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
   },
   'uretim-emirleri.emir-tamamlandi': {
     baslik: 'Üretim emri tamamlandı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { LogoCariAramaCevabi, LogoCariSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import type { BenzerFirma, LogoCariAramaCevabi, LogoCariSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { BildirimSaglayici, firmaLogoParcalariniKur, useFirmaLogoSecimi, type AlinanFirma } from '../../ortak/arayuz/index.ts';
 import { FIRMA_LOGO_PARCALARI } from './disari.ts';
 import { LOGO_KAPALI_ILETISI, oneriTuru, YETKI_ILETISI } from './FirmaLogoParcalari.tsx';
@@ -19,7 +19,7 @@ const ESLESEN = cari(2, '120.ORN.02', { eslesme: { firmaId: 9, kod: 'ORN-MUS-09'
 const ALINAMAZ = cari(3, '120.ORN.03', { alinamaz: 'Kod sığmıyor.' });
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-function sunucu(islemler: string[], arama: LogoCariAramaCevabi) {
+function sunucu(islemler: string[], arama: LogoCariAramaCevabi, benzerFirmalar: BenzerFirma[] = []) {
   const yollar: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, s?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -27,6 +27,7 @@ function sunucu(islemler: string[], arama: LogoCariAramaCevabi) {
     if (yol === '/oturum') return json(200, { kullanici: { id: 3, ad: 'ORN', islemler } });
     if (yol.startsWith('/musteri-tedarikci/logo-cari/ara?')) return json(200, arama);
     if (s?.method === 'POST' && yol === '/musteri-tedarikci/logo-cari/al') {
+      if (benzerFirmalar.length > 0) return json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Bu adla kayıtlı firma var.', ayrinti: { benzerFirmalar } });
       return json(200, { firma: { id: 41, kod: '120.ORN.01', ad: 'ORN 120.ORN.01', tur: 'ikisi', surum: 1 } });
     }
     return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
@@ -62,6 +63,23 @@ describe('4515 D4 firma aramasının Logo parçası', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(alindi).toHaveBeenCalledWith({ id: 41, kod: '120.ORN.01', ad: 'ORN 120.ORN.01' }));
     expect(yollar).toContain('POST /musteri-tedarikci/logo-cari/al');
+  });
+
+  it('4935 MUS-1: aynı adlı kart varsa yalnız aramaya uyan ve aktif olan seçilebilir; seçilince yeni kart açılmaz', async () => {
+    const yollar = sunucu(['musteri-tedarikci.yaz'], { durum: 'tamam', ileti: null, cariler: [YENI] }, [
+      { id: 7, kod: 'M-7', ad: 'ORN A', tur: 'musteri', vergiNo: null, il: null, aktif: true },
+      { id: 8, kod: 'M-8', ad: 'ORN B', tur: 'tedarikci', vergiNo: null, il: null, aktif: true },
+      { id: 9, kod: 'M-9', ad: 'ORN C', tur: 'musteri', vergiNo: null, il: null, aktif: false },
+    ]);
+    const alindi = vi.fn();
+    ciz('ORN', alindi);
+    fireEvent.click(await screen.findByRole('button', { name: 'Al 120.ORN.01' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }));
+    const secilebilen = await screen.findAllByRole('button', { name: /: Bunu seç$/ });
+    expect(secilebilen.map((d) => d.getAttribute('aria-label'))).toEqual(['ORN A: Bunu seç']);
+    fireEvent.click(secilebilen[0]!);
+    await waitFor(() => expect(alindi).toHaveBeenCalledWith({ id: 7, kod: 'M-7', ad: 'ORN A' }));
+    expect(yollar.filter((y) => y.startsWith('POST'))).toHaveLength(1);
   });
 
   it('firma yazamayan kişide Logo aranmaz, ileti yazılır', async () => {

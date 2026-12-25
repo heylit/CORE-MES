@@ -107,7 +107,7 @@ const FORM_VERISI = {
 } satisfies TeklifFormuVerisiCevabi;
 const SURUM = {
   surumNo: 1, iskontoOrani: '0.00', teslimGun: 14, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2026-11-01', aciklama: null, olusturma: '2026-10-02T09:00:00+03:00',
-  fiyatlar: [{ satirId: 11, birimFiyat: '10.0000', iskontoluFiyat: '10.0000', tutar: '20.00', birimFiyati: null }], toplam: '20.00', iskontoOnaylayan: null, iskontoOnayAni: null,
+  fiyatlar: [{ satirId: 11, birimFiyat: '10.0000', iskontoluFiyat: '10.0000', tutar: '20.00', birimFiyati: null }], toplam: '20.00', iskontoOnaylayan: null, iskontoOnayAni: null, onay: { gerekir: false, indirim: null, tutar: null },
   kdvOrani: null, kdvTutari: null, genelToplam: null,
 };
 const TEKLIF = {

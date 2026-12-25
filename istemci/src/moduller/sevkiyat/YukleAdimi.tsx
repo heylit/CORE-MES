@@ -1,17 +1,21 @@
 // Sevkiyatın 4. adımı, Yükle (3348 a): onaylı planın araçları sırasıyla; her durakta kalemin depo durumu, son çıkış ve irsaliye no.
 // Kalem plan onayıyla depoya düşer (ayrı "Sevk et" yoktur). Çıkış stok ucudur (stok.cikis); kabul mal kabul ekranında açılır.
-// İrsaliye no durak (iş) başınadır; Logo satış irsaliyesi okunurken bu numarayla eşleşir (3345).
+// 4935: aynı adrese art arda giden işler tek duraktır; aynı firmanın aynı türdeki malı tek irsaliye no alır. Logo satış irsaliyesi okunurken
+// bu numarayla eşleşir (3345).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Arac, GunPlaniCevabi, Is, Nokta, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { KontrolListesiCevabi } from '#paylasilan/sozlesme/sevkiyat-kontrol.ts';
+import type { GunPlaniCevabi, Is, Nokta, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Girdi, Pencere, Rozet, Simge, useBildirim, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { isBasligi } from './BekleyenIsler.tsx';
-import { miktarMetni, sayiMetni } from './bicim.ts';
+import { durakYukMetinleri, miktarMetni } from './bicim.ts';
+import { aracYukleri, durakBasligi, durakIrsaliyeleri, durakKalemleri, duzeltilecekIsler, isAdi, oncekiMetni, type Durak, type Irsaliye, type IsKalemleri } from './duraklar.ts';
+import { durakListesi, listeRozeti, useGunKontrolu, type DurakListesi } from './kontrol-listesi.ts';
+import { KontrolPenceresi } from './KontrolListesi.tsx';
 import { LogoIrsaliyeAciklamasi, LogoIrsaliyeRozeti, logoIrsaliyeSatiri } from './LogoIrsaliyeDurumu.tsx';
 import { SoforKimligiAlani } from './SoforKimligiAlani.tsx';
-import { kabulYolu, useDepoCikisi, useIsKomutu, useLogoIrsaliyeDurumu } from './veri.ts';
+import { kabulYolu, useDepoCikisi, useIrsaliyeNolari, useLogoIrsaliyeDurumu } from './veri.ts';
 
 export interface YukDurumu { ton: RozetTonu; metin: string; cikis: TumIsSatiri | null; kabul: TumIsSatiri | null; bitti: boolean }
 
@@ -29,17 +33,18 @@ export function yukDurumu(kalemler: readonly TumIsSatiri[] | undefined): YukDuru
     : { ton: 'pasif', metin: 'Depoda', cikis, kabul, bitti: false };
 }
 
-// Aracın yükleme özeti: çıkış bekleyen, kalemi hazır olmayan ve irsaliye no'su eksik durak ayrı sayılır (Arayüz ön bakışı, 3348).
+// Aracın yükleme özeti: çıkış bekleyen, kalemi hazır olmayan durak ve numarası eksik irsaliye ayrı sayılır (Arayüz ön bakışı, 3348).
 // Hazır olmayan durak da sayılır: yoksa araç "Yola hazır" derken durağın kalemi "Hazır değil" görünürdü.
-export function aracOzeti(isler: readonly Is[], kalemler: ReadonlyMap<number, TumIsSatiri[]>): { cikis: number; hazirDegil: number; irsaliye: number } {
-  let cikis = 0, hazirDegil = 0, irsaliye = 0;
-  for (const is of isler) {
-    const d = yukDurumu(kalemler.get(is.id));
+export function aracOzeti(duraklar: readonly Durak[], kalemler: IsKalemleri, kontrol?: KontrolListesiCevabi): { cikis: number; hazirDegil: number; irsaliye: number; liste: number } {
+  let cikis = 0, hazirDegil = 0, irsaliye = 0, liste = 0;
+  for (const durak of duraklar) {
+    const d = yukDurumu(durakKalemleri(durak, kalemler));
     if (d.cikis) cikis += 1;
     else if (!d.bitti) hazirDegil += 1;
-    if (is.tur !== 'alim' && !is.belgeNo) irsaliye += 1;
+    irsaliye += durakIrsaliyeleri(durak, kalemler).filter((x) => x.eksik).length;
+    if (durakListesi(durak, kontrol)?.durum === 'bekliyor') liste += 1;
   }
-  return { cikis, hazirDegil, irsaliye };
+  return { cikis, hazirDegil, irsaliye, liste };
 }
 
 export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, isYazabilir }: {
@@ -50,17 +55,20 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
   const islemler: readonly string[] = useOturum().data?.islemler ?? [];
   const cikisYapar = islemler.includes('stok.cikis'), kabulYapar = islemler.includes('stok.giris');
   const cikis = useDepoCikisi();
-  const isKomutu = useIsKomutu();
+  const yazim = useIrsaliyeNolari();
   const { bildir } = useBildirim();
-  const [irsaliye, setIrsaliye] = useState<{ is: Is; no: string } | null>(null);
+  // Pencere: irsaliyenin değişecek işleri; ayri iken her işin kendi numarası yazılır.
+  const [irsaliye, setIrsaliye] = useState<{ baslik: string; isler: Is[]; onceki: { belgeNo: string; metin: string } | null; tekKalem: string | null; ayri: boolean; nolar: string[] } | null>(null);
   // 3694: Logo irsaliye durumu. Ayar ve ölçüm kapısı kapalıyken acik=false: rozet, açıklama ve kimlik alanı hiç çizilmez.
   const sevkIsIdleri = veri.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('isId' in o && isler.get(o.isId)?.tur !== 'alim' && isler.has(o.isId) ? [o.isId] : [])));
   const logoDurumu = useLogoIrsaliyeDurumu(onayli ? [...new Set(sevkIsIdleri)] : []);
   const logoAcik = logoDurumu.data?.acik === true;
+  const kontrol = useGunKontrolu(veri.tarih, onayli).data;
+  const [liste, setListe] = useState<{ baslik: string; liste: DurakListesi } | null>(null);
   if (!onayli) {
     return <p className="tc-sevkiyat-bos">Yükleme plan onaylanınca başlar: onayla birlikte araçtaki kalemler depoya düşer.</p>;
   }
-  const rotalar = veri.rotalar.filter((r) => r.ogeler.length > 0);
+  const araclar = aracYukleri(veri, isler);
   // Tek birincil düğme: ilk çıkış bekleyen satırınki.
   let birincilVerildi = false;
   const cikisYap = (k: TumIsSatiri) => {
@@ -75,53 +83,67 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
     if (!irsaliye) return;
     // Yazılıp "Kimliği kaydet"e basılmamış kimlik sessizce kaybolmasın: pencere açık kalır, kullanıcı uyarılır.
     if (kimlikBekliyor) { bildir('hata', 'Yazdığınız kimlik numarası henüz kaydedilmedi. "Kimliği kaydet"e basın ya da alanı boşaltın.'); return; }
-    isKomutu.mutate({ tur: 'belge-no', id: irsaliye.is.id, govde: { belgeNo: irsaliye.no.trim() || null, surum: irsaliye.is.surum } }, {
+    yazim.mutate(irsaliye.isler.map((is, i) => ({ id: is.id, belgeNo: irsaliye.nolar[irsaliye.ayri ? i : 0]?.trim() || null, surum: is.surum })), {
       onSuccess: () => { bildir('tamam', 'İrsaliye no yazıldı.'); setIrsaliye(null); },
       onError: (h) => bildir('hata', hataIletisi(h, 'İrsaliye no yazılamadı')),
     });
   };
-  const araci = (id: number): Arac | undefined => veri.araclar.find((a) => a.id === id);
+  const irsaliyeAc = (durak: Durak, x: Irsaliye) => {
+    const hedef = duzeltilecekIsler(x);
+    setIrsaliye({ baslik: durakBasligi(durak, noktalar), isler: hedef, onceki: x.onceki && { belgeNo: x.onceki.belgeNo, metin: oncekiMetni(x, kalemler)! },
+      tekKalem: hedef.length === 1 && durak.isler.length > 1 ? isAdi(hedef[0]!, kalemler) : null, ayri: false, nolar: [x.onceki ? '' : x.belgeNo ?? ''] });
+  };
+  const noDegis = (i: number, no: string) => setIrsaliye((x) => (x ? { ...x, nolar: x.nolar.map((n, j) => (j === i ? no : n)) } : x));
+  const ayir = () => setIrsaliye((x) => (x ? { ...x, ayri: !x.ayri, nolar: x.ayri ? [x.nolar[0] ?? ''] : x.isler.map((is) => is.belgeNo ?? '') } : x));
   return (
     <div className="tc-sevkiyat-yukle">
-      {rotalar.map((r) => {
-        const sirali: Is[] = [];
-        for (const o of r.ogeler) { if ('isId' in o) { const is = isler.get(o.isId); if (is && !sirali.includes(is)) sirali.push(is); } }
-        const ozet = aracOzeti(sirali, kalemler);
-        const hazir = ozet.cikis === 0 && ozet.hazirDegil === 0 && ozet.irsaliye === 0;
+      {araclar.map((a) => {
+        const ozet = aracOzeti(a.duraklar, kalemler, kontrol);
+        const hazir = ozet.cikis === 0 && ozet.hazirDegil === 0 && ozet.irsaliye === 0 && ozet.liste === 0;
         return (
-          <section key={r.aracId} className="tc-sevkiyat-yukle-arac" aria-label={araci(r.aracId)?.ad ?? 'Araç'}>
+          <section key={a.aracId} className="tc-sevkiyat-yukle-arac" aria-label={a.ad}>
             <header>
               <Simge ad="truck" />
-              <b>{araci(r.aracId)?.ad ?? 'Araç'}</b>
-              <span className="tc-sevkiyat-ince">{sirali.length} durak</span>
+              <b>{a.ad}</b>
+              <span className="tc-sevkiyat-ince">{a.duraklar.length} durak</span>
               <Rozet ton={hazir ? 'tamam' : 'uyari'}>
-                {hazir ? 'Yola hazır' : [ozet.cikis ? `${ozet.cikis} çıkış bekliyor` : '', ozet.hazirDegil ? `${ozet.hazirDegil} durak hazır değil` : '', ozet.irsaliye ? `${ozet.irsaliye} irsaliye no eksik` : ''].filter(Boolean).join(' · ')}
+                {hazir ? 'Yola hazır' : [ozet.cikis ? `${ozet.cikis} çıkış bekliyor` : '', ozet.hazirDegil ? `${ozet.hazirDegil} durak hazır değil` : '', ozet.irsaliye ? `${ozet.irsaliye} irsaliye no eksik` : '', ozet.liste ? `${ozet.liste} kontrol listesi bekliyor` : ''].filter(Boolean).join(' · ')}
               </Rozet>
             </header>
             <ol className="tc-sevkiyat-duraklar">
-              {sirali.map((is, i) => {
-                const d = yukDurumu(kalemler.get(is.id));
+              {a.duraklar.flatMap((durak, i) => { const yukler = durakYukMetinleri(durak.isler); const dl = durakListesi(durak, kontrol); return durak.isler.map((is, n) => {
+                const kalemi = durak.alis && is.tur === 'aktarma' ? [] : kalemler.get(is.id) ?? [];
+                const d = yukDurumu(kalemi);
                 const birincil = !birincilVerildi && d.cikis !== null && cikisYapar;
                 if (birincil) birincilVerildi = true;
+                // İrsaliyenin düğmesi ilk işinin satırındadır; pencere hepsini birlikte yazar.
+                const grup = durakIrsaliyeleri(durak, kalemler).find((x) => x.isler.includes(is));
+                const dugmeli = grup !== undefined && grup.isler[0] === is && duzeltilecekIsler(grup).length > 0;
+                const yuku = yukler[n];
                 return (
-                  <li key={is.id} className="tc-sevkiyat-durak" data-tur={is.tur}>
-                    <span className="tc-sevkiyat-durak-no">{i + 1}</span>
-                    <span className="tc-sevkiyat-durak-adi">{isBasligi(is, noktalar)}<em>{[is.aciklama, Number(is.agirlikKilogram) > 0 ? `${sayiMetni(is.agirlikKilogram)} kg` : ''].filter(Boolean).join(' · ')}</em></span>
+                  <li key={`${durak.anahtar}:${is.id}`} className="tc-sevkiyat-durak" data-tur={is.tur} data-devam={n > 0 || undefined}>
+                    <span className="tc-sevkiyat-durak-no">{n === 0 ? i + 1 : ''}</span>
+                    {n === 0
+                      ? <span className="tc-sevkiyat-durak-adi">{durakBasligi(durak, noktalar)}<em>{[is.aciklama ?? (durak.isler.length > 1 ? isAdi(is, kalemler) : ''), yuku].filter(Boolean).join(' · ')}</em></span>
+                      : <span className="tc-sevkiyat-durak-adi">{is.aciklama ?? isAdi(is, kalemler)}<em>{['aynı durak', yuku].filter(Boolean).join(' · ')}</em></span>}
                     {/* Kalemsiz işte depo işi yoktur; rozet satırı kalabalıklaştırmasın. */}
-                    {kalemler.get(is.id)?.length ? <Rozet ton={d.ton}>{d.metin}</Rozet> : null}
-                    {is.belgeNo && <Rozet ton="pasif">İrs. {is.belgeNo}</Rozet>}
-                    {logoAcik && is.tur !== 'alim' && <LogoIrsaliyeRozeti satir={logoIrsaliyeSatiri(logoDurumu.data, is.id)} />}
+                    {kalemi.length ? <Rozet ton={d.ton}>{d.metin}</Rozet> : null}
+                    {grup && is.belgeNo && <Rozet ton="pasif">İrs. {is.belgeNo}</Rozet>}
+                    {grup && !is.belgeNo && grup.belgeNo && <Rozet ton="uyari">İrs. eksik</Rozet>}
+                    {logoAcik && grup && <LogoIrsaliyeRozeti satir={logoIrsaliyeSatiri(logoDurumu.data, is.id)} />}
                     {d.cikis && cikisYapar && (
                       <Dugme tur={birincil ? 'birincil' : 'ikincil'} simge="upload" yukleniyor={cikis.isPending && cikis.variables === d.cikis.kalemId} onClick={() => cikisYap(d.cikis!)}>Çıkış yap</Dugme>
                     )}
                     {d.kabul && kabulYapar && d.kabul.kalemId !== null && <Link className="tc-sevkiyat-baglanti-yazisi" to={kabulYolu(d.kabul.kalemId)}>Kabul et</Link>}
-                    {isYazabilir && is.tur !== 'alim' && is.durum !== 'tamamlandi' && (
-                      <Dugme simge="file" onClick={() => setIrsaliye({ is, no: is.belgeNo ?? '' })}>{is.belgeNo ? 'Değiştir' : 'İrsaliye no'}</Dugme>
-                    )}
-                    {logoAcik && is.tur !== 'alim' && <LogoIrsaliyeAciklamasi satir={logoIrsaliyeSatiri(logoDurumu.data, is.id)} />}
+                    {isYazabilir && dugmeli && <Dugme simge="file" onClick={() => irsaliyeAc(durak, grup)}>{grup.eksik ? 'İrsaliye no' : 'Değiştir'}</Dugme>}
+                    {/* Liste durağındır; bir kez, ilk işinin satırında. Açılabilen listenin durumu düğmede yazar. */}
+                    {n === 0 && dl && (dl.kayit || cikisYapar || isYazabilir
+                      ? <Dugme data-liste simge="clipboard-check" onClick={() => setListe({ baslik: durakBasligi(durak, noktalar), liste: dl })}>{listeRozeti(dl).metin}</Dugme>
+                      : <Rozet ton={listeRozeti(dl).ton}>{listeRozeti(dl).metin}</Rozet>)}
+                    {logoAcik && grup && <LogoIrsaliyeAciklamasi satir={logoIrsaliyeSatiri(logoDurumu.data, is.id)} />}
                   </li>
                 );
-              })}
+              }); })}
             </ol>
           </section>
         );
@@ -143,12 +165,28 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
       )}
       <p className="tc-sevkiyat-ince"><Link to="/stok/depo-sevk">Stok › Depo sevk</Link> bütün günlerin çıkış ve kabullerini gösterir.</p>
       {cikis.pencere}
+      {liste && <KontrolPenceresi baslik={liste.baslik} maddeler={kontrol?.maddeler ?? []} hedef={{ isIdleri: liste.liste.isIdleri, kalemIdleri: [] }} kayit={liste.liste.kayit} yazar={cikisYapar || isYazabilir} kapat={() => setListe(null)} />}
       <Pencere acik={irsaliye !== null} kapat={() => setIrsaliye(null)} baslik="İrsaliye no"
-        alt={<><Dugme onClick={() => setIrsaliye(null)}>Vazgeç</Dugme><Dugme tur="birincil" yukleniyor={isKomutu.isPending} onClick={irsaliyeYaz}>Kaydet</Dugme></>}>
-        <p><b>{irsaliye ? isBasligi(irsaliye.is, noktalar) : ''}</b> durağının irsaliye numarası. Logo'daki satış irsaliyesiyle bu numarayla eşleşir.</p>
-        <Girdi etiket="İrsaliye no" maxLength={60} value={irsaliye?.no ?? ''} autoFocus
-          onChange={(e) => setIrsaliye((x) => (x ? { ...x, no: e.target.value } : x))} onKeyDown={(e) => { if (e.key === 'Enter') irsaliyeYaz(); }} />
-        {logoAcik && irsaliye && <SoforKimligiAlani isId={irsaliye.is.id} yazabilir={isYazabilir} okuyabilir={islemler.includes('sevkiyat.sofor-kimlik-oku')} bekleyenDegisti={setKimlikBekliyor} />}
+        alt={<><Dugme onClick={() => setIrsaliye(null)}>Vazgeç</Dugme><Dugme tur="birincil" yukleniyor={yazim.isPending} onClick={irsaliyeYaz}>Kaydet</Dugme></>}>
+        <div className="tc-sevkiyat-irs">
+          <p><b>{irsaliye?.baslik}</b> durağının irsaliye numarası. Logo'daki satış irsaliyesiyle bu numarayla eşleşir.</p>
+          {irsaliye && irsaliye.isler.length > 1 && !irsaliye.ayri && (
+            <p className="tc-sevkiyat-irs-kalemler">{`${irsaliye.isler.length} kalemin numarası birlikte ${irsaliye.isler.some((is) => is.belgeNo !== null) ? 'değişir' : 'yazılır'}: ${irsaliye.isler.map((is) => isAdi(is, kalemler)).join('; ')}.`}</p>
+          )}
+          {irsaliye?.tekKalem && <p className="tc-sevkiyat-irs-kalemler">{`Yazılacak kalem: ${irsaliye.tekKalem}.`}</p>}
+          {irsaliye?.nolar.map((no, i) => (
+            <Girdi key={irsaliye.ayri ? irsaliye.isler[i]!.id : 'ortak'} etiket={irsaliye.ayri ? `İrsaliye no: ${isAdi(irsaliye.isler[i]!, kalemler)}` : 'İrsaliye no'} maxLength={60} value={no} autoFocus={i === 0}
+              onChange={(e) => noDegis(i, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') irsaliyeYaz(); }} />
+          ))}
+          {irsaliye?.onceki && !irsaliye.ayri && (
+            <div className="tc-sevkiyat-ty-onceki">
+              <span>{irsaliye.onceki.metin}</span>
+              <Dugme onClick={() => noDegis(0, irsaliye.onceki!.belgeNo)}>Aynı numarayı kullan</Dugme>
+            </div>
+          )}
+          {irsaliye && irsaliye.isler.length > 1 && <Dugme onClick={ayir}>{irsaliye.ayri ? 'Tek numara yaz' : 'Kalemlere ayrı numara yaz'}</Dugme>}
+          {logoAcik && irsaliye && <SoforKimligiAlani isIdleri={irsaliye.isler.map((is) => is.id)} yazabilir={isYazabilir} okuyabilir={islemler.includes('sevkiyat.sofor-kimlik-oku')} bekleyenDegisti={setKimlikBekliyor} />}
+        </div>
       </Pencere>
     </div>
   );
