@@ -295,7 +295,7 @@ function Grafik({ l, birim }: { l: readonly DonemOzeti[]; birim: string }) {
   );
 }
 
-function Akis({ satirlar, taban, emirNo }: { satirlar: readonly SevkSatiri[]; taban: number; emirNo: EmirNo }) {
+export function Akis({ satirlar, taban, emirNo }: { satirlar: readonly SevkSatiri[]; taban: number; emirNo: EmirNo }) {
   const l = bitisAkisi(satirlar);
   const sutunlar: Sutun<AkisSatiri>[] = [
     { anahtar: 'zaman', baslik: 'Zaman', hucre: (x) => <span className="mono">{zamanYaz(x.kayit.t)}</span> },

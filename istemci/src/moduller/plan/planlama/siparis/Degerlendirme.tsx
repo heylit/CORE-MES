@@ -196,6 +196,19 @@ export function TerminSecenekleri({ cevap }: { cevap: DegerlendirmeCevabi<'termi
   );
 }
 
+// Tek iş emrinin ayrıntısından açılınca: seçim yoktur, emir verilidir.
+export function EmirTerminKarti({ id, degerlendir, yenile }: { id: string; degerlendir: Degerlendirici | null; yenile: () => void }) {
+  return (
+    <DegerlendirmeKarti
+      baslik="Termin seçenekleri" simge="tag" dugme="Hesapla" yeniden="Yeniden hesapla" yer="baslik" birincil
+      aciklama="Bu iş emrine söz verilebilecek en erken gün ve daha geç günler bugünkü planın üstünde denenir. Plan değişmez."
+      istek={{ tur: 'termin-secenekleri', siparisId: id }} degerlendir={degerlendir} yenile={yenile}
+    >
+      {(c) => <TerminSecenekleri cevap={c} />}
+    </DegerlendirmeKarti>
+  );
+}
+
 export function TeklifKarti({ siparisler: hepsi, degerlendir, yenile }: { siparisler: PlanVerisi['siparisler']; degerlendir: Degerlendirici | null; yenile: () => void }) {
   // 1892 b: iptal edilen emre söz tarihi denenmez
   const siparisler = hepsi.filter((s) => s.iptal !== true);
@@ -220,11 +233,11 @@ export function TeklifKarti({ siparisler: hepsi, degerlendir, yenile }: { sipari
   );
 }
 
-export function TerminUzatma({ cevap }: { cevap: DegerlendirmeCevabi<'termin-uzatma'> }) {
+export function TerminUzatma({ cevap, emirNo = (j) => j }: { cevap: DegerlendirmeCevabi<'termin-uzatma'>; emirNo?: EmirNo }) {
   const fg = cevap.maliyetGorunur; const g = cevap.sonuc.gun;
   if (!cevap.sonuc.satirlar.length) return <p className="tc-pys-kucuk">Planda geciken sipariş yok.</p>;
   const sutunlar: Sutun<TerminUzatmaSatiri>[] = [
-    { anahtar: 'siparis', baslik: 'Sipariş', hucre: (x) => <><b>{x.siparisId}</b><small className="tc-pys-not">{g} gün uzatma</small></> },
+    { anahtar: 'siparis', baslik: 'Sipariş', hucre: (x) => <><b>{emirNo(x.siparisId)}</b><small className="tc-pys-not">{g} gün uzatma</small></> },
     { anahtar: 'simdi', baslik: 'Gecikme şimdi', hizala: 'sag', mono: true, hucre: (x) => sa(x.gecikmeSimdi) },
     { anahtar: 'uzatinca', baslik: 'Uzatınca', hizala: 'sag', hucre: (x) => (x.gecikmeUzatinca == null || x.gecikmeUzatinca > 0.05 ? <span className="mono">{sa(x.gecikmeUzatinca)}</span> : <Rozet ton="tamam">zamanında</Rozet>) },
     { anahtar: 'plan', baslik: 'Plandaki toplam gecikme', hizala: 'sag', hucre: (x) => (
@@ -249,7 +262,7 @@ export function TerminUzatma({ cevap }: { cevap: DegerlendirmeCevabi<'termin-uza
 export const UZATMA_GUNLERI = [1, 2, 3, 5] as const;
 export type UzatmaGunu = (typeof UZATMA_GUNLERI)[number];
 
-export function TerminUzatmaKarti({ planVar, degerlendir, yenile }: { planVar: boolean; degerlendir: Degerlendirici | null; yenile: () => void }) {
+export function TerminUzatmaKarti({ planVar, degerlendir, yenile, emirNo }: { planVar: boolean; degerlendir: Degerlendirici | null; yenile: () => void; emirNo?: EmirNo }) {
   const [gun, gunYaz] = useState<UzatmaGunu>(2);
   return (
     <DegerlendirmeKarti
@@ -262,7 +275,7 @@ export function TerminUzatmaKarti({ planVar, degerlendir, yenile }: { planVar: b
       aciklama="Geciken siparişlerden gecikme bedeli en büyük altısı için termin seçilen gün kadar uzatılmış gibi plan yeniden kurulur. Planı en çok iyileştiren üstte; müşteriyle konuşmak için dayanaktır."
       istek={{ tur: 'termin-uzatma', gun }} degerlendir={degerlendir} yenile={yenile}
     >
-      {(c) => <TerminUzatma cevap={c} />}
+      {(c) => <TerminUzatma cevap={c} {...(emirNo === undefined ? {} : { emirNo })} />}
     </DegerlendirmeKarti>
   );
 }
@@ -286,20 +299,21 @@ export function PartiBolme({ cevap, adim = (k) => k }: { cevap: DegerlendirmeCev
   );
 }
 
-export function PartiBolmeKarti({ c, p, degerlendir, yenile, emirNo = (j) => j }: { c: PlanlamaCalismasi | null; p: KayitliPlan | null; degerlendir: Degerlendirici | null; yenile: () => void; emirNo?: EmirNo }) {
+// sabit: yalnız bu iş emri (ayrıntısından açılınca); seçim çizilmez.
+export function PartiBolmeKarti({ c, p, degerlendir, yenile, emirNo = (j) => j, sabit, yer = (m) => m }: { c: PlanlamaCalismasi | null; p: KayitliPlan | null; degerlendir: Degerlendirici | null; yenile: () => void; emirNo?: EmirNo; sabit?: string; yer?: (m: string) => string }) {
   const D = c?.D ?? null;
-  const l = D && p ? partiAdaylari(D, p) : [];
+  const l = D && p ? partiAdaylari(D, p).filter((x) => sabit === undefined || x.id === sabit) : [];
   const [secilen, secilenYaz] = useState<string | null>(null);
   const [n, nYaz] = useState(2);
   const [dagitim, dagitimYaz] = useState<'ayni' | 'dag'>('ayni');
   // Elle değiştirilen adetler metin olarak tutulur (boş alan yazılırken geçerli olsun); iş emri ya da parti sayısı değişince eşit dağılıma döner.
   const [elle, elleYaz] = useState<string[] | null>(null);
   const [d, dYaz] = useState<Durum<'parti-bolme'>>({ tur: 'bos' });
-  const baslik = 'Partiyi böl';
-  const baslikEki = <span className="tc-pys-kucuk">iş emri seçin, parti sayısını verin</span>;
+  const baslik = sabit === undefined ? 'Partiyi böl' : 'Bölmenin etkisini dene';
+  const baslikEki = <span className="tc-pys-kucuk">{sabit === undefined ? 'iş emri seçin, parti sayısını verin' : 'parti sayısını verin'}</span>;
   if (!c || !D || !p) return <Kart baslik={baslik} simge="ruler" baslikEki={baslikEki}><p className="tc-pys-kucuk">Önce plan kurulmalı.</p></Kart>;
   const s = l.find((x) => x.id === secilen) ?? l[0];
-  if (!s) return <Kart baslik={baslik} simge="ruler" baslikEki={baslikEki}><p className="tc-pys-kucuk">Bölünebilecek iş emri yok: plandaki iş emirleri başlamış ya da tek adet.</p></Kart>;
+  if (!s) return <Kart baslik={baslik} simge="ruler" baslikEki={baslikEki}><p className="tc-pys-kucuk">{sabit === undefined ? 'Bölünebilecek iş emri yok: plandaki iş emirleri başlamış ya da tek adet.' : 'Bu iş emri bölünemez: başlamış, tek adet ya da planda yeri yok.'}</p></Kart>;
   // Darboğaz ve parti kuralı plandan ve rotadan hesaplanır (eski sayfa gibi, motor gerekmez).
   const dar = darbogaz(D, p, s.id, simdi(c));
   const kural = partiKurali(D, s.id, dar);
@@ -324,22 +338,22 @@ export function PartiBolmeKarti({ c, p, degerlendir, yenile, emirNo = (j) => j }
   return (
     <Kart baslik={baslik} simge="ruler" baslikEki={baslikEki}>
       <form className="tc-pys-eb" aria-label="Partiyi böl" noValidate onSubmit={(e) => { e.preventDefault(); olc(); }}>
-        <Secim etiket="İş emri" value={s.id} onChange={(e) => { sec(e.target.value, n); }}
-          secenekler={l.map((x) => { const t = p.J[x.id]?.T ?? 0; return { deger: x.id, baslik: `${emirNo(x.id)} · ${String(x.adet)} adet${t > 0.05 ? ` · ${sayi(t, 1)} sa gecikme` : ''}` }; })} />
+        {sabit === undefined && <Secim etiket="İş emri" value={s.id} onChange={(e) => { sec(e.target.value, n); }}
+          secenekler={l.map((x) => { const t = p.J[x.id]?.T ?? 0; return { deger: x.id, baslik: `${emirNo(x.id)} · ${String(x.adet)} adet${t > 0.05 ? ` · ${sayi(t, 1)} sa gecikme` : ''}` }; })} />}
         <div className="tc-pys-eb-ust">
           <Secim etiket="Parti sayısı" value={String(nGercek)} onChange={(e) => { sec(s.id, Number(e.target.value)); }}
             secenekler={Array.from({ length: Math.min(PARTI_EN_COK, s.adet) - 1 }, (_, i) => ({ deger: String(i + 2), baslik: String(i + 2) }))} />
           {dar && dar.alt.length > 0 && (
             <Secim etiket="Tezgâh" value={dagitim} onChange={(e) => { dagitimYaz(e.target.value === 'dag' ? 'dag' : 'ayni'); }}
               secenekler={[{ deger: 'ayni', baslik: 'Bütün partiler aynı tezgâhlarda, sırayla' },
-                { deger: 'dag', baslik: `${adim(dar.k)} adımında partiler ${tez.join(', ')} arasında dağılır` }]} />
+                { deger: 'dag', baslik: `${adim(dar.k)} adımında partiler ${tez.map(yer).join(', ')} arasında dağılır` }]} />
           )}
           <Dugme simge="grid" onClick={() => { elleYaz(null); }}>Eşit dağıt</Dugme>
         </div>
         <div className="tc-pys-partiler" role="group" aria-label="Parti adetleri">
           {metin.map((x, i) => (
             <label key={i} className="tc-pys-parti">
-              <span>{i + 1}. parti{dagitim === 'dag' && dar && dar.alt.length > 0 && <> <small className="tc-pys-kucuk">{tez[i % tez.length]}</small></>}</span>
+              <span>{i + 1}. parti{dagitim === 'dag' && dar && dar.alt.length > 0 && <> <small className="tc-pys-kucuk">{yer(tez[i % tez.length] ?? '')}</small></>}</span>
               <input className="tc-alan-kutu" type="number" min={1} max={s.adet - 1} step={1} value={x} aria-label={`${String(i + 1)}. parti adedi`}
                 onChange={(e) => { const y = [...metin]; y[i] = e.target.value; elleYaz(y); }} />
             </label>
@@ -347,16 +361,16 @@ export function PartiBolmeKarti({ c, p, degerlendir, yenile, emirNo = (j) => j }
         </div>
         <p className="tc-pys-kucuk">
           {emirNo(s.id)}: {s.adet} adet, termin {gunYaz(D, saatOku(D, s.termin))}{T > 0.05 ? `, şimdi ${sayi(T, 1)} sa gecikiyor` : ', zamanında'}.
-          {dar && ` Darboğaz adımı ${adim(dar.k)} (${dar.m}).`} Partiler {emirNo(s.id)}/1, /2 … adıyla ayrı iş emri olur; termin, öncelik ve malzeme oranı aynı kalır.
+          {dar && ` Darboğaz adımı ${adim(dar.k)} (${yer(dar.m)}).`} Partiler {emirNo(s.id)}/1, /2 … adıyla ayrı iş emri olur; termin, öncelik ve malzeme oranı aynı kalır.
         </p>
         <p className="tc-pys-kucuk"><Simge ad="ruler" boyut="k" /> {adim(kural.k)} adımında en küçük parti {kural.qmin} adet{kural.kasa > 1 ? `, kasa ${String(kural.kasa)} adet` : ''}.</p>
         {ilkPartideKalanlar(c, s.id, adetler[0] ?? NaN).map((x) => <p key={x.k} className="tc-pys-kucuk" data-ilk-parti={x.k}>{ilkPartiYazisi(x)}</p>)}
         {hata && <p className="tc-pys-uyari" role="alert"><Simge ad="alert" boyut="k" /> {hata}</p>}
         <div className="tc-pys-dugmeler">
-          <Dugme tur="birincil" type="submit" simge="ruler" disabled={!degerlendir || Boolean(hata) || d.tur === 'bekliyor'}>Böl</Dugme>
+          <Dugme tur="birincil" type="submit" simge="ruler" disabled={!degerlendir || Boolean(hata) || d.tur === 'bekliyor'}>{sabit === undefined ? 'Böl' : 'Etkisini hesapla'}</Dugme>
         </div>
         {/* 451/2: bölme Üretim emirlerinde yapılır; burada yalnız etkisi ölçülür (ölçüm sunucu motorundadır). */}
-        <p className="tc-pys-kucuk">İş emri Reçete ve Rota &gt; Üretim emirlerinde bölünür; burada bölmenin gecikmeye etkisi ölçülür.</p>
+        <p className="tc-pys-kucuk">{sabit === undefined ? 'İş emri Reçete ve Rota > Üretim emirlerinde' : 'İş emri Üretim emirlerinde'} bölünür; burada bölmenin gecikmeye etkisi ölçülür.</p>
         <DurumSatiri d={d} yenile={yenile} />
         {d.tur === 'sonuc' && <PartiBolme cevap={d.cevap} adim={adim} />}
       </form>

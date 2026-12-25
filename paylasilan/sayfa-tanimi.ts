@@ -79,17 +79,19 @@ export interface IkinciMenuMaddesi<S extends string = string, I extends string =
   okur?: readonly `/${string}`[];
   // Madde sekmeli bir sayfaysa sekmeleri (4246). Menü çizmez, sayfa kendisi çizer; genel arama sekmeyi adıyla bulur ve açar. Sekme maddenin
   // yetkisiyle görünür. İlk sekmenin yolu maddenin yoludur.
-  bolumler?: readonly IkinciMenuBolumu<S>[];
+  bolumler?: readonly IkinciMenuBolumu<S, I>[];
   // Şeritte çizilmez; yolu, yetkisi ve hızlı işlerdeki yeri madde olarak kalır. Sayfanın kendi düğmesiyle açılan bölüm içindir
   // (katalogdaki "Yeni malzeme", 4520). Bu adreste şeritte en uzun yolu kapsayan görünür madde etkin görünür.
   gizli?: true;
 }
 
-export interface IkinciMenuBolumu<S extends string = string> {
+export interface IkinciMenuBolumu<S extends string = string, I extends string = string> {
   anahtar: string;
   baslik: string;
   yol: `/${string}`;
   simge: S;
+  // Bölüm maddesinden dar yetki isterse o işlem: görmeyen kişide genel aramada çıkmaz.
+  islem?: I;
 }
 
 export const maddeGorunurMu = (madde: Pick<IkinciMenuMaddesi, 'islem' | 'veya'>, islemler: readonly string[]): boolean =>

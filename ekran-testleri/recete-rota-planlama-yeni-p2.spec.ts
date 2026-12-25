@@ -5,7 +5,7 @@ import { expect, test } from './ortak.ts';
 // (576: başlatma POST'tur ama hesaptır, kayıt yazmaz).
 test.use({ hesap: 'ornek.yonetici' });
 
-const GORUNUMLER = [['ysiparis', 'Siparişler', '/plan/siparisler?eski=ysiparis'], ['terminler', 'Terminler', '/plan/terminler'], ['denge', 'Termin ve kâr', '/plan/denge']] as const;
+const GORUNUMLER = [['ysiparis', 'Siparişler', '/plan/siparisler?eski=ysiparis'], ['terminler', 'Terminler', '/plan/terminler'], ['denge', 'Termin ve kâr', '/plan/siparisler?eski=denge']] as const;
 
 test.describe('P2 siparişler, terminler, termin ve kâr', () => {
   // Genişlik projeden gelir (playwright.config.ts: g360, g768, g1280).
@@ -30,7 +30,7 @@ test.describe('P2 siparişler, terminler, termin ve kâr', () => {
     });
   }
 
-  // 4246: Terminler Malzeme'nin, Termin ve kâr Maliyet'in sekmesidir; eski sipariş ekranı Satış siparişleri'nin Diğer menüsündedir (5121).
+  // 4246: Terminler Malzeme'nin sekmesidir; eski sipariş ekranı ile Termin ve kâr Satış siparişleri'nin Diğer menüsündedir (5121).
   test('şeritten, menüden ve sekmeden P2 görünümleri açılır', async ({ page, ac }) => {
     // Çalışma açılmamış veritabanında sayfa yalnız boş hâlini gösterir, menüsü yoktur; çalışma uydurma cevapla gelir.
     await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: CALISMA, surum: 1 } }));
@@ -38,18 +38,18 @@ test.describe('P2 siparişler, terminler, termin ve kâr', () => {
     const serit = page.getByRole('navigation', { name: 'Planlama menüsü' });
     await serit.getByRole('link', { name: /^Satış siparişleri/ }).click();
     await expect(page).toHaveURL(/\/plan\/siparisler$/);
-    await page.locator('main').getByRole('button', { name: 'Diğer işlemler' }).click();
-    await page.getByRole('menuitem', { name: 'Eski görünüm: Termin riski' }).click();
-    await expect(page.locator('[data-parca="ysiparis"]')).toBeVisible();
-    for (const [madde, sekmeler, sekme, anahtar, adres] of [
-      [/^Malzeme/, 'Malzeme bölümleri', /^Malzeme ve fason terminleri/, 'terminler', /\/plan\/malzeme\?bolum=terminler$/],
-      [/^Maliyet/, 'Maliyet bölümleri', /^Termin ve kâr/, 'denge', /\/plan\/maliyetler\?bolum=denge$/],
-    ] as const) {
-      await serit.getByRole('link', { name: madde }).click();
-      await page.getByRole('tablist', { name: sekmeler }).getByRole('tab', { name: sekme }).click();
-      await expect(page).toHaveURL(adres);
+    for (const [madde, anahtar] of [['Eski görünüm: Termin riski', 'ysiparis'], ['Eski görünüm: Termin ve kâr', 'denge']] as const) {
+      await page.locator('main').getByRole('button', { name: 'Diğer işlemler' }).click();
+      await page.getByRole('menuitem', { name: madde }).click();
       await expect(page.locator(`[data-parca="${anahtar}"]`)).toBeVisible();
+      await page.getByRole('link', { name: 'Yeni Satış siparişleri sayfasına dön' }).click();
     }
+    // Termin ve kâr'ın yeni yeri maliyet görünümüdür; dönüş oraya gider.
+    await expect(page).toHaveURL(/\/plan\/siparisler\?bakis=maliyet$/);
+    await serit.getByRole('link', { name: /^Malzeme/ }).click();
+    await page.getByRole('tablist', { name: 'Malzeme bölümleri' }).getByRole('tab', { name: /^Malzeme ve fason terminleri/ }).click();
+    await expect(page).toHaveURL(/\/plan\/malzeme\?bolum=terminler$/);
+    await expect(page.locator('[data-parca="terminler"]')).toBeVisible();
   });
 
   // Isı haritası ve açılım dar ekranda da taşmamalı: çalışma okuması uydurma çalışmayla cevaplanır (veritabanına yazılmaz). Değerler uydurmadır.

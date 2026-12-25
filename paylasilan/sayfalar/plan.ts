@@ -7,7 +7,8 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 // menüsünden açılır, adresi `/plan/plan` kalır (planlama/gorunumler.ts menü dışı görünüm).
 // Sekmeli maddeler (3038 Kapasite, 4246): aynı işi gören ya da aynı yetkiyi isteyen eski sayfalar tek maddenin sekmeleridir; sekme anahtarı
 // eski sayfanın anahtarıdır, eski adres o sekmeyi açar (planlama/gorunumler.ts). İlk sekme maddenin kendi yoludur. Maliyet sekmeleri aynı
-// yetkidedir, ayrı maddede kalır. Satış siparişleri (5121) sekmesizdir: alt maddeleri sayfanın iki görünümüdür, genel arama onları bulur.
+// yetkidedir, ayrı maddede kalır. Satış siparişleri (5121) sekmesizdir: alt maddeleri sayfanın görünümleridir, genel arama onları
+// bulur; maliyet görünümü yalnız birim maliyet okuyanındır.
 export const PLAN_SAYFALARI = [
   { yol: '/plan', islem: 'sayfa.plan', baslik: 'Planlama', simge: 'dash', grup: 'Planlama', sira: 10 },
 ] as const satisfies readonly SayfaTanimi[];
@@ -22,6 +23,7 @@ export const PLAN_IKINCI_MENU = {
       { anahtar: 'siparisler', baslik: 'Satış siparişleri', yol: '/plan/siparisler', simge: 'list', islem: 'plan.planlama-oku', bolumler: [
         { anahtar: 'siparis-listesi', baslik: 'Sipariş listesi', yol: '/plan/siparisler', simge: 'list' },
         { anahtar: 'siparis-takvimi', baslik: 'Sipariş takvimi', yol: '/plan/siparisler?bakis=takvim', simge: 'clock' },
+        { anahtar: 'siparis-maliyeti', baslik: 'Sipariş maliyeti ve kârı', yol: '/plan/siparisler?bakis=maliyet', simge: 'lira', islem: 'finans.maliyet-oku' },
       ] },
       { anahtar: 'malzeme', baslik: 'Malzeme', yol: '/plan/malzeme', simge: 'box', islem: 'plan.planlama-oku', bolumler: [
         { anahtar: 'malzplan', baslik: 'İhtiyaç ve satın alma', yol: '/plan/malzeme', simge: 'box' },
@@ -36,7 +38,6 @@ export const PLAN_IKINCI_MENU = {
       { anahtar: 'maliyetler', baslik: 'Maliyet', yol: '/plan/maliyetler', simge: 'lira', islem: 'finans.maliyet-oku', bolumler: [
         { anahtar: 'maliyet', baslik: 'Maliyetler', yol: '/plan/maliyetler', simge: 'lira' },
         { anahtar: 'giderler', baslik: 'Genel gider', yol: '/plan/maliyetler?bolum=giderler', simge: 'layers' },
-        { anahtar: 'denge', baslik: 'Termin ve kâr', yol: '/plan/maliyetler?bolum=denge', simge: 'gauge' },
       ] },
     ] },
     // Raporlar Planlama iskeletinin görünümü değil, kendi rotası olan salt okunur sayfadır (782, 1478, 2151; plan/raporlar); eski rapor

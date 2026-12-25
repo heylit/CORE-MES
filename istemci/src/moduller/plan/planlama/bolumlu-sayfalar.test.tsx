@@ -8,7 +8,7 @@ import type { PlanlamaEkranOzellikleri } from './gorunumler.ts';
 // Her sekme kendi eski ekranını açar (4246-D2 Test bulgusu): ekranlar adını başlık olarak çizen yerine geçenlerdir; eşleme bu tablodadır,
 // kaynaktaki eşlemeden okunmaz.
 const ekran = (ad: string) => () => <h2>{ad}</h2>;
-vi.mock('./siparis/index.tsx', () => ({ Terminler: ekran('Terminler'), TerminVeKar: ekran('TerminVeKar') }));
+vi.mock('./siparis/index.tsx', () => ({ Terminler: ekran('Terminler') }));
 vi.mock('./malzeme/index.tsx', () => ({ MalzemePlani: ekran('MalzemePlani') }));
 vi.mock('./maliyet/index.tsx', () => ({ Maliyetler: ekran('Maliyetler'), GenelGider: ekran('GenelGider') }));
 
@@ -18,7 +18,7 @@ const o = { git: vi.fn() } as unknown as PlanlamaEkranOzellikleri;
 const BEKLENEN: readonly [string, ComponentType<PlanlamaEkranOzellikleri>, string, readonly [string | null, string, RegExp][]][] = [
   ['malzeme', MalzemeSayfasi, 'Malzeme bölümleri', [[null, 'MalzemePlani', /^İhtiyaç ve satın alma/], ['terminler', 'Terminler', /^Malzeme ve fason terminleri/]]],
   ['maliyetler', MaliyetSayfasi, 'Maliyet bölümleri', [
-    [null, 'Maliyetler', /^Maliyetler/], ['giderler', 'GenelGider', /^Genel gider/], ['denge', 'TerminVeKar', /^Termin ve kâr/],
+    [null, 'Maliyetler', /^Maliyetler/], ['giderler', 'GenelGider', /^Genel gider/],
   ]],
 ];
 
