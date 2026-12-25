@@ -230,14 +230,17 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
 
   const okuma = useRef(sonOkumaSayaci()).current;
   const yenile = useCallback(async (): Promise<Pkg[]> => {
+    // Yerine yenisi başlamış okuma sonucunu yazmaz: sayfa ancak son okuma bitince hazırdır, yoksa bağlantıdaki işler boş listede aranırdı.
     const k = okuma.baslat();
-    const hepsi = ((await depo.DB.all('pkgs')) as Pkg[]).sort((a, b) => b.updatedAt - a.updatedAt);
-    if (okuma.gecerli(k)) paketlerYaz(hepsi);
-    const rs = (await depo.DB.all('results')) as Result[];
-    if (okuma.gecerli(k)) sonuclarYaz(Object.fromEntries(rs.map((r) => [r.id, r])));
-    const ist = (await depo.DB.all('requests').catch(() => [])) as SampleRequest[];
-    if (okuma.gecerli(k)) isteklerYaz(ist);
-    return hepsi;
+    try {
+      const hepsi = ((await depo.DB.all('pkgs')) as Pkg[]).sort((a, b) => b.updatedAt - a.updatedAt);
+      if (okuma.gecerli(k)) paketlerYaz(hepsi);
+      const rs = (await depo.DB.all('results')) as Result[];
+      if (okuma.gecerli(k)) sonuclarYaz(Object.fromEntries(rs.map((r) => [r.id, r])));
+      const ist = (await depo.DB.all('requests').catch(() => [])) as SampleRequest[];
+      if (okuma.gecerli(k)) isteklerYaz(ist);
+      return hepsi;
+    } finally { if (okuma.gecerli(k)) hazirYaz(true); }
   }, [depo, okuma]);
   // 4214 (KOK-NEDEN Dilim 2): gönderimden sonra liste yerinde güncellenir ve sonuç hemen söylenir; bütün paket, sonuç ve istek okuması
   // arka planda gelir (büyük listede gönderen ekran saniyelerce beklemesin). Okuma düşerse sonraki ileti ya da açılış yeniden okur.
@@ -248,7 +251,6 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
     void (async () => {
       const hepsi = await yenile().catch(() => [] as Pkg[]);
       if (!canli) return;
-      hazirYaz(true);
       const bulunan = kimlik ? hepsi.find((x) => x.id === kimlik) : undefined;
       if (bulunan) seciliYaz(bulunan);
       if (Folder) {
