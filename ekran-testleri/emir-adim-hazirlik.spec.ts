@@ -43,6 +43,21 @@ test('satırda gereken madde sayısı ve eksik çip; makine her ölçüde görü
   expect(ag.yazmalar, 'okuma yazmaz').toEqual([]);
 });
 
+test('açılan adımda "Elle değiştir" düğmesi maddenin yazısına ve bağlantısına binmez', async ({ page, ac }) => {
+  await emirAc(page, ac);
+  await page.goto(`${page.url().split('?')[0]!}?op=10`);
+  const maddeler = page.locator('.tc-at-madde').filter({ has: page.getByRole('button', { name: /^Elle değiştir… / }) }).filter({ visible: true });
+  await expect(maddeler.first()).toBeVisible();
+  const binen = await maddeler.evaluateAll((l) => l.filter((m) => {
+    const e = m.querySelector('.tc-at-madde-eylem')!.getBoundingClientRect();
+    return [...m.querySelectorAll('.tc-at-madde-detay > *')].some((x) => {
+      const r = x.getBoundingClientRect();
+      return r.right > e.left + 1 && r.left < e.right - 1 && r.bottom > e.top + 1 && r.top < e.bottom - 1;
+    });
+  }).map((m) => m.textContent));
+  expect(binen).toEqual([]);
+});
+
 test('telefonda dört özet 2x2; ek adımın düğmeleri adın üstüne binmez', async ({ page, ag, ac }) => {
   test.skip((page.viewportSize()?.width ?? 1280) > 480, 'yalnız telefon');
   // 4298: örnek emir yeni kontrol modeliyle açılır; fasondan sonra kendiliğinden ek kontrol adımı yoktur. Yerleşimi sınamak için plan kaynağı

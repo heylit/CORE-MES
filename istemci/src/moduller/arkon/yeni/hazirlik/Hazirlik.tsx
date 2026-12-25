@@ -56,6 +56,7 @@ import { TalimatVeAdimlar, talimatSayisi, useTalimatOkuma } from './TalimatSekme
 import { NumuneSekmesi } from './NumuneSekmesi.tsx';
 import { EksiklePenceresi } from './EksiklePenceresi.tsx';
 import type { EksikleGonderim } from '../../../../../../arkon/shared/model.ts';
+import { parcaEtiketi } from '../../../../../../arkon/web/src/data/parca.ts';
 import { ParcaListesi } from './ParcaListesi.tsx';
 import { GeriCekPenceresi } from './GeriCekPenceresi.tsx';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
@@ -771,7 +772,7 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
               <div>
                 <span className="tc-ay2-ust-yazi">İş paketi · v{p.version || 0} {p.dirty ? '· kaydedildi (terminale gönderilmedi)' : '· terminalde'}</span>
                 <h1 ref={baslik} tabIndex={-1}>{p.no}<span className="tc-ay2-rev">Rev {p.rev}</span></h1>
-                <p>{p.part || 'Parça adı girilmedi'} · {p.op} · {p.machine}</p>
+                <p>{[parcaEtiketi(p), p.part || 'Parça adı girilmedi', p.op, p.machine].filter(Boolean).join(' · ')}</p>
                 <BeklemeCipi neden={tmiBekletme(p)} />
               </div>
               <div className="tc-ay2-emir-sayilar">

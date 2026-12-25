@@ -44,7 +44,8 @@ describe('4714 bölünmüş işin parçaları', () => {
     expect(screen.queryByText(/Paket bulunamadı/)).toBeNull();
     expect(satirlar(l)).toEqual(['Parça 1/2 · 5 adetORN-IST · Taslak', 'Parça 2/2 · 6 adetORN-IST · Terminalde · 1 açık resim notu']);
     fireEvent.click(within(l).getByRole('link', { name: 'Parça 2/2 · 6 adet' }));
-    await baslik('tmi-ie-13-p2');
+    const h1 = await baslik('tmi-ie-13-p2');
+    expect(h1.nextElementSibling?.textContent).toBe('Parça 2/2 · 6 adet · ORN parça · Op 10 · ORN-IST');
     expect(adres()).toBe('/arkon/hazirlik/tmi-ie-13-p2?sekme=docs');
     expect(await screen.findByText('Operatör notları · 1 açık')).toBeTruthy();
     const p2 = await liste();
