@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
 import type {
-  IkAlani, IkAyarCevabi, IkBen, IkGecmis, IkIzinGunuCevabi, IkKayit, IkKisiVardiyasiCevabi, IkOzetiCevabi, IkPuantajCevabi,
+  IkAlani, IkAyarCevabi, IkBen, IkGecmis, IkIzinGunuCevabi, IkIzinOnayi, IkKayit, IkKisiVardiyasiCevabi, IkOzetiCevabi, IkPuantajCevabi,
   IkPuantajGunuGirdisi, IkPuantajYazCevabi, IkTopluCevabi, IkTuru, IkVeriCevabi, IkYazCevabi,
 } from '#paylasilan/sozlesme/ik.ts';
 import { useBildirim } from '../../../ortak/arayuz/index.ts';
@@ -45,15 +45,20 @@ export interface IkDeposu {
   ayarSurumu: number | null;
   // Değişiklik geçmişi, yeniden eskiye (son 1000 satır ve bu oturumda yazılanlar).
   gecmis: readonly IkGecmis[];
+  // İzin talebinin üç onayı, izin kimliğine göre; hiç onay satırı olmayan sonuçlanmış izinde yoktur.
+  izinOnaylari: ReadonlyMap<string, IkIzinOnayi>;
   tur: <T extends IkTuru>(tur: T) => readonly KayitTurleri[T][];
   al: (id: string | null | undefined) => Kayit | null;
 }
 
-function depoBagla(ben: IkBen, kayitlar: Map<string, Kayit>, surumler: Map<string, number>, ayarlar: IkAyarlar, ayarSurumu: number | null, gecmis: readonly IkGecmis[]): IkDeposu {
+function depoBagla(
+  ben: IkBen, kayitlar: Map<string, Kayit>, surumler: Map<string, number>, ayarlar: IkAyarlar, ayarSurumu: number | null, gecmis: readonly IkGecmis[],
+  izinOnaylari: ReadonlyMap<string, IkIzinOnayi>,
+): IkDeposu {
   const turlere = new Map<IkTuru, Kayit[]>();
   for (const k of kayitlar.values()) turlere.set(k.kind, [...(turlere.get(k.kind) ?? []), k]);
   return {
-    ben, kayitlar, surumler, ayarlar, ayarSurumu, gecmis,
+    ben, kayitlar, surumler, ayarlar, ayarSurumu, gecmis, izinOnaylari,
     tur: <T extends IkTuru>(tur: T) => (turlere.get(tur) ?? []) as unknown as readonly KayitTurleri[T][],
     al: (id) => (id ? kayitlar.get(id) ?? null : null),
   };
@@ -65,7 +70,7 @@ export function depoKur(v: IkVeriCevabi): IkDeposu {
   const kayitlar = new Map<string, Kayit>();
   const surumler = new Map<string, number>();
   for (const k of v.kayitlar) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); }
-  return depoBagla(v.ben, kayitlar, surumler, (v.ayarlar.govde ?? {}) as IkAyarlar, v.ayarlar.surum, v.gecmis);
+  return depoBagla(v.ben, kayitlar, surumler, (v.ayarlar.govde ?? {}) as IkAyarlar, v.ayarlar.surum, v.gecmis, new Map(v.izinOnaylari.map((o) => [o.izin, o])));
 }
 
 export interface DepoYamasi {
@@ -73,6 +78,7 @@ export interface DepoYamasi {
   silinen?: readonly { kimlik: string; surum: number }[];
   ayarlar?: { govde: IkAyarlar; surum: number };
   gecmis?: readonly IkGecmis[];
+  izinOnaylari?: readonly IkIzinOnayi[] | undefined;
 }
 
 // Yazma cevabı depoya işlenir; depo değişmez nesnedir, yeni hali döner.
@@ -82,8 +88,12 @@ export function depoyaYaz(d: IkDeposu, y: DepoYamasi): IkDeposu {
   for (const k of y.kayitlar ?? []) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); }
   // İptal edilen kaydın sürümü saklanır: günlükten geri getirilirken bu sürümle yazılır.
   for (const s of y.silinen ?? []) { kayitlar.delete(s.kimlik); surumler.set(s.kimlik, s.surum); }
+  const izinOnaylari = new Map(d.izinOnaylari);
+  // Cevapta onayı gelmeyen izin artık okuyanı ilgilendirmez; eski sıra ekranda kalmasın.
+  for (const k of [...(y.kayitlar ?? []), ...(y.silinen ?? [])]) izinOnaylari.delete(k.kimlik);
+  for (const o of y.izinOnaylari ?? []) izinOnaylari.set(o.izin, o);
   const gecmis = y.gecmis?.length ? [...[...y.gecmis].reverse(), ...d.gecmis] : d.gecmis;
-  return depoBagla(d.ben, kayitlar, surumler, y.ayarlar?.govde ?? d.ayarlar, y.ayarlar?.surum ?? d.ayarSurumu, gecmis);
+  return depoBagla(d.ben, kayitlar, surumler, y.ayarlar?.govde ?? d.ayarlar, y.ayarlar?.surum ?? d.ayarSurumu, gecmis, izinOnaylari);
 }
 
 /* ---------------- yazma ucunun seçimi (bugünkü köprü kuralları) ---------------- */
@@ -95,16 +105,12 @@ const yazilanMi = (tur: string): tur is YazilanTur => Object.hasOwn(TUR_ALANI, t
 
 export class IkVeriHatasi extends Error {}
 
-// Yetkisi dar olan kişi kaydı kendi ucuna yollar: izin talebi ve kararı, devam onayı, pozisyon onayı, iletişim bilgisi.
+// Yetkisi dar olan kişi kaydı kendi ucuna yollar: izin talebi, devam onayı, pozisyon onayı, iletişim bilgisi.
 export function yazmaHedefi(kayit: Kayit, onceki: Kayit | null, surum: number | null, yetki: YazmaYetkisi): YazmaIstegi {
   const tur = kayit.kind;
   if (!yazilanMi(tur)) throw new IkVeriHatasi(`Bu kayıt türü bu yoldan yazılmaz: ${tur}`);
   const alan = TUR_ALANI[tur];
-  if (tur === 'leave' && !yetki.izinYaz) {
-    const karar = onceki !== null && onceki['durum'] === 'Beklemede' && (kayit['durum'] === 'Onaylandı' || kayit['durum'] === 'Reddedildi');
-    if (karar) return { yol: yol(alan, kayit.id, 'karar'), govde: { durum: kayit['durum'], surum } };
-    return { yol: yol(alan, kayit.id, 'talep'), govde: { govde: kayit, surum } };
-  }
+  if (tur === 'leave' && !yetki.izinYaz) return { yol: yol(alan, kayit.id, 'talep'), govde: { govde: kayit, surum } };
   // Devam yazma yetkisi olmayan onaycı yalnız onayı değiştirir (IK-78).
   if (tur === 'att' && !yetki.devamYaz && onceki !== null && surum !== null) {
     return { yol: yol(alan, kayit.id, 'onay'), govde: { durum: kayit['onay'] === 'Onaylandı' ? 'Onaylandı' : 'Beklemede', surum } };
@@ -129,10 +135,15 @@ export function bordroGirdisi(r: Kayit): { brut: number; gun?: number; ek: numbe
 
 /* ---------------- komutlar ---------------- */
 
+export type IzinKarari = 'Onaylandı' | 'Reddedildi';
+export interface IzinKararSonucu { durum: string; sirada: number | null }
+
 export interface IkKomutlari {
   // Sunucunun yazdığı kayıt döner (yeni personelin kendiliğinden açılan kişisi govde.kisiId'dedir, 1878 a); bordroda null.
   kaydet: (kayit: Kayit) => Promise<IkKayit | null>;
   topluKaydet: (kayitlar: readonly Kayit[]) => Promise<void>;
+  // Onay sırası gelenin kararı; talebin karardan sonraki durumu ve varsa sıradaki basamağı döner.
+  izinKarar: (id: string, durum: IzinKarari) => Promise<IzinKararSonucu>;
   iptal: (id: string) => Promise<void>;
   ayarKaydet: (ayarlar: IkAyarlar) => Promise<void>;
   bordroKesinlestir: (bordrolar: readonly Kayit[]) => Promise<void>;
@@ -144,7 +155,7 @@ export interface IkKomutlari {
 export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined, yaz: (y: DepoYamasi) => void, yetki: YazmaYetkisi, uyar: (m: string) => void): IkKomutlari {
   const surumu = (id: string): number | null => depo()?.surumler.get(id) ?? null;
   const cevap = (c: IkYazCevabi): void => {
-    yaz({ kayitlar: [c.kayit], gecmis: c.gecmis });
+    yaz({ kayitlar: [c.kayit], gecmis: c.gecmis, izinOnaylari: c.izinOnaylari });
     if (c.uyari !== undefined) uyar(c.uyari);
   };
 
@@ -192,9 +203,18 @@ export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined,
       for (let i = 0; i < liste.length; i += PAKET) {
         const parca = liste.slice(i, i + PAKET).map((r) => ({ kimlik: r.id, govde: r, surum: surumu(r.id) }));
         const c = await istemci.post<IkTopluCevabi>(`/ik/${TUR_ALANI[tur]}/toplu-kaydet`, { kayitlar: parca });
-        yaz({ kayitlar: c.kayitlar, gecmis: c.gecmis });
+        yaz({ kayitlar: c.kayitlar, gecmis: c.gecmis, izinOnaylari: c.izinOnaylari });
       }
     }
+  }
+
+  // Karar ekranda görünen basamak içindir: istek onun numarasını taşır, arada sıra ilerlediyse sunucu reddeder.
+  async function izinKarar(id: string, durum: IzinKarari): Promise<IzinKararSonucu> {
+    const basamak = depo()?.izinOnaylari.get(id)?.sirada ?? null;
+    if (basamak === null) throw new IkVeriHatasi('İzin onayı değişti; sayfayı yenileyip yeniden deneyin.');
+    const c = await istemci.post<IkYazCevabi>(yol('izinler', id, 'karar'), { durum, surum: surumu(id), basamak });
+    cevap(c);
+    return { durum: String(c.kayit.govde['durum']), sirada: c.izinOnaylari?.find((o) => o.izin === id)?.sirada ?? null };
   }
 
   async function iptal(id: string): Promise<void> {
@@ -218,13 +238,13 @@ export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined,
   const puantajYaz = (gunler: readonly IkPuantajGunuGirdisi[]): Promise<IkPuantajYazCevabi> =>
     istemci.post<IkPuantajYazCevabi>('/ik/puantaj/yaz', { gunler });
 
-  return { kaydet, topluKaydet, iptal, ayarKaydet, bordroKesinlestir, bordroGordum, puantajYaz };
+  return { kaydet, topluKaydet, izinKarar, iptal, ayarKaydet, bordroKesinlestir, bordroGordum, puantajYaz };
 }
 
 /* ---------------- kancalar ---------------- */
 
-export function useIkDeposu() {
-  return useQuery({ queryKey: ikAnahtarlari.veri, queryFn: async () => depoKur(await api.get<IkVeriCevabi>('/ik/veri')) });
+export function useIkDeposu({ acik = true }: { acik?: boolean } = {}) {
+  return useQuery({ enabled: acik, queryKey: ikAnahtarlari.veri, queryFn: async () => depoKur(await api.get<IkVeriCevabi>('/ik/veri')) });
 }
 
 export function useIkKomutu(): IkKomutlari & { calisiyor: boolean } {
@@ -251,6 +271,14 @@ export function useIkKomutu(): IkKomutlari & { calisiyor: boolean } {
     },
   });
   const sar = useCallback(<A extends unknown[], R>(f: (...a: A) => Promise<R>) => (...a: A): Promise<R> => mutasyon.mutateAsync(() => f(...a)) as Promise<R>, [mutasyon]);
+  // Yönetici bağı değişince bekleyen izinlerin onaycısı da değişir: onayı sunucu her okumada kayıttan bulur (4879-2).
+  const kaydetSar = sar(komutlar.kaydet);
+  const kaydet = useCallback(async (kayit: Kayit) => {
+    const c = await kaydetSar(kayit);
+    const bekleyen = [...(sorgu.getQueryData<IkDeposu>(ikAnahtarlari.veri)?.izinOnaylari.values() ?? [])].some((o) => o.sirada !== null);
+    if (bekleyen && (kayit.kind === 'emp' || kayit.kind === 'dept')) void sorgu.invalidateQueries({ queryKey: ikAnahtarlari.veri });
+    return c;
+  }, [kaydetSar, sorgu]);
   // Puantaj depoya girmez: yazınca açık ayların sorguları yeniden okunur.
   const puantajYazSar = sar(komutlar.puantajYaz);
   const puantajYaz = useCallback(async (gunler: readonly IkPuantajGunuGirdisi[]) => {
@@ -259,7 +287,7 @@ export function useIkKomutu(): IkKomutlari & { calisiyor: boolean } {
     return c;
   }, [puantajYazSar, sorgu]);
   return {
-    kaydet: sar(komutlar.kaydet), topluKaydet: sar(komutlar.topluKaydet), iptal: sar(komutlar.iptal), ayarKaydet: sar(komutlar.ayarKaydet),
+    kaydet, topluKaydet: sar(komutlar.topluKaydet), izinKarar: sar(komutlar.izinKarar), iptal: sar(komutlar.iptal), ayarKaydet: sar(komutlar.ayarKaydet),
     bordroKesinlestir: sar(komutlar.bordroKesinlestir), bordroGordum: sar(komutlar.bordroGordum), puantajYaz,
     calisiyor: mutasyon.isPending,
   };

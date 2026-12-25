@@ -3,7 +3,7 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
-  AracDurumu, AracEkleVerisi, AracTalebiAcVerisi, AracTuru, DemirbasDurumu, DemirbasEkleVerisi, DemirbasTuru, IadeDurumu, ZimmetleVerisi, GorevDurumu, MasrafEkleVerisi, MasrafTuru, Sahiplik, AtikBirimi, KontrolEkleVerisi, KontrolGuncelleVerisi, KontrolTuru, SiklikBirimi, TalepAcVerisi, TalepAciliyeti, TalepDurumu, TalepKategorisi, TaleplerimDurumSuzgeci,
+  AracDurumu, AracEkleVerisi, AracTalebiAcVerisi, AracTuru, DemirbasDurumu, DemirbasEkleVerisi, DemirbasTuru, IadeDurumu, ZimmetleVerisi, GorevDurumu, MasrafEkleVerisi, MasrafTuru, Sahiplik, AtikBirimi, KontrolEkleVerisi, KontrolGuncelleVerisi, KontrolSonucu, KontrolTuru, SiklikBirimi, TalepAcVerisi, TalepAciliyeti, TalepDurumu, TalepKategorisi, TaleplerimDurumSuzgeci,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 
 export interface TalepSatiri {
@@ -177,6 +177,10 @@ export interface KontrolSatiri {
   siklik_birim: SiklikBirimi | null;
   sonraki_tarih: string;
   kalan_gun: number;
+  bekleyen_kayit_id: number | null;
+  bekleyen_sonuc: KontrolSonucu | null;
+  bekleyen_belge_no: string | null;
+  bekleyen_yapilma: string | null;
   firma_id: number | null;
   aciklama: string | null;
   aktif: boolean;
@@ -185,8 +189,9 @@ export interface KontrolSatiri {
 
 // Kalan gün tesis gününe göre (veritabanı oturumunun saat dilimi tesisinkidir).
 const KONTROL_SECIMI = `SELECT k.id, k.ad, k.tur, k.siklik_deger, k.siklik_birim, k.sonraki_tarih, (k.sonraki_tarih - current_date)::int AS kalan_gun,
+                               k.bekleyen_kayit_id, b.sonuc AS bekleyen_sonuc, b.belge_no AS bekleyen_belge_no, b.yapilma AS bekleyen_yapilma,
                                k.firma_id, k.aciklama, k.aktif, k.surum
-                          FROM idari_isler_kontrol k`;
+                          FROM idari_isler_kontrol k LEFT JOIN idari_isler_kontrol_kaydi b ON b.id = k.bekleyen_kayit_id`;
 
 export async function bugunTarihi(db: Db): Promise<string> {
   const satir = await db.tek<{ bugun: string }>('SELECT current_date AS bugun');
@@ -209,7 +214,7 @@ export function kontrolGetir(db: Db, id: number): Promise<KontrolSatiri | null> 
 }
 
 export function kontrolKilitle(db: Db, id: number): Promise<KontrolSatiri | null> {
-  return db.tek<KontrolSatiri>(`${KONTROL_SECIMI} WHERE k.id = $1 FOR UPDATE`, [id]);
+  return db.tek<KontrolSatiri>(`${KONTROL_SECIMI} WHERE k.id = $1 FOR UPDATE OF k`, [id]);
 }
 
 export async function kontrolVarMi(db: Db, id: number): Promise<boolean> {
@@ -227,7 +232,8 @@ export function kontrolGuncelle(db: Db, id: number, g: KontrolGuncelleVerisi): P
 export interface KayitVerisi {
   yapilma: string;
   oncekiTarih: string;
-  sonrakiTarih: string;
+  sonrakiTarih: string | null;
+  sonuc: KontrolSonucu | null;
   belgeNo: string | null;
   not: string | null;
   miktar: string | null;
@@ -235,19 +241,29 @@ export interface KayitVerisi {
   firmaId: number | null;
 }
 
-// Kayıt eklenir, kalemin sonraki tarihi aynı komutta ilerler (sürüm koşullu).
-export async function yapildiYaz(db: Db, id: number, surum: number, v: KayitVerisi, kisiId: number): Promise<{ id: number } | null> {
+// Kayıt eklenir (sürüm koşullu). Tamamlanan kaydın tarihi kaleme işlenir; tamamlanmayan kayıt kalemde bekleyen olur, tarih yerinde kalır.
+export async function sonYapilma(db: Db, kontrolId: number): Promise<string | null> {
+  return (await db.tek<{ son: string | null }>('SELECT max(yapilma) AS son FROM idari_isler_kontrol_kaydi WHERE kontrol_id = $1', [kontrolId]))?.son ?? null;
+}
+
+// Kaydın kaleme etkisi: tamam tarihi ilerletir, bekler tarihi bırakıp kalemi kayda bağlar, gecmise kalemi değiştirmez.
+export type KayitEtkisi = 'tamam' | 'bekler' | 'gecmise';
+
+export async function yapildiYaz(db: Db, id: number, surum: number, v: KayitVerisi, etki: KayitEtkisi, kisiId: number): Promise<{ kayitId: number } | null> {
   const guncel = await db.tek<{ id: number }>(
-    'UPDATE idari_isler_kontrol SET sonraki_tarih = $3, surum = surum + 1 WHERE id = $1 AND surum = $2 AND aktif RETURNING id',
-    [id, surum, v.sonrakiTarih],
+    `UPDATE idari_isler_kontrol SET sonraki_tarih = coalesce($3::date, sonraki_tarih), bekleyen_kayit_id = CASE WHEN $4 THEN bekleyen_kayit_id END, surum = surum + 1
+      WHERE id = $1 AND surum = $2 AND aktif RETURNING id`,
+    [id, surum, etki === 'tamam' ? v.sonrakiTarih : null, etki === 'gecmise'],
   );
   if (guncel === null) return null;
-  await db.sorgu(
-    `INSERT INTO idari_isler_kontrol_kaydi (kontrol_id, yapilma, onceki_tarih, sonraki_tarih, belge_no, not_metni, miktar, birim, firma_id, kaydeden_kisi_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-    [id, v.yapilma, v.oncekiTarih, v.sonrakiTarih, v.belgeNo, v.not, v.miktar, v.birim, v.firmaId, kisiId],
+  const kayit = await db.tek<{ id: number }>(
+    `INSERT INTO idari_isler_kontrol_kaydi (kontrol_id, yapilma, onceki_tarih, sonraki_tarih, sonuc, belge_no, not_metni, miktar, birim, firma_id, kaydeden_kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+    [id, v.yapilma, v.oncekiTarih, v.sonrakiTarih, v.sonuc, v.belgeNo, v.not, v.miktar, v.birim, v.firmaId, kisiId],
   );
-  return guncel;
+  if (kayit === null) throw new Error('Kontrol kaydı eklenemedi');
+  if (etki === 'bekler') await db.sorgu('UPDATE idari_isler_kontrol SET bekleyen_kayit_id = $2 WHERE id = $1', [id, kayit.id]);
+  return { kayitId: kayit.id };
 }
 
 export function bitisYaz(db: Db, id: number, surum: number, kisiId: number, neden: string | null): Promise<{ id: number } | null> {
@@ -266,10 +282,10 @@ export function bitenKontroller(db: Db, sinir: number): Promise<KontrolSatiri[]>
   return db.sorgu<KontrolSatiri>(`${KONTROL_SECIMI} WHERE NOT k.aktif ORDER BY k.bitis DESC, k.id DESC LIMIT $1`, [sinir]);
 }
 
-// IDR-14: Bugün'e düşen kalemler (süresi geçen ve gün sınırı içindekiler).
+// IDR-14: Bugün'e düşen kalemler (süresi geçen, gün sınırı içindeki ve tamamlanmayı bekleyen).
 export function yaklasanKontroller(db: Db, gun: number, sinir: number): Promise<KontrolSatiri[]> {
   return db.sorgu<KontrolSatiri>(
-    `${KONTROL_SECIMI} WHERE k.aktif AND k.sonraki_tarih <= current_date + $1::int ORDER BY k.sonraki_tarih, k.id LIMIT $2`,
+    `${KONTROL_SECIMI} WHERE k.aktif AND (k.sonraki_tarih <= current_date + $1::int OR k.bekleyen_kayit_id IS NOT NULL) ORDER BY k.sonraki_tarih, k.id LIMIT $2`,
     [gun, sinir],
   );
 }
@@ -278,18 +294,33 @@ export async function kontrolSayilari(db: Db, yakinGun: number, bugunGun: number
   const satir = await db.tek<{ gecen: number; yakin: number; bugun: number }>(
     `SELECT count(*) FILTER (WHERE sonraki_tarih < current_date)::int AS gecen,
             count(*) FILTER (WHERE sonraki_tarih >= current_date AND sonraki_tarih <= current_date + $1::int)::int AS yakin,
-            count(*) FILTER (WHERE sonraki_tarih <= current_date + $2::int)::int AS bugun
-       FROM idari_isler_kontrol WHERE aktif AND sonraki_tarih <= current_date + greatest($1::int, $2::int)`,
+            count(*) FILTER (WHERE sonraki_tarih <= current_date + $2::int OR bekleyen_kayit_id IS NOT NULL)::int AS bugun
+       FROM idari_isler_kontrol WHERE aktif AND (sonraki_tarih <= current_date + greatest($1::int, $2::int) OR bekleyen_kayit_id IS NOT NULL)`,
     [yakinGun, bugunGun],
   );
   return satir ?? { gecen: 0, yakin: 0, bugun: 0 };
+}
+
+export function kontrolKaydi(db: Db, kontrolId: number, kayitId: number): Promise<{ sonuc: KontrolSonucu | null; sonraki_tarih: string | null } | null> {
+  return db.tek('SELECT sonuc, sonraki_tarih FROM idari_isler_kontrol_kaydi WHERE kontrol_id = $1 AND id = $2', [kontrolId, kayitId]);
+}
+
+// Rapor eklendi: tamamlanan bekleyen kayıtta kalemin tarihi ilerler; biten kalemde de çalışır.
+export function raporIslendi(db: Db, id: number, surum: number, tamamlanan: string | null): Promise<{ id: number } | null> {
+  return db.tek<{ id: number }>(
+    `UPDATE idari_isler_kontrol SET sonraki_tarih = coalesce($3::date, sonraki_tarih),
+            bekleyen_kayit_id = CASE WHEN $3::date IS NULL THEN bekleyen_kayit_id END, surum = surum + 1
+      WHERE id = $1 AND surum = $2 RETURNING id`,
+    [id, surum, tamamlanan],
+  );
 }
 
 export interface KontrolKaydiSatiri {
   id: number;
   yapilma: string;
   onceki_tarih: string;
-  sonraki_tarih: string;
+  sonraki_tarih: string | null;
+  sonuc: KontrolSonucu | null;
   belge_no: string | null;
   not_metni: string | null;
   miktar: string | null;
@@ -301,7 +332,7 @@ export interface KontrolKaydiSatiri {
 
 export function kontrolKayitlari(db: Db, kontrolId: number, sinir: number): Promise<KontrolKaydiSatiri[]> {
   return db.sorgu<KontrolKaydiSatiri>(
-    `SELECT id, yapilma, onceki_tarih, sonraki_tarih, belge_no, not_metni, miktar, birim, firma_id, kaydeden_kisi_id, ${zamanMetni('kayit')} AS kayit
+    `SELECT id, yapilma, onceki_tarih, sonraki_tarih, sonuc, belge_no, not_metni, miktar, birim, firma_id, kaydeden_kisi_id, ${zamanMetni('kayit')} AS kayit
        FROM idari_isler_kontrol_kaydi WHERE kontrol_id = $1 ORDER BY yapilma DESC, id DESC LIMIT $2`,
     [kontrolId, sinir],
   );
@@ -317,22 +348,23 @@ export interface YemekSatiri {
   duzeltme: number;
   duzeltme_nedeni: string | null;
   sayi: number;
+  aksam_yemegi: number | null;
   bildiren_kisi_id: number;
   bildirim: string;
 }
 
-const YEMEK_SECIM = `SELECT id, tarih, kadro, izinli, fazla_mesai, ziyaretci, duzeltme, duzeltme_nedeni, sayi, bildiren_kisi_id,
+const YEMEK_SECIM = `SELECT id, tarih, kadro, izinli, fazla_mesai, ziyaretci, duzeltme, duzeltme_nedeni, sayi, aksam_yemegi, bildiren_kisi_id,
                             ${zamanMetni('bildirim')} AS bildirim
                        FROM idari_isler_yemek_bildirimi`;
 
 export async function yemekBildirimiEkle(
-  db: Db, v: { tarih: string; kadro: number; izinli: number; fazlaMesai: number; ziyaretci: number; duzeltme: number; neden: string | null; sayi: number },
+  db: Db, v: { tarih: string; kadro: number; izinli: number; fazlaMesai: number; ziyaretci: number; duzeltme: number; neden: string | null; sayi: number; aksamYemegi: number | null },
   kisiId: number,
 ): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO idari_isler_yemek_bildirimi (tarih, kadro, izinli, fazla_mesai, ziyaretci, duzeltme, duzeltme_nedeni, sayi, bildiren_kisi_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [v.tarih, v.kadro, v.izinli, v.fazlaMesai, v.ziyaretci, v.duzeltme, v.neden, v.sayi, kisiId],
+    `INSERT INTO idari_isler_yemek_bildirimi (tarih, kadro, izinli, fazla_mesai, ziyaretci, duzeltme, duzeltme_nedeni, sayi, aksam_yemegi, bildiren_kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [v.tarih, v.kadro, v.izinli, v.fazlaMesai, v.ziyaretci, v.duzeltme, v.neden, v.sayi, v.aksamYemegi, kisiId],
   );
   if (satir === null) throw new Error('Yemek bildirimi yazılamadı');
   return satir.id;

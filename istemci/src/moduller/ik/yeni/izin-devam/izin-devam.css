@@ -85,10 +85,10 @@
 
 /* Izin formu belgesi. */
 .tc-iki-belge-dl { display: grid; grid-template-columns: 1fr 1fr; gap: var(--b-2) var(--b-5); margin: 0 0 var(--b-4); }
-.tc-iki-belge-dl div { display: grid; gap: var(--pay-ince); }
+.tc-iki-belge-dl div { display: grid; align-content: start; gap: var(--pay-ince); }
 .tc-iki-belge-dl dt { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-iki-belge-dl dd { margin: 0; }
-.tc-iki-imzalar { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--b-5); margin-top: var(--b-6); }
+.tc-iki-imzalar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-5); margin-top: var(--b-6); }
 .tc-iki-imza { padding-bottom: var(--b-6); border-bottom: var(--cizgi-ince) solid var(--edge2); font-size: var(--yazi-s); }
 .tc-iki-belge-dip { margin-top: var(--b-5); color: var(--muted); font-size: var(--yazi-xs); }
 
@@ -99,6 +99,13 @@
   .tc-iki-ikili { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 }
 @media (max-width: 767px) {
+  /* Ay ve yıl kutusu satırı paylaşır: yılın son hanesi kesilmez. */
+  .tc-iki-ay { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--b-1); width: 100%; }
   .tc-iki-belge-dl, .tc-iki-imzalar { grid-template-columns: 1fr; }
   .tc-iki-takvim-gun { min-height: var(--dokunma); }
+}
+/* Kâğıt dar ekran sayılmaz: form tek sayfaya sığar. */
+@media print {
+  .tc-iki-belge-dl { grid-template-columns: 1fr 1fr; }
+  .tc-iki-imzalar { grid-template-columns: repeat(4, minmax(0, 1fr)); break-inside: avoid; }
 }

@@ -1,7 +1,7 @@
 // Saf iş kuralları; veritabanı ve saat yok. Kural numaraları KURAL-TEST.md'de testlerine bağlıdır.
 import {
   DEGER_EN_COK, GOREV_EN_UZUN_GUN, GOREV_ILERI_GUN, TUTAR_EN_COK, YEMEK_ILERI_GUN,
-  type Arac, type AracDurumu, type DemirbasDurumu, type ElleDurum, type IadeDurumu, type AracUyarisi, type BugunIsi, type GorevDurumu, type KontrolGrubu, type KontrolTuru, type SiklikBirimi, type Talep, type TalepDurumu, type YapildiVerisi, type YemekBildirVerisi,
+  type Arac, type AracDurumu, type DemirbasDurumu, type ElleDurum, type IadeDurumu, type AracUyarisi, type BugunIsi, type GorevDurumu, type KontrolGrubu, type KontrolTuru, type KontrolBekleyeni, type KontrolSonucu, type SiklikBirimi, type Talep, type TalepDurumu, type YapildiVerisi, type YemekBildirVerisi,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 
 export const TALEP_YOK = 'Talep bulunamadı.';
@@ -41,11 +41,11 @@ export function geriCekmeReddi(acanKisiId: number, kisiId: number): string | nul
 
 export const sonDurumMu = (durum: TalepDurumu): boolean => durum === 'kapandi' || durum === 'reddedildi' || durum === 'geri_cekildi';
 
-// IDR-09: Bugün sırası: acil talep, süresi geçen kontrol ve araç uyarısı, yeni talep, yapılan talep, yaklaşan kontrol ve araç uyarısı;
+// IDR-09: Bugün sırası: acil talep, süresi geçen ya da uygun çıkmayan kontrol ve araç uyarısı, yeni talep, yapılan talep, yaklaşan kontrol ve araç uyarısı;
 // her grupta eski (ya da erken) önce.
 export function bugunSirasi(a: BugunIsi, b: BugunIsi): number {
   const derece = (i: BugunIsi): number => {
-    if (i.tur === 'kontrol') return i.kontrol.kalanGun < 0 ? 1 : 4;
+    if (i.tur === 'kontrol') return i.kontrol.kalanGun < 0 || i.kontrol.bekleyen?.neden === 'uygun-degil' ? 1 : 4;
     if (i.tur === 'arac') return i.arac.uyarilar.some((u) => u.gecti) ? 1 : 4;
     return i.talep.aciliyet === 'acil' ? 0 : i.talep.durum === 'yeni' ? 2 : 3;
   };
@@ -71,6 +71,12 @@ export const YAPILMA_GELECEK = 'Yapılma tarihi bugünden sonra olamaz.';
 // Yanlış yazılan yıl (1900, 1990) kalemi "13.000 gün geçti" gösterir; bu tarihten önceki kayıt elle girilmez.
 export const TARIH_EN_ERKEN = '2000-01-01';
 export const TARIH_ESKI = 'Tarih 01.01.2000\'den önce olamaz; yılı kontrol edin.';
+export const SONUC_GEREK = 'Yasal kontrolün sonucunu seçin: uygun ya da uygun değil.';
+export const BELGE_NO_GEREK = 'Yasal kontrolde rapor ya da belge no zorunlu.';
+export const YALNIZ_YASAL_SONUC = 'Sonuç ve rapor yalnız yasal kontrolde girilir.';
+export const UYGUNSUZDA_TARIH = 'Uygun çıkmayan kontrolde sonraki tarih girilmez.';
+export const KAYIT_YOK = 'Kontrol kaydı bulunamadı.';
+export const RAPOR_YOK = 'Rapor bulunamadı.';
 export const ATIK_MIKTARI = 'Atık tesliminde miktar ve birim zorunlu.';
 export const YALNIZ_ATIK_MIKTARI = 'Miktar yalnız atık tesliminde yazılır.';
 export const MIKTAR_ARTI = 'Miktar sıfırdan büyük olmalı.';
@@ -113,13 +119,17 @@ interface KontrolOzu { tur: KontrolTuru; siklikDeger: number | null; siklikBirim
 
 // IDR-13: "yapıldı" kaydının denetimi ve sonraki tarihi. Ret alanıyla döner.
 export function yapildiSonucu(
-  k: KontrolOzu, g: Pick<YapildiVerisi, 'yapilma' | 'sonrakiTarih' | 'miktar' | 'birim'>, bugun: string,
-): { sonraki: string } | { ileti: string; alan: string } {
+  k: KontrolOzu, g: Pick<YapildiVerisi, 'yapilma' | 'sonrakiTarih' | 'miktar' | 'birim' | 'belgeNo' | 'sonuc' | 'rapor'>, bugun: string,
+): { sonraki: string | null } | { ileti: string; alan: string } {
   if (g.yapilma > bugun) return { ileti: YAPILMA_GELECEK, alan: 'yapilma' };
   if (g.yapilma < TARIH_EN_ERKEN) return { ileti: TARIH_ESKI, alan: 'yapilma' };
   if (k.tur === 'atik' && (g.miktar === null || g.birim === null)) return { ileti: ATIK_MIKTARI, alan: g.miktar === null ? 'miktar' : 'birim' };
   if (k.tur !== 'atik' && (g.miktar !== null || g.birim !== null)) return { ileti: YALNIZ_ATIK_MIKTARI, alan: 'miktar' };
   if (g.miktar !== null && !(Number(g.miktar) > 0)) return { ileti: MIKTAR_ARTI, alan: 'miktar' };
+  if (k.tur !== 'yasal' && (g.sonuc !== null || g.rapor !== null)) return { ileti: YALNIZ_YASAL_SONUC, alan: g.sonuc !== null ? 'sonuc' : 'rapor' };
+  if (k.tur === 'yasal' && g.sonuc === null) return { ileti: SONUC_GEREK, alan: 'sonuc' };
+  if (k.tur === 'yasal' && g.belgeNo === null) return { ileti: BELGE_NO_GEREK, alan: 'belgeNo' };
+  if (g.sonuc === 'uygun-degil') return g.sonrakiTarih === null ? { sonraki: null } : { ileti: UYGUNSUZDA_TARIH, alan: 'sonrakiTarih' };
   const sonraki = g.sonrakiTarih
     ?? (k.siklikDeger !== null && k.siklikBirim !== null ? tarihEkle(g.yapilma, k.siklikDeger, k.siklikBirim) : null);
   if (sonraki === null) return { ileti: SONRAKI_GEREK, alan: 'sonrakiTarih' };
@@ -127,26 +137,58 @@ export function yapildiSonucu(
   return { sonraki };
 }
 
+// IDR-36: yasal kontrolün kaydı, uygun çıkıp raporu eklenince tamamlanır; kalemin sonraki tarihi o zaman ilerler.
+export function bekleyenNeden(sonuc: KontrolSonucu | null, raporVar: boolean): KontrolBekleyeni | null {
+  if (sonuc === null) return null;
+  return sonuc === 'uygun-degil' ? 'uygun-degil' : raporVar ? null : 'rapor';
+}
+
+// IDR-36: yasal kalemin durumunu ve tarihini en yeni kontrol belirler; sonradan girilen eski kontrol yalnız geçmişe yazılır (aynı gün yenisi sayılır).
+export const gecmisKontrolMu = (tur: KontrolTuru, yapilma: string, sonYapilma: string | null): boolean =>
+  tur === 'yasal' && sonYapilma !== null && yapilma < sonYapilma;
+
 export const YEMEK_GECMIS = 'Geçmiş güne yemek sayısı bildirilmez.';
 export const YEMEK_ILERI = `En çok ${YEMEK_ILERI_GUN} gün sonrası bildirilir.`;
 export const NEDEN_GEREK = 'Düzeltmenin gerekçesi zorunlu.';
 export const HESAP_DEGISTI = 'Kadro, izinli ya da fazla mesai sayısı değişti; sayılar yenilendi, yeniden bakıp bildirin.';
 export const SAYI_EKSI = 'Bildirilecek sayı sıfırdan küçük olamaz.';
 
-export interface YemekHesabi { kadro: number; izinli: number; fazlaMesai: number }
+// `vardiyasiz` kadronun içindedir: vardiyası seçilmemiş kişi iş merkezinin açık vardiyalarıyla sayılır, ekranda ayrı satırda durur. Ofis
+// çalışanının vardiyası beklenmez, bu sayıya girmez.
+export interface YemekHesabi { kadro: number; vardiyasiz: number; izinli: number; fazlaMesai: number; aksamYemegi: number }
 
-// IDR-18: günün kadrosu, vardiya kadrosunda olup o gün vardiyası başlayan kişilerdir; izinli, bu kişilerden o gün onaylı izinde olanlardır.
-// Fazla mesai, o gün İK'da fazla mesai ya da tatil çalışması kaydı olan tekil kişilerdir; izinde görünen sayılmaz (ikisi birden olamaz,
-// izin daha yeni karardır).
+// 4956: hesabı bağlanmamış İK kartı, adı aynı olan tek etkin kişinin kartı sayılır; sicilleri ikisinde de yazılı ve farklıysa sayılmaz. Bağ
+// unutulmuş kişi hem istasyonundan hem İK kartından iki yemek yazmasın. Aynı adda birden çok kişi ya da kart varsa eşleme yapılmaz.
+export function kartinKisisi(
+  kart: { ad: string; sicilNo: string | null }, kartlar: readonly { ad: string }[], kisiler: readonly { id: number; ad: string; sicilNo: string | null }[],
+): number | null {
+  const ad = (k: { ad: string }) => k.ad.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
+  const adaslar = kisiler.filter((k) => ad(k) === ad(kart));
+  const [kisi] = adaslar;
+  if (kisi === undefined || adaslar.length > 1 || kartlar.filter((k) => ad(k) === ad(kart)).length > 1) return null;
+  const [a, b] = [kisi.sicilNo?.trim(), kart.sicilNo?.trim()];
+  return a && b && a !== b ? null : kisi.id;
+}
+
+// IDR-18: günün kadrosu o gün çalışan kişilerdir (vardiyalı ve ofis); izinli, bu kişilerden o gün onaylı izinde olanlardır.
+// Fazla mesai, o gün İK'da fazla mesai ya da tatil çalışması kaydı olup kadroda olmayan kişilerdir: kişi günde bir kez sayılır. İzinde
+// görünen sayılmaz (ikisi birden olamaz, izin daha yeni karardır).
+// Akşam yemeği ayrı sayıdır: kendi iş gününde çalışıp fazla mesaiye de kalan kişiler. O gün yalnız mesai için gelen (`yalnizMesaiyeGelenler`)
+// öğle sayısındadır, ikinci yemek yazmaz.
 export function yemekKadrosu(
-  calisanlar: readonly number[], izinliler: readonly number[], fazlaMesaililer: readonly number[] = [],
+  calisanlar: readonly string[], izinliler: readonly string[], fazlaMesaililer: readonly string[] = [],
+  yalnizMesaiyeGelenler: readonly string[] = [],
+  vardiyasizlar: readonly string[] = [],
 ): YemekHesabi {
   const kadro = new Set(calisanlar);
   const izinde = new Set(izinliler);
+  const mesaide = [...new Set(fazlaMesaililer)].filter((k) => !izinde.has(k));
   return {
     kadro: kadro.size,
+    vardiyasiz: new Set(vardiyasizlar.filter((k) => kadro.has(k))).size,
     izinli: new Set(izinliler.filter((k) => kadro.has(k))).size,
-    fazlaMesai: new Set(fazlaMesaililer.filter((k) => !izinde.has(k))).size,
+    fazlaMesai: mesaide.filter((k) => !kadro.has(k)).length,
+    aksamYemegi: mesaide.filter((k) => kadro.has(k) && !yalnizMesaiyeGelenler.includes(k)).length,
   };
 }
 
@@ -158,30 +200,22 @@ export function yemekSayisi(g: Pick<YemekBildirVerisi, 'kadro' | 'izinli' | 'faz
 // IDR-17: bildirim denetimi. Gün bugün ile 7 gün sonrası arasındadır; düzeltme gerekçelidir; ekranın gördüğü kadro ve izinli sunucunun
 // hesabıyla aynıdır (araya giren izin ya da fazla mesai kaydı sayıyı sessizce değiştirmesin); sayı eksi olmaz.
 export function yemekBildirimReddi(
-  g: YemekBildirVerisi, hesap: YemekHesabi, bugun: string,
+  g: YemekBildirVerisi, hesap: Omit<YemekHesabi, 'vardiyasiz'>, bugun: string,
 ): { ileti: string; alan: string } | null {
   if (g.tarih < bugun) return { ileti: YEMEK_GECMIS, alan: 'tarih' };
   if (gunFarki(g.tarih, bugun) > YEMEK_ILERI_GUN) return { ileti: YEMEK_ILERI, alan: 'tarih' };
   if (g.duzeltme !== 0 && g.duzeltmeNedeni === null) return { ileti: NEDEN_GEREK, alan: 'duzeltmeNedeni' };
-  if (g.kadro !== hesap.kadro || g.izinli !== hesap.izinli || g.fazlaMesai !== hesap.fazlaMesai) return { ileti: HESAP_DEGISTI, alan: 'kadro' };
+  // Akşam satırını bilmeyen açık ekran sayıyı göndermez; bildirimi akşam sayısı olmadan yazılır.
+  const aksamDegisti = g.aksamYemegi !== null && g.aksamYemegi !== hesap.aksamYemegi;
+  if (g.kadro !== hesap.kadro || g.izinli !== hesap.izinli || g.fazlaMesai !== hesap.fazlaMesai || aksamDegisti) return { ileti: HESAP_DEGISTI, alan: 'kadro' };
   if (yemekSayisi(g) < 0) return { ileti: SAYI_EKSI, alan: 'duzeltme' };
   return null;
 }
 
 export const ARAC_YOK = 'Araç bulunamadı.';
-export const PLAKA_GECERSIZ = 'Plaka "34 ABC 123" biçiminde olmalı.';
+export { PLAKA_GECERSIZ, plakaBicimle } from '#paylasilan/plaka.ts';
 export const PLAKA_VAR = 'Bu plaka kayıtlı.';
 export const KM_GERI = 'Km geriye yazılamaz.';
-
-// IDR-20: plaka il kodu (01-81), 1-3 harf ve 2-5 rakamdır; boşluksuz ya da küçük harfle yazılan plaka "34 ABC 123" biçimine çevrilir.
-export function plakaBicimle(metin: string): string | null {
-  const sade = metin.replace(/[\s-]+/g, '').toUpperCase();
-  const p = /^(\d{2})([A-Z]{1,3})(\d{2,5})$/.exec(sade);
-  if (p === null) return null;
-  const il = Number(p[1]);
-  if (il < 1 || il > 81) return null;
-  return `${p[1]} ${p[2]} ${p[3]}`;
-}
 
 // IDR-21: km azalmaz (sayaç değişimi açıklamayla yeni kartla izlenir).
 export function kmReddi(eski: number | null, yeni: number | null): string | null {

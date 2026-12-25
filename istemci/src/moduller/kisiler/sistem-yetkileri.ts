@@ -25,6 +25,9 @@ export const SISTEM_ISLERI: readonly SistemIsi[] = VERI_ISLEMLERI
 
 export const harfi = (tur: IsTuru): 'A' | 'R' => (tur === 'onay' ? 'A' : 'R');
 
+// Onaylama yetkisi değişirken ve telefonda (yanlış dokunma kolay) önce sorulur; ötekiler hemen değişir ve geri alınabilir (4872 madde 26 a).
+export const degisimSorulurMu = (tur: IsTuru, telefon: boolean): boolean => tur === 'onay' || telefon;
+
 // Bayraklı (bütün işlemler) rol her işi verir; matrise girerse her satır onunla dolar ve kimin neyi yaptığı görünmez.
 export function matrisRolleri<R extends { yonetici: boolean | null }>(roller: readonly R[]): R[] {
   return roller.filter((r) => r.yonetici !== true);

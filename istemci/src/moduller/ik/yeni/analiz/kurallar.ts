@@ -1,5 +1,8 @@
+import type { IkIzinOnayi } from '#paylasilan/sozlesme/ik.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { adSoyad, tarih } from '../bicim.ts';
-import type { Aday, Bordro, Departman, Devam, Egitim, Gorusme, Izin, Personel, Pozisyon } from '../tipler.ts';
+import { basamakAdi } from '../ortak/IzinOnayi.tsx';
+import type { Aday, Bordro, Departman, Devam, Egitim, Gorusme, Izin, Performans, Personel, Pozisyon } from '../tipler.ts';
 import type { IkYetkisi } from '../yetki.ts';
 import type { YardimDugumu, YardimKonusu } from './yardim.ts';
 
@@ -122,12 +125,16 @@ export interface AnalizVerisi {
   personel: readonly Personel[];
   departmanlar: readonly Departman[];
   izinler: readonly Izin[];
+  izinOnaylari: ReadonlyMap<string, IkIzinOnayi>;
   devam: readonly Devam[];
   egitimler: readonly Egitim[];
   gorusmeler: readonly Gorusme[];
   adaylar: readonly Aday[];
   pozisyonlar: readonly Pozisyon[];
   bordrolar: readonly Bordro[];
+  performanslar: readonly Performans[];
+  // Bakan kişinin personel kaydı: kimse kendi iznine ve mesaisine karar veremez (IK-7, IK-78).
+  ben: string | null;
   // Görev durumu (ertele, gizle) ayarlarda tutulur.
   gorevDurumu: Readonly<Record<string, { ertele?: string; gizle?: boolean } | undefined>>;
 }
@@ -189,46 +196,28 @@ const yillikMesai = (v: AnalizVerisi, p: Personel, yil: string): number =>
     .reduce((s, a) => s + sayiOku(a.saat), 0);
 const ilk = (xs: readonly string[], n: number): string => xs.slice(0, n).join(', ') + (xs.length > n ? ' ve diğerleri' : '');
 
-// --- Pano --------------------------------------------------------------------------------------------------------------
+// --- Bugün: durum ve yaklaşan olaylar ----------------------------------------------------------------------------------
 
 export type Hedef =
   | { gorunum: 'calisan' | 'aday' | 'pozisyon'; kimlik: string; ad: string }
   | { gorunum: 'egitim'; kimlik?: undefined; ad?: undefined };
 
-export interface PanoOlayi { tarih: Date; tur: string; aciklama: string; uyari: boolean; hedef: Hedef | null }
-export interface PanoUyarisi { kotu: boolean; baslik: string; ayrinti: string; gorunum: string; suzgec?: string }
+export interface Olay { tarih: Date; tur: string; aciklama: string; uyari: boolean; hedef: Hedef | null }
 
-export interface PanoOzeti {
-  aktif: number;
-  bugunIzinde: Izin[];
-  bekleyen: Izin[];
-  giris: number;
-  cikis: number;
-  acikKadro: number;
-  devirOrani: number;
-  olaylar: PanoOlayi[];
-  uyarilar: PanoUyarisi[];
-  departmanlar: [string, number][];
-  yaka: { beyaz: number; mavi: number };
-}
+export interface BugunOzeti { aktif: number; bugunIzinde: Izin[]; olaylar: Olay[] }
 
-export function panoOzeti(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): PanoOzeti {
+// Deneme ve sözleşme bitişi olay değildir: karar isteyen iştir, Süresi olanlar'da durur (aynı iş iki yerde yazılmaz).
+export function bugunOzeti(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): BugunOzeti {
   const personel = dizin(v.personel);
   const kisi = (id: string | undefined) => personel.get(id ?? '') ?? null;
-  const ad = (id: string | undefined) => { const p = kisi(id); return p ? adSoyad(p) : '—'; };
-  const ay = gunMetni(bugun).slice(0, 7);
   const sinir = gunEkle(bugun, 30);
   const act = v.personel.filter((p) => m.aktifMi(p));
   const bugunIzinde = v.izinler.filter((l) => {
     const b = tarihOku(l.baslangic), s = tarihOku(l.bitis), p = kisi(l.empId);
     return l.durum === 'Onaylandı' && b !== null && b <= bugun && s !== null && s >= bugun && p !== null && m.aktifMi(p);
   });
-  const bekleyen = v.izinler.filter((l) => l.durum === 'Beklemede').sort((a, b) => (a.baslangic ?? '').localeCompare(b.baslangic ?? ''));
-  const yilOnce = gunEkle(bugun, -365);
-  const ayrilan = v.personel.filter((p) => { const c = tarihOku(p.cikisTarihi); return c !== null && c > yilOnce && c <= bugun; }).length;
-  const ortalama = (v.personel.filter((p) => m.aktifMi(p, yilOnce)).length + act.length) / 2;
 
-  const olaylar: PanoOlayi[] = [];
+  const olaylar: Olay[] = [];
   for (const p of act) {
     const h: Hedef = { gorunum: 'calisan', kimlik: p.id, ad: adSoyad(p) };
     const dg = sonrakiYildonumu(p.dogumTarihi, bugun);
@@ -238,10 +227,6 @@ export function panoOzeti(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): PanoOz
       const yd = sonrakiYildonumu(p.iseGiris, bugun);
       if (yd && yd <= sinir && yd > g) olaylar.push({ tarih: yd, tur: 'İş yıldönümü', aciklama: `${tamYil(g, yd)}. yıl, ${m.izinBakiyesi(p).sonrakiGun} gün yıllık izin hak edişi`, uyari: false, hedef: h });
     }
-    const db = tarihOku(p.denemeBitis);
-    if (db && db >= bugun && db <= sinir) olaylar.push({ tarih: db, tur: 'Deneme süresi bitiyor', aciklama: 'Değerlendirme görüşmesini planlayın', uyari: true, hedef: h });
-    const sb = tarihOku(p.sozlesmeBitis);
-    if (sb && sb >= gunEkle(bugun, -7) && sb <= sinir) olaylar.push({ tarih: sb, tur: 'Sözleşme bitiyor', aciklama: `${p.sozlesmeTuru ?? ''} sözleşme; yenileme kararı gerekiyor`, uyari: true, hedef: h });
   }
   for (const l of v.izinler) {
     const b = tarihOku(l.baslangic);
@@ -275,79 +260,41 @@ export function panoOzeti(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): PanoOz
     if (d && d >= bugun && d <= sinir) olaylar.push({ tarih: d, tur: 'Son başvuru', aciklama: `${baslik} ilanı`, uyari: true, hedef: { gorunum: 'pozisyon', kimlik: j.id, ad: baslik } });
   }
   olaylar.sort((a, b) => a.tarih.getTime() - b.tarih.getTime());
-
-  const u: PanoUyarisi[] = [];
-  const eksi = act.filter((p) => m.izinBakiyesi(p).kalan < 0);
-  if (eksi.length) u.push({ kotu: true, baslik: `${eksi.length} çalışanın yıllık izin bakiyesi eksiye düştü`, ayrinti: eksi.map(adSoyad).join(', '), gorunum: 'izin' });
-  const eksik = act.filter((p) => m.eksikBelgeler(p).length);
-  if (eksik.length) u.push({ kotu: false, baslik: `${eksik.length} çalışanın özlük dosyasında eksik belge var`, ayrinti: ilk(eksik.map(adSoyad), 4), gorunum: 'personel', suzgec: 'eksik' });
-  const L = sayiOku(m.ayar('yillikMesaiLimit')) || 270;
-  const yil = String(bugun.getFullYear());
-  const mesai = act.map((p) => [p, yillikMesai(v, p, yil)] as const).filter(([, h]) => h >= L * 0.85);
-  if (mesai.length) u.push({ kotu: mesai.some(([, h]) => h > L), baslik: `${mesai.length} çalışan yıllık ${L} saatlik fazla mesai sınırına yaklaştı`, ayrinti: mesai.map(([p, h]) => `${adSoyad(p)} (${sayiYaz(h)} sa)`).join(', '), gorunum: 'devam' });
-  const kimliksiz = act.filter((p) => !p.tckn || !p.sgkNo);
-  if (kimliksiz.length) u.push({ kotu: false, baslik: `${kimliksiz.length} çalışanın kimlik veya SGK numarası girilmemiş`, ayrinti: kimliksiz.slice(0, 4).map(adSoyad).join(', '), gorunum: 'personel' });
-  const isg = isgEksikler(v, m, bugun);
-  if (isg.length) u.push({ kotu: false, baslik: `${isg.length} çalışanın geçerli İSG eğitimi kaydı yok`, ayrinti: ilk(isg.map(adSoyad), 4), gorunum: 'egitim' });
-  const gecen = v.pozisyonlar.filter((j) => { const d = tarihOku(j.sonBasvuru); return j.durum === 'Açık' && j.sonBasvuru && d !== null && d < bugun; });
-  if (gecen.length) u.push({ kotu: false, baslik: `${gecen.length} ilanın son başvuru tarihi geçti ama pozisyon açık`, ayrinti: `${gecen.map((j) => j.ilanBaslik || j.baslik).join(', ')}. Tarihi uzatın veya ilanı kapatın.`, gorunum: 'isealim', suzgec: 'pozisyon' });
-  const onayda = v.pozisyonlar.filter((j) => j.durum === 'Onay bekliyor');
-  if (onayda.length) u.push({ kotu: false, baslik: `${onayda.length} kadro talebi onay bekliyor`, ayrinti: onayda.map((j) => j.baslik).join(', '), gorunum: 'isealim', suzgec: 'pozisyon' });
-  const deg = degerlendirmesizGorusmeler(v, bugun);
-  if (deg.length) u.push({ kotu: false, baslik: `${deg.length} iş görüşmesinin değerlendirmesi girilmemiş`, ayrinti: deg.map((i) => `${adayAdi(adaylar.get(i.candId ?? ''))} (${i.tur ?? ''})`).join(', '), gorunum: 'isealim', suzgec: 'takvim' });
-  const sgkCikis = v.personel.filter((p) => { const c = tarihOku(p.cikisTarihi); return c !== null && c <= bugun && gunFarki(c, bugun) <= 30 && !p.cikisListesi?.sgk; });
-  if (sgkCikis.length) {
-    u.push({
-      kotu: sgkCikis.some((p) => gunFarki(tarihOku(p.cikisTarihi)!, bugun) > 10), baslik: `${sgkCikis.length} çalışanın SGK işten ayrılış bildirgesi işaretlenmemiş`,
-      ayrinti: `${sgkCikis.map((p) => `${adSoyad(p)} (${Math.max(0, 10 - gunFarki(tarihOku(p.cikisTarihi)!, bugun))} gün kaldı)`).join(', ')}. Çıkıştan itibaren 10 gün içinde verilmelidir.`,
-      gorunum: 'personel', suzgec: 'pasif',
-    });
-  }
-  const sgkGiris = v.personel.filter((p) => { const g = tarihOku(p.iseGiris); return g !== null && gunFarki(bugun, g) <= 7 && gunFarki(g, bugun) <= 30 && !p.belgeler?.['SGK işe giriş bildirgesi']?.ok; });
-  if (sgkGiris.length) u.push({ kotu: true, baslik: `${sgkGiris.length} yeni çalışanın SGK işe giriş bildirgesi işaretlenmemiş`, ayrinti: `${sgkGiris.map((p) => `${adSoyad(p)} (giriş ${tarih(p.iseGiris)})`).join(', ')}. Bildirge işe başlamadan önce verilmelidir.`, gorunum: 'personel', suzgec: 'eksik' });
-  const bayat = bekleyen.filter((l) => { const b = tarihOku(l.baslangic); return b !== null && b < bugun; });
-  if (bayat.length) u.push({ kotu: false, baslik: `Başlangıç tarihi geçmiş ${bayat.length} izin talebi hâlâ onay bekliyor`, ayrinti: bayat.map((l) => ad(l.empId)).join(', '), gorunum: 'izin' });
-  const esik = sayiOku(m.ayar('engelliEsik')) || 50;
-  const oran = sayiOku(m.ayar('engelliOran')) || 3;
-  if (act.length >= esik) {
-    const gerek = Math.floor((act.length * oran) / 100);
-    const var_ = act.filter((p) => p.engelDurumu && p.engelDurumu !== 'Yok').length;
-    if (var_ < gerek) u.push({ kotu: true, baslik: `Engelli çalışan istihdam yükümlülüğü karşılanmıyor (${var_}/${gerek})`, ayrinti: `${esik} ve üzeri çalışanı olan özel sektör işyerlerinde %${oran} oranı aranır (İş Kanunu md. 30).`, gorunum: 'rapor' });
-  }
-
-  const departmanlar = dizin(v.departmanlar);
-  const beyaz = act.filter((p) => m.yaka(p) === 'Beyaz yaka').length;
-  return {
-    aktif: act.length, bugunIzinde, bekleyen,
-    giris: v.personel.filter((p) => (p.iseGiris ?? '').slice(0, 7) === ay).length,
-    cikis: v.personel.filter((p) => (p.cikisTarihi ?? '').slice(0, 7) === ay).length,
-    acikKadro: v.pozisyonlar.filter((j) => j.durum === 'Açık').reduce((s, j) => s + (sayiOku(j.adet) || 1), 0),
-    devirOrani: ortalama ? (ayrilan / ortalama) * 100 : 0,
-    olaylar, uyarilar: u,
-    departmanlar: say(act, (p) => departmanlar.get(p.departmanId ?? '')?.ad ?? '—'),
-    yaka: { beyaz, mavi: act.length - beyaz },
-  };
+  return { aktif: act.length, bugunIzinde, olaylar };
 }
 
-// --- Yapılacaklar ------------------------------------------------------------------------------------------------------
+// 4857 sayılı İş Kanunu md. 30: yarıma kadar kesir atılır, yarım ve fazlası tama çıkar.
+export const engelliYukumlulugu = (calisan: number, esik: number, oran: number): number => (calisan >= esik ? Math.round((calisan * oran) / 100) : 0);
 
-export const GOREV_KATEGORILERI = ['İzin', 'SGK', 'Personel', 'Bordro', 'İşe alım', 'Mevzuat', 'Eğitim'] as const;
-export type GorevKategorisi = (typeof GOREV_KATEGORILERI)[number];
+// --- Bugün: işler -------------------------------------------------------------------------------------------------------
+
+export type GorevKategorisi = 'İzin' | 'Mesai' | 'SGK' | 'Personel' | 'Bordro' | 'İşe alım' | 'Mevzuat' | 'Eğitim';
 export type GorevKovasi = 'late' | 'today' | 'week' | 'later' | 'none';
+
+// Bugün ekranının bölümleri: karar bekleyenler, son günü olanlar, son günü olmayan takipler ve eksik özlük belgeleri.
+export type GorevGrubu = 'onay' | 'sureli' | 'izle' | 'eksik';
 
 // Görev düğmesinin işi; ekran yetkiye göre gizler ve yürütür.
 export type GorevEylemi =
   | { tur: 'izin-karar'; izin: string; durum: 'Onaylandı' | 'Reddedildi' }
-  | { tur: 'git'; gorunum: string; kimlik?: string; sekme?: string; ay?: string }
+  | { tur: 'mesai-onay'; devam: string }
+  | { tur: 'kadro-onay'; pozisyon: string }
+  | { tur: 'belge'; personel: string; belge: string }
+  | { tur: 'cikis-sgk'; personel: string }
+  // kimlik: açılacak kayıt, ay ya da ayar bölümü; bolum: çalışan kartının bölümü.
+  | { tur: 'git'; gorunum: string; kimlik?: string; bolum?: string }
   | { tur: 'gorusme-degerlendir'; gorusme: string }
   | { tur: 'yeni-donem' };
 export interface GorevDugmesi { etiket: string; birincil: boolean; eylem: GorevEylemi }
 
 export interface Gorev {
   anahtar: string;
+  grup: GorevGrubu;
   kategori: GorevKategorisi;
   ton: '' | 'bad' | 'warn';
   baslik: string;
+  // Yalnız eksik belgede: satırda sayı yerine kişinin adı yazar, belgeler zaten düğme olarak görünür.
+  kisi?: string;
   aciklama: string;
   son: string | null;
   dugmeler: GorevDugmesi[];
@@ -357,7 +304,15 @@ export interface Gorev {
   kova: GorevKovasi;
 }
 
-type HamGorev = Omit<Gorev, 'gizli' | 'ertelendi' | 'erteleme' | 'kova' | 'ton'> & { ton?: Gorev['ton'] };
+type HamGorev = Omit<Gorev, 'gizli' | 'ertelendi' | 'erteleme' | 'kova' | 'ton' | 'grup'> & { ton?: Gorev['ton']; grup?: GorevGrubu };
+
+export const SGK_GIRIS_BELGESI = 'SGK işe giriş bildirgesi';
+const KENDI_KAYDI = 'Kendi kaydınız; kararı başka bir onaycı verir.';
+// Şirket prosedürü: deneme değerlendirmesi bitimden bir hafta önce tamamlanır, belirli süreli sözleşme altmış gün önce ele alınır,
+// altıncı ay değerlendirmesi bir ay önceden hatırlatılır.
+const DENEME_ONCESI = 7;
+const SOZLESME_ONCESI = 60;
+const ALTINCI_AY_ONCESI = 30;
 
 export function gorevler(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): Gorev[] {
   const T = gunMetni(bugun);
@@ -367,38 +322,75 @@ export function gorevler(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): Gorev[]
   const git = (etiket: string, gorunum: string, ek: Omit<Extract<GorevEylemi, { tur: 'git' }>, 'tur' | 'gorunum'> = {}, birincil = false): GorevDugmesi =>
     ({ etiket, birincil, eylem: { tur: 'git', gorunum, ...ek } });
 
+  // İzin üç onaydan geçer (4879-2): sırası bakan kişide olan karar bekler, başkasındaki izlenir.
+  const sorumlusuz = new Map<string, Personel>();
   for (const l of v.izinler.filter((x) => x.durum === 'Beklemede')) {
+    const p = personel.get(l.empId ?? '');
+    const onay = v.izinOnaylari.get(l.id);
+    const benim = onay?.benim === true;
+    if (onay?.eksik === 'sorumlu' && p) sorumlusuz.set(p.id, p);
+    const beri = onay?.beri ? tesisGunu(Date.parse(onay.beri)) : l.talepTarihi;
+    const beklenen = tarihOku(beri);
+    const gun = beklenen === null ? 0 : gunFarki(beklenen, bugun);
+    const sira = !onay || onay.sirada === null ? ''
+      : benim ? `. ${basamakAdi(onay.sirada)} onayı sizde${onay.adina === null ? '' : `, ${onay.adina} adına vekâleten`}`
+      : onay.eksik === 'onayci' ? `. ${basamakAdi(onay.sirada)} onayını verecek kimse tanımlı değil`
+      : `. ${basamakAdi(onay.sirada)} onayında: ${onay.onaycilar.join(' ya da ')}${gun > 0 ? `, ${String(gun)} gündür` : ''}`;
+    const kalan = benim && onay.kalan !== null ? `. Onaylanırsa kalan yıllık izin ${sayiYaz(onay.kalan - sayiOku(l.gun))} gün` : '';
+    const cakisan = benim && onay.cakisan.length ? `. Aynı günlerde birimden izinli: ${ilk(onay.cakisan.map((x) => x.ad), 3)}` : '';
     out.push({
-      anahtar: `leave:${l.id}`, kategori: 'İzin', baslik: `${ad(l.empId)}: ${l.tur ?? ''} talebi`,
-      aciklama: `${uzunTarih(l.baslangic)} – ${uzunTarih(l.bitis)}, ${sayiYaz(sayiOku(l.gun))} gün${l.aciklama ? `. ${l.aciklama}` : ''}`, son: l.baslangic ?? null,
-      dugmeler: [
+      anahtar: `leave:${l.id}`, grup: benim ? 'onay' : 'izle', kategori: 'İzin', baslik: `${ad(l.empId)}: ${l.tur ?? ''} talebi`,
+      ...(onay?.eksik === 'onayci' ? { ton: 'bad' as const } : {}),
+      aciklama: `${uzunTarih(l.baslangic)} – ${uzunTarih(l.bitis)}, ${sayiYaz(sayiOku(l.gun))} gün${sira}${kalan}${cakisan}${l.aciklama ? `. ${l.aciklama}` : ''}`, son: l.baslangic ?? null,
+      dugmeler: benim ? [
         { etiket: 'Onayla', birincil: true, eylem: { tur: 'izin-karar', izin: l.id, durum: 'Onaylandı' } },
         { etiket: 'Reddet', birincil: false, eylem: { tur: 'izin-karar', izin: l.id, durum: 'Reddedildi' } },
-      ],
+      ] : [git('İzinleri aç', 'izin')],
+    });
+  }
+  for (const p of sorumlusuz.values()) {
+    out.push({
+      anahtar: `sorumlu:${p.id}`, grup: 'izle', kategori: 'İzin', ton: 'warn', baslik: `${adSoyad(p)}: birim sorumlusu tanımlı değil`,
+      aciklama: 'İzin talebinin ilk onayı atlanıyor. Personel kartında bağlı olduğu yöneticiyi seçin; yönetici izin onaylayabilen bir hesaba bağlı olmalıdır.', son: null,
+      dugmeler: [git('Bilgileri aç', 'calisan', { kimlik: p.id, bolum: 'is' }, true)],
+    });
+  }
+  // Mesainin reddi yoktur: kayıt yanlışsa Devam ve mesai'de düzeltilir ya da silinir.
+  for (const a of v.devam.filter((x) => x.onay === 'Beklemede').sort((x, y) => (x.tarih ?? '').localeCompare(y.tarih ?? ''))) {
+    const kendi = v.ben !== null && a.empId === v.ben;
+    out.push({
+      anahtar: `att:${a.id}`, grup: 'onay', kategori: 'Mesai', baslik: `${ad(a.empId)}: ${a.tur ?? ''}, ${sayiYaz(sayiOku(a.saat))} saat`,
+      aciklama: `${uzunTarih(a.tarih)}${a.aciklama ? `. ${a.aciklama}` : ''}${kendi ? `. ${KENDI_KAYDI}` : ''}`, son: null,
+      dugmeler: [...(kendi ? [] : [{ etiket: 'Onayla', birincil: true, eylem: { tur: 'mesai-onay', devam: a.id } } satisfies GorevDugmesi]), git('Düzelt', 'devam')],
     });
   }
   for (const p of v.personel) {
     const kim = adSoyad(p);
-    const kart = (sekme: string, etiket: string) => git(etiket, 'calisan', { kimlik: p.id, sekme });
+    const kart = (bolum: string, etiket: string, birincil = false) => git(etiket, 'calisan', { kimlik: p.id, bolum }, birincil);
     const g = tarihOku(p.iseGiris);
-    if (g && gunFarki(bugun, g) <= 14 && gunFarki(g, bugun) <= 30 && !p.belgeler?.['SGK işe giriş bildirgesi']?.ok) {
-      out.push({ anahtar: `sgkin:${p.id}`, kategori: 'SGK', ton: 'bad', baslik: `${kim}: SGK işe giriş bildirgesi`, aciklama: `İşe giriş ${uzunTarih(p.iseGiris)}. Bildirge en geç işe başlamadan bir gün önce verilmelidir.`, son: gunMetni(gunEkle(g, -1)), dugmeler: [kart('belge', 'Özlük belgelerini aç')] });
+    if (g && gunFarki(bugun, g) <= 14 && gunFarki(g, bugun) <= 30 && !p.belgeler?.[SGK_GIRIS_BELGESI]?.ok) {
+      out.push({ anahtar: `sgkin:${p.id}`, kategori: 'SGK', ton: 'bad', baslik: `${kim}: SGK işe giriş bildirgesi`, aciklama: `İşe giriş ${uzunTarih(p.iseGiris)}. Bildirge en geç işe başlamadan bir gün önce verilmelidir.`, son: gunMetni(gunEkle(g, -1)), dugmeler: [{ etiket: 'Bildirge verildi', birincil: true, eylem: { tur: 'belge', personel: p.id, belge: SGK_GIRIS_BELGESI } }, kart('belge', 'Belgeleri aç')] });
     }
     const c = tarihOku(p.cikisTarihi);
     if (c && c <= bugun && gunFarki(c, bugun) <= 40 && !p.cikisListesi?.sgk) {
-      out.push({ anahtar: `sgkout:${p.id}`, kategori: 'SGK', ton: 'bad', baslik: `${kim}: SGK işten ayrılış bildirgesi`, aciklama: `Çıkış ${uzunTarih(p.cikisTarihi)}. Bildirge çıkıştan itibaren 10 gün içinde verilmelidir.`, son: gunMetni(gunEkle(c, 10)), dugmeler: [kart('ayrilis', 'Çıkış listesini aç')] });
+      out.push({ anahtar: `sgkout:${p.id}`, kategori: 'SGK', ton: 'bad', baslik: `${kim}: SGK işten ayrılış bildirgesi`, aciklama: `Çıkış ${uzunTarih(p.cikisTarihi)}. Bildirge çıkıştan itibaren 10 gün içinde verilmelidir.`, son: gunMetni(gunEkle(c, 10)), dugmeler: [{ etiket: 'Bildirge verildi', birincil: true, eylem: { tur: 'cikis-sgk', personel: p.id } }, kart('ayrilis', 'Çıkış listesini aç')] });
     }
     if (!m.aktifMi(p)) continue;
     const db = tarihOku(p.denemeBitis);
-    if (db && db >= gunEkle(bugun, -3) && gunFarki(bugun, db) <= 14) {
-      out.push({ anahtar: `deneme:${p.id}:${p.denemeBitis}`, kategori: 'Personel', baslik: `${kim}: deneme süresi bitiyor`, aciklama: 'Deneme süresi bitmeden değerlendirme görüşmesi yapın ve kararı kaydedin.', son: p.denemeBitis ?? null, dugmeler: [kart('gelisim', 'Kartı aç')] });
+    if (db && db >= gunEkle(bugun, -3) && gunFarki(bugun, db) <= 30) {
+      out.push({ anahtar: `deneme:${p.id}:${p.denemeBitis}`, kategori: 'Personel', baslik: `${kim}: deneme süresi bitiyor`, aciklama: `Deneme ${uzunTarih(p.denemeBitis)} günü bitiyor. Değerlendirme bitimden bir hafta önce tamamlanır.`, son: gunMetni(gunEkle(db, -DENEME_ONCESI)), dugmeler: [kart('gelisim', 'Değerlendir', true)] });
     }
     const sb = tarihOku(p.sozlesmeBitis);
-    if (sb && sb >= gunEkle(bugun, -7) && gunFarki(bugun, sb) <= 30) {
-      out.push({ anahtar: `soz:${p.id}:${p.sozlesmeBitis}`, kategori: 'Personel', ton: sb < bugun ? 'bad' : '', baslik: `${kim}: ${p.sozlesmeTuru ?? ''} sözleşme bitiyor`.replace(':  ', ': '), aciklama: 'Yenileme, belirsiz süreliye geçiş veya fesih kararı verin.', son: p.sozlesmeBitis ?? null, dugmeler: [kart('is', 'İş bilgilerini aç')] });
+    if (sb && sb >= gunEkle(bugun, -7) && gunFarki(bugun, sb) <= SOZLESME_ONCESI) {
+      out.push({ anahtar: `soz:${p.id}:${p.sozlesmeBitis}`, kategori: 'Personel', ton: sb < bugun ? 'bad' : '', baslik: `${kim}: ${p.sozlesmeTuru ?? ''} sözleşme bitiyor`.replace(':  ', ': '), aciklama: 'Yenileme, belirsiz süreliye geçiş veya fesih kararı verin.', son: p.sozlesmeBitis ?? null, dugmeler: [kart('is', 'Karar ver', true)] });
     }
-    const md = m.eksikBelgeler(p).filter((d) => d !== 'SGK işe giriş bildirgesi');
-    if (md.length) out.push({ anahtar: `docs:${p.id}:${md.length}`, kategori: 'Personel', baslik: `${kim}: ${md.length} eksik özlük belgesi`, aciklama: ilk(md, 4), son: null, dugmeler: [kart('belge', 'Belgeleri aç')] });
+    const g6 = g ? ayEkle(g, 6) : null;
+    if (g && g6 && g6 >= gunEkle(bugun, -14) && gunFarki(bugun, g6) <= ALTINCI_AY_ONCESI
+      && !v.performanslar.some((x) => x.empId === p.id && (x.tarih ?? '') >= gunMetni(gunEkle(g6, -ALTINCI_AY_ONCESI)))) {
+      out.push({ anahtar: `alti:${p.id}:${p.iseGiris}`, kategori: 'Personel', baslik: `${kim}: altıncı ay değerlendirmesi`, aciklama: 'Şirket prosedürü: altıncı ay dolmadan değerlendirme yapılır.', son: gunMetni(g6), dugmeler: [kart('gelisim', 'Değerlendir', true)] });
+    }
+    const md = m.eksikBelgeler(p).filter((d) => d !== SGK_GIRIS_BELGESI);
+    if (md.length) out.push({ anahtar: `docs:${p.id}:${md.length}`, grup: 'eksik', kategori: 'Personel', kisi: kim, baslik: `${kim}: ${md.length} eksik özlük belgesi`, aciklama: ilk(md, 4), son: null, dugmeler: [...md.map((d): GorevDugmesi => ({ etiket: d, birincil: false, eylem: { tur: 'belge', personel: p.id, belge: d } })), kart('belge', 'Belgeleri aç')] });
   }
   const adaylar = dizin(v.adaylar);
   for (const i of degerlendirmesizGorusmeler(v, bugun)) {
@@ -406,7 +398,7 @@ export function gorevler(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): Gorev[]
   }
   for (const j of v.pozisyonlar) {
     if (j.durum === 'Onay bekliyor') {
-      out.push({ anahtar: `jobappr:${j.id}`, kategori: 'İşe alım', baslik: `${j.baslik ?? ''}: kadro talebi onay bekliyor`, aciklama: j.talepEdenId ? `Talep eden ${ad(j.talepEdenId)}` : 'Onaylanınca ilan yayına hazırlanabilir.', son: j.acilis ?? null, dugmeler: [git('Pozisyonu aç', 'pozisyon', { kimlik: j.id })] });
+      out.push({ anahtar: `jobappr:${j.id}`, grup: 'onay', kategori: 'İşe alım', baslik: `${j.baslik ?? ''}: kadro talebi onay bekliyor`, aciklama: j.talepEdenId ? `Talep eden ${ad(j.talepEdenId)}` : 'Onaylanınca ilan yayına hazırlanabilir.', son: j.acilis ?? null, dugmeler: [{ etiket: 'Onayla', birincil: true, eylem: { tur: 'kadro-onay', pozisyon: j.id } }, git('Düzelt', 'pozisyon', { kimlik: j.id })] });
     }
     const sb = tarihOku(j.sonBasvuru);
     if (j.durum === 'Açık' && j.sonBasvuru && sb && sb < bugun) {
@@ -420,7 +412,7 @@ export function gorevler(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): Gorev[]
   const calisan = v.personel.filter((p) => m.aydaCalisiyor(p, gecenAy.getFullYear(), gecenAy.getMonth() + 1));
   const kesin = calisan.filter((p) => bordrolar.get(`pay_${p.id}_${gecen}`)?.snap).length;
   if (calisan.length && kesin < calisan.length) {
-    out.push({ anahtar: `pay:${gecen}`, kategori: 'Bordro', baslik: `${AYLAR[gecenAy.getMonth()]} ${gecenAy.getFullYear()} bordrosunu kesinleştirin`, aciklama: `${kesin}/${calisan.length} çalışan kesinleşti. MUHSGK beyannamesi ayın 26'sına kadar verilir.`, son: gunMetni(new Date(bugun.getFullYear(), bugun.getMonth(), 26)), dugmeler: [git('Bordroyu aç', 'bordro', { ay: gecen }, true)] });
+    out.push({ anahtar: `pay:${gecen}`, kategori: 'Bordro', baslik: `${AYLAR[gecenAy.getMonth()]} ${gecenAy.getFullYear()} bordrosunu kesinleştirin`, aciklama: `${kesin}/${calisan.length} çalışan kesinleşti. MUHSGK beyannamesi ayın 26'sına kadar verilir.`, son: gunMetni(new Date(bugun.getFullYear(), bugun.getMonth(), 26)), dugmeler: [git('Bordroyu aç', 'bordro', { kimlik: gecen }, true)] });
   }
   // Son iki ayın kesinleşmiş ama çalışanın onaylamadığı bordroları (v3).
   const sinir = new Date(bugun.getFullYear(), bugun.getMonth() - 2, 1);
@@ -428,7 +420,7 @@ export function gorevler(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): Gorev[]
   const onaysiz = new Map<string, Bordro[]>();
   for (const b of v.bordrolar) if (b.snap && !b.gordum && (b.donem ?? '') >= sinirAy) onaysiz.set(b.donem!, [...(onaysiz.get(b.donem!) ?? []), b]);
   for (const [donem, bs] of [...onaysiz].sort((a, b) => a[0].localeCompare(b[0]))) {
-    out.push({ anahtar: `payok:${donem}:${bs.length}`, kategori: 'Bordro', baslik: `${AYLAR[Number(donem.slice(5)) - 1]} ${donem.slice(0, 4)} bordrosunu ${bs.length} çalışan onaylamadı`, aciklama: ilk(bs.map((b) => ad(b.empId)), 4), son: null, dugmeler: [git('Bordroyu aç', 'bordro', { ay: donem })] });
+    out.push({ anahtar: `payok:${donem}:${bs.length}`, kategori: 'Bordro', baslik: `${AYLAR[Number(donem.slice(5)) - 1]} ${donem.slice(0, 4)} bordrosunu ${bs.length} çalışan onaylamadı`, aciklama: ilk(bs.map((b) => ad(b.empId)), 4), son: null, dugmeler: [git('Bordroyu aç', 'bordro', { kimlik: donem })] });
   }
   const donemler = m.donemBaslangiclari();
   for (const ayNo of [1, 7]) {
@@ -442,28 +434,37 @@ export function gorevler(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): Gorev[]
   if (bugun.getMonth() >= 10) {
     const yil = bugun.getFullYear() + 1;
     if (!satirlar(m.ayar('tatiller')).some((l) => l.startsWith(String(yil)))) {
-      out.push({ anahtar: `tatil:${yil}`, kategori: 'Mevzuat', baslik: `${yil} resmî tatillerini ekleyin`, aciklama: 'Ramazan ve Kurban Bayramı tarihleri her yıl değişir; izin ve mesai hesapları bu listeyi kullanır.', son: `${yil}-01-01`, dugmeler: [git('Takvim ayarlarını aç', 'ayarlar', { sekme: 'genel' })] });
+      out.push({ anahtar: `tatil:${yil}`, kategori: 'Mevzuat', baslik: `${yil} resmî tatillerini ekleyin`, aciklama: 'Ramazan ve Kurban Bayramı tarihleri her yıl değişir; izin ve mesai hesapları bu listeyi kullanır.', son: `${yil}-01-01`, dugmeler: [git('Takvim ayarlarını aç', 'ayarlar', { kimlik: 'genel' })] });
     }
   }
   const L = sayiOku(m.ayar('yillikMesaiLimit')) || 270;
   const yil = String(bugun.getFullYear());
   for (const p of v.personel.filter((x) => m.aktifMi(x))) {
     const h = yillikMesai(v, p, yil);
-    if (h >= L * 0.85) out.push({ anahtar: `ot:${p.id}:${yil}`, kategori: 'Personel', ton: h > L ? 'bad' : 'warn', baslik: `${adSoyad(p)}: fazla mesai ${sayiYaz(h)} / ${L} saat`, aciklama: 'Yıllık sınıra yaklaşıldı; vardiya planını gözden geçirin.', son: null, dugmeler: [git('Devam kayıtları', 'calisan', { kimlik: p.id, sekme: 'devam' })] });
+    if (h >= L * 0.85) out.push({ anahtar: `ot:${p.id}:${yil}`, kategori: 'Personel', ton: h > L ? 'bad' : 'warn', baslik: `${adSoyad(p)}: fazla mesai ${sayiYaz(h)} / ${L} saat`, aciklama: 'Yıllık sınıra yaklaşıldı; vardiya planını gözden geçirin.', son: null, dugmeler: [git('Devam kayıtları', 'calisan', { kimlik: p.id, bolum: 'devam' })] });
   }
   const isg = isgEksikler(v, m, bugun);
   if (isg.length) out.push({ anahtar: `isg:${isg.length}`, kategori: 'Eğitim', baslik: `${isg.length} çalışanın geçerli İSG eğitimi yok`, aciklama: ilk(isg.map(adSoyad), 5), son: null, dugmeler: [git('Eğitimler', 'egitim')] });
+  const act = aktifler(v, m);
+  const eksi = act.filter((p) => m.izinBakiyesi(p).kalan < 0);
+  if (eksi.length) out.push({ anahtar: `eksi:${eksi.length}`, kategori: 'İzin', ton: 'bad', baslik: `${eksi.length} çalışanın yıllık izin bakiyesi eksiye düştü`, aciklama: ilk(eksi.map(adSoyad), 5), son: null, dugmeler: [git('İzinler', 'izin')] });
+  const kimliksiz = act.filter((p) => !p.tckn || !p.sgkNo);
+  if (kimliksiz.length) out.push({ anahtar: `kimlik:${kimliksiz.length}`, kategori: 'Personel', baslik: `${kimliksiz.length} çalışanın kimlik ya da SGK numarası girilmemiş`, aciklama: ilk(kimliksiz.map(adSoyad), 5), son: null, dugmeler: [kimliksiz.length === 1 ? git('Bilgileri aç', 'calisan', { kimlik: kimliksiz[0]!.id, bolum: 'kimlik' }) : git('Personel', 'personel')] });
+  const esik = sayiOku(m.ayar('engelliEsik')) || 50;
+  const oran = sayiOku(m.ayar('engelliOran')) || 3;
+  const gerek = engelliYukumlulugu(act.length, esik, oran);
+  const engelli = act.filter((p) => p.engelDurumu && p.engelDurumu !== 'Yok').length;
+  if (engelli < gerek) out.push({ anahtar: `engelli:${engelli}:${gerek}`, kategori: 'Mevzuat', ton: 'bad', baslik: `Engelli çalışan yükümlülüğü karşılanmıyor (${engelli}/${gerek})`, aciklama: `${esik} ve üzeri çalışanı olan özel sektör işyerlerinde %${oran} oranı aranır (İş Kanunu md. 30).`, son: null, dugmeler: [git('Raporlar', 'rapor')] });
 
   return out.map((o) => {
     const d = v.gorevDurumu[o.anahtar] ?? {};
     const gizli = d.gizle === true;
     const ertelendi = !gizli && !!d.ertele && d.ertele > T;
     const kova: GorevKovasi = !o.son ? 'none' : o.son < T ? 'late' : o.son === T ? 'today' : gunFarki(bugun, tarihOku(o.son)!) <= 7 ? 'week' : 'later';
-    return { ...o, ton: o.ton ?? '', gizli, ertelendi, erteleme: d.ertele ?? null, kova };
+    return { ...o, grup: o.grup ?? (o.son ? 'sureli' : 'izle'), ton: o.ton ?? '', gizli, ertelendi, erteleme: d.ertele ?? null, kova };
   });
 }
 
-// Menü sayacı ve pano şeridi: açık işlerden gecikmiş ve bugünküler.
 export const acikGorevler = (g: readonly Gorev[]): Gorev[] => g.filter((x) => !x.gizli && !x.ertelendi);
 
 export function sonGunMetni(son: string | null, bugun: Date): string {
@@ -515,6 +516,10 @@ export interface Rapor {
   cikisNedenleri: Dagilim;
   adayKaynaklari: Dagilim;
   girisCikis: { ay: string; giris: number; cikis: number }[];
+  buAyGiris: number;
+  buAyCikis: number;
+  acikKadro: number;
+  devirOrani: number;
 }
 
 const ortalama = (xs: readonly number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -553,14 +558,23 @@ export function rapor(v: AnalizVerisi, m: AnalizMotoru, bugun: Date, para: (n: n
   const brutDep = departmanlar.map((d): [string, number] => { const es = act.filter((p) => p.departmanId === d.id && m.guncelBrut(p)); return [d.ad ?? '', es.length ? es.reduce((s, p) => s + m.guncelBrut(p), 0) / es.length : 0]; })
     .filter((r) => r[1]).sort((a, b) => b[1] - a[1]);
 
+  const ay = gunMetni(bugun).slice(0, 7);
+  const yilOnce = gunEkle(bugun, -365);
+  const ayrilan = v.personel.filter((p) => { const c = tarihOku(p.cikisTarihi); return c !== null && c > yilOnce && c <= bugun; }).length;
+  const ortalamaKadro = (v.personel.filter((p) => m.aktifMi(p, yilOnce)).length + act.length) / 2;
+
   return {
+    buAyGiris: v.personel.filter((p) => (p.iseGiris ?? '').slice(0, 7) === ay).length,
+    buAyCikis: v.personel.filter((p) => (p.cikisTarihi ?? '').slice(0, 7) === ay).length,
+    acikKadro: v.pozisyonlar.filter((j) => j.durum === 'Açık').reduce((x, j) => x + (sayiOku(j.adet) || 1), 0),
+    devirOrani: ortalamaKadro ? (ayrilan / ortalamaKadro) * 100 : 0,
     aktif: act.length,
     kadinOrani: kadin(act),
     yasOrtalamasi: ortalama(yasListesi(act)),
     ortalamaKidem: ortalama(kidemListesi(act)),
     brutYuku: act.reduce((s, p) => s + m.guncelBrut(p), 0),
     engelli: act.filter((p) => p.engelDurumu && p.engelDurumu !== 'Yok').length,
-    engelliGerek: act.length >= esik ? Math.floor((act.length * oran) / 100) : 0,
+    engelliGerek: engelliYukumlulugu(act.length, esik, oran),
     yaka: { beyaz: beyazlar.length, mavi: act.length - beyazlar.length, beyazOzet: ozet(beyazlar), maviOzet: ozet(mavi) },
     departmanYaka: departmanYaka.map(({ ad, es }) => { const b = es.filter((p) => m.yaka(p) === 'Beyaz yaka').length; return { ad, beyaz: b, mavi: es.length - b }; }),
     kademeler: m.kademeler.map((k) => ({ ad: k, es: act.filter((p) => m.kademe(p) === k) })).filter((x) => x.es.length)

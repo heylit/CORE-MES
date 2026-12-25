@@ -74,6 +74,30 @@ export function kesinlestirmeKayitlari(ay: string, satirlar: readonly (readonly 
   }));
 }
 
+// Kişinin o ay her zamankinden farklı olan yanı: eksik gün (nedeniyle), mesai, tatil çalışması, ek ödeme, kesinti ve kaydedilmemiş değişiklik.
+export function farkNotlari(s: Pick<BordroSonucu, 'gun' | 'inp'>, gunNedenleri: readonly string[], degisti: boolean): string[] {
+  const saat = (v: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+  const notlar: string[] = [];
+  if (s.gun < 30) notlar.push(gunNedenleri.length ? `${s.gun} gün: ${gunNedenleri.join(', ')}` : `${s.gun} gün`);
+  if (sayi(s.inp.mesaiSaat)) notlar.push(`${saat(sayi(s.inp.mesaiSaat))} saat mesai`);
+  if (sayi(s.inp.tatilSaat)) notlar.push(`${saat(sayi(s.inp.tatilSaat))} saat tatil çalışması`);
+  if (sayi(s.inp.ek)) notlar.push('Ek ödeme');
+  if (sayi(s.inp.kesinti)) notlar.push('Diğer kesinti');
+  if (degisti) notlar.push('Kaydedilmedi');
+  return notlar;
+}
+
+const UCRETLI_MESAI = ['Fazla mesai', 'Hafta tatili çalışması', 'Resmi tatil çalışması'];
+
+// Ayın onay bekleyen kayıtları. Motor mesaiyi onayına bakmadan hesaba katar (IK-33), izni yalnız onaylıysa.
+export function ayinBekleyenleri(ay: string, mesailer: readonly Kayit[], izinler: readonly Kayit[]): { mesai: number; izin: number } {
+  const metin = (v: unknown) => (typeof v === 'string' ? v : '');
+  return {
+    mesai: mesailer.filter((d) => d['onay'] === 'Beklemede' && UCRETLI_MESAI.includes(metin(d['tur'])) && metin(d['tarih']).startsWith(ay)).length,
+    izin: izinler.filter((l) => l['durum'] === 'Beklemede' && metin(l['baslangic']).slice(0, 7) <= ay && metin(l['bitis'] ?? l['baslangic']).slice(0, 7) >= ay).length,
+  };
+}
+
 export interface OnayDurumu { onaylayan: { empId: string; zaman: string }[]; onaylamayan: string[]; toplam: number }
 
 // Bordro onayı (IK-43): yalnız kesinleşmiş kayıtlar sayılır.

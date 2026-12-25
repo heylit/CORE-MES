@@ -182,7 +182,7 @@ describe('P1 personel listesi', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Giriş kartları' });
     expect(await within(pencere).findByText('••••4321')).toBeTruthy();
     fireEvent.click(within(pencere).getByText('Ayşe Örnek'));
-    expect(await screen.findByRole('tab', { name: 'Ücret' })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Bilgiler' })).toBeTruthy();
   });
 
   it('reddedilen: salt okuyan Personel ekle görmez', async () => {
@@ -194,20 +194,55 @@ describe('P1 personel listesi', () => {
   it('satıra basınca kişi sayfası açılır', async () => {
     ikAc('/ik/personel');
     fireEvent.click(await screen.findByText('Mehmet Deneme'));
-    expect(await screen.findByRole('tab', { name: 'Ücret' })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Bilgiler' })).toBeTruthy();
   });
 });
 
 describe('P1 kişi sayfası', () => {
-  it('on iki sekme; zimmet sekmesi yok; izin bakiyesi ve hak ediş satırları motordan', async () => {
+  it('beş alan; zimmet sekmesi yok; izin bakiyesi ve hak ediş satırları motordan', async () => {
     ikAc('/ik/calisan/emp_b');
     const sekmeler = await screen.findByRole('tablist', { name: 'Özlük dosyası bölümleri' });
-    expect(within(sekmeler).getAllByRole('tab')).toHaveLength(12);
+    expect(within(sekmeler).getAllByRole('tab')).toHaveLength(5);
     expect(within(sekmeler).queryByRole('tab', { name: /Zimmet/ })).toBeNull();
     expect(screen.queryByText(MOTOR_HAZIRLANIYOR)).toBeNull();
     expect(screen.getByText('Kalan yıllık izin').nextSibling?.textContent).toMatch(/^-?[\d.,]+ gün$/);
-    fireEvent.click(within(sekmeler).getByRole('tab', { name: 'İzinler' }));
+    fireEvent.click(within(sekmeler).getByRole('tab', { name: 'İzin ve mesai' }));
     expect(await screen.findByText('Hizmet yılına göre hak ediş', { selector: 'summary' })).toBeTruthy();
+  });
+
+  // On iki eski bölümün her biri bir alanın içindedir; hiçbir başlık eksilmez.
+  it.each([
+    ['Bilgiler', ['Kimlik ve kişisel bilgiler', 'İletişim ve acil durum', 'İş ve sözleşme bilgileri', 'Ücret ve banka bilgileri', 'Ücret geçmişi']],
+    ['İzin ve mesai', ['Yıllık izin bakiyesi', 'İzin kayıtları', 'Vardiya', 'Puantaj takvimi', /fazla mesai$/, 'Devam ve mesai kayıtları']],
+    ['Belge ve gelişim', [/^Özlük dosyası belgeleri/, 'Performans değerlendirmeleri', /^Eğitimler/]],
+    ['Geçmiş ve ayrılış', ['Zaman çizelgesi', 'Notlar', 'Ayrılış bilgileri', 'Kıdem, ihbar ve kullanılmayan izin ücreti']],
+  ])('4879: %s alanı eski bölümlerin hepsini taşır', async (alan, basliklar) => {
+    ikAc('/ik/calisan/emp_b');
+    fireEvent.click(await screen.findByRole('tab', { name: alan }));
+    for (const b of basliklar) expect(await screen.findByRole('region', { name: b })).toBeTruthy();
+  });
+
+  it.each([
+    ['ucret', 'Bilgiler'], ['devam', 'İzin ve mesai'], ['gelisim', 'Belge ve gelişim'], ['ayrilis', 'Geçmiş ve ayrılış'],
+  ])('4879: eski bağlantı ?bolum=%s doğru alanı açar ve o bölüme kaydırır', async (bolum, alan) => {
+    const kaydirilan: (string | undefined)[] = [];
+    Element.prototype.scrollIntoView = function kaydir(this: HTMLElement) { kaydirilan.push(this.dataset['bolum']); };
+    ikAc(`/ik/calisan/emp_b?bolum=${bolum}`);
+    expect(await screen.findByRole('tab', { name: alan, selected: true })).toBeTruthy();
+    await waitFor(() => { expect(kaydirilan).toContain(bolum); });
+  });
+
+  it('4879: alan içindeki düğme bölüme kaydırır ve sayfa yenilenince orada kalsın diye adresi yazar', async () => {
+    const kaydirilan: (string | undefined)[] = [];
+    Element.prototype.scrollIntoView = function kaydir(this: HTMLElement) { kaydirilan.push(this.dataset['bolum']); };
+    ikAc('/ik/calisan/emp_b?bolum=kimlik');
+    const dugmeler = await screen.findByRole('navigation', { name: 'Bilgiler: bu sayfadaki bölümler' });
+    fireEvent.click(within(dugmeler).getByRole('button', { name: 'Ücret' }));
+    expect(kaydirilan).toContain('ucret');
+    expect(screen.getByTestId('arama').textContent).toBe('?bolum=ucret');
+    kaydirilan.length = 0;
+    fireEvent.click(within(dugmeler).getByRole('button', { name: 'Ücret' }));
+    expect(kaydirilan, 'adres aynıyken de götürür').toEqual(['ucret']);
   });
 
   it('1928 a: asıl istasyonu başka iş merkezinde olan personelin kartı uyarır; uyumlu olanınki uyarmaz', async () => {
@@ -216,7 +251,7 @@ describe('P1 kişi sayfası', () => {
     expect(await screen.findByText('İstasyon iş merkezi farklı')).toBeTruthy();
     cleanup();
     ikAc('/ik/calisan/emp_a', { okumalar: { '/ik/istasyon-uyumsuzluklari': () => uyumsuzluklar } });
-    expect(await screen.findByRole('tab', { name: 'Ücret' })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Bilgiler' })).toBeTruthy();
     expect(screen.queryByText('İstasyon iş merkezi farklı')).toBeNull();
   });
 
@@ -227,8 +262,8 @@ describe('P1 kişi sayfası', () => {
 
   it('izinli: yönetici bölüm düzenler ve kayıt yazılır', async () => {
     const { yazmalar } = ikAc('/ik/calisan/emp_b');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Kimlik' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Bilgiler' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kimlik bilgilerini düzenle' }));
     const pencere = await screen.findByRole('dialog');
     fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'Mehmet Ali' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
@@ -240,18 +275,19 @@ describe('P1 kişi sayfası', () => {
 
   it('reddedilen: salt okuyan düzenle, izin talebi, belge ve sil görmez', async () => {
     ikAc('/ik/calisan/emp_b', { kullanici: IK_OKUYAN });
-    fireEvent.click(await screen.findByRole('tab', { name: 'Kimlik' }));
-    expect(dugme('Düzenle')).toBeNull();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Bilgiler' }));
+    expect(await screen.findByRole('region', { name: 'Kimlik ve kişisel bilgiler' })).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: /bilgilerini düzenle$/ })).toHaveLength(0);
     expect(dugme('İzin talebi')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Notlar' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Geçmiş ve ayrılış' }));
     expect(dugme('Notu ekle')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Ücret' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Bilgiler' }));
     expect(dugme('Ücret değişikliği')).toBeNull();
   });
 
   it('not eklenir; boş not yazılmaz', async () => {
     const { yazmalar } = ikAc('/ik/calisan/emp_b');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Notlar' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Geçmiş ve ayrılış' }));
     fireEvent.click(screen.getByRole('button', { name: 'Notu ekle' }));
     expect(await screen.findByText('Not boş olamaz.')).toBeTruthy();
     expect(yazmalar).toHaveLength(0);
@@ -274,7 +310,7 @@ describe('P1 kişi sayfası', () => {
   it('ücret değişikliği planlı satır yazar; yüzde yöntemi brütü artırır', async () => {
     expect(yeniBrut(40000, 'yuzde', 10)).toBe(44000);
     const { yazmalar } = ikAc('/ik/calisan/emp_b');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Ücret' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Bilgiler' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ücret değişikliği' }));
     const pencere = await screen.findByRole('dialog');
     fireEvent.change(within(pencere).getByLabelText('Yürürlük tarihi'), { target: { value: '2099-01-01' } });

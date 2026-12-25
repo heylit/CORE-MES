@@ -1,9 +1,11 @@
-import { CokSatir, DurumKutusu, Girdi, Rozet, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { useState } from 'react';
+import { Bant, CokSatir, DurumKutusu, Girdi, Rozet, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { FormPenceresi } from '../../../../ortak/arayuz/FormPenceresi.tsx';
 import { useForm } from '../../../../ortak/veri/form.ts';
 import { tarih } from '../bicim.ts';
 import type { IkMotoru } from '../motor.ts';
 import { MOTOR_HAZIRLANIYOR, ikSabitleri } from '../motor.ts';
+import { bolunmeMetni, bolunmeUyarisi, kanuniSure, onerilenBitis } from '../ortak/izin-sureleri.ts';
 import type { Izin, Personel } from '../tipler.ts';
 import { useIkKomutu, useIzinGunu, yeniKimlik } from '../veri.ts';
 import {
@@ -24,7 +26,7 @@ function sonrakiIsGunu(motor: IkMotoru, gun: string): string | null {
 }
 
 // Çalışanın izin talebi (app.js myLeaveModal; gün önerisi sunucudan, Soru 74). Kayıt "Beklemede" ve "Çalışan" kaynağıyla gider;
-// karar yöneticinin ya da İK'nındır.
+// üç onaydan geçer (4879-2).
 export function IzinTalebi({ acik, kapat, personel, kendiIzinleri, motor }: {
   acik: boolean; kapat: () => void; personel: Personel; kendiIzinleri: readonly Izin[]; motor: IkMotoru | null;
 }) {
@@ -32,6 +34,8 @@ export function IzinTalebi({ acik, kapat, personel, kendiIzinleri, motor }: {
   const { bildir } = useBildirim();
   const sabit = ikSabitleri();
   const yarin = gunEkle(bugun(), 1);
+  // Bitişi kişi yazdıysa kanuni süre önerisi üzerine yazılmaz.
+  const [bitisElle, bitisElleYaz] = useState(false);
   const form = useForm<Deger>({
     ilk: { tur: sabit?.LEAVE_TYPES[0] ?? YILLIK_IZIN, baslangic: yarin, bitis: yarin, aciklama: '' },
     hataIletisi: 'İzin talebi gönderilemedi.',
@@ -54,6 +58,12 @@ export function IzinTalebi({ acik, kapat, personel, kendiIzinleri, motor }: {
     basarili: () => { bildir('tamam', 'İzin talebiniz gönderildi; onaylanınca size bildirilecek.'); kapat(); },
   });
   const { tur, baslangic, bitis } = form.degerler;
+  const degistir = (yama: Partial<Deger>) => {
+    const y = { ...form.degerler, ...yama };
+    if (yama.bitis !== undefined) bitisElleYaz(yama.bitis !== '');
+    else if (!bitisElle) y.bitis = onerilenBitis(y.tur, y.baslangic) ?? y.baslangic;
+    form.degistir({ ...yama, bitis: y.bitis });
+  };
   const isGunuIzni = !!sabit?.WORKDAY_LEAVES.includes(tur);
   const denetim = talepDenetimi(kendiIzinleri, baslangic, bitis);
   const sunucu = useIzinGunu(acik && isGunuIzni && !denetim.ters ? personel.id : null, baslangic, bitis);
@@ -67,15 +77,18 @@ export function IzinTalebi({ acik, kapat, personel, kendiIzinleri, motor }: {
   const gun = denetim.ters ? null : isGunuIzni ? (sunucu.data?.isGunu ?? yerel) : yerel;
   const donus = motor && !denetim.ters ? sonrakiIsGunu(motor, bitis) : null;
   const bakiye = motor && tur === YILLIK_IZIN ? izinBakiyesi(motor, personel) : null;
+  const bolunme = bakiye && gun !== null
+    ? bolunmeUyarisi({ id: '', empId: personel.id, tur, gun, durum: IZIN_BEKLIYOR }, kendiIzinleri, bakiye.kalan, bakiye.next ? gunMetni(bakiye.next) : null) : null;
 
   return (
     <FormPenceresi acik={acik} kapat={kapat} baslik="İzin talebi" form={form} kaydetMetni="Talebi gönder">
       {!sabit ? <DurumKutusu durum="yukleniyor" mesaj={MOTOR_HAZIRLANIYOR} /> : (
         <>
-          <Secim etiket="İzin türü" secenekler={sabit.LEAVE_TYPES.map((t) => ({ deger: t, baslik: t }))} {...form.alan('tur')} />
+          <Secim etiket="İzin türü" secenekler={sabit.LEAVE_TYPES.map((t) => ({ deger: t, baslik: t }))} ipucu={kanuniSure(tur)?.metin}
+            {...form.alan('tur')} onChange={(e) => { degistir({ tur: e.target.value }); }} />
           <div className="tc-ikm-iki">
-            <Girdi etiket="Başlangıç" type="date" {...form.alan('baslangic')} />
-            <Girdi etiket="Bitiş" type="date" {...form.alan('bitis')} />
+            <Girdi etiket="Başlangıç" type="date" {...form.alan('baslangic')} onChange={(e) => { degistir({ baslangic: e.target.value }); }} />
+            <Girdi etiket="Bitiş" type="date" {...form.alan('bitis')} onChange={(e) => { degistir({ bitis: e.target.value }); }} />
           </div>
           <CokSatir etiket="Açıklama" placeholder="İsteğe bağlı" rows={2} {...form.alan('aciklama')} />
           <div className="tc-ikm-onizleme" aria-live="polite">
@@ -88,6 +101,7 @@ export function IzinTalebi({ acik, kapat, personel, kendiIzinleri, motor }: {
                 )}
               </dl>
             )}
+            {bolunme !== null && <Bant ton="uyari">{bolunmeMetni(sayiMetni(bolunme))}</Bant>}
             {denetim.cakisan.length > 0 && (
               <p className="tc-ikm-uyari" role="status">
                 <Simge ad="lock" boyut="k" />

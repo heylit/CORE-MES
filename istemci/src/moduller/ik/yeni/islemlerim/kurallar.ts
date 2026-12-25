@@ -1,4 +1,4 @@
-import type { IkPuantajCevabi, IkPuantajKaydi, PuantajDurumu } from '#paylasilan/sozlesme/ik.ts';
+import type { IkIzinOnayi, IkPuantajCevabi, IkPuantajKaydi, PuantajDurumu } from '#paylasilan/sozlesme/ik.ts';
 import type { Bordro, Devam, Egitim, Gorusme, Izin, Performans, Personel } from '../tipler.ts';
 
 // IK İşlemlerim ekranlarının saf hesapları. Tarih 'GGGG-AA-GG' metnidir; karşılaştırma metin sırasıyla yapılır.
@@ -215,20 +215,16 @@ export function bekleyenTalepler(izinler: readonly Izin[], ekip: ReadonlySet<str
     .sort((a, b) => (a.baslangic ?? '').localeCompare(b.baslangic ?? ''));
 }
 
+// Onay sırası bakan kişide olan talepler; kimin onaylayacağını sunucu her okumada kayıttan bulur (4879-2).
+export function siramdakiTalepler(izinler: readonly Izin[], onaylar: ReadonlyMap<string, IkIzinOnayi>): Izin[] {
+  return izinler.filter((l) => onaylar.get(l.id)?.benim === true).sort((a, b) => (a.baslangic ?? '').localeCompare(b.baslangic ?? ''));
+}
+
 export function sonKararlar(izinler: readonly Izin[], ekip: ReadonlySet<string>, adet = 8): Izin[] {
   return izinler
     .filter((l) => !!l.empId && ekip.has(l.empId) && (l.durum === IZIN_ONAYLI || l.durum === IZIN_RED) && !!l.karar)
     .sort((a, b) => (b.karar ?? '').localeCompare(a.karar ?? ''))
     .slice(0, adet);
-}
-
-// Aynı tarihlerde ekipten izinde (onaylı ya da bekleyen) olan başka kişilerin izinleri.
-export function cakisanEkipIzinleri(talep: Izin, izinler: readonly Izin[], ekip: ReadonlySet<string>): Izin[] {
-  const bas = talep.baslangic ?? '';
-  const bit = talep.bitis ?? bas;
-  return izinler.filter((x) => x.id !== talep.id && !!x.empId && ekip.has(x.empId) && x.empId !== talep.empId
-    && (x.durum === IZIN_ONAYLI || x.durum === IZIN_BEKLIYOR)
-    && (x.baslangic ?? '') <= bit && (x.bitis ?? x.baslangic ?? '') >= bas);
 }
 
 /* ---------- Ekip ve izin takvimi ---------- */

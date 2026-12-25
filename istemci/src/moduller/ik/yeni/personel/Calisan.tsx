@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import type { IkIstasyonUyumsuzluklariCevabi } from '#paylasilan/sozlesme/ik.ts';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
@@ -28,21 +29,40 @@ import './personel.css';
 
 export type CalisanSekmesi = 'ozet' | 'kimlik' | 'iletisim' | 'is' | 'ucret' | 'izin' | 'devam' | 'belge' | 'gelisim' | 'ayrilis' | 'gecmis' | 'not';
 
-// Zimmet sekmesi yoktur: zimmetin sahibi İdari İşler'dir (karar 244 a).
-const SEKMELER: readonly Sekme<CalisanSekmesi>[] = [
-  { anahtar: 'ozet', baslik: 'Özet' }, { anahtar: 'kimlik', baslik: 'Kimlik' }, { anahtar: 'iletisim', baslik: 'İletişim' },
-  { anahtar: 'is', baslik: 'İş bilgileri' }, { anahtar: 'ucret', baslik: 'Ücret' }, { anahtar: 'izin', baslik: 'İzinler' },
-  { anahtar: 'devam', baslik: 'Devam ve mesai' }, { anahtar: 'belge', baslik: 'Özlük belgeleri' }, { anahtar: 'gelisim', baslik: 'Performans ve eğitim' },
-  { anahtar: 'ayrilis', baslik: 'Ayrılış' }, { anahtar: 'gecmis', baslik: 'Zaman çizelgesi' }, { anahtar: 'not', baslik: 'Notlar' },
+// Zimmet bölümü yoktur: zimmetin sahibi İdari İşler'dir (karar 244 a).
+const BOLUM_ADLARI: Record<CalisanSekmesi, string> = {
+  ozet: 'Özet', kimlik: 'Kimlik', iletisim: 'İletişim', is: 'İş bilgileri', ucret: 'Ücret', izin: 'İzinler', devam: 'Devam ve mesai',
+  belge: 'Özlük belgeleri', gelisim: 'Performans ve eğitim', ayrilis: 'Ayrılış', gecmis: 'Zaman çizelgesi', not: 'Notlar',
+};
+type CalisanAlani = 'ozet' | 'bilgiler' | 'zaman' | 'gelisim' | 'gecmis';
+// 4879: on iki bölüm beş alanda; bölümler alanın içinde alt alta durur, adresteki `bolum` yine bölümün adıdır (eski bağlantılar çalışır).
+const ALANLAR: readonly (Sekme<CalisanAlani> & { bolumler: readonly [CalisanSekmesi, ...CalisanSekmesi[]] })[] = [
+  { anahtar: 'ozet', baslik: 'Özet', bolumler: ['ozet'] },
+  { anahtar: 'bilgiler', baslik: 'Bilgiler', bolumler: ['kimlik', 'iletisim', 'is', 'ucret'] },
+  { anahtar: 'zaman', baslik: 'İzin ve mesai', bolumler: ['izin', 'devam'] },
+  { anahtar: 'gelisim', baslik: 'Belge ve gelişim', bolumler: ['belge', 'gelisim'] },
+  { anahtar: 'gecmis', baslik: 'Geçmiş ve ayrılış', bolumler: ['gecmis', 'not', 'ayrilis'] },
 ];
+const BOLUMLER = ALANLAR.flatMap((a) => a.bolumler);
 
-// Kişi sayfası (özlük dosyası): başlık, işlemler ve on iki sekme. Yazma düğmeleri yetkiye göre gizlenir; denetim uçtadır.
+// Kişi sayfası (özlük dosyası): başlık, işlemler ve beş alan. Yazma düğmeleri yetkiye göre gizlenir; denetim uçtadır.
 export function Calisan(o: IkEkranOzellikleri) {
   const { depo, yetki, kimlik, git } = o;
   const komut = useIkKomutu();
   const { bildir } = useBildirim();
-  const [sekme, sekmeYaz] = useState<CalisanSekmesi>('ozet');
-  const [sonKimlik, sonKimlikYaz] = useState(kimlik);
+  // Bölüm adrestedir: Bugün'deki iş kişinin doğru bölümünü açar, yenilenen sayfa yerinde kalır; başka kişinin adresi Özet'ten başlar.
+  const [sorgu, sorguYaz] = useSearchParams();
+  const sekme = BOLUMLER.find((b) => b === sorgu.get('bolum')) ?? 'ozet';
+  const alan = ALANLAR.find((a) => a.bolumler.includes(sekme))!;
+  const sekmeYaz = (s: CalisanSekmesi) => {
+    sorguYaz((q) => { const y = new URLSearchParams(q); if (s === 'ozet') y.delete('bolum'); else y.set('bolum', s); return y; }, { replace: true });
+  };
+  // Alanın ilk bölümü zaten üsttedir; ötekine kaydırılır. Motor gelince üstteki bölümler uzar, yer yeniden bulunur.
+  const sayfa = useRef<HTMLDivElement>(null);
+  const kaydir = (b: CalisanSekmesi) => { sayfa.current?.querySelector(`[data-bolum="${b}"]`)?.scrollIntoView?.({ block: 'start' }); };
+  const ilkBolum = alan.bolumler[0];
+  const motorHazir = o.motor !== null;
+  useEffect(() => { if (sekme !== ilkBolum) kaydir(sekme); }, [sekme, ilkBolum, motorHazir]);
   const [bolum, bolumYaz] = useState<PersonelBolumu | null>(null);
   const [izinAcik, izinAcikYaz] = useState(false);
   const [belgeAcik, belgeAcikYaz] = useState(false);
@@ -53,13 +73,10 @@ export function Calisan(o: IkEkranOzellikleri) {
     queryKey: ['ik', 'yeni', 'istasyon-uyumsuzluklari'], queryFn: () => api.get<IkIstasyonUyumsuzluklariCevabi>('/ik/istasyon-uyumsuzluklari'),
   }).data?.uyumsuzluklar.find((u) => u.personel === kimlik);
 
-  // Başka kişiye geçilince Özet'ten başlanır (bugünkü davranış).
-  if (kimlik !== sonKimlik) { sonKimlikYaz(kimlik); sekmeYaz('ozet'); }
-
   const kayit = depo.al(kimlik);
   const p = kayit && kayit.kind === 'emp' ? kayit as Personel : null;
-  useSayfaKomutlari('ik-calisan', p ? SEKMELER.map((s) => ({
-    anahtar: `sekme-${s.anahtar}`, baslik: `${adSoyadMetni(p)}: ${s.baslik}`, simge: 'user' as const, aciklama: null, sozcukler: [s.baslik], calistir: () => { sekmeYaz(s.anahtar); },
+  useSayfaKomutlari('ik-calisan', p ? BOLUMLER.map((b) => ({
+    anahtar: `sekme-${b}`, baslik: `${adSoyadMetni(p)}: ${BOLUM_ADLARI[b]}`, simge: 'user' as const, aciklama: null, sozcukler: [BOLUM_ADLARI[b]], calistir: () => { sekmeYaz(b); },
   })) : null);
 
   const geri = <Dugme simge="chev-left" onClick={() => { git('personel'); }}>Personel listesi</Dugme>;
@@ -92,6 +109,20 @@ export function Calisan(o: IkEkranOzellikleri) {
   ];
 
   const so: SekmeOzellikleri = { ...o, p, duzenle: (b) => { bolumYaz(b); }, sekmeAc: sekmeYaz };
+  const icerik: Record<CalisanSekmesi, ReactNode> = {
+    ozet: <OzetSekmesi {...so} />,
+    kimlik: <BolumSekmesi {...so} bolum="Kimlik" baslik="Kimlik ve kişisel bilgiler" />,
+    iletisim: <BolumSekmesi {...so} bolum="İletişim" baslik="İletişim ve acil durum" />,
+    is: <BolumSekmesi {...so} bolum="İş" baslik="İş ve sözleşme bilgileri" />,
+    ucret: <UcretSekmesi {...so} />,
+    izin: <IzinSekmesi {...so} />,
+    devam: <DevamSekmesi {...so} />,
+    belge: <BelgeSekmesi {...so} />,
+    gelisim: <GelisimSekmesi {...so} />,
+    gecmis: <CizelgeSekmesi {...so} />,
+    not: <NotSekmesi {...so} />,
+    ayrilis: <AyrilisSekmesi {...so} />,
+  };
   return (
     <div className="tc-ikp">
       {geri}
@@ -112,20 +143,14 @@ export function Calisan(o: IkEkranOzellikleri) {
         )}
         birincil={yetki.izinYaz || yetki.izinTalep ? { etiket: 'İzin talebi', simge: 'flag', yap: () => { izinAcikYaz(true); } } : undefined}
       />
-      <Sekmeler etiket="Özlük dosyası bölümleri" sekmeler={SEKMELER} secili={sekme} sec={sekmeYaz} />
-      <div className="tc-ikp-sayfa" role="tabpanel" aria-label={SEKMELER.find((s) => s.anahtar === sekme)?.baslik}>
-        {sekme === 'ozet' && <OzetSekmesi {...so} />}
-        {sekme === 'kimlik' && <BolumSekmesi {...so} bolum="Kimlik" baslik="Kimlik ve kişisel bilgiler" />}
-        {sekme === 'iletisim' && <BolumSekmesi {...so} bolum="İletişim" baslik="İletişim ve acil durum" />}
-        {sekme === 'is' && <BolumSekmesi {...so} bolum="İş" baslik="İş ve sözleşme bilgileri" />}
-        {sekme === 'ucret' && <UcretSekmesi {...so} />}
-        {sekme === 'izin' && <IzinSekmesi {...so} />}
-        {sekme === 'devam' && <DevamSekmesi {...so} />}
-        {sekme === 'belge' && <BelgeSekmesi {...so} />}
-        {sekme === 'gelisim' && <GelisimSekmesi {...so} />}
-        {sekme === 'ayrilis' && <AyrilisSekmesi {...so} />}
-        {sekme === 'gecmis' && <CizelgeSekmesi {...so} />}
-        {sekme === 'not' && <NotSekmesi {...so} />}
+      <Sekmeler etiket="Özlük dosyası bölümleri" sekmeler={ALANLAR} secili={alan.anahtar} sec={(a) => { sekmeYaz(ALANLAR.find((x) => x.anahtar === a)!.bolumler[0]); }} />
+      <div className="tc-ikp-sayfa" role="tabpanel" aria-label={alan.baslik} ref={sayfa}>
+        {alan.bolumler.length > 1 && (
+          <nav className="tc-ikp-cipler" aria-label={`${alan.baslik}: bu sayfadaki bölümler`}>
+            {alan.bolumler.map((b) => <Dugme key={b} onClick={() => { sekmeYaz(b); kaydir(b); }}>{BOLUM_ADLARI[b]}</Dugme>)}
+          </nav>
+        )}
+        {alan.bolumler.map((b) => <div key={b} className="tc-ikp-bolumler" data-bolum={b}>{icerik[b]}</div>)}
       </div>
       {yetki.personelYaz && (
         <PersonelFormPenceresi

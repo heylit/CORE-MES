@@ -220,6 +220,10 @@ export async function vardiyaKadrosu(db: Db, tarih?: string): Promise<KadroSatir
   return kadroHesapla(await kadroAtamalari(db), kisiVardiyasi, acik);
 }
 
+// Kişi -> vardiya, verilen günün düzeninden: günlük mesai ile yemek sayısı vardiyası seçilmemiş kişiyi aynı kayıttan bilir.
+export const gununKisiVardiyalari = async (db: Db, tarih: string): Promise<ReadonlyMap<number, number>> =>
+  gununDuzeni(await duzenler(db, tarih), tarih).kisiVardiyasi;
+
 // Kişi payı (kart #1324) tek tanımla: iş merkezi başına kişinin istasyon, makine ve ekip atama yüzdelerinin toplamı, sent olarak.
 export async function isMerkeziKisiPaylari(db: Db): Promise<Map<number, Map<number, number>>> {
   const sonuc = new Map<number, Map<number, number>>();
@@ -473,7 +477,7 @@ export async function vardiyaPersoneli(db: Db, tarih?: string): Promise<VardiyaP
   const tumu = await kisiAtamalari(db);
   const istasyonMerkezi = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.isMerkeziId]));
   const gun = tarih ?? await s.bugun(db);
-  const vardiyasi = gununDuzeni(await duzenler(db, gun), gun).kisiVardiyasi;
+  const vardiyasi = await gununKisiVardiyalari(db, gun);
   const idler = [...new Set([...tumu.istasyon, ...tumu.digerleri].map((a) => a.kisiId))];
   const adlar = await kisiAdlari(db, idler);
   const sonGun = await sonCalismaGunleri(db, idler);
@@ -1185,7 +1189,10 @@ export interface KisiIsGunleri { gunler: string[]; izinliGunler: string[]; kayna
 
 // 2452: kişi başına aralığın iş günleri (iki uç dahil, YYYY-AA-GG artan). İzin iş günü olmaktan çıkarmaz; onaylı tam gün izinler ayrıca
 // `izinliGunler`dedir. Bilinmeyen ya da pasif kişi haritada yoktur; çıkış tarihinden sonraki gün iş günü değildir. Tek hesap turu; yetki denetlemez.
-export async function kisilerinIsGunleri(db: Db, kisiIdleri: readonly number[], aralik: TakvimAraligiGirdisi): Promise<Map<number, KisiIsGunleri>> {
+// `bagsizDepartmanlar`: İK kartı hesabına bağlı olmayan kişinin departmanını çağıran bilir, buradan okunamaz.
+export async function kisilerinIsGunleri(
+  db: Db, kisiIdleri: readonly number[], aralik: TakvimAraligiGirdisi, bagsizDepartmanlar: ReadonlyMap<number, number | null> = new Map(),
+): Promise<Map<number, KisiIsGunleri>> {
   araligiDenetle(aralik);
   const aktifKisiler = new Set((await kisileriListele(db)).filter((k) => k.aktif).map((k) => k.id));
   const idler = [...new Set(kisiIdleri)].filter((id) => aktifKisiler.has(id));
@@ -1199,7 +1206,7 @@ export async function kisilerinIsGunleri(db: Db, kisiIdleri: readonly number[], 
   const sonGunler = await sonCalismaGunleri(db, idler);
   const izinler = await kisilerinIzinleri(db, idler, aralik.baslangic, aralik.bitis);
   for (const id of idler) {
-    const departmanNo = departmanlar.get(id) ?? null;
+    const departmanNo = departmanlar.get(id) ?? bagsizDepartmanlar.get(id) ?? null;
     const bagla = (d: Duzen) => isGunuBagi({
       isMerkeziId: merkezler.get(id) ?? null, kisiVardiyasi: d.kisiVardiyasi.get(id) ?? null,
       departmanVardiyasi: departmanNo === null ? null : d.departmanVardiyasi.get(departmanNo) ?? null, varsayilanVardiya: d.varsayilanVardiya,
@@ -1214,15 +1221,19 @@ export async function kisilerinIsGunleri(db: Db, kisiIdleri: readonly number[], 
 
 // Alıcısı olmayan sayım için tesisin iş günleri: tesis varsayılan vardiyası, yoksa İK ayarı; kapalı gün ve resmî tatil düşer.
 export async function tesisIsGunleri(db: Db, aralik: TakvimAraligiGirdisi): Promise<string[]> {
+  return (await departmanIsGunleri(db, [null], aralik)).get(null)!;
+}
+
+// Kişi kaydı olmayan çalışan için: departmanın varsayılan vardiyası, yoksa (ya da departman null ise) tesisin iş günleri. İki uç dahil, artan.
+export async function departmanIsGunleri(db: Db, departmanNolari: readonly (number | null)[], aralik: TakvimAraligiGirdisi): Promise<Map<number | null, string[]>> {
   araligiDenetle(aralik);
   const donemler = await duzenler(db, aralik.baslangic);
   const cumartesi = await cumartesiIsGunu(db);
   const kapali = new Set((await gunleriOku(db, aralik.baslangic, aralik.bitis)).map((g) => g.tarih));
-  const bagla = (d: Duzen) => isGunuBagi({
-    isMerkeziId: null, kisiVardiyasi: null, departmanVardiyasi: null, varsayilanVardiya: d.varsayilanVardiya,
+  return new Map([...new Set(departmanNolari)].map((no) => [no, donemlerinIsGunleri(donemler, aralik, (d) => isGunuBagi({
+    isMerkeziId: null, kisiVardiyasi: null, departmanVardiyasi: no === null ? null : d.departmanVardiyasi.get(no) ?? null, varsayilanVardiya: d.varsayilanVardiya,
     aktifVardiyalar: aktifVardiyaKimlikleri(d), matris: [], vardiyaGunleri: d.vardiyaGunleri, cumartesiIsGunu: cumartesi,
-  });
-  return donemlerinIsGunleri(donemler, aralik, bagla, kapali, null).gunler;
+  }), kapali, null).gunler]));
 }
 
 // Ofis mesaisi bölümü: İK departmanları ve iş merkezi olmayan aktif personel (İK kaydı kişiye bağlı olanlar), ada göre.

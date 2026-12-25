@@ -21,8 +21,12 @@ import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { aktifIstasyonlar, isMerkezleri, istasyonKisileri, kisininIzinliIsMerkezleri } from '../istasyonlar/disari.ts';
 import { etkinPersonelKartlari, kisininPersonelKarti as nizamiyePersonelKarti, personelKartiniKaldir, personelKartiVer } from '../nizamiye/disari.ts';
-import { ikHesabiAc, ikKisisiAc, ikRolSecenekleri, kisiAdlari, kisiKullaniciAdi, kisiSecenekleri, ozlukBaginiKaldir, ozluguIkdenYaz } from '../kisiler/disari.ts';
+import { ikHesabiAc, ikKisisiAc, ikRolSecenekleri, kisiAdlari, kisiKullaniciAdi, kisiSecenekleri, ozlukBaginiKaldir, ozluguIkdenYaz, vekaletVerenleri } from '../kisiler/disari.ts';
 import { ayarKur, ayarParcala } from './ayar-eslesme.ts';
+import { kararAdimi } from './izin-onayi/kurallar.ts';
+import type { OnayAdimi, OnayDuzeni } from './izin-onayi/kurallar.ts';
+import { akislariOku, onayCiktilari, onayDuzeniOku, siraKisideMi } from './izin-onayi/servis.ts';
+import { onaySatiriEkle } from './izin-onayi/sorgular.ts';
 import { EslesmeHatasi, kur, parcala } from './eslesme.ts';
 import type { Deger, Satirlar } from './eslesme.ts';
 import type { Govde, IzinUcu, KuralHatasi } from './kurallar.ts';
@@ -199,6 +203,40 @@ export async function cumartesiIsGunu(db: Db): Promise<boolean> {
   return (await ayarGovdesi(db)).govde?.['cumartesiIsGunu'] === true;
 }
 
+/* ---------------- izin onayı: 4879 ---------------- */
+
+const onayDuzeni = (db: Db, d: Durum): Promise<OnayDuzeni> =>
+  onayDuzeniOku(db, [...d.harita.values()].filter((k) => k.tur === 'emp' && !k.iptal).map((k) => k.govde), etkinler(d, 'dept').map((k) => k.govde));
+
+// Verilen izinlerin onay basamakları; kalan gün motoru yalnız gerektiğinde kurulur.
+async function izinOnaylari(db: Db, d: Durum, izinler: readonly Govde[], hazir?: OnayDuzeni): Promise<IkVeriCevabi['izinOnaylari']> {
+  if (izinler.length === 0) return [];
+  const duzen = hazir ?? await onayDuzeni(db, d);
+  const akislar = [...(await akislariOku(db, izinler, duzen)).values()];
+  const etkin = [...d.harita.values()].filter((k) => !k.iptal);
+  const ayar = await ayarGovdesi(db);
+  let motor: ReturnType<typeof motorKur> | null = null;
+  return onayCiktilari(db, akislar, duzen, {
+    kisiId: d.ben.kisi.id, ik: d.ben.rol === 'ik', izinler: etkin.filter((k) => k.tur === 'leave').map((k) => k.govde),
+    kalan: (personel) => {
+      if (!personel['iseGiris']) return null;
+      motor ??= motorKur(etkin.map((k) => k.govde), ayar.govde);
+      return motor.leaveBalance(personel, new Date()).kalan;
+    },
+  });
+}
+
+// Bekleyen izinlerden onay sırası kişide olanlar.
+async function siramdakiIzinler(db: Db, d: Durum, duzen: OnayDuzeni): Promise<Set<string>> {
+  const akislar = await akislariOku(db, etkinler(d, 'leave').filter((k) => k.govde['durum'] === 'Beklemede').map((k) => k.govde), duzen);
+  return new Set([...akislar].filter(([, a]) => siraKisideMi(a, d.ben.kisi.id)).map(([kimlik]) => kimlik));
+}
+
+const izinCevabi = async (db: Db, d: Durum, yazilan: readonly Kayit[]): Promise<{ izinOnaylari?: IkVeriCevabi['izinOnaylari'] }> => {
+  const izinler = yazilan.filter((k) => k.tur === 'leave' && !k.iptal).map((k) => k.govde);
+  return izinler.length === 0 ? {} : { izinOnaylari: await izinOnaylari(db, d, izinler) };
+};
+
 // IK-21: İK kendi iş merkezi kapsamındaki kayıtları görür (IK-27); öteki kişi kendi kaydını, ekibini (süzülmüş) ve yöneticisinin adını.
 export async function veriGetir(db: Db, kullanici: Kullanici): Promise<IkVeriCevabi> {
   const d = await durumOku(db, kullanici);
@@ -212,9 +250,17 @@ export async function veriGetir(db: Db, kullanici: Kullanici): Promise<IkVeriCev
       const k = d.harita.get(g.kimlik);
       return k !== undefined && kapsamdaGorunurMu(k, d);
     });
-    return { ben, kayitlar: etkin.filter((k) => kapsamdaGorunurMu(k, d)).map((k) => kayitCevabi(k, d)), ayarlar: ayar, gecmis: await gecmisCevaplari(db, gecmis, d) };
+    const gorunen = etkin.filter((k) => kapsamdaGorunurMu(k, d));
+    return {
+      ben, kayitlar: gorunen.map((k) => kayitCevabi(k, d)), ayarlar: ayar, gecmis: await gecmisCevaplari(db, gecmis, d),
+      izinOnaylari: await izinOnaylari(db, d, gorunen.filter((k) => k.tur === 'leave').map((k) => k.govde)),
+    };
   }
   const benim = ben.personelKimlik;
+  // Onaycı ekibi dışındaki talebi yalnız sıra kendisindeyken görür; kişinin öteki İK bilgisi açılmaz.
+  const duzen = await onayDuzeni(db, d);
+  const siramda = await siramdakiIzinler(db, d, duzen);
+  const siramdakiler = new Set([...siramda].map((i) => d.harita.get(i)?.govde['empId']));
   const yoneticim = benim === null ? null : (d.harita.get(benim)?.govde['yoneticiId'] ?? null);
   // IK-9 (karar a): görüşmeci, görüşmesinin adayını ve pozisyon adını görür (KVKK görünürlüğü daraltılmış alanlarla).
   const gorusmelerim = etkin.filter((k) => k.tur === 'intv' && gorusmeciMi(k.govde, benim));
@@ -229,9 +275,9 @@ export async function veriGetir(db: Db, kullanici: Kullanici): Promise<IkVeriCev
       case 'emp':
         if (k.kimlik === benim) return c;
         if (d.ekip.has(k.kimlik)) return { ...c, govde: alanlariSec(c.govde, EKIP_ALANLARI) };
-        if (k.kimlik === yoneticim) return { ...c, govde: alanlariSec(c.govde, YONETICI_ALANLARI) };
+        if (k.kimlik === yoneticim || siramdakiler.has(k.kimlik)) return { ...c, govde: alanlariSec(c.govde, YONETICI_ALANLARI) };
         return null;
-      case 'leave': return p === null ? null : p === benim ? c : d.ekip.has(p) ? { ...c, govde: izniSuz(c.govde) } : null;
+      case 'leave': return p === null ? null : p === benim ? c : d.ekip.has(p) || siramda.has(k.kimlik) ? { ...c, govde: izniSuz(c.govde) } : null;
       case 'perf': return p !== null && (p === benim || d.ekip.has(p)) ? c : null;
       case 'pay': return p !== null && p === benim ? c : null;
       case 'att': return devamGorunurMu(p, benim) || onaylanacakMesaiMi(k.govde, kullanici.islemler, d.ekip) ? c : null;
@@ -248,16 +294,19 @@ export async function veriGetir(db: Db, kullanici: Kullanici): Promise<IkVeriCev
     }
   };
   const govde = ayar.govde === null ? null : Object.fromEntries(Object.entries(ayar.govde).filter(([a]) => !(GIZLI_AYARLAR as readonly string[]).includes(a)));
-  return { ben, kayitlar: etkin.map(gorunur).filter((k): k is IkKayit => k !== null), ayarlar: { govde, surum: ayar.surum }, gecmis: [] };
+  const kayitlar = etkin.map(gorunur).filter((k): k is IkKayit => k !== null);
+  const izinler = kayitlar.filter((k) => k.tur === 'leave').map((k) => d.harita.get(k.kimlik)!.govde);
+  return { ben, kayitlar, ayarlar: { govde, surum: ayar.surum }, gecmis: [], izinOnaylari: await izinOnaylari(db, d, izinler, duzen) };
 }
 
 export async function menuSayaclari(db: Db, kullanici: Kullanici): Promise<Record<string, number | null>> {
   const d = await durumOku(db, kullanici);
-  const bekleyen = etkinler(d, 'leave').filter((k) => k.govde['durum'] === 'Beklemede');
+  const onaycim = kullanici.islemler.includes('ik.izin-onay');
+  const siramda = onaycim ? (await siramdakiIzinler(db, d, await onayDuzeni(db, d))).size : 0;
   return {
-    izin: d.ben.rol === 'ik' ? bekleyen.filter((k) => kapsamdaGorunurMu(k, d)).length : null,
-    onay: kullanici.islemler.includes('ik.izin-onay') && d.ben.personelKimlik !== null
-      ? bekleyen.filter((k) => d.ekip.has(String(k.govde['empId']))).length
+    izin: d.ben.rol === 'ik' ? siramda : null,
+    onay: onaycim
+      ? siramda
         + etkinler(d, 'att').filter((k) => onaylanacakMesaiMi(k.govde, kullanici.islemler, d.ekip)).length
         + etkinler(d, 'job').filter((k) => onaylanacakKadroMu(k.govde, kullanici.islemler, d.ekip, d.ben.personelKimlik, departmanlarim(d))).length
       : null,
@@ -275,7 +324,7 @@ export async function panoOzeti(db: Db, kullanici: Kullanici): Promise<IkOzetiCe
 /* ---------------- yazma ---------------- */
 
 type Uc = IzinUcu | 'iletisim';
-interface YazGirdisi { tur: IkTuru; kimlik: string; govde: Govde; surum: number | null; uc: Uc }
+interface YazGirdisi { tur: IkTuru; kimlik: string; govde: Govde; surum: number | null; uc: Uc; adim?: OnayAdimi | null }
 
 const KISITLAR = {
   ik_personel_sicil_no_tek: { ileti: 'Bu sicil no başka bir personelde kayıtlı.', alan: 'govde.sicilNo' },
@@ -316,7 +365,9 @@ async function yaz(db: Db, kullanici: Kullanici, g: YazGirdisi, d: Durum): Promi
   const islemler = kullanici.islemler;
   const gun = bugun();
   // IK-27: eski ve yeni hali kişinin iş merkezi kapsamında olmalı.
-  if (onceki) kapsamDenetle(g.tur, onceki, d);
+  // İzin kararını sırası gelen onaycı verir; onaycı ekibinin ve iş merkezinin dışından da olur (4879).
+  const kapsamBakilir = g.uc !== 'karar';
+  if (onceki && kapsamBakilir) kapsamDenetle(g.tur, onceki, d);
   const ek: Record<string, Deger> = {};
   let devamUyarisi: string | null = null;
   let izinUyarisi: string | null = null;
@@ -341,7 +392,8 @@ async function yaz(db: Db, kullanici: Kullanici, g: YazGirdisi, d: Durum): Promi
   if (kisiAcilacak !== null) yeni['kisiId'] = await ikKisisiAc(db, kisiAcilacak);
   if (g.tur === 'leave') {
     firlat(izinGecisiDenetle({
-      onceki, yeni, islemler, benimPersonel: d.ben.personelKimlik, uc: g.uc === 'iletisim' ? 'kaydet' : g.uc, ekipte: d.ekip.has(String(yeni['empId'])),
+      onceki, yeni, islemler, benimPersonel: d.ben.personelKimlik, uc: g.uc === 'iletisim' ? 'kaydet' : g.uc,
+      silinen: kayitli?.iptal ? kayitli.govde : null, adimDurumu: g.adim?.durum ?? null,
     }));
     firlat(izinTarihiDenetle(onceki, yeni, g.uc === 'iletisim' ? 'kaydet' : g.uc, gun));
     if (IS_GUNU_IZIN_TURLERI.includes(String(yeni['tur'])) && yeni['durum'] !== 'İptal' && (onceki === null || izinIcerigiDegistiMi(onceki, yeni))) {
@@ -382,7 +434,7 @@ async function yaz(db: Db, kullanici: Kullanici, g: YazGirdisi, d: Durum): Promi
   const satirlar = ayrisitir(g.tur, yeni);
   await baglariDenetle(db, g.tur, satirlar);
   // Yeni halin iş merkezi bağlı kayıtlardan çözülür (personel değiştiyse yeni personelin).
-  kapsamDenetle(g.tur, yeni, d);
+  if (kapsamBakilir) kapsamDenetle(g.tur, yeni, d);
   if (g.tur === 'cand') firlat(adayGecisiDenetle(onceki, yeni));
   if (g.tur === 'intv') {
     const aday = d.harita.get(String(yeni['candId']));
@@ -398,22 +450,20 @@ async function yaz(db: Db, kullanici: Kullanici, g: YazGirdisi, d: Durum): Promi
   const islem = !kayitli ? 'ekle' : kayitli.iptal ? 'geri' : 'guncelle';
   const gecmis = await s.gecmisYaz(db, {
     kimlik: g.kimlik, tur: g.tur, islem, etiket: etiket(g.tur, kayit.govde, adHaritasi(d)), degisiklikler: islem === 'guncelle' ? degisiklikler(onceki, kayit.govde) : [],
-    notu: null, kisiId: kullanici.id,
+    notu: g.adim ? onayNotu(g.adim) : null, kisiId: kullanici.id,
   });
   if (g.tur === 'leave') {
-    const haber = izinOnayBildirimi(onceki, kayit.govde, adHaritasi(d).get(String(kayit.govde['empId'])) ?? '');
-    if (haber) await bildirimGonder(db, { tur: 'ik.izin-onay-bekliyor', kayitNo: null, ...haber, yol: `/ik-islemlerim/onaylar?talep=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: g.kimlik, haric: kullanici.id,
-      alanlar: olayAlanlari('ik.izin-onay-bekliyor', { izin_turu: kayit.govde['tur'], gun: kayit.govde['gun'] }) });
+    await onayiIlerlet(db, kullanici, d, { onceki, silinen: kayitli?.iptal ? kayitli.govde : null }, kayit, g.adim ?? null);
     const karar = izinKarari(onceki, kayit.govde);
     if (izinOnayKapanirMi(onceki, kayit.govde)) {
-      await bildirimKapat(db, { tur: 'ik.izin-onay-bekliyor', kaynakKimlik: g.kimlik, karar: { sonuc: karar ?? 'geri-cekildi', kisiId: kullanici.id } });
+      await bildirimKapat(db, { tur: 'ik.izin-onay-bekliyor', kaynakKimlik: g.kimlik, karar: await onayKarari(db, kullanici, g.adim ?? null, karar ?? 'geri-cekildi') });
     }
     const sahibi = d.harita.get(String(kayit.govde['empId']))?.govde['kisiId'];
     if (karar !== null && typeof sahibi === 'number') {
       await bildirimGonder(db, {
         tur: karar === 'onaylandi' ? 'ik.izin-onaylandi' : 'ik.izin-reddedildi', kayitNo: null, baslik: karar === 'onaylandi' ? 'İzin talebin onaylandı' : 'İzin talebin reddedildi',
         metin: `${GENEL_IZIN_ADI} · ${String(kayit.govde['baslangic'] ?? '')} - ${String(kayit.govde['bitis'] ?? '')}`, // ayarda seçilen ek alıcı da aynı metni alır
-        yol: '/ik-islemlerim', kaynakKimlik: g.kimlik, kisiler: [sahibi], haric: kullanici.id,
+        yol: '/ik-islemlerim/izinlerim', kaynakKimlik: g.kimlik, kisiler: [sahibi], haric: kullanici.id,
       });
     }
   }
@@ -422,6 +472,55 @@ async function yaz(db: Db, kullanici: Kullanici, g: YazGirdisi, d: Durum): Promi
     ? [cikisZimmetUyarisi(kayit.govde, await acikZimmetler(db, kayit.govde)), ozlukUyarisi].filter((u) => u !== null).join(' ') || null
     : devamUyarisi ?? izinUyarisi;
   return { kayit, gecmis, uyari };
+}
+
+const onayNotu = (a: OnayAdimi): string => a.yazilacak.filter((s) => s.sonuc !== 'gecildi').map((s) => `${String(s.basamak)}. onay${s.sonuc === 'ret' ? ' reddedildi' : ''}`).join(', ');
+
+// Onay geçmişine yazılan karar: vekil imzaladıysa adına karar verilen kişi de görünür.
+async function onayKarari(db: Db, kullanici: Kullanici, adim: OnayAdimi | null, sonuc: 'onaylandi' | 'reddedildi' | 'geri-cekildi') {
+  const vekaletId = adim?.yazilacak.findLast((s) => s.sonuc !== 'gecildi')?.vekaletId ?? null;
+  const veren = vekaletId === null ? undefined : (await vekaletVerenleri(db, [vekaletId])).get(vekaletId);
+  return { sonuc, kisiId: kullanici.id, vekaletenId: veren?.verenId ?? null };
+}
+
+// Yazılan izin satırının onay defterini ve sıradaki onaycının haberini tutar. İçeriği değişen bekleyen talebin onayları düşer, akış baştan başlar.
+async function onayiIlerlet(
+  db: Db, kullanici: Kullanici, d: Durum, { onceki, silinen }: { onceki: Govde | null; silinen: Govde | null }, kayit: Kayit, adim: OnayAdimi | null,
+): Promise<void> {
+  const izin = kayit.govde;
+  // Silinen talep değişerek geri gelirse de onayları düşer; yoksa ilk tarihine çevrilince eski onaylar geri gelirdi.
+  const onayli = onceki ?? silinen;
+  const eskiBekliyor = onceki?.['durum'] === 'Beklemede';
+  const degisti = onceki !== null && izinIcerigiDegistiMi(onceki, izin);
+  const duzen = await onayDuzeni(db, d);
+  let dustu = false;
+  if (adim) {
+    for (const s of adim.yazilacak) await onaySatiriEkle(db, kayit.kimlik, s);
+  } else if (onayli?.['durum'] === 'Beklemede' && izinIcerigiDegistiMi(onayli, izin)) {
+    const son = [...(await akislariOku(db, [onayli], duzen)).values()][0]?.akis.gecerli.at(-1);
+    if (son !== undefined) {
+      await onaySatiriEkle(db, kayit.kimlik, { basamak: son.basamak, sonuc: 'dustu', kisiId: kullanici.id, vekaletId: null });
+      dustu = true;
+    }
+  }
+  if (izin['durum'] !== 'Beklemede') return;
+  const sahibi = d.harita.get(String(izin['empId']))?.govde['kisiId'];
+  if (eskiBekliyor && degisti && typeof sahibi === 'number' && sahibi !== kullanici.id) {
+    await bildirimGonder(db, {
+      tur: 'ik.izin-degisti', kayitNo: null, baslik: 'Bekleyen izin talebin değişti', metin: `${GENEL_IZIN_ADI} · ${String(izin['baslangic'] ?? '')} - ${String(izin['bitis'] ?? '')}`,
+      yol: '/ik-islemlerim/izinlerim', kaynakKimlik: kayit.kimlik, kisiler: [sahibi],
+    });
+  }
+  // Onaycısı ve basamağı aynı kalan talebin düzeltilmesi yeni haber değildir.
+  if (eskiBekliyor && !adim && !dustu && onceki['empId'] === izin['empId']) return;
+  // Basamak onayı imzalayanın kararıdır; içeriği değişen talebin eski görevi karar almadan kapanır.
+  await bildirimKapat(db, { tur: 'ik.izin-onay-bekliyor', kaynakKimlik: kayit.kimlik, ...(adim ? { karar: await onayKarari(db, kullanici, adim, 'onaylandi') } : {}) });
+  const akis = [...(await akislariOku(db, [izin], duzen)).values()][0]!.akis;
+  await bildirimGonder(db, {
+    tur: 'ik.izin-onay-bekliyor', kayitNo: null, ...izinOnayBildirimi(izin, adHaritasi(d).get(String(izin['empId'])) ?? ''),
+    yol: `/ik-islemlerim/onaylar?talep=${encodeURIComponent(kayit.kimlik)}`, kaynakKimlik: kayit.kimlik, kisiler: akis.onaycilar.map((o) => o.kisiId), yalnizKisiler: true,
+    alanlar: olayAlanlari('ik.izin-onay-bekliyor', { izin_turu: izin['tur'], gun: izin['gun'] }),
+  });
 }
 
 // IK-7 (karar b): kalan, yazımdan önceki kayıtlarla motorun bugünkü yıllık izin bakiyesidir (ekrandaki "Kalan yıllık izin" ile aynı hesap).
@@ -458,7 +557,7 @@ function adHaritasi(d: Durum): Map<string, string> {
 export async function kaydet(db: Db, kullanici: Kullanici, alan: IkAlani, kimlik: string, govde: Govde, surum: number | null, uc: IzinUcu = 'kaydet'): Promise<IkYazCevabi> {
   const d = await durumOku(db, kullanici);
   const r = await yaz(db, kullanici, { tur: IK_ALANLARI[alan].tur, kimlik, govde, surum, uc }, d);
-  return { ...await yazCevabi(db, r, d), ...(r.uyari === null ? {} : { uyari: r.uyari }) };
+  return { ...await yazCevabi(db, r, d), ...(r.uyari === null ? {} : { uyari: r.uyari }), ...await izinCevabi(db, d, [r.kayit]) };
 }
 
 export async function topluKaydet(db: Db, kullanici: Kullanici, alan: IkAlani, kayitlar: readonly { kimlik: string; govde: Govde; surum: number | null }[]): Promise<IkTopluCevabi> {
@@ -468,7 +567,7 @@ export async function topluKaydet(db: Db, kullanici: Kullanici, alan: IkAlani, k
   for (const k of kayitlar) {
     yazilan.push(await yaz(db, kullanici, { tur: IK_ALANLARI[alan].tur, kimlik: k.kimlik, govde: k.govde, surum: k.surum, uc: 'kaydet' }, d));
   }
-  return topluYazCevabi(db, yazilan, d);
+  return { ...await topluYazCevabi(db, yazilan, d), ...await izinCevabi(db, d, yazilan.map((r) => r.kayit)) };
 }
 
 // IK-18: kayıt silinmez, iptal edilir; satırında durur ve geri getirilebilir.
@@ -495,11 +594,22 @@ export async function iptalEt(db: Db, kullanici: Kullanici, alan: IkAlani, kimli
   return yazCevabi(db, { kayit, gecmis }, d);
 }
 
-export async function izinKarar(db: Db, kullanici: Kullanici, kimlik: string, karar: 'Onaylandı' | 'Reddedildi', surum: number): Promise<IkYazCevabi> {
+export async function izinKarar(
+  db: Db, kullanici: Kullanici, kimlik: string, karar: 'Onaylandı' | 'Reddedildi', surum: number, basamak: number | null,
+): Promise<IkYazCevabi> {
   const satir = await s.kayitKilitle(db, 'leave', kimlik);
   if (!satir || satir.iptal) throw bulunamadi('İzin talebi bulunamadı.');
-  const k = kayitKur(satir);
-  return kaydet(db, kullanici, 'izinler', kimlik, { ...k.govde, durum: karar }, surum, 'karar');
+  if (satir.surum !== surum) throw eskiSurum();
+  if (basamak === null) throw gecersiz('İzin onayı değişti; sayfayı yenileyip yeniden deneyin.');
+  const { govde } = kayitKur(satir);
+  const d = await durumOku(db, kullanici);
+  const duzen = await onayDuzeni(db, d);
+  // Basamak satır kilidinden sonra okunur: aynı anda verilen iki onay tek basamağı kapatır.
+  const { akis } = [...(await akislariOku(db, [govde], duzen)).values()][0]!;
+  if (govde['durum'] === 'Beklemede' && akis.sirada !== basamak) throw eskiSurum();
+  const adim = kararAdimi(govde, akis, kullanici.id, karar, duzen);
+  const r = await yaz(db, kullanici, { tur: 'leave', kimlik, govde: { ...govde, durum: adim?.durum ?? karar }, surum, uc: 'karar', adim }, d);
+  return { ...await yazCevabi(db, r, d), ...(r.uyari === null ? {} : { uyari: r.uyari }), ...await izinCevabi(db, d, [r.kayit]) };
 }
 
 // IK-78: onaycının devam yazma işlemi olmayabilir; kaydın içeriği okunan hâliyle kalır, yalnız onay değişir.

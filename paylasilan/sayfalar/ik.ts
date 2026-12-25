@@ -16,32 +16,36 @@ export const IK_IKINCI_MENU = {
   simge: 'users',
   cerceveli: true,
   sayacUcu: '/ik/menu-sayaclari',
+  // Gruplar İK ekranının alanlarıdır (4879 a): ekran alanı sekme, alanın birden çok maddesini altında çip olarak çizer.
   gruplar: [
-    { maddeler: [
-      { anahtar: 'pano', baslik: 'Pano', yol: '/ik', simge: 'gauge', islem: 'ik.oku' },
-      { anahtar: 'gorev', baslik: 'Yapılacaklar', yol: '/ik/yapilacaklar', simge: 'bell', islem: 'ik.oku' },
+    { baslik: 'Bugün', maddeler: [
+      { anahtar: 'bugun', baslik: 'Bugün', yol: '/ik', simge: 'bell', islem: 'ik.oku' },
     ] },
     { baslik: 'Çalışanlar', maddeler: [
-      { anahtar: 'personel', baslik: 'Personel', yol: '/ik/personel', simge: 'user', islem: 'ik.oku' },
+      { anahtar: 'personel', baslik: 'Personel', yol: '/ik/personel', simge: 'users', islem: 'ik.oku' },
       { anahtar: 'org', baslik: 'Organizasyon', yol: '/ik/organizasyon', simge: 'layers', islem: 'ik.oku' },
-      { anahtar: 'bes', baslik: 'BES takibi', yol: '/ik/bes', simge: 'lira', islem: 'ik.oku' },
     ] },
-    { baslik: 'Süreçler', maddeler: [
+    { baslik: 'Zaman', maddeler: [
       { anahtar: 'izin', baslik: 'İzinler', yol: '/ik/izinler', simge: 'flag', islem: 'ik.oku' },
       { anahtar: 'devam', baslik: 'Devam ve mesai', yol: '/ik/devam', simge: 'clock', islem: 'ik.oku' },
       // PDKS dosyası İK'nın işidir (259 a, 341 a); ekran Nizamiye'nin, yetki aynı nizamiye.pdks-aktar.
       { anahtar: 'pdks', baslik: 'PDKS aktar', yol: '/ik/pdks', simge: 'upload', islem: 'nizamiye.pdks-aktar' },
       // 1934 a, 2452: vardiya tanımı, kapalı günler ve ofis mesaisi İK'da yazılır; ekran ve veri Vardiya'nındır, yetki `vardiya.tanim-yaz`.
       { anahtar: 'vardiya', baslik: 'Vardiyalar ve tatiller', yol: '/ik/vardiya', simge: 'clock', islem: 'vardiya.tanim-yaz' },
-      { anahtar: 'bordro', baslik: 'Bordro', yol: '/ik/bordro', simge: 'list', islem: 'ik.oku' },
+    ] },
+    { baslik: 'Bordro', maddeler: [
+      { anahtar: 'bordro', baslik: 'Bordro', yol: '/ik/bordro', simge: 'lira', islem: 'ik.oku' },
+      { anahtar: 'bes', baslik: 'BES takibi', yol: '/ik/bes', simge: 'lira', islem: 'ik.oku' },
+      { anahtar: 'hesap', baslik: 'Hesaplamalar', yol: '/ik/hesaplamalar', simge: 'ruler', islem: 'ik.oku' },
+      { anahtar: 'plan', baslik: 'Maliyet planı', yol: '/ik/maliyet-plani', simge: 'dash', islem: 'ik.oku' },
+    ] },
+    { baslik: 'Gelişim', maddeler: [
       { anahtar: 'performans', baslik: 'Performans', yol: '/ik/performans', simge: 'target', islem: 'ik.oku' },
       { anahtar: 'egitim', baslik: 'Eğitim', yol: '/ik/egitim', simge: 'lab', islem: 'ik.oku' },
       { anahtar: 'isealim', baslik: 'İşe alım', yol: '/ik/ise-alim', simge: 'search', islem: 'ik.oku' },
     ] },
-    { baslik: 'Analiz', maddeler: [
+    { baslik: 'Yönetim', maddeler: [
       { anahtar: 'rapor', baslik: 'Raporlar', yol: '/ik/raporlar', simge: 'chart', islem: 'ik.oku' },
-      { anahtar: 'plan', baslik: 'Maliyet planı', yol: '/ik/maliyet-plani', simge: 'dash', islem: 'ik.oku' },
-      { anahtar: 'hesap', baslik: 'Hesaplamalar', yol: '/ik/hesaplamalar', simge: 'ruler', islem: 'ik.oku' },
       { anahtar: 'log', baslik: 'Değişiklik günlüğü', yol: '/ik/gunluk', simge: 'eye', islem: 'ik.oku' },
       { anahtar: 'ayarlar', baslik: 'Ayarlar', yol: '/ik/ayarlar', simge: 'gear', islem: 'ik.oku' },
     ] },
@@ -49,7 +53,7 @@ export const IK_IKINCI_MENU = {
 } as const satisfies IkinciMenuTanimi;
 
 // Çalışan maddeleri sayfanın kendi işlemiyle görünür: kişi yalnız kendi kaydını görür. Onay maddeleri izin onayı yetkisiyle görünür;
-// ekip kayıttaki yönetici bağından çıkar.
+// ekip kayıttaki yönetici bağından çıkar. Kök adres kişiye göre açılır: yöneticide Onaylar, öteki herkeste Benim sayfam (4879).
 export const IK_ISLEMLERIM_IKINCI_MENU = {
   kok: '/ik-islemlerim',
   baslik: 'İK İşlemlerim',
@@ -58,15 +62,14 @@ export const IK_ISLEMLERIM_IKINCI_MENU = {
   sayacUcu: '/ik/menu-sayaclari',
   gruplar: [
     { maddeler: [
-      { anahtar: 'benim', baslik: 'Benim sayfam', yol: '/ik-islemlerim', simge: 'user', islem: 'sayfa.ik-islemlerim' },
+      { anahtar: 'benim', baslik: 'Benim sayfam', yol: '/ik-islemlerim/benim', simge: 'user', islem: 'sayfa.ik-islemlerim' },
       { anahtar: 'izinlerim', baslik: 'İzinlerim', yol: '/ik-islemlerim/izinlerim', simge: 'flag', islem: 'sayfa.ik-islemlerim' },
       { anahtar: 'bordrolarim', baslik: 'Bordrolarım', yol: '/ik-islemlerim/bordrolarim', simge: 'list', islem: 'sayfa.ik-islemlerim' },
       { anahtar: 'mesailerim', baslik: 'Mesailerim', yol: '/ik-islemlerim/mesailerim', simge: 'clock', islem: 'sayfa.ik-islemlerim' },
     ] },
     { baslik: 'Ekibim', maddeler: [
       { anahtar: 'onay', baslik: 'Onaylar', yol: '/ik-islemlerim/onaylar', simge: 'check', islem: 'ik.izin-onay' },
-      { anahtar: 'ekip', baslik: 'Ekip', yol: '/ik-islemlerim/ekip', simge: 'layers', islem: 'ik.izin-onay' },
-      { anahtar: 'ekiptakvim', baslik: 'İzin takvimi', yol: '/ik-islemlerim/ekip-takvimi', simge: 'clock', islem: 'ik.izin-onay' },
+      { anahtar: 'ekip', baslik: 'Ekip ve izin takvimi', yol: '/ik-islemlerim/ekip', simge: 'layers', islem: 'ik.izin-onay' },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;

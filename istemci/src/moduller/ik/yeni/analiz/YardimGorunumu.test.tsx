@@ -6,16 +6,16 @@ afterEach(cleanup);
 
 describe('İK kullanım kılavuzu', () => {
   it('açılışta görünümün konusu, sık arananlar ve kategoriler', () => {
-    render(<YardimGorunumu gorunum="gorev" git={vi.fn()} kapat={vi.fn()} />);
+    render(<YardimGorunumu gorunum="bugun" git={vi.fn()} kapat={vi.fn()} />);
     expect(screen.getByText('Bu sayfa hakkında')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /Yapılacaklar/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /yapılacak işler/ }).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'kıdem tazminatı' })).toBeTruthy();
   });
 
   it('konu şekli ve metniyle açılır; ilgili sayfa ayarlar sekmesiyle gider; kapat çağrılır', () => {
     const git = vi.fn();
     const kapat = vi.fn();
-    render(<YardimGorunumu gorunum="pano" git={git} kapat={kapat} konu="prim" />);
+    render(<YardimGorunumu gorunum="bugun" git={git} kapat={kapat} konu="prim" />);
     expect(document.querySelector('svg.tc-ikr-sekil')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /İlgili sayfayı aç/ }));
     expect(git).toHaveBeenCalledWith('ayarlar', 'yanhak');
@@ -24,7 +24,7 @@ describe('İK kullanım kılavuzu', () => {
   });
 
   it('arama sonuç verir, sonuç vurgulu açılır; sonuç yoksa söyler', () => {
-    render(<YardimGorunumu gorunum="pano" git={vi.fn()} kapat={vi.fn()} />);
+    render(<YardimGorunumu gorunum="bugun" git={vi.fn()} kapat={vi.fn()} />);
     const kutu = screen.getByLabelText('Kılavuzda ara');
     fireEvent.change(kutu, { target: { value: 'kıdem' } });
     expect(screen.getByText(/sonuç$/)).toBeTruthy();
@@ -35,7 +35,7 @@ describe('İK kullanım kılavuzu', () => {
   });
 
   it('şekil büyütülür', () => {
-    render(<YardimGorunumu gorunum="pano" git={vi.fn()} kapat={vi.fn()} konu="baslangic" />);
+    render(<YardimGorunumu gorunum="bugun" git={vi.fn()} kapat={vi.fn()} konu="baslangic" />);
     fireEvent.click(screen.getByRole('button', { name: /Şekli büyüt/ }));
     expect(screen.getByRole('dialog').querySelector('svg')).not.toBeNull();
   });

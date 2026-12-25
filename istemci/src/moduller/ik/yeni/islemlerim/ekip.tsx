@@ -15,7 +15,7 @@ import {
   sonrakiIzin, sayiMetni,
 } from './kurallar.ts';
 import {
-  BagliDegil, BilgiListesi, Bos, bugun, BuyukSayi, izinBakiyesi, KisaListe, KisiBasligi,
+  BagliDegil, BilgiListesi, Bos, bugun, BuyukSayi, EkipGorunumleri, izinBakiyesi, KisaListe, KisiBasligi,
 } from './parcalar.tsx';
 
 function ekibim(o: IkEkranOzellikleri): Personel[] {
@@ -66,10 +66,11 @@ export function Ekip(o: IkEkranOzellikleri) {
         baslik="Ekip" simge="layers"
         alt={`${ekip.length} kişilik ekibiniz. Ücret, kimlik ve banka bilgileri bu ekranda gösterilmez.`}
       />
+      <EkipGorunumleri secili="ekip" git={o.git} />
       <div className="tc-ikm-sayilar">
         <SayiKarti baslik="Ekip üyesi" simge="users" sayi={ekip.length} />
         <SayiKarti baslik="Bugün izinde" simge="gantt" sayi={ekip.filter((p) => bugunIzinde(izinler, p.id, t)).length} />
-        <SayiKarti baslik="Onay bekleyen" simge="clock" sayi={bekleyen} ton="uyari" />
+        <SayiKarti baslik="Bekleyen izin talebi" simge="clock" sayi={bekleyen} ton="uyari" />
         <SayiKarti baslik="Deneme süresinde" simge="user-plus" sayi={ekip.filter((p) => denemede(p, t)).length} />
       </div>
       <Tablo

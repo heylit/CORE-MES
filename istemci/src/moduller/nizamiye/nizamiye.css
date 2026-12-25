@@ -62,7 +62,7 @@ button.tc-nz-sayac { cursor: pointer; }
 
 /* Habersiz ziyaretçi */
 .tc-nz-form { display: flex; flex-direction: column; gap: var(--b-4); padding-block-end: var(--b-6); }
-.tc-nz-bolum { display: flex; flex-direction: column; gap: var(--b-3); }
+.tc-nz-bolum { scroll-margin-block: var(--b-3); display: flex; flex-direction: column; gap: var(--b-3); }
 .tc-nz-adim { display: inline-flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-m); }
 .tc-nz-adim-no { display: inline-grid; place-items: center; inline-size: var(--dokunma); block-size: var(--dokunma); border: thin solid var(--edge); border-radius: var(--yari-tam); font-family: var(--font-mono); }
 .tc-nz-cipler, .tc-nz-oneriler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
@@ -72,8 +72,9 @@ button.tc-nz-sayac { cursor: pointer; }
 .tc-nz-neden, .tc-nz-secim { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--b-1); min-block-size: var(--dokunma-x14); padding: var(--b-2); border: thin solid var(--edge); border-radius: var(--yari-1); background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
 .tc-nz-neden[aria-pressed='true'], .tc-nz-secim[aria-checked='true'] { border-color: var(--hazard); font-weight: 700; }
 .tc-nz-secim-iki { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
-.tc-nz-alt-cubuk { position: sticky; inset-block-end: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--b-2); padding: var(--b-2) var(--b-3); border-block-start: thin solid var(--edge); background: var(--panel-solid); }
-.tc-nz-alt-cubuk > p { flex: 1 1 12rem; margin: 0; }
+.tc-nz-adim-satiri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }
+.tc-nz-adim-eksik { color: var(--hold); font-size: var(--yazi-s); font-weight: 400; }
+.tc-nz-alt-cubuk { position: sticky; inset-block-end: 0; display: grid; padding: var(--b-2) var(--b-3); border-block-start: thin solid var(--edge); background: var(--panel-solid); box-shadow: 0 var(--b-5) 0 var(--panel-solid); }
 .tc-nz-bitti { display: flex; flex-direction: column; align-items: center; gap: var(--b-3); padding: var(--b-5); text-align: center; }
 .tc-nz-bitti-simge { color: var(--run); }
 
@@ -94,7 +95,9 @@ button.tc-nz-sayac { cursor: pointer; }
 .tc-nz-acil-tablo th, .tc-nz-acil-tablo td { padding: var(--b-2); border-block-end: thin solid var(--edge); text-align: start; }
 .tc-nz-acil-tablo :is([data-etiket='Sicil'], [data-etiket='Son kayıt'], [data-etiket='Telefon']) { white-space: nowrap; }
 .tc-nz-acil-ozet strong + strong { color: var(--hold); }
-.tc-nz-yoklama { display: inline-block; inline-size: var(--b-5); block-size: var(--b-5); border: var(--cizgi-orta) solid var(--ink); }
+.tc-nz-yoklama { display: inline-grid; place-items: center; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); cursor: pointer; }
+.tc-nz-yoklama input { inline-size: var(--b-5); block-size: var(--b-5); margin: 0; accent-color: var(--run); cursor: pointer; }
+.tc-nz-bolunmez { white-space: nowrap; }
 
 /* Kart okuyucular (Sistem Ayarları > Bağlantılar): eylemler her genişlikte satırın altındadır. */
 .tc-nz-satir.tc-nz-okuyucu { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -133,7 +136,7 @@ button.tc-nz-sayac { cursor: pointer; }
   .tc-nz-acil-sayfa .tc-nz-soluk, .tc-nz-acil-ozet strong + strong { color: CanvasText; }
   .tc-nz-acil-sayfa h2 { margin-block-start: var(--b-4); break-after: avoid; }
   .tc-nz-acil-tablo tr { break-inside: avoid; }
-  .tc-nz-acil-sayfa button { display: none; }
+  .tc-nz-acil-sayfa button, .tc-nz-acil-sayim { display: none; }
 }
 
 /* Tablette üst çubuk dolu: düğme sayfa başlığını kesiyordu (yöneticide /finans). Telefonda çubuk iki satıra iner, 1024 ve üstünde yer var. */

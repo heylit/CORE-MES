@@ -29,13 +29,14 @@ const ROL_ISLEMLERI: [string, string[]][] = [
     'ik.egitim-yaz', 'ik.ise-alim-yaz', 'ik.ayar-yaz']],
   ['mudur', ['ik.izin-onay', 'ik.izin-talep', 'ik.pozisyon-onay', 'ik.devam-onay']],
   ['operator', ['ik.izin-talep']],
+  ['genel_mudur_yardimcisi', ['ik.izin-onay']],
 ];
 
 describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
-  const c: Record<'yon' | 'uzm' | 'mud' | 'opr' | 'opr2', string> = { yon: '', uzm: '', mud: '', opr: '', opr2: '' };
-  const kim: Record<'yon' | 'uzm' | 'mud' | 'opr' | 'opr2', number> = { yon: 0, uzm: 0, mud: 0, opr: 0, opr2: 0 };
+  const c: Record<'yon' | 'uzm' | 'mud' | 'gmy' | 'opr' | 'opr2', string> = { yon: '', gmy: '', uzm: '', mud: '', opr: '', opr2: '' };
+  const kim: Record<'yon' | 'uzm' | 'mud' | 'gmy' | 'opr' | 'opr2', number> = { yon: 0, gmy: 0, uzm: 0, mud: 0, opr: 0, opr2: 0 };
   let im1 = 0; let im2 = 0;
   // Rol göçünün dağılımı, test kendi rol satırlarını yazmadan önce okunur.
   let gocDagilimi: { kod: string; islem: string }[] = [];
@@ -78,6 +79,19 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     surumler.set(id, r.kayit.surum);
     return r;
   }
+  // Talebin kalan onayları, sırası gelen kişinin kararıyla.
+  async function onaylat(kimlik: string, ilkSurum: number | undefined): Promise<IkYazCevabi> {
+    let surum = ilkSurum;
+    for (let i = 0; i < 3; i++) {
+      const o = (await tamam<IkVeriCevabi>(c.yon, 'GET', '/ik/veri')).izinOnaylari.find((x) => x.izin === kimlik)!;
+      const onayci = { 1: c.mud, 2: c.gmy, 3: c.yon }[o.sirada!]!;
+      const r = await tamam<IkYazCevabi>(onayci, 'POST', `/ik/izinler/${kimlik}/karar`, { durum: 'Onaylandı', surum, basamak: o.sirada });
+      surum = r.kayit.surum;
+      surumler.set(kimlik, surum);
+      if (r.kayit.govde['durum'] !== 'Beklemede') return r;
+    }
+    throw new Error(`${kimlik} üç onayda kapanmadı`);
+  }
   const kaydetGovdesi = (govde: Govde) => ({ govde, surum: surumler.get(String(govde['id'])) ?? null });
   const personel = (id: string, ek: Govde = {}): Govde => ({ id, kind: 'emp', ad: `Ad ${id}`, soyad: 'Deneme', iseGiris: '2024-01-01', isMerkeziId: im1, ...ek });
   // Çalışan geçmiş tarihli izin talep edemez (IK-9): örnek izin bugünden en az 30 gün sonraki pazartesi başlar, çarşambaya kadar
@@ -108,10 +122,13 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     im1 = merkezler[0]!.id; im2 = merkezler[1]!.id;
     const yon = await girisYap('ik-yon', 'yonetici');
     c.yon = yon.cerez; kim.yon = yon.id;
-    for (const [k, ad, rol] of [['uzm', 'ik-uzm', 'insan_kaynaklari'], ['mud', 'ik-mud', 'mudur'], ['opr', 'ik-opr', 'operator'], ['opr2', 'ik-opr2', 'operator']] as const) {
+    for (const [k, ad, rol] of [['uzm', 'ik-uzm', 'insan_kaynaklari'], ['mud', 'ik-mud', 'mudur'], ['gmy', 'ik-gmy', 'genel_mudur_yardimcisi'], ['opr', 'ik-opr', 'operator'], ['opr2', 'ik-opr2', 'operator']] as const) {
       const g = await girisYap(ad, rol, yon.id);
       c[k] = g.cerez; kim[k] = g.id;
     }
+    // Bu dağılımda İK uzmanı izin onaylayamaz; üçüncü onayı yedeği Genel Müdür verir.
+    const genelMudur = await rolId('genel_mudur');
+    await ortam.vt.tx((db) => rolAta(db, yon.id, yon.id, genelMudur));
     // İK uzmanı yalnız Merkez 1'de yetkili (iş merkezi kapsamı); yönetici kısıtsız.
     await ortam.vt.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kim.uzm, im1]);
     await kaydet(c.yon, 'personel', personel('emp_m', { sicilNo: '2001', brutMaas: 90000, kisiId: kim.mud }));
@@ -195,24 +212,22 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     await ret(409, 'BAGIMLI_KAYIT', c.uzm, 'POST', '/ik/izinler/leave_z/kaydet', { govde: izin('leave_z', 'emp_yok', 'Beklemede'), surum: null });
   });
 
-  test('IK-7, IK-8: yönetici yalnız ekibine karar verir; kimse kendine karar veremez', async () => {
+  test('IK-7, IK-8: birim sorumlusu yalnız kendi birimine karar verir; kimse kendine karar veremez', async () => {
     const b = await tamam<IkYazCevabi>(c.opr2, 'POST', '/ik/izinler/leave_b1/talep', { govde: izin('leave_b1', 'emp_b', 'Beklemede'), surum: null });
-    await ret(403, 'YETKI_YOK', c.mud, 'POST', '/ik/izinler/leave_b1/karar', { durum: 'Onaylandı', surum: b.kayit.surum });
+    await ret(403, 'YETKI_YOK', c.mud, 'POST', '/ik/izinler/leave_b1/karar', { durum: 'Onaylandı', surum: b.kayit.surum, basamak: 2 });
     const m = await tamam<IkYazCevabi>(c.mud, 'POST', '/ik/izinler/leave_m1/talep', { govde: izin('leave_m1', 'emp_m', 'Beklemede'), surum: null });
-    await ret(403, 'YETKI_YOK', c.mud, 'POST', '/ik/izinler/leave_m1/karar', { durum: 'Onaylandı', surum: m.kayit.surum });
+    await ret(403, 'YETKI_YOK', c.mud, 'POST', '/ik/izinler/leave_m1/karar', { durum: 'Onaylandı', surum: m.kayit.surum, basamak: 2 });
     const sayac = await tamam<Record<string, number | null>>(c.mud, 'GET', '/ik/menu-sayaclari');
     assert.equal(sayac['onay'], 1, 'ekibinde bekleyen tek talep');
     assert.equal(sayac['izin'], null, 'İK sayısı yetkisizde null');
-    const k = await tamam<IkYazCevabi>(c.mud, 'POST', '/ik/izinler/leave_o1/karar', { durum: 'Onaylandı', surum: surumler.get('leave_o1') });
-    surumler.set('leave_o1', k.kayit.surum);
+    const k = await onaylat('leave_o1', surumler.get('leave_o1'));
     assert.equal(k.kayit.govde['durum'], 'Onaylandı');
-    assert.equal(k.kayit.govde['onaylayanId'], 'emp_m');
     assert.match(String(k.kayit.govde['karar']), /^\d{4}-\d{2}-\d{2}$/);
   });
 
   test('IK-5, IK-6: onaylı izin onaysız değişmez; sonuçlanmış izin değişmez', async () => {
     const v = (await tamam<IkVeriCevabi>(c.uzm, 'GET', '/ik/veri')).kayitlar.find((x) => x.kimlik === 'leave_o1')!;
-    await ret(403, 'YETKI_YOK', c.uzm, 'POST', '/ik/izinler/leave_o1/kaydet', { govde: { ...v.govde, bitis: gunSonra(izinBasi, 4) }, surum: v.surum });
+    for (const cerez of [c.uzm, c.yon]) await ret(422, 'GECERSIZ', cerez, 'POST', '/ik/izinler/leave_o1/kaydet', { govde: { ...v.govde, bitis: gunSonra(izinBasi, 4) }, surum: v.surum });
     await ret(403, 'YETKI_YOK', c.uzm, 'POST', '/ik/izinler/leave_o1/kaydet', { govde: { ...v.govde, durum: 'İptal' }, surum: v.surum });
     await ret(403, 'YETKI_YOK', c.uzm, 'POST', '/ik/izinler/leave_o1/iptal', { surum: v.surum });
     await ret(422, 'GECERSIZ', c.opr, 'POST', '/ik/izinler/leave_o1/talep', { govde: { ...v.govde, durum: 'İptal' }, surum: v.surum });
@@ -375,11 +390,11 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     await kaydet(c.yon, 'personel', personel('emp_oz1'));
     await kaydet(c.yon, 'personel', personel('emp_oz2'));
     await kaydet(c.yon, 'personel', personel('emp_oz3', { isMerkeziId: im2 }));
-    const bugunku = (id: string, emp: string, tur: string): Govde => izin(id, emp, 'Onaylandı', { tur, baslangic: gun, bitis: gun, gun: 1 });
+    const bugunku = (id: string, emp: string, tur: string): Govde => izin(id, emp, tur === 'Hastalık / rapor' ? 'Onaylandı' : 'Beklemede', { tur, baslangic: gun, bitis: gun, gun: 1 });
     // Takvim günüyle sayılan tür: yıllık izin hafta sonu girilemez, test her gün koşar.
-    await kaydet(c.yon, 'izinler', bugunku('leave_oz1', 'emp_oz1', 'Ücretsiz izin'));
+    await onaylat('leave_oz1', (await kaydet(c.yon, 'izinler', bugunku('leave_oz1', 'emp_oz1', 'Ücretsiz izin'))).kayit.surum);
     await kaydet(c.yon, 'izinler', bugunku('leave_oz2', 'emp_oz2', 'Hastalık / rapor'));
-    await kaydet(c.yon, 'izinler', bugunku('leave_oz3', 'emp_oz3', 'Ücretsiz izin'));
+    await onaylat('leave_oz3', (await kaydet(c.yon, 'izinler', bugunku('leave_oz3', 'emp_oz3', 'Ücretsiz izin'))).kayit.surum);
     const yon = await tamam<IkOzetiCevabi>(c.yon, 'GET', '/ik/ozet');
     assert.deepEqual(Object.keys(yon).sort(), ['izinli', 'raporlu'], 'yalnız sayı');
     assert.deepEqual({ izinli: yon.izinli - once.yon.izinli, raporlu: yon.raporlu - once.yon.raporlu }, { izinli: 2, raporlu: 1 });
@@ -452,16 +467,14 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(kendi.govde['kanGrubu'], 'AB Rh+');
   });
 
-  test('IK-75 (bildirim merkezi): onay bekleyen izin talebi izin onaylayanlara bildirim düşer; talebi giren ve onaysız durum almaz', async () => {
+  test('IK-75 (bildirim merkezi): onay bekleyen izin talebi yalnız sırası gelen onaycıya düşer; onay beklemeyen izin bildirim açmaz', async () => {
     const bildirimler = async (kaynak: string): Promise<{ kisi_id: number; baslik: string; metin: string | null; yol: string | null }[]> =>
       (await vt().sorgu<{ kisi_id: number; baslik: string; metin: string | null; yol: string | null }>(
         "SELECT kisi_id, baslik, metin, yol FROM bildirim_kaydi WHERE tekil_anahtar = $1 ORDER BY kisi_id", [`ik.izin-onay-bekliyor:${kaynak}`]));
-    await kaydet(c.uzm, 'personel', personel('emp_bl', { sicilNo: '7501' }));
+    await kaydet(c.uzm, 'personel', personel('emp_bl', { sicilNo: '7501', yoneticiId: 'emp_m' }));
     await kaydet(c.uzm, 'izinler', izin('leave_bl1', 'emp_bl', 'Beklemede'));
     const ilk = await bildirimler('leave_bl1');
-    assert.ok(ilk.some((b) => b.kisi_id === kim.mud), 'izin onaylayan müdür bildirim alır');
-    assert.ok(!ilk.some((b) => b.kisi_id === kim.uzm), 'talebi giren almaz');
-    assert.ok(!ilk.some((b) => b.kisi_id === kim.opr), 'izin onayı olmayan almaz');
+    assert.deepEqual(ilk.map((b) => b.kisi_id), [kim.mud], 'yalnız birim sorumlusu; sırası gelmeyen onaycı almaz');
     assert.deepEqual({ ...ilk.find((b) => b.kisi_id === kim.mud) }, {
       kisi_id: kim.mud, baslik: 'İzin talebi onay bekliyor', metin: `Ad emp_bl Deneme · İzinli · ${izinBasi} - ${izinSonu}`, yol: '/ik-islemlerim/onaylar?talep=leave_bl1',
     });
@@ -474,7 +487,7 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     const acikSayisi = async (kaynak: string) => (await vt().tek<{ n: number }>(
       'SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tekil_anahtar = $1 AND okundu IS NULL', [`ik.izin-onay-bekliyor:${kaynak}`]))?.n;
     assert.ok((await acikSayisi('leave_bl1') ?? 0) > 0);
-    await tamam<IkYazCevabi>(c.yon, 'POST', '/ik/izinler/leave_bl1/karar', { durum: 'Onaylandı', surum: duzeltilen.kayit.surum });
+    await onaylat('leave_bl1', duzeltilen.kayit.surum);
     assert.equal(await acikSayisi('leave_bl1'), 0, 'karar verilen talebin onay bildirimi kapandı');
     assert.deepEqual(await onayKarari(vt(), 'ik.izin-onay-bekliyor', 'leave_bl1'), ['onaylandi', kim.yon, null]);
     const silinecek = await kaydet(c.uzm, 'izinler', izin('leave_bl3', 'emp_bl', 'Beklemede', { baslangic: gunSonra(izinBasi, 14), bitis: gunSonra(izinBasi, 14), gun: 1 }));
@@ -482,13 +495,13 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     await tamam<IkYazCevabi>(c.uzm, 'POST', '/ik/izinler/leave_bl3/iptal', { surum: silinecek.kayit.surum });
     assert.equal(await acikSayisi('leave_bl3'), 0, 'iptal edilen talebin onay bildirimi kapandı');
     assert.deepEqual(await onayKarari(vt(), 'ik.izin-onay-bekliyor', 'leave_bl3'), ['geri-cekildi', kim.uzm, null]);
-    // Düzeltme: yönetici bekleyen talebi kayıt formundan Reddedildi'ye çekince de onay işi kapanır.
+    // İK bekleyen talebi kayıt formundan iptale çekince de onay işi kapanır.
     await kaydet(c.uzm, 'izinler', izin('leave_bl4', 'emp_bl', 'Beklemede', { baslangic: gunSonra(izinBasi, 21), bitis: gunSonra(izinBasi, 21), gun: 1 }));
     assert.ok((await acikSayisi('leave_bl4') ?? 0) > 0);
-    await kaydet(c.yon, 'izinler', izin('leave_bl4', 'emp_bl', 'Reddedildi', { baslangic: gunSonra(izinBasi, 21), bitis: gunSonra(izinBasi, 21), gun: 1 }));
-    assert.equal(await acikSayisi('leave_bl4'), 0, 'düzeltmeyle karara çekilen talebin onay bildirimi kapandı');
-    assert.deepEqual(await onayKarari(vt(), 'ik.izin-onay-bekliyor', 'leave_bl4'), ['reddedildi', kim.yon, null]);
-    await kaydet(c.yon, 'izinler', izin('leave_bl2', 'emp_bl', 'Onaylandı', { baslangic: gunSonra(izinBasi, 7), bitis: gunSonra(izinBasi, 7), gun: 1 }));
+    await kaydet(c.yon, 'izinler', izin('leave_bl4', 'emp_bl', 'İptal', { baslangic: gunSonra(izinBasi, 21), bitis: gunSonra(izinBasi, 21), gun: 1 }));
+    assert.equal(await acikSayisi('leave_bl4'), 0, 'düzeltmeyle iptale çekilen talebin onay bildirimi kapandı');
+    assert.deepEqual(await onayKarari(vt(), 'ik.izin-onay-bekliyor', 'leave_bl4'), ['geri-cekildi', kim.yon, null]);
+    await kaydet(c.yon, 'izinler', izin('leave_bl2', 'emp_bl', 'Onaylandı', { tur: 'Hastalık / rapor', baslangic: gunSonra(izinBasi, 7), bitis: gunSonra(izinBasi, 7), gun: 1 }));
     assert.deepEqual(await bildirimler('leave_bl2'), [], 'onay beklemeyen izin bildirim açmaz');
   });
 
@@ -498,10 +511,10 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     const gun = (n: number) => ({ baslangic: gunSonra(izinBasi, n), bitis: gunSonra(izinBasi, n), gun: 1 });
     const t1 = await kaydet(c.uzm, 'izinler', izin('leave_sn1', 'emp_a', 'Beklemede', gun(28)));
     assert.deepEqual(await sonuc('leave_sn1'), [], 'karar yokken sonuç yok');
-    await tamam<IkYazCevabi>(c.yon, 'POST', '/ik/izinler/leave_sn1/karar', { durum: 'Onaylandı', surum: t1.kayit.surum });
+    await onaylat('leave_sn1', t1.kayit.surum);
     assert.deepEqual(await sonuc('leave_sn1'), [{ kisi_id: kim.opr, tur: 'ik.izin-onaylandi' }]);
     const t2 = await kaydet(c.uzm, 'izinler', izin('leave_sn2', 'emp_a', 'Beklemede', gun(35)));
-    await tamam<IkYazCevabi>(c.yon, 'POST', '/ik/izinler/leave_sn2/karar', { durum: 'Reddedildi', surum: t2.kayit.surum });
+    await tamam<IkYazCevabi>(c.mud, 'POST', '/ik/izinler/leave_sn2/karar', { durum: 'Reddedildi', surum: t2.kayit.surum, basamak: 1 });
     assert.deepEqual(await sonuc('leave_sn2'), [{ kisi_id: kim.opr, tur: 'ik.izin-reddedildi' }]);
   });
 
@@ -553,8 +566,9 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     const okunan = (await tamam<IkVeriCevabi>(c.mud, 'GET', '/ik/veri')).kayitlar.find((k) => k.kimlik === 'leave_rapor')!;
     izsiz(JSON.stringify(okunan), 'okuma');
     assert.equal(okunan.govde['tur'], 'İzinli');
-    const karar = await tamam<IkYazCevabi>(c.mud, 'POST', '/ik/izinler/leave_rapor/karar', { durum: 'Onaylandı', surum: r.kayit.surum });
+    const karar = await tamam<IkYazCevabi>(c.mud, 'POST', '/ik/izinler/leave_rapor/karar', { durum: 'Onaylandı', surum: r.kayit.surum, basamak: 1 });
     izsiz(JSON.stringify(karar), 'karar cevabı');
+    await onaylat('leave_rapor', karar.kayit.surum);
     const haber = await vt().tek<{ metin: string }>("SELECT metin FROM bildirim_kaydi WHERE tur = 'ik.izin-onaylandi' AND tekil_anahtar LIKE '%:leave_rapor'");
     assert.match(haber!.metin, /^İzinli · /, 'karar bildirimi ek alıcıya da gidebilir');
     const ikda = (await tamam<IkVeriCevabi>(c.uzm, 'GET', '/ik/veri')).kayitlar.find((k) => k.kimlik === 'leave_rapor')!;
@@ -563,7 +577,7 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     const mazeret = await tamam<IkYazCevabi>(c.opr, 'POST', '/ik/izinler/leave_mazeret/talep', {
       govde: izin('leave_mazeret', 'emp_a', 'Beklemede', { tur: 'Mazeret izni', baslangic: gunSonra(bas, 7), bitis: gunSonra(bas, 7), gun: 1, aciklama: not }), surum: null,
     });
-    const mazeretKarari = await tamam<IkYazCevabi>(c.mud, 'POST', '/ik/izinler/leave_mazeret/karar', { durum: 'Onaylandı', surum: mazeret.kayit.surum });
+    const mazeretKarari = await tamam<IkYazCevabi>(c.mud, 'POST', '/ik/izinler/leave_mazeret/karar', { durum: 'Onaylandı', surum: mazeret.kayit.surum, basamak: 1 });
     assert.deepEqual([mazeretKarari.kayit.govde['tur'], 'aciklama' in mazeretKarari.kayit.govde], ['Mazeret izni', false]);
     const mazeretHaberi = await vt().sorgu<{ metin: string }>("SELECT metin FROM bildirim_kaydi WHERE tekil_anahtar LIKE '%:leave_mazeret'");
     assert.ok(mazeretHaberi.length >= 2 && mazeretHaberi.every((b) => b.metin.includes('İzinli') && !b.metin.includes('Mazeret')), 'onay ve karar bildirimi hiçbir iznin türünü yazmaz');

@@ -7,8 +7,8 @@ import type { AnalizMotoru, AnalizVerisi, GunlukSatiri } from './kurallar.ts';
 export function analizVerisi(d: IkDeposu): AnalizVerisi {
   const gorev = d.ayarlar['gorevler'];
   return {
-    personel: d.tur('emp'), departmanlar: d.tur('dept'), izinler: d.tur('leave'), devam: d.tur('att'), egitimler: d.tur('train'),
-    gorusmeler: d.tur('intv'), adaylar: d.tur('cand'), pozisyonlar: d.tur('job'), bordrolar: d.tur('pay'),
+    personel: d.tur('emp'), departmanlar: d.tur('dept'), izinler: d.tur('leave'), izinOnaylari: d.izinOnaylari, devam: d.tur('att'), egitimler: d.tur('train'),
+    gorusmeler: d.tur('intv'), adaylar: d.tur('cand'), pozisyonlar: d.tur('job'), bordrolar: d.tur('pay'), performanslar: d.tur('perf'), ben: d.ben.personelKimlik,
     gorevDurumu: gorev && typeof gorev === 'object' ? gorev as AnalizVerisi['gorevDurumu'] : {},
   };
 }

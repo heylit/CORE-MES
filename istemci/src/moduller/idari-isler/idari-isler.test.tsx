@@ -8,7 +8,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
-  Arac, AracGorevi, AracGorevleriCevabi, AraclarCevabi, Demirbas, DemirbaslarCevabi, Masraf, MasraflarCevabi, Zimmet, ZimmetlerCevabi, BugunCevabi, Kontrol, KontrollerCevabi, Talep, TalepPanosuCevabi, TaleplerimCevabi, YemekGunuCevabi,
+  Arac, AracGorevi, AracGorevleriCevabi, AraclarCevabi, Demirbas, DemirbaslarCevabi, Masraf, MasraflarCevabi, Zimmet, ZimmetlerCevabi, BugunCevabi, Kontrol, KontrolKaydi, KontrollerCevabi, Talep, TalepPanosuCevabi, TaleplerimCevabi, YemekGunuCevabi,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { rotalar } from './rotalar.tsx';
@@ -28,7 +28,7 @@ const YENI = {
 const YAPILIYOR = { ...YENI, id: 2, no: 'TT-2026-002', kategori: 'klima', aciliyet: 'normal', durum: 'yapiliyor', ustlenenKisiId: 2, ustlenenAd: 'Deneme Idari', surum: 2 } satisfies Talep;
 const TUPLER = {
   id: 11, ad: 'Yangın tüpleri (24 adet)', tur: 'yasal', siklikDeger: 6, siklikBirim: 'ay', sonrakiTarih: '2026-10-17', grup: 'gecti', kalanGun: -2,
-  firmaId: 5, firmaAd: 'Deneme Servis Firmasi', aciklama: null, aktif: true, surum: 3,
+  firmaId: 5, firmaAd: 'Deneme Servis Firmasi', aciklama: null, aktif: true, bekleyen: null, surum: 3,
 } satisfies Kontrol;
 const TALAS = {
   ...TUPLER, id: 12, ad: 'Talaş ve kesme yağı teslimi', tur: 'atik', siklikDeger: 2, siklikBirim: 'hafta', sonrakiTarih: '2026-10-24', grup: 'yakin', kalanGun: 5,
@@ -53,7 +53,7 @@ const PANO = {
   yeni: { talepler: [YENI], toplam: 1 }, yapiliyor: { talepler: [YAPILIYOR], toplam: 1 }, kapanan: { talepler: [], toplam: 0 },
 } satisfies TalepPanosuCevabi;
 const YEMEK = {
-  tarih: '2026-10-19', bugun: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, son: null, gecmis: [{ tarih: '2026-10-17', hesaplanan: 84, sayi: 85 }],
+  tarih: '2026-10-19', bugun: '2026-10-19', kadro: 86, vardiyasiz: 2, izinli: 7, fazlaMesai: 4, aksamYemegi: 11, son: null, gecmis: [{ tarih: '2026-10-17', hesaplanan: 84, sayi: 85, aksamYemegi: null }],
 } satisfies YemekGunuCevabi;
 const FILOCU: Kullanici = { ...IDARI, islemler: [...IDARI.islemler, 'idari-isler.filo-yaz'] };
 const YEMEKCI: Kullanici = { ...IDARI, islemler: [...IDARI.islemler, 'idari-isler.yemek-yaz'] };
@@ -324,6 +324,138 @@ describe('Periyodik kontroller', () => {
     expect(yazmalar(istekler)[0]?.baslik[ISTEK_KIMLIGI_BASLIGI]).toBeTruthy();
   });
 
+  const raporDosyasi = (ad = 'ORN-rapor.pdf', type = 'application/pdf'): File => {
+    const d = new File(['%PDF-1.7'], ad, { type });
+    Object.defineProperty(d, 'arrayBuffer', { value: () => Promise.resolve(new TextEncoder().encode('%PDF-1.7').buffer) });
+    return d;
+  };
+  const BEKLEYEN = { ...TUPLER, bekleyen: { kayitId: 71, neden: 'rapor', belgeNo: 'RPR-1', yapilma: '2026-10-18' } } satisfies Kontrol;
+  const liste = (kontroller: Kontrol[]) => (yontem: string, yol: string) => (yontem === 'GET' && yol === '/idari-isler/kontroller' ? json(200, { kontroller }) : undefined);
+
+  it('IDR-36 yasal kontrol sonuç ve belge no ister; raporsuz uygun kayıt rapor beklediğini söyler', async () => {
+    const istekler = sunucuKur(IDARI, (yontem, yol) => (yontem === 'POST' && yol === '/idari-isler/kontroller/11/yapildi'
+      ? json(200, { kontrol: BEKLEYEN, gecmise: false }) : undefined));
+    ac('/idari-isler/periyodik');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yapıldı' }));
+    const pencere = within(await screen.findByRole('dialog'));
+    const kaydet = pencere.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
+    fireEvent.change(pencere.getByLabelText(/Rapor ya da belge no/), { target: { value: 'RPR-1' } });
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.click(pencere.getByRole('radio', { name: 'Uygun' }));
+    expect(kaydet.disabled).toBe(false);
+    fireEvent.change(pencere.getByLabelText(/Rapor ya da belge no/), { target: { value: ' ' } });
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.change(pencere.getByLabelText(/Rapor ya da belge no/), { target: { value: 'RPR-1' } });
+    fireEvent.change(pencere.getByLabelText(/Rapor \(sonradan/), { target: { files: [raporDosyasi('ORN.txt', 'text/plain')] } });
+    expect(pencere.getByText(/Yalnız PDF ya da resim/)).toBeTruthy();
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.change(pencere.getByLabelText(/Rapor \(sonradan/), { target: { files: [] } });
+    fireEvent.click(kaydet);
+    expect(await screen.findByText(/rapor eklenince sonraki tarih ilerler/)).toBeTruthy();
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ surum: 3, sonuc: 'uygun', belgeNo: 'RPR-1', rapor: null });
+  });
+
+  it('IDR-36 uygun değilde sonraki tarih sorulmaz ve gönderilmez; tarihin ilerlemeyeceği yazar', async () => {
+    const istekler = sunucuKur(IDARI, (yontem, yol) => (yontem === 'POST' && yol === '/idari-isler/kontroller/11/yapildi'
+      ? json(200, { kontrol: { ...TUPLER, bekleyen: { ...BEKLEYEN.bekleyen, neden: 'uygun-degil' } }, gecmise: false }) : undefined));
+    ac('/idari-isler/periyodik');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yapıldı' }));
+    const pencere = within(await screen.findByRole('dialog'));
+    fireEvent.change(pencere.getByLabelText(/Sonraki tarih/), { target: { value: '2027-05-01' } });
+    fireEvent.change(pencere.getByLabelText(/Rapor ya da belge no/), { target: { value: 'RPR-2' } });
+    fireEvent.click(pencere.getByRole('radio', { name: 'Uygun değil' }));
+    expect(pencere.queryByLabelText(/Sonraki tarih/)).toBeNull();
+    expect(pencere.getByRole('status').textContent).toMatch(/Sonraki tarih ilerlemez/);
+    fireEvent.click(pencere.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText(/uygun değil, sonraki tarih ilerlemedi/)).toBeTruthy();
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ sonuc: 'uygun-degil' });
+    expect(yazmalar(istekler)[0]?.govde).not.toHaveProperty('sonrakiTarih');
+  });
+
+  it('IDR-36 daha yeni kontrol varken girilen eski kayıtta durumun değişmediği yazar', async () => {
+    sunucuKur(IDARI, (yontem, yol) => (yontem === 'POST' && yol === '/idari-isler/kontroller/11/yapildi' ? json(200, { kontrol: TUPLER, gecmise: true }) : undefined));
+    ac('/idari-isler/periyodik');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yapıldı' }));
+    const pencere = within(await screen.findByRole('dialog'));
+    fireEvent.click(pencere.getByRole('radio', { name: 'Uygun' }));
+    fireEvent.change(pencere.getByLabelText(/Rapor ya da belge no/), { target: { value: 'RPR-1' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText(/daha yeni kontrolü var, durum ve sonraki tarih değişmedi/)).toBeTruthy();
+  });
+
+  it('IDR-36 rapor bekleyen kalem rozet ve "Rapor ekle" gösterir; dosya yüklenip kayda bağlanır; yeni kontrol kaydı da açılır', async () => {
+    const istekler = sunucuKur(IDARI, (yontem, yol) => {
+      if (yontem === 'POST' && yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
+      if (yontem === 'POST' && yol === '/idari-isler/kontroller/11/kayitlar/71/rapor-ekle') return json(200, { kontrol: { ...TUPLER, sonrakiTarih: '2027-04-18' } });
+      return liste([BEKLEYEN])(yontem, yol);
+    });
+    ac('/idari-isler/periyodik');
+    expect(await screen.findByText('Rapor bekliyor')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Yapıldı' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Rapor ekle' }));
+    const pencere = within(await screen.findByRole('dialog', { name: /Rapor ekle/ }));
+    const ekle = pencere.getByRole('button', { name: 'Ekle' }) as HTMLButtonElement;
+    expect(ekle.disabled).toBe(true);
+    fireEvent.change(pencere.getByLabelText(/^Rapor/), { target: { files: [raporDosyasi()] } });
+    fireEvent.click(ekle);
+    expect(await screen.findByText(/tamamlandı; sonraki tarih 18.04.2027/)).toBeTruthy();
+    const govde = yazmalar(istekler).find((i) => i.yol.endsWith('/rapor-ekle'))?.govde as { ozet: string };
+    expect(govde).toMatchObject({ surum: 3, dosyaAdi: 'ORN-rapor.pdf' });
+    expect(govde.ozet).toMatch(/^[0-9a-f]{64}$/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rapor ekle' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Yeni kontrol kaydı' }));
+    expect(await screen.findByRole('radiogroup', { name: 'Sonuç' })).toBeTruthy();
+  });
+
+  it('IDR-36 geçmiş: eski kayıt "Sonuç girilmemiş" yazar, uygun çıkmayanın sonraki tarihi yazılmaz, rapor bağı açılır; okuyan rapor ekleyemez', async () => {
+    const kayit = { yapilma: '2026-10-18', oncekiTarih: '2026-10-17', not: null, miktar: null, birim: null, firmaAd: null, kaydedenAd: 'Deneme Idari', kayit: '2026-10-18T10:00:00.000+03:00' };
+    const kayitlar = [
+      { ...kayit, id: 72, sonuc: 'uygun-degil', sonrakiTarih: null, belgeNo: 'RPR-2', raporlar: [{ ozet: 'a'.repeat(64), ad: 'ORN-rapor.pdf' }] },
+      { ...kayit, id: 60, yapilma: '2026-04-17', sonuc: null, sonrakiTarih: '2026-10-17', belgeNo: null, raporlar: [] },
+    ] satisfies KontrolKaydi[];
+    const cevap = (yontem: string, yol: string) => (yol === '/idari-isler/kontroller/11/kayitlar' ? json(200, { kayitlar })
+      : liste([{ ...TUPLER, bekleyen: { kayitId: 72, neden: 'uygun-degil', belgeNo: 'RPR-2', yapilma: '2026-10-18' } }])(yontem, yol));
+    sunucuKur(MUDUR, cevap);
+    ac('/idari-isler/periyodik');
+    fireEvent.click(await screen.findByRole('button', { name: /Yangın tüpleri/ }));
+    const pencere = within(await screen.findByRole('dialog'));
+    const satirlar = await pencere.findAllByRole('listitem');
+    expect(satirlar[0]?.textContent).toContain('Uygun değil');
+    expect(satirlar[0]?.textContent).not.toContain('sonraki');
+    expect(satirlar[1]?.textContent).toContain('Sonuç girilmemiş');
+    expect(satirlar[1]?.textContent).toContain('sonraki 17.10.2026');
+    expect(pencere.getByRole('link', { name: 'ORN-rapor.pdf' }).getAttribute('href')).toBe(`/api/idari-isler/kontroller/11/kayitlar/72/raporlar/${'a'.repeat(64)}/dosya`);
+    expect(pencere.queryByRole('button', { name: /rapor ekle/ })).toBeNull();
+  });
+
+  it('IDR-36 uygun çıkmayan kalem tarihi uzakta olsa da ilk grupta; ayrıntıda "Daha sonra" yazmaz', async () => {
+    const uzak = { ...SIGORTA, id: 14, tur: 'yasal', ad: 'ORN Forklift', bekleyen: { kayitId: 72, neden: 'uygun-degil', belgeNo: 'R', yapilma: '2026-10-18' } } satisfies Kontrol;
+    sunucuKur(MUDUR, liste([TUPLER, uzak, SIGORTA]));
+    ac('/idari-isler/periyodik');
+    const ilk = within(await screen.findByRole('region', { name: 'Süresi geçti ya da uygun değil' }));
+    expect(ilk.getByText('Yangın tüpleri (24 adet)')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Daha sonra' })).queryByText('ORN Forklift')).toBeNull();
+    fireEvent.click(ilk.getByRole('button', { name: /ORN Forklift/ }));
+    const pencere = within(await screen.findByRole('dialog'));
+    expect(pencere.getByText('Uygun değil')).toBeTruthy();
+    expect(pencere.queryByText('Daha sonra')).toBeNull();
+  });
+
+  it('IDR-36 Bugün\'de "Acil" süzgeci tarihi uzak ama uygun çıkmayan kalemi gösterir, rapor bekleyeni göstermez', async () => {
+    const uzak = { ...SIGORTA, tur: 'yasal', kalanGun: 60, grup: 'sonra' } as const;
+    const isler = [
+      { tur: 'kontrol', kontrol: { ...uzak, id: 14, ad: 'ORN Forklift', bekleyen: { ...BEKLEYEN.bekleyen, neden: 'uygun-degil' } } },
+      { tur: 'kontrol', kontrol: { ...uzak, id: 15, ad: 'ORN Kompresör', bekleyen: BEKLEYEN.bekleyen } },
+    ] satisfies BugunCevabi['isler'];
+    sunucuKur(MUDUR, (yontem, yol) => (yontem === 'GET' && yol === '/idari-isler/bugun' ? json(200, { ...BUGUN, isler }) : undefined));
+    ac('/idari-isler');
+    await screen.findByText('ORN Kompresör');
+    fireEvent.click(screen.getByRole('tab', { name: /Acil/ }));
+    expect(screen.getByText('ORN Forklift')).toBeTruthy();
+    expect(screen.queryByText('ORN Kompresör')).toBeNull();
+  });
+
   it('Bugün süresi geçen kalemi gösterir; kontrol-yaz olan oradan kaydeder', async () => {
     sunucuKur(IDARI);
     ac('/idari-isler');
@@ -341,15 +473,17 @@ describe('Yemek sayısı', () => {
       ? json(200, {
         ...YEMEK,
         son: {
-          id: 1, tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 3, duzeltme: 2, duzeltmeNedeni: 'Deneme eğitmen', sayi: 88,
+          id: 1, tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 3, duzeltme: 2, duzeltmeNedeni: 'Deneme eğitmen', sayi: 88, aksamYemegi: 11,
           bildirenAd: 'Deneme Idari', bildirim: '2026-10-19T10:00:00.000+03:00',
         },
       } satisfies YemekGunuCevabi)
       : undefined));
     ac('/idari-isler/yemek');
     expect(await screen.findByText('86')).toBeTruthy();
+    expect(screen.getByText('Bunun vardiyası seçilmemiş olanı').parentElement?.textContent).toContain('2');
     expect(screen.getByText('Henüz bildirilmedi')).toBeTruthy();
     expect(screen.getByText('+ 4')).toBeTruthy();
+    expect(screen.getByText(/^Akşam yemeği/).parentElement?.textContent).toContain('11');
     expect(await screen.findByText(/Eksik: ziyaretçi/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Yemeğe kalacak ziyaretçi'), { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText('Elle düzeltme'), { target: { value: '2' } });
@@ -358,20 +492,33 @@ describe('Yemek sayısı', () => {
     expect(screen.getByText('Düzeltme girildiği için zorunlu')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Bildirildi olarak kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Düzeltme gerekçesi/), { target: { value: 'Deneme eğitmen' } });
-    fireEvent.click(screen.getByRole('button', { name: '88 bildirildi olarak kaydet' }));
-    await screen.findByText('88 bildirildi olarak kaydedildi');
+    fireEvent.click(screen.getByRole('button', { name: 'Bildirildi olarak kaydet' }));
+    await screen.findByText('88 öğle, 11 akşam bildirildi olarak kaydedildi');
     const [yazma] = yazmalar(istekler);
     expect(yazma?.govde).toEqual({
-      tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 3, duzeltme: 2, duzeltmeNedeni: 'Deneme eğitmen',
+      tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, aksamYemegi: 11, ziyaretci: 3, duzeltme: 2, duzeltmeNedeni: 'Deneme eğitmen',
     });
     expect(yazma?.baslik[ISTEK_KIMLIGI_BASLIGI]).toBeTruthy();
+  });
+
+  it('bildirilen öğle ve akşam sayısı görünür; akşam satırından önceki bildirimde yalnız öğle yazar', async () => {
+    const son = {
+      id: 1, tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 5, duzeltme: 0, duzeltmeNedeni: null, sayi: 88, aksamYemegi: 11 as number | null,
+      bildirenAd: 'Deneme Idari', bildirim: '2026-10-19T10:00:00.000+03:00',
+    };
+    sunucuKur(MUDUR, (_yontem, yol) => (yol.startsWith('/idari-isler/yemek') ? json(200, { ...YEMEK, son } satisfies YemekGunuCevabi) : undefined));
+    ac('/idari-isler/yemek');
+    expect(await screen.findByText(/^88 öğle, 11 akşam bildirildi/)).toBeTruthy();
+    son.aksamYemegi = null;
+    fireEvent.click(screen.getByRole('button', { name: 'Yenile' }));
+    expect(await screen.findByText(/^88 öğle bildirildi/)).toBeTruthy();
   });
 
   it('müdür sayıyı ve son günleri görür, bildirim düğmesi görmez', async () => {
     sunucuKur(MUDUR);
     ac('/idari-isler/yemek');
-    expect(await screen.findByText('84')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /bildirildi olarak kaydet/ })).toBeNull();
+    expect((await screen.findByText('17.10')).closest('tr')?.textContent).toBe('17.108485—');
+    expect(screen.queryByRole('button', { name: 'Bildirildi olarak kaydet' })).toBeNull();
     expect((screen.getByLabelText('Yemeğe kalacak ziyaretçi') as HTMLInputElement).disabled).toBe(true);
   });
 });
@@ -406,6 +553,24 @@ describe('Filo', () => {
       muayeneTarihi: null, sigortaTarihi: null, sevkiyatta: false, markaModel: null, aciklama: null,
     });
     expect(yazma?.baslik[ISTEK_KIMLIGI_BASLIGI]).toBeTruthy();
+  });
+
+  it('IDR-8: plaka ve km birlikte yanlışken ikisi de formda söylenir', async () => {
+    sunucuKur(FILOCU);
+    ac('/idari-isler/filo');
+    fireEvent.click(await screen.findByRole('button', { name: 'Araç ekle' }));
+    const plaka = screen.getByLabelText(/Plaka/);
+    fireEvent.change(plaka, { target: { value: '99 X' } });
+    expect(screen.queryByText('Plaka "34 ABC 123" biçiminde olmalı.')).toBeNull();
+    fireEvent.blur(plaka);
+    fireEvent.change(screen.getByLabelText('Km'), { target: { value: 'on bin' } });
+    // Biri alanın altında, öteki kaydırılınca da görünen düğme üstü satırda.
+    expect(screen.getAllByText('Plaka "34 ABC 123" biçiminde olmalı.')).toHaveLength(2);
+    expect(screen.getByText(/Okunamadı: km/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Km'), { target: { value: '1200' } });
+    expect((screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(plaka, { target: { value: '34abc12' } });
+    expect((screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('düzenleme sürümle gider', async () => {
@@ -500,10 +665,10 @@ describe('Araç masrafları', () => {
 });
 
 const ACIK = {
-  id: 61, demirbasId: 51, kisiId: 7, kisiAd: 'Deneme Operator', personelAdi: null, verilis: '2026-09-01', iade: null, iadeDurumu: null, iadeNotu: null,
+  id: 61, demirbasId: 51, kisiId: 7, kisiAd: 'Deneme Operator', kisiPasif: false, personelAdi: null, verilis: '2026-09-01', iade: null, iadeDurumu: null, iadeNotu: null,
   aciklama: null, verenAd: 'Deneme Idari', iadeAlanAd: null, ikdenTasindi: false, surum: 1,
 } satisfies Zimmet;
-const KISISIZ = { ...ACIK, id: 62, demirbasId: 52, kisiId: null, kisiAd: null, personelAdi: 'Deneme Eski Personel', verilis: null, ikdenTasindi: true } satisfies Zimmet;
+const KISISIZ = { ...ACIK, id: 62, demirbasId: 52, kisiId: null, kisiAd: null, kisiPasif: false, personelAdi: 'Deneme Eski Personel', verilis: null, ikdenTasindi: true } satisfies Zimmet;
 const ESKI = { ...ACIK, id: 60, kisiAd: 'Deneme Planlama', verilis: '2026-01-10', iade: '2026-08-30', iadeDurumu: 'saglam', iadeAlanAd: 'Deneme Idari' } satisfies Zimmet;
 const LAPTOP = {
   id: 51, no: 'DB-00051', tur: 'dizustu', markaModel: 'Deneme dizüstü', seriNo: 'DNM-SN-1', deger: '30000.00', durum: 'zimmetli', aciklama: null,
@@ -528,6 +693,17 @@ describe('Demirbaş ve zimmet', () => {
     const pencere = await screen.findByRole('dialog', { name: /DB-00053/ });
     expect(await within(pencere).findByText('Deneme Planlama')).toBeTruthy();
     expect(within(pencere).queryByRole('button', { name: 'Zimmetle' })).toBeNull();
+  });
+
+  it('IDR-2: pasif kişinin zimmeti listede işaretlidir ve sayılır; ?ara= kişinin adıyla süzer', async () => {
+    sunucuKur(MUDUR, (_yontem, yol) => (yol === '/idari-isler/demirbaslar'
+      ? json(200, { demirbaslar: [{ ...LAPTOP, acikZimmet: { ...ACIK, kisiPasif: true } }, MONITOR] }) : undefined));
+    ac('/idari-isler/zimmet?ara=Deneme%20Operator');
+    expect((await screen.findByText('Pasif kişi')).closest('tr')?.textContent).toContain('Deneme Operator');
+    expect(screen.getByText('1 demirbaş pasif kişinin üzerinde: Deneme Operator. Geri alın ya da devredin.')).toBeTruthy();
+    expect(screen.queryByText('DB-00053')).toBeNull();
+    fireEvent.click(screen.getByText('Pasif kişi').closest('tr')!);
+    expect(await within(await screen.findByRole('dialog')).findByText('Pasif kişi')).toBeTruthy();
   });
 
   it('boştaki demirbaş kişi ve verilişle, sürümüyle zimmetlenir', async () => {

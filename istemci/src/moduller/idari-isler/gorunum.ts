@@ -1,5 +1,5 @@
 import type {
-  Arac, AracDurumu, AracTuru, AracUyarisi, DemirbasDurumu, DemirbasTuru, GorevDurumu, IadeDurumu, Zimmet, MasrafTuru, Sahiplik, AtikBirimi, Kontrol, KontrolGrubu, KontrolTuru, SiklikBirimi, TalepAciliyeti, TalepDurumu, TalepKategorisi,
+  Arac, AracDurumu, AracTuru, AracUyarisi, DemirbasDurumu, DemirbasTuru, GorevDurumu, IadeDurumu, Zimmet, MasrafTuru, Sahiplik, AtikBirimi, Kontrol, KontrolBekleyeni, KontrolGrubu, KontrolSonucu, KontrolTuru, SiklikBirimi, TalepAciliyeti, TalepDurumu, TalepKategorisi,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
@@ -55,11 +55,24 @@ export const KONTROL_TURU: Record<KontrolTuru, { etiket: string; simge: SimgeAdi
 };
 export const KONTROL_TURLERI = Object.keys(KONTROL_TURU) as KontrolTuru[];
 
+export const KONTROL_SONUCU: Record<KontrolSonucu, { etiket: string; simge: SimgeAdi }> = {
+  uygun: { etiket: 'Uygun', simge: 'check' },
+  'uygun-degil': { etiket: 'Uygun değil', simge: 'alert' },
+};
+export const KONTROL_SONUCLARI = Object.keys(KONTROL_SONUCU) as KontrolSonucu[];
+export const KONTROL_BEKLEYENI: Record<KontrolBekleyeni, { etiket: string; ton: RozetTonu; eylem: string; kayitIletisi: string }> = {
+  rapor: { etiket: 'Rapor bekliyor', ton: 'uyari', eylem: 'Rapor ekle', kayitIletisi: 'rapor eklenince sonraki tarih ilerler' },
+  'uygun-degil': { etiket: 'Uygun değil', ton: 'hata', eylem: 'Yeni kontrol', kayitIletisi: 'uygun değil, sonraki tarih ilerlemedi' },
+};
+
 export const KONTROL_GRUBU: Record<KontrolGrubu, { etiket: string; simge: SimgeAdi; ton: RozetTonu }> = {
   gecti: { etiket: 'Süresi geçti', simge: 'alert', ton: 'hata' },
   yakin: { etiket: '30 gün içinde', simge: 'clock', ton: 'uyari' },
   sonra: { etiket: 'Daha sonra', simge: 'list', ton: 'pasif' },
 };
+// Uygun çıkmayan kalem, tarihi uzakta olsa da ilk grupta durur (IDR-36); süresi geçen sayacı yalnız tarihe bakar.
+export const uygunsuzMu = (k: Pick<Kontrol, 'bekleyen'>): boolean => k.bekleyen?.neden === 'uygun-degil';
+export const listeGrubu = (k: Pick<Kontrol, 'bekleyen' | 'grup'>): KontrolGrubu => (uygunsuzMu(k) ? 'gecti' : k.grup);
 export const KONTROL_GRUPLARI = Object.keys(KONTROL_GRUBU) as KontrolGrubu[];
 
 export const SIKLIK_BIRIMI: Record<SiklikBirimi, string> = { gun: 'gün', hafta: 'hafta', ay: 'ay', yil: 'yıl' };
@@ -74,6 +87,8 @@ export const bugunTarihi = (): string => new Intl.DateTimeFormat('sv-SE', { time
 
 const TARIH = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 export const tarihMetni = (t: string): string => TARIH.format(new Date(`${t}T00:00:00Z`));
+// Dar tabloda yıl yazılmaz: 23.12.
+export const gunAyMetni = (t: string): string => `${t.slice(8, 10)}.${t.slice(5, 7)}`;
 
 export function kalanMetni(kalanGun: number): string {
   if (kalanGun < 0) return `${-kalanGun} gün geçti`;

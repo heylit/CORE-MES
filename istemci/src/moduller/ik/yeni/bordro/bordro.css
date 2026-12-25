@@ -32,7 +32,16 @@
   background: var(--panel); color: var(--ink); font: inherit; cursor: pointer;
 }
 .tc-ikb-grup-dugme[aria-pressed='true'] { border-color: var(--done); color: var(--done); font-weight: 600; }
-.tc-ikb-ay { display: inline-flex; flex-wrap: wrap; align-items: end; gap: var(--b-2); }
+.tc-ikb-ay { display: inline-flex; align-items: end; gap: var(--b-2); max-width: 100%; }
+.tc-ikb-ay > .tc-alan { flex: 0 1 auto; min-width: 0; }
+.tc-ikb-ay > .tc-dugme { flex: none; }
+@media (max-width: 767px) {
+  .tc-ikb-ay { gap: var(--b-1); }
+  .tc-ikb-ay > .tc-dugme { padding-inline: var(--b-2); }
+  .tc-ikb-ay > .tc-alan:nth-last-child(2) { flex-shrink: 0; }
+}
+/* Toplam tutar kesilmez, satır alta iner. */
+.tc-ikb-ozet { white-space: normal; }
 .tc-ikb-menu { display: grid; gap: var(--b-2); }
 .tc-ikb-menu-dugme {
   display: grid; gap: var(--b-1); padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2);
@@ -84,12 +93,29 @@
 .tc-ikb-tablo [data-sag], .tc-ikb-adimlar [data-sag], .tc-ikb-pusula [data-sag] { text-align: end; white-space: nowrap; }
 .tc-ikb-tablo tfoot td { font-weight: 600; border-top: 2px solid var(--edge); }
 .tc-ikb-tablo tr[data-secili] td { background: var(--grid); }
-.tc-ikb-bordro td { white-space: nowrap; }
 .tc-ikb-duzen td { min-width: 6rem; }
 .tc-ikb-adimlar tr[data-bas] td { padding-top: var(--b-4); color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; }
 .tc-ikb-adimlar tr[data-toplam] td, .tc-ikb-pusula tr[data-top] td { font-weight: 600; border-top: 2px solid var(--edge); }
 .tc-ikb-adimlar small { display: block; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ikb-kunye th { width: 35%; color: var(--muted); font-weight: 400; }
+
+/* bordro ay ekranı: kesinleştirme adımları, farklar ve kişi penceresinin girişleri */
+.tc-ikb-adim-seridi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-ikb-adim-seridi > li {
+  display: flex; align-items: center; gap: var(--b-2); min-width: 0; min-height: var(--dokunma); padding: var(--b-2) var(--b-3);
+  border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); color: var(--hold);
+}
+.tc-ikb-adim-seridi > li[data-tamam] { color: var(--run); }
+.tc-ikb-adim-metin { display: grid; flex: 1 1 auto; min-width: 0; color: var(--ink); font-size: var(--yazi-s); }
+.tc-ikb-adim-metin small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-ikb-farklar { display: flex; flex-wrap: wrap; gap: var(--b-1); }
+/* Dik tablette yer dardır: rozetler alt alta iner, baş harf dairesi çizilmez; yoksa son sütun ekranın dışına taşar. */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .tc-ikb-kisi .tc-ik-kisi-bas { display: none; }
+  .tc-ikb-farklar { flex-direction: column; align-items: flex-start; }
+}
+.tc-ikb-girisler { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-3); margin-block: var(--b-3); align-items: start; }
+.tc-ikb-kutu > summary { min-height: var(--dokunma); align-content: center; font-weight: 600; cursor: pointer; }
 
 /* tablo içi girdiler */
 .tc-ikb-hucre, .tc-ikb-hucre-metin, .tc-ikb-hucre-secim {
@@ -145,7 +171,11 @@
 .tc-ikb-imza div { display: grid; gap: var(--b-5); padding-bottom: var(--b-2); border-bottom: 1px solid var(--edge); }
 .tc-ikb-imza small { color: var(--muted); font-size: var(--yazi-xs); }
 
+@media (width <= 1023px) {
+  .tc-ikb-adim-seridi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (width <= 767px) {
+  .tc-ikb-adim-seridi { grid-template-columns: minmax(0, 1fr); }
   .tc-ikb-baslik-eylem { width: 100%; }
   .tc-ikb-kaydet { position: static; }
 }

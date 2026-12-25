@@ -4,8 +4,8 @@ import type { Arac, BugunIsi, Kontrol, Talep } from '#paylasilan/sozlesme/idari-
 import type { YemekBildirVerisi } from '#paylasilan/sozlesme/idari-isler.ts';
 import {
   KM_GERI, aracBugundeMi, aracUyarilari, kmReddi, plakaBicimle,
-  HESAP_DEGISTI, NEDEN_GEREK, SAYI_EKSI, YEMEK_GECMIS, YEMEK_ILERI, yemekBildirimReddi, yemekKadrosu, yemekSayisi,
-  ATIK_MIKTARI, MIKTAR_ARTI, SONRAKI_GEREK, SONRAKI_ONCE, YALNIZ_ATIK_MIKTARI, YAPILMA_GELECEK, TARIH_ESKI, bugundeMi, bugunSirasi, gecisHedefi, gecisReddi,
+  HESAP_DEGISTI, NEDEN_GEREK, SAYI_EKSI, YEMEK_GECMIS, YEMEK_ILERI, yemekBildirimReddi, kartinKisisi, yemekKadrosu, yemekSayisi,
+  ATIK_MIKTARI, MIKTAR_ARTI, SONRAKI_GEREK, SONRAKI_ONCE, YALNIZ_ATIK_MIKTARI, YALNIZ_YASAL_SONUC, SONUC_GEREK, BELGE_NO_GEREK, UYGUNSUZDA_TARIH, bekleyenNeden, gecmisKontrolMu, YAPILMA_GELECEK, TARIH_ESKI, bugundeMi, bugunSirasi, gecisHedefi, gecisReddi,
   geriCekmeReddi, kontrolGrubu, senden, sonDurumMu, tarihEkle, yapildiSonucu,
 } from './kurallar.ts';
 import {
@@ -20,7 +20,7 @@ import {
 } from './kurallar.ts';
 
 const kontrol = (degisen: Partial<Kontrol>): Kontrol => ({
-  id: 1, ad: 'Yangın tüpleri', tur: 'yasal', siklikDeger: 6, siklikBirim: 'ay', sonrakiTarih: '2026-10-22', grup: 'yakin', kalanGun: 3,
+  id: 1, ad: 'Yangın tüpleri', tur: 'yasal', siklikDeger: 6, siklikBirim: 'ay', sonrakiTarih: '2026-10-22', grup: 'yakin', kalanGun: 3, bekleyen: null,
   firmaId: null, firmaAd: null, aciklama: null, aktif: true, surum: 1, ...degisen,
 });
 const arac = (degisen: Partial<Arac>): Arac => ({
@@ -72,9 +72,11 @@ describe('idari-isler kuralları', () => {
       a({ id: 30, muayeneTarihi: '2026-10-17', uyarilar: [{ tur: 'muayene', gecti: true, kalanGun: -2, kalanKm: null }] }),
       a({ id: 31, uyarilar: [{ tur: 'bakim', gecti: false, kalanKm: 200, kalanGun: null }] }),
       a({ id: 32, sigortaTarihi: '2026-10-20', uyarilar: [{ tur: 'sigorta', gecti: false, kalanGun: 1, kalanKm: null }] }),
+      k({ id: 22, kalanGun: 90, sonrakiTarih: '2027-01-17', bekleyen: { kayitId: 5, neden: 'uygun-degil', belgeNo: 'R', yapilma: '2026-10-19' } }),
+      k({ id: 23, kalanGun: 91, sonrakiTarih: '2027-01-18', bekleyen: { kayitId: 6, neden: 'rapor', belgeNo: 'R', yapilma: '2026-10-19' } }),
     ].sort(bugunSirasi);
     const ad = (i: BugunIsi) => (i.tur === 'talep' ? `t${i.talep.id}` : i.tur === 'kontrol' ? `k${i.kontrol.id}` : `a${i.arac.id}`);
-    assert.deepEqual(liste.map(ad), ['t3', 'a30', 'k21', 't4', 't2', 't1', 'a32', 'k20', 'a31']);
+    assert.deepEqual(liste.map(ad), ['t3', 'a30', 'k21', 'k22', 't4', 't2', 't1', 'a32', 'k20', 'k23', 'a31']);
   });
 
   test('IDR-11: sonraki tarih sıklıktan; ay sonu taşmaz, artık yıl', () => {
@@ -104,7 +106,8 @@ describe('idari-isler kuralları', () => {
     const yasal = { tur: 'yasal' as const, siklikDeger: 6, siklikBirim: 'ay' as const };
     const atik = { tur: 'atik' as const, siklikDeger: 2, siklikBirim: 'hafta' as const };
     const sozlesme = { tur: 'sozlesme' as const, siklikDeger: null, siklikBirim: null };
-    const g = { yapilma: '2026-10-19', sonrakiTarih: null, miktar: null, birim: null };
+    const bos = { yapilma: '2026-10-19', sonrakiTarih: null, miktar: null, birim: null, belgeNo: null, sonuc: null, rapor: null };
+    const g = { ...bos, belgeNo: 'RPR-1', sonuc: 'uygun' as const };
     const bugun = '2026-10-19';
     assert.deepEqual(yapildiSonucu(yasal, g, bugun), { sonraki: '2027-04-19' });
     assert.deepEqual(yapildiSonucu(yasal, { ...g, sonrakiTarih: '2027-01-01' }, bugun), { sonraki: '2027-01-01' });
@@ -112,13 +115,35 @@ describe('idari-isler kuralları', () => {
     assert.deepEqual(yapildiSonucu(yasal, { ...g, yapilma: '1990-01-01' }, bugun), { ileti: TARIH_ESKI, alan: 'yapilma' });
     assert.deepEqual(yapildiSonucu(yasal, { ...g, yapilma: '2000-01-01', sonrakiTarih: '2001-01-01' }, bugun), { sonraki: '2001-01-01' });
     assert.deepEqual(yapildiSonucu(yasal, { ...g, miktar: '5', birim: 'kg' }, bugun), { ileti: YALNIZ_ATIK_MIKTARI, alan: 'miktar' });
-    assert.deepEqual(yapildiSonucu(atik, g, bugun), { ileti: ATIK_MIKTARI, alan: 'miktar' });
-    assert.deepEqual(yapildiSonucu(atik, { ...g, miktar: '5' }, bugun), { ileti: ATIK_MIKTARI, alan: 'birim' });
-    assert.deepEqual(yapildiSonucu(atik, { ...g, miktar: '0', birim: 'kg' }, bugun), { ileti: MIKTAR_ARTI, alan: 'miktar' });
-    assert.deepEqual(yapildiSonucu(atik, { ...g, miktar: '120.5', birim: 'kg' }, bugun), { sonraki: '2026-11-02' });
-    assert.deepEqual(yapildiSonucu(sozlesme, g, bugun), { ileti: SONRAKI_GEREK, alan: 'sonrakiTarih' });
-    assert.deepEqual(yapildiSonucu(sozlesme, { ...g, sonrakiTarih: '2026-10-19' }, bugun), { ileti: SONRAKI_ONCE, alan: 'sonrakiTarih' });
-    assert.deepEqual(yapildiSonucu(sozlesme, { ...g, sonrakiTarih: '2027-10-31' }, bugun), { sonraki: '2027-10-31' });
+    assert.deepEqual(yapildiSonucu(atik, bos, bugun), { ileti: ATIK_MIKTARI, alan: 'miktar' });
+    assert.deepEqual(yapildiSonucu(atik, { ...bos, miktar: '5' }, bugun), { ileti: ATIK_MIKTARI, alan: 'birim' });
+    assert.deepEqual(yapildiSonucu(atik, { ...bos, miktar: '0', birim: 'kg' }, bugun), { ileti: MIKTAR_ARTI, alan: 'miktar' });
+    assert.deepEqual(yapildiSonucu(atik, { ...bos, miktar: '120.5', birim: 'kg' }, bugun), { sonraki: '2026-11-02' });
+    assert.deepEqual(yapildiSonucu(sozlesme, bos, bugun), { ileti: SONRAKI_GEREK, alan: 'sonrakiTarih' });
+    assert.deepEqual(yapildiSonucu(sozlesme, { ...bos, sonrakiTarih: '2026-10-19' }, bugun), { ileti: SONRAKI_ONCE, alan: 'sonrakiTarih' });
+    assert.deepEqual(yapildiSonucu(sozlesme, { ...bos, sonrakiTarih: '2027-10-31' }, bugun), { sonraki: '2027-10-31' });
+  });
+
+  test('IDR-36: yasal kontrolde sonuç ve belge no zorunlu; uygun değilde sonraki tarih yok; öteki türlerde sonuç ve rapor yasak', () => {
+    const yasal = { tur: 'yasal' as const, siklikDeger: 6, siklikBirim: 'ay' as const };
+    const atik = { tur: 'atik' as const, siklikDeger: 2, siklikBirim: 'hafta' as const };
+    const g = { yapilma: '2026-10-19', sonrakiTarih: null, miktar: null, birim: null, belgeNo: 'RPR-1', sonuc: 'uygun-degil' as const, rapor: null };
+    const bugun = '2026-10-19';
+    assert.deepEqual(yapildiSonucu(yasal, { ...g, sonuc: null }, bugun), { ileti: SONUC_GEREK, alan: 'sonuc' });
+    assert.deepEqual(yapildiSonucu(yasal, { ...g, belgeNo: null }, bugun), { ileti: BELGE_NO_GEREK, alan: 'belgeNo' });
+    assert.deepEqual(yapildiSonucu(yasal, g, bugun), { sonraki: null });
+    assert.deepEqual(yapildiSonucu(yasal, { ...g, sonrakiTarih: '2027-01-01' }, bugun), { ileti: UYGUNSUZDA_TARIH, alan: 'sonrakiTarih' });
+    const teslim = { ...g, miktar: '5', birim: 'kg' as const };
+    assert.deepEqual(yapildiSonucu(atik, teslim, bugun), { ileti: YALNIZ_YASAL_SONUC, alan: 'sonuc' });
+    assert.deepEqual(yapildiSonucu(atik, { ...teslim, sonuc: null, rapor: { ozet: 'a'.repeat(64), dosyaAdi: 'r.pdf' } }, bugun), { ileti: YALNIZ_YASAL_SONUC, alan: 'rapor' });
+    assert.equal(bekleyenNeden('uygun', true), null);
+    assert.equal(bekleyenNeden('uygun', false), 'rapor');
+    assert.equal(bekleyenNeden('uygun-degil', true), 'uygun-degil');
+    assert.equal(bekleyenNeden(null, false), null);
+    assert.equal(gecmisKontrolMu('yasal', '2026-10-18', '2026-10-19'), true);
+    assert.equal(gecmisKontrolMu('yasal', '2026-10-19', '2026-10-19'), false);
+    assert.equal(gecmisKontrolMu('yasal', '2026-10-18', null), false);
+    assert.equal(gecmisKontrolMu('atik', '2026-10-18', '2026-10-19'), false);
   });
 
   test('IDR-10: kişiden beklenen yeni talepler ve kendi üstlendikleri; başkasının üstlendiği değil', () => {
@@ -129,7 +154,7 @@ describe('idari-isler kuralları', () => {
   });
 
   const yemek = (degisen: Partial<YemekBildirVerisi> = {}): YemekBildirVerisi => ({
-    tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 3, duzeltme: 0, duzeltmeNedeni: null, ...degisen,
+    tarih: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, ziyaretci: 3, duzeltme: 0, duzeltmeNedeni: null, aksamYemegi: 2, ...degisen,
   });
 
   test('IDR-16: sayı kadro - izinli + fazla mesai + ziyaretçi + düzeltme', () => {
@@ -138,7 +163,7 @@ describe('idari-isler kuralları', () => {
   });
 
   test('IDR-17: geçmiş ve 7 günden ileri gün, gerekçesiz düzeltme, değişen hesap ve eksi sayı reddedilir', () => {
-    const hesap = { kadro: 86, izinli: 7, fazlaMesai: 4 };
+    const hesap = { kadro: 86, izinli: 7, fazlaMesai: 4, aksamYemegi: 2 };
     assert.equal(yemekBildirimReddi(yemek(), hesap, '2026-10-19'), null);
     assert.equal(yemekBildirimReddi(yemek({ tarih: '2026-10-26' }), hesap, '2026-10-19'), null);
     assert.equal(yemekBildirimReddi(yemek({ tarih: '2026-10-18' }), hesap, '2026-10-19')?.ileti, YEMEK_GECMIS);
@@ -148,14 +173,32 @@ describe('idari-isler kuralları', () => {
     assert.equal(yemekBildirimReddi(yemek(), { ...hesap, izinli: 8 }, '2026-10-19')?.ileti, HESAP_DEGISTI);
     assert.equal(yemekBildirimReddi(yemek(), { ...hesap, kadro: 85 }, '2026-10-19')?.ileti, HESAP_DEGISTI);
     assert.equal(yemekBildirimReddi(yemek(), { ...hesap, fazlaMesai: 5 }, '2026-10-19')?.ileti, HESAP_DEGISTI);
-    const bos = { kadro: 0, izinli: 0, fazlaMesai: 0 };
+    assert.equal(yemekBildirimReddi(yemek(), { ...hesap, aksamYemegi: 3 }, '2026-10-19')?.ileti, HESAP_DEGISTI);
+    assert.equal(yemekBildirimReddi(yemek({ aksamYemegi: null }), hesap, '2026-10-19'), null, 'akşam satırını bilmeyen ekran');
+    const bos = { kadro: 0, izinli: 0, fazlaMesai: 0, aksamYemegi: 0 };
     assert.equal(yemekBildirimReddi(yemek({ ...bos, fazlaMesai: 0, ziyaretci: 0, duzeltme: -1, duzeltmeNedeni: 'X' }), bos, '2026-10-19')?.ileti, SAYI_EKSI);
   });
 
-  test('IDR-18: kadro o gün çalışan tekil kişilerdir; izinli yalnız kadrodakilerden; fazla mesai tekil ve izinde olmayan', () => {
-    assert.deepEqual(yemekKadrosu([1, 2, 3, 3], [2, 9]), { kadro: 3, izinli: 1, fazlaMesai: 0 });
-    assert.deepEqual(yemekKadrosu([], [2]), { kadro: 0, izinli: 0, fazlaMesai: 0 });
-    assert.deepEqual(yemekKadrosu([1, 2], [2, 9], [1, 1, 5, 9]), { kadro: 2, izinli: 1, fazlaMesai: 2 });
+  test('4956: hesabı bağlanmamış İK kartı yalnız aynı adlı tek kişiyle eşlenir; sicili farklı olan ve adaşı olan eşlenmez', () => {
+    const kart = (ad: string, sicilNo: string | null = null) => ({ ad, sicilNo });
+    const kisiler = [{ id: 1, ...kart('Deneme Işık', '10') }, { id: 2, ...kart('Deneme Adaş') }, { id: 3, ...kart('Deneme Adaş') }];
+    const esle = (k: ReturnType<typeof kart>, kartlar = [k]) => kartinKisisi(k, kartlar, kisiler);
+    assert.deepEqual([esle(kart(' deneme  ışık ')), esle(kart('Deneme Işık', '10')), esle(kart('Deneme Işık', '11'))], [1, 1, null]);
+    assert.deepEqual([esle(kart('Deneme Adaş')), esle(kart('Deneme Başka')), esle(kart('Deneme Işık'), [kart('Deneme Işık'), kart('Deneme Işık', '10')])], [null, null, null]);
+  });
+
+  test('IDR-18: kadro o gün çalışan tekil kişilerdir; izinli yalnız kadrodakilerden; fazla mesai tekil, izinde ve kadroda olmayan', () => {
+    assert.deepEqual(yemekKadrosu(['1', '2', '3', '3'], ['2', '9']), { kadro: 3, vardiyasiz: 0, izinli: 1, fazlaMesai: 0, aksamYemegi: 0 });
+    assert.deepEqual(yemekKadrosu([], ['2']), { kadro: 0, vardiyasiz: 0, izinli: 0, fazlaMesai: 0, aksamYemegi: 0 });
+    assert.deepEqual(yemekKadrosu(['1', '2'], ['2', '9'], ['1', '5', '5', '9']), { kadro: 2, vardiyasiz: 0, izinli: 1, fazlaMesai: 1, aksamYemegi: 1 });
+  });
+
+  test('IDR-18 akşam yemeği: kendi gününde çalışıp mesaiye kalan tekil kişi; izinli ve yalnız mesai için gelen sayılmaz', () => {
+    assert.deepEqual(yemekKadrosu(['1', '2', '3', '4'], ['2'], ['1', '1', '2', '3', '5'], ['3']), { kadro: 4, vardiyasiz: 0, izinli: 1, fazlaMesai: 1, aksamYemegi: 1 });
+  });
+
+  test('IDR-18: vardiyası seçilmemiş kişi kadronun içinde ayrı sayılır; kadroda olmayan sayılmaz, toplam değişmez', () => {
+    assert.deepEqual(yemekKadrosu(['1', '2', '3'], ['2'], [], [], ['2', '2', '3', '9']), { kadro: 3, vardiyasiz: 2, izinli: 1, fazlaMesai: 0, aksamYemegi: 0 });
   });
 
   test('IDR-19: muayene ve sigorta 30 gün içinde ya da geçmişse, bakıma 1000 km kaldıysa uyarı; pasif araçta uyarı yok', () => {

@@ -4,9 +4,9 @@ import type { Kontrol, KontrolTuru, KontrollerCevabi } from '#paylasilan/sozlesm
 import { Dugme, DurumKutusu, Kart, Sekmeler, Simge } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { KONTROL_GRUBU, KONTROL_GRUPLARI, KONTROL_TURLERI, KONTROL_TURU, tarihMetni } from './gorunum.ts';
+import { KONTROL_GRUBU, KONTROL_GRUPLARI, KONTROL_TURLERI, KONTROL_TURU, listeGrubu, tarihMetni, uygunsuzMu } from './gorunum.ts';
 import { KontrolKarti } from './KontrolKarti.tsx';
-import { KontrolAyrinti, KontrolFormu, YapildiPenceresi } from './KontrolPencereleri.tsx';
+import { KontrolAyrinti, KontrolEylemi, KontrolFormu } from './KontrolPencereleri.tsx';
 import { useIslemVar } from './yazma.ts';
 import './idari-isler.css';
 
@@ -55,11 +55,12 @@ export function Periyodik() {
         ) : (
           <div className="tc-ii-pano">
             {KONTROL_GRUPLARI.map((g) => {
-              const kalemler = gorunen.filter((k) => k.grup === g);
+              const kalemler = gorunen.filter((k) => listeGrubu(k) === g);
+              const ad = kalemler.some((k) => uygunsuzMu(k)) ? 'Süresi geçti ya da uygun değil' : KONTROL_GRUBU[g].etiket;
               return (
-                <section key={g} className="tc-ii-sutun" aria-label={KONTROL_GRUBU[g].etiket} data-grup={g}>
+                <section key={g} className="tc-ii-sutun" aria-label={ad} data-grup={g}>
                   <h3 className="tc-ii-sutun-baslik">
-                    <span className="tc-ii-satir"><Simge ad={KONTROL_GRUBU[g].simge} boyut="k" />{KONTROL_GRUBU[g].etiket}</span>
+                    <span className="tc-ii-satir"><Simge ad={KONTROL_GRUBU[g].simge} boyut="k" />{ad}</span>
                     <span className="tc-ii-sayi mono">{kalemler.length}</span>
                   </h3>
                   {kalemler.length === 0
@@ -94,11 +95,11 @@ export function Periyodik() {
           </section>
         )}
         <p className="tc-ii-soluk">
-          Kayıt tarihi ve belge no saklanır, sonraki tarih sıklıktan hesaplanır. Tezgah bakımı Üretim'de, ölçü aleti kalibrasyonu Kalibrasyon'da kalır.
+          Kayıt tarihi ve belge no saklanır, sonraki tarih sıklıktan hesaplanır. Yasal kontrol, uygun çıkıp raporu eklenince tamamlanır. Tezgah bakımı Üretim'de, ölçü aleti kalibrasyonu Kalibrasyon'da kalır.
         </p>
       </Kart>
       <KontrolAyrinti kontrol={secili} kapat={() => seciliYaz(null)} duzenle={(k) => { seciliYaz(null); formYaz({ kontrol: k }); }} />
-      <YapildiPenceresi kontrol={yapilan} kapat={() => yapilanYaz(null)} />
+      <KontrolEylemi kontrol={yapilan} kapat={() => yapilanYaz(null)} />
       <KontrolFormu acik={form !== null} kontrol={form?.kontrol ?? null} kapat={() => formYaz(null)} />
     </section>
   );

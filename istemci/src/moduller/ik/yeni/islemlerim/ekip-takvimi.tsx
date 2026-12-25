@@ -7,7 +7,7 @@ import {
   ayinGunleri, calisiyorMu, enFazlaAyniGun, IZIN_BEKLIYOR, metindenGun, RAPOR_IZNI, takvimIzni,
 } from './kurallar.ts';
 import {
-  AyYilSecici, BagliDegil, bugun, isGunuMu,
+  AyYilSecici, BagliDegil, bugun, EkipGorunumleri, isGunuMu,
 } from './parcalar.tsx';
 
 const GUN_KISA = ['Pz', 'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct'];
@@ -32,6 +32,7 @@ export function EkipTakvimi(o: IkEkranOzellikleri) {
   return (
     <>
       <SayfaBasligi baslik="İzin takvimi" simge="clock" alt="Ekibinizin onaylı ve bekleyen izinleri. Aynı güne yığılan izinleri onay vermeden önce görün." />
+      <EkipGorunumleri secili="ekiptakvim" git={o.git} />
       <div className="tc-ikm-arac">
         <AyYilSecici ay={ay} degistir={ayYaz} />
         {enFazla > 1 && <Rozet ton="uyari">Bu ay aynı gün en fazla {enFazla} kişi izinde</Rozet>}

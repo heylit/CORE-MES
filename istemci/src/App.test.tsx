@@ -341,7 +341,8 @@ describe('App modul rotalari', () => {
   });
 
   it.each([['Toplantılarım', '/profil/toplantilarim'], ['Tanıtım', '/profil/tanitim']])('Hesap menusunden %s acilir, menuden baska sayfaya gecilir', async (madde, yol) => {
-    await ac(STOK_GOREN, '/', []);
+    // Tanıtım maddesi, kişinin açabildiği en az bir ekranın konusu varsa çizilir (4933).
+    await ac({ ...STOK_GOREN, islemler: [...STOK_GOREN.islemler, 'plan.planlama-oku'] }, '/', []);
     const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
     const hesaptan = () => {
       fireEvent.click(screen.getByRole('button', { name: 'Hesap' }));

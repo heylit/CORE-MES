@@ -7,7 +7,7 @@ import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { alanHatasi, useKomut } from './komut.ts';
+import { alanHatasi, useKartSecimi, useKomut, useTekGonderim } from './komut.ts';
 import { KIMLIK_TURLERI, KIMLIK_TURU_ADLARI, NEDEN_ADLARI, NEDEN_SIMGELERI, adi, atolyeZorunlu as atolyeGerekir, kapiZamani, sureMetni, uyari } from './gorunum.ts';
 import { EvetHayir } from './EvetHayir.tsx';
 import './nizamiye.css';
@@ -41,10 +41,11 @@ function GirisPaneli({ ziyaret, bosKartlar, kapat, bitti }: {
   const [dizustu, dizustuYaz] = useState(false);
   const [kvkk, kvkkYaz] = useState(false);
   const [yemek, yemekYaz] = useState(ziyaret.ogleYemegi);
-  const [kartSira, kartSiraYaz] = useState(0);
+  const kartSecimi = useKartSecimi();
   const giris = useKomut<GirisGovdesi, Ziyaret>('Giriş kaydedilemedi.');
+  const tek = useTekGonderim();
   const atolyeZorunlu = atolyeGerekir(ziyaret.neden);
-  const kart = bosKartlar.length === 0 ? null : bosKartlar[kartSira % bosKartlar.length]!;
+  const kart = kartSecimi.kart(bosKartlar);
   // Görülen kimliğin türü yazılır (NZM-5 a; K24 a'yı kapsar): iz kalır, sunucu da reddeder. Son dört hane isteğe bağlı.
   const eksik = [
     !kimlik && 'kimlik', kimlik && kimlikTuru === '' && 'kimlik türü', atolyeZorunlu && !atolye && 'kask ve gözlük', kart === null && 'boş kart',
@@ -52,7 +53,7 @@ function GirisPaneli({ ziyaret, bosKartlar, kapat, bitti }: {
 
   const gonder = (o: FormEvent) => {
     o.preventDefault();
-    if (eksik.length > 0 || kart === null) return;
+    if (eksik.length > 0 || kart === null || !tek.basla()) return;
     giris.mutate({
       yol: `/nizamiye/ziyaretler/${ziyaret.id}/giris`,
       govde: {
@@ -60,6 +61,8 @@ function GirisPaneli({ ziyaret, bosKartlar, kapat, bitti }: {
         atolye, dizustu, kvkkOnayi: kvkk, ogleYemegi: yemek,
       },
     }, {
+      onSettled: tek.bitir,
+      onError: (h) => kartSecimi.hata(h, kart),
       onSuccess: (z) => bitti({ mesaj: `${adi(z)} içeri alındı, kart ${z.kartNo ?? ''}. ${z.evSahibiAd ?? 'Ev sahibi'} Ziyaretçilerim listesinde görür.`, ziyaretId: z.id, surum: z.surum }),
     });
   };
@@ -85,7 +88,7 @@ function GirisPaneli({ ziyaret, bosKartlar, kapat, bitti }: {
         <Simge ad="tag" />
         <span>Verilecek kart</span>
         <strong className="tc-nz-kartno">{kart?.kartNo ?? 'Boş kart yok'}</strong>
-        <Dugme onClick={() => kartSiraYaz((s) => s + 1)} disabled={bosKartlar.length < 2}>Başka kart</Dugme>
+        <Dugme onClick={kartSecimi.baska} disabled={bosKartlar.length < 2}>Başka kart</Dugme>
       </div>
       <p className="tc-nz-soluk" role="status">{eksik.length > 0 ? `Eksik: ${eksik.join(', ')}` : 'Hazır. Enter ile de onaylanır.'}</p>
       <div className="tc-nz-panel-alt">
@@ -102,12 +105,15 @@ function CikisPaneli({ ziyaret, kapat, bitti }: { ziyaret: Ziyaret; kapat: () =>
   const [kontrol, kontrolYaz] = useState(false);
   const [teslim, teslimYaz] = useState(true);
   const cikis = useKomut<CikisGovdesi, Ziyaret>('Çıkış kaydedilemedi.');
+  const tek = useTekGonderim();
   const eksik = ziyaret.dizustu && !kontrol;
   const onayla = () => {
+    if (!tek.basla()) return;
     cikis.mutate({
       yol: `/nizamiye/ziyaretler/${ziyaret.id}/cikis`,
       govde: { surum: ziyaret.surum, kartTeslim: teslim, ekipmanKontrol: ziyaret.dizustu ? kontrol : null },
     }, {
+      onSettled: tek.bitir,
       onSuccess: (z) => bitti({
         mesaj: `${adi(z)} çıktı. ${teslim ? `${z.kartNo ?? ''} rafa döndü.` : `${z.kartNo ?? ''} kayıp sayıldı.`}`, ziyaretId: z.id, surum: z.surum,
       }),
@@ -153,7 +159,8 @@ export function Kapi() {
   }, [veri.data, suzgec, q]);
 
   if (veri.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (veri.isError) return <DurumKutusu durum="hata" yenile={() => { void veri.refetch(); }} />;
+  // Açık işlem paneli arka plandaki okuma hatasında kapanmaz: cevabı yitirilen girişin kartı ve doldurulan alanlar durur.
+  if (veri.isError && (veri.data === undefined || panel === null)) return <DurumKutusu durum="hata" yenile={() => { void veri.refetch(); }} />;
   const { beklenen, iceride, bosKartlar } = veri.data;
   const dikkat = [...beklenen, ...iceride].filter((z) => uyari(z, simdi) !== null).length;
 

@@ -1,7 +1,8 @@
 import { sistemAyariOku } from '../moduller/ayarlar/disari.ts';
 import { roluSecenKuralSayisi } from '../moduller/bildirim/disari.ts';
 import { roluSecenSablonSayisi } from '../moduller/formlar/disari.ts';
-import { rolKullanimiKaydet } from '../moduller/kisiler/disari.ts';
+import { kisilerinAcikZimmetleri } from '../moduller/idari-isler/disari.ts';
+import { kisiZimmetCozucusu, rolKullanimiKaydet } from '../moduller/kisiler/disari.ts';
 import type { RolKullanimSayaci } from '../moduller/kisiler/disari.ts';
 import { rolKodlariniCoz } from '#paylasilan/mesai-penceresi.ts';
 import type { Db } from '#cekirdek/db.ts';
@@ -16,6 +17,7 @@ const yer = (ad: string) => (sayac: RolKullanimSayaci): void => { rolKullanimiKa
 // `kisiler` modülünün kancalarına bağlananlar: rolü yabancı anahtarsız tutan yerlerin sayacı (4692). Sıra ret iletisindeki sıradır.
 export function kisilerBaglari(): Bag[] {
   return [
+    bag('açık zimmetler -> kişiyi pasife alma sorusu', kisiZimmetCozucusu, kisilerinAcikZimmetleri),
     bag('form şablonu rolleri -> rol silme', yer('Form şablonları'), typeof roluSecenSablonSayisi === 'function'
       ? (db: Db, rol: { id: number }) => roluSecenSablonSayisi(db, rol.id) : undefined),
     bag('bildirim kuralı alıcıları -> rol silme', yer('Bildirim kuralları'), typeof roluSecenKuralSayisi === 'function'

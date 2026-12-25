@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { IkBen, IkKayit, IkVeriCevabi } from '#paylasilan/sozlesme/ik.ts';
 import { MOTOR_HAZIRLANIYOR, ikSabitleri } from '../motor.ts';
-import { CALISAN, IK_OKUYAN, IK_YONETICI, MUDUR, ikAc, ornekVeri } from '../test-ortak.tsx';
+import { CALISAN, IK_OKUYAN, IK_YONETICI, MUDUR, ikAc, izinOnayi, ornekVeri } from '../test-ortak.tsx';
 
 // Rota IkYeni'yi, IkYeni de parçayı tembel yükler; ilk testin findBy beklemesi (1 sn) soğuk dönüşümü de ödemesin diye
 // modüller testlerden önce yüklenir.
@@ -48,9 +48,9 @@ describe('P6 Benim sayfam', () => {
   });
 
   it('izin onayı olan yönetici ekibini ve bekleyen talebi görür', async () => {
-    ikAc('/ik-islemlerim', { kullanici: MUDUR, veri: mudur() });
+    ikAc('/ik-islemlerim/benim', { kullanici: MUDUR, veri: mudur() });
     expect(await screen.findByRole('heading', { name: 'Ekibim' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '1 talep onay bekliyor' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1 izin talebi onayınızı bekliyor' })).toBeTruthy();
   });
 
   it('1854: görüşmeci Görüşmelerim kartında kendi görüşmesini ve adayın ayrıntısını görür; görüşmesi olmayanda kart yok', async () => {
@@ -60,7 +60,7 @@ describe('P6 Benim sayfam', () => {
       { kimlik: 'cand_g', tur: 'cand', surum: 1, govde: { id: 'cand_g', kind: 'cand', ad: 'Deniz', soyad: 'Aday', jobId: 'job_g', asama: 'Mülakat', tecrubeYil: 4, ozet: 'CNC torna deneyimi' } },
       { kimlik: 'intv_g', tur: 'intv', surum: 1, govde: { id: 'intv_g', kind: 'intv', candId: 'cand_g', tur: 'Teknik mülakat', tarih: '2026-10-28', saat: '10:00', durum: 'Planlandı', gorusmeciler: ['emp_a'] } },
     ];
-    ikAc('/ik-islemlerim', { kullanici: MUDUR, veri: veri({ rol: 'yonetici', personelKimlik: 'emp_a', kisi: { id: 3, ad: 'Deneme Mudur' } }, ek) });
+    ikAc('/ik-islemlerim/benim', { kullanici: MUDUR, veri: veri({ rol: 'yonetici', personelKimlik: 'emp_a', kisi: { id: 3, ad: 'Deneme Mudur' } }, ek) });
     expect(await screen.findByRole('heading', { name: 'Görüşmelerim' })).toBeTruthy();
     expect(screen.getByText('Kalite teknisyeni, Teknik mülakat, 28.10.2026, 10:00')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Deniz Aday görüşmesinin ayrıntısı' }));
@@ -123,6 +123,26 @@ describe('P6 İzinlerim', () => {
     expect(yazmalar[0]?.govde).toMatchObject({ govde: { empId: 'emp_b', tur: 'Hastalık / rapor', gun: 2, durum: 'Beklemede' } });
   });
 
+  it('kanuni süresi olan izinde bitiş önerilir; kişinin yazdığı bitiş korunur; tür değişince öneri geri alınır', async () => {
+    ikAc('/ik-islemlerim/izinlerim', { kullanici: CALISAN, veri: calisan() });
+    fireEvent.click(await screen.findByRole('button', { name: 'İzin talep et' }));
+    const pencere = await screen.findByRole('dialog', { name: 'İzin talebi' });
+    const alan = (ad: string) => within(pencere).getByLabelText(ad) as HTMLInputElement;
+    fireEvent.change(alan('Başlangıç'), { target: { value: '2026-12-07' } });
+    expect(alan('Bitiş').value).toBe('2026-12-07');
+    fireEvent.change(alan('İzin türü'), { target: { value: 'Babalık izni' } });
+    expect(alan('Bitiş').value).toBe('2026-12-16');
+    expect(within(pencere).getByText('Kanuni süre 10 gün.')).toBeTruthy();
+    fireEvent.change(alan('İzin türü'), { target: { value: 'Yıllık izin' } });
+    expect(alan('Bitiş').value).toBe('2026-12-07');
+    fireEvent.change(alan('Bitiş'), { target: { value: '2026-12-09' } });
+    fireEvent.change(alan('İzin türü'), { target: { value: 'Babalık izni' } });
+    expect(alan('Bitiş').value).toBe('2026-12-09');
+    fireEvent.change(alan('Bitiş'), { target: { value: '' } });
+    fireEvent.change(alan('Başlangıç'), { target: { value: '2026-12-08' } });
+    expect(alan('Bitiş').value).toBe('2026-12-17');
+  });
+
   it('çakışan tarihte talep gönderilmez', async () => {
     const { yazmalar } = ikAc('/ik-islemlerim/izinlerim', { kullanici: CALISAN, veri: calisan() });
     fireEvent.click(await screen.findByRole('button', { name: 'İzin talep et' }));
@@ -178,7 +198,32 @@ describe('P6 Onaylar, Ekip ve İzin takvimi', () => {
     const { yazmalar } = ikAc('/ik-islemlerim/onaylar', { kullanici: MUDUR, veri: mudur() });
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
     await waitFor(() => { expect(yazmalar.map((y) => y.yol)).toEqual(['/ik/izinler/leave_1/karar']); });
-    expect(yazmalar[0]?.govde).toEqual({ durum: 'Onaylandı', surum: 3 });
+    expect(yazmalar[0]?.govde).toEqual({ durum: 'Onaylandı', surum: 3, basamak: 1 });
+    expect(await screen.findByText('Bekleyen talep yok'), 'sıra geçince listeden çıkar').toBeTruthy();
+  });
+
+  it('ekibi ve personel kaydı olmayan onaycı sırası gelen talebi görür; vekillik, çakışan izin ve geçmiş başlangıç yazar (madde 13, 29, 31, 32)', async () => {
+    const v = veri({ rol: 'calisan', personelKimlik: null, kisi: { id: 3, ad: 'Deneme Mudur' } });
+    const onay = izinOnayi({ sirada: 2, onaycilar: ['Onaycı 2'], adina: 'Onaycı 2', cakisan: [{ ad: 'Can Sınama', bekliyor: true }] });
+    const kayitlar = v.kayitlar.map((k) => (k.kimlik === 'leave_1' ? { ...k, govde: { ...k.govde, baslangic: '2026-10-22', gun: 2 } } : k));
+    ikAc('/ik-islemlerim/onaylar', { kullanici: MUDUR, veri: { ...v, kayitlar, izinOnaylari: [onay] } });
+    const satir = (await screen.findByText('Mehmet Deneme')).closest('li') as HTMLElement;
+    expect(within(satir).getByText(/Onaylanırsa kalan yıllık izin 7 gün\. Onaycı 2 adına vekâleten onaylıyorsunuz\./)).toBeTruthy();
+    expect(within(satir).getByText('İznin başlangıç tarihi geçti.')).toBeTruthy();
+    expect(within(satir).getByText(/birimden 1 kişi izinde: Can Sınama \(bekliyor\)/)).toBeTruthy();
+    expect(within(satir).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Birim sorumlusu Onaycı 1', 'Genel Müdür Yardımcısı Bekliyor: Onaycı 2', 'İnsan Kaynakları Sırası gelmedi']);
+  });
+
+  it('ekibindeki talep başkasının sırasındaysa Onaylar listesinde yoktur (madde 15)', async () => {
+    ikAc('/ik-islemlerim/onaylar', { kullanici: MUDUR, veri: { ...mudur(), izinOnaylari: [izinOnayi({ sirada: 3, benim: false })] } });
+    expect(await screen.findByText('Bekleyen talep yok')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+  });
+
+  it('isteyen kişi İzinlerim\'de üç basamağı ve kimde beklediğini görür (madde 16)', async () => {
+    ikAc('/ik-islemlerim/izinlerim', { kullanici: CALISAN, veri: calisan() });
+    const liste = await screen.findByRole('list', { name: 'Onaylar' });
+    expect(within(liste).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Birim sorumlusu Bekliyor: Ayşe Örnek', 'Genel Müdür Yardımcısı Sırası gelmedi', 'İnsan Kaynakları Sırası gelmedi']);
   });
 
   it('yönetici ekibinin bekleyen mesaisini ve kadro talebini kendi uçlarıyla onaylar (IK-91)', async () => {
@@ -212,7 +257,7 @@ describe('P6 Onaylar, Ekip ve İzin takvimi', () => {
     } finally { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); }
   });
 
-  it.runIf(motorVar)('onaylanırsa kalan izin bekleyen talebin gününü düşer (413/3 b)', async () => {
+  it('onaylanırsa kalan izin bekleyen talebin gününü düşer (413/3 b)', async () => {
     const kalan = async (gun: number): Promise<number> => {
       const v = mudur();
       const kayitlar = v.kayitlar.map((k) => (k.kimlik === 'leave_1' ? { ...k, govde: { ...k.govde, gun } } : k));
@@ -241,6 +286,26 @@ describe('P6 Onaylar, Ekip ve İzin takvimi', () => {
   it('ekipte olmayan kişinin üye sayfası ekip listesine döner', async () => {
     ikAc('/ik-islemlerim/uye/emp_c', { kullanici: MUDUR, veri: mudur() });
     expect(await screen.findByRole('table', { name: 'Ekip' })).toBeTruthy();
+  });
+
+  it('4879: yöneticide sayfa Onaylar ile açılır, çalışanda Benim sayfam ile; ekip ve izin takvimi tek sekmede iki görünümdür', async () => {
+    ikAc('/ik-islemlerim', { kullanici: MUDUR, veri: mudur() });
+    expect(await screen.findByRole('tab', { name: 'Onaylar', selected: true })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'İzin takvimi' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Ekip ve izin takvimi' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'İzin takvimi' }));
+    expect(await screen.findByRole('rowheader', { name: 'Ayşe Örnek (siz)' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Ekip ve izin takvimi', selected: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kişiler' }));
+    expect(await screen.findByRole('table', { name: 'Ekip' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Benim sayfam' }));
+    expect(await screen.findByRole('heading', { name: 'Ekibim' })).toBeTruthy();
+    cleanup();
+    ikAc('/ik-islemlerim', { kullanici: CALISAN, veri: calisan() });
+    expect(await screen.findByRole('tab', { name: 'Benim sayfam', selected: true })).toBeTruthy();
+    cleanup();
+    ikAc('/ik-islemlerim', { kullanici: CALISAN, veri: mudur() });
+    expect(await screen.findByRole('tab', { name: 'Benim sayfam', selected: true }), 'ekibi olan ama izin onayı olmayan kişi').toBeTruthy();
   });
 
   it('izin takvimi yöneticiyi ve ekibini ayın günleriyle gösterir', async () => {

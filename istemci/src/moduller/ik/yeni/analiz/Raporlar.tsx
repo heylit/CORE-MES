@@ -168,6 +168,11 @@ export function Raporlar(o: IkEkranOzellikleri) {
         <Panel baslik="Aday kaynakları"><Cubuklar satirlar={r.adayKaynaklari} /></Panel>
       </div>
       <Kart baslik="Son 12 ay işe giriş ve çıkış">
+        <div className="tc-ikr-sayilar" data-adet="3">
+          <SayiKarti baslik="Bu ay giriş / çıkış" simge="user-plus" metin={`${r.buAyGiris} / ${r.buAyCikis}`} />
+          <SayiKarti baslik="Açık kadro" simge="id-card" sayi={r.acikKadro} />
+          <SayiKarti baslik="Son 12 ay devir oranı" simge="rotate" metin={`%${ondalik(r.devirOrani)}`} />
+        </div>
         <div className="tc-ikr-tablo-kap">
           <table className="tc-ikr-akis">
             <thead><tr><th scope="col">Ay</th>{r.girisCikis.map((f) => <th key={f.ay} scope="col">{f.ay}</th>)}</tr></thead>

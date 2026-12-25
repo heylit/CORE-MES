@@ -62,6 +62,8 @@ describe('nizamiye (gerçek PostgreSQL): acil durum yoklaması', () => {
     await personel('hesapsiz', null);
     await personel('hesabiKapali', kisiler['hesabiKapali']!);
     await personel('isten-ayrilan', kisiler['ayrilan']!, { durum: 'Ayrıldı' });
+    await personel('iptal-kart', null);
+    await ortam.sahip.sorgu("UPDATE ik_personel SET iptal = true, surum = surum + 1 WHERE kimlik = 'iptal-kart'");
     await personel('gecen-ay-cikan', null, { cikis: '2020-01-31' });
     istasyonId = await tek("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('AD-1-1', 'Deneme istasyonu', $1) RETURNING id", [merkezId]);
     // İki saat önce başlamış, iki saat sonra bitecek vardiya; gece yarısını geçebilir, bu yüzden her gün açıktır.
@@ -81,7 +83,7 @@ describe('nizamiye (gerçek PostgreSQL): acil durum yoklaması', () => {
     const etkin = await o().vt.sorgu<{ id: number }>('SELECT id FROM kisi WHERE aktif');
     const beklenen = [...etkin.map((k) => k.id), kisiler['hesabiKapali']!].sort((a, b) => a - b);
     assert.deepEqual(l.belirsiz.flatMap((b) => b.kisiId ?? []).sort((a, b) => a - b), beklenen, 'hesabı kapalı ama çalışan listede, iki yerde olan bir kez');
-    assert.deepEqual(l.belirsiz.filter((b) => b.kisiId === null).map((b) => b.ad), ['Deneme hesapsiz'], 'hesabı olmayan çalışan adıyla; çıkış tarihi geçmiş olan yok');
+    assert.deepEqual(l.belirsiz.filter((b) => b.kisiId === null).map((b) => b.ad), ['Deneme hesapsiz'], 'hesabı olmayan çalışan adıyla; çıkış tarihi geçmiş olan ve iptal edilen kart yok');
     assert.equal(belirsiz(l, 'ayrilan'), undefined);
     assert.deepEqual(l.belirsiz.slice(0, 3).map((b) => b.plan.durum), ['vardiyada', 'vardiyada', 'vardiyada']);
     const plan = belirsiz(l, 'vardiyali')!.plan;
@@ -100,7 +102,7 @@ describe('nizamiye (gerçek PostgreSQL): acil durum yoklaması', () => {
     await o().sahip.sorgu("INSERT INTO nizamiye_pdks_aktarim (dosya_adi, aktaran_kisi_id, satir_sayisi, eslesmeyen) VALUES ('ornek2.csv', $1, 4, 3)", [yoneticiId]);
     const l = await liste();
     assert.deepEqual(l.personel.map((p) => p.kisiId), [kisiler['hesabiKapali'], kisiler['vardiyali']]);
-    assert.deepEqual(l.cikan.map((p) => p.kisiId), [kisiler['erkenCikan']], 'planı bilinmeyen bugün çıktıysa çıkmış görünür');
+    assert.deepEqual([l.cikan, belirsiz(l, 'erkenCikan')?.sonHareket?.yon], [[], 'cikis'], 'planı bilinmeyen bugün çıktıysa da dönmüş olabilir');
     assert.equal(belirsiz(l, 'cikan')?.sonHareket?.yon, 'cikis', 'vardiyası sürerken çıkan dönmüş olabilir');
     assert.equal(l.eslesmeyenKayit, 3);
     assert.equal(belirsiz(l, 'planli')?.sonHareket?.yon, 'cikis');
@@ -122,6 +124,7 @@ describe('nizamiye (gerçek PostgreSQL): acil durum yoklaması', () => {
       const plansiz = await liste();
       yoklamaVardiyaCozucusu(basladigiGunTakvimleri);
       assert.deepEqual([plansiz.planOkunamadi, plansiz.ikOkunamadi, say(plansiz)], [true, false, say(once)]);
+      assert.deepEqual(plansiz.cikan, [], 'plan yokken bugün çıkan da "bilinmiyor" olur');
       assert.equal(plansiz.belirsiz.every((b) => b.plan.durum === 'bilinmiyor'), true);
       yoklamaPersonelCozucusu(async (db) => { await db.sorgu(sql); return []; });
       const iksiz = await liste();
