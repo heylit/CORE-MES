@@ -1,5 +1,6 @@
 /* 3688: Adım Durumu › Şablon. 4076-2: tür × madde tablosu; .tc-hs-liste, .tc-hs-fark ve .tc-hs-acilim emre özel farkta (EmreOzelSablon) kalır. */
-.tc-hs { display: grid; gap: var(--b-4); min-width: 0; }
+/* Izgara satırında yapışık öğe yalnız kendi satırında durur; kayıt çubuğu tablo boyunca görünsün diye esnek kutudur. */
+.tc-hs { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .tc-hs-not { margin: 0 0 var(--b-2); color: var(--muted); font-size: var(--yazi-sm); max-width: 70ch; }
 .tc-hs-yeni { min-block-size: var(--dokunma); }
 .tc-hs-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-1); grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
@@ -22,7 +23,8 @@
 .tc-hs-ust > .tc-alan { flex: 1 1 14rem; }
 .tc-hs-ust > .tc-dugme { min-block-size: var(--dokunma); }
 .tc-hs-gizli { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.tc-hs-kaydir { overflow: auto; max-block-size: 68vh; border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); min-width: 0; }
+/* Kaydırma ortak kayan tablodandır (`tc-tablo-kap[data-kaydir]`): tablo yalnız yana, sayfa yukarı aşağı kayar. */
+.tc-hs-kaydir { border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); min-width: 0; }
 .tc-hs-tablo { border-collapse: separate; border-spacing: 0; font-size: var(--yazi-sm); }
 .tc-hs-tablo th, .tc-hs-tablo td { border-bottom: var(--cizgi-ince) solid var(--edge); padding: 0; text-align: center; background: var(--panel-solid); }
 .tc-hs-tablo td { min-inline-size: var(--dokunma); block-size: var(--dokunma); }
@@ -31,7 +33,12 @@
 .tc-hs-kutu { display: grid; place-items: center; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); cursor: pointer; }
 .tc-hs-tablo td input:disabled { cursor: default; }
 .tc-hs-tablo td[data-degisti] { background: color-mix(in srgb, var(--uyari) 22%, var(--panel-solid)); }
-.tc-hs-tablo thead th { position: sticky; top: 0; z-index: 2; vertical-align: bottom; font-weight: 600; }
+.tc-hs-kaydir > .tc-tablo-yan-cubuk { bottom: calc(var(--hs-cubuk-boy, 0px) - var(--tablo-alt-pay, 0px)); }
+.tc-hs-tablo thead th { position: sticky; top: calc(-1 * var(--tablo-ust-pay, 0px)); z-index: 2; vertical-align: bottom; font-weight: 600; }
+/* Odağa gelen kutu yapışık başlığın, tür sütununun ve kayıt çubuğunun altında kalmaz. */
+.tc-hs-tablo tbody :is(label, input, select, button) {
+  scroll-margin-block: calc(var(--b-6) * 4 + var(--dokunma)) calc(var(--hs-cubuk-boy, 0px) + var(--dokunma)); scroll-margin-inline-start: calc(var(--b-6) * 8);
+}
 .tc-hs-dikey { display: inline-flex; align-items: center; gap: var(--b-1); writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; padding: var(--b-2) 0; max-block-size: calc(var(--b-6) * 4); overflow: hidden; text-overflow: ellipsis; }
 /* Tablo hücresinde en az genişlik sayılmaz; sütun, kaydırma alanı darken grup adını harf harf kırmasın diye sabit genişlik alır. */
 .tc-hs-tablo .tc-hs-tur { position: sticky; inset-inline-start: 0; z-index: 1; text-align: start; padding: var(--b-1) var(--b-3); inline-size: calc(var(--b-6) * 8); min-inline-size: calc(var(--b-6) * 8); max-inline-size: calc(var(--b-6) * 8); font-weight: 400; }
@@ -46,16 +53,21 @@
 .tc-hs-grup-ad:focus-visible { outline: var(--cizgi-orta) solid var(--done); }
 .tc-hs-grup-ad small { color: var(--muted); font-weight: 400; white-space: nowrap; }
 .tc-hs-oneri-dugme { min-block-size: var(--dokunma); flex: none; }
-.tc-hs-cubuk { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2) var(--b-3); padding: var(--b-3); background: var(--panel-solid); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); box-shadow: 0 calc(var(--b-1) * -1) var(--b-3) color-mix(in srgb, var(--ink) 12%, transparent); }
+.tc-hs-cubuk { position: sticky; bottom: calc(-1 * var(--b-5)); z-index: 4; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2) var(--b-3); padding: var(--b-3); background: var(--panel-solid); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); box-shadow: 0 calc(var(--b-1) * -1) var(--b-3) color-mix(in srgb, var(--ink) 12%, transparent); }
 .tc-hs-cubuk > .tc-alan { flex: 1 1 14rem; }
 .tc-hs-alt-ozet { margin: 0; font-weight: 700; flex: 0 1 auto; align-self: center; }
 .tc-hs-cubuk .tc-hs-durdur-uyari { flex: 1 1 100%; order: -1; margin: 0; }
 .tc-hs-cubuk .tc-dugme { min-block-size: var(--dokunma); }
 @media (max-width: 767px) {
-  /* Dar ekranda çubuk tablonun altında akışta durur; yapışık olsa ekranın çoğunu kaplardı. */
-  .tc-hs-cubuk { position: static; }
+  .tc-hs-cubuk { bottom: calc(-1 * var(--b-4)); gap: var(--b-1) var(--b-2); padding: var(--b-2); }
+  .tc-hs-tablo tbody :is(label, input, select, button) { scroll-margin-inline-start: calc(var(--b-6) * 5); }
+  /* Çubuk tablodan yer çalmasın: sayı düğmede, kaydedilememe nedeni alan etiketinde (zorunlu) ve düğmenin ipucundadır. Özet ekran okuyucuya kalır. */
+  .tc-hs-cubuk > .tc-hs-not { display: none; }
+  .tc-hs-alt-ozet { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tc-hs-cubuk .tc-hs-durdur-uyari { font-size: var(--yazi-xs); }
+  .tc-hs-cubuk .tc-hs-dugmeler { flex-wrap: nowrap; gap: var(--b-1); }
+  .tc-hs-cubuk .tc-dugme { padding-inline: var(--b-3); white-space: nowrap; }
   .tc-hs-tablo .tc-hs-tur { inline-size: calc(var(--b-6) * 5); min-inline-size: calc(var(--b-6) * 5); max-inline-size: calc(var(--b-6) * 5); padding-inline: var(--b-2); }
-  .tc-hs-kaydir { max-block-size: 60vh; }
 }
 /* 4471: Gönderirken (eksik bilgi) bölümü; hücre üç hâlli seçimdir. */
 .tc-hs-gonderme { margin-block-start: var(--b-3); min-inline-size: 0; }
