@@ -127,7 +127,10 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
   const kararlar = [...(await adimKararSayaclari(db, birim)).values()].flat();
   const sayilan: ElleZinciri['sayilan'] = new Map();
   const anaAdimlar = [...bilgiler.values()].filter((b) => b.uretimEmriId === birim[0] && !b.zincirDisi && b.yerineOpNo === null).sort((a, b) => a.opNo - b.opNo);
+  // Kola elle eklenen adım, ana işin hatalı parça için açılan adımıyla aynı numarayı almış olabilir: o adımın sayılanı değildir (5103).
+  const anaEklenen = new Set([...bilgiler.values()].filter((b) => b.uretimEmriId === birim[0] && (b.zincirDisi || b.yerineOpNo !== null)).map((b) => b.opNo));
   for (const [id, bilgi] of bilgiler) {
+    if (bilgi.uretimEmriId !== birim[0] && !bilgi.zincirDisi && bilgi.yerineOpNo === null && anaEklenen.has(bilgi.opNo)) continue;
     // Katılmış kolun kalite ve rework adımı birimin adımı değildir (op numarası çakışabilir); hurdası parçanın geldiği hâldendir: sonraki adımın.
     // Hepsi hurda olan kolda sonraki adım kalmaz: ana işin, parçanın geçtiklerinden sonraki ilk adımınındır (5090).
     const yabanci = bilgi.zincirDisi && bilgi.uretimEmriId !== birim[0];

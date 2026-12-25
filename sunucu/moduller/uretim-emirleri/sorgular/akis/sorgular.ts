@@ -97,13 +97,13 @@ export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOp
 // öncül listeleri) yer almaz. Yoksa kolun ya da tekrarın kopya adımı kendinden önce adım var sanır ve taşınan hammaddeyi girdi diye bir
 // kez daha düşer.
 // 5103: rework ya da tekrar adımından bölünen partinin adımı kopyadır, hatalı kaydı üst emirdeki aslını gösterir. Asıl, üst emirlerdeki aynı
-// numaralı adımların kayda bağlı ilk olanıdır; kayda bağlı ya da asılsız adım kendisidir.
-const ASLI = (o: string) => `(CASE WHEN ${o}.tur NOT IN ('rework', 'ek') THEN ${o}.id ELSE COALESCE((WITH RECURSIVE asil(id, ust_id, bagli) AS (
-                 SELECT ${o}.id, e.ust_emir_id, EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))
-                   FROM uretim_emri e WHERE e.id = ${o}.uretim_emri_id
-                 UNION ALL SELECT a.id, e.ust_emir_id, EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE a.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))
-                   FROM asil JOIN uretim_emirleri_is_emri a ON a.uretim_emri_id = asil.ust_id AND a.op_no = ${o}.op_no AND a.tur = ${o}.tur JOIN uretim_emri e ON e.id = a.uretim_emri_id
-                  WHERE NOT asil.bagli)
+// numaralı adımların kayda bağlı ilk olanıdır; kayda bağlı ya da asılsız adım kendisidir. Üstteki adım ancak parti açılırken vardıysa (kimliği
+// partinin bütün adımlarından küçükse) ve bölünen yerden sonraysa asıldır: partiye elle eklenen adım aynı numarayı almış olabilir.
+const ASLI = (o: string) => `(CASE WHEN ${o}.tur NOT IN ('rework', 'ek') THEN ${o}.id ELSE COALESCE((WITH RECURSIVE asil(id, emir_id, bagli) AS (
+                 SELECT ${o}.id, ${o}.uretim_emri_id, EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))
+                 UNION ALL SELECT a.id, a.uretim_emri_id, EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE a.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))
+                   FROM asil JOIN uretim_emri e ON e.id = asil.emir_id JOIN uretim_emirleri_is_emri a ON a.uretim_emri_id = e.ust_emir_id AND a.op_no = ${o}.op_no AND a.tur = ${o}.tur
+                  WHERE NOT asil.bagli AND a.sira >= e.bolunme_sira AND a.id < (SELECT min(k.id) FROM uretim_emirleri_is_emri k WHERE k.uretim_emri_id = e.id))
                SELECT asil.id FROM asil WHERE asil.bagli), ${o}.id) END)`;
 const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM (SELECT ${ASLI(o)} AS id) asli JOIN uretim_emirleri_hatali_kaydi h ON asli.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
 // 5083: tekrar işlenen parça yeniden hatalı ayrılırsa tekrar adımının da tekrarı olur; malzemesi ve yerine geçtiği adım en baştaki hatalı adımdır.
@@ -194,12 +194,13 @@ export function zincirAdimlariGetir(db: Db, emirIdleri: readonly number[]): Prom
             CASE WHEN d.is_emri_id IS NULL THEN NULL
                  ELSE ARRAY(SELECT o.oncul_is_emri_id FROM uretim_emirleri_is_emri_onculu o WHERE o.is_emri_id = i.id ORDER BY o.oncul_is_emri_id) END AS onculler,
             COALESCE((SELECT json_agg(json_build_object('malzemeNo', b.malzeme_no, 'miktar', b.miktar::text) ORDER BY b.id)
-                        FROM uretim_emirleri_is_emri_bileseni b WHERE b.is_emri_id = CASE WHEN y.tekrar THEN ${TEKRARIN_KOKU('i.id')} ELSE i.id END), '[]'::json) AS girdiler,
-            y.is_emri_id AS "hataliAdimId"
+                        FROM uretim_emirleri_is_emri_bileseni b WHERE b.is_emri_id = CASE WHEN y.tekrar THEN ${TEKRARIN_KOKU('asli.id')} ELSE i.id END), '[]'::json) AS girdiler,
+            y.is_emri_id AS "hataliAdimId", nullif(asli.id, i.id) AS "asilId"
        FROM ata a JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = a.emir_id
-       LEFT JOIN LATERAL (SELECT h.is_emri_id, h.tekrar_is_emri_id IS NOT DISTINCT FROM i.id AS tekrar FROM uretim_emirleri_hatali_kaydi h
-                           WHERE i.id IN (h.kalite_is_emri_id, h.tekrar_is_emri_id) AND h.hedef_emir_id = h.uretim_emri_id AND h.iptal_zamani IS NULL LIMIT 1) y ON true
        LEFT JOIN uretim_emirleri_is_emri_dali d ON d.is_emri_id = i.id
+       CROSS JOIN LATERAL (SELECT CASE WHEN d.is_emri_id IS NULL THEN i.id ELSE ${ASLI('i')} END AS id OFFSET 0) asli
+       LEFT JOIN LATERAL (SELECT h.is_emri_id, h.tekrar_is_emri_id IS NOT DISTINCT FROM asli.id AS tekrar FROM uretim_emirleri_hatali_kaydi h
+                           WHERE asli.id IN (h.kalite_is_emri_id, h.tekrar_is_emri_id) AND h.hedef_emir_id = h.uretim_emri_id AND h.iptal_zamani IS NULL LIMIT 1) y ON true
       ORDER BY a.kok, a.derinlik, i.sira`,
     [[...new Set(emirIdleri)]],
   );
