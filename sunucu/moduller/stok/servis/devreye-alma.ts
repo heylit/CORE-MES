@@ -3,15 +3,16 @@ import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { istasyonGetir } from '../../istasyonlar/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  type DevreyeStokGeriAlicisi, type DevreyeStokGeriAlmaCozucusu, type DevreyeStokGeriAlmaHesabi, type DevreyeStokHesabi, type DevreyeStokIstegi, type DevreyeStokYazimi, emirMalzemeIhtiyaci, uretimEmriOzeti,
+  type DevreyeStokGeriAlicisi, type DevreyeStokGeriAlmaCozucusu, type DevreyeStokGeriAlmaHesabi, type DevreyeStokHesabi, type DevreyeStokIstegi, type DevreyeStokYazimi, uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import {
   ayrilmisEngeli, BITMIS_KONUMU_OLMAZ, BITMIS_KONUMU_OLMAYAN, type KaynakAdayi, kaynaktanSec, miktarinAdedi, onFarki, yerindeDegilEngeli,
 } from '../devreye-alma-kurallar.ts';
-import { binde, bindenMetin, birikimliMiktar, elleSarfMahsubu, type GelenOrani, ihtiyacToplami, sktGecmisMi } from '../kurallar.ts';
+import { binde, bindenMetin, birikimliMiktar, elleSarfMahsubu, type GelenOrani, sktGecmisMi } from '../kurallar.ts';
 import { devreyeGonderiminiKapat, devreyeLogoUyarilari } from '../devreye-fisi.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonYariParcasi } from './dis-akis.ts';
+import { firesizIhtiyac } from './elle-payi.ts';
 import { tersCevir } from './hareket.ts';
 import { aktifKonum, bakiyeDegistir, hareket, kilitliEksik, korumali, siraliKilitle, sktBugun, uretimPartisi } from './ortak.ts';
 import { istasyonKonumuBul } from './teslim.ts';
@@ -103,7 +104,7 @@ async function girdiSatirlari(db: Db, g: Istek): Promise<Girdi[]> {
   if (satirlar.length === 0) return [];
   const idler = [...new Set(satirlar.flatMap((x) => (x.malzemeId === 0 ? [] : [x.malzemeId])))];
   const [ozetler, tarihler] = [await malzemeOzetleri(db, idler), await sorgular.malzemeSayimTarihleri(db, idler)];
-  const emirIhtiyaci = ihtiyacToplami(((await emirMalzemeIhtiyaci(db, g.uretimEmriId)) ?? []).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut })));
+  const emirIhtiyaci = await firesizIhtiyac(db, g.uretimEmriId);
   // Aynı malzeme birden çok adımda düşebilir: elle verilen ve eldeki stok satırlar boyunca bir kez harcanır.
   const cekilen = new Map<number, { net: bigint; elle: bigint }>();
   const onceki = new Map<number, { kalan: bigint; toplam: bigint }>();

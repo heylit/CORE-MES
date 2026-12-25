@@ -200,17 +200,27 @@ export async function ustEmirEkle(db: Db, e: UstEmirYazisi, acanId: number): Pro
 export interface DugumSatiri {
   isEmriId: number; uretimEmriId: number; opNo: number; dugum: string; malzemeNo: number; kaynakOpNo: number; birimCarpani: string; dugumSonu: boolean;
 }
+const DUGUMLER = `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo", i.dugum, i.dugum_malzeme_id AS "malzemeNo", i.kaynak_op_no AS "kaynakOpNo",
+        i.birim_carpani::text AS "birimCarpani",
+        i.dugum <> '0' AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o JOIN uretim_emirleri_is_emri a ON a.id = o.is_emri_id
+                                        WHERE o.oncul_is_emri_id = i.id AND a.dugum = i.dugum)
+        -- 4304: kolun ardılsız adımı üstteki birleşme adımına döner; o adım aynı düğümdeyse parça düğümün ortasındadır.
+        AND NOT EXISTS (SELECT 1 FROM uretim_emri k JOIN uretim_emirleri_is_emri b ON b.uretim_emri_id = k.ust_emir_id AND b.op_no = k.birlesme_op_no
+                         WHERE k.id = i.uretim_emri_id AND b.dugum = i.dugum
+                           AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o WHERE o.oncul_is_emri_id = i.id)) AS "dugumSonu", i.sira
+   FROM uretim_emirleri_is_emri i WHERE i.dugum IS NOT NULL`;
 export function dugumleriGetir(db: Db, emirIdleri: readonly number[]): Promise<DugumSatiri[]> {
-  return db.sorgu<DugumSatiri>(
-    `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo", i.dugum, i.dugum_malzeme_id AS "malzemeNo", i.kaynak_op_no AS "kaynakOpNo",
-            i.birim_carpani::text AS "birimCarpani",
-            i.dugum <> '0' AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o JOIN uretim_emirleri_is_emri a ON a.id = o.is_emri_id
-                                            WHERE o.oncul_is_emri_id = i.id AND a.dugum = i.dugum)
-            -- 4304: kolun ardılsız adımı üstteki birleşme adımına döner; o adım aynı düğümdeyse parça düğümün ortasındadır.
-            AND NOT EXISTS (SELECT 1 FROM uretim_emri k JOIN uretim_emirleri_is_emri b ON b.uretim_emri_id = k.ust_emir_id AND b.op_no = k.birlesme_op_no
-                             WHERE k.id = i.uretim_emri_id AND b.dugum = i.dugum
-                               AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o WHERE o.oncul_is_emri_id = i.id)) AS "dugumSonu"
-       FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) AND i.dugum IS NOT NULL ORDER BY i.uretim_emri_id, i.sira`,
+  return db.sorgu<DugumSatiri>(`${DUGUMLER} AND i.uretim_emri_id = ANY($1::int[]) ORDER BY i.uretim_emri_id, i.sira`, [[...emirIdleri]]);
+}
+
+// 5019: bölünen işin stok zincirindeki üst adımların düğümü de; aynı op numarasında alttaki işinki geçerlidir. emirId: bölünen iş.
+export function zincirDugumleriGetir(db: Db, emirIdleri: readonly number[]): Promise<(DugumSatiri & { emirId: number })[]> {
+  return db.sorgu<DugumSatiri & { emirId: number }>(
+    `WITH RECURSIVE ata(kok, emir_id, derinlik) AS (
+       SELECT e.id, e.id, 0 FROM uretim_emri e WHERE e.id = ANY($1::int[]) AND e.patlatma_id IS NOT NULL
+       UNION ALL SELECT a.kok, e.ust_emir_id, a.derinlik + 1 FROM ata a JOIN uretim_emri e ON e.id = a.emir_id WHERE e.ust_emir_id IS NOT NULL)
+     SELECT DISTINCT ON (a.kok, x."opNo") a.kok AS "emirId", x.* FROM ata a JOIN (${DUGUMLER}) x ON x."uretimEmriId" = a.emir_id
+      ORDER BY a.kok, x."opNo", a.derinlik, x.sira`,
     [[...emirIdleri]],
   );
 }
