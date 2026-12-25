@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { dalBasiAdedi } from './is-emri-servis.ts';
-import { adetOnculleri, eldekiAdet, fasonBeklemesi, gkkFasonu, hataliDurduMu, kartSiniri, kolAdimlari, malzemeIhtiyaci } from './kurallar.ts';
+import { DAL_KOLU_AYRILAMAZ, acilanParcaKolu, adetOnculleri, adimAdetleri, ardiliBasladi, ayriIlerleyenAdet, katilanKollar, eldekiAdet, fasonBeklemesi, gkkFasonu, hataliDurduMu, kartSiniri, kolAdimlari, malzemeIhtiyaci } from './kurallar.ts';
 import type { BolmeDurumu } from './kurallar.ts';
 
 // Dallı rota (1248 a): A dalı OP10 -> OP20, B dalı OP30 (dal başı), OP40 ikisini birleştirir. Sıradaki önceki adım başka dalın adımı
@@ -144,5 +144,57 @@ describe('1402 B-3: sıra varsayan hesaplar öncül listesiyle', () => {
     assert.deepEqual(kolAdimlari(a, 1, null).map((x) => x.id), [1, 3, 2, 4], 'birleşmesiz bölme değişmedi');
     const eski = [dal(1, 1, null), dal(2, 2, null), dal(3, 3, null)];
     assert.deepEqual(kolAdimlari(eski, 1, 3).map((x) => x.id), [1, 2]);
+  });
+});
+
+describe('5164: dalın içinden ayrılan kol parça sayar', () => {
+  // A: 10 -> 20, B: 30, 50 birleştirir, 60 son.
+  const rota = (carpan = 1) => [dal(1, 1, []), dal(2, 2, [1]), dal(3, 3, [], { adetCarpani: carpan }), dal(5, 4, [2, 3]), dal(6, 5, [5])]
+    .map((a, n) => ({ ...a, opNo: [10, 20, 30, 50, 60][n]!, adetCarpani: (a as { adetCarpani?: number }).adetCarpani ?? null, onculler: a.onculler ?? null }));
+  const is = { id: 9, parcaEmirId: null, parcaCarpani: null };
+  const kol = (adimSira: number, birlesmeOpNo: number | null, hatali = false, carpan = 1, r = rota(carpan)) => acilanParcaKolu(is, r, { adimSira, birlesmeOpNo, hatali });
+
+  test('dalda kalan kol parça, birleşme adımını da yapan ya da daldan sonra ayrılan kol mamul sayar', () => {
+    assert.deepEqual(kol(1, 50), { emirId: 9, carpan: 1 });
+    assert.deepEqual(kol(1, 20, true), { emirId: 9, carpan: 1 }, 'hatalı parça dalın içinde katılır');
+    assert.deepEqual(kol(3, 50, false, 3), { emirId: 9, carpan: 3 });
+    assert.equal(kol(1, 60), null, 'birleşme adımını kol yapar');
+    assert.equal(kol(4, 60), null, 'birleşmeden sonra');
+    assert.equal(kol(1, null), null);
+    assert.deepEqual(acilanParcaKolu({ id: 4, parcaEmirId: 9, parcaCarpani: 1 }, rota(), { adimSira: 1, birlesmeOpNo: null, hatali: true }), { emirId: 9, carpan: 1 }, 'kolun kolu aynı emrin parçasıdır');
+  });
+
+  test('düz rota, listesiz eski iş, çatalın başı ve hatalı parçanın adımları dal sayılmaz', () => {
+    const satir = (id: number, sira: number, onculler: number[] | null) => ({ ...dal(id, sira, onculler), adetCarpani: null, onculler: onculler === null ? null : onculler.map((o) => ({ id: o })) });
+    const dene = (r: ReturnType<typeof satir>[], adimSira: number, op: number) => acilanParcaKolu(is, r, { adimSira, birlesmeOpNo: op, hatali: false });
+    assert.equal(dene([satir(1, 1, []), satir(2, 2, [1]), satir(3, 3, [2])], 1, 30), null);
+    assert.equal(dene([satir(1, 1, null), satir(2, 2, null), satir(3, 3, null)], 1, 30), null);
+    assert.equal(dene([satir(1, 1, []), satir(2, 2, [1]), satir(3, 3, [1]), satir(4, 4, [2, 3])], 1, 40), null, 'kol iki dalı da taşır');
+    // 1 hatalı adım; 2, 3, 4 kalite, rework ve tekrarı: 1 artık kimseye parça vermez.
+    assert.equal(dene([satir(1, 1, []), satir(2, 2, []), satir(3, 3, [2]), satir(4, 4, [3]), satir(5, 5, [4]), satir(6, 6, [5])], 5, 60), null);
+  });
+
+  test('açık kolda yalnız kendi dalının hedefi düşer; gelince birleşme tamamlanır, öteki dalın kaybına eklenmez', () => {
+    const adimlar = rota().map((a) => ({ ...a, durum: 'bekliyor', saglamAdet: null as number | null }));
+    const acik = { kaynak: true, gelir: true, sira: 1, birlesmeOpNo: 50, adet: 1, carpan: 1, acik: true, cikan: null as number | null, siralar: [1, 2] };
+    const hedef = (k: typeof acik, a = adimlar) => [...adimAdetleri(a, () => 4, katilanKollar(9, a, [], [k])).values()];
+    assert.deepEqual(hedef(acik), [3, 3, 4, 3, 3]);
+    assert.deepEqual(hedef({ ...acik, acik: false, cikan: 1 }), [3, 3, 4, 4, 4]);
+    const bHurda = adimlar.map((a) => (a.opNo === 30 ? { ...a, durum: 'tamam', saglamAdet: 3 } : a));
+    assert.deepEqual(hedef(acik, bHurda), [3, 3, 4, 3, 3], 'iki dalda birer eksik bir mamuldür');
+  });
+
+  test('öteki dalın başlamış olması ayırmaya engel değildir; ardılının başlamış olması engeldir', () => {
+    const basla = (...op: number[]) => rota().map((a) => ({ ...a, durum: op.includes(a.opNo) ? 'calisiyor' as const : 'bekliyor' as const }));
+    assert.equal(ardiliBasladi(basla(30), 1), false);
+    assert.equal(ardiliBasladi(basla(20), 1), true);
+    assert.equal(ardiliBasladi(basla(50), 1), true);
+    assert.equal(ardiliBasladi([1, 2, 3].map((sira) => ({ sira, durum: sira === 3 ? 'calisiyor' as const : 'bekliyor' as const })), 1), true, 'listesiz iş sırayla');
+  });
+
+  test('ayrı ilerleyen dal kolu mamule çevrilir; tam mamul etmiyorsa ya da üstte mamul kalmıyorsa çevrilmez', () => {
+    assert.equal(ayriIlerleyenAdet({ adet: 6, parcaCarpani: 3 }, 3), 2);
+    assert.equal(ayriIlerleyenAdet({ adet: 5, parcaCarpani: 3 }, 3), DAL_KOLU_AYRILAMAZ);
+    assert.equal(ayriIlerleyenAdet({ adet: 1, parcaCarpani: 1 }, 1), DAL_KOLU_AYRILAMAZ);
   });
 });
