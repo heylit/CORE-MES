@@ -4,7 +4,7 @@ import {
   ACIK_DEGIL, ADIM_ACIK_DEGIL, FASON_VARSAYILAN_GUN, HATALI_ADET, HATALI_AYRILAMAZ, HATALI_KALITE_BASLAMIS, HATALI_KARAR_VERILMIS, HATALI_ROTASIZ,
   REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, kokOpNolari, kolOpNolari, hataliDurduMu, hataliIhlali, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
   reworkTermini, HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali,
-  KISMI_AYRILAMAZ, kismiKararIhlali,
+  KISMI_AYRILAMAZ, kismiKararIhlali, kismiKolKaynagi,
 } from './kurallar.ts';
 import type { BolmeDurumu, HataliIptalDurumu } from './kurallar.ts';
 
@@ -224,4 +224,20 @@ describe('4637 D6: hatalı kaydı iptali (Hatalı −1)', () => {
     assert.equal(kismiKararIhlali(kayit, hedef(5), kolAdimlari('calisiyor'), 2, true), KISMI_AYRILAMAZ);
     assert.equal(kismiKararIhlali(kayit, hedef(6), kolAdimlari('bekliyor'), 2, true), KISMI_AYRILAMAZ, 'kolun adedi kaydınkidir');
   });
+});
+
+// 5181: 1 (OP 10), 2 kalite, 3 rework, 4 tekrar; 5 kalite, 6 rework tekrar adımının; 7 öteki dal; 8 sıradaki; 9 birleşme.
+test('kismiKolKaynagi: çıkan adıma bağlı adım kendi kaydının hatalı adımına bağlanır; zincir izlenir, bağ yinelenmez', () => {
+  const o = (id: number, tur = 'bekleyen', devirAdedi: number | null = null) => ({ id, tur, devirAdedi });
+  const a = (id: number, onculler: ReturnType<typeof o>[] | null, yaziliCarpan = 1) => ({ id, sira: id, onculler, yaziliCarpan });
+  const adimlar = [a(1, [], 2), a(2, []), a(3, [o(2)]), a(4, [o(3)]), a(5, []), a(6, [o(5)]), a(7, [], 3), a(8, [o(6, 'akisli', 5)], 2), a(9, [o(8), o(4), o(1), o(7)])];
+  const bag = (cikan: [number, number | null][]) => kismiKolKaynagi(adimlar, new Map(cikan)).map((i) => [i.id, i.sira, i.onculler?.map((x) => x.id)]);
+  assert.deepEqual(bag([[2, 1], [3, 1], [4, 1], [5, 4], [6, 4]]), [[1, 1, []], [7, 2, []], [8, 3, [1]], [9, 4, [8, 1, 7]]]);
+  const sekiz = kismiKolKaynagi(adimlar, new Map([[2, 1], [3, 1], [4, 1], [5, 4], [6, 4]])).find((i) => i.id === 8)!;
+  assert.deepEqual([sekiz.onculler, sekiz.yaziliCarpan], [[o(1, 'akisli', 5)], 2], 'bağın türü, devri ve adımın çarpanı kalır');
+  assert.deepEqual(bag([[2, null], [3, null]]).slice(0, 2), [[1, 1, []], [4, 2, []]], 'karşılığı olmayan bağ düşer');
+  // Kendine ya da birbirine dönen kayıt sunucuyu durdurmaz.
+  assert.deepEqual(bag([[6, 6]]).find((x) => x[0] === 8), [8, 7, []]);
+  assert.deepEqual(bag([[5, 6], [6, 5]]).find((x) => x[0] === 8), [8, 6, []]);
+  assert.deepEqual(kismiKolKaynagi([{ id: 1, sira: 1, onculler: null }, { id: 3, sira: 3, onculler: null }], new Map([[2, 1]]), 4).map((i) => [i.sira, i.onculler]), [[4, null], [5, null]]);
 });

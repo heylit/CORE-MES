@@ -379,10 +379,10 @@ async function kismiAyir(db: Db, kisiId: number, kayit: HataliKaydiSatiri, hedef
     const eski = [kayit.kaliteIsEmriId, kayit.reworkIsEmriId].map((id) => adimlar.find((i) => i.id === id)?.opNo);
     oplar = eski.every((o) => o !== undefined) ? eski : null;
     const adimSira = hedef.bolunmeSira ?? 1;
-    kaynak = kismiKolKaynagi(adimlar, new Set([kayit.kaliteIsEmriId, kayit.reworkIsEmriId ?? 0]), null, adimSira);
+    kaynak = kismiKolKaynagi(adimlar, new Map([[kayit.kaliteIsEmriId, null], [kayit.reworkIsEmriId ?? 0, null]]), adimSira);
     yer = { adimSira, bolunmeSira: adimSira, birlesmeOpNo: null, kardes: true };
   } else {
-    kaynak = kismiKolKaynagi(adimlar, await kararAdimIdleri(db, hedef.id, kayit.isEmriId), kayit.isEmriId);
+    kaynak = kismiKolKaynagi(adimlar, await kararAdimIdleri(db, hedef.id, kayit.isEmriId));
     if (await reworkMu(db, kayit.isEmriId)) throw cakisma(KISMI_REWORK_ADIMI);
     const adim = kaynak.find((i) => i.id === kayit.isEmriId)!;
     const ardil = kaynak.find((i) => i.sira > adim.sira && adetOnculleri(kaynak, i).some((o) => o.id === adim.id)) ?? null;
@@ -406,10 +406,11 @@ async function kismiAyir(db: Db, kisiId: number, kayit: HataliKaydiSatiri, hedef
   return ayrilanId;
 }
 
-// Emrin kendisine girmiş hatalı kayıtların kalite, rework ve tekrar adımları; istenen adımın kendisi (o da bir tekrar olabilir) hariç.
-async function kararAdimIdleri(db: Db, emirId: number, haric: number): Promise<Set<number>> {
+// Emrin kendisine girmiş hatalı kayıtların kalite, rework ve tekrar adımları, her biri kaydının hatalı adımıyla; istenen adımın kendisi (o da bir
+// tekrar olabilir) hariç.
+async function kararAdimIdleri(db: Db, emirId: number, haric: number): Promise<Map<number, number>> {
   const kayitlar = (await s.hataliKayitlariGetir(db, { acik: false, emirId })).filter((k) => k.hedefEmirId === emirId && k.uretimEmriId === emirId);
-  return new Set(kayitlar.flatMap((k) => [k.kaliteIsEmriId, k.reworkIsEmriId, k.tekrarIsEmriId]).filter((id): id is number => id !== null && id !== haric));
+  return new Map(kayitlar.flatMap((k) => [k.kaliteIsEmriId, k.reworkIsEmriId, k.tekrarIsEmriId].flatMap((id) => (id === null || id === haric ? [] : [[id, k.isEmriId] as const]))));
 }
 
 // Rework parçasının hatalı adımı yeniden geçtiği adım: emir yolunda tekrar adımı, kolda kolun hatalı adımla aynı OP'deki adımı.
