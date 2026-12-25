@@ -67,6 +67,48 @@ for (const kanal of ['ret', 'terminal'] as const) describe(`5106 bölünmüş i�
     }
   });
 
+  // Üye adedine dönünce hangi türü geri aldığı fark etmez. Ret kanalında fazlası hiç yazılmaz.
+  if (kanal === 'terminal') for (const [op, elle] of [[20, '45'], [20, '10'], [10, '45']] as const) for (const [yazilan, alinan] of [['saglam', 'hurda'], ['hurda', 'hurda'], ['hurda', 'saglam']] as const) test(`L6: OP ${op}, elle ${elle}; fazlası ${yazilan} yazılır, sonra ${alinan} geri alınır, eksi kalmaz`, async () => {
+    const a = await aileKur(elle, op);
+    await basla(a.kol, op);
+    await sayimYaz(a.kol, 1);
+    await sayimYaz(a.kol, 1, 'hurda');
+    assert.deepEqual(uyarilar.splice(0), [], 'payını uyarısız sayar');
+    await fazlaSay(a.kol, yazilan);
+    await sayimYaz(a.kol, -1, alinan);
+    uyarilar.splice(0);
+    assert.equal(await eksi(a), 0);
+    for (const ad of ['kardes', 'ust'] as const) await payiSay(a, ad);
+    assert.equal(await eksi(a), 0, 'hepsi sayıldı');
+  });
+
+  if (kanal === 'terminal') test('L6: fazladan önce azaltılıp yeniden artırılan sayı, geri alınan fazlanın eksisini gizlemez', async () => {
+    const a = await aileKur('10');
+    await basla(a.ust, 20);
+    await sayimYaz(a.ust, -1);
+    await sayimYaz(a.ust, 3);
+    await sayimYaz(a.ust, 1, 'hurda');
+    uyarilar.splice(0);
+    await fazlaSay(a.ust);
+    await sayimYaz(a.ust, -1, 'hurda');
+    uyarilar.splice(0);
+    for (const ad of ['kol', 'kardes'] as const) await payiSay(a, ad);
+    assert.equal(await eksi(a), 0);
+  });
+
+  test('L23: ilk girişinde payından fazlasını birden sayan ikinci üye de sayabilir', async () => {
+    const a = await aileKur(null);
+    for (const ad of ['ust', 'kol'] as const) {
+      await basla(a[ad], 20);
+      if (kanal === 'ret') { await assert.rejects(sayimYaz(a[ad], PAY[ad]), /eksik/); continue; }
+      await sayimYaz(a[ad], PAY[ad]);
+      assert.match(uyarilar.splice(0).join(), /eksik/);
+    }
+    if (kanal === 'ret') return;
+    await payiSay(a, 'kardes');
+    assert.equal(await eksi(a), -10);
+  });
+
   test('L7: partilere dağıtılmış işte de fazla sayan parti ötekinin payını almaz', async () => {
     const k = await kur();
     await verildi(k, '45');
