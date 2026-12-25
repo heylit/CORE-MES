@@ -63,8 +63,17 @@ describe('5010 elle verilen malzemenin payı: iş bölününce (gerçek PostgreS
       assert.equal(dolu[1], 5.556);
       await sayimYaz(a, -1, 'hurda'); await sayimYaz(a, -2);
       assert.equal(await pay(a, k.ham), 0, 'kullanılmayan pay üstte durur');
+      await sayimYaz(a, 1, 'hurda'); await sayimYaz(a, 2);
+      assert.deepEqual([await stok(k.ham), await pay(a, k.ham)], dolu, 'aynı sırayla yeniden sayılınca aynı yer');
+      // Sıra değişince stoktan önce sağlam alır, elle verileni hurda kullanır: geri alınıp sayılan iş, baştan o sırayla sayılanla aynıdır.
+      await sayimYaz(a, -1, 'hurda'); await sayimYaz(a, -2);
       await sayimYaz(a, 2); await sayimYaz(a, 1, 'hurda');
-      assert.deepEqual([await stok(k.ham), await pay(a, k.ham)], dolu);
+      const y = await kur();
+      await verildi(y, '10');
+      await say(y.id, 9);
+      const [ya] = await dagit(y.id, [5, 4]) as [number, number];
+      await basla(ya); await sayimYaz(ya, 3); await sayimYaz(ya, 1, 'hurda');
+      assert.deepEqual([Object.values(await stok(k.ham)), await pay(a, k.ham)], [Object.values(await stok(y.ham)), await pay(ya, y.ham)]);
       await bitir(a);
       await basla(b); await sayimYaz(b, 2); await sayimYaz(b, 1, 'hurda'); await bitir(b);
       await say(a, 4); await say(b, 3);

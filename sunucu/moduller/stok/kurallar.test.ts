@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
+import { enAzGeriPayi, mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -2406,6 +2406,13 @@ describe('hurdaliIhtiyac (5112): önceki hurda sonraki adımın birimiyle', () =
   });
 });
 
+test('5163, 5165: geri verilen, kayıtlı hareketin kalan sayının isteyebileceğini aşan kadarından az olmaz', () => {
+  assert.equal(enAzGeriPayi(5000n, 5000n, 0n), 5000n, 'geri alınan hurdanın kendi çıkışı');
+  assert.equal(enAzGeriPayi(5000n, 10_000n, 5000n), 5000n, 'kalan sağlamdan fazla parça');
+  assert.equal(enAzGeriPayi(5000n, 7000n, 5000n), 2000n, 'bir kısmı elle verilenden');
+  assert.equal(enAzGeriPayi(5000n, 5000n, 10_000n), 0n, 'elle verilenin payı dönmez');
+  assert.equal(enAzGeriPayi(1667n, 3334n, 3333n), 0n, 'yuvarlama');
+});
 describe('5152 üst işin parçasından fazla sayılanın geri alınması', () => {
   test('geri verilen, çekilenin kalan sayımın gerektirdiğini aşan kadarıdır', () => {
     assert.equal(mirasGeriPayi(2000n, 12_000n, 12_000n), 0n, 'düşülmemiş fazla');

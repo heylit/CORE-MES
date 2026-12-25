@@ -129,7 +129,8 @@ describe('istasyondan ayrılmış parça (4883; gerçek PostgreSQL)', () => {
       assert.deepEqual(await eldeki(e), { hurda: [38, 0, 0], kabul: [38, 2, 2], rework: [40, 0, 0] }[ne]);
     });
   }
-  test('K7, K8: hurdaya giden sayılmış parça ayrılmıştır', async () => {
+  test('K7, K8: hurdaya giden sayılmış parça azaltmayı durdurmaz: hurda gelen parçadan düşer, kalanı gelen hâle döner', async () => {
+    const op20Halleri = async (e: Awaited<ReturnType<typeof emirAc>>) => [(await eldeki(e, yer.freze.konum))[1], await hal20(yer.freze.konum)];
     await yeniFreze();
     const e = await emirAc(10);
     await op10(e, 10);
@@ -137,9 +138,15 @@ describe('istasyondan ayrılmış parça (4883; gerçek PostgreSQL)', () => {
     await basla(e.id);
     await say(e.id, 10);
     await say(e.id, 1, 'hurda');
-    await redde(e.id, 10, /^OP 20: 1 adet/u);
     await dus(e.id, 1);
     await dus(e.id, 8);
+    assert.deepEqual(await op20Halleri(e), [8, 1]);
+    await dus(e.id, 1);
+    assert.deepEqual(await op20Halleri(e), [9, 0]);
+    await say(e.id, 9);
+    assert.deepEqual(await op20Halleri(e), [0, 9]);
+    await dus(e.id, 9);
+    assert.deepEqual(await op20Halleri(e), [9, 0], 'dokuz sağlam birden geri alınınca da');
   });
   test('K6, K19: aynı istasyonda sonraki adımda sayılan parça ayrılmıştır; ofis düzeltmesi aynı iletiyi alır', async () => {
     await yeniFreze();
