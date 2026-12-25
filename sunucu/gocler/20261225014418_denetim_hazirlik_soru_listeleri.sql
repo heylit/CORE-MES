@@ -11,7 +11,7 @@ CREATE TABLE denetim_hazirlik_soru_listesi (
   olusturma timestamptz NOT NULL DEFAULT now(),
   surum int NOT NULL DEFAULT 1 CONSTRAINT denetim_hazirlik_soru_listesi_surum CHECK (surum >= 1)
 );
-CREATE UNIQUE INDEX denetim_hazirlik_soru_listesi_ad_tek ON denetim_hazirlik_soru_listesi (lower(btrim(ad)));
+CREATE UNIQUE INDEX denetim_hazirlik_soru_listesi_ad_tek ON denetim_hazirlik_soru_listesi (lower(translate(btrim(ad), 'IİıŞĞÜÖÇ', 'iiişğüöç')));
 CREATE TRIGGER denetim_hazirlik_soru_listesi_degisiklik AFTER INSERT OR UPDATE OR DELETE ON denetim_hazirlik_soru_listesi
   FOR EACH ROW EXECUTE FUNCTION denetim_degisiklik_yaz('id', 'surum', 'olusturan_id', 'olusturma');
 

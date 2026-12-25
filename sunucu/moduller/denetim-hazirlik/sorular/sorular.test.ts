@@ -146,10 +146,12 @@ describe('denetim soru listeleri (gerçek PostgreSQL)', () => {
     assert.equal(liste(await oku(`/${String(l.id)}`)).surum, l.surum);
   });
 
-  test('ad tekildir (büyük küçük harf ve boşluk fark etmez); düzenleme ad, departman ve kullanımı değiştirir', async () => {
+  test('ad tekildir (büyük küçük harf, Türkçe i ve boşluk fark etmez); düzenleme ad, departman ve kullanımı değiştirir', async () => {
     const l = await ac('Tekil liste');
-    const ayni = await yaz('', { ad: '  TEKIL LISTE ', departmanNo: null });
-    assert.deepEqual([ayni.statusCode, /Bu adda bir soru listesi var/.test(ayni.body)], [409, true]);
+    for (const ad of ['  TEKIL LISTE ', 'TEKİL LİSTE']) {
+      const ayni = await yaz('', { ad, departmanNo: null });
+      assert.deepEqual([ayni.statusCode, /Bu adda bir soru listesi var/.test(ayni.body)], [409, true], ad);
+    }
     const d = liste(await yaz(`/${String(l.id)}/duzenle`, { ad: 'Yeni ad', departmanNo: null, aktif: false, surum: l.surum }));
     assert.deepEqual([d.ad, d.departman, d.aktif], ['Yeni ad', null, false]);
     assert.equal((await yaz(`/${String(l.id)}/duzenle`, { ad: 'Eski sürümle', departmanNo: null, aktif: true, surum: l.surum })).statusCode, 409);
