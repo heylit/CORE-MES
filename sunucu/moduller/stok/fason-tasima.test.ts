@@ -172,4 +172,40 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
       await denge();
     });
   }
+  test('kapsam: kişinin iş merkezi dışındaki istasyondan alınamaz, ekran da öyle gösterir', async () => {
+    const alan = await alanAc();
+    const e = await uretilen({ firma: await firma() }, 7, 0);
+    const baska = await ekle("INSERT INTO is_merkezi (kod, ad) VALUES ('ORNT4', 'ORN') RETURNING id");
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kisiler.get('operator'), baska]);
+    await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1', [kisiler.get('operator')]);
+    try {
+      assert.deepEqual((await oku(e, 'operator')).kaynaklar.map((k) => [k.kalan, k.alinir]), [[7, false]]);
+      assert.equal((await tasi(e, alan, 3, 7, 'operator')).durum, 403);
+      assert.deepEqual((await oku(e)).kaynaklar.map((k) => k.alinir), [true]);
+    } finally { await o().sahip.sorgu('DELETE FROM kisi_is_merkezi WHERE kisi_id = $1', [kisiler.get('operator')]); }
+    await denge();
+  });
+  for (const nasil of ['içeriye', 'silinir'] as const) test('ortak lotta fasonu kalkan ' + nasil, async () => {
+    const alan = await alanAc();
+    const e = await uretilen({ firma: await firma() }, 7, 0);
+    assert.equal((await tasi(e, alan, 5, 7)).durum, 200);
+    if (nasil === 'içeriye') { const ic = await istasyon('talasli');
+      await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firma_id = NULL, makine_id = $2, istasyon_id = $3, ayar_suresi_dk = 0, birim_sure_dk = 1, termin_gun = NULL WHERE id = $1', [e.op20, ic.makine, ic.id]);
+    } else await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
+    assert.deepEqual((await bolum(alan)).fasona, [[5 * e.birim, null, false, true]]);
+    const geri = await istek('yonetici', 'POST', '/stok/teslimler/gonder', { malzemeId: e.malzeme, miktar: String(2 * e.birim), statuId: e.statu, partiId: e.parti, kaynak: { konumId: alan }, hedef: { konumId: e.ist.konum }, uretimEmriId: e.id, birak: true, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+    assert.equal(geri.durum, 200, JSON.stringify(geri.govde));
+    assert.deepEqual((await bolum(alan)).fasona, [[3 * e.birim, null, false, true]]);
+    await denge();
+  });
+  test('iki alan: alandan alana geçen kapalı parça iki kez sayılmaz', async () => {
+    const [a, b] = [await alanAc(), await alanAc()];
+    const e = await uretilen({ firma: await firma(), rota: 'girdisiz' }, 7, 0);
+    assert.equal((await tasi(e, a, 5, 7)).durum, 200);
+    const g = await istek('yonetici', 'POST', '/stok/teslimler/gonder', { malzemeId: e.malzeme, miktar: '5', statuId: e.statu, partiId: e.parti, kaynak: { konumId: a }, hedef: { konumId: b }, uretimEmriId: e.id, birak: true, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    await o().sahip.sorgu("DELETE FROM uretim_emirleri_is_emri WHERE id = $1 AND durum = 'bekliyor'", [e.op20]);
+    assert.deepEqual([await bolum(a), await bolum(b)], [{ fasona: [], bakiye: 0 }, { fasona: [[5, null, false, true]], bakiye: 5 }]);
+    await assert.rejects(sevk(e, 3), /fasona gidecek/);
+  });
 });
