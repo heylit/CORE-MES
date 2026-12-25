@@ -303,6 +303,15 @@ describe('stok: bölünen işte fazla sayımın eksisi yalnız sayanındır (ger
     assert.deepEqual([await alinan(e.kol), await alinan(e.kardes), await alinan(e.ust)], [[3, 1], [2, 0], [3, 0]]);
     await denge();
   });
+  test('F2: üstün bir parçası reddedilmişken boş parça durur; fazla sayan üst kollarının parçasını almaz', async () => {
+    const { e, ist, l } = await kur();
+    const yonetici = await kisi('yonetici');
+    await tx((db) => kaliteDegistir(db, yonetici.id, { malzemeId: yer.hm, konumId: ist.konum, partiId: l, statuId: statu.get(10)!, uretimEmriId: e.ust.id, kaynak: 'serbest', hedef: 'red', miktar: 1000n, aciklama: 'ORN' }));
+    await ayrilaniKaldir(e.c, '1');
+    await hepsiSay(e, ['ust', 'kol', 'kardes'], { ust: 1 });
+    assert.deepEqual([await alinan(e.ust), await alinan(e.kol), await alinan(e.kardes)], [[3, 1], [3, 0], [2, 0]]);
+    await denge();
+  });
   test('sayımı azaltıp yeniden artıran kol da kardeşi de kendi payını lotuyla alır', async () => {
     const { e } = await kur();
     await almadanSay(e.kol, 4);
