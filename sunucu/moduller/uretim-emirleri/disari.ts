@@ -198,7 +198,7 @@ export type SmartesHareketi =
   | { tur: 'durdur'; an: string; durusNedeniId: number };
 export const smartesHareketi = (
   db: Db, kisiId: number, id: number, isEmriId: number, h: SmartesHareketi, kaynakKimligi: number,
-): Promise<{ emir: Emir; olayId?: number; emirBitmisti?: boolean; acikTelafi?: string | null }> => servis.smartesKaynagiyla(db, kaynakKimligi, () => servis.kayitAniyla(db, h.an, async () => {
+): Promise<{ emir: Emir; olayId?: number; emirBitmisti?: boolean; ayirma?: AyirmaSonucu; acikTelafi?: string | null }> => servis.smartesKaynagiyla(db, kaynakKimligi, () => servis.kayitAniyla(db, h.an, async () => {
   switch (h.tur) {
     case 'yeniden-ac': return servis.bitisiGeriAl(db, kisiId, id, isEmriId);
     case 'ayar': return servis.emirAyar(db, kisiId, id, isEmriId);
@@ -1004,7 +1004,9 @@ export type {
 // Dinleyiciler kendini kaydeder; çağrı sayım olayıyla aynı yönde kurulur (modül döngüsü olmaz).
 export { emirAcildiDinle, emirBirlestiDinle, emirBittiDinle, emirBolunduDinle, kolAdimlariDegistiDinle, kolGeriAlindiDinle, emirDagitildiDinle, emirIptalDinle, fasonHareketiDinle, hazirlikTamamlandiDinle, isEmirleriDegistiDinle, isEmriKopyalandiDinle } from './emir-olaylari.ts';
 // Adım bitti (2497): terminalde çalışan iş emri bitince aynı işlemde; dinleyicinin reddi bitirmeyi geri alır.
-export { adimBittiDinle, adimYenidenAcildiDinle, fasonTamamlandiDinle, sayilmisAyrildiDinle } from './emir-olaylari.ts';
+import type { AyirmaSonucu } from './emir-olaylari.ts';
+export type { AyirmaSonucu } from './emir-olaylari.ts';
+export { adimBittiDinle, adimYenidenAcildiDinle, ayirmayiGeriVerenKaydet, fasonTamamlandiDinle, sayilmisAyrildiDinle } from './emir-olaylari.ts';
 // 4410: fason gidişinin ters kaydı; stok, sevkiyat ve plan aynı işlemde yansıtır, reddi düzeltmeyi geri alır.
 export { fasonGidisiDuzeltildiDinle } from './emir-olaylari.ts';
 export type { FasonGidisiDuzeltildiDinleyicisi, FasonGidisiDuzeltildiOlayi } from './emir-olaylari.ts';

@@ -11,6 +11,7 @@ import type {
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
+import type { AyirmaSonucu } from './emir-olaylari.ts';
 
 // Adım Durumu okuması (2893-5 a): kendi sayfası olan okuma; emri gören de okur. Ortak Dosyalar fotoğraf grubu da bununla süzer.
 export const ADIM_DURUMU_OKUMA_ISLEMLERI = [...ADIMLI_OKUMA_ISLEMLERI, 'sayfa.adim-durumu'] as const;
@@ -144,7 +145,12 @@ export const GERI_AL_BITMEDI = 'Bu adım bitmiş değil; geri alınacak bir biti
 export const GERI_AL_KAPANIS_ONAYLI = 'Emrin kapanışında onay var; önce kapanış geri açılır ya da onay geri çekilir.';
 export const GERI_AL_ELLE_KAPANDI = 'Emir planlamadan kapatıldı; adım yeniden açılmaz.';
 export const geriAlKontrolBitti = (opNo: number): string => `Emrin kontrol adımı (OP ${opNo}) bitti; yeni parça kontrolden geçemez, adım yeniden açılmaz.`;
-export const GERI_AL_AYIRMA_KALKTI = 'Emir yeniden açıldı. Malzeme ayırması emir bitince kalkmıştı; gerekiyorsa malzemeyi yeniden isteyin.';
+// 5098: bitişte kalkan malzeme ayırması boşta duran kadar geri gelir.
+export const GERI_AL_AYIRMA: Record<AyirmaSonucu, string> = {
+  yok: 'Emir yeniden açıldı.',
+  tam: 'Emir yeniden açıldı; malzeme ayırması geri geldi.',
+  eksik: 'Emir yeniden açıldı. Malzeme ayırmasının tamamı geri gelmedi, arada başka işe gitti; gerekiyorsa malzemeyi yeniden isteyin.',
+};
 export const GERI_AL_EMIR_KAPALI = 'İptal edilmiş ya da arşivdeki emrin adımı yeniden açılmaz.';
 export const GERI_AL_TERMINALDEN_DEGIL = 'Bu adım terminalden bitirilmedi; yeniden açılmaz.';
 export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hedef} adet) tamamladı; devam edilecek eksik yok.`;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { AdimYonetimi } from '../uretim-emirleri/disari.ts';
 import { devirSiniri, esitlemedenOnceMi, hareketKapanmasi, kapanmaNedeni, ortakPay } from './devralma-kurallar.ts';
+import { yenidenAcilmaMetni } from './kurallar.ts';
 
 const y = (ek: Partial<AdimYonetimi> = {}): AdimYonetimi => ({ devralindi: true, sayim: 'al', sinir: null, esitlemeAni: null, sahip: 'acik', durakladi: false, ...ek });
 const an = (g: number) => new Date(Date.UTC(2030, 0, g));
@@ -28,4 +29,12 @@ describe('4850 devralınan emirde SmartES kaydı', () => {
   test('ortak pay yalnız aynı yönde', () => {
     assert.deepEqual([ortakPay(7, 10), ortakPay(-3, -2), ortakPay(3, -2), ortakPay(0, 5)], [7, -2, 0, 0]);
   });
+});
+
+test('SmartES biten işi açınca metin: emir bitmişse yazılır, malzeme cümlesi yalnız ayırma eksik geldiyse eklenir (5098)', () => {
+  assert.equal(yenidenAcilmaMetni(false, null), null);
+  for (const a of ['yok', 'tam'] as const) assert.equal(yenidenAcilmaMetni(true, null, a), 'Emir bitmişti, SmartES üretimi sürdürüyor.');
+  const eksik = yenidenAcilmaMetni(true, 'ORN-T1', 'eksik')!;
+  assert.match(eksik, /tamamı geri gelmedi/);
+  assert.match(eksik, /Telafi emri ORN-T1 açık/);
 });
