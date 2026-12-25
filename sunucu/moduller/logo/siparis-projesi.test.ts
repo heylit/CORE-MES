@@ -18,7 +18,7 @@ import { kopruIstemcisiKur } from './kopru.ts';
 import type { KopruIstemcisi } from './kopru.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
-import { SATIS_PROJE_BEKLEME_MS } from './kurallar.ts';
+import { PROJE_CEVAPSIZ_MS, SATIS_PROJE_BEKLEME_MS, belgeProjeNotu } from './kurallar.ts';
 import { belgeRozetleri, satisTuru, yeniSurecBellegi } from './servis.ts';
 import type { SatisKaynagi, SatisTurOrtami, TxAcan } from './servis.ts';
 import { SIPARIS_PROJESI_RET_BEKLEMESI_MS, TEKLIF_PROJESI_KAPALI, TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS, teklifProjesiTuru } from './teklif-projesi.ts';
@@ -364,9 +364,12 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
     const s = await siparis();
     await gonder(392, KURULUM_YOK);
     assert.deepEqual(await not(s.siparisId), [['logoda', { metin: `Projesi (${s.projeKodu}) Logo'da henüz yok; açılınca kodu buraya kendiliğinden yazılır.`, sorun: false }]]);
-    await ayar('logo.proje-gonderimi', false);
-    try { assert.deepEqual(await not(s.siparisId), [['logoda', undefined]]); } finally { await ayar('logo.proje-gonderimi', true); }
+    for (const a of ['logo.proje-gonderimi', 'logo.satis-gonderimi']) {
+      await ayar(a, false);
+      try { assert.deepEqual(await not(s.siparisId), [['logoda', undefined]]); } finally { await ayar(a, true); }
+    }
     await projeLogoda(s.projeId);
+    assert.deepEqual(await not(s.siparisId), [['logoda', { metin: `Proje kodu (${s.projeKodu}) Logo'ya birazdan yazılır.`, sorun: false }]]);
     const ref = (await sira(s.sira)).ref!;
     sahte.sevkliSiparisler.add(ref);
     await projeTuru(393);
@@ -382,6 +385,44 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
     const [[, kayip]] = await not(k.siparisId) as [[string, { metin: string; sorun: boolean }]];
     assert.match(kayip.metin, /cevap gelmedi/);
     assert.equal(kayip.sorun, true);
+  });
+
+  test('SP-19 rozet: Logo\'da kapanmış siparişte bekleme notu yok; yarım kalan gönderim süresi dolunca uyarır, yeniden denemede eski neden görünmez', async () => {
+    const not = async (id: number, z: Date) => (await ortam.vt.tx((db) => belgeRozetleri(db, 'satis-siparisi', [id], z))).durumlar[0]?.projeNotu;
+    const s = await siparis();
+    await gonder(2000, KURULUM_YOK);
+    const satir = (kapali: boolean) => JSON.stringify([{ ref: 1, kod: 'SP-00001', miktar: '3', sevkEdilen: '0', kapali, iptal: false, onayDurumu: 4 }]);
+    await ortam.sahip.sorgu(
+      `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, durum, core_id, core_no, ilk_gorulme, son_deneme, logo_durumu, logo_satir_durumlari, logo_durum_okuma)
+       SELECT 'satis-siparisi', 1, 1, logo_kayit_no::int, $2, '2026-01-19', 'bagli', $1, $2, $3, $3, 4, $4::jsonb, $3 FROM siparisler_logo_gonderim WHERE id = $5`,
+      [s.siparisId, s.no, sonra(2000), satir(false), s.sira]);
+    assert.match((await not(s.siparisId, sonra(2001)))?.metin ?? '', /henüz yok/);
+    await ortam.sahip.sorgu('UPDATE logo_ayna SET logo_satir_durumlari = $2::jsonb WHERE core_id = $1', [s.siparisId, satir(true)]);
+    assert.equal(await not(s.siparisId, sonra(2001)), undefined);
+    await ortam.sahip.sorgu('DELETE FROM logo_ayna WHERE core_id = $1', [s.siparisId]);
+    // Ret almış siparişin ikinci denemesi: sunucu istek sürerken kapanır, sonuç yazılmaz.
+    await projeLogoda(s.projeId);
+    const ref = (await sira(s.sira)).ref!;
+    sahte.sevkliSiparisler.add(ref);
+    await projeTuru(2002);
+    assert.match((await not(s.siparisId, sonra(2003)))?.metin ?? '', /yazılamadı/);
+    const tekrar = new Date(sonra(2002).getTime() + SIPARIS_PROJESI_RET_BEKLEMESI_MS);
+    const alinan = await ortam.vt.tx((db) => logoyaGidecekProjeler(db, 'siparis', tekrar, (a) => Promise.resolve(a.map((x) => ({ ...x, kod: s.projeKodu }))), 20));
+    assert.ok(alinan.some((x) => x.id === s.sira));
+    assert.deepEqual(await not(s.siparisId, tekrar), { metin: `Proje kodu (${s.projeKodu}) Logo'ya yazılıyor.`, sorun: false });
+    const eski = await not(s.siparisId, new Date(tekrar.getTime() + PROJE_CEVAPSIZ_MS));
+    assert.match(eski?.metin ?? '', /cevap gelmedi/);
+    assert.equal(eski?.sorun, true);
+  });
+
+  test('SP-20 not kuralı: iptal, silinmiş ve kapanmış belgede bekleme sözü yok; sevki başlamışta elle yazılacağı söylenir', () => {
+    const p = { kod: 'ORN-P', projeLogoda: false, bilinen: null, gonderiliyor: null, hata: null, sonIstek: null };
+    for (const hal of ['iptal', 'yok', 'kapandi'] as const) {
+      assert.equal(belgeProjeNotu({ ...p, hal }, SIMDI), null);
+      assert.equal(belgeProjeNotu({ ...p, hal, projeLogoda: true, hata: 'ORN ret' }, SIMDI)?.sorun, true);
+    }
+    assert.match(belgeProjeNotu({ ...p, hal: 'kismi' }, SIMDI)?.metin ?? '', /Logo'da elle yazın/);
+    for (const hal of [null, 'acik', 'sevk-edilemez'] as const) assert.match(belgeProjeNotu({ ...p, hal }, SIMDI)?.metin ?? '', /kendiliğinden yazılır/);
   });
 
   // Son test: sırası geri alınan sipariş kuyrukta kalır (giden kaydını elle bağ kaldırma siler).

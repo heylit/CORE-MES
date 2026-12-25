@@ -6,6 +6,9 @@
 /* Tabloda rozet ve neden sarılır (neden en çok iki satır, tam metin ipucunda): Logo sütunu dar kalsın, tablo kart kipine düşmesin. */
 .tc-tablo-kap:not([data-kip="kart"]) .tc-logo-rozet-hucre .tc-rozet { white-space: normal; }
 .tc-tablo-kap:not([data-kip="kart"]) .tc-logo-rozet-neden { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* 5126: ayrıntıda proje notu kendi satırında. */
+.tc-logo-rozet-not { display: block; }
+.tc-logo-rozet-not:not(:last-child) { margin-block-end: var(--b-1); }
 .tc-logo-rozet-yok { color: var(--muted); }
 /* 3360: "Logo'da ara" penceresi. */
 .tc-logo-ara-form { display: flex; align-items: flex-end; gap: var(--b-2); flex-wrap: wrap; }

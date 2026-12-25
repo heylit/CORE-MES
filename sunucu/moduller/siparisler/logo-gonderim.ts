@@ -198,7 +198,7 @@ export async function logoyaGidecekProjeler(db: Db, tur: 'teklif' | 'siparis', s
   const kodlar = adaylar.length === 0 ? [] : await hedef(adaylar);
   if (kodlar.length === 0) return [];
   const satirlar = await sorgular.logoProjeYazilacaklar(db, tur, simdi, kodlar, sinir);
-  for (const r of satirlar) await sorgular.logoProjeGonderiliyor(db, tur, r.id, r.kod);
+  for (const r of satirlar) await sorgular.logoProjeGonderiliyor(db, tur, r.id, r.kod, simdi);
   return satirlar.map((r) => ({ id: r.id, logoKayitNo: Number(r.logo_kayit_no), no: r.no, kod: r.kod, bilinen: r.bilinen, sonIstek: r.son_istek, hata: r.hata }));
 }
 export const logoProjeDurumlari = (db: Db, tur: 'teklif' | 'siparis', belgeIdler: readonly number[]): Promise<sorgular.LogoProjeDurumu[]> =>

@@ -20,7 +20,7 @@ import type { KopruIstemcisi } from './kopru.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 import { SATIS_PROJE_BEKLEME_MS } from './kurallar.ts';
-import { satisTuru, yeniSurecBellegi } from './servis.ts';
+import { belgeRozetleri, satisTuru, yeniSurecBellegi } from './servis.ts';
 import type { SatisKaynagi, SatisTurOrtami } from './servis.ts';
 import { TEKLIF_PROJESI_KAPALI, TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS, teklifProjesiTuru } from './teklif-projesi.ts';
 
@@ -288,6 +288,17 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
     } finally {
       sahte.logodaOlmayanProjeler.clear();
     }
+  });
+  test('TB-14 rozet: projesi bekleyen teklifte not var, kod yazılınca kalkar (5126)', async () => {
+    sahte.teklifProjeAlani = true;
+    const not = async (id: number) => (await ortam.vt.tx((db) => belgeRozetleri(db, 'teklif', [id], sonra(95)))).durumlar.map((d) => [d.durum, d.projeNotu]);
+    const t = await teklif();
+    await gonder(92, sonra(91));
+    assert.deepEqual(await not(t.teklifId), [['logoda', { metin: `Projesi (${t.projeKodu}) Logo'da henüz yok; açılınca kodu buraya kendiliğinden yazılır.`, sorun: false }]]);
+    await projeLogoda(t.projeId);
+    await teklifProjesiTuru(ortam.vt, kopru(), sonra(93));
+    assert.equal((await sira(t.sira))?.kod, t.projeKodu);
+    assert.deepEqual(await not(t.teklifId), [['logoda', undefined]]);
   });
   test('TB-13 ayırma tur sınırında durur, kalanı sonraki ayırma alır; açık ayırmanın kilitlediği satırı ikinci ayırma almaz (son test: satırlar gönderimde kalır)', async () => {
     const idler = new Set<number>();

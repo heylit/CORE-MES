@@ -24,10 +24,12 @@ export const TEKLIF_PROJESI_KAPALI = 'Logo\'ya teklif ve sipariş proje kodu yaz
 // R2: yardımcıya giden kod proje kodu kuralına uyar (boş değil, en çok PROJE_KODU_EN_COK, denetim karakteri yok).
 const projeKodu = z.string().trim().min(1).max(PROJE_KODU_EN_COK).regex(/^[^\p{Cc}]+$/u);
 
+// Rozetteki not da aynı anahtarlara bakar: yazma kapalıyken "kendiliğinden yazılır" denmez.
+export const projeYazimiAcik = async (db: Db): Promise<boolean> => (await sistemAyariOku(db, 'logo.baglanti')) === true && (await sistemAyariOku(db, 'logo.satis-gonderimi')) === true
+  && (await sistemAyariOku(db, PROJE_AYARI)) === true;
+
 export async function teklifProjesiTuru(vt: TxAcan, kopru: KopruIstemcisi | null, simdi: Date): Promise<IsBekliyor | undefined> {
-  const acik = await vt.tx(async (db) => (await sistemAyariOku(db, 'logo.baglanti')) === true && (await sistemAyariOku(db, 'logo.satis-gonderimi')) === true
-    && (await sistemAyariOku(db, PROJE_AYARI)) === true);
-  if (!acik) return isBekliyor(TEKLIF_PROJESI_KAPALI);
+  if (!(await vt.tx(projeYazimiAcik))) return isBekliyor(TEKLIF_PROJESI_KAPALI);
   if (kopru === null) return isBekliyor('Logo bağlantı bilgileri sunucuda tanımlı değil.');
   for (const tur of ['teklif', 'siparis'] as const) {
     // Ayırma tek transaction'da, sınır ayırmanın içinde (4636 A-1 kalıbı): işaretlenen her satır bu turda gönderilir.
