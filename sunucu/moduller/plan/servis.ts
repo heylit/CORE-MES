@@ -152,7 +152,7 @@ const tarih = (b: Baglam, d: number): Date => new Date(b.simdi + d * DK);
 const gunTarihi = (b: Baglam, i: number): string => tesisGunu(tarih(b, b.gun0 + i * GUN_DK));
 // Teslim günü tesiste biter; UTC gün sonu İstanbul'da ertesi gün 02:59'dur.
 // 1401 a: termin anı günün TERMIN_SAATI'dir (motorla aynı tanım).
-const gunSonu = (gun: string): number => tesisGunBasi(gun) + terminDakikasi() * DK;
+export const gunSonu = (gun: string): number => tesisGunBasi(gun) + terminDakikasi() * DK;
 const teslimDk = (b: Pick<Baglam, 'simdi'>, teslim: string | null): number | null => (teslim ? (gunSonu(teslim) - b.simdi) / DK : null);
 
 // Kaynaklar istasyonlar ve kişiler modüllerinin verisidir; kişinin istasyonu istasyonlar'dan. Pasif istasyondaki, arızalı ya da bakımdaki

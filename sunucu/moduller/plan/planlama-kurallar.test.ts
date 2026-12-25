@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, farkYerleri, saatiDegisenler, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, yakinsamadiUyarisi, kaymaNedeni, planAni,
+  ayarCevir, canliSaatFarki, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, farkYerleri, saatiDegisenler, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, yakinsamadiUyarisi, kaymaNedeni, planAni,
   taslaktanCalismaya,
 } from './planlama-kurallar.ts';
 
@@ -361,5 +361,51 @@ describe('planlama kuralları: sıraya aykırı adımın kaynağı (3793 3a)', (
   });
   test('15 dk ve altındaki fark kayma sayılmaz; kayma yoksa ihlal Kokpit planındadır (null)', () => {
     assert.equal(kaymaNedeni(20, [{ opNo: 10, kokpit: 0, canli: { kaynak: 'makine:1', baslangic: 15 * DK } }, { opNo: 20, kokpit: 60 * DK, canli: null }], [sahada]), null);
+  });
+});
+
+describe('planlama kuralları: canlıda ayrılan saat ve gecikme hükmü (5184)', () => {
+  const GUN = '2026-10-19', an = (saat: number) => Date.parse(`${GUN}T00:00:00+03:00`) + saat * 3_600_000;
+  const is = (anahtar: string, S: number, C: number, k = anahtar): Parameters<typeof canliSaatFarki>[0][number] => ({ k, anahtar, kaynak: { tur: 'makine', id: 1 }, S, C });
+  const yer = (S: number, C: number) => ({ baslangic: an(S), bitis: an(C) });
+  const emirler = new Map([['A|10', 10], ['A|20', 20], ['B|10', 10], ['C|10', 10]].map(([k, opNo]) => [k as string,
+    { emirNo: (k as string).slice(0, 1), opNo: opNo as number, termin: GUN, terminSonu: an(24) }]));
+  const fark = (isler: Parameters<typeof canliSaatFarki>[0], yazilan: Record<string, ReturnType<typeof yer>>, atlanan: string[] = []) =>
+    canliSaatFarki(isler, new Map(Object.entries(yazilan)), GUN, new Set(atlanan), emirler);
+
+  test('15 dakikayı aşan ayrılma listelenir, 15 dakika listelenmez; yalnız bitişi ayrılan iş de listelenir', () => {
+    const f = fark([is('A|10', 8, 10), is('B|10', 8, 10), is('C|10', 8, 10)], { 'A|10': yer(8.25, 10.25), 'B|10': yer(8.3, 10), 'C|10': yer(8, 9) });
+    assert.deepEqual(f.isler.map((x) => x.emirNo), ['C', 'B']);
+    assert.deepEqual(f.isler[0]!.canli, { baslangic: new Date(an(8)).toISOString(), bitis: new Date(an(9)).toISOString() });
+    assert.deepEqual(f.emirler, []);
+  });
+  test('hüküm emrin son bitişinden okunur: geciken önce, artık gecikmeyen sonra; ara adımın kayması hükmü değiştirmez', () => {
+    const f = fark([is('A|10', 8, 10), is('A|20', 10, 23), is('B|10', 8, 30), is('C|10', 8, 23)], { 'A|10': yer(8, 12), 'A|20': yer(12, 24), 'B|10': yer(8, 20), 'C|10': yer(8, 24.5) });
+    assert.deepEqual(f.emirler.map((x) => [x.emirNo, x.gecikir]), [['C', true], ['B', false]]);
+  });
+  test('gün sonuna bir dakikalık yuvarlama hüküm değiştirmez', () => {
+    assert.deepEqual(fark([is('A|10', 8, 24)], { 'A|10': yer(8, 24 + 1 / 60) }), { isler: [], emirler: [] });
+  });
+  test('sahadaki ve itilen iş listelenmez ama emrin hükmüne girer; canlıya yazılamayan işi olan emrin hükmü yoktur', () => {
+    const f = fark([is('A|10', 8, 10), is('A|20', 10, 12), is('B|10', 8, 10)], { 'A|10': yer(8, 30), 'B|10': yer(8, 30) }, ['A|10', 'B|10']);
+    assert.deepEqual(f, { isler: [], emirler: [{ emirNo: 'B', termin: GUN, gecikir: true, kokpit: new Date(an(10)).toISOString(), canli: new Date(an(30)).toISOString() }] });
+  });
+  test('bölünmüş adım tek satırdır: ilk payın başı ile son payın bitişi canlıdaki yerin aralığıyla ölçülür', () => {
+    assert.deepEqual(fark([is('A|10', 8, 10, 'A#1'), is('A|10', 9, 14, 'A#2')], { 'A|10': yer(8, 14) }).isler, []);
+  });
+  test('termini olmayan emir hüküm almaz; plandan çıkmış iş ve canlıda yeri olmayacak iş saat farkı sayılmaz', () => {
+    const terminsiz = new Map([['A|10', { emirNo: 'A', opNo: 10, termin: null, terminSonu: null }]]);
+    const f = canliSaatFarki([is('A|10', 8, 10), is('B|10', 8, 10)], new Map([['A|10', yer(8, 90)], ['C|10', yer(50, 60)]]), GUN, new Set(), terminsiz);
+    assert.deepEqual([f.isler.map((x) => x.emirNo), f.emirler], [['A'], []]);
+  });
+  test('terminin son dakikası zamanında, ertesi gün başlayınca geç', () => {
+    const hukum = (C: number) => fark([is('A|10', 8, 10)], { 'A|10': yer(8, C) }).emirler.map((x) => x.gecikir);
+    assert.deepEqual([hukum(24 - 1 / 60), hukum(24), hukum(24 + 2 / 60)], [[], [], [true]]);
+  });
+  test('son işi fason olan emirde hüküm dönüşe göredir: son yazılan iş ne kadar kayarsa dönüş o kadar kayar', () => {
+    const f = (canli: number, donus: number) => canliSaatFarki([is('A|10', 8, 10)], new Map([['A|10', yer(8, canli)]]), GUN, new Set(), emirler, new Map([['A', an(donus)]])).emirler;
+    assert.deepEqual(f(14, 22), [{ emirNo: 'A', termin: GUN, gecikir: true, kokpit: new Date(an(22)).toISOString(), canli: new Date(an(26)).toISOString() }]);
+    assert.deepEqual(f(14, 30), [], 'fason yüzünden iki yerde de geç');
+    assert.deepEqual(f(25, 9).map((x) => x.canli), [new Date(an(25)).toISOString()], 'sonra gelen iş varsa fason sayılmaz');
   });
 });

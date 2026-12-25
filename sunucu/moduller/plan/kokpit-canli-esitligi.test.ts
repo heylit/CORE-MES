@@ -101,6 +101,42 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
     });
   }
 
+  test('5184: önizleme canlıda ayrı saatte olacak işi ve termini aşacak emri söyler; saatler canlıya yazılanla aynıdır, ayrılan yoksa susar', async () => {
+    await temizle();
+    const s = ortamAl().sahip;
+    const gecesi = await s.sorgu<{ is_merkezi_id: number; gun: number }>('DELETE FROM vardiya_matrisi WHERE vardiya_id = $1 RETURNING is_merkezi_id, gun', [gece]);
+    try {
+      // İş Kokpit'te en geç sonraki iş günü biter, günde üç saatlik vardiyayla üçüncü iş gününden önce bitmez.
+      const isGunu = [1, 2, 3].map((n) => new Date(Date.now() + 3 * 3_600_000 + n * 86_400_000)).find((x) => x.getUTCDay() % 6 !== 0)!.toISOString().slice(0, 10);
+      const [emir] = await isEmirleriAc([yeniAdim({ kaynak: ist('D'), ayarSuresiDk: 0, birimSureDk: 9 })], 60, isGunu) as [number];
+      const surum = await planla();
+      const onizle = async () => {
+        const r = await tamam<GondermeOnizlemesiSonucu>(c.planlama, 'POST', '/plan/planlama-calismasi/gonderme-onizlemesi', govde({ calismaSurumu: surum }));
+        assert.ok('ihlaller' in r, 'çatışma yok');
+        return r.saatFarki;
+      };
+      assert.equal(await onizle(), undefined);
+      const [once] = await kokpit() as [Satir];
+      // Kokpit planı kurulduktan sonra vardiya günde üç saate iner: canlıya alma planı yeni takvimle dizer.
+      await s.sorgu('DELETE FROM vardiya_molasi WHERE vardiya_id = $1', [gunduz]);
+      await s.sorgu("UPDATE vardiya SET bitis = '11:00' WHERE id = $1", [gunduz]);
+      const fark = await onizle();
+      assert.ok(fark);
+      assert.equal(fark.isler.length, 1);
+      assert.equal(Date.parse(fark.isler[0]!.kokpit.bitis), Math.round(once.bitis / 60_000) * 60_000);
+      const { planSurumu } = await tamam<{ planSurumu: number }>(c.planlama, 'GET', '/plan/surum');
+      await tamam(c.planlama, 'POST', CANLIYA, govde({ calismaSurumu: surum }));
+      assert.equal((await istek(c.planlama, 'POST', CANLIYA, govde({ calismaSurumu: surum, planSurumu }))).statusCode, 409, 'canlı değiştikten sonra eski listeyle alınmaz');
+      const y = (await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).yerlesimler.find((x) => x.isEmriId === emir)!;
+      assert.deepEqual(fark.isler[0]!.canli, { baslangic: y.baslangic, bitis: y.bitis });
+      assert.deepEqual(fark.emirler.map((x) => [x.emirNo, x.gecikir, x.termin, x.canli]), [[y.emirNo, true, isGunu, y.bitis]]);
+    } finally {
+      await s.sorgu("UPDATE vardiya SET bitis = '18:00' WHERE id = $1", [gunduz]);
+      await s.sorgu("INSERT INTO vardiya_molasi (vardiya_id, baslangic, bitis) VALUES ($1, '12:00', '13:00') ON CONFLICT DO NOTHING", [gunduz]);
+      for (const x of gecesi) await s.sorgu('INSERT INTO vardiya_matrisi (is_merkezi_id, gun, vardiya_id) VALUES ($1, $2, $3)', [x.is_merkezi_id, x.gun, gece]);
+    }
+  });
+
   test('5183: kişi kuyruğu olan planda da makine işleri Kokpit sırasıyla dağıtılır', async () => {
     await temizle();
     await operatorler([{ vardiya: gunduz, istasyonlar: ['D', 'E'] }, { vardiya: gunduz, istasyonlar: ['EL'] }]);
@@ -319,6 +355,8 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
 
   test('5182: yarım dakikalı sürede canlıya alma, basılan saniyeye bakmaz', async () => {
     await temizle();
+    // Önceki testlerin açtığı kısıtlar iki işin arasına boşluk koyar; o zaman yarım dakikalar üst üste gelmez ve test bir şey ölçmez.
+    await kisitlariAc(['personel']);
     await operatorler([{ vardiya: gunduz, istasyonlar: ['D'] }, { vardiya: gunduz, istasyonlar: ['E'] }]);
     await isEmirleriAc([yeniAdim({ kaynak: ist('D'), ayarSuresiDk: 0, birimSureDk: 3.5 })], 1, gun(9), { oncelik: 1 });
     await isEmirleriAc([
@@ -326,6 +364,8 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       yeniAdim({ ad: 'ORN işlem 2', kaynak: ist('E'), ayarSuresiDk: 0, birimSureDk: 3.5, bagimlilik: 'akisli', devirAdedi: 1, bilesenler: [] }),
     ], 10, gun(15), { oncelik: 3 });
     const surum = await planla();
+    const bas = (await kokpit()).map((x) => x.baslangic).sort((a, b) => a - b);
+    assert.deepEqual([bas[1]! - bas[0]!, bas[2]! - bas[1]!].map((x) => Math.round(x / 1000)), [210, 210], 'işler arasında boşluk yok');
     const dakika = Math.floor(Date.now() / 60_000) * 60_000 + 60_000;
     for (const saniye of [2, 12, 22, 32, 42, 52]) {
       mock.timers.setTime(dakika + saniye * 1000);

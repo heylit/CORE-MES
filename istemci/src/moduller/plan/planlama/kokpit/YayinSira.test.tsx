@@ -131,6 +131,31 @@ describe('canlıya alma şeridi: gönderme öncesi sıra denetimi (3669)', () =>
     expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(false);
   });
 
+  it('5184: canlıda ayrılan saatler ilk 5 ve "N tane daha", termin durumu değişen emirler hepsiyle yazılır; gönderme açık kalır', async () => {
+    const aralik = (bas: string, bit: string) => ({ baslangic: `2026-10-21T${bas}:00.000Z`, bitis: `2026-10-21T${bit}:00.000Z` });
+    sunucu(veri({ saatFarki: {
+      isler: [10, 20, 30, 40, 50, 60, 70].map((opNo) => ({ emirNo: 'ORN-E-1', opNo, k: null, kokpit: aralik('08:00', '09:00'), canli: opNo === 20 ? { baslangic: '2026-10-22T10:30:00.000Z', bitis: '2026-10-22T11:30:00.000Z' } : aralik('10:30', '11:30') })),
+      emirler: [
+        { emirNo: 'ORN-E-1', termin: '2026-10-21', gecikir: true, kokpit: '2026-10-21T09:00:00.000Z', canli: '2026-10-22T11:30:00.000Z' },
+        { emirNo: 'ORN-E-2', termin: '2026-10-21', gecikir: false, kokpit: '2026-10-22T09:00:00.000Z', canli: '2026-10-21T11:30:00.000Z' },
+      ],
+    } }));
+    sayfayiAc();
+    const kart = await screen.findByRole('status', { name: "Kokpit'ten ayrılan saatler" }, { timeout: 5000 });
+    const [sayi, geciken, kurtulan] = [...document.querySelectorAll<HTMLElement>('.ypn-ozet > li')];
+    expect(sayi!.textContent).toMatch(/^Kokpit'te geciken sipariş \d/);
+    expect([geciken!.dataset['d'], kurtulan!.dataset['d']]).toEqual(['uyari', undefined]);
+    expect(geciken!.textContent).toMatch(/^Canlıda 1 emir gecikirORN-E-1: canlıda .+ biter, Kokpit'te .+ \(termin 21\.10\)$/);
+    expect(kurtulan!.textContent).toMatch(/^Canlıda 1 emir artık gecikmezORN-E-2: /);
+    expect(kart.textContent).toContain("7 iş canlıda Kokpit'tekinden ayrı saatte olur:");
+    expect(within(kart).getAllByRole('listitem')).toHaveLength(5);
+    expect(within(kart).getByText(/^ORN-E-1 OP 10: 21\.10 Çar \d\d:00-\d\d:00, canlıda \d\d:30-\d\d:30$/)).toBeTruthy();
+    expect(within(kart).getByText(/^ORN-E-1 OP 20: 21\.10 Çar \d\d:00-\d\d:00, canlıda 22\.10 Per \d\d:30-\d\d:30$/)).toBeTruthy();
+    fireEvent.click(within(kart).getByRole('button', { name: '2 tane daha' }));
+    expect(within(kart).getAllByRole('listitem')).toHaveLength(7);
+    expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(false);
+  });
+
   it('önizleme alınamazsa gönderme kapalıdır, nedeni yazar; Yeniden dene yeniden sorar', async () => {
     const post = sunucu(new ApiHatasi(500, { kod: 'SUNUCU', mesaj: 'Sunucu hatası.' }));
     sayfayiAc();
