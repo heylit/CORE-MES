@@ -87,6 +87,34 @@ describe('satış siparişinin maliyeti', () => {
     expect(yazi(hesap(c, { bag: { 1: bag('7') } })[0]!)).toEqual(['Fiyat eksik', '1100', '—', '—']);
   });
 
+  // Beklenen sayılar elle hesaplanmıştır. Finansman günde %1; gecikme bedeli yalnız sözleşme cezasıdır.
+  const ORAN = { planAgirlik: { fin: 1, bil: { ceza: 1, fin: 0, kar: 0, sinif: 0, elle: 0 } } };
+  const SURE = { '1.a1': 10, '1.a3': 4 };
+  it('vadeli ve geç emrin kârı: satıştan maliyet, gecikme bedeli, vade ve bekleme gideri düşülür', () => {
+    const c = kur([{ id: '1', C: 80, termin: termin(80, -24), gelir: 100_000, vade: 30, cezaOran: 1 }], ORAN, SURE);
+    // Fason 28'de döner, son adım 76'da başlar: yarı mamul 48 saat bekler.
+    const { ops } = c.plan as unknown as { ops: Record<string, Record<string, unknown>> }; ops['1.a2']!['C'] = 28; ops['1.a3']!['S'] = 76;
+    const [r] = hesap(c, { bag: { 1: bag('7') } }); const m = r!.m;
+    expect(m.kalem).toEqual({ mal: 0, talas: 0, isl: 1400, ayar: 0, gg: 140, mes: 0, fas: 50 }); // 14 saat × 100, 14 × 10, 10 parça × 5
+    expect(m.maliyet).toBeCloseTo(1590);
+    expect(m.gec).toBeCloseTo(1000); // 1 gün × %1 × 100.000
+    expect(m.fin).toBeCloseTo(30_000); // 30 gün × %1 × 100.000
+    expect(m.bek).toBeCloseTo(21); // 2 gün × %1 × (ilk adım 1.000 + fason 50)
+    expect(m.kar).toBeCloseTo(67_389); // 100.000 − 1.590 − 1.000 − 30.000 − 21
+  });
+
+  it('fasonlu ve ek mesaili emirde kalemlerin toplamı maliyettir; geç kalan besleyen gecikme bedeli ve vade gideri eklemez', () => {
+    const isler: Is[] = [{ id: '1', C: 80, termin: termin(80, 0), gelir: 100_000 }, { id: '2', urun: 'U2', C: 40, termin: termin(40, -24), gelir: 1000, vade: 10, cezaOran: 1 }];
+    const mesai = { vardiyalar: [{ id: 'V1', ad: 'V1', bas: '08:00', bit: '16:00' }], mesaiSis: { kisiBazli: false }, ayarlar: { mesaiUcret: 50 }, planTL: { genelGider: 10, mesaiCarpan: 2 } };
+    const c = Object.assign(kur(isler, { ...ORAN, ...mesai }, { ...SURE, '2.b1': 2 }), { ekMesai: [{ m: 'M1', gun: 0, vardiya: 'V1' }] });
+    const [r] = hesap(c, { emirler: { orders: [emir('1'), emir('2', 'ORN-2', { besleme: { ust: '1' } })], opStatus: {} }, bag: { 1: bag('7') } }); const m = r!.m; const k = m.kalem!;
+    expect(r!.x.besleyen).toHaveLength(1);
+    expect(k).toEqual({ mal: 0, talas: 0, isl: 1600, ayar: 0, gg: 160, mes: 800, fas: 50 }); // ek mesai: 8 saat × 50 × 2
+    expect(m.maliyet).toBeCloseTo(2610); expect(k.mal - k.talas + k.isl + k.ayar + k.gg + k.mes + k.fas).toBeCloseTo(m.maliyet!);
+    expect([m.tutar, m.gec, m.fin]).toEqual([100_000, 0, 0]);
+    expect(m.kar).toBeCloseTo(97_389.125); // 100.000 − 2.610 − 2 saatlik bekleme 0,875
+  });
+
   it('biten emir toplamda değildir; hepsi bittiyse "Açık iş yok"', () => {
     const c = kur(IKI, {}, { '1.b1': 10, '2.b1': 4 });
     const k = (biten: string[]): Kurulum => ({ ...BAG, emirler: { orders: [emir('1'), emir('2')], opStatus: Object.fromEntries(biten.map((id) => [`${id}|root|1`, 'tamam'])) } });

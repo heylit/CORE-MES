@@ -218,6 +218,13 @@ describe('Satış siparişleri', () => {
     expect(within(panel).getByText('Bu kârla satış fiyatı').closest('div')?.textContent).toMatch(/TLgenel gider hariç$/);
   }, 20000);
 
+  it('maliyet okuması olmayan Maliyet görünümünü ve eski Termin ve kâr ekranını adresle de açamaz', async () => {
+    for (const adres of ['/plan/siparisler?bakis=maliyet', '/plan/siparisler?eski=denge']) {
+      kur(OKUR, kaynak(), ISLER, PARALI); const { unmount } = ac(adres);
+      expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', undefined, BEKLE)).toBeTruthy(); expect(screen.queryByRole('table')).toBeNull(); unmount();
+    }
+  }, 20000);
+
   it('maliyet okuması olmayanda Maliyet görünümü, menü maddeleri, bölüm ve termin denemesi yoktur', async () => {
     kur(OKUR, kaynak(), ISLER, PARALI); genisYap(); ac('/plan/siparisler'); await sayfa();
     expect(within(screen.getByRole('group', { name: 'Görünüm' })).getAllByRole('button').map((x) => x.textContent)).toEqual(['Liste', 'Takvim']);
