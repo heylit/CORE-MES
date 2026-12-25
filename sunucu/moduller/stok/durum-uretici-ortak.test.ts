@@ -189,7 +189,8 @@ export function durumUreticiOrtami(ad: string) {
       && (!bekleyenKol(e, a.asil, true) || (a.tip === 'rota' && g.rota === 'duz' && !g.fason && ardil(a.asil) !== null && !bekleyenKol(e, a.asil)));
     const fasonBiter = (e: MEmir, a: MAdim): boolean => a.fason && hazir(e, a) && a.donen > 0 && a.donen === a.giden && kalan(e, a) === 0 && !bekleyenKol(e, a.asil, true);
     // Bütün parçası rework'te hurda olan tekrar adımı boş kalır; açılıp kapatılır ki kolun parçası ilerlesin.
-    const bosAdim = (e: MEmir, a: MAdim): boolean => a.tip === 'tekrar' && a.durum === 'bekliyor' && !a.fason && hazir(e, a) && !calisan(e) && giren(e, a) === 0 && a.sira < 1e6 && (e.birlesme !== null || [...e.katilan.values()].some((n) => n > 0));
+    // Kalanı partilere dağıtılan adım da boş kalır: işin tek parçasını katılan kol getirmiştir (kart 5192).
+    const bosAdim = (e: MEmir, a: MAdim): boolean => a.durum === 'bekliyor' && !a.fason && hazir(e, a) && !calisan(e) && (a.tip === 'tekrar' ? giren(e, a) === 0 : a.tip === 'rota' && a.cikan > 0 && kalan(e, a) === 0) && a.sira < 1e6 && (e.birlesme !== null || [...e.katilan.values()].some((n) => n > 0));
     const calisan = (e: MEmir): MAdim | undefined => e.adimlar.find((a) => a.durum === 'calisiyor');
     const hepsi = (): [MEmir, MAdim][] => [...emirler.values()].flatMap((e) => e.adimlar.map((a): [MEmir, MAdim] => [e, a]));
     // Sayılabilir adım: çalışan ya da başlatılabilir (emirde başka çalışan yok).
@@ -384,7 +385,7 @@ export function durumUreticiOrtami(ad: string) {
         case 'bitir': {
           const y = al([...sayilabilir().filter(([e, a]) => biter(e, a)), ...hepsi().filter(([e, a]) => fasonBiter(e, a) || bosAdim(e, a))]); if (!y) return null;
           if (y[1].fason) { islem = 'fasonTamamla'; iz.push(`${ad(...y)}: fason tamamla`); await tamam(t.istek('yonetici', 'POST', `/adimli-emirler/${y[0].id}/is-emirleri/${y[1].ie}/fason-tamamla`)); await esitle(); return ''; }
-          islem = `bitir ${y[1].tip}`; iz.push(`${ad(...y)}: bitir`); if (y[1].durum === 'bekliyor') yumusak('K4', 'parçası kalmayan tekrar adımı kendiliğinden kapanmıyor', ad(...y));
+          islem = `bitir ${y[1].tip}`; iz.push(`${ad(...y)}: bitir`); if (y[1].durum === 'bekliyor' && y[1].tip === 'tekrar') yumusak('K4', 'parçası kalmayan tekrar adımı kendiliğinden kapanmıyor', ad(...y));
           await baslat(...y); await kapat(...y); await esitle(); return '';
         }
         case 'azalt': {

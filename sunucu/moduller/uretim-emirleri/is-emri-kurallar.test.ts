@@ -303,6 +303,9 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(dagitimIhlali(calisan, 1, [50, 50]), 'Partilerin toplamı 70 olmalı; partiler 30 adet fazla.');
     assert.deepEqual(dagitimSonrasiAna(calisan, 1, 70), { adet: 30, ustKayit: false });
     assert.deepEqual(dagitimSonrasiAna(d(), 1, 100), { adet: 0, ustKayit: true });
+    // 5192: katılmış kolun parçası partilere girmez, ana emirde sürer; sağlam getirmeyen kol ana emri açık tutmaz.
+    assert.deepEqual(dagitimSonrasiAna(d({ katilanYapti: 4, katilanGetirdi: 4 }), 1, 96), { adet: 4, ustKayit: false });
+    assert.deepEqual(dagitimSonrasiAna(d({ katilanYapti: 4, katilanGetirdi: 0 }), 1, 96), { adet: 4, ustKayit: true });
     assert.equal(dagitimIhlali({ ...calisan, bolunenIslenen: 100 }, 1, [1, 1]), 'Partilerin toplamı 0 olmalı; partiler 2 adet fazla.', 'hepsi sayıldıysa dağıtılacak yok');
     assert.match(UST_KAYIT_ISLEM, /partilerden birinde/);
   });

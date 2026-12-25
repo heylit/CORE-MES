@@ -289,6 +289,23 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
     assert.deepEqual((await emirler(satir)).filter((x) => x.id !== ana.id).map((x) => [x.tur, x.adet]), [['fai', 5], ['fai', 5]]);
   });
 
+  test('5192: planlı kolun getirdiği parça ana emirdeyse bütün partiler farklı rotalı olsa da ana emir iptal olmaz', async () => {
+    const { urun } = await ikiRotaliUrun();
+    const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
+    const ana = (await emirler(satir))[0]!;
+    const sonOp = (await o().sahip.tek<{ op: number }>('SELECT max(op_no) AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [ana.id]))!.op;
+    const b = await bol(ana.id, { adet: 2, surum: ana.surum, birlesmeOpNo: sonOp });
+    assert.equal(b.statusCode, 200, b.body);
+    const kol = b.json<{ altEmirId: number }>().altEmirId;
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 2 WHERE uretim_emri_id = $1", [kol]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [kol, ana.id]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET adet = adet + 2 WHERE id = $1', [ana.id]);
+    const r = await dagit(ana.id, (await emir(ana.id)).surum, [{ adet: 5, emirTuru: 'fai' }, { adet: 3, emirTuru: 'fai' }]);
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual([r.json<Dagitim>().ayriEmirIdleri.length, r.json<Dagitim>().anaIptal], [2, false]);
+    assert.deepEqual([(await emir(ana.id)).adet, await ustKayit(ana.id)], [2, { ust: false, durum: 'taslak' }]);
+  });
+
   test('4282: rezerveli emirde farklı rotalı parti reddedilir, önündeki Seri parti de açılmaz; aynı rotalı partilere ayrılan paylaşılır', async () => {
     const { urun } = await ikiRotaliUrun();
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
