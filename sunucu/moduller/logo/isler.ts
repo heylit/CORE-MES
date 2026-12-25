@@ -11,7 +11,7 @@ import {
   talepLogoyaGonderilmeyecek,
 } from '../satin-alma/disari.ts';
 import {
-  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek, teklifProjeBeklemesi, teklifLogoProjeKodu,
+  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek, teklifProjeBeklemesi, teklifLogoProjeKodu, siparisProjeBeklemesi, siparisLogoProjeKodu,
 } from '../siparisler/disari.ts';
 import { emirlerinMalzemeFisleri, logoIcinMalzemeFisleri, malzemeFisiDegisiklikleri } from '../stok/disari.ts';
 import { emirlerinProjeleri } from '../uretim-emirleri/disari.ts';
@@ -255,6 +255,8 @@ export const isler = [
     teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
     siparisGidecekler: logoyaGidecekSatisSiparisleri,
     siparisSonucu: satisSiparisiLogoSonucu,
+    siparisProjeBeklemesi,
+    siparisProjeKodu: siparisLogoProjeKodu,
   }),
   projeIsi(projeKaynagi),
   malzemeFisiIsi(stokMalzemeFisiKaynagi({ degisiklikler: malzemeFisiDegisiklikleri, fisler: logoIcinMalzemeFisleri, emirFisleri: emirlerinMalzemeFisleri, emirProjeleri: emirlerinProjeleri })),

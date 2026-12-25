@@ -134,7 +134,7 @@ export const PROJE_GONDERILMEZ = 'Proje Logo\'ya gönderilmiyor (Sistem Ayarlar�
 export const PROJE_AKTIF_DEGIL = 'Yalnız aktif proje Logo\'ya açılır.';
 export const PROJE_SIRADA = 'İlk turda Logo\'ya açılır.';
 export const PROJE_DURDU_EKI = 'Proje kartını düzeltip kaydedin; yeniden gider.';
-export const PROJE_KURULUM_DURUMU = 'Logo yardımcısında proje kartı kurulu değil (proje_nesnesi). Proje kodlu belgeler bekler.';
+export const PROJE_KURULUM_DURUMU = 'Logo yardımcısında proje kartı kurulu değil (proje_nesnesi). Satış teklifi ve siparişi projesiz gider, öteki proje kodlu belgeler bekler.';
 
 // Proje kartının "Logo" satırı; yalnız okur. Proje yoksa null. Kurulum beklerken giden kutusundaki son hata eskidir (o anki neden değil).
 export async function projeLogoDurumu(db: Db, projeId: number, kurulum: ProjeKurulumBelgesi | null = null): Promise<LogoProjeDurumuCevabi | null> {
