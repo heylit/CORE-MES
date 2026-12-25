@@ -203,6 +203,37 @@ describe('stok gece defter karşılaştırması (gerçek PostgreSQL)', () => {
     assert.deepEqual(kisa.map((f) => [f.bakiye, f.hareketler.length, f.hareketSayisi]), [['112.000', 1, 2]], 'sınır uygulanır, sayılar kalanı söyler');
   });
 
+  test('T11: lot değiştiren hareket iki lotun dökümünde de yazar; çıkan eksi, en yenisi önce', async () => {
+    const [k, z, kisi] = [await kart(), (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id, kisiler.get('yonetici')];
+    const lot = async (no: string): Promise<number> => (await o().sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1, $2, $3) RETURNING id', [k, no, kisi]))!.id;
+    const [a, b] = [await lot('DNM-A'), await lot('DNM-B')];
+    const yaz = (tur: string, miktar: number, kaynak: number | null, hedefParti: number | null, bakiyeler: readonly [number, number][]): Promise<void> => o().vt.tx(async (db) => {
+      await db.sorgu(
+        `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ($5, pg_current_xact_id(), $2) RETURNING id),
+           h AS (INSERT INTO stok_hareketi (tur, malzeme_id, miktar, kisi_id, kaynak_konum_id, hedef_konum_id, parti_id, parti_secimi, hedef_parti_id, giris_kaynagi)
+             VALUES ($5, $1, $4, $2, $6, $3, $7, 'kisi', $8, CASE WHEN $5 = 'giris' THEN 'mal_kabul' END) RETURNING id)
+         INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [k, kisi, z, miktar, tur, kaynak, a, hedefParti]);
+      for (const [parti, kalan] of bakiyeler) {
+        await db.sorgu(
+          `INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, now())
+           ON CONFLICT (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu) DO UPDATE SET miktar = EXCLUDED.miktar`, [k, z, parti, kalan]);
+      }
+    });
+    await yaz('giris', 10, null, null, [[a, 10]]);
+    await yaz('transfer', 4, z, b, [[a, 6], [b, 4]]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = CASE WHEN parti_id = $2 THEN 1006 ELSE 504 END WHERE malzeme_id = $1', [k, a]);
+    await eskit();
+    assert.equal((await denetle()).durum, 200);
+    const son = (await o().vt.tx((db) => sorgular.sonDefterKarsilastirmasi(db)))!;
+    const dokum = async (hareketSiniri: number) => (await o().vt.tx((db) => sorgular.defterFarkDokumu(db, son.id, 2, hareketSiniri)))
+      .map((f) => [f.lotlu, f.defter, f.hareketSayisi, f.hareketler.map((h) => [h.tur, h.miktar])]);
+    assert.deepEqual(await dokum(5), [
+      [true, '6.000', 2, [['transfer', '-4.000'], ['giris', '10.000']]],
+      [true, '4.000', 1, [['transfer', '4.000']]],
+    ]);
+    assert.deepEqual(await dokum(1), [[true, '6.000', 2, [['transfer', '-4.000']]], [true, '4.000', 1, [['transfer', '4.000']]]], 'sınırda en yeni hareket kalır');
+  });
+
   test('1692 a: karşılaştırma kaydı değiştirilmez ve silinmez', async () => {
     await assert.rejects(o().vt.sorgu('DELETE FROM stok_defter_karsilastirma'), /yalnız ekleme/);
     await assert.rejects(o().vt.sorgu("UPDATE stok_defter_farki SET bakiye = '0'"), /yalnız ekleme/);
