@@ -84,22 +84,25 @@ export async function kullanilabilirRezervler<T extends Rezerv>(db: Db, rezervle
 // üyeden (önce ana emir) düşer. Yoksa kol önündeki kendi parçasını sayamazdı. Düşülen toplam değişmez; karşılayacak üye yoksa kolda kalır.
 async function kendiParcasiDuraniKoru(db: Db, redler: readonly { malzemeId: number; statuId: number; uretimEmriId: number }[], kapali: Map<string, bigint>): Promise<void> {
   const { uyeler, ustleri } = await emirAilesi(db, [...new Set(redler.map((x) => x.uretimEmriId))]);
-  const kollar = redler.filter((x) => ustleri(x.uretimEmriId).length > 0);
-  if (kollar.length === 0) return;
-  const malzemeler = [...new Set(kollar.map((x) => x.malzemeId))];
+  const bolunmus = redler.filter((x) => uyeler.includes(x.uretimEmriId));
+  if (bolunmus.length === 0) return;
+  const malzemeler = [...new Set(bolunmus.map((x) => x.malzemeId))];
+  // Ana emrin adıyla kolların parçası da durur: onda yalnız, red bulunmayan yere kendi adıyla getirilen sayılır.
+  const redYerleri = new Set((await sorgular.kullanilamayanYerler(db, malzemeler)).map((x) => [x.malzemeId, x.statuId, x.konumId].join(':')));
   const hatalilar = new Set((await hataliKolKokleri(db, uyeler)).map((x) => x.emirId));
   const duran = new Map<string, bigint>();
   for (const n of await sorgular.emirlerinSatirNetleri(db, malzemeler, uyeler)) {
-    const [k, m] = [rezervAnahtari(n), binde(n.net)];
-    if (m > 0n && ustleri(n.uretimEmriId).length > 0) duran.set(k, (duran.get(k) ?? 0n) + m);
+    const [k, net, gelen] = [rezervAnahtari(n), binde(n.net), binde(n.gelen)];
+    const m = ustleri(n.uretimEmriId).length > 0 ? net : redYerleri.has([n.malzemeId, n.statuId, n.konumId].join(':')) ? 0n : gelen < net ? gelen : net;
+    if (m > 0n) duran.set(k, (duran.get(k) ?? 0n) + m);
   }
   const ayrilanlar = new Map((await sorgular.rezerveler(db, malzemeler)).filter((r) => uyeler.includes(r.uretimEmriId)).map((r) => [rezervAnahtari(r), binde(r.miktar)]));
   const kendi = (k: string): bigint => { const [a, d] = [ayrilanlar.get(k) ?? 0n, duran.get(k) ?? 0n]; return d < a ? d : a; };
-  for (const x of kollar) {
+  for (const x of bolunmus) {
     const k = rezervAnahtari(x);
     if (hatalilar.has(x.uretimEmriId) || kendi(k) <= 0n) continue;
     let fazla = kapali.get(k)! - ((ayrilanlar.get(k) ?? 0n) - kendi(k));
-    const kok = ustleri(x.uretimEmriId).at(-1)!;
+    const kok = ustleri(x.uretimEmriId).at(-1) ?? x.uretimEmriId;
     const alacaklar = uyeler.filter((e) => e !== x.uretimEmriId && !hatalilar.has(e) && (e === kok || ustleri(e).at(-1) === kok)).sort((a, b) => Number(b === kok) - Number(a === kok) || a - b);
     for (const e of alacaklar) {
       if (fazla <= 0n) break;
