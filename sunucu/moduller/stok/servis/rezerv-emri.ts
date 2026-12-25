@@ -63,9 +63,11 @@ export async function kullanilabilirRezervler<T extends Rezerv>(db: Db, rezervle
   const emirler = [...new Set(statulu.map((r) => r.uretimEmriId))];
   const kollar = await hataliKolKokleri(db, emirler);
   const kokler = new Map(kollar.map((x) => [x.emirId, x.kokEmirId]));
-  const kapali = await sorgular.emirlerinKullanilamayani(db, [...new Set(statulu.map((r) => r.malzemeId))], [...new Set([...emirler, ...kokler.values()])]);
+  // Ailenin öteki üyesinin reddi de okunur: karşıladığı üyenin değil, parçası eksik kalan üyenin ayrılanından düşer.
+  const kapali = await sorgular.emirlerinKullanilamayani(db, [...new Set(statulu.map((r) => r.malzemeId))], null);
   if (kapali.length === 0) return [...rezervler];
   const kapaliAdet = new Map(kapali.map((x) => [rezervAnahtari(x), binde(x.miktar)]));
+  await kendiParcasiDuraniKoru(db, kapali, kapaliAdet);
   const kalan = new Map(rezervler.map((r) => {
     const m = binde(r.miktar) - (r.statuId === null ? 0n : kapaliAdet.get(rezervAnahtari(r)) ?? 0n);
     return [r, m > 0n ? m : 0n] as const;
@@ -76,6 +78,39 @@ export async function kullanilabilirRezervler<T extends Rezerv>(db: Db, rezervle
     const m = kalan.get(r)!;
     return m > 0n ? [{ ...r, miktar: bindenMetin(m) }] : [];
   });
+}
+// 5116: kolun kendi adıyla taşınmış sağlam parçası onun ayrılanını karşılar; adına başka yerde yazılan red ondan değil, ailede sağlamı eksik kalan
+// üyeden (önce ana emir) düşer. Yoksa kol önündeki kendi parçasını sayamazdı. Düşülen toplam değişmez; karşılayacak üye yoksa kolda kalır.
+async function kendiParcasiDuraniKoru(db: Db, redler: readonly { malzemeId: number; statuId: number; uretimEmriId: number }[], kapali: Map<string, bigint>): Promise<void> {
+  const { uyeler, ustleri } = await emirAilesi(db, [...new Set(redler.map((x) => x.uretimEmriId))]);
+  const kollar = redler.filter((x) => ustleri(x.uretimEmriId).length > 0);
+  if (kollar.length === 0) return;
+  const malzemeler = [...new Set(kollar.map((x) => x.malzemeId))];
+  const hatalilar = new Set((await hataliKolKokleri(db, uyeler)).map((x) => x.emirId));
+  const duran = new Map<string, bigint>();
+  for (const n of await sorgular.emirlerinSatirNetleri(db, malzemeler, uyeler)) {
+    const [k, m] = [rezervAnahtari(n), binde(n.net)];
+    if (m > 0n && ustleri(n.uretimEmriId).length > 0) duran.set(k, (duran.get(k) ?? 0n) + m);
+  }
+  const ayrilanlar = new Map((await sorgular.rezerveler(db, malzemeler)).filter((r) => uyeler.includes(r.uretimEmriId)).map((r) => [rezervAnahtari(r), binde(r.miktar)]));
+  const kendi = (k: string): bigint => { const [a, d] = [ayrilanlar.get(k) ?? 0n, duran.get(k) ?? 0n]; return d < a ? d : a; };
+  for (const x of kollar) {
+    const k = rezervAnahtari(x);
+    if (hatalilar.has(x.uretimEmriId) || kendi(k) <= 0n) continue;
+    let fazla = kapali.get(k)! - ((ayrilanlar.get(k) ?? 0n) - kendi(k));
+    const kok = ustleri(x.uretimEmriId).at(-1)!;
+    const alacaklar = uyeler.filter((e) => e !== x.uretimEmriId && !hatalilar.has(e) && (e === kok || ustleri(e).at(-1) === kok)).sort((a, b) => Number(b === kok) - Number(a === kok) || a - b);
+    for (const e of alacaklar) {
+      if (fazla <= 0n) break;
+      const y = rezervAnahtari({ ...x, uretimEmriId: e });
+      const yer = (ayrilanlar.get(y) ?? 0n) - kendi(y) - (kapali.get(y) ?? 0n);
+      const m = yer < fazla ? yer : fazla;
+      if (m <= 0n) continue;
+      kapali.set(y, (kapali.get(y) ?? 0n) + m);
+      kapali.set(k, kapali.get(k)! - m);
+      fazla -= m;
+    }
+  }
 }
 // Hatalı ayrılan parçanın ayrılanı kola geçer, stoktaki hareketi ana emirde kalır. Reddedilmiş lottan ayrılıp karar bekleyen parçanın reddi
 // kolundur: ana emirden değil kolun ayrılanından düşülür. Yoksa ayıklanıp kabul edilen lotun parçası ana emirde eksik, kolda fazla görünür ve

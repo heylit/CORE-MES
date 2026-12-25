@@ -76,17 +76,23 @@ for (const [paket, durumlar] of Object.entries(PAKETLER)) describe(`stok: bölü
 describe('stok: parçası taşınmış kolun reddi (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
   const { alinan, isiKur, istasyon, ret, say, tasi } = ortam('stok_bolunmus_red_tasima');
   for (const d of [
-    { tasinan: 'kardes', tasima: 2, red: 1, sira: ['kol', 'ust', 'b', 'kardes'] }, { tasinan: 'kardes', tasima: 2, red: 1, sira: ['b', 'ust', 'kol', 'kardes'], fazla: 'kol' },
-    { tasinan: 'kardes', tasima: 2, red: 2, sira: ['ust', 'b', 'kol', 'kardes'], fazla: 'ust' }, { tasinan: 'kol', tasima: 2, red: 3, sira: ['kardes', 'b', 'ust'], fazla: 'ust' },
-  ] as const) test(`${d.tasinan} ${d.tasima} taşınır, adına ${d.red} ret; sayım ${d.sira.join(', ')}${'fazla' in d ? `; ${d.fazla} 1 fazla sayar` : ''}`, async () => {
+    { tasinan: 'kardes', red: 1, sira: ['kardes', 'b', 'kol', 'ust'] }, { tasinan: 'kardes', red: 1, sira: ['b', 'kardes', 'kol', 'ust'] }, { tasinan: 'kardes', red: 1, sira: ['kol', 'ust', 'b', 'kardes'] },
+    { tasinan: 'kardes', red: 1, ustRed: 2, sira: ['b', 'kol', 'kardes', 'ust'] },
+    { tasinan: 'kol', red: 4, sira: ['kol', 'b', 'kardes', 'ust'] }, { tasinan: 'kol', red: 4, sira: ['b', 'kardes', 'kol', 'ust'] }, { tasinan: 'kol', red: 4, sira: ['b', 'ust', 'kardes', 'kol'] },
+    { tasinan: 'kol', tasima: 2, red: 4, sira: ['b', 'kardes', 'kol', 'ust'] },
+    { tasinan: 'kardes', red: 1, sira: ['b', 'ust', 'kol', 'kardes'], fazla: 'kol' }, { tasinan: 'kardes', red: 2, sira: ['ust', 'b', 'kol', 'kardes'], fazla: 'ust' },
+  ] as const) test(`${d.tasinan} ${d.tasima ?? PAY[d.tasinan]} taşınır, adına ${d.red} ret${'ustRed' in d ? `, üste ${d.ustRed}` : ''}; sayım ${d.sira.join(', ')}${'fazla' in d ? `; ${d.fazla} 1 fazla sayar` : ''}`, async () => {
     const yeni = await istasyon('talasli');
     const e = await isiKur({ [d.tasinan]: yeni });
-    await tasi(e[d.tasinan], d.tasima, e.ust.kal, yeni);
+    const kalan: Record<Ad, number> = { ...PAY, [d.tasinan]: d.tasima ?? PAY[d.tasinan] };
+    await tasi(e[d.tasinan], kalan[d.tasinan], e.ust.kal, yeni);
     assert.equal(await ret({ ...e[d.tasinan], kal: e.ust.kal }, d.red), String(d.red));
+    const { ustRed } = d;
+    if (ustRed !== undefined) assert.equal(await ret(e.ust, ustRed), String(ustRed));
     for (const ad of d.sira) {
-      await say(e[ad], PAY[ad]);
+      await say(e[ad], kalan[ad]);
       if ('fazla' in d && d.fazla === ad) await assert.rejects(say(e[ad], 1), /yetmiyor|ayrılı/);
     }
-    for (const ad of d.sira) assert.equal(await alinan(e[ad].id), PAY[ad], `${ad} yalnız kendi payını alır`);
+    for (const ad of d.sira) assert.equal(await alinan(e[ad].id), kalan[ad], `${ad} yalnız kendi payını alır`);
   });
 });
