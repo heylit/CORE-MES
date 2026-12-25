@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, bolunmePayi, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -673,12 +673,18 @@ describe('stok kuralları: terminal üretim girişi', () => {
   });
   test('ilk ara adım taşınanı çevirir, öteki girdiyi sarf eder; son adım taşınanı düşer ve ürün girer; tek adımlı rotada hepsi sarf', () => {
     assert.deepEqual(plan({ adet: 4000n, ilkAdim: true, statuId: 10, girdiler: [hm, { malzemeNo: 2, miktar: '0.3333' }] }),
-      { sarflar: [{ malzemeId: 2, statuId: null, miktar: 1334n }], cevirme: { malzemeId: 1, kaynakStatuId: null, hedefStatuId: 10, miktar: 10000n }, giris: null });
+      { sarflar: [{ malzemeId: 2, statuId: null, miktar: 1334n, birim: '0.3333' }], cevirme: { malzemeId: 1, kaynakStatuId: null, hedefStatuId: 10, miktar: 10000n }, giris: null });
     assert.deepEqual(plan({ adet: 2000n, sonAdim: true, oncekiStatuId: 20 }),
       { sarflar: [{ malzemeId: 1, statuId: 20, miktar: 5000n, tasinan: true }], cevirme: null, giris: { malzemeId: null, miktar: 2000n } });
     assert.deepEqual(plan({ ilkAdim: true, sonAdim: true, girdiler: [hm] }),
       { sarflar: [{ malzemeId: 1, statuId: null, miktar: 2500n }], cevirme: null, giris: { malzemeId: null, miktar: 1000n } });
     assert.equal(plan({ statuId: 20, oncekiStatuId: 20 }).cevirme, null, 'statü değişmeyen ara adım (ek adım) çevirmez');
+  });
+  test('5072 yuvarlama payı: iş başına iki binde, yarım parçayı aşmaz; birimi üç haneye sığan ya da bilinmeyen kalemde sıfır', () => {
+    assert.deepEqual([1, 3].map((n) => bolunmePayi('1.6666', n)), [2n, 6n]);
+    assert.equal(bolunmePayi('5/3', 2), 4n);
+    assert.equal(bolunmePayi('0.0041', 5), 2n);
+    assert.deepEqual([bolunmePayi('2.5', 9), bolunmePayi('6/3', 9), bolunmePayi(undefined, 9)], [0n, 0n, 0n]);
   });
   test('çıktılı adım taşınanı düşer ve çıktı kartını girer; sonraki adım çıktıyı statüsüzden alır', () => {
     assert.deepEqual(plan({ adet: 2000n, oncekiStatuId: 20, cikti: 9 }),
