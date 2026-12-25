@@ -71,12 +71,31 @@ export function elleTamamlama(g: { adet: bigint; birim: string; mevcut: bigint; 
   const n = tasinanAdet(g.mevcut + sifirdan(g.olan), Number(g.adet / 1000n), g.birim, g.onceki);
   return sifirdan(adetMiktari(BigInt(n) * 1000n, g.birim, 1, g.onceki) - g.mevcut);
 }
-export const ellePayiKullanildi = (kullananlar: readonly { emirNo: string; miktar: string }[]): string =>
-  `Bu malzeme bölünen işlerin sayımında kullanıldı (${kullananlar.map((k) => `${k.emirNo}: ${k.miktar}`).join(', ')}). Önce o işin sayımını azaltın ya da miktarı kullanılan kadar bırakacak biçimde düzeltin.`;
-// 5024: enCok, bu işlemde geri alınabilecek miktar; adet sayılan malzemede tam sayıya iner.
-export function elleSayimdaKullanildi(g: { kullanilan: bigint; enCok: bigint; birim: string | null; iptal: boolean }): string {
-  const birim = g.birim === null ? '' : ` ${g.birim}`;
-  const enCok = g.birim?.toLocaleLowerCase('tr') === 'adet' ? (sifirdan(g.enCok) / 1000n) * 1000n : sifirdan(g.enCok);
-  const ilk = `Bu malzemenin ${bindenMetin(g.kullanilan)}${birim} kadarı sayımda kullanıldı; ${enCok === 0n ? 'geri alınamaz' : `en çok ${bindenMetin(enCok)}${birim} geri alınabilir`}.`;
+// 5070: bütünüyle dağıtılmış ana işin sayımda kullandığından iptal edilmemiş partilere ve ana işin hurda ve redlerine (kayip) düşen (kalan) ile partilere
+// doğrudan verilip onun yerini tutan (partilerde). Adetler binde. artan: partiye verilip kendi ihtiyacından artan; her parti yalnız kendi
+// payı kadarını karşılar, fazlası öteki partinin eksiğini kapatmaz. Pay yukarı yuvarlanır: partilere bölünen küsurat karşılıksız kalmaz.
+export interface Parti { adet: bigint; iptal: boolean; artan: bigint; altlar: readonly Parti[] }
+export function partilerdeKalan(g: { kullanilan: bigint; kayip: bigint; partiler: readonly Parti[]; tamSayi: boolean }): { kalan: bigint; partilerde: bigint } {
+  const adet = (l: readonly Parti[], hepsi: boolean): bigint => l.reduce((t, p) => t + (hepsi || !p.iptal ? p.adet : 0n) + adet(p.altlar, hepsi), 0n);
+  const toplam = g.kayip + adet(g.partiler, true);
+  if (toplam <= 0n) return { kalan: g.kullanilan, partilerde: 0n };
+  const adim = g.tamSayi ? 1000n : 1n;
+  const pay = (a: bigint): bigint => ((g.kullanilan * a + toplam * adim - 1n) / (toplam * adim)) * adim;
+  const karsilanan = (l: readonly Parti[]): bigint => l.reduce((t, p) => {
+    const altta = karsilanan(p.altlar);
+    return t + altta + enAzi(sifirdan(p.artan), sifirdan(pay(adet([p], false)) - altta));
+  }, 0n);
+  return { kalan: g.kullanilan * (g.kayip + adet(g.partiler, false)) / toplam, partilerde: karsilanan(g.partiler) };
+}
+// 5024: bu işlemde geri alınabilecek miktar; adet sayılan malzemede tam sayıya iner.
+function enCokMetni(miktar: bigint, birim: string | null): string {
+  const enCok = birim?.toLocaleLowerCase('tr') === 'adet' ? (sifirdan(miktar) / 1000n) * 1000n : sifirdan(miktar);
+  return enCok === 0n ? 'geri alınamaz' : `en çok ${bindenMetin(enCok)}${birim === null ? '' : ` ${birim}`} geri alınabilir`;
+}
+export const ellePayiKullanildi = (g: { kullananlar: readonly { emirNo: string; miktar: string }[]; enCok: bigint; birim: string | null }): string =>
+  `Bu malzeme bölünen işlerin sayımında kullanıldı (${g.kullananlar.map((k) => `${k.emirNo}: ${k.miktar}`).join(', ')}); ${enCokMetni(g.enCok, g.birim)}. Önce o işin sayımını azaltın ya da miktarı kullanılan kadar bırakacak biçimde düzeltin.`;
+export function elleSayimdaKullanildi(g: { kullanilan: bigint; enCok: bigint; birim: string | null; iptal: boolean; dagitilmis: boolean }): string {
+  const ilk = `Bu malzemenin ${bindenMetin(g.kullanilan)}${g.birim === null ? '' : ` ${g.birim}`} kadarı sayımda kullanıldı; ${enCokMetni(g.enCok, g.birim)}.`;
+  if (!g.iptal && g.dagitilmis) return `${ilk} İş partilere dağıtılmış: lot yanlışsa önce doğrusu partilere verilir, sonra bu çıkış geri alınır.`;
   return g.iptal ? ilk : `${ilk} Lot yanlışsa önce doğrusu verilir, sonra bu çıkış geri alınır; fazla sayıldıysa önce sayım geri alınır.`;
 }

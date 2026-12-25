@@ -292,12 +292,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const o: Is = isler[ai] || isler[0] || bosIs(ist);
   // 790: çarkta bakılan iş (önizleme). Yalnız ekranı gösterir; sayaç, eylem ve kayıt ekrandaki işe (o) yazılır.
   const [bakilan, bakilanYaz] = useState<string | null>(null);
-  useEffect(() => { bakilanYaz(null); }, [ai, MACHINE]);
+  // Liste yenilenince sıra ya da ekrandaki iş kendiliğinden değişebilir; operatörün açtığı önizleme yalnız iş ekrana gelince, operatör işe geçince (isGec) ya da istasyon değişince kapanır.
+  useEffect(() => { bakilanYaz(null); }, [MACHINE]);
   const bi = bakilan === null ? -1 : isler.findIndex((x) => siraAnahtari(x) === bakilan);
   const b: Is | null = bi >= 0 && bi !== ai ? isler[bi]! : null;
   const bakYaz = (i: number) => { const x = isler[i]; bakilanYaz(!x || i === ai ? null : siraAnahtari(x)); };
   // 4693: seçim iş başınadır ve tektir; öteki işin makinesi bu işin başlatmasına gitmez, işe dönünce seçimi durur.
   const ekrandakiAnahtar = siraAnahtari(o);
+  useEffect(() => { bakilanYaz((v) => (v === ekrandakiAnahtar ? null : v)); }, [ekrandakiAnahtar]);
   const [secimler, secimlerYaz] = useState<Readonly<Record<string, readonly string[]>>>({});
   const acikSecim = secimler[ekrandakiAnahtar];
   const mcSel: readonly string[] = acikSecim ?? (cihazMakinesi ? [cihazMakinesi] : []);
@@ -761,7 +763,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       saveResult(eski, 'result');
     }
     if (duraklat.length) islerYaz((l) => l.map((x, j) => (duraklat.includes(j) ? { ...x, state: 'stopped' } : x)));
-    aiYaz(i);
+    aiYaz(i); bakilanYaz(null);
   };
 
   const [gecis, gecisYaz] = useState<{ i: number; sonra?: () => void } | null>(null);
