@@ -50,7 +50,7 @@ import { ortuluParcalar } from './lotsuz-eksi.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { gorunurUyari, malzemeYokGec, operatorUyarisiAcik, terminalMalzemeYokGecer, teslimsizBaslatmaGec, siradakiIsEmri } from '../../uretim-emirleri/disari.ts';
 import { ilerleyinceEksiyiKapat, kolDonunceEksiyiKapat, lotsuzAcik, eksiKapanisiHazirla, eksiKapanisiKilitleri, eksiyiKapat, teslimdenAlanKollariKilitle, eksiYerleriniKilitle } from './eksi-kapat.ts';
-import { hamBekleyenler } from './verilen.ts';
+import { geriDonenAyirmayiSinirla, hamBekleyenler } from './verilen.ts';
 import { type ElleZinciri, adiminHavuzu, aileElleOkumasi, elleHamBirlestir, elleHamGeriVer, elleHamPaylastir, elleSarfi, elleZinciri, firesizIhtiyac, havuzMahsubu, sayilincaGidisEksisiniKapat } from './elle-payi.ts';
 import { elleMahsubu } from './elle-sayimi.ts';
 import { uretimGirisi } from './giris.ts';
@@ -1804,7 +1804,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   if (plan !== null) {
     const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, isEmriId: g.isEmriId, kart, uyarilar: new Set(), lotsuzDusen: new Set(), ...(parca === undefined ? {} : { parcaninAdimi: parca }) };
     const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, parca === undefined ? bilgi : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi));
-    await korumali(async () => { if (fark > 0n) { await uretimAdiminiYaz(db, y, plan, z); await sayilincaGidisEksisiniKapat(db, z, { kisiId: g.kisiId, urunNo: malzemeId, konumId, aciklama }); } else { await uretimAdiminiGeriAl(db, y, plan, z, { adet: -fark, kalan: onceki, durdurmaz: g.ayrilanDurdurmaz === true }); await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId); } });
+    await korumali(async () => { if (fark > 0n) { await uretimAdiminiYaz(db, y, plan, z); await sayilincaGidisEksisiniKapat(db, z, { kisiId: g.kisiId, urunNo: malzemeId, konumId, aciklama }); } else await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => { await uretimAdiminiGeriAl(db, y, plan, z, { adet: -fark, kalan: onceki, durdurmaz: g.ayrilanDurdurmaz === true }); await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId); }); });
     if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, fark);
     for (const kart of y.lotsuzDusen!) await ilerleyinceEksiyiKapat(db, g.kisiId, g.uretimEmriId, kart);
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
@@ -1944,6 +1944,12 @@ export async function reworktekiParcaninAdimi(db: Db, isEmriId: number, bilgi: A
 }
 
 export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promise<{ uyari: string | null }> {
+  if (binde(g.fark) > 0n) return hurdayiYaz(db, g);
+  let sonuc: { uyari: string | null } = { uyari: null };
+  await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => { sonuc = await hurdayiYaz(db, g); });
+  return sonuc;
+}
+async function hurdayiYaz(db: Db, g: HurdaSayimiYansimasi): Promise<{ uyari: string | null }> {
   const yok = { uyari: null };
   const fark = binde(g.fark);
   if (fark === 0n) return yok;
