@@ -68,8 +68,13 @@ export const KARAR_SATIRI = `(s.tur = 'red' OR (s.tur = 'saglam' AND s.duzeltme 
   SELECT 1 FROM uretim_sayimi k WHERE k.emir_id = s.emir_id AND k.zaman = s.zaman AND k.tur = 'karar_bekliyor'
      AND k.duzeltme AND k.adet = -s.adet AND k.is_emri_id IS NOT DISTINCT FROM s.is_emri_id))))`;
 
+// 5069: hatalı parçanın kolunda emrin adedi zaten parçadır, adımın çarpanı 1 okunur. Stok, hammaddeyi yazılı çarpanla bölmeye devam eder.
+export const PARCA_EMRI = (emir: string) => `(EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = ${emir} AND h.uretim_emri_id <> h.hedef_emir_id)
+  OR EXISTS (SELECT 1 FROM uretim_emri pe WHERE pe.id = ${emir} AND pe.parca_carpani IS NOT NULL))`;
+
 export const DAL_VE_ONCUL = `(SELECT d.dal FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS dal,
-  (SELECT d.adet_carpani FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS "adetCarpani",
+  CASE WHEN ${PARCA_EMRI('i.uretim_emri_id')} THEN 1 ELSE (SELECT d.adet_carpani FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) END AS "adetCarpani",
+  (SELECT d.adet_carpani FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS "yaziliCarpan",
   (SELECT COALESCE((SELECT json_agg(json_build_object('id', o.oncul_is_emri_id, 'tur', o.tur, 'devirAdedi', o.devir_adedi) ORDER BY o.oncul_is_emri_id)
                       FROM uretim_emirleri_is_emri_onculu o WHERE o.is_emri_id = d.is_emri_id), '[]'::json)
      FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS onculler`;
