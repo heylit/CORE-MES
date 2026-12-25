@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { useParams } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { EmirAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
@@ -124,15 +124,23 @@ describe('İzlenebilirlik ipliği', () => {
 
   it('hareket açıkken iplik baştan çizilir; "sade" seçiminde tam çizili gelir', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    // Kareler elle oynatılır: makine yavaşken canlandırma ölçümden önce bitmesin.
+    const kareler: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => kareler.push(f));
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    const yananSay = () => within(screen.getByRole('img', { name: /izlenebilirlik ipliği/ })).getAllByRole('listitem')
+      .filter((d) => d.classList.contains('tc-iplik-yandi')).length;
     const yanan = async () => {
       sunucuKur(AKISLI, { 'GET /uretim-emirleri/5': () => json(200, AYRINTI), 'GET /akis/emirler/5': () => json(200, AKIS) });
       ac(ekran, '/uretim-emirleri/5?sekme=kayitlar');
       await screen.findByText('UE-000005');
       fireEvent.click(screen.getByRole('button', { name: 'Parçayı izle' }));
-      const ogeler = within(await screen.findByRole('img', { name: /izlenebilirlik ipliği/ })).getAllByRole('listitem');
-      return ogeler.filter((d) => d.classList.contains('tc-iplik-yandi')).length;
+      await screen.findByRole('img', { name: /izlenebilirlik ipliği/ });
+      return yananSay();
     };
     expect(await yanan()).toBeLessThan(4);
+    act(() => { for (const f of kareler.splice(0)) f(performance.now() + 60_000); });
+    expect(yananSay()).toBe(4);
     cleanup();
     document.documentElement.dataset.hareket = 'sade';
     try {

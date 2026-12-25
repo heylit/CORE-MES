@@ -73,3 +73,10 @@ export function elleTamamlama(g: { adet: bigint; birim: string; mevcut: bigint; 
 }
 export const ellePayiKullanildi = (kullananlar: readonly { emirNo: string; miktar: string }[]): string =>
   `Bu malzeme bölünen işlerin sayımında kullanıldı (${kullananlar.map((k) => `${k.emirNo}: ${k.miktar}`).join(', ')}). Önce o işin sayımını azaltın ya da miktarı kullanılan kadar bırakacak biçimde düzeltin.`;
+// 5024: enCok, bu işlemde geri alınabilecek miktar; adet sayılan malzemede tam sayıya iner.
+export function elleSayimdaKullanildi(g: { kullanilan: bigint; enCok: bigint; birim: string | null; iptal: boolean }): string {
+  const birim = g.birim === null ? '' : ` ${g.birim}`;
+  const enCok = g.birim?.toLocaleLowerCase('tr') === 'adet' ? (sifirdan(g.enCok) / 1000n) * 1000n : sifirdan(g.enCok);
+  const ilk = `Bu malzemenin ${bindenMetin(g.kullanilan)}${birim} kadarı sayımda kullanıldı; ${enCok === 0n ? 'geri alınamaz' : `en çok ${bindenMetin(enCok)}${birim} geri alınabilir`}.`;
+  return g.iptal ? ilk : `${ilk} Lot yanlışsa önce doğrusu verilir, sonra bu çıkış geri alınır; fazla sayıldıysa önce sayım geri alınır.`;
+}

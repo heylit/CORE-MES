@@ -14,7 +14,7 @@ import {
   type OkutmaSonucu, type SayimDurumu, type SonucTonu,
 } from './okutarak-sayim.ts';
 import { useOnayaGidenFark, useSayimOnaylayani } from './SayimOnaylari.tsx';
-import { DurumRozeti, gozDegistiMi, useDurumAdi } from './SayimTablosu.tsx';
+import { DurumRozeti, EKSI_SAYILIR, gozDegistiMi, useDurumAdi } from './SayimTablosu.tsx';
 import { miktarMetni } from './gorunum.ts';
 import { okutmaSesi } from './okutma-sesi.ts';
 import './stok.css';
@@ -205,13 +205,15 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
               : (
                 <ul className="tc-stok-sayim-satirlar">
                   {g.satirlar.map((s, i) => {
-                    const yolda = g.sistem.satirlar.find((x) => yiginAnahtari(x) === yiginAnahtari(s))?.yolda ?? null;
+                    const sistemde = g.sistem.satirlar.find((x) => yiginAnahtari(x) === yiginAnahtari(s));
+                    const yolda = sistemde?.yolda ?? null;
                     const durumu = serbestYiginMi(s) ? '' : ` ${durumAdi(s)}`;
                     return (
                     <li key={yiginAnahtari(s)}>
                       <div className="tc-stok-ad">
                         <strong>{s.malzemeAd ?? `Kart ${s.malzemeId}`}</strong><span>{s.partiEtiketi ? `Parti ${s.partiEtiketi}` : 'Parti bilinmiyor'}{serbestYiginMi(s) && s.elle && g.satirlar.some((x) => x.malzemeId === s.malzemeId && !serbestYiginMi(x)) ? ' · Serbest' : ''}</span>
                         <DurumRozeti statuId={s.statuId} kaliteDurumu={s.kaliteDurumu} />
+                        {sistemde?.eksiSayilir === true && <span>{EKSI_SAYILIR}</span>}
                         {yolda !== null && <span>{miktarMetni(yolda)} gönderildi, alınmadı; buradaysa sayma.</span>}
                       </div>
                       <span className="tc-stok-sayim-adet">

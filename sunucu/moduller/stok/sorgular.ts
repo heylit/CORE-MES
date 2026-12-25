@@ -89,7 +89,7 @@ export {
 } from './sorgular/malzeme-fisi/sorgular.ts';
 export {
   gozdeBaskaDurumVar, sayarkenDegistiMi, gozunSatirlariniKilitle, sonHareketKimligi, sonrakiKaliteKarariVarMi, type LotSayimHareketi, lotlarinSayimHareketleri, type LotKararliBakiyesi,
-  lotlarinKararliBakiyeleri, farklarinYoldakisi,
+  lotlarinKararliBakiyeleri, farklarinYoldakisi, satirdaEksisiOlanlar, parcaninBekleyenTeslimiVarMi, parcaninBaskaYeri,
 } from './sorgular/sayim/sorgular.ts';
 export {
   konumunSayimEsigi, type SayimFarkiYeni, sayimFarkiEkle, type SayimFarkiHam, sayimFarklari, sayimFarkiBul, sayimFarkiVarMi, bekleyenSayimFarkiSayisi, kisininBekleyenSayimFarkiSayisi,
