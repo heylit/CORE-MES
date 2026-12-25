@@ -22,7 +22,7 @@ describe('stok emrin fişleri kuralları (3175)', () => {
     assert.equal(hareketYazani('emir'), 'emir');
     assert.equal(hareketYazani('bilinmeyen'), 'elle');
     // 3179 a: ayırma kaydında akış yok; kendiliğinden yazılan nedenler sistem, gerisi elle.
-    for (const n of ['Emir açılışı', 'Mal kabul', 'Emir bitti', 'Emir iptal edildi', 'Parti birleşti: ORN-1 -> ORN-2']) assert.equal(rezerveYazani(n), 'emir', n);
+    for (const n of ['Emir açılışı', 'Mal kabul', 'Emir bitti', 'Bitiş geri alındı', 'Bitiş geri alındı, boşta kalmadı', 'Emir iptal edildi', 'Parti birleşti: ORN-1 -> ORN-2']) assert.equal(rezerveYazani(n), 'emir', n);
     assert.equal(rezerveYazani(null), 'elle');
     assert.equal(rezerveYazani('Yanlış emre ayrıldı'), 'elle');
   });
