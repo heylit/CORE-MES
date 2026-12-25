@@ -201,16 +201,17 @@ export class Terminal {
     return true;
   }
 
-  // Aynı istasyonda başka operasyona ya da emre geçiş, İşler listesinden. Satıra dokunulduğu anda liste yenilenirse önizleme kapanır;
-  // operatör satıra yeniden dokunur. Biten iş yerini kendiliğinden sıradakine bırakabilir: istenen iş dokunmadan da ekrana gelmiş olabilir.
+  // Aynı istasyonda başka operasyona ya da emre geçiş, İşler listesinden. Biten iş yerini kendiliğinden sıradakine bırakabilir: istenen iş
+  // dokunmadan da ekrana gelmiş olabilir. Dokunulan satırın önizlemesi liste yenilenince kapanmaz (5084); yeniden dokunmak hatayı gizler.
   async iseGec(emirNo: string, op: number): Promise<void> {
     // Rework kolunun numarası ana emrinkiyle başlar ("…-006/2").
     const satir = new RegExp(`${emirNo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!/)`);
     const sonDeneme = Date.now() + BULMA_SURESI;
     do {
       if (Date.now() > sonDeneme) throw new EskimisSenaryo(`"Bu işe geç" ile ${emirNo} Op ${String(op)} ekrana gelmedi`);
-      if (await listedenSec(this.sayfa, `Op ${String(op)} satırı`, [satir, `Op ${String(op)} `]) === 'secildi' && await varsaTikla(dugme(this.sayfa, /Bu işe geç/))) {
-        await varsaTikla(dugme(this.sayfa, 'Devam etsin, geç'));
+      if (await listedenSec(this.sayfa, `Op ${String(op)} satırı`, [satir, `Op ${String(op)} `]) === 'secildi') {
+        if (await varsaTikla(dugme(this.sayfa, /Bu işe geç/))) await varsaTikla(dugme(this.sayfa, 'Devam etsin, geç'));
+        else if (!await this.ekranda(emirNo, op)) throw new EskimisSenaryo('"Bu işe geç" ekranda yok ya da kapalı');
       }
       await pencereleriKapat(this.sayfa);
     } while (!await this.ekranda(emirNo, op));
