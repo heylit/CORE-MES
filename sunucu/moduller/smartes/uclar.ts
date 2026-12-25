@@ -22,6 +22,8 @@ import { koparCevabi, koparGovdesi, kopmaOnizlemesi, devralGovdesi, devralmaCeva
 import { smartesGonderCevabi, smartesGonderGovdesi, smartesGonderimOnizlemesi, smartesGonderimParametresi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
 import { gonderimIste, gonderimOnizle } from './elle-gonderim/servis.ts';
 import * as servis from './servis.ts';
+import { smartesSayilarCevabi, smartesSayilariAlCevabi, smartesSayilariAlGovdesi, smartesSayilarParametresi } from '#paylasilan/sozlesme/smartes-elle-sayim.ts';
+import { sayilariAl, sayilariGoster } from './elle-sayim/servis.ts';
 import { gonderimiTetikle } from './isler.ts';
 import { surenIsler } from './suren-isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
@@ -367,6 +369,25 @@ export const uclar = [
       gonderimiTetikle();
       return r;
     },
+  }),
+  // 5099: emrin SmartES üretim sayıları. Göster yalnız okur; istek sürerken transaction açık kalmasın diye dışında koşar. Al, adet onaylayanın yetkisidir.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/sayilar/:emirId',
+    yetki: { biri: ADIMLI_OKUMA_ISLEMLERI },
+    txDisi: true,
+    parametre: smartesSayilarParametresi,
+    cevap: smartesSayilarCevabi,
+    isle: ({ db, parametre }) => sayilariGoster(db, parametre.emirId, ortamIstemcisi),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/sayilari-al',
+    yetki: 'smartes.adet-onayla',
+    tekrarKorumali: true,
+    govde: smartesSayilariAlGovdesi,
+    cevap: smartesSayilariAlCevabi,
+    isle: ({ db, govde }) => sayilariAl(db, { emirId: govde.emirId, devam: govde.devam === null ? null : new Date(govde.devam) }, ortamIstemcisi),
   }),
   // 4529 D2: bir kerelik numara düzeltmesi. Önizleme SmartES'ten yalnız okur, istek sürerken transaction açık kalmasın diye dışında koşar.
   // Çevirme isteği sıraya alır (yeniden göndermeyle aynı yetki, denetim kaydında adım ve numaralar); çevirme gönderim işinde yürür.

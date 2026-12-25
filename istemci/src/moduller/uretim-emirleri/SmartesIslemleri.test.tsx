@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import type { SmartesGonderCevabi, SmartesGonderimOnizlemesi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
+import type { SmartesSayilarCevabi, SmartesSayilariAlCevabi } from '#paylasilan/sozlesme/smartes-elle-sayim.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { useSmartesPlanBildirimi } from './SmartesIslemleri.tsx';
@@ -94,10 +95,11 @@ describe('5099 SmartES rozetinden gönderme', () => {
     expect(screen.queryByRole('menuitem', { name: /Değişikliği gönder/ })).toBeNull();
   });
 
-  it('emir açma yetkisi olmayan rozeti görür, menüsü ve toplu gönderme düğmesi yoktur', async () => {
+  it('emir açma yetkisi olmayan göndermeyi görmez, yalnız üretim sayılarına bakar; SmartES\'te işi olmayan emrin rozeti düğmesizdir', async () => {
     kur(OKUYUCU);
-    await waitFor(() => { expect(hucre('EM-1').textContent).toMatch(/Değişti, gönderilmedi/); });
-    expect(within(hucre('EM-1')).queryByRole('button')).toBeNull();
+    await menuAc('EM-1');
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([expect.stringMatching(/Üretim sayılarını göster/)]);
+    expect(within(hucre('EM-4')).queryByRole('button')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'SmartES\'e gitmeyen 2' }));
     expect(screen.queryByRole('button', { name: 'SmartES\'e gönder' })).toBeNull();
   });
@@ -149,5 +151,63 @@ describe('5099 SmartES rozetinden gönderme', () => {
     cleanup();
     await dene(false);
     expect(screen.queryByText(/henüz gönderilmedi/)).toBeNull();
+  });
+});
+
+describe('5099 SmartES üretim sayıları', () => {
+  const ALAN = { ...GONDEREN, islemler: [...GONDEREN.islemler, 'smartes.adet-onayla' as const] };
+  const sayi = (isEmriId: number, opNo: number, ek: Partial<SmartesSayilarCevabi['adimlar'][number]> = {}): SmartesSayilarCevabi['adimlar'][number] => ({
+    isEmriId, opNo, ad: 'Torna', smartesNo: `EM-1-${String(opNo)}`, smartes: { saglam: 24, hatali: 2 }, core: { saglam: 20, hatali: 0 }, bekleyen: 0, bekleyenNedenleri: [], neden: null, alinir: true, ...ek });
+  const SAYILAR: SmartesSayilarCevabi = { emirId: 1, emirNo: 'EM-1', okunamadi: null, alinmaz: null, adimlar: [
+    sayi(11, 10), sayi(12, 20, { smartes: { saglam: 0, hatali: 0 }, core: { saglam: 0, hatali: 0 } }), sayi(13, 30, { smartes: { saglam: null, hatali: null } }), sayi(14, 40, { smartesNo: null, smartes: null, neden: 'SmartES\'e gönderilmemiş' }),
+  ] };
+  const alCevabi = (ek: Partial<SmartesSayilariAlCevabi>): SmartesSayilariAlCevabi =>
+    ({ okunan: '2026-12-25T09:00:00.000Z', devam: null, hata: null, hataliOkundu: true, yazilan: 0, onayda: 0, bekleyen: 0, yazilamayan: 0, ...ek });
+  const sayilarKur = async (kisi: typeof OKUYUCU, sayilar: Partial<SmartesSayilarCevabi> = {}, cevaplar: SmartesSayilariAlCevabi[] = []) => {
+    const istekler = sunucuKur(kisi, {
+      'GET /uretim-emirleri': () => json(200, { emirler: [{ ...PLANLI, id: 1, emirNo: 'EM-1' }] }),
+      'GET /smartes/emir-durumlari': () => json(200, { emirler: DURUMLAR } satisfies SmartesEmirDurumlariCevabi),
+      'GET /smartes/sayilar/1': () => json(200, { ...SAYILAR, ...sayilar }),
+      'POST /smartes/sayilari-al': () => json(200, cevaplar.shift()),
+    });
+    ac(ekran, '/uretim-emirleri');
+    await menuAc('EM-1');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Üretim sayılarını göster/ }));
+    const pencere = await screen.findByRole('dialog', { name: /EM-1: SmartES üretim sayıları/ });
+    return { istekler, pencere };
+  };
+  const satir = (pencere: HTMLElement, op: string) => within(pencere).getAllByRole('row').find((r) => r.textContent?.includes(op))!.textContent ?? '';
+
+  it('fark sağlam ve hatalı ayrı yazılır; bilinmeyen adet sıfır görünmez, SmartES\'te olmayan adım listelenmez', async () => {
+    const { pencere } = await sayilarKur(ALAN);
+    expect(satir(pencere, 'OP 10')).toMatch(/\+4, \+2 hatalı/);
+    expect(satir(pencere, 'OP 20')).toMatch(/Üretim kaydı yok/);
+    expect(satir(pencere, 'OP 30')).toMatch(/——?.*—$/);
+    expect(within(pencere).queryByText(/OP 40/)).toBeNull();
+  });
+
+  it('almak bitene kadar kaldığı yerden sürer; yazılan, onay bekleyen, bekleyen ve yazılamayan ayrı söylenir', async () => {
+    const { istekler, pencere } = await sayilarKur(ALAN, {}, [
+      alCevabi({ yazilan: 3, devam: '2026-12-20T09:00:00.000Z' }), alCevabi({ yazilan: 4, onayda: 5, bekleyen: 6, yazilamayan: 7 })]);
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Sayıları CORE\'a al' }));
+    await within(pencere).findByText('7 adet CORE\'a yazıldı.');
+    for (const m of [/^5 adet onay bekliyor/, /^6 adet bekliyor/, /^7 adet yazılamadı/]) expect(within(pencere).getByText(m)).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/smartes/sayilari-al').map((i) => i.govde)).toEqual([{ emirId: 1, devam: null }, { emirId: 1, devam: '2026-12-20T09:00:00.000Z' }]);
+  });
+
+  it('okuma yarıda kalırsa nereye kadar okunduğu yazılır', async () => {
+    const { pencere } = await sayilarKur(ALAN, {}, [alCevabi({ yazilan: 2, hata: 'SmartES yanıt vermedi' })]);
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Sayıları CORE\'a al' }));
+    expect(await within(pencere).findByText(/anına kadar okundu, sonrası okunamadı: SmartES yanıt vermedi/)).toBeTruthy();
+  });
+
+  it('alınamıyorsa düğme nedeniyle kapalıdır; alma yetkisi olmayan düğmeyi görmez', async () => {
+    const { pencere } = await sayilarKur(ALAN, { alinmaz: 'SmartES sayım aktarımı kapalı' });
+    expect((await within(pencere).findByRole<HTMLButtonElement>('button', { name: 'Sayıları CORE\'a al' })).disabled).toBe(true);
+    expect(await within(pencere).findByText(/Sayılar alınamaz: SmartES sayım aktarımı kapalı/)).toBeTruthy();
+    cleanup();
+    const okuyan = await sayilarKur(OKUYUCU);
+    await within(okuyan.pencere).findByText(/OP 10/);
+    expect(within(okuyan.pencere).queryByRole('button', { name: 'Sayıları CORE\'a al' })).toBeNull();
   });
 });
