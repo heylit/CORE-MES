@@ -48,6 +48,9 @@ export interface KopruIstemcisi {
   // 4636 B: var olan teklifin yalnız proje kodu; Logo'daki kod beklenenden farklıysa yardımcı yazmaz. Alan ölçülmemiş (501) ya da eski yardımcı
   // "kurulum bekliyor"dur.
   satisTeklifiProjesiYaz(ref: number, govde: { projectCode: string; expectedProjectCode: string | null }): Promise<(KopruSonucu & { projeKodu?: string | null }) | ProjeKurulumu>;
+  // 5126: var olan satış siparişinin yalnız proje kodu; `number` CORE'daki sipariş numarasıdır, Logo'daki kayıt başka numaradaysa (dönem değişmiş
+  // olabilir) yardımcı yazmaz. Eski yardımcı "kurulum bekliyor"dur.
+  satisSiparisiProjesiYaz(ref: number, govde: { number: string; projectCode: string; expectedProjectCode: string | null }): Promise<(KopruSonucu & { projeKodu?: string | null }) | ProjeKurulumu>;
   satisTeklifiOku(ref: number): Promise<SatirliSonuc>;
   satisSiparisiAc(teklifRef: number, govde: Record<string, unknown>): Promise<SatirliSonuc>;
   // 4153 3 b: teklifi Logo'ya gönderilmeyen satış siparişi teklif bağı olmadan; eski yardımcıda uç yoktur (404, "yardımcı eski").
@@ -403,6 +406,11 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
     },
     async satisTeklifiProjesiYaz(ref, govde) {
       const c = await istek('POST', `/api/SalesOffer/${String(ref)}/project`, govde);
+      const r = projeCevabi(c);
+      return r.tur === 'basarili' ? { ...r, projeKodu: projeKoduYankisi(c) } : r;
+    },
+    async satisSiparisiProjesiYaz(ref, govde) {
+      const c = await istek('POST', `/api/SalesOrder/${String(ref)}/project`, govde);
       const r = projeCevabi(c);
       return r.tur === 'basarili' ? { ...r, projeKodu: projeKoduYankisi(c) } : r;
     },

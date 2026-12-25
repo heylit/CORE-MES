@@ -464,8 +464,11 @@ export function kartBekliyorMetni(eksik: readonly string[]): string {
   return kirp(`Kart bekliyor: ${ilk}${kalan}. Kart Logo'ya gidince (ya da Logo geçişinde bağlanınca) belge kendiliğinden gider.`);
 }
 // 3315 madde 8: belgenin sahibine yazılan tam metin; izlemedeki Neden sütunu durumu tekrarlamaz.
-export const projeBekliyorMetni = (kod: string): string => kirp(`Proje bekliyor: ${kod}. Proje Logo'ya gidince belge kendiliğinden gider.`);
-export const projeBekliyorNedeni = (kod: string): string => kirp(`${kod} Logo'ya gidince belge kendiliğinden gider.`);
+// 5126: satış teklifi ve siparişi projeyi en çok SATIS_PROJE_BEKLEME_MS bekler, sonra projesiz gider.
+export const SATIS_PROJE_BEKLEME_MS = 10 * 60_000;
+const projeBeklemeSonu = (satis: boolean): string => (satis ? `; açılmazsa en geç ${String(SATIS_PROJE_BEKLEME_MS / 60_000)} dakika içinde projesiz gider` : '');
+export const projeBekliyorMetni = (kod: string, satis = false): string => kirp(`Proje bekliyor: ${kod}. Proje Logo'ya gidince belge kendiliğinden gider${projeBeklemeSonu(satis)}.`);
+export const projeBekliyorNedeni = (kod: string, satis = false): string => kirp(`${kod} Logo'ya gidince belge kendiliğinden gider${projeBeklemeSonu(satis)}.`);
 // Gövde kuralı hata verdiyse olduğu gibi döner; proje kodu yalnız doluysa eklenir (yardımcı alanı yoksa yazmaz).
 // 3315 VARSAYIM: satış siparişinin tek projesi varsa onun kodu gider; projesiz ya da çok projeli sipariş projesiz gider.
 // 4612 D4: Logo'ya siparişin başlık projesi gider (kalemleri ayrı projede olsa da); başlık projesi olmayan eski siparişte tek bağlı proje.
