@@ -1517,7 +1517,8 @@ export async function emrinFasonYolu(
 async function fasonSirasinda(db: Db, model: KontrolModeli, hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri, okuma = tekilGirenOkumasi(db)): Promise<boolean> {
   if (fasonGidisAcikMi(hepsi, isEmri)) return true;
   const bekleyen = hepsi.filter((a) => a.durum === 'bekliyor' && a.sira < isEmri.sira).map((a) => a.id);
-  const sayilmis = new Set((await s.adimSayaclariGetir(db, bekleyen)).filter((x) => x.saglam > 0).map((x) => x.isEmriId));
+  const saglamlar = await okuma.saglamlar(bekleyen);
+  const sayilmis = new Set(bekleyen.filter((id) => (saglamlar.get(id) ?? 0) > 0));
   if (sayilmis.size > 0 && fasonGidisAcikMi(hepsi, isEmri, sayilmis)) return true;
   if (!rotaKontrollu(model) || isEmri.durum === 'tamam') return false;
   const gkk = await okuma.gkkTipi();
