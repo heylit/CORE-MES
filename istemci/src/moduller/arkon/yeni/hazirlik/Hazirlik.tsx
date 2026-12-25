@@ -33,7 +33,7 @@ import { Kisayollar } from '../ortak/SaatSeridi.tsx';
 import { IstasyonSecimi } from './IstasyonSecici.tsx';
 import { KaliteMerkeziCizimleri } from './KaliteMerkeziCizimleri.tsx';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
-import { cizimBekliyor, cizimliPaket, cizimsizMetni, gonderimIcinCizimle, malzemeCiziminiAl, tekSeferlikAlici } from './malzeme-cizimi.ts';
+import { cizimBekliyor, cizimliPaket, cizimOnizlemesi, cizimsizMetni, gonderimIcinCizimle, malzemeCiziminiAl, tekSeferlikAlici } from './malzeme-cizimi.ts';
 import { kmAlimEtiketi, kmBagi, kmDoldurulabilir, kmDosyaElle, type KmTopluSatiri, type KmYenileSatiri, kmIlkParcaAcik, kmPlanBagsiz, kmNumuneDurumu, kmNumuneKurallari, kmNumunePlani, kmOtomatikKarari, kmPlani, kmSahibi, otoKaynakYaz, otomatikKmNumunesi } from './km-cizim.ts';
 import { KmPlanBilgisi } from './KmPlanBilgisi.tsx';
 import { KmTopluPenceresi, type KmTopluSonucu } from './KmTopluPenceresi.tsx';
@@ -60,7 +60,7 @@ import { GeriCekPenceresi } from './GeriCekPenceresi.tsx';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { BenzerPaketPenceresi, TopluBenzerPenceresi, TopluGonderPenceresi, topluDoldurmaPlani, type GonderimIlerlemesi, type TopluDoldurmaSatiri } from './TopluPencereler.tsx';
 import {
-  atlananMetni, benzerKopya, enIyiAday, gelecekler, gidecekMi, GONDER_PARAMETRESI, gonderimHali, icerikDolu, islerinDoldurulacaklari, islerinGonderilecekleri, ISLER_PARAMETRESI, isListesiOku,
+  atlananMetni, benzerKopya, enIyiAday, gelecekler, gidecekMi, gitmemeNedeni, GONDER_PARAMETRESI, gonderimHali, icerikDolu, islerinDoldurulacaklari, islerinGonderilecekleri, ISLER_PARAMETRESI, isListesiOku,
   TOPLU_PARAMETRESI, topluGonderilebilir, topluIslemOku, varsayilanKopya,
   type KopyaAlani,
 } from './toplu.ts';
@@ -96,6 +96,8 @@ const MerkezDurumu = lazy(async () => {
 type Sekme = 'info' | 'docs' | 'st' | 'samp' | 'steps' | 'rules' | 'pub';
 
 // Ağ klasörü (store.ts Folder): A0'ın depo yüzünde yok, aynı nesneden tipli okunur (A0'a istek: yüze eklensin).
+// Pencere kapanınca elde kalan paket ve gitmeme nedeni.
+interface KalanPaket { p: Pkg; neden: string }
 interface KlasorTutamaci { name: string }
 interface KlasorErisimi {
   supported: boolean;
@@ -281,16 +283,16 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
   const git = useNavigate(), { key: acilisAnahtari, state: acilisDurumu } = useLocation();
   // Pencere tablodan ya da Hazırlık listesinden (uretim-emirleri) açılır, kapanınca geldiği yere döner; "Üretim tablosu" düğmesi hep tabloya gider.
   const uygulamadan = acilisAnahtari !== 'default', tablodan = tablodanMi(acilisDurumu);
-  const [kalanlar, kalanlarYaz] = useState<readonly Pkg[] | null>(null);
+  const [kalanlar, kalanlarYaz] = useState<readonly KalanPaket[] | null>(null);
   const tabloyaDon = (geri: boolean) => { void (geri ? git(-1) : git(sayfaAdresi('hazirlik'), { replace: true })); };
   const paketiKapat = () => { void bekleyeniYaz().then(() => tabloyaDon(tablodan)); };
   // 4711, 4714: parametre paketler okununca bir kez işlenir. Bütün seçilenler işlendiyse tablodaki seçim de kapanır; vazgeçilince seçim durur.
   // Kalan iş varsa burada düzeltilir: tek işte paketi açılır, çokta listesi çizilir.
   const gonderIstegi = arama.get(GONDER_PARAMETRESI), topluIstegi = arama.get(TOPLU_PARAMETRESI), isIstegi = arama.get(ISLER_PARAMETRESI);
-  const penceredenCik = (kalan: readonly Pkg[] = [], bitti = false) => {
+  const penceredenCik = (kalan: readonly KalanPaket[] = [], bitti = false) => {
     if (bitti) secimiBirak();
     if (kalan.length === 0) tabloyaDon(uygulamadan);
-    else if (kalan.length === 1) void git(sayfaAdresi('hazirlik', kalan[0]!.id), { replace: true, state: tablodan ? TABLODAN : null });
+    else if (kalan.length === 1) void git(sayfaAdresi('hazirlik', kalan[0]!.p.id), { replace: true, state: tablodan ? TABLODAN : null });
     else kalanlarYaz(kalan);
   };
   const islenen = useRef<string | null>(null);
@@ -542,30 +544,35 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
     if (!yayinlar) { yetkisiz(); return; }
     await bekleyeniYaz();
     gonderDur.current = false;
-    const al = tekSeferlikAlici((id) => depo.Server.merkezdenAl(id)), hazirBellek = new Map<string, unknown>();
+    const hepsi = gonderSor ?? l, al = tekSeferlikAlici((id) => depo.Server.merkezdenAl(id)), hazirBellek = new Map<string, unknown>();
     let terminal = 0, atlanan = 0, hata = 0;
-    const cizimsiz: string[] = [], giden = new Set<string>();
+    const cizimsiz: string[] = [], giden = new Set<string>(), nedenler = new Map<string, string>();
     for (const [i, x] of l.entries()) {
       if (gonderDur.current) { atlanan += l.length - i; break; }
       const metin = paketAdiKisa(x);
       gonderIlerlemeYaz({ n: i, toplam: l.length, metin });
       const okunan = (await depo.DB.get('pkgs', x.id).catch(() => undefined)) as Pkg | undefined;
       const r = (await depo.DB.get('results', x.id).catch(() => undefined)) as Result | undefined;
-      if (!okunan || okunan.updatedAt !== x.updatedAt || !topluGonderilebilir(okunan, r)) { atlanan++; continue; }
+      if (!okunan || okunan.updatedAt !== x.updatedAt || !topluGonderilebilir(okunan, r)) { atlanan++; nedenler.set(x.id, 'Bu arada değişti'); continue; }
       if (cizimBekliyor(okunan)) gonderIlerlemeYaz({ n: i, toplam: l.length, metin: metin + ' · çizim Çizim Merkezi’nden alınıyor…' });
       const c = await gonderimIcinCizimle(okunan, al);
-      if ('alinamayan' in c) { cizimsiz.push(metin); continue; }
+      if ('alinamayan' in c) { cizimsiz.push(metin); nedenler.set(x.id, 'Çizim alınamadı'); continue; }
       const taze = c.paket, h = gonderimHali(taze, tesis, gondermeEtkileri);
-      if (!gidecekMi(taze.id, h, onaylar, gerekceler)) { atlanan++; continue; }
+      if (!gidecekMi(taze.id, h, onaylar, gerekceler)) { atlanan++; nedenler.set(x.id, gitmemeNedeni(taze.id, h, onaylar, gerekceler)); continue; }
       try {
         const eksikle = h.tur === 'terminal' && h.eksik?.length ? { m: h.eksik, g: (gerekceler.get(taze.id) ?? '').trim() } : null;
         await yayinYaz(taze, h.tur === 'terminal' && h.uyarilar.some((u) => u.tur === 'planYok'), () => gonderIlerlemeYaz({ n: i, toplam: l.length, metin: metin + ' · resim ve 3B model operatör için hazırlanıyor…' }), eksikle, hazirBellek);
         terminal++; giden.add(x.id);
-      } catch { hata++; }
+      } catch { hata++; nedenler.set(x.id, 'Gönderilemedi; sayfayı yenileyip tekrar deneyin'); }
     }
     gonderIlerlemeYaz(null);
     gonderSorYaz(null);
-    penceredenCik(l.filter((x) => !giden.has(x.id)), terminal === l.length);
+    // Pencere yalnız gidebilecekleri verir; engelli ve onaylanmamış olanlar da kalan iştir.
+    const verilen = new Set(l.map((x) => x.id));
+    const kalan = hepsi.filter((x) => !giden.has(x.id)).map((x) => ({
+      p: x, neden: nedenler.get(x.id) ?? (verilen.has(x.id) ? 'Gönderme durduruldu' : gitmemeNedeni(x.id, gonderimHali(cizimOnizlemesi(x), tesis, gondermeEtkileri), onaylar, gerekceler)),
+    }));
+    penceredenCik(kalan, kalan.length === 0);
     const parca = [terminal ? `${String(terminal)} iş terminale gönderildi` : '',
       atlanan ? `${String(atlanan)} iş atlandı` : '', cizimsizMetni(cizimsiz), hata ? `${String(hata)} iş gönderilemedi, sayfayı yenileyip tekrar deneyin` : ''].filter(Boolean);
     soyle(parca.join(' · ') || 'Gönderilen iş yok', hata || cizimsiz.length ? 'stop' : terminal ? 'run' : 'hold');
@@ -584,7 +591,7 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
     await bekleyeniYaz();
     benzerMesgulYaz(true);
     let n = 0, atlanan = 0;
-    const dolan = new Set<string>();
+    const hepsi = benzerPlan ?? l, dolan = new Set<string>();
     try {
       for (const { hedef, kaynak: k } of l) {
         const taze = (await depo.DB.get('pkgs', hedef.id).catch(() => undefined)) as Pkg | undefined;
@@ -594,7 +601,7 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
         try { await depo.DB.put('pkgs', g); n++; dolan.add(g.id); seciliYaz((c) => (c && c.id === g.id ? g : c)); } catch { atlanan++; }
       }
       await yenile();
-    } finally { benzerMesgulYaz(false); benzerPlanYaz(null); penceredenCik(l.map((x) => x.hedef).filter((x) => !dolan.has(x.id)), atlanan === 0); }
+    } finally { benzerMesgulYaz(false); benzerPlanYaz(null); const kalan = hepsi.filter((x) => !dolan.has(x.hedef.id)).map((x) => ({ p: x.hedef, neden: x.neden ?? 'Bu arada değişti' })); penceredenCik(kalan, kalan.length === 0); }
     soyle(`${String(n)} taslak benzer paketten dolduruldu${atlanan ? ` · ${String(atlanan)} atlandı` : ''}`, n ? 'run' : 'hold');
   };
   // 3701: boş ve bağsız paketler Kalite Merkezi'nin tek balonlu resminden dolar; resim dosyası alınamayan paket hiç değişmez ve sonuçta söylenir.
@@ -749,7 +756,7 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
           <section className="tc-ay2-kart" aria-label="Kalan işler">
             <b>{kalanlar.length} paket kaldı; açıp eksiğini giderin</b>
             <ul className="tc-ay2-kalanlar">
-              {kalanlar.map((x) => <li key={x.id}><Link className="tc-ay2-bag" to={sayfaAdresi('hazirlik', x.id)} replace state={tablodan ? TABLODAN : null}>{paketAdiKisa(x)}</Link></li>)}
+              {kalanlar.map(({ p: x, neden }) => <li key={x.id}><Link className="tc-ay2-bag" to={sayfaAdresi('hazirlik', x.id)} replace state={tablodan ? TABLODAN : null}>{paketAdiKisa(x)}</Link><small>{neden.charAt(0).toLocaleUpperCase('tr') + neden.slice(1)}</small></li>)}
             </ul>
           </section>
         ) : p ? (

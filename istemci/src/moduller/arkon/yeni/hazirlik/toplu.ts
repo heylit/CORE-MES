@@ -73,6 +73,13 @@ export function gidecekMi(id: string, h: GonderimHali, onaylar: ReadonlySet<stri
   if (gerekceIster(h) && !(onaylar.has(eksikAnahtari(id)) && gerekceGecerli(gerekceler.get(id) ?? ''))) return false;
   return h.uyarilar.every((u) => onaylar.has(uyariAnahtari(id, u.tur)));
 }
+// Terminale gitmeyen paketin nedeni: engelin kendi cümlesi, yoksa verilmeyen onaylar.
+export function gitmemeNedeni(id: string, h: GonderimHali, onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string> = new Map()): string {
+  if (h.tur !== 'terminal') return h.neden;
+  const onaysiz = h.uyarilar.filter((u) => !onaylar.has(uyariAnahtari(id, u.tur))).map((u) => UYARI_ADLARI[u.tur]);
+  const eksik = gerekceIster(h) && !(onaylar.has(eksikAnahtari(id)) && gerekceGecerli(gerekceler.get(id) ?? '')) ? [`Gerekçe yazılmadı, eksik: ${(h.eksik ?? []).join(', ')}`] : [];
+  return [...eksik, ...(onaysiz.length ? [`Onaylanmadı: ${onaysiz.join(', ')}`] : [])].join(' · ') || 'Bu arada değişti';
+}
 export const eksikAnahtari = (id: string): string => `${id}:eksik`;
 export interface GonderimSayilari { terminal: number; eksikle?: number }
 export function gonderimSayilari(l: readonly { p: Pick<Pkg, 'id'>; h: GonderimHali }[], onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string> = new Map()): GonderimSayilari {
