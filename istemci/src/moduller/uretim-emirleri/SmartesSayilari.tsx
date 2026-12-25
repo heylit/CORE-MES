@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SmartesSayilarCevabi, SmartesSayilariAlCevabi, SmartesSayilariAlGovdesi } from '#paylasilan/sozlesme/smartes-elle-sayim.ts';
-import { Bant, Dugme, DurumKutusu, Pencere, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, Pencere, Rozet, Tablo, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -21,6 +21,7 @@ const isaretli = (n: number): string => `${n > 0 ? '+' : ''}${sayi(n)}`;
 function Fark({ adim }: { adim: Adim }) {
   const f = farkOku(adim);
   if (f === null) return <>{YOK}</>;
+  if (f.saglam === 0 && adim.smartes?.hatali == null) return <>Sağlam aynı</>;
   if (f.saglam === 0 && f.hatali === 0) return <>{adim.smartes?.saglam === 0 && adim.smartes.hatali === 0 ? 'Üretim kaydı yok' : 'Aynı'}</>;
   return <Rozet ton="uyari">{[...(f.saglam === 0 ? [] : [isaretli(f.saglam)]), ...(f.hatali === 0 ? [] : [`${isaretli(f.hatali)} hatalı`])].join(', ')}</Rozet>;
 }
@@ -36,23 +37,33 @@ const SUTUNLAR: readonly Sutun<Adim>[] = [
 ];
 const NOT_SUTUNU: Sutun<Adim> = { anahtar: 'not', baslik: 'Not', kartTamSatir: true, hucre: (a) => notu(a) || YOK };
 
-type AlSonucu = SmartesSayilariAlCevabi & { surdu: boolean };
+// Kişinin bakması gereken adım: iki sistem farklı ya da adımın notu var.
+const oneCikar = (a: Adim): boolean => { const f = farkOku(a); return notu(a) !== '' || (f !== null && (f.saglam !== 0 || f.hatali !== 0)); };
+
 // Uç istek başına sınırlı süre okur; bitene kadar kaldığı yerden sürdürülür. Yazılanlar toplanır, bekleyenler son hâldir.
-async function hepsiniAl(emirId: number, ilerle: (okunan: string) => void): Promise<AlSonucu> {
+async function hepsiniAl(emirId: number, ilerle: (okunan: string) => void): Promise<SmartesSayilariAlCevabi> {
   let toplam = 0;
-  let devam: string | null = null;
+  let son: SmartesSayilariAlCevabi | null = null;
   for (;;) {
-    const c: SmartesSayilariAlCevabi = await api.post<SmartesSayilariAlCevabi>('/smartes/sayilari-al', { emirId, devam } satisfies SmartesSayilariAlGovdesi, { istekKimligi: yeniIstekKimligi() });
+    const devam: string | null = son?.devam ?? null;
+    let c: SmartesSayilariAlCevabi;
+    try {
+      c = await api.post<SmartesSayilariAlCevabi>('/smartes/sayilari-al', { emirId, devam } satisfies SmartesSayilariAlGovdesi, { istekKimligi: yeniIstekKimligi() });
+    } catch (e) {
+      // Önceki parçalar yazılmıştır; kişi ne kadarının girdiğini görür.
+      if (son === null) throw e;
+      return { ...son, yazilan: toplam, hata: hataIletisi(e, 'Sayılar alınamadı.') };
+    }
     toplam += c.yazilan;
-    if (c.devam === null || c.devam === devam) return { ...c, yazilan: toplam, surdu: devam !== null };
-    devam = c.devam;
+    if (c.devam === null || c.devam === devam) return { ...c, yazilan: toplam };
+    son = c;
     ilerle(c.okunan);
   }
 }
 
-function SonucBandi({ sonuc }: { sonuc: AlSonucu }) {
+function SonucBandi({ sonuc }: { sonuc: SmartesSayilariAlCevabi }) {
   const satirlar = [
-    sonuc.yazilan === 0 ? 'Yeni adet yazılmadı.' : `${sayi(sonuc.yazilan)} adet CORE'a yazıldı.`,
+    sonuc.yazilan === 0 ? 'Yeni adet yazılmadı.' : sonuc.yazilan < 0 ? `SmartES adedi azalmış: CORE'dan ${sayi(-sonuc.yazilan)} adet düşüldü.` : `${sayi(sonuc.yazilan)} adet CORE'a yazıldı.`,
     ...(sonuc.onayda === 0 ? [] : [`${sayi(sonuc.onayda)} adet onay bekliyor (SmartES > Adet onayları).`]),
     ...(sonuc.bekleyen === 0 ? [] : [`${sayi(sonuc.bekleyen)} adet bekliyor; nedeni adımın notunda.`]),
     ...(sonuc.yazilamayan === 0 ? [] : [`${sayi(sonuc.yazilamayan)} adet yazılamadı; nedeni adımın notunda.`]),
@@ -63,8 +74,9 @@ function SonucBandi({ sonuc }: { sonuc: AlSonucu }) {
   return <Bant ton={ton} rol="status"><ul className="tc-si-sonuc">{satirlar.map((m) => <li key={m}>{m}</li>)}</ul></Bant>;
 }
 
-export function SayilarPenceresi({ emirId, opNo, kapat }: { emirId: number; opNo: number | undefined; kapat: () => void }) {
+export function SayilarPenceresi({ emirId, kapat }: { emirId: number; kapat: () => void }) {
   const alir = (useOturum().data?.islemler as readonly string[] | undefined)?.includes(ALMA_YETKISI) === true;
+  const telefon = useTelefon();
   const istemci = useQueryClient();
   const [okunan, okunanYaz] = useState<string | null>(null);
   // Pencere açıkken SmartES yalnız kişi isteyince yeniden okunur.
@@ -81,7 +93,9 @@ export function SayilarPenceresi({ emirId, opNo, kapat }: { emirId: number; opNo
     },
   });
   const c = sorgu.data;
-  const adimlar = (c?.adimlar ?? []).filter((a) => (opNo === undefined ? a.smartesNo !== null : a.opNo === opNo));
+  // Alma emrin bütün adımlarını yazar; pencere adım rozetinden açılsa da hepsini gösterir. Telefonda bakılacak adım kaydırmadan görünür.
+  const bagli = (c?.adimlar ?? []).filter((a) => a.smartesNo !== null);
+  const adimlar = telefon ? [...bagli.filter(oneCikar), ...bagli.filter((a) => !oneCikar(a))] : bagli;
   return (
     <Pencere acik tur="yan" kapat={kapat} baslik={`${c?.emirNo ?? 'Emir'}: SmartES üretim sayıları`} alt={(
       <>
@@ -99,7 +113,7 @@ export function SayilarPenceresi({ emirId, opNo, kapat }: { emirId: number; opNo
               {al.isPending && okunan !== null && <Bant ton="bilgi" rol="status">{tarihSaatMetni(okunan)} anına kadar okundu, sürüyor.</Bant>}
               {al.isError && <Bant ton="hata">{hataIletisi(al.error, 'Sayılar alınamadı.')}</Bant>}
               {al.data !== undefined && !al.isPending && <SonucBandi sonuc={al.data} />}
-              {c.okunamadi === null && <p className="tc-si-adim">SmartES'ten {tarihSaatMetni(new Date(sorgu.dataUpdatedAt).toISOString())} okundu. Yalnız CORE'a yazılmamış adet alınır; yeniden almak iki kez yazmaz.</p>}
+              {c.okunamadi === null && <p className="tc-si-adim">SmartES'ten {tarihSaatMetni(new Date(sorgu.dataUpdatedAt).toISOString())} okundu.{alir && c.alinmaz === null && ' Emrin bütün adımlarının yalnız CORE\'a yazılmamış adedi alınır; yeniden almak iki kez yazmaz.'}</p>}
               <Tablo etiket="SmartES üretim sayıları" sutunlar={adimlar.some((a) => notu(a) !== '') ? [...SUTUNLAR, NOT_SUTUNU] : SUTUNLAR} satirlar={adimlar} satirAnahtari={(a) => a.isEmriId} />
             </div>
           )}

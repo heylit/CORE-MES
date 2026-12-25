@@ -14,10 +14,10 @@ import { VARSAYILAN_AD_ALANI } from '../ayar.ts';
 import { smartesIstemcisiKur } from '../istemci.ts';
 import { listeKayitlari } from '../kurallar.ts';
 import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc, type SahteSmartes } from '../sahte-smartes.ts';
-import { gonderimTuru, okumaTuru, type TurOrtami, yeniBekleyenBellegi, yeniOkumaBellegi } from '../servis.ts';
+import { gonderimTuru, kaliteAmbarTuru, okumaTuru, type TurOrtami, yeniBekleyenBellegi, yeniOkumaBellegi } from '../servis.ts';
 import { smartesTarihi } from '../soap.ts';
 import { listeYaz } from '../sorgular.ts';
-import { AL_PENCERE_SINIRI, AYNI_NUMARA, SMARTESTE_YOK, uretilenAraligi, uretilenler } from './kurallar.ts';
+import { AL_PENCERE_SINIRI, alBaslangici, AYNI_NUMARA, pencereSigar, SMARTESTE_YOK, uretilenAraligi, uretilenler } from './kurallar.ts';
 import { sayilariAl, sayilariGoster } from './servis.ts';
 
 // 5099: emrin SmartES üretim sayıları gösterilir ve kişi isteyince CORE'a alınır. Veriler uydurmadır (ORN-).
@@ -37,6 +37,14 @@ describe('5099 SmartES sayıları: kurallar', () => {
     assert.deepEqual(bul('ORN-40'), { adet: null, neden: SMARTESTE_YOK });
     assert.equal(bul('ORN-50').adet?.hatali, 0, 'iki okuma arasında üretim sürdü: hatalı eksi görünmez');
     assert.deepEqual(uretilenler([satir(4, 'ORN-10', 1), satir(5, 'ORN-10', 2)], [])('ORN-10'), { adet: null, neden: AYNI_NUMARA });
+  });
+  test('yeni pencereye yalnız iki yavaş okuması istek süresine sığıyorsa girilir', () => {
+    assert.deepEqual([0, 10_000, 10_001, 12_000].map(pencereSigar), [true, true, false, false]);
+  });
+  test('sürdürme anı ilk gönderimden eski ya da gelecekte olamaz', () => {
+    const [ilk, simdi] = [new Date('2026-11-01T00:00:00Z'), new Date('2026-11-05T00:00:00Z')];
+    assert.deepEqual([null, new Date('2026-01-01T00:00:00Z'), new Date('2026-11-03T00:00:00Z'), new Date('2027-01-01T00:00:00Z')].map((d) => alBaslangici(ilk, d, simdi)),
+      [ilk, ilk, new Date('2026-11-03T00:00:00Z'), simdi]);
   });
   test('okuma aralığı ileri ve geri tarihli planlanan başlangıcı kapsar', () => {
     const a = uretilenAraligi(['[["WorkOrdersDate","2026-10-01"]]', '[["WorkOrdersDate","2027-01-15T08:00:00"]]', null], new Date('2026-10-20T00:00:00Z'), new Date('2026-11-01T00:00:00Z'));
@@ -249,10 +257,54 @@ describe('5099 SmartES üretim sayılarını göster ve al (gerçek PostgreSQL, 
     assert.equal(g.bekleyen, 4);
     assert.match(g.bekleyenNedenleri.join(), /ORN-SAY-YENI/);
 
-    const fazla = await kur();
-    kayitlar = [kayit(fazla, 7503, 500)];
-    const reddedilen = await al(fazla.emirId);
-    assert.deepEqual([reddedilen.yazilan + reddedilen.yazilamayan, reddedilen.onayda, reddedilen.bekleyen], [500, 0, 0]);
+    const durgun = await kur();
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor', baslama = NULL WHERE id = $1", [durgun.adimId]);
+    kayitlar = [{ ...kayit(durgun, 7503, 5, SAAT), END_DATETIME: an(-SAAT / 2) }];
+    const reddedilen = await al(durgun.emirId);
+    assert.deepEqual([reddedilen.yazilan, reddedilen.onayda, reddedilen.bekleyen, reddedilen.yazilamayan], [0, 0, 0, 5]);
+  });
+
+  test('SmartES adedi azalınca olağan okumanın kuralı geçerlidir: küçük düşüş yazılır, sıfırlanma onaya düşer', async () => {
+    const k = await kur();
+    kayitlar = [kayit(k, 7511, 12)];
+    assert.equal((await al(k.emirId)).yazilan, 12);
+    simdi += DK;
+    kayitlar[0]!.OK = '10';
+    assert.equal((await al(k.emirId)).yazilan, -2);
+    simdi += DK;
+    kayitlar[0]!.OK = '0';
+    const sifir = await al(k.emirId);
+    assert.deepEqual([sifir.yazilan, sifir.onayda, sifir.bekleyen, sifir.yazilamayan], [0, 10, 0, 0]);
+    listele([{ no: k.no, saglam: '0', toplam: '0' }]);
+    assert.equal((await goster(k.emirId)).adimlar[0]!.core.saglam, 10);
+  });
+
+  test('K4: aktarım kapalıyken terminalden sayım girildiyse fark yazılmaz, onaya düşer', async () => {
+    const k = await kur();
+    kayitlar = [kayit(k, 7521, 10)];
+    assert.equal((await al(k.emirId)).yazilan, 10);
+    simdi += DK;
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, zaman, is_emri_id, kaynak)
+       VALUES ($1, $2, $3, 'saglam', 5, $4, $5, 'terminal')`, [k.emirId, yoneticiId, k.istasyonId, new Date(simdi), k.adimId]);
+    simdi += DK;
+    await o().vt.sorgu('UPDATE smartes_sayim_aktarimi SET acilis = $1', [new Date(simdi)]);
+    kayitlar[0]!.OK = '15';
+    const c = await al(k.emirId);
+    assert.deepEqual([c.yazilan, c.onayda, c.bekleyen, c.yazilamayan], [0, 5, 0, 0]);
+    assert.deepEqual(await sayimlar(k), [10, 5], 'yalnız ilk alınan ve terminalin kendi sayımı');
+    await o().vt.sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");
+  });
+
+  test('yavaş SmartES: iki okuması istek süresine sığmayacak pencereye girilmez, kalanı sonraki istekte sürer', async () => {
+    const k = await kur(4);
+    kayitlar = [kayit(k, 7531, 5, 3.5 * GUN)];
+    const istemci = ortamKur().istemci!;
+    let n = 0;
+    const yavas = { ...istemci, anlik: async (...x: Parameters<typeof istemci.anlik>) => { n += 1; simdi += 11_000; return istemci.anlik(...x); } };
+    const bas = simdi;
+    const c = await o().vt.tx((db) => sayilariAl(db, { emirId: k.emirId, devam: null }, yavas, () => new Date(simdi)));
+    assert.deepEqual([n, c.yazilan, c.hata, c.devam], [1, 5, null, new Date(bas - 3 * GUN).toISOString()]);
   });
 
   test('kapılar: üretim terminalden sayılıyorsa, aktarım ya da bağlantı kapalıysa ve emir kapalıysa neden yazılır, Al yazmaz', async () => {
@@ -282,6 +334,52 @@ describe('5099 SmartES üretim sayılarını göster ve al (gerçek PostgreSQL, 
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [k.emirId]);
     assert.match((await goster(k.emirId)).alinmaz ?? '', /Emir kapalı/);
     await assert.rejects(al(k.emirId), /Emir kapalı/);
+  });
+
+  test('olağan okuma sürerken alınan yeni hatalı adet de eski cevapla geri alınmaz', async () => {
+    const k = await kur();
+    kayitlar = [kayit(k, 7811, 10)];
+    const nedenId = (await kimlik("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-SAYE', 'ORN-SAYE', 992) RETURNING id")).id;
+    await o().sahip.sorgu("INSERT INTO smartes_ad_esleme (tur, anahtar, ad, neden_id, sonuc, guncelleyen_kisi_id) VALUES ('fire', 'ad:ORN Cizik', 'ORN Cizik', $1, 'hurda', $2)", [nedenId, yoneticiId]);
+    let hatali = '2';
+    sahte.isleyiciler.set('WsWorkordersRejectStatusList', () => tablo([{ ID: '7910', WORKORDER_NO: k.no, MACHINE_CODE: k.makineKodu, REJECT_QUANTITY: hatali, REJECT_NAME: 'ORN Cizik', LOG_DATETIME: an(-10 * DK) }]));
+    await ayar('smartes.kalite-ambar-okumasi', true);
+    const tur = ortamKur();
+    const asil = tur.istemci!;
+    let araya = true;
+    tur.istemci = { ...asil, liste: async (metot, p) => {
+      const r = await asil.liste(metot, p);
+      if (araya && metot === 'WsWorkordersRejectStatusList') {
+        araya = false;
+        simdi += DK;
+        hatali = '5';
+        assert.equal((await al(k.emirId)).yazilan, 15);
+        simdi += DK;
+      }
+      return r;
+    } };
+    const onaylar = () => o().sahip.sorgu('SELECT tur, adet, durum FROM smartes_adet_onayi WHERE red_id = 7910 ORDER BY id');
+    assert.equal((await kaliteAmbarTuru(o().vt, 'red', tur)).tur, 'okundu');
+    assert.equal(araya, false);
+    const once = await onaylar();
+    assert.deepEqual(once.map((x) => [(x as { adet: number }).adet, (x as { durum: string }).durum]), [[5, 'yazildi']]);
+    simdi += 10 * DK;
+    await kaliteAmbarTuru(o().vt, 'red', ortamKur());
+    assert.deepEqual(await onaylar(), once, 'sonraki okuma da fark üretmez');
+    await ayar('smartes.kalite-ambar-okumasi', false);
+  });
+
+  test('yavaş SmartES: cevap veritabanının boşta bekleme süresini aşsa da okunanlar yazılır', async () => {
+    const k = await kur();
+    kayitlar = [kayit(k, 7951, 10)];
+    const istemci = ortamKur().istemci!;
+    const yavas = { ...istemci, anlik: async (...x: Parameters<typeof istemci.anlik>) => { await new Promise((coz) => { setTimeout(coz, 900); }); return istemci.anlik(...x); } };
+    const c = await o().vt.tx(async (db) => {
+      await db.sorgu("SET LOCAL idle_in_transaction_session_timeout = '600ms'");
+      return sayilariAl(db, { emirId: k.emirId, devam: null }, yavas, () => new Date(simdi), 100);
+    });
+    assert.deepEqual([c.yazilan, c.hata], [10, null]);
+    assert.deepEqual(await sayimlar(k), [10]);
   });
 
   test('olağan okuma sürerken alınan yeni adet, elinde eski cevap olan okumayla geri alınmaz; tersi de', async () => {

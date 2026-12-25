@@ -10,15 +10,24 @@ import {
 } from '../kurallar.ts';
 import { aktarimAcilisi, baglantiDurumu, hataMetni, istasyonSayimiAlinirMi, istenenSayimlariAl, okumaCagrisi, sayimKipi, sayimlariYaz } from '../servis.ts';
 import type { TabloSatiri } from '../soap.ts';
-import { acikSayimlar, aktarimSirasiAl, dogrudanKaynaklari, gidenSatirlari, type GidenSatiri, ilkGonderimAni, yazilanAdet } from '../sorgular.ts';
+import { acikSayimlar, aktarimSirasiAl, baglantiyiYokla, dogrudanKaynaklari, gidenSatirlari, type GidenSatiri, ilkGonderimAni, yazilanAdet } from '../sorgular.ts';
 import { takiliSayimlar } from '../takili-sayim.ts';
-import { acikToplamlari, AL_PENCERE_SINIRI, AL_SURE_SINIRI_MS, alBaslangici, alinmazNedeni, uretilenAraligi, uretilenler } from './kurallar.ts';
+import { acikToplamlari, AL_PENCERE_SINIRI, alBaslangici, alinmazNedeni, pencereSigar, uretilenAraligi, uretilenler } from './kurallar.ts';
 
 const acikMi = (d: EmirAdimi['emirDurumu']): boolean => d === 'planli' || d === 'basladi';
 // SmartES'in kabul ettiği iş emri; hiç kabul edilmemiş adımın numarası yalnız denenmiş numaradır.
 const kabulEdilmis = (g: GidenSatiri | undefined): GidenSatiri | null => (g !== undefined && (g.ozet !== null || g.durum !== 'hata') ? g : null);
-// İstek kişiyi bekletir: uzun liste süresi ve yineleme yerine kısa süreli tek deneme.
-const anlikIstemci = (i: SmartesIstemcisi): SmartesIstemcisi => ({ ...i, liste: i.anlik });
+
+const YOKLAMA_MS = 5_000;
+// SmartES beklenirken işlemin bağlantısı sorgulu kalır: veritabanı boşta bekleyen işlemi keser ve okunanlar yazılamadan kaybolurdu.
+async function yoklayarakBekle<T>(db: Db, is: Promise<T>, araMs: number): Promise<T> {
+  for (;;) {
+    let saat: NodeJS.Timeout | undefined;
+    const bitti = await Promise.race([is.then(() => true), new Promise<false>((coz) => { saat = setTimeout(() => { coz(false); }, araMs); })]).finally(() => { clearTimeout(saat); });
+    if (bitti) return is;
+    await baglantiyiYokla(db);
+  }
+}
 
 async function emriBul(db: Db, emirId: number): Promise<{ emirNo: string; adimlar: EmirAdimi[] }> {
   const emirNo = (await emirNolari(db, [emirId])).get(emirId);
@@ -29,7 +38,7 @@ async function emriBul(db: Db, emirId: number): Promise<{ emirNo: string; adimla
 
 type Okunan = { tur: 'okundu'; bul: ReturnType<typeof uretilenler> } | { tur: 'okunamadi'; neden: string };
 async function uretilenleriOku(istemci: SmartesIstemcisi, emirNo: string, aralik: { bas: Date; son: Date }, simdi: Date): Promise<Okunan> {
-  const oku = async (hataliDahil: boolean) => okumaCagrisi(istemci, ILERLEME_METODU, uretilenParametreleri(emirNo, aralik.bas, aralik.son, hataliDahil), simdi);
+  const oku = async (hataliDahil: boolean) => okumaCagrisi(istemci, ILERLEME_METODU, uretilenParametreleri(emirNo, aralik.bas, aralik.son, hataliDahil), simdi, istemci.anlik);
   const saglam = await oku(false);
   if (saglam.tur !== 'basarili') return { tur: 'okunamadi', neden: hataMetni(saglam) };
   const toplam = await oku(true);
@@ -51,7 +60,7 @@ export async function sayilariGoster(db: Db, emirId: number, istemci: SmartesIst
   const kabuller = adimlar.flatMap((a) => kabulEdilmis(gidenler.get(a.isEmriId)) ?? []);
   const okunan: Okunan | null = kabuller.length === 0 ? null
     : istemci === null || !baglantiAcik ? { tur: 'okunamadi', neden: 'SmartES bağlantısı kapalı' }
-      : await uretilenleriOku(anlikIstemci(istemci), emirNo, uretilenAraligi(kabuller.map((g) => g.ozet), await emirAcilmaAni(db, emirId) ?? simdi, simdi), simdi);
+      : await uretilenleriOku(istemci, emirNo, uretilenAraligi(kabuller.map((g) => g.ozet), await emirAcilmaAni(db, emirId) ?? simdi, simdi), simdi);
   const satirlar: SmartesSayilarCevabi['adimlar'] = [];
   for (const a of adimlar) {
     const g = kabulEdilmis(gidenler.get(a.isEmriId));
@@ -75,8 +84,9 @@ export async function sayilariGoster(db: Db, emirId: number, istemci: SmartesIst
 
 // Emrin SmartES kayıtları ilk gönderimden bugüne günlük pencerelerle okunur ve olağan okumanın yolundan yazılır. Aynı kayıt SmartES kimliğiyle
 // tekildir, yalnız fark yazılır: iki kez almak ya da olağan okumayla birlikte almak adedi iki kez yazmaz. Pencereler okunduktan sonra kilit alınır.
+// SmartES burada işlem açıkken beklenir: ucun yetki, denetim ve yineleme kaydı aynı işlemdedir. SmartES'e yazılmaz, okuma bitmeden satır kilitlenmez.
 export async function sayilariAl(
-  db: Db, k: { emirId: number; devam: Date | null }, istemci: SmartesIstemcisi | null, saat: () => Date = () => new Date(),
+  db: Db, k: { emirId: number; devam: Date | null }, istemci: SmartesIstemcisi | null, saat: () => Date = () => new Date(), yoklamaMs = YOKLAMA_MS,
 ): Promise<SmartesSayilariAlCevabi> {
   const { emirNo, adimlar } = await emriBul(db, k.emirId);
   if (!adimlar.some((a) => acikMi(a.emirDurumu))) throw cakisma('Emir kapalı; kapalı emre sayım yazılmaz.');
@@ -88,17 +98,16 @@ export async function sayilariAl(
   if (nolar.size === 0 || ilk === null) throw cakisma('Emrin SmartES\'te iş emri yok.');
   const hataliOku = (await sistemAyariOku(db, KALITE_AMBAR_AYARI)) === true;
 
-  const anlik = anlikIstemci(istemci);
   const okumaBasi = saat();
   const durum: TabloSatiri[] = [];
   const red: TabloSatiri[] = [];
   let okunan = alBaslangici(ilk, k.devam, okumaBasi);
   let bitti = false;
   let hata: string | null = null;
-  for (let i = 0; i < AL_PENCERE_SINIRI && !bitti && saat().getTime() - okumaBasi.getTime() < AL_SURE_SINIRI_MS; i++) {
+  for (let i = 0; i < AL_PENCERE_SINIRI && !bitti && pencereSigar(saat().getTime() - okumaBasi.getTime()); i++) {
     const p = gecmisSayimPenceresi(okunan, okumaBasi);
-    const d = await okumaCagrisi(anlik, OKUMA_METOTLARI['is-emri-durumu'], okumaParametreleri('is-emri-durumu', p).map(([ad, x]) => [ad, ad === 'TrackingNo' ? emirNo : x]), okumaBasi);
-    const r = d.tur === 'basarili' && hataliOku ? await anlik.liste(KALITE_AMBAR_METOTLARI.red, kaliteAmbarParametreleri('red', p)) : null;
+    const d = await yoklayarakBekle(db, okumaCagrisi(istemci, OKUMA_METOTLARI['is-emri-durumu'], okumaParametreleri('is-emri-durumu', p).map(([ad, x]) => [ad, ad === 'TrackingNo' ? emirNo : x]), okumaBasi, istemci.anlik), yoklamaMs);
+    const r = d.tur === 'basarili' && hataliOku ? await yoklayarakBekle(db, istemci.anlik(KALITE_AMBAR_METOTLARI.red, kaliteAmbarParametreleri('red', p)), yoklamaMs) : null;
     if (d.tur !== 'basarili') { hata = hataMetni(d); break; }
     if (r !== null && r.tur !== 'basarili') { hata = hataMetni(r); break; }
     // Süzgeç SmartES'te çalışmasa da başka emrin kaydı alınmaz; red listesinin emir süzgeci yoktur.

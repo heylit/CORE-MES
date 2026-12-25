@@ -100,7 +100,7 @@ export function SmartesIslemMenusu({ bilgi, rozet, opNo }: { bilgi: Pick<Smartes
       <Menu etiket={opNo === undefined ? 'SmartES işlemleri' : `OP ${String(opNo)} SmartES işlemleri`} simge={null} metin={rozet(true)} ogeler={ogeler}
         bilgi={<><b>SmartES</b><small>{menuOzeti(bilgi)}</small></>} />
       {acik === 'gonder' && <GonderPenceresi emirId={bilgi.emirId} opNo={opNo} kapat={kapat} />}
-      {acik === 'sayilar' && <SayilarPenceresi emirId={bilgi.emirId} opNo={opNo} kapat={kapat} />}
+      {acik === 'sayilar' && <SayilarPenceresi emirId={bilgi.emirId} kapat={kapat} />}
     </span>
   );
 }
