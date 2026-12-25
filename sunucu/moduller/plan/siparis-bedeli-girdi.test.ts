@@ -139,4 +139,26 @@ describe('plan kaynak okuması: sipariş bedeli (gerçek PostgreSQL, 1460 a, 146
     await ortam!.sahip.tx((db) => db.sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = now() WHERE id = $1", [Number(eb)]));
     assert.deepEqual(await gelirler(), [0, 1000]);
   });
+  test('5143: kalan adımı yalnız fason olan emrin tutarı ve cezası da güncel siparişten; kapanan emir listeden düşer', async () => {
+    const [tezgah, fason] = (await isEmirleriAc([yeniAdim(), yeniAdim({ ad: 'Deneme ikinci' })], 10, '2030-04-10')) as [number, number];
+    const { emir, satir } = await ortam!.sahip.tx(async (db) => {
+      const firma = (await db.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri 5143', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+      const siparis = (await db.tek<{ id: number }>(`INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, para_birimi, kdv_orani, gecikme_ceza_orani, ceza_tavani_orani, olusturan_id, onaylayan_id, onay_zamani)
+        VALUES ('SS-2030-5143', 'onayli', $1, current_date, current_date + 30, 'TRY', 20, 0.5, 8, $2, $2, now()) RETURNING id`, [firma, yoneticiId]))!.id;
+      const e = (await db.tek<{ id: number; malzeme_no: number }>('SELECT e.id, e.malzeme_no FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id WHERE i.id = $1', [tezgah]))!;
+      const s = (await db.tek<{ id: number }>('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 10, 100) RETURNING id', [siparis, e.malzeme_no]))!.id;
+      await db.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $1 WHERE id = $2', [s, e.id]);
+      await db.sorgu("UPDATE uretim_emirleri_is_emri SET fason_firma_id = $2, makine_id = NULL, kisi_id = NULL, istasyon_id = NULL, ayar_suresi_dk = NULL, birim_sure_dk = NULL, termin_gun = 3 WHERE id = $1", [fason, firma]);
+      await db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '2 hours', bitis = now() - interval '1 hour', saglam_adet = 10 WHERE id = $1", [tezgah]);
+      return { emir: String(e.id), satir: s };
+    });
+    const bedel = async (fiyat = true) =>
+      ((await ortam!.vt.tx((db) => kaynakOku(db, okuyucu(fiyat)))).ek as { siparisBedelleri: Record<string, unknown> }).siparisBedelleri[emir];
+    assert.deepEqual(await bedel(), { gelir: 1000, cezaOran: 0.5, cezaTavan: 8 });
+    await ortam!.sahip.tx((db) => db.sorgu('UPDATE siparisler_siparis_satiri SET birim_fiyat = 200 WHERE id = $1', [satir]));
+    assert.deepEqual(await bedel(), { gelir: 2000, cezaOran: 0.5, cezaTavan: 8 });
+    assert.deepEqual(await bedel(false), { gelir: null, cezaOran: null, cezaTavan: null });
+    await ortam!.sahip.tx((db) => db.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [Number(emir)]));
+    assert.equal(await bedel(), undefined);
+  });
 });
