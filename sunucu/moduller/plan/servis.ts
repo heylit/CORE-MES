@@ -40,7 +40,7 @@ import { basladigiGunTakvimleri, calismaTakvimleri, gunlerinVardiyaTanimlari, gu
 import type { BasladigiGun } from '../vardiya/disari.ts';
 import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  DORT_SAAT_GEREKCE_EN_COK, enUzunZincir, isiksizTezgahlar, kapaliKisitlar, kapaliSaatte, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBitisi, gercegeGoreTahmin,
+  DORT_SAAT_GEREKCE_EN_COK, enUzunZincir, isiksizTezgahlar, kapaliKisitlar, kapaliSaatte, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, sirayaAykiri, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBitisi, gercegeGoreTahmin,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
   vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
@@ -452,7 +452,8 @@ export function tahminiMaliyetCozucusuKaydet(cozucu: TahminiMaliyetCozucusu | nu
 // sabitler motorun etrafına dizdiği yerlerdir (kilitli, dondurulmuş, bölünmüş işin parçası, kuyrukta olmayan iş); çalışan adım
 // calisanlar'dadır. Girdinin geri kalanını (rota, takvim, personel) çözücü kendisi kurar.
 export interface PlanMotoruIstegi extends PlanBenzetimi {
-  kip: 'sabit' | 'yeni'; simdi: Date; kuyruklar: { makineId: number; anahtarlar: string[] }[];
+  // baslangiclar: işin planlamacının gördüğü plandaki başlangıcı (anahtarlarla aynı sırada); ortak kişi ve aparat bu sırayla dağıtılır.
+  kip: 'sabit' | 'yeni'; simdi: Date; kuyruklar: { makineId: number; anahtarlar: string[]; baslangiclar?: (string | null)[] }[];
   sabitler: { anahtar: string; makineId: number; baslangic: string; bitis: string }[]; calisanlar: CalisanAdim[]; taslakId: number | null;
   // 512 1 a: taslağın kabul edilmiş ek vardiyaları (gün takvim günü); verilirse motorun kapasitesi bunlardır, çalışmanınki değil.
   ekMesai?: { makineId: number; gun: string; vardiyaId: number; personelId?: number | null }[];
@@ -975,7 +976,10 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
       ...(kisiKuyrugu.length > 0 ? { kisiKuyruklari: kisiKuyrugu, ...(kisiAdaylari.length > 0 ? { kisiAdaylari } : {}) } : {}),
       ...(kisiSabitleri.length > 0 ? { kisiSabitleri } : {}),
       kuyruklar: kuyruklar.map((q) => ({ ...q, isler: q.isler.filter((i) => !bekleyen.has(i.isId)) })).filter((q) => q.isler.length > 0)
-        .map((q) => ({ makineId: q.makineId, anahtarlar: q.isler.map((i) => anahtarOf(i.isId)!) })),
+        .map((q) => ({
+          makineId: q.makineId, anahtarlar: q.isler.map((i) => anahtarOf(i.isId)!),
+          ...(kip === 'sabit' && q.isler.some((i) => i.onizleme !== null) ? { baslangiclar: q.isler.map((i) => i.onizleme?.baslangic ?? null) } : {}),
+        })),
     });
     for (const [id, neden] of bekleyen) { yerlesmez.add(id); yerlesmeyen.push({ isId: id, neden }); }
     // 981 a-1: yerleşemeyen iş (öncülü yerleşmeyen ardılı dahil) nedeniyle yerleşmemiş kalır; öteki işler yazılır.
@@ -1293,7 +1297,7 @@ function siraIhlalleri(b: Baglam, yerler: readonly Yer[], uretimEmriIdleri: Read
     const is = b.isler.get(y.isEmriId);
     if (!is || is.durum !== 'planli' || !uretimEmriIdleri.has(is.uretimEmriId)) continue;
     const { enErken } = onculSinirlari(b, y.isEmriId, yerler, y.kaynak);
-    if (enErken === null || !sinirdanOnce(y.baslangic, enErken)) continue;
+    if (enErken === null || !sirayaAykiri(y.baslangic, enErken)) continue;
     sonuc.push({ y, is, kilitli: 'kilitli' in y && y.kilitli === true, oncul: sinirlayanOncul(b, y, yerler) });
   }
   return sonuc;
@@ -2574,7 +2578,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
           if ((!i.x.parca && q.kaynak.tur === 'makine') || hedefsizMi(i.is)) return false;
           const sinir = yazimSiniri(i.is, q.kaynak, (o) => kesin.get(o) ?? yeniYer.get(o) ?? yazilmayanYer(o));
           // Akışlı adım öncülünden önce de bitemez; parça öncülün son parçalarını işlemeyebilir, ona yalnız başlangıç sorulur.
-          return sinirdanOnce(yer.baslangic, sinir.enErken) || (!i.x.parca && sinirdanOnce(yer.bitis, sinir.bitisSiniri));
+          return sirayaAykiri(yer.baslangic, sinir.enErken) || (!i.x.parca && sirayaAykiri(yer.bitis, sinir.bitisSiniri));
         });
         return x === undefined ? null : { emirNo: x.i.is.emirNo, opNo: x.i.is.opNo, parca: x.i.x.parca?.no ?? null };
       };
@@ -3581,7 +3585,7 @@ function kaydirmaOnerisi(b: Baglam, yerler: readonly KilitliYer[], emirler: Read
       if (!ih.kilitli) continue;
       const y = cur.find((x) => x.isEmriId === ih.y.isEmriId)!;
       const { enErken } = onculSinirlari(b, y.isEmriId, cur, y.kaynak);
-      if (enErken === null || !sinirdanOnce(y.baslangic, enErken)) continue;
+      if (enErken === null || !sirayaAykiri(y.baslangic, enErken)) continue;
       const hata = koy(y, enErken);
       if (hata !== null) return { oneri: null, neden: hata };
       degisti = true;
@@ -3938,7 +3942,8 @@ async function baslayanlariSabitle(db: Db, k: Kullanici, b: Baglam, id: number, 
     makineId,
     // 3050 a: bekleyen emrin adımı kuyruğa girmez; kayıtlı yeriyle sabit kalır (motor kendiliğinden taşımaz).
     isler: taslak.filter((y) => !calisan.has(y.isEmriId) && y.kaynak.tur === 'makine' && y.kaynak.id === makineId && b.isler.get(y.isEmriId)?.durum === 'planli'
-      && !b.bekleyenEmirler.has(b.isler.get(y.isEmriId)!.uretimEmriId) && !y.kilitli && !y.dondurulmus && !bolunmus(y)).sort((p, q) => p.baslangic.getTime() - q.baslangic.getTime()).map((y) => ({ isId: y.isEmriId, onizleme: null })),
+      && !b.bekleyenEmirler.has(b.isler.get(y.isEmriId)!.uretimEmriId) && !y.kilitli && !y.dondurulmus && !bolunmus(y)).sort((p, q) => p.baslangic.getTime() - q.baslangic.getTime())
+      .map((y) => ({ isId: y.isEmriId, onizleme: { baslangic: y.baslangic.toISOString(), bitis: y.bitis.toISOString() } })),
   }));
   const m = await sunucuMotoru(db, b, id, kuyruklar);
   if (m.yerlesmez.size > 0) await s.yerlesimleriSil(db, id, [...m.yerlesmez]);
