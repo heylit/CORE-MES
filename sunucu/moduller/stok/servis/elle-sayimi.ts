@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { adimKararSayaclari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirlerinIsEmriIdleri, stogaYansiyanlari } from '../../uretim-emirleri/disari.ts';
 import { binde, birikimliMiktar, havuzAkisi, havuzGeriPayi, havuzPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { birimi, elleSarfi, firesizIhtiyac } from './elle-payi.ts';
+import { birimi, elleSarfi, sayimIhtiyaci } from './elle-payi.ts';
 import { acikRezerveler, type AdimBilgisi, adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu } from './uretim.ts';
 
 // 5029: zincir hesabının (elle-payi.ts, yalnız doğrusal rotanın taşınanı) dışında kalan sayımda elle verilenin mahsubu: dallı rota ve taşınan
@@ -80,7 +80,7 @@ export function elleMahsubu(db: Db, uretimEmriId: number, urunNo: number, bu: Bu
     if (q <= 0n) return 0n;
     const { elle } = await elleSarfi(db, uretimEmriId, malzemeId);
     if (elle <= 0n) return 0n;
-    ihtiyaclar ??= await firesizIhtiyac(db, uretimEmriId);
+    ihtiyaclar ??= await sayimIhtiyaci(db, uretimEmriId);
     const ihtiyac = ihtiyaclar.get(malzemeId);
     if (ihtiyac === undefined) return 0n;
     havuzlar ??= await havuzlariCikar(db, uretimEmriId, urunNo, bu);
@@ -100,7 +100,7 @@ export function elleMahsubu(db: Db, uretimEmriId: number, urunNo: number, bu: Bu
 // 5024: malzemenin sayımlarda elle verilenden karşılanan kısmı, çekildiği hâl başına (statuId null: hammadde). Emrin ihtiyacında olmayan
 // malzeme sayımda düşmez, kullanılanı yoktur.
 export async function elleKullanimlari(db: Db, uretimEmriId: number, urunNo: number, malzemeId: number): Promise<bigint[]> {
-  if (!(await firesizIhtiyac(db, uretimEmriId)).has(malzemeId)) return [];
+  if (!(await sayimIhtiyaci(db, uretimEmriId)).has(malzemeId)) return [];
   const havuzlar = await havuzlariCikar(db, uretimEmriId, urunNo, null);
   const akis = (await sorgular.emrinHavuzAkisi(db, await birimi(db, uretimEmriId), malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) }));
   return [...havuzlar].filter(([, h]) => h.malzemeId === malzemeId).map(([, h]) => sifirdan(h.cikan - sifirdan(havuzAkisi(akis, h.statuId, h.statuId === null ? undefined : h.besleyen).cekilen)));
