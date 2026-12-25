@@ -62,7 +62,7 @@ import { kapaliIseHamGider, kapaliIsFazlaAlmaz, kapaliIsSiniri, type KaynakSatir
 import { artanDokumuOku, dokumunDefteri, type ArtanDefteri } from './artan-defteri.ts';
 import { bekleyenArtanlar, isinArtanIstekleriniKapat, type ArtanBeklentisi } from './artan-istegi.ts';
 import { artandanAyrilmasin, artaniAsmasin, buradakiArtanNotu } from './artan-kapisi.ts';
-import { aileSiniri, emirSecimiIste, emrinDuranEksisi, emrinSatirPayi, emrinStatuPayi, kaynakPaylari, kullanilabilirRezervler, sartliPayiniDenetle, teslimEmriCoz, yerdekiPayiniAsmasin } from './rezerv-emri.ts';
+import { aileSiniri, emirSecimiIste, emrinDuranEksisi, emrinOrtuluPayi, emrinSatirPayi, emrinStatuPayi, kaynakPaylari, kullanilabilirRezervler, lotsuzdaDuran, sartliPayiniDenetle, teslimEmriCoz, yerdekiPayiniAsmasin } from './rezerv-emri.ts';
 import {
   kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelenler, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
 } from './teslim.ts';
@@ -1133,7 +1133,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     const dogacak = refakat === null && !takimhane && await verisLotDogurur(db, k.id, veris);
     // Emir kilidini bekleyen ikinci aynı gönderim birincinin teslimini burada görür; ikinci lot doğmaz.
     if (dogacak && await sorgular.teslimKaynaktan(db, kaynakKimligi)) return null;
-    await serbestDenetle(db, malzemeId, kaynak, partiId, statuId, bindenMetin(binde(g.miktar)), 'gönderilemez', kalite);
+    await serbestDenetle(db, malzemeId, kaynak, partiId, statuId, bindenMetin(binde(g.miktar)), 'gönderilemez', kalite, uretimEmriId);
     const lotGonderimi = lotPartisi === null ? null : await lotGonderimiCoz(db, lotPartisi, { konumId: kaynak, statuId, kaliteDurumu: kalite, miktar: binde(g.miktar) });
     // Karar bekleyen ve red parça rezerveye girmez (135); yalnız kullanılabilir stok başkasının ayrılmışını yiyebilir.
     if (emriCozulur || uretimEmriId !== null) await sartliPayiniDenetle(db, { malzemeId, konumId: kaynak, partiId, statuId, kalite, miktar: binde(g.miktar), uretimEmriId });
@@ -1362,7 +1362,9 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
     const fazlaVar = fazla !== undefined && binde(miktar) > binde(t.miktar);
     const yolda = fazlaVar ? await sorgular.yoldaAyrilan(db, t.malzemeId, t.kaynakKonumId, t.partiId, t.statuId, q) : null;
     if (fazlaVar && t.uretimEmriId !== null && t.statuId === null) await kapaliIsFazlaAlmaz(db, t, binde(miktar));
-    const engel = teslimAlimMiktariEngeli(t.miktar, miktar, b?.miktar ?? '0', fazla && yolda !== null ? { yolda, onay: fazla.onay } : undefined);
+    const ortulu = t.uretimEmriId !== null && t.partiId === null && q === 'serbest' && !fazlaVar && binde(miktar) > binde(b?.miktar ?? '0');
+    const duran = ortulu ? bindenMetin(await lotsuzdaDuran(db, { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, statuId: t.statuId }, t.uretimEmriId!, binde(b?.miktar ?? '0'))) : b?.miktar ?? '0';
+    const engel = teslimAlimMiktariEngeli(t.miktar, miktar, duran, fazla && yolda !== null ? { yolda, onay: fazla.onay } : undefined);
     const fazlaPay = teslimFazlasi(t.miktar, miktar);
     if (engel !== null) throw dogrulama(alan === 'miktar' ? `Kaynakta yeterli stok yok (mevcut ${bindenMetin(binde(b?.miktar ?? '0'))}).` : engel, alan);
     const hareketId = await sorgular.hareketYaz(db, hareket({
@@ -2962,7 +2964,12 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
   if (![...(await acikRezerveler(db, malzemeId, statuId))].some(([emir, m]) => emir !== uretimEmriId && m > 0n)) return;
   const yer = g.yerDegistirir;
   const kullanilabilir = yer && statuId !== null && uretimEmriId !== null
-    ? await emrinHakki(db, malzemeId, statuId, uretimEmriId, miktar, () => emrinSatirPayi(db, malzemeId, statuId, uretimEmriId, yer)) : await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, miktar);
+    ? await emrinHakki(db, malzemeId, statuId, uretimEmriId, miktar, async () => {
+      const pay = await emrinSatirPayi(db, malzemeId, statuId, uretimEmriId, yer);
+      if (pay >= miktar || yer.partiId !== null || yer.kalite !== 'serbest') return pay;
+      const ortulu = await emrinOrtuluPayi(db, { malzemeId, konumId: yer.konumId, statuId }, uretimEmriId);
+      return ortulu > pay ? ortulu : pay;
+    }) : await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, miktar);
   if (kullanilabilir < miktar) {
     const hal = statuId === null ? 'Serbest stokta' : 'Bu statüde';
     throw dogrulama(`${hal} ${uretimEmriId === null ? 'emirlere' : 'başka emirlere'} ayrılmamış ${bindenMetin(kullanilabilir)} var; fazlası rezerveli; rezerveyi Stok Merkezi'nde müdür kaldırır.`, 'miktar');

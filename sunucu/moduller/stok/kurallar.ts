@@ -3530,13 +3530,13 @@ export const ortuluPay = (s: { kendi: bigint; kendiYolda: bigint; bakiye: bigint
 // 4975: ortak lotsuz satırda her emrin açık eksisi. Satırın bakiyesi yalnız toplamı söyler: bir emrin duran parçası ötekinin eksisini gizler.
 // Toplam açık, ailelerin duran parçası eksi bakiyedir (emirsiz giriş, ör. sayım fazlası, kapatır); eski emirden başlayarak düşülür. Emrinki ne
 // kendi eksi netini ne ailesinin açığını aşar: kolun ya da üstün orada duran parçası ailenin eksisini karşılar. netler: katılmış kolunki
-// katıldığı emirde toplanmış.
-export function lotsuzSatirEksileri(bakiye: bigint, netler: ReadonlyMap<number, bigint>, ustleri: (emir: number) => readonly number[]): Map<number, bigint> {
+// katıldığı emirde toplanmış. ayrilmis: satırda sahibi yazılmadan duran ama başka işe ayrılmış parça; o eksiyi kapatmaz (5048).
+export function lotsuzSatirEksileri(bakiye: bigint, netler: ReadonlyMap<number, bigint>, ustleri: (emir: number) => readonly number[], ayrilmis = 0n): Map<number, bigint> {
   const kendi = kolEksisiUstten(netler, ustleri);
   const kok = (emir: number): number => ustleri(emir).at(-1) ?? emir;
   const aileler = new Map<number, bigint>();
   for (const [emir, net] of kendi) aileler.set(kok(emir), (aileler.get(kok(emir)) ?? 0n) + net);
-  let kalan = [...aileler.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n) - bakiye;
+  let kalan = [...aileler.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n) + ayrilmis - bakiye;
   const eksiler = new Map<number, bigint>();
   for (const [emir, net] of [...kendi].sort(([a], [b]) => a - b)) {
     const acik = enAzi(enAzi(-net, -aileler.get(kok(emir))!), kalan);
@@ -3547,6 +3547,8 @@ export function lotsuzSatirEksileri(bakiye: bigint, netler: ReadonlyMap<number, 
   }
   return eksiler;
 }
+// 5048: işin eksisi satırdan harcadığını aşmaz. İş yazılmadan gelmiş parçayı taşıyan ya da onayla başka işe veren işin neti eksi görünür; eksi değildir.
+export const eksiNeti = (net: bigint, tuketilen: bigint): bigint => (net >= 0n ? net : -enAzi(-net, tuketilen));
 // 4975: kapanan emrin istasyondaki eksisini aynı yerdeki öteki satırlar (lotlu ya da başka kalite) karşılar: parça geldi, eksi satır durur. Ailenin
 // kendi parçası yalnız onun eksisini karşılar, başka emrinki karşılamaz; kimsenin olmayan (emirsiz gelmiş lot) eski emirden başlayarak dağıtılır.
 export function karsilanmayanEksiler(
