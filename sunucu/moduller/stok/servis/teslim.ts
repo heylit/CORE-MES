@@ -938,11 +938,11 @@ export async function banaGelenler(db: Db, k: Kullanici, l: readonly TeslimHam[]
 }
 // 4656 (kart c): Depo işlerinde yolda gelen bütün teslimler görünür, kişinin kendi gönderdiği dahil (Teslim kutusundaki "gelenler"den
 // farkı yalnız budur; kapsam aynı).
-export async function yoldakiTeslimIsleri(db: Db, k: Kullanici): Promise<Teslim[]> {
+export async function yoldakiTeslimIsleri(db: Db, k: Kullanici, enYeni: number): Promise<Teslim[]> {
   const kapsam = await kapsamOku(db, k.id);
   const sinirsiz = kapsamSuzgeci(kapsam) === null;
   const istasyonlar = sinirsiz ? null : (await kapsamdakiIstasyonlar(db, kapsam)).map((i) => i.id);
-  return teslimleriAdlandir(db, await sorgular.yoldakiGelenler(db, istasyonlar, islemVarMi(k, 'stok.transfer')));
+  return teslimleriAdlandir(db, await sorgular.yoldakiGelenler(db, istasyonlar, islemVarMi(k, 'stok.transfer'), enYeni));
 }
 export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCevabi> {
   const kapsam = await kapsamOku(db, k.id);
