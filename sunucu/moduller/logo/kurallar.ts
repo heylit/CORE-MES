@@ -472,6 +472,17 @@ export const projeBekliyorNedeni = (kod: string, satis = false): string => kirp(
 // Gövde kuralı hata verdiyse olduğu gibi döner; proje kodu yalnız doluysa eklenir (yardımcı alanı yoksa yazmaz).
 // 3315 VARSAYIM: satış siparişinin tek projesi varsa onun kodu gider; projesiz ya da çok projeli sipariş projesiz gider.
 // 4612 D4: Logo'ya siparişin başlık projesi gider (kalemleri ayrı projede olsa da); başlık projesi olmayan eski siparişte tek bağlı proje.
+// 5126: Logo'daki satış belgesinin proje kodu CORE'dakinden gerideyse rozetin ayrıntısında yazan not; kod aynıysa null.
+export function belgeProjeNotu(p: { kod: string; projeLogoda: boolean; bilinen: string | null; gonderiliyor: string | null; hata: string | null }): { metin: string; sorun: boolean } | null {
+  if (p.bilinen === p.kod) return null;
+  if (p.gonderiliyor !== null && p.hata !== null) {
+    return { metin: `Proje kodu (${p.gonderiliyor}) yazılırken Logo'dan cevap gelmedi; yazılıp yazılmadığına Logo'da bakın.`, sorun: true };
+  }
+  if (!p.projeLogoda) return { metin: `Projesi (${p.kod}) Logo'da henüz yok; açılınca kodu buraya kendiliğinden yazılır.`, sorun: false };
+  if (p.hata !== null) return { metin: `Proje kodu (${p.kod}) Logo'ya yazılamadı: ${p.hata}`, sorun: true };
+  return { metin: `Proje kodu (${p.kod}) Logo'ya birazdan yazılır.`, sorun: false };
+}
+
 export function satisSiparisiProjesi(baslik: number | null, projeler: readonly { id: number }[]): number | null {
   if (baslik !== null) return baslik;
   return projeler.length === 1 ? projeler[0]!.id : null;

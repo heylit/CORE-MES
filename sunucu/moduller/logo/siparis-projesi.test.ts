@@ -19,7 +19,7 @@ import type { KopruIstemcisi } from './kopru.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 import { SATIS_PROJE_BEKLEME_MS } from './kurallar.ts';
-import { satisTuru, yeniSurecBellegi } from './servis.ts';
+import { belgeRozetleri, satisTuru, yeniSurecBellegi } from './servis.ts';
 import type { SatisKaynagi, SatisTurOrtami, TxAcan } from './servis.ts';
 import { SIPARIS_PROJESI_RET_BEKLEMESI_MS, TEKLIF_PROJESI_KAPALI, TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS, teklifProjesiTuru } from './teklif-projesi.ts';
 
@@ -359,10 +359,35 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
     }
   });
 
+  test('SP-18 rozet: projesi bekleyen siparişte not var, kod yazılınca kalkar; yazılamayan ve cevabı kaybolan nedenini söyler; ayar kapalıyken not yok', async () => {
+    const not = async (id: number) => (await ortam.vt.tx((db) => belgeRozetleri(db, 'satis-siparisi', [id], sonra(400)))).durumlar.map((d) => [d.durum, d.projeNotu]);
+    const s = await siparis();
+    await gonder(392, KURULUM_YOK);
+    assert.deepEqual(await not(s.siparisId), [['logoda', { metin: `Projesi (${s.projeKodu}) Logo'da henüz yok; açılınca kodu buraya kendiliğinden yazılır.`, sorun: false }]]);
+    await ayar('logo.proje-gonderimi', false);
+    try { assert.deepEqual(await not(s.siparisId), [['logoda', undefined]]); } finally { await ayar('logo.proje-gonderimi', true); }
+    await projeLogoda(s.projeId);
+    const ref = (await sira(s.sira)).ref!;
+    sahte.sevkliSiparisler.add(ref);
+    await projeTuru(393);
+    const [[, ret]] = await not(s.siparisId) as [[string, { metin: string; sorun: boolean }]];
+    assert.match(ret.metin, /yazılamadı: .*sevk edilmiş/);
+    assert.equal(ret.sorun, true);
+    sahte.sevkliSiparisler.delete(ref);
+    await projeTuru(393 + SIPARIS_PROJESI_RET_BEKLEMESI_MS / 60_000);
+    assert.equal((await sira(s.sira)).kod, s.projeKodu);
+    assert.deepEqual(await not(s.siparisId), [['logoda', undefined]]);
+    const k = await projesizGitmis(394);
+    await projeTuru(395, { ...kopru(), satisSiparisiProjesiYaz: () => Promise.resolve({ tur: 'belirsiz', ileti: 'ORN cevap kayboldu' }) });
+    const [[, kayip]] = await not(k.siparisId) as [[string, { metin: string; sorun: boolean }]];
+    assert.match(kayip.metin, /cevap gelmedi/);
+    assert.equal(kayip.sorun, true);
+  });
+
   // Son test: sırası geri alınan sipariş kuyrukta kalır (giden kaydını elle bağ kaldırma siler).
   test('SP-17 Logo bağı kaldırılınca proje bilgisi de silinir: eski kaydın kodu yeni kayda taşınmaz', async () => {
-    const s = await projesizGitmis(390);
-    await projeTuru(391);
+    const s = await projesizGitmis(396);
+    await projeTuru(397);
     assert.equal(await ortam.vt.tx((db) => logoSirasiniGeriAl(db, 'siparis', s.sira)), true);
     const g = await sira(s.sira);
     assert.deepEqual([g.ref, g.kod, g.bekleme], [null, null, null]);

@@ -201,6 +201,8 @@ export async function logoyaGidecekProjeler(db: Db, tur: 'teklif' | 'siparis', s
   for (const r of satirlar) await sorgular.logoProjeGonderiliyor(db, tur, r.id, r.kod);
   return satirlar.map((r) => ({ id: r.id, logoKayitNo: Number(r.logo_kayit_no), no: r.no, kod: r.kod, bilinen: r.bilinen, sonIstek: r.son_istek, hata: r.hata }));
 }
+export const logoProjeDurumlari = (db: Db, tur: 'teklif' | 'siparis', belgeIdler: readonly number[]): Promise<sorgular.LogoProjeDurumu[]> =>
+  sorgular.logoProjeDurumlari(db, tur, belgeIdler);
 export const logoProjesiIstegi = (db: Db, tur: 'teklif' | 'siparis', id: number, simdi: Date): Promise<void> => sorgular.logoProjeIstegi(db, tur, id, simdi);
 export const logoProjesiSonucu = (
   db: Db, tur: 'teklif' | 'siparis', id: number, s: Parameters<typeof sorgular.logoProjeSonucuYaz>[3],

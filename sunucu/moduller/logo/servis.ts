@@ -34,6 +34,7 @@ import { eksikKartYollari, gidenKayitlari } from './giden-kaydi.ts';
 import * as s from './sorgular.ts';
 import { otomatikAlinanlar } from './otomatik-alma/sorgular.ts';
 import { logodakiDurumlar } from './logodaki-durum.ts';
+import { projeNotlari } from './proje-notu.ts';
 import { BELGE_ARAMA_GIDEN_TURU, BELGE_ARAMA_TURU, gonderilemiyorDurumu, crmDurumu, crmKodlari, crmSorguyuKeser, crmSorunu, seciliCrmEngeli, crmSorulurMu, PROJE_AYARI, ROZET_BELGELERI, belgeRozetDurumu, teklifBeklerkenSiparisRozeti, bekleyenTaze, projeBekliyorMetni, projeBekliyorNedeni, SATIS_PROJE_BEKLEME_MS, projeliGovde, satisSiparisiProjesi } from './kurallar.ts';
 import { crmListesiAdimi, crmOkumaBaslangici, okunanCrmSakla } from './cari-crm/servis.ts';
 import { projeGetir, siparisinProjeleri } from '../projeler/disari.ts';
@@ -2358,6 +2359,8 @@ export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly
   if (tur === 'satis-siparisi' || tur === 'teklif') {
     const logodaki = await logodakiDurumlar(db, tur, durumlar);
     for (const d of durumlar) if (d.durum === 'logoda') d.logodaki = logodaki.get(d.id) ?? null;
+    const notlar = await projeNotlari(db, tur === 'teklif' ? 'teklif' : 'siparis', durumlar.filter((d) => d.durum === 'logoda').map((d) => d.id));
+    for (const d of durumlar) { const not = notlar.get(d.id); if (not !== undefined) d.projeNotu = not; }
   }
   return { durumlar };
 }
