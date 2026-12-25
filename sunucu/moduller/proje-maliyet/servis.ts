@@ -27,7 +27,7 @@ import {
 import { MASRAF_YOK, aramaKalibi, bilesenTutariBilinmiyor, gercekBilesenFiyatlari, gercekCiftTutarlari, butceTl, maliyetFarki, masrafReddi, masrafSayilmaz, tabanKarari } from './kurallar.ts';
 import { faturaDurumu, genelGiderGizliMaskesi, genelGiderGizliMi, tabanMaskesi } from './kurallar.ts';
 import { MASRAF_KALDIRMA_YETKISI, projeMasrafReddi, telafiPayi } from './kurallar.ts';
-import { fasonEksikleri, faturalananTutar, kalemdenFazlaAdet, kalemGelirleri } from './kurallar.ts';
+import { fasonEksikleri, faturalananTutar, kalemdenFazlaAdet, kalemGelirleri, planGelirPaylari } from './kurallar.ts';
 import { siparisSatirlarininGelirEmirleri, siparisSatirlarininGelirTelafileri } from '../uretim-emirleri/disari.ts';
 import type { FaturaDurumu, FaturaKaydi, FaturaPayi, GelirPayi, MalzemeBileseni, MaliyetKaydi, ProjeGeliri as ProjeGeliriSonucu, TalasAdedi } from './kurallar.ts';
 
@@ -213,7 +213,7 @@ export async function uretimEmriMalzemeMaliyetleri(db: Db, uretimEmriIdleri: rea
 }
 
 // 4370 D2 (PM-36a): satırlara bağlı emirlerin gelire giren adedi (kalem en ilerideki emirden), üretim emri kimliğiyle. Plan kablolamayla
-// okur: plan geliri ve gecikme ağırlığı proje gelirindeki payla aynı olsun. Yetki denetlemez.
+// okur: plan geliri ve gecikme ağırlığı proje gelirindeki payla aynı olsun; telafi, kapattığı eksiğin payını taşır (5146). Yetki denetlemez.
 export async function emirlerinGelirAdetleri(db: Db, satirIdleri: readonly number[]): Promise<Map<number, number>> {
   const sonuc = new Map<number, number>();
   if (satirIdleri.length === 0) return sonuc;
@@ -222,7 +222,7 @@ export async function emirlerinGelirAdetleri(db: Db, satirIdleri: readonly numbe
   for (const [satirId, emirler] of await siparisSatirlarininGelirEmirleri(db, satirIdleri)) {
     const satir = satirlar.get(satirId);
     if (satir === undefined) continue;
-    for (const [emirId, g] of kalemGelirleri(Number(satir.miktar), emirler, telafiler.get(satirId) ?? [])) sonuc.set(emirId, g.pay);
+    for (const [emirId, pay] of planGelirPaylari(Number(satir.miktar), emirler, telafiler.get(satirId) ?? [])) sonuc.set(emirId, pay);
   }
   return sonuc;
 }

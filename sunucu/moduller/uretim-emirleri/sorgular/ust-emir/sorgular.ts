@@ -825,9 +825,9 @@ export function satirlarinGelirEmirleri(
 // Kaynak emri satıra bağlı telafiler: kaynağın eksiğini kapatır, kendi başına gelir payı almaz.
 export function satirlarinGelirTelafileri(
   db: Db, satirIdleri: readonly number[],
-): Promise<{ satirId: number; kaynakEmirId: number; durum: string; adet: string; saglam: number | null }[]> {
+): Promise<{ satirId: number; emirId: number; kaynakEmirId: number; durum: string; adet: string; saglam: number | null }[]> {
   return db.sorgu(
-    `SELECT k.siparis_satiri_id AS "satirId", k.id AS "kaynakEmirId", t.durum, t.adet::text AS adet, ${KAPANIS_SAGLAMI('t')} AS saglam
+    `SELECT k.siparis_satiri_id AS "satirId", t.id AS "emirId", k.id AS "kaynakEmirId", t.durum, t.adet::text AS adet, ${KAPANIS_SAGLAMI('t')} AS saglam
        FROM uretim_emri k JOIN uretim_emri t ON t.telafi_kaynak_emir_id = k.id
       WHERE k.siparis_satiri_id = ANY($1::int[]) AND t.durum <> 'iptal' ORDER BY t.id`,
     [[...new Set(satirIdleri)]]);
