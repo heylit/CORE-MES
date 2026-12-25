@@ -1,0 +1,51 @@
+/* Sevkiyat işleri (5104). Yalnız tasarım değişkenleri; tc-si- öneki bu ekranındır. */
+.tc-si > * { min-width: 0; }
+.tc-si .tc-sbaslik { margin-bottom: 0; }
+.tc-si-suzgec { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-si-suzgec select { width: auto; max-width: 100%; }
+
+.tc-si-iki { display: grid; justify-items: start; gap: var(--pay-ince); min-width: 0; }
+/* Uzun firma ve malzeme adı sütunu genişletmez, alt satıra iner. */
+.tc-si-sar { max-width: calc(var(--b-6) * 7); white-space: normal; overflow-wrap: anywhere; }
+.tc-si [data-kip="kart"] .tc-si-sar { max-width: none; }
+.tc-si td.tc-tablo-sag .tc-si-iki { justify-items: end; }
+.tc-si [data-kip="kart"] td:not([data-baslik="Araç ve durum"], [data-baslik="İş"]) .tc-si-iki { justify-items: end; text-align: end; }
+.tc-si small, .tc-si-soluk { color: var(--muted); font-size: var(--yazi-s); }
+.tc-si [data-gec] { color: var(--stop); font-weight: 700; }
+.tc-si-tur { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-si-tur .tc-simge { flex: none; }
+.tc-si-no { font-family: var(--font-mono); }
+.tc-si-eylem { display: inline-flex; align-items: center; gap: var(--b-1); }
+
+.tc-si-ayrinti { white-space: normal; overflow-wrap: anywhere; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 9)), 1fr)); gap: var(--b-4); padding: var(--b-2) var(--b-3); }
+.tc-si-ayrinti section { min-width: 0; }
+.tc-si-ayrinti small { display: block; }
+.tc-si-bagli {
+  display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma-yogun); padding: 0 var(--b-2); border: thin solid var(--edge2); border-radius: var(--yari-tam);
+  background: var(--panel2); color: var(--ink); font: inherit; cursor: pointer;
+}
+.tc-si-uyari { display: flex; gap: var(--b-2); margin-top: var(--b-2); font-size: var(--yazi-s); }
+.tc-si-uyari .tc-simge { flex: none; color: var(--hold); }
+.tc-si-yol { display: grid; gap: var(--b-2); }
+.tc-si-yol li { display: grid; grid-template-columns: var(--b-5) minmax(0, 1fr); gap: var(--b-2); color: var(--muted); }
+.tc-si-yol i { display: grid; place-items: center; width: var(--b-5); height: var(--b-5); border: thin solid var(--edge2); border-radius: var(--yari-tam); }
+.tc-si-yol li[data-durum="tamam"] i { border-color: var(--run); background: var(--run); color: var(--on-sig); }
+.tc-si-yol li[data-durum="simdi"] { color: var(--ink); font-weight: 700; }
+.tc-si-yol li[data-durum="simdi"] i { border: var(--kayma) solid var(--hazard); }
+
+/* Pencere gövdeye çizilir; .tc-si kapsamı orada yoktur. */
+.tc-si-diger { display: grid; gap: var(--b-3); }
+.tc-si-diger p { margin: 0; font-size: var(--yazi-s); color: var(--muted); }
+.tc-si-secenek {
+  display: flex; align-items: flex-start; gap: var(--b-3); padding: var(--b-3); border: thin solid var(--edge2); border-radius: var(--yari-2);
+  background: var(--panel2); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
+}
+.tc-si-secenek:disabled { opacity: var(--saydam-55); cursor: not-allowed; }
+.tc-si-secenek[aria-pressed="true"] { border-color: var(--hazard); }
+.tc-si-secenek > span { display: grid; gap: var(--b-1); }
+.tc-si-secenek small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-si-kilit { display: flex; align-items: center; gap: var(--b-2); }
+.tc-si-erken { display: grid; gap: var(--b-3); margin: 0; padding: var(--b-3); border: thin solid var(--hold); border-radius: var(--yari-2); }
+.tc-si-erken legend { padding: 0 var(--b-1); font-weight: 700; }
+.tc-si-erken .tc-dugme { justify-self: end; }
+@media (min-width: 600px) and (max-width: 1400px) { .tc-si-sar { max-width: calc(var(--b-6) * 5); } }

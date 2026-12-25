@@ -946,14 +946,54 @@ const KALEM_KAYNAKLARI = `sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id =
 const EMIRSIZ_DONUS = "(b.elle_turu IS NOT DISTINCT FROM 'fason' AND b.yon = 'gelis')";
 const IS_BITISI = `CASE WHEN i.durum = 'tamamlandi' AND NOT ${EMIRSIZ_DONUS} THEN i.durum_zamani END`;
 // Açık kalemler ve aralıkta biten kalemler (depo yaptı ya da eski akışta iş tamamlandı); gün tesis gününe göre.
-export function tumIsKalemleri(db: Db, aralik: { baslangic: string; bitis: string }): Promise<KalemSatiri[]> {
+// yukluDonen: depodan çıkmış ama götürülememiş (havuza dönmüş ya da yeniden araca verilmiş) kalem, çıkış günü aralık dışında kalsa da gelir.
+export function tumIsKalemleri(db: Db, aralik: { baslangic: string; bitis: string }, yukluDonen = false): Promise<KalemSatiri[]> {
   return db.sorgu<KalemSatiri>(
     `SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI}
       WHERE b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)
         AND (COALESCE(b.depo_zamani, ${IS_BITISI}) IS NULL
-          OR (COALESCE(b.depo_zamani, i.durum_zamani) AT TIME ZONE 'Europe/Istanbul')::date BETWEEN $1::date AND $2::date)
+          OR (COALESCE(b.depo_zamani, i.durum_zamani) AT TIME ZONE 'Europe/Istanbul')::date BETWEEN $1::date AND $2::date
+          OR ($3::boolean AND b.yon = 'gidis' AND i.durum IN ('havuzda', 'planlandi')))
       ORDER BY b.id`,
-    [aralik.baslangic, aralik.bitis],
+    [aralik.baslangic, aralik.bitis, yukluDonen],
+  );
+}
+// 5104: işlerin tablodaki ayrıntısı. Araç, işin son planındaki duraktır; yapılamadı yazılmış durak geçmiştir, iş o araçta değildir.
+// Durak numarası ardışık aynı noktayı tek durak sayar, fabrikaya ara dönüşü saymaz (gün planındaki sayım).
+export interface IsAyrintisiSatiri {
+  id: number; belgeNo: string | null; kilogram: string | null; palet: number | null; paletOrtak: boolean; enErken: string | null; enGec: string | null;
+  noktaId: number | null; yapilamadiSayisi: number; sonNot: string | null;
+  aracId: number | null; aracAd: string | null; plaka: string | null; sira: number | null; onayli: boolean | null;
+}
+export function islerinAyrintilari(db: Db, isIdleri: readonly number[]): Promise<IsAyrintisiSatiri[]> {
+  if (isIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<IsAyrintisiSatiri>(
+    `WITH isler AS (SELECT * FROM sevkiyat_isi WHERE id = ANY($1::int[])),
+     son AS (
+       SELECT DISTINCT ON (d.is_id) d.is_id, d.plan_id, d.arac_id, d.sira, p.onaylandi IS NOT NULL AS onayli
+         FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id
+        WHERE d.is_id = ANY($1::int[]) AND d.sonuc IS DISTINCT FROM 'yapilamadi'
+        ORDER BY d.is_id, p.tarih DESC, d.sira),
+     durak AS (
+       SELECT d.plan_id, d.arac_id, d.sira, d.is_id, CASE WHEN d.alis THEN x.alis_noktasi_id ELSE x.birakis_noktasi_id END AS nokta_id
+         FROM sevkiyat_plan_duragi d LEFT JOIN sevkiyat_isi x ON x.id = d.is_id
+        WHERE (d.plan_id, d.arac_id) IN (SELECT plan_id, arac_id FROM son)),
+     isaretli AS (
+       SELECT *, (is_id IS NOT NULL AND nokta_id IS DISTINCT FROM lag(nokta_id) OVER (PARTITION BY plan_id, arac_id ORDER BY sira))::int AS yeni FROM durak),
+     sirali AS (SELECT plan_id, arac_id, sira, sum(yeni) OVER (PARTITION BY plan_id, arac_id ORDER BY sira)::int AS no FROM isaretli)
+     SELECT i.id, i.belge_no AS "belgeNo", NULLIF(i.agirlik_kilogram, 0)::text AS kilogram, i.palet_sayisi AS palet, i.palet_grubu IS NOT NULL AS "paletOrtak",
+            to_char(CASE WHEN i.tur = 'alim' THEN i.alis_en_erken ELSE i.birakis_en_erken END, 'HH24:MI') AS "enErken",
+            to_char(CASE WHEN i.tur = 'alim' THEN i.alis_en_gec ELSE i.birakis_en_gec END, 'HH24:MI') AS "enGec",
+            CASE WHEN i.tur = 'alim' THEN i.alis_noktasi_id ELSE i.birakis_noktasi_id END AS "noktaId",
+            (SELECT count(*)::int FROM sevkiyat_plan_duragi y WHERE y.is_id = i.id AND y.sonuc = 'yapilamadi' AND y.alis = (i.tur = 'alim')) AS "yapilamadiSayisi",
+            (SELECT y.sonuc_notu FROM sevkiyat_plan_duragi y WHERE y.is_id = i.id AND y.sonuc = 'yapilamadi' ORDER BY y.sonuc_zamani DESC LIMIT 1) AS "sonNot",
+            a.id AS "aracId", a.ad AS "aracAd", a.plaka, s.no AS sira, son.onayli
+       FROM isler i
+       LEFT JOIN son ON son.is_id = i.id
+       LEFT JOIN sirali s ON s.plan_id = son.plan_id AND s.arac_id = son.arac_id AND s.sira = son.sira
+       LEFT JOIN sevkiyat_araci a ON a.id = son.arac_id
+      ORDER BY i.id`,
+    [[...new Set(isIdleri)]],
   );
 }
 // 4767: fason adımlarının dönüş kalemleri (fason dönüşü ve siparişin alımı), kapananlar dahil; iptal edilen işteki kalemin yükü yeni kayıttadır.

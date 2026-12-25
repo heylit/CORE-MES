@@ -7,7 +7,7 @@ import {
   aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, belgeNolariCevabi, belgeNolariGovdesi, dagitGovdesi, durakPaletiGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
   isBelgeNoGovdesi, isDurumuGovdesi, isGovdesi, isGuncelleGovdesi, iseCevirGovdesi, kaydetGovdesi, firmaAramaCevabi, firmaAramaSorgusu, konumOnerisiCevabi, konumOnerisiSorgusu, noktaCevabi, noktaGovdesi, noktaGuncelleGovdesi, noktalarCevabi, onayGovdesi, ozetCevabi, tarihParametresi, tekRotaCevabi, tekRotaSorgusu,
   trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi,
-  tumIslerCevabi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
+  tumIslerCevabi, sevkiyatIsleriCevabi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { fazlaAyrintisiCevabi, satisFazlaDogruGovdesi, satisFazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
 import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -15,6 +15,7 @@ import { aracMaliyetsiz, DEPO_SERBEST_ISLEMI, gunPlaniMaliyetsiz, korunanOranlar
 import { kisiselVeriAnahtari } from './kimlik-sifre.ts';
 import { eksikListelerCevabi, kontrolKaydedildiCevabi, kontrolKaydiGovdesi, kontrolListesiCevabi, kontrolListesiSorgusu, kontrolMaddeleriCevabi, kontrolMaddeleriGovdesi, kontrolMaddeleriSorgusu } from '#paylasilan/sozlesme/sevkiyat-kontrol.ts';
 import * as kontrol from './kontrol-listesi.ts';
+import { sevkiyatIsleri } from './isler-tablosu.ts';
 import * as servis from './servis.ts';
 import type { HaritaKaynagi } from './servis.ts';
 import * as tumIsler from './tum-isler.ts';
@@ -102,6 +103,10 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     uc({
       yontem: 'GET', yol: '/sevkiyat/tum-isler', yetki: { biri: ['sevkiyat.oku', ...SERBEST_BIRAKMA_ISLEMLERI] }, sorgu: tumIslerSorgusu, cevap: tumIslerCevabi,
       isle: async ({ db, sorgu }) => ({ satirlar: await tumIsler.tumIsler(db, sorgu) }),
+    }),
+    uc({
+      yontem: 'GET', yol: '/sevkiyat/isler-tablosu', yetki: { biri: ['sevkiyat.oku', ...SERBEST_BIRAKMA_ISLEMLERI] }, sorgu: tumIslerSorgusu, cevap: sevkiyatIsleriCevabi,
+      isle: async ({ db, sorgu }) => ({ satirlar: await sevkiyatIsleri(db, sorgu) }),
     }),
     // 4827: satış kaleminden fazla sevke alınanın sevkleri ve "Fazla doğru". Rozet satış siparişinde de durur, siparişi okuyan açar; kabul
     // etmek kaydederken verilen onayla aynı karardır, yetkisi de odur.

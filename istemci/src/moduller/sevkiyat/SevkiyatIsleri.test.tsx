@@ -1,0 +1,345 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import type { HataGovdesi } from '#paylasilan/hata.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
+import type { FirmaAramaCevabi, SerbestBirakCevabi, SevkiyatIsi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { bugun, gunKaydir } from './bicim.ts';
+import { GIDIS_CIKMADI } from './isler.ts';
+import { SevkiyatIsleri } from './SevkiyatIsleri.tsx';
+import { fazlaSevkSorusu, isSatiri as satir } from './test-verisi.ts';
+
+const BUGUN = bugun();
+const SEVKIYATCI: Kullanici = { id: 3, ad: 'Deneme Sevkiyatçı', islemler: ['sayfa.sevkiyat', 'sevkiyat.oku', 'sevkiyat.is-yaz', 'sevkiyat.onayla'] };
+const PLANCI: Kullanici = { id: 5, ad: 'Deneme Planlayıcı', islemler: ['sayfa.sevkiyat', 'sevkiyat.oku', 'uretim-emirleri.fason'] };
+const DEPOCU: Kullanici = { id: 6, ad: 'Deneme Depocu', islemler: ['sayfa.sevkiyat', 'sevkiyat.oku', 'stok.cikis', 'stok.giris'] };
+const OKUYUCU: Kullanici = { id: 4, ad: 'Deneme Okuyucu', islemler: ['sayfa.sevkiyat', 'sevkiyat.oku'] };
+const FIRMA = { id: 9, ad: 'Örnek Firma B', kod: 'DENEME-F9', tur: 'musteri', fason: false, adres: null, ilce: null, il: null, noktaId: 3 } satisfies FirmaAramaCevabi['firmalar'][number];
+
+const is = (id: number, tarih = BUGUN) => ({ id, tarih, durum: 'planlandi' as const, tetiklendi: null });
+const ARAC = { id: 1, ad: 'ORN Kamyonet', plaka: null, sira: 2, onayli: false };
+const HAZIR = satir({ anahtar: 'urun:11', kaynak: 'urun', yon: 'gidis', asama: 'hazir', durum: 'hazir', uretimEmriId: 11, emirNo: 'DENEME-UE-11', istenenTarih: BUGUN });
+const HAZIR_DEGIL = satir({ anahtar: 'fason:70', kaynak: 'fason', yon: 'gidis', asama: 'hazir-degil', durum: 'hazir-degil', uretimEmriId: 12, emirNo: 'DENEME-UE-12', isEmriId: 70, opNo: 40, hazirTarihi: BUGUN, ilerleme: 'OP 30 bitti' });
+const ARACTA = satir({ anahtar: 'kalem:41', kalemId: 41, kaynak: 'urun', yon: 'gidis', asama: 'planlandi', durum: 'aracta', emirNo: 'DENEME-UE-13', tasima: 'biz', is: is(6), arac: ARAC, kilogram: '85.50', palet: 1 });
+const DONUS = satir({ anahtar: 'kalem:43', kalemId: 43, kaynak: 'fason-donus', yon: 'gelis', asama: 'planlandi', durum: 'aracta', emirNo: 'DENEME-UE-14', tasima: 'biz', is: is(7), arac: ARAC, ilerleme: GIDIS_CIKMADI, bagliAnahtar: 'kalem:42' });
+const CIKACAK = satir({ anahtar: 'kalem:42', kalemId: 42, kaynak: 'fason', yon: 'gidis', asama: 'depoda', durum: 'onayli', emirNo: 'DENEME-UE-15', tasima: 'biz', is: is(8), arac: { ...ARAC, onayli: true } });
+const BEKLEYEN = satir({ anahtar: 'kalem:51', kalemId: 51, kaynak: 'urun', yon: 'gidis', asama: 'havuzda', durum: 'arac-bekliyor', emirNo: 'DENEME-UE-51', tasima: 'biz', sonYazan: { zaman: `${BUGUN}T08:00:00+03:00`, kisiAd: 'Deneme Planlayıcı', yer: 'tum-isler' } });
+const SATIRLAR = [HAZIR, HAZIR_DEGIL, ARACTA, DONUS, CIKACAK];
+
+interface Istek { yontem: string; yol: string; govde: unknown }
+const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
+function sunucuKur(kullanici: Kullanici, satirlar: SevkiyatIsi[] = SATIRLAR, { birakis = { kalemIdleri: [50] }, fazla = false }: { birakis?: SerbestBirakCevabi; fazla?: boolean } = {}) {
+  const istekler: Istek[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+    const istek = { yontem: ayar?.method ?? 'GET', yol: adres.replace('/api', ''), govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined };
+    istekler.push(istek);
+    const sorulur = fazla && !(istek.govde as { fazlaOnayi?: unknown } | undefined)?.fazlaOnayi;
+    if (istek.yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
+    if (istek.yol.startsWith('/sevkiyat/isler-tablosu?')) return json(200, { satirlar });
+    if (istek.yol.startsWith('/sevkiyat/firmalar?')) return json(200, { firmalar: [FIRMA] } satisfies FirmaAramaCevabi);
+    if (istek.yol === '/sevkiyat/tum-isler/elle') return json(200, { kalemIdleri: [60, 61] });
+    if (istek.yol === '/sevkiyat/tum-isler/serbest-birak') return json(200, birakis);
+    if (istek.yol === '/sevkiyat/kalemler/51/tasima') return json(200, {});
+    if (istek.yol === '/sevkiyat/bekleyenler/51/ise-cevir') return sorulur ? json(409, fazlaSevkSorusu({})) : json(200, { is: { id: 99 } });
+    if (istek.yol === '/stok/depo-sevk/42/cikis') return sorulur ? json(409, fazlaSevkSorusu({})) : json(200, { kalemId: 42, hareketIdler: [9], uyarilar: [] });
+    return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
+  }));
+  return istekler;
+}
+const Adres = () => <output data-testid="adres">{useLocation().pathname + useLocation().search}</output>;
+async function ac(adres = '/sevkiyat/tum-isler', bekle = /DENEME-|ORN-/) {
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}><SevkiyatIsleri /><Adres /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+  await screen.findAllByText(bekle);
+}
+const adres = () => screen.getByTestId('adres').textContent;
+const yazmalar = (istekler: Istek[]) => istekler.filter((i) => i.yontem === 'POST');
+const sat = (metin: string) => within(screen.getByRole('table', { name: 'Sevkiyat işleri' })).getByText(metin).closest('tr')!;
+const cip = (ad: RegExp) => screen.getByRole('button', { name: ad });
+const menudenSec = async (no: string, oge: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `${no}: diğer işlemler` }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: oge }));
+};
+const ayrintiAc = (no: string) => { fireEvent.click(within(sat(no)).getByRole('button', { name: /^Aç: / })); };
+const bilgi = (ad: string) => screen.getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent;
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+describe('Sevkiyat işleri: liste', () => {
+  it('giden, dönen, kalemsiz ve hazır olmayan işler tek tablodadır; araç, durak, yük, sevki yapan ve isteyen satırda yazar', async () => {
+    sunucuKur(OKUYUCU, [...SATIRLAR, BEKLEYEN,
+      satir({ anahtar: 'is:9', kaynak: 'elle', yon: 'gidis', asama: 'havuzda', durum: 'arac-bekliyor', malzemeNo: null, malzemeAd: null, adet: null, aciklama: 'ORN-Numune kutusu', firmaAd: 'Örnek Firma C', tasima: 'biz', is: { ...is(9), durum: 'havuzda' } }),
+      satir({ anahtar: 'kalem:80', kalemId: 80, kaynak: 'urun', yon: 'gidis', asama: 'tamamlandi', durum: 'yuklendi', emirNo: 'DENEME-UE-80', tasima: 'biz', is: is(10), arac: { ...ARAC, onayli: true }, depo: { kisiAd: 'Deneme Depocu', zaman: `${BUGUN}T05:20:00.000Z`, kabulAdet: null } }),
+    ]);
+    await ac();
+    expect(cip(/^Bugün 8$/).getAttribute('aria-pressed')).toBe('true');
+    expect(sat('DENEME-UE-13').textContent).toMatch(/Müşteriye sevk.*Deneme mamul.*Araçta.*ORN Kamyonet · 2\. durak.*Bugün.*85,5 kg.*1 palet/);
+    expect(sat('DENEME-UE-14').textContent).toContain('Fasondan dönüş');
+    expect(sat('ORN-Numune kutusu').textContent).toMatch(/Örnek Firma C.*Elle iş.*Araç bekliyor.*Bilinmiyor.*Siparişsiz/);
+    expect(sat('DENEME-UE-80').textContent).toMatch(/Yüklendi.*Deneme Depocu\d\d\.\d\d\.\d{4} 08:20/);
+    expect(sat('DENEME-UE-51').textContent).toContain('Deneme Planlayıcı');
+    expect(sat('DENEME-UE-12').textContent).toContain('OP 30 bitti');
+  });
+
+  it('4731: emirsiz fasonun türü "Fason" yazar; dönüşü fasonda kayıtlı alım satırı bunu söyler', async () => {
+    sunucuKur(OKUYUCU, [
+      satir({ anahtar: 'kalem:90', kalemId: 90, kaynak: 'elle', elleTuru: 'fason', yon: 'gelis', asama: 'depoda', durum: 'depoda', malzemeAd: 'ORN-Kaplanacak mil', tasima: 'biz' }),
+      satir({ anahtar: 'alim:91', kaynak: 'alim', yon: 'gelis', asama: 'hazir', durum: 'hazir', malzemeAd: 'ORN-Kaplama hizmeti', ilerleme: 'Fasonda kayıtlı gönderim var' }),
+    ]);
+    await ac();
+    expect(sat('ORN-Kaplanacak mil').textContent).toContain('Fason');
+    expect(sat('ORN-Kaplama hizmeti').textContent).toContain('Fasonda kayıtlı gönderim var');
+  });
+
+  it('gün çipleri listeyi daraltır, sayısı açık işlerdir; dönem yalnız "Hepsi"ndedir', async () => {
+    const istekler = sunucuKur(OKUYUCU, [ARACTA, satir({ ...ARACTA, anahtar: 'kalem:61', emirNo: 'DENEME-UE-61', is: is(61, gunKaydir(BUGUN, -2)) }), satir({ ...ARACTA, anahtar: 'kalem:62', emirNo: 'DENEME-UE-62', is: is(62, gunKaydir(BUGUN, 1)) })]);
+    await ac();
+    expect(screen.getByRole('group', { name: 'Gün' }).textContent).toBe('Geciken 1Bugün 2Yarın 1Hepsi 3');
+    expect(sat('DENEME-UE-61').textContent).toContain('2 gün gecikti');
+    expect(screen.queryByLabelText('Dönem')).toBeNull();
+    fireEvent.click(cip(/^Yarın/));
+    expect([screen.queryByText('DENEME-UE-61'), screen.queryByText('DENEME-UE-13'), !!screen.getByText('DENEME-UE-62')]).toEqual([null, null, true]);
+    fireEvent.click(cip(/^Hepsi/));
+    fireEvent.change(screen.getByLabelText('Dönem'), { target: { value: 'tumu' } });
+    await waitFor(() => expect(istekler.at(-1)!.yol).toBe('/sevkiyat/isler-tablosu?baslangic=2000-01-01&bitis=2099-12-31'));
+  });
+
+  it('araca göre gruplanır; araçsız işler ayrı gruptadır', async () => {
+    sunucuKur(OKUYUCU);
+    await ac();
+    fireEvent.click(screen.getByLabelText('Tablo seçenekleri', { selector: 'summary' }));
+    fireEvent.click(screen.getByLabelText('Araca göre'));
+    expect(screen.getByRole('button', { name: /^Araçsız/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^ORN Kamyonet/ }));
+    expect([screen.queryByText('DENEME-UE-13'), !!screen.getByText('DENEME-UE-11')]).toEqual([null, true]);
+  });
+
+  it('genel aramadan gelen emir no bütün tarihlerde ve bütün günlerde aranır (932 a)', async () => {
+    const istekler = sunucuKur(OKUYUCU);
+    await ac('/sevkiyat/tum-isler?ara=DENEME-UE-13&gorunum=sevkiyat');
+    expect(screen.queryByText('DENEME-UE-14')).toBeNull();
+    expect((screen.getByPlaceholderText('Firma, malzeme, sipariş, emir, araç') as HTMLInputElement).value).toBe('DENEME-UE-13');
+    expect(cip(/^Hepsi/).getAttribute('aria-pressed')).toBe('true');
+    expect(istekler.filter((i) => i.yol.startsWith('/sevkiyat/isler-tablosu?')).every((i) => i.yol.includes('baslangic=2000-01-01'))).toBe(true);
+  });
+
+  it('satır ayrıntısı bilinmeyeni uydurmaz, yolu gösterir ve bağlı gidişi açar', async () => {
+    sunucuKur(OKUYUCU);
+    await ac();
+    ayrintiAc('DENEME-UE-14');
+    expect([bilgi('Yük'), bilgi('Ölçü'), bilgi('Depo')]).toEqual(['Bilinmiyor', '—', 'Bekliyor, gidiş henüz depodan çıkmadı']);
+    expect(screen.getByRole('list', { name: 'İşin yolu' }).querySelector('[aria-current="step"]')!.textContent).toBe('Gidişin depo çıkışı');
+    fireEvent.click(screen.getByRole('button', { name: 'Bugün · Onaylı' }));
+    await waitFor(() => expect(screen.queryByText('DENEME-UE-13')).toBeNull());
+    expect(bilgi('İş')).toBe('Fasona gidiş · Gidecek');
+  });
+
+  it('4316 dil birliği: yön Gidecek/Gelecek, taşıma Firma getirir; eski adlar yok', async () => {
+    sunucuKur(OKUYUCU, [...SATIRLAR,
+      satir({ anahtar: 'kalem:44', kalemId: 44, kaynak: 'alim', yon: 'gelis', asama: 'depoda', durum: 'depoda', siparisNo: 'DENEME-SA-44', tasima: 'firma' }),
+      satir({ anahtar: 'kalem:45', kalemId: 45, kaynak: 'urun', yon: 'gidis', asama: 'depoda', durum: 'depoda', siparisNo: 'DENEME-SA-45', tasima: 'firma' })]);
+    await ac();
+    expect(sat('DENEME-SA-44').textContent).toMatch(/Malzeme alma.*Depo kabulü bekliyor.*Firma getirir.*Gelecek/);
+    expect(sat('DENEME-SA-45').textContent).toMatch(/Depo çıkışı bekliyor.*Firma alır.*Gidecek/);
+    for (const eski of [/Alınacak/, /Sevk edilecek/, /Sevk yok/, /\bGiden\b/, /\bGelen\b/, /Son çıkış bekliyor/, /(?<!Depo k)abul bekliyor/]) expect(document.body.textContent).not.toMatch(eski);
+  });
+
+  it('4827: siparişten fazla sevke alınan işler "Fazla" çipinde toplanır; fazla yoksa çip yok; onayın notu ayrıntıda yazar', async () => {
+    const fazla = { istenen: '10', gerceklesen: '13', birim: 'adet', fazla: '3', bildirilen: 0, durum: 'acik' as const, kabul: null };
+    const onay = { fazla: '3.0000', siparisAdedi: '10.0000', kisiAd: 'Deneme Onaylayan', zaman: '2026-12-23T07:05:00Z', aciklama: 'ORN yedek' };
+    sunucuKur(SEVKIYATCI, [{ ...BEKLEYEN, satisSatirId: 31, fazla }, { ...BEKLEYEN, anahtar: 'kalem:77', kalemId: 77, emirNo: 'DENEME-UE-77', satisSatirId: 32, fazla: { ...fazla, durum: 'kabul' }, fazlaOnaylari: [onay] }]);
+    await ac();
+    ayrintiAc('DENEME-UE-77');
+    expect(bilgi('Siparişte fazla')).toBe('Fazla +3 adet, kabul edildi');
+    expect(bilgi('Fazla sevk onayı')).toBe('3 adet · Deneme Onaylayan · 23.12.2026 10:05sipariş 10, not: ORN yedek');
+    fireEvent.click(cip(/^Fazla 1$/));
+    expect(screen.getByRole('button', { name: 'Deneme mamul: Fazla +3 adet. Ayrıntı' })).toBeTruthy();
+    expect(screen.queryByText('DENEME-UE-77')).toBeNull();
+    cleanup();
+    sunucuKur(SEVKIYATCI);
+    await ac();
+    expect(screen.queryByRole('button', { name: /^Fazla \d/ })).toBeNull();
+  });
+});
+
+describe('Sevkiyat işleri: sevke gönderme', () => {
+  it('hazır iş gönderilir; hazır olmayan gerekçeyle erken çıkarılır', async () => {
+    const istekler = sunucuKur(SEVKIYATCI);
+    await ac();
+    fireEvent.click(within(sat('DENEME-UE-11')).getByRole('button', { name: 'Sevke gönder' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/sevkiyat/tum-isler/serbest-birak', govde: { anahtarlar: ['urun:11'], tasima: 'biz', erkenGerekce: null } });
+
+    const kapali = within(sat('DENEME-UE-12')).getByRole('button', { name: 'Sevke gönder' }) as HTMLButtonElement;
+    expect([kapali.disabled, kapali.title]).toEqual([true, 'Önceki adım bitince açılır (OP 30 bitti)']);
+    await menudenSec('DENEME-UE-12', 'Hazır olmadan çıkar');
+    const p = await screen.findByRole('dialog');
+    expect((within(p).getByRole('button', { name: /Firma alır/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'kısa' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Şimdi sevke çıkar' }));
+    expect(await within(p).findByText('Gerekçe en az 10 karakter olmalı.')).toBeTruthy();
+    expect(yazmalar(istekler)).toHaveLength(1);
+    fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'Son kontrol bitti, emir kapatılmadı' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Şimdi sevke çıkar' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(2));
+    expect(yazmalar(istekler)[1]!.govde).toEqual({ anahtarlar: ['fason:70'], tasima: 'biz', erkenGerekce: 'Son kontrol bitti, emir kapatılmadı' });
+  });
+
+  it('4389: cevaptaki uyarı (üst kayıt yerine partileri bırakıldı) bildirimde görünür', async () => {
+    const uyari = 'DENEME-UE-11 partilere dağıtılmış; yerine partileri bırakıldı.';
+    sunucuKur(SEVKIYATCI, SATIRLAR, { birakis: { kalemIdleri: [50, 51], uyarilar: [uyari] } });
+    await ac();
+    fireEvent.click(within(sat('DENEME-UE-11')).getByRole('button', { name: 'Sevke gönder' }));
+    expect(await screen.findByText(uyari)).toBeTruthy();
+  });
+
+  it('3429-3 F4, 3925: emirsiz satış kalemi sipariş no ve kendi birimiyle görünür, sevkiyat gönderir', async () => {
+    const istekler = sunucuKur(SEVKIYATCI, [satir({ anahtar: 'siparis:21', kaynak: 'siparis', yon: 'gidis', asama: 'hazir', durum: 'hazir', siparisNo: 'ORN-SS-1', istenenTarih: BUGUN, adet: '5', birim: 'kg' })]);
+    await ac();
+    expect(sat('ORN-SS-1').textContent).toMatch(/5 kg.*Sevkiyata hazır/);
+    fireEvent.click(within(sat('ORN-SS-1')).getByRole('button', { name: 'Sevke gönder' }));
+    await waitFor(() => expect(yazmalar(istekler)[0]?.govde).toMatchObject({ anahtarlar: ['siparis:21'], tasima: 'biz' }));
+  });
+
+  it('3361: toplu gönderme yalnız hazırı yollar ve atlananı söyler; hiç uygun yoksa istek gitmez', async () => {
+    const istekler = sunucuKur(SEVKIYATCI);
+    await ac();
+    const toplu = (ad: string) => { fireEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: ad })); };
+    const kutu = (no: string) => { fireEvent.click(within(sat(no)).getByRole('checkbox')); };
+    kutu('DENEME-UE-12');
+    toplu('Sevke gönder');
+    expect(await screen.findByText(/^1 iş atlandı/)).toBeTruthy();
+    expect(yazmalar(istekler)).toHaveLength(0);
+    if (!screen.queryByRole('toolbar')) kutu('DENEME-UE-12');
+    kutu('DENEME-UE-11'); kutu('DENEME-UE-13');
+    toplu('Firma taşır');
+    await waitFor(() => expect(yazmalar(istekler).map((i) => i.govde)).toEqual([{ anahtarlar: ['urun:11'], tasima: 'firma', erkenGerekce: null }]));
+    expect(await screen.findByText(/^2 iş atlandı/)).toBeTruthy();
+  });
+
+  it('sahibi modül kendi işini gönderir; erken çıkış sevkiyat.onayla olmadan kilitlidir', async () => {
+    sunucuKur(PLANCI);
+    await ac();
+    expect(within(sat('DENEME-UE-11')).queryByRole('button', { name: 'Sevke gönder' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Elle iş' })).toBeNull();
+    await menudenSec('DENEME-UE-12', 'Hazır olmadan çıkar');
+    const p = await screen.findByRole('dialog');
+    expect(within(p).getByText(/yalnız sevkiyat sorumlusu ya da yönetici yapar/)).toBeTruthy();
+    expect(within(p).queryByRole('button', { name: 'Şimdi sevke çıkar' })).toBeNull();
+  });
+});
+
+describe('Sevkiyat işleri: araç ve depo', () => {
+  it('Test T9: araçtaki iş "Gününde aç" ile gününe gider, yazma yoktur', async () => {
+    const istekler = sunucuKur(SEVKIYATCI);
+    await ac();
+    fireEvent.click(within(sat('DENEME-UE-13')).getByRole('button', { name: 'Gününde aç' }));
+    await waitFor(() => expect(adres()).toBe(`/sevkiyat?tarih=${BUGUN}`));
+    expect(yazmalar(istekler)).toHaveLength(0);
+  });
+
+  it('araç bekleyen iş "Bugüne al" ile plana girer; noktasız iş plana gönderilir; taşıma değişir', async () => {
+    const istekler = sunucuKur(SEVKIYATCI, [BEKLEYEN, satir({ anahtar: 'kalem:52', kalemId: 52, kaynak: 'alim', yon: 'gelis', asama: 'havuzda', durum: 'arac-bekliyor', siparisNo: 'DENEME-SA-52', tasima: 'biz', noktaId: null })]);
+    await ac();
+    expect(within(sat('DENEME-SA-52')).queryByRole('button', { name: 'Bugüne al' })).toBeNull();
+    expect(within(sat('DENEME-SA-52')).getByRole('button', { name: 'İşe çevir' })).toBeTruthy();
+    expect(sat('DENEME-SA-52').textContent).toContain('Sevk noktası yok');
+    fireEvent.click(within(sat('DENEME-UE-51')).getByRole('button', { name: 'Bugüne al' }));
+    await waitFor(() => expect(yazmalar(istekler).map((i) => i.yol)).toEqual(['/sevkiyat/bekleyenler/51/ise-cevir']));
+    expect(yazmalar(istekler)[0]!.govde).toMatchObject({ tarih: BUGUN, tur: 'teslimat', birakisNoktasiId: 3, alisNoktasiId: null, paletSayisi: null, agirlikKilogram: null });
+    await menudenSec('DENEME-UE-51', 'Taşımayı değiştir');
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Firma alır/ }));
+    await waitFor(() => expect(yazmalar(istekler).at(-1)).toMatchObject({ yol: '/sevkiyat/kalemler/51/tasima', govde: { tasima: 'firma' } }));
+  });
+
+  it('4819: "Bugüne al" siparişi aşarsa önce sorulur; vazgeçilince iş alınmaz, onaylanınca görülen fazlayla alınır', async () => {
+    const istekler = sunucuKur(SEVKIYATCI, [BEKLEYEN], { fazla: true });
+    await ac();
+    const al = () => { fireEvent.click(within(sat('DENEME-UE-51')).getByRole('button', { name: 'Bugüne al' })); };
+    al();
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(yazmalar(istekler)).toHaveLength(1);
+    expect(document.body.textContent).not.toMatch(/sevk planına alındı|onay ister|Güne alınamadı/);
+    al();
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));
+    expect(await screen.findByText(/bugünün sevk planına alındı/)).toBeTruthy();
+    expect(yazmalar(istekler).map((i) => (i.govde as { fazlaOnayi?: unknown }).fazlaOnayi)).toEqual([undefined, undefined, [{ satirId: 31, takvimId: null, fazla: 3 }]]);
+  });
+
+  it('4819: depocu çıkışı yapar; sipariş aşılırsa önce sorulur, vazgeçilince ileti yok', async () => {
+    const istekler = sunucuKur(DEPOCU, SATIRLAR, { fazla: true });
+    await ac();
+    expect(screen.queryByRole('button', { name: 'Sevke gönder' })).toBeNull();
+    const cikis = within(sat('DENEME-UE-15')).getByRole('button', { name: 'Çıkışı yap' });
+    fireEvent.click(cikis);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(cikis.hasAttribute('disabled')).toBe(false));
+    expect(screen.queryByText(/Depo çıkışı yapıldı|onay ister/)).toBeNull();
+    fireEvent.click(cikis);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));
+    expect(await screen.findByText(/^Depo çıkışı yapıldı · 10 adet: Örnek Firma B konumuna geçti/)).toBeTruthy();
+    expect(yazmalar(istekler).map((i) => i.govde)).toEqual([{}, {}, { fazlaOnayi: [{ satirId: 31, takvimId: null, fazla: 3 }] }]);
+  });
+
+  it('depocu gelen işi kabul sayfasında açar; okuyucu yazma düğmesi ve seçim kutusu görmez', async () => {
+    const gelen = satir({ anahtar: 'kalem:46', kalemId: 46, kaynak: 'alim', yon: 'gelis', asama: 'depoda', durum: 'depoda', siparisNo: 'DENEME-SA-46', tasima: 'biz', is: { ...is(9), durum: 'tamamlandi' } });
+    sunucuKur(DEPOCU, [gelen]);
+    await ac();
+    fireEvent.click(within(sat('DENEME-SA-46')).getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(adres()).toBe('/stok/mal-kabul?sevkKalemi=46'));
+    cleanup();
+    sunucuKur(OKUYUCU, [...SATIRLAR, BEKLEYEN, gelen]);
+    await ac();
+    expect(screen.queryAllByRole('button', { name: /^(Sevke gönder|Çıkışı yap|Kabul et|Bugüne al|İşe çevir|Elle iş)$/ })).toHaveLength(0);
+    expect(within(screen.getByRole('table', { name: 'Sevkiyat işleri' })).queryByRole('checkbox')).toBeNull();
+    await menudenSec('DENEME-UE-13', 'Gününde aç');
+    await waitFor(() => expect(adres()).toBe(`/sevkiyat?tarih=${BUGUN}`));
+  });
+
+  it('EM-6 (kart 1842): Etiket Merkezi\'ni gören giden ürünün koli etiketini oradan açar; fasonda öğe yok', async () => {
+    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.etiket-merkezi'] });
+    await ac();
+    fireEvent.click(screen.getByRole('button', { name: 'DENEME-UE-15: diğer işlemler' }));
+    expect((await screen.findAllByRole('menuitem')).map((x) => x.textContent)).toEqual(['Gününde aç']);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await menudenSec('DENEME-UE-13', 'Koli etiketi');
+    await waitFor(() => expect(adres()).toBe('/etiket-merkezi?tur=sevk-koli&id=41'));
+  });
+});
+
+describe('Sevkiyat işleri: elle iş', () => {
+  it('başlıktan açılır; dönüşlü gidiş dönüş gününü taşır ve liste bütün günlere geçer', async () => {
+    const istekler = sunucuKur(SEVKIYATCI);
+    await ac();
+    fireEvent.click(screen.getByRole('button', { name: 'Elle iş' }));
+    const form = await screen.findByRole('form', { name: 'Elle iş' });
+    fireEvent.change(within(form).getByLabelText(/^Tür/), { target: { value: 'kalibrasyon' } });
+    fireEvent.change(within(form).getByRole('searchbox', { name: /^Firma/ }), { target: { value: 'örnek' } });
+    fireEvent.click(await within(form).findByRole('button', { name: /Örnek Firma B/ }));
+    fireEvent.change(within(form).getByLabelText(/^Açıklama/), { target: { value: 'Kalibrasyona giden mastar' } });
+    fireEvent.change(within(form).getByLabelText(/^Adet/), { target: { value: '2' } });
+    fireEvent.click(within(form).getByLabelText('Dönüşlü (geri gelecek)'));
+    fireEvent.change(within(form).getByLabelText(/^Dönüş günü/), { target: { value: '2099-01-10' } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(yazmalar(istekler).map((i) => i.yol)).toEqual(['/sevkiyat/tum-isler/elle']));
+    expect(yazmalar(istekler)[0]!.govde).toEqual({
+      tur: 'kalibrasyon', yon: 'gidis', firmaId: 9, malzemeNo: null, adet: '2', istenenTarih: BUGUN, aciklama: 'Kalibrasyona giden mastar', tasima: 'biz', donusTarihi: '2099-01-10',
+    });
+    expect(await screen.findByText('Elle iş ve dönüşü açıldı.')).toBeTruthy();
+    expect(cip(/^Hepsi/).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('?elle=1 formu yalnız iş yazana açar (1239)', async () => {
+    sunucuKur(SEVKIYATCI);
+    await ac('/sevkiyat/tum-isler?elle=1');
+    expect(await screen.findByRole('dialog', { name: 'Elle iş' })).toBeTruthy();
+    cleanup();
+    sunucuKur(OKUYUCU);
+    await ac('/sevkiyat/tum-isler?elle=1');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

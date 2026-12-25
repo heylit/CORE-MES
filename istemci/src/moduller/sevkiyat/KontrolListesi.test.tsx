@@ -5,12 +5,11 @@ import { MemoryRouter } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { DurakIsi } from '#paylasilan/sevk-duragi.ts';
 import type { EksikListe, KontrolDurumu, KontrolKaydi, KontrolListesiCevabi } from '#paylasilan/sozlesme/sevkiyat-kontrol.ts';
-import type { TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { GUN_PLANI } from './test-verisi.ts';
+import { GUN_PLANI, isSatiri } from './test-verisi.ts';
 import { durakListesi, kayittanIsaretler } from './kontrol-listesi.ts';
 import { KontrolMaddeleri } from './KontrolMaddeleri.tsx';
-import { TumIsler } from './TumIsler.tsx';
+import { SevkiyatIsleri } from './SevkiyatIsleri.tsx';
 import { Yukleme } from './Yukleme.tsx';
 
 // 4935 (SVK-6 a): sevkiyat kontrol listesi. Maddeler ve kayıtlar uydurmadır.
@@ -164,18 +163,17 @@ describe('Yükleme: durağı bitirirken', () => {
   });
 });
 
-describe('Sevk talepleri: eksik listeler', () => {
+describe('Sevkiyat işleri: eksik listeler', () => {
   const eksik = (e: Partial<EksikListe>): EksikListe => ({ anahtar: 'durak:1', gun: '2026-10-08', yer: 'Örnek Müşteri A', irsaliyeler: ['ORN-IRS-1'], isIdleri: [6], kalemIdleri: [], durum: 'listesiz', eksik: 0, kayit: null, ...e });
-  const satir = { anahtar: 'kalem:41', kalemId: 41, kaynak: 'urun', yon: 'gidis', asama: 'yolda', hazirTarihi: null, istenenTarih: null, uretimEmriId: null, emirNo: 'DENEME-UE-13', isEmriId: null, opNo: null, adim: null,
-    ilerleme: null, siparisNo: null, malzemeNo: 5, malzemeAd: 'Deneme mamul', adet: '10.0000', birim: null, firmaId: 9, firmaAd: 'Örnek Müşteri A', noktaId: 3, tasima: 'biz', elleTuru: null, aciklama: null,
-    is: { id: 6, tarih: '2026-10-08', durum: 'yolda', tetiklendi: null }, depo: null, erken: null, sonYazan: null, bagliAnahtar: null } as TumIsSatiri;
+  const satir = isSatiri({ anahtar: 'kalem:41', kalemId: 41, kaynak: 'urun', yon: 'gidis', asama: 'yolda', durum: 'onayli', emirNo: 'DENEME-UE-13', firmaAd: 'Örnek Müşteri A', tasima: 'biz',
+    is: { id: 6, tarih: '2026-10-08', durum: 'yolda', tetiklendi: null } });
   const sayfa = (eksikler: EksikListe[], islemler?: Islem[], maddeler = M) => kur({
-    'GET /sevkiyat/tum-isler': () => json(200, { satirlar: [satir] }), 'GET /sevkiyat/kontrol-listesi/eksikler': () => json(200, { maddeler, eksikler }), 'POST /sevkiyat/kontrol-listesi': () => json(200, { kaydedildi: true }),
+    'GET /sevkiyat/isler-tablosu': () => json(200, { satirlar: [satir] }), 'GET /sevkiyat/kontrol-listesi/eksikler': () => json(200, { maddeler, eksikler }), 'POST /sevkiyat/kontrol-listesi': () => json(200, { kaydedildi: true }),
   }, islemler);
 
   it('haberin bağlantısı eksik teslimleri açar; yazan tamamlar, eski işaretler dolu gelir', async () => {
     const { govdeler } = sayfa([eksik({}), eksik({ anahtar: 'kapi:1', yer: 'Örnek Firma B', isIdleri: [], kalemIdleri: [51, 52], irsaliyeler: [], durum: 'eksik', eksik: 1, kayit: kayit([true, false], { not: 'Koli açık' }) })]);
-    ac(<TumIsler />, '/sevkiyat/tum-isler?kontrol=eksik');
+    ac(<SevkiyatIsleri />, '/sevkiyat/tum-isler?kontrol=eksik');
     const liste = await screen.findByRole('list', { name: 'Kontrol listesi eksik teslimler' });
     const satirlar = within(liste).getAllByRole('listitem').map((x) => x.textContent);
     expect(satirlar[0]).toMatch(/Örnek Müşteri A.*irsaliye ORN-IRS-1.*Kontrol listesi yok/);
@@ -190,9 +188,9 @@ describe('Sevk talepleri: eksik listeler', () => {
 
   it('okuyan yalnız kaydı görür; eksik yoksa başlıkta düğme çıkmaz; satır eksiğini söyler', async () => {
     sayfa([eksik({}), eksik({ anahtar: 'durak:2', yer: 'Örnek Firma B', isIdleri: [7], durum: 'eksik', eksik: 1, kayit: kayit([true, false], { teslimdenSonra: true, not: 'Zarf yok' }) })], ['sayfa.sevkiyat', 'sevkiyat.oku']);
-    ac(<TumIsler />, '/sevkiyat/tum-isler');
+    ac(<SevkiyatIsleri />, '/sevkiyat/tum-isler');
     fireEvent.click(await screen.findByRole('button', { name: 'Eksik kontrol listesi · 2' }));
-    expect(screen.queryByRole('button', { name: /Örnek Müşteri A/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Listeyi .*Örnek Müşteri A/ })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Listeyi aç: Örnek Firma B' }));
     expect(await screen.findByText(/teslimden sonra dolduruldu/)).toBeTruthy();
     expect(screen.getByText('Belge kondu · işaretlenmedi')).toBeTruthy();
@@ -200,11 +198,11 @@ describe('Sevk talepleri: eksik listeler', () => {
     expect(screen.queryByRole('checkbox', { name: 'Belge kondu' })).toBeNull();
     cleanup();
     sayfa([eksik({})]);
-    ac(<TumIsler />, '/sevkiyat/tum-isler?ara=DENEME-UE-13&gorunum=sevkiyat');
+    ac(<SevkiyatIsleri />, '/sevkiyat/tum-isler?ara=DENEME-UE-13&gorunum=sevkiyat');
     expect(await screen.findByText('Kontrol listesi yok')).toBeTruthy();
     cleanup();
     sayfa([]);
-    ac(<TumIsler />, '/sevkiyat/tum-isler?ara=DENEME-UE-13&gorunum=sevkiyat');
+    ac(<SevkiyatIsleri />, '/sevkiyat/tum-isler?ara=DENEME-UE-13&gorunum=sevkiyat');
     await screen.findByText('DENEME-UE-13');
     expect(screen.queryByText(/kontrol listesi/i)).toBeNull();
   });

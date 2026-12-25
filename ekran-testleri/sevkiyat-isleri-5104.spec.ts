@@ -1,0 +1,64 @@
+import type { SevkiyatIsi, SevkiyatIsleriCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { expect, kutusundanTasanlar, tasmaOlc, test, yazi130 } from './ortak.ts';
+
+// 5104 D1: bütün sevkiyat işleri tek tabloda. Satırlar ağ katmanında uydurmadır (ORN- veri); veritabanına yazılmaz.
+test.use({ hesap: 'ornek.yonetici' });
+
+const UZUN = 'ORN Uzun Adlı Müşteri Sanayi ve Ticaret Firması';
+const satir = (n: number, ek: Partial<SevkiyatIsi> = {}): SevkiyatIsi => ({
+  anahtar: `kalem:${String(n)}`, kaynak: 'urun', yon: 'gidis', asama: 'planlandi', durum: 'aracta', kalemId: n, hazirTarihi: null, istenenTarih: null, uretimEmriId: 60 + n,
+  emirNo: `ORN-UE-${String(n)}`, isEmriId: null, opNo: null, adim: null, ilerleme: null, siparisNo: `ORN-SIP-${String(n)}`, malzemeNo: 5, malzemeAd: 'ORN Mil', adet: '10', birim: 'adet',
+  firmaId: 9, firmaAd: UZUN, noktaId: 3, tasima: 'biz', elleTuru: null, aciklama: null, is: { id: n, tarih: '2026-12-01', durum: 'planlandi', tetiklendi: null }, depo: null, erken: null,
+  sonYazan: { zaman: '2026-12-01T08:00:00+03:00', kisiAd: 'ORN Planlama Görevlisi', yer: 'tum-isler' }, bagliAnahtar: null, aractaKaldi: false, olcu: 'Ø40 x 210', belgeNo: null,
+  yer: { noktaId: 3, ad: UZUN, adres: 'ORN Organize Sanayi Bölgesi 12. Cadde No: 34' }, kilogram: '248.00', palet: 1, paletOrtak: false, saat: { enErken: '10:00', enGec: '12:00' },
+  arac: { id: 1, ad: 'ORN Kamyonet', plaka: null, sira: 1, onayli: false }, yapilamadi: null, ...ek,
+});
+const HAZIR = { asama: 'hazir', durum: 'hazir', kalemId: null, is: null, arac: null, tasima: null, saat: null, kilogram: null, palet: null, sonYazan: null } as const;
+const cevap: SevkiyatIsleriCevabi = { satirlar: [
+  satir(1, { ...HAZIR, anahtar: 'siparis:1', kaynak: 'siparis', emirNo: null, uretimEmriId: null, adet: '412.5' }),
+  satir(2, { ...HAZIR, anahtar: 'siparis:2', kaynak: 'siparis', emirNo: null, uretimEmriId: null, adet: '1030' }),
+  satir(3, { ...HAZIR, anahtar: 'siparis:3', kaynak: 'siparis', emirNo: null, uretimEmriId: null, adet: '12345.75', birim: 'kg' }),
+  satir(4, { adet: '1234567' }),
+  // 5158: uzun iş emri numarası telefonda kartı taşırmaz.
+  satir(5, { emirNo: 'ORN-UE-2026-000123/12-PARTI-UZUN-NUMARA', kaynak: 'fason', opNo: 40, adim: 'Isıl işlem ve taşlama', asama: 'depoda', durum: 'onayli' }),
+  satir(6, { asama: 'tamamlandi', durum: 'yuklendi', aractaKaldi: true, depo: { kisiAd: 'ORN Depo Görevlisi', zaman: '2026-12-01T08:20:00+03:00', kabulAdet: null }, arac: null, yapilamadi: { sayi: 1, not: 'ORN kapalıydı' } }),
+] };
+
+test.beforeEach(async ({ page }) => { await page.route('**/api/sevkiyat/isler-tablosu?*', (r) => r.fulfill({ json: cevap })); });
+
+for (const yazi of [100, 130]) {
+  test(`tablo ve açılan satır taşmaz, miktarın rakamı bölünmez (yazı %${String(yazi)})`, async ({ page, ag, ac }) => {
+    if (yazi === 130) await yazi130(page);
+    await ac('/sevkiyat/tum-isler');
+    const tablo = page.getByRole('table', { name: 'Sevkiyat işleri' });
+    await expect(page.getByRole('group', { name: 'Gün' }).getByRole('button', { name: 'Bugün 6' })).toBeVisible();
+    await expect(tablo.getByText('ORN Mil', { exact: true })).toHaveCount(6);
+    // 4833: "1.03 / 0 adet" 1,03 gibi okunuyordu.
+    for (const rakam of ['412,5 adet', '1.030 adet', '12.345,8 kg', '1.234.567 adet']) {
+      const satirSayisi = await tablo.getByText(rakam).first().evaluate((h, uzunluk) => {
+        const r = document.createRange();
+        r.setStart(h.firstChild!, 0); r.setEnd(h.firstChild!, uzunluk);
+        return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+      }, rakam.indexOf(' '));
+      expect(satirSayisi, rakam).toBe(1);
+    }
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await tablo.getByRole('button', { name: /^Aç: / }).first().click();
+    await expect(page.getByRole('list', { name: 'İşin yolu' })).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'ayrıntı açıkken yatay taşma').toBeLessThanOrEqual(0);
+    expect(await kutusundanTasanlar(page, '.tc-si-iki, .tc-si-eylem, .tc-si-ayrinti, .tc-si-ayrinti section, .tc-si-suzgec > *'), 'kutusundan taşan').toEqual([]);
+    // Komşu sütunun üstüne binen uzun yazı belge ölçüsünde görünmez.
+    expect(await page.locator('.tc-si-ayrinti section').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), 'ayrıntıda taşan bölüm').toEqual([]);
+    expect(ag.hatalar).toEqual([]);
+  });
+}
+
+test('işlem düğmesi tabloyu kaydırmadan görünür ve basılır', async ({ page, ac }) => {
+  await ac('/sevkiyat/tum-isler');
+  const dugme = page.getByRole('button', { name: 'Gününde aç' }).first();
+  await dugme.scrollIntoViewIfNeeded();
+  await expect(dugme).toBeInViewport({ ratio: 1 });
+  expect(await page.locator('.tc-tablo-kap').first().evaluate((k) => k.scrollLeft)).toBe(0);
+  await dugme.click();
+  await expect(page).toHaveURL(/\/sevkiyat\?tarih=2026-12-01/);
+});

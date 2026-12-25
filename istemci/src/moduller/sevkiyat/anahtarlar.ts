@@ -6,6 +6,8 @@ export const anahtarlar = {
   bekleyenler: ['sevkiyat', 'bekleyenler'] as const,
   hafta: (baslangic: string) => ['sevkiyat', 'hafta', baslangic] as const,
   tumIsler: (baslangic: string, bitis: string) => ['sevkiyat', 'tum-isler', baslangic, bitis] as const,
+  // 'tum-isler' köküyle başlar: kalemi değiştiren her komut iki okumayı birlikte yeniler.
+  isler: (baslangic: string, bitis: string) => ['sevkiyat', 'tum-isler', 'tablo', baslangic, bitis] as const,
   urunSevkleri: (sorgu: string) => ['sevkiyat', 'urun-sevkleri', sorgu] as const,
   trafik: (tarih: string, dakika: number) => ['sevkiyat', 'trafik', tarih, dakika] as const,
   tekRota: (sorgu: string) => ['sevkiyat', 'tek-rota', sorgu] as const,

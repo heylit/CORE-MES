@@ -157,7 +157,7 @@ export async function fabrikaKonumu(db: Db): Promise<{ enlem: number; boylam: nu
 }
 // Bağlı noktanın adı Müşteriler ve Tedarikçiler modülündeki firmadan okunur; ayarda fabrika konumu varsa fabrika noktası oradan çıkar ve döner.
 // 1289 a: bağlı noktanın adresi ve konumu firma kartındaki seçili adresten (yoksa merkezden) okunur; kayıttaki değerler son yazılan kopyadır.
-async function noktalariOku(db: Db): Promise<KonumluNokta[]> {
+export async function noktalariOku(db: Db): Promise<KonumluNokta[]> {
   const satirlar = await sorgu.noktalariGetir(db);
   const firmalar = satirlar.flatMap((n) => (n.firmaId === null ? [] : [n.firmaId]));
   const adlar = await firmaAdlari(db, firmalar);

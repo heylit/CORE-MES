@@ -4,7 +4,7 @@ import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from
 import type {
   AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
-  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
+  SoforKimligiDurumu, TrafikCevabi, SevkiyatIsleriCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { DepoCikisCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -67,11 +67,12 @@ export function usePlanKomutu(tarih: string) {
   const istemci = useQueryClient();
   return useMutation({
     mutationFn: (komut: PlanKomutu) => (komut.tur === 'onayla' || komut.tur === 'onayi-kaldir' ? korumaliPost<GunPlaniCevabi> : api.post<GunPlaniCevabi>)(`/sevkiyat/planlar/${tarih}/${komut.tur}`, komut.govde),
-    onSuccess: (plan, komut) => {
+    onSuccess: (plan) => {
       istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
       void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'hafta'] });
-      // G7: onay (ve kaldırılması) işlerin kalemlerini depoya düşürür ya da geri alır; Yükle adımı eski "Hazır değil"i göstermesin.
-      if (komut.tur === 'onayla' || komut.tur === 'onayi-kaldir') void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
+      // G7: onay (ve kaldırılması) işlerin kalemlerini depoya düşürür ya da geri alır, dağıtım ve kayıt işin aracını değiştirir; Yükle adımı
+      // eski "Hazır değil"i, Sevkiyat işleri eski aracı göstermesin.
+      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
     },
   });
 }
@@ -95,6 +96,7 @@ export function useIsKomutu() {
     onSuccess: (_c, komut) => {
       void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'plan'] });
       void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'hafta'] });
+      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
       if (komut.tur === 'durum') void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'urun-sevkleri'] });
       if (komut.tur === 'ise-cevir') void istemci.invalidateQueries({ queryKey: anahtarlar.bekleyenler });
     },
@@ -153,6 +155,13 @@ export const useTumIsler = (baslangic: string, bitis: string) =>
   useQuery({
     queryKey: anahtarlar.tumIsler(baslangic, bitis), placeholderData: (onceki) => onceki,
     queryFn: () => api.get<TumIslerCevabi>(`/sevkiyat/tum-isler?baslangic=${baslangic}&bitis=${bitis}`), select: (c) => c.satirlar,
+  });
+
+// 5104: aynı okuma, kalemsiz işler ve işin araç, yük, saat, ölçü ve yeriyle.
+export const useSevkiyatIsleri = (baslangic: string, bitis: string) =>
+  useQuery({
+    queryKey: anahtarlar.isler(baslangic, bitis), placeholderData: (onceki) => onceki,
+    queryFn: () => api.get<SevkiyatIsleriCevabi>(`/sevkiyat/isler-tablosu?baslangic=${baslangic}&bitis=${bitis}`), select: (c) => c.satirlar,
   });
 
 export type KalemKomutu =

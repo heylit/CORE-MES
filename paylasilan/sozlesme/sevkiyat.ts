@@ -245,6 +245,31 @@ export const tumIsSatiri = z.object({
 });
 export const tumIslerCevabi = z.object({ satirlar: z.array(tumIsSatiri) });
 
+// ---------- sevkiyat işleri (5104) ----------
+// Bütün işlerin tek tablosu: Tüm işler satırı ile kalemi olmayan araç işleri ("is:<id>"); araç, yük, saat, ölçü ve yer birlikte gelir.
+// arac-bekliyor: sevkiyatta, araca verilmedi; aracta: taslak planda; onayli: planı onaylandı; yuklendi: depodan çıktı, teslimi yazılmadı;
+// depoda: araçsız depo hareketi bekliyor (firma taşıması ya da gelen malın kabulü). Yola çıkış ayrıca yazılmadığı için "yolda" yoktur.
+export const SEVKIYAT_ISI_DURUMU = z.enum(['hazir-degil', 'hazir', 'bekliyor', 'arac-bekliyor', 'aracta', 'onayli', 'yuklendi', 'depoda', 'tamamlandi']);
+export const sevkiyatIsiSemasi = tumIsSatiri.extend({
+  durum: SEVKIYAT_ISI_DURUMU,
+  // Depodan çıkmış, götürülememiş ve araçta kalmış yük; yeniden araca verilir, ikinci depo çıkışı istenmez.
+  aractaKaldi: z.boolean(),
+  olcu: z.string().nullable(), belgeNo: z.string().nullable(),
+  // İşin gideceği ya da alınacağı yer; nokta yoksa null (haritada yeri işaretlenmemiş).
+  yer: z.object({ noktaId: z.number().int(), ad: z.string(), adres: z.string().nullable() }).nullable(),
+  // Null bilinmiyor demektir, sıfır değil.
+  kilogram: ondalikMetinSemasi.nullable(), palet: z.number().int().nullable(),
+  // Palet durağa bir kez girildi: aynı sayı durağın öteki işlerinde de yazar, toplanmaz.
+  paletOrtak: z.boolean(),
+  saat: z.object({ enErken: saat.nullable(), enGec: saat.nullable() }).nullable(),
+  arac: z.object({ id: z.number().int(), ad: z.string(), plaka: z.string().nullable(), sira: z.number().int(), onayli: z.boolean() }).nullable(),
+  yapilamadi: z.object({ sayi: z.number().int(), not: z.string().nullable() }).nullable(),
+});
+export const sevkiyatIsleriCevabi = z.object({ satirlar: z.array(sevkiyatIsiSemasi) });
+export type SevkiyatIsiDurumu = z.infer<typeof SEVKIYAT_ISI_DURUMU>;
+export type SevkiyatIsi = z.infer<typeof sevkiyatIsiSemasi>;
+export type SevkiyatIsleriCevabi = z.infer<typeof sevkiyatIsleriCevabi>;
+
 // Serbest bırakma (941 c): kalemin sahibi modülün yazma işlemi ya da sevkiyat.is-yaz. Hazır olmayanı bırakmak erken çıkıştır (945 a, 963 a):
 // sevkiyat.onayla ve gerekçe ister. firma taşımasında iş açılmaz, bırakma tetik sayılır.
 export const serbestBirakGovdesi = z.object({
@@ -271,7 +296,7 @@ export const tasimaGovdesi = z.object({ tasima: TASIMA });
 export const kalemCevabi = z.object({ satir: tumIsSatiri });
 
 // ---------- hafta (4316) ----------
-// Haftanın yedi günü tek bakışta. Öğe, Sevk taleplerindeki satırın sevkiyatçıya göre durumu: "plana alınacak" hazır ama
+// Haftanın yedi günü tek bakışta. Öğe, Sevkiyat işlerindeki satırın sevkiyatçıya göre durumu: "plana alınacak" hazır ama
 // günü verilmemiş kalemdir (gün sütununda değil şeritte görünür); "hazır olunca" kaynağı hazır olmayan kalemdir.
 export const HAFTA_DURUMU = z.enum(['plana-alinacak', 'hazir-olunca', 'planda', 'aracta', 'yolda', 'depoda', 'tamamlandi']);
 export const haftaSorgusu = z.object({ baslangic: tarih });

@@ -12,7 +12,7 @@ export const SEVKIYAT_IKINCI_MENU = {
   simge: 'route',
   gruplar: [
     { baslik: 'Planlama', maddeler: [
-      { anahtar: 'tum-isler', baslik: 'Sevk talepleri', yol: '/sevkiyat/tum-isler', simge: 'layers', islem: 'sayfa.sevkiyat' },
+      { anahtar: 'tum-isler', baslik: 'Sevkiyat işleri', yol: '/sevkiyat/tum-isler', simge: 'layers', islem: 'sayfa.sevkiyat' },
       { anahtar: 'gunluk', baslik: 'Sevk planı', yol: '/sevkiyat', simge: 'list', islem: 'sayfa.sevkiyat' },
       { anahtar: 'tek-rota', baslik: 'Rota hesapla', yol: '/sevkiyat/tek-rota', simge: 'target', islem: 'sayfa.sevkiyat' },
     ] },

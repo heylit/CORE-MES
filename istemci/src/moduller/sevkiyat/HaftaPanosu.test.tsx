@@ -9,7 +9,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { gunKaydir } from './bicim.ts';
 import { HaftaPanosu, haftaAdi, haftaBasi } from './HaftaPanosu.tsx';
 import { fazlaSevkSorusu } from './test-verisi.ts';
-import { kisaTarih } from './tum-isler.ts';
+import { kisaTarih } from './donem.ts';
 
 const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum });
 const oge = (gun: string, o: Partial<HaftaOgesi> = {}): HaftaOgesi => ({

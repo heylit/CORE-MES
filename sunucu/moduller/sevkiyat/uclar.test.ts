@@ -47,6 +47,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /sevkiyat/kontrol-maddeleri': { biri: ['sevkiyat.oku', 'stok.cikis'] },
   'POST /sevkiyat/kontrol-maddeleri': 'sevkiyat.tanim-yaz',
   'GET /sevkiyat/tum-isler': { biri: ['sevkiyat.oku', 'sevkiyat.is-yaz', 'uretim-emirleri.duzenle', 'uretim-emirleri.fason', 'satin-alma.yaz'] },
+  'GET /sevkiyat/isler-tablosu': { biri: ['sevkiyat.oku', 'sevkiyat.is-yaz', 'uretim-emirleri.duzenle', 'uretim-emirleri.fason', 'satin-alma.yaz'] },
   // 4655 D4: depo (stok.transfer) yalnız emre bağlı hazır ürün ve fason kalemini bırakır; kalem başına denetim serviste.
   'POST /sevkiyat/tum-isler/serbest-birak': { biri: ['sevkiyat.is-yaz', 'uretim-emirleri.duzenle', 'uretim-emirleri.fason', 'satin-alma.yaz', 'stok.transfer'] },
   'GET /sevkiyat/hafta': 'sevkiyat.oku',

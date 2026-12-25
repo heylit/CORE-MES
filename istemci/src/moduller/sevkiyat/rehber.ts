@@ -3,9 +3,9 @@ import type { SayfaRehberi } from '../../ortak/rota/rehber.ts';
 export const rehber: readonly SayfaRehberi[] = [
   {
     yol: '/sevkiyat',
-    ozet: 'Sevkiyat satın almayla aynı sırayla ilerler: Sevk talepleri (nereden geldi, kim gönderdi), Sevk planı (araca ver, onayla), Yükleme (depo), Teslim (sürücü).',
+    ozet: 'Sevkiyat satın almayla aynı sırayla ilerler: Sevkiyat işleri (bütün gidenler ve gelenler, kim istedi), Sevk planı (araca ver, onayla), Yükleme (depo), Teslim (sürücü).',
     nasil: [
-      '"Sevk talepleri"nde havuzdaki talebi "Bugüne al" ile plana alın.',
+      '"Sevkiyat işleri"nde araç bekleyen işi "Bugüne al" ile plana alın.',
       '"Sevk planı"nda günü seçin, gerekirse "Yeni iş" ile iş ekleyin.',
       '"Otomatik dağıt" ile işleri araçlara yerleştirin, sonra "Planı onayla".',
       'Yoldaki işi "Tamamlandı olarak kapat" ya da "Yapılamadı" ile kapatın.',
