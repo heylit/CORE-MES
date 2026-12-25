@@ -86,6 +86,9 @@ export const walArsiviSemasi = z.object({
   sonHataWal: z.string().nullable(),
 });
 
+// Sunucuyu ikinci bilgisayardan yoklayan bekçi (5110). 'bilinmiyor': sunucu yeni açıldı, henüz yoklanmadı.
+const uzakBekciSemasi = z.object({ durum: z.enum(['kurulu-degil', 'ayar-hatali', 'bilinmiyor', 'yokluyor', 'sustu']), son: zamanSemasi.nullable() });
+
 // Yedekler sekmesindeki "Gün içi koruma" (2282b). Uyarılar sunucu kuralıdır; aynı metinler genel uyarı listesinde de vardır.
 export const gunIciKorumaSemasi = z.object({
   // Veritabanı okunamadıysa null.
@@ -149,6 +152,7 @@ export const ayrintiCevabi = z.object({
   veritabaniBuyumesi: veritabaniBuyumesiSemasi.nullable().optional(),
   // Gün içi koruma (2282b): WAL arşivi ve şifreli dış kopya. Eski istemci kırılmasın diye isteğe bağlı.
   gunIciKoruma: gunIciKorumaSemasi.optional(),
+  uzakBekci: uzakBekciSemasi.optional(),
 });
 
 const sayi = z.number().int().nonnegative();
@@ -541,6 +545,7 @@ export type VeritabaniBuyumesi = z.output<typeof veritabaniBuyumesiSemasi>;
 export type GeriYuklemeDenemesi = z.output<typeof geriYuklemeDenemesiSemasi>;
 export type DisKopyaKaydi = z.output<typeof disKopyaKaydiSemasi>;
 export type WalArsivi = z.output<typeof walArsiviSemasi>;
+export type UzakBekci = z.output<typeof uzakBekciSemasi>;
 export type GunIciKoruma = z.output<typeof gunIciKorumaSemasi>;
 export type SaatlikAralik = (typeof SAATLIK_ARALIKLAR)[number];
 export type SaatlikCevabi = z.output<typeof saatlikCevabi>;

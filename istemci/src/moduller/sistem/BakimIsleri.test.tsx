@@ -92,6 +92,17 @@ describe('Bakım işleri', () => {
     for (const satir of tablo.filter((x) => ['Bilinmiyor', 'Kapalı', 'Kayıt yok'].includes(x[1] ?? ''))) expect(satir[3], satir[0] ?? '').not.toContain('Bir şey yapmayın');
   });
 
+  it('ikinci bilgisayarın yoklaması: susan ve kurulmamış olan "Bir şey yapmayın" demez, eski sunucuda satır çıkmaz', async () => {
+    for (const [durum, yazan, yapma] of [['yokluyor', 'Yokluyor', true], ['bilinmiyor', 'Bekleniyor', true], ['sustu', 'Ses vermiyor', false], ['kurulu-degil', 'Kurulu değil', false], ['ayar-hatali', 'Ayar hatalı', false]] as const) {
+      sunucuKur({ kullanici: YONETICI, ayrinti: ayrintiVer({ ...AYRINTI, uzakBekci: { durum, son: null } }) });
+      ac();
+      const satir = satirlar(await screen.findByRole('table', { name: 'Bakım işleri' })).at(-1);
+      expect(satir?.slice(0, 2), durum).toEqual(['Sunucu kapalı haberi', yazan]);
+      expect(satir?.[3]?.includes('Bir şey yapmayın'), durum).toBe(yapma);
+      cleanup();
+    }
+  });
+
   it('yetkisi olmayana ayrıntı isteği atılmaz, önbellekteki ayrıntı da gösterilmez', async () => {
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     istemci.setQueryData(anahtarlar.sistemAyrinti, AYRINTI);

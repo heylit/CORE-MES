@@ -28,6 +28,7 @@ import { surecKuyrugu, type SorunKuyrugu } from './sorun/kuyruk.ts';
 import { sorunAyrintisi, sorunDurumuYaz, sorunNotuYaz, sorunPaketi, sorunlarListesi, surecYazici, surumler } from './sorun/servis.ts';
 import { performans, performansAyrintisi } from './performans/servis.ts';
 import { robotSonucu } from './robot-sonucu.ts';
+import { surecUzakBekcisi, type UzakBekciIzi } from './uzak-bekci.ts';
 import { surecYuku } from './yuk.ts';
 import type { YukToplayici } from './yuk.ts';
 import type { YedekBilgisi } from './kurallar.ts';
@@ -62,6 +63,7 @@ export interface SaglikKaynagi {
   suAn?: Omit<SuAnKaynagi, 'acilis'>;
   yuk?: Pick<YukToplayici, 'oku' | 'sunucuAcilis'>;
   disBaglanti?: DisBaglantiKaynagi;
+  uzakBekci?: UzakBekciIzi;
   // Sorun kuyruğu ve çalışan sürüm (5110); verilmezse süreçtekiler.
   sorunKuyrugu?: SorunKuyrugu;
   calisanSurum?: () => CalisanSurum;
@@ -85,6 +87,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
   const calisanSurum = kaynak.calisanSurum ?? (() => surecYazici.calisan());
   const gitOkuyucu = onbellekliOkuyucu(kaynak.gitOku);
   const olayDongusu = olayDongusuOlceri();
+  const uzakBekci = kaynak.uzakBekci ?? surecUzakBekcisi;
   const otomatikAcilisOku = kaynak.gorevSorgula === undefined ? undefined : onbellekliOtomatikAcilis(kaynak.gorevSorgula);
   // Ortam süreç ömründe değişmez. İlk istekte okunur, modül yüklenirken değil: uç listesini çıkaran
   // araç bu dosyayı ortam değişkenleri olmadan yükler.
@@ -97,6 +100,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       txDisi: true,
       cevap: saglikCevabi,
       isle: async ({ db, istek }) => {
+        uzakBekci.yoklandi(istek.ip, istek.tarayici);
         if (await saglikliMi(db, yoklamaSureSiniriMs)) return { durum: 'ok' as const };
         istek.durumKoduYaz(503);
         return { durum: 'hata' as const };
@@ -134,6 +138,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
           ...(kaynak.diskOku === undefined ? {} : { diskOku: kaynak.diskOku }),
           yedekOku: () => (kaynak.yedekOku ?? surecYedegi)(db),
           olayDongusu,
+          uzakBekci: uzakBekci.oku(),
           yayinOku: kaynak.yayinOku ?? (() => calisanYayinOku()),
           ...(otomatikAcilisOku === undefined ? {} : { otomatikAcilisOku }),
         });

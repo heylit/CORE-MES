@@ -125,6 +125,25 @@ yazılamadı (kaynak açık değil ya da hesabın izni yok). `2`de aynı olay so
 Deneme: sunucu açıkken `npm.cmd run dis-bekci` hiçbir şey yazmadan `0` ile biter. Bekçi penceresini kapatın, 4 dakika bekleyin; Olay
 Görüntüleyici > Windows Günlükleri > Uygulama'da kaynak `TMIV2`, kimlik 300 görünür. Bekçiyi açın; bir iki dakika içinde 301 görünür.
 
+## 5. İkinci bilgisayar: sunucu bilgisayarı kapanınca haber verir (kart 5110)
+
+Dış bekçi sunucuyla aynı bilgisayardadır; bilgisayar kapanınca o da susar. Fabrikada açık kalan ikinci bir Windows bilgisayarı dakikada
+bir sunucuyu yoklar ve 3 dakika yanıt alamazsa ekranında kişi kapatana dek duran bir Windows bildirimi gösterir; düzelince bir haber daha verir.
+
+1. İkinci bilgisayara sunucudaki sürümün Node'unu kurun. Kurulum paketinin zip dosyasını bir klasöre açın (ör. `C:\TMIV2-BEKCI`).
+   `.env` kopyalanmaz: bu kip onu okumaz, parola ve anahtar bu bilgisayara gitmez.
+2. Deneyin: `node araclar\dis-bekci.ts --uzak https://<sunucu adı>:4101`. Hiçbir şey yazmadan `0` ile biter. Adres, telefonların kullandığı
+   adrestir; adın gösterdiği IP kurum içi değilse istek çıkmaz.
+3. Görev Zamanlayıcı: "Yalnız kullanıcı oturum açtığında çalıştır" (bildirim o kişinin ekranında çıkar), "Oturum açıldığında" tetikleyicisi, 1 dakikada
+   bir yineleme, süresiz. Program `node.exe`, bağımsız değişken 2. adımdaki, başlangıç klasörü 1. adımdaki. Durdurma süresi 1 dakika.
+4. Sunucunun `.env` dosyasına ikinci bilgisayarın sabit IPv4 adresini yazın (`TMIV2_UZAK_BEKCI_IP`) ve sunucuyu yeniden başlatın. Sistem
+   Merkezi > Bakım'da "Sunucu kapalı haberi" satırı son yoklamayı gösterir; bilgisayar 2 saat susarsa uyarır.
+
+Haberler: "sunucu yanıt vermiyor" (kapalı, cevapsız ya da veritabanına ulaşamıyor) ve "bu bilgisayar ağa ulaşamıyor" (kendi kablosu ya da
+kablosuz ağı kesik). Aradaki ağ cihazı kapanırsa ikisi ayrılamaz, "yanıt vermiyor" yazar. Güncelleme 3 dakikayı geçerse de haber çıkar.
+Çıkış kodları: `0` tamam, `1` adres hatası, `2` bildirim gösterilemedi (sonraki turda yeniden denenir). Bildirimin görünmesi Windows'ta
+denenmedi; ilk kurulumda sunucuyu kapatıp 4 dakika bekleyerek sınanır (odak yardımı açıksa bildirim gizlenebilir).
+
 ## Elektrik kesintisinden sonra
 
 Bilgisayar yeniden açılınca sunucu kendiliğinden gelmez; şu sırayla bakın:

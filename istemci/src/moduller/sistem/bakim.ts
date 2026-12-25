@@ -1,5 +1,5 @@
 import { yedekKonusu, yedekOkunamadiMi } from '#paylasilan/bakim-isleri.ts';
-import type { Ayrinti, DiskDurumu, Uyari } from '#paylasilan/sozlesme/saglik.ts';
+import type { Ayrinti, DiskDurumu, Uyari, UzakBekci } from '#paylasilan/sozlesme/saglik.ts';
 import { baytMetni, saglikKararlari, type SaglikTonu } from './saglik-ozeti.ts';
 
 export interface BakimSatiri {
@@ -25,6 +25,15 @@ function diskSatiri(anahtar: string, ad: string, d: DiskDurumu | null | undefine
     ayrinti: `${baytMetni(d.bosBayt)} boş / ${baytMetni(d.toplamBayt)}`, yap: d.az ? yap : null,
   };
 }
+
+const BEKCI_KUR = 'Kurmak için kurulum/servis.md belgesinin 5. bölümündeki adımları izleyin.';
+const UZAK_BEKCI: Record<UzakBekci['durum'], Pick<BakimSatiri, 'ton' | 'durum' | 'ayrinti' | 'yap'>> = {
+  yokluyor: { ton: 'tamam', durum: 'Yokluyor', ayrinti: null, yap: null },
+  bilinmiyor: { ton: 'pasif', durum: 'Bekleniyor', ayrinti: 'Sunucu yeni açıldı; ikinci bilgisayar henüz yoklamadı', yap: null },
+  sustu: { ton: 'uyari', durum: 'Ses vermiyor', ayrinti: 'İkinci bilgisayar 2 saattir yoklamadı; sunucu kapanırsa haber gelmez', yap: 'İkinci bilgisayarın açık olduğuna ve yoklama görevinin çalıştığına bakın.' },
+  'kurulu-degil': { ton: 'pasif', durum: 'Kurulu değil', ayrinti: 'Sunucu bilgisayarı kapanırsa haber veren yok', yap: BEKCI_KUR },
+  'ayar-hatali': { ton: 'uyari', durum: 'Ayar hatalı', ayrinti: 'İkinci bilgisayarın adresi kurum içi bir IP değil', yap: BEKCI_KUR },
+};
 
 // Bakım işlerinin tek listesi. Eşikler ve uyarılar sunucunundur; "ne yapmalı" karar metinlerinden gelir ki iki yerde ayrı söylenmesin.
 export function bakimSatirlari(a: Ayrinti): BakimSatiri[] {
@@ -75,5 +84,6 @@ export function bakimSatirlari(a: Ayrinti): BakimSatiri[] {
       anahtar: 'isler', ad: 'Otomatik işler', ton: hatali > 0 ? 'hata' : is === null ? 'tamam' : 'uyari', son: null, okunamadi: false,
       durum: hatali > 0 ? `${String(hatali)} iş hata verdi` : is === null ? 'Sorunsuz' : 'Geciken iş var', ayrinti: `Toplam ${String(a.isler.length)} iş`, yap: is?.yap ?? null,
     },
+    ...(a.uzakBekci === undefined ? [] : [{ anahtar: 'uzak-bekci', ad: 'Sunucu kapalı haberi', son: a.uzakBekci.son, okunamadi: false, ...UZAK_BEKCI[a.uzakBekci.durum] }]),
   ];
 }

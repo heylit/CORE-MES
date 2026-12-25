@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
 import {
   ARIZA_ESIGI, ARIZA_OLAY_KIMLIGI, BOS_DURUM, DUZELDI_OLAY_KIMLIGI, HATIRLATMA_MS, durumOku, hedefleriKur, karar, olayArgumanlari, olayMetniTemizle, sonucCoz,
+  BOS_UZAK_DURUM, UZAK_TARAYICI, agVarMi, kurumIciCoz, uzakAdres, uzakDurumOku, uzakKarar, uzakTur, uzakTuru, uzakYokla,
 } from './dis-bekci.ts';
-import type { Durum, Hedef, Sonuc } from './dis-bekci.ts';
+import type { Durum, Haber, Hedef, Sonuc, UzakDurum, UzakOrtami, UzakTuru } from './dis-bekci.ts';
 
 const SUNUCU: Hedef = { ad: 'sunucu', adres: 'http://127.0.0.1:4100/api/saglik' };
 const VEKIL: Hedef = { ad: 'vekil', adres: 'https://tmi:443/api/saglik' };
@@ -90,5 +96,93 @@ describe('dış bekçi', () => {
     assert.deepEqual(durumOku('{bozuk'), BOS_DURUM);
     assert.deepEqual(durumOku('{"ardArda":-3,"sonOlay":"x"}'), BOS_DURUM);
     assert.deepEqual(durumOku('{"ardArda":4,"arizaBaslangici":10,"sonOlay":20,"sonNeden":"n"}'), { ardArda: 4, arizaBaslangici: 10, sonOlay: 20, sonNeden: 'n' });
+  });
+});
+
+describe('uzak kip: ikinci bilgisayar', () => {
+  function haberler(turler: UzakTuru[], durum: UzakDurum = BOS_UZAK_DURUM): (string | null)[] {
+    let d = durum;
+    return turler.map((t, i) => { const r = uzakKarar(d, t, 'Sunucu cevap vermiyor (ETIMEDOUT).', i * DK); d = r.durum; return r.haber?.baslik ?? null; });
+  }
+
+  it('K16, T19: üçüncü kaçırmada tek haber, açılınca tek düzeldi haberi; tek kaçırma haber değildir', () => {
+    assert.deepEqual(haberler(['sunucu', 'ok', 'sunucu', 'sunucu', 'ok']), [null, null, null, null, null]);
+    assert.deepEqual(haberler(['sunucu', 'sunucu', 'sunucu', ...Array<UzakTuru>(120).fill('sunucu'), 'ok', 'ok']).filter((h) => h !== null), ['CORE MES sunucusu yanıt vermiyor', 'CORE MES yeniden çalışıyor']);
+    assert.match(uzakKarar({ tur: 'sunucu', ardArda: 9, haber: 'sunucu', baslangic: 0 }, 'ok', '', 12 * DK).haber?.metin ?? '', /12 dakika/);
+  });
+
+  it('T19: kendi ağı kesikse "sunucu kapalı" demez; ağ gelip sunucu da kapalıysa onu ayrıca söyler', () => {
+    assert.deepEqual(haberler(['ag', 'ag', 'ag', 'ag', 'ok']), [null, null, 'Bu bilgisayar ağa ulaşamıyor', null, 'CORE MES yeniden çalışıyor']);
+    assert.deepEqual(haberler(['ag', 'ag', 'ag', 'sunucu', 'sunucu', 'sunucu']), [null, null, 'Bu bilgisayar ağa ulaşamıyor', null, null, 'CORE MES sunucusu yanıt vermiyor']);
+    // Neden değişince sayım baştan başlar: iki tur ağ, bir tur sunucu üç kaçırma sayılmaz.
+    assert.deepEqual(haberler(['ag', 'ag', 'sunucu']), [null, null, null]);
+    assert.equal(uzakTuru(CEVAPSIZ, false), 'ag');
+    assert.equal(uzakTuru(CEVAPSIZ, true), 'sunucu');
+    assert.equal(uzakTuru({ tur: 'vt-yok' }, false), 'sunucu');
+  });
+
+  it('ağ: yalnız kendi içini gösteren ya da ağdan alınmamış adres bağlantı sayılmaz', () => {
+    const a = (address: string, internal = false) => ({ address, internal, netmask: '', family: 'IPv4' as const, mac: '', cidr: null });
+    assert.equal(agVarMi({ lo: [a('127.0.0.1', true)], eth: [a('169.254.3.4'), a('fe80::1')] }), false);
+    assert.equal(agVarMi({ lo: [a('127.0.0.1', true)], eth: [a('192.168.1.20')] }), true);
+  });
+
+  it('K24: yalnız adres alır; kendi makinesini ve kurum dışını yoklamaz', () => {
+    assert.deepEqual(uzakAdres(['--uzak', 'https://mes.sirket.example:4101']), { adres: 'https://mes.sirket.example:4101/api/saglik' });
+    assert.deepEqual(uzakAdres(['--uzak', 'https://192.168.1.10:4101']), { adres: 'https://192.168.1.10:4101/api/saglik' });
+    for (const red of [[], ['https://tmi', 'fazla'], ['https://127.0.0.1:4101'], ['https://localhost:4101'], ['https://[::1]:4101'], ['https://203.0.113.5'], ['ftp://tmi'], ['https://k:p@tmi'], ['https://tmi/api']]) {
+      assert.ok('hata' in uzakAdres(['--uzak', ...red]), red.join(' '));
+    }
+  });
+
+  it('kurum dışını gösteren ada istek çıkmaz', async () => {
+    const coz = (ad: string) => new Promise<string>((bitti) => { kurumIciCoz(ad, {}, (hata, adres) => { bitti(hata === null ? String(adres) : hata.code ?? ''); }); });
+    assert.equal(await coz('203.0.113.5'), 'KURUM_DISI');
+    assert.equal(await coz('10.0.0.5'), '10.0.0.5');
+  });
+
+  it('bozuk durum dosyası boş durum sayılır', () => {
+    for (const m of [null, '{bozuk', '{"tur":"x","ardArda":1,"haber":null,"baslangic":null}', '{"tur":"ok"}']) assert.deepEqual(uzakDurumOku(m), BOS_UZAK_DURUM);
+  });
+
+  describe('tek tur', () => {
+    let kok: string;
+    let sunucu: http.Server;
+    let adres: string;
+    const gelen: (string | undefined)[] = [];
+    before(async () => {
+      kok = mkdtempSync(path.join(tmpdir(), 'uzak-bekci-'));
+      sunucu = http.createServer((istek, cevap) => { gelen.push(istek.headers['user-agent']); cevap.writeHead(istek.url === '/api/saglik' ? 200 : 404).end('{}'); });
+      await new Promise<void>((hazir) => { sunucu.listen(0, '127.0.0.1', hazir); });
+      adres = `http://127.0.0.1:${String((sunucu.address() as AddressInfo).port)}/api/saglik`;
+    });
+    after(() => { sunucu.close(); rmSync(kok, { recursive: true, force: true }); });
+
+    const ortam = (ek: Partial<UzakOrtami>): UzakOrtami => ({ durumDosyasi: path.join(kok, 'alt', 'durum.json'), yokla: () => Promise.resolve(CEVAPSIZ), agVar: () => true, goster: () => Promise.resolve(), simdi: () => 0, ...ek });
+
+    it('gerçek istek sağlık ucuna kendi adıyla gider', async () => {
+      assert.deepEqual(await uzakYokla(adres), OK);
+      assert.deepEqual(gelen, [UZAK_TARAYICI]);
+      assert.equal((await uzakYokla(adres.replace(/:\d+\//, ':1/'))).tur, 'cevapsiz');
+    });
+
+    it('bildirim gösterilemezse durum ilerlemez, sonraki tur yeniden dener', async () => {
+      const arg = ['--uzak', 'https://tmi:4101'];
+      const gorulen: Haber[] = [];
+      const [duser, gosterir] = [ortam({ goster: () => Promise.reject(new Error('yok')) }), ortam({ goster: (h) => { gorulen.push(h); return Promise.resolve(); } })];
+      assert.deepEqual([await uzakTur(arg, duser), await uzakTur(arg, duser), await uzakTur(arg, duser), await uzakTur(arg, gosterir), await uzakTur(arg, gosterir)], [0, 0, 2, 0, 0]);
+      assert.equal(gorulen.length, 1);
+      assert.match(gorulen[0]?.metin ?? '', /ECONNREFUSED/);
+    });
+
+    it('K24: .env okunmaz, adres hatasında dosya yazılmaz', async () => {
+      const dosya = path.join(kok, 'yok', 'durum.json');
+      assert.equal(await uzakTur(['--uzak', 'bozuk'], ortam({ durumDosyasi: dosya })), 1);
+      assert.equal(existsSync(dosya), false);
+      const kaynak = readFileSync(new URL('./dis-bekci.ts', import.meta.url), 'utf8');
+      assert.equal(kaynak.slice(kaynak.indexOf('// ---- Uzak kip'), kaynak.indexOf('const dogrudanKosuyor')).includes('ortamiYukle'), false);
+      writeFileSync(path.join(kok, 'bozuk.json'), '{');
+      assert.equal(await uzakTur(['--uzak', 'https://tmi:4101'], ortam({ durumDosyasi: path.join(kok, 'bozuk.json') })), 0);
+    });
   });
 });
