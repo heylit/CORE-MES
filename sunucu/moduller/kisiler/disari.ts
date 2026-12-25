@@ -73,6 +73,7 @@ export async function izleriEkle<T extends { id: number }>(
   return satirlar.map((s) => ({ ...s, iz: kimlikten.get(s.id) }));
 }
 export type { KayitIziHam } from './kayit-izi.ts';
+export { KISI_DUZENLEMESI_SAYILMAYAN, kisiIziOkuyucusuKaydet, type KisiIziOkuyucusu } from './servis.ts';
 
 // Aktif ve girişli her kişinin işlemleri tek sorguda; kullaniciYukle ile aynı sonuç (bayraklı rol bütün kayıtlı işlemleri verir).
 // Pasif ve girişsiz kişi haritada yoktur; rolsüz girişli kişi boş liste alır.

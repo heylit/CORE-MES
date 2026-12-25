@@ -120,8 +120,11 @@ describe('kişi kartı değişiklik defteri (gerçek PostgreSQL)', () => {
 
   test('ad ve etkinlik değişimi eski, yeni değer ve yazan kişiyle düşer', async () => {
     await kisiyle((db) => db.sorgu("UPDATE kisi SET ad = 'Yeni Ad', aktif = false, surum = surum + 1 WHERE id = $1", [kisi]));
-    const [satir, ...fazla] = await defter();
+    // Açılış da deftere düşer (5047); kurulumdaki ekleme kişisizdir, parola ve PIN özeti orada da yoktur.
+    const [ekle, satir, ...fazla] = await defter();
     assert.deepEqual(fazla, []);
+    assert.deepEqual([ekle?.islem, ekle?.kisi_id], ['ekle', null]);
+    assert.deepEqual(Object.keys(ekle?.alanlar ?? {}).filter((a) => a.endsWith('_ozeti')), []);
     assert.equal(satir?.kisi_id, yonetici);
     assert.deepEqual(Object.keys(satir?.alanlar ?? {}).sort(), ['ad', 'aktif']);
     assert.deepEqual(satir?.alanlar.ad, { eski: 'Kart Kişi', yeni: 'Yeni Ad' });

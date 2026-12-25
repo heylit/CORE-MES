@@ -5,7 +5,7 @@ import type {
   KisiOzeti, PersonelCevabi, RolGovdesi, RolOzeti, RollerCevabi, SurumGovdesi,
 } from '#paylasilan/sozlesme/kisiler.ts';
 import {
-  Dugme, DurumKutusu, Kart, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim,
+  Dugme, DurumKutusu, Kart, OnayPenceresi, Pencere, Rozet, Secim, Tablo, kayitIziSutunu, useBildirim, useListeKipi,
   type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -33,7 +33,7 @@ function RolPenceresi({ kisiId, kapat }: { kisiId: number; kapat: () => void }) 
       api.post<KisiOzeti>(`/kisiler/${kisiId}/${islem}`, { rolId, surum } satisfies RolGovdesi),
     onSuccess: (guncel, { islem }) => {
       istemci.setQueryData<PersonelCevabi>(anahtarlar.kisiler, (onceki) =>
-        onceki && { kisiler: onceki.kisiler.map((k) => (k.id === guncel.id ? guncel : k)) });
+        onceki && { kisiler: onceki.kisiler.map((k) => (k.id === guncel.id ? { ...k, ...guncel } : k)) });
       // Kendi rolü değişen kişinin menüsü ve düğmeleri sunucudaki yeni yetkiyle yenilenir.
       if (guncel.id === oturum.data?.id) void istemci.invalidateQueries({ queryKey: ortakAnahtarlar.oturum });
       if (islem === 'rol-ata') seciliYaz('');
@@ -200,10 +200,11 @@ export function Personel() {
   // Pasife almak kişinin girişini kapatır: yanlış satıra dokunuş sormadan uygulanmaz.
   const pasifeAl = (kisi: KisiOzeti) => pasifeAlinacakYaz(kisi);
 
+  const kip = useListeKipi();
   const sutunlar: Sutun<KisiOzeti>[] = [
     {
       anahtar: 'ad',
-      baslik: 'Ad',
+      baslik: 'Ad', sabit: 'sol',
       // Sicil no ve görev adın altında ikinci satırdır: ayrı sütunlar tabloyu masaüstünde karta düşürüyordu.
       hucre: (k) => (
         <span className="tc-personel-ad">
@@ -250,9 +251,10 @@ export function Personel() {
         : <span className="tc-personel-roller">{k.roller.map((r) => <Rozet key={r.id}>{r.ad}</Rozet>)}</span>,
     },
   ];
-  sutunlar.push({
+  sutunlar.push(kayitIziSutunu<KisiOzeti>((k) => k.iz), {
     anahtar: 'islem',
     baslik: 'İşlem',
+    sabit: 'sag',
     hizala: 'sag',
     kirilmaz: true,
     hucre: (k) => {
@@ -336,6 +338,7 @@ export function Personel() {
       {kisiler.data && (
         <Tablo
           etiket="Kişiler"
+          kip={kip}
           sutunlar={sutunlar}
           satirlar={kisileriSuz(kisiler.data.kisiler, ara, durum)}
           satirAnahtari={(k) => k.id}

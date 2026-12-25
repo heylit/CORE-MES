@@ -173,7 +173,7 @@ describe('kişiler toplu kaydet (gerçek PostgreSQL)', () => {
     ], randomUUID(), ik);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const defter = (id: number) => o().sahip.sorgu<{ islem: string; kisi_id: number | null; alanlar: Record<string, { eski: unknown; yeni: unknown }> }>(
-      "SELECT islem, kisi_id, alanlar FROM denetim_degisiklik WHERE tablo = 'kisi' AND anahtar = $1::jsonb ORDER BY id", [JSON.stringify({ id })]);
+      "SELECT islem, kisi_id, alanlar FROM denetim_degisiklik WHERE tablo = 'kisi' AND islem <> 'ekle' AND anahtar = $1::jsonb ORDER BY id", [JSON.stringify({ id })]);
     assert.deepEqual(await defter(a.id), [{ islem: 'guncelle', kisi_id: ikId, alanlar: { gorev: { eski: 'Deneme görevi', yeni: 'Freze' } } }]);
     assert.deepEqual(await defter(b.id), [{ islem: 'guncelle', kisi_id: ikId, alanlar: { ad: { eski: 'Defter B', yeni: 'Defter B2' } } }]);
   });
