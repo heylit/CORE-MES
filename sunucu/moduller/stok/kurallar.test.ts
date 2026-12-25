@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, bolunmePayi, birimTopla, birlestirmeEksikDal, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, bolunmePayi, eksilenAdet, hurdaDahaCok, hurdaliIhtiyac, hurdayiCevir, birimTopla, birlestirmeEksikDal, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, fasonaAyir, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -2337,5 +2337,24 @@ describe('4980: kolun harcadığı parça geldiği emrin payından düşer', () 
     assert.deepEqual(oncelikliSec(l, 4n), { satirlar: [{ partiId: 5, miktar: 2n }, { partiId: 6, miktar: 2n }, { partiId: 5, miktar: 3n }], eksik: 0n });
     assert.deepEqual(oncelikliSec(l, 9n), { satirlar: [{ partiId: 5, miktar: 5n }, { partiId: 6, miktar: 2n }], eksik: 2n });
     assert.deepEqual(oncelikliSec(l, 0n), { satirlar: [{ partiId: 5, miktar: 5n }, { partiId: 6, miktar: 2n }], eksik: 0n });
+  });
+});
+
+describe('hurdaliIhtiyac (5112): önceki hurda sonraki adımın birimiyle', () => {
+  const parca = (n: bigint) => hurdayiCevir({ adet: n * 1000n, bolen: 1n }, 3, 1);
+  test('üçü bir mamul olan parçada 1 + 2 hurda bir mamul eksiltir ve 1 g fazla götürür; yarım mamul eksiltmez', () => {
+    assert.equal(eksilenAdet([parca(1n), parca(2n)]), 1000n);
+    assert.equal(eksilenAdet([parca(2n)]), 0n);
+    // 9 mamul x 5 kg: hurdaya 1,667 + 3,334 gider, kalan 39,999 ile 8 mamul biter.
+    assert.deepEqual(hurdaliIhtiyac('5', [{ adet: 8000n, hurdalar: [parca(1n), parca(2n)] }]), { pay: 1n, gereken: 39_999n });
+    assert.deepEqual(hurdaliIhtiyac('5', [{ adet: 9000n, hurdalar: [] }]), { pay: 0n, gereken: 45_000n });
+  });
+  test('kesirli parçada her hurda ayrı yuvarlanır', () => {
+    const h = [{ adet: 2000n, bolen: 1n }, { adet: 2000n, bolen: 1n }];
+    assert.deepEqual(hurdaliIhtiyac('5.0000/3', [{ adet: 23_000n, hurdalar: h }]), { pay: 2n, gereken: 38_332n });
+  });
+  test('ayrı dallarda en çok eksilen, kesirleriyle karşılaştırılır', () => {
+    assert.equal(hurdaDahaCok([parca(2n)], [{ adet: 1000n, bolen: 1n }]), false);
+    assert.equal(hurdaDahaCok([parca(4n)], [{ adet: 1000n, bolen: 1n }]), true);
   });
 });
