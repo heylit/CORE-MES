@@ -2249,7 +2249,8 @@ async function fazlaninOrttugu(db: Db, y: UretimYazimi, yer: { malzemeId: number
   const acilan = duran + fazla - alinan;
   return acilan <= 0n ? 0n : [acilan, fazla, eksik].reduce((a, b) => (b < a ? b : a));
 }
-// Emrin o hâlden çeken adımında adedinden (dalda parça adedi) fazla saydığının girdisi; stoktan çektiğini aşmaz. sayimda: süren sayımın kendisi, çekilen henüz yazılmamıştır.
+// Emrin o hâlden çeken adımında adedinden (dalda parça adedi) fazla saydığının girdisi; onaylı eksi yazdığını aşmaz: elle verilenden karşılanan ya
+// da düşülmeyen fazla stokta bir şey örtmez. sayimda: süren sayımın kendisi, düşümü henüz yazılmamıştır.
 async function paydanFazlasi(db: Db, uretimEmriId: number, malzemeId: number, statuId: number, sayimda = false): Promise<bigint> {
   const emir = await adimliEmirAyrintisi(db, uretimEmriId);
   const birim = [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)];
@@ -2260,9 +2261,12 @@ async function paydanFazlasi(db: Db, uretimEmriId: number, malzemeId: number, st
     const sayilan = [...(await adimSayilanlari(db, birim, adim.opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
     const fazla = await payi(Number(sayilan / 1000n)) - pay;
     if (sayimda) return fazla > 0n ? fazla : 0n;
-    let cekilen = 0n;
-    for (const e of birim) cekilen += binde(await sorgular.emrinStatudenIlerlettigi(db, e, malzemeId, statuId));
-    return fazla <= 0n ? 0n : fazla < cekilen ? fazla : cekilen;
+    if (fazla <= 0n) return 0n;
+    const malzemeNo = (await uretimEmriOzeti(db, uretimEmriId))?.malzemeNo ?? null;
+    const hedefStatuId = malzemeNo === null || adimStatusu === null ? null : await adimStatusu(db, { malzemeNo, opNo: adim.opNo, uretimEmriId });
+    let eksi = (await sorgular.emirlerinAcikEksileri(db, { emirler: birim, malzemeId, statuId, teslimId: null })).reduce((t, x) => (x.cikis === null ? t : t + binde(x.miktar)), 0n);
+    if (hedefStatuId !== null && hedefStatuId !== statuId) for (const e of birim) eksi += binde(await sorgular.emrinEksiCevirmesi(db, { uretimEmriId: e, malzemeId, konumId: null, kaynakStatuId: statuId, hedefStatuId }));
+    return fazla < eksi ? fazla : eksi;
   }
   return 0n;
 }
