@@ -1,7 +1,9 @@
-import { Fragment, useId, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { cokluAyir, cokluBirlestir, puanOrtalamasi, satirSonuclari } from '#paylasilan/sozlesme/formlar-olcum.ts';
+import { kurallariUygula } from '#paylasilan/sozlesme/formlar-kural.ts';
+import { basiliMi, baslangicSatirlari } from '#paylasilan/sozlesme/formlar-izgara.ts';
 import { KAYIT_TURLERI } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitCevabi, Oge, OgeCevabi } from '#paylasilan/sozlesme/formlar.ts';
 import { CokSatir, Dugme, DurumKutusu, Kart, Rozet, SabitEylem, SayfaBasligi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
@@ -9,13 +11,18 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FormBasligi } from './FormBasligi.tsx';
-import { ImzaBlogu, ImzaKutulari, ogeSinifi } from './FormOnizleme.tsx';
+import { ImzaBlogu, ImzaKutulari, OgeGovdesi, ogeSinifi } from './FormOnizleme.tsx';
 import { BagliSecici } from './BagliSecici.tsx';
+import { EkAlani } from './EkAlani.tsx';
+import { EkBaglami, useEkBaglami, useEkler } from './ekler.ts';
 import { formPdfIndir } from './form-pdf.ts';
-import { KAYIT_DURUMU, ogeNumaralari, zamanMetni } from './gorunum.ts';
+import { KAYIT_DURUMU, hesapMetni, ogeNumaralari, yinelenenBasliklar, zamanMetni } from './gorunum.ts';
+import { Izgara, Yaklasinca, cokHucreli } from './Izgara.tsx';
 import { useKayit } from './veri.ts';
 import './formlar.css';
 
+// Formu kuranın denemesi: kayıt yoktur, bu yüzden kayıttan seçilen alan arama yapmaz.
+const DENEME = 0;
 type Cevaplar = Record<string, OgeCevabi>;
 type Oge_<T extends Oge['tur']> = Extract<Oge, { tur: T }>;
 interface OgeOz<T extends Oge['tur']> { oge: Oge_<T>; cevap: OgeCevabi | undefined; yaz: (c: OgeCevabi) => void; kapali: boolean; baslikId: string; kayitId: number }
@@ -25,6 +32,7 @@ const metinVeyaBos = (m: string): string | null => (m.trim() === '' ? null : m);
 
 function AlanGirdisi({ oge, cevap, yaz, kapali, baslikId }: OgeOz<'alan'>) {
   const deger = degerOku(cevap);
+  if (oge.hesap != null) return <output className="tc-frm-kutu tc-frm-hesap" aria-labelledby={baslikId}>{deger === '' ? '—' : `${deger}${oge.birim ? ` ${oge.birim}` : ''}`}</output>;
   const yazDeger = (d: string | null) => yaz({ deger: d });
   const ortak = { 'aria-labelledby': baslikId, 'aria-required': oge.zorunlu || undefined, disabled: kapali, className: 'tc-alan-kutu' } as const;
   switch (oge.tip) {
@@ -160,7 +168,8 @@ function PuanTablosu({ oge, cevap, yaz, kapali, baslikId }: OgeOz<'puan-tablosu'
 
 function OlcumTablosu({ oge, cevap, yaz, kapali, baslikId }: OgeOz<'tablo'>) {
   const bosSatir = () => oge.sutunlar.map(() => '');
-  const satirlar = cevap !== undefined && 'satirlar' in cevap && cevap.satirlar.length > 0 ? cevap.satirlar : [bosSatir()];
+  const satirlar = cevap !== undefined && 'satirlar' in cevap && cevap.satirlar.length > 0 ? cevap.satirlar : baslangicSatirlari(oge);
+  const basili = oge.sabitSatirlar?.length ?? 0;
   const turler = oge.sutunlar.map((s) => s.tur);
   const olcum = turler.includes('olculen') && turler.includes('nominal');
   const sonuclar = satirSonuclari(turler, satirlar);
@@ -181,15 +190,17 @@ function OlcumTablosu({ oge, cevap, yaz, kapali, baslikId }: OgeOz<'tablo'>) {
               <tr key={i}>
                 {oge.sutunlar.map((sut, j) => (
                   <td key={`${String(j)}-${sut.ad}`} data-baslik={sut.ad}>
-                    <input className="tc-alan-kutu" aria-label={`${String(i + 1)}. satır ${sut.ad}`} disabled={kapali} maxLength={200}
-                      inputMode={sut.tur === 'metin' || sut.tur === 'tarih' ? undefined : 'decimal'} value={s[j] ?? ''} onChange={(e) => yazHucre(i, j, e.target.value)} />
+                    {basiliMi(oge, i, j)
+                      ? <span className="tc-frm-basili">{s[j]}</span>
+                      : <input className="tc-alan-kutu" aria-label={`${String(i + 1)}. satır ${sut.ad}`} disabled={kapali} maxLength={300}
+                        inputMode={sut.tur === 'metin' || sut.tur === 'tarih' ? undefined : 'decimal'} value={s[j] ?? ''} onChange={(e) => yazHucre(i, j, e.target.value)} />}
                   </td>
                 ))}
                 {olcum && (
                   <td data-baslik="Sonuç" className="tc-frm-sonuc-hucre">{sonuclar[i] === 'RED' ? <Rozet ton="hata">RED</Rozet> : sonuclar[i] === 'KABUL' ? <Rozet ton="tamam">KABUL</Rozet> : <span className="tc-frm-soluk">—</span>}</td>
                 )}
                 {!kapali && (
-                  <td className="tc-frm-sil-hucre"><Dugme simge="trash" aria-label={`${String(i + 1)}. satırı sil`} disabled={satirlar.length === 1} onClick={() => yaz({ satirlar: satirlar.filter((_, a) => a !== i) })} /></td>
+                  <td className="tc-frm-sil-hucre">{i >= basili && <Dugme simge="trash" aria-label={`${String(i + 1)}. satırı sil`} disabled={satirlar.length === 1} onClick={() => yaz({ satirlar: satirlar.filter((_, a) => a !== i) })} />}</td>
                 )}
               </tr>
             ))}
@@ -221,7 +232,7 @@ function FaaliyetTablosu({ oge, cevap, yaz, kapali, baslikId, kayitId }: OgeOz<'
               <tr key={i}>
                 <td data-baslik="Faaliyet" className="tc-frm-genis-hucre"><input className="tc-alan-kutu" aria-label={`${String(i + 1)}. faaliyet`} maxLength={300} disabled={kapali} value={s.faaliyet} onChange={(e) => yazSatir(i, { ...s, faaliyet: e.target.value })} /></td>
                 <td data-baslik="Sorumlu" className="tc-frm-genis-hucre tc-frm-sorumlu-hucre">
-                  <BagliSecici kaynak="kisi" kayitId={kayitId} oge={oge.anahtar} kapali={kapali} sikisik etiket={`${String(i + 1)}. faaliyet sorumlusu`}
+                  <BagliSecici kaynak="kisi" kayitId={kayitId} oge={oge.anahtar} kapali={kapali || kayitId === DENEME} sikisik etiket={`${String(i + 1)}. faaliyet sorumlusu`}
                     deger={s.sorumluId === null ? null : { id: s.sorumluId, ad: s.sorumluAd ?? `Kişi ${String(s.sorumluId)}` }}
                     sec={(d) => yazSatir(i, { ...s, sorumluId: d?.id ?? null, sorumluAd: d?.ad ?? null })} />
                 </td>
@@ -249,6 +260,7 @@ function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCev
   switch (oge.tur) {
     case 'alan': return <AlanGirdisi {...p} oge={oge} />;
     case 'bagli-alan': {
+      if (p.kayitId === DENEME) return <OgeGovdesi oge={oge} />;
       const b = p.cevap !== undefined && 'bagli' in p.cevap ? p.cevap.bagli : null;
       return <BagliSecici kaynak={oge.kaynak} kayitId={p.kayitId} oge={oge.anahtar} deger={b} sec={(d) => p.yaz({ bagli: d })} kapali={p.kapali} etiket={oge.baslik} />;
     }
@@ -257,34 +269,55 @@ function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCev
     case 'tablo': return <OlcumTablosu {...p} oge={oge} />;
     case 'faaliyet-tablosu': return <FaaliyetTablosu {...p} oge={oge} />;
     case 'sabit-metin': return <p className="tc-frm-metin">{oge.metin}</p>;
-    case 'ek': return <div className="tc-frm-kutu"><Simge ad="camera" boyut="k" /> Dosya ve fotoğraf ekleme bir sonraki sürümde açılır.</div>;
+    case 'ek': return <EkAlani oge={oge} kapali={p.kapali} baslikId={p.baslikId} />;
     case 'bolum-basligi': return null;
     case 'imza-kutulari': return <ImzaKutulari roller={oge.roller} />;
+    case 'izgara':
+      return <Izgara oge={oge} hucreler={p.cevap !== undefined && 'hucreler' in p.cevap ? p.cevap.hucreler : undefined} baslikId={p.baslikId}
+        yaz={p.kapali ? undefined : (hucreler) => p.yaz({ hucreler })} />;
   }
 }
 
-function DoldurmaOgeleri({ ogeler, cevaplar, yaz, kapali, kayitId }: { ogeler: readonly Oge[]; cevaplar: Cevaplar; yaz: (anahtar: string, c: OgeCevabi) => void; kapali: boolean; kayitId: number }) {
+type OgeYaz = (anahtar: string, c: OgeCevabi) => void;
+// Yalnız cevabı değişen öğe yeniden çizilir: yüzlerce öğeli formda her tuş bütün kâğıdı çizmesin.
+const DoldurmaOgesi = memo(function DoldurmaOgesi({ oge, cevap, no, hesap, yinelenen, parca, yaz, kapali, baslikId, kayitId }: {
+  oge: Oge; cevap: OgeCevabi | undefined; no: string | null; hesap: string | null; yinelenen: boolean; parca: boolean; yaz: OgeYaz; kapali: boolean; baslikId: string; kayitId: number;
+}) {
+  const girdi = <OgeGirdisi oge={oge} cevap={cevap} yaz={(c) => yaz(oge.anahtar, c)} kapali={kapali} baslikId={baslikId} kayitId={kayitId} />;
+  return (
+    <li className={ogeSinifi(oge)}>
+      <h3 className={yinelenen ? 'tc-gizli-etiket' : 'tc-frm-oge-baslik'} id={baslikId}>
+        {no !== null && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
+        {oge.baslik}
+        {'zorunlu' in oge && oge.zorunlu === true && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
+      </h3>
+      {oge.ipucu && <p className="tc-frm-soluk">{oge.ipucu}</p>}
+      {hesap !== null && <p className="tc-frm-soluk">{`Hesaplanır: ${hesap}`}</p>}
+      {parca && oge.tur === 'izgara' ? <Yaklasinca satir={oge.satir}>{girdi}</Yaklasinca> : girdi}
+    </li>
+  );
+});
+
+// Koşulu tutmayan öğe çizilmez; ötekilerin numarası kâğıttaki gibi kalır.
+function DoldurmaOgeleri({ ogeler, cevaplar, gizli, yaz, kapali, kayitId }: { ogeler: readonly Oge[]; cevaplar: Cevaplar; gizli: ReadonlySet<string>; yaz: OgeYaz; kapali: boolean; kayitId: number }) {
   const kok = useId();
-  const numaralar = ogeNumaralari(ogeler);
+  const duzen = useMemo(() => ({ numaralar: ogeNumaralari(ogeler), yinelenen: yinelenenBasliklar(ogeler), parca: cokHucreli(ogeler), hesaplar: ogeler.map((o) => (o.tur === 'alan' && o.hesap != null ? hesapMetni(o.hesap, ogeler) : null)) }), [ogeler]);
   return (
     <ol className="tc-frm-ogeler">
-      {ogeler.map((o, i) => {
-        const no = numaralar[i] ?? null;
-        const baslikId = `${kok}-${o.anahtar}`;
-        return (
-          <li key={o.anahtar} className={ogeSinifi(o)}>
-            <h3 className="tc-frm-oge-baslik" id={baslikId}>
-              {no !== null && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
-              {o.baslik}
-              {(o.tur === 'alan' || o.tur === 'bagli-alan') && o.zorunlu && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
-            </h3>
-            {o.ipucu && <p className="tc-frm-soluk">{o.ipucu}</p>}
-            <OgeGirdisi oge={o} cevap={cevaplar[o.anahtar]} yaz={(c) => yaz(o.anahtar, c)} kapali={kapali} baslikId={baslikId} kayitId={kayitId} />
-          </li>
-        );
-      })}
+      {ogeler.map((o, i) => !gizli.has(o.anahtar) && (
+        <DoldurmaOgesi key={o.anahtar} oge={o} cevap={cevaplar[o.anahtar]} no={duzen.numaralar[i] ?? null} hesap={duzen.hesaplar[i] ?? null} yinelenen={duzen.yinelenen[i] === true && !gizli.has(ogeler[i - 1]?.anahtar ?? '')} parca={duzen.parca}
+          yaz={yaz} kapali={kapali} baslikId={`${kok}-${o.anahtar}`} kayitId={kayitId} />
+      ))}
     </ol>
   );
+}
+
+// Kurulan form kaydedilmeden doldurularak denenir; yazılanlar hiçbir yere gitmez.
+export function DoldurmaDenemesi({ ogeler }: { ogeler: readonly Oge[] }) {
+  const [cevaplar, cevaplarYaz] = useState<Cevaplar>({});
+  const kural = useMemo(() => kurallariUygula(ogeler, cevaplar), [ogeler, cevaplar]);
+  const ogeYaz = useCallback<OgeYaz>((a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c })), []);
+  return <div className="tc-frm-kagit"><DoldurmaOgeleri ogeler={ogeler} cevaplar={kural.cevaplar} gizli={kural.gizli} kapali={false} kayitId={DENEME} yaz={ogeYaz} /></div>;
 }
 
 // Boş faaliyet satırı sözleşmede geçersizdir (faaliyet metni zorunlu); kaydederken düşer.
@@ -302,18 +335,22 @@ const ISLEM_ILETISI: Record<Islem, { tamam: string; hata: string }> = {
   'geri-gonder': { tamam: 'Form hazırlayana geri gönderildi.', hata: 'Form geri gönderilemedi.' },
 };
 
-function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
+function KayitFormu({ kayit, yazilmamis }: { kayit: KayitCevabi; yazilmamis: (v: boolean) => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  // Yazılanlar burada durur: seçim değişip geri dönünce gizlenen alanın yazısı kaybolmaz. Kurallar yalnız gösterilen ve gönderilene uygulanır.
   const [cevaplar, cevaplarYaz] = useState<Cevaplar>(kayit.cevaplar);
+  const kural = useMemo(() => kurallariUygula(kayit.sablon.icerik.ogeler, cevaplar), [kayit.sablon.icerik.ogeler, cevaplar]);
   const [hata, hataYaz] = useState<string | null>(null);
   // Geri gönderme nedeni sorulurken null değil.
   const [neden, nedenYaz] = useState<string | null>(null);
   const degisti = JSON.stringify(cevaplar) !== JSON.stringify(kayit.cevaplar);
+  useEffect(() => { yazilmamis(degisti); }, [yazilmamis, degisti]);
+  const ogeYaz = useCallback<OgeYaz>((a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c })), []);
   const islem = useMutation({
     mutationFn: (i: Islem) => {
       const yol = `/formlar/kayitlar/${String(kayit.id)}/${i}`;
-      if (i === 'kaydet' || i === 'onaya-gonder') return api.post<KayitCevabi>(yol, { cevaplar: gonderilecek(cevaplar), surum: kayit.surum });
+      if (i === 'kaydet' || i === 'onaya-gonder') return api.post<KayitCevabi>(yol, { cevaplar: gonderilecek(kural.cevaplar), surum: kayit.surum });
       if (i === 'geri-gonder') return api.post<KayitCevabi>(yol, { neden: neden ?? '', surum: kayit.surum });
       return api.post<KayitCevabi>(yol, { surum: kayit.surum });
     },
@@ -331,6 +368,10 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
   const s = kayit.sablon;
   const kapali = !kayit.yazabilir;
   const bekleyen = islem.isPending ? islem.variables : null;
+  // Yüklenirken kaydedilmez; eklenmeyen dosya fark edilmeden form onaya gitmez.
+  const yuklemeler = (useEkBaglami()?.yuklemeler ?? []).filter((y) => !kural.gizli.has(y.oge));
+  const yukleniyor = yuklemeler.some((y) => y.hata === null);
+  const eklenmeyen = yuklemeler.some((y) => y.hata !== null);
   return (
     <>
       {kayit.geriGonderme !== null && (
@@ -350,7 +391,7 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
             <Rozet ton={KAYIT_DURUMU[kayit.durum].ton}>{KAYIT_DURUMU[kayit.durum].ad}</Rozet>
             {kayit.baglam !== null && <span>{`${KAYIT_TURLERI[kayit.baglam.tur].ad}: ${kayit.baglam.ad}`}</span>}
           </p>
-          <DoldurmaOgeleri ogeler={s.icerik.ogeler} cevaplar={cevaplar} kapali={kapali} kayitId={kayit.id} yaz={(a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c }))} />
+          <DoldurmaOgeleri ogeler={s.icerik.ogeler} cevaplar={kural.cevaplar} gizli={kural.gizli} kapali={kapali} kayitId={kayit.id} yaz={ogeYaz} />
           <ImzaBlogu
             hazirlayan={kayit.hazirlayan === null ? null : `${kayit.hazirlayan.ad} · ${zamanMetni(kayit.olusturma)}`}
             onaylayan={kayit.onaylayan === null ? null : `${kayit.onaylayan.ad} · ${zamanMetni(kayit.onayZamani)}`}
@@ -372,16 +413,19 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
             </Kart>
           )}
           <SabitEylem>
+            {kayit.yazabilir && (yukleniyor || eklenmeyen) && (
+              <p className={`tc-frm-eylem-notu ${yukleniyor ? 'tc-frm-soluk' : 'tc-frm-hata'}`} role="status">{yukleniyor ? 'Dosya yükleniyor; bitince kaydedip gönderebilirsiniz.' : 'Eklenmeyen dosya var: yeniden deneyin ya da vazgeçin.'}</p>
+            )}
             {kayit.yazabilir && (
               <>
-                <Dugme simge="check" disabled={!degisti || islem.isPending} yukleniyor={bekleyen === 'kaydet'} onClick={() => islem.mutate('kaydet')}>Taslağı kaydet</Dugme>
-                <Dugme tur="birincil" boyut="ana" simge="next" disabled={islem.isPending} yukleniyor={bekleyen === 'onaya-gonder'} onClick={() => islem.mutate('onaya-gonder')}>Onaya gönder</Dugme>
+                <Dugme simge="check" disabled={!degisti || islem.isPending || yukleniyor} yukleniyor={bekleyen === 'kaydet'} onClick={() => islem.mutate('kaydet')}>Taslağı kaydet</Dugme>
+                <Dugme tur="birincil" simge="next" disabled={islem.isPending || yukleniyor || eklenmeyen} yukleniyor={bekleyen === 'onaya-gonder'} onClick={() => islem.mutate('onaya-gonder')}>Onaya gönder</Dugme>
               </>
             )}
             {kayit.onaylayabilir && neden === null && (
               <>
                 <Dugme simge="back" disabled={islem.isPending} onClick={() => { hataYaz(null); nedenYaz(''); }}>Geri gönder</Dugme>
-                <Dugme tur="birincil" boyut="ana" simge="check" disabled={islem.isPending} yukleniyor={bekleyen === 'onayla'} onClick={() => islem.mutate('onayla')}>Onayla</Dugme>
+                <Dugme tur="birincil" simge="check" disabled={islem.isPending} yukleniyor={bekleyen === 'onayla'} onClick={() => islem.mutate('onayla')}>Onayla</Dugme>
               </>
             )}
           </SabitEylem>
@@ -397,14 +441,20 @@ export function KayitSayfasi() {
   const q = useKayit(Number(id));
   const logo = useKurumLogosu();
   const { bildir } = useBildirim();
+  const ekler = useEkler(q.data);
+  const [yazilmamis, yazilmamisYaz] = useState(false);
   const [pdfHazirlaniyor, pdfHazirlaniyorYaz] = useState(false);
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Form kaydı alınamadı')} yenile={() => { void q.refetch(); }} />;
   if (q.data === undefined) return <DurumKutusu durum="yukleniyor" mesaj="Form kaydı yükleniyor" />;
   const k = q.data;
-  // Kâğıt sunucudaki kayıttan basılır: kaydedilmemiş değişiklik PDF'e girmez.
+  // Kâğıt sunucudaki kayıttan basılır: kaydedilmemiş cevap PDF'e girmez, söylenir.
   const pdf = () => {
     pdfHazirlaniyorYaz(true);
     formPdfIndir(k, logo.data?.logo ?? null)
+      .then((okunamayan) => {
+        if (yazilmamis) bildir('uyari', "PDF son kaydedilen hâliyle indi; kaydedilmemiş cevaplar içinde yok.");
+        if (okunamayan > 0) bildir('uyari', `${String(okunamayan)} dosya okunamadı; PDF'te yerinde yazıyor.`);
+      })
       .catch((h: unknown) => { bildir('hata', `PDF hazırlanamadı: ${hataIletisi(h, 'bilinmeyen hata')}`); })
       .finally(() => { pdfHazirlaniyorYaz(false); });
   };
@@ -413,7 +463,7 @@ export function KayitSayfasi() {
       <SayfaBasligi baslik={k.sablon.ad} simge="file" alt={`${k.no} · ${k.sablon.kod} Rev ${k.sablon.revNo}`}
         geri={{ etiket: 'Kayıtlar', yap: () => { void git('/formlar/kayitlar'); } }}
         ek={<Dugme simge="download" yukleniyor={pdfHazirlaniyor} onClick={pdf}>PDF indir</Dugme>} />
-      <KayitFormu key={`${String(k.id)}-${String(k.surum)}`} kayit={k} />
+      <EkBaglami.Provider value={ekler}><KayitFormu key={`${String(k.id)}-${String(k.surum)}`} kayit={k} yazilmamis={yazilmamisYaz} /></EkBaglami.Provider>
     </div>
   );
 }

@@ -253,7 +253,7 @@ export const logoAmbarCevabi = z.object({ depolar: depolarCevabi.shape.depolar, 
 export type LogoAmbarCevabi = z.output<typeof logoAmbarCevabi>;
 
 export const konumlarSorgusu = z.object({
-  ...listeSorguAlanlari(['kod', 'tur']),
+  ...listeSorguAlanlari(['kod', 'tur', 'ad', 'satir', 'sayim']),
   tur: z.enum(KONUM_TURLERI).optional(),
   rafId: kimlik.optional(),
   metin: z.string().trim().max(40).optional(),
@@ -1635,7 +1635,7 @@ export const malzemeIstegi = z.object({
   emirNo: z.string().optional(), urunAd: z.string().optional(),
 });
 export type MalzemeIstegi = z.output<typeof malzemeIstegi>;
-export const malzemeIstekleriSorgusu = z.object({ ...listeSorguAlanlari(['acilis']), durum: z.enum(MALZEME_ISTEGI_DURUMLARI).optional() });
+export const malzemeIstekleriSorgusu = z.object({ ...listeSorguAlanlari(['no', 'durum', 'kim', 'acilis']), durum: z.enum(MALZEME_ISTEGI_DURUMLARI).optional() });
 export type MalzemeIstekleriSorgusu = z.input<typeof malzemeIstekleriSorgusu>;
 export type MalzemeIstekleriListesi = z.output<typeof malzemeIstekleriSorgusu>;
 // 4868 Götürülecek: açık isteklerin tamamı tek okumayla. `kalan` arabada olmayan ve yola çıkmamış miktardır. Öneri yoksa `neden` söyler:

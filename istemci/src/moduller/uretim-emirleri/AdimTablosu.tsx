@@ -335,7 +335,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
       {dis === undefined && okunuyor && <DurumKutusu durum="yukleniyor" />}
       {satirlar.length === 0 ? !okunuyor && <DurumKutusu durum="bos" mesaj="Bu emrin adımı yok." /> : (
         <Tablo<AdimSatiri>
-          etiket="Adımlar ve hazırlık" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.opNo}
+          etiket="Adımlar ve hazırlık" sabitSira kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.opNo}
           serit={(s) => { const x = statuAl(s); return x === null || ustKayit ? null : STATU[x].ton; }}
           satirTuru={(s) => { const x = statuAl(s); return x === null ? undefined : OBEK[x]; }}
           ayrinti={acilim} satirOncesi={ekleYeri}

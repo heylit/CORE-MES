@@ -52,6 +52,11 @@ describe('3273 a: malzeme sihirbazında rota şablonu', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Bütün şablonlar' });
     expect(within(pencere).queryByRole('radio', { name: /Eski flanş/ })).toBeNull();
     expect(within(pencere).getAllByRole('radio')).toHaveLength(3);
+    fireEvent.change(within(pencere).getByLabelText('Şablon ara'), { target: { value: 'flans' } });
+    expect(within(pencere).getAllByRole('radio')).toHaveLength(1);
+    fireEvent.change(within(pencere).getByLabelText('Şablon ara'), { target: { value: 'yokboyle' } });
+    expect(within(pencere).getByText('Aramaya uyan şablon yok.')).toBeTruthy();
+    expect(within(pencere).getByRole<HTMLButtonElement>('button', { name: 'Başla' }).disabled).toBe(true);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
     expect(within(grup).getByRole('button', { name: 'Boş başla' })).toBeTruthy();
     fireEvent.click(within(kutular[0]!).getByRole('button', { name: 'İçine bak' }));

@@ -42,7 +42,7 @@ export function HazirlikMaddeleri() {
     >
       <div className="tc-prj-icerik">
         <Tablo
-          etiket="Matris sütunları"
+          etiket="Matris sütunları" sabitSira
           sutunlar={sutunlar}
           satirlar={maddeler}
           satirAnahtari={(m) => m.kod}

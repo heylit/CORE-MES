@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
-import { bilinenAcik } from './bilinen-aciklar.ts';
+import { bilinenAcik, type BilinenAcik } from './bilinen-aciklar.ts';
 import { BOZMALAR, bozulmus } from './bozmalar.ts';
 import { diziCoz, kayitliDiziler } from './diziler.ts';
 import type { Durum } from './durum.ts';
@@ -145,13 +145,19 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
   });
   test('bilinen hata yalnız kendi kuralında, yerinde ve işlemiyle tanınır', () => {
     const bitir = new Set(['bitir', 'say-saglam']);
-    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, bitir)?.kart, 5060);
-    assert.equal(bilinenAcik({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }, bitir)?.kart, 5060);
-    assert.equal(bilinenAcik({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, statü OP 10, serbest' }, bitir), null, 'yarı mamul eksisi başka hatadır');
-    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }, bitir), null, 'aranan başka');
-    assert.equal(bilinenAcik({ kural: 'K5', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, bitir), null, 'kural başka');
-    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3, OP 10', beklenen: 'hammaddenin lotu yazılı' }, bitir), null, 'yer başka');
-    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, new Set(['say-saglam'])), null, 'iş bitirilmedi');
+    const liste: BilinenAcik[] = [
+      { kart: 1, kural: 'K1', yer: /^HM-BNZ-\d+, IST-\d+, serbest$/, islemler: [['bitir']], ne: 'örnek' },
+      { kart: 2, kural: 'K11', yer: /^emir \d+$/, beklenen: 'hammaddenin lotu yazılı', islemler: [['bitir']], ne: 'örnek' },
+    ];
+    const bak = (i: Parameters<typeof bilinenAcik>[0], islemler = bitir, diziKarti?: string): number | null => bilinenAcik(i, islemler, diziKarti, liste)?.kart ?? null;
+    assert.equal(bak({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }), 2);
+    assert.equal(bak({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }), 1);
+    assert.equal(bak({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, statü OP 10, serbest' }), null, 'yarı mamul eksisi başka hatadır');
+    assert.equal(bak({ kural: 'K11', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }), null, 'aranan başka');
+    assert.equal(bak({ kural: 'K5', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }), null, 'kural başka');
+    assert.equal(bak({ kural: 'K11', yer: 'emir 3, OP 10', beklenen: 'hammaddenin lotu yazılı' }), null, 'yer başka');
+    assert.equal(bak({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, new Set(['say-saglam'])), null, 'iş bitirilmedi');
+    assert.equal(bak({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }, bitir, '2'), null, 'kayıtlı dizi başka kartın');
     for (const d of kayitliDiziler()) {
       const b = bilinenAcik(d, new Set(d.dizi.map((a) => a.islem)), d.kart);
       assert.ok(b === null || String(b.kart) === d.kart, `${d.ad}: kapanmış ${String(d.kart)} başka kartın arkasında kalır`);

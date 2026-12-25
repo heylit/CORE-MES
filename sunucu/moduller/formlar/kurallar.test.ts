@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
-import { baglamCevaplari, cevapHatalari, ortakDosyaAdi, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { baglamCevaplari, cevapHatalari, ortakDosyaAdi, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, ekReddi, kayitOkur, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
 import { TEMEL_SABLONLAR } from './temel-sablonlar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
@@ -27,6 +27,20 @@ describe('formlar kuralları', () => {
     assert.equal(olcumSonucu('95', '-5', null, '96'), 'KABUL');
     assert.equal(olcumSonucu('40', null, null, '41'), null);
     assert.equal(olcumSonucu('40', '-0,1', '0,1', null), null);
+  });
+
+  test('ek yalnız ek alanına, en çok sayısına kadar; zorunluysa onaya gönderirken aranır', () => {
+    const ekli = sablonIcerigiSemasi.parse({ ogeler: [{ anahtar: 'foto', baslik: 'ORN-Foto', tur: 'ek', enCok: 2, zorunlu: true }, { anahtar: 'belge', baslik: 'ORN-Belge', tur: 'ek' }, { anahtar: 'not', baslik: 'Not', tur: 'alan', tip: 'metin' }] });
+    assert.equal(ekReddi(ekli, 'foto', 1), null);
+    assert.equal(ekReddi(ekli, 'foto', 2), 'ORN-Foto: en çok 2 dosya eklenir.');
+    assert.equal(ekReddi(ekli, 'not', 0), 'Bu alana dosya eklenmez.');
+    assert.deepEqual(cevapHatalari(ekli, {}, false), []);
+    assert.deepEqual(cevapHatalari(ekli, {}, true).map((h) => h.anahtar), ['foto']);
+    assert.deepEqual(cevapHatalari(ekli, {}, true, new Map([['foto', 1]])), []);
+    assert.deepEqual(cevapHatalari(ekli, { foto: { ekler: [] } }, false), []);
+    assert.equal(cevapHatalari(ekli, { foto: { ekler: [3] } }, false).length, 1);
+    // Eski formun içeriği okunup yazılınca değişmez: işaret kendiliğinden eklenmez.
+    assert.equal('zorunlu' in (ekli.ogeler[1] ?? {}), false);
   });
 
   test('puan ortalaması ağırlıklı, eksik puanda null', () => {
@@ -79,7 +93,7 @@ describe('formlar kuralları', () => {
       { anahtar: 'not', baslik: 'Not', tur: 'alan', tip: 'metin' },
     ] });
     assert.deepEqual(baglamCevaplari(ic, { tur: 'emir', id: 55, ad: 'ORN-E-0055' }), { emir: { bagli: { id: 55, ad: 'ORN-E-0055' } } });
-    assert.deepEqual(baglamCevaplari(ic, { tur: 'ncr', id: 7, ad: 'ORN-NCR-7' }), {});
+    assert.deepEqual(baglamCevaplari(ic, { tur: 'ncr', kimlik: '7', ad: 'ORN-NCR-7' }), {});
     assert.deepEqual(baglamCevaplari(ic, null), {});
   });
 
@@ -219,6 +233,21 @@ describe('temel şablonlar (4102-4)', () => {
     }
     assert.equal(TEMEL_SABLONLAR.find((t) => t.anahtar === 'takip-cizelgesi')?.yon, 'yatay');
   });
+});
+
+test('doldurulan formu kim okur: ilgilisi her zaman, başkası yalnız şablon açtıysa; boş liste kimseye açmaz (4893)', () => {
+  const kisi = { kisiId: 1, roller: [10], yonetici: false, onaylar: false };
+  const kapali = { herkesGorur: false, gorenRoller: [], onaylayanRoller: [] };
+  assert.equal(kayitOkur(kisi, kapali, 1, null), true, 'dolduran');
+  assert.equal(kayitOkur(kisi, kapali, 2, 1), true, 'onaylamış olan');
+  assert.equal(kayitOkur(kisi, kapali, 2, 3), false, 'ilgisiz');
+  assert.equal(kayitOkur({ ...kisi, yonetici: true }, kapali, 2, null), true, 'yönetici');
+  assert.equal(kayitOkur({ ...kisi, onaylar: true }, kapali, 2, null), true, 'onaylayan seçilmemiş, onay yetkisi var');
+  assert.equal(kayitOkur({ ...kisi, onaylar: true }, { ...kapali, onaylayanRoller: [11] }, 2, null), false, 'onaylayan başka rol');
+  assert.equal(kayitOkur(kisi, { ...kapali, onaylayanRoller: [10] }, 2, null), false, 'rolü listede ama onay yetkisi yok');
+  assert.equal(kayitOkur(kisi, { ...kapali, gorenRoller: [10] }, 2, null), true, 'gören rol');
+  assert.equal(kayitOkur(kisi, { ...kapali, gorenRoller: [11] }, 2, null), false, 'başka gören rol');
+  assert.equal(kayitOkur(kisi, { ...kapali, herkesGorur: true }, 2, null), true, 'herkes');
 });
 
 test('Ortak Dosyalar dosya adı numara ve addır; geçersiz karakter tireye döner, ad 120 karaktere sığar (4102-5)', () => {

@@ -4,6 +4,7 @@ import type { MarkalananMalzeme, MarkalananMalzemelerCevabi } from '#paylasilan/
 import { AramaKutusu, Dugme, DurumKutusu, Kart, Rozet, Secim, Tablo, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { api } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { DONEM_ADLARI, MARKALAMA_DONEMLERI, SEVK_DURUM_ADLARI, SEVK_SUZGECLERI, SEVK_DURUM_TONLARI, SEVK_SUZGEC_ADLARI, sevkOzeti } from './adlar.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
@@ -35,7 +36,7 @@ function SevkHucresi({ m }: { m: MarkalananMalzeme }) {
 
 const SUTUNLAR: readonly Sutun<MarkalananMalzeme>[] = [
   {
-    anahtar: 'emir', baslik: 'Emir ve malzeme', kartTamSatir: true,
+    anahtar: 'emir', baslik: 'Emir ve malzeme', sirala: true, kartTamSatir: true,
     hucre: (m) => (
       <span className="tc-mrk-yigin">
         <b className="mono tc-mrk-kirilmaz">{m.emirNo ?? `#${String(m.uretimEmriId)}`}</b>
@@ -47,7 +48,7 @@ const SUTUNLAR: readonly Sutun<MarkalananMalzeme>[] = [
   },
   { anahtar: 'sevk', baslik: 'Sevk', hucre: (m) => <SevkHucresi m={m} />, csv: (m) => sevkOzeti(m.sevkler)?.firma ?? '' },
   {
-    anahtar: 'seri', baslik: 'Seri aralığı', kartTamSatir: true,
+    anahtar: 'seri', baslik: 'Seri aralığı', sirala: true, kartTamSatir: true,
     hucre: (m) => (
       <span className="tc-mrk-yigin mono tc-mrk-kirilmaz">
         <span>{m.ilkSeri}</span>
@@ -58,7 +59,7 @@ const SUTUNLAR: readonly Sutun<MarkalananMalzeme>[] = [
     csv: seriAraligi,
   },
   {
-    anahtar: 'adet', baslik: 'Adet', hizala: 'sag', kirilmaz: true,
+    anahtar: 'adet', baslik: 'Adet', sirala: true, hizala: 'sag', kirilmaz: true,
     hucre: (m) => {
       const sorun = [m.sayilar.red + m.sayilar.rework > 0 ? `${String(m.sayilar.red + m.sayilar.rework)} red` : null, m.sayilar.hurda > 0 ? `${String(m.sayilar.hurda)} hurda` : null].filter(Boolean);
       return <span className="tc-mrk-yigin"><b>{m.sayilar.saglam} / {toplam(m)}</b>{sorun.length > 0 && <span>{sorun.join(' · ')}</span>}</span>;
@@ -112,10 +113,12 @@ export function MarkalananMalzemeler({ serileriGoster }: { serileriGoster: (emir
   const [donem, donemYaz] = useState<(typeof MARKALAMA_DONEMLERI)[number]>('30');
   const [sevk, sevkYaz] = useState<(typeof SEVK_SUZGECLERI)[number]>('hepsi');
   const [sayfa, sayfaYaz] = useState(1);
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   // Telefonda kayıt kartı; daha genişte sığmayan tablo kart kipine geçer (768'de sütunlar kesilmesin).
   const telefon = useTelefon();
   const q = new URLSearchParams({ donem, sevk, sayfa: String(sayfa), sayfaBoyu: String(SAYFA_BOYU) });
   if (metin.trim() !== '') q.set('metin', metin.trim());
+  if (siralama !== null) { q.set('sirala', siralama.alan); q.set('yon', siralama.yon); }
   const liste = useQuery({
     queryKey: anahtarlar.markalananMalzemeler(q.toString()),
     queryFn: () => api.get<MarkalananMalzemelerCevabi>(`/markalama/markalanan-malzemeler?${q.toString()}`),
@@ -145,6 +148,7 @@ export function MarkalananMalzemeler({ serileriGoster }: { serileriGoster: (emir
           ayrinti={(m) => <Ayrinti m={m} serileriGoster={serileriGoster} />}
           bosMesaj="Bu süzgeçte markalanan malzeme yok"
           mesgul={liste.isPlaceholderData}
+          siralama={siralama} siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
           sayfalama={{ sayfa: liste.data.sayfa, sayfaBoyu: liste.data.sayfaBoyu, toplam: liste.data.toplam, degistir: sayfaYaz, etiket: 'Markalanan malzeme sayfaları' }}
         />
       )}

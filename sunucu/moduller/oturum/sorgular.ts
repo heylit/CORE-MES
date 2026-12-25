@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
-import type { Dilim } from '#cekirdek/liste.ts';
+import { siralamaSql } from '#cekirdek/liste.ts';
+import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { ozetliKilitAl, ozetliKilitDene } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { CihazProfili } from '#paylasilan/kullanici.ts';
@@ -349,10 +350,13 @@ export async function denemeSay(db: Db, s: DenemeSuzgeci): Promise<number> {
   return r?.toplam ?? 0;
 }
 
-export function denemeSatirlari(db: Db, s: DenemeSuzgeci, dilim: { sinir: number; atla: number }): Promise<DenemeSatiri[]> {
+const DENEME_SIRALAMASI: SiralamaTanimi<'zaman'> = {
+  sutunlar: { zaman: 'giris_denemesi.zaman' }, ikincil: 'giris_denemesi.id', varsayilan: { sutun: 'giris_denemesi.zaman', yon: 'azalan' },
+};
+export function denemeSatirlari(db: Db, s: DenemeSuzgeci, siralama: SiralamaIstegi<'zaman'>, dilim: Dilim): Promise<DenemeSatiri[]> {
   return db.sorgu<DenemeSatiri>(
     `SELECT id::int AS id, kullanici_adi AS "kullaniciAdi", ip, sonuc, ${zamanMetni('zaman')} AS zaman ${DENEME_SUZGECI}
-      ORDER BY giris_denemesi.zaman DESC, id DESC LIMIT $3 OFFSET $4`,
+      ORDER BY ${siralamaSql(DENEME_SIRALAMASI, siralama)} LIMIT $3 OFFSET $4`,
     [s.sonuc, s.ara, dilim.sinir, dilim.atla],
   );
 }
