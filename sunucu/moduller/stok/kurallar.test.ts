@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
+import { mirasGeriPayi, mirastanCekilecek, emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -2403,5 +2403,23 @@ describe('hurdaliIhtiyac (5112): önceki hurda sonraki adımın birimiyle', () =
   test('ayrı dallarda en çok eksilen, kesirleriyle karşılaştırılır', () => {
     assert.equal(hurdaDahaCok([parca(2n)], [{ adet: 1000n, bolen: 1n }]), false);
     assert.equal(hurdaDahaCok([parca(4n)], [{ adet: 1000n, bolen: 1n }]), true);
+  });
+});
+
+describe('5152 üst işin parçasından fazla sayılanın geri alınması', () => {
+  test('geri verilen, çekilenin kalan sayımın gerektirdiğini aşan kadarıdır', () => {
+    assert.equal(mirasGeriPayi(2000n, 12_000n, 12_000n), 0n, 'düşülmemiş fazla');
+    assert.equal(mirasGeriPayi(2000n, 12_000n, 10_000n), 2000n, 'haklı sayım');
+    assert.equal(mirasGeriPayi(6000n, 12_000n, 8000n), 4000n, 'bir kısmı düşülmemiş');
+    assert.equal(mirasGeriPayi(2000n, 6000n, 10_000n), 0n);
+    assert.equal(mirasGeriPayi(2000n, 6000n, 10_000n, 0n), 2000n, 'fazlası olmayan sayımın eksiği eski kuraldandır');
+    assert.equal(mirasGeriPayi(6000n, 12_000n, 12_000n, 2000n), 4000n, 'yalnız fazlası geri verilmez');
+  });
+  test('öncülün bırakmadığı parça çekilmiş sayılmaz', () => {
+    const akis = [{ tur: 'transfer' as const, kaynakStatuId: null, hedefStatuId: 1, elle: false, miktar: 8000n }, { tur: 'transfer' as const, kaynakStatuId: 1, hedefStatuId: 2, elle: false, miktar: 8000n }];
+    const hal = { akis, statuId: 1, hedefStatuId: 2 };
+    assert.equal(mirastanCekilecek({ ...hal, beklenen: 8000n }, 12_000n), 12_000n);
+    assert.equal(mirastanCekilecek({ ...hal, beklenen: 12_000n }, 12_000n), 8000n);
+    assert.equal(mirastanCekilecek({ ...hal, beklenen: 12_000n }, 2000n), 0n);
   });
 });
