@@ -571,9 +571,9 @@ describe('A1 Üretim Terminali', () => {
   const bagliSunucu = () => ({ belgeler: { pkgs: [isi('orn-is-f1', 'ORN-F1'), isi('orn-is-f2', 'ORN-F2')], kv: [{ kimlik: 'plant', surum: 1, govde: { v: BAGLI_TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'H-1', l: 'ORN çapak' }] } }] } });
   const bagla = (istasyon: string, makine: string | null) => { window.localStorage.setItem('arkon:station', JSON.stringify(istasyon)); window.localStorage.setItem('arkon:machine', JSON.stringify(makine)); };
   // sts: kişinin yetkili istasyonları; sahte sunucu tek istasyon verir, ikinci yetki /arkon/ben cevabından gelir.
-  const gir = async (d: Deneme, sts?: string[]) => {
+  const gir = async (d: Deneme, sts?: string[], sunucusu: Parameters<typeof sunucuKur>[1] = bagliSunucu()) => {
     cleanup();
-    const istekler = sunucuKur(d, bagliSunucu());
+    const istekler = sunucuKur(d, sunucusu);
     if (sts) {
       const asil = globalThis.fetch;
       vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
@@ -655,6 +655,87 @@ describe('A1 Üretim Terminali', () => {
     await gir(F1_KISISI);
     expect(acilan('ORN-F1')).toBe(true);
     expect(kayitlar()).toEqual(['ORN-F2', null]);
+  }, 60000);
+
+  // 5172 D5, D6: kişi yalnız kendi istasyonları arasında geçer; cihazın kaydı değişmez. Üçüncü istasyon kişinin değildir.
+  const UC_YER = { ...BAGLI_TESIS, sts: [...BAGLI_TESIS.sts, { id: 'ORN-F3', name: 'ORN freze 3', wc: 'ORN-TAL', t: 'cnc' }] };
+  const ucSunucu = () => {
+    const is = (n: number) => ({ kimlik: `orn-uc-${String(n)}`, surum: 1, govde: { ...PAKET, id: `orn-uc-${String(n)}`, no: `IE-UC-${String(n)}`, machine: `ORN-F${String(n)}`, tmi: { emirId: 500 + n, isEmriId: 5000 + n } } });
+    return { belgeler: { pkgs: [is(1), is(2), is(3)], kv: [{ kimlik: 'plant', surum: 1, govde: { v: UC_YER } }] } };
+  };
+  const emirIste = (id: number) => { (window as unknown as { __tmiEmirSec?: number }).__tmiEmirSec = id; act(() => { window.dispatchEvent(new Event('tmi-emir-sec')); }); };
+  const IKI = ['ORN-F1', 'ORN-F2'];
+
+  it('5172: iki istasyonu olan operatör ikisi arasında geçer, üçüncüyü görmez; cihazın istasyonu değişmez, başka kişi onunla başlar', async () => {
+    bagla('ORN-F1', null);
+    await gir(F1_KISISI, IKI, ucSunucu());
+    fireEvent.click(screen.getByTitle('İstasyon · dokununca değişir'));
+    const p = within(await screen.findByRole('region', { name: 'İstasyonlar' }, { timeout: 10000 }));
+    expect(p.queryByText(/ORN-F3/)).toBeNull();
+    expect(p.getByText(/bu cihazın istasyonu ORN-F1 olarak kalır/)).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: /Bu istasyona geç/ }));
+    expect(await screen.findByRole('heading', { name: /IE-UC-2/ }, { timeout: 10000 })).toBeTruthy();
+    expect(acilan('ORN-F2')).toBe(true);
+    expect(kayitlar()).toEqual(['ORN-F1', null]);
+    await gir({ ...F1_KISISI, kullanici: { ...F1_KISISI.kullanici, id: 4242 } }, IKI, ucSunucu());
+    expect(acilan('ORN-F1')).toBe(true);
+  }, 60000);
+
+  it('5172: başka istasyonun işi istenince kişinin kendi istasyonuysa "Oraya geç" işi orada açar; değilse düğme çıkmaz', async () => {
+    bagla('ORN-F1', null);
+    await gir(F1_KISISI, IKI, ucSunucu());
+    await screen.findByRole('heading', { name: /IE-UC-1/ }, { timeout: 10000 });
+    emirIste(503);
+    expect((await screen.findAllByText(/Bu iş ORN freze 3 istasyonunda \(ORN-F3\)/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Oraya geç' })).toBeNull();
+    emirIste(502);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Oraya geç' }, { timeout: 10000 }))[0]!);
+    expect(await screen.findByRole('heading', { name: /IE-UC-2/ }, { timeout: 10000 })).toBeTruthy();
+    expect(kayitlar()).toEqual(['ORN-F1', null]);
+  }, 60000);
+
+  // Hedef istasyonda üç iş var: açılan, listenin ilki değil istenen iştir.
+  const kalabalik = () => {
+    const u = ucSunucu();
+    const ek = [4, 5].map((k) => ({ kimlik: `tmi-ie-500${String(k)}`, surum: 1, govde: { ...PAKET, id: `tmi-ie-500${String(k)}`, no: `IE-UC-${String(k)}`, machine: 'ORN-F2', seq: k, tmi: { emirId: 500 + k, isEmriId: 5000 + k } } }));
+    return { ...u, belgeler: { ...u.belgeler, pkgs: [...u.belgeler.pkgs, ...ek] } };
+  };
+
+  it('5172: "Oraya geç" hedefteki listenin ilkini değil istenen işi açar', async () => {
+    bagla('ORN-F1', null);
+    await gir(F1_KISISI, IKI, kalabalik());
+    await screen.findByRole('heading', { name: /IE-UC-1/ }, { timeout: 10000 });
+    emirIste(505);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Oraya geç' }, { timeout: 10000 }))[0]!);
+    expect(await screen.findByRole('heading', { name: /IE-UC-5/ }, { timeout: 10000 })).toBeTruthy();
+    expect(acilan('ORN-F2')).toBe(true);
+    expect(kayitlar()).toEqual(['ORN-F1', null]);
+  }, 60000);
+
+  it('5172: Benim işlerim\'deki öteki istasyonun işi dokununca orada açılır, cihazın istasyonu değişmez', async () => {
+    bagla('ORN-F1', null);
+    const isler = [1, 5].map((n) => ({ emirId: 500 + n, emirNo: `IE-UC-${String(n)}`, isEmriId: 5000 + n, opNo: 10, istasyon: n === 1 ? 'ORN-F1' : 'ORN-F2', istasyonAd: '', mc: null, makineAd: null, giris: '2026-12-25T06:00:00Z' }));
+    await gir(F1_KISISI, IKI, { ...kalabalik(), uclar: { 'GET /arkon/islerim': { isler } } });
+    await screen.findByRole('heading', { name: /IE-UC-1/ }, { timeout: 10000 });
+    const p = within(await islerPenceresi());
+    fireEvent.click(await p.findByRole('button', { name: /Benim işlerim/ }, { timeout: 10000 }));
+    fireEvent.click(await p.findByRole('button', { name: /IE-UC-5/ }, { timeout: 10000 }));
+    expect(await screen.findByRole('heading', { name: /IE-UC-5/ }, { timeout: 10000 })).toBeTruthy();
+    expect(acilan('ORN-F2')).toBe(true);
+    expect(kayitlar()).toEqual(['ORN-F1', null]);
+  }, 60000);
+
+  it('5172: istasyonu kayıtlı olmayan cihazda geçiş yapan kişiye istasyon yeniden sorulmaz, geçiş cihaza yazılmaz', async () => {
+    bagla('ORN-F1', null);
+    await gir(F1_KISISI, IKI, ucSunucu());
+    fireEvent.click(screen.getByTitle('İstasyon · dokununca değişir'));
+    fireEvent.click(within(await screen.findByRole('region', { name: 'İstasyonlar' }, { timeout: 10000 })).getByRole('button', { name: /Bu istasyona geç/ }));
+    await screen.findByRole('heading', { name: /IE-UC-2/ }, { timeout: 10000 });
+    window.localStorage.removeItem('arkon:station');
+    await gir(F1_KISISI, IKI, ucSunucu());
+    expect(await screen.findByRole('heading', { name: /IE-UC-2/ }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(kayitlar()).toEqual([null, null]);
   }, 60000);
 
   it('3568: istasyon yönetimi olan kişide cihaz kaydı bugünkü gibi önce gelir, kayıt değişmez', async () => {

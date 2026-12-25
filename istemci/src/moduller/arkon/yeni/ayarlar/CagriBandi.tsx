@@ -4,8 +4,7 @@ import { CAGRI_EKIPLERIM_YENILEME_MS, type CagriEkiplerim } from '../../../../..
 import { Dugme } from '../../../../ortak/arayuz/index.ts';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { bip } from '../cekirdek/ses.ts';
-import { tabletIstasyonu } from '../cekirdek/tesis.ts';
-import { yerel } from '../cekirdek/yerel.ts';
+import { acilanIstasyon } from '../cekirdek/gecici-istasyon.ts';
 import { useArkon, useIleti } from '../veri/baglam.ts';
 import type { Ileti } from '../veri/depo.ts';
 import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
@@ -33,9 +32,9 @@ export function CagriBandi({ sayfa }: { sayfa: string }) {
   }, [depo, kisiId]);
 
   // Ekranda açılan istasyon; cihaz bağı değişince bant yeniden kurulmaz, bu yüzden ileti geldiği anda hesaplanır.
-  const acilanIstasyon = () => tabletIstasyonu(ayarlar.tesis, yerel.oku<string>('station'), kisi, yetkiVar('prod.station')) || null;
-  const alici = useRef({ ustlenebilir: false, rol: kisi?.role ?? null, sayfa, istasyon: acilanIstasyon, kisiId: kisi?.id ?? null });
-  alici.current = { ustlenebilir: yetkiVar('prod.ack'), rol: kisi?.role ?? null, sayfa, istasyon: acilanIstasyon, kisiId: kisi?.id ?? null };
+  const cagriIstasyonu = () => acilanIstasyon(ayarlar.tesis, kisi, yetkiVar('prod.station')) || null;
+  const alici = useRef({ ustlenebilir: false, rol: kisi?.role ?? null, sayfa, istasyon: cagriIstasyonu, kisiId: kisi?.id ?? null });
+  alici.current = { ustlenebilir: yetkiVar('prod.ack'), rol: kisi?.role ?? null, sayfa, istasyon: cagriIstasyonu, kisiId: kisi?.id ?? null };
   const [dinleyici] = useState(() => (m: Ileti) => {
     if (cagriMi(m)) {
       const a = alici.current;
