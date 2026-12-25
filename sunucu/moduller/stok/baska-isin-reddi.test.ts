@@ -28,6 +28,14 @@ describe('stok: red parçadan emrin alabileceği', () => {
     const eski: [number, number, number][] = [[1, 3, 0], [4, 3, 0], [2, -3, 0]];
     assert.deepEqual([al(3, 0, eski, 1), al(3, 0, eski, 4), al(3, 0, eski, 2)], [0, 3, 0]);
   });
+  test('kolunun ya da kardeşinin adıyla durandan yalnız onun beklemediği alınır', () => {
+    const netler = [{ uretimEmriId: 1, red: 0n, acik: 0n }, { uretimEmriId: 2, red: 4n, acik: 0n }, { uretimEmriId: 3, red: 2n, acik: 1n }];
+    const s = { red: 6n, acik: 1n, netler };
+    assert.equal(reddenAlinabilir(s, [1]), 0n, 'aile verilmezse başkasınındır');
+    assert.equal(reddenAlinabilir(s, [1], new Map([[2, 4n], [3, 3n]])), 0n, 'ikisi de parçasını sayacak');
+    assert.equal(reddenAlinabilir(s, [1], new Map([[2, 0n], [3, 3n]])), 4n, 'kol payını başka parçadan aldı');
+    assert.equal(reddenAlinabilir(s, [1], new Map([[2, 3n], [3, 1n]])), 3n, 'orada duran sağlamı da beklediğini karşılar');
+  });
 });
 
 describe('stok: başka işin reddedilmiş parçası sayımda harcanmaz (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
@@ -222,17 +230,17 @@ describe('stok: başka işin reddedilmiş parçası sayımda harcanmaz (gerçek 
       await denge();
     }
   });
-  test('RK3: bölünmüş işte kol, kardeşinin adıyla red duran parçayı almaz; üstünün adıyla duranı alır', async () => {
+  test('RK3: bölünmüş işte kol, kardeşinin sayacağı red parçayı almaz; üstünün adıyla duranı alır', async () => {
     const { c: ust, isler: [baska], l } = await ortakLot(6, 1);
     const kol = { ...ust, id: await kolAyir(ust.id, 2) };
     const kardes = { ...ust, id: await kolAyir(ust.id, 2) };
     const y = await yonetici();
     const kirmizi = (e: Emir, adet: number) => tx((db) => kaliteDegistir(db, y, { malzemeId: yer.hm, konumId: yer.freze.konum, partiId: l, statuId: statu.get(10)!, uretimEmriId: e.id, kaynak: 'serbest', hedef: 'red', miktar: BigInt(adet) * 1000n, aciklama: 'ORN' }));
-    await kirmizi(kardes, 5);
-    await kirmizi(ust, 1);
+    await kirmizi(kardes, 2);
+    await kirmizi(ust, 4);
     await almadanSay(kol, 2);
-    assert.deepEqual([await neti(kol, 10), await neti(baska!, 10)], [[-1, -1], [0, 0]]);
-    assert.match(await freze(), /10\/red\/lot=5/);
+    assert.deepEqual([await neti(kol, 10), (await neti(kardes, 10))[1], await neti(baska!, 10)], [[0, -2], 2, [0, 0]]);
+    assert.match(await freze(), /10\/red\/lot=4/);
     await denge();
   });
   test('R19: eksik malzeme uyarısı başka işin reddini var saymaz', async () => {

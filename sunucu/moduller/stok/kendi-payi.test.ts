@@ -20,11 +20,21 @@ test('5059 girdiSec: hak yalnız ortak parçayı sınırlar; kendi payından al�
 
 test('5092 girdiSec: aile hakkı yalnız emirsiz lotta, bir emre düşebilecek serbest parçayı sınırlar', () => {
   const k = (serbest: string, x: { ortak?: true; partiEmriId?: number } = {}) => ({ serbest, kaliteDurumu: 'serbest' as const, ...x });
-  const sec = (l: readonly ReturnType<typeof k>[], aile: bigint | null): number[] => girdiSec(l, 9000n, 9000n, aile).map((x) => Number(x.miktar) / 1000);
+  const sec = (l: readonly ReturnType<typeof k>[], aile: bigint | null): number[] => girdiSec(l, 9000n, 9000n, aile === null ? null : { serbest: aile, kusurlu: 0n, toplam: aile }).map((x) => Number(x.miktar) / 1000);
   assert.deepEqual(sec([k('3'), k('2')], 4000n), [3, 1], 'satırlar hakkı paylaşır');
   assert.deepEqual(sec([k('3'), k('2')], null), [3, 2], 'bölünmemiş iş');
   assert.deepEqual(sec([k('3'), k('2', { ortak: true })], 1000n), [1, 2], 'kimseye ayrılmamış parça girmez');
   assert.deepEqual(sec([k('2', { partiEmriId: 7 }), k('3')], 1000n), [2, 1], 'ailenin kendi lotu girmez');
+});
+
+test('5116 girdiSec: ailenin red ve karar bekleyen parçası ayrı sınırlanır; toplam ikisini birlikte tutar', () => {
+  const k = (kaliteDurumu: 'serbest' | 'red' | 'karar_bekliyor', serbest: string, x: { ortak?: true; partiEmriId?: number } = {}) => ({ serbest, kaliteDurumu, ...x });
+  const sec = (l: readonly ReturnType<typeof k>[], [serbest, kusurlu, toplam]: [bigint, bigint, bigint]): number[] =>
+    girdiSec(l, 9000n, 9000n, { serbest: serbest * 1000n, kusurlu: kusurlu * 1000n, toplam: toplam * 1000n }).map((x) => Number(x.miktar) / 1000);
+  assert.deepEqual(sec([k('red', '3'), k('karar_bekliyor', '2')], [0n, 4n, 4n]), [3, 1], 'red ile karar bekleyen aynı hakkı paylaşır');
+  assert.deepEqual(sec([k('serbest', '2'), k('red', '3')], [2n, 4n, 4n]), [2, 2], 'reddin düşürdüğü ayrılan bir kez karşılanır');
+  assert.deepEqual(sec([k('serbest', '2', { ortak: true }), k('red', '3')], [0n, 1n, 1n]), [2, 1], 'kimseye ayrılmamış sağlam parça hakkı azaltmaz');
+  assert.deepEqual(sec([k('red', '3', { partiEmriId: 7 }), k('red', '3')], [0n, 1n, 1n]), [3, 1], 'ailenin kendi lotundaki red girmez');
 });
 
 // 5059: A teslim almadan fazla sayıp eksiye düşer; hâlin toplamı o kadar azalır. B ile C, kendilerine ayrılmış ve gerçekten duran parçalarını yine
