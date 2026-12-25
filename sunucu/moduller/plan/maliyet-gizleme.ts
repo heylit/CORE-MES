@@ -177,6 +177,17 @@ const kumeAlaniMi = (yol: unknown, k: Kume): boolean => {
     || k.varlik.some(({ dizi, alanlar }) => p.includes(dizi) && alanlar.some((a) => p.includes(a)));
 };
 
+// İstemcinin yazdığı geri adımı (kayit.ts geriFarki) alan değil, çalışmanın bir dalı ya da dizinin bir öğesidir: yol ['D', dal] ya da
+// [dal], `once` dalın ya da öğenin bütünüdür. İçindeki para alanları çalışmanınkiyle aynı işlemden geçer: adım, yalnız o dalı taşıyan
+// küçük bir çalışma gibi işlenir. Değeri boş adım (eklenen öğe) tutar taşımaz.
+const dalAdimiMi = (r: Nesne): boolean => Array.isArray(r['yol']) && (r['yol'].length === 1 || (r['yol'].length === 2 && r['yol'][0] === 'D')) && r['once'] !== null && r['once'] !== undefined;
+function dalAdimi(r: Nesne, isle: (S: Nesne) => unknown): Nesne {
+  const yol = (r['yol'] as unknown[]).map(String); const dal = yol[yol.length - 1]!; const veride = yol.length === 2;
+  const ogeMi = r['id'] !== undefined && r['id'] !== null; const icerik = { [dal]: ogeMi ? [r['once']] : r['once'] };
+  const S = isle(veride ? { D: icerik } : icerik) as Nesne; const y = (veride ? (S['D'] as Nesne) : S)[dal];
+  return { ...r, once: (ogeMi && Array.isArray(y) ? (y[0] as unknown) : y) ?? null };
+}
+
 const kumeler = (g: Gorunum): Kume[] => [...(g.maliyet ? [] : [MALIYET]), ...(g.gelir ? [] : [GELIR])];
 
 // 3947 (3853-K3): aynı olay adı bekleyen değişikliğe ve değişiklik defterine de ayrıntısıyla yazılır (istemci kayit.ts bekleyeneYaz,
@@ -216,7 +227,11 @@ export function maliyetsizCalisma(S: unknown, g: Gorunum = HICBIRI): unknown {
     y['bekleyen'] = (S['bekleyen'] as unknown[]).map((x: unknown) => {
       if (!nesneMi(x)) return x;
       const z: Nesne = izMi(x) ? { ...x, ayrinti: '' } : { ...x };
-      if (Array.isArray(x['geri'])) z['geri'] = (x['geri'] as unknown[]).map((r) => (nesneMi(r) && geriMi(r['yol']) ? { ...r, once: null } : r));
+      if (Array.isArray(x['geri'])) z['geri'] = (x['geri'] as unknown[]).map((r) => {
+        if (!nesneMi(r)) return r;
+        if (geriMi(r['yol'])) return { ...r, once: null };
+        return dalAdimiMi(r) ? dalAdimi(r, (k) => maliyetsizCalisma(k, g)) : r;
+      });
       return z;
     });
   }
@@ -225,7 +240,8 @@ export function maliyetsizCalisma(S: unknown, g: Gorunum = HICBIRI): unknown {
 }
 
 // Yazma: okuyanın göremediği alanlara kayıttakiler geri konur (senaryo kimliğiyle eşlenir). Kayıt yoksa ya da biçimi tanınmıyorsa düşen
-// alan boş kalır. Bekleyen geri yamasının eski değeri kayıttakidir (aynı kimlik ve yolda).
+// alan boş kalır. Bekleyen geri yamasının eski değeri kayıttakidir (aynı kimlik ve yolda); yeni yamada düşen alanlar kayıttan tamamlanır,
+// yoksa değişikliği reddeden, fiyatı da silerdi.
 export function maliyetiGeriKoy(yeni: unknown, eski: unknown, g: Gorunum = HICBIRI): unknown {
   if (!nesneMi(yeni)) return yeni;
   const ks = kumeler(g);
@@ -263,10 +279,13 @@ export function maliyetiGeriKoy(yeni: unknown, eski: unknown, g: Gorunum = HICBI
         ...b,
         ...ayr,
         geri: (b['geri'] as unknown[]).map((r) => {
-          if (!nesneMi(r) || !geriMi(r['yol'])) return r;
+          if (!nesneMi(r)) return r;
+          const dalMi = dalAdimiMi(r);
+          if (!dalMi && !geriMi(r['yol'])) return r;
           const anahtar = JSON.stringify([r['yol'], r['id'] ?? null]);
           const eg = eskiGeri.find((x) => JSON.stringify([x['yol'], x['id'] ?? null]) === anahtar);
-          return { ...r, once: eg !== undefined ? eg['once'] : null };
+          if (eg !== undefined) return { ...r, once: eg['once'] };
+          return dalMi && !geriMi(r['yol']) ? dalAdimi(r, (k) => maliyetiGeriKoy(k, e, g)) : { ...r, once: null };
         }),
       };
     });

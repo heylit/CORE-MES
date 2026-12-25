@@ -160,6 +160,43 @@ test('5171: ödeme vadesi ve hedef kâr oranı maliyet okumayana gitmez, okuyana
   assert.deepEqual(((maliyetiGeriKoy(sahte, kayit) as Nesne)['D'] as Nesne)['siparisler'], [{ id: 'e1', adet: 5, vade: 60, karOran: 40 }, { id: 'e3' }]);
 });
 
+// Geri adımlarını istemcinin kendi işlevi kurar: adım öğenin ya da dalın bütününü taşır, elle yazılan alan yolu bunu ölçmez.
+// İstemcinin tür dünyası (window) sunucu tip denetimine girmesin diye adresten alınır.
+const { geriFarki: farkla } = (await import(new URL('../../../istemci/src/moduller/plan/planlama/kayit.ts', import.meta.url).href)) as { geriFarki: (o: Nesne, y: Nesne) => Nesne[] };
+const bekleyenli = (): Nesne => {
+  const o: Nesne = {
+    D: {
+      siparisler: [{ id: 'e1', adet: 3, gelir: 5000, cezaOran: 1, vade: 30, karOran: 40 }], tezgahlar: [{ id: 'm1', ucret: 900, verim: 1 }],
+      fasoncular: [{ id: 'f1', fiyat: 77, sureGun: 2 }], planTL: { karHedef: 35, operatorUcret: 9, amac: 'tl' }, kgFiyat: [{ fiyat: 1 }],
+    },
+    senaryolar: [{ id: 's1', D: { tezgahlar: [{ id: 'm1', ucret: 800 }] } }], locks: { 'e1.a': { m: 'm1' } },
+  };
+  const y = structuredClone(o); const D = y['D'] as Record<string, Nesne[]>;
+  D['siparisler']![0]!['erkenSevk'] = true; D['tezgahlar']![0]!['ucret'] = 950; (y['D'] as Nesne)['planTL'] = { karHedef: 45, operatorUcret: 9, amac: 'tl' };
+  D['kgFiyat'] = [{ fiyat: 2 }]; y['senaryolar'] = []; y['locks'] = {};
+  y['bekleyen'] = [{ id: 'b1', ne: 'Erken sevk değişti', ayrinti: 'x', geri: farkla(o, y) }];
+  return y;
+};
+const adimlar = (S: unknown, i = 0): Nesne[] => ((S as Nesne)['bekleyen'] as Nesne[])[i]!['geri'] as Nesne[];
+
+test('5171: bekleyen geri adımı öğenin bütününü taşır; içindeki para alanları okuyana göre düşer, yazınca kayıttaki adım geri konur', () => {
+  const kayit = bekleyenli(); const once = (S: unknown): unknown[] => adimlar(S).map((x) => x['once']);
+  const senaryo = (t: Nesne): Nesne[] => [{ id: 's1', D: { tezgahlar: [t] } }];
+  assert.deepEqual(once(maliyetsizCalisma(kayit)), [{ id: 'e1', adet: 3 }, { id: 'm1', verim: 1 }, { amac: 'tl' }, null, senaryo({ id: 'm1' }), { m: 'm1' }]);
+  assert.deepEqual(once(maliyetsizCalisma(kayit, { maliyet: true, gelir: false }))[0], { id: 'e1', adet: 3, vade: 30, karOran: 40 });
+  assert.deepEqual(maliyetsizCalisma(kayit, { maliyet: true, gelir: true }), kayit);
+  assert.deepEqual(maliyetiGeriKoy(maliyetsizCalisma(kayit), kayit), kayit);
+});
+
+test('5171: maliyet okumayanın yeni değişikliğinin geri adımı kayıttaki fiyatla tamamlanır; reddedilince fiyat silinmez', () => {
+  const kayit = bekleyenli(); const gorulen = maliyetsizCalisma(kayit) as Nesne; const y = structuredClone(gorulen);
+  ((y['D'] as Nesne)['fasoncular'] as Nesne[])[0]!['sureGun'] = 4;
+  (y['bekleyen'] as Nesne[]).push({ id: 'b2', ne: 'Fasoncu termin katsayısı', ayrinti: 'y', geri: farkla(gorulen, y) });
+  const yazilan = maliyetiGeriKoy(y, kayit);
+  assert.deepEqual(adimlar(yazilan, 1), [{ yol: ['D', 'fasoncular'], id: 'f1', once: { id: 'f1', fiyat: 77, sureGun: 2 } }]);
+  assert.deepEqual(adimlar(yazilan), adimlar(kayit));
+});
+
 // 2897: gelir kümesi (sipariş geliri ve cezası, mesai kararının neti, planın TL'si, nabız) maliyet ve sipariş fiyatı yetkisini birlikte ister.
 const planli = (): Nesne => ({
   ...ornek(),
