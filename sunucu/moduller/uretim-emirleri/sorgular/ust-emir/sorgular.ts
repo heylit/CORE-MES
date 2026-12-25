@@ -590,6 +590,14 @@ export function emirSiparisBaglari(db: Db, emirIdleri: readonly number[]): Promi
        FROM uretim_emri WHERE id = ANY($1::int[]) AND siparis_satiri_id IS NOT NULL`, [[...emirIdleri]]);
 }
 
+// 5143: plana girebilen açık emirler (planlanacakIsEmirleriGetir ile aynı emir koşulu, taslak dahil). Adıma bakmaz: kalan adımı yalnız fason
+// olan emir de gelir.
+export function planAcikEmirleri(db: Db): Promise<{ id: number; adet: number; siparisSatiriId: number | null }[]> {
+  return db.sorgu(
+    `SELECT e.id, e.adet, e.siparis_satiri_id AS "siparisSatiriId" FROM uretim_emri e
+      WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.malzeme_no IS NOT NULL AND e.durum IN ('taslak', 'planli', 'basladi') ORDER BY e.id`);
+}
+
 // 4323 a: açık (iptal ve bitmiş olmayan) emre bağlı teslim takvimi satırları; sipariş düzenlemesi bunların adedini değiştirmez.
 export async function emreBagliTakvimSatirlari(db: Db, takvimIdleri: readonly number[]): Promise<ReadonlySet<number>> {
   if (takvimIdleri.length === 0) return new Set();

@@ -157,6 +157,8 @@ export const kmEmirKaynagi = z.object({
   no: z.string(),
   tip: z.enum(KM_EMIR_TIPLERI),
   acik: z.boolean(),
+  // İş emrinin malzeme kartı; emirden ölçüm ekranı bununla açılır. Siparişte ve kartsız emirde null.
+  malzemeNo: z.number().int().nullable(),
   // Parça numarası Malzemeler'in stok kodudur; satırda kart yoksa (müşteri siparişinin başlığı, kartsız kalem) null.
   parcaNo: z.string().nullable(),
   parcaAdi: z.string().nullable(),

@@ -3678,7 +3678,7 @@ export const fasonSevkIsi = (s: IsSatiri, g: Pick<FasonGidisGirdisi, 'firmaAd' |
 // gidişinkidir (ikisi aynı iş emrinin emri). 4699: firmada parça varken aynı satırdan dönüş de kabul edilir; hiç parça gitmemişken
 // kabul düğmesi yoktur (fasonda bilinmiyorsa dönüş satırı olduğu gibi kalır).
 // 4746: fasonDonecek, firmadaki parçanın kendi satırıdır; dönüşü siparişte ya da sevkiyatta satır olarak duruyorsa ikinci satır olmaz.
-export interface FasonEsi { isEmriId?: number | null; fasonGidisi?: boolean; fasonda?: number; fasonBekliyor?: boolean; fasonDonecek?: boolean; malzemeId?: number | null }
+export interface FasonEsi { isEmriId?: number | null; fasonGidisi?: boolean; fasonda?: number; fasonBekliyor?: boolean; fasonDonecek?: boolean; malzemeId?: number | null; gelis?: readonly IsGelisIzi[] }
 export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: readonly T[]): T[] {
   // 4699: erken bırakılmış gidiş hiç üretilmemişken de son çıkış listesindedir; adımın "bekliyor" satırı onun yanında ikinci satır olmaz.
   const gidisli = new Set(tumu.flatMap((s) => (s.fasonGidisi === true && s.fasonBekliyor !== true && s.isEmriId != null ? [s.isEmriId] : [])));
@@ -3711,7 +3711,7 @@ export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: r
     l.push({
       ...s, anahtar: `fason:${String(s.isEmriId)}`, tur: 'fason', no: d.no, ozet: fasonda > 0 ? fasonaOzeti(fasonda) : 'Fasona gidecek, dönüşü bu satırdan', malzeme: s.malzeme ?? d.malzeme,
       // 4661 D3: gidişte parçanın adı yoksa satır hizmetin adını taşır, işlenen malzeme altında kalır.
-      malzemeId: s.malzemeId ?? d.malzemeId ?? null, islenen: (s.malzeme === null ? d.islenen : s.islenen) ?? null,
+      malzemeId: s.malzemeId ?? d.malzemeId ?? null, gelis: [...s.gelis ?? [], ...d.gelis ?? []], islenen: (s.malzeme === null ? d.islenen : s.islenen) ?? null,
       nereye: d.nereden ?? s.nereye, aciklama: `${fasonda > 0 ? `${String(fasonda)} adet fasonda` : 'Önce gönderilir'}; dönüş ${donus}`,
       durum: s.tur === 'fason' ? s.durum : 'Gidecek', ton: s.ton,
       eylemler: fasonda > 0 ? [...s.eylemler, ...d.eylemler] : s.eylemler,
@@ -3988,18 +3988,31 @@ export function panoIsleri(k: Pick<IsKutusuCevabi, 'eksiBakiye' | 'kritik' | 'lo
     ...ozet('logo-hatasi', 'uyari', k.logoHatasi, `${k.logoHatasi} fiş Logo'ya gidemedi`, 'Logo gönderimi hata verdi.', 'hata', [{ anahtar: 'incele', kayitId: null }]),
   ];
 }
+// 5136: işi depoya düşüren kaydın yeri. Sipariş satırı, sevk kalemi, fason adım (öncülünün üretimi ya da kendi gidişi), emir (son adımının
+// üretimi) ve bakiye (oraya getiren hareket); adı kaynağında bilinen işte adın kendisi.
+export type IsGelisIzi = { tur: 'siparis' | 'sevk' | 'fasona' | 'fasonda' | 'emir' | 'bakiye'; id: number; emirId?: number } | { tur: 'ad'; ad: string | null };
+export interface IsGelisi { zaman: string | null; kimden: string | null }
+// Anı kaynağında belli olan satırın kişisi yalnız o kaynağındır; an bilinmiyorsa an ve kişi aynı kayıttan gelir, iki kayıt karışmaz.
+export function gelisSec(zaman: string | null, adaylar: readonly IsGelisi[]): IsGelisi {
+  if (zaman !== null) return { zaman, kimden: adaylar[0]?.kimden ?? null };
+  return adaylar.find((a) => a.zaman !== null) ?? { zaman: null, kimden: adaylar.find((a) => a.kimden !== null)?.kimden ?? null };
+}
+// Sayım işi gözün sayım süresi dolduğunda düşer; hiç sayılmamış gözde an yoktur.
+export const sayimDustu = (sonSayim: string | null, gun: number): string | null => (sonSayim === null ? null : new Date(Date.parse(sonSayim) + gun * 86_400_000).toISOString());
 // Kaynak başına en çok bu kadar satır gösterilir; çip sayısı kaynağın bütün satırlarını sayar.
-export const IS_KAYNAK_SINIRI = 50;
+export const IS_KAYNAK_SINIRI = 200;
+// 5136 (kullanıcı): son gelen en üstte; anı olmayan sonda, türlerin sırasıyla.
+const sonGelenOnce = (a: IsSatiri, b: IsSatiri): number => (a.zaman === null ? 1 : 0) - (b.zaman === null ? 1 : 0)
+  || (a.zaman !== null && b.zaman !== null ? Date.parse(b.zaman) - Date.parse(a.zaman) : 0) || IS_TURLERI.indexOf(a.tur) - IS_TURLERI.indexOf(b.tur);
 export function isleriBirlestir(parcalar: readonly { satirlar: readonly IsSatiri[] }[], okunamayanlar: readonly IsTuru[], islemler: readonly string[]): IslerCevabi {
   const sayilar = bosIsler().sayilar;
   const satirlar: IsSatiri[] = [];
   for (const p of parcalar) {
     for (const s of p.satirlar) sayilar[s.tur] += 1;
-    satirlar.push(...p.satirlar.slice(0, IS_KAYNAK_SINIRI).map((s) => isEylemleriniSuz(s, islemler)));
+    // Sınırdan önce sıralanır: sınır aşılırsa düşen, en eski iştir.
+    satirlar.push(...[...p.satirlar].sort(sonGelenOnce).slice(0, IS_KAYNAK_SINIRI).map((s) => isEylemleriniSuz(s, islemler)));
   }
-  // En uzun bekleyen önce; zamanı olmayan (özet ve sipariş) sonda, türlerin sırasıyla.
-  satirlar.sort((a, b) => (a.zaman === null ? 1 : 0) - (b.zaman === null ? 1 : 0) || (a.zaman !== null && b.zaman !== null ? Date.parse(a.zaman) - Date.parse(b.zaman) : 0)
-    || IS_TURLERI.indexOf(a.tur) - IS_TURLERI.indexOf(b.tur));
+  satirlar.sort(sonGelenOnce);
   return { satirlar, sayilar, okunamayanlar: IS_TURLERI.filter((t) => okunamayanlar.includes(t)) };
 }
 

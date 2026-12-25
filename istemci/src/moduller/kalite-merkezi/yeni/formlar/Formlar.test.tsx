@@ -134,7 +134,7 @@ describe('Form kayıtları', () => {
   it('4060 a: iş emri seçilince şablonun parça ve müşteri alanları dolar, parça adedi dolmaz; kayda emir ve parça no yazılır', async () => {
     const sablon = { _id: 't2', kod: 'KF-08', ad: 'FOD kontrol listesi', rev: '01', yurur: '2026-10-01', dsl: '# Parça\nParça no\nParça adı\nParça adedi | sayı\nMüşteri\nMüşteri şikayet no' };
     const { yazmalar } = kmAc('formlar', MUAYENECI, { tpl: [sablon] }, { emirler: [
-      { kimlik: 'ms-4', no: 'ORN-MS-4', tip: 'Müşteri siparişi', acik: true, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 12, termin: null, firmaId: 8, firmaAd: 'ORN-MUSTERI' },
+      { kimlik: 'ms-4', no: 'ORN-MS-4', tip: 'Müşteri siparişi', acik: true, malzemeNo: null, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 12, termin: null, firmaId: 8, firmaAd: 'ORN-MUSTERI' },
     ] });
     fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Doldur/ }));
     fireEvent.change(await screen.findByLabelText(/Dolduran/), { target: { value: 'Deneme Muayeneci' } });
@@ -157,7 +157,7 @@ describe('Form kayıtları', () => {
   it('4087-2: büyük harfli ve İ\'li etiketler emirden dolar; müşteri talebi ve notu müşteri adıyla dolmaz', async () => {
     const sablon = { _id: 't3', kod: 'KF-08', ad: 'FOD kontrol listesi', rev: '01', yurur: '2026-10-01', dsl: '# Parça\nPARÇA NO\nParça İsmi\nMÜŞTERİ\nMüşteri talebi\nMüşteri notu' };
     kmAc('formlar', MUAYENECI, { tpl: [sablon] }, { emirler: [
-      { kimlik: 'ms-4', no: 'ORN-MS-4', tip: 'Müşteri siparişi', acik: true, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 12, termin: null, firmaId: 8, firmaAd: 'ORN-MUSTERI' },
+      { kimlik: 'ms-4', no: 'ORN-MS-4', tip: 'Müşteri siparişi', acik: true, malzemeNo: null, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 12, termin: null, firmaId: 8, firmaAd: 'ORN-MUSTERI' },
     ] });
     fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Doldur/ }));
     await waitFor(() => expect(document.querySelector('datalist option[value="ORN-MS-4"]')).toBeTruthy());

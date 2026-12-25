@@ -19,8 +19,8 @@ import {
 import type { EklenenAdim } from './is-emri-servis.ts';
 import {
   ADIM_ACIK_DEGIL, ADIM_SECILMELI, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_INCELEME_KARARLI, HATALI_KAYIT_YOK,
-  HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_SAYILMAMIS, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliIhlali, hataliSayilmayanDagit, hataliSayilmayanIletisi, hataliSayilmayanPayi,
-  gorulenAdetIhlali, KISMI_ADET, KISMI_BEKLENEN, kismiKararIhlali, kismiKolKaynagi, sayilmayanBol, hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
+  HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_REWORK_ADIMI, HATALI_SAYILMAMIS, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, kokOpNolari, kolOpNolari, calismaDurumu, hataliIhlali, hataliSayilmayanDagit, hataliSayilmayanIletisi, hataliSayilmayanPayi,
+  gorulenAdetIhlali, KISMI_ADET, KISMI_BEKLENEN, KISMI_REWORK_ADIMI, kismiKararIhlali, kismiKolKaynagi, sayilmayanBol, hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
 import { adimLotlari } from './lot-siniri.ts';
 import { lottaSayilmisYetmez } from './lot-siniri-kurallar.ts';
@@ -206,14 +206,15 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
   let idler: number[];
   let uyari: string | null = null;
   if (yol === 'kol') {
-    const oplar = araOpNolari(onceki?.opNo ?? 0, adim.opNo, 2);
+    if (await reworkMu(db, adim.id)) throw cakisma(HATALI_REWORK_ADIMI);
+    const oplar = kolOpNolari(onceki?.opNo ?? 0, adim.opNo, await doluOpNolari(db, e, hepsi));
     if (oplar === null) throw cakisma(HATALI_OP_YERI);
     // Hatalı adım bir kolun son adımıysa kolda katılacak adım yoktur: yeni kol kardeş açılır ve kolun katılacağı yerde üst emre katılır.
     hedefEmirId = await kilitliEmriBol(db, kisiId, e, { adimSira: adim.sira, adet: g.adet, birlesmeOpNo: ardil?.opNo ?? null, ilkKaynak: 'istasyon', kardes: ardil === null && e.birlesmeOpNo !== null, hatali: true });
     idler = await adimlariKoy(db, kisiId, hedefEmirId, null, [{ ...kalite, opNo: oplar[0]! }, { ...rework, opNo: oplar[1]! }]);
     await siradakiIstasyonuYaz(db, hedefEmirId);
   } else {
-    const oplar = araOpNolari(adim.opNo, sonraki?.opNo ?? null, 3);
+    const oplar = kokOpNolari(adim.opNo, sonraki?.opNo ?? null);
     if (oplar === null) throw cakisma(HATALI_OP_YERI);
     // Kalite adımı bağımsızdır: hatalı adım sağlamsız biter, kalite kararı ona giren adede bağlı değildir.
     idler = await adimlariKoy(db, kisiId, emirId, adim.opNo, [
@@ -337,6 +338,15 @@ export async function hataliKarariVer(
   return { kayit: ozet!, uyari: [uyari, lotUyarisi].filter((u) => u !== null && u !== '').join(' · ') || null, kalan: null };
 }
 
+// Rework adımı ya da onun tekrarı.
+async function reworkMu(db: Db, isEmriId: number): Promise<boolean> {
+  return (await s.reworkAdimiKaydi(db, (await s.tekrarlarinAsillari(db, [isEmriId]))[0]?.asilId ?? isEmriId)) !== null;
+}
+// Açılacak kolun adımlarıyla karışabilecek numaralar: bölünen emrin ve onun üstünün adımları.
+async function doluOpNolari(db: Db, e: s.UstEmirSatiri, adimlar: readonly IsEmriSatiri[]): Promise<number[]> {
+  return [...adimlar, ...(e.ustEmirId === null ? [] : await s.isEmirleriGetir(db, [e.ustEmirId]))].map((i) => i.opNo);
+}
+
 async function ustuKilitle(db: Db, emirId: number): Promise<void> {
   const e = await s.ustEmirBul(db, emirId);
   if (e !== null && e.ustEmirId !== null) await s.ustEmirBul(db, e.ustEmirId, true);
@@ -356,7 +366,7 @@ async function kismiAyir(db: Db, kisiId: number, kayit: HataliKaydiSatiri, hedef
   const tip = kaliteTipiSec(await operasyonTipleri(db));
   if (tip === null) throw cakisma(HATALI_KALITE_TIPI_YOK);
   let kaynak: IsEmriSatiri[];
-  let yer: { adimSira: number; birlesmeOpNo: number | null; kardes: boolean };
+  let yer: { adimSira: number; bolunmeSira: number; birlesmeOpNo: number | null; kardes: boolean };
   let oplar: number[] | null;
   if (kolda) {
     // Kolun kendisi bölünür: yeni kol onun kardeşidir (aynı üst, aynı bölünme ve katılma yeri) ve aynı adımları taşır.
@@ -364,13 +374,14 @@ async function kismiAyir(db: Db, kisiId: number, kayit: HataliKaydiSatiri, hedef
     oplar = eski.every((o) => o !== undefined) ? eski : null;
     const adimSira = hedef.bolunmeSira ?? 1;
     kaynak = kismiKolKaynagi(adimlar, new Set([kayit.kaliteIsEmriId, kayit.reworkIsEmriId ?? 0]), null, adimSira);
-    yer = { adimSira, birlesmeOpNo: null, kardes: true };
+    yer = { adimSira, bolunmeSira: adimSira, birlesmeOpNo: null, kardes: true };
   } else {
     kaynak = kismiKolKaynagi(adimlar, await kararAdimIdleri(db, hedef.id, kayit.isEmriId), kayit.isEmriId);
+    if (await reworkMu(db, kayit.isEmriId)) throw cakisma(KISMI_REWORK_ADIMI);
     const adim = kaynak.find((i) => i.id === kayit.isEmriId)!;
     const ardil = kaynak.find((i) => i.sira > adim.sira && adetOnculleri(kaynak, i).some((o) => o.id === adim.id)) ?? null;
-    oplar = araOpNolari(kaynak.find((i) => i.sira === adim.sira - 1)?.opNo ?? 0, adim.opNo, 2);
-    yer = { adimSira: adim.sira, birlesmeOpNo: ardil?.opNo ?? null, kardes: ardil === null && hedef.birlesmeOpNo !== null };
+    oplar = kolOpNolari(kaynak.find((i) => i.sira === adim.sira - 1)?.opNo ?? 0, adim.opNo, await doluOpNolari(db, hedef, adimlar));
+    yer = { adimSira: adim.sira, bolunmeSira: adimlar.find((i) => i.id === adim.id)!.sira, birlesmeOpNo: ardil?.opNo ?? null, kardes: ardil === null && hedef.birlesmeOpNo !== null };
   }
   if (oplar === null) throw cakisma(HATALI_OP_YERI);
   const kolId = await hataliKolAyir(db, kisiId, hedef, kaynak, { ...yer, adet });

@@ -287,9 +287,9 @@ export async function ara(db: Db, q: string): Promise<AraCevabi> {
   return { sonuclar };
 }
 
-export async function sayimBekleyenler(db: Db): Promise<{ gun: number; gozler: { konumId: number; kod: string; sonSayim: string | null }[] }> {
+export async function sayimBekleyenler(db: Db, enYeni?: number): Promise<{ gun: number; gozler: { konumId: number; kod: string; sonSayim: string | null }[] }> {
   const y = (await sorgular.yerlesim(db, await anaDepo(db)))!;
-  return { gun: y.sayim_suresi_gun, gozler: await sorgular.sayimBekleyenGozler(db, y.sayim_suresi_gun) };
+  return { gun: y.sayim_suresi_gun, gozler: await sorgular.sayimBekleyenGozler(db, y.sayim_suresi_gun, enYeni) };
 }
 
 // ---- Son partiler ve sertifikaları (#960) ------------------------------------------------------------------------------------

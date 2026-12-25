@@ -476,6 +476,9 @@ export const emrinSevkBakiyeleri = (db: Db, malzemeId: number, uretimEmriId: num
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.malzeme_id = $1 AND p.uretim_emri_id = $2 AND b.miktar > 0 AND k.firma_id IS NULL AND k.tur NOT IN ('hurda', ${TAKIM_YERI_SQL})
       ORDER BY (k.tur = 'sevkiyat') DESC, (b.statu_id IS NULL) DESC, b.ilk_giris, b.parti_id, b.konum_id`, [malzemeId, uretimEmriId]);
+// Emirlerin partilerinin durduğu parça hâlleri, firma yerleri dahil: yoldaki sevkin teslimi ve geri alınması da bu hâllerin satırlarına yazar.
+export const emirlerinSevkHalleri = (db: Db, emirIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number | null }[]> => db.sorgu(
+  `SELECT DISTINCT b.malzeme_id AS "malzemeId", b.statu_id AS "statuId" FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.uretim_emri_id = ANY($1::int[])`, [emirIdler]);
 // 3429-3 F4b: satış siparişi kaleminin ("Stoktan", "Satın al") sevk edilebilecek bakiyeleri: malzemenin son hâldeki (statüsüz) her
 // bakiyesi (partisiz dahil), emirsiz parti (alım, sayım) önce. Ürünü sevk bekleyen emrin partisini çağıran ayıklar (Risk K1). Konum sırası emrin sevkiyle aynıdır.
 export const malzemeninSevkBakiyeleri = (db: Db, malzemeId: number): Promise<(SevkBakiyesi & { uretimEmriId: number | null })[]> =>

@@ -37,6 +37,24 @@ export function kaynaktanSec<T extends KaynakAdayi>(adaylar: readonly T[], isten
   return { secilen, eksik: istenen > toplam ? istenen - toplam : 0n };
 }
 
+// 5037: bağı kopan iş önce her satırdaki kendi payını, sonra sahipsiz kalanı alır; başka açık işin payı en sondadır. Aynı sırada adayların sırası
+// korunur. Satır başına tek çıkış yazılır.
+export function kendiPayindanSec<T extends KaynakAdayi & { kendi: bigint; sahipsiz: bigint }>(adaylar: readonly T[], istenen: bigint): { secilen: (T & { alinan: bigint })[]; eksik: bigint } {
+  const alinanlar = adaylar.map(() => 0n);
+  let kalan = istenen;
+  for (const sinir of [(a: T) => a.kendi, (a: T) => a.kendi + a.sahipsiz, (a: T) => a.serbest]) {
+    adaylar.forEach((a, i) => {
+      const ust = sinir(a) < a.serbest ? sinir(a) : a.serbest;
+      const bos = ust - alinanlar[i]!;
+      const alinan = bos < kalan ? bos : kalan;
+      if (alinan <= 0n) return;
+      alinanlar[i]! += alinan;
+      kalan -= alinan;
+    });
+  }
+  return { secilen: adaylar.flatMap((a, i) => (alinanlar[i]! > 0n ? [{ ...a, alinan: alinanlar[i]! }] : [])), eksik: kalan };
+}
+
 // Bitmiş parça bu yerlere girmez: karar bekleyen, hurdaya ayrılan, firmada ya da yolda olan parça depoda kullanılır görünmesin.
 export const BITMIS_KONUMU_OLMAYAN: readonly KonumTuru[] = ['karantina', 'hurda', 'yolda', 'fason', 'kabul', 'kisi', 'bileme_bekler', 'bilemede'];
 export const BITMIS_KONUMU_OLMAZ = 'Bitmiş parça bu konuma girmez; raf, depo alanı ya da istasyon seçin.';

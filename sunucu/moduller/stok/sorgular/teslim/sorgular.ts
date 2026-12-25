@@ -129,10 +129,11 @@ export const konumdakiPartiMiktarlari = (db: Db, malzemeId: number, konumId: num
       ORDER BY b.ilk_giris, b.id`, [malzemeId, konumId, statuId, kalite]);
 export const teslimVarMi = async (db: Db, id: number): Promise<boolean> => (await db.tek('SELECT 1 FROM stok_teslim WHERE id = $1', [id])) !== null;
 // Gelenler: yoldaki teslimler; hedefIstasyonlar null ise bütün istasyonlar, depoDahil ise istasyon olmayan hedefler de.
-export const yoldakiGelenler = (db: Db, hedefIstasyonlar: number[] | null, depoDahil: boolean): Promise<TeslimHam[]> =>
+// enYeni verilirse o kadar satır en yeniden başlar (Depo işleri); yoksa en eski önce (teslim kutusu).
+export const yoldakiGelenler = (db: Db, hedefIstasyonlar: number[] | null, depoDahil: boolean, enYeni?: number): Promise<TeslimHam[]> =>
   db.sorgu(`${TESLIM_SECIMI} JOIN stok_konum h ON h.id = t.hedef_konum_id
     WHERE t.durum = 'yolda' AND ((h.istasyon_id IS NOT NULL AND ($1::int[] IS NULL OR h.istasyon_id = ANY($1::int[]))) OR ($2 AND h.istasyon_id IS NULL))
-    ORDER BY t.gonderim, t.id LIMIT 100`, [hedefIstasyonlar, depoDahil]);
+    ORDER BY ${enYeni === undefined ? 't.gonderim, t.id' : 't.gonderim DESC, t.id DESC'} LIMIT $3`, [hedefIstasyonlar, depoDahil, enYeni ?? 100]);
 // Bir ucu kapsamdaki istasyonda olan onaysız teslimler, itiraz süresi bitmemiş (soru 96 b, telafi 3): okutarak alınan kaynak tarafa,
 // bırakılan hedef tarafa düşer (Soru 133); kişinin kendi kapattığı görünmez. null ise bütün istasyonlar.
 export const okutarakAlinanlar = (db: Db, istasyonlar: number[] | null, kisiId: number): Promise<TeslimHam[]> =>
@@ -307,11 +308,12 @@ export const konumKayitAra = (db: Db, d: AramaDesenleri): Promise<KonumKaydi[]> 
     ORDER BY (public.arama_sade(r.kod) = $1) DESC, (public.arama_sade(r.kod) LIKE $3) DESC, r.kod LIMIT $4)`, [d.sade, d.icindeDeseni, d.basDeseni, d.sinir]);
 
 // Sayım bekleyen dolu konum: hiç sayılmamış ya da son sayımı süreden eski (DEP-15, STK-9 a).
-export const sayimBekleyenGozler = (db: Db, gun: number): Promise<{ konumId: number; kod: string; sonSayim: string | null }[]> => db.sorgu(
+// enYeni verilirse o kadar göz, süresi en son dolandan başlar (Depo işleri); hiç sayılmamış göz sonda kalır.
+export const sayimBekleyenGozler = (db: Db, gun: number, enYeni?: number): Promise<{ konumId: number; kod: string; sonSayim: string | null }[]> => db.sorgu(
   `SELECT k.id AS "konumId", k.kod, ${zamanMetni('k.son_sayim')} AS "sonSayim" FROM stok_konum k
    WHERE k.tur <> ALL($2::text[]) AND k.aktif AND EXISTS (SELECT 1 FROM stok_bakiye b WHERE b.konum_id = k.id)
      AND (k.son_sayim IS NULL OR k.son_sayim < now() - make_interval(days => $1::int))
-   ORDER BY k.son_sayim NULLS FIRST, k.kod LIMIT 200`, [gun, SAYIM_DISI_KONUMLAR]);
+   ORDER BY k.son_sayim ${enYeni === undefined ? 'NULLS FIRST' : 'DESC NULLS LAST'}, k.kod LIMIT $3`, [gun, SAYIM_DISI_KONUMLAR, enYeni ?? 200]);
 
 // Kart #1124: sipariş satırlarına bağlı mal kabul belgeleri; düzeltilmiş (yerine yenisi gelmiş) belge listede yoktur.
 export const siparisIrsaliyeleri = (db: Db, siparisSatirIdler: readonly number[]): Promise<{ siparisSatirId: number; malKabulId: number; malKabulNo: string; irsaliyeNo: string | null; zaman: string }[]> => db.sorgu(

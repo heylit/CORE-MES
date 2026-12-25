@@ -64,8 +64,8 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   const [cmm, cmmYaz] = useState<'yukle' | 'plan' | null>(null);
   const [secili, seciliYaz] = useState<readonly number[]>([]);
   const [secimAnahtari, secimAnahtariYaz] = useState(0);
-  // Parça seçilmemişse Parça çekmecesi açık gelir: seçim oradadır.
-  const [cekmece, cekmeceYaz] = useState<Cekmece | null>(malzemeNo === null ? 'parca' : null);
+  // Parça seçilmemişse Parça çekmecesi açık gelir: seçim oradadır. Parçayla gelinirse resmin üstünü örtmez.
+  const [cekmece, cekmeceYaz] = useState<Cekmece | null>(malzemeNo === null && typeof gecis?.on?.malzemeNo !== 'number' ? 'parca' : null);
   // Parça seçilmeden tablo yoktur; Balonlama kipi açılır.
   const kip = studyoKipi(malzemeNo, adres.get('kip'));
   // Resimde seçili balon (satırı işaretlenir) ve tablodan resme gönderilen odak (numara değişince görüntüleyici balonu seçer).
@@ -112,10 +112,10 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     return () => { document.removeEventListener('keydown', tus); };
   }, [cekmece]);
 
-  const parcaSec = (no: number) => {
+  const parcaSec = (no: number, emirKimlik?: string) => {
     const y = new URLSearchParams(adres);
     y.set('parca', String(no));
-    y.delete('emir');
+    if (emirKimlik === undefined) y.delete('emir'); else y.set('emir', emirKimlik);
     adresYaz(y, { replace: true });
     resimIdYaz(null);
   };
@@ -124,8 +124,9 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   useEffect(() => {
     if (!gecis) return;
     const no = gecis.on?.malzemeNo;
-    if (typeof no === 'number') parcaSec(no);
-    gecisTamam();
+    const bagliEmir = gecis.on?.['emir'];
+    // Parça adrese yazılınca geçiş de biter; ayrıca bitirmek adresin sorgusunu siler.
+    if (typeof no === 'number') parcaSec(no, typeof bagliEmir === 'string' ? bagliEmir : undefined); else gecisTamam();
   }, [gecis]);
 
   const kart: KmParcaKaynagi | undefined = useParcaKaynaklari(malzemeNo === null ? [] : [malzemeNo]).get(malzemeNo ?? 0);
@@ -141,7 +142,11 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     () => (kart ? veri.emir.filter((e) => e.tip === 'İş emri' && e.parcaNo === kart.kod && uretimEmriKimligi(e._id) !== null) : []),
     [veri.emir, kart],
   );
-  const emir = emirler.find((e) => e._id === emirKimligi) ?? emirler.find((e) => e.durum === 'Açık') ?? emirler[0] ?? null;
+  // Emir adreste adıyla istendiyse yalnız o: bulunamazsa başkası seçilmez, ölçüm yanlış emre yazılmasın.
+  const emir = (emirKimligi === null ? emirler.find((e) => e.durum === 'Açık') ?? emirler[0] : emirler.find((e) => e._id === emirKimligi)) ?? null;
+  const emirOkunamadi = veri.emirKaynagiHatasi !== undefined;
+  const emirYok = !emirOkunamadi && kart !== undefined && emirKimligi !== null && emir === null;
+  const emirUyarisi = emirOkunamadi ? 'İş emirleri okunamadı' : emirYok ? 'İstenen emir bulunamadı, seçin' : null;
   const uretimEmriId = emir ? uretimEmriKimligi(emir._id) : null;
   const numuneler = useEmirNumuneleri(uretimEmriId);
   const { bildir } = useBildirim();
@@ -334,8 +339,9 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   ];
   const sayfaSeridi = malzemeNo === null ? null : (
     <div className="km-st-serit" role="toolbar" aria-label="Parça ve görünüm">
-      <button type="button" className="km-st-kimlik" aria-label="Parça ve resimler" aria-pressed={cekmece === 'parca'} onClick={() => { cekmeceDegistir('parca'); }}>
+      <button type="button" className="km-st-kimlik" aria-label="Parça ve resimler" aria-describedby="km-st-serit-emir" aria-pressed={cekmece === 'parca'} onClick={() => { cekmeceDegistir('parca'); }}>
         <Simge ad="box" boyut="k" /><b className="km-st-kod">{kart?.kod ?? String(malzemeNo)}</b><span>{kart?.ad ?? ''}</span>
+        <small id="km-st-serit-emir" className={emirUyarisi ? 'km-st-serit-emir km-st-serit-emir-yok' : 'km-st-serit-emir'}>{emirUyarisi ?? (emir ? `Emir ${emir.no ?? ''}` : '')}</small>
       </button>
       {resim ? (
         <Menu etiket="Resim ve modeller" simge={resim.tur === 'resim' ? 'file' : 'cube'} ogeler={resimOgeleri}
@@ -379,7 +385,12 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
               altSeritEylemi: taslak !== null ? <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme> : null,
               balonlar: taslak ?? balonlar, balonlarYaz: (b) => { taslakYaz(b); }, olcumler: gosterilen, olcumlerYaz, saltOkunur: !planDuzenler,
             }} />
-          ) : <>{malzemeNo === null ? <div className="km-st-cubuk" role="toolbar" aria-label="Resim araçları">{cubukDugmeleri}</div> : null}<DurumKutusu durum="bos" mesaj={bos ?? 'Resimler alınamadı.'} /></>}
+          ) : <>{malzemeNo === null ? <div className="km-st-cubuk" role="toolbar" aria-label="Resim araçları">{cubukDugmeleri}</div> : null}
+            <DurumKutusu durum="bos" mesaj={bos ?? 'Resimler alınamadı.'}>
+              {kart && parca.isSuccess ? duzenler
+                ? <Dugme tur="birincil" simge="plus" onClick={() => { merkezYaz(true); }}>Belge merkezinden al</Dugme>
+                : <p>Resmi, kalite onayı olan biri Belge merkezinden alır.</p> : null}
+            </DurumKutusu></>}
           {okumaAcik ? <OkumaAyarlari d={okuma} kapat={() => { okumaAcikYaz(false); }} degistirir={duzenler} dosyaVar={resim !== null} /> : null}
           {cekmece === 'parca' ? (
             <aside role="complementary" id="km-st-cek-parca" className="km-st-cekmece km-st-cek-sol" aria-label="Parça ve resimler">
@@ -425,9 +436,9 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
                   <section className="km-st-kart">
                     <span className="km-st-baslik">Üretim emri</span>
                     {emirler.length ? (
-                      <Secim etiket="Ölçümleri gösterilen emir" value={emir?._id ?? ''} onChange={(o) => { emirSec(o.target.value); }}
+                      <Secim etiket="Ölçümleri gösterilen emir" value={emir?._id ?? ''} {...(emirYok ? { bosSecenek: 'Seçiniz', hata: 'İstenen emir bulunamadı; ölçümün yazılacağı emri seçin.' } : {})} onChange={(o) => { emirSec(o.target.value); }}
                         secenekler={emirler.map((e) => ({ deger: e._id, baslik: `${e.no ?? e._id} · ${e.durum ?? ''}` }))} />
-                    ) : <span className="km-st-soluk">Bu parçanın iş emri yok.</span>}
+                    ) : <span className="km-st-soluk">{emirOkunamadi ? 'İş emirleri okunamadı; sayfayı yenileyin.' : 'Bu parçanın iş emri yok.'}</span>}
                   </section>
                 ) : null}
               </div>

@@ -544,4 +544,28 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
       assert.deepEqual((await Promise.all([ilk, oteki === 'sevk' ? ikili(b2, e2) : gonder(e2, 6).then(() => [])])), [[], []]);
     } finally { await o().sahip.sorgu('DROP TRIGGER orn_bekle ON stok_bakiye'); }
   });
+
+  for (const [ad, once, yeni] of [['yoldan teslimi', 'yolda', 'tamamlandi'], ['yoldan geri alınması', 'yolda', 'planlandi']] as const) test(`iki emirli sevkin ${ad} ile başka işin gönderimi aynı ürünü aynı anda alırken kilitlenmez`, async () => {
+    const [f, m] = [await firma(), await firma()];
+    const biten = async (): Promise<Emir> => {
+      const x = await uretilen({ firma: f, rota: 'girdisiz' }, 6, 0);
+      await gonder(x, 6);
+      await bitmis(x, 3, x.ist.konum);
+      return x;
+    };
+    const [a, b] = [await biten(), await biten()];
+    const g = await uretilen({ firma: f, rota: 'girdisiz' }, 6, 0);
+    const satirlar = [a, b].map((x) => ({ isId: 700000 + (n += 1), uretimEmriId: x.id, adet: '3.0000', firmaId: m }));
+    const gec = (onceki: 'planlandi' | 'yolda', sonraki: 'planlandi' | 'yolda' | 'tamamlandi', s = satirlar) =>
+      o().vt.tx((db) => urunSevkiYansit(db, { onceki, yeni: sonraki, kisiId: kisiler.get('yonetici')!, satirlar: s }));
+    await gec('planlandi', once);
+    await o().sahip.sorgu('CREATE OR REPLACE FUNCTION orn_bekle() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_sleep(0.3); RETURN NULL; END $f$');
+    await o().sahip.sorgu('CREATE TRIGGER orn_bekle AFTER INSERT OR UPDATE OR DELETE ON stok_bakiye FOR EACH ROW EXECUTE FUNCTION orn_bekle()');
+    try {
+      // Satırların kimlik sırasının tersi: tek tek alınsaydı gönderimle birbirini beklerdi.
+      const ilk = gec(once, yeni, satirlar.toReversed());
+      await new Promise((r) => { setTimeout(r, 120); });
+      assert.deepEqual((await Promise.all([ilk, gonder(g, 6).then(() => [])])), [[], []]);
+    } finally { await o().sahip.sorgu('DROP TRIGGER orn_bekle ON stok_bakiye'); }
+  });
 });

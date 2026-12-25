@@ -1,10 +1,14 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // 4060 a: Kalite Merkezi formu bütün adımlar açık akar, yan listeden adıma gidilir; "Üretimden" kutusunda iş emri seçilince
-// parça alanları emirden dolar. Kayıt yapılmaz: örnek veri değişmez. 360, 768 ve 1280'de pencere yatay taşmaz.
+// parça alanları siparişten dolar (üretim emrinin ölçümü bu forma yazılmaz). Kayıt yapılmaz: örnek veri değişmez. 360, 768 ve 1280'de pencere yatay taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
 
 test('muayene formu akışta açılır; iş emri seçilince parça dolar; adım listesi adıma götürür', async ({ page, ag, ac }, bilgi) => {
+  const emirNo = 'ORN-SA-0042';
+  await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [
+    { kimlik: 'sa-42', no: emirNo, tip: 'Satınalma siparişi', acik: true, malzemeNo: null, parcaNo: 'ORN-MIL-20', parcaAdi: 'Deneme mil', miktar: 40, termin: '2026-12-30', firmaId: null, firmaAd: null },
+  ] } }));
   await ac('/kalite-merkezi/muayeneler');
   await page.getByRole('button', { name: /Muayene kaydet/ }).first().click();
   const pencere = page.getByRole('dialog');
@@ -14,9 +18,6 @@ test('muayene formu akışta açılır; iş emri seçilince parça dolar; adım 
   await expect(pencere.getByRole('heading', { name: /Kontrol ve kaydet/ })).toBeAttached();
 
   const girdi = uretim.getByLabel(/İş emri \/ sipariş/);
-  const liste = await girdi.getAttribute('list');
-  const emirNo = liste === null ? '' : await page.locator(`datalist[id="${liste}"] option`).evaluateAll((o) => (o as HTMLOptionElement[]).map((x) => x.value).find((v) => v !== '') ?? '');
-  test.skip(emirNo === '', 'örnek veride açık iş emri yok');
   await girdi.fill(emirNo);
   await expect(uretim.getByText('İş emri seçildi')).toBeVisible();
   await expect(pencere.getByLabel(/^Parça no/)).not.toHaveValue('');

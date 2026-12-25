@@ -74,7 +74,7 @@ describe('AdimliForm', () => {
     const kaydet = ac(vi.fn(), {
       alanlar: [{ k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' }, ...ALANLAR, { k: 'parcaAdi', etiket: 'Parça adı' }, { k: 'aciklama2', etiket: 'Not' }],
       adimlar: [{ baslik: 'Birinci', alanlar: ['emir', 'parcaNo', 'parcaAdi'] }, { baslik: 'İkinci', alanlar: ['aciklama', 'aciklama2'] }],
-    }, { emirler: [{ kimlik: 'ue-6', no: 'ORN-UE-6', tip: 'İş emri', acik: true, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 10, termin: null, firmaId: null, firmaAd: null }] });
+    }, { emirler: [{ kimlik: 'ue-6', no: 'ORN-UE-6', tip: 'İş emri', acik: true, malzemeNo: null, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 10, termin: null, firmaId: null, firmaAd: null }] });
     const uretim = await screen.findByRole('region', { name: 'Üretimden' });
     expect(uretim).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Parça adı/), { target: { value: 'Elle yazıldı' } });
@@ -94,8 +94,8 @@ describe('AdimliForm', () => {
       alanlar: [{ k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' }, ...ALANLAR, { k: 'parcaAdi', etiket: 'Parça adı' }],
       adimlar: [{ baslik: 'Birinci', alanlar: ['emir', 'parcaNo', 'parcaAdi'] }, { baslik: 'İkinci', alanlar: ['aciklama'] }],
     }, { emirler: [
-      { kimlik: 'ue-1', no: 'ORN-UE-1', tip: 'İş emri', acik: true, parcaNo: 'ORN-P-1', parcaAdi: 'ORN mil', miktar: 5, termin: null, firmaId: null, firmaAd: null },
-      { kimlik: 'ue-2', no: 'ORN-UE-2', tip: 'İş emri', acik: true, parcaNo: 'ORN-P-2', parcaAdi: null, miktar: 5, termin: null, firmaId: null, firmaAd: null },
+      { kimlik: 'ue-1', no: 'ORN-UE-1', tip: 'İş emri', acik: true, malzemeNo: null, parcaNo: 'ORN-P-1', parcaAdi: 'ORN mil', miktar: 5, termin: null, firmaId: null, firmaAd: null },
+      { kimlik: 'ue-2', no: 'ORN-UE-2', tip: 'İş emri', acik: true, malzemeNo: null, parcaNo: 'ORN-P-2', parcaAdi: null, miktar: 5, termin: null, firmaId: null, firmaAd: null },
     ] });
     await waitFor(() => expect(document.querySelector('datalist option[value="ORN-UE-2"]')).toBeTruthy());
     const emir = screen.getByLabelText(/İş emri \/ sipariş/);
@@ -115,7 +115,7 @@ describe('AdimliForm', () => {
       alanlar: [{ k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' }, ...ALANLAR],
       adimlar: [{ baslik: 'Birinci', alanlar: ['emir', 'parcaNo'] }, { baslik: 'İkinci', alanlar: ['aciklama'] }],
       ilk: { emir: 'ORN-UE-6' },
-    }, { emirler: [{ kimlik: 'ue-6', no: 'ORN-UE-6', tip: 'İş emri', acik: true, parcaNo: 'ORN-P-7', parcaAdi: null, miktar: null, termin: null, firmaId: null, firmaAd: null }] });
+    }, { emirler: [{ kimlik: 'ue-6', no: 'ORN-UE-6', tip: 'İş emri', acik: true, malzemeNo: null, parcaNo: 'ORN-P-7', parcaAdi: null, miktar: null, termin: null, firmaId: null, firmaAd: null }] });
     await waitFor(() => expect((screen.getByLabelText(/Parça no/) as HTMLInputElement).value).toBe('ORN-P-7'));
   });
 });

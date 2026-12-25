@@ -1132,6 +1132,13 @@ export function siparisSatirlariOku(db: Db, idler: readonly number[] | null): Pr
   );
 }
 
+// 5136: sipariş satırının verildiği an (talebin sipariş durumuna geçişi) ve siparişi veren: kararı veren, yazılmamışsa talebi açan.
+export interface SiparisVerilisi { id: number; zaman: string; kisiId: number }
+export const siparisVerilisleriOku = (db: Db, idler: readonly number[]): Promise<SiparisVerilisi[]> => db.sorgu<SiparisVerilisi>(
+  `SELECT s.id, ${ISO('t.durum_zamani')} AS zaman, coalesce(k.karar_veren_kisi_id, t.acan_kisi_id) AS "kisiId"
+     FROM satin_alma_siparis_satiri s JOIN satin_alma_talep t ON t.id = s.talep_id LEFT JOIN satin_alma_karar k ON k.talep_id = t.id
+    WHERE s.id = ANY($1::int[]) AND t.durum = 'siparis_verildi'`, [[...idler]]);
+
 // 4769: taleplerin bütün sipariş satırlarının teslim kalanı; Logo'da kapatılan sipariş mal beklemez, kalanı sıfırdır.
 export interface AlimSatirKalani { id: number; talepId: string; firmaId: number | null; fason: boolean; kalan: string }
 export function alimSatirKalanlari(db: Db, talepIdler: readonly string[]): Promise<AlimSatirKalani[]> {

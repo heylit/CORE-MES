@@ -39,14 +39,14 @@ export { satirlarinGelirAdetleri, satirlarinGelirEmirleri, satirlarinGelirTelafi
 export { parcaninEmirleri, ustKayitlarinPartileri, ustKayitAtalariGetir } from './sorgular/ust-emir/sorgular.ts';
 // 4944: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { bilesenIzleriniGetir, malzemelerinUretimIzleriniGetir, type UretimIziSatiri } from './sorgular/ust-emir/sorgular.ts';
-export { yeniBitenEmirleriGetir } from './sorgular/ust-emir/sorgular.ts';
+export { planAcikEmirleri, yeniBitenEmirleriGetir } from './sorgular/ust-emir/sorgular.ts';
 export { emirdeKalanHataliAdetleri } from './sorgular/kapanis/sorgular.ts';
 export { gidisNetAdedi, acikFasonGidisleri, fasonHareketiIslemi, acikFasonAdimlari, fasonDonusIslemleri } from './sorgular/is-emri/sorgular.ts';
 export { kokunTelafileri, telafiDonenFasonlari, telafiKoku, telafiSayimi, type TelafiEmriSatiri, type TelafiSayimi } from './sorgular/telafi/sorgular.ts';
 export {
   type IsEmriSatiri, isEmirleriGetir, isEmirleriBul, isEmriBul, isEmriAyrimBilgileri, isEmriVarliklari, type AcikIsEmri, acikIsEmirleri, acikIsEmri, type PlanEmriBilgisi,
   planlanacakIsEmirleriGetir, type IsEmriYazisi, isEmriEkle, onculleriSil, onculleriYaz, isaretliListeVar, bekleyenIsEmriniGuncelle, bekleyenIsEmriniSil, bekleyenIsEmrininAdiminiSil,
-  isEmriEkAciklamasiYaz, isEmriSirasiYaz, adayEkle, bilesenEkle, type BilesenIkamesi, type IkameKarti, bilesenIkameleri, ikameAdayBilesenleri, bilesenIkamesiYaz, bilesenIkamesiKaldir, emirSurumuArttir, type AdaySatiri, adaylariGetir, bilesenleriGetir, isEmriKaynagiYaz, adaySil,
+  isEmriEkAciklamasiYaz, isEmriSirasiYaz, adayEkle, bilesenEkle, type BilesenIkamesi, type IkameKarti, bilesenIkameleri, ikameAdayBilesenleri, bilesenIkamesiYaz, bilesenIkamesiKaldir, emirSurumuArttir, type AdaySatiri, adaylariGetir, bilesenleriGetir, tekrarlarinAsillari, isEmriKaynagiYaz, adaySil,
   type UretimYeriYazisi, uretimYeriYaz, type UretimYeriDegisimiSatiri, uretimYeriDegisimleriGetir, uretimYeriDegisimiEkle, fasonFirmasiniBosalt, kisiAdimiIstasyonunuYaz,
   isEmriBaslat, isEmriBitir, emrinSurenIsEmirleriniIptalEt, acikKontrolAdimlari, acikDisKontrolAdimlari, type FasonHareketiSatiri, fasonHareketleriGetir, fasonAktarimiEkle, fasonIsEmirleri, type FasonIsEmri, fasonHareketiBul, fasonHareketiEkle,
 } from './sorgular/is-emri/sorgular.ts';
@@ -59,7 +59,7 @@ export {
 export {
   type SayimKirilimi, aralikAdetleriGetir, gunlukAralikAdetleriGetir, katilimSureleriGetir, makineSureleriGetir, makineKullanimAraliklariGetir,
   type MakineIsAraligiSatiri, makineIsAraliklariGetir,
-  type IstasyonSayimAniSatiri, istasyonSayimAnlariGetir, type MakineSayimAniSatiri, makineSayimAnlariGetir, sonGirisleriGetir, type CalisanIsEmriSatiri, calisanIsEmirleriGetir, type SonOlaySatiri,
+  type IstasyonSayimAniSatiri, istasyonSayimAnlariGetir, type MakineSayimAniSatiri, makineSayimAnlariGetir, sonGirisleriGetir, type SonSaglamSatiri, sonSaglamGirisleriGetir, type CalisanIsEmriSatiri, calisanIsEmirleriGetir, type SonOlaySatiri,
   sonOlaylarGetir, kisininAcikIstasyonu, type KisiAcikIsSatiri, kisininAcikIsleriGetir, type KisiIsEmriSatiri, kisininIsEmirleriGetir,
   kisininGunlukIsEmirleriGetir, kisininHurdalariGetir, standartSureleriGetir, isEmriPlanBilgileriGetir, type IsEmriZamanSatiri, isEmriZamanlariGetir,
   type HedefAdimiSatiri, hedefAdimlariGetir, isEmriMakineAdetleriGetir,

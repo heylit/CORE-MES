@@ -5,7 +5,8 @@
 .tc-am {
   /* Ölçüler yazı boyuna bağlı: büyük yazıda (%130) hücre ve satır birlikte büyür, kısa ad sığar. */
   --am-op: calc(var(--yazi-s) * 10.3); --am-emir: calc(var(--yazi-s) * 20); --am-satir: calc(var(--yazi-s) * 4.3);
-  display: grid; gap: var(--b-3); min-width: 0;
+  /* Izgara satırında yapışık öğe yalnız kendi satırında durur; şerit matris boyunca görünsün diye sütun düzeni esnek kutudur. */
+  display: flex; flex-direction: column; gap: var(--b-3); min-width: 0;
 }
 .tc-am-ust { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-3); align-items: flex-end; }
 .tc-am-ust > .tc-alan { flex: 0 1 calc(var(--b-6) * 7); min-inline-size: 0; }
@@ -33,7 +34,9 @@
 .tc-am-uyari > svg, .tc-am-uyari > .tc-simge { flex: none; color: var(--hold); }
 .tc-am-atlananlar { margin: 0; padding-left: var(--b-5); font-size: var(--yazi-s); overflow-wrap: anywhere; }
 /* Toplu şerit ve yazma sonucu şeridi tek kapta durur: aynı yerde yapışır (üstte; telefonda altta), üst üste biner. */
-.tc-am-seritlar { position: sticky; top: 0; z-index: 4; display: grid; gap: var(--b-2); }
+.tc-am-seritlar {
+  position: sticky; top: calc(-1 * var(--b-5)); z-index: 4; display: grid; gap: var(--b-2); max-block-size: var(--ekran-boy-50); overflow: auto; overscroll-behavior: contain;
+}
 .tc-am-seritlar:not(:has(*)) { display: none; }
 .tc-am-son { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-3); align-items: center; min-height: 0; }
 .tc-am-son:empty { display: none; }
@@ -41,17 +44,19 @@
 .tc-am-son > .tc-am-atlananlar { flex-basis: 100%; }
 .tc-am-hata { color: var(--stop); font-weight: 600; }
 
-/* Gövde: içerik kendi kaydırma kabında; panel yalnız hücre açılınca yer tutar ve matrisi dışarı itmez. */
-.tc-am-govde { display: grid; gap: var(--b-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
+/* Kaydırma ortak kayan tablodandır (`tc-tablo-kap[data-kaydir]`): matris yalnız yana, sayfa yukarı aşağı kayar. Panel yalnız hücre açılınca gelir. */
+.tc-am-govde { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .tc-am-icerik { display: grid; gap: var(--b-3); min-width: 0; }
-.tc-am-kaydir { inline-size: fit-content; max-inline-size: 100%; overflow: auto; max-block-size: 70vh; border: thin solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid); }
+.tc-am-kaydir { border: thin solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid); }
 .tc-am-kaydir:focus-visible { outline: var(--cizgi-orta) solid var(--done); outline-offset: var(--cizgi); }
 .tc-am-tablo { border-collapse: separate; border-spacing: 0; table-layout: fixed; inline-size: max-content; font-size: var(--yazi-s); }
 .tc-am-tablo th, .tc-am-tablo td { padding: 0; border-bottom: thin solid var(--edge); border-right: thin solid var(--edge); background: var(--panel-solid); text-align: left; vertical-align: middle; }
 .tc-am-tablo thead th:not(.tc-am-sabit), .tc-am-tablo td { inline-size: var(--am-op); min-inline-size: var(--am-op); max-inline-size: var(--am-op); }
 .tc-am-tablo td { block-size: var(--am-satir); padding: var(--b-1); }
 .tc-am-tablo tbody tr:hover > * { background: color-mix(in srgb, var(--done) 5%, var(--panel-solid)); }
-.tc-am-tablo thead th { position: sticky; top: 0; z-index: 2; background: linear-gradient(var(--panel2), var(--panel2)), var(--panel-solid); }
+.tc-am-tablo thead th { position: sticky; top: calc(var(--am-serit-boy, 0px) - var(--tablo-ust-pay, 0px)); z-index: 2; background: linear-gradient(var(--panel2), var(--panel2)), var(--panel-solid); }
+/* Tek eksenli kırpmayı bilmeyen tarayıcıda kap kendi içinde kayar (TabloYanCubuk); şerit kabın dışındadır, başlık kabın üstünde durur. */
+.tc-am-kaydir[data-ic-kayar] .tc-am-tablo thead th { top: 0; }
 .tc-am-tablo .tc-am-sabit { position: sticky; left: 0; z-index: 1; inline-size: var(--am-emir); min-inline-size: var(--am-emir); max-inline-size: var(--am-emir); background: var(--panel-solid);
   overflow: hidden; border-right: var(--cizgi-orta) solid var(--edge); }
 /* Uzun emir no ve ürün adı satır başlığını taşırıp yandaki hücrenin tıklamasını yakalamasın: tek satır, üç nokta; tam ad ipucunda. */
@@ -109,6 +114,12 @@
 .tc-am-lejant { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); color: var(--muted); font-size: var(--yazi-s); }
 .tc-am-lejant li { display: inline-flex; align-items: center; gap: var(--b-1); }
 
+/* Odağa gelen hücre yapışık başlığın, emir sütununun, şeridin ve panelin altında kalmaz. */
+.tc-am-hucre {
+  scroll-margin-block: calc(var(--am-serit-boy, 0px) + var(--dokunma) + var(--b-2)) calc(var(--am-panel-boy, 0px) + var(--b-5));
+  scroll-margin-inline-start: var(--am-emir);
+}
+
 /* Ayrıntı paneli */
 .tc-am-panel { display: grid; gap: var(--b-3); padding: var(--b-4); background: var(--panel-solid); border: thin solid var(--edge); border-radius: var(--yari-2); align-content: start; min-inline-size: 0; }
 .tc-am-panel-ust { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--b-2); }
@@ -119,16 +130,20 @@
 .tc-am-ayrinti dd { margin: 0; display: grid; gap: 0; overflow-wrap: anywhere; }
 .tc-am-ayrinti small { color: var(--muted); font-size: var(--yazi-xs); }
 
-/* 4076-1: ayrıntı her genişlikte matrisin altında açılır; matris tam genişlikte kalır, panel ekranın yarısını geçmez ve içinde kayar. */
+/* 4076-1: ayrıntı her genişlikte görünen alanın altında açılır; matris tam genişlikte kalır, panel ekranın yarısını geçmez. */
 .tc-am-panel-ic { display: grid; gap: var(--b-3); min-inline-size: 0; }
 .tc-am-panel-sol, .tc-am-panel-sag { display: grid; gap: var(--b-3); align-content: start; min-inline-size: 0; }
 .tc-am-gerekmez > summary { min-block-size: var(--dokunma); display: flex; align-items: center; color: var(--muted); font-size: var(--yazi-s); cursor: pointer; }
 @media (min-width: 768px) {
-  /* Panel akıştadır (matrisi örtmez); açıkken matris kısalır ki seçili satır ve panel aynı ekrana sığsın. */
-  .tc-am-panel { max-block-size: 52vh; overflow: auto; }
-  .tc-am-panelli .tc-am-kaydir { max-block-size: 40vh; }
+  /* Panel görünen alanın altına yapışır: uzun matriste seçili satır ve panel birlikte görünür. Yatay çubuk panelin üstünde durur. */
+  .tc-am-panel {
+    position: sticky; bottom: calc(-1 * var(--b-5)); z-index: 4; max-block-size: var(--ekran-boy-50); overflow: auto; overscroll-behavior: contain;
+    box-shadow: 0 calc(var(--b-1) * -1) var(--b-3) color-mix(in srgb, var(--ink) 18%, transparent);
+  }
+  .tc-am-kaydir > .tc-tablo-yan-cubuk { bottom: calc(var(--am-panel-boy, 0px) - var(--tablo-alt-pay, 0px)); }
   /* Panel açıkken üstteki şerit yapışmaz; kayınca matrisin üstünü örtmesin (tek seçimde şerit not alanı için kalır). */
   .tc-am-acik .tc-am-seritlar { position: static; }
+  .tc-am-acik .tc-am-govde { --am-serit-boy: 0px; }
   .tc-am-panel-ic { grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr); gap: var(--b-4); }
   .tc-am-panel-sag .tc-am-maddeler { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); column-gap: var(--b-4); }
   .tc-am-panel-sag .tc-am-madde { border-top: 0; border-bottom: thin solid var(--edge); }
@@ -149,12 +164,20 @@
   .tc-am-sayac { margin-inline-start: 0; }
   /* Kaydırma kabı alt çubuğun üstünde biter: şerit ve panel kabın dibine yapışır (alt çubuk payı eklenmez, çift sayılırdı). */
   /* 4626: sekme başlığı altında matrisin üstü aşağı iner; panel ilk ekranda alt çubuğa binmesin diye yarım ekranla sınırlı. */
-  .tc-am-seritlar { top: auto; bottom: 0; order: 5; max-block-size: 50vh; overflow: auto; }
+  .tc-am-seritlar { top: auto; bottom: 0; order: 5; }
+  .tc-am-tablo thead th { top: calc(-1 * var(--tablo-ust-pay, 0px)); }
+  .tc-am-hucre { scroll-margin-block: calc(var(--dokunma) + var(--b-2)) calc(var(--am-serit-boy, 0px) + var(--b-4)); }
+  /* Ayrıntı açılırken şeridin yeni boyu daha ölçülmemiştir; pay en büyük boyudur. */
+  .tc-am-acik .tc-am-hucre { scroll-margin-block-end: calc(var(--ekran-boy-50) + var(--b-4)); }
   .tc-am-panel-katli { position: relative; max-block-size: none; box-shadow: none; padding: var(--b-3); }
   .tc-am-panel-katli > .tc-dugme { position: absolute; inset-block-start: var(--b-2); inset-inline-end: var(--b-2); }
   .tc-am-panel-katli summary { min-block-size: var(--dokunma); display: flex; align-items: center; padding-inline-end: calc(var(--dokunma) + var(--b-2)); font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
   .tc-am-serit .tc-am-serit-dugmeler { inline-size: 100%; }
-  .tc-am-serit .tc-alan { flex: 1 1 100%; }
+  /* Şerit altta yapışıktır; matristen yer kalsın diye iki alan yan yana, düğmeler sıkışık durur. */
+  .tc-am-serit { align-items: flex-start; gap: var(--b-1) var(--b-2); padding: var(--b-2); }
+  .tc-am-serit-dugmeler { gap: var(--b-1); }
+  .tc-am-sayi-etiket { flex-basis: 100%; }
+  .tc-am-serit .tc-alan { flex: 1 1 calc(50% - var(--b-2)); min-inline-size: 0; }
 }
 
 /* Dokunmatik: üst süzgeç ve onay kutularının tıklama alanı 44 px (Y1). */
