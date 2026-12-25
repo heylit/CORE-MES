@@ -1649,6 +1649,7 @@ export async function adimPlaniKur(
   return { ...plan, oncekiTasinanlar: new Map([[tasinan.malzemeNo, adetMiktari(onceki, tasinan.miktar, tasinan.bolen)]]), sayim: { ...sayim, dalli: false } };
 }
 
+// adet: adımın adedi (emrin adedi değil; adimdakiAdet).
 // 4620 D7c2: adımın adet kadar sayımında düşecek girdi (sarflar ve çevrilen taşınan parçanın kaynak statüsü); planı sayımla aynı kurar.
 // Rework kararı -W'nin payını bununla taşır (Risk D7c2 koşul 1). Planı olmayan adımda null.
 export async function adimGirdiPayi(db: Db, uretimEmriId: number, isEmriId: number, adet: number): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint }[] | null> {
@@ -3053,9 +3054,10 @@ export async function emirBolunduYansit(db: Db, olay: { uretimEmriId: number; ko
   await elleHamPaylastir(db, { uretimEmriId: olay.uretimEmriId, bolunenler: [{ emirId: olay.kolEmirId, adet: olay.adet }], kisiId: olay.kisiId });
   const ilk = (await uretimEmriOzeti(db, olay.kolEmirId))?.siradakiIsEmriId ?? null;
   if (ilk === null) return;
-  const pay = await adimGirdiPayi(db, olay.kolEmirId, ilk, olay.adet) ?? [];
+  const adet = await adimdakiAdet(db, ilk, olay.adet);
+  const pay = await adimGirdiPayi(db, olay.kolEmirId, ilk, adet) ?? [];
   // 4743: ilk adım parçayı hâlini değiştirmeden geçiriyorsa sayımda düşmez; parça kolun sonraki adımının girdisidir, ayrılanı yine kola geçer.
-  const gecen = await degismeyenParca(db, { isEmriId: ilk, uretimEmriId: olay.kolEmirId }, BigInt(olay.adet) * 1000n);
+  const gecen = await degismeyenParca(db, { isEmriId: ilk, uretimEmriId: olay.kolEmirId }, BigInt(adet) * 1000n);
   if (gecen !== null) pay.push(gecen);
   if (pay.length === 0) return;
   // Planda aynı malzeme ve statü hem girdi hem taşınan olabilir; sayım ikisini mahsupla tek düşer: pay en büyüğüdür (reworkPayiTasi ile aynı).
@@ -3102,7 +3104,7 @@ export async function ustPayiniGecir(
   const kol = await uretimEmriOzeti(db, g.uretimEmriId);
   if (kol === null) return;
   await ustPayiKilidi(db, g.uretimEmriId, ustler);
-  const hak = await adimGirdiPayi(db, g.uretimEmriId, g.isEmriId, kol.adet) ?? [];
+  const hak = await adimGirdiPayi(db, g.uretimEmriId, g.isEmriId, await adimdakiAdet(db, g.isEmriId, kol.adet)) ?? [];
   const nolar = await emirNolari(db, [g.uretimEmriId, ...ustler]);
   const no = (id: number): string | number => nolar.get(id) ?? id;
   for (const k of [...kalemler].sort((a, b) => a.malzemeId - b.malzemeId)) {

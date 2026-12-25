@@ -1,9 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
-import { adimKararSayaclari, aralikAdetleri, elleKanalindaMi, emirlerinIsEmriIdleri, stogaYansiyanlari } from '../../uretim-emirleri/disari.ts';
+import { adimKararSayaclari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirlerinIsEmriIdleri, stogaYansiyanlari } from '../../uretim-emirleri/disari.ts';
 import { binde, birikimliMiktar, havuzAkisi, havuzGeriPayi, havuzPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { birimi, elleSarfi, firesizIhtiyac } from './elle-payi.ts';
-import { type AdimBilgisi, adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu } from './uretim.ts';
+import { acikRezerveler, type AdimBilgisi, adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu } from './uretim.ts';
 
 // 5029: zincir hesabının (elle-payi.ts, yalnız doğrusal rotanın taşınanı) dışında kalan sayımda elle verilenin mahsubu: dallı rota ve taşınan
 // olmayan girdi. Kural aynıdır (havuzPayi): sayım önce gerçek stoktan, sonra elle verilenden, biterse yine stoktan karşılanır. Fark yalnız
@@ -64,6 +64,11 @@ async function havuzlariCikar(db: Db, uretimEmriId: number, urunNo: number, bu: 
   return havuzlar;
 }
 
+async function boluneniVar(db: Db, uretimEmriId: number): Promise<boolean> {
+  const birim = await birimi(db, uretimEmriId);
+  return (await bolunmeAileleri(db, birim, true)).some((u) => u.ustId !== null && birim.includes(u.ustId) && !birim.includes(u.id) && !u.iptal);
+}
+
 // Bir sayımın mahsupları. Döner: malzemenin o hâldeki istenen miktarının elle verilenden karşılanan (ileri) ya da geri verilmeyecek (geri)
 // kısmı. Hareket her satırda yeniden okunur; aynı malzeme sayımda iki kez geçerse ikincisi birincinin çektiğini görür.
 // bu null: sayılan emrin kendi adımı değildir (üstün parçasının kolda verilen kararı); sayılanı hesaba girmemiştir.
@@ -82,7 +87,9 @@ export function elleMahsubu(db: Db, uretimEmriId: number, urunNo: number, bu: Bu
     const h = havuzlar.get(anahtar(malzemeId, statuId)) ?? { cikan: 0n, giren: 0n, besleyen: undefined };
     const akis = (await sorgular.emrinHavuzAkisi(db, await birimi(db, uretimEmriId), malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) }));
     const { giren, cekilen } = havuzAkisi(akis, statuId, statuId === null ? undefined : h.besleyen);
-    const kota = statuId === null ? sifirdan(ihtiyac - elle) : giren;
+    // Hâle girenin bölünen işe ayrılanını emir kullanmaz: stoktan alacağı, çektiği ve kendisine ayrılı kalandır (havuzDurumu'ndaki gibi).
+    const kota = statuId === null ? sifirdan(ihtiyac - elle) : await boluneniVar(db, uretimEmriId)
+      ? enAzi(giren, cekilen + ((await acikRezerveler(db, malzemeId, statuId)).get(uretimEmriId) ?? 0n)) : giren;
     if (yon === 'geri') return havuzGeriPayi({ q, kota, cekilen, sayilanOnce: h.cikan + q });
     // Elle giriş önceki adım sayılmadan gelebilir (4275 D2c): elle verilenin hepsi bu hâle geçmiş sayılır.
     const elleGecen = statuId === null || elleKanalindaMi(db) ? elle : enAzi(elle, sifirdan(h.giren - giren));
