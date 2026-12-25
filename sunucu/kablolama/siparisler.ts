@@ -8,7 +8,7 @@ import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import {
   musteriProjesiOkuyucuKaydet, satisProjesiAciciKaydet, satisProjesiAdYaziciKaydet, satisProjesiOkuyucuKaydet, silinenTeklifArsivleyiciKaydet, siparisProjeBaglayiciKaydet,
 } from '../moduller/siparisler/disari.ts';
-import { bagliTalepCozucusu, bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
+import { bagliSevkCozucusu, bagliTalepCozucusu, fazlaliSiparisCozucusu, bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import { rfqToplantilari as toplantiRfqToplantilari } from '../moduller/toplantilar/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
@@ -97,8 +97,10 @@ export function siparislerBaglari(): Bag[] {
     // 4323 a: parti emri teslim takvimi satırına bağlıdır; bağlı satırın adedi sipariş düzenlemesinde değişmez.
     bag('emre bağlı teslim takvimi satırları -> sipariş düzenleme', takvimEmirCozucusu, uretimEmirleri.emreBagliTakvimSatirlari),
     bag('talebe bağlı kalemler -> sipariş iptali', bagliTalepCozucusu, satisSatiriAcikTalepleriKilitle),
+    bag('siparişin sevkleri -> sipariş iptali', bagliSevkCozucusu, sevkiyat.siparisinSevkleriniKilitle),
     bag('sipariş akışı eksikleri -> sipariş kapatma', kapanisEksigiCozucusu, akis.siparisKapanisEksikleri),
     bag('teslim performansı -> depo çıkışları (sevkiyat, emir takvim bağı)', teslimSevkiCozucusu, teslimSevkleri),
+    bag('sipariş listesinin fazla süzgeci -> sevkiyat', fazlaliSiparisCozucusu, sevkiyat.fazlaliSiparisler),
     bag('teklif denemesi -> siparişler (planlama motoru)', teklifDenemeCozucusu, teklifDene),
     bag('RFQ toplantıları -> siparişler (4001-7)', rfqToplantiCozucusu, toplantiRfqToplantilari),
     // 2103-2 b: satıra bağlı emirlere siparişten açılan projelerin emirleri eklenir (iş emri olmayan emir proje okumasında yoktur).

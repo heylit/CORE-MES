@@ -20,6 +20,7 @@ import { LotEtiketiDugmesi } from './LotEtiketiDugmesi.tsx';
 import {
   Bilgi, KartBolumu, MaddeListesi, OlcumTablosu, SablonBolumu, SeriListesi, TalepBolumu, olcumSonucu, type GorunenBolum, type MaddeSonucu, type OlcumSatiri, type Seri,
 } from './KontrolBolumleri.tsx';
+import { YenisiBeklenir, yenisiAlani } from './YenisiBeklenir.tsx';
 import {
   DURUM_ADI, DURUM_TONU, GIRIS_KAYITLARI_ANAHTARI, GKK_TURU_ADI, KARAR_ADI, SONUC_ADI, girisKaydiAnahtari, gkkSonucu, miktarMetni, olcumSinirHatasi, sonucMetni,
   type GkkSonucu,
@@ -141,6 +142,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
   const [karar, kararYaz] = useState<Karar | ''>('');
   const [kararEksik, kararEksikYaz] = useState(false);
   const [iadeYazili, iadeYaziliYaz] = useState(false);
+  const [yenisi, yenisiYaz] = useState(true);
 
   const yenile = () => {
     void istemci.invalidateQueries({ queryKey: GIRIS_ANAHTARI });
@@ -292,7 +294,8 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
   const gkkGonder = () => {
     if (sonuc === null || !tek.al()) return;
     const kararGovdesi: KmGirisKararGovdesi | null = kararli
-      ? { karar: sonuc === 'sartli' ? 'sartli_kabul' : 'red', ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr') }
+      ? { karar: sonuc === 'sartli' ? 'sartli_kabul' : 'red', ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr'),
+        ...(sonuc === 'sartli' ? {} : yenisiAlani(k.iadeLotu, bindenMetin(hataliB), yenisi)) }
       : null;
     gkk.mutate({ kabul: bindenMetin(kabulB), hatali: bindenMetin(hataliB), not: gkkNotu.trim() || null, kontrol: sablon ? kontrolGovdesi(sablon) : null, karar: kararGovdesi });
   };
@@ -301,11 +304,12 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
     const n = gerekce.trim() || null;
     if (karar === 'sartli_kabul' && n === null) { bildir('hata', 'Şartlı kabulde şart yazılır.'); return; }
     if (!tek.al()) return;
-    kararVer.mutate({ karar, ciddiyet, not: n, ncrKimlik: yeniKimlik('ncr') });
+    kararVer.mutate({ karar, ciddiyet, not: n, ncrKimlik: yeniKimlik('ncr'), ...(karar === 'red' ? yenisiAlani(k.iadeLotu, k.hataliMiktar ?? '0', yenisi) : {}) });
   };
   const ozet = sonuc === null ? '' : sonuc === 'kabul'
     ? `${lotMiktari} ${birim} kabul`
     : `${miktarMetni(bindenMetin(kabulB))} ${birim} kabul, ${miktarMetni(bindenMetin(hataliB))} ${birim} ${sonuc === 'sartli' ? 'şartlı kabul' : kararli ? 'ret (iade)' : 'hatalı, karar sonra'}`;
+  const yenisiOzeti = kararli && sonuc !== 'sartli' && hataliGecerli ? yenisiAlani(k.iadeLotu, bindenMetin(hataliB), yenisi).yenisiBeklenir : undefined;
   const kayitliSonuc = gkkSonucu(k);
   let no = 0;
   const sira = () => { no += 1; return no; };
@@ -450,6 +454,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
                 {sonuc === 'kismi' && !iade && (
                   <IsaretKutusu etiket="Hatalının kararını sonra ver (Karar bekleyen)" checked={sonraKarar} onChange={(e) => { sonraKararYaz(e.target.checked); }} />
                 )}
+                {kararli && sonuc !== 'sartli' && !miktarHatasi && <YenisiBeklenir lot={k.iadeLotu} hatali={bindenMetin(hataliB)} secili={yenisi} sec={yenisiYaz} />}
                 {kararli && (
                   <FormIzgara>
                     <FormHucre genislik="orta">
@@ -511,6 +516,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
               </FormHucre>
             </FormIzgara>
             {karar === 'red' && <p className="tc-km-gkk-soluk">{k.siparisNo === null ? 'Red, hatalı miktarı malı getirene iade çıkışıyla stoktan düşer.' : 'Red, hatalı miktarı tedarikçiye iade çıkışıyla stoktan düşer.'}</p>}
+            {karar === 'red' && <YenisiBeklenir lot={k.iadeLotu} hatali={k.hataliMiktar ?? '0'} secili={yenisi} sec={yenisiYaz} />}
             {!panelde && <FormEylemleri>{eylemler}</FormEylemleri>}
           </FormBolumu>
         )}
@@ -519,6 +525,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
           <FormBolumu no={sira()} baslik="Kalite kararı">
             <dl className="tc-km-gkk-bilgi">
               <div><dt>Karar</dt><dd>{KARAR_ADI[k.karar]}</dd></div>
+              {k.yenisiBeklenir != null && <div><dt>Yenisi</dt><dd>{k.yenisiBeklenir ? 'Beklenir' : 'Beklenmez'}</dd></div>}
               <div><dt>NCR</dt><dd className="tc-km-gkk-mono">{k.ncrNo ?? YOK}</dd></div>
               <div><dt>Veren</dt><dd>{k.kararKisiAd ?? YOK}, {zamanKisa(k.kararZaman)}</dd></div>
               {k.not && <div><dt>{k.karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe'}</dt><dd>{k.not}</dd></div>}
@@ -540,7 +547,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
       >
         <p>
           {k.malKabulNo}, lot {k.partiEtiketi ?? YOK}: {sonuc === null ? '' : iade ? IADE_SONUC_SECENEKLERI.find((x) => x.deger === sonuc)?.baslik : SONUC_ADI[sonuc]}. {ozet}.
-          {kararli ? ' NCR açılır.' : ''} GKK numarası kayıtta verilir; GKK bir kez yazılır, geri alınmaz.
+          {kararli ? ' NCR açılır.' : ''}{yenisiOzeti === undefined ? '' : yenisiOzeti ? ' Siparişte yenisi beklenir.' : ' Siparişte yenisi beklenmez.'} GKK numarası kayıtta verilir; GKK bir kez yazılır, geri alınmaz.
         </p>
       </OnayPenceresi>
     </div>

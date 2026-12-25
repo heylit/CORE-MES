@@ -33,6 +33,7 @@ import {
 } from './kurallar.ts';
 import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi } from './kurallar.ts';
 import { fasonSevkiBildir, urunSevkiBildir } from './sevk-olaylari.ts';
+import { satisSatirlariniKilitle } from './fazla-sevk.ts';
 import * as sorgu from './sorgular.ts';
 import { gelenKabulleri, fasonAlimininGidisi, onayKalkincaTetikGeriAl, onaydaTetikle, tasimaDegistir, teslimOncesiIhlal } from './tum-isler.ts';
 import { urunKalemiSiparisleri } from './urun-musterisi.ts';
@@ -535,6 +536,12 @@ export async function siparisinSevkleri(db: Db, siparisId: number): Promise<Sipa
     ...isler.map((i) => ({ ...i, firmaId: i.firmaId ?? (i.isId === null ? satirlar[0]?.firmaId ?? null : null), siparisId, satisSiparisSatiriId: null })),
     ...kalemIsleri.map((i) => ({ ...i, siparisId, uretimEmriId: null })),
   ].sort((a, b) => a.tarih.localeCompare(b.tarih) || (a.isId ?? 0) - (b.isId ?? 0) || a.kalemId - b.kalemId);
+}
+
+// 4929: sipariş iptalinin okuması. Satırlar önce kilitlenir; depo çıkışı da satırdan başlar, ikisi aynı anda olmaz.
+export async function siparisinSevkleriniKilitle(db: Db, siparisId: number): Promise<SiparisSevki[]> {
+  await satisSatirlariniKilitle(db, (await siparisinSatirOzetleri(db, siparisId)).map((s) => s.id));
+  return siparisinSevkleri(db, siparisId);
 }
 
 // 3429-3 F4: işe girmiş sipariş kalemi olan satış satırları (SIP-19 kilidi; kablolama.ts).

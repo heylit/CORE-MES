@@ -2,10 +2,12 @@
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
 import { ACIK_EMIR_DURUMLARI, type KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { cm1Coz, kimlikKodu, tarihMetni } from '#paylasilan/etiket-kodu.ts';
+import { fazlaMiktari } from '#paylasilan/fazla-miktari.ts';
 import { kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
 import { FASON_SIPARISI_YOK } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { ELLE_KONUM_TURLERI, EMIR_FIS_KARTLARI, type DevreyeFisiTuru, HAREKET_YAZANLARI, type EmirFisKarti, type EmirFisKartiCevabi, type HareketYazani, type FisGonderimSekli, type LogoFisDurumu, type MalzemeFisiTuru, type KaliteDurumu, type KoduDegisenKonum, type KonumTuru, type MalzemeIstegiDurumu, type TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { FABRIKA_GENELI_ALAN_TURLERI, HARITA_ALAN_TURLERI, type HaritaAlanTuru } from '#paylasilan/sozlesme/stok-harita-sabitleri.ts';
+import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import { IS_TURLERI, type YapilanGorunumu, type YapilanIs, type AcikSiparisSatiri, type DefterFarki, type DepoSevkSatiri, type IsEylemiAnahtari, type IslerCevabi, type IsKutusuCevabi, type IsSatiri, type IsTuru, type LotSirasi, type MalzemeIstegi, type SayimFarki as SayimFarkiSatiri, type Teslim, type ToplamaOzeti } from '#paylasilan/sozlesme/stok.ts';
 import type { DisFirmaIsi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
@@ -545,6 +547,16 @@ export function malKabulGozOnerisi(adaylar: readonly GozAdayi[]): GozAdayi | nul
 // düzeltilir; düzeltme belgesi de ayrıca düzeltilebilir (zincir). Eski satırların Logo durumu değişmez.
 export function duzeltmeEngeli(b: { duzeltildi: boolean }): string | null {
   return b.duzeltildi ? 'Bu belge zaten düzeltildi; son düzeltme belgesini düzeltin.' : null;
+}
+
+// Belgenin düzeltilemediği durumlar, düzeltmenin denetlediği sırayla. Başlangıç stoğu (3129) satır satır düzeltilmez, bütün geri alınır. Fason
+// işinden dönen satırın stoğu emir adımıyla yazılmıştır (statü çevirme, sarf, çıktı); tek hareketle geri alınamaz.
+export function duzeltmeEngelleri(b: { duzeltildi: boolean; tur: string; emirAdimi: boolean; gkk: readonly { miktar: string; bekleyen: string }[] }): string | null {
+  const engel = duzeltmeEngeli(b);
+  if (engel) return engel;
+  if (b.tur === 'baslangic') return 'Başlangıç stoğu belgesi düzeltilmez; belge ayrıntısından bütün olarak geri alın.';
+  if (b.emirAdimi) return 'Bu belgede fason işinden dönen parça var; düzeltme onu geri alamaz. Farkı Stok Merkezi\'nde hareketle düzeltin.';
+  return girisKontroluDuzeltmeEngeli(b.gkk);
 }
 
 // 4477 (kullanıcı 14.12 a): kartın GKK ayarı satın almada ve siparişsiz "diğer" girişte geçerlidir; açılış ve fason dönüşü kendi yolundadır.
@@ -2196,6 +2208,25 @@ export const BIRLESTIRME_AKTARILMAZ = 'Dalların birleştiği fason adımında p
 export const BIRLESTIRME_DOGRUDAN_SEVK = 'Dalların birleştiği fason adımında doğrudan sevk yazılmaz; öteki dalın parçası geride kalırdı. Dönüşü doğrudan sevk seçmeden yazıp adımı tamamlayın; sonra bütün dalların parçasını sonraki firmaya fason gidişiyle gönderin.';
 export const fasondaRedVar = (adet: number): string => `Firmada ${String(adet)} adet red parça daha var; gelenlerin içindeyse ayırın.`;
 export const FASON_DONUS_HEPSI_DONDU = 'Bu işin firmaya giden parçalarının hepsi döndü; firmada dönecek parça kalmadı.';
+// 4827: fason dönüşünde girilen sağlam adedin üçe ayrılışı. acik: gönderilenin hesabı kapanmamış adedi (hasarlı da ondan düşer); stok: firma
+// konumlarında görünen adet. Açığa sığmayan fazladır (firma çok göndermiş ya da yanlış sayılmış). Açığa sığıp stokta görünmeyen fazla
+// değildir: parça gitmiş ama stoktan taşınmamıştır, işin açığında kalır.
+export interface FasonDonusPayi { islenen: number; fazla: number; tasinmamis: number }
+export function fasonDonusPayi(d: { girilen: number; hasar: number; acik: number; stok: number }): FasonDonusPayi {
+  const sigan = Math.min(d.girilen, Math.max(0, d.acik - d.hasar));
+  const islenen = Math.min(sigan, Math.max(0, d.stok - d.hasar));
+  return { islenen, fazla: d.girilen - sigan, tasinmamis: sigan - islenen };
+}
+// Girilen adet için yazılan sipariş miktarının işlenen adede düşeni; hepsi işlendiyse yazılan aynen kalır.
+export function islenenPayi(yazilan: string | undefined, islenen: bigint, girilen: bigint): string | undefined {
+  return yazilan === undefined || girilen <= 0n || islenen >= girilen ? yazilan : bindenMetin(binde(yazilan) * islenen / girilen);
+}
+export const fasonFazlasiMetni = (k: { emirNo: string; opNo: number; firmada: number; girilen: number; islenecek: number; fazla: number; tasinmamis: number }): string => [
+  `${k.emirNo} OP ${String(k.opNo)}: ${k.fazla > 0 ? `firmada ${String(k.firmada)} adet görünüyor` : `işin kaydında firmada ${String(k.firmada)} adet`}, ${String(k.girilen)} girdiniz.`,
+  ...(k.fazla > 0 ? [`${String(k.fazla)} adet fazla.`] : []),
+  ...(k.tasinmamis > 0 ? [`${String(k.tasinmamis)} adet stokta firmada görünmüyor; işlenmez, işin firmadaki açığında kalır.`] : []),
+  `İşlenecek: ${String(k.islenecek)}.`,
+].join(' ');
 // 4394 yetki kartı a: `stok.fason-donus` (stok girişi olmayan planlama ve üretim müdürü) yalnız fason işine bağlı dönüş yazar; başka mal kabul
 // türü, fasonsuz satır ve taslak silme bu yetkiyle girmez. 4560 D3 (tur 2 a): sipariş satırı yoksa da yazar (bağ bekler); bağı kurmak stok.giris ister.
 export const FASON_DONUS_YETKI_DISI = 'Fason dönüşü yetkisiyle yalnız fason işine bağlı dönüş yazılır.';
@@ -3505,7 +3536,7 @@ export function kartLotuSec(lotlar: readonly { id: number; uretimEmriId: number 
 export const bosIsler = (): IslerCevabi => ({
   satirlar: [], sayilar: Object.fromEntries(IS_TURLERI.map((t) => [t, 0])) as IslerCevabi['sayilar'], okunamayanlar: [],
 });
-export const IS_KAYNAKLARI = ['siparis', 'sevk', 'urun-sevki', 'fasona', 'parca', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano'] as const;
+export const IS_KAYNAKLARI = ['siparis', 'sevk', 'urun-sevki', 'fasona', 'parca', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano', 'fazla'] as const;
 export type IsKaynagi = (typeof IS_KAYNAKLARI)[number];
 // Kaynağın okuma işlemi; null: /stok/isler'in kendi okuma yetkisi yeter (kaynak ucu da OKUMA ister).
 export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
@@ -3522,11 +3553,13 @@ export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
   'sayim-farki': ['stok.sayim-onayla', 'stok.sayim'],
   defter: ['stok.eksi-onayla'],
   pano: null,
+  // Satır sipariş no'sunu ve tedarikçiyi gösterir; onları zaten görene gelir.
+  fazla: ['stok.giris', 'plan.planlama-oku', 'satin-alma.oku'],
 };
 // Kaynak okunamazsa "okunamadı" diye gösterilecek türler.
 export const IS_KAYNAK_TURLERI: Record<IsKaynagi, readonly IsTuru[]> = {
   siparis: ['mal_kabul', 'fason'], sevk: ['sevk'], 'urun-sevki': ['sevk'], fasona: ['fason'], parca: ['transfer'], rafa: ['mal_kabul'], istek: ['istek'], toplama: ['transfer'], teslim: ['teslim'], sayim: ['sayim'],
-  'sayim-farki': ['sayim'], defter: ['uyari'], pano: ['fason', 'uyari'],
+  'sayim-farki': ['sayim'], defter: ['uyari'], pano: ['fason', 'uyari'], fazla: ['fazla'],
 };
 export const isKaynagiOkunurMu = (k: IsKaynagi, islemler: readonly string[]): boolean => {
   const gerek = IS_KAYNAK_OKUMASI[k];
@@ -3567,6 +3600,22 @@ export function siparisIsi(a: IsSiparisi, bugun: string): IsSatiri {
     durum: gecikti ? 'Gecikti' : 'Bekliyor', ton: gecikti ? 'hata' : 'bilgi', zaman: null,
     eylemler: [{ anahtar: 'kabul-et', kayitId: a.id }],
     etiket: null,
+  };
+}
+// 4827: siparişten fazla gelen (ya da fason dönüşünde fazlası bildirilen) kalem. Miktar fazlanın kendisidir; istenen ve gelen açıklamada.
+export function fazlaIsi(f: { anahtar: string; no: string; malzeme: string | null; firmaAd: string | null; ozet: FazlaOzeti; kisiAd: string | null; zaman: string }): IsSatiri {
+  const o = f.ozet;
+  const yaz = (x: string): string => x.replace('.', ',');
+  const m = fazlaMiktari(o);
+  return {
+    anahtar: f.anahtar, tur: 'fazla', no: f.no, ozet: o.fazla !== null ? 'Siparişten fazla geldi' : 'Fason dönüşünde fazla bildirildi', malzeme: f.malzeme,
+    miktar: m?.miktar ?? null, birim: m?.birim ?? null, nereden: f.firmaAd, nereye: 'Depo',
+    aciklama: [
+      ...(o.istenen === null || o.gerceklesen === null ? [] : [`İstenen ${yaz(o.istenen)}, gelen ${yaz(o.gerceklesen)} ${o.birim}.`]),
+      ...(o.bildirilen > 0 && o.fazla !== null ? [`${String(o.bildirilen)} adet fason dönüşünde fazla bildirildi, stoğa girmedi.`] : []),
+      ...(f.kisiAd === null ? [] : [`Son kayıt: ${f.kisiAd}.`]),
+    ].join(' '),
+    durum: 'Fazla', ton: 'uyari', zaman: f.zaman, eylemler: [{ anahtar: 'incele', kayitId: null }], etiket: null,
   };
 }
 // 4746: parçanın durduğu yer. Kullanılamayan kalite (karar bekleyen, red) yanında yazar; yoldaki teslime ayrılan kısım "kaynak › hedef"
@@ -4012,7 +4061,8 @@ export function isleriBirlestir(parcalar: readonly { satirlar: readonly IsSatiri
     // Sınırdan önce sıralanır: sınır aşılırsa düşen, en eski iştir.
     satirlar.push(...[...p.satirlar].sort(sonGelenOnce).slice(0, IS_KAYNAK_SINIRI).map((s) => isEylemleriniSuz(s, islemler)));
   }
-  satirlar.sort(sonGelenOnce);
+  // Fazla satırları bekleyen iş değil düzeltilecek kayıttır: hepsinin altında durur. Ötekilerde son gelen üsttedir.
+  satirlar.sort((a, b) => Number(a.tur === 'fazla') - Number(b.tur === 'fazla') || sonGelenOnce(a, b));
   return { satirlar, sayilar, okunamayanlar: IS_TURLERI.filter((t) => okunamayanlar.includes(t)) };
 }
 

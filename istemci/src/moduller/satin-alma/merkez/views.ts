@@ -1,3 +1,4 @@
+import { fazlaMetni } from "#paylasilan/fazla-miktari.ts";
 import type { SiparisFasonu, SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Award, ExcessLine, MalzemeOzelligi, Priority, PurchaseRequest, Quality, Quote, RequestItem, RequestStatus, Weights } from "./tipler.ts";
 import { CRIT, FLOW, OPEN, COMMITTED, PRIO, QUALITY, stLabel } from "./constants.ts";
@@ -425,7 +426,7 @@ export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSa
   const mk = takip.malKabuller ?? [];
   const fason = siparisTakibi(r.id, qid)?.fason ?? null;
   const kalite = `<dl class="sa-si-ozet" aria-label="Kalite özeti"><div><dt class="k">Giriş kalite kontrolü</dt><dd class="v">${o.gkkBekleyen > 0 ? `<span class="flag warn">GKK bekliyor</span>` : o.quality ? esc(QUALITY[o.quality]) : "–"}</dd><dd class="d">${o.gkkBekleyen > 0 ? `${o.gkkBekleyen} parti bekliyor` : "Kalite'de giriş kontrolüyle girilir"}</dd></div>
-    <div><dt class="k">Fazla teslim</dt><dd class="v">${o.excess.length ? o.excess.map((f) => `${esc(f.item)} +${numIn(f.qty)} ${esc(f.unit)}`).join(", ") : "yok"}</dd></div></dl>
+    <div><dt class="k">Fazla teslim</dt><dd class="v">${o.excess.length ? o.excess.map((f) => `${esc(f.item)}: ${esc(fazlaMetni(f.ozet))}`).join(", ") : "yok"}</dd></div></dl>
     <div class="row"><button class="btn" data-act="order-certs">Sertifikalar ve raporlar</button><span class="small muted">Sertifika ve rapor sipariş satırına bağlanır; belge Çizim Merkezi'nde saklanır.</span></div>`;
   const degisiklikler = r.siparisGecmisi?.[qid]?.degisiklikler ?? [];
   const hareketler: Hareket[] = [
@@ -827,7 +828,7 @@ export function logoBekletDugmeleri(orders: readonly Pick<OrderInfo, "logo">[]):
 }
 // TMI: teslim stokta mal kabul belgesiyle alınır, kalite GKK adımından gelir; satın almada yalnız görüntülenir (SAT-37, SAT-38).
 export function teslimBilgisiHTML(a: { deliveredDate?: string; quality?: Quality; gkkBekleyen?: number; expectedDate?: string }, orders: OrderInfo[], isSplit: boolean): string {
-  const fazla = (x: ExcessLine[]) => x.map(f => ` <span class="flag warn">fazla teslim: ${esc(f.item)} +${nfx.format(f.qty)} ${esc(f.unit)}</span>`).join("");
+  const fazla = (x: ExcessLine[]) => x.map(f => ` <span class="flag ${f.ozet.durum === "acik" ? "warn" : "mute"}">${esc(f.item)}: ${esc(fazlaMetni(f.ozet))}</span>`).join("");
   // 4046: karar eksikken kalite sonucu gösterilmez; bekleyen GKK satırı sayısı görünür.
   const kaliteHucresi = (kalite: Quality | "" | undefined, bekleyen: number) =>
     bekleyen > 0 ? `<span class="flag warn" data-gkk-bekliyor>GKK bekliyor</span> <span class="xs muted">${bekleyen} parti</span>` : kalite ? esc(QUALITY[kalite]) : "–";

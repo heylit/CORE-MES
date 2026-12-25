@@ -10,7 +10,7 @@ const isler = (gidecek: number) => islerCevabi.parse({
     aciklama: 'ORN-SA-000214 · ORN Isıl İşlem · 60 adet', durum: 'Gidecek', ton: 'bilgi', zaman: null, eylemler: [{ anahtar: 'fasona-gonder', kayitId: null }], birak: 'fason:77', etiket: null,
     emir: { id: 9, no: 'ORN-UE-0202', urun: 'ORN Mil 40', opNo: 20 },
   }],
-  sayilar: { mal_kabul: 0, sevk: 0, transfer: 0, istek: 0, teslim: 0, fason: gidecek === 0 ? 0 : 1, sayim: 0, uyari: 0, uretim: 0 }, okunamayanlar: [],
+  sayilar: { mal_kabul: 0, sevk: 0, transfer: 0, istek: 0, teslim: 0, fason: gidecek === 0 ? 0 : 1, sayim: 0, uyari: 0, uretim: 0, fazla: 0 }, okunamayanlar: [],
 });
 
 test('4708: 15 üretilmişken 10 yazılıp firma alır denince 10 çıkar, kalan 5 listede bekler; pencere taşmaz', async ({ page, ac }) => {

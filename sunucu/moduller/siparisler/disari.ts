@@ -32,6 +32,8 @@ export { takvimEmirCozucusuKaydet as takvimEmirCozucusu } from './bagli-emirler.
 export { bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, type BekleyenLogoBelgeleriOkuyucu } from './servis.ts';
 // 4324 D1: teslim performansının depo çıkışları (sevkiyat, emir satırı ve takvim bağıyla; kablolama.ts).
 export { teslimSevkiCozucusuKaydet as teslimSevkiCozucusu, type TeslimSevki } from './teslim-performansi.ts';
+// 4827: sipariş listesinin fazla süzgeci; hesabı sevkiyat verir (kablolama).
+export { fazlaliSiparisCozucusu } from './servis.ts';
 // 4001-7: RFQ'nun toplantıları toplantı modülünden; kablolama.ts kaydeder.
 export { rfqToplantiCozucusuKaydet as rfqToplantiCozucusu } from './rfq-toplantilari.ts';
 export type { KalemEmirCozucusu } from './bagli-emirler.ts';
@@ -40,6 +42,10 @@ export { kapanisEksigiCozucusuKaydet as kapanisEksigiCozucusu } from './bagli-em
 // 3429-3 F3: "Satın al" kalemine bağlı açık talepler (iptal reddi) ve satın almanın ön talep kaynağı.
 export { bagliTalepCozucusuKaydet as bagliTalepCozucusu } from './bagli-emirler.ts';
 export type { BagliTalepCozucusu } from './bagli-emirler.ts';
+// SIP-78 (4929): siparişin sevkleri (iptal reddi); sevkEngeli siparişin akışında aynı kuralı ekrana taşır.
+export { bagliSevkCozucusuKaydet as bagliSevkCozucusu } from './bagli-emirler.ts';
+export type { BagliSevkCozucusu } from './bagli-emirler.ts';
+export { acikSevkIsleri, sevkEngeli } from './kurallar.ts';
 export { satinAlinacakKalemler } from './servis.ts';
 export type { SatinAlinacakKalem } from './servis.ts';
 // 3429-3 F4: sevkiyatın emirsiz kalem adayları.

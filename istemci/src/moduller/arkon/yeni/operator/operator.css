@@ -1723,8 +1723,9 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 
 /* 3883 A3: geniş düzende sayaç kartı; üstte kadran ve iki yanında ikişer yatay tüp (solda Elde, Gelen; sağda Üretilen, Teslim), altında
    Teslim al / Teslim et; en altta tek satır sayım tuşları (İyi +1, Hatalı, Toplu giriş). Tüpün adı ve adedi tüpün içinde yatay yazar, dolgu
-   soldan dolar. Düzeltme tuşlu sayaçta (beş tuş, 1046 a) üç tuş sırası bu düzene sığmaz; orada önceki yan yana düzen ve dikey tüpler kalır. */
-.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--b-3); }
+   soldan dolar. Düzeltme tuşlu sayaçta (beş tuş, 1046 a) üç tuş sırası bu düzene sığmaz; orada önceki yan yana düzen ve dikey tüpler kalır.
+   Depo sayacında (data-depo) tüp yoktur ve kadran yüksekliğin tamamını alır: tuşlar alta inerse durum düğmelerinin arkasında kalıp basılamaz, bu yüzden yanda durur. */
+.tc-ay1-genis .tc-ay1-sahne > .tc-ay1-sayac:not([data-depo], :has(> .tc-ay1-tuslar > :nth-child(4))) { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--b-3); }
 @container (min-width: 701px) {
   .tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) {
     display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: var(--b-3); flex: none;
@@ -1734,10 +1735,10 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   justify-self: center; inline-size: min(100cqh - var(--dokunma) - var(--b-3) - var(--b-5), 100%, var(--kadran-encok));
   margin-block-end: var(--b-5);
 }
-.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar { align-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); inline-size: auto; }
-.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar > .tc-ay1-tus { flex-direction: row; min-block-size: var(--dokunma); }
-.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tc-ay1-genis .tc-ay1-sayac:not(:has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar:has(> :nth-child(3):last-child) > .tc-ay1-tus:last-child { grid-column: auto; }
+.tc-ay1-genis .tc-ay1-sayac:not([data-depo], :has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar { align-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); inline-size: auto; }
+.tc-ay1-genis .tc-ay1-sayac:not([data-depo], :has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar > .tc-ay1-tus { flex-direction: row; min-block-size: var(--dokunma); }
+.tc-ay1-genis .tc-ay1-sayac:not([data-depo], :has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tc-ay1-genis .tc-ay1-sayac:not([data-depo], :has(> .tc-ay1-tuslar > :nth-child(4))) > .tc-ay1-tuslar:has(> :nth-child(3):last-child) > .tc-ay1-tus:last-child { grid-column: auto; }
 /* Geniş düzende boş Şimdi yuvası yer tutmaz: işin bildirimleri üstteki panelde, sıradaki işi başlatmak alttaki ana düğmededir. */
 .tc-ay1-genis .tc-ay1-simdi:is([data-bos], :empty) { display: none; }
 

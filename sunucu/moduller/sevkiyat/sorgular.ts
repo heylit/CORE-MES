@@ -578,10 +578,15 @@ export async function bugun(db: Db): Promise<string> {
 // 4720: firma taşımasında (Firma alır) sevkiyat işi açılmaz; kalemi depo çıkışı kapatır ve o an teslim edilmiş sevktir.
 const FIRMA_ALDI = "(b.is_id IS NULL AND b.depo_zamani IS NOT NULL AND b.kaldirildi IS NULL AND b.yon = 'gidis')";
 const SEVK_TARIHI = "COALESCE(i.tarih, (b.depo_zamani AT TIME ZONE 'Europe/Istanbul')::date)::text";
-const SEVK_DURUMU = `CASE WHEN ${FIRMA_ALDI} THEN 'tamamlandi' ELSE i.durum END`;
-const SEVK_ZAMANI = `CASE WHEN ${FIRMA_ALDI} THEN b.depo_zamani ELSE i.durum_zamani END`;
+// 4934: siparişin gördüğü sevk ürünün hareketidir, işin planı değil. Depodan çıkan kalem, planı onaylanmasa da yoldadır; çıkmayan kalem işi yola
+// çıkmış görünse de planlıdır. Tek istisna otomatik düşmüş tetiksiz ürün kalemi: stoğunu plan onayı oynatır (islerinUrunSatirlari), durumu işinkidir.
+const ONAYLA_CIKAN = "(b.kaynak = 'urun' AND b.son_yazan_yer = 'otomatik' AND i.tetiklendi IS NULL AND b.depo_zamani IS NULL)";
+const CIKISLA_YOLDA = `(i.durum <> 'tamamlandi' AND ${ONAYLA_CIKAN} IS NOT TRUE)`;
+const SEVK_DURUMU = `CASE WHEN ${FIRMA_ALDI} THEN 'tamamlandi' WHEN ${CIKISLA_YOLDA} AND b.depo_zamani IS NOT NULL THEN 'yolda'
+  WHEN ${CIKISLA_YOLDA} AND i.durum = 'yolda' THEN 'planlandi' ELSE i.durum END`;
+const SEVK_ZAMANI = `CASE WHEN ${FIRMA_ALDI} THEN b.depo_zamani WHEN ${CIKISLA_YOLDA} THEN COALESCE(b.depo_zamani, i.durum_zamani) ELSE i.durum_zamani END`;
 
-// isDurumu: işin durumu; firmanın aldığı (işsiz, depodan çıkmış) kalemde 'tamamlandi', zamanı depo çıkışıdır.
+// isDurumu: kalemin sevk durumu (SEVK_DURUMU); firmanın aldığı (işsiz, depodan çıkmış) kalemde 'tamamlandi', zamanı depo çıkışıdır.
 export interface SevkDurumuSatiri {
   uretimEmriId: number; hazirZamani: string; kaldirildi: string | null; isId: number | null;
   isDurumu: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi' | null; isDurumZamani: string | null; isIptalEdildi: boolean;
@@ -750,6 +755,8 @@ export function depoCikislari(db: Db, satisSatirIdleri: readonly number[], emirI
 export interface SevkBagiSatiri { id: number; kaynak: string; satisSiparisSatiriId: number | null; satisTakvimId: number | null; uretimEmriId: number | null; adet: string | null }
 const SEVK_BAGI = `b.id, b.kaynak, b.satis_siparis_satiri_id AS "satisSiparisSatiriId", b.satis_takvim_id AS "satisTakvimId", b.uretim_emri_id AS "uretimEmriId",
   b.adet::text AS adet`;
+const SAYILAN_SEVK = `b.yon = 'gidis' AND b.kaldirildi IS NULL AND b.adet IS NOT NULL
+        AND ((i.id IS NOT NULL AND i.iptal_edildi IS NULL) OR (b.is_id IS NULL AND (b.depo_zamani IS NOT NULL OR (b.tasima = 'firma' AND b.serbest_zamani IS NOT NULL))))`;
 export function sevkBaglari(db: Db, idler: readonly number[]): Promise<SevkBagiSatiri[]> {
   if (idler.length === 0) return Promise.resolve([]);
   return db.sorgu<SevkBagiSatiri>(`SELECT ${SEVK_BAGI} FROM sevkiyat_bekleyen b WHERE b.id = ANY($1::int[]) ORDER BY b.id`, [[...new Set(idler)]]);
@@ -758,34 +765,45 @@ export function sayilanSevkBaglari(db: Db, satisSatirIdleri: readonly number[], 
   if (satisSatirIdleri.length === 0 && emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<SevkBagiSatiri>(
     `SELECT ${SEVK_BAGI} FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
-      WHERE b.yon = 'gidis' AND b.kaldirildi IS NULL AND b.adet IS NOT NULL
-        AND ((i.id IS NOT NULL AND i.iptal_edildi IS NULL) OR (b.is_id IS NULL AND (b.depo_zamani IS NOT NULL OR (b.tasima = 'firma' AND b.serbest_zamani IS NOT NULL))))
+      WHERE ${SAYILAN_SEVK}
         AND ((b.kaynak = 'siparis' AND b.satis_siparis_satiri_id = ANY($1::int[])) OR (b.kaynak = 'urun' AND b.uretim_emri_id = ANY($2::int[])))
       ORDER BY b.id`,
     [[...new Set(satisSatirIdleri)], [...new Set(emirIdleri)]],
   );
 }
+// 4827: sevke alınmış kalemlerin bağlandığı satış satırları ve emirler; "Fazla olanlar" süzgecinin adayları.
+export async function sayilanSevkKaynaklari(db: Db): Promise<{ satirIdleri: number[]; emirIdleri: number[] }> {
+  const l = await db.sorgu<{ satirId: number | null; emirId: number | null }>(
+    `SELECT DISTINCT CASE WHEN b.kaynak = 'siparis' THEN b.satis_siparis_satiri_id END AS "satirId", CASE WHEN b.kaynak = 'urun' THEN b.uretim_emri_id END AS "emirId"
+       FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id WHERE ${SAYILAN_SEVK} AND b.kaynak IN ('siparis', 'urun')`, [],
+  );
+  return { satirIdleri: l.flatMap((x) => (x.satirId === null ? [] : [x.satirId])), emirIdleri: l.flatMap((x) => (x.emirId === null ? [] : [x.emirId])) };
+}
 // 4819: satış satırlarının fazla sevk onayları; yalnız eklenir.
-export interface FazlaOnayiSatiri { satirId: number; takvimId: number | null; siparisAdedi: string; fazla: string; kapsanan: number[] }
+export interface FazlaOnayiSatiri {
+  satirId: number; takvimId: number | null; siparisAdedi: string; fazla: string; kapsanan: number[]; kisiId: number; zaman: string; aciklama: string | null;
+}
 export function fazlaOnaylari(db: Db, satirIdleri: readonly number[]): Promise<FazlaOnayiSatiri[]> {
   return db.sorgu<FazlaOnayiSatiri>(
-    `SELECT satis_siparis_satiri_id AS "satirId", satis_takvim_id AS "takvimId", siparis_adedi::text AS "siparisAdedi", fazla_adet::text AS fazla, kapsanan_kalemler AS kapsanan
+    `SELECT satis_siparis_satiri_id AS "satirId", satis_takvim_id AS "takvimId", siparis_adedi::text AS "siparisAdedi", fazla_adet::text AS fazla, kapsanan_kalemler AS kapsanan,
+            kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman, aciklama
        FROM sevkiyat_fazla_onayi WHERE satis_siparis_satiri_id = ANY($1::int[]) ORDER BY id`, [[...new Set(satirIdleri)]],
   );
 }
 export function fazlaOnayiEkle(db: Db, o: {
   bekleyenId: number; satirId: number; takvimId: number | null; siparis: number; onceki: number; simdiki: number; fazla: number; kapsanan: readonly number[]; kisiId: number;
+  aciklama?: string | null;
 }): Promise<unknown> {
   return db.sorgu(
-    `INSERT INTO sevkiyat_fazla_onayi (bekleyen_id, satis_siparis_satiri_id, satis_takvim_id, siparis_adedi, onceki_adet, simdiki_adet, fazla_adet, kapsanan_kalemler, kisi_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::int[], $9)`,
-    [o.bekleyenId, o.satirId, o.takvimId, o.siparis, o.onceki, o.simdiki, o.fazla, [...o.kapsanan], o.kisiId],
+    `INSERT INTO sevkiyat_fazla_onayi (bekleyen_id, satis_siparis_satiri_id, satis_takvim_id, siparis_adedi, onceki_adet, simdiki_adet, fazla_adet, kapsanan_kalemler, kisi_id, aciklama)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::int[], $9, $10)`,
+    [o.bekleyenId, o.satirId, o.takvimId, o.siparis, o.onceki, o.simdiki, o.fazla, [...o.kapsanan], o.kisiId, o.aciklama ?? null],
   );
 }
-export function kalemlerinFazlaOnaylari(db: Db, idler: readonly number[]): Promise<{ bekleyenId: number; fazla: string; siparisAdedi: string; kisiId: number; zaman: string }[]> {
+export function kalemlerinFazlaOnaylari(db: Db, idler: readonly number[]): Promise<{ bekleyenId: number; fazla: string; siparisAdedi: string; kisiId: number; zaman: string; aciklama: string | null }[]> {
   if (idler.length === 0) return Promise.resolve([]);
   return db.sorgu(
-    `SELECT bekleyen_id AS "bekleyenId", fazla_adet::text AS fazla, siparis_adedi::text AS "siparisAdedi", kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman
+    `SELECT bekleyen_id AS "bekleyenId", fazla_adet::text AS fazla, siparis_adedi::text AS "siparisAdedi", kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman, aciklama
        FROM sevkiyat_fazla_onayi WHERE bekleyen_id = ANY($1::int[]) ORDER BY id`, [[...new Set(idler)]],
   );
 }

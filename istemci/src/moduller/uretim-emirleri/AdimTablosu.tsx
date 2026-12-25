@@ -1,13 +1,15 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { HazirlikMaddesi, IsEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Dugme, DurumKutusu, Menu, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, FazlaRozeti, GidisFazlasi, Menu, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { ADIM_DURUMU_YAZ, STATU } from './adim-durumu.ts';
 import {
   OBEK, OBEKLER, ACIK, elleDegeri, erisilebilirAd, gecerliStatu, maddeGorunumu as cipGorunumu, type Adim, type Obek,
 } from './adim-tablosu.ts';
+import { anahtarlar } from './anahtarlar.ts';
 import { AdimAcilimi } from './AdimAcilimi.tsx';
 import { useAdimSatirEki, type AdimSatirBilgisi } from './AdimSatiri.tsx';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
@@ -66,6 +68,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
   const [adres] = useSearchParams();
   const kimlik = useId();
   const mg = maddeGorunumu(useHazirlikMaddeleri().data?.maddeler);
+  const istemci = useQueryClient();
   const [filtre, filtreYaz] = useState<Obek | null>(null);
   const [kip, kipYaz] = useState(false);
   // Açık satırlar op numarasıyla; değer çipe basılan madde (odak). Adres `op` ile bir satır açık gelir (Arkon özeti buraya gider).
@@ -194,6 +197,9 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
         {/* 1787c ve K21 a: ilk parça kararı bekleyen sayım ve eksik alt parça adımın yanında görünür; alt parça engel değil uyarıdır. */}
         {/* 4695 D5: uyarı adımın yanında da yazar; Bekleyen sütunu geniş tabloda kaydırınca görünür. */}
         {is?.girenAsimi ? girenAsimiRozeti(is.girenAsimi) : null}
+        {/* 4827: fasona gönderilebilenden fazla giden ve siparişten fazla dönen parça adımın kendisinde de görünür. */}
+        {is?.fason?.gidisFazlasi ? <GidisFazlasi g={is.fason.gidisFazlasi} /> : null}
+        {is?.fason?.donusFazlasi ? <FazlaRozeti ozet={is.fason.donusFazlasi} hedef={{ isEmriId: is.id, adim: 'evet' }} ad={`OP ${String(opNo)}`} degisti={() => { void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); }} /> : null}
         {is?.kararBekliyor ? <small className="tc-at-alt">Karar bekleyen {is.kararBekliyor}</small> : null}
         {/* 4366 a: önceki adımın beklemesi sürüyorsa bitişi; adım bitmeden başlatma terminal kuralıyla sorulur. */}
         {is?.beklemeBitisi ? <Rozet ton="bilgi" gorunum="cizgi"><Simge ad="clock" boyut="k" />{`Bekleme bitişi ${zamanMetni(is.beklemeBitisi)}`}</Rozet> : null}

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { fazlaMetni } from '#paylasilan/fazla-miktari.ts';
 import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
 import type { KayitKaynagi, LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { BilgiListesi, type BilgiSatiri, Dugme, DurumKutusu, KaynakSuzgeci, Pencere, KilitliSutunNotu, kaynakMi, kaynakSutunu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Simge, Tablo, YETKI_ADI, type RozetTonu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
@@ -18,6 +19,7 @@ import { GRUP_LOGO_NOTU, siparisGrubuNedeni } from '../merkez/siparis-grubu.ts';
 import { faturaOzeti, iptalFaturaOzeti, irsaliyeOzeti, logoOzetleriniOku, type LogoOzetiOkumasi } from '../merkez/logo-ozeti.ts';
 import { siparisAc, toast } from '../merkez/ui.ts';
 import { CizimSayisi } from './KalemOzeti.tsx';
+import { IadeBekliyor, iadeBekleyenMetni, KalemFazlasi, SiparisFazlasi } from './SiparisFazlasi.tsx';
 import { siparisKalemBilgileri, type KalemBilgisi } from './SatirAyrintisi.tsx';
 import { SiparisGrubuKarti } from './SiparisGrubuKarti.tsx';
 import { dayDiff, fiyatKilitli, fmtDate, money, nfx, norm, todayStr } from '../merkez/util.ts';
@@ -25,7 +27,7 @@ import { islemSutunu } from './islem-sutunu.tsx';
 import { saSirala, useSaIzgara } from './izgara.tsx';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { S, backend, settings, yenile } from '../merkez/store.ts';
-import { awardOrders, orderDue, payText, siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
+import { awardOrders, iadeliBekleme, orderDue, payText, siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
 import { siparisEmriAyari, siparisEmriGirdisi, siparisEmriHTML } from '../merkez/siparis-emri.ts';
 import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
@@ -39,7 +41,7 @@ import { SEBEP_SIMGESI, SIPARIS_SEBEBI_ADI } from '../talep/TalepListesi.tsx';
 
 // Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca siparişin kendi sayfası açılır (4453), geri tuşu buraya döner.
 // Veri merkezin açılış verisidir (ayrı uç yok); tanımlar iş kutusuyla aynı (2425).
-type Bolum = 'onaylandi' | 'degerlendirme' | 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'fasonda' | 'tamam' | 'hepsi' | LogoBolumu;
+type Bolum = 'onaylandi' | 'degerlendirme' | 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'fasonda' | 'fazla' | 'tamam' | 'hepsi' | LogoBolumu;
 // 4763: Logo'dan eksik gelenlerin seçenekleri; yalnız karşılığı varken (ya da seçiliyken) çizilir.
 type LogoBolumu = 'logo-eksik' | 'logo-oneri' | 'logo-cift' | 'logo-gecmis';
 const LOGO_BOLUMLERI: readonly (readonly [LogoBolumu, string])[] = [
@@ -58,6 +60,8 @@ const BOLUMLER: readonly [Bolum, string, (s: SiparisSatiri) => boolean][] = [
   ['hafta', 'Bu hafta gelecek', (s) => s.buHafta],
   // 4708: parçası şu an fason firmada olan sipariş.
   ['fasonda', 'Fasonda', (s) => (s.fason?.firmada ?? 0) > 0],
+  // 4827: siparişten fazla gelen; hata çoğunlukla teslimi kapanmış siparişte olduğundan tamamlananları da getirir.
+  ['fazla', 'Fazla olanlar', (s) => s.fazlalar.some((f) => f.ozet.durum !== 'karsilastirilamadi')],
   // 3384 a: süzgeci Logo özetiyle aşağıda kurulur; seçenek yalnız irsaliye okuması açık ve özeti görebilene çıkar.
   ['logo-fark', "Logo'da fark", () => false],
   ['tamam', 'Tamamlanan', (s) => !!s.teslim],
@@ -72,7 +76,10 @@ type ListeSatiri = CoreSatiri | LogoSatiri;
 const kalemMiktari = (k: KalemBilgisi, x: number | null) => (x === null ? '–' : `${nfx.format(x)} ${k.birim}`.trim());
 const fasonAdedi = (s: SiparisSatiri, alan: 'giden' | 'donen') => (s.fason === null ? null
   : <span {...(s.fason.ortak ? { title: 'Adımın toplamı; bu adımın birden çok siparişi var.' } : {})}>{nfm.format(s.fason[alan])}</span>);
-const kalemGecikmesi = (k: KalemBilgisi, bugun: string) => (k.termin && k.termin < bugun && (k.gelen ?? 0) < (k.miktar ?? 0) ? dayDiff(k.termin, bugun) : null);
+const kalemGecikmesi = (k: KalemBilgisi, bugun: string) => {
+  const gun = iadeliBekleme(k.termin, k.iadeBekleme);
+  return gun && gun < bugun && (k.gelen ?? 0) < (k.miktar ?? 0) ? dayDiff(gun, bugun) : null;
+};
 // 3798: Görünüm menüsünden gruplama; varsayılan Yok.
 const GRUPLAR: TabloGrupSecenegi<ListeSatiri>[] = [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', yol: (s) => [logoSatiriMi(s) ? logoFirmaAdi(s) : s.tedarikci] },
@@ -105,8 +112,9 @@ function grupLogoDurumu(s: SiparisSatiri): [RozetTonu, string, string] | null {
   return [LOGO_DURUM_TONU.sirada, LOGO_DURUM_ADI.sirada, `${s.grup.no} grubuyla`];
 }
 // 2449 kalıbı: üstte gelen / sipariş, altta kalan; tek kalemde miktarla, çok kalemde kalem sayısıyla.
-const gelenUst = (s: SiparisSatiri) => (s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${s.gelenKalem} / ${s.kalem} kalem`);
-const kalanSayi = (s: SiparisSatiri) => (s.tek ? Math.max(0, s.tek.miktar - s.tek.gelen) : s.kalem - s.gelenKalem);
+const gelenYaz = (n: number | null) => (n === null ? '—' : nfm.format(n));
+const gelenUst = (s: SiparisSatiri) => (s.tek ? `${gelenYaz(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${s.gelenKalem} / ${s.kalem} kalem`);
+const kalanSayi = (s: SiparisSatiri) => (s.teslim ? 0 : s.tek ? Math.max(0, s.tek.miktar - (s.tek.gelen ?? 0)) : s.kalem - s.gelenKalem);
 const gelenMetni = (s: SiparisSatiri) => `${gelenUst(s)}, ${nfm.format(kalanSayi(s))} kalan`;
 // 3384 a: Logo rozetinin altında Logo'daki irsaliye ve fatura özeti; okunmayan taraf yazılmaz.
 function LogoOzeti({ o, okuma }: { o: SiparisLogoOzeti | undefined; okuma: LogoOzetiOkumasi | undefined }) {
@@ -162,7 +170,7 @@ const SIRA_DEGERI: Record<string, (s: SiparisSatiri) => SiraDegeri> = {
   // Termin: bu hafta gelecek sipariş 0 gün gecikmiş sayılır, gecikmeyenle karışmaz.
   gecikme: (s) => s.gecikme ?? (!s.teslim && s.buHafta ? 0 : null),
   // Birimler farklıdır (adet, kg, kalem); sıra gelenin siparişe oranıdır.
-  gelen: (s) => (s.tek ? (s.tek.miktar > 0 ? s.tek.gelen / s.tek.miktar : null) : s.kalem ? s.gelenKalem / s.kalem : null),
+  gelen: (s) => (s.tek ? (s.tek.miktar > 0 && s.tek.gelen !== null ? s.tek.gelen / s.tek.miktar : null) : s.kalem ? s.gelenKalem / s.kalem : null),
   kalan: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? null : kalanSayi(s)),
   logo: (s) => logoDurumu(s)?.[1],
   tutar: (s) => s.tutar, beklenen: (s) => s.termin, tarih: (s) => s.siparisTarihi,
@@ -266,7 +274,7 @@ function SiparisListesi() {
   const ozet = (s: SiparisSatiri): SiparisLogoOzeti | undefined => ozetler.data?.siparisler.get(s.orderNo);
   const logoFarkli = (s: SiparisSatiri) => (ozet(s)?.farkliKalem ?? 0) > 0 && okuma?.irsaliye === true;
   const farkSekmesi = okuma?.irsaliye === true;
-  const bolumler = BOLUMLER.filter(([k]) => (k !== 'logo-fark' || farkSekmesi) && (k !== 'fasonda' || hepsi.some((s) => s.fason !== null)))
+  const bolumler = BOLUMLER.filter(([k]) => (k !== 'logo-fark' || farkSekmesi) && (k !== 'fasonda' || hepsi.some((s) => s.fason !== null)) && (k !== 'fazla' || hepsi.some(BOLUMLER.find(([x]) => x === 'fazla')![2])))
     .map(([k, l, f]): (typeof BOLUMLER)[number] => (k === 'logo-fark' ? [k, l, logoFarkli] : [k, l, f]));
   const uyar = (bolumler.find(([k]) => k === bolum) ?? bolumler[0]!)[2];
   const bolumunSatirlari = (b: Bolum, suz: (s: SiparisSatiri) => boolean): ListeSatiri[] => {
@@ -300,14 +308,19 @@ function SiparisListesi() {
       hucre: (s) => (s.siparisTarihi ? fmtDate(s.siparisTarihi) : null) },
     {
       anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true,
-      csv: (s) => [s.degerlendirme?.bekliyor ? 'Değerlendirme bekliyor' : s.onaylandi ? 'Onaylandı' : s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : 'Bekleniyor', puanMetni(s)].filter(Boolean).join(' · '),
+      csv: (s) => [s.degerlendirme?.bekliyor ? 'Değerlendirme bekliyor' : s.onaylandi ? 'Onaylandı' : s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : 'Bekleniyor', s.iadeler.length > 0 ? iadeBekleyenMetni(s.iadeler) : '', puanMetni(s)].filter(Boolean).join(' · '),
       hucre: (s) => (s.degerlendirme?.bekliyor ? <span className="sa-sd-durum"><Rozet ton="uyari">Değerlendirme bekliyor</Rozet></span> : (
         <span className="sa-sp-nowrap">
           {s.onaylandi ? <Rozet ton="bilgi">Onaylandı</Rozet> : s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : kismi(s) ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif" gorunum="cizgi">Bekleniyor</Rozet>}
+          {s.iadeler.length > 0 && <>{' '}<IadeBekliyor iadeler={s.iadeler} /></>}
           {s.degerlendirme?.kayit ? <>{' '}<Rozet ton="bilgi" gorunum="cizgi">{puanMetni(s)}</Rozet></> : null}
         </span>
       )),
     },
+    // 4827: durumun yanında kendi sütunu; yalnız listede fazla gelen sipariş varken çizilir.
+    { anahtar: 'fazla', baslik: 'Fazla', sirala: true, kirilmaz: true, kartta: true, bossaGizle: true, csv: (s) => s.fazlalar.map((f) => `${f.item}: ${fazlaMetni(f.ozet)}`).join('; '),
+      suzgecMetni: (s) => (s.fazlalar.length === 0 ? null : s.fazlalar.some((f) => f.ozet.durum === 'acik') ? 'Fazla' : s.fazlalar.some((f) => f.ozet.durum === 'kabul') ? 'Fazla, kabul edildi' : 'Karşılaştırılamadı'),
+      hucre: (s) => (s.fazlalar.length === 0 ? null : <SiparisFazlasi fazlalar={s.fazlalar} />) },
     // 4661 a madde 8: kayıtlı olmayan firmaya verilmiş (kart öncesi) sipariş rozetle görünür; "Firmaya bağla" İşlem sütunundadır.
     { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, kes: true, csv: (s) => (s.supplierId ? s.tedarikci : `${s.tedarikci} (firma kayıtlı değil)`),
       hucre: (s) => (s.supplierId ? <b>{s.tedarikci}</b> : <span className="sa-ekran-govde sa-sp-kayitsiz"><b>{s.tedarikci}</b><span><Rozet ton="uyari" gorunum="cizgi">Firma kayıtlı değil</Rozet></span></span>) },
@@ -328,7 +341,7 @@ function SiparisListesi() {
     },
     {
       anahtar: 'gelen', baslik: 'Gelen / sipariş', sirala: true, hizala: 'sag', kirilmaz: true, kartta: true, csv: (s) => `${gelenMetni(s)} / ${miktarMetni(s)}`,
-      hucre: (s) => (!s.tek && !s.kalem ? null : s.onaylandi ? miktarMetni(s) : s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${String(s.gelenKalem)} / ${String(s.kalem)} kalem`),
+      hucre: (s) => (!s.tek && !s.kalem ? null : s.onaylandi ? miktarMetni(s) : s.tek ? `${gelenYaz(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${String(s.gelenKalem)} / ${String(s.kalem)} kalem`),
     },
     { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, hucre: (s) => money(s.tutar, 'TRY', 0), csv: (s) => s.tutar ?? '' },
     {
@@ -379,11 +392,12 @@ function SiparisListesi() {
   // Kalem satırında yalnız kaleme ait hücreler dolar; ötekiler boş kalır (tire değil: siparişin değeri üstteki satırdadır).
   const kalemHucresi: Record<string, (k: KalemBilgisi) => ReactNode> = {
     no: (k) => <span className="sa-sp-kalem-no">{`${String(k.sira)}. kalem`}</span>,
-    durum: (k) => (k.miktar !== null && (k.gelen ?? 0) >= k.miktar ? <Rozet ton="tamam">Geldi</Rozet> : (k.gelen ?? 0) > 0 ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : null),
+    durum: (k) => (k.miktar !== null && (k.gelen ?? 0) >= k.miktar ? <Rozet ton="tamam">Geldi</Rozet> : k.iade !== null ? <IadeBekliyor iadeler={[k.iade]} /> : (k.gelen ?? 0) > 0 ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : null),
+    fazla: (k) => (k.fazla === null ? null : <KalemFazlasi f={k.fazla} />),
     konu: (k) => k.ad,
     beklenen: (k) => (k.termin ? fmtDate(k.termin) : null),
     gecikme: (k) => { const g = kalemGecikmesi(k, bugun); return g !== null ? <Rozet ton="hata">{`${String(g)} gün gecikti`}</Rozet> : null; },
-    gelen: (k) => `${nfx.format(k.gelen ?? 0)} / ${kalemMiktari(k, k.miktar)}`,
+    gelen: (k) => `${k.gelen === null ? '—' : nfx.format(k.gelen)} / ${kalemMiktari(k, k.miktar)}`,
     tutar: (k) => (k.fiyat !== null && k.miktar !== null ? money(k.fiyat * k.miktar, k.para) : null),
     kalan: (k) => (k.miktar === null ? null : kalemMiktari(k, Math.max(0, k.miktar - (k.gelen ?? 0)))),
   };

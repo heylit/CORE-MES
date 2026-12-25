@@ -140,6 +140,8 @@ describe('akis satış siparişi akışı (gerçek PostgreSQL)', () => {
       await o().sahip.sorgu("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet, is_id, ust_bekleyen_id) VALUES ('urun', 'gidis', $1, $2, $3, $4)",
         [emirId, adet, isId, kok?.id ?? null]);
     }
+    // Eski yol: stoğunu işin durumu oynatan otomatik kalem; depo çıkışlı yol firma-alir-sevk.test.ts'tedir.
+    await o().sahip.sorgu("UPDATE sevkiyat_bekleyen SET son_yazan_yer = 'otomatik', son_yazan_zamani = now() WHERE is_id = $1", [isId]);
     await o().sahip.sorgu('UPDATE sevkiyat_isi SET durum = $2, durum_zamani = now() WHERE id = $1', [isId, durum]);
     return isId;
   }
@@ -209,7 +211,7 @@ describe('akis satış siparişi akışı (gerçek PostgreSQL)', () => {
     assert.deepEqual([a.asama, a.kalemler[0]?.sevkEdilen, a.kalemler[0]?.yolda], ['kismi-sevk', 3, 1]);
     const l = await istek('mudur', 'GET', `/akis/siparis-asamalari?idler=${String(s.id)}`);
     assert.deepEqual(siparisAsamalariCevabi.parse(l.govde).asamalar[0]?.kalemler, [
-      { satirId: s.satirlar[0], sevkEdilen: 3, yolda: 1 }, { satirId: s.satirlar[1], sevkEdilen: null, yolda: 0 },
+      { satirId: s.satirlar[0], sevkEdilen: 3, yolda: 1, fazla: null }, { satirId: s.satirlar[1], sevkEdilen: null, yolda: 0, fazla: null },
     ], '4457 D4a: listedeki kalem sevki akışla aynı; ticari mal kaleminin sevki ölçülmez, sıfır yazılmaz');
     await o().sahip.sorgu("UPDATE sevkiyat_isi SET durum = 'tamamlandi' WHERE id = $1", [yolda]);
 
@@ -329,7 +331,7 @@ describe('akis satış siparişi akışı (gerçek PostgreSQL)', () => {
     assert.equal((await istek('mudur', 'GET', '/akis/siparisler/999999')).durum, 404);
     const l = await istek('mudur', 'GET', `/akis/siparis-asamalari?idler=${String(s.id)},999999`);
     assert.equal(l.durum, 200, JSON.stringify(l.govde));
-    assert.deepEqual(siparisAsamalariCevabi.parse(l.govde).asamalar, [{ siparisId: s.id, asama: 'emir-bekliyor', terminRiski: null, kalemler: [{ satirId: s.satirlar[0], sevkEdilen: 0, yolda: 0 }] }]);
+    assert.deepEqual(siparisAsamalariCevabi.parse(l.govde).asamalar, [{ siparisId: s.id, asama: 'emir-bekliyor', terminRiski: null, kalemler: [{ satirId: s.satirlar[0], sevkEdilen: 0, yolda: 0, fazla: null }] }]);
     assert.equal((await istek('mudur', 'GET', '/akis/siparis-asamalari?idler=abc')).durum, 400);
   });
 });

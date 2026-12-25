@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MalKabulSatirlariCevabi } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
 import type { AcikSiparisSatiri, AcikSiparisSatirlariCevabi, FasonIsleriCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, KodOkuyucu, Simge } from '../../ortak/arayuz/index.ts';
+import { FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiSonucu, fasonFazlasiniOnayla, Dugme, KodOkuyucu, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useGonderimKilidi } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -23,7 +23,7 @@ export interface KabulIsi {
   tur: 'fason' | 'satin-alma';
   // Fason işi (firmadaki parça); bulunamazsa null. Satın almada hep null.
   fason: FasonIsi | null;
-  // Sayılabilecek en çok adet: fasonda firmada kalan, satın almada null (kabul okutmayla, birimiyle yapılır).
+  // Beklenen adet: fasonda firmada kalan (fazlası sayılır, Bitir'de sorulur), satın almada null (kabul okutmayla, birimiyle yapılır).
   hedef: number | null;
 }
 
@@ -63,7 +63,8 @@ export const kabulKalani = (is: KabulIsi): string => birimliMiktar(is.satir.kala
 
 // Bitir'deki onay: dönen kart, kabul ve firmada kalan; yazınca parça karantinaya girer ve GKK'ya düşer. Mal kabulde ret yoktur:
 // uygunsuzluk GKK'nin kararıdır. "Malzeme dönmedi" ikinci dokunuşla hizmet teslimi yazar.
-export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; kabul: number; vazgec: () => void; yazildi: (ileti: string) => void }) {
+// acikKaldi: girilenin bir kısmı stokta firmada görünmediği için işlenmedi; iş firmada açık kalır, terminal onu bitmiş göstermez.
+export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; kabul: number; vazgec: () => void; yazildi: (ileti: string, acikKaldi: boolean) => void }) {
   const istemci = useQueryClient();
   const kilitli = useGonderimKilidi();
   const [donmedi, donmediYaz] = useState(false);
@@ -73,9 +74,12 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
     mutationFn: (g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g),
     onSuccess: (c, g) => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
-      yazildi(g.satirlar[0] && 'fasonIsi' in g.satirlar[0] ? [`${String(kabul)} adet karantinaya girdi (${c.belge.no}); GKK kuyruğunda.`, ...(c.uyarilar ?? [])].join(' ') : `Hizmet teslimi yazıldı (${c.belge.no}); stok değişmedi.`);
+      yazildi(g.satirlar[0] && 'fasonIsi' in g.satirlar[0]
+        ? [`${String(c.fasonFazlalari?.[0]?.islenecek ?? kabul)} adet karantinaya girdi (${c.belge.no}); GKK kuyruğunda.`, fasonFazlasiSonucu(c.fasonFazlalari), ...(c.uyarilar ?? [])].filter(Boolean).join(' ')
+        : `Hizmet teslimi yazıldı (${c.belge.no}); stok değişmedi.`, (c.fasonFazlalari ?? []).some((k) => k.tasinmamis > 0));
     },
   });
+  const fazlalar = fasonFazlasiBilgisi(yaz.error);
   const f = is.fason;
   const kalan = is.hedef ?? 0;
   const kartAdi = f ? [f.donenKart.kod, f.donenKart.ad].filter(Boolean).join(' · ') : '—';
@@ -95,19 +99,21 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
       {f && <IslenenBlogu s={eslesme} />}
       {f && <EslesmeDurumu s={eslesme} degistir={(d) => { if (d.farkliOnay !== undefined) onayliKartYaz(d.farkliOnay); }} donen={kartAdi} />}
       {!f ? <p className="tc-stok-not tc-stok-uyari-yazi" role="alert">Bu işin firmada parçası bulunamadı; yalnız "Malzeme dönmedi" yazılabilir.</p> : null}
-      {kabul > kalan && f ? <p className="tc-stok-fd-uyari" role="alert"><Simge ad="alert" />Firmada {kalan} adet var; en çok {kalan} kabul edilir.</p> : null}
+      {kabul > kalan && f ? <p className="tc-stok-fd-uyari" role="status"><Simge ad="alert" />Firmada {kalan} adet görünüyor, {kabul} saydınız; yazmadan önce sorulur.</p> : null}
       {onaysiz ? <p id="tc-kabul-neden" className="tc-stok-fd-uyari" role="status"><Simge ad="alert" />Dönen kart {kartAdi} farklı; kabul için onay bekleniyor.</p> : null}
-      {yaz.isError && !asimlar ? <p className="tc-stok-fd-uyari" role="alert"><Simge ad="alert" />{hataMetni(yaz.error)}</p> : null}
+      {yaz.isError && !asimlar && fazlalar === null ? <p className="tc-stok-fd-uyari" role="alert"><Simge ad="alert" />{hataMetni(yaz.error)}</p> : null}
       <div className="tc-stok-fd-alt">
         <Dugme onClick={vazgec} disabled={yaz.isPending}>Vazgeç</Dugme>
         <Dugme disabled={yaz.isPending} onClick={() => { if (!donmedi) { donmediYaz(true); return; } gonder(fasonDonusGovdesi(is.satir, 'donmedi', null, '')); }}>
           {donmedi ? 'Emin misiniz? Tekrar dokunun' : 'Malzeme dönmedi'}
         </Dugme>
-        <Dugme tur="birincil" boyut="ana" simge="check" yukleniyor={yaz.isPending} disabled={!f || kabul <= 0 || kabul > kalan || yaz.isPending || onaysiz} {...(onaysiz ? { 'aria-describedby': 'tc-kabul-neden' } : {})}
+        <Dugme tur="birincil" boyut="ana" simge="check" yukleniyor={yaz.isPending} disabled={!f || kabul <= 0 || yaz.isPending || onaysiz} {...(onaysiz ? { 'aria-describedby': 'tc-kabul-neden' } : {})}
           onClick={() => gonder(fasonDonusGovdesi(is.satir, 'dondu', f, String(kabul), eslesme.farkliOnay !== '' && eslesme.farkliOnay === eslesme.kart))}>Kabulü yaz</Dugme>
       </div>
       <KabulAsimiPenceresi asimlar={asimlar} yukleniyor={yaz.isPending} vazgec={() => yaz.reset()}
         onayla={(asimOnayi) => { if (yaz.variables) gonder({ ...yaz.variables, asimOnayi }); }} />
+      <FasonFazlasiPenceresi kalemler={fazlalar} yukleniyor={yaz.isPending} vazgec={() => yaz.reset()}
+        onayla={() => { if (fazlalar && yaz.variables) gonder(fasonFazlasiniOnayla(yaz.variables, fazlalar)); }} />
     </div>
   );
 }

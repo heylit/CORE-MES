@@ -123,7 +123,7 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     const id = await kontrolSatiri(belge.no);
     await tamam(c.yonetici, 'POST', `/kalite-merkezi/giris/${String(id)}/gkk`, { kabul: '40', hatali: '10' });
     assert.equal(await istenen(ham), 10, 'hatalı 10 geri istenir');
-    await tamam(c.yonetici, 'POST', `/kalite-merkezi/giris/${String(id)}/karar`, { karar: 'red', ncrKimlik: `ncr_${randomUUID().slice(0, 8)}`, ciddiyet: 'Minör', not: 'ORN' });
+    await tamam(c.yonetici, 'POST', `/kalite-merkezi/giris/${String(id)}/karar`, { karar: 'red', ncrKimlik: `ncr_${randomUUID().slice(0, 8)}`, ciddiyet: 'Minör', not: 'ORN', yenisiBeklenir: false });
     assert.equal(await istenen(ham), 10, 'iade ihtiyacı iki kez saymaz');
   });
 
@@ -275,7 +275,7 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     assert.equal(await istenen(ham), 10);
     await siparisVer(ham, '10');
     assert.equal(await istenen(ham), null, 'ikinci sipariş yolda');
-    await tamam(c.yonetici, 'POST', `/kalite-merkezi/giris/${String(id)}/karar`, { karar: 'red', ncrKimlik: `ncr_${randomUUID().slice(0, 8)}`, ciddiyet: 'Minör', not: 'ORN' });
+    await tamam(c.yonetici, 'POST', `/kalite-merkezi/giris/${String(id)}/karar`, { karar: 'red', ncrKimlik: `ncr_${randomUUID().slice(0, 8)}`, ciddiyet: 'Minör', not: 'ORN', yenisiBeklenir: false });
     assert.equal(await istenen(ham), null, 'iade');
 
     const ham2 = await ihtiyac();

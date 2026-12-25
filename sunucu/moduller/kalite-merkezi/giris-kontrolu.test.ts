@@ -176,7 +176,7 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     assert.equal(sartsiz.statusCode, 400, sartsiz.body);
     assert.equal(sartsiz.json().alan, 'not');
 
-    const r = await karar(k.malKabulSatirId, { karar: 'red', not: 'ölçü dışı' });
+    const r = await karar(k.malKabulSatirId, { karar: 'red', not: 'ölçü dışı', yenisiBeklenir: true });
     assert.equal(r.statusCode, 200, r.body);
     const c = kmGirisCevabi.parse(r.json()).kayit;
     assert.deepEqual([c.durum, c.karar, c.ncrNo], ['kapandi', 'red', `NCR-GKK-${k.malKabulSatirId}`]);
@@ -194,7 +194,7 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     const nolar = [];
     for (const n of [1, 2]) {
       const k = await kabulEt(await kart('hammadde'), '2');
-      const karar = { karar: 'red', ncrKimlik: `ncr-sira-${n}`, ciddiyet: 'Minör', not: 'çatlak' };
+      const karar = { karar: 'red', ncrKimlik: `ncr-sira-${n}`, ciddiyet: 'Minör', not: 'çatlak', yenisiBeklenir: true };
       const r = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${k.malKabulSatirId}/gkk`, { kabul: '0', hatali: '2', karar });
       assert.equal(r.statusCode, 200, r.body);
       const no = (r.json() as { kayit: { ncrNo: string } }).kayit.ncrNo;
@@ -325,7 +325,7 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
         WHERE kaynak = 'kalite-merkezi' AND tur = 'lot' ORDER BY anahtar`);
     const gkk = (id: number, kabul: string, hatali: string) => istek('kaliteci', 'POST', `/kalite-merkezi/giris/${id}/gkk`, { kabul, hatali });
     const karar = (id: number, k: string) => istek('kaliteci', 'POST', `/kalite-merkezi/giris/${id}/karar`, {
-      karar: k, ncrKimlik: `ncr-karne-${id}`, ncrNo: `NCR-KRN-${id}`, ciddiyet: 'Minör', not: 'deneme şartı',
+      karar: k, ncrKimlik: `ncr-karne-${id}`, ncrNo: `NCR-KRN-${id}`, ciddiyet: 'Minör', not: 'deneme şartı', ...(k === 'red' ? { yenisiBeklenir: true } : {}),
     });
     const anahtarlar = async () => (await olaylar()).map((x) => [x.anahtar, x.karar]);
 
@@ -409,7 +409,7 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
       { ad: 'Sertlik', istenen: '28-32 HRC', olculen: '30', alt: null, ust: null, sonuc: 'uygun' },
     ] });
     kontrol.bolumler[1]!.maddeler[0]!.sonuc = 'uygun_degil';
-    const karar = { karar: 'red', ncrKimlik: `ncr-gkk-${hm.malKabulSatirId}`, ncrNo: `NCR-GKK-${hm.malKabulSatirId}`, ciddiyet: 'Majör', not: 'Çap dışı' };
+    const karar = { karar: 'red', ncrKimlik: `ncr-gkk-${hm.malKabulSatirId}`, ncrNo: `NCR-GKK-${hm.malKabulSatirId}`, ciddiyet: 'Majör', not: 'Çap dışı', yenisiBeklenir: true };
     const gonder = (id: number, g: Record<string, unknown>) => istek('kaliteci', 'POST', yol(id), { kabul: '3', hatali: '1', ...g });
     const madde = structuredClone(kontrol);
     madde.bolumler[0]!.maddeler[0]!.metin = 'Başka madde';

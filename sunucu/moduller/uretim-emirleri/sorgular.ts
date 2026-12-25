@@ -17,7 +17,7 @@ export {
   adimNotlari, atlananAdimlar, talimatAtlamaEkle, type TalimatAtlamaSatiri, talimatAtlamalari,
 } from './sorgular/adim/sorgular.ts';
 export {
-  type KuralGecisiEylemi, type KuralGecisiKipi, type KuralGecisiYazisi, kuralGecisiEkle, type KuralGecisiSatiri, kuralGecisleriGetir, alismaIziVarMi, alismaGecisleriGetir, type AlismaGecisiOkumasi, sonYediGunGecisSayisi,
+  type KuralGecisiEylemi, type KuralGecisiKipi, type KuralGecisiYazisi, kuralGecisiEkle, fasonGidisOnaylari, type KuralGecisiSatiri, kuralGecisleriGetir, alismaIziVarMi, alismaGecisleriGetir, type AlismaGecisiOkumasi, sonYediGunGecisSayisi,
   uretimAkisiKuralGecisleri, type KuralGecisiAkisSatiri,
 } from './sorgular/kural-gecisi/sorgular.ts';
 export {
@@ -49,6 +49,7 @@ export {
   isEmriEkAciklamasiYaz, isEmriSirasiYaz, adayEkle, bilesenEkle, type BilesenIkamesi, type IkameKarti, bilesenIkameleri, ikameAdayBilesenleri, bilesenIkamesiYaz, bilesenIkamesiKaldir, emirSurumuArttir, type AdaySatiri, adaylariGetir, bilesenleriGetir, tekrarlarinAsillari, isEmriKaynagiYaz, adaySil,
   type UretimYeriYazisi, uretimYeriYaz, type UretimYeriDegisimiSatiri, uretimYeriDegisimleriGetir, uretimYeriDegisimiEkle, fasonFirmasiniBosalt, kisiAdimiIstasyonunuYaz,
   isEmriBaslat, isEmriBitir, emrinSurenIsEmirleriniIptalEt, acikKontrolAdimlari, acikDisKontrolAdimlari, type FasonHareketiSatiri, fasonHareketleriGetir, fasonAktarimiEkle, fasonIsEmirleri, type FasonIsEmri, fasonHareketiBul, fasonHareketiEkle,
+  fasonFazlaBildirimiEkle, fasonFazlaBildirimleri, fasonFazlaKabulleriEkle, fasonFazlaKayitlari, type FasonFazlaKaydi,
 } from './sorgular/is-emri/sorgular.ts';
 export {
   type ArsivSatiri, arsivSatiri, type OzetSatiri, ozetGetir, gunlukUretimGetir, durusSureleriGetir, hurdaNedeniAdetleriGetir, istasyonlarinAcikIsleriGetir, type IstasyonAcikIsi, bitenEmirler, istasyonDurusSureleri, type AcikDurusSatiri, acikDuruslar, plansizDurusAraliklari,

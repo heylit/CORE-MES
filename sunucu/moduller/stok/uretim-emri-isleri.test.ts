@@ -326,6 +326,8 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
       `INSERT INTO sevkiyat_isi (tarih, tur, birakis_noktasi_id, agirlik_kilogram, palet_sayisi, istenen_tarih, durum)
        VALUES (current_date, 'teslimat', $1, 10, 1, current_date, 'yolda') RETURNING id`, [nokta]))!.id;
     await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET is_id = $2 WHERE id = $1', [b, is]);
+    assert.equal((await ueSatiri(biten.id))?.sevk?.durum, 'Planlandı', 'depodan çıkmadan yolda değildir (4934)');
+    await o().sahip.sorgu("UPDATE sevkiyat_bekleyen SET tasima = 'biz', serbest_zamani = now(), depo_zamani = now(), depo_kisi_id = $2 WHERE id = $1", [b, kisiler.get('yonetici')]);
     assert.equal((await ueSatiri(biten.id))?.sevk?.durum, 'Yolda');
     await o().sahip.sorgu("UPDATE sevkiyat_isi SET durum = 'tamamlandi' WHERE id = $1", [is]);
     assert.equal(await ueSatiri(biten.id), undefined);

@@ -368,6 +368,70 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(await screen.findByRole('heading', { name: 'Kalite kararı' })).toBeTruthy();
   });
 
+  // 4829: iade edilenin yenisi siparişte beklensin mi; yalnız siparişe bağlı Ret'te sorulur, hazır seçim Evet.
+  const LOT = { siparisMiktari: '10', siparisNeti: '10', lotNeti: '10', lotStogu: '10', birim: 'kg', engel: null };
+  const kararAc = async (iadeLotu: Kayit['iadeLotu']) => {
+    const s = ac(MUHENDIS, 'giris-kontrolu', [KARAR], {}, { tek: { ...KARAR, iadeLotu } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Karar bekleyen/ }));
+    fireEvent.click(await screen.findByText('MK-0002'));
+    const karar = await screen.findByLabelText(/^Karar/);
+    const yaz = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz' }));
+      await waitFor(() => { expect(s.yazmalar.some((y) => y.yol === '/kalite-merkezi/giris/12/karar')).toBe(true); });
+      return s.yazmalar.find((y) => y.yol === '/kalite-merkezi/giris/12/karar')!.govde;
+    };
+    return { sec: (k: string) => { fireEvent.change(karar, { target: { value: k } }); }, yaz };
+  };
+  it('4829: Red\'de "Yenisi beklenir mi?" Evet seçili ve adediyle sorulur, şartlı kabulde sorulmaz; Hayır gövdeyle gider', async () => {
+    const f = await kararAc(LOT);
+    f.sec('sartli_kabul');
+    expect(screen.queryByText('Yenisi beklenir mi?')).toBeNull();
+    f.sec('red');
+    const evet = screen.getByRole('button', { name: /^Evet, yenisi beklenir/ }), hayir = screen.getByRole('button', { name: /^Hayır/ });
+    expect([evet.getAttribute('aria-pressed'), hayir.getAttribute('aria-pressed')]).toEqual(['true', 'false']);
+    expect(evet.textContent).toContain('Siparişte 3 kg yeniden beklenir');
+    expect(screen.getByText('Bu seçim karar yazıldıktan sonra değişmez.')).toBeTruthy();
+    fireEvent.click(hayir);
+    expect(await f.yaz()).toMatchObject({ karar: 'red', yenisiBeklenir: false });
+  });
+  it('4829: fazla gelen iade ediliyorsa ya da sipariş kapalıysa soru yerine nedeni yazar ve gövdeye seçim girmez', async () => {
+    for (const [lot, neden] of [[{ ...LOT, siparisMiktari: '7' }, 'Fazla gelen iade ediliyor; yenisi beklenmez.'], [{ ...LOT, engel: 'ORN sipariş kapalı.' }, 'ORN sipariş kapalı.']] as const) {
+      const f = await kararAc(lot);
+      f.sec('red');
+      expect(screen.getByText(neden)).toBeTruthy();
+      expect(screen.queryByText('Yenisi beklenir mi?')).toBeNull();
+      expect(await f.yaz()).not.toHaveProperty('yenisiBeklenir');
+      cleanup();
+    }
+  });
+  it('4829: GKK ile aynı istekteki Ret\'te soru yazılan ret miktarını izler; onay penceresi seçimi yazar; karar sonraya kalırsa sorulmaz', async () => {
+    const s = ac(MUHENDIS, 'giris-kontrolu', [GKK], {}, { tek: { ...GKK, iadeLotu: { ...LOT, siparisNeti: '12' } } });
+    fireEvent.click(await screen.findByText('MK-0001'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Kısmi kabul/ }));
+    fireEvent.change(screen.getByLabelText('Ret'), { target: { value: '5' } });
+    expect(screen.getByRole('button', { name: /^Evet, yenisi beklenir/ }).textContent).toContain('Siparişte 3 kg yeniden beklenir');
+    fireEvent.click(screen.getByLabelText(/Hatalının kararını sonra ver/));
+    expect(screen.queryByText('Yenisi beklenir mi?')).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Hatalının kararını sonra ver/));
+    fireEvent.click(screen.getByRole('button', { name: "GKK'yı kaydet" }));
+    const p = within(screen.getByRole('dialog', { name: "GKK'yı kaydet" }));
+    expect(p.getByText(/Siparişte yenisi beklenir\./)).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(s.yazmalar.some((y) => y.yol === '/kalite-merkezi/giris/11/gkk')).toBe(true); });
+    expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/giris/11/gkk')?.govde).toMatchObject({ hatali: '5', karar: { karar: 'red', yenisiBeklenir: true } });
+  });
+  it('4829: kapanmış kararda seçim görünür; sorulmamış eski kararda satır yoktur', async () => {
+    for (const [yenisiBeklenir, metin] of [[true, 'Beklenir'], [false, 'Beklenmez'], [null, null]] as const) {
+      ac(MUHENDIS, 'giris-kontrolu', [KARAR], {}, { tek: { ...KAPALI, yenisiBeklenir } });
+      fireEvent.click(await screen.findByRole('button', { name: /^Yapılan/ }));
+      fireEvent.click(await screen.findByText('MK-0003'));
+      await screen.findByRole('heading', { name: 'Kalite kararı' });
+      if (metin === null) expect(screen.queryByText('Yenisi')).toBeNull();
+      else expect(screen.getByText('Yenisi').nextElementSibling?.textContent).toBe(metin);
+      cleanup();
+    }
+  });
+
   // 4477: siparişsiz ("diğer") girişte malı getiren tedarikçi olmayabilir; red seçeneği ve açıklaması getirene iadedir.
   it('siparişsiz satırda red "getirene iade" yazar, siparişlide "tedarikçiye iade"', async () => {
     ac(MUHENDIS, 'giris-kontrolu', [KARAR], {}, { tek: { ...KARAR, siparisNo: null, tedarikciAdi: null } });

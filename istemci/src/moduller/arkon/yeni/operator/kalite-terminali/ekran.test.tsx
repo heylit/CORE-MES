@@ -19,7 +19,7 @@ const hatali = {
   hurdaNedeni: { ad: 'Çapak' }, hedefEmir: { emirNo: 'E-2' },
 };
 
-function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; tpl?: Record<string, unknown>[]; frm?: Record<string, unknown>[] } = {}) {
+function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; giris?: unknown[]; tpl?: Record<string, unknown>[]; frm?: Record<string, unknown>[] } = {}) {
   const yazmalar: { yol: string; govde: unknown }[] = [];
   const degisiklikler = [...(g.tpl ?? []).map((k) => ['tpl', k] as const), ...(g.frm ?? []).map((k) => ['frm', k] as const)]
     .map(([koleksiyon, { _id, ...govde }], i) => ({ koleksiyon, kimlik: String(_id), govde, surum: i + 1 }));
@@ -28,6 +28,7 @@ function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; tp
     if ((istek?.method ?? 'GET') !== 'GET') {
       yazmalar.push({ yol, govde: typeof istek?.body === 'string' ? JSON.parse(istek.body) : null });
       if (yol.includes('/ilk-parca/')) return json({ adet: 1 });
+      if (yol.includes('/giris/')) return json({ kayit: { ncrNo: 'NCR-ORN-1' } });
       return json({ surum: 99, tamam: true });
     }
     if (yol === '/oturum') return json({ kullanici: { id: 2, ad: 'Deneme Kalite', islemler } });
@@ -36,7 +37,7 @@ function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; tp
     if (yol === '/kalite-merkezi/olcu-aletleri') return json({ cihazlar: [] });
     if (yol === '/kalite-merkezi/ilk-parca/bekleyenler') return json({ emirler: g.ilk ?? [] });
     if (yol === '/kalite-merkezi/hatali/bekleyenler') return json({ kayitlar: g.hatali ?? [] });
-    if (yol === '/kalite-merkezi/giris/bekleyenler') return json({ kayitlar: [] });
+    if (yol === '/kalite-merkezi/giris/bekleyenler') return json({ kayitlar: g.giris ?? [] });
     return json({ kod: 'YOK', mesaj: yol }, 404);
   });
   vi.stubGlobal('fetch', f);
@@ -163,6 +164,34 @@ describe('kalite terminali sekmeleri', () => {
     expect(kararlar.map((k) => k['beklenenAdet'])).toEqual([5, 2]);
     expect(kararlar.every((k) => !('adet' in k))).toBe(true);
   }, 20_000);
+  // 4829: iade edilenin yenisi beklensin mi, eldivenle basılacak iki tuşla sorulur.
+  it('girişin Ret kararında "Yenisi beklenir mi?" Evet seçili sorulur, Hayır gövdeyle gider; hatalı parça kararında sorulmaz', async () => {
+    const giris = { malKabulSatirId: 41, gkkNo: 'GKK-ORN-1', gkkTuru: 'hammadde', malKabulNo: 'MK-ORN-1', malzemeKod: 'ORN-1', malzemeAd: 'ORN çubuk', birim: 'adet', miktar: '7', partiEtiketi: 'LT-ORN', tedarikciAdi: 'ORN Tedarik',
+      siparisNo: 'ORN-SA-1', durum: 'karar_bekliyor', kabulMiktar: '4', hataliMiktar: '3', zaman: '2026-03-04T08:00:00.000Z', gkkZaman: '2026-03-04T09:00:00.000Z', not: null,
+      iadeLotu: { siparisMiktari: '7', siparisNeti: '7', lotNeti: '7', lotStogu: '7', birim: 'adet', engel: null } };
+    const { yazmalar } = sunucu(KM_ONAY, { giris: [giris] });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Ret|Red/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Gerekçeye geç/ }));
+    const soru = within(screen.getByRole('radiogroup', { name: 'Yenisi beklenir mi?' }));
+    expect(soru.getByRole('radio', { name: 'Evet' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText(/Siparişte 3 adet yeniden beklenir\. Sonradan değişmez\./)).toBeTruthy();
+    fireEvent.click(soru.getByRole('radio', { name: 'Hayır' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Çapak' }));
+    // Red basılı tutulur; yardımcı teknolojinin iki tıklaması aynı yoldan tetikler.
+    const redTusu = screen.getByRole('button', { name: /basılı tutun/ });
+    fireEvent.click(redTusu);
+    fireEvent.click(redTusu);
+    await waitFor(() => expect(yazmalar.find((y) => y.yol === '/kalite-merkezi/giris/41/karar')?.govde).toMatchObject({ karar: 'red', not: 'Çapak', yenisiBeklenir: false }));
+    cleanup();
+    sunucu(KM_ONAY, { hatali: [hatali] });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    fireEvent.click((await screen.findAllByRole('radio')).at(-1)!);
+    fireEvent.click(screen.getByRole('button', { name: /Gerekçeye geç/ }));
+    expect(screen.queryByText('Yenisi beklenir mi?')).toBeNull();
+  });
 });
 
 describe('kalite terminali formu (2196-2 a)', () => {

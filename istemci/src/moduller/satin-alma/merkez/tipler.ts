@@ -1,5 +1,6 @@
 import type { IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { SiparisDegerlendirmesi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 /**
@@ -244,8 +245,8 @@ export interface AwardOrder {
   icNot?: string;
 }
 
-/** Kalanı aşan teslim reddedilmez; sipariş satırında "fazla teslim" olarak görünür. */
-export interface ExcessLine { item: string; qty: number; unit: string }
+/** Siparişten fazla gelen ya da fason dönüşünde fazlası bildirilen sipariş satırı; sayı ve kabul sunucudandır (4827). */
+export interface ExcessLine { satirId: number; item: string; ozet: FazlaOzeti }
 
 export interface Award {
   mode: AwardMode;
@@ -291,7 +292,7 @@ export interface Award {
 
 /** Sipariş satırı; miktar ve stokta kabul edilen miktar Siparişler sayfası (2430) içindir, sunucuya geri gitmez. */
 /** parcaRevizyonu: sipariş anında sabitlenen parça revizyonu (2881); yalnız okunur. */
-export interface OrderLine { id: number; itemId: string; quoteId: string; qty?: number; unit?: string; received?: number | null; parcaRevizyonu?: string | null; malzeme?: MalzemeOzelligi;
+export interface OrderLine { id: number; itemId: string; quoteId: string; qty?: number; unit?: string; received?: number | null; /** 4829: tedarikçiye iade edilen; bekleme günü yalnız iadenin yenisi bekleniyorsa. */ iade?: number | null; iadeBekleme?: string | null; parcaRevizyonu?: string | null; malzeme?: MalzemeOzelligi;
   /** 3574-1: satırın kendi termini (boşsa siparişin) ve notu; yalnız okunur. */
   expectedDate?: string | null; note?: string }
 

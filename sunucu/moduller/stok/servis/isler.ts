@@ -17,6 +17,7 @@ import { kabulSiparisBaglari } from '../sorgular.ts';
 import { acikSiparisSatirlari, siparisSatiriProjeleri } from './giris.ts';
 import { depoSevkListesi } from './dis-akis.ts';
 import { fasonGidisleri } from './fason-gidis.ts';
+import { fazlaIsleri } from './fazla.ts';
 import { sayimFarklari } from './hareket.ts';
 import { gelisleriOku } from './is-gelisi.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
@@ -121,6 +122,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map((f) => ({ ...sayimFarkiIsi(f), gelis: adGelisi(f.sayanAd) })),
   defter: async (db) => { const d = await defterFarklari(db); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },
   pano: async (db, k) => panoIsleri(await isKutusu(db, k.islemler, k.id)),
+  fazla: (db) => fazlaIsleri(db),
 };
 
 // Okunamayan kaynak bütün ucu düşürmez: türü "okunamadı" listesine girer, öteki kaynakların satırları gelir; sıfır uydurulmaz.

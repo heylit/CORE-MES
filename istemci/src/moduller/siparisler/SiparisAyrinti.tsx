@@ -18,7 +18,8 @@ import { LogodakiSatirBilgisi } from './LogodakiSatir.tsx';
 import { SiparisCrmUyarisi, SiparisLogoRozeti } from './MusteriCrm.tsx';
 import { SiparisCarpani } from './SiparisCarpani.tsx';
 import { SiparisProjeleri } from './SiparisProjeleri.tsx';
-import { AkisTablosu, AsamaRozeti, adimlar, useSiparisAkisi } from './SiparisAkisi.tsx';
+import { AkisTablosu, AsamaRozeti, KalemFazlasi, SiparisFazlasi, adimlar, sevkiIzlenir, useSiparisAkisi, type FazlaKalem } from './SiparisAkisi.tsx';
+import { IptalEngeli } from './IptalEngeli.tsx';
 import { SiparisSurumleri, useSiparisSurumleri } from './SiparisSurumleri.tsx';
 import { SiparisFormuPenceresi } from './SiparisFormuPenceresi.tsx';
 import { SiparisTerminOnerileri } from './SiparisTerminOnerileri.tsx';
@@ -37,7 +38,7 @@ const KOMUT_METNI: Record<Komut, { baslik: string; dugme: string; basari: string
   // Kapatma işin bittiğini, iptal hiç yapılmayacağını söyler; ikisi de "pencereyi kapat / formdan vazgeç" ile karışmasın diye adları sonucu anar.
   kapat: {
     baslik: 'Siparişi tamamlandı olarak kapat', dugme: 'Tamamlandı olarak kapat', basari: 'Sipariş tamamlandı olarak kapandı.',
-    govde: 'Teslimat ve fatura bittiyse kullanın. Sipariş satış raporlarında ve beklenen tahsilatta kalır; yeniden açılmaz.',
+    govde: 'Teslimat ve fatura bittiyse ya da kalan gönderilmeyecekse kullanın. Sipariş satış raporlarında ve beklenen tahsilatta kalır; yeniden açılmaz.',
     // SIP-41 (3429-1 a): eksik varken gerekçe istenir; eksikleri sunucu hesaplar ve kapatmada yeniden denetler.
   },
   iptal: {
@@ -236,11 +237,12 @@ export function SiparisAyrinti() {
   // görür ve neden yetkisi olmadığını öğrenir, "geri alınamıyor" sanmaz.
   const geriAlGorunur = !arsivde && s.durum === 'onayli' && (onaylayabilir || yazabilir);
   const akisVeri = akis.data;
+  const iptalEngelli = komut === 'iptal' && akisVeri != null && akisVeri.iptalEngeli !== null;
   const akisKalemi = new Map((akisVeri?.kalemler ?? []).map((k) => [k.id, k]));
   // Sevki ölçülen kalem (kapanış eksikleriyle aynı kural): üretilen kart ya da stoktan / satın alınarak karşılanan kalem.
   const sevki = (m: SiparisSatiri) => {
     const k = s.durum === 'taslak' ? undefined : akisKalemi.get(m.id);
-    return k === undefined || (!k.uretilir && k.karsilama === 'uret') ? null : k;
+    return k === undefined || !sevkiIzlenir(k) ? null : k;
   };
   const birimli = (n: number, m: SiparisSatiri) => `${miktarMetni(String(n))}${m.birim ? ` ${m.birim}` : ''}`;
   const logoSatiri = new Map((logodaki.data?.satirlar ?? []).flatMap((x) => (x.satirId === null ? [] : [[x.satirId, x] as const])));
@@ -265,7 +267,11 @@ export function SiparisAyrinti() {
     },
     { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', kirilmaz: true, hucre: (m) => { const k = sevki(m); return k === null ? null : birimli(Math.max(0, Number(m.miktar) - k.sevkEdilen), m); } },
   ];
-  const kalemSutunlari = sutunlar.flatMap((k) => (k.anahtar === 'miktar' ? [k, ...sevkSutunlari] : [k]));
+  // 4827: siparişten fazla sevke alınan kalemler. Rozet kalem adının altındadır: ayrı sütun tabloyu masaüstünde kart kipine düşürür.
+  const fazlalar = s.satirlar.flatMap((m): FazlaKalem[] => { const f = akisKalemi.get(m.id)?.fazla; return f == null ? [] : [{ satirId: m.id, ad: m.malzemeAdi ?? `Kalem ${String(m.sira)}`, ozet: f }]; });
+  const kalemSutunlari = sutunlar.flatMap((k) => (k.anahtar === 'miktar' ? [k, ...sevkSutunlari] : k.anahtar !== 'ad' ? [k] : [{
+    ...k, hucre: (m: SiparisSatiri) => { const f = fazlalar.find((x) => x.satirId === m.id); return f === undefined ? k.hucre(m) : <span className="tc-sp-kalem-termin">{k.hucre(m)}<KalemFazlasi f={f} /></span>; },
+  }]));
   const sevkEdilenKalem = s.satirlar.filter((m) => { const k = sevki(m); return k !== null && k.sevkEdilen >= Number(m.miktar); }).length;
   const olculenKalem = s.satirlar.filter((m) => sevki(m) !== null).length;
 
@@ -302,6 +308,7 @@ export function SiparisAyrinti() {
             {s.logodanAlindi === true && <LogodanIsareti />}
             <Rozet ton={durum.ton}>{durum.etiket}</Rozet>
             {s.durum === 'onayli' && <AsamaRozeti asama={akisVeri?.asama} terminRiski={akisVeri?.terminRiski} />}
+            <SiparisFazlasi fazlalar={fazlalar} />
             {arsivde && <Rozet ton="pasif" gorunum="cizgi">Arşivde</Rozet>}
             {s.durum === 'taslak' && emreBagliVar && <Rozet ton="uyari" gorunum="cizgi">Onay geri alındı</Rozet>}
             {fiyatGorur && s.durum === 'taslak' && fiyatsizKalem > 0 && <Rozet ton="hata" gorunum="cizgi">{`${fiyatsizKalem} kalemin fiyatı yok`}</Rozet>}
@@ -434,7 +441,8 @@ export function SiparisAyrinti() {
       })()}
 
       {komut === 'onayla' && <SiparisOnayPenceresi siparis={s} kapat={kapat} />}
-      {komut !== null && komut !== 'onayla' && komut !== 'arsivden-cikar' && (
+      {iptalEngelli && akisVeri !== undefined && <IptalEngeli no={s.no} akis={akisVeri} vazgec={kapat} tamamla={() => komutYaz('kapat')} />}
+      {komut !== null && komut !== 'onayla' && komut !== 'arsivden-cikar' && !iptalEngelli && (
         <OnayPenceresi
           acik
           baslik={KOMUT_METNI[komut].baslik}

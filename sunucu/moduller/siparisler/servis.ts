@@ -23,11 +23,11 @@ import { firmaAdlari, firmaAdSirasi, firmaOzeti } from '../musteri-tedarikci/dis
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { siparisEpostasi } from './satis-epostasi-kurallar.ts';
 import {
-  bekleyenKumede, bekleyenSekmede, siparisEksigi, siparisListeSatiriFiyatsiz, FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
+  bekleyenKumede, bekleyenSekmede, siparisEksigi, siparisListeSatiriFiyatsiz, FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi, bagliSevkReddi,
   TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, kalemEklemeReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
   BAGLI_KALEM_PROJESI, EMIRLI_MUSTERI_DEGISMEZ,
 } from './kurallar.ts';
-import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
+import { bagliEmirler, bagliSevkler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
 import { siparisDegistiBildir, siparisIptalEdildiBildir, siparisRevizeEdildiBildir, siparisOnaylandiBildir, siparisOnayiGeriAlindiBildir } from './siparis-olaylari.ts';
 import { kalemBirimleriniUygula, kalemSiparisBirimi, korunanBirimFiyatlari, revizyonBirimleriniUygula, type TeklifBirimi } from './birim-servis.ts';
@@ -106,11 +106,21 @@ const kalemRevizyonu = (no: number, r: RevizyonBilgisi | undefined): KalemRevizy
   etiket: r.etiket, yururlukte: r.yururlukteki.no === no, yururluktekiNo: r.yururlukteki.no, yururluktekiKodu: r.yururlukteki.stokKodu, yururluktekiEtiketi: r.yururlukteki.etiket,
 });
 
+// 4827: fazlayı sevkiyat hesaplar ve siparişleri ithal eder; okuma çözücüyle gelir (kablolama).
+export type FazlaliSiparisCozucusu = (db: Db) => Promise<number[]>;
+let fazlaliSiparisler: FazlaliSiparisCozucusu | null = null;
+export const fazlaliSiparisCozucusu = (c: FazlaliSiparisCozucusu | null): void => { fazlaliSiparisler = c; };
+async function fazlalilar(db: Db): Promise<number[]> {
+  if (fazlaliSiparisler === null) throw new Error('Fazla süzgeci için sevkiyat çözücüsü kayıtlı değil (kablolama/siparisler.ts).');
+  return fazlaliSiparisler(db);
+}
+
 // `kullanici` yalnız tutara göre sıralamada gerekir; başka modüllerin okuması onsuz çağırır.
 export async function siparisListesi(db: Db, sorgu: SiparisListesiSuzgeci, kullanici?: Kullanici): Promise<SayfaliListe<Siparis>> {
   const suzgec = {
     eslesen: await eslesenSiparisler(db, sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, gizli: await denemeIsaretliKimlikler(db, 'siparis'),
     arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: sorgu.malzemeNo ?? null,
+    yalniz: sorgu.fazla === undefined ? null : await fazlalilar(db),
   };
   const firmaSirasi = sorgu.sirala === 'firma' ? await firmaAdSirasi(db) : [];
   const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'siparis') : [];
@@ -168,9 +178,11 @@ export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzge
   const suzgec = {
     eslesen: await eslesenSiparisler(db, sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, gizli: await denemeIsaretliKimlikler(db, 'siparis'),
     arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: null,
+    yalniz: sorgu.fazla === undefined ? null : await fazlalilar(db),
   };
   const { belgeler, senkronOncesi, eksikler } = await logoBekleyenleri(db, 'satis-siparisi', { ara: '', firmaId: suzgec.firmaId, fiyatGorur });
-  const sekmede = (sorgu.kaynak === 'core' ? [] : eslesenBelgeler(belgeler, sorgu.ara)).filter((b) => bekleyenSekmede(b, suzgec.durum, suzgec.arsiv === true));
+  // Sipariş olmamış belgenin sevki yoktur; fazla süzgecinde görünmez.
+  const sekmede = (sorgu.kaynak === 'core' || sorgu.fazla !== undefined ? [] : eslesenBelgeler(belgeler, sorgu.ara)).filter((b) => bekleyenSekmede(b, suzgec.durum, suzgec.arsiv === true));
   const kaynak = (kume: SiparisKumesi | null): sorgular.BirlesikKaynak => ({
     suzgec, logodan: sorgu.kaynak === undefined ? null : sorgu.kaynak === 'logo', siparislerDahil: kume === null || kume === 'eksik', eksikliler: kume === 'eksik' ? [...eksikler.keys()] : null,
     belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({
@@ -445,7 +457,8 @@ export async function durumDegistir(
   }
   if (komut === 'iptal') {
     const satirIdleri = (await sorgular.kalemler(db, id)).map((k) => k.id);
-    const bagli = bagliEmirReddi(komut, await bagliEmirler(db, { siparisId: id, satirIdleri })) ?? bagliTalepReddi(komut, await bagliTalepler(db, satirIdleri));
+    const bagli = bagliEmirReddi(komut, await bagliEmirler(db, { siparisId: id, satirIdleri })) ?? bagliTalepReddi(komut, await bagliTalepler(db, satirIdleri))
+      ?? bagliSevkReddi(komut, mevcut.durum, await bagliSevkler(db, id));
     if (bagli !== null) throw cakisma(bagli);
   }
   await kisitKorumali(KISITLAR, () => surumluGuncelle({

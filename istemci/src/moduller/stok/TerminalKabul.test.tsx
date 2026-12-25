@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { AcikSiparisSatiri } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatiri, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { DEPOCU, json, sunucuKur } from './test-ortak.tsx';
 import { FasonKabulOnayi, kabulIsleri, type KabulIsi } from './TerminalKabul.tsx';
 import { fasonDonusGovdesi } from './TerminalFasonDonusu.tsx';
@@ -44,21 +44,65 @@ describe('terminal mal kabul işleri (3388 a)', () => {
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').length).toBe(1));
     expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ tur: 'satin_alma', satirlar: [{ malzemeId: 960, miktar: '40', parti: null, siparisSatirId: 41, fasonIsi: { isEmriId: 77 }, ambalaj: null }] });
     yanit(json(200, { belge: BELGE, hareketIdler: [1] }));
-    await waitFor(() => expect(yazildi).toHaveBeenCalledWith('40 adet karantinaya girdi (MK-000012); GKK kuyruğunda.'));
+    await waitFor(() => expect(yazildi).toHaveBeenCalledWith('40 adet karantinaya girdi (MK-000012); GKK kuyruğunda.', false));
   });
 
   it('4828: siparişe bağlanamayan dönüşün nedeni kabul iletisinde yazar', async () => {
     sunucuKur(DEPOCU, { 'POST /stok/mal-kabul': () => json(200, { belge: BELGE, hareketIdler: [1], uyarilar: ['ORN-Flanş: siparişe bağlanmadı.'] }) });
     const yazildi = ac(40);
     fireEvent.click(screen.getByRole('button', { name: /Kabulü yaz/ }));
-    await waitFor(() => expect(yazildi).toHaveBeenCalledWith('40 adet karantinaya girdi (MK-000012); GKK kuyruğunda. ORN-Flanş: siparişe bağlanmadı.'));
+    await waitFor(() => expect(yazildi).toHaveBeenCalledWith('40 adet karantinaya girdi (MK-000012); GKK kuyruğunda. ORN-Flanş: siparişe bağlanmadı.', false));
   });
 
-  it('firmada kalandan fazla ya da sıfır kabulde yazılmaz', () => {
-    ac(49);
-    expect(screen.getByRole('alert').textContent).toContain('en çok 48');
-    expect((screen.getByRole('button', { name: /Kabulü yaz/ }) as HTMLButtonElement).disabled).toBe(true);
-    cleanup();
+  it('4827: firmada kalandan fazlası yazmadan sorulur; Adedi düzelt yazmaz, onay görülen sayıyı aynı gövdeyle gönderir', async () => {
+    const kalem = { satir: 0, isEmriId: 77, emirNo: 'ORN-UE-1', opNo: 40, firmaAd: 'ORN tedarikçi', firmada: 48, girilen: 50, islenecek: 48, fazla: 2, tasinmamis: 0 };
+    const istekler = sunucuKur(DEPOCU, { 'POST /stok/mal-kabul': (g) => ((g as MalKabulGovdesi).satirlar[0]!.fasonIsi?.fazlaBildirimi === 2
+      ? json(200, { belge: BELGE, hareketIdler: [1], fasonFazlalari: [kalem] })
+      : json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Deneme sorusu.', ayrinti: { fasonFazlasi: [kalem] } })) });
+    const yazildi = ac(50);
+    expect(screen.getByRole('status').textContent).toContain('Firmada 48 adet görünüyor, 50 saydınız');
+    fireEvent.click(screen.getByRole('button', { name: /Kabulü yaz/ }));
+    const duzelt = await screen.findByRole('button', { name: 'Adedi düzelt' });
+    expect(screen.queryByText('Deneme sorusu.')).toBeNull();
+    fireEvent.click(duzelt);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Firmadakinden fazla girdiniz' })).toBeNull());
+    expect([istekler.filter((i) => i.yontem === 'POST').length, yazildi.mock.calls.length]).toEqual([1, 0]);
+    fireEvent.click(screen.getByRole('button', { name: /Kabulü yaz/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '48 işle, 2 fazlayı bildir' }));
+    await waitFor(() => expect(yazildi).toHaveBeenCalledWith('48 adet karantinaya girdi (MK-000012); GKK kuyruğunda. ORN-UE-1 OP 40: 48 adet yazıldı, 2 fazla bildirildi.', false));
+    expect(istekler.filter((i) => i.yontem === 'POST').at(-1)!.govde).toEqual({ tur: 'satin_alma', satirlar: [{ malzemeId: 960, miktar: '50', parti: null, siparisSatirId: 41, fasonIsi: { isEmriId: 77, fazlaBildirimi: 2 }, ambalaj: null }] });
+  });
+
+  it('4827: stokta görünmeyen adet işin açığında kalırsa terminale iş sürüyor denir', async () => {
+    const kalem = { satir: 0, isEmriId: 77, emirNo: 'ORN-UE-1', opNo: 40, firmaAd: null, firmada: 48, girilen: 48, islenecek: 40, fazla: 0, tasinmamis: 8 };
+    sunucuKur(DEPOCU, { 'POST /stok/mal-kabul': (g) => ((g as MalKabulGovdesi).satirlar[0]!.fasonIsi?.tasinmamisOnayi === 8
+      ? json(200, { belge: BELGE, hareketIdler: [1], fasonFazlalari: [kalem] })
+      : json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Deneme sorusu.', ayrinti: { fasonFazlasi: [kalem] } })) });
+    const yazildi = ac(48);
+    fireEvent.click(screen.getByRole('button', { name: /Kabulü yaz/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '40 işle' }));
+    await waitFor(() => expect(yazildi).toHaveBeenCalledWith('40 adet karantinaya girdi (MK-000012); GKK kuyruğunda. ORN-UE-1 OP 40: 40 adet yazıldı, 8 adet firmada açık kaldı.', true));
+  });
+
+  it('4827 ve 4820: iki soru art arda gelir; ikinci onay ilkini taşır, aynı anda tek pencere açıktır', async () => {
+    const kalem = { satir: 0, isEmriId: 77, emirNo: 'ORN-UE-1', opNo: 40, firmaAd: null, firmada: 48, girilen: 50, islenecek: 48, fazla: 2, tasinmamis: 0 };
+    const asim = { siparisSatirId: 41, siparisNo: 'ORN-SA-41', kalemAdi: 'ORN kaplama', birim: 'adet', siparis: '40.0000', onceki: '0.0000', simdiki: '48.0000', fazla: '8.0000', tekrar: false };
+    const istekler = sunucuKur(DEPOCU, { 'POST /stok/mal-kabul': (g) => {
+      const k = g as MalKabulGovdesi;
+      if (k.satirlar[0]!.fasonIsi?.fazlaBildirimi === undefined) return json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Fason sorusu.', ayrinti: { fasonFazlasi: [kalem] } });
+      if (k.asimOnayi === undefined) return json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Sipariş sorusu.', ayrinti: { kabulAsimi: [asim] } });
+      return json(200, { belge: BELGE, hareketIdler: [1], fasonFazlalari: [kalem] });
+    } });
+    const yazildi = ac(50);
+    fireEvent.click(screen.getByRole('button', { name: /Kabulü yaz/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '48 işle, 2 fazlayı bildir' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yine de kaydet' }));
+    await waitFor(() => expect(yazildi).toHaveBeenCalledTimes(1));
+    const son = istekler.filter((i) => i.yontem === 'POST').at(-1)!.govde as MalKabulGovdesi;
+    expect([son.satirlar[0]!.fasonIsi, son.asimOnayi]).toEqual([{ isEmriId: 77, fazlaBildirimi: 2 }, [{ siparisSatirId: 41, fazla: '8.0000', tekrar: false }]]);
+  });
+
+  it('sıfır kabulde yazılmaz', () => {
     ac(0);
     expect((screen.getByRole('button', { name: /Kabulü yaz/ }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -70,7 +114,7 @@ describe('terminal mal kabul işleri (3388 a)', () => {
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /Tekrar dokunun/ }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ tur: 'satin_alma', satirlar: [{ malzemeId: 950, miktar: '60.000', siparisSatirId: 41 }] }));
-    await waitFor(() => expect(yazildi).toHaveBeenCalledWith(expect.stringContaining('stok değişmedi')));
+    await waitFor(() => expect(yazildi).toHaveBeenCalledWith(expect.stringContaining('stok değişmedi'), false));
   });
 
   it('işi bulunamayan fasonda yalnız "Malzeme dönmedi"; yetkisiz yazmada sunucunun hatası görünür (403)', async () => {
