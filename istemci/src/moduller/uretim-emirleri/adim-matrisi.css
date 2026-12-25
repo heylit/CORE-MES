@@ -167,6 +167,8 @@
   .tc-am-seritlar { top: auto; bottom: 0; order: 5; }
   .tc-am-tablo thead th { top: calc(-1 * var(--tablo-ust-pay, 0px)); }
   .tc-am-hucre { scroll-margin-block: calc(var(--dokunma) + var(--b-2)) calc(var(--am-serit-boy, 0px) + var(--b-4)); }
+  /* Ayrıntı açılırken şeridin yeni boyu daha ölçülmemiştir; pay en büyük boyudur. */
+  .tc-am-acik .tc-am-hucre { scroll-margin-block-end: calc(var(--ekran-boy-50) + var(--b-4)); }
   .tc-am-panel-katli { position: relative; max-block-size: none; box-shadow: none; padding: var(--b-3); }
   .tc-am-panel-katli > .tc-dugme { position: absolute; inset-block-start: var(--b-2); inset-inline-end: var(--b-2); }
   .tc-am-panel-katli summary { min-block-size: var(--dokunma); display: flex; align-items: center; padding-inline-end: calc(var(--dokunma) + var(--b-2)); font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }

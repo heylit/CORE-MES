@@ -87,13 +87,13 @@ test('uzun matriste adım ayrıntısı altta görünür; seçili hücre başlı�
   await hucre.click();
   const panel = page.getByRole('complementary', { name: 'Adım ayrıntısı' });
   await expect(panel).toBeInViewport();
+  await expect.poll(async () => {
+    const h = (await hucre.boundingBox())!;
+    const p = (await panel.boundingBox())!;
+    const b = (await matris.locator('thead th').first().boundingBox())!;
+    return h.y >= b.y + b.height - 1 && h.y + h.height <= p.y + 1;
+  }).toBe(true);
   if (page.viewportSize()!.width >= 768) {
-    await expect.poll(async () => {
-      const h = (await hucre.boundingBox())!;
-      const p = (await panel.boundingBox())!;
-      const b = (await matris.locator('thead th').first().boundingBox())!;
-      return h.y >= b.y + b.height - 1 && h.y + h.height <= p.y + 1;
-    }).toBe(true);
     expect((await olc(page, MATRIS)).panel!.alt, 'panel alta yapışmadı').toBe(0);
   }
   expect(ag.hatalar).toEqual([]);
