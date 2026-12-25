@@ -102,6 +102,40 @@ async function altiylaUretilecek(db: Db, uretimEmriId: number): Promise<bigint> 
   }
   return t;
 }
+// 5103: tekrar adımından bölünen partinin girdisi üstteki hatalı adımındır, parti onu ihtiyaç olarak taşımaz: ihtiyaç partiye eklenir, bölünen
+// işinkinden düşülür.
+async function tekrardaCekilecek(db: Db, uretimEmriId: number): Promise<Map<number, bigint>> {
+  const sonuc = new Map<number, bigint>();
+  const bilgiler = await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId) ?? []);
+  const kendi = new Set([...bilgiler.values()].map((b) => b.opNo));
+  for (const [id, b] of bilgiler) {
+    if (b.zincirDisi || b.yerineOpNo === null || kendi.has(b.yerineOpNo)) continue;
+    const adet = await uretilecek(db, uretimEmriId) * BigInt(await adimdakiAdet(db, id, 1));
+    for (const g of b.girdiler) sonuc.set(g.malzemeNo, (sonuc.get(g.malzemeNo) ?? 0n) + adetMiktari(adet, g.miktar, g.bolen));
+  }
+  return sonuc;
+}
+async function tekrarFarki(db: Db, uretimEmriId: number): Promise<Map<number, bigint>> {
+  const fark = await tekrardaCekilecek(db, uretimEmriId);
+  const birim = await birimi(db, uretimEmriId);
+  const aile = (await bolunmeAileleri(db, birim, true)).filter((u) => !u.iptal && !birim.includes(u.id));
+  for (const kuyruk = [...birim]; kuyruk.length > 0;) {
+    const ustId = kuyruk.pop()!;
+    for (const u of aile.filter((x) => x.ustId === ustId)) {
+      kuyruk.push(u.id);
+      for (const [m, n] of await tekrardaCekilecek(db, u.id)) fark.set(m, (fark.get(m) ?? 0n) - n);
+    }
+  }
+  return fark;
+}
+const farkla = (ihtiyac: ReadonlyMap<number, bigint>, fark: ReadonlyMap<number, bigint>): Map<number, bigint> => {
+  const sonuc = new Map(ihtiyac);
+  for (const [m, n] of fark) if (sonuc.has(m) || n > 0n) sonuc.set(m, sifirdan((sonuc.get(m) ?? 0n) + n));
+  return sonuc;
+};
+// Zincir hesabı olmayan sayımın (dallı rota, taşınan olmayan girdi) ihtiyacı.
+export const sayimIhtiyaci = async (db: Db, uretimEmriId: number): Promise<Map<number, bigint>> => farkla(await firesizIhtiyac(db, uretimEmriId), await tekrarFarki(db, uretimEmriId));
+
 // Bölünen işin ilk adımı, üstün zincirinde hammaddenin hâlâ hammadde olduğu bir adımdan sonra mı?
 async function hamGecer(db: Db, uretimEmriId: number, ustAdimlari: readonly HavuzAdimi[]): Promise<boolean> {
   const idler = (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId) ?? [];
@@ -416,6 +450,7 @@ async function hamDurumu(db: Db, uretimEmriId: number, malzemeId: number, yalniz
   const bilgiler = await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, birim)).values()].flat());
   const sayimlar = await sayilanlar(db, birim, bilgiler);
   const kendi = [...bilgiler.values()].filter((b) => b.uretimEmriId === uretimEmriId);
+  tekraraTasi(sayimlar, new Set(kendi.map((b) => b.opNo)), kendi);
   let sayilan = 0n;
   for (const b of kendi) {
     const s = sayimlar.get(b.opNo);
@@ -425,7 +460,9 @@ async function hamDurumu(db: Db, uretimEmriId: number, malzemeId: number, yalniz
     }
   }
   const { cekilen } = havuzAkisi((await sorgular.emrinHavuzAkisi(db, birim, malzemeId)).map((a) => ({ ...a, miktar: binde(a.miktar) })), null);
-  return { elle: (await elleSarfi(db, uretimEmriId, malzemeId)).elle, ihtiyac: ihtiyacsiz ? 0n : (await hamIhtiyaci(db, uretimEmriId)).get(malzemeId) ?? 0n, firesiz: ihtiyacsiz ? 0n : (await firesizIhtiyac(db, uretimEmriId)).get(malzemeId) ?? 0n, sayilan, cekilen };
+  const fark = await tekrarFarki(db, uretimEmriId);
+  const ihtiyaci = (m: ReadonlyMap<number, bigint>): bigint => (ihtiyacsiz ? 0n : farkla(m, fark).get(malzemeId) ?? 0n);
+  return { elle: (await elleSarfi(db, uretimEmriId, malzemeId)).elle, ihtiyac: ihtiyaci(await hamIhtiyaci(db, uretimEmriId)), firesiz: ihtiyaci(await firesizIhtiyac(db, uretimEmriId)), sayilan, cekilen };
 }
 const hamKullanilmayan = (d: HamDurumu): bigint => sifirdan(d.elle - sifirdan(d.sayilan - enCok(d.cekilen, 0n)));
 
