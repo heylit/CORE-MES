@@ -384,10 +384,8 @@ async function reddinDusurdugu(db: Db, malzemeId: number, statuId: number, ureti
   const kalan = await kullanilabilirRezervler(db, kayitli);
   const ayrilan = (l: readonly Rezerv[], emir?: number): bigint => l.reduce((t, r) => (emir === undefined || r.uretimEmriId === emir ? t + binde(r.miktar) : t), 0n);
   const dusen = ayrilan(kayitli, uretimEmriId) - ayrilan(kalan, uretimEmriId);
-  const sahipsiz = kusurlular - (ayrilan(kayitli) - ayrilan(kalan));
   const otekilerden = serbestDuran + kusurlular - (ayrilan(kayitli) - ayrilan(kayitli, uretimEmriId));
-  const enCok = dusen + (sahipsiz > 0n ? sahipsiz : 0n);
-  const sinirli = enCok < otekilerden ? enCok : otekilerden;
+  const sinirli = kusurlular < otekilerden ? kusurlular : otekilerden;
   return { dusen, kusurlu: sinirli > dusen ? sinirli : dusen, otekilerden };
 }
 // 4985: eksinin artan parçayı gizlediği lotsuz satırlarda, gizlenen de sayılınca açık emirlerin orada duran (yola çıkmamış) payı.
