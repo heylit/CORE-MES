@@ -72,11 +72,8 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
       return { ...(g === undefined ? s : fasonSevkIsi(s, g)), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: fasonGidisi(d), gelis: [{ tur: 'sevk', id: d.kalemId }] };
     });
   },
-  // 4731: üretim emri olmayan gönderimin dönüşü. Gidişi çıkmamış olanın yapılacak işi yoktur; kaynak sınırında firmadakinin yerini almaz.
-  'emirsiz-donus': async (db) => {
-    const l = await emirsizDonusSatirlari(db);
-    return [...l.filter((d) => d.gonderildi !== null), ...l.filter((d) => d.gonderildi === null)].map((d) => ({ ...emirsizDonusIsi(d), malzemeId: d.malzemeNo, gelis: [{ tur: 'sevk', id: d.kalemId }] }));
-  },
+  // 4731: üretim emri olmayan gönderimin dönüşü.
+  'emirsiz-donus': async (db) => (await emirsizDonusSatirlari(db)).map((d) => ({ ...emirsizDonusIsi(d), malzemeId: d.malzemeNo, gelis: [{ tur: 'sevk', id: d.kalemId }] })),
   // 4746: biten ürün, son çıkış listesine düşene kadar (bırakılacak, sonra sevkiyatı bekleyen).
   'urun-sevki': async (db) => {
     const l = await urunSevkBekleyenleri(db);
