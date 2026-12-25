@@ -15,7 +15,8 @@ import { VARSAYILAN_AD_ALANI } from '../ayar.ts';
 import { smartesIstemcisiKur } from '../istemci.ts';
 import { gonderimTetiginiSifirla, gonderimTiki } from '../isler.ts';
 import { sahteSmartesAc, type SahteSmartes } from '../sahte-smartes.ts';
-import { emirDurumlari, gonderimTuru, type TurOrtami, yeniBekleyenBellegi, yeniOkumaBellegi } from '../servis.ts';
+import { emirDurumlari, gidenEmirleri, gonderimTuru, type TurOrtami, yeniBekleyenBellegi, yeniOkumaBellegi } from '../servis.ts';
+import { gonderimFarklari } from './kurallar.ts';
 import { gonderimIste, gonderimOnizle } from './servis.ts';
 
 // 5099: iş emri SmartES'e kişi isteyince gider. Veriler uydurmadır (ORN-).
@@ -375,5 +376,71 @@ describe('5099 SmartES\'e elle gönderim (gerçek PostgreSQL, sahte SmartES)', (
     await ayar('smartes.gonderim-kipi', 'otomatik');
     assert.equal((await tur() as { gonderilen: number }).gonderilen, 2);
     assert.equal((await istekler(e.adimlar[0]!)).at(-1)!.durum, 'tamam');
+  });
+  test('istasyon değişince iş "Değişti" olur, nedeni istasyonu yazar', async () => {
+    const e = await emirKur(1);
+    await gonder(e.adimlar); await tur();
+    const y = await istasyonAc();
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = $2, makine_id = $3 WHERE id = $1', [e.adimlar[0], y.istasyonId, y.makineId]);
+    await tur();
+    const r = (await rozet(e.id)).adimlar[0]!;
+    assert.equal(r.durum, 'degisti'); assert.match(r.neden ?? '', /İstasyon/);
+  });
+  test('tezgâhtaki işi değiştiren alanlar ana farktır; tarih, makine, öncelik değildir', () => {
+    const ozet = (ek: Record<string, unknown>) => JSON.stringify(Object.entries({
+      Quantity: 40, StockNo: 'ORN-1', OperationCode: 'ORNFR10', WorkstationCode: 'ORNS1', MachineCode: 'ORNM1', Priority: 1, DeliveryDatetime: '2026-12-01', ...ek,
+    }));
+    const farklar = (ek: Record<string, unknown>) => gonderimFarklari(ozet({}), ozet(ek), true, (x) => x).map((x) => [x.alan, x.ana]);
+    assert.deepEqual(farklar({ Quantity: 50, StockNo: 'ORN-2', OperationCode: 'ORNFR20', WorkstationCode: 'ORNS2' }), [['Adet', true], ['Stok', true], ['Operasyon', true], ['İstasyon', true]]);
+    assert.deepEqual(farklar({ MachineCode: 'ORNM2', Priority: 2, DeliveryDatetime: '2026-12-02' }), [['Makine', false], ['Termin', false], ['Öncelik', false]]);
+  });
+  test('kapanan iş CORE\'da geri açılınca SmartES\'te pasif görünür; Gönder aynı işi yeniden açar', async () => {
+    const e = await emirKur(1);
+    await gonder(e.adimlar); await tur();
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 40 WHERE id = $1", e.adimlar);
+    await tur();
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor', baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE id = $1", e.adimlar);
+    const n = gidenler().length;
+    await tur();
+    assert.equal(gidenler().length, n);
+    assert.deepEqual([(await rozet(e.id)).toplam.durum, await haller(e.id)], ['pasif', ['pasif']]);
+    await gonder(e.adimlar); await tur();
+    const son = gidenler().at(-1)!;
+    assert.deepEqual([son['IsPassive'], son['IsDone'], (await rozet(e.id)).toplam.durum], ['false', 'false', 'gonderildi']);
+  });
+  test('taslağa dönüp SmartES\'te açık kalan 12 iş, biten işin kapanışını tutmaz', async () => {
+    const t = await emirKur(12);
+    await gonder(t.adimlar); await tur(); simdi += DK; await tur();
+    const b = await emirKur(1);
+    simdi += DK; await gonder(b.adimlar); await tur();
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'taslak' WHERE id = $1", [t.id]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 40 WHERE id = $1", b.adimlar);
+    assert.equal((await tur() as { kapanan: number }).kapanan, 1);
+  });
+  test('istek beklerken fark geri alınırsa istek kapanır, SmartES\'e istek çıkmaz', async () => {
+    const e = await emirKur(1);
+    await gonder(e.adimlar); await tur();
+    await o().sahip.sorgu('UPDATE uretim_emri SET adet = 50 WHERE id = $1', [e.id]);
+    await gonder(e.adimlar);
+    await o().sahip.sorgu('UPDATE uretim_emri SET adet = 40 WHERE id = $1', [e.id]);
+    await tur();
+    assert.deepEqual([(await istekler(e.adimlar[0]!)).at(-1)!.durum, (await rozet(e.id)).toplam.durum, gidenler().length], ['tamam', 'gonderildi', 1]);
+  });
+  test('Bağlantı izleme listesi de "Değişti" ve "Gönderilmedi" yazar', async () => {
+    const e = await emirKur(2);
+    await gonder([e.adimlar[0]!]); await tur();
+    await o().sahip.sorgu('UPDATE uretim_emri SET adet = 50 WHERE id = $1', [e.id]);
+    await tur();
+    const c = await o().vt.tx((db) => gidenEmirleri(db, { sayfa: 1 } as never, turOrtami().istemci));
+    const em = (c as unknown as { emirler: { emirId: number; adimlar: { durum: string }[] }[] }).emirler.find((x) => x.emirId === e.id)!;
+    assert.deepEqual(em.adimlar.map((a) => a.durum), ['degisti', 'gonderilmedi']);
+  });
+  test('rotasız emir "Gönderilmedi" yazmaz, nedeni pencerede', async () => {
+    const e = await emirKur(1);
+    await o().sahip.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+    await o().sahip.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = NULL WHERE id = $1', [e.id]);
+    await o().sahip.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    assert.deepEqual((await rozet(e.id)).adimlar.map((a) => [a.durum, a.gonderilmez]), [[null, 'adim-disi']]);
+    assert.equal((await onizle(e.id)).adimlar[0]!.neden, 'Rotasız emir SmartES\'e gitmez');
   });
 });

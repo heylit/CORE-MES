@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import type { SmartesGonderimOnizlemesi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
+import type { SmartesGonderCevabi, SmartesGonderimOnizlemesi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { useSmartesPlanBildirimi } from './SmartesIslemleri.tsx';
@@ -24,6 +24,7 @@ const DURUMLAR: Emir[] = [
   emir(2, 'durdu', [adim(21, 10, 'durdu', { smartesNo: 'EM-2-10', neden: 'ORN ret' }), adim(22, 20, 'gonderilmedi')]),
   emir(3, 'gonderildi', [adim(31, 10, 'gonderildi', { smartesNo: 'EM-3-10' })]),
   emir(4, 'sirada', [adim(41, 10, 'sirada')]),
+  emir(5, 'smartesten', [adim(51, 10, 'smartesten', { smartesNo: 'ORN-W5' })]),
 ];
 const satir = (isEmriId: number, opNo: number, hal: SmartesGonderimOnizlemesi['adimlar'][number]['hal'], ek: object = {}) =>
   ({ isEmriId, opNo, ad: 'Torna', hal, smartesNo: null, farklar: [], neden: null, ...ek });
@@ -34,12 +35,12 @@ const ONIZLEME: SmartesGonderimOnizlemesi = { emirId: 1, emirNo: 'EM-1', baglant
   satir(14, 40, 'gitmez', { neden: 'Fason adım' }),
 ] };
 const ekran = [{ yol: '/uretim-emirleri', ekran: () => <UretimEmirleri /> }];
-const kur = (kisi: typeof OKUYUCU = GONDEREN, onizleme: Partial<SmartesGonderimOnizlemesi> = {}) => {
+const kur = (kisi: typeof OKUYUCU = GONDEREN, onizleme: Partial<SmartesGonderimOnizlemesi> = {}, sonuc: SmartesGonderCevabi = { istenen: 2, atlanan: [] }) => {
   const istekler = sunucuKur(kisi, {
-    'GET /uretim-emirleri': () => json(200, { emirler: [1, 2, 3, 4].map((id) => ({ ...PLANLI, id, emirNo: `EM-${String(id)}` })) }),
+    'GET /uretim-emirleri': () => json(200, { emirler: [1, 2, 3, 4, 5].map((id) => ({ ...PLANLI, id, emirNo: `EM-${String(id)}` })) }),
     'GET /smartes/emir-durumlari': () => json(200, { emirler: DURUMLAR } satisfies SmartesEmirDurumlariCevabi),
     'GET /smartes/gonderim/1': () => json(200, { ...ONIZLEME, ...onizleme }),
-    'POST /smartes/gonder': () => json(200, { istenen: 2, atlanan: [] }),
+    'POST /smartes/gonder': () => json(200, sonuc),
   });
   ac(ekran, '/uretim-emirleri');
   return istekler;
@@ -110,6 +111,24 @@ describe('5099 SmartES rozetinden gönderme', () => {
     expect(within(pencere).getByText('1 adım değişti, 1 adım gönderilmedi')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: '2 emri gönder' }));
     await waitFor(() => { expect(gonderilen(istekler)).toEqual([{ isEmirleri: [12, 13, 22] }]); });
+  });
+
+  it('toplu gönderimde işareti kaldırılan emir gitmez; gitmeyen adım varsa ileti uyarıdır', async () => {
+    const istekler = kur(GONDEREN, {}, { istenen: 1, atlanan: [{ isEmriId: 22, opNo: 20, emirNo: 'EM-2', neden: 'Emir kapalı' }] });
+    fireEvent.click(await screen.findByRole('button', { name: 'SmartES\'e gitmeyen 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'SmartES\'e gönder' }));
+    const pencere = await screen.findByRole('dialog', { name: 'SmartES\'e gitmeyen emirler' });
+    fireEvent.click(within(pencere).getByRole('checkbox', { name: 'EM-1' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: '1 emri gönder' }));
+    await waitFor(() => { expect(gonderilen(istekler)).toEqual([{ isEmirleri: [22] }]); });
+    expect((await screen.findByText(/1 adım gitmedi: EM-2 OP 20, Emir kapalı/)).closest('[class*="bildirim-uyari"]')).not.toBeNull();
+  });
+
+  it('SmartES\'ten gelen emrin rozeti menü açmaz', async () => {
+    kur();
+    await waitFor(() => { expect(hucre('EM-5').textContent).toMatch(/SmartES yönetiyor/); });
+    expect(within(hucre('EM-5')).queryByRole('button')).toBeNull();
+    expect(within(hucre('EM-1')).getByRole('button', { name: 'SmartES işlemleri' })).toBeTruthy();
   });
 
   it('plana alınınca henüz gönderilmediği söylenir, tek tıkla yeni adımlar gider; gönderim otomatikse söylenmez', async () => {
