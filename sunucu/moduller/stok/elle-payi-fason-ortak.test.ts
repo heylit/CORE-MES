@@ -8,7 +8,7 @@ import { tersCevir } from './servis/hareket.ts';
 // 5020 dosyalarının ortağı: ikinci adımı fasonda olan iş, gidiş, dönüş ve ölçüler. describe içinde bir kez çağrılır.
 export interface FasonIsi { k: Dizi; firma: number; isEmriId: number }
 type Kontrol = Parameters<typeof testAcilisKontrolModeli>[0];
-type Gidis = Cevap<{ mesaj?: string; tasinamayan?: number | null; hareketId?: number }>;
+type Gidis = Cevap<{ mesaj?: string; ayrinti?: unknown; tasinamayan?: number | null; hareketId?: number }>;
 export function fasonOrtami(ad: string) {
   const t = ellePayiOrtami(ad);
   const { o, istek, kur } = t;

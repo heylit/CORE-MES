@@ -544,7 +544,7 @@ async function dallariGonder(db: Db, olay: FasonHareketiOlayi, d: { h: FasonHare
     const eksik = await parcayiGonder(db, olay, { h, malzemeId, yari, kaynak: yari.istasyonKonumId, hedef, aciklama });
     if (eksik > 0) eksikler.push({ opNo: yari.dalOp, giden: h.adet - eksik });
   }
-  if (eksikler.length > 0) throw cakisma(birlestirmeEksikDal(h.adet, eksikler));
+  if (eksikler.length > 0) throw cakisma(birlestirmeEksikDal(h.adet, eksikler), { hazirAdet: Math.min(...eksikler.map((e) => e.giden)) });
   olay.tasinamayan = 0;
 }
 // Bir parçayı firmanın Yolda konumuna taşır; taşınamayan adet döner.
