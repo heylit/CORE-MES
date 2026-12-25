@@ -60,7 +60,9 @@ describe('Satış siparişleri adresleri (5121)', () => {
     expect(git('sevkiyat', 'x=1')).toBe('/plan/siparisler?x=1&bakis=takvim');
     expect(git('siparisler', 'bolum=sevkiyat&liste=gec')).toBe('/plan/siparisler?liste=gec&bakis=takvim');
     expect(git('siparisler', 'bolum=ysiparis')).toBe('/plan/siparisler');
-    for (const [p, q] of [['siparisler', ''], ['siparisler', 'liste=gec'], ['siparisler', 'eski=sevkiyat'], ['malzeme', 'bolum=terminler'], ['kokpit', '']] as const) expect(git(p, q)).toBeNull();
+    expect(git('denge')).toBe('/plan/siparisler?bakis=maliyet');
+    expect(git('maliyetler', 'bolum=denge')).toBe('/plan/siparisler?bakis=maliyet');
+    for (const [p, q] of [['siparisler', ''], ['siparisler', 'liste=gec'], ['siparisler', 'eski=sevkiyat'], ['maliyetler', 'bolum=giderler'], ['malzeme', 'bolum=terminler'], ['kokpit', '']] as const) expect(git(p, q)).toBeNull();
   });
   it('eski ekranın adıyla geçiş yeni sayfanın adresini verir; menüdeki alt maddeler de aynı adreslerdir', () => {
     expect(gorunumAdresi('ysiparis')).toBe('/plan/siparisler');
@@ -68,6 +70,6 @@ describe('Satış siparişleri adresleri (5121)', () => {
     expect(menuGorunumu('sevkiyat')).toBe('siparisler');
     const m = ONERILEN_IKINCI_MENU.gruplar[0].maddeler.find((x) => x.anahtar === 'siparisler');
     expect(m?.baslik).toBe('Satış siparişleri');
-    expect(m && 'bolumler' in m ? m.bolumler.map((b) => b.yol) : []).toEqual(['/plan/siparisler', '/plan/siparisler?bakis=takvim']);
+    expect(m && 'bolumler' in m ? m.bolumler.map((b) => b.yol) : []).toEqual(['/plan/siparisler', '/plan/siparisler?bakis=takvim', '/plan/siparisler?bakis=maliyet']);
   });
 });
