@@ -92,7 +92,7 @@ export { cikmisKalemleriDuzelt, cikmisUrunKalemleri, urunKalemleriniKilitle } fr
 export type { EmirUrunKalemi } from './sorgular.ts';
 export { kalanSevk } from './kurallar.ts';
 // 4746: biten ürünün bırakılacak ve sevkiyatta bekleyen kalemleri (anahtar Tüm işler serbest bırakma komutunundur).
-export { urunSevkBekleyenleri, type UrunSevkBekleyeni } from './tum-isler.ts';
+export { sevkKalemiGonderenleri, urunSevkBekleyenleri, type UrunSevkBekleyeni } from './tum-isler.ts';
 // 4699: fasona gidecek, giden ve firmadaki adet (Depo işleri ve Üretim emri işleri).
 export { fasonGidisDurumlari, type FasonGidisDurumu } from './tum-isler.ts';
 // 4708: siparişin fason sekmesi (kablolama); yazılmış gidişlerin depoda bekleyen adedi ve belge numarası.

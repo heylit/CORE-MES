@@ -2,7 +2,7 @@ import { aqlMetni, aqlPlani } from '../aql.ts';
 import { rozetTonu } from '../bicim.ts';
 import { karakteristikSonucu, sonucTonu as kuralTonu } from '../kurallar.ts';
 import { FAI_CHK, GIRIS_CHK, INSP_TUR } from '../sabitler.ts';
-import type { Karakteristik, KmAyarlari, Muayene } from '../tipler.ts';
+import type { Emir, Karakteristik, KmAyarlari, Muayene } from '../tipler.ts';
 
 // `satirlar` formdaki düzenlenen tablo (boş satırlar dahil); kayda `chars` olarak, boş satırlar düşerek girer.
 // Uygulamanın muayene gövdesinde K0 tipinde adı geçmeyen alanlar da vardır (numune planı metni, not, ölçüme başlanan resim).
@@ -47,6 +47,13 @@ export function muayeneEksikleri(d: MuayeneDegeri): Eksik[] {
 export function kayitGovdesi(d: MuayeneDegeri): Partial<Muayene> {
   const { satirlar: _, ...govde } = d;
   return govde;
+}
+
+// Üretim emrinin ölçümü resimdeki balona girer; eskiden emre bağlanmış muayene emriyle bitirilir.
+export const EMIRLI_MUAYENE = 'Üretim emrinin ölçümü muayene formuna yazılmaz; iş emri sayfasındaki "Ölçüm gir" ile girin.';
+export function emirliMuayeneMi(emirNo: string | undefined, oncekiEmirNo: string | undefined, emirler: readonly Pick<Emir, 'no' | 'tip'>[]): boolean {
+  const no = (emirNo ?? '').trim();
+  return no !== '' && no !== (oncekiEmirNo ?? '').trim() && emirler.some((e) => e.tip === 'İş emri' && e.no === no);
 }
 
 // Kaydetmeyi durduran kurallar (uygulamadaki sıra ve iletiler). Geçersiz cihaz yalnız yeni kayıtta durdurur.

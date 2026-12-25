@@ -459,6 +459,10 @@ export function bekleyenEkle(db: Db, b: BekleyenYazisi): Promise<BekleyenSatiri 
       s?.tasima ?? null, s?.kisiId ?? null, s?.yer ?? null, s?.erken?.kisiId ?? null, s?.erken?.gerekce ?? null, b.satisSiparisSatiriId ?? null, b.satisTakvimId ?? null],
   );
 }
+// 5136: kalemi depoya düşüren: işi tetikleyen, tetik yoksa serbest bırakan (kalemi son yazan). Kendiliğinden düşen kalemde kişi yoktur.
+export const kalemleriGonderenler = (db: Db, idler: readonly number[]): Promise<{ id: number; kisiId: number | null }[]> => db.sorgu(
+  `SELECT b.id, CASE WHEN i.tetiklendi IS NOT NULL THEN i.tetikleyen_kisi_id ELSE b.son_yazan_kisi_id END AS "kisiId"
+     FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id WHERE b.id = ANY($1::int[])`, [[...idler]]);
 // 4726: emrin işi iptal edilmemiş ürün kalemleri; kaldırılmış kalem yalnız adedi yazılmışsa gelir (4695: yükü yeniden açılmaz). Kilitlenir (emir biterken yapılan depo çıkışı ya önce biter ve görülür, ya bekler).
 export interface EmirKalemi { id: number; adet: string | null; cikti: boolean; acik: boolean }
 export const emrinUrunKalemleri = (db: Db, uretimEmriId: number): Promise<EmirKalemi[]> => db.sorgu<EmirKalemi>(

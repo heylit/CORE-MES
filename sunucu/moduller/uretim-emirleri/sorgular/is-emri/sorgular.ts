@@ -376,6 +376,16 @@ export function bilesenleriGetir(db: Db, isEmriIdleri: readonly number[]): Promi
   ));
 }
 
+// 5085: hatalı parçanın emirdeki tekrar adımı kendi malzemesini ve rota kimliğini taşımaz; asıl adım, tekrarların en başındaki hatalı adımdır.
+// Tekrar olmayan adım listede yoktur. Derinlik sınırı bozuk veride (döngü) sorguyu durdurur.
+export function tekrarlarinAsillari(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; asilId: number }[]> {
+  return db.sorgu(
+    `WITH RECURSIVE z(adim, id, derinlik) AS (
+       SELECT h.tekrar_is_emri_id, h.is_emri_id, 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = ANY($1::int[])
+       UNION SELECT z.adim, h.is_emri_id, z.derinlik + 1 FROM z JOIN uretim_emirleri_hatali_kaydi h ON h.tekrar_is_emri_id = z.id WHERE z.derinlik < 20)
+     SELECT DISTINCT ON (z.adim) z.adim AS "isEmriId", z.id AS "asilId" FROM z ORDER BY z.adim, z.derinlik DESC, z.id`, [[...isEmriIdleri]]);
+}
+
 // Kaynak bir makine ya da kişidir (null: atanmamış); istasyon kaynaktan türer. Yalnız bekleyen ve fason olmayan iş emri. Süre verilirse
 // (1713: kaynak bir adaydan geldi) ayar ve birim süresi de yazılır; verilmezse kalır.
 export function isEmriKaynagiYaz(

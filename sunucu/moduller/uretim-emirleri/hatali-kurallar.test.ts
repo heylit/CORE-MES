@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   ACIK_DEGIL, ADIM_ACIK_DEGIL, FASON_VARSAYILAN_GUN, HATALI_ADET, HATALI_AYRILAMAZ, HATALI_KALITE_BASLAMIS, HATALI_KARAR_VERILMIS, HATALI_ROTASIZ,
-  REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, hataliDurduMu, hataliIhlali, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
+  REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, kokOpNolari, kolOpNolari, hataliDurduMu, hataliIhlali, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
   reworkTermini, HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali,
   KISMI_AYRILAMAZ, kismiKararIhlali,
 } from './kurallar.ts';
@@ -46,6 +46,29 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     assert.deepEqual(araOpNolari(30, null, 3), [35, 36, 37]);
     assert.equal(araOpNolari(20, 22, 2), null);
     assert.equal(araOpNolari(0, 1, 2), null);
+  });
+
+  test('5085: 10 aralıkta bütün parçası hatalı adım üç kez tekrar edilir; geniş aralıkta yer ortadan açılır', () => {
+    assert.deepEqual(kokOpNolari(20, 30), [21, 22, 23]);
+    assert.deepEqual(kokOpNolari(23, 30), [24, 25, 26]);
+    assert.deepEqual(kokOpNolari(26, 30), [27, 28, 29]);
+    assert.equal(kokOpNolari(29, 30), null);
+    assert.equal(kokOpNolari(27, 30), null);
+    assert.deepEqual(kokOpNolari(100, 200), [150, 151, 152]);
+    assert.deepEqual(kokOpNolari(20, null), [25, 26, 27]);
+  });
+
+  test('5085: kolun başına giren adımlar yer kalmayınca üstte ve kolda olmayan daha küçük numarayı alır', () => {
+    assert.deepEqual(kolOpNolari(10, 20, [10, 20, 30]), [15, 16]);
+    assert.deepEqual(kolOpNolari(26, 27, [10, 20, 25, 26, 27, 30]), [22, 23]);
+    assert.deepEqual(kolOpNolari(19, 20, [18, 19, 20, 10, 30]), [15, 16]);
+    assert.deepEqual(kolOpNolari(16, 20, [15, 16, 20, 18]), [13, 14]);
+    // 10 numaralı adım üstte: rework 16'da kalır, orada bütün parça yeniden ayrılırsa 17-19 boştur.
+    assert.deepEqual(kolOpNolari(0, 20, [10, 20, 30]), [15, 16]);
+    assert.notEqual(kokOpNolari(16, 20), null);
+    // Üç numara bırakan çift yoksa en yakın çift.
+    assert.deepEqual(kolOpNolari(3, 5, [1, 5]), [3, 4]);
+    assert.equal(kolOpNolari(0, 2, [2]), null);
   });
 
   test('kalite adımının tipi ve istasyonu', () => {

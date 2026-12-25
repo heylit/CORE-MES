@@ -3,7 +3,7 @@ import { FAI_CHK, GIRIS_CHK } from '../sabitler.ts';
 import type { Muayene } from '../tipler.ts';
 import { csvSatirlari } from './csv.ts';
 import {
-  aqlIleNumune, ilkGecis, kayitEngeli, kayitGovdesi, muayeneEksikleri, muayeneTopla, olcumleriKoru, retNcrOnDegeri,
+  aqlIleNumune, emirliMuayeneMi, ilkGecis, kayitEngeli, kayitGovdesi, muayeneEksikleri, muayeneTopla, olcumleriKoru, retNcrOnDegeri,
 } from './hesap.ts';
 
 const olcu = (olcum: string, ek: Record<string, unknown> = {}) => ({ ad: 'Çap', nominal: '10', alt: '0,1', ust: '0,1', olcum, cihaz: 'd1', ...ek });
@@ -77,5 +77,13 @@ describe('muayene yardımcıları', () => {
   it('CSV uygulamadaki sütunlarla, dizi birleşik ve yeniden başlatma kaydı hariç', () => {
     const s = csvSatirlari([{ _id: 'a', no: 'X', gchk: ['a', 'b'], N: 5 }, { _id: 'r', tip: 'reset' }], [['no', 'No'], ['gchk', 'K'], ['N', 'N'], ['yok', 'Y']]);
     expect(s).toEqual([['X', 'a | b', 5, '']]);
+  });
+});
+
+describe('emirli muayene (4877 D4a)', () => {
+  it('yalnız yeni bağlanan üretim emri engeldir; sipariş, emirsiz ve eskiden bağlı olan geçer', () => {
+    const emirler = [{ no: 'UE-1', tip: 'İş emri' }, { no: 'UE-2', tip: 'İş emri' }, { no: 'SP-3', tip: 'Satınalma siparişi' }];
+    const sonuc = ([[' UE-1 ', undefined], ['UE-2', 'UE-1'], ['UE-1', 'UE-1'], ['SP-3', undefined], ['', undefined], [undefined, 'UE-1'], ['ESKI-9', undefined]] as const).map(([no, onceki]) => emirliMuayeneMi(no, onceki, emirler));
+    expect(sonuc).toEqual([true, true, false, false, false, false, false]);
   });
 });
