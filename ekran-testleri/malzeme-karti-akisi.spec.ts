@@ -83,4 +83,6 @@ test('4706: eski etiketle malzeme alınır, iş kart sormadan başlar ve sayım 
   await expect(page.getByText(/refakat/i)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
+  // Terminal listeyi son kayıttan sonra da okur; bitişte yoldaki okuma denemeyi düşürmesin.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
