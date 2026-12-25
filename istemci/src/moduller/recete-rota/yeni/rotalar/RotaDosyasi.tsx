@@ -71,7 +71,7 @@ export function RotaDosyasiPenceresi({ durum, urunId, dolu, ad, kimlik, kapat, e
           {dolusuIner(dolu) && (
             <button type="button" className="tc-xl-secenek" disabled={mesgul} onClick={() => { void indir(dolu); }}>
               <b><Simge ad="file" /> {`${urunId === null ? 'Bu şablonla' : 'Bu rotayla'} dolu indir (${String(dolu.length)} adım)`}</b>
-              <span>Düzeltip geri yükleyebilir ya da başka ürüne ve şablona yükleyebilirsin.</span>
+              <span>Düzeltip geri yükleyebilir ya da başka ürüne ve şablona yükleyebilirsiniz.</span>
               {eksik.length > 0 && <span>{`Dosyada gelmez: ${eksik.join(', ')}.`}</span>}
             </button>
           )}
@@ -83,7 +83,7 @@ export function RotaDosyasiPenceresi({ durum, urunId, dolu, ad, kimlik, kapat, e
       )}
       {s !== null && s.hatalar.length > 0 && (
         <>
-          <p className="tc-xl-uyari" role="alert"><Simge ad="alert" /> {`${okunan?.ad ?? ''}: ${String(s.hatalar.length)} hata var, hiçbir adım alınmadı. Dosyada düzeltip yeniden yükle.`}</p>
+          <p className="tc-xl-uyari" role="alert"><Simge ad="alert" /> {`${okunan?.ad ?? ''}: ${String(s.hatalar.length)} hata var, hiçbir adım alınmadı. Dosyada düzeltip yeniden yükleyin.`}</p>
           <ul className="tc-rr1-xl-hatalar" aria-label="Dosyadaki hatalar">
             {s.hatalar.slice(0, EN_COK_HATA).map((x, i) => <li key={i}><b>{x.yer}</b> {x.metin}</li>)}
           </ul>

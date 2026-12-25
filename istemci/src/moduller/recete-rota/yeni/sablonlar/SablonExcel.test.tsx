@@ -104,6 +104,22 @@ describe('5089: Rota şablonları ve Excel', () => {
     expect(giden(ist, '/ekle')[0]!.filter((x) => x.deger !== null)).toHaveLength(3);
   }, 20000);
 
+  it('kullanımdan kalkmış istasyon ve firma kartta ve düzenleme panelinde nedeniyle yazar', async () => {
+    const d = durum();
+    sunucuKur(YONETICI, {
+      durum: { ...d, fasonFirms: [], stations: (d.stations ?? []).filter((x) => x.id !== '31') } as ReturnType<typeof ornekDurum>,
+      yazmalar: { 'GET /rota/sablonlar': () => json(200, { sablonlar: [SABLON] }) },
+    });
+    rrAc('/recete-rota/rota-sablonlari');
+    const liste = await screen.findByRole('list', { name: 'Rota şablonları' }, BEKLE);
+    const panel = await panelAc();
+    for (const yer of [liste, panel]) {
+      expect(yer.textContent).toContain('istasyon kapalı');
+      expect(yer.textContent).toContain('fason: firma kullanımda değil');
+      expect(yer.textContent).not.toContain('firma seçilmedi');
+    }
+  }, 20000);
+
   it('kart şablonun kendi değerlerini gösterir; yazma yetkisi olmayanda Excel yoktur', async () => {
     kur(OKUYAN);
     rrAc('/recete-rota/rota-sablonlari');

@@ -62,7 +62,7 @@ export function AdimOzetSatiri({ durum, a, katalogdan, ek }: { durum: RrDurumu; 
           {mak ? ` · ${mak.code}` : ''}{` · ${bagMetni(a)}`}
         </small>
         <AdimDegerleri a={a} katalogdan={katalogdan} />
-        {giren.length > 0 && <small>{`giren: ${giren.join(', ')}`}</small>}
+        {giren.length > 0 && <small>giren: <b>{giren.join(', ')}</b></small>}
         {ek}
       </span>
     </li>

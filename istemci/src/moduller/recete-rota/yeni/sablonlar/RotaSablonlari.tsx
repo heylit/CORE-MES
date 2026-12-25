@@ -55,7 +55,7 @@ const hatAdimi = (anahtar: string, opId: number, ad: string, kodYedek: string, {
   const ist = istBul(istId);
   return {
     anahtar, kod: op?.abbr ?? kodYedek, renk: renkSinifi(istId), ad, operasyon: op?.name ?? ad,
-    istasyon: deger && fasonMu(deger.adim) ? `fason: ${fasonAdi(firmalar, deger.adim.fasonId)}` : ist ? `${ist.code} ${ist.name}${deger?.katalogdan.has('istasyon') === true ? ' (katalogdan)' : ''}` : deger?.notlar[0] ?? null,
+    istasyon: deger && fasonMu(deger.adim) ? `fason: ${deger.notlar.length > 0 ? 'firma kullanımda değil' : fasonAdi(firmalar, deger.adim.fasonId)}` : ist ? `${ist.code} ${ist.name}${deger?.katalogdan.has('istasyon') === true ? ' (katalogdan)' : ''}` : deger?.notlar[0] ?? null,
     sure: deger ? [...adimDegerleri(deger.adim, deger.katalogdan).map((x) => `${x.ad} ${x.metin}${x.katalogdan ? ' (katalogdan)' : ''}`), ...(deger.adim.dep === 'bagimli' ? [] : [bagMetni(deger.adim)])].join(' · ')
       : op ? katalogSuresi(op) : 'katalogda yok',
   };
