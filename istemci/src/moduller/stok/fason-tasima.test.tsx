@@ -79,7 +79,7 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Sayım' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Kör sayım' }));
     const sayimda = await screen.findByRole('table', { name: 'Fasona gidecek' });
-    expect(within(sayimda).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Malzeme', 'Üretim emri', 'Fason', 'Firma']);
+    expect(within(sayimda).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Malzeme', 'Lot', 'Üretim emri', 'Fason', 'Firma']);
     expect(await screen.findByLabelText(/^Sayılan ORN Flanş ORN-LOT-2/)).toBeTruthy();
     expect(sayimda.textContent).not.toMatch(/[42] ?adet/);
   });

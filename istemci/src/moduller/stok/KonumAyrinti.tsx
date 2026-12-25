@@ -99,6 +99,7 @@ function FasonaGidecekler({ fasonlar, sayiyor, bakiyeler, malzemeBagi }: { fason
   const sutunlar: Sutun<AlanFasonu>[] = [
     { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: (f) => { const b = satiri(f); return b === undefined ? '—' : malzemeBagi(b); } },
     ...(sayiyor ? [] : [{ anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag' as const, hucre: (f: AlanFasonu) => <strong>{miktarMetni(f.miktar)}</strong> }]),
+    { anahtar: 'lot', baslik: 'Lot', kes: true, hucre: (f) => satiri(f)?.partiEtiketi ?? 'Parti bilinmiyor' },
     { anahtar: 'emir', baslik: 'Üretim emri', kirilmaz: true, hucre: (f) => f.emirNo ?? '—' },
     { anahtar: 'fason', baslik: 'Fason', kes: true, hucre: (f) => (f.kapali ? <Rozet ton="uyari">Fasonu kalktı</Rozet> : `OP ${String(f.opNo)}${f.adim === null ? '' : ` ${f.adim}`}`) },
     { anahtar: 'firma', baslik: 'Firma', kes: true, hucre: (f) => (f.kapali ? '—' : f.firmaAd ?? 'Seçilmedi') },
