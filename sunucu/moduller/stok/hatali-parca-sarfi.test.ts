@@ -412,8 +412,8 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual([yer.get(op20!.id)!, yer.get(op30!.id)!].map((y) => [y.oncekiIstasyonKonumlari, y.ustEmirler]), [[[a], [x.e]], [[b], []]]);
   });
 
-  test('4728 iki kol aynı anda sayar: birlikte ana emrin bıraktığı 10\'u aşmaz, birinin aldığını öteki ve ana emir ikinci kez almaz, başka emrin parçası yerinde', async () => {
-    for (const [s1, s2, eksik] of [[5, 4, 0], [6, 6, 2]] as const) {
+  test('4728 iki kol aynı anda sayar: payını aşan kendi eksisini yazar, ana emrin parçasını almaz (5092); birinin aldığını öteki ve ana emir ikinci kez almaz, başka emrin parçası yerinde', async () => {
+    for (const [s1, s2, eksik] of [[5, 4, 0], [6, 6, 3]] as const) {
       const x = await ayriKur();
       await x.yap(x.e, 10);
       const kollar = [await bol(x.e, 2, 5, 30), await bol(x.e, 2, 4, 30)] as const;
@@ -422,12 +422,12 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
       const eksi = async () => Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(-miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0', [x.hm]))!.m);
       const r = await Promise.all([terminal(kollar[0], { tur: 'saglam', adet: s1 }), terminal(kollar[1], { tur: 'saglam', adet: s2 })]);
       assert.deepEqual(r.map((c) => c.durum), [200, 200]);
-      assert.ok((await x.yerler()).includes(`A OP10 ${String(eksik > 0 ? 20 : 21)}`), JSON.stringify(await x.yerler()));
-      assert.equal(await eksi(), eksik, 'on parçayı aşan sayım eksiye düşer');
+      assert.ok((await x.yerler()).includes('A OP10 21'), JSON.stringify(await x.yerler()));
+      assert.equal(await eksi(), eksik, 'payını (5 ve 4) aşan sayım eksiye düşer');
       for (const k of kollar) await x.kapat(k);
       await x.basla(x.e); await x.say(x.e, 1);
       assert.ok((await x.yerler()).includes('A OP10 20'), 'başka emrin 20 parçası');
-      assert.equal(await eksi(), eksik > 0 ? eksik + 1 : 0);
+      assert.equal(await eksi(), eksik, 'ana emrin sayımı eksi yazmaz');
     }
   });
 
