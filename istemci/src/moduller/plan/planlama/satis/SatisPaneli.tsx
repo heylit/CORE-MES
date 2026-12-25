@@ -59,7 +59,7 @@ export function SatisPaneli({ x, v, o }: { x: SatisKaydi; v: SatisVerisi; o: Pla
             ['Termin', gunYazisi(v.D, x.agir.termin)], ['Plana göre biter', gunYazisi(v.D, x.agir.bitis)], ...(son === null ? [] : [['Son iş emri biter', gunYazisi(v.D, son)] as const]),
           ]} />
         )}
-      {uzat !== null && <p className="tc-yps-uzat"><Simge ad="flag" boyut="k" /><span>Müşteri {uzat} gün uzatırsa zamanında biter. Termin satış siparişinde değiştirilir.</span></p>}
+      {uzat !== null && <p className="tc-yps-uzat"><Simge ad="flag" boyut="k" /><span>{v.eskidi ? 'Son plana göre müşteri' : 'Müşteri'} {uzat} gün uzatırsa zamanında biter. Termin satış siparişinde değiştirilir.</span></p>}
       {!x.gizli && x.siparisId !== null && o.yetki.islemVar(SIPARIS_SAYFASI.islem) && (
         <div className="tc-yp-eylemler"><Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={SIPARIS_SAYFASI.yol(x.siparisId)}>Satış siparişini aç</Link></div>
       )}

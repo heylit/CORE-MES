@@ -161,13 +161,15 @@ export function uzatmaGunu(x: SatisKaydi): number | null {
 
 export type Suzgec = 'gec' | 'sinirda' | 'disi' | 'hepsi' | 'siparissiz';
 export const SUZGECLER: readonly Suzgec[] = ['gec', 'sinirda', 'disi', 'hepsi', 'siparissiz'];
-// Sipariş, emirlerinden biri uyuyorsa süzgeçte görünür: durumu en ağır emrinki olsa da öteki sorunu saklanmaz.
+// Sipariş, emirlerinden biri uyuyorsa süzgeçte görünür: durumu en ağır emrinki olsa da öteki sorunu saklanmaz. Yalnız besleyen emri
+// kalan siparişin durumu o emrindir.
 export function suzgeceUyar(x: SatisKaydi, s: Suzgec): boolean {
   if (s === 'siparissiz') return x.siparissiz;
   if (x.siparissiz) return false;
   if (s === 'hepsi') return true;
-  if (s === 'disi') return x.emirler.some((e) => e.hal === 'disi' || e.hal === 'yersiz');
-  return x.emirler.some((e) => e.hal === s) || (s === 'gec' && x.besleyen.some((e) => e.hal === 'gec'));
+  const l = [x.agir, ...x.emirler];
+  if (s === 'disi') return l.some((e) => e.hal === 'disi' || e.hal === 'yersiz');
+  return l.some((e) => e.hal === s) || (s === 'gec' && x.besleyen.some((e) => e.hal === 'gec'));
 }
 export const suzgecSayisi = (l: readonly SatisKaydi[], s: Suzgec): number => l.filter((x) => suzgeceUyar(x, s)).length;
 export const siparissizGec = (l: readonly SatisKaydi[]): number => l.filter((x) => x.siparissiz && x.emirler.some((e) => e.hal === 'gec')).length;

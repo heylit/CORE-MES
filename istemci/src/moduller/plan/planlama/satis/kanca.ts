@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { planGuncel } from '../durum.ts';
 import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import { kaynakAdlariKur } from '../kaynak-kodu.tsx';
 import { kaynakKur, stokOku, type StokKaynagi } from '../malzeme/kaynak.ts';
@@ -18,6 +19,8 @@ export interface SatisVerisi {
   D: PlanVerisi; simdi: number; kayitlar: SatisKaydi[]; fason: FasonGunu[];
   // Sipariş bağı okunamadı (yetki yok ya da kaynak gelmedi): hiçbir emre "siparişe bağlı değil" denmez.
   bagYok: boolean;
+  // Veri plandan sonra değişti: gün hesapları son planındır.
+  eskidi: boolean;
 }
 
 // Eksik malzemesi olan sipariş -> malzemenin ekrandaki kodu. Stok okunurken ya da okunamazken eksik söylenmez; talebi açılan eksik sayılmaz.
@@ -60,6 +63,6 @@ export function useSatisVerisi(o: PlanlamaEkranOzellikleri): SatisVerisi | null 
       c, kayitli, plan, cx: plan === null ? null : derle(girdiKur(c, biten, an)), simdi, bugun: tesisGunu(an), fason, eksik,
       yer: kaynakAdlariKur(c.D, emirNo).kaynak, emirler, bag, biten, emirNo,
     });
-    return { D: c.D, simdi, kayitlar, fason, bagYok: bag === null };
+    return { D: c.D, simdi, kayitlar, fason, bagYok: bag === null, eskidi: !planGuncel(c) };
   }, [c, depo, emirNo, eksik, simdi, an]);
 }

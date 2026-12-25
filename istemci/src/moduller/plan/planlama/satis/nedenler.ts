@@ -86,7 +86,8 @@ export function emirNedenleri(g: NedenGirdisi, isler: readonly string[], ana: st
   // Günü firmadan gelen adımın durumu da o günle ölçülür; FasonSatiri yalnız elle girileni taşır.
   const geciktirir = gunlu.some((x) => fasonDurumu(x.siparisten ? { ...x.f, T: saatOku(g.c.D, x.gun) } : x.f)[0] === 'Siparişi geciktirir');
   const gunsuz = f.filter((x) => x.gun === null);
-  if (gecMi && (geciktirir || (fasondan && gunlu.length > 0 && gunsuz.length === 0))) l.push({ tur: 'fason-gec', yazi: 'Fasondan geç geliyor' });
+  // Girilen gün plana henüz işlenmemişken sipariş zamanında görünür; geciktirdiği yine de söylenir.
+  if (geciktirir || (fasondan && gunlu.length > 0 && gunsuz.length === 0)) l.push({ tur: 'fason-gec', yazi: 'Fasondan geç geliyor' });
   const dar = gecMi && !fasondan && g.kayitli !== null && l.length === 0 ? darbogaz(g.c.D, g.kayitli, ana, g.simdi) : null;
   if (dar !== null) {
     const s = g.c.D.siparisler.find((x) => x.id === ana); const rota = siparisRotasi(s, g.c.D.urunler.find((u) => u.id === s?.urun));

@@ -105,6 +105,7 @@ describe('Satış siparişleri', () => {
     fireEvent.click(within(panel()).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(satirlar()[0]!.textContent).not.toContain('girilmemiş'); });
     expect(kutu().value).toBe('2026-10-21');
+    expect(within(panel()).getByText(/^Son plana göre müşteri 1 gün uzatırsa/)).toBeTruthy();
     const durum = screen.getByRole('button', { name: 'Plan eskidi, 1 değişiklik' });
     fireEvent.click(durum);
     const liste = screen.getByRole('region', { name: 'Planı eskiten değişiklikler' });

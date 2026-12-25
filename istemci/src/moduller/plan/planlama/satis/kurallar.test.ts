@@ -67,6 +67,14 @@ describe('siparişte toplama', () => {
     expect([l[0]!.agir.durum, l[0]!.emirler.length, l[0]!.besleyen[0]?.besler, suzgecSayisi(l, 'gec')]).toEqual(['3 gün erken', 1, 'ORN-1', 1]);
     expect(dikkatYazisi(D, l[0]!)).toBe('Besleyen 1 emir geç');
   });
+  it('yalnız besleyen emri kalan sipariş o emrin durumuyla görünür ve o süzgeçte sayılır', () => {
+    const l = kayitlar([{ id: '2', urun: 'U2', havuz: true }], { bag: { 1: bag('7') }, emirler: { orders: [emir('1', 'ORN-1', { status: 'tamam' }), emir('2', 'ORN-2', { besleme: { ust: '1' } })], opStatus: {} } });
+    expect([l[0]!.no, l[0]!.agir.durum, l[0]!.emirler.length, l[0]!.besleyen.length, suzgecSayisi(l, 'disi')]).toEqual(['ORN-SS-7', 'Plana alınmamış', 0, 1, 1]);
+  });
+  it('bağı yalnız kökte olan parti siparişindedir', () => {
+    const l = kayitlar([U2('11', 80, 90), U2('12', 80, 90)], { bag: { 10: bag('8') }, emirler: { orders: [emir('10', 'ORN-A'), emir('11', 'ORN-A/1'), emir('12', 'ORN-A/2')], opStatus: {} } });
+    expect(l.map((x) => [x.no, x.emirler.length])).toEqual([['ORN-SS-8', 2]]);
+  });
   it('beslediği emir siparişsizse alt emir kendi satırında kalır; zincir kendine dönse de durur', () => {
     const l = kayitlar([U2('1', 80, 90), U2('2', 60, 90)], { bag: {}, emirler: { orders: [emir('1', 'ORN-1', { besleme: { ust: '2' } }), emir('2', 'ORN-2', { besleme: { ust: '1' } })], opStatus: {} } });
     expect(l.map((x) => [x.siparissiz, x.agir.besler]).sort()).toEqual([[true, 'ORN-1'], [true, 'ORN-2']]);
@@ -109,6 +117,14 @@ describe('neden ve düğme (madde 9)', () => {
     const g = tek(gec, {}, { fasonTermin: { '1.a2': '2026-10-25 16:00' } }); const p = tek(gec, {}, { fasonTermin: { '1.a2': '2026-10-18 16:00' } });
     expect([neden(g)[0], emirEylemi(g)]).toEqual(['Fasondan geç geliyor', 'kokpit']);
     expect([neden(p)[0], emirEylemi(p)]).toEqual(['Fasondan geliş günü geçti, 18.10', 'kokpit']);
+  });
+  it('zamanında görünen siparişte de siparişi geciktiren gün yazar, elle girilen de satın alma siparişindeki de; termine yetişen gün yazmaz', () => {
+    const rahat: Is = { id: '1', C: 80, termin: termin(80, 100) };
+    const elle = (g: string) => tek(rahat, {}, { fasonTermin: { '1.a2': `${g} 16:00` } }), firma = (g: string) => tek(rahat, { emirler: emirler({}, { '1|root|2': { fasonSiparis: { tarih: g, siparisNo: 'ORN-SA-1' } } }) });
+    for (const kur of [elle, firma]) {
+      expect([kur('2026-11-05').hal, neden(kur('2026-11-05')), emirEylemi(kur('2026-11-05'))]).toEqual(['iyi', ['Fasondan geç geliyor'], 'kokpit']);
+      expect([neden(kur('2026-10-22')), emirEylemi(kur('2026-10-22'))]).toEqual([[], null]);
+    }
   });
   it('firma tarihi elle girilenden önce gelir ve "girilmemiş" yazdırmaz; alt düğümde de öyledir', () => {
     const e = tek(gec, { emirler: emirler({}, { '1|root|2': { fasonSiparis: { tarih: '2026-10-18', siparisNo: 'ORN-SA-1' } } }) }, { fasonTermin: { '1.a2': '2026-10-30 16:00' } });
