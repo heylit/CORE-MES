@@ -482,7 +482,7 @@ const hamBolunur = (statuId: number | null, x: GirdiKaynagi): boolean => statuId
 const redBolunur = (statuId: number | null, x: GirdiKaynagi): boolean =>
   statuId !== null && x.partiEmriId === null && (x.kaliteDurumu === 'red' || x.kaliteDurumu === 'karar_bekliyor') && binde(x.serbest) > 0n;
 // 5109: başka işin red ya da karar bekleyen parçası bu emrin adayı değildir; sayım onu harcasa reddi stokta kaybolurdu. Kol geldiği emrin adıyla
-// duranı alır (ret ana emirde yazılı, parça hatalı kolda olabilir), kardeşinin adıyla duranı almaz.
+// duranı alır (ret ana emirde yazılı, parça hatalı kolda olabilir); kolunun ya da kardeşinin adıyla durandan yalnız onun beklemediğini alır.
 async function redPayiniOku(
   db: Db, istenen: readonly { malzemeId: number; statuId: number | null; emirler: readonly number[]; kaynaklar: readonly GirdiKaynagi[] }[],
 ): Promise<(malzemeId: number, statuId: number | null, emirler: readonly number[], x: GirdiKaynagi) => bigint> {
@@ -498,7 +498,10 @@ async function redPayiniOku(
     }
   }
   if (satirlar.size === 0) return (_m, _s, _e, x) => binde(x.serbest);
-  const { ustleri } = await emirAilesi(db, [...new Set([...eksililer, ...istenen.flatMap((i) => i.emirler)])]);
+  const { uyeler, ustleri } = await emirAilesi(db, [...new Set([...eksililer, ...istenen.flatMap((i) => i.emirler)])]);
+  const koku = (emir: number): number => ustleri(emir).at(-1) ?? emir;
+  const bekledigi = new Map<string, bigint>();
+  for (const x of uyeler.length < 2 ? [] : await sorgular.rezerveler(db, [...new Set(istenen.map((i) => i.malzemeId))])) bekledigi.set([x.malzemeId, x.statuId, x.uretimEmriId].join(':'), binde(x.miktar));
   return (malzemeId, statuId, emirler, x) => {
     const netler = satirlar.get(anahtar(malzemeId, statuId, x))!;
     const emirli = netler.flatMap((n) => (n.uretimEmriId === null ? [] : [{ uretimEmriId: n.uretimEmriId, red: binde(n.red), acik: binde(n.acik) }]));
@@ -506,8 +509,9 @@ async function redPayiniOku(
     const [okunan, duran] = [binde(x.serbest), binde(netler[0]!.redBakiye)];
     const red = duran < okunan ? duran : okunan;
     if (red <= 0n) return 0n;
+    const kokler = new Set(emirler.map(koku));
     return reddenAlinabilir({ red, acik: binde(netler[0]!.acikBakiye), netler: emirli.map((n) => ({ ...n, red: redler.get(n.uretimEmriId)! })) },
-      [...emirler, ...emirler.flatMap((e) => ustleri(e))]);
+      [...emirler, ...emirler.flatMap((e) => ustleri(e))], new Map(uyeler.filter((e) => kokler.has(koku(e))).map((e) => [e, bekledigi.get([malzemeId, statuId, e].join(':')) ?? 0n])));
   };
 }
 // emirler'in ilki emrin kendisidir. sira (4980): 0 emrin kendi payı, 1 parçasını kullanabildiği üst emrinki, 2 ayrılmamış kalan.
