@@ -118,12 +118,13 @@ test('K6: dağıtmak araçlardaki işlere ve sıralarına dokunmaz, kilitli arac
   assert.ok(p.bekleyen.includes(secilmeyen) && p.bekleyen.includes(dev), 'seçilmeyen iş kendiliğinden araca girmez');
 });
 
-test('K6: yola bağlanmayan noktanın işi araçtaki yerini ve ara dönüşünü korur; dağıtmak onu düşürmez', async () => {
-  const T = '2026-12-21', uzakNokta = (await tx((db) => sorgu.noktaEkle(db, { ad: 'ORN Ağ dışı', tur: 'diger', enlem: 41, boylam: 29, adres: null, durakSuresiDakika: 10, firmaId: null }))).id;
-  const uzak = await isAc(T, 10, uzakNokta), a = await isAc(T, 10), c = await isAc(T, 10, nokta.C);
-  await tx(async (db) => servis.kaydet(db, T, { amac: 'sure', surum: null, rotalar: [{ aracId: buyuk, kilitli: true, ogeler: [{ isId: uzak, alis: false }, { araDonus: true }, { isId: a, alis: false }] }] }, kaynak));
+test('K6: pasif noktanın işi araçtaki yerini ve ara dönüşünü korur; dağıtmak onu düşürmez', async () => {
+  const T = '2026-12-21', kapanan = (await tx((db) => sorgu.noktaEkle(db, { ad: 'ORN Kapanan', tur: 'diger', enlem: 39.93, boylam: 32.73, adres: null, durakSuresiDakika: 10, firmaId: null }))).id;
+  const eski = await isAc(T, 10, kapanan), a = await isAc(T, 10), c = await isAc(T, 10, nokta.C);
+  await tx(async (db) => servis.kaydet(db, T, { amac: 'sure', surum: null, rotalar: [{ aracId: buyuk, kilitli: true, ogeler: [{ isId: eski, alis: false }, { araDonus: true }, { isId: a, alis: false }] }] }, kaynak));
+  await ortam.sahip.tek('UPDATE sevkiyat_noktasi SET aktif = false WHERE id = $1 RETURNING id', [kapanan]);
   const p = await ver(T, null, { isIdleri: [c] });
-  assert.deepEqual([aractaki(p, buyuk), aractaki(p, kucuk)], [[uzak, 0, a], [c]]);
+  assert.deepEqual([aractaki(p, buyuk), aractaki(p, kucuk)], [[eski, 0, a], [c]]);
 });
 
 test('K6: onaylı güne iş verilmez, araçları ve saatleri aynı kalır; yoldaki iş başka güne de verilmez', async () => {

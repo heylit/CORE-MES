@@ -68,7 +68,7 @@ async function cozucuyle(v: GunVerisi, secilen: ReadonlySet<number>, govde: Arac
   if (sonuc === undefined) throw new Error('Rota çözücüsü sonuç vermedi.');
   const cozulen = new Map(sonuc.rotalar.map((r): [number, PlanRotasiGirdisi['ogeler']] => [Number(r.arac), r.duraklar.map((d) => (d.is === null ? { araDonus: true } : { isId: Number(d.is), alis: d.alis }))]));
   const eski = new Map(v.rotalar.map((r) => [r.aracId, r]));
-  // Çözücü noktası yola bağlanmayan işi rotadan düşürür; yeni iş almayan aracın satırı olduğu gibi kalır ki iş kaybolmasın.
+  // Çözücü noktası pasif işi rotadan düşürür; yeni iş almayan aracın satırı olduğu gibi kalır ki iş kaybolmasın.
   const rotalar = v.araclar.map((a): PlanRotasiGirdisi => {
     const once = eski.get(a.id) ?? { aracId: a.id, kilitli: kilitliler.has(a.id), ogeler: [] }, yeni = cozulen.get(a.id) ?? [];
     if (!yeni.some((o) => 'isId' in o && secilen.has(o.isId))) return once;

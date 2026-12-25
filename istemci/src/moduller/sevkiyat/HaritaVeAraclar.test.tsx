@@ -117,6 +117,16 @@ describe('Harita ve araçlar', () => {
     expect(p.querySelector('.tc-si-bos')).toBeNull();
   });
 
+  it('onayı durdurmayan uyarı engel rengiyle yazılmaz', async () => {
+    const uyarili = (uygun: boolean): GunPlaniCevabi => ({ ...PLAN, rotalar: PLAN.rotalar.map((r) => (r.aracId === 1 ? { ...r, hesap: { ...r.hesap!, uyarilar: ['Deneme uyarısı'], kurallaraUygun: uygun } } : r)) });
+    for (const [uygun, ton] of [[true, 'uyari'], [false, null]] as const) {
+      ac([HAZIR], { plan: uyarili(uygun) });
+      fireEvent.click(await within(await panel()).findByRole('button', { name: /Kamyonet 1/ }));
+      expect((await screen.findByText('Deneme uyarısı')).getAttribute('data-ton')).toBe(ton);
+      cleanup();
+    }
+  });
+
   it('Yarın çipinde yarının araçları gelir', async () => {
     const istekler = ac([HAZIR]);
     await panel();

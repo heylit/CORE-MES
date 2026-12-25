@@ -31,7 +31,7 @@ import { YOL_BAGLANTISI_NEDENLERI } from './cozucu.ts';
 import { ayriCoz } from './cozucu-isci.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, CozumKipi, FiloPlani, FiloRotasi, Matris } from './cozucu.ts';
 import {
-  AKTIF_FABRIKA_KALDIRILAMAZ, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, isIptalIhlali, kalanSevk, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
+  AKTIF_FABRIKA_KALDIRILAMAZ, ARAC_HIZ_KATSAYISI, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, isIptalIhlali, kalanSevk, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
   EMIRSIZ_DONUS_ISTE, EMIRSIZ_DONUS_KALKMAZ, emirsizDonusMu, emirsizFasonMu,
   ADRES_FIRMADA_YOK, ADRES_FIRMASIZ, fasonDonmusUyarisi, NOKTA_FIRMASI_GEREKIR, FABRIKA_NOKTASI_ADI, OTOMATIK_DURAK_SURESI, adresAramaMetinleri, firmaNoktaTuru, otomatikKonumSec, otomatikNoktaAdi, isNoktasiIhlali, noktaFirmasizMi, noktaKonumuSec, onayEngelleri, plandanCikarilmali, surumGuncel,
   planDegistirilebilir, planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi, korunanOranlar, COZUCU_SURE_SINIRI_MS, urunKalemiFarki,
@@ -46,9 +46,10 @@ import { gelenKabulleri, fasonAlimininGidisi, onayKalkincaTetikGeriAl, onaydaTet
 import { urunKalemiSiparisleri } from './urun-musterisi.ts';
 import type { AracSatiri, IsSatiri, NoktaSatiri, PlanSatiri } from './sorgular.ts';
 import {
-  ayakCizgisi, cikisTaramasi, googleBaglantisi, tekRotaPlani, trafikSeviyeleri, yandexBaglantisi, yolAgiKur, yolOzeti,
+  ayakCizgisi, cikisTaramasi, yaklasikAyak, googleBaglantisi, saatMetni, tekRotaPlani, trafikSeviyeleri, yandexBaglantisi, yolAgiKur, yolOzeti,
 } from './yol-agi.ts';
 import type { YolAgi, YolVerisi } from './yol-agi.ts';
+import { tarihMetni } from '#paylasilan/etiket-kodu.ts';
 
 // ---------- dış veri paketi (harita, yol ağı, arama dizini) ----------
 
@@ -883,6 +884,21 @@ export interface GunVerisi {
   // Onayda kaydedilen saatler (dakika, planın günü 00:00'dan); ogeler ile hizalı, taslakta null.
   onaySaatleri: Map<number, ({ varis: number; ayrilis: number } | null)[]>;
   sonuclar: sorgu.DurakSonucuSatiri[];
+  // Önceki günlerin onaylı seferinden bu güne sarkan araçlar; dakika fabrikaya yaklaşık dönüştür, bu günün başından.
+  donmemis: Map<number, { tarih: string; dakika: number }>;
+}
+
+// Dönüş = son durağın onaydaki ayrılışı + o yerden fabrikaya yaklaşık yol; gün içinde biten sefer sarkmaz.
+function donusleriTahminEt(seferler: readonly sorgu.AcikSeferSatiri[], noktalar: readonly NoktaSatiri[], araclar: readonly AracSatiri[]): GunVerisi['donmemis'] {
+  const donusler: GunVerisi['donmemis'] = new Map(), konum = (n: NoktaSatiri): [number, number] => [Number(n.boylam), Number(n.enlem)];
+  const fabrika = noktalar.find((n) => n.tur === 'fabrika' && n.aktif);
+  if (fabrika === undefined) return donusler;
+  for (const s of seferler) {
+    const yer = noktalar.find((n) => n.id === s.noktaId)!, tur = araclar.find((a) => a.id === s.aracId)!.tur as AracTuru;
+    const dakika = s.ayrilis + yaklasikAyak(konum(yer), konum(fabrika)).dakika / ARAC_HIZ_KATSAYISI[tur];
+    if (dakika > (donusler.get(s.aracId)?.dakika ?? 0)) donusler.set(s.aracId, { tarih: s.tarih, dakika });
+  }
+  return donusler;
 }
 
 export async function gunVerisi(db: Db, tarih: string, plan: PlanSatiri | null): Promise<GunVerisi> {
@@ -914,6 +930,7 @@ export async function gunVerisi(db: Db, tarih: string, plan: PlanSatiri | null):
   return {
     tarih, plan, fabrika: noktalar.find((n) => n.tur === 'fabrika' && n.aktif) ?? null, noktalar, araclar: gorunenAraclar,
     isler: planlanabilir, kapali: isler.filter((i) => !rotadaki.has(i.id) && i.durum === 'tamamlandi'), rotalar, onaySaatleri, sonuclar,
+    donmemis: donusleriTahminEt(await sorgu.acikSeferler(db, tarih), noktalar, araclar),
   };
 }
 
@@ -940,10 +957,11 @@ export async function coz(paket: HaritaPaketi, v: GunVerisi, amaclar: readonly A
 
 function rotaHesabi(paket: HaritaPaketi, v: GunVerisi, r: FiloRotasi): RotaHesabi {
   const konum = new Map(v.noktalar.map((n) => [String(n.id), { boylam: Number(n.boylam), enlem: Number(n.enlem) }]));
-  const fabrika = konum.get(String(v.fabrika!.id))!;
+  const fabrika = konum.get(String(v.fabrika!.id))!, donmemis = v.donmemis.get(Number(r.arac));
+  const donusUyarisi = donmemis !== undefined && r.cikis < donmemis.dakika ? [`${tarihMetni(donmemis.tarih)} seferinden dönmemiş görünüyor: fabrikaya yaklaşık ${saatMetni(donmemis.dakika)} saatinde dönüyor`] : [];
   return {
-    cikis: r.cikis, donus: r.donus, kilometre: r.kilometre, surusDakika: r.surusDakika, beklemeDakika: r.beklemeDakika, maliyet: r.maliyet,
-    enCokKilogram: r.enCokKilogram, enCokPalet: r.enCokPalet, bilinmeyenKilogram: r.bilinmeyenKilogram, bilinmeyenPalet: r.bilinmeyenPalet, kesin: r.kesin, kurallaraUygun: r.kurallaraUygun, uyarilar: r.uyarilar,
+    cikis: r.cikis, donus: r.donus, kilometre: r.kilometre, yaklasik: r.yaklasik, surusDakika: r.surusDakika, beklemeDakika: r.beklemeDakika, maliyet: r.maliyet,
+    enCokKilogram: r.enCokKilogram, enCokPalet: r.enCokPalet, bilinmeyenKilogram: r.bilinmeyenKilogram, bilinmeyenPalet: r.bilinmeyenPalet, kesin: r.kesin, kurallaraUygun: r.kurallaraUygun, uyarilar: [...donusUyarisi, ...r.uyarilar],
     duraklar: r.duraklar.map((d) => ({
       isId: d.is === null ? null : Number(d.is), alis: d.alis, noktaId: Number(d.nokta),
       varis: d.varis, bekleme: d.bekleme, baslama: d.baslama, ayrilis: d.ayrilis, yukKilogram: d.yukKilogram, yukPalet: d.yukPalet, bilinmeyenKilogram: d.bilinmeyenKilogram, bilinmeyenPalet: d.bilinmeyenPalet, uyarilar: d.uyarilar,
@@ -955,7 +973,7 @@ function rotaHesabi(paket: HaritaPaketi, v: GunVerisi, r: FiloRotasi): RotaHesab
         google: googleBaglantisi(sira, fabrika, true), yandex: yandexBaglantisi(sira, fabrika, true),
       };
     }),
-    cizgi: r.ayaklar.map((a) => ayakCizgisi(paket.ag, a.kenarlar)),
+    cizgi: r.ayaklar.map((a) => a.duz ?? ayakCizgisi(paket.ag, a.kenarlar)),
   };
 }
 
@@ -980,7 +998,7 @@ async function gunPlaniCevabi(v: GunVerisi, kaynak: HaritaKaynagi): Promise<GunP
   });
   const isNoktalari = new Map(v.noktalar.map((n) => [n.id, n]));
   const pasifNoktali = (i: IsSatiri) => [i.alisNoktasiId, i.birakisNoktasiId].some((n) => n !== null && !isNoktalari.get(n)?.aktif);
-  // Araca konmuş ama noktası yol ağına bağlanmayan iş rotada hesaplanmaz; onayı engellesin diye burada da sayılır.
+  // Fabrikanın konumu yol ağına bağlanmıyorsa araca konmuş iş rotada hesaplanmaz; onayı engellesin diye burada da sayılır.
   const yolsuz = new Map((hesap?.atanamayan ?? []).filter((a) => YOL_BAGLANTISI_NEDENLERI.has(a.neden)).map((a) => [Number(a.is), a.neden]));
   const planda = v.isler.filter((i) => yerdekiler.has(i.id));
   const atanamayan = planda

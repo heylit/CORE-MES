@@ -10,7 +10,7 @@ import { CokSatir, Dugme, DurumKutusu, Menu, OnayPenceresi, Pencere, Rozet, Sekm
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AracRotasi } from './AracRotasi.tsx';
 import { BekleyenIsler, isBasligi } from './BekleyenIsler.tsx';
-import { AMAC_ADI, AMACLAR, GUN_TIPI_ADI, bugun, gunAdi, gunKaydir, isaretli, kilometreMetni, paraMetni, sureMetni, yukuBilinmeyenMetni } from './bicim.ts';
+import { AMAC_ADI, AMACLAR, GUN_TIPI_ADI, bugun, gunAdi, gunKaydir, isaretli, kilometreMetni, paraMetni, rotaKilometresi, sureMetni, yaklasikMi, yukuBilinmeyenMetni } from './bicim.ts';
 import type { HaritaCizgisi, HaritaIsareti, Konum } from '../../ortak/harita/Harita.tsx';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { IsFormu, isinGovdesi } from './IsFormu.tsx';
@@ -33,7 +33,7 @@ function ozetMetni(plan: GunPlaniCevabi, kip: 'dagit' | 'yerlestir', amac: Amac)
   const planIsleri = new Map(plan.isler.map((i) => [i.id, i])), bilinmeyen = yukuBilinmeyenler(plan.rotalar, (id) => planIsleri.get(id));
   const kullanilan = plan.toplam?.kullanilanArac ?? 0;
   return `${kip === 'dagit' ? 'Otomatik dağıtıldı' : 'Bekleyenler yerleştirildi'} (${AMAC_ADI[amac].toLocaleLowerCase('tr')}) · ${kullanilan} araç`
-    + `${plan.toplam ? ` · ${kilometreMetni(plan.toplam.kilometre)}` : ''}${plan.yerlesemeyen.length ? ` · ${plan.yerlesemeyen.length} iş yerleşemedi` : ''}${bilinmeyen ? ` · ${yukuBilinmeyenMetni(bilinmeyen)}` : ''}`;
+    + `${plan.toplam ? ` · ${rotaKilometresi({ kilometre: plan.toplam.kilometre, yaklasik: yaklasikMi(plan) })}` : ''}${plan.yerlesemeyen.length ? ` · ${plan.yerlesemeyen.length} iş yerleşemedi` : ''}${bilinmeyen ? ` · ${yukuBilinmeyenMetni(bilinmeyen)}` : ''}`;
 }
 
 // 4316: Sevk planı haftayla açılır; gün başlığı ya da "Gün" seçimi günün ekranını açar (adres ?tarih= ya da ?gorunum=gun).
@@ -370,7 +370,7 @@ function GunPlani() {
           <p className="tc-sevkiyat-toplamlar">
             <span><b>{yerlesen}</b>/{toplamIs} iş yerleşti</span>
             <span><b>{kullanilan}</b>/{veri.araclar.length} araç</span>
-            {toplam && yerlesen > 0 && <span><b>{kilometreMetni(toplam.kilometre)}</b></span>}
+            {toplam && yerlesen > 0 && <span><b>{rotaKilometresi({ kilometre: toplam.kilometre, yaklasik: yaklasikMi(veri) })}</b></span>}
             {toplam && yerlesen > 0 && <span><b>{sureMetni(toplam.toplamDakika)}</b> (sürüş {sureMetni(toplam.surusDakika)})</span>}
             {toplam && yerlesen > 0 && toplam.maliyet !== null && <span><b>{paraMetni(toplam.maliyet)}</b></span>}
           </p>

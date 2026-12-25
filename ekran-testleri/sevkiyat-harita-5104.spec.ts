@@ -109,7 +109,7 @@ test.describe('yalnız okuyan kişi', () => {
 });
 
 const HESAP: NonNullable<GunPlaniCevabi['rotalar'][number]['hesap']> = {
-  cikis: 480, donus: 649, kilometre: 141.3, surusDakika: 120, beklemeDakika: 0, maliyet: null, enCokKilogram: 248, enCokPalet: 1, bilinmeyenKilogram: 0, bilinmeyenPalet: 0,
+  cikis: 480, donus: 649, kilometre: 141.3, yaklasik: false, surusDakika: 120, beklemeDakika: 0, maliyet: null, enCokKilogram: 248, enCokPalet: 1, bilinmeyenKilogram: 0, bilinmeyenPalet: 0,
   duraklar: [], seferler: [], uyarilar: [], kesin: true, kurallaraUygun: true, cizgi: [],
 };
 test('dört araç yüklüyken 1280x800 ilk ekranda en az iki iş satırı görünür', async ({ page, ac }) => {

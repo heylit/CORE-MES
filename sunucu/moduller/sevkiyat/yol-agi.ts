@@ -285,7 +285,16 @@ function tumuneAgirlik(ag: YolAgi, s: number, gun: GunTipi, dakika: number, arac
 // Noktadan yol ağına sokak bağlantısı (dakika, binek): ~18 km/sa, en çok 15 dk; araç katsayısına bölünür.
 export const sokakBaglantisiDakika = (metre: number) => Math.min(15, (metre / 1000 / 18) * 60);
 
+// Paketteki yolların dışında kalan nokta (il dışı) için tahmin: kuş uçuşu mesafenin yol payıyla çarpımı ve ortalama şehirler arası hız.
+export const YAKLASIK_YOL_PAYI = 1.3, YAKLASIK_HIZ = 75;
+export function yaklasikAyak(a: [number, number], b: [number, number]): { metre: number; dakika: number } {
+  const metre = metreArasi(a, b) * YAKLASIK_YOL_PAYI;
+  return { metre, dakika: (metre / 1000 / YAKLASIK_HIZ) * 60 };
+}
+
 export interface Konum { boylam: number; enlem: number }
+// Türkiye'yi çevreleyen kutu; tahmin yalnız bunun içinde yapılır.
+export const turkiyede = (k: Konum): boolean => k.enlem >= 35.5 && k.enlem <= 42.5 && k.boylam >= 25.5 && k.boylam <= 45;
 export interface TekRotaDuragi extends Konum {
   anahtar: string; ad: string; durakSuresiDakika: number;
   // Al-bırak çiftinin ucu: aynı çiftte bırakış alıştan önce gelemez.
@@ -457,6 +466,6 @@ export function yandexBaglantisi(sira: readonly Konum[], fabrika: Konum, fabrika
 
 // Gün içi dakikayı "SS:DD" yazar (uyarı iletileri için).
 export function saatMetni(dakika: number): string {
-  const gunDakikasi = ((Math.round(dakika) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(gunDakikasi / 60)).padStart(2, '0')}:${String(gunDakikasi % 60).padStart(2, '0')}`;
+  const yuvarlak = Math.round(dakika), gunDakikasi = ((yuvarlak % 1440) + 1440) % 1440, gun = Math.floor(yuvarlak / 1440);
+  return `${String(Math.floor(gunDakikasi / 60)).padStart(2, '0')}:${String(gunDakikasi % 60).padStart(2, '0')}${gun > 0 ? ` (+${String(gun)} gün)` : ''}`;
 }

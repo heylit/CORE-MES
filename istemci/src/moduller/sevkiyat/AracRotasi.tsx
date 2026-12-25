@@ -4,7 +4,7 @@ import { Fragment, type DragEvent, type KeyboardEvent, type ReactNode } from 're
 import { duraklaraAyir } from '#paylasilan/sevk-duragi.ts';
 import type { Amac, Arac, Is, Nokta, PlanRotasi, RotaOgesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Rozet } from '../../ortak/arayuz/index.ts';
-import { agirlikMetni, ARAC_TURU_ADI, durakYukMetinleri, kilometreMetni, paraMetni, saatMetni, sayiMetni, tarihMetni } from './bicim.ts';
+import { agirlikMetni, ARAC_TURU_ADI, durakYukMetinleri, paraMetni, rotaKilometresi, saatMetni, sayiMetni, tarihMetni } from './bicim.ts';
 import { malVeNo, type IsKalemleri } from './duraklar.ts';
 import { DurakPaletiAlani } from './DurakPaleti.tsx';
 import { araDonusMu, yukTepesi } from './rota-duzeni.ts';
@@ -111,6 +111,8 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
   const durakBul = new Map((hesap?.duraklar ?? []).filter((d) => d.isId !== null).map((d) => [`${d.isId}:${d.alis}`, d]));
   const donusler = (hesap?.duraklar ?? []).filter((d) => d.isId === null);
   const uyariSayisi = (hesap?.uyarilar.length ?? 0) + (hesap?.duraklar.filter((d) => d.uyarilar.length).length ?? 0);
+  // Kırmızı onayı durduran engeldir; tahmini yolun saat uyarısı durdurmaz.
+  const uyariTonu = hesap?.kurallaraUygun === true ? 'uyari' : undefined;
   let donusNo = 0;
   const kapasite = Number(arac.kapasiteKilogram);
   // 4935: aynı adrese art arda giden işler tek duraktır; numarayı ilki taşır. Taşıma, sonuç ve iptal iş başına kalır.
@@ -182,7 +184,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
           <span className="tc-sevkiyat-arac-adi-metni">
             <b>{arac.ad}</b> <em>{ARAC_TURU_ADI[arac.tur]}{rota?.kilitli ? ' · kilitli' : ''}</em>
             <small>
-              {hesap ? `${saatMetni(hesap.cikis)}–${saatMetni(hesap.donus)} · ${durakSayisi} durak · ${kilometreMetni(hesap.kilometre)}` : ogeler.length ? `${durakSayisi} durak` : `Boş · müsait ${arac.musaitBaslangic}–${arac.musaitBitis}`}
+              {hesap ? `${saatMetni(hesap.cikis)}–${saatMetni(hesap.donus)} · ${durakSayisi} durak · ${rotaKilometresi(hesap)}` : ogeler.length ? `${durakSayisi} durak` : `Boş · müsait ${arac.musaitBaslangic}–${arac.musaitBitis}`}
               {hesap && amac === 'maliyet' && hesap.maliyet !== null ? ` · ${paraMetni(hesap.maliyet)}` : ''}
               {hesap && hesap.seferler.length > 1 ? ` · ${hesap.seferler.length} sefer` : ''}
             </small>
@@ -201,7 +203,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
           <Olcer bilinen={yuk.palet} kapasite={arac.kapasitePalet} birim="palet" bilinmeyen={yuk.bilinmeyenPalet} ad="palet" adi="paleti" />
         </div>
       )}
-      {hesap?.uyarilar.map((u) => <p key={u} className="tc-sevkiyat-uyari">{u}</p>)}
+      {hesap?.uyarilar.map((u) => <p key={u} className="tc-sevkiyat-uyari" data-ton={uyariTonu}>{u}</p>)}
       {ogeler.length > 0 ? (
         <ol className="tc-sevkiyat-duraklar">
           <li className="tc-sevkiyat-fabrika-satiri"><time>{hesap ? saatMetni(hesap.cikis) : '--:--'}</time> Fabrikadan çıkış</li>
@@ -254,7 +256,7 @@ export function AracRotasi({ arac, renk, rota, secili, vurgulu, isler, noktalar,
                   <em>{ayrinti}</em>
                   {paletli[0] === is && <DurakPaletiAlani ad={ad} isler={paletli} />}
                   {onaySaati && hesapDuragi && Math.abs(onaySaati.varis - hesapDuragi.varis) >= 1 && <em>güncel hesapla varış {saatMetni(hesapDuragi.varis)} (tanımlar onaydan sonra değişti)</em>}
-                  {hesapDuragi?.uyarilar.map((u) => <strong key={u} className="tc-sevkiyat-uyari">{u}</strong>)}
+                  {hesapDuragi?.uyarilar.map((u) => <strong key={u} className="tc-sevkiyat-uyari" data-ton={uyariTonu}>{u}</strong>)}
                 </span>
                 <time title={onaySaati ? 'Onayda kaydedilen varış' : 'Tahmini varış'}>{onaySaati ? saatMetni(onaySaati.varis) : hesapDuragi ? saatMetni(hesapDuragi.baslama) : '--:--'}</time>
                 {(!oge.alis || is.tur === 'alim') && tetik?.(is)}

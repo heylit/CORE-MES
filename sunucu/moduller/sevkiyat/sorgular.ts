@@ -408,6 +408,19 @@ export function planDuraklari(db: Db, planId: number): Promise<PlanDuragiSatiri[
   );
 }
 
+// Son yedi günün onaylı seferlerinde sonucu girilmemiş son durak: ayrılışı bu günün başından dakikadır, gece yarısından önceyse eksi. Yalnız uyarı içindir.
+export interface AcikSeferSatiri { aracId: number; tarih: string; noktaId: number; ayrilis: number }
+export function acikSeferler(db: Db, tarih: string): Promise<AcikSeferSatiri[]> {
+  return db.sorgu(
+    `SELECT DISTINCT ON (d.arac_id, d.plan_id) d.arac_id AS "aracId", d.tarih::text AS tarih, CASE WHEN d.alis THEN i.alis_noktasi_id ELSE i.birakis_noktasi_id END AS "noktaId",
+            (extract(epoch FROM d.tahmini_ayrilis - $1::date::timestamptz) / 60)::float8 AS ayrilis
+       FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id JOIN sevkiyat_isi i ON i.id = d.is_id
+      WHERE p.onaylandi IS NOT NULL AND p.tarih BETWEEN $1::date - 7 AND $1::date - 1 AND d.sonuc IS NULL AND d.tahmini_ayrilis IS NOT NULL
+      ORDER BY d.arac_id, d.plan_id, d.tahmini_ayrilis DESC`,
+    [tarih],
+  );
+}
+
 // Planın rotaları baştan yazılır (taslakta; onaylıda tetikleyici reddeder).
 export async function planRotalariniYaz(
   db: Db, planId: number, tarih: string,

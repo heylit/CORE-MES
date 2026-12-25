@@ -342,7 +342,8 @@ export const seferSemasi = z.object({
   yukKilogram: z.number(), yukPalet: z.number(), bilinmeyenKilogram: z.number().int(), bilinmeyenPalet: z.number().int(), google: z.string(), yandex: z.string(),
 });
 export const rotaHesabiSemasi = z.object({
-  cikis: dakika, donus: dakika, kilometre: z.number(), surusDakika: z.number(), beklemeDakika: z.number(), maliyet: z.number().nullable(),
+  // yaklasik: ayaklardan en az biri tahmindir (nokta harita paketindeki yolların dışında).
+  cikis: dakika, donus: dakika, kilometre: z.number(), yaklasik: z.boolean(), surusDakika: z.number(), beklemeDakika: z.number(), maliyet: z.number().nullable(),
   // Yükler bilinen kısmın toplamıdır; bilinmeyen sayıları ağırlığı ve paleti yazılmamış kalemlerdir.
   enCokKilogram: z.number(), enCokPalet: z.number(), bilinmeyenKilogram: z.number().int(), bilinmeyenPalet: z.number().int(), kesin: z.boolean(), kurallaraUygun: z.boolean(), uyarilar: z.array(z.string()),
   duraklar: z.array(planDuragiSemasi), seferler: z.array(seferSemasi),

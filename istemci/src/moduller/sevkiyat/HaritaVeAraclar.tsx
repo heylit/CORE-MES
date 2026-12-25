@@ -7,7 +7,7 @@ import { useHarita } from '../../ortak/harita/veri.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AracRotasi } from './AracRotasi.tsx';
 import { aracBekler, aracOzeti, aracRenkleri, aracYukKisa, dagitmaKapali, gununAraclari, haritaKatmani, paketteki, yukuBilinmeyenMetni } from './arac-paneli.ts';
-import { kilometreMetni, saatMetni } from './bicim.ts';
+import { rotaKilometresi, saatMetni } from './bicim.ts';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { durumRozeti, gununIsi, isTuru, parcaAdi } from './isler.ts';
 import { araDonusEkle, bekleyeneAl, isiTasi, kilitDegistir, ogeyiSil, ogeyiTasi, plandakiRotalar, yukuBilinmeyenler, type Rotalar } from './rota-duzeni.ts';
@@ -33,7 +33,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
   const sinir = harita.data?.sinir;
   const sigdirma = useMemo(() => {
     if (!veri || !katman) return null;
-    const cizgi = secim.aracId === null ? [] : veri.rotalar.find((r) => r.aracId === secim.aracId)?.hesap?.cizgi.flat() ?? [];
+    const cizgi = secim.aracId === null ? [] : paketteki(veri.rotalar.find((r) => r.aracId === secim.aracId)?.hesap?.cizgi.flat() ?? [], sinir);
     const f = veri.fabrika, l: Konum[] = cizgi.length > 0 ? cizgi : paketteki([...(f ? [[f.boylam, f.enlem] as Konum] : []), ...katman.isaretler.map((i): Konum => [i.boylam, i.enlem])], sinir);
     return l.length > 0 ? { anahtar: `${tarih}|${String(secim.aracId)}|${String(l.length)}`, noktalar: l } : null;
   }, [veri, katman, secim.aracId, tarih, sinir]);
@@ -124,7 +124,7 @@ export function HaritaVeAraclar({ tarih, bugun, satirlar, secim, secimYaz, harit
               {o.uyari > 0 ? <Rozet ton="uyari" gorunum="cizgi">{o.uyari} uyarı</Rozet> : <Rozet ton={onayli ? 'tamam' : 'bilgi'} gorunum="cizgi">{onayli ? 'Onaylı' : 'Taslak'}</Rozet>}
               <Simge ad="next" boyut="k" />
               <small className="tc-si-arac-ozet">
-                {o.durak} durak{h === null ? '' : ` · ${kilometreMetni(h.kilometre)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
+                {o.durak} durak{h === null ? '' : ` · ${rotaKilometresi(h)} · dönüş ${saatMetni(h.donus)}`}<span className="tc-si-arac-yuk"> · <span {...(o.asiyor ? { 'data-gec': true } : {})}>{aracYukKisa(o, a.kapasiteKilogram)}</span></span>
               </small>
             </button>
           );
