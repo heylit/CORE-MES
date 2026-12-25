@@ -351,7 +351,9 @@ export function icerikYazimlari(icerik: Icerik): (YeniAdim & { opNo: number })[]
 export async function adimlariYaz(
   db: Db, revizyonId: number, malzemeId: number, adimlar: readonly YeniAdim[], kimlikler: ReadonlyMap<number, s.OperasyonKimligi> = new Map(),
 ): Promise<Map<number, number>> {
-  const numarali = adimlar.map((a, i) => ({ ...a, eskiNo: a.opNo, opNo: (i + 1) * OP_ARALIGI, operasyonId: a.opNo === null ? undefined : kimlikler.get(a.opNo) }));
+  // Çevrim işlem ve değişimin toplamıdır: katalogdan ya da ön rotadan yalnız işlem süresiyle gelen adım da onaya hazır olur.
+  const birim = (a: YeniAdim): YeniAdim['birimSureDk'] => a.birimSureDk ?? (a.islemSuresiDk === null ? null : cevrimSuresi(Number(a.islemSuresiDk), a.degisimSuresiDk === null ? null : Number(a.degisimSuresiDk)));
+  const numarali = adimlar.map((a, i) => ({ ...a, birimSureDk: birim(a), eskiNo: a.opNo, opNo: (i + 1) * OP_ARALIGI, operasyonId: a.opNo === null ? undefined : kimlikler.get(a.opNo) }));
   const yeniler = numarali.filter((a) => a.operasyonId === undefined);
   const verilen = await s.operasyonlarEkle(db, malzemeId, yeniler.length, revizyonId);
   const kimligi = new Map(yeniler.map((a, i) => [a.opNo, verilen[i] as s.OperasyonKimligi]));
@@ -461,7 +463,7 @@ function sablondanAdim(t: KatalogTipi | undefined, st: s.SablonAdimSatiri, d: Sa
   return {
     ...ortak, kaynak: kaynak === null ? k.kaynak : kapaliMi(kaynak) ? null : kaynak,
     ...(hazirlikVar ? { ayarSuresiDk: (d.hazirlikDk ?? 0) + (d.ayarDk ?? 0), hazirlikDk: d.hazirlikDk, ayar: d.ayarDk !== null, ayarDk: d.ayarDk } : {}),
-    ...(d.islemSuresiDk !== null ? { islemSuresiDk: d.islemSuresiDk, degisimSuresiDk: d.degisimSuresiDk, birimSureDk: cevrimSuresi(d.islemSuresiDk, d.degisimSuresiDk) } : {}),
+    ...(d.islemSuresiDk !== null ? { islemSuresiDk: d.islemSuresiDk, degisimSuresiDk: d.degisimSuresiDk } : {}),
   };
 }
 

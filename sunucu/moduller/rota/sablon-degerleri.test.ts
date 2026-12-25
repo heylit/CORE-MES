@@ -162,7 +162,7 @@ describe('rota şablonunun adım değerleri (gerçek PostgreSQL)', () => {
       { ...d, bag: 'bekleyen', devir: null }, d, { ...kat, hazirlik: null, ayarDk: 15, toplam: 15 }, { ...kat, kaynak: `makine:${String(makB)}`, bag: 'bagimsiz' }, kat, fason, { ...fason, kaynak: 'fason:null', termin: null },
     ]);
     // Çevrim işlem ve değişimin toplamıdır: onaya gönderme "işlem süresi girilmeli" demez.
-    assert.equal(Number(r.adimlar[1]?.birimSureDk), 1.75);
+    assert.deepEqual([1, 4, 5].map((i) => r.adimlar[i]?.birimSureDk ?? null), ['1.7500', '4.5000', null]);
   });
 
   test('kapanan istasyon ve makine boş gelir, katalogdan dolmaz; kapanan firma firmasız fason olur; kayıtlı kaynak şablonda kalır', async () => {

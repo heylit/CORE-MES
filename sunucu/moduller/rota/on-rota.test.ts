@@ -176,6 +176,17 @@ describe('ön rotadan taslak (gerçek PostgreSQL)', () => {
     assert.equal(Number(ayrinti.adimlar[0]?.islemSuresiDk), 2.5);
   });
 
+  test('işlem süresi ön rotadan gelen taslak hiç düzenlenmeden onaya gider; birim süre işlem süresidir', async () => {
+    const urun = await kartAc('mamul');
+    const adim = aktarim(urun).adimlar[1]!;
+    const g = aktarim(urun, { adimlar: [{ ...adim, makineIdleri: [] }], bilesenler: [{ malzemeId: await kartAc('hammadde'), miktar: 2 }] });
+    const { revizyonId } = await vt().tx((db) => onRotadanTaslakAc(db, kisi(['rota.taslak-ac']), g));
+    const r = await vt().tx((db) => revizyonGetir(db, revizyonId));
+    const { revizyon } = await tamam<{ revizyon: { surum: number } }>(yonetici, 'GET', `/rota/revizyonlar/${String(revizyonId)}`);
+    await tamam(yonetici, 'POST', `/rota/revizyonlar/${String(revizyonId)}/onaya-gonder`, { surum: revizyon.surum });
+    assert.equal(Number(r?.adimlar[0]?.birimSureDk), 2.5);
+  });
+
   test('4298 D1c: dış kontrol türlü operasyon rotaya kaynaksız, süresiz dış kontrol adımı olarak açılır', async () => {
     const urun = await kartAc('mamul');
     const g = aktarim(urun, { adimlar: [
