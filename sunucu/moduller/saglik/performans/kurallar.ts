@@ -63,7 +63,9 @@ export function yaklasikYuzdelik(dilimler: readonly number[], pay: number): numb
   return null;
 }
 
-export const EN_AZ_OLCU = 30;
+// Ekranda ortanca, uçta %95 dilimi karşılaştırılır: yüzden az istekte o dilimi birkaç yavaş istek belirler.
+export const EN_AZ_OLCU = { ekran: 30, uc: 100 } as const;
+const enAzOlcu = (o: Pick<HizOlcusu, 'ortalamaMs'>): number => (o.ortalamaMs === null ? EN_AZ_OLCU.ekran : EN_AZ_OLCU.uc);
 const FARK_KATI = 1.5;
 const FARK_MS = 200;
 // Yüzdelik dilimden okunduğu için dilim sınırını azıcık geçen uç iki kat yavaşlamış görünebilir; kesin olan ortalama da aynı yöne en
@@ -77,7 +79,7 @@ const belirginMi = (kisa: Karsilastirilan, uzun: Karsilastirilan): boolean =>
 
 export function hizFarki(bu: Karsilastirilan, onceki: Karsilastirilan | null): HizFarki {
   if (onceki === null || onceki.sayi === 0) return 'yeni';
-  if (bu.sayi < EN_AZ_OLCU || onceki.sayi < EN_AZ_OLCU) return 'az';
+  if (bu.sayi < enAzOlcu(bu) || onceki.sayi < enAzOlcu(onceki)) return 'az';
   return belirginMi(onceki, bu) ? 'yavas' : belirginMi(bu, onceki) ? 'hizli' : 'ayni';
 }
 

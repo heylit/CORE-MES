@@ -51,7 +51,7 @@ function Liste({ tur, v, simdi }: { tur: PerformansTuru; v: PerformansCevabi; si
     <div className="tc-sorunlar">
       <div>
         <Karsilastirma v={v} simdi={simdi} />
-        <p className="tc-sistem-soluk">{HIZ_ACIKLAMASI[tur]} İki sürümde de en az 30 ölçü yoksa fark yazılmaz.</p>
+        <p className="tc-sistem-soluk">{HIZ_ACIKLAMASI[tur]} İki sürümde de en az {tur === 'ekran' ? '30 açılış' : '100 istek'} yoksa fark yazılmaz.</p>
       </div>
       <Tablo
         etiket={tur === 'ekran' ? 'Ekranların hızı' : 'Uçların hızı'} kip="kayit" sutunlar={sutunlar(tur)} satirAnahtari={satirKimligi} satirSec={seciliYaz}

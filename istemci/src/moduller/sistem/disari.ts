@@ -14,7 +14,7 @@ export { CizgiGrafik } from './CizgiGrafik.tsx';
 export { Gidisat } from './Gidisat.tsx';
 export { HizBolumu } from './HizBolumu.tsx';
 export { usePerformans } from './hiz-sorgusu.ts';
-export { yavaslamaOzeti, type HizKaynagi } from './hiz-yorumu.ts';
+export { ekranFarkiMetni, yavaslamaOzeti, type HizKaynagi } from './hiz-yorumu.ts';
 export { IzlemeBolumu } from './IzlemeBolumu.tsx';
 export { Kurulumlar } from './Kurulumlar.tsx';
 export { Testler } from './Testler.tsx';

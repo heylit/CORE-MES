@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Bant, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, Kart, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import { ILK_LISTE, OzetOlaylari, gunluSaat, surumAdi, usePerformans, useRobotSonucu, useSistemSagligi, useSorunlar, useStokDenetimi, useSurumler } from '../sistem/disari.ts';
+import { ILK_LISTE, OzetOlaylari, ekranFarkiMetni, gunluSaat, surumAdi, usePerformans, useRobotSonucu, useSistemSagligi, useSorunlar, useStokDenetimi, useSurumler } from '../sistem/disari.ts';
 import { YENILEME_MS, useGuvenlikKaynaklari } from './Durum.tsx';
 import { hukum, kaynak, konular, merkezKutulari, type Kaynaklar, type Konu, type MerkezKutusu } from './merkez.ts';
 import './guvenlik.css';
@@ -86,9 +86,11 @@ function Bakilacaklar({ liste, toplam, bekliyor }: { liste: readonly Konu[]; top
   );
 }
 
-function SonKurulum({ simdi }: { simdi: number }) {
+function SonKurulum({ simdi, hiz }: { simdi: number; hiz: Kaynaklar['hiz'] }) {
+  const git = useNavigate();
   const q = useSurumler(YENILEME_MS);
   const calisan = q.data?.satirlar.find((s) => s.commit === q.data.calisan);
+  const ekranHizi = (fark: 'yavas' | 'hizli'): string => (hiz.hal === 'var' ? ekranFarkiMetni(hiz.veri.ekran, fark) : hiz.hal === 'bekliyor' ? 'Bakılıyor' : 'Okunamadı');
   return (
     <Kart baslik="Son kurulumdan beri" simge="download">
       {q.isError ? <DurumKutusu durum="hata" hata={q.error} yenile={() => { void q.refetch(); }} />
@@ -101,9 +103,12 @@ function SonKurulum({ simdi }: { simdi: number }) {
                 ['Yeni sorun', calisan.yeniSorun],
                 ['Bu sürümde geri gelen', q.data.geriGelen],
                 ['Düzelen, izlenen', q.data.duzelen],
+                ['Yavaşlayan ekran', ekranHizi('yavas')],
+                ['Hızlanan ekran', ekranHizi('hizli')],
               ]}
               />
             )}
+      <Dugme tur="ikincil" simge="chart" onClick={() => { void git('/sistem/performans'); }}>Hızı karşılaştır</Dugme>
       <GitBaglantisi to="/sistem/bakim/kurulumlar">Bütün kurulumlar</GitBaglantisi>
     </Kart>
   );
@@ -122,7 +127,7 @@ export function MerkezDurum({ simdi = Date.now() }: { simdi?: number }) {
       <Kutular kutular={kutular} />
       <div className="tc-merkez-sutunlar" data-tek={!saglikGorur || undefined}>
         <Bakilacaklar liste={liste} toplam={toplam} bekliyor={[k.ayrinti, k.sorunlar, k.guvenlik].some((x) => x.hal === 'bekliyor')} />
-        {saglikGorur && <SonKurulum simdi={simdi} />}
+        {saglikGorur && <SonKurulum simdi={simdi} hiz={k.hiz} />}
       </div>
       {saglikGorur && <Kart><OzetOlaylari simdi={simdi} /></Kart>}
     </div>

@@ -126,20 +126,20 @@ describe('performans ölçüsü (5110 D5, gerçek PostgreSQL)', () => {
 
   test('K15: uçlar önceki sürümle yan yana; 12 istekli uç yavaşlasa da yalnız sayısı görünür; kısa süren kurulum karşılaştırmaya girmez', async () => {
     const eski = yazici(S1);
-    for (let i = 0; i < 8; i++) { istek('/yavaslayan', 5, 200); istek('/az', 5, 200); await eski.tur(acik().vt); an = new Date(an.getTime() + SAAT); }
+    for (let i = 0; i < 8; i++) { istek('/yavaslayan', 13, 200); istek('/az', 13, 200); await eski.tur(acik().vt); an = new Date(an.getTime() + SAAT); }
     sayaclar = [];
     istek('/yavaslayan', 40, 90);
     await yazici(S3).tur(acik().vt);
     an = new Date(an.getTime() + SAAT);
     sayaclar = [];
-    istek('/yavaslayan', 40, 900);
+    istek('/yavaslayan', 110, 900);
     istek('/az', 12, 900);
     istek('/yeni', 40, 20);
     await yazici(S2).tur(acik().vt);
     const c = await performans('uc');
     assert.deepEqual([c.calisan?.commit, c.onceki?.commit, c.onceki?.yayin], [S2, S1, '2026.06.14-1']);
     assert.deepEqual(c.satirlar.map((s) => [s.yontem, s.yol, s.fark, s.bu.sayi, s.onceki?.sayi ?? null]), [
-      ['GET', '/yavaslayan', 'yavas', 40, 40], ['GET', '/az', 'az', 12, 40], ['GET', '/yeni', 'yeni', 40, null],
+      ['GET', '/yavaslayan', 'yavas', 110, 104], ['GET', '/az', 'az', 12, 104], ['GET', '/yeni', 'yeni', 40, null],
     ]);
     assert.deepEqual([c.satirlar[0]?.bu.ortalamaMs, c.satirlar[0]?.onceki?.ortalamaMs, c.satirlar[0]?.bu.sorguIstekBasina], [900, 200, 3]);
     // Uzun kullanılmış sürüm yoksa en son kullanılan alınır.

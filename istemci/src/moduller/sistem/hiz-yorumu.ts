@@ -48,3 +48,11 @@ export function yavaslamaOzeti(k: HizKaynagi): HizOzeti | null {
     yol: ekran.length > 0 ? '/sistem/performans' : '/sistem/performans/uclar',
   };
 }
+
+// Kaç ekranın yavaşladığı ya da hızlandığı, ilkinin adıyla. Karşılaştırılabilen ekran yoksa sıfır yazılmaz.
+export function ekranFarkiMetni(c: PerformansCevabi, fark: 'yavas' | 'hizli'): string {
+  if (!c.satirlar.some((s) => s.fark === 'yavas' || s.fark === 'hizli' || s.fark === 'ayni')) return 'Ölçü birikiyor';
+  const uyan = c.satirlar.filter((s) => s.fark === fark);
+  const ilk = uyan[0];
+  return ilk === undefined ? '0' : `${String(uyan.length)} (${satirAdi(ilk)}${uyan.length > 1 ? ' ve ötekiler' : ''})`;
+}

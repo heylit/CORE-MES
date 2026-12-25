@@ -31,7 +31,7 @@ describe('performans kuralları (5110 D5)', () => {
     assert.equal(yaklasikYuzdelik(dilimler({ [DILIM - 1]: 4 }), 0.95), 60_000);
   });
 
-  test('T18: 30 ölçü, %50 ve 200 ms sınırlarının iki yanı', () => {
+  test('T18: ekranda 30, uçta 100 ölçü, %50 ve 200 ms sınırlarının iki yanı', () => {
     const o = (sureMs: number | null, sayi = 30, ortalamaMs: number | null = null) => ({ sayi, sureMs, ortalamaMs });
     assert.equal(hizFarki(o(600), o(400)), 'yavas');
     assert.equal(hizFarki(o(599), o(400)), 'ayni', '%50 altında');
@@ -39,6 +39,8 @@ describe('performans kuralları (5110 D5)', () => {
     assert.equal(hizFarki(o(400), o(200)), 'yavas');
     assert.equal(hizFarki(o(600, 29), o(400)), 'az');
     assert.equal(hizFarki(o(600), o(400, 29)), 'az');
+    assert.equal(hizFarki(o(600, 99, 60), o(400, 100, 40)), 'az', 'uçta yüz istek aranır');
+    assert.equal(hizFarki(o(600, 100, 60), o(400, 100, 40)), 'yavas');
     assert.equal(hizFarki(o(400), o(600)), 'hizli');
     assert.equal(hizFarki(o(600), null), 'yeni');
     assert.equal(hizFarki(o(600), o(null, 0)), 'yeni');

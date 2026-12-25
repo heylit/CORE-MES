@@ -235,6 +235,19 @@ describe('Sistem Merkezi sayfası', () => {
     expect(await screen.findByRole('table', { name: 'Bakım işleri' })).toBeTruthy();
   });
 
+  it('kurulum kartı yavaşlayan ve hızlanan ekranı adıyla yazar, karşılaştırmaya götürür; ölçü yetmiyorsa sıfır yazmaz', async () => {
+    const olcu = { sayi: 40, sureMs: 900, ortalamaMs: null, sorguIstekBasina: null, hata: 0, terk: 0 };
+    const satir = (yol: string, fark: HizSatiri['fark']): HizSatiri => ({ yontem: null, yol, fark, bu: olcu, onceki: olcu });
+    ac('/sistem', TUM, { ...CEVAPLAR, '/saglik/performans': { ...HIZ, satirlar: [satir('/siparisler', 'yavas'), satir('/stok', 'yavas'), satir('/plan', 'ayni')] } satisfies PerformansCevabi });
+    expect((await screen.findByText('Yavaşlayan ekran')).nextElementSibling?.textContent).toMatch(/^2 \(.+ ve ötekiler\)$/);
+    expect(screen.getByText('Hızlanan ekran').nextElementSibling?.textContent).toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: 'Hızı karşılaştır' }));
+    expect(adres()).toBe('/sistem/performans');
+    cleanup();
+    ac('/sistem', TUM, { ...CEVAPLAR, '/saglik/performans': { ...HIZ, satirlar: [satir('/siparisler', 'az')] } satisfies PerformansCevabi });
+    await waitFor(() => { expect(screen.getByText('Yavaşlayan ekran').nextElementSibling?.textContent).toBe('Ölçü birikiyor'); });
+  });
+
   it('yalnız güvenliği okuyanda sağlık istekleri atılmaz; göremediği bölümler adıyla yazar', async () => {
     const istekler = ac('/sistem', ['sayfa.guvenlik', 'guvenlik.oku']);
     expect(await screen.findByText('Yetkiniz dışında: Sorunlar ve Bakım.')).toBeTruthy();
