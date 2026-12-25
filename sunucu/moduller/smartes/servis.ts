@@ -3221,7 +3221,7 @@ async function adimiYenidenAc(
   const k = isEmriDurumuOku(h.ham as Record<string, string>);
   if (k === null || eskiSatirMi(k, h.sonOkuma, zaman) || (acikIsMi(k) && await s.dahaYeniSatirVar(db, k))) throw cakisma(HAREKET_ILETILERI.eskiSatir);
   const r = await smartesHareketi(db, kisiId, kapsam.uretimEmriId, kapsam.isEmriId, { tur: 'yeniden-ac', an: h.an.toISOString() }, h.smartesId);
-  const metin = yenidenAcilmaMetni(r.emirBitmisti === true, r.acikTelafi ?? null);
+  const metin = yenidenAcilmaMetni(r.emirBitmisti === true, r.acikTelafi ?? null, r.ayirma);
   if (metin !== null) {
     const ie = (await isEmriOzeti(db, kapsam.isEmriId))!;
     await bildirimGonder(db, {

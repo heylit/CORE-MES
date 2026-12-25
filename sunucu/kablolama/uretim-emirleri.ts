@@ -76,6 +76,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     // Eksi sayım seçilen lotun elindekini aşamaz; lotun soyunu stok bilir (salt okunur).
     bag('eksi sayımın lot soyu -> stok', uretimEmirleri.lotSoyuCozucusuKaydet, stok.sayimLotuSoyu),
     bag('emir bitti -> stok', uretimEmirleri.emirBittiDinle, stok.emirBittiYansit),
+    bag('biten emir yeniden açıldı -> stok ayırmayı geri verir', uretimEmirleri.ayirmayiGeriVerenKaydet, stok.ayirmayiGeriVer),
     bag('emir iptal -> stok', uretimEmirleri.emirIptalDinle, stok.emirIptalYansit),
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
     // 4641 D2 (Risk D2 koşul 2): kolun ilk adımının payı bölmeyle aynı işlemde üstün ayrılanından kola geçer.

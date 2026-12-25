@@ -317,14 +317,19 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       const stok = async () => (await vt().sorgu<{ x: string }>(
         `SELECT tur || ':' || coalesce(giris_kaynagi, cikis_nedeni, '-') || ':' || coalesce(hedef_kalite_durumu, '-') || ':' || miktar::float8 AS x FROM stok_hareketi WHERE uretim_emri_id = $1 ORDER BY id`, [y.emirId])).map((r) => r.x);
       const sevk = async () => (await vt().sorgu<{ x: string }>("SELECT adet::float8::text AS x FROM sevkiyat_bekleyen WHERE uretim_emri_id = $1 AND kaynak = 'urun' ORDER BY id", [y.emirId])).map((r) => r.x);
+      // Emre 3 adet ayrılmıştır; bitişte kalkar, bitiş geri alınınca stokta boşta duran 3 adetle geri gelir.
+      const m = (await sahip().tek<{ id: number }>('SELECT malzeme_no AS id FROM uretim_emri WHERE id = $1', [y.emirId]))!.id;
+      await sahip().sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 3)', [m, y.emirId]);
+      const ayirma = async () => (await vt().sorgu<{ x: string }>("SELECT tur || ':' || neden AS x FROM stok_rezerve_kaydi WHERE uretim_emri_id = $1 AND malzeme_id = $2 ORDER BY id", [y.emirId, m])).map((r) => r.x);
       await biten(k, y);
       assert.equal((await adim(y)).emir, 'bitti');
       assert.deepEqual([await stok(), await sevk()], [['giris:uretim:karar_bekliyor:3', 'transfer:-:serbest:3'], ['3']]);
       const [b, bBas] = [yeniId(), simdi];
       await oku([st(k, y, b, 0, bBas)]);
       assert.deepEqual([(await adim(y)).emir, (await bildirimler()).length], ['basladi', 1]);
-      assert.match((await bildirimler())[0]!, /Malzeme ayırması emir bitince kalkmıştı/);
+      assert.match((await bildirimler())[0]!, /Emir bitmişti, SmartES üretimi sürdürüyor\.$/);
       await oku([st(k, y, b, 2, bBas)]);
+      assert.deepEqual(await ayirma(), ['kaldir:Emir bitti', 'ayir:Bitiş geri alındı'], 'satır yeniden okununca yinelenmez');
       await oku([st(k, y, b, 2, bBas, simdi)]);
       const s = await adim(y);
       assert.deepEqual([s.emir, s.saglam], ['bitti', 5]);
