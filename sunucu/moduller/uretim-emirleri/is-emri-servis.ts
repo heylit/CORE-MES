@@ -2,56 +2,337 @@ import type { Db } from '#cekirdek/db.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { korumaliSil } from '#cekirdek/kullanim-yerleri.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
-import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
+import {
+  UygulamaHatasi,
+  bulunamadi,
+  cakisma,
+  dogrulama,
+  eskiSurum,
+  gecersiz,
+  yetkiYok,
+} from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import { AZAMI_ADIM, BEKLEME_NEDENI_ADLARI, EMIR_TURLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import {
+  AZAMI_ADIM,
+  BEKLEME_NEDENI_ADLARI,
+  EMIR_TURLERI,
+} from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { FasonGidisFazlasi } from '#paylasilan/sozlesme/fazla.ts';
 import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
-import type { DonusKontrolu, FasonKontrol, FasonTuru, FasonYolu, KontrolModeli } from '#paylasilan/fason-kontrol.ts';
-import { donusKontroluOku, fasonYolu, fasonYoluRota, rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
+import type {
+  DonusKontrolu,
+  FasonKontrol,
+  FasonTuru,
+  FasonYolu,
+  KontrolModeli,
+} from '#paylasilan/fason-kontrol.ts';
+import {
+  donusKontroluOku,
+  fasonYolu,
+  fasonYoluRota,
+  rotaKontrollu,
+} from '#paylasilan/fason-kontrol.ts';
 
 const FASON_DONUS_SAATI_MS = 8 * 60 * 60_000;
 import type {
-  AcilisSecenekleri, EmirRevizyonu, SiradakiFasonCevabi, AdimliEmirAyrintisi, AdimliEmirOzeti, AdimliOzetCevabi, AtanabilirKaynak, RefakatKartiCevabi, EkAdim, EmirDurumu, EmirTuru, IsEmri, IsEmriKaynagi,
-  ReworkAdimiGovdesi, RotasizAdimDuzenle, RotasizAdimEkle,
+  AcilisSecenekleri,
+  AdimliEmirAyrintisi,
+  AdimliEmirOzeti,
+  AdimliOzetCevabi,
+  AtanabilirKaynak,
+  EkAdim,
+  EmirDurumu,
+  EmirRevizyonu,
+  EmirTuru,
+  IsEmri,
+  IsEmriKaynagi,
+  RefakatKartiCevabi,
+  ReworkAdimiGovdesi,
+  RotasizAdimDuzenle,
+  RotasizAdimEkle,
+  SiradakiFasonCevabi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { SABIT_HURDA_KODLARI, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
-import { firmaAra, firmaOzetleri, firmayiFasonIsaretle, karneOlayiYaz } from '../musteri-tedarikci/disari.ts';
+import {
+  firmaAra,
+  firmaOzetleri,
+  firmayiFasonIsaretle,
+  karneOlayiYaz,
+} from '../musteri-tedarikci/disari.ts';
 import type { DefterEki } from '../musteri-tedarikci/disari.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
-import { aktifIstasyonlar, istasyonAdlari, istasyonKisiAtamalari, istasyonlar, makineGetir, makineler, operasyonTipleri } from '../istasyonlar/disari.ts';
+import {
+  aktifIstasyonlar,
+  istasyonAdlari,
+  istasyonKisiAtamalari,
+  istasyonlar,
+  makineGetir,
+  makineler,
+  operasyonTipleri,
+} from '../istasyonlar/disari.ts';
 import { EMIR_TURU_ADLARI, PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { dosyaTutamagi, denetimSatiri } from '../dosya/disari.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
-import type { MuayeneBelgeBaglaGovdesi, MuayeneBelgeleriCevabi, IsEmriDuzenleGovdesi, EmirDuzenleGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type {
+  EmirDuzenleGovdesi,
+  IsEmriDuzenleGovdesi,
+  MuayeneBelgeBaglaGovdesi,
+  MuayeneBelgeleriCevabi,
+} from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denemeIsaretliKimlikler, numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
-import { acilisParcaRevizyonu, emirlerinBaskiRevizyonlari, parcaRevizyonuDurumu } from './parca-revizyonu.ts';
+import {
+  acilisParcaRevizyonu,
+  emirlerinBaskiRevizyonlari,
+  parcaRevizyonuDurumu,
+} from './parca-revizyonu.ts';
 import { malzemeOzeti, malzemeOzetleri, revizyonBilgileri } from '../malzemeler/disari.ts';
 import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
 import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gorevi.ts';
-import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
+  kalemTakviminiKilitle,
+  siparisAyrintisi,
+  siparisKilitliAyrinti,
+  siparisSatiriOzetleri,
+  siparisinSatirOzetleri,
+} from '../siparisler/disari.ts';
+import {
+  ADAY_BIRINCIL,
+  AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL,
+  BILESEN_GECERSIZ,
+  BIRLESME_ADIMI_YOK,
+  BIRLESME_BEKLENIYOR,
+  BIRLESME_PLANI_KOLDA,
+  BIRLESTIRME_PARCA_KOLU,
+  BOLME_ADET,
+  BOLME_ADIM_YOK,
+  BOLME_BASLAMIS,
+  BOLME_BIRLESME_ADIMI,
+  BOLME_URETILMIS,
+  DAGITIM_ACIK_KOL,
+  DUZENLE_BEKLEYENDE,
+  EK_ADIM_OP,
+  EMIR_TESLIM_BAGLI,
+  EMIR_YOK,
+  FASON_BIRLESTIRME_TASINMAZ,
+  FASON_DEGIL,
+  FASON_FIRMA_BEKLENIYOR,
+  FASON_GIDIS_ASIMI,
+  FASON_KARARLA_BITTI,
+  FASON_SIRASI_DEGIL,
+  FASON_SIRA_ENGELI,
+  GIDIS_FIRMASI_DOLU,
+  GIDIS_FIRMASI_ISARETSIZ,
+  GIDIS_FIRMASI_ISARET_YETKISI,
+  GIREN_BILINMIYOR,
+  GKK_TIPI,
+  HATALI_EMIR_DURDU,
+  IKAME_BASKA,
+  IKAME_BILESEN_YOK,
+  IKAME_CAKISMA,
+  IS_EMRI_BAGLI_KAYIT,
+  IS_EMRI_MALIYETI_DONDURULMUS,
+  IS_EMRI_SIPARISE_BAGLI,
+  IS_EMRI_SMARTESE_BAGLI,
+  IS_EMRI_STOK_HAREKETLI,
+  IS_EMRI_YOK,
+  KAYNAKTA_MUAYENE_TIPI,
+  KAYNAK_YOK,
+  KISMI_FASON_SON_ADIM,
+  KISMI_FASON_YETKISI,
+  KISMI_FASON_ZATEN,
+  type KartDagilimi,
+  OTOMATIK_GKK,
+  OTOMATIK_GKK_ADI,
+  OTOMATIK_MUAYENE,
+  OTOMATIK_MUAYENE_ADI,
+  PARTI_BOL_KAPALI,
+  PROJE_GECERSIZ,
+  PROJE_ZORUNLU,
+  ROTASIZ_EMIR_KAPALI,
+  SIPARIS_ONAYI_GERI_ALINDI,
+  TESLIM_KALEMSIZ,
+  TESLIM_TERMINSIZ,
+  TUR_PROJESIZ,
+  URETIM_YERI_BASLAMIS,
+  URETIM_YERI_DIS_KONTROL,
+  URETIM_YERI_DIS_KONTROL_ONCULU,
+  UST_KAYIT_ISLEM,
+  acikEmirIhlali,
+  acilanParcaKolu,
+  adayListesiIhlali,
+  adaySatirlar,
+  adimAdetleri,
+  adimArdillari,
+  adimEksigi,
+  adimKalani,
+  adimOnculleri,
+  adimSonKurulumAni,
+  adimTuketimi,
+  adimliIptalIhlali,
+  adimliOzetSay,
+  aktarimIhlali,
+  arsivdeFasonDonusuAcik,
+  beklemeBitisi,
+  beklemeKalaniSaat,
+  bilesenOlabilirMi,
+  birlesmeBeklemeIhlali,
+  birlesmeKaymasi,
+  birlesmePlaniIhlali,
+  birlesmePlaniKaldirIhlali,
+  birlestirmeIhlali,
+  bolmeIhlali,
+  dagitimIhlali,
+  dagitimKatilacakKol,
+  dagitimSonrasiAna,
+  disKontrolArdili,
+  disKontrolGecenGun,
+  disKontrolunFasonu,
+  donusYoluIhlali,
+  dugumGirdisiIhlali,
+  ekAdimIhlali,
+  ekAdimKaldirIhlali,
+  emirDuzenlemeIhlali,
+  emirEskiRevizyonIhlali,
+  emirKilitleri,
+  eskiKontrolAyariUyarilari,
+  farkliRotaRezerveliIletisi,
+  farkliRotaYururlukteDegilIletisi,
+  farkliRotaliBolmeIhlali,
+  fasonAcigi,
+  fasonBeklemesi,
+  fasonDonusIhlali,
+  fasonDonusPayiMs,
+  fasonGidisAcikMi,
+  fasonGidisAsimMetni,
+  fasonGidisAsimi,
+  fasonGidisFazlasi,
+  fasonGidisIhlali,
+  fasonGkkKabulAsimi,
+  fasonKarneOlayi,
+  fasonMu,
+  fasonSirasindaMi,
+  fasonTamamIhlali,
+  fasonaGidenAltinaIhlali,
+  fazlaAcilisUyarisi,
+  fazlaBildirimiOzeti,
+  firmaBekleniyorMetni,
+  girenAsimi,
+  girenSiniri,
+  girisliFasonOnculu,
+  gkkAdimiMi,
+  gkkFasonu,
+  gkkTipiSec,
+  gorunenDurum,
   grupla,
-  adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisAsimi, fasonGidisAsimMetni, fasonGidisIhlali, fasonTamamIhlali, FASON_BIRLESTIRME_TASINMAZ, FASON_GIDIS_ASIMI, fasonGidisFazlasi, fazlaBildirimiOzeti,
-  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, emirKilitleri, isEmriKilitleri, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, kalemTermini, kalemProjesiFarkiUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
-  BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_PLANI_KOLDA, HATALI_EMIR_DURDU, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, dagitimKatilacakKol, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
-  ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
-  BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SMARTESE_BAGLI, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri, katilanKollar, katilaninYaptigi, acilanParcaKolu, kolaAyrilan, kolunGetirdigi, parcaKollariYaptigi, BIRLESTIRME_PARCA_KOLU,
-  adimEksigi, adimKalani, adimTuketimi, raftakiHatali, hedefiSifirlayanOp, GIREN_BILINMIYOR, girenAsimi, girenSiniri, reworkAdimiIhlali, reworkTermini, adimArdillari, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali, birlesmeKaymasi,
-  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, kontrolAdimiMi, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni, fasonAcigi,
+  guvenliUygula,
+  hataliBeklerkenUyarisi,
+  hataliDurduMu,
+  hataliKolBeklemesi,
+  hedefiSifirlayanOp,
+  isEmirleriIhlali,
+  isEmriDuzenlemeIhlali,
+  isEmriFarki,
+  isEmriKilitleri,
+  kalemProjesiFarkiUyarisi,
+  kalemTermini,
+  kalemTeslimi,
+  karantinaGkkFasonu,
+  kartAdimi,
+  kartDagilimi,
+  kartSiniri,
+  katilanKollar,
+  katilaninYaptigi,
+  kaynakDegisimIhlali,
+  kaynakSuresi,
+  kendiligindenSatir,
+  kisininIstasyonu,
+  kismiFasonBirlesmesi,
+  kolAdimlari,
+  kolBaslamaIhlali,
+  kolEmirNo,
+  kolaAyrilan,
+  kolunGetirdigi,
+  kontrolAdimiMi,
+  kontrolAdimiUyarilari,
+  kontrolIstasyonuSec,
+  malzemeIhtiyaci,
+  motorFasonBeklemesi,
+  muayeneAdimiMi,
+  muayeneBeklemesi,
+  muayeneDonusIhlali,
+  muayeneOnayIhlali,
+  muayeneTipiSec,
+  oncelikDegisimIhlali,
+  onculGirdisiIhlali,
+  onculdenGelen,
+  onculsuzDisKontroller,
+  oneDusenYeniAdimlar,
+  otomatikGkkMi,
+  otomatikGkkYerleri,
+  otomatikKontrolMu,
+  otomatikMuayeneMi,
+  otomatikMuayeneYerleri,
+  parcaKollariYaptigi,
+  parcaRevizyonuMetni,
+  partiIhlali,
+  partiTuruIhlali,
+  planaAlIhlali,
+  projeZorunluMu,
+  raftakiHatali,
+  refakatIhlali,
+  refakatQrMetni,
+  reworkAdimiIhlali,
+  reworkTermini,
+  rotasizAdimDegisimIhlali,
+  rotasizAdimEkleIhlali,
+  rotayiEmreCevir,
+  siparisSatiriIhlali,
+  siradakiFasonAdimi,
+  siradakiFasonEngeli,
+  siradakiIsEmri,
+  talimatKontrolu,
+  teslimBaglaIhlali,
+  teslimIhlali,
+  turDegisimIhlali,
+  uretimYeriIhlali,
+  ustKaydinGorunenDurumu,
+  ustKaydinOzeti,
+  yeniAdimOndeIletisi,
 } from './kurallar.ts';
 import { stokZinciri } from './stok-zinciri-kurallar.ts';
-import { kolAdimlariDegistiBildir, emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
+import {
+  emirAcildiBildir,
+  emirBirlestiBildir,
+  emirBittiBildir,
+  emirBolunduBildir,
+  emirDagitildiBildir,
+  emirIptalBildir,
+  fasonHareketiBildir,
+  fasonTamamlandiBildir,
+  isEmirleriDegistiBildir,
+  isEmriKopyalandiBildir,
+  kolAdimlariDegistiBildir,
+} from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
-import type { AdimOnculu, BolmeDurumu, FasonDurumu, GirenSiniri, IsEmriKaynakTuru, KolDurumu, OnculTuru, RaftakiHatali, UretimYeri } from './kurallar.ts';
+import type {
+  AdimOnculu,
+  BolmeDurumu,
+  FasonDurumu,
+  GirenSiniri,
+  IsEmriKaynakTuru,
+  KolDurumu,
+  OnculTuru,
+  RaftakiHatali,
+  UretimYeri,
+} from './kurallar.ts';
 import { ustDonusBaglariniDenetle } from './birlestirme-baglari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import { acilanEmriHaberVer } from './emir-acildi-bildirimi.ts';
@@ -60,8 +341,21 @@ import { smartesEmriEngeli, smartesYazariyla } from './smartes-kaynagi.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
 import { talepleriKapat, talepleriOnceKilitle } from './talep-kapatma.ts';
 import type { KapatilacakTalep } from './talep-kapatma.ts';
-import { TAKVIM_DAGITIMI_TUTMADI, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_YABANCI, dagitilmamisTakvim, rotaBekliyorIhlali, takvimBagiIhlali, takvimVarsayilani } from './siparis-acilisi-kurallar.ts';
-import { adimKokleri, ayniIsAdimlari, hataliIzAdimlari, hataliKolKararlari } from './sorgular/kapanis/sorgular.ts';
+import {
+  TAKVIM_DAGITIMI_TUTMADI,
+  TAKVIM_SATIRI_BAGLI,
+  TAKVIM_SATIRI_YABANCI,
+  dagitilmamisTakvim,
+  rotaBekliyorIhlali,
+  takvimBagiIhlali,
+  takvimVarsayilani,
+} from './siparis-acilisi-kurallar.ts';
+import {
+  adimKokleri,
+  ayniIsAdimlari,
+  hataliIzAdimlari,
+  hataliKolKararlari,
+} from './sorgular/kapanis/sorgular.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
 import { elleEngelKipleri, kuralEtkisiyleGec } from './kural-gecisi.ts';
@@ -69,7 +363,13 @@ import { oncekiAdimGec, oncekiAdimKipi } from './onceki-adim-gecisi.ts';
 import { elleEngelOnayiMetni } from './elle-hareket-kurallar.ts';
 import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
 import type { AdimDugumu, AdimUretimBilgisi } from './disari.ts';
-import type { AltPartiSatiri, FasonHareketiSatiri, IsEmriSatiri, IsEmriYazisi, UstEmirSatiri } from './sorgular.ts';
+import type {
+  AltPartiSatiri,
+  FasonHareketiSatiri,
+  IsEmriSatiri,
+  IsEmriYazisi,
+  UstEmirSatiri,
+} from './sorgular.ts';
 
 const URUN_DEGIL = 'Üretim emri yalnız kullanımdaki mamul ya da yarı mamul kartına açılır.';
 const ADET_GECERSIZ = 'Adet 1 ile 1.000.000 arasında tam sayı olmalı.';

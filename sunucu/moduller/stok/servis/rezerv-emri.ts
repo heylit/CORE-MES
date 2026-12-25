@@ -1,9 +1,24 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { cakisma, dogrulama } from '#cekirdek/hata.ts';
-import { adimliEmirAyrintisi, emirDurumlari, emirlerinAdimIstasyonlari, emirlerinBirlesmisKollari, hataliKolKokleri } from '../../uretim-emirleri/disari.ts';
+import {
+  adimliEmirAyrintisi,
+  emirDurumlari,
+  emirlerinAdimIstasyonlari,
+  emirlerinBirlesmisKollari,
+  hataliKolKokleri,
+} from '../../uretim-emirleri/disari.ts';
 import { durandanArtan } from '../artan-kurallar.ts';
-import { binde, bindenMetin, emirsizStatuPaylari, kolEksisiUstten, planaSayilirMi, sartliSatirPaylari, type AileHakki, type EmirPayi } from '../kurallar.ts';
+import {
+  type AileHakki,
+  type EmirPayi,
+  binde,
+  bindenMetin,
+  emirsizStatuPaylari,
+  kolEksisiUstten,
+  planaSayilirMi,
+  sartliSatirPaylari,
+} from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { BakiyeHam } from '../sorgular.ts';

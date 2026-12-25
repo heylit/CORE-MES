@@ -2,11 +2,32 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { hareketlerSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { Hareket, KaliteDurumu, MalzemeIstegiAcGirdisi, MalzemeIstegiDurumu, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
+import type {
+  Hareket,
+  KaliteDurumu,
+  MalzemeIstegiAcGirdisi,
+  MalzemeIstegiDurumu,
+  RefakatPartisi,
+} from '#paylasilan/sozlesme/stok.ts';
 import { calisilanLotEngeli, hurdaLotuMu, karantinaLotuMu } from './uretim-lotu-kurallar.ts';
-import { binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
+import {
+  type StokDurumu,
+  binde,
+  bindenMetin,
+  planaSayilirMi,
+  revizyonUyusmuyor,
+  statuKirilimi,
+  stokDurumu,
+  stoklanirMi,
+} from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { emirlerinBirlesmisKollari, emirlerinKatildigi, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
+import {
+  type KartDagilimi,
+  emirlerinBirlesmisKollari,
+  emirlerinKatildigi,
+  isEmriPlanBilgileri,
+  refakatKartiSayimlari,
+} from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
 import { kollarinLotlari } from './servis/kol-emri.ts';
 import * as sorgular from './sorgular.ts';
@@ -195,7 +216,10 @@ export async function refakatKartiKapsami(db: Db, id: number): Promise<RefakatKa
 }
 // Üretim anomalisi (kart 764, geç teslim): emirlere ya da iş emirlerine bağlı teslimler ve emirlere bağlı istekler, zamanlarıyla.
 // İstekte iş emri bağı yoktur, yalnız emir. Bağı boş teslim ve istek gelmez. Kapanmamış kayıtta kapanış null. Okuma yetkisini çağıran korur.
-export type { EmirIstekSatiri as EmirIstegi, EmirTeslimSatiri as IsEmriTeslimi } from './sorgular.ts';
+export type {
+  EmirIstekSatiri as EmirIstegi,
+  EmirTeslimSatiri as IsEmriTeslimi,
+} from './sorgular.ts';
 export async function isEmriTeslimleri(
   db: Db, g: { isEmriIdleri?: readonly number[]; uretimEmriIdleri?: readonly number[] },
 ): Promise<{ teslimler: sorgular.EmirTeslimSatiri[]; istekler: sorgular.EmirIstekSatiri[] }> {
@@ -421,7 +445,11 @@ export const fasonSevkiYansit = (db: Db, olay: Ilk<typeof servis.fasonSevkiYansi
 export { fasonDonusBelgeleri } from './servis/fason-gidis.ts';
 export { kalemdenCikanAdet } from './servis/dis-akis.ts';
 export { gonderiminSiparisKarsiligi } from './servis/giris.ts';
-export { FASON_TERS_HEDEF_FIRMA, FASON_TERS_HEDEF_YOK, FASON_TERS_LOT_YOK } from './servis/dis-akis.ts';
+export {
+  FASON_TERS_HEDEF_FIRMA,
+  FASON_TERS_HEDEF_YOK,
+  FASON_TERS_LOT_YOK,
+} from './servis/dis-akis.ts';
 export const fasonGidisiDuzeltildiYansit = (db: Db, olay: Ilk<typeof servis.fasonGidisiDuzeltildiYansit>): Promise<void> =>
   akistan(db, 'fason', () => servis.fasonGidisiDuzeltildiYansit(db, olay));
 export const urunSevkiYansit = (db: Db, olay: Ilk<typeof servis.urunSevkiYansit>): Promise<string[]> => akistan(db, 'sevk', () => servis.urunSevkiYansit(db, olay));
@@ -488,7 +516,12 @@ export async function refakatPartisi(db: Db, id: number): Promise<RefakatPartisi
 }
 
 // Malzeme fişi (kart #492): Logo modülü değişen fişleri ve satırlarını buradan okur, durumunu çözücüyle verir (bağ `sunucu/kablolama.ts`).
-export type { FisDegisikligi, LogoDurumuSorusu, LogoIcinFis, MalzemeFisiLogoCozucusu } from './malzeme-fisi.ts';
+export type {
+  FisDegisikligi,
+  LogoDurumuSorusu,
+  LogoIcinFis,
+  MalzemeFisiLogoCozucusu,
+} from './malzeme-fisi.ts';
 export const malzemeFisiDegisiklikleri = (db: Db, a: { zaman: string | null; id: number; sinir: number }) => malzemeFisi.malzemeFisiDegisiklikleri(db, a);
 export const logoIcinMalzemeFisleri = (db: Db, idler: readonly number[]) => malzemeFisi.logoIcinFisler(db, idler);
 export const malzemeFisiBasliklari = (db: Db, idler: readonly number[]) => malzemeFisi.fisBasliklari(db, idler);
@@ -662,8 +695,28 @@ export const kartHareketleri = (db: Db, malzemeId: number, sinir = 30) => servis
 export const takimTopluYaz = (db: Db, kullanici: Kullanici, g: Parameters<typeof servis.takimTopluYaz>[2]) => servis.takimTopluYaz(db, kullanici, g);
 export type { IadeDurumu } from './kurallar.ts';
 // 4248 G2: üretim akışı listesinin Malzeme ve Stok satırları (akış modülü birleştirir).
-export { adimGirdisi, adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri, akisGonderilecek, akisHedefKonumlari, akisKonumlariOku, istasyonKonumuOku, stokAkisKayitlari, type AdimRotaYeri } from './uretim-akisi.ts';
-export type { AdimAnahtari, AdimGirdisi, AdimYerOzeti, AkisDuzeltBilgisi, StokAkisKonumu, StokAkisSatiri, StokAkisTuru, StokAkisYeri } from './uretim-akisi.ts';
+export {
+  type AdimRotaYeri,
+  adimGirdisi,
+  adimNeredenYerleri,
+  adimRotaYerleri,
+  adimYerOzetleri,
+  akisGonderilecek,
+  akisHedefKonumlari,
+  akisKonumlariOku,
+  istasyonKonumuOku,
+  stokAkisKayitlari,
+} from './uretim-akisi.ts';
+export type {
+  AdimAnahtari,
+  AdimGirdisi,
+  AdimYerOzeti,
+  AkisDuzeltBilgisi,
+  StokAkisKonumu,
+  StokAkisSatiri,
+  StokAkisTuru,
+  StokAkisYeri,
+} from './uretim-akisi.ts';
 // 4298 (Risk n2): istasyonunda parçası olan adımlar: girdisi sarf edilmiş, istasyona istek teslim alınmış ya da girdi istasyonda serbest.
 // Üretim emirleri bekleyen adımı dış kontrole (kaynaksız) çevirirken bunu sorar. Yetki denetlemez.
 export async function istasyondaParcaOlanAdimlar(db: Db, adimlar: readonly akis.AdimAnahtari[]): Promise<Set<number>> {
@@ -672,9 +725,20 @@ export async function istasyondaParcaOlanAdimlar(db: Db, adimlar: readonly akis.
     y.giren?.miktar != null || y.neredenIstek?.durum === 'alindi' || (y.nereden !== null && y.nereden.id === y.istasyonKonumId) ? [id] : [])));
 }
 // 4404: teslimde basılan malzeme etiketinin değerleri (Etiket Merkezi basar). Olmayan kimlik sonuçta yoktur. Yetki denetlemez.
-export { teslimEtiketleri, type TeslimEtiketi, uretimEtiketleri, type UretimEtiketi } from './servis/teslim-etiketi.ts';
+export {
+  type TeslimEtiketi,
+  type UretimEtiketi,
+  teslimEtiketleri,
+  uretimEtiketleri,
+} from './servis/teslim-etiketi.ts';
 // 4706: üretim lotunun malzeme kartı ve kâğıdının basıldığını söyleyen çözücü (Etiket Merkezi).
-export { malzemeKartlari, malzemeKartiEngelleri, type MalzemeKarti, malzemeKartiBasimCozucusuKaydet as malzemeKartiBasimCozucusu, type MalzemeKartiBasimCozucusu } from './servis/malzeme-karti.ts';
+export {
+  type MalzemeKarti,
+  type MalzemeKartiBasimCozucusu,
+  malzemeKartiBasimCozucusuKaydet as malzemeKartiBasimCozucusu,
+  malzemeKartiEngelleri,
+  malzemeKartlari,
+} from './servis/malzeme-karti.ts';
 // 4404: etiketi Basılacaklar'da bekleyebilecek teslimler: istasyona ya da (4871) depoya giden, yoldaki, `baslangic`tan sonra gönderilen. Yetki denetlemez.
 export const etiketTeslimleri = (db: Db, baslangic: string): Promise<sorgular.EtiketTeslimiHam[]> => sorgular.etiketTeslimleri(db, baslangic);
 // 4652 D2: etiketi Basılacaklar'da bekleyebilecek teslimsiz üretim etiketleri (`baslangic`tan sonra açılan). Yetki denetlemez.
@@ -685,7 +749,10 @@ export { acilisBekleyenleriYaz, acilisEtiketleri, type AcilisEtiketi } from './s
 // 4596 D4: açılış sayımı Logo farkı için ambar aynası (logo modülü kablolamada bağlar).
 export { acilisLogoAynaCozucusuKaydet as acilisLogoAynaCozucusu } from './servis/acilis.ts';
 // 4596 M10: açılış paletinin etiketi basıldı mı (Etiket Merkezi defteri), kablolamayla.
-export { acilisBasimCozucusuKaydet as acilisBasimCozucusu, type AcilisBasimCozucusu } from './servis/acilis.ts';
+export {
+  type AcilisBasimCozucusu,
+  acilisBasimCozucusuKaydet as acilisBasimCozucusu,
+} from './servis/acilis.ts';
 
 // 4620 D7d2b: kartların yürürlükteki parça (MM) revizyonu, serbestRevizyonlari ile aynı çözücüden; çözücü bağlı değil ya da hata verirse
 // boş harita (eşleşme yok). Yetki denetlemez.

@@ -1,42 +1,235 @@
 import { type Db } from '#cekirdek/db.ts';
-import { UygulamaHatasi, bagimliKayit, bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
+import {
+  UygulamaHatasi,
+  bagimliKayit,
+  bulunamadi,
+  cakisma,
+  dogrulama,
+  gecersiz,
+  yetkiYok,
+} from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { kapsamDisiysaReddet, kapsamdaMi, kapsamSuzgeci, kisininKapsami } from '#cekirdek/kapsam.ts';
+import {
+  kapsamDisiysaReddet,
+  kapsamSuzgeci,
+  kapsamdaMi,
+  kisininKapsami,
+} from '#cekirdek/kapsam.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { type KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import type {
-  AcilanKart, KaliteDurumu, HareketCevabi, RezervelerCevabi, SahipsizStatuluCevabi, RezerveEtKomutu, RezerveKaldirKomutu, EmirTamamlamaCevabi, EmirTamamlaKomutu, TeslimAlGovdesi, TeslimCevabi, TeslimGonderGovdesi, TeslimReddetGovdesi,
-  IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, UretimHazirligiCevabi, UretimHazirligiGovdesi,
+  AcilanKart,
+  EmirTamamlaKomutu,
+  EmirTamamlamaCevabi,
+  HareketCevabi,
+  IsMalzemeleriCevabi,
+  IsMalzemesiIsteGovdesi,
+  KaliteDurumu,
+  RezerveEtKomutu,
+  RezerveKaldirKomutu,
+  RezervelerCevabi,
+  SahipsizStatuluCevabi,
+  TeslimAlGovdesi,
+  TeslimCevabi,
+  TeslimGonderGovdesi,
+  TeslimReddetGovdesi,
+  UretimHazirligiCevabi,
+  UretimHazirligiGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import type { StatulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
-import { istasyonGetir, istasyondakiKisiler, kisininIzinliIsMerkezleri } from '../../istasyonlar/disari.ts';
+import {
+  istasyonGetir,
+  istasyondakiKisiler,
+  kisininIzinliIsMerkezleri,
+} from '../../istasyonlar/disari.ts';
 import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
-import { kisiAdlari, kisilerinIslemleri, rollerdekiKisiler, rollerVeBayraklari } from '../../kisiler/disari.ts';
+import {
+  kisiAdlari,
+  kisilerinIslemleri,
+  rollerVeBayraklari,
+  rollerdekiKisiler,
+} from '../../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  acikAdimKalanlari, adimdakiAdet, araAdimKokleri, hurdaKararlari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, adimKokleri, adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, bolunmeAilesi, bolunmeAileleri, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirlerinMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, uretimEmriOzetleri, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri, ustleriyleStoktanOnceKilitle,
-  aralikAdetleri, adimKararSayaclari, bilesenIkameleri, adimUretimBilgileri, emirlerinDugumleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, UST_KAYIT_ISLEM, emirlerinBirlesmisKollari,
+  UST_KAYIT_ISLEM,
+  acikAdimKalanlari,
+  adimKararSayaclari,
+  adimKokleri,
+  adimUretimBilgileri,
+  adimUretimBilgisi,
+  adimdakiAdet,
+  adimliEmirAyrintisi,
+  araAdimKokleri,
+  aralikAdetleri,
+  baslatmaDenetle,
+  bilesenIkameleri,
+  bolunmeAileleri,
+  bolunmeAilesi,
+  emirDilimi,
+  emirDugumleri,
+  emirDurumlari,
+  emirMalzemeIhtiyaci,
+  emirMalzemeleri,
+  emirNolari,
+  emirOzeti,
+  emirlerinBirlesmisKollari,
+  emirlerinDugumleri,
+  emirlerinIsEmriIdleri,
+  emirlerinMalzemeIhtiyaci,
+  emrinBirlesmisKollari,
+  hurdaKararlari,
+  isEmriOzeti,
+  kapanisSonuclari,
+  parcayiBirakanEmirler,
+  parcayiUsttenAlanKollar,
+  uretimEmriOzeti,
+  uretimEmriOzetleri,
+  ustleriyleStoktanOnceKilitle,
   usttenGelenOnculler,
 } from '../../uretim-emirleri/disari.ts';
-import { emriStoktanOnceKilitle, stogaYansiyanlari, ustleriPaylas } from '../../uretim-emirleri/disari.ts';
+import {
+  emriStoktanOnceKilitle,
+  stogaYansiyanlari,
+  ustleriPaylas,
+} from '../../uretim-emirleri/disari.ts';
 import type { AcikAdimKalani, ParcaninAdimi } from '../../uretim-emirleri/disari.ts';
 import type { RezerveSecimi } from '../kurallar.ts';
 import {
-  binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani, LOT_PARCASI_YERINDE_DEGIL,
-  istekliTeslimEngeli, istegeKalan, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar, bolunmePayi, eksilenAdet, hurdaDahaCok, hurdaliIhtiyac, hurdayiCevir, type OncekiHurda, yuvarlamaPayi, tekSeferdekiMiktar, gelenBirimi,
-  isMalzemesiYeterli, istenecekGirdi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, oranliGirdi, type GelenOrani, type ReceteGirdisi, type MirasParca, type PlanMirasi, mirasEksigi, mirasEksigiUyarisi, parcaMirasi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
-  rezerveSiniri, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, type RedKaydi, havuzAkisi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, enKotuKalite, kaliteSirasi, girdiSec, satirBasinaTek, kendiHaldenHurda, kapaliIsIletisi, gelecekHamPayi, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
-  rezerveSecimi, reddenAlinabilir, kolEksisiUstten, sahipsizStatuluHesapla, refakatEtiketi, ayrilanEngeli, ayrilanSiniri, konumdakiPay, ayrilanUyarisi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir, fazlaCikislar, kalanSarfi,
-  hangiLotla, iptalKartIletisi, planaSayilirMi, EMIR_BITTI_NEDENI, BITIS_GERI_ALINDI_NEDENI, BOSTA_KALMADI_NEDENI,
+  BITIS_GERI_ALINDI_NEDENI,
+  BOSTA_KALMADI_NEDENI,
+  type BaslatmaEksigi,
+  EMIR_BITTI_NEDENI,
+  type ElleVerilen,
+  type GelenOrani,
+  type HavuzAkisi,
+  ISTEK_GECIS_KAYNAKLARI,
+  KARTSIZ_ALMA,
+  KARTSIZ_BASLATMA,
+  KARTSIZ_TESLIM,
+  LOT_PARCASI_YERINDE_DEGIL,
+  type MirasParca,
+  type OncekiHurda,
+  type PlanMirasi,
+  type ReceteGirdisi,
+  type RedKaydi,
+  type TasimaKaynagi,
+  type UretimAdimPlani,
+  adetMiktari,
+  adimKalanIhtiyaci,
+  ayrilanEngeli,
+  ayrilanSiniri,
+  ayrilanUyarisi,
+  baslatmaEksikUyarisi,
+  baslatmaEksikleri,
+  baslatmaKartiEngeli,
+  binde,
+  bindenMetin,
+  birikimliMiktar,
+  bolunmePayi,
+  cikisOnerisi,
+  dalliAdimPlani,
+  eksiOnceGeriAlimi,
+  eksiOnceGeriCevir,
+  eksiYeri,
+  eksikGirdiEngeli,
+  eksilenAdet,
+  enKotuKalite,
+  fazlaCikislar,
+  gelecekHamPayi,
+  gelenBirimi,
+  gelenOrani,
+  geriCevirmeKaliteleri,
+  girdiSec,
+  gkkBekleyenDonusEngeli,
+  hangiLotla,
+  havuzAkisi,
+  hedefAdimEngeli,
+  hurdaDahaCok,
+  hurdaliIhtiyac,
+  hurdayiCevir,
+  ihtiyacToplami,
+  iptalKartIletisi,
+  isMalzemesiYeterli,
+  istasyondanBeklenen,
+  istegeKalan,
+  istekAcilisDurumu,
+  istekGecisEngeli,
+  istekListeEngeli,
+  istekliTeslimEngeli,
+  istenecekGirdi,
+  istenenFazlaNotu,
+  kalanSarf,
+  kalanSarfi,
+  kaliteSirasi,
+  kapaliIsIletisi,
+  kartFazlaNotu,
+  kartGerekir,
+  kartLotuSec,
+  kartPayliSatir,
+  kaynaklardanAl,
+  kendiHaldenHurda,
+  kolEksisiUstten,
+  konumdakiPay,
+  kullanilabilirGirdi,
+  mirasEksigi,
+  mirasEksigiUyarisi,
+  oranliAdet,
+  oranliGirdi,
+  parcaMirasi,
+  partiSec,
+  planaSayilirMi,
+  raftaKalanRedler,
+  reddenAlinabilir,
+  refakatEtiketi,
+  refakatSayimEngeli,
+  refakatTeslimEngeli,
+  rezerveSecimi,
+  rezerveSiniri,
+  sahipsizStatuluHesapla,
+  sarfKapanisEngeli,
+  satirBasinaTek,
+  sayimArtisPlani,
+  sayimAzalisPlani,
+  statuAkisi,
+  stoklanirMi,
+  tamamlamaEngeli,
+  tasimaKaynagi,
+  tasinanMahsubu,
+  tekSeferdekiMiktar,
+  teslimAlimMiktariEngeli,
+  teslimAlmaEngeli,
+  teslimBolmesi,
+  teslimFazlasi,
+  teslimKapanisEngeli,
+  uretimAdimPlani,
+  yerindeKalan,
+  yuvarlamaPayi,
 } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
-import { bugunkuLot, hammaddeLotuKarti, hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, kapananLotStogunuTasi, lotaDevret, lotGonderimiCoz, lotTeslimPartisi, lotuBol, lotuKilitle, numarasizKartAcilmaz, verisHazirla, verisLotDogurur, verisPartisi, veristeDogur, type BolunenLot } from './uretim-lotu.ts';
+import {
+  type BolunenLot,
+  bugunkuLot,
+  hammaddeLotuKarti,
+  hazirlikIstekleriniKapat,
+  hazirlikIstekleriniKilitle,
+  kapananLotStogunuTasi,
+  lotGonderimiCoz,
+  lotTeslimPartisi,
+  lotaDevret,
+  lotuBol,
+  lotuKilitle,
+  numarasizKartAcilmaz,
+  verisHazirla,
+  verisLotDogurur,
+  verisPartisi,
+  veristeDogur,
+} from './uretim-lotu.ts';
 import { girmeyenBitmis } from '../devreye-girmeyen.ts';
 import * as sorgular from '../sorgular.ts';
 import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
@@ -48,23 +241,104 @@ import { adimParcasi } from './dis-akis.ts';
 import { emirAilesi, lotuEmriyle, lotunEmriniKilitle, paylaraBol } from './kol-emri.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
-import { gorunurUyari, malzemeYokGec, operatorUyarisiAcik, terminalMalzemeYokGecer, teslimsizBaslatmaGec, siradakiIsEmri } from '../../uretim-emirleri/disari.ts';
-import { ilerleyinceEksiyiKapat, kolDonunceEksiyiKapat, lotsuzAcik, eksiKapanisiHazirla, eksiKapanisiKilitleri, eksiyiKapat, teslimdenAlanKollariKilitle, eksiYerleriniKilitle } from './eksi-kapat.ts';
+import {
+  gorunurUyari,
+  malzemeYokGec,
+  operatorUyarisiAcik,
+  siradakiIsEmri,
+  terminalMalzemeYokGecer,
+  teslimsizBaslatmaGec,
+} from '../../uretim-emirleri/disari.ts';
+import {
+  eksiKapanisiHazirla,
+  eksiKapanisiKilitleri,
+  eksiYerleriniKilitle,
+  eksiyiKapat,
+  ilerleyinceEksiyiKapat,
+  kolDonunceEksiyiKapat,
+  lotsuzAcik,
+  teslimdenAlanKollariKilitle,
+} from './eksi-kapat.ts';
 import { hamBekleyenler } from './verilen.ts';
-import { type ElleZinciri, adiminHavuzu, aileElleOkumasi, elleHamBirlestir, elleHamGeriVer, elleHamPaylastir, elleSarfi, elleZinciri, firesizIhtiyac, havuzMahsubu, sayilincaGidisEksisiniKapat } from './elle-payi.ts';
+import {
+  type ElleZinciri,
+  adiminHavuzu,
+  aileElleOkumasi,
+  elleHamBirlestir,
+  elleHamGeriVer,
+  elleHamPaylastir,
+  elleSarfi,
+  elleZinciri,
+  firesizIhtiyac,
+  havuzMahsubu,
+  sayilincaGidisEksisiniKapat,
+} from './elle-payi.ts';
 import { elleMahsubu } from './elle-sayimi.ts';
 import { uretimGirisi } from './giris.ts';
-import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
-import { istisnayiTekLotaBagla, kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir, tekLotIzi } from './refakat.ts';
+import {
+  bakiyeDegistir,
+  belgeNo,
+  hareket,
+  kilitliEksik,
+  kilitliOlan,
+  korumali,
+  siraliKilitle,
+  sktBugun,
+  teslimYaz,
+  uretimPartisi,
+} from './ortak.ts';
+import {
+  istisnayiTekLotaBagla,
+  kartAdedi,
+  receteDenetimi,
+  receteDisiIzi,
+  refakatKartlariniBirlestir,
+  refakatPartileriCevir,
+  tekLotIzi,
+} from './refakat.ts';
 import { hamKullanilir, hamPaylariniOku } from './ham-payi.ts';
 import { geriCevirmePaylari } from './geri-cevirme-payi.ts';
-import { kapaliIseHamGider, kapaliIsFazlaAlmaz, kapaliIsSiniri, type KaynakSatiri } from './kapali-is.ts';
-import { artanDokumuOku, dokumunDefteri, type ArtanDefteri } from './artan-defteri.ts';
-import { bekleyenArtanlar, isinArtanIstekleriniKapat, type ArtanBeklentisi } from './artan-istegi.ts';
-import { artandanAyrilmasin, artaniAsmasin, buradakiArtanNotu } from './artan-kapisi.ts';
-import { aileSiniri, emirSecimiIste, emrinDuranEksisi, emrinOrtuluPayi, emrinSatirPayi, emrinStatuPayi, kaynakPaylari, kullanilabilirRezervler, lotsuzdaDuran, sartliPayiniDenetle, teslimEmriCoz, yerdekiPayiniAsmasin } from './rezerv-emri.ts';
 import {
-  kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelenler, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
+  type KaynakSatiri,
+  kapaliIsFazlaAlmaz,
+  kapaliIsSiniri,
+  kapaliIseHamGider,
+} from './kapali-is.ts';
+import { artanDokumuOku, dokumunDefteri, type ArtanDefteri } from './artan-defteri.ts';
+import {
+  type ArtanBeklentisi,
+  bekleyenArtanlar,
+  isinArtanIstekleriniKapat,
+} from './artan-istegi.ts';
+import { artandanAyrilmasin, artaniAsmasin, buradakiArtanNotu } from './artan-kapisi.ts';
+import {
+  aileSiniri,
+  emirSecimiIste,
+  emrinDuranEksisi,
+  emrinOrtuluPayi,
+  emrinSatirPayi,
+  emrinStatuPayi,
+  kaynakPaylari,
+  kullanilabilirRezervler,
+  lotsuzdaDuran,
+  sartliPayiniDenetle,
+  teslimEmriCoz,
+  yerdekiPayiniAsmasin,
+} from './rezerv-emri.ts';
+import {
+  banaGelenler,
+  birakmaItirazSuresi,
+  depodakiMiktar,
+  istasyonKodlari,
+  istasyonKonumuBul,
+  istenebilirKart,
+  kalaniAc,
+  kapsamOku,
+  kapsamdakiIstasyonlar,
+  kisiKoduCoz,
+  serbestDenetle,
+  teslimOku,
+  yerCoz,
 } from './teslim.ts';
 
 // ---- Emir tamamlama (EK "Stok ve tamamlama"): bitmiş emrin kalan sarfı ve çıktısı tek işlemde ------------------------------------

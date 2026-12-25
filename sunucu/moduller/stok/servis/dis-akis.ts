@@ -3,21 +3,114 @@ import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
-import type { KaliteDurumu, MalKabulKomutu, FasonIsleriCevabi, FasonAktarimGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import type {
+  FasonAktarimGovdesi,
+  FasonIsleriCevabi,
+  KaliteDurumu,
+  MalKabulKomutu,
+} from '#paylasilan/sozlesme/stok.ts';
 import { KALITE_DURUMLARI } from '#paylasilan/sozlesme/stok.ts';
-import { type DepoCikisCevabi, type DepoCikisGovdesi, type DepoSevkCevabi, type DepoSevkSatiri } from '#paylasilan/sozlesme/stok.ts';
+import {
+  type DepoCikisCevabi,
+  type DepoCikisGovdesi,
+  type DepoSevkCevabi,
+  type DepoSevkSatiri,
+} from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { acikSevkFaturaNolari } from '../../finans/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
-import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, kalemlerinSatirlariniKilitle, ortakIrsaliyeUyarisi, urunKalemininEmri } from '../../sevkiyat/disari.ts';
-import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
-import { bolunmeAilesi, dogrudanSevkHedefi, emirAdimlari, firmadaYetmez, emirDurumlari, emriStoktanOnceKilitle, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonFirmadaki, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari, fasonDonusAcigi } from '../../uretim-emirleri/disari.ts';
-import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
+import {
+  acikUrunSevkliEmirler,
+  depoBekleyenleri,
+  depoCikisiYaz,
+  depoCikisiniGeriAl,
+  depoKabuluYaz,
+  depoKalemiAl,
+  hareketsizFasonAdimi,
+  kalemlerinSatirlariniKilitle,
+  ortakIrsaliyeUyarisi,
+  urunKalemininEmri,
+} from '../../sevkiyat/disari.ts';
+import type {
+  DepoKalemi,
+  FasonSevkiOlayi,
+  UrunSevkSatiri,
+  UrunSevkiOlayi,
+} from '../../sevkiyat/disari.ts';
+import {
+  bolunmeAilesi,
+  dogrudanSevkHedefi,
+  emirAdimlari,
+  emirDurumlari,
+  emirNolari,
+  emriStoktanOnceKilitle,
+  fasonAktarimiKaydet,
+  fasonDonusAcigi,
+  fasonDonusuKaydet,
+  fasonEmriniKilitle,
+  fasonFirmadaki,
+  fasonGidisiDogrudan,
+  fasonHareketiOzeti,
+  fasonIsEmirleri,
+  fasonYoluOku,
+  firmadaYetmez,
+  isEmriOzeti,
+  isEmriOzetleri,
+  sevkIcinEmriKilitle,
+  uretimEmriOzeti,
+} from '../../uretim-emirleri/disari.ts';
+import type {
+  FasonGidisiDuzeltildiOlayi,
+  FasonHareketiOlayi,
+} from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
-import { FASON_ALANI, RAFA_HEDEF_TURLERI, binde, bindenMetin, birimTopla, BIRLESTIRME_AKTARILMAZ, BIRLESTIRME_DOGRUDAN_SEVK, birlestirmeEksikDal, dalYolu, gelenBirimi, planPayi, stoklanirMi, kaynaklardanAl, adetMiktari, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli, fasonDonusPayi, type FasonDonusPayi } from '../kurallar.ts';
+import {
+  BIRLESTIRME_AKTARILMAZ,
+  BIRLESTIRME_DOGRUDAN_SEVK,
+  DOGRUDAN_SEVK_EKSIK,
+  DOGRUDAN_SEVK_GKK,
+  DOGRUDAN_SEVK_HEDEF_YOK,
+  FASON_ALANI,
+  FASON_DONUS_HEPSI_DONDU,
+  FASON_GKK_GOREVI,
+  FASON_OLCEK,
+  type FasonDonusPayi,
+  RAFA_HEDEF_TURLERI,
+  adetMiktari,
+  adetleSayilirMi,
+  binde,
+  bindenMetin,
+  birimTopla,
+  birlestirmeEksikDal,
+  dalYolu,
+  fasonDonusParcaGitmedi,
+  fasonDonusPayi,
+  fasonGkkKaynagi,
+  fasonRedDondu,
+  fasondaRedVar,
+  faturaliSevkEngeli,
+  firmadanCikan,
+  gelenBirimi,
+  gidisGeriMiktari,
+  gidisLotKalanlari,
+  kaliteSirasi,
+  karantinaYokIletisi,
+  kayipMiktari,
+  kaynaklardanAl,
+  planPayi,
+  sevkAciklamasi,
+  sevkAdediBinde,
+  sevkKaynaklariSec,
+  stoklanirMi,
+  tamAdetSayisi,
+  tasinanAdet,
+  uretimGirisiKesirEngeli,
+  urunSevkAdimlari,
+  yuvarlamaPayi,
+} from '../kurallar.ts';
 import type { FasonKaynakYerleri, SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { baskasininArtani } from './artan-kapisi.ts';
@@ -26,18 +119,65 @@ import { anaDepo, karantinaEksigiNedeni } from './depo.ts';
 import { dusumDenetle, kaliteDegistir, tersCevir } from './hareket.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
-import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, uretimPartisi } from './ortak.ts';
+import {
+  aktifKonum,
+  bakiyeDegistir,
+  belgeNo,
+  hareket,
+  kilitliEksik,
+  kilitliOlan,
+  korumali,
+  siraliKilitle,
+  teslimYaz,
+  uretimPartisi,
+} from './ortak.ts';
 import { ailedenOrtulen, emrinOrtuluPayi } from './rezerv-emri.ts';
-import { type FasonAdimi, FASON_KALITELERI, firmadakiPay, firmadakiYariSatirlari, fasonPartiEmirleri, fasonUrunSatirlari, fasonYariSatirlari, kendiEmirleri } from './fason-payi.ts';
-import { elleHavuzunuOnceKilitle, elleyiStogaGecir, fasonaElleVerilen, type ElleStogu } from './elle-payi.ts';
+import {
+  FASON_KALITELERI,
+  type FasonAdimi,
+  fasonPartiEmirleri,
+  fasonUrunSatirlari,
+  fasonYariSatirlari,
+  firmadakiPay,
+  firmadakiYariSatirlari,
+  kendiEmirleri,
+} from './fason-payi.ts';
+import {
+  type ElleStogu,
+  elleHavuzunuOnceKilitle,
+  elleyiStogaGecir,
+  fasonaElleVerilen,
+} from './elle-payi.ts';
 import { elleTamamlama } from '../elle-payi-kurallar.ts';
-import { emirsizDonusSevkSatirlari, emirsizFasonCikisi, emirsizFasonCikisiniGeriAl } from './emirsiz-fason.ts';
+import {
+  emirsizDonusSevkSatirlari,
+  emirsizFasonCikisi,
+  emirsizFasonCikisiniGeriAl,
+} from './emirsiz-fason.ts';
 import { depoIstasyonlari } from './rafa.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { fasonPayiyla } from './fason-korumasi.ts';
 import { adimRotaYerleri, birakilanYerler } from './rota-yeri.ts';
 import { istasyonKonumuBul } from './teslim.ts';
-import { adimlariHazirla, teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, statuTasi, uretimAdiminiYaz, rezerveDegistir, ustPayiniGecir, adimBilgileri, adimHedefleri, acikRezerveler } from './uretim.ts';
+import {
+  acikRezerveler,
+  adimBilgileri,
+  adimBilgisi,
+  adimCiktisi,
+  adimHedefleri,
+  adimPlaniKur,
+  adimStatusu,
+  adimTasinani,
+  adimlariHazirla,
+  dalliTasima,
+  kartOnce,
+  rezerveDegistir,
+  statuTasi,
+  teslimiKapat,
+  uretimAdiminiYaz,
+  ustPayiniGecir,
+  yoldaGoreviniKapat,
+} from './uretim.ts';
 
 // ---- Numune teslimi (karar 115 a, 125 a) -----------------------------------------------------------------------------------------
 // Operatörün kaliteye gönderdiği numune, adımın bir adetlik parçasıdır: ara adımda taşınan malzeme adım statüsüyle, son adımda ya da
