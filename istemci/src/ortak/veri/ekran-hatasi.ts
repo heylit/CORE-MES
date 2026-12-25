@@ -1,3 +1,4 @@
+import { ekranKalibi } from '#paylasilan/ekran-yollari.ts';
 import { api, AgHatasi, ApiHatasi, IstekKesildi } from './api.ts';
 import { DERLEME } from './surum.ts';
 
@@ -9,16 +10,17 @@ export const EKRAN_HATASI_YOLU = '/saglik/ekran-hatalari';
 export const EKRAN_HATASI_ARALIGI_MS = 60_000;
 export const EKRAN_HATASI_ILETI_AZAMI = 300;
 export const EKRAN_HATASI_YIGIN_AZAMI = 2000;
-export const EKRAN_HATASI_SAYFA_AZAMI = 200;
 const AZAMI_ANAHTAR = 100;
 const ZAMAN_ASIMI_MS = 10_000;
 
 export interface EkranHatasiGovdesi {
-  // Sorgu ve parçasız yol.
+  // Adres değil ekranın yol kalıbı ('/siparisler/:id'): adresteki kimlik sunucuya gitmez.
   sayfa: string;
   hata: string;
   yigin: string | null;
   surum: string | null;
+  // Sekmenin açıldığı derleme; sunucu eski sekmenin hatasını çalışan sürümünkinden bununla ayırır.
+  commit: string | null;
 }
 
 export type EkranHatasiGondericisi = (govde: EkranHatasiGovdesi) => Promise<unknown>;
@@ -39,10 +41,11 @@ export function ekranHatasiGovdesi(hata: unknown, sayfa: string): EkranHatasiGov
   const e = hata instanceof Error ? hata : null;
   const iletisi = e !== null ? e.message : typeof hata === 'string' ? hata : 'Bilinmeyen hata';
   return {
-    sayfa: sayfa.split(/[?#]/, 1)[0]?.slice(0, EKRAN_HATASI_SAYFA_AZAMI) ?? '',
+    sayfa: ekranKalibi(sayfa),
     hata: `${e?.name ?? 'Hata'}: ${iletisi}`.slice(0, EKRAN_HATASI_ILETI_AZAMI),
     yigin: e?.stack === undefined ? null : e.stack.slice(0, EKRAN_HATASI_YIGIN_AZAMI),
     surum: DERLEME.surum.trim().slice(0, 64) || null,
+    commit: DERLEME.commit,
   };
 }
 

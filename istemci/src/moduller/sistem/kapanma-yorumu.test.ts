@@ -42,6 +42,14 @@ describe('kapanma yorumu', () => {
     expect(adresiCoz(new URLSearchParams('sistem=kapanmalar&kayit=12'))).toEqual({ sekme: 'kapanmalar', kayit: 12, suzgec: {} });
     expect(adresiCoz(new URLSearchParams('sistem=baska'))?.sekme).toBe('ozet');
     expect(adresiCoz(new URLSearchParams('sistem=kapanmalar&kayit=-3'))?.kayit).toBeNull();
+    expect(adresiCoz(new URLSearchParams('sistem=ekran&kayit=5&donem=7g'))).toEqual({ sekme: 'sorunlar', kayit: null, suzgec: {} });
+    const sorun = adresiCoz(new URLSearchParams('sistem=sorunlar&kayit=5'));
+    expect(sorun).toEqual({ sekme: 'sorunlar', kayit: 5, suzgec: {} });
+    expect(adresiYaz(new URLSearchParams(), sorun).toString()).toBe('sistem=sorunlar&kayit=5');
+    const eski = adresiCoz(new URLSearchParams('sistem=sorunlar&eski=1&donem=7g&kayit=5'));
+    expect(eski).toEqual({ sekme: 'sorunlar', kayit: 5, suzgec: {}, eski: true, ekranDonem: '7g' });
+    expect(Object.fromEntries(adresiYaz(new URLSearchParams(), eski))).toEqual({ sistem: 'sorunlar', eski: '1', donem: '7g', kayit: '5' });
+    expect(adresiYaz(adresiYaz(new URLSearchParams(), eski), sorun).has('eski')).toBe(false);
     const a = adresiCoz(new URLSearchParams('sistem=gunluk&gun=2026-11-24&hata=1a2b3c4d&duzey=olumcul&duzey2=x'));
     expect(a).toEqual({ sekme: 'gunluk', kayit: null, suzgec: { gun: '2026-11-24', hata: '1a2b3c4d', duzey: 'olumcul' } });
     const yazilan = adresiYaz(new URLSearchParams('baska=1&sistem=ozet'), a);
