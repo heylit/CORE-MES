@@ -73,4 +73,14 @@ describe('5103 rework adımından bölünen parti (gerçek PostgreSQL)', () => {
       });
     }
   }
+
+  // Durdur ayarında elle verilen partiye geçmezse sayım "yetmiyor" ile durur.
+  test('Durdur ayarında, elle malzemeli işin partileri sayımda durmaz', async () => {
+    kanalSec('ret');
+    try {
+      const { k } = await reworkte(100, '10');
+      for (const p of await dagit(k.id, [5, 4])) await hepsiniSay(p);
+      await bitti(k, 9);
+    } finally { kanalSec('terminal'); }
+  });
 });
