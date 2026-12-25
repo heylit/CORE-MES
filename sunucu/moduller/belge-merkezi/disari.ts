@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import { cizimAra } from './servis.ts';
+import { kaynakAra } from './dis-kaynak/servis.ts';
 import { belgeAra } from './yonetim/servis.ts';
 import * as yonetim from './yonetim/sorgular.ts';
 
@@ -38,6 +39,7 @@ export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [
   { tur: 'cizim', yetki: ['sayfa.cizimler', 'belge-merkezi.oku'], ara: cizimAra },
   // 4886: yayımlanmış prosedür ve talimatlar; kısıtlı belge yalnız görebilene çıkar.
   { tur: 'belge', yetki: ['belge-merkezi.yonetim-oku'], ara: (db, istek) => belgeAra(db, istek, istek.kullanici) },
+  { tur: 'mevzuat', yetki: ['belge-merkezi.yonetim-oku'], ara: kaynakAra },
 ];
 // 3571 (talep ve satın alma çizim seçicisi): kişinin okuma yetkisiyle; yalnız şu an yayındaki revizyon, yetkisize null ya da boş.
 export {
@@ -53,3 +55,6 @@ export const yonetimNumaralari = () => ({
   basiyla: yonetim.numaralarBasiyla,
 });
 export { belgeEtiketleri as yonetimBelgesiEtiketleri, roluSecenBelgeSayisi, surumEtiketleri as yonetimSurumuEtiketleri } from './yonetim/sorgular.ts';
+// 4886 D4b: mevzuat ve standart kayıtlarının etiketleri; takip günleri Denetim'e verilir ve kişinin yetkisiyle süzülür.
+export { kaynakEtiketleri as disKaynakEtiketleri, kontrolEtiketleri as disKaynakKontroluEtiketleri } from './dis-kaynak/sorgular.ts';
+export { takipGunleri as belgeTakipGunleri, type TakipGunu as BelgeTakipGunu } from './yonetim/servis.ts';

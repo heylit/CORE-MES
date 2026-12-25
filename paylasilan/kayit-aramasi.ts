@@ -18,6 +18,7 @@ export const KAYIT_TURLERI = {
   hatali: { onek: 'h', ad: 'Hatalı parça', modul: 'kalite-merkezi' },
   cizim: { onek: 'c', ad: 'Çizim', modul: 'belge-merkezi' },
   belge: { onek: 'b', ad: 'Prosedür ve talimat', modul: 'belge-merkezi' },
+  mevzuat: { onek: 'mv', ad: 'Mevzuat ve standart', modul: 'belge-merkezi' },
   rota: { onek: 'r', ad: 'Reçete ve rota', modul: 'recete-rota' },
   olcuAleti: { onek: 'ol', ad: 'Ölçü aleti', modul: 'kalibrasyon' },
   istasyon: { onek: 'i', ad: 'İstasyon', modul: 'istasyonlar' },

@@ -18,5 +18,7 @@ export const anahtarlar = {
   ayar: ['formlar', 'ayar'] as const,
   belgeler: ['formlar', 'belgeler'] as const,
   belge: (id: number) => ['formlar', 'belgeler', id] as const,
+  disKaynaklar: ['formlar', 'dis-kaynaklar'] as const,
+  disKaynak: (id: number) => ['formlar', 'dis-kaynaklar', id] as const,
   belgeSecenekleri: ['formlar', 'belgeler', 'secenekler'] as const,
 };

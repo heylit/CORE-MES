@@ -14,6 +14,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
 import { formBolumleri, formNumarasiVarMi, numaraKilidiAl } from '../../formlar/disari.ts';
 import { kisiAdlari, kisininRolleri, rolIslemiVar, rollerVeBayraklari } from '../../kisiler/disari.ts';
+import { kaynakTakibi } from '../dis-kaynak/servis.ts';
 import { YAYIMLA, adinaYayimlanan, gorevKapat, onayBekliyorBildir, sonucBildir, yayimlayanlar } from './bildirim.ts';
 import { ILETILER, almaKarari, belgeGorur, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, hazirlikGorur, okuyanGenisler, revSirasiReddi, surumGorur } from './kurallar.ts';
 import type { BelgeOkuru } from './kurallar.ts';
@@ -80,11 +81,11 @@ export async function belgeListesi(db: Db, k: Kullanici): Promise<YonetimBelgele
   };
 }
 
-// Formlar ve Belgeler maddesinin yanındaki sayı: gözden geçirme günü geçen belgeler. Yalnız hazırlayanda ve yalnız sıfırdan büyükse çıkar.
+// Formlar ve Belgeler maddesinin yanındaki sayı: gözden geçirme günü geçen belgeler ve kontrol günü geçen mevzuat. Yalnız hazırlayanda ve yalnız sıfırdan büyükse çıkar.
 export async function menuSayaclari(db: Db, k: Okuyan): Promise<Record<string, number>> {
   if (!k.islemler.includes(HAZIRLA)) return {};
   const bugun = tesisGunu(new Date());
-  const n = (await sorgular.belgeler(db)).filter((b) => gozdenGecirmeGecti(b.gozdenGecirme, b.durum, bugun)).length;
+  const n = (await sorgular.belgeler(db)).filter((b) => gozdenGecirmeGecti(b.gozdenGecirme, b.durum, bugun)).length + (await kaynakTakibi(db)).filter((x) => x.gecti).length;
   return n === 0 ? {} : { sablonlar: n };
 }
 
@@ -133,6 +134,18 @@ export async function surumDosyasi(db: Db, k: Kullanici, id: number, surumId: nu
 
 export async function secenekler(db: Db): Promise<YonetimSecenekleri> {
   return { bolumler: await formBolumleri(db), roller: (await rollerVeBayraklari(db)).filter((r) => !r.yonetici).map((r) => ({ id: r.id, ad: r.ad })) };
+}
+
+// Denetim'in okuduğu günler (4886): gözden geçirmesi yazılı yayındaki belgeler ve kontrol aralığı olan mevzuat. Kısıtlı belge yalnız görebilene gelir.
+export interface TakipGunu { tur: 'belge' | 'mevzuat'; id: number; numara: string | null; ad: string; gun: string; gecti: boolean; yol: string }
+export async function takipGunleri(db: Db, k: Okuyan): Promise<TakipGunu[]> {
+  if (!k.islemler.includes('belge-merkezi.yonetim-oku')) return [];
+  const o = await okur(db, k);
+  const belgeler = (await sorgular.belgeler(db)).filter((b) => b.durum === 'yayinda' && belgeGorur(o, b)).map((b) => satir(o, b, ''));
+  return [
+    ...belgeler.flatMap((b) => (b.gozdenGecirme === null ? [] : [{ tur: 'belge' as const, id: b.id, numara: b.numara, ad: b.ad, gun: b.gozdenGecirme, gecti: b.gozdenGecirmeGecti, yol: `/formlar/belge/${String(b.id)}` }])),
+    ...(await kaynakTakibi(db)).flatMap((x) => (x.sonrakiKontrol === null ? [] : [{ tur: 'mevzuat' as const, id: x.id, numara: x.numara, ad: x.ad, gun: x.sonrakiKontrol, gecti: x.gecti, yol: `/formlar/mevzuat/${String(x.id)}` }])),
+  ].toSorted((a, b) => a.gun.localeCompare(b.gun));
 }
 
 export async function belgeAra(db: Db, istek: KayitAramaIstegi, k: Okuyan): Promise<KayitAramaSonucu[]> {

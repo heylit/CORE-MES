@@ -3,7 +3,7 @@ import { ayarAnahtariMi, ayarTanimi } from '#paylasilan/ayarlar.ts';
 import type { KayitEtiketi, KayitEtiketSatiri } from '#paylasilan/sozlesme/denetim.ts';
 import { denetimEtiketleri as atolye } from '../moduller/atolye/disari.ts';
 import { type EtiketAnahtarTuru, type KayitEtiketiOkuyucusu, kayitEtiketiKaydet } from '../moduller/denetim/disari.ts';
-import { yonetimBelgesiEtiketleri, yonetimSurumuEtiketleri } from '../moduller/belge-merkezi/disari.ts';
+import { disKaynakEtiketleri, disKaynakKontroluEtiketleri, yonetimBelgesiEtiketleri, yonetimSurumuEtiketleri } from '../moduller/belge-merkezi/disari.ts';
 import { denetimEtiketleri as finans } from '../moduller/finans/disari.ts';
 import { denetimEtiketleri as formlar } from '../moduller/formlar/disari.ts';
 import { denetimEtiketleri as istasyonlar } from '../moduller/istasyonlar/disari.ts';
@@ -60,6 +60,7 @@ const ayarEtiketleri: KayitEtiketiOkuyucusu = (_db, degerler) => Promise.resolve
   typeof anahtar === 'string' && ayarAnahtariMi(anahtar) ? [[anahtar, { ad: ayarTanimi(anahtar).baslik, yol: '/ayarlar' }] as const] : []))));
 
 const yonetimBelgesi: Adres = (id) => `/formlar/belge/${String(id)}`;
+const mevzuat: Adres = (id) => `/formlar/mevzuat/${String(id)}`;
 const yer = (tur: EtiketAnahtarTuru, ...yerler: string[]) => (oku: KayitEtiketiOkuyucusu): void => { kayitEtiketiKaydet(yerler, tur, oku); };
 
 // `denetim` modülünün kancasına bağlananlar (4970): defterdeki anahtarın yerine görünen numara ya da ad ve kaydı açan adres.
@@ -108,6 +109,8 @@ export function denetimBaglari(): Bag[] {
     b('form kategorisi', yer('sayi', 'formlar_kategori.id'), sayili(formlar.formKategorisiEtiketleri)),
     b('prosedür ve talimat', yer('sayi', 'belge_merkezi_yonetim_belgesi.id'), sayili(yonetimBelgesiEtiketleri, yonetimBelgesi)),
     b('prosedür ve talimat sürümü', yer('sayi', 'belge_merkezi_yonetim_surumu.id'), sayili(yonetimSurumuEtiketleri, yonetimBelgesi)),
+    b('mevzuat ve standart', yer('sayi', 'belge_merkezi_dis_kaynak.id'), sayili(disKaynakEtiketleri, mevzuat)),
+    b('mevzuat kontrolü', yer('sayi', 'belge_merkezi_dis_kaynak_kontrolu.id'), sayili(disKaynakKontroluEtiketleri, mevzuat)),
     b('vardiya', yer('sayi', 'vardiya.id', 'vardiya_gunu.vardiya_id', 'vardiya_matrisi.vardiya_id'), sayili(vardiya.vardiyaEtiketleri, sabit('/vardiya'))),
     b('vardiya molası', yer('sayi', 'vardiya_molasi.id'), sayili(vardiya.molaEtiketleri, sabit('/vardiya'))),
     b('planlı duruş', yer('sayi', 'vardiya_planli_durus.id'), sayili(vardiya.planliDurusEtiketleri, sabit('/vardiya'))),

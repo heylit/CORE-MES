@@ -34,6 +34,14 @@ Okuma `belge-merkezi.yonetim-oku` (formları okuyan herkes), hazırlama `belge-m
 | POST /yonetim-belgeleri, /al, /:id/bilgi, /surum-ekle, /taslak-kaydet, /taslak-sil, /onaya-gonder, /geri-cek | yonetim-yaz | CZ-31, CZ-34, CZ-35; onaydaki taslak ve kaldırılan belge değişmez (409); bilgi ve taslak görülen sürümle (409); dosya yalnız PDF ve en çok 50 MB | `yonetim/yonetim.test.ts` "madde 1", "madde 5, 6, 21", "madde 16, 18", "madde 20" |
 | POST /yonetim-belgeleri/:id/geri-cevir, /yayimla, /kaldir | yonetim-yayimla | CZ-33: servis rolü ya da etkin vekâleti ayrıca arar, yönetici bayrağı yetmez; görülen taslak sürümü taşınır (409) | `yonetim/yonetim.test.ts` "madde 15", "madde 16, 18", "madde 19", "madde 22" |
 
+### Mevzuat ve standart (4886 D4b)
+Aynı okuma ve hazırlama işlemleri; ayrı yayımlama yoktur. Sunucu bağlantıya istek atmaz.
+
+| Uç | İşlem | Sunucudaki kurallar | Test |
+|---|---|---|---|
+| GET /dis-kaynaklar, /:id | yonetim-oku | kısıtlı kayıt yoktur, okuyan hepsini görür | `dis-kaynak/dis-kaynak.test.ts` "herkes okur" |
+| POST /dis-kaynaklar, /:id/bilgi, /kontrol, /etki, /kaldir | yonetim-yaz | CZ-37, CZ-38, CZ-39; görülen sürüm (409); kaldırılan kayıt yazılmaz (409) | `dis-kaynak/dis-kaynak.test.ts` "herkes okur", "madde 10", "madde 11", "madde 17" |
+
 ## Veri kapsamı
 - `disari.kayittakiBelgeDosyasi` yalnız bağlı kayda ve yalnız yayındaki revizyona dosya verir; okuma yetkisini çağıran modül uygular (CZ-09).
 - İstemci dosyayı cihazda açar (pdf.js, occt wasm paketin içinden); dışarıya istek yok.
