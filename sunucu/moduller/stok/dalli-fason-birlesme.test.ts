@@ -88,6 +88,7 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     const c = await gidisYaz(x, 9);
     assert.equal(c.durum, 409);
     assert.match(c.govde.mesaj ?? '', /9 adet için her dalın parçası gerekir\. OP 20: stokta 6 adetlik parça var\. Gidiş yazılmadı; 6 adet gönderin/);
+    assert.deepEqual(c.govde.ayrinti, { hazirAdet: 6 });
     assert.deepEqual([await firmadakiler(x), await istasyonda(x)], [[[], []], [[10, 45]]]);
     assert.equal(await gidis(x, 6), 0);
     assert.deepEqual([await firmadakiler(x), await istasyonda(x)], [[[[10, 30]], [[20, 12]]], [[10, 15]]]);

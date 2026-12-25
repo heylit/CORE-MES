@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FasonGidisGovdesi, FasonHareketiCevabi, SiradakiFasonCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tasinamayanUyarisi } from './fason-uyari.ts';
 import { Dugme, DurumKutusu, Girdi, GitBaglantisi } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -13,6 +13,12 @@ import './uretim-emirleri.css';
 // Gidiş Dış operasyonlardakiyle aynı komuttur (`uretim-emirleri.fason`); adet sınırını sunucu denetler, ekran iletisini gösterir.
 // Teslimi sevkiyat işi yapar; parça bu komutla firmanın Yolda konumuna geçer.
 const sayi = (m: string): number | null => (/^\d+$/.test(m.trim()) ? Number(m.trim()) : null);
+
+// 5057: dalları birleştiren fasonda bir dalın parçası eksikse ret, bütün dallarda hazır olan adedi de söyler; kutuya o yazılır.
+const hazirAdet = (x: unknown): number | null => {
+  const n = x instanceof ApiHatasi ? (x.govde.ayrinti as { hazirAdet?: unknown } | null | undefined)?.hazirAdet : undefined;
+  return typeof n === 'number' && n > 0 ? n : null;
+};
 
 function Gonderim({ f }: { f: NonNullable<SiradakiFasonCevabi['fason']> }) {
   const istemci = useQueryClient();
@@ -32,7 +38,13 @@ function Gonderim({ f }: { f: NonNullable<SiradakiFasonCevabi['fason']> }) {
       setKimlik(yeniIstekKimligi());
       void istemci.invalidateQueries({ queryKey: anahtarlar.siradakiFason(f.uretimEmriId) });
     },
-    onError: (x) => setHata(hataIletisi(x, 'Kaydedilemedi; yeniden deneyin.')),
+    onError: (x) => {
+      setHata(hataIletisi(x, 'Kaydedilemedi; yeniden deneyin.'));
+      const hazir = hazirAdet(x);
+      if (hazir === null) return;
+      setAdet(String(hazir));
+      setKimlik(yeniIstekKimligi());
+    },
   });
   const kaydet = () => {
     setHata(null); setTamam(null);
