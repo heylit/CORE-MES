@@ -9,7 +9,7 @@ type Karar = Parameters<typeof hataliKarariVer>[3]['karar'];
 interface Is { adet: number; durum: string; saglam: number | null; birlesme: number | null }
 
 describe('5096 son adımda da hatalı ayrılan işin sağlam adedi (gerçek PostgreSQL)', () => {
-  const { hataliylaBitir, hataliylaKolsuz, kanalSec, kim, kur, o, say, stok, tx } = hataliElleOrtami('stok_hatali_saglam');
+  const { hataliylaBitir, hataliylaKolsuz, istek, kanalSec, karar, kim, kur, o, say, stok, toplam, tx } = hataliElleOrtami('stok_hatali_saglam');
   before(() => { kanalSec('ret'); });
   const kararVer = (kayit: number, karar: Karar) => tx((db) => hataliKarariVer(db, kim('yonetici'), kayit, { karar, not: 'ORN not', ncrKimlik: null }));
   const isler = (id: number): Promise<Is[]> => o().sahip.sorgu(
@@ -33,9 +33,10 @@ describe('5096 son adımda da hatalı ayrılan işin sağlam adedi (gerçek Post
       }
       for (let e = await siradaki(k.id); e != null; e = await siradaki(k.id)) await say(e.id, e.adet);
       const biten = (kol === 'hurda' ? 0 : 8) + (ust === 'hurda' ? 0 : 1);
-      assert.deepEqual(await isler(k.id), [
-        { adet: 1, durum: 'bitti', saglam: ust === 'hurda' ? 0 : 1, birlesme: null }, { adet: 8, durum: 'bitti', saglam: kol === 'hurda' ? 0 : 8, birlesme: null },
-      ]);
+      // Hepsi hurda olan kol son adımı yapmamıştır: adedi üste döner.
+      assert.deepEqual(await isler(k.id), kol === 'hurda'
+        ? [{ adet: 9, durum: 'bitti', saglam: 1, birlesme: null }, { adet: 8, durum: 'iptal', saglam: null, birlesme: 305 }]
+        : [{ adet: 1, durum: 'bitti', saglam: ust === 'hurda' ? 0 : 1, birlesme: null }, { adet: 8, durum: 'bitti', saglam: 8, birlesme: null }]);
       assert.equal(await urun(k.id), biten);
       assert.deepEqual(await stok(k.ham), {});
     });
@@ -49,5 +50,27 @@ describe('5096 son adımda da hatalı ayrılan işin sağlam adedi (gerçek Post
     await say(k.id, 9);
     assert.deepEqual((await isler(k.id)).map((i) => [i.adet, i.durum, i.saglam]), [[9, 'bitti', 9], [8, 'iptal', null]]);
     assert.equal(await urun(k.id), 9);
+  });
+
+  test('son adımın rework adımından bölünen parti üste katılır; tekrar adımı yapılmadan ürün olmaz', async () => {
+    kanalSec('terminal');
+    try {
+      const k = await kur({ adimlar: [{ op: 100, ham: '5' }, { op: 200 }] });
+      await say(k.id, 9);
+      await karar(await hataliylaKolsuz(k.id, 9), 'rework');
+      const [rework, tekrar] = await o().sahip.sorgu<{ sira: number; op: number }>("SELECT sira, op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'bekliyor' ORDER BY sira", [k.id]);
+      const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [k.id]))!.surum;
+      assert.equal((await istek('yonetici', 'POST', `/adimli-emirler/${String(k.id)}/bol`, { adimSira: rework!.sira, adet: 4, birlesmeOpNo: tekrar!.op, surum })).durum, 200);
+      const parti = (await siradaki(k.id))!;
+      assert.equal(parti.adet, 4);
+      await say(parti.id, 4);
+      assert.deepEqual((await isler(k.id)).map((i) => [i.adet, i.durum]), [[9, 'planli'], [4, 'iptal']]);
+      assert.equal(await urun(k.id), 0);
+      await say(k.id, 9);
+      await say(k.id, 9);
+      assert.deepEqual((await isler(k.id)).map((i) => [i.adet, i.durum, i.saglam]), [[9, 'bitti', 9], [4, 'iptal', null]]);
+      assert.equal(await urun(k.id), 9);
+      assert.equal(await toplam(k.ham), 0);
+    } finally { kanalSec('ret'); }
   });
 });
