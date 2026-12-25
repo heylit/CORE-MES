@@ -728,7 +728,7 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
       if (istek.method === 'POST' && siparisProjesi && kopru.siparisProjeUcu) {
         const ref = Number(siparisProjesi[1]);
         const red = (error: string): void => json(cevap, 200, { success: false, logicalRef: 0, error, validate: null });
-        if (kopru.satisSiparisleri.get(String(nesne['number']))?.ref !== ref) { red('Sipariş Logo\'da bu kayıt numarasında değil.'); return; }
+        if (kopru.satisSiparisleri.get(String(nesne['number']))?.ref !== ref) { red(`Logo'daki ${String(ref)} numaralı kayıt ${String(nesne['number'])} siparişi değil; proje kodu yazılmadı.`); return; }
         const logodaki = kopru.siparisProjeleri.get(ref) ?? null;
         const kod = String(nesne['projectCode']);
         if (logodaki !== kod && logodaki !== (nesne['expectedProjectCode'] ?? null)) { red(`Logo'da siparişin proje kodu ${logodaki ?? 'boş'}; elle değişmiş olabilir.`); return; }
