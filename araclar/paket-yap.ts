@@ -9,7 +9,7 @@ import { gzipSync } from 'node:zlib';
 import { AZAMI_GUNCELLEME } from '#paylasilan/sozlesme/ayarlar.ts';
 import { paketBasliginiCoz } from '../sunucu/moduller/ayarlar/disari.ts';
 import {
-  BIRLESME_BICIMI, GOC_ADI, NPM_ONBELLEGI, PAKET_UYARI_ORANI, SUNUCUDA_KURULMAYAN, SURUM_DOSYASI, YAYIN_ETIKETI, degisiklikleriAyikla, onbellekListesi, ortakAnahtarMetni,
+  BIRLESME_BICIMI, COMMIT_LISTESI_DOSYASI, COMMIT_LISTESI_EN_COK, GOC_ADI, NPM_ONBELLEGI, PAKET_UYARI_ORANI, SUNUCUDA_KURULMAYAN, SURUM_DOSYASI, YAYIN_ETIKETI, commitListesiDosyasi, degisiklikleriAyikla, onbellekListesi, ortakAnahtarMetni,
   paketBoyuDurumu, paketKur, paketTaramasi, platformlariOku, sunucuKurulumu, surumAdi, surumDosyasi, surumNotu, type Kilit, type PaketJson, type Platform,
 } from './paket.ts';
 import { tarAc, tarOku, type TarGirdisi } from './tar-oku.ts';
@@ -82,7 +82,8 @@ function yukKur(
 ): { yuk: Buffer; tarball: number; onbellekBayt: number; cikan: string[] } {
   const zaman = new Date(kimlik.tarih);
   const agac = tarOku(execFileSync('git', ['archive', '--format=tar.gz', 'HEAD'], { cwd: KOK, maxBuffer: 1024 * 1024 * 1024 }));
-  if (agac.some((g) => g.yol === SURUM_DOSYASI)) dur(`HEAD'de ${SURUM_DOSYASI} var; bu ad paketin sürüm kaydına ayrılmıştır.`);
+  for (const ad of [SURUM_DOSYASI, COMMIT_LISTESI_DOSYASI]) if (agac.some((g) => g.yol === ad)) dur(`HEAD'de ${ad} var; bu ad paketin sürüm kaydına ayrılmıştır.`);
+  const commitler = satirlar(git(['rev-list', '-n', String(COMMIT_LISTESI_EN_COK), 'HEAD']));
   const oku = (yol: string): unknown => {
     const g = agac.find((x) => x.yol === yol);
     if (g === undefined) dur(`HEAD'de ${yol} yok.`);
@@ -104,6 +105,7 @@ function yukKur(
     const girdiler = [
       ...agac.map((g) => (g.yol === 'package.json' ? { ...g, veri: json(paketJson) } : g.yol === 'package-lock.json' ? { ...g, veri: json(kilit) } : g)),
       { yol: SURUM_DOSYASI, tur: 'dosya' as const, veri: surumDosyasi(kimlik) },
+      { yol: COMMIT_LISTESI_DOSYASI, tur: 'dosya' as const, veri: commitListesiDosyasi(kimlik.commit, commitler) },
       { yol: NPM_ONBELLEGI, tur: 'klasor' as const, veri: Buffer.alloc(0) },
       ...onbellekGirdileri,
     ];
