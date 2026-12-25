@@ -680,11 +680,12 @@ describe('stok kuralları: terminal üretim girişi', () => {
       { sarflar: [{ malzemeId: 1, statuId: null, miktar: 2500n }], cevirme: null, giris: { malzemeId: null, miktar: 1000n } });
     assert.equal(plan({ statuId: 20, oncekiStatuId: 20 }).cevirme, null, 'statü değişmeyen ara adım (ek adım) çevirmez');
   });
-  test('5072 yuvarlama payı: iş başına iki binde, yarım parçayı aşmaz; birimi üç haneye sığan ya da bilinmeyen kalemde sıfır', () => {
-    assert.deepEqual([1, 3].map((n) => bolunmePayi('1.6666', n)), [2n, 6n]);
-    assert.equal(bolunmePayi('5/3', 2), 4n);
-    assert.equal(bolunmePayi('0.0041', 5), 2n);
-    assert.deepEqual([bolunmePayi('2.5', 9), bolunmePayi('6/3', 9), bolunmePayi(undefined, 9)], [0n, 0n, 0n]);
+  test('5072 yuvarlama payı: ayrı yuvarlananların toplamı eksi tek seferdeki ihtiyaç; birimi üç haneye sığan ya da bilinmeyen kalemde sıfır', () => {
+    assert.equal(bolunmePayi('1.6666', [2000n, 2000n, 5000n]), 1n);
+    assert.equal(bolunmePayi('1.6666', [9000n]), 0n, 'bölünmemiş işin payı yoktur');
+    assert.equal(bolunmePayi('5/3', [25000n, 2000n]), 1n);
+    assert.equal(bolunmePayi('1.3333', [1000n, 1000n, 1000n]), 2n);
+    assert.deepEqual([bolunmePayi('2.5', [2000n, 7000n]), bolunmePayi('6/3', [1000n, 8000n]), bolunmePayi(undefined, [1000n, 8000n])], [0n, 0n, 0n]);
   });
   test('çıktılı adım taşınanı düşer ve çıktı kartını girer; sonraki adım çıktıyı statüsüzden alır', () => {
     assert.deepEqual(plan({ adet: 2000n, oncekiStatuId: 20, cikti: 9 }),
