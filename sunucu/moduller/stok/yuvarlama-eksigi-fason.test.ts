@@ -13,13 +13,15 @@ describe('5072 yuvarlama eksiği ve fason (gerçek PostgreSQL)', () => {
   const t = fasonOrtami('stok_yuvarlama_fason');
   const sorgu = (q: string, p: unknown[]): Promise<{ id: number }[]> => t.o().sahip.sorgu<{ id: number }>(q, p);
   const partiler = async (stok: string, bol: readonly number[]): Promise<FasonIsi[]> => {
-    const x = await t.isKur({ adimlar: ROTA, fasonOp: 15, adet: ADET, stok });
+    return dagitilmis(await t.isKur({ adimlar: ROTA, fasonOp: 15, adet: ADET, stok }), bol);
+  };
+  const dagitilmis = async (x: FasonIsi, bol: readonly number[], fasonOp = 15): Promise<FasonIsi[]> => {
     const [e] = await t.o().sahip.sorgu<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [x.k.id]);
     const c = await t.istek('planlama', 'POST', `/adimli-emirler/${String(x.k.id)}/partilere-dagit`, { surum: e!.surum, partiler: bol.map((adet) => ({ adet })) });
     assert.ok(c.durum < 300, JSON.stringify(c.govde));
     const isler: FasonIsi[] = [];
     for (const { id } of await sorgu('SELECT id FROM uretim_emri WHERE ust_emir_id = $1 ORDER BY id', [x.k.id])) {
-      const [adim] = await sorgu('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 15', [id]);
+      const [adim] = await sorgu('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [id, fasonOp]);
       isler.push({ k: { ...x.k, id }, firma: x.firma, isEmriId: adim!.id });
     }
     return isler;
@@ -36,6 +38,20 @@ describe('5072 yuvarlama eksiği ve fason (gerçek PostgreSQL)', () => {
       }
       assert.deepEqual(t.uyarilar.splice(0), []);
     } finally { t.kanalSec('ret'); }
+  });
+  // Tek seferde yuvarlanan 15 kg partilere paylaşılır; ilk partinin sayımı kendi yuvarlaması kadar eksik bulur. Gidişteki yuvarlamadan birkaç
+  // gram artı kalabilir, eksi kalmaz.
+  for (const bol of [[2, 2, 5], [1, 1, 1, 6]]) test(`düz rota, ilk adım bölünmeden sayılır, ${bol.join(' + ')} parti fasondan döner ve durmadan biter`, async () => {
+    const x = await t.isKur({ fasonOp: 20, birAdet: '1.6666', stok: '15' });
+    await t.say(x.k.id, ADET);
+    const isler = (await dagitilmis(x, bol, 20)).map((e, i) => ({ e, adet: bol[i]! }));
+    for (const { e, adet } of isler) assert.equal(await t.gidis(e, adet), 0, 'taşınamayan parça');
+    for (const { e, adet } of isler) { await t.donusYazildi(e, adet); assert.equal(await t.tamamla(e), 200); }
+    await t.istasyonaAl(x);
+    for (const { e, adet } of isler) await t.say(e.k.id, adet);
+    assert.deepEqual(t.uyarilar.splice(0), []);
+    const kalan = Object.values(await t.stok(x.k.ham));
+    assert.ok(kalan.every((m) => m > 0 && m <= 0.002), JSON.stringify(kalan));
   });
   test('14,999 kg: eksik ilk adımın sayımında çıkar', async () => {
     const isler = await partiler('14.999', [2, 2, 5]);
