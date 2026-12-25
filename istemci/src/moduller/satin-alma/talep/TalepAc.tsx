@@ -135,12 +135,13 @@ const CINS_ADI: Readonly<Record<string, string>> = {
 const SECILMEDI = 'Kart seçilmedi';
 
 // `adiyla` verilirse kalem adıyla yazılmıştır: kutu kalemin adını taşır, yazılan hem ad olur hem kartlarda aranır; kart ancak listeden seçilir.
-// `oneri` boş kutuda aranacak addır (fason adımın adı); bu adla kart yoksa türün bütün kartları listelenir.
+// `oneri` boş kutuda aranacak addır (fason adımın adı); bu adla kart yoksa türün bütün kartları listelenir. Kutuya yazılan, kart seçilmese
+// de `yaz` ile kaleme geçer: kişi yazdığını sanıp talep adımın adıyla gitmesin.
 function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, adiyla, oneri }: {
   tur: TalepTuru; sec: (k: KartSecenegi) => void; serbesteGec?: (ad?: string) => void; etiket?: string; yerTutucu?: string; tabloda: string;
   hizmet?: { ad: string; birim: string; kategori: string; kalem: string };
   adiyla?: { ad: string; yaz: (ad: string) => void; hatali: boolean; kartIstendi: boolean };
-  oneri?: string;
+  oneri?: { ad: string; yaz: (ad: string) => void };
 }) {
   const [yerelMetin, metinYaz] = useState('');
   const metin = adiyla?.ad ?? yerelMetin;
@@ -200,8 +201,8 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
   });
   const onerili = ara === '' && oneri !== undefined;
   const onerilenler = useQuery({
-    queryKey: anahtarlar.kartlar(tur, oneri ?? ''),
-    queryFn: () => cagri.get('/satin-alma-malzeme-secenekleri', { sorgu: { ara: oneri ?? '', tur }, ...SURE }),
+    queryKey: anahtarlar.kartlar(tur, oneri?.ad ?? ''),
+    queryFn: () => cagri.get('/satin-alma-malzeme-secenekleri', { sorgu: { ara: oneri?.ad ?? '', tur }, ...SURE }),
     enabled: acik && onerili,
   }).data?.malzemeler ?? [];
   const kartlar = onerili && onerilenler.length > 0 ? onerilenler : sonuc.data?.malzemeler ?? [];
@@ -231,7 +232,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
     type: 'search', placeholder: yerTutucu ?? 'Kod, ad ya da kart no', value: metin, autoComplete: 'off',
     role: 'combobox', 'aria-expanded': acik, 'aria-controls': liste, 'aria-autocomplete': 'list' as const,
     'aria-activedescendant': acik && kartlar[sira] !== undefined ? `${liste}-${sira}` : undefined,
-    onChange: (e: { target: { value: string } }) => { if (adiyla === undefined) metinYaz(e.target.value); else adiyla.yaz(e.target.value); etkinYaz(null); acikYaz(true); },
+    onChange: (e: { target: { value: string } }) => { if (adiyla === undefined) { metinYaz(e.target.value); oneri?.yaz(e.target.value); } else adiyla.yaz(e.target.value); etkinYaz(null); acikYaz(true); },
     // 4540 (2): dar ekranda alan yukarı alınır; liste altta yer bulur, sonuç gelince sıkışmaz.
     onFocus: (o: { currentTarget: HTMLElement }) => { if (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches) o.currentTarget.scrollIntoView({ block: 'start' }); acikYaz(true); },
     onClick: () => acikYaz(true), onKeyDown: tusla,
@@ -276,7 +277,8 @@ function KartArama({ tur, sec, serbesteGec, etiket, yerTutucu, tabloda, hizmet, 
       </div>
       {yarim && (
         <span className="sa-talep-kaynak">{oneri === undefined && <Rozet ton="uyari">{SECILMEDI}</Rozet>}
-          {serbesteGec ? <button type="button" className="sa-talep-bag" onClick={adiylaGec}>Bu adla yazın</button>
+          {oneri !== undefined ? <span className="sa-talep-not">Yazdığınız adla gider.</span>
+            : serbesteGec ? <button type="button" className="sa-talep-bag" onClick={adiylaGec}>Bu adla yazın</button>
             : <span className="sa-talep-not">Yazdığınız talebe eklenmez; listeden seçin.</span>}</span>
       )}
       {acik && createPortal(listeKutusu, document.body)}
@@ -397,13 +399,13 @@ function MalzemeHucresi({ tur, kategori, sira, k, degistir, hata }: KalemOrtak) 
         <span className="sa-talep-secili-ad">
           <span className="sa-talep-secili-im" title="Kart seçildi"><Simge ad="check" /></span>
           <span className="sa-talep-secili-metin"><b>{k.kart.ad}</b> <span className="sa-talep-no">{k.kart.kod}</span></span>
-          {k.satisSatiriId === null && <Dugme simge="edit" aria-label={`Kalem ${String(sira)}: kartı değiştir`} title="Kartı değiştir" onClick={() => degistir({ kart: null, kabul: null, kabulHatali: false, alternatifKartlari: null })} />}
+          {k.satisSatiriId === null && <Dugme simge="edit" aria-label={`Kalem ${String(sira)}: kartı değiştir`} title="Kartı değiştir" onClick={() => degistir({ kart: null, kabul: null, kabulHatali: false, alternatifKartlari: null, ...(k.istenenIslem === null ? {} : { ad: k.istenenIslem }) })} />}
         </span>
       ) : (
         <>
-        {k.istenenIslem !== null && <span className="sa-talep-istenen"><span className="sa-talep-not">İstenen işlem</span> <b>{k.istenenIslem}</b></span>}
-        <KartArama tur={tur} tabloda={`Kalem ${String(sira)}`} {...(hizmet === undefined ? {} : { hizmet })} sec={(kart) => degistir({ kart })} serbesteGec={(ad) => degistir(ad === undefined ? { serbest: true } : { serbest: true, ad, istenenIslem: null })}
-          {...(k.istenenIslem !== null ? { oneri: k.istenenIslem, yerTutucu: 'Hizmet kartı seçin' } : k.serbest ? { adiyla: { ad: k.ad, yaz: (ad: string) => degistir({ ad }), hatali: hata.malzeme !== undefined, kartIstendi: k.acilanKart !== null } } : {})} />
+        {k.istenenIslem !== null && <span className="sa-talep-istenen"><span className="sa-talep-not">İstenen işlem:</span> <b>{k.istenenIslem}</b></span>}
+        <KartArama tur={tur} tabloda={`Kalem ${String(sira)}`} {...(hizmet === undefined ? {} : { hizmet })} sec={(kart) => degistir({ kart })} serbesteGec={(ad) => degistir({ serbest: true, istenenIslem: null, ...(ad === undefined ? {} : { ad }) })}
+          {...(k.istenenIslem !== null ? { oneri: { ad: k.istenenIslem, yaz: (ad: string) => degistir({ ad: ad.trim() || k.istenenIslem! }) }, yerTutucu: 'Hizmet kartı seçin' } : k.serbest ? { adiyla: { ad: k.ad, yaz: (ad: string) => degistir({ ad }), hatali: hata.malzeme !== undefined, kartIstendi: k.acilanKart !== null } } : {})} />
         </>
       )}
       {hata.malzeme !== undefined && <span className="sa-talep-alan-hata">{hata.malzeme}</span>}

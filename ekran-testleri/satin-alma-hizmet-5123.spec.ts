@@ -12,7 +12,7 @@ test('5123 yeni hizmet talebi: hizmet kutusu boş, istenen işlem ayrı, uygulan
   const kalem = page.getByRole('listitem', { name: 'Kalem 1' });
   const hizmet = kalem.getByRole('combobox', { name: 'Hizmet' });
   await expect(hizmet).toHaveValue('');
-  await expect(kalem.getByText('İstenen işlem')).toBeVisible();
+  await expect(kalem.getByText('İstenen işlem:')).toBeVisible();
   await expect(kalem.getByText('Kart seçilmedi')).toBeVisible();
   await expect(kalem.getByText('ORN bağlantı flanşı')).toBeVisible();
   await hizmet.click();

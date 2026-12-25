@@ -158,6 +158,13 @@ describe('4439 Yeni talep formu tek tablo', () => {
     expect(screen.queryByRole('combobox', { name: 'Uygulanacak malzeme' })).toBeNull();
   });
 
+  it('5123: kayıtlı hizmet talebine eklenen kalemde uygulanacak malzeme seçtirilmez, nereye yazılacağı söylenir', () => {
+    kur({ ...TALEP, kalemler: [{ ...TALEP.kalemler[1]!, uygulanan: 'ORN parça' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Kalem ekle' }));
+    expect(within(kalem(2)).getByText('Kalem açıklamasına yazın')).toBeTruthy();
+    expect(within(kalem(2)).queryByRole('combobox', { name: 'Uygulanacak malzeme' })).toBeNull();
+  });
+
   it('düzenlemede var olan kalemin kartı değişmez; bağlı kalemde miktar kilitli ve silinmez; yeni kalem silinir', () => {
     kur(TALEP);
     expect(screen.queryByRole('button', { name: /kartı değiştir/ })).toBeNull();

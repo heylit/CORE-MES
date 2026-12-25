@@ -155,15 +155,15 @@
 .sa-cizim-kaldirilan li { display: flex; align-items: center; gap: var(--b-1); overflow-wrap: anywhere; }
 .sa-cizim-oneri { display: flex; flex-direction: column; gap: var(--b-1); padding: var(--b-2); border: 1px dashed var(--edge2); border-radius: var(--yari-1); }
 .sa-cizim-oneri-baslik { display: inline-flex; align-items: center; gap: var(--b-1); font-size: var(--yazi-s); color: var(--muted); }
-.sa-cizim-oneri ul { display: flex; gap: var(--b-2); margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+.sa-cizim-oneri ul { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
 .sa-cizim-oneri li { display: flex; align-items: center; gap: var(--b-2); flex: none; max-width: 22rem; padding: var(--b-1) var(--b-2); border: 1px solid var(--edge); border-radius: var(--yari-1); }
 .sa-cizim-oneri-ad { display: flex; flex-direction: column; min-width: 0; }
 .sa-cizim-oneri-ad b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-cizim-oneri-ad small { color: var(--muted); font-size: var(--yazi-xs); }
 .sa-cizim-oneri-ad small.sa-secici-uyari { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--uyari-ink); }
-/* Telefonda yana kayan öneri görünmez kalırdı; alt alta tam satır. */
+/* Telefonda öneriler alt alta tam satır. */
 @media (max-width: 479px) {
-  .sa-cizim-oneri ul { flex-direction: column; gap: var(--b-1); overflow-x: visible; }
+  .sa-cizim-oneri ul { flex-direction: column; gap: var(--b-1); }
   .sa-cizim-oneri li { max-width: none; }
   .sa-cizim-oneri-ad { flex: 1; }
   .sa-cizim-oneri-ad b { white-space: normal; overflow-wrap: anywhere; }

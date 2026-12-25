@@ -593,7 +593,7 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     // 5123: ayrıntı açılmadan uygulanacak malzeme görünür; adım adı kutuyu doldurmaz, istenen işlem olarak ayrı yazar.
     expect(form.getByText('Deneme flanş')).toBeTruthy();
     expect((form.getByRole('combobox', { name: 'Hizmet' }) as HTMLInputElement).value).toBe('');
-    expect(form.getByText('İstenen işlem').parentElement?.textContent).toBe('İstenen işlem Deneme ısıl işlem');
+    expect(form.getByText('İstenen işlem:').parentElement?.textContent).toBe('İstenen işlem: Deneme ısıl işlem');
     expect(form.getByText('Kart seçilmedi')).toBeTruthy();
     expect(form.getByText(/Siparişe gitmesi için hizmet kartını şimdi seçin/), '3984: kartsız fason kalemi uyarısı').toBeTruthy();
     expect((form.getByLabelText('İhtiyaç tarihi') as HTMLInputElement).value).toBe('2026-11-03');
@@ -605,6 +605,43 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
       { malzemeNo: null, ad: 'Deneme ısıl işlem', birim: 'adet', miktar: '12', aciklama: '', uygulananMalzemeNo: 9, isEmriId: 501 },
     ]]);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Yeni talep' })).toBeNull());
+  });
+
+  it('5123: fason ön talepte kutuya yazılan ad seçilmeden bırakılsa da gider; silinince adımın adı kalır', async () => {
+    const cagrilar = sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Talebe çevir' }));
+    const form = formPenceresi();
+    const kutu = form.getByRole('combobox', { name: 'Hizmet' });
+    fireEvent.change(kutu, { target: { value: 'ORN nikel kaplama 8 mikron' } });
+    fireEvent.blur(kutu);
+    expect(form.getByText('Yazdığınız adla gider.')).toBeTruthy();
+    fireEvent.click(form.getByRole('button', { name: 'Talebi gönder' }));
+    const adlar = () => cagrilar.filter((c) => c.yol === '/satin-alma-talepleri/hizli-ac').map((c) => (c.govde as { kalemler: { ad: string }[] }).kalemler[0]!.ad);
+    await waitFor(() => expect(adlar()).toEqual(['ORN nikel kaplama 8 mikron']));
+    cleanup();
+    const ikinci = sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Talebe çevir' }));
+    fireEvent.change(formPenceresi().getByRole('combobox', { name: 'Hizmet' }), { target: { value: 'ORN' } });
+    fireEvent.change(formPenceresi().getByRole('combobox', { name: 'Hizmet' }), { target: { value: '' } });
+    fireEvent.click(formPenceresi().getByRole('button', { name: 'Talebi gönder' }));
+    await waitFor(() => expect(ikinci.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')?.govde).toMatchObject({ kalemler: [{ ad: 'Deneme ısıl işlem' }] }));
+  });
+
+  it('5123: boş kutuda "Adıyla yazın" adımın adını yazılabilir kutuya geçirir; adımın adıyla kart yoksa bütün hizmet kartları listelenir', async () => {
+    sunucuKur();
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => (adres.includes('ara=Deneme') && adres.includes('tur=hizmet')
+      ? new Response(JSON.stringify({ malzemeler: [] }), { status: 200 }) : asil(adres, istek))));
+    sar(<TaleplerimSayfasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Talebe çevir' }));
+    fireEvent.focus(formPenceresi().getByRole('combobox', { name: 'Hizmet' }));
+    const liste = screen.getByRole('listbox', { name: 'Bulunan hizmet kartları' });
+    expect(await within(liste).findAllByRole('option')).toHaveLength(HIZMETLER.malzemeler.length);
+    expect(screen.queryByText(/kartı yok/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    expect((formPenceresi().getByRole('combobox', { name: 'Kalem adı' }) as HTMLInputElement).value).toBe('Deneme ısıl işlem');
   });
 
   // 3329: üretim emrinden "Satın alma talebi aç" taslakla ve emrin kimliğiyle gelir; form o emre bağlı açılır, emir yeniden seçtirilmez.
