@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { SURE_KOVALARI_MS } from '#cekirdek/istek-olcumu.ts';
 import type { UcSayaci } from '#cekirdek/istek-olcumu.ts';
 import type { HavuzDurumu } from '#cekirdek/db.ts';
@@ -871,12 +870,6 @@ export function mesguUclariOzetle(dakikalar: readonly YukDakikasi[], baslangicMs
 }
 
 // ---- Ekran hataları ve Veritabanı (3668 C) ----
-// Aynı hata: sayfa + ileti + yığının ilk satırı (derleme sürümüyle değişen satır numaraları gruplamayı bozmasın diye yalnız ilk satır).
-export function ekranHatasiParmagi(sayfa: string, hata: string, yigin: string | null): string {
-  const ilkSatir = yigin?.split('\n', 2)[1]?.trim() ?? '';
-  return createHash('sha256').update(`${sayfa}\n${hata}\n${ilkSatir}`).digest('hex').slice(0, 32);
-}
-
 // Kesin hüküm değil işaret: küçük tabloda tam tarama normaldir, bu yüzden en az bin satır ve yüz tarama aranır.
 export const DIZIN_ISARETI_EN_AZ_SATIR = 1000;
 export const DIZIN_ISARETI_EN_AZ_TARAMA = 100;

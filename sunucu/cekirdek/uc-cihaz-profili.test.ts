@@ -41,7 +41,9 @@ function uygulama(denetle?: Denetle): FastifyInstance {
     dosyaUcu('/arkon/dxf', 'image/vnd.dxf'), dosyaUcu('/arkon/ag', 'application/octet-stream'),
     dosyaUcu('/arkon/foto', 'image/jpeg'), dosyaUcu('/arkon/video', 'video/mp4')], 'arkon');
   kur([ucKur('/finans/oku'), ucKur('/finans/yaz', 'POST')], 'finans');
-  kur([ucKur('/cizimler/onizleme')], 'belge-merkezi');
+  kur([ucKur('/cizimler/onizleme'),
+    uc({ yontem: 'GET', yol: '/belgeler/oku', yetki: 'kisiler.oku', telefonda: 'oku', cevap, isle: () => ({ tamam: true as const }) }),
+    uc({ yontem: 'GET', yol: '/belgeler/yetkisiz', yetki: 'finans.oku', telefonda: 'oku', cevap, isle: () => ({ tamam: true as const }) })], 'belge-merkezi');
   kur([ucKur('/modulsuz')]);
   return app;
 }
@@ -59,6 +61,16 @@ test('telefon yalnız listedeki modüllere girer; listede olmayan ve modülü bi
   }
   assert.equal((await dene(app, 'GET', '/arkon/oku', 'telefon')).statusCode, 200);
   assert.equal((await dene(app, 'POST', '/arkon/yaz', 'telefon')).statusCode, 200);
+});
+
+test('kapalı modülün tek tek açılan okuma ucu telefonda okunur, yetki yine aranır; yazma ve dosya ucuna verilemez (4886)', async () => {
+  const app = uygulama();
+  assert.equal((await dene(app, 'GET', '/belgeler/oku', 'telefon')).statusCode, 200);
+  assert.equal((await dene(app, 'GET', '/belgeler/yetkisiz', 'telefon')).statusCode, 403);
+  assert.equal((await dene(app, 'GET', '/cizimler/onizleme', 'telefon')).statusCode, 403, 'aynı modülün öteki ucu kapalı kalır');
+  const ac = { yol: '/x', yetki: 'kisiler.oku', telefonda: 'oku' } as const;
+  assert.throws(() => uc({ ...ac, yontem: 'POST', cevap, isle: () => ({ tamam: true as const }) }), /yalnız dosyasız okuma/);
+  assert.throws(() => uc({ ...ac, yontem: 'GET', cevap: ikiliCevap, isle: () => ({ tur: 'application/pdf', ad: 'x', boyut: 0, akis: async function* () { yield Buffer.from(''); } }) }), /yalnız dosyasız okuma/);
 });
 
 test('telefona PDF, 3B, DXF ve imzasız ağ dizisi verilmez, içerik akmaz ve deftere yazılmaz; fotoğraf ve video açılır (1355 a)', async () => {

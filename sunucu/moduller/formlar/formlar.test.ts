@@ -16,9 +16,10 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uclar } from './uclar.ts';
 
-// 4016 (Soru Merkezi, 30.11): okuma formlar.oku; tasarım uçlarının hepsi formlar.sablon-yaz (yalnız yönetici).
+// 4016 (Soru Merkezi, 30.11): okuma formlar.oku; tasarım formlar.sablon-yaz, bölüm, önek ve Ortak Dosyalar formlar.ayar-yaz (4886).
 const BEKLENEN: BeklenenYetkiler = {
   'GET /formlar/sablonlar': 'formlar.oku',
+  'GET /formlar/ara': 'formlar.oku',
   'GET /formlar/sablonlar/:id': 'formlar.oku',
   'POST /formlar/sablonlar/:id/kayit-ac': 'formlar.doldur',
   'GET /formlar/kayitlar': 'formlar.oku',
@@ -26,27 +27,32 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /formlar/kayitlar/:id/kaydet': 'formlar.doldur',
   'GET /formlar/kayitlar/:id/secim-ara': 'formlar.doldur',
   'POST /formlar/kayitlar/:id/onaya-gonder': 'formlar.doldur',
+  'POST /formlar/kayitlar/:id/ek-ekle': 'formlar.doldur',
+  'POST /formlar/kayitlar/:id/ekler/:oge/:ozet/kaldir': 'formlar.doldur',
+  'GET /formlar/kayitlar/:id/ekler/:oge/:ozet/dosya': 'formlar.oku',
   'POST /formlar/kayitlar/:id/onayla': 'formlar.onayla',
   'POST /formlar/kayitlar/:id/geri-gonder': 'formlar.onayla',
   'GET /formlar/tasarim': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/:id': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/ekle': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/al': 'formlar.sablon-yaz',
+  'GET /formlar/tasarim/roller': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/kaydet': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/:id/revizyonlar/:revId': 'formlar.sablon-yaz',
-  'POST /formlar/tasarim/:id/revizyonlar/:revId/ortak-dosya': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/:id/revizyonlar/:revId/ortak-dosya': 'formlar.ayar-yaz',
   'GET /formlar/tasarim/temel-sablonlar': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/yayinla': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/arsivle': 'formlar.sablon-yaz',
-  // 4102: bölüm listesi okunur; bölüm, numara ve önek tasarımcınındır.
+  // 4102: bölüm listesi okunur; bölümü ve öneki yönetici yazar.
   'GET /formlar/kategoriler': 'formlar.oku',
-  'POST /formlar/tasarim/kategoriler/ekle': 'formlar.sablon-yaz',
-  'POST /formlar/tasarim/kategoriler/:id/kaydet': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/kategoriler/ekle': 'formlar.ayar-yaz',
+  'POST /formlar/tasarim/kategoriler/:id/kaydet': 'formlar.ayar-yaz',
   'GET /formlar/tasarim/siradaki-no': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/ayar': 'formlar.sablon-yaz',
-  'POST /formlar/tasarim/ayar': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/ayar': 'formlar.ayar-yaz',
 };
 
-const BILGI = { kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategoriId: 0, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [] };
+const BILGI = { kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategoriId: 0, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [], herkesGorur: false, gorenRoller: [] };
 const ICERIK = { ogeler: [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
   { anahtar: 'kontrol', baslik: 'Kontrol maddeleri', tur: 'kontrol-maddeleri', maddeler: ['ORN-Ambalaj hasarsız'] },
@@ -68,7 +74,7 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     ortam = await testVeritabaniKur('formlar');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     const cerez = rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur });
-    tasarimci = await cerez(['formlar.sablon-yaz', 'formlar.oku']);
+    tasarimci = await cerez(['formlar.sablon-yaz', 'formlar.ayar-yaz', 'formlar.oku']);
     okuyucu = await cerez(['formlar.oku', 'formlar.doldur']);
     ikinci = await cerez(['formlar.oku', 'formlar.doldur']);
     salt = await cerez(['formlar.oku']);
@@ -217,14 +223,14 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal((await istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar: { yok: { deger: 'x' } }, surum: yazilan.surum })).statusCode, 400);
     assert.equal((await istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar: { olcum: { satirlar: [['a']] } }, surum: yazilan.surum })).statusCode, 400);
 
-    // Başkası okur ama yazamaz; yalnız okuyabilen kayıt açamaz.
-    const baskasi = (await istek(ikinci, 'GET', `/formlar/kayitlar/${kayit.id}`)).json() as { yazabilir: boolean; hazirlayan: { ad: string } };
+    // Onaylayabilen okur ama yazamaz; ilgisiz kişiye kayıt yok gibi görünür; yalnız okuyabilen kayıt açamaz.
+    const baskasi = (await istek(onaylayici, 'GET', `/formlar/kayitlar/${kayit.id}`)).json() as { yazabilir: boolean; hazirlayan: { ad: string } };
     assert.equal(baskasi.yazabilir, false);
-    assert.equal((await istek(ikinci, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar, surum: yazilan.surum })).statusCode, 403);
+    assert.equal((await istek(ikinci, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar, surum: yazilan.surum })).statusCode, 404);
     assert.equal((await istek(salt, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).statusCode, 403);
 
     // Liste şablona göre süzülür; olay defteri açılış ve kaydı tutar.
-    const liste = (await istek(salt, 'GET', `/formlar/kayitlar?sablonId=${sablonId}`)).json() as { kayitlar: { no: string; revNo: string; durum: string }[]; dahaVar: boolean };
+    const liste = (await istek(onaylayici, 'GET', `/formlar/kayitlar?sablonId=${sablonId}`)).json() as { kayitlar: { no: string; revNo: string; durum: string }[]; dahaVar: boolean };
     assert.deepEqual(liste.kayitlar.map((x) => [x.no, x.revNo, x.durum]), [[kayit.no, '01', 'taslak']]);
     assert.equal(liste.dahaVar, false);
     const olaylar = await ortam.vt.tx((db) => db.sorgu<{ olay: string }>('SELECT olay FROM formlar_kayit_olayi WHERE kayit_id = $1 ORDER BY id', [kayit.id]));
@@ -233,6 +239,23 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     // İkinci kayıt ayrı numara alır.
     const ac2 = (await istek(ikinci, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).json() as { no: string };
     assert.notEqual(ac2.no, kayit.no);
+  });
+
+  test('yeni sürüm yayımlanınca açık taslak kendi sürümüyle doldurulmaya devam eder, yeni kayıt yeni sürümle açılır', async () => {
+    const { id, surum } = await yayinda('ORN-FR-200', ICERIK);
+    type Kayit = { id: number; surum: number; sablon: { revNo: string; icerik: { ogeler: { anahtar: string }[] } } };
+    const acik = (await istek(okuyucu, 'POST', `/formlar/sablonlar/${id}/kayit-ac`, {})).json() as Kayit;
+    // Sıra değişir, bir öğe kalkar, birinin adı değişir; kalan öğelerin anahtarı aynıdır.
+    const yeni = { ogeler: [ICERIK.ogeler[2], { ...ICERIK.ogeler[1], baslik: 'ORN-Yeni ad' }] };
+    const kaydet = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi: { ...BILGI, kod: 'ORN-FR-200' }, icerik: yeni, surum });
+    assert.equal(kaydet.statusCode, 200, kaydet.body);
+    const yayin = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '02', revTarihi: '2026-12-01', ozet: 'ORN-Sıra değişti', surum: (kaydet.json() as { surum: number }).surum });
+    assert.equal(yayin.statusCode, 200, yayin.body);
+    const yaz = await istek(okuyucu, 'POST', `/formlar/kayitlar/${acik.id}/kaydet`, { cevaplar: { kontrol: { maddeler: [{ cevap: 'uygun', aciklama: null }] } }, surum: acik.surum });
+    assert.equal(yaz.statusCode, 200, yaz.body);
+    const anahtarlar = (k: Kayit) => [k.sablon.revNo, ...k.sablon.icerik.ogeler.map((o) => o.anahtar)];
+    assert.deepEqual(anahtarlar(yaz.json() as Kayit), ['01', 'tedarikci', 'kontrol', 'olcum']);
+    assert.deepEqual(anahtarlar((await istek(okuyucu, 'POST', `/formlar/sablonlar/${id}/kayit-ac`, {})).json() as Kayit), ['02', 'olcum', 'kontrol']);
   });
 
   test('şablonun dolduran rol listesi işlemi olanı da daraltır; arşivdeki şablon doldurulmaz', async () => {
@@ -274,16 +297,50 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal(yaz.statusCode, 200, yaz.body);
     assert.deepEqual((yaz.json() as { cevaplar: unknown }).cevaplar, cevaplar);
 
-    const liste = (await istek(salt, 'GET', '/formlar/kayitlar?baglamTur=emir&baglamId=55')).json() as { kayitlar: { id: number; baglam: unknown }[] };
+    const liste = (await istek(onaylayici, 'GET', '/formlar/kayitlar?baglamTur=emir&baglamId=55')).json() as { kayitlar: { id: number; baglam: unknown }[] };
     assert.deepEqual(liste.kayitlar.map((x) => [x.id, x.baglam]), [[kayit.id, baglam]]);
-    assert.equal((await istek(salt, 'GET', '/formlar/kayitlar?baglamTur=emir&baglamId=56')).json().kayitlar.length, 0);
+    assert.equal((await istek(onaylayici, 'GET', '/formlar/kayitlar?baglamTur=emir&baglamId=56')).json().kayitlar.length, 0);
     // Tür ve kimlik birlikte verilir; tanınmayan tür ve boş ad reddedilir.
     assert.equal((await istek(salt, 'GET', '/formlar/kayitlar?baglamTur=emir')).statusCode, 400);
+    // Uygunsuzluğun kimliği metindir; sayıyla ya da iki kimlikle gelen bağ reddedilir.
+    const ncr = { tur: 'ncr', kimlik: 'ncr-1a|2', ad: 'NCR-26-0007' };
+    const bagli = (await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam: ncr })).json() as { id: number; baglam: unknown };
+    assert.deepEqual(bagli.baglam, ncr);
+    const ncrListesi = async (kimlik: string) => ((await istek(onaylayici, 'GET', `/formlar/kayitlar?${new URLSearchParams({ baglamTur: 'ncr', baglamKimlik: kimlik }).toString()}`)).json() as { kayitlar: { id: number; baglam: unknown }[] }).kayitlar.map((x) => [x.id, x.baglam]);
+    assert.deepEqual([await ncrListesi(ncr.kimlik), await ncrListesi('ncr-1a')], [[[bagli.id, ncr]], []]);
+    assert.equal((await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam: { tur: 'ncr', id: 5, ad: 'x' } })).statusCode, 400);
+    assert.equal((await istek(salt, 'GET', '/formlar/kayitlar?baglamTur=ncr&baglamId=1&baglamKimlik=a')).statusCode, 400);
+    await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET baglam_id = 5 WHERE id = $1`, [bagli.id])), /formlar_kayit_baglam_butun/);
     assert.equal((await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam: { tur: 'yok', id: 1, ad: 'x' } })).statusCode, 400);
     assert.equal((await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, { baglam: { tur: 'emir', id: 1, ad: ' ' } })).statusCode, 400);
     // Veritabanı yarım bağı reddeder.
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET baglam_ad = NULL WHERE id = $1`, [kayit.id])), /formlar_kayit_baglam_butun/);
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET baglam_ad = ' ' WHERE id = $1`, [kayit.id])), /formlar_kayit_baglam_ad_dolu/);
+  });
+
+  test('ızgara ve basılı satır: yalnız doldurulan hücre yazılır, onaya giden ve onaylanan kayıt aynı değerleri taşır', async () => {
+    const icerik = { kagit: 'A3', gizlilik: 'sirket-ozel', ogeler: [
+      { anahtar: 'g', baslik: 'ORN-Kontrol', tur: 'izgara', satir: 2, sutun: 3, hucreler: [{ s: 0, k: 0, ks: 2, rol: 'baslik', metin: 'ORN-Ölçü' }, { s: 1, k: 0, rol: 'metin', metin: 'ORN-Delik' }, { s: 1, k: 2, rol: 'bos' }] },
+      { anahtar: 't', baslik: 'ORN-Liste', tur: 'tablo', sutunlar: [{ ad: 'Kalem', tur: 'metin' }, { ad: 'Adet', tur: 'sayi' }], sabitSatirlar: [['ORN-Vida', '']] },
+    ] };
+    const { id: sablonId } = await yayinda('ORN-FR-046', icerik);
+    const kayit = (await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).json() as { id: number; surum: number; sablon: { icerik: { kagit: string } } };
+    assert.equal(kayit.sablon.icerik.kagit, 'A3');
+    const kaydet = (cevaplar: unknown) => istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar, surum: kayit.surum });
+    for (const yer of ['0-0', '0-1', '1-0', '1-2', '9-9']) {
+      const r = await kaydet({ g: { hucreler: { [yer]: 'x' } } });
+      assert.equal(r.statusCode, 400, yer);
+      assert.match(r.body, /doldurulmayan hücreye yazılamaz/);
+    }
+    assert.match((await kaydet({ t: { satirlar: [['ORN-Somun', '4']] } })).body, /basılı satır değiştirilemez/);
+    const cevaplar = { g: { hucreler: { '0-2': '12,5', '1-1': 'uygun' } }, t: { satirlar: [['ORN-Vida', '4'], ['ORN-Ek', '1']] } };
+    const gonder = await istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/onaya-gonder`, { cevaplar, surum: kayit.surum });
+    assert.equal(gonder.statusCode, 200, gonder.body);
+    const onay = await istek(onaylayici, 'POST', `/formlar/kayitlar/${kayit.id}/onayla`, { surum: (gonder.json() as { surum: number }).surum });
+    assert.equal(onay.statusCode, 200, onay.body);
+    const son = (await istek(okuyucu, 'GET', `/formlar/kayitlar/${kayit.id}`)).json() as { cevaplar: unknown; yazabilir: boolean };
+    assert.deepEqual(son.cevaplar, cevaplar);
+    assert.equal(son.yazabilir, false);
   });
 
   // 4016-3 b (Soru Merkezi, 01.12): dolduran, kaynağı okuyamasa da kendi açık taslağında şablondaki kaynaktan kod ve adla seçer.
@@ -310,8 +367,8 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     const kisi = (await ara(okuyucu, 'dof', 'Yetki Denemesi')).json() as { sonuclar: { ad: string; aciklama: string | null }[] };
     assert.ok(kisi.sonuclar.length > 0 && kisi.sonuclar.every((x) => x.ad === 'Yetki Denemesi' && x.aciklama === null));
     assert.equal((await ara(okuyucu, 'kisi', 'Yetki')).statusCode, 200);
-    // Başkasının taslağı 403; kayıt seçmeyen öğe 400; malzeme sahibinin seçim ucundan 422; kısa sorgu 400.
-    assert.equal((await ara(ikinci, 'firma', 'ORN')).statusCode, 403);
+    // Başkasının taslağı 404; kayıt seçmeyen öğe 400; malzeme sahibinin seçim ucundan 422; kısa sorgu 400.
+    assert.equal((await ara(ikinci, 'firma', 'ORN')).statusCode, 404);
     assert.equal((await ara(okuyucu, 'not', 'ORN')).statusCode, 400);
     assert.equal((await ara(okuyucu, 'yok', 'ORN')).statusCode, 400);
     assert.equal((await ara(okuyucu, 'malzeme', 'ORN')).statusCode, 422);
@@ -335,7 +392,7 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal(((await istek(okuyucu, 'GET', `/formlar/kayitlar/${kayit.id}`)).json() as { durum: string }).durum, 'taslak');
     // Başkası gönderemez; onaylayıcı taslağı onaylayamaz.
     const tam = { not: { deger: 'ORN-Not' }, kontrol: { maddeler: [{ cevap: 'uygun-degil', aciklama: 'ORN-Köşe ezik' }] } };
-    assert.equal((await istek(ikinci, 'POST', yol('onaya-gonder'), { cevaplar: tam, surum: kayit.surum })).statusCode, 403);
+    assert.equal((await istek(ikinci, 'POST', yol('onaya-gonder'), { cevaplar: tam, surum: kayit.surum })).statusCode, 404);
     assert.equal((await istek(onaylayici, 'POST', yol('onayla'), { surum: kayit.surum })).statusCode, 422);
 
     // Gönderilen cevaplar yazılır; form onay bekler, hazırlayan artık yazamaz, onaylayıcı onaylayabilir.
@@ -395,11 +452,16 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     const kendi = await istek(ikisi, 'POST', `/formlar/kayitlar/${kayit.id}/onayla`, { surum: g.surum });
     assert.equal(kendi.statusCode, 403, kendi.body);
     assert.match(kendi.body, /Kendi hazırladığınız/);
-    // Onaylayıcı kalite rolünde değil: işlemi olsa da liste daraltır.
+    // Onaylayıcı kalite rolünde değil: işlemi olsa da liste daraltır; formu göremediği için kayıt yok gibi cevaplanır.
+    for (const a of ['onayla', 'geri-gonder']) {
+      const red = await istek(onaylayici, 'POST', `/formlar/kayitlar/${kayit.id}/${a}`, { neden: 'ORN', surum: g.surum });
+      assert.equal(red.statusCode, 404, red.body);
+    }
+    // Form herkese açılsa da onay açılmaz: görür, onaylayamaz.
+    await ortam.vt.tx((db) => db.sorgu('UPDATE formlar_sablon SET herkes_gorur = true WHERE id = $1', [sablonId]));
     const liste = await istek(onaylayici, 'POST', `/formlar/kayitlar/${kayit.id}/onayla`, { surum: g.surum });
     assert.equal(liste.statusCode, 403, liste.body);
     assert.match(liste.body, /onaylama yetkiniz yok/);
-    assert.equal((await istek(onaylayici, 'POST', `/formlar/kayitlar/${kayit.id}/geri-gonder`, { neden: 'ORN', surum: g.surum })).statusCode, 403);
   });
 
   // Risk 4016-2 N1: dolduran rol listesi kayıt açıldıktan sonra daraltılırsa kayıt, seçim ve onaya gönderme de reddedilir.
@@ -407,10 +469,14 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     const kalite = (await ortam.vt.tx((db) => db.tek<{ id: number }>(`SELECT id FROM rol WHERE kod = 'kalite'`))) as { id: number };
     const icerik = { ogeler: [{ anahtar: 'firma', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma' }] };
     const { id: sablonId, bilgi } = await yayinda('ORN-FR-052', icerik);
+    // "Form ekle" listesi de aynı kuralı söyler; doldurma işlemi olmayana form kapalıdır.
+    const doldurulur = async (cerez: string) => ((await istek(cerez, 'GET', '/formlar/sablonlar')).json() as { sablonlar: { id: number; doldurulur?: boolean }[] }).sablonlar.find((s) => s.id === sablonId)?.doldurulur;
+    assert.deepEqual([await doldurulur(okuyucu), await doldurulur(tasarimci)], [true, false]);
     const kayit = (await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).json() as { id: number; surum: number };
     const t = (await istek(tasarimci, 'GET', `/formlar/tasarim/${sablonId}`)).json() as { surum: number };
     const daralt = await istek(tasarimci, 'POST', `/formlar/tasarim/${sablonId}/kaydet`, { bilgi: { ...bilgi, dolduranRoller: [kalite.id] }, icerik, surum: t.surum });
     assert.equal(daralt.statusCode, 200, daralt.body);
+    assert.equal(await doldurulur(okuyucu), false);
 
     const gor = (await istek(okuyucu, 'GET', `/formlar/kayitlar/${kayit.id}`)).json() as { yazabilir: boolean };
     assert.equal(gor.yazabilir, false);
@@ -422,6 +488,129 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
       assert.equal(r.statusCode, 403, r.body);
       assert.match(r.body, /doldurma yetkiniz yok/);
     }
+  });
+
+  // 4893: doldurulan formu dolduran, onaylayabilen ve yönetici okur; şablon rol ya da herkes için genişletir.
+  describe('doldurulan formu kim okur', () => {
+    const NOT = { ogeler: [{ anahtar: 'not', baslik: 'Not', tur: 'alan', tip: 'metin' }] };
+    const cerez = (islemler: string[]) => rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(islemler);
+    const kisiRolu = async (oturum: string): Promise<number> => {
+      const { id: sablonId } = await yayinda(`ORN-FR-G${String(sira++)}`, NOT);
+      const k = (await istek(oturum, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).json() as { hazirlayan: { id: number } };
+      const s = await ortam.vt.tx((db) => db.tek<{ rol_id: number }>('SELECT rol_id FROM kisi_rolu WHERE kisi_id = $1', [k.hazirlayan.id]));
+      return (s as { rol_id: number }).rol_id;
+    };
+    let sira = 1;
+    const kayitAc = async (sablonId: number, oturum = okuyucu, govde: Record<string, unknown> = {}) => (await istek(oturum, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, govde)).json() as { id: number; no: string; surum: number };
+    const okur = async (oturum: string, kayitId: number, sablonId: number): Promise<[number, boolean]> => {
+      const tek = await istek(oturum, 'GET', `/formlar/kayitlar/${kayitId}`);
+      const liste = (await istek(oturum, 'GET', `/formlar/kayitlar?sablonId=${sablonId}`)).json() as { kayitlar: { id: number }[] };
+      return [tek.statusCode, liste.kayitlar.some((x) => x.id === kayitId)];
+    };
+    const gorunurluk = async (sablonId: number, ek: { herkesGorur?: boolean; gorenRoller?: number[]; onaylayanRoller?: number[] }) => {
+      const t = (await istek(tasarimci, 'GET', `/formlar/tasarim/${sablonId}`)).json() as { bilgi: object; icerik: unknown; surum: number };
+      const y = await istek(tasarimci, 'POST', `/formlar/tasarim/${sablonId}/kaydet`, { bilgi: { ...t.bilgi, ...ek }, icerik: t.icerik, surum: t.surum });
+      assert.equal(y.statusCode, 200, y.body);
+      return (y.json() as { bilgi: { herkesGorur: boolean; gorenRoller: number[] } }).bilgi;
+    };
+
+    test('varsayılan kapalı: dolduran ve onaylayabilen okur, ilgisiz kişiye liste boş ve kayıt yoktur; olmayan kayıtla cevap aynıdır', async () => {
+      const { id: sablonId } = await yayinda('ORN-FR-060', NOT);
+      const kayit = await kayitAc(sablonId);
+      assert.deepEqual(await okur(okuyucu, kayit.id, sablonId), [200, true]);
+      assert.deepEqual(await okur(onaylayici, kayit.id, sablonId), [200, true]);
+      for (const c of [ikinci, salt, tasarimci]) assert.deepEqual(await okur(c, kayit.id, sablonId), [404, false]);
+      const gizli = (await istek(ikinci, 'GET', `/formlar/kayitlar/${kayit.id}`)).json() as { ileti?: string };
+      const olmayan = (await istek(ikinci, 'GET', '/formlar/kayitlar/2000000000')).json() as { ileti?: string };
+      assert.deepEqual(gizli.ileti, olmayan.ileti);
+      // Boş form şablonu herkese açık kalır.
+      assert.equal((await istek(ikinci, 'GET', `/formlar/sablonlar/${sablonId}`)).statusCode, 200);
+    });
+
+    test('yönetici rolündeki kişi her formu okur, onay listesinde ve gören listesinde olmasa da', async () => {
+      const kalite = (await ortam.vt.tx((db) => db.tek<{ id: number }>(`SELECT id FROM rol WHERE kod = 'kalite'`))) as { id: number };
+      const { id: sablonId } = await yayinda('ORN-FR-061', NOT, [], [kalite.id]);
+      const kayit = await kayitAc(sablonId);
+      const c = await cerez(['formlar.oku', 'formlar.doldur']);
+      assert.deepEqual(await okur(c, kayit.id, sablonId), [404, false]);
+      const rol = await kisiRolu(c);
+      await ortam.vt.tx((db) => db.sorgu('UPDATE kisi_rolu SET rol_id = (SELECT id FROM rol WHERE yonetici ORDER BY id LIMIT 1) WHERE rol_id = $1', [rol]));
+      assert.deepEqual(await okur(c, kayit.id, sablonId), [200, true]);
+    });
+
+    test('seçilen rol ve Herkes açar, geri alınınca eski kayıt da kapanır; onaylayan seçilince öteki onaylayanlara kapanır', async () => {
+      const { id: sablonId } = await yayinda('ORN-FR-062', NOT);
+      const kayit = await kayitAc(sablonId);
+      const rol = await kisiRolu(ikinci);
+      const b = await gorunurluk(sablonId, { gorenRoller: [rol] });
+      assert.deepEqual([b.herkesGorur, b.gorenRoller], [false, [rol]]);
+      assert.deepEqual(await okur(ikinci, kayit.id, sablonId), [200, true]);
+      assert.deepEqual(await okur(salt, kayit.id, sablonId), [404, false]);
+      // Görmek yazmak değildir.
+      assert.equal((await istek(ikinci, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar: {}, surum: kayit.surum })).statusCode, 403);
+      await gorunurluk(sablonId, { gorenRoller: [], herkesGorur: true });
+      assert.deepEqual(await okur(salt, kayit.id, sablonId), [200, true]);
+      await gorunurluk(sablonId, { herkesGorur: false, onaylayanRoller: [rol] });
+      for (const c of [salt, ikinci, onaylayici]) assert.deepEqual(await okur(c, kayit.id, sablonId), [404, false]);
+      assert.deepEqual(await okur(okuyucu, kayit.id, sablonId), [200, true]);
+    });
+
+    test('görme ayarı kopyaya geçmez, yeni revizyonda ve arşivde durur; değişiklik eski ve yeni değerle iz bırakır', async () => {
+      const { id: sablonId } = await yayinda('ORN-FR-065', NOT);
+      const kayit = await kayitAc(sablonId);
+      // Göçten önceki şablon gibi: sütunlar yazılmadan eklenen satır kapalıdır.
+      const ham = await ortam.vt.tx((db) => db.tek<{ h: boolean; g: number[] }>(
+        `INSERT INTO formlar_sablon (kod, ad, kategori, kategori_id, olusturan_id) SELECT 'ORN-FR-065H', ad, kategori, kategori_id, olusturan_id FROM formlar_sablon WHERE id = $1
+         RETURNING herkes_gorur AS h, goren_roller AS g`, [sablonId]));
+      assert.deepEqual([ham?.h, ham?.g], [false, []]);
+
+      await gorunurluk(sablonId, { herkesGorur: true });
+      const kopya = (await istek(tasarimci, 'POST', '/formlar/tasarim/ekle', {
+        bilgi: { ...BILGI, herkesGorur: undefined, gorenRoller: undefined, kod: 'ORN-FR-065K' }, kaynak: { tur: 'sablon', sablonId },
+      })).json() as { bilgi: { herkesGorur: boolean; gorenRoller: number[] } };
+      assert.deepEqual([kopya.bilgi.herkesGorur, kopya.bilgi.gorenRoller], [false, []]);
+
+      const surum = async () => ((await istek(tasarimci, 'GET', `/formlar/tasarim/${sablonId}`)).json() as { surum: number }).surum;
+      const rev = await istek(tasarimci, 'POST', `/formlar/tasarim/${sablonId}/yayinla`, { revNo: '02', revTarihi: '2026-12-23', ozet: 'ORN-İkinci', surum: await surum() });
+      assert.equal(rev.statusCode, 200, rev.body);
+      assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/${sablonId}/arsivle`, { surum: await surum() })).statusCode, 200);
+      assert.deepEqual(await okur(ikinci, kayit.id, sablonId), [200, true]);
+      await ortam.vt.tx((db) => db.sorgu('UPDATE formlar_sablon SET herkes_gorur = false WHERE id = $1', [sablonId]));
+      assert.deepEqual(await okur(ikinci, kayit.id, sablonId), [404, false]);
+
+      const iz = await ortam.sahip.sorgu<{ d: { eski: boolean; yeni: boolean } }>(
+        `SELECT alanlar->'herkes_gorur' AS d FROM denetim_degisiklik WHERE tablo = 'formlar_sablon' AND islem = 'guncelle' AND anahtar->>'id' = $1 AND alanlar ? 'herkes_gorur' ORDER BY id`, [String(sablonId)]);
+      assert.deepEqual(iz.map((x) => [x.d.eski, x.d.yeni]), [[false, true], [true, false]]);
+    });
+
+    test('kendi onayladığını okumaya devam eder; onaylayan listesinden sonra çıkarılsa da', async () => {
+      const kalite = (await ortam.vt.tx((db) => db.tek<{ id: number }>(`SELECT id FROM rol WHERE kod = 'kalite'`))) as { id: number };
+      const { id: sablonId } = await yayinda('ORN-FR-063', NOT);
+      const kayit = await kayitAc(sablonId);
+      const baska = await kayitAc(sablonId);
+      const g = (await istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/onaya-gonder`, { cevaplar: {}, surum: kayit.surum })).json() as { surum: number };
+      assert.equal((await istek(onaylayici, 'POST', `/formlar/kayitlar/${kayit.id}/onayla`, { surum: g.surum })).statusCode, 200);
+      await gorunurluk(sablonId, { onaylayanRoller: [kalite.id] });
+      assert.deepEqual(await okur(onaylayici, kayit.id, sablonId), [200, true]);
+      assert.deepEqual(await okur(onaylayici, baska.id, sablonId), [404, false]);
+    });
+
+    test('kayda bağlı liste de süzülür; okunamayan yüzlerce yeni kayıt okunabilen eskisini 200 sınırından düşürmez', async () => {
+      const { id: sablonId } = await yayinda('ORN-FR-064', NOT);
+      const benim = await kayitAc(sablonId, ikinci, { baglam: { tur: 'emir', id: 641, ad: 'ORN-E-0641' } });
+      const onun = await kayitAc(sablonId, okuyucu, { baglam: { tur: 'emir', id: 641, ad: 'ORN-E-0641' } });
+      for (const suzgec of ['durum=taslak&', '', `sablonId=${sablonId}&`]) {
+        const c = (await istek(salt, 'GET', `/formlar/kayitlar?${suzgec}baglamTur=emir&baglamId=641`)).json();
+        assert.deepEqual(c, { kayitlar: [], dahaVar: false }, 'süzgeç ilgisize sayı vermez');
+      }
+      const bagli = (await istek(ikinci, 'GET', '/formlar/kayitlar?baglamTur=emir&baglamId=641')).json() as { kayitlar: { id: number }[] };
+      assert.deepEqual(bagli.kayitlar.map((x) => x.id), [benim.id]);
+      await ortam.vt.tx((db) => db.sorgu(
+        `INSERT INTO formlar_kayit (no, sablon_surumu_id, hazirlayan_id, olusturma)
+         SELECT 'ORN-S-' || n, k.sablon_surumu_id, k.hazirlayan_id, now() + interval '1 minute' FROM formlar_kayit k, generate_series(1, 205) n WHERE k.id = $1`, [onun.id]));
+      const liste = (await istek(ikinci, 'GET', `/formlar/kayitlar?sablonId=${sablonId}`)).json() as { kayitlar: { id: number }[]; dahaVar: boolean };
+      assert.deepEqual([liste.kayitlar.map((x) => x.id), liste.dahaVar], [[benim.id], false]);
+    });
   });
 
   test('revizyon ve olay defteri değişmez; revizyon, olay ve kayıt tabloları toptan boşaltılamaz', async () => {

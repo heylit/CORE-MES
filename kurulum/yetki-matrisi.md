@@ -78,16 +78,29 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
-| `mudur` | Müdür | `sayfa.cizimler` | `belge-merkezi.oku` |
-| `genel_mudur` | Genel Müdür | `sayfa.cizimler` | `belge-merkezi.oku` |
-| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.cizimler` | `belge-merkezi.oku` |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` `belge-merkezi.yaz` |
-| `planlama_proje` | Planlama ve Proje | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yaz` `belge-merkezi.yayinla` |
-| `kalite` | Kalite | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` |
-| `cam` | CAM | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yaz` |
-| `proses_muhendisi` | Proses Mühendisi | `sayfa.cizimler` | `belge-merkezi.oku` |
-| `satin_alma` | Satın Alma | `sayfa.cizimler` | `belge-merkezi.oku` |
-| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.cizimler` | `belge-merkezi.oku` |
+| `mudur` | Müdür | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `genel_mudur` | Genel Müdür | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` `belge-merkezi.yonetim-yayimla` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` `belge-merkezi.yaz` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `planlama_proje` | Planlama ve Proje | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` `belge-merkezi.yaz` `belge-merkezi.yonetim-oku` |
+| `kalite` | Kalite | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yayinla` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `cam` | CAM | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yaz` `belge-merkezi.yonetim-oku` |
+| `proses_muhendisi` | Proses Mühendisi | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` |
+| `satin_alma` | Satın Alma | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` |
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.cizimler` | `belge-merkezi.oku` `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `bakim` | Bakım | - | `belge-merkezi.yonetim-oku` |
+| `depo` | Depo | - | `belge-merkezi.yonetim-oku` |
+| `guvenlik_gorevlisi` | Güvenlik Görevlisi | - | `belge-merkezi.yonetim-oku` |
+| `idari_isler` | İdari İşler | - | `belge-merkezi.yonetim-oku` |
+| `insan_kaynaklari` | İnsan Kaynakları | - | `belge-merkezi.yonetim-oku` |
+| `markalama_gorevlisi` | Markalama Görevlisi | - | `belge-merkezi.yonetim-oku` |
+| `muhasebe_finans` | Muhasebe ve Finans | - | `belge-merkezi.yonetim-oku` |
+| `operator` | Operatör | - | `belge-merkezi.yonetim-oku` |
+| `satis` | Satış | - | `belge-merkezi.yonetim-oku` |
+| `sevkiyat` | Sevkiyat | - | `belge-merkezi.yonetim-oku` |
+| `takimhane_operatoru` | Takımhane Operatörü | - | `belge-merkezi.yonetim-oku` |
+| `uretim_muduru` | Üretim Müdürü | - | `belge-merkezi.yonetim-oku` `belge-merkezi.yonetim-yaz` |
+| `vardiya_sorumlusu` | Vardiya Sorumlusu | - | `belge-merkezi.yonetim-oku` |
 
 ### Bildirim merkezi (`bildirim`)
 
@@ -212,15 +225,15 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
-| `mudur` | Müdür | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
-| `genel_mudur` | Genel Müdür | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
-| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
-| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
+| `mudur` | Müdür | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
+| `genel_mudur` | Genel Müdür | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
-| `uretim_muduru` | Üretim Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
+| `uretim_muduru` | Üretim Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
-| `kalite` | Kalite | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
+| `kalite` | Kalite | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
 | `cam` | CAM | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
 | `operator` | Operatör | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
@@ -907,6 +920,7 @@ Hiçbir role verilmez; yalnız bayraklı yönetici yapar:
 - Mesaj kurulumu: `mesaj.yonet`
 - Güvenlik Merkezi sayfası, okuma ve yönetme: `sayfa.guvenlik` `guvenlik.oku` `guvenlik.yonet` (kullanıcı onayı 2026-10-14)
 - ortak cihaz kaydı ve iptali: `oturum.ortak-cihaz` (kart #739, karar 738 a)
+- form bölümü ve numara öneki, yayımlanmış formu okuyanları genişletme, Ortak Dosyalar'a ekleme: `formlar.ayar-yaz` (4886)
 - Baştan kurda başlamış işin kalan kısmını da dizme: `plan.baslamis-diz` (3600)
 - malzeme onay akışını açıp kapatma (işlem değildir; müdür ve planlama öteki tanım ve ayarları `malzemeler.tanim-yaz` ile yazar)
 

@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
+import { BILINMEYEN_EKRAN } from '#paylasilan/ekran-yollari.ts';
 import { AgHatasi, ApiHatasi } from './api.ts';
 import { EKRAN_HATASI_ARALIGI_MS, ekranHatasiBildiriciKur, ekranHatasiDinleyicisiniKur, ekranHatasiGovdesi } from './ekran-hatasi.ts';
 
@@ -32,11 +33,12 @@ describe('ekran hatası bildirimi', () => {
     expect(gonder).not.toHaveBeenCalled();
   });
 
-  test('gövde sorgusuz sayfa, kısaltılmış iletiyi ve kişisiz alanları taşır', () => {
+  test('gövde ekranın yol kalıbını (adresteki kimlik gitmez), kısaltılmış iletiyi ve kişisiz alanları taşır', () => {
     const g = ekranHatasiGovdesi(new TypeError('x'.repeat(1000)), '/uretim?ara=gizli#a');
-    expect(g.sayfa).toBe('/uretim');
+    expect(g.sayfa).toBe(BILINMEYEN_EKRAN);
+    expect(ekranHatasiGovdesi(new Error('a'), '/siparisler/ORN-41?ara=gizli').sayfa).toBe('/siparisler/:id');
     expect(g.hata.length).toBeLessThanOrEqual(300);
-    expect(Object.keys(g).sort()).toEqual(['hata', 'sayfa', 'surum', 'yigin']);
+    expect(Object.keys(g).sort()).toEqual(['commit', 'hata', 'sayfa', 'surum', 'yigin']);
     expect(ekranHatasiGovdesi('düz metin', '/a').yigin).toBeNull();
   });
 

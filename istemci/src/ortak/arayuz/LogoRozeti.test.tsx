@@ -86,4 +86,31 @@ describe('LogoRozeti (3344)', () => {
     render(<LogoRozeti bilgi={hal('onay-bekliyor')} baslik />);
     expect(screen.getByText('Logo\'da onay bekliyor')).toBeTruthy();
   });
+  it('5126: projesi Logo\'da bekleyen belge ayrıntıda yazar, bitmiş görünmez; kodu yazılamayan uyarır; notu olmayan değişmez', () => {
+    const bilgi: LogoRozetBilgisi = { id: 9, durum: 'logoda', kayitNo: '79', neden: null, elle: false, logodaki: { hal: 'acik', oneri: 0, sevkEdilemez: 0, farkli: false, okuma: null } };
+    const bak = (b: LogoRozetBilgisi) => {
+      cleanup();
+      const { container } = render(<LogoRozetHucresi bilgi={b} hata={false} />);
+      const rozet = container.querySelector('.tc-rozet')!;
+      const sonuc = [rozet.className, rozet.querySelector('svg') !== null];
+      fireEvent.click(screen.getByRole('button', { name: /ayrıntı$/ }));
+      return [...sonuc, screen.getByRole('dialog', { name: 'Logo durumu' }).textContent];
+    };
+    const [tamam, onayli, duz] = bak(bilgi);
+    expect(onayli).toBe(true);
+    const [bekleyen, isaret, metin] = bak({ ...bilgi, projeNotu: { metin: 'Projesi (ORN-1) Logo\'da henüz yok.', sorun: false } });
+    expect(tamam).toContain('tamam');
+    expect(bekleyen).toContain('bilgi');
+    expect(isaret).toBe(false);
+    expect(metin).toContain('Projesi (ORN-1) Logo\'da henüz yok.Logo kayıt 79');
+    expect(duz).not.toContain('Projesi');
+    const [uyari, unlem] = bak({ ...bilgi, projeNotu: { metin: 'ORN yazılamadı', sorun: true } });
+    expect(uyari).toContain('uyari');
+    expect(unlem).toBe(true);
+    // Bekleyen not yalnız yeşili maviye çevirir: Logo'daki halin uyarısı ve grisi kaybolmaz.
+    const bekler = { metin: 'ORN bekliyor', sorun: false };
+    for (const [h, renk] of [['sevk-edilemez', 'uyari'], ['onaylanmadi', 'pasif'], ['onaylandi', 'bilgi']] as const) {
+      expect(bak({ ...bilgi, logodaki: { ...bilgi.logodaki!, hal: h }, projeNotu: bekler })[0]).toContain(renk);
+    }
+  });
 });

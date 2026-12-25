@@ -54,15 +54,20 @@ export function LogoRozeti({ bilgi, hata = false, baslik = false, kisa = false }
   if (bilgi === null) return baslik ? null : <span className="tc-logo-rozet-yok" title={GONDERILMEZ} aria-label={GONDERILMEZ}>—</span>;
   const logodaki = bilgi.durum === 'logoda' ? bilgi.logodaki ?? null : null;
   const ad = kisa && logodaki !== null ? LOGODAKI_HAL[logodaki.hal].kisa : logoRozetAdi(bilgi);
+  const not = bilgi.durum === 'logoda' ? bilgi.projeNotu : undefined;
   const satirlar = [...(bilgi.logodaki === undefined ? [] : logodakiAyrinti(logodaki)), ...(bilgi.kayitNo === null ? [] : [`Logo kayıt ${bilgi.kayitNo}`])];
   const ipucu = bilgi.durum === 'logoda' ? satirlar.join(' ') : bilgi.neden;
-  const ton = logodaki === null ? LOGO_DURUM_TONU[bilgi.durum] : logodaki.farkli ? 'uyari' : LOGODAKI_HAL[logodaki.hal].ton;
-  const simge = bilgi.durum === 'logoda' ? (logodaki === null ? 'check' : logodaki.farkli ? 'alert' : BEKLEYEN_HAL.has(logodaki.hal) ? undefined : 'check') : bilgi.durum === 'durdu' ? 'alert' : undefined;
+  const ayrinti = not === undefined ? ipucu : <><span className="tc-logo-rozet-not">{not.metin}</span>{ipucu}</>;
+  // 5126: proje kodu yazılamamış belge uyarır; projesi beklenen belge bitmiş (yeşil) okunmasın, Logo'daki halin kendi uyarısı korunur.
+  const uyar = logodaki?.farkli === true || not?.sorun === true;
+  const halTonu = logodaki === null ? LOGO_DURUM_TONU[bilgi.durum] : LOGODAKI_HAL[logodaki.hal].ton;
+  const ton = uyar ? 'uyari' : not !== undefined && halTonu === 'tamam' ? 'bilgi' : halTonu;
+  const simge = bilgi.durum === 'logoda' ? (uyar ? 'alert' : not !== undefined || (logodaki !== null && BEKLEYEN_HAL.has(logodaki.hal)) ? undefined : 'check') : bilgi.durum === 'durdu' ? 'alert' : undefined;
   // 4468: neden ekranda yazılmaz (satırı uzatır); rozete basınca açılır, dokunmatikte de okunur.
   return (
     <span className="tc-logo-rozet">
       <AyrintiliRozet ton={ton} metin={baslik && bilgi.durum !== 'logoda' && bilgi.durum !== 'gonderilmeyecek' ? `Logo: ${ad}` : ad}
-        baslik="Logo durumu" {...(simge ? { simge } : {})} {...(ipucu ? { ayrinti: ipucu } : {})} />
+        baslik="Logo durumu" {...(simge ? { simge } : {})} {...(ayrinti ? { ayrinti } : {})} />
     </span>
   );
 }

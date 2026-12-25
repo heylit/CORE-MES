@@ -4,6 +4,8 @@ import { istekBoyutlari, istekSayaclari } from '#cekirdek/istek-olcumu.ts';
 import type { EkranYuku, TakilmaKaydi, TekrarSerisiKaydi, YukCevabi, YukDonemi } from '#paylasilan/sozlesme/saglik.ts';
 import { mesguUclariOzetle, yukAnligiYap, yukDakikasiHesapla } from './kurallar.ts';
 import type { UcYukSayaci, YukDakikasi } from './kurallar.ts';
+import { takilmaGorulmesi } from './sorun/kurallar.ts';
+import { surecKuyrugu } from './sorun/kuyruk.ts';
 
 // Yük ve davranış ekranının belleği (3668 B): çekirdeğin tamponlarını boşaltıp dakikalık farkları ve seri/takılma kayıtlarını
 // 24 saat tutar. Yalnız bellektedir; süreç yeniden açılınca sıfırlanır (kapanma kaydı o ana kadarını zaten saklar).
@@ -14,6 +16,8 @@ const DAKIKA_MS = 60_000;
 const DONEM_MS: Record<YukDonemi, number> = { '1s': 60 * DAKIKA_MS, '24s': YUK_PENCERESI_DAKIKA * DAKIKA_MS };
 
 export interface YukKaynagi {
+  // Her takılma bir kez verilir; verilmezse sorun kaydı yazılmaz.
+  takilmaBildir?: (t: TakilmaAni) => void;
   simdi: () => number;
   anlik: () => UcYukSayaci[];
   tekrarlar: () => TekrarSerisi[];
@@ -29,6 +33,7 @@ export const SUREC_YUK_KAYNAGI: YukKaynagi = {
   takilmalar: takilmaAnlariniAl,
   ekranlar: () => ekranYukunuAl(),
   esik: () => izlemeAyari(),
+  takilmaBildir: (t) => { surecKuyrugu.ekle(takilmaGorulmesi(t)); },
 };
 
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -59,6 +64,7 @@ export class YukToplayici {
       if (en.done !== true) this.tekrarlar.delete(en.value);
     }
     for (const t of this.k.takilmalar()) {
+      this.k.takilmaBildir?.(t);
       this.takilmalar.push({
         an: iso(t.an), takilmaMs: Math.round(t.takilmaMs),
         suren: t.suren.map((s) => ({ yontem: s.yontem, adres: s.adres, kisiId: s.kisiId, sureSn: Math.round(s.sureMs / 100) / 10 })),

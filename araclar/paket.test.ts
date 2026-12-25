@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AZAMI_GUNCELLEME, GUNCELLEME_PARCASI } from '#paylasilan/sozlesme/ayarlar.ts';
 import { AZAMI_DEGISIKLIK, AZAMI_DEGISIKLIK_METNI, calisanSurumSemasi, ortakAnahtar, paketBasliginiCoz } from '../sunucu/moduller/ayarlar/disari.ts';
+import { commitListesiCoz } from '../sunucu/moduller/saglik/disari.ts';
 import {
+  COMMIT_LISTESI_EN_COK, commitListesiDosyasi,
   SUNUCUDA_KURULMAYAN, degisiklikleriAyikla, kartNoVarMi, paketBoyuDurumu, onbellekListesi, ortakAnahtarMetni, paketKur, paketTaramasi, platformlariOku, sunucuKurulumu, surumAdi, surumDosyasi,
   surumNotu, taramaSayilari,
 } from './paket.ts';
@@ -189,6 +191,15 @@ test('platform adı biçimi denetlenir', () => {
 test('sürüm dosyası güncelleyicinin çalışan sürüm biçimindedir (1876)', () => {
   const kimlik = { commit: 'c'.repeat(40), surum: '2026.11.02-1', tarih: '2026-11-02T08:00:00.000Z' };
   assert.deepEqual(calisanSurumSemasi.parse(JSON.parse(surumDosyasi(kimlik).toString('utf8'))), kimlik);
+});
+
+test('commit listesi sunucunun okuduğu biçimdedir, paketin commit\'iyle başlar ve sınırlıdır (5110)', () => {
+  const liste = Array.from({ length: COMMIT_LISTESI_EN_COK + 1 }, (_, i) => i.toString(16).padStart(40, '0'));
+  const okunan = commitListesiCoz(commitListesiDosyasi(liste[0] ?? '', liste, false)?.toString('utf8') ?? '');
+  assert.deepEqual([okunan?.size, okunan?.has(liste[0] ?? ''), okunan?.has(liste.at(-1) ?? '')], [COMMIT_LISTESI_EN_COK, true, false]);
+  assert.throws(() => commitListesiDosyasi('f'.repeat(40), liste, false), /başlamıyor/);
+  assert.throws(() => commitListesiDosyasi(liste[0] ?? '', [liste[0] ?? '', 'kisa'], false), /okunamayan/);
+  assert.equal(commitListesiDosyasi(liste[0] ?? '', liste.slice(0, 3), true), null, 'sığ kopyanın eksik listesi yazılmaz');
 });
 
 // 2163: npm audit çıktısından yalnız seviye sayıları alınır; okunamayan çıktıda sayı uydurulmaz.

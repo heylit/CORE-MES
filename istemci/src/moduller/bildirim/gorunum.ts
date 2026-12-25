@@ -27,6 +27,7 @@ const MODUL: Record<string, { ad: string; simge: SimgeAdi }> = {
   plan: { ad: 'Planlama', simge: 'gantt' },
   rota: { ad: 'Rota', simge: 'route' },
   formlar: { ad: 'Formlar', simge: 'file' },
+  'belge-merkezi': { ad: 'Prosedür ve talimatlar', simge: 'book' },
   'idari-isler': { ad: 'İdari işler', simge: 'truck' },
   'ortak-dosyalar': { ad: 'Ortak dosyalar', simge: 'layers' },
   sevkiyat: { ad: 'Sevkiyat', simge: 'truck' },

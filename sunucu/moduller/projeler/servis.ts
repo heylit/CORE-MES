@@ -1243,6 +1243,9 @@ export async function projeKodHaritasi(db: Db): Promise<Map<string, { id: number
 export async function siparisinProjeleri(db: Db, siparisId: number): Promise<ProjeOzeti[]> {
   return (await sorgular.siparisProjeleri(db, siparisId)).map(ozetle);
 }
+// 5126: birçok siparişin projeleri tek sorguda.
+export const siparisProjeBaglari = async (db: Db, siparisIdler: readonly number[]): Promise<{ siparisId: number; projeId: number }[]> =>
+  (siparisIdler.length === 0 ? [] : sorgular.siparisProjeBaglari(db, siparisIdler));
 
 // 4141: kabul süresi dolan görev rolün havuzuna düşer; geçmişe süresi dolan kişiyle 'sure' olayı yazılır, roldekilere atama bildirimi
 // gider (süresi dolan kişi hariç). Zamanlayıcı 15 dakikada bir, kendi transaction'ında çağırır.

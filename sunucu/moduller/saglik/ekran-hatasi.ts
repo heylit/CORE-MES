@@ -1,8 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { EkranHatalariCevabi, EkranHatasiDonemi, EkranHatasiGovdesi } from '#paylasilan/sozlesme/saglik.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
-import { EKRAN_HATASI_HIZ_PENCERESI_MS, ekranHatasiHizAsildiMi, ekranHatasiParmagi } from './kurallar.ts';
-import { ekranHatalariOku, ekranHatasiSayisi, ekranHatasiSonAni, ekranHatasiYaz, suresiGecenEkranHatalariniSil } from './sorgular.ts';
+import { EKRAN_HATASI_HIZ_PENCERESI_MS, ekranHatasiHizAsildiMi } from './kurallar.ts';
+import { ekranHatalariOku, ekranHatasiSayisi, ekranHatasiSonAni, suresiGecenEkranHatalariniSil } from './sorgular.ts';
+import { ekranGorulmesi } from './sorun/kurallar.ts';
+import { surecKuyrugu, type SorunKuyrugu } from './sorun/kuyruk.ts';
 
 export const EKRAN_HATASI_SAKLAMA_GUN = 90;
 const GUN_MS = 86_400_000;
@@ -26,12 +28,14 @@ export function ekranHatasiHiziniDene(kisiId: number, simdi: number): void {
 
 export const ekranHatasiHiziniSifirla = (): void => istekAnlari.clear();
 
-// Kişi istemciden gelmez: oturumdaki kişi yazılır. Aynı hata (sayfa + ileti + yığının ilk satırı) tek satırda sayılır.
-export async function ekranHatasiKaydet(db: Db, kisiId: number, g: EkranHatasiGovdesi): Promise<void> {
-  ekranHatasiHiziniDene(kisiId, Date.now());
-  const sayfa = g.sayfa.split(/[?#]/, 1)[0] ?? '';
-  await ekranHatasiYaz(db, { parmakIzi: ekranHatasiParmagi(sayfa, g.hata, g.yigin), sayfa, hata: g.hata, yigin: g.yigin, surum: g.surum, kisiId });
+// Kişi istemciden gelmez: oturumdaki kişi yazılır. Kayıt sorun kuyruğuna girer (sorun/kuyruk.ts).
+export function ekranHatasiKaydet(kisiId: number, g: EkranHatasiGovdesi, kuyruk: Pick<SorunKuyrugu, 'ekle'> = surecKuyrugu): void {
+  const simdi = Date.now();
+  ekranHatasiHiziniDene(kisiId, simdi);
+  kuyruk.ekle(ekranGorulmesi(g, kisiId, new Date(simdi)));
 }
+
+// Sorunlar listesinden (5110) önce yazılmış kayıtlar: yalnız okunur, 90 günde silinir.
 
 export async function ekranHatalariListesi(db: Db, donem: EkranHatasiDonemi, simdi: Date): Promise<EkranHatalariCevabi> {
   const satirlar = await ekranHatalariOku(db, new Date(simdi.getTime() - DONEM_MS[donem]), LISTE_EN_COK);

@@ -23,6 +23,9 @@ export interface SayfaTanimi {
   // Sayfayı görmeyen ama bu veri işlemini taşıyan kişi de arama ucunu kullanır (operatör emirleri kendi istasyonunda arar).
   // Neyi bulacağını uç daraltır; kabuk yalnız kaynağı açar.
   aramaIslemi?: `${string}.${string}`;
+  // Telefon profilinde sayfanın yalnız kendi adresi ve bu alt yolları açılır; ötekiler menüde görünmez, adresle de açılmaz. Verilmezse
+  // sayfanın hepsi açıktır. Yalnız görünürlüktür: neyin okunduğunu uç katmanı belirler.
+  telefondaAcik?: readonly `/${string}`[];
 }
 
 export const sayfaIslemleri = (sayfa: Pick<SayfaTanimi, 'islem' | 'veya'>): readonly string[] => [sayfa.islem, ...(sayfa.veya ?? [])];
@@ -36,6 +39,11 @@ export const sayfaGorunurMu = (sayfa: Pick<SayfaTanimi, 'islem' | 'veya'>, islem
 export function kokIslemleri(sayfa: Pick<SayfaTanimi, 'islem' | 'veya'>, islemler: readonly string[]): readonly string[] {
   const veyaIle = (sayfa.veya ?? []).filter((i) => islemler.includes(i));
   return islemler.includes(sayfa.islem) || veyaIle.length === 0 ? islemler : veyaIle;
+}
+
+export function telefondaKapaliMi(sayfalar: readonly Pick<SayfaTanimi, 'yol' | 'telefondaAcik'>[], adres: string): boolean {
+  const altinda = (yol: string) => adres === yol || adres.startsWith(`${yol}/`);
+  return sayfalar.some((s) => s.telefondaAcik !== undefined && adres !== s.yol && altinda(s.yol) && !s.telefondaAcik.some(altinda));
 }
 
 export const menudeGorunur = (sayfa: Pick<SayfaTanimi, 'yol' | 'menudeGizli'>): boolean => sayfa.menudeGizli !== true;

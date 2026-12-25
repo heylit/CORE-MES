@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { KendiGonderdi, ONAY_DONEMLERI, OnaylarCevabi, OnaySatiri, OnaySonucu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
+import { islemAdi } from '#paylasilan/islem-adlari.ts';
 import type { VekaletlerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { Dugme, DurumKutusu, FiltreCipleri, Kart, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -127,8 +128,8 @@ function ModulCipleri({ satirlar, secili, sec }: { satirlar: readonly OnaySatiri
   );
 }
 
-// Vekalet uçlarını bugün satın alma onayı ya da ayarı taşıyan okur (4456 V1 genişletir); öteki onaycıda istek atılmaz.
-const VEKALET_GORME = ['satin-alma.onayla', 'satin-alma.ayar'];
+// Vekalet uçlarını bu işlemlerden birini taşıyan okur (4456 V1 genişletir); öteki onaycıda istek atılmaz.
+const VEKALET_GORME = ['satin-alma.onayla', 'satin-alma.ayar', 'belge-merkezi.yonetim-yayimla'];
 
 function Vekaletlerim() {
   const git = useNavigate();
@@ -136,7 +137,7 @@ function Vekaletlerim() {
   const gorur = kullanici?.islemler.some((i) => VEKALET_GORME.includes(i)) ?? false;
   const v = useQuery({ queryKey: ['kisiler', 'vekaletler'], queryFn: () => api.get<VekaletlerCevabi>('/kisiler/vekaletler'), enabled: gorur });
   if (!gorur) {
-    return <Kart baslik="Vekaletlerim"><p className="tc-onay-not">Şimdilik yalnız satın alma onayı devredilir.</p></Kart>;
+    return <Kart baslik="Vekaletlerim"><p className="tc-onay-not">Şimdilik yalnız satın alma, izin ve prosedür yayımlama onayları devredilir.</p></Kart>;
   }
   const gecerli = (v.data?.vekaletler ?? []).filter((x) => x.durum === 'etkin' || x.durum === 'planli');
   return (
@@ -148,6 +149,7 @@ function Vekaletlerim() {
           {gecerli.map((x) => (
             <li key={x.id}>
               <b>{`${x.veren.ad} → ${x.vekil.ad}`}</b>
+              <span>{islemAdi(x.islem)}</span>
               <span>{`${tarihMetni(x.baslangic)} – ${tarihMetni(x.bitis)}`}</span>
               <Rozet ton={x.durum === 'etkin' ? 'tamam' : 'bilgi'}>{x.durum === 'etkin' ? 'Etkin' : 'Planlı'}</Rozet>
             </li>
@@ -243,7 +245,7 @@ export function OnayVekaletleri() {
   return (
     <Sayfa>
       <Kart baslik="Vekaletler">
-        <p className="tc-onay-not">Şimdilik yalnız satın alma onayı devredilir; öteki onaylar devredilmez. Vekalet ekranı Satın Alma onaylarının içinde.</p>
+        <p className="tc-onay-not">Şimdilik yalnız satın alma, izin ve prosedür yayımlama onayları devredilir. Vekalet ekranı Satın Alma onaylarının içinde.</p>
         <div className="tc-onay-vekalet-ac"><Dugme simge="users" onClick={() => { void git('/satin-alma/onaylar?bolum=vekalet'); }}>Vekaletleri aç</Dugme></div>
       </Kart>
     </Sayfa>

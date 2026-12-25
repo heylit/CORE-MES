@@ -102,6 +102,10 @@ export interface SahteKopru {
   teklifProjeAlani: boolean;
   // 4636: teklif kaydı -> Logo'daki proje kodu (testte elle değiştirilebilir).
   teklifProjeleri: Map<number, string | null>;
+  // 5126: siparişin proje ucu (false: eski yardımcı, 404), Logo'daki proje kodu ve sevk edilmiş siparişler (yazılmaz).
+  siparisProjeUcu: boolean;
+  siparisProjeleri: Map<number, string | null>;
+  sevkliSiparisler: Set<number>;
   // 4636: Logo'da bulunmayan proje kodları; AddRich ve proje ucu bunları yardımcı gibi reddeder.
   logodaOlmayanProjeler: Set<string>;
   satisTeklifAcilan: Map<string, number>;
@@ -240,6 +244,9 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
     satisTeklifleri: new Map(),
     teklifProjeAlani: false,
     teklifProjeleri: new Map(),
+    siparisProjeUcu: true,
+    siparisProjeleri: new Map(),
+    sevkliSiparisler: new Set(),
     logodaOlmayanProjeler: new Set(),
     satisTeklifAcilan: new Map(),
     satisSiparisleri: new Map(),
@@ -684,12 +691,15 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
         else json(cevap, 404, { success: false, logicalRef: 0, error: 'Customer not found', validate: null });
         return;
       }
+      const projeYok = (): boolean => {
+        const p = nesne['projectCode'];
+        if (typeof p !== 'string' || !kopru.logodaOlmayanProjeler.has(p)) return false;
+        json(cevap, 200, { success: false, logicalRef: 0, error: `Proje ${p} Logo'da yok; önce proje kartı açılmalı.`, validate: null });
+        return true;
+      };
       if (istek.method === 'POST' && yol === '/api/SalesOffer/AddRich') {
         if (kopru.senaryo === 'dogrulama') { ret(); return; }
-        if (kopru.teklifProjeAlani && typeof nesne['projectCode'] === 'string' && kopru.logodaOlmayanProjeler.has(nesne['projectCode'])) {
-          json(cevap, 200, { success: false, logicalRef: 0, error: `Proje ${nesne['projectCode']} Logo'da yok; önce proje kartı açılmalı.`, validate: null });
-          return;
-        }
+        if (kopru.teklifProjeAlani && projeYok()) return;
         const no = typeof nesne['number'] === 'string' ? nesne['number'] : '';
         const sayi = Array.isArray(nesne['lines']) ? nesne['lines'].length : 0;
         const k = { ref: (sonRef += 1), satirlar: Array.from({ length: sayi }, () => (sonRef += 1)) };
@@ -714,6 +724,19 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
         basari(ref, { projectCode: kod });
         return;
       }
+      const siparisProjesi = /^\/api\/SalesOrder\/(\d+)\/project$/.exec(yol);
+      if (istek.method === 'POST' && siparisProjesi && kopru.siparisProjeUcu) {
+        const ref = Number(siparisProjesi[1]);
+        const red = (error: string): void => json(cevap, 200, { success: false, logicalRef: 0, error, validate: null });
+        if (kopru.satisSiparisleri.get(String(nesne['number']))?.ref !== ref) { red(`Logo'daki ${String(ref)} numaralı kayıt ${String(nesne['number'])} siparişi değil; proje kodu yazılmadı.`); return; }
+        const logodaki = kopru.siparisProjeleri.get(ref) ?? null;
+        const kod = String(nesne['projectCode']);
+        if (logodaki !== kod && logodaki !== (nesne['expectedProjectCode'] ?? null)) { red(`Logo'da siparişin proje kodu ${logodaki ?? 'boş'}; elle değişmiş olabilir.`); return; }
+        if (kopru.sevkliSiparisler.has(ref)) { red('Sipariş Logo\'da sevk edilmiş; proje kodu yazılmaz.'); return; }
+        kopru.siparisProjeleri.set(ref, kod);
+        basari(ref, { projectCode: kod });
+        return;
+      }
       const satisTeklifi = /^\/api\/SalesOffer\/(\d+)$/.exec(yol);
       if (istek.method === 'GET' && satisTeklifi) {
         const k = [...kopru.satisTeklifleri.values()].find((x) => x.ref === Number(satisTeklifi[1]));
@@ -727,20 +750,24 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
         const teklif = [...kopru.satisTeklifleri.values()].find((x) => x.ref === teklifRef);
         if (!teklif) { json(cevap, 200, { success: false, logicalRef: 0, error: 'Offer not found', validate: null }); return; }
         if (kopru.senaryo === 'dogrulama') { ret(); return; }
+        if (projeYok()) return;
         const no = typeof nesne['number'] === 'string' ? nesne['number'] : '';
         const sayi = Array.isArray(nesne['lines']) ? nesne['lines'].length : 0;
         const k = { ref: (sonRef += 1), teklifRef, satirlar: Array.from({ length: sayi }, () => (sonRef += 1)), govde };
         kopru.satisSiparisleri.set(no, k);
+        kopru.siparisProjeleri.set(k.ref, typeof nesne['projectCode'] === 'string' ? nesne['projectCode'] : null);
         if (kopru.senaryo === 'cevap-kayboldu') { istek.socket.destroy(); return; }
         basari(k.ref, { order: { logicalRef: k.ref, number: no, lines: satirCevabi(k.satirlar) } });
         return;
       }
       if (istek.method === 'POST' && yol === '/api/SalesOrder/AddRich' && !kopru.teklifsizUcuYok) {
         if (kopru.senaryo === 'dogrulama') { ret(); return; }
+        if (projeYok()) return;
         const no = typeof nesne['number'] === 'string' ? nesne['number'] : '';
         const sayi = Array.isArray(nesne['lines']) ? nesne['lines'].length : 0;
         const k = { ref: (sonRef += 1), teklifRef: null, satirlar: Array.from({ length: sayi }, () => (sonRef += 1)), govde };
         kopru.satisSiparisleri.set(no, k);
+        kopru.siparisProjeleri.set(k.ref, typeof nesne['projectCode'] === 'string' ? nesne['projectCode'] : null);
         if (kopru.senaryo === 'cevap-kayboldu') { istek.socket.destroy(); return; }
         basari(k.ref, { order: { logicalRef: k.ref, number: no, lines: satirCevabi(k.satirlar) } });
         return;

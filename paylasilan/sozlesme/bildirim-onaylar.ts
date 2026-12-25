@@ -9,6 +9,7 @@ import { zamanSemasi } from '../zaman.ts';
 export const ONAY_ISLEMLERI = [
   'satin-alma.onayla', 'malzemeler.onayla', 'siparisler.onayla', 'siparisler.iskonto-onayla', 'siparisler.termin-onayla', 'ik.izin-onay',
   'projeler.gorev-kontrol', 'plan.canliya-al', 'rota.onayla', 'formlar.onayla', 'kalite-merkezi.onayla', 'finans.onay', 'stok.sayim-onayla',
+  'belge-merkezi.yonetim-yayimla',
 ] as const satisfies readonly Islem[];
 export type OnayIslemi = (typeof ONAY_ISLEMLERI)[number];
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { LOGO_IRSALIYE_TURLERI, type IRSALIYE_ESLESME_DURUMLARI, type SiparisLogoKalemDurumu } from '#paylasilan/sozlesme/logo.ts';
 import type { DevreyeLogoFisi, FisGonderimSekli, LogoFisBilgisi, LogoFisDurumu, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
-import type { LogoBelgeAramaTuru, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoBelgeAramaTuru, LogodakiHal, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
 import { LISANS_DOLU_BASLIGI, LISANS_DOLU_ILETISI, lisansDoluMetniMi, lisansDoluMu } from '#paylasilan/logo-baglanti-metni.ts';
 import type { EntegrasyonGunlukSatiri } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { olcekle, olcekliMetin } from '#paylasilan/ondalik.ts';
@@ -464,11 +464,38 @@ export function kartBekliyorMetni(eksik: readonly string[]): string {
   return kirp(`Kart bekliyor: ${ilk}${kalan}. Kart Logo'ya gidince (ya da Logo geçişinde bağlanınca) belge kendiliğinden gider.`);
 }
 // 3315 madde 8: belgenin sahibine yazılan tam metin; izlemedeki Neden sütunu durumu tekrarlamaz.
-export const projeBekliyorMetni = (kod: string): string => kirp(`Proje bekliyor: ${kod}. Proje Logo'ya gidince belge kendiliğinden gider.`);
-export const projeBekliyorNedeni = (kod: string): string => kirp(`${kod} Logo'ya gidince belge kendiliğinden gider.`);
+// 5126: satış teklifi ve siparişi projeyi en çok SATIS_PROJE_BEKLEME_MS bekler, sonra projesiz gider.
+export const SATIS_PROJE_BEKLEME_MS = 10 * 60_000;
+const projeBeklemeSonu = (satis: boolean): string => (satis ? `; açılmazsa en geç ${String(SATIS_PROJE_BEKLEME_MS / 60_000)} dakika içinde projesiz gider` : '');
+export const projeBekliyorMetni = (kod: string, satis = false): string => kirp(`Proje bekliyor: ${kod}. Proje Logo'ya gidince belge kendiliğinden gider${projeBeklemeSonu(satis)}.`);
+export const projeBekliyorNedeni = (kod: string, satis = false): string => kirp(`${kod} Logo'ya gidince belge kendiliğinden gider${projeBeklemeSonu(satis)}.`);
 // Gövde kuralı hata verdiyse olduğu gibi döner; proje kodu yalnız doluysa eklenir (yardımcı alanı yoksa yazmaz).
 // 3315 VARSAYIM: satış siparişinin tek projesi varsa onun kodu gider; projesiz ya da çok projeli sipariş projesiz gider.
 // 4612 D4: Logo'ya siparişin başlık projesi gider (kalemleri ayrı projede olsa da); başlık projesi olmayan eski siparişte tek bağlı proje.
+// 5126: gönderimdeki satır bu süreden eskiyse sunucu istek sürerken kapanmıştır (ayırmada en çok 20 istek, istek en çok ISTEK_SURESI_MS sürer).
+// 5147: aynı süre dolunca yazma yeniden denenir; son isteğin zamanından sayılır.
+export const PROJE_CEVAPSIZ_MS = 30 * 60_000;
+// 5126: Logo'daki satış belgesinin proje kodu CORE'dakinden gerideyse rozetin ayrıntısında yazan not; kod aynıysa null. hal: belgenin Logo'daki
+// son okunan hali. Yardımcı iptal, silinmiş ve sevk edilmiş siparişe yazmaz; bunlarda "kendiliğinden yazılır" denmez.
+export function belgeProjeNotu(
+  p: { kod: string; projeLogoda: boolean; bilinen: string | null; gonderiliyor: string | null; hata: string | null; sonIstek: Date | null; hal: LogodakiHal | null }, simdi: Date,
+): { metin: string; sorun: boolean } | null {
+  if (p.gonderiliyor !== null) {
+    if (p.hata === null && p.sonIstek !== null && simdi.getTime() - p.sonIstek.getTime() < PROJE_CEVAPSIZ_MS) {
+      return { metin: `Proje kodu (${p.gonderiliyor}) Logo'ya yazılıyor.`, sorun: false };
+    }
+    return { metin: `Proje kodu (${p.gonderiliyor}) yazılırken Logo'dan cevap gelmedi. ${p.projeLogoda ? 'Yarım saatte bir' : 'Projesi Logo\'da açılınca'} yeniden bakılır: kod Logo'da varsa bu uyarı kalkar, yoksa yazılır; elle yazılmış başka koda dokunulmaz.`, sorun: true };
+  }
+  if (p.bilinen === p.kod) return null;
+  if (p.hal === 'yok' || p.hal === 'iptal' || p.hal === 'kapandi') return p.hata !== null && p.projeLogoda ? { metin: `Proje kodu (${p.kod}) Logo'ya yazılamadı: ${p.hata}`, sorun: true } : null;
+  if (!p.projeLogoda && p.hal === 'kismi') {
+    return { metin: `Projesi (${p.kod}) Logo'da henüz yok. Sipariş sevk edildiğinden kodu kendiliğinden yazılmaz; proje açılınca Logo'da elle yazın.`, sorun: false };
+  }
+  if (!p.projeLogoda) return { metin: `Projesi (${p.kod}) Logo'da henüz yok; açılınca kodu buraya kendiliğinden yazılır.`, sorun: false };
+  if (p.hata !== null) return { metin: `Proje kodu (${p.kod}) Logo'ya yazılamadı: ${p.hata}`, sorun: true };
+  return { metin: `Proje kodu (${p.kod}) Logo'ya birazdan yazılır.`, sorun: false };
+}
+
 export function satisSiparisiProjesi(baslik: number | null, projeler: readonly { id: number }[]): number | null {
   if (baslik !== null) return baslik;
   return projeler.length === 1 ? projeler[0]!.id : null;

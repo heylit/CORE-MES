@@ -439,6 +439,8 @@ export const ekranHatasiGovdesi = z.object({
   hata: z.string().trim().min(1).max(300),
   yigin: z.string().max(2000).nullable(),
   surum: z.string().max(64).nullable(),
+  // Sekmenin açıldığı derlemenin commit'i. Güncellemeden önce açılmış sekme göndermez.
+  commit: z.string().regex(/^[0-9a-f]{7,64}$/).nullable().optional(),
 });
 export const ekranHatasiYazildiCevabi = z.object({ kaydedildi: z.literal(true) });
 

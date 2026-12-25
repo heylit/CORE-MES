@@ -1,6 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import { cizimAra } from './servis.ts';
+import { kaynakAra } from './dis-kaynak/servis.ts';
+import { belgeAra } from './yonetim/servis.ts';
+import * as yonetim from './yonetim/sorgular.ts';
 
 // Belgeyi gösteren modül (malzemeler, istasyonlar, atölye, Arkon, kalibrasyon) bağı kendi yazma ucundan kurar ve kaldırır,
 // dosyayı kendi okuma ucundan verir: okuma yetkisi ve veri kapsamı bağlayan modülündür. Merkez o modülleri ithal etmez.
@@ -34,6 +37,9 @@ export type { AyniDosyaKaynagi } from './ayni-dosya.ts';
 // kaynak çağrılmaz; uçlardaki okuma yetkisiyle aynı liste.
 export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [
   { tur: 'cizim', yetki: ['sayfa.cizimler', 'belge-merkezi.oku'], ara: cizimAra },
+  // 4886: yayımlanmış prosedür ve talimatlar; kısıtlı belge yalnız görebilene çıkar.
+  { tur: 'belge', yetki: ['belge-merkezi.yonetim-oku'], ara: (db, istek) => belgeAra(db, istek, istek.kullanici) },
+  { tur: 'mevzuat', yetki: ['belge-merkezi.yonetim-oku'], ara: kaynakAra },
 ];
 // 3571 (talep ve satın alma çizim seçicisi): kişinin okuma yetkisiyle; yalnız şu an yayındaki revizyon, yetkisize null ya da boş.
 export {
@@ -43,3 +49,12 @@ export {
 export type { SecilenCizim } from './servis.ts';
 // 4184-3: kalite balonları ve toplantı işaretleri kök üstünde salt okunur katman; kaynaklar kablolamada kaydolur.
 export { katmanKaynagiKaydet, type KatmanKaynagiIslevi } from './katman/kaynak.ts';
+// 4886 D4a: yönetim belgeleri. Numaraları form numarasıyla ortaktır (kablolama bağlar); etiketler Denetim Kaydı'nın, sayı rol silmenindir. Yetki denetlemez.
+export const yonetimNumaralari = () => ({
+  kullanilirMi: async (db: Db, numara: string): Promise<boolean> => (await yonetim.numaradanBelge(db, numara)) !== null,
+  basiyla: yonetim.numaralarBasiyla,
+});
+export { belgeEtiketleri as yonetimBelgesiEtiketleri, roluSecenBelgeSayisi, surumEtiketleri as yonetimSurumuEtiketleri } from './yonetim/sorgular.ts';
+// 4886 D4b: mevzuat ve standart kayıtlarının etiketleri; takip günleri Denetim'e verilir ve kişinin yetkisiyle süzülür.
+export { kaynakEtiketleri as disKaynakEtiketleri, kontrolEtiketleri as disKaynakKontroluEtiketleri } from './dis-kaynak/sorgular.ts';
+export { takipGunleri as belgeTakipGunleri, type TakipGunu as BelgeTakipGunu } from './yonetim/servis.ts';

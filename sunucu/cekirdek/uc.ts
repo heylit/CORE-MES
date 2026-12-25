@@ -86,8 +86,9 @@ export const TELEFON_MODULLERI: readonly string[] = [
   'oturum', 'ayarlar', 'bildirim', 'arkon', 'uretim-emirleri', 'stok', 'istasyonlar', 'akis', 'atolye',
 ];
 
-function cihazGirerMi(kullanici: Kullanici, modul: string | undefined): boolean {
-  return kullanici.cihazProfili !== 'telefon' || (modul !== undefined && TELEFON_MODULLERI.includes(modul));
+// Listede olmayan modülün tek tek açılan okuma ucu (4886): `telefonda: 'oku'` yalnız dosyasız GET ucunda verilebilir.
+function cihazGirerMi(kullanici: Kullanici, modul: string | undefined, telefondaOkunur: boolean): boolean {
+  return kullanici.cihazProfili !== 'telefon' || telefondaOkunur || (modul !== undefined && TELEFON_MODULLERI.includes(modul));
 }
 
 // 1339 a: çizim ve 3B dosyası telefona hiç verilmez; içerik akmadan ret. Tür içerikten bulunmuş kayıtlı türdür (dosya modülü);
@@ -276,6 +277,9 @@ interface UcTanimiGovdesi<
   // Yalnız dosya ucu: ekranın kişi istemeden kendiliğinden yüklediği dosya (atölye haritasının 3B modeli) indirme denetimine
   // yazılmaz (385 a, ADR 0002 eki). Her kullanım kararla ve çekirdeğin sabit liste testindedir.
   kendiligindenYuklenir?: true;
+  // Yalnız dosyasız GET: modülü TELEFON_MODULLERI'nde olmayan uç Telefon profilinde de okunur. Her kullanım kullanıcı kararıdır
+  // ve çekirdeğin sabit liste testindedir.
+  telefonda?: 'oku';
   parametre?: P;
   sorgu?: S;
   govde?: G;
@@ -303,6 +307,7 @@ export interface Uc {
   // Cevap `ikiliCevap` ise: gövde JSON değil, dosyadır.
   readonly ikili: boolean;
   readonly kendiligindenYuklenir: boolean;
+  readonly telefondaOkunur: boolean;
   readonly onbellek: boolean;
   readonly isle: (baglam: IsleBaglami<unknown, unknown, unknown, UcYetkisi>) => unknown;
 }
@@ -320,6 +325,8 @@ export interface UcOzeti {
   denetimSecimi?: true;
   // Yalnız indirme denetimine yazılmayan dosya ucunda vardır.
   kendiligindenYuklenir?: true;
+  // Yalnız Telefon profiline tek tek açılmış okuma ucunda vardır.
+  telefondaOkunur?: true;
 }
 
 export type Kimlik = (istek: FastifyRequest) => Promise<Kullanici | null>;
@@ -478,6 +485,9 @@ export function uc<
   if (tanim.kendiligindenYuklenir !== undefined && !ikiliMi(tanim.cevap as Sema)) {
     throw new Error(`Kendiliğinden yükleme seçeneği yalnız dosya ucunda verilebilir: ${ad}`);
   }
+  if (tanim.telefonda !== undefined && (tanim.telefonda !== 'oku' || tanim.yontem !== 'GET' || ikiliMi(tanim.cevap as Sema))) {
+    throw new Error(`Telefona yalnız dosyasız okuma ucu açılır: ${ad}`);
+  }
   if (ikiliMi(tanim.cevap as Sema)) {
     if (tanim.yontem !== 'GET') throw new Error(`İkili cevap yalnız okuma ucunda verilebilir: ${ad}`);
     // Akış transaction bittikten sonra veritabanına gider; transaction dışı uç veritabanı yokken cevap vermek içindir.
@@ -508,17 +518,19 @@ export function uc<
     cevap: tanim.cevap,
     ikili: ikiliMi(tanim.cevap as Sema),
     kendiligindenYuklenir: tanim.kendiligindenYuklenir === true,
+    telefondaOkunur: tanim.telefonda === 'oku',
     onbellek: tanim.onbellek === 'etag',
     isle: tanim.isle as unknown as Uc['isle'],
   };
 }
 
 export function ucEnvanteri(uclar: readonly Uc[]): UcOzeti[] {
-  return uclar.map(({ yontem, yol, yetki, sahiplik, txDisi, denetim, denetimOzeti, kendiligindenYuklenir }) => ({
+  return uclar.map(({ yontem, yol, yetki, sahiplik, txDisi, denetim, denetimOzeti, kendiligindenYuklenir, telefondaOkunur }) => ({
     yontem, yol, yetki, ...(sahiplik === 'kendi' || sahiplik === 'yok' ? { sahiplik } : {}), txDisi, ...(denetim === 'govdesiz' || denetim === 'yok' ? { denetim } : {}),
     // Modül dosyasından `uc()` ile kurulmamış düz nesne de gelebilir (harita): alanı olmayan uç seçicili sayılmaz.
     ...(typeof denetimOzeti === 'function' ? { denetimSecimi: true as const } : {}),
     ...(kendiligindenYuklenir === true ? { kendiligindenYuklenir: true as const } : {}),
+    ...(telefondaOkunur === true ? { telefondaOkunur: true as const } : {}),
   }));
 }
 
@@ -611,7 +623,7 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
           if (durdurma !== null) throw yetkiYok(durdurma.kod === null ? ENGEL_ILETISI : engelIletisi(durdurma.kod));
           if (!yetkisiVarMi(kullanici, tanim.yetki)) reddet('yetki', yetkiYok());
           if (!disIzleyiciGirerMi(kullanici, modul)) reddet('dis-izleyici', yetkiYok());
-          if (!cihazGirerMi(kullanici, modul)) reddet('cihaz', yetkiYok('Bu işlem bu cihazda yapılamaz.'));
+          if (!cihazGirerMi(kullanici, modul, tanim.telefondaOkunur)) reddet('cihaz', yetkiYok('Bu işlem bu cihazda yapılamaz.'));
           if (!sinirliGirerMi(kullanici, modul, tanim.yontem !== 'GET', tanim.ikili)) {
             reddet('yetki', yetkiYok('Sınırlı hesap yalnız okur; bu işlem kapalıdır.'));
           }

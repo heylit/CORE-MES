@@ -35,6 +35,7 @@ namespace LogoYardimcisi
             HizmetAramaYollari();
             TeklifProjesiYollari();
             TalepHizmetYollari();
+            SiparisProjesiYollari();
         }
 
         // 4172-1 satış siparişi okuma (yazar A)
@@ -59,6 +60,8 @@ namespace LogoYardimcisi
         partial void TeklifProjesiYollari();
         // 4667 talep fişinde hizmet satırı denetimi
         partial void TalepHizmetYollari();
+        // 5126 satış siparişinin proje kodu
+        partial void SiparisProjesiYollari();
     }
 
     public sealed partial class Sorgular

@@ -57,14 +57,16 @@ export async function vekaletSecenekleri(db: Db, k: Kullanici): Promise<VekaletS
   const verenler = (herkes.length > 0
     ? kisiler.map((x) => ({ id: x.id, islemler: devredebildikleri(x.islemler, herkes) }))
     : [{ id: k.id, islemler: devredebildikleri(kendiIslemleri(k)) }]).filter((x) => x.islemler.length > 0);
-  const okumalar = VEKALET_ISLEMLERI.map(vekilOkumasi).filter((i): i is string => i !== undefined);
-  const vekilIdleri = kisiler.filter((x) => okumalar.some((i) => x.islemler.includes(i))).map((x) => x.id);
-  const adlar = new Map((await kisiAdlariniBul(db, [...new Set([...verenler.map((x) => x.id), ...vekilIdleri])])).map((x) => [x.id, x.ad]));
+  // Yalnız bu kişinin verdirebileceği onayların vekilleri: seçilince 400 dönecek kişi listede durmaz.
+  const verilebilir = VEKALET_ISLEMLERI.filter((i) => verenler.some((x) => x.islemler.includes(i)));
+  const vekiller = kisiler.map((x) => ({ id: x.id, islemler: verilebilir.filter((i) => { const o = vekilOkumasi(i); return o !== undefined && x.islemler.includes(o); }) }))
+    .filter((x) => x.islemler.length > 0);
+  const adlar = new Map((await kisiAdlariniBul(db, [...new Set([...verenler.map((x) => x.id), ...vekiller.map((x) => x.id)])])).map((x) => [x.id, x.ad]));
   const ad = (id: number): string => adlar.get(id) ?? `Kişi #${id}`;
   const sirala = <T extends { ad: string }>(l: T[]): T[] => l.sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
   return {
     verenler: sirala(verenler.map((x) => ({ id: x.id, ad: ad(x.id), islemler: x.islemler }))),
-    vekiller: sirala(vekilIdleri.map((id) => ({ id, ad: ad(id) }))),
+    vekiller: sirala(vekiller.map((x) => ({ id: x.id, ad: ad(x.id), islemler: x.islemler }))),
   };
 }
 
