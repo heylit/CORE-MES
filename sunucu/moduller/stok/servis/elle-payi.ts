@@ -114,13 +114,6 @@ const sayimEkle = (sayilan: ElleZinciri['sayilan'], opNo: number, s: { saglam: b
   const once = sayilan.get(opNo) ?? { saglam: 0n, hurda: 0n };
   sayilan.set(opNo, { saglam: once.saglam + s.saglam, hurda: once.hurda + s.hurda });
 };
-// Sayımın yerine geçtiği adım. Tekrar adımının parçası yeniden hatalı çıktıysa onun da yerine geçtiği adıma, asıl adıma kadar inilir (5073).
-function asilOpNo(bilgi: AdimBilgisi, bilgiler: Iterable<AdimBilgisi>): number | null {
-  const adimlar = [...bilgiler].filter((b) => b.uretimEmriId === bilgi.uretimEmriId && !b.zincirDisi);
-  let op = bilgi.yerineOpNo;
-  for (let sonraki = op; sonraki !== null; sonraki = adimlar.find((b) => b.opNo === sonraki)?.yerineOpNo ?? null) op = sonraki;
-  return op;
-}
 async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMap<number, AdimBilgisi>): Promise<ElleZinciri['sayilan']> {
   const adetler = await aralikAdetleri(db, 'is_emri', [...bilgiler.keys()], '-infinity', 'infinity');
   const kararlar = [...(await adimKararSayaclari(db, birim)).values()].flat();
@@ -128,7 +121,7 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
   for (const [id, bilgi] of bilgiler) {
     // Katılmış kolun kalite ve rework adımı birimin adımı değildir (op numarası çakışabilir); hurdası parçanın geldiği hâldendir: sonraki adımın.
     const yabanci = bilgi.zincirDisi && bilgi.uretimEmriId !== birim[0];
-    const opNo = !yabanci ? (bilgi.zincirDisi ? null : asilOpNo(bilgi, bilgiler.values())) ?? bilgi.opNo : bilgi.emirAdimlari.slice(bilgi.emirAdimlari.findIndex((a) => a.opNo === bilgi.opNo) + 1)
+    const opNo = !yabanci ? (bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo : bilgi.emirAdimlari.slice(bilgi.emirAdimlari.findIndex((a) => a.opNo === bilgi.opNo) + 1)
       .find((a) => ![...bilgiler.values()].some((b) => b.uretimEmriId === bilgi.uretimEmriId && b.opNo === a.opNo && b.zincirDisi))?.opNo ?? bilgi.opNo;
     const k = kararlar.find((x) => x.isEmriId === id);
     const a = adetler.get(id);
@@ -136,8 +129,7 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
     // Aynı op numarasında birden çok iş emri (pay, katılan kol) toplanır.
     sayimEkle(sayilan, opNo, { saglam: bilgi.zincirDisi ? 0n : saglam, hurda: BigInt(a?.hurda ?? 0) * 1000n });
     // Kabul edilen hatalı parça hatalı adımı kalite kararıyla geçti: sağlamı o adımındır (5058).
-    const kabulOp = bilgi.zincirDisi ? asilOpNo(bilgi, bilgiler.values()) : null;
-    if (kabulOp !== null) sayimEkle(sayilan, kabulOp, { saglam, hurda: 0n });
+    if (bilgi.zincirDisi && bilgi.yerineOpNo !== null) sayimEkle(sayilan, bilgi.yerineOpNo, { saglam, hurda: 0n });
   }
   return sayilan;
 }
@@ -202,18 +194,19 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
   const adimlar: HavuzAdimi[] = [];
   let kaynak: number | null = miras?.havuz ?? null;
   let zincirde = true;
-  let sonHal: number | null | undefined;
+  // Asıl adımın çektiği hâl; ilk asıl adıma kadar yok.
+  let asilHal: number | null | undefined;
   const beslenen = new Set<number | null>([null, kaynak]);
-  // Son adımın hatalı parçası için arkasına kalite, rework ve tekrar adımı eklenebilir (5073): parçayı yine son adım tüketir, eklenenler onun
-  // hâlinden çeker.
+  // Hatalı parça için adımın arkasına kalite, rework ve tekrar adımı eklenir (5073, 5086): parça o adımdan geçmemiştir, eklenenler onun geldiği
+  // hâlden çeker; son adımın arkasındaysalar da parçayı son adım tüketir.
   const eklenen = (opNo: number): boolean => { const b = kendi.find((x) => x.opNo === opNo); return b !== undefined && (b.zincirDisi || b.yerineOpNo !== null); };
   const sonSira = yolAdimlari.findLastIndex((a) => !eklenen(a.opNo));
   // Üste katılacak kolun son adımı rotanın son adımı değildir; bunu kolun fiilen en arkadaki adımı bilir.
   const katilacak = kendi.find((b) => b.opNo === yolAdimlari.at(-1)?.opNo)?.sonAdim === false;
   for (const [i, a] of yolAdimlari.entries()) {
     const adim = kendi.find((b) => b.opNo === a.opNo);
-    if (sonSira >= 0 && i > sonSira) {
-      adimlar.push({ opNo: a.opNo, zincirde: sonHal !== undefined, kaynak: sonHal ?? null, hedef: sonHal ?? null, girdiler: a.girdiler, ...(yol === null ? {} : { oran: gelenOrani(yol.adimlar[0]!, a) }) });
+    if (asilHal !== undefined && eklenen(a.opNo)) {
+      adimlar.push({ opNo: a.opNo, zincirde: true, kaynak: asilHal, hedef: asilHal, girdiler: a.girdiler, ...(yol === null ? {} : { oran: gelenOrani(yol.adimlar[0]!, a) }) });
       continue;
     }
     const son = i === (sonSira < 0 ? yolAdimlari.length - 1 : sonSira) && (yol?.birlesir === true || miras === null || !katilacak);
@@ -227,7 +220,7 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
       beslenen.add(hedef);
     }
     adimlar.push({ opNo: a.opNo, zincirde, kaynak, hedef, girdiler: a.girdiler, ...(yol === null ? {} : { oran: gelenOrani(yol.adimlar[0]!, a) }) });
-    if (son && zincirde) sonHal = kaynak;
+    if (!eklenen(a.opNo)) asilHal = zincirde ? kaynak : undefined;
     if (hedef === 'tuketim') zincirde = false; else kaynak = hedef;
   }
   const ilkOpNo = adimlar.find((a) => kendi.find((b) => b.opNo === a.opNo)?.zincirDisi !== true)?.opNo ?? null;
@@ -245,7 +238,7 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
   const sayilan = await sayilanlar(db, birim, bilgiler);
   const yeri = yol === null ? (opNo: number): number => opNo : tekraraTasi(sayilan, new Set(adimlar.map((a) => a.opNo)), kendi);
   return {
-    uretimEmriId, malzemeId, tasinan, opNo: yeri((bilgi.zincirDisi ? null : asilOpNo(bilgi, bilgiler.values())) ?? bilgi.opNo), ilkOpNo, adimlar, sayilan, birim, ustler, cocuklu: cocuklar.length > 0,
+    uretimEmriId, malzemeId, tasinan, opNo: yeri((bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo), ilkOpNo, adimlar, sayilan, birim, ustler, cocuklu: cocuklar.length > 0,
     elle, ihtiyac: sifirdan(ihtiyac), fireli: sifirdan(ihtiyac + firePayi), gelen, giden, miras, dalOp: yol?.adimlar[0]!.opNo ?? null,
   };
 }
