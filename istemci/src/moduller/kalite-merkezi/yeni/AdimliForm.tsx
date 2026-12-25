@@ -374,8 +374,9 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   // 4060: iş emri seçilince boş alanlar emirden dolar; İş emirleri'nden emirle açılan yeni kayıt da veri gelince bir kez dolar.
   const emirler = veri?.emir ?? [];
   const emirUygula = (no: unknown) => {
-    // Emir silinir ya da bilinmeyen no yazılırsa önceki emirden dolan alanlar boşalır.
-    const e = emirBul(emirler, no);
+    // Emir silinir, bilinmeyen ya da engelli no yazılırsa önceki emirden dolan alanlar boşalır.
+    const bulunan = emirBul(emirler, no);
+    const e = bulunan && !emirAlani?.emirEngeli?.(bulunan) ? bulunan : undefined;
     if (!e && emirdenDolan.size === 0) return;
     const { degisen, dolan } = emirdenDoldur(alanlar, d, e, emirdenDolan);
     dYaz((o) => ({ ...o, ...degisen }));
@@ -393,6 +394,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   // Açılışta bir kez, emir listesi geldiğinde.
   }, [veri]);
   const secilenEmir = emirAlani ? emirBul(emirler, d[emirAlani.k]) : undefined;
+  const emirHatasi = secilenEmir && emirAlani?.emirEngeli?.(secilenEmir);
 
   // Parça no seçilince parça adı boşsa bilinen adla dolar (uygulamadaki PARTS).
   const parcaSecildi = (pn: string) => {
@@ -404,7 +406,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
     if (a.gorunur && !a.gorunur(d)) return null;
     if (akis && a === emirAlani) return null;
     const v = d[a.k];
-    const hata = hatali.has(a.k) ? 'Bu alan zorunlu.' : undefined;
+    const hata = hatali.has(a.k) ? 'Bu alan zorunlu.' : a === emirAlani ? emirHatasi : undefined;
     const ortak = { etiket: a.etiket, ipucu: emirdenDolan.has(a.k) ? 'İş emrinden dolduruldu' : a.ipucu, hata, name: a.k, required: a.zorunlu };
     const q = soruListesi[soru];
     const simdiki = tekTek && q?.tur === 'alan' && q.alan.k === a.k;
@@ -571,9 +573,9 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
               <section className="tc-km-uretim" aria-label="Üretimden">
                 <div className="tc-km-uretim-bas">
                   <b>Üretimden</b>
-                  {secilenEmir && <Rozet ton="bilgi">İş emri seçildi</Rozet>}
+                  {secilenEmir && !emirHatasi && <Rozet ton="bilgi">İş emri seçildi</Rozet>}
                 </div>
-                <Girdi etiket={emirAlani.etiket} name={emirAlani.k} value={String(d[emirAlani.k] ?? '')} list={listeKimligi('emir')} autoComplete="off" hata={secilenEmir && emirAlani.emirEngeli?.(secilenEmir)}
+                <Girdi etiket={emirAlani.etiket} name={emirAlani.k} value={String(d[emirAlani.k] ?? '')} list={listeKimligi('emir')} autoComplete="off" hata={emirHatasi}
                   placeholder="İş emri ya da sipariş no" onChange={(o) => alanaYaz(emirAlani, o.target.value)}
                   ipucu={secilenEmir ? emirOzeti(secilenEmir) : veri?.emirKaynagiHatasi ? 'İş emirleri okunamadı; alanlar elle doldurulur.' : 'Seçince parça ve ilgili alanlar kendiliğinden dolar.'} />
                 {emirdenDolan.size > 0 && <p className="tc-km-ipucu">{emirdenDolan.size} alan iş emrinden dolduruldu; değiştirebilirsiniz.</p>}

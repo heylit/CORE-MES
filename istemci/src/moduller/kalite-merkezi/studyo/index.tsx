@@ -64,8 +64,8 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   const [cmm, cmmYaz] = useState<'yukle' | 'plan' | null>(null);
   const [secili, seciliYaz] = useState<readonly number[]>([]);
   const [secimAnahtari, secimAnahtariYaz] = useState(0);
-  // Parça seçilmemişse Parça çekmecesi açık gelir: seçim oradadır.
-  const [cekmece, cekmeceYaz] = useState<Cekmece | null>(malzemeNo === null ? 'parca' : null);
+  // Parça seçilmemişse Parça çekmecesi açık gelir: seçim oradadır. Parçayla gelinirse resmin üstünü örtmez.
+  const [cekmece, cekmeceYaz] = useState<Cekmece | null>(malzemeNo === null && typeof gecis?.on?.malzemeNo !== 'number' ? 'parca' : null);
   // Parça seçilmeden tablo yoktur; Balonlama kipi açılır.
   const kip = studyoKipi(malzemeNo, adres.get('kip'));
   // Resimde seçili balon (satırı işaretlenir) ve tablodan resme gönderilen odak (numara değişince görüntüleyici balonu seçer).
@@ -380,7 +380,12 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
               altSeritEylemi: taslak !== null ? <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme> : null,
               balonlar: taslak ?? balonlar, balonlarYaz: (b) => { taslakYaz(b); }, olcumler: gosterilen, olcumlerYaz, saltOkunur: !planDuzenler,
             }} />
-          ) : <>{malzemeNo === null ? <div className="km-st-cubuk" role="toolbar" aria-label="Resim araçları">{cubukDugmeleri}</div> : null}<DurumKutusu durum="bos" mesaj={bos ?? 'Resimler alınamadı.'} /></>}
+          ) : <>{malzemeNo === null ? <div className="km-st-cubuk" role="toolbar" aria-label="Resim araçları">{cubukDugmeleri}</div> : null}
+            <DurumKutusu durum="bos" mesaj={bos ?? 'Resimler alınamadı.'}>
+              {kart && parca.isSuccess ? duzenler
+                ? <Dugme tur="birincil" simge="plus" onClick={() => { merkezYaz(true); }}>Belge merkezinden al</Dugme>
+                : <p>Resmi, kalite onayı olan biri Belge merkezinden alır.</p> : null}
+            </DurumKutusu></>}
           {okumaAcik ? <OkumaAyarlari d={okuma} kapat={() => { okumaAcikYaz(false); }} degistirir={duzenler} dosyaVar={resim !== null} /> : null}
           {cekmece === 'parca' ? (
             <aside role="complementary" id="km-st-cek-parca" className="km-st-cekmece km-st-cek-sol" aria-label="Parça ve resimler">

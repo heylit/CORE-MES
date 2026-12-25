@@ -203,6 +203,11 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     expect(await screen.findByText('Bu parçaya alınmış resim ya da model yok.')).toBeTruthy();
     const serit = screen.getByRole('toolbar', { name: 'Parça ve görünüm' });
     expect(within(serit).queryByRole('button', { name: 'Resim ve modeller' })).toBeNull();
+    expect(await screen.findByText('Resmi, kalite onayı olan biri Belge merkezinden alır.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Belge merkezinden al' })).toBeNull();
+    cleanup();
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, parcalar: { 7: { resimler: [], numunePlanlari: [], alinmamis: 0 } } } });
+    expect(await screen.findByRole('button', { name: 'Belge merkezinden al' })).toBeTruthy();
     cleanup();
     kmAc('resimler', OKUYAN, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, ozetler: [] } });
     await screen.findByText(/Parça seçin|Resim ve modeller/);

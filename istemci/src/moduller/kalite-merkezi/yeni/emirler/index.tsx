@@ -80,7 +80,9 @@ function EmirSayfasi({ veri, yetki, emir, geri, git }: {
       <Tablo
         etiket="İzlenebilirlik" satirlar={satirlar} sutunlar={sutunlar} satirAnahtari={(r) => `${r.kol}:${r.kimlik}`}
         satirSec={(r) => { git(IZ_GORUNUMU[r.kol], { ac: r.kimlik }); }}
-        bosMesaj='Bu numaraya bağlı lot, muayene veya NCR yok. Kayıtlarda "İş emri / sipariş" alanına bu numarayı yazın.'
+        bosMesaj={uretimEmriId > 0
+          ? 'Bu emre bağlı lot, muayene ya da NCR yok. Ölçümler "Ölçüm gir" ile resmin üstünde girilir.'
+          : 'Bu numaraya bağlı lot, muayene veya NCR yok. Kayıtlarda "İş emri / sipariş" alanına bu numarayı yazın.'}
       />
       <div className="tc-km2-ekler">
         <Ekler
