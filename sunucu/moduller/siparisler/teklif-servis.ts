@@ -23,7 +23,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { logoTaslakKartDurumlari, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaAdSirasi, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import {
-  ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, UYGULA_TERMINSIZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_SURUM_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, fiyatReddi, firmaReddi, aramaKalibi,
+  ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, UYGULA_TERMINSIZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_SURUM_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, fiyatReddi, firmaReddi,
   formMetniReddi, kartBaglamaReddi, kartsizSatirReddi, malzemeReddi, miktarReddi, onayHedefi, talepDuzenlemeReddi, talepKalemi, dortGozReddi, surumDurumu, kabulSonrasiMi, kabulSonrasiPlanReddi, yenidenKabulReddi, kabulKalemReddi, kalemKumesiDegisir, siparisUygulaReddi, teklifGecisReddi, teklifHedefi, kabulGeriAlmaReddi, kabulGeriAlmaHedefi, kalemMetinleri, sipariseGecenAciklama,
   bekleyenKumede, bekleyenTeklifSekmede, siparisBirimiFiyati, teklifSatisFiyati,
 } from './kurallar.ts';
