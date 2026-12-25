@@ -138,6 +138,32 @@ async function sahteBelgeler(page: Page): Promise<void> {
   await page.route('**/api/yonetim-belgeleri/61', (r) => r.fulfill({ json: AYRINTI }));
   await page.route('**/api/yonetim-belgeleri/61/surumler/*/dosya', (r) => r.fulfill({ contentType: 'application/pdf', body: PDF }));
 }
+// Cihazın profilini sunucu verir; oturum cevabı Telefon profilindeki gibi süzülmüş gelir.
+async function telefonProfili(page: Page): Promise<void> {
+  const acik = ['sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.stok', 'sayfa.formlar'];
+  await page.route('**/api/oturum', async (r) => {
+    const cevap = await r.fetch();
+    const { kullanici } = await cevap.json() as { kullanici: { islemler: string[] } };
+    await r.fulfill({ response: cevap, json: { kullanici: { ...kullanici, cihazProfili: 'telefon', islemler: kullanici.islemler.filter((i) => !i.startsWith('sayfa.') || acik.includes(i)) } } });
+  });
+}
+
+test('Telefon profilinde belge listesi ve bilgileri okunur; PDF, form kayıtları ve kapalı uçlar açılmaz, sayfa taşmaz', async ({ page, ac }) => {
+  await sahteBelgeler(page);
+  await telefonProfili(page);
+  const kapali: string[] = [];
+  page.on('request', (i) => { if (/\/api\/(formlar|dis-kaynaklar)|\/dosya$/.test(i.url())) kapali.push(i.url()); });
+  await ac('/formlar');
+  await expect(page.getByText(/Telefonda yalnız prosedür ve talimatların listesi/)).toBeVisible();
+  await expect(page.getByText('ORN-Uygunsuzluk Formu')).toHaveCount(0);
+  await tasmaYok(page);
+  await page.getByRole('row').or(page.getByRole('listitem')).filter({ hasText: /ORN\.KAL\.PR\.001/ }).first().click();
+  await expect(page.getByText('PDF telefonda açılmaz; bilgisayardan açın.')).toBeVisible();
+  await tasmaYok(page);
+  await ac('/formlar/kayitlar');
+  await expect(page.getByText('Bu bölüm telefonda açılmaz; bilgisayardan açın.')).toBeVisible();
+  expect(kapali).toEqual([]);
+});
 
 test('prosedür ve talimatlar formlarla aynı kütüphanede: tür süzgeci ayırır, günü geçen üsttedir, sayfa taşmaz', async ({ page, ac }) => {
   await sahteBelgeler(page);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ikinciMenuSayacSemasi, kayitAramaCevapSemasi, kayitAramaSorguSemasi } from './ikinci-menu.ts';
-import { aramaUcuGecerliMi, ikinciMenuHatalari, ikinciMenulerinHatalari, maddeGorunurMu } from './sayfa-tanimi.ts';
+import { aramaUcuGecerliMi, ikinciMenuHatalari, ikinciMenulerinHatalari, maddeGorunurMu, telefondaKapaliMi } from './sayfa-tanimi.ts';
 import type { IkinciMenuBaglami, IkinciMenuTanimi } from './sayfa-tanimi.ts';
 
 const BAGLAM: IkinciMenuBaglami = {
@@ -137,4 +137,11 @@ test('reddedilen kayıt arama: dış adres, protokol, üst klasör, fazla sonuç
 test('arama ucu düz api yoludur; sorgulu, büyük harfli ya da boşluklu yol reddedilir', () => {
   assert.equal(aramaUcuGecerliMi('/uretim-emirleri/ara'), true);
   for (const uc of ['/ornek/ara?q=', '/Ornek/ara', '/ornek ara', 'ornek/ara', '//ornek']) assert.equal(aramaUcuGecerliMi(uc), false, uc);
+});
+
+test('telefonda açık alt yol listesi olan sayfanın kökü ve listedekiler açılır, öteki alt yolları kapanır; listesiz sayfa etkilenmez', () => {
+  const sayfalar = [{ yol: '/belgeler', telefondaAcik: ['/belgeler/oku'] }, { yol: '/stok' }] as const;
+  const kapali = (yol: string) => telefondaKapaliMi(sayfalar, yol);
+  assert.deepEqual(['/belgeler', '/belgeler/oku', '/belgeler/oku/5', '/stok/sayim', '/belgeler-eski'].map(kapali), [false, false, false, false, false]);
+  assert.deepEqual(['/belgeler/5', '/belgeler/yeni', '/belgeler/okuma'].map(kapali), [true, true, true]);
 });

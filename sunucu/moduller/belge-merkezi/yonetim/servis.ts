@@ -27,7 +27,7 @@ const dosyalar = dosyaTutamagi('belge-merkezi');
 // Çizim belgelerinin kayıt anahtarı düz sayıdır; ayrı başlangıç iki belgenin dosyasını birbirine karıştırmaz.
 const kayitAnahtari = (belgeId: number): string => `yonetim/${String(belgeId)}`;
 
-type Okuyan = { id: number; islemler: readonly Islem[] };
+type Okuyan = Pick<Kullanici, 'id' | 'cihazProfili'> & { islemler: readonly Islem[] };
 type DenetimEki = (satirlar: readonly DenetimSecimi[]) => void;
 
 const KISITLAR = {
@@ -83,10 +83,12 @@ export async function belgeListesi(db: Db, k: Kullanici): Promise<YonetimBelgele
 }
 
 // Formlar ve Belgeler maddesinin yanındaki sayı: gözden geçirme günü geçen belgeler ve kontrol günü geçen mevzuat. Yalnız hazırlayanda ve yalnız sıfırdan büyükse çıkar.
+// Mevzuat Telefon profilinde açılmaz, sayıya da girmez.
 export async function menuSayaclari(db: Db, k: Okuyan): Promise<Record<string, number>> {
   if (!k.islemler.includes(HAZIRLA)) return {};
   const bugun = tesisGunu(new Date());
-  const n = (await sorgular.belgeler(db)).filter((b) => gozdenGecirmeGecti(b.gozdenGecirme, b.durum, bugun)).length + (await kaynakTakibi(db)).filter((x) => x.gecti).length;
+  const kaynaklar = k.cihazProfili === 'telefon' ? [] : await kaynakTakibi(db);
+  const n = (await sorgular.belgeler(db)).filter((b) => gozdenGecirmeGecti(b.gozdenGecirme, b.durum, bugun)).length + kaynaklar.filter((x) => x.gecti).length;
   return n === 0 ? {} : { sablonlar: n };
 }
 

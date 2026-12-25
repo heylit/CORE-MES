@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { etkinGorunum, gorunumRolKodlari } from '#paylasilan/rol-gorunumleri.ts';
+import { telefondaKapaliMi } from '#paylasilan/sayfa-tanimi.ts';
 import { SAYFALAR, sayfaGorunurMu, yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import { EkranAcilisIzleyici } from './ortak/veri/EkranAcilisIzleyici.tsx';
 import { AcilisGosterisi, AnaSayfa, BildirimSaglayici, BildirimSayfaIzleyici, DurumKutusu, HataSiniri, Kabuk, Karsilama, Kart, miktarUyarisi, useBildirim, useMiktarKorumasi } from './ortak/arayuz/index.ts';
@@ -11,7 +12,7 @@ import { IsAkisiHaritasi } from './ortak/arayuz/IsAkisiHaritasi.tsx';
 import { modulRotalari, rotaPlani, type ModulRotasi } from './ortak/rota/kesif.ts';
 import { AyrilmaKorumasi, SayfaGezinmesi } from './ortak/rota/ayrilma-uyarisi.tsx';
 import { hizliIsler } from './ortak/rota/hizli-isler.ts';
-import { IKINCI_MENU_TANIMLARI, adresMaddesiKapaliMi } from './ortak/rota/ikinci-menu.ts';
+import { IKINCI_MENU_TANIMLARI, TELEFON_MENU_TANIMLARI, adresMaddesiKapaliMi } from './ortak/rota/ikinci-menu.ts';
 import { KaliciEkranlar } from './ortak/rota/kalici.tsx';
 import { komutlar } from './ortak/rota/komutlar.ts';
 import { ustEylemler } from './ortak/rota/ust-eylemler.ts';
@@ -56,8 +57,11 @@ function EkranAlani({ children }: { children: ReactNode }) {
 }
 
 // Menüde göremediği bölümü adresle açan kişi ekranı değil "yetkiniz yok" görür (195 a); menüdeki süzgeçle aynı kural.
-function AdresKorumasi({ islemler, children }: { islemler: readonly string[]; children: ReactNode }) {
+function AdresKorumasi({ islemler, telefonda, children }: { islemler: readonly string[]; telefonda: boolean; children: ReactNode }) {
   const { pathname } = useLocation();
+  if (telefonda && telefondaKapaliMi(SAYFALAR, pathname)) {
+    return <Kart baslik="Telefonda açılmaz"><DurumKutusu durum="bos" mesaj="Bu bölüm telefonda açılmaz; bilgisayardan açın." /></Kart>;
+  }
   if (adresMaddesiKapaliMi(IKINCI_MENU_TANIMLARI, pathname, islemler)) {
     return <Kart baslik="Yetkiniz yok"><DurumKutusu durum="bos" mesaj="Bu bölümü görme yetkiniz yok." /></Kart>;
   }
@@ -100,6 +104,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   const kullanici = oturum.data;
   if (kullanici === null) return <Giris />;
 
+  const telefonda = kullanici.cihazProfili === 'telefon';
   const sayfalar = gorunurSayfalar(kullanici);
   const plan = rotaPlani(rotalar, sayfalar);
   const acilis = plan.ekranlar.some((r) => r.yol === kullanici.acilisSayfasi) && !yolKapaliMi(kullanici.acilisSayfasi ?? '', kapali)
@@ -122,6 +127,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
         sayfalar={sayfalar}
         kullaniciAdi={kullanici.ad}
         islemler={kullanici.islemler}
+        ikinciMenuler={telefonda ? TELEFON_MENU_TANIMLARI : IKINCI_MENU_TANIMLARI}
         kapali={kapali}
         logo={logo.data?.logo ?? null}
         anaSayfa={acilis ?? '/'}
@@ -136,7 +142,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
       >
         <SayfaGezinmesi>
         <EkranAlani>
-          <AdresKorumasi islemler={kullanici.islemler}>
+          <AdresKorumasi islemler={kullanici.islemler} telefonda={telefonda}>
           <Routes>
             <Route path="/" element={<AnaSayfa kartlar={rolKartlari(kartlar, rolGorunumu.kartlar)} kaynaklar={rolKaynaklari(anaSayfaKaynaklari, rolGorunumu.kaynaklar)} islemler={panoIslemleri} ad={kullanici.ad} />} />
             <Route path="/pano" element={<YonetimPanosu kaynaklar={rolKaynaklari(anaSayfaKaynaklari, rolGorunumu.kaynaklar)} islemler={panoIslemleri} />} />

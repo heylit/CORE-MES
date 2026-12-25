@@ -3,6 +3,7 @@ import type { FormAraCevabi, TasarimRolleriCevabi, FormAyariCevabi, KategorilerC
 import type { DisKaynakAyrintisi, DisKaynaklarCevabi } from '#paylasilan/sozlesme/dis-kaynak.ts';
 import type { YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimSecenekleri } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import { api } from '../../ortak/veri/api.ts';
+import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
 export const useSablonlar = (etkin = true) => useQuery({ queryKey: anahtarlar.sablonlar, queryFn: () => api.get<SablonListesiCevabi>('/formlar/sablonlar'), enabled: etkin });
@@ -10,8 +11,8 @@ export const useYayinlanmisSablon = (id: number) =>
   useQuery({ queryKey: anahtarlar.sablon(id), queryFn: () => api.get<YayinlanmisSablonCevabi>(`/formlar/sablonlar/${String(id)}`) });
 export const useTasarimListesi = (etkin = true) => useQuery({ queryKey: anahtarlar.tasarimListesi, queryFn: () => api.get<SablonListesiCevabi>('/formlar/tasarim'), enabled: etkin });
 // Formun içindeki yazıda arama sunucudadır: listede içerik yoktur. Tek harfte aranmaz.
-export const useFormAra = (q: string) => useQuery({
-  queryKey: anahtarlar.ara(q), queryFn: () => api.get<FormAraCevabi>(`/formlar/ara?q=${encodeURIComponent(q.slice(0, 60))}`), enabled: q.length >= 2,
+export const useFormAra = (q: string, etkin = true) => useQuery({
+  queryKey: anahtarlar.ara(q), queryFn: () => api.get<FormAraCevabi>(`/formlar/ara?q=${encodeURIComponent(q.slice(0, 60))}`), enabled: etkin && q.length >= 2,
   placeholderData: (onceki) => (q.length >= 2 ? keepPreviousData(onceki) : undefined),
 });
 // 4102-4: temel şablon aileleri sunucuda sabittir; oturum boyunca değişmez.
@@ -54,12 +55,14 @@ export const useBaglamKayitlari = (b: KayitBaglami, etkin = true) => useQuery({
   queryFn: () => api.get<KayitListesiCevabi>(`/formlar/kayitlar?${new URLSearchParams({ baglamTur: b.tur, ...(b.tur === 'ncr' ? { baglamKimlik: b.kimlik } : { baglamId: String(b.id) }) }).toString()}`),
 });
 // 4102: bölümler (doldurma tarafı da okur), sıradaki numara ve şirket öneki (tasarımcı).
-export const useKategoriler = () => useQuery({ queryKey: anahtarlar.kategoriler, queryFn: () => api.get<KategorilerCevabi>('/formlar/kategoriler') });
+export const useKategoriler = (etkin = true) => useQuery({ queryKey: anahtarlar.kategoriler, queryFn: () => api.get<KategorilerCevabi>('/formlar/kategoriler'), enabled: etkin });
 export const useSiradakiNo = (kategoriId: number | null) => useQuery({
   queryKey: anahtarlar.siradakiNo(kategoriId ?? 0),
   queryFn: () => api.get<NumaraCevabi>(`/formlar/tasarim/siradaki-no?kategoriId=${String(kategoriId)}`),
   enabled: kategoriId !== null,
 });
+// Telefon profilinde yalnız prosedür ve talimatların listesi ve bilgileri okunur (4886, ADR 0003); sunucunun kapattığı uç çağrılmaz.
+export const useTelefonProfili = (): boolean => useOturum().data?.cihazProfili === 'telefon';
 // 4886 D4a: prosedür, talimat ve öteki yönetim belgeleri. Kaydı Belge Merkezi tutar; ekranı formlarla aynı kütüphanededir.
 export const useBelgeler = (etkin = true) => useQuery({ queryKey: anahtarlar.belgeler, queryFn: () => api.get<YonetimBelgeleriCevabi>('/yonetim-belgeleri'), enabled: etkin });
 export const useBelge = (id: number) => useQuery({ queryKey: anahtarlar.belge(id), queryFn: () => api.get<YonetimBelgesiAyrintisi>(`/yonetim-belgeleri/${String(id)}`) });

@@ -416,6 +416,31 @@ describe('yönetim belgeleri (4886 D4a)', () => {
     assert.deepEqual(await sayac('kalite'), {});
   });
 
+  test('Telefon profili (4886): liste, sayı ve belge bilgileri okunur; dosya, yazma, seçenekler, formlar ve mevzuat kapalıdır; kısıtlı belge yine süzülür', async () => {
+    const a = await tamam<A>(komut('gmy', await gonder(await ac()), 'yayimla', { gozdenGecirme: gunEkle(-2) }));
+    const gizli = await yayinda({ kisitli: true, gorenRoller: [rol.get('satis')!] });
+    await tamam(istek('kalite', 'POST', '/dis-kaynaklar', { bilgi: { ad: 'ORN-Yönetmelik', tur: 'yonetmelik', yayimlayan: 'ORN-Kurum', numara: null, baglanti: null, yayin: null, bolumler: [], aralikAy: 1 } }));
+    await sahip().sorgu("UPDATE belge_merkezi_dis_kaynak SET olusturma = '2020-01-01'");
+    const sayi = async () => (await tamam<Record<string, number>>(istek('kalite', 'GET', '/yonetim-belgeleri/menu-sayaclari'))).sablonlar ?? 0;
+    const tamda = await sayi();
+    await sahip().sorgu("UPDATE oturum_cihaz_ayari SET kayitsiz_profil = 'telefon'");
+    try {
+      assert.equal(await gorur('operator', a.belge.id), true);
+      assert.equal(await gorur('operator', gizli.belge.id), false);
+      assert.equal((await tamam<A>(oku('operator', a.belge.id))).belge.numara, a.belge.numara);
+      await ret(404, oku('operator', gizli.belge.id), ILETILER.belgeYok);
+      assert.equal(await sayi(), tamda - 1);
+      const KAPALI = 'Bu işlem bu cihazda yapılamaz.';
+      await ret(403, dosya('operator', a.belge.id, a.surumler[0]!.id), KAPALI);
+      await ret(403, komut('gmy', a, 'yayimla', { gozdenGecirme: null }), KAPALI);
+      await ret(403, istek('kalite', 'POST', `/yonetim-belgeleri/${String(a.belge.id)}/bilgi`, { bilgi: bilgi({ numara: a.belge.numara }), surum: a.belge.surum }), KAPALI);
+      for (const yol of ['/yonetim-belgeleri/secenekler', '/formlar/sablonlar', '/formlar/kategoriler', '/dis-kaynaklar', '/cizimler?sayfa=1']) await ret(403, istek('kalite', 'GET', yol), KAPALI);
+    } finally {
+      await sahip().sorgu("UPDATE oturum_cihaz_ayari SET kayitsiz_profil = 'tam'");
+    }
+    assert.equal((await dosya('operator', a.belge.id, a.surumler[0]!.id)).statusCode, 200);
+  });
+
   test('rol silme sorusu ve Denetim Kaydı belgeyi numarasıyla tanır', async () => {
     const { roluSecenBelgeSayisi, yonetimBelgesiEtiketleri, yonetimSurumuEtiketleri } = await import('../disari.ts');
     const a = await ac('kalite', { kisitli: true, gorenRoller: [rol.get('bakim')!] });

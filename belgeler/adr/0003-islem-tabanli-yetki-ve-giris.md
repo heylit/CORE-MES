@@ -79,6 +79,8 @@ yönetici de dahildir: telefonda ele geçen parola dar kalır.
 - **Denetim yerleri:** oturum işlem listesindeki sayfa işlemlerini profile göre süzer (menü ve sayfa yetkili uçlar birlikte daralır).
   Veri işlemleri süzülmez; Telefon'un modül sınırı ve dosya türü kapısı (PDF, 3B, DXF, çizim önizlemesi; 1339 a) çekirdekteki uç
   katmanındadır. Talimat fotoğraf ve videoları telefonda yalnız görüntülenir (1355 a); dosya tarayıcıya indiği için bu kesin engel değildir.
+- **Telefonda okunan belgeler** (4886, 25.12.2026): Telefon profilinde Belge Merkezi'nin prosedür ve talimat listesi ile belge bilgileri
+  okunur; dosya, yazma ve modülün öteki uçları kapalı kalır.
 - **İstasyonda boşta süre 15 dk** (1356 a). Terminal sürekli sorduğu için ekran açıkken sunucu sayacı dolmaz; istemci kendi boşta
   çıkışını yapar, sunucudaki süre ekran kapandığında kalan yedektir.
 
