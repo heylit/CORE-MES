@@ -2587,6 +2587,15 @@ export function logoProjeYazilacaklar(
     [simdi, kodlar.map((k) => k.projeId ?? -(k.siparisId ?? 0)), kodlar.map((k) => k.kod), sinir]);
 }
 
+// Rozet için: verilen belgelerin Logo'daki proje kodu ve son yazma denemesi (yazma turuyla aynı belgeler, bekleme süresine bakmadan).
+export interface LogoProjeDurumu extends LogoProjeAdayi { belgeId: number; bilinen: string | null; gonderiliyor: string | null; hata: string | null }
+export function logoProjeDurumlari(db: Db, tur: LogoSiraTuru, belgeIdler: readonly number[]): Promise<LogoProjeDurumu[]> {
+  return db.sorgu<LogoProjeDurumu>(
+    `SELECT b.id AS "belgeId", b.proje_id AS "projeId", CASE WHEN b.proje_id IS NULL THEN b.id END AS "siparisId",
+            g.logo_proje_kodu AS bilinen, g.logo_proje_gonderiliyor AS gonderiliyor, g.logo_proje_hata AS hata
+       FROM ${PROJE_BELGESI[tur].tablolar} WHERE ${PROJE_BELGESI[tur].kosul} AND g.durum = 'gonderildi' AND b.id = ANY($1::int[]) ORDER BY g.id`, [belgeIdler]);
+}
+
 export async function logoProjeGonderiliyor(db: Db, tur: LogoSiraTuru, id: number, kod: string): Promise<void> {
   await db.sorgu(`UPDATE siparisler_logo_gonderim SET logo_proje_gonderiliyor = $2 WHERE id = $1 AND tur = $3`, [id, kod, tur]);
 }

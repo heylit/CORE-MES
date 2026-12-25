@@ -98,7 +98,7 @@ export const LOGO_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'Logo: proje kartı gönderimi',
-    aciklama: 'Açıkken aktif projeler Logo\'da aynı kodla açılır (önce Logo\'da var mı diye bakılır, varsa bağlanır) ve belgeler proje koduyla gider; projesi Logo\'ya gitmemiş belge "Proje bekliyor" olarak bekler. Kapalıyken proje gönderilmez, belgeler proje kodu olmadan gider. "Logo bağlantısı" da açık olmalı. Logo yardımcısında proje nesnesi (proje_nesnesi) ölçülüp yazılmadan açmayın: açılırsa projeli belgeler bekler.',
+    aciklama: 'Açıkken aktif projeler Logo\'da aynı kodla açılır (önce Logo\'da var mı diye bakılır, varsa bağlanır) ve belgeler proje koduyla gider; projesi Logo\'ya gitmemiş belge "Proje bekliyor" olarak bekler; satış teklifi ve siparişi en geç 10 dakika içinde projesiz gider, proje açılınca kodu yazılır. Kapalıyken proje gönderilmez, belgeler proje kodu olmadan gider. "Logo bağlantısı" da açık olmalı. Logo yardımcısında proje nesnesi (proje_nesnesi) ölçülüp yazılmadan açmayın: açılırsa satış dışındaki projeli belgeler bekler.',
   },
   // Satış teklifi gövdesinin adları köprü notunda (2.6), tekliften sipariş ucu notta (2.7); gerçek köprüyle denenince açılır.
   'logo.satis-gonderimi': {

@@ -3,7 +3,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { isBekliyor, type IsBekliyor } from '#cekirdek/zamanlayici.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { projeKodAdlari, siparisProjeBaglari } from '../projeler/disari.ts';
-import { logoyaGidecekProjeler, logoProjesiIstegi, logoProjesiSonucu, type LogoProjeHedefi, type SiparislerLogoProjesi } from '../siparisler/disari.ts';
+import { logoyaGidecekProjeler, logoProjesiIstegi, logoProjesiSonucu, type LogoProjeAdayi, type LogoProjeHedefi, type SiparislerLogoProjesi } from '../siparisler/disari.ts';
 import type { KopruIstemcisi } from './kopru.ts';
 import { PROJE_AYARI, PROJE_KODU_EN_COK, satisSiparisiProjesi } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -37,17 +37,20 @@ export async function teklifProjesiTuru(vt: TxAcan, kopru: KopruIstemcisi | null
   return undefined;
 }
 
-// Belgelerin projesinin Logo'da açılmış kodu; Logo'da olmayan dönmez (belge bu turda atlanır). Siparişin projesi gönderirken seçilenle aynı
-// kuralla bulunur (başlık, yoksa tek bağlı proje).
-const logodakiKodlar = (db: Db): LogoProjeHedefi => async (adaylar) => {
+// Belgelerin projesi; projesi olmayan dönmez. Siparişin projesi gönderirken seçilenle aynı kuralla bulunur (başlık, yoksa tek bağlı proje).
+export async function belgeProjeleri<T extends LogoProjeAdayi>(db: Db, adaylar: readonly T[]): Promise<{ a: T; projeId: number }[]> {
   const baglar = new Map<number, { id: number }[]>();
   for (const b of await siparisProjeBaglari(db, adaylar.flatMap((a) => (a.projeId === null && a.siparisId !== null ? [a.siparisId] : [])))) {
     baglar.set(b.siparisId, [...(baglar.get(b.siparisId) ?? []), { id: b.projeId }]);
   }
-  const projeli = adaylar.flatMap((a) => {
+  return adaylar.flatMap((a) => {
     const projeId = a.projeId ?? satisSiparisiProjesi(null, baglar.get(a.siparisId ?? 0) ?? []);
     return projeId === null ? [] : [{ a, projeId }];
   });
+}
+// Belgelerin projesinin Logo'da açılmış kodu; Logo'da olmayan dönmez (belge bu turda atlanır).
+const logodakiKodlar = (db: Db): LogoProjeHedefi => async (adaylar) => {
+  const projeli = await belgeProjeleri(db, adaylar);
   const acik = (await s.logodakiProjeler(db, [...new Set(projeli.map((x) => x.projeId))])).map((x) => x.belgeNo);
   const kodlar = await projeKodAdlari(db, acik);
   return projeli.flatMap(({ a, projeId }) => {
