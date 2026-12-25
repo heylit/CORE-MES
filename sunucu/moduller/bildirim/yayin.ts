@@ -1,7 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
-import type { SiralamaIstegi } from '#cekirdek/liste.ts';
 import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
@@ -135,13 +134,13 @@ export async function geriCek(db: Db, kullanici: Kullanici, id: number): Promise
   return yayinCevabi(db, son);
 }
 
-export function yayinListesi(db: Db, kullanici: Kullanici, sorgu: { sayfa: number; sayfaBoyu?: number | undefined } & SiralamaIstegi<'zaman'>): Promise<SayfaliListe<BildirimYayini>> {
+export function yayinListesi(db: Db, kullanici: Kullanici, sorgu: { sayfa: number; sayfaBoyu?: number | undefined }): Promise<SayfaliListe<BildirimYayini>> {
   const yazan = kullanici.islemler.includes('bildirim.yayin-oku') ? null : kullanici.id;
   return sayfaliListe(sorgu, {
     say: () => s.yayinSayisi(db, yazan),
     satirlar: async (dilim) => {
       const cevap: BildirimYayini[] = [];
-      for (const y of await s.yayinlar(db, yazan, sorgu, dilim)) cevap.push(await yayinCevabi(db, y));
+      for (const y of await s.yayinlar(db, yazan, dilim)) cevap.push(await yayinCevabi(db, y));
       return cevap;
     },
   });

@@ -78,10 +78,4 @@ describe('kayan tablonun yatay çubuğu (4802)', () => {
     });
     expect(ciz().kap.hasAttribute('data-ic-kayar')).toBe(true);
   });
-
-  it('kırpmayı hiç bilmeyen tarayıcıda da kap kendi içinde kayar', () => {
-    vi.stubGlobal('CSS', { supports: (ozellik: string, deger: string) => !(ozellik === 'overflow-y' && deger === 'clip') });
-    expect(ciz().kap.hasAttribute('data-ic-kayar')).toBe(true);
-    vi.unstubAllGlobals();
-  });
 });

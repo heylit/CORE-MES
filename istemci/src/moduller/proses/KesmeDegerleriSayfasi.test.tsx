@@ -90,7 +90,7 @@ describe('Kesme değerleri sayfası (4409)', () => {
     cizdir([deger(1), deger(2, { aktif: false })], ['proses.oku']);
     const t = await tablo();
     expect(screen.queryByRole('button', { name: 'Satır ekle' })).toBeNull();
-    expect(t.queryAllByRole('button').filter((b) => !b.classList.contains('tc-tablo-sirala'))).toEqual([]);
+    expect(t.queryByRole('button')).toBeNull();
     expect(t.queryByRole('checkbox')).toBeNull();
     expect(t.getByText('Pasif')).toBeTruthy();
   });

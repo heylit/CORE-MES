@@ -1,7 +1,0 @@
-/* 4814: tablo yalnız sıralama simgeleri yüzünden sığmıyorsa simge başlığın iç boşluğunda durur, sütunun enine katılmaz. */
-.tc-tablo-kap[data-dar-siralama] thead .tc-tablo-sirala { position: relative; z-index: 1; min-width: 0; }
-.tc-tablo-kap[data-dar-siralama] thead .tc-tablo-sirala :is(.tc-tablo-sirasiz, .tc-simge) { position: absolute; inset-inline-start: 100%; inset-block: 0; margin-block: auto; }
-.tc-tablo-kap[data-dar-siralama] thead .tc-tablo-sag .tc-tablo-sirala :is(.tc-tablo-sirasiz, .tc-simge) { inset-inline: auto 100%; }
-.tc-tablo-kap[data-dar-siralama] thead .tc-tablo-sirasiz { block-size: var(--b-3); }
-.tc-tablo-kap[data-dar-siralama] thead .tc-tablo-sirala .tc-simge { inline-size: var(--b-3); block-size: var(--b-3); }
-.tc-tablo-kap[data-dar-siralama] thead .tc-tablo-sirasiz > .tc-simge { position: static; }

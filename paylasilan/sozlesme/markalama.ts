@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
-import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 
 export const YONTEMLER = ['lazer', 'nokta_vurus', 'murekkep', 'elektrokimyasal', 'etiket'] as const;
 export const KOD_TURLERI = ['yok', 'qr', 'datamatrix'] as const;
@@ -273,7 +273,7 @@ export const markalananMalzemeSorgusu = z.object({
   metin: z.string().trim().min(1).max(80).optional(),
   donem: z.enum(MARKALAMA_DONEMLERI).prefault('30'),
   sevk: z.enum(SEVK_SUZGECLERI).prefault('hepsi'),
-  ...listeSorguAlanlari(['emir', 'seri', 'adet']),
+  ...sayfaSorguAlanlari,
 });
 export const markalananMalzemeSemasi = z.object({
   uretimEmriId: z.number().int(),
