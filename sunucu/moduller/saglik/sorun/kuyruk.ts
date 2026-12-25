@@ -5,6 +5,7 @@ import type { Gorulme } from './kurallar.ts';
 // bağlanmaz, istek havuzundan bağlantı istemez. Havuz dolduğu için doğan hata havuzu daha çok doldurmaz.
 export const KUYRUK_EN_COK = 200;
 export const YAZIM_ARALIGI_MS = 60_000;
+export const DERLEME_EN_COK = 20;
 
 export interface BekleyenSorun {
   // En son görülme; metni ve örneği bundan yazılır.
@@ -13,7 +14,7 @@ export interface BekleyenSorun {
   ilkAn: Date;
   sonAn: Date;
   kisiler: Set<number>;
-  // Her derlemeden bir görülme: biri bile çalışan sürümdense sorunun durumu ona göre değişir.
+  // Her derlemeden bir görülme, en yeni DERLEME_EN_COK derleme: biri bile çalışan sürümdense sorunun durumu ona göre değişir.
   derlemeler: Gorulme[];
 }
 
@@ -34,8 +35,8 @@ export class SorunKuyrugu {
     b.kez += 1;
     if (g.an < b.ilkAn) b.ilkAn = g.an;
     if (g.an >= b.sonAn) { b.sonAn = g.an; b.son = g; }
-    if (g.kisiId !== null && b.kisiler.size <= SORUN_KISI_EN_COK) b.kisiler.add(g.kisiId);
-    if (!b.derlemeler.some((a) => derlemeAnahtari(a) === derlemeAnahtari(g))) b.derlemeler.push(g);
+    if (g.kisiId !== null) kisiEkle(b, g.kisiId);
+    derlemeEkle(b, g);
   }
 
   // Sırası gelenler: ilk görülme hemen, aynı sorunun sonrakileri dakikada bir. Yazılan `yazildi` ile, yazılamayan yerinde kalır.
@@ -62,8 +63,8 @@ export class SorunKuyrugu {
     yeni.kez += b.kez;
     if (b.ilkAn < yeni.ilkAn) yeni.ilkAn = b.ilkAn;
     if (b.sonAn > yeni.sonAn) { yeni.sonAn = b.sonAn; yeni.son = b.son; }
-    for (const k of b.kisiler) yeni.kisiler.add(k);
-    yeni.derlemeler.push(...b.derlemeler);
+    for (const k of b.kisiler) kisiEkle(yeni, k);
+    for (const g of b.derlemeler) derlemeEkle(yeni, g);
   }
 
   dustu(kez: number): void {
@@ -76,5 +77,15 @@ export class SorunKuyrugu {
 }
 
 const derlemeAnahtari = (g: Gorulme): string => (typeof g.derleme === 'string' ? g.derleme : `sekme:${g.derleme.commit ?? ''}`);
+
+// Veritabanı saatlerce yokken de kayıt sınırlı kalır.
+function kisiEkle(b: BekleyenSorun, kisiId: number): void {
+  if (b.kisiler.size <= SORUN_KISI_EN_COK) b.kisiler.add(kisiId);
+}
+function derlemeEkle(b: BekleyenSorun, g: Gorulme): void {
+  if (b.derlemeler.some((a) => derlemeAnahtari(a) === derlemeAnahtari(g))) return;
+  b.derlemeler.push(g);
+  if (b.derlemeler.length > DERLEME_EN_COK) b.derlemeler.shift();
+}
 
 export const surecKuyrugu = new SorunKuyrugu();

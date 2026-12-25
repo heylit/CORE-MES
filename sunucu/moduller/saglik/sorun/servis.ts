@@ -40,12 +40,13 @@ export async function sorunuYaz(db: Db, parmakIzi: string, b: BekleyenSorun, c: 
   if (onceki === null && !await yerAc(db)) return false;
   const bugun = tesisGunu(b.sonAn);
   const id = onceki?.id ?? await sorgular.sorunEkle(db, b.son, b, surum);
-  if (onceki !== null) await sorgular.sorunSay(db, id, b, surum, bugun);
+  const calisanMi = b.derlemeler.some((g) => calisanSurumdenMi(g, c));
+  if (onceki !== null) await sorgular.sorunSay(db, id, b, surum, calisanMi ? bugun : null);
   const bugunkuKez = await sorgular.gunuSay(db, id, bugun, b.kez);
   await sorgular.kisileriYaz(db, id, [...b.kisiler]);
   await sorgular.ornekYaz(db, id, b.son, surum);
   if (onceki === null) return true;
-  const degisim = gorulunceDegisim(onceki, { calisanMi: b.derlemeler.some((g) => calisanSurumdenMi(g, c)), bugun, bugunkuKez }, c);
+  const degisim = gorulunceDegisim(onceki, { calisanMi, bugun, bugunkuKez }, c);
   if (degisim !== null) await sorgular.durumYaz(db, id, degisim, { kisiId: null, an: b.sonAn, bugun });
   return true;
 }

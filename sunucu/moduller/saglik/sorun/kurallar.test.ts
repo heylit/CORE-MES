@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import pg from 'pg';
-import { mesgul } from '#cekirdek/hata.ts';
+import { mesgul, veritabaniYok } from '#cekirdek/hata.ts';
 import { takilmaSuphesi } from '#cekirdek/istek-izleme.ts';
 import { SORUN_DURUMLARI, SORUN_EYLEMLERI } from '#paylasilan/sorun-degerleri.ts';
 import type { SorunDurumu, SorunEylemi } from '#paylasilan/sorun-degerleri.ts';
 import {
-  SORUN_ISI, calisanSurumdenMi, commitListesiCoz, duzeltmeVarMi, ekranGorulmesi, eylemSonucu, gecerliEylemler, gorulunceDegisim, iletiKalibi, isGorulmesi, kapanmaGorulmesi,
+  SORUN_ISI, calisanSurumdenMi, commitListesiCoz, duzeltmeVarMi, ekranGorulmesi, eylemSonucu, gecerliEylemler, gorulunceDegisim, iletiKalibi, iletiTemizle, isGorulmesi, kapanmaGorulmesi,
   sunucuGorulmesi, takilmaGorulmesi, yiginIslevleri, yiginTemizle, yokEsigi,
 } from './kurallar.ts';
 import type { CalisanSurum, SorunDurumBilgisi } from './kurallar.ts';
@@ -106,10 +106,38 @@ describe('görülmenin metni', () => {
     assert.notEqual(s(new Error('x')).parmakIzi, s(new Error('x'), '/b').parmakIzi);
     assert.equal(s(mesgul()).parmakIzi, s(mesgul(), '/b').parmakIzi);
     assert.deepEqual([s(mesgul()).baslik, s(mesgul()).uc], ['Sunucu meşgul', null]);
-    const yok = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
-    assert.equal(s(yok).neden, 'vt-yok');
+    const yok = Object.assign(new pg.DatabaseError('terminating connection', 1, 'error'), { code: '57P01' });
+    assert.deepEqual([s(yok).neden, s(veritabaniYok()).neden], ['vt-yok', 'vt-yok']);
+    const baska = Object.assign(new Error('connect ECONNREFUSED 10.1.2.3:19000'), { code: 'ECONNREFUSED' });
+    const is = isGorulmesi({ ad: 'smartes-okuma-kalite', hata: baska }, AN);
+    assert.deepEqual([is?.tur, is?.neden, s(baska).neden], ['is', 'is-dustu', 'beklenmeyen'], 'başka hizmetin ağ hatası veritabanı kesintisi sayılmaz');
     assert.equal(isGorulmesi({ ad: 'logo-esitle', hata: yok }, AN)?.parmakIzi, s(yok).parmakIzi, 'veritabanı yokken düşen iş ayrı sorun açmaz');
     assert.equal(s('düz metin').ileti, 'Hata: Hata nesnesi olmayan bir değer fırlatıldı');
+  });
+
+  test('ileti ve yığın: adres, sorgu ve yoldaki kimlik girmez; kod yeri ve düz söz kalır', () => {
+    const beklenen: Record<string, string> = {
+      'connect ECONNREFUSED 10.1.2.3:19000': 'connect ECONNREFUSED [adres]',
+      'connect ECONNREFUSED ::1:5432': 'connect ECONNREFUSED [adres]',
+      'getaddrinfo ENOTFOUND smartes.ornek.local': 'getaddrinfo ENOTFOUND [adres]',
+      'http://10.0.0.5/siparisler/123': '/siparisler/:id',
+      'http://10.1.2.3:8080/a?b=ORN': '/a',
+      'http://10.1.2.3?b=ORN': '[adres]',
+      'GET /siparisler/123?ara=ORN 500': 'GET /siparisler/:id 500',
+      '/a/3f2504e0-4f89-41d3-9a0c-0305e82c3301/b': '/a/:id/b',
+      'sunucu 192.168.1.20 yok': 'sunucu [adres] yok',
+      'fe80::1ff:fe23:4567:890a yok': '[adres] yok',
+      'a@b.example yok': '[adres] yok',
+      'TypeError: x is not a function (12:30:45)': 'TypeError: x is not a function (12:30:45)',
+      'sürüm 2026.12.25-1, 3/4 oldu mu?': 'sürüm 2026.12.25-1, 3/4 oldu mu?',
+    };
+    for (const [ham, temiz] of Object.entries(beklenen)) {
+      assert.equal(iletiTemizle(ham), temiz);
+      assert.equal(yiginTemizle(ham), temiz);
+      const kayitlar = [ekranGorulmesi({ sayfa: '/siparisler', hata: ham, yigin: ham, surum: null }, 7, AN), sunucuGorulmesi({ hata: new Error(ham), yontem: 'GET', uc: '/x', kisiId: 7, istekKodu: null }, AN), isGorulmesi({ ad: 'is', hata: new Error(ham) }, AN)];
+      for (const g of kayitlar) assert.ok(g?.ileti?.includes(temiz) && (g.yigin ?? '').includes(temiz) && (ham === temiz || !JSON.stringify(g).includes(ham)), JSON.stringify(g));
+    }
+    assert.equal(yiginTemizle('at a (http://10.0.0.5:4101/assets/a.js?v=1:1:2)\n at b (file:///C:/k/sunucu/moduller/a.ts:12:3)'), 'at a (assets/a.js:1:2)\n at b (sunucu/moduller/a.ts:12:3)');
   });
 
   test('K19: veritabanı hatasının ayrıntı alanındaki değer alınmaz, kısıt adı alınır', () => {

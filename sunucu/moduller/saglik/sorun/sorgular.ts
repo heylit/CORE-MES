@@ -64,13 +64,14 @@ export async function sorunEkle(db: Db, g: Gorulme, o: GorulmeOzeti, surum: stri
 }
 
 // `surum` artmaz: sayaç yazımı, yöneticinin açık duran penceresini eskitmez.
-export async function sorunSay(db: Db, id: number, o: GorulmeOzeti, surum: string | null, bugun: string): Promise<void> {
+// `izlemeGunu`: çalışan sürümde görüldüyse o gün, izleme baştan sayılır. Eski sekmenin görülmesi (null) izlemeyi bozmaz.
+export async function sorunSay(db: Db, id: number, o: GorulmeOzeti, surum: string | null, izlemeGunu: string | null): Promise<void> {
   await db.sorgu(
     `UPDATE saglik_sorun SET kez = kez + $2, son_surum = CASE WHEN $4 >= son_an THEN $5 ELSE son_surum END,
             ilk_an = LEAST(ilk_an, $3), son_an = GREATEST(son_an, $4),
-            izlenen_gun = CASE WHEN durum = 'izleniyor' THEN 0 ELSE izlenen_gun END,
-            izlenen_son_gun = CASE WHEN durum = 'izleniyor' THEN $6::date ELSE izlenen_son_gun END
-      WHERE id = $1`, [id, o.kez, o.ilkAn, o.sonAn, surum, bugun],
+            izlenen_gun = CASE WHEN durum = 'izleniyor' AND $6::date IS NOT NULL THEN 0 ELSE izlenen_gun END,
+            izlenen_son_gun = CASE WHEN durum = 'izleniyor' AND $6::date IS NOT NULL THEN $6::date ELSE izlenen_son_gun END
+      WHERE id = $1`, [id, o.kez, o.ilkAn, o.sonAn, surum, izlemeGunu],
   );
 }
 
