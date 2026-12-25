@@ -3,7 +3,7 @@ import type { Gunluk } from '#cekirdek/gunluk.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
+import { IS_TURLERI, malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
   IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, type IsGelisIzi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimDustu, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, urunSevkiIsi, type IsKaynagi,
@@ -34,7 +34,8 @@ const OKUMA_SINIRI = 200;
 // 4643, 4690: malzemeId satırın kodunu, kalitesini ve ölçüsünü malzeme kartından bulmak içindir, istemciye gitmez.
 interface ProjeKaynagi { projeId?: number | null; emirId?: number | null; kabulSatirId?: number | null; opNo?: number | null; malzemeId?: number | null; parcaMiktari?: bigint }
 type KaynakIsi = IsSatiri & ProjeKaynagi & FasonEsi;
-type Okuyucu = (db: Db, k: Kullanici) => Promise<KaynakIsi[]>;
+// sinirAsildi: kaynakta okunabilenden çok iş varsa çağrılır; ekran eksiği söyler.
+type Okuyucu = (db: Db, k: Kullanici, sinirAsildi?: () => void) => Promise<KaynakIsi[]>;
 const adGelisi = (ad: string | null): IsGelisIzi[] => [{ tur: 'ad', ad }];
 // Rafa ve parça satırının anahtarı bakiyenin kimliğini taşır (`rafa:<bakiye>`, `parca:<bakiye>:<emir>`).
 const bakiyeGelisi = (s: IsSatiri): IsGelisIzi[] => [{ tur: 'bakiye', id: Number(s.anahtar.split(':')[1]) }];
@@ -91,19 +92,28 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   },
   // 4746: depoda sıradaki istasyon adımını bekleyen parça (fasondan dönen dahil).
   parca: async (db) => (await parcaIsleri(db)).map((s) => ({ ...s, gelis: bakiyeGelisi(s) })),
-  rafa: async (db) => (await rafaIsleri(db)).map((s) => ({ ...s, gelis: bakiyeGelisi(s) })),
-  istek: async (db, k) => {
+  rafa: async (db, _k, sinirAsildi) => (await rafaIsleri(db, sinirAsildi)).map((s) => ({ ...s, gelis: bakiyeGelisi(s) })),
+  istek: async (db, k, sinirAsildi) => {
     const l: KaynakIsi[] = [];
     for (const durum of ['acik', 'stok_yok'] as const) {
       const c = await malzemeIstekleriListesi(db, k, malzemeIstekleriSorgusu.parse({ durum, sayfaBoyu: OKUMA_SINIRI }));
+      if ((c.toplam ?? 0) > c.satirlar.length) sinirAsildi?.();
       l.push(...c.satirlar.filter(istekDepoIsiMi).map((i) => ({ ...istekIsi(i), emirId: i.uretimEmriId, malzemeId: i.malzemeId, gelis: adGelisi(i.kisiAd ?? i.istasyonAd) })));
     }
     return l;
   },
-  toplama: async (db, k) => (await toplamaListesi(db, k, toplamalarSorgusu.parse({ durum: 'topluyor', sayfaBoyu: OKUMA_SINIRI }))).satirlar.map((t) => ({ ...toplamaIsi(t), gelis: adGelisi(t.kisiAd) })),
+  toplama: async (db, k, sinirAsildi) => {
+    const c = await toplamaListesi(db, k, toplamalarSorgusu.parse({ durum: 'topluyor', sayfaBoyu: OKUMA_SINIRI }));
+    if ((c.toplam ?? 0) > c.satirlar.length) sinirAsildi?.();
+    return c.satirlar.map((t) => ({ ...toplamaIsi(t), gelis: adGelisi(t.kisiAd) }));
+  },
   // Gelenler yalnız yoldaki teslimdir (sorgu durum = 'yolda'); alınan teslim kaynakta düşer. 4656: kişinin kendi gönderdiği de.
   teslim: async (db, k) => (await yoldakiTeslimIsleri(db, k)).map((t) => ({ ...teslimIsi(t), emirId: t.uretimEmriId, malzemeId: t.malzemeId, gelis: adGelisi(t.gonderenAd) })),
-  sayim: async (db) => { const s = await sayimBekleyenler(db); return s.gozler.map((g) => ({ ...sayimIsi(g, s.gun), zaman: sayimDustu(g.sonSayim, s.gun) })); },
+  sayim: async (db, _k, sinirAsildi) => {
+    const s = await sayimBekleyenler(db, OKUMA_SINIRI + 1);
+    if (s.gozler.length > OKUMA_SINIRI) sinirAsildi?.();
+    return s.gozler.slice(0, OKUMA_SINIRI).map((g) => ({ ...sayimIsi(g, s.gun), zaman: sayimDustu(g.sonSayim, s.gun) }));
+  },
   'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map((f) => ({ ...sayimFarkiIsi(f), gelis: adGelisi(f.sayanAd) })),
   defter: async (db) => { const d = await defterFarklari(db); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },
   pano: async (db, k) => panoIsleri(await isKutusu(db, k.islemler, k.id)),
@@ -179,14 +189,16 @@ async function emirBaglari(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Pr
   }
 }
 
-export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, Okuyucu> = IS_OKUYUCULARI, gunluk?: Gunluk): Promise<IslerCevabi> {
+// gelisli: sayaç yalnız satır sayar, kimden ve ne zaman okunmaz (menü bu yolu sık yoklar).
+export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, Okuyucu> = IS_OKUYUCULARI, gunluk?: Gunluk, gelisli = true): Promise<IslerCevabi> {
   const parcalar: { satirlar: IsSatiri[] }[] = [];
   const kaynaklar: KaynakIsi[][] = [];
   const okunamayanlar: IsTuru[] = [];
+  const sinirAsan: IsTuru[] = [];
   for (const kaynak of Object.keys(okuyucular) as IsKaynagi[]) {
     if (!isKaynagiOkunurMu(kaynak, k.islemler)) continue;
     try {
-      kaynaklar.push(await okuyucular[kaynak](db, k));
+      kaynaklar.push(await okuyucular[kaynak](db, k, () => { sinirAsan.push(...IS_KAYNAK_TURLERI[kaynak]); }));
     } catch (hata) {
       gunluk?.uyar(`stok işleri: ${kaynak} okunamadı`, hata);
       okunamayanlar.push(...IS_KAYNAK_TURLERI[kaynak]);
@@ -198,18 +210,20 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, 
   for (const s of fasonSatirlariniBirlestir(rafaSatirlariniSadelestir(kaynaklar.flat()))) parcali[kaynagi.get(s.anahtar)!]!.push(s);
   // 4655 D5: emir satırı Depo işlerinde yoktur (Üretim emri işleri sayfasında); emre bağlı işler kendi satırında, düz listede.
   const duz = parcali.flat();
-  const gelisler = await gelisleriOku(db, duz, gunluk);
-  const projeli = (await projeleriYaz(db, duz, gunluk)).map((s, n) => ({ ...s, ...gelisler[n]! }));
+  const sade = await projeleriYaz(db, duz, gunluk);
+  // En son okunur: veritabanı hatası işlemi iptal eder, projeler ve emirler boş kalmasın.
+  const gelisler = gelisli ? await gelisleriOku(db, duz, gunluk) : null;
+  const projeli = gelisler === null ? sade : sade.map((s, n) => ({ ...s, ...gelisler[n]! }));
   let i = 0;
   for (const l of parcali) { parcalar.push({ satirlar: projeli.slice(i, i + l.length) }); i += l.length; }
-  return isleriBirlestir(parcalar, okunamayanlar, k.islemler);
+  return { ...isleriBirlestir(parcalar, okunamayanlar, k.islemler), sinirAsan: IS_TURLERI.filter((t) => sinirAsan.includes(t)) };
 }
 
 // Sayaç ucu: madde anahtarı -> sayı. Yetkisi olmayan maddenin sayısı null (kabuk göstermez); sayılamayan madde null.
 // 4670: İşler rozeti Bekleyen işler sekmesiyle aynı sayıdır: aynı liste ve aynı yetki süzgeci. Bir kaynak okunamazsa sayı uydurulmaz (null).
 // Malzemeler, Depo ve konumlar, Üretim lotları ve Üretim emri işleri sayaç taşımaz.
 export async function menuSayaclari(db: Db, k: Kullanici, gunluk?: Gunluk, okuyucular: Record<IsKaynagi, Okuyucu> = IS_OKUYUCULARI): Promise<IkinciMenuSayaclari> {
-  const c = k.islemler.includes('sayfa.stok') ? await isler(db, k, okuyucular, gunluk) : null;
+  const c = k.islemler.includes('sayfa.stok') ? await isler(db, k, okuyucular, gunluk, false) : null;
   const sayi = c === null || c.okunamayanlar.length > 0 ? null : c.satirlar.length;
   return { 'is-kutusu': sayi, 'uretim-emri-isleri': null, malzemeler: null, depo: null, 'uretim-lotlari': null };
 }

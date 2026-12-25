@@ -142,13 +142,14 @@ export const kabuldekiLotlar = (db: Db, sinir: number, depoIstasyonlari: readonl
     ORDER BY b.konuma_gelis DESC NULLS LAST, b.id DESC LIMIT $1`, [sinir, depoIstasyonlari]);
 // 5136: bakiyeyi bugünkü yerine getiren: teslimle geldiyse gönderen, yoksa geliş anındaki hareketi yazan (mal kabul eden, taşıyan).
 export const bakiyeGetirenleri = (db: Db, idler: readonly number[]): Promise<{ id: number; kisiId: number | null }[]> => db.sorgu(
-  `SELECT b.id::int AS id, COALESCE(t.kisi, h.kisi) AS "kisiId" FROM stok_bakiye b
-     LEFT JOIN LATERAL (SELECT x.gonderen_kisi_id AS kisi FROM stok_teslim x WHERE x.durum = 'teslim' AND x.hedef_konum_id = b.konum_id AND x.malzeme_id = b.malzeme_id
-                          AND x.parti_id IS NOT DISTINCT FROM b.parti_id AND x.statu_id IS NOT DISTINCT FROM b.statu_id AND x.kapanis = b.konuma_gelis ORDER BY x.id DESC LIMIT 1) t ON true
+  // Teslim tek geçişte birleşir: hedef ve kapanışa uyan dizin yok, satır başına arama teslim sayısıyla yavaşlar.
+  `WITH b AS (SELECT id, malzeme_id, konum_id, parti_id, statu_id, konuma_gelis FROM stok_bakiye WHERE id = ANY($1::bigint[])),
+     t AS (SELECT DISTINCT ON (b.id) b.id, x.gonderen_kisi_id AS kisi FROM b JOIN stok_teslim x ON x.hedef_konum_id = b.konum_id AND x.malzeme_id = b.malzeme_id AND x.kapanis = b.konuma_gelis
+             AND x.parti_id IS NOT DISTINCT FROM b.parti_id AND x.statu_id IS NOT DISTINCT FROM b.statu_id WHERE x.durum = 'teslim' ORDER BY b.id, x.id DESC)
+   SELECT b.id::int AS id, COALESCE(t.kisi, h.kisi) AS "kisiId" FROM b LEFT JOIN t ON t.id = b.id
      LEFT JOIN LATERAL (SELECT x.kisi_id AS kisi FROM stok_hareketi x WHERE x.hedef_konum_id = b.konum_id AND x.malzeme_id = b.malzeme_id
                           AND x.parti_id IS NOT DISTINCT FROM b.parti_id AND x.tur IN ('giris', 'transfer', 'sayim_fazla') AND x.zaman = b.konuma_gelis
-                          AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = x.id) ORDER BY x.id DESC LIMIT 1) h ON true
-    WHERE b.id = ANY($1::bigint[])`, [[...idler]]);
+                          AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = x.id) ORDER BY x.id DESC LIMIT 1) h ON true`, [[...idler]]);
 export const konumBakiyeleri = (db: Db, konumId: number): Promise<BakiyeHam[]> => db.sorgu(`${BAKIYE_SECIMI} WHERE b.konum_id = $1 ORDER BY b.ilk_giris, b.id`, [konumId]);
 export const malzemeBakiyeleri = (db: Db, malzemeId: number): Promise<BakiyeHam[]> =>
   db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 ORDER BY b.ilk_giris, b.id`, [malzemeId]);

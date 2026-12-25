@@ -315,7 +315,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     // Sıralama tarihe, değer süzgeci kişiye göredir.
     { anahtar: 'zaman', baslik: 'Tarih, kimden', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => gelisMetni(s), suzgecMetni: (s) => s.kimden ?? null,
       hucre: (s) => (gelisMetni(s) === null ? null : (
-        <span className="tc-stok-islenen-hucre">{s.zaman === null ? 'Tarihi yok' : <time dateTime={s.zaman}>{tarihSaatMetni(s.zaman)}</time>}{s.kimden && <small title={`Kimden: ${s.kimden}`}>{s.kimden}</small>}</span>
+        <span className="tc-stok-islenen-hucre">{s.zaman === null ? 'Tarihi yok' : <time dateTime={s.zaman}>{tarihSaatMetni(s.zaman)}</time>}{s.kimden ? <small title={`Kimden: ${s.kimden}`}>{s.kimden}</small> : s.zaman !== null && s.anahtar.startsWith('sayim:') && <small>Sayım süresi doldu</small>}</span>
       )) },
     // 4615: işin projesi (siparişin talebi ya da emri, emrin projesi); projesiz işte boş, listede projeli iş yoksa sütun çizilmez.
     // No'nun hemen yanında: 768'de ve 1280'in ilk ekranında görünsün diye.
@@ -358,16 +358,19 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
   ];
   const izgara = useIzgaraListesi<IsSatiri>({ anahtar: 'stok-depo-isleri', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI, ilkSiralama: SON_GELEN_ONCE,
     arama: { yerTutucu: 'No, emir, iş emri, malzeme adı ya da kodu, proje, konum' } });
-  // Kaynak başına satır sınırı aşılınca en eski işler listede yoktur; sessizce eksilmesin.
-  const fazlasi = IS_TURLERI.filter((t) => c.sayilar[t] > c.satirlar.filter((s) => s.tur === t).length);
+  // Satır sınırı aşılınca bazı işler listede yoktur; sessizce eksilmesin. Gerçek sayı bilinmiyorsa yalnız gösterilen yazılır.
+  const eksikler = IS_TURLERI.flatMap((t) => {
+    const n = c.satirlar.filter((s) => s.tur === t).length;
+    return c.sinirAsan?.includes(t) ? [`${TUR[t].ad} (${String(n)} iş gösteriliyor)`] : c.sayilar[t] > n ? [`${TUR[t].ad} (${String(c.sayilar[t])} işin ${String(n)} tanesi gösteriliyor)`] : [];
+  });
   const okunamadi = c.okunamayanlar.length > 0 && (
     <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Okunamadı: {c.okunamayanlar.map((t) => TUR[t].ad).join(', ')}. Diğer işler aşağıda.</p>
   );
   return (
     <>
       {okunamadi}
-      {fazlasi.length > 0 && (
-        <p className="tc-stok-bilgi">Listede yalnız son gelenler var: {fazlasi.map((t) => `${TUR[t].ad} ${String(c.satirlar.filter((s) => s.tur === t).length)}/${String(c.sayilar[t])}`).join(', ')}.</p>
+      {eksikler.length > 0 && (
+        <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">Liste doldu, bütün işler görünmüyor: {eksikler.join(', ')}. Bekleyenler bitince ötekiler gelir.</p>
       )}
       {emirId !== null && (
         <p className="tc-stok-bilgi" role="status">
