@@ -101,8 +101,9 @@ describe('5161, 5164 işin bekleyen kolu (gerçek PostgreSQL)', () => {
     await sorgu('UPDATE uretim_emri SET birlesme_op_no = $2 WHERE id = $1', [ilk.kol, kalite!.op]);
     await t.karar(iki, 'kabul');
     if (sonra === 'iş') { await t.basla(x.id); await assert.rejects(t.yolla((db) => emirBitir(db, t.kim('operator'), x.id)), /henüz gelmedi/); }
-    await karar(ilk, 'rework'); await kolBitir(ilk);
-    assert.equal((await emir(ilk.kol)).birlesme, 30);
+    await karar(ilk, 'rework');
+    assert.equal((await emir(ilk.kol)).birlesme, 30, 'karar verilince ya da adım biterken rota adımına alınır');
+    await kolBitir(ilk);
     if (sonra === 'iş') { await t.sayimYaz(x.id, 1); await t.bitir(x.id); } else await t.say(x.id, 2);
     await son(x, 2);
   });
@@ -162,8 +163,21 @@ describe('5161, 5164 işin bekleyen kolu (gerçek PostgreSQL)', () => {
     await assert.rejects(adimBasla(a, 200), /bölündüğü adımdan önceki adım bitmeden/);
     await t.say(x.id, 4, 0, 100);
     await adimBasla(a, 200);
-    // İki dalda ayrı kol varken üst işin hedefi iki daldan da düşülür; o fazlalık uyarısı bu testin konusu değildir.
-    t.uyarilar.length = 0;
+    assert.deepEqual(t.uyarilar, []);
+  });
+
+  test('önceki adımın kalitesi ya da rework\'ü açıkken kol başlamaz, tekrarı bitince başlar', async () => {
+    const x = await t.kur({ adet: 3, stok: '15' });
+    const kok = await t.hataliylaKolsuz(x.id, 3);
+    assert.equal(kok.kolAcildi, false);
+    const kol = await t.kolAyir(x.id, (await oplar(x.id)).indexOf(20) + 1, 1);
+    await assert.rejects(t.basla(kol), /bölündüğü adımdan önceki adım bitmeden/);
+    await karar(kok, 'rework');
+    await assert.rejects(t.basla(kol), /bölündüğü adımdan önceki adım bitmeden/);
+    await t.say(x.id, 3); await t.say(x.id, 3);
+    await t.say(kol, 1); await t.say(x.id, 2);
+    await t.say(x.id, 3);
+    await son(x, 3);
   });
 
   test('ek adım konunca ve çıkarılınca bütün kolların bölünme yeri kendi adımında kalır', async () => {
