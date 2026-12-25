@@ -76,3 +76,4 @@
 | EM-52 (4871): hatalı parçada karardan, kalite durumu etiketinde durum değişiminden önceki basım "az önce basıldı" sayılmaz; sonraki sorulur | `etiket-merkezi.test.ts` EM-U21, EM-U23 |
 | EM-53 (4871): üretim etiketinin kodu malzeme kodunu değil emrin o malzemedeki üretim etiketlerini bulur; emri göremeyen bulamaz | `dar-basma.test.ts` 4652 D2 |
 | 4891 a: okuması olmayan operatör hatalı parça etiketini basar, indirir, yazdırır; listeden düşüremez, Etiket Merkezi okumaları kapalı kalır | `kurallar.test.ts` 4404 k6, `dar-basma.test.ts` 4891 a |
+| 5047 Yazıcı listesinde son düzenleyen yazıcının satırından, açan değişiklik defterinden (hiç düzenlenmemişse satırdan); yazıcının adresi deftere yazılmaz | `etiket-merkezi.test.ts` `5047: ...`; istemci `EtiketMerkezi.test.tsx` `5047: ...` |

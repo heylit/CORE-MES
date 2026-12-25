@@ -9,6 +9,7 @@ import { denetimEtiketleri as formlar } from '../moduller/formlar/disari.ts';
 import { denetimEtiketleri as durusNedenleri } from '../moduller/durus-nedenleri/disari.ts';
 import { denetimEtiketleri as idariIsler } from '../moduller/idari-isler/disari.ts';
 import { denetimEtiketleri as kalibrasyon } from '../moduller/kalibrasyon/disari.ts';
+import { denetimEtiketleri as etiketMerkezi } from '../moduller/etiket-merkezi/disari.ts';
 import { denetimEtiketleri as sevkiyat } from '../moduller/sevkiyat/disari.ts';
 import { denetimEtiketleri as istasyonlar } from '../moduller/istasyonlar/disari.ts';
 import { denetimEtiketleri as kisiler, kisiAdlari } from '../moduller/kisiler/disari.ts';
@@ -101,6 +102,7 @@ export function denetimBaglari(): Bag[] {
     b('ölçü aleti', yer('sayi', 'olcu_aleti.id'), sayili(kalibrasyon.aletEtiketleri, (id) => `/kalibrasyon?alet=${String(id)}`)),
     b('alet türü', yer('sayi', 'olcu_aleti_turu.id'), sayili(kalibrasyon.aletTuruEtiketleri, sabit('/kalibrasyon/turler'))),
     b('duruş nedeni', yer('sayi', 'durus_nedeni.id'), sayili(durusNedenleri.durusNedeniEtiketleri, sabit('/durus-nedenleri'))),
+    b('etiket yazıcısı', yer('sayi', 'etiket_merkezi_yazici.id'), sayili(etiketMerkezi.yaziciEtiketleri, sabit('/etiket-merkezi/yazicilar'))),
     b('sevkiyat noktası', yer('sayi', 'sevkiyat_noktasi.id'), sayili(sevkiyat.noktaEtiketleri, sabit('/sevkiyat/noktalar'))),
     b('sevkiyat aracı', yer('sayi', 'sevkiyat_araci.id'), sayili(sevkiyat.aracEtiketleri, sabit('/sevkiyat/araclar'))),
     b('araç', yer('sayi', 'idari_isler_arac.id'), sayili(idariIsler.aracEtiketleri, sabit('/idari-isler/filo'))),

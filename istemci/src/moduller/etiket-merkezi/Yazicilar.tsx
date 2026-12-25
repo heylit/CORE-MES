@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { TUR_TASARIMLARI } from '#paylasilan/etiket-sabitleri.ts';
 import type { BaglantiTuru, SablonlarCevabi, Yazici, YaziciDili, YazicilarCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import { AcilirBolum, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Tablo, kayitIziSutunu, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { hataIletisi, api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -81,6 +81,7 @@ export function Yazicilar() {
     { anahtar: 'baglanti', baslik: 'Bağlantı', hucre: (y) => (y.baglanti === 'ag' ? 'Ağ' : usbAcik ? 'Dosya · USB ile basar' : 'Dosya') },
     { anahtar: 'adres', baslik: 'Adres', mono: true, kirilmaz: true, hucre: (y) => y.adres ?? '-' },
     { anahtar: 'aktif', baslik: 'Durum', hucre: (y) => <Rozet ton={y.aktif ? 'tamam' : 'pasif'}>{y.aktif ? 'Kullanımda' : 'Kapalı'}</Rozet> },
+    kayitIziSutunu((y) => y.iz),
     {
       anahtar: 'islem', baslik: '', csv: () => '',
       hucre: (y: Yazici) => (

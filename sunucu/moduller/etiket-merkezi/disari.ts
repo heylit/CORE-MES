@@ -15,3 +15,4 @@ export { kartiBasilmisLotlar } from './servis.ts';
 // 4711: hazırlık listesindeki "Kart basıldı" ve "Kartı bas"; üretim emirleri kablolamayla bağlar.
 export { emirlerinMalzemeKartlari } from './servis.ts';
 export type { GkkOzetiCozucusu } from './servis.ts';
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

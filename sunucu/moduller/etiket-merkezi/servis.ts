@@ -10,7 +10,8 @@ import {
   type OnizlemeOgesi, type OzelOlcu, type OzelOlcuBilgisi, type Sablon, type SablonListesiOgesi, type SablonlarCevabi, type Yazici, type YaziciAcGovdesi, type YaziciGuncelleGovdesi, type YazicilarCevabi,
 } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { defterIzleri } from '../denetim/disari.ts';
+import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
 import { bolumAdlari, gozler, raflar } from '../atolye/disari.ts';
 import { malzemeOzellikleri, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
@@ -25,7 +26,7 @@ import {
 } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
-  atlamaEkle, azOnceBasilanlar, basimZamanlari, baskiEkle, dusumBaskisiOku, dusumEkle, varsayilanSablonEkle, varsayilanSablonlariOku, etiketTurleriOku, sablonOlculeriOku, sablonOlcusuEkle, sonAtlamalar, sonBaskilar, sonBasimlar, yaziciEkle, yaziciGuncelle, yaziciOku, yaziciVarMi, yazicilariOku, type YaziciYazimi,
+  atlamaEkle, azOnceBasilanlar, basimZamanlari, baskiEkle, dusumBaskisiOku, dusumEkle, varsayilanSablonEkle, varsayilanSablonlariOku, etiketTurleriOku, sablonOlculeriOku, sablonOlcusuEkle, sonAtlamalar, sonBaskilar, sonBasimlar, yaziciEkle, yaziciGuncelle, yaziciOku, yaziciVarMi, yaziciYazanlari, yazicilariOku, type YaziciYazimi,
 } from './sorgular.ts';
 import { KOMUT_URETICILERI, pplbDenemesi, zplDenemesi } from './yazici-dili.ts';
 
@@ -391,8 +392,22 @@ async function dogrudanBaski(db: Db): Promise<DogrudanBaski> {
   return dogrudanBaskiDurumu(await sistemAyariOku(db, 'etiket-merkezi.dogrudan-baski'), araliklar());
 }
 
+// Düzenleyen yazıcının kendi satırındadır, açan değişiklik defterinde; deftere bağlanmadan önce düzenlenmiş yazıcıda açan bilinmez.
+async function izliYazicilar(db: Db): Promise<Yazici[]> {
+  const liste = await yazicilariOku(db);
+  const yazanlar = new Map((await yaziciYazanlari(db)).map((y) => [y.id, y]));
+  const defter = await defterIzleri(db, 'etiket_merkezi_yazici', liste.map((y) => ({ id: y.id })));
+  return izleriEkle(db, liste, liste.map((y, i) => {
+    const yazan = yazanlar.get(y.id);
+    const { kisiId = null, zaman = null } = yazan ?? {};
+    return y.surum === 1
+      ? { id: y.id, acanId: kisiId, acilis: zaman, duzenleyenId: null, duzenleme: null }
+      : { id: y.id, acanId: defter[i]!.acanId, acilis: defter[i]!.acilis, duzenleyenId: kisiId, duzenleme: zaman };
+  }));
+}
+
 export async function yazicilar(db: Db): Promise<YazicilarCevabi> {
-  return { yazicilar: await yazicilariOku(db), dogrudanBaski: await dogrudanBaski(db), usbBaski: await sistemAyariOku(db, 'etiket-merkezi.usb-baski') };
+  return { yazicilar: await izliYazicilar(db), dogrudanBaski: await dogrudanBaski(db), usbBaski: await sistemAyariOku(db, 'etiket-merkezi.usb-baski') };
 }
 
 function yaziciYazimi(g: YaziciAcGovdesi): YaziciYazimi {
