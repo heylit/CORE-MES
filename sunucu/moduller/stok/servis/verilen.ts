@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinBirlesmisKollari, emirlerinMalzemeIhtiyaci } from '../../uretim-emirleri/disari.ts';
-import { EMIR_BITTI_NEDENI, binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
+import { BITIS_GERI_ALINDI_NEDENI, BOSTA_KALMADI_NEDENI, EMIR_BITTI_NEDENI, binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { acikAdimIhtiyaci, agactaVerilen, kapananIhtiyac, type AgacUyesi } from '../verilen-kurallar.ts';
 
@@ -73,7 +73,7 @@ async function verilenHesabi(db: Db, emirIdler: readonly number[]): Promise<{ ve
   topla('elde', await sorgular.emirlerinZincirdekiMiktari(db, idler));
   // Yeniden açılan işin bırakılanı yine gerekir; kapanmış ya da katılmış işinki gerekmez.
   const durumlar = await emirDurumlari(db, idler);
-  topla('birakilan', (await sorgular.emirlerinKapanistaBirakilani(db, idler, EMIR_BITTI_NEDENI)).filter((x) => durumlar.get(x.emirId) === 'bitti' || hedef.has(x.emirId)));
+  topla('birakilan', (await sorgular.emirlerinKapanistaBirakilani(db, idler, { bitti: EMIR_BITTI_NEDENI, geri: BITIS_GERI_ALINDI_NEDENI, kalmadi: BOSTA_KALMADI_NEDENI })).filter((x) => durumlar.get(x.emirId) === 'bitti' || hedef.has(x.emirId)));
 
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, idler);
   // İşlenmiş hâle geçiş hareketi iş emrini taşımaz: malzemeyi isteyen ilk adımındır.
