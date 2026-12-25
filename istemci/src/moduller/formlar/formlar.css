@@ -181,7 +181,10 @@
 .tc-frm-belge { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); align-items: start; }
 .tc-frm-belge > * { min-inline-size: 0; }
 @media (min-width: 1100px) { .tc-frm-belge { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); } }
-.tc-frm-liste-dugme[aria-pressed='true'] { background: var(--secili-zemin); color: var(--secili-yazi); }
+.tc-frm-belge .tc-frm-liste-dugme { padding-inline: var(--b-3); }
+/* Koyu seçim zemini satırdaki rozeti ve tarihi okunmaz yapar; seçili sürüm açık zemin ve kenar çizgisiyle ayrılır. */
+.tc-frm-liste-dugme[aria-pressed='true'] { background: var(--panel2); box-shadow: inset var(--cizgi-kalin) 0 0 var(--secili-zemin); }
+.tc-frm-kontrol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); padding-block: var(--b-3); }
 .tc-frm-belge-not { flex: 1 1 100%; font-size: var(--yazi-s); font-weight: 400; overflow-wrap: anywhere; }
 
 /* 4102: bölüm listesi */
