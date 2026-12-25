@@ -643,6 +643,8 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
     const kaynak = onceki?.istasyonId == null ? null : await sorgular.istasyonKonumu(db, onceki.istasyonId);
     const hedef = await firmaKonumuBul(db, h.firmaId, 'yolda');
     if (b.yari !== null) await gidisOncesi(db, olay, h, [b.yari]);
+    // Müşteri sevki aynı satırları kimlik sırasıyla kilitler (fasonPayiyla); parça birkaç yerden alınırken ters sırada beklenmesin.
+    await sorgular.parcaSatirlariniKilitle(db, [b.yari ?? { malzemeId, statuId: null }], null);
     olay.tasinamayan = await parcayiGonder(db, olay, { h, malzemeId, yari: b.yari, kaynak, hedef, aciklama });
     return;
   }
@@ -1227,7 +1229,7 @@ async function sevkTasi(db: Db, kisiId: number, s: UrunSevkSatiri, malzemeId: nu
   if (istenen <= 0n) return { red: 0n, eksi: 0n };
   const yolda = adim === 'teslim' && s.firmaId !== null ? await firmaKonumuBul(db, s.firmaId, 'yolda') : null;
   const bakiyeler = yolda === null
-    ? await fasonPayiyla(db, malzemeId, () => sorgular.emrinSevkBakiyeleri(db, malzemeId, s.uretimEmriId))
+    ? await fasonPayiyla(db, malzemeId, istenen, () => sorgular.emrinSevkBakiyeleri(db, malzemeId, s.uretimEmriId))
     : (await sorgular.istasyondakiEmirBakiyeleri(db, yolda, malzemeId, s.uretimEmriId)).map((b) => ({ ...b, konumId: yolda, konumTuru: 'yolda' as const }));
   const r = sevkKaynaklariSec(bakiyeler, istenen, await acikNcrPartileri(db, bakiyeler));
   sevkEksiginiYukle(`Emir ${emirNo}`, istenen, r);
@@ -1382,7 +1384,7 @@ async function urunDepoCikisi(db: Db, kisiId: number, k: DepoKalemi, yazilan?: n
   if (!o || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) return izlenmeyen;
   const yolda = k.firmaId === null ? null : await firmaKonumuBul(db, k.firmaId, 'yolda');
   const yoldakiler = yolda === null ? [] : (await sorgular.istasyondakiEmirBakiyeleri(db, yolda, malzemeId, emir.id)).map((b) => ({ ...b, konumId: yolda, konumTuru: 'yolda' as const }));
-  const bakiyeler = [...yoldakiler, ...await fasonPayiyla(db, malzemeId, () => sorgular.emrinSevkBakiyeleri(db, malzemeId, emir.id))];
+  const bakiyeler = [...yoldakiler, ...await fasonPayiyla(db, malzemeId, k.adet === null ? null : sevkAdediBinde(k.adet), () => sorgular.emrinSevkBakiyeleri(db, malzemeId, emir.id))];
   // Bitmemiş emrin erken çıkışında adet henüz yoktur: sevk edilebilir olanın hepsi çıkar.
   const ncr = await acikNcrPartileri(db, bakiyeler);
   const gidecek = k.adet !== null ? sevkAdediBinde(k.adet) : k.erken ? sevkKaynaklariSec(bakiyeler, 1n << 62n, ncr).secim.reduce((t, b) => t + b.alinan, 0n) : null;
@@ -1444,7 +1446,7 @@ async function siparisDepoCikisi(db: Db, kisiId: number, k: DepoKalemi, yazilan?
   const istenen = yazilanBinde ?? (k.adet === null ? null : sevkAdediBinde(k.adet));
   if (istenen === null) throw gecersiz(`${etiket}: sevk adedi bilinmiyor; stok yazılamaz.`);
   if (istenen === 0n) throw cakisma(`${etiket}: sevk adedi sıfır.`);
-  const hepsi = await fasonPayiyla(db, malzemeId, () => sorgular.malzemeninSevkBakiyeleri(db, malzemeId));
+  const hepsi = await fasonPayiyla(db, malzemeId, istenen, () => sorgular.malzemeninSevkBakiyeleri(db, malzemeId));
   const bekleyen = await acikUrunSevkliEmirler(db, hepsi.flatMap((b) => (b.uretimEmriId === null ? [] : [b.uretimEmriId])));
   const bakiyeler = hepsi.filter((b) => b.uretimEmriId === null || !bekleyen.has(b.uretimEmriId));
   const r = sevkKaynaklariSec(bakiyeler, istenen, await acikNcrPartileri(db, bakiyeler));

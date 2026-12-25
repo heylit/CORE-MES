@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bolunmeAilesi, emirYoluEmirleri, fasonGonderimleri, fasonIsEmirleri, type EmirYoluAdimi, type EmirYoluEmri } from '../../uretim-emirleri/disari.ts';
-import { adetMiktari, binde, fasonaAyir, type SevkBakiyesi, URUN_SEVKI } from '../kurallar.ts';
+import { bolunmeAilesi, emirYoluEmirleri, fasonGonderimleri, fasonIsEmirleri, type EmirYoluEmri } from '../../uretim-emirleri/disari.ts';
+import { adetMiktari, binde, fasonaAyir, sevkKaynaklariSec, type SevkBakiyesi, URUN_SEVKI } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
 import { fasonPartiEmirleri } from './fason-payi.ts';
@@ -8,11 +8,13 @@ import { depoIstasyonlari } from './rafa.ts';
 import { adimRotaYerleri, birakilanYerler } from './rota-yeri.ts';
 
 // 5031: müşteri sevkinin satırlarından açık fason adımlarının gidecek parçası ayrılır; sevk o kısmı almaz. Pay satırlar kilitlendikten sonra
-// yeniden okunur: aynı anda çıkan öteki sevk ya da gönderim ayrılmamış kalanı bitirmiş olabilir.
+// yeniden okunur: aynı anda çıkan öteki sevk ya da gönderim ayrılmamış kalanı bitirmiş olabilir. İstenen yetmiyorsa pay görünmese de kilitlenir:
+// eksik, o anda sayılan ve fasona gidecek parçaya yüklenmesin.
 type EmirliSatir = SevkBakiyesi & { uretimEmriId: number | null };
-export async function fasonPayiyla<T extends EmirliSatir>(db: Db, malzemeId: number, oku: () => Promise<T[]>): Promise<T[]> {
+export async function fasonPayiyla<T extends EmirliSatir>(db: Db, malzemeId: number, istenen: bigint | null, oku: () => Promise<T[]>): Promise<T[]> {
   const ilk = await paylariYaz(db, malzemeId, await oku());
-  if (!ilk.some((b) => b.fasonaAyrilan !== undefined)) return ilk;
+  const yeter = istenen === null || sevkKaynaklariSec(ilk, istenen).eksik === 0n;
+  if (yeter && !ilk.some((b) => b.fasonaAyrilan !== undefined)) return ilk;
   const haller = [...new Set(ilk.map((b) => b.statuId))].map((statuId) => ({ malzemeId, statuId }));
   await sorgular.parcaSatirlariniKilitle(db, haller, null);
   return paylariYaz(db, malzemeId, await oku());
@@ -58,9 +60,7 @@ async function fasonaAyrilanlar(db: Db, malzemeId: number, emirIdler: readonly n
           ...b, kendi: b.uretimEmriId === f.uretimEmriId, serbest: binde(b.miktar) - binde(b.ayrilan) - (paylar.get(anahtar(b)) ?? 0n),
           sira: onceki.has(b.konumId) ? 0 as const : b.konumTuru === 'sevkiyat' ? 1 as const : b.depoda || !sonHal ? 2 as const : null,
         }));
-      // Kabuldeki parça fasondan dönmüş ara parça da olabilir; bitmiş sayılması için son adımın fason olması gerekir.
-      const kabulBiter = sonAdim(isler.find((e) => e.id === f.uretimEmriId))?.fason === true;
-      for (const { satir, miktar } of fasonaAyir(satirlar.filter((s) => s.sira !== null || (s.konumTuru !== 'karantina' && (kabulBiter || s.konumTuru !== 'kabul'))), gidecek, biten)) {
+      for (const { satir, miktar } of fasonaAyir(satirlar, gidecek, biten)) {
         paylar.set(anahtar(satir), (paylar.get(anahtar(satir)) ?? 0n) + miktar);
       }
     }
@@ -68,10 +68,9 @@ async function fasonaAyrilanlar(db: Db, malzemeId: number, emirIdler: readonly n
   return paylar;
 }
 
-const sonAdim = (e: EmirYoluEmri | undefined): EmirYoluAdimi | undefined => e?.adimlar.at(-1);
-// Son adımı geçmiş, müşteriye çıkmamış ürün (binde).
+// Son adımı geçmiş, stoktan çıkmamış ürün (binde).
 async function bitenKalan(db: Db, malzemeId: number, isler: readonly EmirYoluEmri[]): Promise<bigint> {
-  const adet = isler.reduce((t, e) => { const a = sonAdim(e); return t + (a === undefined ? 0 : a.fason ? a.donenSaglam : a.saglam ?? 0); }, 0);
-  const kalan = BigInt(adet) * 1000n - binde(await sorgular.emirlerinSevkEdileni(db, malzemeId, isler.map((e) => e.id), URUN_SEVKI));
+  const adet = isler.reduce((t, e) => { const a = e.adimlar.at(-1); return t + (a === undefined ? 0 : a.fason ? a.donenSaglam : a.saglam ?? 0); }, 0);
+  const kalan = BigInt(adet) * 1000n - binde(await sorgular.emirlerdenCikan(db, malzemeId, isler.map((e) => e.id), URUN_SEVKI));
   return kalan > 0n ? kalan : 0n;
 }
