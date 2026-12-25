@@ -1,8 +1,9 @@
-import { gonderimUyarisi, istasyonsuzMu, rotaEksigi } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
+import { gonderimUyarisi, istasyonsuzMu, rotaEksigi, type PlanliPaket } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import type { Plant } from '../cekirdek/tipler.ts';
 import { kmDolduruldu, kmDoldurulabilir, kmPlanBagsiz } from './km-cizim.ts';
 import { cizimBekliyor } from './malzeme-cizimi.ts';
 import { type GondermeEtkileri, asilacakEksikler, calisiyorMu, durdurulanMaddeler, gerekceGecerli, gonderilemezMetni, uyarilacakMaddeler, isTuru, kmBagsizUyarisiGerekir, paketDenetimi, planYokUyarisiGerekir } from './kurallar.ts';
+import { bolunmusMu } from '../../../../../../arkon/web/src/data/parca.ts';
 import type { Pkg, Result } from './tipler.ts';
 
 // 3362-1: takip tablosundan toplu terminale gönderme. Her paket tek paketteki "Terminale gönder" kapılarından aynı sırayla geçer
@@ -216,6 +217,14 @@ export function isListesiOku(deger: string | null): number[] | null {
 export const topluIslemOku = (deger: string | null): TopluIslem | null => TOPLU_ISLEMLER.find((x) => x === deger) ?? null;
 
 const isinPaketleri = (paketler: readonly Pkg[], isler: readonly number[]): Pkg[] => { const k = new Set<unknown>(isler); return paketler.filter((p) => k.has(p.tmi?.isEmriId)); };
+// Adresteki iş bölünmüşse parçalarının paketleri. Bölmesi kaldırılmış açık işin eski parçaları gelmez; bitmiş işte plan yoktur, parçalar kayıttan okunur.
+export function isinParcalari(paketler: readonly Pkg[], kimlik: string): Pkg[] {
+  const kok = /^(tmi-ie-\d+)(?:-p\d+)?$/.exec(kimlik)?.[1];
+  const butun = paketler.find((p) => p.id === kok);
+  if (kok === undefined || (butun !== undefined && !bolunmusMu(butun) && (butun as PlanliPaket).tmi?.bitti !== true)) return [];
+  const no = (p: Pkg): number => Number(/-p(\d+)$/.exec(p.id)?.[1]);
+  return paketler.filter((p) => p.id.startsWith(`${kok}-p`) && Number.isInteger(no(p))).sort((a, b) => no(a) - no(b));
+}
 export const islerinGonderilecekleri = (paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>>, isler: readonly number[]): Pkg[] =>
   isinPaketleri(paketler, isler).filter((p) => topluGonderilebilir(p, sonuclar[p.id]));
 export const TOPLU_UYAN: Readonly<Record<TopluIslem, (p: Pkg) => boolean>> = { benzer: (p) => p.status === 'draft', km: kmDoldurulabilir, 'km-yenile': (p) => p.status === 'draft' && kmPlanBagsiz(p) };

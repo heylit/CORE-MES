@@ -321,7 +321,9 @@
 .tc-ay2-ust-satir { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-ay2-kalanlar { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
 .tc-ay2-kalanlar small { color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
-.tc-ay2-kalanlar > li > a { display: flex; align-items: center; min-block-size: var(--dokunma); }
+.tc-ay2-parcalar { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 7)), 1fr)); }
+.tc-ay2-kalanlar > li > a { text-decoration: underline; text-underline-offset: var(--b-1); }
+.tc-ay2-kalanlar > li > :is(a, b) { display: flex; align-items: center; min-block-size: var(--dokunma); }
 /* Dokunmatik tablette araçlar ölçekle büyür (arkon-yeni.css); arama yanlarında ezilmesin diye kendi satırına geçer. */
 .tc-ay2-rev { margin-inline-start: var(--b-2); padding: 0 var(--b-1); border-radius: var(--yari-1); background: var(--panel2); font-size: var(--yazi-xs); font-weight: 800; }
 .tc-ay2-duzen { display: grid; gap: var(--b-3); min-width: 0; }

@@ -455,6 +455,42 @@ describe('Üretim tablosu (4714)', () => {
     expect(within(screen.getByRole('toolbar', { name: 'Seçilen işler' })).getByRole('status').textContent).toBe('2 iş seçili');
   }, 30000);
 
+  it.each(['çubuk', 'satır'])('4714: %s ile gönderilen iş gitmezse paketi açılır; "Üretim tablosu" arama ve seçimiyle aynı tabloya döner', async (yol) => {
+    const kayit = paket('tmi-ie-14', 'draft');
+    const gitmez = { ...kayit, govde: { ...kayit.govde, no: 'ORN-UE-3', from: 'tmi', malzemeNo: 7, kmResim: { id: 9, surum: 1 }, malzemeCizimleri: [{ belgeId: 41, ad: 'ORN resim', tip: 'pdf' }], steps: [{ id: 's1', t: 'Bağla', d: '', r: false }], tmi: { emirId: 3, isEmriId: 14, opNo: 10 } } };
+    const { b, tablo } = await ac(secimli(), HAZIRLIK, { belgeler: { ...BELGELER, pkgs: [gitmez], results: [] } });
+    fireEvent.change(within(b).getByRole('searchbox'), { target: { value: 'ORN-UE-3' } });
+    if (yol === 'satır') fireEvent.click(within(tablo).getByRole('button', { name: 'Gönder: ORN-UE-3 OP 10' }));
+    else {
+      const cubuk = await secimAc(b);
+      fireEvent.click(sec(tablo, 'Seç: ORN-UE-3 OP 10')[0]!);
+      fireEvent.click(within(cubuk).getByRole('button', { name: '1 işi gönder' }));
+    }
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' }, { timeout: 15000 });
+    for (const k of within(p).queryAllByRole<HTMLInputElement>('checkbox')) if (!k.checked) fireEvent.click(k);
+    fireEvent.click(within(p).getByRole('button', { name: '1 işi gönder' }));
+    expect(await screen.findByRole('heading', { level: 1, name: /ORN-UE-3/ }, { timeout: 15000 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Üretim tablosu' }));
+    await screen.findByRole('table', { name: 'Üretim' }, { timeout: 15000 });
+    expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('ORN-UE-3');
+    if (yol === 'çubuk') expect(within(screen.getByRole('toolbar', { name: 'Seçilen işler' })).getByRole('status').textContent).toBe('1 iş seçili');
+  }, 40000);
+
+  it('4714: açık resim notu yalnız varsa sütun açar ve paketi çizim sekmesinde açar; planda olmayan bekleyen iş söylenir', async () => {
+    const c = secimli();
+    expect(basliklar((await ac(c, HAZIRLIK)).tablo)).not.toContain('Resim notu');
+    cleanup();
+    const notlu = { ...c, hazirlik: { isler: c.hazirlik!.isler.map((h) => (h.isEmriId === 13 ? { ...h, acikNot: 2 } : { ...h, planlanmadi: true })) } };
+    const { tablo } = await ac(notlu, HAZIRLIK.replace('makine', 'emir'));
+    expect(basliklar(tablo)).toContain('Resim notu');
+    // 11 çalışıyor: başlamış işte plan uyarısı yazmaz.
+    expect(within(tablo).getAllByText('Planlanmadı')).toHaveLength(2);
+    const dugme = within(tablo).getAllByRole('button', { name: /açık operatör notu, paketi aç/ });
+    expect(dugme.map((x) => x.textContent)).toEqual(['2 açık']);
+    fireEvent.click(dugme[0]!);
+    await waitFor(() => expect(`${screen.getByTestId('adres').textContent ?? ''}${screen.getByTestId('adres-sorgu').textContent ?? ''}`).toBe('/arkon/hazirlik/tmi-ie-13?sekme=docs'));
+  }, 30000);
+
   it('4714: birden çok iş birlikte geri çekilir, bitince seçim kapanır', async () => {
     const c = secimli();
     const terminalde = { ...c, isler: c.isler.map((i) => (i.isEmriId === 14 ? { ...i, durum: 'bekliyor' as const } : i)), hazirlik: { isler: c.hazirlik!.isler.map((h) => (h.isEmriId === 14 ? { ...h, paket: 'published' as const } : h)) } };

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import type { UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
-import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Dugme, Ilerleme, Rozet, Simge, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
@@ -8,6 +7,7 @@ import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
 import { sureMetni } from '../../../../../../arkon/web/src/data/anomali.ts';
 import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
 import { CIZIMSIZ_GITTI, IS_DURUMU_ADI, type IsDurumu } from '../hazirlik/kurallar.ts';
+import { maddeSekmesi, type PaketSekmesi } from '../hazirlik/HazirlikOzeti.ts';
 import { KAYNAK_BEKLIYOR } from '../hazirlik/toplu.ts';
 import { bolunmezSure, dikkatAcikMi, dikkatKapali, dikkatMetni, EYLEM_ADI, gecenSure, hazirlikMetni, isinDurumu, oranDisi, planliDurusu, sapmaMetni, satirEylemi, ustBilgisi, yapilanDegeri, yapilanYok, yuzde, type Bakis, type Eylem, type EylemYetkisi, type Gun, type HedefSayisi, type Kutu, type Satir, type Ton, type Ust, type YerBilgisi } from './kurallar.ts';
 
@@ -18,7 +18,7 @@ export const KUME_ADI: Readonly<Record<Kume, string>> = { ozet: 'Özet', plan: '
 const KUME: Readonly<Record<Exclude<Kume, 'hepsi'>, readonly string[]>> = {
   ozet: ['ad', 'durum', 'dikkat', 'parca', 'hedef', 'yapilan', 'fark', 'hazirlik', 'islem'],
   plan: ['ad', 'durum', 'acil', 'parcaNo', 'parca', 'op', 'istasyon', 'kisi', 'baslar', 'biter', 'termin', 'adet', 'hatali', 'vardiya', 'durus', 'islem'],
-  hazirlik: ['ad', 'durum', 'isDurumu', 'madde', 'kontrolPlani', 'ilkParca', 'paket', 'islem'],
+  hazirlik: ['ad', 'durum', 'isDurumu', 'acikNot', 'madde', 'kontrolPlani', 'ilkParca', 'paket', 'islem'],
   sapma: ['ad', 'durum', 'sure', 'neden', 'hedef', 'yapilan', 'fark', 'bugunHatali', 'oee', 'sapma', 'olay', 'islem'],
   bakim: ['ad', 'durum', 'sure', 'neden', 'cagri', 'ariza', 'bakim', 'durus', 'oee', 'islem'],
 };
@@ -61,8 +61,8 @@ export const hedefNotu = (h: HedefSayisi): string | null => (h.kesin !== null &&
 export const vardiyaMetni = (k: Ust['kaynak']): string | null => (k === null ? null : k.vardiya === null ? k.neden
   : [k.vardiya, k.vardiyaDk === null ? null : `${sureMetni(k.vardiyaDk)} net`, k.doluluk === null ? null : `%${String(Math.round(k.doluluk))} dolu`].filter(Boolean).join(' · '));
 
-// maddeAc: eksik ya da uyarılı maddenin hücresi, paketi o maddenin sekmesinde açar.
-export interface IslemOlayi { yetki: EylemYetkisi; yap: (e: Eylem, s: Satir) => void; maddeAc?: (m: HazirlikMaddesi, s: Satir) => void }
+// paketAc: eksik ya da uyarılı maddenin ve açık notun hücresi, paketi ilgili sekmesinde açar.
+export interface IslemOlayi { yetki: EylemYetkisi; yap: (e: Eylem, s: Satir) => void; paketAc?: (sekme: PaketSekmesi, s: Satir) => void }
 export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number, gun: Gun = 'bugun', islem: IslemOlayi | null = null, kutu: Kutu | null = null): Sutun<Satir>[] {
   type Deger = string | number | null | undefined;
   const metin = (anahtar: string, baslik: string, d: (s: Satir) => Deger, ek: Partial<Sutun<Satir>> = {}): Sutun<Satir> =>
@@ -155,9 +155,9 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
         hucre: (s) => { const h = hazirlikMetni(c, s); if (h === null) return YOK; return s.hazirlik === null ? <Hal ton={h.ton}>{h.metin}</Hal>
           : <span className="tc-up-cubuklu"><span>{h.metin}</span><Ilerleme deger={s.hazirlik.tamam} en={Math.max(s.hazirlik.gerekli, 1)} etiket="Hazır madde" ton={h.ton === 'stop' ? 'hata' : h.ton === 'hold' ? 'uyari' : 'calisiyor'} ince /></span>; },
       }),
-      metin('isDurumu', 'Hazırlık', (s) => { const d = isinDurumu(s); return d === null ? null : [IS_DURUMU_ADI[d], hazirlikMetni(c, s)?.metin, hazirlikNotu(s, d)].filter(Boolean).join(', '); }, {
+      metin('isDurumu', 'Hazırlık', (s) => { const d = isinDurumu(s); return d === null ? null : [IS_DURUMU_ADI[d], hazirlikMetni(c, s)?.metin, hazirlikNotu(s, d), planNotu(s)].filter(Boolean).join(', '); }, {
         kartta: true, suzgecMetni: (s) => { const d = isinDurumu(s); return d === null ? null : IS_DURUMU_ADI[d]; },
-        hucre: (s) => { const d = isinDurumu(s), h = hazirlikMetni(c, s); if (h === null) return YOK; return d === null ? <Hal ton={h.ton}>{h.metin}</Hal> : <span className="tc-up-hazirlik"><Rozet ton={IS_DURUMU_TONU[d]}>{IS_DURUMU_ADI[d]}</Rozet><small>{h.metin}</small>{hazirlikNotu(s, d) === null ? null : <small data-ton={s.hazirlik!.eksik > 0 ? 'stop' : 'hold'}>{hazirlikNotu(s, d)}</small>}{s.hazirlik?.gonderilecek == null ? null : <small data-ton="hold" title={GONDERILECEK[s.hazirlik.gonderilecek]}>{paketMetni(s.hazirlik)}</small>}</span>; },
+        hucre: (s) => { const d = isinDurumu(s), h = hazirlikMetni(c, s); if (h === null) return YOK; return d === null ? <Hal ton={h.ton}>{h.metin}</Hal> : <span className="tc-up-hazirlik"><Rozet ton={IS_DURUMU_TONU[d]}>{IS_DURUMU_ADI[d]}</Rozet><small>{h.metin}</small>{hazirlikNotu(s, d) === null ? null : <small data-ton={s.hazirlik!.eksik > 0 ? 'stop' : 'hold'}>{hazirlikNotu(s, d)}</small>}{s.hazirlik?.gonderilecek == null ? null : <small data-ton="hold" title={GONDERILECEK[s.hazirlik.gonderilecek]}>{paketMetni(s.hazirlik)}</small>}{planNotu(s) === null ? null : <small>{planNotu(s)}</small>}</span>; },
       }),
       ...maddeler.map((m) => {
         const hal = (s: Satir) => { const h = s.hazirlik?.maddeler.find((x) => x.madde === m)?.hal; return h === undefined ? null : HAL[h]!; };
@@ -166,8 +166,8 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
           if (s.is === null) return BOS;
           if (h === null) return YOK;
           const icerik = <Hal ton={h.ton} simge={h.simge}>{h.ad}</Hal>;
-          if (islem?.maddeAc === undefined || !islem.yetki.hazirlik || (h !== HAL['eksik'] && h !== HAL['uyari'])) return icerik;
-          return <button type="button" className="tc-up-madde" aria-label={`${satirAdi(s)}: ${HAZIRLIK_MADDE_BILGISI[m].ad}, ${h.ad.toLocaleLowerCase('tr-TR')}, paketi aç`} title={`${HAZIRLIK_MADDE_BILGISI[m].ad}: paketi aç`} onClick={(o) => { o.stopPropagation(); islem.maddeAc!(m, s); }}>{icerik}</button>;
+          if (islem?.paketAc === undefined || !islem.yetki.hazirlik || (h !== HAL['eksik'] && h !== HAL['uyari'])) return icerik;
+          return <button type="button" className="tc-up-madde" aria-label={`${satirAdi(s)}: ${HAZIRLIK_MADDE_BILGISI[m].ad}, ${h.ad.toLocaleLowerCase('tr-TR')}, paketi aç`} title={`${HAZIRLIK_MADDE_BILGISI[m].ad}: paketi aç`} onClick={(o) => { o.stopPropagation(); islem.paketAc!(maddeSekmesi(m), s); }}>{icerik}</button>;
         } });
       }),
       iste('kontrolPlani', 'Kontrol planı', (_i, s) => (s.hazirlik?.kontrolPlani == null ? null : s.hazirlik.kontrolPlani === 'bagli' ? 'Bağlı' : 'Bağlı değil')),
@@ -175,8 +175,19 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
         hucre: (s) => { const p = s.hazirlik?.ilkParca; return s.is === null ? BOS : p == null ? YOK : <Hal ton={ILK_PARCA[p]!.ton}>{ILK_PARCA[p]!.ad}</Hal>; },
       }),
       iste('paket', 'Paket', (_i, s) => paketMetni(s.hazirlik), {
-        hucre: (s) => { const m = paketMetni(s.hazirlik), g = s.hazirlik?.gonderilecek ?? null; return s.is === null ? BOS : m === null ? YOK : g !== null ? <span title={GONDERILECEK[g]}><Hal ton="hold">{m}</Hal></span> : s.hazirlik!.uyariylaGitti ? <Hal ton="hold">{m}</Hal> : m; },
+        hucre: (s) => { const m = paketMetni(s.hazirlik), g = s.hazirlik?.gonderilecek ?? null; return s.is === null ? BOS : m === null ? YOK : g !== null ? <span title={GONDERILECEK[g]}><Hal ton="hold">{m}</Hal></span> : s.hazirlik!.eksikleGitti || s.hazirlik!.uyariylaGitti ? <Hal ton="hold">{m}</Hal> : m; },
       }),
+      // Açık not yoksa sütun açılmaz.
+      ...(c.hazirlik.isler.some((h) => h.acikNot > 0) ? [iste('acikNot', 'Resim notu', (_i, s) => notMetni(s.hazirlik), {
+        kartta: true,
+        hucre: (s) => {
+          const m = notMetni(s.hazirlik);
+          if (s.is === null || m === null) return BOS;
+          const icerik = <Hal ton="hold">{m}</Hal>;
+          return islem?.paketAc === undefined || !islem.yetki.hazirlik ? icerik
+            : <button type="button" className="tc-up-madde" aria-label={`${satirAdi(s)}: ${m} operatör notu, paketi aç`} title="Operatörün resme yazdığı not: paketi aç" onClick={(o) => { o.stopPropagation(); islem.paketAc!('docs', s); }}>{icerik}</button>;
+        },
+      })] : []),
     ]),
     ...(c.sapma === null ? [] : [
       iste('sapma', 'Sapma', (_i, s) => (s.sapma === null ? null : sapmaMetni(s.sapma)), { hucre: (s) => (s.is === null ? BOS : s.sapma === null ? YOK : <Hal ton="stop">{sapmaMetni(s.sapma)}</Hal>) }),
@@ -199,7 +210,10 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
 }
 // Terminaldeki sürüm eskiyse o yazılır: gönderilmesi gereken iş "Terminalde" diye okunmasın.
 export const paketMetni = (h: Satir['hazirlik']): string | null => (h?.paket == null && h?.gonderilecek == null ? null
-  : h.gonderilecek !== null ? 'Değişti, gönderilmedi' : h.uyariylaGitti ? 'Uyarıyla gönderildi' : h.paket === null ? null : PAKET[h.paket] ?? null);
+  : h.gonderilecek !== null ? 'Değişti, gönderilmedi' : h.eksikleGitti ? 'Eksikle gönderildi' : h.uyariylaGitti ? 'Uyarıyla gönderildi' : h.paket === null ? null : PAKET[h.paket] ?? null);
+const notMetni = (h: Satir['hazirlik']): string | null => (h == null || h.acikNot === 0 ? null : `${String(h.acikNot)} açık`);
+// Hazırlık plandan önce başlayabilir; canlı planda olmayan bekleyen iş söylenir.
+const planNotu = (s: Pick<Satir, 'is' | 'hazirlik'>): string | null => (s.is?.durum === 'bekliyor' && s.hazirlik?.planlanmadi ? 'Planlanmadı' : null);
 const yeri = (c: UretimPanosuCevabi, s: Pick<Satir, 'is'>): string => makineAdlari(c, s) ?? s.is?.istasyon ?? KAYNAK_BEKLIYOR;
 // Rozet terminal durumunu söylerken eksik ya da uyarı görünmez kalmasın: dal "1 iş uyarılı" derken hangi iş olduğu hücreden okunur.
 const hazirlikNotu = (s: Pick<Satir, 'hazirlik'>, d: IsDurumu): string | null => (s.hazirlik === null || d === 'eksik' || d === 'uyarili' ? null
