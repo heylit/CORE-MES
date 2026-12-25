@@ -2546,6 +2546,8 @@ export function sayimAsimiUyarisi(giren: number | null, mevcut: number, fark: nu
   return `Bu adımda sayılan ${mevcut + fark}, önceki adımdan gelen ${giren}; ${mevcut + fark - giren} fazla${opNo === null ? '' : ` (OP ${opNo})`}. Önceki adımın sayımı eksik girilmiş olabilir.`;
 }
 
+export const HURDA_SONRASI_AZALTMA = 'Sayılmış parça hurdaya çıktıysa sağlam sayıyı azaltın.';
+
 // 4514 b: adımın stoğa yansıyanı. sayilan sağlam akışıdır (sağlam + karar bekleyen + red; stokla aynı ölçü), girmis şimdiye kadar
 // stoğa yansıyan, giren adıma girenin stoğa yansımış kısmı (öncülsüz adımda null: sınır yok). Sınırlar'da hurda giren parçayı önce
 // tüketir, sağlam kalana sınırlanır. Yansıyan yalnız sayılan onun altına inince düşer: giren ya da hedef azalınca stoktan düşülmez
