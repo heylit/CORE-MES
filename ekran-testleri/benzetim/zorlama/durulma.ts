@@ -62,10 +62,16 @@ export function hedefKonum(d: Durum, b: Bakiye, emirId: number | null = b.sahipl
 
 const kokEmir = (d: Durum, id: number): number => { const ust = d.emirler.find((e) => e.id === id)?.ustId ?? null; return ust === null ? id : kokEmir(d, ust); };
 
-// Satırın bu eksiyi kapatabilecek parçası: borçlu ailenin kendi parçası ve kimsenin olmayan. Başka emrin parçası eksiyi kapatmaz (4975).
+// Satırın bu eksiyi kapatabilecek parçası: borçlu ailenin kendi parçası ve kimsenin olmayan. Başka emrin parçası eksiyi kapatmaz (4975); ailenin
+// borçlu olmayan koluna ayrılmış parça da kapatmaz. Ayrılanın yeri yazılı değildir: ailenin başka satırlarında duran kadarı oradan sayılır.
 export function kapatabilen(d: Durum, eksi: Bakiye, satir: Bakiye): number {
   const borclu = new Set(eksi.borclular.map((x) => kokEmir(d, x.emirId)));
-  return satir.miktar - satir.sahipler.filter((x) => !borclu.has(kokEmir(d, x.emirId))).reduce((t, x) => t + x.miktar, 0);
+  const topla = (l: readonly { emirId: number; miktar: number }[]): number => l.reduce((t, x) => t + x.miktar, 0);
+  const ailenin = (x: { emirId: number }): boolean => borclu.has(kokEmir(d, x.emirId));
+  const ayni = (x: { malzemeId: number; statuId: number | null }): boolean => x.malzemeId === satir.malzemeId && x.statuId === satir.statuId;
+  const kolaAyrilan = topla(d.rezerveler.filter((x) => ayni(x) && ailenin(x) && !eksi.borclular.some((b) => b.emirId === x.emirId)));
+  const baskaYerde = topla(d.bakiyeler.filter((x) => x !== satir && ayni(x) && x.kalite === satir.kalite && x.miktar > 0).flatMap((x) => x.sahipler).filter(ailenin));
+  return satir.miktar - topla(satir.sahipler.filter((x) => !ailenin(x))) - Math.max(0, kolaAyrilan - baskaYerde);
 }
 
 // Bitmiş emrin parçası yalnız ailesinin hedefteki eksisi kadar gönderilir; fazlasını sunucu bütünüyle geri çevirir. Eksisi görünmeyende kararı

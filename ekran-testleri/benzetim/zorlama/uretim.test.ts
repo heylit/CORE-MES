@@ -20,7 +20,7 @@ const KOK = fileURLToPath(new URL('../../../', import.meta.url));
 const ORTAM = { TMIV2_ORTAM: 'test', TMIV2_PG_HOST: '127.0.0.1', TMIV2_PG_DATABASE: 'tmiv2_robot' };
 
 const is = (id: number, opNo: number, ek: Partial<Durum['emirler'][number]['isler'][number]> = {}): Durum['emirler'][number]['isler'][number] =>
-  ({ id, opNo, sira: opNo / 10, durum: 'bekliyor', surum: 1, istasyonId: opNo, makineKod: 'M1', istasyonKod: `IST-${String(opNo)}`, fasonFirmaId: null, saglam: 0, islenen: 0, giden: 0, tur: 'rota', yayinda: true, ...ek });
+  ({ id, opNo, sira: opNo / 10, durum: 'bekliyor', surum: 1, istasyonId: opNo, makineKod: 'M1', istasyonKod: `IST-${String(opNo)}`, fasonFirmaId: null, saglam: 0, islenen: 0, giden: 0, tur: 'rota', yayinda: true, kabul: 0, hataliRolu: null, ...ek });
 const durum = (): Durum => ({
   emirler: [
     { id: 1, no: 'E1', adet: 10, durum: 'basladi', surum: 1, ustId: null, birlestigiId: null, isler: [is(11, 10, { durum: 'calisiyor', saglam: 4, islenen: 6 }), is(12, 20)] },
@@ -65,6 +65,18 @@ describe('Zorlama üreticisi', () => {
     ];
     const govde = say?.istek({ d, kimlik: (x) => x, bugun: '2026-12-23' }, [0, 0, 0, 0])?.govde as { satirlar: { delta: number }[] };
     assert.equal(govde.satirlar[0]?.delta, 10);
+  });
+
+  test('hatalı parçanın kontrol adımı sonraki adımın öncülü değildir; kabul edilen parça çıkandan sayılır, tekrar adımı öncül kalır', () => {
+    const say = ISLEMLER.find((i) => i.ad === 'say-saglam');
+    const delta = (...isler: Durum['emirler'][number]['isler']): number | undefined => {
+      const d = durum();
+      d.emirler = [{ id: 1, no: 'E1', adet: 10, durum: 'basladi', surum: 1, ustId: null, birlestigiId: null, isler: [...isler, is(13, 20, { sira: 9, durum: 'calisiyor' })] }];
+      return (say?.istek({ d, kimlik: (x) => x, bugun: '2026-12-23' }, [0, 0, 0, 0])?.govde as { satirlar: { delta: number }[] }).satirlar[0]?.delta;
+    };
+    const kontrol = is(12, 11, { sira: 2, tur: 'ek', durum: 'tamam', saglam: 1, islenen: 1, hataliRolu: 'karar' });
+    assert.equal(delta(is(11, 10, { durum: 'tamam', saglam: 6, islenen: 10, kabul: 3 }), kontrol), 9);
+    assert.equal(delta(is(11, 10, { durum: 'tamam', saglam: 0, islenen: 10 }), kontrol, is(14, 10, { sira: 3, durum: 'tamam', saglam: 7, islenen: 7, hataliRolu: 'tekrar' })), 7);
   });
 
   test('işlemlerin ve gövdelerin ucu bugünkü yazma uçları arasındadır', async () => {

@@ -57,7 +57,7 @@ const isler = (d: Durum, suz: (i: Is, e: Emir) => boolean): { e: Emir; i: Is }[]
 const sonrakiIstasyonlar = (d: Durum, istasyonId: number | null): number[] =>
   [...new Set(isler(d, (i) => i.istasyonId === istasyonId).map(({ e, i }) => sonraki(e, i)?.istasyonId).filter((x): x is number => typeof x === 'number'))];
 const onceki = (d: Durum, e: Emir, i: Is): Is | null => {
-  const kendi = e.isler.filter((x) => x.sira < i.sira && x.durum !== 'iptal').at(-1);
+  const kendi = e.isler.filter((x) => x.sira < i.sira && x.durum !== 'iptal' && (x.hataliRolu !== 'karar' || i.hataliRolu !== null)).at(-1);
   if (kendi !== undefined) return kendi;
   const ust = d.emirler.find((x) => x.id === e.ustId);
   return ust?.isler.filter((x) => x.opNo < i.opNo).at(-1) ?? null;
@@ -67,7 +67,7 @@ const isAdedi = (d: Durum, e: Emir, i: Is): number => e.adet + d.emirler.filter(
 // Birleşen kolun o adımda çıkardığı parça, birleştiği emrindir.
 const cikan = (d: Durum, o: Is | null): number => {
   const sahip = d.emirler.find((e) => e.isler.some((x) => x.id === o?.id));
-  return o === null || sahip === undefined ? 0 : o.saglam + d.emirler.filter((k) => k.birlestigiId === sahip.id).flatMap((k) => k.isler).filter((x) => x.opNo === o.opNo).reduce((t, x) => t + x.saglam, 0);
+  return o === null || sahip === undefined ? 0 : o.saglam + o.kabul + d.emirler.filter((k) => k.birlestigiId === sahip.id).flatMap((k) => k.isler).filter((x) => x.opNo === o.opNo).reduce((t, x) => t + x.saglam + x.kabul, 0);
 };
 const oncekindenCikan = (d: Durum, e: Emir, i: Is): number => (i.opNo === 10 ? isAdedi(d, e, i) : cikan(d, onceki(d, e, i)));
 // Önceki adımdan çıkan parça üst emir ile kolların ortak havuzudur: birinin saydığını ya da firmaya gönderdiğini öteki sayamaz.
