@@ -222,6 +222,7 @@ for (const buyuk of [false, true]) {
     expect((await tasmaOlc(page)).belge).toBe(0);
     await dugme.click();
     await expect(page).toHaveURL(/\/kalite-merkezi\/resimler\?parca=\d+&emir=ue-\d+$/);
+    await expect(page.getByRole('button', { name: 'Belge merkezinden al' })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
   });
   test(`Elle muayene: üretim emri seçilince ölçümün yeri yazar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
@@ -230,6 +231,43 @@ for (const buyuk of [false, true]) {
     await page.getByRole('button', { name: /Muayene kaydet/ }).click();
     await page.getByRole('region', { name: 'Üretimden' }).getByLabel(/İş emri/).fill('MM-ORN-00002-26-12-002');
     await expect(page.getByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/).first()).toBeVisible();
+    await expect(page.getByText('İş emri seçildi')).toHaveCount(0);
+    await expect(page.getByLabel(/^Parça no/)).toHaveValue('');
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await page.getByRole('button', { name: 'Tek tek sor' }).click();
+    await page.getByRole('button', { name: 'Özet' }).click();
+    await page.getByRole('button', { name: /^İş emri \/ sipariş/ }).click();
+    await expect(page.getByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/).first()).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge).toBe(0);
+  });
+}
+
+const CIZIM = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+const balon = (no: number, nominal: string, alt: string, ust: string) => ({
+  id: no, no, nominal, tolerans: null, alt, ust, alet: null, siklik: null, kritik: no === 1, yontem: null, olcuAletiGerekir: false, tur: null, sayfa: 1, x: 25 * no, y: 30,
+  yaziKutusu: null, yer: null, yerKipi: null, yerKontrol: false, surum: 1, sinif: null, olusturanOperasyonId: null, tepkiPlani: null,
+});
+const RESIMLI = {
+  resimler: [{
+    id: 1, malzemeNo: 900001, tur: 'resim', merkezBelgeId: 11, ozet: 'a'.repeat(64), ad: 'ORN kovan resmi', revizyon: 'B', aktif: true, surum: 1, eklendi: '2026-12-01T08:00:00.000Z',
+    gruplarSurum: 1, karakteristikSurum: 1, kontrolAsamasi: 'on_seri', kontrolTablosuSurum: 1, balonlar: [balon(1, 'Ø52 H7', '52.000', '52.030'), balon(2, '38', '37.90', '38.10')], gruplar: [],
+  }],
+  alinmamis: 0, operasyonlar: [], numunePlanlari: [],
+};
+for (const buyuk of [false, true]) {
+  test(`İş emri: Ölçüm gir, resmi olan parçada balonları ve emri açar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [{ ...EMIR, malzemeNo: 900001 }] } }));
+    await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, kod: EMIR.parcaNo, ad: EMIR.parcaAdi, aktif: true }] } }));
+    await page.route('**/api/kalite-merkezi/studyo/parcalar/900001/pfmea', (r) => r.fulfill({ json: { pfmea: null, bagli: false } }));
+    await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: RESIMLI }));
+    await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: CIZIM, contentType: 'application/pdf' }));
+    await ac('/kalite-merkezi/is-emirleri');
+    await page.getByText(EMIR.no).first().click();
+    await page.getByRole('button', { name: 'Ölçüm gir' }).click();
+    await expect(page).toHaveURL(/\?parca=900001&emir=ue-7$/);
+    await expect(page.getByRole('button', { name: /^Kontrol 1 / }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('complementary', { name: 'Parça ve resimler' })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBe(0);
   });
 }
