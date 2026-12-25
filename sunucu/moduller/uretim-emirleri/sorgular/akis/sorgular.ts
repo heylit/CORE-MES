@@ -96,11 +96,11 @@ export function fasondakiAdetler(db: Db, emirIdleri: readonly number[]): Promise
 export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOpNolari: number[]; sonAdim: boolean; zincirDisi: boolean; yerineOpNo: number | null; girdiIsEmriId: number }
 // 4641: hatalı parçanın kalite ve rework adımları parçanın stoktaki hâlini değiştirmez (dış kontrol gibi); stok zincirinde (önceki ve
 // öncül listeleri) yer almaz. Yoksa kolun ya da tekrarın kopya adımı kendinden önce adım var sanır ve taşınan hammaddeyi girdi diye bir
-// kez daha düşer.
+// kez daha düşer (HATALI_ADIMI).
 // 5103: rework ya da tekrar adımından bölünen partinin adımı kopyadır, hatalı kaydı üst emirdeki aslını gösterir. Asıl, üst emirlerdeki aynı
 // numaralı adımların kayda bağlı ilk olanıdır; kayda bağlı ya da asılsız adım kendisidir. Üstteki adım ancak parti açılırken vardıysa (kimliği
 // partinin bütün adımlarından küçükse) ve bölünen yerden sonraysa asıldır: partiye elle eklenen adım aynı numarayı almış olabilir.
-const ASLI = (o: string) => `(CASE WHEN ${o}.tur NOT IN ('rework', 'ek') THEN ${o}.id ELSE COALESCE((WITH RECURSIVE asil(id, emir_id, bagli) AS (
+export const ASLI = (o: string) => `(CASE WHEN ${o}.tur NOT IN ('rework', 'ek') THEN ${o}.id ELSE COALESCE((WITH RECURSIVE asil(id, emir_id, bagli) AS (
                  SELECT ${o}.id, ${o}.uretim_emri_id, EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))
                  UNION ALL SELECT a.id, a.uretim_emri_id, EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE a.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))
                    FROM asil JOIN uretim_emri e ON e.id = asil.emir_id JOIN uretim_emirleri_is_emri a ON a.uretim_emri_id = e.ust_emir_id AND a.op_no = ${o}.op_no AND a.tur = ${o}.tur
