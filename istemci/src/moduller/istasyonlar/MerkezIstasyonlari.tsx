@@ -382,6 +382,7 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
                 </span>
                 <Link to="/istasyonlar/vardiyalar" className="tc-ist-bag"><Simge ad="clock" boyut="k" /> Vardiyalar</Link>
               </Hucre>
+              {merkezSekmesi && <Hucre baslik={KAYIT_IZI_BASLIGI} className="tc-ist-h-iz"><KayitIziHucresi iz={m.iz} /></Hucre>}
               <div className="tc-ist-islemler">
                 {duzenle && <AktifDugmesi aktif={m.aktif} etiket={m.kod} disabled={merkezKapali} degistir={() => merkezYaz(m, { aktif: !m.aktif })} />}
                 {merkezSekmesi && merkezYazabilir && <DuzenleDugmesi kod={`${m.kod} iş merkezi`} acik={duzenle} degistir={(d) => duzenlenenYaz((k) => degistir(k, `im:${m.id}`, d))} />}

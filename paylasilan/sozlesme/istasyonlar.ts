@@ -173,14 +173,15 @@ export const makineSemasi = z.object({
 
 // Ekranın düzenlediği kayıt sürümüyle gelir; başka modüllere verilen tipler (`disari.ts`) sürüm taşımaz.
 const surumlu = { surum: surumSemasi };
-export const isMerkeziKaydiSemasi = isMerkeziSemasi.extend(surumlu);
+// Kaydı açan ve son düzenleyen (5047): yalnız liste cevabında gelir.
+const listeIzi = { iz: kayitIziSemasi.optional() };
+export const isMerkeziKaydiSemasi = isMerkeziSemasi.extend({ ...surumlu, ...listeIzi });
 // Ekran kaydı sorumluyu (adıyla) ve kapasite kaynağını da taşır; ad kisiler modülünden gelir.
 export const istasyonKaydiSemasi = istasyonSemasi.extend({
   ...surumlu,
   sorumluKisiId: z.number().int().nullable(),
   sorumluAd: z.string().nullable(),
-  /** Kaydı açan ve son düzenleyen (5047): yalnız liste cevabında gelir. */
-  iz: kayitIziSemasi.optional(),
+  ...listeIzi,
   kapasiteKaynagi: kapasiteKaynagi.nullable(),
   uretimAlani: z.boolean(),
   // 4248 K: okumada 'ikisi' (Terminal + SmartES) ve 'yok' (yalnız elle) da gelir; değişiklik Üretim kaynağı panelinden (/smartes/gecis/degistir).
@@ -192,6 +193,7 @@ export const istasyonKaydiSemasi = istasyonSemasi.extend({
 // 3760: makinenin kendi üretim kaynağı seçimi (null: istasyona uy; elle de); 4248 K: Üretim kaynağı panelinden değişir.
 export const makineKaydiSemasi = makineSemasi.extend({
   ...surumlu,
+  ...listeIzi,
   uretimKaynagi: z.enum(URETIM_KAYNAGI_DEGERLERI).nullable().optional(),
   uretimElle: z.boolean().nullable().optional(),
   uretimKaynagiGecerlilik: z.string().nullable().optional(),
@@ -221,7 +223,7 @@ export const operasyonTipiSemasi = z.object({
   zorunluBelgeler: z.array(z.string()).optional(),
 });
 
-export const operasyonTipiKaydiSemasi = operasyonTipiSemasi.extend(surumlu);
+export const operasyonTipiKaydiSemasi = operasyonTipiSemasi.extend({ ...surumlu, ...listeIzi });
 export const operasyonGrubu = z.enum(OPERASYON_GRUP_KODLARI);
 // Kod yalnız kullanılmamış tipte değişir (#544): rotada ya da iş emrinde kullanılmış tipin kodu 409 alır. Silme yok; kullanımdan pasife alarak çıkar.
 const bosIseNull = (m: string | null | undefined) => (m === undefined || m === null || m.trim() === '' ? null : m.trim());
@@ -288,7 +290,7 @@ export const ekipSemasi = z.object({
   aktif: z.boolean(),
 });
 // Üye sayısı bugün geçerli üyeliklerdir.
-export const ekipKaydiSemasi = ekipSemasi.extend({ ...surumlu, uyeSayisi: z.number().int() });
+export const ekipKaydiSemasi = ekipSemasi.extend({ ...surumlu, ...listeIzi, uyeSayisi: z.number().int() });
 export const ekiplerCevabi = z.object({ ekipler: z.array(ekipKaydiSemasi) });
 export const ekipUyeSemasi = z.object({ ekipId: z.number().int(), ...atamaOrtak });
 export const ekipUyeleriCevabi = z.object({ kisiler: z.array(ekipUyeSemasi) });

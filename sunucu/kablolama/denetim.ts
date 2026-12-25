@@ -96,6 +96,8 @@ export function denetimBaglari(): Bag[] {
     b('rota adımı', yer('sayi', 'rota_adimi.id'), malzemeli(rota.rotaAdimiEtiketleri, rotaEkrani)),
     b('iş merkezi', yer('sayi', 'is_merkezi.id', 'kisi_is_merkezi.is_merkezi_id', 'vardiya_matrisi.is_merkezi_id'), sayili(istasyonlar.isMerkeziEtiketleri, sabit('/istasyonlar/is-merkezleri'))),
     b('istasyon', yer('sayi', 'istasyon.id', 'istasyonlar_plan_ayari.istasyon_id'), sayili(istasyonlar.istasyonEtiketleri, sabit('/istasyonlar/is-merkezleri'))),
+    b('ekip', yer('sayi', 'ekip.id'), sayili(istasyonlar.ekipEtiketleri, sabit('/istasyonlar/personel'))),
+    b('operasyon tipi', yer('sayi', 'istasyonlar_operasyon_tipi.id'), sayili(istasyonlar.operasyonTipiEtiketleri, sabit('/istasyonlar/operasyon-tipleri'))),
     b('makine', yer('sayi', 'makine.id', 'istasyonlar_makine_durumu.makine_id'), sayili(istasyonlar.makineEtiketleri, sabit('/istasyonlar/makineler'))),
     b('firma kodu', yer('sayi', 'musteri_tedarikci_firma.id', 'musteri_tedarikci_firma_faaliyet_turu.firma_id', 'musteri_tedarikci_firma_kategorisi.firma_id',
       'musteri_tedarikci_firma_sektoru.firma_id'), sayili(firmalar.firmaEtiketleri, firma)),

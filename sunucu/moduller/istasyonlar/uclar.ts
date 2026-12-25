@@ -41,7 +41,7 @@ export const uclar = [
     yetki: LISTE_OKUMA,
     sorgu: pasifSorgusu,
     cevap: isMerkezleriCevabi,
-    isle: async ({ db, sorgu }) => ({ isMerkezleri: await servis.isMerkezleri(db, sorgu.pasifler) }),
+    isle: async ({ db, sorgu }) => ({ isMerkezleri: await servis.isMerkeziKayitlari(db, sorgu.pasifler) }),
   }),
   uc({
     yontem: 'GET',
@@ -75,7 +75,7 @@ export const uclar = [
     sorgu: makineSorgusu,
     cevap: makinelerCevabi,
     isle: async ({ db, sorgu }) => ({
-      makineler: await servis.makineler(db, { pasiflerDahil: sorgu.pasifler, istasyonId: sorgu.istasyonId ?? null }),
+      makineler: await servis.makineKayitlari(db, { pasiflerDahil: sorgu.pasifler, istasyonId: sorgu.istasyonId ?? null }),
     }),
   }),
   uc({
@@ -125,7 +125,7 @@ export const uclar = [
     yetki: OKUMA,
     sorgu: pasifSorgusu,
     cevap: ekiplerCevabi,
-    isle: async ({ db, sorgu }) => ({ ekipler: await servis.ekipler(db, sorgu.pasifler) }),
+    isle: async ({ db, sorgu }) => ({ ekipler: await servis.ekipKayitlari(db, sorgu.pasifler) }),
   }),
   uc({
     yontem: 'GET',

@@ -133,6 +133,21 @@ async function istasyonIzleri(db: Db, satirlar: readonly { id: number }[]): Prom
   }));
 }
 
+// 5047: iş merkezi, makine, ekip ve operasyon tipi de kişi tutmaz. Makinenin çalışma durumu ile ekibin üyeliği ayrı kayıttır, düzenleme sayılmaz.
+async function defterIziyle<T extends { id: number }>(db: Db, tablo: string, satirlar: readonly T[]): Promise<(T & { iz?: KayitIzi })[]> {
+  const izler = await kayitIzleri(db, await defterIzleri(db, tablo, satirlar.map((s) => ({ id: s.id }))));
+  return satirlar.map((s, i) => ({ ...s, iz: izler[i] }));
+}
+
+export const isMerkeziKayitlari = async (db: Db, pasiflerDahil: boolean): Promise<IsMerkezi[]> =>
+  defterIziyle(db, 'is_merkezi', await sorgular.isMerkezleriListele(db, pasiflerDahil));
+export const makineKayitlari = async (db: Db, suzgec: Parameters<typeof sorgular.makineleriListele>[1]): Promise<Makine[]> =>
+  defterIziyle(db, 'makine', await sorgular.makineleriListele(db, suzgec));
+export const ekipKayitlari = async (db: Db, pasiflerDahil: boolean): Promise<SurumluEkip[]> =>
+  defterIziyle(db, 'ekip', await sorgular.ekipleriListele(db, pasiflerDahil));
+export const operasyonTipiKayitlari = async (db: Db, pasiflerDahil: boolean): Promise<SurumluOperasyonTipi[]> =>
+  defterIziyle(db, 'istasyonlar_operasyon_tipi', await sorgular.operasyonTipiKayitlari(db, pasiflerDahil));
+
 export async function istasyonKayitlari(db: Db, pasiflerDahil: boolean): Promise<SurumluIstasyon[]> {
   const satirlar = await sorumluAdiyla(db, await sorgular.istasyonlariListele(db, pasiflerDahil));
   const izler = await istasyonIzleri(db, satirlar);
@@ -450,8 +465,6 @@ export async function izinliIsMerkezleri(db: Db, kisiId: number): Promise<number
 export async function istasyonSecimi(db: Db, kullanici: Kullanici): Promise<SecimGrubu[]> {
   return secimGruplari(await sorgular.secimSatirlari(db), await izinliIsMerkezleri(db, kullanici.id));
 }
-
-export const operasyonTipiKayitlari = sorgular.operasyonTipiKayitlari;
 
 // Varsayılan istasyon yalnız aktif istasyondan seçilir; önceden seçilmiş, sonradan pasife dönen istasyon kalabilir (IST-1).
 async function varsayilanIstasyonAktifOlmali(db: Db, onceki: number | null, yeni: number | null | undefined): Promise<void> {

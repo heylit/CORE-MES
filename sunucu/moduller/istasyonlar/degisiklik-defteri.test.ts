@@ -115,12 +115,14 @@ describe('iş merkezi, istasyon ve makine kartı değişiklik defteri (gerçek P
     await kisiyle((db) => db.sorgu('UPDATE is_merkezi SET surum = surum + 1 WHERE id = $1', [merkez]));
     await kisiyle((db) => db.sorgu('UPDATE istasyon SET aktif = false WHERE id = $1', [istasyon]));
     await kisiyle((db) => db.sorgu("UPDATE makine SET marka_model = 'Deneme model' WHERE id = $1", [makine]));
-    assert.deepEqual(ozet(await defter('is_merkezi', merkez)), [['guncelle', yonetici, ['ad']]]);
-    // İstasyon eklemesi de deftere düşer (1968 a); kurulumdaki ekleme kişisizdir.
+    // Ekleme üçünde de deftere düşer (istasyonda 1968 a, ötekilerde 5047); kurulumdaki ekleme kişisizdir.
+    const merkezDefteri = ozet(await defter('is_merkezi', merkez));
+    assert.deepEqual(merkezDefteri[0]?.slice(0, 2), ['ekle', null]);
+    assert.deepEqual(merkezDefteri.slice(1), [['guncelle', yonetici, ['ad']]]);
     const ist = ozet(await defter('istasyon', istasyon));
     assert.deepEqual(ist.map((s) => s.slice(0, 2)), [['ekle', null], ['guncelle', yonetici]]);
     assert.deepEqual(ist[1]?.[2], ['aktif']);
-    assert.deepEqual((await defter('makine', makine))[0]?.alanlar.marka_model, { eski: null, yeni: 'Deneme model' });
+    assert.deepEqual((await defter('makine', makine))[1]?.alanlar.marka_model, { eski: null, yeni: 'Deneme model' });
   });
 
   test('kişisiz silme (göç) kişi boş yazılır', async () => {
