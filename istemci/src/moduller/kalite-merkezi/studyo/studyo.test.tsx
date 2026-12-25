@@ -212,6 +212,14 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     expect(await screen.findByText('Emir UE-6')).toBeTruthy();
   });
 
+  it('4877 D4a: iş emirleri okunamadıysa şerit bunu yazar, emir yok demez', async () => {
+    kmAc('resimler?parca=7&emir=ue-5', MUAYENECI, {}, { ...SECENEK, emirler: null });
+    fireEvent.click(await screen.findByText('İş emirleri okunamadı', {}, { timeout: 8000 }));
+    expect(await screen.findByText('İş emirleri okunamadı; sayfayı yenileyin.')).toBeTruthy();
+    expect(screen.queryByText('İstenen emir bulunamadı, seçin')).toBeNull();
+    expect(screen.queryByText('Bu parçanın iş emri yok.')).toBeNull();
+  });
+
   it('4307 c: boş veri; parça seçilmemişse şerit ve sekme yok, resmi olmayan parçada resim menüsü yok', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, parcalar: { 7: { resimler: [], numunePlanlari: [], alinmamis: 0 } } } });
     expect(await screen.findByText('Bu parçaya alınmış resim ya da model yok.')).toBeTruthy();
