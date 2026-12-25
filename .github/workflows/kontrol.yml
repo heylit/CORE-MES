@@ -669,13 +669,15 @@ jobs:
         parca: ${{ fromJSON(needs.kapsam.outputs.windows_matris) }}
     runs-on: windows-latest
     timeout-minutes: 25
-    # Windows çalıştırıcısında sekiz paralel test dosyasının yükü altında yeni bağlantının kurulması 5 sn'yi, test şemasının
+    # Windows çalıştırıcısında paralel test dosyalarının yükü altında yeni bağlantının kurulması 5 sn'yi, test şemasının
     # açılışındaki tek deyim (göç sonrası ilk yazma, kişi ekleme) 10 sn'yi aşabiliyor (4229: bağlantı 15 sn'de, deyim 10 sn'de düştü).
     # Yalnız bu iş uzatılır: Linux işleri ve uygulama ayarı aynı kalır; testler süreyi sabit yazmaz, ayardan okur.
     env:
       TMIV2_PG_BAGLANTI_SURE_MS: 30000
       TMIV2_PG_SORGU_SURE_MS: 30000
       TMIV2_PG_OKUMA_SURE_MS: 15000
+      # Sekiz dosyada veritabanı 30 sn'de de cevap veremiyordu (5093): yalnız bu işte dört dosya aynı anda koşar.
+      TMIV2_TEST_ESZAMANLI: 4
     defaults:
       run:
         shell: bash
