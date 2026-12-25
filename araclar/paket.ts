@@ -1,6 +1,7 @@
 import { createHash, sign, type KeyObject } from 'node:crypto';
 import type { PaketTaramaSayilari, PaketTaramasi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { COMMIT_LISTESI_DOSYASI } from '../sunucu/moduller/saglik/disari.ts';
 import { AZAMI_DEGISIKLIK, AZAMI_DEGISIKLIK_METNI, PAKET_IMLECI } from '../sunucu/moduller/ayarlar/disari.ts';
 
 // Güncelleme paketinin üretici yarısı (kart #886): biçim ve sınırlar doğrulayan kodla aynı kaynaktan gelir.
@@ -185,6 +186,18 @@ export const SURUM_DOSYASI = 'surum.json';
 
 export function surumDosyasi(g: { commit: string; surum: string; tarih: string }): Buffer {
   return Buffer.from(`${JSON.stringify({ commit: g.commit, surum: g.surum, tarih: g.tarih }, null, 2)}\n`, 'utf8');
+}
+
+// Kurulu paketin içerdiği commit'ler: Sorunlar listesi (5110) yazılan düzeltmenin çalışan sürümde olup olmadığını buradan bilir,
+// kurulu sunucuda git yoktur. En yeniden eskiye; sınırdan eski commit "içermiyor" sayılır.
+export { COMMIT_LISTESI_DOSYASI };
+export const COMMIT_LISTESI_EN_COK = 5000;
+
+export function commitListesiDosyasi(commit: string, liste: readonly string[]): Buffer {
+  if (liste[0] !== commit) throw new Error('Commit listesi paketin commit\'iyle başlamıyor.');
+  const bozuk = liste.find((c) => !/^[0-9a-f]{40}$/.test(c));
+  if (bozuk !== undefined) throw new Error(`Commit listesinde okunamayan satır: ${bozuk}`);
+  return Buffer.from(`${liste.slice(0, COMMIT_LISTESI_EN_COK).join('\n')}\n`, 'utf8');
 }
 
 interface KilitGirdisi {
