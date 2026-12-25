@@ -3,7 +3,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { hareketlerSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Hareket, KaliteDurumu, MalzemeIstegiAcGirdisi, MalzemeIstegiDurumu, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
-import { hurdaLotuMu, karantinaLotuMu } from './uretim-lotu-kurallar.ts';
+import { calisilanLotEngeli, hurdaLotuMu, karantinaLotuMu } from './uretim-lotu-kurallar.ts';
 import { SATIN_ALINAN_KABULLER, binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinBirlesmisKollari, emirlerinKatildigi, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
@@ -17,6 +17,7 @@ import * as etiket from './sorgular/etiket/sorgular.ts';
 import * as akis from './uretim-akisi.ts';
 import { uretimLotuKunyesi, type UretimLotuKunyesi } from './servis/uretim-lotu.ts';
 import { yururluktekiRevizyonlar } from './servis/ortak.ts';
+import { cozumKapsamiKaydet, cozumKapsaminda, type CozumKapsami } from './servis/adim-okumasi.ts';
 
 // Akışın yazdığı hareket (1388 a) fişinde akış adını taşır; Stok Merkezi'nden elle geri alınmaz. Ayar işlem yereldir ve yazıcı
 // bitince boşaltılır: aynı işlemde sonradan yazılan elle hareket akışa sayılmaz.
@@ -55,6 +56,9 @@ export const emirsizCikisTutari = (db: Db, ay: string): Promise<{ tutar: number;
 // Kalite Merkezi (229 a): lot numarası ya da üretim emriyle parti kimlikleri; ve partinin bütün bakiyesini hedef kaliteye geçiren karar
 // (yoldaki teslime ayrılan miktar hariç; değişen satırlar döner). Çağıranın transaction'ında yürür; yetkiyi çağıran korur.
 export const partileriBul = (db: Db, a: { lotNo?: string; uretimEmriId?: number }) => sorgular.partileriBul(db, a);
+// Müşteriye giden belgenin lotları: karar bekleyen, hurda ya da red lotu girmez; kabul edilen hatalı lotu girer. Yetkiyi çağıran korur.
+export const emirlerinGecerliLotlari = async (db: Db, emirIdler: readonly number[]): Promise<string[]> =>
+  (await sorgular.emirPartiLotlari(db, emirIdler)).filter((l) => calisilanLotEngeli(l.lotNo, l.kaliteKarari) === null).map((l) => l.lotNo);
 // Sevkiyat adres araması (2106 a): lot numarasının üretim emri (büyük küçük harf duyarsız); lot yoksa ya da emre bağlı değilse null.
 // Bağı `sunucu/kablolama.ts` kurar; yetkiyi çağıran korur.
 export const lotunEmri = async (db: Db, lotNo: string): Promise<number | null> => (await sorgular.lotNoylaParti(db, lotNo))?.uretimEmriId ?? null;
@@ -120,6 +124,9 @@ export type { EtiketKaliteDegisimi, EtiketMalKabulu } from './sorgular/etiket/so
 export const etiketMalKabulleri = (db: Db, baslangic: string) => etiket.etiketMalKabulleri(db, baslangic);
 export const etiketKaliteDegisimleri = (db: Db, baslangic: string) => etiket.etiketKaliteDegisimleri(db, baslangic);
 export const etiketRefakatVerilisleri = (db: Db, baslangic: string) => etiket.etiketRefakatVerilisleri(db, baslangic);
+// 4871: Etiket Merkezi'nin arama kutusu; numarası metne uyan ya da verilen emirlerin etiketi basılabilen kayıtları. Yetkiyi çağıran korur.
+export type { EtiketAdayi } from './sorgular/etiket/sorgular.ts';
+export { etiketAdaylari, partininKarti } from './sorgular/etiket/sorgular.ts';
 // İstasyonun stok konumu (kimlik ve basılı kod); konumu açılmamış istasyon haritada yoktur. Boş dizide sorgu atılmaz.
 export async function istasyonKonumlari(db: Db, istasyonIdler: readonly number[]): Promise<Map<number, { konumId: number; kod: string }>> {
   if (istasyonIdler.length === 0) return new Map();
@@ -298,10 +305,12 @@ export async function sonHareketler(db: Db, sinir = 100): Promise<Hareket[]> {
 // konumuna sokar (önceki adımdan gelen parça adımın statüsüne geçer), azalış teslim edilen sayının altına inemez (UygulamaHatasi,
 // alan saglamAdet). Yetki denetlemez.
 export type { AdimStatusuCozucusu, AdimStatusuOkuyucusu, UretimSayimiYansimasi } from './servis.ts';
-export const uretimGirdiUyarisi = (db: Db, g: Parameters<typeof servis.uretimGirdiUyarisi>[1]): Promise<string | null> => servis.uretimGirdiUyarisi(db, g);
-export const uretimSayimiYansit = async (db: Db, g: servis.UretimSayimiYansimasi): Promise<void> => { await akistan(db, 'terminal', () => servis.uretimSayimiYansit(db, g)); };
+export const uretimGirdiUyarisi = (db: Db, g: Parameters<typeof servis.uretimGirdiUyarisi>[1]): Promise<string | null> =>
+  cozumKapsaminda(db, () => servis.uretimGirdiUyarisi(db, g));
+export const uretimSayimiYansit = async (db: Db, g: servis.UretimSayimiYansimasi): Promise<void> => { await uretimSayimiYansitUyarili(db, g); };
 // Aynısı, sayım cevabına giden uyarıyla (kart #157): dinleyici dönüş alınca kablolama buna geçer; o zamana kadar uyarı yalnız harekette.
-export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimasi): Promise<{ uyari: string | null }> => akistan(db, 'terminal', () => servis.uretimSayimiYansit(db, g));
+export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimasi): Promise<{ uyari: string | null }> =>
+  cozumKapsaminda(db, () => akistan(db, 'terminal', () => servis.uretimSayimiYansit(db, g)));
 // 4531 D3c2: SmartES emrinin açılış devri (uretim-emirleri çözücüsü; kablolama bağlar).
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));
 // 4679: aynı emrin fason önünde bekleyen parçası (uretim-emirleri çözücüsü; kablolama bağlar). Akış adı konmaz: giriş Stok Merkezi'nden
@@ -342,9 +351,10 @@ export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): Return
 export const kaliteKarariYansit = (db: Db, g: servis.KaliteKarariYansimasi): Promise<void> => akistan(db, 'kalite', () => servis.kaliteKarariYansit(db, g));
 // Hurda sayımının girdisi: hurdaya ayrılan parçanın HM'si istasyondaki emrin stoğundan fire çıkışıyla düşer; eksi fark geri alır. Yetki denetlemez.
 export type { HurdaSayimiYansimasi } from './servis.ts';
-export const hurdaSayimiYansit = async (db: Db, g: servis.HurdaSayimiYansimasi): Promise<void> => { await akistan(db, 'terminal', () => servis.hurdaSayimiYansit(db, g)); };
+export const hurdaSayimiYansit = async (db: Db, g: servis.HurdaSayimiYansimasi): Promise<void> => { await hurdaSayimiYansitUyarili(db, g); };
 // Aynısı, sayım cevabına giden uyarıyla (601 a): önceki adımın parçası istasyonda yoksa eksiye düşüldüğü söylenir (sağlam sayımdaki gibi).
-export const hurdaSayimiYansitUyarili = (db: Db, g: servis.HurdaSayimiYansimasi): Promise<{ uyari: string | null }> => akistan(db, 'terminal', () => servis.hurdaSayimiYansit(db, g));
+export const hurdaSayimiYansitUyarili = (db: Db, g: servis.HurdaSayimiYansimasi): Promise<{ uyari: string | null }> =>
+  cozumKapsaminda(db, () => akistan(db, 'terminal', () => servis.hurdaSayimiYansit(db, g)));
 // Emrin istasyondan teslim edilen miktarı (yoldaki ve alınan); istasyondan hiç teslim olmadıysa null.
 // Arkon'dan operatörün gönderdiği numune (karar 115 a, 125 a): teslim kaydı; engel değildir, yazılamazsa neden döner.
 export type { NumuneTeslimi, NumuneTeslimSonucu } from './servis.ts';
@@ -364,6 +374,8 @@ export const istasyondanTeslimEdilen = (db: Db, g: { uretimEmriId: number; istas
 export const adimStatusuCozucusu = (cozucu: servis.AdimStatusuOkuyucusu): void => servis.adimStatusuCozucusuKaydet(cozucu);
 // Reçete ve Rota, çok emrin statüsü ve çıktısı sorulmadan önce o emirleri tek seferde okuyan işlevi kaydeder.
 export const adimCozumuHazirlayicisi = (hazirlayici: servis.AdimCozumuHazirlayici): void => servis.adimCozumuHazirlayiciKaydet(hazirlayici);
+// Reçete ve Rota, sayımın yansıması süresince aynı adımın rotasını bir kez okuyan kapsamı kaydeder.
+export const adimCozumuKapsami = (kapsam: CozumKapsami): void => cozumKapsamiKaydet(kapsam);
 // Reçete ve Rota adımın çıktı kartını (ara adımda parçanın dönüştüğü kart) çözen işlevi kaydeder; çıktısız adımda null döner.
 export const adimCiktisiCozucusu = (cozucu: servis.AdimStatusuCozucusu): void => servis.adimCiktisiCozucusuKaydet(cozucu);
 // Kartların statülü stoğu, kart ve statü başına (malzeme ayrıntısının statü kırılımıyla aynı toplam; statüsüz satır dönmez). Reçete ve
@@ -669,8 +681,8 @@ export async function istasyondaParcaOlanAdimlar(db: Db, adimlar: readonly akis.
 // 4404: teslimde basılan malzeme etiketinin değerleri (Etiket Merkezi basar). Olmayan kimlik sonuçta yoktur. Yetki denetlemez.
 export { teslimEtiketleri, type TeslimEtiketi, uretimEtiketleri, type UretimEtiketi } from './servis/teslim-etiketi.ts';
 // 4706: üretim lotunun malzeme kartı ve kâğıdının basıldığını söyleyen çözücü (Etiket Merkezi).
-export { malzemeKartlari, type MalzemeKarti, malzemeKartiBasimCozucusuKaydet as malzemeKartiBasimCozucusu, type MalzemeKartiBasimCozucusu } from './servis/malzeme-karti.ts';
-// 4404: etiketi Basılacaklar'da bekleyebilecek teslimler: istasyona giden, yoldaki, `baslangic`tan sonra gönderilen. Yetki denetlemez.
+export { malzemeKartlari, malzemeKartiEngelleri, type MalzemeKarti, malzemeKartiBasimCozucusuKaydet as malzemeKartiBasimCozucusu, type MalzemeKartiBasimCozucusu } from './servis/malzeme-karti.ts';
+// 4404: etiketi Basılacaklar'da bekleyebilecek teslimler: istasyona ya da (4871) depoya giden, yoldaki, `baslangic`tan sonra gönderilen. Yetki denetlemez.
 export const etiketTeslimleri = (db: Db, baslangic: string): Promise<sorgular.EtiketTeslimiHam[]> => sorgular.etiketTeslimleri(db, baslangic);
 // 4652 D2: etiketi Basılacaklar'da bekleyebilecek teslimsiz üretim etiketleri (`baslangic`tan sonra açılan). Yetki denetlemez.
 export const etiketUretimEtiketleri = (db: Db, baslangic: string): Promise<sorgular.UretimEtiketiHam[]> => sorgular.etiketUretimEtiketleri(db, baslangic);

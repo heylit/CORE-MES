@@ -121,6 +121,32 @@ export async function sonBasimlar(db: Db, kaynakTur: string, idler: readonly num
   return new Map(satirlar.map((s) => [s.id, s.zaman]));
 }
 
+// 4871: kaydın basılmış sayılan bütün baskılarının zamanları (kaçıncı basım).
+export async function basimZamanlari(db: Db, kaynakTur: string, idler: readonly number[]): Promise<Map<number, string[]>> {
+  if (idler.length === 0) return new Map();
+  const satirlar = await db.sorgu<{ id: number; zamanlar: string[] }>(
+    `SELECT k.kaynak_id AS id, array_agg(${zamanMetni('b.zaman')} ORDER BY b.zaman) AS zamanlar
+       FROM etiket_merkezi_baski_kaydi k JOIN etiket_merkezi_baski b ON b.id = k.baski_id
+      WHERE k.kaynak_tur = $1 AND k.kaynak_id = ANY($2::int[]) AND b.sonuc IN ('gonderildi', 'indirildi', 'yazdirildi')
+        AND NOT EXISTS (SELECT 1 FROM etiket_merkezi_baski_dusumu d WHERE d.baski_id = b.id)
+      GROUP BY k.kaynak_id`,
+    [kaynakTur, idler],
+  );
+  return new Map(satirlar.map((s) => [s.id, s.zamanlar]));
+}
+
+// 4871: son `dakika` içinde basılmış sayılan kayıtlar, kayıt başına en son baskı.
+export const azOnceBasilanlar = (db: Db, kaynakTur: string, idler: readonly number[], dakika: number): Promise<{ id: number; zaman: string; kisiId: number; yazici: string | null }[]> =>
+  db.sorgu(
+    `SELECT DISTINCT ON (k.kaynak_id) k.kaynak_id AS id, ${zamanMetni('b.zaman')} AS zaman, b.kisi_id AS "kisiId", y.ad AS yazici
+       FROM etiket_merkezi_baski_kaydi k JOIN etiket_merkezi_baski b ON b.id = k.baski_id LEFT JOIN etiket_merkezi_yazici y ON y.id = b.yazici_id
+      WHERE k.kaynak_tur = $1 AND k.kaynak_id = ANY($2::int[]) AND b.sonuc IN ('gonderildi', 'indirildi', 'yazdirildi')
+        AND b.zaman >= now() - make_interval(mins => $3::int)
+        AND NOT EXISTS (SELECT 1 FROM etiket_merkezi_baski_dusumu d WHERE d.baski_id = b.id)
+      ORDER BY k.kaynak_id, b.zaman DESC, b.id DESC`,
+    [kaynakTur, idler, dakika],
+  );
+
 // Basılmayacak işareti (2223-4 a): yalnız eklenir; en son işaret geçerlidir.
 export async function atlamaEkle(db: Db, tur: string, idler: readonly number[], kisiId: number): Promise<number> {
   const satirlar = await db.sorgu<{ id: number }>(

@@ -36,3 +36,21 @@ export type Yerlesim = (typeof YERLESIMLER)[number];
 export const YERLESIM_ADLARI: Record<Yerlesim, string> = {
   serit: 'Şerit', 'kod-seridi': 'Kod şeridi', tam: 'Tam bilgi', buyuk: 'Büyük kod + az yazı', baslik: 'Kod + başlık', yalniz: 'Yalnız kod',
 };
+
+// 4871: her etiket türünün ölçü başına tek tasarımı vardır; basarken yerleşim seçilmez. Cihazda yazıcı türe değil ölçüye bağlıdır: rulo
+// yazıcının içindedir. İlk sıradaki ölçü türün asıl ölçüsüdür. Anahtarların sunucuda bulunduğunu modül testi denetler.
+export const ETIKET_OLCULERI = ['100x100', '100x50', '100x75', '50x25', '100x150'] as const;
+export type EtiketOlcusu = (typeof ETIKET_OLCULERI)[number];
+export const TUR_TASARIMLARI = {
+  teslim: { '100x100': 'teslim-100x100', '100x50': 'teslim-100x50' },
+  lot: { '100x100': 'malzeme-etiketi-100x100', '100x50': 'malzeme-etiketi-100x50' },
+  'kalite-durum': { '100x100': 'malzeme-durum-100x100', '100x50': 'malzeme-durum-100x50' },
+  'hatali-parca': { '100x100': 'hatali-parca-100x100', '100x50': 'hatali-parca-100x50' },
+  'sevk-koli': { '100x100': 'sevk-koli-100x100', '100x75': 'sevk-koli-100x75' },
+  malzeme: { '100x100': 'malzeme-100x100', '50x25': 'malzeme-50x25' },
+  konum: { '100x100': 'konum-100x100', '100x50': 'konum-100x50', '50x25': 'konum-50x25' },
+  istasyon: { '100x100': 'istasyon-100x100', '100x50': 'istasyon-100x50' },
+  raf: { '100x100': 'raf-100x100', '100x50': 'raf-100x50', '50x25': 'raf-50x25' },
+  refakat: { '100x150': 'refakat-100x150' },
+  deneme: { '100x100': 'deneme-100x100', '100x50': 'deneme-100x50', '50x25': 'deneme-50x25' },
+} as const satisfies Record<string, Partial<Record<EtiketOlcusu, string>>>;

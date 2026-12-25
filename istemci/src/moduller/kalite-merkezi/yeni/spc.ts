@@ -127,12 +127,3 @@ export function oneriler(s: Seri): string[] {
   }
   return o;
 }
-
-// CMM ya da tablodan yapıştırılan değerler: boşluk, satır ya da noktalı virgülle ayrılır; tek parça ve ondalık noktalıysa virgül de ayırıcıdır.
-export function degerleriAyir(metin: unknown): number[] {
-  const t = String(metin ?? '').trim();
-  if (!t) return [];
-  let parca = t.split(/[\s;]+/).filter(Boolean);
-  if (parca.length === 1 && /\d\.\d/.test(t) && t.includes(',')) parca = t.split(',');
-  return parca.map(sayiOku).filter((x): x is number => x !== null);
-}

@@ -27,6 +27,12 @@ async function etkileriKur(db: Db, kayitlar: readonly UygunsuzKayit[]): Promise<
   });
 }
 
+export async function emirlerinAletEtkisi(db: Db, emirIdler: readonly number[]): Promise<{ aletNo: string; olcum: number }[]> {
+  const kayitlar = new Map((await uygunsuzKayitlar(db)).map((k) => [k.kayitId, k]));
+  if (kayitlar.size === 0) return [];
+  return (await sorgular.emirlerinEtkisi(db, [...kayitlar.values()], emirIdler)).map((e) => ({ aletNo: kayitlar.get(e.kayitId)!.aletNo, olcum: e.olcum }));
+}
+
 export async function aletEtkileri(db: Db): Promise<KmAletEtkileriCevabi> {
   return { etkiler: await etkileriKur(db, await uygunsuzKayitlar(db)) };
 }

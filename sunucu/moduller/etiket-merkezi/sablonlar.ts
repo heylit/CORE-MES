@@ -1,5 +1,6 @@
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import type { Sablon, SablonTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import { FORM_SABLONLARI } from './form-sablonlari.ts';
 import { cm1Yaz } from './kod-yaz.ts';
 import { yerlesimleriUret } from './yerlesimler.ts';
 import { altSatir, ana, baslik as govdeBasligi, bant, kareSablonu, ozel, satir, seritSablonu, yanSatir, type SeritGirdisi } from './serit.ts';
@@ -215,8 +216,9 @@ const malzemeFormu = [
 ];
 
 // 4602 (kullanıcı 18.12: bütün etiketler standart 100x100): her türün ilk şablonu 100x100'dür, böylece türün varsayılanı olur.
-// Refakat kartı (15 satırlık işlem tablosu) ve yazıcı denemesi kendi ölçüsünde kalır.
+// Refakat kartı (15 satırlık işlem tablosu) kendi ölçüsünde kalır.
 const KARE_SABLONLARI = (): Sablon[] => [
+  ...FORM_SABLONLARI,
   buyukKodKare('konum-100x100', 'Yer 100x100', 'konum', 'KONUM', 'konum', 'kod', 12, 'ad'),
   buyukKodKare('malzeme-100x100', 'Malzeme 100x100', 'malzeme', 'MALZEME', 'malzeme', 'kod', 10, 'kart'),
   buyukKodKare('istasyon-100x100', 'Yer 100x100 · Teslim yeri', 'istasyon', 'TESLİM YERİ', 'tezgah', 'kod', 12, 'ad'),

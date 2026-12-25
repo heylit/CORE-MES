@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 3895 a (dar yol): Hazırlık'ı açan, Kalite Merkezi okuma işlemi olmayan rol (planlama_proje) parçanın planını okur;
+// 3895 a (dar yol): iş paketini açan, Kalite Merkezi okuma işlemi olmayan rol (planlama_proje) parçanın planını okur;
 // Kalite Merkezi'nin geri kalanı istenmez. Paket tarayıcıda uydurulur (sentetik); parça okuması gerçek sunucuya gider.
 const PAKET = {
   id: 'ekran-km-1', no: 'ORN-UE-0901', opType: 'cnc', st: {}, partNo: 'ORN-P', part: 'ORN-Parça', rev: 'A', op: 'Op 10', machine: '',
@@ -17,8 +17,7 @@ test.describe('3895 a Hazırlık Kalite Merkezi parça okuması', () => {
     page.on('request', (r) => { const yol = new URL(r.url()).pathname; if (yol.startsWith('/api/kalite-merkezi/')) km.push(yol); });
     await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }] } }));
     const parca = page.waitForResponse((c) => new URL(c.url()).pathname === `/api/kalite-merkezi/studyo/parcalar/${String(PAKET.malzemeNo)}`, { timeout: 20_000 });
-    await ac('/arkon/hazirlik');
-    await page.getByRole('table', { name: 'Hazırlık listesi' }).getByRole('button', { name: /^Op 10/ }).click();
+    await ac(`/arkon/hazirlik/${PAKET.id}`);
     const duzen = page.getByRole('region', { name: 'İş paketi' });
     await expect(duzen.getByRole('heading', { name: /ORN-UE-0901/ })).toBeVisible();
     expect((await parca).status()).toBe(200);

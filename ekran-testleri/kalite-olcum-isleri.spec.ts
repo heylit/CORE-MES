@@ -10,7 +10,8 @@ const IS = {
 };
 const olcu = (no: number, nominal: string, alt: string | null, ust: string | null, deger: string | null, uygun = true) => ({
   balonId: 100 + no, no, nominal, alt, ust, kritik: no === 1,
-  son: deger === null ? null : { deger: alt === null ? null : deger, nitel: alt === null ? 'gecer' : null, uygun, kisi: 'Deneme Operatör', zaman: an(12), kaynak: 'operator' },
+  son: deger === null ? null : { deger: alt === null ? null : deger, nitel: alt === null ? 'gecer' : null, uygun, kisi: 'Deneme Operatör', zaman: an(12), kaynak: 'operator', olcumId: 900 + no, cevap: null, cevaplayabilir: false },
+  yanlislar: [],
 });
 const olculer = (eksik: boolean) => [
   olcu(1, 'Dış çap Ø40', '39.95', '40.05', '40.01'), olcu(2, 'Delik çapı Ø20', '19.98', '20.02', eksik ? null : '20.05', false), olcu(3, 'Boy 62', '61.9', '62.1', '62.02'),

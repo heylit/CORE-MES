@@ -35,11 +35,11 @@ export const MADDE: { [K in HazirlikMaddesi]: MaddeBilgisi<K> } = {
   // 3199 (D): plan işin içine özel takım değişimi koyduysa uyarır; kaynak Planlama'daki kayıtlı plandır.
   'takim-hazirla': { ad: 'Takım hazırla', kisa: 'Takım hazırla', sahip: 'Planlama', git: { yol: '/plan', islem: 'sayfa.plan', ad: "Planlama'da aç" }, uyarir: true },
   makine: { ad: 'Makine durumu', kisa: 'Makine', sahip: 'İstasyonlar', git: { yol: '/istasyonlar', islem: 'sayfa.istasyonlar', ad: "İstasyonlar'da aç" }, uyarir: true },
-  yayin: { ad: 'Terminale gönderildi', kisa: 'Terminal', sahip: 'Üretim', not: 'Terminale gönderilen iş, seçili istasyonun operatör ekranında başlatılabilir.', git: { yol: '/arkon/hazirlik', islem: 'sayfa.arkon', ad: "Üretim'de aç" }, uyarir: false },
+  yayin: { ad: 'Terminale gönderildi', kisa: 'Terminal', sahip: 'Üretim', not: 'Terminale gönderilen iş, seçili istasyonun operatör ekranında başlatılabilir.', git: { yol: '/arkon/uretim?bolum=tablo&sutunlar=hazirlik', islem: 'sayfa.arkon', ad: "Üretim'de aç" }, uyarir: false },
   // 2227-1: ön hazırlık ve hazırlık adımları terminalde işaretlenir; matris yalnız uyarır.
   talimat: { ad: 'Hazırlık talimatı', kisa: 'Talimat', sahip: 'Terminal', git: null, uyarir: true },
   // 2227-1 b: iş emrine özel madde Üretim Hazırlık'ta eklenir ve işaretlenir.
-  'ek-madde': { ad: 'Ek hazırlık maddesi', kisa: 'Ek madde', sahip: 'Üretim', git: { yol: '/arkon/hazirlik', islem: 'sayfa.arkon', ad: "Üretim'de aç" }, uyarir: true },
+  'ek-madde': { ad: 'Ek hazırlık maddesi', kisa: 'Ek madde', sahip: 'Üretim', git: { yol: '/arkon/uretim?bolum=tablo&sutunlar=hazirlik', islem: 'sayfa.arkon', ad: "Üretim'de aç" }, uyarir: true },
   // 2893-4 a: liste rota adımında tanımlanır; aparat stokta, ölçü aleti türünde kalibrasyonu geçerli alet aranır.
   // 3651: aparatın ayırma, konum ve iade ekranları Takımhane'dedir; hazırlık maddesi (stokta en az bir adet) değişmedi, yalnız bağlantı oraya gider.
   aparat: { ad: 'Aparat', kisa: 'Aparat', sahip: 'Takımhane', git: { yol: '/takimhane/emirler', islem: 'sayfa.takimhane', ad: "Takımhane'de aç" }, uyarir: true },

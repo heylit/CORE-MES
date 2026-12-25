@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { SonOlayTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { CANLI_SAYIM, HATALI_SAYIMI, ISLENEN_SAYIM, ISO, KALITE_ADIMI_DISI, KARAR_SATIRI, TARIH } from '../ortak/sorgular.ts';
+import { adimBirKez } from '../ortak/denetim-bellegi.ts';
 
 // İstasyon, kişi ve makine parçanın işlendiği yerdir (ISLENEN_SAYIM); iş emri ve istasyon girişi yazılan sayımın kendisidir (CANLI_SAYIM).
 // `is_emri_islenen` yalnız istasyonun plan dışı farkı içindir: istasyon toplamıyla aynı kaynaktan karşılaştırılır.
@@ -464,13 +465,13 @@ export function isEmriPlanBilgileriGetir(db: Db, isEmriIdleri: readonly number[]
   id: number; uretimEmriId: number; opNo: number; adet: number; ayarSureDk: string | null; birimSureDk: string | null;
   makineId: number | null; kisiId: number | null; fasonFirmaId: number | null; istasyonId: number | null;
 }[]> {
-  return db.sorgu(
+  return adimBirKez(db, 'isEmriPlanBilgileriGetir', isEmriIdleri, () => db.sorgu(
     `SELECT i.id, i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo", e.adet, i.ayar_suresi_dk::text AS "ayarSureDk",
             i.birim_sure_dk::text AS "birimSureDk", i.makine_id AS "makineId", i.kisi_id AS "kisiId", i.fason_firma_id AS "fasonFirmaId", i.istasyon_id AS "istasyonId"
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
       WHERE i.id = ANY($1::int[])`,
     [[...isEmriIdleri]],
-  );
+  ));
 }
 
 // 4640: günlük hedefin adım bilgisi tek sorguda: emir no, parça, OP, durum, başlama, süreler, çevrimde parça, emrin adedi ve kaynağı.

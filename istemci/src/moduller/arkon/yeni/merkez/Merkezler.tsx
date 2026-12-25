@@ -13,7 +13,7 @@ import { planKuyruguSaltMi, sekmeAcikMi } from '../sayfalar.ts';
 import { useArkon } from '../veri/baglam.ts';
 import './merkez.css';
 
-// 4487: Üretim Hazırlık dört sayfadır. Üretim ve Raporlar bugünkü sayfaları sekme olarak taşır; sekme kendi Arkon sayfa
+// 4487: Üretim ve Raporlar bugünkü sayfaları sekme olarak taşır; sekme kendi Arkon sayfa
 // yetkisiyle görünür, seçili sekme adresin `bolum` parametresindedir (eski adresler rotalar.tsx'te buraya yönlenir).
 export const BOLUM = 'bolum';
 
@@ -85,10 +85,8 @@ function OrtakSerit({ secili, wc, wcYaz }: { secili: Bolum; wc: string; wcYaz: (
   );
 }
 
-// `serit`: 'tam' bağlantı, saat, vardiya ve temayı sekmelerin yanında bir kez çizer (Üretim, Raporlar); 'sade' çizmez
-// (Hazırlık: İşler sekmesi bağlantı durumunu kendi başlığında taşır, saat yoktur). İkisinde de sekme ekranları kendi bantlarını çizmez.
-export type SeritTuru = 'tam' | 'sade';
-export function BolumluSayfa({ etiket, bolumler, ozellikler, serit }: { etiket: string; bolumler: readonly Bolum[]; ozellikler: ArkonEkranOzellikleri; serit?: SeritTuru }) {
+// Bağlantı, saat, vardiya ve tema sekmelerin yanında bir kez çizilir; sekme ekranları kendi bantlarını çizmez.
+export function BolumluSayfa({ etiket, bolumler, ozellikler }: { etiket: string; bolumler: readonly Bolum[]; ozellikler: ArkonEkranOzellikleri }) {
   const [wc, wcYaz] = useYerelSecim('uretimWc', '');
   const baglam = useMemo(() => ({ wc, wcYaz }), [wc, wcYaz]);
   const gorunen = useGorunenBolumler(bolumler);
@@ -106,24 +104,16 @@ export function BolumluSayfa({ etiket, bolumler, ozellikler, serit }: { etiket: 
     </div>
   );
   return (
-    <div className="tc-uh-merkez" data-bolum={secili.anahtar} data-bolumler={gorunen.map((b) => b.anahtar).join(' ')} data-serit={serit}>
-      {gorunen.length > 1 || serit === 'tam' ? (
-        <div className="tc-uh-merkez-sekmeler">
-          {gorunen.length > 1 ? <Sekmeler etiket={etiket} kimlik={sekmeAdi} sekmeler={gorunen.map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: b.simge }))} secili={secili.anahtar} sec={sec} /> : null}
-          {serit === 'tam' ? <OrtakSerit secili={secili} wc={wc} wcYaz={wcYaz} /> : null}
-        </div>
-      ) : null}
-      {serit ? <MerkezSeridiBaglami.Provider value={baglam}>{govde}</MerkezSeridiBaglami.Provider> : govde}
+    <div className="tc-uh-merkez" data-bolum={secili.anahtar} data-bolumler={gorunen.map((b) => b.anahtar).join(' ')}>
+      <div className="tc-uh-merkez-sekmeler">
+        {gorunen.length > 1 ? <Sekmeler etiket={etiket} kimlik={sekmeAdi} sekmeler={gorunen.map((b) => ({ anahtar: b.anahtar, baslik: b.baslik, simge: b.simge }))} secili={secili.anahtar} sec={sec} /> : null}
+        <OrtakSerit secili={secili} wc={wc} wcYaz={wcYaz} />
+      </div>
+      <MerkezSeridiBaglami.Provider value={baglam}>{govde}</MerkezSeridiBaglami.Provider>
     </div>
   );
 }
 
-// Hazırlık: İşler (paket tablosu). Bölüm listesi modül düzeyindedir: ekran bileşeninin kimliği her çizimde aynı kalır, paket ekranının durumu sıfırlanmaz.
-export const HAZIRLIK_BOLUMLERI: readonly Bolum[] = [
-  { anahtar: 'isler', baslik: 'İşler', simge: 'layers', ekran: yukle(() => import('../hazirlik/Hazirlik.tsx'), 'Hazirlik'), sayfa: 'hazirlik-isler' },
-];
-
-export function HazirlikMerkezi(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Hazırlık" bolumler={HAZIRLIK_BOLUMLERI} ozellikler={o} serit="sade" />; }
 export function Uretim(o: ArkonEkranOzellikleri) {
   const { search, hash } = useLocation();
   const raporlar = useGorunenBolumler(RAPOR_BOLUMLERI);
@@ -135,6 +125,6 @@ export function Uretim(o: ArkonEkranOzellikleri) {
     for (const [a, d] of new URLSearchParams(yeni)) sorgu.set(a, d);
     return <Navigate replace to={{ pathname: yol, search: sorgu.toString(), hash }} />;
   }
-  return <BolumluSayfa etiket="Üretim" bolumler={URETIM_BOLUMLERI} ozellikler={o} serit="tam" />;
+  return <BolumluSayfa etiket="Üretim" bolumler={URETIM_BOLUMLERI} ozellikler={o} />;
 }
-export function Raporlar(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Raporlar" bolumler={RAPOR_BOLUMLERI} ozellikler={o} serit="tam" />; }
+export function Raporlar(o: ArkonEkranOzellikleri) { return <BolumluSayfa etiket="Raporlar" bolumler={RAPOR_BOLUMLERI} ozellikler={o} />; }
