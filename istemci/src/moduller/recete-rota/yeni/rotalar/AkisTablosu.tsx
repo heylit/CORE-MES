@@ -306,7 +306,7 @@ function RotaBolumu({ r, s, kokMu, sira, eksikler }: { r: RotaEkrani; s: Sira; k
         </div>
       )}
       {duzen && <div className="tc-rr1-ekle-satiri">{hizliEkle}{ekleDugmesi}
-        <button type="button" className="tc-rr1-add" onClick={() => { r.urundenAc(urunId); }}><Simge ad="layers" boyut="k" /> Başka üründen adım al</button></div>}
+        <button type="button" className="tc-rr1-add" onClick={() => { r.urundenAc(urunId); }}><Simge ad="layers" boyut="k" /> Şablon ya da üründen ekle</button></div>}
     </section>
   );
 }

@@ -24,8 +24,7 @@ import { useTalimatYok } from './AdimTalimati.tsx';
 import { UrunListesi } from './UrunListesi.tsx';
 import { RotaExcelPenceresi } from './ExcelGirisi.tsx';
 import { useKalanBoy } from './kalanBoy.ts';
-import { UrundenAlPenceresi } from './UrundenAl.tsx';
-import { SablonPenceresi, SablonSaklaPenceresi, SablonSecici } from './SablonSecici.tsx';
+import { KaynakPenceresi, SablonSaklaPenceresi, SablonSecici } from './SablonSecici.tsx';
 
 // Akış tablosunun satırında yazılan eksik alanlar (hücrenin data-alan adı); ötekiler düzenleme panelindedir.
 const TABLO_ALANI: Partial<Record<EksikAlani, string>> = { sure: 'proc', istasyon: 'istasyon', firma: 'firma', termin: 'termin' };
@@ -57,9 +56,9 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const [revUrun, setRevUrun] = useState<string | null>(null);
   const [liste, setListe] = useState(false);
   const [excelAcik, setExcelAcik] = useState(false);
-  // 3273 a: dolu taslağa şablon ekleme ve gösterilen rotayı şablon olarak saklama.
+  // Dolu taslağa şablon ya da üründen adım ekleme (5088) ve gösterilen rotayı şablon olarak saklama (3273 a).
   const [alinacak, setAlinacak] = useState<string | null>(null);
-  const [sablonPenceresi, setSablonPenceresi] = useState<'ekle' | 'sakla' | null>(null);
+  const [saklaAcik, setSaklaAcik] = useState(false);
   const [gorunumTercihi, setGorunum] = useState(() => tercihOku('gorunum', 'hat'));
   // 3248: açılış yatay hattır; eski dikey şema 'dikey' adıyla seçilince açılır (eski 'sema' tercihi hatta düşer). Patlamış rota (1476-F)
   // emri açabilenindir; işlemi olmayanda kalmış tercih hatta düşer.
@@ -349,9 +348,8 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   // 3295 a: şablon işleri revizyon çubuğundadır; palet düğmesi yoktur, adım "+" ile eklenir.
   const sablonVar = revId !== null && duzen.adimlar(revId).length > 0;
   const duzenleme: Duzenleme | null = revSatiri && gorunum !== 'patlamis' ? {
-    urundenAl: duzenlemeAcar(o.yetki, taslakAcik) && sablonVar ? () => { setAlinacak(revId); } : null,
-    sablonEkle: duzenlemeAcar(o.yetki, taslakAcik) && sablonVar ? () => { setSablonPenceresi('ekle'); } : null,
-    sablonSakla: o.yetki.sablonYaz && sablonVar ? () => { setSablonPenceresi('sakla'); } : null,
+    kaynakEkle: duzenlemeAcar(o.yetki, taslakAcik) && sablonVar ? () => { setAlinacak(revId); } : null,
+    sablonSakla: o.yetki.sablonYaz && sablonVar ? () => { setSaklaAcik(true); } : null,
     panelDugmesi: hatli ? null : panelDugmesi,
   } : null;
 
@@ -435,15 +433,11 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const pencereler = (
     <>
       {excelAcik && <RotaExcelPenceresi durum={o.veri.durum} kapat={() => { setExcelAcik(false); }} />}
-      {revId && sablonPenceresi === 'ekle' && (
-          <SablonPenceresi r={r} urunId={revId} acik kapat={() => { setSablonPenceresi(null); }}
-            seciliId={secim?.tur === 'adim' && secim.urunId === revId ? secim.adimId : null} />
-        )}
       {alinacak !== null && (
-        <UrundenAlPenceresi r={r} urunId={alinacak} kapat={() => { setAlinacak(null); }}
+        <KaynakPenceresi r={r} urunId={alinacak} kapat={() => { setAlinacak(null); }}
           seciliId={secim?.tur === 'adim' && secim.urunId === alinacak ? secim.adimId : null} />
       )}
-      {revId && <SablonSaklaPenceresi r={r} urunId={revId} acik={sablonPenceresi === 'sakla'} kapat={() => { setSablonPenceresi(null); }} />}
+      {revId && <SablonSaklaPenceresi r={r} urunId={revId} acik={saklaAcik} kapat={() => { setSaklaAcik(false); }} />}
     </>
   );
   return (
