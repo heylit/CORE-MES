@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ayrilmisEngeli, kaynaktanSec, miktarinAdedi, onFarki, yerindeDegilEngeli } from './devreye-alma-kurallar.ts';
+import { ayrilmisEngeli, kaynaktanSec, kendiPayindanSec, miktarinAdedi, onFarki, yerindeDegilEngeli } from './devreye-alma-kurallar.ts';
 
 const HAREKET = { tur: 'cikis', cikisNedeni: 'sevk', zaman: '2026-12-23T08:05:00Z', miktar: '3.500', aciklama: 'ORN sevk', fisId: null, fisTuru: null } as const;
 describe('devreye almanın geri alınmasını durduran nedenler (4760)', () => {
@@ -42,5 +42,17 @@ describe('devreye alma: önündeki parça ve kaynak (4760)', () => {
     assert.deepEqual([kaynaktanSec(l, 70n, 100n)].map((x) => [x.secilen.map((s) => s.alinan), x.eksik]), [[[20n, 30n], 20n]]);
     assert.deepEqual([kaynaktanSec(l, 40n, 10n)].map((x) => [x.secilen.map((s) => s.alinan), x.eksik]), [[[10n], 30n]], 'başka emre ayrılan önerilmez');
     assert.deepEqual(kaynaktanSec([], 5n, 5n), { secilen: [], eksik: 5n });
+  });
+  test('5037: önce her satırdaki kendi payı, sonra sahipsiz kalan, en son başkasınınki; satır başına tek alım', () => {
+    const sec = (istenen: bigint, ...l: [bigint, bigint, bigint][]) => {
+      const { secilen, eksik } = kendiPayindanSec(l.map(([serbest, kendi, sahipsiz], konumId) => ({ konumId, partiId: null, serbest, kendi, sahipsiz })), istenen);
+      return [secilen.map((x) => [x.konumId, x.alinan]), eksik];
+    };
+    assert.deepEqual(sec(5n, [5n, 0n, 0n], [6n, 6n, 0n]), [[[1, 5n]], 0n], 'T1');
+    assert.deepEqual(sec(5n, [5n, 0n, 0n], [4n, 0n, 4n], [3n, 3n, 0n]), [[[1, 2n], [2, 3n]], 0n], 'T2');
+    assert.deepEqual(sec(5n, [4n, 0n, 4n], [4n, 0n, 4n]), [[[0, 4n], [1, 1n]], 0n], 'T3: kendi parçası yoksa sıra değişmez');
+    assert.deepEqual(sec(5n, [6n, 2n, 0n], [3n, 3n, 0n]), [[[0, 2n], [1, 3n]], 0n], 'T9');
+    assert.deepEqual(sec(7n, [6n, 2n, 0n], [3n, 3n, 0n]), [[[0, 4n], [1, 3n]], 0n], 'yetmezse başkasınınki en son');
+    assert.deepEqual(sec(5n, [2n, 9n, 0n]), [[[0, 2n]], 3n], 'pay satırdaki serbesti aşamaz');
   });
 });
