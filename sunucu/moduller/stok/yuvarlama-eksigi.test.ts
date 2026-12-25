@@ -64,6 +64,23 @@ describe('5072 bölünmüş işte yuvarlama eksiği (gerçek PostgreSQL)', () =>
     for (const [i, e] of (await dagit(y.id, [2, 2, 5])).entries()) { const n = [2, 2, 5][i]! - 1; await say(e, n, 1); await kalaniSay(e, n); }
     await denkMi(y);
   });
+  test('hatalı parçanın hurda kararı en son yazılır: yuvarlama kadar eksik eksiye yazılmaz, gerçek eksik yazılır', async () => {
+    for (const depo of ['15', '14.999']) {
+      const x = await kur({ birAdet: '1.6666', stok: depo });
+      const [h] = await hataliylaBitir(x.id, 7, 2) as [Ayrilan];
+      await karar(h, 'hurda');
+      // Kalite kararı eksikte durmaz, eksiyi yazar: gerçek eksik (ayrı yuvarlanan 15,001 - 14,999) görünür kalır.
+      assert.equal((await stok(x.ham)).null, depo === '15' ? undefined : -0.002);
+      if (depo === '15') { await kalaniSay(x.id, 7); await denkMi(x); }
+    }
+    // 5 + 2 + 2 parça ayrı yuvarlanınca 15,001 kg; üç ayrı parçada 1,667 x 3 + 10,000 = 15,001 kg.
+    for (const kollar of [[2, 2], [1, 1, 1]]) {
+      const x = await kur({ birAdet: '1.6666', stok: '15' });
+      const saglam = ADET - kollar.reduce((a, b) => a + b, 0);
+      for (const h of await hataliylaBitir(x.id, saglam, ...kollar)) await karar(h, 'hurda');
+      await kalaniSay(x.id, saglam); await denkMi(x);
+    }
+  });
   test('son partinin sayımı azaltılır ve yeniden sayılır: stok aynı yere döner', async () => {
     const x = await kur({ birAdet: '1.6666', stok: '15' });
     const [a, b, c] = await dagit(x.id, [2, 2, 5]) as [number, number, number];
