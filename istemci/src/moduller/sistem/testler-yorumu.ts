@@ -61,5 +61,9 @@ export function farkMetni(f: Pick<DefterFarki, 'bakiye' | 'defter'>): string {
   return `${fark > 0 ? '+' : ''}${sayiMetni(fark)}`;
 }
 export const farkMalzemesi = (f: DefterFarki): string => f.malzemeAd ?? `Kart ${String(f.malzemeId)}`;
-export const farkYeri = (f: DefterFarki): string =>
-  [f.konumKod === null ? `Konum ${String(f.konumId)}` : `Raf ${f.konumKod}`, f.lotNo === null ? 'Lotsuz' : `Lot ${f.lotNo}`].join(' · ');
+const KALITE_ADI: Readonly<Record<string, string>> = { karar_bekliyor: 'Kalite kararı bekliyor', sartli: 'Şartlı', red: 'Red' };
+// Aynı rafta aynı lotun statüsü ya da kalitesi ayrı satırları karışmasın.
+export const farkYeri = (f: DefterFarki): string => [
+  f.konumKod === null ? `Konum ${String(f.konumId)}` : `Raf ${f.konumKod}`, f.lotNo === null ? 'Lotsuz' : `Lot ${f.lotNo}`,
+  f.statuId === null ? null : `Statülü (${String(f.statuId)})`, f.kaliteDurumu === 'serbest' ? null : KALITE_ADI[f.kaliteDurumu] ?? f.kaliteDurumu,
+].filter((x) => x !== null).join(' · ');

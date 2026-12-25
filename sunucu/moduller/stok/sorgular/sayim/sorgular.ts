@@ -165,6 +165,30 @@ export const defterFarklari = (db: Db, karsilastirmaId: number): Promise<DefterF
      LEFT JOIN stok_parti p ON p.id = f.parti_id
    WHERE f.karsilastirma_id = $1 ORDER BY k.kod NULLS LAST, f.malzeme_id, f.parti_id NULLS FIRST`, [karsilastirmaId]);
 
+// Geliştirme paketi (5110): büyük farktan başlayarak en çok `farkSiniri` satır ve her birinin son hareketleri. Hareket, karşılaştırmanın
+// saydığı eksenlerle (yer, lot, statü, kalite) eşleşir; başka eksendeki hareket farkı açıklamaz. Kart, lot, raf ve kişi adı dönmez.
+export interface FarkDokumuHam {
+  kalem: number; lotlu: boolean; statulu: boolean; kaliteDurumu: string; bakiye: string; defter: string; hareketSayisi: number;
+  hareketler: { tur: string; miktar: string; an: string }[];
+}
+export const defterFarkDokumu = (db: Db, karsilastirmaId: number, farkSiniri: number, hareketSiniri: number): Promise<FarkDokumuHam[]> => db.sorgu(
+  `WITH s AS (SELECT f.*, abs(f.bakiye - f.defter) AS buyukluk FROM stok_defter_farki f WHERE f.karsilastirma_id = $1),
+        k AS (SELECT malzeme_id, row_number() OVER (ORDER BY max(buyukluk) DESC, malzeme_id) AS kalem FROM s GROUP BY malzeme_id),
+        b AS (SELECT s.*, k.kalem FROM s JOIN k USING (malzeme_id)
+               ORDER BY s.buyukluk DESC, k.kalem, s.konum_id, s.parti_id NULLS FIRST, s.statu_id NULLS FIRST, s.kalite_durumu LIMIT $2)
+   SELECT s.kalem::int AS kalem, s.parti_id IS NOT NULL AS lotlu, s.statu_id IS NOT NULL AS statulu, s.kalite_durumu AS "kaliteDurumu",
+          s.bakiye::text AS bakiye, s.defter::text AS defter, COALESCE(x.sayi, 0)::int AS "hareketSayisi", COALESCE(x.hareketler, '[]'::json) AS hareketler
+     FROM b AS s CROSS JOIN LATERAL (
+       SELECT max(y.sayi) AS sayi, json_agg(json_build_object('tur', y.tur, 'miktar', y.etki::text, 'an', ${zamanMetni('y.zaman')}) ORDER BY y.zaman DESC, y.id DESC) AS hareketler
+         FROM (SELECT h.id, h.tur, h.zaman, e.etki, count(*) OVER () AS sayi
+                 FROM stok_hareketi h CROSS JOIN LATERAL (VALUES
+                   (h.hedef_konum_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, COALESCE(h.hedef_kalite_durumu, 'serbest'), h.miktar),
+                   (h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar)) e (konum_id, parti_id, statu_id, kalite_durumu, etki)
+                WHERE h.malzeme_id = s.malzeme_id AND e.konum_id = s.konum_id AND e.parti_id IS NOT DISTINCT FROM s.parti_id
+                  AND e.statu_id IS NOT DISTINCT FROM s.statu_id AND e.kalite_durumu = s.kalite_durumu
+                ORDER BY h.zaman DESC, h.id DESC LIMIT $3) y) x
+    ORDER BY s.buyukluk DESC, s.kalem, s.konum_id, s.parti_id NULLS FIRST, s.statu_id NULLS FIRST, s.kalite_durumu`, [karsilastirmaId, farkSiniri, hareketSiniri]);
+
 // ---- Sayım ve düzeltme (3417 a) ---------------------------------------------------------------------------------------------
 export interface SifirlamaBakiyesiHam {
   konumId: number; konumKod: string; depoKod: string; partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null;

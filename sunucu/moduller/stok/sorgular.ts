@@ -98,7 +98,7 @@ export {
 export {
   konumunSayimEsigi, type SayimFarkiYeni, sayimFarkiEkle, type SayimFarkiHam, sayimFarklari, sayimFarkiBul, sayimFarkiVarMi, bekleyenSayimFarkiSayisi, kisininBekleyenSayimFarkiSayisi,
   sayimFarkiKarar, sayimEsikleri, sayimEsigiYaz, type PartiBakiyesi, malzemePartiBakiyeleri, sonDefterKarsilastirmasi, defterKarsilastirmaZamaniMi, defterKarsilastirmaTazeMi, defterKarsilastirmaKilidi, stokSatiriSay,
-  defterKarsilastir, type DefterFarkiHam, defterFarklari, type SifirlamaBakiyesiHam, sifirlamaBakiyeleri, bekleyenFarkAnahtarlari, bekleyenFarklar, acikAyirmaIstekleri,
+  defterKarsilastir, type DefterFarkiHam, defterFarklari, defterFarkDokumu, type SifirlamaBakiyesiHam, sifirlamaBakiyeleri, bekleyenFarkAnahtarlari, bekleyenFarklar, acikAyirmaIstekleri,
   type SonDuzeltmeHam, sonDuzeltmeler, type SayimListesiHam, sayimListesiBakiyeleri,
 } from './sorgular/sayim/sorgular.ts';
 export {

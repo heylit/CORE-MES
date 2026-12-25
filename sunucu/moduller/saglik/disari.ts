@@ -12,8 +12,10 @@ export { denemeUyarisi } from './kurallar.ts';
 export { DIS_KOPYA_KAYDI_DOSYASI, disKopyaSatiri } from './kurallar.ts';
 export type { DisKopyaKaydi } from '#paylasilan/sozlesme/saglik.ts';
 
-// Sistem Merkezi menüsündeki Bakım sayısı (5110).
+// Sistem Merkezi menüsündeki Bakım ve Testler sayıları (5110).
 export { bakimSayisi } from './bakim-sayisi.ts';
+export { testSayisi } from './test-sayisi.ts';
+export { stokUyusmazligiOkuyucusuKaydet, stokUyusmazligiSayisiOkuyucusuKaydet } from './sorun/stok-uyusmazligi.ts';
 
 // Önceki kapanışın kaydı (kart 3668): kablolama.ts açılış kancası olarak kaydeder.
 export { kapanmaAcilisKancasi } from './kapanma.ts';

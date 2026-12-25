@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RobotSonucuCevabi } from '#paylasilan/sozlesme/robot-sonucu.ts';
 import type { DefterDenetimiCevabi, DefterFarki, DefterFarklariCevabi, HareketlerCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -18,14 +17,10 @@ export function useStokDenetimi(tazeleme?: number) {
 // Bitmeyen ya da reddedilen denetimde son sonuç ekranda kalır; başkasınınki sürüyorsa sonucu yeniden okunur.
 export function useStokDenetle() {
   const istemci = useQueryClient();
-  const { bildir } = useBildirim();
   return useKorumaliKomut<void, DefterDenetimiCevabi>({
     gonder: (_, deneme) => api.post('/stok/defter-farklari/denetle', undefined, deneme),
     tekrar: { tekrar: 1, zamanAsimiMs: DENETIM_ZAMAN_ASIMI_MS },
-    onSuccess: ({ kostu, ...sonuc }) => {
-      istemci.setQueryData<DefterFarklariCevabi>(DENETIM, sonuc);
-      bildir('tamam', kostu ? 'Stok sayıları denetlendi.' : 'Beş dakika içinde denetlenmişti; o sonuç gösteriliyor.');
-    },
+    onSuccess: ({ kostu: _, ...sonuc }) => { istemci.setQueryData<DefterFarklariCevabi>(DENETIM, sonuc); },
     // Aynı sonuç Stok Merkezi'nde, bulunan fark Sorunlar'da da görünür.
     onSettled: () => Promise.all([DENETIM, ['stok'], ['sistem', 'sorunlar']].map((queryKey) => istemci.invalidateQueries({ queryKey }))),
   });

@@ -78,7 +78,10 @@ describe('stok gece defter karşılaştırması (gerçek PostgreSQL)', () => {
     const z = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
     await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, '4', now())", [k, z]);
 
+    const bildirilen: SayiUyusmazligi[] = [];
+    sayiUyusmazligiDinle((u) => { bildirilen.push(u); });
     const tur = await o().vt.tx((db) => servis.geceDefterKarsilastirmasi(db, 0));
+    assert.deepEqual(bildirilen, [{ denetim: 'stok-defter', farkSayisi: 1 }], 'gece turunun farkı Sorunlar\'a bildirilir');
     assert.ok(tur, 'eşik saati geçti, bugün tur yok: karşılaştırır');
     assert.equal(await o().vt.tx((db) => servis.geceDefterKarsilastirmasi(db, 0)), null, 'aynı gün ikinci tur koşmaz');
     assert.equal(await o().vt.tx((db) => servis.geceDefterKarsilastirmasi(db, 24)), null, 'eşik saatinden önce koşmaz');
@@ -171,6 +174,33 @@ describe('stok gece defter karşılaştırması (gerçek PostgreSQL)', () => {
     await eskit();
     const son = (await denetle()).govde;
     assert.deepEqual([son.farklar.some((f) => f.malzemeId === k), son.stokSatiri], [false, 2]);
+  });
+
+  test('T11: paket dökümü en büyük farktan başlar, hareketi eksenleri tutan satıra yazar, ad ve numara döndürmez', async () => {
+    const [k, z, kisi] = [await kart(), (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id, kisiler.get('yonetici')];
+    for (const miktar of [5, 7]) {
+      await o().vt.tx(async (db) => {
+        await db.sorgu(
+          `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $2) RETURNING id),
+             h AS (INSERT INTO stok_hareketi (tur, malzeme_id, miktar, kisi_id, hedef_konum_id, giris_kaynagi) VALUES ('giris', $1, $4, $2, $3, 'mal_kabul') RETURNING id)
+           INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [k, kisi, z, miktar]);
+        await db.sorgu(miktar === 5 ? "INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, '5', now())" : 'UPDATE stok_bakiye SET miktar = 12 WHERE malzeme_id = $1 AND konum_id = $2', [k, z]);
+      });
+    }
+    // Geçmişte hareketsiz değişmiş bakiyenin ve başka kalitede açılmış satırın benzeri; tetik yalnız tablo sahibini geçirir.
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 112 WHERE malzeme_id = $1', [k]);
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris, kalite_durumu) VALUES ($1, $2, '2', now(), 'red')", [k, z]);
+    await eskit();
+    assert.equal((await denetle()).durum, 200);
+    const d = await o().vt.tx((db) => servis.defterFarkDokumu(db));
+    assert.deepEqual(d?.farklar.map(({ hareketler, ...f }) => [f, hareketler.map((h) => [h.tur, h.miktar])]), [
+      [{ kalem: 1, lotlu: false, statulu: false, kaliteDurumu: 'serbest', bakiye: '112.000', defter: '12.000', hareketSayisi: 2 }, [['giris', '7.000'], ['giris', '5.000']]],
+      [{ kalem: 2, lotlu: false, statulu: false, kaliteDurumu: 'serbest', bakiye: '4.000', defter: '0.000', hareketSayisi: 0 }, []],
+      [{ kalem: 1, lotlu: false, statulu: false, kaliteDurumu: 'red', bakiye: '2.000', defter: '0.000', hareketSayisi: 0 }, []],
+    ]);
+    const son = (await o().vt.tx((db) => sorgular.sonDefterKarsilastirmasi(db)))!;
+    const kisa = await o().vt.tx((db) => sorgular.defterFarkDokumu(db, son.id, 1, 1));
+    assert.deepEqual(kisa.map((f) => [f.bakiye, f.hareketler.length, f.hareketSayisi]), [['112.000', 1, 2]], 'sınır uygulanır, sayılar kalanı söyler');
   });
 
   test('1692 a: karşılaştırma kaydı değiştirilmez ve silinmez', async () => {

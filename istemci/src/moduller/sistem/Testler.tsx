@@ -59,6 +59,7 @@ function StokKarti({ kurulumAn, simdi }: { kurulumAn: string | null; simdi: numb
         <p className="tc-sistem-soluk">Stokta görünen sayı, hareketlerin toplamına eşit mi? Her gece kendiliğinden bakılır. Denetim stoğu değiştirmez; Logo ve SmartES’e dokunmaz.</p>
         {denetle.isPending && <Bant ton="bilgi" rol="status" baslik="Denetleniyor">Bitene kadar son sonuç aşağıda durur.</Bant>}
         {denetle.isError && <Bant ton="uyari" rol="alert" baslik="Yeni sonuç alınamadı">{hataIletisi(denetle.error, 'Denetim başlatılamadı. Aşağıdaki son sonuçtur.')}</Bant>}
+        {denetle.isSuccess && <p role="status" className="tc-sistem-soluk">{denetle.data.kostu ? 'Stok sayıları denetlendi.' : 'Beş dakika içinde denetlenmişti; o sonuç gösteriliyor.'}</p>}
         {q.isError ? <DurumKutusu durum="hata" hata={q.error} yenile={() => { void q.refetch(); }} />
           : q.data === undefined ? <DurumKutusu durum="yukleniyor" /> : <StokSonucu d={q.data} kurulumAn={kurulumAn} simdi={simdi} ac={acikYaz} />}
       </div>
@@ -68,9 +69,8 @@ function StokKarti({ kurulumAn, simdi }: { kurulumAn: string | null; simdi: numb
 }
 
 const kosuSutunlari = (simdi: number): readonly Sutun<RobotKosusu>[] => [
-  { anahtar: 'ad', baslik: 'Deneme', hucre: (k) => <b>{kosuAdi(k)}</b>, csv: kosuAdi },
+  { anahtar: 'ad', baslik: 'Deneme', csv: (k) => [kosuAdi(k), k.bitis].filter((x) => x !== null).join(', '), hucre: (k) => <span className="tc-testler-iki"><b>{kosuAdi(k)}</b><small>{k.bitis === null ? 'Bittiği an bilinmiyor' : `Bitti: ${gunluSaat(k.bitis, simdi)}`}</small></span> },
   { anahtar: 'durum', baslik: 'Sonuç', kirilmaz: true, hucre: (k) => <Rozet ton={KARAR_BILGISI[k.karar].ton}>{KARAR_BILGISI[k.karar].ad}</Rozet>, csv: (k) => KARAR_BILGISI[k.karar].ad },
-  { anahtar: 'an', baslik: 'Bitti', kartta: true, kirilmaz: true, hucre: (k) => (k.bitis === null ? '—' : gunluSaat(k.bitis, simdi)), csv: (k) => k.bitis },
   { anahtar: 'sayi', baslik: 'Adım', kartta: true, kirilmaz: true, hucre: kosuSayilari, csv: kosuSayilari },
   {
     anahtar: 'ne', baslik: 'Ne demek', kartta: true, kartTamSatir: true, csv: (k) => [kosuAciklamasi(k), ...k.dusenler].join(' | '),

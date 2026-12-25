@@ -11,7 +11,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import type { Kullanici } from '../../ortak/veri/oturum.ts';
 import { Testler } from './Testler.tsx';
-import { farkMetni, stokHukmu } from './testler-yorumu.ts';
+import { farkMetni, farkYeri, stokHukmu } from './testler-yorumu.ts';
 
 const SIMDI = Date.parse('2099-10-14T10:00:00.000Z');
 const T = new Date(SIMDI - 3_600_000).toISOString();
@@ -130,5 +130,9 @@ describe('Testler', () => {
     expect(stokHukmu({ ...TEMIZ, karsilastirma: null }, null, SIMDI).ton).toBe('uyari');
     expect(farkMetni({ bakiye: '0.300', defter: '0.100' })).toBe('+0,2');
     expect(farkMetni({ bakiye: '1.000', defter: '3.000' })).toBe('-2');
+  });
+
+  it('aynı raf ve lotun statüsü ya da kalitesi ayrı satırları ayırt edilir', () => {
+    expect(farkYeri({ ...FARK, statuId: 4, kaliteDurumu: 'red' })).toBe('Raf A-03 · Lot L-7 · Statülü (4) · Red');
   });
 });

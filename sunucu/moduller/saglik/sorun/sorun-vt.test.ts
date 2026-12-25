@@ -380,7 +380,7 @@ describe('sorun kaydı (gerçek PostgreSQL)', () => {
     assert.equal((await uyg.inject({ method: 'POST', url: `/api/saglik/sorunlar/${String(s.id)}/durum`, headers: yonetenBakan, payload: { eylem: 'bak', surum: s.surum + 1 } })).statusCode, 404);
     assert.equal((await yaz(`/${String(s.id)}/not`, { not: 'Sayım yapılacak', surum: s.surum })).statusCode, 200);
     const paket = (await yaz(`/${String(s.id)}/paket-al`, { ileti: false, not: false })).json<{ metin: string }>().metin;
-    assert.match(paket, /stok bakiyesi hareketlerin toplamını tutmuyor[\s\S]*Tutmayan satır: 3/);
+    assert.match(paket, /stok bakiyesi hareketlerin toplamını tutmuyor[\s\S]*Tutmayan satır: 3[\s\S]*## Stok farkları/);
   });
 
   test('dolu liste: en eski kapanmış sorun yer açar; hepsi açıksa yeni sorun yazılmaz, sayılır ve söylenir', async () => {

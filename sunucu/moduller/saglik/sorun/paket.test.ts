@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import type { SorunAyrintisi } from '#paylasilan/sozlesme/sorun.ts';
 import { gelistirmePaketi, iletiParcala, konumSatirlari, maskele } from './paket.ts';
 import type { PaketBilgisi } from './paket.ts';
+import type { StokUyusmazligi } from './stok-uyusmazligi.ts';
 
 const AN = '2026-06-15T09:00:00.000Z';
 const BILGI: PaketBilgisi = { bilinenUcMu: (a) => ['POST /siparisler/:id/onayla', 'GET /siparisler/:id'].includes(a), kisit: 'siparis_no_benzersiz' };
@@ -107,4 +108,37 @@ test('ileti ayrıştırma: tanınmayan hata adı tür sayılmaz', () => {
 
 test('Firefox yığını da okunur, eklenti ve tarayıcı satırı girmez', () => {
   assert.deepEqual(konumSatirlari('toplamOku@assets/a.js:1:95\n@assets/a.js:1:1\nf@moz-extension://x/a.js:1:1\nat <anonymous>'), ['at toplamOku (assets/a.js:1:95)', 'at (adsız) (assets/a.js:1:1)']);
+});
+
+describe('stok uyuşmazlığının paketi (T11)', () => {
+  const SAYI: SorunAyrintisi = { ...TEMEL, tur: 'sayi', neden: 'stok-defter', sayfa: null, ornekler: TEMEL.ornekler.map((o) => ({ ...o, ileti: '3 stok satırı hareketlerin toplamını tutmuyor.', yigin: null, adimlar: null })) };
+  const FARK = {
+    kalem: 1, lotlu: true, statulu: false, kaliteDurumu: 'karar_bekliyor', bakiye: '1120.000', defter: '1118.500', hareketSayisi: 7,
+    hareketler: [{ tur: 'cikis', miktar: '-1.500', an: '2026-06-14T08:00:00.000Z' }, { tur: 'sayim_fazla', miktar: '3.000', an: '2026-06-13T08:00:00.000Z' }],
+  };
+  const stok: StokUyusmazligi = { an: AN, toplam: 3, farklar: [FARK, { ...FARK, kalem: 2, lotlu: false, statulu: true, kaliteDurumu: 'serbest', bakiye: '0.000', defter: '4.000', hareketSayisi: 0, hareketler: [] }] };
+
+  test('her satırın farkı ve son hareketleri yazılır; sığmayan satır ve hareket sayısıyla söylenir', () => {
+    const { metin } = gelistirmePaketi(SAYI, YOK, { ...BILGI, stok });
+    assert.ok(metin.includes([
+      '## Stok farkları', 'Son denetim: 2026-06-15T09:00:00Z, tutmayan satır: 3',
+      '- KALEM-1 (lotlu, statü yok, kalite karar bekliyor): stokta 1.120, hareket toplamı 1.118,5, fark +1,5',
+      '  - 2026-06-14T08:00:00Z çıkış -1,5', '  - 2026-06-13T08:00:00Z sayım fazlası +3', '  - daha eski 5 hareket var',
+      '- KALEM-2 (lotsuz, statü var, kalite serbest): stokta 0, hareket toplamı 4, fark -4', '  - bu satırda hareket yok',
+      '1 satır daha var; yalnız en büyük farklar yazıldı.',
+    ].join('\n')), metin);
+    assert.match(gelistirmePaketi(SAYI, YOK, { ...BILGI, stok: null }).metin, /Son denetim okunamadı/);
+    assert.ok(!gelistirmePaketi(TEMEL, YOK, BILGI).metin.includes('Stok farkları'));
+  });
+
+  test('hangi alana konursa konsun ad, kod ve numara pakete girmez', () => {
+    const D = 'ORN-4711 Metal';
+    const bozuk = {
+      ...FARK, kaliteDurumu: D, bakiye: D, defter: D, malzemeAd: D, lotNo: D, konumKod: D,
+      hareketler: [{ tur: D, miktar: D, an: AN, kisiAd: D, belgeNo: D, uretimEmriNo: D }],
+    };
+    const { metin } = gelistirmePaketi(SAYI, YOK, { ...BILGI, stok: { ...stok, farklar: [bozuk] } });
+    assert.ok(!/ORN|4711|Metal/.test(metin), metin);
+    assert.match(metin, /kalite bilinmiyor\): stokta bilinmiyor/);
+  });
 });

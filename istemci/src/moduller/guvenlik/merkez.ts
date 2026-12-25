@@ -70,7 +70,6 @@ export function merkezKutulari(k: Kaynaklar, simdi: number): MerkezKutusu[] {
       alt: dolu || kaydedilemeyen > 0 ? 'Bazı hatalar listeye yazılamadı' : s.geri > 0 ? `${String(s.geri)} sorun geri geldi`
         : s.bakilacak > 0 ? `${String(s.bakilacak)} soruna bakılmadı` : s.acik > 0 ? 'Hepsine bakılıyor' : 'Geri gelen yok',
     })),
-    testKutusu(k, simdi),
     kutu({ anahtar: 'hiz', ad: 'Hız', simge: 'gauge', yol: '/sistem/performans' }, k.ayrinti, (a) => {
       const esik = a.uyarilar.filter((u) => u.tur === 'esik').length;
       const h = hizHukmu(k.sonDakika);
@@ -91,6 +90,7 @@ export function merkezKutulari(k: Kaynaklar, simdi: number): MerkezKutusu[] {
         alt: ilk === undefined ? 'Yedek, disk ve otomatik işler iyi' : `${ilk.ad}: ${ilk.durum.toLocaleLowerCase('tr')}`,
       };
     }),
+    testKutusu(k, simdi),
   ];
 }
 
@@ -110,8 +110,10 @@ export const bakilacakMi = (s: SorunSatiri): boolean => s.durum === 'geri' || s.
 
 function sorunKonusu(s: SorunSatiri, simdi: number): Konu {
   const m = sorunMetni(s);
+  const tutmayan = s.tur === 'sayi';
   return {
-    anahtar: `sorun:${String(s.id)}`, ton: s.durum === 'geri' ? 'hata' : 'uyari', onem: s.surumSorusu ? 'Cevabınız bekleniyor' : DURUM_BILGISI[s.durum].ad,
+    anahtar: `sorun:${String(s.id)}`, ton: s.durum === 'geri' || tutmayan ? 'hata' : 'uyari',
+    onem: s.surumSorusu ? 'Cevabınız bekleniyor' : tutmayan && s.durum !== 'geri' ? 'Önce bu' : DURUM_BILGISI[s.durum].ad,
     alan: TUR_BILGISI[s.tur].ad, simge: TUR_BILGISI[s.tur].simge, baslik: s.baslik,
     ne: `${kezMetni(s.kez)}, son ${gunluSaat(s.sonAn, simdi)}. ${m.etki}`,
     yap: s.surumSorusu ? 'Düzeltmenin çalışan sürümde olup olmadığını yanıtlayın.' : m.yap,
@@ -130,9 +132,9 @@ const kararKonusu = (k: Karar): Konu => ({
   eylem: k.alarm !== null ? { metin: 'Alarmı aç', yol: '/sistem/guvenlik' } : k.git,
 });
 
-// Sıra: geri gelen sorun, önemli alarm ve bakım, tutmayan stok, yeni sorun, başarısız robot denemesi, geri kalanı. Aynı kümede kaynağın kendi sırası korunur.
+// Sıra: geri gelen sorun, tutmayan stok, önemli alarm ve bakım, yeni sorun, başarısız robot denemesi, geri kalanı. Aynı kümede kaynağın kendi sırası korunur.
 export function konular(k: Kaynaklar, simdi: number): { liste: Konu[]; toplam: number } {
-  const sorunlar = k.sorunlar.hal === 'var' ? k.sorunlar.veri.satirlar.filter(bakilacakMi).sort((a, b) => Number(b.tur === 'sayi') - Number(a.tur === 'sayi')).map((s) => sorunKonusu(s, simdi)) : [];
+  const sorunlar = k.sorunlar.hal === 'var' ? k.sorunlar.veri.satirlar.filter(bakilacakMi).sort((a, b) => Number(b.durum === 'geri') - Number(a.durum === 'geri')).map((s) => sorunKonusu(s, simdi)) : [];
   const guvenlik = k.guvenlik.hal === 'var' ? k.guvenlik.veri.kararlar.map(kararKonusu) : [];
   const sistem = k.ayrinti.hal === 'var' ? saglikKararlari(k.ayrinti.veri).map((x) => kararKonusu({ ...x, alan: 'Sistem', alarm: null })) : [];
   const kararlar = [...guvenlik, ...sistem];
@@ -172,5 +174,6 @@ export function hukum(k: Kaynaklar, kutular: readonly MerkezKutusu[], liste: rea
   // Konu açmayan ama kutusu sarı olan durum (kilitli hesap, yavaşlama) varken hüküm yeşil olmaz.
   const dikkat = kutular.find((x) => x.ton === 'hata' || x.ton === 'uyari');
   if (dikkat !== undefined) return { ton: 'uyari', baslik: `Uygulama çalışıyor, ${dikkat.ad} dikkat istiyor`, metin: ek(`${dikkat.hukum}. ${dikkat.alt.replace(/\.$/, '')}.`) };
-  return { ton: 'tamam', baslik: 'Uygulama çalışıyor, bakılacak konu yok', metin: ek(yetkisiz.length > 0 ? '' : 'Bütün kaynaklar okundu.') };
+  // Stok denetimini göremeyen kişiye eksik kaynak adıyla söylenmez, "bütün" de denmez.
+  return { ton: 'tamam', baslik: 'Uygulama çalışıyor, bakılacak konu yok', metin: ek(yetkisiz.length > 0 ? '' : k.stok.hal === 'yetkisiz' ? 'Görebildiğiniz bölümler okundu.' : 'Bütün kaynaklar okundu.') };
 }

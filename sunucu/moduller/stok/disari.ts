@@ -740,5 +740,9 @@ export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): 
 export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<sorgular.IstasyondanCikanTeslim[]> =>
   (emirIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlardanEmirTeslimleri(db, emirIdleri));
 
+// Sistem Merkezi (5110): stok uyuşmazlığının geliştirme paketi ve menüdeki sayısı. Yetki denetlemez, çağıran uç denetler.
+export const defterFarkDokumu = (db: Db) => servis.defterFarkDokumu(db);
+export const defterFarkiSayisi = async (db: Db): Promise<number> => (await sorgular.sonDefterKarsilastirmasi(db))?.farkSayisi ?? 0;
+
 // 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
 export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

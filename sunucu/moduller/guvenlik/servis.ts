@@ -51,7 +51,7 @@ import {
   TOPLU_ISLEM_AYARI, TOPLU_ISLEM_BASLIGI, MESAI_DISI_AYARI, MESAI_DISI_KAYIT_SN, mesaiDisiSatirlari, muafRolIdleri, topluIslemDuyuruMetni, topluIslemBulgulari, okumaHacmiBulgulari, OKUMA_HACMI,
 } from './kurallar.ts';
 import type { EngelKipi, MesaiDisiAyari, MesaiDisiCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
-import { acikSorunSayisi, bakimSayisi, denemeUyarisi, diskDurumu, diskOku, surecYedegi, yedekUyarisi, type DiskOlcusu, type YedekBilgisi } from '../saglik/disari.ts';
+import { acikSorunSayisi, bakimSayisi, denemeUyarisi, diskDurumu, diskOku, surecYedegi, testSayisi, yedekUyarisi, type DiskOlcusu, type YedekBilgisi } from '../saglik/disari.ts';
 import * as s from './sorgular.ts';
 
 // Olay günlüğü yazıcısı testte değiştirilir; süreçte kurulmamışsa (Windows dışı) yazılmaz.
@@ -443,7 +443,7 @@ export async function ozet(db: Db): Promise<OzetCevabi> {
   };
 }
 
-// Kabuk ikinci menüde açık alarm, açık sorun ve bakılacak bakım işi sayısını gösterir; okuma yetkisi olmayana sayı verilmez.
+// Kabuk ikinci menüde açık alarm, açık sorun, bakılacak bakım işi ve başarısız test sayısını gösterir; okuma yetkisi olmayana sayı verilmez.
 export async function menuSayaclari(db: Db, islemler: readonly string[]): Promise<IkinciMenuSayaclari> {
   const sayaclar: IkinciMenuSayaclari = {};
   if (islemler.includes('guvenlik.oku')) {
@@ -454,6 +454,7 @@ export async function menuSayaclari(db: Db, islemler: readonly string[]): Promis
     sayaclar['sorunlar'] = await acikSorunSayisi(db, islemler);
     const bakim = await bakimSayisi(db);
     if (bakim !== null) sayaclar['bakim'] = bakim;
+    sayaclar['testler'] = await testSayisi(db, islemler);
   }
   return sayaclar;
 }

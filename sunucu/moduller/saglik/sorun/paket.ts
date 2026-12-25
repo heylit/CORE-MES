@@ -3,6 +3,7 @@ import { IS_ADLARI } from '#paylasilan/is-adlari.ts';
 import { GIZLENDI, SORUN_KISI_EN_COK, SORUN_TURLERI, type SorunTuru } from '#paylasilan/sorun-degerleri.ts';
 import type { SorunAdimi, SorunAyrintisi, SorunPaketi, SorunPaketiSecimi } from '#paylasilan/sozlesme/sorun.ts';
 import { taninanNedenAdi } from './kurallar.ts';
+import type { StokUyusmazligi } from './stok-uyusmazligi.ts';
 
 // Geliştirme paketi: sorunun düzeltmeyi yapacak kişiye verilen metni. Dışarı çıkabilir; bu yüzden izin listesiyle kurulur: her değer
 // bilinen bir listeden, sayıdan ya da sabit bir biçimden geçer, geçmeyen yazılmaz. Kaydın yeni alanı buraya yazılmadıkça pakete girmez.
@@ -10,6 +11,8 @@ export interface PaketBilgisi {
   bilinenUcMu: (anahtar: string) => boolean;
   // İletide yazan kısıt veritabanı şemasında varsa adı, yoksa null.
   kisit: string | null;
+  // Yalnız stok uyuşmazlığında; okunamadıysa null.
+  stok?: StokUyusmazligi | null;
 }
 
 const BILINMIYOR = 'bilinmiyor';
@@ -100,6 +103,27 @@ function olcuSatiri(ileti: string): string[] {
   return fark === null ? [] : [`Tutmayan satır: ${fark[1] ?? ''}`];
 }
 
+const KALITE_ADI: Record<string, string> = { serbest: 'serbest', karar_bekliyor: 'karar bekliyor', sartli: 'şartlı', red: 'red' };
+const HAREKET_ADI: Record<string, string> = { giris: 'giriş', cikis: 'çıkış', transfer: 'taşıma', sayim_fazla: 'sayım fazlası', sayim_eksik: 'sayım eksiği', geri_alma: 'geri alma' };
+const listeden = (adlar: Readonly<Record<string, string>>, anahtar: string): string => (Object.hasOwn(adlar, anahtar) ? adlar[anahtar] ?? BILINMIYOR : BILINMIYOR);
+const MIKTAR = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
+const ISARETLI = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3, signDisplay: 'exceptZero' });
+const miktar = (metin: string, bicim = MIKTAR): string => (/^-?\d{1,15}(?:\.\d{1,6})?$/.test(metin) ? bicim.format(Number(metin)) : BILINMIYOR);
+
+function stokSatirlari(u: StokUyusmazligi): string[] {
+  const satirlar = u.farklar.flatMap((f) => {
+    const fark = String(Math.round((Number(f.bakiye) - Number(f.defter)) * 1000) / 1000);
+    const kalan = Number(f.hareketSayisi) - f.hareketler.length;
+    return [
+      `- KALEM-${String(Number(f.kalem))} (${f.lotlu ? 'lotlu' : 'lotsuz'}, statü ${f.statulu ? 'var' : 'yok'}, kalite ${listeden(KALITE_ADI, f.kaliteDurumu)}): stokta ${miktar(f.bakiye)}, hareket toplamı ${miktar(f.defter)}, fark ${miktar(fark, ISARETLI)}`,
+      ...(f.hareketler.length === 0 ? ['  - bu satırda hareket yok'] : f.hareketler.map((h) => `  - ${zamanMetni(h.an)} ${listeden(HAREKET_ADI, h.tur)} ${miktar(h.miktar, ISARETLI)}`)),
+      ...(kalan > 0 ? [`  - daha eski ${String(kalan)} hareket var`] : []),
+    ];
+  });
+  const kalan = Number(u.toplam) - u.farklar.length;
+  return [`Son denetim: ${zamanMetni(u.an)}, tutmayan satır: ${String(Number(u.toplam))}`, ...satirlar, ...(kalan > 0 ? [`${String(kalan)} satır daha var; yalnız en büyük farklar yazıldı.`] : [])];
+}
+
 export function gelistirmePaketi(s: SorunAyrintisi, secim: SorunPaketiSecimi, b: PaketBilgisi): SorunPaketi {
   const ornek = paketOrnegi(s);
   const parca = ornek?.ileti === null || ornek?.ileti === undefined ? null : iletiParcala(ornek.ileti);
@@ -122,6 +146,7 @@ export function gelistirmePaketi(s: SorunAyrintisi, secim: SorunPaketiSecimi, b:
       ...(kisit === null ? [] : [`Kısıt: ${kisit}`]),
       ...(ornek?.yigin === null || ornek?.yigin === undefined ? [] : konumSatirlari(ornek.yigin)),
     ]),
+    ...(b.stok === undefined ? [] : bolum('Stok farkları', b.stok === null ? ['Son denetim okunamadı.'] : stokSatirlari(b.stok))),
     ...(secim.ileti && ileti !== null ? bolum('Hata metni (kişi ekledi)', [ileti]) : []),
     ...(secim.not && not !== null ? bolum('Not (kişi ekledi)', [not]) : []),
     '',

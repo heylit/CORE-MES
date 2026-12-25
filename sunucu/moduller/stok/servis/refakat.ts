@@ -353,6 +353,14 @@ export async function defterFarklari(db: Db): Promise<DefterFarklariCevabi> {
   return { karsilastirma: k, farklar: k === null ? [] : await sorgular.defterFarklari(db, k.id), stokSatiri: await sorgular.stokSatiriSay(db) };
 }
 
+// Sorunlar'daki stok uyuşmazlığının geliştirme paketi (5110): paket dışarı çıkabilir, dönen kayıtta ad ve numara yoktur.
+export const FARK_DOKUMU_EN_COK = 20;
+export const FARK_HAREKETI_EN_COK = 5;
+export async function defterFarkDokumu(db: Db) {
+  const k = await sorgular.sonDefterKarsilastirmasi(db);
+  return k === null ? null : { an: k.zaman, toplam: k.farkSayisi, farklar: await sorgular.defterFarkDokumu(db, k.id, FARK_DOKUMU_EN_COK, FARK_HAREKETI_EN_COK) };
+}
+
 // ---- Seri liste (1915, 1914 teyit): kişinin taslağı; stok yazılmaz. Başkasının listesi yokmuş gibi davranır. -----------------
 export async function seriListeler(db: Db, kisiId: number): Promise<SeriListelerCevabi> {
   return { listeler: await sorgular.seriAcikListeler(db, kisiId) };

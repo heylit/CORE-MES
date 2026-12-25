@@ -14,6 +14,7 @@ import { calisanSurumuAc, surumBilgisiOku, type SurumBilgisi } from './calisan-s
 import { adimlarlaGorulme, calisanSurumdenMi, duzeltmeVarMi, eylemSonucu, gecerliEylemler, gizliTurler, gorulunceDegisim, isGorulmesi, kurulumBittiMi, sayiGorulmesi, sunucuGorulmesi, yokEsigi } from './kurallar.ts';
 import type { CalisanSurum, Gorulme } from './kurallar.ts';
 import { surecKuyrugu, type BekleyenSorun, type SorunKuyrugu } from './kuyruk.ts';
+import { stokUyusmazligi } from './stok-uyusmazligi.ts';
 import { gelistirmePaketi, iletiParcala, paketOrnegi } from './paket.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -174,7 +175,8 @@ export async function sorunAyrintisi(db: Db, id: number, gizli: sorgular.Gizli, 
 export async function sorunPaketi(db: Db, id: number, secim: SorunPaketiSecimi, gizli: sorgular.Gizli, simdi: Date): Promise<SorunPaketi> {
   const s = await sorunAyrintisi(db, id, gizli, simdi);
   const ad = iletiParcala(paketOrnegi(s)?.ileti ?? '').kisit;
-  return gelistirmePaketi(s, secim, { bilinenUcMu, kisit: ad !== null && await sorgular.semaAdiMi(db, ad) ? ad : null });
+  const kisit = ad !== null && await sorgular.semaAdiMi(db, ad) ? ad : null;
+  return gelistirmePaketi(s, secim, { bilinenUcMu, kisit, ...(s.neden === 'stok-defter' ? { stok: await stokUyusmazligi(db) } : {}) });
 }
 
 // ---- Kişinin eylemi ----

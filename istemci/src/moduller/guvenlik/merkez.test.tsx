@@ -60,7 +60,7 @@ const kutu = (k: Kaynaklar, anahtar: string) => merkezKutulari(k, SIMDI).find((x
 describe('Durum hükmü', () => {
   it('bütün kaynaklar okunduysa ve konu yoksa yeşildir; altı kutu da iyidir', () => {
     expect(hukumOku(iyi())).toEqual({ ton: 'tamam', baslik: 'Uygulama çalışıyor, bakılacak konu yok', metin: 'Bütün kaynaklar okundu.' });
-    expect(merkezKutulari(iyi(), SIMDI).map((k) => [k.ad, k.ton])).toEqual([['Uygulama', 'tamam'], ['Sorunlar', 'tamam'], ['Testler', 'tamam'], ['Hız', 'tamam'], ['Güvenlik', 'tamam'], ['Bakım', 'tamam']]);
+    expect(merkezKutulari(iyi(), SIMDI).map((k) => [k.ad, k.ton])).toEqual([['Uygulama', 'tamam'], ['Sorunlar', 'tamam'], ['Hız', 'tamam'], ['Güvenlik', 'tamam'], ['Bakım', 'tamam'], ['Testler', 'tamam']]);
   });
 
   it('K9: yedek durumu, disk ya da bütün bir kaynak okunamadıysa hüküm yeşil olmaz, okunamayan adıyla yazar', () => {
@@ -118,7 +118,7 @@ describe('Durum hükmü', () => {
   it('K23: stok yetkisi olmayana stok denetiminin varlığı yazılmaz', () => {
     const k = iyi({ stok: { hal: 'yetkisiz' } });
     expect(kutu(k, 'testler')).toMatchObject({ ton: 'tamam', hukum: 'Geçti' });
-    expect(hukumOku(k)).toEqual({ ton: 'tamam', baslik: 'Uygulama çalışıyor, bakılacak konu yok', metin: 'Bütün kaynaklar okundu.' });
+    expect(hukumOku(k)).toEqual({ ton: 'tamam', baslik: 'Uygulama çalışıyor, bakılacak konu yok', metin: 'Görebildiğiniz bölümler okundu.' });
   });
 
   it('yetkisi olmayan bölüm sorunsuz sayılmaz: adıyla yazar, kutusu açılmaz', () => {
@@ -145,13 +145,15 @@ describe('Bakılacaklar', () => {
     expect(hukumOku(k)).toMatchObject({ ton: 'uyari', baslik: 'Uygulama çalışıyor, 6 konu bakılmayı bekliyor', metin: 'Önce buna bakın: ORN sorun.' });
   });
 
-  it('tutmayan stok yeni sorunların önünde, başarısız robot denemesi ardındadır', () => {
+  it('tutmayan stok geri gelen sorundan hemen sonra, önemli bakımın ve yeni sorunların önündedir; başarısız robot denemesi sondadır', () => {
     const k = iyi({
-      sorunlar: { hal: 'var', veri: sorunlar([sorun({ id: 1, durum: 'geri' }), sorun({ id: 2 }), sorun({ id: 3, tur: 'sayi', neden: 'stok-defter' })]) },
+      ayrinti: { hal: 'var', veri: { ...AYRINTI, uyarilar: [{ tur: 'yedek', ileti: 'Hiç yedek alınmamış.' }] } },
+      sorunlar: { hal: 'var', veri: sorunlar([sorun({ id: 3, tur: 'sayi', neden: 'stok-defter' }), sorun({ id: 1, durum: 'geri' }), sorun({ id: 2 })]) },
       robot: { hal: 'var', veri: { ...ROBOT, kosular: [KOSU, { ...KOSU, ad: 'tiklama', karar: 'kaldi', dustu: 2, dusenler: ['Sevk / Sevki bitir'], dusenAdim: 1 }] } },
     });
     const { liste, toplam } = konular(k, SIMDI);
-    expect([liste.map((x) => x.anahtar), toplam]).toEqual([['sorun:1', 'sorun:3', 'sorun:2', 'robot:tiklama'], 4]);
+    expect([liste.map((x) => x.anahtar), toplam]).toEqual([['sorun:1', 'sorun:3', 'saglik:yedek:Hiç yedek alınmamış.', 'sorun:2', 'robot:tiklama'], 5]);
+    expect(liste[1]).toMatchObject({ ton: 'hata', onem: 'Önce bu' });
     expect(liste.at(-1)).toMatchObject({ baslik: 'Robot denemesi başarısız: Ekranda tıklayan operatör', ne: '1 ayrı adım düştü. İlki: Sevk / Sevki bitir.', eylem: { yol: '/sistem/testler' } });
   });
 
