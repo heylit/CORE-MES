@@ -46,13 +46,29 @@ describe('5072 yuvarlama eksiği ve fason (gerçek PostgreSQL)', () => {
     await t.say(x.k.id, ADET);
     const isler = (await dagitilmis(x, bol, 20)).map((e, i) => ({ e, adet: bol[i]! }));
     for (const { e, adet } of isler) assert.equal(await t.gidis(e, adet), 0, 'taşınamayan parça');
-    for (const { e, adet } of isler) { await t.donusYazildi(e, adet); assert.equal(await t.tamamla(e), 200); }
-    await t.istasyonaAl(x);
-    for (const { e, adet } of isler) await t.say(e.k.id, adet);
+    // İlk parti ötekiler firmadayken biter.
+    for (const { e, adet } of isler) { await t.donusYazildi(e, adet); assert.equal(await t.tamamla(e), 200); await t.istasyonaAl(x); await t.say(e.k.id, adet); }
     assert.deepEqual(t.uyarilar.splice(0), []);
     const kalan = Object.values(await t.stok(x.k.ham));
     assert.ok(kalan.every((m) => m > 0 && m <= 0.002), JSON.stringify(kalan));
   });
+  for (const kanal of ['ret', 'terminal'] as const) for (const bol of [Array.from({ length: ADET }, () => 1), [1, 1, 1, 1, 1, 4]]) for (const kayip of ['0', '0.001']) {
+    test(`${kanal}: ilk adım bölünmeden sayılır, ${bol.join(' + ')} parti, ${kayip} kg kayıp`, async () => {
+      t.kanalSec(kanal);
+      try {
+        const x = await t.isKur({ fasonOp: 30, birAdet: '1.6666', stok: '15' });
+        await t.say(x.k.id, ADET);
+        const isler = await dagitilmis(x, bol, 30);
+        await sorgu('UPDATE stok_bakiye SET miktar = miktar - $2::numeric WHERE malzeme_id = $1 AND miktar > 1 AND statu_id IS NOT NULL RETURNING id', [x.k.ham, kayip]);
+        if (kanal === 'ret' && kayip !== '0') { await assert.rejects(t.say(isler[0]!.k.id, bol[0]!), /eksik/); return; }
+        for (const [i, e] of isler.entries()) await t.say(e.k.id, bol[i]!);
+        for (const [i, e] of isler.entries()) assert.equal(await t.gidis(e, bol[i]!), 0, 'taşınamayan parça');
+        assert.equal(t.uyarilar.splice(0).length > 0, kayip !== '0');
+        const kalan = Object.values(await t.stok(x.k.ham));
+        assert.ok(kayip === '0' ? kalan.every((m) => m > 0) : kalan.some((m) => m < 0), JSON.stringify(kalan));
+      } finally { t.kanalSec('ret'); }
+    });
+  }
   test('14,999 kg: eksik ilk adımın sayımında çıkar', async () => {
     const isler = await partiler('14.999', [2, 2, 5]);
     await t.say(isler[0]!.k.id, 2, 0, 10); await t.say(isler[1]!.k.id, 2, 0, 10);
