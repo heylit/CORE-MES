@@ -129,7 +129,7 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
     const alan = await alanAc();
     const e = await uretilen({ firma: f, ikinciFirma: f2, model: 'rota' }, 6, 0);
     await gonder(e, 6);
-    await olur(donus(e, 6 * e.birim));
+    await olur(donus(e, 6));
     const donen: Emir = { ...e, statu: ortam.statu.get(20)! };
     const kabul = await ekle("SELECT b.konum_id AS id FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND b.miktar > 0 AND k.tur IN ('kabul', 'karantina')", [e.malzeme]);
     await tasi(donen, alan, 4, 'serbest', kabul);
