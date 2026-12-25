@@ -5,13 +5,13 @@ import { expect, test } from './ortak.ts';
 // (576: başlatma POST'tur ama hesaptır, kayıt yazmaz).
 test.use({ hesap: 'ornek.yonetici' });
 
-const GORUNUMLER = [['ysiparis', 'Siparişler'], ['terminler', 'Terminler'], ['denge', 'Termin ve kâr']] as const;
+const GORUNUMLER = [['ysiparis', 'Siparişler', '/plan/siparisler?eski=ysiparis'], ['terminler', 'Terminler', '/plan/terminler'], ['denge', 'Termin ve kâr', '/plan/denge']] as const;
 
 test.describe('P2 siparişler, terminler, termin ve kâr', () => {
   // Genişlik projeden gelir (playwright.config.ts: g360, g768, g1280).
-  for (const [anahtar, ad] of GORUNUMLER) {
+  for (const [anahtar, ad, adres] of GORUNUMLER) {
     test(`${ad} açılır, kayıt yazmaz, yatay taşmaz`, async ({ page, ac, ag }) => {
-      await ac(`/plan/${anahtar}`);
+      await ac(adres);
       const kap = page.locator(`[data-parca="${anahtar}"]`);
       await expect(kap).toBeVisible();
       // Çalışma kaydı yoksa (boş örnek veri) Terminler ve Termin ve kâr yalnız "Planı kur"u gösterir; "Tüm satırlar" çalışmanın verisini ister.
@@ -30,12 +30,14 @@ test.describe('P2 siparişler, terminler, termin ve kâr', () => {
     });
   }
 
-  // 4246: Siparişler menü maddesinin açılış sekmesidir; Terminler Malzeme'nin, Termin ve kâr Maliyet'in sekmesidir.
-  test('şeritten ve sekmeden P2 görünümleri açılır', async ({ page, ac }) => {
+  // 4246: Terminler Malzeme'nin, Termin ve kâr Maliyet'in sekmesidir; eski sipariş ekranı Satış siparişleri'nin Diğer menüsündedir (5121).
+  test('şeritten, menüden ve sekmeden P2 görünümleri açılır', async ({ page, ac }) => {
     await ac('/plan');
     const serit = page.getByRole('navigation', { name: 'Planlama menüsü' });
-    await serit.getByRole('link', { name: /^Siparişler/ }).click();
+    await serit.getByRole('link', { name: /^Satış siparişleri/ }).click();
     await expect(page).toHaveURL(/\/plan\/siparisler$/);
+    await page.locator('main').getByRole('button', { name: 'Diğer işlemler' }).click();
+    await page.getByRole('menuitem', { name: 'Eski görünüm: Termin riski' }).click();
     await expect(page.locator('[data-parca="ysiparis"]')).toBeVisible();
     for (const [madde, sekmeler, sekme, anahtar, adres] of [
       [/^Malzeme/, 'Malzeme bölümleri', /^Malzeme ve fason terminleri/, 'terminler', /\/plan\/malzeme\?bolum=terminler$/],
@@ -51,8 +53,8 @@ test.describe('P2 siparişler, terminler, termin ve kâr', () => {
   // Isı haritası ve açılım dar ekranda da taşmamalı: çalışma okuması uydurma çalışmayla cevaplanır (veritabanına yazılmaz). Değerler uydurmadır.
   test('planlı çalışmada ısı haritası ve açılım yatay taşmaz', async ({ page, ac }) => {
     await page.route('**/api/plan/planlama-calismasi', (r) => r.fulfill({ json: { calisma: CALISMA, surum: 1 } }));
-    for (const [anahtar] of GORUNUMLER) {
-      await ac(`/plan/${anahtar}`);
+    for (const [anahtar, , adres] of GORUNUMLER) {
+      await ac(adres);
       const kap = page.locator(`[data-parca="${anahtar}"]`);
       await expect(kap.locator('.tc-pys-tablo')).toBeVisible();
       await kap.locator('button.tc-pys-h').first().click();
@@ -67,7 +69,7 @@ test.describe('P2 siparişler, terminler, termin ve kâr', () => {
     }
     // Siparişler açılımında yazılan form kalmadı (815, 699/3 a: elle çarpan ve tutar formları kalktı; "Termini değiştir" yerinde pasif).
     // Açılım dar ekranda da taşmaz; Esc açılımı kapatır, odak hücreye döner.
-    await ac('/plan/ysiparis');
+    await ac('/plan/siparisler?eski=ysiparis');
     const hucre = page.locator('[data-parca="ysiparis"] button.tc-pys-h').first();
     await hucre.click();
     const acilim = page.locator('.tc-pys-ac');

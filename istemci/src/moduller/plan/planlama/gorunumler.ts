@@ -24,10 +24,11 @@ const GORUNUM_MADDELERI = MADDELER.filter((m): m is Extract<MenuMaddesi, { anaht
 // açılışıdır, adresi sorgusuzdur. Bölüm anahtarı menü anahtarıyla aynı olamaz: eski adres bölüme yönlenir, menü maddesi de bölümü bulur.
 // Bölümler menü verisindedir (paylasilan/sayfalar/plan.ts `bolumler`): genel arama sekmeyi oradan bulur.
 export interface BolumTanimi { readonly anahtar: string; readonly baslik: string; readonly simge: SimgeAdi }
-type BolumluMadde = Extract<MenuMaddesi, { anahtar: MenuGorunumu; bolumler: readonly unknown[] }>;
+// Satış siparişleri (5121) bölümlü değildir: menüdeki alt maddeleri tek sayfanın görünümleridir (`?bakis=takvim`).
+type BolumluMadde = Exclude<Extract<MenuMaddesi, { anahtar: MenuGorunumu; bolumler: readonly unknown[] }>, { anahtar: 'siparisler' }>;
 export type BolumluSayfa = BolumluMadde['anahtar'];
 export const BOLUMLU_SAYFALAR = Object.fromEntries(
-  GORUNUM_MADDELERI.flatMap((m) => ('bolumler' in m ? [[m.anahtar, m.bolumler]] : [])),
+  GORUNUM_MADDELERI.flatMap((m) => ('bolumler' in m && m.anahtar !== 'siparisler' ? [[m.anahtar, m.bolumler]] : [])),
 ) as { readonly [S in BolumluSayfa]: Extract<BolumluMadde, { anahtar: S }>['bolumler'] };
 export type SayfaninBolumu<S extends BolumluSayfa> = (typeof BOLUMLU_SAYFALAR)[S][number]['anahtar'];
 export type SayfaBolumu = SayfaninBolumu<BolumluSayfa>;
@@ -42,7 +43,21 @@ export function bolumOku<S extends BolumluSayfa>(sayfa: S, q: URLSearchParams): 
   const b = q.get('bolum');
   return (liste.find((x) => x.anahtar === b) ?? BOLUMLU_SAYFALAR[sayfa][0]).anahtar as SayfaninBolumu<S>;
 }
-export type PlanlamaGorunumu = MenuGorunumu | SayfaBolumu;
+// Satış siparişleri'nin yerine geçtiği iki eski ekran. Adresleri kalıcı olarak yeni sayfaya gider; ekranlar `?eski=<ad>` ile açık kalır.
+const ESKI_SIPARIS_EKRANLARI = { ysiparis: `${KOK}/siparisler`, sevkiyat: `${KOK}/siparisler?bakis=takvim` } as const;
+export type EskiSiparisEkrani = keyof typeof ESKI_SIPARIS_EKRANLARI;
+export const eskiSiparisEkraniMi = (x: string | undefined | null): x is EskiSiparisEkrani => x != null && Object.hasOwn(ESKI_SIPARIS_EKRANLARI, x);
+export const eskiEkranYolu = (e: EskiSiparisEkrani): string => `${KOK}/siparisler?eski=${e}`;
+// Eski adresin (`/plan/sevkiyat`, `/plan/siparisler?bolum=sevkiyat`) yeni yeri; adresin öteki sorguları korunur. Eski adres değilse null.
+export function siparisYonlendirmesi(parca: string | undefined, q: URLSearchParams): string | null {
+  const eski = parca === 'siparisler' ? q.get('bolum') : parca;
+  if (!eskiSiparisEkraniMi(eski)) return null;
+  const [yol = '', hedef = ''] = ESKI_SIPARIS_EKRANLARI[eski].split('?'); const s = new URLSearchParams(q);
+  s.delete('bolum');
+  for (const [k, v] of new URLSearchParams(hedef)) s.set(k, v);
+  return s.size > 0 ? `${yol}?${s.toString()}` : yol;
+}
+export type PlanlamaGorunumu = MenuGorunumu | SayfaBolumu | EskiSiparisEkrani;
 // Kök adres Kokpit'tir (ikinci menünün ilk maddesi, adresi `/plan`; 3282). Motor menü dışıdır, `/plan/plan`'dadır.
 export const ACILIS: PlanlamaGorunumu = 'kokpit';
 
@@ -128,7 +143,7 @@ const BILESENLER: Record<MenuGorunumu, Pick<GorunumKaydi, 'parca' | 'bilesen'>> 
   plan: { parca: 'P1', bilesen: parca(() => import('./motor/index.tsx'), 'PlanlamaMotoru') },
   veri: { parca: 'P1', bilesen: parca(() => import('./ic/veri/Sayfa.tsx'), 'VeriSayfasi') },
   kokpit: { parca: 'P7', bilesen: parca(() => import('./kokpit/index.tsx'), 'Kokpit') },
-  siparisler: { parca: 'P2', bilesen: parca(() => import('./bolumlu-sayfalar.tsx'), 'SiparislerSayfasi') },
+  siparisler: { parca: 'P2', bilesen: parca(() => import('./satis/index.tsx'), 'SatisSiparisleriSayfasi') },
   malzeme: { parca: 'P4', bilesen: parca(() => import('./bolumlu-sayfalar.tsx'), 'MalzemeSayfasi') },
   kapasite: { parca: 'P5', bilesen: parca(() => import('./ufuk/index.tsx'), 'Kapasite') },
   maliyetler: { parca: 'P3', bilesen: parca(() => import('./bolumlu-sayfalar.tsx'), 'MaliyetSayfasi') },
@@ -138,11 +153,12 @@ const BILESENLER: Record<MenuGorunumu, Pick<GorunumKaydi, 'parca' | 'bilesen'>> 
 export const GORUNUM_KAYITLARI: readonly GorunumKaydi[] = [...GORUNUM_MADDELERI, ...MENU_DISI].map((m) => ({ anahtar: m.anahtar, baslik: m.baslik, simge: m.simge, ...BILESENLER[m.anahtar] }));
 
 export function gorunumOku(parca: string | undefined): PlanlamaGorunumu | null {
-  if (bolumMu(parca)) return parca;
+  if (bolumMu(parca) || eskiSiparisEkraniMi(parca)) return parca;
   return GORUNUM_KAYITLARI.find((k) => k.anahtar === parca)?.anahtar ?? null;
 }
 // Bölüm menüde sayfasının maddesidir (sayfa adı, iz satırı, yetki).
 export function menuGorunumu(g: PlanlamaGorunumu): MenuGorunumu {
+  if (eskiSiparisEkraniMi(g)) return 'siparisler';
   if (!bolumMu(g)) return g;
   const s = BOLUM_SAYFASI.get(g);
   if (s === undefined) throw new Error(`Bölümün sayfası yok: ${g}`);
@@ -151,6 +167,7 @@ export function menuGorunumu(g: PlanlamaGorunumu): MenuGorunumu {
 
 // Açılış görünümü menüdeki gibi kök adrestedir; `/plan/plan` eski bağlantılar için yine açılır.
 export function gorunumAdresi(g: PlanlamaGorunumu): string {
+  if (eskiSiparisEkraniMi(g)) return ESKI_SIPARIS_EKRANLARI[g];
   if (bolumMu(g)) {
     const s = menuGorunumu(g);
     return bolumluSayfaMi(s) && BOLUMLU_SAYFALAR[s][0].anahtar !== g ? `${KOK}/${s}?${new URLSearchParams({ bolum: g }).toString()}` : `${KOK}/${s}`;
