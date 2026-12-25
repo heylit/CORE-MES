@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { sayimFarkiOnayla, sayimYap } from './servis/hareket.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 
 // 5106: fazla sayanın eksiği hatalı parça koluna, katılmış kolun kardeşine ya da aynı satırdaki başka işe geçmez. Üst iş 9 parça, 5 kg/parça:
@@ -10,13 +11,13 @@ type Ad = keyof typeof PAY;
 describe('5106 bölünmüş işte fazla sayım: hatalı parça, katılmış kol, bağımsız iş (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
   const { kanalSec, o, kim, tx, kur, verildi, kolAyir, makineVer, uyarilar, sayimYaz, basla, bitir, say, karar, kalaniSay, hataliylaBitir, adim } = hataliElleOrtami('stok_elle_payi_fazla_aile');
   before(() => { kanalSec('terminal'); });
-  const aileKur = async (elle: string | null, stok = '45', once?: (k: { id: number; ham: number }) => Promise<void>): Promise<Record<Ad, number> & { ham: number }> => {
+  const aileKur = async (elle: string | null, stok = '45', once?: (k: { id: number; ham: number }) => Promise<void>, pay: { kol: number; kardes: number } = PAY): Promise<Record<Ad, number> & { ham: number }> => {
     const k = await kur({ stok });
     if (elle !== null) await verildi(k, elle);
     await say(k.id, 9);
     await once?.(k);
     uyarilar.splice(0);
-    return { ham: k.ham, ust: k.id, kol: await kolAyir(k.id, 2, PAY.kol), kardes: await kolAyir(k.id, 2, PAY.kardes) };
+    return { ham: k.ham, ust: k.id, kol: await kolAyir(k.id, 2, pay.kol), kardes: await kolAyir(k.id, 2, pay.kardes) };
   };
   const payiSay = async (emir: number, adet: number, ad: string): Promise<void> => {
     await basla(emir, 20);
@@ -63,6 +64,36 @@ describe('5106 bölünmüş işte fazla sayım: hatalı parça, katılmış kol,
     await payiSay(a.ust, PAY.ust, 'ust');
     await payiSay(a.kardes, PAY.kardes, 'kardes');
     assert.equal(await eksi(a.ham), -5);
+  });
+
+  for (const katil of [true, false]) test(`L3: fazla sayan kol ${katil ? 'katılmışken' : 'açıkken'} stok sayımı 5 kg eksik bulur; kardeş yalnız gerçek eksiği görür`, async () => {
+    const a = await aileKur(null, '45', undefined, { kol: 2, kardes: 3 });
+    await payiSay(a.kol, 2, 'kol');
+    await sayimYaz(a.kol, 1);
+    if (katil) await bitir(a.kol);
+    uyarilar.splice(0);
+    await payiSay(a.ust, PAY.ust, 'ust');
+    await payiSay(a.kardes, 1, 'kardes');
+    const satirlar = await o().sahip.sorgu<{ konum: number; statuId: number; miktar: string }>("SELECT konum_id AS konum, statu_id AS \"statuId\", miktar::text FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0 ORDER BY statu_id", [a.ham]);
+    await tx((db) => sayimYap(db, kim('yonetici'), { konumId: satirlar[0]!.konum, satirlar: satirlar.map((x, i) => ({
+      malzemeId: a.ham, partiId: null, statuId: x.statuId, kaliteDurumu: 'serbest', sayilanMiktar: String(Number(x.miktar) - (i === 0 ? 5 : 0)), beklenenMiktar: x.miktar, beklenenYolda: '0',
+    })) }));
+    const fark = await o().sahip.tek<{ id: number; surum: number }>('SELECT id, surum FROM stok_sayim_farki WHERE malzeme_id = $1', [a.ham]);
+    await tx((db) => sayimFarkiOnayla(db, kim('planlama').id, fark!.id, { surum: fark!.surum }));
+    await sayimYaz(a.kardes, 2);
+    assert.match(uyarilar.splice(0).join(), / 5 eksik/);
+    assert.equal(await eksi(a.ham), -10);
+  });
+
+  test('L3: iki fazla sayıp katılan kol, payı bir parça olan üst; son sayan kardeş payını alır', async () => {
+    const a = await aileKur(null, '45', undefined, { kol: 3, kardes: 5 });
+    await payiSay(a.kol, 3, 'kol');
+    await sayimYaz(a.kol, 2);
+    await bitir(a.kol);
+    uyarilar.splice(0);
+    await payiSay(a.ust, 1, 'ust');
+    await payiSay(a.kardes, 5, 'kardes');
+    assert.equal(await eksi(a.ham), -10);
   });
 
   for (const elle of [null, '45'] as const) test(`L15: aynı satırdaki bağımsız iş kendi payını alır, elle ${elle ?? 'yok'}`, async () => {
