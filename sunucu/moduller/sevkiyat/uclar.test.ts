@@ -72,6 +72,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /sevkiyat/planlar/:tarih': 'sevkiyat.oku',
   'POST /sevkiyat/planlar/:tarih/dagit': 'sevkiyat.plan-yaz',
   'POST /sevkiyat/planlar/:tarih/yerlestir': 'sevkiyat.plan-yaz',
+  'POST /sevkiyat/planlar/:tarih/araca-ver': 'sevkiyat.plan-yaz',
   'POST /sevkiyat/planlar/:tarih/kaydet': 'sevkiyat.plan-yaz',
   'POST /sevkiyat/planlar/:tarih/onayla': 'sevkiyat.onayla',
   'POST /sevkiyat/planlar/:tarih/onayi-kaldir': 'sevkiyat.onayla',

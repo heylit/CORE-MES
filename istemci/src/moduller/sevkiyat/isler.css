@@ -48,7 +48,12 @@
 .tc-si-erken { display: grid; gap: var(--b-3); margin: 0; padding: var(--b-3); border: thin solid var(--hold); border-radius: var(--yari-2); }
 .tc-si-erken legend { padding: 0 var(--b-1); font-weight: 700; }
 .tc-si-erken .tc-dugme { justify-self: end; }
-@media (min-width: 600px) and (max-width: 1400px) { .tc-si-sar { max-width: calc(var(--b-6) * 5); } }
+/* Yük sütunu sağa sabit işlem sütununun altında kesilmesin diye uzun araç adı da alt satıra iner. */
+@media (min-width: 600px) and (max-width: 1400px) {
+  .tc-si-sar { max-width: calc(var(--b-6) * 5); }
+  .tc-si-durum { width: max-content; max-width: calc(var(--b-6) * 5 + var(--b-5)); }
+}
+@media (min-width: 1025px) and (max-width: 1400px) { .tc-si [data-baslik="İş"] .tc-si-sar { max-width: calc(var(--b-6) * 6); } }
 .tc-si-durum .tc-si-tur { white-space: normal; overflow-wrap: anywhere; }
 [data-kip="kart"] .tc-si-durum { min-width: 0; max-width: 100%; }
 /* Ara genişlikte iş, durum ve işlem kaydırmadan yan yana sığar: durum alt satıra iner, öteki işlemler ana düğmenin altına geçer. */
@@ -56,5 +61,53 @@
   .tc-si [data-baslik="İş"] .tc-si-sar { max-width: calc(var(--b-6) * 4); }
   .tc-si-durum { width: max-content; max-width: calc(var(--b-6) * 5 + var(--b-2)); white-space: normal; overflow-wrap: anywhere; }
   .tc-si-durum .tc-rozet { white-space: normal; }
-  .tc-si-eylem { flex-direction: column; align-items: flex-start; }
+  .tc-si td .tc-si-eylem { flex-direction: column; align-items: flex-start; }
+}
+
+/* Harita ve araçlar (D2). Araç listesi kendi içinde kaymaz, bölümü uzatır; harita onunla sınırına kadar büyür. Kısa ekranda bölüm alçalır. */
+.tc-si-ust { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--b-6) * 13); gap: var(--b-3); }
+.tc-si-ust[data-haritasiz] { grid-template-columns: minmax(0, 1fr); }
+.tc-si-harita { position: relative; min-width: 0; min-height: calc(var(--b-6) * 13); max-height: calc(var(--b-6) * 20); }
+.tc-si-harita .tc-sevkiyat-harita-paneli { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.tc-si-harita .tc-harita { flex: 1; min-height: 0; aspect-ratio: auto; }
+.tc-si-harita .tc-sevkiyat-harita-aciklama { padding: var(--b-1) var(--b-3); }
+.tc-si-yer { position: absolute; top: var(--b-2); left: var(--b-2); display: grid; gap: var(--b-2); width: min(calc(var(--b-6) * 10), 80%); max-height: 80%; overflow-y: auto; padding: var(--b-3); border: thin solid var(--edge); border-radius: var(--yari-1); background: var(--panel-solid); font-size: var(--yazi-s); }
+.tc-si-yer header, .tc-si-yer li { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); min-width: 0; overflow-wrap: anywhere; }
+.tc-si-yer ul { display: grid; gap: var(--b-2); }
+.tc-si-yer li small { display: block; }
+.tc-si-yer p { margin: 0; }
+.tc-si-araclar { display: grid; grid-auto-rows: max-content; align-content: start; gap: var(--b-1); min-width: 0; }
+.tc-si-araclar > * { min-width: 0; }
+.tc-si-ust[data-haritasiz] .tc-si-araclar { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 9)), 1fr)); }
+.tc-si-ust[data-haritasiz] :is(.tc-si-araclar-bas, .tc-si-engel, .tc-si-bos, [data-acik]) { grid-column: 1 / -1; }
+.tc-si-araclar-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-si-araclar-bas .tc-si-eylem { flex-wrap: wrap; margin-left: auto; }
+.tc-si-engel { display: grid; gap: var(--b-1); color: var(--stop); font-size: var(--yazi-s); }
+.tc-si-renk { flex: none; width: var(--b-3); height: var(--b-3); border-radius: var(--yari-tam); background: var(--arac-rengi, var(--muted)); }
+.tc-si-arac {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--b-2); min-height: var(--dokunma); padding: var(--pay-ince) var(--b-3); border: thin solid var(--edge);
+  border-left: var(--b-1) solid var(--arac-rengi); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
+}
+.tc-si-arac-ad { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-2); overflow-wrap: anywhere; }
+.tc-si-arac-ozet { grid-column: 1 / -1; }
+.tc-si-arac-yuk { white-space: nowrap; }
+/* Telefonda kart iki satırdır: plaka ve yük araç açılınca görünür. */
+@media (max-width: 480px) { .tc-si-arac-ad small, .tc-si-arac-yuk { display: none; } }
+.tc-si-bos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
+.tc-si-yalniz { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; overflow-wrap: anywhere; }
+.tc-si-ver { display: grid; gap: var(--b-3); }
+.tc-si-ver p { margin: 0; }
+.tc-si-ver small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-si-ver small[data-gec] { color: var(--stop); font-weight: 700; }
+.tc-si-ver-gun { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-si-ver-gun input { width: auto; }
+.tc-si-verilmez, .tc-si-ver-not { padding: var(--b-2) var(--b-3); border: thin solid var(--hold); border-radius: var(--yari-1); font-size: var(--yazi-s); }
+@media (min-width: 1025px) and (max-height: 900px) { .tc-si-harita { min-height: calc(var(--b-6) * 7 + var(--b-4)); } }
+@media (max-width: 1024px) {
+  .tc-si-ust { grid-template-columns: minmax(0, 1fr); }
+  .tc-si-harita { min-height: calc(var(--b-6) * 8); }
+}
+@media (min-width: 600px) and (max-width: 1024px) {
+  .tc-si-araclar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is(.tc-si-araclar-bas, .tc-si-engel, .tc-si-bos, .tc-si-araclar > [data-acik]) { grid-column: 1 / -1; }
 }

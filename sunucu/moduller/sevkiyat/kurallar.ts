@@ -180,6 +180,26 @@ export function rotalariTamamla(rotalar: readonly PlanRotasiGirdisi[], isler: re
   return sonuc;
 }
 
+// 5104 Araca ver: işin bu günün aracına girmesini engelleyen neden; engel yoksa null.
+export function aracaVermeEngeli(is: { durum: string; tarih: string; iptalEdildi: boolean } | null, tarih: string): string | null {
+  if (is === null || is.iptalEdildi) return 'İş bulunamadı ya da iptal edilmiş; listeyi yenileyin.';
+  if (is.durum === 'yolda') return 'Bu işin aracı onaylı; önce onayı kaldırın.';
+  if (is.durum === 'tamamlandi') return 'Bu iş tamamlanmış; araca verilmez.';
+  if (is.durum === 'planlandi' && is.tarih > tarih) return 'Bu iş ileri bir günün aracında; önce o günün aracından alın.';
+  return null;
+}
+// Çözücü yer bulamadığında iş, aracın aynı noktaya son uğradığı yere, yoksa sonuna girer.
+export function aracaKoy(rotalar: readonly PlanRotasiGirdisi[], is: PlandakiIs & { noktaId: number | null }, aracId: number, noktasi: (isId: number) => number | null): PlanRotasiGirdisi[] {
+  const uclar = [...(is.tur === 'teslimat' ? [] : [{ isId: is.id, alis: true }]), ...(is.tur === 'alim' ? [] : [{ isId: is.id, alis: false }])];
+  const liste = rotalar.some((r) => r.aracId === aracId) ? rotalar : [...rotalar, { aracId, kilitli: false, ogeler: [] }];
+  return liste.map((r) => {
+    if (r.aracId !== aracId) return r;
+    const ayniYer = is.tur === 'aktarma' ? -1 : r.ogeler.findLastIndex((o) => !('araDonus' in o) && noktasi(o.isId) === is.noktaId);
+    const yer = ayniYer < 0 ? r.ogeler.length : ayniYer + 1;
+    return { ...r, ogeler: [...r.ogeler.slice(0, yer), ...uclar, ...r.ogeler.slice(yer)] };
+  });
+}
+
 // Baştaki, sondaki ve art arda gelen ara dönüşler anlamsızdır.
 export function araDonusleriTemizle<T extends { isId: number; alis: boolean } | { araDonus: true }>(ogeler: readonly T[]): T[] {
   const o: T[] = [];

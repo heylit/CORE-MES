@@ -76,7 +76,7 @@ describe('Sevkiyat işleri: liste', () => {
     ]);
     await ac();
     expect(cip(/^Bugün 8$/).getAttribute('aria-pressed')).toBe('true');
-    expect(sat('DENEME-UE-13').textContent).toMatch(/Müşteriye sevk.*Deneme mamul.*Araçta.*ORN Kamyonet · 2\. durak.*Bugün.*85,5 kg.*1 palet/);
+    expect(sat('DENEME-UE-13').textContent).toMatch(/Müşteriye sevk.*Deneme mamul.*Araçta.*2\. durak.*ORN Kamyonet.*Bugün.*85,5 kg.*1 palet/);
     expect(sat('DENEME-UE-14').textContent).toContain('Fasondan dönüş');
     expect(sat('ORN-Numune kutusu').textContent).toMatch(/Örnek Firma C.*Elle iş.*Araç bekliyor.*Bilinmiyor.*Siparişsiz/);
     expect(sat('DENEME-UE-80').textContent).toMatch(/Yüklendi.*Deneme Depocu\d\d\.\d\d\.\d{4} 08:20/);

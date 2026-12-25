@@ -322,6 +322,12 @@ export const planRotasiGovdesi = z.object({ aracId: z.number().int().positive(),
 // surum: ekranın gördüğü plan sürümü; plan henüz yoksa null. Başkası arada değiştirdiyse komut reddedilir.
 export const dagitGovdesi = z.object({ amac: AMAC, kilitliAraclar: z.array(z.number().int().positive()).max(100), surum: z.number().int().positive().nullable() });
 export const kaydetGovdesi = z.object({ amac: AMAC, rotalar: z.array(planRotasiGovdesi).max(100), surum: z.number().int().positive().nullable() });
+// 5104 Araca ver: işi olmayan kalemler güne iş olur, işler araca girer; hepsi ya da hiçbiri. aracId null: işleri araçlara çözücü dağıtır,
+// sığmayan iş günün havuzunda kalır ve yerlesemeyen listesinde döner.
+export const aracaVerGovdesi = z.object({
+  anahtarlar: z.array(anahtar).max(200), isIdleri: z.array(z.number().int().positive()).max(200), aracId: z.number().int().positive().nullable(),
+  amac: AMAC, surum: z.number().int().positive().nullable(), fazlaOnayi: fazlaSevkOnayi,
+}).refine((x) => x.anahtarlar.length + x.isIdleri.length > 0, 'En az bir iş seçin.');
 export const onayGovdesi = z.object({ surum: z.number().int().positive() });
 
 export const planDuragiSemasi = z.object({
@@ -493,6 +499,7 @@ export type HaftaGunu = z.output<typeof haftaGunuSemasi>;
 export type HaftaCevabi = z.output<typeof haftaCevabi>;
 export type RotaOgesi = z.output<typeof rotaOgesiSemasi>;
 export type DagitGovdesi = z.input<typeof dagitGovdesi>;
+export type AracaVerGovdesi = z.input<typeof aracaVerGovdesi>;
 export type KaydetGovdesi = z.input<typeof kaydetGovdesi>;
 export type OnayGovdesi = z.input<typeof onayGovdesi>;
 export type PlanRotasi = z.output<typeof planRotasiSemasi>;

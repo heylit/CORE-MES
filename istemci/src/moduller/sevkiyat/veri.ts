@@ -4,7 +4,7 @@ import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from
 import type {
   AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
-  SoforKimligiDurumu, TrafikCevabi, SevkiyatIsleriCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
+  SoforKimligiDurumu, TrafikCevabi, SevkiyatIsi, SevkiyatIsleriCevabi, AracaVerGovdesi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { DepoCikisCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -15,6 +15,8 @@ import { useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
 import { korumaliPost } from './korumali-post.ts';
 import { useCikisListesi } from './KontrolListesi.tsx';
 import { tasimaGovdesi } from './hafta-gorunumu.ts';
+import { aracaVerGovdesi } from './arac-paneli.ts';
+import { bekleyeneAl, plandakiRotalar } from './rota-duzeni.ts';
 
 export const useGunPlani = (tarih: string) =>
   useQuery({ queryKey: anahtarlar.gunPlani(tarih), queryFn: () => api.get<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}`) });
@@ -73,6 +75,40 @@ export function usePlanKomutu(tarih: string) {
       // G7: onay (ve kaldırılması) işlerin kalemlerini depoya düşürür ya da geri alır, dağıtım ve kayıt işin aracını değiştirir; Yükle adımı
       // eski "Hazır değil"i, Sevkiyat işleri eski aracı göstermesin.
       void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
+    },
+  });
+}
+
+// 5104: seçilen işler tek istekte araca girer (aracId null: dağıtılır). Siparişi aşan kalem önce sorulur; vazgeçilirse null döner, hiçbir
+// şey yazılmamıştır. Çağıran `pencere`yi çizer.
+export function useAracaVer() {
+  const istemci = useQueryClient();
+  const { sor, pencere } = useFazlaSevkOnayi();
+  const komut = useMutation({
+    mutationFn: ({ tarih, govde }: { tarih: string; govde: AracaVerGovdesi }) =>
+      sor((fazlaOnayi) => korumaliPost<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}/araca-ver`, { ...govde, ...(fazlaOnayi ? { fazlaOnayi } : {}) })),
+    onSuccess: (plan, { tarih }) => {
+      if (plan === null) return;
+      // İş başka günün taslağından gelmiş olabilir: bütün günler yenilenir, bu gün cevaptan yazılır.
+      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'plan'], predicate: (q) => q.queryKey.at(-1) !== tarih });
+      istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
+      for (const anahtar of [['sevkiyat', 'hafta'], ['sevkiyat', 'tum-isler'], anahtarlar.bekleyenler]) void istemci.invalidateQueries({ queryKey: anahtar });
+    },
+  });
+  const gonder = (tarih: string, satirlar: readonly SevkiyatIsi[], aracId: number | null, plan: Pick<GunPlaniCevabi, 'amac' | 'surum'>) => komut.mutateAsync({ tarih, govde: aracaVerGovdesi(satirlar, aracId, plan) });
+  return { gonder, calisiyor: komut.isPending, pencere };
+}
+// Araçtan al: planın son hâli okunur ki arada yapılan değişiklik ezilmesin; iş günün havuzuna döner.
+export function useAractanAl() {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ isId, tarih }: { isId: number; tarih: string }) => {
+      const plan = await api.get<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}`);
+      return api.post<GunPlaniCevabi>(`/sevkiyat/planlar/${tarih}/kaydet`, { amac: plan.amac, surum: plan.surum, rotalar: bekleyeneAl(plandakiRotalar(plan), isId) });
+    },
+    onSuccess: (plan, { tarih }) => {
+      istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
+      for (const anahtar of [['sevkiyat', 'hafta'], ['sevkiyat', 'tum-isler']]) void istemci.invalidateQueries({ queryKey: anahtar });
     },
   });
 }

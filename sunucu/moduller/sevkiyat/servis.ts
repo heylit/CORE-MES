@@ -875,7 +875,7 @@ export async function bekleyeniKaldir(db: Db, id: number, kisiId: number): Promi
 
 // ---------- gün planı ----------
 
-interface GunVerisi {
+export interface GunVerisi {
   tarih: string; plan: PlanSatiri | null; fabrika: NoktaSatiri | null; noktalar: NoktaSatiri[]; araclar: AracSatiri[]; isler: IsSatiri[];
   // O gün elle kapatılan işler: listede görünür, plana girmez.
   kapali: IsSatiri[];
@@ -885,7 +885,7 @@ interface GunVerisi {
   sonuclar: sorgu.DurakSonucuSatiri[];
 }
 
-async function gunVerisi(db: Db, tarih: string, plan: PlanSatiri | null): Promise<GunVerisi> {
+export async function gunVerisi(db: Db, tarih: string, plan: PlanSatiri | null): Promise<GunVerisi> {
   // Tek bağlantıda sorgular sırayla: aynı bağlantıya eşzamanlı sorgu gönderilmez.
   const noktalar = await noktalariOku(db), araclar = await sorgu.araclariGetir(db), isler = await sorgu.gununIsleri(db, tarih);
   const onayli = plan !== null && !planDegistirilebilir(plan.onaylandi);
@@ -927,7 +927,7 @@ function cozucuGirdisi(v: GunVerisi) {
 }
 
 // Amaçlar sırayla, tek iş parçacığında çözülür (4115); ana iş parçacığı beklemez.
-async function coz(paket: HaritaPaketi, v: GunVerisi, amaclar: readonly Amac[], kip: CozumKipi, kilitli: readonly number[]): Promise<FiloPlani[]> {
+export async function coz(paket: HaritaPaketi, v: GunVerisi, amaclar: readonly Amac[], kip: CozumKipi, kilitli: readonly number[]): Promise<FiloPlani[]> {
   const girdi = cozucuGirdisi(v), gun = gunTipi(v.tarih);
   const istekler = amaclar.map((amac) => ({
     fabrika: girdi.fabrika, noktalar: girdi.noktalar, isler: girdi.isler, araclar: girdi.araclar,
@@ -1009,7 +1009,7 @@ export async function gunPlani(db: Db, tarih: string, kaynak: HaritaKaynagi): Pr
 }
 
 // Yazma komutunun ortak başı: plan kilitlenir, sürüm ve onay denetlenir.
-async function planYazmayaAc(db: Db, tarih: string, surum: number | null, amac: Amac): Promise<PlanSatiri> {
+export async function planYazmayaAc(db: Db, tarih: string, surum: number | null, amac: Amac): Promise<PlanSatiri> {
   const mevcut = await sorgu.planKilitle(db, tarih);
   if (!surumGuncel(mevcut?.surum ?? null, surum)) throw cakisma('Plan bu arada değiştirildi; ekranı yenileyip yeniden deneyin.');
   if (mevcut) {
@@ -1023,7 +1023,7 @@ async function planYazmayaAc(db: Db, tarih: string, surum: number | null, amac: 
 }
 
 // Plana alınan iş öteki taslaklardan çıkar ve planın gününde "planlandı" olur; plandan çıkan iş havuza döner.
-async function isDurumlariniPlanaEsitle(db: Db, plan: PlanSatiri): Promise<void> {
+export async function isDurumlariniPlanaEsitle(db: Db, plan: PlanSatiri): Promise<void> {
   await sorgu.isleriBaskaTaslaklardanCikar(db, plan.id);
   await sorgu.planlananlariEsitle(db, plan);
 }

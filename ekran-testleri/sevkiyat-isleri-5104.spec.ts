@@ -69,10 +69,10 @@ for (const yazi of [100, 130]) {
 
 test('işlem düğmesi tabloyu kaydırmadan görünür ve basılır', async ({ page, ac }) => {
   await ac('/sevkiyat/tum-isler');
-  const dugme = page.getByRole('button', { name: 'Gününde aç' }).first();
+  const dugme = page.getByRole('button', { name: 'Araca ver' }).first();
   await dugme.scrollIntoViewIfNeeded();
   await expect(dugme).toBeInViewport({ ratio: 1 });
   expect(await page.locator('.tc-tablo-kap').first().evaluate((k) => k.scrollLeft)).toBe(0);
   await dugme.click();
-  await expect(page).toHaveURL(/\/sevkiyat\?tarih=2026-12-01/);
+  await expect(page.getByRole('dialog', { name: /işini araca ver$/ })).toBeVisible();
 });

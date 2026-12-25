@@ -77,6 +77,8 @@ export function cipte(r: SevkiyatIsi, cip: GunCipi, bugun: string, aralik: reado
     case 'hepsi': return g === null || (g >= aralik[0] && g <= aralik[1]) || geciktiMi(r, bugun) || r.asama === 'hazir' || r.asama === 'depoda' || r.durum === 'yuklendi';
   }
 }
+// Günün aracına kendiliğinden dağıtılacak iş: bugünde günü gelmiş ve tarihsiz işler de vardır, ileri günde yalnız o günün işleri.
+export const gununIsi = (r: SevkiyatIsi, tarih: string, bugun: string): boolean => (tarih === bugun ? cipte(r, 'bugun', bugun, [bugun, bugun]) : gunu(r) === tarih);
 // Çipin sayısı açık işlerdir; biten iş listede görünür ama yapılacak iş sayılmaz.
 export const cipSayisi = (satirlar: readonly SevkiyatIsi[], cip: GunCipi, bugun: string, aralik: readonly [string, string]): number =>
   satirlar.filter((r) => cipte(r, cip, bugun, aralik) && (cip === 'fazla' || r.durum !== 'tamamlandi')).length;

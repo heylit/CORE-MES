@@ -7,7 +7,7 @@ import {
   aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, belgeNolariCevabi, belgeNolariGovdesi, dagitGovdesi, durakPaletiGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
   isBelgeNoGovdesi, isDurumuGovdesi, isGovdesi, isGuncelleGovdesi, iseCevirGovdesi, kaydetGovdesi, firmaAramaCevabi, firmaAramaSorgusu, konumOnerisiCevabi, konumOnerisiSorgusu, noktaCevabi, noktaGovdesi, noktaGuncelleGovdesi, noktalarCevabi, onayGovdesi, ozetCevabi, tarihParametresi, tekRotaCevabi, tekRotaSorgusu,
   trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi,
-  tumIslerCevabi, sevkiyatIsleriCevabi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
+  tumIslerCevabi, sevkiyatIsleriCevabi, aracaVerGovdesi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { fazlaAyrintisiCevabi, satisFazlaDogruGovdesi, satisFazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
 import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -21,6 +21,7 @@ import type { HaritaKaynagi } from './servis.ts';
 import * as tumIsler from './tum-isler.ts';
 import { satisFazlaAyrintisi, satisFazlaDogru } from './fazla.ts';
 import { hafta } from './hafta.ts';
+import { aracaVer } from './araca-ver.ts';
 import { planaAl } from './plana-al.ts';
 import { fazlaSevkDenetle, kalemlerinSatirlariniKilitle } from './fazla-sevk.ts';
 
@@ -234,6 +235,10 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     uc({
       yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/yerlestir', yetki: 'sevkiyat.plan-yaz', parametre: tarihParametresi, govde: dagitGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, servis.dagit(db, parametre.tarih, govde, 'yerlestir', kaynak)),
+    }),
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/araca-ver', yetki: 'sevkiyat.plan-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: tarihParametresi, govde: aracaVerGovdesi, cevap: gunPlaniCevabi,
+      isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, aracaVer(db, yazan(kullanici), parametre.tarih, govde, kaynak)),
     }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/kaydet', yetki: 'sevkiyat.plan-yaz', parametre: tarihParametresi, govde: kaydetGovdesi, cevap: gunPlaniCevabi,

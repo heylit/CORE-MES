@@ -287,6 +287,18 @@ export async function isleriBaskaTaslaklardanCikar(db: Db, planId: number): Prom
     [planId],
   );
 }
+// Başka günün aracına verilen işler önce eski gününün taslağından havuza alınır ki yeni günün listesine girsin.
+export async function isleriBaskaGundenAl(db: Db, planId: number, isIdleri: readonly number[]): Promise<void> {
+  await db.sorgu(
+    `WITH silinen AS (
+       DELETE FROM sevkiyat_plan_duragi d USING sevkiyat_plani p
+        WHERE d.plan_id = p.id AND p.id <> $1 AND p.onaylandi IS NULL AND d.is_id = ANY($2::int[])
+       RETURNING d.plan_id)
+     UPDATE sevkiyat_plani SET surum = surum + 1 WHERE id IN (SELECT plan_id FROM silinen)`,
+    [planId, isIdleri],
+  );
+  await planlananlariEsitle(db);
+}
 // Taslak plandaki iş "planlandı" olur ve planın gününe taşınır; hiçbir taslakta kalmayan planlanmış iş havuza döner.
 export async function planlananlariEsitle(db: Db, plan?: { id: number; tarih: string }): Promise<void> {
   if (plan) {
@@ -302,6 +314,10 @@ export async function planlananlariEsitle(db: Db, plan?: { id: number; tarih: st
       WHERE i.durum = 'planlandi' AND NOT EXISTS (
         SELECT 1 FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id WHERE d.is_id = i.id AND p.onaylandi IS NULL)`,
   );
+}
+// İleri tarihli havuz işi verildiği aracın gününe çekilir; istenen günü değişmez.
+export async function havuzIsleriniGuneCek(db: Db, isIdleri: readonly number[], tarih: string): Promise<void> {
+  await db.sorgu("UPDATE sevkiyat_isi SET tarih = $2, surum = surum + 1 WHERE id = ANY($1::int[]) AND durum = 'havuzda' AND tarih > $2", [isIdleri, tarih]);
 }
 // Onayla plandaki işler yola çıkar; onay kalkınca yeniden planlanmış olur.
 // Durumu değişen işler döner.
