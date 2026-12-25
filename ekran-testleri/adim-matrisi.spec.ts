@@ -137,7 +137,9 @@ test('Panel: matrisin altında tam genişlikte, ekranın yarısını geçmez; ge
     const p = (await panel.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
     expect(p.width, 'panel matris kadar geniş').toBeGreaterThanOrEqual(matris.width * 0.95);
     expect(Math.abs(p.x - matris.x), 'panel matrisle aynı hizada başlar').toBeLessThanOrEqual(8);
-    expect(p.y + p.height / 2, 'panel matrisin yanında değil altında').toBeGreaterThan(matris.y + matris.height / 2);
+    // Emir çoksa matris ekrandan uzundur ve panel onun üstünde yapışık durur: matrisin yalnız ekranda görünen yüksekliğiyle ölçülür.
+    const gorunenSon = Math.min(matris.y + matris.height, yukseklik);
+    expect(p.y + p.height / 2, 'panel matrisin yanında değil altında').toBeGreaterThan((matris.y + gorunenSon) / 2);
     expect(p.height, 'panel ekranın yarısını çok geçmez').toBeLessThanOrEqual(yukseklik * 0.55);
   }
   const ozet = maddeler.getByText(/^Gerekmeyen \d+ madde$/);
