@@ -298,11 +298,13 @@ describe('4148 kabul: .ps1 betik ve eski özetli yardımcı, TMIV2_ORTAM=gelisti
       if (process.platform === 'win32') {
         appendFileSync(tani, `komut: ${komut} ${argumanlar.join(' ')} ayrik=${String(ayrik)}\n`);
         const c = spawn(komut, argumanlar, { detached: ayrik, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-        const yaz = (b: Buffer) => { appendFileSync(tani, `powershell: ${b.toString()}`); };
+        // PowerShell testten sonra kapanabilir; klasör silindiyse tanı yazılmaz.
+        const taniYaz = (satir: string) => { if (existsSync(kok)) appendFileSync(tani, satir); };
+        const yaz = (b: Buffer) => { taniYaz(`powershell: ${b.toString()}`); };
         c.stdout.on('data', yaz);
         c.stderr.on('data', yaz);
-        c.once('error', (h) => { appendFileSync(tani, `powershell acilamadi: ${h.message}\n`); });
-        c.once('close', (kod) => { appendFileSync(tani, `powershell cikis: ${String(kod)}\n`); });
+        c.once('error', (h) => { taniYaz(`powershell acilamadi: ${h.message}\n`); });
+        c.once('close', (kod) => { taniYaz(`powershell cikis: ${String(kod)}\n`); });
         c.unref();
       }
       else nodeIleAc();
