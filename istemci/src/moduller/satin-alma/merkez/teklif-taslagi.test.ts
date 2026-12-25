@@ -48,4 +48,18 @@ describe('teklif taslağıyla karşılaştırma (5130)', () => {
     const kurlu = hesap(r, { firmaId: 'f3', sutun: { ...sutun, fxRate: 10 }, surum: 6 });
     expect([kurlu.kurYok, kurlu.matris[0]!.hucreler.f3!.bugunBirim, kurlu.matris[0]!.hucreler.f3!.bugunEnIyi]).toEqual([false, 50, true]);
   });
+  it('kursuz döviz: nakliye ve toplam satırında işaret ötekilerden hesaplanır, hedef para karşılığı yazılmaz', () => {
+    const r = talep([teklif('q1', 'f1', 100, { deliveryIncluded: false, shipping: 50 }), teklif('q2', 'f2', 120, { deliveryIncluded: false, shipping: 80 })]);
+    const sutun = { ...topluBos(set, 'f3'), currency: 'EUR' as const, prices: { k1: 5 }, deliveryIncluded: false, shipping: 2 };
+    const g = hesap(r, { firmaId: 'f3', sutun, surum: 7 });
+    for (const ad of ['nakliye', 'toplam']) expect(sart(g, ad).f3!.enIyi, ad).toBe(false);
+    expect(sart(g, 'nakliye').f1!.enIyi).toBe(true);
+    const h = g.matris[0]!.hucreler.f3!;
+    expect([h.tl, h.sonAlis, h.hedefFiyat]).toEqual([null, null, null]);
+  });
+  it('aynı tedarikçinin ikinci teklifi taslakla yan yana hesaba girmez', () => {
+    const r = talep([teklif('q1', 'f1', 10), teklif('q2', 'f2', 12), teklif('q3', 'f2', 5)]);
+    const g = hesap(r, { firmaId: 'f2', sutun: tekliftenSutun(r.quotes![1]!, set), surum: 8 });
+    expect([g.matris[0]!.hucreler.f2!.fiyat, g.matris[0]!.hucreler.f1!.bugunEnIyi]).toEqual([12, true]);
+  });
 });

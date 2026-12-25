@@ -746,6 +746,25 @@ describe('TeklifToplama teklif girişi (4442)', () => {
     expect(kutu('ORN-K1: ORN İki birim fiyat').value).toBe('');
   });
 
+  it('5130: yapıştırılan fiyat da kaydedilmemiş değişikliktir; başka tedarikçiye geçerken sorulur', () => {
+    kur(iki());
+    ciz();
+    ac('ORN Bir');
+    fireEvent.paste(kutu('ORN-K1: ORN Bir birim fiyat'), { clipboardData: { getData: () => '11\n22' } });
+    expect(kutu('ORN-K2: ORN Bir birim fiyat').value).toBe('22');
+    ac('ORN İki');
+    expect(screen.getByRole('dialog', { name: 'Kaydedilmemiş teklif' })).toBeTruthy();
+  });
+
+  it('5130: kursuz döviz yazılınca bugünkü maliyet "kur yok" der', () => {
+    kur(iki({ status: 'eval', quotes: [teklif('q1', 'f1', { k1: 10, k2: 20 })] }));
+    ciz();
+    ac('ORN İki');
+    yazKutu('ORN-K1: ORN İki birim fiyat', '1');
+    fireEvent.change(screen.getByRole('combobox', { name: 'ORN İki: Para birimi' }), { target: { value: 'GBP' } });
+    expect(satiri('Bugünkü birim maliyet')[1]!.textContent).toBe('kur yok');
+  });
+
   it('5130: "Kaydet ve geç" hatalı teklifte geçmez, giriş hatayla açık kalır', () => {
     kur(iki());
     ciz();
