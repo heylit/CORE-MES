@@ -2185,6 +2185,38 @@ async function eksikseKilitliSec(db: Db, y: UretimYazimi, malzemeId: number, sta
 // 4919: bakiyeden seçilen yetmiyorsa işin istasyondaki lotsuz satırda duran, başka işin eksisi yüzünden bakiyede görünmeyen kendi parçası da
 // alınır. Satır hiç olmayabilir: o zaman kilitlenecek bakiye yoktur, eksinin kapanışıyla ortak yer kilidi alınır ve yeniden seçilir (eksi o arada
 // kapandıysa parça artık bakiyededir). 5109: görünmeyen parça sağlamdır, işin red ya da karar bekleyen parçasından önce alınır.
+// 5106: bölünmüş işin lotsuz parçası bir üyenin adıyla durur; öteki üye payından fazla sayıp onaylı eksi yazsa da satır artıda kalır, açık sıradaki
+// haklı işte çıkardı. fazlaninOrttugu: işin payı içinde kalan eksiğinden, ötekilerin fazlasının açtığı kısım. Kapanış ve ayrılanlar bunu okumaz.
+async function gorunmeyenPay(db: Db, y: UretimYazimi, yer: { malzemeId: number; konumId: number; statuId: number | null }, emirler: readonly number[], gorunen: bigint, eksik: bigint): Promise<bigint> {
+  const ortulu = (await ortuluParcalar(db, [yer.malzemeId]))(yer, emirler, gorunen);
+  return ortulu >= eksik ? eksik : ortulu + await fazlaninOrttugu(db, y, yer, eksik - ortulu, gorunen + ortulu);
+}
+async function fazlaninOrttugu(db: Db, y: UretimYazimi, yer: { malzemeId: number; konumId: number; statuId: number | null }, eksik: bigint, alinan: bigint): Promise<bigint> {
+  const { malzemeId, konumId, statuId } = yer;
+  if (statuId === null) return 0n;
+  const { uyeler } = await emirAilesi(db, [y.uretimEmriId]);
+  if (uyeler.length < 2 || await paydanFazlasi(db, y.uretimEmriId, malzemeId, statuId) > 0n) return 0n;
+  let fazla = 0n;
+  for (const e of uyeler) if (e !== y.uretimEmriId) fazla += await paydanFazlasi(db, e, malzemeId, statuId);
+  if (fazla === 0n) return 0n;
+  const duran = (await sorgular.satirdakiOtekiNetler(db, { malzemeId, konumId, partiId: null, statuId, emirler: [] })).reduce((t, n) => (uyeler.includes(n.uretimEmriId) ? t + binde(n.net) : t), 0n);
+  const acilan = duran + fazla - alinan;
+  return acilan <= 0n ? 0n : [acilan, fazla, eksik].reduce((a, b) => (b < a ? b : a));
+}
+// Emrin o hâlden çeken adımında adedinden fazla saydığının girdisi; stoktan çektiğini aşmaz.
+async function paydanFazlasi(db: Db, uretimEmriId: number, malzemeId: number, statuId: number): Promise<bigint> {
+  const emir = await adimliEmirAyrintisi(db, uretimEmriId);
+  for (const adim of emir.isEmirleri) {
+    const payi = async (adet: number): Promise<bigint> => (await adimGirdiPayi(db, uretimEmriId, adim.id, adet) ?? []).filter((x) => x.malzemeId === malzemeId && x.statuId === statuId).reduce((t, x) => (x.miktar > t ? x.miktar : t), 0n);
+    const pay = await payi(emir.adet);
+    if (pay === 0n) continue;
+    const sayilan = [...(await adimSayilanlari(db, [uretimEmriId], adim.opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
+    const fazla = await payi(Number(sayilan / 1000n)) - pay;
+    const cekilen = binde(await sorgular.emrinStatudenIlerlettigi(db, uretimEmriId, malzemeId, statuId));
+    return fazla <= 0n ? 0n : fazla < cekilen ? fazla : cekilen;
+  }
+  return 0n;
+}
 async function ortuluyleTamamla(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, sec: () => Promise<SecilenGirdi[]>): Promise<SecilenGirdi[]> {
   const yer = { malzemeId, konumId: y.konumId, statuId };
   const satiri = (a: SecilenGirdi): boolean => a.konumId === y.konumId && a.partiId === null && a.kaliteDurumu === 'serbest';
@@ -2194,8 +2226,7 @@ async function ortuluyleTamamla(db: Db, y: UretimYazimi, malzemeId: number, stat
     const [eksik, once] = [secilen.reduce((t, a) => (kusurlu(a) ? t : t - a.miktar), istenen), secilen.find(satiri)];
     if (eksik <= 0n) return { secilen, once, kollar: [], ortulu: 0n };
     const kollar = once?.payli ?? await parcaninEmirleri(db, y.uretimEmriId, [(y.parcaninAdimi ?? y).uretimEmriId]);
-    const duran = (await ortuluParcalar(db, [malzemeId]))(yer, [y.uretimEmriId, ...kollar], once?.miktar ?? 0n);
-    return { secilen, once, kollar, ortulu: duran < eksik ? duran : eksik };
+    return { secilen, once, kollar, ortulu: await gorunmeyenPay(db, y, yer, [y.uretimEmriId, ...kollar], once?.miktar ?? 0n, eksik) };
   };
   const kilitsiz = await oku();
   if (kilitsiz.ortulu <= 0n) return kilitsiz.secilen;
@@ -2289,7 +2320,7 @@ async function kilitliPayYeter(db: Db, y: UretimYazimi, malzemeId: number, statu
   const kollar = a.payli;
   if (kollar === undefined) return;
   const gorunen = gorunenMiktar(a);
-  if (a.ortulu !== undefined && (await ortuluParcalar(db, [malzemeId]))({ malzemeId, konumId: a.konumId, statuId }, [y.uretimEmriId, ...kollar], gorunen) < a.ortulu) throw cakisma(STOK_AZALDI);
+  if (a.ortulu !== undefined && await gorunmeyenPay(db, y, { malzemeId, konumId: a.konumId, statuId }, [y.uretimEmriId, ...kollar], gorunen, a.ortulu) < a.ortulu) throw cakisma(STOK_AZALDI);
   const satirlar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, a.konumId, y.uretimEmriId, false, a.kaliteDurumu !== 'serbest', kollar))
     .filter((k) => k.konumId === a.konumId && k.kaliteDurumu === a.kaliteDurumu);
   const kalan = (await emrinAdaylari(db, y, malzemeId, statuId, satirlar, kollar)).reduce((t, k) => (k.partiId === a.partiId ? t + binde(k.serbest) : t), 0n);
