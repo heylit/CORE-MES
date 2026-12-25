@@ -1,4 +1,4 @@
-import { adetMiktari, tasinanAdet, binde, bindenMetin } from './kurallar.ts';
+import { adetMiktari, tasinanAdet, binde, bindenMetin, yuvarlamaPayi } from './kurallar.ts';
 
 // 5010: emre elle verilen malzemenin (üretime sarf) bölünen işe geçen payı. Saf hesap; miktarlar binde.
 export interface EllePayi { kaynakEmirId: number; hedefEmirId: number; malzemeId: number; statuId: number | null; geri: boolean; miktar: bigint }
@@ -67,9 +67,13 @@ export function siraylaAl(miktar: bigint, kaynaklar: readonly { emirId: number; 
 }
 // 5020: stokta bulunan, istenen adede yetmiyorsa elle verilenden eklenecek miktar. Yalnız adedi tamamlayan kadar eklenir: tam adet etmeyen
 // elle verilen işte kalır, stokta sahipsiz küsurat bırakmaz. Kesirli birimde sayım bir binde kadar fazla çekmiş olabilir (yuvarlamaPayi).
-export function elleTamamlama(g: { adet: bigint; birim: string; mevcut: bigint; olan: bigint; onceki?: bigint }): bigint {
+// digerleri: ortak elle verilenden bölünmüş işin öteki partilerine gerekecek. Hepsi ayrı ayrı yukarı yuvarlanınca verilen yetmiyorsa parti
+// adedini bozmayan bir bindeyi almaz; yoksa yuvarlamalar birikir, son partinin parçası fasona gidemez (5087).
+export function elleTamamlama(g: { adet: bigint; birim: string; mevcut: bigint; olan: bigint; onceki?: bigint; digerleri?: bigint }): bigint {
   const n = tasinanAdet(g.mevcut + sifirdan(g.olan), Number(g.adet / 1000n), g.birim, g.onceki, 1);
-  return enAzi(sifirdan(g.olan), sifirdan(adetMiktari(BigInt(n) * 1000n, g.birim, 1, g.onceki) - g.mevcut));
+  const tam = sifirdan(adetMiktari(BigInt(n) * 1000n, g.birim, 1, g.onceki) - g.mevcut);
+  const kisa = g.digerleri !== undefined && g.digerleri > 0n && tam + g.digerleri > g.olan ? yuvarlamaPayi(g.birim, 1) : 0n;
+  return enAzi(sifirdan(g.olan), sifirdan(tam - kisa));
 }
 // 5070: bütünüyle dağıtılmış ana işin sayımda kullandığından iptal edilmemiş partilere ve ana işin hurda ve redlerine (kayip) düşen (kalan) ile partilere
 // doğrudan verilip onun yerini tutan (partilerde). Adetler binde. artan: partiye verilip kendi ihtiyacından artan; her parti yalnız kendi
