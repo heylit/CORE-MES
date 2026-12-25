@@ -7,7 +7,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { adimYenidenAcildiDinle, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
-import { GERI_AL_AYIRMA_KALKTI, GERI_AL_BITMEDI, GERI_AL_ELLE_KAPANDI, GERI_AL_EMIR_KAPALI, GERI_AL_KAPANIS_ONAYLI, KAPANIS_EMIR_ACIK, KAPSAM_DISI, KONTROL_ADIMI_KALITEDEN, TERMINAL_FASON, bitisiGeriAlIhlali, geriAlKontrolBitti, geriAlSonrakiBitti, geriAlTamam, geriAlTelafi } from './kurallar.ts';
+import { GERI_AL_AYIRMA, GERI_AL_BITMEDI, GERI_AL_ELLE_KAPANDI, GERI_AL_EMIR_KAPALI, GERI_AL_KAPANIS_ONAYLI, KAPANIS_EMIR_ACIK, KAPSAM_DISI, KONTROL_ADIMI_KALITEDEN, TERMINAL_FASON, bitisiGeriAlIhlali, geriAlKontrolBitti, geriAlSonrakiBitti, geriAlTamam, geriAlTelafi } from './kurallar.ts';
 import { kapanisOnayla, kapanislar } from './kapanis.ts';
 import { partilereDagit } from './is-emri-servis.ts';
 import { bitisiGeriAl, isEmriSureOzeti, smartesKaynagiyla } from './servis.ts';
@@ -230,7 +230,7 @@ describe('uretim-emirleri bitişi geri alma (gerçek PostgreSQL)', () => {
     assert.equal(await listede(id), true);
     const once = await kapanis(id);
 
-    assert.equal((await geriAl(id, ie1)).uyari, GERI_AL_AYIRMA_KALKTI);
+    assert.equal((await geriAl(id, ie1)).uyari, GERI_AL_AYIRMA.yok);
     const acik = await satir(id, ie1);
     assert.deepEqual([acik.emir, acik.adim, acik.istasyon, acik.emirBaslama], ['basladi', 'calisiyor', acik.adimIstasyonu, baslama]);
     assert.equal(await listede(id), false);

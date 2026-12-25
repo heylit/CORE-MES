@@ -2991,7 +2991,10 @@ export function hareketYazani(akis: string | null): HareketYazani {
 // 3179 a: ayırma kaydını kendiliğinden yazan olaylar (emir açılışı, mal kabul, emrin bitişi, iptali, parti birleşmesi) bu nedenleri yazar;
 // başka nedenli ya da nedensiz kayıt Stok Merkezi'nden elle yapılmıştır. Kayıtta akış tutulmaz, kaynak nedenden okunur.
 export const EMIR_BITTI_NEDENI = 'Emir bitti';
-const REZERVE_SISTEM_NEDENLERI: readonly string[] = ['Emir açılışı', 'Mal kabul', EMIR_BITTI_NEDENI, 'Emir iptal edildi'];
+// 5098: bitişi geri alınan emrin ayırması bütünüyle geri yazılır, boşta kalmayan kısmı ikinci nedenle düşer: her bitiş bir kez karşılanır.
+export const BITIS_GERI_ALINDI_NEDENI = 'Bitiş geri alındı';
+export const BOSTA_KALMADI_NEDENI = 'Bitiş geri alındı, boşta kalmadı';
+const REZERVE_SISTEM_NEDENLERI: readonly string[] = ['Emir açılışı', 'Mal kabul', EMIR_BITTI_NEDENI, BITIS_GERI_ALINDI_NEDENI, BOSTA_KALMADI_NEDENI, 'Emir iptal edildi'];
 export function rezerveYazani(neden: string | null): HareketYazani {
   return neden !== null && (REZERVE_SISTEM_NEDENLERI.includes(neden) || neden.startsWith('Parti birleşti:')) ? 'emir' : 'elle';
 }
