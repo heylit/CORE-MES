@@ -156,22 +156,27 @@ export class Terminal {
     await pencereleriKapat(this.sayfa);
   }
 
+  // Tüp, işin malzeme satırlarını açar (yanda ya da telefonda pencerede); satırın düğmesi tüpünkiyle aynı sözle başlar.
+  private async malzemeSatiri(tup: RegExp, satir: RegExp, ne: string): Promise<Locator> {
+    await tikla(ne, dugme(this.sayfa, tup));
+    return await bekleGorunsun(`${ne} satırı`, this.sayfa.locator('.tc-isim').filter({ visible: true }).getByRole('button', { name: satir }).first());
+  }
+
   // Bekleyen parçanın hepsi teslim edilir. Sayım çıkana birkaç saniyede düşer; operatör kutudaki adedi görmeden basmaz. Teslim yeri döner.
   async teslimEt(adet: number): Promise<string> {
     await sayiyiBekle('Teslim et: bekliyor', adet, async () => (await this.sayilar()).bekliyor);
-    await tikla('Teslim et', dugme(this.sayfa, /^Teslim et: /));
-    const p = await bekleGorunsun('Teslim et penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim et' }));
-    await sayiyiBekle('Teslim et penceresindeki adet', String(adet), () => p.getByRole('textbox').last().inputValue(), BULMA_SURESI);
+    await tikla('Gönder', await this.malzemeSatiri(/^Teslim et: /, /^Gönder: /, 'Teslim et'));
+    const p = await bekleGorunsun('Gönderiyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Gönderiyor musun?' }));
+    await sayiyiBekle('Gönderilen adet', String(adet), () => p.getByRole('textbox').first().inputValue(), BULMA_SURESI);
     const yer = await this.ad('Teslim yeri', dugme(p, /^Teslim yeri: /));
-    await yazmayiBekle('Teslim et', this.sayfa, TESLIM, async () => { await tikla('Etiket bas ve teslim et', dugme(p, /teslim et$/i)); await teslimiOnayla(this.sayfa); });
+    await yazmayiBekle('Gönder ve etiket bas', this.sayfa, TESLIM, () => tikla('Gönder ve etiket bas', dugme(p, 'Gönder ve etiket bas')));
     await pencereleriKapat(this.sayfa);
     return yer.replace(/^Teslim yeri: /, '');
   }
 
   async teslimAl(): Promise<void> {
-    await tikla('Teslim al', dugme(this.sayfa, /^Teslim al: /));
-    const p = await bekleGorunsun('Teslim al penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim al' }));
-    await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, async () => { await tikla('Teslim al', dugme(p, /^Teslim al, /)); await teslimiOnayla(this.sayfa); });
+    const al = await this.malzemeSatiri(/^Teslim al: /, /^Teslim al: /, 'Teslim al');
+    await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, async () => { await tikla('Teslim al', al); await teslimiOnayla(this.sayfa); });
     await pencereleriKapat(this.sayfa);
   }
 
@@ -182,28 +187,33 @@ export class Terminal {
 
   // İstasyon hangi işi açtıysa; istenen emir zaten ekrandaysa liste açılmaz.
   async emreGec(emirNo: string, op: number): Promise<void> {
-    if (await this.sayfa.getByText(emirNo, { exact: true }).filter({ visible: true }).count() > 0 && await this.op() === op) return;
+    if (await this.ekranda(emirNo, op)) return;
     await this.iseGec(emirNo, op);
   }
 
-  // Aynı istasyonda başka operasyona ya da emre geçiş, İşler listesinden.
-  async iseGec(satir: string | RegExp, op: number): Promise<void> {
-    if (await listedenSec(this.sayfa, `Op ${String(op)} satırı`, [satir, `Op ${String(op)} `]) === 'zaten ekranda') return;
-    // Biten iş yerini kendiliğinden sıradakine bırakabilir: istenen iş, liste açıkken de ekrana gelmiş olabilir ("zaten ekranda").
-    const gec = dugme(this.sayfa, /Bu işe geç/);
-    const zatenEkranda = this.sayfa.getByText(/zaten ekranda/).filter({ visible: true });
+  // Liste yenilenip sıralanırken başlık bir an listedeki başka işi gösterir; iş, iki bakışta da başlıktaysa ekrandadır.
+  private async ekranda(emirNo: string, op: number): Promise<boolean> {
+    const baslik = this.sayfa.getByRole('heading', { name: emirNo, exact: true }).filter({ visible: true });
+    for (let n = 0; n < 2; n += 1) {
+      if (n > 0) await this.sayfa.waitForTimeout(500);
+      if (await baslik.count() === 0 || await this.op() !== op) return false;
+    }
+    return true;
+  }
+
+  // Aynı istasyonda başka operasyona ya da emre geçiş, İşler listesinden. Satıra dokunulduğu anda liste yenilenirse önizleme kapanır;
+  // operatör satıra yeniden dokunur. Biten iş yerini kendiliğinden sıradakine bırakabilir: istenen iş dokunmadan da ekrana gelmiş olabilir.
+  async iseGec(emirNo: string, op: number): Promise<void> {
+    // Rework kolunun numarası ana emrinkiyle başlar ("…-006/2").
+    const satir = new RegExp(`${emirNo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!/)`);
     const sonDeneme = Date.now() + BULMA_SURESI;
-    while (!await varsaTikla(gec, 1_000)) {
-      if (await zatenEkranda.count() > 0) { await pencereleriKapat(this.sayfa); return; }
-      if (Date.now() > sonDeneme) throw new EskimisSenaryo('"Bu işe geç" ekranda yok ya da kapalı');
-    }
-    await varsaTikla(dugme(this.sayfa, 'Devam etsin, geç'));
-    await pencereleriKapat(this.sayfa);
-    const son = Date.now() + BULMA_SURESI;
-    while (await this.op() !== op) {
-      if (Date.now() > son) throw new EskimisSenaryo(`Op ${String(op)} ekrana gelmedi`);
-      await this.sayfa.waitForTimeout(200);
-    }
+    do {
+      if (Date.now() > sonDeneme) throw new EskimisSenaryo(`"Bu işe geç" ile ${emirNo} Op ${String(op)} ekrana gelmedi`);
+      if (await listedenSec(this.sayfa, `Op ${String(op)} satırı`, [satir, `Op ${String(op)} `]) === 'secildi' && await varsaTikla(dugme(this.sayfa, /Bu işe geç/))) {
+        await varsaTikla(dugme(this.sayfa, 'Devam etsin, geç'));
+      }
+      await pencereleriKapat(this.sayfa);
+    } while (!await this.ekranda(emirNo, op));
   }
 }
 
