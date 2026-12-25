@@ -248,6 +248,27 @@ describe('5099 SmartES\'e elle gönderim (gerçek PostgreSQL, sahte SmartES)', (
     assert.equal(gidenler().length, 0);
   });
 
+  test('tur sürerken plana alınıp gönderilen adımın isteği düşmez, adım gider', async () => {
+    const e = await emirKur(1);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'taslak' WHERE id = $1", [e.id]);
+    let araya = false;
+    const { vt } = o();
+    // Kişi, turun açık istekleri okuduğu anda emri plana alıp gönderir.
+    const arayaGiren: typeof vt = { ...vt, tx: (is, ...ek) => vt.tx((db) => is({ ...db, sorgu: async (sql, degerler) => {
+      if (!araya && /FROM smartes_istek/.test(sql)) {
+        araya = true;
+        await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli' WHERE id = $1", [e.id]);
+        assert.deepEqual(await gonder(e.adimlar), { istenen: 1, atlanan: [] });
+      }
+      return db.sorgu(sql, degerler);
+    } }), ...ek) };
+    await gonderimTuru(arayaGiren, turOrtami());
+    assert.equal(araya, true);
+    await tur();
+    assert.deepEqual((await istekler(e.adimlar[0]!)).map((i) => i.durum), ['tamam']);
+    assert.deepEqual(gidenler().map((p) => p['ErpID']), [String(e.adimlar[0])]);
+  });
+
   test('K1: istek yokken işi biten ve iptal edilen adım SmartES\'te kapanır; taslağa dönen açık kalır', async () => {
     const [biten, iptal, taslak] = [await emirKur(1), await emirKur(1), await emirKur(1)];
     await gonder([...biten.adimlar, ...iptal.adimlar, ...taslak.adimlar]);
