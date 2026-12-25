@@ -312,12 +312,29 @@ async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemel
 export const emrinStatuPayi = async (db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<{ pay: bigint; eksi: bigint }> =>
   (await emirPaylari(db, [malzemeId]))?.toplamlar.find((x) => x.statuId === statuId && x.uretimEmriId === uretimEmriId) ?? { pay: 0n, eksi: 0n };
 // 5082: açık emrin eksisinden, parçası gerçekten duran kısmı: payın ayrılanı aşanı. Fazla sayılanın parçası yoktur. Emrin payı okunamıyorsa null.
-export async function emrinDuranEksisi(db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<{ pay: bigint; duranEksi: bigint } | null> {
-  const x = (await emirPaylari(db, [malzemeId]))?.toplamlar.find((y) => y.statuId === statuId && y.uretimEmriId === uretimEmriId);
+async function duranEksisi(db: Db, x: StatuPayi | undefined): Promise<{ pay: bigint; duranEksi: bigint } | null> {
   if (x === undefined) return null;
-  const rezervler = (await sorgular.rezerveler(db, [malzemeId])).filter((r) => r.statuId === statuId && r.uretimEmriId === uretimEmriId && binde(r.miktar) > 0n);
+  const rezervler = (await sorgular.rezerveler(db, [x.malzemeId])).filter((r) => r.statuId === x.statuId && r.uretimEmriId === x.uretimEmriId && binde(r.miktar) > 0n);
   const fazlasi = x.pay - (await kullanilabilirRezervler(db, rezervler)).reduce((t, r) => t + binde(r.miktar), 0n);
   return { pay: x.pay, duranEksi: fazlasi <= 0n ? 0n : fazlasi < x.eksi ? fazlasi : x.eksi };
+}
+export const emrinDuranEksisi = async (db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<{ pay: bigint; duranEksi: bigint } | null> =>
+  duranEksisi(db, (await emirPaylari(db, [malzemeId]))?.toplamlar.find((y) => y.statuId === statuId && y.uretimEmriId === uretimEmriId));
+// 5092: bölünmüş işte bir emrin, ailenin (üstü, kolları, kardeşleri) duran parçasından alabileceği: kendi payı ve hiçbir üyeye düşmeyen artan.
+// Aile dışındaki boş parça buna girmez. Bölünmemiş işte null.
+export async function aileSiniri(db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<bigint | null> {
+  const { uyeler } = await emirAilesi(db, [uretimEmriId]);
+  if (uyeler.length < 2) return null;
+  const paylar = ((await emirPaylari(db, [malzemeId]))?.toplamlar ?? []).filter((x) => x.statuId === statuId && uyeler.includes(x.uretimEmriId));
+  const kendi = await duranEksisi(db, paylar.find((x) => x.uretimEmriId === uretimEmriId));
+  const satirlar = new Map<string, bigint>();
+  for (const n of await sorgular.emirlerinSatirNetleri(db, [malzemeId], uyeler)) {
+    if (n.statuId !== statuId || n.partiId === null) continue;
+    const k = [n.konumId, n.partiId].join(':');
+    satirlar.set(k, (satirlar.get(k) ?? 0n) + binde(n.net));
+  }
+  const artan = [...satirlar.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n) - paylar.reduce((t, x) => t + x.pay, 0n);
+  return (kendi === null ? 0n : kendi.pay - kendi.duranEksi) + (artan > 0n ? artan : 0n);
 }
 // 4985: eksinin artan parçayı gizlediği lotsuz satırlarda, gizlenen de sayılınca açık emirlerin orada duran (yola çıkmamış) payı.
 export async function gizliSatirlarinAcikPayi(db: Db, malzemeler: readonly number[], gizliler: readonly GizliSatir[], defter: ArtanDefteri): Promise<(y: Pick<GizliSatir, 'malzemeId' | 'konumId' | 'statuId'>) => bigint> {
