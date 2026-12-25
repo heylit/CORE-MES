@@ -248,6 +248,10 @@ export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[]
 export const birlikteKullanilamayan = async (db: Db, malzemeId: number, statuId: number, emirler: readonly number[]): Promise<string> => (await db.tek<{ miktar: string }>(
   `${KULLANILAMAYAN_SQL}
    SELECT COALESCE(sum(z.m), 0)::text AS miktar FROM (SELECT LEAST(max(x.kapali), sum(x.m)) AS m FROM x WHERE x.m > 0 AND x.statu = $3 GROUP BY x.parti) z`, [[malzemeId], emirler, statuId]))!.miktar;
+// 5137: malzemelerin statülü red ya da karar bekleyen parçasının durduğu yerler.
+export const kullanilamayanYerler = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number; konumId: number }[]> =>
+  db.sorgu(`SELECT DISTINCT b.malzeme_id AS "malzemeId", b.statu_id AS "statuId", b.konum_id AS "konumId" FROM stok_bakiye b
+             WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NOT NULL AND b.miktar > 0 AND NOT b.${KULLANILABILIR_SQL}`, [malzemeIdler]);
 // Emrin depodaki verilen kalitedeki payı, konum ve parti başına (en eski giriş önce): raf ve zemin gibi kalıcı yerler ile depo istasyonları. Pay net
 // kadardır; bakiyeyi ve yoldaki teslimlere ayrılanı çağıran düşer.
 export const emrinDepodakiPaylari = (
