@@ -349,8 +349,18 @@ describe('5126: satış siparişinin projesi Logo\'ya (gerçek PostgreSQL)', () 
     assert.deepEqual(projeIstekleri(cok.ref), []);
   });
 
+  test('SP-16 geçici ret (Logo hatası ya da proje Logo\'da yok) 10 dakika bekler', async () => {
+    for (const [i, ileti] of ['Post: ORN kayıt kullanımda', 'Proje ORN Logo\'da yok; önce proje kartı açılmalı.'].entries()) {
+      const dk = 383 + i * 3;
+      const s = await projesizGitmis(dk);
+      await projeTuru(dk + 1, { ...kopru(), satisSiparisiProjesiYaz: () => Promise.resolve({ tur: 'reddedildi', ileti }) });
+      const g = await sira(s.sira);
+      assert.deepEqual([g.hata, g.sonraki?.toISOString()], [ileti, new Date(sonra(dk + 1).getTime() + TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS).toISOString()]);
+    }
+  });
+
   // Son test: sırası geri alınan sipariş kuyrukta kalır (giden kaydını elle bağ kaldırma siler).
-  test('SP-16 Logo bağı kaldırılınca proje bilgisi de silinir: eski kaydın kodu yeni kayda taşınmaz', async () => {
+  test('SP-17 Logo bağı kaldırılınca proje bilgisi de silinir: eski kaydın kodu yeni kayda taşınmaz', async () => {
     const s = await projesizGitmis(390);
     await projeTuru(391);
     assert.equal(await ortam.vt.tx((db) => logoSirasiniGeriAl(db, 'siparis', s.sira)), true);

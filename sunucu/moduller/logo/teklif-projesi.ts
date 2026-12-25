@@ -7,7 +7,7 @@ import { logoyaGidecekProjeler, logoProjesiIstegi, logoProjesiSonucu, type LogoP
 import type { KopruIstemcisi } from './kopru.ts';
 import { PROJE_AYARI, PROJE_KODU_EN_COK, satisSiparisiProjesi } from './kurallar.ts';
 import * as s from './sorgular.ts';
-import { TEKLIF_PROJESI_YOK_PARCASI, type TxAcan } from './servis.ts';
+import type { TxAcan } from './servis.ts';
 
 // 4636 B3: projesiz giden (ya da projesi CORE'da değişen) teklife Logo'daki proje kodu sonradan yazılır; yeni teklif açılmaz. Yalnız proje Logo'da
 // açılmışsa, teklif siparişe dönmemişse ve son sürümse. 5126: CORE'un gönderdiği satış siparişine de aynı turda yazılır. "Logo: proje kartı gönderimi" kapalıyken yazılmaz (kart B7).
@@ -15,8 +15,10 @@ export const TEKLIF_PROJESI_TUR_SINIRI = 20;
 export const TEKLIF_PROJESI_ARALIGI_MS = 60_000;
 // Yardımcı uç tanımıyor, alan ölçülmemiş (501) ya da yazmayı reddetmişse bu süre sorulmaz; bekleme satırda kalıcıdır (Risk B R4).
 export const TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS = 10 * 60_000;
-// 5126: siparişte ret kalıcıdır (sevk edilmiş, iptal, Logo'da elle değişmiş); günde bir sorulur ki eski retler tur sınırını doldurmasın.
+// 5126: siparişin kalıcı reddi günde bir sorulur ki eski retler tur sınırını doldurmasın. Ret metinleri araclar/logo-yardimcisi/EkSiparisProjesi.cs
+// ile aynıdır; tanınmayan ret (Logo'nun kendi hatası) geçici sayılır.
 export const SIPARIS_PROJESI_RET_BEKLEMESI_MS = 24 * 60 * 60_000;
+const SIPARIS_KALICI_RET = /sevk edilmiş|faturalanmış|iptal edilmiş|elle değişmiş|siparişi değil|Logo'da bulunamadı/;
 export const TEKLIF_PROJESI_KAPALI = 'Logo\'ya teklif ve sipariş proje kodu yazımı kapalı (Logo bağlantısı, satış gönderimi ya da proje kartı gönderimi).';
 
 // R2: yardımcıya giden kod proje kodu kuralına uyar (boş değil, en çok PROJE_KODU_EN_COK, denetim karakteri yok).
@@ -70,6 +72,6 @@ async function birBelge(vt: TxAcan, kopru: KopruIstemcisi, tur: 'teklif' | 'sipa
   if (r.tur === 'basarili') await sonuc({ tur: 'basarili', kod: r.projeKodu ?? g.kod });
   else if (r.tur === 'belirsiz') await sonuc({ tur: 'bilinmiyor', hata: r.ileti });
   // Ret (Logo'da kod elle değişmiş ya da belge yok) her dakika sorulmaz; bekleme sonrası yeniden denenir (Risk B notu).
-  else if (tur === 'siparis' && r.tur === 'reddedildi' && !r.ileti.includes(TEKLIF_PROJESI_YOK_PARCASI)) await bekle(r.ileti, SIPARIS_PROJESI_RET_BEKLEMESI_MS);
+  else if (tur === 'siparis' && r.tur === 'reddedildi' && SIPARIS_KALICI_RET.test(r.ileti)) await bekle(r.ileti, SIPARIS_PROJESI_RET_BEKLEMESI_MS);
   else await bekle(r.ileti, TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS);
 }

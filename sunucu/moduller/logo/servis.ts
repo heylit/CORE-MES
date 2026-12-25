@@ -1223,7 +1223,8 @@ async function satisHazirla(db: Db, o: SatisTurOrtami): Promise<TurSonucu | Kopr
   return siparis ?? { tur: 'bos' };
 }
 
-// Yardımcının "proje Logo'da yok" reddi (araclar/logo-yardimcisi/EkTeklifProjesi.cs TeklifProjesiYok ile aynı metin; sipariş de aynısını döner).
+// Yardımcının "proje Logo'da yok" reddi (araclar/logo-yardimcisi/EkTeklifProjesi.cs TeklifProjesiYok ile aynı metin). Teklif açarken ve iki
+// belgeye proje kodu yazarken döner; sipariş açarken yardımcı projeyi denetlemez, Logo'nun kendi cevabı gelir.
 export const TEKLIF_PROJESI_YOK_PARCASI = 'Logo\'da yok; önce proje kartı açılmalı';
 // Risk B: yardımcı projeyi Logo'da bulamazsa belgenin tamamını reddeder; belge projesiz yeniden gider (ret döngüsünde kalmaz), kod sonradan yazılır.
 // Dönen kod, sonucu veren isteğin taşıdığı proje kodudur.
