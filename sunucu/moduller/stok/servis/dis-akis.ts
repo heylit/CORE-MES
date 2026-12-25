@@ -11,7 +11,7 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
 import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, kalemlerinSatirlariniKilitle, urunKalemininEmri } from '../../sevkiyat/disari.ts';
 import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
-import { dogrudanSevkHedefi, emirAdimlari, firmadaYetmez, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonFirmadaki, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
+import { dogrudanSevkHedefi, emirAdimlari, firmadaYetmez, emirDurumlari, emriStoktanOnceKilitle, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonFirmadaki, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
@@ -1272,6 +1272,8 @@ export async function urunSevkiYansit(db: Db, olay: UrunSevkiOlayi): Promise<str
   if (adimlar.length === 0) return uyarilar;
   if (olay.kisiId === null) throw gecersiz('Ürün sevki kişisiz yazılamaz.');
   const kisiId = olay.kisiId;
+  // Fason gönderimi önce emri, sonra stoğu kilitler; hareket de emre başvurur. İşin bütün emirleri ilk stok satırından önce, kimlik sırasıyla alınır.
+  for (const id of [...new Set(olay.satirlar.map((s) => s.uretimEmriId))].sort((x, y) => x - y)) await emriStoktanOnceKilitle(db, id);
   for (const s of olay.satirlar) {
     const emir = await uretimEmriOzeti(db, s.uretimEmriId);
     if (!emir || emir.malzemeNo === null) continue;

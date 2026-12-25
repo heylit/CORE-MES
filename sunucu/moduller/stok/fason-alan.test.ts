@@ -422,6 +422,24 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
     assert.deepEqual(await yerde(e, { konum: e.ist.konum }, e.parti), { serbest: 7 });
   });
 
+  test('müşteri sevki işin bütün emirlerini stoktan önce bekler; beklerken stok satırı tutmaz', async () => {
+    const f = await firma();
+    const [e, e2] = [await uretilen({ firma: f, rota: 'girdisiz' }, 6, 0), await uretilen({ firma: f, rota: 'girdisiz' }, 6, 0)];
+    await bitmis(e, 3, e.ist.konum);
+    await bitmis(e2, 3, e2.ist.konum);
+    const satir = (x: Emir): UrunSevkSatiri => ({ isId: 700000 + (n += 1), uretimEmriId: x.id, adet: '3.0000', firmaId: null });
+    for (const satirlar of [[satir(e), satir(e2)], [satir(e2), satir(e)]]) {
+      let sonuc: Promise<unknown> | undefined;
+      await o().sahip.tx(async (db) => {
+        await db.sorgu('SELECT 1 FROM uretim_emri WHERE id = $1 FOR UPDATE', [e2.id]);
+        sonuc = o().vt.tx(async (v) => { await urunSevkiYansit(v, { onceki: 'planlandi', yeni: 'tamamlandi', kisiId: kisiler.get('yonetici')!, satirlar }); throw new Error('ORN geri'); }).catch((h: Error) => h.message);
+        await kilitteBekleyenler(o().sahip, (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid, 1);
+        await db.sorgu('SELECT 1 FROM stok_bakiye WHERE parti_id = ANY($1::bigint[]) FOR UPDATE NOWAIT', [[e.parti, e2.parti]]);
+      });
+      assert.equal(await sonuc, 'ORN geri');
+    }
+  });
+
   test('gönderim ile müşteri sevki birkaç yerden aynı anda alırken kilitlenmez', async () => {
     const f = await firma();
     await o().sahip.sorgu('CREATE FUNCTION orn_bekle() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_sleep(0.15); RETURN NEW; END $f$');
