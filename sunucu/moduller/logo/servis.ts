@@ -2359,7 +2359,7 @@ export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly
   if (tur === 'satis-siparisi' || tur === 'teklif') {
     const logodaki = await logodakiDurumlar(db, tur, durumlar);
     for (const d of durumlar) if (d.durum === 'logoda') d.logodaki = logodaki.get(d.id) ?? null;
-    const notlar = await projeNotlari(db, tur === 'teklif' ? 'teklif' : 'siparis', durumlar.filter((d) => d.durum === 'logoda').map((d) => d.id));
+    const notlar = await projeNotlari(db, tur === 'teklif' ? 'teklif' : 'siparis', durumlar, simdi);
     for (const d of durumlar) { const not = notlar.get(d.id); if (not !== undefined) d.projeNotu = not; }
   }
   return { durumlar };
