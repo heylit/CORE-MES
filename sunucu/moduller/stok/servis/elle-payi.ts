@@ -362,8 +362,8 @@ export async function havuzMahsubu(
   if (yon === 'geri') {
     // 5106: bölünmüş işte kota öteki üyelerin payını da sayar, fazlanın eksisi kotanın içinde görünür. Geri almada önce o eksi kapanır.
     const eksi = havuz === null || !(mirastan || z.cocuklu) ? 0n
-      : bu.hedef === 'tuketim' ? (await sorgular.emirlerinAcikEksileri(db, { emirler: [z.uretimEmriId], malzemeId, statuId: havuz, teslimId: null })).reduce((t, x) => (x.cikis === null ? t : t + binde(x.miktar)), 0n)
-        : binde(await sorgular.emrinEksiCevirmesi(db, { uretimEmriId: z.uretimEmriId, malzemeId, konumId: null, kaynakStatuId: havuz, hedefStatuId: bu.hedef }));
+      : (await sorgular.emirlerinAcikEksileri(db, { emirler: [z.uretimEmriId], malzemeId, statuId: havuz, teslimId: null })).reduce((t, x) => (x.cikis === null ? t : t + binde(x.miktar)), 0n)
+        + (bu.hedef === 'tuketim' || bu.hedef === havuz ? 0n : binde(await sorgular.emrinEksiCevirmesi(db, { uretimEmriId: z.uretimEmriId, malzemeId, konumId: null, kaynakStatuId: havuz, hedefStatuId: bu.hedef })));
     const kota = enAzi(d.kota, d.cekilen - enAzi(eksi, sifirdan(d.cekilen)));
     const mahsup = havuzGeriPayi({ q, kota, cekilen: d.cekilen, sayilanOnce: d.sayilan + q });
     if (mirastan && mahsup > 0n) {
