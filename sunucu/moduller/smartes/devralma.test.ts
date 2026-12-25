@@ -201,6 +201,7 @@ describe('4850 SmartES emrini CORE\'a devralma (gerçek PostgreSQL, sahte SmartE
     for (const b of smartesBaglari()) { assert.ok(!b.eksik, b.ad); b.kur(); }
     sahte = await sahteSmartesAc();
     await ayar('smartes.baglanti', true);
+    await ayar('smartes.gonderim-kipi', 'otomatik');
     await ayar('smartes.sayim-aktarimi', true);
     await ayar('smartes.kalite-ambar-okumasi', true);
     await ayar('smartes.is-emri-senkronu', true);

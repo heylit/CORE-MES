@@ -44,7 +44,7 @@ import {
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SMARTESE_BAGLI, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri, katilanKollar, katilaninYaptigi, acilanParcaKolu, kolaAyrilan, kolunGetirdigi, parcaKollariYaptigi, BIRLESTIRME_PARCA_KOLU,
   adimEksigi, adimKalani, adimTuketimi, raftakiHatali, hedefiSifirlayanOp, GIREN_BILINMIYOR, girenAsimi, girenSiniri, reworkAdimiIhlali, reworkTermini, adimArdillari, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali, birlesmeKaymasi,
-  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
+  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, kontrolAdimiMi, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
 import { stokZinciri } from './stok-zinciri-kurallar.ts';
 import { kolAdimlariDegistiBildir, emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
@@ -3506,17 +3506,21 @@ export interface EmirAdimi {
   // 3705: adımın kendi operasyon tipi (zorunlu alan); rotasız ve plan dışı adımda da dolu.
   operasyonTipiId: number;
   emirDurumu: UstEmirSatiri['durum'];
+  // Plan ve dış sistem adımı yürütmez: kontrol adımı ya da arşiv, üst kayıt ve ürünsüz emir (planlanacakIsEmirleri kümesi dışında).
+  planDisi: boolean;
+  rotasiz: boolean;
   // 1248 a: öncül listeli adımda öncüllerin iş emri kimlikleri (boş: dal başı); listesiz (eski) adımda null, önceki sıra öncüldür.
   onculIsEmriIdleri: number[] | null;
 }
 export async function emirAdimlari(db: Db, emirIdleri: readonly number[]): Promise<EmirAdimi[]> {
   const tekil = [...new Set(emirIdleri)];
   if (tekil.length === 0) return [];
-  const emirler = new Map((await s.ustEmirlerBul(db, tekil)).map((e) => [e.id, e.durum]));
+  const emirler = new Map((await s.ustEmirlerBul(db, tekil)).map((e) => [e.id, e]));
   if (emirler.size === 0) return [];
-  return (await s.isEmirleriGetir(db, [...emirler.keys()])).map((i) => ({
+  return (await s.isEmirleriGetir(db, [...emirler.keys()])).map((i) => ({ i, e: emirler.get(i.uretimEmriId)! })).map(({ i, e }) => ({
     isEmriId: i.id, uretimEmriId: i.uretimEmriId, opNo: i.opNo, ad: i.ad, durum: i.durum, istasyonId: i.istasyonId,
-    fason: i.fasonFirmaId !== null || i.fasonFirmasiz, operasyonTipiId: i.operasyonTipiId, emirDurumu: emirler.get(i.uretimEmriId)!,
+    fason: i.fasonFirmaId !== null || i.fasonFirmasiz, operasyonTipiId: i.operasyonTipiId, emirDurumu: e.durum,
+    planDisi: kontrolAdimiMi(i) || e.arsiv || e.ustKayit || e.malzemeNo === null, rotasiz: e.kaynakRotaRevizyonId === null,
     onculIsEmriIdleri: i.onculler === null ? null : i.onculler.map((o) => o.id),
   }));
 }

@@ -1,3 +1,4 @@
+import type { GonderimFarki } from './elle-gonderim/kurallar.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { TabloSatiri } from './soap.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
@@ -176,10 +177,12 @@ export interface GidenSatiri {
   ardisikHata: number;
   sonrakiDeneme: Date | null;
   sonHata: string | null;
+  // Gönderilmiş değerle bugünkü değer arasındaki fark; gönderim turu yazar, başarılı gönderim ve kapanış siler.
+  fark: GonderimFarki[] | null;
 }
 
 const GIDEN_ALANLARI = `is_emri_id AS "isEmriId", smartes_is_emri_no AS "smartesIsEmriNo", ozet, denenen_ozet AS "denenenOzet", durum,
-  ardisik_hata AS "ardisikHata", sonraki_deneme AS "sonrakiDeneme", son_hata AS "sonHata"`;
+  ardisik_hata AS "ardisikHata", sonraki_deneme AS "sonrakiDeneme", son_hata AS "sonHata", fark`;
 
 export function gidenSatirlari(db: Db, idler: readonly number[]): Promise<GidenSatiri[]> {
   if (idler.length === 0) return Promise.resolve([]);
@@ -188,12 +191,12 @@ export function gidenSatirlari(db: Db, idler: readonly number[]): Promise<GidenS
 
 // Gönderilmiş ama artık gönderim listesinde olmayan (bitmiş, iptal, taslağa dönmüş) iş emirleri: kapanış bildirimi bekler.
 // Özetinde `haric` imi geçen satır (eşleşmemiş eski gönderim) kapanmaz ve sınırı doldurmaz.
-export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Date, sinir: number, haric: string): Promise<GidenSatiri[]> {
+export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Date, sinir: number | null, haric: string): Promise<GidenSatiri[]> {
   return db.sorgu<GidenSatiri>(
     `SELECT ${GIDEN_ALANLARI} FROM smartes_giden
      WHERE NOT (is_emri_id = ANY($1::int[])) AND (durum = 'gonderildi' OR (durum = 'hata' AND ozet IS NOT NULL AND sonraki_deneme <= $2))
        AND strpos(coalesce(ozet, ''), $4) = 0
-     ORDER BY son_deneme, is_emri_id LIMIT $3`,
+     ORDER BY son_deneme, is_emri_id LIMIT $3::int`,
     [listedekiler, simdi, sinir, haric],
   );
 }
@@ -232,7 +235,8 @@ export async function gidenDenemesiYaz(db: Db, d: GidenDenemesi): Promise<void> 
        ozet = CASE WHEN EXCLUDED.durum = 'gonderildi' THEN EXCLUDED.ozet ELSE g.ozet END,
        durum = EXCLUDED.durum, deneme_sayisi = g.deneme_sayisi + 1,
        ardisik_hata = CASE WHEN EXCLUDED.durum = 'hata' THEN g.ardisik_hata + 1 ELSE 0 END,
-       son_deneme = EXCLUDED.son_deneme, son_hata = EXCLUDED.son_hata, sonraki_deneme = EXCLUDED.sonraki_deneme, denenen_ozet = EXCLUDED.denenen_ozet`,
+       son_deneme = EXCLUDED.son_deneme, son_hata = EXCLUDED.son_hata, sonraki_deneme = EXCLUDED.sonraki_deneme, denenen_ozet = EXCLUDED.denenen_ozet,
+       fark = CASE WHEN EXCLUDED.durum = 'hata' THEN g.fark END`,
     [d.isEmriId, d.smartesIsEmriNo, s.tur === 'gonderildi' ? s.ozet : null, s.tur, d.zaman, s.tur === 'hata' ? s.hata : null,
       s.tur === 'hata' ? s.sonraki : null, s.tur === 'hata' ? s.denenen : null],
   );

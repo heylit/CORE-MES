@@ -617,7 +617,7 @@ export type AdetKarariCevabi = z.output<typeof adetKarariCevabi>;
 // 4619: SmartES'ten alınan emir SmartES'e gitmez; adımı SmartES satırına bağlıysa 'smartesten' (emir toplamı da), bağsızsa gönderilmez
 // nedeni 'core-adimi' (CORE'da sayılır).
 // 4850: CORE'a devralınan emrin toplamı 'core-yonetir' (SmartES sayımı durmuş) ya da 'core-yonetir-al'; adımları 'smartesten' kalır.
-export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'smartesten', 'core-yonetir', 'core-yonetir-al'] as const;
+export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'gonderilmedi', 'degisti', 'pasif', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'smartesten', 'core-yonetir', 'core-yonetir-al'] as const;
 export type SmartesRozetDurumu = (typeof SMARTES_ROZET_DURUMLARI)[number];
 export const SMARTES_GONDERILMEZ_NEDENLERI = ['esleme-yok', 'adim-disi', 'baglanti-kapali', 'core-adimi'] as const;
 export const SMARTES_EMIR_DURUMU_AZAMI = 200;

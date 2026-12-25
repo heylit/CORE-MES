@@ -121,6 +121,7 @@ export function gonderimTetiginiSifirla(saat: () => Date = () => new Date()): vo
 // 4850: devralınmış emirlerin SmartES satırları aynı işte, gönderimden sonra güncellenir (kendi ayarı kapalıysa istek atmaz).
 async function gonderimVeGuncelleme(vt: Veritabani, o: TurOrtami): ReturnType<typeof gonderimTuru> {
   const r = await gonderimTuru(vt, o);
+  if (r.tur === 'islendi' && r.devam === true) gonderimiTetikle();
   const g = await satirGuncellemeTuru(vt, o);
   if (g.tur !== 'islendi') return r;
   return r.tur === 'islendi' ? { ...r, gonderilen: r.gonderilen + g.gonderilen, kapanan: r.kapanan + g.kapanan, hatali: r.hatali + g.hatali } : r;

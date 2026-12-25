@@ -33,4 +33,12 @@ Değerler `.env` dosyasına (depoya girmez) ya da sunucu servisinin ortamına ya
 ## Ne yazar
 
 SmartES'teki üretim verisi silinmez, değiştirilmez. Yazılan yalnız: planlı iş emrinin açılması ve
-güncellenmesi, plandan düşen emrin pasif (iptal) ya da bitti yapılması.
+güncellenmesi, biten ya da iptal edilen işin SmartES'te kapatılması.
+
+## İş emri gönderimi: elle ya da otomatik
+
+"SmartES: iş emri gönderimi" ayarı varsayılan `Elle`dir: yeni iş emri ve değişiklik, biri üretim emrindeki SmartES rozetinden ya da
+listedeki "SmartES'e gitmeyen" süzgecinden Gönder demeden gitmez. Biten ve iptal edilen iş iki kipte de kendiliğinden kapanır.
+
+- Sürüm kurulunca: gönderilmeyi bekleyen işler ve bekleyen değişiklikler artık kendiliğinden gitmez; "SmartES'e gitmeyen" süzgecinde durur, oradan topluca gönderilir. SmartES'te açık olan işler açık kalır.
+- `Otomatik`e dönünce: bekleyen bütün işler ve değişiklikler ilk turda (en geç 5 dakika) gider. Dönmeden önce o süzgece bakın.
