@@ -571,7 +571,7 @@ export function tasimaIhlali(k: { asama: TumIsAsamasi; tasima: Tasima | null; de
 }
 
 // Elle iş (958 a): iade dönüşsüzdür, dönüş yalnız gidişte açılır ve gidişten önce olamaz.
-export function elleKalemIhlalleri(g: { tur: ElleTuru; yon: KalemYonu; istenenTarih: string; donusTarihi: string | null }): KuralIhlali[] {
+export function elleKalemIhlalleri(g: { tur: Exclude<ElleTuru, 'fason'>; yon: KalemYonu; istenenTarih: string; donusTarihi: string | null }): KuralIhlali[] {
   if (g.donusTarihi === null) return [];
   if (g.tur === 'iade') return [{ alan: 'donusTarihi', ileti: 'İade dönüşsüzdür.' }];
   if (g.yon === 'gelis') return [{ alan: 'donusTarihi', ileti: 'Dönüş yalnız gidişte açılır.' }];
@@ -644,6 +644,44 @@ export function kabulGeriAlimi(adet: string | null, kabulAdet: string | null, ge
   // Adedi bilinmeyen kalemi siparişinin teslimi kapatır (4769); düzeltilen teslim yeniden beklenebilir.
   return { kabulAdet: metin, acik: adet === null || !kabulTamamMi(adet, null, metin) };
 }
+
+// ---------- emirsiz fason (4731) ----------
+// Üretim emri olmayan parçanın fasona gidişi ve beklenen dönüşü elle kalem çiftidir; dönüşün kabul adedi firmadan dönen ve firmada
+// hurda ya da kayıp yazılan GİDEN miktardır.
+export const emirsizFasonMu = (k: { kaynak: string; elleTuru: string | null }): boolean => k.kaynak === 'elle' && k.elleTuru === 'fason';
+export const emirsizDonusMu = (k: { kaynak: string; elleTuru: string | null; yon: KalemYonu }): boolean => emirsizFasonMu(k) && k.yon === 'gelis';
+export const EMIRSIZ_DONUS_KALKMAZ = 'Fason dönüşü tek başına listeden kaldırılmaz; gidişini kaldırın.';
+export const EMIRSIZ_DONUS_ISTE = 'Bu gönderimin dönüşü bir sevkiyat işinde; önce o işi iptal edin.';
+export function donusKalani(adet: string | null, kabulAdet: string | null): string {
+  const kalan = (binde(adet ?? '0') ?? 0n) - (binde(kabulAdet ?? '0') ?? 0n);
+  return kalan > 0n ? sadeAdet(kalan) : '0';
+}
+// Dönen parçanın kapatacağı gönderim. Başka sipariş satırına bağlı gönderim aday değildir. Düzeltmede eski belgenin kapattığı gönderim
+// yeniden seçilir (onceki, belge sırasıyla); öteki çoklukta kişi seçer, ilk bulunan alınmaz.
+export type EmirsizDonusSecimi<T> = { tur: 'yok' } | { tur: 'siparis-farkli' } | { tur: 'tek'; donus: T } | { tur: 'secim'; donusler: T[] };
+export function emirsizDonusSec<T extends { kalemId: number; siparisSatiriId: number | null }>(
+  adaylar: readonly T[], siparisSatirId: number | null, onceki: readonly number[],
+): EmirsizDonusSecimi<T> {
+  if (adaylar.length === 0) return { tur: 'yok' };
+  const uyan = adaylar.filter((a) => siparisSatirId === null || a.siparisSatiriId === null || a.siparisSatiriId === siparisSatirId);
+  if (uyan.length === 0) return { tur: 'siparis-farkli' };
+  if (uyan.length === 1) return { tur: 'tek', donus: uyan[0]! };
+  for (const id of onceki) {
+    const ayni = uyan.find((a) => a.kalemId === id);
+    if (ayni !== undefined) return { tur: 'tek', donus: ayni };
+  }
+  return { tur: 'secim', donusler: uyan };
+}
+// Aynı dönüş iki satırda beklenmez: sipariş satırının kalanından fasonda kayıtlı olan ve firmada hurda yazılan düşer. kapsanan null: birimin
+// karşılığı bilinmiyor, satır uyarıyla kalır. null: beklenecek bir şey kalmadı.
+export const FASONDA_KAYITLI_GONDERIM = 'Fasonda kayıtlı gönderim var';
+export function alimdanKalan(kalan: string, kapsanan: string | null | undefined): { adet: string; uyari: boolean } | null {
+  if (kapsanan === undefined) return { adet: kalan, uyari: false };
+  if (kapsanan === null) return { adet: kalan, uyari: true };
+  const fark = (binde(kalan) ?? 0n) - (binde(kapsanan) ?? 0n);
+  return fark > 0n ? { adet: sadeAdet(fark), uyari: false } : null;
+}
+export const adetTopla = (a: string, b: string): string => sadeAdet((binde(a) ?? 0n) + (binde(b) ?? 0n));
 
 // ---------- maliyet görünürlüğü ----------
 // 180, 200 a: araç oranı ve rota maliyeti yalnız finans.maliyet-oku olana gider; öteki için alan null (sıfır uydurulmaz).

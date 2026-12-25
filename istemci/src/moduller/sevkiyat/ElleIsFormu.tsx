@@ -1,11 +1,12 @@
 // Elle iş (958 a, 1062 a): numune, tamir, kalibrasyon, iade gibi kaynağı olmayan gidiş ya da geliş. Dönüşlü gidişte bağlı geliş
 // kalemi de açılır; iade dönüşsüzdür. Kalem açılınca Sevkiyattaki görünümünde bekler, serbest bırakma gerekmez; sevk yok ⋯ ile seçilir (prototip).
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import type { ElleKalemGovdesi, ElleTuru, FirmaSecenegi, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { ElleKalemGovdesi, FirmaSecenegi, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Girdi, IsaretKutusu, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { useFirmaArama, useKalemKomutu } from './veri.ts';
 
+type ElleTuru = ElleKalemGovdesi['tur'];
 const TURLER: readonly { deger: ElleTuru; baslik: string }[] = [
   { deger: 'numune', baslik: 'Numune' }, { deger: 'tamir', baslik: 'Tamir' }, { deger: 'kalibrasyon', baslik: 'Kalibrasyon' },
   { deger: 'iade', baslik: 'İade' }, { deger: 'diger', baslik: 'Diğer' },

@@ -11,6 +11,8 @@ import { bag, calismaDegeri, calismaKur, emir, termin, type Is } from './test-ve
 
 const BEKLE = { timeout: 10000 };
 const TAM: Kullanici = { ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.uretim-emirleri', 'sayfa.siparisler', 'siparisler.oku'] as Islem[] };
+// Satış fiyatını da gören yönetici.
+const PARA: Kullanici = { ...TAM, islemler: [...TAM.islemler, 'siparisler.fiyat-oku'] as Islem[] };
 const OKUR: Kullanici = { ...MALIYETSIZ, islemler: [...MALIYETSIZ.islemler, 'siparisler.oku', 'sayfa.siparisler'] as Islem[] };
 // Geç ve fasona gidecek (7), zamanında (8), plana alınmamış (9), siparişsiz ve geç (40).
 const ISLER: Is[] = [
@@ -145,7 +147,7 @@ describe('Satış siparişleri', () => {
     expect(within(panel).getByText('Fasondan geliş günü').closest('div')?.textContent).toBe('Fasondan geliş günügirilmemiş');
     expect(within(panel).getByRole('button', { name: "Kokpit'te aç" })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Diğer işlemler' }));
-    expect(screen.getAllByRole('menuitem').map((x) => x.textContent)).toEqual(['Listeyi indir (CSV)', 'Eski görünüm: Termin riski', 'Eski görünüm: Sevk takvimi']);
+    expect(screen.getAllByRole('menuitem').map((x) => x.textContent)).toEqual(['Listeyi indir (CSV)', 'Bitiş günleri nasıl değişti', 'Eski görünüm: Termin riski', 'Eski görünüm: Sevk takvimi']);
   }, 20000);
 
   it('siparişi okuyamayana iş emri numarası yazılır; bağ hiç okunamadıysa hiçbir emre "siparişi yok" denmez', async () => {
@@ -172,6 +174,92 @@ describe('Satış siparişleri', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Liste' }));
     expect(screen.getByRole('table')).toBeTruthy();
   }, 20000);
+
+  const PARALI = { tezgahlar: [{ id: 'M1', ad: 'ORNEK Torna', kod: 'ORN-T1', ucret: 100, verim: 1 }], fasoncular: [{ id: 'F1', ad: 'ORNEK Fason', sureGun: 2, fiyat: 5 }], planTL: { genelGider: 0 } };
+  const hucreler = (n: number) => within(satirlar()[n]!).getAllByRole('cell').map((x) => x.textContent);
+
+  it('maliyet görünümü: fiyatı bilinmeyende "Fiyat eksik", plana alınmamışta "Plan dışı iş var"; tutar olanda kâr yazar', async () => {
+    kur(PARA, kaynak(), ISLER.map((x) => (x.id === '20' ? { ...x, gelir: 5000 } : x)), PARALI); ac('/plan/siparisler'); await sayfa();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Maliyet' }));
+    expect(screen.getByText('Açık iş emirlerinin maliyeti.')).toBeTruthy();
+    fireEvent.click(suzgec(/^Hepsi 3/));
+    expect(adlar()).toEqual(['ORN-SS-7', 'ORN-SS-9', 'ORN-SS-8']);
+    expect(hucreler(0)).toEqual(['Fiyat eksik', '50 TL', '—', '—']);
+    expect(hucreler(1).slice(0, 2)).toEqual(['Fiyat eksik', 'Plan dışı iş var']);
+    expect(hucreler(2)[0]).toBe('5.000 TL'); expect(hucreler(2)[3]).toMatch(/^[\d.]+ TL$/);
+  }, 20000);
+
+  it('satış fiyatını göremeyene fiyat eksik denmez, yetkisi olmadığı yazar', async () => {
+    kur(TAM, kaynak(), ISLER, PARALI); ac('/plan/siparisler?bakis=maliyet'); await sayfa();
+    expect(hucreler(0)[0]).toBe('Fiyat görme yetkiniz yok');
+  }, 20000);
+
+  it('ayrıntıda vade ve hedef kâr girilir, plan eskimez; satış tutarı kutusu yoktur, geçersiz sayı kaydedilmez', async () => {
+    const { govdeler } = kur(PARA, kaynak(), ISLER, PARALI); genisYap(); ac('/plan/siparisler?bakis=maliyet&liste=gec'); await sayfa();
+    fireEvent.click(within(satirlar()[0]!).getByRole('button', { name: 'ORN-SS-7' }));
+    const panel = screen.getByRole('complementary', { name: 'ORN-SS-7' });
+    expect(within(panel).getByText('Fiyat satış siparişinde girilir.')).toBeTruthy();
+    expect(within(panel).getAllByRole('spinbutton').map((x) => x.getAttribute('aria-label'))).toEqual(['ORN-10 ödeme vadesi', 'ORN-10 hedef kâr oranı']);
+    const vade = within(panel).getByLabelText<HTMLInputElement>('ORN-10 ödeme vadesi');
+    fireEvent.change(vade, { target: { value: '900' } }); fireEvent.blur(vade);
+    expect(await screen.findByText('0 ile 365 arasında bir sayı girin.')).toBeTruthy(); expect(govdeler).toHaveLength(0);
+    fireEvent.change(vade, { target: { value: '60' } }); fireEvent.blur(vade);
+    const hedef = within(panel).getByLabelText<HTMLInputElement>('ORN-10 hedef kâr oranı');
+    fireEvent.change(hedef, { target: { value: '40' } }); fireEvent.blur(hedef);
+    expect(within(panel).getByText('Bu kârla satış fiyatı').closest('div')?.textContent).toBe('Bu kârla satış fiyatı70 TL');
+    await waitFor(() => { const g = JSON.stringify(govdeler); expect(g).toContain('"vade":60'); expect(g).toContain('"karOran":40'); }, BEKLE);
+    expect(screen.getByText('Plan güncel')).toBeTruthy();
+  }, 30000);
+
+  it('genel gider oranı girilmemişse önerilen fiyat da "genel gider hariç" notuyla yazılır', async () => {
+    kur(PARA, kaynak(), ISLER, { ...PARALI, planTL: { genelGider: null } }); genisYap(); ac('/plan/siparisler?bakis=maliyet&liste=gec'); await sayfa();
+    fireEvent.click(within(satirlar()[0]!).getByRole('button', { name: 'ORN-SS-7' }));
+    const panel = screen.getByRole('complementary', { name: 'ORN-SS-7' });
+    expect(within(panel).getByText('Bu kârla satış fiyatı').closest('div')?.textContent).toMatch(/TLgenel gider hariç$/);
+  }, 20000);
+
+  it('maliyet okuması olmayan Maliyet görünümünü ve eski Termin ve kâr ekranını adresle de açamaz', async () => {
+    for (const adres of ['/plan/siparisler?bakis=maliyet', '/plan/siparisler?eski=denge']) {
+      kur(OKUR, kaynak(), ISLER, PARALI); const { unmount } = ac(adres);
+      expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', undefined, BEKLE)).toBeTruthy(); expect(screen.queryByRole('table')).toBeNull(); unmount();
+    }
+  }, 20000);
+
+  it('maliyet okuması olmayanda Maliyet görünümü, menü maddeleri, bölüm ve termin denemesi yoktur', async () => {
+    kur(OKUR, kaynak(), ISLER, PARALI); genisYap(); ac('/plan/siparisler'); await sayfa();
+    expect(within(screen.getByRole('group', { name: 'Görünüm' })).getAllByRole('button').map((x) => x.textContent)).toEqual(['Liste', 'Takvim']);
+    fireEvent.click(within(satirlar()[0]!).getByRole('button', { name: 'ORN-SS-7' }));
+    const panel = screen.getByRole('complementary', { name: 'ORN-SS-7' });
+    expect(within(panel).queryByText('Maliyet ve kâr')).toBeNull(); expect(within(panel).queryByRole('group', { name: 'Gecikmeyi azalt' })).toBeNull();
+    expect(within(panel).getByText('Adımlar (3)')).toBeTruthy();
+  }, 20000);
+
+  it('geç emirde gecikmeyi azaltma denemeleri o emirle açılır; zamanında biten emirde yoktur', async () => {
+    kur(PARA, kaynak(), ISLER, PARALI); genisYap(); ac('/plan/siparisler?liste=hepsi'); await sayfa();
+    fireEvent.click(within(satirlar()[0]!).getByRole('button', { name: 'ORN-SS-7' }));
+    const grup = screen.getByRole('group', { name: 'Gecikmeyi azalt' });
+    fireEvent.click(within(grup).getByRole('button', { name: 'Partiye bölmeyi dene' }));
+    const bol = await screen.findByRole('dialog', { name: 'ORN-10: partiye böl' }, BEKLE);
+    expect(within(bol).queryByLabelText('İş emri')).toBeNull(); expect(within(bol).getAllByLabelText(/parti adedi$/)).toHaveLength(2);
+    fireEvent.keyDown(bol, { key: 'Escape' });
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'ORN-10: partiye böl' })).toBeNull(); }, BEKLE);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Gecikmeyi azalt' })).getByRole('button', { name: 'Termin seçeneklerini dene' }));
+    expect(await screen.findByRole('dialog', { name: 'ORN-10: termin seçenekleri' }, BEKLE)).toBeTruthy();
+    cleanup(); vi.unstubAllGlobals();
+    kur(PARA, kaynak(), ISLER, PARALI); genisYap(); ac('/plan/siparisler?liste=hepsi'); await sayfa();
+    fireEvent.click(within(satirlar()[2]!).getByRole('button', { name: 'ORN-SS-8' }));
+    expect(screen.queryByRole('group', { name: 'Gecikmeyi azalt' })).toBeNull();
+  }, 30000);
+
+  it('Plan seçenekleri ve bitiş günleri menüden pencerede açılır', async () => {
+    kur(PARA, kaynak(), ISLER, PARALI); ac('/plan/siparisler'); await sayfa();
+    for (const [madde, icerik] of [['Plan seçenekleri', 'Termin uzatma önerisi'], ['Bitiş günleri nasıl değişti', 'Bitiş tarihi akışı']] as const) {
+      fireEvent.click(screen.getByRole('button', { name: 'Diğer işlemler' })); fireEvent.click(screen.getByRole('menuitem', { name: madde }));
+      const d = await screen.findByRole('dialog', { name: madde }, BEKLE);
+      expect(within(d).getByRole('heading', { name: icerik })).toBeTruthy();
+      fireEvent.keyDown(d, { key: 'Escape' }); await waitFor(() => { expect(screen.queryByRole('dialog', { name: madde })).toBeNull(); }, BEKLE);
+    }
+  }, 30000);
 
   it('açık ayrıntının emirleri bitince ayrıntı kapanır ve söylenir', async () => {
     const { kaynak: k } = kur(); genisYap(); ac('/plan/siparisler'); await sayfa();

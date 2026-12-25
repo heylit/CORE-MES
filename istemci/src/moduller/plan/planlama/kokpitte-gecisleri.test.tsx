@@ -60,7 +60,7 @@ describe("4246 Kokpit geçişleri", () => {
 
   it("Termin ve kâr: açılımdaki S1 Kokpit'te seçeneği Kokpit'i S1 seçili açar", async () => {
     sunucuKur(YONETICI, siparisKaydi());
-    ac('/plan/denge');
+    ac('/plan/siparisler?eski=denge');
     await parca('denge');
     fireEvent.click((await screen.findAllByRole('button', { name: /^S1, / }, BEKLE))[0]!);
     fireEvent.click(screen.getByRole('button', { name: /^S1 Kokpit'te/ }));

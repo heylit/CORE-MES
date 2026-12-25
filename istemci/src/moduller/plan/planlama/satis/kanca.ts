@@ -7,15 +7,18 @@ import { kaynakKur, stokOku, type StokKaynagi } from '../malzeme/kaynak.ts';
 import { alimPlani, bitenler as malzemeBitenleri, malzemePlani, motorGirdisi, planIslemleri, tabanMs, tahsisEt } from '../malzeme/kurallar.ts';
 import { malzemeListesi } from '../malzeme/liste.ts';
 import { useAcikTalepler } from '../malzeme/TopluPlan.tsx';
-import { bitenler, derle, girdiKur, plandanBitenler, planOku, simdiSaati } from '../motor/kurallar.ts';
+import { bitenler, derle, girdiKur, plandanBitenler, planOku, simdiSaati, type Bitenler } from '../motor/kurallar.ts';
 import { useAn } from '../motor/saat.ts';
-import { useEmirNo } from '../ortak/emir-no.ts';
+import { useEmirNo, type EmirNo } from '../ortak/emir-no.ts';
 import { kayitliPlan } from '../siparis/kurallar.ts';
-import type { PlanVerisi } from '../tipler.ts';
+import type { PlanVerisi, PlanlamaCalismasi } from '../tipler.ts';
 import { satisKayitlari, type SatisKaydi } from './kurallar.ts';
 import { fasonGunleri, type FasonGunu } from './nedenler.ts';
 
 export interface SatisVerisi {
+  c: PlanlamaCalismasi; biten: Bitenler; emirNo: EmirNo;
+  // Tezgâh ya da fasoncu kimliği -> ekrandaki adı.
+  yer: (m: string) => string;
   D: PlanVerisi; simdi: number; kayitlar: SatisKaydi[]; fason: FasonGunu[];
   // Sipariş bağı okunamadı (yetki yok ya da kaynak gelmedi): hiçbir emre "siparişe bağlı değil" denmez.
   bagYok: boolean;
@@ -59,10 +62,11 @@ export function useSatisVerisi(o: PlanlamaEkranOzellikleri): SatisVerisi | null 
     const emirler = depo.durum?.emirler ?? null; const plan = planOku(c); const kayitli = kayitliPlan(c);
     const biten = emirler === null ? plandanBitenler(c, plan) : bitenler(emirler, c.D);
     const fason = fasonGunleri(c, kayitli, emirler, depo.durum?.routes ?? null); const bag = depo.durum?.siparisBaglari ?? null;
+    const yer = kaynakAdlariKur(c.D, emirNo).kaynak;
     const kayitlar = satisKayitlari({
       c, kayitli, plan, cx: plan === null ? null : derle(girdiKur(c, biten, an)), simdi, bugun: tesisGunu(an), fason, eksik,
-      yer: kaynakAdlariKur(c.D, emirNo).kaynak, emirler, bag, biten, emirNo,
+      yer, emirler, bag, biten, emirNo,
     });
-    return { D: c.D, simdi, kayitlar, fason, bagYok: bag === null, eskidi: !planGuncel(c) };
+    return { c, biten, emirNo, yer, D: c.D, simdi, kayitlar, fason, bagYok: bag === null, eskidi: !planGuncel(c) };
   }, [c, depo, emirNo, eksik, simdi, an]);
 }

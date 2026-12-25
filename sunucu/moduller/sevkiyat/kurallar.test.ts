@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  sevkKalanlari, sevkFazlalari, artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi,
+  sevkKalanlari, sevkFazlalari, artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi, adetTopla, alimdanKalan, donusKalani, emirsizDonusSec,
   adresAramaMetinleri, firmaNoktaTuru, kabulGeriAlimi, otomatikKonumSec, otomatikNoktaAdi,
   aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDegistirilebilir, isDuzenlenebilir, isIhlalleri, isIptalIhlali, kalanSevk, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
@@ -479,4 +479,24 @@ test('4819: ret iletisi sipariş, kalem, teslim ve fazlayı malzeme birimiyle ya
   const f = { siparisNo: 'ORN-1', kalemSira: 2, teslimSira: 2, teslimSayisi: 3, birim: 'kg', siparis: 1000, fazla: 0.5 };
   assert.equal(fazlaSevkIletisi([f, { ...f, siparisNo: 'ORN-2', teslimSira: null, birim: null, fazla: 1200 }]),
     'Siparişten fazla sevk onay ister. ORN-1 kalem 2 teslim 2/3: sipariş 1.000, fazla 0,5 kg; ORN-2 kalem 2: sipariş 1.000, fazla 1.200 adet.');
+});
+
+test('4731: dönen parçanın kapatacağı gönderim: tek uyan seçilir, çoklukta kişi seçer, düzeltmede eskisi yeniden seçilir', () => {
+  const d = (kalemId: number, siparisSatiriId: number | null = null) => ({ kalemId, siparisSatiriId });
+  assert.deepEqual(emirsizDonusSec([], null, []), { tur: 'yok' });
+  assert.deepEqual(emirsizDonusSec([d(1)], 5, []), { tur: 'tek', donus: d(1) }, 'siparişsiz gönderim siparişli dönüşle kapanır');
+  assert.deepEqual(emirsizDonusSec([d(1, 5)], null, []), { tur: 'tek', donus: d(1, 5) });
+  assert.deepEqual(emirsizDonusSec([d(1, 6)], 5, []), { tur: 'siparis-farkli' });
+  assert.deepEqual(emirsizDonusSec([d(1, 6), d(2, 5)], 5, []), { tur: 'tek', donus: d(2, 5) });
+  assert.deepEqual(emirsizDonusSec([d(1), d(2)], null, []), { tur: 'secim', donusler: [d(1), d(2)] });
+  assert.deepEqual(emirsizDonusSec([d(1), d(2)], null, [9, 2]), { tur: 'tek', donus: d(2) });
+  assert.equal(emirsizDonusSec([d(1), d(2)], null, [9]).tur, 'secim', 'başka gönderimi kapatmış belge seçimi bağlamaz');
+});
+test('4731: gönderimin kalanı ve siparişin beklenen teslimi ondalıkla düşer, eksiye inmez; birimi çevrilemeyen gönderim adayı uyarıyla bırakır', () => {
+  assert.deepEqual([donusKalani('10', null), donusKalani('2.500', '1.25'), donusKalani('10', '10'), donusKalani('10', '12')], ['10', '1.25', '0', '0']);
+  assert.equal(adetTopla('0.1', '0.2'), '0.3');
+  assert.deepEqual(alimdanKalan('30', undefined), { adet: '30', uyari: false });
+  assert.deepEqual(alimdanKalan('30', null), { adet: '30', uyari: true });
+  assert.deepEqual(alimdanKalan('30', '8'), { adet: '22', uyari: false });
+  assert.deepEqual([alimdanKalan('10', '10'), alimdanKalan('10', '12')], [null, null]);
 });

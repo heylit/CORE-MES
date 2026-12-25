@@ -17,17 +17,17 @@ describe('planlama menüsü', () => {
     const islemi = new Map<string, string>();
     for (const g of planMenusu?.gruplar ?? []) for (const m of g.maddeler) {
       islemi.set(m.anahtar, m.islem);
-      for (const b of m.bolumler ?? []) islemi.set(b.anahtar, m.islem);
+      for (const b of m.bolumler ?? []) islemi.set(b.anahtar, b.islem ?? m.islem);
     }
     // Motor ('plan') menüde değildir, Kokpit'in Diğer menüsünden açılır (4246); kanban ve stüdyo eski görünümlerdir.
     expect(islemi.has('plan')).toBe(false);
-    // Eski iki sipariş ekranının yerine Satış siparişleri geçti (5121): adresleri o maddeye yönlenir, işlemi onunkidir.
-    const yerine = (a: string): string => (a === 'ysiparis' || a === 'sevkiyat' ? 'siparisler' : a);
+    // Eski üç sipariş ekranının yerine Satış siparişleri geçti (5121): adresleri o maddeye, maliyetli olanınki maliyet görünümüne yönlenir.
+    const yerine = (a: string): string => (a === 'ysiparis' || a === 'sevkiyat' ? 'siparisler' : a === 'denge' ? 'siparis-maliyeti' : a);
     for (const a of PLANLAMA_ANAHTARLARI.filter((x) => x !== 'kanban' && x !== 'studio' && x !== 'plan')) {
       expect(islemi.get(yerine(a)), a).toBe(MALIYET_ANAHTARLARI.includes(a) ? MALIYET_ISLEMI : PLANLAMA_ISLEMI);
     }
     expect([...islemi].filter(([, islem]) => islem === MALIYET_ISLEMI).map(([a]) => a).filter((a) => PLANLAMA_ANAHTARLARI.includes(a)))
-      .toEqual(MALIYET_ANAHTARLARI);
+      .toEqual(MALIYET_ANAHTARLARI.filter((a) => a !== 'denge'));
     expect(MALIYET_ANAHTARLARI.every((a) => PLANLAMA_ANAHTARLARI.includes(a))).toBe(true);
     expect(KAPASITE_BOLUM_ANAHTARLARI.every((a) => planMenusu?.gruplar.some((g) => g.maddeler.some((m) => m.anahtar === 'kapasite' && m.bolumler?.some((b) => b.anahtar === a))))).toBe(true);
   });
