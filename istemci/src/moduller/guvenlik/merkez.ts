@@ -6,7 +6,7 @@ import type { SorunlarCevabi, SorunSatiri } from '#paylasilan/sozlesme/sorun.ts'
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import {
   DURUM_BILGISI, TUR_BILGISI, bakimSatirlari, buSurumunKosulari, gunluSaat, hizHukmu, izlemeYolu, kezMetni, kosuAciklamasi, kosuAdi, robotHukmu, saglikKararlari, sorunMetni,
-  stokHukmu, sureMetni, type SaglikTonu,
+  stokHukmu, sureMetni, yavaslamaOzeti, type HizKaynagi, type SaglikTonu,
 } from '../sistem/disari.ts';
 import type { Karar } from './karar.ts';
 import { GENEL_TONU, genelDurum, guvenlikAltMetni, guvenlikBasligi } from './genel-durum.ts';
@@ -28,6 +28,7 @@ export interface Kaynaklar {
   // undefined: ölçü okunamıyor, null: son dakikanın ölçüsü yok.
   sonDakika: MetrikDakikasi | null | undefined;
   sorunlar: Kaynak<SorunlarCevabi>;
+  hiz: Kaynak<HizKaynagi>;
   // Stok denetimi ayrı yetkidir: görmeyen kişiye varlığı da söylenmez. `kurulumAn` bilinmiyorsa null.
   stok: Kaynak<{ denetim: DefterFarklariCevabi; kurulumAn: string | null }>;
   robot: Kaynak<RobotSonucuCevabi>;
@@ -43,7 +44,7 @@ const HAL_METNI = {
   yetkisiz: { hukum: 'Yetkiniz dışında', alt: 'Bu bölümü göremezsiniz' },
 } as const;
 
-function kutu<T>(sabit: Pick<MerkezKutusu, 'anahtar' | 'ad' | 'simge'> & { yol: string }, k: Kaynak<T>, oku: (veri: T) => Pick<MerkezKutusu, 'ton' | 'hukum' | 'alt'>): MerkezKutusu {
+function kutu<T>(sabit: Pick<MerkezKutusu, 'anahtar' | 'ad' | 'simge'> & { yol: string }, k: Kaynak<T>, oku: (veri: T) => Pick<MerkezKutusu, 'ton' | 'hukum' | 'alt'> & Partial<Pick<MerkezKutusu, 'yol'>>): MerkezKutusu {
   if (k.hal === 'var') return { ...sabit, ...oku(k.veri) };
   return { ...sabit, ton: 'pasif', ...HAL_METNI[k.hal], yol: k.hal === 'yetkisiz' ? null : sabit.yol };
 }
@@ -59,6 +60,18 @@ function testKutusu(k: Kaynaklar, simdi: number): MerkezKutusu {
   return { ...stok, alt: `${stok.alt}. ${robot.alt}` };
 }
 
+// Önce sunucunun aşılan sınırı, sonra bu sürümde yavaşlayanlar, sonra son dakikanın yanıt süresi.
+function hizKutusu(k: Kaynaklar): MerkezKutusu {
+  const sabit = { anahtar: 'hiz', ad: 'Hız', simge: 'gauge' } as const;
+  const esik = k.ayrinti.hal === 'var' ? k.ayrinti.veri.uyarilar.filter((u) => u.tur === 'esik').length : 0;
+  if (esik > 0) return { ...sabit, ton: 'uyari', hukum: 'Sınır aşıldı', alt: esik === 1 ? 'Bir ölçü sınırını geçti' : `${String(esik)} ölçü sınırını geçti`, yol: '/sistem/performans/yuk' };
+  return kutu({ ...sabit, yol: '/sistem/performans' }, k.hiz, (v) => {
+    const yavas = yavaslamaOzeti(v);
+    const h = hizHukmu(k.sonDakika);
+    return yavas === null ? { ton: h.ton, hukum: h.hukum, alt: h.yorum } : { ton: 'uyari', hukum: 'Yavaşlama var', alt: yavas.baslik, yol: yavas.yol };
+  });
+}
+
 export function merkezKutulari(k: Kaynaklar, simdi: number): MerkezKutusu[] {
   const uygulama = { anahtar: 'uygulama', ad: 'Uygulama', simge: 'cpu', yol: k.ayrinti.hal === 'yetkisiz' ? null : '/sistem/performans/su-an' } as const;
   return [
@@ -70,11 +83,7 @@ export function merkezKutulari(k: Kaynaklar, simdi: number): MerkezKutusu[] {
       alt: dolu || kaydedilemeyen > 0 ? 'Bazı hatalar listeye yazılamadı' : s.geri > 0 ? `${String(s.geri)} sorun geri geldi`
         : s.bakilacak > 0 ? `${String(s.bakilacak)} soruna bakılmadı` : s.acik > 0 ? 'Hepsine bakılıyor' : 'Geri gelen yok',
     })),
-    kutu({ anahtar: 'hiz', ad: 'Hız', simge: 'gauge', yol: '/sistem/performans' }, k.ayrinti, (a) => {
-      const esik = a.uyarilar.filter((u) => u.tur === 'esik').length;
-      const h = hizHukmu(k.sonDakika);
-      return esik > 0 ? { ton: 'uyari', hukum: 'Sınır aşıldı', alt: esik === 1 ? 'Bir ölçü sınırını geçti' : `${String(esik)} ölçü sınırını geçti` } : { ton: h.ton, hukum: h.hukum, alt: h.yorum };
-    }),
+    hizKutusu(k),
     kutu({ anahtar: 'guvenlik', ad: 'Güvenlik', simge: 'lock', yol: '/sistem/guvenlik' }, k.guvenlik, ({ ozet }) => {
       const durum = genelDurum(ozet);
       return { ton: GENEL_TONU[durum], hukum: guvenlikBasligi(ozet, durum), alt: guvenlikAltMetni(ozet) };
@@ -127,22 +136,31 @@ const robotKonulari = (r: RobotSonucuCevabi): Konu[] => buSurumunKosulari(r).fil
   eylem: { metin: 'Testleri aç', yol: '/sistem/testler' },
 }));
 
+function hizKonusu(v: HizKaynagi): Konu[] {
+  const o = yavaslamaOzeti(v);
+  return o === null ? [] : [{
+    anahtar: 'hiz:yavaslama', ton: 'uyari', onem: 'Yavaşladı', alan: 'Performans', simge: 'gauge', baslik: o.baslik, ne: o.ne,
+    yap: 'Listede satıra basıp hangi sürümde başladığına bakın; kurulumu hazırlayana iletin.', eylem: { metin: 'Yavaşlayanları aç', yol: o.yol },
+  }];
+}
+
 const kararKonusu = (k: Karar): Konu => ({
   anahtar: k.anahtar, ton: k.ton, onem: k.onem, alan: k.alan === 'Sistem' ? 'Bakım' : 'Güvenlik', simge: k.alan === 'Sistem' ? 'tool' : 'lock', baslik: k.baslik, ne: k.ne, yap: k.oneri,
   eylem: k.alarm !== null ? { metin: 'Alarmı aç', yol: '/sistem/guvenlik' } : k.git,
 });
 
-// Sıra: geri gelen sorun, tutmayan stok, önemli alarm ve bakım, yeni sorun, başarısız robot denemesi, geri kalanı. Aynı kümede kaynağın kendi sırası korunur.
+// Sıra: geri gelen sorun, tutmayan stok, önemli alarm ve bakım, yeni sorun, başarısız robot denemesi, yavaşlama, geri kalanı. Aynı kümede kaynağın kendi sırası korunur.
 export function konular(k: Kaynaklar, simdi: number): { liste: Konu[]; toplam: number } {
   const sorunlar = k.sorunlar.hal === 'var' ? k.sorunlar.veri.satirlar.filter(bakilacakMi).sort((a, b) => Number(b.durum === 'geri') - Number(a.durum === 'geri')).map((s) => sorunKonusu(s, simdi)) : [];
   const guvenlik = k.guvenlik.hal === 'var' ? k.guvenlik.veri.kararlar.map(kararKonusu) : [];
   const sistem = k.ayrinti.hal === 'var' ? saglikKararlari(k.ayrinti.veri).map((x) => kararKonusu({ ...x, alan: 'Sistem', alarm: null })) : [];
   const kararlar = [...guvenlik, ...sistem];
   const robot = k.robot.hal === 'var' ? robotKonulari(k.robot.veri) : [];
-  const liste = [...sorunlar.filter((x) => x.ton === 'hata'), ...kararlar.filter((x) => x.ton === 'hata'), ...sorunlar.filter((x) => x.ton === 'uyari'), ...robot, ...kararlar.filter((x) => x.ton === 'uyari')];
+  const hiz = k.hiz.hal === 'var' ? hizKonusu(k.hiz.veri) : [];
+  const liste = [...sorunlar.filter((x) => x.ton === 'hata'), ...kararlar.filter((x) => x.ton === 'hata'), ...sorunlar.filter((x) => x.ton === 'uyari'), ...robot, ...hiz, ...kararlar.filter((x) => x.ton === 'uyari')];
   const sorunToplam = k.sorunlar.hal === 'var' ? Math.max(k.sorunlar.veri.sayilar.bakilacak, sorunlar.length) : 0;
   const gorunmeyenAlarm = k.guvenlik.hal === 'var' ? Math.max(0, k.guvenlik.veri.alarmToplam - k.guvenlik.veri.alarmGorunen) : 0;
-  return { liste, toplam: sorunToplam + robot.length + kararlar.length + gorunmeyenAlarm };
+  return { liste, toplam: sorunToplam + robot.length + hiz.length + kararlar.length + gorunmeyenAlarm };
 }
 
 export interface Hukum { ton: 'tamam' | 'uyari' | 'hata' | 'bilgi'; baslik: string; metin: string }
@@ -152,13 +170,13 @@ const listele = (adlar: readonly string[]): string => (adlar.length < 2 ? adlar.
 // "Bakılacak konu yok" yalnız görülebilen her kaynak okunduğunda yazılır; okunamayan ya da kişinin göremediği adıyla söylenir.
 export function hukum(k: Kaynaklar, kutular: readonly MerkezKutusu[], liste: readonly Konu[], toplam: number): Hukum {
   if (k.saglikli === false) return { ton: 'hata', baslik: 'Uygulama yanıt vermiyor', metin: 'Sunucu ya da veritabanı cevap vermedi. Sunucu bilgisayarında PostgreSQL hizmetinin çalıştığına bakın.' };
-  const kaynaklar = [['Sorunlar', k.sorunlar], ['Bakım', k.ayrinti], ['Güvenlik', k.guvenlik], ['Robot sonucu', k.robot]] as const;
+  const kaynaklar = [['Sorunlar', k.sorunlar], ['Bakım', k.ayrinti], ['Güvenlik', k.guvenlik], ['Robot sonucu', k.robot], ['Hız ölçüleri', k.hiz]] as const;
   const okunamayan: string[] = kaynaklar.filter(([, x]) => x.hal === 'okunamadi').map(([ad]) => ad);
   if (k.stok.hal === 'okunamadi') okunamayan.push('Stok denetimi');
   if (k.robot.hal === 'var' && k.robot.veri.hal === 'okunamadi') okunamayan.push('Robot sonucu');
   if (k.ayrinti.hal === 'var') okunamayan.push(...bakimSatirlari(k.ayrinti.veri).filter((s) => s.okunamadi).map((s) => s.ad));
   if (k.sorunlar.hal === 'var' && (k.sorunlar.veri.dolu || k.sorunlar.veri.kaydedilemeyen > 0)) okunamayan.push('Listeye yazılamayan hatalar');
-  const yetkisiz = kaynaklar.filter(([, x]) => x.hal === 'yetkisiz' && x !== k.robot).map(([ad]) => ad);
+  const yetkisiz = kaynaklar.filter(([, x]) => x.hal === 'yetkisiz' && x !== k.robot && x !== k.hiz).map(([ad]) => ad);
   const ekler = [
     okunamayan.length > 0 ? `Bilinmeyen: ${listele(okunamayan)}.` : null,
     yetkisiz.length > 0 ? `Yetkiniz dışında: ${listele(yetkisiz)}.` : null,

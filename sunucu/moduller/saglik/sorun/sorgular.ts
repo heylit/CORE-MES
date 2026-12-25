@@ -225,11 +225,11 @@ export async function sorunSayilari(db: Db, son24: Date, gizli: Gizli): Promise<
   return s ?? { acik: 0, geri: 0, bekleyen: 0, bakilacak: 0, son24Saat: 0, hepsi: 0, kapali: 0 };
 }
 
-export type SorunAyrintiHam = SorunHam & { not: string | null; duzeltmeAn: string | null; duzeltmeCommit: string | null; izlenenGun: number; yokEsik: number | null; surum: number };
+export type SorunAyrintiHam = SorunHam & { not: string | null; duzeltmeAn: string | null; duzeltmeCommit: string | null; izlenenGun: number; yokEsik: number | null; surum: number; durumAn: string | null };
 export function sorunOku(db: Db, id: number, bugun: string, gizli: Gizli): Promise<SorunAyrintiHam | null> {
   return db.tek<SorunAyrintiHam>(
     `SELECT ${SATIR}, s.durum_notu AS not, ${zamanMetni('s.duzeltme_an')} AS "duzeltmeAn", s.duzeltme_commit AS "duzeltmeCommit", s.izlenen_gun AS "izlenenGun",
-            s.yok_esik AS "yokEsik", s.surum
+            s.yok_esik AS "yokEsik", s.surum, ${zamanMetni('s.durum_an')} AS "durumAn"
        FROM saglik_sorun s WHERE s.id = $1 AND s.tur <> ALL($3::text[])`, [id, bugun, gizli],
   );
 }

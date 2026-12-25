@@ -19,8 +19,9 @@ export const GUVENLIK_IKINCI_MENU = {
       { anahtar: 'durum', baslik: 'Durum', yol: '/sistem', simge: 'gauge', islem: 'saglik.ayrinti-oku', veya: ['guvenlik.oku'] },
       { anahtar: 'sorunlar', baslik: 'Sorunlar', yol: '/sistem/sorunlar', simge: 'alert', islem: 'saglik.ayrinti-oku' },
       { anahtar: 'performans', baslik: 'Performans', yol: '/sistem/performans', simge: 'chart', islem: 'saglik.ayrinti-oku', bolumler: [
-        { anahtar: 'gidisat', baslik: 'Gidişat', yol: '/sistem/performans', simge: 'chart' },
-        { anahtar: 'yuk', baslik: 'Yük ve davranış', yol: '/sistem/performans/yuk', simge: 'gauge' },
+        { anahtar: 'ekranlar', baslik: 'Ekranlar', yol: '/sistem/performans', simge: 'laptop' },
+        { anahtar: 'uclar', baslik: 'Uçlar', yol: '/sistem/performans/uclar', simge: 'route' },
+        { anahtar: 'yuk', baslik: 'Yük ve gidişat', yol: '/sistem/performans/yuk', simge: 'gauge' },
         { anahtar: 'su-an', baslik: 'Şu an', yol: '/sistem/performans/su-an', simge: 'clock' },
         { anahtar: 'veritabani', baslik: 'Veritabanı', yol: '/sistem/performans/veritabani', simge: 'layers' },
         { anahtar: 'olculer', baslik: 'Ölçüler', yol: '/sistem/performans/olculer', simge: 'flag' },

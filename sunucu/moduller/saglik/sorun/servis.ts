@@ -11,6 +11,7 @@ import { SURUM_LISTESI_EN_COK } from '#paylasilan/sozlesme/sorun.ts';
 import { bilinenUcMu } from '#cekirdek/uc.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { calisanSurumuAc, surumBilgisiOku, type SurumBilgisi } from './calisan-surum.ts';
+import { kullanimSayisi } from '../performans/servis.ts';
 import { adimlarlaGorulme, calisanSurumdenMi, duzeltmeVarMi, eylemSonucu, gecerliEylemler, gizliTurler, gorulunceDegisim, isGorulmesi, kurulumBittiMi, sayiGorulmesi, sunucuGorulmesi, yokEsigi } from './kurallar.ts';
 import type { CalisanSurum, Gorulme } from './kurallar.ts';
 import { surecKuyrugu, type BekleyenSorun, type SorunKuyrugu } from './kuyruk.ts';
@@ -93,6 +94,10 @@ export class SorunYazici {
     return this.surum ?? BILINMEYEN_SURUM;
   }
 
+  surumOkundu(): boolean {
+    return this.surum !== null;
+  }
+
   async tur(vt: Pick<Veritabani, 'tx'>, gunluk: SorunGunlugu, hepsi = false): Promise<void> {
     const simdi = this.simdi();
     if (this.surum === null) {
@@ -169,7 +174,11 @@ export async function surumler(db: Db, c: CalisanSurum, gizli: sorgular.Gizli): 
 export async function sorunAyrintisi(db: Db, id: number, gizli: sorgular.Gizli, simdi: Date): Promise<SorunAyrintisi> {
   const s = await sorgular.sorunOku(db, id, tesisGunu(simdi), gizli);
   if (s === null) throw bulunamadi('Sorun kaydı bulunamadı.');
-  return { ...s, tur: s.tur as SorunTuru, eylemler: gecerliEylemler(s), ornekler: await sorgular.ornekleriOku(db, id) };
+  const { durumAn, ...kayit } = s;
+  return {
+    ...kayit, tur: s.tur as SorunTuru, eylemler: gecerliEylemler(s), ornekler: await sorgular.ornekleriOku(db, id),
+    kullanim: s.durum === 'izleniyor' && durumAn !== null ? await kullanimSayisi(db, s, durumAn) : null,
+  };
 }
 
 export async function sorunPaketi(db: Db, id: number, secim: SorunPaketiSecimi, gizli: sorgular.Gizli, simdi: Date): Promise<SorunPaketi> {

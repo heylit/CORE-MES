@@ -493,6 +493,8 @@ export const ekranAcilisGovdesi = z.object({
     sonuc: z.enum(EKRAN_ACILIS_SONUCLARI),
     onbellek: z.boolean(),
   })).min(1).max(20),
+  // Sekmenin derlemesi: eski sekmenin hızı çalışan sürüme yazılmaz.
+  commit: z.string().regex(/^[0-9a-f]{7,40}$/).nullable().optional(),
 });
 export type EkranAcilisGovdesi = z.output<typeof ekranAcilisGovdesi>;
 export const ekranAcilisYazildiCevabi = z.object({ kaydedildi: sayi });

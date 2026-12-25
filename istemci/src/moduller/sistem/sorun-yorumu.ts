@@ -123,12 +123,20 @@ export interface SorunMetni { ne: string; etki: string; yap: string }
 
 export const sorunMetni = (s: SorunSatiri): SorunMetni => ({
   ne: neOldu(s), etki: kimiEtkiledi(s),
-  yap: s.tur === 'takilma' ? 'Sık yineleniyorsa Performans > Yük ve davranış bölümünde takılmalara bakın.' : OZEL[s.neden]?.yap ?? DUZELTMEYE_VER,
+  yap: s.tur === 'takilma' ? 'Sık yineleniyorsa Performans > Yük ve gidişat bölümünde takılmalara bakın.' : OZEL[s.neden]?.yap ?? DUZELTMEYE_VER,
 });
 
 export const nedenTaninmadiMi = (s: Pick<SorunSatiri, 'neden'>): boolean => s.neden === 'beklenmeyen';
 
 export const COZULDU_GUNU = 7;
+
+// Görülmemesi ancak o yer kullanıldıysa düzeldiğini gösterir.
+function kullanimMetni({ tur, kullanim }: Pick<SorunAyrintisi, 'tur' | 'kullanim'>): string {
+  const ekran = tur === 'ekran';
+  if (kullanim === null) return `; ${ekran ? 'ekranın açılıp açılmadığı' : 'o işin yapılıp yapılmadığı'} bilinmiyor. Eminseniz "Çözüldü" deyin.`;
+  if (kullanim === 0) return `, ama ${ekran ? 'ekran bu sürede hiç açılmadı' : 'o iş bu sürede hiç yapılmadı'}. Düzeldiği söylenemez.`;
+  return `; ${ekran ? 'ekran' : 'o iş'} bu sürede ${kezMetni(kullanim)} ${ekran ? 'açıldı' : 'yapıldı'}. "Çözüldü" diyebilirsiniz.`;
+}
 
 // Kişinin durumdan sonra ne bekleyeceği; söylenecek bir şey yoksa null.
 export function durumAciklamasi(s: SorunAyrintisi): string | null {
@@ -139,9 +147,7 @@ export function durumAciklamasi(s: SorunAyrintisi): string | null {
         : `Düzeltmeyi (${s.duzeltmeCommit.slice(0, 7)}) içeren sürüm kurulunca izlenmeye başlar.`;
     case 'izleniyor':
       if (s.surumSorusu) return null;
-      if (s.izlenenGun >= COZULDU_GUNU) {
-        return `${String(s.izlenenGun)} gündür görülmedi; ${s.tur === 'ekran' ? 'ekranın açılıp açılmadığı' : 'o işin yapılıp yapılmadığı'} bilinmiyor. Eminseniz "Çözüldü" deyin.`;
-      }
+      if (s.izlenenGun >= COZULDU_GUNU) return `${String(s.izlenenGun)} gündür görülmedi${kullanimMetni(s)}`;
       return `${s.izlenenGun === 0 ? 'Düzeltme kuruldu.' : `${String(s.izlenenGun)} gündür görülmedi.`} ${String(COZULDU_GUNU)} gün görülmezse "Çözüldü" diyebilirsiniz.`;
     case 'geri': return 'Düzeltme kurulduktan sonra yeniden görüldü.';
     case 'cozuldu': return 'Yeniden görülürse listeye döner.';

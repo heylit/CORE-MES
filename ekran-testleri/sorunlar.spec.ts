@@ -70,3 +70,22 @@ test('testler: stok denetimi istenince koşar, sonucu yazılır, sayfa taşmaz',
   await expect(page.getByText(/Son denetim: /)).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });
+
+test('performans: yavaşlayan uç listede farkıyla durur, satır ayrıntıyı açar, sayfa taşmaz', async ({ page, ac }) => {
+  // Ölçü sunucuda dakikada bir yazılır; test o turu beklemez.
+  const olcu = (sureMs: number, sayi = 90) => ({ sayi, sureMs, ortalamaMs: 60, sorguIstekBasina: 4, hata: 0, terk: null });
+  const surum = (commit: string) => ({ commit, yayin: null, ilkOlcum: '2099-10-14T07:00:00.000Z', sonOlcum: '2099-10-14T08:00:00.000Z' });
+  const yol = '/api/ornek-modul/uzun-adli-bir-kaynak/:id/alt-kaynaklar/ayrintili-ozet';
+  await page.route('**/api/saglik/performans?*', (r) => r.fulfill({ json: {
+    calisan: surum('abcdef1234'), onceki: surum('1234567890'), satirlar: [{ yontem: 'GET', yol, fark: 'yavas', bu: olcu(1900), onceki: olcu(900) }],
+  } }));
+  await page.route('**/api/saglik/performans/ayrinti?*', (r) => r.fulfill({ json: {
+    gunler: Array.from({ length: 14 }, (_, i) => ({ gun: `2099-10-${String(i + 1).padStart(2, '0')}`, olcu: olcu(900 + i * 700) })), surumler: [{ ...surum('abcdef1234'), olcu: olcu(1900) }],
+  } }));
+  await ac('/sistem/performans/uclar');
+  await page.getByText('2,1 kat yavaş').locator('visible=true').first().click();
+  const pencere = page.getByRole('dialog');
+  await expect(pencere.getByText('Son sürümler')).toBeVisible();
+  await expect(pencere.locator('.tc-hiz-grafik svg')).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+});

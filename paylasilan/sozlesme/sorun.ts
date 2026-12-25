@@ -73,6 +73,8 @@ export const sorunAyrintisiSemasi = sorunSatiriSemasi.extend({
   duzeltmeCommit: z.string().nullable(),
   // Düzeltmeyi içeren sürümle, sorun görülmeden geçen gün.
   izlenenGun: sayi,
+  // İzleme başlayalı o ekranın açılması ya da o uca gelen istek; ölçülemeyen sorunda ve izlenmeyende null.
+  kullanim: sayi.nullable(),
   yokEsik: z.number().int().positive().nullable(),
   eylemler: z.array(z.enum(SORUN_EYLEMLERI)),
   ornekler: z.array(sorunOrnegiSemasi),

@@ -190,11 +190,9 @@ describe('İzleme bölümleri: hata ve ölçü', () => {
     sunucuKur();
     ac('olculer');
     const pencere = screen.getByRole('main');
-    expect(await within(pencere).findByRole('heading', { name: 'Ekran açılış süresi' })).toBeTruthy();
-    expect(await within(pencere).findByText('Henüz ölçü yok.')).toBeTruthy();
     expect(await within(pencere).findByText(/Henüz ölçü yok: son 7 günde biten emir yok/)).toBeTruthy();
     expect(within(pencere).getAllByText('—')).toHaveLength(2);
-    expect(within(pencere).getByText('Henüz ölçü yok')).toBeTruthy();
+    expect(await within(pencere).findAllByText('Henüz ölçü yok')).toHaveLength(2);
     expect(within(pencere).queryByText(/%0/)).toBeNull();
   });
 
@@ -212,12 +210,7 @@ describe('İzleme bölümleri: hata ve ölçü', () => {
     expect(within(pencere).getByText('Ortancası ölçülen 2 ekrandan')).toBeTruthy();
     expect(await within(pencere).findByText('%72')).toBeTruthy();
     expect(within(pencere).getByText('31 / 43 emir')).toBeTruthy();
-    const satir = (rota: string) => within(pencere).getAllByRole('row').find((r) => within(r).queryByText(rota) !== null)!;
-    const hucreler = (rota: string) => within(satir(rota)).getAllByRole('cell').map((h) => h.textContent);
-    // Ekran, Ortanca, P75, Açılış, Önbellekten, Terk+hata+zaman aşımı
-    expect(hucreler('/ORN-a')).toEqual(['/ORN-a', '0,6 sn', '0,9 sn', '10', '2', '2']);
-    expect(hucreler('/ORN-b')).toEqual(['/ORN-b', '1,5 sn', '2,2 sn', '5', '0', '1']);
-    expect(hucreler('/ORN-c')).toEqual(['/ORN-c', '—', '—', '4', '4', '0']);
+    expect(within(pencere).getByRole('link', { name: 'Ekranların açılma süresi' }).getAttribute('href')).toBe('/sistem/performans');
     expect(within(pencere).getByText('Planı olmayan emir').nextElementSibling?.textContent).toBe('6');
     expect(within(pencere).getByText('Ölçülemeyen').nextElementSibling?.textContent).toBe('2');
     expect(within(pencere).getByText('8 saat')).toBeTruthy();

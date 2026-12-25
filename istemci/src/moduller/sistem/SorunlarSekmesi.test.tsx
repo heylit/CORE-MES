@@ -17,7 +17,7 @@ const SATIR: SorunSatiri = {
   kez: 1200, kisiSayisi: 51, ilkAn: AN, ilkSurum: null, sonAn: AN, sonSurum: '2026.03.04-1', gunler: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 9],
 };
 const AYRINTI: SorunAyrintisi = {
-  ...SATIR, not: null, duzeltmeAn: null, duzeltmeCommit: null, izlenenGun: 0, yokEsik: null, eylemler: ['bak', 'duzeltildi', 'yok-say'], surum: 4,
+  ...SATIR, not: null, duzeltmeAn: null, duzeltmeCommit: null, izlenenGun: 0, yokEsik: null, kullanim: null, eylemler: ['bak', 'duzeltildi', 'yok-say'], surum: 4,
   ornekler: [{ an: AN, kisiId: 12, surum: '2026.03.04-1', hataKodu: '1a2b3c4d', ileti: 'Error: ORN bilinmeyen', yigin: 'at Satir (a.js:1:1)', adimlar: [{ an: AN, yontem: 'POST', uc: '/siparisler/:id/onayla', durum: 409, sureMs: 40, kez: 1 }] }],
 };
 let ayrinti: SorunAyrintisi;

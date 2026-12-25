@@ -36,6 +36,7 @@ export const IS_ADLARI: Readonly<Record<string, string>> = {
   'rota-karttan-taslak': 'Onaylı karttan rota taslağı',
   'saglik-metrik': 'Sistem ölçümleri',
   'saglik-sorun': 'Sistem: sorun kaydı',
+  'saglik-uc-olcusu': 'Sistem: hız ölçüsü',
   'smartes-okuma-is-emri-durumu': 'SmartES: iş emri durumu okuması',
   'smartes-okuma-durus': 'SmartES: duruş okuması',
   'smartes-okuma-alarm': 'SmartES: alarm okuması',

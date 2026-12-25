@@ -11,7 +11,7 @@ const YOK = { ileti: false, not: false };
 const TEMEL: SorunAyrintisi = {
   id: 7, tur: 'ekran', neden: 'bos-deger', baslik: 'Siparişler ekranında hata: boş değer okundu', sayfa: '/siparisler/:id', uc: null, durum: 'yeni', surumSorusu: false,
   kez: 14, kisiSayisi: 6, ilkAn: AN, ilkSurum: '2026.06.14-1', sonAn: AN, sonSurum: '2026.06.15-1', gunler: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 9],
-  not: null, duzeltmeAn: null, duzeltmeCommit: null, izlenenGun: 0, yokEsik: null, eylemler: [], surum: 1,
+  not: null, duzeltmeAn: null, duzeltmeCommit: null, izlenenGun: 0, yokEsik: null, kullanim: null, eylemler: [], surum: 1,
   ornekler: [{
     an: AN, kisiId: 12, surum: '2026.06.15-1', hataKodu: null, ileti: 'TypeError: Cannot read properties of undefined',
     yigin: 'TypeError: Cannot read properties of undefined\n    at EmirSatiri (assets/Siparis-Bx31.js:12:3044)\n    at async Nesne.oku [as onClick] (sunucu/moduller/siparis/servis.ts:4:2)',

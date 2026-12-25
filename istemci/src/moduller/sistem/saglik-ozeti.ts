@@ -112,7 +112,7 @@ const UYARI_KARARI: Record<Exclude<Uyari['tur'], 'yedek'>, Omit<SaglikKarari, 'a
   esik: {
     ton: 'uyari', onem: 'Orta', baslik: 'Sunucu bir sınırı aştı',
     anlam: 'Ekranlar yavaş açılabilir ya da kayıt geç yazılabilir.',
-    oneri: 'Gidişat grafiklerinde hangi ölçünün sınır çizgisini geçtiğine bakın; sürerse bilgi işleme iletin.', git: { yol: '/sistem/performans', metin: 'Gidişata bak', simge: 'chart' },
+    oneri: 'Gidişat grafiklerinde hangi ölçünün sınır çizgisini geçtiğine bakın; sürerse bilgi işleme iletin.', git: { yol: '/sistem/performans/yuk', metin: 'Gidişata bak', simge: 'chart' },
   },
 };
 

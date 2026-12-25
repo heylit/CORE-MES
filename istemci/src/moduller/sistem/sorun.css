@@ -32,3 +32,4 @@
 .tc-sorun-adimlar time, .tc-sorun-adimlar small { color: var(--muted); font-size: var(--yazi-s); }
 .tc-sorun-adimlar span { overflow-wrap: anywhere; min-inline-size: 0; }
 .tc-sorun-adimlar li[data-hata] span { font-weight: 600; }
+.tc-hiz-grafik { max-inline-size: calc(var(--b-6) * 18); }

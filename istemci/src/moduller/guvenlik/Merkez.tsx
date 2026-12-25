@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Bant, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, Kart, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import { ILK_LISTE, OzetOlaylari, gunluSaat, surumAdi, useRobotSonucu, useSistemSagligi, useSorunlar, useStokDenetimi, useSurumler } from '../sistem/disari.ts';
+import { ILK_LISTE, OzetOlaylari, gunluSaat, surumAdi, usePerformans, useRobotSonucu, useSistemSagligi, useSorunlar, useStokDenetimi, useSurumler } from '../sistem/disari.ts';
 import { YENILEME_MS, useGuvenlikKaynaklari } from './Durum.tsx';
 import { hukum, kaynak, konular, merkezKutulari, type Kaynaklar, type Konu, type MerkezKutusu } from './merkez.ts';
 import './guvenlik.css';
@@ -16,12 +16,16 @@ function useKaynaklar(): Kaynaklar {
   const sorunlar = useSorunlar(ILK_LISTE, YENILEME_MS);
   const g = useGuvenlikKaynaklari();
   const [stok, surumler, robot] = [useStokDenetimi(YENILEME_MS), useSurumler(YENILEME_MS), useRobotSonucu()];
+  const [ekranHizi, ucHizi] = [usePerformans('ekran'), usePerformans('uc')];
   const [o, a, k] = [g.ozet.data, g.alarmlar.data, g.koruma.data];
   return {
     saglikli: saglik.saglikli,
     ayrinti: kaynak(saglik.ayrintiGorur, { isError: saglik.ayrinti?.isError ?? false, data: saglik.ayrinti?.data }),
     sonDakika: saglik.sonDakika,
     sorunlar: kaynak(yetki.var('saglik.ayrinti-oku'), sorunlar),
+    hiz: kaynak(yetki.var('saglik.ayrinti-oku'), {
+      isError: ekranHizi.isError || ucHizi.isError, data: ekranHizi.data === undefined || ucHizi.data === undefined ? undefined : { ekran: ekranHizi.data, uc: ucHizi.data },
+    }),
     stok: kaynak(yetki.var('saglik.ayrinti-oku') && yetki.var('stok.eksi-onayla'), {
       isError: stok.isError,
       // Kurulum anı okunamazsa denetim yalnız yaşına göre değerlendirilir.
@@ -77,7 +81,7 @@ function Bakilacaklar({ liste, toplam, bekliyor }: { liste: readonly Konu[]; top
       {gorunen.length === 0
         ? bekliyor ? <DurumKutusu durum="yukleniyor" /> : <p className="tc-guvenlik-bos"><Simge ad="check" boyut="k" /> Okunan bölümlerde bakılacak konu yok.</p>
         : <ul className="tc-merkez-konular">{gorunen.map((k, i) => <KonuSatiri key={k.anahtar} konu={k} ilk={i === 0} />)}</ul>}
-      {kalan > 0 && <p className="tc-guvenlik-not">{kalan} konu daha var; Sorunlar, Testler, Güvenlik ve Bakım bölümlerinde görünür.</p>}
+      {kalan > 0 && <p className="tc-guvenlik-not">{kalan} konu daha var; Sorunlar, Testler, Performans, Güvenlik ve Bakım bölümlerinde görünür.</p>}
     </Kart>
   );
 }

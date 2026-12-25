@@ -6,6 +6,7 @@ import { IKINCI_MENULER } from '#paylasilan/sayfalar.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { AlarmListeCevabi, KorumaCevabi, OzetCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
 import type { Ayrinti, KapanmalarCevabi, MetriklerCevabi, SaglikCevabi, YukCevabi } from '#paylasilan/sozlesme/saglik.ts';
+import type { HizSatiri, PerformansCevabi } from '#paylasilan/sozlesme/performans.ts';
 import type { RobotSonucuCevabi } from '#paylasilan/sozlesme/robot-sonucu.ts';
 import type { DefterFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { SorunlarCevabi, SorunSatiri, SurumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
@@ -51,8 +52,12 @@ const DENETIM: DefterFarklariCevabi = { karsilastirma: { id: 1, zaman: T, farkSa
 const KOSU: RobotSonucuCevabi['kosular'][number] = { ad: 'robot', commit: 'abcdef1', bitis: T, karar: 'gecti', gecti: 9, dustu: 0, araSira: 0, denenmedi: 0, biten: 1, beklenen: 1, dusenler: [], dusenAdim: 0, buSurum: true };
 const ROBOT: RobotSonucuCevabi = { hal: 'var', calisan: 'abcdef1234', kosular: [KOSU] };
 const stok = (o: Partial<DefterFarklariCevabi> = {}, kurulumAn: string | null = null): Kaynaklar['stok'] => ({ hal: 'var', veri: { denetim: { ...DENETIM, ...o }, kurulumAn } });
+const HIZ: PerformansCevabi = { calisan: { commit: 'abcdef1234', yayin: null, ilkOlcum: T, sonOlcum: T }, onceki: null, satirlar: [] };
+const olcu = (sureMs: number): HizSatiri['bu'] => ({ sayi: 90, sureMs, ortalamaMs: null, sorguIstekBasina: null, hata: 0, terk: null });
+const hiz = (ekran: HizSatiri[], uc: HizSatiri[] = []): Kaynaklar['hiz'] => ({ hal: 'var', veri: { ekran: { ...HIZ, satirlar: ekran }, uc: { ...HIZ, satirlar: uc } } });
+const YAVAS: HizSatiri = { yontem: null, yol: '/plan', fark: 'yavas', bu: olcu(1900), onceki: olcu(900) };
 const iyi = (o: Partial<Kaynaklar> = {}): Kaynaklar => ({
-  saglikli: true, ayrinti: { hal: 'var', veri: AYRINTI }, sonDakika: dakika, sorunlar: { hal: 'var', veri: sorunlar([]) }, guvenlik: guvenlik(), stok: stok(), robot: { hal: 'var', veri: ROBOT }, ...o,
+  saglikli: true, ayrinti: { hal: 'var', veri: AYRINTI }, sonDakika: dakika, sorunlar: { hal: 'var', veri: sorunlar([]) }, guvenlik: guvenlik(), stok: stok(), robot: { hal: 'var', veri: ROBOT }, hiz: hiz([]), ...o,
 });
 const hukumOku = (k: Kaynaklar) => { const { liste, toplam } = konular(k, SIMDI); return hukum(k, merkezKutulari(k, SIMDI), liste, toplam); };
 const kutu = (k: Kaynaklar, anahtar: string) => merkezKutulari(k, SIMDI).find((x) => x.anahtar === anahtar);
@@ -70,7 +75,7 @@ describe('Durum hükmü', () => {
     expect(hukumOku(yedeksiz).metin).toContain('Bilinmeyen: Gece yedeği.');
     const disksiz = iyi({ ayrinti: { hal: 'var', veri: { ...AYRINTI, yedekDiski: null } } });
     expect(hukumOku(disksiz)).toEqual({ ton: 'uyari', baslik: 'Uygulama çalışıyor, bazı bilgiler okunamadı', metin: 'Bilinmeyen: Yedek diski.' });
-    for (const [alan, ad] of [['sorunlar', 'Sorunlar'], ['ayrinti', 'Bakım'], ['guvenlik', 'Güvenlik']] as const) {
+    for (const [alan, ad] of [['sorunlar', 'Sorunlar'], ['ayrinti', 'Bakım'], ['guvenlik', 'Güvenlik'], ['hiz', 'Hız ölçüleri']] as const) {
       const k = iyi({ [alan]: { hal: 'okunamadi' } });
       expect(hukumOku(k), alan).toEqual({ ton: 'uyari', baslik: 'Uygulama çalışıyor, bazı bilgiler okunamadı', metin: `Bilinmeyen: ${ad}.` });
     }
@@ -92,6 +97,16 @@ describe('Durum hükmü', () => {
     expect(hukumOku(iyi({ sonDakika: { istek: { p95Ms: 1500 } } as Kaynaklar['sonDakika'] }))).toMatchObject({ ton: 'uyari', baslik: 'Uygulama çalışıyor, Hız dikkat istiyor' });
     // Birinin baktığı sorun açıktır ama yapılacak iş değildir.
     expect(hukumOku(iyi({ sorunlar: { hal: 'var', veri: sorunlar([sorun({ durum: 'bakiliyor' })]) } })).ton).toBe('tamam');
+  });
+
+  it('yavaşlama kutuda ve tek konu olarak yazılır; aşılan sınır onun önündedir', () => {
+    const k = iyi({ hiz: hiz([YAVAS, { ...YAVAS, yol: '/stok' }], [{ ...YAVAS, yontem: 'GET', yol: '/api/plan' }]) });
+    expect(kutu(k, 'hiz')).toMatchObject({ ton: 'uyari', hukum: 'Yavaşlama var', alt: 'Bu sürümde 2 ekran, 1 uç yavaşladı', yol: '/sistem/performans' });
+    const { liste, toplam } = konular(k, SIMDI);
+    expect([liste.map((x) => x.anahtar), toplam]).toEqual([['hiz:yavaslama'], 1]);
+    expect(liste[0]?.eylem?.yol).toBe('/sistem/performans');
+    const esik = { ...k, ayrinti: { hal: 'var', veri: { ...AYRINTI, uyarilar: [{ tur: 'esik', ileti: 'ORN' }] } } } as Kaynaklar;
+    expect(kutu(esik, 'hiz')).toMatchObject({ hukum: 'Sınır aşıldı', yol: '/sistem/performans/yuk' });
   });
 
   it('stok denetimi hiç yapılmadıysa, eskiyse ya da kurulumdan önceyse yeşil olmaz', () => {
@@ -172,7 +187,7 @@ const CEVAPLAR: Record<string, unknown> = {
   '/saglik/sorunlar': sorunlar([sorun({ durum: 'geri' })]), '/saglik/kapanmalar': { kapanmalar: [] } satisfies KapanmalarCevabi,
   '/saglik/yuk': { donem: '24s', baslangic: T, tekrarEsik: { kez: 5, saniye: 30 }, tekrarlar: [], mesguUclar: [], takilmalar: [], takilmaEsikMs: 2000, ekranlar: [] } satisfies YukCevabi,
   '/saglik/surumler': { calisan: 'abcdef1234', geriGelen: 1, duzelen: 2, satirlar: [{ commit: 'abcdef1234', yayin: '2099.10.14-1', ilkAcilis: T, yeniSorun: 4 }] } satisfies SurumlerCevabi,
-  '/stok/defter-farklari': DENETIM, '/saglik/robot': ROBOT,
+  '/stok/defter-farklari': DENETIM, '/saglik/robot': ROBOT, '/saglik/performans': HIZ,
   '/guvenlik/ozet': OZET, '/guvenlik-alarmlari': { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 } satisfies AlarmListeCevabi, '/guvenlik/koruma': { maddeler: [] } satisfies KorumaCevabi,
 };
 
