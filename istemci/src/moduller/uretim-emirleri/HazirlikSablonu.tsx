@@ -1,7 +1,7 @@
 import { Fragment, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { HazirlikSablonuCevabi, HazirlikSablonuYazCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, Rozet, Simge, TabloYanCubuk, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -12,6 +12,7 @@ import {
   turAnahtari, VARSAYILAN_GRUP, type GondermeHali, type GondermeIsaretleri, type Isaretler, type Madde, type Tur,
 } from './sablon-tablosu.ts';
 import { GONDERME_MADDE_ADI, GONDERME_MADDELERI } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
+import { useYapisikBoy } from './yapisik-boy.ts';
 import { YeniMaddePenceresi } from './YeniMaddePenceresi.tsx';
 import './hazirlik-sablonu.css';
 
@@ -53,6 +54,7 @@ function Tablo({ ilkArama, veri, maddeler, gorunum }: { ilkArama: string; veri: 
   const [gerekce, gerekceYaz] = useState('');
   const [hatalar, hatalarYaz] = useState<{ tur: string; mesaj: string }[]>([]);
   const [mesgul, mesgulYaz] = useState(false);
+  const cubukBoyu = useYapisikBoy('--hs-cubuk-boy');
   // Tür başına istek kimliği: sonucu bilinmeyen hatadan sonra aynı türün yeniden gönderimi aynı kimlikle gider; reddedilende (4xx) yenilenir.
   const kimlikler = useRef(new Map<string, string>());
 
@@ -142,7 +144,7 @@ function Tablo({ ilkArama, veri, maddeler, gorunum }: { ilkArama: string; veri: 
         <Girdi etiket="Ara" type="search" placeholder="Tür ya da grup" value={arama} onChange={(o) => { aramaYaz(o.target.value); }} />
         {yazar && <Dugme simge="list" disabled={mesgul} onClick={() => { oneriAl(turler); }}>Bütün türlere önerileni yükle</Dugme>}
       </div>
-      <div className="tc-hs-kaydir" role="region" aria-label="Hazırlık şablonu tablosu" tabIndex={0}>
+      <div className="tc-tablo-kap tc-hs-kaydir" data-kaydir="" role="region" aria-label="Hazırlık şablonu tablosu" tabIndex={0}>
         <table className="tc-hs-tablo">
           <caption className="tc-hs-gizli">Satır operasyon türü, sütun hazırlık maddesi.</caption>
           <thead>
@@ -181,6 +183,7 @@ function Tablo({ ilkArama, veri, maddeler, gorunum }: { ilkArama: string; veri: 
             })}
           </tbody>
         </table>
+        <TabloYanCubuk />
       </div>
       {gorunen.length === 0 && <p className="tc-hs-not">Aramaya uyan tür yok.</p>}
       <GondermeTablosu turler={gorunen.flatMap((g) => g.turler)} gonderme={gonderme} kilitli={!yazar || mesgul}
@@ -194,7 +197,7 @@ function Tablo({ ilkArama, veri, maddeler, gorunum }: { ilkArama: string; veri: 
       )}
       {/* Kayıt çubuğu yalnız kaydedilecek değişiklik varken çıkar; boşken tablonun altını örtmesin. */}
       {!yazar ? <p className="tc-hs-not">Şablonu yalnız yetkili kişiler değiştirebilir.</p> : (kayitlar.length > 0 || mesgul) && (
-        <div className="tc-hs-cubuk" role="region" aria-label="Kaydedilmemiş değişiklikler">
+        <div className="tc-hs-cubuk" ref={cubukBoyu} role="region" aria-label="Kaydedilmemiş değişiklikler">
           <p className="tc-hs-alt-ozet" role="status">{`${String(kayitlar.length)} türde ${String(farkToplam)} değişiklik`}</p>
           {durduranKapanan && <p className="tc-hs-durdur-uyari" role="status">Durduran madde kapanıyor; o türlerde adım bu madde olmadan başlar.</p>}
           <CokSatir etiket={durduranKapanan ? 'Gerekçe (zorunlu)' : 'Gerekçe (isteğe bağlı)'} rows={1} maxLength={GEREKCE_EN_COK} value={gerekce} onChange={(o) => { gerekceYaz(o.target.value); }} />
@@ -222,7 +225,7 @@ function GondermeTablosu({ turler, gonderme, kilitli: kapali, degistir }: {
     <details className="tc-hs-gonderme">
       <summary><Simge ad="upload" boyut="k" />Gönderirken (eksik bilgi, {String(GONDERME_MADDELERI.length)} madde)</summary>
       <p className="tc-hs-not">Gerekli madde eksikse iş Üretim kuralları&apos;ndaki &quot;Gönderirken&quot; satırına göre uyarır, gerekçe ister ya da durur. Gerekmez madde eksik sayılmaz. İş türünün kuralı: adım ve iş emri bilgisi her işte, teknik resim talaşlıda, plan muayenede, liste depo, montaj ve boyada, seri şablonu markalamada.</p>
-      <div className="tc-hs-kaydir" role="region" aria-label="Gönderirken tablosu" tabIndex={0}>
+      <div className="tc-tablo-kap tc-hs-kaydir" data-kaydir="" role="region" aria-label="Gönderirken tablosu" tabIndex={0}>
         <table className="tc-hs-tablo">
           <thead><tr><th scope="col" className="tc-hs-tur">Operasyon türü</th>{GONDERME_MADDELERI.map((m) => <th scope="col" key={m}>{GONDERME_MADDE_ADI[m]}</th>)}</tr></thead>
           <tbody>
@@ -244,6 +247,7 @@ function GondermeTablosu({ turler, gonderme, kilitli: kapali, degistir }: {
             ))}
           </tbody>
         </table>
+        <TabloYanCubuk />
       </div>
     </details>
   );

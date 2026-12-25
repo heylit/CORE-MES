@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ATLAMA_METNI, TOPLU_EK_ONAY_ESIGI, ADIM_NOTU_EN_COK } from '#paylasilan/sozlesme/adim-matrisi-kurali.ts';
 import type { AdimMatrisiCevabi, AdimStatusu, ElleYazilanStatu, HazirlikMaddesi, StatuTopluCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Secim, Simge } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Secim, Simge, TabloYanCubuk } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { ELLE_YAZILIR, STATU } from './adim-durumu.ts';
@@ -18,6 +18,7 @@ import { HucrePaneli } from './HucrePaneli.tsx';
 import { KimlikDefteri, topluGonder } from './kimlik-defteri.ts';
 import { useMaddeYazimi } from './madde-yazimi.ts';
 import { SonDurumPenceresi, SonDurumSatiri } from './SonDurum.tsx';
+import { useYapisikBoy } from './yapisik-boy.ts';
 import { MaddeSeridi, MaddeSonSeridi, TekMaddeBari, TekMaddeHucresi } from './TekMadde.tsx';
 import './adim-matrisi.css';
 
@@ -89,6 +90,7 @@ export function AdimMatrisi() {
   const [son, sonYaz] = useState<SonYazim | null>(null);
   const [mesgul, mesgulYaz] = useState(false);
   const [hata, hataYaz] = useState<string | null>(null);
+  const seritBoyu = useYapisikBoy('--am-serit-boy');
   const sonSayac = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Tekrar korumalı komut: her parça isteği kendi kimliğini taşır; sonucu bilinmeyen hatadan sonraki basış parçaların kimliğini korur.
   const [defter] = useState(() => new KimlikDefteri());
@@ -107,13 +109,11 @@ export function AdimMatrisi() {
   const sayim = statu === '' ? null : secimiSay(seciliKalemler, statu);
 
   useEffect(() => () => { if (sonSayac.current !== null) clearTimeout(sonSayac.current); }, []);
-  // 4076-1: panel matrisin altında akışta açılır; seçili hücre ve panel birlikte görünsün diye ikisi de görünür alana kaydırılır.
-  // İkisi birden sığmazsa (sayfa başlığı ve sekmeler üstte yer tutar) seçili hücre öncelikli: önce panel, sonra hücre kaydırılır.
+  // Panel görünen alanın altında yapışık açılır; seçili hücre altında kalmasın diye görünür alana kaydırılır (payı CSS'te, scroll-margin).
   const aktifAnahtar = aktifKalem?.anahtar ?? null;
   useEffect(() => {
     if (aktifAnahtar === null || genislik === 'dar') return;
     const hucre = [...document.querySelectorAll<HTMLElement>('[data-am-k]')].find((e) => e.dataset.amK === aktifAnahtar);
-    document.querySelector<HTMLElement>('.tc-am-govde > .tc-am-panel')?.scrollIntoView?.({ block: 'nearest' });
     hucre?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [aktifAnahtar, genislik]);
 
@@ -283,7 +283,7 @@ export function AdimMatrisi() {
   };
 
   const matris = (kisa: boolean) => (
-    <div className="tc-am-kaydir" tabIndex={0} role="region" aria-label="Adım matrisi">
+    <div className="tc-tablo-kap tc-am-kaydir" data-kaydir="" tabIndex={0} role="region" aria-label="Adım matrisi">
       <table className={`tc-am-tablo${kisa ? ' tc-am-kisa' : ''}`}>
         <caption className="tc-am-sadece-okuyucu">Satır emir, sütun OP numarasıdır.</caption>
         <thead>
@@ -339,6 +339,7 @@ export function AdimMatrisi() {
           })}
         </tbody>
       </table>
+      <TabloYanCubuk />
     </div>
   );
 
@@ -467,7 +468,7 @@ export function AdimMatrisi() {
         <p className="tc-am-sayac" role="status">{veri.isPending ? 'Yükleniyor' : sayacMetni}</p>
       </div>
       <p className="tc-emir-not tc-am-sabit-not"><Simge ad="alert" boyut="k" /> Elle statü, sistem statüsü değişince düşer.</p>
-      <div className="tc-am-seritlar">
+      <div className="tc-am-seritlar" ref={seritBoyu}>
         {serit()}
         {sonSerit()}
         {(mercek === 'tek' || maddeY.son !== null || maddeY.hata !== null) && (
