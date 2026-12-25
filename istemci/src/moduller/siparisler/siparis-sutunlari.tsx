@@ -182,7 +182,7 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, fazlad
     },
   ];
   const fazlaSutunu: Sutun<Siparis> = {
-    anahtar: 'fazla', baslik: 'Fazla', kirilmaz: true, bossaGizle: true, kartTamSatir: true,
+    anahtar: 'fazla', kartta: true, baslik: 'Fazla', kirilmaz: true, bossaGizle: true, kartTamSatir: true,
     hucre: (s) => { const l = (s.kalemler ?? []).flatMap(fazlasi); return l.length === 0 ? null : <SiparisFazlasi fazlalar={l} />; },
     csv: (s) => { const l = (s.kalemler ?? []).flatMap(fazlasi); return l.length === 0 ? '' : fazlaKalemMetni(l); },
   };

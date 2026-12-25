@@ -414,8 +414,9 @@
 /* Onaylı siparişte partinin adedi: tür adı alanın etiketindedir. */
 .tc-sp-parti-adetleri { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 5)), 1fr)); gap: var(--b-2); min-width: 0; }
 
-/* Telefonda sipariş kartı: eksiği olmayan ya da çok kalemli siparişte Eksik ve Miktar satırı "girilmemiş" diye okunmasın. */
+/* Telefonda sipariş kartı: eksiği ya da fazlası olmayan ya da çok kalemli siparişte Eksik, Fazla ve Miktar satırı "girilmemiş" diye okunmasın. */
 [data-kompakt] .tc-tablo[aria-label="Satış siparişleri"] td[data-sutun="eksik"]:has(> .tc-tablo-yok),
+[data-kompakt] .tc-tablo[aria-label="Satış siparişleri"] td[data-sutun="fazla"]:has(> .tc-tablo-yok),
 [data-kompakt] .tc-tablo[aria-label="Satış siparişleri"] td[data-sutun="miktar"]:has(> .tc-tablo-yok) { display: none; }
 /* Durum rozeti kart başlığının hemen altında durur; sütun sırasındaki yeri (terminden sonra) kartta geç kalıyordu. */
 [data-kompakt] .tc-tablo[aria-label="Satış siparişleri"] td[data-sutun="durum"][data-kart-rozet] { order: -1; }
