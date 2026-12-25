@@ -23,16 +23,20 @@ const komutu = (x: KontrolIsi): string => JSON.stringify([x.anahtar, x.is, x.mik
 // `isler` ekranın güncel hâlidir. Kutu açıkken sayı ya da yer değişirse gösterilen sayı sessizce değişmez ve eskisi yazılmaz; kişi yeni hâli görüp
 // onaylar. Toplu yazmada her satırın sonucu kutuda kalır, yeniden deneme yalnız kalanları gönderir.
 // `satir` satırın sayısını düzenlenir kılar ve altına kendi düğmelerini koyar; değişen satır `guncelle` ile kutuya verilir. `kapandi` kutu nasıl
-// kapanırsa kapansın bir kez, yazılmadan kalan ama denenmiş satırlarla çağrılır.
+// kapanırsa kapansın bir kez, yazılmadan kalan ama denenmiş satırlarla çağrılır. `yarida`: yazarken kapatıldı ve satırların hepsi yazılmadı;
+// kutu artık olmadığı için sonucu ekran söyler.
+export interface YaridaKalan { yazilan: number; yazilmayan: number; belirsiz: number }
 export interface KalanSatir { anahtar: string; ad: string; metin: string }
-export function useKontrol({ baslik, dugme, isler, bitti, kapandi, ust, ipucu, satir }: {
-  baslik: string; dugme: string; isler: readonly KontrolIsi[]; bitti?: (yazilan: number, kalan: number) => void; kapandi?: (kalanlar: KalanSatir[]) => void;
+export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, ipucu, satir }: {
+  baslik: string; dugme: string; isler: readonly KontrolIsi[]; bitti?: (yazilan: number, kalan: number) => void; kapandi?: (kalanlar: KalanSatir[]) => void; yarida?: (s: YaridaKalan) => void;
   ust?: ReactNode; ipucu?: (kalanlar: readonly KontrolIsi[]) => string | null; satir?: (x: KontrolIsi, kilitli: boolean, satirSayisi: number) => { sayi: ReactNode; alt: ReactNode };
 }) {
   const istemci = useQueryClient();
   const [acik, setAcik] = useState<Acik | null>(null);
   const [sonuclar, setSonuclar] = useState<ReadonlyMap<string, Sonuc>>(new Map());
   const [suruyor, setSuruyor] = useState(false);
+  // Kutu kapandı ama yazılan kayıt listelere yansımadı: satır hâlâ eski miktarı gösterir, aynı malzeme ikinci kez sorulmamalıdır.
+  const [yenileniyor, setYenileniyor] = useState(false);
   // İki hızlı dokunuş aynı çizimde gelirse durum henüz değişmemiştir.
   const yaziliyor = useRef(false);
   // Cevabı kaybolan yazı sunucuda olabilir: kutu kapanıp aynı komut yeniden sorulunca da eski kimliğiyle gider, ikinci kez yazılmaz.
@@ -144,12 +148,21 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, ust, ipucu, s
     }
     const hepsi = gosterilen.every((x) => yeni.get(x.anahtar)?.durum === 'yazildi');
     if (hepsi) yazilanKutu.current = acik.no;
+    const durduruldu = durdur.current && !digerPencere;
     if (hepsi || digerPencere || durdur.current) kapat(yeni);
     durdur.current = false;
     yaziliyor.current = false;
     setSuruyor(false);
     if (yazilan > 0) bitti?.(yazilan, gosterilen.filter((x) => yeni.get(x.anahtar)?.durum !== 'yazildi').length);
-    if (!digerPencere) await istemci.invalidateQueries({ queryKey: TESLIM_KUTUSU });
+    if (durduruldu && !hepsi) {
+      const say = (d: Sonuc['durum']) => gosterilen.filter((x) => yeni.get(x.anahtar)?.durum === d).length;
+      const toplam = { yazilan: say('yazildi'), belirsiz: say('belirsiz') };
+      yarida?.({ ...toplam, yazilmayan: gosterilen.length - toplam.yazilan - toplam.belirsiz });
+    }
+    if (!digerPencere) {
+      setYenileniyor(true);
+      try { await istemci.invalidateQueries({ queryKey: TESLIM_KUTUSU }); } finally { setYenileniyor(false); }
+    }
     return yazilacak.every((x) => yeni.get(x.anahtar)?.durum === 'yazildi') ? 'yazildi' : 'kaldi';
   };
   const yazRef = useRef(yaz);
@@ -176,7 +189,8 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, ust, ipucu, s
               {x.not && <span className={`tc-stok-kontrol-not${x.uyari ? ' tc-stok-bilgi-uyari' : ''}`}>{x.not}</span>}
               {!f && x.engel && s?.durum !== 'yazildi' && <span className="tc-stok-kontrol-not tc-stok-bilgi-uyari" role="status">{x.engel}</span>}
               {s?.durum === 'yazildi' && gosterilen.length > 1 && <Rozet ton="tamam">Tamam</Rozet>}
-              {f ? <span className="tc-stok-kontrol-not tc-stok-bilgi-uyari" role="alert">{f.metin}</span>
+              {/* Reddin nedeni liste yenilenip satır düşünce de kalır; yoksa kişi okuyamadan kaybolurdu. */}
+              {f ? <span className="tc-stok-kontrol-not tc-stok-bilgi-uyari" role="alert">{s?.durum === 'red' ? `${s.metin} ${f.metin}` : f.metin}</span>
                 : s && s.durum !== 'yazildi' && <span className="tc-stok-kontrol-not tc-stok-bilgi-uyari" role="alert">{s.metin}</span>}
               {ek?.alt}
             </li>
@@ -186,7 +200,7 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, ust, ipucu, s
     </OnayPenceresi>
   );
   return {
-    sor, pencere, suruyor, acik: acik !== null, kapat: zorlaKapat, guncelle, cikar, ekle,
+    sor, pencere, suruyor, yenileniyor, acik: acik !== null, kapat: zorlaKapat, guncelle, cikar, ekle,
     // Aşağıdakiler çizimi beklemeyen okuyucu içindir; çağrıldığı andaki kutuyu verir.
     onayla: (secim?: ReadonlySet<string>): Promise<OnaySonucu> => yazRef.current(secim),
     acikNo: (): number | null => guncel.current.acik?.no ?? null,

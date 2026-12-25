@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, test } from 'node:test';
+import { bilinenAcik } from './bilinen-aciklar.ts';
+import { BOZMALAR, bozulmus } from './bozmalar.ts';
+import { diziCoz, kayitliDiziler } from './diziler.ts';
+import type { Durum } from './durum.ts';
+import { ISLEMLER } from './islemler.ts';
+import { kopyaVtAc } from './kopya.ts';
+import { durumOzeti, ozetFarki } from './ozet.ts';
+import type { KIPLER} from './sinir-degerler.ts';
+import { disarida, govdeKur } from './sinir-degerler.ts';
+import { sinavTohumlari } from './sinav.ts';
+import { sunucuOrtami } from './sunucu.ts';
+import { yazmaUclari } from './uc-listesi.ts';
+import { tohumunIslemleri, ureticiAc } from './uretici.ts';
+
+const KOK = fileURLToPath(new URL('../../../', import.meta.url));
+const ORTAM = { TMIV2_ORTAM: 'test', TMIV2_PG_HOST: '127.0.0.1', TMIV2_PG_DATABASE: 'tmiv2_robot' };
+
+const is = (id: number, opNo: number, ek: Partial<Durum['emirler'][number]['isler'][number]> = {}): Durum['emirler'][number]['isler'][number] =>
+  ({ id, opNo, sira: opNo / 10, durum: 'bekliyor', surum: 1, istasyonId: opNo, makineKod: 'M1', istasyonKod: `IST-${String(opNo)}`, fasonFirmaId: null, saglam: 0, islenen: 0, giden: 0, tur: 'rota', yayinda: true, ...ek });
+const durum = (): Durum => ({
+  emirler: [
+    { id: 1, no: 'E1', adet: 10, durum: 'basladi', surum: 1, ustId: null, birlestigiId: null, isler: [is(11, 10, { durum: 'calisiyor', saglam: 4, islenen: 6 }), is(12, 20)] },
+    { id: 2, no: 'E2', adet: 8, durum: 'planli', surum: 1, ustId: null, birlestigiId: null, isler: [is(21, 10), is(22, 20)] },
+  ],
+  bakiyeler: [{ malzemeId: 1, tur: 'hammadde', konumId: 5, konumTur: 'istasyon', istasyonId: 10, partiId: 7, statuId: 100, kalite: 'serbest', miktar: 10, yolda: 0, sahipler: [{ emirId: 1, miktar: 10 }], borclular: [] }],
+  konumlar: [{ id: 5, tur: 'istasyon', istasyonId: 10 }, { id: 6, tur: 'istasyon', istasyonId: 20 }],
+  yoldakiler: [], teslimAlinanlar: [], hatalilar: [], hareketler: [], sayimlar: [], sayimFarklari: [], rezerveler: [], statuler: [{ id: 100, opNo: 10 }], kartlar: [], bekleyenler: [], sevkler: [],
+  fasonGidisleri: [], fasonKontrolleri: [], noktaId: null, fasoncular: [3], hammaddeNo: 1, mamulNo: 2,
+});
+function diziUret(tohum: number, n: number): string {
+  const u = ureticiAc(tohum);
+  let sira = 0;
+  return JSON.stringify(Array.from({ length: n }, () => u.sonraki({ d: durum(), kimlik: (ad) => `bnz-${ad}-${String(sira += 1)}`, bugun: '2026-12-23' })));
+}
+
+describe('Zorlama üreticisi', () => {
+  test('aynı tohum aynı kayıtta aynı adımı ve aynı gövdeyi üretir, başka tohum başkasını (T5)', () => {
+    assert.equal(diziUret(7, 40), diziUret(7, 40));
+    assert.notEqual(diziUret(7, 40), diziUret(8, 40));
+  });
+
+  test('üç tohumdan birinde hiçbir işlem kural susturmaz, birinde elle stok işlemi yoktur', () => {
+    assert.ok(tohumunIslemleri(3).some((i) => i.elle === true));
+    assert.ok(tohumunIslemleri(4).every((i) => i.elle !== true) && tohumunIslemleri(4).some((i) => i.susturur !== undefined));
+    assert.ok(tohumunIslemleri(5).every((i) => i.susturur === undefined));
+  });
+
+  test('sağlam sayım, işlenenden kalanı aşmaz', () => {
+    const say = ISLEMLER.find((i) => i.ad === 'say-saglam');
+    const d = durum();
+    const govde = say?.istek({ d, kimlik: (x) => x, bugun: '2026-12-23' }, [0, 0, 0, 0])?.govde as { satirlar: { delta: number }[] };
+    assert.equal(govde.satirlar[0]?.delta, 4, '10 adetten 6 işlendi (4 sağlam, 2 hurda ya da hatalı)');
+  });
+
+  test('birleşen kolun çıkardığı parça sonraki adımda birleştiği emrin sayacağı adede girer', () => {
+    const say = ISLEMLER.find((i) => i.ad === 'say-saglam');
+    const d = durum();
+    d.emirler = [
+      { id: 1, no: 'E1', adet: 10, durum: 'basladi', surum: 1, ustId: null, birlestigiId: null, isler: [is(12, 20, { durum: 'tamam', saglam: 5, islenen: 5 }), is(13, 30, { durum: 'calisiyor' })] },
+      { id: 3, no: 'E1/1', adet: 5, durum: 'iptal', surum: 1, ustId: 1, birlestigiId: 1, isler: [is(32, 20, { durum: 'tamam', saglam: 5, islenen: 5 })] },
+    ];
+    const govde = say?.istek({ d, kimlik: (x) => x, bugun: '2026-12-23' }, [0, 0, 0, 0])?.govde as { satirlar: { delta: number }[] };
+    assert.equal(govde.satirlar[0]?.delta, 10);
+  });
+
+  test('işlemlerin ve gövdelerin ucu bugünkü yazma uçları arasındadır', async () => {
+    const uclar = new Set((await yazmaUclari(KOK)).map((u) => `${u.yontem} ${u.yol}`));
+    assert.ok(uclar.size > 1000, `yalnız ${String(uclar.size)} uç bulundu`);
+    assert.deepEqual(ISLEMLER.map((i) => i.uc).filter((u) => !uclar.has(u)), []);
+  });
+});
+
+describe('Zorlamanın sınırları', () => {
+  test('canlı, boş ortam ve asıl veritabanında bağlanmadan durur (T6)', async () => {
+    for (const env of [{ ...ORTAM, TMIV2_ORTAM: 'canli' }, { ...ORTAM, TMIV2_ORTAM: '' }, { ...ORTAM, TMIV2_ORTAM: undefined }]) await assert.rejects(kopyaVtAc(env), /canlı olmayan ortamda/);
+    await assert.rejects(kopyaVtAc({ ...ORTAM, TMIV2_PG_DATABASE: 'tmiv2' }), /kendi veritabanında/);
+    await assert.rejects(kopyaVtAc({ ...ORTAM, TMIV2_PG_HOST: '10.0.0.5' }), /bu makinedeki/);
+    await assert.rejects(kopyaVtAc(ORTAM), /TMIV2_ROBOT_VT_KURUCU_PAROLASI yok/);
+  });
+
+  test('sınanan sunucu kurucu ve göç parolasını görmez', () => {
+    const o = sunucuOrtami({ ...ORTAM, TMIV2_PG_USER: 'u', TMIV2_PG_GOC_PASSWORD: 'g', TMIV2_ROBOT_VT_KURUCU_PAROLASI: 'k' });
+    assert.equal(o['TMIV2_PG_USER'], 'u');
+    assert.equal(Object.values(o).some((x) => x === 'g' || x === 'k'), false);
+  });
+
+  test('süreci, oturumu ve dış sistemi yöneten uçlar sınır denemesinin dışındadır', () => {
+    for (const y of ['/sunucu-sureci/yeniden-baslat', '/yedekler/al', '/oturum/cikis', '/kisiler/:id/parola', '/logo/giden/yeniden-gonder', '/smartes/gecis/degistir']) assert.notEqual(disarida(y), null, y);
+    for (const y of ['/stok/tasima', '/kisi-yetkinlikleri/kaydet', '/uretim-emirleri/:id/hatali']) assert.equal(disarida(y), null, y);
+  });
+});
+
+describe('Sınır değerler', () => {
+  const sema = { type: 'object', required: ['adet', 'ad'], properties: { adet: { type: 'integer', minimum: 1, maximum: 50 }, ad: { type: 'string', minLength: 1, maxLength: 5 }, not: { anyOf: [{ type: 'string' }, { type: 'null' }] }, satirlar: { type: 'array', items: { type: 'object', required: ['n'], properties: { n: { type: 'integer', minimum: 0 } } } } } };
+  const g = (kip: (typeof KIPLER)[number]) => govdeKur(sema, { kip, kimlikler: {}, sira: 0 }) as Record<string, unknown>;
+  test('en az, en çok ve bir eksiği', () => {
+    assert.equal(g('en-az')['adet'], 1);
+    assert.equal(g('en-cok')['adet'], 50);
+    assert.equal(g('sinir-disi')['adet'], 0);
+    assert.equal(String(g('en-cok')['ad']).length, 5);
+    assert.equal(String(g('sinir-disi')['ad']).length, 6);
+  });
+  test('boş kip yalnız zorunlu alanları gönderir', () => { assert.deepEqual(Object.keys(g('bos')).sort(), ['ad', 'adet']); });
+  test('bilinen kimlik alanı kayıttan doldurulur', () => {
+    assert.deepEqual(govdeKur({ type: 'object', required: ['uretimEmriId'], properties: { uretimEmriId: { type: 'integer' } } }, { kip: 'bos', kimlikler: { uretimemriid: [42] }, sira: 3 }), { uretimEmriId: 42 });
+  });
+});
+
+describe('Denetçinin sınavı', () => {
+  test('20 bozmanın yeri bugünkü kodda durur ve metni değiştirir', () => {
+    assert.equal(BOZMALAR.length, 20);
+    assert.equal(new Set(BOZMALAR.map((b) => b.no)).size, 20);
+    const eskimis = BOZMALAR.filter((b) => {
+      const dosya = `${KOK}${b.dosya}`;
+      const asil = existsSync(dosya) ? readFileSync(dosya, 'utf8') : '';
+      const yeni = bozulmus(asil, b);
+      return yeni === null || yeni === asil;
+    });
+    assert.deepEqual(eskimis.map((b) => `${b.no} ${b.dosya}`), []);
+  });
+  test('bozma, beklenen kuralın susmadığı tohumlarda aranır', () => {
+    for (const kural of new Set(BOZMALAR.map((b) => b.kural))) for (const t of sinavTohumlari(kural)) {
+      if (kural === 'K16') { assert.ok(tohumunIslemleri(t).some((i) => i.ad === 'hareketi-geri-al')); continue; }
+      assert.ok(tohumunIslemleri(t).every((i) => i.susturur?.includes(kural) !== true), `${kural} tohum ${String(t)}`);
+    }
+  });
+});
+
+describe('Kalıcı diziler ve karşılaştırma', () => {
+  test('klasördeki her dizi okunur', () => { assert.ok(kayitliDiziler().length > 0); });
+  test('bozuk dizi dosyası adıyla reddedilir', () => {
+    assert.throws(() => diziCoz('{"tohum":1,"kural":"K1","yer":"x","dizi":[]}', 'bos'), /bos: kural, yer, tohum ve dizi gerekir/);
+    assert.throws(() => diziCoz('{"tohum":1,"kural":"K1","yer":"x","dizi":[{"islem":"yok","secim":[0]}]}', 'yanlis'), /Bilinmeyen işlem: yok/);
+  });
+  test('özet lot ve kimliğe bakmaz, adet farkını yeriyle söyler', () => {
+    const a = durum(), b = durum();
+    b.bakiyeler = b.bakiyeler.map((x) => ({ ...x, partiId: 99 }));
+    assert.deepEqual(ozetFarki(durumOzeti(a), durumOzeti(b)), []);
+    b.bakiyeler = b.bakiyeler.map((x) => ({ ...x, miktar: 7.5 }));
+    assert.deepEqual(ozetFarki(durumOzeti(a), durumOzeti(b)), [{ yer: 'stok 1, konum 5, OP 10, serbest', beklenen: '10', gelen: '7.5' }]);
+  });
+  test('bilinen hata yalnız kendi kuralında, yerinde ve işlemiyle tanınır', () => {
+    const bitir = new Set(['bitir', 'say-saglam']);
+    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, bitir)?.kart, 5060);
+    assert.equal(bilinenAcik({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }, bitir)?.kart, 5060);
+    assert.equal(bilinenAcik({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, statü OP 10, serbest' }, bitir), null, 'yarı mamul eksisi başka hatadır');
+    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }, bitir), null, 'aranan başka');
+    assert.equal(bilinenAcik({ kural: 'K5', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, bitir), null, 'kural başka');
+    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3, OP 10', beklenen: 'hammaddenin lotu yazılı' }, bitir), null, 'yer başka');
+    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, new Set(['say-saglam'])), null, 'iş bitirilmedi');
+    for (const d of kayitliDiziler()) {
+      const b = bilinenAcik(d, new Set(d.dizi.map((a) => a.islem)), d.kart);
+      assert.ok(b === null || String(b.kart) === d.kart, `${d.ad}: kapanmış ${String(d.kart)} başka kartın arkasında kalır`);
+    }
+    const donen = kayitliDiziler().find((d) => d.kart === '4940');
+    assert.ok(donen);
+    assert.equal(bilinenAcik(donen, new Set(donen.dizi.map((a) => a.islem)), donen.kart), null);
+  });
+});

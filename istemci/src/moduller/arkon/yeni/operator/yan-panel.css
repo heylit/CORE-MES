@@ -15,6 +15,8 @@
 .tc-ay1-yan-bas p { margin: 0; padding: 0; }
 .tc-ay1-yan-govde { flex: 1 1 0; min-block-size: 0; display: flex; flex-direction: column; gap: var(--b-2); overflow: auto; scrollbar-width: thin; }
 .tc-ay1-yan-govde > .tc-ay1-resim { flex: 1 1 0; min-block-size: 0; }
+/* Liste uzayınca süzgeç sekmeleri ezilmez. */
+.tc-ay1-yan-govde > .tc-sekmeler { flex: none; }
 .tc-ay1-genis > .tc-ay1-ritim button[aria-pressed="true"] { border-color: var(--hazard); background: color-mix(in srgb, var(--hazard) 12%, var(--panel-solid)); }
 /* Panel açıkken kart iki satırdır: parça ve durum üstte, emir ve operasyon altta. */
 .tc-ay1-genis[data-yan] > .tc-ik:not([data-bos]) > .tc-ik-bas { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "parca durum" "alan alan"; row-gap: var(--b-2); align-items: start; }
@@ -43,6 +45,7 @@
 /* Hedefin olmama nedeni "İyi parça" yazısının üstüne binmez, iki satıra iner. */
 .tc-ay1-genis[data-yan] .tc-ay1-f-sol .tc-sp > .tc-ay1-vardiya-hedefi { max-inline-size: calc(100% - var(--yazi-xs) * 7.5); align-items: flex-start; }
 .tc-ay1-genis[data-yan] .tc-ay1-f-sol .tc-sp > .tc-ay1-vardiya-hedefi > span { white-space: normal; text-wrap: balance; }
+.tc-ay1-genis[data-yan] .tc-ay1-f-sol .tc-sp:has(> .tc-ay1-vardiya-hedefi) > .tc-sp-govde { grid-template-rows: minmax(calc(var(--yazi-xs) * 2.8), auto) minmax(min-content, 1fr); }
 /* Dar sütunda tezgâh şeridi tek satır kalır; alarm varken durum yalnız simgedir. */
 .tc-ay1-genis[data-yan] .tc-tezgah-seridi .tc-tz-satir { flex-wrap: nowrap; }
 .tc-ay1-genis[data-yan] .tc-tezgah-seridi .tc-tz-satir:has(> .tc-tz-metin[data-ton="stop"]) > .tc-tz-durum > span { display: none; }
@@ -50,6 +53,8 @@
 @media (max-height: 900px) {
   .tc-ay1-genis[data-yan] .tc-ay1-f-sag > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus { flex-direction: row; gap: var(--b-2); }
   .tc-ay1-genis[data-yan] .tc-ay1-f-sag > .tc-ay1-tuslar:not([data-grup]) > .tc-ay1-tus[data-tur="iyi"] { font-size: var(--yazi-2xl); }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sag > .tc-ay1-tuslar[data-hedef-doldu] > .tc-orb .tc-orb-yuz { display: none; }
+  .tc-ay1-genis[data-yan] .tc-ay1-f-sag > .tc-ay1-tuslar[data-hedef-doldu] > .tc-orb .tc-orb-etiket { font-size: var(--yazi-l); }
 }
 .tc-ay1-genis[data-yan] .tc-ay1-f-sag .tc-ay1-tuslar[data-grup] > .tc-ay1-tus { white-space: normal; line-height: 1.1; }
 /* Panelde yer resmindir: araçlar yalnız simgedir, adı düğmenin etiketinde durur. */

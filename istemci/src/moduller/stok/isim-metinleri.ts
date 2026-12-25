@@ -1,5 +1,5 @@
 import { birimliMiktar, miktarMetni } from './gorunum.ts';
-import type { Parca } from './isim-kurallar.ts';
+import type { MalzemeIsi, Parca } from './isim-kurallar.ts';
 import { kaliteAdi } from './ortak.tsx';
 import { isMetni } from './kontrol-kurallar.ts';
 import { adetMetni } from './parca-adedi.ts';
@@ -15,6 +15,13 @@ export function parcaMiktari({ kaynak: k, miktar }: Parca): string {
   if (k.tur === 'girdi' || k.tur === 'kabul') return birimliMiktar(miktar, k.m.birim);
   const x = k.tur === 'teslim' ? k.t : k.x;
   return adetMetni(miktar, { ...x, birim: x.birim ?? 'adet' });
+}
+// Görev satırının cümlesi: tek satırda ne, kaç ve nereye; çok satırda kaç satır.
+export function malzemeIsiMetni({ eylem, parcalar }: MalzemeIsi): string {
+  const p = parcalar[0]!;
+  if (parcalar.length > 1) return `${parcaAdi(p)}, ${parcaMiktari(p)} ve ${String(parcalar.length - 1)} satır daha`;
+  const hedef = eylem === 'gonder' && p.kaynak.tur === 'sepet' ? p.kaynak.x.sonraki?.ad ?? null : null;
+  return `${parcaAdi(p)}, ${parcaMiktari(p)}${hedef === null ? '' : ` · ${hedef}`}`;
 }
 export function parcaIsi({ kaynak: k }: Parca, baslik: string | null): string | null {
   const x = k.tur === 'teslim' ? k.t : k.tur === 'girdi' || k.tur === 'kabul' ? k.is : k.x;

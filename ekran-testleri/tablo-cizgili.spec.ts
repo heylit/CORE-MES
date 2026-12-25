@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
+import { ciftCizgiler } from './tablo-cizgi-olcu.ts';
 
 // 4709: ortak tablo Adım durumu matrisinin düzeninde çizilir. Sayı okunur kalır (kesilmez, bölünmez), durum yalnız renkle verilmez,
 // telefonda kart kipi kalır, kâğıtta çizgi basılmaz.
@@ -133,6 +134,20 @@ for (const { ne, olcu, git } of secimSayfalari) {
     expect(ag.hatalar).toEqual([]);
   });
 }
+
+test('sabit işlem sütunu tek çizgiyle ayrılır; kimlik çizgisi kayarken de kalın', async ({ page, ag, ac }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1280, 'tablo kipi geniş ekrandadır');
+  await ac('/stok/malzemeler');
+  const kap = page.locator('.tc-tablo-kap').filter({ has: page.getByRole('table', { name: 'Malzeme stokları', exact: true }) });
+  const satir = kap.locator('tbody tr[data-satir]').first();
+  await expect(satir.locator('.tc-tablo-sabit-sag')).toHaveCSS('border-left-width', '1px');
+  expect(await ciftCizgiler(kap)).toEqual([]);
+  const kimlik = satir.locator('td[data-kimlik]');
+  await expect(kimlik).toHaveCSS('border-right-width', '2px');
+  await kap.evaluate((k) => { k.scrollLeft = k.scrollWidth; });
+  await expect(kimlik).toBeInViewport();
+  expect(ag.hatalar).toEqual([]);
+});
 
 test('çerçeve ve başlık şeridi yalnız ekranda; yazdırmada tablo sade kalır', async ({ page, ag, ac }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 1280, 'tablo kipi geniş ekrandadır');

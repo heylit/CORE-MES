@@ -1,12 +1,12 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { KosuKaydi } from './kayit.ts';
-import { klasordenRapor, sonKosu } from './rapor.ts';
+import { klasordenKapsama, klasordenRapor, sonKosular } from './rapor.ts';
 import type { Sonuc } from './sozlesme.ts';
 
 const gecici = mkdtempSync(join(tmpdir(), 'tmiv2-robot-rapor-'));
@@ -51,6 +51,25 @@ describe('koşu raporu', () => {
     assert.equal(readFileSync(join(k.klasor, 'istekler.txt'), 'utf8'), 'POST /api/x/1\n');
   });
 
+  it('istek kaydı tutmayan tur bütün modülleri denenmemiş göstermez', async () => {
+    assert.match(await klasordenKapsama(kosu('iz-yok', ['gecti']).klasor), /istek kaydı tutmadı; kapsama ölçülmedi/);
+  });
+
+  it('seçenekle yalnız kaydı olmayan denetçi kuralı kararı bozmaz; koşamayan kural ve denenmeyen adım bozar', () => {
+    const denetcili = (ad: string, ileti: string, sonuclar: Sonuc[]): string => {
+      const k = kosu(ad, sonuclar, undefined, null);
+      k.adim({ gun: 1, rol: 'denetci', senaryo: 'denetci', adim: 'K16', tur: 'degismez', sonuc: 'denenmedi', sureMs: 1, yontem: null, yol: null, beklenen: '0 ihlal', gelen: '0 ihlal', ileti, ek: [] });
+      k.bitir('bitti');
+      return k.klasor;
+    };
+    const bos = denetcili('b-bos', '0 geri alma', ['gecti']);
+    assert.equal(klasordenRapor(bos).karar, 'denenmedi');
+    assert.equal(klasordenRapor(bos, { bosKuralSerbest: true }).karar, 'gecti');
+    assert.match(klasordenRapor(bos, { bosKuralSerbest: true }).metin, /denetci \/ K16/);
+    assert.equal(klasordenRapor(denetcili('b-kosmadi', 'denetçi koşmadı: tablo yok', ['gecti']), { bosKuralSerbest: true }).karar, 'denenmedi');
+    assert.equal(klasordenRapor(denetcili('b-adim', '0 geri alma', ['gecti', 'denenmedi']), { bosKuralSerbest: true }).karar, 'denenmedi');
+  });
+
   it('komut yalnız yeşil koşuda 0 ile çıkar; okunamayan koşu tamamlanmadı yazar', () => {
     const kos = (ad: string): [number | null, string] => {
       const c = spawnSync(process.execPath, [fileURLToPath(new URL('./rapor.ts', import.meta.url)), join(gecici, ad)], { encoding: 'utf8' });
@@ -70,9 +89,30 @@ describe('koşu raporu', () => {
     assert.match(metin, /tohum 7/);
   });
 
-  it('son koşu ada göre en yenidir; klasör yoksa null', () => {
-    kosu('sirala', []);
-    assert.equal(sonKosu(join(gecici, 'sirala')), 'sirala');
-    assert.equal(sonKosu(join(gecici, 'yok')), null);
+  it('her türün zamanca son koşusu okunur; klasör yoksa boş', () => {
+    const kok = join(gecici, 'turler');
+    const robot = '2026-12-23T20-00-00-000Z-t7';
+    const adlar = ['2026-12-22T20-00-00-000Z-t99', robot, 'tiklama-2026-12-23T19-00-00-000Z-t7', 'tiklama-2026-12-21T19-00-00-000Z-t8', '2026-12-23T21-00-00-000Z-zorlama-dizi'];
+    for (const ad of adlar) mkdirSync(join(kok, ad), { recursive: true });
+    assert.deepEqual(sonKosular(kok), [robot, '2026-12-23T21-00-00-000Z-zorlama-dizi', 'tiklama-2026-12-23T19-00-00-000Z-t7']);
+    assert.deepEqual(sonKosular(join(gecici, 'yok')), []);
+  });
+
+  it('aynı köke yazan yeşil tur kırmızı robotu örtmez; koşu klasörü verilirse yalnız o okunur', () => {
+    const kok = join(gecici, 'ortak');
+    const yaz = (ad: string, sonuc: Sonuc): string => {
+      const eski = kosu(`ortak-${sonuc}`, [sonuc]).klasor;
+      mkdirSync(kok, { recursive: true });
+      renameSync(eski, join(kok, ad));
+      return join(kok, ad);
+    };
+    yaz('2026-12-23T20-00-00-000Z-t7', 'dustu');
+    const tur = yaz('tiklama-2026-12-23T21-00-00-000Z-t7', 'gecti');
+    const kos = (yol: string): [number | null, string[]] => {
+      const c = spawnSync(process.execPath, [fileURLToPath(new URL('./rapor.ts', import.meta.url)), yol], { encoding: 'utf8' });
+      return [c.status, c.stdout.split('\n').filter((x) => x.startsWith('## '))];
+    };
+    assert.deepEqual(kos(kok), [1, ['## Test robotu: KALDI', '## Test robotu: GEÇTİ']]);
+    assert.deepEqual(kos(tur), [0, ['## Test robotu: GEÇTİ']]);
   });
 });

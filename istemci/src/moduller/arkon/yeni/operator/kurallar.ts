@@ -716,10 +716,10 @@ const EYLEMIN_ADIMI: Readonly<Partial<Record<GorevEylemi, IsAdimi['id']>>> = {
 };
 export function isAdimlari(s: {
   durum: string; emirli: boolean; malzeme: 'tamam' | 'eksik' | null; gelen: number | null; hazirlikEksigi: number | null; ilk: 'yok' | 'bekliyor' | 'tamam';
-  olcu: number; planli: boolean; cikan: number | null; gonderildi: boolean; eylem: GorevEylemi | null;
+  olcu: number; planli: boolean; cikan: number | null; gonderildi: boolean; eylem: GorevEylemi | null; gonderSirada?: boolean;
 }): IsAdimi[] {
   const basladi = isBasladiMi(s.durum), bitti = s.durum === 'done';
-  const aday = s.eylem === null ? null : EYLEMIN_ADIMI[s.eylem] ?? null;
+  const aday = s.gonderSirada === true ? 'gonder' : s.eylem === null ? null : EYLEMIN_ADIMI[s.eylem] ?? null;
   const gorevAdimi = aday === 'olcum' && s.ilk === 'bekliyor' ? 'ilk' : aday;
   const l: (Omit<IsAdimi, 'hal'> & { tamam: boolean })[] = [];
   if (s.emirli) l.push({ id: 'malzeme', l: 'Malzeme', simge: 'layers', n: s.gelen, tamam: s.malzeme === 'tamam' });

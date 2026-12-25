@@ -69,6 +69,7 @@
 /* Tablolar (eski tc-tablo; kart kipi yalnız 768 altında). */
 .tc-tablo td.tc-pyz-num, .tc-tablo th.tc-pyz-num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tc-pyz-tablo td small { color: var(--muted); }
+.tc-tablo tr:has(+ .tc-pyz-top) { --satir-cizgi: 0; }
 .tc-pyz-top td { border-top: var(--pay-ince) solid var(--edge2); }
 .tc-pyz-sa td small.tc-pyz-kucuk { display: inline-block; max-width: 28ch; }
 .tc-pyz-sa td > .mono { white-space: nowrap; }

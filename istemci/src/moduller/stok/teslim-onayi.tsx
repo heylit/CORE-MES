@@ -28,8 +28,8 @@ export type OkutmaCevabi =
   | { hal: 'baglanti-yok' }
   | { hal: 'yetki-yok' }
   | { hal: 'benim-degil' }
-  // Sunucu cevap verdi ama okuyamadı; bağlantı yokluğu sayılmaz.
-  | { hal: 'okunamadi'; ileti: string };
+  // Sunucu cevap verdi ama okuyamadı; bağlantı yokluğu sayılmaz. `sunucu`: kodu sunucu reddetti, yeniden okutmak yetmeyebilir.
+  | { hal: 'okunamadi'; ileti: string; sunucu?: true };
 
 type KutuKarari = Extract<OkutmaKarari, { tur: 'kutu' }>;
 // `okumalar`: kutuya giren her okutma. İş, teslimi alınan ilk okutmanındır. `okundu`: teslimin okunduğu an; daha eski liste onu eksik gösterebilir.
@@ -54,7 +54,7 @@ const anahtari = (t: Teslim): string => `t${String(t.id)}`;
 // çağrılır ve gerçekten alınanları taşır. `dokunma`: kutuyu etiket değil satırın düğmesi açtı; terminal başka işe geçmez.
 export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string | null; bitti: (s: TeslimSonucu, kaynak: 'okutma' | 'dokunma') => void }): {
   okut: (kod: string) => Promise<OkutmaCevabi>; sor: (teslimler: readonly Teslim[]) => void; acik: boolean; pencere: ReactNode; kapat: () => void;
-  acikNo: () => number | null; yazilarakKapandi: (no: number) => boolean;
+  acikNo: () => number | null; yazilarakKapandi: (no: number) => boolean; yenileniyor: boolean;
 } {
   const yetkili = useIslem('stok.istek');
   const kisiId = useOturum().data?.id ?? null;
@@ -228,7 +228,7 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
       if (karar.tur === 'yolda-yok') return { hal: 'yolda-yok', is: karar.is === null ? null : await kartli(karar.is, karar.anahtar), ileti: karar.ileti };
       flushSync(() => { kutuyuAc({ okumalar: [karar], okundu: okunma(karar, acildi), dokunma: false }); });
       return { hal: 'kutu', ton: 'tamam' };
-    } catch (h) { return h instanceof AgHatasi ? { hal: 'baglanti-yok' } : { hal: 'okunamadi', ileti: hataMetni(h) }; }
+    } catch (h) { return h instanceof AgHatasi ? { hal: 'baglanti-yok' } : { hal: 'okunamadi', ileti: hataMetni(h), sunucu: true }; }
   };
   const okuRef = useRef(oku);
   okuRef.current = oku;
@@ -238,5 +238,5 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
     if (!yetkili) return Promise.resolve({ hal: 'yetki-yok' });
     return sirala(kod, async (k) => siraCevabi(k) ?? okuRef.current(kod));
   };
-  return { okut, sor: dokun, acik: kontrol.acik, pencere: kontrol.pencere, kapat: zorlaKapat, acikNo, yazilarakKapandi };
+  return { okut, sor: dokun, acik: kontrol.acik, pencere: kontrol.pencere, kapat: zorlaKapat, acikNo, yazilarakKapandi, yenileniyor: kontrol.yenileniyor };
 }

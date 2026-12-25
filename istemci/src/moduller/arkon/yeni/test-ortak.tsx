@@ -1,5 +1,5 @@
 import { afterEach, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -106,6 +106,8 @@ export function sunucuKur(d: Deneme, s: SahteSunucu = {}): Istek[] {
     if (yontem === 'POST' && yol === '/arkon/iletiler') return json(200, {});
     const uc = s.uclar?.[`${yontem} ${yol}`];
     if (uc !== undefined) return json(200, uc);
+    if (yontem === 'GET' && yol === '/stok/teslim-kutusu/sepet') return json(200, { emirler: [], satirlar: [] });
+    if (yontem === 'GET' && yol === '/stok/teslim-kutusu/sepet/gelecek') return json(200, { satirlar: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
@@ -141,3 +143,7 @@ export function arkonAc(adres: string, { sayacYaz = null, kalici = false, kabukt
     </MemoryRouter></CerceveSayacBaglami.Provider></BildirimSaglayici></QueryClientProvider>,
   );
 }
+
+// Okutulan malzemenin onay kutusu (4868): kayıt yalnız kutudaki düğmeyle ya da yer etiketiyle yazılır.
+export const teslimKutusu = (): Promise<HTMLElement> => screen.findByRole('dialog', { name: 'Teslim alıyor musun?' }, { timeout: 10000 });
+export const teslimiOnayla = async (dugme: string | RegExp = /^Teslim al( \(\d+\))?$/): Promise<void> => { fireEvent.click(within(await teslimKutusu()).getByRole('button', { name: dugme })); };

@@ -6,7 +6,7 @@ import { sayi } from '../cekirdek/bicim.ts';
 // "Şimdi" satırı: işin bekleyen bütün görevleri, öncelik sırasıyla. Görevlerin kuralları kurallar.ts'tedir (gorevSec); burada yalnız sıra ve
 // o kuralların görmediği üç kaynak vardır: sınır dışı ölçü, malzeme, hazırlık maddesi. Satır ilkini yazar, kalanı "+N" ile açılır.
 export type SimdiTuru = GorevTuru | 'sinirDisi' | 'malzeme' | 'talimat' | 'madde' | 'hedef';
-export interface SimdiGorevi extends Gorev { tur: SimdiTuru }
+export interface SimdiGorevi extends Gorev { tur: SimdiTuru; sira?: number }
 
 // Bekleyiş (numune kalitede, karar bekleniyor) operatörün yapacağı bir işi örtmez; yapılacak görevlerden sonra gelir.
 const ONCELIK: Readonly<Record<SimdiTuru, number>> = {
@@ -19,13 +19,20 @@ const ORTER: Readonly<Partial<Record<GorevTuru, readonly GorevTuru[]>>> = {
   hazirlik: ['olc', 'numune', 'ilkGonder', 'ilkOnay', 'kararda'], ilkSay: ['olc', 'numune', 'kararda'], numunede: ['numune', 'kararda'],
 };
 
+// Malzeme işin durumuna göre yer değiştirir: başlamamış işte talimattan önce sorulur; üretim başladıysa ölçümün ve ilk parçanın önüne geçmez.
+// Biten parça hedef dolunca ya da iş bitince gönderilir; o zamana kadar adımdaki sayıdır.
+const MALZEME_SIRASI = 9.5, GONDER_SIRASI = 10.5, BITMIS_ISTE_GONDER = -1;
+
 export interface SimdiEki {
   // Sınır dışı ölçülmüş, parçası ayrılmamış ve yeniden uygun ölçülmemiş noktalar (ölçü numarası sırasıyla yazılır).
   sinirDisi?: readonly { id: number; ad: string; deger: string; an?: number }[];
   // Parça bu ekrandan ayrılabiliyor mu; ayrılamıyorsa satır yeniden ölçtürür.
   ayrilir?: boolean;
-  // Başlatmanın malzeme cümlesi; okunamadıysa ya da yeterliyse null ("hazır" yazılmaz). iste: eksik var ve istenmemiş.
-  malzeme?: { metin: string; iste: boolean } | null;
+  // Başlatmanın malzeme cümlesi; okunamadıysa ya da yeterliyse null ("hazır" yazılmaz).
+  malzeme?: { metin: string } | null;
+  // Bekleyen malzeme işleri (stoğun `useIsim`i); okunmadıysa ya da yetki yoksa null. yetkili: malzeme düğmesi çıkar mı.
+  malzemeIsleri?: readonly { eylem: 'al' | 'cek' | 'iste' | 'gonder'; n: number; metin: string }[] | null;
+  malzemeYetkisi?: boolean;
   // Okunmamış zorunlu talimat adımı sayısı ve işaretlenmemiş hazırlık maddeleri (liste sırasıyla).
   talimat?: number;
   maddeler?: readonly { id: string; ad: string }[];
@@ -47,10 +54,31 @@ export function simdiGorevleri(
     for (const x of ORTER[tur] ?? []) atla.add(x);
   }
   const acik = !o.empty && o.state !== 'done';
+  if (!o.empty) l.push(...malzemeGorevleri(o, ek));
   if (acik) l.push(...ekGorevler(o, ek));
   const kalan = l.filter((g) => !(g.key !== undefined && ek.ertelendi?.(g.key) === true));
   const isler = kalan.filter((g) => g.tur !== 'surer');
-  return (isler.length ? isler : kalan).sort((a, b) => ONCELIK[a.tur] - ONCELIK[b.tur]);
+  return (isler.length ? isler : kalan).sort((a, b) => (a.sira ?? ONCELIK[a.tur]) - (b.sira ?? ONCELIK[b.tur]));
+}
+
+const MALZEME_GOREVI = {
+  al: { t: 'Malzeme geldi', btn: 'Teslim al' }, cek: { t: 'Malzeme hazır', btn: 'Teslim al' }, iste: { t: 'Malzeme eksik', btn: 'İste' }, gonder: { t: 'Biten parçayı gönder', btn: 'Gönder' },
+} as const;
+function malzemeGorevleri(o: Is, ek: SimdiEki): SimdiGorevi[] {
+  const baslamadi = o.state === 'queued', bitti = o.state === 'done';
+  const isler = (ek.malzemeIsleri ?? []).filter((x) => (x.eylem === 'gonder' ? bitti || ek.hedefDolu === true : !bitti));
+  const l = isler.map((x): SimdiGorevi => ({
+    tur: 'malzeme', tone: x.eylem === 'gonder' ? 'done' : 'hold', icon: 'box', act: 'malzeme', toolId: x.eylem,
+    t: MALZEME_GOREVI[x.eylem].t, d: x.metin, btn: x.n > 1 ? `${MALZEME_GOREVI[x.eylem].btn} (${sayi(x.n)})` : MALZEME_GOREVI[x.eylem].btn,
+    ...(x.eylem === 'gonder' ? { sira: bitti ? BITMIS_ISTE_GONDER : GONDER_SIRASI } : baslamadi ? {} : { sira: MALZEME_SIRASI }),
+  }));
+  const m = ek.malzeme;
+  if (!m || (o.state !== 'queued' && o.state !== 'setup')) return l;
+  // Başlatmanın cümlesi eksiği söyler; eksiği isteyen görev varsa onun açıklamasıdır, yoksa kendi satırıdır ve görünümü açar.
+  const iste = l.find((g) => g.toolId === 'iste');
+  if (iste) { iste.t = 'Malzeme'; iste.d = m.metin; return l; }
+  if (l.some((g) => g.toolId === 'al' || g.toolId === 'cek')) return l;
+  return [{ tur: 'malzeme', tone: 'hold', icon: 'box', t: 'Malzeme', d: m.metin, ...(ek.malzemeYetkisi === false ? {} : { act: 'malzeme' as const, btn: 'Gör' }), ...(baslamadi ? {} : { sira: MALZEME_SIRASI }) }, ...l];
 }
 
 function ekGorevler(o: Is, ek: SimdiEki): SimdiGorevi[] {
@@ -62,9 +90,6 @@ function ekGorevler(o: Is, ek: SimdiEki): SimdiGorevi[] {
       ...(ek.ayrilir === false ? { d: `${x.deger} ölçüldü · yeniden ölç`, act: 'measure' as const, btn: 'Ölç', dismiss: true }
         : { d: `${x.deger} ölçüldü · parçayı ayır ya da yeniden ölç`, act: 'ayir' as const, btn: 'Parçayı ayır' }),
     });
-  }
-  if (baslamadi && ek.malzeme) {
-    l.push({ tur: 'malzeme', tone: 'hold', icon: 'box', t: 'Malzeme', d: ek.malzeme.metin, act: 'malzeme', btn: ek.malzeme.iste ? 'İste' : 'Gör' });
   }
   if (baslamadi && (ek.talimat ?? 0) > 0) {
     l.push({ tur: 'talimat', tone: 'hazard', icon: 'flag', t: 'Talimatı oku', d: `${sayi(ek.talimat!)} zorunlu adım onaylanmadı`, act: 'talimat', btn: 'Aç' });

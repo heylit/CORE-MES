@@ -58,8 +58,11 @@
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr); grid-template-areas: "parca alan" "durum alan"; gap: var(--b-1) var(--b-5); align-items: center;
 }
 .tc-ay1-genis > .tc-ik .tc-ik-parca { grid-area: parca; }
-.tc-ay1-genis > .tc-ik .tc-ik-alanlar { grid-area: alan; display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: var(--b-5); }
+.tc-ay1-genis > .tc-ik .tc-ik-alanlar { grid-area: alan; display: grid; grid-template-columns: fit-content(100%) minmax(calc(var(--b-6) * 3), 1fr) max-content; column-gap: var(--b-5); }
 .tc-ay1-genis > .tc-ik .tc-ik-durum { grid-area: durum; }
+@media (max-width: 1279px) { .tc-ay1-genis > .tc-ik .tc-ik-alanlar { column-gap: var(--b-3); } }
+/* Uzun emir no operasyonu ve hedefi ekrandan itmez: onlardan artan yerde kalır, sığmazsa iki satıra iner. */
+.tc-ay1-genis > .tc-ik .tc-ik-alan > h2 { white-space: normal; overflow-wrap: anywhere; }
 
 /* Geniş düzende sayaç sol alanda artan boyu doldurur, sayı o boya göre büyür. Sayının satırı en küçük boyunu korur: yer yetmezse sol alan
    kayar; kutular, tezgâh ve bekleyen malzeme birbirinin üstüne binmez. */

@@ -1,0 +1,12 @@
+{
+  "tohum": 486214, "surum": "c48625e5e", "kart": "4940", "kural": "K6", "yer": "HM-BNZ-00001, IST-7, lot LT-000007, statü OP 10, emir 3", "bitir": true,
+  "dizi": [
+    {"islem":"baslat","secim":[0,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"bitir","secim":[0,0,0,0]},
+    {"islem":"kismi-fason","secim":[0,1,0,0]},
+    {"islem":"emir-bol","secim":[0,0,0,0]},
+    {"islem":"fasona-gonder","secim":[0,0,0,0]},
+    {"islem":"fason-donus","secim":[0,0,0,0]}
+  ]
+}

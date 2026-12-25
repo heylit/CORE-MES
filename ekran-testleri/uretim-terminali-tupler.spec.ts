@@ -611,7 +611,7 @@ test.describe('tezgâh şeridi (4399)', () => {
 // etiket satırı parça sayar; yoldaki hammaddenin kaç parçalık olduğu bilinmiyorsa Gelecek 0 değil "—" yazar.
 test.describe('4698 kg hammaddeli işin sayıları', () => {
   test.use({ hesap: 'ornek.operator1' });
-  test('Çıkan, Gelecek, Etiket ve Teslim et penceresi parça adedi gösterir', async ({ page, ag, ac }) => {
+  test('Çıkan, Gelecek, Etiket ve Gönder parça adedi gösterir', async ({ page, ag, ac }) => {
     await kur(page, true);
     const parca = (miktar: string) => ({ ...sepetSatiri(7, 'ORN-CUBUK-40', miktar), statuId: 61, birAdet: 0.5, koken: 'uretim', sonraki: { istasyonId: 3, kod: 'ORN-FRZ-1', ad: 'ORN Freze', opNo: 20 }, sonrakiYok: null });
     await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: {
@@ -619,23 +619,21 @@ test.describe('4698 kg hammaddeli işin sayıları', () => {
       cikan: [parca('1.500')], edilen: [{ malzemeId: 7, kod: 'ORN-CUBUK-40', statuId: 61, miktar: '7.500' }],
       parcaBirimleri: [{ malzemeId: 7, statuId: 61, birAdet: 0.5 }, { malzemeId: 8, statuId: null, birAdet: 1 }],
     } }));
+    await page.route('**/api/stok/teslim-kutusu/sepet?*', (r) => r.fulfill({ json: { istasyon: { id: 1, kod: 'ORN-TORNA-1', ad: 'ORN Torna' }, emirler: [], satirlar: [parca('1.500')] } }));
     await ac('/uretim-terminali');
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
     await expect(terminal.getByRole('button', { name: /^Teslim et: çıkan, edildi 15, bekliyor 3/ })).toBeVisible({ timeout: 15_000 });
     await expect(terminal.getByRole('button', { name: 'Etiketler: 15 / 18 etiketli, 3 basılacak' })).toBeVisible();
     await expect(terminal.locator('.tc-sp-tup[data-yon="gelen"] [data-c="gelecek"] b').first()).toHaveText('—');
     expect(ag.hatalar).toEqual([]);
-    // D4: pencere de parça sayar; 2 parça yazınca sunucuya 1 kg gider.
+    // D4: Gönder de parça sayar; 2 parça yazınca sunucuya 1 kg gider.
     const giden: unknown[] = [];
     await page.route('**/api/stok/teslimler/gonder', (r) => { giden.push(r.request().postDataJSON()); return r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN deneme' } }); });
     await terminal.getByRole('button', { name: /^Teslim et: çıkan/ }).click();
-    const cikan = page.getByRole('dialog', { name: 'Teslim et' }).getByRole('region', { name: 'Çıkan sepet' });
-    await expect(cikan.getByText('ORN-CUBUK-40 · 3 adet')).toBeVisible();
-    const kutu = cikan.getByRole('textbox', { name: 'Teslim edilecek adet' });
+    await page.getByRole('button', { name: 'Gönder: ORN-CUBUK-40, 3 adet' }).filter({ visible: true }).first().click();
+    const kutu = kontrolKutusu(page).getByRole('textbox', { name: 'Giden adet' });
     await expect(kutu).toHaveValue('3');
     await kutu.fill('2');
-    await cikan.getByRole('button', { name: 'Etiket bas ve teslim et' }).click();
-    await expect(kontrolKutusu(page).getByText('2 adet', { exact: true })).toBeVisible();
     await kontroluOnayla(page);
     await expect.poll(() => giden.map((g) => (g as { miktar: string }).miktar)).toEqual(['1.000']);
   });

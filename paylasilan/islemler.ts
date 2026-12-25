@@ -148,6 +148,11 @@ export const URETIM_EMRI_YAZMA_ISLEMLERI = [
   'uretim-emirleri.emir-ac', 'uretim-emirleri.rotasiz-ac', 'uretim-emirleri.duzenle', 'uretim-emirleri.adim-yaz',
   'uretim-emirleri.bol-birlestir', 'uretim-emirleri.plana-al', 'uretim-emirleri.beklet', 'uretim-emirleri.iptal',
 ] as const satisfies readonly VeriIslemi[];
+// İş emirli emri okuyan işlemler (sözleşmede anlatılır); hatalı parça listesini kalite de okur.
+export const ADIMLI_OKUMA_ISLEMLERI = ['sayfa.uretim-emirleri', 'sayfa.rota', ...URETIM_EMRI_YAZMA_ISLEMLERI, 'uretim-emirleri.fason', 'plan.yaz'] as const satisfies readonly Islem[];
+export const HATALI_OKUMA_ISLEMLERI = [...ADIMLI_OKUMA_ISLEMLERI, 'kalite-merkezi.oku'] as const satisfies readonly Islem[];
+// Terminaldeki kişi yalnız bir emrin hatalı kayıtlarını okur; bütün liste ona kapalıdır.
+export const EMRIN_HATALILARI_OKUMA = [...HATALI_OKUMA_ISLEMLERI, 'terminal.uret'] as const satisfies readonly Islem[];
 
 // Finans yönetimi sekiz eyleme bölündü (3165 a).
 export const FINANS_YONETIM_YAZMA_ISLEMLERI = [

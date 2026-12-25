@@ -32,12 +32,40 @@ describe('Şimdi satırı (4870 T2)', () => {
   });
   it('takım ömrü malzemeden önce, malzeme Başlat\'tan önce söylenir', () => {
     expect(turler(is({ pkg: takimli(), good: 6 }))[0]).toBe('takim');
-    const l = simdiGorevleri(is({ state: 'queued' }), takvim(), null, undefined, 0, { malzeme: { metin: 'Çubuk eksik', iste: true }, talimat: 2, maddeler: [{ id: 'a', ad: 'Takımlar' }] });
+    const l = simdiGorevleri(is({ state: 'queued' }), takvim(), null, undefined, 0, { malzeme: { metin: 'Çubuk eksik' }, malzemeIsleri: [{ eylem: 'iste', n: 1, metin: 'x' }], talimat: 2, maddeler: [{ id: 'a', ad: 'Takımlar' }] });
     expect(l.map((g) => [g.tur, g.btn])).toEqual([['malzeme', 'İste'], ['talimat', 'Aç'], ['madde', 'Yapıldı'], ['basla', 'Başlat']]);
   });
   it('malzeme okunamadıysa yazılmaz; çalışan işte malzeme, talimat ve madde sorulmaz', () => {
     expect(turler(is({ state: 'queued' }), takvim(), null, undefined, { malzeme: null })).toEqual(['basla']);
-    expect(turler(is(), takvim(), null, undefined, { malzeme: { metin: 'x', iste: true }, talimat: 1, maddeler: [{ id: 'a', ad: 'b' }] })).toEqual(['surer']);
+    expect(turler(is(), takvim(), null, undefined, { malzeme: { metin: 'x' }, talimat: 1, maddeler: [{ id: 'a', ad: 'b' }] })).toEqual(['surer']);
+  });
+  describe('malzeme görevi (4870 M6-M8)', () => {
+    const AL = { eylem: 'al', n: 1, metin: 'Çubuk, 15 adet' } as const, CEK = { eylem: 'cek', n: 1, metin: 'Mil, 5 adet' } as const, ISTE = { eylem: 'iste', n: 2, metin: 'Çubuk, 15 adet' } as const, GONDER = { eylem: 'gonder', n: 1, metin: 'Mil, 12 adet' } as const;
+    const l = (o: Parameters<typeof is>[0], ek: SimdiEki, T = takvim()) => simdiGorevleri(is(o), T, null, undefined, 0, ek).map((g) => (g.tur === 'malzeme' ? `${g.t} [${g.btn ?? ''}]` : g.tur));
+    it('başlamamış işte Başlat\'tan önce: gelen, önceki istasyondaki, eksik; istenmişse yalnız gösterir', () => {
+      expect(l({ state: 'queued' }, { malzemeIsleri: [AL, CEK, ISTE, GONDER] })).toEqual(['Malzeme geldi [Teslim al]', 'Malzeme hazır [Teslim al]', 'Malzeme eksik [İste (2)]', 'basla']);
+      expect(l({ state: 'queued' }, { malzeme: { metin: 'istendi' }, malzemeIsleri: [] })).toEqual(['Malzeme [Gör]', 'basla']);
+      const iste = simdiGorevleri(is({ state: 'queued' }), takvim(), null, undefined, 0, { malzeme: { metin: 'Malzeme eksik · 2 girdi' }, malzemeIsleri: [ISTE] })[0]!;
+      expect([iste.d, iste.btn, iste.toolId], 'başlatmanın cümlesi istenecek malzemenindir').toEqual(['Malzeme eksik · 2 girdi', 'İste (2)', 'iste']);
+    });
+    it.each(['setup', 'running', 'paused', 'stopped'] as const)('%s işte ölçüm malzemeden önce gelir', (state) => {
+      const sira = l({ state, good: 6 }, { malzemeIsleri: [AL, CEK, ISTE, GONDER] }, takvim({ 1: 'op' }));
+      expect(sira.filter((x) => x.startsWith('Malzeme'))).toHaveLength(3);
+      expect(sira.some((x) => x.startsWith('Biten'))).toBe(false);
+      if (state !== 'setup') expect(sira.indexOf('olc')).toBeGreaterThanOrEqual(0);
+      expect(sira.indexOf('olc')).toBeLessThan(sira.indexOf('Malzeme geldi [Teslim al]'));
+    });
+    it('biten parça hedef dolunca Bitir\'den sonra, iş bitince sıradaki işten önce gönderilir', () => {
+      expect(l({ good: 6 }, { malzemeIsleri: [GONDER] })).toEqual(['surer']);
+      expect(l({ good: 20 }, { malzemeIsleri: [ISTE, GONDER], hedefDolu: true })).toEqual(['Malzeme eksik [İste (2)]', 'hedef', 'Biten parçayı gönder [Gönder]']);
+      expect(l({ state: 'done', good: 20 }, { malzemeIsleri: [AL, GONDER] })).toEqual(['Biten parçayı gönder [Gönder]', 'bitti']);
+      expect(l({ state: 'done', good: 20 }, { malzemeIsleri: [] })).toEqual(['bitti']);
+    });
+    it('okunmadıysa söylenmez; yetki yoksa cümle düğmesiz kalır', () => {
+      expect(l({}, { malzemeIsleri: null })).toEqual(['surer']);
+      const g = simdiGorevleri(is({ state: 'queued' }), takvim(), null, undefined, 0, { malzeme: { metin: 'x' }, malzemeIsleri: null, malzemeYetkisi: false })[0]!;
+      expect([g.d, g.act, g.btn]).toEqual(['x', undefined, undefined]);
+    });
   });
   it('bekleyiş yapılacak işi örtmez', () => {
     const o = is({ pendingReq: 'r1', pendingItems: [1], pendingAt: 0 } as never);

@@ -118,13 +118,20 @@ export function isimKur(v: IsimVerisi): IsimGorunumu {
   };
 }
 
-// Terminalin "Şimdi" satırına verilen tek malzeme işi. Okunamadıysa ayrı hâldir; "eksik yok" sayılmaz.
-export type SiradakiMalzeme = { hal: 'bekliyor' } | { hal: 'okunamadi' } | { hal: 'yetki-yok' } | { hal: 'yok' } | { hal: 'is'; eylem: 'al' | 'cek' | 'iste' | 'gonder'; parca: Parca };
-const SIRA = ['al', 'cek', 'iste', 'gonder'] as const;
-export function siradakiMalzeme(g: Pick<IsimGorunumu, 'girdiler' | 'girdisiz' | 'gonder'>): SiradakiMalzeme {
-  const l = [...g.girdiler.flatMap((x) => x.parcalar), ...g.girdisiz, ...g.gonder];
-  for (const eylem of SIRA) { const parca = l.find((p) => p.eylem === eylem); if (parca) return { hal: 'is', eylem, parca }; }
-  return { hal: 'yok' };
+// Seçili işin bekleyen malzeme işleri, eylem başına bir satır; hangisinin görev olduğuna terminal karar verir. Aynı eylemin satırları tek kutuda
+// sorulur. Önceki istasyondaki ve eksik malzeme yalnız eldeki kalan işe yetmiyorsa iştir.
+export type MalzemeEylemi = 'al' | 'cek' | 'iste' | 'gonder';
+export interface MalzemeIsi { eylem: MalzemeEylemi; parcalar: Parca[] }
+// Yeri seçilecek (son adım) parça toplu gönderilmez; kendi satırından gider.
+export const topluya = (p: Parca): boolean => p.eylem !== 'gonder' || (p.kaynak.tur === 'sepet' && p.kaynak.x.sonraki !== null);
+export function malzemeIsleri(g: Pick<IsimGorunumu, 'girdiler' | 'girdisiz' | 'gonder'>): MalzemeIsi[] {
+  const l = [...g.girdiler.flatMap((x) => x.parcalar.filter((p) => p.eylem !== 'cek' || !malzemeYetiyor(x.m))), ...g.girdisiz, ...g.gonder];
+  return (['al', 'cek', 'iste', 'gonder'] as const).flatMap((eylem) => {
+    const benim = l.filter((p) => p.eylem === eylem);
+    const birlikte = benim.filter(topluya);
+    const parcalar = birlikte.length > 0 ? birlikte : benim.slice(0, 1);
+    return parcalar.length === 0 ? [] : [{ eylem, parcalar }];
+  });
 }
 
 // Okutulan etiketin gösterdiği satırlar: malzeme (partisi yazıyorsa o parti) ya da teslimin kendisi.

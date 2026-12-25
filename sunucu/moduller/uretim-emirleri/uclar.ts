@@ -1,7 +1,8 @@
+import { yetkiYok } from '#cekirdek/hata.ts';
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import {
-  ADIMLI_OKUMA_ISLEMLERI, adimCevabi, bitisiGeriAlCevabi, girenSiniriCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirCevabi,
+  ADIMLI_OKUMA_ISLEMLERI, EMRIN_HATALILARI_OKUMA, HATALI_OKUMA_ISLEMLERI, adimCevabi, bitisiGeriAlCevabi, girenSiniriCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirCevabi,
   emirParametresi, izlemeListeCevabi, bitenEmirlerCevabi, bitenEmirlerSorgusu, adimliBitenlerCevabi, adimliBitenlerSorgusu,
   emirlerSorgusu, emirTopluGuncelleCevabi, emirTopluGuncelleGovdesi,
   adimKaynagiGovdesi, adimAdaylariGovdesi, isEmriDuzenleGovdesi, emirDuzenleGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, fasonFirmalariSorgusu, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, kismiFasonGovdesi, kismiFasonCevabi, fasonGidisDuzeltCevabi, fasonGidisDuzeltGovdesi, fasonGidisDuzeltParametresi, siradakiFasonCevabi,
@@ -1478,10 +1479,13 @@ const hataliUclari = [
   uc({
     yontem: 'GET',
     yol: '/hatali-parcalar',
-    yetki: { biri: [...ADIMLI_OKUMA_ISLEMLERI, 'kalite-merkezi.oku'] },
+    yetki: { biri: EMRIN_HATALILARI_OKUMA },
     sorgu: hataliListeSorgusu,
     cevap: hataliListeCevabi,
-    isle: async ({ db, sorgu }) => ({ kayitlar: await hataliKayitlari(db, { acik: sorgu.acik === '1', emirId: sorgu.emirId ?? null }) }),
+    isle: async ({ db, kullanici, sorgu }) => {
+      if (sorgu.emirId === undefined && !HATALI_OKUMA_ISLEMLERI.some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
+      return { kayitlar: await hataliKayitlari(db, { acik: sorgu.acik === '1', emirId: sorgu.emirId ?? null }) };
+    },
   }),
   uc({
     yontem: 'POST',
