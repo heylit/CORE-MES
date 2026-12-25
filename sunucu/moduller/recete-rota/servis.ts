@@ -656,6 +656,7 @@ export async function adimStatusu(db: Db, g: { malzemeNo: number; opNo: number; 
 // 4481: emirli çözümde emrin OP numarası emrin revizyonundaki rota numarasına çevrilir (emirAdiminiRotayaCevir); statü, çıktı kartı, önceki
 // adım ve fason bu tek çeviriden geçer. Yalnız kökte ve tek katmanlı emirde: çok katmanlı emrin alt düğümünde stok rotadaki numarayı (kaynak OP)
 // verir. Emir yoksa, rotasızsa ya da adım emirde yoksa null: numara olduğu gibi okunur.
+// 5103: rotada olmayan adımdan (rework, tekrar) bölünen partide önceki rota adımı üst emirdedir; adım orada aynı numarayla aranır.
 async function emirAdimiRotada(
   db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null | undefined }, revizyon: number | null,
 ): Promise<EmirAdimiRotada | null> {
@@ -663,7 +664,11 @@ async function emirAdimiRotada(
   const emir = await emirOzeti(db, g.uretimEmriId);
   if (emir === null || emir.malzemeNo !== g.malzemeNo) return null;
   const rota = [...(await rotadakiAdimlar(db, revizyon))].map(([opNo, operasyonId]) => ({ opNo, operasyonId }));
-  return emirAdiminiRotayaCevir(await emirdekiAdimlar(db, emir.id), rota, g.opNo);
+  let sonuc = emirAdiminiRotayaCevir(await emirdekiAdimlar(db, emir.id), rota, g.opNo);
+  for (let ust = await emirOzeti(db, emir.ustEmirId); sonuc?.tur === 'onceki' && sonuc.opNo === null && ust !== null; ust = await emirOzeti(db, ust.ustEmirId)) {
+    sonuc = emirAdiminiRotayaCevir(await emirdekiAdimlar(db, ust.id), rota, g.opNo) ?? sonuc;
+  }
+  return sonuc;
 }
 
 // 4481: emrin adımının rotadaki numarası (numune planı gibi rota numarasıyla yazan okuyucular için); çeviri sayımla aynıdır. Rotada olmayan
