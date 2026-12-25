@@ -289,6 +289,37 @@ describe('5131, 5132: fark rozetleri, termin ve puan açılımı', () => {
     expect(metin(k.querySelector('.sa-oi-puan-baslik'))).toMatch(/Ağırlık: .+; verisi olmayan/);
   });
 
+  it('kalemin son alışı ve seçilen fiyatın ona göre değişimi; başka alışı yoksa satır yok', () => {
+    const r = talep({ items: [{ ...KALEMLER[0]!, materialId: 'm1' }, KALEMLER[1]!] });
+    kur(r);
+    S.materials = { m1: { id: 'm1', name: 'Deneme rulman', aliases: [] } as never };
+    const eski = talep({ id: 'b', no: 'T-b', status: 'received', items: [{ ...KALEMLER[0]!, id: 'e1', materialId: 'm1' }],
+      quotes: [{ ...teklif('eq', 'f2', { e1: 80 }), date: '2026-08-01' }],
+      award: { mode: 'single', quoteId: 'eq', reason: '', by: '', decidedAt: '2026-08-02', approvals: [{ id: 'o9', at: 1, by: '9', name: 'Deneme', decision: 'approved', note: '' }] } });
+    S.requests = { a: r, b: eski };
+    bump();
+    const k = document.createElement('div');
+    k.innerHTML = viewApproval(r);
+    const son = [...k.querySelectorAll('.sa-oi-son-alis')];
+    expect(son).toHaveLength(1);
+    expect(son[0]!.closest('tr')!.dataset['kalem']).toBe('k1');
+    expect(metin(son[0])).toMatch(/^son alış 80,00 ₺ \+6,3%$/);
+  });
+
+  it('termini girilmemiş teklifte gün, tarih ve rozet uydurulmaz', () => {
+    const k = kur(talep({ quotes: [Q1, { ...Q2, leadDays: null }], award: karar('q1'), needDate: '2026-12-27' }));
+    expect(metin(hucre(k, 'Termin', 1))).toBe('–');
+    expect(metin(hucre(k, 'Teslim tarihi', 1))).toBe('–');
+  });
+
+  it('rozet ekranda yazan yuvarlanmış sayıların farkıdır', () => {
+    // Ham fark 1,2; ekranda 101 ve 99 yazar.
+    const tek = (id: string, f: string, b: number) => ({ ...teklif(id, f, { k1: b }), payDays: 0 });
+    const k = kur(talep({ items: [{ ...KALEMLER[0]!, qty: 1 }], quotes: [tek('q1', 'f1', 100.6), tek('q2', 'f2', 99.4)], award: karar('q1') }));
+    expect(metin(hucre(k, 'Teklif toplamı', 0))).toBe('101 ₺');
+    expect(metin(hucre(k, 'Teklif toplamı', 1))).toMatch(/^99 ₺ 2 ₺/);
+  });
+
   it('bölünmüş kararda fark yalnız kalem satırında, o kalemde seçilen teklife göre', () => {
     const k = kur(talep({ award: { mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' }, reason: '', by: '', decidedAt: '2026-09-02', approvals: [] } }));
     expect(k.querySelectorAll('tfoot .sa-oi-fark, tfoot .sa-oi-fark-ayni')).toHaveLength(0);

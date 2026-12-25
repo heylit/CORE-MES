@@ -10,7 +10,7 @@ import { simge } from "./onay-karsilastirma.ts";
 import { kararVeren } from "./onaylayan.ts";
 import { nameOf } from "./store.ts";
 import {
-  AVANS_FARKI, GARANTI_FARKI, ORAN_FARKI, PUAN_FARKI, SURE_FARKI, VADE_FARKI, agirlikAdi, farkRozeti, gecikme, istenenFarki, oneriDurumu, puanSatirlari,
+  AVANS_FARKI, GARANTI_FARKI, ORAN_FARKI, PUAN_FARKI, SURE_FARKI, VADE_FARKI, agirlikAdi, farkRozeti, gecikme, istenenFarki, oneriDurumu, puanKuraliNotu, puanSatirlari,
   teslimGunu, teslimHucresi, tutarFarki, veriEksik, type FarkOlcusu,
 } from "./onay-farki.ts";
 import { BASKA_ONAY_BEKLENIYOR } from "./karar-onayi.ts";
@@ -99,7 +99,7 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
     alt('Net bugünkü maliyet<div class="xs muted">vade etkisi düşülmüş; puan buna bakar</div>', (x) => adet(x, () => `${tl(x.c.pvTRY)}${toplamFarki(x, (y) => y.c.pvTRY)}`)),
     dovizVar ? alt("Kur", kurHucresi) : "",
     alt("Ödeme", (x) => `${esc(payText(x.q))}${fark(x, tekTeklif, (y) => parseNum(y.q.payDays) ?? 0, VADE_FARKI)}${(parseNum(x.q.advancePct) ?? 0) === (parseNum(tekTeklif?.q.advancePct) ?? 0) ? "" : fark(x, tekTeklif, (y) => parseNum(y.q.advancePct) ?? 0, AVANS_FARKI)}`),
-    alt("Termin", (x) => { const g = parseNum(x.q.leadDays); return `${g ?? "–"} gün${fark(x, tekTeklif, (y) => parseNum(y.q.leadDays), SURE_FARKI)}`; }),
+    alt("Termin", (x) => { const g = parseNum(x.q.leadDays); return `${g === null ? "–" : `${g} gün`}${fark(x, tekTeklif, (y) => parseNum(y.q.leadDays), SURE_FARKI)}`; }),
     alt(`Teslim tarihi<div class="xs muted">${r.needDate ? `istenen ${fmtDate(r.needDate)}` : "istenen termin yok"}</div>`, (x) => `${teslimHucresi(r, x)}${istenenFarki(r, x)}`, "sa-oi-teslim"),
     sutunlar.some((x) => x.q.deliveryTerm) ? alt("Teslim şekli", (x) => esc(x.q.deliveryTerm || "–")) : "",
     sutunlar.some((x) => garanti(x) !== null) ? alt("Garanti", (x) => `${garanti(x) === null ? "–" : `${garanti(x)} ay`}${fark(x, tekTeklif, (y) => garanti(y) ?? 0, GARANTI_FARKI)}`) : "",
@@ -112,10 +112,11 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
   ].join("");
   const onerilenRozeti = (x: EvalRow) => (oneri?.tur === "secilmedi" && x === ev.ranking[0] ? `<div class="xs sa-oi-uyari">${simge("flag")} önerilen</div>` : "");
   const farkNotu = sutunlar.filter((x) => ev.elig.includes(x)).length < 2 ? "" : `<p class="small sa-oi-fark-notu">${tekTeklif ? `Rozetler <b>seçilen teklife</b> (${esc(supName(tekTeklif.q))}) göre farktır` : "Karar bölünmüş; kalem satırındaki rozet o kalemde <b>seçilen teklife</b> göre farktır"}: <span class="flag good">yeşil</span> seçilenden iyi, <span class="flag bad">kırmızı</span> seçilenden kötü.</p>`;
-  const karsTablo = `${farkNotu}${sutunlar.length > 1 ? `<p class="xs muted sa-oi-tel">${sutunlar.length} firma yan yana; tablo yana kayar.</p>` : ""}<div class="tw sa-oi-kars-kap"><table class="sa-oi-kars"><thead><tr><th scope="col" class="sa-oi-kalem">Kalem</th><th scope="col" class="r sa-oi-miktar">Miktar</th>${sutunlar.map((x) => `<th scope="col" class="r sa-oi-firma"><span class="sa-oi-firma-ad" title="${esc(supName(x.q))}">${esc(supName(x.q))}</span>${kararSutunu(x) ? `<div class="xs sa-oi-iyi">${simge("check")} kararda ${(r.items ?? []).filter((it) => kalemTeklifi(r, ev, it)?.q.id === x.q.id).length} kalem</div>` : ev.elig.includes(x) ? "" : '<div class="xs muted">değerlendirme dışı</div>'}${onerilenRozeti(x)}</th>`).join("")}</tr></thead>
+  const karsTablo = `${farkNotu}${sutunlar.length > 2 ? `<p class="xs muted sa-oi-tel">${sutunlar.length} firma yan yana; tablo yana kayar.</p>` : ""}<div class="tw sa-oi-kars-kap"><table class="sa-oi-kars"><thead><tr><th scope="col" class="sa-oi-kalem">Kalem</th><th scope="col" class="r sa-oi-miktar">Miktar</th>${sutunlar.map((x) => `<th scope="col" class="r sa-oi-firma"><span class="sa-oi-firma-ad" title="${esc(supName(x.q))}">${esc(supName(x.q))}</span>${kararSutunu(x) ? `<div class="xs sa-oi-iyi">${simge("check")} kararda ${(r.items ?? []).filter((it) => kalemTeklifi(r, ev, it)?.q.id === x.q.id).length} kalem</div>` : ev.elig.includes(x) ? "" : '<div class="xs muted">değerlendirme dışı</div>'}${onerilenRozeti(x)}</th>`).join("")}</tr></thead>
     <tbody>${kars}</tbody>
     <tfoot>${satirlar}</tfoot></table></div>
-    <p class="xs muted">Hücrede birim fiyat ve altında kalem tutarı; KDV hariç TL. Teklif toplamı tedarikçinin bütün kalemleri aldığındaki tutardır (nakliye, masraf dahil); bu kararın tutarı "Bu karar" satırındadır.</p>`;
+    <p class="xs muted">Hücrede birim fiyat ve altında kalem tutarı; KDV hariç TL. Teklif toplamı tedarikçinin bütün kalemleri aldığındaki tutardır (nakliye, masraf dahil); bu kararın tutarı "Bu karar" satırındadır. Puanlar yuvarlanarak yazılır.</p>
+    <p class="xs muted sa-oi-tel">Net bugünkü maliyetten vade etkisi düşülmüştür; puan buna bakar. ${puanKuraliNotu(r, ev)}.</p>`;
   const karar = g.bekliyor ? `<div class="sa-oi-karar">
       <label class="f sa-oi-not"><span>Not <small>ret için zorunlu</small></span><input type="text" id="ap-note" placeholder="Örn. vade kısa" data-onay-eylemi="reddet"></label>
       ${g.baskaOnayBekler ? `<p class="small muted" role="status">${esc(BASKA_ONAY_BEKLENIYOR)}</p>` : `<div class="row sa-oy-dugmeler" data-sa-y="14"><button class="btn good" id="ap-onayla" data-act="approve" data-onay-eylemi="onayla">${simge("check")} Onayla</button><button class="btn bad" data-act="reject">Reddet</button><button class="btn" data-act="oneri-penceresi">${simge("route")} Öneriyle geri gönder</button></div>`}
