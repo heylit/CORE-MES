@@ -127,6 +127,8 @@ test.describe('işin malzemesi', () => {
       await ac('/uretim-terminali');
       const dugmeler = page.locator('.tc-ay1-f-sag .tc-orblar .tc-orb');
       await expect(dugmeler).toHaveCount(3, { timeout: 20_000 });
+      // Çalışma hâli ayrı okunur; gelene kadar "İşi Başlat" durur ve ölçü ona ait olur.
+      await expect(dugmeler.first()).toContainText('Durdur');
       const olc = () => dugmeler.evaluateAll((l) => {
         const k = l.map((e) => {
           const [d, s, y, i] = [e, e.querySelector('.tc-orb-yuz .tc-simge')!, e.querySelector('.tc-orb-etiket')!, e.querySelector('.tc-orb-ipucu')!].map((x) => x.getBoundingClientRect());
