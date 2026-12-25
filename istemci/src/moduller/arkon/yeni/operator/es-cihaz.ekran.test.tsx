@@ -441,6 +441,7 @@ const bitir = async () => {
 };
 // 4808: iş bitince o emrin bu istasyona yoldaki, alınmamış teslimi bitiş özetinde de görünür ve oradan alınır.
 describe('4808 biten işin alınmamış teslimi', () => {
+  const paketOkuma = (i: { yol: string; yontem: string }) => i.yontem === 'GET' && /^\/arkon\/belgeler\/pkgs(\?|$)/.test(i.yol);
   const ozetKutusu = async () => within((await screen.findByText('İş emri tamamlandı', undefined, ARA)).closest('[role="dialog"]') as HTMLElement);
   const calisan = (h: ReturnType<typeof kur>['h'], good: number) => {
     h.yolda = [YOLDAKI];
@@ -460,7 +461,7 @@ describe('4808 biten işin alınmamış teslimi', () => {
     expect(ozet.getByRole('region', { name: 'Çıkan sepet' })).toBeTruthy();
   }, 40000);
 
-  it('eksik bitirmede Devam et ile birlikte durur; terminal arkada öteki işe geçince de biten emrin teslimidir', async () => {
+  it('eksik bitirmede Devam et ile birlikte durur; sunucu biten işi listeden düşürünce ekran o işte, teslim o emirde kalır', async () => {
     const { h, istekler } = kur();
     calisan(h, 10);
     h.sonraki = true;
@@ -475,7 +476,11 @@ describe('4808 biten işin alınmamış teslimi', () => {
     h.kalkti = true;
     h.surum++;
     h.iletiler.push({ type: '$db', store: 'pkgs', id: ID });
-    await waitFor(() => { expect(screen.queryByRole('heading', { name: /UE-DENEME-73/ })).toBeTruthy(); }, ARA);
+    const once = istekler.filter(paketOkuma).length;
+    await waitFor(() => { expect(istekler.filter(paketOkuma).length).toBeGreaterThan(once); }, ARA);
+    await bekle(1000);
+    expect(screen.queryByRole('heading', { name: /UE-DENEME-72/ })).not.toBeNull();
+    expect(screen.queryByRole('heading', { name: /UE-DENEME-73/ })).toBeNull();
     expect(ozet.getByRole('region', { name: 'Alınmamış teslim' }).textContent).toContain('TS-000071');
   }, 40000);
 });
