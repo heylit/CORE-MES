@@ -235,11 +235,11 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, servis.kaydet(db, parametre.tarih, govde, kaynak)),
     }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/onayla', yetki: 'sevkiyat.onayla', tekrarKorumali: true, parametre: tarihParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/onayla', yetki: 'sevkiyat.onayla', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: tarihParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, servis.onayla(db, parametre.tarih, govde.surum, kaynak, kullanici.id)),
     }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/onayi-kaldir', yetki: 'sevkiyat.onayla', tekrarKorumali: true, parametre: tarihParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
+      yontem: 'POST', yol: '/sevkiyat/planlar/:tarih/onayi-kaldir', yetki: 'sevkiyat.onayla', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: tarihParametresi, govde: onayGovdesi, cevap: gunPlaniCevabi,
       isle: ({ db, parametre, govde, kullanici }) => plan(kullanici, servis.onayiKaldir(db, parametre.tarih, govde.surum, kaynak, kullanici.id)),
     }),
 
