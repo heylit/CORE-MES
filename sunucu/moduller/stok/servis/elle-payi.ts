@@ -118,11 +118,15 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
   const adetler = await aralikAdetleri(db, 'is_emri', [...bilgiler.keys()], '-infinity', 'infinity');
   const kararlar = [...(await adimKararSayaclari(db, birim)).values()].flat();
   const sayilan: ElleZinciri['sayilan'] = new Map();
+  const anaAdimlar = [...bilgiler.values()].filter((b) => b.uretimEmriId === birim[0] && !b.zincirDisi && b.yerineOpNo === null).sort((a, b) => a.opNo - b.opNo);
   for (const [id, bilgi] of bilgiler) {
     // Katılmış kolun kalite ve rework adımı birimin adımı değildir (op numarası çakışabilir); hurdası parçanın geldiği hâldendir: sonraki adımın.
+    // Hepsi hurda olan kolda sonraki adım kalmaz: ana işin, parçanın geçtiklerinden sonraki ilk adımınındır (5090).
     const yabanci = bilgi.zincirDisi && bilgi.uretimEmriId !== birim[0];
-    const opNo = !yabanci ? (bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo : bilgi.emirAdimlari.slice(bilgi.emirAdimlari.findIndex((a) => a.opNo === bilgi.opNo) + 1)
-      .find((a) => ![...bilgiler.values()].some((b) => b.uretimEmriId === bilgi.uretimEmriId && b.opNo === a.opNo && b.zincirDisi))?.opNo ?? bilgi.opNo;
+    const sonraki = !yabanci ? undefined : bilgi.emirAdimlari.slice(bilgi.emirAdimlari.findIndex((a) => a.opNo === bilgi.opNo) + 1)
+      .find((a) => ![...bilgiler.values()].some((b) => b.uretimEmriId === bilgi.uretimEmriId && b.opNo === a.opNo && b.zincirDisi))
+      ?? anaAdimlar.find((b) => !bilgi.oncekiOpNolari.includes(b.opNo));
+    const opNo = yabanci ? sonraki?.opNo ?? bilgi.opNo : (bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo;
     const k = kararlar.find((x) => x.isEmriId === id);
     const a = adetler.get(id);
     const saglam = BigInt((a?.saglam ?? 0) + (k?.kararBekliyor ?? 0) + (k?.red ?? 0)) * 1000n;
