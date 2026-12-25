@@ -3,7 +3,7 @@ import { adimKararSayaclari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, e
 import { binde, birikimliMiktar, havuzAkisi, havuzGeriPayi, havuzPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { birimi, elleSarfi, firesizIhtiyac } from './elle-payi.ts';
-import { acikRezerveler, type AdimBilgisi, adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu } from './uretim.ts';
+import { acikRezerveler, type AdimBilgisi, adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu, reworktekiParcaninAdimi } from './uretim.ts';
 
 // 5029: zincir hesabının (elle-payi.ts, yalnız doğrusal rotanın taşınanı) dışında kalan sayımda elle verilenin mahsubu: dallı rota ve taşınan
 // olmayan girdi. Kural aynıdır (havuzPayi): sayım önce gerçek stoktan, sonra elle verilenden, biterse yine stoktan karşılanır. Fark yalnız
@@ -57,7 +57,8 @@ async function havuzlariCikar(db: Db, uretimEmriId: number, urunNo: number, bu: 
       h.besleyen = plan.cevirme.kaynakStatuId;
     }
     if (hurda <= 0n) continue;
-    for (const p of (await adimaGelenParcalar(db, urunNo, bilgi, bilgi.uretimEmriId, await statusu(bilgi))).parcalar) {
+    const hurdanin = await reworktekiParcaninAdimi(db, id, bilgi);
+    for (const p of (await adimaGelenParcalar(db, urunNo, hurdanin, hurdanin.uretimEmriId, await statusu(hurdanin))).parcalar) {
       havuz(p.malzemeId, p.statuler[0] ?? null).cikan += birikimliMiktar(hurda, 0n, p.miktar, p.bolen, p.oran);
     }
   }
