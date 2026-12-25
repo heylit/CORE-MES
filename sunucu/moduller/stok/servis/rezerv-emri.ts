@@ -173,11 +173,24 @@ function kollariniPaylastir(
   const uretilen = (x: PaySatiri, e: number): bigint => art(dolu.reduce((t, y) => (y.konumId === x.konumId ? t + duran(y, e) : t), 0n) - art(netler(x, e).gelen));
   const artan = (e: number): bigint => dolu.reduce((t, x) => t + duran(x, e), 0n) - art(talepler.find((r) => r.uretimEmriId === e)?.miktar ?? 0n);
   // 5082: fazla sayımın eksisi, aynı işin öteki emirlerine ayrılmış ve hâlâ üstün adıyla duran parçadan karşılanmaz.
-  // Ayrılan, işin parçasından fazlaysa (müdür başka işin bıraktığını verdi) fazlası işin dışında kalan parçadan gelir.
   const karsilanan = new Map<number, bigint>();
-  const disarida = art(dolu.reduce((t, x) => t + binde(x.miktar) - aile.uyeler.reduce((n, e) => n + art(netler(x, e).net), 0n), 0n)
+  // Ayrılan, işin parçasından fazlaysa (müdür başka işin bıraktığını verdi) fazlası işin dışında kalan parçadan gelir. Boş parça, bölünmüş işlere bir
+  // kez paylaştırılır; ikisine birden sayılsa birinin kolu kardeşinin parçasını alırdı.
+  const koku = (e: number): number => ustleri(e).at(-1) ?? e;
+  const isinParcasi = new Map<number, bigint>();
+  for (const e of aile.uyeler) isinParcasi.set(koku(e), (isinParcasi.get(koku(e)) ?? 0n) + dolu.reduce((t, x) => t + art(netler(x, e).net), 0n));
+  const isinTalebi = new Map<number, bigint>();
+  for (const r of talepler) if (aile.uyeler.includes(r.uretimEmriId)) isinTalebi.set(koku(r.uretimEmriId), (isinTalebi.get(koku(r.uretimEmriId)) ?? 0n) + art(r.miktar) + r.eksi);
+  let bos = art(dolu.reduce((t, x) => t + binde(x.miktar), 0n) - [...isinParcasi.values()].reduce((t, m) => t + m, 0n)
     - talepler.reduce((t, r) => (aile.uyeler.includes(r.uretimEmriId) ? t : t + art(r.miktar) + r.eksi), 0n));
-  const kollarinAyrilani = (ust: number, haric: number): bigint => art(talepler.reduce((t, r) => (r.uretimEmriId !== haric && ustleri(r.uretimEmriId).includes(ust) ? t + art(-artan(r.uretimEmriId) - (karsilanan.get(r.uretimEmriId) ?? 0n)) : t), 0n) - disarida);
+  const disarida = new Map<number, bigint>();
+  for (const [kok, talep] of isinTalebi) {
+    const al = kucuk(bos, art(talep - (isinParcasi.get(kok) ?? 0n)));
+    disarida.set(kok, al);
+    bos -= al;
+  }
+  const kollarinAyrilani = (ust: number, haric: number): bigint => art(talepler.reduce((t, r) => (r.uretimEmriId !== haric && ustleri(r.uretimEmriId).includes(ust) ? t + art(-artan(r.uretimEmriId) - (karsilanan.get(r.uretimEmriId) ?? 0n)) : t), 0n)
+    - (disarida.get(koku(ust)) ?? 0n));
   for (const r of talepler) if (aile.uyeler.includes(r.uretimEmriId) && ustleri(r.uretimEmriId).length === 0) r.eksi = kucuk(r.eksi, art(artan(r.uretimEmriId) - kollarinAyrilani(r.uretimEmriId, r.uretimEmriId)));
   // Üst kolundan önce: üstün eksisi kendi parçasından ayrıldıktan sonra artan kola kalır.
   for (const r of [...talepler].sort((a, b) => ustleri(a.uretimEmriId).length - ustleri(b.uretimEmriId).length || a.uretimEmriId - b.uretimEmriId)) {
@@ -374,7 +387,6 @@ export async function emrinSatirPayi(db: Db, malzemeId: number, statuId: number,
   const { pay } = await emrinStatuPayi(db, malzemeId, statuId, uretimEmriId);
   return pay < burada ? pay : burada;
 }
-
 // 5051: emirsiz partinin statülü serbest satırından yer değiştiren gönderimde iş, orada başka işe ayrılmış parçayı alamaz. Ayrılan malzemenin
 // toplamında sayılır; işin parçası başka yerdeyken buradaki parça da onunmuş gibi geçerdi. Sınır ailenin (iş, üstü ve kolları) payı ile sahipsiz
 // kalan, ya da ailenin buradaki kendi neti: iş yazılmadan taşınan parçadan sonra kalanın kimin olduğu bilinmez, pay sıradaki işe yazılır.
