@@ -27,7 +27,7 @@ import { kmNumuneDegisimiGecerli, kmNumuneDegisimiGerekli } from './km-numune-ce
 import { paketinNumunePlani } from '#paylasilan/km-operasyon.ts';
 import { etkinAqlKurallari, isEmriIlkParcaPlanlari, studyoParcasi, taslakResimleri } from '../kalite-merkezi/disari.ts';
 import { kmPlaniBagli, kmTaslakDoldur, sablonPlaniniAyikla } from './km-plan-ceviri.ts';
-import { adimIlkParcaKararlari, ilkParcaKararlari, lotKarariYaz, muayenePlaniOner, emirNumuneleri, numuneIste, numuneKarariVer, numuneOku, olcumYaz } from '../kalite-merkezi/disari.ts';
+import { adimIlkParcaKararlari, ilkParcaKararlari, lotKarariYaz, muayenePlaniOner, topluMuayeneOkumasi, emirNumuneleri, numuneIste, numuneKarariVer, numuneOku, olcumYaz } from '../kalite-merkezi/disari.ts';
 import type { KmOlcumKaynagi, KmOlcumVerisi } from '../kalite-merkezi/disari.ts';
 import {
   ekipler, ekiplerinUyeleri, eskiKoddanKimlikCoz, isMerkezleri, istasyonGetir, istasyonKisiAtamalari, istasyonYetkinlikleri, makineGetir, istasyondakiMakineler, istasyonKisileri, istasyonlar, kisininIzinliIsMerkezleri, kisilerinIzinliIsMerkezleri, aktifMakineler, calisirMakineler,
@@ -38,7 +38,7 @@ import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisilerinIslemleri, kisile
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, uretimGirdiUyarisi, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
 import { bekleyenSiralar, canliSira, canliYerlerAraligi, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
-import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonGetir, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
+import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonKunyeleri, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
 import { genelIzinTuru, izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
@@ -56,7 +56,7 @@ import {
   elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, isEmriAdayMakineleri, adimlarinCalisilanMakineleri, gondermeEtkileri, gondermeSablonlari, isEmriTalimatSayilari, yayinIcinUstEmriKilitle,
 } from '../uretim-emirleri/disari.ts';
 import type { Emir, Katilim } from '../uretim-emirleri/disari.ts';
-import { adimCalismaSahibi, operatorUyarisiAcik } from '../uretim-emirleri/disari.ts';
+import { adimCalismaSahipleri, operatorUyarisiAcik } from '../uretim-emirleri/disari.ts';
 import { adimSmartesCalismalari } from '../smartes/disari.ts';
 import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../vardiya/disari.ts';
 import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
@@ -311,7 +311,7 @@ async function tmiTaslaklari(db: Db, kayitli: readonly KayitliPaket[], acik?: re
 }
 
 // İş emirleri tek okumadır; istasyon makine kaynağından (aktif makineler tek okuma), kişi kaynağında, kaynaksızda ve bulunamayan makinede iş emrinin
-// kendisinden okunur. Revizyon harfi revizyon başına, talimat yalnız kayıtsız ve şablonsuz pakette (malzeme, operasyon) başına bir kez okunur. Plan
+// kendisinden okunur. Revizyon harfleri tek okumadır, talimat yalnız kayıtsız ve şablonsuz pakette (malzeme, operasyon) başına bir kez okunur. Plan
 // durumu bütün açık rotalı iş emirleri için tek okumadır (tek paket okumasında da): sıra kaynaktaki öteki işlere göredir. Kart #1257: rotasız emrin
 // adımları da pakettir (plan durumu yok); istasyonu bilinmeyen iş emri istasyonsuz paket olur, Hazırlık nedenini gösterir ve yayınlanamaz.
 async function isEmriTaslaklari(
@@ -349,7 +349,7 @@ async function isEmriTaslaklari(
   const anahtarlar = await rotaAnahtarlari(db, isEmirleri);
   const anahtar = (ie: { id: number; malzemeNo: number; opNo: number; kaynakRotaRevizyonId?: number | null }) => anahtarlar.get(ie.id) ?? rotaAnahtari(ie, undefined, new Map());
   const rotaEksik = await girdisiEksikRevizyonlar(db, [...anahtarlar.values()].flatMap((a) => (a.revizyonId === null ? [] : [a.revizyonId])));
-  const revizyonlar = new Map<number, string | null>();
+  const rotaHarfleri = new Map((await revizyonKunyeleri(db, [...new Set([...anahtarlar.values()].flatMap((a) => (a.revizyonId === null ? [] : [a.revizyonId])))])).revizyonlar.map((r) => [r.id, r.harf]));
   // 3755: paketin "Rev"i emrin parça revizyonudur (rota harfi ayrı, rotaRev). Çok katmanlı emrin alt parça düğümünde emrin revizyonu o parçanın
   // değildir: orada boş kalır ("—").
   const parcaRevizyonlari = await emirlerinBaskiRevizyonlari(db, [...new Set(isEmirleri.map((ie) => ie.uretimEmriId))]);
@@ -382,8 +382,7 @@ async function isEmriTaslaklari(
     if (emir === undefined || istasyon === undefined) continue;
     const revizyonId = ie.kaynakRotaRevizyonId;
     const rota = anahtar(ie);
-    if (rota.revizyonId !== null && !revizyonlar.has(rota.revizyonId)) revizyonlar.set(rota.revizyonId, (await revizyonGetir(db, rota.revizyonId))?.harf ?? null);
-    const revizyon = rota.revizyonId === null ? null : revizyonlar.get(rota.revizyonId) ?? null;
+    const revizyon = rota.revizyonId === null ? null : rotaHarfleri.get(rota.revizyonId) ?? null;
     const kayitsiz = !kayitliKimlik.has(isEmriPaketKimligi(ie.id));
     const sablon = kayitsiz ? sablonPaket(govdeler, rota.malzemeNo, rota.opNo, revizyon) : null;
     const talimatAnahtari = `${rota.malzemeNo}:${rota.opNo}`;
@@ -457,10 +456,11 @@ async function isEmriTaslaklari(
   })));
   const aqlKuraliBul = (g: IsEmriPaketGirdisi) => etkinKurallar.get(String(g.isEmri.id))?.ayar ?? null;
   const aqlAnahtari = (g: IsEmriPaketGirdisi) => `${g.emir.parcaNo}\n${JSON.stringify(aqlKuraliBul(g))}\n${String(g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet)}`;
+  const muayeneOkumasi = topluMuayeneOkumasi(db);
   for (const g of kaliteGirdileri) {
     const N = g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet;
     const anahtar = aqlAnahtari(g);
-    if (!aqlPlanlari.has(anahtar)) aqlPlanlari.set(anahtar, tmiAqlPlani(await muayenePlaniOner(db, { parcaNo: g.emir.parcaNo, N, ayar: null, aqlKurali: aqlKuraliBul(g) })));
+    if (!aqlPlanlari.has(anahtar)) aqlPlanlari.set(anahtar, tmiAqlPlani(await muayenePlaniOner(db, { parcaNo: g.emir.parcaNo, N, ayar: null, aqlKurali: aqlKuraliBul(g) }, muayeneOkumasi)));
   }
   const acikAdimi = (ie: { id: number; uretimEmriId: number }) => emirler.get(ie.uretimEmriId)?.acikAdimlar?.find((a) => a.isEmriId === ie.id);
   const hatali = await hataliToplamlari(db, girdiler.flatMap((g) => (acikAdimi(g.isEmri)?.hataliAdet === undefined ? [g.isEmri.uretimEmriId] : [])));
@@ -479,7 +479,7 @@ async function isEmriTaslaklari(
     if (onceki === undefined) continue;
     const hedef = g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet, payNo = g.parca?.no ?? null;
     const N = await sunulanAdet(db, kimlik, g.isEmri.uretimEmriId, g.isEmri.id, payNo, payNo === null ? hedef : Math.max(0, hedef - await payinKolaAyrilani(db, g.isEmri.id, payNo)));
-    const plan = await muayenePlaniOner(db, { parcaNo: g.emir.parcaNo, N, ayar: null, aqlKurali: aqlKuraliBul(g), yenidenSunum: true });
+    const plan = await muayenePlaniOner(db, { parcaNo: g.emir.parcaNo, N, ayar: null, aqlKurali: aqlKuraliBul(g), yenidenSunum: true }, muayeneOkumasi);
     yenidenSunumlar.set(kimlik, { onceki, N, aql: tmiAqlPlani(plan) });
   }
   const bitisiYazilmamis = await sorgular.bitisiYazilmamisPaketler(db, girdiler.flatMap((g) => (acikAdimi(g.isEmri) ? [paketKimligi(g)] : [])));
@@ -506,8 +506,8 @@ async function isEmriTaslaklari(
   };
   const ikisiAdimlari = girdiler.flatMap((g) => (!g.parca && ikisiMi(g.istasyon?.id ?? null, g.makineKodu) ? [g.isEmri.id] : []));
   const smartesCalismalari = await adimSmartesCalismalari(db, ikisiAdimlari, new Date());
-  const smartesSahipli = new Set<number>();
-  for (const id of ikisiAdimlari) if ((await adimCalismaSahibi(db, id)) === 'smartes') smartesSahipli.add(id);
+  const sahipler = await adimCalismaSahipleri(db, ikisiAdimlari);
+  const smartesSahipli = new Set(ikisiAdimlari.filter((id) => sahipler.get(id) === 'smartes'));
   const smartesCalismasi = (id: number): SmartesCalismaAlani | null => {
     const c = smartesCalismalari.get(id);
     const basladi = smartesSahipli.has(id);
