@@ -2467,13 +2467,14 @@ async function adimHedefleri(db: Db, emirler: readonly number[], opNo: number): 
 }
 // Ailenin bu adıma yetecek malzemesi: bu sayım dahil çektikleri, bu hâlde başka işe ayrılmamış kalan ve önceki hâllerde ona ayrılı duran
 // (öteki partiler geride ya da firmada olabilir; fasona gidişte yuvarlanan birkaç gram da önceki hâlde kalır).
-async function aileninMalzemesi(db: Db, aile: readonly number[], k: YuvarlananKalem): Promise<bigint> {
+async function aileninMalzemesi(db: Db, aile: readonly number[], k: YuvarlananKalem): Promise<{ cekilen: bigint; toplam: bigint }> {
   const akis = await sorgular.emrinHavuzAkisi(db, aile, k.malzemeId);
   let toplam = 0n;
   for (const a of akis) {
     if (a.kaynakStatuId === k.statuId && (a.tur === 'cikis' || a.hedefStatuId === k.hedefStatuId)) toplam += binde(a.miktar);
     else if (a.tur === 'transfer' && a.kaynakStatuId === k.hedefStatuId && a.hedefStatuId === k.statuId) toplam -= binde(a.miktar);
   }
+  const cekilen = toplam;
   const haller = new Set([k.statuId]);
   for (const hal of haller) {
     let ayrili = 0n, eldeki = binde(await sorgular.statuToplami(db, k.malzemeId, hal));
@@ -2481,7 +2482,7 @@ async function aileninMalzemesi(db: Db, aile: readonly number[], k: YuvarlananKa
     toplam += hal === k.statuId || eldeki < ayrili ? eldeki : ayrili;
     for (const a of akis) if (a.tur === 'transfer' && a.hedefStatuId === hal && a.kaynakStatuId !== null && a.kaynakStatuId !== k.hedefStatuId) haller.add(a.kaynakStatuId);
   }
-  return toplam;
+  return { cekilen, toplam };
 }
 interface YuvarlananKalem { malzemeId: number; statuId: number | null; hedefStatuId: number | null; birim?: string | undefined }
 // 5072: eksik, işlerin ve hurdanın ayrı ayrı yuvarlanmasından doğuyorsa sayım durmaz, eksiye ve uyarıya da yazılmaz: olan kadar düşülür.
@@ -2500,12 +2501,15 @@ async function yuvarlamaDisi(
     const id = bu.akis === 'saglam' && y.parcaninAdimi?.uretimEmriId === y.uretimEmriId ? y.parcaninAdimi.isEmriId : y.isEmriId;
     sayilanlar.set(id, { saglam: 0n, hurda: 0n, ...sayilanlar.get(id), [bu.akis]: bu.sayilan });
   }
-  if (eksik <= bolunmePayi(birim, [...sayilanlar.values()].flatMap((s) => [s.saglam, s.hurda]))) return 0n;
+  // Pay ailenindir, her işe baştan verilmez: çekilenlerin toplamı sayılanın tek seferdeki ihtiyacından az olamaz.
+  const sayilan = [...sayilanlar.values()].flatMap((s) => [s.saglam, s.hurda]);
+  const { cekilen, toplam } = await aileninMalzemesi(db, aile, kalem);
+  if (eksik <= bolunmePayi(birim, sayilan) && cekilen >= tekSeferdekiMiktar(birim, sayilan.reduce((t, a) => t + a, 0n))) return 0n;
   // Tek seferde yuvarlanmış parça sonradan bölünen işlere paylaşılmış olabilir (fasona ayrı ayrı giden partiler): eksik ilk işin sayımında da çıkar.
   // Aile eksiğin gerçeğini burada görmezse sonraki partiler fasona gidemez: malzemesi planın tek seferdeki ihtiyacını karşılamalıdır.
   const hedefler = await adimHedefleri(db, aile, opNo);
   if (eksik > bolunmePayi(birim, hedefler)) return eksik;
-  return await aileninMalzemesi(db, aile, kalem) >= tekSeferdekiMiktar(birim, hedefler.reduce((t, a) => t + a, 0n)) ? 0n : eksik;
+  return toplam >= tekSeferdekiMiktar(birim, hedefler.reduce((t, a) => t + a, 0n)) ? 0n : eksik;
 }
 const planSayilani = (plan: UretimAdimPlani): { akis: 'saglam'; sayilan: bigint } | null =>
   (plan.sayim === undefined ? null : { akis: 'saglam', sayilan: plan.sayim.onceki + plan.sayim.adet });
