@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BildirimSaglayici } from '../arayuz/index.ts';
 import type { CalismaDosyasi } from './kurallar.ts';
 import type * as ModelModulu from './model.ts';
-import type { ModelSecenegi } from './model.ts';
+import { modelIsle, type ModelSecenegi } from './model.ts';
 import { TeknikResim, type TeknikResimKontrolu } from './TeknikResim.tsx';
 
 // 4152: Üretim Terminali 3B modelden teknik resim üretmez (modeldenResimYok); model yalnız 3B görünümde açılır. Öteki kullananlar
@@ -70,5 +70,24 @@ describe('3B modelden teknik resim (4152)', () => {
     expect(await screen.findByTestId('model-3b')).toBeTruthy();
     expect(istenen.need).toEqual(['3d']);
     expect(screen.queryByRole('button', { name: '3B modeli aç' })).toBeNull();
+  });
+
+  it('dosya açılırken ekran kapanırsa kalan iş durum yazmaz, sahipsiz hata bırakmaz (5156)', async () => {
+    let reddet: (h: Error) => void = () => {};
+    vi.mocked(modelIsle).mockImplementationOnce(() => new Promise((_coz, red) => { istenen.need.push('draw'); reddet = red; }));
+    const sahipsiz: unknown[] = [];
+    const yakala = (h: unknown) => { sahipsiz.push(h); };
+    const gunluk = vi.spyOn(console, 'error').mockImplementation(() => {});
+    process.on('unhandledRejection', yakala);
+    try {
+      const { unmount } = render(<BildirimSaglayici><TeknikResim kontrol={kontrol({})} /></BildirimSaglayici>);
+      await waitFor(() => { expect(istenen.need).toEqual(['draw']); });
+      unmount();
+      // Pencere yokken durum yazmak React'te hata verir: test ortamı ekranla birlikte kapanınca olan da budur.
+      vi.stubGlobal('window', undefined);
+      reddet(new Error('deneme: model işlenmez'));
+      await new Promise((coz) => { setTimeout(coz, 20); });
+      expect(sahipsiz).toEqual([]);
+    } finally { vi.unstubAllGlobals(); process.off('unhandledRejection', yakala); gunluk.mockRestore(); }
   });
 });

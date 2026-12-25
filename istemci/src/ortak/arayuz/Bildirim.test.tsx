@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { ETKI_OZNITELIGI } from '../veri/etki.ts';
@@ -352,5 +352,30 @@ describe('Sayfa kabuğun bildirimlerini üstlenir (4749)', () => {
     expect(satir()).toEqual(['Okutuldu']);
     act(() => { vi.advanceTimersByTime(YERINDE_BILDIRIM_SURESI_MS); });
     expect(satir()).toEqual([]);
+  });
+});
+
+describe('Kapanmış ekrandan gelen bildirim', () => {
+  // Pencere yokken durum yazmak React'te hata verir (test ortamı kapanınca olan da budur): yazılmadığı böyle ölçülür.
+  it('ekran kapandıktan sonra bildir çağrılırsa durum yazılmaz, zamanlayıcı açılmaz', () => {
+    vi.useFakeTimers();
+    let bildir: ReturnType<typeof useBildirim>['bildir'] | undefined;
+    let kaldir: ReturnType<typeof useBildirim>['kaldir'] | undefined;
+    function Yakala() { ({ bildir, kaldir } = useBildirim()); return null; }
+    const { unmount } = render(<BildirimSaglayici><Yakala /></BildirimSaglayici>);
+    unmount();
+    const once = vi.getTimerCount();
+    vi.stubGlobal('window', undefined);
+    try {
+      expect(() => { kaldir!(bildir!('bilgi', 'Kaydedildi')); bildir!('tamam', 'Bitti'); bildir!('hata', 'Açılamadı'); }).not.toThrow();
+      expect(vi.getTimerCount()).toBe(once);
+      expect(() => { vi.advanceTimersByTime(EYLEMLI_BILDIRIM_SURESI_MS); }).not.toThrow();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('StrictMode etkileri yeniden kurunca bildirim çalışır', () => {
+    render(<StrictMode><BildirimSaglayici><Tetik geriAl={vi.fn()} /></BildirimSaglayici></StrictMode>);
+    fireEvent.click(screen.getByRole('button', { name: 'yalin' }));
+    expect(screen.getByText('Kaydedildi')).toBeTruthy();
   });
 });

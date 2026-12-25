@@ -74,7 +74,10 @@ export function BildirimSaglayici({ children, yerinde = false, distakiler = fals
   const sonKayitlar = useRef<readonly BildirimKaydi[]>([]);
   sonKayitlar.current = kayitlar;
 
+  // Ekran kapandıktan sonra biten iş hâlâ bildirebilir: gösterecek yer yoktur, durum yazılmaz ve zamanlayıcı açılmaz.
+  const kapali = useRef(false);
   const yerelKaldir = useCallback((no: number) => {
+    if (kapali.current) return;
     const z = zamanlayicilar.current.get(no);
     if (z) clearTimeout(z);
     zamanlayicilar.current.delete(no);
@@ -88,6 +91,7 @@ export function BildirimSaglayici({ children, yerinde = false, distakiler = fals
 
   // Hata kullanıcı kapatana kadar kalır: okunmadan kaybolan hata tekrar işe yol açar.
   const ekle = useCallback((k: BildirimKaydi, sure: number) => {
+    if (kapali.current) return;
     kayitYaz((onceki) => [...onceki, k]);
     if (k.ton !== 'hata') zamanlayicilar.current.set(k.no, setTimeout(() => yerelKaldir(k.no), sure));
   }, [yerelKaldir]);
@@ -139,7 +143,11 @@ export function BildirimSaglayici({ children, yerinde = false, distakiler = fals
 
   useEffect(() => {
     const acik = zamanlayicilar.current;
-    return () => { for (const z of acik.values()) clearTimeout(z); };
+    kapali.current = false;
+    return () => {
+      kapali.current = true;
+      for (const z of acik.values()) clearTimeout(z);
+    };
   }, []);
 
   // Sayfa satırını kaldırınca (yerinde değil) satırda duran kayıtlar dıştakinin köşesine taşınır; hata da görünür kalır. Numara
