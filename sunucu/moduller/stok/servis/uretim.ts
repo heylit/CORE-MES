@@ -1726,7 +1726,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     : parca !== undefined ? await oncekiSayilan(db, parcaEmri, parca.isEmriId, 'saglam', 0n)
     : g.stokOncesi !== undefined ? binde(g.stokOncesi) + (fark < 0n ? fark : 0n)
     : await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', fark);
-  const plan = bilgi === null ? null : await adimPlaniKur(db, parcaEmri, malzemeId, statuId, bilgi, fark > 0n ? fark : -fark, onceki);
+  // Dallı kolda parça üst emirden gelir: plan kolun aynı adımından kurulur, elle verilenle açıklanan eksik orada bilinir (mirastaKabulEdilen).
+  const kolunki = bilgi === null || parcaEmri === g.uretimEmriId || bilgi.onculOpNolari === null ? null : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi);
+  const plan = bilgi === null ? null : await adimPlaniKur(db, kolunki?.uretimEmriId ?? parcaEmri, malzemeId, statuId, kolunki ?? bilgi, fark > 0n ? fark : -fark, onceki);
   if (plan !== null) {
     const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, isEmriId: g.isEmriId, kart, uyarilar: new Set(), lotsuzDusen: new Set(), ...(parca === undefined ? {} : { parcaninAdimi: parca }) };
     const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, parca === undefined ? bilgi : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi));
