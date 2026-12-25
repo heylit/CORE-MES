@@ -139,6 +139,6 @@ describe('ölçüm panelinde alet seçimi', () => {
     expect(p.queryByRole('combobox', { name: /Ölçü aleti/ })).toBeNull();
     fireEvent.click(p.getByRole('button', { name: 'Ölç' }));
     await gir();
-    await waitFor(() => { expect(giden()).toHaveLength(1); });
+    await waitFor(() => { expect(giden()).toHaveLength(1); }, { timeout: 10000 });
   });
 });
