@@ -138,6 +138,28 @@ test('3947: bekleyen değişikliğin para ayrıntısı maliyet okumayana boş gi
   assert.deepEqual(ayrintiyiSuz({ ne: oteki.ne, ayrinti: null }), { ne: oteki.ne, ayrinti: null });
 });
 
+// 5171: ödeme vadesi ve hedef kâr oranı maliyet kümesindedir (değer, iz, bekleyen, geri adımı, senaryo kopyası).
+test('5171: ödeme vadesi ve hedef kâr oranı maliyet okumayana gitmez, okuyana gider; yazınca kayıttaki geri konur', () => {
+  const siparis = { id: 'e1', adet: 3, vade: 60, karOran: 40 };
+  const olay = (id: string, ne: string, ayrinti: string, alan: string, once: number) => ({ id, ne, ayrinti, isler: ['e1'], geri: [{ yol: ['D', 'siparisler', alan], id: 'e1', once }] });
+  const kayit = {
+    D: { siparisler: [siparis, { id: 'e2', adet: 1 }], planTL: { risk: 0.25, karHedef: 35 } },
+    senaryolar: [{ id: 's1', D: { siparisler: [siparis] } }],
+    iz: [{ t: 1, kim: 'Deneme', ne: 'Hedef kâr oranı değişti', ayrinti: 'ORN-1: %25 → %40' }, { t: 2, kim: 'Deneme', ne: 'Ödeme vadesi değişti', ayrinti: 'ORN-1: 30 → 60 gün' }],
+    bekleyen: [olay('b1', 'Hedef kâr oranı değişti', 'ORN-1: %25 → %40', 'karOran', 25), olay('b2', 'Ödeme vadesi değişti', 'ORN-1: 30 → 60 gün', 'vade', 30)],
+  };
+  const gizli = maliyetsizCalisma(kayit) as Nesne;
+  assert.deepEqual(gizli['D'], { siparisler: [{ id: 'e1', adet: 3 }, { id: 'e2', adet: 1 }], planTL: { risk: 0.25 } });
+  assert.deepEqual((gizli['senaryolar'] as Nesne[])[0], { id: 's1', D: { siparisler: [{ id: 'e1', adet: 3 }] } });
+  assert.deepEqual([...(gizli['iz'] as Nesne[]), ...(gizli['bekleyen'] as Nesne[])].map((x) => x['ayrinti']), ['', '', '', '']);
+  assert.deepEqual((gizli['bekleyen'] as Nesne[]).map((x) => (x['geri'] as Nesne[])[0]!['once']), [null, null]);
+  assert.deepEqual(maliyetsizCalisma(kayit, { maliyet: true, gelir: false }), kayit, 'maliyet okuyan görür');
+  assert.deepEqual(maliyetiGeriKoy(gizli, kayit), kayit);
+  // Maliyet okumayanın gönderdiği değer yazılmaz, yeni siparişte uydurulmaz.
+  const sahte = { ...gizli, D: { ...(gizli['D'] as Nesne), siparisler: [{ id: 'e1', adet: 5, vade: 1, karOran: 1 }, { id: 'e3', vade: 9 }] } };
+  assert.deepEqual(((maliyetiGeriKoy(sahte, kayit) as Nesne)['D'] as Nesne)['siparisler'], [{ id: 'e1', adet: 5, vade: 60, karOran: 40 }, { id: 'e3' }]);
+});
+
 // 2897: gelir kümesi (sipariş geliri ve cezası, mesai kararının neti, planın TL'si, nabız) maliyet ve sipariş fiyatı yetkisini birlikte ister.
 const planli = (): Nesne => ({
   ...ornek(),

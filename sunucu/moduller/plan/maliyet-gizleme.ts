@@ -27,6 +27,8 @@ const MALIYET_VARLIK = [
   { dizi: 'tezgahlar', kimlik: 'id', alanlar: ['ucret', 'ucretIst'] },
   { dizi: 'malzemeler', kimlik: 'kod', alanlar: ['birimFiyat', 'fiyatTahmini', 'kgRef'] },
   { dizi: 'fasoncular', kimlik: 'id', alanlar: ['saatFiyat', 'fiyat', 'tasima'] },
+  // Ödeme vadesi ve hedef kâr oranı sayfanın kendi alanıdır, tutar değildir ama ticari koşuldur; yalnız maliyet ekranında görülür.
+  { dizi: 'siparisler', kimlik: 'id', alanlar: ['vade', 'karOran'] },
 ] as const;
 const GELIR_VARLIK = [
   { dizi: 'siparisler', kimlik: 'id', alanlar: ['gelir', 'cezaGun', 'cezaOran', 'cezaTavan'] },
@@ -41,7 +43,7 @@ export const UST_PARA_ALANLARI = ['talasFiyat', 'kgFiyat', 'maliyetSis'] as cons
 // motor-ayari-kurallar.ts genelGiderAlanlariniCikar). Ekran "gizli" yazısını o null'dan çizer, alan düşerse ayrım kaybolurdu.
 export const IC_PARA_ALANLARI = [
   { ust: 'mesaiSis', alanlar: ['ucret', 'kisiEk'] },
-  { ust: 'planTL', alanlar: ['operatorUcret'] },
+  { ust: 'planTL', alanlar: ['operatorUcret', 'karHedef'] },
   { ust: 'ayarlar', alanlar: ['mesaiUcret', 'ayarciUcret'] },
 ] as const;
 
@@ -52,6 +54,7 @@ export const IZ_PARA_OLAYLARI: readonly string[] = [
   'Tezgâh saat maliyeti değişti', 'Maliyet ayarı değişti', 'Ücret değişti', 'Fason fiyatı değişti', 'Talaş satış fiyatı değişti',
   'Kişi ücreti', 'Mesai bedeli', 'Yemek ve servis bedeli', 'Dolaylı personel eklendi', 'Dolaylı personel silindi', 'Elektrik birim fiyatı',
   'Gider kalemi eklendi', 'Gider kalemi silindi', 'Gider tutarı', 'Genel gider hesabı', 'Makine saat maliyeti hesaptan', 'Tezgâh maliyet bilgisi',
+  'Ödeme vadesi değişti', 'Hedef kâr oranı değişti',
   ...IZ_GELIR_OLAYLARI,
 ];
 
