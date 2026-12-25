@@ -31,6 +31,7 @@ import type { AdimliEmirCevabi, TakvimPartileriCevabi } from '#paylasilan/sozles
 import { planMetni, tamponRozeti, turAdi, type TamponRozeti } from './gorunum.ts';
 import { seriRotasiNotu } from './kurallar.ts';
 import type { AdimTablosuYuvasi, TabloSatiri } from '../../../uretim-emirleri/disari.ts';
+import { useSmartesPlanBildirimi } from '../../../uretim-emirleri/disari.ts';
 
 const KANBAN_YOLU = '/recete-rota/kanban';
 // Kapanış onayları emrin ana yerindedir (3003 a).
@@ -80,6 +81,7 @@ export function PlanHucresi({ plan, tampon }: { plan: ReturnType<typeof planMetn
 // liste salt okunur yetkiyle çizer, düğmeler görünmez. Üretim yeri, stoğa işleme ve kapanış onayı Üretim Emirleri'ndedir.
 export function EmirAyrintisi({ durum: d, emir: o, yetki, git, komut, emirAc, kapat }: Ozellikler) {
   const yonlen = useNavigate();
+  const smartesPlanBildirimi = useSmartesPlanBildirimi();
   const [iptal, setIptal] = useState(false);
   const [arsiv, setArsiv] = useState(false);
   const [islem, setIslem] = useState<'bol' | 'katil' | 'ek' | null>(null);
@@ -171,7 +173,7 @@ export function EmirAyrintisi({ durum: d, emir: o, yetki, git, komut, emirAc, ka
         {ana && <Dugme simge="back" onClick={() => { emirAc(ana.id); }}>Ana emir {ana.no}</Dugme>}
         {diger.length > 0 && <Menu etiket={`${o.no} için diğer işlemler`} metin="Diğer" ogeler={diger} />}
         {o.status === 'taslak' && yetki.emirPlanaAl && (
-          <Dugme tur="birincil" simge="play" className="tc-rr3-ana" yukleniyor={komut.mesgul} onClick={() => { void komut.calistir('emir-serbest', { id: o.id, ...surum }, 'Emir plana alındı.'); }}>
+          <Dugme tur="birincil" simge="play" className="tc-rr3-ana" yukleniyor={komut.mesgul} onClick={() => { void komut.calistir('emir-serbest', { id: o.id, ...surum }, 'Emir plana alındı.').then((c) => { if (c.tamam) void smartesPlanBildirimi(o.kayitNo); }); }}>
             Plana al
           </Dugme>
         )}
@@ -848,6 +850,7 @@ type ParcaOzellikleri = Omit<Ozellikler, 'kapat'>;
 
 // Başlıktaki işlemler: duruma göre tek ana düğme (taslakta "Plana al", üretimi bitince "Kapanış onayları") ve "İşlemler" menüsü.
 export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirAc, ekOgeler = [], baglantilar = [] }: ParcaOzellikleri & { ekOgeler?: readonly MenuOgesi[]; baglantilar?: readonly MenuOgesi[] }) {
+  const smartesPlanBildirimi = useSmartesPlanBildirimi();
   const yonlen = useNavigate();
   const isl = useEmirIslemi();
   const [iptal, setIptal] = useState(false);
@@ -887,7 +890,7 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
   return (
     <>
       {o.status === 'taslak' && yetki.emirPlanaAl && (
-        <Dugme tur="birincil" simge="play" yukleniyor={komut.mesgul} onClick={() => { void komut.calistir('emir-serbest', { id: o.id, surum: o.surum }, 'Emir plana alındı.'); }}>
+        <Dugme tur="birincil" simge="play" yukleniyor={komut.mesgul} onClick={() => { void komut.calistir('emir-serbest', { id: o.id, surum: o.surum }, 'Emir plana alındı.').then((c) => { if (c.tamam) void smartesPlanBildirimi(o.kayitNo); }); }}>
           Plana al
         </Dugme>
       )}

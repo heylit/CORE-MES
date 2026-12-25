@@ -13,6 +13,7 @@ import { SmartesEksikTablosu, smartesEksikSayisi, useSmartesEksik } from '../sma
 import { anahtarlar } from './anahtarlar.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, bitenUrun, durumGosterimi, musteriTerminiNotu, parcaRevMetni, rotaMetni, seritTonu, zamanMetni } from './gorunum.ts';
 import { SmartesEmirHucresi, useSmartesRozetleri } from './SmartesRozeti.tsx';
+import { gonderilmeyiBekler, TopluGonder, useSmartesGonderir } from './SmartesIslemleri.tsx';
 import { yazilamayanCsv, yazilamayanHucresi } from './YazilamayanSayim.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
@@ -168,7 +169,7 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
 ];
 
 // Açık emir çipleri (3039): sunucudaki durumdan türetilir, yeni durum yok. "Duran" duraklatılmış ya da durmuş emirdir.
-type AcikCip = '' | 'taslak' | 'planli' | 'basladi' | 'duran' | 'beklemede' | 'parca-rev';
+type AcikCip = '' | 'taslak' | 'planli' | 'basladi' | 'duran' | 'beklemede' | 'parca-rev' | 'smartes-gitmeyen';
 const ACIK_CIPLER: readonly { deger: AcikCip; baslik: string; uyar: (e: IzlemeEmri) => boolean }[] = [
   { deger: '', baslik: 'Tümü', uyar: () => true },
   { deger: 'taslak', baslik: 'Taslak', uyar: (e) => e.durum === 'taslak' },
@@ -272,7 +273,12 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   });
   const tumAcik = liste.data?.emirler ?? [];
   const secilenCip = cip === 'beklemede' ? BEKLEMEDE : cip === 'parca-rev' ? PARCA_REV_SECILMEMIS : ACIK_CIPLER.find((c) => c.deger === cip) ?? ACIK_CIPLER[0]!;
-  const emirler = tumAcik.filter(secilenCip.uyar);
+  const [topluAcik, setTopluAcik] = useState(false);
+  const gitmeyenRozet = useSmartesRozetleri(gorunum === 'acik' && adimliOkur ? tumAcik.map((e) => e.id) : [], gorunum === 'acik' && adimliOkur);
+  // Emrin toplamı başka adımı öne çıkarabilir (ör. Durdu); gönderilmeyi bekleyen adımı olan her emir sayılır.
+  const smartesGonderir = useSmartesGonderir();
+  const smartesGitmeyen = tumAcik.filter((e) => gitmeyenRozet.emir(e.id)?.adimlar.some(gonderilmeyiBekler) === true);
+  const emirler = cip === 'smartes-gitmeyen' ? smartesGitmeyen : tumAcik.filter(secilenCip.uyar);
   const sorgu = gorunum === 'acik' ? liste : bitenler;
   const gorunen = gorunum === 'acik' ? emirler : bitenler.data?.satirlar ?? [];
   const resimler = useKucukResimler('malzemeler', gorunen.flatMap((e) => (e.malzemeNo == null ? [] : [e.malzemeNo])));
@@ -315,6 +321,9 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       <Dugme simge="pause" aria-pressed={cip === 'beklemede'} onClick={() => { setCip('beklemede'); }}>
         {BEKLEMEDE.baslik} {tumAcik.filter(BEKLEMEDE.uyar).length}
       </Dugme>
+      {(cip === 'smartes-gitmeyen' || smartesGitmeyen.length > 0) && (
+        <Dugme simge="upload" aria-pressed={cip === 'smartes-gitmeyen'} onClick={() => { setCip('smartes-gitmeyen'); }}>SmartES'e gitmeyen {smartesGitmeyen.length}</Dugme>
+      )}
       {/* Seçilmemiş emir yokken çip görünmez (göçten sonra eski emirler bitince kendiliğinden kalkar). */}
       {(cip === 'parca-rev' || tumAcik.some(PARCA_REV_SECILMEMIS.uyar)) && (
         <Dugme simge="file" aria-pressed={cip === 'parca-rev'} onClick={() => { setCip('parca-rev'); }}>
@@ -369,10 +378,12 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
                 <>
                   {acikCipler}
                   <span className="tc-emir-sayac" role="status">{izgara.satirlar.length === emirler.length ? `${emirler.length} açık emir` : `${izgara.satirlar.length} / ${emirler.length} açık emir`}</span>
+                  {smartesGonderir && cip === 'smartes-gitmeyen' && smartesGitmeyen.length > 0 && <Dugme tur="birincil" simge="upload" onClick={() => { setTopluAcik(true); }}>SmartES'e gönder</Dugme>}
                 </>
               ),
               gorunum: izgara.gorunum, csv: { ad: 'uretim-emirleri', satirlar: izgara.satirlar }, arama: izgara.arama,
             }} />
+          {topluAcik && <TopluGonder emirler={smartesGitmeyen.map((e) => ({ id: e.id, emirNo: e.emirNo, parca: e.parcaAd, bilgi: gitmeyenRozet.emir(e.id)! }))} kapat={() => { setTopluAcik(false); }} />}
           {duzenlenen !== null && duzenEmri && duzenIsEmri && (
             <IsEmriDuzenle emir={duzenEmri} isEmri={duzenIsEmri} yetki={isEmriYetkisi(islemler)} kapat={() => { setDuzenlenen(null); }} />
           )}

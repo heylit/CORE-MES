@@ -19,6 +19,8 @@ import { devreyeGeriAl, devreyeGeriAlmaOnizle, devreyeIstegiBirak, devreyeIstegi
 import { devral, devralmaOnizle, sayimiDegistir, yonetimKayitlari } from './devralma.ts';
 import { kopar, kopmaOnizle } from './kopma.ts';
 import { koparCevabi, koparGovdesi, kopmaOnizlemesi, devralGovdesi, devralmaCevabi, devralmaOnizlemesi, devralmaParametresi, sayimDegistirGovdesi, yonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
+import { smartesGonderCevabi, smartesGonderGovdesi, smartesGonderimOnizlemesi, smartesGonderimParametresi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
+import { gonderimIste, gonderimOnizle } from './elle-gonderim/servis.ts';
 import * as servis from './servis.ts';
 import { gonderimiTetikle } from './isler.ts';
 import { surenIsler } from './suren-isler.ts';
@@ -337,10 +339,32 @@ export const uclar = [
     tekrarKorumali: true,
     govde: smartesYenidenGonderGovdesi,
     cevap: smartesYenidenGonderCevabi,
-    isle: async ({ db, govde }) => {
-      const r = await servis.duranlariYenidenGonder(db, govde.isEmirleri);
+    isle: async ({ db, kullanici, govde }) => {
+      const r = await servis.duranlariYenidenGonder(db, kullanici.id, govde.isEmirleri);
       // 4651: sıraya giren adım 5 dk yedek turu beklemez (işaret yalnız bayraktır; tur commit'ten sonraki tikte).
       if (r.sirada > 0) gonderimiTetikle();
+      return r;
+    },
+  }),
+  // 5099: iş emri SmartES'e kişi isteyince gider. Emri açabilen gönderir; önizlemeyi emri okuyan görür.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/gonderim/:emirId',
+    yetki: { biri: ADIMLI_OKUMA_ISLEMLERI },
+    parametre: smartesGonderimParametresi,
+    cevap: smartesGonderimOnizlemesi,
+    isle: ({ db, parametre }) => gonderimOnizle(db, parametre.emirId, ortamIstemcisi),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/gonder',
+    yetki: 'uretim-emirleri.emir-ac',
+    tekrarKorumali: true,
+    govde: smartesGonderGovdesi,
+    cevap: smartesGonderCevabi,
+    isle: async ({ db, kullanici, govde }) => {
+      const r = await gonderimIste(db, kullanici.id, govde.isEmirleri, ortamIstemcisi);
+      gonderimiTetikle();
       return r;
     },
   }),
