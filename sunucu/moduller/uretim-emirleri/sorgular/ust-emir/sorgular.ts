@@ -510,6 +510,17 @@ export async function birlesmisKolKimlikleri(db: Db, emirId: number): Promise<nu
   )).map((r) => r.id);
 }
 
+// 5167: adımdan önce ya da o adımda katılmış kollar, içlerine katılmış olanlarla: bu adımda işlenecek parçada onların hurdası da eksiktir.
+export async function adimdaKatilmisKollar(db: Db, isEmriId: number): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    `WITH RECURSIVE k AS (SELECT e.id FROM uretim_emirleri_is_emri a JOIN uretim_emri e ON e.birlestigi_emir_id = a.uretim_emri_id
+                            JOIN uretim_emirleri_is_emri b ON b.uretim_emri_id = a.uretim_emri_id AND b.op_no = e.birlesme_op_no AND b.sira <= a.sira WHERE a.id = $1
+                          UNION SELECT e.id FROM uretim_emri e JOIN k ON e.birlestigi_emir_id = k.id)
+     SELECT id FROM k ORDER BY id`,
+    [isEmriId],
+  )).map((r) => r.id);
+}
+
 export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kolId: number }[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu(
