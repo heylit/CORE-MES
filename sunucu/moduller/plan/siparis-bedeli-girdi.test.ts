@@ -158,6 +158,13 @@ describe('plan kaynak okuması: sipariş bedeli (gerçek PostgreSQL, 1460 a, 146
     await ortam!.sahip.tx((db) => db.sorgu('UPDATE siparisler_siparis_satiri SET birim_fiyat = 200 WHERE id = $1', [satir]));
     assert.deepEqual(await bedel(), { gelir: 2000, cezaOran: 0.5, cezaTavan: 8 });
     assert.deepEqual(await bedel(false), { gelir: null, cezaOran: null, cezaTavan: null });
+    // Emir koşulu: taslak plana girer; partilere dağıtılmış üst kayıt girmez.
+    const { durum } = (await ortam!.sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [Number(emir)]))!;
+    for (const [ayar, geri, gelir] of [["durum = 'taslak'", `durum = '${durum}'`, 2000], ['ust_kayit = true', 'ust_kayit = false', undefined]] as const) {
+      await ortam!.sahip.sorgu(`UPDATE uretim_emri SET ${ayar} WHERE id = $1`, [Number(emir)]);
+      assert.equal((await bedel() as { gelir: number } | undefined)?.gelir, gelir, ayar);
+      await ortam!.sahip.sorgu(`UPDATE uretim_emri SET ${geri} WHERE id = $1`, [Number(emir)]);
+    }
     await ortam!.sahip.tx((db) => db.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [Number(emir)]));
     assert.equal(await bedel(), undefined);
   });
