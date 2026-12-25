@@ -6,7 +6,6 @@ import { bulguMetni, durumUreticiOrtami, elleSenaryo, type Senaryo } from './dur
 // durum-uretici.test.ts'teki NOBET listesine taşınır (beklenen yumuşak liste boş) ve hata bir daha geri gelemez.
 const ACIK: { kart: number; beklenen: string; senaryo: Senaryo }[] = [
   { kart: 5161, beklenen: 'K6 bitir rota: ayrılan fazla', senaryo: elleSenaryo({}, ['hatali 0 0', 'hepsiHatali 0 0', 'karar 1 0', 'hepsiHatali 0 0', 'karar 1 0', 'say 0 0', 'bitir 0 0', 'karar 0 2']) },
-  { kart: 5162, beklenen: 'K3 say rota: Hammadde (EP-DNM-N) bu istasyonda başka emre ayrılı (N); N eksik. Ayırmayı yetkili kaldırır ya da bu emre hammadde teslim edilmeli.', senaryo: elleSenaryo({}, ['dagit 0 0', 'fazla 1 0', 'fazlaGeri 0 0']) },
   { kart: 5163, beklenen: 'K7 fazlaGeri: stok eski hâle dönmedi', senaryo: elleSenaryo({ rota: 'dalli', elle: 'kismi' }, ['fazlaHurda 0 0', 'fazlaGeri 0 0']) },
   { kart: 5164, beklenen: 'K3 say rework: Kol, üst emirde bölündüğü adımdan önceki adım bitmeden başlamaz.', senaryo: elleSenaryo({ rota: 'dalli' }, ['hepsiHatali 0 0', 'hatali 0 0', 'karar 0 0', 'say 0 0', 'karar 0 2']) },
   { kart: 5164, beklenen: 'K2 say rota: Bu adımda sayılan N, hedef N; N fazla (OP N).', senaryo: elleSenaryo({ rota: 'dalli' }, ['kol 1 0', 'say 0 0']) },
