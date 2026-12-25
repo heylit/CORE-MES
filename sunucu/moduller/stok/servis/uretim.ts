@@ -20,7 +20,7 @@ import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
 import { kisiAdlari, kisilerinIslemleri, rollerdekiKisiler, rollerVeBayraklari } from '../../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  acikAdimKalanlari, hurdaKararlari, adimKokleri, adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, bolunmeAilesi, bolunmeAileleri, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirlerinMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, uretimEmriOzetleri, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri,
+  acikAdimKalanlari, adimdakiAdet, hurdaKararlari, adimKokleri, adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, bolunmeAilesi, bolunmeAileleri, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirlerinMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, uretimEmriOzetleri, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri,
   aralikAdetleri, adimKararSayaclari, bilesenIkameleri, adimUretimBilgileri, emirlerinDugumleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, UST_KAYIT_ISLEM,
   usttenGelenOnculler,
 } from '../../uretim-emirleri/disari.ts';
@@ -2413,6 +2413,16 @@ async function adimSayilanlari(db: Db, emirler: readonly number[], opNo: number)
     return [id, { saglam: BigInt(saglam) * 1000n, hurda: BigInt(a?.hurda ?? 0) * 1000n }];
   }));
 }
+// Emirlerin bir adımda yapacağı adet (binde), emir başına; o adımı olmayan emir girmez.
+async function adimHedefleri(db: Db, emirler: readonly number[], opNo: number): Promise<bigint[]> {
+  const hedefler: bigint[] = [];
+  for (const [id, b] of await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())) {
+    if (b.opNo !== opNo || b.zincirDisi) continue;
+    const emir = await uretimEmriOzeti(db, b.uretimEmriId);
+    if (emir !== null) hedefler.push(BigInt(await adimdakiAdet(db, id, emir.adet)) * 1000n);
+  }
+  return hedefler;
+}
 // 5072: eksik, işlerin ve hurdanın ayrı ayrı yuvarlanmasından doğuyorsa sayım durmaz, eksiye ve uyarıya da yazılmaz: olan kadar düşülür.
 // bu: yazılan sayım. Satırından okunmaz: kararın hurdası henüz yazılmamıştır, sınırlı yansımada satır stoğa yansıyandan büyüktür.
 async function yuvarlamaDisi(
@@ -2422,12 +2432,16 @@ async function yuvarlamaDisi(
   // Kararda sayım, parçanın geçtiği hatalı adımındır.
   const adim = await adimBilgisi(db, y.parcaninAdimi?.isEmriId ?? y.isEmriId);
   if (adim === null) return eksik;
-  const sayilanlar = await adimSayilanlari(db, (await bolunmeAilesi(db, y.uretimEmriId)).map((a) => a.emirId), adim.yerineOpNo ?? adim.opNo);
+  const opNo = adim.yerineOpNo ?? adim.opNo;
+  const aile = (await bolunmeAilesi(db, y.uretimEmriId)).map((a) => a.emirId);
+  const sayilanlar = await adimSayilanlari(db, aile, opNo);
   if (bu !== null) {
     const id = bu.akis === 'saglam' && y.parcaninAdimi?.uretimEmriId === y.uretimEmriId ? y.parcaninAdimi.isEmriId : y.isEmriId;
     sayilanlar.set(id, { saglam: 0n, hurda: 0n, ...sayilanlar.get(id), [bu.akis]: bu.sayilan });
   }
-  return eksik <= bolunmePayi(birim, [...sayilanlar.values()].flatMap((s) => [s.saglam, s.hurda])) ? 0n : eksik;
+  if (eksik <= bolunmePayi(birim, [...sayilanlar.values()].flatMap((s) => [s.saglam, s.hurda]))) return 0n;
+  // Tek seferde yuvarlanmış parça sonradan bölünen işlere paylaşılmış olabilir (fasona ayrı ayrı giden partiler): eksik ilk işin sayımında da çıkar.
+  return eksik <= bolunmePayi(birim, await adimHedefleri(db, aile, opNo)) ? 0n : eksik;
 }
 const planSayilani = (plan: UretimAdimPlani): { akis: 'saglam'; sayilan: bigint } | null =>
   (plan.sayim === undefined ? null : { akis: 'saglam', sayilan: plan.sayim.onceki + plan.sayim.adet });
