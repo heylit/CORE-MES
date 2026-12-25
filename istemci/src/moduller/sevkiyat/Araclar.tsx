@@ -2,7 +2,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { Arac, AracGovdesi, AracTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Tablo, kayitIziSutunu, useBildirim, useListeKipi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { ARAC_TURLERI, ARAC_TURU_ADI, sayiMetni } from './bicim.ts';
 import { useAracKomutu, useAraclar, useYetki } from './veri.ts';
@@ -32,6 +32,7 @@ export function Araclar() {
   const komut = useAracKomutu();
   const yetki = useYetki();
   const { bildir } = useBildirim();
+  const kip = useListeKipi();
   const formKimligi = useId();
   const [taslak, setTaslak] = useState<Taslak | null>(null);
   const [pasifOnayi, setPasifOnayi] = useState<Arac | null>(null);
@@ -70,7 +71,7 @@ export function Araclar() {
 
   const sutunlar: Sutun<Arac>[] = [
     {
-      anahtar: 'ad', baslik: 'Araç',
+      anahtar: 'ad', baslik: 'Araç', sabit: 'sol',
       hucre: (a) => (
         <span className="tc-sevkiyat-arac-etiketi" data-renk={a.aktif ? (aktifler.indexOf(a) % 6) + 1 : undefined}>
           <i className="tc-sevkiyat-renk" aria-hidden="true" />{a.ad}{!a.aktif && <> <Rozet ton="pasif">Pasif</Rozet></>}
@@ -80,7 +81,7 @@ export function Araclar() {
     { anahtar: 'tur', baslik: 'Tür', hucre: (a) => ARAC_TURU_ADI[a.tur] },
     { anahtar: 'plaka', baslik: 'Plaka', mono: true, hucre: (a) => a.plaka },
     { anahtar: 'kapasite', baslik: 'Kapasite', hizala: 'sag', hucre: (a) => `${sayiMetni(a.kapasiteKilogram)} kg · ${a.kapasitePalet} palet` },
-    { anahtar: 'musait', baslik: 'Müsait', mono: true, hucre: (a) => `${a.musaitBaslangic}–${a.musaitBitis}` },
+    { anahtar: 'musait', baslik: 'Müsait', mono: true, kirilmaz: true, hucre: (a) => `${a.musaitBaslangic}–${a.musaitBitis}` },
     // Maliyet yetkisi olmayana oranlar gelmez (180, 200 a): sütun ve form alanları hiç çizilmez, boş oran 0 TL görünmez.
     ...(ornekMaliyetler ? [{
       anahtar: 'maliyet', baslik: 'Maliyet', hizala: 'sag' as const,
@@ -91,8 +92,9 @@ export function Araclar() {
         </>
       ),
     }] : []),
+    kayitIziSutunu((a) => a.iz),
     ...(yetki.tanimYaz ? [{
-      anahtar: 'islem', baslik: 'İşlem', hizala: 'sag' as const,
+      anahtar: 'islem', baslik: 'İşlem', hizala: 'sag' as const, sabit: 'sag' as const,
       hucre: (a: Arac) => (a.aktif ? (
         <span className="tc-sevkiyat-satir tc-sevkiyat-satir-sag">
           <Dugme simge="edit" aria-label={`${a.ad} aracını düzenle`} title="Düzenle" onClick={() => formAc(taslakOf(a))} />
@@ -105,7 +107,7 @@ export function Araclar() {
   return (
     <div className="tc-sevkiyat">
       <Kart baslik={`Araçlar · ${aktifler.length}`} sag={yetki.tanimYaz ? <Dugme tur="birincil" simge="plus" onClick={() => formAc(bosTaslak())}>Yeni araç</Dugme> : undefined}>
-        <Tablo etiket="Araçlar" sutunlar={sutunlar} satirlar={araclar} satirAnahtari={(a) => a.id} bosMesaj="Araç yok." />
+        <Tablo kip={kip} etiket="Araçlar" sutunlar={sutunlar} satirlar={araclar} satirAnahtari={(a) => a.id} bosMesaj="Araç yok." />
       </Kart>
       <Pencere acik={taslak !== null} kapat={() => setTaslak(null)} tur="yan" baslik={taslak?.id === null ? 'Yeni araç' : 'Aracı düzenle'}
         alt={<><Dugme onClick={() => setTaslak(null)}>Vazgeç</Dugme><Dugme type="submit" form={formKimligi} tur="birincil" yukleniyor={komut.isPending}>Kaydet</Dugme></>}>

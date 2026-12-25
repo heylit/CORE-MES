@@ -167,6 +167,14 @@ describe('Noktalar', () => {
     expect(within(tablo).getByText('Örnek Konumsuz Firma')).toBeTruthy();
   });
 
+  it('5047: listede noktayı açan ve son düzenleyen görünür', async () => {
+    sunucuKur(OKUYUCU, undefined, { ...NOKTALAR, noktalar: NOKTALAR.noktalar.map((n) => ({ ...n, iz: { acan: { ad: 'Örnek Açan', zaman: '2026-10-01T08:00:00Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-10-02T08:00:00Z' } } })) });
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Noktalar' });
+    expect(within(tablo).getAllByText(/Örnek Açan/).length).toBeGreaterThan(0);
+    expect(within(tablo).getAllByText(/Örnek Düzenleyen/).length).toBeGreaterThan(0);
+  });
+
   it('bütün noktalar firmalıysa Firmasız süzgeci çıkmaz', async () => {
     sunucuKur(OKUYUCU, undefined, { ...NOKTALAR, noktalar: NOKTALAR.noktalar.map((n, i) => (n.tur === 'fabrika' ? n : { ...n, firmaId: 20 + i })) });
     ac();

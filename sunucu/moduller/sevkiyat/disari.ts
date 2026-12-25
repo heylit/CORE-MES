@@ -149,3 +149,4 @@ export { type SevkIzi, type SevkIziIstegi, sevkIzleri } from './sevk-izi.ts';
 export { fabrikaKonumu } from './servis.ts';
 // 4827: satış satırının siparişten fazla sevke alınan özeti (sipariş akışı) ve fazlası olan siparişler (sipariş listesinin süzgeci, kablolama).
 export { fazlaliSiparisler, satisFazlaOzetleri } from './fazla.ts';
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

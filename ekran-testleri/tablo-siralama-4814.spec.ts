@@ -25,12 +25,13 @@ const adlar = (page: Page) => page.getByRole('table', { name: 'Araçlar' }).loca
 const HARF = ['ORN Cıvata', 'ORN Çubuk', 'ORN Ispatula', 'ORN İğne', 'ORN Sac', 'ORN Şerit', 'ORN Zımba'];
 const KAPASITE = ['ORN Cıvata', 'ORN İğne', 'ORN Şerit', 'ORN Çubuk', 'ORN Sac', 'ORN Ispatula', 'ORN Zımba'];
 
-test('sıralama vermeyen ekranda sütunlar Türkçe harf ve sayı sırasıyla dizilir; telefonda "Sırala" alanıyla', async ({ page, ag, ac }) => {
+test('sıralama vermeyen ekranda sütunlar Türkçe harf ve sayı sırasıyla dizilir; kart görünümünde "Sırala" alanıyla', async ({ page, ag, ac }) => {
   await araclar(page);
   await ac('/sevkiyat/araclar');
   await expect(page.getByRole('table', { name: 'Araçlar' }).locator('tbody tr')).toHaveCount(ARACLAR.length);
-  const telefon = (page.viewportSize()?.width ?? 0) < 768;
-  if (telefon) {
+  // Telefonda ve tablette bu liste karttır (satır düğmeleri kaydırmadan görünsün); sıralama kartların üstündeki alandan yapılır.
+  const kart = (page.viewportSize()?.width ?? 0) < 1024;
+  if (kart) {
     const sirala = page.getByLabel('Sırala', { exact: true });
     await sirala.selectOption({ label: 'Araç' });
     await expect.poll(() => adlar(page)).toEqual(HARF);
