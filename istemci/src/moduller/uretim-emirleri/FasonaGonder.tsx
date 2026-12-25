@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FasonGidisGovdesi, FasonHareketiCevabi, SiradakiFasonCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tasinamayanUyarisi } from './fason-uyari.ts';
@@ -20,6 +20,9 @@ const hazirAdet = (x: unknown): number | null => {
   return typeof n === 'number' && n > 0 ? n : null;
 };
 
+// Kutu kendiliğinden değişince reddedilen basışın ikinci dokunuşu yeni adedi görülmeden göndermesin.
+export const ADET_KILIDI_MS = 800;
+
 function Gonderim({ f }: { f: NonNullable<SiradakiFasonCevabi['fason']> }) {
   const istemci = useQueryClient();
   const kalan = Math.max(f.gonderilebilir - f.gonderilen, 0);
@@ -28,6 +31,12 @@ function Gonderim({ f }: { f: NonNullable<SiradakiFasonCevabi['fason']> }) {
   const [tamam, setTamam] = useState<string | null>(null);
   // Aynı gidişin yeniden gönderimi aynı kimlikle gider: ağ kopunca adet iki kez sayılmaz.
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
+  const [kilitli, setKilitli] = useState(false);
+  useEffect(() => {
+    if (!kilitli) return undefined;
+    const sure = setTimeout(() => { setKilitli(false); }, ADET_KILIDI_MS);
+    return () => { clearTimeout(sure); };
+  }, [kilitli]);
   const gonder = useMutation({
     mutationFn: (govde: FasonGidisGovdesi) => tekrarKorumaliGonder((deneme) => api.post<FasonHareketiCevabi>(
       `/adimli-emirler/${f.uretimEmriId}/is-emirleri/${f.isEmriId}/fason-gidis`, govde, deneme), { istekKimligi: kimlik }),
@@ -43,6 +52,7 @@ function Gonderim({ f }: { f: NonNullable<SiradakiFasonCevabi['fason']> }) {
       const hazir = hazirAdet(x);
       if (hazir === null) return;
       setAdet(String(hazir));
+      setKilitli(true);
       setKimlik(yeniIstekKimligi());
     },
   });
@@ -61,7 +71,7 @@ function Gonderim({ f }: { f: NonNullable<SiradakiFasonCevabi['fason']> }) {
         : kalan === 0 ? <p className="tc-emir-not">Gönderilebilecek adedin hepsi gönderildi.</p> : (
         <div className="tc-emir-ust">
           <Girdi etiket="Gönderilen adet" inputMode="numeric" value={adet} onChange={(e) => setAdet(e.target.value)} required />
-          <Dugme tur="birincil" simge="truck" type="submit" yukleniyor={gonder.isPending}>Fasona gönder</Dugme>
+          <Dugme tur="birincil" simge="truck" type="submit" yukleniyor={gonder.isPending} disabled={kilitli}>Fasona gönder</Dugme>
         </div>
       )}
       {hata && <p className="tc-emir-hata" role="alert">{hata}</p>}

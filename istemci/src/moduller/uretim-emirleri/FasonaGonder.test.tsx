@@ -75,7 +75,12 @@ describe('Fasona gönder bölümü', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fasona gönder' }));
     expect(await screen.findByText('Gidiş yazılmadı; 5 adet gönderin.')).toBeTruthy();
     expect(girdi.value).toBe('5');
-    fireEvent.click(screen.getByRole('button', { name: 'Fasona gönder' }));
+    const dugme = screen.getByRole<HTMLButtonElement>('button', { name: 'Fasona gönder' });
+    fireEvent.click(dugme);
+    expect(dugme.disabled, 'çift dokunuşun ikincisi yeni adedi göndermez').toBe(true);
+    expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1);
+    await waitFor(() => { expect(dugme.disabled).toBe(false); }, { timeout: 3000 });
+    fireEvent.click(dugme);
     expect((await screen.findByRole('status')).textContent).toBe('EM-3: 5 adet fasona gönderildi.');
     const [a, b] = istekler.filter((i) => i.yontem === 'POST');
     expect([a?.govde, b?.govde]).toEqual([{ adet: 7 }, { adet: 5 }]);
