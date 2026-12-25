@@ -101,7 +101,6 @@
 .tc-sp-acilis-ozet { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .tc-sp-takvim-hucre { display: inline-flex; flex-direction: column; }
 .tc-sp-acilis-ad { display: grid; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
-.tc-sp-kart-dugmeleri { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
 .tc-sp-mono { font-family: var(--font-mono); }
 
 /* 3301 (D): teklif ver tek sayfa; üstte kademe sekmeleri, altta yapışkan çubuk (tutar ve tek birincil düğme). */
