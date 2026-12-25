@@ -21,7 +21,7 @@ import { kisiAdlari, kisilerinIslemleri, rollerdekiKisiler, rollerVeBayraklari }
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
   acikAdimKalanlari, adimdakiAdet, hurdaKararlari, parcayiUsttenAlanKollar, adimKokleri, adimUretimBilgisi, adimliEmirAyrintisi, baslatmaDenetle, bolunmeAilesi, bolunmeAileleri, emirDilimi, emirDurumlari, emirMalzemeIhtiyaci, emirlerinMalzemeIhtiyaci, emirOzeti, isEmriOzeti, uretimEmriOzeti, uretimEmriOzetleri, ustleriyleStoktanOnceKilitle, emirDugumleri, emirNolari, kapanisSonuclari, emirMalzemeleri,
-  aralikAdetleri, adimKararSayaclari, bilesenIkameleri, adimUretimBilgileri, emirlerinDugumleri, emirlerinIsEmriIdleri, emrinBirlesmisKollari, UST_KAYIT_ISLEM,
+  aralikAdetleri, adimKararSayaclari, bilesenIkameleri, adimUretimBilgileri, emirlerinDugumleri, emirlerinIsEmriIdleri, emirlerinBirlesmisKollari, emrinBirlesmisKollari, UST_KAYIT_ISLEM,
   usttenGelenOnculler,
 } from '../../uretim-emirleri/disari.ts';
 import { emriStoktanOnceKilitle, stogaYansiyanlari, ustleriPaylas } from '../../uretim-emirleri/disari.ts';
@@ -2201,8 +2201,10 @@ async function fazlaninOrttugu(db: Db, y: UretimYazimi, yer: { malzemeId: number
   if (statuId === null) return 0n;
   const { uyeler } = await emirAilesi(db, [y.uretimEmriId]);
   if (uyeler.length < 2 || await paydanFazlasi(db, y.uretimEmriId, malzemeId, statuId, true) > 0n) return 0n;
+  // Katılmış kolun sayısı ve adedi katıldığı işindir.
+  const katilanlar = new Set([...(await emirlerinBirlesmisKollari(db, uyeler)).values()].flat());
   let fazla = 0n;
-  for (const e of uyeler) if (e !== y.uretimEmriId) fazla += await paydanFazlasi(db, e, malzemeId, statuId);
+  for (const e of uyeler) if (e !== y.uretimEmriId && !katilanlar.has(e)) fazla += await paydanFazlasi(db, e, malzemeId, statuId);
   if (fazla === 0n) return 0n;
   const duran = (await sorgular.satirdakiOtekiNetler(db, { malzemeId, konumId, partiId: null, statuId, emirler: [] })).reduce((t, n) => (uyeler.includes(n.uretimEmriId) ? t + binde(n.net) : t), 0n);
   const acilan = duran + fazla - alinan;
@@ -2211,14 +2213,16 @@ async function fazlaninOrttugu(db: Db, y: UretimYazimi, yer: { malzemeId: number
 // Emrin o hâlden çeken adımında adedinden fazla saydığının girdisi; stoktan çektiğini aşmaz. sayimda: süren sayımın kendisi, çekilen henüz yazılmamıştır.
 async function paydanFazlasi(db: Db, uretimEmriId: number, malzemeId: number, statuId: number, sayimda = false): Promise<bigint> {
   const emir = await adimliEmirAyrintisi(db, uretimEmriId);
+  const birim = [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)];
   for (const adim of emir.isEmirleri) {
     const payi = async (adet: number): Promise<bigint> => (await adimGirdiPayi(db, uretimEmriId, adim.id, adet) ?? []).filter((x) => x.malzemeId === malzemeId && x.statuId === statuId).reduce((t, x) => (x.miktar > t ? x.miktar : t), 0n);
     const pay = await payi(emir.adet);
     if (pay === 0n) continue;
-    const sayilan = [...(await adimSayilanlari(db, [uretimEmriId], adim.opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
+    const sayilan = [...(await adimSayilanlari(db, birim, adim.opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
     const fazla = await payi(Number(sayilan / 1000n)) - pay;
     if (sayimda) return fazla > 0n ? fazla : 0n;
-    const cekilen = binde(await sorgular.emrinStatudenIlerlettigi(db, uretimEmriId, malzemeId, statuId));
+    let cekilen = 0n;
+    for (const e of birim) cekilen += binde(await sorgular.emrinStatudenIlerlettigi(db, e, malzemeId, statuId));
     return fazla <= 0n ? 0n : fazla < cekilen ? fazla : cekilen;
   }
   return 0n;
