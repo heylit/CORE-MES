@@ -500,8 +500,14 @@ async function redPayiniOku(
   if (satirlar.size === 0) return (_m, _s, _e, x) => binde(x.serbest);
   const { uyeler, ustleri } = await emirAilesi(db, [...new Set([...eksililer, ...istenen.flatMap((i) => i.emirler)])]);
   const koku = (emir: number): number => ustleri(emir).at(-1) ?? emir;
-  const bekledigi = new Map<string, bigint>();
-  for (const x of uyeler.length < 2 ? [] : await sorgular.rezerveler(db, [...new Set(istenen.map((i) => i.malzemeId))])) bekledigi.set([x.malzemeId, x.statuId, x.uretimEmriId].join(':'), binde(x.miktar));
+  // Üyenin ayrılanı bütün istasyonlardadır; başka satırda ya da yolda duran sağlamı onu karşılar.
+  const malzemeler = uyeler.length < 2 ? [] : [...new Set(istenen.map((i) => i.malzemeId))];
+  const [rezervler, saglamlar] = malzemeler.length === 0 ? [[], []] : [await sorgular.rezerveler(db, malzemeler), await sorgular.emirlerinSatirNetleri(db, malzemeler, uyeler)];
+  const bekledigi = (malzemeId: number, statuId: number | null, x: GirdiKaynagi, emir: number): bigint => {
+    const onun = (y: { malzemeId: number; statuId: number | null; uretimEmriId: number }): boolean => y.malzemeId === malzemeId && y.statuId === statuId && y.uretimEmriId === emir;
+    const baskaYerde = saglamlar.reduce((t, n) => (onun(n) && (n.konumId !== x.konumId || n.partiId !== x.partiId) ? t + binde(n.net) : t), 0n);
+    return rezervler.reduce((t, k) => (onun(k) ? t + binde(k.miktar) : t), 0n) - (baskaYerde > 0n ? baskaYerde : 0n);
+  };
   return (malzemeId, statuId, emirler, x) => {
     const netler = satirlar.get(anahtar(malzemeId, statuId, x))!;
     const emirli = netler.flatMap((n) => (n.uretimEmriId === null ? [] : [{ uretimEmriId: n.uretimEmriId, red: binde(n.red), acik: binde(n.acik) }]));
@@ -511,7 +517,7 @@ async function redPayiniOku(
     if (red <= 0n) return 0n;
     const kokler = new Set(emirler.map(koku));
     return reddenAlinabilir({ red, acik: binde(netler[0]!.acikBakiye), netler: emirli.map((n) => ({ ...n, red: redler.get(n.uretimEmriId)! })) },
-      [...emirler, ...emirler.flatMap((e) => ustleri(e))], new Map(uyeler.filter((e) => kokler.has(koku(e))).map((e) => [e, bekledigi.get([malzemeId, statuId, e].join(':')) ?? 0n])));
+      [...emirler, ...emirler.flatMap((e) => ustleri(e))], new Map(uyeler.filter((e) => kokler.has(koku(e))).map((e) => [e, bekledigi(malzemeId, statuId, x, e)])));
   };
 }
 // emirler'in ilki emrin kendisidir. sira (4980): 0 emrin kendi payı, 1 parçasını kullanabildiği üst emrinki, 2 ayrılmamış kalan.
