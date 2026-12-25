@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { vtBaglantiDoldu, vtDiskDolu, vtGeciciCakisma, vtHataIzi, vtSureDoldu, vtUlasilamadi } from '#cekirdek/db.ts';
+import { vtBaglantiDoldu, vtDiskDolu, vtGeciciCakisma, vtHataIzi, vtSureDoldu, vtBaglantisindanMi } from '#cekirdek/db.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { TakilmaAni } from '#cekirdek/istek-izleme.ts';
 import type { IsHatasi, SunucuHatasi } from '#cekirdek/sorun-bildirimi.ts';
@@ -56,11 +56,20 @@ export function yiginIslevleri(yigin: string | null, enCok = IZDEKI_ISLEV_SAYISI
   return adlar;
 }
 
-// Sunucu adresi ve klasör yolu kayda girmez; dosyanın depo içindeki yeri kalır.
-export const yiginTemizle = (yigin: string): string => yigin
-  .replace(/https?:\/\/[^/\s)]+\//g, '')
+// Sunucu ve cihaz adresi, klasör yolu, sorgu dizgesi ve yoldaki kimlik kayda girmez; dosyanın depo içindeki yeri kalır.
+const ADRES = '[adres]';
+const temizle = (metin: string): string => metin
+  .replace(/\b(?:https?|wss?|ftp):\/\/[^/\s)?#'"]+\/?/gi, (adres) => (adres.endsWith('/') ? '/' : ADRES))
   .replace(/(?:file:\/\/\/?)?(?:[A-Za-z]:)?[\\/][^\n():]*?[\\/](?=(?:sunucu|paylasilan|istemci|node_modules)[\\/])/g, '')
-  .slice(0, YIGIN_EN_COK);
+  .replace(/(?<![\w.])\/(?=(?:assets|sunucu|paylasilan|istemci|node_modules)\/)/g, '')
+  .replace(/(?<=[\w/\]])[?#][^\s:)'"]+/g, '')
+  .replace(/(?<![\w.])(?:\/[\w.:-]+)+/g, (yol) => yol.replace(/(?<=\/)(?:\d+|[\da-f]{8}-[\da-f-]{27})(?=$|[/.:])/gi, ':id'))
+  .replace(/\b(getaddrinfo [A-Z_]+|connect [A-Z_]+|(?:read|write) [A-Z]{4,}) [^\s,;)]+/g, `$1 ${ADRES}`)
+  .replace(/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?![\d.])/g, ADRES)
+  .replace(/(?<![\w:])(?:[\da-f]{0,4}:){2,7}(?::?[\da-f]{1,4}){1,2}(?![\w:])/gi, (m) => (m.includes('::') || m.split(':').length > 4 ? ADRES : m))
+  .replace(/[^\s@<>"'(]+@[\w-]+\.[\w.-]+/g, ADRES);
+export const yiginTemizle = (yigin: string): string => temizle(yigin).slice(0, YIGIN_EN_COK);
+export const iletiTemizle = (ileti: string): string => temizle(ileti).slice(0, ILETI_EN_COK);
 
 const kirp = (metin: string, enCok: number): string => (metin.length > enCok ? `${metin.slice(0, enCok - 1)}…` : metin);
 
@@ -85,7 +94,7 @@ export interface EkranHatasiGirdisi { sayfa: string; hata: string; yigin: string
 export function ekranGorulmesi(g: EkranHatasiGirdisi, kisiId: number, an: Date): Gorulme {
   const sayfa = ekranKalibi(g.sayfa);
   const ortak = {
-    tur: 'ekran' as const, uc: null, an, kisiId, hataKodu: null, ileti: g.hata.slice(0, ILETI_EN_COK), yigin: g.yigin === null ? null : yiginTemizle(g.yigin),
+    tur: 'ekran' as const, uc: null, an, kisiId, hataKodu: null, ileti: iletiTemizle(g.hata), yigin: g.yigin === null ? null : yiginTemizle(g.yigin),
     derleme: { commit: g.commit ?? null, ad: g.surum },
   };
   if (ESKI_SEKME.test(g.hata)) {
@@ -102,7 +111,7 @@ function ortakNeden(hata: unknown): { neden: string; baslik: string } | null {
   const kod = hata instanceof UygulamaHatasi ? hata.kod : null;
   if (kod === 'MESGUL' || vtGeciciCakisma(hata) || vtBaglantiDoldu(hata)) return { neden: 'mesgul', baslik: 'Sunucu meşgul' };
   if (vtDiskDolu(hata)) return { neden: 'disk-dolu', baslik: 'Sunucunun diski dolu' };
-  if (kod === 'VERITABANI_YOK' || vtUlasilamadi(hata)) return { neden: 'vt-yok', baslik: 'Veritabanına ulaşılamadı' };
+  if (kod === 'VERITABANI_YOK' || vtBaglantisindanMi(hata)) return { neden: 'vt-yok', baslik: 'Veritabanına ulaşılamadı' };
   return null;
 }
 
@@ -119,7 +128,7 @@ export function sunucuGorulmesi(g: SunucuHatasi, an: Date): Gorulme {
   const h = hataMetni(g.hata);
   const ortak = {
     tur: 'sunucu' as const, sayfa: null, an, kisiId: g.kisiId, derleme: 'calisan' as const, hataKodu: g.istekKodu,
-    ileti: `${h.ad}: ${h.ileti}`.slice(0, ILETI_EN_COK), yigin: h.yigin === null ? null : yiginTemizle(h.yigin),
+    ileti: iletiTemizle(`${h.ad}: ${h.ileti}`), yigin: h.yigin === null ? null : yiginTemizle(h.yigin),
   };
   const tek = ortakNeden(g.hata);
   if (tek !== null) return { ...ortak, ...tek, uc: null, parmakIzi: parmak('sunucu', tek.neden) };
@@ -164,7 +173,7 @@ export function isGorulmesi(g: IsHatasi, an: Date): Gorulme | null {
   // Sorun yazan işin kendi hatası sorun açmaz: döngü olmaz, günlükte kalır.
   if (g.ad === SORUN_ISI) return null;
   const h = hataMetni(g.hata);
-  const ortak = { sayfa: null, an, kisiId: null, derleme: 'calisan' as const, hataKodu: null, ileti: `${h.ad}: ${h.ileti}`.slice(0, ILETI_EN_COK), yigin: h.yigin === null ? null : yiginTemizle(h.yigin) };
+  const ortak = { sayfa: null, an, kisiId: null, derleme: 'calisan' as const, hataKodu: null, ileti: iletiTemizle(`${h.ad}: ${h.ileti}`), yigin: h.yigin === null ? null : yiginTemizle(h.yigin) };
   const tek = ortakNeden(g.hata);
   // Veritabanı yokken bütün işler düşer; istek hatasıyla aynı tek sorundur.
   if (tek !== null) return { ...ortak, ...tek, tur: 'sunucu', uc: null, parmakIzi: parmak('sunucu', tek.neden) };

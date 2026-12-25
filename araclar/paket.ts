@@ -193,7 +193,9 @@ export function surumDosyasi(g: { commit: string; surum: string; tarih: string }
 export { COMMIT_LISTESI_DOSYASI };
 export const COMMIT_LISTESI_EN_COK = 5000;
 
-export function commitListesiDosyasi(commit: string, liste: readonly string[]): Buffer {
+// Sığ kopyada geçmiş eksiktir: eksik liste "düzeltme bu sürümde yok" derdi. Liste yazılmaz, sunucu "bilinmiyor" sayar (null).
+export function commitListesiDosyasi(commit: string, liste: readonly string[], sigKopya: boolean): Buffer | null {
+  if (sigKopya) return null;
   if (liste[0] !== commit) throw new Error('Commit listesi paketin commit\'iyle başlamıyor.');
   const bozuk = liste.find((c) => !/^[0-9a-f]{40}$/.test(c));
   if (bozuk !== undefined) throw new Error(`Commit listesinde okunamayan satır: ${bozuk}`);

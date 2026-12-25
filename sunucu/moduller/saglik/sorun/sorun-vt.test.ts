@@ -21,7 +21,7 @@ import { saglikUclari } from '../uclar.ts';
 import { surumBilgisiOku, type SurumBilgisi } from './calisan-surum.ts';
 import { COMMIT_LISTESI_DOSYASI, ekranGorulmesi, isGorulmesi, sunucuGorulmesi } from './kurallar.ts';
 import type { CalisanSurum, Gorulme } from './kurallar.ts';
-import { KUYRUK_EN_COK, SorunKuyrugu } from './kuyruk.ts';
+import { DERLEME_EN_COK, KUYRUK_EN_COK, SorunKuyrugu } from './kuyruk.ts';
 import { SorunYazici, sorunTemizligi } from './servis.ts';
 import { SORUN_EN_COK } from './sorgular.ts';
 
@@ -204,6 +204,8 @@ describe('sorun kaydı (gerçek PostgreSQL)', () => {
     assert.deepEqual([(await tek()).durum, (await tek()).izlenenGun], ['izleniyor', 0], 'görülünce baştan sayılır');
     y = await ac(surum(S2, [S1, S2]));
     for (let i = 0; i < 6; i++) { ilerle(GUN); await y.tur(acik().vt, SESSIZ); }
+    await gorul(y, ekran({ commit: S1 }));
+    assert.deepEqual([(await tek()).durum, (await tek()).izlenenGun], ['izleniyor', 6], 'eski sekmenin hatası yalnız sayılır');
     let s = await tek();
     assert.equal((await yaz(`/${String(id)}/durum`, { eylem: 'coz', surum: s.surum })).statusCode, 409);
     ilerle(GUN);
@@ -347,6 +349,21 @@ describe('çalışan sürüm', () => {
 });
 
 describe('sorun kuyruğu ve çekirdek bildirimi', () => {
+  test('veritabanı yokken yinelenen denemeler ve değişen commit kaydı büyütmez', () => {
+    const k = new SorunKuyrugu();
+    const g = (i: number): Gorulme => ekranGorulmesi({ sayfa: '/siparisler', hata: 'Error: a', yigin: null, surum: '1', commit: i.toString(16).padStart(40, '0') }, i, new Date(i));
+    for (let i = 0; i < 500; i++) {
+      k.ekle(g(i));
+      const [s] = k.siradakiler(0, true);
+      const b = k.al(s?.parmakIzi ?? '');
+      k.ekle(g(i));
+      if (b !== null) k.geriKoy(s?.parmakIzi ?? '', b);
+    }
+    const [son] = k.siradakiler(0, true);
+    assert.deepEqual([son?.sorun.kez, son?.sorun.derlemeler.length, son?.sorun.kisiler.size], [1000, DERLEME_EN_COK, 51]);
+    assert.ok(son?.sorun.derlemeler.some((d) => d.an.getTime() === 499), 'en yeni derleme kalır');
+  });
+
   test('dolu kuyruk yeni sorunu düşürür ve sayar, var olanın sayısı artar', () => {
     const k = new SorunKuyrugu();
     const g = (n: number): Gorulme => ({ ...sunucuGorulmesi({ hata: new Error('x'), yontem: 'GET', uc: '/x', kisiId: null, istekKodu: null }, new Date(0)), parmakIzi: `p${String(n)}` });

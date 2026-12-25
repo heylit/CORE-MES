@@ -195,10 +195,11 @@ test('sürüm dosyası güncelleyicinin çalışan sürüm biçimindedir (1876)'
 
 test('commit listesi sunucunun okuduğu biçimdedir, paketin commit\'iyle başlar ve sınırlıdır (5110)', () => {
   const liste = Array.from({ length: COMMIT_LISTESI_EN_COK + 1 }, (_, i) => i.toString(16).padStart(40, '0'));
-  const okunan = commitListesiCoz(commitListesiDosyasi(liste[0] ?? '', liste).toString('utf8'));
+  const okunan = commitListesiCoz(commitListesiDosyasi(liste[0] ?? '', liste, false)?.toString('utf8') ?? '');
   assert.deepEqual([okunan?.size, okunan?.has(liste[0] ?? ''), okunan?.has(liste.at(-1) ?? '')], [COMMIT_LISTESI_EN_COK, true, false]);
-  assert.throws(() => commitListesiDosyasi('f'.repeat(40), liste), /başlamıyor/);
-  assert.throws(() => commitListesiDosyasi(liste[0] ?? '', [liste[0] ?? '', 'kisa']), /okunamayan/);
+  assert.throws(() => commitListesiDosyasi('f'.repeat(40), liste, false), /başlamıyor/);
+  assert.throws(() => commitListesiDosyasi(liste[0] ?? '', [liste[0] ?? '', 'kisa'], false), /okunamayan/);
+  assert.equal(commitListesiDosyasi(liste[0] ?? '', liste.slice(0, 3), true), null, 'sığ kopyanın eksik listesi yazılmaz');
 });
 
 // 2163: npm audit çıktısından yalnız seviye sayıları alınır; okunamayan çıktıda sayı uydurulmaz.

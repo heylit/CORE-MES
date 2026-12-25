@@ -234,6 +234,12 @@ export function vtUlasilamadi(hata: unknown): boolean {
   return ulasilamayanlar.has(hata) || (typeof kod === 'string' && AG_KODLARI.has(kod));
 }
 
+// Hatanın veritabanı bağlantısından geldiği kesinse true. Ağ koduna bakmaz: aynı kod (ECONNREFUSED) başka bir hizmetten de gelir.
+export function vtBaglantisindanMi(hata: unknown): boolean {
+  if (hata instanceof pg.DatabaseError) return vtUlasilamadi(hata);
+  return typeof hata === 'object' && hata !== null && ulasilamayanlar.has(hata);
+}
+
 // Disk dolu (53100): her yazma aynı hatayı verir; ne istek kusurudur ne de beklemekle geçer, yer açılması gerekir.
 export function vtDiskDolu(hata: unknown): boolean {
   return hata instanceof pg.DatabaseError && hata.code === '53100';
