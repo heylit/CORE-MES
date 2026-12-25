@@ -1988,9 +1988,15 @@ async function hurdaHmDus(
       kalan -= a.miktar;
     }
   };
-  for (const statuId of statuAdaylari) await dus(statuId, kendiHali !== null && statuId === kendiHali.kendi ? kendiHaldenHurda(miktar, kalan, gelenPayi) : kalan);
+  const yuvarlamasiz = (eksik: bigint): Promise<bigint> =>
+    yuvarlamaDisi(db, y, { malzemeId: y.malzemeId, statuId: statuAdaylari[0] ?? null, hedefStatuId: kendiHali?.kendi ?? null, birim: hurda.birim }, eksik, { akis: 'hurda', sayilan: hurda.sayilan });
+  for (const [i, statuId] of statuAdaylari.entries()) {
+    // Yuvarlamadan doğan eksik sayılmış parçadan alınmaz: sonraki adım o kadar eksik kalırdı.
+    if (i > 0 && miras === undefined) kalan = await yuvarlamasiz(kalan);
+    await dus(statuId, kendiHali !== null && statuId === kendiHali.kendi ? kendiHaldenHurda(miktar, kalan, gelenPayi) : kalan);
+  }
   if (miras !== undefined) kalan -= await mirastaKabulEdilen(db, y, { malzemeId: y.malzemeId, statuId: statuAdaylari[0] ?? null, hedefStatuId: kendiHali?.kendi ?? null, miras }, kalan, miktar - kalan);
-  kalan = await yuvarlamaDisi(db, y, { malzemeId: y.malzemeId, statuId: statuAdaylari[0] ?? null, hedefStatuId: kendiHali?.kendi ?? null, birim: hurda.birim }, kalan, { akis: 'hurda', sayilan: hurda.sayilan });
+  kalan = await yuvarlamasiz(kalan);
   // Kart 3340: istasyonda yetmeyen hurda payı eksiye yazılmaz; hurda sayımı yazılmaz. Elle girişte Uyarıyla geç'te (4275 D2c) ve operatör
   // terminalinde "Malzeme istasyonda yok" Uyarır iken (4390, kurulum) eksiye düşer.
   if (kalan > 0n && !(await elleEksiyeDus(db, y, y.malzemeId, statuAdaylari[0] ?? null, kalan, 'fire', (statuAdaylari[0] ?? null) === null))) {
@@ -2461,13 +2467,32 @@ async function adimSayilanlari(db: Db, emirler: readonly number[], opNo: number)
     return [id, { saglam: BigInt(saglam) * 1000n, hurda: BigInt(a?.hurda ?? 0) * 1000n }];
   }));
 }
-// Emirlerin bir adımda yapacağı adet (binde), emir başına; o adımı olmayan ve bütünüyle dağıtılmış emir girmez.
+// Önceki adımlarda hurda olduğu için adıma hiç gelmeyecek adet (adımın birimiyle, binde). Ayrı dallarda eksilen aynı mamuldür: en çoğu sayılır.
+async function oncedenHurda(db: Db, b: AdimBilgisi): Promise<bigint> {
+  const adim = (opNo: number) => b.emirAdimlari.find((a) => a.opNo === opNo);
+  const carpan = (opNo: number): bigint => BigInt(adim(opNo)?.adetCarpani ?? 1);
+  // Mamul adedi: yarım kalan mamulün öteki parçaları yine işlenir, aşağı yuvarlanır.
+  const kayip = async (opNo: number): Promise<bigint> => {
+    const hurda = [...(await adimSayilanlari(db, [b.uretimEmriId], opNo)).values()].reduce((t, s) => t + s.hurda, 0n);
+    return hurda / 1000n / carpan(opNo) + await oncekilerde(opNo);
+  };
+  const oncekilerde = async (opNo: number): Promise<bigint> => {
+    const once = b.emirAdimlari.slice(0, b.emirAdimlari.findIndex((a) => a.opNo === opNo)).at(-1);
+    let enCok = 0n;
+    for (const o of adim(opNo)?.onculOpNolari ?? (once === undefined ? [] : [once.opNo])) { const k = await kayip(o); if (k > enCok) enCok = k; }
+    return enCok;
+  };
+  return await oncekilerde(b.opNo) * carpan(b.opNo) * 1000n;
+}
+// Emirlerin bir adımda yapacağı adet (binde; önceki adımlarda hurda olan düşülür), emir başına; o adımı olmayan ve bütünüyle dağıtılmış emir girmez.
 export async function adimHedefleri(db: Db, emirler: readonly number[], opNo: number): Promise<{ uretimEmriId: number; isEmriId: number; adet: bigint }[]> {
   const hedefler: { uretimEmriId: number; isEmriId: number; adet: bigint }[] = [];
   for (const [id, b] of await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())) {
     if (b.opNo !== opNo || b.zincirDisi) continue;
     const emir = await uretimEmriOzeti(db, b.uretimEmriId);
-    if (emir !== null && !emir.ustKayit) hedefler.push({ uretimEmriId: b.uretimEmriId, isEmriId: id, adet: BigInt(await adimdakiAdet(db, id, emir.adet)) * 1000n });
+    if (emir === null || emir.ustKayit) continue;
+    const adet = BigInt(await adimdakiAdet(db, id, emir.adet)) * 1000n - await oncedenHurda(db, b);
+    hedefler.push({ uretimEmriId: b.uretimEmriId, isEmriId: id, adet: adet > 0n ? adet : 0n });
   }
   return hedefler;
 }
