@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import { acikEmirCiktilari, emirBaslat, hataliKarariVer } from '../uretim-emirleri/disari.ts';
+import { satirlarinAcikAdetleri, satirlarinGelirAdetleri } from '../uretim-emirleri/sorgular.ts';
 import { carpanliHataliOrtami, FAZLA, HURDA, rota } from './carpanli-hatali-ortak.test.ts';
 import type { Ayrilan } from './hatali-parca-elle-ortak.test.ts';
 
@@ -25,6 +26,22 @@ describe('5069 çarpanlı dalda kolun durumları (gerçek PostgreSQL)', () => {
     assert.deepEqual(await hedefler(x.id, 200, 600), [gelen, mamul]);
     await say(x.id, gelen, 0, 200); await say(x.id, 9, 0, 400); await say(x.id, mamul, 0, 600);
     if (!HURDA[k]) await bitti(x);
+  });
+  test('müşteri siparişinin adedi açık parça kolunu saymaz: mamulü üst işin adedindedir', async () => {
+    const x = await kur({ adimlar: rota(3) });
+    const { id: siparis } = (await o().sahip.tek<{ id: number }>(
+      `WITH f AS (INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri', 'musteri', $1) RETURNING id)
+       INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id)
+       SELECT 'ORN-SP-1', 'taslak', f.id, DATE '2026-01-02', DATE '2026-02-02', 20, $1 FROM f RETURNING id`, [t.yonetici()]))!;
+    const { id: satirId } = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) SELECT $1, 1, malzeme_no, 9, 5 FROM uretim_emri WHERE id = $2 RETURNING id', [siparis, x.id]))!;
+    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE id = $1', [x.id, satirId]);
+    const oku = async (): Promise<(string | undefined)[]> => tx(async (db) => [(await satirlarinAcikAdetleri(db, [satirId]))[0]?.adet, (await satirlarinGelirAdetleri(db, [satirId]))[0]?.adet]);
+    const [h] = await hataliylaBitir(x.id, 24, 3) as [Ayrilan];
+    assert.equal((await o().sahip.tek<{ s: number }>('SELECT siparis_satiri_id AS s FROM uretim_emri WHERE id = $1', [h.kol]))!.s, satirId, 'kol siparişe bağlıdır');
+    assert.deepEqual(await oku(), ['9', '9']);
+    await karar(h, 'kabul');
+    assert.deepEqual(await oku(), ['9', '9']);
   });
   test('tekrar işlenen 9 parçanın tamamı yine hatalı, kabul', async () => {
     const x = await kur({ adimlar: rota(3) });
