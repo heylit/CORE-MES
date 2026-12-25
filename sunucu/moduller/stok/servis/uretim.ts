@@ -2163,6 +2163,13 @@ async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, statuId
   const ek = tasinan ? await tasinanEkKonumlari(db, adim.uretimEmriId, adim.isEmriId, y.konumId) : EK_KONUM_YOK;
   // 4335: üste birleşmiş kolun ürettiği parça (kolun partisinde) üstün sarfında emrinki sayılır; açık kolunki sayılmaz.
   const kollar = await parcaninEmirleri(db, y.uretimEmriId, [adim.uretimEmriId, ...ek.ustEmirler]);
+  // Emrin statüdeki payı iki kez kullanılmaz: eksiye düşerek saydığı kadarı ile buradan alınamayan yerlerdeki parçasından büyüğü geride kalır.
+  const kalanKendiPayi = async (statu: number): Promise<bigint> => {
+    const { pay, eksi } = await emrinStatuPayi(db, malzemeId, statu, y.uretimEmriId);
+    const emirler = [y.uretimEmriId, ...await emrinBirlesmisKollari(db, y.uretimEmriId)];
+    const baskaYerde = (await sorgular.emirlerinSatirNetleri(db, [malzemeId], emirler)).reduce((t, n) => (n.statuId === statu && n.konumId !== y.konumId && !ek.konumlar.includes(n.konumId) && binde(n.net) > 0n ? t + binde(n.net) : t), 0n);
+    return adaylar.reduce((t, a) => (a.kendi === true && a.kaliteDurumu === 'serbest' ? t - binde(a.serbest) : t), pay - (eksi > baskaYerde ? eksi : baskaYerde));
+  };
   let kilitli = false;
   for (const konumId of [y.konumId, ...ek.konumlar]) {
     // Öncülün istasyonunda konum başına kilit: aynı anda iki sayım aynı neti okuyup ikisi de düşmesin (net okuma ve düşüm aynı işlemde,
@@ -2173,13 +2180,29 @@ async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, statuId
     }
     const satirlar = await konumAdaylari(db, ek, konumId, malzemeId, statuId, y.uretimEmriId, true, kollar);
     // Öncülün istasyonu zaten emrin netiyle sınırlıdır.
-    adaylar.push(...(g.baskaEmrinkiDahil === true || ek.yalnizEmrinBiraktigi.has(konumId) ? satirlar : await emrinAdaylari(db, y, malzemeId, statuId, satirlar, kollar, g)));
+    if (ek.yalnizEmrinBiraktigi.has(konumId)) adaylar.push(...(g.tekIs !== true || statuId === null || satirlar.length === 0 ? satirlar : await onculdekiKendiPayi(db, y, malzemeId, statuId, satirlar, await kalanKendiPayi(statuId))));
+    else adaylar.push(...(g.baskaEmrinkiDahil === true ? satirlar : await emrinAdaylari(db, y, malzemeId, statuId, satirlar, kollar, g)));
   }
   const sirali = statuId === null || !adaylar.some((a) => a.konumId !== y.konumId) ? adaylar : await kendiParcasiOnce(db, adaylar, malzemeId, statuId, [y.uretimEmriId, ...kollar]);
   if (y.kart?.ustLotu === true) sirali.push(...await sorgular.kartPartiKaynaklari(db, malzemeId, statuId, y.konumId, y.kart.partiler));
   // Okutulan lotun emre ayrılmamış kalanı öne alınmaz: kart emrin payını söyler, bitmiş işin artığı öteki lottaki kendi parçanın yerine geçmez (4980).
   const kendisi = sirali.some((a) => a.ortak !== true);
   return kartOnce(sirali, y.kart, undefined, (a) => kendisi && a.ortak === true);
+}
+// 5076: öncülün istasyonunda duran parçanın emre ayrılmış kısmı kendi payıdır; başka işin eksisi yalnız kalanın hakkını azaltır (girdiSec). hak:
+// emrin statüdeki payından başka yerlerde kendi payı sayılmamış olanı; emrin eksiye düşerek saydığı parça hâlâ burada durur ama bir daha sayılmaz.
+async function onculdekiKendiPayi(db: Db, y: UretimYazimi, malzemeId: number, statuId: number, satirlar: readonly GirdiKaynagi[], hak: bigint): Promise<DusumAdayi[]> {
+  const adaylar: DusumAdayi[] = [];
+  let kalan = hak;
+  for (const k of satirlar) {
+    const miktar = binde(k.serbest);
+    const pay = kalan <= 0n || k.kaliteDurumu !== 'serbest' ? 0n : await emrinSatirPayi(db, malzemeId, statuId, y.uretimEmriId, { konumId: k.konumId, partiId: k.partiId, kalite: k.kaliteDurumu });
+    const kendi = [pay, kalan, miktar].reduce((a, b) => (b < a ? b : a));
+    if (kendi > 0n) adaylar.push({ ...k, serbest: bindenMetin(kendi), kendi: true });
+    if (miktar > kendi) adaylar.push({ ...k, serbest: bindenMetin(miktar - kendi) });
+    kalan -= kendi;
+  }
+  return adaylar;
 }
 // 4753: emrin önceki istasyonda ya da ara alanda duran kendi parçası, istasyondaki hiçbir emre ait olmayan parçadan önce düşer; yoksa sahipsiz
 // parça emrin yerine harcanır, emrinki geride kalır. Kendi parçası: partisi emrin ya da emir onu oraya bırakmış. Rezerv payına bakılmaz:
