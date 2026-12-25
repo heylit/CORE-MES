@@ -93,18 +93,21 @@ export function fasonsuzKalan(bakiyeler: readonly BakiyeSatiri[], fasonlar: read
     return kalan > 0 ? [{ ...b, miktar: String(kalan) }] : [];
   });
 }
-function FasonaGidecekler({ fasonlar, bakiyeler, malzemeBagi }: { fasonlar: readonly AlanFasonu[]; bakiyeler: readonly BakiyeSatiri[]; malzemeBagi: (b: BakiyeSatiri) => ReactNode }) {
+// Sayılırken de görünür ki sayan kişi yerdeki parçayı kayıt dışı sanmasın; kör sayımda miktar yazmaz.
+function FasonaGidecekler({ fasonlar, sayiyor, bakiyeler, malzemeBagi }: { fasonlar: readonly AlanFasonu[]; sayiyor: boolean; bakiyeler: readonly BakiyeSatiri[]; malzemeBagi: (b: BakiyeSatiri) => ReactNode }) {
   const satiri = (f: AlanFasonu) => bakiyeler.find((b) => b.id === f.bakiyeId);
   const sutunlar: Sutun<AlanFasonu>[] = [
     { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: (f) => { const b = satiri(f); return b === undefined ? '—' : malzemeBagi(b); } },
+    ...(sayiyor ? [] : [{ anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag' as const, hucre: (f: AlanFasonu) => <strong>{miktarMetni(f.miktar)}</strong> }]),
     { anahtar: 'emir', baslik: 'Üretim emri', kirilmaz: true, hucre: (f) => f.emirNo ?? '—' },
-    { anahtar: 'fason', baslik: 'Fason', kes: true, hucre: (f) => (f.kapali ? <Rozet ton="uyari">Fasonu kalktı, geri alın</Rozet> : `OP ${String(f.opNo)}${f.adim === null ? '' : ` ${f.adim}`}`) },
+    { anahtar: 'fason', baslik: 'Fason', kes: true, hucre: (f) => (f.kapali ? <Rozet ton="uyari">Fasonu kalktı</Rozet> : `OP ${String(f.opNo)}${f.adim === null ? '' : ` ${f.adim}`}`) },
     { anahtar: 'firma', baslik: 'Firma', kes: true, hucre: (f) => (f.kapali ? '—' : f.firmaAd ?? 'Seçilmedi') },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (f) => <strong>{miktarMetni(f.miktar)}</strong> },
   ];
   return (
     <Kart baslik="Fasona gidecek">
+      {sayiyor && <p className="tc-stok-not">Bu parçalar da sayılır; yerde gördüğünüz miktarı sayım satırına yazın.</p>}
       <Tablo etiket="Fasona gidecek" kip="kaydir" sutunlar={sutunlar} satirlar={fasonlar} satirAnahtari={(f) => `${String(f.bakiyeId)}:${f.emirNo ?? ''}:${String(f.opNo)}`} />
+      {!sayiyor && fasonlar.some((f) => f.kapali) && <p className="tc-stok-not">Fasonu kalkan parça müşteriye gitmez; Okut ile lotu, sonra istasyonu okutup geri verin.</p>}
     </Kart>
   );
 }
@@ -167,10 +170,10 @@ export function KonumAyrinti() {
       ] satisfies Sekme<KonumBolumu>[]} />
       {bolum === 'hareketler' && <KonumHareketleri id={id} />}
       {bolum === 'sayim' && !sayiyor && <KonumSayimlari id={id} sonSayim={konum.sonSayim} saymayaBasla={bakiyeler.length > 0 ? () => setSayiyor(true) : null} />}
-      {bolum === 'malzemeler' && !sayiyor && fasonlar.length > 0 && <FasonaGidecekler fasonlar={fasonlar} bakiyeler={bakiyeler} malzemeBagi={malzemeBagi} />}
+      {(bolum === 'malzemeler' || (bolum === 'sayim' && sayiyor)) && fasonlar.length > 0 && <FasonaGidecekler fasonlar={fasonlar} sayiyor={sayiyor} bakiyeler={bakiyeler} malzemeBagi={malzemeBagi} />}
       {bolum === 'malzemeler' && <Kart baslik={!sayiyor && fasonlar.length > 0 ? 'Müşteriye gidecek' : 'Gözdeki stok'} sag={sayiyor && <Dugme simge="list" onClick={() => bolumSec('sayim')}>Sayıma dön</Dugme>}>
         {sayiyor && <p className="tc-stok-not">Sayım sürüyor; sistem miktarı sayım bitince görünür.</p>}
-        <Tablo etiket="Gözdeki stok" kip="kaydir" sutunlar={sutunlar} satirlar={gozdekiStokAra(oteki, ara)} satirAnahtari={(b) => b.id} bosMesaj={oteki.length > 0 ? 'Aramaya uyan stok yok.' : 'Bu konum boş.'} {...arac(bakiyeler.length)} />
+        <Tablo etiket="Gözdeki stok" kip="kaydir" sutunlar={sutunlar} satirlar={gozdekiStokAra(oteki, ara)} satirAnahtari={(b) => b.id} bosMesaj={oteki.length > 0 ? 'Aramaya uyan stok yok.' : fasonlar.length > 0 ? 'Müşteriye gidecek parça yok.' : 'Bu konum boş.'} {...arac(bakiyeler.length)} />
       </Kart>}
       {bolum === 'sayim' && sayiyor && <Kart baslik="Kör sayım" sag={<>
         <Dugme simge="x" onClick={() => { komut.reset(); sayimiBitir(); }}>Vazgeç</Dugme>

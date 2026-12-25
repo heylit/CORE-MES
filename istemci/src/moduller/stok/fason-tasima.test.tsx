@@ -71,9 +71,29 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
     ac('/stok/konumlar/90');
     const fason = await screen.findByRole('table', { name: 'Fasona gidecek' });
     expect(within(fason).getByText('OP 20 ORN Kaplama')).toBeTruthy();
-    expect(within(fason).getByText('Fasonu kalktı, geri alın')).toBeTruthy();
+    expect(within(fason).getByText('Fasonu kalktı')).toBeTruthy();
     const kalan = screen.getByRole('table', { name: 'Gözdeki stok' });
     expect(within(kalan).queryByText('ORN-LOT-2')).toBeNull();
     expect(within(kalan).getByText('ORN-LOT-1')).toBeTruthy();
+    // Sayımda iki parça da görünür ama miktarı yazmaz; sayım satırı ayrı tablodadır.
+    fireEvent.click(screen.getByRole('tab', { name: 'Sayım' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kör sayım' }));
+    const sayimda = await screen.findByRole('table', { name: 'Fasona gidecek' });
+    expect(within(sayimda).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Malzeme', 'Üretim emri', 'Fason', 'Firma']);
+    expect(await screen.findByLabelText(/^Sayılan ORN Flanş ORN-LOT-2/)).toBeTruthy();
+    expect(sayimda.textContent).not.toMatch(/[42] ?adet/);
+  });
+
+  it('alanda yalnız fasona gidecek parça varken alan boş denmez', async () => {
+    const konum: KonumAyrintiCevabi = {
+      konum: { id: 90, kod: 'ORN-SVK', tur: 'sevkiyat', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1 } as KonumAyrintiCevabi['konum'],
+      raf: null, haritaYeri: null, zemin: null, pasif: null, sonHareketId: 90,
+      bakiyeler: [{ id: 1, malzemeId: 51, malzemeAd: 'ORN Flanş', konumId: 90, konumKod: 'ORN-SVK', partiId: 1, partiEtiketi: 'ORN-LOT-1', miktar: '4', ilkGiris: '2026-12-20T08:00:00Z', ambalaj: null, statuId: null }],
+      fasonlar: [{ bakiyeId: 1, miktar: '4', emirNo: 'ORN-UE-9', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', kapali: false }],
+    };
+    sunucuKur(MUDUR, { 'GET /stok/konumlar/90': () => json(200, konum) });
+    ac('/stok/konumlar/90');
+    expect(await screen.findByText('Müşteriye gidecek parça yok.')).toBeTruthy();
+    expect(screen.queryByText('Bu konum boş.')).toBeNull();
   });
 });

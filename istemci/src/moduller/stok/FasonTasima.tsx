@@ -46,7 +46,7 @@ export function FasonTasimaPenceresi({ isEmriId, kapat }: { isEmriId: number; ka
             <dl className="tc-stok-okunan-liste">
               <div><dt>Fason</dt><dd>OP {d.opNo}{d.adim === null ? '' : ` ${d.adim}`}</dd></div>
               <div><dt>Firma</dt><dd>{d.firmaAd ?? 'Seçilmedi'}</dd></div>
-              <div><dt>Alanda</dt><dd>{d.alanda} adet</dd></div>
+              <div><dt>Sevk alanında</dt><dd>{d.alanda} adet</dd></div>
             </dl>
             {engel !== null || kaynak === undefined ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{engel}</p> : <>
               {kaynaklar.length === 1 ? <dl className="tc-stok-okunan-liste"><div><dt>Nereden</dt><dd>{kaynakAdi(kaynak)}</dd></div></dl>
