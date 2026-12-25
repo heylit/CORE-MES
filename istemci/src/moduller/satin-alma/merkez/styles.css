@@ -1161,6 +1161,9 @@
   /* Genişlik içerikten değil sütun alt sınırlarından gelir: uzun firma adı sütunu açıp değerleri ekran dışına itmesin. */
   .sa-kok .sa-oi-kars{ width:100%; }
   .sa-kok .sa-oi-kars .sa-oi-kalem{ width:auto; min-width:calc(var(--b-6) * 2.5); max-width:calc(var(--b-6) * 3); overflow-wrap:anywhere; }
+  /* Satır adları hece ortasından bölünmesin: sütun en uzun sözcük kadar açılır; uzun parça adları yine kırılır. */
+  .sa-kok .sa-oi-kars tfoot .sa-oi-kalem{ max-width:none; overflow-wrap:normal; }
+  .sa-kok .sa-oi-kars .sa-oi-yuzde{ display:none; }
   .sa-kok .sa-oi-kars th, .sa-kok .sa-oi-kars td{ padding:var(--b-1) var(--b-2); font-size:var(--yazi-s); white-space:normal; }
   .sa-kok .sa-oi-kars .sa-oi-firma{ min-width:calc(var(--b-6) * 3.25); }
   .sa-kok .sa-oi-kars td b, .sa-kok .sa-oi-kars td .xs{ white-space:nowrap; }
