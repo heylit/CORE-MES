@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   ACIK_DEGIL, ADIM_ACIK_DEGIL, FASON_VARSAYILAN_GUN, HATALI_ADET, HATALI_AYRILAMAZ, HATALI_KALITE_BASLAMIS, HATALI_KARAR_VERILMIS, HATALI_ROTASIZ,
-  REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, kokOpNolari, kolOpNolari, hataliDurduMu, hataliIhlali, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
+  REWORK_BASLAMIS, REWORK_KARARSIZ, araOpNolari, kokOpNolari, kolOpNolari, hataliDurduMu, hataliIhlali, hataliPayIletisi, hataliMakinesi, payIstasyonu, hataliKarariIhlali, hataliYolu, kaliteIstasyonuSec, kaliteTipiSec, reworkAdimiIhlali,
   reworkTermini, HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali,
   KISMI_AYRILAMAZ, kismiKararIhlali,
 } from './kurallar.ts';
@@ -27,6 +27,22 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     const tek = emir(1, [{ sira: 1, opNo: 10, durum: 'calisiyor', saglamAdet: null }]);
     assert.equal(hataliIhlali(tek, 1, 1, true), null);
     assert.equal(hataliYolu(tek, 1, 1), 'kok');
+  });
+
+  test('5180 ileriki adımdan ayrılmış partinin parçası da bu adımın elindedir; hatalı ana işin payını aşamaz', () => {
+    const ilk = (d: Partial<BolmeDurumu>, carpan = 1): BolmeDurumu => ({ ...emir(3, [{ sira: 1, opNo: 10, durum: 'calisiyor', saglamAdet: null, adetCarpani: carpan }]), kolIcin: 5, ...d });
+    assert.equal(hataliIhlali(ilk({}), 1, 3, true), null);
+    assert.equal(hataliYolu(ilk({}), 1, 3), 'kol');
+    assert.equal(hataliIhlali(ilk({}), 1, 4, true), hataliPayIletisi(3));
+    assert.equal(hataliIhlali(ilk({}), 1, 9, true), HATALI_ADET);
+    assert.equal(hataliIhlali(ilk({ bolunenIslenen: 5 }), 1, 3, true), null);
+    assert.equal(hataliIhlali(ilk({ bolunenIslenen: 6 }), 1, 3, true), HATALI_ADET);
+    assert.equal(hataliIhlali(ilk({}, 3), 1, 9, true), null);
+    assert.equal(hataliIhlali(ilk({}, 3), 1, 10, true), hataliPayIletisi(9));
+    assert.equal(hataliIhlali(ilk({ bolunenIslenen: 1, bolunenHurda: 1 }), 1, 3, true), hataliPayIletisi(2));
+    assert.equal(hataliIhlali(ilk({ bolunenIslenen: 4, bolunenHurda: 4 }), 1, 1, true), hataliPayIletisi(0));
+    // Parça kolunun parçası kendi adedinden düşer; bütünü ayrılamaz.
+    assert.equal(hataliIhlali(ilk({ kolParcasi: true }), 1, 3, true), hataliPayIletisi(2));
   });
 
   test('reddedilen: sonraki adım başlamış, adım çalışmıyor, adet geçersiz, emir kapalı, rotasız emirde kısmi hata', () => {
