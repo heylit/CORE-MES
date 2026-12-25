@@ -20,6 +20,7 @@ const NEDEN_ADI: Record<string, string> = {
   'eski-sekme': 'güncellemeden sonra yenilenmemiş sekme', mesgul: 'sunucu meşgul', 'disk-dolu': 'sunucunun diski dolu', 'vt-yok': 'veritabanına ulaşılamadı',
   'sure-doldu': 'sorgu süreyi aştı', 'bozuk-sorgu': 'veritabanı sorgusu çalışmadı', takilma: 'sunucu takıldı', 'bellek-tasmasi': 'bellek yetmedi',
   'yakalanmamis-hata': 'yakalanmamış hata', donma: 'sunucu dondu', bilinmiyor: 'neden bilinmiyor', 'is-dustu': 'iş hatayla durdu',
+  'stok-defter': 'stok bakiyesi hareketlerin toplamını tutmuyor',
 };
 const nedenAdi = (neden: string): string => (Object.hasOwn(NEDEN_ADI, neden) ? NEDEN_ADI[neden] ?? '' : taninanNedenAdi(neden));
 
@@ -91,10 +92,12 @@ export const paketOrnegi = (s: Pick<SorunAyrintisi, 'ornekler'>): SorunAyrintisi
 
 const iletiSorulurMu = (tur: SorunTuru): boolean => tur === 'ekran' || tur === 'sunucu' || tur === 'is';
 
-// Takılma ve kapanmanın iletisini sunucu kurar (kurallar.ts), serbest metin değildir: içinden yalnız süre alınır.
-function sureSatiri(ileti: string): string[] {
+// Takılma, kapanma ve sayı uyuşmazlığının iletisini sunucu kurar (kurallar.ts), serbest metin değildir: içinden yalnız sayı alınır.
+function olcuSatiri(ileti: string): string[] {
   const p = /^(?:Sunucu )?(\d[\d.]*(?:,\d)?) saniye /.exec(ileti);
-  return p === null ? [] : [`Süre: ${p[1] ?? ''} sn`];
+  if (p !== null) return [`Süre: ${p[1] ?? ''} sn`];
+  const fark = /^(\d+) stok satırı /.exec(ileti);
+  return fark === null ? [] : [`Tutmayan satır: ${fark[1] ?? ''}`];
 }
 
 export function gelistirmePaketi(s: SorunAyrintisi, secim: SorunPaketiSecimi, b: PaketBilgisi): SorunPaketi {
@@ -115,7 +118,7 @@ export function gelistirmePaketi(s: SorunAyrintisi, secim: SorunPaketiSecimi, b:
     `Son ${String(s.gunler.length)} gün: ${s.gunler.map((n) => String(Number(n))).join(' ')}`,
     ...bolum('Önceki adımlar (Kişi 1)', (ornek?.adimlar ?? []).map((a) => adimSatiri(a, hataAni, b))),
     ...bolum('Teknik', [
-      ...(parca === null ? [] : !iletiSorulurMu(s.tur) ? sureSatiri(ornek?.ileti ?? '') : [parca.vtKodu !== null ? `Veritabanı hata kodu: ${parca.vtKodu}` : `Hata türü: ${parca.tur ?? 'bilinmeyen tür'}`]),
+      ...(parca === null ? [] : !iletiSorulurMu(s.tur) ? olcuSatiri(ornek?.ileti ?? '') : [parca.vtKodu !== null ? `Veritabanı hata kodu: ${parca.vtKodu}` : `Hata türü: ${parca.tur ?? 'bilinmeyen tür'}`]),
       ...(kisit === null ? [] : [`Kısıt: ${kisit}`]),
       ...(ornek?.yigin === null || ornek?.yigin === undefined ? [] : konumSatirlari(ornek.yigin)),
     ]),

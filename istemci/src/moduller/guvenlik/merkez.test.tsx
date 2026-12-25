@@ -6,6 +6,8 @@ import { IKINCI_MENULER } from '#paylasilan/sayfalar.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { AlarmListeCevabi, KorumaCevabi, OzetCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
 import type { Ayrinti, KapanmalarCevabi, MetriklerCevabi, SaglikCevabi, YukCevabi } from '#paylasilan/sozlesme/saglik.ts';
+import type { RobotSonucuCevabi } from '#paylasilan/sozlesme/robot-sonucu.ts';
+import type { DefterFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { SorunlarCevabi, SorunSatiri, SurumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
@@ -45,16 +47,20 @@ const alarm = (onem: 'orta' | 'kritik') => alarmKarari({
 const guvenlik = (o: Partial<OzetCevabi> = {}, kararlar: ReturnType<typeof alarm>[] = []): Kaynaklar['guvenlik'] =>
   ({ hal: 'var', veri: { ozet: { ...OZET, ...o }, kararlar, alarmToplam: kararlar.length, alarmGorunen: kararlar.length } });
 const dakika = { istek: { p95Ms: 120 } } as NonNullable<Kaynaklar['sonDakika']>;
+const DENETIM: DefterFarklariCevabi = { karsilastirma: { id: 1, zaman: T, farkSayisi: 0 }, farklar: [], stokSatiri: 40 };
+const KOSU: RobotSonucuCevabi['kosular'][number] = { ad: 'robot', commit: 'abcdef1', bitis: T, karar: 'gecti', gecti: 9, dustu: 0, araSira: 0, denenmedi: 0, biten: 1, beklenen: 1, dusenler: [], dusenAdim: 0, buSurum: true };
+const ROBOT: RobotSonucuCevabi = { hal: 'var', calisan: 'abcdef1234', kosular: [KOSU] };
+const stok = (o: Partial<DefterFarklariCevabi> = {}, kurulumAn: string | null = null): Kaynaklar['stok'] => ({ hal: 'var', veri: { denetim: { ...DENETIM, ...o }, kurulumAn } });
 const iyi = (o: Partial<Kaynaklar> = {}): Kaynaklar => ({
-  saglikli: true, ayrinti: { hal: 'var', veri: AYRINTI }, sonDakika: dakika, sorunlar: { hal: 'var', veri: sorunlar([]) }, guvenlik: guvenlik(), ...o,
+  saglikli: true, ayrinti: { hal: 'var', veri: AYRINTI }, sonDakika: dakika, sorunlar: { hal: 'var', veri: sorunlar([]) }, guvenlik: guvenlik(), stok: stok(), robot: { hal: 'var', veri: ROBOT }, ...o,
 });
-const hukumOku = (k: Kaynaklar) => { const { liste, toplam } = konular(k, SIMDI); return hukum(k, merkezKutulari(k), liste, toplam); };
-const kutu = (k: Kaynaklar, anahtar: string) => merkezKutulari(k).find((x) => x.anahtar === anahtar);
+const hukumOku = (k: Kaynaklar) => { const { liste, toplam } = konular(k, SIMDI); return hukum(k, merkezKutulari(k, SIMDI), liste, toplam); };
+const kutu = (k: Kaynaklar, anahtar: string) => merkezKutulari(k, SIMDI).find((x) => x.anahtar === anahtar);
 
 describe('Durum hükmü', () => {
-  it('bütün kaynaklar okunduysa ve konu yoksa yeşildir; beş kutu da iyidir', () => {
+  it('bütün kaynaklar okunduysa ve konu yoksa yeşildir; altı kutu da iyidir', () => {
     expect(hukumOku(iyi())).toEqual({ ton: 'tamam', baslik: 'Uygulama çalışıyor, bakılacak konu yok', metin: 'Bütün kaynaklar okundu.' });
-    expect(merkezKutulari(iyi()).map((k) => [k.ad, k.ton])).toEqual([['Uygulama', 'tamam'], ['Sorunlar', 'tamam'], ['Hız', 'tamam'], ['Güvenlik', 'tamam'], ['Bakım', 'tamam']]);
+    expect(merkezKutulari(iyi(), SIMDI).map((k) => [k.ad, k.ton])).toEqual([['Uygulama', 'tamam'], ['Sorunlar', 'tamam'], ['Testler', 'tamam'], ['Hız', 'tamam'], ['Güvenlik', 'tamam'], ['Bakım', 'tamam']]);
   });
 
   it('K9: yedek durumu, disk ya da bütün bir kaynak okunamadıysa hüküm yeşil olmaz, okunamayan adıyla yazar', () => {
@@ -88,6 +94,33 @@ describe('Durum hükmü', () => {
     expect(hukumOku(iyi({ sorunlar: { hal: 'var', veri: sorunlar([sorun({ durum: 'bakiliyor' })]) } })).ton).toBe('tamam');
   });
 
+  it('stok denetimi hiç yapılmadıysa, eskiyse ya da kurulumdan önceyse yeşil olmaz', () => {
+    const [once, dun, sonra] = [new Date(SIMDI - 2 * 3_600_000).toISOString(), new Date(SIMDI - 37 * 3_600_000).toISOString(), new Date(SIMDI - 1000).toISOString()];
+    for (const [s, hukum] of [
+      [stok({ karsilastirma: null }), 'Denetlenmedi'], [stok({ karsilastirma: { id: 1, zaman: dun, farkSayisi: 0 } }), 'Denetim eski'], [stok({}, sonra), 'Yineleyin'],
+      [stok({ karsilastirma: { id: 1, zaman: T, farkSayisi: 2 } }), '2 uyuşmazlık'],
+    ] as const) {
+      expect(kutu(iyi({ stok: s }), 'testler')).toMatchObject({ ton: 'uyari', hukum });
+      expect(hukumOku(iyi({ stok: s })), hukum).toMatchObject({ ton: 'uyari', baslik: 'Uygulama çalışıyor, Testler dikkat istiyor' });
+    }
+    expect(hukumOku(iyi({ stok: stok({}, once) })).ton).toBe('tamam');
+    expect(kutu(iyi({ stok: stok({ karsilastirma: null, stokSatiri: 0 }) }), 'testler')).toMatchObject({ ton: 'pasif', hukum: 'Kayıt yok' });
+    expect(hukumOku(iyi({ stok: { hal: 'okunamadi' } })).metin).toBe('Bilinmeyen: Stok denetimi.');
+  });
+
+  it('K13: başka sürümün robot sonucu bu sürümünki sayılmaz; okunamayan sonuç hükümde yazar', () => {
+    const eski: RobotSonucuCevabi = { ...ROBOT, kosular: [{ ...KOSU, buSurum: false, karar: 'kaldi', dustu: 3 }] };
+    expect(kutu(iyi({ robot: { hal: 'var', veri: eski } }), 'testler')).toMatchObject({ ton: 'tamam', hukum: 'Tutuyor', alt: 'Stok sayıları hareketlerle uyuyor. Bu sürüm için robot sonucu yok' });
+    expect(konular(iyi({ robot: { hal: 'var', veri: eski } }), SIMDI).liste).toEqual([]);
+    expect(hukumOku(iyi({ robot: { hal: 'var', veri: { hal: 'okunamadi', calisan: null, kosular: [] } } })).metin).toBe('Bilinmeyen: Robot sonucu.');
+  });
+
+  it('K23: stok yetkisi olmayana stok denetiminin varlığı yazılmaz', () => {
+    const k = iyi({ stok: { hal: 'yetkisiz' } });
+    expect(kutu(k, 'testler')).toMatchObject({ ton: 'tamam', hukum: 'Geçti' });
+    expect(hukumOku(k)).toEqual({ ton: 'tamam', baslik: 'Uygulama çalışıyor, bakılacak konu yok', metin: 'Bütün kaynaklar okundu.' });
+  });
+
   it('yetkisi olmayan bölüm sorunsuz sayılmaz: adıyla yazar, kutusu açılmaz', () => {
     const k = iyi({ guvenlik: { hal: 'yetkisiz' } });
     expect(hukumOku(k).metin).toBe('Yetkiniz dışında: Güvenlik.');
@@ -112,6 +145,16 @@ describe('Bakılacaklar', () => {
     expect(hukumOku(k)).toMatchObject({ ton: 'uyari', baslik: 'Uygulama çalışıyor, 6 konu bakılmayı bekliyor', metin: 'Önce buna bakın: ORN sorun.' });
   });
 
+  it('tutmayan stok yeni sorunların önünde, başarısız robot denemesi ardındadır', () => {
+    const k = iyi({
+      sorunlar: { hal: 'var', veri: sorunlar([sorun({ id: 1, durum: 'geri' }), sorun({ id: 2 }), sorun({ id: 3, tur: 'sayi', neden: 'stok-defter' })]) },
+      robot: { hal: 'var', veri: { ...ROBOT, kosular: [KOSU, { ...KOSU, ad: 'tiklama', karar: 'kaldi', dustu: 2, dusenler: ['Sevk / Sevki bitir'], dusenAdim: 1 }] } },
+    });
+    const { liste, toplam } = konular(k, SIMDI);
+    expect([liste.map((x) => x.anahtar), toplam]).toEqual([['sorun:1', 'sorun:3', 'sorun:2', 'robot:tiklama'], 4]);
+    expect(liste.at(-1)).toMatchObject({ baslik: 'Robot denemesi başarısız: Ekranda tıklayan operatör', ne: '1 ayrı adım düştü. İlki: Sevk / Sevki bitir.', eylem: { yol: '/sistem/testler' } });
+  });
+
   it('sayı ilk sayfayla sınırlı kalmaz; okunamayan kaynak hükümde yazılır', () => {
     const k = iyi({
       sorunlar: { hal: 'var', veri: sorunlar([sorun({})], { sayilar: { acik: 70, geri: 0, bekleyen: 0, bakilacak: 64 } }) }, guvenlik: { hal: 'okunamadi' },
@@ -127,6 +170,7 @@ const CEVAPLAR: Record<string, unknown> = {
   '/saglik/sorunlar': sorunlar([sorun({ durum: 'geri' })]), '/saglik/kapanmalar': { kapanmalar: [] } satisfies KapanmalarCevabi,
   '/saglik/yuk': { donem: '24s', baslangic: T, tekrarEsik: { kez: 5, saniye: 30 }, tekrarlar: [], mesguUclar: [], takilmalar: [], takilmaEsikMs: 2000, ekranlar: [] } satisfies YukCevabi,
   '/saglik/surumler': { calisan: 'abcdef1234', geriGelen: 1, duzelen: 2, satirlar: [{ commit: 'abcdef1234', yayin: '2099.10.14-1', ilkAcilis: T, yeniSorun: 4 }] } satisfies SurumlerCevabi,
+  '/stok/defter-farklari': DENETIM, '/saglik/robot': ROBOT,
   '/guvenlik/ozet': OZET, '/guvenlik-alarmlari': { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 } satisfies AlarmListeCevabi, '/guvenlik/koruma': { maddeler: [] } satisfies KorumaCevabi,
 };
 
@@ -164,7 +208,7 @@ describe('Sistem Merkezi sayfası', () => {
     expect(screen.getByText('2099.10.14-1')).toBeTruthy();
     expect(screen.getByText('Yeni sorun').nextElementSibling?.textContent).toBe('4');
     const kutular = within(screen.getByRole('list', { name: 'Bölümlerin durumu' })).getAllByRole('button');
-    expect(kutular).toHaveLength(5);
+    expect(kutular).toHaveLength(6);
     fireEvent.click(screen.getByRole('button', { name: 'Sorunu aç: ORN sorun' }));
     expect(adres()).toBe('/sistem/sorunlar?kayit=1');
     cleanup();

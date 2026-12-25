@@ -14,5 +14,8 @@ export { CizgiGrafik } from './CizgiGrafik.tsx';
 export { Gidisat } from './Gidisat.tsx';
 export { IzlemeBolumu } from './IzlemeBolumu.tsx';
 export { Kurulumlar } from './Kurulumlar.tsx';
+export { Testler } from './Testler.tsx';
+export { useRobotSonucu, useStokDenetimi } from './testler-sorgusu.ts';
+export { buSurumunKosulari, kosuAciklamasi, kosuAdi, robotHukmu, stokHukmu } from './testler-yorumu.ts';
 export { OzetOlaylari } from './OzetOlaylari.tsx';
 export type { Nokta } from './performans.ts';

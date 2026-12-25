@@ -9,6 +9,7 @@ import { bulunamadi, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { sorunAyrintisiSemasi, sorunDurumGovdesi, sorunNotGovdesi, sorunPaketiCevabi, sorunPaketiGovdesi, sorunPaketiSorgusu, sorunParametresi, sorunlarCevabi, sorunlarSorgusu, surumlerCevabi } from '#paylasilan/sozlesme/sorun.ts';
 import { ayrintiCevabi, denemeKopyasiCevabi, disBaglantilarCevabi, ekranAcilisGovdesi, ekranAcilisYazildiCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, olculerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
+import { robotSonucuCevabi } from '#paylasilan/sozlesme/robot-sonucu.ts';
 import type { SaatOzeti } from '#paylasilan/sozlesme/saglik.ts';
 import { disBaglantilar, SUREC_DIS_BAGLANTI_KAYNAGI } from './dis-baglanti.ts';
 import type { DisBaglantiKaynagi } from './dis-baglanti.ts';
@@ -21,9 +22,10 @@ import { YOKLAMA_SURE_SINIRI_MS, saatlikBaslangic } from './kurallar.ts';
 import { metrikSaatleriOku } from './sorgular.ts';
 import { SUREC_SU_AN_KAYNAGI, SU_AN_UCU_ADRESI, suAnTopla } from './su-an.ts';
 import type { SuAnKaynagi } from './su-an.ts';
-import type { CalisanSurum } from './sorun/kurallar.ts';
+import { gizliTurler, type CalisanSurum } from './sorun/kurallar.ts';
 import { surecKuyrugu, type SorunKuyrugu } from './sorun/kuyruk.ts';
 import { sorunAyrintisi, sorunDurumuYaz, sorunNotuYaz, sorunPaketi, sorunlarListesi, surecYazici, surumler } from './sorun/servis.ts';
+import { robotSonucu } from './robot-sonucu.ts';
 import { surecYuku } from './yuk.ts';
 import type { YukToplayici } from './yuk.ts';
 import type { YedekBilgisi } from './kurallar.ts';
@@ -186,16 +188,17 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       yetki: 'saglik.ayrinti-oku',
       sorgu: sorunlarSorgusu,
       cevap: sorunlarCevabi,
-      isle: ({ db, sorgu }) => sorunlarListesi(db, sorgu, simdi(), kuyruk),
+      isle: ({ db, kullanici, sorgu }) => sorunlarListesi(db, sorgu, gizliTurler(kullanici.islemler), simdi(), kuyruk),
     }),
-    uc({ yontem: 'GET', yol: '/saglik/surumler', yetki: 'saglik.ayrinti-oku', cevap: surumlerCevabi, isle: ({ db }) => surumler(db, calisanSurum()) }),
+    uc({ yontem: 'GET', yol: '/saglik/surumler', yetki: 'saglik.ayrinti-oku', cevap: surumlerCevabi, isle: ({ db, kullanici }) => surumler(db, calisanSurum(), gizliTurler(kullanici.islemler)) }),
+    uc({ yontem: 'GET', yol: '/saglik/robot', yetki: 'saglik.ayrinti-oku', cevap: robotSonucuCevabi, isle: () => robotSonucu(calisanSurum().commit) }),
     uc({
       yontem: 'GET',
       yol: '/saglik/sorunlar/:id',
       yetki: 'saglik.ayrinti-oku',
       parametre: sorunParametresi,
       cevap: sorunAyrintisiSemasi,
-      isle: ({ db, parametre }) => sorunAyrintisi(db, parametre.id, simdi()),
+      isle: ({ db, kullanici, parametre }) => sorunAyrintisi(db, parametre.id, gizliTurler(kullanici.islemler), simdi()),
     }),
     // Cevap örnekleri de taşır: yazan kişinin okuma işlemi de aranır.
     uc({
@@ -207,7 +210,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       cevap: sorunAyrintisiSemasi,
       isle: ({ db, kullanici, parametre, govde }) => {
         if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
-        return sorunDurumuYaz(db, parametre.id, govde, kullanici.id, simdi(), calisanSurum());
+        return sorunDurumuYaz(db, parametre.id, govde, { kisiId: kullanici.id, gizli: gizliTurler(kullanici.islemler) }, simdi(), calisanSurum());
       },
     }),
     uc({
@@ -219,7 +222,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       cevap: sorunAyrintisiSemasi,
       isle: ({ db, kullanici, parametre, govde }) => {
         if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
-        return sorunNotuYaz(db, parametre.id, govde, simdi());
+        return sorunNotuYaz(db, parametre.id, govde, gizliTurler(kullanici.islemler), simdi());
       },
     }),
     // Paketi görmek deftere yazılmaz; kopyalamak ve indirmek dışarı veri çıkarır, komuttur ve kimin aldığı deftere düşer.
@@ -232,7 +235,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       cevap: sorunPaketiCevabi,
       isle: ({ db, kullanici, parametre, sorgu }) => {
         if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
-        return sorunPaketi(db, parametre.id, sorgu, simdi());
+        return sorunPaketi(db, parametre.id, sorgu, gizliTurler(kullanici.islemler), simdi());
       },
     }),
     uc({
@@ -244,7 +247,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
       cevap: sorunPaketiCevabi,
       isle: ({ db, kullanici, parametre, govde }) => {
         if (!islemVarMi(kullanici, 'saglik.ayrinti-oku')) throw yetkiYok();
-        return sorunPaketi(db, parametre.id, govde, simdi());
+        return sorunPaketi(db, parametre.id, govde, gizliTurler(kullanici.islemler), simdi());
       },
     }),
     // Ölçüler (4625): ekran açılış süresi, son 7 gün rota başına. Zamanında biten iş emri plan modülündedir.

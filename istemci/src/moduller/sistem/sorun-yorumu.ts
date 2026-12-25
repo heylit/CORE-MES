@@ -88,6 +88,10 @@ const OZEL: Record<string, { ne: string; yap: string }> = {
   'yakalanmamis-hata': { ne: 'Sunucu, kodun karşılamadığı bir hatayla kapandı.', yap: DUZELTMEYE_VER },
   donma: { ne: 'Sunucu cevap vermeyi bıraktı; bekçi kapatıp yeniden açtı.', yap: 'Bakım > Kapanmalar bölümünde o sırada süren isteklere bakın.' },
   bilinmiyor: { ne: 'Sunucu kapandı; nedeni bulunamadı.', yap: 'Sunucu bilgisayarının o saatte kapanıp kapanmadığına ya da elektrik kesilip kesilmediğine bakın.' },
+  'stok-defter': {
+    ne: 'Stokta görünen sayı, bazı satırlarda stok hareketlerinin toplamına eşit değil.',
+    yap: `Testler bölümünde uyuşmayan satırı açın ve rafta sayın. Sayım bu farkı kapatmaz: ${DUZELTMEYE_VER}`,
+  },
   'is-dustu': { ne: 'Zamanlanmış iş hatayla durdu ve sonucunu yazamadı.', yap: `Sayı artmıyorsa iş sonraki denemede geçmiştir. Artıyorsa: ${DUZELTMEYE_VER}` },
 };
 
@@ -110,6 +114,7 @@ function kimiEtkiledi(s: SorunSatiri): string {
   if (s.tur === 'takilma') return 'O sırada uygulamayı kullanan herkes bekledi.';
   if (s.tur === 'kapanma') return 'Kapalı kaldığı sürece kimse uygulamayı kullanamadı.';
   if (s.tur === 'is') return 'Kişiye bağlı değil. Bu işin hazırladığı bilgi eski kalmış olabilir.';
+  if (s.tur === 'sayi') return 'O malzemeyi kullanan, sayan ya da sipariş eden herkes yanlış sayı görmüş olabilir.';
   const kisi = kisiMetni(s);
   return kisi === null ? 'Hangi kişilerin etkilendiği bilinmiyor.' : `${kisi} gördü.`;
 }

@@ -18,6 +18,7 @@ export const GUVENLIK_IKINCI_MENU = {
       // Durum yalnız kişinin okuyabildiği kaynakları gösterir; iki yetkiden biri yeter.
       { anahtar: 'durum', baslik: 'Durum', yol: '/sistem', simge: 'gauge', islem: 'saglik.ayrinti-oku', veya: ['guvenlik.oku'] },
       { anahtar: 'sorunlar', baslik: 'Sorunlar', yol: '/sistem/sorunlar', simge: 'alert', islem: 'saglik.ayrinti-oku' },
+      { anahtar: 'testler', baslik: 'Testler', yol: '/sistem/testler', simge: 'clipboard-check', islem: 'saglik.ayrinti-oku' },
       { anahtar: 'performans', baslik: 'Performans', yol: '/sistem/performans', simge: 'chart', islem: 'saglik.ayrinti-oku', bolumler: [
         { anahtar: 'gidisat', baslik: 'Gidişat', yol: '/sistem/performans', simge: 'chart' },
         { anahtar: 'yuk', baslik: 'Yük ve davranış', yol: '/sistem/performans/yuk', simge: 'gauge' },

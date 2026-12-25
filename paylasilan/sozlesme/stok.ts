@@ -2591,7 +2591,12 @@ export type DefterFarki = z.output<typeof defterFarki>;
 export const defterFarklariCevabi = z.object({
   karsilastirma: z.object({ id: z.number().int(), zaman: z.string(), farkSayisi: z.number().int() }).nullable(),
   farklar: z.array(defterFarki),
+  // Bakiyesi olan stok satırı; sıfırsa denetlenecek kayıt yoktur.
+  stokSatiri: z.number().int(),
 });
+// Elle istenen karşılaştırma (5110 D4). `kostu` false: az önce yapılmış karşılaştırmanın sonucu, yenisi yazılmadı.
+export const defterDenetimiCevabi = defterFarklariCevabi.extend({ kostu: z.boolean() });
+export type DefterDenetimiCevabi = z.output<typeof defterDenetimiCevabi>;
 export type DefterFarklariCevabi = z.output<typeof defterFarklariCevabi>;
 
 // ---- Seri liste (1915, 1914 teyit) ---------------------------------------------------------------------------------

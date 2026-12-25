@@ -1,7 +1,8 @@
-import { type Db } from '#cekirdek/db.ts';
+import { sorguSuresiniUzat, vtSureDoldu, type Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
+import { sayiUyusmazliginiBildir } from '#cekirdek/sorun-bildirimi.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
-import type { DefterFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { DefterDenetimiCevabi, DefterFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import {
   REFAKAT_KARTLARI_SINIRI, type LotBekleyenKartlarCevabi, type RefakatKartlariCevabi, type RefakatCiktisi, type RefakatIziCevabi, type RefakatLotaBaglaCevabi, type RefakatPartileriCevabi,
   type RefakatPartisi, type RefakatPartisiCevabi, type RefakatPartisiKartiCevabi, type RefakatSevki,
@@ -320,12 +321,36 @@ export async function refakatPartisiKarti(db: Db, id: number): Promise<RefakatPa
 // düzeltilmez, gösterilir: düzeltme sayım ya da geri almayla, hareketle yapılır (1692 b tetiği hareketsiz düzeltmeyi zaten reddeder).
 export const DEFTER_KARSILASTIRMA_SAATI = 2;
 export async function geceDefterKarsilastirmasi(db: Db, saat = DEFTER_KARSILASTIRMA_SAATI): Promise<{ id: number; farkSayisi: number } | null> {
+  if (!(await sorgular.defterKarsilastirmaKilidi(db))) return null;
   if (!(await sorgular.defterKarsilastirmaZamaniMi(db, saat))) return null;
-  return sorgular.defterKarsilastir(db);
+  return karsilastirVeBildir(db);
+}
+async function karsilastirVeBildir(db: Db): Promise<{ id: number; farkSayisi: number }> {
+  const k = await sorgular.defterKarsilastir(db);
+  if (k.farkSayisi > 0) sayiUyusmazliginiBildir({ denetim: 'stok-defter', farkSayisi: k.farkSayisi });
+  return k;
+}
+// Elle istenen denetim (5110 D4) gece karşılaştırmasının aynısıdır: yalnız okur, sonucu aynı deftere yazar. Süre dolarsa kayıt
+// yazılmaz, son sonuç yerinde kalır.
+export const DEFTER_DENETIMI_SURESI_MS = 30_000;
+export const DEFTER_DENETIMI_ARASI_DK = 5;
+export async function defterDenetle(db: Db, sureMs = DEFTER_DENETIMI_SURESI_MS): Promise<DefterDenetimiCevabi> {
+  if (!(await sorgular.defterKarsilastirmaKilidi(db))) throw cakisma('Stok denetimi zaten sürüyor. Bitince sonucu burada görünür.');
+  const kostu = !(await sorgular.defterKarsilastirmaTazeMi(db, DEFTER_DENETIMI_ARASI_DK));
+  if (kostu) {
+    await sorguSuresiniUzat(db, sureMs);
+    try {
+      await karsilastirVeBildir(db);
+    } catch (hata) {
+      if (vtSureDoldu(hata)) throw cakisma('Denetim bitmedi: ayrılan süre doldu. Ekrandaki son sonuç duruyor; daha sakin bir saatte yeniden deneyin.');
+      throw hata;
+    }
+  }
+  return { ...(await defterFarklari(db)), kostu };
 }
 export async function defterFarklari(db: Db): Promise<DefterFarklariCevabi> {
   const k = await sorgular.sonDefterKarsilastirmasi(db);
-  return { karsilastirma: k, farklar: k === null ? [] : await sorgular.defterFarklari(db, k.id) };
+  return { karsilastirma: k, farklar: k === null ? [] : await sorgular.defterFarklari(db, k.id), stokSatiri: await sorgular.stokSatiriSay(db) };
 }
 
 // ---- Seri liste (1915, 1914 teyit): kişinin taslağı; stok yazılmaz. Başkasının listesi yokmuş gibi davranır. -----------------

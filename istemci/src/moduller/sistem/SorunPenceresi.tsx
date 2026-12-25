@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SorunEylemi } from '#paylasilan/sorun-degerleri.ts';
 import type { SorunAyrintisi, SorunOrnegi } from '#paylasilan/sozlesme/sorun.ts';
-import { AcilirBolum, Bant, BilgiListesi, CokSatir, Dugme, DurumKutusu, Girdi, Pencere, Rozet, Simge } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, Bant, BilgiListesi, CokSatir, Dugme, DurumKutusu, Girdi, GitBaglantisi, Pencere, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { gunlukDosyasiVarMi, yerelGun, type IzlemeAdresi } from './kapanma-yorumu.ts';
 import { gunluSaat } from './izleme-yorumu.ts';
@@ -11,6 +11,7 @@ import {
   DURUM_BILGISI, SURUM_BILINMIYOR, TUR_BILGISI, adimSonucu, adimZamani, durumAciklamasi, duzeltmeKodu, kezMetni, kisiMetni, nedenTaninmadiMi, sorunMetni, yerMetni,
 } from './sorun-yorumu.ts';
 import { SorunCubuklari } from './SorunCubuklari.tsx';
+import { useStokDenetimi } from './testler-sorgusu.ts';
 import './sorun.css';
 
 const NOT_EN_COK = 1000;
@@ -64,6 +65,18 @@ function OncekiAdimlar({ o }: { o: SorunOrnegi }) {
         ))}
       </ol>
     </section>
+  );
+}
+
+// Sorun kişi kapatana dek açık kalır; fark arada kaybolmuş olabilir.
+function SonDenetim({ simdi }: { simdi: number }) {
+  const { data, isError } = useStokDenetimi();
+  const k = data?.karsilastirma ?? null;
+  return (
+    <Bant ton="bilgi" rol="note" baslik="Son denetim" eylem={<GitBaglantisi to="/sistem/testler">Testler</GitBaglantisi>}>
+      {isError ? 'Son denetim okunamadı.' : data === undefined ? 'Okunuyor.' : k === null ? 'Kayıtlı denetim yok.'
+        : `${gunluSaat(k.zaman, simdi)}: ${k.farkSayisi === 0 ? 'uyuşmazlık yok, bütün sayılar tutuyor.' : `${String(k.farkSayisi)} satır tutmuyor.`}`}
+    </Bant>
   );
 }
 
@@ -165,6 +178,7 @@ function Govde({ s, kapat, git, simdi }: { s: SorunAyrintisi; kapat: () => void;
             {yonetir && <Dugme tur="ikincil" simge="edit" disabled={mesgul} onClick={() => { yarimdaDur(() => { kutuYaz({ tur: 'not', metin: s.not ?? '' }); }); }}>{s.not === null ? 'Not ekle' : 'Notu düzenle'}</Dugme>}
           </>
         )}
+        {s.neden === 'stok-defter' && <SonDenetim simdi={simdi} />}
         <BilgiListesi satirlar={[
           ['Kaç kez', [kezMetni(s.kez), kisiMetni(s)].filter((p) => p !== null).join(', ')],
           ['İlk görülme', <Gorulme key="ilk" an={gunluSaat(s.ilkAn, simdi)} surum={s.ilkSurum} />],

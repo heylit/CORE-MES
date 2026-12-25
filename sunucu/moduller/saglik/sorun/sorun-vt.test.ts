@@ -20,7 +20,7 @@ import { yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { saglikUclari } from '../uclar.ts';
 import { surumBilgisiOku, type SurumBilgisi } from './calisan-surum.ts';
-import { COMMIT_LISTESI_DOSYASI, ekranGorulmesi, isGorulmesi, sunucuGorulmesi } from './kurallar.ts';
+import { COMMIT_LISTESI_DOSYASI, ekranGorulmesi, isGorulmesi, sayiGorulmesi, sunucuGorulmesi } from './kurallar.ts';
 import type { CalisanSurum, Gorulme } from './kurallar.ts';
 import { DERLEME_EN_COK, KUYRUK_EN_COK, SorunKuyrugu } from './kuyruk.ts';
 import { SorunYazici, acikSorunSayisi, sorunTemizligi } from './servis.ts';
@@ -88,10 +88,11 @@ describe('sorun kaydı (gerçek PostgreSQL)', () => {
     const cozucu = kimlikCozucu(acik().vt);
     uclariKaydet(uyg, saglikUclari(30, { ayarOku: () => ({ commit: null, ortam: 'test' }), gitOku: async () => null, sorunKuyrugu: { ekle: (g) => { kuyruk.ekle(g); }, get kaydedilemeyen() { return kuyruk.kaydedilemeyen; } } as SorunKuyrugu, calisanSurum: () => calisan, simdi: () => an }), {
       vt: acik().vt, denetle: denetimYaz,
-      // 'bakan' yalnız okuma işlemini taşır (K17), `x-okuyamaz` başlığı yalnız yönetme işlemini; işlem listesi kimlikten gelir.
+      // 'bakan' yalnız okuma işlemini taşır (K17), `x-okuyamaz` başlığı yalnız yönetme işlemini, `x-stoksuz` stok dışında ikisini; işlem listesi kimlikten gelir.
       kimlik: async (istek) => {
         const k = await cozucu(istek);
         if (k !== null && istek.headers['x-okuyamaz'] !== undefined) return { ...k, islemler: ['guvenlik.yonet'] };
+        if (k !== null && istek.headers['x-stoksuz'] !== undefined) return { ...k, islemler: ['guvenlik.yonet', 'saglik.ayrinti-oku'] };
         return k !== null && istek.headers.cookie === bakan ? { ...k, islemler: ['saglik.ayrinti-oku'] } : k;
       },
     });
@@ -353,7 +354,33 @@ describe('sorun kaydı (gerçek PostgreSQL)', () => {
     await ac(surum(S3, [S1, S2, S3]));
     const { geriGelen, duzelen } = (await surumler()).json<SurumlerCevabi>();
     assert.deepEqual([geriGelen, duzelen], [0, 0], 'önceki sürümde olan yeni kuruluma yazılmaz');
-    assert.equal(await acik().vt.tx((db) => acikSorunSayisi(db)), 2, 'geri gelen ile yeni; izlenen ve yok sayılan girmez');
+    assert.equal(await acik().vt.tx((db) => acikSorunSayisi(db, [])), 2, 'geri gelen ile yeni; izlenen ve yok sayılan girmez');
+  });
+
+  test('K23: stok farkı stok yetkisi olmayana satırıyla, sayısıyla ve adresiyle görünmez; art arda denetim tek sorundur', async () => {
+    const y = await ac(surum(S1));
+    ilerle(1000);
+    await gorul(y, sayiGorulmesi({ denetim: 'stok-defter', farkSayisi: 1 }, an));
+    await gorul(y, sayiGorulmesi({ denetim: 'stok-defter', farkSayisi: 3 }, an));
+    const s = await tek();
+    assert.deepEqual([s.tur, s.neden, s.baslik, s.kez, s.ornekler[0]?.ileti], ['sayi', 'stok-defter', 'Stok sayıları hareketlerle uyuşmuyor', 2, '3 stok satırı hareketlerin toplamını tutmuyor.']);
+    const bakanGozu = async (yol: string) => (await uyg.inject({ method: 'GET', url: `/api/saglik${yol}`, headers: { cookie: bakan } }));
+    const l = (await bakanGozu('/sorunlar?suzgec=hepsi')).json<SorunlarCevabi>();
+    assert.deepEqual([l.satirlar, l.toplam, l.son24Saat, l.sayilar], [[], 0, 0, { acik: 0, geri: 0, bekleyen: 0, bakilacak: 0 }]);
+    assert.deepEqual([(await liste()).sayilar.acik, (await liste()).son24Saat], [1, 1]);
+    assert.equal((await bakanGozu(`/sorunlar/${String(s.id)}`)).statusCode, 404);
+    assert.deepEqual([(await bakanGozu('/surumler')).json<SurumlerCevabi>().satirlar[0]?.yeniSorun, (await uyg.inject({ method: 'GET', url: '/api/saglik/surumler', headers: { cookie: yonetici } })).json<SurumlerCevabi>().satirlar[0]?.yeniSorun], [0, 1]);
+    assert.deepEqual(await acik().vt.tx(async (db) => [await acikSorunSayisi(db, ['saglik.ayrinti-oku']), await acikSorunSayisi(db, ['stok.eksi-onayla'])]), [0, 1]);
+    // Yönetme yetkisi olan ama stok farkını göremeyen de değiştiremez.
+    const yonetenBakan = { cookie: yonetici, 'x-stoksuz': '1' };
+    for (const [uc, govde] of [['durum', { eylem: 'bak', surum: s.surum }], ['not', { not: 'x', surum: s.surum }], ['paket-al', { ileti: false, not: false }]] as const) {
+      assert.equal((await uyg.inject({ method: 'POST', url: `/api/saglik/sorunlar/${String(s.id)}/${uc}`, headers: yonetenBakan, payload: govde })).statusCode, 404, uc);
+    }
+    // Eski sürüm numarası da kaydın varlığını ele vermez.
+    assert.equal((await uyg.inject({ method: 'POST', url: `/api/saglik/sorunlar/${String(s.id)}/durum`, headers: yonetenBakan, payload: { eylem: 'bak', surum: s.surum + 1 } })).statusCode, 404);
+    assert.equal((await yaz(`/${String(s.id)}/not`, { not: 'Sayım yapılacak', surum: s.surum })).statusCode, 200);
+    const paket = (await yaz(`/${String(s.id)}/paket-al`, { ileti: false, not: false })).json<{ metin: string }>().metin;
+    assert.match(paket, /stok bakiyesi hareketlerin toplamını tutmuyor[\s\S]*Tutmayan satır: 3/);
   });
 
   test('dolu liste: en eski kapanmış sorun yer açar; hepsi açıksa yeni sorun yazılmaz, sayılır ve söylenir', async () => {

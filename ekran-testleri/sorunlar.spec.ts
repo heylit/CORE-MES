@@ -60,3 +60,13 @@ test.describe('yetkisiz', () => {
     for (const yol of ['/api/saglik/sorunlar', '/api/saglik/sorunlar/1']) expect((await page.request.get(yol)).status(), yol).toBe(403);
   });
 });
+
+test('testler: stok denetimi istenince koşar, sonucu yazılır, sayfa taşmaz', async ({ page, ac }) => {
+  await ac('/sistem/testler');
+  await expect(page.getByText(/Canlıda tıklayarak deneme yapılmaz/)).toBeVisible();
+  await page.getByRole('button', { name: 'Şimdi denetle' }).click();
+  // Öteki genişlikler aynı anda basar: yenisi koşar, beş dakika içindekinin sonucu gösterilir ya da sürdüğü söylenir.
+  await expect(page.getByText(/Stok sayıları denetlendi\.|Beş dakika içinde denetlenmişti|Stok denetimi zaten sürüyor/).first()).toBeVisible();
+  await expect(page.getByText(/Son denetim: /)).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+});

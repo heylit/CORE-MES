@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { vtBaglantiDoldu, vtDiskDolu, vtGeciciCakisma, vtHataIzi, vtSureDoldu, vtBaglantisindanMi } from '#cekirdek/db.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { IstekAdimi, TakilmaAni } from '#cekirdek/istek-izleme.ts';
-import type { IsHatasi, SunucuHatasi } from '#cekirdek/sorun-bildirimi.ts';
+import type { IsHatasi, SayiUyusmazligi, SunucuHatasi } from '#cekirdek/sorun-bildirimi.ts';
 import { BILINMEYEN_EKRAN, ekranAdi, ekranKalibi } from '#paylasilan/ekran-yollari.ts';
 import { isAdi } from '#paylasilan/is-adlari.ts';
 import type { KapanmaNedeni } from '#paylasilan/sozlesme/saglik.ts';
@@ -186,6 +186,15 @@ export function kapanmaGorulmesi(k: { neden: KapanmaNedeni; an: Date; kapaliSn: 
     ileti: `${String(k.kapaliSn)} saniye kapalı kaldı.`, yigin: k.yigin === null ? null : yiginTemizle(k.yigin),
   };
 }
+
+// Denetim her koştuğunda aynı sorun sayılır: hangi satırların tutmadığı denetimin kendi listesindedir.
+export const sayiGorulmesi = (u: SayiUyusmazligi, an: Date): Gorulme => ({
+  parmakIzi: parmak('sayi', u.denetim), tur: 'sayi', neden: u.denetim, baslik: 'Stok sayıları hareketlerle uyuşmuyor', sayfa: null, uc: null, an, kisiId: null,
+  derleme: 'calisan', hataKodu: null, ileti: `${String(u.farkSayisi)} stok satırı hareketlerin toplamını tutmuyor.`, yigin: null,
+});
+
+// Stok farkını yalnız eksi stoğu onaylayan görür; sorun kaydı aynı bilgiyi başka kapıdan göstermez.
+export const gizliTurler = (islemler: readonly string[]): readonly SorunTuru[] => (islemler.includes('stok.eksi-onayla') ? [] : ['sayi']);
 
 export const SORUN_ISI = 'saglik-sorun';
 

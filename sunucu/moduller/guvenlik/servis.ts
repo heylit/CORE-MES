@@ -451,7 +451,7 @@ export async function menuSayaclari(db: Db, islemler: readonly string[]): Promis
     sayaclar['guvenlik'] = sayilar.kritik + sayilar.yuksek + sayilar.orta;
   }
   if (islemler.includes('saglik.ayrinti-oku')) {
-    sayaclar['sorunlar'] = await acikSorunSayisi(db);
+    sayaclar['sorunlar'] = await acikSorunSayisi(db, islemler);
     const bakim = await bakimSayisi(db);
     if (bakim !== null) sayaclar['bakim'] = bakim;
   }

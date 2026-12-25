@@ -5,7 +5,7 @@ import { LogoGitmeyenSayfasi, SmartesGitmeyenSayfasi } from './MerkezBolumleri.t
 import {
   BakimBaglantilar, BakimDisBaglantilar, BakimGunluk, BakimKapanmalar, BakimKurulumlar, PerformansGidisat, PerformansOlculer, PerformansSuAn, PerformansVeritabani,
   PerformansYuk, SistemAlarmlar, SistemBakim, SistemGirisler, SistemGuvenlik, SistemKoruma, SistemKurallar, SistemOturumlar, SistemReddedilen, SistemSorunlar,
-  SistemYoneticiIslemleri,
+  SistemTestler, SistemYoneticiIslemleri,
 } from './Sayfalar.tsx';
 
 function EskiAdres({ yeni }: { yeni: string }) {
@@ -25,6 +25,7 @@ const ESKI_ADRESLER: Readonly<Record<`/guvenlik${string}`, string>> = {
 export const rotalar: ModulRotasi[] = [
   { yol: '/sistem', ekran: MerkezDurum },
   { yol: '/sistem/sorunlar', ekran: SistemSorunlar },
+  { yol: '/sistem/testler', ekran: SistemTestler },
   { yol: '/sistem/performans', ekran: PerformansGidisat },
   { yol: '/sistem/performans/yuk', ekran: PerformansYuk },
   { yol: '/sistem/performans/su-an', ekran: PerformansSuAn },

@@ -2,16 +2,19 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
+import { sayiUyusmazligiDinle, type SayiUyusmazligi } from '#cekirdek/sorun-bildirimi.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { defterFarklariCevabi, isKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { defterDenetimiCevabi, defterFarklariCevabi, isKutusuCevabi, type DefterDenetimiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import * as servis from './servis.ts';
+import * as sorgular from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -24,8 +27,8 @@ describe('stok gece defter karşılaştırması (gerçek PostgreSQL)', () => {
   const kisiler = new Map<string, number>();
   const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
 
-  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
-    const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) };
+  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown, kimlik: string = randomUUID()): Promise<Cevap<T>> {
+    const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: kimlik } : {}) };
     const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: baslik, ...(govde === undefined ? {} : { payload: govde as object }) });
     return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
   }
@@ -61,12 +64,12 @@ describe('stok gece defter karşılaştırması (gerçek PostgreSQL)', () => {
     kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
     for (const [ad, rol] of [['depo', 'depo'], ['mudur', 'mudur']] as const) await kisiEkle(ad, rol);
   });
-  after(async () => { await ortam?.kaldir(); });
+  after(async () => { sayiUyusmazligiDinle(null); await ortam?.kaldir(); });
 
   test('1692 a: karşılaştırma yokken liste boş ve sayaç null; fark kaydedilir, müdür görür, depo görmez; aynı gün ikinci tur koşmaz', async () => {
     const bos = await istek('mudur', 'GET', '/stok/defter-farklari');
     assert.equal(bos.durum, 200, JSON.stringify(bos.govde));
-    assert.deepEqual(defterFarklariCevabi.parse(bos.govde), { karsilastirma: null, farklar: [] });
+    assert.deepEqual(defterFarklariCevabi.parse(bos.govde), { karsilastirma: null, farklar: [], stokSatiri: 0 });
     const once = isKutusuCevabi.parse((await istek('mudur', 'GET', '/stok/is-kutusu')).govde);
     assert.equal(once.defterFarki ?? null, null, 'hiç karşılaştırma yokken sıfır uydurulmaz');
 
@@ -93,6 +96,81 @@ describe('stok gece defter karşılaştırması (gerçek PostgreSQL)', () => {
     assert.equal(kutu.defterFarki, tur.farkSayisi);
     assert.equal((await istek('depo', 'GET', '/stok/defter-farklari')).durum, 403);
     assert.equal(isKutusuCevabi.parse((await istek('depo', 'GET', '/stok/is-kutusu')).govde).defterFarki ?? null, null);
+  });
+
+  // Son karşılaştırma beş dakikadan eskiymiş gibi: kayıt yalnız eklenir, zamanı tablo sahibi değiştirir.
+  async function eskit(): Promise<void> {
+    await o().sahip.sorgu('ALTER TABLE stok_defter_karsilastirma DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE stok_defter_karsilastirma SET zaman = zaman - interval '10 minutes'");
+    await o().sahip.sorgu('ALTER TABLE stok_defter_karsilastirma ENABLE TRIGGER USER');
+  }
+  const turSayisi = async (): Promise<number> => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_defter_karsilastirma'))!.n;
+  const denetle = (kim = 'mudur') => istek<DefterDenetimiCevabi>(kim, 'POST', '/stok/defter-farklari/denetle');
+  const stokOzeti = () => o().vt.tek<{ bakiye: string; hareket: string }>(
+    `SELECT (SELECT md5(string_agg(b::text, '|' ORDER BY b::text)) FROM stok_bakiye b) AS bakiye, (SELECT coalesce(md5(string_agg(h::text, '|' ORDER BY h.id)), '') FROM stok_hareketi h) AS hareket`);
+
+  test('K10: istenince denetim aynı farkı bulur, stoğa dokunmaz, farkı bildirir; beş dakika içinde ikinci tur yazılmaz', async () => {
+    await eskit();
+    const [once, tur] = [await stokOzeti(), await turSayisi()];
+    const bildirilen: SayiUyusmazligi[] = [];
+    sayiUyusmazligiDinle((u) => { bildirilen.push(u); });
+    const c = await denetle();
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const d = defterDenetimiCevabi.parse(c.govde);
+    assert.deepEqual([d.kostu, d.farklar.length, d.karsilastirma?.farkSayisi, d.stokSatiri], [true, 1, 1, 1]);
+    assert.deepEqual(bildirilen, [{ denetim: 'stok-defter', farkSayisi: 1 }]);
+    const liste = defterFarklariCevabi.parse((await istek('mudur', 'GET', '/stok/defter-farklari')).govde);
+    assert.deepEqual({ ...liste, kostu: true }, d, 'Stok Merkezi aynı sonucu gösterir');
+    const ikinci = (await denetle()).govde;
+    assert.deepEqual([ikinci.kostu, ikinci.karsilastirma, bildirilen.length], [false, d.karsilastirma, 1]);
+    assert.deepEqual([await stokOzeti(), await turSayisi()], [once, tur + 1]);
+  });
+
+  test('yinelenen istek saklı sonucu alır, yeni tur yazmaz', async () => {
+    await eskit();
+    const [tur, kimlik] = [await turSayisi(), randomUUID()];
+    const ilk = await istek('mudur', 'POST', '/stok/defter-farklari/denetle', undefined, kimlik);
+    await eskit();
+    assert.deepEqual(await istek('mudur', 'POST', '/stok/defter-farklari/denetle', undefined, kimlik), ilk);
+    assert.equal(await turSayisi(), tur + 1);
+  });
+
+  test('K23: stok yetkisi olmayan denetleyemez', async () => {
+    assert.equal((await denetle('depo')).durum, 403);
+  });
+
+  test('K12: denetim sürerken ikincisi, süresi dolan da kayıt yazmaz; son sonuç durur', async () => {
+    await eskit();
+    const tur = await turSayisi();
+    await o().vt.tx(async (db) => {
+      assert.equal(await sorgular.defterKarsilastirmaKilidi(db), true);
+      const c = await denetle();
+      assert.deepEqual([c.durum, (c.govde as unknown as { mesaj: string }).mesaj], [409, 'Stok denetimi zaten sürüyor. Bitince sonucu burada görünür.']);
+      assert.equal(await o().vt.tx((d) => servis.geceDefterKarsilastirmasi(d, 0)), null, 'gece işi de beklemez');
+    });
+    await o().sahip.tx(async (sahip) => {
+      await sahip.sorgu('LOCK TABLE stok_hareketi IN ACCESS EXCLUSIVE MODE');
+      await assert.rejects(o().vt.tx((db) => servis.defterDenetle(db, 200)), (h) => h instanceof UygulamaHatasi && h.durum === 409 && h.message.startsWith('Denetim bitmedi'));
+    });
+    assert.equal(await turSayisi(), tur);
+    assert.equal(defterFarklariCevabi.parse((await istek('mudur', 'GET', '/stok/defter-farklari')).govde).karsilastirma?.farkSayisi, 1);
+  });
+
+  test('K11: denetim sürerken yazılan ve henüz bitmemiş stok hareketi uyuşmazlık sayılmaz', async () => {
+    await eskit();
+    const k = await kart();
+    const z = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    await o().vt.tx(async (db) => {
+      await db.sorgu(
+        `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $2) RETURNING id),
+           h AS (INSERT INTO stok_hareketi (tur, malzeme_id, miktar, kisi_id, hedef_konum_id, giris_kaynagi) VALUES ('giris', $1, 5, $2, $3, 'mal_kabul') RETURNING id)
+         INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [k, kisiler.get('yonetici'), z]);
+      await db.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, '5', now())", [k, z]);
+      assert.equal((await denetle()).govde.farklar.length, 1, 'yalnız önceki fark');
+    });
+    await eskit();
+    const son = (await denetle()).govde;
+    assert.deepEqual([son.farklar.some((f) => f.malzemeId === k), son.stokSatiri], [false, 2]);
   });
 
   test('1692 a: karşılaştırma kaydı değiştirilmez ve silinmez', async () => {

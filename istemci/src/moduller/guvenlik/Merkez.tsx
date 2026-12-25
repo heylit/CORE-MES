@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Bant, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, Kart, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import { ILK_LISTE, OzetOlaylari, gunluSaat, surumAdi, useSistemSagligi, useSorunlar, useSurumler } from '../sistem/disari.ts';
+import { ILK_LISTE, OzetOlaylari, gunluSaat, surumAdi, useRobotSonucu, useSistemSagligi, useSorunlar, useStokDenetimi, useSurumler } from '../sistem/disari.ts';
 import { YENILEME_MS, useGuvenlikKaynaklari } from './Durum.tsx';
 import { hukum, kaynak, konular, merkezKutulari, type Kaynaklar, type Konu, type MerkezKutusu } from './merkez.ts';
 import './guvenlik.css';
@@ -15,12 +15,20 @@ function useKaynaklar(): Kaynaklar {
   const saglik = useSistemSagligi(YENILEME_MS);
   const sorunlar = useSorunlar(ILK_LISTE, YENILEME_MS);
   const g = useGuvenlikKaynaklari();
+  const [stok, surumler, robot] = [useStokDenetimi(YENILEME_MS), useSurumler(YENILEME_MS), useRobotSonucu()];
   const [o, a, k] = [g.ozet.data, g.alarmlar.data, g.koruma.data];
   return {
     saglikli: saglik.saglikli,
     ayrinti: kaynak(saglik.ayrintiGorur, { isError: saglik.ayrinti?.isError ?? false, data: saglik.ayrinti?.data }),
     sonDakika: saglik.sonDakika,
     sorunlar: kaynak(yetki.var('saglik.ayrinti-oku'), sorunlar),
+    stok: kaynak(yetki.var('saglik.ayrinti-oku') && yetki.var('stok.eksi-onayla'), {
+      isError: stok.isError,
+      // Kurulum anı okunamazsa denetim yalnız yaşına göre değerlendirilir.
+      data: stok.data === undefined || (surumler.data === undefined && !surumler.isError) ? undefined
+        : { denetim: stok.data, kurulumAn: surumler.data?.satirlar.find((s) => s.commit === surumler.data.calisan)?.ilkAcilis ?? null },
+    }),
+    robot: kaynak(yetki.var('saglik.ayrinti-oku'), robot),
     guvenlik: kaynak(g.gorur, {
       isError: g.ozet.isError || g.alarmlar.isError || g.koruma.isError,
       data: o === undefined || a === undefined || k === undefined ? undefined : { ozet: o, kararlar: g.kararlar, alarmToplam: a.toplam ?? a.satirlar.length, alarmGorunen: a.satirlar.length },
@@ -69,7 +77,7 @@ function Bakilacaklar({ liste, toplam, bekliyor }: { liste: readonly Konu[]; top
       {gorunen.length === 0
         ? bekliyor ? <DurumKutusu durum="yukleniyor" /> : <p className="tc-guvenlik-bos"><Simge ad="check" boyut="k" /> Okunan bölümlerde bakılacak konu yok.</p>
         : <ul className="tc-merkez-konular">{gorunen.map((k, i) => <KonuSatiri key={k.anahtar} konu={k} ilk={i === 0} />)}</ul>}
-      {kalan > 0 && <p className="tc-guvenlik-not">{kalan} konu daha var; Sorunlar, Güvenlik ve Bakım bölümlerinde görünür.</p>}
+      {kalan > 0 && <p className="tc-guvenlik-not">{kalan} konu daha var; Sorunlar, Testler, Güvenlik ve Bakım bölümlerinde görünür.</p>}
     </Kart>
   );
 }
@@ -100,7 +108,7 @@ function SonKurulum({ simdi }: { simdi: number }) {
 // Sistem Merkezi'nin ilk sayfası (5110): tek cümle hüküm, bölümlerin durumu, yapılacaklar ve son kurulumun etkisi.
 export function MerkezDurum({ simdi = Date.now() }: { simdi?: number }) {
   const k = useKaynaklar();
-  const kutular = merkezKutulari(k);
+  const kutular = merkezKutulari(k, simdi);
   const { liste, toplam } = konular(k, simdi);
   const h = hukum(k, kutular, liste, toplam);
   const saglikGorur = k.ayrinti.hal !== 'yetkisiz';

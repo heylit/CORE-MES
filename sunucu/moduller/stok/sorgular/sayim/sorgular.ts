@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { islemKilidiDene } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, SifirlamaNedeni } from '#paylasilan/sozlesme/stok.ts';
 import { AYRILMIS_SQL, DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
@@ -141,6 +142,11 @@ export const defterKarsilastirmaZamaniMi = async (db: Db, saat: number): Promise
   `SELECT extract(hour FROM now() AT TIME ZONE 'Europe/Istanbul') >= $1
       AND NOT EXISTS (SELECT 1 FROM stok_defter_karsilastirma WHERE (zaman AT TIME ZONE 'Europe/Istanbul')::date = (now() AT TIME ZONE 'Europe/Istanbul')::date) AS zamani`,
   [saat]))?.zamani ?? false;
+// Elle istenen tur en çok bu kadar yeni bir sonucu yinelemez.
+export const defterKarsilastirmaTazeMi = async (db: Db, dakika: number): Promise<boolean> => (await db.tek<{ taze: boolean }>(
+  'SELECT EXISTS (SELECT 1 FROM stok_defter_karsilastirma WHERE zaman > now() - make_interval(mins => $1)) AS taze', [dakika]))?.taze ?? false;
+export const defterKarsilastirmaKilidi = (db: Db): Promise<boolean> => islemKilidiDene(db, 'stok-defter-karsilastirma');
+export const stokSatiriSay = async (db: Db): Promise<number> => (await db.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye'))?.n ?? 0;
 // Karşılaştırmayı tek ifadede yazar: tur satırı ve farkları aynı anlık görüntüden.
 export const defterKarsilastir = async (db: Db): Promise<{ id: number; farkSayisi: number }> => (await db.tek<{ id: number; farkSayisi: number }>(
   `WITH f AS (${DEFTER_FARKI_SECIMI}),

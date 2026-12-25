@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { IKINCI_MENULER } from '#paylasilan/sayfalar.ts';
 import { DurumKutusu, Sekmeler, panelKimligi, sekmeKimligi } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import { BakimIsleri, Gidisat, IzlemeBolumu, Kurulumlar } from '../sistem/disari.ts';
+import { BakimIsleri, Gidisat, IzlemeBolumu, Kurulumlar, Testler } from '../sistem/disari.ts';
 import { GuvenlikAlarmlar } from './Alarmlar.tsx';
 import { BaglantiIzleme } from './BaglantiIzleme.tsx';
 import { GuvenlikGenel } from './Durum.tsx';
@@ -37,6 +37,7 @@ function Bolumlu<M extends BolumluMadde['anahtar']>({ madde, bolum, children }: 
 }
 
 export const SistemSorunlar = () => <IzlemeBolumu bolum="sorunlar" />;
+export const SistemTestler = () => <Testler />;
 
 export const PerformansGidisat = () => <Bolumlu madde="performans" bolum="gidisat"><Gidisat /></Bolumlu>;
 export const PerformansYuk = () => <Bolumlu madde="performans" bolum="yuk"><IzlemeBolumu bolum="yuk" /></Bolumlu>;
