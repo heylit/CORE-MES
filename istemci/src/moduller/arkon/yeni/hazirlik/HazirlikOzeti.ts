@@ -1,7 +1,7 @@
 import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 
 // Maddenin düzeltildiği paket sekmesi. Üretim tablosu (4714) paketi `?sekme=` ile açar ve dönüşü adresin yanında taşır.
-export const PAKET_SEKMELERI = ['steps', 'pub'] as const;
+export const PAKET_SEKMELERI = ['docs', 'steps', 'pub'] as const;
 export type PaketSekmesi = (typeof PAKET_SEKMELERI)[number];
 export const maddeSekmesi = (m: HazirlikMaddesi | null): PaketSekmesi => (m === 'talimat' ? 'steps' : 'pub');
 export const SEKME_PARAMETRESI = 'sekme';

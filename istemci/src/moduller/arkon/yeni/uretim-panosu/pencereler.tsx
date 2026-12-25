@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Maint, Pkg, Result } from '../../../../../../arkon/shared/model.ts';
-import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { Dugme, Pencere, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
@@ -10,7 +9,7 @@ import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
 import { GeriCekPenceresi } from '../hazirlik/GeriCekPenceresi.tsx';
 import { calisiyorMu, geriCekilebilir, topluGeriCekilebilir } from '../hazirlik/kurallar.ts';
 import { geriCekMetni, paketleriGeriCek } from '../hazirlik/geri-cek.ts';
-import { maddeSekmesi, SEKME_PARAMETRESI, TABLODAN } from '../hazirlik/HazirlikOzeti.ts';
+import { type PaketSekmesi, SEKME_PARAMETRESI, TABLODAN } from '../hazirlik/HazirlikOzeti.ts';
 import { GONDER_PARAMETRESI, ISLER_PARAMETRESI, KAYNAK_BEKLIYOR, TOPLU_PARAMETRESI, type TopluIslem } from '../hazirlik/toplu.ts';
 import { Arizalar, PeriyodikBakim } from '../kalite/BakimSayfasi.tsx';
 import { EksikSatiri } from '../pano/EksikIs.tsx';
@@ -143,7 +142,7 @@ export function IsPenceresi({ c, s, kapat, geriCek }: { c: UretimPanosuCevabi; s
         {s.sapma === null || c.sapma === null ? null : <Bolum baslik="Açık sapmalar"><Olaylar sapma={c.sapma} isEmriId={i.isEmriId} /></Bolum>}
         {h === null ? null : (
           <Bolum baslik="Hazırlık">
-            <Alanlar l={[['Paket', paketMetni(h) ?? 'Yok'], ['Kontrol planı', h.kontrolPlani === null ? null : h.kontrolPlani === 'bagli' ? 'Bağlı' : 'Bağlı değil']]} />
+            <Alanlar l={[['Paket', paketMetni(h) ?? 'Yok'], ['Kontrol planı', h.kontrolPlani === null ? null : h.kontrolPlani === 'bagli' ? 'Bağlı' : 'Bağlı değil'], ['Açık resim notu', h.acikNot || null]]} />
             <ul className="tc-up-maddeler">
               {maddeler.map((m) => {
                 const bilgi = HAZIRLIK_MADDE_BILGISI[m.madde];
@@ -164,8 +163,8 @@ export function IsPenceresi({ c, s, kapat, geriCek }: { c: UretimPanosuCevabi; s
     </Pencere>
   );
 }
-export const hazirlikAdresi = (isEmriId: number, madde?: HazirlikMaddesi): string =>
-  `${sayfaAdresi('hazirlik', `tmi-ie-${String(isEmriId)}`)}${madde === undefined ? '' : `?${SEKME_PARAMETRESI}=${maddeSekmesi(madde)}`}`;
+export const hazirlikAdresi = (isEmriId: number, sekme?: PaketSekmesi): string =>
+  `${sayfaAdresi('hazirlik', `tmi-ie-${String(isEmriId)}`)}${sekme === undefined ? '' : `?${SEKME_PARAMETRESI}=${sekme}`}`;
 // Gönderme penceresi Hazırlık'ındır (4711): denetimi ve onayları bir yerde kalır, bölünmüş işin bütün paylarını birlikte gönderir.
 const PENCERE_ADRESI = `${KOK}/hazirlik`;
 export const gonderAdresi = (isler: readonly number[]): string => `${PENCERE_ADRESI}?${GONDER_PARAMETRESI}=${isler.join(',')}`;

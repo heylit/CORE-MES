@@ -4,9 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Dugme, DurumKutusu, FiltreCipleri, Menu, Simge, Tablo, useIzgaraListesi, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { istasyonBul } from '../cekirdek/tesis.ts';
-import { TABLODAN } from '../hazirlik/HazirlikOzeti.ts';
+import { type PaketSekmesi, TABLODAN } from '../hazirlik/HazirlikOzeti.ts';
 import { useSoyle, useTesisSecimi, useTvModu, useYerelSecim, VardiyaTanimsiz } from '../pano/ortak.tsx';
 import { useArkon, useSimdi } from '../veri/baglam.ts';
 import { BAKISLAR, baslikSatiri, dallar, kutuGorunumleri, kutuSatirlari, satirlar as satirlariKur, tesiseGore, yarinaCevir, type Bakis, type Eylem, type Gun, type Kutu, type KutuGorunumu, type Satir, type Ust } from './kurallar.ts';
@@ -102,8 +101,8 @@ export function UretimPanosu() {
     else if (e === 'gonder') void gezin(gonderAdresi([s.is.isEmriId]), { state: TABLODAN });
     else void gezin(hazirlikAdresi(s.is.isEmriId), { state: TABLODAN });
   };
-  const maddeAc = useCallback((m: HazirlikMaddesi, s: Satir) => { if (s.is !== null) void gezin(hazirlikAdresi(s.is.isEmriId, m), { state: TABLODAN }); }, [gezin]);
-  const tum = useMemo(() => (cevap === null ? [] : sutunlariKur(cevap, bakis, simdi, gun, { yetki, yap: (e, s) => yap.current(e, s), maddeAc }, kutu)), [cevap, bakis, simdi, gun, yetki, kutu, maddeAc]);
+  const paketAc = useCallback((sekme: PaketSekmesi, s: Satir) => { if (s.is !== null) void gezin(hazirlikAdresi(s.is.isEmriId, sekme), { state: TABLODAN }); }, [gezin]);
+  const tum = useMemo(() => (cevap === null ? [] : sutunlariKur(cevap, bakis, simdi, gun, { yetki, yap: (e, s) => yap.current(e, s), paketAc }, kutu)), [cevap, bakis, simdi, gun, yetki, kutu, paketAc]);
   const sutunlar = useMemo(() => {
     const l = kumeSutunlari(tum, kume);
     // Özet kutularla süzülür; sütun süzgeci ve sıralama öbür kümelerdedir, özet böylece yana kaymadan sığar.

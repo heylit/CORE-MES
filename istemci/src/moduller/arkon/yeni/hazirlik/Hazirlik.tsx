@@ -56,11 +56,12 @@ import { TalimatVeAdimlar, talimatSayisi, useTalimatOkuma } from './TalimatSekme
 import { NumuneSekmesi } from './NumuneSekmesi.tsx';
 import { EksiklePenceresi } from './EksiklePenceresi.tsx';
 import type { EksikleGonderim } from '../../../../../../arkon/shared/model.ts';
+import { ParcaListesi } from './ParcaListesi.tsx';
 import { GeriCekPenceresi } from './GeriCekPenceresi.tsx';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { BenzerPaketPenceresi, TopluBenzerPenceresi, TopluGonderPenceresi, topluDoldurmaPlani, type GonderimIlerlemesi, type TopluDoldurmaSatiri } from './TopluPencereler.tsx';
 import {
-  atlananMetni, benzerKopya, enIyiAday, gelecekler, gidecekMi, gitmemeNedeni, GONDER_PARAMETRESI, gonderimHali, icerikDolu, islerinDoldurulacaklari, islerinGonderilecekleri, ISLER_PARAMETRESI, isListesiOku,
+  atlananMetni, benzerKopya, enIyiAday, gelecekler, gidecekMi, gitmemeNedeni, GONDER_PARAMETRESI, gonderimHali, icerikDolu, isinParcalari, islerinDoldurulacaklari, islerinGonderilecekleri, ISLER_PARAMETRESI, isListesiOku,
   TOPLU_PARAMETRESI, topluGonderilebilir, topluIslemOku, varsayilanKopya,
   type KopyaAlani,
 } from './toplu.ts';
@@ -295,6 +296,11 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
     else if (kalan.length === 1) void git(sayfaAdresi('hazirlik', kalan[0]!.p.id), { replace: true, state: tablodan ? TABLODAN : null });
     else kalanlarYaz(kalan);
   };
+  const parcalar = useMemo(() => (kimlik ? isinParcalari(paketler, kimlik) : []), [paketler, kimlik]);
+  // Bölünmüş işin bütün paketi yoksa ve görülen tek parçası varsa doğrudan o açılır.
+  const tekParca = hazir && parcalar.length === 1 && !paketler.some((x) => x.id === kimlik) ? parcalar[0]!.id : null;
+  useEffect(() => { if (tekParca !== null) void git({ pathname: sayfaAdresi('hazirlik', tekParca), search: arama.toString() }, { replace: true, state: acilisDurumu }); }, [tekParca]);
+  const parcaListesi = parcalar.some((x) => x.id !== p?.id) ? <ParcaListesi parcalar={parcalar} sonuclar={sonuclar} acik={p?.id ?? null} durum={acilisDurumu} /> : null;
   const islenen = useRef<string | null>(null);
   useEffect(() => {
     if ((gonderIstegi === null && topluIstegi === null) || !hazir || islenen.current === arama.toString()) return;
@@ -781,6 +787,7 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
                 {yayinlar && sekme !== 'pub' ? <SabitEylem etkin><Dugme tur="birincil" simge="next" onClick={() => sekmeYaz('pub')}>Terminale gönder</Dugme></SabitEylem> : null}
               </div>
             </div>
+            {parcaListesi}
             <KmPlanBilgisi p={p} karar={kmKarari} okunamadi={kmOkunamadi} yetkisiz={kmYetkisiz} resimler={() => sekmeYaz('docs')} al={duzenler ? (r) => { void kmdenAl(r); } : undefined} />
             <ol ref={adimSeridi} className="tc-ay2-adimlar" aria-label="Hazırlık adımları">
               {SEKMELER.map((t) => {
@@ -1115,8 +1122,8 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
               ) : null}
             </fieldset>
           </div>
-        ) : hazir && kimlik ? (
-          <div className="tc-ay2-bos" role="status"><b>Paket bulunamadı ({kimlik})</b><span>Silinmiş, tamamlanıp kaldırılmış ya da sizin iş merkezinizin dışında olabilir.</span></div>
+        ) : hazir && parcaListesi !== null ? parcaListesi : hazir && kimlik ? (
+          <div className="tc-ay2-bos" role="status"><b>Paket bulunamadı ({kimlik})</b><span>Hiç hazırlanmamış, silinmiş, tamamlanıp kaldırılmış ya da sizin iş merkezinizin dışında olabilir.</span></div>
         ) : <DurumKutusu durum="yukleniyor" />}
       </div>
       {gonderSor ? (
