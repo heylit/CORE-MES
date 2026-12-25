@@ -4,6 +4,7 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
 import type { KayitAramaIstegi } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import type {
@@ -26,7 +27,7 @@ const dosyalar = dosyaTutamagi('belge-merkezi');
 // Çizim belgelerinin kayıt anahtarı düz sayıdır; ayrı başlangıç iki belgenin dosyasını birbirine karıştırmaz.
 const kayitAnahtari = (belgeId: number): string => `yonetim/${String(belgeId)}`;
 
-type Okuyan = Pick<Kullanici, 'id' | 'islemler'>;
+type Okuyan = { id: number; islemler: readonly Islem[] };
 type DenetimEki = (satirlar: readonly DenetimSecimi[]) => void;
 
 const KISITLAR = {
