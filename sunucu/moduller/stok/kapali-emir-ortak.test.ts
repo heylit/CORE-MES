@@ -22,10 +22,10 @@ export function kapaliEmirOrtami(onek: string) {
     await db.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
   });
   // Aynı istasyonda birden çok iş açık kalabilsin; OP 10'u bitmiş, parçası tornada duran iş.
-  const isAc = async (adet: number, ist: Yer, parti: number, uretilen: readonly number[] = [adet]): Promise<Emir> => {
-    const e = await emirAc(adet, { ist, parti });
+  const isAc = async (adet: number, ist: Yer, parti: number, uretilen: readonly number[] = [adet], adimlar?: 4): Promise<Emir> => {
+    const e = await emirAc(adet, { ist, parti, ...(adimlar === undefined ? {} : { adimlar }) });
     await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE uretim_emri_id = $1 AND op_no = 10', [e.id, await makineEkle(ist.id)]);
-    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE uretim_emri_id = $1 AND op_no IN (20, 30)', [e.id, await makineEkle(yer.freze.id)]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE uretim_emri_id = $1 AND op_no > 10', [e.id, await makineEkle(yer.freze.id)]);
     await basla(e.id);
     for (const n of uretilen) await say(e.id, n);
     await bitir(e.id);

@@ -7,6 +7,7 @@ import { binde, bindenMetin, eksiKapanisiCikisNotu, eksiKapanisiNotu, eksiKapani
 import * as sorgular from '../sorgular.ts';
 import type { TeslimHam } from '../sorgular.ts';
 import { paylaraBol } from './kol-emri.ts';
+import { emrinDuranEksisi } from './rezerv-emri.ts';
 import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
 
 // 4748: teslim alınmadan sayılan parça istasyonda emrin adına lotsuz eksiye düşer; teslim alınınca lotlu satıra yazılır ve ikisi birbirini
@@ -158,15 +159,20 @@ export async function eksiyiKapat(db: Db, kisiId: number, t: Gelen, alinan: bigi
     // Aynı emrin başka teslimi ya da sayımı bakiye kilidi beklenirken eksiyi kapatmış olabilir: yalnız kilitli satırlar, güncel hâliyle.
     const k = kilitliKalan(onceki, await emrinEksisi(db, t, onceki.uretimEmriId, onceki.birim, onceki.aile, dallar));
     const sahibi: EmirliGelen = { ...t, uretimEmriId: k.uretimEmriId };
+    // 5082: üstün gelen parçası kolun yalnız duran parçasını beklediği eksisini kapatır; fazla sayılan, öteki kolların parçasıyla kapanmaz.
+    const kolunMu = k.eksiler.length > 0 && t.statuId !== null && t.uretimEmriId !== null && k.birim.id !== emrinBirimi(k.aile, t.uretimEmriId).id;
+    let sinir = kolunMu ? (await emrinDuranEksisi(db, t.malzemeId, t.statuId!, k.uretimEmriId))?.duranEksi ?? null : null;
     for (const e of k.eksiler) {
       const acik = aciklar.get(e.konumId)!;
-      const pay = eksiKapanisPayi({ miktar: binde(e.miktar) < acik ? binde(e.miktar) : acik, teslimdenOnce: e.teslimdenOnce }, kalan);
+      const pay = eksiKapanisPayi({ miktar: [binde(e.miktar), acik, ...(sinir === null ? [] : [sinir])].reduce((x, y) => (y < x ? y : x)), teslimdenOnce: e.teslimdenOnce }, kalan);
       const yerler = [{ konumId: t.kaynakKonumId, miktar: pay.kaynaktan }, { konumId: t.hedefKonumId, miktar: pay.alinandan }].filter((y) => y.miktar > 0n);
       if (yerler.length === 0) continue;
       const kapanan = e.cikis === null ? await cevirmeyiKapat(db, kisiId, sahibi, t, e, yerler, k, otekiEksiler) : await cikisiKapat(db, kisiId, sahibi, t, e, e.cikis, yerler);
       kalan.kaynakta -= kapanan.get(t.kaynakKonumId) ?? 0n;
       kalan.alinan -= kapanan.get(t.hedefKonumId) ?? 0n;
-      aciklar.set(e.konumId, acik - [...kapanan.values()].reduce((x, m) => x + m, 0n));
+      const toplam = [...kapanan.values()].reduce((x, m) => x + m, 0n);
+      aciklar.set(e.konumId, acik - toplam);
+      if (sinir !== null) sinir -= toplam;
     }
   }
 }
