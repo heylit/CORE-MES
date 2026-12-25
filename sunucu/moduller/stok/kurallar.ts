@@ -1370,6 +1370,27 @@ export function hammaddeninSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiI
   return sonraki.istasyonId === null ? { yok: 'fason', adim: { opNo: sonraki.opNo, ad: sonraki.ad ?? null }, cikisOpNo: yol[baskaAlan === undefined ? i : Math.max(0, i - 1)]!.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
+// 5115: kendi kartına çıkan ara parça statü taşımaz; hangi adımdan çıktığı kartından bilinir (ciktiOpNolari: bu kartı çıkaran adımlar). Buradan
+// çıktıysa sonraki yer o adımın ardıdır. Başka yerde çıkıp buraya geldiyse ondan sonraki buradaki adımda işlenecektir, sonraki yer onun
+// ardıdır. Kartı hiçbir adım çıkarmıyorsa ya da buradan sonrasında adım yoksa null: sonrakiIstasyon geçerlidir.
+export function ciktininSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number, ciktiOpNolari: ReadonlySet<number>): SonrakiIstasyon | null {
+  const yol = adimlar.filter((a) => a.ugramaz !== true).sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
+  const burada = (a: SepetAdimi | undefined): boolean => a?.istasyonId === buradakiIstasyonId;
+  let i = yol.findLastIndex((a) => burada(a) && ciktiOpNolari.has(a.opNo));
+  if (i < 0) {
+    const cikis = yol.findLastIndex((a) => ciktiOpNolari.has(a.opNo));
+    i = cikis < 0 ? -1 : yol.findIndex((a, n) => n > cikis && burada(a));
+    if (i < 0) return null;
+    while (burada(yol[i + 1])) i += 1;
+  }
+  const sonraki = yol[i + 1];
+  if (sonraki === undefined) return { yok: 'son-adim' };
+  const adim = { opNo: sonraki.opNo, ad: sonraki.ad ?? null };
+  const cikisOpNo = yol[i]!.opNo;
+  if (burada(sonraki)) return { yok: 'ayni-istasyon', adim, cikisOpNo };
+  return sonraki.istasyonId === null ? { yok: 'fason', adim, cikisOpNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+}
+
 // 4750: üretim lotunun hammaddesi emrin partisindedir, bu yüzden rotada görünür; istasyonda henüz işlenmemişse sonraki istasyona gitmez.
 // İstasyondaki son adım parçaya statü veriyorsa statüsüz satır işlenmemiştir; vermiyorsa işlenmiş parça da statüsüz kalır, ayırt edilemez.
 // Emrin ürünü statüsüz de bitmiş parçadır. Parçanın uğramadığı kalite ve rework adımı son adım sayılmaz (sonrakiIstasyon ile aynı).
