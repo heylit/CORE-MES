@@ -1880,8 +1880,13 @@ export async function adimaGelenParcalar(
 const HURDA_ACIKLAMASI = 'Hurda sayımı';
 // Dallı rotada rework'ün ara adımının öncülü yoktur, gelen parçası rotadan okunamaz: oradaki parça, hatalı ayrıldığı adıma gelen parçadır (5112).
 export async function reworktekiParcaninAdimi(db: Db, isEmriId: number, bilgi: AdimBilgisi): Promise<AdimBilgisi> {
-  if (!bilgi.zincirDisi || bilgi.yerineOpNo != null || !bilgi.emirAdimlari.some((a) => a.onculOpNolari != null)) return bilgi;
+  if (!bilgi.zincirDisi || bilgi.yerineOpNo != null) return bilgi;
   const opNo = (await reworkYerleri(db, await parcayiBirakanEmirler(db, bilgi.uretimEmriId)))(isEmriId, bilgi);
+  if (!bilgi.emirAdimlari.some((a) => a.onculOpNolari != null)) {
+    // Düz rotada tekrar adımından yeniden ayrılan parçanın önünde hatalı adım da görünür; parça o adımdan geçmemiştir (5118).
+    const i = opNo === null ? -1 : bilgi.oncekiOpNolari.indexOf(opNo);
+    return i < 0 ? bilgi : { ...bilgi, oncekiOpNolari: bilgi.oncekiOpNolari.slice(0, i) };
+  }
   const idler = (await emirlerinIsEmriIdleri(db, [bilgi.uretimEmriId])).get(bilgi.uretimEmriId) ?? [];
   return [...(await adimBilgileri(db, idler)).values()].find((b) => opNo !== null && !b.zincirDisi && (b.yerineOpNo ?? b.opNo) === opNo) ?? bilgi;
 }
@@ -2477,7 +2482,7 @@ async function mirastaKabulEdilen(
 // payı ve mahsup stoktaki parça üzerinden).
 // Rework'ün ara adımları planda yoktur; oradaki hurda, parçanın hatalı ayrıldığı adımınkidir (o adımın gelen parçası çekilir). Sağlamı tekrar adımında sayılır.
 // Kolu olmayan işte (bütün parçalar hatalı) ara adım işin kendisindedir: yeri hatalı kaydından, kopyalanmış adımınki kolun ayrıldığı adımdan okunur.
-async function reworkYerleri(db: Db, emirler: readonly number[]): Promise<(isEmriId: number, b: AdimBilgisi) => number | null> {
+export async function reworkYerleri(db: Db, emirler: readonly number[]): Promise<(isEmriId: number, b: AdimBilgisi) => number | null> {
   const yer = new Map<number, number>();
   for (const e of emirler) for (const k of await parcayiUsttenAlanKollar(db, e, false)) yer.set(k.emirId, k.isEmriId);
   const kokler = new Map((await araAdimKokleri(db, [...new Set([...emirler, ...yer.keys()])])).map((k) => [k.isEmriId, k.hataliIsEmriId]));

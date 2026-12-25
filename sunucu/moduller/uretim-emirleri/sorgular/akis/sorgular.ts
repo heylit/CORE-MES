@@ -96,14 +96,17 @@ export function fasondakiAdetler(db: Db, emirIdleri: readonly number[]): Promise
 export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOpNolari: number[]; sonAdim: boolean; zincirDisi: boolean; yerineOpNo: number | null; girdiIsEmriId: number }
 // 4641: hatalı parçanın kalite ve rework adımları parçanın stoktaki hâlini değiştirmez (dış kontrol gibi); stok zincirinde (önceki ve
 // öncül listeleri) yer almaz. Yoksa kolun ya da tekrarın kopya adımı kendinden önce adım var sanır ve taşınan hammaddeyi girdi diye bir
-// kez daha düşer.
-const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
+// kez daha düşer (HATALI_ADIMI).
 // 5083: tekrar işlenen parça yeniden hatalı ayrılırsa tekrar adımının da tekrarı olur; malzemesi ve yerine geçtiği adım en baştaki hatalı adımdır.
 const TEKRARIN_KOKU = (id: string) => `(WITH RECURSIVE t(id, derinlik) AS (
                SELECT ${id}, 0 UNION ALL SELECT hk.is_emri_id, t.derinlik + 1 FROM t JOIN uretim_emirleri_hatali_kaydi hk ON hk.tekrar_is_emri_id = t.id)
              SELECT t.id FROM t ORDER BY t.derinlik DESC, t.id LIMIT 1)`;
+// 5118: kalite ya da rework adımında yeniden ayrılan parçanın tekrar adımı da o adımın yerine geçer; parçanın hâlini o da değiştirmez.
+const ARA_ADIM = (id: string) => `EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${id} IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
+const HATALI_ADIMI = (o: string) => `(${ARA_ADIM(`${o}.id`)}
+            OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi t CROSS JOIN LATERAL (SELECT ${TEKRARIN_KOKU('t.is_emri_id')} AS id) kok WHERE t.tekrar_is_emri_id = ${o}.id AND ${ARA_ADIM('kok.id')}))`;
 const YERINE_OP_NO = (o: string) => `(SELECT a.op_no FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri a ON a.id = ${TEKRARIN_KOKU('h.is_emri_id')}
-               WHERE h.tekrar_is_emri_id = ${o}.id OR (h.kalite_is_emri_id = ${o}.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL) LIMIT 1)`;
+               WHERE (h.tekrar_is_emri_id = ${o}.id AND NOT ${ARA_ADIM('a.id')}) OR (h.kalite_is_emri_id = ${o}.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL) LIMIT 1)`;
 // 4641 D2: kolun önceki adımları, üst emirlerin bölünmeden önceki adımlarıyla başlar (iç içe kolda en üstten aşağı). Kol, parçayı üst
 // emrin o adımlarından geçmiş hâliyle alır; yoksa kolun ilk adımı rotanın ilk adımı sanılır ve hammaddeyi taşınan diye çeker (parça yerine).
 // 4641 D3: emirdeki tekrar adımı hatalı adımın yerine geçer: hatalı parça o adımdan geçmiş sayılmaz, önceki listesinde hatalı adım yoktur.
