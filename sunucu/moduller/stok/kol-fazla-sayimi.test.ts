@@ -8,7 +8,7 @@ import { rezerveDegistir } from './servis/uretim.ts';
 // 5082: üst iş 8 üretir, 3 ve 2 adetlik iki kola bölünür (kendine 3 kalır); C ayrı iştir, 3 parçası vardır. Payından fazla sayan yalnız kendisi
 // eksiye düşer. OP 20'nin giriş yeri seçilmemiştir; alınmadan sayılan parça önceki istasyondan düşer (4338). Veriler uydurmadır (ORN-).
 describe('stok: bölünen işte fazla sayımın eksisi yalnız sayanındır (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, almadanSay, bakiye, basla, bitir, denge, gecti, isAc, istek, istasyon, kisi, kolAyir, lotAc, o, olur, say, statu, tx, yeniFreze, yolla } = kapaliEmirOrtami('stokkolfazla');
+  const { yer, alindi, almadanSay, ayir, bakiye, basla, bitir, denge, gecti, isAc, istek, istasyon, karar, kisi, kolAyir, lotAc, o, olur, say, statu, tx, yeniFreze, yolla } = kapaliEmirOrtami('stokkolfazla');
   type Ad = 'ust' | 'kol' | 'kardes' | 'c' | 'a';
   const PAY: Record<Ad, number> = { ust: 3, kol: 3, kardes: 2, c: 3, a: 1 };
   const girissiz = async (e: Emir): Promise<Emir> => {
@@ -197,6 +197,16 @@ describe('stok: bölünen işte fazla sayımın eksisi yalnız sayanındır (ger
       await denge();
     }
   });
+  // İstasyonda yetmeyen hurda eksiye yazılmaz (3340): kolun dördüncüsü düşmez, üst de kardeş de kendi parçasını bulur.
+  test('F2: boş parça dururken kolun fazla hurdası kardeşinin ya da üstünün parçasından düşmez', async () => {
+    const { e } = await kur();
+    await ayrilaniKaldir(e.c, '1');
+    await almadanSay(e.kol, 3);
+    await say(e.kol.id, 1, 'hurda');
+    await hepsiSay(e, ['kardes', 'ust'], {});
+    assert.deepEqual([await alinan(e.kol), await alinan(e.kardes), await alinan(e.ust)], [[3, 0], [2, 0], [3, 0]]);
+    await denge();
+  });
   test('F3: üst parçasını getirmişken, kardeşinden önce fazla sayan kol üstün getirdiğini almaz', async () => {
     for (const getirilen of [1, 3]) {
       const { e, ist, l } = await kur();
@@ -222,6 +232,95 @@ describe('stok: bölünen işte fazla sayımın eksisi yalnız sayanındır (ger
     await ayrilaniKaldir(e.kol, '1');
     await hepsiSay(e, ['kol', 'kardes', 'ust', 'c'], {});
     await denetle(e, {}, 'şartlı');
+    await denge();
+  });
+  // Üstün getirdiği kolun eksisini kapatmış olabilir; her emir gönderebildiği kadarını getirir.
+  const getirebildigi = async (e: Emir, n: number, ist: Yer, l: number): Promise<void> => {
+    for (let m = n; m > 0; m--) {
+      const c = await yolla(e.id, m, l, { istasyonId: ist.id });
+      if (c.durum === 200) { await alindi(c.govde.teslim, m); return; }
+    }
+  };
+  test('F1: hepsi teslim almadan saymışken fazla sayanın eksisi, parçalar hangi sırayla gelirse gelsin ötekilerin karşılığını almaz', async () => {
+    for (const [fazla, gelis] of [['kol', ['kol', 'kardes', 'ust']], ['kol', ['ust', 'kardes', 'kol']], ['kardes', ['kardes', 'kol', 'ust']], ['ust', ['ust', 'kol', 'kardes']]] as const) {
+      const { e, ist, l } = await kur({ girisli: true });
+      await hepsiSay(e, ['kol', 'kardes', 'ust'], { [fazla]: 1 });
+      for (const n of gelis) await getirebildigi(e[n], PAY[n], ist, l);
+      await getir(e.c, 3, ist, l);
+      await almadanSay(e.c, 3);
+      await denetle(e, { [fazla]: 1 }, `${fazla}: ${gelis.join()}`);
+      await denge();
+    }
+  });
+  test('F1: üst almadan fazla saymışken henüz saymamış kolların parçası üstün eksisini kapatmaz', async () => {
+    const { e, ist, l } = await kur({ girisli: true });
+    await almadanSay(e.ust, 4);
+    for (const n of ['ust', 'kol', 'kardes', 'c'] as const) await getirebildigi(e[n], PAY[n], ist, l);
+    await hepsiSay(e, ['kol', 'kardes', 'c'], {});
+    await denetle(e, { ust: 1 }, 'yalnız üst saymış');
+    await denge();
+  });
+  test('F1: kolun kolu da almadan saymışken kolun fazlası onun karşılığını almaz', async () => {
+    const { e, ist, l } = await kur({ girisli: true, kolAdimi: true });
+    const torun = { ...e.kol, id: await kolAyir(e.kol.id, 1) };
+    await almadanSay(e.kol, 3);
+    await almadanSay(torun, 1);
+    await almadanSay(e.kardes, 2);
+    for (const [x, n] of [[e.kol, 2], [torun, 1], [e.kardes, 2], [e.ust, 3]] as const) await getir(x, n, ist, l);
+    await almadanSay(e.ust, 3);
+    assert.deepEqual([await alinan(e.kol), await alinan(torun), await alinan(e.kardes), await alinan(e.ust)], [[2, 1], [1, 0], [2, 0], [3, 0]]);
+    await denge();
+  });
+  test('F1: ailenin bir parçası reddedilmişse eksi, fazla sayım ile reddedilen kadardır', async () => {
+    const { e, ist, l } = await kur({ girisli: true });
+    const yonetici = await kisi('yonetici');
+    await tx((db) => kaliteDegistir(db, yonetici.id, { malzemeId: yer.hm, konumId: ist.konum, partiId: l, statuId: statu.get(10)!, uretimEmriId: e.ust.id, kaynak: 'serbest', hedef: 'red', miktar: 1000n, aciklama: 'ORN' }));
+    await hepsiSay(e, ['kol', 'kardes', 'ust'], { kol: 1 });
+    await getirebildigi(e.kol, 3, ist, l);
+    await getirebildigi(e.kardes, 2, ist, l);
+    await getirebildigi(e.ust, 2, ist, l);
+    const l3 = [await alinan(e.kol), await alinan(e.kardes), await alinan(e.ust)];
+    assert.deepEqual([l3.reduce((t, x) => t + x[0], 0), l3.reduce((t, x) => t + x[1], 0), l3[0]![1] >= 1], [7, 2, true], JSON.stringify(l3));
+    await denge();
+  });
+  test('F1: üç emir birden almadan fazla sayınca her birinin eksisi kendi fazlası kadardır', async () => {
+    const fazla = { kol: 1, kardes: 2, ust: 1 };
+    for (const sira of [['kol', 'kardes', 'ust'], ['ust', 'kardes', 'kol']] as const) {
+      const { e, ist, l } = await kur({ girisli: true });
+      await hepsiSay(e, sira, fazla);
+      for (const n of sira) await getirebildigi(e[n], PAY[n], ist, l);
+      await getir(e.c, 3, ist, l);
+      await almadanSay(e.c, 3);
+      await denetle(e, fazla, sira.join());
+      await denge();
+    }
+  });
+  test('F2: boş parça dururken kol fazla, kardeşi ve üstü payı kadar aynı anda sayar', async () => {
+    const { e } = await kur();
+    await ayrilaniKaldir(e.c, '1');
+    for (const n of ['kol', 'kardes', 'ust'] as const) await basla(e[n].id);
+    await Promise.all([say(e.kol.id, 4), say(e.kardes.id, 2), say(e.ust.id, 3)]);
+    assert.deepEqual([await alinan(e.kol), await alinan(e.kardes), await alinan(e.ust)], [[3, 1], [2, 0], [3, 0]]);
+    await denge();
+  });
+  test('sayımı azaltıp yeniden artıran kol da kardeşi de kendi payını lotuyla alır', async () => {
+    const { e } = await kur();
+    await almadanSay(e.kol, 4);
+    await almadanSay(e.kardes, 2);
+    for (const [n, fark] of [['kardes', -1], ['kol', -2], ['kardes', 1], ['kol', 2]] as const) await say(e[n].id, fark);
+    await hepsiSay(e, ['ust', 'c'], {});
+    await denetle(e, { kol: 1 }, 'azaltıp artırmış');
+    await denge();
+  });
+  test('payının son parçasını hatalı ayıran kolun hurdası, ötekiler saydıktan sonra karara bağlanınca eksi yazılmaz', async () => {
+    const { e } = await kur();
+    await basla(e.kol.id);
+    await say(e.kol.id, 2);
+    const h = await ayir(e.kol.id, 1);
+    await hepsiSay(e, ['kardes', 'ust', 'c'], {});
+    await karar(h, 'hurda');
+    assert.deepEqual([await alinan(e.kol), await alinan(e.kardes), await alinan(e.ust), await alinan(e.c)], [[2, 0], [2, 0], [3, 0], [3, 0]]);
+    assert.equal(await bakiye(yer.freze.konum, null), 0);
     await denge();
   });
   test('K5, K6, E6: payı kadar almadan sayan kolun eksisi üstün parçası gelince kapanır; kardeşinin fazlası kapanmaz', async () => {
