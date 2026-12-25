@@ -653,11 +653,12 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
     const bugun = smartesTarihi(o.saat()).slice(0, 10);
     const sureAcik = (await sistemAyariOku(db, SURE_AYARI)) === true;
     const projeAcik = (await sistemAyariOku(db, PROJE_AYARI)) === true;
+    // İstekler adım listesinden önce okunur: tur sürerken plana alınıp gönderilen adımın isteği listede bulunamayıp düşmesin, sonraki tura kalsın.
+    const istekler = await acikIstekler(db);
     const liste = await gidecekIsEmirleri(db, bugun, sureAcik, projeAcik);
     const gidenler = new Map((await s.gidenSatirlari(db, liste.map((i) => i.isEmriId))).map((g) => [g.isEmriId, g]));
     const projeIzleri = new Map(projeAcik ? (await s.tanimIzleri(db, 'proje')).map((i) => [i.tmiId, i]) : []);
     const elle = elleMi(await sistemAyariOku(db, GONDERIM_KIPI_AYARI));
-    const istekler = await acikIstekler(db);
     // İstek beklerken biten, iptal edilen, taslağa dönen, fasona çevrilen ya da eşlemesi kalkan adımın isteği nedeniyle kapanır; açık kalsa
     // adım başına tek açık istek kuralı sonraki göndermeyi kilitlerdi.
     const listede = new Set(liste.map((i) => i.isEmriId));
