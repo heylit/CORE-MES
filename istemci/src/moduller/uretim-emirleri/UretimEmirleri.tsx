@@ -322,7 +322,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
         {BEKLEMEDE.baslik} {tumAcik.filter(BEKLEMEDE.uyar).length}
       </Dugme>
       {(cip === 'smartes-gitmeyen' || smartesGitmeyen.length > 0) && (
-        <Dugme simge="upload" aria-pressed={cip === 'smartes-gitmeyen'} onClick={() => { setCip('smartes-gitmeyen'); }}>SmartES'e gitmeyen {smartesGitmeyen.length}</Dugme>
+        <Dugme className="tc-smartes-cip" simge="upload" aria-pressed={cip === 'smartes-gitmeyen'} onClick={() => { setCip('smartes-gitmeyen'); }}>SmartES'e gitmeyen {smartesGitmeyen.length}</Dugme>
       )}
       {/* Seçilmemiş emir yokken çip görünmez (göçten sonra eski emirler bitince kendiliğinden kalkar). */}
       {(cip === 'parca-rev' || tumAcik.some(PARCA_REV_SECILMEMIS.uyar)) && (

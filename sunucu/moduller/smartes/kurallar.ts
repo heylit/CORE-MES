@@ -710,7 +710,8 @@ export function adimRozeti(a: {
     return { durum, gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden };
   }
   // Gönderilecek durumda olmayan adım (taslak, bitmiş, fason) eşlemesinden bağımsız gitmez; fason adımın istasyonu da yoktur.
-  const gonderilmez: GonderilmezNedeni | null = !a.gidecek ? 'adim-disi' : !a.eslemeli ? 'esleme-yok' : !a.baglantiAcik ? 'baglanti-kapali' : null;
+  // Elle kipinde bağlantı kapalıyken de gidecek adım kişiyi bekler: gitmemiş emir listeden düşmez, kapalılığı gönderme penceresi yazar.
+  const gonderilmez: GonderilmezNedeni | null = !a.gidecek ? 'adim-disi' : !a.eslemeli ? 'esleme-yok' : !a.baglantiAcik && elle === null ? 'baglanti-kapali' : null;
   return { durum: gonderilmez !== null ? null : elle !== null && !elle.istek ? 'gonderilmedi' : 'sirada', gonderilmez, smartesNo: null, neden: null };
 }
 

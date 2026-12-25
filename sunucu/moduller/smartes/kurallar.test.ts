@@ -715,6 +715,8 @@ describe('Üretim emrinde SmartES rozeti (3346)', () => {
     assert.equal(adimRozeti({ eslemeli: false, gidecek: true, baglantiAcik: false, giden: null }).gonderilmez, 'esleme-yok');
     assert.equal(adimRozeti({ ...acik, gidecek: false, baglantiAcik: false, giden: null }).gonderilmez, 'adim-disi');
     assert.equal(adimRozeti({ ...acik, baglantiAcik: false, giden: null }).gonderilmez, 'baglanti-kapali');
+    assert.deepEqual(adimRozeti({ ...acik, baglantiAcik: false, giden: null, elle: { istek: false } }), { durum: 'gonderilmedi', gonderilmez: null, smartesNo: null, neden: null }, 'elle kipte gitmemiş adım kapalı bağlantıda da görünür');
+    assert.equal(adimRozeti({ ...acik, gidecek: false, baglantiAcik: false, giden: null, elle: { istek: false } }).gonderilmez, 'adim-disi');
   });
   test('emir rozeti: Durdu > Yeniden denenecek > Sırada > Gönderildi; OP ve neden öne çıkan adımdan; gitmeyen adım sayılmaz', () => {
     const a = (opNo: number, durum: 'gonderildi' | 'sirada' | 'yeniden-denenecek' | 'durdu' | null, gonderilmez: 'esleme-yok' | 'adim-disi' | 'baglanti-kapali' | null = null) =>

@@ -37,6 +37,9 @@ const menuOzeti = (b: Pick<SmartesEmirBilgisi, 'adimlar'>): string => ozetle(b, 
 ]);
 export const gonderilmeyiBekler = (a: Pick<SmartesAdimBilgisi, 'durum'>): boolean => a.durum === 'gonderilmedi' || a.durum === 'degisti';
 
+// SmartES'in kabul ettiği iş emri. Duran adım hiç kabul edilmemiş de olabilir; onun numarası yalnız denenmiş numaradır.
+const ACILMIS: readonly SmartesRozetDurumu[] = ['gonderildi', 'degisti', 'pasif', 'guncelleme-bekliyor'];
+
 const gonderimAnahtari = (emirId: number) => [...ONBELLEK, 'gonderim', emirId] as const;
 const onizlemeyiOku = (emirId: number) => api.get<SmartesGonderimOnizlemesi>(`/smartes/gonderim/${String(emirId)}`);
 
@@ -79,7 +82,7 @@ export function SmartesIslemMenusu({ bilgi, rozet, opNo }: { bilgi: Pick<Smartes
   const [acik, acikYaz] = useState(false);
   if (!gonderir) return <>{rozet(false)}</>;
   const durumlu = bilgi.adimlar.filter((a) => a.durum !== null);
-  const bagli = durumlu.some((a) => a.smartesNo !== null);
+  const bagli = durumlu.some((a) => ACILMIS.includes(a.durum!));
   const yalnizPasif = durumlu.every((a) => a.durum === 'pasif');
   const yalnizSirada = durumlu.every((a) => a.durum === 'sirada');
   const ogeler: MenuOgesi[] = [{

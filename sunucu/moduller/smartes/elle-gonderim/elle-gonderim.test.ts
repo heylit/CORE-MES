@@ -342,6 +342,9 @@ describe('5099 SmartES\'e elle gönderim (gerçek PostgreSQL, sahte SmartES)', (
     assert.equal((await istek('POST', '/smartes/gonder', { isEmirleri: [] })).statusCode, 400);
     await ayar('smartes.baglanti', false);
     assert.equal((await istek('POST', '/smartes/gonder', { isEmirleri: e.adimlar })).statusCode, 409);
+    const kapali = await rozet(e.id);
+    assert.deepEqual([kapali.toplam.durum, kapali.adimlar.map((a) => a.durum)], ['gonderilmedi', ['gonderilmedi']], 'gitmemiş emir bağlantı kapalıyken de "SmartES\'e gitmeyen" listesinde kalır');
+    assert.equal((await onizle(e.id)).baglantiAcik, false);
     assert.equal((await istekler(e.adimlar[0]!)).length, 0);
   });
 

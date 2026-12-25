@@ -21,7 +21,7 @@ const emir = (emirId: number, durum: Emir['toplam']['durum'], adimlar: Emir['adi
 const DURUMLAR: Emir[] = [
   emir(1, 'degisti', [adim(11, 10, 'gonderildi', { smartesNo: 'EM-1-10' }), adim(12, 20, 'degisti', { smartesNo: 'EM-1-20', neden: 'Adet 40 → 50' }), adim(13, 30, 'gonderilmedi')]),
   // Toplam rozet duran adımı gösterir; gönderilmeyi bekleyen adımı yine süzgece girer.
-  emir(2, 'durdu', [adim(21, 10, 'durdu', { neden: 'ORN ret' }), adim(22, 20, 'gonderilmedi')]),
+  emir(2, 'durdu', [adim(21, 10, 'durdu', { smartesNo: 'EM-2-10', neden: 'ORN ret' }), adim(22, 20, 'gonderilmedi')]),
   emir(3, 'gonderildi', [adim(31, 10, 'gonderildi', { smartesNo: 'EM-3-10' })]),
   emir(4, 'sirada', [adim(41, 10, 'sirada')]),
 ];
@@ -84,6 +84,13 @@ describe('5099 SmartES rozetinden gönderme', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: /Değişikliği gönder/ }));
     expect(await screen.findByText(/SmartES bağlantısı kapalı/)).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '2 adımı gönder' }).disabled).toBe(true);
+  });
+
+  it('hiç kabul edilmemiş duran emirde madde "SmartES\'e gönder"dir; denenmiş numara değişiklik sayılmaz', async () => {
+    kur();
+    await menuAc('EM-2');
+    expect(await screen.findByRole('menuitem', { name: /SmartES'e gönder/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /Değişikliği gönder/ })).toBeNull();
   });
 
   it('emir açma yetkisi olmayan rozeti görür, menüsü ve toplu gönderme düğmesi yoktur', async () => {
