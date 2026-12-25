@@ -98,8 +98,8 @@ describe('ölçüm panelinde alet seçimi', () => {
   };
   const olcu = (no: number): KmIsOlcusu => ({ balonId: 100 + no, no, nominal: `Ø${String(no * 10)}`, alt: '9.95', ust: '10.05', kritik: false, son: null });
   const alet = (id: number, no: string, ek: object = {}) => ({ id, no, tur: 'Kumpas', periyotGun: 365, sonKalibrasyon: '2026-02-01', kullanimDisi: false, ...ek });
+  let gecen = 0;
   const panel = async (k: TestKullanicisi) => {
-    let gecen = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (gecen += 10_000));
     const s = kmAc('', k, {}, {
       uc: (yontem, yol) => {
@@ -139,6 +139,6 @@ describe('ölçüm panelinde alet seçimi', () => {
     expect(p.queryByRole('combobox', { name: /Ölçü aleti/ })).toBeNull();
     fireEvent.click(p.getByRole('button', { name: 'Ölç' }));
     await gir();
-    await waitFor(() => { expect(giden()).toHaveLength(1); }, { timeout: 10000 });
+    await waitFor(() => { expect(giden()).toHaveLength(1); });
   });
 });
