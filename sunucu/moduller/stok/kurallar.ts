@@ -1804,7 +1804,7 @@ export function adimKalanIhtiyaci(
 // Reçete girdisi; bolen: adımın kendi dal çarpanı (1532 a, adetMiktari), yoksa 1.
 export interface ReceteGirdisi { malzemeNo: number; miktar: string; bolen?: number }
 // miras (5019): parça üst emirden gelir (MirasParca). birim: öncülün bir adedinin miktarı; oncekiIstenen: bu adımın önceki sayımlarının istediği.
-export type PlanMirasi = MirasParca & { miktar: string; bolen?: number; oncekiIstenen: bigint };
+export type PlanMirasi = MirasParca & { miktar: string; bolen?: number; oran?: GelenOrani; oncekiIstenen: bigint };
 export interface UretimAdimPlani {
   // tasinan: önceki adımlardan gelen parça; statüsüz olsa da istasyonda ya da üretim çıkışında bulunabilir.
   // birim: miktarı yuvarlanan kalemde bir adedin miktarı (bolunmePayi).
@@ -1906,15 +1906,28 @@ export function dalYolu<T extends ZincirAdimi>(zincir: readonly T[], opNo: numbe
 }
 // Üst emrin parçasından ilerletilen hâlde kabul edilen eksik: öncül adımın bırakması gerekenle bıraktığı arasındaki, bu adımda henüz
 // eksik sayılmamış fark.
-export function mirasEksigi(g: { beklenen: bigint; akis: readonly HavuzAkisi[]; statuId: number; hedefStatuId: number | null; oncekiIstenen: bigint }): bigint {
+export interface MirasHali { beklenen: bigint; akis: readonly HavuzAkisi[]; statuId: number; hedefStatuId: number | null }
+function mirasHareketi(g: MirasHali): { girmeyen: bigint; cekilen: bigint } {
   let giren = 0n, cekilen = 0n;
   for (const a of g.akis) {
     if (a.kaynakStatuId === g.statuId) { if (a.tur === 'cikis' || (g.hedefStatuId !== null && a.hedefStatuId === g.hedefStatuId)) cekilen += a.miktar; else giren -= a.miktar; }
     else if (a.tur === 'transfer' && a.hedefStatuId === g.statuId) { if (g.hedefStatuId !== null && a.kaynakStatuId === g.hedefStatuId) cekilen -= a.miktar; else giren += a.miktar; }
   }
-  const fark = (g.beklenen - giren) - (g.oncekiIstenen - cekilen);
-  return fark > 0n ? fark : 0n;
+  return { girmeyen: g.beklenen - giren, cekilen };
 }
+export function mirasEksigi(g: MirasHali & { oncekiIstenen: bigint }): bigint {
+  const { girmeyen, cekilen } = mirasHareketi(g);
+  return sifirdan(girmeyen - (g.oncekiIstenen - cekilen));
+}
+// 5152: sayılanın stoktan çekmiş olması gereken miktar. Öncülün hiç bırakmadığı (elle verilenle yapılmış) parça aranmaz.
+export const mirastanCekilecek = (g: MirasHali, istenen: bigint): bigint => sifirdan(istenen - sifirdan(mirasHareketi(g).girmeyen));
+// 5152: azalışta geri verilen pay, düşülenin kalan sayımın gerektirdiğini aşan kadarıdır: hiç düşülmemiş parça geri gelmez.
+// fazla: hiç düşülmemiş sayılabilecek en çok miktar; istenenin onu aşanı her durumda geri verilir.
+export const mirasGeriPayi = (istenen: bigint, dusulen: bigint, gereken: bigint, fazla = istenen): bigint => {
+  const sinirli = enAzi(istenen, sifirdan(dusulen - gereken));
+  const kesin = sifirdan(istenen - fazla);
+  return kesin > sinirli ? kesin : sinirli;
+};
 // 1360 (1257 a): öncülden gelen parça adedi = adım adedi x öncül çarpanı / adım çarpanı (uretim-emirleri onculdenGelen'in tersi; boş çarpan 1).
 // Bindelik adet tam sayıya aşağı yuvarlanır.
 export interface GelenOrani { pay: number; payda: number }
@@ -1975,7 +1988,7 @@ export function dalliAdimPlani(g: {
   const onceki = g.onceki ?? 0n;
   const sarflar: UretimAdimPlani['sarflar'] = [];
   const mirasi = (p: (typeof g.gelenler)[number]): { miras?: PlanMirasi } => (p.miras === undefined ? {}
-    : { miras: { ...p.miras, miktar: p.miktar, ...(p.bolen === undefined ? {} : { bolen: p.bolen }), oncekiIstenen: birikimliMiktar(onceki, 0n, p.miktar, p.bolen, p.oran) } });
+    : { miras: { ...p.miras, miktar: p.miktar, ...(p.bolen === undefined ? {} : { bolen: p.bolen }), ...(p.oran === undefined ? {} : { oran: p.oran }), oncekiIstenen: birikimliMiktar(onceki, 0n, p.miktar, p.bolen, p.oran) } });
   let tasinanGirdide = false;
   for (const x of g.girdiler) {
     if (ilk && cevirmeli && !tasinanGirdide && x.malzemeNo === g.tasinan.malzemeNo) { tasinanGirdide = true; continue; }
