@@ -1485,7 +1485,8 @@ export function musteriNoluSiparisler(db: Db, firmaIdler: readonly number[], nol
 // Elle bağ kaldırılınca sıra yeniden bekler; Logo işi onu ilk kez gidecekmiş gibi gönderir.
 export async function logoSirasiniGeriAl(db: Db, tur: 'teklif' | 'siparis', id: number): Promise<boolean> {
   return (await db.sorgu<{ id: number }>(
-    `UPDATE siparisler_logo_gonderim SET durum = 'bekliyor', logo_kayit_no = NULL, satir_refleri = '{}'::jsonb, hata = NULL, gonderildi = NULL
+    `UPDATE siparisler_logo_gonderim SET durum = 'bekliyor', logo_kayit_no = NULL, satir_refleri = '{}'::jsonb, hata = NULL, gonderildi = NULL,
+            logo_proje_kodu = NULL, logo_proje_bekleme = NULL, logo_proje_gonderiliyor = NULL, logo_proje_hata = NULL, logo_proje_istek = NULL, logo_proje_sonraki = NULL
       WHERE id = $1 AND tur = $2 AND durum = 'gonderildi' RETURNING id`,
     [id, tur],
   )).length > 0;
@@ -2314,58 +2315,74 @@ export async function siparisProjeIdleri(db: Db, siparisId: number): Promise<num
   return r.map((x) => x.proje_id);
 }
 
-// 4636 B: teklif sırasının projesi Logo'da yokken ilk bekleme anı (yoksa şimdi yazılır); dönen değer kalıcı ilk andır.
-export async function logoTeklifProjeBeklemesi(db: Db, id: number, simdi: Date): Promise<Date> {
+export type LogoSiraTuru = 'teklif' | 'siparis';
+// 4636 B, 5126: teklif ya da sipariş sırasının projesi Logo'da yokken ilk bekleme anı (yoksa şimdi yazılır); dönen değer kalıcı ilk andır.
+export async function logoProjeBeklemesi(db: Db, tur: LogoSiraTuru, id: number, simdi: Date): Promise<Date> {
   const r = await db.tek<{ b: Date }>(
-    `UPDATE siparisler_logo_gonderim SET logo_proje_bekleme = COALESCE(logo_proje_bekleme, $2) WHERE id = $1 AND tur = 'teklif' RETURNING logo_proje_bekleme AS b`,
-    [id, simdi]);
+    `UPDATE siparisler_logo_gonderim SET logo_proje_bekleme = COALESCE(logo_proje_bekleme, $2) WHERE id = $1 AND tur = $3 RETURNING logo_proje_bekleme AS b`,
+    [id, simdi, tur]);
   return r?.b ?? simdi;
 }
 
-export async function logoTeklifProjeKoduYaz(db: Db, id: number, kod: string | null): Promise<void> {
-  await db.sorgu(`UPDATE siparisler_logo_gonderim SET logo_proje_kodu = $2 WHERE id = $1 AND tur = 'teklif'`, [id, kod]);
+export async function logoProjeKoduYaz(db: Db, tur: LogoSiraTuru, id: number, kod: string | null): Promise<void> {
+  await db.sorgu(`UPDATE siparisler_logo_gonderim SET logo_proje_kodu = $2 WHERE id = $1 AND tur = $3`, [id, kod, tur]);
 }
 
+export interface LogoProjeSatiri {
+  id: number; logo_kayit_no: string; no: string; surum_no: number | null; siparis_id: number | null; proje_id: number | null; bilinen: string | null; son_istek: Date | null;
+  hata: string | null;
+}
+const GONDERIME_ACIK = `g.durum = 'gonderildi' AND g.logo_kayit_no IS NOT NULL AND g.logo_proje_gonderiliyor IS NULL
+        AND (g.logo_proje_sonraki IS NULL OR g.logo_proje_sonraki <= $1)`;
 // 4636 B3: Logo'ya gitmiş, siparişe dönmemiş teklifin son sürüm satırı, başlığında projesi olan; gönderimde olmayan ve beklemesi dolmuş.
 // Kilitle verilirse satırlar kilitlenir, başka turun kilitlediği atlanır.
-export interface LogoTeklifProjeSatiri {
-  id: number; logo_kayit_no: string; no: string; surum_no: number; proje_id: number; bilinen: string | null; son_istek: Date | null; hata: string | null;
-}
-export function logoTeklifProjeSatirlari(db: Db, simdi: Date, kilitle: boolean): Promise<LogoTeklifProjeSatiri[]> {
-  return db.sorgu<LogoTeklifProjeSatiri>(
-    `SELECT g.id, g.logo_kayit_no, t.no, g.surum_no, t.proje_id, g.logo_proje_kodu AS bilinen, g.logo_proje_istek AS son_istek, g.logo_proje_hata AS hata
+export function logoTeklifProjeSatirlari(db: Db, simdi: Date, kilitle: boolean): Promise<LogoProjeSatiri[]> {
+  return db.sorgu<LogoProjeSatiri>(
+    `SELECT g.id, g.logo_kayit_no, t.no, g.surum_no, g.siparis_id, t.proje_id, g.logo_proje_kodu AS bilinen, g.logo_proje_istek AS son_istek, g.logo_proje_hata AS hata
        FROM siparisler_logo_gonderim g
        JOIN siparisler_teklif t ON t.id = g.teklif_id
-      WHERE g.tur = 'teklif' AND g.durum = 'gonderildi' AND t.durum <> 'siparis' AND t.proje_id IS NOT NULL AND g.logo_kayit_no IS NOT NULL
-        AND g.logo_proje_gonderiliyor IS NULL AND (g.logo_proje_sonraki IS NULL OR g.logo_proje_sonraki <= $1)
+      WHERE g.tur = 'teklif' AND ${GONDERIME_ACIK} AND t.durum <> 'siparis' AND t.proje_id IS NOT NULL
         AND g.surum_no = (SELECT max(v.surum_no) FROM siparisler_teklif_surumu v WHERE v.teklif_id = g.teklif_id)
       ORDER BY g.id${kilitle ? ' FOR UPDATE OF g SKIP LOCKED' : ''}`,
     [simdi],
   );
 }
-
-export async function logoTeklifProjeGonderiliyor(db: Db, id: number, kod: string): Promise<void> {
-  await db.sorgu(`UPDATE siparisler_logo_gonderim SET logo_proje_gonderiliyor = $2 WHERE id = $1 AND tur = 'teklif'`, [id, kod]);
+// 5126: CORE'un gönderdiği sipariş. Logo'daki projesi bilinmeyen satır (iki sütun da boş: bu kuraldan önce gitmiş) ve Logo'dan alınan
+// sipariş gelmez: Logo'da açılmış ya da eski siparişe kendiliğinden yazılmaz.
+export function logoSiparisProjeSatirlari(db: Db, simdi: Date, kilitle: boolean): Promise<LogoProjeSatiri[]> {
+  return db.sorgu<LogoProjeSatiri>(
+    `SELECT g.id, g.logo_kayit_no, s.no, g.surum_no, g.siparis_id, s.proje_id, g.logo_proje_kodu AS bilinen, g.logo_proje_istek AS son_istek, g.logo_proje_hata AS hata
+       FROM siparisler_logo_gonderim g
+       JOIN siparisler_siparis s ON s.id = g.siparis_id
+      WHERE g.tur = 'siparis' AND ${GONDERIME_ACIK} AND s.durum <> 'iptal' AND NOT g.logodan_alindi
+        AND (g.logo_proje_kodu IS NOT NULL OR g.logo_proje_bekleme IS NOT NULL)
+      ORDER BY g.id${kilitle ? ' FOR UPDATE OF g SKIP LOCKED' : ''}`,
+    [simdi],
+  );
 }
 
-export async function logoTeklifProjeIstegi(db: Db, id: number, simdi: Date): Promise<void> {
-  await db.sorgu(`UPDATE siparisler_logo_gonderim SET logo_proje_istek = $2 WHERE id = $1 AND tur = 'teklif'`, [id, simdi]);
+export async function logoProjeGonderiliyor(db: Db, tur: LogoSiraTuru, id: number, kod: string): Promise<void> {
+  await db.sorgu(`UPDATE siparisler_logo_gonderim SET logo_proje_gonderiliyor = $2 WHERE id = $1 AND tur = $3`, [id, kod, tur]);
+}
+
+export async function logoProjeIstegi(db: Db, tur: LogoSiraTuru, id: number, simdi: Date): Promise<void> {
+  await db.sorgu(`UPDATE siparisler_logo_gonderim SET logo_proje_istek = $2 WHERE id = $1 AND tur = $3`, [id, simdi, tur]);
 }
 
 // Başarıda yardımcının geri okuduğu kod yazılır; ret ve beklemede gönderim boşalır, neden kalır (bekleme verilirse o ana kadar sorulmaz);
 // sonucu bilinmeyende gönderimdeki kod kalır (kendiliğinden yinelenmez).
-export async function logoTeklifProjeSonucuYaz(
-  db: Db, id: number,
+export async function logoProjeSonucuYaz(
+  db: Db, tur: LogoSiraTuru, id: number,
   s: { tur: 'basarili'; kod: string } | { tur: 'reddedildi' | 'bilinmiyor'; hata: string } | { tur: 'bekle'; hata: string; sonraki: Date },
 ): Promise<void> {
   if (s.tur === 'basarili') {
     await db.sorgu(
       `UPDATE siparisler_logo_gonderim SET logo_proje_kodu = $2, logo_proje_gonderiliyor = NULL, logo_proje_hata = NULL, logo_proje_sonraki = NULL
-        WHERE id = $1 AND tur = 'teklif'`, [id, s.kod]);
+        WHERE id = $1 AND tur = $3`, [id, s.kod, tur]);
     return;
   }
   await db.sorgu(
     `UPDATE siparisler_logo_gonderim SET logo_proje_gonderiliyor = CASE WHEN $2 THEN logo_proje_gonderiliyor END, logo_proje_hata = left($3, 2000),
             logo_proje_sonraki = $4
-      WHERE id = $1 AND tur = 'teklif'`, [id, s.tur === 'bilinmiyor', s.hata, s.tur === 'bekle' ? s.sonraki : null]);
+      WHERE id = $1 AND tur = $5`, [id, s.tur === 'bilinmiyor', s.hata, s.tur === 'bekle' ? s.sonraki : null, tur]);
 }

@@ -58,9 +58,9 @@ export type { SatisTaslagiKilidi, TeklifDenemeCozucusu } from './teklif-deneme.t
 export type { MotorGirdisi as TeklifDenemeGirdisi, MotorSonucu as TeklifDenemeSonucu } from './kurallar.ts';
 // Logo satış işinin kaynağı (H10, soru 238): müşteriye verilen teklif sürümü ve onaylı, tekliften açılmış sipariş. Yetki denetlemez; çağıran Logo işidir.
 export {
-  logoSiraBasliklari, logoSiraBelgeleri, logoSiralari, logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, logoyaGidecekTeklifDurumlari, teklifDurumuIstegi, teklifDurumuLogoSonucu, teklifProjeBeklemesi, teklifLogoProjeKodu, logoyaGidecekTeklifProjeleri, teklifProjesiIstegi, teklifProjesiLogoSonucu, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
+  logoSiraBasliklari, logoSiraBelgeleri, logoSiralari, logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, logoyaGidecekTeklifDurumlari, teklifDurumuIstegi, teklifDurumuLogoSonucu, teklifProjeBeklemesi, teklifLogoProjeKodu, logoyaGidecekProjeler, logoProjesiIstegi, logoProjesiSonucu, siparisProjeBeklemesi, siparisLogoProjeKodu, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
 } from './logo-gonderim.ts';
-export type { SiparislerLogoSiparisi, SiparislerLogoSonucu, SiparislerLogoTeklifi, SiparislerTeklifDurumu, SiparislerTeklifProjesi } from './logo-gonderim.ts';
+export type { SiparislerLogoSiparisi, SiparislerLogoSonucu, SiparislerLogoTeklifi, SiparislerTeklifDurumu, SiparislerLogoProjesi, LogoProjeHedefi } from './logo-gonderim.ts';
 // 3360-2 a: Logo'ya elle bağlama ve bağı kaldırma (Logo modülü çağırır; yetki onun ucunda).
 export { logoBaglamaSirasi, logoSirasiniGeriAl, logoSiparisTeklifSiralari } from './logo-gonderim.ts';
 // 4174: Logo'da açılmış satış siparişini onaylı ve Logo kaydına bağlı alma (Logo modülü çağırır; yetki onun ucunda).

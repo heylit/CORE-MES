@@ -12,13 +12,14 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
   logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
-  logoyaGidecekTeklifProjeleri, teklifLogoProjeKodu, teklifProjeBeklemesi,
+  logoyaGidecekProjeler, teklifLogoProjeKodu, teklifProjeBeklemesi,
 } from '../siparisler/disari.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
 import type { KopruIstemcisi } from './kopru.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
-import { satisTuru, TEKLIF_PROJE_BEKLEME_MS, yeniSurecBellegi } from './servis.ts';
+import { SATIS_PROJE_BEKLEME_MS } from './kurallar.ts';
+import { satisTuru, yeniSurecBellegi } from './servis.ts';
 import type { SatisKaynagi, SatisTurOrtami } from './servis.ts';
 import { TEKLIF_PROJESI_KAPALI, TEKLIF_PROJESI_KURULUM_BEKLEMESI_MS, teklifProjesiTuru } from './teklif-projesi.ts';
 
@@ -150,7 +151,7 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
     await gonder(15);
     assert.equal(addRich(s!.no).length, 0, 'süre dolmadı');
     assert.equal((await sira(t.sira))?.bekleme?.toISOString(), sonra(10).toISOString(), 'ilk an değişmez');
-    await gonder(10 + TEKLIF_PROJE_BEKLEME_MS / 60_000);
+    await gonder(10 + SATIS_PROJE_BEKLEME_MS / 60_000);
     s = await sira(t.sira);
     assert.equal(addRich(s!.no).length, 1);
     assert.equal((addRich(s!.no)[0]?.govde as { projectCode?: string }).projectCode, undefined);
@@ -296,15 +297,15 @@ describe('4636 B: teklifin projesi Logo\'ya (gerçek PostgreSQL)', () => {
     }
     const hedef = () => Promise.resolve('ORN.TB13');
     const [a, b] = await ortam.vt.tx(async (dbA) => {
-      const ilk = await logoyaGidecekTeklifProjeleri(dbA, sonra(100), hedef, { sinir: 20 });
-      const ikinci = await ortam.vt.tx((dbB) => logoyaGidecekTeklifProjeleri(dbB, sonra(100), hedef, { sinir: 20 }));
+      const ilk = await logoyaGidecekProjeler(dbA, 'teklif', sonra(100), hedef, { sinir: 20 });
+      const ikinci = await ortam.vt.tx((dbB) => logoyaGidecekProjeler(dbB, 'teklif', sonra(100), hedef, { sinir: 20 }));
       return [ilk, ikinci];
     });
     assert.equal(a.length, 20, 'ilk ayırma sınırda durur');
     assert.deepEqual(a.filter((x) => b.some((y) => y.id === x.id)), [], 'kilitli satır ikinci ayırmaya girmez');
     const alinan = new Set([...a, ...b].map((x) => x.id));
     for (let tur = 0; tur < 5; tur += 1) {
-      const c = await ortam.vt.tx((db) => logoyaGidecekTeklifProjeleri(db, sonra(101), hedef, { sinir: 20 }));
+      const c = await ortam.vt.tx((db) => logoyaGidecekProjeler(db, 'teklif', sonra(101), hedef, { sinir: 20 }));
       if (c.length === 0) break;
       for (const x of c) { assert.equal(alinan.has(x.id), false, 'iki kez alınmaz'); alinan.add(x.id); }
     }
