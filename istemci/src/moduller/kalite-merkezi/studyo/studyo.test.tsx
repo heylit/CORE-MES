@@ -17,9 +17,9 @@ const PARCA: KmStudyoParcaCevabi = {
 const SECENEK: SunucuSecenegi = {
   parcalar: [KART],
   emirler: [
-    { kimlik: 'ue-5', no: 'UE-5', tip: 'İş emri', acik: false, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
-    { kimlik: 'ue-6', no: 'UE-6', tip: 'İş emri', acik: true, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
-    { kimlik: 'sa-6', no: 'SA-6', tip: 'Satınalma siparişi', acik: true, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
+    { kimlik: 'ue-5', no: 'UE-5', tip: 'İş emri', acik: false, malzemeNo: null, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
+    { kimlik: 'ue-6', no: 'UE-6', tip: 'İş emri', acik: true, malzemeNo: null, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
+    { kimlik: 'sa-6', no: 'SA-6', tip: 'Satınalma siparişi', acik: true, malzemeNo: null, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null },
   ],
   studyo: {
     parcalar: { 7: PARCA },
@@ -198,11 +198,38 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     expect(ogeler.find((o) => o?.includes('Rev B'))).not.toContain('(eski)');
   });
 
+  it('4877 D4a: ölçümün emri şeritte yazar; adresteki emir bulunamazsa başkası seçilmez', async () => {
+    kmAc('resimler?parca=7&emir=ue-5', MUAYENECI, {}, SECENEK);
+    const serit = await screen.findByRole('toolbar', { name: 'Parça ve görünüm' });
+    expect(await within(serit).findByText('Emir UE-5')).toBeTruthy();
+    cleanup();
+    const { fetch } = kmAc('resimler?parca=7&emir=ue-99', MUAYENECI, {}, SECENEK);
+    fireEvent.click(await screen.findByText('İstenen emir bulunamadı, seçin'));
+    const emir = await screen.findByLabelText<HTMLSelectElement>('Ölçümleri gösterilen emir');
+    expect(emir.value).toBe('');
+    expect(fetch.mock.calls.some(([a]) => /studyo\/emirler\//.test(a))).toBe(false);
+    fireEvent.change(emir, { target: { value: 'ue-6' } });
+    expect(await screen.findByText('Emir UE-6')).toBeTruthy();
+  });
+
+  it('4877 D4a: iş emirleri okunamadıysa şerit bunu yazar, emir yok demez', async () => {
+    kmAc('resimler?parca=7&emir=ue-5', MUAYENECI, {}, { ...SECENEK, emirler: null });
+    fireEvent.click(await screen.findByText('İş emirleri okunamadı', {}, { timeout: 8000 }));
+    expect(await screen.findByText('İş emirleri okunamadı; sayfayı yenileyin.')).toBeTruthy();
+    expect(screen.queryByText('İstenen emir bulunamadı, seçin')).toBeNull();
+    expect(screen.queryByText('Bu parçanın iş emri yok.')).toBeNull();
+  });
+
   it('4307 c: boş veri; parça seçilmemişse şerit ve sekme yok, resmi olmayan parçada resim menüsü yok', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, parcalar: { 7: { resimler: [], numunePlanlari: [], alinmamis: 0 } } } });
     expect(await screen.findByText('Bu parçaya alınmış resim ya da model yok.')).toBeTruthy();
     const serit = screen.getByRole('toolbar', { name: 'Parça ve görünüm' });
     expect(within(serit).queryByRole('button', { name: 'Resim ve modeller' })).toBeNull();
+    expect(await screen.findByText('Resmi, kalite onayı olan biri Belge merkezinden alır.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Belge merkezinden al' })).toBeNull();
+    cleanup();
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, parcalar: { 7: { resimler: [], numunePlanlari: [], alinmamis: 0 } } } });
+    expect(await screen.findByRole('button', { name: 'Belge merkezinden al' })).toBeTruthy();
     cleanup();
     kmAc('resimler', OKUYAN, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, ozetler: [] } });
     await screen.findByText(/Parça seçin|Resim ve modeller/);

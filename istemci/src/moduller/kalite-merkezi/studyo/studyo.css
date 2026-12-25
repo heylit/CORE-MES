@@ -282,11 +282,15 @@
 .km-st-kimlik:hover, .km-st-kimlik[aria-pressed="true"] { background: var(--panel2); }
 .km-st-kimlik > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--yazi-s); }
 .km-st-kimlik .km-st-kod { font-size: var(--yazi-m); }
+.km-st-serit-emir { padding-inline-start: var(--b-2); border-inline-start: var(--cizgi-ince) solid var(--edge); font-size: var(--yazi-s); overflow-wrap: anywhere; text-align: start; }
+.km-st-serit-emir:empty { display: none; }
+.km-st-serit-emir-yok { color: var(--uyari-ink); font-weight: 600; }
 .km-st-serit-resim { display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; }
 .km-st-serit-resim small { padding: 0 var(--b-1); border-radius: var(--yari-tam); background: var(--panel2); font-family: var(--font-mono); font-size: var(--yazi-xs); }
 .km-st-serit-ad { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .km-st-serit-rev { flex: none; color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
 .km-st-serit-bosluk { flex: 1 1 0; }
+.km-st-serit-bosluk + * { margin-inline-start: auto; }
 .km-st-tek-sekme { flex: none; padding-inline: var(--b-2); }
 /* Seçili resmin adı sayfa şeridinde yazar; resim şeridinde tekrarlanmaz (sayfa ve 3B geçişleri kalır). */
 .km-st .tc-ay5-yatay .tc-ay5-baslik > b { display: none; }
@@ -296,7 +300,8 @@
 @media (max-width: 767px) {
   .km-st-kimlik > span, .km-st-serit-resim small, .km-st-serit-bosluk { display: none; }
   .km-st-serit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "kimlik yeni daha" "resim resim resim"; gap: var(--b-1); }
-  .km-st-serit > .km-st-kimlik { grid-area: kimlik; justify-self: start; padding-inline: var(--b-1); }
+  .km-st-serit > .km-st-kimlik { grid-area: kimlik; justify-self: start; flex-wrap: wrap; gap: 0 var(--b-2); padding: 0 var(--b-1); line-height: 1.25; }
+  .km-st-serit-emir { flex: 1 1 100%; padding: 0; border: 0; }
   .km-st-serit > [aria-label="Yeni kayıt"] { grid-area: yeni; }
   .km-st-serit > [aria-label="Daha fazla"] { grid-area: daha; }
   .km-st-serit > [aria-label="Resim ve modeller"] { grid-area: resim; min-width: 0; max-inline-size: 100%; block-size: auto; justify-content: flex-start; text-align: start; }

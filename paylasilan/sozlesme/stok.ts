@@ -2804,8 +2804,11 @@ export const islerCevabi = z.object({
     anahtar: z.string(), tur: z.enum(IS_TURLERI), no: z.string(), ozet: z.string(), malzeme: z.string().nullable(),
     miktar: ondalikMetinSemasi.nullable(), birim: z.string().nullable(), nereden: z.string().nullable(), nereye: z.string().nullable(),
     aciklama: z.string(), durum: z.string(), ton: z.enum(IS_TONLARI),
-    // Bekleme başlangıcı; sipariş ve özet satırında null.
+    // 5136: işin depoya düştüğü an (bekleme başlangıcı): siparişte siparişin verildiği, fasona gidecekte önceki adımın son üretimi, sayımda
+    // süresinin dolduğu an. Bilinmiyorsa ve özet satırında null.
     zaman: zamanSemasi.nullable(),
+    // 5136: işi depoya düşüren kişi ya da istasyon; kişisi olmayan işte (sayım, uyarı) ve okunamazsa null.
+    kimden: z.string().nullable().optional(),
     eylemler: z.array(z.object({ anahtar: z.enum(IS_EYLEMLERI), kayitId: z.number().int().nullable() })),
     // 4600: işin malzemesinin lot etiketi (bas ya da yeniden bas); lotu henüz belli olmayan işte null.
     etiket: z.object({ partiId: z.number().int(), no: z.string() }).nullable().optional(),
@@ -2833,6 +2836,8 @@ export const islerCevabi = z.object({
     urunCikisi: z.boolean().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
+  // 5136: kaynağında okunabilenden çok işi olan türler; `sayilar` bu türde okunan kadardır, gerçek sayı daha çoktur.
+  sinirAsan: z.array(z.enum(IS_TURLERI)).optional(),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),
 });
 export type IslerCevabi = z.output<typeof islerCevabi>;

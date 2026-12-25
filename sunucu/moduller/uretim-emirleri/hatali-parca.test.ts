@@ -774,8 +774,8 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const h = hataliCevabi.parse(cevap.govde);
     assert.deepEqual([h.kolAcildi, h.hedefEmir.id], [false, id]);
     assert.deepEqual((await adimlari(id)).map((x) => [x.op, x.tur, x.durum, x.saglam, x.bag]), [
-      [10, 'rota', 'tamam', 0, 'bekleyen'], [15, 'ek', 'bekliyor', null, 'bagimsiz'], [16, 'rework', 'bekliyor', null, 'bekleyen'],
-      [17, 'rework', 'bekliyor', null, 'bekleyen'], [20, 'rota', 'bekliyor', null, 'bekleyen'],
+      [10, 'rota', 'tamam', 0, 'bekleyen'], [11, 'ek', 'bekliyor', null, 'bagimsiz'], [12, 'rework', 'bekliyor', null, 'bekleyen'],
+      [13, 'rework', 'bekliyor', null, 'bekleyen'], [20, 'rota', 'bekliyor', null, 'bekleyen'],
     ]);
     assert.deepEqual((await adimlari(id)).slice(2, 4).map((x) => x.ist), [null, a.ist], '4722: rework adımını planlama doldurur, tekrar adımı kendi istasyonunda');
     const emir = await o().sahip.tek<{ durum: string; ist: number | null }>('SELECT durum, istasyon_id AS ist FROM uretim_emri WHERE id = $1', [id]);
@@ -783,7 +783,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
 
     const karar = await tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar: 'red', not: null, ncrKimlik: null }));
     assert.equal(karar.uyari, HATALI_EMIR_DURDU);
-    assert.deepEqual((await adimlari(id)).map((x) => [x.op, x.durum, x.saglam]), [[10, 'tamam', 0], [15, 'tamam', 0], [20, 'bekliyor', null]]);
+    assert.deepEqual((await adimlari(id)).map((x) => [x.op, x.durum, x.saglam]), [[10, 'tamam', 0], [11, 'tamam', 0], [20, 'bekliyor', null]]);
     // 1045 b: emir durur; sonraki adım terminalden başlamaz.
     const ie20 = (await adimlari(id))[2]!.id;
     await red(tx((db) => emirBaslat(db, op(), id, [b.makine], undefined, ie20)), HATALI_EMIR_DURDU);
@@ -809,7 +809,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     await red(tx((db) => hataliKarariVer(db, yonetici, h2.kayitId, { karar: 'sartli_kabul', not: null, ncrKimlik: null })), SARTLI_KABUL_NOTSUZ);
     const sartli = await tx((db) => hataliKarariVer(db, yonetici, h2.kayitId, { karar: 'sartli_kabul', not: 'Çapak alınarak kullanılır', ncrKimlik: null }));
     assert.equal(sartli.uyari, null);
-    assert.deepEqual((await adimlari(tek.id)).map((x) => [x.op, x.durum, x.saglam]), [[10, 'tamam', 0], [15, 'tamam', 1], [20, 'bekliyor', null]]);
+    assert.deepEqual((await adimlari(tek.id)).map((x) => [x.op, x.durum, x.saglam]), [[10, 'tamam', 0], [11, 'tamam', 1], [20, 'bekliyor', null]]);
     const ie20 = (await adimlari(tek.id))[2]!.id;
     await tx((db) => emirBaslat(db, op(), tek.id, [e.makine], undefined, ie20));
     assert.equal((await ayrinti(tek.id)).hataliDurdu, false);
@@ -1560,7 +1560,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.equal(hataliCevabi.parse(cevap.govde).kolAcildi, false);
     const alt = ['0.1', e.alt, 10, '1.0000'];
     assert.deepEqual((await dugumleri(e.id)).map((x) => [x.op, x.tur, x.dugum, x.malzeme, x.kaynak, x.carpan]), [
-      [10, 'rota', ...alt], [15, 'ek', ...alt], [16, 'rework', ...alt], [17, 'rework', ...alt], [20, 'rota', '0.1', e.alt, 20, '1.0000'], [30, 'rota', '0', urunNo, 10, '1.0000'],
+      [10, 'rota', ...alt], [11, 'ek', ...alt], [12, 'rework', ...alt], [13, 'rework', ...alt], [20, 'rota', '0.1', e.alt, 20, '1.0000'], [30, 'rota', '0', urunNo, 10, '1.0000'],
     ], 'eklenen üç adım OP 10\'un düğümünü alır');
     // Kalite adımı bağımsızdır: hatalı adımın ardılı yoktur, sağlamsız kapanır; düğüm sonu sayılması çıktısını değiştirmez (çıktısı yok).
     assert.deepEqual(await sonlar(e.id), [10, 20]);
@@ -1573,13 +1573,13 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       await ikinciAdimaGec(e.id, 2);
       const h = hataliCevabi.parse((await hatali(e.id, { isEmriId: e.adimlar[1], hurdaNedeniKodu: 'HP-TK', adet: 2 })).govde);
       assert.equal(h.kolAcildi, false);
-      assert.deepEqual((await dugumleri(e.id)).map((x) => [x.op, x.dugum, x.kaynak]), [[10, '0.1', 10], [20, '0.1', 20], [25, '0.1', 20], [26, '0.1', 20], [27, '0.1', 20], [30, '0', 10]]);
+      assert.deepEqual((await dugumleri(e.id)).map((x) => [x.op, x.dugum, x.kaynak]), [[10, '0.1', 10], [20, '0.1', 20], [21, '0.1', 20], [22, '0.1', 20], [23, '0.1', 20], [30, '0', 10]]);
       // r1: kalite adımı bağımsız girdiğinden hatalı adımın ardılı kalmaz, düğüm sonu olarak kalır; önceki sağlamı düğüm malzemesiyle girmişse
       // düzeltmesi aynı anahtardan düşer. Kök adım tekrar adımını bekler.
-      assert.deepEqual(await sonlar(e.id), [20, 27], 'hatalı adım düğüm sonu kalır; tekrar adımı da düğüm sonudur');
+      assert.deepEqual(await sonlar(e.id), [20, 23], 'hatalı adım düğüm sonu kalır; tekrar adımı da düğüm sonudur');
       await tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar, not: karar === 'sartli_kabul' ? 'Deneme not' : null, ncrKimlik: null }));
-      assert.deepEqual((await dugumleri(e.id)).map((x) => x.op), [10, 20, 25, 30]);
-      assert.deepEqual(await sonlar(e.id), [20, 25], 'kalite adımı düğüm sonudur: kabulde sağlamı düğüm malzemesiyle çıkar');
+      assert.deepEqual((await dugumleri(e.id)).map((x) => x.op), [10, 20, 21, 30]);
+      assert.deepEqual(await sonlar(e.id), [20, 21], 'kalite adımı düğüm sonudur: kabulde sağlamı düğüm malzemesiyle çıkar');
     });
   }
 

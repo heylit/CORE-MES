@@ -5,6 +5,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kisininRolleri } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { devreyeEmriKilitle, isEmriPlanBilgileri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import type { KaynakAdayi } from '../devreye-alma-kurallar.ts';
 import { devreyeGonderiminiKapat } from '../devreye-fisi.ts';
 import { binde, bindenMetin, malzemeFisiNo } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -38,7 +39,7 @@ const kaynakSecilir = (h: Satir): boolean => h.fisTuru === 'devreye_sarf';
 // Malzemenin alınabileceği yerler. Satırın kendi miktarı geri geleceği için kendi yerinde ona eklenir; yeri boşalmışsa da listede kalır.
 async function yerler(db: Db, h: Satir, malzemeId: number): Promise<DevreyeHareketiCevabi['adaylar']> {
   const adim = h.isEmriId === null ? undefined : (await isEmriPlanBilgileri(db, [h.isEmriId])).get(h.isEmriId);
-  const l = await girdiAdaylari(db, { malzemeId, statuId: null, konumId: await istasyonKonumu(db, adim?.istasyonId ?? null), uretimEmriId: h.uretimEmriId, heryer: false });
+  const l: KaynakAdayi[] = await girdiAdaylari(db, { malzemeId, statuId: null, konumId: await istasyonKonumu(db, adim?.istasyonId ?? null), uretimEmriId: h.uretimEmriId, heryer: false });
   if (malzemeId === h.malzemeId) {
     const kendi = l.find((x) => x.konumId === h.konumId && x.partiId === h.partiId);
     if (kendi === undefined) l.unshift({ konumId: h.konumId, partiId: h.partiId, serbest: binde(h.miktar) });

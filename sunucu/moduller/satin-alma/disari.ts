@@ -10,7 +10,7 @@ import type { FasonSiparisTarihi, TedarikAsamasi } from './kurallar.ts';
 // 1237: Ctrl K genel aramasının talep ve sipariş kaynakları; çekirdek ad kuralıyla bulur (1233).
 export { kayitAramaKaynaklari } from './arama/kaynaklar.ts';
 // Stok modülünün mal kabul belgesi teslim bekleyen sipariş satırlarını buradan okur (fiyatsız; SAT-37).
-export { siparisSatirlari } from './servis.ts';
+export { siparisSatirlari, siparisVerilisleri } from './servis.ts';
 export type { SiparisSatiriOkuma as SiparisSatiri } from './sorgular.ts';
 // SH1 a: stok mal kabul işleminin içinde teslimi yazar, mal kabul düzeltilince geri alır. Çağıranın işlemini kullanır, yetki
 // denetlemez (stok ucunda); hata UygulamaHatasi'dır (422 geçersiz, 409 aynı mal kabul satırı ikinci kez), stok işlemi geri sarar.

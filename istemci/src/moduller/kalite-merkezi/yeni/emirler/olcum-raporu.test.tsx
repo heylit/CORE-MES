@@ -15,8 +15,8 @@ const cevap = (ek: Partial<KmOlcumRaporuCevabi> = {}, satirlar = [satir(1, { ade
   bekleyen: [], kip: 'sor', damga: 'd1', ayriKollar: [], ustEmir: null, belgeler: [], ...ek,
 });
 const EMIRLER = [
-  { kimlik: 'ue-1', no: 'UE-1', tip: 'İş emri' as const, acik: true, parcaNo: 'P-1', parcaAdi: 'Deneme Mil', miktar: 10, termin: null, firmaId: null, firmaAd: null },
-  { kimlik: 'sa-3', no: 'SP-3', tip: 'Satınalma siparişi' as const, acik: true, parcaNo: null, parcaAdi: null, miktar: null, termin: null, firmaId: 7, firmaAd: 'Deneme Tedarik' },
+  { kimlik: 'ue-1', no: 'UE-1', tip: 'İş emri' as const, acik: true, malzemeNo: null, parcaNo: 'P-1', parcaAdi: 'Deneme Mil', miktar: 10, termin: null, firmaId: null, firmaAd: null },
+  { kimlik: 'sa-3', no: 'SP-3', tip: 'Satınalma siparişi' as const, acik: true, malzemeNo: null, parcaNo: null, parcaAdi: null, miktar: null, termin: null, firmaId: 7, firmaAd: 'Deneme Tedarik' },
 ];
 
 async function ac(ilk: KmOlcumRaporuCevabi, k: TestKullanicisi = MUAYENECI, yazim?: () => Response) {

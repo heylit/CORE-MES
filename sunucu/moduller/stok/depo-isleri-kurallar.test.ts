@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import {
+  gelisSec, sayimDustu,
   adedinMiktari, karardanSonrakiAdim, parcaDepodaMi, parcaHazirlaEngeli, parcaHedefleri, parcaIsi, payAdedi, rafaSatirlariniSadelestir, PARCA_ARTIK_YOK, PARCA_ISTASYONU_YOK, type DepodakiParca, type ParcaAdimi,
   uretimeVerSirala, uretimeVerilirMi, YERI_BILINMIYOR, type ParcaYeri, urunSevkiIsi, gidecekYerleri, yerMetni, yoldaKismi,
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
@@ -244,8 +245,9 @@ test('T5: eylem işlemi tek tabloda; depocu kendi eylemini görür, yalnız sayf
   assert.deepEqual(kalan('mal_kabul', ['sayfa.stok', 'stok.fason-donus']), ['incele']);
 });
 
-test('T8: çip sayısı kaynağın bütün satırlarını sayar, tablo kaynak başına sınırlı; en uzun bekleyen önce, zamansız sonda', () => {
-  const cok = Array.from({ length: IS_KAYNAK_SINIRI + 3 }, (_, i) => istekIsi({ ...istek, id: i + 1, acilis: `2026-12-${String(10 - (i % 5)).padStart(2, '0')}T08:00:00+03:00` }));
+test('T8: çip sayısı kaynağın bütün satırlarını sayar, tablo kaynak başına sınırlı; son gelen önce, zamansız sonda; sınır en eskiyi düşürür (5136)', () => {
+  // Kaynak eskiden yeniye gelir: ilk üç iş en eskisidir, sınırın dışında onlar kalır.
+  const cok = Array.from({ length: IS_KAYNAK_SINIRI + 3 }, (_, i) => istekIsi({ ...istek, id: i + 1, acilis: new Date(Date.parse(Z) + i * 60_000).toISOString() }));
   const pano = panoIsleri({ eksiBakiye: 2, kritik: 0, logoFarki: 0, logoHatasi: 0, fasondaEksik: 0 });
   const c = isleriBirlestir([{ satirlar: pano }, { satirlar: cok }], ['sevk'], DEPOCU);
   assert.equal(c.sayilar.istek, IS_KAYNAK_SINIRI + 3);
@@ -253,9 +255,22 @@ test('T8: çip sayısı kaynağın bütün satırlarını sayar, tablo kaynak ba
   assert.equal(Object.values(c.sayilar).reduce((a, b) => a + b, 0), IS_KAYNAK_SINIRI + 4);
   assert.equal(c.satirlar.length, IS_KAYNAK_SINIRI + 1);
   assert.equal(c.satirlar.at(-1)!.anahtar, 'pano:eksi');
-  const zamanlar = c.satirlar.slice(0, -1).map((s) => Date.parse(s.zaman!));
-  assert.deepEqual(zamanlar, [...zamanlar].sort((a, b) => a - b));
+  assert.deepEqual(c.satirlar.slice(0, -1).map((s) => s.anahtar), Array.from({ length: IS_KAYNAK_SINIRI }, (_, i) => `istek:${String(IS_KAYNAK_SINIRI + 3 - i)}`));
   assert.deepEqual(c.okunamayanlar, ['sevk']);
+});
+
+test('5136: anı kaynağında belli satırın kişisi ilk kayıttan; anı bilinmeyende an ve kişi aynı kayıttan; bilinmeyen boş kalır', () => {
+  const siparisten = { zaman: '2026-12-02T08:00:00Z', kimden: 'Deneme Satınalma' };
+  const bos = { zaman: null, kimden: null };
+  assert.deepEqual(gelisSec(Z, [bos, siparisten]), { zaman: Z, kimden: null }, 'başka kaydın kişisi bu ana yazılmaz');
+  assert.deepEqual(gelisSec(Z, [{ zaman: null, kimden: 'Deneme Depo' }]), { zaman: Z, kimden: 'Deneme Depo' });
+  assert.deepEqual(gelisSec(null, [bos, siparisten]), siparisten, 'üretimi olmayan fason işi siparişin anını taşır');
+  assert.deepEqual(gelisSec(null, []), bos);
+});
+
+test('5136: sayım işi sayım süresinin dolduğu an düşer; hiç sayılmamış gözde an uydurulmaz', () => {
+  assert.equal(sayimDustu('2026-10-01T08:00:00Z', 30), '2026-10-31T08:00:00.000Z');
+  assert.equal(sayimDustu(null, 30), null);
 });
 
 // 4638 D1-2 (V4, Risk 5): aynı iş emrinin depo sevk çıkışı (gidiş) ve fason sipariş satırı (dönüş) tek satırdır; eylem gidişin var olan

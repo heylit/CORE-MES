@@ -22,7 +22,7 @@ import { hesapSuresiMs } from './hesap-suresi.ts';
 import { kurlar } from '../finans/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirlerinProjeleri, emirlerinSonDurumu, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirlerinProjeleri, emirlerinSonDurumu, planAcikEmirleri, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { calismaTakvimleri, isMerkeziKisiPaylari, makinePlanliDuruslari, planDuzenleri } from '../vardiya/disari.ts';
 import { bakimAraliklariOku } from './bakim/servis.ts';
@@ -379,17 +379,14 @@ async function kaynakOkuKur(db: Db, kullanici: Kullanici): Promise<KaynakOkumasi
 }
 
 // 1460 a, 1461 a: emrin geliri sipariş satırındaki payıdır (birim fiyat × emir adedi), plan gününün kuruyla TL; ceza siparişin günlük oranı
-// ve tavanı (yüzde). Anahtar motorun sipariş kimliği (emir kimliği). Plana girecek her emir listededir: fiyatı görmeyende ve satırı olmayan
+// ve tavanı (yüzde). Anahtar motorun sipariş kimliği (emir kimliği). Plana girecek her emir listededir (kalan adımı yalnız fason olan da, 5143): fiyatı görmeyende ve satırı olmayan
 // emirde değerler null'dır, girdi.betik sayfada elle girilmiş değeri taşımaz. Kuru girilmemiş döviz satırda gelir null (bilinmez); ceza oranı
 // yine gelir, motor tutarsız cezayı hesaplamaz.
 export interface SiparisBedeli { gelir: number | null; cezaOran: number | null; cezaTavan: number | null }
 const BEDELSIZ: SiparisBedeli = { gelir: null, cezaOran: null, cezaTavan: null };
 async function siparisBedelleri(db: Db, kullanici: Kullanici): Promise<Record<string, SiparisBedeli> | null> {
   if (!yetkiliMi(kullanici, KAYNAK_OKUMA.emir)) return null;
-  const emirler = new Map<number, { siparisSatiriId: number | null; adet: number }>();
-  for (const i of await planlanacakIsler(db, { taslakDahil: true })) {
-    if (!emirler.has(i.uretimEmriId)) emirler.set(i.uretimEmriId, { siparisSatiriId: i.siparisSatiriId ?? null, adet: i.adet });
-  }
+  const emirler = new Map((await planAcikEmirleri(db)).map((e) => [e.id, e]));
   if (!yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA)) return Object.fromEntries([...emirler.keys()].map((id) => [String(id), BEDELSIZ]));
   const satirlar = await siparisSatiriOzetleri(db, [...emirler.values()].flatMap((e) => (e.siparisSatiriId === null ? [] : [e.siparisSatiriId])));
   const kur = new Map([...await kurlar(db, tesisGunu(Date.now()))].map(([pb, k]) => [pb, Number(k.kur)]));

@@ -14,7 +14,7 @@ const RESIM: KmResim = {
 const PARCA: KmStudyoParcaCevabi = { resimler: [RESIM], numunePlanlari: [], alinmamis: 0 };
 const SECENEK: SunucuSecenegi = {
   parcalar: [KART],
-  emirler: [{ kimlik: 'ue-6', no: 'UE-6', tip: 'İş emri', acik: true, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null }],
+  emirler: [{ kimlik: 'ue-6', no: 'UE-6', tip: 'İş emri', acik: true, malzemeNo: null, parcaNo: 'DNM-07', parcaAdi: null, miktar: 10, termin: null, firmaId: null, firmaAd: null }],
   studyo: { parcalar: { 7: PARCA }, numuneler: {} },
 };
 const satir = (o: Partial<KmCmmOnizlemeCevabi['satirlar'][number]>): KmCmmOnizlemeCevabi['satirlar'][number] => ({

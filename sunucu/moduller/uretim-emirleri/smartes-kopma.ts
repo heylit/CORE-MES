@@ -11,8 +11,11 @@ import * as s from './sorgular.ts';
 // 4850: SmartES emrinin bağını koparıp aynı işi baştan almanın üretim emri tarafı: engeller, eski emrin arşivi ve iki emrin bağı. Kuyruğu, aynayı
 // ve yeni emri smartes modülü yazar; hepsi aynı işlemdedir.
 
-// Eski emrin adımları önünde duran ara parçası. eksik: emrin görünen ama kullanılabilir stokta bulunmayan kısmı.
-export interface KopmaAraParcasi { isEmriId: number; oncekiOpNo: number; ad: string; statu: string | null; miktar: string; birim: string | null; eksik: string | null }
+// Eski emrin adımları önünde duran ara parçası. eksik: emrin görünen ama kullanılabilir stokta bulunmayan kısmı. gecmisler: son kullanma tarihi geçmiş
+// lottan çıkacak kısım.
+export interface KopmaAraParcasi {
+  isEmriId: number; oncekiOpNo: number; ad: string; statu: string | null; miktar: string; birim: string | null; eksik: string | null; gecmisler: { lotNo: string | null; miktar: string }[];
+}
 export interface KopmaAraParcaIstegi { uretimEmriId: number; onler: { isEmriId: number; oncekiOpNo: number; istasyonId: number | null }[] }
 // engeller: emre bağlı açık sipariş, fason işi ve sevk edilmiş ürün; kaybolanlar: emir kapanınca kalkan ayırma ve depo istekleri. Sahipleri bu modülü okuduğu için
 // kablolamada bağlanır.
@@ -39,6 +42,10 @@ export const kopmaFasonda = (l: readonly { opNo: number; adet: number }[]): stri
 export const kopmaEksikAraParca = (x: KopmaAraParcasi): string =>
   `OP ${String(x.oncekiOpNo)} çıktısının ${x.eksik ?? ''}${x.birim === null ? '' : ` ${x.birim}`} kadarı kullanılabilir stokta değil (yolda, karantinada ya da başka emre ayrılmış); önce yerine getirin.`;
 
+// Yeni emrin açılış lotunda son kullanma tarihi yoktur; koparan bunu görmeden iz kaybolmasın.
+export const kopmaGecmisLotlar = (x: KopmaAraParcasi): string[] => x.gecmisler.map((l) =>
+  `OP ${String(x.oncekiOpNo)} çıktısı ${x.ad}: ${l.miktar}${x.birim === null ? '' : ` ${x.birim}`}, son kullanma tarihi geçmiş ${l.lotNo ?? ''} lotundan; yeni emrin lotunda tarih yazmaz.`.replace('  ', ' '));
+
 async function onler(db: Db, emirId: number): Promise<KopmaAraParcaIstegi> {
   const adimlar = (await s.isEmirleriGetir(db, [emirId])).sort((a, b) => a.sira - b.sira);
   return { uretimEmriId: emirId, onler: onFarklari(adimlar, new Map()).map((f) => ({ isEmriId: f.adim.id, oncekiOpNo: f.oncul.opNo, istasyonId: f.adim.istasyonId ?? f.oncul.istasyonId })) };
@@ -61,7 +68,7 @@ export async function kopmaDurumu(db: Db, k: DevralmaKaydi, kilit: boolean): Pro
       ...(d.acikKolSayisi > 0 ? [{ metin: KOPMA_KOLLU, yer: null }] : []), ...(d.fasondaAdet > 0 ? [{ metin: kopmaFasonda(d.fasonda), yer: 'fason' as const }] : []),
       ...await bagli().engeller(db, { uretimEmriId: emirId, isEmriIdleri: k.adimlar.map((a) => a.id) }), ...(eksik === undefined ? [] : [{ metin: kopmaEksikAraParca(eksik), yer: 'stok' as const }]),
     ],
-    kaybolanlar: await bagli().kaybolanlar(db, emirId), araParcalar, hataliKollari: d.hataliKollari, baslamis: k.adimlar.some((a) => a.durum !== 'bekliyor'),
+    kaybolanlar: [...await bagli().kaybolanlar(db, emirId), ...araParcalar.flatMap(kopmaGecmisLotlar)], araParcalar, hataliKollari: d.hataliKollari, baslamis: k.adimlar.some((a) => a.durum !== 'bekliyor'),
   };
 }
 
