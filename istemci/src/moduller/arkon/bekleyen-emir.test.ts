@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { operatordeGizli, tmiBekletme } from '../../../../arkon/web/src/data/bekleyen-emir.ts';
-import { paketleriGrupla } from '../../../../arkon/web/src/data/paket-grup.ts';
-import { beklemeEki, takipEmirleri } from './yeni/hazirlik/kurallar.ts';
+import { beklemeEki } from './yeni/hazirlik/kurallar.ts';
 import type { Pkg, Result } from './yeni/hazirlik/tipler.ts';
 import { etkinIsSirasi, paketleriBirlestir } from './yeni/operator/kurallar.ts';
 
@@ -39,14 +38,6 @@ describe('3131 bekletilen emrin paketi', () => {
     const devam = paketleriBirlestir(liste, paketler.map((p) => ({ ...p, tmi: { emirId: p.tmi!.emirId, isEmriId: p.tmi!.isEmriId, opNo: 10 } })), sonuclar, 'ORN-IST', null);
     expect(devam.map((x) => x.pkg?.id).sort()).toEqual(['ie-1', 'ie-2', 'ie-3']);
     expect(paketleriBirlestir([], paketler, null, 'ORN-IST', 'ie-1').map((x) => x.pkg?.id)).toEqual(['ie-1']);
-  });
-
-  it('Hazırlık: bekleyen emir başlığında işaretle gelir', () => {
-    const paketler = [P('a', 1, 1, 'Malzeme bekleniyor'), P('b', 1, 2, 'Malzeme bekleniyor', { status: 'draft' }), P('c', 2, 3, null)];
-    const gruplar = paketleriGrupla(paketler, 'emir');
-    const hepsi = takipEmirleri(gruplar, {}, new Map(), 'tumu');
-    expect(hepsi.map((e) => [e.no, e.bekletme])).toEqual([['ORN-UE-1', 'Malzeme bekleniyor'], ['ORN-UE-2', null]]);
-    expect(hepsi[0]!.satirlar.map((s) => s.anahtar)).toEqual(['a', 'b']);
   });
 
   it('gönderim kartı: bekleyen emirde yayın serbest, operatöre devamda düştüğü söylenir', () => {

@@ -75,6 +75,8 @@ export interface TabloAraci<S> {
   gorunum?: { anahtar: string; gruplar?: readonly TabloGrupSecenegi<S>[]; varsayilanGrup?: string };
   // 4424: "Görünümü kaydet" araç satırında ayrı düğme değil, "Tablo seçenekleri" menüsünün ilk öğesidir.
   gorunumKaydet?: () => void;
+  // 4714: satır seçimini ekran çiziyorsa (alt satırları seçilen tablo) seçimi açan öğe aynı menüdedir; araç satırına düğme girmez.
+  topluSec?: () => void;
 }
 
 export interface TabloGrupSecenegi<S> {
@@ -278,10 +280,10 @@ const YOGUNLUK_SECENEKLERI: readonly [Yogunluk | null, string][] = [[null, 'Ciha
 
 // 4133: araç satırının sağında tek 3 nokta "Tablo seçenekleri": CSV indirme, satır aralığı, gruplama ve sütunlar.
 // `gorunum` verilmemiş tabloda yalnız CSV çıkar.
-function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grupSec, gorunum, csv, gorunumKaydet }: {
+function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grupSec, gorunum, csv, gorunumKaydet, topluSec }: {
   sutunlar: readonly Sutun<S>[]; gizli: ReadonlySet<string>; gizle: (anahtar: string, gizli: boolean) => void;
   gruplar: readonly TabloGrupSecenegi<S>[]; grupSecili: string; grupSec: (secim: string) => void;
-  gorunum: boolean; csv?: { pasif: boolean; indir: () => void } | undefined; gorunumKaydet?: (() => void) | undefined;
+  gorunum: boolean; csv?: { pasif: boolean; indir: () => void } | undefined; gorunumKaydet?: (() => void) | undefined; topluSec?: (() => void) | undefined;
 }) {
   const [yogunluk, yogunlukYaz] = useYogunluk();
   const kok = useRef<HTMLDetailsElement>(null);
@@ -305,6 +307,9 @@ function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grup
     >
       <summary className="tc-dugme tc-dugme-ikincil tc-dugme-normal" aria-label="Tablo seçenekleri" title="Tablo seçenekleri"><Simge ad="more" /></summary>
       <div className="tc-tablo-gorunum-panel" role="group" aria-label="Tablo seçenekleri">
+        {topluSec && (
+          <Dugme simge="check" onClick={() => { topluSec(); acikYaz(false); }}>Toplu seç</Dugme>
+        )}
         {gorunumKaydet && (
           <Dugme simge="plus" onClick={() => { gorunumKaydet(); acikYaz(false); }}>Görünümü kaydet</Dugme>
         )}
@@ -415,7 +420,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
   grupSecili: string; grupSec: (secim: string) => void; grupSecilir: boolean;
   suzgec?: TabloSutunSuzgeci; suzgecPenceresi: boolean;
 }) {
-  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet } = arac;
+  const { arama, suzgec, csv, sag, sol, gorunum, gorunumKaydet, topluSec } = arac;
   const aktarilan = csv?.satirlar ?? satirlar;
   return (
     <>
@@ -432,14 +437,14 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
       {suzgec && suzgec.secenekler.length > 0 && (
         <FiltreCipleri etiket={suzgec.etiket} secenekler={suzgec.secenekler} secili={suzgec.secili} sec={suzgec.sec} />
       )}
-      {(csv || sag || gorunum || gorunumKaydet || (sutunSuzgeci && suzgecPenceresi)) && (
+      {(csv || sag || gorunum || gorunumKaydet || topluSec || (sutunSuzgeci && suzgecPenceresi)) && (
         <div className="tc-tablo-arac-sag">
           {sag}
           {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} />}
-          {(gorunum || csv || gorunumKaydet) && (
+          {(gorunum || csv || gorunumKaydet || topluSec) && (
             <TabloSecenekleri
               sutunlar={sutunlar} gizli={gizli} gizle={gizle} gruplar={gorunum && grupSecilir ? (gorunum.gruplar ?? []) : []}
-              grupSecili={grupSecili} grupSec={grupSec} gorunum={gorunum !== undefined} gorunumKaydet={gorunumKaydet}
+              grupSecili={grupSecili} grupSec={grupSec} gorunum={gorunum !== undefined} gorunumKaydet={gorunumKaydet} topluSec={topluSec}
               csv={csv && {
                 pasif: aktarilan.length === 0,
                 indir: csv.indir ?? (() => {

@@ -194,7 +194,7 @@ describe('mal kabul terminali (3388 a)', () => {
 // 3584 a: kapı çıkışta. Kabul kartsız başlar; kabulden sonra lot etiketi yuvadan tek dokunuşla basılır, basılmayan "Etiket bekliyor" kalır.
 describe('mal kabulde etiket kapısı (3584)', () => {
   const OZET = { id: 31, tur: 'hammadde', kod: 'ORN-HM-31', ad: 'ORN Çubuk', onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' };
-  const LOT = { yaziciId: 4, yaziciAd: 'ORN Depo yazıcısı', sablonAnahtar: 'lot-100x50', sablonAd: 'Lot 100x50' };
+  const LOT = { yaziciId: 4, yaziciAd: 'ORN Depo yazıcısı', sablonAnahtar: 'malzeme-etiketi-100x50', sablonAd: 'Lot 100x50' };
   const kabulSatiri = (yerler: unknown[]) => ({ satirlar: [{ malKabulId: 12, partiId: 70, lotNo: 'ORN-LT-70', yerler }], toplam: 1, sayfa: 1, sayfaBoyu: 100 });
   const kabulEt = async () => {
     const serit = await seritHazir('Bekleyen kabuller');
@@ -231,7 +231,7 @@ describe('mal kabulde etiket kapısı (3584)', () => {
     let sonuc: 'gonderildi' | 'hata' = 'hata';
     const istekler = ac(false, ['stok.giris', 'etiket-merkezi.bas'], (yol, g) => kodCoz(yol, g)
       ?? (yol.startsWith('/stok/mal-kabul-satirlari') ? json(kabulSatiri([{ konumId: 1 }])) : null)
-      ?? (yol === '/etiket-merkezi/sablonlar/lot-100x50/bas' ? json({ baskiId: 5, sonuc, ileti: sonuc === 'hata' ? 'Kâğıt bitti' : null }) : null));
+      ?? (yol === '/etiket-merkezi/sablonlar/malzeme-etiketi-100x50/bas' ? json({ baskiId: 5, sonuc, ileti: sonuc === 'hata' ? 'Kâğıt bitti' : null }) : null));
     await kabulEt();
     expect(ileti()).toBe("Kabul edildi · Etiket bas'a dokunun");
     const kabul = istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')!.govde as { satirlar: { malzemeId: number; siparisSatirId: number }[] };

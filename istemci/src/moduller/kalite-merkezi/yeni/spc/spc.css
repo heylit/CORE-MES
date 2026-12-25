@@ -1,4 +1,8 @@
 .tc-km2-spc { min-width: 0; }
+.tc-km2-hedef { scroll-margin-top: var(--b-4); }
+.tc-km2-ipucu { margin: 0 0 var(--b-2); font-size: var(--yazi-s); }
+.tc-km2-spc .tc-tablo tr[data-tur~="secili"] > :is(td, th) { background: color-mix(in srgb, var(--panel-solid) 90%, var(--hazard)); }
+.tc-km2-spc section > .tc-km2-iki-sutun:first-child { margin-bottom: var(--b-3); }
 .tc-km2-panel { margin-top: var(--b-5); padding: var(--b-4); background: var(--panel); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); min-width: 0; }
 .tc-km2-ozet { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--b-6) * 3), 1fr)); gap: var(--b-2); margin: 0 0 var(--b-3); }
 .tc-km2-ozet > div { display: flex; flex-direction: column-reverse; gap: var(--b-1); padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); }

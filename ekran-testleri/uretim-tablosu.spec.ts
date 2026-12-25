@@ -4,9 +4,9 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 
 // 4714: Üretim > Tablo. İşlem düğmeleri kişinin yetkisine bağlıdır: hazırlama, gönderme ve bakım yetkisi olmayan kişi aynı satırları
 // düğmesiz görür. Cevap ORN- sahtedir; bütün bölümler açık verilir ki düğmenin yokluğu verinin yokluğundan gelmesin.
-async function tablo(page: Page, ac: (yol: string) => Promise<void>) {
+async function tablo(page: Page, ac: (yol: string) => Promise<void>, kume = '') {
   await page.route('**/api/arkon/uretim-panosu*', (r) => r.fulfill({ json: ornekCevap() }));
-  await ac('/arkon/uretim?bolum=tablo');
+  await ac(`/arkon/uretim?bolum=tablo${kume}`);
   const t = page.getByRole('region', { name: 'Üretim tablosu' }).getByRole('table', { name: 'Üretim' });
   await expect(t).toBeVisible({ timeout: 20_000 });
   // Telefonda işler kapalı gelir.
@@ -41,6 +41,26 @@ test('yetkili kişi satırda sıradaki adımı görür; satır penceresi açıl�
   expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
 });
 
+const HAZIRLIK = '&satirlar=makine&sutunlar=hazirlik';
+const topluSec = (page: Page) => page.getByRole('region', { name: 'Üretim tablosu' }).getByRole('button', { name: 'Toplu seç' });
+const secenekleriAc = (page: Page) => page.getByRole('region', { name: 'Üretim tablosu' }).locator('summary[aria-label="Tablo seçenekleri"]').click();
+
+test('toplu seçim: dalın kutusu işlerini seçer, çubuk alt menüyü örtmez ve telefonda tek satırdır, seçmek yazmaz', async ({ page, ac, ag }) => {
+  const t = await tablo(page, ac, HAZIRLIK);
+  await secenekleriAc(page);
+  await topluSec(page).click();
+  await t.getByRole('checkbox', { name: 'ORN-M1: görünen işleri seç' }).check();
+  const cubuk = page.getByRole('toolbar', { name: 'Seçilen işler' });
+  await expect(cubuk.getByRole('status')).toHaveText('2 iş seçili');
+  await expect(cubuk.getByRole('button', { name: '1 işi gönder' })).toBeInViewport({ ratio: 1 });
+  const ustler = await cubuk.getByRole('button').evaluateAll((l) => new Set(l.map((e) => { const k = e.getBoundingClientRect(); return Math.round(k.top + k.height / 2); })).size);
+  expect(ustler, 'düğmeler tek satırda').toBe(1);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await cubuk.getByRole('button', { name: 'Seçimi bitir' }).click();
+  await expect(cubuk).toHaveCount(0);
+  expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
+});
+
 test.describe('yetkisiz', () => {
   test.use({ hesap: 'ornek.kalite' });
   test('hazırlık ve bakım yetkisi olmayan kişide düğme yok, satırlar aynı', async ({ page, ac }) => {
@@ -51,5 +71,11 @@ test.describe('yetkisiz', () => {
     const pencere = page.getByRole('dialog', { name: /ORN-UE-2/ });
     await expect(pencere).toBeVisible();
     await expect(pencere.getByRole('button', { name: ISLEM })).toHaveCount(0);
+  });
+  test('hazırlık yetkisi olmayan kişide toplu seçim yok', async ({ page, ac }) => {
+    await tablo(page, ac, HAZIRLIK);
+    await secenekleriAc(page);
+    await expect(page.getByRole('group', { name: 'Tablo seçenekleri' })).toBeVisible();
+    await expect(topluSec(page)).toHaveCount(0);
   });
 });

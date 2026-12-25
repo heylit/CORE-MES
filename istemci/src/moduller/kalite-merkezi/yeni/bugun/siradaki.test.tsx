@@ -243,11 +243,22 @@ describe('4877 D2b: hatalı partinin bir kısmına karar', () => {
     bas(p2, 'Minör');
     await waitFor(() => { expect(kapali(p2, 'Kabul: 3 adet')).toBe(false); });
     bas(p2, 'Kabul: 3 adet');
-    await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+    const p3 = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+    // 4871: kabul edilen parçaya yeni etiket basılmaz; eskisi üstünde kalmasın.
+    expect(within(p3).getByText(/3 adet kabul edildi, NCR-\d{4}-\d{4} açıldı\. Parçadaki hatalı etiketini sökün$/)).toBeTruthy();
     expect(adresler(s)).toEqual(['hatali/1/karar', 'hatali/1/karar']);
     expect(s.yazmalar[0]!.govde).toMatchObject({ karar: 'hurda', adet: 2, beklenenAdet: 5 });
     expect(s.yazmalar[1]!.govde).toMatchObject({ karar: 'kabul', beklenenAdet: 3 });
     expect(s.yazmalar[1]!.govde).not.toHaveProperty('adet');
+  });
+
+  it('4871: bir kısmı kabul edilince iki parça da yeni etiket alır; "etiketini sökün" yazmaz', async () => {
+    const { p } = await acik({ hatalilar: [hatali(1, 5)], kararOncesi: (v) => bol(v, 2, 'ORN-UL-0001-H02') });
+    bas(p, /^Kabul/);
+    adetYaz(p, '2');
+    bas(p, 'Kabul: 2 adet');
+    expect((await screen.findByText(/2 adet kabul edildi, NCR-2026-0099 açıldı; 3 adet karar bekliyor$/)).textContent).not.toContain('sökün');
+    expect(screen.getByText(/Etiketler Basılacaklar'da/)).toBeTruthy();
   });
 
   it('bu arada başkası bir kısmına karar verdiyse not ve seçim durur, ekran kalan adede döner', async () => {
@@ -282,7 +293,7 @@ describe('4877 D2b: hatalı partinin bir kısmına karar', () => {
     adetYaz(p, '2');
     bas(p, 'Hurda: 2 adet');
     fireEvent.click(await screen.findByRole('button', { name: 'Etiketleri bas' }));
-    expect(await screen.findByText(/Etiket basılmadı, Basılacaklar'da bekliyor/)).toBeTruthy();
+    expect(await screen.findByText("Etiket basılmadı: Kâğıt bitti. Basılacaklar'da bekliyor.")).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Etiketleri bas' }));
     expect(await screen.findByText('Etiket basıldı')).toBeTruthy();
     expect(s.yazmalar.map((y) => y.yol.split('/').at(-1))).toEqual(['karar', 'etiket', 'etiket']);

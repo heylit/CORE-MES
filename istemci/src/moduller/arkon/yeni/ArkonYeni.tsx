@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import type { ArkonBenCevabi, ArkonRolu, CalismaDevralGovdesi, KuralGecisiOnayGovdesi, MakineDevralGovdesi } from '#paylasilan/sozlesme/arkon.ts';
 import { bekleyenKayitIletisi } from '../../../../../arkon/web/src/data/bekleyen-kayit.ts';
@@ -14,6 +14,8 @@ import { EMIR_PARAMETRESI, IS_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emir
 import { MakineDevralPenceresi, devralMetni, smartesIsiMi } from '../MakineDevralPenceresi.tsx';
 import { KuralGecisiPenceresi } from '../KuralGecisiPenceresi.tsx';
 import { CagriBandi } from './ayarlar/index.tsx';
+import { adreseTasi } from './adresler.ts';
+import { GONDER_PARAMETRESI, TOPLU_PARAMETRESI } from './hazirlik/toplu.ts';
 import { MalKabulPaneli } from './hazirlik/MalKabulPaneli.tsx';
 import { YuklePaneli } from './hazirlik/YuklePaneli.tsx';
 import { ArkonCizimOrtami } from './cizim/ortam.tsx';
@@ -188,6 +190,7 @@ function AcikEkran({
   const gezin = useNavigate();
   const { bildir } = useBildirim();
   const [arama, aramaYaz] = useSearchParams();
+  const { hash } = useLocation();
 
   const [durum, durumYaz] = useState<ArkonDurumu>(() => depo.status());
   useEffect(() => depo.onStatus(durumYaz), [depo]);
@@ -305,7 +308,9 @@ function AcikEkran({
     const giris = arkonGirisSayfasi(arkonRolu, islemler);
     if (sayfaMi(giris) && ayriAcik(giris)) return sayfaAdresi(giris);
     const hedef = sekmeler.find((m) => m.anahtar === giris) ?? sekmeler[0];
-    return hedef === undefined ? null : sayfaAdresi(hedef.anahtar);
+    if (hedef === undefined) return null;
+    // Hazırlık rolü tabloyu Hazırlık sütunlarıyla açar.
+    return sayfaAdresi(hedef.anahtar === 'uretim' && arkonRolu === 'prep' && baglam.acilabilir('hazirlik') ? 'hazirlik' : hedef.anahtar);
   };
 
   if (adres === undefined) {
@@ -318,13 +323,18 @@ function AcikEkran({
   const tanim: SayfaTanimi | null = sayfa === null ? null : SAYFALAR[sayfa];
   const secili: string | null = sayfa === null ? null : (tanim?.ust ?? sayfa);
   const ayri = sayfa !== null && tanim?.ayri === true;
-  const acik = sayfa !== null && (ayri
-    ? ayriAcik(sayfa)
+  const acik = sayfa !== null && (ayri || tanim?.kapi !== undefined
+    ? baglam.acilabilir(sayfa)
     : secili !== null && sekmeler.some((m) => m.anahtar === secili) && (sayfa === secili || baglam.sayfaGorunur(sayfa)));
-  const etiket = ayri ? tanim?.baslik : maddeler.find((m) => m.anahtar === secili)?.baslik;
+  const etiket = tanim?.baslik ?? maddeler.find((m) => m.anahtar === secili)?.baslik;
   if (!acik && !ayri && sayfa !== null && sabitSayfa === undefined) {
     const hedef = girisHedefi();
     if (hedef !== null && hedef !== sayfaAdresi(sayfa)) return <Navigate replace to={hedef} />;
+  }
+
+  // Hazırlık listesi Tablo'dadır (4714): iş ya da gönderme penceresi istemeyen adres oraya gider.
+  if (sayfa === 'hazirlik' && kimlik === undefined && !arama.has(GONDER_PARAMETRESI) && !arama.has(TOPLU_PARAMETRESI)) {
+    return <Navigate replace to={{ ...adreseTasi(sayfaAdresi('hazirlik'), arama.toString()), hash }} />;
   }
 
   const Ekran = tanim?.ekran;
@@ -336,7 +346,7 @@ function AcikEkran({
         {!acik || Ekran === undefined || sayfa === null
           ? <DurumKutusu durum="bos" mesaj="Bu sayfa bulunamadı ya da size açık değil." />
           : (
-            <section className="tc-ay-icerik" aria-label={etiket ?? 'Önizleme'} data-sayfa={sayfa}>
+            <section className="tc-ay-icerik" aria-label={etiket} data-sayfa={sayfa}>
               <Suspense fallback={<DurumKutusu durum="yukleniyor" />}>
                 <Ekran sayfa={sayfa} kimlik={kimlik ?? null} />
               </Suspense>
@@ -559,11 +569,12 @@ export function sayfaAcilabilir(s: string, maddeler: readonly SekmeMaddesi[], is
   const madde = maddeler.find((m) => m.anahtar === sekme);
   if (madde === undefined || !maddeGorunurMu(madde, arkonIslemleri(islemler))) return false;
   // Sekmeye dönen eski sayfa (Pano, Kuyruk, Anomali, Bakım) kendi sekmesinin kuralıyla açılır (4487).
+  if (t.kapi !== undefined) return sekmeAcikMi(t.kapi, islemler, arkonGorur) && arkonGorur(s);
   if (t.ust !== undefined && Object.hasOwn(SEKMELI_SAYFALAR, t.ust)) return sekmeAcikMi(s, islemler, arkonGorur);
   return arkonGorur(sekme) && arkonGorur(s);
 }
 
-// Sekmeli sayfa (Hazırlık, Üretim, Raporlar) bir sekmesi açıksa görünür; öteki sayfa kendi sayfa yetkisiyle.
+// Sekmeli sayfa (Üretim, Raporlar) bir sekmesi açıksa görünür; öteki sayfa kendi sayfa yetkisiyle.
 export function sekmeliGorunur(anahtar: string, islemler: readonly string[], arkonGorur: (s: string) => boolean): boolean {
   const sekmeler = SEKMELI_SAYFALAR[anahtar];
   return sekmeler === undefined ? arkonGorur(anahtar) : sekmeler.some((x) => sekmeAcikMi(x, islemler, arkonGorur));

@@ -40,8 +40,9 @@ async function yayinla(p: ReturnType<typeof paket>, kayitlar: Record<string, unk
     vi.stubGlobal('fetch', async (adres: string, ayar?: RequestInit) => (String(adres).includes('/hazir-veri/bul')
       ? new Response(JSON.stringify({ kod: 'SUNUCU_HATASI' }), { status: 500 }) : sahte(adres, ayar)));
   }
-  arkonAc('/arkon/hazirlik');
-  const d = await screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 });
+  arkonAc(`/arkon/hazirlik/${p.id}`);
+  await screen.findByRole('heading', { level: 1 }, { timeout: 10000 });
+  const d = screen.getByRole('region', { name: 'İş paketi' });
   fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
   fireEvent.click(await within(d).findByRole('button', { name: 'Terminale gönder' }));
   await waitFor(() => { expect(yayini(istekler, p.id)).toBeDefined(); }, { timeout: 10000 });

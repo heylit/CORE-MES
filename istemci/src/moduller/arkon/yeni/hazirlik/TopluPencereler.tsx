@@ -4,7 +4,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { Plant } from '../cekirdek/tipler.ts';
 import {
   KOPYA_ALANLARI, benzerAdaylar, benzerKopya, eksikAnahtari, enIyiAday, gelecekler, gerekceIster, gidecekMi, gonderDugmesi, gonderimHali, gonderimSayilari, icerikDolu,
-  kopyaAcikMi, silinecekler, UYARI_ADLARI, uyariAnahtari, uyariKumeleri, varsayilanKopya, type AdayDerecesi, type GonderimHali, type KopyaAlani,
+  kopyaAcikMi, paketleSayilir, secilenMetni, silinecekler, UYARI_ADLARI, uyariAnahtari, uyariKumeleri, varsayilanKopya, type AdayDerecesi, type GonderimHali, type KopyaAlani,
 } from './toplu.ts';
 import { GEREKCE_SINIRI, type GondermeEtkileri } from './kurallar.ts';
 import { cizimBekliyor, cizimOnizlemesi } from './malzeme-cizimi.ts';
@@ -45,7 +45,7 @@ function TopluKutu({ anahtarlar, onaylar, isaretle, sayili = false, children }: 
 
 interface GonderimSatiri { p: Pkg; h: GonderimHali }
 const uyariSatiri = ({ p }: GonderimSatiri) => `${paketAdi(p)}${cizimNotu(p)}`;
-function UyariKumeleri({ l, onaylar, isaretle }: { l: readonly GonderimSatiri[]; onaylar: ReadonlySet<string>; isaretle: (l: readonly string[], on: boolean) => void }) {
+function UyariKumeleri({ l, birim, onaylar, isaretle }: { l: readonly GonderimSatiri[]; birim: string; onaylar: ReadonlySet<string>; isaretle: (l: readonly string[], on: boolean) => void }) {
   const kumeler = uyariKumeleri(l);
   return (
     <>
@@ -57,7 +57,7 @@ function UyariKumeleri({ l, onaylar, isaretle }: { l: readonly GonderimSatiri[];
         return (
           <div key={`${tur}:${neden}`} className="tc-ay2-toplu-kume">
             <TopluKutu anahtarlar={satirlar.map((x) => x.anahtar)} onaylar={onaylar} isaretle={isaretle} sayili>
-              <b>{UYARI_ADLARI[tur]}</b> · {tek ? uyariSatiri(tek.satir) : `${String(satirlar.length)} iş`}
+              <b>{UYARI_ADLARI[tur]}</b> · {tek ? uyariSatiri(tek.satir) : `${String(satirlar.length)} ${birim}`}
               <small>{neden}</small>
             </TopluKutu>
             {tek ? null : (
@@ -85,6 +85,7 @@ export function TopluGonderPenceresi({ paketler, tesis, etkiler = {}, ilerleme, 
   const [gerekceler, gerekcelerYaz] = useState<ReadonlyMap<string, string>>(() => new Map());
   const satirlar = useMemo(() => (paketler ?? []).map((p) => ({ p, h: gonderimHali(cizimOnizlemesi(p), tesis, etkiler) })), [paketler, tesis, etkiler]);
   const sayilar = gonderimSayilari(satirlar, onaylar, gerekceler);
+  const paketle = paketleSayilir(paketler ?? []), birim = paketle ? 'paket' : 'iş';
   const grubu = (h: GonderimHali): Grup['anahtar'] => (h.tur === 'engel' || h.tur === 'bekliyor' ? 'engel' : gerekceIster(h) ? 'eksik' : h.uyarilar.length ? 'uyari' : h.tur);
   const hepsiniIsaretle = (l: readonly string[], on: boolean) => onaylarYaz((o) => { const y = new Set(o); for (const k of l) if (on) y.add(k); else y.delete(k); return y; });
   const isaretle = (k: string, on: boolean) => hepsiniIsaretle([k], on);
@@ -103,15 +104,15 @@ export function TopluGonderPenceresi({ paketler, tesis, etkiler = {}, ilerleme, 
   }
   return (
     <Pencere
-      acik={paketler !== null} kapat={kapan} baslik={`Terminale gönder · ${String(satirlar.length)} iş seçildi`}
+      acik={paketler !== null} kapat={kapan} baslik={`Terminale gönder · ${secilenMetni(satirlar.map((x) => x.p))}`}
       alt={(
         <>
           <span className="tc-ay2-soluk tc-ay2-toplu-sayi" aria-live="polite">
-            {sayilar.terminal} iş terminale{sayilar.eksikle ? `, ${String(sayilar.eksikle)}'i eksikle` : ''}
+            {sayilar.terminal} {birim} terminale{sayilar.eksikle ? `, ${String(sayilar.eksikle)}'i eksikle` : ''}
           </span>
           <Dugme tur="ikincil" onClick={kapan}>Vazgeç</Dugme>
           <Dugme tur="birincil" simge="next" disabled={sayilar.terminal === 0} onClick={() => { const o = onaylar, gr = gerekceler; onaylarYaz(new Set()); gerekcelerYaz(new Map()); gonder(satirlar.filter((x) => gidecekMi(x.p.id, x.h, o, gr)).map((x) => x.p), o, gr); }}>
-            {gonderDugmesi(sayilar)}
+            {gonderDugmesi(sayilar, paketle)}
           </Dugme>
         </>
       )}
@@ -122,7 +123,7 @@ export function TopluGonderPenceresi({ paketler, tesis, etkiler = {}, ilerleme, 
           if (!l.length) return null;
           return (
             <section key={g.anahtar} className="tc-ay2-toplu-grup" aria-label={g.baslik}>
-              <h3 data-ton={g.ton}><Simge ad={g.simge} boyut="k" />{g.baslik}<b>{l.length}</b></h3>
+              <h3 data-ton={g.ton}><Simge ad={g.simge} boyut="k" />{g.baslik}<b>{paketle ? `${String(l.length)} paket` : l.length}</b></h3>
               {g.anahtar === 'eksik' ? (
                 l.map(({ p, h }) => {
                   const k = eksikAnahtari(p.id);
@@ -150,7 +151,7 @@ export function TopluGonderPenceresi({ paketler, tesis, etkiler = {}, ilerleme, 
                   );
                 })
               ) : g.anahtar === 'uyari' ? (
-                <UyariKumeleri l={l} onaylar={onaylar} isaretle={hepsiniIsaretle} />
+                <UyariKumeleri l={l} birim={birim} onaylar={onaylar} isaretle={hepsiniIsaretle} />
               ) : (
                 <ul>
                   {l.map(({ p, h }) => (
@@ -166,7 +167,7 @@ export function TopluGonderPenceresi({ paketler, tesis, etkiler = {}, ilerleme, 
           );
         })}
         {satirlar.some((x) => gerekceIster(x.h)) ? <p className="tc-ay2-soluk tc-ay2-toplu-not">Eksikle gönderilen iş terminalde &quot;Eksikle gönderildi&quot; işaretiyle görünür; gerekçe, kişi ve saat yayın geçmişine yazılır.</p> : null}
-        <p className="tc-ay2-soluk tc-ay2-toplu-not">Hazırlıkta &quot;Durur&quot; görünen iş terminale gider ama eksik madde tamamlanmadan başlatılamaz.</p>
+        <p className="tc-ay2-soluk tc-ay2-toplu-not">Hazırlığı &quot;Durur&quot; görünen iş terminale gider ama eksik madde tamamlanmadan başlatılamaz.</p>
       </div>
     </Pencere>
   );

@@ -498,6 +498,10 @@ jobs:
       fail-fast: false
       matrix:
         kosu: [1, 2]
+    # Dosyalar göçlü şablon veritabanından kopyalanır (5018), sunucu test işindeki gibi (4671).
+    env:
+      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
+      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:18
@@ -539,6 +543,13 @@ jobs:
             -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
             -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
             -c "SELECT pg_reload_conf()"
+      - name: Şablon kurucusu rolü
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
+            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI"
       # Fark kapsam işindeki gibi HEAD^1'e göre ve --no-renames ile. Tohum günlükte yazılır; kırmızıda yerelde aynı sıra:
       # TMIV2_TESLIM_SIRA_TOHUMU=<tohum> npm run teslim-denetle -- --vt --tam <klasör>
       - name: Değişen yerin testleri iki kez rastgele sırayla
@@ -678,6 +689,9 @@ jobs:
       TMIV2_PG_OKUMA_SURE_MS: 15000
       # Sekiz dosyada veritabanı 30 sn'de de cevap veremiyordu (5093): yalnız bu işte dört dosya aynı anda koşar.
       TMIV2_TEST_ESZAMANLI: 4
+      # Test dosyaları göçlü şablon veritabanından kopyalanır (5018), Linux sunucu test işindeki gibi (4671).
+      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
+      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
     defaults:
       run:
         shell: bash
@@ -726,6 +740,14 @@ jobs:
             -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
           "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
             -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
+      # Yalnız atılacak test sunucusunda: veritabanı açar ve atar, açık bağlantıyı kesebilir; tablo ve veri hakkı yoktur.
+      - name: Şablon kurucusu rolü
+        env:
+          PGPASSWORD: root
+        run: |
+          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
+            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI"
       # Çalıştırıcıdaki PostgreSQL 17'dir (2340); sürüm burada zorunlu tutulmaz, PG18 denetimi Linux sunucu test işindedir.
       # Hedef platformda boş veritabanına bütün göçler uygulanır; testler asıl veritabanı yokken koşsun diye sonra silinir.
       - name: Boş veritabanına bütün göçler (PostgreSQL sürümü yazdırılır)

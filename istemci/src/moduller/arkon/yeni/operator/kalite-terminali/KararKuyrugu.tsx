@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Dugme, Orb, Simge, type MakineDurumu } from '../../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../../ortak/veri/api.ts';
-import { ilkParcaPeriyodikBekliyor, kararEksigi, PERIYODIK_YERI, useKaliteKarari, type KaliteKuyrugu } from '../../../../kalite-merkezi/disari.ts';
+import { ilkParcaPeriyodikBekliyor, kararEksigi, PERIYODIK_YERI, sokmeUyarisi, useKaliteKarari, type HataliKarari, type KaliteKuyrugu } from '../../../../kalite-merkezi/disari.ts';
 import { useArkon } from '../../veri/baglam.ts';
 import { bosGerekce, gerekceNotu, KararGerekcesi, type Gerekce } from './KararGerekcesi.tsx';
 import {
@@ -71,7 +71,8 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
         else soyle(`${secili.deger === 'onay' ? 'İlk parça onaylandı' : 'İlk parça reddedildi'}: ${String(c.adet)} adet`, secili.deger === 'onay' ? 'ok' : 'stop');
       } else if (oge.tur === 'hatali') {
         const c = await karar.hatali(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not });
-        soyle(`${oge.kayit.uretimEmri.emirNo}: ${secili.ad.toLocaleLowerCase('tr')} · ${c.ncrNo} açıldı${c.uyari ? ` · ${c.uyari}` : ''}`, 'ok');
+        const sok = sokmeUyarisi(secili.deger as HataliKarari);
+        soyle(`${oge.kayit.uretimEmri.emirNo}: ${secili.ad.toLocaleLowerCase('tr')}${sok === null ? '' : ` · ${sok}`} · ${c.ncrNo} açıldı${c.uyari ? ` · ${c.uyari}` : ''}`, 'ok');
       } else if (oge.tur === 'giris' && oge.kayit.iade === true) {
         const c = await karar.iade(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not });
         soyle(`${oge.kayit.malKabulNo}: ${secili.ad.toLocaleLowerCase('tr')}${c.kayit.ncrNo === null ? '' : ` · ${c.kayit.ncrNo}`}`, 'ok');

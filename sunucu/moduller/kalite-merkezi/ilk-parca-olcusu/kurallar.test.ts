@@ -5,7 +5,7 @@ import { ilkParcaOlcuDurumu, ilkParcaOlculeriBirlesik, onayEngeli, opunBalonlari
 const balon = (id: number, ek: Partial<{ no: number; kritik: boolean; alt: string | null; ust: string | null }> = {}) =>
   ({ id, no: id, nominal: 'Ø10', kritik: false, alt: '9.95', ust: '10.05', ...ek });
 const olcum = (balonId: number, id: number, ek: Partial<IlkParcaOlcumu> = {}): IlkParcaOlcumu =>
-  ({ balonId, id, deger: '10.00', nitel: null, numuneOpNo: 10, kisiId: 7, zaman: '2026-12-01T08:00:00.000Z', kaynak: 'kalite', ...ek });
+  ({ balonId, id, deger: '10.00', nitel: null, numuneOpNo: 10, kisiId: 7, zaman: '2026-12-01T08:00:00.000Z', kaynak: 'kalite', dustu: false, ...ek });
 const KAPILI = { ne: 'ilk', kapi: true, balonlar: 'hepsi' as const };
 const girdi = (ek: Partial<IlkParcaOlcuGirdisi> = {}): IlkParcaOlcuGirdisi => ({
   opNo: 10, operasyon: 101, kurallar: [KAPILI], resimler: [{ balonlar: [balon(1), balon(2)], gruplar: [] }], operasyonlar: [101], olcumler: [], numuneBalonlari: [], ...ek,
@@ -82,5 +82,11 @@ describe('4901 ilk parça ölçü durumu', () => {
     for (const d of ['eksik', 'sinirDisi'] as const) assert.equal(tur(d, 'durdur', 'neden'), 'durdur');
     assert.deepEqual([tur('plansiz', 'durdur', null), tur('plansiz', 'durdur', 'neden')], ['gerekce', null]);
     assert.equal(onayEngeli(o('sinirDisi'), 'sor', null)?.ileti, '2/3 ölçü girildi, 1 ölçü sınır dışı: onay için gerekçe yazın.');
+  });
+
+  test('düşürülen son ölçüm balonu ölçülmemiş yapar: numunesiz eski değer de yerine geçmez, sonraki ölçüm geçer', () => {
+    const onceki = [olcum(1, 1, { numuneOpNo: null }), olcum(2, 2), olcum(1, 3, { deger: '11', dustu: true })];
+    assert.deepEqual([ilkParcaOlcuDurumu(girdi({ olcumler: onceki })).durum, ilkParcaOlcuDurumu(girdi({ olcumler: onceki })).girilen], ['eksik', 1]);
+    assert.equal(ilkParcaOlcuDurumu(girdi({ olcumler: [...onceki, olcum(1, 4)] })).durum, 'tam');
   });
 });
