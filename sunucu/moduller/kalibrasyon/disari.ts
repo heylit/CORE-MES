@@ -15,3 +15,6 @@ export {
 export { kayitAramaKaynaklari } from './arama/servis.ts';
 export type { AletKaydi, AletKimligi } from './servis.ts';
 export type { UygunsuzKayit } from './sorgular.ts';
+// 5047: listelerin açan ve düzenleyeni değişiklik defterinden; bağı kablolama kurar.
+export { aletIziOkuyucusuKaydet, type AletIziOkuyucusu } from './servis.ts';
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

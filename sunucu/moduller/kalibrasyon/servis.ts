@@ -5,6 +5,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type {
   Alet, AletAyrintiCevabi, AletGuncelleGovdesi, AletOlusturGovdesi, KalibrasyonGovdesi, ListeCevabi, OzetCevabi, Sonuc, Tur,
 } from '#paylasilan/sozlesme/kalibrasyon.ts';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
 import {
@@ -44,10 +45,22 @@ export function aleteCevir(s: AletSatiri): Alet {
   };
 }
 
+// Açan da düzenleyen de değişiklik defterindendir; defter aynı kattadır, okuyucuyu kablolama bağlar. Deftere bağlanmadan önce açılan
+// kayıtta açan bilinmez.
+export type AletIziOkuyucusu = (db: Db, tablo: 'olcu_aleti' | 'olcu_aleti_turu', idler: readonly number[]) => Promise<KayitIzi[]>;
+let aletIziOkuyucusu: AletIziOkuyucusu | undefined;
+export function aletIziOkuyucusuKaydet(oku: AletIziOkuyucusu): void { aletIziOkuyucusu = oku; }
+async function izliListe<T extends { id: number }>(
+  db: Db, tablo: 'olcu_aleti' | 'olcu_aleti_turu', liste: readonly T[],
+): Promise<(T & { iz: KayitIzi | undefined })[]> {
+  const izler = aletIziOkuyucusu === undefined ? [] : await aletIziOkuyucusu(db, tablo, liste.map((s) => s.id));
+  return liste.map((s, i) => ({ ...s, iz: izler[i] }));
+}
+
 export async function aletleriListele(db: Db, ara: string | undefined): Promise<ListeCevabi> {
   const hepsi = (await aletleriGetir(db)).map(aleteCevir);
   // Sayılar süzgeçten bağımsızdır: arama listeyi daraltır, atölyenin durumunu değiştirmez.
-  return { aletler: vadeyeGoreSirala(hepsi.filter((a) => aramayaUyar(a, ara))), ozet: ozetSay(hepsi) };
+  return { aletler: await izliListe(db, 'olcu_aleti', vadeyeGoreSirala(hepsi.filter((a) => aramayaUyar(a, ara)))), ozet: ozetSay(hepsi) };
 }
 
 // Liste ucunun özetiyle aynı hesap; ana sayfa kartı listeyi taşımaz.
@@ -194,7 +207,7 @@ export async function aletiSil(db: Db, id: number): Promise<void> {
 }
 
 export async function turleriListele(db: Db): Promise<Tur[]> {
-  return (await turleriGetir(db)).map((t) => ({ id: t.id, ad: t.ad, aktif: t.aktif, aletSayisi: t.alet_sayisi, surum: t.surum }));
+  return izliListe(db, 'olcu_aleti_turu', (await turleriGetir(db)).map((t) => ({ id: t.id, ad: t.ad, aktif: t.aktif, aletSayisi: t.alet_sayisi, surum: t.surum })));
 }
 
 export async function turOlustur(db: Db, ad: string): Promise<Tur[]> {

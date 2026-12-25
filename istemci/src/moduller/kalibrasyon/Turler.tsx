@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Tur } from '#paylasilan/sozlesme/kalibrasyon.ts';
-import { Dugme, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, Rozet, Tablo, kayitIziSutunu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { AletTuru } from './alet-simgeleri.tsx';
 import { TurFormu } from './formlar.tsx';
 
@@ -8,6 +8,7 @@ const SUTUNLAR: Sutun<Tur>[] = [
   { anahtar: 'ad', baslik: 'Tür', hucre: (t) => <AletTuru tur={t.ad} /> },
   { anahtar: 'alet', baslik: 'Alet sayısı', hucre: (t) => t.aletSayisi, hizala: 'sag', mono: true },
   { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <Rozet ton={t.aktif ? 'tamam' : 'pasif'}>{t.aktif ? 'Aktif' : 'Pasif'}</Rozet> },
+  kayitIziSutunu((t) => t.iz),
 ];
 
 export function Turler({ turler, yazabilir, yeni = false, yeniKapandi }: {

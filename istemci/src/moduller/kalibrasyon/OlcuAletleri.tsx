@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { Alet, ListeCevabi, TurListesiCevabi } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Tablo, kayitIziSutunu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { AletAyrinti, type AdresFormu } from './AletAyrinti.tsx';
@@ -49,6 +49,7 @@ const SUTUNLAR: Sutun<Alet>[] = [
   { anahtar: 'son', baslik: 'Son kalibrasyon', hucre: (a) => tarihMetni(a.sonKalibrasyon), mono: true },
   { anahtar: 'vade', baslik: 'Vade', hucre: (a) => vadeMetni(a), mono: true },
   { anahtar: 'durum', baslik: 'Durum', hucre: (a) => <Rozet ton={DURUM_TONU[a.durum]}>{durumMetni(a)}</Rozet> },
+  kayitIziSutunu((a) => a.iz),
 ];
 
 // Ekrandaki (aramaya uyan) satırlar iner; Arkon ölçü aletleri sekmesindeki dışa aktarmanın karşılığı.

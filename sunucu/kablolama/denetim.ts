@@ -7,6 +7,7 @@ import { disKaynakEtiketleri, disKaynakKontroluEtiketleri, yonetimBelgesiEtiketl
 import { denetimEtiketleri as finans } from '../moduller/finans/disari.ts';
 import { denetimEtiketleri as formlar } from '../moduller/formlar/disari.ts';
 import { denetimEtiketleri as idariIsler } from '../moduller/idari-isler/disari.ts';
+import { denetimEtiketleri as kalibrasyon } from '../moduller/kalibrasyon/disari.ts';
 import { denetimEtiketleri as istasyonlar } from '../moduller/istasyonlar/disari.ts';
 import { denetimEtiketleri as kisiler, kisiAdlari } from '../moduller/kisiler/disari.ts';
 import { denetimEtiketleri as malzemeler } from '../moduller/malzemeler/disari.ts';
@@ -95,6 +96,8 @@ export function denetimBaglari(): Bag[] {
     b('rota', yer('sayi', 'rota_tanimi.id', 'rota_tanimi_turu.rota_id'), malzemeli(rota.rotaEtiketleri, rotaEkrani)),
     b('rota revizyonu', yer('sayi', 'rota_revizyonu.id'), malzemeli(rota.rotaRevizyonuEtiketleri, rotaEkrani)),
     b('rota adımı', yer('sayi', 'rota_adimi.id'), malzemeli(rota.rotaAdimiEtiketleri, rotaEkrani)),
+    b('ölçü aleti', yer('sayi', 'olcu_aleti.id'), sayili(kalibrasyon.aletEtiketleri, (id) => `/kalibrasyon?alet=${String(id)}`)),
+    b('alet türü', yer('sayi', 'olcu_aleti_turu.id'), sayili(kalibrasyon.aletTuruEtiketleri, sabit('/kalibrasyon/turler'))),
     b('araç', yer('sayi', 'idari_isler_arac.id'), sayili(idariIsler.aracEtiketleri, sabit('/idari-isler/filo'))),
     b('demirbaş', yer('sayi', 'idari_isler_demirbas.id'), sayili(idariIsler.demirbasEtiketleri, sabit('/idari-isler/zimmet'))),
     b('periyodik kontrol', yer('sayi', 'idari_isler_kontrol.id'), sayili(idariIsler.kontrolEtiketleri, sabit('/idari-isler/periyodik'))),
