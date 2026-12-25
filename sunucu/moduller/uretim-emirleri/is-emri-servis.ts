@@ -1531,6 +1531,12 @@ export async function emirdenGiren(
   return dalBasiAdedi(emir.adet - katilaninYaptigi(katilanKollar(emir.id, hepsi, await okuma.birlesenKollar(emir.id), await okuma.parcaKollari(emir.id)), isEmri.sira), isEmri);
 }
 
+// Emrin adedinden adımınkine: dalda adım mamulü değil parçayı sayar. Adedi zaten parça olan kolda aynıdır.
+export async function adimdakiAdet(db: Db, isEmriId: number, emirAdedi: number): Promise<number> {
+  const [adim] = await s.isEmirleriBul(db, [isEmriId]);
+  return adim === undefined ? emirAdedi : dalBasiAdedi(emirAdedi, adim);
+}
+
 // adimaGiren'in okumaları. Tekil: her çağrı kendi sorgusunu atar (yazan komut güncel hâli görür). Toplu: verilen emirlerin hepsi ilk
 // istekte bir kez okunur; yalnız arada yazmayan okuma (liste, emir ayrıntısı) kullanır, sorgu sayısı emir ve adım sayısıyla büyümez.
 interface GirenOkumasi {
