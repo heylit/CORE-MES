@@ -38,7 +38,10 @@ test('uzun iş emri numarası kartı ve satırı taşırmaz', async ({ page, ag,
   await expect.poll(kusurlar).toEqual([]);
   expect(await yerlesimKusurlari(page), 'yerleşim turunun ölçüsü').toEqual([]);
   const kisa = satirlar.nth(1).locator('.tc-ti-nolar .mono', { hasText: 'ORN-26-12' });
-  expect(await kisa.evaluate((e) => e.getClientRects().length), 'kısa numara tek satır').toBe(1);
+  // Numara kutusu blok gibi dizilir, satır sayısı metnin kendi kutularından okunur.
+  const satirSayisi = (e: Element): number => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size; };
+  expect(await kisa.evaluate(satirSayisi), 'kısa numara tek satır').toBe(1);
+  if (page.viewportSize()!.width < 768) expect(await satirlar.first().locator('.tc-ti-nolar .mono').first().evaluate(satirSayisi), 'uzun numara sarar').toBeGreaterThan(1);
   const en = page.viewportSize()!;
   if (en.width >= 1280) {
     await page.setViewportSize({ width: 1024, height: en.height });
