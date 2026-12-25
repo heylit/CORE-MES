@@ -60,6 +60,33 @@ describe('Fasona gönder bölümü', () => {
     expect(await screen.findByText('Gönderilen adet adıma girenden fazla.')).toBeTruthy();
   });
 
+  it('5057: bir dalın parçası eksikse ret iletisi kalır, kutuya hazır adet yazılır; ikinci basışta o adet yeni kimlikle gider', async () => {
+    let ilk = true;
+    const istekler = sunucuKur(FASONCU, {
+      ...siradaki(FASON),
+      'POST /adimli-emirler/3/is-emirleri/31/fason-gidis': () => {
+        if (!ilk) return json(200, { hareketId: 1 });
+        ilk = false;
+        return json(409, { kod: 'CAKISMA', mesaj: 'Gidiş yazılmadı; 5 adet gönderin.', ayrinti: { hazirAdet: 5 } });
+      },
+    });
+    ac(ekran, '/');
+    const girdi = await screen.findByLabelText<HTMLInputElement>(/Gönderilen adet/);
+    fireEvent.click(screen.getByRole('button', { name: 'Fasona gönder' }));
+    expect(await screen.findByText('Gidiş yazılmadı; 5 adet gönderin.')).toBeTruthy();
+    expect(girdi.value).toBe('5');
+    const dugme = screen.getByRole<HTMLButtonElement>('button', { name: 'Fasona gönder' });
+    fireEvent.click(dugme);
+    expect(dugme.disabled, 'çift dokunuşun ikincisi yeni adedi göndermez').toBe(true);
+    expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1);
+    await waitFor(() => { expect(dugme.disabled).toBe(false); }, { timeout: 3000 });
+    fireEvent.click(dugme);
+    expect((await screen.findByRole('status')).textContent).toBe('EM-3: 5 adet fasona gönderildi.');
+    const [a, b] = istekler.filter((i) => i.yontem === 'POST');
+    expect([a?.govde, b?.govde]).toEqual([{ adet: 7 }, { adet: 5 }]);
+    expect(a?.kimlik).not.toBe(b?.kimlik);
+  });
+
   // 4657: gidiş açılmıyorsa sunucunun yazdığı gerçek neden görünür, form çıkmaz; engel null ya da yoksa (eski sunucu) form çıkar.
   it('4657: engel varsa nedeni yazılır ve gönderim formu çıkmaz', async () => {
     sunucuKur(FASONCU, siradaki({ ...FASON, gonderilen: 0, gonderilebilir: 0, engel: 'OP 20 fason; önceki adımda (OP 10) sayılmış sağlam parça yok.' }));

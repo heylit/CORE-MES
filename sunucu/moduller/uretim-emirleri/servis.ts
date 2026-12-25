@@ -861,6 +861,7 @@ async function ilerlemeGirdileri(db: Db, idler: readonly number[]) {
   const sayac = new Map((await sorgular.adimSayaclariGetir(db, hepsi.filter((i) => sayilan(i.durum)).map((i) => i.id))).map((x) => [x.isEmriId, x.saglam]));
   const dugum = new Map((await sorgular.dugumleriGetir(db, idler)).filter((d) => d.dugum !== '0').map((d) => [d.isEmriId, d]));
   const kollar = grupla(await sorgular.emirlereBirlesenKollar(db, idler), (k) => k.hedefId);
+  const parcaKollari = grupla(await sorgular.parcaKollariGetir(db, idler), (k) => k.emirId);
   return new Map([...adimlar].map(([id, isEmirleri]) => [id, {
     isEmirleri,
     adimlar: isEmirleri.map((i) => {
@@ -871,7 +872,7 @@ async function ilerlemeGirdileri(db: Db, idler: readonly number[]) {
         onculler: i.onculler, adetCarpani: i.adetCarpani ?? (d ? Number(d.birimCarpani) : null),
       };
     }),
-    kollar: katilanKollar(id, isEmirleri, kollar.get(id) ?? []),
+    kollar: katilanKollar(id, isEmirleri, kollar.get(id) ?? [], parcaKollari.get(id) ?? []),
   }]));
 }
 

@@ -832,6 +832,7 @@ export const emirIptalEt = isEmri.adimliIptal;
 // Stok (UE12-UE14, K-080).
 export const emirNolari = isEmri.emirNolari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
+export const adimdakiAdet = isEmri.adimdakiAdet;
 // Toplu sürüm (2431): satın alma kalem bağları gibi listeler iş emri başına sorgu atmasın.
 export const isEmriOzetleri = isEmri.isEmriOzetleri;
 // 3346: SmartES gönderim rozeti; emirlerin adımları ve emrin durumu, yetki denetlemez.
@@ -970,7 +971,7 @@ export {
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 export const emirlerinFiresizIhtiyaci = isEmri.emirlerinFiresizIhtiyaci;
 // 4722: hatalı parça kolunda malzemesi parçanın kendisi olan adım; depo o adıma yeniden malzeme vermez.
-export { adimdaAyrilanHatalilar, adimKokleri, bolunmeAilesi, bolunmeAileleri, hataliKolKokleri, hataliKolTekrarlari, kollarinDallari, kollarVeAltlari, parcaninUgramadigiAdimlar, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol } from './sorgular/kapanis/sorgular.ts';
+export { adimdaAyrilanHatalilar, hurdaKararlari, adimKokleri, bolunmeAilesi, bolunmeAileleri, hataliKolKokleri, hataliKolTekrarlari, kollarinDallari, kollarVeAltlari, parcaninUgramadigiAdimlar, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol } from './sorgular/kapanis/sorgular.ts';
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.
 export const refakatKartiSayimlari = isEmri.refakatKartiSayimlari;

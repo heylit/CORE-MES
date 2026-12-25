@@ -1594,6 +1594,26 @@ export const planPayi = (birim: string, hareket: number): bigint => {
   const { onBinde, payda } = birimOku(birim);
   return yuvarlamaPayi(birim, hareket) + (payda === 1n ? 0n : onBinde / 10000n + 1n);
 };
+// 5072: bölünmüş işte her iş, her işte sağlam ve hurda kendi toplamını yukarı yuvarlar; istenenlerin toplamı aynı adedin tek seferdeki
+// ihtiyacını o kadar aşar. Bu paydan büyük olmayan eksik, eksik malzeme değildir. adetler: işlerin bugüne kadar saydığı (binde), ayrı ayrı.
+export function bolunmePayi(birim: string | undefined, adetler: readonly bigint[]): bigint {
+  if (birim === undefined) return 0n;
+  return adetler.reduce((t, a) => t + tekSeferdekiMiktar(birim, a), 0n) - tekSeferdekiMiktar(birim, adetler.reduce((t, a) => t + a, 0n));
+}
+// Adedin (binde) yukarı yuvarlanan miktarı.
+export function tekSeferdekiMiktar(birim: string, adet: bigint): bigint {
+  const { onBinde, payda } = birimOku(birim);
+  return (adet * onBinde + 10000n * payda - 1n) / (10000n * payda);
+}
+const yuvarlanan = (miktar: string, bolen?: number, oran?: GelenOrani): { birim?: string } => {
+  const birim = gelenBirimi(miktar, bolen, oran);
+  return yuvarlamaPayi(birim, 1) > 0n ? { birim } : {};
+};
+// 5057: iki dalın parçası aynı kart ve hâldeyse tek kalemdir, birimleri toplanır.
+export const birimTopla = (a: string, b: string): string => {
+  const [x, y] = [birimOku(a), birimOku(b)];
+  return birimMetni(x.onBinde * y.payda + y.onBinde * x.payda, x.payda * y.payda);
+};
 const onBindeCarp = (adetBinde: bigint, onBinde: bigint): bigint => (adetBinde * onBinde + 9999n) / 10000n;
 
 // Başlatmadan önce adımın girdileri (kart #1289): istasyonda en az bir adetlik girdi yoksa eksiktir. İstenecek, emrin bütün adedi
@@ -1649,8 +1669,9 @@ export interface ReceteGirdisi { malzemeNo: number; miktar: string; bolen?: numb
 export type PlanMirasi = MirasParca & { miktar: string; bolen?: number; oncekiIstenen: bigint };
 export interface UretimAdimPlani {
   // tasinan: önceki adımlardan gelen parça; statüsüz olsa da istasyonda ya da üretim çıkışında bulunabilir.
-  sarflar: { malzemeId: number; statuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi }[];
-  cevirme: { malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi } | null;
+  // birim: miktarı yuvarlanan kalemde bir adedin miktarı (bolunmePayi).
+  sarflar: { malzemeId: number; statuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi; birim?: string }[];
+  cevirme: { malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null; miktar: bigint; tasinan?: true; miras?: PlanMirasi; birim?: string } | null;
   // malzemeId null: emrin ürünü. statuId: birleştirmede dalların parçasından doğan ürün adımın statüsüne girer (1348 a); öteki hâllerde yok.
   giris: { malzemeId: number | null; miktar: bigint; statuId?: number | null } | null;
   // 2522 a: bu adımda daha önce sayılanın taşınan miktarı, malzeme başına (binde; adimPlaniKur ekler, dallı adımda her dalın parçası ayrı).
@@ -1673,17 +1694,17 @@ export function uretimAdimPlani(g: {
       tasinanGirdide = true;
       if (cevirmeli) continue;
     }
-    sarflar.push({ malzemeId: x.malzemeNo, statuId: null, miktar: adetMiktari(g.adet, x.miktar, x.bolen, onceki) });
+    sarflar.push({ malzemeId: x.malzemeNo, statuId: null, miktar: adetMiktari(g.adet, x.miktar, x.bolen, onceki), ...yuvarlanan(x.miktar, x.bolen) });
   }
   const tasinanMiktari = adetMiktari(g.adet, g.tasinan.miktar, g.tasinan.bolen, onceki);
   const kaynak = g.ilkAdim || g.oncekiCiktili ? null : g.oncekiStatuId;
   let cevirme: UretimAdimPlani['cevirme'] = null;
   if (cevirmeli) {
     if (kaynak !== g.statuId && (!g.ilkAdim || tasinanGirdide)) {
-      cevirme = { malzemeId: g.tasinan.malzemeNo, kaynakStatuId: kaynak, hedefStatuId: g.statuId, miktar: tasinanMiktari, ...(g.ilkAdim ? {} : { tasinan: true as const }) };
+      cevirme = { malzemeId: g.tasinan.malzemeNo, kaynakStatuId: kaynak, hedefStatuId: g.statuId, miktar: tasinanMiktari, ...yuvarlanan(g.tasinan.miktar, g.tasinan.bolen), ...(g.ilkAdim ? {} : { tasinan: true as const }) };
     }
   } else if (!g.ilkAdim) {
-    sarflar.push({ malzemeId: g.tasinan.malzemeNo, statuId: kaynak, miktar: tasinanMiktari, tasinan: true });
+    sarflar.push({ malzemeId: g.tasinan.malzemeNo, statuId: kaynak, miktar: tasinanMiktari, tasinan: true, ...yuvarlanan(g.tasinan.miktar, g.tasinan.bolen) });
   }
   const giris = g.sonAdim ? { malzemeId: g.cikti, miktar: g.adet } : g.cikti === null ? null : { malzemeId: g.cikti, miktar: g.adet };
   return { sarflar, cevirme, giris };
@@ -1721,7 +1742,7 @@ export function parcaMirasi(zincir: readonly ZincirAdimi[], opNo: number, ciktil
   return k?.tur === 'oncul' && parcaMirasi(zincir, k.opNo, ciktili) !== undefined ? { tur: 'zincir', opNo } : undefined;
 }
 // Adımın taşıdığı parçanın dal başından birleşmeye (yoksa son adıma) kadar geçtiği adımlar; birleşme parçayı tüketir ve yolun sonudur. Parça
-// yolda başka dala da gidiyorsa ya da bir mamuldeki parça sayısı değişiyorsa yol yoktur.
+// yolda başka dala da gidiyorsa yol yoktur. Bir mamuldeki parça sayısı yolda değişebilir: adımın adedi gelenOrani ile ilk adımınkine çevrilir.
 export function dalYolu<T extends ZincirAdimi>(zincir: readonly T[], opNo: number): { adimlar: T[]; girdi: ReceteGirdisi; birlesir: boolean } | null {
   const bul = (op: number): T | undefined => zincir.find((a) => a.opNo === op);
   const yol: T[] = [];
@@ -1743,7 +1764,7 @@ export function dalYolu<T extends ZincirAdimi>(zincir: readonly T[], opNo: numbe
     yol.push(sonrakiler[0]!);
     birlesir = k.tur === 'birlesme';
   }
-  return yol.some((a) => (a.adetCarpani ?? 1) !== (yol[0]!.adetCarpani ?? 1)) ? null : { adimlar: yol, girdi, birlesir };
+  return { adimlar: yol, girdi, birlesir };
 }
 // Üst emrin parçasından ilerletilen hâlde kabul edilen eksik: öncül adımın bırakması gerekenle bıraktığı arasındaki, bu adımda henüz
 // eksik sayılmamış fark.
@@ -1820,20 +1841,20 @@ export function dalliAdimPlani(g: {
   let tasinanGirdide = false;
   for (const x of g.girdiler) {
     if (ilk && cevirmeli && !tasinanGirdide && x.malzemeNo === g.tasinan.malzemeNo) { tasinanGirdide = true; continue; }
-    sarflar.push({ malzemeId: x.malzemeNo, statuId: null, miktar: adetMiktari(g.adet, x.miktar, x.bolen, onceki) });
+    sarflar.push({ malzemeId: x.malzemeNo, statuId: null, miktar: adetMiktari(g.adet, x.miktar, x.bolen, onceki), ...yuvarlanan(x.miktar, x.bolen) });
   }
   let cevirme: UretimAdimPlani['cevirme'] = null;
   let giris: UretimAdimPlani['giris'] = cevirmeli ? null : { malzemeId: g.cikti, miktar: g.adet };
   const devam = g.kaynak === 'oncul' ? g.gelenler[0] : undefined;
   if (cevirmeli && devam !== undefined) {
     if (devam.statuId !== g.statuId) {
-      cevirme = { malzemeId: devam.malzemeId, kaynakStatuId: devam.statuId, hedefStatuId: g.statuId, miktar: birikimliMiktar(g.adet, onceki, devam.miktar, devam.bolen, devam.oran), tasinan: true, ...mirasi(devam) };
+      cevirme = { malzemeId: devam.malzemeId, kaynakStatuId: devam.statuId, hedefStatuId: g.statuId, miktar: birikimliMiktar(g.adet, onceki, devam.miktar, devam.bolen, devam.oran), tasinan: true, ...yuvarlanan(devam.miktar, devam.bolen, devam.oran), ...mirasi(devam) };
     }
     return { sarflar, cevirme, giris };
   }
-  for (const p of g.gelenler) sarflar.push({ malzemeId: p.malzemeId, statuId: p.statuId, miktar: birikimliMiktar(g.adet, onceki, p.miktar, p.bolen, p.oran), tasinan: true, ...mirasi(p) });
+  for (const p of g.gelenler) sarflar.push({ malzemeId: p.malzemeId, statuId: p.statuId, miktar: birikimliMiktar(g.adet, onceki, p.miktar, p.bolen, p.oran), tasinan: true, ...yuvarlanan(p.miktar, p.bolen, p.oran), ...mirasi(p) });
   if (cevirmeli && tasinanGirdide && g.statuId !== null) {
-    cevirme = { malzemeId: g.tasinan.malzemeNo, kaynakStatuId: null, hedefStatuId: g.statuId, miktar: adetMiktari(g.adet, g.tasinan.miktar, g.tasinan.bolen, onceki) };
+    cevirme = { malzemeId: g.tasinan.malzemeNo, kaynakStatuId: null, hedefStatuId: g.statuId, miktar: adetMiktari(g.adet, g.tasinan.miktar, g.tasinan.bolen, onceki), ...yuvarlanan(g.tasinan.miktar, g.tasinan.bolen) };
   } else if (cevirmeli && g.kaynak === 'birlesme') {
     giris = { malzemeId: g.tasinan.malzemeNo, miktar: g.adet, statuId: g.statuId };
   }
@@ -2085,6 +2106,14 @@ export const fasonDonusParcaGitmedi = (elleOlur: boolean): string =>
 // 4825: red dönen parça yeni kalite kararı beklemez; kişi onu sağlam parçayla karıştırmasın diye adedi söylenir.
 export const fasonRedDondu = (adet: number, dogrudanSevk: boolean): string =>
   `Dönen parçanın ${String(adet)} adedi red: karantinaya red girdi${dogrudanSevk ? ', sonraki firmaya gitmedi' : ''}. Kararı Kalite Merkezi'ndeki uygunsuzluk kaydındadır.`;
+// 5057: birleştirme fasonu.
+export const birlestirmeEksikDal = (adet: number, eksikler: readonly { opNo: number; giden: number }[]): string => {
+  const enCok = Math.min(...eksikler.map((e) => e.giden));
+  return `Bu fason adımı dalları birleştiriyor, ${String(adet)} adet için her dalın parçası gerekir. ${eksikler.map((e) => `OP ${String(e.opNo)}: stokta ${String(e.giden)} adetlik parça var`).join('; ')}. Gidiş yazılmadı; `
+    + (enCok > 0 ? `${String(enCok)} adet gönderin ya da eksik parçanın sayımını ve yerini düzeltin.` : 'eksik parçanın sayımını ve yerini düzeltin.');
+};
+export const BIRLESTIRME_AKTARILMAZ = 'Dalların birleştiği fason adımında parça firmadan firmaya aktarılmaz; öteki dalın parçası geride kalırdı. Parçayı mal kabulden alın, sonraki firmaya fason gidişiyle gönderin.';
+export const BIRLESTIRME_DOGRUDAN_SEVK = 'Dalların birleştiği fason adımında doğrudan sevk yazılmaz; öteki dalın parçası geride kalırdı. Dönüşü doğrudan sevk seçmeden yazıp adımı tamamlayın; sonra bütün dalların parçasını sonraki firmaya fason gidişiyle gönderin.';
 export const fasondaRedVar = (adet: number): string => `Firmada ${String(adet)} adet red parça daha var; gelenlerin içindeyse ayırın.`;
 export const FASON_DONUS_HEPSI_DONDU = 'Bu işin firmaya giden parçalarının hepsi döndü; firmada dönecek parça kalmadı.';
 // 4394 yetki kartı a: `stok.fason-donus` (stok girişi olmayan planlama ve üretim müdürü) yalnız fason işine bağlı dönüş yazar; başka mal kabul
