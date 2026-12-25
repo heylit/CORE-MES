@@ -5,6 +5,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
+import { fasonGidisFazlasi, fazlaOzeti } from './fazla.ts';
 import { SIPARIS_ODEME_YONTEMLERI } from './finans.ts';
 import { KM_TEDARIKCI_DURUMLARI } from './kalite-merkezi.ts';
 import { kmOnayliListeSatiri } from './kalite-merkezi-kategori-onayi.ts';
@@ -184,8 +185,14 @@ export const siparisSatiriSemasi = z.object({
   // Stoktaki mal kabulde yazılan net teslim ve son teslim günü; teslim yoksa boş.
   teslimAlinan: ondalikMetinSemasi.nullable(),
   sonTeslimTarihi: z.string().nullable(),
+  // 4829: kalite kararıyla tedarikçiye iade edildiği için teslimden düşen miktar; yoksa boş. iadeBekleme: bütün mal gelmişti, yalnız iade
+  // edilenin yenisi bekleniyor; bekleme bu günden sayılır. Yalnız çıkışta.
+  iadeEdilen: ondalikMetinSemasi.nullable().optional(),
+  iadeBekleme: z.string().nullable().optional(),
   // Kalanı aşan teslim reddedilmez; sipariş miktarını aşan kısım. Aşma yoksa boş.
   fazlaTeslim: ondalikMetinSemasi.nullable(),
+  // 4827: fazlanın durumu, kabulü ve fason dönüşünde bildirilen adet; fazla yoksa boş. Yalnız çıkışta.
+  fazla: fazlaOzeti.nullable().optional(),
   // 2881: sipariş anında sabitlenen parça revizyonu (fasonda uygulanacak parçanın); yoksa boş. Yalnız çıkışta.
   parcaRevizyonu: z.string().nullable().optional(),
   // 3574-1: satırın kendi termini (boşsa siparişin beklenen teslimi geçer) ve notu. Yalnız çıkışta; siparişte girilir.
@@ -593,6 +600,8 @@ export const siparisFasonuSemasi = z.object({
   adimlar: z.array(z.object({
     isEmriId: z.number().int(), emirNo: z.string().nullable(), opNo: z.number().int().nullable(), ad: z.string().nullable(), acik: z.boolean(),
     siparisSayisi: z.number().int(), teslimYeri: z.string().nullable(), kaynaktaMuayene: z.boolean(),
+    // 4827: gönderilebilenden fazla giden; yalnız varken gelir.
+    gidisFazlasi: fasonGidisFazlasi.optional(),
   })),
   // Siparişin fasona bağlı satırlarının adedi; birimi adet olmayan satır varsa null.
   siparisAdedi: z.number().int().nullable(),

@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { useBekleyenEtiketler, useDogrudanBasim } from '../../../etiket-merkezi/disari.ts';
 import { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type YazilanKabul } from '../../../stok/disari.ts';
 import { yerel } from '../cekirdek/yerel.ts';
-import { DepoTerminali, sayimEklenir, type DepoIsi, type DepoMetinleri } from './DepoTerminali.tsx';
+import { DepoTerminali, type DepoIsi, type DepoMetinleri } from './DepoTerminali.tsx';
 import { YAZICI_NEDENI, etiketBekliyor, tarihYazisi, etiketYuvasi, kabulIletisi, kabulKartSatiri, type KabulEtiketi } from './kabul-etiketi.ts';
 
-// 3388 a: mal kabul standart terminal düzeninde. Fason dönüşü Kabul +1 ile sayılır (en çok firmada kalan), Bitir'de dönen kart
+// 3388 a: mal kabul standart terminal düzeninde. Fason dönüşü Kabul +1 ve Kabul −1 ile sayılır (en çok firmada kalan), Bitir'de dönen kart
 // karantinaya tek kayıtla yazılır. Ret yoktur: uygunsuzluk GKK'nin kararıdır, mal kabul yalnız sayar. Satın alma kabulü "Kabul et" ile ekrandaki sipariş satırından açılır, okutma isteğe bağlıdır (parti, raf Stok'un hızlı kabulünde); sayım tuşu kapalıdır.
 export const KABUL_METINLERI: DepoMetinleri = {
-  serit: 'Bekleyen kabuller', birim: 'kabul', olcu: 'adet', calisiyor: 'Kabulde', sayac: 'Kabul', arti: 'Kabul +1', basla: 'Kabulü başlat',
+  serit: 'Bekleyen kabuller', birim: 'kabul', olcu: 'adet', calisiyor: 'Kabulde', sayac: 'Kabul', arti: 'Kabul +1', eksi: 'Kabul −1', basla: 'Kabulü başlat',
   bos: 'Bekleyen kabul yok; siparişsiz mal diğer giriş olarak alınır.',
 };
 // 3584: satın alma kabulü ekrandaki sipariş satırıyla açılır; okutma isteğe bağlıdır (gelen malın üstünde bizim kodumuz yok).
@@ -49,7 +49,7 @@ export function kabulDepoIsi(k: KabulIsi): DepoIsi {
     kartSatiri: kabulKartSatiri(fason, x.beklenenTeslim, fason ? (k.hedef === null ? null : `${String(k.hedef)} adet`) : kabulKalani(k)),
     adimlar: fason ? [
       { t: 'Dönen malzemeyi doğrula', d: `${donen ?? 'Dönen kart'} · ${x.tedarikciAdi}`, r: true },
-      { t: 'Adedi say', d: k.hedef === null ? 'Firmadaki adet bilinmiyor' : `Firmada ${String(k.hedef)} adet var; fazlası girilmez`, r: true },
+      { t: 'Adedi say', d: k.hedef === null ? 'Firmadaki adet bilinmiyor' : `Firmada ${String(k.hedef)} adet görünüyor; fazlası yazarken sorulur`, r: true },
       { t: 'Karantina rafına koy', d: 'Kabulden sonra GKK kuyruğuna düşer', r: false },
     ] : [
       { t: 'İrsaliyeyi siparişle karşılaştır', d: `${x.siparisNo || x.talepNo} · kalan ${kabulKalani(k)}`, r: true },
@@ -90,12 +90,13 @@ export function MalKabulTerminali({ dar }: { dar: boolean }) {
   return (
     <DepoTerminali kip="kabul" dar={dar} metin={KABUL_METINLERI} isler={isler} yukleniyor={v.yukleniyor} hata={v.hata} yenile={v.yenile} toplu
       artiKapali={(is) => (kaynak(is.anahtar)?.tur === 'satin-alma' ? OKUTMA_NEDENI : null)}
-      arti={(b) => { if (sayimEklenir(b.sayim.sayilan, b.is.hedef)) b.guncelle({ sayilan: b.sayim.sayilan + 1 }); }}
+      fazlasiSayilir={(is) => kaynak(is.anahtar)?.tur === 'fason'}
+      arti={(b) => { b.guncelle({ sayilan: b.sayim.sayilan + 1 }); }}
       bitir={(b) => {
         const k = kaynak(b.is.anahtar);
         if (!k) return;
         if (k.tur === 'satin-alma') { b.bitti(true); return; }
-        b.ac('Fason dönüşünü bitir', <FasonKabulOnayi is={k} kabul={b.sayim.sayilan} vazgec={b.kapat} yazildi={(m) => { b.bitti(k.hedef !== null && b.sayim.sayilan < k.hedef); b.bildir(m); }} />);
+        b.ac('Fason dönüşünü bitir', <FasonKabulOnayi is={k} kabul={b.sayim.sayilan} vazgec={b.kapat} yazildi={(m, acikKaldi) => { b.bitti(acikKaldi || (k.hedef !== null && b.sayim.sayilan < k.hedef)); b.bildir(m); }} />);
       }}
       rozet={(is) => (kaynak(is.anahtar)?.tur === 'satin-alma' && bekleyenler.length > 0 ? { metin: 'Etiket bekliyor', simge: 'tag' } : null)}
       yuvalar={(b) => {

@@ -4,7 +4,7 @@
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { KalemKaynagi, SonYazanYeri, Tasima, TumIsAsamasi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { CokSatir, Dugme, DurumKutusu, Pencere, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, FazlaRozeti, Pencere, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import '../../ortak/arayuz/sayfa-basligi.css';
 import '../../ortak/arayuz/tablo.css';
 import { hataIletisi } from '../../ortak/veri/api.ts';
@@ -172,6 +172,8 @@ export function TumIsler() {
     return <Rozet ton={z.ton} {...(z.cizgi ? { gorunum: 'cizgi' as const } : {})}>{z.ad}</Rozet>;
   }
 
+  const fazlaRozeti = (r: TumIsSatiri) => (r.fazla === undefined || r.satisSatirId == null ? null : <FazlaRozeti ozet={r.fazla} hedef={{ satisSatirId: r.satisSatirId }} ad={parcaAdi(r)} />);
+
   function durumHucresi(r: TumIsSatiri) {
     const g = gunu(r);
     const tahmin = r.asama === 'hazir-degil';
@@ -214,6 +216,7 @@ export function TumIsler() {
     return (
       <span className="tc-ti-hucre">
         <span className="tc-ti-ana">{parcaAdi(r)}</span>
+        {fazlaRozeti(r)}
         {alt && <span className="tc-ti-alt">{alt}</span>}
         {nolar.some(Boolean) && (
           <span className="tc-ti-alt tc-ti-nolar">
@@ -407,7 +410,7 @@ export function TumIsler() {
         </header>
 
         <div className="tc-ti-ozet" role="group" aria-label="Özet süzgeci">
-          {OZETLER.map((o) => (
+          {OZETLER.filter((o) => o.kod !== 'fazla' || ozet === 'fazla' || temel.some((r) => o.suz(r))).map((o) => (
             <button key={o.kod} type="button" className="tc-ti-sayac" data-ton={o.ton ?? undefined} aria-pressed={ozet === o.kod} title={o.baslik}
               onClick={() => { const yeni = ozet === o.kod ? null : o.kod; setOzet(yeni); if (yeni) setGorunum(o.gorunum); setSecili(new Set()); }}>
               <span className="tc-ti-sayac-deger mono">{temel.filter((r) => o.suz(r, bugun)).length}</span><span className="tc-ti-sayac-ad">{o.ad}</span>
@@ -578,6 +581,7 @@ export function TumIsler() {
       {satirlar([
         [adayMi(r) ? 'Hazır olma' : 'Gün', g ? <><span className="mono">{r.asama === 'hazir-degil' ? '~' : ''}{tarihMetni(g)}</span> · {farkYaz(g, bugun)}</> : '—'],
         ['Durum', durumRozeti(r)],
+        r.fazla !== undefined && ['Siparişte fazla', fazlaRozeti(r)],
         r.istenenTarih !== null && ['İstenen gün', <span className="mono">{tarihMetni(r.istenenTarih)}</span>],
         ['Malzeme', parcaAdi(r)],
         ['Miktar', r.adet === null ? '—' : miktarMetni(r.adet, r.birim)],
@@ -599,7 +603,7 @@ export function TumIsler() {
           r.sonYazan !== null && ['Taşımayı son yazan', <>{r.sonYazan.kisiAd ?? '—'} · {tarihMetni(r.sonYazan.zaman.slice(0, 10))}<span className="tc-ti-yol-alt">{YER_ADI[r.sonYazan.yer]}</span></>],
           r.erken !== null && ['Erken çıkış', <>{r.erken.kisiAd ?? '—'} · {tarihMetni(r.erken.zaman.slice(0, 10))}<span className="tc-ti-yol-alt">{r.erken.gerekce}</span></>],
           r.depo !== null && [r.yon === 'gidis' ? 'Son çıkış' : 'Kabul', <>{r.depo.kisiAd ?? '—'}{r.depo.zaman ? ` · ${tarihMetni(r.depo.zaman.slice(0, 10))}` : ''}{r.depo.kabulAdet !== null ? <span className="tc-ti-yol-alt">gelen {sayiMetni(r.depo.kabulAdet)}</span> : null}</>],
-          onaylar.length > 0 && ['Fazla sevk onayı', onaylar.map((x) => <Fragment key={x.zaman}><b className="mono">{x.adet}</b> · {x.kisi} · {x.zaman}<span className="tc-ti-yol-alt">sipariş {x.siparis}</span></Fragment>)],
+          onaylar.length > 0 && ['Fazla sevk onayı', onaylar.map((x) => <Fragment key={x.zaman}><b className="mono">{x.adet}</b> · {x.kisi} · {x.zaman}<span className="tc-ti-yol-alt">sipariş {x.siparis}{x.not === null ? '' : `, not: ${x.not}`}</span></Fragment>)],
         ])}
       </>}
       <h3 className="tc-ti-alt-baslik">Yol</h3>

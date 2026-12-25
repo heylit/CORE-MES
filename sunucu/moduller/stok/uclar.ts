@@ -35,6 +35,7 @@ import { STOK_ESLEME_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import { devreyeDuzeltCevabi, devreyeDuzeltGovdesi, devreyeFisi, devreyeHareketiCevabi, devreyeHareketiSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { defterFarklariCevabi, malzemeFisiAyrintiCevabi, malzemeFisiGonderGovdesi, malzemeFisiOzeti, malzemeFisleriCevabi, malzemeFisleriSorgusu } from '#paylasilan/sozlesme/stok.ts';
+import { fazlaAyrintisiCevabi, fazlaDogruGovdesi, fazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
 import { malKabulSatirlariCevabi, malKabulSatirlariSorgusu } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
 import { irsaliyeBelgeleriCevabi, irsaliyeBelgeParametresi, irsaliyeEkleGovdesi, irsaliyeParametresi } from '#paylasilan/sozlesme/stok-irsaliye.ts';
 import { malKabulTaslagiCevabi, malKabulTaslagiKaydetCevabi, malKabulTaslagiKaydetGovdesi, malKabulTaslagiSilGovdesi } from '#paylasilan/sozlesme/stok-mal-kabul-taslagi.ts';
@@ -76,6 +77,7 @@ const KONTROL_OKUMA = { biri: [...OKUMA.biri, 'satin-alma.yaz', 'plan.yaz'] } as
 const ACIK_SIPARIS_OKUMA = { biri: ['stok.giris', 'plan.planlama-oku'] } as const;
 // 4770: Üretim girişi, Üretim akışının ikinci görünümüdür; akışı okuyan okur (stok okuması gerekmez, cevap stok miktarı taşımaz).
 const URETIM_GIRISI_OKUMA = { biri: ADIMLI_OKUMA_ISLEMLERI } as const;
+const FAZLA_OKUMA = { biri: [...ACIK_SIPARIS_OKUMA.biri, 'stok.geri-al', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] } as const;
 const AKIS_OKUMA = { biri: [...OKUMA.biri, 'stok.istek'] } as const;
 // 4394 yetki kartı a: fason dönüşü Üretim akışından da yazılır; dar yetki yalnız fason işine bağlı dönüş satırını yazar (yalnizFasonDonusuMu).
 // Açık sipariş satırlarını bu roller (planlama, üretim müdürü) plan okumasıyla zaten okur.
@@ -206,6 +208,10 @@ export const uclar = [
   uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/mal-kabuller/:id/irsaliyeler/:belgeId/kaldir', yetki: 'stok.giris', parametre: irsaliyeBelgeParametresi, cevap: irsaliyeBelgeleriCevabi,
     isle: ({ db, parametre, denetimEki }) => s.irsaliyeKaldir(db, parametre.id, parametre.belgeId, denetimEki) }),
   uc({ yontem: 'GET', yol: '/stok/mal-kabuller/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: malKabulAyrintiCevabi, isle: ({ db, parametre }) => s.malKabulAyrintisi(db, parametre.id) }),
+  // 4827: siparişten fazla gelen kalemin hareketleri ve "Fazla doğru". Ayrıntı sipariş no'sunu ve tedarikçiyi gösterir, onları gören okur; kabul
+  // etmek belge düzeltmekle aynı karardır (fazla ya düzeltilir ya doğrulanır), yetkisi de odur.
+  uc({ yontem: 'GET', yol: '/stok/fazla', yetki: FAZLA_OKUMA, sorgu: fazlaSorgusu, cevap: fazlaAyrintisiCevabi, isle: ({ db, sorgu }) => s.fazlaAyrintisi(db, sorgu) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/fazla/dogru', yetki: 'stok.geri-al', govde: fazlaDogruGovdesi, cevap: fazlaAyrintisiCevabi, isle: ({ db, kullanici, govde }) => s.fazlaDogru(db, kullanici.id, govde) }),
   uc({ yontem: 'GET', yol: '/stok/mal-kabul-satirlari', yetki: OKUMA, sorgu: malKabulSatirlariSorgusu, cevap: malKabulSatirlariCevabi, isle: ({ db, kullanici, sorgu }) => s.malKabulSatirListesi(db, kullanici, sorgu) }),
   // Düzeltme hareketleri ters çevirir: geri alma işlemiyle korunur (DEP-53).
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/mal-kabuller/:id/duzelt', yetki: 'stok.geri-al', parametre: kimlikParametresi, govde: malKabulDuzeltGovdesi, cevap: malKabulCevabi, isle: ({ db, kullanici, parametre, govde, denetimEki }) => { s.eksiOnayiDenetle(kullanici, govde); return s.malKabulDuzelt(db, kullanici, parametre.id, govde, denetimEki); } }),

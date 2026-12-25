@@ -14,7 +14,7 @@ const arkadakiIs = islerCevabi.parse({
     aciklama: 'Gelen kalem mal kabul belgesiyle kapanır.', durum: 'Bekliyor', ton: 'bilgi', zaman: '2026-12-22T09:00:00+03:00', eylemler: [{ anahtar: 'kabul-et', kayitId: null }], etiket: null,
     emir: { id: 9, no: 'ORN-UE-0202', urun: 'ORN Mil 40', opNo: 20 },
   }],
-  sayilar: { mal_kabul: 0, sevk: 1, transfer: 0, istek: 0, teslim: 0, fason: 0, sayim: 0, uyari: 0, uretim: 0 }, okunamayanlar: [],
+  sayilar: { mal_kabul: 0, sevk: 1, transfer: 0, istek: 0, teslim: 0, fason: 0, sayim: 0, uyari: 0, uretim: 0, fazla: 0 }, okunamayanlar: [],
 });
 test.beforeEach(async ({ page }) => { await page.route('**/api/stok/isler', (r) => r.fulfill({ json: arkadakiIs })); });
 const formu = (page: Page): Locator => page.getByRole('dialog', { name: 'Mal kabul', exact: true });

@@ -692,6 +692,42 @@ export async function fasonHareketiEkle(
   return satir.id;
 }
 
+// 4827: dönüşte firmadaki açık adedi aşan ve stoğa girmeyen adet, kişinin bildirimi olarak yazılır; kayıt değişmez, silinmez.
+export interface FasonFazlaBildirimi { isEmriId: number; malKabulSatirId: number; firmadaAdet: number; girilenAdet: number; fazlaAdet: number; kisiId: number }
+export async function fasonFazlaBildirimiEkle(db: Db, g: FasonFazlaBildirimi): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO uretim_emirleri_fason_fazla_bildirimi (is_emri_id, mal_kabul_satiri_id, firmada_adet, girilen_adet, fazla_adet, kisi_id, zaman)
+     VALUES ($1, $2, $3, $4, $5, $6, now())`,
+    [g.isEmriId, g.malKabulSatirId, g.firmadaAdet, g.girilenAdet, g.fazlaAdet, g.kisiId],
+  );
+}
+// Mal kabul satırı -> bildirilen fazla; bildirimi olmayan satır haritada yoktur.
+export async function fasonFazlaBildirimleri(db: Db, malKabulSatirIdler: readonly number[]): Promise<Map<number, number>> {
+  if (malKabulSatirIdler.length === 0) return new Map();
+  const l = await db.sorgu<{ satirId: number; fazlaAdet: number }>(
+    'SELECT mal_kabul_satiri_id::int AS "satirId", fazla_adet AS "fazlaAdet" FROM uretim_emirleri_fason_fazla_bildirimi WHERE mal_kabul_satiri_id = ANY($1::bigint[])',
+    [[...malKabulSatirIdler]],
+  );
+  return new Map(l.map((x) => [x.satirId, x.fazlaAdet]));
+}
+
+export interface FasonFazlaKaydi {
+  id: number; isEmriId: number; malKabulSatirId: number; fazlaAdet: number; kisiId: number; zaman: string;
+  kabulKisiId: number | null; kabulZamani: string | null; kabulAciklamasi: string | null;
+}
+// Bildirimler kabulleriyle; işler verilmezse hepsi.
+export const fasonFazlaKayitlari = (db: Db, isEmriIdleri: readonly number[] | null = null): Promise<FasonFazlaKaydi[]> => db.sorgu<FasonFazlaKaydi>(
+  `SELECT b.id, b.is_emri_id AS "isEmriId", b.mal_kabul_satiri_id::int AS "malKabulSatirId", b.fazla_adet AS "fazlaAdet", b.kisi_id AS "kisiId", ${ISO('b.zaman')} AS zaman,
+          k.kisi_id AS "kabulKisiId", ${NULLU_ISO('k.zaman')} AS "kabulZamani", k.aciklama AS "kabulAciklamasi"
+     FROM uretim_emirleri_fason_fazla_bildirimi b LEFT JOIN uretim_emirleri_fason_fazla_kabulu k ON k.bildirim_id = b.id
+    WHERE $1::int[] IS NULL OR b.is_emri_id = ANY($1::int[]) ORDER BY b.id`, [isEmriIdleri]);
+// Dönen: yazılan kabul sayısı; aynı anda başkasının kabul ettiği bildirim sayılmaz.
+export async function fasonFazlaKabulleriEkle(db: Db, g: { bildirimIdler: readonly number[]; aciklama: string | null; kisiId: number }): Promise<number> {
+  return (await db.sorgu(
+    `INSERT INTO uretim_emirleri_fason_fazla_kabulu (bildirim_id, aciklama, kisi_id, zaman) SELECT id, $2, $3, now() FROM unnest($1::int[]) AS x(id)
+     ON CONFLICT (bildirim_id) DO NOTHING RETURNING bildirim_id`, [[...g.bildirimIdler], g.aciklama, g.kisiId])).length;
+}
+
 // 4514 b: adımların stoğa yansıyanı (yalnız dolu olanlar; boş = sayılan).
 export async function stogaYansiyanlariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> {
   if (isEmriIdleri.length === 0) return new Map();

@@ -9,7 +9,7 @@ import { BEKLEYEN_HALI, EksikDugmesi, eksikHucreMetni, eksikOzeti, logoPenceresi
 import { SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, terminMetni, zamanMetni } from './gorunum.ts';
 import { kalemSayisiHucresi, projeAdi, projeHucresi } from './liste-hucreleri.tsx';
 import { logoCsv, logoHucresi, logoKalemSatirlari, logoSatiri, type LogoSatiri } from './logo-satiri.tsx';
-import { AsamaRozeti } from './SiparisAkisi.tsx';
+import { AsamaRozeti, KalemFazlasi, SiparisFazlasi, fazlaKalemMetni, type FazlaKalem } from './SiparisAkisi.tsx';
 
 // Satış siparişleri listesinin satırı ve sütunları; ekran ve CSV aynı sütunları kurar (CSV bütün listeyi, ekran açık sayfayı yazar).
 // 4457 D4: kalem satırı siparişin alanlarını taşır (satıra basınca sipariş açılır); hücreler `kalemi` varken kalemin değerini yazar.
@@ -119,10 +119,12 @@ const ARSIV_SUTUNU: Sutun<Siparis> = {
 const eksikMetni = (s: Siparis): string => eksikHucreMetni(s.eksik) ?? '';
 const FIYATLI: ReadonlySet<string> = new Set(['tutar', 'birimFiyat']);
 // Durum 1280'de kaydırmadan görünsün diye öndedir. Sonra eksik (4763), kalem, termin ve sevk; fiyat ve tarih sağda (ızgarada sıra kullanıcıya göre değişir).
-const SIRA = ['no', 'durum', 'firma', 'firmaKodu', 'eksik', 'musteriSiparisNo', 'proje', 'kalem', 'termin', 'miktar', 'sevk', 'kalan', 'birimFiyat', 'tutar', 'siparisTarihi', 'odemeKosulu', 'aciklama'];
+const SIRA = ['no', 'durum', 'firma', 'firmaKodu', 'eksik', 'musteriSiparisNo', 'proje', 'kalem', 'termin', 'miktar', 'sevk', 'kalan', 'fazla', 'birimFiyat', 'tutar', 'siparisTarihi', 'odemeKosulu', 'aciklama'];
+// Fazla sekmesinde aranan sayı telefonda yana kaydırmadan görünsün.
+const FAZLA_SIRASI = ['no', 'fazla', ...SIRA.filter((a) => a !== 'no' && a !== 'fazla')];
 
-export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigiAc, pdf }: {
-  bakis: Bakis; satirlar: readonly Satir[]; ara: string; fiyatGorur: boolean; arsivde: boolean; eksigiAc: (s: Satir) => void; pdf: Sutun<Satir>;
+export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, fazlada, eksigiAc, pdf }: {
+  bakis: Bakis; satirlar: readonly Satir[]; ara: string; fiyatGorur: boolean; arsivde: boolean; fazlada: boolean; eksigiAc: (s: Satir) => void; pdf: Sutun<Satir>;
 }): Sutun<Satir>[] {
   const asama = new Map((bakis.asamalar?.asamalar ?? []).map((a) => [a.siparisId, a]));
   const sevk = new Map((bakis.asamalar?.asamalar ?? []).flatMap((a) => (a.kalemler ?? []).map((k) => [k.satirId, k] as const)));
@@ -147,6 +149,8 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigi
   };
   // Çok kalemli siparişin üst satırı kalem sayısıyla yazar: sevk edilen tamamlanan kalem, kalan bitmemiş kalemdir (ölçülen kalemler).
   const olculenler = (s: Siparis) => (s.kalemler ?? []).flatMap((k) => { const v = kalemSevki(s, k); return v === null ? [] : [{ k, v }]; });
+  // 4827: siparişten fazla sevke alınan kalemler; akış okunamadıysa rozet de boş kalır.
+  const fazlasi = (k: SiparisListeKalemi): FazlaKalem[] => { const f = sevk.get(k.id)?.fazla; return f == null ? [] : [{ satirId: k.id, ad: kalemAdi(k), ozet: f }]; };
   const tek = (s: Siparis): SiparisListeKalemi | null => (s.kalemler?.length === 1 ? s.kalemler[0] ?? null : null);
   const kalemSutunlari: Sutun<Siparis>[] = [
     {
@@ -176,6 +180,11 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigi
       },
     },
   ];
+  const fazlaSutunu: Sutun<Siparis> = {
+    anahtar: 'fazla', baslik: 'Fazla', kirilmaz: true, bossaGizle: true, kartTamSatir: true,
+    hucre: (s) => { const l = (s.kalemler ?? []).flatMap(fazlasi); return l.length === 0 ? null : <SiparisFazlasi fazlalar={l} />; },
+    csv: (s) => { const l = (s.kalemler ?? []).flatMap(fazlasi); return l.length === 0 ? '' : fazlaKalemMetni(l); },
+  };
   // Alt satırda yalnız kaleme ait hücreler dolar; öteki hücreler boş kalır (siparişin değeri üstteki satırdadır).
   const kalemHucresi: Record<string, (k: SiparisListeKalemi, s: Siparis) => ReactNode> = {
     no: (k) => <span className="tc-sp-soluk">{`${String(k.sira)}. kalem`}</span>,
@@ -188,6 +197,7 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigi
     sevk: (k, s) => sevkHucresi(s, k),
     kalan: (k, s) => kalanHucresi(s, k),
     termin: (k, s) => terminMetni(k.termin ?? s.termin),
+    fazla: (k) => { const [f] = fazlasi(k); return f === undefined ? null : <KalemFazlasi f={f} />; },
     durum: (k, s) => {
       const v = kalemSevki(s, k);
       if (v === null) return null;
@@ -226,7 +236,7 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigi
   // listesi tanımlı olmayan kurulumda boş sütun müşterinin kodu eksikmiş gibi okunuyordu.
   const kodlu = siparisler(satirlar).some((s) => s.firmaKodu !== null);
   // Arşivde yalnız iptal edilmiş sipariş durur; hep aynı olan Durum sütunu yerine arşivleyen gösterilir.
-  const temel = SIRA.flatMap((a) => [...SUTUNLAR, eksikSutunu, ...kalemSutunlari].filter((k) => k.anahtar === a))
+  const temel = (fazlada ? FAZLA_SIRASI : SIRA).flatMap((a) => [...SUTUNLAR, eksikSutunu, ...kalemSutunlari, fazlaSutunu].filter((k) => k.anahtar === a))
     .filter((k) => (fiyatGorur || !FIYATLI.has(k.anahtar)) && (!arsivde || k.anahtar !== 'durum') && (kodlu || k.anahtar !== 'firmaKodu'))
     .map((k) => (k.anahtar === 'durum' ? durumSutunu : k));
   const birlesik = (x: Sutun<Siparis>): Sutun<Satir> => {
@@ -250,7 +260,8 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigi
   };
   const [no, ...oteki] = [...temel, logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : [])].map(birlesik);
   const kaynak = { ...kaynakSutunu<Satir>((s) => (kalemSatiriMi(s) ? null : s.kaynak === 'logo' || s.logodanAlindi === true ? 'logo' : 'core')), sirala: true };
-  return [...(no === undefined ? [] : [no]), kaynak, ...oteki, pdf];
+  const bas = [no, ...(fazlada ? oteki.filter((s) => s.anahtar === 'fazla') : []), kaynak].filter((s) => s !== undefined);
+  return [...bas, ...oteki.filter((s) => !bas.includes(s)), pdf];
 }
 
 // Tek kalemli satır zaten kalemin kendisidir; açılacak alt satır yoktur.

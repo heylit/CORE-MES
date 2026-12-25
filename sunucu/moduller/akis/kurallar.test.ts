@@ -486,7 +486,7 @@ describe('satış siparişi akışı (3429-1)', () => {
 
   test('SPA-4: kapanış eksikleri üretilen ya da emirsiz kalemin teslim eksiği ve tam olmayan fatura; üretilmeyen "Üret" kaleminin sevki ölçülmez', () => {
     assert.deepEqual(kapanisEksikleri([kalem({ sevkEdilen: 10 }), kalem({ uretilir: false })], 'tam'), []);
-    assert.deepEqual(kapanisEksikleri([kalem({ sira: 2, miktar: 2.5, sevkEdilen: 1, yolda: 1.5 })], 'yok'), ['Kalem 2: teslim edilen 1 / 2,5.', FATURA_EKSIGI.yok]);
+    assert.deepEqual(kapanisEksikleri([kalem({ sira: 2, miktar: 2.5, sevkEdilen: 1, yolda: 1.5 })], 'yok'), ['Kalem 2: teslim edilen 1 / 2,5, 1,5 yolda.', FATURA_EKSIGI.yok]);
     assert.deepEqual(kapanisEksikleri([], 'karsilastirilamaz'), [FATURA_EKSIGI.karsilastirilamaz]);
     assert.deepEqual(kapanisEksikleri([], 'tam', ['ST-1', 'ST-2']), ['Açık satın alma talebi: ST-1, ST-2.'], '3429-3 F3: açık talep eksiktir');
     assert.deepEqual(kapanisEksikleri([

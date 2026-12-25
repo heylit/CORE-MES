@@ -913,6 +913,10 @@ export const donmusFasonGidisleri = isEmri.donmusFasonGidisleri;
 export const fasonDonusuKaydet = isEmri.fasonDonusuKaydet;
 export const fasonFirmadaki = isEmri.fasonFirmadaki;
 export const fasonDonusuBeklenir = isEmri.fasonDonusuBeklenir;
+// 4827: dönüşte firmadaki açık adedi aşan girişin bildirimi. Sahibi fason sayacıyla aynı yerdir; stok, dönüşü yazdığı işlemde yazar.
+export const fasonDonusAcigi = isEmri.fasonDonusAcigi;
+export { fasonFazlaBildirimiEkle as fasonFazlaBildir, fasonFazlaBildirimleri, fasonFazlaKabulleriEkle as fasonFazlalariKabulEt, fasonFazlaKayitlari } from './sorgular.ts';
+export type { FasonFazlaKaydi } from './sorgular.ts';
 // 3708: kaynağında muayene ve kontrolsüz geçişte fason adımını sonraki firmaya aktarım kaydıyla kapatır (stok hareketi yok).
 export const fasonAktarimiKaydet = isEmri.fasonAktarimiKaydet;
 export const fasonYoluOku = isEmri.fasonYoluOku;
@@ -942,6 +946,9 @@ export const fasonFirmasiniSiparistenYaz = isEmri.fasonFirmasiniSiparistenYaz;
 export type { FasonIsEmri } from './is-emri-servis.ts';
 // Sevkiyat Tüm işler (960): fason adımının sırası ve gidebilecek adedi; yetki denetlemez, çağıran korur.
 export const fasonGonderimleri = isEmri.fasonGonderimleri;
+// 4827: gönderilebilenden fazla giden fason adımlar; satın alma siparişinde gösterir.
+export const fasonGidisFazlalari = isEmri.fasonGidisFazlalari;
+export { fazlaBildirimiOzeti } from './kurallar.ts';
 export type { FasonGonderimi } from './is-emri-servis.ts';
 // 4708: siparişin fason sekmesi ve stokun dönüş belgesi eşliği; yetki denetlemez, çağıran korur.
 export { fasondaAdet, siradakiIsEmri } from './kurallar.ts';

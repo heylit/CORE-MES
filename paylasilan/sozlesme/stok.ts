@@ -5,6 +5,7 @@ import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { KONTROL_MODELLERI } from '../fason-kontrol.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { fazlaOzeti } from './fazla.ts';
 import { AZAMI_OGE, RAF_KODLAMALARI, rafGovdesi, yerlesimGovdesi } from './atolye.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
@@ -677,7 +678,12 @@ const malKabulSatirGirdisi = z.object({
   // 3708: kaynağında muayeneli fasonda (sonraki adım fason değil) dönüş yalnız adet ve hasar kontrolüyle girer: karantina ve GKK yok,
   // parça serbest girer; `hasarAdet` firmada hasarlı bulunan adettir (hurda gibi firmadan düşer). Diğer yolda girilmez.
   // 4298 (D4 f): dogrudanSevk, parçanın firmadan sonraki firmaya doğrudan gittiğini söyler: giriş ve çıkış birlikte yazılır.
-  fasonIsi: z.object({ isEmriId: kimlik, hasarAdet: z.number().int().min(0).max(1_000_000).optional(), dogrudanSevk: z.boolean().optional() }).strict().optional(),
+  // 4827: miktar kişinin saydığı adettir. İşin firmadaki açık adedini aşan kısım (`fazlaBildirimi`) ve stokta firmada görünmeyen kısım
+  // (`tasinmamisOnayi`) stoğa girmez; kişi gördüğü sayıyı onaylamadan sunucu 409 ONAY_GEREKLI döner (ayrıntı `fasonFazlasiAyrintisi`).
+  fasonIsi: z.object({
+    isEmriId: kimlik, hasarAdet: z.number().int().min(0).max(1_000_000).optional(), dogrudanSevk: z.boolean().optional(),
+    fazlaBildirimi: z.number().int().min(1).max(1_000_000).optional(), tasinmamisOnayi: z.number().int().min(1).max(1_000_000).optional(),
+  }).strict().optional(),
   // 3712: hizmet siparişinin işlediği parçadan farklı kartın dönüşü, depocunun açık onayıyla kabul edilir; onay yoksa sunucu reddeder.
   farkliKartOnayi: z.boolean().optional(),
   // Parti sertifikası (#960): dosya önce `/dosyalar` ile yüklenir; mal kabul belgeyi açar ve satırın partisine bağlar.
@@ -692,6 +698,14 @@ const malKabulSatirGirdisi = z.object({
   iade: z.object({ neden: z.enum(IADE_NEDENLERI), sevkHareketId: buyukKimlik.nullable(), aciklama: bosOlabilir(500), sikayetKimligi: z.string().trim().min(1).max(200).nullable().optional() }).strict().optional(),
 });
 export type MalKabulSatirGirdisi = z.input<typeof malKabulSatirGirdisi>;
+// 4827: fason dönüşünde girilen adet firmada görünenden çoksa sorulan sayılar; belgede iş emri başına tek kalem. `satir` işin belgedeki ilk
+// satırıdır (gövdedeki sıra, 0'dan). firmada: gönderilenin hesabı kapanmamış adedi; girilen sağlam ve hasarlı toplamıdır.
+export const fasonFazlasiKalemi = z.object({
+  satir: z.number().int(), isEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), firmaAd: z.string().nullable(),
+  firmada: z.number().int(), girilen: z.number().int(), islenecek: z.number().int(), fazla: z.number().int(), tasinmamis: z.number().int(),
+});
+export type FasonFazlasiKalemi = z.output<typeof fasonFazlasiKalemi>;
+export const fasonFazlasiAyrintisi = z.object({ fasonFazlasi: z.array(fasonFazlasiKalemi).min(1) });
 // Mal kabulün fason kutusundaki açık fason işleri (kart #1289): rotaya göre dönecek kart; statülüyse yarı parça adımın statüsüne geçer.
 // Hizmet sipariş satırı fason iş emrini taşıdığında iş, kutu beklemeden emriyle okunur: firmanın fason kutusu ancak sevkiyat teslimiyle
 // açılır, dönüş ise kutusuz da yazılır (fasonIsi). İkisinden biri verilir.
@@ -893,6 +907,11 @@ export const malKabulSatiri = z.object({
   hedefKonum: z.object({ konumId: z.number().int(), kod: z.string() }).nullable(),
   // 4892: yalnız müşteri iadesinde dolu; önceki iade belgelerinde null.
   iade: iadeBilgisi.nullable().optional(),
+  // 4827: fason dönüşünde firmada görünenden çok girilip bildirilen adet; stoğa girmemiştir. Bildirim yoksa null.
+  fazlaBildirimi: z.number().int().nullable().optional(),
+  // 4827: satırın sipariş kaleminin (siparişe bağlanmamış fason dönüşünde işinin) bugünkü fazlası; düzeltilmiş belgede null.
+  fazla: fazlaOzeti.nullable().optional(),
+  fasonIsEmriId: z.number().int().nullable().optional(),
 });
 // Başlangıç stoğu belgesinde dosya adı ve tabloda yapılan düzeltmeler (3129); öbür türlerde null.
 export const malKabulAyrintiCevabi = z.object({ belge: malKabulOzeti, satirlar: z.array(malKabulSatiri), baslangic: z.lazy(() => baslangicBilgisi).nullable().optional() });
@@ -1109,6 +1128,8 @@ export type RezerveFisiOzeti = z.output<typeof rezerveFisiOzeti>;
 // uyarilar: kayıt yazıldı ama kullanıcının bilmesi gereken bir eksik kaldı (4828: siparişe bağlanamayan fason dönüşü).
 export const malKabulCevabi = z.object({
   belge: malKabulOzeti, hareketIdler: z.array(z.number().int()), rezerveFisi: rezerveFisiOzeti.nullable().optional(), uyarilar: z.array(z.string()).optional(),
+  // 4827: girilenden azı işlenen fason dönüşleri; hepsi işlendiyse alan yoktur.
+  fasonFazlalari: z.array(fasonFazlasiKalemi).optional(),
 });
 export type MalKabulCevabi = z.output<typeof malKabulCevabi>;
 // farkSayisi: stoğa yazılan fark; onayaGiden: onay bekleyen fark (deponun eşiğini aşan, 1279 a; dört göz açıkken onay yetkilisinin kendi sayımı, 4815).
@@ -2794,7 +2815,8 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // yapabilene gider (anahtar istemcide var olan pencereye ya da kayda bağlanır). Fiyat ve tutar yoktur. Okunamayan kaynak
 // "okunamadı" olarak döner, sayısı uydurulmaz.
 // 4638 D3: 'uretim' emrin ilk hammadde adımının malzeme işidir (emir satırı); emre bağlı istek, fason ve sipariş satırları altında durur.
-export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim'] as const;
+// 4827: 'fazla' siparişten fazla gelen, kimsenin "doğru" demediği kalemdir.
+export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim', 'fazla'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
 export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'sevkiyata-birak', 'parca-hazirla'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];

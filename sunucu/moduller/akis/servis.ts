@@ -9,14 +9,14 @@ import type {
 } from '#paylasilan/sozlesme/akis.ts';
 import { siparisFaturalari } from '../finans/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { siparisAyrintisi } from '../siparisler/disari.ts';
+import { acikSevkIsleri, sevkEngeli, siparisAyrintisi } from '../siparisler/disari.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
 import { canliPlan, tabanPlani } from '../plan/disari.ts';
 import { satisSatiriAcikTalepNolari } from '../satin-alma/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { receteRotaStatuleri } from '../recete-rota/disari.ts';
-import { emirlerinSevkDurumu, siparisinSevkleri } from '../sevkiyat/disari.ts';
+import { emirlerinSevkDurumu, satisFazlaOzetleri, siparisinSevkleri } from '../sevkiyat/disari.ts';
 import { emrinAkisHareketleri, partiGirisZamanlari, refakatKartiKapsami, type AkisHareketi } from '../stok/disari.ts';
 import { adimliEmirListesi, emirAkisKaydi, emirlerinIsEmriIdleri, siparisSatirlarininEmirleri, sureOzetiHesapla, uretimEmriOzeti, ustKayitPartiOzetleri, type UretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
@@ -238,6 +238,12 @@ export async function kartOzetleri(db: Db, idler: readonly number[]): Promise<Ka
 const URETILEN_TURLER: readonly string[] = ['mamul', 'yarimamul'];
 
 export async function siparisAkisiOku(db: Db, siparisId: number): Promise<SiparisAkisiCevabi> {
+  const a = await akisOku(db, siparisId);
+  const fazlalar = await satisFazlaOzetleri(db, a.kalemler.map((k) => k.id));
+  return { ...a, kalemler: a.kalemler.map((k) => ({ ...k, fazla: fazlalar.get(k.id) ?? null })) };
+}
+// Fazlasız akış: çok siparişi birden okuyan fazlayı bir kez, toplu okur; kapanış ve termin fazlayı kullanmaz.
+async function akisOku(db: Db, siparisId: number): Promise<SiparisAkisiCevabi> {
   const s = await siparisAyrintisi(db, siparisId);
   const kartlar = await malzemeOzetleri(db, s.satirlar.map((k) => k.malzemeNo));
   const kalemEmirleri = await siparisSatirlarininEmirleri(db, s.satirlar.map((k) => k.id));
@@ -258,7 +264,9 @@ export async function siparisAkisiOku(db: Db, siparisId: number): Promise<Sipari
       ustKayit: e.ustKayit, ustEmirId: e.ustEmirId, partiOzeti: partiOzetleri.get(id) ?? null,
     });
   }
-  const sevkler = s.durum === 'taslak' ? [] : await siparisinSevkleri(db, siparisId);
+  const tumSevkler = await siparisinSevkleri(db, siparisId);
+  const sevkler = s.durum === 'taslak' ? [] : tumSevkler;
+  const iptalEngeli = sevkEngeli(tumSevkler);
   const kalemler = s.satirlar.map((k) => {
     const liste = (kalemEmirleri.get(k.id) ?? []).flatMap((id) => { const e = emirler.get(id); return e === undefined ? [] : [e]; });
     const gecerli = liste.filter((e) => e.durum !== 'iptal');
@@ -281,12 +289,14 @@ export async function siparisAkisiOku(db: Db, siparisId: number): Promise<Sipari
       ? kapanisEksikleri(kalemler, fatura, await satisSatiriAcikTalepNolari(db, s.satirlar.filter((k) => k.karsilama === 'satin-al').map((k) => k.id)))
       : [],
     terminRiski: siparisTerminRiski(s.durum, kalemler),
+    iptalEngeli,
+    iptalSevkIsleri: iptalEngeli === 'sevk-isi' ? acikSevkIsleri(tumSevkler).map((i) => ({ isId: i.isId, tarih: i.tarih })) : [],
   };
 }
 
 // SPA-4: siparişler modülünün kapatma kapısı bunu çözücüyle okur (kablolama.ts); kapatmayla aynı işlemde.
 export async function siparisKapanisEksikleri(db: Db, siparisId: number): Promise<string[]> {
-  return (await siparisAkisiOku(db, siparisId)).kapanisEksikleri;
+  return (await akisOku(db, siparisId)).kapanisEksikleri;
 }
 
 // Liste rozetleri ve kalem sevki (4457 D4a): olmayan sipariş atlanır. VARSAYIM: sayfa en çok 100 sipariş; her biri tam akışla okunur.
@@ -295,7 +305,7 @@ export async function siparisAsamalari(db: Db, idler: readonly number[]): Promis
   const asamalar: SiparisAsamalariCevabi['asamalar'] = [];
   for (const id of idler) {
     try {
-      const a = await siparisAkisiOku(db, id);
+      const a = await akisOku(db, id);
       asamalar.push({
         siparisId: id, asama: a.asama, terminRiski: a.terminRiski,
         kalemler: a.kalemler.map((k) => ({ satirId: k.id, sevkEdilen: sevkiOlculur(k) ? k.sevkEdilen : null, yolda: k.yolda })),
@@ -304,7 +314,8 @@ export async function siparisAsamalari(db: Db, idler: readonly number[]): Promis
       if (!(h instanceof UygulamaHatasi) || h.kod !== 'BULUNAMADI') throw h;
     }
   }
-  return { asamalar };
+  const fazlalar = await satisFazlaOzetleri(db, asamalar.flatMap((a) => (a.kalemler ?? []).map((k) => k.satirId)));
+  return { asamalar: asamalar.map((a) => ({ ...a, kalemler: (a.kalemler ?? []).map((k) => ({ ...k, fazla: fazlalar.get(k.satirId) ?? null })) })) };
 }
 
 // 3429-2 D: kademeli uyarı kaynağı için termin riskli onaylı siparişler. Son gün riskli kalemlerin en erken terminidir; termin
@@ -315,7 +326,7 @@ export async function siparisTerminRiskleri(db: Db, idler: readonly number[]): P
   for (const id of idler) {
     let a: SiparisAkisiCevabi;
     try {
-      a = await siparisAkisiOku(db, id);
+      a = await akisOku(db, id);
     } catch (h) {
       if (h instanceof UygulamaHatasi && h.kod === 'BULUNAMADI') continue;
       throw h;
