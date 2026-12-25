@@ -5,7 +5,7 @@ import {
 } from './kural-gecisi-sabitleri.ts';
 import { DONUS_KONTROLLERI, FASON_TURLERI } from '../fason-kontrol.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, EMRIN_HATALILARI_OKUMA, HATALI_OKUMA_ISLEMLERI } from '../islemler.ts';
-import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
@@ -65,7 +65,8 @@ export const emirlerSorgusu = z.object({
   bitenGun: z.coerce.number<number>().int().min(1).max(31).optional(),
 });
 export const bitenEmirlerSorgusu = z.object({
-  ...sayfaSorguAlanlari, durum: z.enum(BITEN_EMIR_DURUMLARI).optional(), istasyonsuz: z.literal('1').optional(), ara: aramaMetni,
+  ...listeSorguAlanlari(['emirNo', 'parca', 'termin', 'adet', 'saglam']),
+  durum: z.enum(BITEN_EMIR_DURUMLARI).optional(), istasyonsuz: z.literal('1').optional(), ara: aramaMetni,
 });
 
 // Parça serbest metindir: parça modülü gelince bağlanır.
@@ -1658,8 +1659,9 @@ export const kapanisCevabi = z.object({
   surum: surumSemasi,
 });
 // Varsayılan: tamamlanmamış kapanışlar (belge ve onay), en eski biten önce. asama=tamam son tamamlananlar önce.
+// onay: yalnız bu onayı verilmemiş, onaya açık kapanışlar.
 export const kapanislarSorgusu = z.object({
-  ...sayfaSorguAlanlari, asama: z.enum(KAPANIS_ASAMALARI).optional(), ara: aramaMetni,
+  ...listeSorguAlanlari(['emir', 'parca', 'adet', 'asama', 'bekleme']), asama: z.enum(KAPANIS_ASAMALARI).optional(), onay: z.enum(KAPANIS_ONAYLARI).optional(), ara: aramaMetni,
 });
 export const kapanisListeSatiri = z.object({
   uretimEmriId: KIMLIK, emirNo: z.string(), urun: z.object({ kod: z.string(), ad: z.string() }),

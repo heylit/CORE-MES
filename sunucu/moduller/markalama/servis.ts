@@ -11,6 +11,7 @@ import type {
   MarkalaGovdesi, MarkalamaBirimi, MarkalamaTanimi, IstasyonOperasyonlariCevabi, OnizlemeCevabi, OperasyonlarCevabi, TanimAktiflikGovdesi, TanimEkleGovdesi,
   TanimEmirleriCevabi, TanimKaydetGovdesi, TanimlarCevabi, MarkalananMalzeme, MarkalananMalzemeSorgusuCikti, MarkalananMalzemelerCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
+import { bellekteSirala } from '#cekirdek/liste.ts';
 import { VARSAYILAN_SAYFA_BOYU, AZAMI_SAYFA_BOYU } from '#paylasilan/liste.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -573,10 +574,11 @@ export async function markalananMalzemeler(db: Db, q: MarkalananMalzemeSorgusuCi
   // Sevk süzgeci bütün gruplara bakar; süzgeçsizde sevk yalnız sayfadaki emirler için okunur.
   const sevkTumu = q.sevk === 'hepsi' ? null : await sevkleriOku(db, secili.map((g) => g.uretimEmriId));
   if (sevkTumu !== null) secili = secili.filter((g) => sevkSuzgecindenGecer(q.sevk, sevkTumu.get(g.uretimEmriId)?.length ?? 0));
+  const sirali = bellekteSirala(secili, q, { emir: (g) => nolar.get(g.uretimEmriId) ?? null, seri: (g) => g.ilkSeri, adet: (g) => g.saglam });
   const sayfaBoyu = Math.min(q.sayfaBoyu ?? VARSAYILAN_SAYFA_BOYU, AZAMI_SAYFA_BOYU);
   const sonSayfa = Math.max(1, Math.ceil(secili.length / sayfaBoyu));
   const sayfa = Math.min(q.sayfa, sonSayfa);
-  const sayfadaki = secili.slice((sayfa - 1) * sayfaBoyu, sayfa * sayfaBoyu);
+  const sayfadaki = sirali.slice((sayfa - 1) * sayfaBoyu, sayfa * sayfaBoyu);
   const emirler = [...new Set(sayfadaki.map((g) => g.uretimEmriId))];
   const sevkler = sevkTumu ?? await sevkleriOku(db, emirler);
   // Emir başına stok çağrısı: sayfa en çok AZAMI_SAYFA_BOYU emirdir; stokta toplu işlev yok (KURGU 4527 varsayım).

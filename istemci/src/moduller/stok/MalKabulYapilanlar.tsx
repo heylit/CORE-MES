@@ -27,7 +27,7 @@ const SUTUNLAR: Sutun<MalKabulSatirOzeti>[] = [
   // İrsaliye PDF'i aranmadan görülsün diye sütun malzemenin hemen yanında, belge simge değil yazılı bağlantı ve
   // numaradan önce (uzun numarada telefonda kaydırmadan görünsün); miktar hemen ardından
   // gelir ki 1280'de yapışkan Etiket sütununun altında kalmasın (3152).
-  { anahtar: 'irsaliye', kartta: true, baslik: 'İrsaliye', csv: (s) => s.irsaliyeNo ?? '', hucre: (s) => (
+  { anahtar: 'irsaliye', kartta: true, baslik: 'İrsaliye', sirala: true, csv: (s) => s.irsaliyeNo ?? '', hucre: (s) => (
     <span className="tc-stok-irsaliye-eylem">{s.irsaliyeBelgeleri.map((b, i) => (
       <a key={b.id} className="tc-stok-bag" href={irsaliyeAdresi(s.malKabulId, b.id)} target="_blank" rel="noopener" aria-label={`${b.ad} belgesini aç`} title={b.ad}
         onClick={(e) => e.stopPropagation()}><Simge ad="file" boyut="k" />{s.irsaliyeBelgeleri.length > 1 ? `PDF ${i + 1}` : 'PDF'}</a>
@@ -36,9 +36,9 @@ const SUTUNLAR: Sutun<MalKabulSatirOzeti>[] = [
   { anahtar: 'miktar', kartta: true, baslik: 'Kabul edilen', hizala: 'sag', hucre: (s) => birimli(s.sayilanMiktar, s.birim) },
   { anahtar: 'kod', baslik: 'Stok kodu', mono: true, hucre: (s) => s.malzemeKod },
   { anahtar: 'zaman', kartta: true, baslik: 'Kabul zamanı', sirala: true, csv: (s) => s.zaman, hucre: (s) => zamanMetni(s.zaman) },
-  { anahtar: 'kisi', baslik: 'Alan', kes: true, hucre: (s) => s.kisiAd },
-  { anahtar: 'lot', baslik: 'Lot', mono: true, csv: (s) => s.lotNo ?? '', hucre: (s) => (s.partiId === null ? null : s.lotNo) },
-  { anahtar: 'tedarikciParti', baslik: 'Tedarikçi partisi', mono: true, hucre: (s) => s.tedarikciPartiNo },
+  { anahtar: 'kisi', baslik: 'Alan', sirala: true, kes: true, hucre: (s) => s.kisiAd },
+  { anahtar: 'lot', baslik: 'Lot', sirala: true, mono: true, csv: (s) => s.lotNo ?? '', hucre: (s) => (s.partiId === null ? null : s.lotNo) },
+  { anahtar: 'tedarikciParti', baslik: 'Tedarikçi partisi', sirala: true, mono: true, hucre: (s) => s.tedarikciPartiNo },
   { anahtar: 'belgeler', baslik: 'Belgeler', csv: false, hucre: (s) => (s.partiId === null || s.partiBelgeleri.length === 0 ? null : <PartiBelgeleri partiId={s.partiId} belgeler={s.partiBelgeleri} />) },
   { anahtar: 'yer', baslik: 'Nerede', kes: true, csv: (s) => s.yerler.map((y) => `${y.konumKod} ${y.miktar}`).join('; '), hucre: (s) => (s.yerler.length === 0
     ? (s.ilkKonumKod ? `Kabulde ${s.ilkKonumKod}` : null)
@@ -53,11 +53,11 @@ const SUTUNLAR: Sutun<MalKabulSatirOzeti>[] = [
       </span>
     )) },
   { anahtar: 'durum', baslik: 'Durum', csv: (s) => kabulSatiriDurumu(s).etiket, hucre: (s) => { const d = kabulSatiriDurumu(s); return <Rozet ton={d.ton}>{d.etiket}</Rozet>; } },
-  { anahtar: 'gkk', baslik: 'Giriş kontrolü', csv: (s) => (s.gkk && s.duzeltenId === null ? 'Giriş kalite kontrollü' : ''), hucre: (s) => (s.gkk && s.duzeltenId === null ? 'Kontrollü' : null) },
-  { anahtar: 'belge', baslik: 'Belge', mono: true, csv: (s) => s.belgeNo, hucre: (s) => (
+  { anahtar: 'gkk', baslik: 'Giriş kontrolü', sirala: true, csv: (s) => (s.gkk && s.duzeltenId === null ? 'Giriş kalite kontrollü' : ''), hucre: (s) => (s.gkk && s.duzeltenId === null ? 'Kontrollü' : null) },
+  { anahtar: 'belge', baslik: 'Belge', sirala: true, mono: true, csv: (s) => s.belgeNo, hucre: (s) => (
     <Link to={`/stok/mal-kabul/${s.malKabulId}`} onClick={(e) => e.stopPropagation()}>{s.belgeNo}</Link>
   ) },
-  { anahtar: 'tur', baslik: 'Tür', hucre: (s) => MAL_KABUL_TURU[s.tur] },
+  { anahtar: 'tur', baslik: 'Tür', sirala: true, hucre: (s) => MAL_KABUL_TURU[s.tur] },
   { anahtar: 'siparis', baslik: 'Sipariş', mono: true, hucre: (s) => s.siparisNo },
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', kes: true, hucre: (s) => s.tedarikciAdi },
   { anahtar: 'fason', baslik: 'Fasondan dönüş', kes: true, hucre: (s) => (s.fasonGidenAd ? `Giden ${s.fasonGidenAd}` : null) },
@@ -70,7 +70,7 @@ const SUTUNLAR: Sutun<MalKabulSatirOzeti>[] = [
 export function MalKabulYapilanlar() {
   const liste = useListeDurumu({
     suzgecler: { metin: '', tur: '' as '' | (typeof MAL_KABUL_TURLERI)[number], logoDurumu: '' as '' | (typeof LOGO_ESLESME_DURUMLARI)[number] },
-    suzgecDegerleri: { tur: MAL_KABUL_TURLERI, logoDurumu: LOGO_ESLESME_DURUMLARI }, siralamaAlanlari: ['zaman'], adres: true,
+    suzgecDegerleri: { tur: MAL_KABUL_TURLERI, logoDurumu: LOGO_ESLESME_DURUMLARI }, siralamaAlanlari: ['zaman', 'kisi', 'irsaliye', 'lot', 'tedarikciParti', 'gkk', 'belge', 'tur'], adres: true,
   });
   const [arama, setArama] = useState(liste.suzgecler.metin);
   useEffect(() => { const t = setTimeout(() => { if (arama !== liste.suzgecler.metin) liste.suzgecDegistir({ metin: arama }); }, 300); return () => clearTimeout(t); }, [arama]);

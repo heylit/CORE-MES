@@ -212,15 +212,15 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
-| `mudur` | Müdür | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
-| `genel_mudur` | Genel Müdür | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
-| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
-| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
+| `mudur` | Müdür | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
+| `genel_mudur` | Genel Müdür | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
-| `uretim_muduru` | Üretim Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
+| `uretim_muduru` | Üretim Müdürü | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
-| `kalite` | Kalite | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` |
+| `kalite` | Kalite | `sayfa.formlar` | `formlar.oku` `formlar.doldur` `formlar.onayla` `formlar.sablon-yaz` |
 | `cam` | CAM | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
 | `operator` | Operatör | `sayfa.formlar` | `formlar.oku` `formlar.doldur` |
@@ -907,6 +907,7 @@ Hiçbir role verilmez; yalnız bayraklı yönetici yapar:
 - Mesaj kurulumu: `mesaj.yonet`
 - Güvenlik Merkezi sayfası, okuma ve yönetme: `sayfa.guvenlik` `guvenlik.oku` `guvenlik.yonet` (kullanıcı onayı 2026-10-14)
 - ortak cihaz kaydı ve iptali: `oturum.ortak-cihaz` (kart #739, karar 738 a)
+- form bölümü ve numara öneki, yayımlanmış formu okuyanları genişletme, Ortak Dosyalar'a ekleme: `formlar.ayar-yaz` (4886)
 - Baştan kurda başlamış işin kalan kısmını da dizme: `plan.baslamis-diz` (3600)
 - malzeme onay akışını açıp kapatma (işlem değildir; müdür ve planlama öteki tanım ve ayarları `malzemeler.tanim-yaz` ile yazar)
 

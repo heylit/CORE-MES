@@ -474,7 +474,7 @@ async function acikSiparisGelisleri(db: Db, malzemeler: NonNullable<DurumCevabi[
 }
 
 // Çerçeve kaydı metin olarak da yazabilir (yerel depo değeri); metin biçimli değer JSON olarak okunur.
-const kayitDegeri = (k: { bicim: string; deger?: unknown } | null): unknown => {
+export const kayitDegeri = (k: { bicim: string; deger?: unknown } | null): unknown => {
   if (k === null || k.deger === undefined) return null;
   if (k.bicim !== 'metin' || typeof k.deger !== 'string') return k.deger;
   try { return JSON.parse(k.deger) as unknown; } catch { return null; }

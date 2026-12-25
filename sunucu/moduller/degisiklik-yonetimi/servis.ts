@@ -1413,7 +1413,7 @@ export async function raporlar(db: Db, q: RaporSorgusu): Promise<RaporCevabi> {
 
 export function olaylar(db: Db, q: OlaylarSorgusu): Promise<OlayListeCevabi> {
   const suzgec = { ilgili: q.ilgili, tur: q.tur, ara: q.ara };
-  return sayfaliListe(q, { say: () => s.olaySay(db, suzgec), satirlar: (dilim) => s.olayListesi(db, suzgec, dilim) });
+  return sayfaliListe(q, { say: () => s.olaySay(db, suzgec), satirlar: (dilim) => s.olayListesi(db, suzgec, q, dilim) });
 }
 
 /* ---------------- ECO kapısı (3908, dilim 2) ---------------- */

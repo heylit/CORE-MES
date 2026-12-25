@@ -46,57 +46,25 @@ test('Üretim ortak şeridi: tema düğmesi saatle aynı satır, tablette saat b
   if (en < 1024) expect(saat?.width ?? 0).toBeLessThanOrEqual(140);
 });
 
-test('Hazırlık sütun düğmesindeki gizli sayısı okunur boyutta', async ({ page, ac }) => {
-  await ac('/arkon/hazirlik');
-  await expect(page.locator('.tc-ay2-takip-sutunlar > summary')).toBeVisible({ timeout: 20_000 });
-  const ozet = page.locator('.tc-ay2-takip-sutunlar > summary small');
-  test.skip(await ozet.count() === 0, 'gizli sütun yok');
-  const px = await ozet.first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
-  expect(px).toBeGreaterThanOrEqual(12);
-});
-
-// 3962 (Arayüz 3962-1 notu): uzun sütun seçicisi açılınca görünür alana kaydırılır; alt kenarı ekranın içinde kalır.
-test('Hazırlık sütun seçicisi açılınca tamamı görünür', async ({ page, ac }) => {
-  await ac('/arkon/hazirlik');
-  const ozet = page.locator('.tc-ay2-takip-sutunlar > summary');
-  await expect(ozet).toBeVisible({ timeout: 20_000 });
-  await ozet.click();
-  const secici = page.locator('.tc-ay2-takip-sutunlar > fieldset');
-  await expect(secici).toBeVisible();
-  await expect.poll(async () => {
-    const k = await secici.boundingBox();
-    const alt = await page.evaluate(() => {
-      const c = document.querySelector('.tc-kabuk-alt');
-      const r = c?.getBoundingClientRect();
-      return r && r.height > 0 && r.top > 0 ? r.top : window.innerHeight;
-    });
-    return k ? Math.round(k.y + k.height - alt) : 999;
-  }).toBeLessThanOrEqual(1);
-});
-
-// 4007: 360 px ve %130 yazı (277 px CSS genişliği) Hazırlık içeriği yana taşmaz. Belge değil kabuğun kendi kaydıran içeriği ölçülür.
-test('Hazırlık 277 px (360 ve %130 yazı) içerik yatay taşmaz', async ({ page, ac }) => {
-  test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
-  await page.setViewportSize({ width: 277, height: 780 });
-  await ac('/arkon/hazirlik');
-  await expect(page.locator('.tc-ay2-takip-sutunlar > summary')).toBeVisible({ timeout: 20_000 });
-  const icerik = page.locator('.tc-kabuk-icerik');
-  await expect.poll(() => icerik.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-  // Sütunlar düğmesi araç satırında tam görünür (sola taşıp kesilmez).
-  const k = await page.locator('.tc-ay2-takip-sutunlar > summary').boundingBox();
-  expect(k && k.x >= 0).toBe(true);
-});
-
-// 4007 (Arayüz 4007-1 notu): 360 px ve büyük yazıda (tasarım değişkenleri x1,3) araç satırı alta sarar; Sütunlar düğmesi sola taşıp kesilmez.
-test('Hazırlık 360 px büyük yazıda Sütunlar düğmesi tam görünür', async ({ page, ac }) => {
-  test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
-  await page.setViewportSize({ width: 360, height: 780 });
-  await ac('/arkon/hazirlik');
-  const ozet = page.locator('.tc-ay2-takip-sutunlar > summary');
-  await expect(ozet).toBeVisible({ timeout: 20_000 });
-  await page.addStyleTag({ content: YAZI_130 });
-  const icerik = page.locator('.tc-kabuk-icerik');
-  await expect.poll(() => icerik.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-  const k = await ozet.boundingBox();
-  expect(k && k.x >= 0 && k.x + k.width <= 360).toBe(true);
-});
+// 4007, 4714: iş paketinin sayfası telefonda ve büyük yazıda yana taşmaz; Üretim tablosu düğmesi tam görünür. Belge değil kabuğun kendi
+// kaydıran içeriği ölçülür. Paket tarayıcıda uydurulur (sentetik).
+const PAKET = {
+  id: 'ornek-olcek-1', no: 'ORN-UE-0701', opType: 'cnc', st: {}, partNo: 'ORN-P', part: 'ORN-Uzun parça adı örneği', rev: 'A', op: 'Op 10 · Torna', machine: '',
+  target: 10, cycle: 30, due: '2026-11-27', priority: 'normal', material: '', note: '', files: [], primary: null, plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
+  status: 'draft', version: 0, dirty: true, createdAt: 1, updatedAt: 2, by: 'Ekran',
+};
+for (const [ad, genislik, buyukYazi] of [['277 px (360 ve %130 yazı)', 277, false], ['360 px büyük yazı', 360, true]] as const) {
+  test(`İş paketi ${ad}: içerik yatay taşmaz, Üretim tablosu düğmesi tam görünür`, async ({ page, ac }) => {
+    test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
+    await page.setViewportSize({ width: genislik, height: 780 });
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }] } }));
+    await page.route('**/api/arkon/belgeler/pkgs/*/yaz', (r) => r.fulfill({ json: { sonuc: 'yazildi', surum: 2 } }));
+    await ac(`/arkon/hazirlik/${PAKET.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: /ORN-UE-0701/ })).toBeVisible({ timeout: 20_000 });
+    if (buyukYazi) await page.addStyleTag({ content: YAZI_130 });
+    const icerik = page.locator('.tc-kabuk-icerik');
+    await expect.poll(() => icerik.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    const k = await page.getByRole('button', { name: 'Üretim tablosu' }).boundingBox();
+    expect(k && k.x >= 0 && k.x + k.width <= genislik).toBe(true);
+  });
+}

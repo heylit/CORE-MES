@@ -76,7 +76,7 @@ export function Ilerleme({ emir, ilerleme }: { emir: { id: number; malzemeNo?: n
       {ilerleme && (
         <>
           <p className="tc-emir-not">Rota yüzdesi {ILERLEME_ESASI_METNI[ilerleme.esas]}; adım yüzdesi sağlam adedin adımın hedef adedine oranıdır.</p>
-          <Tablo etiket="Adım ilerlemesi" sutunlar={ADIM_SUTUNLARI} satirlar={ilerleme.adimlar} satirAnahtari={(a) => a.opNo} bosMesaj="Adım yok" />
+          <Tablo etiket="Adım ilerlemesi" sabitSira sutunlar={ADIM_SUTUNLARI} satirlar={ilerleme.adimlar} satirAnahtari={(a) => a.opNo} bosMesaj="Adım yok" />
         </>
       )}
       {recete && recete.bilesenler.length > 0 && (

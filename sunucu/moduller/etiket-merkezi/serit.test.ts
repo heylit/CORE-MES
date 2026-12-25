@@ -112,11 +112,11 @@ describe('şerit: ters başlık ve düşen satır', () => {
 });
 
 describe('4602: 100x100 kare düzeni', () => {
-  test('her türün ilk (varsayılan) şablonu 100x100; refakat kartı 100x150 ve yazıcı denemesi kalır', () => {
+  test('her türün ilk (varsayılan) şablonu 100x100; refakat kartı 100x150 kalır', () => {
     const turler = [...new Set(HAZIR_SABLONLAR.map((s) => s.tur))];
     for (const t of turler) {
       const ilk = HAZIR_SABLONLAR.find((s) => s.tur === t)!;
-      if (t === 'refakat' || t === 'deneme') assert.notEqual(ilk.yukseklik, 100, t);
+      if (t === 'refakat') assert.notEqual(ilk.yukseklik, 100, t);
       else assert.deepEqual([ilk.genislik, ilk.yukseklik], [100, 100], t);
     }
   });

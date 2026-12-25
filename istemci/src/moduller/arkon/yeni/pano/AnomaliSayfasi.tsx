@@ -128,7 +128,7 @@ function Bugun({ sekme }: { sekme: ReactNode }) {
           </small>
         )}
         <span className="tc-ay3-bosluk" />
-        <Dugme simge="layers" onClick={() => git('hazirlik')}>Üretim Terminali Hazırlık</Dugme>
+        <Dugme simge="grid" onClick={() => git('hazirlik')}>Üretim tablosu</Dugme>
         {bagli && !yasak && <Dugme simge="rotate" onClick={() => { void sor(); }} disabled={mesgul}>Yenile</Dugme>}
       </div>
       {!bagli ? <p className="tc-ay3-not">Üretim anomalisi yalnız CORE&apos;a bağlıyken hesaplanır.</p>

@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 4102-1: Form bölümleri ayarı ve Yeni şablon formu. İpucu olan alanın kutusu yanındaki kutularla aynı hizada durur
+// 4102-1: Form bölümleri ayarı ve yeni form ekranı. İpucu olan alanın kutusu yanındaki kutularla aynı hizada durur
 // (Arayüz bakışı: ipucu kutuyu yukarı itiyordu). Uçlar sahte cevapla gelir: ekran testi veriyi değiştirmez.
 
 const BOLUMLER = { kategoriler: [
@@ -51,18 +51,15 @@ test('Form bölümleri: ipucu olan Kod ve Ad kutuları ile Kaydet düğmesi ayn�
   await ayniHizada([yeni.getByRole('textbox', { name: /Kod/ }), yeni.getByRole('textbox', { name: /Ad/ }), yeni.getByRole('button', { name: 'Bölüm ekle' })]);
 });
 
-test('Yeni form: Bölüm, Başlangıç, Form adı ve ipucu olan Doküman no aynı hizada', async ({ page, ac }) => {
+test('Yeni form: ad, bölüm ve başlangıç aynı hizada; ayar sekmesi Formlar sayfasına götürür', async ({ page, ac }) => {
   await sahteUclar(page);
   await ayarEkrani(page, ac, 'Şirket formları');
-  await page.getByRole('button', { name: 'Yeni form' }).click();
-  await page.getByRole('combobox', { name: /Bölüm/ }).selectOption('1');
-  await expect(page.getByText('Boş bırakılırsa ORN.KAL.FR.003 verilir.')).toBeVisible();
-  await expect(page.getByRole('combobox', { name: /Başlangıç/ }).locator('option', { hasText: 'Temel: Tutanak' })).toHaveCount(1);
-  // Seçenek metni kısa (dar ekranda kapalı seçim kırpılmaz); ailenin açıklaması seçimin altında görünür.
-  await page.getByRole('combobox', { name: /Başlangıç/ }).selectOption('temel:tutanak');
-  await expect(page.getByText('Olay, tespit ve imzalar')).toBeVisible();
-  await ayniHizada([
-    page.getByRole('combobox', { name: /Bölüm/ }), page.getByRole('combobox', { name: /Başlangıç/ }), page.getByRole('textbox', { name: /Form adı/ }),
-    page.getByRole('textbox', { name: /Doküman no/ }), page.getByRole('button', { name: 'Taslak aç' }),
-  ]);
+  await page.getByRole('button', { name: 'Formlar sayfasını aç' }).click();
+  await expect(page).toHaveURL(/\/formlar$/);
+  await ac('/formlar/yeni?bolum=1');
+  await expect(page.getByRole('combobox', { name: /Başlangıç/ }).locator('option', { hasText: 'Örnek: Tutanak' })).toHaveCount(1);
+  await ayniHizada([page.getByRole('textbox', { name: /Form adı/ }), page.getByRole('combobox', { name: /Bölüm/ }), page.getByRole('combobox', { name: /Başlangıç/ })]);
+  await page.getByText('Form ayarları', { exact: true }).click();
+  await expect(page.getByText('Boş kalırsa ORN.KAL.FR.003 verilir.')).toBeVisible();
+  await ayniHizada([page.getByRole('textbox', { name: /Doküman no/ }), page.getByRole('combobox', { name: 'Sayfa' }), page.getByRole('combobox', { name: /Gizlilik/ })]);
 });

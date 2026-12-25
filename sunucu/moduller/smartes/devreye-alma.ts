@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
-import { sayfaliListe } from '#cekirdek/liste.ts';
+import { bellekteSirala, sayfaliListe } from '#cekirdek/liste.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
-  DevreyeAdimi, DevreyeKayitlariCevabi, DevreyeListeCevabi, DevreyeOnizlemesi, DevreyeSayimCevabi, DevreyeSecimi,
+  DevreyeAdimi, DevreyeKayitlariCevabi, DevreyeListeCevabi, DevreyeListeSorgusu, DevreyeOnizlemesi, DevreyeSayimCevabi, DevreyeSecimi,
   DevreyeGeriAlGovdesi, DevreyeGeriAlmaOnizlemesi, devreyeYazGovdesi,
 } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import type { z } from 'zod';
@@ -51,11 +51,13 @@ async function yoneticiDenetle(db: Db, k: Kullanici): Promise<void> {
   if (!(await kisininRolleri(db, k.id)).some((r) => r.yonetici)) throw yetkiYok(DEVREYE_YALNIZ_YONETICI);
 }
 
-export async function devreyeListesi(db: Db, k: Kullanici, g: { sayfa: number; sayfaBoyu?: number | undefined; ara?: string | undefined }): Promise<DevreyeListeCevabi> {
+export async function devreyeListesi(db: Db, k: Kullanici, g: { sayfa: number; sayfaBoyu?: number | undefined; ara?: string | undefined } & Pick<DevreyeListeSorgusu, 'sirala' | 'yon'>): Promise<DevreyeListeCevabi> {
   await yoneticiDenetle(db, k);
   const ara = g.ara === undefined || g.ara === '' ? null : g.ara.toLocaleUpperCase('tr');
   const emirler = (await devreyeEmirleri(db)).filter((e) => ara === null || [e.emir.no, e.emir.smartesNo ?? ''].some((x) => x.toLocaleUpperCase('tr').includes(ara)));
-  const satirlar = await esitlenecekler(db, emirler);
+  const satirlar = bellekteSirala(await esitlenecekler(db, emirler), g, {
+    emir: (x) => x.emirNo, smartes: (x) => x.smartesNo, fark: (x) => x.fark, gecmis: (x) => x.gecmis, durum: (x) => (x.onayBekliyor ? 2 : x.engel !== null ? 3 : x.kalan ? 1 : 0),
+  });
   const c = await sayfaliListe(g, { say: async () => satirlar.length, satirlar: async (d) => satirlar.slice(d.atla, d.atla + d.sinir) });
   const urunler = await malzemeOzetleri(db, c.satirlar.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])));
   return { ...c, satirlar: c.satirlar.map(({ malzemeNo, ...x }) => ({ ...x, urunKod: urunler.get(malzemeNo ?? 0)?.kod ?? null, urunAd: urunler.get(malzemeNo ?? 0)?.ad ?? null })) };

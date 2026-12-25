@@ -134,7 +134,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac, hazirlanacak = BOS_KU
       <IkiGorunum
         masa={(
           <Tablo
-            etiket="Envanter" kip="kaydir" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
+            etiket="Envanter" kip="kaydir" sutunlar={sutunlar} satirlar={gorunen} butunSatirlar={liste} satirAnahtari={(s) => s.anahtar}
             satirSec={satirSec} sayfalama={sayfalama}
             grup={{ yol: (s) => [s.raf], baslik: (y) => y[0] ?? '' }}
             bosMesaj={suzgec === 'kartli' ? 'Kartı olan takım yok. "Tümü" ile kütüphanenin bütün kalemleri görünür.' : 'Bu süzgeçte kalem yok.'}

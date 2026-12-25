@@ -1,10 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, dogrulama, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
+import { bulunamadi, dogrulama, onayGerekli, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import {
-  COZUNURLUKLER, DOSYA_UZANTILARI, EN_COK_ADET, SABLON_TURU_ADLARI, YAZICI_DILLERI, YAZICI_DILI_ADLARI, type BasCevabi, type BasGovdesi, type BaskilarCevabi, type AtlaCevabi, type AtlaGovdesi, type CikmadiCevabi, type CikmadiGovdesi, type BekleyenlerCevabi, type CiktiCevabi, type EtiketlerCevabi, type CiktiSecenekleri, type DogrudanBaski, type IndirCevabi, type YazdirCevabi, type YazdirGovdesi,
+  AZ_ONCE_DAKIKA, COZUNURLUKLER, DOSYA_UZANTILARI, EN_COK_ADET, SABLON_TURU_ADLARI, YAZICI_DILLERI, YAZICI_DILI_ADLARI, type AzOnceAyrintisi, type BasCevabi, type BasGovdesi, type Basilmayan, type BaskilarCevabi, type AtlaCevabi, type AtlaGovdesi, type CikmadiCevabi, type CikmadiGovdesi, type BekleyenlerCevabi, type CiktiCevabi, type EtiketlerCevabi, type CiktiSecenekleri, type DogrudanBaski, type IndirCevabi, type YazdirCevabi, type YazdirGovdesi,
   type KayitCiktiCevabi, type KayitSecimi, type KayitTuru, type RaflarCevabi,
   type OnizlemeOgesi, type OzelOlcu, type OzelOlcuBilgisi, type Sablon, type SablonListesiOgesi, type SablonlarCevabi, type Yazici, type YaziciAcGovdesi, type YaziciGuncelleGovdesi, type YazicilarCevabi,
 } from '#paylasilan/sozlesme/etiket-merkezi.ts';
@@ -14,17 +15,17 @@ import { bolumAdlari, gozler, raflar } from '../atolye/disari.ts';
 import { malzemeOzellikleri, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
-import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeKartlari, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
+import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeKartiEngelleri, malzemeKartlari, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
 import { koliKalemleri } from '../sevkiyat/disari.ts';
 import { emirNolari, hataliKaydi, hataliKayitlari, refakatKarti, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { yaziciAgiOku } from './ag.ts';
 import { tcpGonder, type Gonderici } from './gonderici.ts';
 import {
-  BEKLEYEN_GUN, cikmadiIsaretlenebilir, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti, malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri,
+  BEKLEYEN_GUN, basimIzi, basimSayilirMi, cikmadiIsaretlenebilir, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti, malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri,
 } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
-  atlamaEkle, baskiEkle, dusumBaskisiOku, dusumEkle, varsayilanSablonEkle, varsayilanSablonlariOku, etiketTurleriOku, sablonOlculeriOku, sablonOlcusuEkle, sonAtlamalar, sonBaskilar, sonBasimlar, yaziciEkle, yaziciGuncelle, yaziciOku, yaziciVarMi, yazicilariOku, type YaziciYazimi,
+  atlamaEkle, azOnceBasilanlar, basimZamanlari, baskiEkle, dusumBaskisiOku, dusumEkle, varsayilanSablonEkle, varsayilanSablonlariOku, etiketTurleriOku, sablonOlculeriOku, sablonOlcusuEkle, sonAtlamalar, sonBaskilar, sonBasimlar, yaziciEkle, yaziciGuncelle, yaziciOku, yaziciVarMi, yazicilariOku, type YaziciYazimi,
 } from './sorgular.ts';
 import { KOMUT_URETICILERI, pplbDenemesi, zplDenemesi } from './yazici-dili.ts';
 
@@ -174,12 +175,18 @@ export async function ornekCikti(db: Db, anahtar: string, istenen: CiktiSecenekl
 }
 
 // Mal kabul seçiminde `id` basılan lotun parti kimliğidir; deftere de o yazılır.
-type KayitDegeri = { id: number; baslik: string; degerler: AlanDegerleri };
+// esik: kaydın etiketini değiştiren son olay (hatalı parçada karar); basım sayısı oradan başlar. iptal: kayıt okunur (geçmişte numarası
+// yazar) ama etiketi basılmaz.
+type KayitDegeri = { id: number; baslik: string; degerler: AlanDegerleri; esik?: string | null; iptal?: boolean };
 
 // Kayıt değerleri sahibi modülün disari.ts'inden okunur; istenen sırada döner, hiç etiket vermeyen kimlik `eksikler`e düşer.
 async function kayitDegerleri(db: Db, k: KayitSecimi, anahtar: string): Promise<{ bulunan: KayitDegeri[]; eksikler: number[] }> {
-  const bulunanlar = await kaynaktanOku(db, k, anahtar);
-  const bulunan = k.idler.flatMap((id) => bulunanlar.get(id) ?? []);
+  const bulunanlar = new Map([...await kaynaktanOku(db, k, anahtar)].map(([id, d]) => [id, d.filter((x) => x.iptal !== true)]));
+  const basimlar = basimSayilirMi(k.tur) ? await basimZamanlari(db, defterTuru(k.tur), [...bulunanlar.keys()]) : new Map<number, string[]>();
+  const basim = new Date();
+  const bulunan = k.idler.flatMap((id) => bulunanlar.get(id) ?? []).map((d) => ({
+    ...d, degerler: { ...d.degerler, basimIzi: basimIzi(k.tur, basimlar.get(d.id) ?? [], d.esik ?? null, basim) },
+  }));
   return { bulunan, eksikler: k.idler.filter((id) => (bulunanlar.get(id) ?? []).length === 0) };
 }
 
@@ -223,9 +230,9 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string): Promise<Ma
     }));
   }
   if (k.tur === 'teslim') {
-    // 4404: olmayan teslim basılmaz (eksik); deftere teslimin kimliği yazılır, başlık teslim no.
+    // 4404: olmayan ve (4871) iptal edilen teslim basılmaz (eksik); deftere teslimin kimliği yazılır, başlık teslim no.
     const basim = new Date();
-    return tekli(new Map((await teslimEtiketleri(db, k.idler)).map((t) => [t.id, { id: t.id, baslik: t.no, degerler: teslimDegerleri(t, basim) }])));
+    return tekli(new Map((await teslimEtiketleri(db, k.idler)).map((t) => [t.id, { id: t.id, baslik: t.no, iptal: t.durum === 'iptal', degerler: teslimDegerleri(t, basim) }])));
   }
   if (k.tur === 'malzeme-karti') {
     // 4706: numarasız, iptal ve başka lota birleşmiş kart basılmaz (eksik). Deftere lotun kart kimliği yazılır, başlık lot no.
@@ -267,7 +274,7 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string): Promise<Ma
     // Başlık parçanın emri ve işlemidir; deftere hatalı kaydın kimliği yazılır.
     for (const id of k.idler) {
       const h = await hataliKaydi(db, id);
-      if (h) sonuc.set(id, [{ id, baslik: `${h.uretimEmri.emirNo} OP ${h.isEmri.opNo}`, degerler: hataliParcaDegerleri(h, new Date(), await emirLotAkisinda(db, h.uretimEmri.id)) }]);
+      if (h) sonuc.set(id, [{ id, baslik: `${h.uretimEmri.emirNo} OP ${h.isEmri.opNo}`, degerler: hataliParcaDegerleri(h, new Date(), await emirLotAkisinda(db, h.uretimEmri.id)), esik: h.kararZamani }]);
     }
     return sonuc;
   }
@@ -409,9 +416,51 @@ export function yaziciDuzenle(db: Db, kullanici: Kullanici, id: number, g: Yazic
   }));
 }
 
+// 4871: aynı kaydı aynı anda iki kişi basarsa ikinci, birincinin yazıcı cevabını bekler ve onu defterde görür. Kimlikler sırayla
+// kilitlenir ki çakışan iki toplu basım birbirini kilitlemesin.
+async function basimKilidi(db: Db, tur: string, idler: readonly number[]): Promise<void> {
+  for (const id of [...new Set(idler)].sort((a, b) => a - b)) await islemKilidiAl(db, `etiket-basim:${tur}`, id);
+}
+async function basimaBasla(db: Db, kullanici: Kullanici, kayit: KayitSecimi | undefined): Promise<void> {
+  darBasmaDenetle(kullanici, kayit?.tur ?? null);
+  // Mal kabul seçiminde kilit belgenindir (kimlik belge no'dur); lotları okunduktan sonra ayrıca kilitlenir (azOnceDenetle).
+  if (kayit) await basimKilidi(db, kayit.tur === 'mal-kabul' ? kayit.tur : defterTuru(kayit.tur), kayit.idler);
+}
+// Kaydın etiketini değiştiren son olay (hatalı parçada karar, kalite durumunda durum değişimi); az önceki basımdan eskisi gerekmez.
+async function degisimAnlari(db: Db, tur: string, idler: readonly number[]): Promise<ReadonlyMap<number, string | null>> {
+  if (tur === 'hatali-parca') return new Map([...await kaynaktanOku(db, { tur, idler: [...idler] }, '')].map(([id, d]) => [id, d[0]?.esik ?? null]));
+  if (tur === 'kalite-durum') return new Map((await etiketKaliteDegisimleri(db, new Date(Date.now() - (AZ_ONCE_DAKIKA + 1) * 60_000).toISOString())).map((d) => [d.bakiyeId, d.degisim]));
+  return new Map();
+}
+// Soran istekte az önce basılmış kayıt varsa hiçbiri basılmaz; kişi "yine de bas" ya da "bunları atla" der.
+async function azOnceDenetle(db: Db, g: Pick<BasGovdesi, 'kayit' | 'azOnceSor'>, kayit: { tur: string; idler: number[] } | null, basliklar: readonly { id: number; baslik: string }[]): Promise<void> {
+  if (kayit === null) return;
+  if (g.kayit?.tur === 'mal-kabul') await basimKilidi(db, kayit.tur, kayit.idler);
+  if (g.azOnceSor !== true) return;
+  let basilan = await azOnceBasilanlar(db, kayit.tur, kayit.idler, AZ_ONCE_DAKIKA);
+  if (basilan.length > 0) {
+    // Değişiklikten önceki basım başka etikettir: sorulup atlanırsa parçada eski karar kalır.
+    const degisim = await degisimAnlari(db, kayit.tur, basilan.map((b) => b.id));
+    basilan = basilan.filter((b) => { const an = degisim.get(b.id) ?? null; return an === null || Date.parse(b.zaman) >= Date.parse(an); });
+  }
+  if (basilan.length === 0) return;
+  const kisiler = await kisiAdlari(db, [...new Set(basilan.map((b) => b.kisiId))]);
+  const adlar = new Map(basliklar.map((b) => [b.id, b.baslik]));
+  const azOnce = basilan.map((b) => ({ id: b.id, baslik: adlar.get(b.id) ?? String(b.id), zaman: b.zaman, kisi: kisiler.get(b.kisiId) ?? null, yazici: b.yazici }));
+  throw onayGerekli(`${azOnce.length === 1 ? `${azOnce[0]!.baslik} etiketi` : `${String(azOnce.length)} etiket`} son ${String(AZ_ONCE_DAKIKA)} dakikada basıldı. Yine de basılsın mı?`, { azOnce } satisfies AzOnceAyrintisi);
+}
+// Seçilip basılmayan kayıt sessizce düşmez: numarası ve nedeni cevapta döner.
+async function basilmayanlar(db: Db, tur: KayitTuru | undefined, eksikler: readonly number[]): Promise<Basilmayan[]> {
+  if (eksikler.length === 0) return [];
+  const bilinen = tur === 'malzeme-karti' ? await malzemeKartiEngelleri(db, eksikler)
+    : tur === 'teslim' ? new Map((await teslimEtiketleri(db, eksikler)).map((t) => [t.id, { no: t.no, neden: 'iptal edildi' }]))
+    : new Map<number, { no: string; neden: string }>();
+  return eksikler.map((id) => { const b = bilinen.get(id); return { id, baslik: b?.no ?? null, neden: b?.neden ?? 'bulunamadı' }; });
+}
+
 // Gönderim sonucu her durumda deftere yazılır; ulaşılamayan yazıcı hata değil "hata" sonuçlu kayıttır (ileti adres taşımaz).
 export async function bas(db: Db, kullanici: Kullanici, anahtar: string, g: BasGovdesi, gonder: Gonderici = tcpGonder): Promise<BasCevabi> {
-  darBasmaDenetle(kullanici, g.kayit?.tur ?? null);
+  await basimaBasla(db, kullanici, g.kayit);
   const yazici = await yaziciOku(db, g.yaziciId);
   if (!yazici) throw bulunamadi(YAZICI_YOK);
   const sablon = sablonBul(anahtar);
@@ -419,6 +468,8 @@ export async function bas(db: Db, kullanici: Kullanici, anahtar: string, g: BasG
   const engel = baskiEngeli(yazici, dogrudanBaskiDurumu(await sistemAyariOku(db, 'etiket-merkezi.dogrudan-baski'), ag), ag, sablon.tur, g.kayit?.tur ?? null);
   if (engel !== null) throw dogrulama(engel);
   const hazir = await baskiCiktisi(db, anahtar, yazici, g);
+  const kayit = basilanKayitlar(g, hazir);
+  await azOnceDenetle(db, g, kayit, hazir.kayitlar ?? []);
   let hata: string | null = null;
   try {
     await gonder(yazici.adres ?? '', hazir.komut);
@@ -426,31 +477,33 @@ export async function bas(db: Db, kullanici: Kullanici, anahtar: string, g: BasG
     hata = 'Yazıcıya ulaşılamadı (kapalı, ağda değil ya da 9100 kapısı kapalı).';
   }
   const baskiId = await baskiEkle(db, {
-    yaziciId: yazici.id, sablonAnahtar: anahtar, adet: g.adet, kisiId: kullanici.id, sonuc: hata === null ? 'gonderildi' : 'hata', hata, kayit: basilanKayitlar(g, hazir),
+    yaziciId: yazici.id, sablonAnahtar: anahtar, adet: g.adet, kisiId: kullanici.id, sonuc: hata === null ? 'gonderildi' : 'hata', hata, kayit,
   });
-  return { baskiId, sonuc: hata === null ? 'gonderildi' : 'hata', ileti: hata };
+  return { baskiId, sonuc: hata === null ? 'gonderildi' : 'hata', ileti: hata, etiketSayisi: (hazir.kayitlar?.length ?? 1) * g.adet, basilmayanlar: await basilmayanlar(db, g.kayit?.tur, hazir.eksikler ?? []) };
 }
 
 // İndirilen dosyanın yazıcıya gönderildiği bilinmez; defter kimin hangi etiketi indirdiğini tutar.
 export async function indir(db: Db, kullanici: Kullanici, anahtar: string, g: BasGovdesi): Promise<IndirCevabi> {
-  darBasmaDenetle(kullanici, g.kayit?.tur ?? null);
+  await basimaBasla(db, kullanici, g.kayit);
   const yazici = await yaziciOku(db, g.yaziciId);
   if (!yazici) throw bulunamadi(YAZICI_YOK);
   const sablon = sablonBul(anahtar);
   const engel = indirmeEngeli(yazici, sablon.tur, g.kayit?.tur ?? null);
   if (engel !== null) throw dogrulama(engel);
   const hazir = await baskiCiktisi(db, anahtar, yazici, g);
+  const kayit = basilanKayitlar(g, hazir);
+  await azOnceDenetle(db, g, kayit, hazir.kayitlar ?? []);
   const baskiId = await baskiEkle(db, {
-    yaziciId: yazici.id, sablonAnahtar: anahtar, adet: g.adet, kisiId: kullanici.id, sonuc: 'indirildi', hata: null, kayit: basilanKayitlar(g, hazir),
+    yaziciId: yazici.id, sablonAnahtar: anahtar, adet: g.adet, kisiId: kullanici.id, sonuc: 'indirildi', hata: null, kayit,
   });
-  return { baskiId, dosyaAdi: hazir.dosyaAdi, komut: hazir.komut };
+  return { baskiId, dosyaAdi: hazir.dosyaAdi, komut: hazir.komut, etiketSayisi: (hazir.kayitlar?.length ?? 1) * g.adet, basilmayanlar: await basilmayanlar(db, g.kayit?.tur, hazir.eksikler ?? []) };
 }
 
 // Kart 2904: tarayıcıdan vektörel yazdırma. Sunucu yazıcıya bağlanmaz; her etiketin yerleşimini (önizlemeyle aynı öğeler) verir, istemci
 // gerçek mm ölçüsünde sayfa olarak basar. Kurallar indirmeyle aynıdır (EM-11, EM-12); tarayıcı Türkçe harfi bastığından sadeleştirilmez.
 // Yazdırmanın yapıldığı bilinmez; defter kimin hangi etiketi yazdırmaya açtığını tutar.
 export async function yazdir(db: Db, kullanici: Kullanici, anahtar: string, istenen: YazdirGovdesi): Promise<YazdirCevabi> {
-  darBasmaDenetle(kullanici, istenen.kayit?.tur ?? null);
+  await basimaBasla(db, kullanici, istenen.kayit);
   const sablon = sablonBul(anahtar);
   const g = await etkinSecenek(db, sablon, istenen);
   const uyum = kayitUyumHatasi(sablon.tur, g.kayit?.tur ?? null);
@@ -478,8 +531,10 @@ export async function yazdir(db: Db, kullanici: Kullanici, anahtar: string, iste
   const basilan = olcekli?.sablon ?? sablon;
   const sayfalar = degerler.map((d) => yerlesim(basilan, d, false, sablon));
   if (olcekli !== null) ozelOlcuBilgisiUret(sablon, olcekli, sayfalar, degerler[0] ?? {});
+  const kayit = basilanKayitlar(g, { kayitlar });
+  await azOnceDenetle(db, istenen, kayit, kayitlar ?? []);
   const baskiId = await baskiEkle(db, {
-    yaziciId: null, sablonAnahtar: anahtar, adet: g.adet, kisiId: kullanici.id, sonuc: 'yazdirildi', hata: null, kayit: basilanKayitlar(g, { kayitlar }),
+    yaziciId: null, sablonAnahtar: anahtar, adet: g.adet, kisiId: kullanici.id, sonuc: 'yazdirildi', hata: null, kayit,
   });
   return {
     baskiId,
@@ -489,11 +544,12 @@ export async function yazdir(db: Db, kullanici: Kullanici, anahtar: string, iste
     sayfalar,
     kayitlar,
     eksikler,
+    basilmayanlar: await basilmayanlar(db, g.kayit?.tur, eksikler),
   };
 }
 
 // Yazıcı kendi dili, çözünürlüğü ve harf ayarıyla basar.
-function baskiCiktisi(db: Db, anahtar: string, yazici: Yazici, g: BasGovdesi): Promise<CiktiCevabi & { kayitlar: KayitCiktiCevabi['kayitlar'] | null }> {
+function baskiCiktisi(db: Db, anahtar: string, yazici: Yazici, g: BasGovdesi): Promise<CiktiCevabi & { kayitlar: KayitCiktiCevabi['kayitlar'] | null; eksikler?: number[] }> {
   const secenek = { dil: yazici.dil, dpi: yazici.dpi === 300 ? 300 : 203, adet: g.adet, sade: yazici.sade, ...(g.olcu ? { olcu: g.olcu } : {}) } as const;
   return g.kayit ? kayitCiktisi(db, anahtar, g.kayit, secenek) : ornekCikti(db, anahtar, secenek).then((c) => ({ ...c, kayitlar: null }));
 }

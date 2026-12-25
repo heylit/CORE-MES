@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
 export const DENETIM_YONTEMLERI = ['POST', 'PUT', 'DELETE', 'GET'] as const;
@@ -7,7 +7,7 @@ export const DENETIM_YONTEMLERI = ['POST', 'PUT', 'DELETE', 'GET'] as const;
 // Tarih aralığı iki ucu dahil gündür. `yol` yolun içinde geçen parçayla arar; seçim kutusundaki komut yöntem ve tam yol
 // kalıbıyla (`yolTam=true`) gelir (ör. POST /kisiler/:id/duzenle). Tanınmayan parametre 400 olur, sessizce atılmaz.
 export const kayitListesiSorgusu = z.object({
-  ...sayfaSorguAlanlari,
+  ...listeSorguAlanlari(['zaman']),
   kisi: z.coerce.number<number>().int().positive().max(2147483647).optional(),
   baslangic: tarihSemasi.optional(),
   bitis: tarihSemasi.optional(),
@@ -68,7 +68,7 @@ export const kayitSecimi = z.object({
 }).strict();
 
 export const degisiklikListesiSorgusu = z.object({
-  ...sayfaSorguAlanlari,
+  ...listeSorguAlanlari(['zaman']),
   kisi: z.coerce.number<number>().int().positive().max(2147483647).optional(),
   baslangic: tarihSemasi.optional(),
   bitis: tarihSemasi.optional(),

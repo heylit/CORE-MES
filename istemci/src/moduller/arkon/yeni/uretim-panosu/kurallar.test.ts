@@ -235,8 +235,8 @@ describe('yazılar', () => {
   });
   it('paket: gönderildikten sonra değişen "Terminalde" yazmaz', () => {
     const h = kur('emir')[0]!.hazirlik!;
-    expect([h, { ...h, uyariylaGitti: true }, { ...h, gonderilecek: 'degisti' as const, uyariylaGitti: true }, { ...h, gonderilecek: 'cizimsiz' as const }, { ...h, paket: null }, null].map(paketMetni))
-      .toEqual(['Terminalde', 'Uyarıyla gönderildi', 'Değişti, gönderilmedi', 'Değişti, gönderilmedi', null, null]);
+    expect([h, { ...h, uyariylaGitti: true }, { ...h, eksikleGitti: true, uyariylaGitti: true }, { ...h, gonderilecek: 'degisti' as const, eksikleGitti: true }, { ...h, gonderilecek: 'cizimsiz' as const }, { ...h, paket: null }, null].map(paketMetni))
+      .toEqual(['Terminalde', 'Uyarıyla gönderildi', 'Eksikle gönderildi', 'Değişti, gönderilmedi', 'Değişti, gönderilmedi', null, null]);
   });
   it('en yakın bakım: hiç yapılmamış plan önce gelir', () => {
     const y = ornekCevap();

@@ -33,6 +33,8 @@ export type SayfaKaynagi = readonly { yol: string; grup: string }[];
 // Sekmenin (bölümün) adresi maddesine düşer: yetkisi maddeninkidir.
 export const maddeyiBul = (menuler: MenuKaynagi, yol: string) =>
   menuler.flatMap((m) => m.gruplar.flatMap((g) => g.maddeler)).find((md) => md.yol === yol || md.bolumler?.some((b) => b.yol === yol));
+// Olayın yolu sayfanın bir görünümünü sorguyla açabilir (?bolum=...); sayfa ve yetki eşlemesi yalnız yolladır.
+const sorgusuz = (yol: string): string => yol.split('?')[0]!;
 // Yolu kapsayan en uzun sayfa kökü: '/stok/mal-kabul' Stok Merkezi'nindir.
 export const sayfasiniBul = <S extends { yol: string }>(sayfalar: readonly S[], yol: string): S | undefined =>
   sayfalar
@@ -57,7 +59,7 @@ export function hizliIsleriTopla(
       if (!(is.simge in SIMGELER)) throw new Error(`Olayın simgesi sette yok: ${String(is.simge)} (${is.anahtar}, ${dosya})`);
       const kayitsiz = [is.islem, ...(is.veya ?? [])].find((i) => !islemMi(i));
       if (kayitsiz !== undefined) throw new Error(`Olayın işlemi kayıtlı değil: ${String(kayitsiz)} (${is.anahtar}, ${dosya})`);
-      if (!sayfalar.some((s) => s.yol === is.yol) && maddeyiBul(menuler, is.yol) === undefined) {
+      if (!sayfalar.some((s) => s.yol === sorgusuz(is.yol)) && maddeyiBul(menuler, sorgusuz(is.yol)) === undefined) {
         throw new Error(`Olayın yolu bir sayfa ya da menü maddesi değil: ${is.yol} (${is.anahtar}, ${dosya})`);
       }
       const onceki = sahip.get(is.anahtar);
@@ -82,10 +84,11 @@ interface Gorunurluk {
 export function gorunenHizliIsler(isler: readonly HizliIs[], { sayfalar, menuler, islemler }: Gorunurluk): HizliIsGrubu[] {
   const gorunen = isler.filter((is) => {
     if (!maddeGorunurMu(is, islemler)) return false;
-    const sayfa = sayfasiniBul(sayfalar, is.yol);
+    const yol = sorgusuz(is.yol);
+    const sayfa = sayfasiniBul(sayfalar, yol);
     if (sayfa === undefined) return false;
-    if (is.yol === sayfa.yol) return true;
-    const madde = maddeyiBul(menuler, is.yol);
+    if (yol === sayfa.yol) return true;
+    const madde = maddeyiBul(menuler, yol);
     return madde !== undefined && maddeGorunurMu(madde, islemler);
   });
   const grupSirasi = (g: string): number => {
@@ -94,7 +97,7 @@ export function gorunenHizliIsler(isler: readonly HizliIs[], { sayfalar, menuler
   };
   const gruplar = new Map<string, HizliIs[]>();
   for (const is of gorunen) {
-    const grup = sayfasiniBul(sayfalar, is.yol)!.grup;
+    const grup = sayfasiniBul(sayfalar, sorgusuz(is.yol))!.grup;
     gruplar.set(grup, [...(gruplar.get(grup) ?? []), is]);
   }
   return [...gruplar.entries()]

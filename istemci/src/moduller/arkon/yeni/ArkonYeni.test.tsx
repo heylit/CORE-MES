@@ -42,11 +42,12 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     expect(screen.queryByText(YENI_EKRAN_ILETISI, { exact: false })).toBeNull();
   }, 20000);
 
-  it('yöneticide kök adres Hazırlık\'a gider (4487); Üretim ilk sekmesi Tablo\'yla açılır (4714), menü şeridini çizmez (553 1 a)', async () => {
+  it('yöneticide kök adres Üretim\'e gider; Üretim ilk sekmesi Tablo\'yla açılır (4714), menü şeridini çizmez (553 1 a)', async () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon');
-    expect((await bolum('Hazırlık')).getAttribute('data-sayfa')).toBe('hazirlik');
-    expect(adres()).toBe('/arkon/hazirlik');
+    expect((await bolum('Üretim')).getAttribute('data-sayfa')).toBe('uretim');
+    expect(adres()).toBe('/arkon/uretim');
+    expect(sorgu()).toBe('');
     cleanup();
     sunucuKur(YONETICI);
     arkonAc('/arkon/uretim');
@@ -67,9 +68,6 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon/uretim');
     await bolum('Üretim');
-    seritte(/^Hazırlık/);
-    expect((await bolum('Hazırlık')).getAttribute('data-sayfa')).toBe('hazirlik');
-    expect(adres()).toBe('/arkon/hazirlik');
     seritte(/^Raporlar/);
     const r = await bolum('Raporlar');
     expect(adres()).toBe('/arkon/raporlar');
@@ -191,10 +189,10 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     expect(document.querySelector('[data-sayfa]')).toBeNull();
   }, 20000);
 
-  it('önizleme Hazırlık bölümünün adıyla ve salt okunur açılır', async () => {
+  it('önizleme kendi adıyla ve salt okunur açılır', async () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon/onizle/IST-1');
-    const b = await bolum('Hazırlık');
+    const b = await bolum('Önizleme');
     expect(b.getAttribute('data-sayfa')).toBe('onizle');
     expect(await screen.findByText('Önizleme · kayıt yapılmaz', {}, { timeout: 10000 })).toBeTruthy();
   }, 20000);
@@ -202,10 +200,10 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
 
 // Rolün giriş sayfası Arkon rolündendir; operatöre ek verilen planlama işlemi açılan ekranı değiştirmez (soru 38/49 A).
 describe('Arkon giriş sayfası', () => {
-  it('hazırlık, planlama ve yönetici Hazırlık\'tan; amir, bakım, kalite Üretim\'den; operatör ve Üretim\'i görmeyen operatör ekranından girer (4487)', () => {
-    expect(arkonGirisSayfasi('admin', ['sayfa.arkon', 'arkon.yonetici'])).toBe('hazirlik');
-    expect(arkonGirisSayfasi('prep', ['sayfa.arkon', 'arkon.hazirlik'])).toBe('hazirlik');
-    expect(arkonGirisSayfasi('plan', ['sayfa.arkon', 'arkon.planlama'])).toBe('hazirlik');
+  it('operatör dışındaki roller Üretim\'den; operatör ve Üretim\'i görmeyen operatör ekranından girer (4487)', () => {
+    expect(arkonGirisSayfasi('admin', ['sayfa.arkon', 'arkon.yonetici'])).toBe('uretim');
+    expect(arkonGirisSayfasi('prep', ['sayfa.arkon', 'arkon.hazirlik'])).toBe('uretim');
+    expect(arkonGirisSayfasi('plan', ['sayfa.arkon', 'arkon.planlama'])).toBe('uretim');
     expect(arkonGirisSayfasi('lead', ['sayfa.arkon', 'arkon.amir'])).toBe('uretim');
     expect(arkonGirisSayfasi('maint', ['sayfa.arkon', 'arkon.bakim'])).toBe('uretim');
     expect(arkonGirisSayfasi('quality', ['sayfa.arkon', 'arkon.kalite'])).toBe('uretim');
