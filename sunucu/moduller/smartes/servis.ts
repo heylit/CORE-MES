@@ -610,12 +610,12 @@ export async function gidecekIsEmirleri(db: Db, bugun: string, sureAcik = false,
   return sonuc;
 }
 
+export const farkGunu = (iso: string): string => tarihMetni(smartesTarihi(new Date(iso)));
+
 // İş emrinin bugün SmartES'e gidecek değeri (operasyon listesi okunmadan) ve özeti. Süreler açıkken CORE'dan; kapalıyken özete girmez, yeni iş
 // emrinde boş (4664), var olanda gönderimden hemen önce SmartES'ten okunur.
 // Elle kipinde SmartES'e gitmiş iş emri SmartES'teki numarasıyla güncellenir: adımın CORE numarası değişince (adım araya girdi, iş bölündü)
 // yeni numara ikinci bir iş emri açar, eskisi açık kalırdı.
-export const farkGunu = (iso: string): string => tarihMetni(smartesTarihi(new Date(iso)));
-
 export function gonderimDegeri(a: GidecekAday, g: s.GidenSatiri | null, bugun: string, sureAcik: boolean, elle: boolean) {
   const no = elle && g?.ozet != null ? g.smartesIsEmriNo : smartesIsEmriNo(a.emirNo, a.opNo);
   const kur = (x: GidecekIsEmri, sureler_: SmartesSureleri): Parametreler =>
