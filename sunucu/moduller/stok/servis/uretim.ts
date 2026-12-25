@@ -1925,13 +1925,15 @@ const HURDA_ACIKLAMASI = 'Hurda sayımı';
 export async function reworktekiParcaninAdimi(db: Db, isEmriId: number, bilgi: AdimBilgisi): Promise<AdimBilgisi> {
   if (!bilgi.zincirDisi || bilgi.yerineOpNo != null) return bilgi;
   const opNo = (await reworkYerleri(db, await parcayiBirakanEmirler(db, bilgi.uretimEmriId)))(isEmriId, bilgi);
+  const idler = (await emirlerinIsEmriIdleri(db, [bilgi.uretimEmriId])).get(bilgi.uretimEmriId) ?? [];
+  const adimlar = opNo === null ? [] : [...(await adimBilgileri(db, idler)).values()].filter((b) => !b.zincirDisi && (b.yerineOpNo ?? b.opNo) === opNo);
   if (!bilgi.emirAdimlari.some((a) => a.onculOpNolari != null)) {
-    // Düz rotada tekrar adımından yeniden ayrılan parçanın önünde hatalı adım da görünür; parça o adımdan geçmemiştir (5118).
-    const i = opNo === null ? -1 : bilgi.oncekiOpNolari.indexOf(opNo);
+    // Düz rotada tekrar adımından yeniden ayrılan parçanın önünde hatalı adım da görünür; parça o adımdan geçmemiştir (5118). Rework'teyken bölünen
+    // partide o adımın yerinde tekrar adımının kopyası durur, numarası onunkidir (5140).
+    const i = bilgi.oncekiOpNolari.findIndex((o) => o === opNo || adimlar.some((a) => a.opNo === o));
     return i < 0 ? bilgi : { ...bilgi, oncekiOpNolari: bilgi.oncekiOpNolari.slice(0, i) };
   }
-  const idler = (await emirlerinIsEmriIdleri(db, [bilgi.uretimEmriId])).get(bilgi.uretimEmriId) ?? [];
-  return [...(await adimBilgileri(db, idler)).values()].find((b) => opNo !== null && !b.zincirDisi && (b.yerineOpNo ?? b.opNo) === opNo) ?? bilgi;
+  return adimlar[0] ?? bilgi;
 }
 
 export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promise<{ uyari: string | null }> {
@@ -2600,8 +2602,11 @@ async function oncedenHurda(db: Db, b: AdimBilgisi, kollar: readonly number[]): 
 // Emirlerin bir adımda yapacağı adet (binde; önceki adımlarda hurda olan düşülür), emir başına; o adımı olmayan ve bütünüyle dağıtılmış emir girmez.
 export async function adimHedefleri(db: Db, emirler: readonly number[], opNo: number): Promise<{ uretimEmriId: number; isEmriId: number; adet: bigint; hurdalar: OncekiHurda[] }[]> {
   const hedefler: { uretimEmriId: number; isEmriId: number; adet: bigint; hurdalar: OncekiHurda[] }[] = [];
-  for (const [id, b] of await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())) {
-    if (b.opNo !== opNo || b.zincirDisi) continue;
+  // Rework'teyken bölünen partide hatalı adım yoktur, yerinde tekrar adımının kopyası durur (5139). İkisi de olan işte asıl adım okunur.
+  const adimlar = [...await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())].filter(([, b]) => !b.zincirDisi && (b.yerineOpNo ?? b.opNo) === opNo);
+  const asli = new Set(adimlar.filter(([, b]) => b.opNo === opNo).map(([, b]) => b.uretimEmriId));
+  for (const [id, b] of adimlar) {
+    if (b.opNo !== opNo && asli.has(b.uretimEmriId)) continue;
     const emir = await uretimEmriOzeti(db, b.uretimEmriId);
     if (emir === null || emir.ustKayit) continue;
     const kollar = [...new Set((await parcayiUsttenAlanKollar(db, b.uretimEmriId, false)).map((k) => k.emirId))];
