@@ -65,16 +65,34 @@ describe('5070 dağıtılmış işte sayılmış elle malzemenin geri alınması
       assert.equal(await toplam(y.k.ham), 45);
     });
 
-    test('K5: hurdanın malzemesi ana işte kalır; bütün partiler iptalse de geri alınmaz', async () => {
+    for (const kayip of ['hurda', 'red'] as const) test(`K5: ${kayip} parçanın malzemesi ana işte kalır; bütün partiler iptalse de geri alınmaz`, async () => {
       const k = await kur();
       const h = await verildi(k, '45');
       await say(k.id, 7, 2);
+      // Kontrol adımında reddedilmiş parça.
+      if (kayip === 'red') await o().sahip.tx(async (db) => {
+        await db.sorgu('ALTER TABLE uretim_sayimi DISABLE TRIGGER USER');
+        await db.sorgu("UPDATE uretim_sayimi SET tur = 'red', hurda_nedeni_id = NULL WHERE emir_id = $1 AND tur = 'hurda'", [k.id]);
+        await db.sorgu('ALTER TABLE uretim_sayimi ENABLE TRIGGER USER');
+      });
       const [a, b] = await dagit(k.id, [4, 3]) as [number, number];
       uyar(await geriAl(h), /45 kg kadarı .* geri alınamaz/);
-      await iptalEt(a); await iptalEt(b);
+      await iptalEt(b);
+      uyar(await geriAl(h), /30 kg kadarı .* en çok 15 kg geri alınabilir/);
+      await iptalEt(a);
       uyar(await geriAl(h), /10 kg kadarı .* en çok 35 kg geri alınabilir/);
       tamam(await duzelt(h, '10'));
       assert.equal(await toplam(k.ham), 35);
+    });
+
+    test('K5: iptal edilen partiye verilmiş malzeme öteki partinin yerini tutmaz', async () => {
+      const { k, h, a, b } = await sayilipDagitildi('45', '90');
+      await verildi(k, '20', b);
+      await iptalEt(b);
+      uyar(await geriAl(h), /25 kg kadarı .* en çok 20 kg geri alınabilir/);
+      tamam(await duzelt(h, '25'));
+      await bitir([[a, 5]]);
+      assert.equal((await stok(k.ham)).null, 45);
     });
 
     test('K10: parti sayımda kullandıysa ileti partiyi ve geri alınabilecek en çok miktarı söyler', async () => {

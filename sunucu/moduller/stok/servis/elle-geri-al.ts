@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { aralikAdetleri, bolunmeAileleri, emirDurumlari, emirlerinIsEmriIdleri, emirlerinKatildigi, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { adimKararSayaclari, aralikAdetleri, bolunmeAileleri, emirDurumlari, emirlerinIsEmriIdleri, emirlerinKatildigi, uretimEmriOzeti, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
 import { ellePayiKullanildi, elleSayimdaKullanildi, partilerdeKalan, payToplami, type Parti } from '../elle-payi-kurallar.ts';
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -101,18 +101,24 @@ async function birakilacak(db: Db, g: Sarf): Promise<Pick<Kullanan, 'birakilacak
     return l;
   };
   const tamSayi = (await malzemeOzetleri(db, [g.malzemeId])).get(g.malzemeId)?.birim?.toLocaleLowerCase('tr') === 'adet';
-  // Hurda partilere geçmez, ana işin sayımında kalır.
-  const { kalan, partilerde } = partilerdeKalan({ kullanilan: ham, hurda: await kullananHurda(db, g), partiler: await parti(g.uretimEmriId, false), tamSayi });
+  // Hurda ve red partilere geçmez, ana işin sayımında kalır.
+  const { kalan, partilerde } = partilerdeKalan({ kullanilan: ham, kayip: await kullananKayip(db, g), partiler: await parti(g.uretimEmriId, false), tamSayi });
   return { birakilacak: [{ ham: true, kullanilan: kalan }], partilerde, dagitilmis: true };
 }
-// Malzemeyi kullanmış hurda, bin katıyla mamul adedi: hammaddenin girdiği ilk adımda ve malzemenin girdiği adımdan sonra yazılan.
-async function kullananHurda(db: Db, g: Sarf): Promise<bigint> {
+// Malzemeyi kullanıp partilere geçmeyen parça, bin katıyla mamul adedi: hurda, red ve karar bekleyen. Hammaddenin girdiği ilk adımda ve malzemenin
+// girdiği adımdan sonra yazılan sayılır; girdiği adımda önceden parça varsa malzemeyi hurda değil yalnız geçen (red dahil) çeker.
+async function kullananKayip(db: Db, g: Sarf): Promise<bigint> {
   const bilgiler = await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, await birimi(db, g.uretimEmriId))).get(g.uretimEmriId) ?? []);
   const giren = [...bilgiler.values()].find((b) => b.girdiler.some((x) => x.malzemeNo === g.malzemeId));
   if (giren === undefined) return 0n;
-  const kullananlar = [...bilgiler].filter(([, b]) => b.oncekiOpNolari.includes(giren.opNo) || (b === giren && b.oncekiOpNolari.length === 0));
+  const kullananlar = [...bilgiler].filter(([, b]) => b === giren || b.oncekiOpNolari.includes(giren.opNo));
   const adetler = await aralikAdetleri(db, 'is_emri', kullananlar.map(([id]) => id), '-infinity', 'infinity');
-  return kullananlar.reduce((t, [id, b]) => t + BigInt(adetler.get(id)?.hurda ?? 0) * 1000n / BigInt(b.emirAdimlari.find((a) => a.opNo === b.opNo)?.adetCarpani ?? 1), 0n);
+  const kararlar = (await adimKararSayaclari(db, [g.uretimEmriId])).get(g.uretimEmriId) ?? [];
+  return kullananlar.reduce((t, [id, b]) => {
+    const k = kararlar.find((x) => x.isEmriId === id);
+    const adet = (b === giren && b.oncekiOpNolari.length > 0 ? 0 : adetler.get(id)?.hurda ?? 0) + (k?.red ?? 0) + (k?.kararBekliyor ?? 0);
+    return t + BigInt(adet) * 1000n / BigInt(b.emirAdimlari.find((a) => a.opNo === b.opNo)?.adetCarpani ?? 1);
+  }, 0n);
 }
 // Partiye doğrudan verilenin hammadde ihtiyacından artanı.
 async function ihtiyactanArtan(db: Db, g: Sarf): Promise<bigint> {

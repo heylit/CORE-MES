@@ -67,7 +67,7 @@ describe('5010 elle verilen malzemenin payı (saf kurallar)', () => {
 
   test('5070: dağıtılmış işin kullandığından partilere kalan; parti yalnız kendi payını karşılar', () => {
     const parti = (adet: number, artan = 0n, altlar: Parti[] = [], iptal = false): Parti => ({ adet: BigInt(adet) * 1000n, artan, altlar, iptal });
-    const hesap = (kullanilan: bigint, partiler: Parti[], hurda = 0, tamSayi = false) => partilerdeKalan({ kullanilan, hurda: BigInt(hurda) * 1000n, partiler, tamSayi });
+    const hesap = (kullanilan: bigint, partiler: Parti[], kayip = 0, tamSayi = false) => partilerdeKalan({ kullanilan, kayip: BigInt(kayip) * 1000n, partiler, tamSayi });
     assert.deepEqual(hesap(45_000n, [parti(5), parti(4)]), { kalan: 45_000n, partilerde: 0n });
     assert.deepEqual(hesap(45_000n, [parti(5, 45_000n), parti(4)]), { kalan: 45_000n, partilerde: 25_000n });
     assert.deepEqual(hesap(45_000n, [parti(5), parti(4, 0n, [], true)]), { kalan: 25_000n, partilerde: 0n });
