@@ -4,7 +4,7 @@ import { geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ay
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
-  sonrakiIstasyon, kolunSonrakiYeri, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
+  sonrakiIstasyon, ciktininSonrakiYeri, kolunSonrakiYeri, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
@@ -641,6 +641,27 @@ describe('kart #1353 sonraki istasyon', () => {
     assert.deepEqual(sonrakiIstasyon(adimlar, 9, null), { yok: 'rota-disi' });
     assert.deepEqual(sonrakiIstasyon(adimlar, 1, 999), { yok: 'rota-disi' }, 'bu istasyonun adımına ait olmayan statü');
     assert.deepEqual(sonrakiIstasyon(adimlar, 1, null), { istasyonId: 2, opNo: 30 }, 'statüsüz parça istasyondaki son adımdan çıkar');
+  });
+});
+
+describe('5115 kendi kartına çıkan ara parçanın sonraki yeri', () => {
+  const a = (sira: number, istasyonId: number | null, ugramaz?: true) => ({ sira, opNo: sira * 10, istasyonId, statuId: null, ...(ugramaz ? { ugramaz } : {}) });
+  const rota = [a(1, 1), a(2, null), a(3, 1), a(4, 2)];
+  const yer = (r: ReturnType<typeof a>[], ist: number, ...op: number[]) => ciktininSonrakiYeri(r, ist, new Set(op));
+  test('buradan çıkan parça çıktığı adımın ardına gider', () => {
+    assert.deepEqual(yer(rota, 1, 10), { yok: 'fason', adim: { opNo: 20, ad: null }, cikisOpNo: 10 });
+    assert.deepEqual(yer([...rota].reverse(), 1, 30), { istasyonId: 2, opNo: 40 });
+    assert.deepEqual(yer([a(1, 1), a(2, 1), a(3, 2)], 1, 10), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: null }, cikisOpNo: 10 });
+    assert.deepEqual(yer([a(1, 1), a(2, 2), a(3, 1)], 1, 30), { yok: 'son-adim' });
+    assert.deepEqual(yer(rota, 1, 10, 30), { istasyonId: 2, opNo: 40 }, 'aynı kart iki adımdan çıkıyorsa ayırt edilemez, son adım sayılır');
+  });
+  test('başka yerde çıkıp gelen parça burada işlenir, sonraki yer onun ardıdır', () => {
+    assert.deepEqual(yer(rota, 1, 20), { istasyonId: 2, opNo: 40 });
+    assert.deepEqual(yer([a(1, 1), a(2, 2), a(3, 1), a(4, 1), a(5, null), a(6, 1)], 1, 20), { yok: 'fason', adim: { opNo: 50, ad: null }, cikisOpNo: 40 });
+  });
+  test('uğramadığı adım atlanır; çıkaran ya da buradan sonra gelen adım yoksa null', () => {
+    assert.deepEqual(yer([a(1, 1), a(2, 3, true), a(3, null), a(4, 1)], 1, 10), { yok: 'fason', adim: { opNo: 30, ad: null }, cikisOpNo: 10 });
+    assert.deepEqual([yer(rota, 1), yer(rota, 1, 40), yer(rota, 9, 10)], [null, null, null]);
   });
 });
 

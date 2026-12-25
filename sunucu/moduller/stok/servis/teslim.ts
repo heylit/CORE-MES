@@ -28,7 +28,7 @@ import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, ma
 import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinKatildigi, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli, kapananEmrinIstegiDuserMi,
-  istekKalani, istegeKalan, arabayaAlmaEngeli, arabadanBirakmaEngeli, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
+  istekKalani, istegeKalan, arabayaAlmaEngeli, arabadanBirakmaEngeli, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, ciktininSonrakiYeri, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
   iptalKartIletisi, kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi,
 } from '../kurallar.ts';
@@ -52,7 +52,7 @@ import { eksisiDuranKapaliIsler, kapaliEmrinPayi, kapaliIslerinHammaddesiyle, ka
 import { emirsizSatirlariBol, konumdakiSerbest, sartliPayiniDenetle, ucHane } from './rezerv-emri.ts';
 import { kartKalanlari, kartPayiniDenetle, kartPaylari, numarasizLotluKart, type KartPayiOku } from './kart-payi.ts';
 import {
-  sarfEmriDenetle, emreKartiSagla, almadaKartiSagla, teslimGonder, kartaBagliYoldakiler, teslimAlabilir, teslimiKapat, istegiYenidenDene, adimStatusu, rezerveyiAsmasin, rezerveDegistir,
+  sarfEmriDenetle, emreKartiSagla, almadaKartiSagla, teslimGonder, kartaBagliYoldakiler, teslimAlabilir, teslimiKapat, istegiYenidenDene, adimCiktisi, adimStatusu, rezerveyiAsmasin, rezerveDegistir,
   emirlerinParcaBirimleri, parcaBirimi, satirlariOlc, teslimYoldaBildir, yoldaGoreviniKapat,
 } from './uretim.ts';
 
@@ -1306,6 +1306,13 @@ const sonrakiAlanlari = (s: SonrakiIstasyon, adlar: ReadonlyMap<number, { kod: s
   const ad = adlar.get(s.istasyonId);
   return { sonraki: { istasyonId: s.istasyonId, kod: ad?.kod ?? null, ad: ad?.ad ?? `#${s.istasyonId}`, opNo: s.opNo }, sonrakiYok: null, sonrakiAdim: null };
 };
+const cokGecer = (rota: readonly SepetAdimi[], istasyonId: number): boolean => rota.filter((a) => a.istasyonId === istasyonId && a.ugramaz !== true).length > 1;
+async function ciktiAdimlari(db: Db, uretimEmriId: number, malzemeNo: number, rota: readonly SepetAdimi[], malzemeId: number): Promise<ReadonlySet<number>> {
+  const opNolar = new Set<number>();
+  if (adimCiktisi === null) return opNolar;
+  for (const a of rota) if (await adimCiktisi(db, { malzemeNo, opNo: a.opNo, uretimEmriId }) === malzemeId) opNolar.add(a.opNo);
+  return opNolar;
+}
 async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }, bellek: SepetBellegi): Promise<{ cevap: IstasyonSepetiCevabi; sonuclar: SonrakiIstasyon[]; islenmemisler: boolean[]; konumId: number | null }> {
   const konumId = await sorgular.istasyonKonumu(db, ist.id);
   const istasyon = { id: ist.id, kod: ist.kod, ad: ist.ad };
@@ -1337,6 +1344,14 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
     }
     adimlar.set(emirId, rota);
   }
+  // Rotada bir kez geçen istasyonda çıkış adımı tektir, kartına bakmak gerekmez.
+  const ciktiYerleri = new Map<BakiyeHam, SonrakiIstasyon>();
+  for (const x of b) {
+    const rota = x.uretimEmriId === null ? undefined : adimlar.get(x.uretimEmriId);
+    if (rota === undefined || x.statuId !== null || !cokGecer(rota, ist.id)) continue;
+    const s = ciktininSonrakiYeri(rota, ist.id, await ciktiAdimlari(db, x.uretimEmriId!, bellek.adimlar.get(x.uretimEmriId!)!.urunId, rota, x.malzemeId));
+    if (s !== null) ciktiYerleri.set(x, s);
+  }
   const sonuclar: SonrakiIstasyon[] = [];
   const cevap: IstasyonSepetiCevabi = {
     istasyon, emirler,
@@ -1345,7 +1360,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
       const g = giris(x);
       const rota = x.uretimEmriId === null ? undefined : adimlar.get(x.uretimEmriId);
       const s: SonrakiIstasyon = rota === undefined ? { yok: 'rota-disi' }
-        : kolunSonrakiYeri(sonrakiIstasyon(rota, ist.id, x.statuId), rota, birlesmeler.get(x.uretimEmriId!) ?? null, ist.id);
+        : kolunSonrakiYeri(ciktiYerleri.get(x) ?? sonrakiIstasyon(rota, ist.id, x.statuId), rota, birlesmeler.get(x.uretimEmriId!) ?? null, ist.id);
       sonuclar.push(s);
       // Ara adımdaki parça ham malzeme kartında durur; operatör onu emrin ürünüyle tanır. Satır zaten ürün kartındaysa ad tekrar edilmez.
       const urunId = x.uretimEmriId === null ? null : bellek.adimlar.get(x.uretimEmriId)?.urunId ?? null;
@@ -1371,7 +1386,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
   // 4842: işlenmemiş satırın yazılan sonraki yeri işleneceği adımdandır; istasyonların birbirinden çektiği (sonuclar) değişmez.
   for (const [i, x] of cevap.satirlar.entries()) {
     const rota = x.uretimEmriId === null ? undefined : adimlar.get(x.uretimEmriId);
-    if (!islenmemisler[i]! || rota === undefined || rota.filter((a) => a.istasyonId === ist.id && a.ugramaz !== true).length < 2) continue;
+    if (!islenmemisler[i]! || rota === undefined || !cokGecer(rota, ist.id) || ciktiYerleri.has(b[i]!)) continue;
     const girdiler = await emrinAdimGirdileri(db, x.uretimEmriId!);
     const s = hammaddeninSonrakiYeri(rota, ist.id, new Set(girdiler.filter((g) => g.malzemeler.includes(x.malzemeId)).map((g) => g.opNo)));
     Object.assign(x, sonrakiAlanlari(kolunSonrakiYeri(s, rota, birlesmeler.get(x.uretimEmriId!) ?? null, ist.id), adlar));
