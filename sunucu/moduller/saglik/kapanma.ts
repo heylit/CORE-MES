@@ -16,6 +16,8 @@ import {
 import type { BekciSatiri, CokusRaporuOzeti } from './kurallar.ts';
 import { kapanmaEkle, kapanmaOku, kapanmalariListele, metrikDakikalariOku, suresiGecenKapanmalariSil } from './sorgular.ts';
 import type { KapanmaSatiriHam } from './sorgular.ts';
+import { kapanmaGorulmesi } from './sorun/kurallar.ts';
+import { surecKuyrugu, type SorunKuyrugu } from './sorun/kuyruk.ts';
 
 // Önceki kapanışın kaydı (kart 3668, A1): sunucu bekçi altında yeniden açılınca bir kez çalışır. Kaynaklar: bekçi günlüğü, Node tanı raporu,
 // süren istekler dosyası, sunucu günlüğü ve dakikalık ölçüm. Bekçi satırı yoksa (ilk açılış, bekçisiz açılış) kayıt yazılmaz.
@@ -96,7 +98,7 @@ async function ekrandanYenidenBaslatildiMi(dizin: string, kapandi: Date): Promis
   return c.satirlar.some((s) => s.yontem === 'POST' && s.durum !== null && s.durum < 300);
 }
 
-export async function kapanmayiKaydet(db: Db, b: Pick<AcilisBaglami, 'gunlukDizini' | 'acilis'>): Promise<number | null> {
+export async function kapanmayiKaydet(db: Db, b: Pick<AcilisBaglami, 'gunlukDizini' | 'acilis'>, kuyruk: Pick<SorunKuyrugu, 'ekle'> = surecKuyrugu): Promise<number | null> {
   const kapanis = sonKapanisiBul(await bekciSatirlariniOku(b.gunlukDizini), b.acilis);
   if (kapanis === null) return null;
   const rapor = await cokusRaporuBul(b.gunlukDizini, kapanis.kapandiAn, b.acilis);
@@ -119,6 +121,7 @@ export async function kapanmayiKaydet(db: Db, b: Pick<AcilisBaglami, 'gunlukDizi
   if (rapor !== null) await arsivle(b.gunlukDizini, rapor.dosya, `cokus-${damga}.json`);
   await arsivle(b.gunlukDizini, path.join(b.gunlukDizini, SUREN_ISTEKLER_DOSYASI), `suren-istekler-${damga}.json`);
   if (id !== null) {
+    kuyruk.ekle(kapanmaGorulmesi({ neden: karar.neden, an: kapanis.kapandiAn, kapaliSn, yigin: rapor?.ozet.yigin ?? null }));
     await bildirimGonder(db, {
       tur: 'saglik.sunucu-kapandi', kayitNo: null, baslik: 'Sunucu kapandı',
       metin: kapanmaBildirimMetni(kapanis.kapandiAn, kapaliSn, karar.neden, TESIS_SAAT_DILIMI), yol: `/ayarlar?sistem=kapanmalar&kayit=${String(id)}`, kaynakKimlik: String(id),

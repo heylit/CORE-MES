@@ -60,6 +60,30 @@ export type AcilisKancasi = (baglam: AcilisBaglami) => Promise<void>;
 
 const acilisKancalari: AcilisKancasi[] = [];
 
+// Kapanış kancaları: istekler ve işler bittikten sonra, havuzlar kapanmadan önce bir kez koşar (bellekte bekleyeni yazmak gibi).
+export interface KapanisBaglami { vt: Veritabani; gunluk: HataGunlugu }
+export type KapanisKancasi = (baglam: KapanisBaglami) => Promise<void>;
+
+const kapanisKancalari: KapanisKancasi[] = [];
+
+export function kapanisKancasiKaydet(kanca: KapanisKancasi): void {
+  kapanisKancalari.push(kanca);
+}
+
+// Kanca kapanışı ne düşürür ne uzatır: süresi dolan beklenmez.
+export async function kapanisKancalariniCalistir(baglam: KapanisBaglami, sureMs: number): Promise<void> {
+  let saat: NodeJS.Timeout | undefined;
+  const doldu = new Promise<void>((coz) => { saat = setTimeout(coz, sureMs); });
+  const hepsi = Promise.all(kapanisKancalari.map((kanca) => kanca(baglam).catch((err: unknown) => {
+    baglam.gunluk.error({ err: vtHataIzi(err) ?? err }, 'Kapanış kancası başarısız');
+  })));
+  try {
+    await Promise.race([hepsi, doldu]);
+  } finally {
+    clearTimeout(saat);
+  }
+}
+
 export function acilisKancasiKaydet(kanca: AcilisKancasi): void {
   acilisKancalari.push(kanca);
 }

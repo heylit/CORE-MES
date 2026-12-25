@@ -10,7 +10,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { ekranHatasiHiziniSifirla, ekranHatasiTemizligi } from './ekran-hatasi.ts';
-import { dizinEksikOlabilirMi, ekranHatasiHizAsildiMi, ekranHatasiParmagi } from './kurallar.ts';
+import { dizinEksikOlabilirMi, ekranHatasiHizAsildiMi } from './kurallar.ts';
+import { SorunKuyrugu } from './sorun/kuyruk.ts';
 import { saglikUclari } from './uclar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -22,13 +23,6 @@ describe('ekran hatası ve veritabanı kuralları (saf)', () => {
     assert.equal(ekranHatasiHizAsildiMi(anlar.slice(1), 2000), false);
     assert.equal(ekranHatasiHizAsildiMi(anlar, 2000), true);
     assert.equal(ekranHatasiHizAsildiMi(anlar, 1000 + 60_000), false);
-  });
-
-  test('parmak izi yığının ilk satırına bakar, ikinci satırdan sonrası gruplamayı bozmaz', () => {
-    const a = ekranHatasiParmagi('/x', 'H', 'H\n  at a (1)\n  at b (2)');
-    assert.equal(a, ekranHatasiParmagi('/x', 'H', 'H\n  at a (1)\n  at c (99)'));
-    assert.notEqual(a, ekranHatasiParmagi('/x', 'H', 'H\n  at z (1)'));
-    assert.notEqual(a, ekranHatasiParmagi('/y', 'H', 'H\n  at a (1)'));
   });
 
   test('dizin eksik olabilir: küçük tabloda ya da dizin taraması baskınsa işaret yok', () => {
@@ -46,6 +40,7 @@ describe('ekran hatası ve veritabanı uçları (gerçek PostgreSQL)', () => {
   let yonetici = '';
   let izleyen = '';
   let izleyenId = 0;
+  const kuyruk = new SorunKuyrugu();
   const acik = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı.'); return ortam; };
   const post = (cookie: string, govde: unknown) => uyg.inject({ method: 'POST', url: '/api/saglik/ekran-hatalari', headers: { cookie }, payload: govde as object });
   const liste = async (donem: string) => (await uyg.inject({ method: 'GET', url: `/api/saglik/ekran-hatalari?donem=${donem}`, headers: { cookie: yonetici } })).json();
@@ -67,37 +62,33 @@ describe('ekran hatası ve veritabanı uçları (gerçek PostgreSQL)', () => {
     await tam.close();
     uyg = Fastify();
     hataYonetiminiKur(uyg);
-    uclariKaydet(uyg, saglikUclari(30, { ayarOku: () => ({ commit: null, ortam: 'test' }), gitOku: async () => null }), { vt: acik().vt, kimlik: kimlikCozucu(acik().vt), denetle: denetimYaz });
+    uclariKaydet(uyg, saglikUclari(30, { ayarOku: () => ({ commit: null, ortam: 'test' }), gitOku: async () => null, sorunKuyrugu: kuyruk }), { vt: acik().vt, kimlik: kimlikCozucu(acik().vt), denetle: denetimYaz });
   });
   after(async () => {
     await uyg.close();
     await ortam?.kaldir();
   });
 
-  test('yazma: kimliksiz 401; her oturum yazar; aynı hata tek satırda sayılır, ayrı kişi sayısı artar; sorgu ve parça adresten atılır', async () => {
+  test('yazma: kimliksiz 401; her oturum yazar; kayıt eski tabloya değil kuyruğa girer, kişi oturumdan alınır, sorgu adresten atılır', async () => {
     assert.equal((await uyg.inject({ method: 'POST', url: '/api/saglik/ekran-hatalari', payload: HATA })).statusCode, 401);
-    assert.equal((await post(izleyen, HATA)).statusCode, 200);
-    assert.equal((await post(izleyen, HATA)).statusCode, 200);
+    assert.equal((await post(izleyen, { ...HATA, kisiId: 999_999 })).statusCode, 200);
     assert.equal((await post(yonetici, HATA)).statusCode, 200);
-    const l = await liste('24s');
-    assert.equal(l.satirlar.length, 1);
-    assert.deepEqual({ kez: l.satirlar[0].kez, kisi: l.satirlar[0].kisiSayisi, sayfa: l.satirlar[0].sayfa }, { kez: 3, kisi: 2, sayfa: '/uretim-emirleri' });
-    assert.equal(l.son24Saat, 1);
-    await post(izleyen, { ...HATA, hata: 'Başka hata' });
-    assert.equal((await liste('24s')).satirlar.length, 2);
+    const [tek, ...baska] = kuyruk.siradakiler(0, true);
+    assert.equal(baska.length, 0);
+    assert.deepEqual([tek?.sorun.kez, tek?.sorun.son.sayfa, tek?.sorun.kisiler.has(izleyenId), tek?.sorun.kisiler.has(999_999)], [2, '/uretim-emirleri', true, false]);
+    assert.equal((await liste('90g')).satirlar.length, 0);
   });
 
-  test('gövde sınırı ve okuma yetkisi: uzun ileti 400, izleyen listeyi okuyamaz (403), kişi gövdeden seçilemez', async () => {
+  test('gövde sınırı ve okuma yetkisi: uzun ileti ve bozuk commit 400, izleyen listeyi okuyamaz (403)', async () => {
     assert.equal((await post(izleyen, { ...HATA, hata: 'x'.repeat(301) })).statusCode, 400);
     assert.equal((await post(izleyen, { ...HATA, hata: '' })).statusCode, 400);
+    assert.equal((await post(izleyen, { ...HATA, commit: 'x y' })).statusCode, 400);
     assert.equal((await uyg.inject({ method: 'GET', url: '/api/saglik/ekran-hatalari', headers: { cookie: izleyen } })).statusCode, 403);
     assert.equal((await uyg.inject({ method: 'GET', url: '/api/saglik/ekran-hatalari?donem=1g', headers: { cookie: yonetici } })).statusCode, 400);
-    await post(izleyen, { ...HATA, hata: 'Kişi seçme denemesi', kisiId: 999_999 });
-    const son = (await liste('90g')).satirlar.find((x: { hata: string }) => x.hata === 'Kişi seçme denemesi');
-    assert.equal(son.sonKisiId, izleyenId);
   });
 
-  test('dönem süzgeci ve 90 gün temizliği', async () => {
+  test('Sorunlar listesinden önceki kayıtlar: dönem süzgeci ve 90 gün temizliği', async () => {
+    await acik().sahip.sorgu("INSERT INTO saglik_ekran_hatasi (parmak_izi, sayfa, hata, kisiler) VALUES (repeat('a', 32), '/a', 'A', '{1}'), (repeat('b', 32), '/b', 'B', '{1}'), (repeat('c', 32), '/c', 'Başka hata', '{1}')");
     await acik().sahip.sorgu("UPDATE saglik_ekran_hatasi SET son_an = now() - interval '3 days' WHERE hata = 'Başka hata'");
     assert.equal((await liste('24s')).satirlar.length, 2);
     assert.equal((await liste('7g')).satirlar.length, 3);
