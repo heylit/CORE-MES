@@ -15,7 +15,7 @@ export interface Kurulum {
 }
 export const ISLEMLER = [
   'say', 'say', 'say', 'say', 'bitir', 'bitir', 'hurda', 'azalt', 'hatali', 'hatali', 'hepsiHatali', 'karar', 'karar', 'karar', 'kismiKarar',
-  'dagit', 'kol', 'kolIptal', 'birlestir', 'gidis', 'gidis', 'donus', 'donus', 'gidisDuzelt', 'fazla', 'fazlaHurda', 'fazlaGeri', 'yasak', 'oluKol',
+  'dagit', 'kol', 'kolIptal', 'birlestir', 'gidis', 'gidis', 'donus', 'donus', 'gidisDuzelt', 'fazla', 'fazlaHurda', 'fazlaGeri', 'yasak', 'kolIptal',
 ] as const;
 export type IslemAdi = typeof ISLEMLER[number];
 export interface Islem { is: IslemAdi; e: number; n: number }
@@ -49,6 +49,16 @@ export function senaryoUret(tohum: number, g: { kapali?: readonly string[]; boy?
   const boy = g.boy ?? 6 + zar(14);
   return { tohum, kurulum, islemler: Array.from({ length: boy }, () => ({ is: sec(secenek), e: zar(1000), n: zar(1000) })), bitis: zar(1_000_000), dalKolu: !(g.kapali ?? []).includes('dalKolu'), darFazla: !(g.kapali ?? []).includes('darFazla') };
 }
+
+// Elle yazılan sıra: "işlem e n"; e yerini, n adedini ya da kararı seçer.
+export function elleSenaryo(kurulum: Partial<Kurulum>, sira: string[], bitis = 7): Senaryo {
+  return {
+    tohum: 0, bitis, dalKolu: true, darFazla: true,
+    kurulum: { kanal: 'ret', rota: 'duz', aralik: 10, adet: 2, bir: '5', elle: 'yok', bosta: 0, fason: false, komsu: false, ...kurulum },
+    islemler: sira.map((y) => { const [is, e, n] = y.split(' '); return { is: is as IslemAdi, e: Number(e), n: Number(n) }; }),
+  };
+}
+export const bulguMetni = (b: Bulgu): string => `${b.kural} ${b.islem}: ${b.imza}`;
 
 // Rota: malzemenin girdiği ve parçanın geçtiği operasyonlar. ikinci: B dalının malzemesi (mamule 2 kg).
 interface RotaTanimi { adimlar: DalAdimi[]; oncul: Map<number, number[]>; fasonOp: number | null }
@@ -180,11 +190,6 @@ export function durumUreticiOrtami(ad: string) {
     const fasonBiter = (e: MEmir, a: MAdim): boolean => a.fason && hazir(e, a) && a.donen > 0 && a.donen === a.giden && kalan(e, a) === 0 && !bekleyenKol(e, a.asil, true);
     // Bütün parçası rework'te hurda olan tekrar adımı boş kalır; açılıp kapatılır ki kolun parçası ilerlesin.
     const bosAdim = (e: MEmir, a: MAdim): boolean => a.tip === 'tekrar' && a.durum === 'bekliyor' && !a.fason && hazir(e, a) && !calisan(e) && giren(e, a) === 0 && a.sira < 1e6 && (e.birlesme !== null || [...e.katilan.values()].some((n) => n > 0));
-    // Bütün parçası hurda olan kol durur; planlama kapatır ki ana iş ilerlesin.
-    const oluKol = (e: MEmir): boolean => emirAcik(e) && e.birlesme !== null && e.hataliOp !== null && !kolVar(e) && !calisan(e) && e.adimlar.every((a) => !adimAcik(a) || kalan(e, a) === 0)
-      && kayitlar.some((h) => h.hedef === e.id && h.karar === 'hurda') && !kayitlar.some((h) => h.hedef === e.id && h.karar === null)
-      && uretilenKol(e) === 0;
-    const uretilenKol = (e: MEmir): number => e.adimlar.filter((a) => a.tip === 'rota' || a.tip === 'tekrar').reduce((n, a) => n + a.saglam + a.kabul, 0);
     const calisan = (e: MEmir): MAdim | undefined => e.adimlar.find((a) => a.durum === 'calisiyor');
     const hepsi = (): [MEmir, MAdim][] => [...emirler.values()].flatMap((e) => e.adimlar.map((a): [MEmir, MAdim] => [e, a]));
     // Sayılabilir adım: çalışan ya da başlatılabilir (emirde başka çalışan yok).
@@ -382,11 +387,6 @@ export function durumUreticiOrtami(ad: string) {
           islem = `bitir ${y[1].tip}`; iz.push(`${ad(...y)}: bitir`); if (y[1].durum === 'bekliyor') yumusak('K4', 'parçası kalmayan tekrar adımı kendiliğinden kapanmıyor', ad(...y));
           await baslat(...y); await kapat(...y); await esitle(); return '';
         }
-        case 'oluKol': {
-          const e = al([...emirler.values()].filter(oluKol)); if (!e) return null;
-          islem = 'oluKol'; iz.push(`#${[...emirler.keys()].indexOf(e.id)}: hepsi hurda, kol kapatılır`);
-          await tamam(t.istek('yonetici', 'POST', `/adimli-emirler/${e.id}/kapat`, { surum: await t.surum(e.id) })); e.kapandi = true; await esitle(); return '';
-        }
         case 'azalt': {
           const y = al(sayilabilir().filter(([, a]) => a.durum === 'calisiyor' && a.saglam > 1)); if (!y) return null;
           islem = `azalt ${y[1].tip}`; iz.push(`${ad(...y)}: sağlam 1 geri`); await sayYaz(...y, -1, 'saglam'); return '';
@@ -551,7 +551,6 @@ export function durumUreticiOrtami(ad: string) {
         if (sayilabilir().some(([e, a]) => kalan(e, a) > 0)) oncelik.push({ is: 'say', e: zar(1000), n: 3 * zar(300) });
         if (fasonAlinabilir().some(([e, a]) => giren(e, a) - a.cikan - a.giden > 0)) oncelik.push({ is: 'gidis', e: zar(1000), n: zar(1000) });
         if (hepsi().some(([e, a]) => a.fason && emirAcik(e) && adimAcik(a) && a.giden > a.donen)) oncelik.push({ is: 'donus', e: zar(1000), n: zar(1000) });
-        if ([...emirler.values()].some(oluKol)) oncelik.push({ is: 'oluKol', e: zar(1000), n: 0 });
         if (oncelik.length === 0) break;
         const once = retler();
         await yap(oncelik[zar(oncelik.length)]!);
@@ -562,6 +561,9 @@ export function durumUreticiOrtami(ad: string) {
       // Hiç parçası kalmayan emir durur; kapatması planlamanındır.
       const parcali = acik.filter((e) => e.adimlar.filter(adimAcik).some((a) => a.tip === 'kalite' || kalan(e, a) !== 0));
       if (parcali.length > 0) bozul('K4', 'iş açık kaldı', JSON.stringify(parcali.map((e) => [e.id, e.durum, e.adimlar.filter(adimAcik).map((a) => [a.op, a.tip, kalan(e, a)])])));
+      // Parçası kalmamış kol ana işi tutmaz, ürünü çıkan iş açık durmaz.
+      const bosta = parcali.length > 0 ? [] : acik.filter((e) => e.birlesme !== null || e.adimlar.some((a) => ardil(a.asil) === null && a.tip !== 'kalite' && a.saglam > 0));
+      if (bosta.length > 0) yumusak('K4', 'parçasız iş açık kaldı', JSON.stringify(bosta.map((e) => [e.id, e.durum, e.birlesme])));
       await denetle(acik.length === 0);
       // Kapanan işte hiçbir parça iki adım arasında kalmaz; dallı işte yalnız eşi olmayan dal parçası artar.
       if (acik.length === 0) for (const kok of kokler) {

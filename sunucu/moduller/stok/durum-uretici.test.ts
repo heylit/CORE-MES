@@ -1,15 +1,26 @@
 import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
-import { durumUreticiOrtami, senaryoUret, type Senaryo } from './durum-uretici-ortak.test.ts';
+import { bulguMetni, durumUreticiOrtami, elleSenaryo, ISLEMLER, senaryoUret, type Senaryo } from './durum-uretici-ortak.test.ts';
 
 // 5154: paketteki kısa koşu nöbetçidir. Uzun arama ortam değişkenleriyle elle koşulur (TMIV2_STOK_URETICI_ öneki):
 // TOHUM ilk tohum, ADET tohum sayısı, KAPALI üretilmeyecek işlemler (virgüllü), KISALT=1 bulguyu en kısa sıraya indirir,
 // CIKTI sonuçların yazıldığı dosya, SIRA yeniden koşulacak sıralar (satır başına bir JSON, CIKTI ile aynı biçim).
 const ortamdan = (ad: string): string => process.env[`TMIV2_STOK_URETICI_${ad}`] ?? '';
-// Nöbet tohumları işlem türlerinin çoğunu iki kanalda ve üç rotada dolaşır; NOBET_KAPALI, düzeltmesi bekleyen hataların (5161-5168) yolunu dışarıda tutar.
-const NOBET = [5, 10, 27, 51, 67, 68, 69];
+
+// Tohumların sırası bu listeye bağlıdır; liste değişirse tohumlar yeniden seçilir. Dışarıda kalan yollar açık hatalara düşer: onların sırası
+// durum-uretici-acik.test.ts'tedir ve hata düzelince buraya elle sıra olarak taşınır.
 const NOBET_KAPALI = ['kesir', 'dalKolu', 'darFazla'];
+const tohum = (t: number, ...yumusak: string[]): Nobet => ({ senaryo: senaryoUret(t, { kapali: NOBET_KAPALI }), yumusak });
+interface Nobet { senaryo: Senaryo; yumusak: string[] }
+// yumusak: bugün beklenen, stoku bozmayan bulgular. Eşitlik aranır: yenisi çıkarsa da eskisi düzelirse de test düşer.
+const NOBET: Nobet[] = [
+  tohum(5), tohum(10), tohum(27, 'K7 fazlaGeri: ayrılan ya da elle pay eski hâle dönmedi'), tohum(51), tohum(67, 'K3 hatali rota: Sonraki adım başladığı için hatalı parça bu adımdan ayrılamıyor; planlamaya bildirin.'), tohum(68), tohum(69),
+  { senaryo: elleSenaryo({ adet: 4 }, ['kol 0 1', 'kolIptal 0 0', 'say 0 0', 'kol 0 0', 'say 0 0']), yumusak: [] },
+  { senaryo: elleSenaryo({ adet: 4 }, ['hatali 0 1', 'karar 0 2', 'say 1 0', 'bitir 0 0', 'hepsiHatali 1 0', 'karar 0 4']), yumusak: [] },
+  { senaryo: elleSenaryo({ adet: 4, fason: true }, ['say 0 0', 'bitir 0 0', 'gidis 0 0', 'gidisDuzelt 0 0', 'donus 0 0']), yumusak: [] },
+];
+
 test('aynı tohum aynı sırayı verir, kapalı işlem üretilmez', () => {
   assert.deepEqual(senaryoUret(51), senaryoUret(51));
   assert.notDeepEqual(senaryoUret(51), senaryoUret(52));
@@ -17,17 +28,25 @@ test('aynı tohum aynı sırayı verir, kapalı işlem üretilmez', () => {
 });
 describe('5154 stok durum üreteci (gerçek PostgreSQL)', () => {
   const u = durumUreticiOrtami(`stok_durum_uretici_${ortamdan('TOHUM') || '0'}`);
-  const nobet = ortamdan('TOHUM') === '';
-  const kapali = nobet ? NOBET_KAPALI : ortamdan('KAPALI').split(',').filter(Boolean);
-  const siralar: Senaryo[] = ortamdan('SIRA') !== ''
-    ? ortamdan('SIRA').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { senaryo: Senaryo }).senaryo)
-    : (nobet ? NOBET : Array.from({ length: Number(ortamdan('ADET') || '10') }, (_, i) => Number(ortamdan('TOHUM')) + i)).map((t) => senaryoUret(t, { kapali }));
-  for (const [i, senaryo] of siralar.entries()) test(`sıra ${i + 1}, tohum ${senaryo.tohum}`, async () => {
+  const elleKosu = ortamdan('SIRA') !== '' || ortamdan('TOHUM') !== '';
+  const kapali = ortamdan('KAPALI').split(',').filter(Boolean);
+  const siralar: { senaryo: Senaryo; yumusak?: string[] }[] = ortamdan('SIRA') !== ''
+    ? ortamdan('SIRA').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { senaryo: Senaryo }).map(({ senaryo }) => ({ senaryo }))
+    : elleKosu ? Array.from({ length: Number(ortamdan('ADET') || '10') }, (_, i) => ({ senaryo: senaryoUret(Number(ortamdan('TOHUM')) + i, { kapali }) })) : NOBET;
+  const denenen = new Set<string>();
+  for (const [i, { senaryo, yumusak }] of siralar.entries()) test(`sıra ${i + 1}, tohum ${senaryo.tohum}`, async (c) => {
     let s = senaryo;
     let r = await u.kos(s);
     const tam = r;
+    for (const [ad, y] of Object.entries(tam.sayac)) if (y.denendi > 0) denenen.add(ad);
     if (r.bulgu && ortamdan('KISALT') === '1') ({ senaryo: s, sonuc: r } = await u.kisalt(s, r.bulgu));
     if (ortamdan('CIKTI') !== '') appendFileSync(ortamdan('CIKTI'), `${JSON.stringify({ tohum: s.tohum, bulgu: r.bulgu, yumusak: tam.yumusak, tamIz: tam.iz, yuvarlama: tam.yuvarlama, senaryo: s, iz: r.iz, sayac: tam.sayac })}\n`);
-    assert.equal(r.bulgu, null, `tohum ${s.tohum} ${JSON.stringify(s.kurulum)}\n${r.iz.join('\n')}`);
+    const ek = `tohum ${s.tohum} ${JSON.stringify(s.kurulum)}\n${r.iz.join('\n')}`;
+    assert.equal(r.bulgu, null, ek);
+    if (yumusak) assert.deepEqual(tam.yumusak.map(bulguMetni), yumusak, ek);
+    else for (const y of tam.yumusak) c.diagnostic(`yumuşak: ${bulguMetni(y)}`);
+  });
+  if (!elleKosu) test('nöbet her işlem türünü en az bir kez uygular', () => {
+    assert.deepEqual([...new Set<string>(ISLEMLER)].filter((ad) => !denenen.has(ad)), []);
   });
 });
