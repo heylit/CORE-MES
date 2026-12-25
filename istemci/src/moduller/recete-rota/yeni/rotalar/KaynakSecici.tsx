@@ -108,7 +108,7 @@ export function KaynakListesi({ k }: { k: KaynakSecimi }) {
 }
 
 // Şablonun OP numarası sırasından (10, 20, ...) tahminidir; istasyon ve süre katalogdandır.
-function SablonAdimlari({ r, s }: { r: RotaEkrani; s: RotaSablonu }) {
+function SablonAdimlari({ r, s, baslangic }: { r: RotaEkrani; s: RotaSablonu; baslangic: boolean }) {
   return (
     <>
       {s.aciklama && <p>{s.aciklama}</p>}
@@ -129,7 +129,7 @@ function SablonAdimlari({ r, s }: { r: RotaEkrani; s: RotaSablonu }) {
           );
         })}
       </ol>
-      <p className="tc-rr1-ipucu">İstasyon ve süreler operasyon kataloğundan gelir; başladıktan sonra değiştirirsin.</p>
+      <p className="tc-rr1-ipucu">{`İstasyon ve süreler operasyon kataloğundan gelir; ${baslangic ? 'başladıktan' : 'ekledikten'} sonra değiştirirsin.`}</p>
     </>
   );
 }
@@ -194,7 +194,7 @@ export function KaynakAyrintisi({ k, eylem, children }: { k: KaynakSecimi; eylem
         {eylem}
       </header>
       {children}
-      {s.tur === 'sablon' ? <SablonAdimlari r={k.r} s={s.sablon} /> : <UrunAdimlari k={k} kod={s.urun.code} />}
+      {s.tur === 'sablon' ? <SablonAdimlari r={k.r} s={s.sablon} baslangic={eylem !== undefined} /> : <UrunAdimlari k={k} kod={s.urun.code} />}
     </section>
   );
 }
