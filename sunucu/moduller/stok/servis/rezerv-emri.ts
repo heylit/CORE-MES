@@ -3,7 +3,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { adimliEmirAyrintisi, emirDurumlari, emirlerinBirlesmisKollari, hataliKolKokleri } from '../../uretim-emirleri/disari.ts';
 import { durandanArtan } from '../artan-kurallar.ts';
-import { binde, bindenMetin, emirsizStatuPaylari, kolEksisiUstten, planaSayilirMi, sartliSatirPaylari, type EmirPayi } from '../kurallar.ts';
+import { binde, bindenMetin, emirsizStatuPaylari, kolEksisiUstten, planaSayilirMi, sartliSatirPaylari, type AileHakki, type EmirPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { BakiyeHam } from '../sorgular.ts';
@@ -351,7 +351,9 @@ export const emrinDuranEksisi = async (db: Db, malzemeId: number, statuId: numbe
 // 5092: bölünmüş işte bir emrin, ailenin (üstü, kolları, kardeşleri) duran parçasından alabileceği: kendi payı ve hiçbir üyeye düşmeyen artan.
 // Aile dışındaki boş parça buna girmez. Hatalı ayrılan parçanın kolunda reddin düşürdüğü ayrılan da kolundur: red ana emrindir, kararla serbest kalan
 // parça paylaşımda ana emre düşer; sayılmazsa kabul edilenin yerine red parça alınırdı. Bölünmemiş işte null.
-export async function aileSiniri(db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<bigint | null> {
+// kusurlu (5116): ailenin red ve karar bekleyen parçasından alabileceği: reddin onun ayrılanından düşürdüğü ve öteki üyelerin ayrılanı
+// çıkınca artan. Fazla sayan üye ötekinin reddini alsa, son sayan haklı üye eksik kalırdı.
+export async function aileSiniri(db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<AileHakki | null> {
   const { uyeler } = await emirAilesi(db, [uretimEmriId]);
   if (uyeler.length < 2) return null;
   const paylar = ((await emirPaylari(db, [malzemeId]))?.toplamlar ?? []).filter((x) => x.statuId === statuId && uyeler.includes(x.uretimEmriId));
@@ -362,14 +364,30 @@ export async function aileSiniri(db: Db, malzemeId: number, statuId: number, ure
     const k = [n.konumId, n.partiId].join(':');
     satirlar.set(k, (satirlar.get(k) ?? 0n) + binde(n.net));
   }
-  const artan = [...satirlar.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n) - paylar.reduce((t, x) => t + x.pay, 0n);
-  return (kendi === null ? 0n : kendi.pay - kendi.duranEksi) + await hataliKoldaDusen(db, malzemeId, statuId, uretimEmriId, uyeler) + (artan > 0n ? artan : 0n);
+  const duran = [...satirlar.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n);
+  const artan = duran - paylar.reduce((t, x) => t + x.pay, 0n);
+  const { dusen, kusurlu, otekilerden } = await reddinDusurdugu(db, malzemeId, statuId, uretimEmriId, uyeler, duran);
+  const hataliKolun = dusen > 0n && (await hataliKolKokleri(db, [uretimEmriId])).length > 0 ? dusen : 0n;
+  const kendiPayi = kendi === null ? 0n : kendi.pay - kendi.duranEksi;
+  const serbest = kendiPayi + (artan > 0n ? artan : 0n);
+  // Reddin düşürdüğü ayrılan hem kabul edilenden hem redden karşılanabilir, ama bir kez; ötekilerin red yüzünden düşen ayrılanı da artan değildir.
+  const birlikte = serbest + kusurlu;
+  const enCok = otekilerden === null || otekilerden > birlikte ? birlikte : otekilerden;
+  return { serbest: serbest + hataliKolun, kusurlu, toplam: enCok > kendiPayi ? enCok : kendiPayi };
 }
-async function hataliKoldaDusen(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, uyeler: readonly number[]): Promise<bigint> {
-  if ((await hataliKolKokleri(db, [uretimEmriId])).length === 0) return 0n;
+// dusen: reddin emrin ayrılanından düşürdüğü. otekilerden: duran sağlam ve red parçadan öteki üyelerin ayrılanı çıkınca kalan; red yoksa null.
+async function reddinDusurdugu(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, uyeler: readonly number[], serbestDuran: bigint): Promise<{ dusen: bigint; kusurlu: bigint; otekilerden: bigint | null }> {
+  const kusurlular = binde(await sorgular.birlikteKullanilamayan(db, malzemeId, statuId, uyeler));
+  if (kusurlular <= 0n) return { dusen: 0n, kusurlu: 0n, otekilerden: null };
   const kayitli = (await sorgular.rezerveler(db, [malzemeId])).filter((r) => r.statuId === statuId && uyeler.includes(r.uretimEmriId) && binde(r.miktar) > 0n);
-  const ayrilan = (l: readonly Rezerv[]): bigint => l.reduce((t, r) => (r.uretimEmriId === uretimEmriId ? t + binde(r.miktar) : t), 0n);
-  return ayrilan(kayitli) - ayrilan(await kullanilabilirRezervler(db, kayitli));
+  const kalan = await kullanilabilirRezervler(db, kayitli);
+  const ayrilan = (l: readonly Rezerv[], emir?: number): bigint => l.reduce((t, r) => (emir === undefined || r.uretimEmriId === emir ? t + binde(r.miktar) : t), 0n);
+  const dusen = ayrilan(kayitli, uretimEmriId) - ayrilan(kalan, uretimEmriId);
+  const sahipsiz = kusurlular - (ayrilan(kayitli) - ayrilan(kalan));
+  const otekilerden = serbestDuran + kusurlular - (ayrilan(kayitli) - ayrilan(kayitli, uretimEmriId));
+  const enCok = dusen + (sahipsiz > 0n ? sahipsiz : 0n);
+  const sinirli = enCok < otekilerden ? enCok : otekilerden;
+  return { dusen, kusurlu: sinirli > dusen ? sinirli : dusen, otekilerden };
 }
 // 4985: eksinin artan parçayı gizlediği lotsuz satırlarda, gizlenen de sayılınca açık emirlerin orada duran (yola çıkmamış) payı.
 export async function gizliSatirlarinAcikPayi(db: Db, malzemeler: readonly number[], gizliler: readonly GizliSatir[], defter: ArtanDefteri): Promise<(y: Pick<GizliSatir, 'malzemeId' | 'konumId' | 'statuId'>) => bigint> {

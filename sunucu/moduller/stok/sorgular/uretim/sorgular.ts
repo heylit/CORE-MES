@@ -216,9 +216,7 @@ export const yerdekiEmirNetleri = (
 // kararı) net serbestte kalır, o zaman emrin partideki netinin kullanılabilir kalanı aşan kısmı. Partinin kullanılamayanını aşmaz. Emri yazılmadan
 // çıkan kullanılamayan parça (iade) ayrılanı düşürmediğinden burada durmaya devam eder.
 export interface EmirKullanilamayani { malzemeId: number; statuId: number; uretimEmriId: number; miktar: string }
-export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<EmirKullanilamayani[]> =>
-  db.sorgu(
-    `WITH k AS (
+const KULLANILAMAYAN_SQL = `WITH k AS (
        SELECT y.malzeme, y.statu, y.parti, p.uretim_emri_id AS emir, sum(y.acik) AS acik, sum(y.kapali) AS kapali FROM (
          SELECT b.malzeme_id AS malzeme, b.statu_id AS statu, b.parti_id AS parti, CASE WHEN b.${KULLANILABILIR_SQL} THEN b.miktar ELSE 0 END AS acik,
                 CASE WHEN b.${KULLANILABILIR_SQL} THEN 0 ELSE b.miktar END AS kapali
@@ -230,15 +228,25 @@ export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[]
          LEFT JOIN stok_parti p ON p.id = y.parti
         GROUP BY 1, 2, 3, 4 HAVING sum(y.kapali) > 0),
      n AS (
+       SELECT g.*, sum(GREATEST(g.kapali, 0)) OVER (PARTITION BY g.malzeme, g.statu, g.parti) AS yazili FROM (
        SELECT a.emir, a.malzeme, a.statu, a.parti, sum(a.m) AS hepsi, COALESCE(sum(a.m) FILTER (WHERE a.kalite IN ('red', 'karar_bekliyor')), 0) AS kapali
          FROM (${EMIRLI_AKIS_SQL}) a
-        WHERE (SELECT count(*) FROM k WHERE k.emir IS NULL) > 0 AND a.id IS NOT NULL AND a.emir = ANY($2::int[]) AND a.statu IS NOT NULL GROUP BY 1, 2, 3, 4)
-     SELECT x.malzeme AS "malzemeId", x.statu AS "statuId", x.emir AS "uretimEmriId", sum(x.m)::text AS miktar FROM (
-       SELECT k.malzeme, k.statu, k.emir, k.kapali AS m FROM k WHERE k.emir = ANY($2::int[])
+        WHERE (SELECT count(*) FROM k WHERE k.emir IS NULL) > 0 AND a.id IS NOT NULL AND a.statu IS NOT NULL GROUP BY 1, 2, 3, 4) g),
+     x AS (
+       SELECT k.malzeme, k.statu, k.parti, k.emir, k.kapali, k.kapali AS m FROM k WHERE k.emir = ANY($2::int[])
        UNION ALL
-       SELECT k.malzeme, k.statu, n.emir, LEAST(k.kapali, GREATEST(n.kapali, n.hepsi - k.acik))
-         FROM k JOIN n ON n.malzeme = k.malzeme AND n.statu = k.statu AND n.parti IS NOT DISTINCT FROM k.parti WHERE k.emir IS NULL) x
+       SELECT k.malzeme, k.statu, k.parti, n.emir, k.kapali, LEAST(k.kapali, GREATEST(n.kapali, LEAST(n.hepsi - k.acik, k.kapali - n.yazili + GREATEST(n.kapali, 0))))
+         FROM k JOIN n ON n.malzeme = k.malzeme AND n.statu = k.statu AND n.parti IS NOT DISTINCT FROM k.parti WHERE k.emir IS NULL AND n.emir = ANY($2::int[]))`;
+export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<EmirKullanilamayani[]> =>
+  db.sorgu(
+    `${KULLANILAMAYAN_SQL}
+     SELECT x.malzeme AS "malzemeId", x.statu AS "statuId", x.emir AS "uretimEmriId", sum(x.m)::text AS miktar FROM x
       WHERE x.m > 0 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [malzemeIdler, emirler]);
+// 5116: emirlerin birlikte kullanılamayanı. Emirsiz hareketle red olan partide emirlerin tek tek tahmini aynı parçayı iki kez sayabilir; partide durandan
+// çok olamaz.
+export const birlikteKullanilamayan = async (db: Db, malzemeId: number, statuId: number, emirler: readonly number[]): Promise<string> => (await db.tek<{ miktar: string }>(
+  `${KULLANILAMAYAN_SQL}
+   SELECT COALESCE(sum(z.m), 0)::text AS miktar FROM (SELECT LEAST(max(x.kapali), sum(x.m)) AS m FROM x WHERE x.m > 0 AND x.statu = $3 GROUP BY x.parti) z`, [[malzemeId], emirler, statuId]))!.miktar;
 // Emrin depodaki verilen kalitedeki payı, konum ve parti başına (en eski giriş önce): raf ve zemin gibi kalıcı yerler ile depo istasyonları. Pay net
 // kadardır; bakiyeyi ve yoldaki teslimlere ayrılanı çağıran düşer.
 export const emrinDepodakiPaylari = (
