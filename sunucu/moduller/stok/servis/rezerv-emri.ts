@@ -358,22 +358,23 @@ export async function aileSiniri(db: Db, malzemeId: number, statuId: number, ure
   if (uyeler.length < 2) return null;
   const paylar = ((await emirPaylari(db, [malzemeId]))?.toplamlar ?? []).filter((x) => x.statuId === statuId && uyeler.includes(x.uretimEmriId));
   const kendi = await duranEksisi(db, paylar.find((x) => x.uretimEmriId === uretimEmriId));
-  const satirlar = new Map<string, bigint>();
+  const [satirlar, lotsuzlar] = [new Map<string, bigint>(), new Map<string, bigint>()];
   for (const n of await sorgular.emirlerinSatirNetleri(db, [malzemeId], uyeler)) {
-    if (n.statuId !== statuId || n.partiId === null) continue;
-    const k = [n.konumId, n.partiId].join(':');
-    satirlar.set(k, (satirlar.get(k) ?? 0n) + binde(n.net));
+    if (n.statuId !== statuId) continue;
+    const [hedef, k] = [n.partiId === null ? lotsuzlar : satirlar, [n.konumId, n.partiId].join(':')];
+    hedef.set(k, (hedef.get(k) ?? 0n) + binde(n.net));
   }
-  const duran = [...satirlar.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n);
+  const topla = (l: ReadonlyMap<string, bigint>): bigint => [...l.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n);
+  const duran = topla(satirlar);
   const artan = duran - paylar.reduce((t, x) => t + x.pay, 0n);
-  const { dusen, kusurlu, otekilerden } = await reddinDusurdugu(db, malzemeId, statuId, uretimEmriId, uyeler, duran);
+  const { dusen, kusurlu, otekilerden } = await reddinDusurdugu(db, malzemeId, statuId, uretimEmriId, uyeler, duran + topla(lotsuzlar));
   const hataliKolun = dusen > 0n && (await hataliKolKokleri(db, [uretimEmriId])).length > 0 ? dusen : 0n;
   const kendiPayi = kendi === null ? 0n : kendi.pay - kendi.duranEksi;
   const serbest = kendiPayi + (artan > 0n ? artan : 0n);
   // Reddin düşürdüğü ayrılan hem kabul edilenden hem redden karşılanabilir, ama bir kez; ötekilerin red yüzünden düşen ayrılanı da artan değildir.
   const birlikte = serbest + kusurlu;
   const enCok = otekilerden === null || otekilerden > birlikte ? birlikte : otekilerden;
-  return { serbest: serbest + hataliKolun, kusurlu, toplam: enCok > kendiPayi ? enCok : kendiPayi };
+  return { serbest: serbest + hataliKolun, kusurlu, toplam: enCok > kendiPayi + dusen ? enCok : kendiPayi + dusen };
 }
 // dusen: reddin emrin ayrılanından düşürdüğü. otekilerden: duran sağlam ve red parçadan öteki üyelerin ayrılanı çıkınca kalan; red yoksa null.
 async function reddinDusurdugu(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, uyeler: readonly number[], serbestDuran: bigint): Promise<{ dusen: bigint; kusurlu: bigint; otekilerden: bigint | null }> {
