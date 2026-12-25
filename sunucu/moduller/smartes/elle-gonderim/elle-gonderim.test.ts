@@ -168,6 +168,17 @@ describe('5099 SmartES\'e elle gönderim (gerçek PostgreSQL, sahte SmartES)', (
     assert.equal((await onizle(e.id)).adimlar[0]!.hal, 'guncel');
   });
 
+  test('süre gönderimi sonradan açılınca gönderilmiş adım "Değişti" olmaz', async () => {
+    const e = await emirKur(1);
+    await gonder(e.adimlar);
+    await tur();
+    await ayar('smartes.sure-gonderimi', true);
+    try {
+      const [a] = (await onizle(e.id)).adimlar;
+      assert.deepEqual([a!.hal, a!.farklar], ['guncel', []]);
+    } finally { await ayar('smartes.sure-gonderimi', false); }
+  });
+
   test('T11: gönderilmiş adımın CORE numarası değişince aynı SmartES işi güncellenir, ikincisi açılmaz', async () => {
     const e = await emirKur(1);
     await gonder(e.adimlar);
@@ -256,6 +267,12 @@ describe('5099 SmartES\'e elle gönderim (gerçek PostgreSQL, sahte SmartES)', (
     sahte.isleyiciler.set('WorkOrdersCreateUpdate', () => ({ tur: 'http', durum: 500, govde: 'x' }));
     await tur();
     assert.deepEqual([(await istekler(ilk)).at(-1)!.durum, (await rozet(e.id)).toplam.durum, await haller(e.id)], ['bekliyor', 'yeniden-denenecek', ['sirada']]);
+    const denenen = gidenler().length;
+    await tur();
+    assert.equal(gidenler().length, denenen, 'bekleme süresi dolmadan yinelenmez');
+    await gonder([ilk]);
+    await tur();
+    assert.ok(gidenler().length > denenen, 'yeniden Gönder bekleme süresini beklemez');
     sahte.isleyiciler.set('WorkOrdersCreateUpdate', () => ({ tur: 'skaler', etkilenen: 0, hata: 'ORN ret' }));
     simdi += 60 * DK;
     await tur();
