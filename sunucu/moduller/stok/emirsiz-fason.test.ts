@@ -785,6 +785,7 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     tamam(await hurda(g.donusKalemId, 3));
     const donen = await satir(g.donusKalemId);
     assert.deepEqual([donen?.durum, donen?.miktar, donen?.malzemeKod === null, donen?.emirsizDonus, donen?.aciklama], ['Fasonda', '7', false, true, `ORN kaplama · 10 adet gitti, 3 kapandı · dönüş ${gun}`]);
+    assert.deepEqual([typeof donen?.kimden, typeof donen?.zaman], ['string', 'string'], 'gönderen kişi ve gönderim anı yazılır');
     assert.deepEqual(donen?.eylemler, [{ anahtar: 'kabul-et', kayitId: null }, { anahtar: 'fason-hurda', kayitId: g.donusKalemId }]);
     assert.equal(await satir(g.kalemId), undefined);
     assert.equal((await depoIsleri()).filter((x) => x.malzeme === donen?.malzeme).length, 1, 'parça listede tek satırdır');
