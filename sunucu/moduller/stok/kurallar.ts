@@ -1594,9 +1594,14 @@ export const planPayi = (birim: string, hareket: number): bigint => {
   const { onBinde, payda } = birimOku(birim);
   return yuvarlamaPayi(birim, hareket) + (payda === 1n ? 0n : onBinde / 10000n + 1n);
 };
-// 5072: bölünmüş işte her iş, her işte sağlam ve hurda kendi toplamını yukarı yuvarlar; istenenlerin toplamı ihtiyacı o kadar aşar. Bu paydan
-// büyük olmayan eksik, eksik malzeme değildir. Birimi üç haneye sığan girdide pay sıfırdır.
-export const bolunmePayi = (birim: string | undefined, isSayisi: number): bigint => (birim === undefined ? 0n : yuvarlamaPayi(birim, isSayisi * 2));
+// 5072: bölünmüş işte her iş, her işte sağlam ve hurda kendi toplamını yukarı yuvarlar; istenenlerin toplamı aynı adedin tek seferdeki
+// ihtiyacını o kadar aşar. Bu paydan büyük olmayan eksik, eksik malzeme değildir. adetler: işlerin bugüne kadar saydığı (binde), ayrı ayrı.
+export function bolunmePayi(birim: string | undefined, adetler: readonly bigint[]): bigint {
+  if (birim === undefined) return 0n;
+  const { onBinde, payda } = birimOku(birim);
+  const miktari = (adet: bigint): bigint => (adet * onBinde + 10000n * payda - 1n) / (10000n * payda);
+  return adetler.reduce((t, a) => t + miktari(a), 0n) - miktari(adetler.reduce((t, a) => t + a, 0n));
+}
 const yuvarlanan = (miktar: string, bolen?: number, oran?: GelenOrani): { birim?: string } => {
   const birim = gelenBirimi(miktar, bolen, oran);
   return yuvarlamaPayi(birim, 1) > 0n ? { birim } : {};
