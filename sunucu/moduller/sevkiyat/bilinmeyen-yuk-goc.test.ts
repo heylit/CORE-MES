@@ -10,7 +10,7 @@ import { testSemasiAc } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 
 const GOC_KLASORU = fileURLToPath(new URL('../../gocler/', import.meta.url));
-const GOC = '20261225090506_sevkiyat_bilinmeyen_yuk.sql';
+const GOC = '20261225160937_sevkiyat_bilinmeyen_yuk.sql';
 const GERI_DONUS = `
 ALTER TABLE sevkiyat_isi DROP CONSTRAINT sevkiyat_isi_palet_grubu;
 UPDATE sevkiyat_isi SET agirlik_kilogram = coalesce(agirlik_kilogram, 0),
