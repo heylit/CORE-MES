@@ -44,8 +44,9 @@ export function useKaynakSecimi(r: RotaEkrani, urunId: string, malzemeVarsayilan
     r, sorgu, kaynaklar, uyan, suzulen, secili, sec, adimlar, alinan, cikan, setCikan, malzeme, setMalzeme, ara, suzgec,
     araYaz: (m: string) => { setAra(m); sifirla(); },
     suzgecYaz: (t: KaynakTuru | 'hepsi') => { setSuzgec(t); sifirla(); },
-    // Uygulanabilir seçim yoksa ana düğme kapalıdır.
-    uygun: secili !== null && (secili.tur === 'sablon' || alinan.length > 0),
+    // Uygulanabilir seçim yoksa ana düğme kapalıdır. Şablonlar okununca kendiliğinden gelen seçim değişebilir: o ana kadar yalnız
+    // kullanıcının dokunduğu kaynak uygulanır.
+    uygun: secili !== null && (!sorgu.isPending || anahtar !== null) && (secili.tur === 'sablon' || alinan.length > 0),
   };
 }
 export type KaynakSecimi = ReturnType<typeof useKaynakSecimi>;
