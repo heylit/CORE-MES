@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { MrpIhtiyaciCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { MalzemeIhtiyaciCevabi, ReceteRotaDurumCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
-import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, KonumTuru, StokOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { parcaRevizyonuCozucusu } from '../stok/disari.ts';
 import { canliPlanIhtiyaclari } from './plan-ihtiyaci.ts';
 import { planGirdisi } from './plan-girdisi.ts';
@@ -113,6 +113,27 @@ describe('işlerin fasondaki malzemesi ihtiyaç hesaplarında (4889, gerçek Pos
     assert.deepEqual(await alim(ham, [a, b], 8), [0, 0, 0, 0]);
     await tasi(ham, raf, fason, 4, null);
     assert.deepEqual(await alim(ham, [a, b], 8), [4, 4, 4, 4]);
+  });
+
+  // MRP istasyonu olan emirleri okurdu: sıradaki adımı fason işin ihtiyacı görünmez, dışarıdaki malzemesi öteki işin eksiğini örterdi.
+  test('5075: ilk adımı fason ya da kaynaksız işin ihtiyacı dört hesapta da görünür, fasondaki malzemesi başka işin eksiğini örtmez', async () => {
+    const ham = await kartAc('hammadde');
+    const ilkAdimi = async (kaynak: { tur: 'fason'; id: null } | null) => emri((await isEmirleriAc([
+      yeniAdim({ kaynak, ...(kaynak === null ? {} : { ayarSuresiDk: null, birimSureDk: null }), bilesenler: [{ malzemeId: ham, miktar: 2, fireYuzde: 0 }] }), yeniAdim({ bilesenler: [] }),
+    ], 5))[0]!);
+    const eksikEmir = async () => (await tamam<StokOzetiCevabi>(c.yonetici, 'GET', '/stok/ozet')).eksikEmir!;
+    const once = await eksikEmir();
+    const a = await ilkAdimi({ tur: 'fason', id: null });
+    assert.equal(await eksikEmir(), once + 1, 'stok panosunun eksik emir sayısı');
+    const b = await isAc(ham);
+    const [raf, fason] = [await konum('raf_gozu'), await konum('fason')];
+    assert.deepEqual([(await mrp(ham)).brut, (await mrp(ham)).emirler.length], [20, 2]);
+    await bakiye(ham, raf, 10, 'serbest');
+    await tasi(ham, raf, fason, 10, a);
+    assert.equal((await mrp(ham)).net, 10, 'B işinin 10\'u alınır');
+    assert.deepEqual((await alim(ham, [a, b], 20)).slice(1), [10, 10, 10]);
+    await ilkAdimi(null);
+    assert.equal((await mrp(ham)).net, 20, 'kaynağı seçilmemiş iş');
   });
 
   test('F29: satın alınıp fasona giden ve dönüşte karar bekleyen lot bir kez sayılır (4890 girişte bekleyeni ayrıca sayar)', async () => {

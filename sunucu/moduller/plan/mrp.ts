@@ -8,7 +8,7 @@ import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
 import { artanIhtiyacParcalari, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
-import { acikEmirCiktilari, acikEmirler, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { acikEmirCiktilari, acikEmirKimlikleri, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
@@ -98,7 +98,7 @@ export async function hazirLotlariOku(db: Db, emirIdler: readonly number[], lotl
 export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now()): Promise<MrpIhtiyaciCevabi> {
   const stokGorunur = birini(kullanici, STOK_OKUR);
   const satinAlmaGorunur = birini(kullanici, SATIN_ALMA_OKUR);
-  const emirler = await acikEmirler(db);
+  const emirler = await acikEmirKimlikleri(db);
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, emirler.map((e) => e.id));
   const yerler = (await yerlesimler(db, null)).filter((y) => y.isEmriId >= 0);
   const bilgi = await isEmriPlanBilgileri(db, yerler.map((y) => y.isEmriId));

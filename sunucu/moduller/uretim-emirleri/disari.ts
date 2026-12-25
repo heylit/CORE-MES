@@ -56,16 +56,16 @@ export async function talepEmirSecenekleri(db: Db): Promise<{ id: number; emirNo
   return l;
 }
 
-// 4638: depo işlerinin emir satırı istasyonsuz açık emri de (ilk adımı fason ya da kaynaksız) görür; Emir biçimi istasyon ister,
+// 4638, 5075: depo işleri ve malzeme ihtiyacı istasyonsuz açık emri de (sıradaki adımı fason ya da kaynaksız) görür; Emir biçimi istasyon ister,
 // bu yüzden yalnız kimlik alanları döner. Üst kayıt gelmez. `id` verilirse yalnız o emir (açık değilse boş).
-export interface AcikEmirKimligi { id: number; emirNo: string; malzemeNo: number | null; acilma: string }
+export interface AcikEmirKimligi { id: number; emirNo: string; malzemeNo: number | null; acilma: string; baslama: string | null }
 export async function acikEmirKimlikleri(db: Db, id?: number): Promise<AcikEmirKimligi[]> {
   const satirlar: EmirSatiri[] = [];
   if (id !== undefined) {
     const e = await emirBul(db, id);
     if (e !== null && (ACIK_EMIR_DURUMLARI as readonly string[]).includes(e.durum)) satirlar.push(e);
   } else for (const durum of ACIK_EMIR_DURUMLARI) satirlar.push(...await emirleriGetir(db, durum, false));
-  return satirlar.filter((e) => !e.ustKayit).map((e) => ({ id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, acilma: e.acilma }));
+  return satirlar.filter((e) => !e.ustKayit).map((e) => ({ id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, acilma: e.acilma, baslama: e.baslama }));
 }
 
 // 4704: kart okutma ekranının emri ve adımları; yetki ve kapsam denetlemez (stok okutma okutanın kapsamıyla sınırlar).
