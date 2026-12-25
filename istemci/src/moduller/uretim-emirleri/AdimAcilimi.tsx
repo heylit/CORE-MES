@@ -1,9 +1,11 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { ARKON_SEKME_KAPILARI, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import type { AdimDurumuCevabi, AdimStatusu, HazirlikMaddesi, HazirlikMuafiyetiGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { CokSatir, Dugme, Pencere, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { menuIslemleri } from '../../ortak/rota/ikinci-menu.ts';
 import { ELLE_YAZILIR, STATU, STATU_KAYNAGI } from './adim-durumu.ts';
 import { useAdimKomutu } from './adim-komutu.ts';
 import {
@@ -42,6 +44,10 @@ export interface AcilimGirdisi {
 
 // Neden yalnız bekleyen adımda anlamlıdır; biten ve çalışan adımda gürültüdür.
 const BEKLEMEYEN: ReadonlySet<AdimStatusu> = new Set<AdimStatusu>(['bitti', 'uretimde', 'baslayabilir']);
+
+// Biten adım Üretim tablosunda yoktur; iş paketi buradan açılır. Terminale gitmeyen adımın (fason) paketi olmaz.
+const paketiAcilir = (adim: Adim, islemler: readonly string[]): boolean => gecerliStatu(adim) === 'bitti'
+  && adim.maddeler.some((m) => m.madde === 'yayin' && m.ham !== 'gerekmez') && maddeGorunurMu(ARKON_SEKME_KAPILARI['hazirlik-isler'], menuIslemleri('/arkon', islemler));
 
 export function AdimAcilimi(g: AcilimGirdisi) {
   const { adim, v, mg } = g;
@@ -215,6 +221,7 @@ function DurumKutusuAcilim({ g }: { g: AcilimGirdisi }) {
           </>
         )}
       </dl>
+      {paketiAcilir(adim, g.islemler) && <p><Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={`/arkon/hazirlik/tmi-ie-${String(adim.isEmriId)}`}><Simge ad="box" boyut="k" />İş paketini aç</Link></p>}
       {sm !== null && sm.durum !== null && sm.durum !== 'gonderildi' && sm.neden !== null && (
         <div className="tc-at-smartes-hata" role="note">
           <b><Simge ad="alert" boyut="k" />SmartES bu adımı almadı</b>

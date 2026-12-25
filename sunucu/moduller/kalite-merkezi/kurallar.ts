@@ -417,12 +417,15 @@ export function yeniOlcumCihazlari(koleksiyon: string, onceki: Record<string, un
 // aldığı partiler serbest bırakılır. Yeniden işle, Hurda ve Tedarikçiye iade stoğa dokunmaz: parti karantinada kalır, çıkışı depo ya da
 // ilgili modül yapar. Kapalı kayıt değişmediğinden (KM-K89) istek yalnız kapanışta bir kez doğar.
 const SERBEST_BIRAKAN_MRB: readonly string[] = ['Olduğu gibi kullan', 'Tamir'];
+export const serbestBirakanMrb = (govde: Record<string, unknown>): string | null => {
+  const mrb = typeof govde.mrb === 'string' ? govde.mrb.trim() : '';
+  return SERBEST_BIRAKAN_MRB.some((k) => mrb.startsWith(k)) ? mrb : null;
+};
 export function serbestBirakmaIstegi(koleksiyon: string, onceki: Record<string, unknown> | null, govde: Record<string, unknown>): boolean {
   if (koleksiyon !== UYGUNSUZLUK_KOLEKSIYONU) return false;
   const durum = (g: Record<string, unknown> | null) => (typeof g?.durum === 'string' ? g.durum.trim() : '');
   if (durum(govde) !== UYGUNSUZLUK_KAPALI || durum(onceki) === UYGUNSUZLUK_KAPALI) return false;
-  const mrb = typeof govde.mrb === 'string' ? govde.mrb.trim() : '';
-  return SERBEST_BIRAKAN_MRB.some((k) => mrb.startsWith(k));
+  return serbestBirakanMrb(govde) !== null;
 }
 
 // KM-K90: karantina defterindeki bir red girişi, defterine yazan NCR kapanan NCR'nin kendisiyse, hâlâ açıksa ya da serbest bırakan
@@ -431,8 +434,7 @@ export function serbestBirakanNcrMi(kimlik: string, govde: Record<string, unknow
   if (kimlik === kapanan) return true;
   if (govde === null) return false;
   if ((typeof govde.durum === 'string' ? govde.durum.trim() : '') !== UYGUNSUZLUK_KAPALI) return true;
-  const mrb = typeof govde.mrb === 'string' ? govde.mrb.trim() : '';
-  return SERBEST_BIRAKAN_MRB.some((k) => mrb.startsWith(k));
+  return serbestBirakanMrb(govde) !== null;
 }
 
 // KM-K90 (koordinatör kararı 19.10.2026): partinin bugünkü redini oluşturan girişlerden biri NCR'nin bırakabileceği bir red değilse
@@ -1322,6 +1324,9 @@ export const HATALI_NCR_TANIM_ONEKI = 'Hatalı parça: ';
 const HATALI_MRB: Readonly<Record<HataliKarari, string>> = {
   rework: 'Yeniden işle', hurda: 'Hurda', red: 'Karar bekliyor', kabul: 'Olduğu gibi kabul', sartli_kabul: 'Şartlı kabul',
 };
+// Müşteriye bildirilecek uygunsuzluk kararı: serbest bırakan MRB ya da hatalı parçanın kabulü. Karantinayı yalnız serbestBirakanMrb bırakır.
+export const sapmaSayilanMrb = (govde: Record<string, unknown>): string | null =>
+  serbestBirakanMrb(govde) ?? [HATALI_MRB.kabul, HATALI_MRB.sartli_kabul].find((m) => typeof govde.mrb === 'string' && govde.mrb.trim().startsWith(m)) ?? null;
 export function hataliNcrGovdesi(
   k: HataliKaydiOzeti, g: { karar: HataliKarari; ncrNo: string; ciddiyet: string; not: string | null }, sorumlu: string, gun: string,
 ): Record<string, unknown> {

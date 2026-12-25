@@ -36,13 +36,13 @@ const cevap = (hammadde: DevreyeCevaplari['hammadde'], bitmis: DevreyeCevaplari[
 const TAMAM: DevreyeOnizlemesi = { ...ONIZLEME, girdiler: [{ ...GIRDI, eksik: null }] };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucu(g: { satirlar?: DevreyeListeSatiri[]; onizleme?: DevreyeOnizlemesi; durum?: number; yaz?: Response; istek?: Response; sayim?: () => Response; konumlar?: [kod: string, tur: string][] } = {}) {
+function sunucu(g: { satirlar?: DevreyeListeSatiri[]; toplam?: number; onizleme?: DevreyeOnizlemesi; durum?: number; yaz?: Response; istek?: Response; sayim?: () => Response; konumlar?: [kod: string, tur: string][] } = {}) {
   const cagrilar: { yol: string; yontem: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     cagrilar.push({ yol, yontem: secenek?.method ?? 'GET', govde: typeof secenek?.body === 'string' ? JSON.parse(secenek.body) : null });
     if (g.durum !== undefined) return json(g.durum, { kod: 'YETKI_YOK', mesaj: 'Devreye almayı yalnız yönetici yapar.' });
-    if (yol.startsWith('/smartes/devreye-alma?')) return json(200, { satirlar: g.satirlar ?? [SATIR], toplam: (g.satirlar ?? [SATIR]).length, sayfa: 1, sayfaBoyu: 50 });
+    if (yol.startsWith('/smartes/devreye-alma?')) return json(200, { satirlar: g.satirlar ?? [SATIR], toplam: g.toplam ?? (g.satirlar ?? [SATIR]).length, sayfa: Number(new URL(yol, 'http://x').searchParams.get('sayfa')), sayfaBoyu: 50 });
     if (yol.startsWith('/stok/konumlar')) return json(200, { satirlar: (g.konumlar ?? []).map(([kod, tur], i) => ({ id: 31 + i, kod, ad: null, tur, satirSayisi: 0 })) });
     if (/\/(onaya-gonder|onayla|reddet|geri-cek)$/.test(yol)) return g.istek ?? json(200, { id: 4 });
     if (yol.endsWith('/yaz')) return g.yaz ?? json(200, { id: 3 });
@@ -59,6 +59,20 @@ const ac = (yol: string) => render(
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Devreye alma listesi (4760)', () => {
+  it('4814: sütun başlığı sırayı sunucuya sorar; ikinci sayfadan birinciye döner, ikinci basış yönü çevirir', async () => {
+    const cagrilar = sunucu({ toplam: 120 });
+    ac('/smartes/devreye-alma');
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => { expect(cagrilar.at(-1)?.yol).toBe('/smartes/devreye-alma?sayfa=2'); });
+    const baslik = () => screen.getByRole('table').querySelector('[data-sutun="fark"] .tc-tablo-sirala')!;
+    fireEvent.click(baslik());
+    await waitFor(() => { expect(cagrilar.at(-1)?.yol).toBe('/smartes/devreye-alma?sayfa=1&sirala=fark&yon=artan'); });
+    fireEvent.click(baslik());
+    await waitFor(() => { expect(cagrilar.at(-1)?.yol).toBe('/smartes/devreye-alma?sayfa=1&sirala=fark&yon=azalan'); });
+    expect(screen.getByRole('table').querySelector('[data-sutun="urun"] .tc-tablo-sirala')).toBeNull();
+  });
+
   it('emir, fark ve engel nedeni görünür; emir önizlemeyi açar; arama sunucuya gider', async () => {
     const cagrilar = sunucu({ satirlar: [SATIR, { ...SATIR, uretimEmriId: 8, emirNo: 'ORN-00008', engel: 'ORN engel' }, { ...SATIR, uretimEmriId: 9, emirNo: 'ORN-00009', kalan: true },
       { ...SATIR, uretimEmriId: 10, emirNo: 'ORN-00010', onayBekliyor: true, kalan: true, engel: 'ORN geçici engel' }] });

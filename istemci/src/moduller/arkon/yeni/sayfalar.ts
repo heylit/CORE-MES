@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { IkinciMenuMaddesi } from '#paylasilan/sayfa-tanimi.ts';
-import { ARKON_SEKME_KAPILARI, ARKON_SEKMELI_SAYFALAR, IKINCI_MENULER, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
+import { ARKON_SEKME_KAPILARI, ARKON_SEKMELI_SAYFALAR, IKINCI_MENULER, maddeGorunurMu, type ArkonSekmesi } from '#paylasilan/sayfalar.ts';
 import type { ArkonRolu } from '#paylasilan/sozlesme/arkon.ts';
 import { menuIslemleri } from '../../../ortak/rota/ikinci-menu.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
@@ -31,6 +31,7 @@ const operator = () => import('./operator/index.tsx');
 const pano = () => import('./pano/index.tsx');
 const cizim = () => import('./cizim/index.tsx');
 const ayarlar = () => import('./ayarlar/index.tsx');
+const hazirlik = () => import('./hazirlik/Hazirlik.tsx');
 const merkez = () => import('./merkez/Merkezler.tsx');
 
 export interface SayfaTanimi {
@@ -38,6 +39,8 @@ export interface SayfaTanimi {
   ekran?: Ekran;
   // Sekmede görünmeyen sayfa (önizleme): seçili sekme bu olur.
   ust?: ArkonSayfasi;
+  // Menüde olmayan ama kendi kapısı olan sayfa (iş paketi, önizleme): `ust` yalnız seçili sekmedir, açılışı bu kapı belirler.
+  kapi?: ArkonSekmesi;
   // Menüde olmayan sayfanın başlığı, simgesi ve TMI işlemi.
   baslik?: string;
   simge?: SimgeAdi;
@@ -48,14 +51,15 @@ export interface SayfaTanimi {
 
 export const SAYFALAR = {
   operator: { ekran: parca(operator, 'Operator'), baslik: 'Üretim Terminali', simge: 'gauge', islem: 'sayfa.uretim-terminali', ayri: true },
-  onizle: { ekran: parca(operator, 'Onizleme'), ust: 'hazirlik' },
+  onizle: { ekran: parca(operator, 'Onizleme'), baslik: 'Önizleme', ust: 'uretim', kapi: 'hazirlik-isler' },
   // 4487, 4714: Tablo (pano), Sıra ve iş panosu (planlama) Üretim'in, Sapmalar (anomali) ve Makine güvenilirliği (bakim)
   // Raporlar'ın sekmesidir (SEKMEDEKI_SAYFA). Kayıt kalır:
   // sayfa yetkisi ve açılabilirlik bu anahtarlarla sorulur.
   pano: { ust: 'uretim' },
   planlama: { ust: 'uretim' },
   kuyruk: { ekran: parca(pano, 'Kuyruk'), baslik: 'Kuyruk', simge: 'layers', islem: 'sayfa.kuyruk', ayri: true },
-  hazirlik: { ekran: parca(merkez, 'HazirlikMerkezi') },
+  // İş paketinin sayfası ve gönderme pencereleri; kimliksiz ve penceresiz adres Tablo'ya gider (ArkonYeni).
+  hazirlik: { ekran: parca(hazirlik, 'Hazirlik'), baslik: 'İş paketi', ust: 'uretim', kapi: 'hazirlik-isler' },
   anomali: { ust: 'raporlar' },
   // Menüde yoktur; Ayarlar'daki "PDF ve 3B okuma" kartından açılır, sekmesi Ayarlar'dır.
   cizim: { ekran: parca(cizim, 'Cizim'), ust: 'ayarlar' },
@@ -82,7 +86,7 @@ export const arkonIslemleri = (islemler: readonly string[]): readonly string[] =
 
 export { planKuyruguSaltMi };
 
-// 4487: sekmeli sayfa (Hazırlık, Üretim, Raporlar) -> sekmeleri. Sekme anahtarı Arkon sayfa yetkisi (cekirdek/yetki.ts SAYFA_YETKISI)
+// 4487: sekmeli sayfa (Üretim, Raporlar) -> sekmeleri. Sekme anahtarı Arkon sayfa yetkisi (cekirdek/yetki.ts SAYFA_YETKISI)
 // ve TMI işlem kapısıyla sorulur; `aktarim` TMI ekranıdır, yalnız işlemiyle.
 export const SEKMELI_SAYFALAR: Readonly<Partial<Record<string, readonly string[]>>> = ARKON_SEKMELI_SAYFALAR;
 
@@ -101,8 +105,6 @@ export function sekmeAcikMi(sekme: string, islemler: readonly string[], arkonGor
 export function arkonGirisSayfasi(rol: ArkonRolu, islemler: readonly string[]): ArkonSayfasi {
   if (!islemler.includes('sayfa.arkon') && islemler.includes(KUYRUK_ISLEMI)) return 'uretim';
   if (rol === 'operator') return 'operator';
-  // 4487: hazırlık ve planlama Hazırlık'tan, öteki roller Üretim'den girer.
-  if (rol === 'prep' || rol === 'plan' || rol === 'admin') return 'hazirlik';
   const uretim = sekmeMaddeleri().find((m) => m.anahtar === 'uretim');
   return uretim !== undefined && maddeGorunurMu(uretim, islemler) ? 'uretim' : 'operator';
 }

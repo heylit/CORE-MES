@@ -96,7 +96,7 @@ describe('ölçüm panelinde alet seçimi', () => {
     numuneId: 41, uretimEmriId: 7, emirNo: 'ORN-UE-0007', opNo: 20, malzemeNo: 5, parcaNo: 'ORN-P-01', parcaAd: 'Deneme burç', ilkParca: false, neden: 'Her 20 parça',
     parcaSayisi: 40, kritik: false, isteyen: null, istendi: '2026-03-04T06:35:00Z', emirBitti: false, beklenen: 2, girilen: 0, sinirDisi: 0,
   };
-  const olcu = (no: number): KmIsOlcusu => ({ balonId: 100 + no, no, nominal: `Ø${String(no * 10)}`, alt: '9.95', ust: '10.05', kritik: false, son: null });
+  const olcu = (no: number): KmIsOlcusu => ({ balonId: 100 + no, no, nominal: `Ø${String(no * 10)}`, alt: '9.95', ust: '10.05', kritik: false, son: null, yanlislar: [] });
   const alet = (id: number, no: string, ek: object = {}) => ({ id, no, tur: 'Kumpas', periyotGun: 365, sonKalibrasyon: '2026-02-01', kullanimDisi: false, ...ek });
   let gecen = 0;
   const panel = async (k: TestKullanicisi) => {

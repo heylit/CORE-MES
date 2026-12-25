@@ -87,4 +87,81 @@ export const KALITE_MERKEZI_AYARLARI = {
     modul: 'kalite-merkezi', tur: 'secim', varsayilan: 'sor', secenekler: GECIS_KIPLERI, baslik: 'Ölçüsü tam olmayan ilk parçanın onayı',
     aciklama: 'İlk parçanın ölçüleri eksik ya da sınır dışıyken onay. Durdurur: onay verilmez, ret verilebilir. Gerekçeyle geç: onaylayan gerekçe yazar. Uyarır: onay geçer, ölçü durumu karara yazılır. Kontrol planında ilk parça ölçüsü olmayan iş durdurulmaz.',
   },
+  // 4877 D4a: kayıttan üretilen kalite belgeleri.
+  'kalite-merkezi.olcum-raporu-no': {
+    modul: 'kalite-merkezi', tur: 'numara', varsayilan: 'OR-{YYYY}-{SAYAC:4}', alanlar: [], baslik: 'Ölçüm raporu numarası',
+    aciklama: 'Kayıttan çıkarılan ölçüm raporunun numarası; çıkmış raporlar değişmez. Sayaç ay ya da yıl kalıpta varsa o dönemde sıfırlanır.',
+  },
+  'kalite-merkezi.olcum-raporu-dok-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 40, bosOlabilir: true, baslik: 'Ölçüm raporu: doküman no',
+    aciklama: 'Ölçüm Raporu PDF\'inin bandındaki doküman numarası.',
+  },
+  'kalite-merkezi.olcum-raporu-rev-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 10, bosOlabilir: true, baslik: 'Ölçüm raporu: revizyon no',
+    aciklama: 'Ölçüm Raporu PDF\'inin bandındaki revizyon numarası.',
+  },
+  'kalite-merkezi.olcum-raporu-rev-tarihi': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 20, bosOlabilir: true, baslik: 'Ölçüm raporu: revizyon tarihi',
+    aciklama: 'Ölçüm Raporu PDF\'inin bandındaki revizyon tarihi (yazıldığı gibi basılır).',
+  },
+  'kalite-merkezi.olcum-raporu-gizlilik': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 60, bosOlabilir: true, baslik: 'Ölçüm raporu: gizlilik',
+    aciklama: 'Ölçüm Raporu PDF\'inin altındaki gizlilik sınıfı.',
+  },
+  'kalite-merkezi.olcum-raporu-uyari': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 200, bosOlabilir: true, baslik: 'Ölçüm raporu: alt uyarı',
+    aciklama: 'Ölçüm Raporu PDF\'inin altındaki uyarı satırı.',
+  },
+  'kalite-merkezi.fai-no': {
+    modul: 'kalite-merkezi', tur: 'numara', varsayilan: 'FAI-{YYYY}-{SAYAC:4}', alanlar: [], baslik: 'FAI numarası',
+    aciklama: 'Kayıttan çıkarılan ilk parça muayene raporunun (AS9102) numarası; çıkmış raporlar değişmez. Sayaç ay ya da yıl kalıpta varsa o dönemde sıfırlanır.',
+  },
+  'kalite-merkezi.fai-dok-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 40, bosOlabilir: true, baslik: 'FAI: doküman no',
+    aciklama: 'FAI formlarının bandındaki doküman numarası.',
+  },
+  'kalite-merkezi.fai-rev-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 10, bosOlabilir: true, baslik: 'FAI: revizyon no',
+    aciklama: 'FAI formlarının bandındaki revizyon numarası.',
+  },
+  'kalite-merkezi.fai-rev-tarihi': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 20, bosOlabilir: true, baslik: 'FAI: revizyon tarihi',
+    aciklama: 'FAI formlarının bandındaki revizyon tarihi (yazıldığı gibi basılır).',
+  },
+  'kalite-merkezi.fai-gizlilik': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 60, bosOlabilir: true, baslik: 'FAI: gizlilik',
+    aciklama: 'FAI formlarının altındaki gizlilik sınıfı.',
+  },
+  'kalite-merkezi.fai-uyari': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 200, bosOlabilir: true, baslik: 'FAI: alt uyarı',
+    aciklama: 'FAI formlarının altındaki uyarı satırı.',
+  },
+  'kalite-merkezi.uygunluk-no': {
+    modul: 'kalite-merkezi', tur: 'numara', varsayilan: 'UB-{YYYY}-{SAYAC:4}', alanlar: [], baslik: 'Uygunluk belgesi numarası',
+    aciklama: 'Kayıttan çıkarılan uygunluk belgesinin numarası; çıkmış belgeler değişmez. Sayaç ay ya da yıl kalıpta varsa o dönemde sıfırlanır.',
+  },
+  'kalite-merkezi.uygunluk-dok-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 40, bosOlabilir: true, baslik: 'Uygunluk belgesi: doküman no',
+    aciklama: 'Uygunluk belgesinin bandındaki doküman numarası.',
+  },
+  'kalite-merkezi.uygunluk-rev-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 10, bosOlabilir: true, baslik: 'Uygunluk belgesi: revizyon no',
+    aciklama: 'Uygunluk belgesinin bandındaki revizyon numarası.',
+  },
+  'kalite-merkezi.uygunluk-rev-tarihi': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 20, bosOlabilir: true, baslik: 'Uygunluk belgesi: revizyon tarihi',
+    aciklama: 'Uygunluk belgesinin bandındaki revizyon tarihi (yazıldığı gibi basılır).',
+  },
+  'kalite-merkezi.uygunluk-gizlilik': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 60, bosOlabilir: true, baslik: 'Uygunluk belgesi: gizlilik',
+    aciklama: 'Uygunluk belgesinin altındaki gizlilik sınıfı.',
+  },
+  'kalite-merkezi.uygunluk-uyari': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 200, bosOlabilir: true, baslik: 'Uygunluk belgesi: alt uyarı',
+    aciklama: 'Uygunluk belgesinin altındaki uyarı satırı.',
+  },
+  'kalite-merkezi.belge-bekleyen-karar': {
+    modul: 'kalite-merkezi', tur: 'secim', varsayilan: 'sor', secenekler: GECIS_KIPLERI, baslik: 'Karar bekleyen varken kalite belgesi',
+    aciklama: 'Emrin karar bekleyen parçası, numunesi ya da açık uygunsuzluğu varken ölçüm raporu, FAI ya da uygunluk belgesi çıkarma. Durdurur: belge çıkmaz. Gerekçeyle geç: çıkaran neden yazar. Uyarır: belge çıkar, bekleyenler kayda yazılır.',
+  },
 } as const satisfies Record<string, AyarTanimi>;

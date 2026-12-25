@@ -1,6 +1,6 @@
 import { adresAraliktaMi, adresCoz, type AgAraligi } from '#paylasilan/ag-araligi.ts';
 import { cm1Coz, KALITE_DURUM_KODLARI, kimlikKodu } from '#paylasilan/etiket-kodu.ts';
-import { KOD_ONEKI, okunurKod } from '#paylasilan/kod-sozlugu.ts';
+import { KOD_ONEKI, kodTuru, okunurKod } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
@@ -11,6 +11,7 @@ import { REFAKAT_KOPYA_SAYISI } from '#paylasilan/etiket-sabitleri.ts';
 import { simgeCoz } from '#paylasilan/etiket-piktogramlari.ts';
 import { KALIN_GENIS, NORMAL_GENIS, OLCULEN_HARFLER } from './harf-genislikleri.ts';
 import { YAZICI_AGI_DEGISKENI } from './ag.ts';
+import { FORM_SABLONLARI } from './form-sablonlari.ts';
 import { kodMatrisi } from './kod-matrisi.ts';
 import { SERIT_KOD_BASLIGI, SERIT_KOD_EN_KUCUK, cm1Sigdir, cm1Yaz, kodUstSiniri, seritKodBasligiVar, seritKodYazisi } from './kod-yaz.ts';
 
@@ -275,7 +276,7 @@ export function kodAltiYeri(s: Sablon, qrOgesi: SablonOgesi): number {
 }
 // 4602: uzaktan okutulan yer etiketleri (raf, yer, teslim yeri, malzeme kodu) 100x100'de büyük kodludur; kodun altında kimlik
 // şerit kimliği gibi değil büyük kodun yazısıyla basılır. 4706: malzeme kartı da şeritsiz form tablosudur; kod kendi hücresindedir.
-export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100', 'teslim-100x100']);
+export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100', 'teslim-100x100', ...FORM_SABLONLARI.map((s) => s.anahtar)]);
 type QrYerlesimi = Extract<OnizlemeOgesi, { tur: 'kod' }>;
 function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   if (o.tur !== 'kod' || qr.veri === '') return [qr];
@@ -437,6 +438,21 @@ export const defterTuru = (kayitTuru: KayitTuru): string => (KENDI_TURUYLE_YAZIL
 // Defterdeki tür, baskı geçmişinden yeniden basmanın kayıt türüdür; eski emir düzeyli refakat satırında kimlik parti değil emirdir (null).
 const DEFTER_KAYIT_TURLERI: ReadonlySet<string> = new Set(['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'uretim-etiketi', 'acilis-satiri', 'malzeme-karti']);
 export const defterKayitTuru = (defter: string | null): KayitTuru | null => (defter !== null && DEFTER_KAYIT_TURLERI.has(defter) ? defter as KayitTuru : null);
+
+// 4871: etiketin kod hücresindeki basım izi. Bir kaydın tek kâğıdı olan türlerde tekrar basım "2. basım" diye yazar ki eski kâğıt
+// ayırt edilsin; sayı baskı defterindendir (hatalı ve "Çıkmadı" işaretli baskı sayılmaz). Bir kayıttan çok kâğıt çıkan türlerde
+// (bakiye, koli, palet) sayı yanıltır, yalnız basım zamanı yazılır. `esik`: kaydın değiştiği an; önceki basımlar başka etiketindir.
+const TEK_KAGIT_TURLERI: ReadonlySet<KayitTuru> = new Set(['teslim', 'malzeme-karti', 'uretim-etiketi', 'hatali-parca']);
+const ZAMANLI_TURLER: ReadonlySet<KayitTuru> = new Set(['lot', 'mal-kabul', 'kalite-durum', 'acilis-satiri', 'sevk-koli']);
+export const basimSayilirMi = (tur: KayitTuru): boolean => TEK_KAGIT_TURLERI.has(tur);
+export function basimIzi(tur: KayitTuru, oncekiler: readonly string[], esik: string | null, basim: Date): string | null {
+  const [gun = '', saat = ''] = tesisSaati(basim).split(' ');
+  const an = `${gunAyYil(gun).slice(0, 5)} ${saat}`;
+  if (ZAMANLI_TURLER.has(tur)) return `Basım ${an}`;
+  if (!TEK_KAGIT_TURLERI.has(tur)) return null;
+  const sayi = oncekiler.filter((z) => esik === null || Date.parse(z) >= Date.parse(esik)).length + 1;
+  return sayi === 1 ? null : `${sayi}. basım ${an}`;
+}
 
 // "Çıkmadı" yalnız başarılı sayılan, kayıtlı ve Basılacaklar penceresindeki baskıda ve henüz işaretlenmemişse anlamlıdır (3598).
 export const cikmadiIsaretlenebilir = (b: { sonuc: string; kayitSayisi: number; pencerede: boolean; dusum: string | null }): boolean =>
@@ -822,7 +838,7 @@ const sonra = (basim: string | undefined, olay: string): boolean => basim !== un
 
 // EM-31 (2223-4 a): basılmayacak işareti olaydan sonra verildiyse kayıt düşer; olay işaretten sonraysa yeniden bekler.
 export function malKabulBekleyenleri(
-  kabuller: readonly { malKabulId: number; no: string; irsaliyeNo: string | null; zaman: string; partiIdler: readonly number[] }[],
+  kabuller: readonly { malKabulId: number; no: string; irsaliyeNo: string | null; zaman: string; partiIdler: readonly number[]; etiketSayisi: number }[],
   lotBasimlari: ReadonlyMap<number, string>,
   atlamalar: ReadonlyMap<number, string> = new Map(),
 ): Bekleyen[] {
@@ -832,7 +848,7 @@ export function malKabulBekleyenleri(
     const basilmamis = lotlar.filter((p) => !sonra(lotBasimlari.get(p), k.zaman)).length;
     if (basilmamis === 0) return [];
     const ayrinti = [`${String(basilmamis)}/${String(lotlar.length)} lot etiketi basılmadı`, k.irsaliyeNo === null ? null : `İrsaliye ${k.irsaliyeNo}`].filter(Boolean).join(' · ');
-    return [{ tur: 'mal-kabul' as const, id: k.malKabulId, baslik: k.no, ayrinti, zaman: k.zaman, etiketSayisi: basilmamis }];
+    return [{ tur: 'mal-kabul' as const, id: k.malKabulId, baslik: k.no, ayrinti, zaman: k.zaman, etiketSayisi: k.etiketSayisi }];
   });
 }
 
@@ -893,6 +909,10 @@ export function malzemeKartiBekleyenleri(
 // parçayı hattına döndürür; etiket beklemez. Olay zamanı karar varsa karar anı, yoksa ayrılma anıdır. 4877: bir kısmına karar verilince
 // partinin etiketi geçersizleşir; ayrılan her kararda, kalan da son ayrılma anıyla yeniden etiket bekler.
 const HATALI_ETIKETLI_KARAR: ReadonlySet<string> = new Set(['rework', 'hurda', 'red']);
+export const hataliAdayi = (h: Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'karar'>): { tur: 'hatali-parca'; id: number; baslik: string; ayrinti: string } => ({
+  tur: 'hatali-parca', id: h.id, baslik: `${h.uretimEmri.emirNo} OP ${String(h.isEmri.opNo)}`,
+  ayrinti: [h.karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[h.karar], `${String(h.adet)} adet`, h.hurdaNedeni.ad].join(' · '),
+});
 export function hataliBekleyenleri(
   kayitlar: readonly Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'zaman' | 'karar' | 'kararZamani' | 'bolunenKayitId'>[],
   baslangic: string,
@@ -909,10 +929,7 @@ export function hataliBekleyenleri(
     if (h.karar !== null && h.bolunenKayitId == null && !HATALI_ETIKETLI_KARAR.has(h.karar)) return [];
     const olay = h.kararZamani ?? bolunme.get(h.id) ?? h.zaman;
     if (Date.parse(olay) < Date.parse(baslangic) || sonra(basimlar.get(h.id), olay) || sonra(atlamalar.get(h.id), olay)) return [];
-    return [{
-      tur: 'hatali-parca' as const, id: h.id, baslik: `${h.uretimEmri.emirNo} OP ${String(h.isEmri.opNo)}`,
-      ayrinti: [h.karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[h.karar], `${String(h.adet)} adet`, h.hurdaNedeni.ad].join(' · '), zaman: olay, etiketSayisi: 1,
-    }];
+    return [{ ...hataliAdayi(h), zaman: olay, etiketSayisi: 1 }];
   });
 }
 
@@ -1046,4 +1063,14 @@ export function darAtlamaEngeli(okur: boolean, kayitTuru: KayitTuru): string | n
 // "Çıkmadı" işareti okuması olmayan kişide yalnız kendi baskısındadır.
 export function darCikmadiEngeli(okur: boolean, baskiKisiId: number, kisiId: number): string | null {
   return okur || baskiKisiId === kisiId ? null : 'Yalnız kendi baskınızı çıkmadı diye işaretleyebilirsiniz.';
+}
+
+// ---- 4871: arama ve okutma kutusu -------------------------------------------------------------------------------------------------
+// Önekli metin (LOT:, RP:, CM1/) okutulan koddur ve yalnız gösterdiği kaydı bulur; önek yoksa yazılan metindir, her türde aranır.
+export const onekliKodMu = (q: string): boolean => /^(CM\d+[/.]|[A-Z]{2,3}:)/i.test(q.trim());
+export function bulmaNedeni(q: string): string {
+  const t = kodTuru(q);
+  if (t.tur === 'komut') return 'Bu bir komut kartı; etiketi buradan basılmaz.';
+  if (onekliKodMu(q) && t.tur === 'bilinmiyor') return 'Bu kod bir etiket kaydı göstermiyor.';
+  return 'Etiketi basılacak kayıt bulunamadı.';
 }

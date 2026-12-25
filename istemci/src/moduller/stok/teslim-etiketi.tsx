@@ -65,11 +65,11 @@ export function useTeslimEtiketi(): (teslimler: readonly Teslim[], ileti?: Tesli
         if (t?.durum === 'gitmedi') for (const id of yeni) kendiliginden.delete(id);
         if (k?.durum === 'gitmedi') for (const x of yeniKart) kendiliginden.delete(x.teslimId);
         const sorunlar = [
-          t === null || t.durum === 'gitti' ? null : basilmadiMetni('etiket', t, basilacak.some((x) => yeni.includes(x.id) && listelenir(x))),
-          k === null || k.durum === 'gitti' ? null : basilmadiMetni(`malzeme kartı (${tekil(yeniKart.map((x) => x.lotNo))})`, k),
+          t === null || t.durum === 'gitti' ? null : basilmadiMetni('Etiket', t, basilacak.some((x) => yeni.includes(x.id) && listelenir(x))),
+          k === null || k.durum === 'gitti' ? null : basilmadiMetni(`Malzeme kartı (${tekil(yeniKart.map((x) => x.lotNo))})`, k),
         ].filter((s) => s !== null);
         if (sorunlar.length === 0) bildir(hata ? 'hata' : 'tamam', metin(`Etiket basıldı · ${nolar}${kartYazisi}`));
-        else bildir('hata', metin(`${ad} · ${nolar}; ${sorunlar.join(' ')}`));
+        else bildir('hata', `${sorunlar.join(' ')} ${metin(`${ad} · ${nolar}.`)}`);
       });
       return;
     }
@@ -85,7 +85,8 @@ export function useTeslimEtiketi(): (teslimler: readonly Teslim[], ileti?: Tesli
   };
 }
 
-// Basılacaklar yalnız istasyona yolda giden teslimi listeler (D2).
+// Basılacaklar istasyona ve depoya giden, yoldaki teslimi listeler; sevk ve fasonu listelemez. Cevap hedefin türünü taşımaz: istasyon
+// değilse "Basılacaklar'da" denmez, yanlış yere yollanmasın.
 const listelenir = (t: Teslim): boolean => t.durum === 'yolda' && t.hedef.istasyonId !== null;
 const tekil = (nolar: readonly string[]): string => [...new Set(nolar)].join(', ');
 const eksikNedeni = (eksik: 'yetki' | 'yazici' | null): string => (eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil');

@@ -137,7 +137,7 @@ describe('useHucreDuzeni (4207 dilim 1)', () => {
     expect(d.hasAttribute('data-degisti')).toBe(true);
     unmount();
     render(<Deneme yazabilir={false} izle={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: /Nominal/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Balon \d+ Nominal/ })).toBeNull();
   });
 });
 

@@ -132,9 +132,9 @@ describe('4082: kökü yalnız veya işlemiyle görülen sayfa', () => {
     expect(anahtarlar(['sayfa.kuyruk', 'sayfa.uretim-terminali', 'arkon.operator'])).toEqual(['uretim']);
   });
 
-  it('sayfa.arkon\'u düşen amir (telefon profili) yalnız Üretim\'i görür; Hazırlık adresi kapalıdır', () => {
+  it('sayfa.arkon\'u düşen amir (telefon profili) yalnız Üretim\'i görür; Raporlar adresi kapalıdır', () => {
     expect(anahtarlar(['sayfa.kuyruk', 'arkon.amir'])).toEqual(['uretim']);
-    expect(adresMaddesiKapaliMi(IKINCI_MENU_TANIMLARI, '/arkon/hazirlik', ['sayfa.kuyruk', 'arkon.amir'])).toBe(true);
+    expect(adresMaddesiKapaliMi(IKINCI_MENU_TANIMLARI, '/arkon/raporlar', ['sayfa.kuyruk', 'arkon.amir'])).toBe(true);
     expect(adresMaddesiKapaliMi(IKINCI_MENU_TANIMLARI, '/arkon/uretim', ['sayfa.kuyruk', 'arkon.amir'])).toBe(false);
   });
 

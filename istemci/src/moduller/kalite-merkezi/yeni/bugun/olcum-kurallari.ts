@@ -7,14 +7,16 @@ import { sinirMetni } from '../ppap/ppap-kurallari.ts';
 // sunulacağını ve gerekçenin istenip istenmeyeceğini seçer.
 const sayi = (m: string): string => { const n = Number(m); return Number.isFinite(n) ? n.toLocaleString('tr-TR', { maximumFractionDigits: 6 }) : m; };
 
+export const KAYNAK_ADI = { operator: 'operatör', kalite: 'kalite', cmm: 'CMM' } as const;
+
 export const olcuSiniri = (o: Pick<KmIsOlcusu, 'alt' | 'ust'>): string => (o.alt === null && o.ust === null ? 'Geçer / geçmez' : sinirMetni({ ...o, tolerans: null }));
 
-export function olculenMetni(son: KmIsOlcusu['son']): string {
+export function olculenMetni(son: Pick<NonNullable<KmIsOlcusu['son']>, 'deger' | 'nitel'> | null): string {
   if (son === null) return 'Ölçülmedi';
   if (son.deger !== null) return sayi(son.deger);
   return son.nitel === 'gecer' ? 'Geçer' : 'Geçmez';
 }
-export const olculenTonu = (son: KmIsOlcusu['son']): RozetTonu => (son === null ? 'pasif' : son.uygun ? 'tamam' : 'hata');
+export const olculenTonu = (son: { uygun: boolean } | null): RozetTonu => (son === null ? 'pasif' : son.uygun ? 'tamam' : 'hata');
 
 export function olcuOzeti(o: { beklenen: number; girilen: number; sinirDisi: number }): { metin: string; ton: RozetTonu } {
   const metin = `${String(o.girilen)}/${String(o.beklenen)} ölçü`;

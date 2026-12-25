@@ -23,7 +23,7 @@ import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { aktifIstasyonlar, istasyonAdlari, istasyonGetir, istasyonKisiAtamalari, istasyondakiKisiler, istasyonlar as tumIstasyonlar, kisininIzinliIsMerkezleri, makineGetir, makineKisiAtamalari } from '../../istasyonlar/disari.ts';
 import { bildirimGonder, kararMetni } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
-import { kisiAdlari } from '../../kisiler/disari.ts';
+import { kisiAdlari, kisiAdSirasi } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinKatildigi, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
 import {
@@ -567,7 +567,8 @@ export async function islerineBagla<T extends { uretimEmriId: number | null }>(d
 }
 export async function malzemeIstekleriListesi(db: Db, k: IstekKisisi, s: MalzemeIstekleriListesi): Promise<SayfaliListe<MalzemeIstegi>> {
   const istasyonlar = await istekIstasyonlari(db, k);
-  const l = await sayfaliListe(s, { say: () => sorgular.istekSay(db, s.durum, istasyonlar), satirlar: (d) => sorgular.istekler(db, s.durum, s, d, istasyonlar) });
+  const kisiSirasi = s.sirala === 'kim' ? await kisiAdSirasi(db) : [];
+  const l = await sayfaliListe(s, { say: () => sorgular.istekSay(db, s.durum, istasyonlar), satirlar: (d) => sorgular.istekler(db, s.durum, s, kisiSirasi, d, istasyonlar) });
   return { ...l, satirlar: (await islerineBagla(db, [await istekleriAdlandir(db, l.satirlar)]))[0]! };
 }
 export async function malzemeIstegiGor(db: Db, k: IstekKisisi, id: number): Promise<MalzemeIstegiCevabi> {

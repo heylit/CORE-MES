@@ -1,9 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Dilim, SiralamaIstegi } from '#cekirdek/liste.ts';
-import { siralamaSql } from '#cekirdek/liste.ts';
+import { adSirasi, adSirasiBirlesimi, durumSirasi, siralamaSql } from '#cekirdek/liste.ts';
 import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { KonumTuru, MalzemeIstegiDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { MALZEME_ISTEGI_DURUMLARI } from '#paylasilan/sozlesme/stok.ts';
+import type { KonumTuru, MalzemeIstegiDurumu, MalzemeIstekleriListesi } from '#paylasilan/sozlesme/stok.ts';
 import { HAREKET_BAGLARI, HAREKET_SECIMI } from '../ortak/sorgular.ts';
 import type { HareketHam } from '../depo/sorgular.ts';
 
@@ -203,14 +204,16 @@ export const istekBul = (db: Db, id: number, kilit = false): Promise<IstekHam | 
 export const istekleriKoktan = (db: Db, kok: string): Promise<IstekHam[]> =>
   db.sorgu(`${ISTEK_SECIMI} WHERE i.kaynak_kimligi LIKE $1 || '%' ORDER BY i.id DESC`, [kok]);
 export const istekleriKaynaktan = (db: Db, kaynakKimlikleri: string[]): Promise<IstekHam[]> => db.sorgu(`${ISTEK_SECIMI} WHERE i.kaynak_kimligi = ANY($1::text[])`, [kaynakKimlikleri]);
-export const ISTEK_SIRALAMASI: SiralamaTanimi<'acilis'> = { sutunlar: { acilis: 'i.acilis' }, ikincil: 'i.id', varsayilan: { sutun: 'i.acilis', yon: 'azalan' } };
+type IstekSiralamasi = NonNullable<MalzemeIstekleriListesi['sirala']>;
+export const ISTEK_SIRALAMASI: SiralamaTanimi<IstekSiralamasi> = {
+  sutunlar: { no: { sql: 'i.no', tur: 'metin' }, durum: durumSirasi('i.durum', MALZEME_ISTEGI_DURUMLARI), kim: adSirasi('kisi_sirasi'), acilis: 'i.acilis' }, ikincil: 'i.id', varsayilan: { sutun: 'i.acilis', yon: 'azalan' } };
 // Kapsam süzgeci: istasyonlar null ise sınırsız; değilse istasyonu kapsam dışı olan istek çıkar. İstasyonsuz istek süzülmez.
 // Bu süzgeç depo listeleri ve sayaçlarınındır: istasyondan istenen istek (soru 96 a) depoya düşmez, o istasyon karşılar.
 const ISTEK_KAPSAMI = (n: number): string => `i.kaynak_istasyon_id IS NULL AND ($${n}::int[] IS NULL OR i.istasyon_id IS NULL OR i.istasyon_id = ANY($${n}::int[]))`;
 export const istekSay = async (db: Db, durum: string | undefined, istasyonlar: number[] | null = null): Promise<number> =>
   (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM stok_malzeme_istegi i WHERE ($1::text IS NULL OR i.durum = $1) AND ${ISTEK_KAPSAMI(2)}`, [durum ?? null, istasyonlar]))?.toplam ?? 0;
-export const istekler = (db: Db, durum: string | undefined, sira: SiralamaIstegi<'acilis'>, d: Dilim, istasyonlar: number[] | null = null): Promise<IstekHam[]> =>
-  db.sorgu(`${ISTEK_SECIMI} WHERE ($1::text IS NULL OR i.durum = $1) AND ${ISTEK_KAPSAMI(4)} ORDER BY ${siralamaSql(ISTEK_SIRALAMASI, sira)} LIMIT $2 OFFSET $3`, [durum ?? null, d.sinir, d.atla, istasyonlar]);
+export const istekler = (db: Db, durum: string | undefined, sira: SiralamaIstegi<IstekSiralamasi>, kisiSirasi: readonly number[], d: Dilim, istasyonlar: number[] | null = null): Promise<IstekHam[]> =>
+  db.sorgu(`${ISTEK_SECIMI} ${adSirasiBirlesimi('kisi_sirasi', 5, 'i.kisi_id')} WHERE ($1::text IS NULL OR i.durum = $1) AND ${ISTEK_KAPSAMI(4)} ORDER BY ${siralamaSql(ISTEK_SIRALAMASI, sira)} LIMIT $2 OFFSET $3`, [durum ?? null, d.sinir, d.atla, istasyonlar, [...kisiSirasi]]);
 // Götürülecek (4868): bütün açık istekler tek okumayla, en eski önce.
 export const acikIstekler = (db: Db, istasyonlar: number[] | null, sinir: number): Promise<IstekHam[]> =>
   db.sorgu(`${ISTEK_SECIMI} WHERE i.durum IN ('acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi') AND ${ISTEK_KAPSAMI(1)} ORDER BY i.acilis, i.id LIMIT $2`, [istasyonlar, sinir]);

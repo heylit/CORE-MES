@@ -33,6 +33,7 @@ export { csvHucresi, Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci, type
 export { suzgecSecenekleri, sutunSuzgeciUygula, type TabloIzgarasi } from './tablo-izgara.tsx';
 export { ExcelYapistirPenceresi, useHucreDuzeni, type HucreDuzeni, type HucreEki, type SatirHatalari } from './DuzenlenirTablo.tsx';
 export { basliktanSutun, belirsizSayi, degisenHucreler, hucreMetni, sayiCoz, secenekEsle, sonrakiKonum, tsvCoz, yapistirmaEsle, type DuzenSecenegi, type DuzenSutunu, type DuzenTuru, type GecisYonu, type HucreKonumu, type YapistirmaEslemesi } from './duzenlenir-tablo.ts';
+export { siraHucresi } from './yerel-siralama.ts';
 export { sutunaGoreSirala, useIzgaraListesi, type IzgaraListesi, type IzgaraListesiSecenegi, type SiraDegeri } from './izgara-listesi.ts';
 export { SayfaBasligi, type BirincilEylem, type GeriBaglantisi } from './SayfaBasligi.tsx';
 export { Yenile, gecenMetni, type YenilenenSorgu } from './Yenile.tsx';

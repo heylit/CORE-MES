@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { ISO } from '../ortak/sorgular.ts';
+import { emirBirKez, tanimBirKez } from '../ortak/denetim-bellegi.ts';
 
 // 3688: hazırlık şablonu operasyon türüne göre (göç 20261125124500). Sürümler ve satırlar yalnız eklenir; etkin şablon türün en yüksek sürümüdür.
 // operasyon_tipi_id NULL varsayılan şablondur (tipi olmayan adım).
@@ -9,11 +10,11 @@ export interface SablonSatirSatiri { surum_id: string; madde: string; gerekli: b
 
 // Her tür için en yüksek sürüm (varsayılan dahil).
 export function etkinSurumler(db: Db): Promise<SablonSurumSatiri[]> {
-  return db.sorgu<SablonSurumSatiri>(
+  return tanimBirKez(db, 'etkinSurumler', () => db.sorgu<SablonSurumSatiri>(
     `SELECT DISTINCT ON (COALESCE(operasyon_tipi_id, 0)) id::text AS id, operasyon_tipi_id, surum, kisi_id, an::text AS an, gerekce
        FROM uretim_emirleri_hazirlik_sablonu_surum
    ORDER BY COALESCE(operasyon_tipi_id, 0), surum DESC`,
-  );
+  ));
 }
 
 export function surumSatirlari(db: Db, surumIdleri: readonly string[]): Promise<SablonSatirSatiri[]> {
@@ -61,13 +62,13 @@ export interface OzelFarkSatiri { emri_id: number; is_emri_id: number | null; ma
 // Fark (emir ya da OP), madde başına son kayıt "yaz" ise geçerlidir, "sil" ise yoktur.
 export function ozelFarklar(db: Db, emirIdleri: readonly number[]): Promise<OzelFarkSatiri[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
-  return db.sorgu<OzelFarkSatiri>(
+  return emirBirKez(db, 'ozelFarklar', emirIdleri, () => db.sorgu<OzelFarkSatiri>(
     `SELECT emri_id, is_emri_id, madde, gerekli, kisi_id, ${ISO('an')} AS an, gerekce FROM (
        SELECT DISTINCT ON (emri_id, COALESCE(is_emri_id, 0), madde) emri_id, is_emri_id, madde, olay, gerekli, kisi_id, an, gerekce
          FROM uretim_emirleri_hazirlik_sablonu_ozel WHERE emri_id = ANY($1::int[]) ORDER BY emri_id, COALESCE(is_emri_id, 0), madde, id DESC) x
       WHERE olay = 'yaz' ORDER BY emri_id, is_emri_id NULLS FIRST, madde`,
     [[...emirIdleri]],
-  );
+  ));
 }
 
 export async function ozelEkle(

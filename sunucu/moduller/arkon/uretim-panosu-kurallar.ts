@@ -1,6 +1,7 @@
 import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
-import type {
-  BakimBolumu, HazirlikBolumu, IS_DIKKATLERI, MAKINE_DIKKATLERI, MakineBolumu, PanoIsi, PanoMakineDurumu, SapmaBolumu,
+import {
+  PAKET_DURUMLARI, type BakimBolumu, type HazirlikBolumu, type IS_DIKKATLERI, type MAKINE_DIKKATLERI, type MakineBolumu, type PanoIsi,
+  type PanoMakineDurumu, type SapmaBolumu,
 } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import type { HazirlikMaddesi, TerminalEtkisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
@@ -156,6 +157,16 @@ export function hazirlikSay(haller: Iterable<readonly [HazirlikMaddesi, { hal: M
 }
 
 /* ---------------- Sıra, dikkat, özet ---------------- */
+// Bölünmüş işin paketi paylarınınkidir: hepsi bitmişse biter, hepsi gönderilmişse terminaldedir; kaydı olmayan ya da gönderilmemiş tek pay
+// işi taslak bırakır. paySayisi: planda işin kaç paya bölündüğü.
+type PaketDurumu = IsHazirligi['paket'];
+export function isPaketDurumu(butun: string | null, paylar: readonly (string | null)[], paySayisi: number): PaketDurumu {
+  const oku = (d: string | null): PaketDurumu => PAKET_DURUMLARI.find((p) => p === d) ?? null;
+  if (paylar.length === 0 || (paySayisi < 2 && butun !== null)) return oku(butun);
+  if (paylar.length < paySayisi || paylar.some((d) => d !== 'published' && d !== 'done')) return 'draft';
+  return paylar.every((d) => d === 'done') ? 'done' : 'published';
+}
+
 export interface SiralananIs { isEmriId: number; durum: PanoIsi['durum']; baslar: string | null; termin: string | null; emirNo: string; opNo: number }
 const bosSonda = (a: string | null, b: string | null): number => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1);
 // Sapma sırayı değiştirmez: sapmayı göremeyen kişi sıradan da anlayamaz.

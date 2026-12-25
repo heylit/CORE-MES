@@ -4,7 +4,7 @@ import type { KayitNoktasiSonucu } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { KisitEslemesi } from '#cekirdek/kisit.ts';
-import { sayfaliListe } from '#cekirdek/liste.ts';
+import { bellekteSirala, sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
@@ -25,7 +25,7 @@ import type {
   LogoCariAramaCevabi, LogoCariCevabi, LogoCariGeriAlCevabi, LogoCariKartlariCevabi, LogoCariListeCevabi, LogoCariSatiri, LogoCariSonIslemCevabi,
   LogoCariTopluCevabi, LogoCariTopluSonucu, logoCariListeSorgusu, logoCariTopluGovdesi, LogodanFirmaAlGovdesi, LogoyaBaglaGovdesi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import { LOGO_CARI_SAYFA_BOYU, LOGO_CARI_TOPLU_SINIRI } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import { LOGO_CARI_LISTE_DURUMLARI, LOGO_CARI_SAYFA_BOYU, LOGO_CARI_TOPLU_SINIRI } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { randomUUID } from 'node:crypto';
 import type {
   Adres, AdresKimligi, Firma, FirmaAyrintiCevabi, FirmaDuzeltmesi, FirmaKimligi, FirmaHaritasiCevabi, FirmaSatiri, FirmaSecimCevabi, FirmaTuru, HaritaFirmasi, MusteriSinifi, firmaListeSorgusu,
@@ -350,6 +350,9 @@ export async function firmaAdlari(db: Db, idler: number[]): Promise<Map<number, 
   if (tekil.length === 0) return new Map();
   return new Map((await sorgular.firmaAdlariniBul(db, tekil)).map((s) => [s.id, s.ad]));
 }
+
+// 4814: firma adı gösteren listelerin sunucuda sıralanması için bütün firma kimlikleri, ada göre.
+export const firmaAdSirasi = (db: Db): Promise<number[]> => sorgular.firmaAdSirasi(db);
 
 // 3675 D2: Logo faturası eşleşmesi için firmanın adı ve Logo cari kodu (yetki çağıranın ucundadır).
 export async function firmaLogoKodlari(db: Db, idler: number[]): Promise<Map<number, { ad: string; logoKodu: string | null }>> {
@@ -830,8 +833,8 @@ export async function logoCariListesi(db: Db, q: z.output<typeof logoCariListeSo
   const adaylar = ayna.cariler.length === 0 ? [] : await sorgular.aynaAdaylari(db, ayna.cariler.map((c) => c.kod));
   const satirlar = ayna.cariler.map((c) => ({ ...c, ...aynaCariDurumu(c.kod, adaylar) }));
   for (const s of satirlar) { sayilar.tumu += 1; sayilar[s.durum] += 1; }
-  const uyanlar = satirlar.filter((s) => (q.suzgec === 'tumu' || s.durum === q.suzgec) && (q.ara === undefined || aynadaAranir(s, q.ara)
-    || s.adaylar.some((a) => a.kod !== null && aynadaAranir({ kod: a.kod, ad: a.ad }, q.ara!))));
+  const uyanlar = bellekteSirala(satirlar.filter((s) => (q.suzgec === 'tumu' || s.durum === q.suzgec) && (q.ara === undefined || aynadaAranir(s, q.ara)
+    || s.adaylar.some((a) => a.kod !== null && aynadaAranir({ kod: a.kod, ad: a.ad }, q.ara!)))), q, { logo: (s) => s.kod, core: (s) => LOGO_CARI_LISTE_DURUMLARI.indexOf(s.durum) });
   const sayfa = uyanlar.slice(q.sayfa * LOGO_CARI_SAYFA_BOYU, (q.sayfa + 1) * LOGO_CARI_SAYFA_BOYU);
   return {
     baglanti: true, okuma: { acik: ayna.acik, sonOkuma: ayna.sonOkuma }, sayilar, suzgec: q.suzgec, uyan: uyanlar.length, sayfa: q.sayfa,

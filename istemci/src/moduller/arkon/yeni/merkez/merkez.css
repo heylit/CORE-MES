@@ -4,8 +4,8 @@
 .tc-uh-merkez-govde { display: grid; gap: var(--b-4); min-width: 0; }
 
 /* Üretim: sekme şeridinin sağında bağlantı, saat ve tema bir kez; dar ekranda alt satıra iner. Tesis çipleri sekmelerin altında. */
-.tc-uh-merkez[data-serit] .tc-uh-merkez-sekmeler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
-.tc-uh-merkez[data-serit] .tc-uh-merkez-sekmeler > .tc-sekmeler { flex: 1 1 auto; min-width: 0; }
+.tc-uh-merkez-sekmeler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
+.tc-uh-merkez-sekmeler > .tc-sekmeler { flex: 1 1 auto; min-width: 0; }
 .tc-uh-merkez-saat { display: flex; align-items: center; gap: var(--b-3); margin-inline-start: auto; }
 .tc-uh-merkez-tesis { flex: 1 0 100%; min-width: 0; overflow-x: auto; }
 .tc-uh-merkez-tesis .tc-ay3-secmeli { flex-wrap: nowrap; inline-size: max-content; }

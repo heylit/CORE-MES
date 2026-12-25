@@ -552,15 +552,15 @@ test('KD-004 kural: imleç budanan en büyük kimlikten gerideyse ileti kaçmı�
   assert.equal(iletiBasi(a(18, 11, 15)), 18, 'yeni cihaz budanandan geride başlamaz (yeniden yükleme döngüsü olmaz)');
 });
 
-// 4487: menü dört maddedir; eski sayfalar Hazırlık, Üretim ve Raporlar'ın sekmesidir. Matris eşitliği sekmenin TMI işlem kapısıyla
+// 4487, 4714: menü üç maddedir; eski sayfalar Üretim ve Raporlar'ın sekmesidir. Matris eşitliği sekmenin TMI işlem kapısıyla
 // (ARKON_SEKME_KAPILARI) sorulur; madde, sekmelerinin kapılarının birleşimiyle görünür.
 const menuMaddeleri = (): readonly IkinciMenuMaddesi[] => ARKON_IKINCI_MENU.gruplar.flatMap((g): readonly IkinciMenuMaddesi[] => g.maddeler);
 
-test('ikinci menü: dört madde, grup başlığı yok; Hazırlık, Üretim, Raporlar, Ayarlar sırasıyla (4487)', () => {
+test('ikinci menü: üç madde, grup başlığı yok; Üretim, Raporlar, Ayarlar sırasıyla (4487, 4714)', () => {
   assert.equal(ARKON_IKINCI_MENU.gruplar.length, 1);
   assert.equal(ARKON_IKINCI_MENU.gruplar.some((g) => 'baslik' in g), false);
   assert.deepEqual(menuMaddeleri().map((m) => [m.anahtar, m.yol]), [
-    ['hazirlik', '/arkon/hazirlik'], ['uretim', '/arkon/uretim'], ['raporlar', '/arkon/raporlar'], ['ayarlar', '/arkon/ayarlar'],
+    ['uretim', '/arkon/uretim'], ['raporlar', '/arkon/raporlar'], ['ayarlar', '/arkon/ayarlar'],
   ]);
   assert.equal(menuMaddeleri().some((m) => m.anahtar === 'operator'), false);
 });
@@ -568,7 +568,8 @@ test('ikinci menü: dört madde, grup başlığı yok; Hazırlık, Üretim, Rapo
 test('ikinci menü: sekmeli maddenin işlemleri sekmelerinin kapılarının birleşimidir; her sekme tek sayfadadır (4487)', () => {
   const kapilar: Readonly<Record<string, { islem: string; veya?: readonly string[] }>> = ARKON_SEKME_KAPILARI;
   const sekmeler = Object.values(ARKON_SEKMELI_SAYFALAR).flat();
-  assert.deepEqual([...sekmeler].sort(), Object.keys(kapilar).sort());
+  // İş paketinin kapısı sekme değildir: Hazırlık menüden kalktı (4714).
+  assert.deepEqual([...sekmeler, 'hazirlik-isler'].sort(), Object.keys(kapilar).sort());
   for (const [sayfa, liste] of Object.entries(ARKON_SEKMELI_SAYFALAR)) {
     const madde = menuMaddeleri().find((m) => m.anahtar === sayfa);
     assert.ok(madde !== undefined, sayfa);
@@ -590,6 +591,17 @@ test('sekmeler: her Arkon rolü yalnız sabit matriste açabildiği sayfanın se
     const acabildigi = rol === 'admin' ? Object.values(SAYFA).sort() : (matris[rol] ?? []).filter((k) => Object.values(SAYFA).includes(k)).sort();
     assert.deepEqual(gorunen, acabildigi, `${islem} (${rol})`);
   }
+});
+
+// 4714: Hazırlık menüden kalkınca paketleri açabilen herkes işleri Üretim › Tablo'dan bulur; kapı daralırsa paket yolsuz kalır.
+test('iş paketini açabilen her işlem ve Arkon rolü Üretim tablosunu da açar (4714)', () => {
+  const { pano, 'hazirlik-isler': hazirlik } = ARKON_SEKME_KAPILARI;
+  for (const islem of ARKON_ISLEMLERI) {
+    if (maddeGorunurMu(hazirlik, ['sayfa.arkon', islem])) assert.equal(maddeGorunurMu(pano, ['sayfa.arkon', islem]), true, islem);
+  }
+  const paketRolleri = Object.entries(yetkiMatrisi()).filter(([, sayfalar]) => sayfalar.includes('page.prep'));
+  assert.ok(paketRolleri.length > 0);
+  for (const [rol, sayfalar] of paketRolleri) assert.ok(sayfalar.includes('page.board'), rol);
 });
 
 test('sekmeler: Üretim Anomalisi (Sapmalar) sekmesini Hazırlık rolleri ve amir görür (kart #1193, 2421-4 a)', () => {

@@ -212,7 +212,7 @@ describe('Hatalı parça inceleme formu', () => {
     expect(String(yazma(s, '/hatali/5/karar')?.ncrKimlik)).toMatch(/^ncr-/);
     // Ekrandaki liste 0004'te kalmış olabilir; numara yalnız sunucudan gelir ve bildirimde o yazar.
     expect(yazma(s, '/hatali/5/karar')).not.toHaveProperty('ncrNo');
-    expect(await screen.findByText(/NCR-2026-0007 açıldı/)).toBeTruthy();
+    expect((await screen.findByText(/NCR-2026-0007 açıldı/)).textContent).not.toContain('sökün');
     const cagri = s.fetch.mock.calls.find(([x]) => String(x).endsWith('/hatali/5/karar'));
     expect(new Headers((cagri?.[1] as RequestInit | undefined)?.headers).get('istek-kimligi')).toMatch(/^[0-9a-f-]{36}$/);
     await waitFor(() => { expect(screen.queryByRole('button', { name: 'Kararı yaz' })).toBeNull(); });
@@ -257,6 +257,8 @@ describe('Hatalı parça inceleme formu', () => {
     fireEvent.change(sart, { target: { value: 'Çapak alınarak kullanılır' } });
     await kararYaz();
     await waitFor(() => { expect(yazma(s, '/hatali/5/karar')).toMatchObject({ karar: 'sartli_kabul', not: 'Çapak alınarak kullanılır' }); });
+    // 4871: kabul edilen parçaya yeni etiket basılmaz; eskisi üstünde kalmasın.
+    expect(await screen.findByText(/şartlı kabul edildi\. Parçadaki hatalı etiketini sökün\. NCR-2026-0007 açıldı/)).toBeTruthy();
   });
 
   it('2753: arşivdeki emrin hatalısında rework seçeneği yoktur; arşivde olmayanda vardır', async () => {

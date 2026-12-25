@@ -93,6 +93,12 @@ export const hazirlikBolumu = z.object({
     gonderilecek: z.enum(['degisti', 'cizimsiz']).nullable(),
     // Terminaldeki son sürüm, tamamlanmamış maddeyle uyarı verilerek gönderildi.
     uyariylaGitti: z.boolean(),
+    // Terminaldeki son sürüm, gerekçe istenen eksikle gönderildi.
+    eksikleGitti: z.boolean(),
+    // Operatörün resme yazdığı, henüz çözülmemiş notlar; bölünmüş işte bütün parçaların toplamı.
+    acikNot: sayi,
+    // Rotalı iş canlı planda değil.
+    planlanmadi: z.boolean(),
     kontrolPlani: z.enum(['bagli', 'bagsiz']).nullable(),
     // null: bu iş ilk parça onayı istemez.
     ilkParca: z.enum(['bekliyor', 'onay', 'ret']).nullable(),
