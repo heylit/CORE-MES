@@ -73,7 +73,8 @@ describe('A2 Hazırlık ekranı', () => {
     arkonAc(adresi(P.id));
     const d = await ekran();
     expect(within(d).getByRole('heading', { name: /IE-DENEME-31/ })).toBeTruthy();
-    expect(document.activeElement?.tagName).toBe('H1');
+    // Odak, başlık çizildikten sonra çalışan etkide verilir.
+    await waitFor(() => { expect(document.activeElement?.tagName).toBe('H1'); });
     expect(screen.queryByRole('table', { name: 'Hazırlık listesi' })).toBeNull();
     expect(yazmalar(istekler, [P.id])).toEqual([]);
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
