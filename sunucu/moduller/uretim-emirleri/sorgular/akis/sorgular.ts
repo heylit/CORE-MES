@@ -96,13 +96,22 @@ export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOp
 // 4641: hatalı parçanın kalite ve rework adımları parçanın stoktaki hâlini değiştirmez (dış kontrol gibi); stok zincirinde (önceki ve
 // öncül listeleri) yer almaz. Yoksa kolun ya da tekrarın kopya adımı kendinden önce adım var sanır ve taşınan hammaddeyi girdi diye bir
 // kez daha düşer.
-const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
+// 5103: rework ya da tekrar adımından bölünen partinin adımı kopyadır, hatalı kaydı üst emirdeki aslını gösterir. Asıl, üst emirlerdeki aynı
+// numaralı adımların kayda bağlı ilk olanıdır; kayda bağlı ya da asılsız adım kendisidir.
+const ASLI = (o: string) => `(CASE WHEN ${o}.tur NOT IN ('rework', 'ek') THEN ${o}.id ELSE COALESCE((WITH RECURSIVE asil(id, ust_id, bagli) AS (
+                 SELECT ${o}.id, e.ust_emir_id, EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))
+                   FROM uretim_emri e WHERE e.id = ${o}.uretim_emri_id
+                 UNION ALL SELECT a.id, e.ust_emir_id, EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE a.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))
+                   FROM asil JOIN uretim_emirleri_is_emri a ON a.uretim_emri_id = asil.ust_id AND a.op_no = ${o}.op_no AND a.tur = ${o}.tur JOIN uretim_emri e ON e.id = a.uretim_emri_id
+                  WHERE NOT asil.bagli)
+               SELECT asil.id FROM asil WHERE asil.bagli), ${o}.id) END)`;
+const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM (SELECT ${ASLI(o)} AS id) asli JOIN uretim_emirleri_hatali_kaydi h ON asli.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
 // 5083: tekrar işlenen parça yeniden hatalı ayrılırsa tekrar adımının da tekrarı olur; malzemesi ve yerine geçtiği adım en baştaki hatalı adımdır.
 const TEKRARIN_KOKU = (id: string) => `(WITH RECURSIVE t(id, derinlik) AS (
                SELECT ${id}, 0 UNION ALL SELECT hk.is_emri_id, t.derinlik + 1 FROM t JOIN uretim_emirleri_hatali_kaydi hk ON hk.tekrar_is_emri_id = t.id)
              SELECT t.id FROM t ORDER BY t.derinlik DESC, t.id LIMIT 1)`;
 const YERINE_OP_NO = (o: string) => `(SELECT a.op_no FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri a ON a.id = ${TEKRARIN_KOKU('h.is_emri_id')}
-               WHERE h.tekrar_is_emri_id = ${o}.id OR (h.kalite_is_emri_id = ${o}.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL) LIMIT 1)`;
+               WHERE h.tekrar_is_emri_id = ${ASLI(o)} OR (h.kalite_is_emri_id = ${o}.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL) LIMIT 1)`;
 // 4641 D2: kolun önceki adımları, üst emirlerin bölünmeden önceki adımlarıyla başlar (iç içe kolda en üstten aşağı). Kol, parçayı üst
 // emrin o adımlarından geçmiş hâliyle alır; yoksa kolun ilk adımı rotanın ilk adımı sanılır ve hammaddeyi taşınan diye çeker (parça yerine).
 // 4641 D3: emirdeki tekrar adımı hatalı adımın yerine geçer: hatalı parça o adımdan geçmiş sayılmaz, önceki listesinde hatalı adım yoktur.
@@ -160,7 +169,7 @@ export function adimUretimSatiriGetir(db: Db, isEmriId: number): Promise<AdimUre
             ${SON_ADIM('i')} AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
             ${YERINE_OP_NO('i')} AS "yerineOpNo",
-            ${TEKRARIN_KOKU('i.id')} AS "girdiIsEmriId"
+            ${TEKRARIN_KOKU(ASLI('i'))} AS "girdiIsEmriId"
        FROM uretim_emirleri_is_emri i WHERE i.id = $1`,
     [isEmriId],
   );
@@ -520,7 +529,7 @@ export function adimUretimSatirlariGetir(db: Db, isEmriIdleri: readonly number[]
             ${SON_ADIM('i')} AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
             ${YERINE_OP_NO('i')} AS "yerineOpNo",
-            ${TEKRARIN_KOKU('i.id')} AS "girdiIsEmriId"
+            ${TEKRARIN_KOKU(ASLI('i'))} AS "girdiIsEmriId"
        FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[]) ORDER BY i.id`,
     [[...new Set(isEmriIdleri)]],
   );

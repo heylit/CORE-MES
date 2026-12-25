@@ -126,7 +126,8 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
   const adetler = await aralikAdetleri(db, 'is_emri', [...bilgiler.keys()], '-infinity', 'infinity');
   const kararlar = [...(await adimKararSayaclari(db, birim)).values()].flat();
   const sayilan: ElleZinciri['sayilan'] = new Map();
-  const anaAdimlar = [...bilgiler.values()].filter((b) => b.uretimEmriId === birim[0] && !b.zincirDisi && b.yerineOpNo === null).sort((a, b) => a.opNo - b.opNo);
+  const anaIs = [...bilgiler.values()].filter((b) => b.uretimEmriId === birim[0] && !b.zincirDisi);
+  const anaAdimlar = anaIs.filter((b) => !anaIs.some((a) => a.opNo === b.yerineOpNo)).sort((a, b) => a.opNo - b.opNo);
   for (const [id, bilgi] of bilgiler) {
     // Katılmış kolun kalite ve rework adımı birimin adımı değildir (op numarası çakışabilir); hurdası parçanın geldiği hâldendir: sonraki adımın.
     // Hepsi hurda olan kolda sonraki adım kalmaz: ana işin, parçanın geçtiklerinden sonraki ilk adımınındır (5090).
@@ -146,7 +147,8 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
   return sayilan;
 }
 
-// Dal başındaki hatalı adımın yerine tekrarı geçince yolda yalnız tekrar durur; sayılanı hatalı adımın numarasında toplanmıştır.
+// Dal başındaki hatalı adımın yerine tekrarı geçince ya da parti rework ve tekrar adımından bölününce (5103) yolda yalnız tekrar durur;
+// sayılanı hatalı adımın numarasında toplanmıştır.
 function tekraraTasi(sayilan: ElleZinciri['sayilan'], yolda: ReadonlySet<number>, kendi: readonly AdimBilgisi[]): (opNo: number) => number {
   const yeri = new Map(kendi.flatMap((b) => (b.zincirDisi || b.yerineOpNo === null || yolda.has(b.yerineOpNo) || !yolda.has(b.opNo) ? [] : [[b.yerineOpNo, b.opNo] as const])));
   for (const [opNo, tekrar] of yeri) {
@@ -203,7 +205,9 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
   const oncekiler = gecilen === null || !tumOncekiler.includes(gecilen.opNo) ? tumOncekiler : tumOncekiler.slice(0, tumOncekiler.indexOf(gecilen.opNo));
   // Çıktılı adımdan sonra taşınan malzeme artık yoktur.
   for (const op of oncekiler) if (await ciktiVar(op)) return null;
-  const miras = ustler.length === 0 || oncekiler.length === 0 ? null : { havuz: await statuOf(oncekiler.at(-1)!) };
+  // 5103: ilk adımın rework ya da tekrarından bölünen parti hiçbir adımdan geçmemiştir ve ihtiyaç taşımaz: hammaddeyi üstünkünden kullanır.
+  const hamdanBolundu = yol === null && gecilen === null && ustler.length > 0 && oncekiler.length === 0 && (await firesizIhtiyac(db, uretimEmriId)).get(malzemeId) === undefined;
+  const miras = hamdanBolundu ? { havuz: null } : ustler.length === 0 || oncekiler.length === 0 ? null : { havuz: await statuOf(oncekiler.at(-1)!) };
   const s = await sorgular.emrinStatusuzSarfi(db, birim, malzemeId);
   const { gelen, giden } = await birimPaylariOku(db, birim, malzemeId);
   const elle = binde(s.elle) + (gelen.get(null) ?? 0n) - (giden.get(null) ?? 0n);
@@ -224,10 +228,10 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
   const beslenen = new Set<number | null>([null, kaynak]);
   // Hatalı parça için adımın arkasına kalite, rework ve tekrar adımı eklenir (5073, 5086): parça o adımdan geçmemiştir, eklenenler onun geldiği
   // hâlden çeker; son adımın arkasındaysalar da parçayı son adım tüketir.
-  // Dalın yolunda hatalı adımın yerini tekrarı aldıysa (tekraraTasi) tekrar asıl adımdır.
+  // Yolda hatalı adım yoksa yerini tekrarı almıştır (tekraraTasi): tekrar asıl adımdır.
   const eklenen = (opNo: number): boolean => {
     const b = kendi.find((x) => x.opNo === opNo);
-    return b !== undefined && (b.zincirDisi || (b.yerineOpNo !== null && (yol === null || yolAdimlari.some((a) => a.opNo === b.yerineOpNo))));
+    return b !== undefined && (b.zincirDisi || (b.yerineOpNo !== null && yolAdimlari.some((a) => a.opNo === b.yerineOpNo)));
   };
   const sonSira = yolAdimlari.findLastIndex((a) => !eklenen(a.opNo));
   // Üste katılacak kolun son adımı rotanın son adımı değildir; bunu kolun fiilen en arkadaki adımı bilir.
@@ -265,7 +269,7 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
   if (miras !== null) { if (miras.havuz === null) ihtiyac += birikimliMiktar(await dalBasindaUretilecek(), 0n, tasinan.miktar, tasinan.bolen, adimlar[0]?.oran); }
   else for (const c of cocuklar) if (await hamGecer(db, c.id, adimlar)) ihtiyac -= adetMiktari(await altiylaUretilecek(db, c.id), tasinan.miktar, tasinan.bolen);
   const sayilan = await sayilanlar(db, birim, bilgiler);
-  const yeri = yol === null ? (opNo: number): number => opNo : tekraraTasi(sayilan, new Set(adimlar.map((a) => a.opNo)), kendi);
+  const yeri = tekraraTasi(sayilan, new Set(adimlar.map((a) => a.opNo)), kendi);
   return {
     uretimEmriId, malzemeId, tasinan, opNo: yeri((bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo), ilkOpNo, adimlar, sayilan, birim, ustler, saglayanlar, cocuklu: cocuklar.length > 0,
     elle, ihtiyac: sifirdan(ihtiyac), fireli: sifirdan(ihtiyac + firePayi), gelen, giden, miras, dalOp: yol?.adimlar[0]!.opNo ?? null,
