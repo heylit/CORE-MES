@@ -27,6 +27,7 @@ import { dusumDenetle, kaliteDegistir, tersCevir } from './hareket.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, uretimPartisi } from './ortak.ts';
+import { ailedenOrtulen, emrinOrtuluPayi } from './rezerv-emri.ts';
 import { type FasonAdimi, FASON_KALITELERI, firmadakiPay, firmadakiYariSatirlari, fasonPartiEmirleri, fasonUrunSatirlari, fasonYariSatirlari, kendiEmirleri } from './fason-payi.ts';
 import { elleHavuzunuOnceKilitle, elleyiStogaGecir, fasonaElleVerilen, type ElleStogu } from './elle-payi.ts';
 import { elleTamamlama } from '../elle-payi-kurallar.ts';
@@ -397,6 +398,27 @@ async function onayliEksiGidis(
   await bakiyeDegistir(db, { ...anahtar, konumId: d.kaynak, fark: -d.miktar });
   await bakiyeDegistir(db, { ...anahtar, konumId: d.hedef, fark: d.miktar, ilkGiris: new Date().toISOString() });
 }
+// 5048: işin istasyonda duran ama başka işin eksisinin örttüğü lotsuz parçası da gider; satır o eksi kadar aşağı iner, bu işe eksi yazılmaz.
+// hakki: istenen, işin sayılmış hakkıdır; ailesindeki kolun sayılmadan onayla gönderdiği fazla da onun parçasını örter.
+async function ortuludenTasi(db: Db, kisiId: number, p: YariParca, d: { uretimEmriId: number; kaynak: number; hedef: number; miktar: bigint; aciklama: string; hakki: boolean }): Promise<bigint> {
+  if (p.emirPartisi || p.statuId === null) return 0n;
+  const anahtar = { malzemeId: p.malzemeId, partiId: null, statuId: p.statuId, kaliteDurumu: 'serbest' as const };
+  await siraliKilitle(db, { ...anahtar, konumId: d.kaynak }, { ...anahtar, konumId: d.hedef });
+  let pay = await emrinOrtuluPayi(db, { ...anahtar, konumId: d.kaynak }, d.uretimEmriId);
+  if (pay < d.miktar && d.hakki) {
+    const fazla = await ailedenOrtulen(db, { malzemeId: p.malzemeId, statuId: p.statuId, konumId: d.kaynak }, d.uretimEmriId);
+    if (fazla > pay) pay = fazla;
+  }
+  const tasinan = pay < d.miktar ? pay : d.miktar;
+  if (tasinan <= 0n) return 0n;
+  await sorgular.hareketYaz(db, hareket({
+    tur: 'transfer', malzemeId: p.malzemeId, miktar: bindenMetin(tasinan), kisiId, kaynakKonumId: d.kaynak, hedefKonumId: d.hedef, kaynakStatuId: p.statuId, hedefStatuId: p.statuId,
+    kaynakKaliteDurumu: 'serbest', hedefKaliteDurumu: 'serbest', uretimEmriId: d.uretimEmriId, aciklama: d.aciklama,
+  }));
+  await bakiyeDegistir(db, { ...anahtar, konumId: d.kaynak, fark: -tasinan });
+  await bakiyeDegistir(db, { ...anahtar, konumId: d.hedef, fark: tasinan, ilkGiris: new Date().toISOString() });
+  return tasinan;
+}
 // Yarı parçanın hurdası firmadan fire çıkışıyla, en iyi kaliteden başlayarak düşer; olmayan düşülmez.
 async function yariParcayiDus(db: Db, kisiId: number, p: YariParca, d: FasonAdimi & { konumlar: number[]; miktar: bigint; aciklama: string }): Promise<void> {
   let kalan = d.miktar;
@@ -591,7 +613,7 @@ async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, y
   const turlar: { adim: FasonAdimi; adet: number; birak: bigint }[] = asim === 0 ? [{ adim, adet: h.adet, birak: 0n }]
     : [...(hakAdedi === 0 ? [] : [{ adim, adet: hakAdedi, birak: miktar - adetMiktari(BigInt(hakAdedi) * 1000n, p.birim, 1, oncekiAdet) }]),
       { adim: { ...adim, yalnizKendi: true }, adet: h.adet, birak: 0n }];
-  // 5031: fasona gidecek parça sevkiyat alanında bekler; aynı kalitede önce oradan, sonra istasyondan, en son depodan alınır.
+  // 5031: fasona gidecek parça sevkiyat alanında bekler; aynı kalitede önce oradan, sonra istasyondan (başka işin eksiğinin gizlediğiyle, 5048), en son depodan alınır.
   const depoYerleri = olay.dogrudanSevk === undefined ? await fasonDepoYerleri(db, adim, kaynak) : null;
   const yerden = async (yerler: FasonKaynakYerleri, t: (typeof turlar)[number], parca: YariParca, kaliteDurumu: KaliteDurumu): Promise<void> => {
     kalan -= await depodanTasi(db, olay.kisiId, parca, { ...t.adim, hedef, aciklama, miktar: kalan - t.birak, kaliteDurumu, yerler });
@@ -631,6 +653,7 @@ async function parcayiGonder(db: Db, olay: FasonHareketiOlayi, { h, malzemeId, y
     for (const k of FASON_KALITELERI) {
       if (k !== 'serbest') await yerden(FASON_ALANI, t, p, k);
       if (yari !== null && kaynak !== null) kalan -= (await korumali(() => yariParcayiTasi(db, olay.kisiId, yari, { ...t.adim, kaynaklar: [kaynak], hedef, miktar: kalan - t.birak, aciklama, kaliteler: [k] }))).tasinan;
+      if (k === 'serbest' && yari !== null && kaynak !== null && kalan > t.birak) kalan -= await korumali(() => ortuludenTasi(db, olay.kisiId, yari, { uretimEmriId: h.uretimEmriId, kaynak, hedef, miktar: kalan - t.birak, aciklama, hakki: t.adim.yalnizKendi !== true }));
       await yerden(depoYerleri!, t, p, k);
     }
     if (yari !== null) await elleVerilenden(t, yari);

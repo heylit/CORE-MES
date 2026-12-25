@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { kaliteDegistir } from './servis/hareket.ts';
+import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { statuTasi } from './servis/uretim.ts';
+import { hareketYaz, onayliFazlaGiden } from './sorgular.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 
 // 5051 D1: onaylı fazla fason gönderimi. 9 adetlik iş, parça başına 5 kg; OP 10 sayılmış, OP 20 fasonda. İş 5 + 4 bölünür. Veriler uydurmadır.
@@ -203,5 +206,85 @@ describe('stok: onayla fazla gönderilen parça başka işin payından alınmaz 
     assert.deepEqual([c.durum, c.govde.mesaj], [400, `Burada bu iş için 0 var; kalanı ${no} (20) işinin. O parçayı kendi işinin adıyla gönderin.`]);
     assert.equal(await gidis(y, 4), 0);
     assert.deepEqual(await yerler(x), [['firma', 'lot', 45]]);
+  });
+  // 5048: lotsuz satırda kolun onaylı eksisi ana işin parçasını örter.
+  for (const [ad, birAdet] of [['5 kg', '5'], ['0,5 kg', '0.5']] as const) test(`K21: lotsuz satırda kol onayla 6 gönderince ana iş 5 parçasının hepsini gönderir (${ad})`, async () => {
+    const x = await isKur({ birAdet, stok: String(9 * Number(birAdet)) });
+    await say(x.k.id, 9);
+    const ana = x.k.id, kol = await kolAyir(ana, 2, 4), kg = Number(birAdet);
+    assert.equal(await gidis(await op20(x, kol), 6, ONAY), 0);
+    assert.equal(await gidis(await op20(x, ana), 5), 0);
+    assert.deepEqual(await yerler(x), [['firma', 'lotsuz', 11 * kg], ['istasyon', 'lotsuz', -2 * kg]]);
+    assert.notEqual((await gidisYaz(await op20(x, ana), 1)).durum, 200);
+    // Önceki gidiş azaltılınca eksik kapanır, parça iki kez gitmiş olmaz.
+    assert.equal((await gidisDuzelt(await op20(x, kol), 4)).durum, 200);
+    assert.deepEqual(await yerler(x), [['firma', 'lotsuz', 9 * kg]]);
+  });
+  test('K21: kolun fazla gidişi azaltılınca ana iş kapanmış eksiği ikinci kez kullanmaz', async () => {
+    const x = await isKur();
+    await say(x.k.id, 9);
+    const ana = x.k.id, kol = await kolAyir(ana, 2, 4);
+    assert.equal(await gidis(await op20(x, kol), 6, ONAY), 0);
+    assert.equal((await gidisDuzelt(await op20(x, kol), 4)).durum, 200);
+    const st = (await o().sahip.tek<{ s: number }>('SELECT statu_id AS s FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NOT NULL', [x.k.ham, x.k.konum]))!.s;
+    assert.equal(Number(await onayliFazlaGiden(o().vt, { malzemeId: x.k.ham, konumId: x.k.konum, statuId: st, emirler: [kol] })), 0);
+    assert.equal(await gidis(await op20(x, ana), 5), 0);
+    assert.deepEqual(await yerler(x), [['firma', 'lotsuz', 45]]);
+  });
+  for (const gelis of ['kol', 'ana', 'sayım'] as const) for (const yolda of [0, 2]) test(`K23: kolun açığı sonradan gelen sahipsiz parçayla kapanınca ana iş yalnız duranı gönderir (${gelis}, yolda ${String(yolda)})`, async () => {
+    const x = await isKur();
+    await say(x.k.id, 9);
+    const ana = x.k.id, kol = await kolAyir(ana, 2, 4), depo = await raf();
+    assert.equal(await gidis(await op20(x, kol), 6, ONAY), 0);
+    const st = (await o().sahip.tek<{ s: number }>('SELECT statu_id AS s FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NOT NULL', [x.k.ham, x.k.konum]))!.s;
+    await t.tx(async (db) => {
+      await hareketYaz(db, hareket({ tur: 'sayim_fazla', malzemeId: x.k.ham, miktar: '10', kisiId: t.yonetici(), hedefKonumId: gelis === 'sayım' ? x.k.konum : depo, hedefStatuId: st }));
+      await bakiyeDegistir(db, { malzemeId: x.k.ham, konumId: gelis === 'sayım' ? x.k.konum : depo, partiId: null, statuId: st, fark: 10000n });
+    });
+    const yolla = async (emir: number, miktar: number, kaynak: number, hedef: number): Promise<{ id: number; surum: number }> => {
+      const c = await t.istek<{ mesaj?: string; teslim?: { id: number; surum: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', {
+        malzemeId: x.k.ham, miktar: String(miktar), partiId: null, statuId: st, kaynak: { konumId: kaynak }, hedef: { konumId: hedef }, uretimEmriId: emir, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+      assert.equal(c.durum, 200, c.govde.mesaj);
+      return c.govde.teslim!;
+    };
+    if (gelis !== 'sayım') {
+      const gelen = await yolla(gelis === 'kol' ? kol : ana, 10, depo, x.k.konum);
+      assert.equal((await t.istek('yonetici', 'POST', `/stok/teslimler/${String(gelen.id)}/teslim-al`, { surum: gelen.surum, alinan: '10' })).durum, 200);
+    }
+    assert.deepEqual(await yerler(x), [['firma', 'lotsuz', 30], ['istasyon', 'lotsuz', 25]]);
+    if (yolda > 0) await yolla(ana, yolda * 5, x.k.konum, depo);
+    assert.equal(await gidis(await op20(x, ana), 5), yolda);
+    assert.deepEqual(await yerler(x), [['firma', 'lotsuz', 55 - yolda * 5], ...(yolda > 0 ? [['istasyon', 'lotsuz', yolda * 5]] : [])]);
+  });
+  test('K24: ana iş önce fason alanındaki, sonra istasyondaki (kolun fazlasının gizlediğiyle), en son depodaki parçasını gönderir', async () => {
+    const x = await isKur();
+    await say(x.k.id, 9);
+    const ana = x.k.id, kol = await kolAyir(ana, 2, 4), depo = await raf();
+    const alan = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-ALN-K24', 'sevkiyat' FROM stok_depo ORDER BY id LIMIT 1 RETURNING id"))!.id;
+    assert.equal(await gidis(await op20(x, kol), 6, ONAY), 0);
+    const st = (await o().sahip.tek<{ s: number }>('SELECT statu_id AS s FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NOT NULL', [x.k.ham, x.k.konum]))!.s;
+    for (const hedef of [alan, depo]) {
+      const c = await t.istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/teslimler/gonder', {
+        malzemeId: x.k.ham, miktar: '5', partiId: null, statuId: st, kaynak: { konumId: x.k.konum }, hedef: { konumId: hedef }, uretimEmriId: ana, birak: true, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+      assert.equal(c.durum, 200, c.govde.mesaj);
+    }
+    assert.deepEqual(await yerler(x), [['depo_zemini', 'lotsuz', 5], ['firma', 'lotsuz', 30], ['istasyon', 'lotsuz', 5], ['sevkiyat', 'lotsuz', 5]]);
+    assert.equal(await gidis(await op20(x, ana), 1), 0);
+    assert.deepEqual(await yerler(x), [['depo_zemini', 'lotsuz', 5], ['firma', 'lotsuz', 35], ['istasyon', 'lotsuz', 5]]);
+    assert.equal(await gidis(await op20(x, ana), 3), 0);
+    assert.deepEqual(await yerler(x), [['depo_zemini', 'lotsuz', 5], ['firma', 'lotsuz', 50], ['istasyon', 'lotsuz', -10]]);
+    assert.equal(await gidis(await op20(x, ana), 1), 0);
+    assert.deepEqual(await yerler(x), [['firma', 'lotsuz', 55], ['istasyon', 'lotsuz', -10]]);
+  });
+  test('K22: lotsuz satırda ana iş de onayla fazla gönderince öteki kolun parçası sessizce alınmaz; kol hepsini gönderir', async () => {
+    const x = await isKur();
+    await say(x.k.id, 9);
+    const ana = x.k.id, kol1 = await kolAyir(ana, 2, 2), kol2 = await kolAyir(ana, 2, 4);
+    assert.equal(await gidis(await op20(x, kol1), 4, ONAY), 0);
+    assert.equal(await gidis(await op20(x, ana), 5, ONAY), 0);
+    assert.equal(await gidis(await op20(x, kol2), 4), 0);
+    assert.deepEqual(await yerler(x), [['firma', 'lotsuz', 65], ['istasyon', 'lotsuz', -20]]);
+    // Hakkı aşan gidişin eksisi onaylı yazılır: kolun parçası bu işin adıyla gitmiş görünmez.
+    assert.deepEqual((await o().sahip.sorgu<{ e: number; m: number }>('SELECT uretim_emri_id::int AS e, sum(miktar)::float8 AS m FROM stok_hareketi WHERE malzeme_id = $1 AND onayli_eksi GROUP BY 1 ORDER BY 1', [x.k.ham])).map((r) => [r.e, r.m]), [[ana, 10], [kol1, 10]]);
   });
 });
