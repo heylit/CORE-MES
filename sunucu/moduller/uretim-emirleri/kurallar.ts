@@ -2900,13 +2900,25 @@ export function kismiKararIhlali(
 }
 
 // Yeni kolun adımlarının okunduğu liste: hatalı kayıtların kalite, rework ve tekrar adımları (cikan) kola kopyalanmaz. Listede onlara bağlı
-// adımlar yerine geçtikleri hatalı adıma bağlanır; sıra yeniden dizilir (öncül, listesi olmayan adımda bir önceki sıradır).
+// adımlar kendi kayıtlarının hatalı adımına bağlanır (cikan'ın değeri; o da çıkmışsa onunkine, null ise bağ düşer): dallı işte başka dalın kaydı
+// başka adımındır. Sıra yeniden dizilir (öncül, listesi olmayan adımda bir önceki sıradır).
 export function kismiKolKaynagi<T extends { id: number; sira: number; onculler: readonly { id: number }[] | null }>(
-  adimlar: readonly T[], cikan: ReadonlySet<number>, hataliAdimId: number | null, ilkSira = 1,
+  adimlar: readonly T[], cikan: ReadonlyMap<number, number | null>, ilkSira = 1,
 ): T[] {
+  const yerine = (id: number): number | null => {
+    const gecilen = new Set<number>();
+    let son: number | null = id;
+    while (son !== null && cikan.has(son)) {
+      // Kendine dönen kayıtta bağ düşer.
+      if (gecilen.has(son)) return null;
+      gecilen.add(son);
+      son = cikan.get(son)!;
+    }
+    return son;
+  };
   return adimlar.filter((i) => !cikan.has(i.id)).sort((a, b) => a.sira - b.sira).map((i, n) => {
     if (i.onculler === null) return { ...i, sira: ilkSira + n };
-    const onculler = i.onculler.flatMap((o) => (!cikan.has(o.id) ? [o] : hataliAdimId === null ? [] : [{ ...o, id: hataliAdimId }]));
+    const onculler = i.onculler.flatMap((o) => { const id = yerine(o.id); return id === null ? [] : [{ ...o, id }]; });
     return { ...i, sira: ilkSira + n, onculler: onculler.filter((o, k) => onculler.findIndex((x) => x.id === o.id) === k) };
   });
 }
