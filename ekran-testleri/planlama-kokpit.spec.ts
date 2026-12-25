@@ -4266,21 +4266,22 @@ test('Kokpit 4233 D2: kapalı saatte açılış ilk vardiyaya; Gantt görünüm�
   expect(ag.hatalar).toEqual([]);
 });
 
-// 4236 K2: başlamamış işte hazırlık. Plan siparişleri üretim emri kimliğiyle gelir (11-14); hazırlık özeti uydurmadır (page.route), sunucuya gidilmez.
-// 11: üç durduran (CNC, çizim, terminale gönderim) ve dört uyaran eksik; 12: yalnız malzeme (uyaran); 13: hazır. Saat Pzt 19.10 11:00; 24 açık saat
-// salı 19:00'da biter: 11.a1 (bugün) sayılır, 11.a2 (çarşamba 09:00) sayılmaz; 12 yalnız uyarıdır. Üst rozet "1 iş hazırlıksız" der, basınca yalnız 11 kalır.
+// 4236 K2: başlamamış işte hazırlık. Plan siparişleri üretim emri kimliğiyle gelir (900011-900014); hazırlık özeti uydurmadır (page.route), sunucuya gidilmez.
+// 900011: üç durduran (CNC, çizim, terminale gönderim) ve dört uyaran eksik; 900012: yalnız malzeme (uyaran); 900013: hazır. Saat Pzt 19.10 11:00; 24 açık saat
+// salı 19:00'da biter: 900011.a1 (bugün) sayılır, 900011.a2 (çarşamba 09:00) sayılmaz; 900012 yalnız uyarıdır. Üst rozet "1 iş hazırlıksız" der, basınca yalnız 900011 kalır.
 // Çubukta rozet, adım kartında çip; çip ayrıntıyı açar: ilk beş eksik (durduranlar önce), "+2 daha", sahibinin sayfası ve Emre git.
 // Telefonda emir kartında çip. Hazırlık okunamazsa hiçbir rozet çizilmez.
+// Numaralar gerçek emirlerin çok üstündedir: önceki testlerin açtığı, hatta iptal ettiği bir emirle aynı numara durumunu plandan alıp rozeti gizlerdi.
 const HZ_MADDE: Record<string, Record<string, string>> = {
-  '11': { cnc: 'eksik', cizim: 'eksik', yayin: 'eksik', malzeme: 'eksik', rota: 'eksik', aparat: 'eksik', makine: 'eksik', talimat: 'tamam' },
-  '12': { cnc: 'tamam', malzeme: 'eksik' },
-  '13': { cnc: 'tamam', cizim: 'tamam', malzeme: 'gerekmez' },
+  '900011': { cnc: 'eksik', cizim: 'eksik', yayin: 'eksik', malzeme: 'eksik', rota: 'eksik', aparat: 'eksik', makine: 'eksik', talimat: 'tamam' },
+  '900012': { cnc: 'tamam', malzeme: 'eksik' },
+  '900013': { cnc: 'tamam', cizim: 'tamam', malzeme: 'gerekmez' },
 };
 const hazirlikOzeti = (page: Page) => page.route('**/api/adimli-emirler/hazirlik-ozeti**', (r) => {
   const ids = (new URL(r.request().url()).searchParams.get('emirler') ?? '').split(',').filter((x) => x !== '');
   return json(r, { emirler: ids.map((id) => ({ emirId: Number(id), hazirlik: { maddeler: Object.entries(HZ_MADDE[id] ?? {}).map(([madde, durum]) => ({ madde, durum, muafTutulur: false, isEmriDuzeyi: false })), muafiyetler: [], isEmirleri: [] } })) });
 });
-const numarali = (c: Record<string, unknown>) => JSON.parse(JSON.stringify(c).replace(/"S([1-4])(?=["."])/g, '"1$1')) as Record<string, unknown>;
+const numarali = (c: Record<string, unknown>) => JSON.parse(JSON.stringify(c).replace(/"S([1-4])(?=["."])/g, '"90001$1')) as Record<string, unknown>;
 
 test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart çipi ve ayrıntı listesi; telefonda kart çipi; okunamazsa sessiz; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await taslakSunucusu(page, (d) => numarali(calismaKur(d)));
@@ -4304,16 +4305,16 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   const yazi = async () => { await yazi130(page); expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); await suzMenusu(kokpit); await expect(rozet).toBeVisible(); };
   if (bilgi.project.name === 'g360') {
     const kart = (id: string) => kokpit.locator(`[data-liste-satir="${id}"] .tc-pyq-kart-hz`);
-    await expect(kart('11').locator('[data-hz-kart="11"]')).toHaveText('Hazırlık: 7 eksik');
-    await expect(kart('11').locator('[data-hz-kart="11"]')).toHaveAttribute('data-hz', 'durduran');
-    await expect(kart('12').locator('[data-hz-kart="12"]')).toHaveAttribute('data-hz', 'uyaran');
-    await expect(kart('13')).toHaveCount(0);
+    await expect(kart('900011').locator('[data-hz-kart="900011"]')).toHaveText('Hazırlık: 7 eksik');
+    await expect(kart('900011').locator('[data-hz-kart="900011"]')).toHaveAttribute('data-hz', 'durduran');
+    await expect(kart('900012').locator('[data-hz-kart="900012"]')).toHaveAttribute('data-hz', 'uyaran');
+    await expect(kart('900013')).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await cek('0-telefon');
     await rozet.click();
     await expect(rozet).toHaveAttribute('aria-pressed', 'true');
-    await expect(kokpit.locator('[data-liste-satir="11"]')).toHaveCount(1);
-    await expect(kokpit.locator('[data-liste-satir="12"], [data-liste-satir="13"]')).toHaveCount(0);
+    await expect(kokpit.locator('[data-liste-satir="900011"]')).toHaveCount(1);
+    await expect(kokpit.locator('[data-liste-satir="900012"], [data-liste-satir="900013"]')).toHaveCount(0);
     await rozet.click();
     await yazi();
     await cek('1-telefon-yazi130');
@@ -4326,22 +4327,22 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
   const cubuk = (id: string) => tahta.locator(`[data-is="${id}"]`);
   // Çubuk: tür ve ekran okuyucu yazısı.
-  await expect(cubuk('11.a1')).toHaveAttribute('data-hazirlik', 'durduran');
-  expect(await cubuk('11.a1').getAttribute('aria-label')).toContain('Hazırlık: 3 durduran eksik, 4 uyarı');
-  await expect(cubuk('12.a1')).toHaveAttribute('data-hazirlik', 'uyaran');
-  await expect(cubuk('13.a1')).not.toHaveAttribute('data-hazirlik');
-  await expect(tahta.locator('[data-hz-is="13.a1"]')).toHaveCount(0);
+  await expect(cubuk('900011.a1')).toHaveAttribute('data-hazirlik', 'durduran');
+  expect(await cubuk('900011.a1').getAttribute('aria-label')).toContain('Hazırlık: 3 durduran eksik, 4 uyarı');
+  await expect(cubuk('900012.a1')).toHaveAttribute('data-hazirlik', 'uyaran');
+  await expect(cubuk('900013.a1')).not.toHaveAttribute('data-hazirlik');
+  await expect(tahta.locator('[data-hz-is="900013.a1"]')).toHaveCount(0);
   // 4344: çubukta rozet yok (üstüne gelince de; kullanıcı 09.12); hazırlık çubuğun adında, ipucunda ve kartta.
-  await cubugaGel(page, cubuk('11.a1'));
+  await cubugaGel(page, cubuk('900011.a1'));
   await expect(page.locator('.tc-pyq-bar-ipucu')).toContainText('Hazırlık: 3 durduran eksik, 4 uyarı');
   await expect(tahta.locator('[data-hz-is]')).toHaveCount(0);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await cek('1-cubuk');
   // Adım kartında çip; basınca ayrıntı: ilk beş eksik (durduranlar önce), kalan "+2 daha", sahibinin sayfası ve Emre git.
-  await cubuk('11.a1').click();
+  await cubuk('900011.a1').click();
   const pano = page.locator('.tc-pyq-pano[data-kip="kart"]');
   await expect(pano).toBeVisible();
-  const cip = pano.locator('[data-hz-kart="11.a1"]');
+  const cip = pano.locator('[data-hz-kart="900011.a1"]');
   await expect(cip).toHaveText('Hazırlık: 7 eksik');
   await cip.click();
   const kenar = page.locator('.tc-pyq-pano[data-kip="kenar"]');
@@ -4352,25 +4353,25 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   await expect(liste.locator('[data-hz-daha]')).toContainText('+2 daha');
   await expect(liste.locator('li[data-hz-madde="cnc"]')).toContainText('CNC kurulumu eksik · durdurur');
   await expect(liste.locator('li[data-hz-madde="cnc"]').getByRole('link', { name: "CNC Kurulum'da aç" })).toHaveAttribute('href', '/cnc-kurulum');
-  await expect(liste.getByRole('link', { name: 'Emre git' })).toHaveAttribute('href', '/uretim-emirleri/11');
+  await expect(liste.getByRole('link', { name: 'Emre git' })).toHaveAttribute('href', '/uretim-emirleri/900011');
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await cek('2-ayrinti');
   await page.keyboard.press('Escape');
-  // Üst rozet süzgeci: Emirler gözünde yalnız 11 kalır; yeniden basınca hepsi.
+  // Üst rozet süzgeci: Emirler gözünde yalnız 900011 kalır; yeniden basınca hepsi.
   await bakisSec(kokpit, 'Emirler');
   const emirTahta = kokpit.getByRole('region', { name: 'Emirler' }).locator('.tc-pyq-tahta');
-  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="12"]')).toHaveCount(1);
+  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="900012"]')).toHaveCount(1);
   await suzMenusu(kokpit);
   await rozet.click();
   await expect(rozet).toHaveAttribute('aria-pressed', 'true');
-  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="11"]')).toHaveCount(1);
-  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="12"], .tc-pyq-satir[data-satir="13"]')).toHaveCount(0);
+  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="900011"]')).toHaveCount(1);
+  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="900012"], .tc-pyq-satir[data-satir="900013"]')).toHaveCount(0);
   await cek('3-suzgec');
   await suzMenusu(kokpit);
   await rozet.click();
-  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="12"]')).toHaveCount(1);
+  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="900012"]')).toHaveCount(1);
   await yazi();
-  await expect(emirTahta.locator('[data-is="11.a1"]')).toHaveAttribute('data-hazirlik', 'durduran');
+  await expect(emirTahta.locator('[data-is="900011.a1"]')).toHaveAttribute('data-hazirlik', 'durduran');
   await cek('4-yazi130');
   expect(ag.hatalar).toEqual([]);
   // Hazırlık okunamazsa (sunucu hatası) rozet, çip ve çubuk işareti çizilmez; plan açılır.
@@ -4378,7 +4379,7 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   await page.route('**/api/adimli-emirler/hazirlik-ozeti**', (r) => r.fulfill({ status: 503, json: { hata: 'ORN-kapali' } }));
   await page.reload();
   await expect(kokpit).toBeVisible({ timeout: 20_000 });
-  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="11"]')).toHaveCount(1);
+  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="900011"]')).toHaveCount(1);
   await page.waitForTimeout(800);
   await expect(rozet).toHaveCount(0);
   await expect(kokpit.locator('[data-hazirlik], [data-hz], [data-hz-kart]')).toHaveCount(0);
