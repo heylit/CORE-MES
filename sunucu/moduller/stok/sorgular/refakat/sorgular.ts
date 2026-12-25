@@ -154,6 +154,13 @@ export const emrinAcikRefakatPartileriniKapat = async (db: Db, uretimEmriId: num
                FROM stok_teslim t JOIN stok_konum tk ON tk.id = t.kaynak_konum_id JOIN stok_konum th ON th.id = t.hedef_konum_id
               WHERE t.uretim_emri_id = r.uretim_emri_id AND t.parti_id = r.parti_id AND t.durum IN ('yolda', 'teslim')) <= 0
       RETURNING r.id`, [uretimEmriId, kisiId])).length;
+// 5060: kapanmış işin eksisi için açılıp malzemesi gitmeyen kart: emrin bu lottan yolda ya da alınmış teslimi ve sayımı yoksa kapanır.
+export const teslimsizKartiKapat = async (db: Db, uretimEmriId: number, partiId: number, kisiId: number): Promise<number> =>
+  (await db.sorgu(
+    `UPDATE stok_refakat_partisi r SET durum = 'iptal', iptal_eden_kisi_id = $3, iptal_zamani = now(), surum = surum + 1
+      WHERE r.uretim_emri_id = $1 AND r.parti_id = $2 AND r.durum = 'acik' AND NOT EXISTS (SELECT 1 FROM stok_parti p WHERE p.refakat_partisi_id = r.id)
+        AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.uretim_emri_id = $1 AND t.parti_id = $2 AND t.durum IN ('yolda', 'teslim'))
+      RETURNING r.id`, [uretimEmriId, partiId, kisiId])).length;
 export const refakatPartisiVarMi = async (db: Db, id: number): Promise<boolean> => (await db.tek('SELECT 1 FROM stok_refakat_partisi WHERE id = $1', [id])) !== null;
 // ---- İstisna kartı (Soru 129, 131 a): lotsuz kart, lotsuz düşümleri ve lota bağlanması --------------------------------------------
 export const acikIstisnaKarti = (db: Db, uretimEmriId: number, malzemeId: number): Promise<RefakatPartisiHam | null> =>

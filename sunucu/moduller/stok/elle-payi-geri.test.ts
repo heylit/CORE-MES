@@ -5,7 +5,7 @@ import { ellePayiOrtami } from './elle-payi-ortak.test.ts';
 
 // 5010: verme ve geri alma. Kurulum ve ölçü elle-payi-ortak.test.ts dosyasındadır; K numaraları kabul maddeleridir.
 describe('5010 elle verilen malzemenin payı: verme ve geri alma (gerçek PostgreSQL)', () => {
-  const { kanalSec, o, istek, kur, ver, verildi, dagit, sayimYaz, basla, bitir, say, stok, pay, denkMi, eksikDer } = ellePayiOrtami('stok_elle_payi_geri');
+  const { kanalSec, o, istek, kur, ver, verildi, dagit, sayimYaz, basla, say, stok, pay, denkMi } = ellePayiOrtami('stok_elle_payi_geri');
 
   for (const kanal of ['ret', 'terminal'] as const) describe(`${kanal} kanalı`, () => {
     before(() => { kanalSec(kanal); });
@@ -91,20 +91,26 @@ describe('5010 elle verilen malzemenin payı: verme ve geri alma (gerçek Postgr
       await denkMi(s);
       // (b): tek 10, 5,556'sı kullanılmış; tamamı ret, kullanılan kadara düzeltilir. İlk adım bölmeden önce de sayılmış olabilir.
       for (const once of [false, true]) {
-        const k = await kur();
+        const k = await kur(once ? { stok: '49.444' } : {});
         const on = await verildi(k, '10');
         if (once) await say(k.id, 9);
         const [a, b] = await dagit(k.id, [5, 4]) as [number, number];
         for (let op = once ? 20 : 10; op <= 30; op += 10) await say(a, 5);
         const red = await geriAl(on);
         assert.equal(red.durum, 409); assert.match(red.govde.mesaj!, new RegExp(`${await emirNo(a)}: 5\\.556`));
+        // 5070: ilk adımı ana işte sayılmış partiye doğrusu önce verilir, sonra ana işinki azaltılır.
+        if (once) {
+          const onceki = await stok(k.ham);
+          assert.equal((await istek('yonetici', 'POST', `/stok/hareketler/${on}/akis-duzelt`, { eylem: 'miktar', miktar: '5.556', neden: 'ORN düzeltme' })).durum, 409);
+          assert.deepEqual(await stok(k.ham), onceki);
+          await verildi(k, '4.444', b);
+        }
         const d = await istek('yonetici', 'POST', `/stok/hareketler/${on}/akis-duzelt`, { eylem: 'miktar', miktar: '5.556', neden: 'ORN düzeltme' });
         assert.equal(d.durum, 200, JSON.stringify(d.govde));
         assert.deepEqual([await pay(a, k.ham), await pay(b, k.ham)], [5.556, 0]);
-        // Geri dönen 4,444 hammaddedir; ilk adımı ana işte sayılmış partiye yeniden verilir, ötekinde sayım stoktan alır.
-        if (once) await verildi(k, '4.444', b);
+        // Geri dönen 4,444 hammaddedir; ilk adımı partide sayılacaksa sayım stoktan alır.
         for (let op = once ? 20 : 10; op <= 30; op += 10) await say(b, 4);
-        await denkMi(k);
+        await denkMi(k, once ? 4.444 : 0);
       }
       // (d): partiye verilenin geri alınması öteki partiyi etkilemez; bölmeden önce geri alma bugünkü gibidir.
       const m = await kur();
@@ -128,22 +134,19 @@ describe('5010 elle verilen malzemenin payı: verme ve geri alma (gerçek Postgr
       for (const e of [n.id, n1, n2, n3, n4]) assert.equal(await pay(e, n.ham), 0);
       for (let op = 10; op <= 30; op += 10) { await say(n3, 3); await say(n4, 2); await say(n2, 4); }
       await denkMi(n);
-      // (f): ilk adım ana işte sayılmış, verilenin bir kısmı kullanılmadan geri alınmış: partiler kalanı paylaşır, yeniden verilince biter.
-      const t = await kur();
+      // (f): ilk adım ana işte sayılmış: verilenin bir kısmı geri alınmaz; partiye doğrusu verilince alınır (5070).
+      const t = await kur({ stok: '49' });
       await verildi(t, '6');
       const dort = await verildi(t, '4');
       await say(t.id, 9);
       const [t1, t2] = await dagit(t.id, [5, 4]) as [number, number];
-      assert.equal((await geriAl(dort)).durum, 200);
-      await say(t1, 5);
-      if (kanal === 'ret') {
-        await basla(t2); await sayimYaz(t2, 2);
-        await assert.rejects(sayimYaz(t2, 1), eksikDer('4 eksik'));
-      }
+      const onceki = await stok(t.ham);
+      assert.equal((await geriAl(dort)).durum, 409);
+      assert.deepEqual(await stok(t.ham), onceki);
       await verildi(t, '4', t2);
-      if (kanal === 'ret') { await sayimYaz(t2, 1); await bitir(t2); } else await say(t2, 4);
-      await say(t1, 5); await say(t2, 4);
-      await denkMi(t);
+      assert.equal((await geriAl(dort)).durum, 200);
+      await say(t1, 5); await say(t2, 4); await say(t1, 5); await say(t2, 4);
+      await denkMi(t, 4);
     });
   });
 });

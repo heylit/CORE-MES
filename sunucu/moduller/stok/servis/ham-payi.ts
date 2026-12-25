@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { bolunmeAileleri, emirDurumlari, emirlerinBirlesmisKollari, emirlerinMalzemeIhtiyaci } from '../../uretim-emirleri/disari.ts';
-import { binde, type HamSatir, hamPaylari, ihtiyacToplami } from '../kurallar.ts';
+import { binde, type HamPay, type HamSatir, hamPaylari, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 
 // 4866 (kullanıcı 23.12): bir emir için istasyona getirilen hammaddeyi başka emir harcayamaz. Hammadde rezerve edilmediği için kimin olduğu
@@ -17,11 +17,12 @@ const yeri = (x: HamYeri): string => [x.malzemeId, x.konumId, x.partiId].join(':
 const anahtar = (x: HamYeri): string => `${yeri(x)}:${x.kaliteDurumu}`;
 export const hamKullanilir = (k: KaliteDurumu): boolean => k === 'serbest' || k === 'sartli';
 
-// Sorgu sayısı malzeme, emir ve satır sayısından bağımsızdır; başka emrin hammaddesi yoksa tek okumadır.
-export async function hamPaylariniOku(db: Db, istenen: readonly { malzemeId: number; emirler: readonly number[] }[]): Promise<HamPaylariOkuyucu> {
+// Sorgu sayısı malzeme, emir ve satır sayısından bağımsızdır; başka emrin hammaddesi yoksa tek okumadır. tekIs (5059): satırda başka işin payı
+// yokken de işin kendi payı ortaktan ayrılır ve birlikte bölünmüş öteki emre açıkça ayrılmış hammadde bu payın dışında tutulur.
+export async function hamPaylariniOku(db: Db, istenen: readonly { malzemeId: number; emirler: readonly number[] }[], g: { tekIs?: boolean } = {}): Promise<HamPaylariOkuyucu> {
   const malzemeler = [...new Set(istenen.map((x) => x.malzemeId))];
   const netler = malzemeler.length === 0 ? [] : (await sorgular.istasyonHamNetleri(db, malzemeler));
-  const bolunen = malzemeler.filter((m) => netler.some((n) => n.malzemeId === m && binde(n.net) > 0n && istenen.some((x) => x.malzemeId === m && !x.emirler.includes(n.uretimEmriId))));
+  const bolunen = malzemeler.filter((m) => netler.some((n) => n.malzemeId === m && binde(n.net) > 0n && istenen.some((x) => x.malzemeId === m && (g.tekIs === true || !x.emirler.includes(n.uretimEmriId)))));
   if (bolunen.length === 0) return () => null;
   const duran = await sorgular.istasyonHamSatirlari(db, bolunen);
   // Neti olup bakiyesi kalmamış satır da listededir: kalitesi değişen parçanın neti partinin öteki kalitesine geçer.
@@ -62,10 +63,18 @@ export async function hamPaylariniOku(db: Db, istenen: readonly { malzemeId: num
     });
     return [...hamPaylari(l, kalan)];
   }));
+  const ayrilanlar = g.tekIs === true ? (await sorgular.rezerveler(db, bolunen)).filter((r) => r.statuId === null && aciklar.includes(r.uretimEmriId)) : [];
   return (yer, istek) => {
     const pay = bolme.get(anahtar(yer));
     if (pay === undefined) return null;
     const isler = new Set(istek.map(isi));
-    return { kendi: [...pay.paylar].reduce((t, [is, m]) => (isler.has(is) ? t + m : t), 0n), ortak: pay.ortak };
+    const kendisi = (p: HamPay): bigint => [...p.paylar].reduce((t, [is, m]) => (isler.has(is) ? t + m : t), 0n);
+    // Ayrılan bir kez düşülür: işin öteki satırları karşıladıysa bu satırdan eksilmez.
+    const otekine = ayrilanlar.filter((r) => r.malzemeId === yer.malzemeId && isler.has(isi(r.uretimEmriId)) && !istek.includes(r.uretimEmriId)).reduce((t, r) => t + binde(r.miktar), 0n);
+    const oncekiler = otekine === 0n ? [] : satirlar.slice(satirlar.findIndex((x) => anahtar(x) === anahtar(yer)) + 1).filter((x) => x.malzemeId === yer.malzemeId);
+    const kalan = oncekiler.reduce((t, x) => t - kendisi(bolme.get(anahtar(x))!), otekine);
+    const kendi = kendisi(pay);
+    const disi = kalan <= 0n ? 0n : kalan < kendi ? kalan : kendi;
+    return { kendi: kendi - disi, ortak: pay.ortak + disi };
   };
 }
