@@ -24,18 +24,25 @@ describe('5010 elle verilen malzemenin payı: iptal, eski iş ve hatalı parça 
       assert.equal(await pay(a, k.ham), 0);
       for (let op = 20; op <= 30; op += 10) { await say(a, 5); await say(b, 4); }
       await denkMi(k);
-      // Geri alınıp partilere yeniden verilir; ilk adım bölmeden önce ya da partide.
+      // Geri alınıp partilere yeniden verilir. İlk adım bölmeden önce sayılmışsa önce partilere verilir (5070), partide sayılacaksa sonra.
       for (const once of [true, false]) {
-        const m = await kur();
+        const m = await kur(once ? { stok: '55' } : {});
         const on = await verildi(m, '10');
         if (once) await say(m.id, 9);
         const [c, d] = await dagit(m.id, [5, 4]) as [number, number];
         await eskit(m.id);
+        const partilere = async (): Promise<void> => { await verildi(m, '5.556', c); await verildi(m, '4.444', d); };
+        if (once) {
+          const onceki = await stok(m.ham);
+          assert.equal((await istek('yonetici', 'POST', `/stok/hareketler/${on}/geri-al`, {})).durum, 409);
+          assert.deepEqual(await stok(m.ham), onceki);
+          await partilere();
+        }
         const g = await istek('yonetici', 'POST', `/stok/hareketler/${on}/geri-al`, {});
         assert.equal(g.durum, 200, JSON.stringify(g.govde));
-        await verildi(m, '5.556', c); await verildi(m, '4.444', d);
+        if (!once) await partilere();
         for (let op = once ? 20 : 10; op <= 30; op += 10) { await say(c, 5); await say(d, 4); }
-        await denkMi(m);
+        await denkMi(m, once ? 10 : 0);
       }
     });
 

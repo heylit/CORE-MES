@@ -214,6 +214,17 @@ describe('5024 sayımda kullanılmış elle malzemenin geri alınması (gerçek 
       await say(k.id, 7); await say(k.id, 9);
       await denkMi(k);
     });
+
+    test('ana işe katılmış kola verilen: kullanımı katıldığı işte sayılır, geri alınamaz', async () => {
+      const k = await kur({ stok: '45' });
+      const kol = await kolAyir(k.id, 1, 2);
+      const h = await verildi(k, '10', kol);
+      await say(k.id, 7); await say(kol, 2);
+      await say(kol, 2); await say(k.id, 7);
+      uyar(await geriAl(h), /10 kg kadarı sayımda kullanıldı; geri alınamaz/);
+      await say(k.id, 9);
+      await denkMi(k);
+    });
   });
 });
 
