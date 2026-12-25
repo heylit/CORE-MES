@@ -1,6 +1,6 @@
 import type { SartSatiri } from './teklif-sartlari.ts';
 import type { PurchaseRequest } from './tipler.ts';
-import { GIRIS_ALANLARI, type GirisAlani, type GirisTuru } from './toplu-teklif.ts';
+import type { GirisAlani, GirisTuru } from './toplu-teklif.ts';
 
 // 4418 D9 (kullanıcı 06:17 "b"): teklif toplama sayfasında tek ortak tablo. Solda kalem, yanında ölçüt sütunu, sütunlarda tedarikçi;
 // her kalem birkaç ölçüt satırıdır ("tablo içinde tablo"). Üstte tedarikçi satırı (cevap ve tedarikçi düğmeleri), altta teklif
@@ -12,21 +12,36 @@ export type TabloSatiri =
   | { tur: 'firma'; anahtar: string }
   | { tur: 'kalem'; anahtar: string; kalemId: string; olcut: KalemOlcutu; ilk: boolean; son: boolean }
   | { tur: 'genel'; anahtar: string; sart: SartSatiri; ilk: boolean }
-  | { tur: 'diger'; anahtar: string; sayi: number; acik: boolean }
-  | { tur: 'giris-kalem'; anahtar: string; kalemId: string }
-  | { tur: 'giris-sart'; anahtar: string; alan: GirisAlani | 'leadDate'; ad: string; girdi: GirisTuru | 'termin'; ilk: boolean }
-  | { tur: 'giris-sonuc'; anahtar: string; sonuc: GirisSonucu; ad: string; ilk: boolean };
-export type GirisSonucu = 'toplam' | 'tl' | 'net';
-const GIRIS_SONUCLARI: readonly (readonly [GirisSonucu, string])[] = [['toplam', 'Toplam (teklif para biriminde)'], ['tl', 'TL karşılığı'], ['net', 'Net bugünkü maliyet']];
+  | { tur: 'diger'; anahtar: string; sayi: number; acik: boolean };
 
 // 4451 (kullanıcı 13.12 madde 4): birim fiyat, toplam, teslim süresi, teslim tarihi, teslim şekli ve vade görünür; öteki ayrıntılar
 // hem karşılaştırmada hem girişte kapalı "Diğer ayrıntılar" satırının altındadır. Sıra bu listenin sırasıdır.
 const GORUNUR_SARTLAR: readonly string[] = ['toplam', 'termin', 'teslim-tarihi', 'teslim-sekli', 'odeme'];
-// Para birimi fiyatın anlamını taşır; girişte görünür kalır (4451 varsayım 1).
-const GORUNUR_GIRIS: readonly (GirisAlani | 'leadDate')[] = ['currency', 'leadDays', 'leadDate', 'deliveryTerm', 'payDays'];
-/** Hata alanı girişte görünür satırda mı (fiyat ve basamak kalem satırındadır; "tarih" teslim tarihi ya da teklif tarihidir). */
-export const girisAlaniGorunur = (alan: string): boolean => alan === 'fiyat' || alan === 'basamak' || alan === 'tarih' || (GORUNUR_GIRIS as readonly string[]).includes(alan);
-const GIRIS_ADI: Partial<Record<GirisAlani | 'leadDate', string>> = { leadDays: 'Teslim süresi (gün)', leadDate: 'Teslim tarihi', payDays: 'Vade (gün)' };
+// 5130: teklif girişi karşılaştırma tablosunun kendi satırlarında yapılır; girilen tedarikçinin sütununda satırın hücresi kutuya döner,
+// satırlar ve öteki tedarikçiler yerinde kalır. Burada hangi satırda hangi alanların girildiği yazılır. Para birimi fiyatın anlamını
+// taşıdığından tedarikçi satırındadır, birim fiyat kalemin "Birim fiyat" satırındadır; tablodaki öteki satırlar hesaplanır, girilmez.
+export type SartAlani = Exclude<GirisAlani, 'currency'> | 'leadDate';
+export interface SartGirisi { alan: SartAlani; ad: string; girdi: GirisTuru | 'termin'; /** Kutunun üstündeki kısa ad; satır adı yetmiyorsa. */ kisa: string }
+const SART_GIRISLERI: Readonly<Record<string, readonly SartGirisi[]>> = {
+  termin: [{ alan: 'leadDays', ad: 'Teslim süresi (gün)', girdi: 'gun', kisa: 'gün' }],
+  'teslim-tarihi': [{ alan: 'leadDate', ad: 'Teslim tarihi', girdi: 'termin', kisa: 'teklif tarihinden' }],
+  'teslim-sekli': [{ alan: 'deliveryTerm', ad: 'Teslim şekli', girdi: 'teslim', kisa: '' }],
+  odeme: [{ alan: 'payDays', ad: 'Vade (gün)', girdi: 'gun', kisa: 'vade, gün' }, { alan: 'advancePct', ad: 'Avans %', girdi: 'sayi', kisa: 'avans, %' }],
+  'toplam-tl': [{ alan: 'fxRate', ad: 'Teklif günü kuru', girdi: 'sayi', kisa: 'teklif günü kuru' }],
+  iskonto: [{ alan: 'discountPct', ad: 'İskonto %', girdi: 'sayi', kisa: '%' }],
+  nakliye: [{ alan: 'deliveryIncluded', ad: 'Nakliye fiyata dahil', girdi: 'evet', kisa: '' }, { alan: 'shipping', ad: 'Nakliye bedeli', girdi: 'sayi', kisa: 'nakliye' },
+    { alan: 'otherCost', ad: 'Diğer masraflar', girdi: 'sayi', kisa: 'diğer masraflar' }],
+  garanti: [{ alan: 'warrantyMonths', ad: 'Garanti (ay)', girdi: 'gun', kisa: 'ay' }],
+  gecerlilik: [{ alan: 'date', ad: 'Teklif tarihi', girdi: 'tarih', kisa: 'teklif tarihi' }, { alan: 'validUntil', ad: 'Geçerlilik', girdi: 'tarih', kisa: 'geçerlilik' }],
+  uygun: [{ alan: 'compliant', ad: 'Teknik şartlara uygun', girdi: 'evet', kisa: '' }],
+  not: [{ alan: 'note', ad: 'Not', girdi: 'metin', kisa: '' }],
+};
+/** Satırda girilen alanlar; hesaplanan satırda (toplam, son alış, geçmiş teslimat, proforma) boş. Kur yalnız döviz teklifinde sorulur. */
+export const sartGirisleri = (sart: string, paraBirimi: string): readonly SartGirisi[] =>
+  (SART_GIRISLERI[sart] ?? []).filter((x) => x.alan !== 'fxRate' || paraBirimi !== 'TRY');
+/** Hata alanı girişte görünür satırda mı (fiyat ve basamak kalem satırındadır; "tarih" teslim tarihidir). */
+export const girisAlaniGorunur = (alan: string): boolean => ['fiyat', 'basamak', 'tarih', 'currency'].includes(alan)
+  || GORUNUR_SARTLAR.some((a) => (SART_GIRISLERI[a] ?? []).some((x) => x.alan === alan));
 const DIGER = (sayi: number, acik: boolean): TabloSatiri => ({ tur: 'diger', anahtar: 'diger', sayi, acik });
 
 /** Fiyat görmeyende birim fiyat ve toplam satırı yoktur (3401-1 a); teklif geneli satırlarını teklifSartlari zaten süzer. */
@@ -41,22 +56,6 @@ export function teklifTablosuSatirlari(r: PurchaseRequest, sartlar: readonly Sar
   const gizli = digerAcik ? diger.map((x): TabloSatiri => ({ tur: 'genel', anahtar: `g-${x.anahtar}`, sart: x, ilk: false })) : [];
   return [{ tur: 'firma', anahtar: 'firma' }, ...kalemler, ...genel, ...(diger.length ? [DIGER(diger.length, digerAcik), ...gizli] : [])];
 }
-/** 4451: giriş kipi (tek tedarikçinin teklifi): kalem başına birim fiyat satırı, altında görünür şartlar ve toplam; öteki şartlar
- *  ve TL sonuçları "Diğer ayrıntılar" altında. Termin gün ya da tarih olarak girilir (teklif tarihinden sayılır). */
-export function girisSatirlari(r: PurchaseRequest, digerAcik = false): TabloSatiri[] {
-  const kalemler = (r.items ?? []).map((k): TabloSatiri => ({ tur: 'giris-kalem', anahtar: `gk-${k.id}`, kalemId: k.id }));
-  const hepsi = GIRIS_ALANLARI.flatMap(([alan, ad, girdi]): { alan: GirisAlani | 'leadDate'; ad: string; girdi: GirisTuru | 'termin' }[] => [
-    { alan, ad: GIRIS_ADI[alan] ?? ad, girdi },
-    ...(alan === 'leadDays' ? [{ alan: 'leadDate' as const, ad: GIRIS_ADI.leadDate ?? 'Teslim tarihi', girdi: 'termin' as const }] : []),
-  ]);
-  const sart = (x: (typeof hepsi)[number], ilk: boolean): TabloSatiri => ({ tur: 'giris-sart', anahtar: `gs-${x.alan}`, alan: x.alan, ad: x.ad, girdi: x.girdi, ilk });
-  const gorunur = GORUNUR_GIRIS.flatMap((a) => hepsi.filter((x) => x.alan === a)).map((x, i) => sart(x, i === 0));
-  const diger = hepsi.filter((x) => !GORUNUR_GIRIS.includes(x.alan));
-  const sonuc = (x: (typeof GIRIS_SONUCLARI)[number], ilk: boolean): TabloSatiri => ({ tur: 'giris-sonuc', anahtar: `gr-${x[0]}`, sonuc: x[0], ad: x[1], ilk });
-  const [toplam, ...ekSonuclar] = GIRIS_SONUCLARI;
-  const gizli = digerAcik ? [...diger.map((x) => sart(x, false)), ...ekSonuclar.map((x) => sonuc(x, false))] : [];
-  return [{ tur: 'firma', anahtar: 'firma' }, ...kalemler, ...gorunur, sonuc(toplam!, true), DIGER(diger.length + ekSonuclar.length, digerAcik), ...gizli];
-}
 /** 4451 madde 5: kalem kalem karşılaştırma; her kalemin altında tedarikçi başına bir satır (alt alta). */
 export interface KalemKalemSatiri { anahtar: string; kalemId: string; firmaId: string }
 export function kalemKalemSatirlari(r: PurchaseRequest, firmaIdleri: readonly string[]): KalemKalemSatiri[] {
@@ -67,8 +66,5 @@ export function satirBicimi(x: TabloSatiri): string {
   if (x.tur === 'firma') return 'firma';
   if (x.tur === 'diger') return 'diger';
   if (x.tur === 'genel') return x.ilk ? 'genel genel-ilk' : 'genel';
-  if (x.tur === 'giris-kalem') return 'kalem kalem-ilk kalem-son giris';
-  if (x.tur === 'giris-sart') return x.ilk ? 'genel genel-ilk giris' : 'genel giris';
-  if (x.tur === 'giris-sonuc') return x.ilk ? 'genel genel-ilk sonuc' : 'genel sonuc';
   return ['kalem', x.ilk ? 'kalem-ilk' : '', x.son ? 'kalem-son' : '', x.olcut === 'secim' ? 'secim' : ''].filter(Boolean).join(' ');
 }
