@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ciSiraAdimlari, SIRA_DOSYA_SINIRI, SIRA_TARAFLARI, tarafinAdimlari, tarafOku, yalnizIstemciMi } from './ci-sira.ts';
+import { ciSiraAdimlari, parcaninAdimlari, parcaOku, SIRA_DOSYA_SINIRI, yalnizIstemciMi } from './ci-sira.ts';
 
 const bul = (desen: string): string[] => (desen.startsWith('sunucu/moduller/stok/') ? ['sunucu/moduller/stok/a.test.ts', 'sunucu/moduller/stok/b.test.ts', 'sunucu/moduller/stok/c.test.ts'] : []);
 
@@ -43,15 +43,30 @@ test('ciSiraAdimlari (4339): koşu başına en çok 40 Node dosyası', () => {
   assert.match(adimlar[0]?.ad ?? '', /100 dosyadan 40$/);
 });
 
-test('tarafinAdimlari: iki tarafın birleşimi bütün adımlardır, hiçbiri iki kez koşmaz; bilinmeyen taraf hata verir', () => {
+test('parcaninAdimlari: iki parçanın birleşimi bütün Node dosyalarıdır, hiçbiri iki kez koşmaz; vitest kendi bölmesini alır', () => {
   const dosyalar = ['sunucu/moduller/stok/kurallar.ts', 'istemci/src/moduller/plan/Plan.tsx', 'istemci/src/moduller/stok/Stok.tsx'];
   const tam = ciSiraAdimlari(dosyalar, () => true, 7, bul);
-  const [sunucu = [], istemci = []] = SIRA_TARAFLARI.map((t) => tarafinAdimlari(tam, t).map((a) => a.ad));
-  assert.ok(sunucu.length > 0 && sunucu.every((a) => a.includes('(sunucu)')), sunucu.join());
-  assert.ok(istemci.length > 1 && istemci.every((a) => a.includes('(istemci)')), istemci.join());
-  assert.deepEqual([...sunucu, ...istemci].sort(), tam.map((a) => a.ad).sort());
-  assert.deepEqual(tarafinAdimlari(tam, null), tam);
-  assert.equal(tarafOku(undefined), null);
-  assert.equal(tarafOku('istemci'), 'istemci');
-  assert.throws(() => tarafOku('ikisi'), /Bilinmeyen taraf/);
+  const parcalar = ['1/2', '2/2'].map((p) => parcaninAdimlari(tam, parcaOku(p)).flatMap((a) => a.cagrilar));
+  const node = (c: string[][]): string[] => c.filter((x) => x.includes('--test')).map((x) => x.at(-1) ?? '');
+  assert.deepEqual(parcalar.map((c) => node(c).length), [2, 1]);
+  assert.deepEqual(parcalar.flatMap(node).sort(), node(tam.flatMap((a) => a.cagrilar)).sort());
+  const vitest = tam.flatMap((a) => a.cagrilar).filter((x) => !x.includes('--test'));
+  assert.equal(vitest.length, 2);
+  for (const [i, c] of parcalar.entries()) {
+    assert.deepEqual(c.filter((x) => !x.includes('--test')), vitest.map((x) => [...x, `--shard=${String(i + 1)}/2`]));
+  }
+  assert.ok(vitest.every((x) => x.includes('--passWithNoTests')), 'tek test dosyalı modülün boş parçası düşmez');
+});
+
+test('parcaninAdimlari: Node dosyaları adımlar arasında sayılır, tek dosyalı adımlar aynı makinede toplanmaz', () => {
+  const adimlar = ['a', 'b', 'c', 'd'].map((d) => ({ ad: d, cagrilar: [['node', '--test', d]] }));
+  assert.deepEqual(['1/2', '2/2'].map((p) => parcaninAdimlari(adimlar, parcaOku(p)).map((a) => a.ad)), [['a · parça 1/2', 'c · parça 1/2'], ['b · parça 2/2', 'd · parça 2/2']]);
+});
+
+test('parcaOku: bölmesiz çağrı bütün adımları koşar; bozuk parça hata verir', () => {
+  const tam = ciSiraAdimlari(['sunucu/moduller/stok/kurallar.ts'], () => true, 7, bul);
+  assert.equal(parcaOku(undefined), null);
+  assert.deepEqual(parcaninAdimlari(tam, null), tam);
+  assert.deepEqual(parcaOku('2/2'), { sira: 2, toplam: 2 });
+  for (const d of ['0/2', '3/2', 'istemci', '1', '']) assert.throws(() => parcaOku(d), /Bilinmeyen parça/, d);
 });

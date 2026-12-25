@@ -35,19 +35,30 @@ export function ciSiraAdimlari(dosyalar: readonly string[], varMi: (yol: string)
   return adimlar;
 }
 
-// CI iki tarafı ayrı makinede koşar; adsız çağrı ikisini de koşar. Node adımı sunucu, vitest adımı istemci tarafıdır.
-export const SIRA_TARAFLARI = ['sunucu', 'istemci'] as const;
-export type SiraTarafi = (typeof SIRA_TARAFLARI)[number];
+// CI bir tohumu iki makineye böler; bölmesiz çağrı hepsini koşar. Taraf taraf bölmek yetmedi: geniş pakette sunucu yarısı 6 dk,
+// istemci yarısı 30 dk sürüyordu (#3688). Her adım ikiye bölünür: Node dosyaları karışık sıradan birer atlayarak, vitest kendi
+// bölmesiyle (--shard; adımlardaki --passWithNoTests boş parçayı geçirir).
+export interface SiraParcasi { sira: number; toplam: number }
 
-export function tarafOku(deger: string | undefined): SiraTarafi | null {
+export function parcaOku(deger: string | undefined): SiraParcasi | null {
   if (deger === undefined) return null;
-  const taraf = SIRA_TARAFLARI.find((t) => t === deger);
-  if (taraf === undefined) throw new Error(`Bilinmeyen taraf: "${deger}" (${SIRA_TARAFLARI.join(', ')})`);
-  return taraf;
+  const [, sira = 0, toplam = 0] = (/^(\d+)\/(\d+)$/.exec(deger) ?? []).map(Number);
+  if (sira < 1 || sira > toplam) throw new Error(`Bilinmeyen parça: "${deger}" (örnek: 1/2)`);
+  return { sira, toplam };
 }
 
-export const tarafinAdimlari = (adimlar: readonly KarisikAdim[], taraf: SiraTarafi | null): KarisikAdim[] =>
-  adimlar.filter((a) => taraf === null || (a.cagrilar.some((c) => c.includes('--test')) ? 'sunucu' : 'istemci') === taraf);
+export function parcaninAdimlari(adimlar: readonly KarisikAdim[], parca: SiraParcasi | null): KarisikAdim[] {
+  if (parca === null) return [...adimlar];
+  let dosyaNo = 0;
+  return adimlar.flatMap((a) => {
+    const cagrilar = a.cagrilar.flatMap((c) => {
+      if (!c.includes('--test')) return [[...c, `--shard=${String(parca.sira)}/${String(parca.toplam)}`]];
+      dosyaNo += 1;
+      return (dosyaNo - 1) % parca.toplam === parca.sira - 1 ? [c] : [];
+    });
+    return cagrilar.length > 0 ? [{ ad: `${a.ad} · parça ${String(parca.sira)}/${String(parca.toplam)}`, cagrilar }] : [];
+  });
+}
 
 const dogrudanKosuyor = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (dogrudanKosuyor) {
@@ -55,7 +66,7 @@ if (dogrudanKosuyor) {
   // Girdi: değişen dosya listesi (satır başına bir yol), standart girdiden. Tohum ortamdan tek değer; yoksa üretilir.
   const dosyalar = readFileSync(0, 'utf8').split('\n').map((s) => s.trim()).filter(Boolean);
   const [tohum = 0] = siraTohumlari(process.env[SIRA_TOHUMU_DEGISKENI]).slice(0, 1);
-  const adimlar = tarafinAdimlari(ciSiraAdimlari(dosyalar, (y) => existsSync(resolve(kok, y)), tohum, dosyaBulucu(kok)), tarafOku(process.argv[2]));
+  const adimlar = parcaninAdimlari(ciSiraAdimlari(dosyalar, (y) => existsSync(resolve(kok, y)), tohum, dosyaBulucu(kok)), parcaOku(process.argv[2]));
   if (adimlar.length === 0) {
     console.log('Değişen yerde rastgele sırayla koşulacak test yok.');
     process.exit(0);
