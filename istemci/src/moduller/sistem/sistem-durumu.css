@@ -159,7 +159,7 @@
 .tc-izleme-uyari { display: flex; align-items: flex-start; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3); border-inline-start: 3px solid var(--hold); background: var(--panel2); border-radius: var(--yari-1); }
 /* Izgara hücresi parçalı içeriği kendiliğinden sarmaz; genişlik sınırı tabloyu ekrandan taşırmaz. */
 .tc-sistem-yap { display: grid; min-inline-size: 0; max-inline-size: calc(var(--b-6) * 14); white-space: normal; overflow-wrap: anywhere; }
-@media (min-width: 601px) and (max-width: 1100px) { .tc-sistem-yap { max-inline-size: calc(var(--b-6) * 6); } }
+@media (min-width: 601px) and (max-width: 1100px) { .tc-sistem-yap { max-inline-size: calc(var(--b-6) * 5); } }
 .tc-sistem-yap small { color: var(--muted); }
 .tc-izleme-baglantilar { align-items: start; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 6)), 1fr)); gap: var(--b-3); }
 .tc-izleme-baglanti-karti { border: 1px solid var(--edge); border-radius: var(--yari-2); padding: var(--b-3); background: var(--panel); min-inline-size: 0; display: grid; gap: var(--b-2); align-content: start; }

@@ -108,8 +108,10 @@ function SonKurulum({ simdi, hiz }: { simdi: number; hiz: Kaynaklar['hiz'] }) {
               ]}
               />
             )}
-      <Dugme tur="ikincil" simge="chart" onClick={() => { void git('/sistem/performans'); }}>Hızı karşılaştır</Dugme>
-      <GitBaglantisi to="/sistem/bakim/kurulumlar">Bütün kurulumlar</GitBaglantisi>
+      <div className="tc-merkez-kurulum-alt">
+        <Dugme tur="ikincil" simge="chart" onClick={() => { void git('/sistem/performans'); }}>Hızı karşılaştır</Dugme>
+        <GitBaglantisi to="/sistem/bakim/kurulumlar">Bütün kurulumlar</GitBaglantisi>
+      </div>
     </Kart>
   );
 }
