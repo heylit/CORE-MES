@@ -208,6 +208,11 @@ export function kapanacaklar(db: Db, listedekiler: readonly number[], simdi: Dat
   );
 }
 
+// 5099: CORE'da silinmiş adımlardan numarası SmartES'e sonradan başka bir adımla gitmiş olanlar.
+export const numarasiYenidenKullanilan = async (db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> => new Set((await db.sorgu<{ id: number }>(
+  `SELECT g.is_emri_id AS id FROM smartes_giden g WHERE g.is_emri_id = ANY($1::int[])
+      AND EXISTS (SELECT 1 FROM smartes_giden y WHERE y.smartes_is_emri_no = g.smartes_is_emri_no AND y.is_emri_id > g.is_emri_id AND y.ozet IS NOT NULL)`, [isEmriIdleri])).map((x) => x.id));
+
 // 4578: Hazırlık kapanış/adet denetimi için son gönderilen ya da kapatılan iş emirleri (salt okuma).
 export function sonGidenler(db: Db, bas: Date, sinir: number): Promise<{ no: string; durum: 'gonderildi' | 'kapandi'; ozet: string | null }[]> {
   return db.sorgu(
@@ -2011,7 +2016,7 @@ export async function coreAdimBulucu(db: Db): Promise<(x: { smartesId: number; n
   const r = await db.sorgu<{ isEmriId: number; no: string; smartesId: number | null; operasyon: string | null }>(
     'SELECT is_emri_id AS "isEmriId", btrim(smartes_is_emri_no) AS no, smartes_id::float8 AS "smartesId", operasyon FROM smartes_giden ORDER BY is_emri_id');
   const kopan = new Set((await db.sorgu<{ id: number }>(
-    `SELECT x.id::float8 AS id FROM (SELECT DISTINCT ON (smartes_id) smartes_id AS id, tur FROM smartes_bag_olayi WHERE smartes_id IS NOT NULL ORDER BY smartes_id, id DESC) x WHERE x.tur = 'koparildi'`)).map((x) => x.id));
+    `SELECT x.id::float8 AS id FROM (SELECT DISTINCT ON (smartes_id) smartes_id AS id, tur FROM smartes_bag_olayi WHERE smartes_id IS NOT NULL AND tur <> 'pasif' ORDER BY smartes_id, id DESC) x WHERE x.tur = 'koparildi'`)).map((x) => x.id));
   const kimlikler = new Set(r.map((x) => x.isEmriId));
   const kaydaGore = new Map(r.flatMap((x) => (x.smartesId === null ? [] : [[x.smartesId, x.isEmriId] as const])));
   const noyaGore = new Map<string, typeof r>();

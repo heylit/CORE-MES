@@ -12,6 +12,8 @@ import type { SmartesIstemcisi } from '../istemci.ts';
 import {
   type AynaSatiri, aynaParametreleri, aynaSatiriOku, eskiBicimOzetMi, ESLESMEMIS_ILETISI, gecmisSayimParametreleri, ILERLEME_METODU, isEmriDurumuOku, OKUMA_METOTLARI, stokListesiEksigi,
 } from '../kurallar.ts';
+import { SURUYOR } from '../kapatma/kurallar.ts';
+import { acikKapatmalar } from '../kapatma/sorgular.ts';
 import { baglantiDurumu, gidecekIsEmirleri, type GidecekAday, gonderimDegeri, hataMetni, istenenSayimlariAl, okumaCagrisi, smartesStoklari } from '../servis.ts';
 import { smartesTarihi, type TabloSatiri } from '../soap.ts';
 import { aktarimSirasiAl, alimGrubuKilidi, eksikKarariYaz, sonEksikKararlari } from '../sorgular.ts';
@@ -39,11 +41,17 @@ async function eslenecegiBul(db: Db, isEmriId: number, simdi: Date): Promise<Esl
   return { adim, aday, emirNo: o.emirNo, is: { stokNo: aday.stokNo, operasyonKodu: kod, adet: aday.adet } };
 }
 
+async function kapatmaSurmuyorMu(db: Db, isEmriId: number): Promise<void> {
+  const [k] = await acikKapatmalar(db, [isEmriId]);
+  if (k !== undefined) throw cakisma(`Adım ${SURUYOR[k.islem]}; sonucunu bekleyin.`);
+}
+
 async function bagsizMi(db: Db, isEmriId: number): Promise<void> {
   const g = await gideniKilitle(db, isEmriId);
   if (g !== null && eskiBicimOzetMi(g.eskiBicimOzeti)) throw cakisma(`${ESLESMEMIS_ILETISI}.`);
   if (g?.kabul === true) throw cakisma(`Adım zaten SmartES'teki ${g.no} kaydına bağlı; önce bağı koparın.`);
   if ((await acikIstekler(db, [isEmriId])).size > 0) throw cakisma('Adım SmartES\'e gönderilmek üzere sırada; sonucunu bekleyin.');
+  await kapatmaSurmuyorMu(db, isEmriId);
 }
 
 async function kayitlariOku(istemci: SmartesIstemcisi, suzgec: 'StockInformation' | 'WorkOrderNo', deger: string, simdi: Date): Promise<AynaSatiri[]> {
@@ -153,6 +161,7 @@ export async function bagiKopar(db: Db, kisiId: number, g: SmartesBagKoparGovdes
   await aktarimSirasiAl(db);
   const { o, g: bag } = await baglisiniBul(db, g.isEmriId);
   if (bag.no !== g.no) throw cakisma(`Adım artık SmartES'teki ${bag.no} kaydına bağlı; sayfayı yenileyin.`);
+  await kapatmaSurmuyorMu(db, g.isEmriId);
   const zaman = saat();
   const kayit = bag.smartesId === null ? await aynadakiTekKayit(db, bag.no) : { smartesId: bag.smartesId, operasyon: bag.operasyon };
   const kapanan = await acikKuyruk(db, g.isEmriId);

@@ -9,13 +9,14 @@ export async function bagZamani(db: Db, isEmriId: number): Promise<Date | null> 
 }
 
 export interface KopukBag { smartesNo: string; smartesId: number | null; acik: boolean }
-// Bağı koparılmış ve o zamandan beri SmartES'e gitmemiş, yeniden de eşlenmemiş adımlar. acik: aynada kapandığı görülmemiş kayıt açık sayılır.
+// Bağı koparılmış ve o zamandan beri SmartES'e gitmemiş, yeniden de eşlenmemiş adımlar; koparılan kaydın sonradan pasife alınması bağı geri
+// getirmez. acik: aynada kapandığı görülmemiş kayıt açık sayılır.
 export async function kopukBaglar(db: Db, isEmriIdleri: readonly number[] | null, no: string | null = null): Promise<Map<number, KopukBag>> {
   if (isEmriIdleri?.length === 0) return new Map();
   return new Map((await db.sorgu<KopukBag & { isEmriId: number }>(
     `SELECT b.is_emri_id AS "isEmriId", b.smartes_is_emri_no AS "smartesNo", b.smartes_id::float8 AS "smartesId",
             NOT EXISTS (SELECT 1 FROM smartes_is_emri e WHERE (e.smartes_id = b.smartes_id OR (b.smartes_id IS NULL AND e.smartes_no = b.smartes_is_emri_no)) AND (e.pasif OR e.bitti OR e.silindi)) AS acik
-       FROM (SELECT DISTINCT ON (is_emri_id) * FROM smartes_bag_olayi WHERE $1::int[] IS NULL OR is_emri_id = ANY($1::int[]) ORDER BY is_emri_id, id DESC) b
+       FROM (SELECT DISTINCT ON (is_emri_id) * FROM smartes_bag_olayi WHERE tur <> 'pasif' AND ($1::int[] IS NULL OR is_emri_id = ANY($1::int[])) ORDER BY is_emri_id, id DESC) b
       WHERE b.tur = 'koparildi' AND ($2::text IS NULL OR btrim(b.smartes_is_emri_no) = $2)
         AND NOT EXISTS (SELECT 1 FROM smartes_giden g WHERE g.is_emri_id = b.is_emri_id AND (g.ozet IS NOT NULL OR g.durum <> 'hata'))`,
     [isEmriIdleri, no])).map(({ isEmriId, ...x }) => [isEmriId, x]));
@@ -64,7 +65,7 @@ export async function bagYaz(db: Db, b: { isEmriId: number; no: string; smartesI
 }
 export const bagiSil = (db: Db, isEmriId: number): Promise<unknown> => db.sorgu('DELETE FROM smartes_giden WHERE is_emri_id = $1', [isEmriId]);
 
-export interface BagOlayi { isEmriId: number; tur: 'eslendi' | 'koparildi'; no: string; smartesId: number | null; operasyon: string | null; gerekce: string | null; kisiId: number; zaman: Date }
+export interface BagOlayi { isEmriId: number; tur: 'eslendi' | 'koparildi' | 'pasif' | 'silindi'; no: string; smartesId: number | null; operasyon: string | null; gerekce: string | null; kisiId: number; zaman: Date }
 export const olayYaz = (db: Db, o: BagOlayi): Promise<unknown> => db.sorgu(
   'INSERT INTO smartes_bag_olayi (is_emri_id, tur, smartes_is_emri_no, smartes_id, operasyon, gerekce, kisi_id, zaman) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
   [o.isEmriId, o.tur, o.no, o.smartesId, o.operasyon, o.gerekce, o.kisiId, o.zaman]);
