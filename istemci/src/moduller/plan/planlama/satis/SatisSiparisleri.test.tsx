@@ -211,6 +211,13 @@ describe('Satış siparişleri', () => {
     expect(screen.getByText('Plan güncel')).toBeTruthy();
   }, 30000);
 
+  it('genel gider oranı girilmemişse önerilen fiyat da "genel gider hariç" notuyla yazılır', async () => {
+    kur(PARA, kaynak(), ISLER, { ...PARALI, planTL: { genelGider: null } }); genisYap(); ac('/plan/siparisler?bakis=maliyet&liste=gec'); await sayfa();
+    fireEvent.click(within(satirlar()[0]!).getByRole('button', { name: 'ORN-SS-7' }));
+    const panel = screen.getByRole('complementary', { name: 'ORN-SS-7' });
+    expect(within(panel).getByText('Bu kârla satış fiyatı').closest('div')?.textContent).toMatch(/TLgenel gider hariç$/);
+  }, 20000);
+
   it('maliyet okuması olmayanda Maliyet görünümü, menü maddeleri, bölüm ve termin denemesi yoktur', async () => {
     kur(OKUR, kaynak(), ISLER, PARALI); genisYap(); ac('/plan/siparisler'); await sayfa();
     expect(within(screen.getByRole('group', { name: 'Görünüm' })).getAllByRole('button').map((x) => x.textContent)).toEqual(['Liste', 'Takvim']);

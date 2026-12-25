@@ -7,7 +7,7 @@ import { hedefKarOrani, onerilenFiyat, sayi } from '../siparis/kurallar.ts';
 import type { Siparis } from '../tipler.ts';
 import type { SatisVerisi } from './kanca.ts';
 import type { EmirKaydi, SatisKaydi } from './kurallar.ts';
-import { eksikYazisi, maliyetTopla, satisMaliyeti, satisYazilari, type MaliyetKaydi, type Yazi } from './maliyet.ts';
+import { GIDERSIZ, eksikYazisi, maliyetTopla, satisMaliyeti, satisYazilari, type MaliyetKaydi, type Yazi } from './maliyet.ts';
 
 export const FIYAT_OKUMA = 'siparisler.fiyat-oku';
 export const tl = (n: number): string => `${n < 0 ? '−' : ''}${sayi(Math.abs(Math.round(n)), 0)} TL`;
@@ -55,7 +55,7 @@ function EmirKosullari({ e, tek, b, v, x, komut }: { e: EmirKaydi; tek: boolean;
       <Bilgi l={[
         ['Ödeme vadesi', alan('ödeme vadesi', vade, 'gün', 365, (n) => { yaz('Ödeme vadesi değişti', `${vade ?? '—'} → ${n ?? '—'} gün`, (t) => { const y = t as Record<string, unknown>; if (n === null) delete y['vade']; else y['vade'] = n; }); })],
         ['Hedef kâr', alan('hedef kâr oranı', hedef, '%', 1000, (n) => { yaz('Hedef kâr oranı değişti', `%${String(hedef)} → ${n === null ? 'genel oran' : `%${String(n)}`}`, (t) => { const y = t as Record<string, unknown>; if (n === null) delete y['karOran']; else y['karOran'] = n; }); })],
-        ['Bu kârla satış fiyatı', oneri === null || oneri <= 0 ? '—' : tl(oneri)],
+        ['Bu kârla satış fiyatı', oneri === null || oneri <= 0 ? '—' : <YaziHucresi key="o" y={{ yazi: tl(oneri), not: m?.ggYok === true ? GIDERSIZ : null, eksik: false }} />],
       ]} />
     </div>
   );
