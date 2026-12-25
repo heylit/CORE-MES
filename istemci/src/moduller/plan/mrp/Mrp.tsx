@@ -89,7 +89,7 @@ function sutunlar(c: MrpIhtiyaciCevabi): Sutun<MrpSatiri>[] {
     ) },
     { anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', csv: (s) => s.brut, hucre: (s) => <MrpNotlu deger={miktar(s.brut, s)} notlar={lotNotlari(s)} /> },
     c.stokGorunur && { anahtar: 'serbest', baslik: 'Serbest stok', hizala: 'sag', csv: (s) => s.serbest, hucre: (s) => <MrpNotlu deger={miktar(s.serbest, s)} notlar={serbestNotlari(s)} /> },
-    c.stokGorunur && { anahtar: 'disarida', baslik: 'Fasonda (sayıldı)', csv: (s) => s.disarida, hucre: () => null, bossaGizle: true },
+    c.stokGorunur && { anahtar: 'disarida', baslik: 'Ayrıca fasonda', csv: (s) => s.disarida, hucre: () => null, bossaGizle: true },
     c.stokGorunur && { anahtar: 'revFarkli', baslik: 'Rev farklı (sayılmadı)', csv: (s) => s.revizyon?.farkli ?? null, hucre: () => null, bossaGizle: true },
     c.stokGorunur && { anahtar: 'revBilinmiyor', baslik: 'Rev bilinmiyor', csv: (s) => s.revizyon?.bilinmiyor ?? null, hucre: () => null, bossaGizle: true },
     c.satinAlmaGorunur && { anahtar: 'siparis', baslik: 'Açık sipariş', hizala: 'sag', csv: (s) => s.acikSiparis, hucre: (s) => miktar(s.acikSiparis, s) },

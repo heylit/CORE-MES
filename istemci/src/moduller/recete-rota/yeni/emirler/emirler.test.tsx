@@ -1074,7 +1074,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': veri('60') } });
     rrAc(EMIR_LISTESI);
     const b = await emirAc();
-    expect((await within(b).findByRole('table', { name: /malzeme ihtiyacı/ })).textContent).toContain('Fasonda 60');
+    expect((await within(b).findByRole('table', { name: /malzeme ihtiyacı/ })).textContent).toContain('(fasonda 60)');
   });
 
   // 3175: Rezerve ve Satın alma sütunları sunucunun görünürlüğüyle çizilir; yetkisize sütun yoktur.

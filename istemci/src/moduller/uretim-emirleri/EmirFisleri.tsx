@@ -185,7 +185,7 @@ export function EmirFisleri({ emirId, emirNo, mrpGorur }: { emirId: number; emir
         <section aria-label="MRP fişi" ref={mrpBolumu}>
           <h3 className="tc-emir-bolum">MRP fişi</h3>
           <p className="tc-emir-not">
-            Bu emrin malzemeleri için bütün açık emirlerle yapılan ihtiyaç hesabı: serbest stok ve açık sipariş düşülür, eksik kalanın tarihi yazar.
+            Bu emrin malzemeleri için bütün açık emirlerle yapılan ihtiyaç hesabı: serbest stok, fasondaki malzeme ve açık sipariş düşülür, eksik kalanın tarihi yazar.
             Kayıt değil, hesaptır; Malzeme sekmesindeki ihtiyaç ise bu emre paylaştırılan miktardır, iki sayı farklı olabilir.
           </p>
           {mrp.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(mrp.error, 'MRP hesabı alınamadı.')} yenile={() => { void mrp.refetch(); }} /> : (

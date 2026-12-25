@@ -148,7 +148,7 @@ describe('Emrin fişleri (3175)', () => {
     ac(ekran(true), '/e/3');
     fireEvent.click(await screen.findByRole('button', { name: /MRP/ }));
     const tablo = await screen.findByRole('table', { name: 'ORN-E1 MRP fişi' });
-    expect(tablo.textContent).toContain('Fasonda 60, sayıldı');
+    expect(tablo.textContent).toContain('Ayrıca fasonda 60');
   });
 
   it('okuma reddedilirse ileti çıkar, kart uydurulmaz', async () => {

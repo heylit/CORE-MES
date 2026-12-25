@@ -66,12 +66,12 @@ describe('malzeme ihtiyacı ekranı', () => {
     expect(document.querySelectorAll('.tc-mrp-sayi-not').length).toBe(3);
   });
 
-  it('4889 F31: işlerin fasonda duran malzemesi serbestin altında "Fasonda 10, sayıldı" yazar; stok görmeyende yok', async () => {
+  it('4889 F31: işlerin fasonda duran malzemesi serbestin altında "Ayrıca fasonda 10" yazar; stok görmeyende yok', async () => {
     const r = { ...RAPOR, satirlar: RAPOR.satirlar.map((s, i) => (i === 1 ? { ...s, disarida: 10 } : s)) };
     ciz(r);
     await ac();
     await screen.findByText('HM-1');
-    expect(screen.getByText('Fasonda 10, sayıldı')).toBeTruthy();
+    expect(screen.getByText('Ayrıca fasonda 10')).toBeTruthy();
     expect(document.querySelectorAll('.tc-mrp-sayi-not').length).toBe(3);
   });
 

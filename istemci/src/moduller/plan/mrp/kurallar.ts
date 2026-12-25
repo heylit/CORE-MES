@@ -36,7 +36,7 @@ export function revizyonNotlari(s: Pick<MrpSatiri, 'revizyon'>): string[] {
 
 // 4889: serbestin altındaki notlar: işlerin adıyla fasonda duran miktar serbestte yoktur ama ihtiyacı karşılar.
 export function serbestNotlari(s: Pick<MrpSatiri, 'revizyon' | 'disarida'>): string[] {
-  return [...(s.disarida === null || s.disarida === 0 ? [] : [`Fasonda ${sayiMetni(s.disarida)}, sayıldı`]), ...revizyonNotlari(s)];
+  return [...(s.disarida === null || s.disarida === 0 ? [] : [`Ayrıca fasonda ${sayiMetni(s.disarida)}`]), ...revizyonNotlari(s)];
 }
 
 // MRP sayısının altındaki kısa not; ek (emir no) ayrı satırda kırılmadan durur.
