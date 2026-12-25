@@ -144,7 +144,9 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   );
   // Emir adreste adıyla istendiyse yalnız o: bulunamazsa başkası seçilmez, ölçüm yanlış emre yazılmasın.
   const emir = (emirKimligi === null ? emirler.find((e) => e.durum === 'Açık') ?? emirler[0] : emirler.find((e) => e._id === emirKimligi)) ?? null;
-  const emirYok = kart !== undefined && emirKimligi !== null && emir === null;
+  const emirOkunamadi = veri.emirKaynagiHatasi !== undefined;
+  const emirYok = !emirOkunamadi && kart !== undefined && emirKimligi !== null && emir === null;
+  const emirUyarisi = emirOkunamadi ? 'İş emirleri okunamadı' : emirYok ? 'İstenen emir bulunamadı, seçin' : null;
   const uretimEmriId = emir ? uretimEmriKimligi(emir._id) : null;
   const numuneler = useEmirNumuneleri(uretimEmriId);
   const { bildir } = useBildirim();
@@ -339,7 +341,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     <div className="km-st-serit" role="toolbar" aria-label="Parça ve görünüm">
       <button type="button" className="km-st-kimlik" aria-label="Parça ve resimler" aria-describedby="km-st-serit-emir" aria-pressed={cekmece === 'parca'} onClick={() => { cekmeceDegistir('parca'); }}>
         <Simge ad="box" boyut="k" /><b className="km-st-kod">{kart?.kod ?? String(malzemeNo)}</b><span>{kart?.ad ?? ''}</span>
-        <small id="km-st-serit-emir" className={emirYok ? 'km-st-serit-emir km-st-serit-emir-yok' : 'km-st-serit-emir'}>{emirYok ? 'İstenen emir bulunamadı, seçin' : emir ? `Emir ${emir.no ?? ''}` : ''}</small>
+        <small id="km-st-serit-emir" className={emirUyarisi ? 'km-st-serit-emir km-st-serit-emir-yok' : 'km-st-serit-emir'}>{emirUyarisi ?? (emir ? `Emir ${emir.no ?? ''}` : '')}</small>
       </button>
       {resim ? (
         <Menu etiket="Resim ve modeller" simge={resim.tur === 'resim' ? 'file' : 'cube'} ogeler={resimOgeleri}
@@ -436,7 +438,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
                     {emirler.length ? (
                       <Secim etiket="Ölçümleri gösterilen emir" value={emir?._id ?? ''} {...(emirYok ? { bosSecenek: 'Seçiniz', hata: 'İstenen emir bulunamadı; ölçümün yazılacağı emri seçin.' } : {})} onChange={(o) => { emirSec(o.target.value); }}
                         secenekler={emirler.map((e) => ({ deger: e._id, baslik: `${e.no ?? e._id} · ${e.durum ?? ''}` }))} />
-                    ) : <span className="km-st-soluk">Bu parçanın iş emri yok.</span>}
+                    ) : <span className="km-st-soluk">{emirOkunamadi ? 'İş emirleri okunamadı; sayfayı yenileyin.' : 'Bu parçanın iş emri yok.'}</span>}
                   </section>
                 ) : null}
               </div>
