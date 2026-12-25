@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
 import type { ZincirAdimSatiri } from '../../stok-zinciri-kurallar.ts';
-import { DAL_VE_ONCUL, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
+import { DAL_VE_ONCUL, PARCA_EMRI, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { OlaySatiri } from '../emir/sorgular.ts';
 
 // Akış süresi (kart #1338): emrin bütün zaman damgaları, yalnız okuma. Olaylar iki defterden (başlat/bitir ve duruş/ayar) zaman sırasıyla birleşir.
@@ -416,11 +416,12 @@ export interface AsimSatiri { sayimId: number; isEmriId: number; opNo: number; k
 export function asimlarGetir(db: Db, emirId: number, isEmriId: number): Promise<AsimSatiri[]> {
   return db.sorgu<AsimSatiri>(
     `WITH adim AS (
-       SELECT i.id, i.uretim_emri_id, i.sira, i.op_no, d.is_emri_id IS NOT NULL AS dalli, COALESCE(d.adet_carpani, 1) AS carpan
+       SELECT i.id, i.uretim_emri_id, i.sira, i.op_no, d.is_emri_id IS NOT NULL AS dalli,
+              CASE WHEN ${PARCA_EMRI('i.uretim_emri_id')} THEN 1 ELSE COALESCE(d.adet_carpani, 1) END AS carpan
          FROM uretim_emirleri_is_emri i LEFT JOIN uretim_emirleri_is_emri_dali d ON d.is_emri_id = i.id
         WHERE i.id = $2 AND i.uretim_emri_id = $1 AND i.bagimlilik <> 'bagimsiz'),
      onceki AS (
-       SELECT o.oncul_is_emri_id AS id, COALESCE(od.adet_carpani, 1) AS carpan
+       SELECT o.oncul_is_emri_id AS id, CASE WHEN ${PARCA_EMRI('a.uretim_emri_id')} THEN 1 ELSE COALESCE(od.adet_carpani, 1) END AS carpan
          FROM uretim_emirleri_is_emri_onculu o
          JOIN adim a ON o.is_emri_id = a.id AND a.dalli
          LEFT JOIN uretim_emirleri_is_emri_dali od ON od.is_emri_id = o.oncul_is_emri_id

@@ -25,8 +25,9 @@ const AGAC = `agac AS (
 // Telafiler ağacın herhangi bir emrine bağlı olabilir: partinin telafisi, parti ana emre dönünce ana emrin hesabına geçer.
 const TELAFI_BAGI = 't.telafi_kaynak_emir_id IN (SELECT id FROM agac)';
 
-// Birleşmeden iptal edilen kolun adedinden vazgeçilmiştir, hurdası ve reddi sayılmaz.
-const SAYILAN = `sayilan AS (SELECT e.id, e.durum, e.adet, e.ust_kayit, e.saglam_adet FROM agac JOIN uretim_emri e ON e.id = agac.id
+// Birleşmeden iptal edilen kolun adedinden vazgeçilmiştir, hurdası ve reddi sayılmaz. Adedi parça olan kolun (5069) mamulü üst emrin
+// adedindedir.
+const SAYILAN = `sayilan AS (SELECT e.id, e.durum, CASE WHEN e.parca_emir_id IS NULL THEN e.adet ELSE 0 END AS adet, e.ust_kayit, e.saglam_adet FROM agac JOIN uretim_emri e ON e.id = agac.id
                   WHERE e.id = $1 OR e.durum <> 'iptal' OR e.birlestigi_emir_id IS NOT NULL)`;
 
 export interface TelafiSayimi { hurda: number; red: number; onceki: number; bitti: boolean; hedef: number; saglam: number }
