@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { statuTasi } from './servis/uretim.ts';
+import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
 import { devreyeStokHesabi } from './servis/devreye-alma.ts';
@@ -92,6 +94,32 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     assert.deepEqual([await firmadakiler(x), await istasyonda(x)], [[[], []], [[10, 45]]]);
     assert.equal(await gidis(x, 6), 0);
     assert.deepEqual([await firmadakiler(x), await istasyonda(x)], [[[[10, 30]], [[20, 12]]], [[10, 15]]]);
+  });
+  test('4985: bitmiş işin artanı aynı istasyonda dururken birleştirmeye yalnız işin kendi parçası gider', async () => {
+    const x = await isKur({ adimlar: ROTA, fasonOp: 30, stok: '75' });
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 30 WHERE malzeme_id = $1', [x.k.ikinci]);
+    const e = (await o().sahip.tek<{ m: number; r: number; p: number }>('SELECT malzeme_no AS m, kaynak_rota_revizyonu_id AS r, proje_id AS p FROM uretim_emri WHERE id = $1', [x.k.id]))!;
+    const adimlar = await o().sahip.sorgu<{ op: number; mk: number | null }>('SELECT op_no AS op, makine_id AS mk FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [x.k.id]);
+    const biten = (await t.tx((db) => uretimEmriAc(db, t.kim('planlama'), {
+      malzemeNo: e.m, adet: 9, teslim: null, kaynakRotaRevizyonId: e.r, projeId: e.p,
+      isEmirleri: adimlar.map((a, i) => ({
+        ...t.adim(i + 1, a.mk ?? adimlar[0]!.mk!), opNo: a.op, dal: ROTA[i]!.dal ?? null, adetCarpani: null, onculler: ROTA[i]!.oncul!.map((opNo) => ({ opNo, tur: 'bekleyen' as const, devirAdedi: null })),
+      })),
+    }))).uretimEmriId;
+    for (const [op, m, miktar] of [[10, x.k.ham, '5'], [20, x.k.ikinci, '2']] as const) await o().sahip.sorgu(`INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar)
+      SELECT id, $2, $3 FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $4`, [biten, m, miktar, op]);
+    for (const op of [10, 20]) { await say(biten, 9, 0, op); await say(x.k.id, 6, 0, op); }
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [biten]);
+    assert.deepEqual(await istasyonda(x), [[10, 75]]);
+    // İşin 6 adetlik parçasının 2 adetliği başka hâle geçer; o satırda kalanın 45 kg'ı bitmiş işin.
+    const satir = (await o().sahip.tek<{ p: number | null; h: number }>('SELECT parti_id AS p, statu_id AS h FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0', [x.k.ham]))!;
+    await t.tx((db) => statuTasi(db, t.yonetici(), {
+      malzemeId: x.k.ham, partiId: satir.p, kaynakKonumId: x.k.konum, hedefKonumId: x.k.konum, kaynakStatuId: satir.h, hedefStatuId: x.k.statuler[1]!, miktar: 10000n, aciklama: 'ORN', uretimEmriId: x.k.id }));
+    const c = await gidisYaz(x, 6);
+    assert.equal(c.durum, 409, JSON.stringify(c.govde));
+    assert.deepEqual([c.govde.ayrinti, await firmadakiler(x)], [{ hazirAdet: 4 }, [[], []]]);
+    assert.equal(await gidis(x, 4), 0);
+    assert.deepEqual([await firmadakiler(x), await istasyonda(x)], [[[[10, 20]], [[20, 8]]], [[10, 45], [20, 10]]]);
   });
   test('K4: B dalı mamul başına 2 parça, 0,3333 kg/adet; artık kalmaz', async () => {
     const x = await isKur({ adimlar: [{ ...ROTA[0]!, ham: '0.3333' }, { ...ROTA[1]!, carpan: 2 }, ROTA[2]!], fasonOp: 30, stok: '3' });
