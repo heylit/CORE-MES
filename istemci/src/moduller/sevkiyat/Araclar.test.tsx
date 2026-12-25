@@ -54,6 +54,14 @@ describe('Araclar', () => {
     expect(await screen.findByText('Deneme Kamyonet kaydedildi.')).toBeTruthy();
   });
 
+  it('5047: listede aracı açan ve son düzenleyen görünür', async () => {
+    sunucuKur({ ...ARACLAR, araclar: ARACLAR.araclar.map((a) => ({ ...a, iz: { acan: { ad: 'Örnek Açan', zaman: '2026-10-01T08:00:00Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-10-02T08:00:00Z' } } })) });
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Araçlar' });
+    expect(within(tablo).getAllByText(/Örnek Açan/).length).toBeGreaterThan(0);
+    expect(within(tablo).getAllByText(/Örnek Düzenleyen/).length).toBeGreaterThan(0);
+  });
+
   it('180, 200 a: maliyet yetkisi olmayana oran gelmez; maliyet sütunu ve oran alanları çizilmez, 0 TL görünmez', async () => {
     sunucuKur({ araclar: ARACLAR.araclar.map((a) => ({ ...a, kilometreMaliyeti: null, saatMaliyeti: null, gunlukMaliyet: null, varsayilanMaliyet: null })), ornekMaliyetler: null });
     ac();

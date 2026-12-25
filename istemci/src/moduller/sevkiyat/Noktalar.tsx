@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { FirmaKonumu, FirmaSecenegi, Nokta, NoktaGovdesi, NoktaTuru } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Sekmeler, Tablo, kayitIziSutunu, useBildirim, useListeKipi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AdresArama } from './AdresArama.tsx';
 import { FirmaSecimi } from './FirmaSecimi.tsx';
@@ -63,6 +63,7 @@ export function Noktalar() {
   const fabrikaAyardan = useFabrikaAyardan();
   const konumsuzlar = useKonumsuzFirmalar();
   const { bildir } = useBildirim();
+  const kip = useListeKipi();
   const [taslak, setTaslak] = useState<Taslak | null>(null);
   const [haritadanSec, setHaritadanSec] = useState(false);
   const [suzgec, setSuzgec] = useState<Suzgec>('hepsi');
@@ -130,8 +131,9 @@ export function Noktalar() {
     { anahtar: 'ad', baslik: 'Ad', hucre: (n) => <>{n.ad}{n.firmaId !== null && <> <Rozet>Firma</Rozet></>}{n.aktif && firmasiz(n) && <> <Rozet ton="uyari">Firmasız</Rozet></>}{!n.aktif && <> <Rozet ton="pasif">Pasif</Rozet></>}</> },
     { anahtar: 'adres', baslik: 'Adres', hucre: (n) => n.adres ?? <span className="tc-sevkiyat-ince">{konumMetni(n.enlem, n.boylam)}</span> },
     { anahtar: 'sure', baslik: 'Durak (dk)', hizala: 'sag', mono: true, hucre: (n) => String(n.durakSuresiDakika) },
+    kayitIziSutunu((n) => n.iz),
     ...(yetki.tanimYaz ? [{
-      anahtar: 'islem', baslik: 'İşlem', hizala: 'sag' as const,
+      anahtar: 'islem', baslik: 'İşlem', hizala: 'sag' as const, sabit: 'sag' as const,
       hucre: (n: Nokta) => (n.aktif ? (
         <span className="tc-sevkiyat-satir tc-sevkiyat-satir-sag">
           <Dugme simge="edit" aria-label={`${n.ad} noktasını düzenle`} title="Düzenle" onClick={() => formAc(taslakOf(n))} />
@@ -214,7 +216,7 @@ export function Noktalar() {
             {fabrikaAyardan && <p className="tc-sevkiyat-ince">{FABRIKA_KONUMU_NOTU}</p>}
             {!fabrika && <p role="status"><Rozet ton="uyari">Fabrika yok</Rozet> Rotalar fabrikadan çıkar; önce fabrikayı tanımlayın.</p>}
             <Sekmeler etiket="Türe göre süz" sekmeler={suzgecler} secili={suzgec} sec={setSuzgec} />
-            <Tablo etiket="Noktalar" sutunlar={sutunlar} satirlar={liste} satirAnahtari={(n) => n.id} bosMesaj="Bu türde nokta yok." />
+            <Tablo kip={kip} etiket="Noktalar" sutunlar={sutunlar} satirlar={liste} satirAnahtari={(n) => n.id} bosMesaj="Bu türde nokta yok." />
             <p className="tc-sevkiyat-ince">Noktalar bu sunucuda saklanır; konum yalnız sürücüye gönderilen rota bağlantısıyla telefondaki harita uygulamasına gider.</p>
           </Kart>
           {konumsuzlar.length > 0 && (
