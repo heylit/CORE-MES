@@ -1712,10 +1712,40 @@ export function tekSeferdekiMiktar(birim: string, adet: bigint): bigint {
   const { onBinde, payda } = birimOku(birim);
   return (adet * onBinde + 10000n * payda - 1n) / (10000n * payda);
 }
-const yuvarlanan = (miktar: string, bolen?: number, oran?: GelenOrani): { birim?: string } => {
-  const birim = gelenBirimi(miktar, bolen, oran);
+// Önceki adımda hurda olan parça, sonraki adımın birimiyle: adet (binde) / bolen. Yarım kalan mamul kesir olarak durur, malzemesi parçanınki kadar yuvarlanır.
+export interface OncekiHurda { adet: bigint; bolen: bigint }
+export const hurdayiCevir = (h: OncekiHurda, kaynakCarpan: number, hedefCarpan: number): OncekiHurda =>
+  (kaynakCarpan === hedefCarpan ? h : { adet: h.adet * BigInt(hedefCarpan), bolen: h.bolen * BigInt(kaynakCarpan) });
+const hurdaToplami = (hurdalar: readonly OncekiHurda[]): OncekiHurda =>
+  hurdalar.reduce((t, h) => (t.bolen === h.bolen ? { adet: t.adet + h.adet, bolen: t.bolen } : { adet: t.adet * h.bolen + h.adet * t.bolen, bolen: t.bolen * h.bolen }), { adet: 0n, bolen: 1n });
+export const hurdaDahaCok = (a: readonly OncekiHurda[], b: readonly OncekiHurda[]): boolean => {
+  const [x, y] = [hurdaToplami(a), hurdaToplami(b)];
+  return x.adet * y.bolen > y.adet * x.bolen;
+};
+// Adedi düşüren tam adet (binde): yarım kalan mamulün öteki parçaları yine işlenir.
+export const eksilenAdet = (hurdalar: readonly OncekiHurda[]): bigint => { const t = hurdaToplami(hurdalar); return t.adet / t.bolen / 1000n * 1000n; };
+const kesrinMiktari = (birim: string, h: OncekiHurda): bigint => {
+  const { onBinde, payda } = birimOku(birim);
+  return (h.adet * onBinde + 10000n * payda * h.bolen - 1n) / (10000n * payda * h.bolen);
+};
+// İşlerin adımda yapacağı adet ile önceden hurda olanın ayrı ayrı yuvarlanması tek seferdeki ihtiyacı en çok pay kadar aşar. gereken: hurdaya giden
+// düşüldükten sonra ailede bulunması gereken miktar.
+export function hurdaliIhtiyac(birim: string, isler: readonly { adet: bigint; hurdalar: readonly OncekiHurda[] }[]): { pay: bigint; gereken: bigint } {
+  const hurdalar = isler.flatMap((i) => i.hurdalar);
+  const hurdaya = hurdalar.reduce((t, h) => t + kesrinMiktari(birim, h), 0n);
+  const adet = isler.reduce((t, i) => t + i.adet, 0n);
+  return {
+    pay: isler.reduce((t, i) => t + tekSeferdekiMiktar(birim, i.adet), hurdaya) - kesrinMiktari(birim, hurdaToplami([{ adet, bolen: 1n }, ...hurdalar])),
+    gereken: tekSeferdekiMiktar(birim, isler.reduce((t, i) => t + eksilenAdet(i.hurdalar), adet)) - hurdaya,
+  };
+}
+const yuvarlanan = (miktar: string, bolen?: number): { birim?: string } => {
+  const birim = gelenBirimi(miktar, bolen, undefined);
   return yuvarlamaPayi(birim, 1) > 0n ? { birim } : {};
 };
+// Dal çarpanlı parça mamulde tam miktara dönse de önceki hurdası parça parça yuvarlanmıştır: birimi her zaman taşınır.
+const gelenYuvarlanan = (p: { miktar: string; bolen?: number; oran?: GelenOrani }): { birim?: string } =>
+  (p.oran === undefined ? yuvarlanan(p.miktar, p.bolen) : { birim: gelenBirimi(p.miktar, p.bolen, p.oran) });
 // 5057: iki dalın parçası aynı kart ve hâldeyse tek kalemdir, birimleri toplanır.
 export const birimTopla = (a: string, b: string): string => {
   const [x, y] = [birimOku(a), birimOku(b)];
@@ -1955,11 +1985,11 @@ export function dalliAdimPlani(g: {
   const devam = g.kaynak === 'oncul' ? g.gelenler[0] : undefined;
   if (cevirmeli && devam !== undefined) {
     if (devam.statuId !== g.statuId) {
-      cevirme = { malzemeId: devam.malzemeId, kaynakStatuId: devam.statuId, hedefStatuId: g.statuId, miktar: birikimliMiktar(g.adet, onceki, devam.miktar, devam.bolen, devam.oran), tasinan: true, ...yuvarlanan(devam.miktar, devam.bolen, devam.oran), ...mirasi(devam) };
+      cevirme = { malzemeId: devam.malzemeId, kaynakStatuId: devam.statuId, hedefStatuId: g.statuId, miktar: birikimliMiktar(g.adet, onceki, devam.miktar, devam.bolen, devam.oran), tasinan: true, ...gelenYuvarlanan(devam), ...mirasi(devam) };
     }
     return { sarflar, cevirme, giris };
   }
-  for (const p of g.gelenler) sarflar.push({ malzemeId: p.malzemeId, statuId: p.statuId, miktar: birikimliMiktar(g.adet, onceki, p.miktar, p.bolen, p.oran), tasinan: true, ...yuvarlanan(p.miktar, p.bolen, p.oran), ...mirasi(p) });
+  for (const p of g.gelenler) sarflar.push({ malzemeId: p.malzemeId, statuId: p.statuId, miktar: birikimliMiktar(g.adet, onceki, p.miktar, p.bolen, p.oran), tasinan: true, ...gelenYuvarlanan(p), ...mirasi(p) });
   if (cevirmeli && tasinanGirdide && g.statuId !== null) {
     cevirme = { malzemeId: g.tasinan.malzemeNo, kaynakStatuId: null, hedefStatuId: g.statuId, miktar: adetMiktari(g.adet, g.tasinan.miktar, g.tasinan.bolen, onceki), ...yuvarlanan(g.tasinan.miktar, g.tasinan.bolen) };
   } else if (cevirmeli && g.kaynak === 'birlesme') {
@@ -3420,6 +3450,26 @@ export function eksiOnceGeriAlimi<T extends { miktar: string; konumId: number; p
   }
   adimlar.push({ cikislar: cikislar.filter((h) => !kullanilan.has(h)), miktar: kalan });
   return adimlar;
+}
+
+// 5055: azalan sayımdan sonra adımda kalan adedin bu kalemden gerektirdiği miktar (yukarı yuvarlı); miktar azalan adedin payıdır.
+export const kalanSarfi = (miktar: bigint, sayim: { onceki: bigint; adet: bigint }): bigint =>
+  sayim.adet <= 0n || sayim.onceki <= 0n ? 0n : (miktar * sayim.onceki + sayim.adet - 1n) / sayim.adet;
+// Çıkışların hâl hâl, kalan sayımın gerektirdiğini aşan payı; toplamı en çok istenen kadar.
+export function fazlaCikislar(
+  cikislar: readonly { statuId: number | null; miktar: string }[], kalemler: readonly { statuId: number | null; gereken: bigint }[], istenen: bigint,
+): { statuId: number | null; miktar: bigint }[] {
+  const fazlalar: { statuId: number | null; miktar: bigint }[] = [];
+  let kalan = istenen;
+  for (const statuId of new Set(cikislar.map((h) => h.statuId))) {
+    const duran = cikislar.filter((h) => h.statuId === statuId).reduce((t, h) => t + binde(h.miktar), 0n);
+    const gereken = kalemler.filter((k) => k.statuId === statuId).reduce((t, k) => t + k.gereken, 0n);
+    const miktar = enAzi(kalan, duran - gereken);
+    if (miktar <= 0n) continue;
+    fazlalar.push({ statuId, miktar });
+    kalan -= miktar;
+  }
+  return fazlalar;
 }
 
 // 4748: açık eksinin bu teslimden kapanacak payı. Eksi teslim gönderilmeden önce yazıldıysa sayılan parça teslimin içinde değildir, defterde
