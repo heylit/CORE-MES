@@ -13,6 +13,7 @@ import {
 import { HazirlikCubugu } from './HazirlikCubugu.tsx';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
 import { OpOzelBolumu } from './OpOzelBolumu.tsx';
+import { useYapisikBoy } from './yapisik-boy.ts';
 
 // 3738: hücre paneli. Seçili adımın statüsü (elle yaz, otomatiğe dön) ve hazırlık maddeleri tek yerde; maddeler tek tek onaylanır, elle eksik
 // işaretlenir, elle değer geri alınır. Komutlar Adım Durumu'ndakilerle aynıdır (adim-tablosu.ts) ve aynı uçlara gider; yazma yetkisi aynıdır.
@@ -53,6 +54,7 @@ export function HucrePaneli({ kalem, yazabilir, katli, statuYaz, mesgul, kapat, 
   const komut = useAdimKomutu(emir.emirId, adim.isEmriId, () => undefined);
   // Gerekçe isteyen madde: durduran maddenin elle onayı ya da elle eksiği (2893-2 b).
   const [gerekceli, gerekceliYaz] = useState<{ madde: MatrisMaddesi['madde']; hedef: 'hazir' | 'eksik' } | null>(null);
+  const panelBoyu = useYapisikBoy('--am-panel-boy');
   const [gerekce, gerekceYaz] = useState('');
   const sonra = () => { void yenile(); };
   const kapatGerekce = () => { gerekceliYaz(null); gerekceYaz(''); };
@@ -174,7 +176,7 @@ export function HucrePaneli({ kalem, yazabilir, katli, statuYaz, mesgul, kapat, 
     );
   }
   return (
-    <aside className="tc-am-panel" aria-label="Adım ayrıntısı">
+    <aside className="tc-am-panel" ref={panelBoyu} aria-label="Adım ayrıntısı">
       <div className="tc-am-panel-ust">
         <h3 tabIndex={-1} data-ilk-odak>{baslik}</h3>
         <Dugme simge="x" aria-label="Ayrıntıyı kapat" onClick={kapat} />
